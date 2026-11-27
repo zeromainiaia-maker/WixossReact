@@ -82,9 +82,13 @@ export function computeSpellEffectiveCost(p: {
  */
 export function spellExtraCosts(p: {
   my: PlayerState; op: PlayerState; payer: ArtsPayerCtx; effectsMap: Map<string, CardEffect[]>;
+  /** 🆕2026-11-27（`O-548`）＝使うスペルのカード名（カード名つきのコスト増加＝`ActiveCostMod.cardName` を当てる）。 */
+  cardName?: string;
 }): { color: string; count: number }[] {
   const extra = p.payer.costModsForMy
     .filter(m => m.direction === 'increase' && m.targetCardType === 'スペル')
+    // ⚠名前つきの増加は**その名前のスペルだけ**（名前が分からない呼び出しでは当てない＝過剰に重くしない）。
+    .filter(m => !m.cardName || m.cardName === p.cardName)
     .flatMap(m => m.amount);
   const firstSpellExtra = !p.my.actions_done?.includes('USE_SPELL')
     ? collectFirstSpellCostUp(p.op, p.effectsMap) : 0;
@@ -125,7 +129,7 @@ export function checkSpellUse(p: {
   const { card, my, op, cardMap, effectsMap, payer } = p;
   const cardNum = card.CardNum;
   const effectiveCost = computeSpellEffectiveCost({ card, my, op, cardMap, effectsMap, payer });
-  const extraCosts = spellExtraCosts({ my, op, payer, effectsMap });
+  const extraCosts = spellExtraCosts({ my, op, payer, effectsMap, cardName: card.CardName });
   // 🆕§5.3 `O-259` 第8バッチ＝「エナコスト1つを《無》として支払ってもよい」（`next_spell_wild_cost_slot`）。
   //   ⚠**提示（ここ）と支払い検算（`SpellCastModal`）は同じ関数**を通す（片肺にしない）。
   const affordable = canAffordWithOneWildCostSlot(effectiveCost, !!my.next_spell_wild_cost_slot, cost =>

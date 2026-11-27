@@ -1,5 +1,12 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-11-27（第594バッチ・v0.681）§5.3 `O-548`＝WX26-P2 の受け皿待ち20効果のうち17効果を実装
+
+- **実装した17効果と受け皿**＝002②ルリグ側・052（`LRIG_LEVEL.valueRef`＝宣言した数字／対象のレベルと比べる）／008②（既存 `NEGATE_NTH_ATTACK{count:2}`＝次とその次のアタックを無効）／009（`OPPONENT_PAY_OPTIONAL.opponentLifeTrash`＝相手が「ライフ１枚をトラッシュ」で回避）／019-E2（自分か相手のシグニ×そのプレイヤーのトラッシュかエナ＝4通りの入れ替え）／027-E2（次の相手ターンの付与【自】＝デッキトップが同じレベルならそのシグニをバニッシュしてこの能力を失う）／031-E2（`INSTALL_DELAYED_TRIGGER{ON_PLAYER_DAMAGED}`）／049 の【起】（`GRANT_LRIG_ABILITY{permanent}`）／055（`TargetFilter.powerLteSelfEnergyCount`）／057（`leaveUnderCardsTrash.underOf:'declarer'`＝**宣言者の下**を捨てて別のシグニを守る・効果とバトルの両経路＋身代わりモーダルの文言）／060-E1（既存 `GRANT_UNDER_SIGNI_ALL_ABILITIES`）／061-E2（新 STUB `REVEAL_OPP_FACEDOWN_ONE`）／062-E1（`SelectionConstraint.totalPowerExactRef`）／084-E2（既存 `TREAT_AS_LEVEL1_IN_DECK_TRASH`）／088・099（新条件 `POWER_MULTIPLE_OF`）／092（`COST_INCREASE.cardNameFromDeclared`＋`ActiveCostMod.cardName`＋`spellExtraCosts` の名前絞り）／113-E2（新 STUB `GAIN_DECLARED_COLOR_THIS_TURN`＋`signi_extra_colors_this_turn`）。
+- 🔴**同時に見つけた穴**＝`SELECT_TARGET_ONLY` が `powerEqSelf`／`powerEqSelfHalf` を解いていなかった（`matchesFilter` は黙って無視）＝第593バッチで直した `WX26-P2-103-E1` が**相手の任意1体**を候補にしていた。対象宣言でも剥がして `powerRange` へ畳むようにした（実行側と同じ規約・参照不能なら候補0）。`SELECT_TARGET_ONLY` は選択集合の制約（`selectionConstraint`）も `selectOrInteract` へ渡すようにした。
+- **残3効果**（019-E1／049 の【常】／058-E1）と近似10件は PLAN_DETAIL `O-548` に。
+- **検証**＝`npm run gates` 全緑（golden **4578**＝+10＝`§5.3 O-548 ①〜⑩`）。錨（OPPONENT_PAY_OPTIONAL 83→84・宣言プール all_cards 13→14・ターン限定フィールド 68→69 / 111→112・$ref の位置2つ）は実測へ更新。⑤実機＝`src/screens/`（バトル解決・身代わりモーダル・スペル支払い）を触ったので **`V-298` 4本を追加して PASS**（反転側＝下が無ければバニッシュ／別の名前のスペルは印刷どおり）。
+
 ## 2026-11-27（第593バッチ・v0.680）追加パック WX26-P2 を取り込み（新規104枚＋再録40枚）・効果を原文照合
 
 - **取り込み**＝ユーザーが `public/data/CardDatas/` に直接置いた `WX26-P2 - シート1.csv`（ヘッダ無し・144行）を `incoming-cards/pack/` へ移し、**トークン1枚（`WX26-P2-TK01A`【リミットアッパー】）を `incoming-cards/token/` へ分けた**（パックに混ざっていた）。`uploadCardImages.mjs --incoming`（ImageKit・144枚 成功）→ `importNewCards.mjs --apply`（新規 `WX26-P2.csv` 104枚／`_Variants.csv` 40枚＝再録の LRe・U 版・既存ルリグの再録／トークンは既存の別絵柄）。

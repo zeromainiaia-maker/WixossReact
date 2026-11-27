@@ -82,7 +82,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
               const selectedNums = [...selectedSpellCost].map(i => myEnergyPayPool[i].cardNum);
               // 追加コスト（CONTINUOUS の増加ぶん＋`FIRST_SPELL_COST_UP`）も gate と同じ1本を通す。
               const allExtraSpellCosts = myArtsPayerCtx
-                ? spellExtraCosts({ my, op, payer: myArtsPayerCtx, effectsMap }) : [];
+                ? spellExtraCosts({ my, op, payer: myArtsPayerCtx, effectsMap, cardName: spellCard.CardName }) : [];
               // 表示用（「初回」バッジ）だけに使う内訳＝`FIRST_SPELL_COST_UP` のぶん。
               const firstSpellExtra = !my.actions_done?.includes('USE_SPELL')
                 ? collectFirstSpellCostUp(op, effectsMap) : 0;

@@ -569,7 +569,9 @@ export type Condition =
   | { type: 'ALL_SELF_SIGNI_DOWN' }
   | { type: 'TRASH_COUNT'; owner: Owner; operator: CompareOp; value: number }
   | { type: 'DECK_TOP_MATCHES'; owner: Owner; filter: TargetFilter }
-  | { type: 'LRIG_LEVEL'; owner: Owner; operator: CompareOp; value: number; allFieldLrigs?: boolean }
+  | { type: 'LRIG_LEVEL'; owner: Owner; operator: CompareOp; value: number; allFieldLrigs?: boolean;
+      /** 🆕2026-11-27（`O-548`）＝比較値を実行時に決める（`{ $ref:'declared_number' }`＝宣言した数字／`stored_target_level`＝対象のレベル）。指定時は `value` を使わない。CONDITIONAL 専用（【常】の条件では未対応＝不成立）。 */
+      valueRef?: NumberOrRef }
   | { type: 'LRIG_STORY'; owner: Owner; story: string; negate?: boolean } // negate=true は「センタールリグが＜X＞**でない**場合」（この条件系には NOT ラッパが無いので`HAS_CARD_IN_FIELD`／`IS_BETTING` と同じ慣例で否定を表す。§6.4 O-35・`WXK05-005-E1`）
   | { type: 'THIS_CARD_IN_LOCATION'; location: CardLocation }
   | { type: 'THIS_CARD_IN_CENTER_ZONE' }
@@ -795,6 +797,13 @@ export type Condition =
    * 先例＝`STUB{DRAW_IF_POWER_ZERO_TEMP}`（`execStubPart1.ts:2150`・`WX15-064` 専用だった）をこの型へ引き上げた。
    */
   | { type: 'LAST_PROCESSED_POWER_LTE'; value: number }
+  /**
+   * 🆕2026-11-27（`O-548`・`WX26-P2-088`／`099`）＝パワーが `multiple` の倍数か。
+   * `of:'field_sum'`＝`owner` の場の `filter` 一致シグニのパワーの合計（1体もいなければ不成立）／
+   * `of:'stored_target'`＝`storedTargetCards[0]`（「それのパワー」）。
+   * ⚠パワーは `effectivePowers`（無ければ印刷値）＋両者の `temp_power_mods`＝`LAST_PROCESSED_POWER_LTE` と同じ規約（この効果が乗せた修整も数える）。
+   */
+  | { type: 'POWER_MULTIPLE_OF'; of: 'field_sum' | 'stored_target'; owner?: Owner; filter?: TargetFilter; multiple: number }
   | { type: 'ENERGY_TRASH_COLOR_COUNT_GTE'; value: number }   // 直前コスト(energyTrashColorAll)でトラッシュした指定色カードがvalue枚以上（WX04-002-E2「この方法で赤が3枚以上」）
   | { type: 'OPPONENT_NOT_PAID' }                             // 相手が任意コストを支払わなかった場合
   | { type: 'SELF_OPTIONAL_EFFECT_TAKEN' }                    // 自分が任意効果（自バニッシュ等）を実行した場合
@@ -890,7 +899,7 @@ export const CONDITION_TYPES: Record<Condition['type'], true> = {
   IS_BETTING: true, IS_BOOSTING: true, PAID_ADDITIONAL_COST: true, ANY_PLAYER_REFRESHED_THIS_TURN: true,
   BEAT_CONDITION: true, COND_STUB: true, LAST_PROCESSED_COUNT_GTE: true, REFRESH_COUNT_THIS_TURN: true,
   LAST_PROCESSED_SIGNI_LEVEL_PARITY_DIFFERS_FROM_DECLARED: true, LAST_PROCESSED_LEVEL_SUM: true,
-  TRASHED_DISTINCT_LEVELS_GTE: true, TRASHED_STORY_COUNT_GTE: true, LAST_PROCESSED_POWER_GTE: true, LAST_PROCESSED_POWER_LTE: true,
+  TRASHED_DISTINCT_LEVELS_GTE: true, TRASHED_STORY_COUNT_GTE: true, LAST_PROCESSED_POWER_GTE: true, LAST_PROCESSED_POWER_LTE: true, POWER_MULTIPLE_OF: true,
   ENERGY_TRASH_COLOR_COUNT_GTE: true, OPPONENT_NOT_PAID: true, SELF_OPTIONAL_EFFECT_TAKEN: true,
   HAS_BOND: true, ACTIVATED_DISCARD_COUNT_GTE: true, OPP_LIFE_CRASH_EVENT_GTE: true, SAME_ZONE_HAS_GATE: true, SAME_ZONE_HAS_SEED: true, SAME_ZONE_HAS_TRAP: true, SAME_ZONE_HAS_MAGIC_BOX: true, FRONT_SIGNI: true, LRIG_TYPE_COUNT: true,
   FIELD_HAS_GATE: true, NOT_PLAYED_NON_DISSONA_SPELL_THIS_TURN: true, DECK_TOP_SHARES_COLOR_WITH_LRIG: true,
@@ -1635,6 +1644,8 @@ export interface TargetFilter {
   levelEqSelf?: boolean; // 効果元カード（付与先ルリグを含む）の表記レベルと一致。参照不能時は空ヒット
   powerLteSelf?: boolean; // 効果元シグニの実効パワー以下（「自身のパワー以下の対戦相手のシグニ」。resolveDynamicFilterがpowerRange.maxへ解決）
   powerEqSelf?: boolean;  // 効果元シグニと同じ実効パワー（resolveDynamicFilterがpowerRange.min/maxへ解決。参照不能時は空ヒット）
+  /** 🆕2026-11-27（`O-548`・`WX26-P2-055`）＝パワーが「`owner` のエナゾーンの `filter` 一致カード枚数（`max` 枚まで）×`per`」以下。resolveDynamicFilter が powerRange.max へ解決。 */
+  powerLteSelfEnergyCount?: { filter?: TargetFilter; per: number; max?: number };
   powerEqSelfHalf?: boolean; // 🆕2026-11-27＝効果元シグニの実効パワーの半分と同値（「パワーがこのシグニのパワーの半分の」WX26-P2-095。参照不能時は空ヒット）
   // 効果元の実効パワーはバフ／デバフで実行時に変わるため、静的な powerRange には焼き込めない。
   powerLteSelfHalf?: boolean; // 効果元シグニの実効パワーの半分以下（resolveDynamicFilterがpowerRange.maxへ解決）
@@ -2120,6 +2131,8 @@ export interface SelectionConstraint {
   totalPowerMax?: number;
   /** 実行時に解決するパワー合計の上限（「**このシグニのパワー**以下になるように」＝`{$ref:'source_effective_power'}`）。 */
   totalPowerMaxRef?: NumberOrRef;
+  /** 🆕2026-11-27（`O-548`・`WX26-P2-062`）＝実行時に解決するパワー合計の一致値（「パワーの合計が**このシグニのパワーと同じ値**になるように」）。 */
+  totalPowerExactRef?: NumberOrRef;
   /**
    * 🆕**§5.3 `O-244`（2026-09-04）＝「**コストの合計がN以下になるように**スペルを2枚まで」**
    * （`WXDi-P10-007-E3`）。**印刷コスト**（`Cost` 列の `《色》×N` の合計）で数える。
@@ -3797,6 +3810,13 @@ export interface CostIncreaseAction {
   // NEXT_OPP_TURN: 「次の対戦相手のターンの間、対戦相手のコストが増える」（遅延・期間型。
   //   power_mods_until_opp_turn と同様にキャスター側へ保持し相手ターンを通過、自分の次ターン開始時にクリア）
   duration?: 'UNTIL_END_OF_TURN' | 'PERMANENT' | 'NEXT_OPP_TURN';
+  /**
+   * 🆕2026-11-27（`O-548`・`WX26-P2-092`）＝**この方法で宣言したカード名**のカードだけ（`declared_card_name`）。
+   * `NEXT_OPP_TURN` 専用。⚠宣言が無ければ何もしない（fail-closed＝その種別すべてを重くしない）。
+   */
+  cardNameFromDeclared?: boolean;
+  /** 🆕2026-11-27（`O-548`）＝名前を直接指定する（`WX26-P2-061-E2` の公開したスペル＝ハンドラが組み立てる）。`NEXT_OPP_TURN` 専用。 */
+  cardName?: string;
 }
 
 // スタック枚数に比例したパワー修正（CONTINUOUS効果内）
@@ -6705,6 +6725,12 @@ export interface StubAction {
      * 省略＝「対戦相手の効果によって」だけ（`WXDi-P05-038`）。
      */
     includeBattle?: true;
+    /**
+     * 🆕2026-11-27（`O-548`・`WX26-P2-057-E1`）＝捨てるのは**宣言者（このシグニ）の下**（victim の下ではない）。
+     * 「あなたのシグニ１体が場を離れる場合、『**このシグニの下から**すべてのカードをトラッシュに置く』を行ってもよい」。
+     * ⚠victim 自身に下のカードが無くても成立する（`victimScope:'all_own'` と組で使う）。
+     */
+    underOf?: 'declarer';
   };
   /**
    * 🆕`EFFECT_LEAVE_REPLACE_WITH_DOWN_SELF`（§5.3 `O-202`・2026-09-02・`WXEX2-28-E1`）＝
@@ -7052,6 +7078,8 @@ export interface StubAction {
   opponentHandDiscardUpTo?: number;
   /** OPPONENT_PAY_OPTIONAL: avoidance by trashing this many of the opponent's own energy cards ('ALL' = whole energy zone). */
   opponentEnergyTrash?: number | 'ALL';
+  /** 🆕2026-11-27（`O-548`・`WX26-P2-009`）＝OPPONENT_PAY_OPTIONAL: 回避＝自分のライフクロスをN枚トラッシュに置く（「ライフクロス１枚をトラッシュに置かないかぎり」）。 */
+  opponentLifeTrash?: number;
   /** OPPONENT_PAY_OPTIONAL: avoidance by trashing this many of the opponent's own field SIGNI（「自分のシグニ１体を場からトラッシュに置かないかぎり」＝WX22-025-E3／WXDi-P16-088-E1。タスク12(lxi) 第3波）。 */
   opponentSigniTrash?: number;
   /** OPPONENT_PAY_OPTIONAL: avoidance by putting this many of the opponent's own field SIGNI on top of their deck（タスク12(lxi) 第5波）。 */

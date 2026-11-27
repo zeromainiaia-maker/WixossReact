@@ -218,6 +218,8 @@ export function resolveCountRef(n: NumberOrRef, ctx: ExecCtx, fromZone?: CountFr
   }
   if (typeof n === 'number') return n;
   if (n.$ref === 'seven_minus_self_life_count') return Math.max(0, 7 - ctx.ownerState.life_cloth.length);
+  // 🆕2026-11-27（`O-548`）＝この効果で宣言した数字（`DECLARE_NUMBER*` が刻む）。未宣言は 0。`times` は倍率。
+  if (n.$ref === 'declared_number') return (ctx.ownerState.declared_number ?? 0) * (n.times ?? 1);
   // 🆕§5.3 `O-543`（`WX26-P1-048-E1`②「このターンに対戦相手の効果によって他の領域に移動したあなたのライフクロス１枚につき」）。
   //   ⚠台帳は**相手の効果によるクラッシュ**だけを数える（`execLifeCrash`）＝クラッシュ以外の移動（手札へ戻す等）は数えない近似。
   if (n.$ref === 'self_life_crashed_by_opp_effect_this_turn') return ctx.ownerState.life_crashed_by_opp_effect_this_turn ?? 0;
@@ -3169,9 +3171,11 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
         ? lrigZoneTops(field).filter((n): n is string => !!n)
         : [field.lrig.at(-1)].filter((n): n is string => !!n);
       if (tops.length === 0) return false;
+      // 🆕2026-11-27（`O-548`）＝比較値を実行時に決める（宣言した数字／対象のレベル）。
+      const lrigCmpValue = cond.valueRef !== undefined ? resolveCountRef(cond.valueRef, ctx) : cond.value;
       return tops.every(n => {
         const lv = parseInt(ctx.cardMap.get(getCardNum(n))?.Level ?? '-1', 10);
-        return cmp(lv, cond.operator, cond.value);
+        return cmp(lv, cond.operator, lrigCmpValue);
       });
     }
     case 'LRIG_STORY': {
@@ -4078,6 +4082,28 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       const base = ctx.effectivePowers?.get(lp) ?? parseInt(ctx.cardMap.get(lp)?.Power ?? '0', 10);
       return base + (cond.addDelta ?? 0) >= cond.value;
     }
+    case 'POWER_MULTIPLE_OF': {
+      // 🆕2026-11-27（`O-548`）＝「パワー（の合計）が N の倍数の場合」。パワーの読みは下の LTE と同じ
+      //   （`effectivePowers`＝無ければ印刷値 ＋ 両者の `temp_power_mods`＝この効果が乗せた修整も数える）。
+      // ⚠参照不能・0体は **false（fail-closed）**。
+      const powerOfPM = (n: string): number => {
+        const base = ctx.effectivePowers?.get(n) ?? (parseInt(ctx.cardMap.get(getCardNum(n))?.Power ?? '', 10));
+        const temp = [...(ctx.ownerState.temp_power_mods ?? []), ...(ctx.otherState.temp_power_mods ?? [])]
+          .filter(m => m.cardNum === n).reduce((sum, m) => sum + m.delta, 0);
+        return base + temp;
+      };
+      let nums: string[];
+      if (cond.of === 'stored_target') {
+        nums = (ctx.storedTargetCards ?? []).slice(0, 1);
+      } else {
+        nums = fieldSigniStacks(st(cond.owner ?? 'self'))
+          .map(stack => stack?.at(-1))
+          .filter((n): n is string => !!n && matchesFilter(ctx.cardMap.get(getCardNum(n)), cond.filter));
+      }
+      if (nums.length === 0 || cond.multiple <= 0) return false;
+      const total = nums.reduce((sum, n) => sum + powerOfPM(n), 0);
+      return Number.isFinite(total) && total % cond.multiple === 0;
+    }
     case 'LAST_PROCESSED_POWER_LTE': {
       // 「この効果によってそれのパワーが０以下になった場合」＝**パワー減少の did-it ゲート**（§5.3 `O-166`）。
       // 🔴上の GTE と基準が違う＝あちらは `effectivePowers`（POWER_MODIFY 適用**前**）＋ `addDelta` で
@@ -4416,14 +4442,16 @@ export function selectOrInteract(
   }
   const rawConstraint2 = resolvedExtra?.selectionConstraint;
   if (rawConstraint2?.totalLevelExactRef !== undefined || rawConstraint2?.totalLevelMaxRef !== undefined
-      || rawConstraint2?.totalPowerMaxRef !== undefined) {
-    const { totalLevelExactRef, totalLevelMaxRef, totalPowerMaxRef, ...staticConstraint } = rawConstraint2;
+      || rawConstraint2?.totalPowerMaxRef !== undefined || rawConstraint2?.totalPowerExactRef !== undefined) {
+    const { totalLevelExactRef, totalLevelMaxRef, totalPowerMaxRef, totalPowerExactRef, ...staticConstraint } = rawConstraint2;
     const selectionConstraint: SelectionConstraint = {
       ...staticConstraint,
       ...(totalLevelExactRef !== undefined ? { totalLevelExact: resolveCountRef(totalLevelExactRef, ctx) } : {}),
       ...(totalLevelMaxRef !== undefined ? { totalLevelMax: resolveCountRef(totalLevelMaxRef, ctx) } : {}),
       // 🆕§5.3 `O-212`＝「パワーの合計が**このシグニのパワー**以下になるように」。
       ...(totalPowerMaxRef !== undefined ? { totalPowerMax: resolveCountRef(totalPowerMaxRef, ctx) } : {}),
+      // 🆕2026-11-27（`O-548`・`WX26-P2-062`）＝「パワーの合計がこのシグニのパワーと同じ値になるように」。
+      ...(totalPowerExactRef !== undefined ? { totalPowerExact: resolveCountRef(totalPowerExactRef, ctx) } : {}),
     };
     resolvedExtra = { ...resolvedExtra, selectionConstraint };
   }

@@ -2866,37 +2866,25 @@ golden 側にも純関数テストを1本足した（`§5.1 V-204 deckAddBlockRe
 
 ## O-548 追加パック WX26-P2 の受け皿待ち（2026-11-27 登録）
 
-**経緯**＝WX26-P2（新規104枚＋再録40枚・トークンは既存【リミットアッパー】の別絵柄）を取り込み、逆翻訳 × 原文を全数照合した。手書き62枚・72効果（`src/data/manualEffects.ts` の「WX26-P2」区画・各カードの直前に原文の読みと parser の誤り）と engine の小さな受け皿4つで直し、**受け皿の無いものは誤動作を消して `DEFERRED_*`（ラベルは `scripts/decompileEffects.ts` の `miscStubMap`）か PARTIAL にした**。下の各行は1種1効果。
+**経緯**＝WX26-P2（新規104枚＋再録40枚）を取り込み、逆翻訳 × 原文を全数照合した（BUGFIXES 第593バッチ）。受け皿の無い20効果は `DEFERRED_*`／PARTIAL にして誤動作を消し、ここへ登録した。
+🆕**2026-11-27 同日に17効果を実装**（BUGFIXES 第594バッチ）＝002②ルリグ側（`LRIG_LEVEL.valueRef`）・008②（`NEGATE_NTH_ATTACK{count:2}`）・009（`OPPONENT_PAY_OPTIONAL.opponentLifeTrash`）・019-E2（4通りの入れ替え）・027-E2（次の相手ターンの付与【自】）・031-E2（`ON_PLAYER_DAMAGED` の遅延）・049 の【起】（`GRANT_LRIG_ABILITY{permanent}`）・052（同じレベルのルリグ）・055（`powerLteSelfEnergyCount`）・057（`leaveUnderCardsTrash.underOf:'declarer'`＝効果・バトル）・060-E1（`GRANT_UNDER_SIGNI_ALL_ABILITIES`）・061-E2（`REVEAL_OPP_FACEDOWN_ONE`）・062-E1（`totalPowerExactRef`）・084-E2（`TREAT_AS_LEVEL1_IN_DECK_TRASH`）・088/099（`POWER_MULTIPLE_OF`）・092（`COST_INCREASE.cardNameFromDeclared`＋`spellExtraCosts` の名前絞り）・113-E2（`signi_extra_colors_this_turn`）。
 
-**受け皿待ち（20効果）**
-- `WX26-P2-002`②＝「宣言された数字と同じレベルの対戦相手のすべての**ルリグ**」も能力を失う（シグニ側は実装済み）。`REMOVE_ABILITIES` の LRIG 対象は `abilities_removed` に載るだけで読まれない＝`alsoCenterLrig` はレベルを見ない。
-- `WX26-P2-008`②＝「このターン、次とその次に相手のシグニかルリグがアタックしたとき、そのアタックを無効にする」（`DEFERRED_NEGATE_NEXT_TWO_ATTACKS`）。
-- `WX26-P2-009` エクシード２＝「相手はライフクロス１枚をトラッシュに置かないかぎり、ルリグデッキから１枚をルリグトラッシュに置く」（`DEFERRED_OPP_LIFE_TRASH_OR_LRIG_DECK`）＝`OPPONENT_PAY_OPTIONAL` にライフの回避枝が無い。
-- `WX26-P2-019`-E1＝「＜宇宙＞の能力か効果が、いずれかの領域の＜宇宙＞のレベルを参照する場合、レベル１として扱ってもよい」（`DEFERRED_SPACE_SIGNI_LEVEL_AS_ONE`）＝既存 `LEVEL_REFERENCE_OVERRIDE` は**そのカード自身**の上書きで別物。
-- `WX26-P2-019`-E2＝入れ替えの「対戦相手のシグニとそのエナ/トラッシュ」「エナ側」（いまは自分のシグニ×自分のトラッシュだけ）。
-- `WX26-P2-027`-E2＝次の相手ターンに得る【自】（シグニがアタックしたらデッキトップをトラッシュ、同レベルならバニッシュしてこの能力を失う）（`DEFERRED_KANNING_DECK_TOP_LEVEL_BANISH`）。
-- `WX26-P2-031`-E2＝「このターン、次にこのルリグかあなたのシグニによって相手がダメージを受けたとき」①ルリグデッキ１枚②ダメージ（`DEFERRED_NEXT_DAMAGE_CHOOSE_LRIG_DECK_OR_DAMAGE`）。
-- `WX26-P2-049`＝ピースで「このゲームの間」得る2能力（アシストのグロウコスト代替／《無》でトラッシュから場のルリグと共通色のシグニを出す【起】）。
-- `WX26-P2-052`＝「そのシグニと同じレベルの」相手ルリグのダウン（`DEFERRED_DOWN_OPP_LRIG_SAME_LEVEL_AS_TARGET`・シグニ側は実装済み）。
-- `WX26-P2-055`-E1＝「パワーが『エナのレベル１のシグニの枚数×2000（6枚まで）』以下」（`DEFERRED_BANISH_POWER_LTE_ENERGY_LV1_X2000`）。
-- `WX26-P2-057`-E1＝相手ターン、あなたのシグニが場を離れる場合の置換（このシグニの下を全部トラッシュ）（`DEFERRED_LEAVE_REPLACE_TRASH_UNDER_ANY`）。
-- `WX26-P2-058`-E1＝相手のライフ０なら、このシグニのダメージは置き換えられない（`DEFERRED_DAMAGE_NOT_REPLACEABLE`）。
-- `WX26-P2-060`-E1＝下にあるレベル２以下の＜天使＞の【常】【自】【起】を得る（`DEFERRED_INHERIT_UNDER_ANGEL_ABILITIES`）。
-- `WX26-P2-061`-E2＝相手のルリグゾーンの裏向きカードを公開→シグニならトラッシュ／スペルなら次の相手ターンそのスペルのコスト＋《無×2》（`DEFERRED_REVEAL_FACEDOWN_SIGNI_TRASH_SPELL_COST_UP`）。
-- `WX26-P2-062`-E1＝「パワーの合計がこのシグニのパワーと同じになるように」好きな数（`DEFERRED_POWER_SUM_EQ_SELF_BANISH`）。
-- `WX26-P2-084`＝【常】デッキかトラッシュにあるかぎり、自分の効果がこのカードを参照する場合レベル１のシグニとして扱ってもよい（live は `RULE_REMINDER_TEXT` のまま）。
-- `WX26-P2-088`-E1＝「＜英知＞のパワーの合計が5000の倍数」の条件（`DEFERRED_POWER_SUM_MULTIPLE_OF_5000_DRAW`）＝条件の型が要る（6箇所）。
-- `WX26-P2-092`-E1＝スペル名の宣言と次の相手ターンのコスト＋《無×2》（`DEFERRED_DECLARE_SPELL_COST_UP_NEXT_OPP_TURN`）。
-- `WX26-P2-099`-E1＝「その後、それのパワーが5000の倍数なら【エナチャージ１】」（パワー＋宣言×1000 までは実装済み）。
-- `WX26-P2-113`-E2＝「ターン終了時まで宣言した色を得る」（`DEFERRED_GAIN_DECLARED_COLOR_THIS_TURN`）＝既存 `GAIN_DECLARED_COLOR_UNTIL_OPP_TURN_END` は期間が長い。
+**受け皿待ち（残3効果）**
+- `WX26-P2-019`-E1＝「＜宇宙＞の能力か効果が、いずれかの領域の＜宇宙＞のレベルを参照する場合、レベル１として扱ってもよい」（`DEFERRED_SPACE_SIGNI_LEVEL_AS_ONE`）＝既存 `LEVEL_REFERENCE_OVERRIDE` は**そのカード自身**の上書きで別物。参照する側（＜宇宙＞の効果）ごとに「レベル１として扱うか」を問う口が要る。
+- `WX26-P2-049`＝ピースの【常】「アシストルリグのグロウコストの《無×1》を、ルリグの下のカード１枚で払ってもよい」（`DEFERRED_ASSIST_GROW_COST_UNDER_LRIG_SUB`）＝グロウコストの支払い UI に代替手段を足す必要がある（【起】の方は実装済み）。
+- `WX26-P2-058`-E1＝相手のライフ０なら、このシグニのダメージは置き換えられない（`DEFERRED_DAMAGE_NOT_REPLACEABLE`）＝バリア／ダメージ置換の各経路で「置き換え不可」を見る必要がある。
 
 **残した近似（直すなら一緒に）**
 - `WX26-P2-001` エクシード２の付与能力「このルリグは**この能力以外**の能力を失う」＝センタールリグの能力をすべて失う（同型 `WX24-D1-05`）＝《ターン２回》の2回目が起きない。
-- `WX26-P2-015`-E2／`053`-E2＝宣言名の相手シグニの能力喪失は**宣言時に場にいる**シグニだけ（後から出た同名には効かない）。
+- `WX26-P2-002`②／`052`＝ルリグ側はセンタールリグだけ（同じレベルのアシストルリグは対象外）。
+- `WX26-P2-015`-E2／`053`-E2＝宣言名の相手シグニの能力喪失は**宣言時に場にいる**シグニだけ。
+- `WX26-P2-031`-E2＝`ON_PLAYER_DAMAGED` は**アタックのダメージだけ**・アシストルリグのアタックでも発火する。
 - `WX26-P2-046`＝選ぶ2枚を「共通する色を持たない」に絞ったまま（原文は共通していても加えられ、その場合はバニッシュしない）。
-- `WX26-P2-047`＝【マルチエナ】は使用時にエナにあるカードだけ（「このゲームの間」後から置かれたカードには付かない）。
-- `WX26-P2-061`-E1＝「見ないで選び」は相手の手札の先頭2枚（相手が選ぶのではない＝ランダムに近い決定論）。
+- `WX26-P2-047`＝【マルチエナ】は使用時にエナにあるカードだけ。
+- `WX26-P2-061`-E1＝「見ないで選び」は相手の手札の先頭2枚。
+- `WX26-P2-062`-E1＝パワーの合計は**印刷パワー**で比べる（`satisfiesSelectionConstraint` の規約）。
 - `WX26-P2-063`-E1＝「支払われたエナの色が合計３種類以上ある場合」を判定せず、払えば送る。
+- `WX26-P2-084`-E2＝「レベル１のシグニとして扱う」はデッキ/トラッシュからの**探索**の候補だけ。
 
 ## O-543 追加パック WX26-P1 の受け皿待ち（2026-10-03 登録）
 

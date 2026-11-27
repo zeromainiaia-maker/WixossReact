@@ -175,7 +175,7 @@ export type BanishSubstituteOptionState =
    * （`WX16-002-E1`＝ルリグが宣言・《ライズアイコン》を持つ自分のシグニ1体・**2枚**・**〜してもよい**）。
    * ⚠**強制版**（`WX22-034-E2`＝1枚・「置く」）は選択肢にせず、バトル解決がそのまま適用する。
    */
-  | { kind: 'trash_under'; sourceNum: string; count: number; zoneIndex: number };
+  | { kind: 'trash_under'; sourceNum: string; count: number; zoneIndex: number; /** 🆕2026-11-27＝下を捨てるシグニのゾーン（省略＝victim 自身）。 */ underZoneIndex?: number };
 
 /**
  * シグニを新たに配置できないシグニゾーン1件（タスク12(lxi) 第10波）。
@@ -511,7 +511,9 @@ export interface PlayerState {
   // COST_INCREASE(NEXT_OPP_TURN): 「次の対戦相手のターン、対戦相手のアーツ/スペルのコストが《無×N》増える」。
   //   キャスター側へ保持し、相手ターンのコスト計算で「相手(=キャスター)のこのストア」を参照して加算する。
   //   power_mods_until_opp_turn と同じライフサイクルで自分の次ターン開始時にクリア。
-  opp_cost_up_until_opp_turn?: Array<{ targetCardType: string; amount: { color: string; count: number }[] }>;
+  opp_cost_up_until_opp_turn?: Array<{ targetCardType: string; amount: { color: string; count: number }[];
+    /** 🆕2026-11-27（`O-548`）＝このカード名のカードだけ（「宣言されたスペルの使用コストは」）。省略＝その種別すべて。 */
+    cardName?: string }>;
   keyword_grants?: Record<string, string[]>; // instanceId → ['ランサー', ...]
   keyword_grants_until_opp_turn?: Record<string, string[]>; // 次の対戦相手ターン終了時までの付与キーワード
   /** 次の対戦相手のターンの間だけ有効な全ゾーンLB付与（ディスペア）。
@@ -1112,6 +1114,8 @@ export interface PlayerState {
    * ⚠寿命は `clearUntilOppTurnEffects`（持ち主の次ターン開始時）＝`keyword_grants_until_opp_turn` と同じ。
    */
   signi_extra_colors_until_opp_turn?: Record<string, string[]>;
+  /** 🆕2026-11-27（`O-548`・`WX26-P2-113`）＝「**ターン終了時まで**、このシグニは宣言した色を得る」＝上の**このターン版**（寿命は `turnScopedState` の turn-end）。 */
+  signi_extra_colors_this_turn?: Record<string, string[]>;
   /**
    * 🆕「**次のあなたの**ターンのターン終了時まで、〈シグニ〉の基本レベルは N になる」
    * （§5.3 `O-331`・`WXK07-032-E2`）。

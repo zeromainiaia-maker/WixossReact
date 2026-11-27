@@ -1070,6 +1070,29 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
       if (!candidate) continue; // payload 欠落は fail-closed（無料置換を作らない）
       if (candidate.victimScope === 'self' && holder !== victimNum) continue;
       if (candidate.victimFilter && !matchesFilter(victimCard, candidate.victimFilter)) continue;
+      // 🆕2026-11-27（`O-548`・`WX26-P2-057-E1`）＝**宣言者の下**を捨てる形は下の専用分岐で処理する。
+      if (candidate.underOf === 'declarer') {
+        if (!checkActiveCondition(
+          eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, holder,
+          undefined, undefined, ctx.currentPhase as import('../types').TurnPhase | undefined,
+        )) continue;
+        const hz = state.field.signi.findIndex(s => s?.at(-1) === holder);
+        const hStack = hz >= 0 ? (state.field.signi[hz] ?? []) : [];
+        const hUnder = hStack.slice(0, -1);
+        const hMin = candidate.minUnderCards ?? (candidate.count === 'ALL' ? 1 : candidate.count);
+        if (hz < 0 || hUnder.length < hMin) continue;
+        const hCount = candidate.count === 'ALL' ? hUnder.length : candidate.count;
+        const hTrashed = hUnder.slice(0, hCount);
+        const hSigni = [...state.field.signi];
+        hSigni[hz] = [...hUnder.slice(hCount), holder];
+        const vName = ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum;
+        const hName = ctx.cardMap.get(getCardNum(holder))?.CardName ?? holder;
+        return {
+          ctx: addLog(setOwnerState(victimOwner, { ...state, field: { ...state.field, signi: hSigni }, trash: [...state.trash, ...hTrashed] }, ctx),
+            `${vName}は場を離れる代わりに、${hName}の下のカード${hTrashed.length}枚をトラッシュに置いた`),
+          replaced: true,
+        };
+      }
       if (!checkActiveCondition(
         eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, holder,
         undefined, undefined, ctx.currentPhase as import('../types').TurnPhase | undefined,
@@ -3995,6 +4018,15 @@ function resolveDynamicFilter(
     result = Number.isFinite(selfPower)
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), min: selfPower, max: selfPower } }
       : noMatch(rest);
+  }
+  // 🆕2026-11-27（`O-548`・WX26-P2-055）＝「パワーが『あなたのエナゾーンのレベル１のシグニの枚数×2000』以下（6枚まで）」。
+  //   基準は**効果の持ち主のエナ**（`ownerSt` は候補側の state なので、相手シグニが候補なら `otherSt` が持ち主）。
+  if (result.powerLteSelfEnergyCount) {
+    const { powerLteSelfEnergyCount: spec, ...rest } = result;
+    const holder = (otherSt && sourceCardNum && fieldSigniStacks(otherSt).some(s => s?.includes(sourceCardNum))) ? otherSt : ownerSt;
+    const raw = holder.energy.filter(n => matchesFilter(cardMap.get(getCardNum(n)), spec.filter)).length;
+    const units = spec.max !== undefined ? Math.min(raw, spec.max) : raw;
+    result = { ...rest, powerRange: { ...(rest.powerRange ?? {}), max: units * spec.per } };
   }
   // 🆕2026-11-27（WX26-P2-095）＝「パワーが**このシグニのパワーの半分**の」＝同値（端数は一致しない＝空ヒット）。
   //   ⚠`powerEqSelf` と同じく参照不能なら空ヒット（fail-closed）。
@@ -7230,6 +7262,16 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
               } as EffectAction),
               available: cur.otherState.energy.length >= enCount,
             }] : []),
+            // 🆕2026-11-27（`O-548`・`WX26-P2-009`）＝「自分のライフクロス１枚をトラッシュに置かないかぎり」。
+            ...(stub.opponentLifeTrash !== undefined && stub.opponentLifeTrash > 0 ? [{
+              id: 'lifeTrash',
+              label: `ライフクロスを${stub.opponentLifeTrash}枚トラッシュに置く`,
+              action: payBranch({
+                type: 'TRASH',
+                target: { type: 'LIFE_CLOTH_CARD', owner: 'opponent', count: stub.opponentLifeTrash },
+              } as EffectAction),
+              available: cur.otherState.life_cloth.length >= stub.opponentLifeTrash,
+            }] : []),
             // 「自分のシグニ１体を場からトラッシュに置く」枝（タスク12(lxi) 第3波）。相手が自分の場から選ぶので
             // opponentSelects＝相手側の選択UIに載せる。場のシグニが足りなければ選べない。
             ...(stub.opponentSigniTrash !== undefined && stub.opponentSigniTrash > 0 ? [{
@@ -9882,12 +9924,15 @@ function execCostIncrease(a: CostIncreaseAction, ctx: ExecCtx): ExecResult {
   // 相手ターンのコスト計算で参照する（power_mods_until_opp_turn と同型のライフサイクル）。
   if (a.duration === 'NEXT_OPP_TURN') {
     const selfS = ownerState('self', ctx);
-    const entry = { targetCardType: a.targetCardType, amount: a.amount };
+    // 🆕2026-11-27（`O-548`）＝カード名で縛る（宣言名／直接指定）。宣言名が無ければ何もしない（fail-closed）。
+    const nameCI = a.cardName ?? (a.cardNameFromDeclared ? selfS.declared_card_name : undefined);
+    if (a.cardNameFromDeclared && !nameCI) return done(addLog(ctx, 'コスト増加：宣言したカード名が無いため何もしない'));
+    const entry = { targetCardType: a.targetCardType, amount: a.amount, ...(nameCI ? { cardName: nameCI } : {}) };
     const newSelf: PlayerState = {
       ...selfS,
       opp_cost_up_until_opp_turn: [...(selfS.opp_cost_up_until_opp_turn ?? []), entry],
     };
-    return done(addLog(setOwnerState('self', newSelf, ctx), `次の相手ターン、相手の${a.targetCardType}コスト+${a.amount.map(e => e.count + e.color).join('')}`));
+    return done(addLog(setOwnerState('self', newSelf, ctx), `次の相手ターン、相手の${nameCI ? `《${nameCI}》` : a.targetCardType}コスト+${a.amount.map(e => e.count + e.color).join('')}`));
   }
   const tgtOwner = a.targetOwner === 'self' ? 'self' : 'opponent';
   const state = ownerState(tgtOwner, ctx);

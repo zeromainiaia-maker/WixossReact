@@ -525,7 +525,7 @@ export async function resolvePendingSigniBattleFor(
           // 🆕§5.3 `O-531`＝下からカードN枚をトラッシュして回避（任意版の決定。適用は下の `riseSub` 分岐が1本で行う）。
           //   ⚠`f3Attached` と同じく**オブジェクト**で持つ＝`let x = null` だと閉包内の代入を TS が追えず
           //     後段で `never` に狭まる（実際にコンパイルエラーになった）。
-          const f3Under: { pick: { zoneIndex: number; count: number } | null } = { pick: null };
+          const f3Under: { pick: { zoneIndex: number; count: number; underZoneIndex?: number } | null } = { pick: null };
           {
             const f3Decision = opS.banish_substitute_choice;
             const f3DecidedForVictim = !!f3Decision && f3Decision.victimNum === opTopCardNum;
@@ -533,7 +533,7 @@ export async function resolvePendingSigniBattleFor(
               if (o.kind === 'sacrifice') f3SacrificeNum = o.sacrificeNum;
               else if (o.kind === 'trash_charm') f3Attached.charm = { charmNum: o.charmNum, zoneIndex: o.zoneIndex };
               else if (o.kind === 'exile_acce') f3Attached.acce = { acceNum: o.acceNum, zoneIndex: o.zoneIndex };
-              else if (o.kind === 'trash_under') f3Under.pick = { zoneIndex: o.zoneIndex, count: o.count };
+              else if (o.kind === 'trash_under') f3Under.pick = { zoneIndex: o.zoneIndex, count: o.count, ...(o.underZoneIndex !== undefined ? { underZoneIndex: o.underZoneIndex } : {}) };
               else f3PayCost = { sourceNum: o.sourceNum, costType: o.costType, amount: o.amount };
             };
             if (!f3DecidedForVictim) {
@@ -854,14 +854,19 @@ export async function resolvePendingSigniBattleFor(
           //   任意版は上の身代わり funnel（`f3TrashUnder`）で選ばれたときだけ適用する。
           const riseSubCount = (f3Under.pick && f3Under.pick.zoneIndex === opZoneIndex)
             ? f3Under.pick.count : (mandatoryRiseSub?.count ?? 0);
-          const riseSubStack = riseSubCount > 0 ? (opS.field.signi[opZoneIndex] ?? []) : [];
+          // 🆕2026-11-27（`O-548`・`WX26-P2-057-E1`）＝下を捨てるのが**宣言者（別のシグニ）**のことがある。
+          const riseSubZone = (f3Under.pick && f3Under.pick.zoneIndex === opZoneIndex && f3Under.pick.underZoneIndex !== undefined)
+            ? f3Under.pick.underZoneIndex : opZoneIndex;
+          const riseSubStack = riseSubCount > 0 ? (opS.field.signi[riseSubZone] ?? []) : [];
           const riseSubApplied = riseSubCount > 0 && riseSubStack.length - 1 >= riseSubCount;
           if (riseSubApplied) {
             // バニッシュ代替: スタックの下から `riseSubCount` 枚だけトラッシュし、シグニは場に残る。
             // ⚠**残りの下のカードは動かさない**（旧はトップ1枚だけ残して中間のカードを消していた）。
             const bottomCards = riseSubStack.slice(0, riseSubCount);
             const newOpSigniRiseSub = [...newOpSigni] as (string[] | null)[];
-            newOpSigniRiseSub[opZoneIndex] = riseSubStack.slice(riseSubCount);
+            newOpSigniRiseSub[riseSubZone] = riseSubStack.slice(riseSubCount);
+            // ⚠宣言者が別のシグニなら victim のスタックはそのまま戻す（上で null にしてある）。
+            if (riseSubZone !== opZoneIndex) newOpSigniRiseSub[opZoneIndex] = opS.field.signi[opZoneIndex] ?? null;
             // 🔴§5.6 `C-9`＝**置換＝シグニは場を離れていない**。上で「バニッシュした」前提で書き換えた4点を元へ戻す
             //   （公式ルール word_094：付いている【チャーム】【アクセ】がトラッシュに置かれるのは**場を離れた場合**）。
             //   旧実装は ①ON_BANISH／場を離れたときのトリガーを発火させ ②チャーム・アクセをトラッシュし

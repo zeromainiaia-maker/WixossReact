@@ -289,7 +289,7 @@ import { LB_MAX, MAIN_MAX } from '../src/utils/deckBuildLimits';
 import { formatAbReport, formatMarginLine, meanInterval, splitSeeds, summarizeAb, tCritical95, wilsonInterval, type AbGameResult } from './selfPlayStats';
 import { deckActionTypes, formatDeckCoverage, MECH_DECK, resolveSelfPlayDeck } from './selfPlayDecks';
 import { buildScanSpecs, firstDivergence, formatDivergeReport, SCAN_KNOBS, screenSpeedup, summarizeDiverge, type DivergeRun } from './cpuWeightScan';
-import { checkSpellUse, isSpellUseBlockedFor } from '../src/screens/battle/spellUseGate';
+import { checkSpellUse, isSpellUseBlockedFor, spellExtraCosts } from '../src/screens/battle/spellUseGate';
 import { allZoneBurstGrantMatches, resolveAllZoneBurstGrant } from '../src/screens/battle/allZoneBurst';
 import { clearTurnEndScopedState } from '../src/screens/battle/turnScopedState';
 import { pickCpuMainSpell } from '../src/screens/battle/cpuSpell';
@@ -6278,7 +6278,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 39 → 40（2026-08-27 B8 で signi_placed_origin_this_turn を追加＝ON_PLAY の**由来ゾーン限定**の解決用。
   //   `execAddToField` がゾーン選択インタラクションの前に元の領域からカードを取り除くため、
   //   盤面差分だけでは resume 後に由来が復元できない＝配置時に記録するしかない）
-  eq(convention.length, 68, 'PlayerState の命名規約由来フィールド数（🆕68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
+  eq(convention.length, 69, 'PlayerState の命名規約由来フィールド数（🆕69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
   eq(missingConvention.join('|'), '', '命名規約由来フィールドはすべて funnel に登録');
   // 8 → 10（§6.4 O-3 で abilities_removed / keyword_abilities_removed を登録）
   // 11 → 12（§6.4 O-3 で pending_extra_attack_phase_start_effects を追加）
@@ -6293,7 +6293,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   eq(irregular.length, 43, '命名規約外のターン限定フィールド数（🆕 43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 111, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 112, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -27467,7 +27467,9 @@ test('(ci) 影響母集団＝costColors 非搭載でも必ず別の回避枝を�
   // 🆕`opponentHandDiscardUpTo`（§6.4 O-9(a)＝「N枚まで」の可変枚数）も回避/支払い枝を生む spec。
   //   ここに足さないと「costColors も回避枝も無い＝タダで素通り」と誤判定される。
   const SPECS = ['opponentHandDiscard', 'opponentHandDiscardUpTo', 'opponentEnergyTrash', 'opponentSigniTrash',
-    'opponentSigniToDeckTop', 'opponentHandOrEnergyToDeckTop'];
+    'opponentSigniToDeckTop', 'opponentHandOrEnergyToDeckTop',
+    // 🆕2026-11-27（§5.3 `O-548`）＝「自分のライフクロス１枚をトラッシュに置かないかぎり」。
+    'opponentLifeTrash'];
   const stubs: Record<string, unknown>[] = [];
   const walk = (n: unknown) => {
     if (!n || typeof n !== 'object') return;
@@ -27508,9 +27510,10 @@ test('(ci) 影響母集団＝costColors 非搭載でも必ず別の回避枝を�
   // 81/42/39＝2026-09-10 第246バッチ。`WXDi-CP01-006-E3` の付与能力に
   //   《無》×4 or ガード持ち1枚の回避枝を復元。cost あり側のみ+1で安全弁は不変。
   // 83＝2026-11-27 WX26-P2 追加で+2（`WX26-P2-040-E1` 手札2枚の回避枝／`WX26-P2-053-E2` 《無》《無》＝どちらも回避枝あり側）。
-  eq(stubs.length, 83, 'OPPONENT_PAY_OPTIONAL の live 出現数');
+  // 84＝同日 §5.3 `O-548`＝`WX26-P2-009` エクシード２（`opponentLifeTrash`＝ライフをトラッシュする回避枝あり側）。
+  eq(stubs.length, 84, 'OPPONENT_PAY_OPTIONAL の live 出現数');
   eq(withCost.length, 43, 'エナコストを持つ（＝pay 枝が出る）STUB'); // 42→43（2026-11-27 `WX26-P2-053-E2`《無》《無》）
-  eq(noCost.length, 40, 'エナコスト非搭載（＝pay 枝を出さない）STUB'); // 39→40（2026-11-27 `WX26-P2-040-E1`＝手札2枚の回避枝）
+  eq(noCost.length, 41, 'エナコスト非搭載（＝pay 枝を出さない）STUB'); // 39→40（2026-11-27 `WX26-P2-040-E1`＝手札2枚の回避枝）→41（同日 `O-548` の `WX26-P2-009`＝ライフの回避枝）
   // ⚠ここが (ci) の安全弁＝costColors も回避枝も無い STUB があると「必ず本体が発動する」過剰実行になる。
   eq(noCost.filter(s => !SPECS.some(k => s[k] !== undefined)).length, 0,
      'エナコスト非搭載の STUB はすべて別の回避手段（手札捨て/エナトラッシュ等）を持つ');
@@ -51358,6 +51361,10 @@ test('C1 $refトリップワイヤ: live の動的枚数は resolveCountRef が�
     'SIGNI.totalLevelExactRef',
     // 段2 第39バッチ：selectOrInteract が pending/CPU 選択前に resolveCountRef し、静的制約へ変換する。
     'SIGNI.totalLevelMaxRef',
+    // 🆕2026-11-27（§5.3 `O-548`）＝`selectOrInteract` が resolveCountRef で静的 totalPowerExact へ（`WX26-P2-062-E1`）。
+    'SIGNI.totalPowerExactRef',
+    // 🆕同日＝`evalCondition` の LRIG_LEVEL が resolveCountRef で比較値を決める（`WX26-P2-002`／`052`）。
+    'LRIG_LEVEL.valueRef',
     'TRASH_CARD.totalLevelExactRef',
     // 🆕§5.3 `O-87`（2026-08-26）＝`RepeatAction.countRef`（繰り返し回数が実行時に決まる REPEAT）。
     // 消費側は `execRepeat` の先頭で `resolveCountRef(a.countRef, ctx)` し、**解決値を `count` へ焼き込んでから**回す
@@ -79933,7 +79940,7 @@ test('第247 §5.3 O-288 反転: 事前対象化していない既存効果は�
     };
     effs.forEach(walk);
   }
-  eq(all.length, 83, 'OPPONENT_PAY_OPTIONAL の live 総数（第247 で増減していない＝新規 STUB は足していない）'); // 81→83（2026-11-27 WX26-P2-040-E1/053-E2 の新カード分）
+  eq(all.length, 84, 'OPPONENT_PAY_OPTIONAL の live 総数（第247 で増減していない＝新規 STUB は足していない）'); // 81→83（2026-11-27 WX26-P2-040-E1/053-E2 の新カード分）→84（同日 `O-548` の 009）
 });
 
 test('第247 §5.3 O-293: 「次のあなたのエナフェイズ終了時まで」が原文どおりの期限で載る（7効果）', () => {
@@ -83447,7 +83454,8 @@ test('O-353 Part B live: 宣言プール14件を self 6 / all 6 / opponent公開
     // 🆕2026-09-16（§5.3 `O-431` / `O-440`）＝`WX18-028-E1`（self_deck→all_cards）と `WXK03-002-E2`（opp_public_signi→all_cards）＝
     //   原文はどちらも「シグニのカード名１つを宣言する」で**宣言できる名前を限定していない**。
     // 🆕2026-11-27＝WX26-P2 の「シグニのカード名１つを宣言する」5効果（015-E2/053-E2/067-E1/070-E1/074-E1）＝all_cards。
-    '{"self_deck":5,"all_cards":13,"opp_public_signi":1,"unspecified":0}',
+    // 🆕同日 §5.3 `O-548`＝`WX26-P2-092-E1`「スペルのカード名１つを宣言」も all_cards（filter スペル）。
+    '{"self_deck":5,"all_cards":14,"opp_public_signi":1,"unspecified":0}',
     'Part A を維持し、原文が名前を限定しない宣言は all_cards');
 });
 
@@ -87748,7 +87756,8 @@ test('§5.3 O-531 ライズのバニッシュ置換＝枚数と任意性を原�
     + '\n' + fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
   ok(screen.includes('const bottomCards = riseSubStack.slice(0, riseSubCount);'),
     '🔴バトル解決が枚数を見ずに下を全部トラッシュしている');
-  ok(screen.includes('newOpSigniRiseSub[opZoneIndex] = riseSubStack.slice(riseSubCount);'),
+  // 🆕2026-11-27（§5.3 `O-548`）＝下を捨てるゾーンは victim か宣言者（`underZoneIndex`）＝`riseSubZone`。
+  ok(screen.includes('newOpSigniRiseSub[riseSubZone] = riseSubStack.slice(riseSubCount);'),
     '🔴置換後に残る下のカードを消している（旧はトップ1枚だけ残していた）');
 }));
 
@@ -96683,6 +96692,144 @@ test('2026-11-27 WX26-P2 ④: 「パワーがこのシグニのパワーの半�
   const fin = finishSeen(executeEffect(eff, ctx), ctx, seen);
   ok(fin.otherState.energy.includes(half) || !fin.otherState.field.signi.some(s => s?.includes(half)), 'パワー5000（＝10000の半分）がバニッシュされない');
   ok(fin.otherState.field.signi.some(s => s?.includes(notHalf)), '🔴半分でないパワー3000までバニッシュされた（旧 live は絞り込みなし）');
+}));
+
+// ═════════════════════════════════════════════════════════════════
+// 🆕2026-11-27 §5.3 `O-548`（WX26-P2 の受け皿待ち）＝今回足した受け皿の錨
+//   ①LRIG_LEVEL.valueRef ②POWER_MULTIPLE_OF ③OPPONENT_PAY_OPTIONAL.opponentLifeTrash ④powerLteSelfEnergyCount
+//   ⑤totalPowerExactRef（SELECT_TARGET_ONLY が選択制約を渡す）⑥GAIN_DECLARED_COLOR_THIS_TURN
+//   ⑦名前つきのスペルコスト増加（COST_INCREASE.cardNameFromDeclared → spellExtraCosts）⑧REVEAL_OPP_FACEDOWN_ONE
+//   ⑨leaveUnderCardsTrash.underOf:'declarer'（効果・バトル）⑩SELECT_TARGET_ONLY の powerEqSelf
+// ═════════════════════════════════════════════════════════════════
+const o548Empty = { hand: 0, energy: 0, trash: 0, life: 0 };
+
+test('§5.3 O-548 ①: LRIG_LEVEL.valueRef＝宣言した数字／対象のレベルと比べる', () => withSavedCursor(() => {
+  const lv3 = findCard(c => c.Type === 'ルリグ' && c.Level === '3');
+  const ctx = mkCtx({ ...o548Empty }, { ...o548Empty, lrig: [lv3] });
+  const cond = { type: 'LRIG_LEVEL', owner: 'opponent', operator: 'eq', value: 0, valueRef: { $ref: 'declared_number' } } as Condition;
+  ok(evalCondition(cond, { ...ctx, ownerState: { ...ctx.ownerState, declared_number: 3 } }), '宣言3＝相手センターLv3で成立');
+  ok(!evalCondition(cond, { ...ctx, ownerState: { ...ctx.ownerState, declared_number: 2 } }), '🔴宣言2なのに成立した');
+  ok(!evalCondition(cond, ctx), '未宣言（0）で成立した');
+}));
+
+test('§5.3 O-548 ②: POWER_MULTIPLE_OF（088＝＜英知＞の合計／099＝それのパワー）', () => withSavedCursor(() => {
+  const cond = { type: 'POWER_MULTIPLE_OF', of: 'field_sum', owner: 'self', filter: { cardType: 'シグニ', story: '英知' }, multiple: 5000 } as Condition;
+  const both = mkCtx({ signi: ['WX26-P2-095', 'WX26-P2-096', null], ...o548Empty }, { ...o548Empty });   // 2000＋3000
+  ok(evalCondition(cond, both), '2000＋3000＝5000 は5000の倍数');
+  const one = mkCtx({ signi: ['WX26-P2-095', null, null], ...o548Empty }, { ...o548Empty });
+  ok(!evalCondition(cond, one), '🔴2000 だけで成立した');
+  const none = mkCtx({ ...o548Empty }, { ...o548Empty });
+  ok(!evalCondition(cond, none), '0体で成立した（fail-closed のはず）');
+  const st = { type: 'POWER_MULTIPLE_OF', of: 'stored_target', multiple: 5000 } as Condition;
+  const ctx = { ...one, storedTargetCards: ['WX26-P2-095'], ownerState: { ...one.ownerState, temp_power_mods: [{ cardNum: 'WX26-P2-095', delta: 3000 }] } } as ExecCtx;
+  ok(evalCondition(st, ctx), '2000＋この効果の3000＝5000（temp_power_mods を数える）');
+}));
+
+test('§5.3 O-548 ③: 009 エクシード２＝相手は「ライフ１枚をトラッシュ」か「ルリグデッキ１枚をルリグトラッシュ」', () => withSavedCursor(() => {
+  const e = liveEff('WX26-P2-009', 'WX26-P2-009-E1');
+  const sub = ((e.action as SequenceAction).steps[1] as unknown as { abilities: CardEffect[] }).abilities[2];
+  const arts = findCard(c => c.Type === 'アーツ');
+  const mk = () => { const c = mkCtx({ ...o548Empty }, { ...o548Empty, life: 3 }); c.otherState.lrig_deck = [arts]; return c; };
+  const c1 = mk();
+  const opened = executeAction(sub.action, c1);
+  ok(!opened.done && opened.pending.type === 'CHOOSE', '相手の選択が開く');
+  if (opened.done || opened.pending.type !== 'CHOOSE') return;
+  ok(opened.pending.options.some(o => o.id === 'lifeTrash' && o.available), '🔴「ライフクロスをトラッシュに置く」の回避枝が無い');
+  const paid = finish(resumeChoose('lifeTrash', opened.pending, execCtxFrom(opened, c1)), c1);
+  eq(paid.otherState.life_cloth.length, 2, 'ライフを1枚トラッシュに置いた');
+  eq(paid.otherState.lrig_deck.length, 1, '回避したのにルリグデッキが減った');
+  const skipped = finish(resumeChoose('skip', opened.pending, execCtxFrom(opened, c1)), c1);
+  eq(skipped.otherState.life_cloth.length, 3, '断ったのにライフが減った');
+  eq(skipped.otherState.lrig_deck.length, 0, '🔴断ったのにルリグデッキからルリグトラッシュへ置かれない');
+}));
+
+test('§5.3 O-548 ④: 055-E1＝パワーが「エナのレベル１のシグニの枚数×2000」以下だけ', () => withSavedCursor(() => {
+  const lv1 = findCard(c => c.Type === 'シグニ' && c.Level === '1');
+  const ctx = mkCtx({ signi: ['WX26-P2-055', null, null], lrig: ['WX26-P2-019'], ...o548Empty }, { signi: ['WX26-P2-097', 'WX26-P2-081', null], ...o548Empty }, 'WX26-P2-055');
+  ctx.ownerState.energy = [lv1, lv1];                                    // 2枚×2000＝4000
+  const seen: PendingInteractionDef[] = [];
+  const fin = finishSeen(executeEffect(liveEff('WX26-P2-055', 'WX26-P2-055-E1'), ctx), ctx, seen);
+  ok(fin.otherState.field.signi.some(s => s?.includes('WX26-P2-081')), '🔴パワー5000（4000超）がバニッシュされた');
+  ok(!fin.otherState.field.signi.some(s => s?.includes('WX26-P2-097')), 'パワー3000（4000以下）がバニッシュされない');
+}));
+
+test('§5.3 O-548 ⑤: 062-E1＝「パワーの合計がこのシグニのパワーと同じ値」を選択制約で渡す', () => withSavedCursor(() => {
+  const ctx = mkCtx({ signi: ['WX26-P2-062', null, null], lrig: ['WX26-P2-027'], ...o548Empty }, { signi: ['WX26-P2-081', 'WX26-P2-097', 'WX26-P2-087'], ...o548Empty }, 'WX26-P2-062');
+  (ctx as { effectivePowers?: Map<string, number> }).effectivePowers = new Map([['WX26-P2-062', 8000]]);
+  const opened = executeEffect(liveEff('WX26-P2-062', 'WX26-P2-062-E1'), ctx);
+  ok(!opened.done && opened.pending.type === 'SELECT_TARGET', '相手シグニの対象選択が開く');
+  if (opened.done) return;
+  eq((opened.pending as PendingInteractionDef & { selectionConstraint?: { totalPowerExact?: number } }).selectionConstraint?.totalPowerExact, 8000,
+    '🔴合計＝このシグニのパワー（8000）の制約が選択に載らない');
+  ok(satisfiesSelectionConstraint(['WX26-P2-081', 'WX26-P2-097'], { totalPowerExact: 8000 }, cardMap), '5000＋3000＝8000 は選べる');
+  ok(!satisfiesSelectionConstraint(['WX26-P2-081', 'WX26-P2-087'], { totalPowerExact: 8000 }, cardMap), '5000＋2000 は選べない');
+}));
+
+test('§5.3 O-548 ⑥: 113-E2＝宣言した色は「このターンだけ」', () => withSavedCursor(() => {
+  const ctx = mkCtx({ signi: ['WX26-P2-113', null, null], ...o548Empty }, { ...o548Empty }, 'WX26-P2-113');
+  const fin = finishSeen(executeEffect(liveEff('WX26-P2-113', 'WX26-P2-113-E2'), ctx), ctx, [],
+    p => p.type === 'CHOOSE' && (p as { options?: { id: string }[] }).options?.some(o => o.id === 'color_赤') ? 'color_赤' : undefined);
+  eq(JSON.stringify(fin.ownerState.signi_extra_colors_this_turn?.['WX26-P2-113']), JSON.stringify(['赤']), '🔴宣言した色を得ない');
+  ok(!fin.ownerState.signi_extra_colors_until_opp_turn?.['WX26-P2-113'], '次の相手ターンまで残る置き場に入った');
+}));
+
+test('§5.3 O-548 ⑦: 092-E1＝宣言したスペルだけ次の相手ターンのコスト＋《無×2》', () => withSavedCursor(() => {
+  const spell = findCard(c => c.Type === 'スペル' && !!c.CardName);
+  const other = findCard(c => c.Type === 'スペル' && !!c.CardName && c.CardName !== cardMap.get(spell)!.CardName);
+  const ctx = mkCtx({ signi: ['WX26-P2-092', null, null], ...o548Empty }, { ...o548Empty }, 'WX26-P2-092');
+  const opened = executeEffect(liveEff('WX26-P2-092', 'WX26-P2-092-E1'), ctx);
+  ok(!opened.done && opened.pending.type === 'CHOOSE', '宣言の CHOOSE が開く');
+  if (opened.done || opened.pending.type !== 'CHOOSE') return;
+  eq((opened.pending as PendingInteractionDef & { namePool?: { filter?: { cardType?: string } } }).namePool?.filter?.cardType, 'スペル', 'スペルの名前から宣言する');
+  const fin = finish(resumeChoose(cardMap.get(spell)!.CardName, opened.pending, execCtxFrom(opened, ctx)), ctx);
+  const entry = (fin.ownerState.opp_cost_up_until_opp_turn ?? []).at(-1);
+  eq(entry?.cardName, cardMap.get(spell)!.CardName, '🔴宣言した名前がコスト増加に載らない（全スペルが重くなる）');
+  const payer = { costModsForMy: [{ direction: 'increase', targetCardType: 'スペル', amount: [{ color: '無', count: 2 }], cardName: entry?.cardName }] } as never;
+  const extra = (name: string) => spellExtraCosts({ my: mkState({}), op: mkState({}), payer, effectsMap, cardName: name }).reduce((s, c) => s + c.count, 0);
+  eq(extra(cardMap.get(spell)!.CardName), 2, '宣言したスペルは《無×2》重い');
+  eq(extra(cardMap.get(other)!.CardName), 0, '🔴宣言していないスペルまで重くなった');
+}));
+
+test('§5.3 O-548 ⑧: 061-E2＝裏向きのカードを公開＝シグニならトラッシュ／スペルなら名前つきコスト増加', () => withSavedCursor(() => {
+  const signi = findCard(c => c.Type === 'シグニ');
+  const spell = findCard(c => c.Type === 'スペル' && !!c.CardName);
+  const run = (fd: string) => {
+    const ctx = mkCtx({ signi: ['WX26-P2-061', null, null], ...o548Empty }, { ...o548Empty }, 'WX26-P2-061');
+    ctx.otherState.facedown_lrig_zone_cards = [fd];
+    return finish(executeEffect(liveEff('WX26-P2-061', 'WX26-P2-061-E2'), ctx), ctx);
+  };
+  const s = run(signi);
+  ok(s.otherState.trash.includes(signi) && !(s.otherState.facedown_lrig_zone_cards ?? []).includes(signi), '🔴公開したシグニがトラッシュへ行かない');
+  const p = run(spell);
+  eq((p.ownerState.opp_cost_up_until_opp_turn ?? []).at(-1)?.cardName, cardMap.get(spell)!.CardName, '🔴公開したスペルの名前でコストが増えない');
+}));
+
+test('§5.3 O-548 ⑨: 057-E1＝あなたのシグニが場を離れる場合、代わりに「このシグニ（057）の下」を全部トラッシュ', () => withSavedCursor(() => {
+  const under = findCard(c => c.Type === 'シグニ' && c.CardNum !== 'WX26-P2-057');
+  const victim = 'WX26-P2-097';
+  const ctx = mkCtx({ ...o548Empty }, { ...o548Empty });
+  ctx.otherState.field.signi = [[under, 'WX26-P2-057'], [victim], null];
+  const r = applyEffectLeaveSubstitutes(victim, 'opponent', ctx);
+  ok(r.replaced, '🔴効果による場離れが置換されない');
+  ok(r.ctx.otherState.field.signi[1]?.includes(victim), 'victim が場に残らない');
+  eq(JSON.stringify(r.ctx.otherState.field.signi[0]), JSON.stringify(['WX26-P2-057']), '057 の下が捨てられていない');
+  ok(r.ctx.otherState.trash.includes(under), '下のカードがトラッシュへ行かない');
+  // バトル側の候補（任意置換）にも出る。
+  const subs = collectRiseBanishSubstitutes(ctx.otherState, cardMap as Map<string, CardData>, effectsMap, ctx.ownerState, false);
+  ok(subs.some(s => s.cardNum === victim && s.underZoneIndex === 0 && s.optional), '🔴バトルの身代わり候補に「057 の下を捨てる」が出ない');
+  // 下にカードが無ければ成立しない（タダで守らない）。
+  const bare = mkCtx({ ...o548Empty }, { ...o548Empty });
+  bare.otherState.field.signi = [['WX26-P2-057'], [victim], null];
+  ok(!applyEffectLeaveSubstitutes(victim, 'opponent', bare).replaced, '🔴下が0枚でも置換した');
+}));
+
+test('§5.3 O-548 ⑩: SELECT_TARGET_ONLY が「このシグニと同じパワーの」を解く（103-E1）', () => withSavedCursor(() => {
+  const ctx = mkCtx({ signi: ['WX26-P2-103', null, null], ...o548Empty }, { signi: ['WX26-P2-081', 'WX26-P2-097', null], ...o548Empty }, 'WX26-P2-103');
+  (ctx as { effectivePowers?: Map<string, number> }).effectivePowers = new Map([['WX26-P2-103', 5000]]);
+  const opened = executeEffect(liveEff('WX26-P2-103', 'WX26-P2-103-E1'), ctx);
+  if (opened.done) { ok(false, '対象選択が開かない'); return; }
+  const cands = (opened.pending as { candidates?: string[] }).candidates ?? [];
+  ok(!cands.includes('WX26-P2-097'), '🔴パワーの違う相手シグニが候補に出る（旧＝任意の1体）');
 }));
 
 if (listMode) {

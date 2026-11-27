@@ -1033,6 +1033,56 @@ export function execStubPart2(
       ({ type: 'TRASH', target: { type: 'ENERGY_CARD', owner: 'self', count: 1 } } as TrashAction) as EffectAction,
       undefined, addLog(declaredCtxDCCE, `${colorDCCE}を宣言／${colorDCCE}エナを1枚選んでトラッシュ`));
   }
+  // REVEAL_OPP_FACEDOWN_ONE: 対戦相手のルリグゾーンの裏向きのカード1枚を公開し、シグニならトラッシュ、スペルなら次の相手ターンその名前のコスト＋《無×2》
+  // 表示: 対戦相手のルリグゾーンにある裏向きのカード1枚を対象とし、それを公開する。シグニならトラッシュに置き、スペルなら次の対戦相手のターンの間、それと同じカード名のスペルの使用コストは《無×2》増える
+  // 🆕2026-11-27（`O-548`・`WX26-P2-061-E2`）。裏向きのカードは置いた側の `facedown_lrig_zone_cards`（対戦相手側）。
+  //   ⚠どれを選ぶかは**位置**で選ぶ（中身は見えない）。1枚なら選ばせない。
+  //   ⚠スペルの増加は**効果の持ち主**の `opp_cost_up_until_opp_turn` に名前つきで積む（`COST_INCREASE{NEXT_OPP_TURN}` と同じ置き場）。
+  if (stub.id === 'REVEAL_OPP_FACEDOWN_ONE' || stub.id === 'INTERNAL_REVEAL_OPP_FACEDOWN_ONE') {
+    const fdROF = ctx.otherState.facedown_lrig_zone_cards ?? [];
+    if (fdROF.length === 0) return done(addLog(ctx, '対戦相手のルリグゾーンに裏向きのカードが無い'));
+    if (stub.id === 'REVEAL_OPP_FACEDOWN_ONE' && fdROF.length > 1) {
+      return needsInteraction(addLog(ctx, '公開する裏向きのカードを選ぶ'), {
+        type: 'CHOOSE', count: 1,
+        options: fdROF.map((_n, i) => ({
+          id: `facedown_${i}`, label: `裏向きのカード（${i + 1}枚目）`, available: true,
+          action: ({ type: 'STUB', id: 'INTERNAL_REVEAL_OPP_FACEDOWN_ONE', value: i } as StubAction) as EffectAction,
+        })),
+      });
+    }
+    const idxROF = stub.id === 'INTERNAL_REVEAL_OPP_FACEDOWN_ONE' && typeof stub.value === 'number' ? stub.value : 0;
+    const cnROF = fdROF[idxROF];
+    if (!cnROF) return done(addLog(ctx, '裏向きのカードが見つからない'));
+    const cardROF = ctx.cardMap.get(getCardNum(cnROF));
+    const nameROF = cardROF?.CardName ?? cnROF;
+    if ((cardROF?.Type ?? '').startsWith('シグニ')) {
+      return done({ ...addLog({ ...ctx, otherState: { ...ctx.otherState,
+        facedown_lrig_zone_cards: fdROF.filter((_n, i) => i !== idxROF),
+        trash: [...ctx.otherState.trash, cnROF] } }, `裏向きのカードを公開：${nameROF}（シグニ）→トラッシュ`), lastProcessedCards: [cnROF] });
+    }
+    if (cardROF?.Type === 'スペル') {
+      const entryROF = { targetCardType: 'スペル', amount: [{ color: '無', count: 2 }], cardName: nameROF };
+      return done({ ...addLog({ ...ctx, ownerState: { ...ctx.ownerState,
+        opp_cost_up_until_opp_turn: [...(ctx.ownerState.opp_cost_up_until_opp_turn ?? []), entryROF] } },
+        `裏向きのカードを公開：${nameROF}（スペル）→次の対戦相手のターン、《${nameROF}》の使用コスト＋《無×2》`), lastProcessedCards: [cnROF] });
+    }
+    return done({ ...addLog(ctx, `裏向きのカードを公開：${nameROF}`), lastProcessedCards: [cnROF] });
+  }
+  // GAIN_DECLARED_COLOR_THIS_TURN: ターン終了時まで、このシグニは宣言した色を得る
+  // 表示: ターン終了時まで、このシグニは宣言した色を得る
+  // 🆕2026-11-27（`O-548`・`WX26-P2-113-E2`）＝下の `GAIN_DECLARED_COLOR_UNTIL_OPP_TURN_END` の**このターン版**。
+  //   ⚠宣言が無ければ何もしない（fail-closed）。置き場は `signi_extra_colors_this_turn`（turn-end で消える）。
+  if (stub.id === 'GAIN_DECLARED_COLOR_THIS_TURN') {
+    const colorGDT = ctx.ownerState.declared_color;
+    const srcGDT = ctx.sourceCardNum;
+    if (!colorGDT || !srcGDT) return done(addLog(ctx, '[GAIN_DECLARED_COLOR_THIS_TURN: 宣言色または効果元なし]'));
+    const prevGDT = ctx.ownerState.signi_extra_colors_this_turn ?? {};
+    const curGDT = prevGDT[srcGDT] ?? [];
+    if (curGDT.includes(colorGDT)) return done(addLog(ctx, `既に${colorGDT}を得ている`));
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState,
+      signi_extra_colors_this_turn: { ...prevGDT, [srcGDT]: [...curGDT, colorGDT] } } },
+      `${ctx.cardMap.get(getCardNum(srcGDT))?.CardName ?? srcGDT}は${colorGDT}を得る（ターン終了時まで）`));
+  }
   // GAIN_DECLARED_COLOR_UNTIL_OPP_TURN_END: 次の対戦相手のターン終了時まで、このシグニは追加で宣言した色を得る
   // 🆕**§5.3 `O-320`（2026-09-12）・`SPDi43-22-E1`「〜【シャドウ:{declaredColor}】を得、**追加で宣言した色を得る**」。
   // 🔴**旧はこの文が JSON に1つも出ておらず、恒久 no-op だった**＝【シャドウ:{declaredColor}】は

@@ -156,6 +156,7 @@ const LEVEL_REFS = ['last_processed_level', 'stored_target_level'];
 //   CHOOSE＝「〜と同じ数だけ選ぶ」）が文脈に合わせて閉じる。
 const REF_NOUN_JA: Record<string, string> = {
   last_processed_level: 'それのレベル',
+  declared_number: '宣言した数字',
   stored_target_level: 'それのレベル',
   last_processed_count: 'この方法で処理した枚数',
   last_processed_level_sum: 'この方法で処理したカードのレベルの合計',
@@ -369,6 +370,7 @@ function filterJa(f?: any): string {
   if (f.powerLteSelf) parts.push('このシグニのパワー以下の');
   if (f.powerEqSelf) parts.push('このシグニと同じパワーの');
   if (f.powerEqSelfHalf) parts.push('パワーがこのシグニのパワーの半分の');
+  if (f.powerLteSelfEnergyCount) parts.push(`パワーが「あなたのエナゾーンにある${filterJa(f.powerLteSelfEnergyCount.filter)}${f.powerLteSelfEnergyCount.filter?.cardType ?? 'カード'}の枚数×${f.powerLteSelfEnergyCount.per}」以下の${f.powerLteSelfEnergyCount.max !== undefined ? `（${f.powerLteSelfEnergyCount.max}枚まで）` : ''}`);
   if (f.powerLteSelfHalf) parts.push('このシグニのパワーの半分以下の');
   if (f.powerLtSelf) parts.push('このシグニよりパワーの低い');
   if (f.powerGtSelf) parts.push('このシグニよりパワーの高い');
@@ -624,6 +626,7 @@ function targetJa(t?: any, unit = 'シグニ', exSelf = false): string {
     //   **ただの「2枚まで」**に見え、「制約が消えた」のか「元から無い」のかが原文照合で区別できなかった。
     //   ⚠`$ref:'source_effective_power'` は**実効パワー**（強化込み）＝原文「このシグニのパワー」。
     : t.selectionConstraint?.totalPowerExact !== undefined ? `パワーの合計が${t.selectionConstraint.totalPowerExact}になるように`
+    : t.selectionConstraint?.totalPowerExactRef?.$ref === 'source_effective_power' ? 'パワーの合計がこのシグニのパワーと同じ値になるように'
     : t.selectionConstraint?.totalPowerMax !== undefined ? `パワーの合計が${t.selectionConstraint.totalPowerMax}以下になるように`
     : t.selectionConstraint?.totalPowerMaxRef?.$ref === 'source_effective_power' ? 'パワーの合計がこのシグニのパワー以下になるように'
     : t.selectionConstraint?.totalPowerMaxRef?.$ref ? `パワーの合計が${t.selectionConstraint.totalPowerMaxRef.$ref}以下になるように`
@@ -1153,7 +1156,14 @@ function condJa(c?: any): string {
     case 'ENERGY_HAS_COLOR': return `${ownerJa(c.owner)}エナゾーンに${(c.colors || []).map((col: string) => `《${col}》のカード`).join('と')}がある`;
     case 'LRIG_NAME_CONTAINS': return `${ownerJa(c.owner)}センタールリグ名が「${c.name}」を含む`;
     case 'LRIG_COLOR': return `${ownerJa(c.owner)}センタールリグが${c.color}`;
-    case 'LRIG_LEVEL': return `${ownerJa(c.owner)}${c.allFieldLrigs ? '場のルリグ全員' : 'センタールリグ'}がレベル${numJa(c.value)}${opJa(c.operator)}`;
+    // 🆕2026-11-27＝`valueRef`（宣言した数字／対象のレベル）。
+    case 'LRIG_LEVEL': return c.valueRef
+      ? `${ownerJa(c.owner)}${c.allFieldLrigs ? '場のルリグ全員' : 'センタールリグ'}のレベルが${c.valueRef.$ref === 'declared_number' ? '宣言した数字' : c.valueRef.$ref === 'stored_target_level' ? 'そのシグニのレベル' : c.valueRef.$ref}${c.operator === 'eq' ? 'と同じ' : opJa(c.operator)}`
+      : `${ownerJa(c.owner)}${c.allFieldLrigs ? '場のルリグ全員' : 'センタールリグ'}がレベル${numJa(c.value)}${opJa(c.operator)}`;
+    // 🆕2026-11-27（`O-548`）＝パワー（の合計）が N の倍数。
+    case 'POWER_MULTIPLE_OF': return c.of === 'stored_target'
+      ? `それのパワーが${numJa(c.multiple)}の倍数`
+      : `${ownerJa(c.owner ?? 'self')}場にある${filterJa(c.filter)}${c.filter?.cardType ?? 'シグニ'}のパワーの合計が${numJa(c.multiple)}の倍数`;
     case 'FIELD_CLASS_COUNT': return `${ownerJa(c.owner)}場に＜${c.story}＞が${numJa(c.value)}体${countPredicateJa(c.operator)}`;
     case 'LRIG_TEAM_COUNT': return `${ownerJa(c.owner)}場に＜${c.team}＞のルリグが${numJa(c.value)}体${opJa(c.operator)}`;
     case 'FIELD_LEVEL_SUM': {
@@ -2479,6 +2489,10 @@ function actionJa(a?: Action, effectType?: string): string {
         const effIDT = a.effect?.type === 'FORCE_END_TURN' ? 'このターンを終了する' : actionJa(a.effect);
         return `このターン、${whoIDT}が次にリフレッシュをした場合、その後で${effIDT}`;
       }
+      // 🆕2026-11-27（`O-548`・`WX26-P2-031-E2`）＝「このターン、次に（アタックによって）対戦相手がダメージを受けたとき、…」。
+      if (a.trigger?.timing === 'ON_PLAYER_DAMAGED') {
+        return `このターン、${a.once ? '次に' : ''}（アタックによって）対戦相手がダメージを受けたとき、${actionJa(a.effect)}`;
+      }
       // 🆕§5.3 `O-543`＝「次の対戦相手のアタックフェイズの間、…」（`onOpponentTurn`＝相手ターンのフェイズ境界で発火）。
       if (a.trigger?.onOpponentTurn && a.trigger.timing === 'ON_ATTACK_PHASE_START') {
         return `次の対戦相手のアタックフェイズの間（開始時に適用）、${actionJa(a.effect)}`;
@@ -3467,7 +3481,9 @@ function actionJa(a?: Action, effectType?: string): string {
       // ⚠`countFromZonePerJa` は「…1体につき1」まで出すので、後ろに《無×1》が続くと数が重複する。
       //   ここでは**単位量の「1」を落として**「…1体につき《無×1》増える」と読ませる。
       const perCI = a.amountFromZone ? countFromZonePerJa(a.amountFromZone, '', false).replace(/1$/, '') : '';
-      return `${when}${whoCI}が使用する${a.targetCardType ?? 'カード'}のコストは${perCI}${inc}増える`;
+      // 🆕2026-11-27＝名前つき（宣言したカード名／直接指定）。
+      const nameCIJa = a.cardNameFromDeclared ? 'この方法で宣言された' : a.cardName ? `《${a.cardName}》という名前の` : '';
+      return `${when}${whoCI}が使用する${nameCIJa}${a.targetCardType ?? 'カード'}のコストは${perCI}${inc}増える`;
     }
     case 'PREVENT_DAMAGE': {
       // 期間（このターン／次のターンの間／次のあなたのメインフェイズまで）と
@@ -4269,6 +4285,10 @@ function actionJa(a?: Action, effectType?: string): string {
           const bodyOPO = a.opponentEnergyTrash === 'ALL'
             ? 'エナゾーンのすべてのカードを' : `エナゾーンからカードを${a.opponentEnergyTrash}枚`;
           optsOPO.push({ dict: `${bodyOPO}トラッシュに置く`, te: `${bodyOPO}トラッシュに置いて` });
+        }
+        if (a.opponentLifeTrash !== undefined) {
+          const bodyLT = `自分のライフクロスを${a.opponentLifeTrash}枚`;
+          optsOPO.push({ dict: `${bodyLT}トラッシュに置く`, te: `${bodyLT}トラッシュに置いて` });
         }
         if (a.opponentSigniTrash !== undefined) {
           const bodyOPO = `自分のシグニを${a.opponentSigniTrash}体`;
@@ -5788,20 +5808,8 @@ function actionJa(a?: Action, effectType?: string): string {
         // 🆕§5.3 `O-546`（2026-10-24・`WXK06-029-E1`）＝デッキにあるときだけ働く【常】（消費＝`effectExecutor.ts` の `execSearch`）。
         DECK_SEARCH_REVEAL_TO_HAND: 'あなたがデッキからカードを探している間、このカードをデッキから公開し支払ってもよい。そうした場合、これを手札に加える',
         // 🆕2026-11-27（WX26-P2）＝受け皿待ちの明示 defer（ハンドラ無し＝engine は何もしない・§5.3 `O-548`）。
-        DEFERRED_NEGATE_NEXT_TWO_ATTACKS: 'このターン、次とその次に対戦相手のシグニかルリグ1体がアタックしたとき、そのアタックを無効にする（未実装）',
-        DEFERRED_OPP_LIFE_TRASH_OR_LRIG_DECK: '対戦相手は自分のライフクロス1枚をトラッシュに置かないかぎり、自分のルリグデッキからカード1枚をルリグトラッシュに置く（未実装）',
-        DEFERRED_KANNING_DECK_TOP_LEVEL_BANISH: '次の対戦相手のターンの間、このルリグは「シグニ1体がアタックしたとき、デッキの一番上をトラッシュに置き、そのシグニと同じレベルのシグニならそのシグニをバニッシュしてこの能力を失う」を得る（未実装）',
-        DEFERRED_NEXT_DAMAGE_CHOOSE_LRIG_DECK_OR_DAMAGE: 'このターン、次にこのルリグかあなたのシグニによって対戦相手がダメージを受けたとき、「対戦相手はルリグデッキから1枚をルリグトラッシュに置く」か「対戦相手にダメージを与える」を選ぶ（未実装）',
-        DEFERRED_DOWN_OPP_LRIG_SAME_LEVEL_AS_TARGET: 'そのシグニと同じレベルの対戦相手のルリグ1体をダウンする（未実装）',
-        DEFERRED_BANISH_POWER_LTE_ENERGY_LV1_X2000: 'パワーが「あなたのエナゾーンにあるレベル1のシグニの枚数×2000（6枚まで）」以下の対戦相手のシグニ1体をバニッシュする（未実装）',
-        DEFERRED_LEAVE_REPLACE_TRASH_UNDER_ANY: 'あなたのシグニ1体が場を離れる場合、代わりにこのシグニの下からすべてのカードをトラッシュに置いてもよい（未実装）',
         DEFERRED_DAMAGE_NOT_REPLACEABLE: 'このシグニが対戦相手に与えるダメージは置き換えられない（未実装）',
-        DEFERRED_INHERIT_UNDER_ANGEL_ABILITIES: 'このシグニはこのカードの下にあるレベル2以下の＜天使＞のシグニの【常】【自】【起】の能力を得る（未実装）',
-        DEFERRED_REVEAL_FACEDOWN_SIGNI_TRASH_SPELL_COST_UP: '対戦相手のルリグゾーンの裏向きのカード1枚を公開し、シグニならトラッシュに置き、スペルなら次の対戦相手のターンの間その名前のスペルの使用コストを《無×2》増やす（未実装）',
-        DEFERRED_POWER_SUM_EQ_SELF_BANISH: 'このシグニのパワーが20000以下で《ママ❤︎３　MODE抱擁》がいるなら、パワーの合計がこのシグニのパワーと同じになるように対戦相手のシグニを好きな数対象とし、エナの＜英知＞2枚をトラッシュに置いてそれらをバニッシュしてもよい（未実装）',
-        DEFERRED_POWER_SUM_MULTIPLE_OF_5000_DRAW: 'あなたの場の＜英知＞のシグニのパワーの合計が5000の倍数ならカードを1枚引く（未実装）',
-        DEFERRED_DECLARE_SPELL_COST_UP_NEXT_OPP_TURN: 'スペルのカード名1つを宣言し、次の対戦相手のターンの間、そのスペルの使用コストを《無×2》増やす（未実装）',
-        DEFERRED_GAIN_DECLARED_COLOR_THIS_TURN: 'ターン終了時まで、このシグニは宣言した色を得る（未実装）',
+        DEFERRED_ASSIST_GROW_COST_UNDER_LRIG_SUB: '（このゲームの間）あなたがアシストルリグのグロウコストを支払う際、《無×1》を支払う代わりにあなたのルリグの下からカード1枚をルリグトラッシュに置いてもよい（未実装）',
         DEFERRED_SPACE_SIGNI_LEVEL_AS_ONE: 'あなたの＜宇宙＞のシグニの能力か効果1つによって、あなたのいずれかの領域にある＜宇宙＞のシグニのレベルを参照する場合、レベル1として扱ってもよい（未実装）',
         // 🆕2026-10-03（WX26-P1）＝受け皿待ちの明示 defer（ハンドラ無し＝engine は何もしない）。
         // 🆕§5.6 `C-7`（2026-09-17・`WXDi-P16-TK01-E1`）＝ピースの「場にルリグ3体」ルールの緩和（読み手＝`checkKeyPieceUse`）。
@@ -6279,10 +6287,15 @@ function actionJa(a?: Action, effectType?: string): string {
         //     `minUnderCards === count` は導出値でしかない（`WXDi-P08-044-E2`）。書くと原文に無い節が増える。
         const needUnder = spec.count === 'ALL' && spec.minUnderCards
           ? `${spec.victimScope === 'self' ? '' : '自身の'}下にカードが${spec.minUnderCards}枚以上ある` : '';
-        const owner = spec.victimScope === 'self'
+        // 🆕2026-11-27＝`underOf:'declarer'` は下の枚数の条件が**このシグニ（宣言者）**にかかる。
+        const owner = spec.underOf === 'declarer'
+          ? `${filterJa(spec.victimFilter)}あなたのシグニ1体`
+          : spec.victimScope === 'self'
           ? `${needUnder}このシグニ` : `${needUnder}${filterJa(spec.victimFilter)}あなたのシグニ1体`;
         const under = spec.count === 'ALL' ? 'すべてのカード' : `カード${spec.count}枚`;
-        return `${owner}が${spec.includeBattle ? '' : '対戦相手の効果によって'}場を離れる場合、代わりに${spec.victimScope === 'self' ? 'このシグニ' : 'そのシグニ'}の下から${under}をトラッシュに置いてもよい${spec.thenDownVictim ? '。そうした場合、そのシグニをダウンする' : ''}`;
+        // 🆕2026-11-27＝`underOf:'declarer'`＝捨てるのは**このシグニ（宣言者）の下**（`WX26-P2-057-E1`）。
+        const underHolder = spec.underOf === 'declarer' || spec.victimScope === 'self' ? 'このシグニ' : 'そのシグニ';
+        return `${owner}が${spec.includeBattle ? '' : '対戦相手の効果によって'}場を離れる場合、代わりに${underHolder}の下から${under}をトラッシュに置いてもよい${spec.thenDownVictim ? '。そうした場合、そのシグニをダウンする' : ''}`;
       }
       if (a.id === 'CHARM_POWER_MINUS_MULTIPLIER') {
         return `それに【チャーム】が付いている場合、このターン、あなたの効果によってそれのパワーが－される場合、代わりに${typeof a.value === 'number' ? a.value : 3}倍－される`;

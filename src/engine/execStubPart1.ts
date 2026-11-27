@@ -373,6 +373,20 @@ export function execStubPart1(
           : { ...restPS, powerRange: { ...(restPS.powerRange ?? {}), max: selectFilter.powerLtSelf ? selfPowerPS - 1 : selfPowerPS } })
         : restPS;
     }
+    // 🆕2026-11-27（`O-548`）＝`powerEqSelf` / `powerEqSelfHalf`（「このシグニと同じパワーの」「パワーがこのシグニのパワーの半分の」）。
+    //   🔴`matchesFilter` は黙って無視する＝ここで剥がさないと**相手の任意1体**が候補に出る（`WX26-P2-103-E1` で踏んだ）。
+    //   ⚠実行側（`resolveDynamicFilter`）と同じく**参照不能なら候補0**（fail-closed）。
+    if (selectFilter?.powerEqSelf || selectFilter?.powerEqSelfHalf) {
+      const { powerEqSelf: _pes, powerEqSelfHalf: _pesh, ...restPE } = selectFilter;
+      const selfPowerPE = ctx.sourceCardNum
+        ? (ctx.effectivePowers?.get(ctx.sourceCardNum)
+          ?? Number.parseInt(ctx.cardMap.get(getCardNum(ctx.sourceCardNum))?.Power ?? '', 10))
+        : Number.NaN;
+      const wantPE = selectFilter.powerEqSelfHalf ? selfPowerPE / 2 : selfPowerPE;
+      selectFilter = Number.isFinite(wantPE)
+        ? { ...restPE, powerRange: { ...(restPE.powerRange ?? {}), min: wantPE, max: wantPE } }
+        : { ...restPE, cardNum: '__dynamic_filter_reference_unavailable__' };
+    }
     if (selectFilter?.levelMatchesUnderSourceSigni) {
       const { levelMatchesUnderSourceSigni: _under, ...rest } = selectFilter;
       const host = ctx.sourceCardNum
@@ -434,9 +448,11 @@ export function execStubPart1(
     const scope: TargetScope = anySTO ? anySTO.scope : tgt.owner === 'self' ? 'self_field' : 'opp_field';
     // ⚠「**対戦相手は**自分のシグニを〜選ぶ」＝選ぶのは相手＝`opponentResponds`
     //   （落とすと効果の使用者が相手の代わりに選ぶ＝有利な取り違えになる）。
+    // 🆕2026-11-27（`O-548`・`WX26-P2-062-E1`）＝選択集合の制約（「パワーの合計がこのシグニのパワーと同じ値になるように」）も渡す。
     return selectOrInteract(cands, count, tgt.upToCount ?? false, scope,
       { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction, undefined, ctx,
-      !!stub.opponentSelects && tgt.owner === 'opponent');
+      !!stub.opponentSelects && tgt.owner === 'opponent',
+      tgt.selectionConstraint ? { selectionConstraint: tgt.selectionConstraint } : undefined);
   }
   // 盤面を変えない内部マーカー（SELECT_TARGET_ONLY の thenAction 等）。
   if (stub.id === 'INTERNAL_NOOP') return done(ctx);

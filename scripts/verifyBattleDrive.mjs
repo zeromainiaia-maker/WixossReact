@@ -63246,6 +63246,68 @@ const v297Holograph = (match) => ({
 scenarios.v297HolographNegate = v297Holograph(true);
 scenarios.v297HolographControl = v297Holograph(false);
 order.push('v297GuardLoseAbility', 'v297GuardTrashSelfSigni', 'v297EffectAssistGrow', 'v297HolographNegate', 'v297HolographControl');
+// ── 🆕§5.1 `V-298`（2026-11-27）＝§5.3 `O-548`（WX26-P2 の受け皿待ち）の実機 ──
+// ①`WX26-P2-057-E1`＝相手（CPU）のターンではなく **host のターン**＝057 の持ち主（guest）から見て「相手ターン」。
+//   guest の別ゾーンのシグニがバトルでバニッシュされる → 「**057 の下**を全部トラッシュ」で場に残る／対照＝057 の下が無ければバニッシュ。
+// ②名前つきのスペルコスト増加（`WX26-P2-092`／`061`）＝相手が持つ `opp_cost_up_until_opp_turn{cardName}` で
+//   **その名前のスペルだけ**「エナから選択: 0 / N枚」が＋2になる／対照＝別の名前なら印刷どおり。
+const v298Leave = (withUnder) => ({
+  title: `V-298① WX26-P2-057「あなたのシグニが場を離れる場合、このシグニの下を全部トラッシュ」はバトルでも効く＝${withUnder ? '057 の下2枚をトラッシュして守られる' : '057 の下が無ければバニッシュ（対照）'}`,
+  spec: v295AttackSpec(['WD03-009#a298'], {},
+    [withUnder ? ['WD01-013#gu1', 'WD01-014#gu2', 'WX26-P2-057#k298'] : ['WX26-P2-057#k298'], null, ['WD05-013#v298']]),
+  async drive(page, H) {
+    return v295DriveSigniAttack(page, H, withUnder ? 'v298under' : 'v298none', (st0, st) => {
+      const victimStays = (st?.guest?.fieldSigni?.[2] ?? []).at(-1) === 'WD05-013#v298';
+      const z0 = st?.guest?.fieldSigni?.[0] ?? [];
+      const trash = (st?.guest?.trashCards ?? []).map(String);
+      const detail = `z0=${JSON.stringify(z0)} z2=${JSON.stringify(st?.guest?.fieldSigni?.[2])} gTrash=${JSON.stringify(trash)}`;
+      if (!withUnder) return { pass: !victimStays, detail: `${!victimStays ? '' : '🔴'}057 の下が無い＝置換できずバニッシュ：${detail}` };
+      const underTrashed = trash.includes('WD01-013#gu1') && trash.includes('WD01-014#gu2');
+      const ok = victimStays && underTrashed && z0.length === 1 && z0[0] === 'WX26-P2-057#k298';
+      return { pass: ok, detail: `${ok ? '' : '🔴'}057 の下を全部トラッシュして別ゾーンのシグニが場に残る：${detail}` };
+    });
+  },
+});
+scenarios.v298LeaveUnderDeclarer = v298Leave(true);
+scenarios.v298LeaveUnderDeclarerControl = v298Leave(false);
+
+const V298_SPELL = 'WXDi-P04-070#1';   // EXCHANGE（《青×1》《黒×1》＝印刷2枚）
+const v298SpellCost = (sameName) => ({
+  title: `V-298② 名前つきのスペルコスト増加（092/061）＝${sameName ? '《EXCHANGE》を宣言されていれば 2→4 枚' : '別の名前なら印刷どおり 2 枚（対照）'}`,
+  spec: (() => {
+    const base = v163Spec(V162_PLAIN);
+    return {
+      ...base,
+      hostSet: { ...base.hostSet, hand: [V298_SPELL], energy: [1, 2, 3, 4, 5].map(i => V162_ENA + '#' + i) },
+      guestSet: { ...base.guestSet,
+        opp_cost_up_until_opp_turn: [{ targetCardType: 'スペル', amount: [{ color: '無', count: 2 }], cardName: sameName ? 'EXCHANGE' : 'サーバント　＃' }] },
+    };
+  })(),
+  async drive(page, H) {
+    await H.ensureMain();
+    let req = null;
+    for (let s = 0; s < 12 && req === null; s++) {
+      await page.waitForTimeout(700);
+      await H.clickTestId('my-hand-card-0');
+      await page.waitForTimeout(500);
+      await H.clickBtn('発動', { exact: true });
+      await page.waitForTimeout(700);
+      req = await page.evaluate(() => {
+        const m = document.body.innerText.match(/エナから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
+        return m ? Number(m[1]) : null;
+      });
+      H.log(`  v298spell[${s}] req=${req}`);
+      if (req === null) await H.closeModals();
+    }
+    await H.closeModals();
+    if (req === null) return { pass: false, detail: '前提崩れ＝スペルの支払い画面が開かない' };
+    const want = sameName ? 4 : 2;
+    return { pass: req === want, detail: `${req === want ? '' : '🔴'}必要エナ ${req}（期待 ${want}）` };
+  },
+});
+scenarios.v298SpellNamedCostUp = v298SpellCost(true);
+scenarios.v298SpellNamedCostUpControl = v298SpellCost(false);
+order.push('v298LeaveUnderDeclarer', 'v298LeaveUnderDeclarerControl', 'v298SpellNamedCostUp', 'v298SpellNamedCostUpControl');
 
 
 // ── 🆕§5.1 `V-275`（2026-09-18）＝**手札の【起】の「公開＋場のシグニをトラッシュ」コスト**（§5.3 `O-533`）──

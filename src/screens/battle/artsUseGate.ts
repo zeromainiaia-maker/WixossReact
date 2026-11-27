@@ -187,8 +187,8 @@ export function buildArtsPayerCtx(p: {
   const { actor, opponent, isActorTurn, cardMap, effectsMap } = p;
   const mods = calcActiveCostMods(actor, opponent, isActorTurn, effectsMap, cardMap);
   // COST_INCREASE(NEXT_OPP_TURN): 相手が保持する「相手ターンの相手コスト増加」は自分のコストへ加算。
-  const toMods = (arr?: Array<{ targetCardType: string; amount: { color: string; count: number }[] }>): ActiveCostMod[] =>
-    (arr ?? []).map(e => ({ direction: 'increase' as const, targetCardType: e.targetCardType, amount: e.amount as ActiveCostMod['amount'] }));
+  const toMods = (arr?: Array<{ targetCardType: string; amount: { color: string; count: number }[]; cardName?: string }>): ActiveCostMod[] =>
+    (arr ?? []).map(e => ({ direction: 'increase' as const, targetCardType: e.targetCardType, amount: e.amount as ActiveCostMod['amount'], ...(e.cardName ? { cardName: e.cardName } : {}) }));
   return {
     energyPayPool: buildEnergyPayPool(actor, { turnPhase: p.turnPhase, isMyTurn: isActorTurn, effectsMap }),
     enaAllMulti: collectEnaAllMulti(actor, opponent, isActorTurn, effectsMap, cardMap),

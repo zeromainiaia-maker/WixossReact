@@ -486,6 +486,8 @@ export function checkActiveCondition(
     }
 
     case 'LRIG_LEVEL': {
+      // 🆕2026-11-27＝実行時の比較値（`valueRef`）はここでは解けない＝不成立（fail-closed）。
+      if ('valueRef' in cond && cond.valueRef !== undefined) return false;
       const lrigState = cond.owner === 'self' ? ownerState : otherState;
       const tops = cond.allFieldLrigs
         ? lrigZoneTops(lrigState.field).filter((n): n is string => !!n)
@@ -1704,6 +1706,8 @@ export function evalConditionForContinuous(
       return count >= (cond.minCount ?? 1);
     }
     case 'LRIG_LEVEL': {
+      // 🆕2026-11-27＝実行時の比較値（`valueRef`）はここでは解けない＝不成立（fail-closed）。
+      if ('valueRef' in cond && cond.valueRef !== undefined) return false;
       const field = st(cond.owner).field;
       const tops = cond.allFieldLrigs
         ? lrigZoneTops(field).filter((n): n is string => !!n)
@@ -3439,6 +3443,8 @@ export interface ActiveCostMod {
   targetCardType: string;
   amount: EnergyCost[];
   cardColor?: string; // decrease用: 対象カードの色制限（「青のスペル」等。複数色は「青と黒」のように含む）
+  /** 🆕2026-11-27（`O-548`）＝increase用: このカード名だけ（「宣言されたスペルの使用コストは《無×2》増える」）。 */
+  cardName?: string;
 }
 
 /**
@@ -7377,6 +7383,8 @@ export interface RiseBanishSubstitute {
   optional: boolean;
   /** 宣言元（ログ・選択肢のラベル用）。 */
   sourceNum: string;
+  /** 🆕2026-11-27（`O-548`）＝下を捨てるシグニのゾーン（省略＝victim 自身の `zoneIndex`）。 */
+  underZoneIndex?: number;
 }
 
 export function collectRiseBanishSubstitutes(
@@ -7446,6 +7454,34 @@ export function collectRiseBanishSubstitutes(
       }
     }
   }
+  // (c) 🆕2026-11-27（`O-548`・`WX26-P2-057-E1`）＝「あなたのシグニ１体が場を離れる場合、『**このシグニの下から**
+  //   すべてのカードをトラッシュに置く』を行ってもよい」＝**宣言者の下**を捨てて victim を守る。
+  //   ⚠victim に下のカードが無くても成立する＝上のループ（下のあるスタックだけ）の外で全ゾーンを見る。
+  for (let dz = 0; dz < state.field.signi.length; dz++) {
+    const dStack = state.field.signi[dz];
+    if (!dStack || dStack.length < 2) continue;
+    const declarer = dStack[dStack.length - 1];
+    for (const eff of (effectsMap.get(declarer) ?? effectsMap.get(base(declarer)) ?? [])) {
+      if (eff.effectType !== 'CONTINUOUS') continue;
+      const act = eff.action as import('../types/effects').StubAction;
+      if (act.type !== 'STUB' || act.id !== 'REPLACE_LEAVE_FIELD_WITH_TRASH_UNDER') continue;
+      const spec = act.leaveUnderCardsTrash;
+      if (!spec?.includeBattle || spec.underOf !== 'declarer') continue;
+      if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, declarer)) continue;
+      const under = dStack.length - 1;
+      const minimum = spec.minUnderCards ?? (spec.count === 'ALL' ? 1 : spec.count);
+      if (under < minimum) continue;
+      const count = spec.count === 'ALL' ? under : spec.count;
+      for (let vz = 0; vz < state.field.signi.length; vz++) {
+        const victim = state.field.signi[vz]?.at(-1);
+        if (!victim || result.some(r => r.zoneIndex === vz)) continue;
+        if (spec.victimScope === 'self' && vz !== dz) continue;
+        if (spec.victimFilter && !matchesFilter(cardMap.get(base(victim)), spec.victimFilter)) continue;
+        result.push({ cardNum: victim, zoneIndex: vz, count, optional: true, sourceNum: declarer, underZoneIndex: dz });
+      }
+      break;
+    }
+  }
   return result;
 }
 
@@ -7462,7 +7498,7 @@ export type BanishSubstituteOption =
   /** 🆕§5.3 `O-58` 段2＝victim の【アクセ】をゲームから除外して回避し、そのシグニをダウン（`WXDi-P09-TK03A-E1`）。 */
   | { kind: 'exile_acce'; sourceNum: string; acceNum: string; zoneIndex: number }
   /** 🆕§5.3 `O-531`＝victim の**下からカードN枚**をトラッシュして回避（`WX16-002-E1`＝ルリグ宣言・2枚・任意）。 */
-  | { kind: 'trash_under'; sourceNum: string; count: number; zoneIndex: number };
+  | { kind: 'trash_under'; sourceNum: string; count: number; zoneIndex: number; /** 🆕2026-11-27＝下を捨てるシグニのゾーン（省略＝victim 自身）。 */ underZoneIndex?: number };
 
 /**
  * BANISH_SUBSTITUTE (F-3): 防御側 state のシグニ victimNum がバニッシュされる場合に使える
@@ -7592,7 +7628,8 @@ export function collectBanishSubstitutes(
     //    ⚠**強制版**（`WX22-034-E2`）はここに出さない＝選ばせるものではないのでバトル解決がそのまま適用する。
     for (const sub of collectRiseBanishSubstitutes(state, cardMap, effectsMap, otherState, isOwnerTurn)) {
       if (!sub.optional || sub.zoneIndex !== victimZone || sub.cardNum !== victimNum) continue;
-      result.push({ kind: 'trash_under', sourceNum: sub.sourceNum, count: sub.count, zoneIndex: victimZone });
+      result.push({ kind: 'trash_under', sourceNum: sub.sourceNum, count: sub.count, zoneIndex: victimZone,
+        ...(sub.underZoneIndex !== undefined ? { underZoneIndex: sub.underZoneIndex } : {}) });
     }
   }
   return result;
@@ -8264,7 +8301,7 @@ export function collectFieldSigniExtraColors(
     // 🆕**§5.3 `O-320`（2026-09-12）＝実行時に宣言した色の追加分**（`SPDi43-22-E1`「追加で宣言した色を得る」）。
     // 🔴ここまでの分岐はすべて **`effectsMap` の静的な宣言**から色を決めており、
     //   **実行時に決まる色を受ける口が1つも無かった**（＝原文の「宣言した色」は一度も付かなかった）。
-    for (const c of (state.signi_extra_colors_until_opp_turn?.[topNum] ?? [])) {
+    for (const c of [...(state.signi_extra_colors_until_opp_turn?.[topNum] ?? []), ...(state.signi_extra_colors_this_turn?.[topNum] ?? [])]) {
       if (!extraColors.includes(c)) extraColors.push(c);
     }
 
