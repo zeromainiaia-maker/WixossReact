@@ -63308,6 +63308,82 @@ const v298SpellCost = (sameName) => ({
 scenarios.v298SpellNamedCostUp = v298SpellCost(true);
 scenarios.v298SpellNamedCostUpControl = v298SpellCost(false);
 order.push('v298LeaveUnderDeclarer', 'v298LeaveUnderDeclarerControl', 'v298SpellNamedCostUp', 'v298SpellNamedCostUpControl');
+// ── 🆕§5.1 `V-299`（2026-11-28）＝§5.3 `O-548` 残り3効果の実機 ──
+// ①`WX26-P2-058-E1`＝相手のライフ0なら、このシグニのダメージは置き換えられない＝【シグニバリア】があっても勝つ／対照＝別のシグニはバリアで止まる。
+// ②`WX26-P2-049` の【常】＝アシストグロウの《無×1》をルリグの下のカード1枚で払える（エナ2枚で《無×3》）／対照＝宣言が無ければ払えない。
+const v299DamageSpec = (attacker) => {
+  const base = v295AttackSpec([attacker], {}, [null, null, null]);
+  return { ...base, guestSet: { ...base.guestSet, life_cloth: [], 'field.free_zone': ['WX26-CP1-TK01#b299'] } };
+};
+const v299Damage = (unreplaceable) => ({
+  title: `V-299① WX26-P2-058「相手のライフ0なら、このシグニのダメージは置き換えられない」＝${unreplaceable ? '【シグニバリア】があっても勝つ' : '別のシグニならバリアで止まる（対照）'}`,
+  spec: v299DamageSpec(unreplaceable ? 'WX26-P2-058#d299' : 'WD03-009#d299'),
+  async drive(page, H) {
+    return v295DriveSigniAttack(page, H, unreplaceable ? 'v299dmg' : 'v299dmgCtl', (st0, st) => {
+      const ended = !!st?.globalPhase && st.globalPhase !== 'PLAYING';
+      const barrier = (st?.guest?.freeZone ?? []).some(n => String(n).startsWith('WX26-CP1-TK01'));
+      const detail = `global=${st?.globalPhase} barrier=${barrier} log=${JSON.stringify((st?.logs ?? []).slice(-3))}`;
+      return unreplaceable
+        ? { pass: ended, detail: `${ended ? '' : '🔴'}バリアがあっても置き換えられずに決着：${detail}` }
+        : { pass: !ended && !barrier, detail: `${!ended && !barrier ? '' : '🔴'}バリアがダメージを止める：${detail}` };
+    });
+  },
+});
+scenarios.v299DamageUnreplaceable = v299Damage(true);
+scenarios.v299DamageUnreplaceableControl = v299Damage(false);
+
+const v299AssistSpec = (granted) => ({
+  ...o186Spec,
+  hostSet: {
+    ...o186Spec.hostSet,
+    'field.lrig': ['WX13-022#u299', O186_CENTER],          // センタールリグの下に1枚
+    energy: ['WD05-013#e1', 'WD05-014#e2'],                 // 《無》×3 には1枚足りない
+    lrig_trash: [],
+    game_assist_grow_under_lrig_sub: granted ? true : undefined,
+  },
+});
+const v299Assist = (granted) => ({
+  title: `V-299② WX26-P2-049【常】＝アシストグロウの《無×1》をルリグの下のカードで払う＝${granted ? 'エナ2枚＋下1枚でグロウできる' : '宣言が無ければ払えない（対照）'}`,
+  spec: v299AssistSpec(granted),
+  async drive(page, H) {
+    await H.ensureMain();
+    const flow = { slotOpened: false, growOpened: false, toggled: false, grown: false };
+    let last = null, picked = 0, settled = 0;
+    for (let i = 0; i < 30; i++) {
+      await page.waitForTimeout(700);
+      let did = null;
+      if (!flow.slotOpened) { did = await H.clickTestId('my-lrig-slot-assist-l'); if (did) flow.slotOpened = true; }
+      else if (!flow.growOpened) {
+        const grow = page.locator('[data-testid^="card-action-"][data-action-label="グロウ"]').first();
+        if (await grow.count() && await grow.isVisible().catch(() => false)) {
+          await grow.click({ timeout: 2000 }).catch(() => {}); flow.growOpened = true; did = 'act:グロウ';
+        }
+      } else if (!flow.grown) {
+        did = await H.clickTestId('assistgrow-cand-WXDi-P13-043');
+        if (!did && !flow.toggled) { did = await H.clickTestId('assistgrow-under-sub'); if (did) flow.toggled = true; }
+        if (!did && flow.toggled && picked < 2) {
+          const ena = page.getByTestId(`assistgrow-ena-${picked}`).first();
+          if (await ena.count() && await ena.isVisible().catch(() => false)) { await ena.click().catch(() => {}); picked++; did = `ena:${picked}`; }
+        }
+        if (!did && flow.toggled && picked >= 2) { did = await H.clickTestId('assistgrow-submit'); }
+      }
+      last = await H.queryState();
+      if ((last?.host?.assistL ?? []).some(n => String(n).startsWith('WXDi-P13-043'))) flow.grown = true;
+      H.log(`  v299assist[${i}] -> ${did ?? 'なし'} | flow=${JSON.stringify(flow)} assistL=${JSON.stringify(last?.host?.assistL)} lrigTrash=${JSON.stringify(last?.host?.lrigTrashCards)} pEff=${last?.pendingEffect ?? '-'}`);
+      if (!granted && flow.growOpened && i >= 10) break;
+      settled = flow.grown && !last?.pendingEffect && !(last?.stackLen > 0) ? settled + 1 : 0;
+      if (settled >= 3) break;
+    }
+    await H.closeModals();
+    const underPaid = (last?.host?.lrigTrashCards ?? []).includes('WX13-022#u299');
+    const detail = `grown=${flow.grown} toggled=${flow.toggled} lrigTrash=${JSON.stringify(last?.host?.lrigTrashCards)} assistL=${JSON.stringify(last?.host?.assistL)}`;
+    if (granted) return { pass: flow.grown && underPaid, detail: `${flow.grown && underPaid ? '' : '🔴'}ルリグの下1枚＋エナ2枚でグロウ：${detail}` };
+    return { pass: !flow.grown && !flow.toggled, detail: `${!flow.grown && !flow.toggled ? '' : '🔴'}宣言が無ければ代替は出ず、エナ不足でグロウできない：${detail}` };
+  },
+});
+scenarios.v299AssistGrowUnderSub = v299Assist(true);
+scenarios.v299AssistGrowUnderSubControl = v299Assist(false);
+order.push('v299DamageUnreplaceable', 'v299DamageUnreplaceableControl', 'v299AssistGrowUnderSub', 'v299AssistGrowUnderSubControl');
 
 
 // ── 🆕§5.1 `V-275`（2026-09-18）＝**手札の【起】の「公開＋場のシグニをトラッシュ」コスト**（§5.3 `O-533`）──
@@ -67861,7 +67937,7 @@ try {
       const h = { apikey: ANON, Authorization: `Bearer ${token}` };
       const r1 = await fetch(`${SUPA_URL}/rest/v1/rooms?host_id=eq.${uid}&status=eq.PLAYING&select=id`, { headers: h });
       const roomId = (await r1.json())?.[0]?.id; if (!roomId) return { error: 'no room' };
-      const r2 = await fetch(`${SUPA_URL}/rest/v1/battle_states?room_id=eq.${roomId}&select=host_state,guest_state,effect_stack,pending_spell,pending_effect,game_logs,turn_phase,active_user_id,turn_count`, { headers: h });
+      const r2 = await fetch(`${SUPA_URL}/rest/v1/battle_states?room_id=eq.${roomId}&select=host_state,guest_state,effect_stack,pending_spell,pending_effect,game_logs,turn_phase,active_user_id,turn_count,global_phase,winner_id`, { headers: h });
       const row = (await r2.json())?.[0]; if (!row) return { error: 'no row' };
       const hs = row.host_state ?? {}, gs = row.guest_state ?? {};
       const buff = (hs.temp_power_mods ?? []).find(m => m.cardNum === 'PR-470A#1' && (m.delta ?? 0) >= 5000);
@@ -68201,6 +68277,8 @@ try {
         turnCount: row.turn_count ?? null,
         pr470aBuffed: !!buff,
         pendingSpell: row.pending_spell ? (row.pending_spell.card_num ?? 'y') : null,
+        // 🆕2026-11-28（`V-299`）＝決着の観測（`END_GAME` は battle_states の global_phase / winner_id に書く）。
+        globalPhase: row.global_phase ?? null, winnerId: row.winner_id ?? null,
         pendingEffect: row.pending_effect ? (row.pending_effect.interaction?.type ?? 'y') : null,
         // 対象候補そのもの（タスク12(c)）＝「候補が正しく絞られているか」を決定論的に見るための計器。
         // ⚠CPU の SELECT_TARGET 自動応答は候補を**シャッフルして選ぶ**ので、結果（どれが消えたか）だけでは

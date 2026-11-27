@@ -14,6 +14,36 @@ import { lrigClassesCompatible } from './growLogic';
  *
  * ⚠**コストの支払い可否は含めない**（人間 UI は払えない候補もグレーで出す）＝CPU は支払いを選べた候補だけを使う。
  */
+/**
+ * 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-049`）＝「あなたがアシストルリグのグロウコストを支払う際、《無×1》を支払う代わりに
+ * あなたのルリグの下からカード1枚をルリグトラッシュに置いてもよい」（このゲームの間）。
+ * 使えるのは ①宣言を得ている ②コストに《無》がある ③どれかのルリグ（センター・アシスト）の下にカードがある とき。
+ */
+export function assistGrowUnderLrigSubAvailable(state: PlayerState, growCost: string): boolean {
+  if (!state.game_assist_grow_under_lrig_sub) return false;
+  if (!/《無》/.test(growCost)) return false;
+  return [state.field.lrig, state.field.assist_lrig_l ?? [], state.field.assist_lrig_r ?? []].some(st => st.length >= 2);
+}
+
+/**
+ * 上の代替を払う＝ルリグの下のカード1枚をルリグトラッシュへ。
+ * ⚠**どのカードを置くかは選ばせない近似**＝センタールリグの一番下 → 左アシスト → 右アシストの順に1枚（原文は持ち主が選ぶ）。
+ * 払えなければ `null`。
+ */
+export function payAssistGrowUnderLrigSub(state: PlayerState): { state: PlayerState; paid: string } | null {
+  const order: Array<'lrig' | 'assist_lrig_l' | 'assist_lrig_r'> = ['lrig', 'assist_lrig_l', 'assist_lrig_r'];
+  for (const key of order) {
+    const stack = (state.field[key] ?? []) as string[];
+    if (stack.length < 2) continue;
+    const paid = stack[0];
+    return {
+      state: { ...state, field: { ...state.field, [key]: stack.slice(1) }, lrig_trash: [...(state.lrig_trash ?? []), paid] },
+      paid,
+    };
+  }
+  return null;
+}
+
 export function listAssistGrowCandidates(p: {
   state: PlayerState;
   side: 'l' | 'r';

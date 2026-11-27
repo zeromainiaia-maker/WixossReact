@@ -1611,6 +1611,8 @@ export interface PlayerState {
   coins_gained_this_game?: boolean;
   game_opp_extra_guard_hand_or_colorless?: number; // WXDi-P05-005: 相手ガード時追加コスト（手札N枚か《無》）
   game_guard_alt_hand?: number;                    // WXDi-P06-006: ガード代替（手札N枚捨て）
+  /** 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-049`）＝このゲームの間「アシストルリグのグロウコストの《無×1》を、ルリグの下のカード1枚をルリグトラッシュに置くことで払ってもよい」。 */
+  game_assist_grow_under_lrig_sub?: boolean;
   // 🆕§5.3 `O-543`（`WX26-P1-002` のリコレクト）「ターン終了時まで、あなたは『【ガード】する際、《ガードアイコン》を持つ
   //   カードを1枚捨てる代わりに**この能力を失って**もよい』を得る」＝1回だけ、何も捨てずに【ガード】できる（使うと消える）。
   guard_alt_lose_ability_this_turn?: boolean;

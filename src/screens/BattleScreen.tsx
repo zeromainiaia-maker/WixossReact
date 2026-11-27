@@ -2808,13 +2808,14 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     performAssistGrowImpl(card, side, costIndices, p, { bs, trigCtx: mkTrigCtx, io: screenIo });
 
 
-  const executeAssistGrow = async (card: CardData, side: 'l' | 'r', costIndices: Set<number>) => {
+  const executeAssistGrow = async (card: CardData, side: 'l' | 'r', costIndices: Set<number>, useUnderSub?: boolean) => {
     // 🔴§5.6 `C-5`＝旧実装はここで `!isMyTurn` を弾いていた＝候補は「相手のアタックフェイズ」（`ATTACK_ARTS_OP`）でも出るのに、
     //   **押しても何も起きなかった**。フェイズの可否は候補（`listAssistGrowCandidates`）が決める。
     if (loading) return;
     closeAssistGrow();
     await performAssistGrow(card, side, costIndices, {
       owner: my, other: op, ownerId: user.id, ownerKey: isHost ? 'host_state' : 'guest_state', energyPayPool: myEnergyPayPool,
+      ...(useUnderSub ? { useUnderSub: true } : {}),
     });
   };
 

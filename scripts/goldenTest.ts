@@ -126,7 +126,8 @@ import { clearZoneOnSigniLeave } from '../src/screens/battle/leaveFieldZone';
 import { applyLimitExcessTrash, pickLimitExcessZone, planLimitExcess, planRestrictionLoss } from '../src/screens/battle/limitExcess';
 import { deployLimitBlockReason, deployLimitLogMessage } from '../src/engine/deployLimit';
 import { centerLrigLevelOf, signiPlaceableByLevel } from '../src/engine/placeLevelGate';
-import { collectRiseBanishSubstitutes } from '../src/engine/effectEngine';
+import { collectRiseBanishSubstitutes, isDamageUnreplaceable } from '../src/engine/effectEngine';
+import { assistGrowUnderLrigSubAvailable, payAssistGrowUnderLrigSub } from '../src/screens/battle/assistGrow';
 import { resolveLeaveFieldDynamicFilters } from '../src/engine/triggerCollect';
 import { applyUpPhaseToField, upPhaseRecipient } from '../src/screens/battle/upPhase';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
@@ -96830,6 +96831,49 @@ test('§5.3 O-548 ⑩: SELECT_TARGET_ONLY が「このシグニと同じパワ�
   if (opened.done) { ok(false, '対象選択が開かない'); return; }
   const cands = (opened.pending as { candidates?: string[] }).candidates ?? [];
   ok(!cands.includes('WX26-P2-097'), '🔴パワーの違う相手シグニが候補に出る（旧＝任意の1体）');
+}));
+
+// ═════════════════════════════════════════════════════════════════
+// 🆕2026-11-28 §5.3 `O-548` 残り3効果（019-E1／049 の【常】／058-E1）
+// ═════════════════════════════════════════════════════════════════
+test('§5.3 O-548 ⑪: 019-E1＝センターが《カーニバル ―ＴＦ―》なら＜宇宙＞の効果は＜宇宙＞をレベル１として扱う（110-E1）', () => withSavedCursor(() => {
+  const space3 = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('宇宙') && c.Level === '3' && !(c.EffectText ?? '').includes('ガードアイコン') && (c.Guard ?? '0') !== '1');
+  const run = (lrig: string) => {
+    const ctx = mkCtx({ signi: ['WX26-P2-110', null, null], lrig: [lrig], hand: 0, energy: 0, life: 0, trash: 0 }, { hand: 0, energy: 0, trash: 0, life: 0 }, 'WX26-P2-110');
+    ctx.ownerState.trash = [space3];
+    const eff = liveEff('WX26-P2-110', 'WX26-P2-110-E1');
+    return finish(executeEffect(eff, ctx), ctx);   // ⚠書き換えは executeEffect の入口
+  };
+  ok(run('WX26-P2-019').ownerState.hand.includes(space3), '🔴＜宇宙＞のレベル３を「レベル１」として手札に加えられない');
+  ok(!run('WD01-001').ownerState.hand.includes(space3), '別のルリグでもレベル３の＜宇宙＞を加えた（宣言の外で広げた）');
+}));
+
+test('§5.3 O-548 ⑫: 049【常】＝アシストのグロウコストの《無×1》をルリグの下のカード1枚で払う', () => withSavedCursor(() => {
+  const st = mkState({});
+  st.field.lrig = ['WD01-001#u', 'WD01-002#c'];
+  ok(!assistGrowUnderLrigSubAvailable(st, '《無》×1'), '宣言を得ていないのに使えた');
+  const granted = { ...st, game_assist_grow_under_lrig_sub: true };
+  ok(assistGrowUnderLrigSubAvailable(granted, '《白》×1《無》×1'), '🔴宣言を得ても使えない');
+  ok(!assistGrowUnderLrigSubAvailable(granted, '《白》×1'), '《無》が無いコストで使えた');
+  const paid = payAssistGrowUnderLrigSub(granted);
+  eq(paid?.paid, 'WD01-001#u', 'センタールリグの一番下を置く');
+  ok(paid?.state.lrig_trash.includes('WD01-001#u') && paid.state.field.lrig.length === 1, 'ルリグトラッシュへ移らない');
+  const bare = { ...granted, field: { ...granted.field, lrig: ['WD01-002#c'] } };
+  ok(!assistGrowUnderLrigSubAvailable(bare, '《無》×1') && !payAssistGrowUnderLrigSub(bare), '下が無いのに払えた');
+  const ctx = mkCtx({}, {});
+  const r = executeAction({ type: 'STUB', id: 'GAIN_ASSIST_GROW_UNDER_LRIG_SUB' } as EffectAction, ctx);
+  ok(r.done && r.ownerState.game_assist_grow_under_lrig_sub === true, '宣言 STUB がフラグを立てない');
+}));
+
+test('§5.3 O-548 ⑬: 058-E1＝相手のライフ0のときだけ、このシグニのダメージは置き換えられない', () => withSavedCursor(() => {
+  const atk = mkState({ signi: ['WX26-P2-058', null, null] });
+  const zero = mkState({ life: 0 });
+  const some = mkState({ life: 2 });
+  ok(isDamageUnreplaceable('WX26-P2-058', atk, zero, effectsMap, cardMap as Map<string, CardData>), '🔴相手ライフ0で置き換え不可にならない');
+  ok(!isDamageUnreplaceable('WX26-P2-058', atk, some, effectsMap, cardMap as Map<string, CardData>), '相手ライフが残っているのに置き換え不可');
+  ok(!isDamageUnreplaceable('WX26-P2-057', atk, zero, effectsMap, cardMap as Map<string, CardData>), '宣言の無いシグニで置き換え不可');
+  const screen = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
+  ok(screen.includes('isDamageUnreplaceable(crashSourceCardNum, victim.opponent, state, effectsMap, battleCardMap)'), '🔴バトルのダメージ処理が判定を読んでいない');
 }));
 
 if (listMode) {

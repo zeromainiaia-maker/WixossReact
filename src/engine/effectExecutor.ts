@@ -12553,7 +12553,45 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
   }
 }
 
-export function executeEffect(effect: CardEffect, ctx: ExecCtx): ExecResult {
+/**
+ * 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-019-E1`）＝`CLASS_EFFECT_LEVEL_AS` の適用。
+ * 効果元が〈story〉のシグニで、効果の持ち主のセンタールリグがこの【常】を（条件込みで）持つなら、
+ * 効果の中の絞り込み `level: N` を「レベル N か〈story〉のシグニ」へ広げる（＝〈story〉のシグニをレベル N として扱う）。
+ * ⚠「てもよい」＝レベルN を**求める**参照にだけ効かせる（扱えば得になる側だけ・他のレベルの参照は書き換えない）。
+ * ⚠近似＝相手の〈story〉のシグニにも広がる（原文は「あなたのいずれかの領域」）。
+ */
+function applyClassEffectLevelAs(effect: CardEffect, ctx: ExecCtx): CardEffect {
+  const src = ctx.sourceCardNum ? ctx.cardMap.get(getCardNum(ctx.sourceCardNum)) : undefined;
+  if (!src || !(src.Type ?? '').startsWith('シグニ')) return effect;
+  const lrigTop = ctx.ownerState.field.lrig.at(-1);
+  if (!lrigTop) return effect;
+  const spec = (ctx.cardMap.get(getCardNum(lrigTop))?.effects ?? []).map(e => {
+    if (e.effectType !== 'CONTINUOUS' || e.action.type !== 'STUB') return null;
+    const st = e.action as import('../types/effects').StubAction;
+    if (st.id !== 'CLASS_EFFECT_LEVEL_AS' || !st.classEffectLevelAs) return null;
+    if (e.activeCondition?.type === 'TURN_OWNER' && e.activeCondition.owner === 'self' && ctx.isOwnerTurn === false) return null;
+    return st.classEffectLevelAs;
+  }).find(Boolean);
+  if (!spec || !signiClassesOf(src.CardClass).includes(spec.story)) return effect;
+  const widen = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(widen);
+    if (!node || typeof node !== 'object') return node;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      const f = v as Record<string, unknown> | undefined;
+      if (k === 'filter' && f && typeof f === 'object' && !Array.isArray(f) && f.level === spec.level && !f.anyOf) {
+        const { level: _lv, ...rest } = f;
+        out[k] = { ...(widen(rest) as Record<string, unknown>), anyOf: [{ level: spec.level }, { story: spec.story }] };
+      } else out[k] = widen(v);
+    }
+    return out;
+  };
+  return { ...effect, action: widen(effect.action) as EffectAction, ...(effect.cost ? { cost: widen(effect.cost) as CardEffect['cost'] } : {}),
+    ...(effect.condition ? { condition: widen(effect.condition) as CardEffect['condition'] } : {}) };
+}
+
+export function executeEffect(effectIn: CardEffect, ctx: ExecCtx): ExecResult {
+  const effect = applyClassEffectLevelAs(effectIn, ctx);
   // Cards in an energy zone with this turn-wide marker have no abilities.
   // The source is still in energy for 【出】/energy-zone triggered effects.
   if (ctx.ownerState.energy_colorless_ability_loss_this_turn

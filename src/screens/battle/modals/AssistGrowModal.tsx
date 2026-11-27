@@ -1,10 +1,12 @@
 // アシストルリグ グロウモーダル（フェーズ1: カード選択 → フェーズ2: エナコスト選択）。BattleScreen.tsx から Stage 1 で抽出。
 import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { collectGrowCostReductions } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
-import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna } from '../costs';
+import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna, removeNColorFromCost } from '../costs';
+import { assistGrowUnderLrigSubAvailable } from '../assistGrow';
 import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 
@@ -19,12 +21,15 @@ interface AssistGrowModalProps {
   selectedAssistGrowCost: Set<number>;
   setSelectedAssistGrowCost: Dispatch<SetStateAction<Set<number>>>;
   getAssistGrowCandidates: (side: 'l' | 'r') => CardData[];
-  executeAssistGrow: (card: CardData, side: 'l' | 'r', costIndices: Set<number>) => void;
+  /** 🆕2026-11-28（`O-548`）＝`useUnderSub`＝《無×1》をルリグの下のカード1枚で払う（`WX26-P2-049`）。 */
+  executeAssistGrow: (card: CardData, side: 'l' | 'r', costIndices: Set<number>, useUnderSub?: boolean) => void;
 }
 
 export function AssistGrowModal(p: AssistGrowModalProps) {
   const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
   const { showAssistGrowModal, setShowAssistGrowModal, pendingAssistGrowCard, setPendingAssistGrowCard, pendingAssistSide, setPendingAssistSide, selectedAssistGrowCost, setSelectedAssistGrowCost, getAssistGrowCandidates, executeAssistGrow } = p;
+  // 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-049`）＝《無×1》をルリグの下のカード1枚で払うか。
+  const [useUnderSub, setUseUnderSub] = useState(false);
   return (
     <>
       {showAssistGrowModal && pendingAssistSide && createPortal(
@@ -45,8 +50,10 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                 <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {getAssistGrowCandidates(pendingAssistSide).map(card => {
                     const growCostRA = applyGrowCostReduction(card.GrowCost, collectGrowCostReductions(my, op, isMyTurn, effectsMap, battleCardMap, card.CardNum));
-                    const canAfford = canAffordEnergyCostWithSubstitutes({
-                      poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards, baseCost: growCostRA,
+                    // 🆕`O-548`＝ルリグの下で《無×1》を払える場合は、減った額でも払えるかを見る。
+                    const underSubRA = assistGrowUnderLrigSubAvailable(my, growCostRA);
+                    const affordOf = (cost: string) => canAffordEnergyCostWithSubstitutes({
+                      poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards, baseCost: cost,
                       keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
                       colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                       extraColorMap: myEnergyExtraColors,
@@ -55,13 +62,14 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                       banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
                       wholeSubstitutes: myWholeEnergySubstitutes,
                     });
+                    const canAfford = affordOf(growCostRA) || (underSubRA && affordOf(removeNColorFromCost(growCostRA, '無', 1)));
                     const energyTotal = parseGrowCost(growCostRA).reduce((s, c) => s + c.count, 0);
                     return (
                       <button key={card.CardNum} data-testid={`assistgrow-cand-${card.CardNum}`}
                         onClick={() => {
                           if (!canAfford) return;
                           if (energyTotal === 0) { executeAssistGrow(card, pendingAssistSide, new Set()); }
-                          else { setPendingAssistGrowCard(card); setSelectedAssistGrowCost(new Set()); }
+                          else { setPendingAssistGrowCard(card); setSelectedAssistGrowCost(new Set()); setUseUnderSub(false); }
                         }}
                         disabled={loading || !canAfford}
                         style={{ display: 'flex', alignItems: 'center', gap: 10,
@@ -95,10 +103,13 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                 // 🆕**一過性のアシストグロウ軽減**（§5.3 `O-180`・`WX24-P2-043`「グロウするためのコストは
                 //   《無×1》減る」）も合流する。⚠`collectGrowCostReductions` は**場の CONTINUOUS**しか見ないので、
                 //   ピースが解決時に積んだ `next_assist_grow_mods` はここで足さないと届かない。
-                const growCost = applyGrowCostReduction(card.GrowCost, [
+                const growCostBase = applyGrowCostReduction(card.GrowCost, [
                   ...collectGrowCostReductions(my, op, isMyTurn, effectsMap, battleCardMap, card.CardNum),
                   ...(my.next_assist_grow_mods?.reduction ?? []),
                 ]);
+                // 🆕`O-548`＝ルリグの下のカード1枚で《無×1》を払う（選んだときだけ《無》を1つ減らす）。
+                const underSubOk = assistGrowUnderLrigSubAvailable(my, growCostBase);
+                const growCost = underSubOk && useUnderSub ? removeNColorFromCost(growCostBase, '無', 1) : growCostBase;
                 const energyTotal = parseGrowCost(growCost).reduce((s, c) => s + c.count, 0);
                 const selectedNums = [...selectedAssistGrowCost].map(i => myEnergyPayPool[i].cardNum);
                 const canAfford = energyTotal === 0
@@ -125,6 +136,13 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                         <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>Lv.{card.Level} / グロウコスト: {growCost || 'なし'}</p>
                       </div>
                     </div>
+                    {underSubOk && (
+                      <button data-testid="assistgrow-under-sub" onClick={() => { setUseUnderSub(v => !v); setSelectedAssistGrowCost(new Set()); }}
+                        style={{ padding: '6px 8px', borderRadius: 6, border: C.borderUI, fontSize: 12, cursor: 'pointer', color: C.text,
+                          backgroundColor: useUnderSub ? '#6644aa' : 'transparent' }}>
+                        {useUnderSub ? '✓ ' : ''}《無×1》の代わりにルリグの下のカード1枚をルリグトラッシュに置く
+                      </button>
+                    )}
                     {energyTotal > 0 && (
                       <>
                         <p style={{ color: C.text, fontSize: 12, margin: 0 }}>エナゾーンから選択: {selectedAssistGrowCost.size} / {energyTotal}枚</p>
@@ -155,11 +173,11 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                       </>
                     )}
                     <div style={{ display: 'flex', gap: 8 }}>
-                      <button onClick={() => { setPendingAssistGrowCard(null); setSelectedAssistGrowCost(new Set()); }} disabled={loading}
+                      <button onClick={() => { setPendingAssistGrowCard(null); setSelectedAssistGrowCost(new Set()); setUseUnderSub(false); }} disabled={loading}
                         style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
                         戻る
                       </button>
-                      <button data-testid="assistgrow-submit" onClick={() => executeAssistGrow(card, side, selectedAssistGrowCost)} disabled={loading || !canAfford}
+                      <button data-testid="assistgrow-submit" onClick={() => executeAssistGrow(card, side, selectedAssistGrowCost, underSubOk && useUnderSub)} disabled={loading || !canAfford}
                         style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
                           backgroundColor: (loading || !canAfford) ? C.disabled : '#6644aa',
                           color: C.text, fontSize: 14, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>

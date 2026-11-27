@@ -1068,6 +1068,13 @@ export function execStubPart2(
     }
     return done({ ...addLog(ctx, `裏向きのカードを公開：${nameROF}`), lastProcessedCards: [cnROF] });
   }
+  // GAIN_ASSIST_GROW_UNDER_LRIG_SUB: このゲームの間、アシストのグロウコストの《無×1》をルリグの下のカード1枚で払ってもよい
+  // 表示: このゲームの間、あなたがアシストルリグのグロウコストを支払う際、《無×1》を支払う代わりにあなたのルリグの下からカード1枚をルリグトラッシュに置いてもよい
+  // 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-049`）。読み手は `AssistGrowModal`（`assistGrowUnderLrigSubAvailable`）と `performAssistGrow`。
+  if (stub.id === 'GAIN_ASSIST_GROW_UNDER_LRIG_SUB') {
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, game_assist_grow_under_lrig_sub: true } },
+      'このゲームの間、アシストのグロウコストの《無×1》をルリグの下のカード1枚で払える'));
+  }
   // GAIN_DECLARED_COLOR_THIS_TURN: ターン終了時まで、このシグニは宣言した色を得る
   // 表示: ターン終了時まで、このシグニは宣言した色を得る
   // 🆕2026-11-27（`O-548`・`WX26-P2-113-E2`）＝下の `GAIN_DECLARED_COLOR_UNTIL_OPP_TURN_END` の**このターン版**。

@@ -1,5 +1,12 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-11-28（第595バッチ・v0.682）§5.3 `O-548` クローズ＝WX26-P2 の残り3効果を実装
+
+- **019-E1**（《カーニバル　―ＴＦ―》「＜宇宙＞の能力か効果が＜宇宙＞のレベルを参照する場合、レベル１として扱ってもよい」）＝宣言型 STUB `CLASS_EFFECT_LEVEL_AS{story,level}`。読み手は `executeEffect` の入口（`applyClassEffectLevelAs`）＝効果元が＜宇宙＞のシグニで、センタールリグがこの【常】を持つ（自分のターン）なら、効果の中の絞り込み `level:1` を `anyOf[{level:1},{story:'宇宙'}]` へ広げる。⚠「てもよい」＝レベル１を**求める**参照だけ／相手の＜宇宙＞にも広がる近似。parser の `LEVEL_REFERENCE_OVERRIDE` は**このルリグ自身**のレベルの上書きで別物だった。
+- **049 の【常】**（「アシストルリグのグロウコストの《無×1》を、ルリグの下のカード1枚をルリグトラッシュに置くことで払ってもよい」）＝`GAIN_ASSIST_GROW_UNDER_LRIG_SUB`（`game_assist_grow_under_lrig_sub`）→ `AssistGrowModal` に切り替えボタン（`assistgrow-under-sub`・選ぶと《無》が1つ減る／候補の可否も減った額で見る）→ `performAssistGrow{useUnderSub}` が `payAssistGrowUnderLrigSub`（センター→左→右アシストの一番下）。⚠置くカードは選ばせない近似・CPU は使わない。
+- **058-E1**（「相手のライフが０枚なら、このシグニのダメージは置き換えられない」）＝`DAMAGE_NOT_REPLACEABLE`＋`isDamageUnreplaceable`（effectEngine・純関数）。`resolveSigniBattle` の `crashOneLife` が冒頭で見て、防止・「ダメージを受けない」・【シグニバリア】・次のダメージ防止・ライフクラッシュ置換をすべて飛ばす（「敗北しない」は置換ではないので残る）。⚠効果によるダメージには効かない（バトルのダメージだけ）。
+- **検証**＝`npm run gates` 全緑（golden +3＝`§5.3 O-548 ⑪〜⑬`）。⑤実機＝`src/screens/` を触ったので **`V-299` 4本 PASS**（058＝バリアがあっても決着／対照＝別のシグニはバリアで止まる・049＝エナ2枚＋下1枚で《無×3》のアシストグロウ／対照＝宣言が無ければ代替は出ずグロウできない）。実機ドライバの `queryState` に `globalPhase`／`winnerId` を足した（決着を観測できなかった）。
+
 ## 2026-11-27（第594バッチ・v0.681）§5.3 `O-548`＝WX26-P2 の受け皿待ち20効果のうち17効果を実装
 
 - **実装した17効果と受け皿**＝002②ルリグ側・052（`LRIG_LEVEL.valueRef`＝宣言した数字／対象のレベルと比べる）／008②（既存 `NEGATE_NTH_ATTACK{count:2}`＝次とその次のアタックを無効）／009（`OPPONENT_PAY_OPTIONAL.opponentLifeTrash`＝相手が「ライフ１枚をトラッシュ」で回避）／019-E2（自分か相手のシグニ×そのプレイヤーのトラッシュかエナ＝4通りの入れ替え）／027-E2（次の相手ターンの付与【自】＝デッキトップが同じレベルならそのシグニをバニッシュしてこの能力を失う）／031-E2（`INSTALL_DELAYED_TRIGGER{ON_PLAYER_DAMAGED}`）／049 の【起】（`GRANT_LRIG_ABILITY{permanent}`）／055（`TargetFilter.powerLteSelfEnergyCount`）／057（`leaveUnderCardsTrash.underOf:'declarer'`＝**宣言者の下**を捨てて別のシグニを守る・効果とバトルの両経路＋身代わりモーダルの文言）／060-E1（既存 `GRANT_UNDER_SIGNI_ALL_ABILITIES`）／061-E2（新 STUB `REVEAL_OPP_FACEDOWN_ONE`）／062-E1（`SelectionConstraint.totalPowerExactRef`）／084-E2（既存 `TREAT_AS_LEVEL1_IN_DECK_TRASH`）／088・099（新条件 `POWER_MULTIPLE_OF`）／092（`COST_INCREASE.cardNameFromDeclared`＋`ActiveCostMod.cardName`＋`spellExtraCosts` の名前絞り）／113-E2（新 STUB `GAIN_DECLARED_COLOR_THIS_TURN`＋`signi_extra_colors_this_turn`）。

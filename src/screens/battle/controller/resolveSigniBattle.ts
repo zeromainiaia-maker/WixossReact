@@ -6,7 +6,7 @@ import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
 import type {CardEffect} from '../../../types/effects';
-import {leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, collectBanishPreventLoseAbility, matchesStateFilter} from '../../../engine/effectEngine';
+import {isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, collectBanishPreventLoseAbility, matchesStateFilter} from '../../../engine/effectEngine';
 import {removeFromField, getCardNum, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
 import {SIGNI_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken, sweepPuppets, sweepFacedownAttached} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -157,6 +157,13 @@ export async function resolvePendingSigniBattleFor(
     //     次のアタックのダメージまで同じ決定で置換される。以降の `state` は決定を落とした後のもの。
     const replaceDecision = replaceDecisionArg ?? stateIn.life_crash_replace_choice;
     const state = consumeLifeCrashReplaceDecision(stateIn);
+    // 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-058-E1`）＝「相手のライフ0なら、このシグニのダメージは置き換えられない」＝
+    //   防止・バリア・置換をすべて飛ばして下の「ライフなし」へ（⚠「敗北しない」は置換ではないので呼び出し側で残る）。
+    if (state.life_cloth.length === 0
+      && isDamageUnreplaceable(crashSourceCardNum, victim.opponent, state, effectsMap, battleCardMap)) {
+      appendBattleLogs([`${battleCardMap.get(getCardNum(crashSourceCardNum ?? ''))?.CardName ?? ''}のダメージは置き換えられない`]);
+      return { newState: state, crashed: null };
+    }
     // §5.3 O-66: ライフクラッシュ防止／回数制限（**シグニアタックのダメージ**＝cause:'damage'）。
     // ⚠**回数無制限の防御なので、消費型（バリア／prevent_next_damage／置換ミル）より先に判定する**
     //   （`lrigDamageShield` と同じ規約＝後ろに置くと、防げる状況でも限りある資源が先に減る）。

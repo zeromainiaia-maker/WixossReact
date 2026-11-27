@@ -2866,6 +2866,8 @@ golden 側にも純関数テストを1本足した（`§5.1 V-204 deckAddBlockRe
 
 ## O-548 追加パック WX26-P2 の受け皿待ち（2026-11-27 登録）
 
+🏁**2026-11-28 クローズ**（BUGFIXES 第595バッチ）＝残り3効果を実装＝019-E1（`CLASS_EFFECT_LEVEL_AS`＝`executeEffect` の入口で＜宇宙＞の効果の「レベル１」を「レベル１か＜宇宙＞」へ広げる）／049 の【常】（`GAIN_ASSIST_GROW_UNDER_LRIG_SUB`＋`AssistGrowModal` の切り替え＋`payAssistGrowUnderLrigSub`）／058-E1（`DAMAGE_NOT_REPLACEABLE`＋`isDamageUnreplaceable`＝バトルのダメージで防止・バリア・置換を飛ばす）。下の「受け皿待ち」は記録として残す。
+
 **経緯**＝WX26-P2（新規104枚＋再録40枚）を取り込み、逆翻訳 × 原文を全数照合した（BUGFIXES 第593バッチ）。受け皿の無い20効果は `DEFERRED_*`／PARTIAL にして誤動作を消し、ここへ登録した。
 🆕**2026-11-27 同日に17効果を実装**（BUGFIXES 第594バッチ）＝002②ルリグ側（`LRIG_LEVEL.valueRef`）・008②（`NEGATE_NTH_ATTACK{count:2}`）・009（`OPPONENT_PAY_OPTIONAL.opponentLifeTrash`）・019-E2（4通りの入れ替え）・027-E2（次の相手ターンの付与【自】）・031-E2（`ON_PLAYER_DAMAGED` の遅延）・049 の【起】（`GRANT_LRIG_ABILITY{permanent}`）・052（同じレベルのルリグ）・055（`powerLteSelfEnergyCount`）・057（`leaveUnderCardsTrash.underOf:'declarer'`＝効果・バトル）・060-E1（`GRANT_UNDER_SIGNI_ALL_ABILITIES`）・061-E2（`REVEAL_OPP_FACEDOWN_ONE`）・062-E1（`totalPowerExactRef`）・084-E2（`TREAT_AS_LEVEL1_IN_DECK_TRASH`）・088/099（`POWER_MULTIPLE_OF`）・092（`COST_INCREASE.cardNameFromDeclared`＋`spellExtraCosts` の名前絞り）・113-E2（`signi_extra_colors_this_turn`）。
 
@@ -2875,6 +2877,7 @@ golden 側にも純関数テストを1本足した（`§5.1 V-204 deckAddBlockRe
 - `WX26-P2-058`-E1＝相手のライフ０なら、このシグニのダメージは置き換えられない（`DEFERRED_DAMAGE_NOT_REPLACEABLE`）＝バリア／ダメージ置換の各経路で「置き換え不可」を見る必要がある。
 
 **残した近似（直すなら一緒に）**
+- 🆕`WX26-P2-019`-E1＝相手の＜宇宙＞にも広がる／「レベル１」を求める参照だけ。`049` の【常】＝どのルリグの下を置くかは選ばせない・CPU は使わない。`058`-E1＝効果によるダメージ（`execLifeCrash`）には効かない（バトルのダメージだけ）。
 - `WX26-P2-001` エクシード２の付与能力「このルリグは**この能力以外**の能力を失う」＝センタールリグの能力をすべて失う（同型 `WX24-D1-05`）＝《ターン２回》の2回目が起きない。
 - `WX26-P2-002`②／`052`＝ルリグ側はセンタールリグだけ（同じレベルのアシストルリグは対象外）。
 - `WX26-P2-015`-E2／`053`-E2＝宣言名の相手シグニの能力喪失は**宣言時に場にいる**シグニだけ。

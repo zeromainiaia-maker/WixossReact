@@ -7387,6 +7387,29 @@ export interface RiseBanishSubstitute {
   underZoneIndex?: number;
 }
 
+/**
+ * 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-058-E1`）＝「対戦相手のライフクロスが０枚であるかぎり、このシグニが
+ * 対戦相手にダメージを与える場合、そのダメージは置き換えられない」。
+ * ダメージ源（`attackerNum`）が CONTINUOUS STUB `DAMAGE_NOT_REPLACEABLE` を持ち、その `activeCondition` が
+ * 成立していれば true。読み手は `resolveSigniBattle` の `crashOneLife`（防止・バリア・置換を飛ばす）。
+ * ⚠**「敗北しない」（`prevent_defeat`）は置換ではない**＝呼び出し側はそちらを飛ばさない。
+ */
+export function isDamageUnreplaceable(
+  attackerNum: string | undefined,
+  attackerState: PlayerState,
+  victimState: PlayerState,
+  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
+  cardMap: Map<string, CardData>,
+): boolean {
+  if (!attackerNum) return false;
+  const base = attackerNum.includes('#') ? attackerNum.slice(0, attackerNum.indexOf('#')) : attackerNum;
+  return (effectsMap.get(attackerNum) ?? effectsMap.get(base) ?? []).some(eff => {
+    if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'STUB') return false;
+    if ((eff.action as import('../types/effects').StubAction).id !== 'DAMAGE_NOT_REPLACEABLE') return false;
+    return checkActiveCondition(eff.activeCondition, attackerState, victimState, true, cardMap, attackerNum);
+  });
+}
+
 export function collectRiseBanishSubstitutes(
   state: PlayerState,
   cardMap: Map<string, CardData>,

@@ -222,7 +222,7 @@ WX26-P2-041-E1	base/both	選択肢なし・差分: 相S対象1: 相シグニ1(�
 WX26-P2-043-E1	base/both	選択肢なし・差分: 相S対象1: 相シグニ1(上) → 相エナ
 WX26-P2-045-E1	base/both	選択肢なし・差分: 相S対象0: パワー-8000
 WX26-P2-048-E1	base/both	選択肢なし・差分: 相S甲: 付与[なし]→[アタックできない]
-WX26-P2-049-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1]
+WX26-P2-049-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 game_assist_grow_under_lrig_sub: なし → true
 WX26-P2-093-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX26-P2-093:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WXK01-037-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自エナ ; 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自手札
 WXK01-055-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WXK01-055:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]

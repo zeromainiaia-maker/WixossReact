@@ -5808,9 +5808,6 @@ function actionJa(a?: Action, effectType?: string): string {
         // 🆕§5.3 `O-546`（2026-10-24・`WXK06-029-E1`）＝デッキにあるときだけ働く【常】（消費＝`effectExecutor.ts` の `execSearch`）。
         DECK_SEARCH_REVEAL_TO_HAND: 'あなたがデッキからカードを探している間、このカードをデッキから公開し支払ってもよい。そうした場合、これを手札に加える',
         // 🆕2026-11-27（WX26-P2）＝受け皿待ちの明示 defer（ハンドラ無し＝engine は何もしない・§5.3 `O-548`）。
-        DEFERRED_DAMAGE_NOT_REPLACEABLE: 'このシグニが対戦相手に与えるダメージは置き換えられない（未実装）',
-        DEFERRED_ASSIST_GROW_COST_UNDER_LRIG_SUB: '（このゲームの間）あなたがアシストルリグのグロウコストを支払う際、《無×1》を支払う代わりにあなたのルリグの下からカード1枚をルリグトラッシュに置いてもよい（未実装）',
-        DEFERRED_SPACE_SIGNI_LEVEL_AS_ONE: 'あなたの＜宇宙＞のシグニの能力か効果1つによって、あなたのいずれかの領域にある＜宇宙＞のシグニのレベルを参照する場合、レベル1として扱ってもよい（未実装）',
         // 🆕2026-10-03（WX26-P1）＝受け皿待ちの明示 defer（ハンドラ無し＝engine は何もしない）。
         // 🆕§5.6 `C-7`（2026-09-17・`WXDi-P16-TK01-E1`）＝ピースの「場にルリグ3体」ルールの緩和（読み手＝`checkKeyPieceUse`）。
         PIECE_IGNORES_LRIG_COUNT_RULE: 'このピースはあなたの場にルリグが3体いなくても使用できる',
@@ -6277,6 +6274,12 @@ function actionJa(a?: Action, effectType?: string): string {
         }
         return `${victim}が対戦相手の効果によって場を離れる場合、${cost}を支払ってもよい。そうした場合、代わりにターン終了時まで、このシグニはこの能力を失う`;
       }
+      // 🆕2026-11-28（§5.3 `O-548`）＝宣言型 STUB（ハンドラ無し・読み手は engine の入口／バトルのダメージ）。
+      if (a.id === 'CLASS_EFFECT_LEVEL_AS' && a.classEffectLevelAs) {
+        const cl = a.classEffectLevelAs;
+        return `あなたの＜${cl.story}＞のシグニの能力か効果1つによって、あなたのいずれかの領域にある＜${cl.story}＞のシグニのレベルを参照する場合、レベル${cl.level}として扱ってもよい`;
+      }
+      if (a.id === 'DAMAGE_NOT_REPLACEABLE') return 'このシグニが対戦相手にダメージを与える場合、そのダメージは置き換えられない';
       if (a.id === 'REPLACE_LEAVE_FIELD_WITH_TRASH_UNDER' || a.id === 'RISE_LEAVE_DISCARD_STACK') {
         const spec = a.leaveUnderCardsTrash;
         if (!spec) return '【※ペイロード欠落】下のカードを対価にする場離れ置換（消費側は無視する＝効果なし）';

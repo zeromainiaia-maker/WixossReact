@@ -6,6 +6,7 @@ import type { BattleStateRow, CardData, PlayerState, StackEntry } from '../../..
 import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
 import type { BattleIo } from './battleIo';
 import { reduceBattle } from './battleController';
+import { payAssistGrowUnderLrigSub } from '../assistGrow';
 
 /**
  * アシストグロウの実行（§5.6 `C-5`＝人間と CPU が同じ関数を通る）。
@@ -15,10 +16,14 @@ import { reduceBattle } from './battleController';
 export const performAssistGrow = async (card: CardData, side: 'l' | 'r', costIndices: Set<number>, p: {
   owner: PlayerState; other: PlayerState; ownerId: string; ownerKey: 'host_state' | 'guest_state';
   energyPayPool: EnergyPayEntry[];
+  /** 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-049`）＝《無×1》をルリグの下のカード1枚で払った（`costIndices` は1枚少ない）。 */
+  useUnderSub?: boolean;
 }, ctx: { bs: BattleStateRow; trigCtx: () => TrigCtx; io: BattleIo }) => {
 const { bs, io } = ctx;
   io.setLoading(true);
-  const my = p.owner; const op = p.other;
+  // 🆕`O-548`＝代替を選んでいれば先にルリグの下のカード1枚をルリグトラッシュへ（払えなければ代替なしで進む）。
+  const underSubPaid = p.useUnderSub ? payAssistGrowUnderLrigSub(p.owner) : null;
+  const my = underSubPaid?.state ?? p.owner; const op = p.other;
   const ownerIsHost = p.ownerKey === 'host_state';
   const otherId = (ownerIsHost ? bs.guest_id : bs.host_id) as string;
   try {

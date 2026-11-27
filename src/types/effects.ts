@@ -5584,6 +5584,12 @@ export interface StubAction {
    * ⚠**ペイロードが無い宣言は「下の全カードの全能力を得る」に化ける**ので、消費側は
    *   **ペイロードが無ければ何も付与しない**（fail-closed）。落ちても「効かない」で済ませる。
    */
+  /**
+   * 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-019-E1`）＝`CLASS_EFFECT_LEVEL_AS`（ルリグの【常】）。
+   * 「あなたの〈story〉のシグニの能力か効果１つによって、あなたのいずれかの領域にある〈story〉のシグニのレベルを参照する場合、
+   *  レベル〈level〉として扱ってもよい」。読み手は `executeEffect` の入口（発生源が〈story〉のシグニの効果だけ書き換える）。
+   */
+  classEffectLevelAs?: { story: string; level: number };
   underAbilityGrant?: {
     /** 得る能力の種別。原文の【常】【自】【起】に対応。 */
     kinds: Array<'CONTINUOUS' | 'AUTO' | 'ACTIVATED'>;
