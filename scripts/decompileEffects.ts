@@ -368,6 +368,7 @@ function filterJa(f?: any): string {
   }
   if (f.powerLteSelf) parts.push('このシグニのパワー以下の');
   if (f.powerEqSelf) parts.push('このシグニと同じパワーの');
+  if (f.powerEqSelfHalf) parts.push('パワーがこのシグニのパワーの半分の');
   if (f.powerLteSelfHalf) parts.push('このシグニのパワーの半分以下の');
   if (f.powerLtSelf) parts.push('このシグニよりパワーの低い');
   if (f.powerGtSelf) parts.push('このシグニよりパワーの高い');
@@ -1863,6 +1864,10 @@ function actionJa(a?: Action, effectType?: string): string {
       // 🆕`deltaFromSourcePower`＝「**このシグニのパワーの半分**だけ±する」（§5.3 `O-197`・2026-09-04）。
       //   ⚠ここを書かないと逆翻訳から**この行が丸ごと消える**（`delta:-1` が「－1する」に見えるより悪い＝
       //   何が起きるか読めない）。`divisor` は原文の分母（2＝半分／3＝3分の1）。
+      // 🆕2026-11-27＝「それのパワーを＋（プラス）『この方法で宣言した数字×1000』する」（WX26-P2 の英知）。
+      if (typeof a.delta === 'object' && a.delta?.$ref === 'declared_number') {
+        return `${pmSubj}のパワーを＋「この方法で宣言した数字×${a.delta.times ?? 1}」する${pmDuration}`;
+      }
       if (a.deltaFromSourcePower) {
         const dv = a.deltaFromSourcePower.divisor;
         const frac = dv === 2 ? '半分' : `${dv}分の1`;
@@ -3020,14 +3025,17 @@ function actionJa(a?: Action, effectType?: string): string {
       // 🆕§5.3 `O-355`（2026-09-13）＝`acceHostFilter.thisCardOnly` は「このシグニ」と描く。
       //   🔴`filterJa` に任せると「あなたの**このシグニ自身**シグニの【アクセ】に」と壊れた日本語になる
       //     （`filterJa` は名詞の前に付く修飾語を返す関数で、自己言及の軸は修飾語ではない）。
-      const stageDestJa = (s: any) => s.then !== 'acce'
+      const stageDestJa = (s: any) => s.handOrEnergy
+        // 🆕2026-11-27＝「手札に加えるかエナゾーンに置き」（WX26-P2-113）＝`handOrEnergy` は行き先を選ばせる。
+        ? '手札に加えるかエナゾーンに置き'
+        : s.then !== 'acce'
         ? destVerb(s.then, s.gateZoneOnly)
         : s.acceHostTargetsStored
           ? 'それの【アクセ】にし'
         : s.acceHostFilter?.thisCardOnly
           ? 'このシグニの【アクセ】にし'
           : `あなたの${filterJa(s.acceHostFilter)}シグニの【アクセ】にし`;
-      const stageJa = (s: any) => `${s.sharesClassWithPrev ? 'そのシグニと共通するクラスを持つ' : ''}${s.notSharesClassWithPrev ? 'そのシグニと共通するクラスを持たない' : ''}${filterJa(s.filter)}${s.pickNoun ?? 'シグニ'}を${s.pickCount === 'ALL' ? (s.pickUpTo ? '好きな枚数' : 'すべて') : `${numJa(s.pickCount)}枚${s.pickUpTo ? 'まで' : ''}`}${stageDestJa(s)}`;
+      const stageJa = (s: any) => `${s.sharesClassWithPrev ? 'そのシグニと共通するクラスを持つ' : ''}${s.notSharesClassWithPrev ? 'そのシグニと共通するクラスを持たない' : ''}${s.notSharesColorWithPrev ? 'そのカードと共通する色を持たない' : ''}${filterJa(s.filter)}${s.pickNoun ?? 'シグニ'}を${s.pickCount === 'ALL' ? (s.pickUpTo ? '好きな枚数' : 'すべて') : `${numJa(s.pickCount)}枚${s.pickUpTo ? 'まで' : ''}`}${stageDestJa(s)}`;
       // ⚠ location を先に見る（従来 energy が既定の「デッキの一番下」に化けていた＝WX24-P4-022-E2）
       const remJa = a.remainder?.location === 'trash' ? '残りをトラッシュに置く'
         : a.remainder?.location === 'energy' ? '残りをエナゾーンに置く'
@@ -5779,6 +5787,22 @@ function actionJa(a?: Action, effectType?: string): string {
       const miscStubMap: Record<string, string> = {
         // 🆕§5.3 `O-546`（2026-10-24・`WXK06-029-E1`）＝デッキにあるときだけ働く【常】（消費＝`effectExecutor.ts` の `execSearch`）。
         DECK_SEARCH_REVEAL_TO_HAND: 'あなたがデッキからカードを探している間、このカードをデッキから公開し支払ってもよい。そうした場合、これを手札に加える',
+        // 🆕2026-11-27（WX26-P2）＝受け皿待ちの明示 defer（ハンドラ無し＝engine は何もしない・§5.3 `O-548`）。
+        DEFERRED_NEGATE_NEXT_TWO_ATTACKS: 'このターン、次とその次に対戦相手のシグニかルリグ1体がアタックしたとき、そのアタックを無効にする（未実装）',
+        DEFERRED_OPP_LIFE_TRASH_OR_LRIG_DECK: '対戦相手は自分のライフクロス1枚をトラッシュに置かないかぎり、自分のルリグデッキからカード1枚をルリグトラッシュに置く（未実装）',
+        DEFERRED_KANNING_DECK_TOP_LEVEL_BANISH: '次の対戦相手のターンの間、このルリグは「シグニ1体がアタックしたとき、デッキの一番上をトラッシュに置き、そのシグニと同じレベルのシグニならそのシグニをバニッシュしてこの能力を失う」を得る（未実装）',
+        DEFERRED_NEXT_DAMAGE_CHOOSE_LRIG_DECK_OR_DAMAGE: 'このターン、次にこのルリグかあなたのシグニによって対戦相手がダメージを受けたとき、「対戦相手はルリグデッキから1枚をルリグトラッシュに置く」か「対戦相手にダメージを与える」を選ぶ（未実装）',
+        DEFERRED_DOWN_OPP_LRIG_SAME_LEVEL_AS_TARGET: 'そのシグニと同じレベルの対戦相手のルリグ1体をダウンする（未実装）',
+        DEFERRED_BANISH_POWER_LTE_ENERGY_LV1_X2000: 'パワーが「あなたのエナゾーンにあるレベル1のシグニの枚数×2000（6枚まで）」以下の対戦相手のシグニ1体をバニッシュする（未実装）',
+        DEFERRED_LEAVE_REPLACE_TRASH_UNDER_ANY: 'あなたのシグニ1体が場を離れる場合、代わりにこのシグニの下からすべてのカードをトラッシュに置いてもよい（未実装）',
+        DEFERRED_DAMAGE_NOT_REPLACEABLE: 'このシグニが対戦相手に与えるダメージは置き換えられない（未実装）',
+        DEFERRED_INHERIT_UNDER_ANGEL_ABILITIES: 'このシグニはこのカードの下にあるレベル2以下の＜天使＞のシグニの【常】【自】【起】の能力を得る（未実装）',
+        DEFERRED_REVEAL_FACEDOWN_SIGNI_TRASH_SPELL_COST_UP: '対戦相手のルリグゾーンの裏向きのカード1枚を公開し、シグニならトラッシュに置き、スペルなら次の対戦相手のターンの間その名前のスペルの使用コストを《無×2》増やす（未実装）',
+        DEFERRED_POWER_SUM_EQ_SELF_BANISH: 'このシグニのパワーが20000以下で《ママ❤︎３　MODE抱擁》がいるなら、パワーの合計がこのシグニのパワーと同じになるように対戦相手のシグニを好きな数対象とし、エナの＜英知＞2枚をトラッシュに置いてそれらをバニッシュしてもよい（未実装）',
+        DEFERRED_POWER_SUM_MULTIPLE_OF_5000_DRAW: 'あなたの場の＜英知＞のシグニのパワーの合計が5000の倍数ならカードを1枚引く（未実装）',
+        DEFERRED_DECLARE_SPELL_COST_UP_NEXT_OPP_TURN: 'スペルのカード名1つを宣言し、次の対戦相手のターンの間、そのスペルの使用コストを《無×2》増やす（未実装）',
+        DEFERRED_GAIN_DECLARED_COLOR_THIS_TURN: 'ターン終了時まで、このシグニは宣言した色を得る（未実装）',
+        DEFERRED_SPACE_SIGNI_LEVEL_AS_ONE: 'あなたの＜宇宙＞のシグニの能力か効果1つによって、あなたのいずれかの領域にある＜宇宙＞のシグニのレベルを参照する場合、レベル1として扱ってもよい（未実装）',
         // 🆕2026-10-03（WX26-P1）＝受け皿待ちの明示 defer（ハンドラ無し＝engine は何もしない）。
         // 🆕§5.6 `C-7`（2026-09-17・`WXDi-P16-TK01-E1`）＝ピースの「場にルリグ3体」ルールの緩和（読み手＝`checkKeyPieceUse`）。
         PIECE_IGNORES_LRIG_COUNT_RULE: 'このピースはあなたの場にルリグが3体いなくても使用できる',

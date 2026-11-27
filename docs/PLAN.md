@@ -306,7 +306,11 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 
 #### 索引 G. 母集団 1〜2効果（速いレーンが既定）
 
-🏁**残0**（`O-546` は 2026-10-24 にクローズ＝BUGFIXES 第573バッチ・PLAN_DETAIL）
+| ID | 内容 | 母集団 | 状態 |
+|---|---|---|---|
+| `O-548` | 🆕**追加パック WX26-P2 の受け皿待ち**（2026-11-27）＝明示の `DEFERRED_*`／PARTIAL にして誤動作を消した残り**20効果**（1種1効果ずつ） | 各1 | 着手前に PLAN_DETAIL `O-548` を読む |
+
+（`O-546` は 2026-10-24 にクローズ＝BUGFIXES 第573バッチ・PLAN_DETAIL）
 
 （`O-545` は 2026-10-21 にクローズ＝BUGFIXES 第539バッチ。`O-543` は 2026-10-14 にクローズ＝BUGFIXES 第516〜518バッチ・PLAN_DETAIL）
 

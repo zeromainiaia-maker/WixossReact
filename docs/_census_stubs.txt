@@ -1,19 +1,19 @@
 ===== STUB 仕分け計器（§6.4「生ID残存＝表示or実装の穴」） =====
 生成: npx tsx scripts/censusStubs.ts   1件の内訳: --id <STUB_ID>
 
-live JSON の STUB id 種類 : 600（総ノード 3801 件）
+live JSON の STUB id 種類 : 617（総ノード 3935 件）
 逆翻訳シートの [STUB:…] 総数: 275  うち生ID露出 0 箇所（0 種）
 
 ■ 仕分け結果
-  A 実装の穴（ハンドラ無し＋src に消費0＝真 no-op）      : 0 種 / 0 件
-      └ うち明示 defer（DEFERRED_*＝機構不在の宣言）      : 0 種 / 0 件
+  A 実装の穴（ハンドラ無し＋src に消費0＝真 no-op）      : 16 種 / 16 件
+      └ うち明示 defer（DEFERRED_*＝機構不在の宣言）      : 16 種 / 16 件
       └ 無言の no-op（DEFERRED_ でない＝要対応）           : 0 種 / 0 件
-  B 宣言型（ハンドラ無しだが engine 別経路が消費）        : 42 種 / 130 件
+  B 宣言型（ハンドラ無しだが engine 別経路が消費）        : 42 種 / 132 件
   C 表示だけの穴（実装あり＋逆翻訳に生ID露出）            : 0 種 / 0 箇所
-  D 健全（実装あり＋日本語表示）                          : 600 種
+  D 健全（実装あり＋日本語表示）                          : 601 種
   E 表示だけの穴（条件側 `[条件:…]` の生ID露出）          : 0 種 / 0 箇所
   F 表示だけの穴（STUB ラベルに内部実装の識別子）          : 0 種 / 0 箇所
-  （参考）JSON 0件・ハンドラのみ（内部/動的生成）         : 382 種
+  （参考）JSON 0件・ハンドラのみ（内部/動的生成）         : 381 種
 
 ==============================================================================
 【A】実装の穴＝live に居るのに engine のどこにも消費が無い（実行しても何も起きない）
@@ -22,22 +22,70 @@ live JSON の STUB id 種類 : 600（総ノード 3801 件）
 -- 無言の no-op（要対応）--
 
 -- 明示 defer（DEFERRED_*＝機構が無いことを宣言済み。無言バグではない）--
+     1件   1枚  DEFERRED_BANISH_POWER_LTE_ENERGY_LV1_X2000
+        カード: WX26-P2-055
+        生成: src\data\manualEffects.ts:12922
+     1件   1枚  DEFERRED_DAMAGE_NOT_REPLACEABLE
+        カード: WX26-P2-058
+        生成: src\data\manualEffects.ts:12931
+     1件   1枚  DEFERRED_DECLARE_SPELL_COST_UP_NEXT_OPP_TURN
+        カード: WX26-P2-092
+        生成: src\data\manualEffects.ts:13025
+     1件   1枚  DEFERRED_DOWN_OPP_LRIG_SAME_LEVEL_AS_TARGET
+        カード: WX26-P2-052
+        生成: src\data\manualEffects.ts:12908
+     1件   1枚  DEFERRED_GAIN_ABILITY_THIS_GAME_QUOTED
+        カード: WX26-P2-049
+        生成: src\data\effectParser.ts:27184 / src\data\effectParser.ts:27193
+     1件   1枚  DEFERRED_GAIN_DECLARED_COLOR_THIS_TURN
+        カード: WX26-P2-113
+        生成: src\data\manualEffects.ts:13084
+     1件   1枚  DEFERRED_INHERIT_UNDER_ANGEL_ABILITIES
+        カード: WX26-P2-060
+        生成: src\data\manualEffects.ts:12941
+     1件   1枚  DEFERRED_KANNING_DECK_TOP_LEVEL_BANISH
+        カード: WX26-P2-027
+        生成: src\data\manualEffects.ts:12874
+     1件   1枚  DEFERRED_LEAVE_REPLACE_TRASH_UNDER_ANY
+        カード: WX26-P2-057
+        生成: src\data\manualEffects.ts:12926
+     1件   1枚  DEFERRED_NEGATE_NEXT_TWO_ATTACKS
+        カード: WX26-P2-008
+        生成: src\data\manualEffects.ts:12836
+     1件   1枚  DEFERRED_NEXT_DAMAGE_CHOOSE_LRIG_DECK_OR_DAMAGE
+        カード: WX26-P2-031
+        生成: src\data\manualEffects.ts:12878
+     1件   1枚  DEFERRED_OPP_LIFE_TRASH_OR_LRIG_DECK
+        カード: WX26-P2-009
+        生成: src\data\manualEffects.ts:12840
+     1件   1枚  DEFERRED_POWER_SUM_EQ_SELF_BANISH
+        カード: WX26-P2-062
+        生成: src\data\manualEffects.ts:12953
+     1件   1枚  DEFERRED_POWER_SUM_MULTIPLE_OF_5000_DRAW
+        カード: WX26-P2-088
+        生成: src\data\manualEffects.ts:13013
+     1件   1枚  DEFERRED_REVEAL_FACEDOWN_SIGNI_TRASH_SPELL_COST_UP
+        カード: WX26-P2-061
+        生成: src\data\manualEffects.ts:12948
+     1件   1枚  DEFERRED_SPACE_SIGNI_LEVEL_AS_ONE
+        カード: WX26-P2-019
+        生成: src\data\manualEffects.ts:12862
 
 ==============================================================================
 【B】宣言型＝execStub ハンドラは無いが engine の別経路が id を読んでいる（実害なしの見込み・要目視）
 ==============================================================================
     35件  34枚  OPTIONAL_ACTIVATE
         カード: WD06-018, WD10-001, WDK13-017, SPDi43-21, WX02-003, WX07-003 …他28枚
-        消費: src\engine\effectExecutor.ts:7417 / src\engine\effectExecutor.ts:7434 / src\engine\naturalTrap.ts:41 …他1箇所
-    17件  17枚  OPTIONAL_TRASH_SELF
-        カード: PR-319, WX06-CB01, WX06-CB03, WX13-056, WX14-042, WX19-031 …他11枚
-        消費: src\engine\effectExecutor.ts:7011 / src\engine\effectExecutor.ts:7016
+        消費: src\engine\effectExecutor.ts:7444 / src\engine\effectExecutor.ts:7461 / src\engine\naturalTrap.ts:41 …他1箇所
+    19件  19枚  OPTIONAL_TRASH_SELF
+        カード: PR-319, WX06-CB01, WX06-CB03, WX13-056, WX14-042, WX19-031 …他13枚
+        消費: src\engine\effectExecutor.ts:7038 / src\engine\effectExecutor.ts:7043
      7件   7枚  PREVENT_POWER_MODIFY_BY_OPP
         カード: WX05-024, WX12-033, WX20-023, WX22-013, WX22-Re04, WXK03-018 …他1枚
         消費(ペイロードキー): src\engine\effectEngine.ts:2346
      6件   6枚  OPTIONAL_LRIG_UNDER_COST
         カード: WXDi-P04-009, WXDi-P05-009, WXDi-P06-009, WXDi-CP02-002, WXDi-CP02-003, WXDi-CP02-004
-        消費: src\engine\effectExecutor.ts:6755
+        消費: src\engine\effectExecutor.ts:6782
      5件   5枚  GRANT_ALL_ZONE_LIFEBURST
         カード: WD14-001, WX02-002, WX17-036, WXEX1-11, WXDi-P08-008
         消費: src\screens\battle\allZoneBurst.ts:24 / src\screens\battle\allZoneBurst.ts:42
@@ -73,7 +121,7 @@ live JSON の STUB id 種類 : 600（総ノード 3801 件）
         消費: src\screens\battle\artsUseGate.ts:44
      2件   2枚  OPTIONAL_DISCARD_HAND_CLASS
         カード: WX24-P3-068, WXDi-P14-083
-        消費: src\engine\effectExecutor.ts:7040
+        消費: src\engine\effectExecutor.ts:7067
      2件   2枚  TREAT_AS_CLASS_ALL_ZONES
         カード: WX26-CP1-100, WXDi-CP02-103
         消費: src\data\sourceTextPayloads.ts:28 / src\data\sourceTextPayloads.ts:60 / src\engine\effectEngine.ts:8710
@@ -85,7 +133,7 @@ live JSON の STUB id 種類 : 600（総ノード 3801 件）
         消費: src\screens\battle\signiDamageGate.ts:21
      1件   1枚  DECK_SEARCH_REVEAL_TO_HAND
         カード: WXK06-029
-        消費: src\engine\effectExecutor.ts:6308 / src\engine\effectExecutor.ts:6320
+        消費: src\engine\effectExecutor.ts:6335 / src\engine\effectExecutor.ts:6347
      1件   1枚  EFFECT_LEAVE_REPLACE_BANISH
         カード: WX25-P1-056
         消費: src\engine\effectExecutor.ts:692
@@ -106,10 +154,10 @@ live JSON の STUB id 種類 : 600（総ノード 3801 件）
         消費: src\engine\effectEngine.ts:8430
      1件   1枚  GUARD_ALT_HAND_REPLACE
         カード: WX24-P4-026
-        消費: src\engine\effectExecutor.ts:11562
+        消費: src\engine\effectExecutor.ts:11595
      1件   1枚  HOLOGRAPH_REVEAL_REPLACE
         カード: WX16-004
-        消費: src\engine\effectExecutor.ts:11564
+        消費: src\engine\effectExecutor.ts:11597
      1件   1枚  LIMIT_ALL_FIELD_1
         カード: WX04-005
         消費(id正規表現): src\screens\battle\fieldLimit.ts:72
@@ -118,7 +166,7 @@ live JSON の STUB id 種類 : 600（総ノード 3801 件）
         消費: src\utils\deckBuildLimits.ts:44 / src\utils\deckBuildLimits.ts:74
      1件   1枚  LRIG_UNDER_TO_TRASH
         カード: WX05-007
-        消費: src\engine\effectExecutor.ts:6575
+        消費: src\engine\effectExecutor.ts:6602
      1件   1枚  MAYU_ENCOUNTER_FLIP_AND_GROW
         カード: WXDi-P13-003A
         消費(カード番号): src\screens\battle\mayuEncounter.ts:4

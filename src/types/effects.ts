@@ -198,7 +198,11 @@ export interface Variable {
 // 数値または変数参照。last_processed_count は、直前に処理したカードのうち
 // filter に一致する枚数だけを参照できる（例：「この方法で捨てた青のカードと同じ枚数」）。
 // center_lrig_level は自分のセンタールリグの現在の表記レベルを参照する。
-export type NumberOrRef = number | { $ref: string; filter?: TargetFilter };
+/**
+ * 🆕`times`（2026-11-27）＝参照値に掛ける倍率（「この方法で宣言した数字×1000」＝`{ $ref:'declared_number', times:1000 }`）。
+ *   ⚠いまは `POWER_MODIFY.delta` の `declared_number` だけが読む。
+ */
+export type NumberOrRef = number | { $ref: string; filter?: TargetFilter; times?: number };
 
 export interface CountFromZone {
   /**
@@ -1631,6 +1635,7 @@ export interface TargetFilter {
   levelEqSelf?: boolean; // 効果元カード（付与先ルリグを含む）の表記レベルと一致。参照不能時は空ヒット
   powerLteSelf?: boolean; // 効果元シグニの実効パワー以下（「自身のパワー以下の対戦相手のシグニ」。resolveDynamicFilterがpowerRange.maxへ解決）
   powerEqSelf?: boolean;  // 効果元シグニと同じ実効パワー（resolveDynamicFilterがpowerRange.min/maxへ解決。参照不能時は空ヒット）
+  powerEqSelfHalf?: boolean; // 🆕2026-11-27＝効果元シグニの実効パワーの半分と同値（「パワーがこのシグニのパワーの半分の」WX26-P2-095。参照不能時は空ヒット）
   // 効果元の実効パワーはバフ／デバフで実行時に変わるため、静的な powerRange には焼き込めない。
   powerLteSelfHalf?: boolean; // 効果元シグニの実効パワーの半分以下（resolveDynamicFilterがpowerRange.maxへ解決）
   powerLtSelf?: boolean;  // 効果元シグニの実効パワーより低い（「このシグニ/自身よりパワーの低い」。resolveDynamicFilterがpowerRange.maxへ解決）
@@ -3657,6 +3662,8 @@ export interface LookPickChainStage {
   // 参照先が無い＝制限なし（sharesClassWithPrev は逆に候補ゼロ＝どちらも「原文どおりに絞れないなら
   // 過剰実行しない側」に寄せた解釈）。
   notSharesClassWithPrev?: boolean;
+  /** 🆕2026-11-27＝直前ステージで選んだカードと**共通する色を持たない**もののみ（「そのカードと共通する色を持たない＜天使＞」WX26-P2-114）。直前が空振りなら制限なし。 */
+  notSharesColorWithPrev?: boolean;
   pickNoun?: string;              // 逆翻訳の名詞（既定「シグニ」。任意カードは「カード」）
   suppressOnPlay?: boolean;       // then:'field' 限定。「その（それらの）シグニの【出】能力は発動しない」（AddToFieldAction 参照）
 }

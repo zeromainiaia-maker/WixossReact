@@ -14004,7 +14004,8 @@ test('task12(xcix): 母集団＝主語なしアタック watcher は3効果だ�
   const ids = Object.entries(srcT)
     .filter(([, t]) => /(?:^|[：:、,])シグニ[０-９\d一]*体がアタックしたとき/.test(t))
     .map(([id]) => id).sort();
-  eq(ids.join(','), 'WXDi-CP02-053-E1,WXDi-P06-033-E2,WXEX2-04-E1', '主語なしアタック watcher の母集団');
+  // 🆕2026-11-27＝`WX26-P2-027-E2`（《ママ❤︎３　MODE抱擁》）が加わった＝**付与する引用能力の中**の文で、いまは未実装（§5.3 `O-548`）。
+  eq(ids.join(','), 'WX26-P2-027-E2,WXDi-CP02-053-E1,WXDi-P06-033-E2,WXEX2-04-E1', '主語なしアタック watcher の母集団');
 }));
 
 test('C1 ON_TARGETED: 対象でないシグニは非発火', () => {
@@ -17162,14 +17163,14 @@ test('task12(lxvii): CPU ターンで不発だった live 母数を固定', () =
   //   `GRANT_LRIG_ABILITY` の中の【自】へ入れ子にしたので、トップレベルの ON_TURN_END が1件減った
   //   （挙動は消えていない＝センタールリグが得る能力として発火する。§5.2 意味照合）。
   // 第233バッチで PR-319-E2 の「あなたのターン終了時」を CONTINUOUS から AUTO へ修復し、186→187。
-  eq(count('ON_TURN_END').eff, 188, 'ON_TURN_END（CPU 経路に収集が無かった）'); // 187→188（2026-10-03 WX26-P1 追加で+1）
+  eq(count('ON_TURN_END').eff, 194, 'ON_TURN_END（CPU 経路に収集が無かった）'); // 187→188（2026-10-03 WX26-P1 追加で+1）→194（2026-11-27 WX26-P2 追加で+6＝067/070/085/088/092/097）
   eq(count('ON_MAIN_PHASE_START').eff, 31, 'ON_MAIN_PHASE_START（同上）');
   eq(count('ON_TURN_START').eff, 3, 'ON_TURN_START（同上）');
   eq(count('ON_LRIG_ATTACK_STEP_START').eff, 1, 'ON_LRIG_ATTACK_STEP_START（同上）');
   // 57→58＝§6.4 O-10（続き508）で `WXDi-P16-062-E1` の defer を解体し、同族18効果と同じ
   //   「引用を平らにした AUTO＋`condition:SAME_ZONE_HAS_GATE`」へ揃えた（原文「**各**アタックフェイズ開始時」
   //   ＝`triggerScope:'any'`）。
-  eq(count('ON_ATTACK_PHASE_START').nonSelf, 58, 'ON_ATTACK_PHASE_START の非 self（手書き実装が落としていた分）');
+  eq(count('ON_ATTACK_PHASE_START').nonSelf, 59, 'ON_ATTACK_PHASE_START の非 self（手書き実装が落としていた分）'); // 58→59（2026-11-27 `WX26-P2-059-E1`「各アタックフェイズ開始時」＝any）
   eq(count('ON_GROW_PHASE_START').eff, 2, 'ON_GROW_PHASE_START（唯一 CPU にも配線されていた）');
 });
 
@@ -27506,9 +27507,10 @@ test('(ci) 影響母集団＝costColors 非搭載でも必ず別の回避枝を�
   //   下の安全弁（回避枝なし＝0）は不変。
   // 81/42/39＝2026-09-10 第246バッチ。`WXDi-CP01-006-E3` の付与能力に
   //   《無》×4 or ガード持ち1枚の回避枝を復元。cost あり側のみ+1で安全弁は不変。
-  eq(stubs.length, 81, 'OPPONENT_PAY_OPTIONAL の live 出現数');
-  eq(withCost.length, 42, 'エナコストを持つ（＝pay 枝が出る）STUB');
-  eq(noCost.length, 39, 'エナコスト非搭載（＝pay 枝を出さない）STUB');
+  // 83＝2026-11-27 WX26-P2 追加で+2（`WX26-P2-040-E1` 手札2枚の回避枝／`WX26-P2-053-E2` 《無》《無》＝どちらも回避枝あり側）。
+  eq(stubs.length, 83, 'OPPONENT_PAY_OPTIONAL の live 出現数');
+  eq(withCost.length, 43, 'エナコストを持つ（＝pay 枝が出る）STUB'); // 42→43（2026-11-27 `WX26-P2-053-E2`《無》《無》）
+  eq(noCost.length, 40, 'エナコスト非搭載（＝pay 枝を出さない）STUB'); // 39→40（2026-11-27 `WX26-P2-040-E1`＝手札2枚の回避枝）
   // ⚠ここが (ci) の安全弁＝costColors も回避枝も無い STUB があると「必ず本体が発動する」過剰実行になる。
   eq(noCost.filter(s => !SPECS.some(k => s[k] !== undefined)).length, 0,
      'エナコスト非搭載の STUB はすべて別の回避手段（手札捨て/エナトラッシュ等）を持つ');
@@ -28077,8 +28079,9 @@ test('(cvii) ctx.currentPhase を見る機構の母集団固定と DURING_PHASE 
       && (e.activeCondition as { type?: string } | undefined)?.type === 'DURING_ATTACK_PHASE'
       && (e.action as { type?: string }).type === 'BANISH_REDIRECT')
     .map(e => e.effectId).sort();
-  eq(attackPhaseRedirect.join(','), 'WXDi-D09-P14-E1,WXDi-P10-044-E2,WXEX2-75-E1',
-     'アタックフェイズ限定のバニッシュ先置換は3効果（phase 不明なら保守的にスキップされる側）');
+  // 🆕2026-11-27＝`WX26-P2-066-E1`（《羅菌姫　エボラス》「アタックフェイズの間、正面のシグニがバニッシュされる場合…トラッシュ」）が加わった。
+  eq(attackPhaseRedirect.join(','), 'WX26-P2-066-E1,WXDi-D09-P14-E1,WXDi-P10-044-E2,WXEX2-75-E1',
+     'アタックフェイズ限定のバニッシュ先置換は4効果（phase 不明なら保守的にスキップされる側）');
 });
 
 // ── タスク12(cxv)（2026-08-08）：`activeCondition` に `Condition` 型を流用していた3効果 ──
@@ -36827,7 +36830,7 @@ test('task12(xxix) NEGATE_THAT_ATTACK はアタッカー側 state へ登録す�
     //   **ピースの正準形 `ACTIVATED/['MAIN']` へ直した**ぶんの1減（旧＝`AUTO/['ON_PLAY']`・mandatory）。
     //   ⚠**発火は減っていない**＝`queueCardEffects` はピースに `['AUTO','ACTIVATED']` を積むので同じく走る。
     //   この集合から抜けたのは「AUTO の【出】watcher ではなくピース本体だから」＝**分類の是正**。
-    eq(eligible.length, 1470, '段階2 mandatory集合'); // 1475→1470（2026-10-23 表記ゆれの本体17枚を絵柄違いへ統合）／ 1474→1475（2026-10-14 §5.3 `O-543`＝`WX26-P1-072-E2` を「1枚まで下に置く」強制【出】で表した）／1465→1474（2026-10-03 WX26-P1 追加で+9）
+    eq(eligible.length, 1478, '段階2 mandatory集合'); // 1470→1478（2026-11-27 WX26-P2 追加で+8＝050-E1/051-E1/052-E1/060-E2/063-E2/064-E3/072-E1/100-E1）／ 1475→1470（2026-10-23 表記ゆれの本体17枚を絵柄違いへ統合）／ 1474→1475（2026-10-14 §5.3 `O-543`＝`WX26-P1-072-E2` を「1枚まで下に置く」強制【出】で表した）／1465→1474（2026-10-03 WX26-P1 追加で+9）
     // 1404→1403＝WX25-P1-061-E1、1403→1401＝段2-14 の mandatory AUTO 2効果へ
     // 脱落していたトップレベル condition を復元（ほかは optional／選択肢条件／activeCondition）。
     // 🆕1396→1395 / 58→59＝2026-08-30 §5.2 カード単位バッチ第1回で `WDK05-T14-E1` に
@@ -36850,20 +36853,20 @@ test('task12(xxix) NEGATE_THAT_ATTACK はアタッカー側 state へ登録す�
     //   （`WDK05-T14-E1` / `WX03-034-E1` / `WX09-025-E1` / `WX21-051-E1` / `WX21-Re06-E2` / `WX22-048-E1` /
     //   `WXK02-095-E1` / `WXK07-088-E1` / `WXK08-027-E1` のうち ON_PLAY mandatory のもの）の条件を
     //   **効果レベルから宣言の後ろ（木の中）へ移した**＝**較正**（条件は消えていない・集合の総数も不変）。
-    eq(eligible.length - conditional.length, 1416, // 1421→1416（2026-10-23 表記ゆれの本体17枚を統合）／ 1420→1421（2026-10-14 `O-543`＝`WX26-P1-072-E2`）／1411→1420（2026-10-03 WX26-P1 追加で+9）
+    eq(eligible.length - conditional.length, 1424, // 1416→1424（2026-11-27 WX26-P2 追加の8効果＝効果レベルの条件なし）／ 1421→1416（2026-10-23 表記ゆれの本体17枚を統合）／ 1420→1421（2026-10-14 `O-543`＝`WX26-P1-072-E2`）／1411→1420（2026-10-03 WX26-P1 追加で+9）
       '段階2 condition/activeConditionなし（第17バッチのmandatoryチームゲート5件を除く）');
     eq(conditional.length, 54, '段階2 condition/activeConditionあり（第17バッチのmandatoryチームゲート5件を含む）');
     // 🆕2026-09-01 続き767＝`energyTrashGroups` を語彙化して `WXK03-070-E1` の costUnparsed を解いたので +1。
     // 🆕962→964＝2026-09-02（§5.3 `O-201`）で `WXDi-P12-031-E2`（`discardAll`＋`energyTrashAll`）と
     //   `WXDi-CP02-100-E1`（`trashToDeckBottom`）の costUnparsed を解いた分。
     // 🆕964→965＝2026-09-02（索引 B 第2巡・§5.3 `O-68`①）＝`WXDi-P03-019-E1` の costUnparsed を解いた分。
-    eq(optionalCost.length, 972, '任意costあり（+O-68① の1効果＝fieldTrashAll）'); // 976→972（2026-10-23 表記ゆれ17枚を統合）／ 965→976（2026-10-03 WX26-P1 追加で+11）
+    eq(optionalCost.length, 980, '任意costあり（+O-68① の1効果＝fieldTrashAll）'); // 972→980（2026-11-27 WX26-P2 追加で+8）／ 976→972（2026-10-23 表記ゆれ17枚を統合）／ 965→976（2026-10-03 WX26-P1 追加で+11）
     // 16→17＝続き424 で `WX12-010-E3`（「対戦相手のすべてのシグニを好きなように配置し直してもよい」）が
     //   live へ復活した分。**先例 `WX04-041-E2` が同一文型・同一形（mandatory:false＋REARRANGE optional）**。
     // 🆕20→18＝2026-09-02（§5.3 `O-201`）で `WXDi-P12-031-E2` / `WXDi-CP02-100-E1` の
     //   costUnparsed を解いた分（cost あり側へ移動）。
     // 🆕18→17＝2026-09-02（索引 B 第2巡・§5.3 `O-68`①）で `WXDi-P03-019-E1` も cost あり側へ移動。
-    eq(optionalNoCost.length, 17, '任意costなし（-O-68① の1効果＝costUnparsed を解いて cost あり側へ移動）'); // 18→17（2026-10-14 `O-543`＝`WX26-P1-072-E2` が強制側へ移動）／17→18（2026-10-03 WX26-P1 追加で+1）
+    eq(optionalNoCost.length, 18, '任意costなし（-O-68① の1効果＝costUnparsed を解いて cost あり側へ移動）'); // 17→18（2026-11-27 `WX26-P2-086-E1`＝可変捨てを action 自身が徴収）／ 18→17（2026-10-14 `O-543`＝`WX26-P1-072-E2` が強制側へ移動）／17→18（2026-10-03 WX26-P1 追加で+1）
     // 段階3のうち**原文にコスト句があるのに cost 未表現**のものは据え置き＝collector へ入らない。
     // （真の「〜してもよい」は (xxix)(2) で OPTIONAL_ACTIVATE 包みとして入るようになった＝下の専用テスト）
     {
@@ -36911,8 +36914,8 @@ test('task12(xxix) NEGATE_THAT_ATTACK はアタッカー側 state へ登録す�
       && e.mandatory === false && !!e.cost);
     const mapped = optionalCost.filter(e => !!optionalOnPlayCostStub(e.cost!, e.effectId));
     // 🆕964→965＝2026-09-02（索引 B 第2巡・§5.3 `O-68`①）で `WXDi-P03-019-E1` の costUnparsed を解いた分。
-    eq(optionalCost.length, 972, '母集団（+O-68① の1効果）'); // 976→972（2026-10-23 表記ゆれの本体17枚を統合）／ 965→976（2026-10-03 WX26-P1 追加で+11）
-    eq(mapped.length, 972, "OPTIONAL_COST へ写せる（fieldTrashAll も 'ALL' 規約で写せる）"); // 976→972（2026-10-23 表記ゆれ17枚を統合）／ 965→976（2026-10-03 WX26-P1 追加で+11）
+    eq(optionalCost.length, 980, '母集団（+O-68① の1効果）'); // 972→980（2026-11-27 WX26-P2 追加で+8）／ 976→972（2026-10-23 表記ゆれの本体17枚を統合）／ 965→976（2026-10-03 WX26-P1 追加で+11）
+    eq(mapped.length, 980, "OPTIONAL_COST へ写せる（fieldTrashAll も 'ALL' 規約で写せる）"); // 972→980（2026-11-27 WX26-P2 追加で+8）／ 976→972（2026-10-23 表記ゆれ17枚を統合）／ 965→976（2026-10-03 WX26-P1 追加で+11）
     eq(optionalCost.length - mapped.length, 0, '未対応の外側 cost は0件');
     // ⚠ `limitOk` は**収集時**に usageLimit を消費するため、スキップしても《ターン1回》を焼いてしまう。
     //   現データでは 884件のうち usageLimit 持ちが0件なので実害はない。**ここが0でなくなったら
@@ -37049,7 +37052,8 @@ test('task12(xxix) NEGATE_THAT_ATTACK はアタッカー側 state へ登録す�
         } else deferred++;
       }
     }
-    eq(wrapped, 17, '包む＝真に任意6効果＋action自身が選択・徴収する可変捨て11効果');
+    // 🆕17→18＝2026-11-27 `WX26-P2-086-E1`（「手札から＜凶蟲＞を２枚まで捨てる：捨てた枚数だけ引く」＝action 自身が可変捨てを徴収する側）。
+    eq(wrapped, 18, '包む＝真に任意6効果＋action自身が選択・徴収する可変捨て12効果');
     // 🆕3→1＝2026-09-02（§5.3 `O-201`）で `WXDi-P12-031-E2` / `WXDi-CP02-100-E1` の costUnparsed を解いた分。
     // 🆕1→0＝同日（索引 B 第2巡・§5.3 `O-68`①）で最後の1件 `WXDi-P03-019-E1` も解いた
     //   （`fieldTrashAll` を新設）＝**任意【出】で明示保留している cost 未表現はゼロになった**。
@@ -38423,7 +38427,7 @@ test('task12(lv) 通常アシスト配置: 旧mandatory:false母集団160件の�
         && (e.mandatory === false || e.effectId === 'WXDi-P15-034-E1')
       ).map(e => ({ cardNum, effect: e })),
     );
-    eq(formerlyOptional.length, 161, '旧mandatory:false母集団'); // 160→161（2026-10-03 WX26-P1 追加で+1）
+    eq(formerlyOptional.length, 163, '旧mandatory:false母集団'); // 160→161（2026-10-03 WX26-P1 追加で+1）→163（2026-11-27 WX26-P2 のアシスト `050-E2`/`051-E2` で+2）
     eq(formerlyOptional.filter(({ effect }) =>
       effect.triggerCondition?.byEffect || effect.triggerCondition?.bySigniEffect
     ).length, 0, '通常配置で除外されるbyEffect/bySigniEffectは0件');
@@ -38441,7 +38445,7 @@ test('task12(lv) 通常アシスト配置: 旧mandatory:false母集団160件の�
     //   🔴それまでは **`optionalOnPlayCostStub` の SUPPORTED に無い**ため包めず、この【出】は不発だった。
     // 🆕159→160＝2026-09-02（索引 B 第2巡・§5.3 `O-68`①）＝`WXDi-P03-019-E1`（アシストルリグの任意【出】）の
     //   costUnparsed を解いたので、据え置き7件のうち1件が収集側へ移った。
-    eq(collectedCount, 161, '相互制約コスト対応を含む161件を通常アシスト経路で収集'); // 160→161（2026-10-03 WX26-P1 追加で+1）
+    eq(collectedCount, 163, '相互制約コスト対応を含む163件を通常アシスト経路で収集'); // 160→161（2026-10-03 WX26-P1 追加で+1）→163（2026-11-27 WX26-P2 `050-E2`/`051-E2`）
     // 🆕1→0＝同上（`WXDi-P03-019-E1` が最後の1件だった）＝**通常アシスト経路の据え置きはゼロ**。
     eq(deferred.length, 0, '表現不能コストによる据え置きは0件（O-68① で最後の1件を解消）');
   } finally {
@@ -51343,6 +51347,8 @@ test('C1 $refトリップワイヤ: live の動的枚数は resolveCountRef が�
     'ADD_TO_LIFE.count',               // execAddToLife(:2596)
     'ENERGY_CHARGE_FROM_DECK.count',   // execEnergyChargeFromDeck(:1740)
     'DRAW.count',                      // execDraw（last_processed_count / attack-phase draw count）
+    // 🆕2026-11-27（WX26-P2 の英知）＝`{ $ref:'declared_number', times:1000 }`。execPowerModify が `declared_number` だけを読む（他の ref は resolveNum＝0 のまま）。
+    'POWER_MODIFY.delta',
     'REVEAL_AND_PICK.revealCount',     // execRevealAndPick(:4986/:5081)
     'SEARCH.maxCount',                 // execSearch(:3360)
     // §6.4 O-11（続き532）＝`ChooseAction.countChoose`（選択数が実行時に決まる CHOOSE）。
@@ -64452,8 +64458,8 @@ test('rise: getRiseRequirement が【ライズ】カードの配置条件を取�
   eq(getRiseRequirement('【ライズ】あなたの赤のシグニ２体とあなたの＜武勇＞のシグニの上に置く【常】：…'), null, '体数の無い枠は受けない');
 
   // 母集団のラチェット＝CSV 全件で「配置要求が立つ枚数」を固定する。
-  const RISE_CARD_TOTAL = 42; // 41→42（2026-10-03 WX26-P1 追加で+1＝`WX26-P1-055`）      // 先頭が【ライズ】の CSV カード数（新カードで増えたら実数へ上げる）
-  const RISE_CARD_GATED = 42; // 41→42（2026-10-03 WX26-P1 追加で+1＝`WX26-P1-055`）      // 旧28 → 32（family B の4枚）→ 🏁**41**（2026-09-05・family A の9枚で全数）
+  const RISE_CARD_TOTAL = 43; // 41→42（2026-10-03 WX26-P1 追加で+1＝`WX26-P1-055`）→43（2026-11-27 `WX26-P2-057`）      // 先頭が【ライズ】の CSV カード数（新カードで増えたら実数へ上げる）
+  const RISE_CARD_GATED = 43; // 41→42（2026-10-03 WX26-P1 追加で+1＝`WX26-P1-055`）→43（2026-11-27 `WX26-P2-057`）      // 旧28 → 32（family B の4枚）→ 🏁**41**（2026-09-05・family A の9枚で全数）
   const RISE_CARD_MATERIAL = 4;    // うち「下に重ねる材料」を要求する枚数（family B）
   const RISE_CARD_MULTI_FIELD = 9; // うち場のシグニを2体以上消費する枚数（family A）
   const riseCards = [...cardMap.values()].filter(c => /^【ライズ】/.test(c.EffectText ?? ''));
@@ -79927,7 +79933,7 @@ test('第247 §5.3 O-288 反転: 事前対象化していない既存効果は�
     };
     effs.forEach(walk);
   }
-  eq(all.length, 81, 'OPPONENT_PAY_OPTIONAL の live 総数（第247 で増減していない＝新規 STUB は足していない）');
+  eq(all.length, 83, 'OPPONENT_PAY_OPTIONAL の live 総数（第247 で増減していない＝新規 STUB は足していない）'); // 81→83（2026-11-27 WX26-P2-040-E1/053-E2 の新カード分）
 });
 
 test('第247 §5.3 O-293: 「次のあなたのエナフェイズ終了時まで」が原文どおりの期限で載る（7効果）', () => {
@@ -80314,7 +80320,7 @@ test('O-288 本体: 「〜を対象とし、対戦相手が〜しないかぎり
   // 🆕2026-09-10（§5.3 `O-298`）＝**29 → 30 は較正**（退化ではない）＝`WX24-P2-018-E1` が
   //   O-298 で事前対象化され、その**引用能力の中に `OPPONENT_PAY_OPTIONAL` がある**ので
   //   この全数走査（JSON 文字列で id を探す）にも新しく載る。O-288 側の配線は1件も変わっていない。
-  eq(pre, 30, '事前対象化されている live 効果数（2026-09-10 実測。7→29→30）');
+  eq(pre, 31, '事前対象化されている live 効果数（2026-09-10 実測。7→29→30→31＝2026-11-27 `WX26-P2-040-E1`）');
   eq(missing.sort().join(','), [...EXPECTED_FALSE_POSITIVES].sort().join(','),
      '🔴文型に該当するのに事前対象化されていない効果＝偽陽性3件だけ（増えたら配線漏れ）');
 });
@@ -80337,7 +80343,7 @@ test('O-288 本体: 事前確定した効果は「選択→保存→支払い」
       checked++;
     }
   }
-  eq(checked, 30, '検査した効果数（2026-09-10 O-298 で +1＝引用能力に OPPONENT_PAY_OPTIONAL を持つ効果）');
+  eq(checked, 31, '検査した効果数（2026-09-10 O-298 で +1＝引用能力に OPPONENT_PAY_OPTIONAL を持つ効果／2026-11-27 `WX26-P2-040-E1` で+1）');
 });
 
 test('O-288 本体: 非公開ゾーン・相手が選ぶ形は事前対象化しない（偽陽性の再発防止）', () => {
@@ -83440,7 +83446,8 @@ test('O-353 Part B live: 宣言プール14件を self 6 / all 6 / opponent公開
   eq(JSON.stringify(counts),
     // 🆕2026-09-16（§5.3 `O-431` / `O-440`）＝`WX18-028-E1`（self_deck→all_cards）と `WXK03-002-E2`（opp_public_signi→all_cards）＝
     //   原文はどちらも「シグニのカード名１つを宣言する」で**宣言できる名前を限定していない**。
-    '{"self_deck":5,"all_cards":8,"opp_public_signi":1,"unspecified":0}',
+    // 🆕2026-11-27＝WX26-P2 の「シグニのカード名１つを宣言する」5効果（015-E2/053-E2/067-E1/070-E1/074-E1）＝all_cards。
+    '{"self_deck":5,"all_cards":13,"opp_public_signi":1,"unspecified":0}',
     'Part A を維持し、原文が名前を限定しない宣言は all_cards');
 });
 
@@ -90945,14 +90952,14 @@ test('デッキフォーマット: 再録を含めた全印刷で判定し、フ
     ).data as unknown as CardData[];
     for (const r of rows) if (r.CardNum) sheet.push(r);
   }
-  eq(sheet.length, 6745, '🔴シートのカード枚数が変わった（以下の錨を測り直す）'); // 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 WXDi-D03-020《サーバント　＃》を絵柄違いへ統合で-1）→6745（同日 表記ゆれの本体17枚を統合）
+  eq(sheet.length, 6849, '🔴シートのカード枚数が変わった（以下の錨を測り直す）'); // →6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 WXDi-D03-020《サーバント　＃》を絵柄違いへ統合で-1）→6745（同日 表記ゆれの本体17枚を統合）
   let dOnly = 0, lOnly = 0, both = 0;
   for (const c of sheet) {
     const p = cardPoolsOf(c, vIdx);
     if (p.diva && p.legacy) both++; else if (p.diva) dOnly++; else lOnly++;
   }
-  eq(both, 91, '🔴再録で両プールに居る札の数が変わった（判定の前提が動いた＝測り直す）');
-  eq(dOnly + both, 2938, 'ディーバで使えるカード数が変わった'); // →2938（同日 表記ゆれ17枚を統合）／ 2847→2944（2026-10-03 WX26-P1 追加で+97）→2943（2026-10-23 サーバント統合で-1）
+  eq(both, 93, '🔴再録で両プールに居る札の数が変わった（判定の前提が動いた＝測り直す）'); // 91→93（2026-11-27 WX26-P2 の再録で+2）
+  eq(dOnly + both, 3044, 'ディーバで使えるカード数が変わった'); // →3044（2026-11-27 WX26-P2 追加で+104・再録+2）／ →2938（同日 表記ゆれ17枚を統合）／ 2847→2944（2026-10-03 WX26-P1 追加で+97）→2943（2026-10-23 サーバント統合で-1）
   eq(lOnly + both, 3898, 'レガシーで使えるカード数が変わった'); // 3910→3898（2026-10-23 表記ゆれの本体17枚を統合＝ディーバ-5・レガシー-12）
 
   // ④ 中身からの推定＝「そのプールにしか無い札」で決める。
@@ -94740,7 +94747,8 @@ test('2026-09-28 報告 393a4ab0／4ed74737＝公開した札を手札に加え�
 test('2026-09-29 同型＝公開した札が条件に合えば「このシグニ」／相手のシグニに作用する（公開した札そのものに当てない・live 9効果）', () => {
   const runTop = (eid: string, src: string, top: string, opp: (string | null)[]) => {
     const eff = findEffectDeep(effectsMap.get(src)!, eid)!;
-    const ctx = mkCtx({ signi: [src, null, null], deckTop: [top] }, { signi: opp }, src);
+    // ⚠手札・エナ・トラッシュ・ライフを空に固定する（POOL から引いた札に左右されない＝2026-11-27 カード追加で POOL の並びが動いて FAIL した）。
+    const ctx = mkCtx({ signi: [src, null, null], deckTop: [top], hand: 0, energy: 0, trash: 0, life: 0 }, { signi: opp, hand: 0, energy: 0, trash: 0, life: 0 }, src);
     return finish(executeEffect(eff, ctx), ctx);
   };
   // WX24-P4-060「公開したのがレベル1のシグニなら、このシグニのパワー＋7000」
@@ -95164,7 +95172,7 @@ test('2026-10-01 カード CSV（パック別）＝index とフォルダが一�
       seen.add(r.CardNum);
     }
   }
-  eq(rows, 6745, '🔴パック CSV の総枚数が変わった（カードを足したならこの錨を測り直す）'); // 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 サーバント統合で-1）→6745（同日 表記ゆれ17枚を統合）
+  eq(rows, 6849, '🔴パック CSV の総枚数が変わった（カードを足したならこの錨を測り直す）'); // →6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 サーバント統合で-1）→6745（同日 表記ゆれ17枚を統合）
   eq(packOf('SP01-001') + '/' + packOf('SPDi43-21') + '/' + packOf('SPK01-14'), 'SP/SPDi/SPK', '🔴SP・SPDi・SPK はそれぞれ1ファイル（ユーザー指定）');
   eq(packOf('WXDi-P11-010A') + '/' + packOf('WX24-P1-044') + '/' + packOf('WX22-035'), 'WXDi-P11/WX24-P1/WX22', 'パック番号の規則');
   ok(!fs.readdirSync(join(root, 'public/data')).some(f => /^CardData_.*\.csv$/.test(f)), '🔴旧 CardData_*.csv が残っている（どちらを読むか割れる）');
@@ -96592,6 +96600,90 @@ test('第583 能力を失ったカードの【自】: 画面・コントロー�
   walk(join(root, 'src/screens'));
   eq(hits.join(' '), '', '🔴画面側で能力喪失を見ずに【自】を集めている（liveEffectsOf を使う）');
 });
+
+// ═════════════════════════════════════════════════════════════════
+// 🆕2026-11-27 追加パック WX26-P2＝新しく足した受け皿4つ（§5.3 `O-548` の周辺・BUGFIXES 第593バッチ）
+//   ①POWER_MODIFY.delta `{ $ref:'declared_number', times }`＝「それのパワーを＋『宣言した数字×1000』」
+//   ②【シャドウ（この方法で宣言したカード名のシグニ）】＝`declaredCardName` → 付与時に `cardNames` へ固定
+//   ③LOOK_PICK_CHAIN の `notSharesColorWithPrev`＝「そのカードと共通する色を持たない」2段目
+//   ④TargetFilter `powerEqSelfHalf`＝「パワーがこのシグニのパワーの半分の」
+// ═════════════════════════════════════════════════════════════════
+const p2Empty = { hand: 0, energy: 0, trash: 0, life: 0 };
+const p2PickChoose = (id: string) => (p: PendingInteractionDef) =>
+  p.type === 'CHOOSE' && (p as { options?: { id: string }[] }).options?.some(o => o.id === id) ? id : undefined;
+
+test('2026-11-27 WX26-P2 ①: 「それのパワーを＋『宣言した数字×1000』」は宣言値で効く（096-E1）', () => withSavedCursor(() => {
+  const eff = liveEff('WX26-P2-096', 'WX26-P2-096-E1');
+  const run = (pick: string) => {
+    const ctx = mkCtx({ signi: ['WX26-P2-096', null, null], ...p2Empty }, { ...p2Empty }, 'WX26-P2-096');
+    return finishSeen(executeEffect(eff, ctx), ctx, [], p2PickChoose(pick));
+  };
+  const three = run('dnr_3');
+  ok((three.ownerState.temp_power_mods ?? []).some(m => m.cardNum === 'WX26-P2-096' && m.delta === 3000),
+    '🔴3を宣言したのに＋3000 が付かない（旧 live は帰結が UNKNOWN＝何も起きなかった）');
+  const zero = run('dnr_0');
+  ok(!(zero.ownerState.temp_power_mods ?? []).some(m => m.cardNum === 'WX26-P2-096'), '0を宣言したのにパワーが動いた');
+}));
+
+test('2026-11-27 WX26-P2 ②: 【シャドウ（宣言したカード名のシグニ）】は宣言した名前の発生源だけを遮る（067-E1）', () => withSavedCursor(() => {
+  const eff = liveEff('WX26-P2-067', 'WX26-P2-067-E1');
+  const ctx = mkCtx({ signi: ['WX26-P2-067', null, null], ...p2Empty }, { ...p2Empty }, 'WX26-P2-067');
+  const opened = executeEffect(eff, ctx);
+  ok(!opened.done && opened.pending.type === 'CHOOSE', '宣言用 CHOOSE が開く');
+  if (opened.done || opened.pending.type !== 'CHOOSE') return;
+  eq((opened.pending as PendingInteractionDef & { namePool?: { source?: string } }).namePool?.source, 'all_cards',
+    '「シグニのカード名１つを宣言」＝全カードから（旧 live は手札の名前だけ）');
+  const named = 'WX26-P2-095';                                       // 翠英　バベッジ
+  const other = 'WX26-P2-096';                                       // 翠英　グーテンベルク
+  const fin = finish(resumeChoose(cardMap.get(named)!.CardName, opened.pending, execCtxFrom(opened, ctx)), ctx);
+  const kws = [
+    ...Object.values(fin.ownerState.keyword_grants_until_opp_turn ?? {}),
+    ...Object.values(fin.ownerState.keyword_grants ?? {}),
+  ].flat() as string[];
+  ok(!kws.includes('シャドウ'), '🔴無条件の【シャドウ】が付いた（旧 live は全発生源を遮っていた）');
+  const kw = kws.find(k => k.startsWith('シャドウ:'));
+  ok(!!kw, '🔴宣言した名前に固定されたシャドウが付かない');
+  if (!kw) return;
+  const scope = JSON.parse(kw.slice('シャドウ:'.length));
+  eq(JSON.stringify(scope.cardNames), JSON.stringify([cardMap.get(named)!.CardName]), '付与時に宣言した名前へ固定する');
+  ok(evaluateShadowScope(scope, cardMap.get(named), 'WX26-P2-067', fin.ownerState, cardMap), '宣言した名前のシグニの効果は遮る');
+  ok(!evaluateShadowScope(scope, cardMap.get(other), 'WX26-P2-067', fin.ownerState, cardMap), '🔴別の名前のシグニの効果まで遮った');
+  eq(keywordDisplayLabel('シャドウ:{"declaredCardName":true,"cardType":"シグニ"}'), 'シャドウ（この方法で宣言したカード名のシグニ）', '表示ラベル');
+}));
+
+test('2026-11-27 WX26-P2 ③: 「そのカードと共通する色を持たない＜天使＞」は1段目と同じ色を候補から外す（114-E1）', () => withSavedCursor(() => {
+  const eff = liveEff('WX26-P2-114', 'WX26-P2-114-E1');
+  const red1 = 'WX26-P2-077', red2 = 'WX26-P2-056', blue = 'WX26-P2-087';   // すべて＜天使＞のシグニ
+  const ctx = mkCtx({ deckTop: [red1, red2, blue, 'WD01-013', 'WD01-013'], ...p2Empty }, { ...p2Empty });
+  const seen: PendingInteractionDef[] = [];
+  let fin = executeEffect(eff, ctx);
+  for (let i = 0; !fin.done && i < 10; i++) {
+    const p = fin.pending as PendingInteractionDef & { visibleCards?: string[]; maxPick?: number; cards?: string[] };
+    seen.push(p);
+    const c = execCtxFrom(fin, ctx);
+    if (p.type === 'SEARCH') {
+      const nth = seen.filter(x => x.type === 'SEARCH').length;
+      fin = resumeSearch(nth === 1 ? [red1] : (p.visibleCards ?? []).slice(0, 1), p as never, c);
+    } else if (p.type === 'LOOK_AND_REORDER') fin = resumeLookAndReorder(p.cards ?? [], [], p as never, c);
+    else fin = finish(fin, ctx);
+  }
+  const stage2 = seen.filter(p => p.type === 'SEARCH')[1] as (PendingInteractionDef & { visibleCards?: string[] }) | undefined;
+  ok(!!stage2, '2段目（エナゾーンへ置く＜天使＞）の選択が開く');
+  ok(!(stage2?.visibleCards ?? []).includes(red2), '🔴1段目と同じ赤の＜天使＞が2段目の候補に残る');
+  ok((stage2?.visibleCards ?? []).includes(blue), '色の違う＜天使＞が2段目の候補に無い');
+  ok(fin.ownerState.hand.includes(red1), '1段目で選んだ＜天使＞が手札に入らない');
+}));
+
+test('2026-11-27 WX26-P2 ④: 「パワーがこのシグニのパワーの半分の」は半分と同値のシグニだけ（095-E1）', () => withSavedCursor(() => {
+  const eff = liveEff('WX26-P2-095', 'WX26-P2-095-E1');
+  const half = 'WX26-P2-081', notHalf = 'WX26-P2-097';                     // 印刷パワー 5000 / 3000
+  const ctx = mkCtx({ signi: ['WX26-P2-095', 'WX26-P2-096', null], ...p2Empty }, { signi: [half, notHalf, null], ...p2Empty }, 'WX26-P2-095');
+  (ctx as { effectivePowers?: Map<string, number> }).effectivePowers = new Map([['WX26-P2-095', 10000]]);
+  const seen: PendingInteractionDef[] = [];
+  const fin = finishSeen(executeEffect(eff, ctx), ctx, seen);
+  ok(fin.otherState.energy.includes(half) || !fin.otherState.field.signi.some(s => s?.includes(half)), 'パワー5000（＝10000の半分）がバニッシュされない');
+  ok(fin.otherState.field.signi.some(s => s?.includes(notHalf)), '🔴半分でないパワー3000までバニッシュされた（旧 live は絞り込みなし）');
+}));
 
 if (listMode) {
   listedNames.forEach(n => console.log(n));

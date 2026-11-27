@@ -2864,6 +2864,40 @@ golden 側にも純関数テストを1本足した（`§5.1 V-204 deckAddBlockRe
 🏁**2026-10-21 同日クローズ**（BUGFIXES 第539バッチ）＝`FORCE_SIGNI_ATTACK.select`（選んだ個体だけ）＋`must_attack_signi_ids`（`collectForcedAttackZones` が読む・ターン終了で消える）。
 ⚠**`WXDi-P08-030-E1` は登録時の見立てが誤り＝既に正しかった**（`SIGNI_ATTACK_BAN{exceptTargetsStored}`＋全体強制＝強制は「可能ならば」なので、禁止されたシグニのゾーンを `collectForcedAttackZones` が外し、選んだシグニへの強制に縮む）。直したのは `WXDi-P13-035-E2` だけ。
 
+## O-548 追加パック WX26-P2 の受け皿待ち（2026-11-27 登録）
+
+**経緯**＝WX26-P2（新規104枚＋再録40枚・トークンは既存【リミットアッパー】の別絵柄）を取り込み、逆翻訳 × 原文を全数照合した。手書き62枚・72効果（`src/data/manualEffects.ts` の「WX26-P2」区画・各カードの直前に原文の読みと parser の誤り）と engine の小さな受け皿4つで直し、**受け皿の無いものは誤動作を消して `DEFERRED_*`（ラベルは `scripts/decompileEffects.ts` の `miscStubMap`）か PARTIAL にした**。下の各行は1種1効果。
+
+**受け皿待ち（20効果）**
+- `WX26-P2-002`②＝「宣言された数字と同じレベルの対戦相手のすべての**ルリグ**」も能力を失う（シグニ側は実装済み）。`REMOVE_ABILITIES` の LRIG 対象は `abilities_removed` に載るだけで読まれない＝`alsoCenterLrig` はレベルを見ない。
+- `WX26-P2-008`②＝「このターン、次とその次に相手のシグニかルリグがアタックしたとき、そのアタックを無効にする」（`DEFERRED_NEGATE_NEXT_TWO_ATTACKS`）。
+- `WX26-P2-009` エクシード２＝「相手はライフクロス１枚をトラッシュに置かないかぎり、ルリグデッキから１枚をルリグトラッシュに置く」（`DEFERRED_OPP_LIFE_TRASH_OR_LRIG_DECK`）＝`OPPONENT_PAY_OPTIONAL` にライフの回避枝が無い。
+- `WX26-P2-019`-E1＝「＜宇宙＞の能力か効果が、いずれかの領域の＜宇宙＞のレベルを参照する場合、レベル１として扱ってもよい」（`DEFERRED_SPACE_SIGNI_LEVEL_AS_ONE`）＝既存 `LEVEL_REFERENCE_OVERRIDE` は**そのカード自身**の上書きで別物。
+- `WX26-P2-019`-E2＝入れ替えの「対戦相手のシグニとそのエナ/トラッシュ」「エナ側」（いまは自分のシグニ×自分のトラッシュだけ）。
+- `WX26-P2-027`-E2＝次の相手ターンに得る【自】（シグニがアタックしたらデッキトップをトラッシュ、同レベルならバニッシュしてこの能力を失う）（`DEFERRED_KANNING_DECK_TOP_LEVEL_BANISH`）。
+- `WX26-P2-031`-E2＝「このターン、次にこのルリグかあなたのシグニによって相手がダメージを受けたとき」①ルリグデッキ１枚②ダメージ（`DEFERRED_NEXT_DAMAGE_CHOOSE_LRIG_DECK_OR_DAMAGE`）。
+- `WX26-P2-049`＝ピースで「このゲームの間」得る2能力（アシストのグロウコスト代替／《無》でトラッシュから場のルリグと共通色のシグニを出す【起】）。
+- `WX26-P2-052`＝「そのシグニと同じレベルの」相手ルリグのダウン（`DEFERRED_DOWN_OPP_LRIG_SAME_LEVEL_AS_TARGET`・シグニ側は実装済み）。
+- `WX26-P2-055`-E1＝「パワーが『エナのレベル１のシグニの枚数×2000（6枚まで）』以下」（`DEFERRED_BANISH_POWER_LTE_ENERGY_LV1_X2000`）。
+- `WX26-P2-057`-E1＝相手ターン、あなたのシグニが場を離れる場合の置換（このシグニの下を全部トラッシュ）（`DEFERRED_LEAVE_REPLACE_TRASH_UNDER_ANY`）。
+- `WX26-P2-058`-E1＝相手のライフ０なら、このシグニのダメージは置き換えられない（`DEFERRED_DAMAGE_NOT_REPLACEABLE`）。
+- `WX26-P2-060`-E1＝下にあるレベル２以下の＜天使＞の【常】【自】【起】を得る（`DEFERRED_INHERIT_UNDER_ANGEL_ABILITIES`）。
+- `WX26-P2-061`-E2＝相手のルリグゾーンの裏向きカードを公開→シグニならトラッシュ／スペルなら次の相手ターンそのスペルのコスト＋《無×2》（`DEFERRED_REVEAL_FACEDOWN_SIGNI_TRASH_SPELL_COST_UP`）。
+- `WX26-P2-062`-E1＝「パワーの合計がこのシグニのパワーと同じになるように」好きな数（`DEFERRED_POWER_SUM_EQ_SELF_BANISH`）。
+- `WX26-P2-084`＝【常】デッキかトラッシュにあるかぎり、自分の効果がこのカードを参照する場合レベル１のシグニとして扱ってもよい（live は `RULE_REMINDER_TEXT` のまま）。
+- `WX26-P2-088`-E1＝「＜英知＞のパワーの合計が5000の倍数」の条件（`DEFERRED_POWER_SUM_MULTIPLE_OF_5000_DRAW`）＝条件の型が要る（6箇所）。
+- `WX26-P2-092`-E1＝スペル名の宣言と次の相手ターンのコスト＋《無×2》（`DEFERRED_DECLARE_SPELL_COST_UP_NEXT_OPP_TURN`）。
+- `WX26-P2-099`-E1＝「その後、それのパワーが5000の倍数なら【エナチャージ１】」（パワー＋宣言×1000 までは実装済み）。
+- `WX26-P2-113`-E2＝「ターン終了時まで宣言した色を得る」（`DEFERRED_GAIN_DECLARED_COLOR_THIS_TURN`）＝既存 `GAIN_DECLARED_COLOR_UNTIL_OPP_TURN_END` は期間が長い。
+
+**残した近似（直すなら一緒に）**
+- `WX26-P2-001` エクシード２の付与能力「このルリグは**この能力以外**の能力を失う」＝センタールリグの能力をすべて失う（同型 `WX24-D1-05`）＝《ターン２回》の2回目が起きない。
+- `WX26-P2-015`-E2／`053`-E2＝宣言名の相手シグニの能力喪失は**宣言時に場にいる**シグニだけ（後から出た同名には効かない）。
+- `WX26-P2-046`＝選ぶ2枚を「共通する色を持たない」に絞ったまま（原文は共通していても加えられ、その場合はバニッシュしない）。
+- `WX26-P2-047`＝【マルチエナ】は使用時にエナにあるカードだけ（「このゲームの間」後から置かれたカードには付かない）。
+- `WX26-P2-061`-E1＝「見ないで選び」は相手の手札の先頭2枚（相手が選ぶのではない＝ランダムに近い決定論）。
+- `WX26-P2-063`-E1＝「支払われたエナの色が合計３種類以上ある場合」を判定せず、払えば送る。
+
 ## O-543 追加パック WX26-P1 の受け皿待ち（2026-10-03 登録）
 
 **経緯**＝WX26-P1（97枚＋トークン3）を取り込み、逆翻訳 × 原文を全数照合した。parser 規則2本＋手書き53効果で直し、**受け皿の無いものは誤動作を消して `DEFERRED_*`（ラベルは `scripts/decompileEffects.ts` の `miscStubMap`）か PARTIAL にした**。どれも1種1〜2効果＝速いレーンで1件ずつ取る。定義は `src/data/manualEffects.ts` の「WX26-P1 BEGIN」区画（各カードの直前コメントに原文の読みと parser の誤りを書いてある）。

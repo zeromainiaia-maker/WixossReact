@@ -276,6 +276,8 @@ function describeShadowScope(s: ShadowScope): string {
   if (s.color) parts.push(s.color);
   if (s.downerLrigLevel) parts.push('この方法でダウンしたルリグと同じレベル');
   if (s.declaredNumberPowerEq) parts.push('この方法で宣言した数字と同じパワー');
+  if (s.declaredCardName) parts.push('この方法で宣言したカード名');
+  if (s.cardNames?.length) parts.push(`カード名《${s.cardNames.join('》か《')}》`);
   if (s.underSigniLevelEq) parts.push('このシグニの下にあるシグニと同じレベル');
   // ⚠`cardType` は独立した語ではなく他条件の修飾（「宣言された色の**シグニ**」）。
   //   単独のときだけ語になり、`selfPowerHalfLte` のときは parse 側が補った値なので付け足さない。
@@ -382,6 +384,9 @@ export interface ShadowScope {
   // ===== 動的スコープマーカー（GRANT時にのみ使用、keyword_grantsへの保存前に解決済みになる） =====
   downerLrigLevel?: true;      // 同一SEQUENCE内でダウンしたルリグのレベルと等しいシグニ（WX24-P1-040）
   declaredNumberPowerEq?: true; // 同一SEQUENCE内で宣言した数字と等しいパワーのシグニ（SPDi43-27）
+  declaredCardName?: true;      // 🆕2026-11-27＝この方法で宣言したカード名のシグニ（WX26-P2-067）＝付与時に cardNames へ解決
+  /** 🆕2026-11-27＝発生源のカード名がこのどれかと完全一致（`declaredCardName` の解決先）。 */
+  cardNames?: string[];
 }
 
 const SHADOW_PREFIX = 'シャドウ:';
@@ -433,6 +438,8 @@ export function parseShadowScopeText(inner: string): ShadowScope | null {
   // 動的スコープ（同一SEQUENCE内で解決されるマーカー）
   if (/^この方法でダウンしたルリグと同じレベル/.test(s))   return { downerLrigLevel: true };
   if (/^この方法で宣言した数字と同じパワー/.test(s))       return { declaredNumberPowerEq: true };
+  // 🆕2026-11-27＝【シャドウ（この方法で宣言したカード名のシグニ）】（WX26-P2-067/070/074）。
+  if (/^この方法で宣言したカード名/.test(s)) return s.includes('シグニ') ? { declaredCardName: true, cardType: 'シグニ' } : { declaredCardName: true };
   if (/^このシグニの下にあるシグニと同じレベル/.test(s))   return { underSigniLevelEq: true };
   return null;
 }
@@ -548,6 +555,7 @@ export function evaluateShadowScope(
   if (scope.powerLte !== undefined && !(srcPower <= scope.powerLte)) return false;
   if (scope.powerEq !== undefined && srcPower !== scope.powerEq) return false;
   if (scope.color !== undefined && !(sourceCard.Color?.includes(scope.color) ?? false)) return false;
+  if (scope.cardNames !== undefined && !scope.cardNames.includes(sourceCard.CardName)) return false;
   if (scope.declaredColor) {
     const dc = protectedOwnerState.declared_color;
     if (!dc || !(sourceCard.Color?.includes(dc) ?? false)) return false;

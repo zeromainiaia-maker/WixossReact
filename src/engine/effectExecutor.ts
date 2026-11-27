@@ -2594,9 +2594,16 @@ function execPowerModify(a: PowerModifyAction, ctx: ExecCtx): ExecResult {
     ? resolveCountRef(a.delta, ctx, a.deltaFromZone)
     : a.deltaPerLastProcessedCount
       ? resolveNum(a.delta) * lastProcessedUnits(a.perLastProcessed, ctx)
+      : typeof a.delta === 'object' && a.delta.$ref === 'declared_number'
+      // 🆕2026-11-27（WX26-P2 の英知）＝「それのパワーを＋『この方法で宣言した数字×1000』する」。
+      //   ⚠未宣言は 0＝何もしない（宣言を経ない経路で勝手に強化しない）。
+      ? (ctx.ownerState.declared_number ?? 0) * (a.delta.times ?? 1)
       : resolveNum(a.delta));
   // 直前処理倍率が0なら対象選択自体を出さない。0枚捨てた「1枚につき±N」は no-op。
   if (a.deltaPerLastProcessedCount && delta === 0) return done(ctx);
+  if (typeof a.delta === 'object' && a.delta.$ref === 'declared_number' && delta === 0) {
+    return done(addLog(ctx, 'パワー修正：宣言した数字が0（または未宣言）のため変化なし'));
+  }
   const srcType = srcTypeOf(ctx);
   // 「そのシグニのレベル１につき±N」（§6.4 O-16(a)）＝delta はレベル1あたりの単価。**ここで数値へ
   // 焼き込まない**＝倍率は grant の適用時に対象シグニ自身のレベルから毎回決まる。
@@ -3987,6 +3994,18 @@ function resolveDynamicFilter(
       : NaN;
     result = Number.isFinite(selfPower)
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), min: selfPower, max: selfPower } }
+      : noMatch(rest);
+  }
+  // 🆕2026-11-27（WX26-P2-095）＝「パワーが**このシグニのパワーの半分**の」＝同値（端数は一致しない＝空ヒット）。
+  //   ⚠`powerEqSelf` と同じく参照不能なら空ヒット（fail-closed）。
+  if (result.powerEqSelfHalf) {
+    const { powerEqSelfHalf: _eqh, ...rest } = result;
+    const selfPower = sourceCardNum
+      ? (effectivePowers?.get(sourceCardNum)
+        ?? parseInt(cardMap.get(getCardNum(sourceCardNum))?.Power ?? '', 10))
+      : NaN;
+    result = Number.isFinite(selfPower)
+      ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), min: selfPower / 2, max: selfPower / 2 } }
       : noMatch(rest);
   }
   // powerLteSelf / powerLteSelfHalf / powerLtSelf / powerGtSelf: 効果元シグニの実効パワーを基準に powerRange へ解決
@@ -5841,6 +5860,14 @@ function resolveDynamicShadowKeyword(kw: string, ctx: ExecCtx): string {
   if (scope.declaredNumberPowerEq) {
     const pw = ctx.seqVars?.declaredNumber;
     return pw !== undefined && !isNaN(pw) ? encodeShadowKeyword({ powerEq: pw }) : '';
+  }
+  // 🆕2026-11-27（WX26-P2-067/070/074）＝【シャドウ（この方法で宣言したカード名のシグニ）】。
+  //   宣言は `DECLARE_CARD_NAME` が `declared_card_name` に刻む＝付与時に名前へ固定する（後で宣言し直しても動かない）。
+  //   🔴未宣言なら付与しない（素の「シャドウ」＝全対象からの保護は fail-open）。
+  if (scope.declaredCardName) {
+    const name = ctx.ownerState.declared_card_name;
+    const { declaredCardName: _dcn, ...rest } = scope;
+    return name ? encodeShadowKeyword({ ...rest, cardNames: [name] }) : '';
   }
   return kw;
 }
@@ -9355,6 +9382,12 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
         const cls = signiClassesOf(cur.cardMap.get(getCardNum(n))?.CardClass);
         return !prevClasses.some(pc => cls.includes(pc));
       });
+    }
+    // 🆕2026-11-27（WX26-P2-114）＝直前ステージのピックと**共通する色を持たない**もののみ（「そのカードと共通する色を持たない」）。
+    //   直前が空振りなら制限なし（`notSharesClassWithPrev` と同じ規約）。⚠無色は色を持たない＝どれとも共通しない。
+    if (stage.notSharesColorWithPrev && prevPicks.length > 0) {
+      const prevColors = prevPicks.flatMap(p => splitColors(cur.cardMap.get(getCardNum(p))?.Color));
+      cands = cands.filter(n => !splitColors(cur.cardMap.get(getCardNum(n))?.Color).some(c => prevColors.includes(c)));
     }
     // deck_top 段は「デッキに残す」ため、既に予約済みのカードを再度選ばせない
     if (stage.then === 'deck_top') cands = cands.filter(n => !topReserved.includes(n));
