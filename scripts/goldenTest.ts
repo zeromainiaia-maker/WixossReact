@@ -227,6 +227,7 @@ import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
+import { deckThumbnailCards } from '../src/screens/deck/DeckThumbnail';
 import { deckFromRow } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS } from '../src/utils/mergedCardNums';
 import { listAssistGrowCandidates } from '../src/screens/battle/assistGrow';
@@ -87854,6 +87855,30 @@ test('デッキ編成のルリグ指定：センター必須・アシストは�
   eq(resolveDeckLrigSetup(lrigDeck, {}, cardMap), null, '未設定のデッキを置いた');
   eq(JSON.stringify(lrigRolesOfRow({ center_lrig: PIRULUK0, assist_lrig_l: null })), JSON.stringify({ centerLrig: PIRULUK0, assistLrigL: null, assistLrigR: null }), 'DB 行の読み替えが違う');
 }));
+
+test('2026-11-29 デッキのサムネイル：アシスト左右があれば [左の最上位, 中央, 右の最上位] の3枚（ユーザー要望）', () => {
+  const mk = (CardNum: string, o: Partial<CardData>) => ({ CardNum, CardName: CardNum, ImgURL: '', Type: 'アシストルリグ', CardClass: 'X', Color: '白', Level: '1',
+    GrowCost: '-', Cost: '-', Limit: '-', Power: '-', Restriction: '-', Team: '-', Timing: '-', Guard: '0', Coin: '-', Story: '-', LifeBurst: '0',
+    EffectText: '', BurstText: '', effects: [], ...o }) as CardData;
+  const cm = new Map([
+    mk('C0', { Type: 'ルリグ', Level: '0', CardClass: 'タマ' }), mk('TH', { Type: 'シグニ', CardClass: '精武' }),
+    mk('L0', { Type: 'ルリグ', Level: '0', CardClass: 'ヒラナ' }), mk('L1', { CardClass: 'ヒラナ' }), mk('L2', { CardClass: 'ヒラナ', Level: '2' }),
+    mk('R0', { Type: 'ルリグ', Level: '0', CardClass: 'アキノ' }), mk('R1', { CardClass: 'アキノ' }),
+    mk('S1', { CardClass: 'チーム' }), mk('S2', { CardClass: 'チーム', Level: '2' }),
+  ].map(c => [c.CardNum, c] as const));
+  const ids = (cs: (CardData | undefined)[]) => cs.map(c => c?.CardNum ?? '-').join(',');
+  const base = { thumbnailCardNum: 'TH', centerLrig: 'C0', lrigDeck: ['C0', 'L0', 'L1', 'L2', 'R0', 'R1'] };
+  eq(ids(deckThumbnailCards({ ...base, assistLrigL: 'L0', assistLrigR: 'R0' }, cm)), 'L2,TH,R1', '🔴左右＝その系統の最上位・中央＝デッキのサムネイルになっていない');
+  eq(ids(deckThumbnailCards({ ...base, assistLrigL: null, assistLrigR: null }, cm)), 'TH', 'アシストが無いデッキは1枚のまま');
+  eq(ids(deckThumbnailCards({ ...base, thumbnailCardNum: undefined, assistLrigL: null, assistLrigR: null }, cm)), 'C0', 'サムネイル未設定はセンタールリグ');
+  eq(ids(deckThumbnailCards({ thumbnailCardNum: 'TH', centerLrig: 'C0', lrigDeck: ['C0', 'S1', 'S2'], assistLrigL: 'S1', assistLrigR: 'S1' }, cm)), 'S2,TH,S1',
+     '左右が同じタイプなら右は左と別のカード');
+  const src = ['src/screens/DeckListScreen.tsx', 'src/screens/deck/CpuDeckPicker.tsx'].map(f => fs.readFileSync(join(root, f), 'utf8'));
+  for (const t of src) {
+    ok(t.includes('<DeckThumbnail'), '🔴デッキのタイルが DeckThumbnail を使っていない');
+    ok(!/メイン \{deck\.mainDeck\.length\}\/40/.test(t), '🔴デッキ名の下の枚数の行が残っている（ユーザー要望で削除）');
+  }
+});
 
 test('2026-11-29 デッキフォルダのサムネイル：候補はそのルリグタイプのルリグ全部（別絵柄も）／表紙は各自の設定 → 全員の初期値', () => {
   const mk = (CardNum: string, o: Partial<CardData>) => ({ CardNum, CardName: CardNum, ImgURL: '', Type: 'ルリグ', CardClass: 'タマ', Color: '白', Level: '0',

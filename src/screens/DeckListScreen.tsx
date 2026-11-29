@@ -20,6 +20,7 @@ import { effectiveDeckFormat } from '../utils/deckFormat';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
+import { DeckThumbnail } from './deck/DeckThumbnail';
 
 interface Props {
   /** 自分のデッキ全部（`player` と `cpu` の両方）。表示はタブの種類で絞る。 */
@@ -43,16 +44,14 @@ interface Props {
 
 interface SortableDeckCardProps {
   deck: Deck;
-  cards: CardData[];
+  cardMap: Map<string, CardData>;
   isCpuKind: boolean;
   isSortMode: boolean;
   onClick: () => void;
 }
 
-function SortableDeckCard({ deck, cards, isCpuKind, isSortMode, onClick }: SortableDeckCardProps) {
+function SortableDeckCard({ deck, cardMap, isCpuKind, isSortMode, onClick }: SortableDeckCardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: deck.id });
-
-  const thumbnail = deck.thumbnailCardNum ? cards.find(c => c.CardNum === deck.thumbnailCardNum) : null;
 
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
@@ -82,18 +81,9 @@ function SortableDeckCard({ deck, cards, isCpuKind, isSortMode, onClick }: Sorta
           ⠿
         </div>
       )}
-      <div style={{ width: '100%', aspectRatio: '3/4', backgroundColor: '#1a1a2e', borderRadius: '4px', overflow: 'hidden', marginBottom: '12px' }}>
-        {thumbnail ? (
-          <img src={thumbnail.ImgURL} alt={thumbnail.CardName} style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
-        ) : (
-          <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#333', fontSize: '12px' }}>NO IMAGE</div>
-        )}
-      </div>
-      <p style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '4px' }}>{deck.name}</p>
-      <p style={{ fontSize: '11px', color: '#555' }}>
-        メイン {deck.mainDeck.length}/40 &nbsp; ルリグ {deck.lrigDeck.length}/10
-      </p>
+      {/* 🆕2026-11-29＝アシスト左右があるデッキは3枚（`DeckThumbnail`）。デッキ枚数の行は消した（ユーザー要望）。 */}
+      <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={12} />
+      <p style={{ fontSize: '14px', fontWeight: 'bold', margin: 0 }}>{deck.name}</p>
     </div>
   );
 }
@@ -229,7 +219,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
                   <SortableDeckCard
                     key={deck.id}
                     deck={deck}
-                    cards={cards}
+                    cardMap={cardMap}
                     isCpuKind={isCpuKind}
                     isSortMode={isSortMode}
                     onClick={() => onEditDeck?.(deck.id)}

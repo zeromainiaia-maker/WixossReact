@@ -3,6 +3,7 @@ import type { CardData, Deck } from '../../types';
 import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderThumbnailOf, groupDecksByFolder, pickRandomDeck, withAllLrigFolder } from '../../utils/deckFolders';
 import { DECK_FORMATS, DECK_FORMAT_JA, effectiveDeckFormat, type DeckFormat } from '../../utils/deckFormat';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './DeckFolderGrid';
+import { DeckThumbnail } from './DeckThumbnail';
 
 /**
  * 🆕**CPU デッキの選択パネル**（2026-09-22・`MatchmakingScreen` の CPU デッキ選択から切り出し）。
@@ -65,12 +66,11 @@ export function useCpuDeckPicker(validCpuDecks: Deck[], cardMap: Map<string, Car
 
 export type CpuDeckPickerState = ReturnType<typeof useCpuDeckPicker>;
 
-/** デッキ1つのタイル（サムネイル＋名前＋枚数）。 */
+/** デッキ1つのタイル（サムネイル＋名前）。 */
 export function DeckTile({ deck, isSelected, color, onClick, cardMap, myUserId, testId }: {
   deck: Deck; isSelected: boolean; color: string; onClick: () => void;
   cardMap: Map<string, CardData>; myUserId: string; testId?: string;
 }) {
-  const thumbnail = deck.thumbnailCardNum ? cardMap.get(deck.thumbnailCardNum) : null;
   const shared = !!deck.userId && deck.userId !== myUserId;
   return (
     <div
@@ -81,16 +81,10 @@ export function DeckTile({ deck, isSelected, color, onClick, cardMap, myUserId, 
         border: `2px solid ${isSelected ? color : '#222'}`,
       }}
     >
-      <div style={{ width: '100%', aspectRatio: '3/4', backgroundColor: '#1a1a2e', borderRadius: 4, overflow: 'hidden', marginBottom: 8 }}>
-        {thumbnail ? (
-          <img src={thumbnail.ImgURL} alt={thumbnail.CardName} style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
-        ) : (
-          <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#333', fontSize: 12 }}>NO IMAGE</div>
-        )}
-      </div>
-      <p style={{ fontSize: 12, fontWeight: 'bold', margin: '0 0 4px', color: isSelected ? color : '#ccc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{deck.name}</p>
-      <p style={{ fontSize: 10, color: '#555', margin: 0 }}>メイン {deck.mainDeck.length}/40 &nbsp; ルリグ {deck.lrigDeck.length}/10{shared ? ' ・公開' : ''}</p>
+      {/* 🆕2026-11-29＝アシスト左右があるデッキは3枚（`DeckThumbnail`）。デッキ枚数の行は消した（ユーザー要望・「公開」の印だけ残す）。 */}
+      <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={8} />
+      <p style={{ fontSize: 12, fontWeight: 'bold', margin: 0, color: isSelected ? color : '#ccc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{deck.name}</p>
+      {shared && <p style={{ fontSize: 10, color: '#555', margin: '2px 0 0' }}>公開</p>}
     </div>
   );
 }
