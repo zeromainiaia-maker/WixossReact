@@ -2,7 +2,7 @@ import { useState, useMemo, useRef } from 'react';
 import type { CardData, Deck } from '../types';
 import { isLrigCard } from '../types';
 import {
-  deckAddBlockReason, isExtraLrigCard,
+  deckAddBlockReason, isExtraLrigCard, type DeckAddBlockReason,
   MAIN_MAX, LRIG_MAX, LRIG_EXTRA_MAX,
 } from '../utils/deckBuildLimits';
 import {
@@ -16,6 +16,7 @@ import { DeckThumbnail, THUMB_SUB_NONE, autoAssistThumbs } from './deck/DeckThum
 import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
 import { knownPrefixedClasses, splitCardClasses, splitCardTypes } from '../utils/cardFilterValues';
+import { buildDoubleFacedIndex, withTokenBackFaces } from '../utils/doubleFaced';
 
 // ImageKit URLにサムネイル変換パラメータを挿入する
 // 例: https://ik.imagekit.io/xxxx/WX01-001.webp
@@ -83,6 +84,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     return map;
   }, [cards, variantCards, tkCards]);
 
+  // 🆕2026-11-30＝両面カード（`utils/doubleFaced.ts`）。`_TK.csv` にある裏面（ウトゥルスほか6枚）も
+  //   カード一覧で検索できるよう、表のすぐ後ろへ差し込む。⚠裏面はデッキに入れない（ユーザー決定「見るだけ」）。
+  const doubleFaced = useMemo(() => buildDoubleFacedIndex(cards, tkCards), [cards, tkCards]);
+  const listCards = useMemo(() => withTokenBackFaces(cards, tkCards, doubleFaced), [cards, tkCards, doubleFaced]);
+
   // 同名カード（絵柄違い）のグループ: CardName → CardData[]（通常cards + variantCards + tkCards）
   const variantMap = useMemo(() => {
     const map = new Map<string, CardData[]>();
@@ -135,7 +141,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const deckFormat = useMemo(() => effectiveDeckFormat(current, cardMap, variantNumIndex), [current, cardMap, variantNumIndex]);
   const outOfFormat = useMemo(() => outOfFormatCardNums(current, cardMap, variantNumIndex), [current, cardMap, variantNumIndex]);
 
-  const filteredCards = useMemo(() => cards.filter(c => {
+  const filteredCards = useMemo(() => listCards.filter(c => {
     if (!cardMatchesSearch(c, search, variantNumIndex)) return false;
     if (!cardMatchesEffectSearch(c, effectSearch)) return false;
     if (filterType && !splitCardTypes(c.Type).includes(filterType)) return false;
@@ -144,7 +150,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     if (filterClass && !splitCardClasses(c.CardClass, knownClasses).includes(filterClass)) return false;
     if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;
     return true;
-  }), [cards, search, effectSearch, variantNumIndex, filterType, filterColor, filterLevel, filterClass, filterFormat, knownClasses]);
+  }), [listCards, search, effectSearch, variantNumIndex, filterType, filterColor, filterLevel, filterClass, filterFormat, knownClasses]);
 
   // 🆕2026-10-01（ユーザー要望）＝検索結果を 200 件ずつページ送り（旧＝先頭200件だけ表示）。
   //   🔑**条件を変えたら1ページ目へ戻す**＝ページ番号は「どの条件の組で付けたか」のキーと一緒に持ち、キーが変われば 0 とみなす。
@@ -175,7 +181,10 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   //   🔴以前は同じ規則が addCard／検索行の canAdd／デッキ行の canAdd の**3箇所**に写経されており、
   //     `O-317` のアーツ上限は addCard にしか無かった＝**＋ボタンは押せるのに無言 `return`**（V-205 と同型）。
   //   ⚠ここを列挙式のコピーに戻さない（ボタンの活殺と実際の可否が必ずズレる）。
-  const addBlockReason = (card: CardData) => deckAddBlockReason(card, current, cardMap, variantNumIndex);
+  //   🆕2026-11-30＝`_TK.csv` にある両面カードの裏面は入れない（表のカードとしてデッキに入る）＝`BACK_FACE`。
+  //     この判定は CSV の出所（`_TK.csv` か）が要るので `deckAddBlockReason` の外で先に見る。
+  const addBlockReason = (card: CardData): DeckAddBlockReason | 'BACK_FACE' | null =>
+    doubleFaced.tokenBackNums.has(card.CardNum) ? 'BACK_FACE' : deckAddBlockReason(card, current, cardMap, variantNumIndex);
 
   const addCard = (card: CardData) => {
     if (addBlockReason(card) !== null) return;
@@ -500,6 +509,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                       {hasLB && <span style={{ fontSize: '9px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '3px', padding: '1px 4px', flexShrink: 0, fontWeight: 'bold' }}>LB</span>}
                     </div>
                     <p style={{ fontSize: '10px', color: '#555', margin: 0 }}>{card.CardNum} / {card.Type}{card.Level ? ` / Lv.${card.Level}` : ''} / {card.Color}</p>
+                    {blockReason === 'BACK_FACE' && (
+                      <p data-testid={`search-back-face-${card.CardNum}`} style={{ fontSize: '10px', color: '#5533aa', margin: 0, fontWeight: 'bold' }}>
+                        裏面（表：{cardMap.get(doubleFaced.otherFace.get(card.CardNum) ?? '')?.CardName ?? '?'}）・デッキには表で入れる
+                      </p>
+                    )}
                     {blockReason === 'FORMAT' && (
                       <p data-testid={`search-format-ng-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
                         ✕ {DECK_FORMAT_JA[deckFormat]}フォーマット外
@@ -518,7 +532,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                       <p style={{ ...effectTextStyle, borderLeft: '2px solid #e05c00' }}><span style={{ ...effectLabelStyle, backgroundColor: '#e05c00' }}>LB</span>{card.BurstText}</p>
                     )}
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                  {blockReason !== 'BACK_FACE' && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
                     {/* §5.1 `V-204`＝実機シナリオが「押せるのに入らない」を観測できるよう安定セレクタを置く。 */}
                     <button
                       data-testid={`search-add-${card.CardNum}`}
@@ -533,7 +547,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                       disabled={nameCount === 0}
                       style={cardBtnStyle(nameCount > 0 ? 'remove' : 'disabled')}
                     >−</button>
-                  </div>
+                  </div>}
                 </div>
               );
             })}
@@ -780,6 +794,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
       {expandedCardNum && expandedCard && (() => {
         const card = expandedCard;
         const hasLB = card.LifeBurst === '1';
+        const otherFaceNum = doubleFaced.otherFace.get(card.CardNum);
         return (
           <div
             onClick={() => setExpandedCardNum(null)}
@@ -798,6 +813,12 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               </div>
               <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
               {card.CardClass && <p style={{ fontSize: '11px', color: '#888', textAlign: 'center', margin: 0 }}>{card.CardClass}</p>}
+              {/* 🆕2026-11-30＝両面カードは表と裏を切り替えて見られる（`utils/doubleFaced.ts`）。 */}
+              {otherFaceNum && (
+                <button data-testid="expanded-flip-face" onClick={() => setExpandedCardNum(otherFaceNum)} style={{ padding: '6px 16px', border: '1px solid #7755dd', borderRadius: '6px', backgroundColor: '#2e2650', color: '#fff', fontSize: '12px', cursor: 'pointer' }}>
+                  {/\dA$/.test(card.CardNum) ? '裏面を見る' : '表面を見る'}：{cardMap.get(otherFaceNum)?.CardName}
+                </button>
+              )}
               {card.EffectText && card.EffectText !== '-' && (
                 <div style={{ width: '100%', backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: '6px', padding: '8px 10px', borderLeft: '3px solid #7755dd' }}>
                   <p style={{ fontSize: '10px', color: '#bb99ff', fontWeight: 'bold', margin: '0 0 4px' }}>通常効果</p>

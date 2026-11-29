@@ -290,6 +290,7 @@ import {
 } from '../src/screens/deck/cpuPlanOptions';
 import { guardProbability, lifeBurstProbability, lifeCrushRisk, lrigAttackRisk } from '../src/screens/battle/cpuAttackRisk';
 import { LB_MAX, MAIN_MAX } from '../src/utils/deckBuildLimits';
+import { buildDoubleFacedIndex, withTokenBackFaces } from '../src/utils/doubleFaced';
 import { formatAbReport, formatMarginLine, meanInterval, splitSeeds, summarizeAb, tCritical95, wilsonInterval, type AbGameResult } from './selfPlayStats';
 import { deckActionTypes, formatDeckCoverage, MECH_DECK, resolveSelfPlayDeck } from './selfPlayDecks';
 import { buildScanSpecs, firstDivergence, formatDivergeReport, SCAN_KNOBS, screenSpeedup, summarizeDiverge, type DivergeRun } from './cpuWeightScan';
@@ -96992,6 +96993,35 @@ test('§5.3 O-548 ⑬: 058-E1＝相手のライフ0のときだけ、このシ�
   const screen = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
   ok(screen.includes('isDamageUnreplaceable(crashSourceCardNum, victim.opponent, state, effectsMap, battleCardMap)'), '🔴バトルのダメージ処理が判定を読んでいない');
 }));
+
+// 🆕2026-11-30（ユーザー要望）＝両面カードの裏面もカード一覧で検索できる（見るだけ・デッキには入れない）。
+//   裏が `_TK.csv` にある6枚を表のすぐ後ろへ差し込む／表も裏もパックのレゾナ4組は「もう片方の面」だけつなぐ。
+//   🔴番号の末尾だけで組にしない（`SPK16-13A` は `_Variants.csv` の別カード）・クラフトのトークンの A/B もつながない。
+test('2026-11-30 両面カード：裏面をカード一覧へ（_TK の裏面6枚・レゾナ4組・別カードをつながない）', () => {
+  const readRows = (p: string) => Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true })
+    .data.filter(r => r.CardNum) as unknown as CardData[];
+  const packs = cardCsvPaths({ tokens: false }).flatMap(readRows);
+  const tokens = readRows(join(CARD_DATA_DIR, cardDataIndex().tokens));
+  const idx = buildDoubleFacedIndex(packs, tokens);
+  eq([...idx.tokenBackNums].sort().join(','),
+    ['PR-Di017B', 'WXDi-P11-010B', 'WXDi-P13-003B', 'WXDi-P13-004B', 'WXDi-P16-001B', 'WXK03-003B'].sort().join(','),
+    '🔴_TK.csv にある裏面の集合が変わった（新しい両面カードなら足す）');
+  for (const [a, bb] of [['WXDi-P16-001A', 'WXDi-P16-001B'], ['WX13-005A', 'WX13-005B'], ['WX13-006A', 'WX13-006B'], ['WX14-006A', 'WX14-006B'], ['PR-470A', 'PR-470B']]) {
+    eq(idx.otherFace.get(a), bb, `${a} の裏面`);
+    eq(idx.otherFace.get(bb), a, `${bb} の表面`);
+  }
+  ok(!idx.otherFace.has('SPK16-13B'), '🔴SPK16-13B（決勝馬焼）を別カードの SPK16-13A とつないだ');
+  ok(!idx.otherFace.has('WX25-CP1-TK1A') && !idx.otherFace.has('WXDi-CP02-TK03A'), '🔴クラフトのトークンを両面カードとしてつないだ');
+  ok(!idx.tokenBackNums.has('WX13-005B'), '🔴パックにあるレゾナの裏面を追加不可にした（今のデッキ作りが壊れる）');
+  const list = withTokenBackFaces(packs, tokens, idx);
+  eq(list.length, packs.length + 6, '一覧の枚数＝パック＋裏面6枚');
+  const pos = (n: string) => list.findIndex(c => c.CardNum === n);
+  for (const n of idx.tokenBackNums) eq(pos(n), pos(idx.otherFace.get(n)!) + 1, `${n} は表のすぐ後ろ`);
+  eq(list.filter(c => !idx.tokenBackNums.has(c.CardNum)).map(c => c.CardNum).join(','), packs.map(c => c.CardNum).join(','), '🔴パックの並び順が変わった');
+  const src = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
+  ok(/listCards\.filter\(/.test(src), '🔴カード一覧が裏面を含む listCards を使っていない');
+  ok(/tokenBackNums\.has\(card\.CardNum\) \? 'BACK_FACE'/.test(src), '🔴裏面をデッキに入れられる');
+});
 
 if (listMode) {
   listedNames.forEach(n => console.log(n));
