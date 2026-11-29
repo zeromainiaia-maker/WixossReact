@@ -154,7 +154,7 @@ import { deployCountCap, deployLimitBlockReason } from '../src/engine/deployLimi
 import { signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard } from '../src/engine/execUtils';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
-import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, sharesLrigType } from '../src/utils/deckBuildLimits';
+import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf } from '../src/utils/deckBuildLimits';
 import { grantedEffectsOf } from '../src/engine/grantedStore';
 import { collectForcedTargets, collectGrantedFromAcce, collectGrantedFromSoul, collectGrantedFromUnderSigni, collectConvertEnergyColors, collectOppTurnArtsCostReductions } from '../src/engine/effectEngine';
 import { isEnergyImmuneByOpponent, isTrashImmuneByOpponent, movableTrashCandidates, trapIconEffectOf, oppZoneMoveBlocked } from '../src/engine/execUtils';
@@ -97021,6 +97021,40 @@ test('2026-11-30 両面カード：裏面をカード一覧へ（_TK の裏面6�
   const src = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
   ok(/listCards\.filter\(/.test(src), '🔴カード一覧が裏面を含む listCards を使っていない');
   ok(/tokenBackNums\.has\(card\.CardNum\) \? 'BACK_FACE'/.test(src), '🔴裏面をデッキに入れられる');
+});
+
+// 🆕2026-11-30（ユーザー要望）＝両面レゾナ（表も裏もパック）はどちらかを入れると両方入り、2枚で10枠の1枚分。
+//   🔴旧＝裏だけ「＋2枠」（ピースと同じ枠）に入れていた＝2組でピースが入らなかった。
+test('2026-11-30 両面レゾナ：表と裏をまとめて入れ、2枚で10枠の1枚分（＋2枠は使わない）', () => {
+  const readRows = (p: string) => Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true })
+    .data.filter(r => r.CardNum) as unknown as CardData[];
+  const packs = cardCsvPaths({ tokens: false }).flatMap(readRows);
+  const tokens = readRows(join(CARD_DATA_DIR, cardDataIndex().tokens));
+  const idx = buildDoubleFacedIndex(packs, tokens);
+  const packPairs = [...idx.otherFace].filter(([a, bb]) => /A$/.test(a) && !idx.tokenBackNums.has(bb)).map(([a, bb]) => `${a}/${bb}`).sort();
+  eq(PAIRED_FACE_NUMS.map(([a, bb]) => `${a}/${bb}`).sort().join(','), packPairs.join(','),
+    '🔴両面レゾナの表がパックにある両面の組と違う（新しい組なら deckBuildLimits.ts の PAIRED_FACES に足す）');
+  eq(pairedFaceOf('WX13-006B'), 'WX13-006A', 'WX13-006B の表');
+  const m = cardMap as Map<string, CardData>;
+  eq(lrigSlotCount(['WX13-005A', 'WX13-005B', 'WX13-006A', 'WX13-006B'], m), 2, '2組で2枠');
+  // 10枠の判定：普通のルリグ9枚＋組を入れられる／10枚なら入れられない。
+  const lrigs: string[] = []; const seen = new Set<string>();
+  for (const c of m.values()) {
+    if (c.Type !== 'ルリグ' || !/^WX0\d-/.test(c.CardNum) || seen.has(c.CardName)) continue;
+    seen.add(c.CardName); lrigs.push(c.CardNum); if (lrigs.length === 10) break;
+  }
+  const pieces = [...m.values()].filter(c => c.Type === 'ピース' && !/チーム/.test(c.EffectText ?? '')).slice(0, 2).map(c => c.CardNum);
+  eq(pieces.length, 2, '前提＝ピース2枚');
+  const reason = (num: string, lrigDeck: string[]) => deckAddBlockReason(m.get(num)!, { mainDeck: [], lrigDeck, format: 'allstar' }, m, new Map());
+  eq(reason('WX13-005B', lrigs.slice(0, 9)), null, '9枠＋組＝入る（裏を押しても）');
+  eq(reason('WX13-005A', lrigs), 'LRIG_MAX', '10枠が満杯なら組は入らない');
+  eq(reason('WX13-005B', [...lrigs.slice(0, 8), 'WX13-006A', 'WX13-006B']), null, '組1つ＝1枠（8＋1＝9枠なのでもう1組入る）');
+  eq(reason('WX13-005B', [...pieces, ...lrigs.slice(0, 9)]), null, '🔴ピース2枚で＋2枠が埋まっていても組は入る');
+  eq(reason('WX13-005B', ['WX13-005A']), 'COPY_MAX', '表が入っていれば裏は入れられない');
+  eq(reason('WX13-005A', ['WX13-005B']), 'COPY_MAX', '裏が入っていれば表は入れられない');
+  const src = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
+  ok(/const pairedNum = pairedFaceOf\(card\.CardNum\);[\s\S]{0,300}lrigDeck: \[\.\.\.current\.lrigDeck, \.\.\.lrigNums\]/.test(src), '🔴addCard が組の両方を入れていない');
+  ok(/pairedFaceOf\(cardNum\)[\s\S]{0,200}next\.splice\(pairedIdx, 1\)/.test(src), '🔴removeCard が組のもう片方を外していない');
 });
 
 if (listMode) {

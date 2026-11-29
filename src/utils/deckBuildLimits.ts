@@ -12,11 +12,32 @@ export const COPY_MAX = 4;
 export const LRIG_COPY_MAX = 1;
 export const TEAM_PIECE_MAX = 1;
 
-/** ルリグデッキの「＋2枠」に入る札（ピース／リレーピース＋個別指定の裏面カード）。 */
-const SPECIAL_EXTRA_CARD_NUMS = ['PR-470B', 'WX13-005B', 'WX13-006B', 'WX14-006B'];
-
+/** ルリグデッキの「＋2枠」に入る札（ピース／リレーピース）。 */
 export const isExtraLrigCard = (card: CardData) =>
-  card.Type === 'ピース' || card.Type === 'リレーピース' || SPECIAL_EXTRA_CARD_NUMS.includes(card.CardNum);
+  card.Type === 'ピース' || card.Type === 'リレーピース';
+
+/**
+ * 🆕2026-11-30（ユーザー要望）＝**表と裏をまとめて入れる両面レゾナ**（表＝A・裏＝B。どちらもパックの CSV にある）。
+ * どちらかを入れると**両方が入り**、外すと両方外れる（`DeckEditorScreen` の addCard／removeCard）。
+ * **2枚で10枠の1枚分**＝裏は枠に数えない（`countsAsLrigSlot`）。
+ * 🔴旧＝裏だけを `SPECIAL_EXTRA_CARD_NUMS` で「＋2枠」（ピースと同じ枠）に入れていた＝表と裏を別々に入れる形で、
+ *   2組入れるとピースが1枚も入らなかった。
+ * ⚠対戦では表と裏は別々のカードとしてルリグデッキに居る（`PR-470A` の効果がルリグデッキから《紗倉ひびき》を出す等）。
+ * ⚠組が増えたら golden「両面レゾナ」が落ちる（パックにある両面の組と突き合わせている）。
+ */
+const PAIRED_FACES: [string, string][] = [
+  ['WX13-005A', 'WX13-005B'], ['WX13-006A', 'WX13-006B'], ['WX14-006A', 'WX14-006B'], ['PR-470A', 'PR-470B'],
+];
+const PAIRED_FACE_OF = new Map(PAIRED_FACES.flatMap(([a, b]) => [[a, b], [b, a]] as [string, string][]));
+export const PAIRED_FACE_NUMS: readonly (readonly [string, string])[] = PAIRED_FACES;
+/** 両面レゾナのもう片方の面の番号（両面レゾナでなければ undefined）。 */
+export const pairedFaceOf = (cardNum: string) => PAIRED_FACE_OF.get(cardNum);
+/** ルリグデッキの10枠に数える札か（＋2枠の札と、両面レゾナの裏は数えない）。 */
+export const countsAsLrigSlot = (card: CardData) =>
+  !isExtraLrigCard(card) && !(pairedFaceOf(card.CardNum) && /B$/.test(card.CardNum));
+/** ルリグデッキの10枠の使用数。 */
+export const lrigSlotCount = (lrigDeck: readonly string[], cardMap: Map<string, CardData>) =>
+  lrigDeck.filter(n => { const c = cardMap.get(n); return c && countsAsLrigSlot(c); }).length;
 
 export const isTeamPieceCard = (card: CardData) =>
   /^【使用条件】【(ドリーム)?チーム】/.test(card.EffectText ?? '');
@@ -114,6 +135,9 @@ export function deckAddBlockReason(
 
   if (isLrigCard(card)) {
     if (countByName(deck.lrigDeck) >= LRIG_COPY_MAX) return 'COPY_MAX';
+    // 両面レゾナ＝もう片方の面が入っていれば、この面も入っている（表と裏はいつも一緒に入る）。
+    const pairedNum = pairedFaceOf(card.CardNum);
+    if (pairedNum && deck.lrigDeck.includes(pairedNum)) return 'COPY_MAX';
     // §5.3 `O-317`＝カードが課す構築時のアーツ上限。
     if (card.Type === 'アーツ') {
       const cap = lrigDeckArtsCap(deck.lrigDeck, cardMap);
@@ -141,7 +165,7 @@ export function deckAddBlockReason(
     const extraCount = deck.lrigDeck.filter(n => { const c = cardMap.get(n); return c && isExtraLrigCard(c); }).length;
     if (isExtraLrigCard(card)) {
       if (extraCount >= LRIG_EXTRA_MAX) return 'LRIG_EXTRA_MAX';
-    } else if (deck.lrigDeck.length - extraCount >= LRIG_MAX) {
+    } else if (lrigSlotCount(deck.lrigDeck, cardMap) >= LRIG_MAX) {   // 両面レゾナは表と裏で1枠
       return 'LRIG_MAX';
     }
     return null;

@@ -30,7 +30,7 @@ import { defensiveKindOf, cpuCanPayArtsWithEnergyOnly } from '../src/screens/bat
 import { cardPoolsOf } from '../src/utils/deckFormat';
 import { buildVariantNumIndex } from '../src/utils/cardSearch';
 import { deckLrigSetupProblem } from '../src/utils/deckLrigSetup';
-import { LB_MAX, LRIG_MAX, isExtraLrigCard, isTeamPieceCard } from '../src/utils/deckBuildLimits';
+import { LB_MAX, LRIG_MAX, isExtraLrigCard, isTeamPieceCard, lrigSlotCount } from '../src/utils/deckBuildLimits';
 import { cardCsvRelPaths, variantsCsvPath } from './cardDataFiles.mjs';
 
 const argv = process.argv.slice(2);
@@ -336,7 +336,7 @@ function buildDeck(core: Core, rank = 0, keyRank = 0, fixedAxis?: CardData) {
       const l = cand.find(x => fitsLrigSide(x, core));
       // ⚠ルリグデッキに空きがあるときだけ（ディーバは3系統でほぼ埋まる＝足すと11枚で組めなくなる）
       const lrigRoom = isExtraLrigCard(l ?? ({} as CardData)) ? lrigDeck.filter(n => isExtraLrigCard(cardMap.get(n)!)).length < 2
-        : lrigDeck.filter(n => !isExtraLrigCard(cardMap.get(n)!)).length < LRIG_MAX;
+        : lrigSlotCount(lrigDeck, cardMap) < LRIG_MAX;
       if (l && lrigRoom && !lrigDeck.includes(l.CardNum)) lrigDeck.push(l.CardNum);
     }
   };
@@ -415,7 +415,7 @@ function buildDeck(core: Core, rank = 0, keyRank = 0, fixedAxis?: CardData) {
   if (keys.length > 0 && !key) return null;
   if (key) lrigDeck.push(key.CardNum);
   // ── ルリグデッキの残り（アーツ・ピース）──
-  const nonExtra = () => lrigDeck.filter(n => !isExtraLrigCard(cardMap.get(n)!)).length;
+  const nonExtra = () => lrigSlotCount(lrigDeck, cardMap);   // 両面レゾナは表と裏で1枠
   const extra = () => lrigDeck.filter(n => isExtraLrigCard(cardMap.get(n)!)).length;
   const lrigSide = cards.filter(c => fitsLrigSide(c, core) && !lrigDeck.includes(c.CardNum))
     .sort((a, b) => artsUse(b) - artsUse(a) || Number(restrictedTo(b, core)) - Number(restrictedTo(a, core))

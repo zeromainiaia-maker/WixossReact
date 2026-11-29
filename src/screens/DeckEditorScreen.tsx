@@ -2,7 +2,7 @@ import { useState, useMemo, useRef } from 'react';
 import type { CardData, Deck } from '../types';
 import { isLrigCard } from '../types';
 import {
-  deckAddBlockReason, isExtraLrigCard, type DeckAddBlockReason,
+  deckAddBlockReason, isExtraLrigCard, lrigSlotCount, pairedFaceOf, type DeckAddBlockReason,
   MAIN_MAX, LRIG_MAX, LRIG_EXTRA_MAX,
 } from '../utils/deckBuildLimits';
 import {
@@ -104,7 +104,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     current.lrigDeck.filter(n => { const c = cardMap.get(n); return c && isExtraLrigCard(c); }).length,
     [current.lrigDeck, cardMap]);
 
-  const regularLrigCount = current.lrigDeck.length - extraLrigCount;
+  const regularLrigCount = lrigSlotCount(current.lrigDeck, cardMap);   // 両面レゾナは表と裏で1枠
 
   // 🆕2026-10-23＝「/」で区切られたタイプ・クラスは1つずつの選択肢にする（`utils/cardFilterValues.ts`）。
   const types = useMemo(() => [...new Set(cards.flatMap(c => splitCardTypes(c.Type)))].sort(), [cards]);
@@ -188,8 +188,13 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
 
   const addCard = (card: CardData) => {
     if (addBlockReason(card) !== null) return;
+    // 🆕2026-11-30＝両面レゾナはどちらの面を押しても**表・裏の順で両方**入れる（`pairedFaceOf`）。
+    const pairedNum = pairedFaceOf(card.CardNum);
+    const lrigNums = pairedNum && cardMap.has(pairedNum)
+      ? (/A$/.test(card.CardNum) ? [card.CardNum, pairedNum] : [pairedNum, card.CardNum])
+      : [card.CardNum];
     const updated = isLrigCard(card)
-      ? { ...current, lrigDeck: [...current.lrigDeck, card.CardNum] }
+      ? { ...current, lrigDeck: [...current.lrigDeck, ...lrigNums] }
       : { ...current, mainDeck: [...current.mainDeck, card.CardNum] };
     setCurrent(updated);
     onUpdate(updated);
@@ -201,6 +206,10 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     if (idx === -1) return;
     const next = [...list];
     next.splice(idx, 1);
+    // 🆕2026-11-30＝両面レゾナは片方を外すともう片方も外す。
+    const pairedNum = from === 'lrig' ? pairedFaceOf(cardNum) : undefined;
+    const pairedIdx = pairedNum ? next.lastIndexOf(pairedNum) : -1;
+    if (pairedIdx !== -1) next.splice(pairedIdx, 1);
     // ルリグデッキから抜けたカードは「最初に場に出すルリグ」の指定からも外す。
     const updated = from === 'main'
       ? { ...current, mainDeck: next }
