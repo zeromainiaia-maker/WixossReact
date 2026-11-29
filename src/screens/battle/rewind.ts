@@ -15,6 +15,7 @@
  *   ⚠**ログは戻さない**＝戻すと「何が起きたか」の記録ごと消える。代わりに戻した旨の1行を足す。
  */
 import type { GameLog, RewindRequest } from '../../types';
+import { logDisplayGroups } from './logFold';
 
 /** 1部屋あたり DB に残すスナップショットの数（SQL 側のトリガーと合わせる）。 */
 export const REWIND_SNAPSHOT_KEEP = 400;
@@ -39,17 +40,27 @@ export function resolveRewindTarget(logs: readonly GameLog[], input: string): Re
   if (trimmed === '') return { ok: false, reason: '手番号を入力してください' };
   if (!/^[0-9]+$/.test(trimmed)) return { ok: false, reason: '手番号は数字で入力してください' };
   const logNo = Number(trimmed);
-  if (logNo < 1 || logNo > logs.length) {
-    return { ok: false, reason: `1〜${logs.length} の間で入力してください（いまは${logs.length}手目まで）` };
+  // 🆕2026-11-29＝**番号は表示の行番号**（手札・ライフの増減ログは直前の行に畳まれて番号を持たない＝`logFold.ts`）。
+  const groups = logDisplayGroups(logs.map(l => l.action));
+  if (logNo < 1 || logNo > groups.length) {
+    return { ok: false, reason: `1〜${groups.length} の間で入力してください（いまは${groups.length}手目まで）` };
   }
-  const log = logs[logNo - 1];
-  const stateNo = log?.move_no;
+  const g = groups[logNo - 1];
+  const log = logs[g.start];
+  // 🔑**戻す盤面は表示の行の最後（畳んだ増減ログを含む）**＝増減ログは盤面が変わった後に書かれるので、
+  //   その行に見えている「手札+1」まで済んだ盤面に戻す。
+  const stateNo = logs[g.end]?.move_no ?? log?.move_no;
   // 🔴**この機能を足す前のログには `move_no` が無い**＝その行の盤面は DB に残っていない。
   //   「戻したつもりで別の盤面になる」ほうが危険なので、黙って近くの手で代用しない。
   if (typeof stateNo !== 'number') {
     return { ok: false, reason: `${logNo}手目の盤面は保存されていません（この機能より前の手です）` };
   }
   return { ok: true, logNo, stateNo, text: log.action };
+}
+
+/** 「何手目」として入れられる番号の上限（＝表示の行数）。 */
+export function rewindLogCount(logs: readonly GameLog[]): number {
+  return logDisplayGroups(logs.map(l => l.action)).length;
 }
 
 /** その申請に**自分が返事をする**番か（＝同意ダイアログを出すか）。 */

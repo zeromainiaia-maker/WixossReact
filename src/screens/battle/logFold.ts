@@ -26,9 +26,26 @@ export interface FoldedLog<T> {
 }
 
 /**
+ * 🆕**表示の行番号**（2026-11-29 ユーザー要望＝「畳んだ行のぶん番号が飛ばないように」）。
+ * 古い順のログ本文を受け取り、表示の1行＝`{ start, end }`（元の添字の範囲・両端含む）の配列を返す。
+ * 増減ログは直前の行に入る。先頭が増減ログならそれだけで1行。
+ * 🔑**「何手目に戻る」（`rewind.ts`）も同じ番号を使う**＝画面で読んだ番号をそのまま入れられる。
+ */
+export function logDisplayGroups(actions: readonly string[]): { start: number; end: number }[] {
+  const groups: { start: number; end: number }[] = [];
+  actions.forEach((a, i) => {
+    const last = groups.at(-1);
+    if (last && countLogNote(a) !== null) last.end = i;
+    else groups.push({ start: i, end: i });
+  });
+  return groups;
+}
+
+/**
  * **古い順**に並んだログを受け取り、増減ログを直前の行の `notes` へ移す。
  * 先頭が増減ログ（直前の行が無い）ならその行は残す。
- * `canHost(item)` が false の行（例＝自分だけに見える行）には畳まない。
+ * `canHost(item)` が false の行（例＝自分だけに見える行）には畳まず、その前の畳める行へ畳む
+ * （＝番号の付け方 `logDisplayGroups` が DB の行だけで決まるのと一致させる）。
  */
 export function foldCountLogs<T>(
   entries: { item: T; text: string }[],
@@ -37,8 +54,8 @@ export function foldCountLogs<T>(
   const out: FoldedLog<T>[] = [];
   for (const e of entries) {
     const note = countLogNote(e.text);
-    const host = out.at(-1);
-    if (note && host && canHost(host.item)) { host.notes.push(note); continue; }
+    const host = note ? out.findLast(x => canHost(x.item)) : undefined;
+    if (note && host) { host.notes.push(note); continue; }
     out.push({ item: e.item, text: e.text, notes: [] });
   }
   return out;

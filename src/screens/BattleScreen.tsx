@@ -23,8 +23,8 @@ import {buildEnergyPayPool, energyPoolCardNums, isEnergyPayBlocked, planEnergyPa
 import {logTextFor} from './battle/logPerspective';
 import {buildLogCardMatcher, splitLogByCardNames} from './battle/logCardLinks';
 import {handCountLogLines, lifeCountLogLines} from './battle/handCountLog';
-import {foldCountLogs} from './battle/logFold';
-import {resolveRewindTarget, shouldAskRewindConsent, isMyRewindPending} from './battle/rewind';
+import {foldCountLogs, logDisplayGroups} from './battle/logFold';
+import {resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending} from './battle/rewind';
 import {RewindConsentDialog, RewindWaitDialog} from './battle/modals/RewindDialogs';
 
 interface Props {
@@ -4079,7 +4079,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
       {/* 終了確認モーダル */}
       <EndConfirmModal ctx={modalCtx} showEndConfirm={showEndConfirm} setShowEndConfirm={setShowEndConfirm} handleEnd={handleEnd}
         rewind={rewindAvailable ? {
-          logCount: bs?.game_logs?.length ?? 0,
+          logCount: rewindLogCount(bs?.game_logs ?? []),
           resolve: (input) => resolveRewindTarget(bs?.game_logs ?? [], input),
           request: requestRewind,
           needsConsent: !isCpuBattle,
@@ -4319,7 +4319,12 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
             {(() => {
               const logTotal = Math.max(bs?.game_logs?.length ?? 0, battleLogs.length);
               const logBase = logTotal - battleLogs.length;
-              const ordered = [...battleLogs.map((l, i) => ({ l, own: false, no: logBase + i + 1 as number | null })),
+              // 🆕2026-11-29＝**番号は表示の行番号**（畳んだ増減ログは番号を持たない＝飛ばない）。
+              //   「何手目に戻る」（`resolveRewindTarget`）も同じ `logDisplayGroups` で数える。
+              const noBase = logBase > 0 ? logDisplayGroups((bs?.game_logs ?? []).slice(0, logBase).map(l => l.action)).length : 0;
+              const rowNo: number[] = [];
+              logDisplayGroups(battleLogs.map(l => l.action)).forEach((g, gi) => { for (let k = g.start; k <= g.end; k++) rowNo[k] = noBase + gi + 1; });
+              const ordered = [...battleLogs.map((l, i) => ({ l, own: false, no: rowNo[i] as number | null })),
                       ...privateLogs.map(l => ({ l, own: true, no: null as number | null }))]
               .sort((a, b) => (a.l.timestamp < b.l.timestamp ? -1 : a.l.timestamp > b.l.timestamp ? 1 : 0))
               // 🔴**視点の入れ替えは `logPerspective.ts` に1本化**（旧インラインは「自分」を入れ替え損ねていた）。

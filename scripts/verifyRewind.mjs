@@ -117,8 +117,11 @@ try {
     check(stamped > 0, `(1) ログ行に手番号が刻まれている（${stamped}/${row1.game_logs.length}行）`);
 
     // 戻す先＝いまのログの末尾（ここまでの盤面）。この時点の盤面をスナップショットから読む。
-    const markLogNo = row1.game_logs.length;
-    const markMoveNo = row1.game_logs[markLogNo - 1].move_no;
+    // 🆕2026-11-29＝**手番号は表示の行番号**（手札・ライフの増減ログは直前の行に畳まれて番号を持たない＝
+    //   `src/screens/battle/logFold.ts` の `logDisplayGroups` と同じ数え方）。戻す盤面は最後の行（畳んだ分を含む）。
+    const COUNT_LINE = /^(あなた|相手)の(手札|ライフクロス) [+-]\d+枚（\d+枚→\d+枚）$/;
+    const markLogNo = row1.game_logs.filter((l, i) => i === 0 || !COUNT_LINE.test(l.action)).length;
+    const markMoveNo = row1.game_logs[row1.game_logs.length - 1].move_no;
     const snapRow = (await dbGet(pageH, `battle_snapshots?room_id=eq.${room}&move_no=eq.${markMoveNo}&select=snapshot`)).body[0]?.snapshot;
     check(!!snapRow, `(1) ${markLogNo}手目（盤面#${markMoveNo}）のスナップショットが引ける`);
     if (!snapRow) throw new Error('スナップショットが引けないので以降を測れない');

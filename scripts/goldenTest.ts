@@ -101,11 +101,11 @@ import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, resolveSigniZoneP
 // 2026-09-23（ユーザー要望＋バグ報告 `5658e3f6`／`1f6f080a`）＝ログの視点・手札枚数・「何手目に戻る」。
 import { flipLogPerspective, logTextFor } from '../src/screens/battle/logPerspective';
 import { handCountLogLines, lifeCountLogLines } from '../src/screens/battle/handCountLog';
-import { countLogNote, foldCountLogs } from '../src/screens/battle/logFold';
+import { countLogNote, foldCountLogs, logDisplayGroups } from '../src/screens/battle/logFold';
 import { banishRedirectHolders } from '../src/engine/effectEngine';
 import { effectSourceInfo, effectWaitingLine, sourceCardCaption } from '../src/screens/battle/effectSourceInfo';
 import { buildLogCardMatcher, splitLogByCardNames } from '../src/screens/battle/logCardLinks';
-import { resolveRewindTarget, shouldAskRewindConsent, isMyRewindPending, REWIND_SNAPSHOT_KEEP } from '../src/screens/battle/rewind';
+import { resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending, REWIND_SNAPSHOT_KEEP } from '../src/screens/battle/rewind';
 import { applyRefreshState } from '../src/engine/refresh';
 import { clearUntilOppTurnEffects } from '../src/screens/battle/untilOppTurn';
 import { guardAlternativeClassCandidates } from '../src/screens/battle/guard';
@@ -94145,8 +94145,19 @@ test('2026-11-29 手札・ライフの増減ログを直前の行へ薄く畳む
     { item: { own: false }, text: '相手の手札 +1枚（4枚→5枚）' },
   ], it => !it.own);
   eq(f.map(x => x.text + (x.notes.length ? ' | ' + x.notes.join(' ') : '')).join(' / '),
-     'あなたの手札 +1枚（1枚→2枚） / 1枚ドロー | あなたの手札+1（2→3） / 自分だけの行 / 相手の手札 -1枚（5枚→4枚） / ナットーがライフをクラッシュ | 相手のライフ-1（5→4） 相手の手札+1（4→5）',
-     '先頭は残す・直前の行へ畳む・自分だけの行には畳まない・連続はまとめる');
+     'あなたの手札 +1枚（1枚→2枚） / 1枚ドロー | あなたの手札+1（2→3） 相手の手札-1（5→4） / 自分だけの行 / ナットーがライフをクラッシュ | 相手のライフ-1（5→4） 相手の手札+1（4→5）',
+     '先頭は残す・直前の行へ畳む・自分だけの行は飛ばしてその前へ畳む・連続はまとめる');
+  // 🆕番号＝表示の行番号（畳んだ行のぶん飛ばない）。自分だけの行を除いた DB の行で数える。
+  const acts = ['あなたの手札 +1枚（1枚→2枚）', 'あなたの手札 +1枚（2枚→3枚）', '1枚ドロー', 'あなたの手札 +1枚（3枚→4枚）', 'X を召喚'];
+  eq(logDisplayGroups(acts).map(g => `${g.start}-${g.end}`).join(','), '0-1,2-3,4-4', '表示の行の範囲');
+  const log = (action: string, move_no: number) => ({ timestamp: 't', user_id: 'u1', action, move_no });
+  const logs = [log('1枚ドロー', 10), log('あなたの手札 +1枚（3枚→4枚）', 11), log('X を召喚', 12)];
+  const t = resolveRewindTarget(logs, '2');
+  ok(t.ok && t.text === 'X を召喚' && t.stateNo === 12, '🔴2手目＝画面の2行目（召喚）を指していない');
+  const t1 = resolveRewindTarget(logs, '1');
+  ok(t1.ok && t1.stateNo === 11, '🔴畳んだ増減ログまで済んだ盤面に戻していない');
+  ok(!resolveRewindTarget(logs, '3').ok && rewindLogCount(logs) === 2, '🔴上限が生の行数のまま');
+  ok(battleScreenSource().includes('logDisplayGroups(battleLogs'), '🔴ログパネルの番号が表示の行番号になっていない');
   ok(battleScreenSource().includes('foldCountLogs(ordered'), '🔴ログパネルが畳んでいない');
 }));
 
