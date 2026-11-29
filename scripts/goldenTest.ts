@@ -235,7 +235,7 @@ import { PLAY_MECHANISMS, tallyPlayMechanisms, unvisitedMechanisms } from '../sr
 import { clearEndOfAttackEffects, clearEndOfAttackPhaseDelayedTriggers } from '../src/screens/battle/attackDuration';
 import { clearTurnGrantedLrigAbilities, collectAttackingLrigGrantedAutos, consumeTriggeredGrantedAutos, reserveGrantedAutoUsage } from '../src/screens/battle/grantedAuto';
 import { conditionClauseExtraOk, replacementClauseExtraOk } from './vocabCensus';
-import { appearancePayment, getMainSingleZoneResonaCandidate, getSpellCutinResonaCandidates, payResonaAppearanceAndPlace, validateResonaSelection, resonaPaymentOptions } from '../src/screens/battle/resonaSummon';
+import { appearancePayment, formatResonaPaymentLog, getMainSingleZoneResonaCandidate, getSpellCutinResonaCandidates, payResonaAppearanceAndPlace, validateResonaSelection, resonaPaymentOptions } from '../src/screens/battle/resonaSummon';
 import { encodeLancerScopesInText, evaluateShadowScope, hasApplicableAssassin, hasApplicableLancer, underSigniPrintedPowers, hasBanishResist, hasKeyword, keywordDisplayLabel, normalizeKeywordName, parseAssassinScopeText, parseShadowScopeText, textHasKeyword } from '../src/utils/keywords';
 import { detectBanishedSigni, detectPlacedSigni, detectTrashedSigni, detectDeckTrashed, countRefresh, detectPowerDecrease, detectPowerDecreaseSources, detectNewlyFrozen, countMovedToDeck, countMovedToDeckFromField, countCharmsToTrash, countMagicBoxesFlipped, countAcceToTrash, countCoinsGained, detectSoulAttached, detectCardAttached, countEnergyToTrash, countEnergyLeftZone } from '../src/engine/boardDiff';
 import { collectReturnableAssistLrigTops } from '../src/engine/assistLrig';
@@ -2592,6 +2592,25 @@ test('レゾナ召喚: 条件を払える時だけ候補になり、原子的支
   } finally {
     cursor = savedCursor;
   }
+});
+test('レゾナ出現条件の支払いログ（2026-11-29 バグ報告 02020a6f）', () => {
+  const savedCursor = cursor;
+  try {
+  const before = mkState({ signi: ['WX10-055#1', 'WX10-056#1', null] });
+  before.lrig_deck = ['WX07-009#1'];
+  const candidate = getMainSingleZoneResonaCandidate('WX07-009#1', before, cardMap, effectsMap);
+  ok(!!candidate, 'レゾナ候補');
+  const paid = payResonaAppearanceAndPlace(before, 'WX07-009#1', candidate!.payment, { zone: 'field', indices: [0, 1] }, 2, cardMap);
+  ok(!!paid, '支払い完走');
+  eq(paid!.energyTrashedCostCards.length + paid!.lrigTrashedCostCards.length + paid!.discardedCostCards.length, 0, '場コストだけ');
+  const nameOf = (id: string) => cardMap.get(id.split('#')[0])?.CardName ?? id;
+  const line = formatResonaPaymentLog('R', paid!, nameOf) ?? '';
+  ok(line.startsWith('Rの出現条件を支払う（場からトラッシュ: '), `場コストがログに出る: ${line}`);
+  ok(line.includes(nameOf('WX10-055#1')) && line.includes(nameOf('WX10-056#1')), '支払った2枚の名前が出る');
+  eq(formatResonaPaymentLog('R', { discardedCostCards: ['a'], energyTrashedCostCards: ['b', 'c'], fieldTrashCostCards: ['d'], lrigTrashedCostCards: [] }, x => x),
+     'Rの出現条件を支払う（手札から捨てる: a／エナゾーンからトラッシュ: b、c／場からトラッシュ: d）', '置き場ごとに分けて出す');
+  eq(formatResonaPaymentLog('R', { discardedCostCards: [], energyTrashedCostCards: [], fieldTrashCostCards: [], lrigTrashedCostCards: [] }, x => x), null, '支払い無しなら出さない');
+  } finally { cursor = savedCursor; }
 });
 test('レゾナ出現条件ON_TRASH: 実召喚支払いだけ発火し、通常トラッシュ・バトル・他コストでは不発', () => {
   const savedCursor = cursor;

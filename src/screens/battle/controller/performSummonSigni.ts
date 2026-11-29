@@ -9,7 +9,7 @@ import { type CardEffect, type TriggerOriginZone } from '../../../types/effects'
 import { cloneAcceSlots } from '../../../utils/acce';
 import { generateUUID } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
-import { type ResonaPaymentSelection, type ResonaSummonCandidate, getResonaSummonCandidate, payResonaAppearanceAndPlace } from '../resonaSummon';
+import { type ResonaPaymentSelection, type ResonaSummonCandidate, type ResonaPaymentResult, formatResonaPaymentLog, getResonaSummonCandidate, payResonaAppearanceAndPlace } from '../resonaSummon';
 import { EMPTY_RISE_SELECTION, type RiseSelection, payRiseMaterials, riseConsumedZones, validateRiseField, validateRiseMaterials } from '../riseSummon';
 import { resolveSigniZonePlacement } from '../signiZoneBlock';
 import type { PerformCtx } from './performCtx';
@@ -206,7 +206,7 @@ export const performSummonSigni = async (
     }
     let placed: PlayerState;
     let summonOpp = op;
-    let resonaPaymentMeta: { fieldTrashCostCards: string[]; discardedCostCards: string[] } | null = null;
+    let resonaPaymentMeta: ResonaPaymentResult | null = null;
     if (resona) {
       const paidAndPlaced = payResonaAppearanceAndPlace(
         my, cardNum, resona.candidate.payment, resona.selection, zoneIndex, ctx.cardMap,
@@ -333,7 +333,10 @@ export const performSummonSigni = async (
     );
 
     const cardName = ctx.cardMap.get(cardNum)?.CardName ?? cardNum;
-    ctx.io.appendLogs([`${cardName}を召喚`]);
+    const resonaPayLog = resonaPaymentMeta
+      ? formatResonaPaymentLog(cardName, resonaPaymentMeta, id => ctx.cardMap.get(getCardNum(id))?.CardName ?? getCardNum(id))
+      : null;
+    ctx.io.appendLogs([...(resonaPayLog ? [resonaPayLog] : []), `${cardName}を召喚`]);
 
     // 自身の mandatory ON_PLAY エントリ
     const ownEntries: StackEntry[] = ownOnPlay.map(eff => ({

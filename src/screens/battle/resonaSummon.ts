@@ -264,6 +264,28 @@ export interface ResonaPaymentResult {
   state: PlayerState;
   fieldTrashCostCards: string[];
   discardedCostCards: string[];
+  /** エナゾーンからトラッシュへ置いたカード（ログ用）。 */
+  energyTrashedCostCards: string[];
+  /** 場（またはチアゾーン）からルリグトラッシュへ置いたカード（ログ用）。 */
+  lrigTrashedCostCards: string[];
+}
+
+/**
+ * レゾナ出現条件の支払いを1行のログにする（2026-11-29 バグ報告 02020a6f＝「コストの処理もログに出す」）。
+ * 純関数＝golden から直接呼べる。支払いが無ければ null。
+ */
+export function formatResonaPaymentLog(
+  resonaName: string, paid: Pick<ResonaPaymentResult, 'discardedCostCards' | 'energyTrashedCostCards' | 'fieldTrashCostCards' | 'lrigTrashedCostCards'>,
+  nameOf: (id: string) => string,
+): string | null {
+  const names = (ids: string[]) => ids.map(nameOf).join('、');
+  const parts: string[] = [];
+  if (paid.discardedCostCards.length) parts.push(`手札から捨てる: ${names(paid.discardedCostCards)}`);
+  if (paid.energyTrashedCostCards.length) parts.push(`エナゾーンからトラッシュ: ${names(paid.energyTrashedCostCards)}`);
+  if (paid.fieldTrashCostCards.length) parts.push(`場からトラッシュ: ${names(paid.fieldTrashCostCards)}`);
+  if (paid.lrigTrashedCostCards.length) parts.push(`場からルリグトラッシュ: ${names(paid.lrigTrashedCostCards)}`);
+  if (parts.length === 0) return null;
+  return `${resonaName}の出現条件を支払う（${parts.join('／')}）`;
 }
 
 export function payResonaAppearanceAndPlace(
@@ -346,5 +368,10 @@ export function payResonaAppearanceAndPlace(
       puppet_signi: (state.field.puppet_signi ?? []).filter(id => !fieldTrashed.includes(id)),
     },
   };
-  return { state: next, fieldTrashCostCards: fieldTrashed, discardedCostCards };
+  return {
+    state: next, fieldTrashCostCards: fieldTrashed, discardedCostCards,
+    energyTrashedCostCards: energyTrashed,
+    // ⚠ソウル（`nextSoul`）も lrigTrashed に入るが支払いとして選んだカードではない＝ログからは外す。
+    lrigTrashedCostCards: lrigTrashed.filter(id => !(state.field.signi_soul ?? []).includes(id)),
+  };
 }
