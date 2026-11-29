@@ -224,7 +224,7 @@ import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReas
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, outOfFormatCardNums } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
-import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
+import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER } from '../src/utils/deckFolderOrder';
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
 import { deckFromRow } from '../src/utils/deckRow';
@@ -87883,6 +87883,11 @@ test('2026-11-29 デッキフォルダの並び順（ユーザー指定・全員
   const sorted = ['ウムル', UNSET_FOLDER, 'ピルルク', '__新しいタイプ__', 'タマ', 'ヴィオラ'].sort(compareDeckFolders);
   eq(sorted.join(','), `タマ,ピルルク,ウムル,ヴィオラ,__新しいタイプ__,${UNSET_FOLDER}`, '🔴指定の順 → 載っていないフォルダ → 未設定 の順に並ばない');
   eq(new Set(DECK_FOLDER_ORDER).size, DECK_FOLDER_ORDER.length, '並び順に同じ名前が2回ある');
+  // 🆕CPU デッキ一覧＝まだデッキの無いルリグのフォルダも空で足す（「未設定」は足さない・並びは指定の順・既存のフォルダの中身は保つ）。
+  const filled = withEmptyLrigFolders([{ name: 'ピルルク', decks: ['p'] }, { name: UNSET_FOLDER, decks: ['u'] }]);
+  eq(filled.length, DECK_FOLDER_ORDER.length, '🔴空のフォルダの数が並び順のルリグタイプの数と合わない');
+  eq(`${filled[0].name}:${filled[0].decks.length},${filled[2].name}:${filled[2].decks.join('')},${filled.at(-1)!.name}:${filled.at(-1)!.decks.join('')}`,
+     `タマ:0,ピルルク:p,${UNSET_FOLDER}:u`, '🔴空のフォルダの並び／既存フォルダの中身が違う');
   // 🔴**センターに置けるルリグのタイプが全部載っている**＝新しいパックで増えたらここで止まる（並び順の位置はユーザーに確認して足す）。
   const types = new Set<string>();
   for (const c of cardMap.values()) {

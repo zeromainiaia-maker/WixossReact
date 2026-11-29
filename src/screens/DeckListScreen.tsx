@@ -15,7 +15,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { CardData, Deck } from '../types';
-import { applyFolderReorder, deckKindOf, folderLrigTypeCards, folderThumbnailOf, groupDecksByFolder, groupDecksByFormat, DECK_KIND_JA, type DeckKind } from '../utils/deckFolders';
+import { applyFolderReorder, deckKindOf, folderLrigTypeCards, folderThumbnailOf, groupDecksByFolder, groupDecksByFormat, withEmptyLrigFolders, DECK_KIND_JA, type DeckKind } from '../utils/deckFolders';
 import { effectiveDeckFormat } from '../utils/deckFormat';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
@@ -113,10 +113,11 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
   //   🆕2026-11-29＝フォーマット（ディーバ／レガシー／オールスター）はフォルダの**中**で分ける（旧＝フォルダの外の枠）。
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
   const formatOf = (d: Deck) => effectiveDeckFormat(d, cardMap, variantNumIndex);
-  const folders = useMemo(
-    () => groupDecksByFolder(localDecks.filter(d => deckKindOf(d) === kind), cardMap),
-    [localDecks, kind, cardMap],
-  );
+  const folders = useMemo(() => {
+    const grouped = groupDecksByFolder(localDecks.filter(d => deckKindOf(d) === kind), cardMap);
+    // 🆕2026-11-29＝CPU デッキはまだデッキの無いルリグのフォルダも空で並べる（ユーザー要望）。
+    return kind === 'cpu' ? withEmptyLrigFolders(grouped) : grouped;
+  }, [localDecks, kind, cardMap]);
   const current = folders.find(f => f.name === openFolder) ?? null;
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
@@ -213,6 +214,11 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
               onSelect={cardNum => { onSetFolderThumbnail(kind, current.name, cardNum); setShowFolderThumb(false); }}
               onClose={() => setShowFolderThumb(false)}
             />
+          )}
+          {current.decks.length === 0 && (
+            <p data-testid="folder-empty" style={{ color: '#666', textAlign: 'center', marginTop: 40, fontSize: 13 }}>
+              このルリグのデッキはまだありません。「＋ {isCpuKind ? 'CPUデッキを作成' : '新規作成'}」で作り、デッキ編成の「ルリグ」タブでセンターにこのルリグを指定すると、ここに入ります。
+            </p>
           )}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
             <DeckFormatGroups decks={current.decks} formatOf={formatOf} accent={accent} renderGroup={(_, groupDecks) => (

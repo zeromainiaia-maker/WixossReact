@@ -69,6 +69,17 @@ export function groupDecksByFolder<T extends Pick<Deck, 'centerLrig'>>(
 }
 
 /**
+ * 🆕**まだデッキの無いルリグのフォルダも空で足す**（2026-11-29 ユーザー要望＝「CPUデッキでまだ作ってないルリグのフォルダも作っておいて」）。
+ * 足すのは `DECK_FOLDER_ORDER` に載っているルリグタイプ（「未設定」は除く）。並びは `compareDeckFolders`。
+ * ⚠デッキ一覧の CPU デッキだけで使う＝対戦のデッキ選択に空のフォルダは出さない。
+ */
+export function withEmptyLrigFolders<T>(folders: DeckFolder<T>[]): DeckFolder<T>[] {
+  const have = new Set(folders.map(f => f.name));
+  const empty = DECK_FOLDER_ORDER.filter(n => n !== UNSET_FOLDER && !have.has(n)).map(name => ({ name, decks: [] as T[] }));
+  return [...folders, ...empty].sort((a, b) => compareDeckFolders(a.name, b.name));
+}
+
+/**
  * 🆕**フォルダの並び**（2026-11-29 ユーザー指定）＝`DECK_FOLDER_ORDER` の順 → 載っていないフォルダは五十音順 → 「未設定」は最後。
  */
 export function compareDeckFolders(a: string, b: string): number {
