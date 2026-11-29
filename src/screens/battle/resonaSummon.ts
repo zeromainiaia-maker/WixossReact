@@ -1,6 +1,7 @@
 import { getCardNum } from '../../engine/effectExecutor';
 import { matchesFilter } from '../../engine/execUtils';
 import { cheerCardOf } from '../../engine/cheerZoneView';
+import { pairedFaceBlocksSummon } from '../../engine/resonaZone';
 import type { CardData, PlayerState } from '../../types';
 import type { AppearanceCondition, AppearanceSourceZone, EffectCost, TargetFilter } from '../../types/effects';
 
@@ -235,6 +236,7 @@ export function getResonaSummonCandidate(
 ): ResonaSummonCandidate | null {
   const card = cardMap.get(getCardNum(cardNum));
   if (card?.Type !== 'レゾナ') return null;
+  if (pairedFaceBlocksSummon(state, cardNum)) return null;   // 両面レゾナのもう片方が出ている
   const appearance = effectsMap.get(card.CardNum)?.find(e => e.appearanceCondition)?.appearanceCondition;
   const payment = appearancePayment(appearance);
   if (!appearance || !appearance.timings.includes(timing) || !payment || !canPayResonaAppearance(state, appearance, cardMap)) return null;

@@ -115,7 +115,7 @@ import { buildRearrangeSigniArrangement } from '../src/screens/battle/rearrangeS
 import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit } from '../src/screens/battle/effectInteractionSelection';
 import { BUG_TAGS, REPORT_LOG_TAIL, buildBugReport, stackLenOf } from '../src/screens/battle/bugReport';
 import { battleOutcome, battleOutcomeLabel, lancerCrushTriggers } from '../src/screens/battle/battleOutcome';
-import { enforceResonaZoneRule, resonaLeaveDestination } from '../src/engine/resonaZone';
+import { enforceResonaZoneRule, resonaLeaveDestination, pairedFaceBlocksSummon } from '../src/engine/resonaZone';
 import { getLrigAttackCrashState } from '../src/screens/battle/lrigCrash';
 import { REFRESH_TURN_END_COUNT, refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../src/screens/battle/refreshTurnEnd';
 import { isLingeringKey, leavesOf, updateLingeringNotes } from '../src/screens/battle/lingeringEffects';
@@ -34274,7 +34274,8 @@ test('SPELL_CUTIN Resona: only the three payable icon Resona surface in the pend
       ['WX14-006B', '\u904a\u5177'],
     ] as const;
     const state = mkState({});
-    state.lrig_deck = targets.map(([id]) => id);
+    // 🆕2026-11-30＝両面レゾナは表もルリグデッキにあるとき（＝表が場に出ていないとき）だけ裏を出せる＝表も入れておく。
+    state.lrig_deck = targets.flatMap(([id]) => [id.replace(/B$/, 'A'), id]);
     state.hand = targets.flatMap(([, story]) => [
       findCard(c => c.Type === '\u30b7\u30b0\u30cb' && c.CardClass?.includes(story)),
       findCard(c => c.Type === '\u30b7\u30b0\u30cb' && c.CardClass?.includes(story)),
@@ -93724,7 +93725,7 @@ test('§5.6 C-13 レゾナのカットインを CPU が使う（出す先・支�
 
   const pickC13 = (o: { budget?: typeof budgetC13 | null; hand?: string[] } = {}) => {
     const cpu = {
-      ...mkState({ lrig: [LRIG_C13] }), lrig_deck: [RESONA], energy: fill(8),
+      ...mkState({ lrig: [LRIG_C13] }), lrig_deck: [RESONA.replace(/B$/, 'A'), RESONA], energy: fill(8),   // 表もルリグデッキに（2026-11-30 両面レゾナ）
       hand: o.hand ?? [uchu[0], uchu[1], ...fill(3)],
     } as PlayerState;
     const human = mkState({});
@@ -96085,7 +96086,8 @@ test('出所の無い「場に出す」（＝デッキの一番上）を原文�
   ok(r4.done && r4.ownerState.field.signi.some(z => z?.includes('WXDi-P13-004A#1')), '🔴ピース自身が場に出ない');
   eq(r4.ownerState.card_identity_overrides?.['WXDi-P13-004A#1'], 'WXDi-P13-004B', '裏面として扱われない');
   ok(!r4.ownerState.lrig_trash.includes('WXDi-P13-004A#1'), '🔴ルリグトラッシュにも残っている（二重存在）');
-  ok((r4.ownerState.pending_exile_nums ?? []).includes('WXDi-P13-004A#1'), '場を離れたら除外する印が付かない');
+  // 🆕2026-11-30＝「場を離れる場合だけ」の印（`exile_on_leave_nums`）＝ターン終了では除外しない（`pending_exile_nums` は別の印）。
+  ok((r4.ownerState.exile_on_leave_nums ?? []).includes('WXDi-P13-004A#1'), '場を離れたら除外する印が付かない');
   // ③ PR-474-E1＝ライフの一番上がスペルなら場に出さず「使う」を問う／シグニならそのシグニを出す
   const eL = (effectsMap.get('PR-474') ?? [])[0];
   const spell = findCard(c => c.Type === 'スペル');
@@ -97056,6 +97058,46 @@ test('2026-11-30 両面レゾナ：表と裏をまとめて入れ、2枚で10枠
   ok(/const pairedNum = pairedFaceOf\(card\.CardNum\);[\s\S]{0,300}lrigDeck: \[\.\.\.current\.lrigDeck, \.\.\.lrigNums\]/.test(src), '🔴addCard が組の両方を入れていない');
   ok(/pairedFaceOf\(cardNum\)[\s\S]{0,200}next\.splice\(pairedIdx, 1\)/.test(src), '🔴removeCard が組のもう片方を外していない');
 });
+
+// 🆕2026-11-30＝両面カードの対戦中の挙動（ユーザー依頼「裏表のカードで、使用したときなどにおかしなことが起きないか」）。
+//   ①両面レゾナは1枚のカード＝もう片方の面が場に出ていればこの面は出せない（出現条件・効果のどちらで出す道でも）。
+//   ②《UNKNOWN》の「この方法で場に出た《UNKNOWN-CODE-RU-》が場を離れる場合、代わりに除外」＝ターン終了では除外しない。
+test('2026-11-30 両面カード（対戦）：両面レゾナは同時に場に出ない／UNKNOWN はターン終了で除外されない', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const uchu = [...m.values()].filter(c => c.Type === 'シグニ' && /宇宙/.test(c.CardClass ?? '')).slice(0, 4).map((c, i) => `${c.CardNum}#u${i}`);
+  ok(uchu.length === 4, '前提＝＜宇宙＞のシグニ4枚');
+  const st = (signi: (string | null)[], lrigDeck: string[]) => ({ ...mkState({ signi }), lrig_deck: lrigDeck, hand: uchu } as PlayerState);
+  // 対照＝表も裏もルリグデッキにあれば、裏はスペルカットインで出せる（支払いは足りている）。
+  ok(getSpellCutinResonaCandidates(st([null, null, null], ['WX13-005A#1', 'WX13-005B#1']), m, effectsMap).some(c => c.cardNum === 'WX13-005B#1'), '前提崩れ＝表裏ともルリグデッキでも裏が候補に出ない');
+  ok(!getSpellCutinResonaCandidates(st(['WX13-005A#1', null, null], ['WX13-005B#1']), m, effectsMap).some(c => c.cardNum === 'WX13-005B#1'), '🔴表が場にいるのに裏をカットインで出せる');
+  ok(!getMainSingleZoneResonaCandidate('WX13-005A#1', st(['WX13-005B#1', null, null], ['WX13-005A#1']), m, effectsMap), '🔴裏が場にいるのに表をメインで出せる');
+  eq(pairedFaceBlocksSummon(st(['PR-470B#1', null, null], ['PR-470A#1']), 'PR-470A#1'), true, '🔴紗倉ひびきが場にいるのにタマを出せる');
+  eq(pairedFaceBlocksSummon(st([null, null, null], ['WX13-007#1']), 'WX13-007#1'), false, '両面でないレゾナは止めない');
+  // 効果で表と裏を一緒に選んだ（WX13-007「＜宇宙＞のレゾナを好きな枚数」）→ 2枚目は出ない。
+  const ctxP = mkCtx({ signi: ['WD01-016#z1', null, 'WD01-016#z2'] }, {}, 'WX13-007#1');
+  ctxP.ownerState = { ...ctxP.ownerState, lrig_deck: ['WX13-005A#1', 'WX13-005B#1'] } as PlayerState;
+  const rp = executeAction({ type: 'STUB', id: 'INTERNAL_PLACE_SUMMONED_RESONAS', value: JSON.stringify(['WX13-005A#1', 'WX13-005B#1']) } as unknown as EffectAction, ctxP);
+  eq(rp.ownerState.field.signi[1]?.at(-1), 'WX13-005A#1', '前提崩れ＝表が置かれない');
+  ok(rp.ownerState.lrig_deck.includes('WX13-005B#1') && !rp.ownerState.field.signi.some(s => s?.includes('WX13-005B#1')), '🔴表と裏を同時に場に出した');
+  const srld = executeAction({ type: 'STUB', id: 'SUMMON_RESONA_FROM_LRIG_DECK', resonaSummon: { count: 'ALL', upTo: true, filter: { story: '宇宙' } } } as unknown as EffectAction,
+    { ...ctxP, ownerState: { ...ctxP.ownerState, field: { ...ctxP.ownerState.field, signi: [['WX13-005A#1'], null, null] }, lrig_deck: ['WX13-005B#1'] } as PlayerState });
+  ok(!JSON.stringify(srld.pending ?? srld.ownerState.field.signi).includes('WX13-005B#1'), '🔴表が場にいるのに効果の候補に裏が出る');
+  // ② UNKNOWN：使う → ターン終了でも場に残る → 場を離れたら除外。
+  const src = 'WXDi-P13-004A#9';
+  const ctxU = mkCtx({}, {}, src);
+  ctxU.ownerState = { ...ctxU.ownerState, lrig_trash: [src] } as PlayerState;
+  const used = executeAction(effectsMap.get('WXDi-P13-004A')![0].action, ctxU).ownerState;
+  ok(used.field.signi.some(s => s?.includes(src)), '前提崩れ＝UNKNOWN-CODE-RU- が場に出ない');
+  const ended = resolveTurnEndStepOne(used, m).state;
+  ok(ended.field.signi.some(s => s?.includes(src)) && !(ended.excluded ?? []).includes(src), '🔴UNKNOWN-CODE-RU- がターン終了時に場から除外された（原文は場を離れる場合だけ）');
+  const bounced = { ...removeFromField(src, ended), hand: [...ended.hand, src] } as PlayerState;
+  const after = resolvePendingExiles(bounced);
+  ok((after.excluded ?? []).includes(src) && !after.hand.includes(src), '🔴場を離れたのに除外されない');
+  eq(after.exile_on_leave_nums, undefined, '除外したら印を消す');
+  // 対照＝「ターン終了時に、または場を離れる場合に除外」（pending_exile_nums）はターン終了で除外する。
+  const tEnd = resolveTurnEndStepOne({ ...mkState({ signi: ['WX21-Re06#1', null, null] }), pending_exile_nums: ['WX21-Re06#1'] } as PlayerState, m).state;
+  ok((tEnd.excluded ?? []).includes('WX21-Re06#1'), '🔴「ターン終了時に除外」のほうまで残した');
+}));
 
 if (listMode) {
   listedNames.forEach(n => console.log(n));

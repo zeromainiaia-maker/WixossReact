@@ -414,6 +414,12 @@ export interface PlayerState {
   facedown_revealed_just?: string[];
   /** 場に出た後、ターン終了時または場を離れた直後に除外するカードの instance id。 */
   pending_exile_nums?: string[];
+  /**
+   * 🆕2026-11-30＝**場を離れる場合だけ**除外するカードの instance id（ターン終了では除外しない・ターンを越えて残る）。
+   * 「この方法で場に出た《X》が場を離れる場合、代わりにゲームから除外される」（`WXDi-P13-004A`）。
+   * ⚠`pending_exile_nums` は「ターン終了時に、**または**場を離れる場合」＝別の印。
+   */
+  exile_on_leave_nums?: string[];
   refresh_count_this_turn?: number; // このターン中にこのプレイヤーが行ったリフレッシュ回数（ターン開始時にリセット。ターンプレイヤーが2回目でターン終了）
   game_actions_done?: string[]; // ゲーム通じて使用済みのアクション（once_per_game追跡、ターンリセット対象外）
   last_activated_discard_count?: number; // 直前【起】コスト支払いで捨てた合計枚数（手札+エナ）。ACTIVATED_DISCARD_COUNT_GTE条件用

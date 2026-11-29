@@ -1,5 +1,20 @@
 import type { CardData, PlayerState } from '../types';
 import type { CardEffect, StubAction } from '../types/effects';
+import { pairedFaceOf } from '../utils/deckBuildLimits';
+
+/**
+ * 🆕2026-11-30＝**両面レゾナ**（`WX13-005`／`WX13-006`／`WX14-006`／`PR-470`＝表と裏が1枚のカード）は、
+ * **もう片方の面がルリグデッキに無い（＝場などに出ている）なら、この面は出せない**。
+ * 🔴旧＝表と裏を別々のカードとして扱っていた＝表が場にいても裏をスペルカットインで出せ、
+ *   WX13-007 の「＜宇宙＞のレゾナを好きな枚数」では表と裏を同時に出せた（1枚のカードが場に2体）。
+ * ⚠出現条件で出す道（`resonaSummon.ts`）と効果で出す道（`SUMMON_RESONA_FROM_LRIG_DECK`）の両方がこれを通る。
+ * ⚠`PR-470A` の「このシグニをルリグデッキに戻し、《紗倉ひびき》を場に出す」は表を戻してから裏を出す＝通る。
+ */
+export function pairedFaceBlocksSummon(state: PlayerState, cardNum: string): boolean {
+  const partner = pairedFaceOf(cardNum.split('#')[0]);
+  if (!partner) return false;
+  return !(state.lrig_deck ?? []).some(n => n.split('#')[0] === partner);
+}
 
 /**
  * レゾナが**シグニゾーンを離れるときの行き先**（§5.6 `C-9`・台帳 [RULES.md](../../docs/RULES.md) `R-45`）。

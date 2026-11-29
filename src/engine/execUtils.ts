@@ -4363,10 +4363,15 @@ export function removeAllFieldSigni(state: PlayerState): { state: PlayerState; t
 /** 遅延除外マークを、場を離れた直後またはターン終了時に専用ゾーンへ移す。 */
 export function resolvePendingExiles(state: PlayerState, forceTurnEnd = false): PlayerState {
   const pending = state.pending_exile_nums ?? [];
-  if (pending.length === 0) return state;
+  // 🆕2026-11-30＝「場を離れる場合だけ」の印（`exile_on_leave_nums`）＝**ターン終了でも場に居れば残す**。
+  const onLeave = state.exile_on_leave_nums ?? [];
+  if (pending.length === 0 && onLeave.length === 0) return state;
   let next = state;
   const remaining: string[] = [];
-  for (const num of pending) {
+  const remainingOnLeave = onLeave.filter(num => fieldSigniStacks(state).some(stack => stack?.includes(num)));
+  // 場を離れた分だけ除外へ（場に居る分は上で残した＝ここには来ない）。
+  const leftOnLeave = onLeave.filter(num => !remainingOnLeave.includes(num) && !pending.includes(num));
+  for (const num of [...pending, ...leftOnLeave]) {
     const onField = fieldSigniStacks(next).some(stack => stack?.includes(num));
     if (onField && !forceTurnEnd) { remaining.push(num); continue; }
     if (onField) {
@@ -4384,7 +4389,11 @@ export function resolvePendingExiles(state: PlayerState, forceTurnEnd = false): 
     }
     next = { ...next, excluded: [...(next.excluded ?? []), num] };
   }
-  return { ...next, pending_exile_nums: remaining.length ? remaining : undefined };
+  return {
+    ...next,
+    pending_exile_nums: remaining.length ? remaining : undefined,
+    exile_on_leave_nums: remainingOnLeave.length ? remainingOnLeave : undefined,
+  };
 }
 
 // SELECT_TARGET ヘルパー：候補数によって自動実行か要インタラクションかを決める

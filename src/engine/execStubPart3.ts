@@ -19,6 +19,7 @@ import {
 } from './execUtils';
 import { collectMultiAcceLimits } from './effectEngine';
 import { negateCoinAbility } from './coinAbilityNegation';
+import { pairedFaceBlocksSummon } from './resonaZone';
 import { applyDeployCountLimit } from '../screens/battle/deployCountLimit';
 import { acceCardsAt, cloneAcceSlots, countAcce, findAcceZone } from '../utils/acce';
 
@@ -3294,6 +3295,7 @@ export function execStubPart3(
     const candsSRLD = (ctx.ownerState.lrig_deck ?? []).filter(cn => {
       const c = ctx.cardMap.get(getCardNum(cn));
       if (!c || c.Type !== 'レゾナ') return false;
+      if (pairedFaceBlocksSummon(ctx.ownerState, cn)) return false;   // 両面レゾナのもう片方が出ている
       return !specSRLD?.filter || matchesFilter(c, specSRLD.filter);
     });
     if (candsSRLD.length === 0) return done(addLog(ctx, 'ルリグデッキに条件を満たすレゾナなし'));
@@ -3333,6 +3335,14 @@ export function execStubPart3(
     if (queueIPSR.length === 0) return done(ctx);
     const headIPSR = queueIPSR[0];
     const restIPSR = queueIPSR.slice(1);
+    // 🆕2026-11-30＝両面レゾナの表と裏を一緒に選んだ場合、先に置いた面のもう片方は出さない（1枚のカード）。
+    if (pairedFaceBlocksSummon(ctx.ownerState, headIPSR)) {
+      const skipIPSR = addLog(ctx, `${ctx.cardMap.get(getCardNum(headIPSR))?.CardName ?? headIPSR}はもう片方の面が場に出ているので出せない`);
+      return restIPSR.length > 0
+        ? exec(({ type: 'STUB', id: 'INTERNAL_PLACE_SUMMONED_RESONAS', value: JSON.stringify(restIPSR),
+            ...(stub.suppressOnPlay ? { suppressOnPlay: true } : {}) } as StubAction) as EffectAction, skipIPSR)
+        : done(skipIPSR);
+    }
     const emptyIdxIPSR = ctx.ownerState.field.signi
       .map((z, zi) => ({ i: zi, empty: !z || z.length === 0 })).filter(x => x.empty);
     if (emptyIdxIPSR.length === 0) return done(addLog(ctx, '空きシグニゾーンなし（残りのレゾナは出せない）'));
@@ -5805,9 +5815,11 @@ export function execStubPart3(
     const placedMPDE = (ctx.lastProcessedCards ?? [])
       .filter(n => fieldSigniStacks(ctx.ownerState).some(stack => stack?.includes(n)));
     if (placedMPDE.length === 0) return done(addLog(ctx, '遅延除外マーク対象なし（場に出たカードがない）'));
+    // 🔴2026-11-30＝旧は `pending_exile_nums`（「ターン終了時に、**または**場を離れる場合に除外」＝`WX21-Re06` 等の印）へ
+    //   書いていた＝**場に出したターンの終了時に、場に居るまま除外された**。原文は「場を離れる場合」だけ＝別の印へ書く。
     return done(addLog({ ...ctx, ownerState: {
       ...ctx.ownerState,
-      pending_exile_nums: [...new Set([...(ctx.ownerState.pending_exile_nums ?? []), ...placedMPDE])],
+      exile_on_leave_nums: [...new Set([...(ctx.ownerState.exile_on_leave_nums ?? []), ...placedMPDE])],
     } }, `${placedMPDE.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・')}を遅延除外対象に登録`));
   }
 
