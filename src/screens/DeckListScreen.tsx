@@ -15,7 +15,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { CardData, Deck } from '../types';
-import { applyFolderReorder, deckKindOf, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, DECK_KIND_JA, type DeckKind } from '../utils/deckFolders';
+import { applyFolderReorder, deckKindOf, folderLrigTypeCards, folderThumbnailOf, groupDecksByFolder, groupDecksByFormat, DECK_KIND_JA, type DeckKind } from '../utils/deckFolders';
 import { effectiveDeckFormat } from '../utils/deckFormat';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
@@ -108,6 +108,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
   const isCpuKind = kind === 'cpu';
   const accent = isCpuKind ? '#28a745' : '#007bff';
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c] as const)), [cards]);
+  const variantMap = useMemo(() => new Map(variantCards.map(c => [c.CardNum, c] as const)), [variantCards]);
   // 🆕2026-09-17＝タブの種類で絞り、センタールリグのルリグタイプ別フォルダにまとめる（`utils/deckFolders.ts`）。
   //   🆕2026-11-29＝フォーマット（ディーバ／レガシー／オールスター）はフォルダの**中**で分ける（旧＝フォルダの外の枠）。
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
@@ -197,7 +198,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
         </p>
       ) : !current ? (
         <DeckFolderGrid folders={folders} cardMap={cardMap} accent={accent} onOpen={name => onChangeView(kind, name)} formatOf={formatOf}
-          thumbnailOf={name => folderThumbnails[folderThumbKey(kind, name)]} />
+          variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, kind, name)} />
       ) : (
         <>
           <DeckFolderHeader name={current.name} count={current.decks.length} accent={accent}
@@ -206,8 +207,8 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
           {showFolderThumb && (
             <CardThumbnailPicker
               title={`フォルダ「${current.name}」のサムネイルを選択`}
-              cards={folderThumbnailCandidates(current, cardMap)}
-              selectedCardNum={folderThumbnails[folderThumbKey(kind, current.name)]}
+              cards={folderLrigTypeCards(current, cards, variantCards, cardMap)}
+              selectedCardNum={folderThumbnailOf(folderThumbnails, kind, current.name)}
               testIdPrefix="folder-thumb-"
               onSelect={cardNum => { onSetFolderThumbnail(kind, current.name, cardNum); setShowFolderThumb(false); }}
               onClose={() => setShowFolderThumb(false)}

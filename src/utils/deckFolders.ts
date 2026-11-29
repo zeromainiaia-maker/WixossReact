@@ -2,6 +2,7 @@ import type { CardData, Deck } from '../types';
 import { randomInt } from '../engine/rng';
 import { DECK_FORMATS, type DeckFormat } from './deckFormat';
 import { DECK_FOLDER_ORDER } from './deckFolderOrder';
+import { DEFAULT_FOLDER_THUMBNAILS } from './deckFolderThumbnails';
 
 /**
  * 🆕**デッキのフォルダ分け（センタールリグのルリグタイプ別）とデッキの種類**（2026-09-17 ユーザー決定）。
@@ -125,10 +126,48 @@ export function folderFaceCard(
   folder: DeckFolder<Pick<Deck, 'centerLrig' | 'thumbnailCardNum'>>,
   cardMap: Map<string, CardData>,
   thumbnailCardNum?: string | null,
+  /** 🆕サムネイルに別絵柄（`_Variants.csv`）を選んだとき用の引き先。 */
+  variantMap?: Map<string, CardData>,
 ): CardData | undefined {
-  const chosen = thumbnailCardNum ? cardMap.get(thumbnailCardNum) : undefined;
+  const chosen = thumbnailCardNum ? cardMap.get(thumbnailCardNum) ?? variantMap?.get(thumbnailCardNum) : undefined;
   if (chosen) return chosen;
   return folder.decks.map(d => cardMap.get(d.centerLrig ?? '') ?? cardMap.get(d.thumbnailCardNum ?? '')).find(Boolean);
+}
+
+/**
+ * 🆕**フォルダの表紙に使うカード番号**（2026-11-29）＝各自の設定 → 全員共通の初期値（`DEFAULT_FOLDER_THUMBNAILS`）。
+ * どちらも無ければ undefined（`folderFaceCard` が先頭デッキのセンタールリグにする）。
+ */
+export function folderThumbnailOf(thumbnails: Record<string, string>, kind: DeckKind, folderName: string): string | undefined {
+  return thumbnails[folderThumbKey(kind, folderName)] ?? DEFAULT_FOLDER_THUMBNAILS[folderName];
+}
+
+/**
+ * 🆕**フォルダのサムネイル候補＝そのルリグタイプのルリグ・アシストルリグ全部**（2026-11-29 ユーザー要望）。
+ * 同じカード名の別絵柄（`_Variants.csv`）も本体の直後に並べる。複合タイプのフォルダ（`A/B`）はどちらかのタイプを持つカード。
+ * ルリグタイプで引けないフォルダ（「未設定」など）は、従来どおりフォルダのデッキに入っているカード。
+ */
+export function folderLrigTypeCards(
+  folder: DeckFolder<Pick<Deck, 'mainDeck' | 'lrigDeck'>>,
+  cards: CardData[],
+  variantCards: CardData[],
+  cardMap: Map<string, CardData>,
+): CardData[] {
+  const want = new Set(folder.name.split('/'));
+  const byName = new Map<string, CardData[]>();
+  for (const v of variantCards) byName.set(v.CardName, [...(byName.get(v.CardName) ?? []), v]);
+  const out: CardData[] = [];
+  const seen = new Set<string>();
+  for (const c of cards) {
+    if (c.Type !== 'ルリグ' && c.Type !== 'アシストルリグ') continue;
+    if (!(c.CardClass ?? '').split(/[/／]/).some(t => want.has(t.trim()))) continue;
+    for (const x of [c, ...(byName.get(c.CardName) ?? [])]) {
+      if (seen.has(x.CardNum)) continue;
+      seen.add(x.CardNum);
+      out.push(x);
+    }
+  }
+  return out.length > 0 ? out : folderThumbnailCandidates(folder, cardMap);
 }
 
 /** フォルダのサムネイル候補＝そのフォルダのデッキに入っているカード（重複なし・デッキ順）。 */

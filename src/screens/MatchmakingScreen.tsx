@@ -4,7 +4,7 @@ import { supabase } from '../supabaseClient';
 import type { User } from '@supabase/supabase-js';
 import type { CardData, Deck, Room } from '../types';
 import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
-import { deckKindOf, folderThumbKey, groupDecksByFolder } from '../utils/deckFolders';
+import { deckKindOf, folderThumbnailOf, groupDecksByFolder } from '../utils/deckFolders';
 import { effectiveDeckFormat } from '../utils/deckFormat';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
 import { buildVariantNumIndex } from '../utils/cardSearch';
@@ -51,6 +51,7 @@ const wrap: React.CSSProperties = {
 export default function MatchmakingScreen({ user, decks, cards, variantCards = [], folderThumbnails, onBattleStart, onBack }: Props) {
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c])), [cards]);
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
+  const variantMap = useMemo(() => new Map(variantCards.map(c => [c.CardNum, c] as const)), [variantCards]);
 
   // メインデッキ40枚 かつ「最初に場に出すルリグ」の指定が対戦に出せる形のデッキのみ表示
   // （2026-09-17＝対戦開始時のルリグ選択を廃止し、デッキ編成で指定する＝`utils/deckLrigSetup.ts`）
@@ -232,7 +233,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
             if (!open) {
               const selectedName = playerFolders.find(f => f.decks.some(d => d.id === selectedDeckId))?.name ?? null;
               return <DeckFolderGrid folders={playerFolders} cardMap={cardMap} accent="#007bff" onOpen={setPlayerOpenFolder} formatOf={deckFormatOf}
-                thumbnailOf={name => folderThumbnails[folderThumbKey('player', name)]} selectedName={selectedName} />;
+                variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, 'player', name)} selectedName={selectedName} />;
             }
             return (
               <>
@@ -302,7 +303,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
           <h2 style={{ color: '#fff', margin: '0 0 8px' }}>CPUの使用デッキを選択</h2>
           <CpuDeckPickerTabs picker={cpuPicker} />
         </div>
-        <CpuDeckPickerBody picker={cpuPicker} cardMap={cardMap} folderThumbnails={folderThumbnails} myUserId={user.id} />
+        <CpuDeckPickerBody picker={cpuPicker} cardMap={cardMap} variantMap={variantMap} folderThumbnails={folderThumbnails} myUserId={user.id} />
         {error && <p style={{ color: '#ff4444', margin: '0 16px' }}>{error}</p>}
         {/* 🆕ランダムは「何から引くか」を押す前に読めるようにする（デッキ名は出さない＝引く楽しみを消さない）。 */}
         {cpuPicker.mode === 'random' && cpuPicker.summary && (

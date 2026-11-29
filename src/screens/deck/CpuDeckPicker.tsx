@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CardData, Deck } from '../../types';
-import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderThumbKey, groupDecksByFolder, pickRandomDeck, withAllLrigFolder } from '../../utils/deckFolders';
+import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderThumbnailOf, groupDecksByFolder, pickRandomDeck, withAllLrigFolder } from '../../utils/deckFolders';
 import { DECK_FORMATS, DECK_FORMAT_JA, effectiveDeckFormat, type DeckFormat } from '../../utils/deckFormat';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups } from './DeckFolderGrid';
 
@@ -111,7 +111,9 @@ export function CpuDeckPickerTabs({ picker, accent = '#28a745' }: { picker: CpuD
 }
 
 /** 本体（スクロール領域の中身）。 */
-export function CpuDeckPickerBody({ picker, cardMap, folderThumbnails, myUserId, accent = '#28a745' }: {
+export function CpuDeckPickerBody({ picker, cardMap, variantMap, folderThumbnails, myUserId, accent = '#28a745' }: {
+  /** 🆕サムネイルに別絵柄を選んだとき用の引き先。 */
+  variantMap?: Map<string, CardData>;
   picker: CpuDeckPickerState;
   cardMap: Map<string, CardData>;
   folderThumbnails: Record<string, string>;
@@ -154,12 +156,12 @@ export function CpuDeckPickerBody({ picker, cardMap, folderThumbnails, myUserId,
             <p style={{ color: '#888', fontSize: 13 }}>このフォーマットの CPU デッキがありません。</p>
           ) : (
             <DeckFolderGrid folders={p.randomFolders} cardMap={cardMap} accent={accent} onOpen={p.setRandomFolder} selectedName={p.randomFolder}
-              thumbnailOf={name => folderThumbnails[folderThumbKey('cpu', name)]} />
+              variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, 'cpu', name)} />
           )}
         </>
       ) : !cpuOpen ? (
         <DeckFolderGrid folders={p.cpuFolders} cardMap={cardMap} accent={accent} onOpen={p.setOpenFolder} formatOf={p.formatOf}
-          thumbnailOf={name => folderThumbnails[folderThumbKey('cpu', name)]} selectedName={selectedName} />
+          variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, 'cpu', name)} selectedName={selectedName} />
       ) : (
         <>
           <DeckFolderHeader name={cpuOpen.name} count={cpuOpen.decks.length} accent={accent} onBack={() => p.setOpenFolder(null)} />

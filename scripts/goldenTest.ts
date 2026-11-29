@@ -224,8 +224,9 @@ import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReas
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, outOfFormatCardNums } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
-import { applyFolderReorder, compareDeckFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
+import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER } from '../src/utils/deckFolderOrder';
+import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
 import { deckFromRow } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS } from '../src/utils/mergedCardNums';
 import { listAssistGrowCandidates } from '../src/screens/battle/assistGrow';
@@ -87853,6 +87854,30 @@ test('デッキ編成のルリグ指定：センター必須・アシストは�
   eq(resolveDeckLrigSetup(lrigDeck, {}, cardMap), null, '未設定のデッキを置いた');
   eq(JSON.stringify(lrigRolesOfRow({ center_lrig: PIRULUK0, assist_lrig_l: null })), JSON.stringify({ centerLrig: PIRULUK0, assistLrigL: null, assistLrigR: null }), 'DB 行の読み替えが違う');
 }));
+
+test('2026-11-29 デッキフォルダのサムネイル：候補はそのルリグタイプのルリグ全部（別絵柄も）／表紙は各自の設定 → 全員の初期値', () => {
+  const mk = (CardNum: string, o: Partial<CardData>) => ({ CardNum, CardName: CardNum, ImgURL: '', Type: 'ルリグ', CardClass: 'タマ', Color: '白', Level: '0',
+    GrowCost: '-', Cost: '-', Limit: '-', Power: '-', Restriction: '-', Team: '-', Timing: '-', Guard: '0', Coin: '-', Story: '-', LifeBurst: '0',
+    EffectText: '', BurstText: '', effects: [], ...o }) as CardData;
+  const cards = [
+    mk('T0', { CardName: 'タマ0' }), mk('S1', { Type: 'シグニ', CardClass: 'タマ' }), mk('P0', { CardClass: 'ピルルク' }),
+    mk('TA', { Type: 'アシストルリグ', CardName: 'タマA' }), mk('X0', { CardClass: 'タマ/ピルルク', CardName: 'X' }),
+  ];
+  const variants = [mk('T0-P', { CardName: 'タマ0' })];
+  const folder = { name: 'タマ', decks: [{ mainDeck: ['S1'], lrigDeck: ['T0'] }] };
+  const cm = new Map(cards.map(c => [c.CardNum, c] as const));
+  eq(folderLrigTypeCards(folder, cards, variants, cm).map(c => c.CardNum).join(','), 'T0,T0-P,TA,X0',
+     '🔴候補が「そのルリグタイプのルリグ・アシストルリグ（別絵柄は本体の直後・複合タイプも）」になっていない');
+  eq(folderLrigTypeCards({ name: '未設定', decks: folder.decks }, cards, variants, cm).map(c => c.CardNum).join(','), 'T0,S1',
+     'ルリグタイプで引けないフォルダは従来どおりデッキのカード');
+  const someDefault = Object.keys(DEFAULT_FOLDER_THUMBNAILS)[0];
+  eq(folderThumbnailOf({ 'player|タマ': 'T0-P' }, 'player', 'タマ'), 'T0-P', '🔴各自の設定が初期値より優先されない');
+  if (someDefault) eq(folderThumbnailOf({}, 'cpu', someDefault), DEFAULT_FOLDER_THUMBNAILS[someDefault], '🔴設定が無いときに全員の初期値を使わない');
+  const variantCardNums = new Set(fs.readFileSync(variantsCsvPath(), 'utf-8').split('\n').map(l => l.split(',')[0].trim()));
+  for (const [name, num] of Object.entries(DEFAULT_FOLDER_THUMBNAILS)) {
+    ok(cardMap.has(num) || variantCardNums.has(num), `🔴初期値のカード番号 ${num}（${name}）が見つからない`);
+  }
+});
 
 test('2026-11-29 デッキフォルダの並び順（ユーザー指定・全員に同じ順）', () => {
   const sorted = ['ウムル', UNSET_FOLDER, 'ピルルク', '__新しいタイプ__', 'タマ', 'ヴィオラ'].sort(compareDeckFolders);

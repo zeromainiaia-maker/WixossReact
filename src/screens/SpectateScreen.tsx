@@ -103,6 +103,7 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
   onBack: () => void;
 }) {
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c] as const)), [cards]);
+  const variantMap = useMemo(() => new Map((variantCards ?? []).map(c => [c.CardNum, c] as const)), [variantCards]);
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
   // CPU デッキは公開分も並ぶ（`MatchmakingScreen` と同じ引き方）＝自分のデッキと id で合わせる。
   const [fetchedCpuDecks, setFetchedCpuDecks] = useState<Deck[]>([]);
@@ -266,7 +267,7 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
           </h2>
           <CpuDeckPickerTabs picker={picker} />
         </div>
-        <CpuDeckPickerBody picker={picker} cardMap={cardMap} folderThumbnails={folderThumbnails} myUserId={myUserId} />
+        <CpuDeckPickerBody picker={picker} cardMap={cardMap} variantMap={variantMap} folderThumbnails={folderThumbnails} myUserId={myUserId} />
         {picker.summary && (
           <p data-testid="spectate-pick-summary" style={{ margin: '0 16px', fontSize: 12, color: '#4ade80' }}>{picker.summary}</p>
         )}

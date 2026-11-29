@@ -6,8 +6,10 @@ import { DECK_FORMAT_JA, type DeckFormat } from '../../utils/deckFormat';
  * センタールリグのルリグタイプ別フォルダの一覧（デッキ一覧・マッチングで共用）。
  * フォルダの中身の描画（並べ替え・選択）は呼び出し側が持つ＝ここはフォルダを並べて開くだけ。
  */
-export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, selectedName, thumbnailOf, formatOf }: {
+export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, selectedName, thumbnailOf, formatOf, variantMap }: {
   folders: DeckFolder<Deck>[];
+  /** 🆕サムネイルに別絵柄を選んだとき用の引き先（`_Variants.csv`）。 */
+  variantMap?: Map<string, CardData>;
   /** 🆕指定するとフォルダの表紙にフォーマット別の件数（例「ディーバ 2・レガシー 1」）を出す。 */
   formatOf?: (deck: Deck) => DeckFormat;
   cardMap: Map<string, CardData>;
@@ -25,7 +27,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
       {folders.map(folder => {
         // 🆕「全員のルリグ」は擬似フォルダ＝特定のルリグの絵を出すと誤解を招くのでサイコロのままにする。
         const isAll = folder.name === ALL_LRIG_FOLDER;
-        const face = isAll ? undefined : folderFaceCard(folder, cardMap, thumbnailOf?.(folder.name));
+        const face = isAll ? undefined : folderFaceCard(folder, cardMap, thumbnailOf?.(folder.name), variantMap);
         return (
           <div key={folder.name} style={{ backgroundColor: '#111', borderRadius: 8, border: selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
             <button
