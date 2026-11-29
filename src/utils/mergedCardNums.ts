@@ -34,6 +34,8 @@ type DeckLike = {
   main_deck?: string[] | null;
   lrig_deck?: string[] | null;
   thumbnail_card_num?: string | null;
+  thumbnail_sub_l?: string | null;
+  thumbnail_sub_r?: string | null;
   center_lrig?: string | null;
   assist_lrig_l?: string | null;
   assist_lrig_r?: string | null;
@@ -56,7 +58,8 @@ const remapDeep = (v: unknown): unknown =>
 /** デッキの行に残っている移した番号を本体の番号へ付け替える（移した番号は `art_overrides` に絵柄として残す）。 */
 export function migrateMergedCardNums<T extends DeckLike>(row: T): T {
   const used = [...(row.main_deck ?? []), ...(row.lrig_deck ?? [])].map(n => String(n).split('#')[0]);
-  const hits = Object.keys(MERGED_CARD_NUMS).filter(n => used.includes(n) || row.thumbnail_card_num === n);
+  const hits = Object.keys(MERGED_CARD_NUMS).filter(n => used.includes(n) || row.thumbnail_card_num === n
+    || row.thumbnail_sub_l === n || row.thumbnail_sub_r === n);
   if (hits.length === 0) return row;
   const art = { ...(row.art_overrides ?? {}) };
   for (const from of hits) art[MERGED_CARD_NUMS[from]] ??= from;
@@ -65,6 +68,8 @@ export function migrateMergedCardNums<T extends DeckLike>(row: T): T {
     main_deck: row.main_deck?.map(remap) ?? row.main_deck,
     lrig_deck: row.lrig_deck?.map(remap) ?? row.lrig_deck,
     thumbnail_card_num: row.thumbnail_card_num ? remap(row.thumbnail_card_num) : row.thumbnail_card_num,
+    thumbnail_sub_l: row.thumbnail_sub_l ? remap(row.thumbnail_sub_l) : row.thumbnail_sub_l,
+    thumbnail_sub_r: row.thumbnail_sub_r ? remap(row.thumbnail_sub_r) : row.thumbnail_sub_r,
     center_lrig: row.center_lrig ? remap(row.center_lrig) : row.center_lrig,
     assist_lrig_l: row.assist_lrig_l ? remap(row.assist_lrig_l) : row.assist_lrig_l,
     assist_lrig_r: row.assist_lrig_r ? remap(row.assist_lrig_r) : row.assist_lrig_r,

@@ -198,6 +198,7 @@ export default function App() {
       .insert([{
         user_id: user.id, name, main_deck: src.mainDeck, lrig_deck: src.lrigDeck, sort_order: nextOrder, deck_kind: kind,
         thumbnail_card_num: src.thumbnailCardNum ?? null, art_overrides: src.artOverrides ?? {},
+        thumbnail_sub_l: src.thumbnailSubL ?? null, thumbnail_sub_r: src.thumbnailSubR ?? null,
         center_lrig: src.centerLrig ?? null, assist_lrig_l: src.assistLrigL ?? null, assist_lrig_r: src.assistLrigR ?? null,
         deck_format: src.format ?? null, cpu_plan: cpuPlan ?? null,
       }])
@@ -232,6 +233,9 @@ export default function App() {
       main_deck: updated.mainDeck,
       lrig_deck: updated.lrigDeck,
       thumbnail_card_num: updated.thumbnailCardNum,
+      // 🆕サムネイルの左下・右下（`docs/sql/2026-11-29_deck_thumbnail_sub.sql` の列）。
+      thumbnail_sub_l: updated.thumbnailSubL ?? null,
+      thumbnail_sub_r: updated.thumbnailSubR ?? null,
       art_overrides: updated.artOverrides ?? {},
       center_lrig: updated.centerLrig ?? null,
       assist_lrig_l: updated.assistLrigL ?? null,

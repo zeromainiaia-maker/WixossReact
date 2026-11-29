@@ -1,20 +1,32 @@
 import type { CardData, Deck } from '../../types';
 
+/** サムネイルの左下・右下を「出さない」と指定したときの値（`Deck.thumbnailSubL/R`・DB の `thumbnail_sub_l/r`）。 */
+export const THUMB_SUB_NONE = '-';
+
+type ThumbDeck = Pick<Deck, 'thumbnailCardNum' | 'thumbnailSubL' | 'thumbnailSubR' | 'centerLrig' | 'assistLrigL' | 'assistLrigR' | 'lrigDeck'>;
+
 /**
- * 🆕**デッキのサムネイルに並べるカード**（2026-11-29 ユーザー要望「アシスト左右がある場合はデッキのサムネを3枚に」）。
- * - アシストルリグ左・右が両方あるデッキ＝**[左の最上位, 中央, 右の最上位]**。
- * - それ以外＝[中央] の1枚。
- * 中央＝デッキのサムネイル（未設定ならセンタールリグ）。左右＝ルリグデッキの中で、その最初のアシストと同じルリグタイプの
- * いちばんレベルの高いカード（同じ高さならデッキの並びで先）。左右が同じタイプなら右は左と別のカードを優先する。
- * 純関数＝golden から直接呼べる。
+ * 🆕**デッキのサムネイルに並べるカード**（2026-11-29 ユーザー要望）＝**[左下, 中央, 右下]**（左下・右下が両方無ければ [中央] の1枚）。
+ * - 中央＝デッキのサムネイル（未設定ならセンタールリグ）。
+ * - 左下・右下＝**指定したカード**（`thumbnailSubL/R`）／`'-'`＝出さない／**未指定＝自動**
+ *   （アシスト左右が両方あるデッキはそのアシストの最上位・無ければ出さない）。1枚・2枚・3枚のどれにもできる。
+ * 自動の最上位＝ルリグデッキの中で、その最初のアシストと同じルリグタイプのいちばんレベルの高いカード
+ * （同じ高さならデッキの並びで先・左右が同じタイプなら右は左と別のカードを優先）。純関数＝golden から直接呼べる。
  */
-export function deckThumbnailCards(
-  deck: Pick<Deck, 'thumbnailCardNum' | 'centerLrig' | 'assistLrigL' | 'assistLrigR' | 'lrigDeck'>,
-  cardMap: Map<string, CardData>,
-): (CardData | undefined)[] {
+export function deckThumbnailCards(deck: ThumbDeck, cardMap: Map<string, CardData>): (CardData | undefined)[] {
   const center = (deck.thumbnailCardNum ? cardMap.get(deck.thumbnailCardNum) : undefined)
     ?? (deck.centerLrig ? cardMap.get(deck.centerLrig) : undefined);
-  if (!deck.assistLrigL || !deck.assistLrigR) return [center];
+  const [autoL, autoR] = autoAssistThumbs(deck, cardMap);
+  const pick = (chosen: string | null | undefined, auto: CardData | undefined) =>
+    chosen === THUMB_SUB_NONE ? undefined : chosen ? cardMap.get(chosen) : auto;
+  const left = pick(deck.thumbnailSubL, autoL);
+  const right = pick(deck.thumbnailSubR, autoR);
+  return left || right ? [left, center, right] : [center];
+}
+
+/** 自動のときの左下・右下＝アシスト左右の最上位（アシストが左右そろっていなければ両方 undefined）。 */
+export function autoAssistThumbs(deck: ThumbDeck, cardMap: Map<string, CardData>): [CardData | undefined, CardData | undefined] {
+  if (!deck.assistLrigL || !deck.assistLrigR) return [undefined, undefined];
   const typesOf = (c: CardData | undefined) => new Set((c?.CardClass ?? '').split(/[/／]/).map(s => s.trim()).filter(Boolean));
   const lvl = (c: CardData) => Number(c.Level) || 0;
   const topOf = (startNum: string, avoid?: string): CardData | undefined => {
@@ -27,7 +39,7 @@ export function deckThumbnailCards(
   };
   const left = topOf(deck.assistLrigL);
   const right = topOf(deck.assistLrigR, left?.CardNum);
-  return [left, center, right];
+  return [left, right];
 }
 
 const onImgError = (e: React.SyntheticEvent<HTMLImageElement>) => {
@@ -41,7 +53,7 @@ const onImgError = (e: React.SyntheticEvent<HTMLImageElement>) => {
  * （3等分の横並び・1行2デッキの横長の枠は「細い／1列1個になる」で取りやめ）。
  */
 export function DeckThumbnail({ deck, cardMap, marginBottom }: {
-  deck: Pick<Deck, 'thumbnailCardNum' | 'centerLrig' | 'assistLrigL' | 'assistLrigR' | 'lrigDeck'>;
+  deck: ThumbDeck;
   cardMap: Map<string, CardData>;
   marginBottom: number | string;
 }) {

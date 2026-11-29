@@ -11,6 +11,8 @@ export interface DeckRow {
   main_deck: string[] | null;
   lrig_deck: string[] | null;
   thumbnail_card_num?: string | null;
+  thumbnail_sub_l?: string | null;
+  thumbnail_sub_r?: string | null;
   sort_order?: number | null;
   art_overrides?: Record<string, string> | null;
   center_lrig?: string | null;
@@ -32,6 +34,8 @@ const deckFromMigratedRow = (d: DeckRow): Deck => ({
   mainDeck: d.main_deck ?? [],
   lrigDeck: d.lrig_deck ?? [],
   thumbnailCardNum: d.thumbnail_card_num ?? undefined,
+  thumbnailSubL: d.thumbnail_sub_l ?? null,
+  thumbnailSubR: d.thumbnail_sub_r ?? null,
   sortOrder: d.sort_order ?? 0,
   artOverrides: d.art_overrides ?? {},
   centerLrig: d.center_lrig ?? null,

@@ -227,7 +227,7 @@ import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
-import { deckThumbnailCards } from '../src/screens/deck/DeckThumbnail';
+import { deckThumbnailCards, THUMB_SUB_NONE } from '../src/screens/deck/DeckThumbnail';
 import { deckFromRow } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS } from '../src/utils/mergedCardNums';
 import { listAssistGrowCandidates } from '../src/screens/battle/assistGrow';
@@ -87873,6 +87873,17 @@ test('2026-11-29 デッキのサムネイル：アシスト左右があれば [�
   eq(ids(deckThumbnailCards({ ...base, thumbnailCardNum: undefined, assistLrigL: null, assistLrigR: null }, cm)), 'C0', 'サムネイル未設定はセンタールリグ');
   eq(ids(deckThumbnailCards({ thumbnailCardNum: 'TH', centerLrig: 'C0', lrigDeck: ['C0', 'S1', 'S2'], assistLrigL: 'S1', assistLrigR: 'S1' }, cm)), 'S2,TH,S1',
      '左右が同じタイプなら右は左と別のカード');
+  // 🆕左下・右下を自分で選ぶ（アシストがあっても変えられる・1枚／2枚／3枚）。
+  const withAssist = { ...base, assistLrigL: 'L0', assistLrigR: 'R0' };
+  eq(ids(deckThumbnailCards({ ...withAssist, thumbnailSubL: 'R1' }, cm)), 'R1,TH,R1', '🔴アシストがあっても左下を指定のカードに変えられない');
+  eq(ids(deckThumbnailCards({ ...withAssist, thumbnailSubL: THUMB_SUB_NONE, thumbnailSubR: THUMB_SUB_NONE }, cm)), 'TH', '🔴左右とも「なし」で1枚にならない');
+  eq(ids(deckThumbnailCards({ ...withAssist, thumbnailSubL: THUMB_SUB_NONE }, cm)), '-,TH,R1', '🔴片方だけ「なし」で2枚にならない');
+  eq(ids(deckThumbnailCards({ ...base, assistLrigL: null, assistLrigR: null, thumbnailSubL: 'C0', thumbnailSubR: 'L2' }, cm)), 'C0,TH,L2', '🔴アシストの無いデッキで3枚にできない');
+  eq(ids(deckThumbnailCards({ ...base, assistLrigL: null, assistLrigR: null, thumbnailSubR: 'L2' }, cm)), '-,TH,L2', 'アシストの無いデッキで右下だけ＝2枚');
+  // 保存＝DB の列と行の変換・コピー・保存の3か所に左下・右下が載っている（載せ忘れると選んでも消える）。
+  const app = fs.readFileSync(join(root, 'src/App.tsx'), 'utf8');
+  ok((app.match(/thumbnail_sub_l:/g) ?? []).length >= 2 && (app.match(/thumbnail_sub_r:/g) ?? []).length >= 2, '🔴デッキの保存・コピーに左下・右下が載っていない');
+  ok(fs.readFileSync(join(root, 'src/utils/deckRow.ts'), 'utf8').includes('thumbnailSubL: d.thumbnail_sub_l'), '🔴DB の行から左下を読んでいない');
   const src = ['src/screens/DeckListScreen.tsx', 'src/screens/deck/CpuDeckPicker.tsx'].map(f => fs.readFileSync(join(root, f), 'utf8'));
   for (const t of src) {
     ok(t.includes('<DeckThumbnail'), '🔴デッキのタイルが DeckThumbnail を使っていない');

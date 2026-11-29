@@ -117,6 +117,9 @@ export interface Deck {
   mainDeck: string[];
   lrigDeck: string[];
   thumbnailCardNum?: string;
+  /** 🆕サムネイルの左下・右下のカード（2026-11-29）。null/undefined＝自動（アシストの最上位）・'-'＝出さない・カード番号＝そのカード。 */
+  thumbnailSubL?: string | null;
+  thumbnailSubR?: string | null;
   sortOrder?: number;
   artOverrides?: Record<string, string>; // canonicalCardNum → variantCardNum（表示のみ）
   /** 最初に場に出すルリグ（カード番号・Lv0 のルリグ）。判定は `utils/deckLrigSetup.ts`。 */

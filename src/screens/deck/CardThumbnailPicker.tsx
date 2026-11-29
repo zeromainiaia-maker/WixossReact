@@ -3,7 +3,9 @@ import type { CardData } from '../../types';
 /**
  * サムネイルにするカードを選ぶモーダル（デッキ編集のデッキサムネイル／デッキ一覧のフォルダサムネイルで共用）。
  */
-export function CardThumbnailPicker({ title, cards, selectedCardNum, onSelect, onClose, testIdPrefix }: {
+export function CardThumbnailPicker({ title, cards, selectedCardNum, onSelect, onClose, testIdPrefix, headerExtra }: {
+  /** 🆕一覧の上に出す追加の操作（デッキのサムネイルの「中央／左下／右下」の切り替えなど）。 */
+  headerExtra?: React.ReactNode;
   title: string;
   cards: CardData[];
   selectedCardNum?: string | null;
@@ -23,6 +25,7 @@ export function CardThumbnailPicker({ title, cards, selectedCardNum, onSelect, o
           <h3 style={{ color: '#fff', fontSize: '15px', margin: 0 }}>{title}<span style={{ marginLeft: 8, fontSize: 11, color: '#888', fontWeight: 'normal' }}>{cards.length} 枚</span></h3>
           <button onClick={onClose} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: '#888', fontSize: '20px', cursor: 'pointer', lineHeight: 1 }}>×</button>
         </div>
+        {headerExtra}
         {cards.length === 0 ? (
           <p style={{ color: '#666', textAlign: 'center', padding: '24px' }}>選べるカードがありません</p>
         ) : (

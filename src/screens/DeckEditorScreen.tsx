@@ -12,6 +12,7 @@ import {
 import { buildVariantNumIndex, cardMatchesSearch, cardMatchesEffectSearch, matchedVariantNums, searchPage } from '../utils/cardSearch';
 import { DECK_FORMAT_JA, cardAllowedInFormat, effectiveDeckFormat, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
+import { DeckThumbnail, THUMB_SUB_NONE, autoAssistThumbs } from './deck/DeckThumbnail';
 import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
 import { knownPrefixedClasses, splitCardClasses, splitCardTypes } from '../utils/cardFilterValues';
@@ -67,6 +68,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const [expandedCardNum, setExpandedCardNum] = useState<string | null>(null);
   const [expandedTokenCardNum, setExpandedTokenCardNum] = useState<string | null>(null);
   const [showThumbnailModal, setShowThumbnailModal] = useState(false);
+  /** 🆕サムネイル設定で選んでいる枠（中央／左下／右下）。 */
+  const [thumbSlot, setThumbSlot] = useState<'center' | 'l' | 'r'>('center');
   const [showDeckSettingsMenu, setShowDeckSettingsMenu] = useState(false);
   const [showTokenModal, setShowTokenModal] = useState(false);
   const [showCpuPlanModal, setShowCpuPlanModal] = useState(false);
@@ -674,20 +677,58 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
       })()}
 
       {/* サムネイル選択モーダル */}
-      {showThumbnailModal && (
-        <CardThumbnailPicker
-          title="サムネイルを選択"
-          cards={[...new Set([...current.mainDeck, ...current.lrigDeck])].map(n => cardMap.get(n)).filter((c): c is CardData => !!c)}
-          selectedCardNum={current.thumbnailCardNum}
-          onSelect={cardNum => {
-            const updated = { ...current, thumbnailCardNum: cardNum };
-            setCurrent(updated);
-            onUpdate(updated);
-            setShowThumbnailModal(false);
-          }}
-          onClose={() => setShowThumbnailModal(false)}
-        />
-      )}
+      {/* 🆕2026-11-29＝中央＋左下＋右下の3枠（ユーザー要望「全部のデッキで3枚・アシストがあっても変えられる・1枚や2枚も」）。
+          左下・右下は「自動」（アシストの最上位・無ければ出さない）／「なし」／カードを選ぶ。選ぶたびに保存し、画面は閉じない。 */}
+      {showThumbnailModal && (() => {
+        const subKey = thumbSlot === 'l' ? 'thumbnailSubL' : 'thumbnailSubR';
+        const save = (patch: Partial<Deck>) => { const updated = { ...current, ...patch }; setCurrent(updated); onUpdate(updated); };
+        const [autoL, autoR] = autoAssistThumbs(current, cardMap);
+        const auto = thumbSlot === 'l' ? autoL : autoR;
+        const subVal = thumbSlot === 'center' ? null : current[subKey];
+        const slotBtn = (slot: 'center' | 'l' | 'r', label: string) => (
+          <button key={slot} data-testid={`thumb-slot-${slot}`} onClick={() => setThumbSlot(slot)} style={{
+            flex: 1, padding: '8px', borderRadius: 6, cursor: 'pointer', fontSize: 13,
+            border: `1px solid ${thumbSlot === slot ? '#7755dd' : '#444'}`,
+            backgroundColor: thumbSlot === slot ? '#2e2650' : 'transparent', color: thumbSlot === slot ? '#fff' : '#aaa',
+            fontWeight: thumbSlot === slot ? 'bold' : 'normal',
+          }}>{label}</button>
+        );
+        const subBtn = (testId: string, label: string, on: boolean, value: string | null) => (
+          <button data-testid={testId} onClick={() => save({ [subKey]: value })} style={{
+            padding: '6px 12px', borderRadius: 999, cursor: 'pointer', fontSize: 12,
+            border: `1px solid ${on ? '#7755dd' : '#444'}`, backgroundColor: on ? '#2e2650' : 'transparent', color: on ? '#fff' : '#aaa',
+          }}>{label}</button>
+        );
+        return (
+          <CardThumbnailPicker
+            title="サムネイルを選択"
+            cards={[...new Set([...current.mainDeck, ...current.lrigDeck])].map(n => cardMap.get(n)).filter((c): c is CardData => !!c)}
+            selectedCardNum={thumbSlot === 'center' ? current.thumbnailCardNum : (subVal && subVal !== THUMB_SUB_NONE ? subVal : null)}
+            testIdPrefix="deck-thumb-"
+            onSelect={cardNum => save(thumbSlot === 'center' ? { thumbnailCardNum: cardNum } : { [subKey]: cardNum })}
+            onClose={() => { setShowThumbnailModal(false); setThumbSlot('center'); }}
+            headerExtra={
+              <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12 }}>
+                <div style={{ width: 96, flexShrink: 0 }}><DeckThumbnail deck={current} cardMap={cardMap} marginBottom={0} /></div>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    {slotBtn('l', '左下')}{slotBtn('center', '中央')}{slotBtn('r', '右下')}
+                  </div>
+                  {thumbSlot === 'center' ? (
+                    <p style={{ margin: 0, fontSize: 11, color: '#888' }}>大きく出すカードを下から選んでください。</p>
+                  ) : (
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                      {subBtn(`thumb-sub-auto`, auto ? `自動（${auto.CardName}）` : '自動（アシストなし＝出さない）', !subVal, null)}
+                      {subBtn(`thumb-sub-none`, 'なし', subVal === THUMB_SUB_NONE, THUMB_SUB_NONE)}
+                      <span style={{ fontSize: 11, color: '#888' }}>または下からカードを選ぶ</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            }
+          />
+        );
+      })()}
 
       {/* 絵柄変更モーダル */}
       {variantPickerFor && (() => {
