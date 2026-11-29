@@ -23,6 +23,7 @@ import {buildEnergyPayPool, energyPoolCardNums, isEnergyPayBlocked, planEnergyPa
 import {logTextFor} from './battle/logPerspective';
 import {buildLogCardMatcher, splitLogByCardNames} from './battle/logCardLinks';
 import {handCountLogLines, lifeCountLogLines} from './battle/handCountLog';
+import {foldCountLogs} from './battle/logFold';
 import {resolveRewindTarget, shouldAskRewindConsent, isMyRewindPending} from './battle/rewind';
 import {RewindConsentDialog, RewindWaitDialog} from './battle/modals/RewindDialogs';
 
@@ -4294,6 +4295,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
         {battleLogs.length > 0 && (
           <div
             ref={logScrollRef}
+            data-testid="battle-log"
             onClick={() => setLogExpanded(v => !v)}
             style={{
               flexShrink: 0,
@@ -4317,12 +4319,14 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
             {(() => {
               const logTotal = Math.max(bs?.game_logs?.length ?? 0, battleLogs.length);
               const logBase = logTotal - battleLogs.length;
-              return [...battleLogs.map((l, i) => ({ l, own: false, no: logBase + i + 1 })),
+              const ordered = [...battleLogs.map((l, i) => ({ l, own: false, no: logBase + i + 1 as number | null })),
                       ...privateLogs.map(l => ({ l, own: true, no: null as number | null }))]
               .sort((a, b) => (a.l.timestamp < b.l.timestamp ? -1 : a.l.timestamp > b.l.timestamp ? 1 : 0))
-              .reverse().slice(0, logExpanded ? undefined : 2).map(({ l: log, own, no }, i) => {
               // 🔴**視点の入れ替えは `logPerspective.ts` に1本化**（旧インラインは「自分」を入れ替え損ねていた）。
-              const text = logTextFor(log, user.id);
+              .map(e => ({ item: e, text: logTextFor(e.l, user.id) }));
+              // 🆕2026-11-29＝手札・ライフの増減ログは直前の行の末尾へ薄く畳む（表示だけ＝DB の行は不変・`logFold.ts`）。
+              return foldCountLogs(ordered, it => !it.own)
+              .reverse().slice(0, logExpanded ? undefined : 2).map(({ item: { own, no }, text, notes }, i) => {
               return (
                 <div key={i} data-testid={own ? 'private-log-line' : undefined}
                   style={{ fontSize: 10, color: own ? '#d0bd6a' : i === 0 ? '#b8d4d4' : '#7a9a9a', lineHeight: '1.6', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
@@ -4333,6 +4337,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
                         onClick={e => { e.stopPropagation(); setLogZoomCard(seg.card!); }}
                         style={{ color: '#ffd27a', textDecoration: 'underline dotted', cursor: 'zoom-in' }}>{seg.text}</span>
                     : seg.text)}
+                  {notes.length > 0 && <span data-testid="log-count-note" style={{ color: '#56706f', marginLeft: 6, fontSize: 9 }}>{notes.join('　')}</span>}
                 </div>
               );
             });

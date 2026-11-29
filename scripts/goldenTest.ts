@@ -101,6 +101,7 @@ import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, resolveSigniZoneP
 // 2026-09-23（ユーザー要望＋バグ報告 `5658e3f6`／`1f6f080a`）＝ログの視点・手札枚数・「何手目に戻る」。
 import { flipLogPerspective, logTextFor } from '../src/screens/battle/logPerspective';
 import { handCountLogLines, lifeCountLogLines } from '../src/screens/battle/handCountLog';
+import { countLogNote, foldCountLogs } from '../src/screens/battle/logFold';
 import { banishRedirectHolders } from '../src/engine/effectEngine';
 import { effectSourceInfo, effectWaitingLine, sourceCardCaption } from '../src/screens/battle/effectSourceInfo';
 import { buildLogCardMatcher, splitLogByCardNames } from '../src/screens/battle/logCardLinks';
@@ -94102,7 +94103,7 @@ test('2026-09-23 ログの視点：相手が書いた行は「自分」も入れ
   eq(logTextFor({ user_id: 'u2', action: '[自分] X の【起】効果' }, 'u1'), '[相手] X の【起】効果', '他人の行を入れ替えていない');
   // ⑥ 配線＝画面が旧インライン置換（番兵 \x00）に戻っていないこと。
   const battle = battleScreenSource();
-  ok(battle.includes('logTextFor(log, user.id)'), '🔴ログ描画が logTextFor を通っていない');
+  ok(battle.includes('logTextFor(e.l, user.id)'), '🔴ログ描画が logTextFor を通っていない');
   ok(!battle.includes("replace(/あなた/g, '\x00')"), '🔴旧インライン置換が残っている＝「自分」がまた入れ替わらなくなる');
 }));
 
@@ -94123,6 +94124,30 @@ test('2026-09-23 手札枚数のログ：増減を前後の枚数つきで出す
   //   ⚠この hook は `DONE` の後片付けより**先に**走るので、ref を消すだけでは間に合わない。
   ok(watcher.includes("bs.rewind_request?.status === 'DONE'"),
     '🔴手を戻した直後の盤面の跳びが手札増減のログとして出る（V-287 実機で実測した粗）');
+}));
+
+test('2026-11-29 手札・ライフの増減ログを直前の行へ薄く畳む（ユーザー要望・表示だけ）', () => withSavedCursor(() => {
+  eq(countLogNote('相手の手札 +1枚（3枚→4枚）'), '相手の手札+1（3→4）', '手札の注記');
+  eq(countLogNote('あなたのライフクロス -1枚（5枚→4枚）'), 'あなたのライフ-1（5→4）', 'ライフの注記');
+  eq(countLogNote('1枚ドロー'), null, '増減ログ以外は畳まない');
+  // 🔑書き手の文言と畳む側の正規表現が一致している（文言を変えると黙って畳まれなくなる）。
+  for (const l of [...handCountLogLines({ self: 2, opp: 5 }, { self: 3, opp: 4 }), ...lifeCountLogLines({ self: 5, opp: 5 }, { self: 4, opp: 5 })]) {
+    ok(countLogNote(l) !== null, `🔴書き手の行が畳めない：${l}`);
+  }
+  const f = foldCountLogs([
+    { item: { own: false }, text: 'あなたの手札 +1枚（1枚→2枚）' },
+    { item: { own: false }, text: '1枚ドロー' },
+    { item: { own: false }, text: 'あなたの手札 +1枚（2枚→3枚）' },
+    { item: { own: true }, text: '自分だけの行' },
+    { item: { own: false }, text: '相手の手札 -1枚（5枚→4枚）' },
+    { item: { own: false }, text: 'ナットーがライフをクラッシュ' },
+    { item: { own: false }, text: '相手のライフクロス -1枚（5枚→4枚）' },
+    { item: { own: false }, text: '相手の手札 +1枚（4枚→5枚）' },
+  ], it => !it.own);
+  eq(f.map(x => x.text + (x.notes.length ? ' | ' + x.notes.join(' ') : '')).join(' / '),
+     'あなたの手札 +1枚（1枚→2枚） / 1枚ドロー | あなたの手札+1（2→3） / 自分だけの行 / 相手の手札 -1枚（5枚→4枚） / ナットーがライフをクラッシュ | 相手のライフ-1（5→4） 相手の手札+1（4→5）',
+     '先頭は残す・直前の行へ畳む・自分だけの行には畳まない・連続はまとめる');
+  ok(battleScreenSource().includes('foldCountLogs(ordered'), '🔴ログパネルが畳んでいない');
 }));
 
 test('2026-10-01 効果の選択肢の出所：どのカードの・どの能力か・誰が選ぶのか（ユーザー要望・WD20-008）', () => withSavedCursor(() => {
