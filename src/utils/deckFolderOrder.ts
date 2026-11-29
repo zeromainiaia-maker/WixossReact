@@ -68,10 +68,6 @@ export const DECK_FOLDER_ORDER: readonly string[] = [
   'ネル',
   'シロコ',
   'ヒナ',
-  '補習授業部',
-  'C＆C',
-  '対策委員会',
-  '風紀委員会',
   'るう子',
   'あきら',
   'ひとえ',
@@ -92,3 +88,10 @@ export const DECK_FOLDER_ORDER: readonly string[] = [
   'ヴィオラ',
   '未設定',
 ];
+
+/**
+ * 🆕**フォルダを作らないルリグタイプ**（2026-11-29 ユーザー指定）＝レベル0の「ルリグ」はあるが、
+ * それはアシストルリグの系統（チーム名）でセンタールリグが存在しない。
+ * golden の「センターに置けるタイプが全部 `DECK_FOLDER_ORDER` に載っている」検査からも外す。
+ */
+export const NON_CENTER_LRIG_TYPES: readonly string[] = ['補習授業部', 'C＆C', '対策委員会', '風紀委員会'];

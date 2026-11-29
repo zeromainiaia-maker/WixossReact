@@ -19,7 +19,7 @@ import { applyFolderReorder, deckKindOf, folderLrigTypeCards, folderThumbnailOf,
 import { effectiveDeckFormat } from '../utils/deckFormat';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
-import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups } from './deck/DeckFolderGrid';
+import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
 
 interface Props {
   /** 自分のデッキ全部（`player` と `cpu` の両方）。表示はタブの種類で絞る。 */
@@ -119,6 +119,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
     return kind === 'cpu' ? withEmptyLrigFolders(grouped) : grouped;
   }, [localDecks, kind, cardMap]);
   const current = folders.find(f => f.name === openFolder) ?? null;
+  const lastOpened = useLastOpenedFolder(openFolder);
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -199,7 +200,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
         </p>
       ) : !current ? (
         <DeckFolderGrid folders={folders} cardMap={cardMap} accent={accent} onOpen={name => onChangeView(kind, name)} formatOf={formatOf}
-          variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, kind, name)} />
+          variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, kind, name)} focusName={lastOpened} />
       ) : (
         <>
           <DeckFolderHeader name={current.name} count={current.decks.length} accent={accent}

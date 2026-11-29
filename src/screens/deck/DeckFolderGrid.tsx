@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import type { CardData, Deck } from '../../types';
 import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderFaceCard, groupDecksByFormat, type DeckFolder } from '../../utils/deckFolders';
 import { DECK_FORMAT_JA, type DeckFormat } from '../../utils/deckFormat';
@@ -6,8 +7,10 @@ import { DECK_FORMAT_JA, type DeckFormat } from '../../utils/deckFormat';
  * センタールリグのルリグタイプ別フォルダの一覧（デッキ一覧・マッチングで共用）。
  * フォルダの中身の描画（並べ替え・選択）は呼び出し側が持つ＝ここはフォルダを並べて開くだけ。
  */
-export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, selectedName, thumbnailOf, formatOf, variantMap }: {
+export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, selectedName, thumbnailOf, formatOf, variantMap, focusName }: {
   folders: DeckFolder<Deck>[];
+  /** 🆕直前に開いていたフォルダ＝一覧へ戻ったとき、このフォルダを画面の中央へスクロールする（`useLastOpenedFolder`）。 */
+  focusName?: string | null;
   /** 🆕サムネイルに別絵柄を選んだとき用の引き先（`_Variants.csv`）。 */
   variantMap?: Map<string, CardData>;
   /** 🆕指定するとフォルダの表紙にフォーマット別の件数（例「ディーバ 2・レガシー 1」）を出す。 */
@@ -22,14 +25,22 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
   /** フォルダごとの追加ボタン（例：CPU のランダム選択）。 */
   extra?: (folder: DeckFolder<Deck>) => React.ReactNode;
 }) {
+  // 🆕2026-11-29（ユーザー要望「フォルダから一覧へ戻ると一番上に戻される」）＝一覧が出た時点で1回だけ、
+  //   直前に開いていたフォルダを中央へ。window のスクロール（デッキ一覧）にも枠の中のスクロール（対戦のデッキ選択）にも効く。
+  const gridRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusName) return;
+    const el = [...(gridRef.current?.querySelectorAll<HTMLElement>('[data-folder-name]') ?? [])].find(e => e.dataset.folderName === focusName);
+    el?.scrollIntoView({ block: 'center' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12 }}>
+    <div ref={gridRef} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: 12 }}>
       {folders.map(folder => {
         // 🆕「全員のルリグ」は擬似フォルダ＝特定のルリグの絵を出すと誤解を招くのでサイコロのままにする。
         const isAll = folder.name === ALL_LRIG_FOLDER;
         const face = isAll ? undefined : folderFaceCard(folder, cardMap, thumbnailOf?.(folder.name), variantMap);
         return (
-          <div key={folder.name} style={{ backgroundColor: '#111', borderRadius: 8, border: selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div key={folder.name} data-folder-name={folder.name} style={{ backgroundColor: '#111', borderRadius: 8, border: selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
             <button
               data-testid={`deck-folder-${folder.name}`}
               onClick={() => onOpen(folder.name)}
@@ -57,6 +68,16 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
       })}
     </div>
   );
+}
+
+/**
+ * 🆕**直前に開いていたフォルダ**（一覧へ戻ったときのスクロール先＝`DeckFolderGrid` の `focusName`）。
+ * 開いているフォルダが変わるたびに覚え、閉じても（`null` になっても）残す。
+ */
+export function useLastOpenedFolder(openFolder: string | null): string | null {
+  const [last, setLast] = useState<string | null>(openFolder);
+  if (openFolder && openFolder !== last) setLast(openFolder);
+  return last;
 }
 
 /** フォルダを開いているときの見出し（フォルダ一覧へ戻る）。 */

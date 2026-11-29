@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { CardData, Deck } from '../../types';
 import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderThumbnailOf, groupDecksByFolder, pickRandomDeck, withAllLrigFolder } from '../../utils/deckFolders';
 import { DECK_FORMATS, DECK_FORMAT_JA, effectiveDeckFormat, type DeckFormat } from '../../utils/deckFormat';
-import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups } from './DeckFolderGrid';
+import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './DeckFolderGrid';
 
 /**
  * 🆕**CPU デッキの選択パネル**（2026-09-22・`MatchmakingScreen` の CPU デッキ選択から切り出し）。
@@ -21,6 +21,7 @@ export function useCpuDeckPicker(validCpuDecks: Deck[], cardMap: Map<string, Car
   const cpuFolders = useMemo(() => groupDecksByFolder(validCpuDecks, cardMap), [validCpuDecks, cardMap]);
   const formatOf = (d: Deck) => effectiveDeckFormat(d, cardMap, variantNumIndex);
   const [openFolder, setOpenFolder] = useState<string | null>(null);
+  const lastOpened = useLastOpenedFolder(openFolder);
   /** 決め方＝`pick`（デッキを選ぶ）／`random`（ルリグタイプを選んでその中からランダム）。 */
   const [mode, setMode] = useState<CpuPickMode>('pick');
   const [randomFolder, setRandomFolder] = useState<string | null>(null);
@@ -56,7 +57,7 @@ export function useCpuDeckPicker(validCpuDecks: Deck[], cardMap: Map<string, Car
     : (validCpuDecks.find(d => d.id === deckId)?.name ?? null);
 
   return {
-    validCpuDecks, cpuFolders, formatOf, openFolder, setOpenFolder, mode, setMode,
+    validCpuDecks, cpuFolders, formatOf, openFolder, setOpenFolder, lastOpened, mode, setMode,
     randomFolder, setRandomFolder, randomFormat, setRandomFormat, randomDecks, randomFolders,
     deckId, setDeckId, canStart, resolve, summary,
   };
@@ -161,7 +162,7 @@ export function CpuDeckPickerBody({ picker, cardMap, variantMap, folderThumbnail
         </>
       ) : !cpuOpen ? (
         <DeckFolderGrid folders={p.cpuFolders} cardMap={cardMap} accent={accent} onOpen={p.setOpenFolder} formatOf={p.formatOf}
-          variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, 'cpu', name)} selectedName={selectedName} />
+          variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, 'cpu', name)} selectedName={selectedName} focusName={p.lastOpened} />
       ) : (
         <>
           <DeckFolderHeader name={cpuOpen.name} count={cpuOpen.decks.length} accent={accent} onBack={() => p.setOpenFolder(null)} />

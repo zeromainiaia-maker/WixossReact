@@ -8,7 +8,7 @@ import { deckKindOf, folderThumbnailOf, groupDecksByFolder } from '../utils/deck
 import { effectiveDeckFormat } from '../utils/deckFormat';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
 import { buildVariantNumIndex } from '../utils/cardSearch';
-import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups } from './deck/DeckFolderGrid';
+import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
 import { CpuDeckPickerBody, CpuDeckPickerTabs, DeckTile, useCpuDeckPicker } from './deck/CpuDeckPicker';
 
 interface Props {
@@ -70,6 +70,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   }, []);
   const validCpuDecks = useMemo(() => cpuDecks.filter(isPlayable), [cpuDecks, cardMap]); // eslint-disable-line react-hooks/exhaustive-deps
   const [playerOpenFolder, setPlayerOpenFolder] = useState<string | null>(null);
+  const playerLastOpened = useLastOpenedFolder(playerOpenFolder);
   // 🆕2026-09-22＝CPU デッキの選び方は共有部品（CPU観戦と同じ画面＝`deck/CpuDeckPicker.tsx`）。
   const cpuPicker = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);
 
@@ -233,7 +234,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
             if (!open) {
               const selectedName = playerFolders.find(f => f.decks.some(d => d.id === selectedDeckId))?.name ?? null;
               return <DeckFolderGrid folders={playerFolders} cardMap={cardMap} accent="#007bff" onOpen={setPlayerOpenFolder} formatOf={deckFormatOf}
-                variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, 'player', name)} selectedName={selectedName} />;
+                variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, 'player', name)} selectedName={selectedName} focusName={playerLastOpened} />;
             }
             return (
               <>

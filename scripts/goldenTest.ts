@@ -225,7 +225,7 @@ import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../
 import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, outOfFormatCardNums } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
-import { DECK_FOLDER_ORDER } from '../src/utils/deckFolderOrder';
+import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
 import { deckFromRow } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS } from '../src/utils/mergedCardNums';
@@ -87895,7 +87895,9 @@ test('2026-11-29 デッキフォルダの並び順（ユーザー指定・全員
     const name = deckFolderOf({ centerLrig: c.CardNum }, cardMap as Map<string, CardData>);
     if (name !== UNSET_FOLDER && name !== '-') types.add(name);
   }
-  const missing = [...types].filter(t => !DECK_FOLDER_ORDER.includes(t));
+  const missing = [...types].filter(t => !DECK_FOLDER_ORDER.includes(t) && !NON_CENTER_LRIG_TYPES.includes(t));
+  // 🆕センターにならないタイプ（アシストの系統のチーム名）はフォルダを作らない＝並び順にも空のフォルダにも出さない。
+  ok(NON_CENTER_LRIG_TYPES.every(t => !DECK_FOLDER_ORDER.includes(t)), '🔴センターにならないタイプが並び順に残っている');
   eq(missing.join(','), '', '🔴並び順（src/utils/deckFolderOrder.ts）に載っていないルリグのタイプがある＝ユーザーに位置を確認して足す');
 });
 
