@@ -1,8 +1,7 @@
 import { useState, useMemo, useRef } from 'react';
 import type { CardData, Deck } from '../types';
-import { isLrigCard } from '../types';
 import {
-  deckAddBlockReason, isExtraLrigCard, lrigSlotCount, pairedFaceOf, type DeckAddBlockReason,
+  deckAddBlockReason, goesToLrigDeck, isExtraLrigCard, lrigSlotCount, pairedFaceOf, type DeckAddBlockReason,
   MAIN_MAX, LRIG_MAX, LRIG_EXTRA_MAX,
 } from '../utils/deckBuildLimits';
 import {
@@ -193,7 +192,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     const lrigNums = pairedNum && cardMap.has(pairedNum)
       ? (/A$/.test(card.CardNum) ? [card.CardNum, pairedNum] : [pairedNum, card.CardNum])
       : [card.CardNum];
-    const updated = isLrigCard(card)
+    const updated = goesToLrigDeck(card)
       ? { ...current, lrigDeck: [...current.lrigDeck, ...lrigNums] }
       : { ...current, mainDeck: [...current.mainDeck, card.CardNum] };
     setCurrent(updated);
@@ -492,7 +491,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           )}
           <div ref={searchListRef} style={{ flex: 1, overflowY: 'auto', padding: '8px 12px' }}>
             {filteredCards.slice(pageInfo.start, pageInfo.end).map(card => {
-              const lrig = isLrigCard(card);
+              const lrig = goesToLrigDeck(card);
               const nameCount = lrig ? countInLrigByName(card.CardName) : countInMainByName(card.CardName);
               const blockReason = addBlockReason(card);
               const canAdd = blockReason === null;

@@ -27,11 +27,18 @@ export const isExtraLrigCard = (card: CardData) =>
  */
 const PAIRED_FACES: [string, string][] = [
   ['WX13-005A', 'WX13-005B'], ['WX13-006A', 'WX13-006B'], ['WX14-006A', 'WX14-006B'], ['PR-470A', 'PR-470B'],
+  // 🆕2026-11-30（ユーザー確認＝両面カード）＝キー《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》と裏の《レゾネーター》（種類はシグニ）。
+  ['PR-K065A', 'PR-K065B'],
 ];
 const PAIRED_FACE_OF = new Map(PAIRED_FACES.flatMap(([a, b]) => [[a, b], [b, a]] as [string, string][]));
 export const PAIRED_FACE_NUMS: readonly (readonly [string, string])[] = PAIRED_FACES;
 /** 両面レゾナのもう片方の面の番号（両面レゾナでなければ undefined）。 */
 export const pairedFaceOf = (cardNum: string) => PAIRED_FACE_OF.get(cardNum);
+/**
+ * ルリグデッキに入る札か＝ルリグ系の種類、または**両面の組の面**（`PR-K065B`《レゾネーター》は種類がシグニでも
+ * 表のキーと一緒にルリグデッキへ入る）。⚠デッキの追加と上限の判定はこの1本で振り分ける。
+ */
+export const goesToLrigDeck = (card: CardData) => isLrigCard(card) || pairedFaceOf(card.CardNum) !== undefined;
 /** ルリグデッキの10枠に数える札か（＋2枠の札と、両面レゾナの裏は数えない）。 */
 export const countsAsLrigSlot = (card: CardData) =>
   !isExtraLrigCard(card) && !(pairedFaceOf(card.CardNum) && /B$/.test(card.CardNum));
@@ -133,7 +140,7 @@ export function deckAddBlockReason(
   // 🆕**フォーマットが最初**＝ほかの上限より根本的な「そのプールに無い札」なので、理由もこれを返す。
   if (!cardAllowedInFormat(card, effectiveDeckFormat(deck, cardMap, variantNumIndex), variantNumIndex)) return 'FORMAT';
 
-  if (isLrigCard(card)) {
+  if (goesToLrigDeck(card)) {
     if (countByName(deck.lrigDeck) >= LRIG_COPY_MAX) return 'COPY_MAX';
     // 両面レゾナ＝もう片方の面が入っていれば、この面も入っている（表と裏はいつも一緒に入る）。
     const pairedNum = pairedFaceOf(card.CardNum);

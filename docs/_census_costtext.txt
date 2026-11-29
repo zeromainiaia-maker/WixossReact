@@ -7,11 +7,11 @@
 | 当たり | payload無 | 場所 | 関数 | 規則 |
 |---:|---:|---|---|---|
 
-## B GATE  5規則 / 当たり 4608カード
+## B GATE  5規則 / 当たり 4613カード
 
 | 当たり | payload無 | 場所 | 関数 | 規則 |
 |---:|---:|---|---|---|
-| 4600 | 4569 | battle/growLogic.ts:377 | listGrowCandidates | `/かつ\|と/` |
+| 4605 | 4574 | battle/growLogic.ts:377 | listGrowCandidates | `/かつ\|と/` |
 | 28 | 28 | battle/costs.ts:1432 | isMultiEna | `'：【マルチエナ】'` |
 | 26 | 26 | battle/lrigActivateGate.ts:195 | canActivateLrigEffect | `'【歌のカケラ】'` |
 | 11 | 11 | battle/pieceCutin.ts:22 | isTeamConditionPiece | `'【使用条件】【チーム】'` |

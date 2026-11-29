@@ -306,7 +306,13 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 
 #### 索引 G. 母集団 1〜2効果（速いレーンが既定）
 
-🏁**残0**（`O-548` は 2026-11-28 にクローズ＝BUGFIXES 第593〜595バッチ・PLAN_DETAIL）
+| ID | 何が無いか | 母集団 | 規模 |
+|---|---|---|---|
+| `O-549` | 「次のグロウフェイズの間、同一のルリグタイプへグロウコスト無し／レベルを無視してグロウ」（`PR-477` ②③＝`DEFERRED_NEXT_GROW_*`） | 1効果 | M |
+| `O-550` | 《レゾネーター》＝キーを置きシグニ2枚を除外してレゾナとして出す・除外したシグニのレベル・パワー・色・クラス・能力を写す（`PR-K065A-E2`／`PR-K065B`＝`DEFERRED_RESONATOR_*`） | 3効果 | L |
+| `O-551` | 場のキーによるダメージの置換（`PR-K085-E1`＝`DEFERRED_DAMAGE_REPLACE_TRASH_SELF_KEY`。`lifeCrashReplace.ts` はルリグ付与ストアしか見ない） | 1効果 | M |
+
+（`O-548` は 2026-11-28 にクローズ＝BUGFIXES 第593〜595バッチ・PLAN_DETAIL）
 
 （`O-546` は 2026-10-24 にクローズ＝BUGFIXES 第573バッチ・PLAN_DETAIL）
 

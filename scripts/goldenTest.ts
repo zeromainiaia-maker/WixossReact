@@ -154,7 +154,7 @@ import { deployCountCap, deployLimitBlockReason } from '../src/engine/deployLimi
 import { signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard } from '../src/engine/execUtils';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
-import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf } from '../src/utils/deckBuildLimits';
+import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
 import { grantedEffectsOf } from '../src/engine/grantedStore';
 import { collectForcedTargets, collectGrantedFromAcce, collectGrantedFromSoul, collectGrantedFromUnderSigni, collectConvertEnergyColors, collectOppTurnArtsCostReductions } from '../src/engine/effectEngine';
 import { isEnergyImmuneByOpponent, isTrashImmuneByOpponent, movableTrashCandidates, trapIconEffectOf, oppZoneMoveBlocked } from '../src/engine/execUtils';
@@ -36858,7 +36858,7 @@ test('task12(xxix) NEGATE_THAT_ATTACK はアタッカー側 state へ登録す�
     //   **ピースの正準形 `ACTIVATED/['MAIN']` へ直した**ぶんの1減（旧＝`AUTO/['ON_PLAY']`・mandatory）。
     //   ⚠**発火は減っていない**＝`queueCardEffects` はピースに `['AUTO','ACTIVATED']` を積むので同じく走る。
     //   この集合から抜けたのは「AUTO の【出】watcher ではなくピース本体だから」＝**分類の是正**。
-    eq(eligible.length, 1478, '段階2 mandatory集合'); // 1470→1478（2026-11-27 WX26-P2 追加で+8＝050-E1/051-E1/052-E1/060-E2/063-E2/064-E3/072-E1/100-E1）／ 1475→1470（2026-10-23 表記ゆれの本体17枚を絵柄違いへ統合）／ 1474→1475（2026-10-14 §5.3 `O-543`＝`WX26-P1-072-E2` を「1枚まで下に置く」強制【出】で表した）／1465→1474（2026-10-03 WX26-P1 追加で+9）
+    eq(eligible.length, 1479, '段階2 mandatory集合'); // 1478→1479（2026-11-30 追加カード PR-K065A-E1）／ 1470→1478（2026-11-27 WX26-P2 追加で+8＝050-E1/051-E1/052-E1/060-E2/063-E2/064-E3/072-E1/100-E1）／ 1475→1470（2026-10-23 表記ゆれの本体17枚を絵柄違いへ統合）／ 1474→1475（2026-10-14 §5.3 `O-543`＝`WX26-P1-072-E2` を「1枚まで下に置く」強制【出】で表した）／1465→1474（2026-10-03 WX26-P1 追加で+9）
     // 1404→1403＝WX25-P1-061-E1、1403→1401＝段2-14 の mandatory AUTO 2効果へ
     // 脱落していたトップレベル condition を復元（ほかは optional／選択肢条件／activeCondition）。
     // 🆕1396→1395 / 58→59＝2026-08-30 §5.2 カード単位バッチ第1回で `WDK05-T14-E1` に
@@ -36881,7 +36881,7 @@ test('task12(xxix) NEGATE_THAT_ATTACK はアタッカー側 state へ登録す�
     //   （`WDK05-T14-E1` / `WX03-034-E1` / `WX09-025-E1` / `WX21-051-E1` / `WX21-Re06-E2` / `WX22-048-E1` /
     //   `WXK02-095-E1` / `WXK07-088-E1` / `WXK08-027-E1` のうち ON_PLAY mandatory のもの）の条件を
     //   **効果レベルから宣言の後ろ（木の中）へ移した**＝**較正**（条件は消えていない・集合の総数も不変）。
-    eq(eligible.length - conditional.length, 1424, // 1416→1424（2026-11-27 WX26-P2 追加の8効果＝効果レベルの条件なし）／ 1421→1416（2026-10-23 表記ゆれの本体17枚を統合）／ 1420→1421（2026-10-14 `O-543`＝`WX26-P1-072-E2`）／1411→1420（2026-10-03 WX26-P1 追加で+9）
+    eq(eligible.length - conditional.length, 1425, // 1424→1425（2026-11-30 追加カード PR-K065A-E1）／ 1416→1424（2026-11-27 WX26-P2 追加の8効果＝効果レベルの条件なし）／ 1421→1416（2026-10-23 表記ゆれの本体17枚を統合）／ 1420→1421（2026-10-14 `O-543`＝`WX26-P1-072-E2`）／1411→1420（2026-10-03 WX26-P1 追加で+9）
       '段階2 condition/activeConditionなし（第17バッチのmandatoryチームゲート5件を除く）');
     eq(conditional.length, 54, '段階2 condition/activeConditionあり（第17バッチのmandatoryチームゲート5件を含む）');
     // 🆕2026-09-01 続き767＝`energyTrashGroups` を語彙化して `WXK03-070-E1` の costUnparsed を解いたので +1。
@@ -61767,9 +61767,9 @@ test('O-46 live: コスト句の連用形（「〜し、」）で2要素目以�
     .filter(([, t]) => { const cs = typeof t === 'string' ? costClause(t) : null; return !!cs && /(?:トラッシュに置き|捨て|公開し)、/.test(cs); })
     .map(([id]) => id).sort();
   eq(pop.join(','),
-    'WX18-036-E3,WX21-030-E3,WX21-043-E2,WX25-P3-019-E2,WX25-P3-100-E1,WXDi-CP02-099-E1,WXDi-P03-019-E1,'
+    'PR-K065A-E2,WX18-036-E3,WX21-030-E3,WX21-043-E2,WX25-P3-019-E2,WX25-P3-100-E1,WXDi-CP02-099-E1,WXDi-P03-019-E1,'
     + 'WXDi-P05-084-E1,WXDi-P16-012-E3,WXDi-P16-085-E1,WXK04-025-CB-E2,WXK04-060-E2,WXK06-084-E1,WXK08-027-E2,WXK10-006-E3',
-    '母集団は原文側で15効果（増えたら連用形の受け皿を見直す合図）');
+    '母集団は原文側で16効果（増えたら連用形の受け皿を見直す合図）'); // 15→16（2026-11-30 PR-K065A-E2＝§5.3 `O-550` で保留中の《レゾネーター》）
   // 🔴**要素ごとに「落ちていないこと」を固定する**＝1つでも欠けるとその要素をタダで踏み倒せる。
   const costOf = (id: string) => (b43Live(id).cost ?? {}) as Record<string, unknown>;
   eq(JSON.stringify(costOf('WX21-043-E2').handDiscardSigni), '{"count":1,"story":"毒牙"}',
@@ -89371,7 +89371,11 @@ test('2026-10-26 先読みの3つの読み違い（cpuSimDrift の所見）：�
   // ③ チアガール＝チアゾーンのシグニの効果の点数を数える／埋まっているのに【出】《白》を払わない。
   {
     const st = (cheer: string | null) => { const s = mkState({ signi: [null, null, null] }); s.field.cheer = cheer; return s; };
-    const v = (policy: CpuPolicy) => evaluateBoard(st('WXEX2-29#c9'), st(null), lctx(policy)) - evaluateBoard(st(null), st(null), lctx(policy));
+    // 🔴チアゾーンだけが違う盤面どうしで比べる（2026-11-30）＝`st()` を呼ぶたびに手札・エナが POOL から引き直され、
+    //   カードを足しただけで2つの盤面の中身がずれて差が出ていた（`legacy-cheer` で -800）。
+    const base = st(null), oppBase = st(null);
+    const withCheer = { ...base, field: { ...base.field, cheer: 'WXEX2-29#c9' } } as PlayerState;
+    const v = (policy: CpuPolicy) => evaluateBoard(withCheer, oppBase, lctx(policy)) - evaluateBoard(base, oppBase, lctx(policy));
     eq(v(LEGACY), 0, '前提崩れ＝`legacy-cheer` でチアゾーンを数えている');
     ok(v(DEFAULT_CPU_POLICY) > 0, `🔴既定でチアゾーンのシグニの効果を数えていない（${v(DEFAULT_CPU_POLICY)}）`);
     ok(v(CPU_POLICIES['cheer-value']) > 0, `🔴\`cheerValue\` でチアゾーンのシグニの効果を数えていない（${v(CPU_POLICIES['cheer-value'])}）`);
@@ -91046,15 +91050,15 @@ test('デッキフォーマット: 再録を含めた全印刷で判定し、フ
     ).data as unknown as CardData[];
     for (const r of rows) if (r.CardNum) sheet.push(r);
   }
-  eq(sheet.length, 6848, '🔴シートのカード枚数が変わった（以下の錨を測り直す）'); // →6848（2026-11-30 PR-164 を削除＝実装しないカード・ユーザー決定）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 WXDi-D03-020《サーバント　＃》を絵柄違いへ統合で-1）→6745（同日 表記ゆれの本体17枚を統合）
+  eq(sheet.length, 6893, '🔴シートのカード枚数が変わった（以下の錨を測り直す）'); // →6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード・ユーザー決定）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 WXDi-D03-020《サーバント　＃》を絵柄違いへ統合で-1）→6745（同日 表記ゆれの本体17枚を統合）
   let dOnly = 0, lOnly = 0, both = 0;
   for (const c of sheet) {
     const p = cardPoolsOf(c, vIdx);
     if (p.diva && p.legacy) both++; else if (p.diva) dOnly++; else lOnly++;
   }
   eq(both, 93, '🔴再録で両プールに居る札の数が変わった（判定の前提が動いた＝測り直す）'); // 91→93（2026-11-27 WX26-P2 の再録で+2）
-  eq(dOnly + both, 3044, 'ディーバで使えるカード数が変わった'); // →3044（2026-11-27 WX26-P2 追加で+104・再録+2）／ →2938（同日 表記ゆれ17枚を統合）／ 2847→2944（2026-10-03 WX26-P1 追加で+97）→2943（2026-10-23 サーバント統合で-1）
-  eq(lOnly + both, 3897, 'レガシーで使えるカード数が変わった'); // →3897（2026-11-30 PR-164 を削除）／3910→3898（2026-10-23 表記ゆれの本体17枚を統合＝ディーバ-5・レガシー-12）
+  eq(dOnly + both, 3047, 'ディーバで使えるカード数が変わった'); // →3047（2026-11-30 追加カード＝PR-Di023/036/037）／ →3044（2026-11-27 WX26-P2 追加で+104・再録+2）／ →2938（同日 表記ゆれ17枚を統合）／ 2847→2944（2026-10-03 WX26-P1 追加で+97）→2943（2026-10-23 サーバント統合で-1）
+  eq(lOnly + both, 3939, 'レガシーで使えるカード数が変わった'); // →3939（2026-11-30 追加カード＝SPK 37枚・PR-K の4枚・PR-477）／ →3897（2026-11-30 PR-164 を削除）／3910→3898（2026-10-23 表記ゆれの本体17枚を統合＝ディーバ-5・レガシー-12）
 
   // ④ 中身からの推定＝「そのプールにしか無い札」で決める。
   const detect = (nums: string[]) => detectDeckFormat(nums, cardMap, vIdx);
@@ -95301,7 +95305,7 @@ test('2026-10-01 カード CSV（パック別）＝index とフォルダが一�
       seen.add(r.CardNum);
     }
   }
-  eq(rows, 6848, '🔴パック CSV の総枚数が変わった（カードを足したならこの錨を測り直す）'); // →6848（2026-11-30 PR-164 を削除＝実装しないカード）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 サーバント統合で-1）→6745（同日 表記ゆれ17枚を統合）
+  eq(rows, 6893, '🔴パック CSV の総枚数が変わった（カードを足したならこの錨を測り直す）'); // →6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 サーバント統合で-1）→6745（同日 表記ゆれ17枚を統合）
   eq(packOf('SP01-001') + '/' + packOf('SPDi43-21') + '/' + packOf('SPK01-14'), 'SP/SPDi/SPK', '🔴SP・SPDi・SPK はそれぞれ1ファイル（ユーザー指定）');
   eq(packOf('WXDi-P11-010A') + '/' + packOf('WX24-P1-044') + '/' + packOf('WX22-035'), 'WXDi-P11/WX24-P1/WX22', 'パック番号の規則');
   ok(!fs.readdirSync(join(root, 'public/data')).some(f => /^CardData_.*\.csv$/.test(f)), '🔴旧 CardData_*.csv が残っている（どちらを読むか割れる）');
@@ -97057,6 +97061,12 @@ test('2026-11-30 両面レゾナ：表と裏をまとめて入れ、2枚で10枠
   const src = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
   ok(/const pairedNum = pairedFaceOf\(card\.CardNum\);[\s\S]{0,300}lrigDeck: \[\.\.\.current\.lrigDeck, \.\.\.lrigNums\]/.test(src), '🔴addCard が組の両方を入れていない');
   ok(/pairedFaceOf\(cardNum\)[\s\S]{0,200}next\.splice\(pairedIdx, 1\)/.test(src), '🔴removeCard が組のもう片方を外していない');
+  // 🆕2026-11-30＝`PR-K065A`《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》（キー）の裏《レゾネーター》は種類がシグニでもルリグデッキへ入る（ユーザー確認＝両面カード）。
+  ok(goesToLrigDeck(m.get('PR-K065B')!), '🔴《レゾネーター》（両面の裏・シグニ）がルリグデッキ行きになっていない');
+  ok(!goesToLrigDeck([...m.values()].find(c => c.Type === 'シグニ' && !pairedFaceOf(c.CardNum))!), '両面でないシグニはメインデッキ');
+  eq(reason('PR-K065B', []), null, '《レゾネーター》を押すとルリグデッキの判定で入る');
+  eq(reason('PR-K065B', ['PR-K065A']), 'COPY_MAX', '表のキーが入っていれば裏は入れられない');
+  ok(/const updated = goesToLrigDeck\(card\)/.test(src), '🔴addCard の振り分けが goesToLrigDeck を通っていない（《レゾネーター》がメインデッキへ入る）');
 });
 
 // 🆕2026-11-30＝両面カードの対戦中の挙動（ユーザー依頼「裏表のカードで、使用したときなどにおかしなことが起きないか」）。

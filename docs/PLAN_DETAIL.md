@@ -18262,3 +18262,22 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 **関連**：[DESIGN.md](./DESIGN.md)（設計方針）／[PLAN_DETAIL.md](./PLAN_DETAIL.md)（消化済み履歴）／[PLAN_PROGRESS.md](./PLAN_PROGRESS.md)（過去セッション要約）／[BUGFIXES.md](./BUGFIXES.md)（修正記録）／[BEHAVIOR_AUDIT.md](./BEHAVIOR_AUDIT.md)／[SEMANTIC_AUDIT.md](./SEMANTIC_AUDIT.md)／[CODEX_GUIDE.md](./CODEX_GUIDE.md)／[BATTLE_CONTROLLER.md](./BATTLE_CONTROLLER.md)／[effects-json-guide.md](./effects-json-guide.md)／[STUBS.md](./STUBS.md)
 
 ````
+
+## O-549 グロウフェイズ予約（同一ルリグタイプへコスト無し／レベル無視）（2026-11-30 登録）
+
+**経緯**＝追加カードの取り込み（BUGFIXES v0.704）で `PR-477`《ビカム・ユアセルフ》が入った。①（このカードをセンタールリグの下に置く）は既存の `SOUL_OP{self_to_under_center}`。②③は受け皿が無いので `DEFERRED_NEXT_GROW_FREE_SAME_LRIG_TYPE`／`DEFERRED_NEXT_GROW_IGNORE_LEVEL_SAME_LRIG_TYPE`（選べるが何も起きない）。
+**受け皿の候補**＝`free_grow_next_turn`（次のターンのグロウコスト無し）の隣に「ルリグタイプが『そのカード』と完全に同一」の条件と「レベル３からレベルを無視」を足す。「そのカード」＝①で下に置いたこのアーツ（ルリグタイプは `CardClass`）。
+
+## O-550 《レゾネーター》（2026-11-30 登録）
+
+**経緯**＝`PR-K065A`《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》（キー）と `PR-K065B`《レゾネーター》（シグニ）は両面カード（ユーザー確認）＝`deckBuildLimits.ts` の `PAIRED_FACES` に入れ、裏もルリグデッキへ入る（`goesToLrigDeck`）。
+**受け皿待ち（3効果）**
+- `PR-K065A-E2`＝このキーを場からルリグトラッシュに置き、トラッシュからレベル合計６以下の「共通する色とクラスを持つ」シグニ２枚を除外：ルリグトラッシュから《レゾネーター》をレゾナとして出す。場を離れる場合ルリグトラッシュへ（`DEFERRED_RESONATOR_SUMMON`）。🔴旧 live は「トラッシュのシグニ1枚を場に出す」＝過剰効果だったので外した。
+- `PR-K065B-E1`／`E2`＝基本レベル・基本パワーが除外されたシグニの最大値／色・限定条件・クラス・【常】【自】【起】を得る（`DEFERRED_RESONATOR_COPY_*`）。
+**要るもの**＝「この効果で除外したシグニ」の記録（個体番号つき）・レベル/パワー/色/クラスの上書き・能力の写し（`GRANT_*` の受け皿）。両面の裏はいまルリグデッキに居るので、出す元は「ルリグトラッシュかルリグデッキ」になる。
+
+## O-551 場のキーによるダメージの置換（2026-11-30 登録）
+
+**経緯**＝`PR-K085-E1`《起源の創鍵 ウィクロス》「あなたがダメージを受ける場合、代わりにこのキーを場からルリグトラッシュに置いてもよい」（`DEFERRED_DAMAGE_REPLACE_TRASH_SELF_KEY`）。
+**受け皿**＝`screens/battle/lifeCrashReplace.ts` の `lifeCrashReplacements`（`kind:'pay_cost'`）。いまはルリグ付与ストアだけを走査する＝場のキーの CONTINUOUS を足し、払い方に「このキーをルリグトラッシュへ」を足す。⚠`src/screens/` を触る＝実機まで。
+**残した近似**＝`PR-K085-E2` ②は「トラッシュ**かルリグトラッシュ**」だが対象はトラッシュだけ。

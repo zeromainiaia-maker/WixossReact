@@ -13361,6 +13361,32 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WX26-P1-TK01B-E1","effectType":"AUTO","timing":["ON_ATTACK_LRIG"],"action":{"type":"STUB","id":"HOLOGRAPH_TOKEN_REVEAL_NEGATE"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"any_opp","holograph":true},
   ],
   // ── WX26-P1 END ──
+  // ── 2026-11-30 追加カード（PR-477／PR-K065A・B／PR-K085）──
+  // PR-477《ビカム・ユアセルフ》①センタールリグの下に置く（既存の SOUL_OP）。②③「次のグロウフェイズに同一ルリグタイプへ
+  //   グロウコスト無し／レベルを無視してグロウ」は受け皿が無い＝§5.3 `O-549` で保留（選んでも何も起きない）。
+  "PR-477": [
+    {"effectId":"PR-477-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"無","count":0}]},"action":{"type":"CHOOSE","choose_count":2,"from_count":3,"choices":[{"choiceId":"c0","label":"選択肢1","action":{"type":"STUB","id":"SOUL_OP","soulOp":{"kind":"self_to_under_center"}}},{"choiceId":"c1","label":"選択肢2","action":{"type":"STUB","id":"DEFERRED_NEXT_GROW_FREE_SAME_LRIG_TYPE"}},{"choiceId":"c2","label":"選択肢3","action":{"type":"STUB","id":"DEFERRED_NEXT_GROW_IGNORE_LEVEL_SAME_LRIG_TYPE"}}],"upTo":true},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  // PR-K065A《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》E1＝公開3枚から1枚を手札・1枚をエナ・残りをトラッシュ（旧 live はエナの1枚が落ちていた）。
+  //   E2《レゾネーター》をレゾナとして出す起動は §5.3 `O-550` で保留。🔴旧 live は「トラッシュのシグニ1枚を場に出す」＝過剰効果だった。
+  "PR-K065A": [
+    {"effectId":"PR-K065A-E1","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"LOOK_PICK_CHAIN","owner":"self","revealCount":3,"stages":[{"pickCount":1,"then":"hand","pickNoun":"カード"},{"pickCount":1,"then":"energy","pickNoun":"カード"}],"remainder":{"location":"trash","position":"bottom"}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","onPlayIcon":true},
+    {"effectId":"PR-K065A-E2","effectType":"ACTIVATED","timing":["MAIN"],"action":{"type":"STUB","id":"DEFERRED_RESONATOR_SUMMON"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  // PR-K065B《レゾネーター》＝除外したシグニのレベル・パワー・色・クラス・能力を写す【常】2つ＝§5.3 `O-550` で保留。
+  "PR-K065B": [
+    {"effectId":"PR-K065B-E1","effectType":"CONTINUOUS","action":{"type":"STUB","id":"DEFERRED_RESONATOR_COPY_LEVEL_POWER"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"PR-K065B-E2","effectType":"CONTINUOUS","action":{"type":"STUB","id":"DEFERRED_RESONATOR_COPY_ABILITIES"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
+  ],
+  // PR-K085《起源の創鍵 ウィクロス》E1 ダメージの代わりにこのキーをルリグトラッシュへ＝§5.3 `O-551` で保留
+  //   （置換の funnel `lifeCrashReplace.ts` はルリグ付与ストアしか見ない）。
+  //   E2③＝次の相手ターン、相手のアーツ（ピースを含む）とスペルの使用コスト＋《無×1》（`COST_INCREASE{NEXT_OPP_TURN}`）。
+  //   E3＝「次の対戦相手のアタックフェイズ終了時まで」＝`zoneBlockNextTurn`（相手ターン終了まで。シグニを置けるのはメインフェイズだけなので同じ結果）。
+  "PR-K085": [
+    {"effectId":"PR-K085-E1","effectType":"CONTINUOUS","action":{"type":"STUB","id":"DEFERRED_DAMAGE_REPLACE_TRASH_SELF_KEY"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"PR-K085-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"無","count":0}]},"action":{"type":"CHOOSE","choose_count":1,"from_count":3,"choices":[{"choiceId":"c0","label":"選択肢1","action":{"type":"REVEAL_AND_PICK","owner":"self","revealCount":3,"pickCount":1,"pickUpTo":true,"pickNoun":"カード","handOrEnergy":true,"then":{"type":"ADD_TO_HAND","owner":"self"},"remainder":{"location":"deck","position":"bottom","reorder":true}}},{"choiceId":"c1","label":"選択肢2","action":{"type":"EXILE","target":{"type":"TRASH_CARD","owner":"opponent","count":1}}},{"choiceId":"c2","label":"選択肢3","action":{"type":"SEQUENCE","steps":[{"type":"COST_INCREASE","targetCardType":"アーツ","targetOwner":"opponent","amount":[{"color":"無","count":1}],"duration":"NEXT_OPP_TURN"},{"type":"COST_INCREASE","targetCardType":"スペル","targetOwner":"opponent","amount":[{"color":"無","count":1}],"duration":"NEXT_OPP_TURN"}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_turn"},
+    {"effectId":"PR-K085-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"lifeTrash":1},"action":{"type":"STUB","id":"REMOVE_SIGNI_ZONE","zoneBlockNextTurn":true},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_turn"},
+  ],
 };
 
 
