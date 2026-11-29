@@ -3,7 +3,7 @@ import type { CardData, Deck } from '../../types';
 import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderThumbnailOf, groupDecksByFolder, pickRandomDeck, withAllLrigFolder } from '../../utils/deckFolders';
 import { DECK_FORMATS, DECK_FORMAT_JA, effectiveDeckFormat, type DeckFormat } from '../../utils/deckFormat';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './DeckFolderGrid';
-import { DECK_TILE_COLUMNS, DeckThumbnail } from './DeckThumbnail';
+import { DeckThumbnail } from './DeckThumbnail';
 
 /**
  * 🆕**CPU デッキの選択パネル**（2026-09-22・`MatchmakingScreen` の CPU デッキ選択から切り出し）。
@@ -161,7 +161,7 @@ export function CpuDeckPickerBody({ picker, cardMap, variantMap, folderThumbnail
         <>
           <DeckFolderHeader name={cpuOpen.name} count={cpuOpen.decks.length} accent={accent} onBack={() => p.setOpenFolder(null)} />
           <DeckFormatGroups decks={cpuOpen.decks} formatOf={p.formatOf} accent={accent} renderGroup={(_, groupDecks) => (
-            <div style={{ display: 'grid', gridTemplateColumns: DECK_TILE_COLUMNS, gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
               {groupDecks.map(deck => (
                 <DeckTile key={deck.id} deck={deck} isSelected={p.deckId === deck.id} color={accent}
                   onClick={() => p.setDeckId(deck.id)} cardMap={cardMap} myUserId={myUserId} />
