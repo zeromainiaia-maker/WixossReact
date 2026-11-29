@@ -1,13 +1,15 @@
 import type { CardData, Deck } from '../../types';
-import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderFaceCard, formatFolderKey, type DeckFolder, type DeckFormatSection } from '../../utils/deckFolders';
-import { DECK_FORMAT_JA } from '../../utils/deckFormat';
+import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderFaceCard, groupDecksByFormat, type DeckFolder } from '../../utils/deckFolders';
+import { DECK_FORMAT_JA, type DeckFormat } from '../../utils/deckFormat';
 
 /**
  * センタールリグのルリグタイプ別フォルダの一覧（デッキ一覧・マッチングで共用）。
  * フォルダの中身の描画（並べ替え・選択）は呼び出し側が持つ＝ここはフォルダを並べて開くだけ。
  */
-export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, selectedName, thumbnailOf }: {
+export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, selectedName, thumbnailOf, formatOf }: {
   folders: DeckFolder<Deck>[];
+  /** 🆕指定するとフォルダの表紙にフォーマット別の件数（例「ディーバ 2・レガシー 1」）を出す。 */
+  formatOf?: (deck: Deck) => DeckFormat;
   cardMap: Map<string, CardData>;
   accent: string;
   /** フォルダに設定したサムネイルのカード番号（無ければ先頭デッキのセンタールリグ）。 */
@@ -41,6 +43,11 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
               </div>
               <p style={{ margin: 0, fontSize: 14, fontWeight: 'bold', color: accent, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isAll ? `🎲 ${ALL_LRIG_FOLDER_JA}` : `📁 ${folder.name}`}</p>
               <p style={{ margin: '2px 0 0', fontSize: 11, color: '#666' }}>{folder.decks.length} デッキ</p>
+              {formatOf && !isAll && (
+                <p data-testid={`deck-folder-formats-${folder.name}`} style={{ margin: '2px 0 0', fontSize: 10, color: '#7a7a8a' }}>
+                  {groupDecksByFormat(folder.decks, formatOf).map(g => `${DECK_FORMAT_JA[g.format]} ${g.decks.length}`).join('・')}
+                </p>
+              )}
             </button>
             {extra?.(folder)}
           </div>
@@ -73,28 +80,24 @@ export function DeckFolderHeader({ name, count, accent, onBack, onEditThumbnail 
 }
 
 /**
- * 🆕**フォーマットごとの枠**（2026-10-21）＝見出し（ディーバ／レガシー／オールスター）＋その中のフォルダ一覧。
- * `onOpen` には `formatFolderKey(format, name)` を渡す（同じルリグタイプが別の枠にも出るため）。
- * ⚠フォルダの data-testid（`deck-folder-<名前>`）は変えない＝実機ドライバはフォルダを順に開いて探す。
+ * 🆕**フォルダの中のフォーマット別の見出し**（2026-11-29 ユーザー要望＝ルリグフォルダの中でディーバなどの分類が分かるように）。
+ * 見出し（ディーバ／レガシー／オールスター＋件数）を並べ、各見出しの下の中身（デッキの並び）は `renderGroup` が描く
+ * （デッキ一覧は並べ替えの枠、マッチングは選択タイルと、呼び出し側で中身が違うため）。
  */
-export function DeckFormatSections({ sections, cardMap, accent, onOpen, selectedKey, thumbnailOf }: {
-  sections: DeckFormatSection<Deck>[];
-  cardMap: Map<string, CardData>;
+export function DeckFormatGroups({ decks, formatOf, accent, renderGroup }: {
+  decks: Deck[];
+  formatOf: (deck: Deck) => DeckFormat;
   accent: string;
-  onOpen: (key: string) => void;
-  selectedKey?: string | null;
-  thumbnailOf?: (folderName: string) => string | null | undefined;
+  renderGroup: (format: DeckFormat, decks: Deck[]) => React.ReactNode;
 }) {
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {sections.map(s => (
-        <section key={s.format} data-testid={`deck-format-section-${s.format}`}>
-          <h3 style={{ margin: '0 0 8px', fontSize: 14, color: accent, borderBottom: '1px solid #222', paddingBottom: 4 }}>
-            {DECK_FORMAT_JA[s.format]}<span style={{ marginLeft: 8, fontSize: 11, color: '#666', fontWeight: 'normal' }}>{s.count} デッキ</span>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {groupDecksByFormat(decks, formatOf).map(g => (
+        <section key={g.format} data-testid={`deck-format-group-${g.format}`}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 13, color: accent, borderBottom: '1px solid #222', paddingBottom: 4 }}>
+            {DECK_FORMAT_JA[g.format]}<span style={{ marginLeft: 8, fontSize: 11, color: '#666', fontWeight: 'normal' }}>{g.decks.length} デッキ</span>
           </h3>
-          <DeckFolderGrid folders={s.folders} cardMap={cardMap} accent={accent} thumbnailOf={thumbnailOf}
-            onOpen={name => onOpen(formatFolderKey(s.format, name))}
-            selectedName={s.folders.find(f => formatFolderKey(s.format, f.name) === selectedKey)?.name ?? null} />
+          {renderGroup(g.format, g.decks)}
         </section>
       ))}
     </div>

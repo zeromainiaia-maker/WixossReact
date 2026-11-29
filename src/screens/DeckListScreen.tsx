@@ -15,11 +15,11 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import type { CardData, Deck } from '../types';
-import { applyFolderReorder, deckKindOf, findFormatFolder, folderThumbKey, folderThumbnailCandidates, groupDecksByFormatAndFolder, DECK_KIND_JA, type DeckKind } from '../utils/deckFolders';
-import { DECK_FORMAT_JA, effectiveDeckFormat } from '../utils/deckFormat';
+import { applyFolderReorder, deckKindOf, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, DECK_KIND_JA, type DeckKind } from '../utils/deckFolders';
+import { effectiveDeckFormat } from '../utils/deckFormat';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
-import { DeckFolderHeader, DeckFormatSections } from './deck/DeckFolderGrid';
+import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups } from './deck/DeckFolderGrid';
 
 interface Props {
   /** 自分のデッキ全部（`player` と `cpu` の両方）。表示はタブの種類で絞る。 */
@@ -29,7 +29,7 @@ interface Props {
   variantCards: CardData[];
   /** 🆕2026-09-17＝いま開いているタブ（自分のデッキ／CPUデッキ）とフォルダ。編集画面から戻っても保つので親が持つ。 */
   kind: DeckKind;
-  /** 開いているフォルダ＝`formatFolderKey(フォーマット, フォルダ名)`。 */
+  /** 開いているフォルダ＝フォルダ名（ルリグタイプ）。 */
   openFolder: string | null;
   onChangeView: (kind: DeckKind, openFolder: string | null) => void;
   onCreateDeck?: (name: string, kind: DeckKind) => void;
@@ -109,14 +109,14 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
   const accent = isCpuKind ? '#28a745' : '#007bff';
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c] as const)), [cards]);
   // 🆕2026-09-17＝タブの種類で絞り、センタールリグのルリグタイプ別フォルダにまとめる（`utils/deckFolders.ts`）。
-  //   🆕2026-10-21＝その前にフォーマット（ディーバ／レガシー／オールスター）の枠で分ける。
+  //   🆕2026-11-29＝フォーマット（ディーバ／レガシー／オールスター）はフォルダの**中**で分ける（旧＝フォルダの外の枠）。
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
-  const sections = useMemo(
-    () => groupDecksByFormatAndFolder(localDecks.filter(d => deckKindOf(d) === kind), cardMap, d => effectiveDeckFormat(d, cardMap, variantNumIndex)),
-    [localDecks, kind, cardMap, variantNumIndex],
+  const formatOf = (d: Deck) => effectiveDeckFormat(d, cardMap, variantNumIndex);
+  const folders = useMemo(
+    () => groupDecksByFolder(localDecks.filter(d => deckKindOf(d) === kind), cardMap),
+    [localDecks, kind, cardMap],
   );
-  const opened = findFormatFolder(sections, openFolder);
-  const current = opened?.folder ?? null;
+  const current = folders.find(f => f.name === openFolder) ?? null;
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
@@ -124,9 +124,13 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event;
     if (!current || !over || active.id === over.id) return;
-    const oldIndex = current.decks.findIndex(d => d.id === active.id);
-    const newIndex = current.decks.findIndex(d => d.id === over.id);
-    const reordered = applyFolderReorder(localDecks, arrayMove(current.decks, oldIndex, newIndex));
+    // 🆕並べ替えは**同じフォーマットの見出しの中だけ**（見出しを跨いでもフォーマットは変わらない）。
+    const group = groupDecksByFormat(current.decks, formatOf).find(g => g.decks.some(d => d.id === active.id));
+    if (!group) return;
+    const oldIndex = group.decks.findIndex(d => d.id === active.id);
+    const newIndex = group.decks.findIndex(d => d.id === over.id);
+    if (newIndex < 0) return;
+    const reordered = applyFolderReorder(localDecks, arrayMove(group.decks, oldIndex, newIndex));
     setLocalDecks(reordered);
     onReorderDecks?.(reordered);
   };
@@ -187,16 +191,16 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
         ))}
       </div>
 
-      {sections.length === 0 ? (
+      {folders.length === 0 ? (
         <p style={{ color: '#555', textAlign: 'center', marginTop: '80px' }}>
           {isCpuKind ? 'CPUデッキがありません。「＋ CPUデッキを作成」から作ってください。' : 'デッキがありません。新規作成してください。'}
         </p>
       ) : !current ? (
-        <DeckFormatSections sections={sections} cardMap={cardMap} accent={accent} onOpen={key => onChangeView(kind, key)}
+        <DeckFolderGrid folders={folders} cardMap={cardMap} accent={accent} onOpen={name => onChangeView(kind, name)} formatOf={formatOf}
           thumbnailOf={name => folderThumbnails[folderThumbKey(kind, name)]} />
       ) : (
         <>
-          <DeckFolderHeader name={`${DECK_FORMAT_JA[opened!.format]}／${current.name}`} count={current.decks.length} accent={accent}
+          <DeckFolderHeader name={current.name} count={current.decks.length} accent={accent}
             onBack={() => { setIsSortMode(false); onChangeView(kind, null); }}
             onEditThumbnail={() => setShowFolderThumb(true)} />
           {showFolderThumb && (
@@ -210,9 +214,10 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
             />
           )}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-            <SortableContext items={current.decks.map(d => d.id)} strategy={rectSortingStrategy}>
+            <DeckFormatGroups decks={current.decks} formatOf={formatOf} accent={accent} renderGroup={(_, groupDecks) => (
+            <SortableContext items={groupDecks.map(d => d.id)} strategy={rectSortingStrategy}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-                {current.decks.map(deck => (
+                {groupDecks.map(deck => (
                   <SortableDeckCard
                     key={deck.id}
                     deck={deck}
@@ -224,6 +229,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
                 ))}
               </div>
             </SortableContext>
+            )} />
           </DndContext>
         </>
       )}

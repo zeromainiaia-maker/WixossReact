@@ -12,9 +12,7 @@ import MatchmakingScreen from './screens/MatchmakingScreen';
 import BattleScreen from './screens/BattleScreen';
 import SpectateScreen from './screens/SpectateScreen';
 import { SPECTATE_ACTIVE_KEY } from './utils/spectateStore';
-import { copyDeckName, deckFolderOf, deckKindOf, DECK_KIND_JA, folderThumbKey, formatFolderKey, type DeckKind } from './utils/deckFolders';
-import { effectiveDeckFormat } from './utils/deckFormat';
-import { buildVariantNumIndex } from './utils/cardSearch';
+import { copyDeckName, deckFolderOf, deckKindOf, DECK_KIND_JA, folderThumbKey, type DeckKind } from './utils/deckFolders';
 import { deckFromRow } from './utils/deckRow';
 import { fetchCardCsvTexts } from './data/cardDataFetch';
 import { shouldGoToStartOnSignIn } from './utils/authNav';
@@ -310,8 +308,7 @@ export default function App() {
           onCopyToKind={kind => handleCopyDeckToKind(currentDeck, kind)}
           onBack={() => {
             const cardMap = new Map(cards.map(c => [c.CardNum, c] as const));
-            const format = effectiveDeckFormat(currentDeck, cardMap, buildVariantNumIndex(variantCards));
-            setDeckListView({ kind: deckKindOf(currentDeck), openFolder: formatFolderKey(format, deckFolderOf(currentDeck, cardMap)) });
+            setDeckListView({ kind: deckKindOf(currentDeck), openFolder: deckFolderOf(currentDeck, cardMap) });
             setViewMode('DECK_LIST');
           }}
         />
