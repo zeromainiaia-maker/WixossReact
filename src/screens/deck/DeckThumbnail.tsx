@@ -51,7 +51,7 @@ export function DeckThumbnail({ deck, cardMap, marginBottom }: {
     <img src={card.ImgURL} alt={card.CardName} loading="lazy" onError={onImgError}
       data-testid={`deck-thumbnail-assist-${side}`}
       style={{
-        position: 'absolute', bottom: '4%', [side]: '4%', width: '34%', aspectRatio: '63 / 88', objectFit: 'cover',
+        position: 'absolute', bottom: '4%', [side]: '4%', width: '37.4%', aspectRatio: '63 / 88', objectFit: 'cover',
         borderRadius: 3, border: '1.5px solid rgba(255,255,255,0.85)', boxShadow: '0 2px 6px rgba(0,0,0,0.7)',
       }} />
   );
