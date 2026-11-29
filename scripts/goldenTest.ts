@@ -97099,6 +97099,27 @@ test('2026-11-30 両面カード（対戦）：両面レゾナは同時に場に
   ok((tEnd.excluded ?? []).includes('WX21-Re06#1'), '🔴「ターン終了時に除外」のほうまで残した');
 }));
 
+// 🆕2026-11-30＝バトルでバニッシュされた「除外の印」付きカードがエナゾーンに残らない（盤面の書き込みのたびに除外する）。
+//   🔴旧＝印を処理するのは効果の解決とターン終了だけ＝バトルのバニッシュ後はエナに残り、その間エナとして払えた。
+test('2026-11-30 除外の印：バトルでバニッシュされても盤面の書き込みで除外（場に居る分は残す）', () => withSavedCursor(() => {
+  const bs = { host_state: mkState(), guest_state: mkState() } as unknown as BattleStateRow;
+  // 場を離れて（バトルのバニッシュでエナへ）書き込まれた
+  const banished = { ...mkState(), energy: ['WXDi-P13-004A#1'], exile_on_leave_nums: ['WXDi-P13-004A#1'] } as PlayerState;
+  const banished2 = { ...mkState(), energy: ['WX21-Re06#1'], pending_exile_nums: ['WX21-Re06#1'] } as PlayerState;
+  const p = reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'host_state', myState: banished, opp: { key: 'guest_state', state: banished2 } });
+  ok(!p.host_state!.energy.includes('WXDi-P13-004A#1') && (p.host_state!.excluded ?? []).includes('WXDi-P13-004A#1'), '🔴場を離れた UNKNOWN-CODE-RU- がエナに残った');
+  eq(p.host_state!.exile_on_leave_nums, undefined, '除外したら印を消す');
+  ok(!p.guest_state!.energy.includes('WX21-Re06#1') && (p.guest_state!.excluded ?? []).includes('WX21-Re06#1'), '🔴相手側（バトルの防御側）の印が処理されない');
+  const pw = reduceBattle(bs, { type: 'WRITE_STATES', states: { host_state: banished } });
+  ok((pw.host_state!.excluded ?? []).includes('WXDi-P13-004A#1'), '🔴WRITE_STATES では除外されない');
+  // 対照＝場に居る間は何もしない（ターン終了の強制除外もしない）。
+  const onField = { ...mkState({ signi: ['WXDi-P13-004A#2', 'WX21-Re06#2', null] }), exile_on_leave_nums: ['WXDi-P13-004A#2'], pending_exile_nums: ['WX21-Re06#2'] } as PlayerState;
+  const q = reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'host_state', myState: onField });
+  ok(q.host_state!.field.signi[0]?.includes('WXDi-P13-004A#2') && q.host_state!.field.signi[1]?.includes('WX21-Re06#2'), '🔴場に居るカードを除外した');
+  eq(q.host_state!.exile_on_leave_nums?.join(','), 'WXDi-P13-004A#2', '場に居る間は印を残す');
+  eq(q.host_state!.pending_exile_nums?.join(','), 'WX21-Re06#2', '場に居る間は印を残す（ターン終了の印）');
+}));
+
 if (listMode) {
   listedNames.forEach(n => console.log(n));
   console.log(`\n(計 ${listedNames.length} テスト)`);

@@ -14,6 +14,7 @@
 // docs/BATTLE_CONTROLLER.md。
 import type { BattleStateRow, PlayerState, EffectStack, PendingSpell, PendingEffect } from '../../../types';
 import { isStackDone } from '../../../engine/effectStack';
+import { resolvePendingExiles } from '../../../engine/execUtils';
 import { closeSpellCheckZone, openSpellCheckZone } from '../turnScopedState';
 import { annotateLingeringNotes, type LingeringSource } from '../lingeringEffects';
 
@@ -228,6 +229,19 @@ function settleDeadStack(bs: BattleStateRow, patch: Partial<BattleStateRow>): Pa
   return patch;
 }
 
+/**
+ * 🆕2026-11-30＝**場を離れた「除外の印」付きカードを、盤面を書き込むたびに除外する**。
+ * 「場を離れる場合、代わりにゲームから除外」（《UNKNOWN-CODE-RU-》＝`exile_on_leave_nums`）・
+ * 「ターン終了時に、または場から離れる場合に除外」（`WX21-Re06` 等＝`pending_exile_nums`）。
+ * 🔴旧＝印を処理するのは効果の解決（`stackResolve`／`effectInteraction`）とターン終了だけ＝**バトルでバニッシュされると
+ *   エナゾーンに残り**、次に効果が解決されるかターン終了まで、エナとして払えた。書き込み経路は多い（バトルだけで約10箇所）ので、
+ *   全部が通るここで処理する。⚠強制（ターン終了で場に居ても除外）はしない＝場に居る分は何もしない＝いつ呼んでも正しい。
+ */
+function settleLeftFieldExiles<T extends PlayerState | undefined>(state: T): T {
+  if (!state || (!state.pending_exile_nums?.length && !state.exile_on_leave_nums?.length)) return state;
+  return resolvePendingExiles(state) as T;
+}
+
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
   return annotateLingeringNotes(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)),
@@ -268,8 +282,8 @@ function reduceBattleRaw(bs: BattleStateRow, action: BattleAction): Partial<Batt
     case 'START_PLAYING':
       return { global_phase: 'PLAYING', setup_phase: null, active_user_id: action.activeUserId };
     case 'WRITE_STATE': {
-      const patch: Partial<BattleStateRow> = { [action.myKey]: action.myState };
-      if (action.opp) patch[action.opp.key] = action.opp.state;
+      const patch: Partial<BattleStateRow> = { [action.myKey]: settleLeftFieldExiles(action.myState) };
+      if (action.opp) patch[action.opp.key] = settleLeftFieldExiles(action.opp.state);
       if (action.effectStack !== undefined) patch.effect_stack = action.effectStack;
       if (action.clearPending) patch.pending_effect = null;
       // カットイン応答の完了フラグは現盤面の pending_spell を土台に立てる（他キーは据え置き）。
@@ -280,8 +294,8 @@ function reduceBattleRaw(bs: BattleStateRow, action: BattleAction): Partial<Batt
     }
     case 'WRITE_STATES': {
       const patch: Partial<BattleStateRow> = {};
-      if (action.states.host_state) patch.host_state = action.states.host_state;
-      if (action.states.guest_state) patch.guest_state = action.states.guest_state;
+      if (action.states.host_state) patch.host_state = settleLeftFieldExiles(action.states.host_state);
+      if (action.states.guest_state) patch.guest_state = settleLeftFieldExiles(action.states.guest_state);
       if (action.effectStack !== undefined) patch.effect_stack = action.effectStack;
       return patch;
     }
