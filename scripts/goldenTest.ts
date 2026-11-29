@@ -224,7 +224,8 @@ import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReas
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, outOfFormatCardNums } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
-import { applyFolderReorder, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
+import { applyFolderReorder, compareDeckFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
+import { DECK_FOLDER_ORDER } from '../src/utils/deckFolderOrder';
 import { deckFromRow } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS } from '../src/utils/mergedCardNums';
 import { listAssistGrowCandidates } from '../src/screens/battle/assistGrow';
@@ -87852,6 +87853,21 @@ test('デッキ編成のルリグ指定：センター必須・アシストは�
   eq(resolveDeckLrigSetup(lrigDeck, {}, cardMap), null, '未設定のデッキを置いた');
   eq(JSON.stringify(lrigRolesOfRow({ center_lrig: PIRULUK0, assist_lrig_l: null })), JSON.stringify({ centerLrig: PIRULUK0, assistLrigL: null, assistLrigR: null }), 'DB 行の読み替えが違う');
 }));
+
+test('2026-11-29 デッキフォルダの並び順（ユーザー指定・全員に同じ順）', () => {
+  const sorted = ['ウムル', UNSET_FOLDER, 'ピルルク', '__新しいタイプ__', 'タマ', 'ヴィオラ'].sort(compareDeckFolders);
+  eq(sorted.join(','), `タマ,ピルルク,ウムル,ヴィオラ,__新しいタイプ__,${UNSET_FOLDER}`, '🔴指定の順 → 載っていないフォルダ → 未設定 の順に並ばない');
+  eq(new Set(DECK_FOLDER_ORDER).size, DECK_FOLDER_ORDER.length, '並び順に同じ名前が2回ある');
+  // 🔴**センターに置けるルリグのタイプが全部載っている**＝新しいパックで増えたらここで止まる（並び順の位置はユーザーに確認して足す）。
+  const types = new Set<string>();
+  for (const c of cardMap.values()) {
+    if (c.Type !== 'ルリグ' || c.Level !== '0') continue;
+    const name = deckFolderOf({ centerLrig: c.CardNum }, cardMap as Map<string, CardData>);
+    if (name !== UNSET_FOLDER && name !== '-') types.add(name);
+  }
+  const missing = [...types].filter(t => !DECK_FOLDER_ORDER.includes(t));
+  eq(missing.join(','), '', '🔴並び順（src/utils/deckFolderOrder.ts）に載っていないルリグのタイプがある＝ユーザーに位置を確認して足す');
+});
 
 test('デッキのフォルダ（センターのルリグタイプ別）・種類（自分／CPU）・ランダム選択', () => withSavedCursor(() => {
   // 🆕2026-09-17（ユーザー決定）＝デッキ一覧をセンタールリグのルリグタイプ別フォルダに分け、CPU デッキを別の種類として持つ。

@@ -1,6 +1,7 @@
 import type { CardData, Deck } from '../types';
 import { randomInt } from '../engine/rng';
 import { DECK_FORMATS, type DeckFormat } from './deckFormat';
+import { DECK_FOLDER_ORDER } from './deckFolderOrder';
 
 /**
  * 🆕**デッキのフォルダ分け（センタールリグのルリグタイプ別）とデッキの種類**（2026-09-17 ユーザー決定）。
@@ -48,7 +49,7 @@ export interface DeckFolder<T> {
 }
 
 /**
- * フォルダごとにまとめる。フォルダは名前順（「未設定」は最後）、フォルダ内は元の並び（`sort_order`）を保つ。
+ * フォルダごとにまとめる。フォルダは `compareDeckFolders` の順（指定の並び → 五十音順 → 「未設定」）、フォルダ内は元の並び（`sort_order`）を保つ。
  */
 export function groupDecksByFolder<T extends Pick<Deck, 'centerLrig'>>(
   decks: T[],
@@ -62,8 +63,20 @@ export function groupDecksByFolder<T extends Pick<Deck, 'centerLrig'>>(
     byName.set(name, list);
   }
   return [...byName.entries()]
-    .sort(([a], [b]) => (a === UNSET_FOLDER ? 1 : b === UNSET_FOLDER ? -1 : a.localeCompare(b, 'ja')))
+    .sort(([a], [b]) => compareDeckFolders(a, b))
     .map(([name, list]) => ({ name, decks: list }));
+}
+
+/**
+ * 🆕**フォルダの並び**（2026-11-29 ユーザー指定）＝`DECK_FOLDER_ORDER` の順 → 載っていないフォルダは五十音順 → 「未設定」は最後。
+ */
+export function compareDeckFolders(a: string, b: string): number {
+  const rank = (name: string) => {
+    if (name === UNSET_FOLDER) return Number.POSITIVE_INFINITY;
+    const i = DECK_FOLDER_ORDER.indexOf(name);
+    return i >= 0 ? i : DECK_FOLDER_ORDER.length;
+  };
+  return rank(a) - rank(b) || a.localeCompare(b, 'ja');
 }
 
 /**
