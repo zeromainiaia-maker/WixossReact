@@ -9,6 +9,7 @@ import { effectiveDeckFormat } from '../utils/deckFormat';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
+import { DECK_TILE_COLUMNS } from './deck/DeckThumbnail';
 import { CpuDeckPickerBody, CpuDeckPickerTabs, DeckTile, useCpuDeckPicker } from './deck/CpuDeckPicker';
 
 interface Props {
@@ -240,7 +241,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
               <>
                 <DeckFolderHeader name={open.name} count={open.decks.length} accent="#007bff" onBack={() => setPlayerOpenFolder(null)} />
                 <DeckFormatGroups decks={open.decks} formatOf={deckFormatOf} accent="#007bff" renderGroup={(_, groupDecks) => (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: DECK_TILE_COLUMNS, gap: 12 }}>
                     {groupDecks.map(deck => <DeckTile key={deck.id} deck={deck} isSelected={selectedDeckId === deck.id} color="#007bff" onClick={() => setSelectedDeckId(deck.id)} cardMap={cardMap} myUserId={user.id} />)}
                   </div>
                 )} />

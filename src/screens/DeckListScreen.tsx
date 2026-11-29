@@ -20,7 +20,7 @@ import { effectiveDeckFormat } from '../utils/deckFormat';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
-import { DeckThumbnail } from './deck/DeckThumbnail';
+import { DECK_TILE_COLUMNS, DeckThumbnail } from './deck/DeckThumbnail';
 
 interface Props {
   /** 自分のデッキ全部（`player` と `cpu` の両方）。表示はタブの種類で絞る。 */
@@ -214,7 +214,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
             <DeckFormatGroups decks={current.decks} formatOf={formatOf} accent={accent} renderGroup={(_, groupDecks) => (
             <SortableContext items={groupDecks.map(d => d.id)} strategy={rectSortingStrategy}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: DECK_TILE_COLUMNS, gap: '16px' }}>
                 {groupDecks.map(deck => (
                   <SortableDeckCard
                     key={deck.id}
