@@ -89323,6 +89323,16 @@ test('2026-10-26 CPU の効果の対象を先読みで選ぶ（targetLookahead�
   eq(pickCpuTargetsByLookahead(res.pending, after, lctx(CPU_POLICIES['legacy-targetlookahead']), heuristic), null, '🔴`legacy-targetlookahead` で先読みが止まらない（A/B の口）');
 }));
 
+test('2026-12-01 選択画面を閉じて盤面を見る（ChoicePeek）：BattleScreen に載っている・閉じている間は操作を止める', () => withSavedCursor(() => {
+  // 🔴なぜ要るか（ユーザー要望）＝選択画面が出ている間は盤面が見えなかった。閉じられる／閉じている間は他の操作をできない／閉じていると分かる。
+  //   ⚠DOM が要るので挙動は実機（scripts/archive/verifyChoicePeek.mjs）で確かめた。ここは配線だけを守る。
+  const battle = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf-8');
+  ok(/<ChoicePeek \/>/.test(battle), '🔴BattleScreen が ChoicePeek を描いていない');
+  const peek = fs.readFileSync(join(root, 'src/screens/battle/ChoicePeek.tsx'), 'utf-8');
+  ok(/addEventListener\(t, block, true\)/.test(peek), '🔴閉じている間の操作の遮断（capture 段）が無い');
+  ok(peek.includes('選択の途中です') && peek.includes('選択に戻る'), '🔴閉じていることを示す帯が無い');
+}));
+
 test('2026-12-01 CPU の除去の対象：ダウンしたシグニの正面ではなく、これからアタックするシグニの正面を空ける（報告 e605399b）', () => withSavedCursor(() => {
   // 🔴**なぜ要るか（バグ報告 e605399b）**＝《爆砲　ランチャン》2体で、1体目の【起】（《ダウン》）で
   //   **ダウンした自分の正面**の《幻獣　ヒャッコ》をバニッシュし、2体目は《幻獣　パンダン》とバトルした＝

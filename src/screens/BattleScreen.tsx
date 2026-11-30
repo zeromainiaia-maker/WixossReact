@@ -83,6 +83,7 @@ import {SpellCutinOverlays} from './battle/modals/SpellCutinOverlays';
 import {EndConfirmModal} from './battle/modals/EndConfirmModal';
 import {FinishedPopup} from './battle/modals/FinishedPopup';
 import {SystemOverlays} from './battle/modals/SystemOverlays';
+import {ChoicePeek} from './battle/ChoicePeek';
 import {useGrowModal} from './battle/hooks/useGrowModal';
 import {useArtsModal} from './battle/hooks/useArtsModal';
 import {useSpellCast} from './battle/hooks/useSpellCast';
@@ -4407,6 +4408,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
 
       {/* ===== 観戦表示＋長押し拡大＋終了ボタン ===== */}
       <SystemOverlays ctx={modalCtx} expandedPickImgUrl={expandedPickImgUrl} setShowEndConfirm={setShowEndConfirm} />
+      {/* 🆕2026-12-01＝選択画面を一時的に閉じて盤面を見る（閉じている間は他の操作を止める） */}
+      <ChoicePeek />
       {logZoomCard && <CardModal card={logZoomCard} onClose={() => setLogZoomCard(null)} />}
 
     </div>
