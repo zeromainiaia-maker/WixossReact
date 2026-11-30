@@ -103,8 +103,23 @@ try {
   await btn.click();
   await page.locator('[data-testid="mayu-room-modal"]').waitFor({ timeout: 5000 });
   await page.waitForTimeout(2500);
-  check(await page.locator('[data-testid^="mayu-room-card-"]').count() === 41, `カードが並ぶ（実測 ${await page.locator('[data-testid^="mayu-room-card-"]').count()}）`);
+  check(await page.locator('[data-testid^="mayu-room-card-"]').count() === 41 + 20, `カードが並ぶ（実測 ${await page.locator('[data-testid^="mayu-room-card-"]').count()}）`);
   check(await page.locator('[data-testid^="mayu-room-exclusive-"]').count() === 10, '同時使用不可の枠が10');
+  // 🆕実装しないカード＝一番下の枠に20枚（カードデータに無いので画像の場所は番号から組み立てる）
+  const ni = page.locator('[data-testid="mayu-room-not-implemented"] [data-testid^="mayu-room-card-"]');
+  check(await ni.count() === 20, `「実装しないカード」が20枚（実測 ${await ni.count()}）`);
+  const lastBox = await page.locator('[data-testid="mayu-room-not-implemented"]').boundingBox();
+  const exBox = await page.locator('[data-testid="mayu-room-exclusive-9"]').boundingBox();
+  check(!!lastBox && !!exBox && lastBox.y > exBox.y, '「実装しないカード」が一番下にある');
+  await page.locator('[data-testid="mayu-room-not-implemented"]').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(2500);
+  const niImgs = await page.locator('[data-testid="mayu-room-not-implemented"] img').evaluateAll(els => els.map(e => ({ ok: e.complete && e.naturalWidth > 0 && !e.src.endsWith('ErrerCard.webp'), src: e.src })));
+  check(niImgs.length === 20 && niImgs.every(i => i.ok), `実装しないカードの画像が読めている（失敗 ${niImgs.filter(i => !i.ok).length}/${niImgs.length}）`);
+  niImgs.filter(i => !i.ok).slice(0, 3).forEach(b => console.log('    ', b.src));
+  await page.screenshot({ path: `${SHOT}/mayuroom-not-implemented.png`, fullPage: false });
+  await page.locator('[data-testid="mayu-room-card-PR-389"]').click();
+  check(await page.locator('[data-testid="mayu-room-zoom"]').count() === 1, '実装しないカードも押すと拡大する');
+  await page.locator('[data-testid="mayu-room-zoom"]').click();
   const imgs = await page.locator('[data-testid="mayu-room-modal"] img').evaluateAll(els => els.map(e => ({ ok: e.complete && e.naturalWidth > 0 && !e.src.endsWith('ErrerCard.webp'), src: e.src })));
   const bad = imgs.filter(i => !i.ok);
   check(bad.length === 0, `画像が読めている（失敗 ${bad.length}/${imgs.length}）`);

@@ -1,4 +1,5 @@
 import type { CardData } from '../types';
+import notImplementedCards from '../data/notImplementedCards.json';
 
 /**
  * 🆕2026-11-30（ユーザー指示）＝**「繭の部屋」**＝WIXOSS の禁止・制限カードの一覧。
@@ -50,6 +51,13 @@ export const MAYU_ROOM_EXCLUSIVE: readonly MayuRoomExclusive[] = [
   { left: ['WX06-030'], right: ['WX16-Re03'] },               // 羅原　Ａｒ × ＭＡＧＩＣ　ＨＡＮＤ
   { left: ['WX16-Re18', 'WX10-040'], right: ['WX09-012'] },   // レゾナンス・マーチ／レゾナンス × ブルーコードハート　Ｖ・＠・Ｃ
 ];
+
+/**
+ * 🆕2026-11-30（ユーザー決定）＝**実装しないカード**＝カードデータ（`public/data/CardDatas/`）には入れない。
+ * 繭の部屋の一番下に画像だけ並べる（画像は ImageKit に送ってある）。正本は `src/data/notImplementedCards.json`
+ * （抜けている番号の調査もこれを読んで除外する）。⚠golden がカードデータに入っていないことを確かめる。
+ */
+export const MAYU_ROOM_NOT_IMPLEMENTED: readonly { num: string; name: string; type: string }[] = notImplementedCards;
 
 /** 規則に出てくる全カード番号（golden の実在確認・一覧画面の画像の読み込みに使う）。 */
 export const MAYU_ROOM_ALL_NUMS: readonly string[] = [...new Set([

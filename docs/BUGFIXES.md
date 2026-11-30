@@ -1,5 +1,12 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-11-30（v0.711）実装しないカード20枚を繭の部屋の一番下に表示（ユーザー決定）
+
+- **入力**＝ユーザーが `public/data/CardDatas/NewCard3 - シート1.csv` に置いた20行（`PR-164`〜、「ゲームを開始する際に…」の無色 Lv0 ルリグ群・`PR-467`《幻怪　ベイＢジャック》ほか）。**カードデータには取り込まない**（実装しない）＝画像だけ `uploadCardImages.mjs --incoming` で20枚送信。
+- **正本**＝`src/data/notImplementedCards.json`（番号・名前・種類）→ `MAYU_ROOM_NOT_IMPLEMENTED`（`src/utils/mayuRoom.ts`）→ 繭の部屋の一番下「実装しないカード」（画像の場所は App.tsx と同じく番号から組み立てる）。
+- **再登録の防止**＝golden「繭の部屋」が20枚ともカードデータに無いことを確かめる。抜けの調査（`scripts/tmp_cardList.mjs`）も同じ JSON を読んで除外（抜け 68→51件）。
+- **検証**＝`npm run gates` 全緑。実機＝`node scripts/archive/verifyMayuRoom.mjs` 19/19 PASS（20枚・一番下・画像が全部読める・押すと拡大）。
+
 ## 2026-11-30（v0.710）追加カード3枚の取り込み（全部別絵柄）
 
 - **入力**＝ユーザーが `public/data/CardDatas/NewCard2 - シート1.csv` に置いた3行（ヘッダなし）→ `incoming-cards/pack/` へ移して取り込み。画像は `uploadCardImages.mjs --incoming` で3枚とも送信済み。

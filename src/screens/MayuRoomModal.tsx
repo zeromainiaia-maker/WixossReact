@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CardData } from '../types';
-import { MAYU_ROOM_BANNED, MAYU_ROOM_EXCLUSIVE, MAYU_ROOM_LIMITED } from '../utils/mayuRoom';
+import { MAYU_ROOM_BANNED, MAYU_ROOM_EXCLUSIVE, MAYU_ROOM_LIMITED, MAYU_ROOM_NOT_IMPLEMENTED } from '../utils/mayuRoom';
 
 /**
  * 🆕2026-11-30（ユーザー指示）＝**「繭の部屋」（禁止・制限カード）の一覧**。メインページ右下のボタンから開く。
@@ -62,6 +62,10 @@ function Row({ children }: { children: React.ReactNode }) {
 export function MayuRoomModal({ cards, onClose }: Props) {
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c] as const)), [cards]);
   const [zoom, setZoom] = useState<CardData | null>(null);
+  // 実装しないカードはカードデータに無い＝番号・名前と画像の場所だけで並べる（画像の置き場は App.tsx と同じ）。
+  const notImplementedMap = useMemo(() => new Map(MAYU_ROOM_NOT_IMPLEMENTED.map(c => [c.num, {
+    CardNum: c.num, CardName: c.name, Type: c.type, ImgURL: `${import.meta.env.VITE_CARD_IMAGE_BASE}/${c.num}.webp`,
+  } as CardData] as const)), []);
 
   return (
     <div
@@ -77,7 +81,7 @@ export function MayuRoomModal({ cards, onClose }: Props) {
           <h2 style={{ margin: 0, fontSize: '20px', color: '#fff', letterSpacing: '2px' }}>繭の部屋</h2>
           <button onClick={onClose} style={{ padding: '6px 14px', fontSize: '12px', background: 'transparent', color: '#aaa', border: '1px solid #444', borderRadius: '4px', cursor: 'pointer' }}>閉じる</button>
         </div>
-        <p style={{ ...sectionNote, marginTop: '6px' }}>WIXOSS の禁止・制限カードの一覧です。デッキ編成でもこの制限が掛かります。カードを押すと拡大します。</p>
+        <p style={{ ...sectionNote, marginTop: '6px' }}>WIXOSS の禁止・制限カードと、このアプリで実装していないカードの一覧です。デッキ編成でもこの制限が掛かります。カードを押すと拡大します。</p>
 
         {cards.length === 0 && <p style={{ color: '#888', fontSize: '13px' }}>カードデータを読み込み中…</p>}
 
@@ -111,6 +115,13 @@ export function MayuRoomModal({ cards, onClose }: Props) {
               )}
             </div>
           ))}
+        </div>
+
+        {/* 🆕2026-11-30（ユーザー決定）＝実装しないカード（`src/data/notImplementedCards.json`）。 */}
+        <h3 style={sectionTitle}>実装しないカード</h3>
+        <p style={sectionNote}>このアプリでは実装していないため、デッキに入れることができません。</p>
+        <div data-testid="mayu-room-not-implemented">
+          <Row>{MAYU_ROOM_NOT_IMPLEMENTED.map(c => <Tile key={c.num} cardMap={notImplementedMap} onZoom={setZoom} num={c.num} badge="未実装" badgeColor="#555" />)}</Row>
         </div>
       </div>
 

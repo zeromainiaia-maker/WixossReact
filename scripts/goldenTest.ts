@@ -223,7 +223,7 @@ import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuCho
 import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
-import { MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
+import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
 import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, outOfFormatCardNums } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
@@ -87873,6 +87873,13 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
   eq(add('WXK05-001', [], ['WX05-001']), 'MAYU_EXCLUSIVE', '🔴巫女マユ3種のうち2種を同時に入れられる');
   eq(add('WX09-Re05', ['WD13-009']), 'MAYU_EXCLUSIVE', '🔴スピリット・サルベージ と ロック・ユー を同時に入れられる');
   eq(mayuRoomBlock(cardMap.get('WX09-012')!, ['WX10-040'], cardMap)?.kind === 'EXCLUSIVE' && (mayuRoomBlock(cardMap.get('WX09-012')!, ['WX10-040'], cardMap) as { withName: string }).withName, 'レゾナンス', '相手の名前が出ない');
+  // 🆕実装しないカード（ユーザー決定）＝カードデータに入れない・繭の部屋の一番下に画像だけ出す。
+  eq(MAYU_ROOM_NOT_IMPLEMENTED.length, 20, '実装しないカードの数が変わった（リストを変えたらここも更新）');
+  eq(new Set(MAYU_ROOM_NOT_IMPLEMENTED.map(c => c.num)).size, MAYU_ROOM_NOT_IMPLEMENTED.length, '実装しないカードの番号が重複している');
+  for (const c of MAYU_ROOM_NOT_IMPLEMENTED) {
+    ok(!cardMap.has(c.num), `🔴実装しないカード ${c.num}《${c.name}》がカードデータに入っている（取り込みで再登録された？）`);
+    ok(!!c.name && !!c.type, `${c.num} の名前・種類が空`);
+  }
   // 既存デッキの警告
   eq(mayuRoomViolations(['WX01-034', 'WX24-P2-052', 'WX24-P2-052', 'WX24-P2-052', 'WX06-030', 'WX16-Re03'], cardMap).length, 3, '🔴既に入っている違反（禁止・枚数超過・同時使用）を数えていない');
   eq(mayuRoomViolations(['WX24-P2-052', 'WX24-P2-052', 'WX06-030'], cardMap).length, 0, '違反の無いデッキに警告が出る');
