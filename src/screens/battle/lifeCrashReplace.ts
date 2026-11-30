@@ -1,5 +1,5 @@
 import type { CardData, LifeCrashReplacement, LifeCrashReplaceOptionState, PlayerState } from '../../types';
-import type { StubAction } from '../../types/effects';
+import type { CardEffect, StubAction } from '../../types/effects';
 import { selectOptionalCostEnergy } from '../../engine/execUtils';
 
 /**
@@ -69,12 +69,34 @@ function grantedPayCostReplacements(state: PlayerState): LifeCrashReplacement[] 
   return out;
 }
 
+/**
+ * 🆕**場のキーの【常】「代わりにこのキーを場からルリグトラッシュに置いてもよい」**（§5.3 `O-551`・`PR-K085-E1`）。
+ * CONTINUOUS は state に積めないので、`effectsMap` から**走査のたびに合成**する（付与ストアと同じ作法）。
+ * ⚠`effectsMap` が無い呼び出しでは合成しない＝ダメージがそのまま通る（過剰にしない側）。
+ * ⚠**必ず最後尾**＝`consumeLifeCrashReplacement` は `effectsMap` 無しで添字を引くので、ここより前の添字を変えない。
+ */
+function fieldKeyPayCostReplacements(state: PlayerState, effectsMap: Map<string, CardEffect[]> | undefined): LifeCrashReplacement[] {
+  if (!effectsMap) return [];
+  const keys = [state.field.key_piece, ...(state.field.key_piece_extra ?? [])].filter((k): k is string => !!k);
+  const out: LifeCrashReplacement[] = [];
+  for (const inst of keys) {
+    const cardNum = inst.replace(/#.*$/, '');
+    for (const effect of effectsMap.get(cardNum) ?? []) {
+      const action = effect.action as StubAction;
+      if (effect.effectType !== 'CONTINUOUS' || action?.type !== 'STUB' || action.id !== 'DAMAGE_REPLACE_TRASH_SELF_KEY') continue;
+      out.push({ kind: 'pay_cost', count: 1, optional: true, payOptions: [{ selfKeyToLrigTrash: inst }], sourceCardNum: cardNum });
+    }
+  }
+  return out;
+}
+
 /** legacy `damage_replace_mill: number[]`（続行中の対戦の state）も含めて正規化する。 */
-export function lifeCrashReplacements(state: PlayerState): LifeCrashReplacement[] {
+export function lifeCrashReplacements(state: PlayerState, effectsMap?: Map<string, CardEffect[]>): LifeCrashReplacement[] {
   const legacy = (state.damage_replace_mill ?? []).map((count): LifeCrashReplacement =>
     ({ kind: 'mill', count, once: true }));
-  // 付与ストア由来（コスト支払い型）は**必ず末尾**＝タダで済む宣言を先に使い切る。
-  return [...(state.life_crash_replacements ?? []), ...legacy, ...grantedPayCostReplacements(state)];
+  // 付与ストア由来（コスト支払い型）は**必ず末尾**＝タダで済む宣言を先に使い切る。場のキー由来はさらにその後ろ。
+  return [...(state.life_crash_replacements ?? []), ...legacy, ...grantedPayCostReplacements(state),
+    ...fieldKeyPayCostReplacements(state, effectsMap)];
 }
 
 /**
@@ -111,6 +133,11 @@ function payableOption(
   }
   if (option.handDiscard) return state.hand.length >= option.handDiscard ? { option, energyPicked: [] } : null;
   if (option.energyTrash) return state.energy.length >= option.energyTrash ? { option, energyPicked: [] } : null;
+  // 🆕場のこのキーをルリグトラッシュへ（§5.3 `O-551`）＝まだ場に居るときだけ払える。
+  if (option.selfKeyToLrigTrash) {
+    const inst = option.selfKeyToLrigTrash;
+    return state.field.key_piece === inst || (state.field.key_piece_extra ?? []).includes(inst) ? { option, energyPicked: [] } : null;
+  }
   // 🆕アシストルリグのダウン払い（§5.3 `O-202`）。⚠アップの枠が足りなければ**成立しない**。
   if (option.assistLrigDown) {
     return upAssistLrigZones(state, cardMap, option.assistLrigDown.minLevel).length >= option.assistLrigDown.count
@@ -166,6 +193,7 @@ export function lifeCrashReplaceOptionLabel(repl: LifeCrashReplacement, payIndex
   }
   if (option.handDiscard) return `代わりに手札を${option.handDiscard}枚捨てる${lose}`;
   if (option.energyTrash) return `代わりにエナゾーンからカードを${option.energyTrash}枚トラッシュに置く${lose}`;
+  if (option.selfKeyToLrigTrash) return '代わりにこのキーを場からルリグトラッシュに置く';
   if (option.assistLrigDown) {
     const lv = option.assistLrigDown.minLevel !== undefined ? `レベル${option.assistLrigDown.minLevel}以上の` : '';
     return `代わりに${lv}アップ状態のアシストルリグ${option.assistLrigDown.count}体をダウンする${lose}`;
@@ -187,6 +215,8 @@ export interface LifeCrashReplaceContext {
    * ⚠呼び出し側は**読んだら `consumeLifeCrashReplaceDecision` で必ず消す**（次のクラッシュへ持ち越さない）。
    */
   decision?: { option: LifeCrashReplaceOptionState | null };
+  /** 🆕場のキーの【常】の置換（§5.3 `O-551`）を見るために要る。未指定＝場のキー由来は選ばない。 */
+  effectsMap?: Map<string, CardEffect[]>;
 }
 
 /**
@@ -197,7 +227,7 @@ export function viableLifeCrashReplacements(
   state: PlayerState,
   ctx: LifeCrashReplaceContext,
 ): { index: number; repl: LifeCrashReplacement; payIndices: number[] }[] {
-  const all = lifeCrashReplacements(state);
+  const all = lifeCrashReplacements(state, ctx.effectsMap);
   const out: { index: number; repl: LifeCrashReplacement; payIndices: number[] }[] = [];
   for (let i = 0; i < all.length; i++) {
     const r = all[i];
@@ -343,6 +373,18 @@ export function applyPayCostReplacement(
     const spent = paid.energy.slice(-option.energyTrash);
     paid = { ...paid, energy: paid.energy.slice(0, paid.energy.length - spent.length), trash: [...paid.trash, ...spent] };
     paidJa = `エナゾーンから${spent.length}枚をトラッシュに置く`;
+  } else if (option.selfKeyToLrigTrash) {
+    // 🆕§5.3 `O-551`＝場のこのキーをルリグトラッシュへ。
+    const inst = option.selfKeyToLrigTrash;
+    const inMain = paid.field.key_piece === inst;
+    const extra = (paid.field.key_piece_extra ?? []).filter(k => k !== inst);
+    if (!inMain && extra.length === (paid.field.key_piece_extra ?? []).length) return null;
+    paid = {
+      ...paid,
+      field: { ...paid.field, ...(inMain ? { key_piece: null } : { key_piece_extra: extra.length > 0 ? extra : undefined }) },
+      lrig_trash: [...(paid.lrig_trash ?? []), inst],
+    };
+    paidJa = `《${cardMap.get(inst.replace(/#.*$/, ''))?.CardName ?? 'キー'}》を場からルリグトラッシュに置く`;
   } else if (option.assistLrigDown) {
     // 🆕アップ状態のアシストルリグを N 体ダウンする（§5.3 `O-202`）。
     // ⚠**左→右の決定論**（ファズ再現性）。本来は払う側が選ぶ＝funnel 冒頭の `optional` と同じ近似。
@@ -378,6 +420,7 @@ export function applyMillReplacement(
 
 /** 置換のログ文（消費地点2つで同じ文言を出すため funnel 側に置く）。 */
 export function lifeCrashReplaceLog(repl: LifeCrashReplacement, paidJa?: string): string {
+  if (repl.kind === 'pay_cost' && repl.payOptions?.[0]?.selfKeyToLrigTrash) return `ダメージ置換：代わりに${paidJa ?? 'このキーを場からルリグトラッシュに置く'}`;
   if (repl.kind === 'pay_cost') {
     return `ダメージ置換：代わりに${paidJa ?? 'コスト'}を支払う${repl.loseGrantedEffectId ? '（このルリグはこの能力を失う）' : ''}`;
   }

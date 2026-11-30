@@ -18281,3 +18281,9 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 **経緯**＝`PR-K085-E1`《起源の創鍵 ウィクロス》「あなたがダメージを受ける場合、代わりにこのキーを場からルリグトラッシュに置いてもよい」（`DEFERRED_DAMAGE_REPLACE_TRASH_SELF_KEY`）。
 **受け皿**＝`screens/battle/lifeCrashReplace.ts` の `lifeCrashReplacements`（`kind:'pay_cost'`）。いまはルリグ付与ストアだけを走査する＝場のキーの CONTINUOUS を足し、払い方に「このキーをルリグトラッシュへ」を足す。⚠`src/screens/` を触る＝実機まで。
 **残した近似**＝`PR-K085-E2` ②は「トラッシュ**かルリグトラッシュ**」だが対象はトラッシュだけ。
+
+## O-549〜O-551 クローズ（2026-11-30・v0.705）
+
+- `O-549`＝`PR-477` ②は既存の `FREE_GROW_NEXT_TURN{sameLrigTypeExact}`、③は新しい `GROW_IGNORE_LEVEL_NEXT_TURN{growFromLevel:3}`（`grow_ignore_level_next_turn` → 自分ターン開始時に `grow_ignore_level_this_turn`・読み手は `listGrowCandidates` 1本＝人間・CPU 共通）。⚠「そのカード」はアーツ自身がルリグタイプを持たないので、グロウする時点のセンタールリグと読んだ（ユーザーへ報告）。
+- `O-550`＝`RESONATOR_SUMMON`（`execStubPart3.ts`）＝組を選ぶ2段の対話 → キーをルリグトラッシュ・2枚を除外・《レゾネーター》をルリグトラッシュかルリグデッキから場へ。写しは `PlayerState.resonator_sources` に記録し、`engine/resonator.ts` を `battleMaterials.ts` の2本（カードデータの差し替え＝レベル・パワー・色・クラス・限定条件／効果表＝【常】【自】【起】）が読む。場を離れる場合は `resonaLeaveDestination` が両面の裏のシグニをルリグトラッシュへ。⚠近似＝【起】のコストを払えない盤面でも起動ボタンは出る（押しても何も払わず終わる）／種類は印刷のシグニのまま（「レゾナとして」の種類の上書きはしない）。
+- `O-551`＝`lifeCrashReplacements(state, effectsMap)` が場のキーの `DAMAGE_REPLACE_TRASH_SELF_KEY` を `pay_cost{selfKeyToLrigTrash}` として合成（最後尾＝添字を変えない）。消費地点2つ（シグニ／ルリグのダメージ）に `effectsMap` を渡した。

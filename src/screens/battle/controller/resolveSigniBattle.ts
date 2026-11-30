@@ -206,7 +206,7 @@ export async function resolvePendingSigniBattleFor(
     //   「シグニによって」限定の札がルリグアタックのダメージまで置換していた。
     {
       const picked = pickLifeCrashReplacement(state, {
-        damageSource: damageSource?.type, cardMap: battleCardMap,
+        damageSource: damageSource?.type, cardMap: battleCardMap, effectsMap,
         // 🆕§5.3 `O-414`＝被害側の決定があればそれを採る（無ければ従来の自動 policy）。
         ...(replaceDecision !== undefined ? { decision: replaceDecision } : {}),
       });
@@ -482,7 +482,7 @@ export async function resolvePendingSigniBattleFor(
         // 🔴**問い合わせ中の再入はここで止める**（F-3 と同じ）＝止めないと同じ `pending_*` を書き直し続け、
         //   その commit が useEffect の依存（state オブジェクト）を動かして**無限ループ**になる。
         if (opS.pending_life_crash_replace) return;
-        const askOptions = lifeCrashReplaceAskOptions(opS, { damageSource: 'signi', cardMap: battleCardMap });
+        const askOptions = lifeCrashReplaceAskOptions(opS, { damageSource: 'signi', cardMap: battleCardMap, effectsMap });
         if (askOptions.length > 0) {
           await persist.commit(reduceBattle(bs, {
             type: 'WRITE_STATE', myKey: opKey,

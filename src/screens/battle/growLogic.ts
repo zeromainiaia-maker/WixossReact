@@ -358,6 +358,9 @@ export function listGrowCandidates(p: {
       (p.freeGrowFilter === 'same'
         ? parseInt(c.Level) === currentLevel
         : parseInt(c.Level) === currentLevel + 1 ||
+          // 🆕§5.3 `O-549`（`PR-477`③）＝レベル `fromLevel` のセンターは完全に同一のルリグタイプへレベルを無視してグロウできる。
+          (!!my.grow_ignore_level_this_turn && !!currentLrig && currentLevel === my.grow_ignore_level_this_turn.fromLevel
+            && freeGrowAppliesTo({ sameLrigTypeExact: true }, currentLrig.CardClass, c.CardClass)) ||
           // GROW_FROM_LEVEL0: このルリグはレベル0からグロウできる
           (currentLevel === 0 && (effectsMap.get(c.CardNum) ?? []).some(e =>
             e.effectType === 'CONTINUOUS' &&

@@ -4163,6 +4163,8 @@ function actionJa(a?: Action, effectType?: string): string {
           ? '次のあなたのターンの間、あなたのセンタールリグと完全に同一のルリグタイプを持つルリグのグロウコストは《無×0》になる'
           : '次のあなたのターンの間、あなたのグロウコストは《無×0》になる（実質フリーグロウ）';
       }
+      // 🆕§5.3 `O-549`（`PR-477`③）
+      if (a.id === 'GROW_IGNORE_LEVEL_NEXT_TURN') return `次のあなたのターンの間、あなたのレベル${a.growFromLevel ?? 3}のセンタールリグが完全に同一のルリグタイプを持つルリグにグロウする場合、レベルを無視してグロウできる`;
       if (a.id === 'GROW_COST_ZERO') return 'あなたのグロウコストは《無×0》になる（実質フリーグロウ）';
       if (a.id === 'POWER_DOUBLE_ALL') return 'ターン終了時まで、あなたのすべてのシグニのパワーを2倍にする';
       if (a.id === 'BANISH_REDIRECT_POWER0_TRASH') return 'このターン、パワーが0以下のシグニがバニッシュされる場合、エナゾーンの代わりにトラッシュに置かれる';
@@ -4868,13 +4870,10 @@ function actionJa(a?: Action, effectType?: string): string {
         //   （LESSONS §4.3 の第3の系統）。
         // §6.4 O-3 続き493 の明示 defer＝「次の対戦相手のターン終了時、〜」の**遅延本体**（予約機構が未実装）。
         DEFERRED_NEXT_OPP_TURN_END_BODY: '［未実装：次の対戦相手のターン終了時に行う本文の予約］',
-        // 2026-11-30 追加カードの明示 defer（§5.3 `O-549`〜`O-551`）。
-        DEFERRED_NEXT_GROW_FREE_SAME_LRIG_TYPE: '［未実装：次のグロウフェイズの間、このカードと同一のルリグタイプを持つルリグへグロウコストを支払わずにグロウできる］',
-        DEFERRED_NEXT_GROW_IGNORE_LEVEL_SAME_LRIG_TYPE: '［未実装：次のグロウフェイズの間、レベル３のルリグがこのカードと同一のルリグタイプを持つルリグへレベルを無視してグロウできる］',
-        DEFERRED_RESONATOR_SUMMON: '［未実装：このキーをルリグトラッシュに置き、トラッシュからレベルの合計が６以下で共通する色とクラスを持つシグニ２枚を除外して《レゾネーター》をレゾナとして場に出す］',
-        DEFERRED_RESONATOR_COPY_LEVEL_POWER: '［未実装：基本レベルと基本パワーが、除外されているシグニの最も大きい値になる］',
-        DEFERRED_RESONATOR_COPY_ABILITIES: '［未実装：除外されているシグニの色・限定条件・クラス・【常】【自】【起】能力を得る］',
-        DEFERRED_DAMAGE_REPLACE_TRASH_SELF_KEY: '［未実装：あなたがダメージを受ける場合、代わりにこのキーを場からルリグトラッシュに置いてもよい］',
+        // 2026-11-30 追加カード（§5.3 `O-550`／`O-551`）＝ハンドラを持たない宣言型。
+        RESONATOR_COPY_LEVEL_POWER: 'このシグニの基本レベルと基本パワーは、それぞれあなたの《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》によって除外されているシグニが持つ最も大きい値になる',
+        RESONATOR_COPY_ABILITIES: 'このシグニはあなたの《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》によって除外されているシグニが持つ、色と限定条件とクラスと【常】【自】【起】能力を得る',
+        DAMAGE_REPLACE_TRASH_SELF_KEY: 'あなたがダメージを受ける場合、代わりにこのキーを場からルリグトラッシュに置いてもよい',
         PREVENT_OPP_POWER_PLUS: '対戦相手の【常】能力の効果によって、シグニのパワーは＋（プラス）されない',
         PREVENT_OPP_SIGNI_ABILITY_GAIN: '対戦相手のシグニは、対戦相手の効果によって新たに能力を得られない',
         PREVENT_SELF_MOVE_BY_OPP: 'このシグニは対戦相手の効果によって場から他の領域に移動しない',

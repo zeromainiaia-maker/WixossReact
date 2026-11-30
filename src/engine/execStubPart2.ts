@@ -4695,6 +4695,14 @@ export function execStubPart2(
         ? '次の自分ターン、センタールリグと完全に同一のルリグタイプへのグロウは無料'
         : '次の自分ターンのグロウは無料'));
   }
+  // 🆕§5.3 `O-549`（2026-11-30・`PR-477`③）＝次の自分ターン、レベル `growFromLevel` のセンタールリグは
+  //   完全に同一のルリグタイプを持つルリグへレベルを無視してグロウできる（読み手＝`listGrowCandidates`）。
+  // 表示: GROW_IGNORE_LEVEL_NEXT_TURN: 次の自分ターン、指定レベルのセンタールリグは同一のルリグタイプのルリグへレベルを無視してグロウできる
+  if (stub.id === 'GROW_IGNORE_LEVEL_NEXT_TURN') {
+    const fromLevelGIL = stub.growFromLevel ?? 3;
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, grow_ignore_level_next_turn: { fromLevel: fromLevelGIL } } },
+      `次の自分ターン、レベル${fromLevelGIL}のセンタールリグは同一のルリグタイプのルリグへレベルを無視してグロウできる`));
+  }
   if (stub.id === 'GROW_COST_SUBSTITUTE_TRASH_SIGNI') {
     return done(addLog(ctx, '[グロウコスト代替: GROW_COST_SUBSTITUTE_TRASH_SIGNI]'));
   }

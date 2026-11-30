@@ -47,6 +47,9 @@ export function resonaLeaveDestination(
   const card = cardMap.get(num) ?? cardMap.get(base);
   // ⚠**クラフトを先に見る**＝`シグニ/レゾナクラフト` は「レゾナ」を含むので、後に置くとレゾナ規則に食われる。
   if ((card?.Type ?? '').includes('クラフト')) return 'exile';
+  // 🆕§5.3 `O-550`＝両面カードの裏のシグニ（《レゾネーター》＝`PR-K065B`）は表の【起】で「レゾナとして」場に出て、
+  //   「それが場を離れる場合、代わりにルリグトラッシュに置かれる」。ルリグデッキに入る面なので手札・トラッシュ等にも居られない。
+  if (card?.Type === 'シグニ' && pairedFaceOf(base)) return 'lrig_trash';
   if (card?.Type !== 'レゾナ') return null;
   // ⚠**効果は2経路から来る**＝`cardMap` に畳み込まれた `effects`（engine の走査が使う形）と
   //   `effectsMap`（BattleScreen が別に持つ形）。片方だけ見ると宣言持ちの5枚が経路によって取りこぼれる。

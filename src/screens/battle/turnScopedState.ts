@@ -138,6 +138,8 @@ const CONVENTION_TURN_SCOPED_STATE = {
   signi_left_field_to_trash_this_attack_phase: { boundaries: ['attack-phase-start'], reset: [], reason: 'signi leave-to-trash history starts fresh at attack-phase start' },
   // 無料グロウは次のグロウで消費し、使わなくても付与ターン終了で失効する。
   free_grow_this_turn: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'free-grow entitlement is consumed by grow or expires at turn end' },
+  // 🆕§5.3 `O-549`＝「レベルを無視してグロウできる」権利。グロウするとセンターのレベルが変わるので消費は要らない。
+  grow_ignore_level_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'ignore-level grow entitlement for the current turn' },
   // このターンにグロウしたか（§6.4 O-10 続き515）＝「このターンにグロウしていない場合」の判定材料。
   lrig_grew_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'grow history for the current turn' },
   // 🆕**§5.3 `O-242`（2026-09-04）**＝「そのターンで最初のグロウか」の判定材料。
@@ -726,6 +728,8 @@ export function activateTurnStartScopedState(state: PlayerState): PlayerState {
     //   「センタールリグと完全に同一のルリグタイプに限る」という範囲が**移し替えの1行で消えていた**。
     free_grow_this_turn: state.free_grow_next_turn ? state.free_grow_next_turn : undefined,
     free_grow_next_turn: undefined,
+    grow_ignore_level_this_turn: state.grow_ignore_level_next_turn ?? undefined,
+    grow_ignore_level_next_turn: undefined,
     must_attack_signi: state.must_attack_signi_next_turn ? true : undefined,
     must_attack_signi_next_turn: undefined,
     must_attack_infected_only: state.must_attack_signi_next_turn

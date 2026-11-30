@@ -20,6 +20,7 @@ import {
 import { collectMultiAcceLimits } from './effectEngine';
 import { negateCoinAbility } from './coinAbilityNegation';
 import { pairedFaceBlocksSummon } from './resonaZone';
+import { resonatorCopyFlags, resonatorPairCandidates, isResonatorPair } from './resonator';
 import { applyDeployCountLimit } from '../screens/battle/deployCountLimit';
 import { acceCardsAt, cloneAcceSlots, countAcce, findAcceZone } from '../utils/acce';
 
@@ -3322,6 +3323,83 @@ export function execStubPart3(
       optional: !!specSRLD?.upTo, targetScope: 'self_lrig_deck',
       thenAction: chainSRLD(),
     });
+  }
+  // ═══ 🆕§5.3 `O-550`（2026-11-30）《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》の【起】（`PR-K065A-E2`）═══
+  // 「このキーを場からルリグトラッシュに置き、トラッシュからレベルの合計が６以下になるように共通する色とクラスを持つ
+  //   シグニ２枚をゲームから除外する：あなたのルリグトラッシュから《レゾネーター》をレゾナとして場に出す」。
+  // 🔑コストは**払えるときだけ**払う＝キーが場に無い／組が作れない／《レゾネーター》が無い／空きゾーンが無いなら何もしない。
+  // 🔑両面カードの裏はルリグデッキに入っている（`goesToLrigDeck`）＝出す元は**ルリグトラッシュ → ルリグデッキ**の順に探す。
+  // ⚠`pairedFaceBlocksSummon` は通さない＝表（このキー）をルリグトラッシュへ置いてから裏を出す形なので必ず弾かれる。
+  // 表示: RESONATOR_SUMMON: このキーをルリグトラッシュに置き、トラッシュからレベルの合計が６以下で共通する色とクラスを持つシグニ２枚を除外して、《レゾネーター》をレゾナとして場に出す
+  if (stub.id === 'RESONATOR_SUMMON') {
+    const keyRS = ctx.sourceCardNum ?? '';
+    const fieldRS = ctx.ownerState.field;
+    if (!keyRS || !(fieldRS.key_piece === keyRS || (fieldRS.key_piece_extra ?? []).includes(keyRS))) {
+      return done(addLog(ctx, 'このキーが場に無い（《レゾネーター》を出せない）'));
+    }
+    const resNameRS = typeof stub.value === 'string' ? stub.value : 'レゾネーター';
+    const isResRS = (n: string) => ctx.cardMap.get(getCardNum(n))?.CardName === resNameRS;
+    const resRS = (ctx.ownerState.lrig_trash ?? []).find(isResRS) ?? (ctx.ownerState.lrig_deck ?? []).find(isResRS);
+    if (!resRS) return done(addLog(ctx, `ルリグトラッシュに《${resNameRS}》が無い`));
+    if (!ctx.ownerState.field.signi.some(z => !z || z.length === 0)) return done(addLog(ctx, '空きシグニゾーンなし（《レゾネーター》を出せない）'));
+    const firstsRS = resonatorPairCandidates(ctx.ownerState.trash, ctx.cardMap);
+    if (firstsRS.length === 0) return done(addLog(ctx, 'トラッシュに条件を満たすシグニ２枚が無い（コストを払えない）'));
+    return needsInteraction(addLog(ctx, '除外するシグニの1枚目を選ぶ（レベルの合計が６以下・共通する色とクラス）'), {
+      type: 'SELECT_TARGET', candidates: firstsRS, count: 1, optional: false, targetScope: 'self_trash',
+      thenAction: ({ type: 'STUB', id: 'INTERNAL_RESONATOR_PICK2', value: JSON.stringify({ key: keyRS, res: resRS }) } as StubAction) as EffectAction,
+    });
+  }
+  // 表示: INTERNAL_RESONATOR_PICK2: 除外するシグニの2枚目を選ぶ
+  if (stub.id === 'INTERNAL_RESONATOR_PICK2') {
+    const argRP = JSON.parse(String(stub.value ?? '{}')) as { key: string; res: string };
+    const firstRP = ctx.lastProcessedCards?.[0];
+    if (!firstRP) return done(addLog(ctx, '除外するシグニが選ばれなかった'));
+    const secondsRP = resonatorPairCandidates(ctx.ownerState.trash, ctx.cardMap, firstRP);
+    if (secondsRP.length === 0) return done(addLog(ctx, '組になるシグニが無い（コストを払えない）'));
+    return needsInteraction(addLog(ctx, '除外するシグニの2枚目を選ぶ'), {
+      type: 'SELECT_TARGET', candidates: secondsRP, count: 1, optional: false, targetScope: 'self_trash',
+      thenAction: ({ type: 'STUB', id: 'INTERNAL_RESONATOR_FINISH', value: JSON.stringify({ ...argRP, first: firstRP }) } as StubAction) as EffectAction,
+    });
+  }
+  // 表示: INTERNAL_RESONATOR_FINISH: コストを払い、《レゾネーター》をレゾナとして場に出す
+  if (stub.id === 'INTERNAL_RESONATOR_FINISH') {
+    const argRF = JSON.parse(String(stub.value ?? '{}')) as { key: string; res: string; first: string };
+    const secondRF = ctx.lastProcessedCards?.[0];
+    const own = ctx.ownerState;
+    const cardRF = (n: string) => ctx.cardMap.get(n) ?? ctx.cardMap.get(getCardNum(n));
+    const a = cardRF(argRF.first); const b = secondRF ? cardRF(secondRF) : undefined;
+    if (!secondRF || !a || !b || !own.trash.includes(argRF.first) || !own.trash.includes(secondRF) || !isResonatorPair(a, b)) {
+      return done(addLog(ctx, '除外するシグニ２枚が揃わない（コストを払えない）'));
+    }
+    const keyOnMain = own.field.key_piece === argRF.key;
+    const keyExtra = (own.field.key_piece_extra ?? []).filter(k => k !== argRF.key);
+    if (!keyOnMain && keyExtra.length === (own.field.key_piece_extra ?? []).length) return done(addLog(ctx, 'このキーが場に無い'));
+    const fromTrash = (own.lrig_trash ?? []).includes(argRF.res);
+    if (!fromTrash && !(own.lrig_deck ?? []).includes(argRF.res)) return done(addLog(ctx, '《レゾネーター》が無い'));
+    const flagsRF = resonatorCopyFlags(ctx.effectsMap?.get(getCardNum(argRF.res)) ?? ctx.effectsMap?.get(argRF.res));
+    const paidRF: PlayerState = {
+      ...own,
+      field: { ...own.field, ...(keyOnMain ? { key_piece: null } : { key_piece_extra: keyExtra.length > 0 ? keyExtra : undefined }) },
+      trash: own.trash.filter(n => n !== argRF.first && n !== secondRF),
+      excluded: [...(own.excluded ?? []), argRF.first, secondRF],
+      lrig_trash: [...(own.lrig_trash ?? []).filter(n => n !== argRF.res), argRF.key],
+      lrig_deck: (own.lrig_deck ?? []).filter(n => n !== argRF.res),
+      resonator_sources: { ...(own.resonator_sources ?? {}), [argRF.res]: { sources: [argRF.first, secondRF], ...flagsRF } },
+    };
+    const ctxRF = addLog({ ...ctx, ownerState: paidRF },
+      `${cardRF(argRF.key)?.CardName ?? 'キー'}をルリグトラッシュに置き、${a.CardName}と${b.CardName}をゲームから除外する`);
+    const emptyRF = paidRF.field.signi.map((z, zi) => ({ i: zi, empty: !z || z.length === 0 })).filter(x => x.empty);
+    if (emptyRF.length === 0) return done(addLog(ctxRF, '空きシグニゾーンなし（《レゾネーター》を出せない）'));
+    if (emptyRF.length >= 2) {
+      return needsInteraction(ctxRF, { type: 'SELECT_SIGNI_ZONE', cardNum: argRF.res, owner: 'self', fromNonHand: true });
+    }
+    const zoneRF = emptyRF[0].i;
+    const placedRF: PlayerState = {
+      ...paidRF,
+      field: { ...paidRF.field, signi: paidRF.field.signi.map((z, zi) => (zi === zoneRF ? [argRF.res] : z)) },
+      signi_played_from_non_hand_this_turn: [...(paidRF.signi_played_from_non_hand_this_turn ?? []).filter(n => n !== argRF.res), argRF.res],
+    };
+    return done(addLog({ ...ctxRF, ownerState: placedRF }, `${cardRF(argRF.res)?.CardName ?? 'レゾネーター'}をレゾナとして場に出す`));
   }
   // INTERNAL_PLACE_SUMMONED_RESONAS: 選ばれたレゾナを1枚ずつ空きゾーンへ置く（§6.4 O-5）。
   // ⚠**1枚ずつ再帰する**＝ゾーン選択は pause を挟むので、残りは value（JSON）に焼き込んで運ぶ

@@ -1359,6 +1359,16 @@ export interface PlayerState {
    */
   free_grow_this_turn?: boolean | { sameLrigTypeExact: true };
   /**
+   * 🆕**§5.3 `O-549`（2026-11-30・`PR-477`③）**＝このターン、レベル `fromLevel` のセンタールリグは
+   * 「完全に同一のルリグタイプ」を持つルリグへ**レベルを無視して**グロウできる。読み手は `listGrowCandidates` 1本。
+   */
+  grow_ignore_level_this_turn?: { fromLevel: number };
+  /**
+   * 🆕**§5.3 `O-550`（2026-11-30）**＝《レゾネーター》（`PR-K065B`）の個体番号 → 《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》で除外した2枚。
+   * 書くのは `INTERNAL_RESONATOR_FINISH` だけ・読むのは `engine/resonator.ts`（場に居て写し元が除外ゾーンに居る間だけ効く）。
+   */
+  resonator_sources?: Record<string, { sources: string[]; copyLevelPower: boolean; copyAbilities: boolean }>;
+  /**
    * このターンにセンタールリグがグロウしたか（§6.4 O-10・続き515・`WXDi-P16-001A`
    * 「このターンにあなたのセンタールリグがグロウしていない場合」）。
    * ⚠**書くのはグロウの2経路だけ**（人間 `executeGrow` ／ CPU グロウ）＝
@@ -1480,6 +1490,8 @@ export interface PlayerState {
   // FREE_GROW_NEXT_TURN: 次の自分ターンのグロウコストを0にする予約（WX03-024-BURST）。
   // 自分ターン開始時に free_grow_this_turn へ**値ごと**移される（§5.3 `O-278`＝範囲を落とさない）。
   free_grow_next_turn?: boolean | { sameLrigTypeExact: true };
+  /** `grow_ignore_level_this_turn` の次の自分ターン分の予約（§5.3 `O-549`）。自分ターン開始時に移す。 */
+  grow_ignore_level_next_turn?: { fromLevel: number };
   // このターンに効果（execDraw 経由）で引いた累計枚数。ドローフェイズのドローは含まない。
   // 「このターンに効果によってカードをN枚以上引いていた場合」条件（CARDS_DRAWN_BY_EFFECT）用。ターン終了時に0へリセット。
   cards_drawn_by_effect_this_turn?: number;
@@ -2036,6 +2048,12 @@ export interface LifeCrashReplacement {
      * ⚠**アップの枠が足りなければ払えない**＝置換は成立せずダメージがそのまま通る（過剰にしない側）。
      */
     assistLrigDown?: { count: number; minLevel?: number };
+    /**
+     * 🆕**場のこのキーをルリグトラッシュに置いて払う**（2026-11-30・§5.3 `O-551`・`PR-K085-E1`
+     * 「あなたがダメージを受ける場合、代わりにこのキーを場からルリグトラッシュに置いてもよい」）。値はキーの個体番号。
+     * ⚠在庫は場のキー（`lifeCrashReplacements` が `effectsMap` から毎回合成）＝`life_crash_replacements` に積まない。
+     */
+    selfKeyToLrigTrash?: string;
   }[];
   /**
    * 「そうした場合、このルリグはこの能力を失う」＝払ったら**ルリグ付与ストアからこの effectId を1つ**消す。

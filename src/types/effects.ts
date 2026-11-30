@@ -6907,6 +6907,8 @@ export interface StubAction {
    * 🔴省略＝無制限（次の自分ターンの**全グロウ**が無料）＝原文に範囲があるのに省くと過剰効果。
    */
   sameLrigTypeExact?: boolean;
+  /** 🆕`GROW_IGNORE_LEVEL_NEXT_TURN`（2026-11-30・§5.3 `O-549`・`PR-477`）＝レベルを無視してグロウできるセンタールリグのレベル。 */
+  growFromLevel?: number;
   /** OPTIONAL_COST: 効果元シグニ自身をダウンする任意コスト。 */
   down_self?: boolean;
   /**

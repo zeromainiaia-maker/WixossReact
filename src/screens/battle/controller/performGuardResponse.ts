@@ -113,7 +113,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       // 🔑ここは【ガードしない】を選んだ直後＝**ログをまだ1本も出していない**ので、
       //   中断して再入しても二重ログにならない。応答するのは被害側自身のクライアント。
       if (responderId !== CPU_PLAYER_ID && my.life_crash_replace_choice === undefined) {
-        const askOptionsL = lifeCrashReplaceAskOptions(my, { damageSource: 'lrig', cardMap: ctx.cardMap });
+        const askOptionsL = lifeCrashReplaceAskOptions(my, { damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
         if (askOptionsL.length > 0) {
           await ctx.io.commit(reduceBattle(ctx.bs, {
             type: 'WRITE_STATE', myKey: stateKey,
@@ -130,7 +130,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       // ⚠**funnel は1度だけ引く**＝従来は同じ問い合わせを4回書いており、`cardMap` を渡す／渡さないが
       //   枝ごとにズレていた（`mill` 枝だけコスト支払い型を見ないので、宣言順の意味が枝で変わっていた）。
       const lrigCrashPicked = pickLifeCrashReplacement(my, {
-        damageSource: 'lrig', cardMap: ctx.cardMap,
+        damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
         ...(lrigCrashDecision !== undefined ? { decision: lrigCrashDecision } : {}),
       });
       // 攻撃側ルリグのダブル／トリプルクラッシュ確認

@@ -7,15 +7,15 @@ effects JSON 内の `{ type: 'STUB', id: '...' }` ノードの全一覧と実装
 > 名前付きハンドラ（`src/engine/execStub.ts` → `execStubPart1〜3.ts`）に逃がす仕組み。
 > `execStub` は Part1→2→3 の順に `stub.id` を照合し、どれにも一致しなければ `[STUB: id]` をログ出力する（フォールバック）。
 
-## サマリー（最終生成: 2026-11-27）
+## サマリー（最終生成: 2026-11-30）
 
 | 区分 | 値 |
 |---|---:|
-| JSON で使用中の STUB id 種類 | 606 |
-| 　└ ハンドラ実装あり | 560 |
-| 　└ フォールバック（execStub 未処理） | 46 |
-| 総 STUB ノード件数 | 3935 |
-| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 383 |
+| JSON で使用中の STUB id 種類 | 612 |
+| 　└ ハンドラ実装あり | 561 |
+| 　└ フォールバック（execStub 未処理） | 51 |
+| 総 STUB ノード件数 | 3944 |
+| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 386 |
 
 - 「説明」列は `execStubPart*.ts` の各 `stub.id ===` 直前コメントから自動抽出（空欄＝コメント無し、要補完）。説明を充実させたい場合は該当ハンドラの直前にコメントを書いて再生成する。
 - **STUB_LOG（ゲーム効果なしのログのみ）は 0 件達成済み**（v0.284）。現在残る STUB は何らかの実処理を持つ。
@@ -49,10 +49,15 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `TREAT_AS_CLASS_ALL_ZONES` | 2 | 2 | WX26-CP1-100, WXDi-CP02-103 |  |
 | `ATTACK_WHILE_DOWN` | 1 | 1 | WX22-022 |  |
 | `CANNOT_DEAL_DAMAGE_TO_OPPONENT` | 1 | 1 | WX25-CP1-074 |  |
+| `CLASS_EFFECT_LEVEL_AS` | 1 | 1 | WX26-P2-019 |  |
+| `DAMAGE_NOT_REPLACEABLE` | 1 | 1 | WX26-P2-058 |  |
 | `DECK_SEARCH_REVEAL_TO_HAND` | 1 | 1 | WXK06-029 |  |
-| `DEFERRED_ASSIST_GROW_COST_UNDER_LRIG_SUB` | 1 | 1 | WX26-P2-049 |  |
-| `DEFERRED_DAMAGE_NOT_REPLACEABLE` | 1 | 1 | WX26-P2-058 |  |
-| `DEFERRED_SPACE_SIGNI_LEVEL_AS_ONE` | 1 | 1 | WX26-P2-019 |  |
+| `DEFERRED_DAMAGE_REPLACE_TRASH_SELF_KEY` | 1 | 1 | PR-K085 |  |
+| `DEFERRED_NEXT_GROW_FREE_SAME_LRIG_TYPE` | 1 | 1 | PR-477 |  |
+| `DEFERRED_NEXT_GROW_IGNORE_LEVEL_SAME_LRIG_TYPE` | 1 | 1 | PR-477 |  |
+| `DEFERRED_RESONATOR_COPY_ABILITIES` | 1 | 1 | PR-K065B |  |
+| `DEFERRED_RESONATOR_COPY_LEVEL_POWER` | 1 | 1 | PR-K065B |  |
+| `DEFERRED_RESONATOR_SUMMON` | 1 | 1 | PR-K065A |  |
 | `EFFECT_LEAVE_REPLACE_BANISH` | 1 | 1 | WX25-P1-056 |  |
 | `EFFECT_LEAVE_REPLACE_WITH_DOWN_SELF` | 1 | 1 | WXEX2-28 |  |
 | `ENERGY_COST_SUBSTITUTE_WHOLE` | 1 | 1 | WX09-032 |  |
@@ -93,9 +98,9 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `OPTIONAL_TRASH_ENERGY_CLASS` | 35 | 35 | WX24-P2-091, WX24-P3-062, WX24-P3-076 | 他の任意コスト系（SEQUENCEパターン外のフォールバック） |
 | `DECLARE_NUMBER` | 29 | 28 | WD06-008, PR-372, PR-K022 |  |
 | `GAIN_SUBSCRIBER_COUNT` | 21 | 20 | WDK16-01T, WDK16-02T, WDK16-03T | 登録者数を N 万人得る |
+| `SOUL_OP` | 21 | 21 | PR-477, WD21-006, WD22-016-UG | ソウル/ルリグデッキ操作 🆕🔴**§5.3 `O-60` 第57バッチ（2026-09-03）＝`O-228`。原文 regex を全部撤去して payload で分岐する。**   旧実装は `sourceAbilityText(c… |
 | `DECLARE_CARD_NAME` | 20 | 20 | PR-257, WX10-068, WX11-037 | カード名宣言（手札のカード名から選択） |
 | `RULE_REMINDER_TEXT` | 20 | 20 | PR-469, SP26-003, SPDi47-05 | ゲームプレイに影響しない説明テキストは無音でスキップ。 ⚠`UNLIMITED_KEYS` は説明テキストではなく**【常】の実効果**だが、読み手は `BattleScreen` の   キーセット可否ゲートと配置先（`hasUnlim… |
-| `SOUL_OP` | 20 | 20 | WD21-006, WD22-016-UG, SPK06-05 | ソウル/ルリグデッキ操作 🆕🔴**§5.3 `O-60` 第57バッチ（2026-09-03）＝`O-228`。原文 regex を全部撤去して payload で分岐する。**   旧実装は `sourceAbilityText(c… |
 | `GAIN_ABILITY_THIS_GAME` | 17 | 16 | WX08-015, WX10-011, WX24-P4-036 | このゲームの間、グロウ不可・キーワード付与・特定カード名の使用禁止などの常在効果を得る |
 | `COPY_LRIG_NAME_ABILITY` | 16 | 16 | WX24-P4-011, WX24-P4-012, WX24-P4-013 | ルリグトラッシュのルリグ名を現在のルリグに追加する（能力コピーは |
 | `LOOK_OPP_LIFE_TOP` | 15 | 13 | WD06-006, WD06-018, WDK09-017 | 指定されたゾーンの上から N 枚を見る（公開する）。 |
@@ -205,7 +210,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `USE_SEARCHED_SPELL_OR_TRASH` | 1 | 1 | WX20-077 | USE_SEARCHED_SPELL_OR_TRASH（§6.4 O-34(b)・`WX20-077-E2`）: 「その後、デッキをシャッフルし、**それをコストを支払わずに使用するかトラッシュに置く**」＝ 直前のサーチで見つけたカード… |
 | `VARIABLE_ENERGY_TRASH_LEVEL_BOUNCE` | 1 | 1 | WX25-CP1-040 | エナゾーンからN枚までトラッシュに置き、この方法で置いた枚数と同じレベルの対戦相手のシグニ1体を手札に戻す |
 
-### execStubPart2.ts（171 種）
+### execStubPart2.ts（172 種）
 
 | STUB ID | 件数 | カード数 | 代表カード | 説明 |
 |---|---:|---:|---|---|
@@ -220,12 +225,12 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `BLOCK_OPP_ZONE_PLACEMENT` | 6 | 6 | WX08-032, WX10-051, WXEX1-24 | 対戦相手のシグニゾーンへの新規配置を禁止する。禁止するゾーンの供給源は |
 | `CRAFT_TO_LRIG_DECK` | 6 | 6 | WX25-P1-034, WXDi-P14-006, WXDi-P14-007 | クラフトをルリグデッキへ |
 | `DOUBLE_OWN_POWER_MINUS` | 6 | 6 | WX24-P1-049, WX25-P2-103, WX25-CP1-070 | 対象のシグニが受ける、あなたの効果によるパワーのマイナスを2倍にする |
+| `REMOVE_SIGNI_ZONE` | 6 | 6 | PR-K085, WX25-P3-015, WXDi-P00-015 | 対戦相手のシグニゾーンを1つ削除 |
 | `ADD_CARD_TO_LRIG_DECK_HIDDEN` | 5 | 5 | WX25-P2-017, WX25-P2-021, WXDi-P11-013 | lastProcessedCards をルリグデッキに加える |
 | `ARTS_IMMOVABLE` | 5 | 5 | WX25-P1-TK1, WX25-P1-TK2, WX25-P1-TK3 | このアーツはあなたのルリグトラッシュから移動しない |
 | `CONDITIONAL_CARD_COST_BY_OPP_LRIG` | 5 | 5 | WX03-002, WX03-003, WX03-004 | 対戦相手のセンタールリグ色による基本コスト置換の**宣言**。 |
 | `DECK_TOP_CHECK_LEVEL_HAND` | 5 | 5 | WX20-Re05, WX20-Re06, WXEX1-58 | デッキトップを公開してレベル一致なら手札に加える |
 | `GAIN_EXTRA_TURN` | 5 | 5 | SP26-006, SP38-006, WX05-001 | 追加ターンフラグをセット（BattleScreen側でターン終了時に追加ターンを付与） |
-| `REMOVE_SIGNI_ZONE` | 5 | 5 | WX25-P3-015, WXDi-P00-015, WXDi-P09-003 | 対戦相手のシグニゾーンを1つ削除 |
 | `SEED_BLOOM` | 5 | 4 | WDK07-Y01, WDK07-Y07, WXK04-001 | シード1枚（または好きな枚数）を開花する |
 | `SET_OPP_SIGNI_AS_TRAP` | 5 | 2 | WX21-003, WX21-025 | 相手のシグニ1体をトラップとして設置 |
 | `TRAP_OP` | 5 | 5 | WX16-061, WX17-062, WX21-003 | O-56: TRAP_OP / TRAP_OPERATION の文単位ペイロード。 parser がどの文に一致したかを渡すので、executor はカード全文を読み直さない。 live 18効果・再帰21ノードすべてへの搭載を機械確認後… |
@@ -266,6 +271,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `POWER_MOD_BY_ATTACKER_LEVEL` | 2 | 1 | WXK10-084 | アタックしたシグニのレベルに基づくパワー修正 🆕**§5.3 `O-60` 第59バッチ（2026-09-03）＝単価と対象の奇偶は payload（`powerPerUnit`）で受け取る。**   🔴`WXK10-084` は奇偶… |
 | `POWER_MOD_MIRROR` | 2 | 2 | WXEX1-23, WXK06-049 | 捨てたシグニのパワーを±として対象に適用 |
 | `PREVENT_FIRST_DAMAGE_NEXT_OPP_TURN` | 2 | 2 | WXDi-P07-002, WXDi-P09-008 | 相手の次ターン最初のダメージを無効 |
+| `PREVENT_LOW_LEVEL_LRIG_DAMAGE` | 2 | 2 | PR-K084, WXK11-012 | 「あなたは対戦相手のレベルN以下のルリグによってダメージを受けない」の**宣言型**（§6.4 O-3 続き492）。 ⚠上の `PREVENT_LRIG_DAMAGE` と同じ理由でフラグを書かない＝**レベル限定を state では表… |
 | `PREVENT_NON_FIELD_MOVE_BY_OPP` | 2 | 2 | WXEX2-22, WXK03-011 | **【常】の宣言型**（§6.4 O-3 続き493）。 |
 | `PREVENT_OWN_ARTS_USE` | 2 | 2 | WD15-006, WX13-026 | 自分のアーツ使用封じ |
 | `PREVENT_SIGNI_ABILITY_LOSS_BY_OPP` | 2 | 2 | WX25-P2-053, WXK10-024 |  |
@@ -296,6 +302,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `FROM_TRASH_TO_CENTER_ZONE` | 1 | 1 | WXDi-P03-087 | トラッシュからカードを中央シグニゾーン（zone[1]）に出す |
 | `FROZEN_SIGNI_BANISH_TO_DECK_BOTTOM` | 1 | 1 | WXDi-P13-071 | 凍結シグニのバニッシュをデッキ下へ |
 | `FROZEN_SIGNI_TO_TRASH_ON_LEAVE` | 1 | 1 | WXEX1-30 | 凍結状態のシグニが退場するとトラッシュへ |
+| `GAIN_ASSIST_GROW_UNDER_LRIG_SUB` | 1 | 1 | WX26-P2-049 | このゲームの間、あなたがアシストルリグのグロウコストを支払う際、《無×1》を支払う代わりにあなたのルリグの下からカード1枚をルリグトラッシュに置いてもよい |
 | `GAIN_COIN_AND_DISCARD` | 1 | 1 | WD23-004-E | コイン獲得+手札から捨て。 |
 | `GAIN_DECLARED_COLOR_THIS_TURN` | 1 | 1 | WX26-P2-113 | ターン終了時まで、このシグニは宣言した色を得る |
 | `GAIN_DECLARED_COLOR_UNTIL_OPP_TURN_END` | 1 | 1 | SPDi43-22 | 次の対戦相手のターン終了時まで、このシグニは追加で宣言した色を得る |
@@ -344,7 +351,6 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `PREVENT_BOUNCE_AND_DOWN_BY_OPP` | 1 | 1 | WXK08-024 |  |
 | `PREVENT_DAMAGE_AND_LIFE_MOVE_BY_OPP` | 1 | 1 | WX19-046 | 「あなたは対戦相手の**効果によって**ダメージを受けない」の**【常】宣言型**（§5.3 `O-295` 第259バッチ）。 🔴**`prevent_lrig_damage` を書かない**＝上の `PREVENT_LRIG_DAM… |
 | `PREVENT_INFECTED_SIGNI_ACTIVATE` | 1 | 1 | WXEX1-51 |  |
-| `PREVENT_LOW_LEVEL_LRIG_DAMAGE` | 1 | 1 | WXK11-012 | 「あなたは対戦相手のレベルN以下のルリグによってダメージを受けない」の**宣言型**（§6.4 O-3 続き492）。 ⚠上の `PREVENT_LRIG_DAMAGE` と同じ理由でフラグを書かない＝**レベル限定を state では表… |
 | `PREVENT_OPP_POWER_PLUS` | 1 | 1 | WXDi-P14-048 |  |
 | `PREVENT_OPP_SIGNI_ABILITY_GAIN` | 1 | 1 | WX14-023 |  |
 | `PREVENT_SELF_MOVE_BY_OPP_EXCEPT_BANISH` | 1 | 1 | WXK11-026 |  |
@@ -658,7 +664,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 ---
 
-## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 383 種）
+## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 386 種）
 
 他の STUB やパーサーが実行時に動的生成する `INTERNAL_*` 系などが大半。JSON には静的には現れない。
 
@@ -709,7 +715,6 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `FACEDOWN_FLIP_UP` | 0 | 0 |  | 裏向きカードを表向きにしてシグニゾーンへ（場にあるかぎり field_power_mods で +powerBonus）。 |
 | `FORCE_COLOR_BLACK` | 0 | 0 |  | エナゾーン以外の領域にあるシグニは黒になる（collectFieldSigniExtraColorsで処理） |
 | `FROZEN_LOSES_ABILITIES` | 0 | 0 |  | 対戦相手の凍結状態のシグニは能力を失う（effectEngineで処理） |
-| `GAIN_ASSIST_GROW_UNDER_LRIG_SUB` | 0 | 0 |  | このゲームの間、あなたがアシストルリグのグロウコストを支払う際、《無×1》を支払う代わりにあなたのルリグの下からカード1枚をルリグトラッシュに置いてもよい |
 | `GRANT_CONDITIONAL_ASSASSIN_ABILITY` | 0 | 0 |  | 対象のシグニは「正面に凍結状態のシグニがあるかぎり【アサシン】を得る」を得る |
 | `GRANT_LRIG_ABILITY` | 0 | 0 |  | あなたのルリグは指定された能力を得る |
 | `GRANT_LRIG_TYPE_GAME_WIDE` | 0 | 0 |  |  |
@@ -717,6 +722,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `GRANT_TURN_TRIGGER_3RD_DOWN` | 0 | 0 |  | このターン植物シグニ3回目ダウン時トリガー付与（WX05-042 増武） |
 | `GROW_CENTER_IF_LEVEL_LTE_OPP` | 0 | 0 |  | センタールリグのレベルが相手以下なら無コストグロウ |
 | `GROW_COST_ZERO` | 0 | 0 |  | このターン、グロウコストを支払わずにグロウできるようになる |
+| `GROW_IGNORE_LEVEL_NEXT_TURN` | 0 | 0 |  | 次の自分ターン、指定レベルのセンタールリグは同一のルリグタイプのルリグへレベルを無視してグロウできる |
 | `HAND_EXCESS_TO_ENERGY` | 0 | 0 |  | 手札がN枚（value、既定5）より多い場合、差分を手札からエナゾーンへ（WDK08-Y08） |
 | `HASTARLIQ_TRIGGER` | 0 | 0 |  | アタックフェイズ開始時発動（BattleScreenがスタックに積む） |
 | `INHERIT_LRIG_TRASH_ABILITIES` | 0 | 0 |  | ルリグトラッシュにあるルリグの起動能力を継承する（BattleScreen側処理） |
@@ -889,6 +895,8 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_REPOSITION_MOVE` | 0 | 0 |  | 選択シグニを空きゾーンへ移動（後方互換） |
 | `INTERNAL_REPOSITION_TO_ZONE` | 0 | 0 |  | 選択シグニを指定ゾーンへ移動（SIGNI_REPOSITIONの後半） |
 | `INTERNAL_RESOLVE_PILES` | 0 | 0 |  |  |
+| `INTERNAL_RESONATOR_FINISH` | 0 | 0 |  | コストを払い、《レゾネーター》をレゾナとして場に出す |
+| `INTERNAL_RESONATOR_PICK2` | 0 | 0 |  | 除外するシグニの2枚目を選ぶ |
 | `INTERNAL_RETURN_ACCED_CARDS_TO_HAND` | 0 | 0 |  |  |
 | `INTERNAL_RETURN_LRIG_TO_DECK` | 0 | 0 |  | ルリグトラッシュの最初のルリグをlrig_deckへ移動 |
 | `INTERNAL_RETURN_SELECTED_TRAP` | 0 | 0 |  |  |
@@ -1014,6 +1022,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `RESOLVE_NEXT_OPP_TURN_END_EFFECT` | 0 | 0 |  | 「次の対戦相手のターン終了時、〜」の本文を |
 | `RESOLVE_OPP_ATTACK_FACEDOWN_FLIPS` | 0 | 0 |  | 次の対戦相手アタックフェイズ開始時の合成トリガー。 |
 | `RESOLVE_OWN_TURN_END_EFFECT` | 0 | 0 |  | 「次の**あなたの**ターン終了時、〜」の本文を1件取り出して実行する。 |
+| `RESONATOR_SUMMON` | 0 | 0 |  | このキーをルリグトラッシュに置き、トラッシュからレベルの合計が６以下で共通する色とクラスを持つシグニ２枚を除外して、《レゾネーター》をレゾナとして場に出す |
 | `RETURN_ANGEL_SIGNI_TO_DECK` | 0 | 0 |  | トラッシュから天使シグニ7枚をデッキ下に置く（WX06-001 タウィル＝フィーラ E2） |
 | `RETURN_UNIQUE_ANGEL_SIGNI_TO_DECK` | 0 | 0 |  | トラッシュから名前の異なる天使シグニ7枚をデッキ下に置く（WX06-001 E3） |
 | `REVEAL` | 0 | 0 |  | デッキ上を公開（名前ログ） |

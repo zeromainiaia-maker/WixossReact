@@ -2,6 +2,7 @@ import { buildEffectsMap } from '../../../data/effectParser';
 import { calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { effectiveIdentityOverrides } from '../../../engine/nameIdentityRules';
+import { resonatorCardOverride, resonatorCopiedEffects } from '../../../engine/resonator';
 import type { BattleStateRow, CardData } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
 import { allAcceCards } from '../../../utils/acce';
@@ -36,13 +37,22 @@ export function buildBattleCardMap(p: { bs: BattleStateRow | null; baseCards: Ca
     //     アーツ使用条件などには**一時レベル変更が1つも届いていなかった**（`SP38-005-E1`／`SET_BASE_LEVEL{until}`）。
     //   ⚠差し替え（ZERO 化等）の**後**に当てる＝engine の funnel と同じ順（差し替え後のカードのレベルを上書き）。
     //   ⚠【常】の宣言は載せない（盤面から毎回評価する側＝焼くと解決中に戻らない）。値は「設定」なので下流で重ねても冪等。
-    if (Object.keys(allOverrides).length === 0) return applyTimedBaseLevelOverrides(base, myState, opState);
+    // 🆕§5.3 `O-550`＝《レゾネーター》の写し（除外したシグニのレベル・パワー・色・クラス・限定条件）を個体番号に当てる。
+    const resonatorOverrides: [string, CardData][] = [];
+    for (const st of [myState, opState]) {
+      for (const inst of Object.keys(st.resonator_sources ?? {})) {
+        const card = resonatorCardOverride(st, inst, base);
+        if (card) resonatorOverrides.push([inst, card]);
+      }
+    }
+    if (Object.keys(allOverrides).length === 0 && resonatorOverrides.length === 0) return applyTimedBaseLevelOverrides(base, myState, opState);
     // card_identity_overrides: instanceId → 差し替えCardNumのカードデータに解決
     const resolved = new Map<string, CardData>(base as Map<string, CardData>);
     for (const [instanceId, overrideNum] of Object.entries(allOverrides)) {
       const overrideCard = base.get(overrideNum);
       if (overrideCard) resolved.set(instanceId, overrideCard);
     }
+    for (const [inst, card] of resonatorOverrides) resolved.set(inst, card);
     return applyTimedBaseLevelOverrides(new InstanceMap(resolved), myState, opState);
 }
 
@@ -147,7 +157,16 @@ export function buildAugmentedEffectsMap(p: {
         (e.action as import('../../../types/effects').StubAction).id === 'COPY_LRIG_NAME_ABILITY');
     });
 
-    if (!hasGranted && !hasStack && !hasOverrides && !hasFieldGrant && !hasPlayerFieldGrant && !hasAcceGrant && !hasSoulGrant && !hasCopyLrigCont) return baseEffectsMap;
+    // 🆕§5.3 `O-550`＝《レゾネーター》が除外したシグニから得る【常】【自】【起】。
+    const resonatorGrants: [string, CardEffect[]][] = [];
+    for (const st of [myS, opS]) {
+      for (const inst of Object.keys(st.resonator_sources ?? {})) {
+        const copied = resonatorCopiedEffects(st, inst, baseEffectsMap);
+        if (copied.length > 0) resonatorGrants.push([inst, copied]);
+      }
+    }
+
+    if (!hasGranted && !hasStack && !hasOverrides && !hasFieldGrant && !hasPlayerFieldGrant && !hasAcceGrant && !hasSoulGrant && !hasCopyLrigCont && resonatorGrants.length === 0) return baseEffectsMap;
 
     // 🔴**`InstanceMap` で組む**（2026-08-28・Sheet1 残8枚バッチ・実機で発見）＝
     //   下の付与コレクタ（`collectGrantedFromLayer` / `…FromAcce` / `…FromSoul` / `…FromUnderSigni`）へ
@@ -182,6 +201,12 @@ export function buildAugmentedEffectsMap(p: {
     for (const [instanceId, granted] of [...Object.entries(myGranted), ...Object.entries(opGranted)]) {
       const base = augMap.get(getCardNum(instanceId)) ?? [];
       augMap.set(instanceId, [...base, ...granted]);
+    }
+
+    // 🆕§5.3 `O-550`＝《レゾネーター》の写し（⚠granted_effects の後＝あちらは CardNum の効果から組み直すので先に置くと消える）。
+    for (const [inst, copied] of resonatorGrants) {
+      const base = augMap.get(inst) ?? augMap.get(getCardNum(inst)) ?? [];
+      augMap.set(inst, [...base, ...copied]);
     }
 
     // under-signi → top-signi 効果付与（collectGrantedFromUnderSigni）

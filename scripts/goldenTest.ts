@@ -305,6 +305,8 @@ import { listOffFieldActivatableEffects } from '../src/screens/battle/offFieldAc
 import { payTrashActivateCost, emptyTrashActivateSelections } from '../src/screens/battle/trashActivateCost';
 import { activatedEnergyCostStr } from '../src/screens/battle/cpuActivate';
 import { canGrowNow, listGrowCandidates } from '../src/screens/battle/growLogic';
+import { buildBattleCardMap as buildBattleCardMapO550, buildAugmentedEffectsMap as buildAugmentedEffectsMapO550 } from '../src/screens/battle/controller/battleMaterials';
+import { resonatorPairCandidates } from '../src/engine/resonator';
 import { CPU_LRIG_AUTO_PAYABLE_COST_KEYS, cpuCanAutoPayLrigCost, listCpuLrigActivated, pickCpuLrigActivated, skipsOwnAttackThisTurn } from '../src/screens/battle/cpuLrigActivate';
 import { facedownPeek } from '../src/screens/battle/facedownPeek';
 import { privateLine, isPrivateLogLine, stripPrivateMark, splitLogsByVisibility, isInPublicZone, publicCardLabel } from '../src/engine/hiddenInfo';
@@ -388,7 +390,8 @@ const SIGNI_L3 = findCard(c => isSigni(c) && c.Level === '3');
 const SIGNI_L4 = findCard(c => isSigni(c) && c.Level === '4');
 // engine は cardMap.get(インスタンスID) で照合するため、インスタンスID＝素のCardNum（#suffixなし）を使う。
 // 重複でゾーン間が混ざらないよう、全シグニから distinct に払い出すカーソル方式。
-const POOL = [...cardMap.values()].filter(isSigni).map(c => c.CardNum);
+// ⚠両面カードの裏のシグニ（《レゾネーター》）はルリグデッキ側のカード＝山札には入らない（`enforceResonaZoneRule` が移す）。
+const POOL = [...cardMap.values()].filter(c => isSigni(c) && !pairedFaceOf(c.CardNum)).map(c => c.CardNum);
 let cursor = 0;
 const fresh = () => { const v = POOL[cursor % POOL.length]; cursor++; return v; };
 const fill = (n: number) => Array.from({ length: n }, () => fresh());
@@ -6302,7 +6305,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 39 → 40（2026-08-27 B8 で signi_placed_origin_this_turn を追加＝ON_PLAY の**由来ゾーン限定**の解決用。
   //   `execAddToField` がゾーン選択インタラクションの前に元の領域からカードを取り除くため、
   //   盤面差分だけでは resume 後に由来が復元できない＝配置時に記録するしかない）
-  eq(convention.length, 69, 'PlayerState の命名規約由来フィールド数（🆕69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
+  eq(convention.length, 70, 'PlayerState の命名規約由来フィールド数（🆕70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
   eq(missingConvention.join('|'), '', '命名規約由来フィールドはすべて funnel に登録');
   // 8 → 10（§6.4 O-3 で abilities_removed / keyword_abilities_removed を登録）
   // 11 → 12（§6.4 O-3 で pending_extra_attack_phase_start_effects を追加）
@@ -6317,7 +6320,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   eq(irregular.length, 43, '命名規約外のターン限定フィールド数（🆕 43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 112, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 113, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -97128,6 +97131,108 @@ test('2026-11-30 除外の印：バトルでバニッシュされても盤面の
   ok(q.host_state!.field.signi[0]?.includes('WXDi-P13-004A#2') && q.host_state!.field.signi[1]?.includes('WX21-Re06#2'), '🔴場に居るカードを除外した');
   eq(q.host_state!.exile_on_leave_nums?.join(','), 'WXDi-P13-004A#2', '場に居る間は印を残す');
   eq(q.host_state!.pending_exile_nums?.join(','), 'WX21-Re06#2', '場に居る間は印を残す（ターン終了の印）');
+}));
+
+// 🆕2026-11-30＝§5.3 `O-549`〜`O-551`（追加カードで保留した3機構・ユーザー依頼）。
+test('2026-11-30 O-549 PR-477 次のグロウ＝同一ルリグタイプへコスト無し／レベル３からレベルを無視', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const live = effectsMap.get('PR-477')![0].action as unknown as { choices: { action: { id: string; sameLrigTypeExact?: boolean; growFromLevel?: number } }[] };
+  eq(live.choices[1].action.id, 'FREE_GROW_NEXT_TURN', '②が無料グロウの予約になっていない');
+  eq(live.choices[1].action.sameLrigTypeExact, true, '🔴②に「完全に同一のルリグタイプ」の範囲が無い（全グロウが無料になる）');
+  eq(live.choices[2].action.id, 'GROW_IGNORE_LEVEL_NEXT_TURN', '③がレベル無視の予約になっていない');
+  eq(live.choices[2].action.growFromLevel, 3, '③はレベル３のルリグだけ');
+  // 同じクラス（1種）でレベル3・5のルリグと、別クラスのレベル5。
+  const lrigs = [...m.values()].filter(c => c.Type === 'ルリグ' && c.CardClass && !/[/／]/.test(c.CardClass) && !(c.EffectText ?? '').includes('【グロウ】') && !(c.EffectText ?? '').includes('グロウできない'));
+  const lv3 = lrigs.find(c => c.Level === '3' && lrigs.some(o => o.Level === '5' && o.CardClass === c.CardClass))!;
+  const lv5 = lrigs.find(c => c.Level === '5' && c.CardClass === lv3.CardClass)!;
+  const other5 = lrigs.find(c => c.Level === '5' && c.CardClass !== lv3.CardClass)!;
+  ok(!!lv3 && !!lv5 && !!other5, '前提＝同じクラスのレベル3・5のルリグ');
+  const ctx = mkCtx({ lrig: [lv3.CardNum] }, {}, 'PR-477#1');
+  const reserved = executeAction(live.choices[2].action as unknown as EffectAction, ctx).ownerState;
+  eq(reserved.grow_ignore_level_next_turn?.fromLevel, 3, '予約が積まれない');
+  const deck = [lv5.CardNum, other5.CardNum];
+  const before = listGrowCandidates({ my: { ...reserved, lrig_deck: deck }, cardMap: m, effectsMap }).map(c => c.CardNum);
+  ok(!before.includes(lv5.CardNum), '🔴予約したそのターンにレベルを無視できる');
+  const started = { ...activateTurnStartScopedState(reserved), lrig_deck: deck } as PlayerState;
+  const cands = listGrowCandidates({ my: started, cardMap: m, effectsMap }).map(c => c.CardNum);
+  ok(cands.includes(lv5.CardNum), '🔴次のターン、レベル３から同一ルリグタイプのレベル５へグロウできない');
+  ok(!cands.includes(other5.CardNum), '🔴ルリグタイプが違うルリグまでレベルを無視できる');
+  const lv2 = lrigs.find(c => c.Level === '2' && c.CardClass === lv3.CardClass);
+  if (lv2) ok(!listGrowCandidates({ my: { ...started, field: { ...started.field, lrig: [lv2.CardNum] } }, cardMap: m, effectsMap }).some(c => c.CardNum === lv5.CardNum), '🔴レベル２のルリグまでレベルを無視できる');
+  eq(clearTurnEndScopedState(started).grow_ignore_level_this_turn, undefined, 'ターン終了で失効する');
+}));
+
+test('2026-11-30 O-551 PR-K085 ダメージを受ける場合、代わりに場のこのキーをルリグトラッシュへ', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const st = { ...mkState(), field: { ...mkState().field, key_piece: 'PR-K085#1' } } as PlayerState;
+  eq(pickLifeCrashReplacement(st, { damageSource: 'signi', cardMap: m }), null, 'effectsMap が無ければ選ばない（過剰にしない側）');
+  const asks = lifeCrashReplaceAskOptions(st, { damageSource: 'signi', cardMap: m, effectsMap });
+  eq(asks.length, 1, '🔴場のキーの置換を被害側に問わない');
+  eq(asks[0]?.label, '代わりにこのキーを場からルリグトラッシュに置く', '選択肢の文言');
+  const picked = pickLifeCrashReplacement(st, { damageSource: 'lrig', cardMap: m, effectsMap })!;
+  ok(!!picked && picked.repl.kind === 'pay_cost', '🔴ルリグのダメージでも置換できる（限定なし）');
+  const paid = applyPayCostReplacement(st, picked.index, picked.repl, m, picked.payIndex)!;
+  eq(paid.state.field.key_piece, null, '🔴キーが場に残った');
+  ok(paid.state.lrig_trash.includes('PR-K085#1'), '🔴キーがルリグトラッシュに行かない');
+  eq(paid.state.life_cloth.length, st.life_cloth.length, 'ライフは減らない（置換した）');
+  eq(pickLifeCrashReplacement(paid.state, { damageSource: 'signi', cardMap: m, effectsMap }), null, 'キーが場を離れたら次は置換できない');
+  eq(pickLifeCrashReplacement({ ...mkState(), field: { ...mkState().field, key_piece: 'PR-K065A#1' } } as PlayerState, { damageSource: 'signi', cardMap: m, effectsMap }), null, '別のキーでは置換しない');
+}));
+
+test('2026-11-30 O-550 Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ の【起】で《レゾネーター》を出し、除外した2枚を写す', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const signis = [...m.values()].filter(c => c.Type === 'シグニ' && /^[白赤青緑黒]$/.test(c.Color ?? '') && /^\d+$/.test(c.Power ?? '') && !/[/／]/.test(c.CardClass ?? '') && (c.Restriction ?? '-') === '-');
+  // レベル2と3・同じ色と同じクラス・レベル3のほうは【常】か【自】を持つ。
+  let a: CardData | undefined; let b: CardData | undefined;
+  for (const x of signis) {
+    if (x.Level !== '3' || !(effectsMap.get(x.CardNum) ?? []).some(e => e.effectType === 'CONTINUOUS' || (e.effectType === 'AUTO' && !e.onPlayIcon))) continue;
+    const y = signis.find(o => o.Level === '2' && o.Color === x.Color && o.CardClass === x.CardClass);
+    if (y) { a = y; b = x; break; }
+  }
+  ok(!!a && !!b, '前提＝組になるシグニ2枚');
+  const far = signis.find(o => o.Level === '4' && o.Color === b!.Color && o.CardClass === b!.CardClass);
+  const A = `${a!.CardNum}#t1`; const B = `${b!.CardNum}#t2`;
+  const trash = [A, B];
+  if (far) eq(resonatorPairCandidates([B, `${far.CardNum}#t3`], m).length, 0, '🔴レベルの合計が７の組を選べる');
+  const ctx = mkCtx({ signi: ['WD01-016#z1', 'WD01-016#z2', null] }, {}, 'PR-K065A#1');
+  ctx.effectsMap = effectsMap;
+  ctx.ownerState = { ...ctx.ownerState, trash, lrig_deck: ['PR-K065B#1'], field: { ...ctx.ownerState.field, key_piece: 'PR-K065A#1' } } as PlayerState;
+  const live = effectsMap.get('PR-K065A')!.find(e => e.effectId === 'PR-K065A-E2')!;
+  const r1 = executeAction(live.action, ctx);
+  const p1 = r1.pending as unknown as { type: string; candidates: string[]; thenAction: EffectAction };
+  eq(p1?.type, 'SELECT_TARGET', '🔴1枚目を選ばせない');
+  ok(p1.candidates.includes(A) && p1.candidates.includes(B), '組になる2枚が候補に出る');
+  eq(r1.ownerState.field.key_piece, 'PR-K065A#1', '選ぶ前にコストを払っていない');
+  const r2 = executeAction(p1.thenAction, { ...ctx, lastProcessedCards: [B] } as ExecCtx);
+  const p2 = r2.pending as unknown as { candidates: string[]; thenAction: EffectAction };
+  ok(p2.candidates.includes(A) && !p2.candidates.includes(B), '2枚目の候補＝1枚目と組になるもの');
+  const r3 = executeAction(p2.thenAction, { ...ctx, lastProcessedCards: [A] } as ExecCtx);
+  const own = r3.ownerState;
+  eq(own.field.signi[2]?.at(-1), 'PR-K065B#1', '🔴《レゾネーター》が場に出ない');
+  ok(own.lrig_trash.includes('PR-K065A#1') && own.field.key_piece === null, '🔴キーがルリグトラッシュに行かない');
+  ok((own.excluded ?? []).includes(A) && (own.excluded ?? []).includes(B) && !own.trash.includes(A), '🔴2枚が除外されない');
+  eq(JSON.stringify(own.resonator_sources?.['PR-K065B#1']), JSON.stringify({ sources: [B, A], copyLevelPower: true, copyAbilities: true }), '写しの記録');
+  // 写し＝レベル・パワーは最大値、色・クラスを得る、能力を得る。
+  const bs = { host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', host_state: own, guest_state: mkState() } as unknown as BattleStateRow;
+  const bm = buildBattleCardMapO550({ bs, baseCards: [...m.values()], userId: 'h' });
+  const res = bm.get('PR-K065B#1')!;
+  eq(res.Level, '3', '🔴基本レベルが除外したシグニの最大値にならない');
+  eq(res.Power, String(Math.max(parseInt(a!.Power), parseInt(b!.Power))), '🔴基本パワーが除外したシグニの最大値にならない');
+  eq(res.Color, b!.Color, '🔴色を得ない');
+  ok((res.CardClass ?? '').includes(b!.CardClass!), '🔴クラスを得ない');
+  const em = buildAugmentedEffectsMapO550({ bs, baseEffectsMap: new InstanceMap(effectsMap), cardMap: bm, userId: 'h' });
+  const copiedIds = (em.get('PR-K065B#1') ?? []).map(e => e.effectId);
+  ok((effectsMap.get(b!.CardNum) ?? []).filter(e => e.effectType === 'CONTINUOUS' || (e.effectType === 'AUTO' && !e.onPlayIcon)).every(e => copiedIds.includes(e.effectId)), '🔴【常】【自】を得ない');
+  ok(!(effectsMap.get(b!.CardNum) ?? []).filter(e => e.onPlayIcon).some(e => copiedIds.includes(e.effectId)), '🔴【出】まで得た');
+  // 対照＝写し元が除外ゾーンを離れたら写さない。
+  const gone = { ...own, excluded: [] } as PlayerState;
+  eq(buildBattleCardMapO550({ bs: { ...bs, host_state: gone } as BattleStateRow, baseCards: [...m.values()], userId: 'h' }).get('PR-K065B#1')!.Level, m.get('PR-K065B')!.Level, '除外から離れたら印刷のレベル');
+  // 場を離れる場合はルリグトラッシュへ（手札・トラッシュにも居られない）。
+  eq(resonaLeaveDestination('PR-K065B#1', m), 'lrig_trash', '🔴《レゾネーター》が場を離れてもルリグトラッシュへ行かない');
+  eq(resonaLeaveDestination(B, m), null, '普通のシグニは対象外');
+  // 組が作れなければコストを払わない。
+  const none = executeAction(live.action, { ...ctx, ownerState: { ...ctx.ownerState, trash: [A] } } as ExecCtx);
+  ok(!none.pending && none.ownerState.field.key_piece === 'PR-K065A#1', '🔴組が無いのにキーを払った');
 }));
 
 if (listMode) {
