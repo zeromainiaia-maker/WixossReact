@@ -3344,14 +3344,19 @@ export function execStubPart3(
     if (!ctx.ownerState.field.signi.some(z => !z || z.length === 0)) return done(addLog(ctx, '空きシグニゾーンなし（《レゾネーター》を出せない）'));
     const firstsRS = resonatorPairCandidates(ctx.ownerState.trash, ctx.cardMap);
     if (firstsRS.length === 0) return done(addLog(ctx, 'トラッシュに条件を満たすシグニ２枚が無い（コストを払えない）'));
+    // 🔴写しの宣言（E1/E2）は**ここで読んで持ち回す**＝対象を選んだ後の再開（`effectInteraction.ts`）の ExecCtx は
+    //   `effectsMap` を持たない（実機で踏んだ＝最後の段で読むと両方 false になり何も写さなかった）。
+    //   読めないときは印刷どおり（《レゾネーター》は E1/E2 を両方持つ）。
+    const effsRS = ctx.effectsMap?.get(getCardNum(resRS)) ?? ctx.effectsMap?.get(resRS);
+    const flagsRS = effsRS ? resonatorCopyFlags(effsRS) : { copyLevelPower: true, copyAbilities: true };
     return needsInteraction(addLog(ctx, '除外するシグニの1枚目を選ぶ（レベルの合計が６以下・共通する色とクラス）'), {
       type: 'SELECT_TARGET', candidates: firstsRS, count: 1, optional: false, targetScope: 'self_trash',
-      thenAction: ({ type: 'STUB', id: 'INTERNAL_RESONATOR_PICK2', value: JSON.stringify({ key: keyRS, res: resRS }) } as StubAction) as EffectAction,
+      thenAction: ({ type: 'STUB', id: 'INTERNAL_RESONATOR_PICK2', value: JSON.stringify({ key: keyRS, res: resRS, ...flagsRS }) } as StubAction) as EffectAction,
     });
   }
   // 表示: INTERNAL_RESONATOR_PICK2: 除外するシグニの2枚目を選ぶ
   if (stub.id === 'INTERNAL_RESONATOR_PICK2') {
-    const argRP = JSON.parse(String(stub.value ?? '{}')) as { key: string; res: string };
+    const argRP = JSON.parse(String(stub.value ?? '{}')) as { key: string; res: string; copyLevelPower?: boolean; copyAbilities?: boolean };
     const firstRP = ctx.lastProcessedCards?.[0];
     if (!firstRP) return done(addLog(ctx, '除外するシグニが選ばれなかった'));
     const secondsRP = resonatorPairCandidates(ctx.ownerState.trash, ctx.cardMap, firstRP);
@@ -3363,7 +3368,7 @@ export function execStubPart3(
   }
   // 表示: INTERNAL_RESONATOR_FINISH: コストを払い、《レゾネーター》をレゾナとして場に出す
   if (stub.id === 'INTERNAL_RESONATOR_FINISH') {
-    const argRF = JSON.parse(String(stub.value ?? '{}')) as { key: string; res: string; first: string };
+    const argRF = JSON.parse(String(stub.value ?? '{}')) as { key: string; res: string; first: string; copyLevelPower?: boolean; copyAbilities?: boolean };
     const secondRF = ctx.lastProcessedCards?.[0];
     const own = ctx.ownerState;
     const cardRF = (n: string) => ctx.cardMap.get(n) ?? ctx.cardMap.get(getCardNum(n));
@@ -3376,7 +3381,7 @@ export function execStubPart3(
     if (!keyOnMain && keyExtra.length === (own.field.key_piece_extra ?? []).length) return done(addLog(ctx, 'このキーが場に無い'));
     const fromTrash = (own.lrig_trash ?? []).includes(argRF.res);
     if (!fromTrash && !(own.lrig_deck ?? []).includes(argRF.res)) return done(addLog(ctx, '《レゾネーター》が無い'));
-    const flagsRF = resonatorCopyFlags(ctx.effectsMap?.get(getCardNum(argRF.res)) ?? ctx.effectsMap?.get(argRF.res));
+    const flagsRF = { copyLevelPower: argRF.copyLevelPower !== false, copyAbilities: argRF.copyAbilities !== false };
     const paidRF: PlayerState = {
       ...own,
       field: { ...own.field, ...(keyOnMain ? { key_piece: null } : { key_piece_extra: keyExtra.length > 0 ? keyExtra : undefined }) },

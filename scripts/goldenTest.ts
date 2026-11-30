@@ -97203,10 +97203,11 @@ test('2026-11-30 O-550 Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ の【�
   eq(p1?.type, 'SELECT_TARGET', '🔴1枚目を選ばせない');
   ok(p1.candidates.includes(A) && p1.candidates.includes(B), '組になる2枚が候補に出る');
   eq(r1.ownerState.field.key_piece, 'PR-K065A#1', '選ぶ前にコストを払っていない');
-  const r2 = executeAction(p1.thenAction, { ...ctx, lastProcessedCards: [B] } as ExecCtx);
+  // 🔴実機の再開（`effectInteraction.ts`）の ExecCtx は effectsMap を持たない＝同じ形で再開する（v0.706 の実機で発見）。
+  const r2 = executeAction(p1.thenAction, { ...ctx, effectsMap: undefined, lastProcessedCards: [B] } as ExecCtx);
   const p2 = r2.pending as unknown as { candidates: string[]; thenAction: EffectAction };
   ok(p2.candidates.includes(A) && !p2.candidates.includes(B), '2枚目の候補＝1枚目と組になるもの');
-  const r3 = executeAction(p2.thenAction, { ...ctx, lastProcessedCards: [A] } as ExecCtx);
+  const r3 = executeAction(p2.thenAction, { ...ctx, effectsMap: undefined, lastProcessedCards: [A] } as ExecCtx);
   const own = r3.ownerState;
   eq(own.field.signi[2]?.at(-1), 'PR-K065B#1', '🔴《レゾネーター》が場に出ない');
   ok(own.lrig_trash.includes('PR-K065A#1') && own.field.key_piece === null, '🔴キーがルリグトラッシュに行かない');

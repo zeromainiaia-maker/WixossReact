@@ -579,6 +579,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
       addAll(s.deck); addAll(s.lrig_deck); addAll(s.hand);
       addAll(s.life_cloth); addAll(s.trash); addAll(s.lrig_trash);
       addAll(s.energy); addAll(s.field.lrig);
+      // 🆕§5.3 `O-550`（2026-11-30・実機で発見）＝除外ゾーン。《レゾネーター》は除外した2枚のレベル・パワー・能力を写すので、
+      //   ここを抜くと除外した瞬間に写し元の CardData／効果が落ち、印刷の 1000 のままになる。
+      addAll(s.excluded);
       // ※ battleCardMap は base CardNum でフィルタするため、instanceId（CardNum#N）ではなく
       //    getCardNum で base 化して登録する（通常は deck/hand 経由で既に載るが、盤面直接注入や
       //    効果生成シグニも確実にロードするため）。

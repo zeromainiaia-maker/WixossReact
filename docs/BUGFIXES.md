@@ -1,5 +1,14 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-11-30（v0.706）v0.705 の3機構をブラウザ実機で確認＝《レゾネーター》が実機では何も写していなかった（2系統）
+
+- **真因①**＝写しの宣言（E1/E2）を【起】の最後の段（`INTERNAL_RESONATOR_FINISH`）で `ctx.effectsMap` から読んでいたが、**対象を選んだ後の再開（`effectInteraction.ts`）の ExecCtx は `effectsMap` を持たない**＝実機では両方 false になり、レベル・パワー・能力を1つも写さなかった（印刷の P1000 のまま）。⇒ 最初の段（スタック解決＝`effectsMap` あり）で読んで `thenAction` の値に載せて持ち回す（読めなければ印刷どおり両方 true）。
+- **真因②**＝`BattleScreen` の `battleCardNums` が**除外ゾーンを拾っていなかった**＝除外した瞬間に写し元2枚の CardData／効果が対戦の材料から落ちる。⇒ `excluded` を足した。
+- **golden の死角**＝O-550 の golden は再開時も `effectsMap` を渡していた ⇒ 実機と同じく `effectsMap: undefined` で再開する形に直した（修正を外すと FAIL＝反転確認済み）。②はブラウザの材料の組み立て（React 側）なので golden では見えない＝実機シナリオで固定。
+- **実機シナリオ5本を追加（`scripts/verifyBattleDrive.mjs`・全 PASS）**＝`o551KeyDamageReplace`（CPU のシグニアタック→「代わりにこのキーを…」を選ぶ→ライフ7のまま・キーがルリグトラッシュ）／`o550ResonatorSummon`（キーの【起】→2枚選ぶ→ゾーン3を選ぶ→画面の実効パワー 20000＝写した基本パワー8000＋写した【常】+7000・+5000。修正前は 1000）／`o549ArtsReservesIgnoreLevel`（PR-477 をルリグデッキから使って③→`grow_ignore_level_next_turn={fromLevel:3}`）／`o549GrowIgnoresLevel`（予約が効いたターンに Lv3→Lv5 を実 UI でグロウ・白赤を払う）／`o549GrowControlNoReserve`（対照＝予約なしでは Lv5 の候補が出ない）。`queryState` に `growIgnoreLevel*`／`freeGrowNextTurn`／`resonatorSources` を追加。
+- ⚠**実機でまだ見ていないもの**＝「次のターン開始で予約がこのターンの分へ移る」（ターンを跨ぐ＝golden だけ）／《レゾネーター》が場を離れたときにルリグトラッシュへ行くこと（golden だけ）。
+- **検証**＝`npm run gates` 全緑／上記5本 PASS（`FRESH=1 node scripts/verifyBattleDrive.mjs o551KeyDamageReplace o550ResonatorSummon o549ArtsReservesIgnoreLevel o549GrowIgnoresLevel o549GrowControlNoReserve`）。
+
 ## 2026-11-30（v0.705）v0.704 で保留した3機構を実装（§5.3 `O-549`〜`O-551`・ユーザー依頼）
 
 - **`O-549` `PR-477`《ビカム・ユアセルフ》②③**＝②次の自分ターン、センタールリグと完全に同一のルリグタイプへのグロウはコスト無し（既存 `FREE_GROW_NEXT_TURN{sameLrigTypeExact}`）／③レベル３のセンタールリグは同一のルリグタイプのルリグへレベルを無視してグロウできる（新 `GROW_IGNORE_LEVEL_NEXT_TURN`・`grow_ignore_level_*`・読み手は `listGrowCandidates`）。⚠「そのカード」＝グロウする時点のセンタールリグと読んだ（アーツ自身はルリグタイプを持たない）。

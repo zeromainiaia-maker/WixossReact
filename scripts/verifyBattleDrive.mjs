@@ -67732,6 +67732,217 @@ scenarios.cpuAckWriteLostStillEnds = {
 };
 order.push('cpuAckWriteLostStillEnds');
 
+// ══════════════════════════════════════════════════════════════════════════════
+// 🆕§5.3 `O-549`〜`O-551`（2026-11-30・v0.705 の実機確認）
+//   O-551＝PR-K085《起源の創鍵 ウィクロス》の【常】「ダメージを受ける場合、代わりにこのキーを場からルリグトラッシュに置いてもよい」
+//   O-550＝PR-K065A のキーの【起】で《レゾネーター》を出し、除外した2枚を写す（写した【常】が実効パワーに効く）
+//   O-549＝PR-477《ビカム・ユアセルフ》③の予約（アーツの実 UI）と、予約が効いたターンのレベル無視グロウ（グロウの実 UI）
+// ══════════════════════════════════════════════════════════════════════════════
+const O551_KEY = 'PR-K085#o551k';
+scenarios.o551KeyDamageReplace = {
+  title: 'O-551 PR-K085：CPU のシグニアタックのダメージを、場のキーをルリグトラッシュに置いて置換する（ライフ7のまま）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-001#o551l'], 'field.signi': [null, null, null], 'field.check': null,
+      'field.key_piece': O551_KEY, 'field.key_piece_extra': [],
+      'hand': [], 'energy': [], 'lrig_deck': [], 'lrig_trash': [], 'actions_done': [],
+    },
+    guestSet: {
+      'field.lrig': ['WD01-001#o551g'], 'field.lrig_down': true,
+      'field.signi': [['WD01-013#o551a'], null, null], 'field.signi_down': [false, false, false], 'field.check': null,
+      'energy': [], 'hand': [], 'lrig_deck': [],
+    },
+    top: { active: 'cpu', turn_phase: 'ATTACK_SIGNI', turn_count: 3 },
+  },
+  async drive(page, H) {
+    let last = await H.queryState();
+    let sawOption = false;
+    for (let s = 0; s < 30; s++) {
+      await page.waitForTimeout(500);
+      const opt = page.getByRole('button', { name: /代わりにこのキーを場からルリグトラッシュに置く/ }).first();
+      let did = null;
+      if (await opt.count() && await opt.isVisible().catch(() => false)) { sawOption = true; await opt.click().catch(() => {}); did = 'キーで置換'; }
+      if (!did) did = await H.clickTextOrBtn(['ガードしない（ライフクロスクラッシュ）', 'ガードしない', '決定', 'OK', 'はい']);
+      const st = await H.queryState(); last = st;
+      H.log(`  o551[${s}] -> ${did ?? 'なし'} | hLife=${st?.host?.life} key=${st?.host?.keyPiece} lrigTrash=${JSON.stringify(st?.host?.lrigTrashCards)} phase=${st?.turnPhase} check=${st?.host?.checkSlot ?? '-'}`);
+      if (st?.host?.life === 7 && st?.host?.keyPiece == null && (st?.host?.lrigTrashCards ?? []).includes(O551_KEY)) {
+        return { pass: true, detail: `置換の選択肢が出た=${sawOption}・ライフ7のまま・キーがルリグトラッシュへ（lrigTrash=${JSON.stringify(st.host.lrigTrashCards)}）` };
+      }
+      if ((st?.host?.life ?? 7) < 7) return { pass: false, detail: `🔴置換されずにライフが減った（life=${st.host.life} key=${st.host.keyPiece} 選択肢を見た=${sawOption}）` };
+    }
+    return { pass: false, detail: `タイムアウト（life=${last?.host?.life} key=${last?.host?.keyPiece} 選択肢を見た=${sawOption} phase=${last?.turnPhase}）` };
+  },
+};
+order.push('o551KeyDamageReplace');
+
+const O550_KEY = 'PR-K065A#o550k';
+const O550_RES = 'PR-K065B#o550r';
+const O550_LV2 = 'WDK03-015#o550a';   // 幻怪 イッタンモメン（緑・精生：怪異・Lv2・P5000・【常】ルリグトラッシュにアーツがあれば+5000）
+const O550_LV3 = 'WDK03-013#o550b';   // 幻怪 ヌリカベ（緑・精生：怪異・Lv3・P8000・【常】ルリグトラッシュにアーツ2枚以上で+7000）
+scenarios.o550ResonatorSummon = {
+  title: 'O-550 PR-K065A の【起】：トラッシュの2枚を選んで除外→《レゾネーター》がゾーン3に出て、2枚の【常】（+7000・+5000）まで写す＝実効パワー 8000+7000+5000＝20000',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-001#o550l'], 'field.signi': [['WD01-013#o550s'], null, null],
+      'field.signi_down': [false, false, false], 'field.check': null,
+      'field.key_piece': O550_KEY, 'field.key_piece_extra': [],
+      'lrig_deck': [O550_RES], 'lrig_trash': ['WD01-006#o550t1', 'WD01-007#o550t2'],
+      'trash': [O550_LV2, O550_LV3], 'excluded': [], 'resonator_sources': {},
+      'hand': [], 'energy': [], 'actions_done': [],
+    },
+    guestSet: {
+      'field.lrig': ['WD03-002#o550g'], 'field.signi': [null, null, null], 'field.check': null,
+      'hand': [], 'energy': [],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.closeModals();
+    await H.ensureMain();
+    let opened = false, actClicked = false, zoneChosen = false;
+    const pickedFor = new Set();
+    let last = null;
+    for (let s = 0; s < 40; s++) {
+      await page.waitForTimeout(700);
+      let did = null;
+      const st0 = await H.queryState();
+      const cands = Array.isArray(st0?.pendingCandidates) ? st0.pendingCandidates : [];
+      const stageKey = JSON.stringify(cands);
+      if (cands.length && !pickedFor.has(stageKey)) {
+        H.log(`  候補=${stageKey}`);
+        did = await H.clickTestId('pick-0');
+        if (did) pickedFor.add(stageKey);
+      }
+      if (!did && cands.length && pickedFor.has(stageKey)) did = (await clickDecideNofM(page)) ?? (await H.clickBtn('決定', { exact: true }));
+      if (!did && !zoneChosen) {
+        const z3 = page.getByRole('button', { name: 'ゾーン3', exact: true }).first();
+        if (await z3.count() && await z3.isVisible().catch(() => false) && await z3.isEnabled().catch(() => false)) { await z3.click().catch(() => {}); did = 'ゾーン3'; zoneChosen = true; }
+      }
+      if (!did && opened && !actClicked) {
+        const act = page.locator('[data-testid^="card-action-"][data-action-label^="【起】"]').first();
+        if (await act.count() && await act.isVisible().catch(() => false)) {
+          H.log(`  【起】ラベル=${await act.getAttribute('data-action-label')}`);
+          await act.click({ timeout: 2000 }).catch(() => {}); did = 'act:【起】'; actClicked = true;
+        }
+      }
+      if (!did && !opened) { did = await H.clickTestId('my-lrig-slot-key'); if (did) opened = true; }
+      if (!did && actClicked) did = await H.clickTextOrBtn(['発動', '発動順序を確定']);
+      const st = await H.queryState(); last = st;
+      const pow = await readSigniEffectivePower(page, 2);
+      H.log(`  o550[${s}] -> ${did ?? 'なし'} | signi=${JSON.stringify(st?.host?.fieldSigni)} key=${st?.host?.keyPiece} excl=${JSON.stringify(st?.host?.excludedCards)} trash=${JSON.stringify(st?.host?.trashCards)} res=${JSON.stringify(st?.host?.resonatorSources)} pow2=${pow} pEff=${st?.pendingEffect ?? '-'}`);
+      const placed = JSON.stringify(st?.host?.fieldSigni?.[2]) === JSON.stringify([O550_RES]);
+      if (placed && !st?.pendingEffect) {
+        const excl = st.host.excludedCards ?? [];
+        const ok = st.host.keyPiece == null && (st.host.lrigTrashCards ?? []).includes(O550_KEY)
+          && excl.includes(O550_LV2) && excl.includes(O550_LV3) && !(st.host.lrigDeckCards ?? []).includes(O550_RES);
+        // 実効パワーは画面の数字＝写した基本パワー（大きいほう 8000）＋写した【常】2つ（+7000・+5000）＝20000。
+        let p = pow;
+        for (let k = 0; k < 6 && p !== 20000; k++) { await page.waitForTimeout(500); p = await readSigniEffectivePower(page, 2); }
+        const detail = `ゾーン3に《レゾネーター》・キー→ルリグトラッシュ=${st.host.keyPiece == null}・除外=${JSON.stringify(excl)}・写し=${JSON.stringify(st.host.resonatorSources)}・実効パワー=${p}（期待20000）・ゾーン選択=${zoneChosen}`;
+        return { pass: ok && p === 20000 && zoneChosen, detail };
+      }
+    }
+    return { pass: false, detail: `未完了（signi=${JSON.stringify(last?.host?.fieldSigni)} key=${last?.host?.keyPiece} pEff=${last?.pendingEffect ?? '-'} opts=${JSON.stringify(last?.pendingOptions)}）` };
+  },
+};
+order.push('o550ResonatorSummon');
+
+scenarios.o549ArtsReservesIgnoreLevel = {
+  title: 'O-549 PR-477 を使って③を選ぶ＝次のターンの「レベル３から同一ルリグタイプへレベルを無視してグロウ」が予約される',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WX01-007#o549l'], 'field.signi': [null, null, null], 'field.check': null,
+      'field.key_piece': null, 'field.key_piece_extra': [],
+      'lrig_deck': ['PR-477#o549a'], 'lrig_trash': [], 'hand': [], 'energy': [], 'actions_done': [],
+      'grow_ignore_level_next_turn': null, 'free_grow_next_turn': null,
+    },
+    guestSet: { 'field.lrig': ['WD03-002#o549g'], 'field.signi': [null, null, null], 'field.check': null, 'hand': [], 'energy': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.closeModals();
+    await H.ensureMain();
+    let step = 0; let chosen = false; let last = null;
+    for (let s = 0; s < 30; s++) {
+      await page.waitForTimeout(700);
+      let did = null;
+      if (step === 0) { did = await H.clickTestId('my-lrig-dk'); if (did) step = 1; }
+      else if (step === 1) { did = await H.clickTestId('zone-card-0'); if (did) step = 2; }
+      else if (step === 2) {
+        const use = page.locator('[data-testid^="card-action-"][data-action-label="使用"]').first();
+        if (await use.count() && await use.isVisible().catch(() => false)) { await use.click({ timeout: 2000 }).catch(() => {}); did = 'act:使用'; step = 3; }
+      } else if (step === 3) { did = await H.clickBtn('アーツ使用', { exact: true }); if (did) step = 4; }
+      else {
+        const st0 = await H.queryState();
+        if ((st0?.pendingOptions ?? []).length && !chosen) {
+          H.log(`  選択肢=${JSON.stringify(st0.pendingOptions)}`);
+          const b = page.getByRole('button', { name: /③|レベル/ }).first();
+          if (await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); did = 'choice:③'; chosen = true; }
+        }
+        if (!did) did = await H.clickTextOrBtn(['決定', 'OK']);
+      }
+      const st = await H.queryState(); last = st;
+      H.log(`  o549a[${s}] -> ${did ?? 'なし'} step=${step} | next=${JSON.stringify(st?.host?.growIgnoreLevelNextTurn)} this=${JSON.stringify(st?.host?.growIgnoreLevelThisTurn)} free=${JSON.stringify(st?.host?.freeGrowNextTurn)} lrigDeck=${JSON.stringify(st?.host?.lrigDeckCards)} lrigTrash=${JSON.stringify(st?.host?.lrigTrashCards)} pEff=${st?.pendingEffect ?? '-'}`);
+      if (chosen && !st?.pendingEffect && st?.host?.growIgnoreLevelNextTurn) {
+        const ok = st.host.growIgnoreLevelNextTurn.fromLevel === 3 && !st.host.growIgnoreLevelThisTurn && !st.host.freeGrowNextTurn;
+        return { pass: ok, detail: `予約=${JSON.stringify(st.host.growIgnoreLevelNextTurn)}・このターンの分=${JSON.stringify(st.host.growIgnoreLevelThisTurn)}（期待なし）・②の予約=${JSON.stringify(st.host.freeGrowNextTurn)}（③だけ選んだので期待なし）` };
+      }
+    }
+    return { pass: false, detail: `予約を観測できない（step=${step} chosen=${chosen} next=${JSON.stringify(last?.host?.growIgnoreLevelNextTurn)} pEff=${last?.pendingEffect ?? '-'} opts=${JSON.stringify(last?.pendingOptions)}）` };
+  },
+};
+order.push('o549ArtsReservesIgnoreLevel');
+
+// 予約が効いたターン（`grow_ignore_level_this_turn`）の実 UI のグロウ。対照＝予約なしでは Lv5 の候補が押せない。
+const o549GrowSpec = (reserved) => ({
+  hostSet: {
+    'field.lrig': ['WX01-007#o549g3'], 'field.signi': [null, null, null], 'field.check': null,
+    'field.key_piece': null, 'field.key_piece_extra': [], 'field.lrig_down': false,
+    'lrig_deck': ['WX19-001#o549g5'], 'lrig_trash': [], 'hand': [],
+    'energy': ['WD01-013#o549e1', 'WD02-013#o549e2'], 'actions_done': [],
+    'grow_ignore_level_this_turn': reserved ? { fromLevel: 3 } : null, 'grow_ignore_level_next_turn': null,
+  },
+  guestSet: { 'field.lrig': ['WD03-002#o549gg'], 'field.signi': [null, null, null], 'field.check': null, 'hand': [], 'energy': [] },
+  top: { active: 'host', turn_phase: 'GROW', turn_count: 2 },
+});
+scenarios.o549GrowIgnoresLevel = {
+  title: 'O-549 予約が効いたターン：Lv3 タマヨリヒメから Lv5《炎・タマヨリヒメ・伍改》へ実 UI でグロウできる（コストは払う）',
+  spec: o549GrowSpec(true),
+  async drive(page, H) {
+    const opened = await H.openGrow(/炎・タマヨリヒメ・伍改/);
+    H.log('  グロウ候補クリック: ' + (opened ? 'OK' : '押せず'));
+    if (!opened) return { pass: false, detail: '🔴Lv5 の候補が出ない（レベル無視が UI に届いていない）' };
+    let last = null; let picked = 0; let executed = false;
+    for (let s = 0; s < 20; s++) {
+      await page.waitForTimeout(700);
+      let did = null;
+      for (let i = 0; i < 2 && !did; i++) {
+        if (picked > i) continue;
+        const e = page.getByTestId(`growcost-energy-${i}`).first();
+        if (await e.count() && await e.isVisible().catch(() => false)) { await e.click().catch(() => {}); picked = i + 1; did = `energy-${i}`; }
+      }
+      if (!did && !executed) {
+        const exec = page.getByTestId('grow-execute').first();
+        if (await exec.count() && await exec.isVisible().catch(() => false) && await exec.isEnabled().catch(() => false)) { await exec.click().catch(() => {}); did = 'grow-execute'; executed = true; }
+      }
+      const st = await H.queryState(); last = st;
+      H.log(`  o549g[${s}] -> ${did ?? 'なし'} | lrigTop=${st?.host?.lrigTop} energy=${st?.host?.energy} this=${JSON.stringify(st?.host?.growIgnoreLevelThisTurn)}`);
+      if (st?.host?.lrigTop === 'WX19-001#o549g5') return { pass: st.host.energy === 0, detail: `Lv3→Lv5 へグロウ・グロウコスト（白赤）を払った＝エナ ${st.host.energy}（期待0）` };
+    }
+    return { pass: false, detail: `グロウしなかった（lrigTop=${last?.host?.lrigTop} energy=${last?.host?.energy}）` };
+  },
+};
+scenarios.o549GrowControlNoReserve = {
+  title: 'O-549 対照：予約が無ければ Lv3 から Lv5 の候補は押せない',
+  spec: o549GrowSpec(false),
+  async drive(page, H) {
+    const r = await o248ProbeGrowCandidate(page, H, /炎・タマヨリヒメ・伍改/);
+    H.log('  probe=' + JSON.stringify(r));
+    return { pass: !r?.enabled, detail: `予約なし＝Lv5 の候補 present=${r?.present} enabled=${r?.enabled}（期待＝押せない）` };
+  },
+};
+order.push('o549GrowIgnoresLevel', 'o549GrowControlNoReserve');
+
 
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }
@@ -68130,6 +68341,11 @@ try {
         // 🆕アシストルリグの中身（`O-180` のアシストグロウ観測）。
         assistL: s.field?.assist_lrig_l ?? [],
         assistR: s.field?.assist_lrig_r ?? [],
+        // 🆕§5.3 `O-549`／`O-550`（2026-11-30）＝グロウ予約（PR-477）と《レゾネーター》の写し元。
+        freeGrowNextTurn: s.free_grow_next_turn ?? null,
+        growIgnoreLevelNextTurn: s.grow_ignore_level_next_turn ?? null,
+        growIgnoreLevelThisTurn: s.grow_ignore_level_this_turn ?? null,
+        resonatorSources: s.resonator_sources ?? null,
         // 🆕§5.3 `O-333`（2026-09-12）＝コイン技の無効化の観測面。
         //   🔴**これが無いと「取り消せたか」を画面から割れない**＝`must_attack_signi*` と台帳は
         //     UI のボタン活性にしか出ないので、差分で見るには state が要る
