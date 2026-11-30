@@ -222,6 +222,7 @@ import { resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase
 import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuSearch, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
 import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
+import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
 import { MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
 import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, outOfFormatCardNums } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
@@ -87836,6 +87837,21 @@ test('§5.6 C-9 R-47 センタールリグと同じルリグタイプのアシ�
   }
 }));
 
+test('お気に入り（★／♡）：2種類は別々・絞り込みは選んだマークのどれか', () => {
+  // 🆕2026-11-30（ユーザー依頼）＝`src/utils/cardFavorites.ts`。
+  let f = favoritesFromRows([{ card_num: 'A', mark: 'star' }, { card_num: 'B', mark: 'heart' }, { card_num: 'C', mark: 'bogus' }]);
+  ok(f.star.has('A') && !f.heart.has('A') && f.heart.has('B') && !f.star.has('C') && !f.heart.has('C'), '行からの組み立てが違う');
+  const before = f;
+  f = withFavorite(f, 'A', 'heart', true);
+  ok(f.heart.has('A') && f.star.has('A') && !before.heart.has('A'), '🔴♡を付けると★が消える／元の値が書き換わる');
+  f = withFavorite(f, 'A', 'star', false);
+  ok(!f.star.has('A') && f.heart.has('A'), '★を外すと♡まで外れる');
+  eq(matchesFavoriteFilter(f, 'Z', new Set()), true, '絞り込み無しで弾いている');
+  eq(matchesFavoriteFilter(f, 'B', new Set(['star'])), false, '🔴★で絞って♡だけのカードが出る');
+  eq(matchesFavoriteFilter(f, 'B', new Set(['star', 'heart'])), true, '★と♡の両方を選んだら、どちらかが付いていれば出す');
+  eq(matchesFavoriteFilter(emptyFavorites(), 'B', new Set(['heart'])), false, '何も付いていないのに出る');
+});
+
 test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に掛かる', () => withSavedCursor(() => {
   // 🆕2026-11-30（ユーザー指示）＝`src/utils/mayuRoom.ts`。
   for (const n of MAYU_ROOM_ALL_NUMS) ok(cardMap.has(n), `繭の部屋のカード番号 ${n} が CSV に無い（番号が変わった？）`);
@@ -89084,7 +89100,7 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   ok([...classOpts].filter(v => v.includes('：')).every(v => knownAll.has(v)), '補ったクラスに実在しない形がある');
   ok(classOpts.has('精武：ウェポン') && classOpts.has('世怜音女学院'), '代表のクラスが選択肢に無い');
   // 画面＝分けた値で照合する（完全一致のままだと「シグニ」を選んでもクラフトのシグニが出ない）
-  const editor = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
+  const editor = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8');   // 🆕2026-11-30＝検索・絞り込みは共有部品（デッキ編成と「カード一覧」）
   ok(/splitCardTypes\(c\.Type\)\.includes\(filterType\)/.test(editor) && /splitCardClasses\(c\.CardClass, knownClasses\)\.includes\(filterClass\)/.test(editor),
     '🔴絞り込みが分けた値で照合していない');
 }));
@@ -95414,7 +95430,7 @@ test('2026-10-01 デッキ編成の検索＝カード効果で絞り込む（部
   eq(JSON.stringify(searchPage(450, 2, 200)), JSON.stringify({ start: 400, end: 450, page: 2, pageCount: 3 }), '最後のページは端数');
   eq(searchPage(450, 9, 200).page, 2, 'ページ番号は範囲内へ丸める');
   eq(JSON.stringify(searchPage(0, 0, 200)), JSON.stringify({ start: 0, end: 0, page: 0, pageCount: 1 }), '0件');
-  const src = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf-8');
+  const src = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf-8');   // 🆕2026-11-30＝検索・絞り込みは共有部品（デッキ編成と「カード一覧」）
   ok(src.includes('cardMatchesEffectSearch(c, effectSearch)') && src.includes('data-testid="search-effect"'), '🔴効果検索の欄が絞り込みに入っていない');
   ok(src.includes('data-testid="search-next-page"') && src.includes('data-testid="search-prev-page"') && !src.includes('filteredCards.slice(0, 200)'),
     '🔴検索結果が先頭200件で打ち切られている（ページ送りが無い）');
@@ -95422,12 +95438,12 @@ test('2026-10-01 デッキ編成の検索＝カード効果で絞り込む（部
     && src.includes('data-testid="search-reset"'), '🔴絞込リセットがすべての条件を戻していない');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ）で絞る＝判定はデッキの適合チェックと同じ関数（再録も見る）。
   ok(src.includes('data-testid="search-format"') && src.includes('if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;'), '🔴フォーマットの絞り込みが無い／適合チェックと別の判定を使っている');
-  ok(src.includes("setFilterClass(''); setFilterFormat('');") && src.includes('filterClass, filterFormat].join'), '🔴フォーマットの絞り込みがリセット／ページ送りのキーに入っていない');
+  ok(src.includes("setFilterClass(''); setFilterFormat('');") && /filterClass, filterFormat[,\]][^\n]*\.join/.test(src), '🔴フォーマットの絞り込みがリセット／ページ送りのキーに入っていない');
   // 🆕同日＝絞り込み条件のエリアを折り畳める（畳んでも条件は保つ＝検索欄は消すが state は残す）
   ok(src.includes('data-testid="search-filters-collapse"') && src.includes('data-testid="search-filters-expand"') && src.includes('{filtersCollapsed ? ('),
     '🔴絞り込み条件の折り畳み／展開ボタンが無い');
-  ok(src.includes('[{mainLbYesCount}：{mainLbNoCount}][{current.lrigDeck.length}]'), '🔴デッキ内容のタブが [LB有：LB無][ルリグデッキ] の枚数になっていない');
-  ok(/const screenTabStyle = [\s\S]{0,200}whiteSpace: 'nowrap'/.test(src), '🔴タブが折り返す（選択中は太字で幅が広がり2行になる）');
+  ok(fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf-8').includes('[{mainLbYesCount}：{mainLbNoCount}][{current.lrigDeck.length}]'), '🔴デッキ内容のタブが [LB有：LB無][ルリグデッキ] の枚数になっていない');
+  ok(/const screenTabStyle = [\s\S]{0,200}whiteSpace: 'nowrap'/.test(fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf-8')), '🔴タブが折り返す（選択中は太字で幅が広がり2行になる）');
 });
 
 // ── 2026-10-01 ユーザー要望：アプリが前面に戻ったら最新の盤面を取り直す（強制リロードはしない） ──
@@ -97093,7 +97109,9 @@ test('2026-11-30 両面カード：裏面をカード一覧へ（_TK の裏面6�
   for (const n of idx.tokenBackNums) eq(pos(n), pos(idx.otherFace.get(n)!) + 1, `${n} は表のすぐ後ろ`);
   eq(list.filter(c => !idx.tokenBackNums.has(c.CardNum)).map(c => c.CardNum).join(','), packs.map(c => c.CardNum).join(','), '🔴パックの並び順が変わった');
   const src = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
-  ok(/listCards\.filter\(/.test(src), '🔴カード一覧が裏面を含む listCards を使っていない');
+  const panel = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8');
+  ok(panel.includes('listCards.filter(') && src.includes('listCards={listCards}'), '🔴カード一覧が裏面を含む listCards を使っていない');
+  ok(fs.readFileSync(join(root, 'src/screens/CardListScreen.tsx'), 'utf8').includes('listCards={listCards}'), '🔴「カード一覧」画面が裏面を含む listCards を使っていない');
   ok(/tokenBackNums\.has\(card\.CardNum\) \? 'BACK_FACE'/.test(src), '🔴裏面をデッキに入れられる');
 });
 

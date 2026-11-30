@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
+import { useState, useMemo } from 'react';
 import type { CardData, Deck } from '../types';
 import {
   deckAddBlockReason, goesToLrigDeck, isExtraLrigCard, lrigColorClash, lrigSlotCount, pairedFaceOf, type DeckAddBlockReason,
@@ -8,21 +8,17 @@ import {
   assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, pruneLrigRoles,
   DECK_LRIG_SETUP_PROBLEM_JA, LRIG_ROLE_BLOCK_JA, LRIG_ROLE_JA, type LrigRole,
 } from '../utils/deckLrigSetup';
-import { buildVariantNumIndex, cardMatchesSearch, cardMatchesEffectSearch, matchedVariantNums, searchPage } from '../utils/cardSearch';
+import { buildVariantNumIndex } from '../utils/cardSearch';
+import type { CardFavorites, FavoriteMark } from '../utils/cardFavorites';
+import { CardSearchPanel, FavoriteToggles } from './deck/CardSearchPanel';
+import { getCardBg, getThumbUrl, inputStyle, effectTextStyle, effectLabelStyle } from './deck/cardListStyles';
 import { mayuRoomBlock, mayuRoomViolations } from '../utils/mayuRoom';
-import { DECK_FORMAT_JA, cardAllowedInFormat, effectiveDeckFormat, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
+import { DECK_FORMAT_JA, effectiveDeckFormat, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { DeckThumbnail, THUMB_SUB_NONE, autoAssistThumbs } from './deck/DeckThumbnail';
 import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
-import { knownPrefixedClasses, splitCardClasses, splitCardTypes } from '../utils/cardFilterValues';
 import { buildDoubleFacedIndex, withTokenBackFaces } from '../utils/doubleFaced';
-
-// ImageKit URLにサムネイル変換パラメータを挿入する
-// 例: https://ik.imagekit.io/xxxx/WX01-001.webp
-//  → https://ik.imagekit.io/xxxx/tr:w-72,h-100,q-40/WX01-001.webp
-const getThumbUrl = (imgUrl: string) =>
-  imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, '$1tr:w-72,h-100,q-40/');
 
 interface Props {
   deck: Deck;
@@ -34,34 +30,15 @@ interface Props {
   /** 🆕このデッキを別の種類（自分のデッキ ⇄ CPU デッキ）へコピーする。 */
   onCopyToKind: (kind: 'player' | 'cpu') => void;
   onBack: () => void;
+  /** 🆕カードのお気に入り（★／♡）＝App が持つ（「カード一覧」画面と共有）。 */
+  favorites: CardFavorites;
+  onToggleFavorite: (cardNum: string, mark: FavoriteMark) => void;
 }
-
-const COLOR_BG: Record<string, string> = {
-  '赤': '#ffcccc',
-  '青': '#cce0ff',
-  '緑': '#ccf5d8',
-  '黒': '#e8d0ff',
-  '白': '#fffacc',
-  '無色': '#f0f0f0',
-  '多色': '#ffddb8',
-};
-
-const getCardBg = (color: string) => COLOR_BG[color] ?? '#f5f0fb';
 
 const LRIG_TYPE_ORDER = ['ルリグ', 'アシストルリグ', 'アーツ', 'レゾナ', 'キー', 'ピース', 'リレーピース'];
 
-export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCards = [], onUpdate, onDelete, onCopyToKind, onBack }: Props) {
+export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCards = [], onUpdate, onDelete, onCopyToKind, onBack, favorites, onToggleFavorite }: Props) {
   const [current, setCurrent] = useState<Deck>(deck);
-  const [search, setSearch] = useState('');
-  const [effectSearch, setEffectSearch] = useState('');
-  // 🆕2026-10-01（ユーザー要望）＝絞り込み条件のエリアを折り畳める（画面が狭いときにカード一覧を広く使う）。
-  const [filtersCollapsed, setFiltersCollapsed] = useState(false);   // 🆕2026-10-01 カード効果のテキストで絞り込む（部分一致）
-  const [filterType, setFilterType] = useState('');
-  const [filterColor, setFilterColor] = useState('');
-  const [filterLevel, setFilterLevel] = useState('');
-  const [filterClass, setFilterClass] = useState('');
-  // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ）で絞る。判定はデッキの適合チェックと同じ `cardAllowedInFormat`（再録も見る）。
-  const [filterFormat, setFilterFormat] = useState<'' | 'legacy' | 'diva'>('');
   const [deckTab, setDeckTab] = useState<'main' | 'lrig'>('main');
   const [screenTab, setScreenTab] = useState<'deck' | 'search'>('deck');
   const [editingName, setEditingName] = useState(false);
@@ -106,34 +83,6 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
 
   const regularLrigCount = lrigSlotCount(current.lrigDeck, cardMap);   // 両面レゾナは表と裏で1枠
 
-  // 🆕2026-10-23＝「/」で区切られたタイプ・クラスは1つずつの選択肢にする（`utils/cardFilterValues.ts`）。
-  const types = useMemo(() => [...new Set(cards.flatMap(c => splitCardTypes(c.Type)))].sort(), [cards]);
-  const colors = useMemo(() => {
-    const COLOR_ORDER = ['無', '白', '緑', '赤', '青', '黒'];
-    const all = [...new Set(cards.map(c => c.Color).filter(Boolean))];
-    return all.sort((a, b) => {
-      const ai = COLOR_ORDER.indexOf(a);
-      const bi = COLOR_ORDER.indexOf(b);
-      if (ai !== -1 && bi !== -1) return ai - bi;
-      if (ai !== -1) return -1;
-      if (bi !== -1) return 1;
-      return a.localeCompare(b, 'ja');
-    });
-  }, [cards]);
-  const levels = useMemo(() => {
-    const all = [...new Set(cards.map(c => c.Level).filter(Boolean))];
-    return all.sort((a, b) => {
-      const an = Number(a), bn = Number(b);
-      const aNum = !isNaN(an), bNum = !isNaN(bn);
-      if (aNum && bNum) return an - bn;
-      if (aNum) return -1;
-      if (bNum) return 1;
-      return a.localeCompare(b);
-    });
-  }, [cards]);
-  const knownClasses = useMemo(() => knownPrefixedClasses(cards), [cards]);
-  const classes = useMemo(() => [...new Set(cards.flatMap(c => splitCardClasses(c.CardClass, knownClasses)))].sort(), [cards, knownClasses]);
-
   // 番号検索を避難先（variant）の番号にも当てるための索引（`utils/cardSearch.ts`）。
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
 
@@ -145,36 +94,6 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   // 🆕繭の部屋（禁止・制限・同時使用不可）＝入れる操作は止め、既に入っている分は警告だけ出す。
   const mayuViolations = useMemo(() => mayuRoomViolations([...current.mainDeck, ...current.lrigDeck], cardMap), [current.mainDeck, current.lrigDeck, cardMap]);
   const colorClash = useMemo(() => (deckFormat === 'diva' ? lrigColorClash(current.lrigDeck, cardMap) : null), [deckFormat, current.lrigDeck, cardMap]);
-
-  const filteredCards = useMemo(() => listCards.filter(c => {
-    if (!cardMatchesSearch(c, search, variantNumIndex)) return false;
-    if (!cardMatchesEffectSearch(c, effectSearch)) return false;
-    if (filterType && !splitCardTypes(c.Type).includes(filterType)) return false;
-    if (filterColor && c.Color !== filterColor) return false;
-    if (filterLevel && c.Level !== filterLevel) return false;
-    if (filterClass && !splitCardClasses(c.CardClass, knownClasses).includes(filterClass)) return false;
-    if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;
-    return true;
-  }), [listCards, search, effectSearch, variantNumIndex, filterType, filterColor, filterLevel, filterClass, filterFormat, knownClasses]);
-
-  // 🆕2026-10-01（ユーザー要望）＝検索結果を 200 件ずつページ送り（旧＝先頭200件だけ表示）。
-  //   🔑**条件を変えたら1ページ目へ戻す**＝ページ番号は「どの条件の組で付けたか」のキーと一緒に持ち、キーが変われば 0 とみなす。
-  const SEARCH_PAGE_SIZE = 200;
-  const filterKey = [search, effectSearch, filterType, filterColor, filterLevel, filterClass, filterFormat].join('\u0001');
-  const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: '', page: 0 });
-  const pageInfo = searchPage(filteredCards.length, pageState.key === filterKey ? pageState.page : 0, SEARCH_PAGE_SIZE);
-  const searchListRef = useRef<HTMLDivElement>(null);
-  const goSearchPage = (next: number) => {
-    setPageState({ key: filterKey, page: next });
-    if (searchListRef.current) searchListRef.current.scrollTop = 0;
-  };
-  // 🆕絞込リセット＝検索語・タイプ・色・レベル・クラス・ページを初期値へ。
-  const resetSearchFilters = () => {
-    setSearch(''); setEffectSearch(''); setFilterType(''); setFilterColor(''); setFilterLevel(''); setFilterClass(''); setFilterFormat('');
-    setPageState({ key: '', page: 0 });
-    if (searchListRef.current) searchListRef.current.scrollTop = 0;
-  };
-  const filtersActive = !!(search || effectSearch || filterType || filterColor || filterLevel || filterClass || filterFormat);
 
   const countInMainByName = (cardName: string) =>
     current.mainDeck.filter(n => cardMap.get(n)?.CardName === cardName).length;
@@ -462,155 +381,72 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           </div>
         </div>
 
-      {/* カード追加タブ */}
-      <div style={{ flex: 1, display: screenTab === 'search' ? 'flex' : 'none', flexDirection: 'column', overflow: 'hidden' }}>
-          {filtersCollapsed ? (
-            // 折り畳み中＝細い帯と、元に戻す「∨」だけ（条件は保ったまま＝畳んでも絞り込みは効いている）
-            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', padding: '0 10px', height: '32px',
-              borderBottom: '1px solid #c8bce8', flexShrink: 0, backgroundColor: '#ede8f5' }}>
-              {filtersActive && <span style={{ fontSize: '12px', color: '#7a6aa8' }}>絞込中</span>}
-              <button data-testid="search-filters-expand" aria-label="絞り込み条件を表示" onClick={() => setFiltersCollapsed(false)} style={chevronStyle}>∨</button>
-            </div>
-          ) : (
-          <div style={{ position: 'relative', padding: '10px 12px 32px', borderBottom: '1px solid #c8bce8', display: 'flex', gap: '8px', flexWrap: 'wrap', flexShrink: 0, backgroundColor: '#ede8f5' }}>
-            <input data-testid="search-name" placeholder="カード名・番号で検索" value={search} onChange={e => setSearch(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px' }} />
-            <input data-testid="search-effect" placeholder="カード効果で検索（空白で複数語）" value={effectSearch} onChange={e => setEffectSearch(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px' }} />
-            <select data-testid="search-type" value={filterType} onChange={e => setFilterType(e.target.value)} style={selectStyle}>
-              <option value="">タイプ：すべて</option>
-              {types.map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
-            <select value={filterColor} onChange={e => setFilterColor(e.target.value)} style={selectStyle}>
-              <option value="">色：すべて</option>
-              {colors.map(c => <option key={c} value={c}>{c}</option>)}
-            </select>
-            <select value={filterLevel} onChange={e => setFilterLevel(e.target.value)} style={selectStyle}>
-              <option value="">レベル：すべて</option>
-              {levels.map(l => <option key={l} value={l}>Lv.{l}</option>)}
-            </select>
-            <select data-testid="search-class" value={filterClass} onChange={e => setFilterClass(e.target.value)} style={selectStyle}>
-              <option value="">クラス：すべて</option>
-              {classes.map(cl => <option key={cl} value={cl}>{cl}</option>)}
-            </select>
-            <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | 'legacy' | 'diva')} style={selectStyle}>
-              <option value="">フォーマット：すべて</option>
-              <option value="legacy">{DECK_FORMAT_JA.legacy}</option>
-              <option value="diva">{DECK_FORMAT_JA.diva}</option>
-            </select>
-            <button data-testid="search-reset" onClick={resetSearchFilters} disabled={!filtersActive}
-              style={{ ...selectStyle, cursor: filtersActive ? 'pointer' : 'default', fontWeight: 'bold',
-                color: filtersActive ? '#5a3fa0' : '#aaa' }}>
-              絞込リセット
-            </button>
-            <button data-testid="search-filters-collapse" aria-label="絞り込み条件を畳む" onClick={() => setFiltersCollapsed(true)}
-              style={{ ...chevronStyle, position: 'absolute', right: '10px', bottom: '1px' }}>∧</button>
-          </div>
-          )}
-          <div ref={searchListRef} style={{ flex: 1, overflowY: 'auto', padding: '8px 12px' }}>
-            {filteredCards.slice(pageInfo.start, pageInfo.end).map(card => {
-              const lrig = goesToLrigDeck(card);
-              const nameCount = lrig ? countInLrigByName(card.CardName) : countInMainByName(card.CardName);
-              const blockReason = addBlockReason(card);
-              const canAdd = blockReason === null;
-              const bg = getCardBg(card.Color);
-              const hasLB = card.LifeBurst === '1';
-              // 検索語が「避難先の番号」に当たって出てきた行は、その番号を出さないと理由が分からない。
-              const hitVariantNums = matchedVariantNums(card, search, variantNumIndex);
-              return (
-                <div
-                  key={card.CardNum}
-                  onClick={() => setExpandedCardNum(card.CardNum)}
-                  style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '8px 10px', borderBottom: '1px solid rgba(0,0,0,0.07)', cursor: 'pointer', backgroundColor: bg, borderRadius: '6px', marginBottom: '3px' }}
-                >
-                  <img
-                    src={getThumbUrl(card.ImgURL)}
-                    alt={card.CardName}
-                    style={{ width: '44px', height: '62px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0 }}
-                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-                  />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
-                      <p style={{ fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#111', fontWeight: '500', margin: 0 }}>{card.CardName}</p>
-                      {hasLB && <span style={{ fontSize: '9px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '3px', padding: '1px 4px', flexShrink: 0, fontWeight: 'bold' }}>LB</span>}
-                    </div>
-                    <p style={{ fontSize: '10px', color: '#555', margin: 0 }}>{card.CardNum} / {card.Type}{card.Level ? ` / Lv.${card.Level}` : ''} / {card.Color}</p>
-                    {blockReason === 'BACK_FACE' && (
-                      <p data-testid={`search-back-face-${card.CardNum}`} style={{ fontSize: '10px', color: '#5533aa', margin: 0, fontWeight: 'bold' }}>
-                        裏面（表：{cardMap.get(doubleFaced.otherFace.get(card.CardNum) ?? '')?.CardName ?? '?'}）・デッキには表で入れる
-                      </p>
-                    )}
-                    {blockReason === 'FORMAT' && (
-                      <p data-testid={`search-format-ng-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
-                        ✕ {DECK_FORMAT_JA[deckFormat]}フォーマット外
-                      </p>
-                    )}
-                    {(blockReason === 'MAYU_BANNED' || blockReason === 'MAYU_LIMITED' || blockReason === 'MAYU_EXCLUSIVE') && (() => {
-                      const b = mayuRoomBlock(card, [...current.mainDeck, ...current.lrigDeck], cardMap);
-                      return (
-                        <p data-testid={`search-mayu-room-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
-                          ✕ 繭の部屋：{b?.kind === 'BANNED' ? '禁止カード' : b?.kind === 'LIMITED' ? `制限カード（${b.max}枚まで）` : b?.kind === 'EXCLUSIVE' ? `《${b.withName}》と同時に使えない` : ''}
-                        </p>
-                      );
-                    })()}
-                    {blockReason === 'LRIG_COLOR_CLASH' && (
-                      <p data-testid={`search-color-clash-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
-                        ✕ ディーバ：同じルリグタイプで共通する色が無いルリグが入っている
-                      </p>
-                    )}
-                    {hitVariantNums.length > 0 && (
-                      <p style={{ fontSize: '10px', color: '#5533aa', margin: 0 }}>
-                        別番号：{hitVariantNums.slice(0, 4).join(' / ')}{hitVariantNums.length > 4 ? ` ほか${hitVariantNums.length - 4}件` : ''}
-                      </p>
-                    )}
-                    {card.CardClass && <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px' }}>{card.CardClass}</p>}
-                    {card.EffectText && card.EffectText !== '-' && (
-                      <p style={effectTextStyle}><span style={effectLabelStyle}>通常</span>{card.EffectText}</p>
-                    )}
-                    {hasLB && card.BurstText && card.BurstText !== '-' && (
-                      <p style={{ ...effectTextStyle, borderLeft: '2px solid #e05c00' }}><span style={{ ...effectLabelStyle, backgroundColor: '#e05c00' }}>LB</span>{card.BurstText}</p>
-                    )}
-                  </div>
-                  {blockReason !== 'BACK_FACE' && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
-                    {/* §5.1 `V-204`＝実機シナリオが「押せるのに入らない」を観測できるよう安定セレクタを置く。 */}
-                    <button
-                      data-testid={`search-add-${card.CardNum}`}
-                      onClick={e => { e.stopPropagation(); addCard(card); }}
-                      disabled={!canAdd}
-                      style={cardBtnStyle(canAdd ? 'add' : 'disabled')}
-                    >＋</button>
-                    {nameCount > 0 && <span style={{ fontSize: '12px', color: '#5533aa', fontWeight: 'bold', minWidth: '28px', textAlign: 'center' }}>×{nameCount}</span>}
-                    <button
-                      data-testid={`search-remove-${card.CardNum}`}
-                      onClick={e => { e.stopPropagation(); removeCard(card.CardNum, lrig ? 'lrig' : 'main'); }}
-                      disabled={nameCount === 0}
-                      style={cardBtnStyle(nameCount > 0 ? 'remove' : 'disabled')}
-                    >−</button>
-                  </div>}
-                </div>
-              );
-            })}
-            {filteredCards.length === 0 ? (
-              <p style={{ textAlign: 'center', color: '#888', fontSize: '12px', padding: '12px' }}>条件に合うカードがありません</p>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', padding: '12px 0 20px' }}>
-                {pageInfo.pageCount > 1 && (
-                  <button data-testid="search-prev-page" onClick={() => goSearchPage(pageInfo.page - 1)} disabled={pageInfo.page === 0}
-                    style={{ ...selectStyle, cursor: pageInfo.page === 0 ? 'default' : 'pointer', color: pageInfo.page === 0 ? '#aaa' : '#333' }}>
-                    ◀ 前の{SEARCH_PAGE_SIZE}件
-                  </button>
-                )}
-                <span data-testid="search-page-range" style={{ color: '#666', fontSize: '12px' }}>
-                  {pageInfo.start + 1}〜{pageInfo.end}件 / 全{filteredCards.length}件
-                </span>
-                {pageInfo.pageCount > 1 && (
-                  <button data-testid="search-next-page" onClick={() => goSearchPage(pageInfo.page + 1)} disabled={pageInfo.page >= pageInfo.pageCount - 1}
-                    style={{ ...selectStyle, cursor: pageInfo.page >= pageInfo.pageCount - 1 ? 'default' : 'pointer', color: pageInfo.page >= pageInfo.pageCount - 1 ? '#aaa' : '#333' }}>
-                    次の{SEARCH_PAGE_SIZE}件 ▶
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+      {/* カード追加タブ（検索・絞り込み・一覧は `deck/CardSearchPanel.tsx` を「カード一覧」画面と共有） */}
+      <CardSearchPanel
+        visible={screenTab === 'search'}
+        listCards={listCards}
+        optionCards={cards}
+        variantNumIndex={variantNumIndex}
+        favorites={favorites}
+        onToggleFavorite={onToggleFavorite}
+        onCardClick={card => setExpandedCardNum(card.CardNum)}
+        renderRowNotes={card => {
+          const blockReason = addBlockReason(card);
+          return (
+            <>
+              {blockReason === 'BACK_FACE' && (
+                <p data-testid={`search-back-face-${card.CardNum}`} style={{ fontSize: '10px', color: '#5533aa', margin: 0, fontWeight: 'bold' }}>
+                  裏面（表：{cardMap.get(doubleFaced.otherFace.get(card.CardNum) ?? '')?.CardName ?? '?'}）・デッキには表で入れる
+                </p>
+              )}
+              {blockReason === 'FORMAT' && (
+                <p data-testid={`search-format-ng-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
+                  ✕ {DECK_FORMAT_JA[deckFormat]}フォーマット外
+                </p>
+              )}
+              {(blockReason === 'MAYU_BANNED' || blockReason === 'MAYU_LIMITED' || blockReason === 'MAYU_EXCLUSIVE') && (() => {
+                const b = mayuRoomBlock(card, [...current.mainDeck, ...current.lrigDeck], cardMap);
+                return (
+                  <p data-testid={`search-mayu-room-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
+                    ✕ 繭の部屋：{b?.kind === 'BANNED' ? '禁止カード' : b?.kind === 'LIMITED' ? `制限カード（${b.max}枚まで）` : b?.kind === 'EXCLUSIVE' ? `《${b.withName}》と同時に使えない` : ''}
+                  </p>
+                );
+              })()}
+              {blockReason === 'LRIG_COLOR_CLASH' && (
+                <p data-testid={`search-color-clash-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
+                  ✕ ディーバ：同じルリグタイプで共通する色が無いルリグが入っている
+                </p>
+              )}
+            </>
+          );
+        }}
+        renderRowActions={card => {
+          const lrig = goesToLrigDeck(card);
+          const nameCount = lrig ? countInLrigByName(card.CardName) : countInMainByName(card.CardName);
+          const blockReason = addBlockReason(card);
+          const canAdd = blockReason === null;
+          return (
+            <>
+              {blockReason !== 'BACK_FACE' && <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
+                {/* §5.1 `V-204`＝実機シナリオが「押せるのに入らない」を観測できるよう安定セレクタを置く。 */}
+                <button
+                  data-testid={`search-add-${card.CardNum}`}
+                  onClick={e => { e.stopPropagation(); addCard(card); }}
+                  disabled={!canAdd}
+                  style={cardBtnStyle(canAdd ? 'add' : 'disabled')}
+                >＋</button>
+                {nameCount > 0 && <span style={{ fontSize: '12px', color: '#5533aa', fontWeight: 'bold', minWidth: '28px', textAlign: 'center' }}>×{nameCount}</span>}
+                <button
+                  data-testid={`search-remove-${card.CardNum}`}
+                  onClick={e => { e.stopPropagation(); removeCard(card.CardNum, lrig ? 'lrig' : 'main'); }}
+                  disabled={nameCount === 0}
+                  style={cardBtnStyle(nameCount > 0 ? 'remove' : 'disabled')}
+                >−</button>
+              </div>}
+            </>
+          );
+        }}
+      />
 
       {/* デッキ設定メニュー */}
       {showDeckSettingsMenu && (
@@ -847,6 +683,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <p style={{ fontSize: '14px', fontWeight: 'bold', textAlign: 'center', color: '#fff', margin: 0 }}>{card.CardName}</p>
                 {hasLB && <span style={{ fontSize: '10px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '4px', padding: '2px 6px', fontWeight: 'bold' }}>LB</span>}
+                <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={20} />
               </div>
               <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
               {card.CardClass && <p style={{ fontSize: '11px', color: '#888', textAlign: 'center', margin: 0 }}>{card.CardClass}</p>}
@@ -937,16 +774,6 @@ const screenTabStyle = (active: boolean): React.CSSProperties => ({
   fontSize: '14px', fontWeight: active ? 'bold' : 'normal',
 });
 
-const inputStyle: React.CSSProperties = {
-  padding: '8px 10px', borderRadius: '6px', border: '1px solid #c8bce8',
-  backgroundColor: '#fff', color: '#333', fontSize: '13px',
-};
-const selectStyle: React.CSSProperties = {
-  padding: '8px 10px', borderRadius: '6px', border: '1px solid #c8bce8',
-  backgroundColor: '#fff', color: '#333', fontSize: '13px',
-};
-// 🆕折り畳み／展開の記号ボタン（簡素・小さく＝ユーザー要望）
-const chevronStyle: React.CSSProperties = { background: 'none', border: 'none', padding: '0 8px', lineHeight: '30px', fontSize: '24px', color: '#7a6aa8', cursor: 'pointer' };   // 2026-10-01＝当初の約2倍（ユーザー要望）
 const iconButtonStyle: React.CSSProperties = {
   padding: '6px 12px', borderRadius: '6px', border: '1px solid #c8bce8',
   backgroundColor: 'transparent', color: '#555', fontSize: '13px',
@@ -965,17 +792,4 @@ const cardBtnStyle = (variant: 'add' | 'remove' | 'disabled'): React.CSSProperti
   lineHeight: 1,
 });
 
-const effectTextStyle: React.CSSProperties = {
-  fontSize: '9px', color: '#444', margin: '3px 0 0',
-  lineHeight: 1.5, borderLeft: '2px solid #7755dd',
-  paddingLeft: '5px', display: '-webkit-box',
-  WebkitLineClamp: 3, WebkitBoxOrient: 'vertical',
-  overflow: 'hidden',
-} as React.CSSProperties;
 
-const effectLabelStyle: React.CSSProperties = {
-  display: 'inline-block', fontSize: '8px', fontWeight: 'bold',
-  backgroundColor: '#7755dd', color: '#fff',
-  borderRadius: '2px', padding: '0 3px', marginRight: '4px',
-  verticalAlign: 'middle', flexShrink: 0,
-};

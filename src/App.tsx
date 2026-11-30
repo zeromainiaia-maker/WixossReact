@@ -11,6 +11,8 @@ import DeckEditorScreen from './screens/DeckEditorScreen';
 import MatchmakingScreen from './screens/MatchmakingScreen';
 import BattleScreen from './screens/BattleScreen';
 import SpectateScreen from './screens/SpectateScreen';
+import CardListScreen from './screens/CardListScreen';
+import { useCardFavorites } from './hooks/useCardFavorites';
 import { SPECTATE_ACTIVE_KEY } from './utils/spectateStore';
 import { copyDeckName, deckFolderOf, deckKindOf, DECK_KIND_JA, folderThumbKey, type DeckKind } from './utils/deckFolders';
 import { deckFromRow } from './utils/deckRow';
@@ -33,6 +35,8 @@ export default function App() {
   const [battleRoomId, setBattleRoomId] = useState<string | null>(null);
   const [battleDeckId, setBattleDeckId] = useState<string | null>(null);
   const [battleOppArtOverrides, setBattleOppArtOverrides] = useState<Record<string, string>>({});
+  // 🆕2026-11-30＝カードのお気に入り（★／♡）＝「カード一覧」とデッキ編成で共有（`card_favorites`）。
+  const { favorites, toggleFavorite } = useCardFavorites(user);
 
 
   // 認証状態の監視 + 対戦ルームへの再入場
@@ -310,6 +314,8 @@ export default function App() {
           onUpdate={handleUpdateDeck}
           onDelete={handleDeleteDeck}
           onCopyToKind={kind => handleCopyDeckToKind(currentDeck, kind)}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
           onBack={() => {
             const cardMap = new Map(cards.map(c => [c.CardNum, c] as const));
             setDeckListView({ kind: deckKindOf(currentDeck), openFolder: deckFolderOf(currentDeck, cardMap) });
@@ -325,6 +331,16 @@ export default function App() {
           variantCards={variantCards}
           folderThumbnails={folderThumbnails}
           onBattleStart={(roomId, deckId, oppArtOverrides) => { setBattleRoomId(roomId); setBattleDeckId(deckId); setBattleOppArtOverrides(oppArtOverrides ?? {}); setViewMode('BATTLE'); }}
+          onBack={() => setViewMode('START')}
+        />
+      )}
+      {viewMode === 'CARD_LIST' && user && (
+        <CardListScreen
+          cards={cards}
+          variantCards={variantCards}
+          tkCards={tkCards}
+          favorites={favorites}
+          onToggleFavorite={toggleFavorite}
           onBack={() => setViewMode('START')}
         />
       )}

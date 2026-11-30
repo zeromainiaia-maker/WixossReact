@@ -1,0 +1,199 @@
+// 実機検証：カード一覧（メインページ）と ★／♡（お気に入り）＋デッキ編成の★♡絞り込み。
+// 使い方: node scripts/archive/verifyCardFavorites.mjs   （exit 0=PASS / 1=FAIL）
+// ⚠事前に `decks.deck_format` 列が要る（SQL は docs/BUGFIXES.md の該当バッチ）。
+import { spawn, spawnSync } from 'node:child_process';
+import { chromium } from '@playwright/test';
+import { readFileSync, mkdirSync, statSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { harnessAccounts } from '../verifyAccounts.mjs';
+const acc = harnessAccounts()[0];
+const SHOT = 'scratchpad-verify';
+mkdirSync(SHOT, { recursive: true });
+
+let killed = false;
+const killTree = (p) => {
+  if (!p || killed) return;
+  killed = true;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
+  else try { p.kill(); } catch { /* noop */ }
+};
+
+// 🔴**dev ではなく `vite preview`**（`verifyFullMatch.mjs` と同じ方式）。
+//   dev は React の StrictMode で `useEffect` が2回走り、**`init()` が決めた画面を
+//   `onAuthStateChange('SIGNED_IN')` が START へ上書きする**＝「オンライン対戦」を押しても
+//   START に戻る（実測＝このスクリプトが3回連続でマッチング画面へ入れなかった）。
+const distIsFresh = () => {
+  try {
+    const distTime = statSync('dist/index.html').mtimeMs;
+    let newest = null;
+    const scan = (dir) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        const q = join(dir, e.name);
+        if (e.isDirectory()) scan(q);
+        else { const t = statSync(q).mtimeMs; if (!newest || t > newest) newest = t; }
+      }
+    };
+    for (const d of ['src', 'public']) scan(d);
+    return !!newest && distTime > newest;
+  } catch { return false; }
+};
+const buildFirst = () => new Promise((resolve, reject) => {
+  if (distIsFresh()) { console.log('build スキップ（dist が新しい）'); return resolve(); }
+  console.log('dist を build 中…');
+  const b = spawn('npm', ['run', 'build'], { shell: true, stdio: ['ignore', 'ignore', 'pipe'] });
+  let err = '';
+  b.stderr.on('data', (d) => { err += d.toString(); });
+  b.on('error', reject);
+  b.on('exit', (c) => (c === 0 ? resolve() : reject(new Error('build 失敗: ' + err.slice(-1500)))));
+});
+const startDev = () => new Promise((resolve, reject) => {
+  const proc = spawn('npm', ['run', 'preview'], { shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let url = null;
+  const onData = (b) => {
+    const m = b.toString().replace(/\[[0-9;]*m/g, '').match(/(http:\/\/localhost:\d+)/);
+    if (m && !url) { url = m[1]; resolve({ proc, url }); }
+  };
+  proc.stdout.on('data', onData); proc.stderr.on('data', onData);
+  proc.on('error', reject);
+  setTimeout(() => { if (!url) { killTree(proc); reject(new Error('preview 起動タイムアウト')); } }, 30000);
+});
+
+const results = [];
+const check = (ok, msg) => { results.push({ ok, msg }); console.log(`  ${ok ? '✓' : '✗'} ${msg}`); };
+
+await buildFirst();
+const { proc, url } = await startDev();
+process.on('exit', () => killTree(proc));
+console.log('preview:', url);
+let code = 0;
+try {
+  const browser = await chromium.launch();
+  let page = await browser.newPage({ viewport: { width: 1100, height: 1400 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await page.getByPlaceholder('ユーザーネーム').fill(acc.username);
+  await page.getByPlaceholder('パスワード').fill(acc.password);
+  await page.getByRole('button', { name: 'ログイン' }).click();
+  await page.waitForFunction(() => ![...document.querySelectorAll('input')].some((i) => i.placeholder === 'ユーザーネーム'), { timeout: 15000 });
+
+  const openFormatModal = async () => {
+    await page.getByRole('button', { name: '⚙ デッキ設定' }).click();
+    await page.locator('[data-testid="deck-format-open"]').click();
+    await page.waitForTimeout(400);
+  };
+  const setFormat = async (id) => {
+    await page.locator(`[data-testid="deck-format-${id}"]`).click();
+    await page.waitForTimeout(700);
+  };
+  const closeModal = async () => {
+    await page.getByRole('button', { name: '閉じる' }).click();
+    await page.waitForTimeout(400);
+  };
+
+  // ───── デッキを開く（ハーネス用アカウントの先頭のデッキ）─────
+  const A = 'WX01-001', B = 'WX01-002';
+  const rangeText = async () => ((await page.locator('[data-testid="search-page-range"]').textContent().catch(() => '')) ?? '').trim();
+  const isOn = async (m, n) => (await page.locator(`[data-testid="fav-${m}-${n}"]`).first().getAttribute('aria-pressed')) === 'true';
+
+  // ───── A. メインページの並び（デッキ編成 → カード一覧 → CPU観戦）─────
+  const yOf = async (sel) => (await page.locator(sel).first().boundingBox())?.y ?? -1;
+  const yDeck = await yOf('button:has-text("デッキ編成")'), yList = await yOf('[data-testid="start-card-list"]'), ySpec = await yOf('[data-testid="start-spectate"]');
+  check(yDeck < yList && yList < ySpec, `「カード一覧」がデッキ編成と CPU観戦の間にある（y=${yDeck}/${yList}/${ySpec}）`);
+  await page.locator('[data-testid="start-card-list"]').click();
+  await page.locator('[data-testid="card-list-screen"]').waitFor({ timeout: 10000 });
+  const boxOf = () => page.getByPlaceholder('カード名・番号で検索');
+  const box = { fill: (v) => boxOf().fill(v), waitFor: (o) => boxOf().waitFor(o) };
+  await box.waitFor({ timeout: 20000 });
+  check(/全\d{4,}件/.test(await rangeText()), `カードが並ぶ（${await rangeText()}）`);
+
+  // 後始末を先に（前回の失敗で残っていても始められるように）
+  for (const n of [A, B]) {
+    await box.fill(n); await page.waitForTimeout(500);
+    for (const m of ['star', 'heart']) if (await isOn(m, n)) { await page.locator(`[data-testid="fav-${m}-${n}"]`).first().click(); await page.waitForTimeout(500); }
+  }
+
+  // ───── B. ★／♡を付ける（2種類は別々）─────
+  await box.fill(A); await page.waitForTimeout(500);
+  await page.locator(`[data-testid="fav-star-${A}"]`).first().click(); await page.waitForTimeout(800);
+  check(await isOn('star', A) && !(await isOn('heart', A)), '★を押すと★だけ付く');
+  check(((await page.locator(`[data-testid="fav-star-${A}"]`).first().textContent()) ?? '') === '★', '記号が ☆ → ★ に変わる');
+  await box.fill(B); await page.waitForTimeout(500);
+  await page.locator(`[data-testid="fav-heart-${B}"]`).first().click(); await page.waitForTimeout(800);
+  check(await isOn('heart', B) && !(await isOn('star', B)), '♡を押すと♡だけ付く');
+  check(((await page.locator(`[data-testid="fav-heart-${B}"]`).first().textContent()) ?? '') === '♥', '記号が ♡ → ♥ に変わる');
+  await page.screenshot({ path: `${SHOT}/cardfav-list.png`, fullPage: false });
+
+  // ───── C. 再読み込みしても残る（DB に保存されている）─────
+  // ⚠再読み込みはしない＝ハーネス用アカウントに参加中の対戦があると、再読み込みで対戦画面へ戻る。
+  //   ⇒ 新しいブラウザ（sessionStorage も空）でログインし直して、DB から読み直されることを見る。
+  const page0 = page;
+  page = await browser.newPage({ viewport: { width: 1100, height: 1400 } });
+  page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+  await page.goto(url, { waitUntil: 'networkidle' });
+  await page.getByPlaceholder('ユーザーネーム').fill(acc.username);
+  await page.getByPlaceholder('パスワード').fill(acc.password);
+  await page.getByRole('button', { name: 'ログイン' }).click();
+  await page.waitForFunction(() => ![...document.querySelectorAll('input')].some((i) => i.placeholder === 'ユーザーネーム'), { timeout: 15000 });
+  await page.waitForTimeout(1500);
+  await page0.close();
+  await page.locator('[data-testid="start-card-list"]').click();
+  await box.waitFor({ timeout: 20000 });
+  await page.waitForTimeout(1500);
+  await box.fill(A); await page.waitForTimeout(500);
+  check(await isOn('star', A), '🔴再読み込みで★が消えた（保存されていない）');
+  await box.fill(''); await page.waitForTimeout(400);
+  await page.locator('[data-testid="search-fav-star"]').click(); await page.waitForTimeout(500);
+  check(await page.locator(`[data-testid="search-row-${A}"]`).count() === 1 && await page.locator(`[data-testid="search-row-${B}"]`).count() === 0, `★で絞ると★のカードだけ（${await rangeText()}）`);
+  // 詳細表示でも付け外しできる
+  await page.locator(`[data-testid="search-row-${A}"]`).click();
+  await page.locator('[data-testid="card-list-expanded"]').waitFor({ timeout: 5000 });
+  check(await page.locator(`[data-testid="card-list-expanded"] [data-testid="fav-star-${A}"]`).count() === 1, '拡大表示にも★♡がある');
+  await page.screenshot({ path: `${SHOT}/cardfav-expanded.png`, fullPage: false });
+  await page.getByRole('button', { name: '閉じる' }).click();
+  await page.getByRole('button', { name: '← 戻る' }).click();
+  await page.waitForTimeout(600);
+
+  // ───── D. デッキ編成の絞り込み ─────
+  await page.getByRole('button', { name: 'デッキ編成' }).click();
+  await page.waitForTimeout(800);
+  let deck = page.locator('[data-testid^="deck-card-"]').first();
+  if (await deck.count() === 0) {
+    const folder = page.locator('[data-testid^="deck-folder-"]').first();
+    if (await folder.count() > 0) { await folder.click(); await page.waitForTimeout(600); }
+    deck = page.locator('[data-testid^="deck-card-"]').first();
+  }
+  await deck.waitFor({ timeout: 10000 });
+  await deck.click();
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: 'カード追加' }).click();
+  await box.waitFor({ timeout: 10000 });
+  await page.locator('[data-testid="search-fav-heart"]').click(); await page.waitForTimeout(500);
+  check(await page.locator(`[data-testid="search-row-${B}"]`).count() === 1 && await page.locator(`[data-testid="search-row-${A}"]`).count() === 0, `デッキ編成で♡で絞ると♡のカードだけ（${await rangeText()}）`);
+  await page.locator('[data-testid="search-fav-star"]').click(); await page.waitForTimeout(500);
+  check(await page.locator(`[data-testid="search-row-${A}"]`).count() === 1 && await page.locator(`[data-testid="search-row-${B}"]`).count() === 1, `★と♡の両方でどちらかが付いたカード（${await rangeText()}）`);
+  check(await page.locator(`[data-testid="search-add-${A}"]`).count() === 1, 'デッキ編成の行には＋／−が残っている');
+  await page.screenshot({ path: `${SHOT}/cardfav-deck.png`, fullPage: false });
+  await page.locator('[data-testid="search-reset"]').click(); await page.waitForTimeout(400);
+  check(/全\d{4,}件/.test(await rangeText()), `絞込リセットで★♡も外れる（${await rangeText()}）`);
+
+  // ───── 後始末＝付けた★♡を外す ─────
+  for (const [m, n] of [['star', A], ['heart', B]]) {
+    await box.fill(n); await page.waitForTimeout(500);
+    if (await isOn(m, n)) { await page.locator(`[data-testid="fav-${m}-${n}"]`).first().click(); await page.waitForTimeout(800); }
+    check(!(await isOn(m, n)), `後始末：${n} の ${m} を外せた`);
+  }
+
+  check(errors.length === 0, `コンソールエラー 0（実測 ${errors.length}）`);
+  errors.forEach((e) => console.log('   ', e));
+  await browser.close();
+} catch (e) {
+  console.log('✗ 実行時エラー:', e.message);
+  code = 1;
+} finally { killTree(proc); }
+
+const fail = results.filter((r) => !r.ok).length;
+console.log(`\n===== 実機: PASS ${results.length - fail} / FAIL ${fail} =====`);
+process.exit(code || (fail ? 1 : 0));
