@@ -2258,6 +2258,45 @@ const scenarios = {
     },
   },
 
+  // 🆕2026-11-30（ユーザー要望）＝グロウしたルリグの【出】の支払い確認（SigniOnPlayCostModal）に、その効果の文面が出る。
+  //   グロウ先 WX01-007《月蝕の巫女　タマヨリヒメ》＝【出】《白》：デッキからレベル２以下のシグニ１枚を探して…
+  growOnPlayText: {
+    title: 'グロウ時の【出】の支払い確認に効果の文面が出る（WX01-007）',
+    spec: {
+      hostSet: {
+        'field.lrig': ['WD01-003#1'],                  // Lv2 半月の巫女　タマヨリヒメ
+        'lrig_deck': ['WX01-007#1'],                   // グロウ先 Lv3（GrowCost《白》×2・【出】《白》）
+        'free_grow_this_turn': true,                   // グロウコストの選択を飛ばす（見たいのは【出】の支払い確認）
+        'energy': ['WD01-013#2', 'WD01-013#3', 'WD01-013#4', 'WD01-013#5'],
+        'actions_done': [],
+      },
+      top: { active: 'host', turn_phase: 'GROW', turn_count: 2 },
+    },
+    async drive(page, H) {
+      const grew = await H.openGrow(/月蝕/);
+      H.log('グロウ実行:', grew ? 'OK' : '失敗');
+      for (let s = 0; s < 14; s++) {
+        await page.waitForTimeout(900);
+        const textBox = page.getByTestId('on-play-cost-effect-text').first();
+        if (await textBox.count() && await textBox.isVisible().catch(() => false)) {
+          const text = ((await textBox.textContent()) ?? '').trim();
+          await page.screenshot({ path: `${SHOT}/growonplaytext.png`, fullPage: false });
+          const head = await H.fullBody();
+          await H.clickTextOrBtn(['スキップ']);
+          if (/【出】効果を発動しますか/.test(head) && /レベル２以下のシグニ１枚を探して/.test(text)) {
+            return { pass: true, detail: `【出】の支払い確認に文面が出た「${text.slice(0, 60)}」` };
+          }
+          return { pass: false, detail: `文面が違う／見出しが無い「${text.slice(0, 80)}」` };
+        }
+        // グロウのコスト選択（エナ）などは既存の流れで進める
+        const did = await H.clickTextOrBtn(['グロウする', '決定', '確定', 'OK']);
+        if (s < 3) await page.screenshot({ path: `${SHOT}/growonplaytext-${s}.png`, fullPage: false });
+        H.log(`  gopt[${s}] -> ${did ?? 'なし'} | ${(await H.fullBody()).slice(0, 160).replace(/\s+/g, ' ')}`);
+      }
+      return { pass: false, detail: '【出】の支払い確認が出なかった／文面の欄が無い' };
+    },
+  },
+
   // ⑥ PR-470A: 【自】ON_DECK_SHUFFLED＝あなたのデッキがシャッフルされたとき、このシグニのパワー+5000。
   //    C1 配線（execShuffleDeck→deck_shuffled_count→resolveStackNct 中央 diff→collectDeckShuffledTriggers）を実 UI 検証。
   //    シャッフル源＝シグニ【出】（カットイン無し・スタック解決経路）：WX12-Re20 ベルフェーゴ（Lv2・mandatory）の

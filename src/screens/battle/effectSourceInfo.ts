@@ -32,6 +32,14 @@ function cleanText(s: string): string {
   return s.replace(/icon_[a-z0-9_]+(\.(png|jpg|webp))?/gi, '').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * 🆕2026-11-30＝**その能力の文面**（能力ブロックが特定できなければカード全文）。空文字なら出さない。
+ * `effectSourceInfo` と、グロウ／召喚した直後の【出】の支払い確認（`SigniOnPlayCostModal`）が使う。
+ */
+export function abilityTextOf(card: CardData | undefined, effectId: string | undefined): string {
+  return cleanText(abilityBlockTextOf(card, effectId));
+}
+
 export function effectSourceInfo(
   pe: PendingSource,
   viewerId: string,

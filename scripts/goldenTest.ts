@@ -103,7 +103,7 @@ import { flipLogPerspective, logTextFor } from '../src/screens/battle/logPerspec
 import { handCountLogLines, lifeCountLogLines } from '../src/screens/battle/handCountLog';
 import { countLogNote, foldCountLogs, logDisplayGroups } from '../src/screens/battle/logFold';
 import { banishRedirectHolders } from '../src/engine/effectEngine';
-import { effectSourceInfo, effectWaitingLine, sourceCardCaption } from '../src/screens/battle/effectSourceInfo';
+import { abilityTextOf, effectSourceInfo, effectWaitingLine, sourceCardCaption } from '../src/screens/battle/effectSourceInfo';
 import { buildLogCardMatcher, splitLogByCardNames } from '../src/screens/battle/logCardLinks';
 import { resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending, REWIND_SNAPSHOT_KEEP } from '../src/screens/battle/rewind';
 import { applyRefreshState } from '../src/engine/refresh';
@@ -87836,6 +87836,18 @@ test('§5.6 C-9 R-47 センタールリグと同じルリグタイプのアシ�
     }
   }
 }));
+
+test('グロウ／召喚した直後の【出】の支払い確認に、その能力の文面を出す（abilityTextOf）', () => {
+  // 🆕2026-11-30（ユーザー要望）＝`SigniOnPlayCostModal` が `abilityTextOf(card, effectId)` で文面を出す。
+  const card = cardMap.get('WX01-007')!;
+  const eff = (card.effects ?? []).find(e => /【出】|ON_PLAY/.test(JSON.stringify(e.timing ?? '')) || e.effectId === 'WX01-007-E1');
+  ok(!!eff, 'WX01-007 の【出】が見つからない');
+  const text = abilityTextOf(card, eff!.effectId);
+  ok(/レベル２以下のシグニ１枚を探して/.test(text), `🔴【出】の文面が取れない「${text}」`);
+  eq(abilityTextOf(undefined, 'X'), '', 'カードが無ければ空');
+  const src = fs.readFileSync(join(root, 'src/screens/battle/modals/SigniOnPlayCostModal.tsx'), 'utf8');
+  ok(src.includes('abilityTextOf(card, eff.effectId)') && src.includes('data-testid="on-play-cost-effect-text"'), '🔴【出】の支払い確認が文面を出していない');
+});
 
 test('お気に入り（★／♡）：2種類は別々・絞り込みは選んだマークのどれか', () => {
   // 🆕2026-11-30（ユーザー依頼）＝`src/utils/cardFavorites.ts`。

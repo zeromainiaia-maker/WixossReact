@@ -13,6 +13,7 @@ import { isEnergyPaymentSelectionValid, canPayExceed, exceedPoolOf, fmtHandDisca
 import { matchesTrashArtsFromLrigDeckCost } from '../artsTrashCost';
 import { underAnySigniCostCandidates } from '../underAnySigniCost';
 import type { BattleModalCtx } from './types';
+import { abilityTextOf } from '../effectSourceInfo';
 
 export interface PendingSigniOnPlayCost {
   cardNum: string;
@@ -290,6 +291,19 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                       </div>
                     </div>
                   )}
+                  {/* 🆕2026-11-30（ユーザー要望）＝発動するかを決める【出】の文面を出す（グロウしたルリグ・出したシグニ共通）。
+                      取り出し方は他の効果の選択画面の見出し（`EffectSourceHeader`）と同じ `abilityTextOf`。 */}
+                  {(() => {
+                    const text = abilityTextOf(card, eff.effectId);
+                    return text ? (
+                      <div data-testid="on-play-cost-effect-text"
+                        style={{ color: C.textSub, fontSize: 11, lineHeight: 1.5, textAlign: 'left',
+                          backgroundColor: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.08)',
+                          borderRadius: 6, padding: '6px 8px', maxHeight: 120, overflowY: 'auto', whiteSpace: 'pre-wrap' }}>
+                        {text}
+                      </div>
+                    ) : null;
+                  })()}
                   {energyTotal > 0 && (
                     <>
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>

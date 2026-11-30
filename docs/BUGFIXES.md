@@ -1,5 +1,12 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-11-30（v0.720）グロウ／召喚した直後の【出】の支払い確認に、その効果の文面を出す（ユーザー要望）
+
+- **真因**＝グロウしたルリグ（と出したシグニ）の【出】に支払いがあると出る確認画面 `SigniOnPlayCostModal`（「【出】効果を発動しますか？」）は、カード名とコストしか出していなかった（他の効果の選択画面は `EffectSourceHeader` で能力の文面を出している）。
+- **修正**＝`effectSourceInfo.ts` に `abilityTextOf(card, effectId)` を切り出し（`effectSourceInfo` と同じ取り出し方＝能力ブロック、取れなければ全文）、確認画面のカード名・コストの下に文面の枠（`on-play-cost-effect-text`）を足した。
+- **検証**＝`npm run gates` 全緑（golden「グロウ／召喚した直後の【出】の支払い確認に…」追加）。実機＝`node scripts/verifyBattleDrive.mjs growOnPlayText` PASS（Lv2 → `WX01-007`《月蝕の巫女　タマヨリヒメ》へグロウ →「【出】《白》：あなたのデッキからレベル２以下のシグニ１枚を探して…」が出る）。
+- ⚠**実機ハーネスの CPU デッキを作り直した**＝全 CPU デッキの削除（同日・ユーザー依頼）で `VERIFY_DECK`（CPU）も消えており、実機シナリオが「CPU デッキ VERIFY_DECK がフォルダに見つからない」で止まった ⇒ `node scripts/verifySetupDeck.mjs` で claude1／claude2 にだけ再作成（ハーネス用アカウントのみ）。
+
 ## 2026-11-30（v0.718）デッキ内容も画像で並べられる（切り替えはカード追加と共用・ユーザー要望）
 
 - **共用**＝デッキ内容の並べ方と画像の大きさは、カード追加の絞り込み欄にある「☰ リスト／▦ 画像」「－ n/7 ＋」と同じ状態（`useCardLayout('deckAddLayout')`）。デッキ内容側に操作は置かない。
