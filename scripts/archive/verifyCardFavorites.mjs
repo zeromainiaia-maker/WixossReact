@@ -230,6 +230,7 @@ try {
   await box.fill(''); await page.waitForTimeout(600);
   const tileW = async () => (await page.locator('[data-testid^="search-tile-"]').first().boundingBox())?.width ?? 0;
   const w0 = await tileW();
+  check(/^\d\/\d$/.test(((await page.locator('[data-testid="search-grid-size"]').textContent()) ?? '').trim()), `大きさの表示は「n/7」だけ（${await page.locator('[data-testid="search-grid-size"]').textContent()}）`);
   check(((await page.locator('[data-testid="search-grid-size"]').textContent()) ?? '').includes('3/'), `最初の大きさは既定（3段目）（${await page.locator('[data-testid="search-grid-size"]').textContent()}）`);
   await page.locator('[data-testid="search-grid-larger"]').click(); await page.waitForTimeout(400);
   await page.locator('[data-testid="search-grid-larger"]').click(); await page.waitForTimeout(400);

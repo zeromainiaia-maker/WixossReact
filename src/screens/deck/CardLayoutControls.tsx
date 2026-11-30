@@ -18,7 +18,7 @@ export function CardLayoutControls({ state }: { state: CardLayoutState }) {
       {layout === 'grid' && (
         <div style={groupStyle}>
           <button data-testid="search-grid-smaller" aria-label="画像を小さく" disabled={gridSizeIdx === 0} onClick={() => setGridSizeIdx(gridSizeIdx - 1)} style={toolButtonStyle(false, gridSizeIdx === 0)}>－</button>
-          <span data-testid="search-grid-size" style={{ fontSize: '11px', color: '#7a6aa8', padding: '0 6px', minWidth: '44px', textAlign: 'center' }}>大きさ {gridSizeIdx + 1}/{GRID_SIZES.length}</span>
+          <span data-testid="search-grid-size" style={{ fontSize: '11px', color: '#7a6aa8', padding: '0 6px', minWidth: '28px', textAlign: 'center' }} title="画像の大きさ">{gridSizeIdx + 1}/{GRID_SIZES.length}</span>
           <button data-testid="search-grid-larger" aria-label="画像を大きく" disabled={gridSizeIdx === last} onClick={() => setGridSizeIdx(gridSizeIdx + 1)} style={toolButtonStyle(false, gridSizeIdx === last)}>＋</button>
         </div>
       )}
