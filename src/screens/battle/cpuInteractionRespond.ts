@@ -156,10 +156,8 @@ export function decideCpuInteractionResponse(
     const looked = pe.sourcePlayerId === d.cpuPlayerId && !('opponentResponds' in inter && inter.opponentResponds)
       ? pickCpuTargetsByLookahead(inter, lookCtx(), lookLctx(), selected)
       : null;
-    if (looked) {
-      selected = looked;
-      logs.push('[CPU] 対象を先読みで選んだ');
-    }
+    // ⚠先読みで選んだことはログに出さない（2026-12-01 ユーザー指示＝対戦ログに流す必要はない）。
+    if (looked) selected = looked;
     // 🆕🔴§5.7 `S-22`（2026-09-21）＝**効果の意味も置き場も読めず乱数で決めた対象選択**の回数＝**0 が正**
     //   （`census:play` の規則 `targetRandom`）。🔑**この失敗はどの計器にも映っていなかった**＝
     //   盤面も勝敗も静かに悪くなるだけで、golden も smoke も緑のまま通る。
@@ -181,11 +179,11 @@ export function decideCpuInteractionResponse(
     const declined = !looked && !lookedMulti && pe.sourcePlayerId === d.cpuPlayerId
       ? pickCpuOptionalCostByLookahead(inter, selected, lookCtx(), lookLctx()) : null;
     if (declined) selected = [declined];
-    if (lookedMulti) logs.push(`[CPU] 選択: ${lookedMulti.map(id => inter.options.find(o => o.id === id)?.label ?? id).join('／')}（先読み）`);
+    if (lookedMulti) logs.push(`[CPU] 選択: ${lookedMulti.map(id => inter.options.find(o => o.id === id)?.label ?? id).join('／')}`);
     const chosen = inter.options.find(o => o.id === selected[0]);
     // §5.6 `C-3` の計器が「分岐の両側を踏んだか」を数えるための行（文言は playCensus.ts の anchor）。
-    // 🆕2026-09-27＝先読みで選んだときは「（先読み）」を付ける（何回効いたかを数えるため）。
-    if (chosen && !lookedMulti) logs.push(`[CPU] 選択: ${chosen.label}${isDeclineOption(chosen) ? '（断る）' : ''}${looked ? '（先読み）' : ''}`);
+    // ⚠先読みで選んだかはログに出さない（2026-12-01 ユーザー指示）。
+    if (chosen && !lookedMulti) logs.push(`[CPU] 選択: ${chosen.label}${isDeclineOption(chosen) ? '（断る）' : ''}`);
   } else if (inter.type === 'SEARCH') {
     selected = pickCpuSearch(inter, cpuCtx);
   } else if (inter.type === 'LOOK_AND_REORDER') {

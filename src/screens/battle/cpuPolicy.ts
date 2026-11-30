@@ -359,6 +359,14 @@ export interface CpuPolicy {
    */
   readonly multiChoiceLookahead: number;
   /**
+   * 🆕2026-12-01（バグ報告 e605399b）＝**自分のターンのアタック前に効果の対象を先読みで選ぶとき、「このターンにアタックできるシグニの正面が空く」に乗せる点**
+   *   （`boardWeights.turnDamage` をこの値まで引き上げて採点する・0＝従来＝`legacy-targetturndamage`）。
+   * 🔴なぜ要るか＝《爆砲　ランチャン》2体で【起】（《ダウン》）を撃ち、**ダウンした自分の正面**を除去してライフに1点も入らなかった。
+   *   `openLane` は左右対称でダウンを見ない・`turnDamage` は既定 0＝どちらの正面を空けても同点に見えていた。
+   * ⚠探索・他の先読みの採点は変えない（`turnDamage` の既定を変えるのは自己対戦で測ってから）。
+   */
+  readonly targetTurnDamage: number;
+  /**
    * 🆕2026-10-26＝**パワー0以下のシグニはルール処理でバニッシュ＝持ち主のエナが1枚増える**のを採点に入れる
    *   （1＝その枚数 × `energy` を持ち主側へ足す／0＝従来＝場から消えるだけ）。`scripts/cpuSimDrift.ts` の所見⑥。
    */
@@ -500,6 +508,8 @@ export const DEFAULT_CPU_POLICY: CpuPolicy = {
   defenseArtsLookahead: 1,
   // 🆕2026-10-26 ユーザー決定＝既定にした（3シード 17/12・有意ではないが乱数の選択をなくす・アーツの予想のズレ 1687→976）。
   multiChoiceLookahead: 1,
+  // 🆕2026-12-01（バグ報告 e605399b）＝対象の先読みだけ、アタックできるシグニの正面が空く点を入れる。旧挙動は `legacy-targetturndamage`。
+  targetTurnDamage: 3000,
   zeroPowerEnergy: 0,
   simProtection: 0,
   deckSamples: 1,
@@ -563,6 +573,7 @@ export const CPU_POLICIES: Record<string, CpuPolicy> = {
   'legacy-targetlookahead': variant('legacy-targetlookahead', { targetLookahead: 0 }),
   'legacy-defensearts': variant('legacy-defensearts', { defenseArtsLookahead: 0 }),
   'legacy-multichoice': variant('legacy-multichoice', { multiChoiceLookahead: 0 }),
+  'legacy-targetturndamage': variant('legacy-targetturndamage', { targetTurnDamage: 0 }),
   /** 🆕2026-10-26＝パワー0以下のバニッシュで持ち主のエナが増えるのを採点に入れる（既定にする前の試験）。 */
   'zero-power-energy': variant('zero-power-energy', { zeroPowerEnergy: 1 }),
   /** 🆕2026-10-26＝先読みに保護・常時効果を入れる／山札の並びを4通り試す（既定にする前の試験）。 */
@@ -747,13 +758,13 @@ export function patchCpuPolicy(base: CpuPolicy, spec: string): CpuPolicy {
       || key === 'lifeBurstCost' || key === 'guardDeckCount' || key === 'guardKeepValue'
       || key === 'chargeGrowColor' || key === 'chargeKeepPlayable' || key === 'chargeFarLevelScale'
       || key === 'chargeFieldBlocked' || key === 'chargeSpellKeep' || key === 'chargeSkipSlack' || key === 'choiceLookahead' || key === 'assistGrowAsArts' || key === 'onPlayCostPay' || key === 'knowledgeArtsUse' || key === 'keyTrashAbility' || key === 'targetIntentByScope' || key === 'mulliganLv1Target'
-      || key === 'cutinGainMin' || key === 'betCoinValue' || key === 'removeMoves' || key === 'leaveTriggers' || key === 'targetLookahead' || key === 'defenseArtsLookahead' || key === 'multiChoiceLookahead' || key === 'zeroPowerEnergy' || key === 'simProtection' || key === 'deckSamples' || key === 'cheerValue' || key === 'optionalCostLookahead') {
+      || key === 'cutinGainMin' || key === 'betCoinValue' || key === 'removeMoves' || key === 'leaveTriggers' || key === 'targetLookahead' || key === 'defenseArtsLookahead' || key === 'multiChoiceLookahead' || key === 'targetTurnDamage' || key === 'zeroPowerEnergy' || key === 'simProtection' || key === 'deckSamples' || key === 'cheerValue' || key === 'optionalCostLookahead') {
       top[key] = num; continue;
     }
     if (key === 'searchAttacks') { top[key] = num !== 0; continue; }
     throw new Error(`unknown CPU policy key: ${key}（重み＝${Object.keys(base.boardWeights).join(' / ')}`
       + ` ／ ポリシー＝searchWidth / searchDepth / spellGainMin / keepGuards / searchKeepGuards / actionBias / searchAttacks`
-      + ` / lifeBurstCost / guardDeckCount / guardKeepValue / chargeGrowColor / chargeKeepPlayable / chargeFarLevelScale / chargeFieldBlocked / chargeSpellKeep / chargeSkipSlack / choiceLookahead / assistGrowAsArts / onPlayCostPay / knowledgeArtsUse / keyTrashAbility / targetIntentByScope / mulliganLv1Target / cutinGainMin / betCoinValue / removeMoves / leaveTriggers / targetLookahead / defenseArtsLookahead / multiChoiceLookahead / zeroPowerEnergy / simProtection / deckSamples / cheerValue / optionalCostLookahead`
+      + ` / lifeBurstCost / guardDeckCount / guardKeepValue / chargeGrowColor / chargeKeepPlayable / chargeFarLevelScale / chargeFieldBlocked / chargeSpellKeep / chargeSkipSlack / choiceLookahead / assistGrowAsArts / onPlayCostPay / knowledgeArtsUse / keyTrashAbility / targetIntentByScope / mulliganLv1Target / cutinGainMin / betCoinValue / removeMoves / leaveTriggers / targetLookahead / defenseArtsLookahead / multiChoiceLookahead / targetTurnDamage / zeroPowerEnergy / simProtection / deckSamples / cheerValue / optionalCostLookahead`
       + ` ／ 接頭辞つき＝strength.<${Object.keys(base.strengthWeights).join('|')}>`
       + ` / plan.<${Object.keys(base.planWeights).join('|')}> / keyword.<キーワード名>）`);
   }

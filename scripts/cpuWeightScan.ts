@@ -136,6 +136,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'targetLookahead', base: 1, values: [0, 2] },
   { key: 'defenseArtsLookahead', base: 1, values: [0] },
   { key: 'multiChoiceLookahead', base: 1, values: [0] },
+  { key: 'targetTurnDamage', base: 3000, values: [0, 6000] },
   { key: 'zeroPowerEnergy', base: 0, values: [1] },
   { key: 'simProtection', base: 0, values: [1] },
   { key: 'deckSamples', base: 1, values: [4] },

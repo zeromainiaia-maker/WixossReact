@@ -89323,6 +89323,38 @@ test('2026-10-26 CPU の効果の対象を先読みで選ぶ（targetLookahead�
   eq(pickCpuTargetsByLookahead(res.pending, after, lctx(CPU_POLICIES['legacy-targetlookahead']), heuristic), null, '🔴`legacy-targetlookahead` で先読みが止まらない（A/B の口）');
 }));
 
+test('2026-12-01 CPU の除去の対象：ダウンしたシグニの正面ではなく、これからアタックするシグニの正面を空ける（報告 e605399b）', () => withSavedCursor(() => {
+  // 🔴**なぜ要るか（バグ報告 e605399b）**＝《爆砲　ランチャン》2体で、1体目の【起】（《ダウン》）で
+  //   **ダウンした自分の正面**の《幻獣　ヒャッコ》をバニッシュし、2体目は《幻獣　パンダン》とバトルした＝
+  //   ライフに1点も入らない。パンダンを除去すれば2体目の正面が空いてライフを1枚割れた。
+  //   原因＝対象の先読みの採点がダウンを見ない（`openLane` は左右対称・`turnDamage` は既定 0）＝
+  //   「どちらの正面を空けても同じ」に見え、残る札の効果の点数だけで選んでいた。
+  const RAN = 'WX01-069', HYAKKO = 'WD04-015', PANDAN = 'WD04-014';
+  const eff = (effectsMap.get(RAN) ?? []).find(e => e.effectType === 'ACTIVATED');
+  ok(!!eff, '前提崩れ＝ランチャンの【起】が無い');
+  if (!eff) return;
+  const A = `${RAN}#a`, B = `${RAN}#b`;
+  // 自分の場＝ゾーン0（ダウン済み＝【起】の効果元）とゾーン1（アップ）。正面は相手の 2-zi。
+  //   相手＝ゾーン2（ダウンしたAの正面）にヒャッコ、ゾーン1（アップのBの正面）にパンダン。
+  const ctx = mkCtx({ signi: [A, B, null] }, { signi: [null, PANDAN, HYAKKO] }, A);
+  ctx.ownerState = { ...ctx.ownerState, field: { ...ctx.ownerState.field, signi_down: [true, false, false] } };
+  const res = executeEffect({ ...eff, cost: undefined } as CardEffect, ctx);
+  ok(!res.done && res.pending.type === 'SELECT_TARGET', '前提崩れ＝対象選択にならない');
+  if (res.done || res.pending.type !== 'SELECT_TARGET') return;
+  const after = { ...ctx, ownerState: res.ownerState, otherState: res.otherState };
+  const lctx: LookaheadCtx = {
+    cardMap: cardMap as Map<string, CardData>, effectsOf: id => effectsMap.get(getCardNumG(id)) ?? [], policy: DEFAULT_CPU_POLICY,
+    powersOf: (c, o) => calcFieldPowers(c, o, true, effectsMap, cardMap as Map<string, CardData>, 'MAIN'), turnPhase: 'MAIN', isCpuTurn: true,
+  };
+  const heuristic = pickCpuTargets(res.pending, { cpuState: res.ownerState, oppState: res.otherState, cardMap: cardMap as Map<string, CardData>, effectsOf: lctx.effectsOf });
+  const chosen = (pickCpuTargetsByLookahead(res.pending, after, lctx, heuristic) ?? heuristic).map(getCardNumG).join();
+  eq(chosen, PANDAN, `🔴アップしているシグニの正面（パンダン）ではなく ${chosen} を除去した（ライフに通らない）`);
+  // 反転確認＝旧挙動（`legacy-targetturndamage`）では報告どおりヒャッコを選ぶ（A/B の口）。
+  const legacy = { ...lctx, policy: CPU_POLICIES['legacy-targetturndamage'] };
+  eq((pickCpuTargetsByLookahead(res.pending, after, legacy, heuristic) ?? heuristic).map(getCardNumG).join(), HYAKKO,
+    '前提崩れ＝旧挙動でも報告の手（ヒャッコ）にならない');
+}));
+
 test('2026-10-26 CPU の「４つから２つまで選ぶ」を先読みで選ぶ（multiChoiceLookahead）：《炎竜毒蛇》で相手の場を空にする組を選ぶ', () => withSavedCursor(() => {
   // 🔴**なぜ要るか**（`scripts/cpuSimDrift.ts`）＝複数選択は押せる肢から乱数＝盤面を空にできるのに別の組を選んでいた。
   const ARTS = 'WX14-004';
@@ -92581,9 +92613,9 @@ test('2026-09-27 ディノス：公開できなければ「公開する」は選
     eq(pickCpuChoiceByLookahead(redOnly.res.pending, { ...redOnly.ctx, ownerState: redOnly.res.ownerState, otherState: redOnly.res.otherState }, lctx),
       null, '🔴押せる肢が1つなのに先読みで答えた');
   }
-  // ── ③ 配線＝本番の応答が先読みを通す（ログに「（先読み）」）──
+  // ── ③ 配線＝本番の応答が先読みを通す──
   const respSrc = fs.readFileSync(join(root, 'src/screens/battle/cpuInteractionRespond.ts'), 'utf-8');
-  ok(/selected = looked \? \[looked\] : (lookedMulti \?\? )?pickCpuChoice\(inter, cpuCtx\);/.test(respSrc) && respSrc.includes("'（先読み）'"),
+  ok(/selected = looked \? \[looked\] : (lookedMulti \?\? )?pickCpuChoice\(inter, cpuCtx\);/.test(respSrc),
     '🔴本番の選択肢の応答が先読みを通っていない');
   ok(SCAN_KNOBS.some(k => k.key === 'choiceLookahead'), '🔴走査表に `choiceLookahead` が無い');
 }));

@@ -548,7 +548,14 @@ export function pickCpuTargetsByLookahead(
       ...ctx, logs: [],
       ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideDeckOrder(clone(ctx.otherState), seed ^ 0x9e3779b9),
     };
-    return bestTargetByLookahead(pending, hidden, lctx, heuristic, undefined, 0);
+    // 🆕2026-12-01（バグ報告 e605399b）＝自分のターンのアタック前は「このターンにアタックできるシグニの正面が空く」に点を乗せる
+    //   （`targetTurnDamage`）＝《ダウン》で撃った自分の正面ではなく、これからアタックするシグニの正面を空ける。
+    const policy = lctx.policy ?? DEFAULT_CPU_POLICY;
+    const preAttack = (lctx.isCpuTurn ?? true) && (lctx.turnPhase === undefined || lctx.turnPhase === 'MAIN' || lctx.turnPhase === 'ATTACK_ARTS');
+    const scored: LookaheadCtx = preAttack && policy.targetTurnDamage > policy.boardWeights.turnDamage
+      ? { ...lctx, policy: { ...policy, boardWeights: { ...policy.boardWeights, turnDamage: policy.targetTurnDamage } } }
+      : lctx;
+    return bestTargetByLookahead(pending, hidden, scored, heuristic, undefined, 0);
   } catch {
     return null;
   } finally {
