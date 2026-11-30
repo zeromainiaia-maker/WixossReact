@@ -178,11 +178,13 @@ export default function App() {
     const nextOrder = decks.length;
     const { data, error } = await supabase
       .from('decks')
-      // 🆕新しいデッキは `allstar` を**明示で**入れる＝空のデッキが推定で勝手に縛られないため（`utils/deckFormat.ts`）。
-      .insert([{ user_id: user.id, name, main_deck: [], lrig_deck: [], sort_order: nextOrder, deck_kind: kind, deck_format: 'allstar' }])
+      // 🆕2026-11-30（ユーザー決定）＝新しいデッキのフォーマットは**「自動」（未設定＝null）**。手動で変えない限り
+      //   中身から推定する（`utils/deckFormat.ts` の `effectiveDeckFormat`）。空のデッキの推定は「オールスター」＝何でも入る。
+      //   （旧＝`allstar` を明示で入れていた＝作った瞬間から「手動でオールスター」になり、自動に戻すには設定を開く必要があった）
+      .insert([{ user_id: user.id, name, main_deck: [], lrig_deck: [], sort_order: nextOrder, deck_kind: kind, deck_format: null }])
       .select().single();
     if (error || !data) { alert('デッキ作成エラー: ' + (error?.message ?? '不明')); return; }
-    const newDeck: Deck = { id: data.id, name: data.name, mainDeck: [], lrigDeck: [], sortOrder: nextOrder, kind, format: 'allstar' };
+    const newDeck: Deck = { id: data.id, name: data.name, mainDeck: [], lrigDeck: [], sortOrder: nextOrder, kind };
     setDecks(prev => [...prev, newDeck]);
     setSelectedDeckId(data.id);
     setViewMode('DECK_EDITOR');

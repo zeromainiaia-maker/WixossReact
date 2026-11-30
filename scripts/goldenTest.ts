@@ -91208,7 +91208,9 @@ test('デッキフォーマット: 画面の配線（追加可否・保存・CPU
 
   const app = fs.readFileSync(join(root, 'src/App.tsx'), 'utf-8');
   ok(app.includes('deck_format: updated.format ?? null'), '🔴フォーマットが DB へ保存されていない');
-  ok(app.includes("deck_format: 'allstar'"), '🔴新しいデッキに `allstar` を明示で入れていない（空デッキが推定で縛られる）');
+  // 🆕2026-11-30（ユーザー決定）＝新しいデッキのフォーマットは「自動」（null）＝手動で変えない限り中身から推定。
+  ok(/deck_kind: kind, deck_format: null \}/.test(app) && !app.includes("deck_format: 'allstar'"), '🔴新しいデッキのフォーマットが「自動」（null）になっていない');
+  eq(effectiveDeckFormat({ mainDeck: [], lrigDeck: [] }, cardMap, new Map()), 'allstar', '空のデッキの自動推定はオールスター（何でも入る）');
 
   const mm = fs.readFileSync(join(root, 'src/screens/MatchmakingScreen.tsx'), 'utf-8');
   // 🆕2026-09-22＝CPU デッキの選び方は共有部品（`deck/CpuDeckPicker.tsx`・CPU観戦も同じ）へ移した。

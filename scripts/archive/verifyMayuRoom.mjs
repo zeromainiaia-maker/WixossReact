@@ -140,6 +140,18 @@ try {
   await page.getByPlaceholder('デッキ名').fill('MAYU_ROOM_VERIFY');
   await page.getByRole('button', { name: '作成', exact: true }).click();
   await page.getByRole('button', { name: 'カード追加' }).waitFor({ timeout: 10000 });
+  // 🆕2026-11-30＝新しいデッキのフォーマットは「自動」（手動で変えない限り）
+  await page.getByRole('button', { name: '⚙ デッキ設定' }).click();
+  await page.locator('[data-testid="deck-format-open"]').waitFor({ timeout: 5000 });
+  const fmtLabel = ((await page.locator('[data-testid="deck-format-open"]').textContent()) ?? '').trim();
+  check(/自動/.test(fmtLabel), `新しいデッキのフォーマットは「自動」（表示＝${fmtLabel}）`);
+  // 自動のままだとディーバのカードを入れた時点でディーバと推定され、後のレガシーのカードが入らない＝ここは手動でオールスターにする
+  await page.locator('[data-testid="deck-format-open"]').click();
+  await page.locator('[data-testid="deck-format-allstar"]').click();
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: '閉じる' }).click();
+  await page.waitForTimeout(400);
+  await page.waitForTimeout(300);
   await page.getByRole('button', { name: 'カード追加' }).click();
   const box = page.getByPlaceholder('カード名・番号で検索');
   await box.waitFor({ timeout: 10000 });
