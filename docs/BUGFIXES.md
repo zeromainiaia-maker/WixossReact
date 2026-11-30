@@ -1,5 +1,11 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-11-30（v0.715）並べ方・画像の大きさの操作の置き場所を変更（ユーザー要望）
+
+- **カード一覧**＝一番上のヘッダーの右端へ戻した。**カード追加**＝絞り込み欄の中（絞込リセットの後ろ）。
+- **作り**＝状態は `src/hooks/useCardLayout.ts`（並べ方は画面ごとのキー・大きさは共通 `cardGridSize`）、操作の部品は `src/screens/deck/CardLayoutControls.tsx`。`CardSearchPanel` は `layout` / `gridSize` を受け取って描くだけになり、絞り込み欄に部品を差し込む口 `filterBarExtra` を足した（パネル内の帯は撤去）。
+- **検証**＝`npm run gates` 全緑。実機＝`node scripts/archive/verifyCardFavorites.mjs` 38/38 PASS（置き場所の検査を2本追加＝カード一覧はヘッダーの高さ・カード追加は絞込リセットと同じ高さ）。
+
 ## 2026-11-30（v0.714）画像の大きさ（＋／－）・カード追加の画像表示・カード一覧の見出しの説明を削除（ユーザー要望）
 
 - **並べ方の切り替えを共有部品へ**＝`CardSearchPanel` の `layoutStorageKey`（渡すと絞り込みの下に「☰ リスト／▦ 画像」の帯が出て、並べ方をそのキーで覚える）。カード一覧＝`cardListLayout`／カード追加＝`deckAddLayout`（別々に覚える）。見出しにあった切り替えと「★／♡ を押すと…」の説明は削除。

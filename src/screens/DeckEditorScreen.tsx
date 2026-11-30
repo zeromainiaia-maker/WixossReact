@@ -11,6 +11,8 @@ import {
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import type { CardFavorites, FavoriteMark } from '../utils/cardFavorites';
 import { CardSearchPanel, FavoriteToggles } from './deck/CardSearchPanel';
+import { CardLayoutControls } from './deck/CardLayoutControls';
+import { useCardLayout } from '../hooks/useCardLayout';
 import { getCardBg, getThumbUrl, inputStyle, effectTextStyle, effectLabelStyle } from './deck/cardListStyles';
 import { mayuRoomBlock, mayuRoomViolations } from '../utils/mayuRoom';
 import { DECK_FORMAT_JA, effectiveDeckFormat, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
@@ -39,6 +41,8 @@ const LRIG_TYPE_ORDER = ['ルリグ', 'アシストルリグ', 'アーツ', 'レ
 
 export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCards = [], onUpdate, onDelete, onCopyToKind, onBack, favorites, onToggleFavorite }: Props) {
   const [current, setCurrent] = useState<Deck>(deck);
+  // 🆕2026-11-30＝カード追加の並べ方・画像の大きさ＝操作は絞り込み欄の中（ユーザー要望）。カード一覧とは別に覚える。
+  const cardLayout = useCardLayout('deckAddLayout');
   const [deckTab, setDeckTab] = useState<'main' | 'lrig'>('main');
   const [screenTab, setScreenTab] = useState<'deck' | 'search'>('deck');
   const [editingName, setEditingName] = useState(false);
@@ -446,7 +450,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             </>
           );
         }}
-        layoutStorageKey="deckAddLayout"
+        layout={cardLayout.layout}
+        gridSize={cardLayout.gridSize}
+        filterBarExtra={<CardLayoutControls state={cardLayout} />}
         renderTileExtra={card => {
           // 🆕2026-11-30＝画像表示のときの −／×枚数／＋ と、入れられない理由（短く）。
           //   ⚠data-testid は行の表示と同じ＝実機シナリオはどちらの並べ方でも同じセレクタで押せる。
