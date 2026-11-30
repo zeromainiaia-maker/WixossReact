@@ -19,8 +19,19 @@ interface Props {
   onBack: () => void;
 }
 
+// 🆕2026-11-30＝並べ方（リスト／画像だけ）は次に開いたときも同じにする（この端末だけ）。
+const LAYOUT_KEY = 'cardListLayout';
+const readLayout = (): 'list' | 'grid' => {
+  try { return localStorage.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'list'; } catch { return 'list'; }
+};
+
 export default function CardListScreen({ cards, variantCards, tkCards, favorites, onToggleFavorite, onBack }: Props) {
   const [expandedCardNum, setExpandedCardNum] = useState<string | null>(null);
+  const [layout, setLayoutState] = useState<'list' | 'grid'>(readLayout);
+  const setLayout = (next: 'list' | 'grid') => {
+    setLayoutState(next);
+    try { localStorage.setItem(LAYOUT_KEY, next); } catch { /* 保存できなくても表示は切り替わる */ }
+  };
   const cardMap = useMemo(() => {
     const map = new Map<string, CardData>();
     [...variantCards, ...tkCards, ...cards].forEach(c => map.set(c.CardNum, c));
@@ -40,6 +51,15 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: '1px solid #e0e0e0', backgroundColor: '#ffffff', flexShrink: 0 }}>
         <button onClick={onBack} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #c8bce8', backgroundColor: 'transparent', color: '#555', fontSize: '13px', cursor: 'pointer' }}>← 戻る</button>
         <h2 style={{ margin: 0, fontSize: '18px', color: '#333' }}>カード一覧</h2>
+        <div data-testid="card-list-layout" style={{ display: 'flex', marginLeft: 'auto', order: 2, border: '1px solid #c8bce8', borderRadius: '6px', overflow: 'hidden', flexShrink: 0 }}>
+          {(['list', 'grid'] as const).map(m => (
+            <button key={m} data-testid={`card-list-layout-${m}`} aria-pressed={layout === m} onClick={() => setLayout(m)}
+              style={{ padding: '6px 12px', border: 'none', fontSize: '13px', cursor: 'pointer',
+                backgroundColor: layout === m ? '#7755dd' : '#fff', color: layout === m ? '#fff' : '#555', fontWeight: layout === m ? 'bold' : 'normal' }}>
+              {m === 'list' ? '☰ リスト' : '▦ 画像'}
+            </button>
+          ))}
+        </div>
         <span style={{ fontSize: '12px', color: '#888' }}>
           ★／♡ を押すと付け外しできます（デッキ編成の絞り込みで使えます）
           {favCount > 0 && <>　★{favorites.star.size}・♥{favorites.heart.size}</>}
@@ -56,6 +76,7 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
             favorites={favorites}
             onToggleFavorite={onToggleFavorite}
             onCardClick={c => setExpandedCardNum(c.CardNum)}
+            layout={layout}
           />
         )}
 

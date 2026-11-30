@@ -5,6 +5,10 @@
 export const getThumbUrl = (imgUrl: string) =>
   imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, '$1tr:w-72,h-100,q-40/');
 
+// 🆕2026-11-30＝画像だけ並べる表示用（一覧の小さいサムネイルより大きめ）。
+export const getGridImgUrl = (imgUrl: string) =>
+  imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, '$1tr:w-200,h-280,q-60/');
+
 const COLOR_BG: Record<string, string> = {
   '赤': '#ffcccc',
   '青': '#cce0ff',

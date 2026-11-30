@@ -7,7 +7,7 @@ import {
   FAVORITE_MARKS, FAVORITE_MARK_COLOR, FAVORITE_MARK_OFF, FAVORITE_MARK_ON, hasFavorite, matchesFavoriteFilter,
   type CardFavorites, type FavoriteMark,
 } from '../../utils/cardFavorites';
-import { chevronStyle, effectLabelStyle, effectTextStyle, getCardBg, getThumbUrl, inputStyle, selectStyle } from './cardListStyles';
+import { chevronStyle, effectLabelStyle, effectTextStyle, getCardBg, getGridImgUrl, getThumbUrl, inputStyle, selectStyle } from './cardListStyles';
 
 /**
  * 🆕2026-11-30＝**カードの検索・絞り込み・一覧**（デッキ編成の「カード追加」と、メインページの「カード一覧」で共有）。
@@ -64,10 +64,12 @@ interface Props {
   renderRowActions?: (card: CardData) => ReactNode;
   /** false のときは描かない（状態は保つ＝タブを切り替えても絞り込みが消えない）。 */
   visible?: boolean;
+  /** 🆕並べ方＝`list`（名前・効果文つきの行）／`grid`（カード画像だけ）。既定は `list`。 */
+  layout?: 'list' | 'grid';
 }
 
 export function CardSearchPanel({
-  listCards, optionCards, variantNumIndex, favorites, onToggleFavorite, onCardClick, renderRowNotes, renderRowActions, visible = true,
+  listCards, optionCards, variantNumIndex, favorites, onToggleFavorite, onCardClick, renderRowNotes, renderRowActions, visible = true, layout = 'list',
 }: Props) {
   const [search, setSearch] = useState('');
   const [effectSearch, setEffectSearch] = useState('');
@@ -197,7 +199,28 @@ export function CardSearchPanel({
       </div>
       )}
       <div ref={searchListRef} style={{ flex: 1, overflowY: 'auto', padding: '8px 12px' }}>
-        {filteredCards.slice(pageInfo.start, pageInfo.end).map(card => {
+        {layout === 'grid' && (
+          // 🆕2026-11-30（ユーザー要望）＝カード画像だけを並べる表示。押すと拡大（行と同じ onCardClick）、★／♡は画像の下。
+          <div data-testid="search-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: '10px 8px' }}>
+            {filteredCards.slice(pageInfo.start, pageInfo.end).map(card => (
+              <div key={card.CardNum} data-testid={`search-tile-${card.CardNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <img
+                  src={getGridImgUrl(card.ImgURL)}
+                  alt={card.CardName}
+                  title={`${card.CardName}（${card.CardNum}）`}
+                  loading="lazy"
+                  onClick={() => onCardClick(card)}
+                  style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
+                  onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+                />
+                <div style={{ display: 'flex', gap: '6px', marginTop: '2px' }}>
+                  <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={18} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+        {layout === 'list' && filteredCards.slice(pageInfo.start, pageInfo.end).map(card => {
           const bg = getCardBg(card.Color);
           const hasLB = card.LifeBurst === '1';
           // 検索語が「避難先の番号」に当たって出てきた行は、その番号を出さないと理由が分からない。

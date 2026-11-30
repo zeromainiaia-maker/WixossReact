@@ -186,6 +186,37 @@ try {
     check(!(await isOn(m, n)), `後始末：${n} の ${m} を外せた`);
   }
 
+  // ───── E. カード一覧＝画像だけ並べる表示（2026-11-30）─────
+  await page.getByRole('button', { name: '← 戻る' }).first().click();
+  await page.waitForTimeout(600);
+  if (await page.locator('[data-testid="start-card-list"]').count() === 0) { await page.getByRole('button', { name: '← 戻る' }).first().click(); await page.waitForTimeout(600); }
+  await page.locator('[data-testid="start-card-list"]').click();
+  await box.waitFor({ timeout: 20000 });
+  check(await page.locator('[data-testid="card-list-layout-list"]').getAttribute('aria-pressed') === 'true', '最初はリスト表示');
+  await page.locator('[data-testid="card-list-layout-grid"]').click();
+  await page.waitForTimeout(2500);
+  const tiles = page.locator('[data-testid^="search-tile-"]');
+  check(await tiles.count() === 200 && await page.locator('[data-testid^="search-row-"]').count() === 0, `画像だけの表示に切り替わる（タイル ${await tiles.count()}・行 ${await page.locator('[data-testid^="search-row-"]').count()}）`);
+  const gImgs = await page.locator('[data-testid="search-grid"] img').evaluateAll(els => els.slice(0, 24).map(e => e.complete && e.naturalWidth > 0 && !e.src.endsWith('ErrerCard.webp')));
+  check(gImgs.length > 0 && gImgs.every(Boolean), `先頭の画像が読めている（${gImgs.filter(Boolean).length}/${gImgs.length}）`);
+  await page.screenshot({ path: `${SHOT}/cardlist-grid.png`, fullPage: false });
+  await box.fill(A); await page.waitForTimeout(500);
+  check(await tiles.count() === 1, '画像表示でも検索・絞り込みが効く');
+  await page.locator(`[data-testid="search-tile-${A}"] [data-testid="fav-star-${A}"]`).click(); await page.waitForTimeout(800);
+  check(await isOn('star', A), '画像表示でも★を付けられる');
+  await page.locator(`[data-testid="search-tile-${A}"] [data-testid="fav-star-${A}"]`).click(); await page.waitForTimeout(800);
+  check(!(await isOn('star', A)), '画像表示で★を外せる（後始末）');
+  await page.locator(`[data-testid="search-tile-${A}"] img`).click();
+  check(await page.locator('[data-testid="card-list-expanded"]').count() === 1, '画像を押すと拡大表示');
+  await page.getByRole('button', { name: '閉じる' }).click();
+  // 次に開いたときも画像表示のまま
+  await page.getByRole('button', { name: '← 戻る' }).click(); await page.waitForTimeout(500);
+  await page.locator('[data-testid="start-card-list"]').click();
+  await box.waitFor({ timeout: 20000 });
+  check(await page.locator('[data-testid="card-list-layout-grid"]').getAttribute('aria-pressed') === 'true' && await page.locator('[data-testid="search-grid"]').count() === 1, '開き直しても画像表示のまま');
+  await page.locator('[data-testid="card-list-layout-list"]').click(); await page.waitForTimeout(500);
+  check(await page.locator('[data-testid^="search-row-"]').count() > 0, 'リスト表示に戻せる');
+
   check(errors.length === 0, `コンソールエラー 0（実測 ${errors.length}）`);
   errors.forEach((e) => console.log('   ', e));
   await browser.close();
