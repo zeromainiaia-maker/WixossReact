@@ -23,7 +23,7 @@ interface Props {
 
 export default function CardListScreen({ cards, variantCards, tkCards, favorites, onToggleFavorite, onBack }: Props) {
   const [expandedCardNum, setExpandedCardNum] = useState<string | null>(null);
-  // 🆕並べ方・画像の大きさ＝操作はヘッダーの右端（ユーザー要望）。
+  // 🆕並べ方・画像の大きさ＝操作は絞り込み欄の中（カード追加と同じ・ユーザー要望）。
   const cardLayout = useCardLayout('cardListLayout');
   const cardMap = useMemo(() => {
     const map = new Map<string, CardData>();
@@ -43,7 +43,6 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: '1px solid #e0e0e0', backgroundColor: '#ffffff', flexShrink: 0 }}>
         <button onClick={onBack} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #c8bce8', backgroundColor: 'transparent', color: '#555', fontSize: '13px', cursor: 'pointer' }}>← 戻る</button>
         <h2 style={{ margin: 0, fontSize: '18px', color: '#333' }}>カード一覧</h2>
-        <div style={{ marginLeft: 'auto' }}><CardLayoutControls state={cardLayout} /></div>
       </div>
 
       {cards.length === 0
@@ -58,6 +57,7 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
             onCardClick={c => setExpandedCardNum(c.CardNum)}
             layout={cardLayout.layout}
             gridSize={cardLayout.gridSize}
+            filterBarExtra={<CardLayoutControls state={cardLayout} />}
           />
         )}
 

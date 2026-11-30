@@ -219,12 +219,12 @@ try {
 
   // ───── F. 見出しの説明文は無い／画像の大きさ（＋／－）／カード追加の画像表示（2026-11-30）─────
   check(!(await page.locator('[data-testid="card-list-screen"]').innerText()).includes('を押すと付け外し'), '見出しの「★／♡ を押すと…」の説明が消えている');
-  // 🆕置き場所＝カード一覧はヘッダー（絞り込み欄より上）
+  // 🆕置き場所＝カード一覧も絞り込み欄の中（絞込リセットと同じ高さ・カード追加と同じ）
   {
-    const yCtl = (await page.locator('[data-testid="search-layout-grid"]').boundingBox())?.y ?? 1e9;
-    const yName = (await page.locator('[data-testid="search-name"]').boundingBox())?.y ?? -1;
-    const yBack = (await page.getByRole('button', { name: '← 戻る' }).boundingBox())?.y ?? -1;
-    check(yCtl < yName && Math.abs(yCtl - yBack) < 20, `カード一覧の切り替えは一番上のヘッダーの中（y=${Math.round(yCtl)}／戻る=${Math.round(yBack)}／検索欄=${Math.round(yName)}）`);
+    const ctl = await page.locator('[data-testid="search-layout-grid"]').boundingBox();
+    const reset = await page.locator('[data-testid="search-reset"]').boundingBox();
+    const name = await page.locator('[data-testid="search-name"]').boundingBox();
+    check(!!ctl && !!reset && !!name && ctl.y >= name.y - 2 && Math.abs(ctl.y - reset.y) < 20, `カード一覧の切り替えは絞り込み欄の中（y=${Math.round(ctl?.y ?? -1)}／絞込リセット=${Math.round(reset?.y ?? -1)}）`);
   }
   await page.locator('[data-testid="search-layout-grid"]').click(); await page.waitForTimeout(800);
   await box.fill(''); await page.waitForTimeout(600);
