@@ -89323,6 +89323,23 @@ test('2026-10-26 CPU の効果の対象を先読みで選ぶ（targetLookahead�
   eq(pickCpuTargetsByLookahead(res.pending, after, lctx(CPU_POLICIES['legacy-targetlookahead']), heuristic), null, '🔴`legacy-targetlookahead` で先読みが止まらない（A/B の口）');
 }));
 
+test('2026-12-01 エナチャージの効果のログに置いたカードの名前を出す', () => withSavedCursor(() => {
+  // 🔴なぜ要るか（ユーザー要望）＝「エナチャージ1」だけで、何がエナに置かれたか分からなかった。
+  const signis = [...cardMap.values()].filter(c => isSigni(c)).slice(0, 2).map(c => c.CardNum);
+  const ctx = mkCtx({}, {});
+  ctx.ownerState = { ...ctx.ownerState, deck: signis };
+  const r = executeAction({ type: 'ENERGY_CHARGE_FROM_DECK', owner: 'self', count: 2 } as EffectAction, ctx);
+  ok(r.done, '前提崩れ＝即時に終わらない');
+  const line = r.logs.find(l => /^エナチャージ/.test(l)) ?? '';
+  const names = signis.map(n => `《${cardMap.get(n)?.CardName}》`).join('・');
+  eq(line, `エナチャージ2：${names}`, '🔴エナチャージのログに置いたカードの名前が無い');
+  // デッキが空なら名前は付けない（置いた枚数 0）。
+  const emptyCtx = mkCtx({}, {});
+  emptyCtx.ownerState = { ...emptyCtx.ownerState, deck: [] };
+  const empty = executeAction({ type: 'ENERGY_CHARGE_FROM_DECK', owner: 'self', count: 1 } as EffectAction, emptyCtx);
+  eq(empty.logs.find(l => /^エナチャージ/.test(l)), 'エナチャージ0', '🔴置いていないのに名前が付く');
+}));
+
 test('2026-12-01 選択画面を閉じて盤面を見る（ChoicePeek）：BattleScreen に載っている・閉じている間は操作を止める', () => withSavedCursor(() => {
   // 🔴なぜ要るか（ユーザー要望）＝選択画面が出ている間は盤面が見えなかった。閉じられる／閉じている間は他の操作をできない／閉じていると分かる。
   //   ⚠DOM が要るので挙動は実機（scripts/archive/verifyChoicePeek.mjs）で確かめた。ここは配線だけを守る。

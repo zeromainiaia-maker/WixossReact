@@ -3461,6 +3461,12 @@ function execEnergyCharge(a: EnergyChargeAction, ctx: ExecCtx): ExecResult {
   return selectOrInteract(cands, count, tgt.upToCount ?? false, scope, a, undefined, ctx, oppRespondsEC, { selectionConstraint: tgt.selectionConstraint });
 }
 
+/** 🆕2026-12-01＝デッキからエナへ置いたカードの名前（ログ用・置いていなければ空）。例＝`：《A》・《B》`。 */
+function chargedNamesSuffix(took: readonly string[], ctx: ExecCtx): string {
+  if (took.length === 0) return '';
+  return '：' + took.map(id => `《${(ctx.cardMap.get(id) ?? ctx.cardMap.get(getCardNum(id)))?.CardName ?? getCardNum(id)}》`).join('・');
+}
+
 function execEnergyChargeFromDeck(a: EnergyChargeFromDeckAction, ctx: ExecCtx): ExecResult {
   // BLOCK_OPP_DECK_TO_ENERGY: 相手CONTがアクティブなら自分のデッキ→エナをブロック
   if (a.owner === 'self' && ctx.deckToEnergyBlocked) {
@@ -3478,7 +3484,8 @@ function execEnergyChargeFromDeck(a: EnergyChargeFromDeckAction, ctx: ExecCtx): 
   // エナに置いたカードを lastProcessedCards に記録（「この方法で＜X＞のシグニがエナゾーンに置かれた場合」
   // ＝後続 LAST_PROCESSED_MATCHES の参照用。WXEX1-43-BURST）
   // R6-1 I4＝ログは**実際に置いた枚数**（デッキが足りないと要求枚数と食い違っていた）。
-  return done({ ...addLog(setOwnerState(a.owner, newS, ctx), `エナチャージ${took.length}`), lastProcessedCards: took });
+  // 🆕2026-12-01（ユーザー要望）＝置いたカードの名前もログに出す（エナゾーンは公開領域）。
+  return done({ ...addLog(setOwnerState(a.owner, newS, ctx), `エナチャージ${took.length}${chargedNamesSuffix(took, ctx)}`), lastProcessedCards: took });
 }
 
 function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
@@ -10613,7 +10620,7 @@ function execEnergyChargeByFieldCount(a: import('../types/effects').EnergyCharge
     ...state, deck: state.deck.slice(chargeCount), energy: [...state.energy, ...took],
     self_deck_to_energy_this_turn: (state.self_deck_to_energy_this_turn ?? 0) + took.length,
   };
-  return done(addLog(setOwnerState(a.owner, newS, ctx), `エナチャージ${took.length}（フィールド${fieldCount}体+${a.bonus}）`));
+  return done(addLog(setOwnerState(a.owner, newS, ctx), `エナチャージ${took.length}（フィールド${fieldCount}体+${a.bonus}）${chargedNamesSuffix(took, ctx)}`));
 }
 
 function execPowerModifyByTargetLevel(a: PowerModifyByTargetLevelAction, ctx: ExecCtx): ExecResult {

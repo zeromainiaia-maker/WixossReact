@@ -538,7 +538,7 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
           const got = moved(st => st.deck, st => st.hand) + (stepLogs.some(l => /^手札から.*トラッシュへ$/.test(l)) ? moved(st => st.deck, st => st.trash) : 0);
           if (got < drawN) once(`DRAWLOG:${stepLogs.find(l => /ドロー$/.test(l))}`, { kind: 'DRAWLOG', step, turn: r.turn_count, detail: `ログはドロー${drawN}枚・デッキ→手札は${got}枚`, logs: m.logs.slice(-8) });
         }
-        const chargeN = stepLogs.reduce((n, l) => n + Number(toAscii(l).match(/^エナチャージ(\d+)$/)?.[1] ?? 0), 0);
+        const chargeN = stepLogs.reduce((n, l) => n + Number(toAscii(l).match(/^エナチャージ(\d+)(?:：.*)?$/)?.[1] ?? 0), 0);
         // ⚠同じ手でカードをデッキへ戻してからエナチャージする形（《獣群邁進》＝全部デッキに加えてシャッフル→【エナチャージ４】）は前の盤面のデッキに無い＝数えない（ドローと同じ）
         if (chargeN > 0 && chargeN <= deckMin && !stepLogs.some(l => /デッキの一番上へ|デッキに戻|デッキ上に置く|デッキ上へ|デッキに加え/.test(l))) {
           const got = moved(st => st.deck, st => st.energy);
