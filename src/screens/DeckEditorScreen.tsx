@@ -315,14 +315,17 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
           />
         )}
-        {variants.length > 1 && (
-          <button onClick={() => setVariantPickerFor({ cardNum, from })}
-            style={{ border: 'none', borderRadius: '3px', backgroundColor: hasOverride ? '#2266cc' : '#5533aa', color: '#fff', fontSize: '10px', padding: '2px 8px', cursor: 'pointer', fontWeight: 'bold' }}
-          >{hasOverride ? '絵柄★' : '絵柄'}</button>
-        )}
-        {from === 'lrig' && isStartingLrig(card) && (
-          <div style={{ display: 'flex', gap: '2px', flexWrap: 'wrap', justifyContent: 'center' }}>
-            {(['center', 'assist_l', 'assist_r'] as const).map(role => {
+        {/* 🆕段を揃える＝「絵柄」と「センター／左／右」は、無いカードでも同じ高さの空きを置く（− ×枚数 ＋ の高さが揃う）。 */}
+        <div style={{ height: '18px', display: 'flex', alignItems: 'center' }}>
+          {variants.length > 1 && (
+            <button onClick={() => setVariantPickerFor({ cardNum, from })}
+              style={{ border: 'none', borderRadius: '3px', backgroundColor: hasOverride ? '#2266cc' : '#5533aa', color: '#fff', fontSize: '10px', padding: '2px 8px', cursor: 'pointer', fontWeight: 'bold', lineHeight: 1.2 }}
+            >{hasOverride ? '絵柄★' : '絵柄'}</button>
+          )}
+        </div>
+        {from === 'lrig' && (
+          <div style={{ height: '20px', display: 'flex', gap: '2px', alignItems: 'center', justifyContent: 'center' }}>
+            {isStartingLrig(card) && (['center', 'assist_l', 'assist_r'] as const).map(role => {
               const active = lrigRoleOf(current, cardNum) === role;
               const block = active ? null : lrigRoleBlockReason(current, cardNum, role, cardMap);
               return (
