@@ -276,8 +276,23 @@ try {
   check(/繭の部屋/.test((await page.locator('[data-testid="search-tile-block-WX01-034"]').textContent().catch(() => '')) ?? ''), '画像表示でも入れられない理由が出る');
   await box.fill(''); await page.waitForTimeout(600);
   await page.screenshot({ path: `${SHOT}/deckadd-grid.png`, fullPage: false });
+  // 🆕デッキ内容も画像で並ぶ（切り替えはカード追加と共用）
+  await page.getByRole('button', { name: /デッキ内容/ }).click(); await page.waitForTimeout(800);
+  check(await page.locator('[data-testid="deck-grid-main"]').count() >= 1 && await page.locator('[data-testid^="deck-tile-"]').count() > 0, `デッキ内容（メイン）も画像で並ぶ（${await page.locator('[data-testid^="deck-tile-"]').count()}種）`);
+  const dImgs = await page.locator('[data-testid="deck-grid-main"] img').evaluateAll(els => els.slice(0, 12).map(e => e.complete && e.naturalWidth > 0 && !e.src.endsWith('ErrerCard.webp')));
+  check(dImgs.length > 0 && dImgs.every(Boolean), `デッキ内容の画像が読めている（${dImgs.filter(Boolean).length}/${dImgs.length}）`);
+  await page.screenshot({ path: `${SHOT}/deckcontent-grid.png`, fullPage: false });
+  await page.locator('[data-testid="deck-subtab-lrig"]').click(); await page.waitForTimeout(600);
+  check(await page.locator('[data-testid="deck-grid-lrig"]').count() === 1, 'ルリグデッキも画像で並ぶ');
+  check(await page.locator('[data-testid="deck-grid-lrig"] [data-testid^="lrig-role-center-"]').count() > 0, '画像表示でもセンター／左／右を指定できる');
+  await page.screenshot({ path: `${SHOT}/deckcontent-grid-lrig.png`, fullPage: false });
+  await page.locator('[data-testid="deck-subtab-main"]').click();
+  await page.getByRole('button', { name: 'カード追加' }).click(); await page.waitForTimeout(400);
   await page.locator('[data-testid="search-layout-list"]').click(); await page.waitForTimeout(400);
   check(await page.locator('[data-testid^="search-row-"]').count() > 0, 'カード追加もリスト表示に戻せる');
+  await page.getByRole('button', { name: /デッキ内容/ }).click(); await page.waitForTimeout(600);
+  check(await page.locator('[data-testid="deck-grid-main"]').count() === 0 && await page.locator('[data-testid^="deck-tile-"]').count() === 0, 'カード追加でリストに戻すとデッキ内容もリストに戻る（共用）');
+  await page.getByRole('button', { name: 'カード追加' }).click(); await page.waitForTimeout(400);
 
   check(errors.length === 0, `コンソールエラー 0（実測 ${errors.length}）`);
   errors.forEach((e) => console.log('   ', e));

@@ -13,7 +13,7 @@ import type { CardFavorites, FavoriteMark } from '../utils/cardFavorites';
 import { CardSearchPanel, FavoriteToggles } from './deck/CardSearchPanel';
 import { CardLayoutControls } from './deck/CardLayoutControls';
 import { useCardLayout } from '../hooks/useCardLayout';
-import { getCardBg, getThumbUrl, inputStyle, effectTextStyle, effectLabelStyle } from './deck/cardListStyles';
+import { getCardBg, getGridImgUrl, getThumbUrl, inputStyle, effectTextStyle, effectLabelStyle } from './deck/cardListStyles';
 import { mayuRoomBlock, mayuRoomViolations } from '../utils/mayuRoom';
 import { DECK_FORMAT_JA, effectiveDeckFormat, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
@@ -292,6 +292,69 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     );
   };
 
+  // 🆕2026-11-30（ユーザー要望）＝デッキ内容も画像だけで並べられる。並べ方と大きさは**カード追加の操作と共用**
+  //   （`cardLayout`＝`deckAddLayout`／`cardGridSize`）。画像の下に 絵柄・最初に出すルリグの指定・− ×枚数 ＋ を置く。
+  //   ⚠data-testid は行の表示と同じ（`lrig-role-*`）＝実機シナリオはどちらの並べ方でも押せる。
+  const renderDeckTile = (cardNum: string, count: number, from: 'main' | 'lrig') => {
+    const card = cardMap.get(cardNum);
+    const canAdd = card != null && addBlockReason(card) === null;
+    const variants = card ? (variantMap.get(card.CardName) ?? []) : [];
+    const hasOverride = !!current.artOverrides?.[cardNum];
+    const displayCard = cardMap.get(current.artOverrides?.[cardNum] ?? cardNum) ?? card;
+    const tileBtn = (variant: 'add' | 'remove' | 'disabled'): React.CSSProperties => ({ ...cardBtnStyle(variant), width: '30px', height: '28px', fontSize: '16px' });
+    return (
+      <div key={cardNum} data-testid={`deck-tile-${cardNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', minWidth: 0 }}>
+        {displayCard && (
+          <img
+            src={getGridImgUrl(displayCard.ImgURL, cardLayout.gridSize)}
+            alt={displayCard.CardName}
+            title={`${displayCard.CardName}（${cardNum}）`}
+            loading="lazy"
+            onClick={() => setExpandedCardNum(cardNum)}
+            style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
+            onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+          />
+        )}
+        {variants.length > 1 && (
+          <button onClick={() => setVariantPickerFor({ cardNum, from })}
+            style={{ border: 'none', borderRadius: '3px', backgroundColor: hasOverride ? '#2266cc' : '#5533aa', color: '#fff', fontSize: '10px', padding: '2px 8px', cursor: 'pointer', fontWeight: 'bold' }}
+          >{hasOverride ? '絵柄★' : '絵柄'}</button>
+        )}
+        {from === 'lrig' && isStartingLrig(card) && (
+          <div style={{ display: 'flex', gap: '2px', flexWrap: 'wrap', justifyContent: 'center' }}>
+            {(['center', 'assist_l', 'assist_r'] as const).map(role => {
+              const active = lrigRoleOf(current, cardNum) === role;
+              const block = active ? null : lrigRoleBlockReason(current, cardNum, role, cardMap);
+              return (
+                <button key={role} data-testid={`lrig-role-${role}-${cardNum}`} onClick={() => toggleLrigRole(cardNum, role)}
+                  disabled={block !== null} title={block ? LRIG_ROLE_BLOCK_JA[block] : LRIG_ROLE_JA[role]}
+                  style={{
+                    border: 'none', borderRadius: '4px', padding: '2px 5px', fontSize: '10px', fontWeight: 'bold', cursor: block ? 'default' : 'pointer',
+                    backgroundColor: active ? '#7755dd' : block ? '#444' : '#fff', color: active ? '#fff' : block ? '#888' : '#5533aa',
+                  }}
+                >{role === 'center' ? 'センター' : role === 'assist_l' ? '左' : '右'}</button>
+              );
+            })}
+          </div>
+        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <button onClick={() => removeCard(cardNum, from)} style={tileBtn('remove')}>−</button>
+          <span style={{ fontSize: '12px', color: '#e8dcff', fontWeight: 'bold', minWidth: '22px', textAlign: 'center' }}>×{count}</span>
+          <button onClick={() => { if (card) addCard(card); }} disabled={!canAdd} style={tileBtn(canAdd ? 'add' : 'disabled')}>＋</button>
+        </div>
+      </div>
+    );
+  };
+  /** デッキ内容の1区画（LB有／LB無／ルリグデッキ）を、いまの並べ方で描く。 */
+  const renderDeckEntries = (entries: [string, number][], from: 'main' | 'lrig') =>
+    cardLayout.layout === 'grid'
+      ? (
+        <div data-testid={`deck-grid-${from}`} style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${cardLayout.gridSize}px, 1fr))`, gap: '10px 8px', padding: '6px 4px' }}>
+          {entries.map(([num, count]) => renderDeckTile(num, count, from))}
+        </div>
+      )
+      : entries.map(([num, count]) => renderDeckRow(num, count, from));
+
   const expandedCard = expandedCardNum ? cardMap.get(expandedCardNum) : null;
   // 拡大表示用の画像：artOverridesがあればvariant画像を使用
   const expandedDisplayImgUrl = expandedCardNum
@@ -367,9 +430,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             {deckTab === 'main' ? (
               <>
                 <div style={sectionHeaderStyle('#ddeeff', '#1a3a6a')}>LB有 ({mainLbYesCount}/20)</div>
-                {mainLbYes.map(([num, count]) => renderDeckRow(num, count, 'main'))}
+                {renderDeckEntries(mainLbYes, 'main')}
                 <div style={{ ...sectionHeaderStyle('#eeeeee', '#444444'), marginTop: '6px' }}>LB無 ({mainLbNoCount}/20)</div>
-                {mainLbNo.map(([num, count]) => renderDeckRow(num, count, 'main'))}
+                {renderDeckEntries(mainLbNo, 'main')}
               </>
             ) : (
               <>
@@ -379,7 +442,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                   ／右 {cardMap.get(current.assistLrigR ?? '')?.CardName ?? 'なし'}
                   {lrigSetupProblem && <div style={{ fontSize: '11px', fontWeight: 'normal', marginTop: '2px' }}>⚠ {DECK_LRIG_SETUP_PROBLEM_JA[lrigSetupProblem]}（対戦に出せません）</div>}
                 </div>
-                {sortedLrigEntries.map(([num, count]) => renderDeckRow(num, count, 'lrig'))}
+                {renderDeckEntries(sortedLrigEntries, 'lrig')}
               </>
             )}
           </div>
