@@ -96,6 +96,45 @@ export function sharesLrigType(a: CardData, b: CardData): boolean {
   return lrigTypesOf(a).some(t => bt.has(t));
 }
 
+/** カードの色（白赤青緑黒）の集合。無色は空集合。⚠`Color` 列は「白黒」のような連結形式。 */
+const lrigColorsOf = (card: CardData): Set<string> =>
+  new Set((card.Color ?? '').match(/[白赤青緑黒]/g) ?? []);
+
+/**
+ * 🆕2026-11-30（ユーザー決定）＝**ディーヴァセレクションの「色の異なるルリグの同時使用制限」**
+ * （タカラトミー 2023-01-13 告知・2023-02-11 施行）。
+ *   ①「色を持つレベル0のルリグ」と「同じルリグタイプを持ち、そのルリグと共通する色を持たないルリグ」は同時に使えない
+ *     （白タマ Lv0 ＋ 赤タマ／赤カーニバルのアシスト ＋ 緑カーニバル Lv0 など）。
+ *   ②「無色のレベル0のルリグ」と「同じルリグタイプを持ち、色を持つルリグ」は同時に使えない
+ *     （実在2枚＝`WXK03-019`《夢限》／`SP35-028`《閉ざされし使　リワト＝ノル》。無色どうし＝夢限 -J- 等とは使える）。
+ * ⇒ まとめると「**Lv0 のルリグ L と同じルリグタイプの他のルリグ X が共通する色を持たない（両方無色を除く）**」。
+ * 🔑**判定に入るのはルリグデッキの「ルリグ」「アシストルリグ」だけ**＝両面ピースの裏面（《扉の俯瞰者　ウトゥルス》
+ *   《未知の巫女　マユ》）はデッキに入らずピースとして扱う（記事の Q&A どおり構築時に参照されない）。
+ * ⚠**レベル0 を軸にした規則**＝同タイプの Lv0 が無ければ Lv1 以上どうしは比べない。
+ * @param involving 指定したときは、このカード番号が片側に入る組だけを見る（追加時の判定用）。
+ * @returns 最初に見つかった食い違いの組（Lv0 側, 相手側）。無ければ null。
+ */
+export function lrigColorClash(
+  lrigDeck: readonly string[],
+  cardMap: Map<string, CardData>,
+  involving?: string,
+): [CardData, CardData] | null {
+  const lrigs = lrigDeck.map(n => cardMap.get(n))
+    .filter((c): c is CardData => !!c && (c.Type === 'ルリグ' || c.Type === 'アシストルリグ'));
+  for (const lv0 of lrigs) {
+    if (lv0.Type !== 'ルリグ' || lv0.Level !== '0') continue;
+    const c0 = lrigColorsOf(lv0);
+    for (const other of lrigs) {
+      if (other === lv0 || !sharesLrigType(lv0, other)) continue;
+      if (involving && lv0.CardNum !== involving && other.CardNum !== involving) continue;
+      const c1 = lrigColorsOf(other);
+      if (c0.size === 0 && c1.size === 0) continue;
+      if (![...c0].some(col => c1.has(col))) return [lv0, other];
+    }
+  }
+  return null;
+}
+
 /** `deckAddBlockReason` が返す「入れられない理由」。`null` なら入れられる。 */
 export type DeckAddBlockReason =
   | 'COPY_MAX'            // 同名の上限（メイン4枚／ルリグ1枚）
@@ -103,7 +142,8 @@ export type DeckAddBlockReason =
   | 'LRIG_ARTS_OVER_CAP'  // 上限を課す札を後から入れようとしたが、既にアーツが超過している
   | 'TEAM_PIECE_MAX'      // 【チーム】ピースは1枚まで
   | 'LRIG_TYPE_CLASH'     // センタールリグと同じルリグタイプのアシストルリグ（§5.6 `C-9` `R-47`）
-  | 'LRIG_EXTRA_MAX'      // ＋2枠が満杯
+  | 'LRIG_COLOR_CLASH'    // 🆕ディーバ＝同じルリグタイプで共通する色を持たないルリグ（`lrigColorClash`）
+  | 'LRIG_EXTRA_MAX'     // ＋2枠が満杯
   | 'LRIG_MAX'            // ルリグデッキ10枠が満杯
   | 'MAIN_MAX'            // メインデッキ40枚
   | 'LB_MAX'              // ライフバースト20枚
@@ -138,7 +178,8 @@ export function deckAddBlockReason(
     list.filter(n => cardMap.get(n)?.CardName === card.CardName).length;
 
   // 🆕**フォーマットが最初**＝ほかの上限より根本的な「そのプールに無い札」なので、理由もこれを返す。
-  if (!cardAllowedInFormat(card, effectiveDeckFormat(deck, cardMap, variantNumIndex), variantNumIndex)) return 'FORMAT';
+  const format = effectiveDeckFormat(deck, cardMap, variantNumIndex);
+  if (!cardAllowedInFormat(card, format, variantNumIndex)) return 'FORMAT';
 
   if (goesToLrigDeck(card)) {
     if (countByName(deck.lrigDeck) >= LRIG_COPY_MAX) return 'COPY_MAX';
@@ -169,6 +210,9 @@ export function deckAddBlockReason(
       const center = cardMap.get(deck.centerLrig);
       if (center && sharesLrigType(card, center)) return 'LRIG_TYPE_CLASH';
     }
+    // 🆕ディーバ＝色の異なるルリグの同時使用制限。⚠入れる前から食い違っているデッキ（フォーマットを後から
+    //   ディーバにした等）で無関係の札まで止めないよう、**この札が絡む食い違い**だけを見る。
+    if (format === 'diva' && lrigColorClash([...deck.lrigDeck, card.CardNum], cardMap, card.CardNum)) return 'LRIG_COLOR_CLASH';
     const extraCount = deck.lrigDeck.filter(n => { const c = cardMap.get(n); return c && isExtraLrigCard(c); }).length;
     if (isExtraLrigCard(card)) {
       if (extraCount >= LRIG_EXTRA_MAX) return 'LRIG_EXTRA_MAX';

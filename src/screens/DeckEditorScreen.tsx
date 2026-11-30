@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from 'react';
 import type { CardData, Deck } from '../types';
 import {
-  deckAddBlockReason, goesToLrigDeck, isExtraLrigCard, lrigSlotCount, pairedFaceOf, type DeckAddBlockReason,
+  deckAddBlockReason, goesToLrigDeck, isExtraLrigCard, lrigColorClash, lrigSlotCount, pairedFaceOf, type DeckAddBlockReason,
   MAIN_MAX, LRIG_MAX, LRIG_EXTRA_MAX,
 } from '../utils/deckBuildLimits';
 import {
@@ -139,6 +139,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   // 🆕デッキフォーマット（`utils/deckFormat.ts`）＝明示設定が無ければ中身から推定した値。
   const deckFormat = useMemo(() => effectiveDeckFormat(current, cardMap, variantNumIndex), [current, cardMap, variantNumIndex]);
   const outOfFormat = useMemo(() => outOfFormatCardNums(current, cardMap, variantNumIndex), [current, cardMap, variantNumIndex]);
+  // 🆕ディーバ＝色の異なるルリグの同時使用制限（`lrigColorClash`）。入れる操作は止めるが、
+  //   既に入っているデッキ（フォーマットを後からディーバにした等）はフォーマット外と同じく警告だけ出す。
+  const colorClash = useMemo(() => (deckFormat === 'diva' ? lrigColorClash(current.lrigDeck, cardMap) : null), [deckFormat, current.lrigDeck, cardMap]);
 
   const filteredCards = useMemo(() => listCards.filter(c => {
     if (!cardMatchesSearch(c, search, variantNumIndex)) return false;
@@ -424,6 +427,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               ⚠ {DECK_FORMAT_JA[deckFormat]}フォーマット外のカードが {outOfFormat.length}枚 入っています（対戦には出せます。設定はデッキ設定 →「🎴 フォーマット」）
             </div>
           )}
+          {colorClash && (
+            <div data-testid="deck-lrig-color-warning" style={{ flexShrink: 0, padding: '6px 10px', backgroundColor: '#5a2020', color: '#ffcccc', fontSize: '11px' }}>
+              ⚠ ディーバでは《{colorClash[0].CardName}》と《{colorClash[1].CardName}》を同時に使えません（同じルリグタイプで共通する色が無い）
+            </div>
+          )}
           <div style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
             {deckTab === 'main' ? (
               <>
@@ -525,6 +533,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                     {blockReason === 'FORMAT' && (
                       <p data-testid={`search-format-ng-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
                         ✕ {DECK_FORMAT_JA[deckFormat]}フォーマット外
+                      </p>
+                    )}
+                    {blockReason === 'LRIG_COLOR_CLASH' && (
+                      <p data-testid={`search-color-clash-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
+                        ✕ ディーバ：同じルリグタイプで共通する色が無いルリグが入っている
                       </p>
                     )}
                     {hitVariantNums.length > 0 && (

@@ -154,7 +154,7 @@ import { deployCountCap, deployLimitBlockReason } from '../src/engine/deployLimi
 import { signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard } from '../src/engine/execUtils';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
-import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
+import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, lrigColorClash, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
 import { grantedEffectsOf } from '../src/engine/grantedStore';
 import { collectForcedTargets, collectGrantedFromAcce, collectGrantedFromSoul, collectGrantedFromUnderSigni, collectConvertEnergyColors, collectOppTurnArtsCostReductions } from '../src/engine/effectEngine';
 import { isEnergyImmuneByOpponent, isTrashImmuneByOpponent, movableTrashCandidates, trapIconEffectOf, oppZoneMoveBlocked } from '../src/engine/execUtils';
@@ -87833,6 +87833,44 @@ test('§5.6 C-9 R-47 センタールリグと同じルリグタイプのアシ�
         '🔴複合タイプの片方だけ重なるアシストを通している');
     }
   }
+}));
+
+test('ディーバ：色の異なるルリグの同時使用制限（Lv0 と同タイプで共通する色が無いルリグ／無色 Lv0 と色を持つ同タイプ）', () => withSavedCursor(() => {
+  // 🆕2026-11-30（ユーザー決定）＝タカラトミー 2023-02-11 施行の構築制限。`utils/deckBuildLimits.ts` の `lrigColorClash`。
+  const all = [...cardMap.values()];
+  const find = (pred: (c: CardData) => boolean, what: string) => { const c = all.find(pred); ok(!!c, `標本が見つからない：${what}`); return c!; };
+  const lv0 = (cls: string, color: string) => find(c => c.Type === 'ルリグ' && c.Level === '0' && c.CardClass === cls && c.Color === color, `${color}${cls} Lv0`);
+  const lrigOf = (cls: string, color: string, lv: string) => find(c => c.Type === 'ルリグ' && c.Level === lv && c.CardClass === cls && c.Color === color, `${color}${cls} Lv${lv}`);
+  const diva = (lrigDeck: string[]) => ({ format: 'diva' as const, mainDeck: [], lrigDeck });
+  const vni = new Map<string, string[]>();
+  // ① 白タマ Lv0 ＋ 赤タマ（共通する色が無い）＝不可。⚠フォーマット判定を避けるため `lrigColorClash` を直接見る。
+  const tama0W = lv0('タマ', '白'), tamaR = lrigOf('タマ', '赤', '2');
+  ok(!!lrigColorClash([tama0W.CardNum, tamaR.CardNum], cardMap), '🔴白タマ Lv0 と赤タマを同時に使えてしまう');
+  ok(!lrigColorClash([tama0W.CardNum, lrigOf('タマ', '白', '1').CardNum], cardMap), '同じ色どうしを弾いている');
+  // ② 赤カーニバルのアシスト ＋ 緑カーニバル Lv0 ＝不可。
+  const carnAssistR = find(c => c.Type === 'アシストルリグ' && c.CardClass === 'カーニバル' && /赤/.test(c.Color ?? '') && !/緑/.test(c.Color ?? ''), '赤カーニバルのアシスト');
+  const carn0G = find(c => c.Type === 'ルリグ' && c.Level === '0' && c.CardClass === 'カーニバル' && /緑/.test(c.Color ?? '') && !/赤/.test(c.Color ?? ''), '緑カーニバル Lv0');
+  ok(!!lrigColorClash([carn0G.CardNum, carnAssistR.CardNum], cardMap), '🔴緑カーニバル Lv0 と赤カーニバルのアシストを同時に使えてしまう');
+  // ③ 無色 Lv0（実在2枚）＋ 色を持つ同タイプ＝不可／無色どうし＝可。
+  const RIWATO0 = 'SP35-028', MUGEN0 = 'WXK03-019';
+  for (const n of [RIWATO0, MUGEN0]) eq(cardMap.get(n)?.Color, '無', `${n} が無色 Lv0 ではなくなった`);
+  const tawilW = find(c => c.Type === 'ルリグ' && c.Level !== '0' && c.CardClass === 'タウィル' && c.Color === '白' && cardAllowedInFormat(c, 'diva', vni), '白タウィル（ディーバ）');
+  ok(!!lrigColorClash([RIWATO0, tawilW.CardNum], cardMap), '🔴無色 Lv0（リワト＝ノル）と白タウィルを同時に使えてしまう');
+  ok(!lrigColorClash([RIWATO0, 'WX26-P2-035'], cardMap), '無色どうし（リワト＝ノル＋リワト＝トレ）を弾いている');
+  ok(!lrigColorClash([MUGEN0, 'WXDi-P11-027'], cardMap), '無色どうし（夢限＋夢限 -J-）を弾いている');
+  // ④ ピルルク＝青のアロス・ピルルクと青のピルルク Lv0 は可（共通の青）。
+  const piru0B = lv0('ピルルク', '青');
+  const piruBK = find(c => c.Type === 'ルリグ' && c.CardClass === 'ピルルク' && c.Color === '青黒', '青黒ピルルク');
+  ok(!lrigColorClash([piru0B.CardNum, piruBK.CardNum], cardMap), '共通の色（青）があるのに弾いている');
+  // ⑤ 両面ピースの裏面はデッキに入らない＝ピース（NEXT GATE）は判定に入らない。
+  const tawil0W = lv0('タウィル', '白');
+  ok(!lrigColorClash([tawil0W.CardNum, 'WXDi-P16-001A'], cardMap), '🔴ピース《NEXT GATE》をルリグとして色判定している');
+  // ⑥ 追加の判定＝ディーバのデッキでは止まる・オールスターでは止まらない。
+  eq(deckAddBlockReason(tawilW, diva([RIWATO0]), cardMap, vni), 'LRIG_COLOR_CLASH', '🔴ディーバのデッキに無色 Lv0 と同タイプの色付きルリグを入れられる');
+  eq(deckAddBlockReason(tawilW, { format: 'allstar', mainDeck: [], lrigDeck: [RIWATO0] }, cardMap, vni), null, 'オールスターでも色の制限が掛かっている');
+  // ⑦ 既に食い違いがあるデッキでも、無関係な札（別タイプ）は止めない。
+  const umr0 = find(c => c.Type === 'ルリグ' && c.Level === '0' && c.CardClass === 'ウムル' && c.Color === '黒' && cardAllowedInFormat(c, 'diva', vni), '黒ウムル Lv0（ディーバ）');
+  eq(deckAddBlockReason(umr0, diva([RIWATO0, tawilW.CardNum]), cardMap, vni), null, '既存の食い違いのせいで無関係な札まで弾いている');
 }));
 
 test('デッキ編成のルリグ指定：センター必須・アシストは左右そろえて0か2・抜いたら外れる・対戦開始の添字', () => withSavedCursor(() => {
