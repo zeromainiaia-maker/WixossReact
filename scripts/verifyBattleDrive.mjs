@@ -67943,6 +67943,118 @@ scenarios.o549GrowControlNoReserve = {
 };
 order.push('o549GrowIgnoresLevel', 'o549GrowControlNoReserve');
 
+// 🆕§5.3 `O-549`／`O-550` の残り2点（2026-11-30・v0.706 の続き）＝ターンを跨ぐ予約の切り替え／《レゾネーター》が場を離れたときの行き先。
+// (1) 予約（`grow_ignore_level_next_turn`）を持ったまま実際に「ターン終了」→ CPU のターン → 自分のターンへ戻る。
+//     ⚠**予約をこのターンの分へ移すのはドローフェイズの処理（`phaseAdvance.ts` の UP 枝）**＝`H.openGrow` の
+//       GROW 再注入でそこを飛ばすと観測が嘘になる＝**移ったのを state で確かめてから**グロウを開く。
+scenarios.o549ReserveCrossesTurn = {
+  title: 'O-549 予約を持って実際にターンを終える→CPU のターン→自分のターンで予約が「このターンの分」へ移り、Lv3→Lv5 を実 UI でグロウできる',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WX01-007#o549x3'], 'field.signi': [null, null, null], 'field.check': null,
+      'field.key_piece': null, 'field.key_piece_extra': [], 'field.lrig_down': false,
+      'lrig_deck': ['WX19-001#o549x5'], 'lrig_trash': [], 'hand': [],
+      'energy': ['WD01-013#o549xe1', 'WD02-013#o549xe2'], 'actions_done': [],
+      'grow_ignore_level_next_turn': { fromLevel: 3 }, 'grow_ignore_level_this_turn': null,
+    },
+    guestSet: {
+      'field.lrig': ['WD03-002#o549xg'], 'field.signi': [null, null, null], 'field.check': null,
+      'hand': [], 'energy': [], 'actions_done': [],
+    },
+    top: { active: 'host', turn_phase: 'END', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const st0 = await H.queryState();
+    const hostId = st0?.activeUser;
+    let pressedEnd = false, sawCpu = false, movedAt = null, opened = false;
+    let last = st0;
+    for (let s = 0; s < 90; s++) {
+      await page.waitForTimeout(800);
+      const st = await H.queryState(); last = st;
+      const hostTurn = st?.activeUser === hostId;
+      if (!hostTurn) sawCpu = true;
+      const thisT = st?.host?.growIgnoreLevelThisTurn, nextT = st?.host?.growIgnoreLevelNextTurn;
+      if (s % 3 === 0 || (sawCpu && hostTurn)) H.log(`  o549x[${s}] turn=${hostTurn ? 'host' : 'cpu'} phase=${st?.turnPhase} next=${JSON.stringify(nextT)} this=${JSON.stringify(thisT)} lrigTop=${st?.host?.lrigTop} pEff=${st?.pendingEffect ?? '-'} stack=${st?.stackLen ?? '-'} gSigni=${JSON.stringify(st?.guest?.fieldSigni)} hLife=${st?.host?.life} logs=${JSON.stringify((st?.logTail ?? []).slice(-2))}`);
+      if (s % 9 === 0) H.log('    buttons=' + JSON.stringify(await page.locator('button:visible').allInnerTexts().catch(() => [])));
+      // CPU のターンの間に予約が消えていないこと（ターン終了の掃除で消えると次のターンに届かない）。
+      if (sawCpu && !hostTurn && !nextT) return { pass: false, detail: '🔴自分のターン終了〜CPU のターンの間に予約が消えた' };
+      if (sawCpu && hostTurn && thisT && movedAt == null) {
+        movedAt = s;
+        if (nextT) return { pass: false, detail: `🔴このターンの分へ移ったのに予約側が残っている（next=${JSON.stringify(nextT)}）＝2ターン続けて効く` };
+      }
+      if (movedAt != null && !opened) {
+        opened = await H.openGrow(/炎・タマヨリヒメ・伍改/);
+        H.log('  グロウ候補クリック: ' + (opened ? 'OK' : '押せず'));
+        if (!opened) return { pass: false, detail: `予約は移った（this=${JSON.stringify(thisT)}）が、Lv5 の候補が押せない` };
+        continue;
+      }
+      if (opened) {
+        for (let i = 0; i < 2; i++) { const e = page.getByTestId(`growcost-energy-${i}`).first(); if (await e.count() && await e.isVisible().catch(() => false)) await e.click().catch(() => {}); }
+        const exec = page.getByTestId('grow-execute').first();
+        if (await exec.count() && await exec.isVisible().catch(() => false) && await exec.isEnabled().catch(() => false)) await exec.click().catch(() => {});
+        if (st?.host?.lrigTop === 'WX19-001#o549x5') return { pass: true, detail: `ターン終了 → CPU のターン（予約は残る）→ 自分のターンで this=${JSON.stringify(thisT)}・next=${JSON.stringify(nextT)}（期待 null）→ Lv3→Lv5 へ実 UI でグロウ` };
+        continue;
+      }
+      if (sawCpu && hostTurn && !thisT && ['GROW', 'MAIN'].includes(st?.turnPhase)) {
+        return { pass: false, detail: `🔴自分のターンに戻ったのに予約がこのターンの分へ移っていない（phase=${st?.turnPhase} next=${JSON.stringify(nextT)}）` };
+      }
+      if (!pressedEnd && hostTurn) {
+        const b = page.getByRole('button', { name: 'ターン終了', exact: true }).first();
+        if (await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); pressedEnd = true; continue; }
+      }
+      // 自分のターンに戻った後のアップ／ドロー／エナは押して進める（グロウフェイズまで）。
+      if (st?.turnPhase === 'ATTACK_ARTS_OP' && !hostTurn && await H.clickBtn('アーツ終了', { exact: true })) continue;   // 相手ターンのアーツステップは非ターンプレイヤー（host）が閉じる
+      await H.clickTextOrBtn(['ドローフェイズへ', 'エナフェイズへ', 'グロウフェイズへ', 'ガードしない（ライフクロスクラッシュ）', 'ガードしない', 'エナに送る', 'このまま進む', '決定', 'OK', 'はい']);
+    }
+    return { pass: false, detail: `タイムアウト（pressedEnd=${pressedEnd} sawCpu=${sawCpu} movedAt=${movedAt} phase=${last?.turnPhase} next=${JSON.stringify(last?.host?.growIgnoreLevelNextTurn)} this=${JSON.stringify(last?.host?.growIgnoreLevelThisTurn)}）` };
+  },
+};
+order.push('o549ReserveCrossesTurn');
+
+// (2) 場の《レゾネーター》（写し元＝ヌリカベ Lv3 P8000・イッタンモメン Lv2 P5000＝基本パワー 8000。アーツが無いので【常】は効かない）を
+//     CPU の P10000 にアタックさせてバトルでバニッシュ＝普通はエナゾーンへ行くところが**ルリグトラッシュ**へ。
+const O550L_RES = 'PR-K065B#o550lr';
+scenarios.o550ResonatorLeavesToLrigTrash = {
+  title: 'O-550 場の《レゾネーター》が CPU のアタックでバトルでバニッシュされる→エナではなくルリグトラッシュへ',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-001#o550ll'], 'field.signi': [null, [O550L_RES], null],
+      'field.signi_down': [false, false, false], 'field.check': null,
+      'field.key_piece': null, 'field.key_piece_extra': [],
+      'lrig_deck': [], 'lrig_trash': ['PR-K065A#o550lk'], 'trash': [], 'energy': [], 'hand': [], 'actions_done': [],
+      'excluded': ['WDK03-015#o550la', 'WDK03-013#o550lb'],
+      'resonator_sources': { [O550L_RES]: { sources: ['WDK03-015#o550la', 'WDK03-013#o550lb'], copyLevelPower: true, copyAbilities: true } },
+    },
+    guestSet: {
+      'field.lrig': ['WD01-001#o550lg'], 'field.lrig_down': true,
+      'field.signi': [null, ['WD01-010#o550latk'], null], 'field.signi_down': [false, false, false], 'field.check': null,
+      'hand': [], 'energy': [], 'lrig_deck': [], 'actions_done': [],
+    },
+    top: { active: 'cpu', turn_phase: 'ATTACK_SIGNI', turn_count: 3 },
+  },
+  async drive(page, H) {
+    const p0 = await readSigniEffectivePower(page, 1);
+    H.log(`  開始時の《レゾネーター》の実効パワー=${p0}（写し＝8000 のはず）`);
+    let last = null;
+    for (let s = 0; s < 30; s++) {
+      await page.waitForTimeout(600);
+      await H.clickTextOrBtn(['ガードしない（ライフクロスクラッシュ）', 'ガードしない', '決定', 'OK', 'はい']);
+      const st = await H.queryState(); last = st;
+      const onField = (st?.host?.fieldSigni ?? []).flat().includes(O550L_RES);
+      H.log(`  o550l[${s}] onField=${onField} lrigTrash=${JSON.stringify(st?.host?.lrigTrashCards)} energy=${JSON.stringify(st?.host?.energyCards)} trash=${JSON.stringify(st?.host?.trashCards)} phase=${st?.turnPhase}`);
+      if (!onField) {
+        const inLrigTrash = (st.host.lrigTrashCards ?? []).includes(O550L_RES);
+        const elsewhere = (st.host.energyCards ?? []).includes(O550L_RES) || (st.host.trashCards ?? []).includes(O550L_RES) || (st.host.handCards ?? []).includes(O550L_RES);
+        // ⚠CPU のアタックは注入直後に解決することがある（観測開始前に離れている）＝離れた理由はログで見る。
+        const why = (st.logTail ?? []).filter(l => /バニッシュ|レゾネーター/.test(String(l))).slice(-3);
+        return { pass: inLrigTrash && !elsewhere && why.length > 0, detail: `場を離れた先＝ルリグトラッシュ=${inLrigTrash}・エナ/トラッシュ/手札=${elsewhere}（期待なし）・ログ=${JSON.stringify(why)}` };
+      }
+    }
+    return { pass: false, detail: `《レゾネーター》が場を離れなかった（phase=${last?.turnPhase} field=${JSON.stringify(last?.host?.fieldSigni)}）` };
+  },
+};
+order.push('o550ResonatorLeavesToLrigTrash');
+
 
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }

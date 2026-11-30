@@ -6,7 +6,7 @@
 - **真因②**＝`BattleScreen` の `battleCardNums` が**除外ゾーンを拾っていなかった**＝除外した瞬間に写し元2枚の CardData／効果が対戦の材料から落ちる。⇒ `excluded` を足した。
 - **golden の死角**＝O-550 の golden は再開時も `effectsMap` を渡していた ⇒ 実機と同じく `effectsMap: undefined` で再開する形に直した（修正を外すと FAIL＝反転確認済み）。②はブラウザの材料の組み立て（React 側）なので golden では見えない＝実機シナリオで固定。
 - **実機シナリオ5本を追加（`scripts/verifyBattleDrive.mjs`・全 PASS）**＝`o551KeyDamageReplace`（CPU のシグニアタック→「代わりにこのキーを…」を選ぶ→ライフ7のまま・キーがルリグトラッシュ）／`o550ResonatorSummon`（キーの【起】→2枚選ぶ→ゾーン3を選ぶ→画面の実効パワー 20000＝写した基本パワー8000＋写した【常】+7000・+5000。修正前は 1000）／`o549ArtsReservesIgnoreLevel`（PR-477 をルリグデッキから使って③→`grow_ignore_level_next_turn={fromLevel:3}`）／`o549GrowIgnoresLevel`（予約が効いたターンに Lv3→Lv5 を実 UI でグロウ・白赤を払う）／`o549GrowControlNoReserve`（対照＝予約なしでは Lv5 の候補が出ない）。`queryState` に `growIgnoreLevel*`／`freeGrowNextTurn`／`resonatorSources` を追加。
-- ⚠**実機でまだ見ていないもの**＝「次のターン開始で予約がこのターンの分へ移る」（ターンを跨ぐ＝golden だけ）／《レゾネーター》が場を離れたときにルリグトラッシュへ行くこと（golden だけ）。
+- **追加の実機シナリオ2本（同日・全 PASS）**＝`o549ReserveCrossesTurn`（予約を持って「ターン終了」→ CPU のターンを実際に1回まわす間も予約は残る → 自分のターンのドローフェイズで `next=null`・`this={fromLevel:3}` へ移る → Lv3→Lv5 を実 UI でグロウ）／`o550ResonatorLeavesToLrigTrash`（場の《レゾネーター》が CPU の P10000 とバトル＝ログ「大剣 カリバン（10000）vs レゾネーター（8000）」＝写した基本パワーで戦い、バニッシュ先がエナではなくルリグトラッシュ）。⚠ドライバの罠＝相手ターンは「アーツ終了」（ATTACK_ARTS_OP）と「エナに送る」（クラッシュしたカードの確認）を host が押すまで進まない。
 - **検証**＝`npm run gates` 全緑／上記5本 PASS（`FRESH=1 node scripts/verifyBattleDrive.mjs o551KeyDamageReplace o550ResonatorSummon o549ArtsReservesIgnoreLevel o549GrowIgnoresLevel o549GrowControlNoReserve`）。
 
 ## 2026-11-30（v0.705）v0.704 で保留した3機構を実装（§5.3 `O-549`〜`O-551`・ユーザー依頼）
