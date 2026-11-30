@@ -192,8 +192,8 @@ try {
   if (await page.locator('[data-testid="start-card-list"]').count() === 0) { await page.getByRole('button', { name: '← 戻る' }).first().click(); await page.waitForTimeout(600); }
   await page.locator('[data-testid="start-card-list"]').click();
   await box.waitFor({ timeout: 20000 });
-  check(await page.locator('[data-testid="card-list-layout-list"]').getAttribute('aria-pressed') === 'true', '最初はリスト表示');
-  await page.locator('[data-testid="card-list-layout-grid"]').click();
+  check(await page.locator('[data-testid="search-layout-list"]').getAttribute('aria-pressed') === 'true', '最初はリスト表示');
+  await page.locator('[data-testid="search-layout-grid"]').click();
   await page.waitForTimeout(2500);
   const tiles = page.locator('[data-testid^="search-tile-"]');
   check(await tiles.count() === 200 && await page.locator('[data-testid^="search-row-"]').count() === 0, `画像だけの表示に切り替わる（タイル ${await tiles.count()}・行 ${await page.locator('[data-testid^="search-row-"]').count()}）`);
@@ -213,9 +213,56 @@ try {
   await page.getByRole('button', { name: '← 戻る' }).click(); await page.waitForTimeout(500);
   await page.locator('[data-testid="start-card-list"]').click();
   await box.waitFor({ timeout: 20000 });
-  check(await page.locator('[data-testid="card-list-layout-grid"]').getAttribute('aria-pressed') === 'true' && await page.locator('[data-testid="search-grid"]').count() === 1, '開き直しても画像表示のまま');
-  await page.locator('[data-testid="card-list-layout-list"]').click(); await page.waitForTimeout(500);
+  check(await page.locator('[data-testid="search-layout-grid"]').getAttribute('aria-pressed') === 'true' && await page.locator('[data-testid="search-grid"]').count() === 1, '開き直しても画像表示のまま');
+  await page.locator('[data-testid="search-layout-list"]').click(); await page.waitForTimeout(500);
   check(await page.locator('[data-testid^="search-row-"]').count() > 0, 'リスト表示に戻せる');
+
+  // ───── F. 見出しの説明文は無い／画像の大きさ（＋／－）／カード追加の画像表示（2026-11-30）─────
+  check(!(await page.locator('[data-testid="card-list-screen"]').innerText()).includes('を押すと付け外し'), '見出しの「★／♡ を押すと…」の説明が消えている');
+  await page.locator('[data-testid="search-layout-grid"]').click(); await page.waitForTimeout(800);
+  await box.fill(''); await page.waitForTimeout(600);
+  const tileW = async () => (await page.locator('[data-testid^="search-tile-"]').first().boundingBox())?.width ?? 0;
+  const w0 = await tileW();
+  check(((await page.locator('[data-testid="search-grid-size"]').textContent()) ?? '').includes('3/'), `最初の大きさは既定（3段目）（${await page.locator('[data-testid="search-grid-size"]').textContent()}）`);
+  await page.locator('[data-testid="search-grid-larger"]').click(); await page.waitForTimeout(400);
+  await page.locator('[data-testid="search-grid-larger"]').click(); await page.waitForTimeout(400);
+  const w1 = await tileW();
+  check(w1 > w0 + 20, `＋で画像が大きくなる（${Math.round(w0)} → ${Math.round(w1)}px）`);
+  await page.screenshot({ path: `${SHOT}/cardlist-grid-large.png`, fullPage: false });
+  for (let i = 0; i < 8; i++) { const b = page.locator('[data-testid="search-grid-smaller"]'); if (await b.isDisabled()) break; await b.click(); await page.waitForTimeout(150); }
+  const w2 = await tileW();
+  check(w2 < w0, `－で画像が小さくなる（${Math.round(w2)}px）`);
+  check(await page.locator('[data-testid="search-grid-smaller"]').isDisabled(), '一番小さいと－が押せない');
+  await page.screenshot({ path: `${SHOT}/cardlist-grid-small.png`, fullPage: false });
+  for (let i = 0; i < 2; i++) { await page.locator('[data-testid="search-grid-larger"]').click(); await page.waitForTimeout(150); }   // 既定（3段目）へ戻す
+  check(((await page.locator('[data-testid="search-grid-size"]').textContent()) ?? '').includes('3/'), '大きさを既定へ戻した');
+  await page.locator('[data-testid="search-layout-list"]').click(); await page.waitForTimeout(400);
+  await page.getByRole('button', { name: '← 戻る' }).click(); await page.waitForTimeout(500);
+
+  // カード追加（デッキ編成）でも画像表示
+  await page.getByRole('button', { name: 'デッキ編成' }).click();
+  await page.waitForTimeout(800);
+  let deck2 = page.locator('[data-testid^="deck-card-"]').first();
+  if (await deck2.count() === 0) {
+    const folder = page.locator('[data-testid^="deck-folder-"]').first();
+    if (await folder.count() > 0) { await folder.click(); await page.waitForTimeout(600); }
+    deck2 = page.locator('[data-testid^="deck-card-"]').first();
+  }
+  await deck2.waitFor({ timeout: 10000 });
+  await deck2.click();
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: 'カード追加' }).click();
+  await box.waitFor({ timeout: 10000 });
+  check(await page.locator('[data-testid="search-layout-list"]').getAttribute('aria-pressed') === 'true', 'カード追加は（カード一覧とは別に）リスト表示のまま');
+  await page.locator('[data-testid="search-layout-grid"]').click(); await page.waitForTimeout(800);
+  check(await page.locator('[data-testid="search-grid"]').count() === 1, 'カード追加でも画像表示に切り替わる');
+  await box.fill('WX01-034'); await page.waitForTimeout(600);
+  check(await page.locator('[data-testid="search-tile-WX01-034"] [data-testid="search-add-WX01-034"]').isDisabled(), '画像表示でも禁止カードの＋は押せない');
+  check(/繭の部屋/.test((await page.locator('[data-testid="search-tile-block-WX01-034"]').textContent().catch(() => '')) ?? ''), '画像表示でも入れられない理由が出る');
+  await box.fill(''); await page.waitForTimeout(600);
+  await page.screenshot({ path: `${SHOT}/deckadd-grid.png`, fullPage: false });
+  await page.locator('[data-testid="search-layout-list"]').click(); await page.waitForTimeout(400);
+  check(await page.locator('[data-testid^="search-row-"]').count() > 0, 'カード追加もリスト表示に戻せる');
 
   check(errors.length === 0, `コンソールエラー 0（実測 ${errors.length}）`);
   errors.forEach((e) => console.log('   ', e));

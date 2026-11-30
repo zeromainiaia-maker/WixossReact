@@ -64,13 +64,47 @@ interface Props {
   renderRowActions?: (card: CardData) => ReactNode;
   /** false のときは描かない（状態は保つ＝タブを切り替えても絞り込みが消えない）。 */
   visible?: boolean;
-  /** 🆕並べ方＝`list`（名前・効果文つきの行）／`grid`（カード画像だけ）。既定は `list`。 */
-  layout?: 'list' | 'grid';
+  /**
+   * 🆕並べ方（リスト／画像だけ）の切り替えと画像の大きさ（＋／－）を出し、選んだ並べ方をこのキーで覚える（この端末の localStorage）。
+   * 画面ごとに別のキーを渡す（カード一覧とカード追加で別々に覚える）。画像の大きさは全画面で共通。
+   */
+  layoutStorageKey?: string;
+  /** 🆕画像表示のときに画像の下へ足すもの（デッキ編成の＋／−・入れられない理由など）。 */
+  renderTileExtra?: (card: CardData) => ReactNode;
 }
 
+type Layout = 'list' | 'grid';
+/** 画像表示の1枚の幅（px）の段階。＋／－で1段ずつ動く。 */
+const GRID_SIZES = [64, 80, 96, 112, 136, 168, 208] as const;
+const GRID_SIZE_KEY = 'cardGridSize';
+const DEFAULT_GRID_SIZE_IDX = 2;
+const readStored = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+const writeStored = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* 保存できなくても表示は変わる */ } };
+const readGridSizeIdx = () => {
+  // ⚠保存値が無いとき `Number(null)` は 0＝一番小さい段になる（初版で踏んだ）＝空なら既定へ。
+  const raw = readStored(GRID_SIZE_KEY);
+  const n = raw === null || raw === '' ? NaN : Number(raw);
+  return Number.isInteger(n) && n >= 0 && n < GRID_SIZES.length ? n : DEFAULT_GRID_SIZE_IDX;
+};
+
+const toolButtonStyle = (active: boolean, disabled = false): React.CSSProperties => ({
+  padding: '4px 10px', border: 'none', fontSize: '13px', cursor: disabled ? 'default' : 'pointer', lineHeight: 1.4,
+  backgroundColor: active ? '#7755dd' : '#fff', color: disabled ? '#bbb' : active ? '#fff' : '#555', fontWeight: active ? 'bold' : 'normal',
+});
+
 export function CardSearchPanel({
-  listCards, optionCards, variantNumIndex, favorites, onToggleFavorite, onCardClick, renderRowNotes, renderRowActions, visible = true, layout = 'list',
+  listCards, optionCards, variantNumIndex, favorites, onToggleFavorite, onCardClick, renderRowNotes, renderRowActions, visible = true,
+  layoutStorageKey, renderTileExtra,
 }: Props) {
+  // 🆕2026-11-30＝並べ方と画像の大きさ（次に開いたときも同じ）。
+  const [layout, setLayoutState] = useState<Layout>(() => (layoutStorageKey && readStored(layoutStorageKey) === 'grid' ? 'grid' : 'list'));
+  const setLayout = (next: Layout) => { setLayoutState(next); if (layoutStorageKey) writeStored(layoutStorageKey, next); };
+  const [gridSizeIdx, setGridSizeIdxState] = useState(readGridSizeIdx);
+  const setGridSizeIdx = (next: number) => {
+    const v = Math.max(0, Math.min(GRID_SIZES.length - 1, next));
+    setGridSizeIdxState(v); writeStored(GRID_SIZE_KEY, String(v));
+  };
+  const gridSize = GRID_SIZES[gridSizeIdx];
   const [search, setSearch] = useState('');
   const [effectSearch, setEffectSearch] = useState('');
   // 🆕2026-10-01（ユーザー要望）＝絞り込み条件のエリアを折り畳める（画面が狭いときにカード一覧を広く使う）。
@@ -198,14 +232,33 @@ export function CardSearchPanel({
           style={{ ...chevronStyle, position: 'absolute', right: '10px', bottom: '1px' }}>∧</button>
       </div>
       )}
+      {layoutStorageKey && (
+        // 🆕2026-11-30（ユーザー要望）＝並べ方の切り替えと、画像表示のときの大きさ（＋／－）。
+        <div data-testid="search-layout-bar" style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '8px', padding: '6px 12px', flexShrink: 0, backgroundColor: '#f7f4fc', borderBottom: '1px solid #e2daf3' }}>
+          {layout === 'grid' && (
+            <div style={{ display: 'flex', alignItems: 'center', border: '1px solid #c8bce8', borderRadius: '6px', overflow: 'hidden' }}>
+              <button data-testid="search-grid-smaller" aria-label="画像を小さく" disabled={gridSizeIdx === 0} onClick={() => setGridSizeIdx(gridSizeIdx - 1)} style={toolButtonStyle(false, gridSizeIdx === 0)}>－</button>
+              <span data-testid="search-grid-size" style={{ fontSize: '11px', color: '#7a6aa8', padding: '0 6px', minWidth: '44px', textAlign: 'center' }}>大きさ {gridSizeIdx + 1}/{GRID_SIZES.length}</span>
+              <button data-testid="search-grid-larger" aria-label="画像を大きく" disabled={gridSizeIdx === GRID_SIZES.length - 1} onClick={() => setGridSizeIdx(gridSizeIdx + 1)} style={toolButtonStyle(false, gridSizeIdx === GRID_SIZES.length - 1)}>＋</button>
+            </div>
+          )}
+          <div style={{ display: 'flex', border: '1px solid #c8bce8', borderRadius: '6px', overflow: 'hidden' }}>
+            {(['list', 'grid'] as const).map(m => (
+              <button key={m} data-testid={`search-layout-${m}`} aria-pressed={layout === m} onClick={() => setLayout(m)} style={toolButtonStyle(layout === m)}>
+                {m === 'list' ? '☰ リスト' : '▦ 画像'}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div ref={searchListRef} style={{ flex: 1, overflowY: 'auto', padding: '8px 12px' }}>
         {layout === 'grid' && (
           // 🆕2026-11-30（ユーザー要望）＝カード画像だけを並べる表示。押すと拡大（行と同じ onCardClick）、★／♡は画像の下。
-          <div data-testid="search-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(104px, 1fr))', gap: '10px 8px' }}>
+          <div data-testid="search-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${gridSize}px, 1fr))`, gap: '10px 8px' }}>
             {filteredCards.slice(pageInfo.start, pageInfo.end).map(card => (
-              <div key={card.CardNum} data-testid={`search-tile-${card.CardNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+              <div key={card.CardNum} data-testid={`search-tile-${card.CardNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}>
                 <img
-                  src={getGridImgUrl(card.ImgURL)}
+                  src={getGridImgUrl(card.ImgURL, gridSize)}
                   alt={card.CardName}
                   title={`${card.CardName}（${card.CardNum}）`}
                   loading="lazy"
@@ -216,6 +269,7 @@ export function CardSearchPanel({
                 <div style={{ display: 'flex', gap: '6px', marginTop: '2px' }}>
                   <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={18} />
                 </div>
+                {renderTileExtra?.(card)}
               </div>
             ))}
           </div>

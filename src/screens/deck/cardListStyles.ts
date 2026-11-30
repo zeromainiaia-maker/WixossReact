@@ -5,9 +5,11 @@
 export const getThumbUrl = (imgUrl: string) =>
   imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, '$1tr:w-72,h-100,q-40/');
 
-// 🆕2026-11-30＝画像だけ並べる表示用（一覧の小さいサムネイルより大きめ）。
-export const getGridImgUrl = (imgUrl: string) =>
-  imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, '$1tr:w-200,h-280,q-60/');
+// 🆕2026-11-30＝画像だけ並べる表示用。表示幅の約2倍（高精細の画面でもぼやけない）を2段階で取り分ける。
+export const getGridImgUrl = (imgUrl: string, displayWidth = 104) => {
+  const [w, h] = displayWidth > 112 ? [420, 588] : [240, 336];
+  return imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, `$1tr:w-${w},h-${h},q-60/`);
+};
 
 const COLOR_BG: Record<string, string> = {
   '赤': '#ffcccc',

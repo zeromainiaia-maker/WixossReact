@@ -446,6 +446,34 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             </>
           );
         }}
+        layoutStorageKey="deckAddLayout"
+        renderTileExtra={card => {
+          // 🆕2026-11-30＝画像表示のときの −／×枚数／＋ と、入れられない理由（短く）。
+          //   ⚠data-testid は行の表示と同じ＝実機シナリオはどちらの並べ方でも同じセレクタで押せる。
+          const lrig = goesToLrigDeck(card);
+          const nameCount = lrig ? countInLrigByName(card.CardName) : countInMainByName(card.CardName);
+          const blockReason = addBlockReason(card);
+          if (blockReason === 'BACK_FACE') return <span style={{ fontSize: '10px', color: '#c9b8ff' }}>裏面</span>;
+          const canAdd = blockReason === null;
+          const short = blockReason === null ? null
+            : blockReason === 'FORMAT' ? 'フォーマット外'
+            : blockReason.startsWith('MAYU_') ? '繭の部屋'
+            : blockReason === 'LRIG_COLOR_CLASH' ? '色の制限'
+            : '上限';
+          const tileBtn = (variant: 'add' | 'remove' | 'disabled'): React.CSSProperties => ({ ...cardBtnStyle(variant), width: '30px', height: '28px', fontSize: '16px' });
+          return (
+            <>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                <button data-testid={`search-remove-${card.CardNum}`} onClick={() => removeCard(card.CardNum, lrig ? 'lrig' : 'main')}
+                  disabled={nameCount === 0} style={tileBtn(nameCount > 0 ? 'remove' : 'disabled')}>−</button>
+                <span style={{ fontSize: '12px', color: nameCount > 0 ? '#e8dcff' : '#777', fontWeight: 'bold', minWidth: '22px', textAlign: 'center' }}>×{nameCount}</span>
+                <button data-testid={`search-add-${card.CardNum}`} onClick={() => addCard(card)}
+                  disabled={!canAdd} style={tileBtn(canAdd ? 'add' : 'disabled')}>＋</button>
+              </div>
+              {short && <span data-testid={`search-tile-block-${card.CardNum}`} style={{ fontSize: '10px', color: '#ff8a8a', fontWeight: 'bold' }}>✕ {short}</span>}
+            </>
+          );
+        }}
       />
 
       {/* デッキ設定メニュー */}
