@@ -1,15 +1,20 @@
+import { useState } from 'react';
 import { supabase } from '../supabaseClient';
 import type { User } from '@supabase/supabase-js';
-import type { ViewMode } from '../types';
+import type { CardData, ViewMode } from '../types';
 import { APP_VERSION } from '../version';
+import { MayuRoomModal } from './MayuRoomModal';
 
 interface Props {
   user: User;
   setViewMode: (mode: ViewMode) => void;
   onCpuBattle: () => void;
+  /** 🆕「繭の部屋」の一覧に画像と名前を出すためのカード（読み込み中は空）。 */
+  cards: CardData[];
 }
 
-export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle }: Props) {
+export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle, cards }: Props) {
+  const [showMayuRoom, setShowMayuRoom] = useState(false);
   const username = user.user_metadata?.username ?? user.email ?? 'プレイヤー';
 
   const handleLogout = async () => {
@@ -55,6 +60,23 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
       }}>
         ログアウト
       </button>
+
+      {/* 🆕繭の部屋（禁止・制限カード）＝右下から開く */}
+      <button data-testid="start-mayu-room" onClick={() => setShowMayuRoom(true)} style={{
+        position: 'absolute',
+        bottom: '44px',
+        right: '20px',
+        padding: '8px 16px',
+        fontSize: '13px',
+        backgroundColor: 'transparent',
+        color: '#c9b8ff',
+        border: '1px solid #5a4a8a',
+        borderRadius: '6px',
+        cursor: 'pointer',
+      }}>
+        繭の部屋（禁止・制限カード）
+      </button>
+      {showMayuRoom && <MayuRoomModal cards={cards} onClose={() => setShowMayuRoom(false)} />}
 
       <p style={{ position: 'absolute', bottom: 20, right: 20, fontSize: 12, color: '#555', margin: 0 }}>
         「{username}」でログイン中

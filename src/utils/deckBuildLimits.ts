@@ -2,6 +2,7 @@ import type { CardData } from '../types';
 import { isLrigCard } from '../types';
 import type { StubAction } from '../types/effects';
 import { cardAllowedInFormat, effectiveDeckFormat, type DeckFormat } from './deckFormat';
+import { mayuRoomBlock } from './mayuRoom';
 
 /** 構築ルールの枚数上限（表示にも使うので `DeckEditorScreen` から import する）。 */
 export const MAIN_MAX = 40;
@@ -147,7 +148,10 @@ export type DeckAddBlockReason =
   | 'LRIG_MAX'            // ルリグデッキ10枠が満杯
   | 'MAIN_MAX'            // メインデッキ40枚
   | 'LB_MAX'              // ライフバースト20枚
-  | 'FORMAT';             // 🆕デッキフォーマット外のカードプール（`utils/deckFormat.ts`）
+  | 'FORMAT'              // 🆕デッキフォーマット外のカードプール（`utils/deckFormat.ts`）
+  | 'MAYU_BANNED'         // 🆕繭の部屋＝禁止カード（`utils/mayuRoom.ts`）
+  | 'MAYU_LIMITED'        // 🆕繭の部屋＝制限カードの上限
+  | 'MAYU_EXCLUSIVE';     // 🆕繭の部屋＝同時に使えない札が入っている
 
 /**
  * 🆕**「このカードをいま1枚足せるか」の唯一の判定**（2026-09-12・§5.1 `V-204`）。
@@ -180,6 +184,9 @@ export function deckAddBlockReason(
   // 🆕**フォーマットが最初**＝ほかの上限より根本的な「そのプールに無い札」なので、理由もこれを返す。
   const format = effectiveDeckFormat(deck, cardMap, variantNumIndex);
   if (!cardAllowedInFormat(card, format, variantNumIndex)) return 'FORMAT';
+  // 🆕繭の部屋（禁止・制限・同時使用不可）＝フォーマットを問わず全デッキ。理由の詳細は画面が `mayuRoomBlock` を直接引く。
+  const mayu = mayuRoomBlock(card, [...deck.mainDeck, ...deck.lrigDeck], cardMap);
+  if (mayu) return mayu.kind === 'BANNED' ? 'MAYU_BANNED' : mayu.kind === 'LIMITED' ? 'MAYU_LIMITED' : 'MAYU_EXCLUSIVE';
 
   if (goesToLrigDeck(card)) {
     if (countByName(deck.lrigDeck) >= LRIG_COPY_MAX) return 'COPY_MAX';

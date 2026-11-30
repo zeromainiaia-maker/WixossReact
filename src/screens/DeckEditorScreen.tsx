@@ -9,6 +9,7 @@ import {
   DECK_LRIG_SETUP_PROBLEM_JA, LRIG_ROLE_BLOCK_JA, LRIG_ROLE_JA, type LrigRole,
 } from '../utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, cardMatchesEffectSearch, matchedVariantNums, searchPage } from '../utils/cardSearch';
+import { mayuRoomBlock, mayuRoomViolations } from '../utils/mayuRoom';
 import { DECK_FORMAT_JA, cardAllowedInFormat, effectiveDeckFormat, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { DeckThumbnail, THUMB_SUB_NONE, autoAssistThumbs } from './deck/DeckThumbnail';
@@ -141,6 +142,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const outOfFormat = useMemo(() => outOfFormatCardNums(current, cardMap, variantNumIndex), [current, cardMap, variantNumIndex]);
   // 🆕ディーバ＝色の異なるルリグの同時使用制限（`lrigColorClash`）。入れる操作は止めるが、
   //   既に入っているデッキ（フォーマットを後からディーバにした等）はフォーマット外と同じく警告だけ出す。
+  // 🆕繭の部屋（禁止・制限・同時使用不可）＝入れる操作は止め、既に入っている分は警告だけ出す。
+  const mayuViolations = useMemo(() => mayuRoomViolations([...current.mainDeck, ...current.lrigDeck], cardMap), [current.mainDeck, current.lrigDeck, cardMap]);
   const colorClash = useMemo(() => (deckFormat === 'diva' ? lrigColorClash(current.lrigDeck, cardMap) : null), [deckFormat, current.lrigDeck, cardMap]);
 
   const filteredCards = useMemo(() => listCards.filter(c => {
@@ -427,6 +430,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               ⚠ {DECK_FORMAT_JA[deckFormat]}フォーマット外のカードが {outOfFormat.length}枚 入っています（対戦には出せます。設定はデッキ設定 →「🎴 フォーマット」）
             </div>
           )}
+          {mayuViolations.length > 0 && (
+            <div data-testid="deck-mayu-room-warning" style={{ flexShrink: 0, padding: '6px 10px', backgroundColor: '#5a2020', color: '#ffcccc', fontSize: '11px' }}>
+              ⚠ 繭の部屋：{mayuViolations.join('／')}
+            </div>
+          )}
           {colorClash && (
             <div data-testid="deck-lrig-color-warning" style={{ flexShrink: 0, padding: '6px 10px', backgroundColor: '#5a2020', color: '#ffcccc', fontSize: '11px' }}>
               ⚠ ディーバでは《{colorClash[0].CardName}》と《{colorClash[1].CardName}》を同時に使えません（同じルリグタイプで共通する色が無い）
@@ -535,6 +543,14 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                         ✕ {DECK_FORMAT_JA[deckFormat]}フォーマット外
                       </p>
                     )}
+                    {(blockReason === 'MAYU_BANNED' || blockReason === 'MAYU_LIMITED' || blockReason === 'MAYU_EXCLUSIVE') && (() => {
+                      const b = mayuRoomBlock(card, [...current.mainDeck, ...current.lrigDeck], cardMap);
+                      return (
+                        <p data-testid={`search-mayu-room-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
+                          ✕ 繭の部屋：{b?.kind === 'BANNED' ? '禁止カード' : b?.kind === 'LIMITED' ? `制限カード（${b.max}枚まで）` : b?.kind === 'EXCLUSIVE' ? `《${b.withName}》と同時に使えない` : ''}
+                        </p>
+                      );
+                    })()}
                     {blockReason === 'LRIG_COLOR_CLASH' && (
                       <p data-testid={`search-color-clash-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
                         ✕ ディーバ：同じルリグタイプで共通する色が無いルリグが入っている

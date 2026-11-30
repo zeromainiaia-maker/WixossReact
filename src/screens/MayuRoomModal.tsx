@@ -1,0 +1,129 @@
+import { useMemo, useState } from 'react';
+import type { CardData } from '../types';
+import { MAYU_ROOM_BANNED, MAYU_ROOM_EXCLUSIVE, MAYU_ROOM_LIMITED } from '../utils/mayuRoom';
+
+/**
+ * 🆕2026-11-30（ユーザー指示）＝**「繭の部屋」（禁止・制限カード）の一覧**。メインページ右下のボタンから開く。
+ * 規則の正本は `utils/mayuRoom.ts`（デッキ編成の判定と同じデータ）＝ここに規則を書き写さない。
+ */
+
+// ImageKit の画像を縮小して読む（DeckEditorScreen の getThumbUrl と同じ方式・一覧用に少し大きめ）。
+const sizedUrl = (imgUrl: string, w: number, h: number) =>
+  imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, `$1tr:w-${w},h-${h},q-70/`);
+
+interface Props {
+  cards: CardData[];
+  onClose: () => void;
+}
+
+const sectionTitle: React.CSSProperties = {
+  fontSize: '15px', fontWeight: 'bold', color: '#e8dcff', margin: '18px 0 4px',
+  borderLeft: '4px solid #8a6cff', paddingLeft: '8px',
+};
+const sectionNote: React.CSSProperties = { fontSize: '12px', color: '#9a93b0', margin: '0 0 10px' };
+
+function Tile({ num, badge, badgeColor, cardMap, onZoom }: { num: string; badge?: string; badgeColor?: string; cardMap: Map<string, CardData>; onZoom: (c: CardData) => void }) {
+  const card = cardMap.get(num);
+  return (
+    <button
+      data-testid={`mayu-room-card-${num}`}
+      onClick={() => card && onZoom(card)}
+      style={{ width: '96px', padding: 0, border: 'none', background: 'transparent', cursor: card ? 'zoom-in' : 'default', textAlign: 'center' }}
+    >
+      <div style={{ position: 'relative', width: '96px', height: '134px', borderRadius: '6px', overflow: 'hidden', backgroundColor: '#22202c' }}>
+        {card && (
+          <img
+            src={sizedUrl(card.ImgURL, 192, 268)}
+            alt={card.CardName}
+            loading="lazy"
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+            onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+          />
+        )}
+        {badge && (
+          <span style={{ position: 'absolute', top: 4, left: 4, fontSize: '10px', fontWeight: 'bold', color: '#fff', backgroundColor: badgeColor ?? '#c33', borderRadius: '3px', padding: '1px 5px' }}>
+            {badge}
+          </span>
+        )}
+      </div>
+      <div style={{ fontSize: '10px', color: '#ddd', marginTop: '3px', lineHeight: 1.3, wordBreak: 'break-all' }}>
+        {card?.CardName ?? num}
+      </div>
+    </button>
+  );
+}
+
+function Row({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'flex-start' }}>{children}</div>
+  );
+}
+
+export function MayuRoomModal({ cards, onClose }: Props) {
+  const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c] as const)), [cards]);
+  const [zoom, setZoom] = useState<CardData | null>(null);
+
+  return (
+    <div
+      data-testid="mayu-room-modal"
+      onClick={onClose}
+      style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.75)', zIndex: 1000, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '16px' }}
+    >
+      <div
+        onClick={e => e.stopPropagation()}
+        style={{ width: 'min(920px, 100%)', maxHeight: '100%', overflowY: 'auto', backgroundColor: '#14121c', border: '1px solid #3a3450', borderRadius: '10px', padding: '18px 20px 24px', boxSizing: 'border-box' }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <h2 style={{ margin: 0, fontSize: '20px', color: '#fff', letterSpacing: '2px' }}>繭の部屋</h2>
+          <button onClick={onClose} style={{ padding: '6px 14px', fontSize: '12px', background: 'transparent', color: '#aaa', border: '1px solid #444', borderRadius: '4px', cursor: 'pointer' }}>閉じる</button>
+        </div>
+        <p style={{ ...sectionNote, marginTop: '6px' }}>WIXOSS の禁止・制限カードの一覧です。デッキ編成でもこの制限が掛かります。カードを押すと拡大します。</p>
+
+        {cards.length === 0 && <p style={{ color: '#888', fontSize: '13px' }}>カードデータを読み込み中…</p>}
+
+        <h3 style={sectionTitle}>禁止カード</h3>
+        <p style={sectionNote}>デッキに入れることができません。</p>
+        <Row>{MAYU_ROOM_BANNED.map(n => <Tile key={n} cardMap={cardMap} onZoom={setZoom} num={n} badge="禁止" />)}</Row>
+
+        <h3 style={sectionTitle}>制限カード</h3>
+        <p style={sectionNote}>デッキに入れられる枚数が決まっています。</p>
+        <Row>{MAYU_ROOM_LIMITED.map(l => <Tile key={l.num} cardMap={cardMap} onZoom={setZoom} num={l.num} badge={`${l.max}枚まで`} badgeColor="#b8730a" />)}</Row>
+
+        <h3 style={sectionTitle}>同時に使用できない組み合わせ</h3>
+        <p style={sectionNote}>同じ枠の左右のカードを、同じデッキに入れて使用することはできません。</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+          {MAYU_ROOM_EXCLUSIVE.map((rule, i) => (
+            <div key={i} data-testid={`mayu-room-exclusive-${i}`} style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '12px', padding: '10px', backgroundColor: '#1d1a28', borderRadius: '8px', border: '1px solid #2e2940' }}>
+              {rule.right ? (
+                <>
+                  <Row>{rule.left.map(n => <Tile key={n} cardMap={cardMap} onZoom={setZoom} num={n} />)}</Row>
+                  <span style={{ fontSize: '22px', color: '#ff7a7a', fontWeight: 'bold' }}>✕</span>
+                  <Row>{rule.right.map(n => <Tile key={n} cardMap={cardMap} onZoom={setZoom} num={n} />)}</Row>
+                  {rule.left.length > 1 && (
+                    <span style={{ fontSize: '11px', color: '#9a93b0', flexBasis: '100%' }}>左のカードはそれぞれ、右のカードと同時に使用できません。</span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <Row>{rule.left.map(n => <Tile key={n} cardMap={cardMap} onZoom={setZoom} num={n} />)}</Row>
+                  <span style={{ fontSize: '11px', color: '#9a93b0', flexBasis: '100%' }}>この{rule.left.length}種類のうち、2種類以上を同じデッキに入れることはできません。</span>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {zoom && (
+        <div
+          data-testid="mayu-room-zoom"
+          onClick={e => { e.stopPropagation(); setZoom(null); }}
+          style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 1001, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', cursor: 'zoom-out', padding: '16px' }}
+        >
+          <img src={zoom.ImgURL} alt={zoom.CardName} style={{ maxWidth: 'min(420px, 90vw)', maxHeight: '80vh', borderRadius: '10px' }} />
+          <div style={{ color: '#fff', marginTop: '10px', fontSize: '14px' }}>{zoom.CardName}（{zoom.CardNum}）</div>
+        </div>
+      )}
+    </div>
+  );
+}

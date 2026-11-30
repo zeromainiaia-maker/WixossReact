@@ -222,6 +222,7 @@ import { resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase
 import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuSearch, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
 import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
+import { MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
 import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, outOfFormatCardNums } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
@@ -87833,6 +87834,32 @@ test('§5.6 C-9 R-47 センタールリグと同じルリグタイプのアシ�
         '🔴複合タイプの片方だけ重なるアシストを通している');
     }
   }
+}));
+
+test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に掛かる', () => withSavedCursor(() => {
+  // 🆕2026-11-30（ユーザー指示）＝`src/utils/mayuRoom.ts`。
+  for (const n of MAYU_ROOM_ALL_NUMS) ok(cardMap.has(n), `繭の部屋のカード番号 ${n} が CSV に無い（番号が変わった？）`);
+  eq(MAYU_ROOM_ALL_NUMS.length, 41, '繭の部屋のカード数が変わった（リストを変えたらここも更新）');
+  const vni = new Map<string, string[]>();
+  const add = (num: string, main: string[] = [], lrig: string[] = []) =>
+    deckAddBlockReason(cardMap.get(num)!, { format: 'allstar', mainDeck: main, lrigDeck: lrig }, cardMap, vni);
+  // 禁止
+  for (const n of MAYU_ROOM_BANNED) eq(add(n), 'MAYU_BANNED', `🔴禁止カード ${n} をデッキに入れられる`);
+  // 制限（2枚まで）
+  eq(add('WX24-P2-052', ['WX24-P2-052']), null, '制限カードの1枚目→2枚目を弾いている');
+  eq(add('WX24-P2-052', ['WX24-P2-052', 'WX24-P2-052']), 'MAYU_LIMITED', '🔴制限カードを3枚入れられる');
+  eq(add('WX24-P2-054', ['WX24-P2-052', 'WX24-P2-052']), null, '別の制限カードの枚数を数えている');
+  // 同時使用不可（両方向・ルリグデッキとメインデッキをまたぐ）
+  eq(add('SP38-006', [], ['WX15-003']), 'MAYU_EXCLUSIVE', '🔴メル＝マティーニ と 創鍵の巫女 マユ を同時に入れられる');
+  eq(add('WX15-003', [], ['SP38-006']), 'MAYU_EXCLUSIVE', '🔴逆向き（創鍵マユ → メル）が通る');
+  eq(add('WX15-003', [], ['WXK02-002']), null, '左側どうし（メルとリル）を弾いている');
+  eq(add('WXK06-053', [], ['WXK09-001']), 'MAYU_EXCLUSIVE', '🔴糾う者 と 幻竜 エキドーナ（ルリグ×メイン）を同時に入れられる');
+  eq(add('WXK05-001', [], ['WX05-001']), 'MAYU_EXCLUSIVE', '🔴巫女マユ3種のうち2種を同時に入れられる');
+  eq(add('WX09-Re05', ['WD13-009']), 'MAYU_EXCLUSIVE', '🔴スピリット・サルベージ と ロック・ユー を同時に入れられる');
+  eq(mayuRoomBlock(cardMap.get('WX09-012')!, ['WX10-040'], cardMap)?.kind === 'EXCLUSIVE' && (mayuRoomBlock(cardMap.get('WX09-012')!, ['WX10-040'], cardMap) as { withName: string }).withName, 'レゾナンス', '相手の名前が出ない');
+  // 既存デッキの警告
+  eq(mayuRoomViolations(['WX01-034', 'WX24-P2-052', 'WX24-P2-052', 'WX24-P2-052', 'WX06-030', 'WX16-Re03'], cardMap).length, 3, '🔴既に入っている違反（禁止・枚数超過・同時使用）を数えていない');
+  eq(mayuRoomViolations(['WX24-P2-052', 'WX24-P2-052', 'WX06-030'], cardMap).length, 0, '違反の無いデッキに警告が出る');
 }));
 
 test('ディーバ：色の異なるルリグの同時使用制限（Lv0 と同タイプで共通する色が無いルリグ／無色 Lv0 と色を持つ同タイプ）', () => withSavedCursor(() => {
