@@ -89348,6 +89348,9 @@ test('2026-12-01 選択画面を閉じて盤面を見る（ChoicePeek）：Battl
   const peek = fs.readFileSync(join(root, 'src/screens/battle/ChoicePeek.tsx'), 'utf-8');
   ok(/addEventListener\(t, block, true\)/.test(peek), '🔴閉じている間の操作の遮断（capture 段）が無い');
   ok(peek.includes('選択の途中です') && peek.includes('選択に戻る'), '🔴閉じていることを示す帯が無い');
+  // 2026-12-01 第2版（ユーザー指摘）＝閉じている間も ↺・終了とバトルログは押せる。
+  ok(fs.readFileSync(join(root, 'src/screens/battle/modals/SystemOverlays.tsx'), 'utf-8').includes('data-choice-peek-allow'), '🔴盤面を見ている間に ↺・終了が押せない');
+  ok(battle.includes('data-choice-peek-allow'), '🔴盤面を見ている間にバトルログが押せない');
 }));
 
 test('2026-12-01 CPU の除去の対象：ダウンしたシグニの正面ではなく、これからアタックするシグニの正面を空ける（報告 e605399b）', () => withSavedCursor(() => {

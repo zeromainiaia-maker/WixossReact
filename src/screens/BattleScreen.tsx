@@ -4300,6 +4300,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
           <div
             ref={logScrollRef}
             data-testid="battle-log"
+            data-choice-peek-allow=""
             onClick={() => setLogExpanded(v => !v)}
             style={{
               flexShrink: 0,

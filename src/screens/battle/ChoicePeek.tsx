@@ -40,6 +40,19 @@ export function findChoiceOverlays(root: ParentNode = document): HTMLElement[] {
   return out;
 }
 
+/** 🆕2026-12-01＝閉じている間も押してよい要素に付ける印（最前面の ↺・終了／バトルログ）。 */
+export const PEEK_ALLOW_ATTR = 'data-choice-peek-allow';
+
+/**
+ * 閉じている間も押してよいか＝帯・↺・終了・バトルログ（開閉とカード名の拡大）・**操作ボタンの無い**カードの拡大表示。
+ * ⚠拡大表示に「召喚」などのボタンが付いているもの（盤面のカード）は止める＝そこから別の操作が始まるため。
+ */
+function isAllowedWhilePeeking(t: Element): boolean {
+  if (t.closest?.(`[${UI_ATTR}], [${PEEK_ALLOW_ATTR}]`)) return true;
+  const zoom = t.closest?.('[data-testid="card-detail-modal"]');
+  return !!zoom && !zoom.querySelector('[data-testid^="card-action-"]');
+}
+
 export function ChoicePeek() {
   const [hasOverlay, setHasOverlay] = useState(false);
   const [peeking, setPeeking] = useState(false);
@@ -79,7 +92,7 @@ export function ChoicePeek() {
     // 閉じている間は帯以外の操作を全部止める（capture 段＝React のハンドラより先）。
     const block = (e: Event) => {
       const t = e.target as Element | null;
-      if (t && t.closest?.(`[${UI_ATTR}]`)) return;
+      if (t && isAllowedWhilePeeking(t)) return;
       e.stopPropagation();
       e.stopImmediatePropagation();
       if (e.type === 'click' || e.type === 'contextmenu' || e.type === 'dblclick') e.preventDefault();
@@ -99,10 +112,11 @@ export function ChoicePeek() {
       {!peeking && (
         <button {...{ [UI_ATTR]: '' }} data-testid="choice-peek-open" type="button"
           onClick={() => setPeeking(true)}
-          style={{ position: 'fixed', top: 8, right: 8, zIndex: 10001, padding: '6px 12px', borderRadius: 8,
+          // ⚠右上の ↺・終了（`SystemOverlays`・top 6 / right 8）と被らないよう、その左に置く。
+          style={{ position: 'fixed', top: 6, right: 104, zIndex: 10001, padding: '4px 10px', borderRadius: 4,
             border: '1px solid rgba(255,255,255,0.5)', backgroundColor: 'rgba(30,30,40,0.92)', color: '#fff',
-            fontSize: 13, fontWeight: 'bold', cursor: 'pointer' }}>
-          👁 盤面を見る
+            fontSize: 11, fontWeight: 'bold', cursor: 'pointer' }}>
+          盤面を見る
         </button>
       )}
       {peeking && (
@@ -111,14 +125,12 @@ export function ChoicePeek() {
           <div {...{ [UI_ATTR]: '' }} style={{ position: 'fixed', inset: 0, zIndex: 10000, pointerEvents: 'none',
             animation: 'choicePeekPulse 1.6s ease-in-out infinite' }} />
           <div {...{ [UI_ATTR]: '' }} data-testid="choice-peek-banner"
-            style={{ position: 'fixed', top: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 10001,
-              display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderRadius: 10,
-              maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box',
+            // ⚠上端はバトルログ・右上は ↺・終了＝どちらも見せるため画面の下端に置く。
+            style={{ position: 'fixed', bottom: 10, left: '50%', transform: 'translateX(-50%)', zIndex: 10001,
+              display: 'flex', alignItems: 'center', gap: 10, padding: '6px 8px 6px 12px', borderRadius: 10,
+              maxWidth: 'calc(100vw - 24px)', boxSizing: 'border-box', whiteSpace: 'nowrap',
               backgroundColor: 'rgba(40,24,0,0.95)', border: '2px solid rgba(255,170,40,0.95)', color: '#fff' }}>
-            <span style={{ fontSize: 12, lineHeight: 1.4 }}>
-              <b style={{ color: 'rgb(255,190,80)' }}>選択の途中です</b>（画面を閉じて盤面を表示中）<br />
-              選択を終えるまで他の操作はできません
-            </span>
+            <b style={{ fontSize: 13, color: 'rgb(255,190,80)' }}>選択の途中です</b>
             <button data-testid="choice-peek-close" type="button" onClick={() => setPeeking(false)}
               style={{ flexShrink: 0, padding: '8px 14px', borderRadius: 8, border: 'none', cursor: 'pointer',
                 backgroundColor: 'rgb(255,170,40)', color: '#000', fontSize: 14, fontWeight: 'bold' }}>

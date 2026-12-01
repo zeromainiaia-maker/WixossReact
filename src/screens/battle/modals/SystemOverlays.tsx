@@ -104,7 +104,7 @@ export function SystemOverlays(p: SystemOverlaysProps) {
 
       {/* 終了ボタン（常に最前面に固定 — エラーで画面が固まっても操作できる） */}
       {createPortal(
-        <div style={{ position: 'fixed', top: 6, right: 8, zIndex: 9998, display: 'flex', gap: 6 }}>
+        <div data-choice-peek-allow="" style={{ position: 'fixed', top: 6, right: 8, zIndex: 9998, display: 'flex', gap: 6 }}>
           <button
             onClick={() => window.location.reload()}
             style={{
