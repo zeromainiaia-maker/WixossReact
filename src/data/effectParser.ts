@@ -13732,6 +13732,42 @@ function normalizeOpponentPayPreTarget(action: EffectAction, fullText: string): 
 }
 
 /**
+ * 🆕§5.3 `O-553`（2026-12-01）＝原文「〈プレイヤー〉の**ルリグ**１体を対象とし」（センター／アシストと書かない）の
+ * `target:{type:'LRIG',count:1}` に `includeAssistLrig` を刻む＝engine がアシストルリグも候補にする（`execAssistInclusiveLrig`）。
+ * ⚠同じ能力に「センタールリグ１体を対象とし」があれば刻まない（どちらのノードか原文から決められない＝実測 0件）。
+ * ⚠付与の期間は「ターン終了時まで／次の相手ターン終了時まで」だけ（engine のアシスト側がその2つしか持たない）。
+ */
+function normalizeLrigTargetIncludeAssist(action: EffectAction, blockText: string | undefined): void {
+  if (!blockText) return;
+  // 付与される能力の文（「…」の中）は対象を選ぶ文ではない＝外してから読む（入れ子は外側から繰り返し剥がす）。
+  let outer = blockText;
+  for (let prev = ''; prev !== outer;) { prev = outer; outer = outer.replace(/「[^「」]*」/g, ''); }
+  if (/センタールリグ[１1]体を対象/.test(outer)) return;
+  const owners = new Set<string>();
+  for (const m of outer.matchAll(/(あなた|対戦相手)の([^、。「」]{0,12}?)ルリグ[１1]体を対象とし/g)) {
+    if (/(センター|アシスト)$/.test(m[2])) continue;
+    owners.add(m[1] === 'あなた' ? 'self' : 'opponent');
+  }
+  if (owners.size === 0) return;
+  const types = new Set(['DOWN', 'UP', 'FREEZE', 'GRANT_KEYWORD', 'GRANT_EFFECT', 'REMOVE_ABILITIES']);
+  const okDur = (d: unknown) => d === undefined || d === 'UNTIL_END_OF_TURN' || d === 'UNTIL_OPP_TURN_END';
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    const n = node as Record<string, unknown> & { target?: Record<string, unknown> };
+    // ⚠付与される能力（`effectId` を持つ入れ子の効果）の中には入らない＝その中の「このルリグ」は付与先自身。
+    if (n !== (action as unknown) && typeof n.effectId === 'string') return;
+    if (types.has(String(n.type)) && n.target?.type === 'LRIG' && n.target.count === 1 && owners.has(String(n.target.owner))
+      && okDur(n.type === 'REMOVE_ABILITIES' ? n.until : n.duration)
+      && !n.targetsStored && !n.targetsLastProcessed && !n.targetsTriggerSource && !n.assistLrigOnly) {
+      n.target.includeAssistLrig = true;
+    }
+    for (const v of Object.values(n)) walk(v);
+  };
+  walk(action);
+}
+
+/**
  * 🆕§5.3 `O-552`（2026-12-01）＝原文「〈プレイヤー〉に**ダメージを与える**」の `LIFE_CRASH` に `asDamage` を刻む。
  * ダメージは「ライフクロスがあればクラッシュ、無ければ敗北」（RULES.md `R-05`）＝ライフクロスのクラッシュとは別物。
  * 🔑生成箇所が多い（文の規則2本＋カード別の上書き5箇所）ので**後処理1本**で刻む（`normalizeRevealPickEnergyThen` と同じ理由）。
@@ -32642,6 +32678,8 @@ export function parseCardEffects(card: CardData): CardEffect[] {
   for (const effect of effects) {
     const srcDmg = currentSourceTexts.get(effect.effectId);
     if (srcDmg && /ダメージを与える/.test(srcDmg)) normalizeLifeCrashAsDamage(effect.action, srcDmg);
+    // 🆕§5.3 `O-553`＝「ルリグ１体を対象とし」にアシストルリグも含める。
+    if (srcDmg && /ルリグ[１1]体を対象とし/.test(srcDmg)) normalizeLrigTargetIncludeAssist(effect.action, srcDmg);
   }
   for (const effect of effects) normalizeCardNamesDeep(effect as unknown as Record<string, unknown>);
   _currentParseSourceTextStack.length = sourceTextDepth - 1;

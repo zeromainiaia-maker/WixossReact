@@ -9,14 +9,14 @@ PlayerState のキー: 398
   1906 読 / 117 書  energy
   1604 読 /  80 書  deck
   2240 読 /  70 書  hand
-  4259 読 /  70 書  field
+  4266 読 /  70 書  field
   1946 読 /  69 書  trash
    268 読 /  34 書  lrig_deck
     59 読 /  33 書  temp_power_mods
    211 読 /  27 書  lrig_trash
    326 読 /  20 書  actions_done
    108 読 /  19 書  blocked_actions
-   133 読 /  17 書  keyword_grants
+   134 読 /  17 書  keyword_grants
    180 読 /  16 書  life_cloth
    119 読 /  14 書  coins
      9 読 /  14 書  pending_banish_substitute
@@ -43,6 +43,6 @@ PlayerState のキー: 398
      2 読 /   7 書  crash_to_trash_instead
     17 読 /   7 書  pending_signi_battle
     20 読 /   7 書  lrig_upkeep_condition
-    18 読 /   6 書  granted_effects
+    19 読 /   6 書  granted_effects
     68 読 /   6 書  abilities_removed
      2 読 /   6 書  banish_redirect_battle_target_nums

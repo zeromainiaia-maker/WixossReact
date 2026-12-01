@@ -79173,7 +79173,7 @@ for (const [cardNum, effectId, must, mustNot] of [
   ['WX25-CP1-081', 'WX25-CP1-081-E1', ['"keyword":"ランサー:{\\"powerLte\\":10000}"', '"type":"GRANT_EFFECT"', '"timing":["ON_SIGNI_BATTLE"]', '"type":"REMOVE_ABILITIES"', '"targetsTriggerSource":true'], []],
   ['WX25-CP1-091', 'WX25-CP1-091-E1', ['"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":1}', '"targetsTriggerSource":true', '"duration":"UNTIL_OPP_TURN_END"'], ['"owner":"any"']],
   ['WX26-CP1-003', 'WX26-CP1-003-E1', ['"type":"INSTALL_DELAYED_TRIGGER"', '"keyword":"アサシン"', '"keyword":"ダブルクラッシュ"', '"targetsStored":true'], []],
-  ['WX26-CP1-028', 'WX26-CP1-028-E2', ['"type":"REMOVE_ABILITIES","target":{"type":"LRIG","owner":"opponent","count":1}', '"alsoCenterLrig":true', '"until":"UNTIL_OPP_TURN_END"'], ['"type":"REMOVE_ABILITIES","target":{"type":"SIGNI"']],
+  ['WX26-CP1-028', 'WX26-CP1-028-E2', ['"type":"REMOVE_ABILITIES","target":{"type":"LRIG","owner":"opponent","count":1,"includeAssistLrig":true}', '"alsoCenterLrig":true', '"until":"UNTIL_OPP_TURN_END"'], ['"type":"REMOVE_ABILITIES","target":{"type":"SIGNI"']],
   ['WX24-D1-05', 'WX24-D1-05-E1', ['"timing":["ON_ATTACK_LRIG"]', '"type":"REMOVE_ABILITIES","target":{"type":"LRIG","owner":"self","count":1}', '"alsoCenterLrig":true'], ['"type":"REMOVE_ABILITIES","target":{"type":"SIGNI"']],
   ['WX24-P1-011', 'WX24-P1-011-E1', ['"type":"UP","target":{"type":"LRIG","owner":"self","count":1}', '"type":"REMOVE_ABILITIES","target":{"type":"LRIG","owner":"self","count":1}', '"alsoCenterLrig":true'], ['"type":"REMOVE_ABILITIES","target":{"type":"SIGNI"']],
   ['WX24-P2-047', 'WX24-P2-047-E1', ['"condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"満月の使徒　小湊るう子"}}', '"id":"OPTIONAL_COST","costColors":["白"]', '"type":"CHOOSE"'], ['"condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"満月の使徒　小湊るう子"}},"then":{"type":"STUB"']],
@@ -97699,6 +97699,60 @@ test('O-552: 効果のダメージはライフ0で敗北（defeated）→ reduce
   }
   const e9 = findEffectDeep(effectsMap.get('WX26-CP1-003') ?? [], 'WX26-CP1-003-E1');
   ok(!!e9 && !JSON.stringify(e9).includes('"asDamage":true'), 'WX26-CP1-003-E1: ライフクロスのクラッシュに asDamage が付いた');
+});
+
+
+// 🆕2026-12-01（§5.3 `O-553`）＝「対戦相手の**ルリグ**１体を対象とし」はアシストルリグも候補（`includeAssistLrig`）。
+//   旧＝`target:{type:'LRIG'}` の処理がセンタールリグしか見ず、アシストルリグを選べなかった。
+test('O-553: 「ルリグ１体を対象とし」でアシストルリグも選べる（ダウン・アップ・凍結・キーワード）', () => {
+  const lrigs = [...cardMap.values()].filter(c => c.Type === 'ルリグ' && c.CardNum);
+  const assists = [...cardMap.values()].filter(c => c.Type === 'アシストルリグ' && c.CardNum);
+  const center = lrigs[0]!.CardNum;
+  const assist = assists[0]!.CardNum;
+  const exec = (eff: EffectAction, ctx: ExecCtx) =>
+    executeEffect({ effectId: 't', effectType: 'AUTO', action: eff, duration: 'INSTANT', mandatory: true } as CardEffect, ctx);
+  const tgt = (owner: string, inc = true) => ({ type: 'LRIG', owner, count: 1, ...(inc ? { includeAssistLrig: true } : {}) });
+  // ① 相手のセンター＋アシスト＝選ばせる → アシストを選ぶとアシストだけダウン
+  const c1 = mkCtx({}, { lrig: [center], assistL: [assist] });
+  const p1 = exec({ type: 'DOWN', target: tgt('opponent') } as unknown as EffectAction, c1);
+  ok(!p1.done, '🔴センターとアシストがいるのに選ばせない');
+  const cands1 = ((p1.pending as { candidates?: string[] }).candidates ?? []);
+  ok(cands1.includes(assist) && cands1.includes(center), `候補にセンターとアシストの両方が無い: ${cands1}`);
+  const r1 = resumeSelectTarget([assist], p1.pending as never, execCtxFrom(p1, c1));
+  eq(!!r1.otherState.field.assist_lrig_l_down, true, '🔴アシストを選んだのにアシストがダウンしない');
+  eq(!!r1.otherState.field.lrig_down, false, 'センターまでダウンした');
+  // センターを選ぶ＝従来どおりセンターがダウン
+  const r1c = resumeSelectTarget([center], p1.pending as never, execCtxFrom(p1, c1));
+  eq(!!r1c.otherState.field.lrig_down, true, 'センターを選んだのにダウンしない');
+  eq(!!r1c.otherState.field.assist_lrig_l_down, false, 'アシストまでダウンした');
+  // ② アシストがいない＝選ばずにセンター
+  const r2 = exec({ type: 'DOWN', target: tgt('opponent') } as unknown as EffectAction, mkCtx({}, { lrig: [center] }));
+  ok(r2.done && !!r2.otherState.field.lrig_down, 'アシストがいないのにセンターがダウンしない');
+  // ③ 印なし（「センタールリグ１体」）＝従来どおりセンターだけ・選ばない
+  const r3 = exec({ type: 'DOWN', target: tgt('opponent', false) } as unknown as EffectAction, mkCtx({}, { lrig: [center], assistL: [assist] }));
+  ok(r3.done && !!r3.otherState.field.lrig_down && !r3.otherState.field.assist_lrig_l_down, '「センタールリグ」の効果が変わった');
+  // ④ 凍結・アタックできない・アップ（アシストへ）
+  const c4 = mkCtx({}, { lrig: [center], assistL: [assist] });
+  const p4 = exec({ type: 'FREEZE', target: tgt('opponent') } as unknown as EffectAction, c4);
+  eq(!!resumeSelectTarget([assist], p4.pending as never, execCtxFrom(p4, c4)).otherState.field.assist_lrig_l_frozen, true, '🔴アシストが凍結しない');
+  const c5 = mkCtx({}, { lrig: [center], assistL: [assist] });
+  const p5 = exec({ type: 'GRANT_KEYWORD', target: tgt('opponent'), keyword: 'アタックできない', duration: 'UNTIL_END_OF_TURN' } as unknown as EffectAction, c5);
+  const r5 = resumeSelectTarget([assist], p5.pending as never, execCtxFrom(p5, c5));
+  ok((r5.otherState.keyword_grants?.[assist] ?? []).includes('アタックできない'), '🔴アシストに「アタックできない」が付かない');
+  ok(!(r5.otherState.keyword_grants?.[center] ?? []).includes('アタックできない'), 'センターにも付いた');
+  const c6 = mkCtx({ lrig: [center], assistL: [assist] }, {});
+  c6.ownerState.field.assist_lrig_l_down = true;
+  const p6 = exec({ type: 'UP', target: tgt('self') } as unknown as EffectAction, c6);
+  eq(!!resumeSelectTarget([assist], p6.pending as never, execCtxFrom(p6, c6)).ownerState.field.assist_lrig_l_down, false, '🔴アシストがアップしない');
+  // ⑤ live＝原文「ルリグ１体」に印・「センタールリグ１体」には無し・付与能力の中の「このルリグ」にも無し
+  for (const [num, id] of [['WX26-P1-050', 'WX26-P1-050-E2'], ['WX26-P2-052', 'WX26-P2-052-E1'], ['WX24-P1-069', 'WX24-P1-069-BURST'], ['WX24-P3-069', 'WX24-P3-069-E1']]) {
+    const e = findEffectDeep(effectsMap.get(num) ?? [], id);
+    ok(!!e && JSON.stringify(e).includes('"includeAssistLrig":true'), `${id}: live に includeAssistLrig が無い`);
+  }
+  const eC = findEffectDeep(effectsMap.get('WX05-022') ?? [], 'WX05-022-BURST');
+  ok(!!eC && !JSON.stringify(eC).includes('"includeAssistLrig":true'), 'WX05-022-BURST（センタールリグ）に印が付いた');
+  const eD = findEffectDeep(effectsMap.get('WX24-D1-05') ?? [], 'WX24-D1-05-E1');
+  eq((JSON.stringify(eD).match(/"includeAssistLrig":true/g) ?? []).length, 1, 'WX24-D1-05-E1: 付与能力の中の「このルリグ」にまで印が付いた');
 });
 
 

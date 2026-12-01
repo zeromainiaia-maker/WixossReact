@@ -584,7 +584,8 @@ function targetJa(t?: any, unit = 'シグニ', exSelf = false): string {
   // 🆕§5.3 `O-223`（2026-09-04）＝【シード】（`field.signi_seeds`）の対象宣言。
   //   ⚠書かないと逆翻訳が「あなたの**シグニ**1体を対象とする」になり、**原文と別の盤面**を指す嘘になる。
   if (t.type === 'SEED_CARD') u = '【シード】';
-  else if (t.type === 'LRIG') u = 'ルリグ';
+  // 🆕§5.3 `O-553`（2026-12-01）＝`includeAssistLrig`＝原文「〜の**ルリグ**１体」＝センターかアシストから選ぶ。
+  else if (t.type === 'LRIG') u = t.includeAssistLrig ? 'ルリグ（アシストルリグを含む）' : 'ルリグ';
   // 🆕§5.3 `O-455`（2026-09-16）＝`includeAssistLrig`＝原文「対戦相手の**ルリグ**かシグニ」＝アシストルリグも候補。
   else if (t.type === 'CENTER_LRIG_OR_SIGNI') u = t.count === 'ALL' ? 'ルリグとシグニ' : t.includeAssistLrig ? 'ルリグ（アシストルリグを含む）かシグニ' : 'センタールリグかシグニ';
   // 場のキー（§6.4 O-17）。数詞は下の `counter` が `loc` 無し＝「体」になるので、ここで「枚」へ寄せる。

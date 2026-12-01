@@ -25,7 +25,7 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain } from './coinGain';
-import { activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishPreventLoseAbility, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishPreventLoseAbility, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter, matchesLrigStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -5973,6 +5973,88 @@ function lrigLikeFilterOk(lrigNum: string, filter: import('../types/effects').Ta
 }
 
 /**
+ * 🆕§5.3 `O-553`（2026-12-01）＝「〈プレイヤー〉の**ルリグ**１体を対象とし」（センターと書かない）は**アシストルリグも**候補。
+ * 旧＝`target:{type:'LRIG'}` の各処理がセンタールリグ（`field.lrig` の一番上）しか見ず、アシストルリグを選べなかった。
+ * 🔑印は `target.includeAssistLrig`（parser が原文から刻む＝`O-455` と同じ語）。入口（`executeActionInner`）で候補を集め、
+ *   2体以上なら選ばせる。選んだのが**センターなら印を外して従来の経路へ戻す**（センター側の挙動は1バイトも変えない）、
+ *   アシストなら `applyChosenAssistLrig` で当てる。
+ * ⚠扱うのは期間を持たないか「ターン終了時まで／次の相手ターン終了時まで」の形だけ（parser も他の期間には刻まない）。
+ */
+const ASSIST_INCLUSIVE_LRIG_TYPES = new Set(['DOWN', 'UP', 'FREEZE', 'GRANT_KEYWORD', 'GRANT_EFFECT', 'REMOVE_ABILITIES']);
+function assistInclusiveLrigTarget(action: EffectAction): EffectTarget | undefined {
+  if (!ASSIST_INCLUSIVE_LRIG_TYPES.has(action.type)) return undefined;
+  const a = action as unknown as Record<string, unknown> & { target?: EffectTarget };
+  const t = a.target;
+  if (!t || t.type !== 'LRIG' || !t.includeAssistLrig || t.count !== 1) return undefined;
+  if (a.targetsStored || a.targetsLastProcessed || a.targetsTriggerSource || a.fixedCardNums || a.assistLrigOnly) return undefined;
+  return t;
+}
+function withoutAssistInclusion(action: EffectAction): EffectAction {
+  const a = action as unknown as { target: EffectTarget };
+  return { ...action, target: { ...a.target, includeAssistLrig: false } } as EffectAction;
+}
+function execAssistInclusiveLrig(action: EffectAction, t: EffectTarget, ctx: ExecCtx): ExecResult {
+  const owner: Owner = t.owner === 'any' ? 'opponent' : t.owner as Owner;
+  const st = ownerState(owner, ctx);
+  const filter = resolveDynamicFilter(t.filter, ctx.ownerState, ctx.cardMap, ctx.otherState,
+    ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+  const immune = owner === 'opponent' ? ctx.otherEffectImmuneNums : ctx.ownEffectImmuneNums;
+  const cands = lrigZoneTops(st.field)
+    .map((n, idx) => ({ n, idx }))
+    .filter(x => !!x.n && lrigLikeFilterOk(x.n, filter, ctx) && matchesLrigStateFilter(st, x.idx, filter) && !immune?.has(x.n))
+    .map(x => x.n!);
+  if (cands.length === 0) return done(addLog(ctx, '対象にできるルリグがいない'));
+  if (cands.length === 1) return applyChosenAssistLrig(action, cands[0], ctx);
+  return selectOrInteract(cands, 1, false, owner === 'self' ? 'self_field' : 'opp_field', action, undefined, ctx);
+}
+/** 選ばれたルリグ（センターか左右アシスト）へ当てる。センターなら印を外して従来の経路へ。 */
+function applyChosenAssistLrig(action: EffectAction, cardNum: string, ctx: ExecCtx): ExecResult {
+  const t = (action as unknown as { target: EffectTarget }).target;
+  const owner: Owner = t.owner === 'any' ? 'opponent' : t.owner as Owner;
+  const st = ownerState(owner, ctx);
+  if (st.field.lrig.at(-1) === cardNum) return executeActionInner(withoutAssistInclusion(action), ctx);
+  const side = st.field.assist_lrig_l?.at(-1) === cardNum ? 'l' : st.field.assist_lrig_r?.at(-1) === cardNum ? 'r' : null;
+  if (!side) return done(ctx);
+  const name = ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum;
+  const downKey = side === 'l' ? 'assist_lrig_l_down' : 'assist_lrig_r_down';
+  const fin = (c: ExecCtx, log: string): ExecResult => done({ ...addLog(c, log), lastProcessedCards: [cardNum] });
+  switch (action.type) {
+    case 'DOWN':
+      if (st.field[downKey]) return done(ctx);
+      return fin(setOwnerState(owner, { ...st, field: { ...st.field, [downKey]: true } }, ctx), `${name}をダウン`);
+    case 'UP':
+      if (!st.field[downKey]) return done(ctx);
+      return fin(setOwnerState(owner, { ...st, field: { ...st.field, [downKey]: false } }, ctx), `${name}をアップ`);
+    case 'FREEZE':
+      return done({ ...applyFreezeToFieldCard(action as FreezeAction, cardNum, owner, ctx), lastProcessedCards: [cardNum] });
+    case 'GRANT_KEYWORD': {
+      const gk = action as GrantKeywordAction;
+      if (isKeywordAbilityRemoved(cardNum, gk.keyword, st.keyword_abilities_removed)) {
+        return done(addLog(ctx, `【${keywordDisplayLabel(gk.keyword)}】は新たに得られない`));
+      }
+      const key = gk.duration === 'UNTIL_OPP_TURN_END' ? 'keyword_grants_until_opp_turn' : 'keyword_grants';
+      const grants = { ...(st[key] ?? {}) };
+      grants[cardNum] = [...new Set([...(grants[cardNum] ?? []), gk.keyword])];
+      return fin(setOwnerState(owner, { ...st, [key]: grants }, ctx), `${keywordDisplayLabel(gk.keyword)}：${name}`);
+    }
+    case 'GRANT_EFFECT': {
+      const ge = action as GrantEffectAction;
+      if (!ge.effect) return done(ctx);
+      const key = ge.duration === 'UNTIL_OPP_TURN_END' ? 'granted_effects_until_opp_turn' : 'granted_effects';
+      const granted = { ...(st[key] ?? {}) };
+      granted[cardNum] = [...(granted[cardNum] ?? []), ge.effect];
+      return fin(setOwnerState(owner, { ...st, [key]: granted }, ctx), `${name}は能力を得る`);
+    }
+    case 'REMOVE_ABILITIES':
+      return fin(setOwnerState(owner, applyAbilitiesRemoval(action as RemoveAbilitiesAction, st, [cardNum], nextOwnTurnEndSpan(ctx)), ctx),
+        `${name}は能力を失う`);
+    default:
+      return done(ctx);
+  }
+}
+
+
+/**
  * 🆕**「そのアタックの間」だけのキーワード付与の台帳を積む**（§5.3 `O-367`・2026-09-14）。
  *
  * 🔑**実体は `keyword_grants` に置いたまま**＝キーワードの読み手（engine／UI に多数）を1つも増やさない。
@@ -11571,6 +11653,9 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
   if (successUsageEffectId) {
     return executeSuccessUsageMarkedAction(action as SuccessUsageMarkedAction, successUsageEffectId, ctx);
   }
+  // 🆕§5.3 `O-553`＝「ルリグ１体を対象とし」はアシストルリグも候補（`execAssistInclusiveLrig`）。
+  const assistLrigT = assistInclusiveLrigTarget(action);
+  if (assistLrigT) return execAssistInclusiveLrig(action, assistLrigT, ctx);
   switch (action.type) {
     case 'DRAW':                    return execDraw(action as DrawAction, ctx);
     case 'LOOK_AT_DECK_AND_LIFE':   return execLookAtDeckAndLife(action as import('../types/effects').LookAtDeckAndLifeAction, ctx);
@@ -14109,6 +14194,8 @@ function directActionTargetsOther(action: EffectAction, cardNum: string, ctx: Ex
 }
 
 function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx): ExecResult {
+  // 🆕§5.3 `O-553`＝ルリグ（センター／アシスト）を選んだあと。センターなら従来の経路、アシストならそのアシストへ。
+  if (assistInclusiveLrigTarget(action)) return applyChosenAssistLrig(action, cardNum, ctx);
   if (action.type !== 'SEQUENCE' && directActionTargetsOther(action, cardNum, ctx)) {
     return executeAction(action, { ...ctx, lastProcessedCards: [cardNum] });
   }

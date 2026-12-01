@@ -18337,3 +18337,14 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 
 ## O-552 クローズ（2026-12-01・v0.730）
 `LIFE_CRASH{asDamage}`＋`PlayerState.defeated`＋`reduceBattle` の `settleEffectDefeat` で実装（BUGFIXES 先頭）。live 26効果。登録時の「23効果」は分類の誤り（`WX26-CP1-003-E1` は【アサシン】の注釈で、本体はライフクロスのクラッシュ）。
+
+## O-553 クローズ（2026-12-01・v0.731）
+主要6型（`DOWN`/`UP`/`FREEZE`/`GRANT_KEYWORD`/`GRANT_EFFECT`/`REMOVE_ABILITIES`）を `target.includeAssistLrig` で直した（BUGFIXES 先頭）。live 52効果。残り21効果は `O-557`。
+
+## O-557 「ルリグ１体を対象とし」の残り（2026-12-01 登録）
+- 何が無いか＝`O-553` の受け皿（`execAssistInclusiveLrig`）に乗らない形。アシストルリグを選べない。
+  - 対象を先に選ぶ形（8）＝`SPDi43-17/18/19-E2`・`WX24-P3-049-E1`・`WX24-P4-001-E1`・`WX24-P2-047-E1`・`WX25-CP1-004-E1`・`WXDi-P03-036-E1`。`SELECT_TARGET_ONLY{selectTarget:{type:'LRIG'}}` の候補と、`targetsStored` で当てる側（`UP`・`SIGNI_ATTACK_BAN` など）の両方にアシストが要る。
+  - ルリグへの能力付与（6）＝`GRANT_LRIG_ABILITY`（`WXDi-D03/D05/D06-011`・`WXDi-D09-H11`・`WXDi-P06-002`・`WXDi-P07-001`）。
+  - STUB ほか＝`SP38-005-E1`（レベル－１）・`WXDi-D04-011-E1`・`WXDi-P03-074-E2`（ルリグの色）・`WXDi-P05-003-E1`・`WX26-CP1-006-E1`。
+  - WX26 の「ルリグかシグニ／ルリグとシグニ」形（`WX26-P1-002-E1`・`WX26-P1-008-E1`・`WX26-P2-002-E1`）＝`CENTER_LRIG_OR_SIGNI` 側の各処理が `includeAssistLrig` を読むかを確かめる。
+- 測り直し＝`O-553` の golden の照合式（原文「(あなた|対戦相手)の…ルリグ１体を対象とし」で、live に `includeAssistLrig` が無い効果）。
