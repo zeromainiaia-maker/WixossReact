@@ -89214,7 +89214,7 @@ test('2026-12-02 代表絵柄（src/data/artRepresentatives.json）＝本体の�
 
 test('2026-12-02 ディソナのカード一覧（docs/dissona_cards.txt＝ユーザー提供）＝本体は Story=Dissona・絵柄違いはディソナの本体にだけ付く', () => {
   const list = fs.readFileSync('docs/dissona_cards.txt', 'utf8').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-  eq(list.length, 175, 'ディソナの一覧の枚数が変わった');
+  eq(list.length, 185, 'ディソナの一覧の枚数が変わった'); // 175→185（2026-12-02 SPDi34-01〜10 をユーザーが追加指定）
   const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[];
   const vByNum = new Map(vRows.map(r => [r.CardNum, r]));
   const mainByName = new Map<string, CardData[]>();
@@ -89244,7 +89244,7 @@ test('2026-12-02 レベル０のルリグを名前違いの絵柄違いへ統合
   const vName = new Map(vRows.map(r => [r.CardNum, r.CardName]));
   const groups = fs.readFileSync(join(root, 'docs/lv0_lrig_variants.csv'), 'utf-8').replace(/^﻿/, '').split(/\r?\n/).slice(1)
     .map(l => l.split(',').filter(x => cardMap.has(x) || vName.has(x))).filter(g => g.length > 1);
-  eq(groups.length, 53, '組の数が変わった（docs/lv0_lrig_variants.csv を直したら CSV への反映も要る）');
+  eq(groups.length, 52, '組の数が変わった（docs/lv0_lrig_variants.csv を直したら CSV への反映も要る）'); // 53→52（2026-12-02 SPDi34-05 をディソナへ移して《みこみこ☆ぜろ》の組が消えた）
   for (const [body, ...moved] of groups) {
     ok(cardMap.has(body), `🔴本体 ${body} が無い`);
     for (const m of moved) {
