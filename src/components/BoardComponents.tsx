@@ -5,6 +5,8 @@ import type { CardData, PlayerState } from '../types';
 import { getCardNum } from '../engine/effectExecutor';
 import { normalizeAcceSlot } from '../utils/acce';
 import { facedownPeek } from '../screens/battle/facedownPeek';
+import { TokenStrip } from '../screens/deck/TokenStrip';
+import { tokensUsedBy } from '../utils/cardTokens';
 
 // ── テーマカラー ──────────────────────────────────────────────────────
 export const C = {
@@ -92,6 +94,8 @@ export function CardModal({ card, onClose, actions }: { card: CardData; onClose:
       <p style={{ color: C.textFaint, fontSize: 11, margin: '4px 0 0', textAlign: 'center' }}>
         {card.CardNum} / {card.Type}{card.Level ? ` Lv.${card.Level}` : ''} / {card.Color}
       </p>
+      {/* 🆕2026-12-02＝そのカードが使うトークン（押すと大きく出る） */}
+      <div style={{ width: 'min(90vw, 360px)', marginTop: 10 }}><TokenStrip tokens={tokensUsedBy(card)} /></div>
       {actions && actions.length > 0 && (
         <div
           onClick={e => e.stopPropagation()}

@@ -8,6 +8,8 @@ import { CardLayoutControls } from './deck/CardLayoutControls';
 import { useCardLayout } from '../hooks/useCardLayout';
 import { artChoicesOf, buildArtVariantIndex } from '../utils/cardArtVariants';
 import { ArtVariantStrip } from './deck/ArtVariantStrip';
+import { TokenStrip } from './deck/TokenStrip';
+import { tokensUsedBy } from '../utils/cardTokens';
 
 /**
  * 🆕2026-11-30（ユーザー依頼）＝**カード一覧**（メインページの「デッキ編成」と「CPU観戦」の間から開く）。
@@ -38,6 +40,9 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
   const doubleFaced = useMemo(() => buildDoubleFacedIndex(cards, tkCards), [cards, tkCards]);
   const listCards = useMemo(() => withTokenBackFaces(cards, tkCards, doubleFaced), [cards, tkCards, doubleFaced]);
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
+  // 🆕2026-12-02（ユーザー要望）＝右上から**トークン一覧**へ切り替える（両面カードの裏はカード一覧のほうに出ているので除く）。
+  const [showTokens, setShowTokens] = useState(false);
+  const tokenList = useMemo(() => tkCards.filter(t => !doubleFaced.tokenBackNums.has(t.CardNum)), [tkCards, doubleFaced]);
   const artVariantIndex = useMemo(() => buildArtVariantIndex(variantCards), [variantCards]);
 
   const card = expandedCardNum ? cardMap.get(expandedCardNum) : undefined;
@@ -51,15 +56,21 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
     <div data-testid="card-list-screen" style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#000000', color: '#222' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: '1px solid #e0e0e0', backgroundColor: '#ffffff', flexShrink: 0 }}>
         <button onClick={onBack} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #c8bce8', backgroundColor: 'transparent', color: '#555', fontSize: '13px', cursor: 'pointer' }}>← 戻る</button>
-        <h2 style={{ margin: 0, fontSize: '18px', color: '#333' }}>カード一覧</h2>
+        <h2 style={{ margin: 0, fontSize: '18px', color: '#333' }}>{showTokens ? 'トークン一覧' : 'カード一覧'}</h2>
+        <button
+          data-testid="card-list-toggle-tokens"
+          onClick={() => setShowTokens(v => !v)}
+          style={{ marginLeft: 'auto', padding: '6px 12px', borderRadius: '6px', border: '1px solid #7755dd', backgroundColor: showTokens ? '#7755dd' : 'transparent', color: showTokens ? '#fff' : '#7755dd', fontSize: '13px', cursor: 'pointer' }}
+        >{showTokens ? 'カード一覧へ' : 'トークン一覧'}</button>
       </div>
 
       {cards.length === 0
         ? <p style={{ color: '#aaa', textAlign: 'center', padding: '24px' }}>カードデータを読み込み中…</p>
         : (
           <CardSearchPanel
-            listCards={listCards}
-            optionCards={cards}
+            key={showTokens ? 'tokens' : 'cards'}
+            listCards={showTokens ? tokenList : listCards}
+            optionCards={showTokens ? tokenList : cards}
             variantNumIndex={variantNumIndex}
             favorites={favorites}
             onToggleFavorite={onToggleFavorite}
@@ -89,6 +100,7 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
               <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={20} />
             </div>
             <ArtVariantStrip choices={artChoices} selectedNum={artCard?.CardNum ?? card.CardNum} onSelect={setExpandedArtNum} label="絵柄を見る" />
+            <TokenStrip tokens={tokensUsedBy(card)} />
             <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{artCard && artCard.CardNum !== card.CardNum ? `${artCard.CardNum}（本体 ${card.CardNum}）` : card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
             {card.CardClass && <p style={{ fontSize: '11px', color: '#888', textAlign: 'center', margin: 0 }}>{card.CardClass}</p>}
             {otherFaceNum && (

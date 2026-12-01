@@ -23,6 +23,8 @@ import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
 import { buildDoubleFacedIndex, withTokenBackFaces } from '../utils/doubleFaced';
 import { artChoicesOf, artImageUrl, buildArtVariantIndex, defaultArtNum, withArt } from '../utils/cardArtVariants';
 import { ArtVariantStrip } from './deck/ArtVariantStrip';
+import { TokenStrip } from './deck/TokenStrip';
+import { tokensUsedBy } from '../utils/cardTokens';
 
 interface Props {
   deck: Deck;
@@ -794,6 +796,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                 <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={20} />
               </div>
               <ArtVariantStrip choices={artChoices} selectedNum={artNum} onSelect={num => switchVariant(card.CardNum, num)} label="このデッキで使う絵柄" />
+              <TokenStrip tokens={tokensUsedBy(card)} />
               <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{artNum !== card.CardNum ? `${artNum}（本体 ${card.CardNum}）` : card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
               {card.CardClass && <p style={{ fontSize: '11px', color: '#888', textAlign: 'center', margin: 0 }}>{card.CardClass}</p>}
               {/* 🆕2026-11-30＝両面カードは表と裏を切り替えて見られる（`utils/doubleFaced.ts`）。 */}

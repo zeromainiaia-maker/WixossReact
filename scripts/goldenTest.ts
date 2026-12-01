@@ -239,6 +239,7 @@ import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23 } from '../src/utils/
 import { artChoicesOf, buildArtVariantIndex, defaultArtNum, withArt } from '../src/utils/cardArtVariants';
 import artRepresentatives from '../src/data/artRepresentatives.json';
 import { cardImageFileName } from '../src/utils/cardImageUrl';
+import { buildTokenIndex } from '../src/utils/cardTokens';
 import { listAssistGrowCandidates } from '../src/screens/battle/assistGrow';
 import { pickCpuResonaSelection, pickCpuResonaZone } from '../src/screens/battle/cpuSummon';
 import { planRiseSummon } from '../src/screens/battle/riseSummon';
@@ -89241,6 +89242,26 @@ test('2026-12-02 フォルダの表紙＝各自の設定がカードデータか
   ok(cardMap.has('WXK10-120'), 'WXK10-120 がカードデータに無い');
 });
 
+test('2026-12-02 使うトークン（utils/cardTokens.ts）＝原文の名前でトークンを引く・束・表記揺れ・同名のパック・両面の裏', () => {
+  const readRows = (p: string) => Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true })
+    .data.filter(r => r.CardNum) as unknown as CardData[];
+  const packs = cardCsvPaths({ tokens: false }).flatMap(readRows);
+  const tokens = readRows(join(CARD_DATA_DIR, cardDataIndex().tokens));
+  const idx = buildTokenIndex(packs, tokens);
+  const nums = (n: string) => idx.tokensOf(packs.find(c => c.CardNum === n)!).map(t => t.CardNum).join(',');
+  eq(nums('WX25-P1-034'), 'WX25-P1-TK6,WX25-P1-TK1,WX25-P1-TK2,WX25-P1-TK3,WX25-P1-TK4,WX25-P1-TK5', '🔴ヤミノ＝Ⅲ：ヤミノザンシと「ヤミノアーツのクラフト」5種');
+  eq(nums('WX17-005'), 'WXDi-P07-TK01-A', '🔴全角の《サーバント　ＺＥＲＯ》で半角のトークン名を引けない');
+  eq(nums('WXK03-002'), 'WXK03-TK-01B', '🔴「クラフトの《落華流粋》」でトークンを引けない（同名のパックがある）');
+  eq(nums('WX01-001'), '', 'トークンを使わないカードに出る');
+  eq(nums('WXDi-P16-001A'), '', '🔴両面カードの裏面がトークンとして出る');
+  // 全数＝両面の裏6枚以外のトークンは、どれかのカードから引ける
+  const backs = buildDoubleFacedIndex(packs, tokens).tokenBackNums;
+  const used = new Set<string>();
+  for (const c of [...packs, ...tokens]) idx.tokensOf(c).forEach(t => used.add(t.CardNum));
+  const unused = tokens.filter(t => !used.has(t.CardNum) && !backs.has(t.CardNum)).map(t => t.CardNum);
+  eq(unused.join(','), '', '🔴どのカードからも引けないトークンがある（原文の書き方が新しい？）');
+});
+
 test('2026-12-02 カード画像のファイル名（utils/cardImageUrl.ts）＝ImageKit が記号を _ に置き換えて保存するのに合わせる', () => {
   eq(cardImageFileName("WXDi-P14-075P'"), 'WXDi-P14-075P_.webp', '🔴番号に記号がある絵柄違いの画像が 404 になる');
   eq(cardImageFileName('WX01-001'), 'WX01-001.webp', '通常の番号が変わった');
@@ -97428,7 +97449,7 @@ test('2026-11-30 両面カード：裏面をカード一覧へ（_TK の裏面6�
   const src = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
   const panel = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8');
   ok(panel.includes('listCards.filter(') && src.includes('listCards={listCards}'), '🔴カード一覧が裏面を含む listCards を使っていない');
-  ok(fs.readFileSync(join(root, 'src/screens/CardListScreen.tsx'), 'utf8').includes('listCards={listCards}'), '🔴「カード一覧」画面が裏面を含む listCards を使っていない');
+  ok(fs.readFileSync(join(root, 'src/screens/CardListScreen.tsx'), 'utf8').includes('listCards={showTokens ? tokenList : listCards}'), '🔴「カード一覧」画面が裏面を含む listCards を使っていない'); // 2026-12-02＝右上からトークン一覧へ切り替えられる
   ok(/tokenBackNums\.has\(card\.CardNum\) \? 'BACK_FACE'/.test(src), '🔴裏面をデッキに入れられる');
 });
 

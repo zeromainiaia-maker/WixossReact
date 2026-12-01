@@ -20,6 +20,7 @@ import { fetchCardCsvTexts } from './data/cardDataFetch';
 import { shouldGoToStartOnSignIn } from './utils/authNav';
 import { cardImageUrl } from './utils/cardImageUrl';
 import { defaultArtNum, withArt } from './utils/cardArtVariants';
+import { setTokenCatalog } from './utils/cardTokens';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -158,6 +159,7 @@ export default function App() {
         setAllCards([...sheetCards, ...tokenCards]);
         setVariantCards(variants);
         setTkCards(tokenCards);
+        setTokenCatalog(sheetCards, tokenCards); // 🆕2026-12-02＝拡大表示の「使うトークン」（対戦の拡大表示からも引く）
       })
       .catch(e => console.error('カードデータ読み込み失敗:', e));
   }, []);
