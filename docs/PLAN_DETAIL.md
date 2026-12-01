@@ -18299,6 +18299,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 - 着手前に全体の母集団を測る（`npm run census:population -- "ルリグ１体を対象"`）。ハンドラごとに候補の取り方が違うので、受け皿の家族単位で取る。
 
 ## O-555 WX26 監査 round7 の個別項目（2026-12-01 登録）
+🔧**2026-12-01 v0.732 で (a)〜(m) を直した**（BUGFIXES）。残り＝(n)〜(w)。
 台帳＝`scripts/archive/scratchpad/semantic_audit_wx26_round7/triaged.txt`（`O-555` の行）。⚠**主張は監査員（sonnet）のコード読解で、engine で裏取りしたのは一部だけ**＝着手時に受け皿を読んで BUG／FP を確定する。
 - (a) `WX26-P1-004-E1` 敗北防止が発生源（ルリグからのダメージ）を限定せず、1回で消費される
 - (b) `WX26-P2-031-E2` `once` の遅延トリガーが `ON_PLAYER_DAMAGED` の経路で消費されない（`consumeOnceDelayedTriggers` は `ON_REFRESH` からしか呼ばれない＝確認済み）／ダメージ源にアシストルリグも入る
@@ -18348,3 +18349,6 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
   - STUB ほか＝`SP38-005-E1`（レベル－１）・`WXDi-D04-011-E1`・`WXDi-P03-074-E2`（ルリグの色）・`WXDi-P05-003-E1`・`WX26-CP1-006-E1`。
   - WX26 の「ルリグかシグニ／ルリグとシグニ」形（`WX26-P1-002-E1`・`WX26-P1-008-E1`・`WX26-P2-002-E1`）＝`CENTER_LRIG_OR_SIGNI` 側の各処理が `includeAssistLrig` を読むかを確かめる。
 - 測り直し＝`O-553` の golden の照合式（原文「(あなた|対戦相手)の…ルリグ１体を対象とし」で、live に `includeAssistLrig` が無い効果）。
+
+## O-556 クローズ（2026-12-01・v0.732）
+parser の `normalizeStateFormFieldWide` で5効果に `fieldWide`（BUGFIXES 先頭）。

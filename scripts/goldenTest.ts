@@ -40,6 +40,10 @@ import { collectLrigNameAliases, collectCopiedLrigAutoEffects, collectCopiedLrig
 // 🆕§5.3 索引C 第9巡（2026-09-02）＝O-206 / O-177 / O-84 / O-114 / O-186 の消費地点を直接叩く。
 import { trashExileCostSatisfied, trashExileAffordable, canAddTrashExileIndex, keyPlaceCoinCostOf, parseCoinCost } from '../src/screens/battle/costs';
 import { lifeBurstSuppressedByTurnFlag } from '../src/screens/battle/lifeBurstSuppress';
+import { isDefeatPrevented } from '../src/engine/defeatPrevention';
+import { isLrigAttackNegateImmune } from '../src/screens/battle/attackNegation';
+import { consumeDelayedOnceByKey } from '../src/screens/battle/delayedTrigger';
+import { collectEnaAllMulti as collectEnaAllMultiO555 } from '../src/screens/battle/artsUseGate';
 import { consumeLifeBurstDouble } from '../src/screens/battle/turnScopedState';
 import { collectExtraUseTimings } from '../src/screens/battle/artsUseGate';
 import { collectForcedAttackZones } from '../src/screens/battle/signiAttackGate';
@@ -6319,10 +6323,10 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 17→20（§6.4 O-10 続き509）＝`lrig_abilities_disabled`〔手書きクリアが**自分側の2経路だけ**で、
   //   `OPP_LRIG_LOSE_ABILITY` が書く**相手側**は一度も落ちず永続しうる穴だった〕／
   //   `turn_end_return_to_hand`〔新設〕／`attack_phase_level_overrides`〔失効地点が1つも無く永続していた〕。
-  eq(irregular.length, 43, '命名規約外のターン限定フィールド数（🆕 43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
+  eq(irregular.length, 45, '命名規約外のターン限定フィールド数（🆕 45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 113, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 115, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -7291,8 +7295,9 @@ test('§6.4 O-16 live WDK10-009-E2: 動的 delta が単価のまま保存され�
 
     const r = run(innerAbility('SP38-006', 'SP38-006-E1-G'), ctx);
     eq((r.otherState as { keys_abilities_disabled?: boolean }).keys_abilities_disabled, true, '相手のキーが能力を失う');
-    ok((r.otherState.abilities_removed ?? []).includes(a)
-      && (r.otherState.abilities_removed ?? []).includes(b), 'シグニは1体ではなく全体が対象');
+    // ⚠2026-12-01（`O-556`・`R-58`）＝「このターン、〜シグニは能力を失い」は場レベル（`fieldWide`）＝後から出たシグニにも。
+    const lostRA = (n: string) => (r.otherState.abilities_removed ?? []).includes(n) || fieldGrantRemovesAbilities(r.otherState, r.ownerState, n, cardMap);
+    ok(lostRA(a) && lostRA(b), 'シグニは1体ではなく全体が対象');
     eq((r.ownerState as { keys_abilities_disabled?: boolean }).keys_abilities_disabled, undefined, '自分のキーは巻き込まない');
     // ⭐ここが「キーの能力が実際に消える」ことの確認＝フラグを立てただけでは足りない。
     eq(livePower(r.otherState, r.ownerState, a), fieldGrantPrintedPower(a), 'キーの＋1000が消える');
@@ -97675,7 +97680,8 @@ test('O-552: 効果のダメージはライフ0で敗北（defeated）→ reduce
   c3.otherState.prevent_defeat = true;
   const r3 = exec(dmg, c3);
   eq(!!r3.otherState.defeated, false, '敗北無効なのに敗北した');
-  eq(!!r3.otherState.prevent_defeat, false, '敗北無効が消費されない');
+  // ⚠2026-12-01（`O-555`(a)）＝「このターン、敗北しない」は**消費しない**（原文は全部「このターン」）。
+  eq(!!r3.otherState.prevent_defeat, true, '敗北無効が1回で消えた');
   // ④ ダメージでないクラッシュ（asDamage なし）はライフ0でも何も起きない
   const r4 = exec({ type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: true } as unknown as EffectAction, mkCtx({}, { life: 0 }));
   eq(!!r4.otherState.defeated, false, '🔴ライフクロスのクラッシュで敗北した（ダメージではない）');
@@ -97753,6 +97759,113 @@ test('O-553: 「ルリグ１体を対象とし」でアシストルリグも選�
   ok(!!eC && !JSON.stringify(eC).includes('"includeAssistLrig":true'), 'WX05-022-BURST（センタールリグ）に印が付いた');
   const eD = findEffectDeep(effectsMap.get('WX24-D1-05') ?? [], 'WX24-D1-05-E1');
   eq((JSON.stringify(eD).match(/"includeAssistLrig":true/g) ?? []).length, 1, 'WX24-D1-05-E1: 付与能力の中の「このルリグ」にまで印が付いた');
+});
+
+
+// 🆕2026-12-01（§5.3 `O-555` WX26 監査 round7 の個別項目）＝(a)〜(k)・(m) を1本で固定する。
+test('O-555: 敗北しないの範囲／次にの遅延トリガー／同レベル条件／【自】封じ／全エナのマルチエナ／共通色／この能力以外／支払った色／共通色を持たない／次の相手ターンの間', () => {
+  const exec = (eff: EffectAction, ctx: ExecCtx) =>
+    executeEffect({ effectId: 't', effectType: 'AUTO', action: eff, duration: 'INSTANT', mandatory: true } as CardEffect, ctx);
+  const signis = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.CardNum && /^[白赤青緑黒]$/.test(c.Color ?? ''));
+  const byColor = (col: string) => signis.find(c => c.Color === col)!;
+  const lrigs = [...cardMap.values()].filter(c => c.Type === 'ルリグ' && c.CardNum);
+  // (a) 「敗北しない」は消費しない／ルリグからのダメージ限定はシグニには効かない
+  const a1 = exec({ type: 'STUB', id: 'PREVENT_DEFEAT_THIS_TURN', fromLrigDamage: true } as unknown as EffectAction, mkCtx({}, {}));
+  eq(a1.ownerState.prevent_defeat, 'lrig', '(a) ルリグ限定の印にならない');
+  ok(isDefeatPrevented(a1.ownerState, 'lrig') && !isDefeatPrevented(a1.ownerState, 'signi'), '🔴(a) ルリグ限定がシグニのダメージにも効く');
+  const a2 = exec({ type: 'LIFE_CRASH', owner: 'self', count: 1, triggerBurst: true, asDamage: true } as unknown as EffectAction,
+    { ...mkCtx({ life: 0 }, {}), ownerState: { ...mkCtx({ life: 0 }, {}).ownerState, prevent_defeat: true } } as ExecCtx);
+  eq(!!a2.ownerState.defeated, false, '(a) 敗北しないなのに敗北した');
+  eq(a2.ownerState.prevent_defeat, true, '🔴(a) 「このターン敗北しない」が1回で消えた');
+  const a3 = exec({ type: 'STUB', id: 'PREVENT_DEFEAT_UNTIL_NEXT_TURN' } as unknown as EffectAction, mkCtx({}, {}));
+  eq(a3.ownerState.prevent_defeat_until_opp_turn, true, '🔴(a) 「次の対戦相手のターン終了時まで」の予約が無い');
+  // (b) 「次に」の遅延トリガーは解決したら外れる／ダメージ元の限定
+  const dt = { type: 'INSTALL_DELAYED_TRIGGER', duration: 'THIS_TURN', once: true, sourceCardNum: lrigs[0]!.CardNum,
+    trigger: { timing: 'ON_PLAYER_DAMAGED', damageBySourceOrSigni: true }, effect: { type: 'DRAW', owner: 'self', count: 1 } };
+  const w: PlayerState = { ...mkState({}), delayed_triggers: [dt as never] };
+  const tctx = { hostId: 'H', guestId: 'G', activeUserId: 'H', turnPhase: 'ATTACK_SIGNI', effectsMap, cardMap: cardMap as Map<string, CardData>, genId: () => 'tid' } as unknown as TrigCtx;
+  const bySigni = collectPlayerDamagedTriggers(tctx, 'H', w, signis[0]!.CardNum);
+  eq(bySigni.entries.length, 1, '(b) シグニのダメージで発火しない');
+  ok(!!bySigni.entries[0].delayedOnceKey, '🔴(b) 「次に」の印が積まれない');
+  eq(collectPlayerDamagedTriggers(tctx, 'H', w, lrigs[1]!.CardNum).entries.length, 0, '🔴(b) 別のルリグのダメージで発火した');
+  eq((consumeDelayedOnceByKey(w, bySigni.entries[0].delayedOnceKey).delayed_triggers ?? []).length, 0, '🔴(b) 解決しても「次に」が残る');
+  // (c) 「そのシグニと同じレベルの」＝トリガー元と同じレベルのときだけ
+  const lv = (n: number) => signis.find(c => c.Level === String(n))!.CardNum;
+  const cctx = (proc: string, trig: string) => ({ ...mkCtx({}, {}), lastProcessedCards: [proc], triggeringCardNum: trig } as ExecCtx);
+  const condC = { type: 'LAST_PROCESSED_MATCHES', filter: { cardType: 'シグニ', levelEqTrigger: true }, minCount: 1 } as unknown as Condition;
+  ok(evalCondition(condC, cctx(lv(2), lv(2))), '(c) 同じレベルで成立しない');
+  ok(!evalCondition(condC, cctx(lv(2), lv(3))), '🔴(c) 違うレベルでも成立した');
+  // (d) 相手のシグニの【自】封じは相手側（収集が読む側）にも積む
+  const d1 = exec({ type: 'STUB', id: 'BLOCK_OPP_SIGNI_AUTO_THIS_TURN' } as unknown as EffectAction, mkCtx({}, {}));
+  ok((d1.otherState.blocked_actions ?? []).includes('BLOCK_OWN_SIGNI_AUTO'), '🔴(d) 相手側に BLOCK_OWN_SIGNI_AUTO が無い');
+  // (e) このゲームの間、エナのカードは【マルチエナ】
+  const e1 = exec({ type: 'GRANT_KEYWORD', target: { type: 'ENERGY_CARD', owner: 'self', count: 'ALL' }, keyword: 'マルチエナ', duration: 'PERMANENT' } as unknown as EffectAction, mkCtx({}, {}));
+  ok(collectEnaAllMultiO555(e1.ownerState, e1.otherState, true, effectsMap, cardMap as Map<string, CardData>), '🔴(e) 全エナのマルチエナが効かない');
+  // (g) 効果元の色＝印字の各色・「無」は色ではない・効果で得た色も入る
+  const colorless = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Color === '無')!.CardNum;
+  const gF = (src: string, st: PlayerState) => {
+    const c = { ...mkCtx({}, {}), ownerState: st, sourceCardNum: src } as ExecCtx;
+    return exec({ type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1, filter: { colorMatchesSourceCard: true } } } as unknown as EffectAction,
+      { ...c, ownerState: { ...st, hand: [byColor('白').CardNum, colorless] } });
+  };
+  const g1 = gF(colorless, mkState({}));
+  ok(g1.done && g1.ownerState.hand.length === 2, '🔴(g) 無色の効果元で「無」を色として比べた');
+  const g2 = gF(colorless, { ...mkState({}), signi_extra_colors_this_turn: { [colorless]: ['白'] } } as PlayerState);
+  ok(!g2.done || g2.ownerState.hand.length === 1, '🔴(g) 効果で得た色が共通色に入らない');
+  // (h) 「この能力以外の能力を失う」＝解決中の能力は残る
+  const h1 = exec({ type: 'REMOVE_ABILITIES', target: { type: 'LRIG', owner: 'self', count: 1 }, until: 'UNTIL_END_OF_TURN', alsoCenterLrig: true, exceptThisAbility: true } as unknown as EffectAction,
+    { ...mkCtx({ lrig: [lrigs[0]!.CardNum] }, {}), sourceEffectId: 'X-E1' } as ExecCtx);
+  eq(JSON.stringify(h1.ownerState.lrig_abilities_disabled_except), '["X-E1"]', '🔴(h) 「この能力」が例外に残らない');
+  // (i) 支払ったエナの色の種類数
+  const iC = (cols: string[]) => evalCondition({ type: 'COST_ENERGY_TRASHED_COLOR_COUNT', operator: 'gte', value: 3 } as Condition,
+    { ...mkCtx({}, {}), ownerState: { ...mkState({}), last_cost_energy_trash_colors: cols } } as ExecCtx);
+  ok(iC(['白', '赤', '青']) && !iC(['白', '白', '赤']), '🔴(i) 色の種類数で判定しない');
+  // (k) それぞれ共通する色を持たない
+  const kC = (cards: string[]) => evalCondition({ type: 'LAST_PROCESSED_MATCHES', filter: {}, operator: 'gte', value: 2, noSharedColor: true } as unknown as Condition,
+    { ...mkCtx({}, {}), lastProcessedCards: cards } as ExecCtx);
+  ok(kC([byColor('白').CardNum, byColor('赤').CardNum]), '(k) 色の違う2枚で成立しない');
+  ok(!kC([byColor('白').CardNum, signis.filter(c => c.Color === '白')[1]!.CardNum]), '🔴(k) 同じ色の2枚でも成立した');
+  // (m) 次の対戦相手のターンの間＝このターンは効かず、ターン終了で有効になる
+  const m1 = exec({ type: 'ZONE_MOVE_IMMUNITY', owner: 'self', zones: ['hand'], turns: 1, destinations: ['trash'], startsNextTurn: true } as unknown as EffectAction, mkCtx({}, {}));
+  eq((m1.ownerState.opp_move_immunity ?? []).length, 0, '🔴(m) 使ったこのターンから効いている');
+  const m2 = clearTurnEndScopedState(m1.ownerState);
+  eq((m2.opp_move_immunity ?? []).length, 1, '🔴(m) 次のターンに効かない');
+  eq((clearTurnEndScopedState(m2).opp_move_immunity ?? []).length, 0, '(m) 次の次のターンまで残った');
+  // (l) 「次にこのルリグがアタックしたとき、無効にならず」＝予約かこのアタックの印のどちらかでセンターだけ
+  const lr = lrigs[0]!.CardNum;
+  ok(isLrigAttackNegateImmune({ ...mkState({ lrig: [lr] }), lrig_attack_negate_immune_attack: true } as PlayerState, lr), '(l) このアタックの印で無効にならない、が効かない');
+  ok(!isLrigAttackNegateImmune(mkState({ lrig: [lr] }), lr), '🔴(l) 印が無いのに無効にならない');
+  // live の印
+  const has = (num: string, id: string, needle: string) => JSON.stringify(findEffectDeep(effectsMap.get(num) ?? [], id) ?? {}).includes(needle);
+  ok(has('WX26-P1-004', 'WX26-P1-004-E1', '"fromLrigDamage":true'), 'WX26-P1-004-E1: fromLrigDamage が live に無い');
+  ok(has('WX26-P2-031', 'WX26-P2-031-E2', '"damageBySourceOrSigni":true'), 'WX26-P2-031-E2: damageBySourceOrSigni が live に無い');
+  ok(has('WX26-P2-063', 'WX26-P2-063-E1', 'COST_ENERGY_TRASHED_COLOR_COUNT'), 'WX26-P2-063-E1: 色の種類数の条件が live に無い');
+  ok(has('WX26-P2-046', 'WX26-P2-046-E1', '"noSharedColor":true') && !has('WX26-P2-046', 'WX26-P2-046-E1', 'sharedColor":"none'), 'WX26-P2-046-E1: 選び方の制約が残っている');
+  ok(has('WX26-P1-083', 'WX26-P1-083-E1', '"bySourceAttack":true'), 'WX26-P1-083-E1: bySourceAttack が live に無い');
+  ok(has('WX26-P1-014', 'WX26-P1-014-E2', '"startsNextTurn":true'), 'WX26-P1-014-E2: startsNextTurn が live に無い');
+});
+
+
+// 🆕2026-12-01（§5.3 `O-556`・RULES.md `R-58`）＝「**このターン、**〜シグニは【X】を得る／能力を失う」も後から場に出たシグニに及ぶ。
+//   「手札と場とエナゾーンとトラッシュにある」（`allZones`）は場の外のカードの印を残したまま、場は場レベルで持つ。
+test('O-556: 「このターン、〜シグニは」の付与・能力喪失は後から場に出たシグニにも（allZones は場の外の印も残す）', () => {
+  const exec = (eff: EffectAction, ctx: ExecCtx) =>
+    executeEffect({ effectId: 't', effectType: 'AUTO', action: eff, duration: 'INSTANT', mandatory: true } as CardEffect, ctx);
+  const signis = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.CardNum);
+  const inHand = signis[0]!.CardNum;
+  const later = signis[1]!.CardNum;
+  const c1 = mkCtx({}, {});
+  c1.otherState.hand = [inHand];
+  const r1 = exec({ type: 'REMOVE_ABILITIES', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', allZones: true, filter: { cardType: 'シグニ' } }, until: 'UNTIL_END_OF_TURN', fieldWide: true } as unknown as EffectAction, c1);
+  ok((r1.otherState.abilities_removed ?? []).includes(inHand), '🔴手札のシグニに印が付かない（allZones が飛ばされた）');
+  const placed = { ...r1.otherState, field: { ...r1.otherState.field, signi: [[later], null, null] } } as PlayerState;
+  ok(fieldGrantRemovesAbilities(placed, r1.ownerState, later, cardMap), '🔴後から場に出たシグニが能力を失っていない');
+  // live＝「このターン、〜シグニは」の形に fieldWide・「ターン終了時まで、すべての」形には無い
+  const has = (num: string, id: string) => JSON.stringify(findEffectDeep(effectsMap.get(num) ?? [], id) ?? {}).includes('"fieldWide":true');
+  for (const [num, id] of [['WD15-002', 'WD15-002-E1'], ['WXDi-P06-009', 'WXDi-P06-009-E2'], ['WX24-P4-013', 'WX24-P4-013-E3'], ['SPDi47-01', 'SPDi47-01-E2'], ['SP38-006', 'SP38-006-E1']]) {
+    ok(has(num, id), `${id}: live に fieldWide が無い`);
+  }
+  ok(!has('WX05-001', 'WX05-001-E2') && !has('WX07-009', 'WX07-009-E2'), '「ターン終了時まで、すべての」形に fieldWide が付いた');
 });
 
 

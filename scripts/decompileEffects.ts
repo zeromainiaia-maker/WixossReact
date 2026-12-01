@@ -1515,6 +1515,8 @@ function condJa(c?: any): string {
         ? `この方法で${c.verbJa ?? '処理された'}カードが共通するクラスを持たない`
         : `この方法で共通するクラスを持つカード${numJa(value)}枚を${c.verbJa ?? '処理した'}`;
       if (c.shareLevel) return `この方法で共通するレベルを持つシグニが${numJa(value)}枚以上処理された`;
+      // 🆕§5.3 `O-555`(k)＝「それぞれ共通する色を持たないカードN枚」。
+      if (c.noSharedColor) return `この方法でそれぞれ共通する色を持たないカード${numJa(value)}枚が処理された`;
       if (c.levelLteCenterLrig) return `この方法であなたのセンタールリグのレベル以下のシグニが${c.verbJa ?? '処理された'}`;
       if (c.verbJa === '公開された' && value === 1 && op === 'gte' && c.filter?.cardType === 'シグニ') {
         const revealedNoun = c.filter.hasCrossIcon ? '《クロスアイコン》を持つシグニ'
@@ -1609,6 +1611,9 @@ function condJa(c?: any): string {
     //   ⚠色を落とすと5つの分岐が同じ文になり、**どの色でどれが起きるか**が原文照合から消える。
     case 'COST_ENERGY_TRASHED_COLOR':
       return `これの使用コストとして追加で${c.color}のカードがトラッシュに置かれていた`;
+    // 🆕§5.3 `O-555`(i)＝「この方法で支払われたエナに含まれる色が合計N種類以上」。
+    case 'COST_ENERGY_TRASHED_COLOR_COUNT':
+      return `この方法で支払われたエナに含まれる色が合計${c.value}種類${c.operator === 'gte' ? '以上' : c.operator === 'lte' ? '以下' : ''}ある`;
     // 🆕§5.5（2026-09-12）＝`条件:` の生英語 ID 露出 9種/17箇所を日本語化した。
     //   🔴**engine 側はどれも実装済み**（`execUtils.evalCondition` / `effectEngine.checkActiveCondition`）＝
     //   ここは**逆翻訳の表示だけ**の穴だが、原文照合が主軸の検査なので生 ID が出ると照合が効かない。
@@ -2497,7 +2502,7 @@ function actionJa(a?: Action, effectType?: string): string {
       }
       // 🆕2026-11-27（`O-548`・`WX26-P2-031-E2`）＝「このターン、次に（アタックによって）対戦相手がダメージを受けたとき、…」。
       if (a.trigger?.timing === 'ON_PLAYER_DAMAGED') {
-        return `このターン、${a.once ? '次に' : ''}（アタックによって）対戦相手がダメージを受けたとき、${actionJa(a.effect)}`;
+        return `このターン、${a.once ? '次に' : ''}${a.trigger.damageBySourceOrSigni ? 'このルリグかあなたのシグニによって' : '（アタックによって）'}対戦相手がダメージを受けたとき、${actionJa(a.effect)}`;
       }
       // 🆕§5.3 `O-543`＝「次の対戦相手のアタックフェイズの間、…」（`onOpponentTurn`＝相手ターンのフェイズ境界で発火）。
       if (a.trigger?.onOpponentTurn && a.trigger.timing === 'ON_ATTACK_PHASE_START') {
@@ -2650,7 +2655,8 @@ function actionJa(a?: Action, effectType?: string): string {
         //   `alsoCenterLrig` で表した効果が、逆翻訳では過剰実行に見えていた**
         //   （`WX26-CP1-028-E2` / `WX24-D1-05-E1`）＝**逆翻訳は原文照合の主計器なので嘘をつかせない。**
         if (a.target?.type === 'LRIG') {
-          return `${ownerJa(a.target?.owner)}センタールリグは能力を失い、新たに得られない${durRA}`;
+          // 🆕§5.3 `O-553`／`O-555`(h)＝アシストも選べる／「この能力以外の」。
+          return `${ownerJa(a.target?.owner)}${a.target?.includeAssistLrig ? 'ルリグ（アシストルリグを含む）1体' : 'センタールリグ'}は${a.exceptThisAbility ? 'この能力以外の' : ''}能力を失い、新たに得られない${durRA}`;
         }
         return `${ownerJa(a.target?.owner)}センタールリグとすべての${filterJa(a.target?.filter)}シグニは能力を失い、新たに得られない${durRA}`;
       }
@@ -3523,7 +3529,8 @@ function actionJa(a?: Action, effectType?: string): string {
       // 🆕§5.3 `O-485`（2026-09-16）＝ルリグデッキ・ルリグトラッシュ。落とすと生のキー名が逆翻訳に出る。
       const ZONE_JA: Record<string, string> = { hand: '手札', energy: 'エナゾーン', deck: 'デッキ', trash: 'トラッシュ', life: 'ライフクロス', lrig_deck: 'ルリグデッキ', lrig_trash: 'ルリグトラッシュ' };
       const zonesJa = a.zones.map((z: string) => ZONE_JA[z] ?? z).join('と');
-      const periodJa = a.turns >= 2 ? 'このターンと次のターンの間、' : 'このターン、';
+      // 🆕§5.3 `O-555`(m)＝`startsNextTurn`＝「次の対戦相手のターンの間」（このターンは含まない）。
+      const periodJa = a.startsNextTurn ? '次の対戦相手のターンの間、' : a.turns >= 2 ? 'このターンと次のターンの間、' : 'このターン、';
       const DEST_JA: Record<string, string> = { trash: 'トラッシュ', deck: 'デッキ', hand: '手札', energy: 'エナゾーン', field: '場', exile: 'ゲーム外' };
       const destJa = a.destinations?.length ? `${a.destinations.map((d: string) => DEST_JA[d] ?? d).join('と')}に` : '他の領域に';
       const phaseJa = a.exceptPhases?.includes('GROW') ? 'グロウフェイズ以外で、' : '';
@@ -4843,6 +4850,8 @@ function actionJa(a?: Action, effectType?: string): string {
         PREVENT_LOW_LEVEL_LRIG_DAMAGE: `あなたは対戦相手のレベル${a.value ?? '?'}以下のルリグによってダメージを受けない`,
         PREVENT_DAMAGE_AND_LIFE_MOVE_BY_OPP: '対戦相手の効果によって、あなたはダメージを受けず、あなたのライフクロスは他の領域に移動しない',
       };
+      // 🆕§5.3 `O-555`(a)＝`fromLrigDamage`＝「対戦相手のルリグからのダメージによって」だけ。
+      if (preventDmgMap[a.id] && a.fromLrigDamage) return preventDmgMap[a.id].replace('あなたはゲームに敗北しない', 'あなたは対戦相手のルリグからのダメージによってゲームに敗北しない');
       if (preventDmgMap[a.id]) return preventDmgMap[a.id];
       // 保護系STUB（対戦相手の効果によって〜されない・engine実装済み）の原文意味文。条件/duration は周辺の activeCondition 側で描画。
       if (a.id === 'PREVENT_NON_FIELD_MOVE_BY_OPP' || a.id === 'PREVENT_ZONE_MOVE_BY_OPP') {
@@ -6206,7 +6215,7 @@ function actionJa(a?: Action, effectType?: string): string {
         // 🆕§5.3 `O-522`（2026-09-16）＝`nextCrashOnly` は「**次にクラッシュされる1枚だけ**」。
         //   🔴旧は回数を書いておらず、**ターン継続と1回だけの区別が逆翻訳から消えていた**。
         SUPPRESS_LIFE_BURST_ON_CARD: a.nextCrashOnly
-          ? '次にクラッシュされるカード1枚のライフバーストは発動しない'
+          ? `次に${a.bySourceAttack ? 'このシグニのアタックによって' : ''}クラッシュされるカード1枚のライフバーストは発動しない`
           : 'そのカードのライフバーストは発動しない',
         // 🆕§5.3 `O-348`（2026-09-13）＝クラス限定は payload（`sideAttackEmptyZoneAsFront.cardClass`）が持つ。
         //   🔴旧は「＜英知＞」を焼き込んでおり、engine が payload から読むクラスとズレても逆翻訳が緑だった。

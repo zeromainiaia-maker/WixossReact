@@ -1067,7 +1067,9 @@ export function parseSentencePart3(t: string): EffectAction | null {
 
   // ---- このターンゲームに敗北しない ----
   if (t.match(/このターン.*ゲームに敗北しない/)) {
-    return { type: 'STUB', id: 'PREVENT_DEFEAT_THIS_TURN' } as StubAction;
+    // 🆕§5.3 `O-555`(a)＝「対戦相手の**ルリグからのダメージによって**」だけ（シグニのダメージ・他の効果では敗北する）。
+    return { type: 'STUB', id: 'PREVENT_DEFEAT_THIS_TURN',
+      ...(/ルリグからのダメージによって/.test(t) ? { fromLrigDamage: true } : {}) } as StubAction;
   }
 
   // ---- ダウンしたシグニのパワーと同じだけこのシグニのパワーをプラス ----

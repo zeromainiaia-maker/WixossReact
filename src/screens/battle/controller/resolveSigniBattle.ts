@@ -1,6 +1,7 @@
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝シグニアタックのバトル解決（`resolvePendingSigniBattleFor`・1,588行）を
 //   `BattleScreen` から**逐語で移設**し、材料と I/O を `PerformCtx` で注入にした（人間・CPU 共用）。
 // ⚠可否の判定はここに書かない。⚠`loading` の確認は画面のラッパ。
+import { isDefeatPrevented } from '../../../engine/defeatPrevention';
 import { liveEffectsOf } from '../../../engine/triggerCollect';
 import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
@@ -988,9 +989,8 @@ export async function resolvePendingSigniBattleFor(
               newOpState = afterCrash;
             } else if (!crashed) {
               if (isSLancer) {
-              if (newOpState.prevent_defeat) {
+              if (isDefeatPrevented(newOpState, 'signi')) {
                 appendBattleLogs([`Sランサー：ライフなし → 敗北無効`]);
-                newOpState = { ...newOpState, prevent_defeat: undefined };
               } else {
                 // Sランサー：ライフなし → ダメージ → 相手の敗北
                 appendBattleLogs([`Sランサー：ライフなし → ダメージ → 相手の敗北`]);
@@ -1258,9 +1258,8 @@ export async function resolvePendingSigniBattleFor(
           appendBattleLogs([`${myCardName}がアタック：ダメージ無効`]);
           newOpState = afterFirst;
         } else if (!firstCrashed) {
-          if (newOpState.prevent_defeat) {
+          if (isDefeatPrevented(newOpState, 'signi')) {
             appendBattleLogs([`${myCardName}がアタック：ライフなし → 敗北無効`]);
-            newOpState = { ...newOpState, prevent_defeat: undefined };
           } else {
             // ライフなし → 相手の敗北
             appendBattleLogs([`${myCardName}がアタック：相手のライフなし → 相手の敗北`]);

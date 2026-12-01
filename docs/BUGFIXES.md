@@ -1,5 +1,25 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-01（v0.732）`O-555` WX26 監査 round7 の個別項目 (a)〜(m) と `O-556`（「このターン、〜シグニは」の残り）を直す
+
+- **`O-556`**（`R-58` の残り）＝「**このターン、**〈…〉シグニは【X】を得る／能力を失う」も解決時点のシグニだけに付いていた。parser の最後の pass（`normalizeStateFormFieldWide`）が `fieldWide` を刻む（入れ子の付与能力の中も見る）。live 5効果＝`WD15-002-E1`・`WXDi-P06-009-E2`（同型で新たに見つかった）・`SP38-006-E1-G`・`SPDi47-01-E2`・`WX24-P4-013-E3`。🔴「手札と場とエナゾーンとトラッシュにある」（`allZones`）は場レベル grant を積んだあと**通常経路へ続ける**＝早く return すると場の外のカードの印が付かない（初版で踏んだ）。続けるときは `state` を取り直す（取り直さないと積んだ grant が上書きで消える）。golden `§6.4 O-16(b) E2E SP38-006` の「全体が対象」は場レベル grant でも成立とした。
+
+engine の受け皿を読んで BUG と確定したものだけ直した（(n)〜(w) は次の巡）。
+- (a) 「このターン、敗北しない」＝**最初の1回で印を消していた**（原文は全部「このターン」）。判定を `engine/defeatPrevention.ts` の1本に寄せて消費をやめ、「**ルリグからのダメージによって**」（`fromLrigDamage`＝`WX26-P1-004`・`WX25-P3-049`）はシグニのダメージに効かないようにした。「次の対戦相手のターン終了時まで」（`WXEX2-08`）はターン終了で消えていた＝`prevent_defeat_until_opp_turn` を足した。
+- (b) 「**次に**〜したとき」（`once`）の遅延トリガーを消すのはリフレッシュとバトルバニッシュだけだった＝ダメージ時・アタック時などは何度でも発火。積むときに `delayedOnceKey` を付け、解決の入口（`resolveStackStep`）で1つ外す。`WX26-P2-031`「このルリグかあなたのシグニによって」＝ダメージ元（`crash_source_card_num`）で絞る（ルリグアタックのダメージ元はアタックしたルリグにした＝旧は常にセンター）。
+- (c) 条件 `LAST_PROCESSED_MATCHES` の `levelEqTrigger`（「そのシグニと同じレベルの」）が解決されず**どのレベルでも成立**（`WX26-P2-027`）。
+- (d) 「対戦相手のシグニの【自】能力は発動しない」が宣言者側の `BLOCK_OPP_SIGNI_AUTO` だけ＝収集（48箇所）が読むのはシグニの持ち主側の `BLOCK_OWN_SIGNI_AUTO`＝**ほとんど止まっていなかった**（`WX26-P1-030`・`WX26-P1-006`・`BLOCK_OPP_AUTO_ABILITY_EXTENDED`）。⚠「アタックフェイズの間」はターン終了まで残る近似（アタックフェイズ終了時に解く口が無い）。
+- (e) 「このゲームの間、エナゾーンにあるカードは【マルチエナ】を得る」（`WX26-P2-047`）＝付与先の候補がシグニだけで**何も付かなかった**。プレイヤーの印 `game_energy_all_multi_ena` を `collectEnaAllMulti`（UI・アーツ・CPU の共通入口）が読む。
+- (f) 「それが能力を持たない場合」のような**場の状態**を問う条件が、支払いを挟むと支払ったエナを見て**常に不成立**（`WX26-P1-054`②）＝`freezeStoredTargets` が条件にも宣言対象（`fixedCardNums`）を焼く。
+- (g) 「このシグニと共通する色を持つ」（`colorMatchesSourceCard`）＝無色の効果元で「無」を色として比べ、多色は1色扱い、効果で得た色（「宣言した色を得る」）を見なかった（`WX26-P2-113`）＝`sourceColorsForFilter` に一本化（反対側 `colorNotMatchesSource` も同じ関数）。
+- (h) 「このルリグは**この能力以外の**能力を失う」（`WX26-P2-001`《ターン２回》）＝自分の能力ごと失って2回目が誘発しなかった＝`exceptThisAbility`→`lrig_abilities_disabled_except`。
+- (i) 「この方法で支払われたエナに含まれる色が合計３種類以上ある場合」（`WX26-P2-063`・PARTIAL）＝条件 `COST_ENERGY_TRASHED_COLOR_COUNT` を新設し、任意コストのエナ支払い（`resumeOptionalCost`）も払った色を記録するようにした。
+- (j) 「次に**このシグニのアタックによって**クラッシュされた場合、ライフバーストは発動しない」（`WX26-P1-083`）＝クラッシュ元を見ず、別のクラッシュで印も消費されていた＝`suppress_life_burst_once_source`。
+- (k) 「それぞれ共通する色を持たないカード２枚を手札に加えた場合、バニッシュ」（`WX26-P2-046`）＝**選び方の制約**になっていた（色の重なる2枚を選べない）＝条件 `LAST_PROCESSED_MATCHES{noSharedColor}` へ移した。
+- (l) 「このターン、**次に**このルリグがアタックしたとき、そのアタックは対戦相手の効果によって無効にならず」（`WX26-P1-022-E2`）＝ターン中の全アタックが無効にならず、「N回目のアタックを無効にする」（`NEGATE_NTH_ATTACK`）は耐性を見ていなかった。宣言時に予約をこのアタックの印（`lrig_attack_negate_immune_attack`）へ移し（`moveLrigAttackNegateImmuneToAttack`＝funnel 経由）、N回目の無効化も見る。
+- (m) 「**次の対戦相手のターンの間**、手札は〜移動しない」（`WX26-P1-014`・`WXDi-P16-002`）＝使ったこのターンにも効いていた＝`ZONE_MOVE_IMMUNITY.startsNextTurn`（予約 `opp_move_immunity_next_turn` をターン終了で有効へ）。🔴parser を直した初版で**同じ文のダメージ無効の期間**（`turns` から決めていた）まで変わり、`WXDi-P16-002` を採用した時点で `NEXT_TURN`→`UNTIL_OPP_TURN_END` に化けた＝`nextOppTurnOnly` でも `NEXT_TURN` を出すよう直して作り直した（採用前に live の差分を読むこと）。
+- **検証**＝golden `O-555:`（(a)〜(k)・(m) と live の印）＝`execUtils`／`execStubPart1`／`execStubPart3` を外すと FAIL を確認。`npm run gates` 全緑（golden 4614）。`src/screens/` を触った＝`selfplay:inv` 2シード×124戦すべて決着・所見0／実機 `verifyFullMatch cpu` PASS（9ターン/227手。1回目は編集中に走らせてセットアップで止まった＝編集を止めて回し直して PASS）。
+
 ## 2026-12-01（v0.731）`O-553`＝「〜のルリグ１体を対象とし」でアシストルリグを選べなかった
 
 - **真因**＝`target:{type:'LRIG'}` の各処理（ダウン・アップ・凍結・キーワード付与・能力付与・能力喪失）が**センタールリグ（`field.lrig` の一番上）だけ**を見ていた。原文が「センタールリグ」と書かない「ルリグ」はアシストルリグも含む。

@@ -99,6 +99,8 @@ export function collectEnaAllMulti(
   my: PlayerState, op: PlayerState, isMyTurn: boolean,
   effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
 ): boolean {
+  // 🆕§5.3 `O-555`(e)＝「このゲームの間、エナゾーンにあるカードは【マルチエナ】を得る」（効果で得たプレイヤーの印）。
+  if (my.game_energy_all_multi_ena) return true;
   const hasAllMultiEffect = (cardNum: string) =>
     (effectsMap.get(cardNum) ?? []).some(e =>
       e.effectType === 'CONTINUOUS' &&

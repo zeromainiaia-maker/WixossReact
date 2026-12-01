@@ -34,6 +34,8 @@ export function makeTrigCtx(p: {
     effectivePowers: p.effectivePowers, genId: generateUUID,
     suppressedSigniTriggerNums: collectSuppressedSigniTriggerNums(bs.host_state, bs.guest_state),
     abilityRemovedNums: collectAbilityRemovedNums(bs.host_state, bs.guest_state),
+    // 🆕§5.3 `O-555`(h)＝「この能力以外の能力を失う」の「この能力」。
+    abilityRemovedExceptIds: new Set([...(bs.host_state?.lrig_abilities_disabled_except ?? []), ...(bs.guest_state?.lrig_abilities_disabled_except ?? [])]),
   };
 }
 

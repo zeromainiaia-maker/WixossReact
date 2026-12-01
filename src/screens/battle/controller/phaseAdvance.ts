@@ -306,7 +306,8 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
         power0_banish_to_trash_opp_only: undefined, // 同・対戦相手限定版（whenPowerZero）をクリア
         double_power_minus_sources: undefined, // パワーマイナス2倍の発生源をクリア（本体フラグは funnel）
         no_grow: undefined,                   // グロウ禁止フラグをリセット
-        suppress_life_burst: undefined,       // ライフバースト抑制フラグをリセット
+        suppress_life_burst: undefined,       // ライフバースト抑制フラグをリセット
+        suppress_life_burst_once_source: undefined, // 同・クラッシュ元の限定（§5.3 `O-555`(j)）
         prevent_lrig_damage: undefined,       // ルリグダメージ無効フラグをリセット
         prevent_defeat: undefined,            // 敗北無効フラグをリセット
         // 宣言数字のリセットは clearTurnEndScopedState のレジストリへ集約（§6.4 O-10 続き512）。

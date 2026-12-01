@@ -5,6 +5,7 @@ export function clearUntilOppTurnEffects(state: PlayerState): PlayerState {
   return {
     ...state,
     keyword_grants_until_opp_turn: undefined,
+    prevent_defeat_until_opp_turn: undefined, // §5.3 `O-555`(a)（次の対戦相手のターン終了時まで敗北しない）
     granted_effects_until_opp_turn: undefined,
     power_mods_until_opp_turn: undefined,
     lrig_granted_auto_effects_until_opp_turn: undefined,

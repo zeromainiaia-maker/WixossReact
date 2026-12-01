@@ -487,7 +487,12 @@ export type Condition =
    * 🔴**記録が無ければ false（fail-closed）**＝この効果は分岐が5つあるので、
    *   true へ倒すと**5つ全部が無条件に走る**（この項目を登録した理由そのもの）。
    */
-  | { type: 'COST_ENERGY_TRASHED_COLOR'; color: string }
+  | { type: 'COST_ENERGY_TRASHED_COLOR'; color: string }
+  /**
+   * 🆕§5.3 `O-555`(i)（2026-12-01）＝「この方法で**支払われたエナに含まれる色が合計N種類以上**ある場合」（`WX26-P2-063-E1`）。
+   * 読み元は `last_cost_energy_trash_colors`（任意コストのエナ支払い＝`resumeOptionalCost` も記録する）。記録が無ければ0種類。
+   */
+  | { type: 'COST_ENERGY_TRASHED_COLOR_COUNT'; operator: CompareOp; value: number }
   // このターンに**対戦相手の効果によって** owner の手札／エナゾーンからトラッシュへ移動した累計枚数
   // （hand_trashed_by_opp_this_turn / energy_trashed_by_opp_this_turn）。WXDi-P02-005 の「代わりに」ゲート。
   | { type: 'HAND_TRASHED_BY_OPP'; owner: Owner; operator: CompareOp; value: number }
@@ -832,7 +837,7 @@ export type Condition =
   | { type: 'LAST_PROCESSED_HAS_TYPE'; cardType: string }   // lastProcessedCards のいずれかが指定Type（'スペル'等）の場合（G164「この方法でトラッシュしたカードの中にスペルがある場合」）
   | { type: 'LAST_PROCESSED_LEVEL_EQ_FRONT_SIGNI' }         // 直前に処理したカードと、効果元シグニの正面（相手2-zi）のシグニの表記レベルが同じ（WXEX1-65）
   | { type: 'LAST_PROCESSED_SHARE_COLOR' }                   // lastProcessedCards 全てに共通する色が1つ以上ある場合（「それらがそれぞれ共通する色を持つ場合」。WDK10-008）
-  | { type: 'LAST_PROCESSED_MATCHES'; filter: TargetFilter; minCount?: number; operator?: CompareOp; value?: number; distinctName?: boolean; requiredCardNames?: string[]; requiredDistinctColors?: (string | string[])[]; shareClass?: boolean; shareLevel?: boolean; levelLteCenterLrig?: Owner; verbJa?: string }  // lastProcessedCards の filter 一致数。requiredDistinctColors は各色スロット（配列ならOR候補）を互いに異なるカードへ割り当てる（多色1枚による二重充足を禁止）。
+  | { type: 'LAST_PROCESSED_MATCHES'; filter: TargetFilter; /** 🆕§5.3 `O-555`(f)＝支払いを挟む前に焼いた宣言対象（あれば `lastProcessedCards` の代わりに見る）。 */ fixedCardNums?: string[]; /** 🆕§5.3 `O-555`(k)＝一致したカードどうしが共通する色を持たない。 */ noSharedColor?: boolean; minCount?: number; operator?: CompareOp; value?: number; distinctName?: boolean; requiredCardNames?: string[]; requiredDistinctColors?: (string | string[])[]; shareClass?: boolean; shareLevel?: boolean; levelLteCenterLrig?: Owner; verbJa?: string }  // lastProcessedCards の filter 一致数。requiredDistinctColors は各色スロット（配列ならOR候補）を互いに異なるカードへ割り当てる（多色1枚による二重充足を禁止）。
   | { type: 'LAST_LOOK_TRASHED_MATCHES'; filter: TargetFilter; minCount?: number } // 直前の LOOK_AND_REORDER で実際にトラッシュへ置いたカード
   | { type: 'LAST_PROCESSED_ALL_MATCH'; filter: TargetFilter };  // lastProcessedCards が **すべて** filter 一致（空集合は false）（「この方法でトラッシュに置かれたカードがすべて黒の場合」WXK09-097／「すべてのカードがレベル１のシグニの場合」WXDi-P05-042）
 
@@ -875,7 +880,7 @@ export const CONDITION_TYPES: Record<Condition['type'], true> = {
   COINS_PAID_THIS_TURN: true, NO_COIN_GAINED_THIS_GAME: true, HAND_TRASHED_BY_OPP: true, ENERGY_TRASHED_BY_OPP: true,
   SIGNI_LEFT_BY_OPP_EFFECT: true,
   SIGNI_DOWNED_COUNT_THIS_TURN: true, OPP_SIGNI_BANISHED_COUNT_THIS_TURN: true, APPEARANCE_COST_SAME_NAME: true,
-  PAID_COLORS_INCLUDE_ALL: true, COST_ENERGY_TRASHED_COLOR: true,
+  PAID_COLORS_INCLUDE_ALL: true, COST_ENERGY_TRASHED_COLOR: true, COST_ENERGY_TRASHED_COLOR_COUNT: true,
   ARTS_USED_THIS_TURN: true, NO_OTHER_ARTS_USED_THIS_TURN: true, SPELL_USED_THIS_TURN: true,
   ARTS_USED_COUNT_NE_DECLARED: true,
   THIS_CARD_UPPED_FROM_DOWN_THIS_TURN: true, OPP_CARDS_MOVED_TO_DECK_THIS_TURN: true,
@@ -3243,6 +3248,12 @@ export interface InstallDelayedTriggerAction {
      * （設置と発火で ExecCtx が別物なので `targetsStored` のままでは発火時に引けない）。
      */
     attackerFixedCardNums?: string[];
+    /**
+     * 🆕§5.3 `O-555`(b)（2026-12-01）＝`ON_PLAYER_DAMAGED` の「**このルリグかあなたのシグニによって**対戦相手がダメージを受けたとき」
+     * （`WX26-P2-031-E2`）＝ダメージ元（`crash_source_card_num`）が設置したルリグ自身かシグニのときだけ発火する
+     * （アシストルリグのアタックでは発火しない）。
+     */
+    damageBySourceOrSigni?: boolean;
     /** 設置時に `storedTargetCards`（無ければ `lastProcessedCards`）を `attackerFixedCardNums` へ焼き込む。 */
     attackerFixedFromStored?: boolean;
     /**
@@ -4066,6 +4077,8 @@ export interface RemoveAbilitiesAction {
    *   `lrig_abilities_disabled_next_turn` へ予約する（`abilities_removed_next_turn` と同じ2スロット式）。
    */
   alsoCenterLrig?: boolean;
+  /** 🆕§5.3 `O-555`(h)＝「このルリグは**この能力以外の**能力を失う」＝解決中の能力（`sourceEffectId`）だけは残す。 */
+  exceptThisAbility?: boolean;
   until: EffectDuration;
   /**
    * 「〜は**効果によって得ている能力**を失う」（§5.3 `O-130`・live 2効果＝`WXK11-019-E2`／`SPK01-13` 選択肢⑤）。
@@ -4253,6 +4266,8 @@ export interface ZoneMoveImmunityAction {
    * 効果による**ライフクロスのクラッシュ**は素通しする。省略＝クラッシュも止める。
    */
   excludeCrash?: true;
+  /** 🆕§5.3 `O-555`(m)＝「**次の対戦相手のターンの間**」＝このターンは効かず、次のターンから `turns` ターン（予約＝`opp_move_immunity_next_turn`）。 */
+  startsNextTurn?: true;
 }
 
 /**
@@ -5323,6 +5338,8 @@ export interface SoulOpSpec {
 }
 
 export interface StubAction {
+  /** 🆕§5.3 `O-555`(a)＝`PREVENT_DEFEAT_*` を「対戦相手の**ルリグからのダメージによって**」だけに限る（`engine/defeatPrevention.ts`）。 */
+  fromLrigDamage?: boolean;
   /** 🆕2026-10-21＝`PLACE_LRIG_FROM_DECK_ON_TOP` の置けるルリグのタイプ（「ルリグデッキから＜イオナ＞１枚をこのルリグの上に置く」の＜イオナ＞）。 */
   placeLrigClass?: string;
   /** 🆕`OPP_SIGNI_TO_DECK_AND_SHUFFLE` で「対戦相手の**すべての**シグニ」（選ばせない・2026-10-03 `WX26-P1-051-E1`）。 */
@@ -5348,6 +5365,8 @@ export interface StubAction {
    *   `WX25-P3-032-E2`「このターン、**次にアタックによって**〜」（置換と抑止の**両方**が1回だけ）。
    */
   nextCrashOnly?: boolean;
+  /** 🆕§5.3 `O-555`(j)＝「次に**このシグニのアタックによって**クラッシュされた場合」＝クラッシュ元を効果元に限る（`WX26-P1-083-E1`）。 */
+  bySourceAttack?: boolean;
   /**
    * `STRIP_OPP_ENA_MULTI_ENA` の追加範囲。剥奪自体は id が宣言し、`effectImmunity` は
    * `WXK11-020` 型の「そのエナは対戦相手の効果を受けない」まで含む場合だけ立てる。

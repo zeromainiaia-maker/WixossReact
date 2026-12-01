@@ -2110,7 +2110,9 @@ export function execStubPart1(
   //   ⚠既定（未指定）は従来どおりターン継続＝「このターン、〜は発動しない」の文型は変えない。
   if (stub.id === 'SUPPRESS_LIFE_BURST_ON_CRASH' || stub.id === 'SUPPRESS_LIFE_BURST_ON_CARD') {
     const onceOnly = stub.nextCrashOnly === true;
-    const newOther: PlayerState = { ...ctx.otherState, suppress_life_burst: onceOnly ? 'once' : true };
+    // 🆕§5.3 `O-555`(j)＝「このシグニのアタックによって」＝クラッシュ元を効果元に限る。
+    const srcOnly = onceOnly && stub.bySourceAttack && ctx.sourceCardNum ? { suppress_life_burst_once_source: ctx.sourceCardNum } : {};
+    const newOther: PlayerState = { ...ctx.otherState, suppress_life_burst: onceOnly ? 'once' : true, ...srcOnly };
     return done(addLog({ ...ctx, otherState: newOther },
       onceOnly
         ? '次にクラッシュされる対戦相手のライフクロス1枚のライフバーストは発動しない'
@@ -2122,9 +2124,17 @@ export function execStubPart1(
     return done(addLog({ ...ctx, ownerState: newOwner }, 'このターン自分へのルリグダメージを無効'));
   }
   // 敗北無効フラグ
+  // 🆕§5.3 `O-555`(a)＝`fromLrigDamage`＝「対戦相手のルリグからのダメージによって」だけ／
+  //   `UNTIL_NEXT_TURN`＝「次の対戦相手のターン終了時まで」（旧＝ターン終了時に消えて相手のターンに効かなかった）。
   if (stub.id === 'PREVENT_DEFEAT_THIS_TURN' || stub.id === 'PREVENT_DEFEAT_UNTIL_NEXT_TURN' || stub.id === 'PREVENT_DEFEAT') {
-    const newOwner = { ...ctx.ownerState, prevent_defeat: true };
-    return done(addLog({ ...ctx, ownerState: newOwner }, 'このターン敗北無効'));
+    const scopePD: true | 'lrig' = (stub as { fromLrigDamage?: boolean }).fromLrigDamage ? 'lrig' : true;
+    const newOwner = {
+      ...ctx.ownerState,
+      prevent_defeat: ctx.ownerState.prevent_defeat === true ? true : scopePD,
+      ...(stub.id === 'PREVENT_DEFEAT_UNTIL_NEXT_TURN' ? { prevent_defeat_until_opp_turn: scopePD } : {}),
+    };
+    return done(addLog({ ...ctx, ownerState: newOwner },
+      `${stub.id === 'PREVENT_DEFEAT_UNTIL_NEXT_TURN' ? '次の対戦相手のターン終了時まで' : 'このターン'}${scopePD === 'lrig' ? '、ルリグからのダメージによって' : ''}敗北しない`));
   }
   // INTERNAL_TRASH_TO_LIFE: 自トラッシュの末尾カードをライフクロスへ追加（近似：相手選択なし）
   // INTERNAL_PICK_TO_HAND: 公開中のカード（stub.value）をデッキ/トラッシュ/エナから手札へ（handOrField の手札分岐）。

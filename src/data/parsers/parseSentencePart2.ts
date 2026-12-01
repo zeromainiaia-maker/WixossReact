@@ -2344,7 +2344,11 @@ export function parseSentencePart2(t: string): EffectAction | null {
         const exceptPhases: import('../../types').TurnPhase[] | undefined =
           /グロウフェイズ以外/.test(t) ? ['GROW'] : undefined;
         // 「このターンと次のターンの間」「次の対戦相手のターン（終了時まで）」＝2ターン。
-        const turns = /このターンと次のターンの間|次の対戦相手のターン/.test(t) ? 2
+        // 🆕§5.3 `O-555`(m)（2026-12-01）＝「**次の対戦相手のターンの間**」は次のターンだけ（使ったこのターンは含まない）。
+        //   旧＝「次の対戦相手のターン」を一律2ターンにしていた（「〜終了時まで」＝このターン＋次のターン、とは別）。
+        const nextOppTurnOnly = /次の対戦相手のターンの間/.test(t);
+        const turns = nextOppTurnOnly ? 1
+          : /このターンと次のターンの間|次の対戦相手のターン/.test(t) ? 2
           : /このターン/.test(t) ? 1 : 0;
         if (turns > 0) {
           const immunity = {
@@ -2353,6 +2357,7 @@ export function parseSentencePart2(t: string): EffectAction | null {
             ...(exceptPhases ? { exceptPhases } : {}),
             // 「クラッシュ以外の対戦相手の効果によって」＝効果によるクラッシュは素通しする。
             ...(/クラッシュ以外の対戦相手の効果/.test(t) ? { excludeCrash: true as const } : {}),
+            ...(nextOppTurnOnly ? { startsNextTurn: true as const } : {}),
           } as ZoneMoveImmunityAction;
           // ⚠🔴同じ文に「あなたは対戦相手のルリグによってダメージを受けず、」が並ぶ形
           //   （`WXEX2-06-E3`／`WXDi-P16-002-E1`）＝**片方だけ拾うと残りが無言で落ちる**。
@@ -2361,7 +2366,7 @@ export function parseSentencePart2(t: string): EffectAction | null {
             return {
               type: 'SEQUENCE',
               steps: [
-                { type: 'PREVENT_DAMAGE', owner: 'self', until: turns >= 2 ? 'NEXT_TURN' : 'UNTIL_END_OF_TURN', scope: 'LRIG' } as PreventDamageAction,
+                { type: 'PREVENT_DAMAGE', owner: 'self', until: (turns >= 2 || nextOppTurnOnly) ? 'NEXT_TURN' : 'UNTIL_END_OF_TURN', scope: 'LRIG' } as PreventDamageAction,
                 immunity,
               ],
             } as SequenceAction;

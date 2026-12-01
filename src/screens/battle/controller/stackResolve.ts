@@ -1,3 +1,4 @@
+import { consumeDelayedOnceByKey } from '../delayedTrigger';
 import { findSigniAutoPayGate, isSigniAutoAbility, wrapSigniAutoPayGate } from '../../../engine/blockAction';
 import { collectForcedTargets } from '../../../engine/effectEngine';
 import { type ExecCtx, applyRefreshOnDone, executeEffect, getCardNum } from '../../../engine/effectExecutor';
@@ -123,7 +124,8 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
   const { entry, newStack: shiftedStack } = shiftQueue(stack);
   if (!entry) return { entryId: null, action: { type: 'SET_STACK', stack: null }, logs };
   const ownerIsHost = entry.playerId === bs.host_id;
-  const ownerState  = ownerIsHost ? bs.host_state : bs.guest_state;
+  // 🆕§5.3 `O-555`(b)＝「次に〜したとき」の遅延トリガーはここで外す（解決した＝1回使った）。
+  const ownerState  = consumeDelayedOnceByKey(ownerIsHost ? bs.host_state : bs.guest_state, entry.delayedOnceKey);
   const otherState  = ownerIsHost ? bs.guest_state : bs.host_state;
   const isOwnerTurn = bs.active_user_id === entry.playerId;
   // ON_ABILITY_ACTIVATED（§6.3 J-1「他能力の発動監視」）＝**ここが「能力が発動した」瞬間**。

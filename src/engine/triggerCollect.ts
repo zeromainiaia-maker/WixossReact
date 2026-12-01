@@ -97,6 +97,8 @@ export interface TrigCtx {
    * ＝【自】は1つも誘発しない（印刷・付与とも）。作るのは `collectAbilityRemovedNums`。
    */
   abilityRemovedNums?: ReadonlySet<string>;
+  /** 🆕§5.3 `O-555`(h)＝能力を失っていても残す効果（「この能力以外の能力を失う」の「この能力」）。 */
+  abilityRemovedExceptIds?: ReadonlySet<string>;
   genId: () => string;
 }
 
@@ -157,10 +159,14 @@ const effsOf = (ctx: TrigCtx, n: string): CardEffect[] => {
   //   自己対戦で見つけた形＝《インフィニット・フォース》（WX24-P2-001）で得た「アタックしたとき、このシグニをアップし、能力を失う」が
   //   失った後もアタックのたびに誘発し、同じシグニが1ターンに12回アタックした（無限ループ）。
   const removed = ctx.abilityRemovedNums;
-  if (removed && (removed.has(n) || removed.has(base))) return [];
   const effects = (Map.prototype.get.call(ctx.effectsMap, n) as CardEffect[] | undefined)
     ?? (Map.prototype.get.call(ctx.effectsMap, base) as CardEffect[] | undefined)
     ?? [];
+  // 🆕§5.3 `O-555`(h)＝「この能力以外の能力を失う」の「この能力」だけは残す（`lrig_abilities_disabled_except`）。
+  if (removed && (removed.has(n) || removed.has(base))) {
+    const keep = ctx.abilityRemovedExceptIds;
+    return keep?.size ? effects.filter(e => keep.has(e.effectId)) : [];
+  }
   const suppressed = ctx.suppressedSigniTriggerNums;
   if (!suppressed?.has(n) && !suppressed?.has(base)) return effects;
   const type = ctx.cardMap.get(base)?.Type ?? '';
@@ -319,6 +325,7 @@ export function collectSigniAttackDelayedTriggers(
         action: dt.effect, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
       },
       triggeringCardNum: attackerCardNum,
+      ...(dt.once ? { delayedOnceKey: delayedOnceKeyOf(dt) } : {}),
     });
   }
   return entries;
@@ -362,6 +369,7 @@ export function collectAttackerSelfDelayedTriggers(
         action: dt.effect, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
       },
       triggeringCardNum: attackerCardNum,
+      ...(dt.once ? { delayedOnceKey: delayedOnceKeyOf(dt) } : {}),
     });
   }
   return entries;
@@ -1066,9 +1074,13 @@ export function attackingLrigPrintedEffects(
   if ((attackerState.abilities_removed ?? []).includes(attackingLrigNum)) return [];
   // 🆕2026-10-24（第579）＝センタールリグの能力喪失（`lrig_abilities_disabled`）と《ターン1回／2回》も見る（シグニ側 `collectAttackerSelfTriggers` と同じ）。
   //   消費した id は呼び出し側が `attackerSelfUsedIds` で `actions_done` へ書く。
-  if (attackerState.lrig_abilities_disabled && attackerState.field.lrig.at(-1) === attackingLrigNum) return [];
+  const lrigLost = !!attackerState.lrig_abilities_disabled && attackerState.field.lrig.at(-1) === attackingLrigNum;
+  // 🆕§5.3 `O-555`(h)＝「この能力以外の能力を失う」なら「この能力」だけは残る（`WX26-P2-001`《ターン２回》の2回目）。
+  const keepAL = new Set(attackerState.lrig_abilities_disabled_except ?? []);
+  if (lrigLost && keepAL.size === 0) return [];
   const usedNowAL: string[] = [];
   return effsOf(ctx, attackingLrigNum)
+    .filter(e => !lrigLost || keepAL.has(e.effectId))
     // 🔴`any_opp` は防御側の能力＝アタックしたルリグ自身では拾わない（シグニ側 `collectAttackerSelfTriggers` と同じ規約・2026-10-01）。
     .filter(e => e.effectType === 'AUTO' && e.timing?.includes('ON_ATTACK_LRIG') && e.triggerScope !== 'any_opp')
     .filter(e => {
@@ -1362,16 +1374,23 @@ export function collectDeckTrashSelfTriggers(
  *   呼ぶ形にする（`timing` を渡すだけ）。
  * ⚠`triggerFilter` は**イベントの発生源カード**に当てる（渡されない地点では素通り＝filter を書かない）。
  */
+/** 🆕§5.3 `O-555`(b)＝「次に〜したとき」（`once`）の遅延トリガーを、解決時に外すための鍵（timing＋効果の中身）。 */
+export function delayedOnceKeyOf(dt: { trigger?: { timing?: string }; effect?: unknown }): string {
+  return JSON.stringify([dt.trigger?.timing, dt.effect]);
+}
+
 export function collectGenericDelayedTriggers(
   ctx: TrigCtx,
   holderId: string,
   holderState: PlayerState,
   timing: string,
   triggeringCardNums: string[] = [],
+  accept?: (dt: NonNullable<PlayerState['delayed_triggers']>[number]) => boolean,
 ): StackEntry[] {
   const entries: StackEntry[] = [];
   for (const dt of holderState.delayed_triggers ?? []) {
     if (dt.trigger?.timing !== timing) continue;
+    if (accept && !accept(dt)) continue;
     if (dt.trigger.triggerFilter) {
       const hit = triggeringCardNums.some(cn => matchesFilter(ctx.cardMap.get(getCardNum(cn)), dt.trigger.triggerFilter));
       if (!hit) continue;
@@ -1384,6 +1403,7 @@ export function collectGenericDelayedTriggers(
         action: dt.effect, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
       },
       ...(triggeringCardNums[0] ? { triggeringCardNum: triggeringCardNums[0] } : {}),
+      ...(dt.once ? { delayedOnceKey: delayedOnceKeyOf(dt) } : {}),
     });
   }
   return entries;
@@ -4496,12 +4516,19 @@ export function collectOppLifeBurstActivatedTriggers(
  * ②盤面の【自】watcher。⚠**呼び出し側は `damaged_just` を読んだら必ず消す**。
  */
 export function collectPlayerDamagedTriggers(
-  ctx: TrigCtx, watcherId: string, watcherState: PlayerState,
+  ctx: TrigCtx, watcherId: string, watcherState: PlayerState, damageSourceCardNum?: string | null,
 ): { entries: StackEntry[]; usedLimitIds: string[] } {
   const entries: StackEntry[] = [];
   const usedLimitIds: string[] = [];
   const limitOk = mkLimitOk(watcherState.actions_done, usedLimitIds);
-  entries.push(...collectGenericDelayedTriggers(ctx, watcherId, watcherState, 'ON_PLAYER_DAMAGED'));
+  // 🆕§5.3 `O-555`(b)＝「このルリグかあなたのシグニによって」＝ダメージ元が設置したルリグ自身かシグニのときだけ。
+  const bySourceOrSigni = (dt: NonNullable<PlayerState['delayed_triggers']>[number]) => {
+    if (!dt.trigger?.damageBySourceOrSigni) return true;
+    if (!damageSourceCardNum) return false;
+    if (dt.sourceCardNum && getCardNum(damageSourceCardNum) === getCardNum(dt.sourceCardNum)) return true;
+    return ctx.cardMap.get(getCardNum(damageSourceCardNum))?.Type === 'シグニ';
+  };
+  entries.push(...collectGenericDelayedTriggers(ctx, watcherId, watcherState, 'ON_PLAYER_DAMAGED', [], bySourceOrSigni));
   const sources = [
     ...fieldSigniStacks(watcherState).map(s => s?.at(-1)),
     watcherState.field.lrig.at(-1),

@@ -1,3 +1,4 @@
+import { moveLrigAttackNegateImmuneToAttack } from '../turnScopedState';
 import { collectCopiedLrigAutoEffects, collectLrigGrantedEffects, collectOppLrigAttackExtraCost } from '../../../engine/effectEngine';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { attackingLrigPrintedEffects, collectAllyLrigAttackTriggers as pureCollectAllyLrigAttackTriggers, collectLrigAttackDefenderTriggers as pureCollectLrigAttackDefenderTriggers } from '../../../engine/triggerCollect';
@@ -146,7 +147,7 @@ export const performLrigAttack = async (p: {
       ctx.io.appendLogs([`ルリグアタック解除コスト（シグニ${lrigCostLA.fieldTrash}体）トラッシュ：${paid.trashedSigniNums.map(n=>ctx.cardMap.get(n)?.CardName??n).join('、')}`]);
     }
     ctx.io.appendLogs([`${lrigName}がアタック`]);
-    const attackedMyState: PlayerState = {
+    let attackedMyState: PlayerState = {
       ...myAfterFieldTrash, energy: myEnergyAfterAttack,
       ...(lrigAttackPaidEnergy.length > 0 ? { trash: [...myAfterFieldTrash.trash, ...lrigAttackPaidEnergy] } : {}),
       ...(isCenterAttack ? { lrig_has_attacked: true } : {}),
@@ -155,9 +156,16 @@ export const performLrigAttack = async (p: {
         ? { lrig_attack_count_this_turn: (my.lrig_attack_count_this_turn ?? 0) + 1 } : {}),
       field: markLrigSlotDown(myAfterFieldTrash, slot),
     };
+    // 🆕§5.3 `O-555`(l)＝「次にこのルリグがアタックしたとき、そのアタックは無効にならず」＝予約をこのアタックの印へ移す
+    //   （次の宣言で上書き＝1回だけ）。旧＝ターン中ずっと無効にならなかった。
+    if (isCenterAttack) attackedMyState = moveLrigAttackNegateImmuneToAttack(attackedMyState);
+    const immuneThisLrigAttack = isCenterAttack && !!my.lrig_attack_negate_immune_this_turn;
     // NEGATE_NTH_ATTACK は「アタックしたとき」に無効化するため、追加コスト支払い・ダウン・攻撃済み化は行う。
     // ただし pending_lrig_attack を立てず、ON_ATTACK_LRIG収集とガード/ダメージ応答へは進めない。
-    const lrigNegation = consumeNthAttackNegation(op, 'lrig');
+    // 🆕§5.3 `O-555`(l)＝無効にならないアタックには「N回目のアタックを無効にする」も効かない（旧＝耐性を見ていなかった）。
+    const lrigNegation = immuneThisLrigAttack
+      ? { negated: false, defender: op, remaining: op.negate_opp_attacks?.remaining ?? 0 }
+      : consumeNthAttackNegation(op, 'lrig');
     if (lrigNegation.negated) {
       const defenderKey: 'host_state' | 'guest_state' = myKey === 'host_state' ? 'guest_state' : 'host_state';
       ctx.io.appendLogs([`${lrigName}のアタックは無効化された（残り${lrigNegation.remaining}回）`]);

@@ -70,7 +70,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   // 対象単位のパワーマイナス2倍化も、付与されたターンだけ有効。
   // 感染状態のシグニだけのパワーマイナス2倍化（§5.3 `O-543`）も、付与されたターンだけ有効。
   // ルリグのアタックが対戦相手の効果で無効にならない（§5.3 `O-543`）も、付与されたターンだけ有効。
-  lrig_attack_negate_immune_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'lrig attack negation immunity granted for the current turn' },
+  lrig_attack_negate_immune_this_turn: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'lrig attack negation immunity granted for the current turn' },
   // 「ターン終了時まで、このルリグはこの能力を失う」（§5.3 `O-543`）も、そのターンだけ。
   effects_lost_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'single abilities lost until end of turn' },
   // 「ターン終了時まで、【ガード】する際…代わりにこの能力を失ってもよい」（§5.3 `O-543`・`WX26-P1-002`）。
@@ -289,6 +289,8 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   //   しかも手書きは**自分側の turn-end 経路だけ**で、`OPP_LRIG_LOSE_ABILITY` が書き込むのは**相手側**＝
   //   相手ターンを跨いだ経路では**ゲーム終了までルリグが能力を失ったまま**になりうる。
   lrig_abilities_disabled: { boundaries: ['turn-end'], reset: undefined, reason: 'lrig ability loss for the current turn; both players expire at the boundary' },
+  lrig_attack_negate_immune_attack: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'O-555(l): negate immunity for the current lrig attack only; next declaration overwrites it' },
+  lrig_abilities_disabled_except: { boundaries: ['turn-end'], reset: undefined, reason: 'O-555(h): the ability kept by "lose abilities other than this one"; expires with lrig_abilities_disabled' },
   // キーの能力喪失（§6.4 O-16(b)）も「このターン」限定。⚠登録前は BattleScreen の turn-end 4経路のうち
   //   2経路でしか手書きクリアされておらず、普通にターンを終えるとキー能力が**永久に**戻らなかった。
   keys_abilities_disabled: { boundaries: ['turn-end'], reset: undefined, reason: 'all-keys ability loss for the current turn' },
@@ -520,6 +522,7 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     double_power_minus_sources: undefined,
     no_grow: undefined,
     suppress_life_burst: undefined,
+    suppress_life_burst_once_source: undefined,
     prevent_lrig_damage: undefined,
     prevent_defeat: undefined,
     declared_number: undefined,
@@ -638,7 +641,13 @@ export function clearTurnEndScopedState(state: PlayerState): PlayerState {
     //   **どこでもクリアされておらず永続していた**（§6.4 O-3 続き487 で発見）。
     signi_deploy_bans: advanceSigniDeployBans(state.signi_deploy_bans),
     // ⚠**移動不可の期間つき予約もここでしか減らない**（旧 `prevent_opp_trash_from` は永続していた）。
-    opp_move_immunity: advanceOppMoveImmunity(state.opp_move_immunity),
+    // 🆕§5.3 `O-555`(m)＝「次の対戦相手のターンの間」の予約をここで有効へ移す（減算の後に足す＝次のターンいっぱい効く）。
+    opp_move_immunity: (() => {
+      const kept = advanceOppMoveImmunity(state.opp_move_immunity) ?? [];
+      const merged = [...kept, ...(state.opp_move_immunity_next_turn ?? [])];
+      return merged.length ? merged : undefined;
+    })(),
+    opp_move_immunity_next_turn: undefined,
     // ⚠**期間つきで得たルリグタイプもここでしか減らない**（§6.4 O-3 続き498＝上2つと同じ規約）。
     lrig_gained_types_timed: advanceGainedLrigTypes(state.lrig_gained_types_timed),
     // ⚠アタック禁止も**期間つきの分だけ**持ち越す（§6.4 O-4 続き499）。
@@ -865,6 +874,17 @@ export function closeSpellCheckZone(state: PlayerState): PlayerState {
  *   読み書きは `screens/battle/lifeCrashReplace.ts`（再エクスポート）と clearTurnEndScopedState だけ。
  * ⚠問い合わせ中の印（`pending_life_crash_replace`）も一緒に落とす＝決定が出た時点で問いは終わっている。
  */
+/**
+ * 🆕§5.3 `O-555`(l)＝「次にこのルリグがアタックしたとき、無効にならず」の予約を、センタールリグのアタック宣言で
+ * **このアタックの印**（`lrig_attack_negate_immune_attack`）へ移す。予約が無ければこのアタックの印を外す（前のアタックの分）。
+ */
+export function moveLrigAttackNegateImmuneToAttack(state: PlayerState): PlayerState {
+  if (!state.lrig_attack_negate_immune_this_turn) {
+    return state.lrig_attack_negate_immune_attack ? consumeField(state, 'lrig_attack_negate_immune_attack') : state;
+  }
+  return { ...consumeField(state, 'lrig_attack_negate_immune_this_turn'), lrig_attack_negate_immune_attack: true };
+}
+
 export function consumeLifeCrashReplaceDecision(state: PlayerState): PlayerState {
   if (state.life_crash_replace_choice === undefined && state.pending_life_crash_replace === undefined) return state;
   return { ...consumeField(state, 'life_crash_replace_choice'), pending_life_crash_replace: undefined };

@@ -2933,6 +2933,11 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
     //   ⚠記録が無ければ false（fail-closed）＝5分岐が全部走るのを止めるためのゲート。
     case 'COST_ENERGY_TRASHED_COLOR':
       return (ctx.ownerState.last_cost_energy_trash_colors ?? []).includes(cond.color);
+    // 🆕§5.3 `O-555`(i)＝支払ったエナの色の種類数（無色は数えない）。
+    case 'COST_ENERGY_TRASHED_COLOR_COUNT': {
+      const kinds = new Set((ctx.ownerState.last_cost_energy_trash_colors ?? []).filter(c => '白赤青緑黒'.includes(c))).size;
+      return cmp(kinds, cond.operator, cond.value);
+    }
     case 'PAID_COLORS_INCLUDE_ALL': {
       const need = cond.colors;
       const sets = (ctx.ownerState.last_paid_energy_colors ?? []).map(cs => cs.filter(c => need.includes(c)));
@@ -3970,7 +3975,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
     case 'LAST_PROCESSED_MATCHES': {
       // 直前に処理/公開/選択したカード(lastProcessedCards)のフィルタ付き件数・種類数・集合条件。
       // 旧 minCount は gte のまま互換維持し、operator/value で eq/lte 等も表す。
-      const procM = ctx.lastProcessedCards ?? [];
+      const procM = cond.fixedCardNums ?? ctx.lastProcessedCards ?? [];
       const centerLevel = cond.levelLteCenterLrig
         ? (() => {
             const lrig = st(cond.levelLteCenterLrig!).field.lrig.at(-1);
@@ -4004,9 +4009,18 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
         // noAbilities は CardData 単体ではなく場の `abilities_removed` も見るため、静的判定から外す。
         // ZONE_STATE_KEYS が findFieldZoneState を起動し、唯一の判定 hasNoAbility へ渡す。
         // ⚠`nameEqDeclaredName` も同じ理由で `matchesFilter` へ渡さない（上で解決済み）。
+        // 🆕§5.3 `O-555`(c)（2026-12-01）＝`levelEqTrigger`（「そのシグニと同じレベルの」＝トリガー元と同じレベル）も
+        //   `matchesFilter` が読まない動的キー＝旧は無視されて**どのレベルでも成立**していた（`WX26-P2-027-E2`）。
+        //   トリガー元が無ければ不成立（fail-closed）。
+        if (cond.filter?.levelEqTrigger) {
+          const trig = ctx.triggeringCardNum ? ctx.cardMap.get(getCardNum(ctx.triggeringCardNum)) : undefined;
+          const trigLevel = parseInt(trig?.Level ?? '', 10);
+          const cardLevelT = parseInt(card?.Level ?? '', 10);
+          if (!Number.isFinite(trigLevel) || !Number.isFinite(cardLevelT) || trigLevel !== cardLevelT) return false;
+        }
         const cardFilter = (cond.filter?.noAbilities !== undefined
-          || cond.filter?.nameEqDeclaredName || cond.filter?.levelEqDeclaredNumber)
-          ? { ...cond.filter, noAbilities: undefined, nameEqDeclaredName: undefined, levelEqDeclaredNumber: undefined }
+          || cond.filter?.nameEqDeclaredName || cond.filter?.levelEqDeclaredNumber || cond.filter?.levelEqTrigger)
+          ? { ...cond.filter, noAbilities: undefined, nameEqDeclaredName: undefined, levelEqDeclaredNumber: undefined, levelEqTrigger: undefined }
           : cond.filter;
         if (!matchesFilter(card, cardFilter)) return false;
         if (cond.levelLteCenterLrig) {
@@ -4044,6 +4058,17 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
           return false;
         };
         if (!assign(0, new Set<string>())) return false;
+      }
+      // 🆕§5.3 `O-555`(k)（2026-12-01）＝「この方法で**それぞれ共通する色を持たない**カードN枚を〜した場合」（`WX26-P2-046-E1`）。
+      //   どの2枚も共通の色を持たないこと（無色は色を持たない＝どれとも共通しない）。満たさなければ不成立。
+      if (cond.noSharedColor) {
+        const colorsOf = (cn: string) => new Set([...(ctx.cardMap.get(getCardNum(cn))?.Color ?? '')].filter(c => '白赤青緑黒'.includes(c)));
+        for (let i = 0; i < matchedCards.length; i++) {
+          const ci = colorsOf(matchedCards[i]);
+          for (let j = i + 1; j < matchedCards.length; j++) {
+            if ([...colorsOf(matchedCards[j])].some(c => ci.has(c))) return false;
+          }
+        }
       }
       let sharedCount: number | undefined;
       if (cond.shareClass) {

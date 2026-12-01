@@ -211,7 +211,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       banish_redirect_by_source_effect_nums: undefined, // §5.3 `O-210`
       banish_redirect_once_source_nums: undefined,      // §5.3 `O-210`
       double_power_minus_sources: undefined, no_grow: undefined,
-      suppress_life_burst: undefined, prevent_lrig_damage: undefined,
+      suppress_life_burst: undefined, suppress_life_burst_once_source: undefined, prevent_lrig_damage: undefined,
       prevent_defeat: undefined,
       declared_number: undefined,
       declared_class: undefined, hand_signi_guard_enabled: undefined,

@@ -13732,6 +13732,33 @@ function normalizeOpponentPayPreTarget(action: EffectAction, fullText: string): 
 }
 
 /**
+ * 🆕§5.3 `O-556`（2026-12-01・RULES.md `R-58`）＝「**このターン、**〈…〉シグニは【X】を得る／能力を失う」（期間の状態として書かれた形）に
+ * `fieldWide` を刻む＝後から場に出たシグニにも及ぶ（場レベル grant）。
+ * ⚠「ターン終了時まで、すべての〜」は解決時点のシグニだけ（原文の括弧書き）＝刻まない。`fieldCondition` つきは別経路なので刻まない。
+ */
+function normalizeStateFormFieldWide(action: EffectAction, blockText: string | undefined): void {
+  if (!blockText) return;
+  let outer = blockText;
+  for (let prev = ''; prev !== outer;) { prev = outer; outer = outer.replace(/「[^「」]*」/g, ''); }
+  const m = outer.match(/このターン、([^。]*?)シグニは[^。]*?(?:能力を失|を得る)/);
+  if (!m || /ターン終了時まで/.test(m[0])) return;
+  const okDur = (d: unknown) => d === 'UNTIL_END_OF_TURN';
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    const n = node as Record<string, unknown> & { target?: Record<string, unknown> };
+    // ⚠入れ子の効果（付与される能力）にも入る＝`SP38-006-E1-G`「【起】エクシード１：このターン、…キーとシグニは能力を失い」。
+    if ((n.type === 'GRANT_KEYWORD' || n.type === 'REMOVE_ABILITIES') && n.target?.type === 'SIGNI' && n.target.count === 'ALL'
+      && okDur(n.type === 'REMOVE_ABILITIES' ? n.until : n.duration)
+      && !n.fieldCondition && !n.targetsStored && !n.targetsLastProcessed && !n.keywords && n.target.zoneSource !== 'designated') {
+      n.fieldWide = true;
+    }
+    for (const v of Object.values(n)) walk(v);
+  };
+  walk(action);
+}
+
+/**
  * 🆕§5.3 `O-553`（2026-12-01）＝原文「〈プレイヤー〉の**ルリグ**１体を対象とし」（センター／アシストと書かない）の
  * `target:{type:'LRIG',count:1}` に `includeAssistLrig` を刻む＝engine がアシストルリグも候補にする（`execAssistInclusiveLrig`）。
  * ⚠同じ能力に「センタールリグ１体を対象とし」があれば刻まない（どちらのノードか原文から決められない＝実測 0件）。
@@ -32680,6 +32707,8 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     if (srcDmg && /ダメージを与える/.test(srcDmg)) normalizeLifeCrashAsDamage(effect.action, srcDmg);
     // 🆕§5.3 `O-553`＝「ルリグ１体を対象とし」にアシストルリグも含める。
     if (srcDmg && /ルリグ[１1]体を対象とし/.test(srcDmg)) normalizeLrigTargetIncludeAssist(effect.action, srcDmg);
+    // 🆕§5.3 `O-556`＝「このターン、〜シグニは〜を得る／能力を失う」は後から場に出たシグニにも（`R-58`）。
+    if (srcDmg && /このターン、[^。]*シグニは/.test(srcDmg)) normalizeStateFormFieldWide(effect.action, srcDmg);
   }
   for (const effect of effects) normalizeCardNamesDeep(effect as unknown as Record<string, unknown>);
   _currentParseSourceTextStack.length = sourceTextDepth - 1;

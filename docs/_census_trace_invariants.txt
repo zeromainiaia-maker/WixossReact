@@ -552,7 +552,7 @@ WXDi-P10-070-E2	nofield/both	相S対象0: パワー+2000
 WXDi-P11-032-E1	base/both	相S対象0: 付与[なし]→[アサシン]
 WXDi-P11-032-E2	base/both	相S対象0: 付与[なし]→[アサシン]
 WX25-P3-054-E1	base/both	相状態 abilities_removed: なし → ["相S丙"]
-WX26-P1-083-E1	base/accept	相状態 suppress_life_burst: なし → "once"
+WX26-P1-083-E1	base/accept	相状態 suppress_life_burst: なし → "once" ; 相状態 suppress_life_burst_once_source: なし → "自S源"
 WXK04-072-E2	base/both	相S丙: 相シグニ2(上) → 相エナ
 WXK07-053-E2	nofield/both	相S対象0: レベル-1
 WXK11-029-E2	base/both	相状態 abilities_removed: なし → ["相S丙"]

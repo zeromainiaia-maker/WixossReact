@@ -1,3 +1,4 @@
+import { isDefeatPrevented } from '../../../engine/defeatPrevention';
 import { collectOppExtraGuardFromHand, collectOppGuardExtraColorlessCost } from '../../../engine/effectEngine';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { LRIG_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken } from '../../../engine/execUtils';
@@ -230,8 +231,9 @@ export const performGuardResponse = async (handIndex: number | null, p: {
           // 🆕**§5.3 `O-239`**＝チェックゾーンへ置かれた順を記録する（ルリグアタック経路）。
           checked_life_order_this_turn: [...(my.checked_life_order_this_turn ?? []), ...(crashed ? [crashed] : []), ...pendingAfterCrash],
           pending_crashed_cards: pendingAfterCrash,
-          crash_source_card_num: op.field.lrig.at(-1),
-          pending_crash_source_card_nums: pendingAfterCrash.map(() => op.field.lrig.at(-1) ?? null),
+          // 🆕§5.3 `O-555`(b)＝ダメージ元は**アタックしたルリグ**（アシストルリグのアタックもある）。旧＝常にセンター。
+          crash_source_card_num: attackingLrigNum,
+          pending_crash_source_card_nums: pendingAfterCrash.map(() => attackingLrigNum ?? null),
           // 🆕§5.3 `O-390`（2026-09-16）＝**ルリグアタック経路は原因列を一切書いていなかった**。
           //   §5.3 `O-120` の規約は「原因は**発生源と必ず同じ地点で**書く」＝
           //   書かないと**前のクラッシュの原因が残る**し、【ダブルクラッシュ】限定の札も発火しない。
@@ -245,9 +247,9 @@ export const performGuardResponse = async (handIndex: number | null, p: {
           //   （`life_crashed_this_turn` を同じ理由で取りこぼしていた前例が上のコメント）。
           damaged_just: true,
         };
-      } else if (my.prevent_defeat) {
+      } else if (isDefeatPrevented(my, 'lrig')) {
         ctx.io.appendLogs([`ルリグアタック：ライフなし → 敗北無効`]);
-        newMyState = { ...my, prevent_defeat: undefined, field: { ...my.field, lrig_attacked: false } };
+        newMyState = { ...my, field: { ...my.field, lrig_attacked: false } };
       } else {
         // ライフクロス0枚 → 自分の敗北
         ctx.io.appendLogs([`ルリグアタック：ライフなし → 敗北`]);

@@ -1,3 +1,4 @@
+import { isDefeatPrevented } from './defeatPrevention';
 import type { PlayerState, PendingInteractionDef, TargetScope, FieldGrant } from '../types';
 import { signiClassesOf } from './cardClasses';
 import { fieldSigniStacks, signiDownOf, withSigniDown, isZoneFrozen, placeUnderFieldSigni } from './cheerZoneView';
@@ -236,7 +237,17 @@ function freezeStoredTargets(action: EffectAction, ctx: ExecCtx): EffectAction {
   // ⚠**上の「store が空なら据置」ガードとセットで初めて安全**（単独で足すと早すぎる地点で焼く）。
   if (action.type === 'CONDITIONAL') {
     const c = action as import('../types/effects').ConditionalAction;
-    return { ...c, then: freezeStoredTargets(c.then, ctx),
+    // 🆕§5.3 `O-555`(f)（2026-12-01）＝「それが能力を持たない場合」のような**場の状態**を問う
+    //   `LAST_PROCESSED_MATCHES` は、宣言した対象（store）を条件にも焼く。支払いを挟むと `lastProcessedCards` が
+    //   支払ったエナで上書きされ、場のカードを問う条件が**常に不成立**になっていた（`WX26-P1-054-E1`②）。
+    //   ⚠場の状態キーがあるときだけ＝支払ったエナを問う条件（「この方法で支払われた〜」）は触らない。
+    const condLPM = c.condition as { type?: string; filter?: Record<string, unknown>; fixedCardNums?: string[] };
+    const ZONE_KEYS_LPM = ['hasCharm', 'hasAcce', 'hasSoul', 'hasUnderCards', 'infected', 'isDown', 'isFrozen', 'isUp', 'noAbilities'];
+    const fixCond = condLPM?.type === 'LAST_PROCESSED_MATCHES' && !condLPM.fixedCardNums
+      && ZONE_KEYS_LPM.some(k => condLPM.filter?.[k] !== undefined);
+    return { ...c,
+      ...(fixCond ? { condition: { ...condLPM, fixedCardNums: [...ctx.storedTargetCards!] } } : {}),
+      then: freezeStoredTargets(c.then, ctx),
       ...(c.else ? { else: freezeStoredTargets(c.else, ctx) } : {}) } as EffectAction;
   }
   return action;
@@ -3570,8 +3581,9 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
   //   ⚠ダメージ無効は上のゲートで既に止まっている（ここへ来た＝ダメージは通った）。「敗北しない」は1回で消費。
   if (a.asDamage && state.life_cloth.length === 0) {
     const who = a.owner === 'opponent' ? '対戦相手' : 'あなた';
-    if (state.prevent_defeat) {
-      return done(addLog(setOwnerState(a.owner, { ...state, prevent_defeat: undefined }, ctx), `${who}にダメージ：ライフなし → 敗北無効`));
+    const srcType = ctx.sourceCardNum ? ctx.cardMap.get(getCardNum(ctx.sourceCardNum))?.Type ?? '' : '';
+    if (isDefeatPrevented(state, /ルリグ/.test(srcType) ? 'lrig' : 'effect')) {
+      return done(addLog(ctx, `${who}にダメージ：ライフなし → 敗北無効`));
     }
     return done(addLog(setOwnerState(a.owner, { ...state, defeated: true }, ctx), `${who}にダメージ：ライフなし → ${who}の敗北`));
   }
@@ -4310,18 +4322,29 @@ function resolveDynamicFilter(
     const nm = triggeringCardNum ? cardMap.get(getCardNum(triggeringCardNum))?.CardName : undefined;
     result = nm ? { ...rest, cardNames: [nm] } : { ...rest, cardNames: ['__NO_SUCH_CARD__'] };
   }
+  // 🆕§5.3 `O-555`(g)（2026-12-01）＝効果元の色（基準側）を1本で出す。印字色は1文字ずつ（「白黒」を1色扱いしない）・
+  //   「無」は色ではない・**効果で得た色**（「宣言した色を得る」＝`signi_extra_colors_*`）も含む。'ALL'＝全色を得ている。
+  //   旧＝`colorMatchesSourceCard` は印字色の文字列を区切り記号で割るだけ＝無色のシグニは「無」を色として比べ、
+  //   多色は1色扱い・効果で得た色は見なかった（`WX26-P2-113-E1`）。
+  const sourceColorsForFilter = (): string[] | 'ALL' => {
+    if (!sourceCardNum) return [];
+    if (allColorSigniNums?.has(getCardNum(sourceCardNum))) return 'ALL';
+    const printed = [...(cardMap.get(getCardNum(sourceCardNum))?.Color ?? '')];
+    const extra = [
+      ...(fieldSigniExtraColors?.get(sourceCardNum) ?? []),
+      ...(ownerSt.signi_extra_colors_this_turn?.[sourceCardNum] ?? []),
+      ...(ownerSt.signi_extra_colors_until_opp_turn?.[sourceCardNum] ?? []),
+    ].flatMap(c => [...c]);
+    return [...new Set([...printed, ...extra].filter(c => '白赤青緑黒'.includes(c)))];
+  };
   // 🆕`colorNotMatchesSource`（2026-08-31 続き748）＝**効果元シグニと共通する色を持たない**。
   //   ⚠効果元が特定できないときは空ヒットへ倒す（「共通色なし」を無条件成立にすると過剰実行）。
   if (result.colorNotMatchesSource) {
     const { colorNotMatchesSource: _cns, ...rest } = result;
-    const printedSourceColor = sourceCardNum ? (cardMap.get(getCardNum(sourceCardNum))?.Color ?? '') : '';
     // 🆕§5.3 `O-183`＝効果元が全色なら **どの有色カードとも共通色を持つ**＝この条件は誰も満たさない。
     //   （`colorMatchesSourceCard` の反対側。片方だけ直すと同じ盤面で両方成立する矛盾が出る。）
-    const allColorSource = !!sourceCardNum && !!allColorSigniNums?.has(getCardNum(sourceCardNum));
-    const extraSourceColors = allColorSource
-      ? [...'白赤青緑黒']
-      : (sourceCardNum ? (fieldSigniExtraColors?.get(sourceCardNum) ?? []) : []);
-    const srcColorStr = [...new Set([...printedSourceColor].filter(c => '白赤青緑黒'.includes(c)).concat(extraSourceColors))].join('');
+    const srcColsNM = sourceColorsForFilter();
+    const srcColorStr = (srcColsNM === 'ALL' ? [...'白赤青緑黒'] : srcColsNM).join('');
     const srcColors = sourceCardNum
       ? [...srcColorStr].filter(c => '白赤青緑黒'.includes(c))
       : [];
@@ -4394,12 +4417,11 @@ function resolveDynamicFilter(
     // 🆕§5.3 `O-183`＝効果元が「すべての色を得る」を受けていたら、**どの有色カードとも共通色を持つ**
     //   ので色による絞りを外す（旧＝印字色だけを見ていたので `WXK05-029` は E1 で全色を得ても
     //   E2 の対象が広がらなかった＝過小実行）。⚠色フィルタを外すだけ＝他の軸は残す。
-    if (sourceCardNum && allColorSigniNums?.has(getCardNum(sourceCardNum))) {
+    const srcColsCS = sourceColorsForFilter();
+    if (srcColsCS === 'ALL') {
       result = { ...restCS, color: undefined };
     } else {
-      const srcColor = sourceCardNum ? (cardMap.get(getCardNum(sourceCardNum))?.Color ?? '') : '';
-      const srcCols = srcColor.split(/[/／、,]/).map(x => x.trim()).filter(Boolean);
-      result = srcCols.length ? { ...restCS, color: srcCols } : { ...restCS, color: '__none__' };
+      result = srcColsCS.length ? { ...restCS, color: srcColsCS } : { ...restCS, color: '__none__' };
     }
   }
   // 🆕nameMatchesAnyTrashCard:「〈owner〉のトラッシュにあるいずれかのカードと同じ名前の」（2026-08-30）。
@@ -6169,6 +6191,13 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
   }
   const tgtOwner: Owner = tgt.owner === 'any' ? 'opponent' : tgt.owner as Owner;
   const state = ownerState(tgtOwner, ctx);
+
+  // 🆕§5.3 `O-555`(e)（2026-12-01）＝「このゲームの間、あなたのエナゾーンにあるカードは【マルチエナ】を得る」。
+  //   旧＝下の候補はシグニしか取らない＝エナのカードには何も付かなかった。後から置かれたカードも含むのでプレイヤーの印で持つ。
+  if (tgt.type === 'ENERGY_CARD' && tgt.count === 'ALL' && a.keyword === 'マルチエナ' && a.duration === 'PERMANENT') {
+    return done(addLog(setOwnerState(tgtOwner, { ...state, game_energy_all_multi_ena: true }, ctx),
+      `このゲームの間、${tgtOwner === 'self' ? 'あなた' : '対戦相手'}のエナゾーンにあるカードは【マルチエナ】を得る`));
+  }
 
   // 🆕`target.type:'PLAYER'`＝**プレイヤー自身がキーワードトークンを得る**（`WXDi-P12-050-E1`
   //   「対戦相手は【みこみこ親衛隊】1つを得る」）。🔴シグニへ付けると**誰がコストを払うか**が変わる。
@@ -10608,13 +10637,17 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
     //   ⚠ルリグ側にはまだ「メインフェイズの間だけ」のスロットが無いので、
     //     その組み合わせ（`alsoCenterLrig` × この期間）は live に1件も無い＝出たらそのとき足す。
     const appliesNow = a.until !== 'NEXT_TURN' && a.until !== 'NEXT_TURN_MAIN_PHASE';
+    // 🆕§5.3 `O-555`(h)＝「この能力以外の」＝解決中の能力の id を例外として残す（《ターン２回》の2回目が誘発できる）。
+    const exceptRA = a.exceptThisAbility && ctx.sourceEffectId
+      ? { lrig_abilities_disabled_except: [...new Set([...(lrigState.lrig_abilities_disabled_except ?? []), ctx.sourceEffectId])] } : {};
     ctx = addLog(setOwnerState(tgtOwner, {
       ...lrigState,
+      ...exceptRA,
       ...(appliesNow ? { lrig_abilities_disabled: true } : {}),
       ...(reservesNext ? { lrig_abilities_disabled_next_turn: true } : {}),
     }, ctx), `${tgtOwner === 'self' ? 'あなた' : '対戦相手'}のセンタールリグは能力を失う`);
   }
-  const state = ownerState(tgtOwner, ctx);
+  let state = ownerState(tgtOwner, ctx);
   // §6.4 O-16:「（指定した）シグニゾーンにあるシグニは能力を失い、新たに得られない」＝**ゾーン継続**。
   // per-card の abilities_removed は適用時点の instanceId を記録するので**後からそのゾーンへ出たシグニに
   // 効かない**。POWER_MODIFY と同じ形で場レベル grant に載せる。
@@ -10647,8 +10680,16 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
       cur = active.ctx;
       touched ||= active.applied;
     }
-    if (fieldWideRA) return done(addLog(cur, `${tgtOwner === 'self' ? 'あなた' : '対戦相手'}の条件に合うシグニは能力を失う（後から場に出たシグニにも）`));
-    return done(addLog(cur, touched ? '指定シグニゾーンのシグニは能力を失う' : '指定されたシグニゾーンがない'));
+    // 🆕§5.3 `O-556`＝「手札と場とエナゾーンとトラッシュにある」（`allZones`／`extraZones`）は場の外のカードにも印を付ける＝
+    //   場レベル grant を積んだうえで下の通常経路へ続ける（早く return すると場の外のカードが能力を失わない）。
+    if (fieldWideRA && (a.target.allZones || a.target.extraZones?.length)) {
+      ctx = addLog(cur, `${tgtOwner === 'self' ? 'あなた' : '対戦相手'}の条件に合うシグニは能力を失う（後から場に出たシグニにも）`);
+      state = ownerState(tgtOwner, ctx);
+    } else if (fieldWideRA) {
+      return done(addLog(cur, `${tgtOwner === 'self' ? 'あなた' : '対戦相手'}の条件に合うシグニは能力を失う（後から場に出たシグニにも）`));
+    } else {
+      return done(addLog(cur, touched ? '指定シグニゾーンのシグニは能力を失う' : '指定されたシグニゾーンがない'));
+    }
   }
   // targetsTriggerSource: 「そのシグニ／ルリグ」= トリガー元へ無選択で適用。
   if (a.targetsTriggerSource) {
@@ -12581,20 +12622,21 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const zmi = action as import('../types/effects').ZoneMoveImmunityAction;
       const tgtOwnerZMI: Owner = zmi.owner === 'opponent' ? 'opponent' : 'self';
       const sZMI = ownerState(tgtOwnerZMI, ctx);
-      const newZMI: PlayerState = {
-        ...sZMI,
-        opp_move_immunity: [...(sZMI.opp_move_immunity ?? []), {
-          zones: zmi.zones,
-          turnsRemaining: zmi.turns,
-          ...(zmi.destinations ? { destinations: zmi.destinations } : {}),
-          ...(zmi.exceptPhases ? { exceptPhases: zmi.exceptPhases } : {}),
-          ...(zmi.excludeCrash ? { excludeCrash: true as const } : {}),
-        }],
+      const entryZMI = {
+        zones: zmi.zones,
+        turnsRemaining: zmi.turns,
+        ...(zmi.destinations ? { destinations: zmi.destinations } : {}),
+        ...(zmi.exceptPhases ? { exceptPhases: zmi.exceptPhases } : {}),
+        ...(zmi.excludeCrash ? { excludeCrash: true as const } : {}),
       };
+      // 🆕§5.3 `O-555`(m)＝「次の対戦相手のターンの間」は予約へ（このターンは効かない）。
+      const newZMI: PlayerState = zmi.startsNextTurn
+        ? { ...sZMI, opp_move_immunity_next_turn: [...(sZMI.opp_move_immunity_next_turn ?? []), entryZMI] }
+        : { ...sZMI, opp_move_immunity: [...(sZMI.opp_move_immunity ?? []), entryZMI] };
       const ZONE_JA_ZMI: Record<string, string> = { hand: '手札', energy: 'エナゾーン', deck: 'デッキ', trash: 'トラッシュ', life: 'ライフクロス' };
       const zonesJaZMI = zmi.zones.map(z => ZONE_JA_ZMI[z] ?? z).join('と');
       return done(addLog(setOwnerState(tgtOwnerZMI, newZMI, ctx),
-        `${zmi.turns >= 2 ? 'このターンと次のターンの間' : 'このターン'}、対戦相手の効果によって${zonesJaZMI}のカードは移動しない`));
+        `${zmi.startsNextTurn ? '次の対戦相手のターンの間' : zmi.turns >= 2 ? 'このターンと次のターンの間' : 'このターン'}、対戦相手の効果によって${zonesJaZMI}のカードは移動しない`));
     }
     case 'SET_LRIG_BASE_LIMIT': {
       // 「（次のあなたのメインフェイズまで、）このルリグの基本リミットは N になる」（§6.4 O-3 続き492）。
@@ -13589,8 +13631,12 @@ export function resumeOptionalCost(
     return done(addLog(ctx, `コスト支払いエラー: コイン不足`));
   }
   const newCoins = Math.max(0, (ctx.ownerState.coins ?? 0) - coinCost);
+  // 🆕§5.3 `O-555`(i)（2026-12-01）＝任意コストで払ったエナの色も記録する（`COST_ENERGY_TRASHED_COLOR(_COUNT)` が読む）。
+  //   旧＝`execTrash{asCost}` の2経路だけが書いていて、選択肢に付いたエナ支払い（ここ）は色を残さなかった。
+  const paidColorsOC = energyNums.flatMap(n => splitColors(ctx.cardMap.get(getCardNum(n))?.Color));
   const cur = addLog(
-    { ...ctx, ownerState: { ...ctx.ownerState, energy: newEnergy, trash: newTrash, coins: newCoins } },
+    { ...ctx, ownerState: { ...ctx.ownerState, energy: newEnergy, trash: newTrash, coins: newCoins,
+      ...(paidColorsOC.length ? { last_cost_energy_trash_colors: [...(ctx.ownerState.last_cost_energy_trash_colors ?? []), ...paidColorsOC] } : {}) } },
     `コスト支払い: ${[...(payOpt?.costColors ?? []).map(c => `《${c}》`), ...(coinCost > 0 ? [`《コイン》×${coinCost}`] : [])].join('')}`,
   );
 
@@ -15003,7 +15049,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
         return done(addLog(ctx, 'このシグニのアタックは対戦相手の効果によって無効にならない'));
       }
       // 🆕§5.3 `O-543`（`WX26-P1-022-E2`）＝センタールリグのアタックは対戦相手の効果によって無効にならない。
-      if (tgtOwner === 'opponent' && s.lrig_attack_negate_immune_this_turn && s.field.lrig.at(-1) === cardNum) {
+      if (tgtOwner === 'opponent' && (s.lrig_attack_negate_immune_this_turn || s.lrig_attack_negate_immune_attack) && s.field.lrig.at(-1) === cardNum) {
         return done(addLog(ctx, 'このルリグのアタックは対戦相手の効果によって無効にならない'));
       }
       // 対象が**いま宣言中のアタッカー**なら、事前登録（negated_attacks＝アタック宣言時に見る）では止まらない。

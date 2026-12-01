@@ -1,21 +1,21 @@
 # PlayerState の「書かれるだけで読まれない」キー（§5.3 `O-226` の一般化）
 # ⚠候補出しであって判定ではない＝動的アクセスは数えられない。1件ずつ grep で消費地点を確かめること。
 
-PlayerState のキー: 398
+PlayerState のキー: 404
 🔴 書きあり・読み 0: 0
 
 
 ## 参考：書き込みの多い順（上位40）
-  1906 読 / 117 書  energy
+  1907 読 / 117 書  energy
   1604 読 /  80 書  deck
   2240 読 /  70 書  hand
-  4266 読 /  70 書  field
+  4267 読 /  70 書  field
   1946 読 /  69 書  trash
    268 読 /  34 書  lrig_deck
     59 読 /  33 書  temp_power_mods
    211 読 /  27 書  lrig_trash
    326 読 /  20 書  actions_done
-   108 読 /  19 書  blocked_actions
+   110 読 /  20 書  blocked_actions
    134 読 /  17 書  keyword_grants
    180 読 /  16 書  life_cloth
    119 読 /  14 書  coins
@@ -25,8 +25,7 @@ PlayerState のキー: 398
      4 読 /  12 書  banish_substitute_choice
     11 読 /  11 書  pending_crash_source_card_nums
     23 読 /  10 書  pending_crashed_cards
-     6 読 /  10 書  crash_source_card_num
-     6 読 /   9 書  prevent_defeat
+     9 読 /  10 書  crash_source_card_num
     11 読 /   9 書  card_class_overrides
      6 読 /   9 書  is_betting_this_effect
      9 読 /   8 書  pending_crash_causes
@@ -46,3 +45,4 @@ PlayerState のキー: 398
     19 読 /   6 書  granted_effects
     68 読 /   6 書  abilities_removed
      2 読 /   6 書  banish_redirect_battle_target_nums
+     2 読 /   6 書  banish_redirect_power0_target_nums

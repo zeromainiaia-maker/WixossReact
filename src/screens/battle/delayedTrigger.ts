@@ -1,5 +1,6 @@
 import type { PlayerState } from '../../types';
 import type { InstallDelayedTriggerAction } from '../../types/effects';
+import { delayedOnceKeyOf } from '../../engine/triggerCollect';
 
 /**
  * バトルバニッシュ時の遅延 watcher を収集し、「次に」(once) だけを消費する。
@@ -28,6 +29,19 @@ export function consumeBattleBanishDelayedTriggers(
  * 2回目以降のリフレッシュでも発火する（＝原文にない過剰実行）。
  * ⚠**発火した回だけ呼ぶ**（collector の `firedOnceDelayed`）。呼ばない条件で消すと過小実行になる。
  */
+/**
+ * 🆕§5.3 `O-555`(b)＝積んだときの鍵（`StackEntry.delayedOnceKey`）と同じ `once` 遅延トリガーを**1つだけ**外す。
+ * 呼ぶのは解決の入口（`resolveStackStep`）＝人間/CPU・全 timing が通る1点。
+ */
+export function consumeDelayedOnceByKey(state: PlayerState, key: string | undefined): PlayerState {
+  if (!key) return state;
+  const delayed = state.delayed_triggers ?? [];
+  const idx = delayed.findIndex(dt => dt.once && delayedOnceKeyOf(dt) === key);
+  if (idx < 0) return state;
+  const remaining = [...delayed.slice(0, idx), ...delayed.slice(idx + 1)];
+  return { ...state, delayed_triggers: remaining.length ? remaining : undefined };
+}
+
 export function consumeOnceDelayedTriggers(state: PlayerState, timing: string): PlayerState {
   const delayed = state.delayed_triggers ?? [];
   if (!delayed.some(dt => dt.trigger?.timing === timing && dt.once)) return state;

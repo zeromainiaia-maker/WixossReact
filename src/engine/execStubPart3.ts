@@ -1,3 +1,4 @@
+import { isDefeatPrevented } from './defeatPrevention';
 import { fieldSigniStacks, placeUnderFieldSigni, placeUnderZone } from './cheerZoneView';
 import type { PlayerState, TargetScope, Owner } from '../types';
 import { parseCardEffects } from '../data/effectParser';
@@ -839,8 +840,14 @@ export function execStubPart3(
   // BLOCK_OPP_SIGNI_AUTO_THIS_TURN（2026-10-03・`WX26-P1-006-E1`）＝下の EXTENDED から「次のターン」の予約を外した形。
   //   ⚠封じは**効果の持ち主の** `blocked_actions` に積む（`triggerCollect` は持ち主側を見る）。
   //   ターン終了時に `clearTurnEndScopedState` が**両プレイヤー**とも `:NEXT_TURN` 以外を落とす＝相手ターンに使っても次へ残らない。
+  // 🆕§5.3 `O-555`(d)（2026-12-01）＝**相手側にも `BLOCK_OWN_SIGNI_AUTO` を積む**。収集（`triggerCollect` の48箇所）が読むのは
+  //   シグニの持ち主側の `BLOCK_OWN_SIGNI_AUTO` で、宣言者側の `BLOCK_OPP_SIGNI_AUTO` を読むのは1箇所だけ
+  //   ＝旧は相手のシグニの【自】がほとんど止まっていなかった。⚠`WX26-P1-030`「次の対戦相手のアタックフェイズの間」は
+  //   アタックフェイズ開始時に積み、ターン終了時まで残る（アタックフェイズ終了時に解く口が無い＝近似）。
   if (stub.id === 'BLOCK_OPP_SIGNI_AUTO_THIS_TURN') {
-    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, blocked_actions: [...(ctx.ownerState.blocked_actions ?? []), 'BLOCK_OPP_SIGNI_AUTO'] } },
+    return done(addLog({ ...ctx,
+      ownerState: { ...ctx.ownerState, blocked_actions: [...(ctx.ownerState.blocked_actions ?? []), 'BLOCK_OPP_SIGNI_AUTO'] },
+      otherState: { ...ctx.otherState, blocked_actions: [...(ctx.otherState.blocked_actions ?? []), 'BLOCK_OWN_SIGNI_AUTO'] } },
       'このターン: 相手シグニの【自】能力は発動しない'));
   }
   // BLOCK_OPP_AUTO_ABILITY_EXTENDED: このターンと次のターン、相手シグニの【自】能力は発動しない
@@ -851,7 +858,10 @@ export function execStubPart3(
       'BLOCK_OPP_SIGNI_AUTO:NEXT_TURN',
     ];
     const newOwnerBOAE: PlayerState = { ...ctx.ownerState, blocked_actions: newBlocedBOAE };
-    return done(addLog({ ...ctx, ownerState: newOwnerBOAE }, 'このターンと次のターン: 相手シグニの【自】能力は発動しない'));
+    // 🆕§5.3 `O-555`(d)＝相手側にも（このターン＋次のターンの予約）。理由は上の `BLOCK_OPP_SIGNI_AUTO_THIS_TURN`。
+    const newOtherBOAE: PlayerState = { ...ctx.otherState, blocked_actions: [
+      ...(ctx.otherState.blocked_actions ?? []), 'BLOCK_OWN_SIGNI_AUTO', 'BLOCK_OWN_SIGNI_AUTO:NEXT_TURN'] };
+    return done(addLog({ ...ctx, ownerState: newOwnerBOAE, otherState: newOtherBOAE }, 'このターンと次のターン: 相手シグニの【自】能力は発動しない'));
   }
   if (stub.id === 'BLOCK_NON_WHITE_SPELL'
       || stub.id === 'BLOCK_LOW_COST_SPELL_BY_CHARM_COUNT' || stub.id === 'BLOCK_OPP_DECK_TO_ENERGY'
@@ -1861,9 +1871,8 @@ export function execStubPart3(
     //   🔴旧は `ctx.ownerState` 固定＝相手を敗北させる原文が**自分の敗北**に化けていた。
     const defeatOwner: Owner = stub.owner ?? 'self';
     const defeatState = ownerState(defeatOwner, ctx);
-    if (defeatState.prevent_defeat) {
-      return done(addLog(setOwnerState(defeatOwner, { ...defeatState, prevent_defeat: undefined }, ctx),
-        '敗北無効（PREVENT_DEFEAT発動）'));
+    if (isDefeatPrevented(defeatState, 'effect')) {
+      return done(addLog(ctx, '敗北無効（PREVENT_DEFEAT発動）'));
     }
     // 🆕§5.3 `O-552`（2026-12-01）＝旧＝ライフクロスを0にするだけ＝**ライフ0は敗北ではない**ので試合が終わらなかった
     //   （しかもライフクロスのカードがどこにも行かずに消えていた）。`defeated` を立てて `reduceBattle` に試合を終わらせる。

@@ -203,7 +203,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     const damagedJust = my.damaged_just === true;
     let opDamagedUsedIds: string[] = [];
     if (damagedJust) {
-      const dmg = collectPlayerDamagedTriggers(ctx.trigCtx(), crasherId, op);
+      const dmg = collectPlayerDamagedTriggers(ctx.trigCtx(), crasherId, op, my.crash_source_card_num);
       oppCrashTriggers.push(...dmg.entries);
       opDamagedUsedIds = dmg.usedLimitIds;
     }
@@ -298,7 +298,11 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       //     消費はチェックゾーン解決の**この1点**に置く（読み手を増やさない）。
       //   ⚠**バーストの有無で分岐しない**＝原文は「次にクラッシュされる**カード**」を指名しており、
       //     そのカードがバーストを持たなくても指名は使われる。
-      suppress_life_burst: my.suppress_life_burst === 'once' ? undefined : my.suppress_life_burst,
+      // 🆕§5.3 `O-555`(j)＝クラッシュ元を限る印（`suppress_life_burst_once_source`）があれば、一致したときだけ消費する。
+      ...(my.suppress_life_burst === 'once'
+        && (!my.suppress_life_burst_once_source || my.crash_source_card_num === my.suppress_life_burst_once_source)
+        ? { suppress_life_burst: undefined, suppress_life_burst_once_source: undefined }
+        : { suppress_life_burst: my.suppress_life_burst }),
     });
     if (crashToTrash) ctx.io.appendLogs([`${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}はトラッシュに置かれた（${selfCrashRefill ? 'SELF_CRASH_TO_TRASH_AND_REFILL' : 'CRASH_TO_TRASH_INSTEAD'}）`]);
     if (refillTop) ctx.io.appendLogs([`デッキの一番上のカードをライフクロスに加えた`]);

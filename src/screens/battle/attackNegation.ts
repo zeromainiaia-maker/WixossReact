@@ -1,7 +1,16 @@
 import { CHEER_ZONE } from '../../engine/cheerZone';
 import type { PlayerState } from '../../types';
 
-export type AttackKind = 'signi' | 'lrig';
+export type AttackKind = 'signi' | 'lrig';
+
+/**
+ * 🆕§5.3 `O-555`(l)＝センタールリグの「（次の）アタックは対戦相手の効果によって無効にならない」か。
+ * 宣言前は予約（`lrig_attack_negate_immune_this_turn`）、宣言後はそのアタックの印（`lrig_attack_negate_immune_attack`）。
+ */
+export function isLrigAttackNegateImmune(state: PlayerState, cardNum: string | undefined): boolean {
+  if (!cardNum || state.field.lrig.at(-1) !== cardNum) return false;
+  return !!state.lrig_attack_negate_immune_this_turn || !!state.lrig_attack_negate_immune_attack;
+}
 export type NegateEscapeChoice = 'accept' | 'discard';
 
 /**
@@ -15,7 +24,7 @@ export function getTargetedAttackNegation(
 ): { negated: boolean; escapeDiscard?: number } {
   if (!attackerCardNum || !(attackerState.negated_attacks ?? []).includes(attackerCardNum)) return { negated: false };
   // 🆕§5.3 `O-543`（`WX26-P1-022-E2`）＝センタールリグのアタックは対戦相手の効果によって無効にならない。
-  if (attackerState.lrig_attack_negate_immune_this_turn && attackerState.field.lrig.at(-1) === attackerCardNum) return { negated: false };
+  if (isLrigAttackNegateImmune(attackerState, attackerCardNum)) return { negated: false };
   const escapeDiscard = attackerState.negated_attacks_escape?.[attackerCardNum];
   return { negated: true, ...(escapeDiscard ? { escapeDiscard } : {}) };
 }

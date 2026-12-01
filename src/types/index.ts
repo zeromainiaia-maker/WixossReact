@@ -959,8 +959,31 @@ export interface PlayerState {
   suppress_life_burst?: boolean | 'once' | import('./effects').TargetFilter;
   // このターン、ルリグダメージを受けない
   prevent_lrig_damage?: boolean;
-  // このターン（または次のターンまで）、敗北しない
-  prevent_defeat?: boolean;
+  // このターン、敗北しない（`'lrig'`＝対戦相手のルリグからのダメージによってだけ）。判定は `engine/defeatPrevention.ts`。
+  prevent_defeat?: boolean | 'lrig';
+  /** 次の対戦相手のターン終了時まで、敗北しない（§5.3 `O-555`(a)・`clearUntilOppTurnEffects` が消す）。 */
+  prevent_defeat_until_opp_turn?: boolean | 'lrig';
+  /**
+   * 🆕§5.3 `O-555`(e)（2026-12-01）＝「**このゲームの間**、あなたのエナゾーンにあるカードは【マルチエナ】を得る」（`WX26-P2-047-E1`）。
+   * 後からエナに置かれたカードも含む＝プレイヤーの印で持つ。読み手は `collectEnaAllMulti`（UI・アーツ・CPU の共通入口）。
+   */
+  game_energy_all_multi_ena?: boolean;
+  /**
+   * 🆕§5.3 `O-555`(h)（2026-12-01）＝「このルリグは**この能力以外の**能力を失う」（`WX26-P2-001`）の「この能力」の effectId。
+   * `lrig_abilities_disabled` と一緒にターン終了時に消える（`turnScopedState`）。読み手＝`effsOf`／`attackingLrigPrintedEffects`。
+   */
+  lrig_abilities_disabled_except?: string[];
+  /**
+   * 🆕§5.3 `O-555`(j)（2026-12-01）＝`suppress_life_burst:'once'` をこのカードによるクラッシュに限る（「このシグニのアタックによって」）。
+   * 判定＝`lifeBurstSuppressedByTurnFlag`（クラッシュ元＝`crash_source_card_num`）／消費＝`performLifeBurstResponse`（一致したときだけ）。
+   */
+  suppress_life_burst_once_source?: string;
+  /**
+   * 🆕§5.3 `O-555`(l)（2026-12-01）＝「このターン、**次に**このルリグがアタックしたとき、そのアタックは対戦相手の効果によって無効にならず」
+   * （`WX26-P1-022-E2`）の「そのアタック」。アタック宣言時に `lrig_attack_negate_immune_this_turn` をこちらへ移し、次の宣言で上書きする。
+   * 旧＝ターン中のセンタールリグの全アタックが無効にならなかった。読み手＝`isLrigAttackNegateImmune`。
+   */
+  lrig_attack_negate_immune_attack?: boolean;
   /**
    * 🆕§5.3 `O-552`（2026-12-01）＝**効果によってこのプレイヤーがゲームに敗北した**印。
    * 立てるのは engine（ライフ0でのダメージ＝`LIFE_CRASH{asDamage}`／「ゲームに敗北する」＝`STUB{DEFAULT}`）。
@@ -1035,7 +1058,9 @@ export interface PlayerState {
    *   動かす全経路の funnel）／`TRASH{DECK_CARD}`（ミル）／`execLifeCrash`（効果によるクラッシュ）／
    *   `EXILE` の hand・energy 分岐。⚠**ダメージによるクラッシュは対象外**（ルール処理＝効果ではない）。
    */
-  opp_move_immunity?: (import('./effects').OppMoveImmunityRule & { turnsRemaining: number })[];
+  opp_move_immunity?: (import('./effects').OppMoveImmunityRule & { turnsRemaining: number })[];
+  /** 🆕§5.3 `O-555`(m)＝次のターンから効く分の予約。ターン終了時（`clearTurnEndScopedState`）に `opp_move_immunity` へ移る。 */
+  opp_move_immunity_next_turn?: (import('./effects').OppMoveImmunityRule & { turnsRemaining: number })[];
   // このターンのメインフェイズ／アタックフェイズの間、**自分の効果では**自分のトラッシュにある
   // カードを他の領域へ移動できない（LOCK_OPP_TRASH_MOVE＝タスク12(lxxiii)）。
   // ⚠止めるのは所有者**自身**の効果だけ＝相手の効果によるトラッシュ回収（STEAL_OPP_TRASH_PUPPET 等）は通す。
@@ -2393,6 +2418,12 @@ export interface StackEntry {
   label: string;                               // 表示用 e.g. "サーバント O の【自】効果"
   effect: import('./effects').CardEffect;
   triggeringCardNum?: string;                  // any_ally/self scope で効果を引き起こしたカード番号（「それ」参照用）
+  /**
+   * 🆕§5.3 `O-555`(b)（2026-12-01）＝「**次に**〜したとき」（`once`）の遅延トリガーから積んだ印。
+   * 解決時（`resolveStackStep`）に持ち主の `delayed_triggers` から同じものを1つ外す（`consumeDelayedOnceByKey`）。
+   * 旧＝`once` を消すのはリフレッシュとバトルバニッシュだけで、ダメージ時・アタック時などは何度でも発火していた。
+   */
+  delayedOnceKey?: string;
   leftFieldUnderCards?: string[];              // ON_LEAVE_FIELD 発火元の離場直前の下カード
   /**
    * 🆕**§5.3 `O-272`（2026-09-08）＝離場直前に居たシグニゾーンの添字**（0〜2）。
