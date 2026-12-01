@@ -236,6 +236,7 @@ import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
 import { deckThumbnailCards, THUMB_SUB_NONE } from '../src/screens/deck/DeckThumbnail';
 import { deckFromRow } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23 } from '../src/utils/mergedCardNums';
+import { artChoicesOf, buildArtVariantIndex } from '../src/utils/cardArtVariants';
 import { listAssistGrowCandidates } from '../src/screens/battle/assistGrow';
 import { pickCpuResonaSelection, pickCpuResonaZone } from '../src/screens/battle/cpuSummon';
 import { planRiseSummon } from '../src/screens/battle/riseSummon';
@@ -89171,6 +89172,19 @@ test('2026-10-23 《サーバント　#》の全角「＃」表記を半角へ�
   eq(deckFromRow({ id: 'z', name: 'z', main_deck: ['WX01-001'], lrig_deck: [] }).artOverrides && Object.keys(deckFromRow({ id: 'z', name: 'z', main_deck: ['WX01-001'], lrig_deck: [] }).artOverrides!).length, 0,
     '関係ないデッキに絵柄の指定を足した');
 }));
+
+test('2026-12-02 拡大表示の絵柄の切り替え（utils/cardArtVariants.ts）＝本体が先頭・その名前の絵柄違いだけ・同名の別本体は混ぜない', () => {
+  const mk = (n: string, name: string) => ({ CardNum: n, CardName: name, ImgURL: `${n}.jpg` }) as CardData;
+  const idx = buildArtVariantIndex([mk('V-2', 'A'), mk('V-1', 'A'), mk('V-2', 'A'), mk('W-1', 'B')]);
+  eq(artChoicesOf(mk('B-1', 'A'), idx).map(c => c.CardNum).join(','), 'B-1,V-2,V-1', '🔴本体が先頭・CSV の並び・重複なしになっていない');
+  eq(artChoicesOf(mk('C-1', 'C'), idx).length, 1, '絵柄違いの無いカードに選択肢が出る');
+  // 実データ＝WD01-005《新月の巫女　タマヨリヒメ》には絵柄違いが多数ある（2026-12-02 の統合分も含む）
+  const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[];
+  const live = artChoicesOf(cardMap.get('WD01-005')!, buildArtVariantIndex(vRows));
+  eq(live[0].CardNum, 'WD01-005', '本体が先頭でない');
+  ok(live.some(c => c.CardNum === 'WD13-007'), '🔴統合した絵柄違いが選べない');
+  ok(live.every(c => c.CardNum === 'WD01-005' || !cardMap.has(c.CardNum)), '🔴別の本体が絵柄に混ざった');
+});
 
 test('2026-12-02 レベル０のルリグを名前違いの絵柄違いへ統合（docs/lv0_lrig_variants.csv の各行の先頭が本体）', () => withSavedCursor(() => {
   // 🔑ユーザー指定＝名前が違ってもレベル０のルリグは絵柄違いとしてまとめる（レベル０は効果を持たない）。

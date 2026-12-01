@@ -6,6 +6,8 @@ import type { CardFavorites, FavoriteMark } from '../utils/cardFavorites';
 import { CardSearchPanel, FavoriteToggles } from './deck/CardSearchPanel';
 import { CardLayoutControls } from './deck/CardLayoutControls';
 import { useCardLayout } from '../hooks/useCardLayout';
+import { artChoicesOf, buildArtVariantIndex } from '../utils/cardArtVariants';
+import { ArtVariantStrip } from './deck/ArtVariantStrip';
 
 /**
  * 🆕2026-11-30（ユーザー依頼）＝**カード一覧**（メインページの「デッキ編成」と「CPU観戦」の間から開く）。
@@ -22,7 +24,10 @@ interface Props {
 }
 
 export default function CardListScreen({ cards, variantCards, tkCards, favorites, onToggleFavorite, onBack }: Props) {
-  const [expandedCardNum, setExpandedCardNum] = useState<string | null>(null);
+  const [expandedCardNum, setExpandedCardNumRaw] = useState<string | null>(null);
+  // 🆕2026-12-02＝拡大表示で見ている絵柄（デッキが無い画面なので見るだけ＝保存しない）。カードを開き直すと本体に戻る。
+  const [expandedArtNum, setExpandedArtNum] = useState<string | null>(null);
+  const setExpandedCardNum = (num: string | null) => { setExpandedCardNumRaw(num); setExpandedArtNum(null); };
   // 🆕並べ方・画像の大きさ＝操作は絞り込み欄の中（カード追加と同じ・ユーザー要望）。
   const cardLayout = useCardLayout('cardListLayout');
   const cardMap = useMemo(() => {
@@ -33,10 +38,13 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
   const doubleFaced = useMemo(() => buildDoubleFacedIndex(cards, tkCards), [cards, tkCards]);
   const listCards = useMemo(() => withTokenBackFaces(cards, tkCards, doubleFaced), [cards, tkCards, doubleFaced]);
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
+  const artVariantIndex = useMemo(() => buildArtVariantIndex(variantCards), [variantCards]);
 
   const card = expandedCardNum ? cardMap.get(expandedCardNum) : undefined;
   const hasLB = card?.LifeBurst === '1';
   const otherFaceNum = card ? doubleFaced.otherFace.get(card.CardNum) : undefined;
+  const artChoices = card ? artChoicesOf(card, artVariantIndex) : [];
+  const artCard = (expandedArtNum ? artChoices.find(c => c.CardNum === expandedArtNum) : undefined) ?? card;
 
   return (
     <div data-testid="card-list-screen" style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#000000', color: '#222' }}>
@@ -69,7 +77,7 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
         >
           <div onClick={e => e.stopPropagation()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '16px', width: 'min(90vw, 360px)', cursor: 'default' }}>
             <img
-              src={card.ImgURL}
+              src={artCard?.ImgURL ?? card.ImgURL}
               alt={card.CardName}
               style={{ maxWidth: '80vw', maxHeight: '55vh', objectFit: 'contain', borderRadius: '8px' }}
               onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
@@ -79,7 +87,8 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
               {hasLB && <span style={{ fontSize: '10px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '4px', padding: '2px 6px', fontWeight: 'bold' }}>LB</span>}
               <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={20} />
             </div>
-            <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
+            <ArtVariantStrip choices={artChoices} selectedNum={artCard?.CardNum ?? card.CardNum} onSelect={setExpandedArtNum} label="絵柄を見る" />
+            <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{artCard && artCard.CardNum !== card.CardNum ? `${artCard.CardNum}（本体 ${card.CardNum}）` : card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
             {card.CardClass && <p style={{ fontSize: '11px', color: '#888', textAlign: 'center', margin: 0 }}>{card.CardClass}</p>}
             {otherFaceNum && (
               <button onClick={() => setExpandedCardNum(otherFaceNum)} style={{ padding: '6px 16px', border: '1px solid #7755dd', borderRadius: '6px', backgroundColor: '#2e2650', color: '#fff', fontSize: '12px', cursor: 'pointer' }}>

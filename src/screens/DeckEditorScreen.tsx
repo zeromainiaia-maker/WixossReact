@@ -21,6 +21,8 @@ import { DeckThumbnail, THUMB_SUB_NONE, autoAssistThumbs } from './deck/DeckThum
 import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
 import { buildDoubleFacedIndex, withTokenBackFaces } from '../utils/doubleFaced';
+import { artChoicesOf, buildArtVariantIndex } from '../utils/cardArtVariants';
+import { ArtVariantStrip } from './deck/ArtVariantStrip';
 
 interface Props {
   deck: Deck;
@@ -80,6 +82,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     });
     return map;
   }, [cards, variantCards, tkCards]);
+
+  // 🆕2026-12-02＝拡大表示の絵柄の切り替え用（本体＋その名前の絵柄違いだけ＝同名の別カードを混ぜない）。
+  const artVariantIndex = useMemo(() => buildArtVariantIndex(variantCards), [variantCards]);
 
   const extraLrigCount = useMemo(() =>
     current.lrigDeck.filter(n => { const c = cardMap.get(n); return c && isExtraLrigCard(c); }).length,
@@ -768,6 +773,10 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         const card = expandedCard;
         const hasLB = card.LifeBurst === '1';
         const otherFaceNum = doubleFaced.otherFace.get(card.CardNum);
+        // 🆕2026-12-02（ユーザー要望）＝カード追加・デッキ内容のどちらから開いても、ここで選んだ絵柄が**このデッキの絵柄**になる
+        //   （「絵柄」ボタンと同じ `switchVariant`＝まだデッキに入れていないカードでも、入れたときにその絵柄で出る）。
+        const artChoices = artChoicesOf(card, artVariantIndex);
+        const artNum = current.artOverrides?.[card.CardNum] ?? card.CardNum;
         return (
           <div
             onClick={() => setExpandedCardNum(null)}
@@ -785,7 +794,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                 {hasLB && <span style={{ fontSize: '10px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '4px', padding: '2px 6px', fontWeight: 'bold' }}>LB</span>}
                 <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={20} />
               </div>
-              <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
+              <ArtVariantStrip choices={artChoices} selectedNum={artNum} onSelect={num => switchVariant(card.CardNum, num)} label="このデッキで使う絵柄" />
+              <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{artNum !== card.CardNum ? `${artNum}（本体 ${card.CardNum}）` : card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
               {card.CardClass && <p style={{ fontSize: '11px', color: '#888', textAlign: 'center', margin: 0 }}>{card.CardClass}</p>}
               {/* 🆕2026-11-30＝両面カードは表と裏を切り替えて見られる（`utils/doubleFaced.ts`）。 */}
               {otherFaceNum && (
