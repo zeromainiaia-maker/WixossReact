@@ -6,6 +6,7 @@ import { cpuAttackValueOf } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { canAddToSelection, findValidConstrainedSelection, getCardNum, selectOptionalCostEnergy } from '../../engine/execUtils';
 import { shuffle as rngShuffle } from '../../engine/rng';
+import { isZoneFrozen } from '../../engine/cheerZoneView';
 import { declareNameCandidates } from './declareNameCandidates';
 import type { CpuEnergyReserve } from './cpuActivate';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
@@ -389,7 +390,10 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
         : mode === 'beatsFront' ? (beats(b) - beats(a)) || (value(b) - value(a))
           : value(b) - value(a));
     const rankGood = (a: string, b: string) => (sideTarget.upFirst ? up(b) - up(a) : 0) || rankByMode(a, b);
-    const good = candidates.filter(favorable).sort(rankGood);
+    // 🆕2026-12-01（バグ報告 e309bd6b）＝「ダウンする」は**既にダウンしている札を後ろへ**（選んでも何も起きない）。
+    //   🔴旧＝《アークゲイン》のバーストで、アップのセンタールリグではなくアタック済み（ダウン）のシグニをダウンした。
+    const wasted = (id: string) => Number(action?.type === 'DOWN' && targetIsAlreadyDown(id, ctx.cpuState, ctx.oppState));
+    const good = candidates.filter(favorable).sort((a, b) => (wasted(a) - wasted(b)) || rankGood(a, b));
     const bad = candidates.filter(id => !favorable(id)).sort((a, b) => value(a) - value(b));
     ordered = inter.optional ? good : [...good, ...bad];
   }
@@ -537,8 +541,41 @@ export function pickCpuVirusZone(inter: Inter<'SELECT_VIRUS_ZONE'>, target: Play
 }
 
 /** シグニを置くゾーン＝最初の空きゾーン（無ければ null＝応答しない）。 */
-export function pickCpuEmptySigniZone(target: PlayerState): number | null {
-  return [0, 1, 2].find(zi => !(target.field.signi[zi]?.length)) ?? null;
+export function pickCpuEmptySigniZone(
+  target: PlayerState,
+  /**
+   * 🆕2026-12-01（バグ報告 f48fd6f1）＝正面の盤面（`target` の相手）と、いまがその相手のターンか。
+   * 渡すと空きゾーンを選び分ける＝**相手のターン**は「まだアタックできる相手シグニ（アップ）の正面」を塞ぐ／
+   * **自分のターン**は「正面が空いている」ゾーン（アタックがライフに通る）。渡さなければ従来どおり先頭の空き。
+   * 🔴旧＝先頭の空き固定＝《ウィッシュ・クライシス》のバーストで、アタック済み（ダウン）の正面へ出して
+   *   まだアタックしていないシグニの正面を空けたままにした。
+   */
+  facing?: { state: PlayerState; facingTurn: boolean },
+): number | null {
+  const empties = [0, 1, 2].filter(zi => !(target.field.signi[zi]?.length));
+  if (empties.length === 0) return null;
+  if (facing) {
+    // ⚠盤面は左右反転＝ゾーン zi の正面は相手の 2 - zi。
+    const front = (zi: number) => facing.state.field.signi[2 - zi]?.length ? 2 - zi : -1;
+    const better = facing.facingTurn
+      ? empties.find(zi => front(zi) >= 0 && !facing.state.field.signi_down?.[front(zi)] && !isZoneFrozen(facing.state, front(zi)))
+      : empties.find(zi => front(zi) < 0);
+    if (better !== undefined) return better;
+  }
+  return empties[0];
+}
+
+/**
+ * 🆕2026-12-01（バグ報告 e309bd6b）＝**既にダウンしている札か**（場のシグニ・センタールリグ）。
+ * 「ダウンする」の対象に選んでも何も起きない＝アップの候補があれば後ろへ回す。
+ */
+function targetIsAlreadyDown(id: string, cpuState: PlayerState, oppState: PlayerState): boolean {
+  for (const st of [cpuState, oppState]) {
+    const zi = fieldZoneOf(id, st);
+    if (zi >= 0) return !!st.field.signi_down?.[zi];
+    if (st.field.lrig.at(-1) === id) return !!st.field.lrig_down;
+  }
+  return false;
 }
 
 /** 配置し直し＝任意なら現状維持（null）。交換が必須の形だけ先頭から必要数を選ぶ。 */

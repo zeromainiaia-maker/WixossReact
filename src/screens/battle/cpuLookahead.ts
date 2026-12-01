@@ -341,11 +341,11 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
     }
     case 'LOOK_AND_REORDER': return resumeLookAndReorder([...pending.cards], [], pending, ctx);
     case 'SELECT_ZONE': {
-      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState);
+      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : undefined);
       return z === null ? null : resumeSelectZone(z, pending, ctx);
     }
     case 'SELECT_SIGNI_ZONE': {
-      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState);
+      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : undefined);
       return z === null ? null : resumeSelectSigniZone(z, pending, ctx);
     }
     case 'SELECT_VIRUS_ZONE':

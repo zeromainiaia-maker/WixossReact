@@ -125,7 +125,11 @@ export function decideCpuInteractionResponse(
     if (inter.type === 'SELECT_VIRUS_ZONE') {
       return { kind: 'virusZone', zone: pickCpuVirusZone(inter, tgtState) };
     }
-    const emptyZone = pickCpuEmptySigniZone(tgtState);
+    // 🆕2026-12-01（バグ報告 f48fd6f1）＝CPU 自身の場へ出すときは正面の盤面を見て選ぶ（相手の場へ出すときは従来どおり）。
+    const tgtIsCpu = tgtIsHost === (d.hostId === d.cpuPlayerId);
+    const emptyZone = pickCpuEmptySigniZone(tgtState, tgtIsCpu
+      ? { state: tgtIsHost ? d.guestState : d.hostState, facingTurn: d.activePlayerId !== undefined && d.activePlayerId !== d.cpuPlayerId }
+      : undefined);
     // ⚠**空きが無ければ答えない**（従来も `return` して何もしなかった）。
     if (emptyZone === null) return null;
     return inter.type === 'SELECT_SIGNI_ZONE'

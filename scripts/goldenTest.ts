@@ -219,7 +219,7 @@ import { resolveTurnEndStepOne } from '../src/screens/battle/turnEndStepOne';
 import { applyMulligan } from '../src/screens/battle/mulligan';
 import { buildLrigSetupState } from '../src/screens/battle/lrigSetup';
 import { resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase';
-import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuSearch, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
+import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuSearch, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
 import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
@@ -89321,6 +89321,46 @@ test('2026-10-26 CPU の効果の対象を先読みで選ぶ（targetLookahead�
   eq(pickCpuTargetsByLookahead(res.pending, after, lctx(DEFAULT_CPU_POLICY), heuristic)?.join(), WEAK,
     '🔴先読みで「−5000 で落とせる札」を選ばない（12000 に −5000 しても場に残る）');
   eq(pickCpuTargetsByLookahead(res.pending, after, lctx(CPU_POLICIES['legacy-targetlookahead']), heuristic), null, '🔴`legacy-targetlookahead` で先読みが止まらない（A/B の口）');
+}));
+
+test('2026-12-01 CPU の「ダウンする」は既にダウンしている札を選ばない（報告 e309bd6b《アークゲイン》のバースト）', () => withSavedCursor(() => {
+  // 🔴なぜ要るか＝「センタールリグかシグニ１体をダウンする」で、アップのルリグではなくアタック済み（ダウン）のシグニを選んだ＝何も起きない。
+  const LRIG = 'WX15-024#1', NATTO = 'WD19-013#4', KURO = 'WD19-015#3';
+  // ⚠本番と同じ InstanceMap（個体番号つきの ID でカードを引く）＝素の Map だと点数が付かず、たまたま先頭のルリグを選んで通る。
+  const iCm = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+  const ctx0 = mkCtx({ lrig: ['WD01-003#g1'] }, { lrig: [LRIG], signi: [NATTO, null, KURO], down: [true, false, true] });
+  const ctx = { ...ctx0, cardMap: iCm } as ExecCtx;
+  const res = executeAction({ type: 'DOWN', target: { type: 'CENTER_LRIG_OR_SIGNI', owner: 'opponent', count: 1 } } as EffectAction, ctx);
+  ok(!res.done && res.pending.type === 'SELECT_TARGET', '前提崩れ＝対象選択にならない');
+  if (res.done || res.pending.type !== 'SELECT_TARGET') return;
+  ok(res.pending.candidates.includes(LRIG), '前提崩れ＝ルリグが候補にない');
+  // 作戦データの狙い方（弱い札から／アップ優先なし）でも、ダウン済みの札は後ろ。
+  for (const mode of ['weakest', 'killable', 'beatsFront'] as const) {
+    const s2 = pickCpuTargets(res.pending, { cpuState: res.ownerState, oppState: res.otherState, cardMap: iCm, effectsOf: () => [], targetMode: mode });
+    eq(s2.join(), LRIG, '🔴狙い方 ' + mode + ' でダウン済みの ' + s2.join() + ' を選んだ');
+  }
+  const sel = pickCpuTargets(res.pending, { cpuState: res.ownerState, oppState: res.otherState, cardMap: iCm, effectsOf: id => effectsMap.get(getCardNumG(id)) ?? [], policy: DEFAULT_CPU_POLICY });
+  eq(sel.join(), LRIG, `🔴アップのルリグではなく ${sel.join()} をダウンした（既にダウン済み＝何も起きない）`);
+  // 本番は続けて先読み（`pickCpuTargetsByLookahead`）が走る＝相手のターンのアタック中（バースト）で比べる。
+  const lctx: LookaheadCtx = {
+    cardMap: iCm, effectsOf: id => effectsMap.get(getCardNumG(id)) ?? [], policy: DEFAULT_CPU_POLICY,
+    powersOf: (c, o) => calcFieldPowers(c, o, false, effectsMap, cardMap as Map<string, CardData>, 'ATTACK_SIGNI'), turnPhase: 'ATTACK_SIGNI', isCpuTurn: false,
+  };
+  const looked = pickCpuTargetsByLookahead(res.pending, { ...ctx, ownerState: res.ownerState, otherState: res.otherState }, lctx, sel) ?? sel;
+  eq(looked.join(), LRIG, `🔴先読みがアップのルリグではなく ${looked.join()} をダウンした`);
+}));
+
+test('2026-12-01 CPU が効果で場に出すゾーン：相手のターンはアタックできる相手シグニの正面を塞ぐ（報告 f48fd6f1《ウィッシュ・クライシス》のバースト）', () => withSavedCursor(() => {
+  // 🔴なぜ要るか＝先頭の空き固定で、アタック済み（ダウン）のシグニの正面へ出し、まだアタックしていないシグニの正面を空けたままにした。
+  const cpu = mkState({ signi: [null, 'WX03-037#g3', null] });
+  // 相手＝ゾーン0（アップ＝まだアタックできる）・ゾーン1/2（ダウン＝アタック済み）。CPU のゾーン z の正面は相手の 2-z。
+  const opp = mkState({ signi: ['WD19-013#4', 'WX15-064#4', 'WX15-065#2'], down: [false, true, true] });
+  eq(pickCpuEmptySigniZone(cpu, { state: opp, facingTurn: true }), 2, '🔴相手のターンにアップのシグニ（相手ゾーン0）の正面（自分のゾーン2）を塞がない');
+  // 自分のターン＝正面が空いているゾーン（アタックがライフに通る）。
+  const opp2 = mkState({ signi: [null, 'WX15-064#4', 'WX15-065#2'] });
+  eq(pickCpuEmptySigniZone(cpu, { state: opp2, facingTurn: false }), 2, '🔴自分のターンに正面が空いたゾーンを選ばない');
+  // 正面の情報が無ければ従来どおり先頭の空き。
+  eq(pickCpuEmptySigniZone(cpu), 0, '🔴従来の先頭の空きが変わった');
 }));
 
 test('2026-12-01 エナチャージの効果のログに置いたカードの名前を出す', () => withSavedCursor(() => {
