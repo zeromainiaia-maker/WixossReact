@@ -1,5 +1,6 @@
 import type { CardData } from '../types';
 import notImplementedCards from '../data/notImplementedCards.json';
+import deferredLowResCards from '../data/deferredLowResCards.json';
 
 /**
  * 🆕2026-11-30（ユーザー指示）＝**「繭の部屋」**＝WIXOSS の禁止・制限カードの一覧。
@@ -58,6 +59,13 @@ export const MAYU_ROOM_EXCLUSIVE: readonly MayuRoomExclusive[] = [
  * （抜けている番号の調査もこれを読んで除外する）。⚠golden がカードデータに入っていないことを確かめる。
  */
 export const MAYU_ROOM_NOT_IMPLEMENTED: readonly { num: string; name: string; type: string }[] = notImplementedCards;
+
+/**
+ * 🆕2026-12-02（ユーザー決定）＝**見送り（画像の大きさの問題）**＝公式サイトの元画像が 250px しかない印刷（90枚）。
+ * 実装しないカードと同じくカードデータには入れないが、**理由が違うので分けて並べる**（高画質の画像が手に入れば戻せる）。
+ * 正本は `src/data/deferredLowResCards.json`。
+ */
+export const MAYU_ROOM_DEFERRED_LOW_RES: readonly { num: string; name: string; type: string }[] = deferredLowResCards;
 
 /** 規則に出てくる全カード番号（golden の実在確認・一覧画面の画像の読み込みに使う）。 */
 export const MAYU_ROOM_ALL_NUMS: readonly string[] = [...new Set([

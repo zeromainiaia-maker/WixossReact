@@ -227,7 +227,7 @@ import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuCho
 import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
-import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
+import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
 import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, outOfFormatCardNums } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
@@ -87896,9 +87896,11 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
   eq(add('WX09-Re05', ['WD13-009']), 'MAYU_EXCLUSIVE', '🔴スピリット・サルベージ と ロック・ユー を同時に入れられる');
   eq(mayuRoomBlock(cardMap.get('WX09-012')!, ['WX10-040'], cardMap)?.kind === 'EXCLUSIVE' && (mayuRoomBlock(cardMap.get('WX09-012')!, ['WX10-040'], cardMap) as { withName: string }).withName, 'レゾナンス', '相手の名前が出ない');
   // 🆕実装しないカード（ユーザー決定）＝カードデータに入れない・繭の部屋の一番下に画像だけ出す。
-  eq(MAYU_ROOM_NOT_IMPLEMENTED.length, 115, '実装しないカードの数が変わった（リストを変えたらここも更新）');
+  eq(MAYU_ROOM_NOT_IMPLEMENTED.length, 25, '実装しないカードの数が変わった（リストを変えたらここも更新）'); // 115→25（2026-12-02 画像の大きさの90枚を見送りへ分けた）
+  eq(MAYU_ROOM_DEFERRED_LOW_RES.length, 90, '見送り（画像の大きさ）の数が変わった');
+  ok(!MAYU_ROOM_DEFERRED_LOW_RES.some(c => MAYU_ROOM_NOT_IMPLEMENTED.some(n => n.num === c.num)), '🔴見送りと実装しないカードの両方に載っている');
   eq(new Set(MAYU_ROOM_NOT_IMPLEMENTED.map(c => c.num)).size, MAYU_ROOM_NOT_IMPLEMENTED.length, '実装しないカードの番号が重複している');
-  for (const c of MAYU_ROOM_NOT_IMPLEMENTED) {
+  for (const c of [...MAYU_ROOM_NOT_IMPLEMENTED, ...MAYU_ROOM_DEFERRED_LOW_RES]) {
     ok(!cardMap.has(c.num), `🔴実装しないカード ${c.num}《${c.name}》がカードデータに入っている（取り込みで再登録された？）`);
     ok(!!c.name && !!c.type, `${c.num} の名前・種類が空`);
   }
@@ -89162,7 +89164,7 @@ test('2026-10-23 《サーバント　#》の全角「＃」表記を半角へ�
   for (const [from, to] of Object.entries(MERGED_CARD_NUMS)) {
     ok(!cardMap.has(from) && cardMap.has(to), `🔴付け替え表 ${from}→${to} が本体の在否と食い違う`);
     // 2026-12-02＝画質の悪い印刷（公式の元画像が 250px）は実装しないカードにした＝絵柄違いから外してある
-    if (MAYU_ROOM_NOT_IMPLEMENTED.some(c => c.num === from)) { ok(!vRows.some(r => r.CardNum === from), `🔴実装しないカード ${from} が絵柄違いに残っている`); continue; }
+    if ([...MAYU_ROOM_NOT_IMPLEMENTED, ...MAYU_ROOM_DEFERRED_LOW_RES].some(c => c.num === from)) { ok(!vRows.some(r => r.CardNum === from), `🔴実装しないカード ${from} が絵柄違いに残っている`); continue; }
     ok(vRows.some(r => r.CardNum === from && r.CardName === cardMap.get(to)?.CardName), `🔴${from} が ${to} の絵柄違いに無い`);
   }
   // 保存済みデッキ＝番号を本体へ付け替え、元の番号は絵柄として残す

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CardData } from '../types';
-import { MAYU_ROOM_BANNED, MAYU_ROOM_EXCLUSIVE, MAYU_ROOM_LIMITED, MAYU_ROOM_NOT_IMPLEMENTED } from '../utils/mayuRoom';
+import { MAYU_ROOM_BANNED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_EXCLUSIVE, MAYU_ROOM_LIMITED, MAYU_ROOM_NOT_IMPLEMENTED } from '../utils/mayuRoom';
 import { cardImageUrl } from '../utils/cardImageUrl';
 
 /**
@@ -64,7 +64,7 @@ export function MayuRoomModal({ cards, onClose }: Props) {
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c] as const)), [cards]);
   const [zoom, setZoom] = useState<CardData | null>(null);
   // 実装しないカードはカードデータに無い＝番号・名前と画像の場所だけで並べる（画像の置き場は App.tsx と同じ）。
-  const notImplementedMap = useMemo(() => new Map(MAYU_ROOM_NOT_IMPLEMENTED.map(c => [c.num, {
+  const notImplementedMap = useMemo(() => new Map([...MAYU_ROOM_NOT_IMPLEMENTED, ...MAYU_ROOM_DEFERRED_LOW_RES].map(c => [c.num, {
     CardNum: c.num, CardName: c.name, Type: c.type, ImgURL: cardImageUrl(import.meta.env.VITE_CARD_IMAGE_BASE, c.num),
   } as CardData] as const)), []);
 
@@ -123,6 +123,13 @@ export function MayuRoomModal({ cards, onClose }: Props) {
         <p style={sectionNote}>このアプリでは実装していないため、デッキに入れることができません。</p>
         <div data-testid="mayu-room-not-implemented">
           <Row>{MAYU_ROOM_NOT_IMPLEMENTED.map(c => <Tile key={c.num} cardMap={notImplementedMap} onZoom={setZoom} num={c.num} badge="未実装" badgeColor="#555" />)}</Row>
+        </div>
+
+        {/* 🆕2026-12-02（ユーザー決定）＝見送り（画像の大きさの問題）（`src/data/deferredLowResCards.json`）。 */}
+        <h3 style={sectionTitle}>見送り（画像の大きさの問題）</h3>
+        <p style={sectionNote}>公式の画像が小さく、きれいに表示できないため見送っています。デッキに入れることはできません。</p>
+        <div data-testid="mayu-room-deferred-low-res">
+          <Row>{MAYU_ROOM_DEFERRED_LOW_RES.map(c => <Tile key={c.num} cardMap={notImplementedMap} onZoom={setZoom} num={c.num} badge="見送り" badgeColor="#8a6d1f" />)}</Row>
         </div>
       </div>
 
