@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { CardData } from '../types';
 import { MAYU_ROOM_BANNED, MAYU_ROOM_EXCLUSIVE, MAYU_ROOM_LIMITED, MAYU_ROOM_NOT_IMPLEMENTED } from '../utils/mayuRoom';
+import { cardImageUrl } from '../utils/cardImageUrl';
 
 /**
  * 🆕2026-11-30（ユーザー指示）＝**「繭の部屋」（禁止・制限カード）の一覧**。メインページ右下のボタンから開く。
@@ -64,7 +65,7 @@ export function MayuRoomModal({ cards, onClose }: Props) {
   const [zoom, setZoom] = useState<CardData | null>(null);
   // 実装しないカードはカードデータに無い＝番号・名前と画像の場所だけで並べる（画像の置き場は App.tsx と同じ）。
   const notImplementedMap = useMemo(() => new Map(MAYU_ROOM_NOT_IMPLEMENTED.map(c => [c.num, {
-    CardNum: c.num, CardName: c.name, Type: c.type, ImgURL: `${import.meta.env.VITE_CARD_IMAGE_BASE}/${c.num}.webp`,
+    CardNum: c.num, CardName: c.name, Type: c.type, ImgURL: cardImageUrl(import.meta.env.VITE_CARD_IMAGE_BASE, c.num),
   } as CardData] as const)), []);
 
   return (

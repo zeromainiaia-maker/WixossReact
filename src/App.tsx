@@ -18,6 +18,7 @@ import { copyDeckName, deckFolderOf, deckKindOf, DECK_KIND_JA, folderThumbKey, t
 import { deckFromRow } from './utils/deckRow';
 import { fetchCardCsvTexts } from './data/cardDataFetch';
 import { shouldGoToStartOnSignIn } from './utils/authNav';
+import { cardImageUrl } from './utils/cardImageUrl';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -126,7 +127,7 @@ export default function App() {
         const toCardData = (r: Record<string, string>): CardData => ({
           CardNum:     r.CardNum,
           CardName:    r.CardName,
-          ImgURL:      `${storageBase}/${r.CardNum}.webp`,
+          ImgURL:      cardImageUrl(storageBase, r.CardNum),
           Type:        r.Type,
           CardClass:   r.CardClass,
           Color:       r.Color,

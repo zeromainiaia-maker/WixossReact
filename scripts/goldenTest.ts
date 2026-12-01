@@ -237,6 +237,7 @@ import { deckThumbnailCards, THUMB_SUB_NONE } from '../src/screens/deck/DeckThum
 import { deckFromRow } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23 } from '../src/utils/mergedCardNums';
 import { artChoicesOf, buildArtVariantIndex } from '../src/utils/cardArtVariants';
+import { cardImageFileName } from '../src/utils/cardImageUrl';
 import { listAssistGrowCandidates } from '../src/screens/battle/assistGrow';
 import { pickCpuResonaSelection, pickCpuResonaZone } from '../src/screens/battle/cpuSummon';
 import { planRiseSummon } from '../src/screens/battle/riseSummon';
@@ -89184,6 +89185,11 @@ test('2026-12-02 拡大表示の絵柄の切り替え（utils/cardArtVariants.ts
   eq(live[0].CardNum, 'WD01-005', '本体が先頭でない');
   ok(live.some(c => c.CardNum === 'WD13-007'), '🔴統合した絵柄違いが選べない');
   ok(live.every(c => c.CardNum === 'WD01-005' || !cardMap.has(c.CardNum)), '🔴別の本体が絵柄に混ざった');
+});
+
+test('2026-12-02 カード画像のファイル名（utils/cardImageUrl.ts）＝ImageKit が記号を _ に置き換えて保存するのに合わせる', () => {
+  eq(cardImageFileName("WXDi-P14-075P'"), 'WXDi-P14-075P_.webp', '🔴番号に記号がある絵柄違いの画像が 404 になる');
+  eq(cardImageFileName('WX01-001'), 'WX01-001.webp', '通常の番号が変わった');
 });
 
 test('2026-12-02 レベル０のルリグを名前違いの絵柄違いへ統合（docs/lv0_lrig_variants.csv の各行の先頭が本体）', () => withSavedCursor(() => {
