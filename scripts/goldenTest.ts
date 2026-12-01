@@ -33,7 +33,7 @@ import { buildEffectsMap, parseCardEffects, abilityBlockTextOf, DISTINCT_BATCH5C
 import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserUtils';
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { allowedLifeCrashCount, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
-import { drawPhaseLimitFromBlocked, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
+import { drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
 // 5.3 O-60 第3・第4バッチ＝payload 化した収集経路（旧実装は全部 EffectText を regex で読んでいた）。
 import { collectLrigNameAliases, collectCopiedLrigAutoEffects, collectCopiedLrigContinuousEffects, collectDeployCountLimit, collectGrantedFromUnderSigni } from '../src/engine/effectEngine';
@@ -97608,6 +97608,50 @@ test('WX26 round7: 多色ルリグの共通色（一致／除外）とトラッ�
   const cands2 = r2.done ? [] : ((r2.pending as unknown as { candidates?: string[] }).candidates ?? []);
   ok(!cands2.includes(red!.CardNum), '🔴赤緑のルリグと共通する赤のエナが「共通する色を持たない」に入った');
   ok(cands2.includes(black!.CardNum), '共通する色を持たない黒のエナが候補に無い');
+});
+
+
+// 🆕2026-12-01（§5.3 `O-554` ユーザー裁定）＝「このターンと次のターンの間、あなたのシグニは【シャドウ】を得る」
+//   「〜の間、対戦相手の場にある宣言されたカード名のシグニは能力を失う」は**解決後に場に出たシグニにも**及ぶ。
+//   旧＝per-signi の付与＝解決時点に場にいたシグニだけ（後から出したシグニは素のまま）。
+test('O-554: 「〜の間、シグニは」の付与・能力喪失は後から場に出たシグニにも及ぶ（fieldWide）', () => {
+  const signis = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.CardName);
+  const a1 = signis[0]!;
+  const b1 = signis.find(c => c.CardName !== a1.CardName)!;
+  const exec = (eff: EffectAction, ctx: ExecCtx) =>
+    executeEffect({ effectId: 't', effectType: 'ACTIVATED', action: eff, duration: 'INSTANT', mandatory: true } as CardEffect, ctx);
+  // ① キーワード（このターンと次のターンの間）＝場が空でも付与が残り、後から出たシグニが得る
+  const c1 = mkCtx({}, {});
+  const r1 = exec({ type: 'GRANT_KEYWORD', target: { type: 'SIGNI', owner: 'self', count: 'ALL' }, keyword: 'シャドウ', duration: 'UNTIL_OPP_TURN_END', fieldWide: true } as unknown as EffectAction, c1);
+  const placed = (s: PlayerState, num: string): PlayerState => ({ ...s, field: { ...s.field, signi: [[num], null, null] } } as PlayerState);
+  const me1 = placed(r1.ownerState, a1.CardNum);
+  ok(activeFieldGrantKeywordsForSigni(me1, r1.otherState, a1.CardNum, cardMap).includes('シャドウ'), '🔴後から場に出たシグニが【シャドウ】を得ていない');
+  // 次の相手ターンも続き、その次では消える
+  // ターンの受け渡し＝両者のターン終了処理 → 新しい手番のターン開始処理（実機と同じ順）
+  const toOppTurn = (s: PlayerState, becomesActive: boolean) => { const e = clearTurnEndScopedState(s); return becomesActive ? activateTurnStartScopedState(e) : e; };
+  const me1b = toOppTurn(me1, false);
+  ok(activeFieldGrantKeywordsForSigni(me1b, r1.otherState, a1.CardNum, cardMap).includes('シャドウ'), '🔴次の相手ターンに【シャドウ】が切れた');
+  const me1c = toOppTurn(me1b, true);
+  ok(!activeFieldGrantKeywordsForSigni(me1c, r1.otherState, a1.CardNum, cardMap).includes('シャドウ'), '🔴次の次のターンまで【シャドウ】が残った');
+  // 対比＝fieldWide なしは従来どおり解決時点のシグニだけ（場が空なら何も残らない）
+  const r1n = exec({ type: 'GRANT_KEYWORD', target: { type: 'SIGNI', owner: 'self', count: 'ALL' }, keyword: 'シャドウ', duration: 'UNTIL_END_OF_TURN' } as unknown as EffectAction, mkCtx({}, {}));
+  ok(!activeFieldGrantKeywordsForSigni(placed(r1n.ownerState, a1.CardNum), r1n.otherState, a1.CardNum, cardMap).includes('シャドウ'), 'fieldWide なしまで後から出たシグニに付いた');
+  // ② 宣言したカード名の能力喪失＝後から出た同名のシグニも失う／別名は失わない
+  const c2 = mkCtx({}, { signi: [null, null, null] });
+  (c2.ownerState as PlayerState & { declared_card_name?: string }).declared_card_name = a1.CardName;
+  const r2 = exec({ type: 'REMOVE_ABILITIES', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ', nameEqDeclaredName: true } }, until: 'UNTIL_OPP_TURN_END', fieldWide: true } as unknown as EffectAction, c2);
+  const opA = placed(r2.otherState, a1.CardNum);
+  const opB = placed(r2.otherState, b1.CardNum);
+  ok(fieldGrantRemovesAbilities(opA, r2.ownerState, a1.CardNum, cardMap), '🔴後から場に出た宣言名のシグニが能力を失っていない');
+  ok(!fieldGrantRemovesAbilities(opB, r2.ownerState, b1.CardNum, cardMap), '🔴宣言していない名前のシグニまで能力を失った');
+  const opA2 = toOppTurn(opA, true);
+  ok(fieldGrantRemovesAbilities(opA2, r2.ownerState, a1.CardNum, cardMap), '🔴次の相手ターンに能力喪失が切れた');
+  ok(!fieldGrantRemovesAbilities(toOppTurn(opA2, false), r2.ownerState, a1.CardNum, cardMap), '🔴次の次のターンまで能力喪失が残った');
+  // live の4効果に fieldWide が載っている
+  for (const [num, id] of [['WX26-P1-009', 'WX26-P1-009-E1'], ['WX26-P1-034', 'WX26-P1-034-E2'], ['WX26-P2-015', 'WX26-P2-015-E2'], ['WX26-P2-053', 'WX26-P2-053-E2']]) {
+    const e = findEffectDeep(effectsMap.get(num) ?? [], id);
+    ok(!!e && JSON.stringify(e).includes('"fieldWide":true'), `${id}: live に fieldWide が無い`);
+  }
 });
 
 

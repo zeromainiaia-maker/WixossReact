@@ -6052,6 +6052,29 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
       return done(addLog(activeGK.ctx, `このターン、条件を満たす場のシグニが【${keywordDisplayLabel(a.keyword)}】を得る`));
     }
   }
+  // 🆕§5.3 `O-554`（2026-12-01 ユーザー裁定）＝「〜の間、あなたのシグニは【X】を得る」は**後から場に出たシグニにも**及ぶ。
+  //   per-signi 付与（`keyword_grants`）は解決時点のシグニにしか付かないので場レベル grant へ載せる。
+  //   `UNTIL_OPP_TURN_END`（このターンと次のターンの間）は今ターンの active ＋次の相手ターンの予約。
+  if (a.fieldWide && tgt.type === 'SIGNI' && tgt.count === 'ALL'
+    && (a.duration === 'UNTIL_END_OF_TURN' || a.duration === 'UNTIL_OPP_TURN_END')) {
+    const fwFilter = resolveDynamicFilter(
+      tgt.filter, ctx.ownerState, ctx.cardMap, ctx.otherState,
+      ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums,
+    );
+    const fwTarget: EffectTarget = { ...tgt, filter: fwFilter };
+    const fwGrant: FieldGrant = { kind: 'keyword', keyword: a.keyword, filter: fwFilter };
+    let fwCtx = ctx;
+    let fwApplied = false;
+    if (a.duration === 'UNTIL_OPP_TURN_END') {
+      const r = reserveFieldGrant(fwTarget, fwGrant, 'opponent', fwCtx);
+      fwCtx = r.ctx; fwApplied ||= r.reserved;
+    }
+    const act = applyActiveFieldGrant(fwTarget, fwGrant, fwCtx);
+    fwCtx = act.ctx; fwApplied ||= act.applied;
+    if (fwApplied) {
+      return done(addLog(fwCtx, `${tgt.owner === 'self' ? 'あなた' : '対戦相手'}のシグニは【${keywordDisplayLabel(a.keyword)}】を得る（後から場に出たシグニにも）`));
+    }
+  }
   const tgtOwner: Owner = tgt.owner === 'any' ? 'opponent' : tgt.owner as Owner;
   const state = ownerState(tgtOwner, ctx);
 
@@ -10505,22 +10528,34 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
   // 効かない**。POWER_MODIFY と同じ形で場レベル grant に載せる。
   // ⚠`until` が次ターンまで及ぶ形（NEXT_TURN / UNTIL_OPP_TURN_END）は予約も併せて積む＝
   //   現ターンだけ active、次ターンぶんは reserveFieldGrant（続き450 の2スロット式）。
-  if (a.target.zoneSource === 'designated' && a.target.count === 'ALL' && !a.keywords?.length) {
-    const grant: FieldGrant = { kind: 'abilityLoss', filter: a.target.filter };
+  // 🆕§5.3 `O-554`（2026-12-01 ユーザー裁定）＝「このターンと次のターンの間、対戦相手の場にある〜のシグニは能力を失う」
+  //   （`fieldWide`）も同じ場レベル grant に載せる＝後から場に出たシグニも能力を失う。
+  //   ⚠動的フィルタ（宣言したカード名＝`nameEqDeclaredName`）は**解決時点で具体値へ焼く**＝`matchesFilter` は
+  //     知らないキーを無視するので、焼かずに積むと**相手の全シグニ**が能力を失う。
+  const fieldWideRA = !!a.fieldWide && a.target.type === 'SIGNI'
+    && (a.until === 'UNTIL_END_OF_TURN' || a.until === 'UNTIL_OPP_TURN_END');
+  if ((a.target.zoneSource === 'designated' || fieldWideRA) && a.target.count === 'ALL' && !a.keywords?.length) {
+    const raFilter = fieldWideRA
+      ? resolveDynamicFilter(a.target.filter, ctx.ownerState, ctx.cardMap, ctx.otherState,
+        ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums)
+      : a.target.filter;
+    const raTarget: EffectTarget = { ...a.target, filter: raFilter };
+    const grant: FieldGrant = { kind: 'abilityLoss', filter: raFilter };
     let cur = ctx;
     let touched = false;
     if (a.until === 'NEXT_TURN' || a.until === 'UNTIL_OPP_TURN_END') {
-      const reservation = reserveFieldGrant(a.target, grant, undefined, cur);
+      const reservation = reserveFieldGrant(raTarget, grant, fieldWideRA ? 'opponent' : undefined, cur);
       cur = reservation.ctx;
       touched ||= reservation.reserved;
     }
     // ⚠§5.3 `O-510`：`NEXT_TURN_MAIN_PHASE` も現ターンには効かせない（ゾーン継続側には
     //   まだ「メインフェイズの間だけ」のスロットが無いので、組み合わせが出たらそのとき足す）。
     if (a.until !== 'NEXT_TURN' && a.until !== 'NEXT_TURN_MAIN_PHASE') {
-      const active = applyActiveFieldGrant(a.target, grant, cur);
+      const active = applyActiveFieldGrant(raTarget, grant, cur);
       cur = active.ctx;
       touched ||= active.applied;
     }
+    if (fieldWideRA) return done(addLog(cur, `${tgtOwner === 'self' ? 'あなた' : '対戦相手'}の条件に合うシグニは能力を失う（後から場に出たシグニにも）`));
     return done(addLog(cur, touched ? '指定シグニゾーンのシグニは能力を失う' : '指定されたシグニゾーンがない'));
   }
   // targetsTriggerSource: 「そのシグニ／ルリグ」= トリガー元へ無選択で適用。

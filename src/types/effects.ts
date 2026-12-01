@@ -3126,6 +3126,14 @@ export interface GrantKeywordAction {
   target: EffectTarget;
   keyword: string;
   /**
+   * 🆕§5.3 `O-554`（2026-12-01 ユーザー裁定）＝「**このターンと次のターンの間**、あなたのシグニは【X】を得る」
+   *   「〜の間、対戦相手の場にある〜のシグニは能力を失う」＝**期間の状態として書かれた形**は、解決後に場に出た
+   *   シグニにも及ぶ＝場レベル grant（`field_grants_active`＋次の相手ターンの予約）で持つ。
+   *   ⚠「ターン終了時まで、**すべての**シグニは〜」は解決時点のシグニだけ（原文の括弧書きが「影響を受けない」）＝付けない。
+   *   ⚠`target:{type:'SIGNI',count:'ALL'}` かつ `UNTIL_END_OF_TURN`／`UNTIL_OPP_TURN_END` のときだけ効く。
+   */
+  fieldWide?: boolean;
+  /**
    * 🆕**`'END_OF_ATTACK'`＝「そのアタックの間」だけ**（§5.3 `O-367`・2026-09-14）。
    * `BlockActionAction.until` と**同じ union 拡張の作法**。
    * 🔴**`UNTIL_END_OF_TURN` で代用してはいけない**＝`O-366` でルリグの再アタックが実際にできるように
@@ -4021,6 +4029,14 @@ export interface RemoveAbilitiesAction {
   keywords?: string[];
   type: 'REMOVE_ABILITIES';
   target: EffectTarget;
+  /**
+   * 🆕§5.3 `O-554`（2026-12-01 ユーザー裁定）＝「**このターンと次のターンの間**、あなたのシグニは【X】を得る」
+   *   「〜の間、対戦相手の場にある〜のシグニは能力を失う」＝**期間の状態として書かれた形**は、解決後に場に出た
+   *   シグニにも及ぶ＝場レベル grant（`field_grants_active`＋次の相手ターンの予約）で持つ。
+   *   ⚠「ターン終了時まで、**すべての**シグニは〜」は解決時点のシグニだけ（原文の括弧書きが「影響を受けない」）＝付けない。
+   *   ⚠`target:{type:'SIGNI',count:'ALL'}` かつ `UNTIL_END_OF_TURN`／`UNTIL_OPP_TURN_END` のときだけ効く。
+   */
+  fieldWide?: boolean;
   /**
    * 「対戦相手の場にある**キーと**シグニは能力を失い、新たに得られない」（§6.4 O-16(b)）＝シグニに加えて
    * そのプレイヤーの**すべてのキー**も対象。キーは `field.signi` に居ないので per-card の

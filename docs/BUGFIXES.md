@@ -1,5 +1,13 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-01（v0.729）`O-554`＝「〜の間、シグニは」の付与・能力喪失を後から場に出たシグニにも効かせる（ユーザー裁定）
+
+- **裁定**＝期間つきの能力喪失／キーワード付与は**解決後に場に出たカードにも及ぶ**（RULES.md `R-58`）。原文コーパスの括弧書き13件で裏も取った＝「〜の間／このターン、〜シグニは」は「後に場に出たシグニにも影響を与える」、「ターン終了時まで、**すべての**シグニは〜」は「影響を受けない」で割れる＝**後者は変えない**。
+- **真因**＝4効果とも per-signi の付与（`keyword_grants*`／`abilities_removed`）で持っていた＝**解決時点に場にいたシグニにしか付かない**。
+- **直し方**＝`GrantKeywordAction`／`RemoveAbilitiesAction` に `fieldWide` を足し、`SIGNI`×`ALL`×（`UNTIL_END_OF_TURN`｜`UNTIL_OPP_TURN_END`）のとき既存の場レベル grant（`applyActiveFieldGrant`＋`reserveFieldGrant`）へ載せる。次の相手ターンの予約は**効果の持ち主から見た相手のターン**に固定（`'opponent'`）。🔴宣言したカード名（`nameEqDeclaredName`）は `matchesFilter` が知らないキー＝**解決時点で `cardNames` へ焼いてから積む**（焼かないと相手の全シグニが能力を失う）。逆翻訳に「（後から場に出たシグニにも及ぶ）」を描く。
+- **影響**＝`WX26-P1-009-E1`③・`WX26-P1-034-E2`・`WX26-P2-015-E2`・`WX26-P2-053-E2`（`manualEffects.ts`→`syncManualLive.ts`）。同じ文型で別の同居（キー・手札・全領域・中央のゾーン）を持つ4効果は `O-556` へ登録。
+- **検証**＝golden `O-554:`（後から出たシグニが得る／失う・次の相手ターンも続き次の次で消える・別名は失わない・fieldWide なしは従来どおり）＝**engine の修正を外すと FAIL を確認**。`npm run gates` 全緑。`src/engine/` だけ＝実機不要。
+
 ## 2026-12-01 WX26-P1/P2 の意味照合監査（round7・193枚）と、見つかった3系統の修正
 
 - **監査**＝未監査だった WX26-P1/P2 の193枚（20バッチ）を `claude -p`（sonnet・4並列）で照合。⚠Codex は `gpt-5.6-sol` ほか試したモデルが全部「ChatGPT アカウントでは使えない」で動かなかった。findings 59件 → **修正 14件（9効果）／登録 45件**（`O-552`〜`O-555`）。台帳＝`scripts/archive/scratchpad/semantic_audit_wx26_round7/`。

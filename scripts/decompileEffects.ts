@@ -2412,7 +2412,7 @@ function actionJa(a?: Action, effectType?: string): string {
       //   スコープ部を全部落とす。旧実装はランサーしか落とさず、シャドウ／アサシンでは
       //   `【シャドウ:{"levelLte":2}…】` という当たらない regex になって**持続の語を復元し損ねていた**。
       const kwBase = typeof a.keyword === 'string' ? a.keyword.replace(/:.*$/, '') : String(a.keyword ?? '');
-      const durJa = a.duration === 'UNTIL_END_OF_TURN' ? '（ターン終了時まで）'
+      const durJa0 = a.duration === 'UNTIL_END_OF_TURN' ? '（ターン終了時まで）'
         : a.duration === 'NEXT_TURN'
           ? a.appliesThisTurn
             ? '（このターンと次のターンの間）'
@@ -2428,6 +2428,8 @@ function actionJa(a?: Action, effectType?: string): string {
         // action内 duration が curated JSON で落ちている場合、原文の該当付与文から期間注記を復元（§5b・タスクA）。
         // 【${kwBase}[^】]*】＝【アサシン（パワー3000以下のシグニ）】等の括弧付きキーワード変種も拾う。
         : restoreLeadDuration(new RegExp(`【${kwBase}[^】]*】[^。]*?(?:得る|持つ)`));
+      // 🆕§5.3 `O-554`＝場レベル grant（後から場に出たシグニにも及ぶ）。描かないと per-signi 付与と同じ文になる。
+      const durJa = durJa0 + (a.fieldWide ? '（後から場に出たシグニにも及ぶ）' : '');
       // 🆕`target.type:'PLAYER'`＝**プレイヤー自身が得る**（`WXDi-P12-050-E1`「対戦相手は【みこみこ親衛隊】1つを得る」）。
       //   シグニ宛の文と混ぜると「誰がコストを払うか」が読めなくなる。
       if (a.target?.type === 'PLAYER') {
@@ -2584,7 +2586,7 @@ function actionJa(a?: Action, effectType?: string): string {
       // action内 until が curated JSON で落ちている場合、原文の「能力を失い/失う」文から期間注記を復元（§5b・タスクA）
       // §6.4 O-3: `NEXT_TURN` / `UNTIL_OPP_TURN_END` を描かないと **PERMANENT と同じ文**になり、
       //   期間が違う3つの JSON を逆翻訳が区別できない（＝engine を直しても計器に映らない偽陰性）。
-      const durRA = a.until === 'UNTIL_END_OF_TURN' ? '（ターン終了時まで）'
+      const durRA0 = a.until === 'UNTIL_END_OF_TURN' ? '（ターン終了時まで）'
         : a.until === 'NEXT_TURN' ? '（次のターンの間）'
         // 🆕§5.3 `O-510`（2026-09-16）＝描かないと `NEXT_TURN` と同じ文になり、
         //   アタックフェイズを除いたことが逆翻訳から消える。
@@ -2592,6 +2594,8 @@ function actionJa(a?: Action, effectType?: string): string {
         : a.until === 'UNTIL_NEXT_OWN_TURN_END' ? '（次のあなたのターン終了時まで）'
         : a.until === 'UNTIL_OPP_TURN_END' ? '（次の対戦相手のターン終了時まで）'
         : restoreLeadDuration(/能力を(?:失い|失う|得られない)/);
+      // 🆕§5.3 `O-554`＝場レベル grant（後から場に出たシグニにも及ぶ）。描かないと per-signi 付与と同じ文になる。
+      const durRA = durRA0 + (a.fieldWide ? '（後から場に出たシグニにも及ぶ）' : '');
       if (a.keywords?.length) {
         return `${targetJa(a.target)}は${a.keywords.map((keyword: string) => `【${keyword}】`).join('')}を失い、新たに得られない${durRA}`;
       }
