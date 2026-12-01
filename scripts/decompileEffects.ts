@@ -172,6 +172,7 @@ const REF_NOUN_JA: Record<string, string> = {
   seven_minus_self_life_count: '7からあなたのライフクロスの枚数を引いた数',
   // 🆕§5.3 `O-543`＝`WX26-P1-048-E1`②（台帳はクラッシュだけ＝原文の「他の領域に移動した」より狭い）。
   self_life_crashed_by_opp_effect_this_turn: 'このターンに対戦相手の効果によってクラッシュされたあなたのライフクロスの枚数',
+  self_life_moved_by_opp_effect_this_turn: 'このターンに対戦相手の効果によって他の領域に移動したあなたのライフクロスの枚数',
   bet_coins_paid: 'あなたがベットしたコインの枚数',
   bet_coins_minus_declared_choose: 'あなたがベットしたコインのうち宣言しなかった枚数',
   source_effective_power: 'このシグニのパワー',
@@ -269,6 +270,7 @@ function refCountJa(ref: string): string {
     bet_coins_minus_declared_choose: 'ベットした《コイン》のうち使用コストの軽減に使わなかった1枚',
     // 🆕§5.3 `O-543`＝台帳はクラッシュだけを数える（原文の「他の領域に移動した」より狭い）＝そう読めるように書く。
     self_life_crashed_by_opp_effect_this_turn: 'このターンに対戦相手の効果によってクラッシュされたあなたのライフクロス1枚',
+    self_life_moved_by_opp_effect_this_turn: 'このターンに対戦相手の効果によって他の領域に移動したあなたのライフクロス1枚',
   };
   return m[ref] ?? `［${ref}］`;
 }
@@ -3096,7 +3098,8 @@ function actionJa(a?: Action, effectType?: string): string {
       // anyOf 単独なら「スペルか＜原子＞のシグニ」がそのまま名詞句になる＝pickNoun を後置しない
       const filterStr = rapFilter?.anyOf && Object.keys(rapFilter).length === 1
         ? anyOfJa(rapFilter.anyOf)
-        : rapFilter ? filterJa(rapFilter) + (a.pickNoun ?? 'シグニ') : 'カード';
+        // 🆕2026-12-02＝名詞の既定は `cardType`（`{cardType:'スペル'}` が「シグニ」と描かれていた＝`WX24-P1-066-E1`・`WXDi-P10-042-E1`）。
+        : rapFilter ? filterJa(rapFilter) + (a.pickNoun ?? (typeof rapFilter.cardType === 'string' ? rapFilter.cardType : 'シグニ')) : 'カード';
       // 選んだ複数枚どうしの相互差異（「その中からそれぞれレベルの異なるシグニを４枚まで」WXK08-027-E2）。
       // ⚠旧実装は `TargetFilter.eachDistinct*`（engine に消費が無い死にキー）を描いていた＝段2 第42バッチで正準形へ。
       const rapConstraint = constraintJa(a.selectionConstraint);
@@ -5674,11 +5677,14 @@ function actionJa(a?: Action, effectType?: string): string {
       //   軸は3つ＝全面防止／「ダメージ以外」限定／1ターンあたりの上限。
       if (a.id === 'LIFE_CRASH_PREVENTION') {
         const lcp = (a as { lifeCrashPrevention?: {
-          scope: string; maxPerTurn?: number; protects: string; whileFewerLifeThanOpponent?: boolean;
+          scope: string; maxPerTurn?: number; protects: string; whileFewerLifeThanOpponent?: boolean; attackStepsOnly?: boolean;
         } }).lifeCrashPrevention;
         if (lcp) {
           const whose = lcp.protects === 'each_player' ? '各プレイヤーの' : 'あなたの';
           const unless = lcp.whileFewerLifeThanOpponent ? 'あなたのライフクロスが対戦相手より少ないかぎり、' : '';
+          if (lcp.maxPerTurn !== undefined && lcp.attackStepsOnly) {
+            return `このターンのシグニアタックステップとルリグアタックステップとガードステップの間、${whose}ライフクロスは合計${numJa(lcp.maxPerTurn)}枚までしかクラッシュされない`;
+          }
           if (lcp.maxPerTurn !== undefined) {
             return `${whose}ライフクロスは1ターンに${numJa(lcp.maxPerTurn)}枚までしかクラッシュされない`;
           }

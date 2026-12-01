@@ -63423,6 +63423,67 @@ const v299Assist = (granted) => ({
 scenarios.v299AssistGrowUnderSub = v299Assist(true);
 scenarios.v299AssistGrowUnderSubControl = v299Assist(false);
 order.push('v299DamageUnreplaceable', 'v299DamageUnreplaceableControl', 'v299AssistGrowUnderSub', 'v299AssistGrowUnderSubControl');
+// ── 🆕§5.1 `V-300`（2026-12-02）＝§5.3 `O-555`(w) 公開した札から「まで」無しで選ぶ＝「該当なし」で断れない ──
+// 観測点＝`WX25-CP1-038-E2`【起】《ダウン》「デッキの一番上を公開する。そのカードが＜ブルアカ＞の場合、カードを１枚引く」。
+//   ①上が＜ブルアカ＞（`WX25-CP1-039`）＝選択画面に「該当なし」が出ない → 選んで決定 → 1枚引く。
+//   ②対照＝上が＜ブルアカ＞でない＝選択画面は出ず、何も引かない。
+// 🔴旧＝①でも「該当なし」が出て、強制のドローを断れた（公開情報なので断れないのが正しい）。
+const v300Reveal = (match) => ({
+  title: `V-300 公開した札からの強制ピック（WX25-CP1-038）＝${match ? '＜ブルアカ＞なら「該当なし」が出ず必ず引く' : '＜ブルアカ＞でなければ選択画面が出ない（対照）'}`,
+  spec: (() => {
+    const base = v163Spec(V162_PLAIN);
+    return {
+      ...base,
+      hostSet: { ...base.hostSet, 'field.signi': [['WX25-CP1-038#r300'], null, null], 'field.signi_down': [false, false, false], hand: [],
+        deck: [match ? 'WX25-CP1-039#t300' : 'WD01-013#t300', 'WD01-014#d1', 'WD01-014#d2', 'WD01-014#d3'] },
+    };
+  })(),
+  async drive(page, H) {
+    await H.ensureMain();
+    const flow = { opened: false, activated: false, fired: false, sawModal: false, sawSkip: false, picked: false };
+    let last = null;
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(700);
+      let did = null;
+      const confirm = page.getByTestId('effect-pick-confirm').first();
+      if (await confirm.count() && await confirm.isVisible().catch(() => false)) {
+        flow.sawModal = true;
+        const skip = page.getByRole('button', { name: '該当なし', exact: true }).first();
+        if (await skip.count() && await skip.isVisible().catch(() => false)) flow.sawSkip = true;
+        if (!flow.picked) {
+          const card = page.locator('[data-testid="pick-0"]').first();
+          if (await card.count()) { await card.click().catch(() => {}); did = 'cand'; }
+          await page.waitForTimeout(300);
+          await confirm.click().catch(() => {}); flow.picked = true; did = (did ?? '') + '+決定';
+        }
+      }
+      if (!did && !flow.opened) { did = await H.clickTestId('my-signi-zone-0'); if (did) flow.opened = true; }
+      else if (!did && !flow.activated) {
+        const act = page.locator('[data-testid^="card-action-"][data-action-label^="【起】"]').first();
+        if (await act.count() && await act.isVisible().catch(() => false)) { await act.click().catch(() => {}); flow.activated = true; did = 'act:【起】'; }
+      }
+      else if (!did && !flow.fired) { did = await H.clickBtn('発動', { exact: true }); if (did) flow.fired = true; }
+      last = await H.queryState();
+      H.log(`  v300[${match ? "hit" : "miss"}][${i}] -> ${did ?? "なし"} | flow=${JSON.stringify(flow)} hand=${JSON.stringify(last?.host?.handCards ?? last?.host?.hand)} down=${JSON.stringify(last?.host?.signiDown)} stack=${last?.stackLen ?? "-"} pEff=${last?.pendingEffect ?? "-"} log=${JSON.stringify((last?.logTail ?? []).slice(-3))}`);
+      if (flow.fired && !last?.pendingEffect && !(last?.stackLen > 0) && (flow.picked || (!match && i >= 6))) break;
+    }
+    await H.closeModals();
+    const hand = (last?.host?.handCards ?? []).map(String);
+    const drew = hand.length >= 1;
+    const detail = `flow=${JSON.stringify(flow)} hand=${JSON.stringify(hand)}`;
+    if (!flow.activated) return { pass: false, detail: `前提崩れ＝【起】を押せない：${detail}` };
+    if (match) {
+      const ok = flow.sawModal && !flow.sawSkip && drew;
+      return { pass: ok, detail: `${ok ? '' : '🔴'}「該当なし」が出ず、選んで1枚引く：${detail}` };
+    }
+    const ok = !flow.sawModal && !drew;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}該当しなければ選択画面も出ずドローもしない：${detail}` };
+  },
+});
+scenarios.v300RevealMustPick = v300Reveal(true);
+scenarios.v300RevealMustPickControl = v300Reveal(false);
+order.push('v300RevealMustPick', 'v300RevealMustPickControl');
+
 
 
 // ── 🆕§5.1 `V-275`（2026-09-18）＝**手札の【起】の「公開＋場のシグニをトラッシュ」コスト**（§5.3 `O-533`）──

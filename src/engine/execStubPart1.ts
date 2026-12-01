@@ -692,9 +692,13 @@ export function execStubPart1(
     if (!spec) return done(ctx);
     const newOwner = {
       ...ctx.ownerState,
-      life_crash_preventions_this_turn: [...(ctx.ownerState.life_crash_preventions_this_turn ?? []), spec],
+      // 🆕`O-555`(q)＝ステップ限定の上限は宣言した時点からの「合計」＝その時点の枚数を刻む。
+      life_crash_preventions_this_turn: [...(ctx.ownerState.life_crash_preventions_this_turn ?? []),
+        spec.attackStepsOnly ? { ...spec, crashedBaseline: ctx.ownerState.life_crashed_this_turn ?? 0 } : spec],
     };
-    const label = spec.maxPerTurn !== undefined
+    const label = spec.maxPerTurn !== undefined && spec.attackStepsOnly
+      ? `このターンのアタックステップとガードステップの間、あなたのライフクロスは合計${spec.maxPerTurn}枚までしかクラッシュされない`
+      : spec.maxPerTurn !== undefined
       ? `このターン、あなたのライフクロスは${spec.maxPerTurn}枚までしかクラッシュされない`
       : spec.scope === 'EXCEPT_DAMAGE'
         ? 'このターン、あなたのライフクロスはダメージ以外によってはクラッシュされない'
@@ -3908,6 +3912,7 @@ export function execStubPart1(
       ...st,
       life_cloth: st.life_cloth.slice(0, -1),
       hand: [...st.hand, top],
+      ...(target === 'opponent' ? { life_moved_by_opp_effect_this_turn: (st.life_moved_by_opp_effect_this_turn ?? 0) + 1 } : {}),
     };
     // 🔴2026-10-23＝**ライフクロスは非公開**（`hiddenInfo.ts`）＝共有ログに名前を出さない。
     //   名前は手札に加えた本人（self）にだけ自分だけの行で配る（相手の手札に入った札は誰にも見せない）。
@@ -3926,6 +3931,7 @@ export function execStubPart1(
       ...st,
       life_cloth: st.life_cloth.slice(0, -1),
       energy: [...st.energy, top],
+      ...(target === 'opponent' ? { life_moved_by_opp_effect_this_turn: (st.life_moved_by_opp_effect_this_turn ?? 0) + 1 } : {}),
     };
     const name = ctx.cardMap.get(top)?.CardName ?? top;
     return done(addLog(setOwnerState(target, newSt, ctx), `ライフクロス上（${name}）をエナゾーンへ`));

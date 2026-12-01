@@ -6315,7 +6315,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 39 → 40（2026-08-27 B8 で signi_placed_origin_this_turn を追加＝ON_PLAY の**由来ゾーン限定**の解決用。
   //   `execAddToField` がゾーン選択インタラクションの前に元の領域からカードを取り除くため、
   //   盤面差分だけでは resume 後に由来が復元できない＝配置時に記録するしかない）
-  eq(convention.length, 70, 'PlayerState の命名規約由来フィールド数（🆕70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
+  eq(convention.length, 71, 'PlayerState の命名規約由来フィールド数（🆕70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
   eq(missingConvention.join('|'), '', '命名規約由来フィールドはすべて funnel に登録');
   // 8 → 10（§6.4 O-3 で abilities_removed / keyword_abilities_removed を登録）
   // 11 → 12（§6.4 O-3 で pending_extra_attack_phase_start_effects を追加）
@@ -6330,7 +6330,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   eq(irregular.length, 45, '命名規約外のターン限定フィールド数（🆕 45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 115, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 116, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -97970,6 +97970,97 @@ test('O-555: 敗北しないの範囲／次にの遅延トリガー／同レベ�
   ok(has('WX26-P2-046', 'WX26-P2-046-E1', '"noSharedColor":true') && !has('WX26-P2-046', 'WX26-P2-046-E1', 'sharedColor":"none'), 'WX26-P2-046-E1: 選び方の制約が残っている');
   ok(has('WX26-P1-083', 'WX26-P1-083-E1', '"bySourceAttack":true'), 'WX26-P1-083-E1: bySourceAttack が live に無い');
   ok(has('WX26-P1-014', 'WX26-P1-014-E2', '"startsNextTurn":true'), 'WX26-P1-014-E2: startsNextTurn が live に無い');
+});
+
+// 🆕2026-12-02（§5.3 `O-555` の残り (n)〜(w)）
+test('O-555 後半: 相手の効果で他の領域に移動したライフクロス', () => {
+  const exec = (eff: EffectAction, ctx: ExecCtx) =>
+    executeEffect({ effectId: 't', effectType: 'AUTO', action: eff, duration: 'INSTANT', mandatory: true } as CardEffect, ctx);
+  // (n) クラッシュ以外（トラッシュ・エナ）も「相手の効果で他の領域に移動した」に数える／自分の効果は数えない
+  const n1 = exec({ type: 'TRASH', target: { type: 'LIFE_CLOTH_CARD', owner: 'opponent', count: 1 } } as unknown as EffectAction, mkCtx({}, { life: 3 }));
+  eq(n1.otherState.life_moved_by_opp_effect_this_turn, 1, '🔴(n) 相手のライフをトラッシュに置いても数えない');
+  const n2 = exec({ type: 'STUB', id: 'LIFE_TO_ENERGY', owner: 'opponent' } as unknown as EffectAction, mkCtx({}, { life: 3 }));
+  eq(n2.otherState.life_moved_by_opp_effect_this_turn, 1, '🔴(n) 相手のライフをエナに置いても数えない');
+  const n3 = exec({ type: 'LIFE_CRASH', owner: 'opponent', count: 2, triggerBurst: false } as unknown as EffectAction, mkCtx({}, { life: 3 }));
+  eq(n3.otherState.life_moved_by_opp_effect_this_turn, 2, '(n) 相手の効果のクラッシュを数えない');
+  eq(n3.otherState.life_crashed_by_opp_effect_this_turn, 2, '(n) クラッシュの台帳が動かない');
+  const n4 = exec({ type: 'TRASH', target: { type: 'LIFE_CLOTH_CARD', owner: 'self', count: 1 } } as unknown as EffectAction, mkCtx({ life: 3 }, {}));
+  eq(n4.ownerState.life_moved_by_opp_effect_this_turn ?? 0, 0, '🔴(n) 自分の効果で動かしたライフも数えた');
+  eq(n1.otherState.life_crashed_by_opp_effect_this_turn ?? 0, 0, '🔴(n) トラッシュに置いただけなのに「クラッシュされた」に数えた');
+  const has = (num: string, id: string, needle: string) => JSON.stringify(findEffectDeep(effectsMap.get(num) ?? [], id) ?? {}).includes(needle);
+  ok(has('WX26-P1-048', 'WX26-P1-048-E1', 'self_life_moved_by_opp_effect_this_turn'), 'WX26-P1-048-E1: 「他の領域に移動した」の台帳を読んでいない');
+  // (o) リレーピースも「公開したカードと名前の異なる、アーツとピース」の封じに掛かる
+  const relay = [...cardMap.values()].find(c => c.Type === 'リレーピース')!;
+  ok(cardNameUseBlocked({ arts_piece_name_whitelist_this_turn: [] } as unknown as PlayerState, relay.CardName, relay.Type), '🔴(o) リレーピースが使用封じを素通りした');
+  ok(!cardNameUseBlocked({ arts_piece_name_whitelist_this_turn: [relay.CardName] } as unknown as PlayerState, relay.CardName, relay.Type), '(o) 公開したリレーピースまで封じた');
+  // (q) アタック／ガードの各ステップの間だけ・宣言してからの合計
+  const qSpec = { scope: 'ALL', maxPerTurn: 2, protects: 'self', attackStepsOnly: true, crashedBaseline: 1 } as const;
+  const qV = { ...mkState({ life: 5 }), life_crashed_this_turn: 2 } as PlayerState;
+  eq(allowedLifeCrashCount(qV, mkState({}), [qSpec as never], 'effect', 3, 'MAIN'), 3, '🔴(q) アタックステップの外でも上限が掛かった');
+  eq(allowedLifeCrashCount(qV, mkState({}), [qSpec as never], 'damage', 3, 'ATTACK_SIGNI'), 1, '🔴(q) 宣言より前のクラッシュまで「合計」に数えた');
+  const q1 = exec({ type: 'STUB', id: 'LIFE_CRASH_PREVENTION', lifeCrashPrevention: { scope: 'ALL', maxPerTurn: 2, protects: 'self', attackStepsOnly: true } } as unknown as EffectAction,
+    { ...mkCtx({}, {}), ownerState: { ...mkState({}), life_crashed_this_turn: 1 } } as ExecCtx);
+  eq(q1.ownerState.life_crash_preventions_this_turn?.[0]?.crashedBaseline, 1, '🔴(q) 宣言時の枚数を刻まない');
+  ok(has('WX26-P2-004', 'WX26-P2-004-E1', '"attackStepsOnly":true'), 'WX26-P2-004-E1: attackStepsOnly が live に無い');
+  // (r) 「対戦相手の手札を２枚見ないで選び」＝無作為（先頭2枚の固定ではない）
+  const rHand = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.CardNum).slice(0, 6).map(c => c.CardNum);
+  let rOther = false;
+  for (let i = 0; i < 12 && !rOther; i++) {
+    const rc = mkCtx({}, {}); rc.otherState.hand = [...rHand];
+    const rr = exec({ type: 'PLACE_FACEDOWN_LRIG_ZONE', source: 'hand', count: 2, owner: 'opponent' } as unknown as EffectAction, rc);
+    eq((rr.otherState.facedown_lrig_zone_cards ?? []).length, 2, '(r) 2枚置かれない');
+    if ((rr.otherState.facedown_lrig_zone_cards ?? []).some(n => !rHand.slice(0, 2).includes(n))) rOther = true;
+  }
+  ok(rOther, '🔴(r) 12回とも手札の先頭2枚を選んだ（見ないで選ぶが固定）');
+  // (s) 「レベル１のシグニとして扱ってもよい」＝元の姿（スペル）でも探せる
+  const sSpell = [...cardMap.values()].find(c => c.Type === 'スペル' && c.CardNum)!.CardNum;
+  const sc = { ...mkCtx({}, {}), deckTrashLevel1Nums: new Set([sSpell]) } as ExecCtx;
+  sc.ownerState.deck = [sSpell];
+  const sr = exec({ type: 'SEARCH', from: { location: 'deck', owner: 'self' }, filter: { cardType: 'スペル' }, maxCount: 1, then: { type: 'ADD_TO_HAND', owner: 'self' } } as unknown as EffectAction, sc);
+  ok(!sr.done || sr.ownerState.hand.includes(sSpell), '🔴(s) レベル1シグニ扱いが強制でスペルとして探せない');
+  ok(!sr.done, '🔴(s) スペルとして探す候補に出ない');
+  // (u) 「置く順番は対戦相手が決める」＝使用者が選んだあと、相手に1体ずつ問う
+  {
+    const uLive = (effectsMap.get('WX26-P1-005') ?? []).find(e => e.effectId === 'WX26-P1-005-E1')!;
+    const uTtd = (uLive.action as Extract<EffectAction, { type: 'SEQUENCE' }>).steps.find(s => s.type === 'TRANSFER_TO_DECK') as EffectAction;
+    eq((uTtd as { orderChosenBy?: string }).orderChosenBy, 'opponent', 'WX26-P1-005-E1: orderChosenBy が live に無い');
+    const lv1 = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Level === '1' && c.CardNum).slice(0, 3).map(c => c.CardNum);
+    const ub = mkCtx({}, { signi: lv1 });
+    const u1 = exec(uTtd, ub);
+    const p1 = u1.pending as { type: string; candidates: string[]; opponentResponds?: boolean };
+    eq(p1?.type, 'SELECT_TARGET', '(u) 使用者が選ばない');
+    ok(!p1.opponentResponds, '(u) 1段目を相手に選ばせた');
+    const u2 = resumeSelectTarget([lv1[0], lv1[1]], u1.pending as never, execCtxFrom(u1, ub));
+    const p2 = u2.pending as { type: string; candidates: string[]; count: number; opponentResponds?: boolean } | undefined;
+    ok(!u2.done && !!p2?.opponentResponds && p2.count === 1, '🔴(u) 置く順番を相手に問わない');
+    eq(JSON.stringify([...(p2?.candidates ?? [])].sort()), JSON.stringify([lv1[0], lv1[1]].sort()), '🔴(u) 順番の候補が選んだ集合と違う');
+    const u3 = resumeSelectTarget([lv1[1]], u2.pending as never, execCtxFrom(u2, ub));
+    ok(u3.done, '(u) 2体目で終わらない');
+    const deck = u3.otherState.deck;
+    ok(deck.indexOf(lv1[1]) >= 0 && deck.indexOf(lv1[1]) < deck.indexOf(lv1[0]), '🔴(u) 相手が先に選んだ札が先に（上側に）積まれていない');
+    eq(JSON.stringify([...(u3.lastProcessedCards ?? [])].sort()), JSON.stringify([lv1[0], lv1[1]].sort()), '🔴(u) 「置いたカード１枚につき」の数が集合全体にならない');
+  }
+  // (w) 公開した札から「まで」無しで選ぶ＝「該当なし」で断れない
+  {
+    const kw = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.CardNum)!.CardNum;
+    const wc = mkCtx({}, {}); wc.ownerState.deck = [kw];
+    const w1 = exec({ type: 'REVEAL_AND_PICK', owner: 'self', revealCount: 1, filter: { cardType: 'シグニ' }, pickCount: 1, then: { type: 'DRAW', owner: 'self', count: 1 }, remainder: { location: 'deck', position: 'top' } } as unknown as EffectAction, wc);
+    ok((w1.pending as { revealedMustPick?: boolean } | undefined)?.revealedMustPick === true, '🔴(w) 強制の公開ピックに「該当なし」を出す');
+    const w2 = exec({ type: 'REVEAL_AND_PICK', owner: 'self', revealCount: 1, filter: { cardType: 'シグニ' }, pickCount: 1, pickUpTo: true, then: { type: 'DRAW', owner: 'self', count: 1 }, remainder: { location: 'deck', position: 'top' } } as unknown as EffectAction, wc);
+    ok(!(w2.pending as { revealedMustPick?: boolean } | undefined)?.revealedMustPick, '(w) 「まで」の公開ピックまで強制にした');
+  }
+  // (w) WX26-P1-010 ②＝対象が無くても「自分の効果でシグニを場に出せない」は残る
+  {
+    const e010 = (effectsMap.get('WX26-P1-010') ?? []).find(e => e.effectId === 'WX26-P1-010-E1')!;
+    const c1 = ((e010.action as Extract<EffectAction, { type: 'SEQUENCE' }>).steps[0] as Extract<EffectAction, { type: 'CHOOSE' }>).choices[1].action;
+    const r010 = exec(c1, mkCtx({ signi: [SIGNI_L1] }, { signi: [null, null, null] }));
+    ok((r010.ownerState.blocked_actions ?? []).includes('PLACE_SIGNI'), '🔴(w) 対象が無いと独立した文（場に出せない）まで飛ばした');
+  }
+  // (w) WX26-P1-070 の付与【自】＝対象を先に宣言（候補が無ければ捨てさせない）
+  {
+    const g070 = JSON.stringify(findEffectDeep(effectsMap.get('WX26-P1-070') ?? [], 'WX26-P1-070-E1') ?? {});
+    ok(g070.indexOf('SELECT_TARGET_ONLY') >= 0 && g070.indexOf('SELECT_TARGET_ONLY') < g070.indexOf('OPTIONAL_COST'), '🔴(w) WX26-P1-070: 対象宣言が支払いより後');
+  }
 });
 
 

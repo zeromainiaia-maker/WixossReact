@@ -27,6 +27,7 @@ export function cardNameUseBlocked(
   if (whitelist && (cardType ?? '').startsWith('アーツ') && !whitelist.includes(name)) return true;
   // 🆕§5.3 `O-543`＝「公開したカードと名前の異なる、アーツとピース」＝アーツ**と**ピースに掛かる whitelist。
   const artsPiece = state.arts_piece_name_whitelist_this_turn;
-  if (artsPiece && /^(アーツ|ピース)/.test(cardType ?? '') && !artsPiece.includes(name)) return true;
+  //   🆕`O-555`(o)＝リレーピースもピース（公開の候補には入れているのに、使用封じだけ素通りしていた）。
+  if (artsPiece && /^(アーツ|ピース|リレーピース)/.test(cardType ?? '') && !artsPiece.includes(name)) return true;
   return false;
 }

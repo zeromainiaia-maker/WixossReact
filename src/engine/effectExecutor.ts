@@ -17,7 +17,7 @@ import {
   evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
   canAddToSelection, findValidConstrainedSelection, satisfiesSelectionConstraint, fieldCandidatesByOwner, sideOfFieldCard,
   resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, optionalCostExtraLabels, selectOptionalCostEnergy, energyCandidatesForOwner,
-  movableTrashCandidates, oppZoneMoveBlocked, isOwnTrashMoveLocked, isImmovableArtsFromLrigDeck, hasNoAbility, lrigZoneTops, designatedZones,
+  movableTrashCandidates, oppZoneMoveBlocked, bumpLifeMovedByOppEffect, isOwnTrashMoveLocked, isImmovableArtsFromLrigDeck, hasNoAbility, lrigZoneTops, designatedZones,
   deckSigniOverrideLevel, countFromZone, checkZoneCards,
   resolveHandCardPick, handCardPickLabel,
   trapIconEffectOf, resolveFrontOfSelfCardNum, createTokenInstanceId, freshTokenInstanceId, finitePowerDelta,
@@ -2979,7 +2979,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
         : {}),
     };
     return done({
-      ...addLog(setOwnerState(tgt.owner, newS, ctx), `ライフクロス${moved.length}枚をトラッシュへ`),
+      ...addLog(setOwnerState(tgt.owner, bumpLifeMovedByOppEffect(tgt.owner, newS, moved.length), ctx), `ライフクロス${moved.length}枚をトラッシュへ`),
       lastProcessedCards: moved,
     });
   }
@@ -3599,6 +3599,7 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
     (victimIsSelf ? ctx.lifeCrashPreventionsSelf : ctx.lifeCrashPreventionsOpponent) ?? [],
     'effect',
     wanted,
+    ctx.currentPhase,
   );
   if (count <= 0) {
     return done(addLog(ctx, `ライフクロスはクラッシュされない（クラッシュ防止）`));
@@ -3655,6 +3656,7 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
       trash: [...state.trash, ...crashed],
     };
   }
+  newS = bumpLifeMovedByOppEffect(a.owner, newS, crashed.length);
   let afterCtx = setOwnerState(a.owner, newS, ctx);
   // ON_SIGNI_CRASHED_LIFE_TOTAL 用の主体別カウンタ＝「このシグニが1ターンに合計N枚クラッシュしたか」。
   // 対戦相手のライフを削った場合だけ、効果元シグニ（場のスタック頂点にいるときのみ）に加算する
@@ -4594,7 +4596,7 @@ function execTransferToHand(a: TransferToHandAction, ctx: ExecCtx): ExecResult {
       hand: [...state.hand, ...moved],
     };
     return done({
-      ...addLog(setOwnerState(tgtOwner, newS, ctx), `ライフクロス${moved.length}枚を手札へ`),
+      ...addLog(setOwnerState(tgtOwner, bumpLifeMovedByOppEffect(tgtOwner, newS, moved.length), ctx), `ライフクロス${moved.length}枚を手札へ`),
       lastProcessedCards: moved,
     });
   } else if (src.type === 'DECK_CARD' && src.fromTop === true) {
@@ -6499,16 +6501,21 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
   // ⚠**デッキ探索は `searchCardMap` 差し替えで読む**＝上の `deckTrashLevel1Nums` と同じ規約に揃える
   //   （`matchesFilter` の `effectiveLevel` 引数はここでは1枚ずつ渡せないため）。
   // ⚠トラッシュ探索には効かない（原文が「デッキにある」と限定している）。
-  if (fromDeck && state.deck_signi_level_override) {
-    const lvOverrides = new Map(searchCardMap);
+  const applyDeckLevelOverride = (base: Map<string, import('../types').CardData>): Map<string, import('../types').CardData> => {
+    if (!(fromDeck && state.deck_signi_level_override)) return base;
+    const lvOverrides = new Map(base);
     for (const n of pool) {
       const cn = getCardNum(n);
-      const card = searchCardMap.get(cn);
+      const card = base.get(cn);
       const lv = deckSigniOverrideLevel(state, card);
       if (card && lv !== undefined) lvOverrides.set(cn, { ...card, Level: String(lv) });
     }
-    searchCardMap = lvOverrides;
-  }
+    return lvOverrides;
+  };
+  // 🆕`O-555`(s)＝「レベル１のシグニとして扱って**もよい**」＝元の姿でも当たる（`WX26-P2-084-E2` のスペルをスペルとして探せる）。
+  //   旧＝上書きした姿だけで照合していた＝強制で、スペルを探す効果から消えていた。
+  const unforcedSearchMap = searchCardMap !== ctx.cardMap ? applyDeckLevelOverride(ctx.cardMap) : null;
+  searchCardMap = applyDeckLevelOverride(searchCardMap);
 
   // maxCount の解決（{$ref:'last_processed_count'} = 直前にバニッシュ/トラッシュした枚数。「同じ枚数」）
   const maxPick = resolveCountRef(a.maxCount, ctx);
@@ -6559,9 +6566,11 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
 
   // 1
   const groupFilters = resolvedSelectionConstraint?.groups?.map(group => group.filter);
-  const matchesSearchPool = (n: string): boolean => groupFilters?.length
-    ? groupFilters.some(filter => matchesFilter(searchCardMap.get(getCardNum(n)), filter))
-    : matchesFilter(searchCardMap.get(getCardNum(n)), resolvedFilter);
+  const matchesIn = (m: Map<string, import('../types').CardData>, n: string): boolean => groupFilters?.length
+    ? groupFilters.some(filter => matchesFilter(m.get(getCardNum(n)), filter))
+    : matchesFilter(m.get(getCardNum(n)), resolvedFilter);
+  const matchesSearchPool = (n: string): boolean =>
+    matchesIn(searchCardMap, n) || (unforcedSearchMap !== null && matchesIn(unforcedSearchMap, n));
   const hasVisible = pool.some(matchesSearchPool);
   if (!hasVisible) {
     if (a.afterSearch) return executeAction(a.afterSearch, ctx);
@@ -8647,7 +8656,7 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
         ],
       });
     }
-    const newS = insertToDeck({ ...state, life_cloth: life }, moved);
+    const newS = bumpLifeMovedByOppEffect(src.owner, insertToDeck({ ...state, life_cloth: life }, moved), moved.length);
     const movedLog = addLog(setOwnerState(src.owner, newS, ctx),
       `${src.owner === 'opponent' ? '対戦相手の' : ''}ライフクロス${moved.length}枚をデッキ${toBottom ? '下' : '上'}に置く`);
     // ⚠**既定では `lastProcessedCards` を上書きしない**＝この分岐は「この方法で手札をN枚捨てた場合」等の
@@ -8921,18 +8930,35 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
       //   選択UIを省いても「エナゾーンに置かれる代わりに〜」の可否は被害側に問う必要がある。
       { const ask = leaveSubstituteAskQueue('TRANSFER_TO_DECK', cands, ctx);
         if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, 'opponent', a as EffectAction, { isBanish: ask.isBanish }), ctx); }
-      return done({ ...applyToBottom(cands, ctx), lastProcessedCards: cands });
+      // 🆕`O-555`(u)＝「置く順番は対戦相手が決める」＝固定した集合を**1体ずつ相手に選ばせて**順に置く
+      //   （`continuation` に同じ action＝残りが1体になるまで繰り返す）。
+      if (a.orderChosenBy === 'opponent' && cands.length >= 2) {
+        return selectOrInteract(cands, 1, false, scope, a, a as EffectAction, ctx, true);
+      }
+      // 「この方法でデッキに置いたカード１枚につき」＝順番を問うた回も**集合全体**のうち場を離れた分を後続へ渡す。
+      const afterTTD = applyToBottom(cands, ctx);
+      const movedTTD = a.orderChosenBy === 'opponent'
+        ? a.fixedCardNums.filter(n => !isOnFieldTop(n, src.owner === 'any' ? sideOfFieldCard(n, ctx) : src.owner, afterTTD))
+        : cands;
+      return done({ ...afterTTD, lastProcessedCards: movedTTD });
     }
 
     // 🆕§5.3 `O-543`（`WX26-P1-005-E1`）＝「**レベルの合計が６以下になるように**対戦相手のシグニを好きな数対象とし、
     //   それらをデッキの一番下に置く」＝レベル合計制限つきの複数選択（`execBanish` の同名分岐と同じ形）。
     //   🔴無いと `count:'ALL'` の分岐が**相手の全シグニ**を置いていた（parser は1体だけにしていた＝過少）。
-    //   ⚠「置く順番は対戦相手が決める」は選択後の一括適用では表せない（順は選んだ順）。
+    //   🆕`O-555`(u)＝「置く順番は対戦相手が決める」は**選ぶ（使用者）→ 順番（相手）**の2段に割る＝
+    //   選んだ集合を `STORE_LAST_PROCESSED_TARGETS` で固定し、`targetsStored` で再入して上の分岐が1体ずつ問う。
     if (src.totalLevelMax !== undefined) {
       if (cands.length === 0) return done({ ...ctx, lastProcessedCards: [] });
       const candidateLevels: Record<string, number> = {};
       for (const n of cands) candidateLevels[n] = parseInt(ctx.cardMap.get(getCardNum(n))?.Level ?? '0', 10) || 0;
       const maxPick = typeof src.count === 'number' ? src.count : cands.length;
+      if (a.orderChosenBy === 'opponent') {
+        const ordered = { ...a, source: { ...src, totalLevelMax: undefined }, targetsStored: true } as TransferToDeckAction;
+        return selectOrInteract(cands, maxPick, true, scope, { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction,
+          { type: 'SEQUENCE', steps: [{ type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' } as StubAction, ordered] } as SequenceAction,
+          ctx, false, { totalLevelMax: src.totalLevelMax, candidateLevels });
+      }
       return selectOrInteract(cands, maxPick, true, scope, a, undefined, ctx, false, {
         totalLevelMax: src.totalLevelMax,
         candidateLevels,
@@ -8949,7 +8975,9 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
       //   候補が尽きる（または1体になる）まで自動で繰り返す。
       //   ⚠一括処理のままだと engine の内部順（ゾーン順）で積まれる＝「順番を決める」が消える。
       if (a.orderChosenBy === 'opponent' && cands.length >= 2) {
-        return selectOrInteract(cands, 1, false, scope, a, a as EffectAction, ctx, true);
+        // 🆕`O-555`(u)＝宣言済みの集合（`targetsStored`）は焼き込んでから回す＝対話を跨いでも集合が変わらない。
+        const oneAtATime = a.targetsStored ? { ...a, targetsStored: false, fixedCardNums: [...cands] } as TransferToDeckAction : a;
+        return selectOrInteract(cands, 1, false, scope, oneAtATime, oneAtATime as EffectAction, ctx, true);
       }
       return done({ ...applyToBottom(cands, ctx), lastProcessedCards: cands });
     }
@@ -9505,6 +9533,8 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
     ...(a.opponentChoosesPileToTrash ? { opponentChoosesPileToTrash: true } : {}),
     ...(a.remainder ? { revealRemainder: { cards: visible, location: a.remainder.location as 'deck' | 'trash' | 'energy', position: a.remainder.position, ...(a.remainder.shuffle ? { shuffle: true } : {}), ...(a.remainder.reorder ? { reorder: true } : {}) } } : {}),
     ...(a.recordRevealed ? { lastProcessedCardsAfter: visible } : {}),
+    // 🆕`O-555`(w)＝公開した札から「まで」無しで選ぶ＝強制（`WX26-P1-094-E1` ほか live 319効果）。
+    ...(!a.pickUpTo && maxPick > 0 ? { revealedMustPick: true } : {}),
     // §6.4 O-2: 公開元／残り札の行き先の持ち主と、選ぶ人を pending へ引き継ぐ。
     // deckOwner を落とすと resumeSearch が**効果オーナーのデッキ**を掘る（相手の公開札が自分のデッキから消える）。
     ...(a.owner === 'opponent' ? { deckOwner: 'opponent' as const } : {}),
@@ -12310,7 +12340,9 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const pflOwner: Owner = pfl.owner ?? 'self';
       const pflState = ownerState(pflOwner, ctx);
       if (pfl.all || pflOwner === 'opponent') {
-        const movedPFL = pfl.all ? [...pflState.hand] : pflState.hand.slice(0, Math.max(1, pfl.count));
+        // 🆕`O-555`(r)＝「対戦相手の手札を２枚**見ないで選び**」（`WX26-P2-061-E1`）＝無作為。
+        //   旧＝配列の先頭2枚（＝手札に入った順の古い2枚）を固定で取っていた＝相手から見れば選ばれる札が読める。
+        const movedPFL = pfl.all ? [...pflState.hand] : shuffle([...pflState.hand]).slice(0, Math.max(1, pfl.count));
         if (movedPFL.length === 0) return done(addLog(ctx, '手札が無く裏向きに置けない'));
         return done({
           ...addLog(setOwnerState(pflOwner, {

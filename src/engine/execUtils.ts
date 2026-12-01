@@ -221,8 +221,9 @@ export function resolveCountRef(n: NumberOrRef, ctx: ExecCtx, fromZone?: CountFr
   // 🆕2026-11-27（`O-548`）＝この効果で宣言した数字（`DECLARE_NUMBER*` が刻む）。未宣言は 0。`times` は倍率。
   if (n.$ref === 'declared_number') return (ctx.ownerState.declared_number ?? 0) * (n.times ?? 1);
   // 🆕§5.3 `O-543`（`WX26-P1-048-E1`②「このターンに対戦相手の効果によって他の領域に移動したあなたのライフクロス１枚につき」）。
-  //   ⚠台帳は**相手の効果によるクラッシュ**だけを数える（`execLifeCrash`）＝クラッシュ以外の移動（手札へ戻す等）は数えない近似。
   if (n.$ref === 'self_life_crashed_by_opp_effect_this_turn') return ctx.ownerState.life_crashed_by_opp_effect_this_turn ?? 0;
+  //   🆕`O-555`(n)＝クラッシュ以外（トラッシュ・手札・デッキ・エナ）への移動も数える台帳（`bumpLifeMovedByOppEffect`）。
+  if (n.$ref === 'self_life_moved_by_opp_effect_this_turn') return ctx.ownerState.life_moved_by_opp_effect_this_turn ?? 0;
   // 「あなたの手札が５枚より多い場合、**その差の分だけ**手札からカードをエナゾーンに置く」（`WDK08-Y08-E1`・§6.4 O-11）。
   // 原文の括弧書きが「７枚になった場合は２枚」と明示している＝手札枚数−5（下限0）。
   if (n.$ref === 'self_hand_over_five') return Math.max(0, ctx.ownerState.hand.length - 5);
@@ -1466,6 +1467,16 @@ export function lrigZoneTops(field: PlayerState['field']): (string | undefined)[
 export function designatedZones(state: PlayerState): number[] {
   if (state.designated_zones?.length) return state.designated_zones;
   return state.designated_zone === undefined ? [] : [state.designated_zone];
+}
+
+/**
+ * 🆕§5.3 `O-555`(n)＝「このターンに**対戦相手の効果によって他の領域に移動した**あなたのライフクロス」の台帳へ加算する。
+ *   `owner === 'opponent'`＝効果元から見た相手のライフが動いた＝被害側から見れば「相手の効果」。
+ *   ⚠クラッシュだけを数える `life_crashed_by_opp_effect_this_turn`（`WX11-021`「クラッシュされていた場合」）とは別の台帳。
+ */
+export function bumpLifeMovedByOppEffect(owner: Owner, s: PlayerState, n: number): PlayerState {
+  if (owner !== 'opponent' || n <= 0) return s;
+  return { ...s, life_moved_by_opp_effect_this_turn: (s.life_moved_by_opp_effect_this_turn ?? 0) + n };
 }
 
 export function ownerState(owner: Owner, ctx: ExecCtx): PlayerState {

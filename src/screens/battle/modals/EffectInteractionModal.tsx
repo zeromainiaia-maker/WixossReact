@@ -446,7 +446,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       スキップ
                     </button>
                   )}
-                  {inter.type === 'SEARCH' && inter.selectionConstraint?.totalLevelExact === undefined && (
+                  {/* 🆕`O-555`(w)＝公開した札から強制で選ぶときは断れない（`revealedMustPick`）。 */}
+                  {inter.type === 'SEARCH' && inter.selectionConstraint?.totalLevelExact === undefined && !inter.revealedMustPick && (
                     <button onClick={() => handleEffectInteraction([])}
                       disabled={loading}
                       style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI,

@@ -115,6 +115,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   coin_abilities_used_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'coin-ability activation ledger copied to coin_abilities_used_last_turn at the boundary' },
   // 🆕§5.3 `O-275`（2026-09-08）＝原因を「対戦相手の効果」に限定した累計。last_turn 版は要らない（原文が無い）。
   life_crashed_by_opp_effect_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'life crashes caused by opponent effects during the current turn' },
+  life_moved_by_opp_effect_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'life cloth moved to another zone by opponent effects during the current turn (O-555 n)' },
   // 🆕**§5.3 `O-239`（2026-09-04）**＝チェックゾーンへ置かれたライフクロスの**順序**と、
   //   「N枚目までに置かれたライフは【ライフバースト】…を得る」の宣言。どちらも「このターン」限定。
   checked_life_order_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'order of life cloths put into the check zone during the current turn' },

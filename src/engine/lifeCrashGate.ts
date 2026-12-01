@@ -50,6 +50,8 @@ export function allowedLifeCrashCount(
   preventions: LifeCrashPreventionSpec[],
   cause: LifeCrashCause,
   want: number,
+  /** 🆕`O-555`(q)＝いまのフェイズ（`attackStepsOnly` の判定）。アタックのダメージの経路は常にアタックステップなので省略してよい。 */
+  phase?: string,
 ): number {
   if (want <= 0) return 0;
   let allowed = want;
@@ -57,9 +59,14 @@ export function allowedLifeCrashCount(
     // 「あなたのライフクロスが対戦相手より少ないかぎり」＝**クラッシュのたびに再評価**する
     // （宣言時に焼き込むと、ライフが減って条件を満たした後に効かない／満たさなくなった後も効き続ける）。
     if (spec.whileFewerLifeThanOpponent && !(victim.life_cloth.length < opponent.life_cloth.length)) continue;
+    // 🆕`O-555`(q)＝「シグニアタックステップとルリグアタックステップとガードステップの間」（`WX26-P2-004-E1`）。
+    //   ガードステップはアタックステップの中にある＝フェイズで言えば ATTACK_SIGNI／ATTACK_LRIG の2つ。
+    if (spec.attackStepsOnly && phase !== undefined && phase !== 'ATTACK_SIGNI' && phase !== 'ATTACK_LRIG') continue;
     if (spec.maxPerTurn !== undefined) {
       // 回数制限型＝このターン既にクラッシュされた枚数との差だけ通す。
-      const already = victim.life_crashed_this_turn ?? 0;
+      // 🆕`O-555`(q)＝`crashedBaseline`（宣言時の枚数）を引く＝宣言より前のクラッシュは「合計」に入れない。
+      //   ⚠宣言からアタックステップまでの間（同じアーツステップ）のクラッシュは数えてしまう近似。
+      const already = Math.max(0, (victim.life_crashed_this_turn ?? 0) - (spec.crashedBaseline ?? 0));
       allowed = Math.min(allowed, Math.max(0, spec.maxPerTurn - already));
       continue;
     }
