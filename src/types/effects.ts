@@ -1288,7 +1288,7 @@ export interface EffectCost {
    * 🆕`color`＝**「〈色〉のルリグN体」限定**（2026-09-05・§5.3 `O-257`＝【ハーモニー】12枚）。
    *   ⚠**色は「含む」で見る**（多色ルリグは `Color` が `白青` のように連結される）。
    */
-  lrigDown?: { count: number; centerOnly?: boolean; level?: number; color?: string };
+  lrigDown?: { count: number; centerOnly?: boolean; level?: number; color?: string; cardName?: string };
   lrigDownVariable?: { min: number }; // アップ状態のルリグを好きな数ダウン（0を含む）
   lifeTrash?: number;     // ライフクロス上からN枚をトラッシュに置く
   lifeToHand?: number;    // ライフクロス上からN枚を手札に加える
@@ -2859,6 +2859,8 @@ export interface DownAction {
   type: 'DOWN'; // ダウン
   target: EffectTarget;
   optional?: boolean; // true =「ダウンしてもよい」（スキップ可能。スキップ時は後続の CONDITIONAL(IS_MY_TURN)=「そうした場合」を実行しない。WD12-013/015）
+  /** 「あなたのアップ状態の**センター**ルリグ1体をダウン」＝アシストルリグでは払えない（`target:{type:'LRIG',filter:{isUp}}` と併用）。 */
+  centerOnly?: boolean;
   targetsStored?: boolean; // STORE_LAST_PROCESSED_TARGETS で固定した対象（「それをダウンする」。タスク12(lxiv)）
   /**
    * 🆕**支払いインタラクションを跨いで固定された対象**（§5.3 `O-96` 第6バッチ・2026-09-02）。
@@ -6894,7 +6896,7 @@ export interface StubAction {
   /** OPTIONAL_COST: この効果を発動させたシグニを場からトラッシュへ置く。 */
   triggeringSigniTrash?: boolean;
   /** OPTIONAL_COST: アップ状態のセンタールリグ1体をダウンする任意コスト。 */
-  lrigDown?: { count: number; centerOnly?: boolean; level?: number; color?: string };
+  lrigDown?: { count: number; centerOnly?: boolean; level?: number; color?: string; cardName?: string };
   /** OPTIONAL_COST: アップ状態のルリグを好きな数ダウンする。 */
   lrigDownVariable?: { min: number };
   /** INTERNAL_PAY_LRIG_DOWN_VARIABLE の選択枚数。 */

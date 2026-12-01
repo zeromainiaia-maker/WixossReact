@@ -59,6 +59,7 @@ const sheets = {};
 // ⚠ `--sheet TK` は `CardData_TK.csv`＝`CardData_SheetTK.csv` ではない（数字シートだけが `Sheet<N>` 綴り）。
 // 数字以外を渡されたら `CardData_<arg>.csv` として解決する（初版はこれが無く TK が常に 0 枚と出た）。
 const sheetFile = sheetArg == null ? null
+  : sheetArg.startsWith('pack:') ? sheetArg   // 新しく足したパック（どのシートにも属さない）＝表示ラベルそのもの
   : /^\d+$/.test(sheetArg) ? `CardData_Sheet${sheetArg}.csv` : `CardData_${sheetArg}.csv`;
 
 const pending = [];

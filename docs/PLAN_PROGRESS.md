@@ -16171,6 +16171,17 @@ live は `REMOVE_ABILITIES{owner:'opponent'}` のみ（アップが落ち、対�
 
 ## 過去セッション要約（新しい順）
 
+**直近＝2026-10-25〜26＝CPU デッキ（多色・手組み）・CPU の思考強化（計器 `cpuTurnEval`／`cpuSimDrift`・判断の先読み化）（v0.673〜0.679）**。全文は [BUGFIXES.md](./BUGFIXES.md) 第584〜592バッチ。前回（O-547・ディーバ総当たり・同期の真因ほか）は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
+
+| 軸 | いまの値 |
+|---|---|
+| 🔥**次に取るもの** | 🏁**登録済みの作業キューは全部空**｜次はユーザーの指示待ち＝CPU 思考の候補 ①僅差の2候補をロールアウトで決める ②ガード／ライフバースト／マリガンの判断を先読みに ③`cpuSimDrift` の残り（相手の【自】で場に補充される形・アーツのエナ支払いの表示）｜CPU デッキ未登録ルリグ＝ミュウ・サシェ・エマ・ピルルク・エルドラ・ミルルン・緑子・あや｜⏸**RELEASE 1.1 はユーザーが後で行う** |
+| 📊**進捗3計器** | Sheet1 要対応 **1 / 863**／台帳 残 OPEN **0**／census 高シグナル **2 / BASELINE 3**（CPU の判断だけを触った回＝動かない） |
+| 📦**在庫** | 🏁実機 `V-nn` **0**／🏁機構 `O-nn` **0**／実装キュー **0**／リリース作業 **1**（ユーザー） |
+| 🧠**CPU の既定（ユーザー決定）** | 既定オン＝リムーブ・相手の【自】・`nextTurnLoss` 0.5・相手ターンのアーツ／効果の対象／複数選択／チアガール採点＋任意コストの先読み（旧挙動は `legacy-*`）｜既定オフ＝`searchAttacks`・`zeroPowerEnergy`・`simProtection`・`deckSamples`（計器で差なし）｜盤面の重みはほぼ局所最適 |
+| 🔧**ゲート** | `npm run gates` 全緑（golden **4564**・lint error **0**）｜実機 `verifyFullMatch cpu` PASS（6ターン/159手）｜`selfplay:inv` 248戦 所見 **0** |
+| 🆕🔑**この回の芯** | ①**重みより「判断の先読み化」が効く**（有意に強くなったのは全部、乱数・固定順だった判断を先読みに置き換えたもの）②**探索の予想と実際の盤面を比べる計器（`cpuSimDrift --show`）で読み違いの中身が見える** ③**強さは `cpuTurnEval`（判断が分かれた場面だけ・3シード）で決める**＝予想のズレが減っても強くなるとは限らない（保護・山札） |
+
 ## 過去セッション要約②（2026-06-29〜2026-06-30・C1/C2 engine配線・改造素材機構・実機ドライバ・Stage2）
 - **engine未配線 timing 群を全配線（C1完了）**＝`ON_TARGETED`/`ON_LRIG_GROW`/`ON_COIN_PAID`/`ON_LRIG_ATTACK_STEP_START`/`ON_ALLY_PLAY_OR_OPP_HAND_DISCARD`/`ON_SIGNI_BANISH_OPPONENT_BY_EFFECT`/`ON_LRIG_UNDER_MOVED`/`ON_DECK_SHUFFLED`/`ON_KEYWORD_GAINED` 等15種を新パターン（pure collector `triggerCollect.ts`＋detector `boardDiff.ts`＋中央diff発火＋golden）で配線。
 - **改造素材機構（`ON_MATERIAL_USED`）を完成**＝『アーツ/クラフト』8枚プレイ可能化＋トークン3択UI＋全3変種配線。

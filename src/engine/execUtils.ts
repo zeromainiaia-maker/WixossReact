@@ -1864,6 +1864,11 @@ export function trapIconEffectOf(cardNum: string, ctx: ExecCtx): CardEffect | nu
 }
 
 
+/** カードの `Color`（多色は「赤緑」のように連結）を1色ずつの配列へ割る。色が1つも無ければ undefined。 */
+export function splitCardColors(color: string | undefined): string[] | undefined {
+  const cols = [...(color ?? '')].filter(c => '白赤青緑黒無'.includes(c));
+  return cols.length > 0 ? cols : undefined;
+}
 export function getCardNum(id: string): string {
   const h = id.indexOf('#');
   return h > 0 ? id.slice(0, h) : id;
@@ -2836,7 +2841,8 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       let condFilter = cond.filter;
       if (condFilter?.colorMatchesLrig || condFilter?.colorNotMatchesLrig) {
         const lrigTop = st(cond.owner).field.lrig.at(-1);
-        const lrigColor = lrigTop ? ctx.cardMap.get(getCardNum(lrigTop))?.Color : undefined;
+        // 多色ルリグは1色ずつに割る（`splitCardColors`＝effectExecutor の resolveDynamicFilter と同じ）。
+        const lrigColor = lrigTop ? splitCardColors(ctx.cardMap.get(getCardNum(lrigTop))?.Color) : undefined;
         const { colorMatchesLrig: _m, colorNotMatchesLrig: _n, ...rest } = condFilter;
         condFilter = !lrigColor ? rest
           : condFilter.colorMatchesLrig ? { ...rest, color: lrigColor }

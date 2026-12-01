@@ -10,7 +10,7 @@ import type { ExecCtx, ExecResult
 } from './execUtils';
 import {
   done, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
-  matchesFilter, getCardNum, removeFromField, clearOnFieldAcquiredState, fieldCandidates, handCandidates,
+  matchesFilter, getCardNum, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, canPayOptionalCost,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
   evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
@@ -3415,11 +3415,18 @@ function execEnergyCharge(a: EnergyChargeAction, ctx: ExecCtx): ExecResult {
   let cands: string[];
   let scope: TargetScope;
 
+  // 🆕2026-12-01（WX26 監査・`WX26-P1-062`）＝手札／トラッシュから置く経路も動的フィルタ（`colorMatchesLrig` ほか）を
+  //   解決してから候補を取る。生の filter を渡すと `matchesFilter` がキーを黙って無視し、色に関係なく置けていた。
+  const ownerStEC = tgt.owner === 'self' ? ctx.ownerState : ctx.otherState;
+  const otherStEC = tgt.owner === 'self' ? ctx.otherState : ctx.ownerState;
+  const zoneFilterEC = (tgt.type === 'HAND_CARD' || tgt.type === 'TRASH_CARD') && tgt.filter
+    ? resolveDynamicFilter(tgt.filter, ownerStEC, ctx.cardMap, otherStEC, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums)
+    : tgt.filter;
   if (tgt.type === 'HAND_CARD') {
-    cands = handCandidates(state, tgt.filter, ctx.cardMap, ctx.treatAsClassAllZones);
+    cands = handCandidates(state, zoneFilterEC, ctx.cardMap, ctx.treatAsClassAllZones);
     scope = tgt.owner === 'opponent' ? 'opp_hand' : 'self_hand';
   } else if (tgt.type === 'TRASH_CARD') {
-    cands = movableTrashCandidates(tgt.owner, state, tgt.filter, ctx.cardMap, ctx, ctx.treatAsClassAllZones, 'energy');
+    cands = movableTrashCandidates(tgt.owner, state, zoneFilterEC, ctx.cardMap, ctx, ctx.treatAsClassAllZones, 'energy');
     scope = tgt.owner === 'opponent' ? 'opp_trash' : 'self_trash';
   } else {
     cands = fieldCandidates(state, tgt.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
@@ -4315,7 +4322,9 @@ function resolveDynamicFilter(
   }
   if (result.colorMatchesLrig || result.colorNotMatchesLrig) {
     const lrigTop = ownerSt.field.lrig.at(-1);
-    const lrigColor = lrigTop ? cardMap.get(getCardNum(lrigTop))?.Color : undefined;
+    // 🆕2026-12-01（WX26 監査）＝多色ルリグの `Color` は「赤緑」のように連結されている＝1色ずつに割って渡す
+    //   （文字列のままだと `includes('赤緑')` になり、単色の共通色カードが一致も除外もされなかった）。
+    const lrigColor = lrigTop ? splitCardColors(cardMap.get(getCardNum(lrigTop))?.Color) : undefined;
     if (result.colorMatchesLrig) {
       const { colorMatchesLrig: _, ...rest } = result;
       result = lrigColor ? { ...rest, color: lrigColor } : rest;
@@ -4341,7 +4350,7 @@ function resolveDynamicFilter(
   if (result.colorNotMatchesOppLrig) {
     const { colorNotMatchesOppLrig: _, ...rest } = result;
     const lrigTop = otherSt?.field.lrig.at(-1);
-    const lrigColor = lrigTop ? cardMap.get(getCardNum(lrigTop))?.Color : undefined;
+    const lrigColor = lrigTop ? splitCardColors(cardMap.get(getCardNum(lrigTop))?.Color) : undefined;
     result = lrigColor ? { ...rest, colorExclude: lrigColor } : rest;
   }
   // colorMatchesLastProcessed: 直前に処理したカード（lastProcessedCards[0]＝「この方法でダウンしたルリグ」等）と
@@ -5420,7 +5429,16 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
       }
       const wantCount = typeof a.target.count === 'number' ? a.target.count : 1;
       const lvl = lvlAll;
-      const paidLD = payLrigDownCost(state, { count: wantCount, ...(lvl !== undefined ? { level: lvl } : {}) }, ctx.cardMap);
+      // 🆕2026-12-01（WX26 監査）＝「**センター**ルリグ」（`centerOnly`）と「《名前》1体」（`filter.cardName`）を
+      //   支払いへ渡す。渡していなかったため、センターがダウン済みでもアシストルリグのダウンで帰結が成立し、
+      //   名前指定のルリグ以外をダウンしても成立していた。
+      const nameLD = typeof a.target.filter?.cardName === 'string' ? a.target.filter.cardName : undefined;
+      const paidLD = payLrigDownCost(state, {
+        count: wantCount,
+        ...(lvl !== undefined ? { level: lvl } : {}),
+        ...(a.centerOnly ? { centerOnly: true } : {}),
+        ...(nameLD !== undefined ? { cardName: nameLD } : {}),
+      }, ctx.cardMap);
       // 払えない＝ダウンするものがない no-op。lastProcessedCards を空にして後続の「この方法で〜」を不成立にする。
       if (!paidLD) return done({ ...addLog(ctx, 'ダウンできるアップ状態のルリグがない'), lastProcessedCards: [] });
       if (a.optional) {
@@ -5431,7 +5449,8 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
           type: 'CHOOSE', count: 1,
           options: [
             { id: 'down', label: `ルリグ${wantCount}体をダウンする`, action: downNowLD, available: true },
-            { id: 'skip', label: 'スキップ', action: skipLD, available: true },
+            // 辞退したら「そうした場合」ごと落とす（`resumeChoose` の `declines`＝`O-391`(b) と同じ契約）。
+            { id: 'skip', label: 'スキップ', action: skipLD, available: true, declines: true },
           ],
         });
       }
@@ -5459,7 +5478,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
         type: 'CHOOSE', count: 1,
         options: [
           { id: 'down', label: 'ダウンする', action: downNow, available: true },
-          { id: 'skip', label: 'スキップ', action: skip, available: true },
+          { id: 'skip', label: 'スキップ', action: skip, available: true, declines: true },
         ],
       });
     }

@@ -1,0 +1,61 @@
+# <effectId> :: BUG|FP|ASK :: 一言（PLAN §5.2 round7＝WX26-P1/P2 の193枚）
+# 2026-12-01 Opus。FIXED＝本セッションで修正済み（BUGFIXES 参照）。O-555 は主張を一部だけ engine で裏取りした個別項目の束
+WX26-P2-004-E1 :: BUG :: O-555 クラッシュ上限がシグニアタック・ルリグアタック・ガードの各ステップ中に限定されておらず、engine（lifeCrash
+WX26-P2-011-E1 :: BUG :: O-555 選択肢⑤は1枚目のシグニが必須で2枚目だけが「まで」だが、JSONは count:2 と upToCount:true 
+WX26-P2-015-E2 :: ASK :: O-554 期間つきの能力喪失／付与が後から場に出たカードに及ぶか
+WX26-P2-076-E1 :: BUG :: FIXED 多色ルリグの色
+WX26-P1-070-E1 :: BUG :: O-555 原文は捨てる前に対象を宣言するが、JSON は OPTIONAL_COST の支払い後に BOUNCE で対象を選ぶため
+WX26-P1-072-E2 :: BUG :: O-555 原文ではエナゾーンのシグニを下に置くのは【出】のコストだが、JSON は cost を持たず強制効果の解決中の処理（0～
+WX26-P1-077-E1 :: BUG :: FIXED センター限定
+WX26-P1-078-E1 :: BUG :: FIXED 多色ルリグの色
+WX26-P1-002-E1 :: BUG :: O-553 「ルリグ」の対象にアシストルリグが入らない
+WX26-P1-004-E1 :: BUG :: O-555 PREVENT_DEFEAT_THIS_TURN は発生源を限定しない prevent_defeat を立てるため、シグ
+WX26-P1-004-E1 :: BUG :: O-555 prevent_defeat は敗北を1回防ぐと消費されるため、同じターンの2回目以降のルリグダメージでは敗北してしまう
+WX26-P1-005-E1 :: BUG :: O-555 orderChosenBy の指定が無く、レベル合計制限つきの選択経路でも順番を問わないため、使用者が選んだ順でデッキの
+WX26-P1-006-E1 :: BUG :: O-555 ダメージ置換の支払い処理（applyPayCostReplacement）は捨てる手札を左から自動で決めるため、プレイヤ
+WX26-P1-008-E1 :: BUG :: O-553 「ルリグ」の対象にアシストルリグが入らない
+WX26-P1-008-E1 :: BUG :: O-555 ダメージ置換の支払い処理（applyPayCostReplacement）はエナを左から自動で決めるため、《無》として支
+WX26-P1-009-E1 :: ASK :: O-554 期間つきの能力喪失／付与が後から場に出たカードに及ぶか
+WX26-P1-010-E1 :: BUG :: O-555 ②で対戦相手のシグニが対象に取れないと abortIfNoCandidate により列全体が打ち切られ、独立した文である
+WX26-P2-084-E2 :: BUG :: O-555 engine はレベル1シグニ扱い（deckTrashLevel1Nums）をカードの探索でしか読まないため、トラッシュ
+WX26-P2-084-E2 :: BUG :: O-555 原文は任意の扱いだが、探索時に種類とレベルを強制的にシグニ・レベル1へ上書きするため、このカードをスペルとして探せなくな
+WX26-P1-082-E1 :: BUG :: FIXED センター限定
+WX26-P1-083-E1 :: BUG :: FIXED センター限定
+WX26-P1-083-E1 :: BUG :: O-555 (j) suppress_life_burst once のクラッシュ元
+WX26-P1-086-E1 :: BUG :: FIXED センター限定
+WX26-P2-092-E1 :: BUG :: O-555 原文は使用者を限定していないが、JSON は targetOwner:"opponent" で engine も相手側の
+WX26-P2-027-E2 :: BUG :: O-555 付与能力の条件 LAST_PROCESSED_MATCHES の levelEqTrigger は条件評価で解決されず 
+WX26-P2-031-E2 :: BUG :: O-555 遅延トリガーの once:true は ON_PLAYER_DAMAGED の発火経路（performLifeBurst
+WX26-P2-031-E2 :: BUG :: O-552 効果のダメージがライフ0で敗北にならない
+WX26-P2-031-E2 :: BUG :: O-555 トリガーにダメージ源の限定が無く、アシストルリグのアタックによるダメージでも発火する。
+WX26-P1-014-E2 :: BUG :: O-555 手札保護が ZONE_MOVE_IMMUNITY の turns:2 になっていて、原文の次の対戦相手のターンだけでなく
+WX26-P1-018-E2 :: BUG :: O-555 ハンドラはリレーピースを公開候補に含めるが、使用封じの判定 cardNameUseBlocked は /^(アーツ|ピー
+WX26-P1-022-E2 :: BUG :: O-555 無効化への耐性が次の1回のアタックではなくターン終了まで残るため、E1でアップした後の2回目以降のルリグアタックも無効に
+WX26-P1-022-E2 :: BUG :: O-555 回数指定のアタック無効（NEGATE_NTH_ATTACK の consumeNthAttackNegation）は耐性
+WX26-P1-030-E2 :: BUG :: O-555 BLOCK_OPP_SIGNI_AUTO を読むのは collectFieldTriggers の相手側 any/any
+WX26-P1-030-E2 :: BUG :: O-555 封じはアタックフェイズ開始時の遅延トリガーで立ててターン終了まで残るため、同時に収集される開始時の【自】能力には間に合わ
+WX26-P1-034-E2 :: ASK :: O-554 期間つきの能力喪失／付与が後から場に出たカードに及ぶか
+WX26-P1-094-E1 :: BUG :: O-555 原文は公開したカードが＜怪異＞なら強制で引くが、JSONは REVEAL_AND_PICK の選択で表しており、選択画面
+WX26-P2-046-E1 :: BUG :: O-555 原文では＜天使＞を色に関係なく2枚まで手札に加えられ、共通する色が無いことはバニッシュの条件にすぎないが、JSONは s
+WX26-P2-047-E1 :: BUG :: O-555 JSONは ENERGY_CARD への GRANT_KEYWORD だが、execGrantKeyword はこの対象
+WX26-P1-048-E1 :: BUG :: O-555 ②の回数に使う life_crashed_by_opp_effect_this_turn は engine の効果クラッ
+WX26-P1-102-E1 :: BUG :: O-555 原文は離場の原因を限定しないが、効果による離場の置換を担う applyEffectLeaveUnderCardsTras
+WX26-P1-104-E1 :: BUG :: FIXED センター限定・辞退で帰結を落とす
+WX26-P1-104-E1 :: BUG :: FIXED センター限定・辞退で帰結を落とす
+WX26-P2-052-E1 :: BUG :: O-553 「ルリグ」の対象にアシストルリグが入らない
+WX26-P2-053-E2 :: ASK :: O-554 期間つきの能力喪失／付与が後から場に出たカードに及ぶか
+WX26-P2-058-E2 :: BUG :: FIXED センター限定
+WX26-P2-061-E1 :: BUG :: O-555 効果の持ち主が伏せたまま2枚を選ぶ処理が無く、engine は対戦相手の手札の配列の先頭2枚を固定で裏向きに置く。
+WX26-P2-113-E1 :: BUG :: O-555 JSON の colorMatchesSourceCard を engine（effectExecutor.ts の r
+WX26-P2-001-E1 :: BUG :: O-555 付与能力の REMOVE_ABILITIES に「この能力以外」の除外が無く、engine がセンタールリグの能力喪失フ
+WX26-P2-001-E1 :: BUG :: O-553 「ルリグ」の対象にアシストルリグが入らない
+WX26-P2-002-E1 :: BUG :: O-553 「ルリグ」の対象にアシストルリグが入らない
+WX26-P2-063-E1 :: BUG :: O-555 支払ったエナの色が合計3種類以上という条件が JSON に無く、《無》×3 を払いさえすれば色の種類に関係なく対象がデッ
+WX26-P2-065-E1 :: BUG :: O-555 対戦相手のシグニがいないと abortIfNoCandidate で効果全体が打ち切られ、このシグニをトラッシュに置いて
+WX26-P1-050-E2 :: BUG :: O-553 「ルリグ」の対象にアシストルリグが入らない
+WX26-P1-054-E1 :: BUG :: O-555 JSON の形は原文どおりだが、PendingEffect が lastProcessedCards を保存せず eff
+WX26-P1-056-E1 :: BUG :: FIXED 名前指定のルリグだけで払う
+WX26-P1-056-E1 :: BUG :: FIXED 辞退で「そうした場合」を落とす
+WX26-P1-056-E1 :: BUG :: O-552 効果のダメージがライフ0で敗北にならない
+WX26-P1-062-E1 :: BUG :: FIXED エナチャージの動的フィルタ・多色
+WX26-P1-062-E1 :: BUG :: FIXED エナチャージの動的フィルタ・多色

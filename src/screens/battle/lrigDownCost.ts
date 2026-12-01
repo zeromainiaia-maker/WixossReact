@@ -33,9 +33,12 @@ export function payLrigDownCost(
   // ⚠**`includes` で見る**＝多色ルリグの `Color` は `白青` のように連結されるので完全一致だと外れる。
   const colorOk = (stack?: string[]) => cost.color === undefined
     || (cardMap.get(getCardNum(stack?.at(-1) ?? ''))?.Color ?? '').includes(cost.color);
+  // 「《レイラ＝デッドヒート》1体をダウン」＝名前で指定されたルリグだけ（WX26-P1-056）。
+  const nameOk = (stack?: string[]) => cost.cardName === undefined
+    || cardMap.get(getCardNum(stack?.at(-1) ?? ''))?.CardName === cost.cardName;
   const pay = (stack: string[] | undefined, down: boolean | undefined, markDown: () => void) => {
     const top = stack?.at(-1);
-    if (remaining <= 0 || !top || down || !levelOk(stack) || !colorOk(stack)) return;
+    if (remaining <= 0 || !top || down || !levelOk(stack) || !colorOk(stack) || !nameOk(stack)) return;
     markDown();
     paidCards.push(top);
     remaining--;

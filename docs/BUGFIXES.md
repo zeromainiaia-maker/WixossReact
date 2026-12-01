@@ -1,5 +1,13 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-01 WX26-P1/P2 の意味照合監査（round7・193枚）と、見つかった3系統の修正
+
+- **監査**＝未監査だった WX26-P1/P2 の193枚（20バッチ）を `claude -p`（sonnet・4並列）で照合。⚠Codex は `gpt-5.6-sol` ほか試したモデルが全部「ChatGPT アカウントでは使えない」で動かなかった。findings 59件 → **修正 14件（9効果）／登録 45件**（`O-552`〜`O-555`）。台帳＝`scripts/archive/scratchpad/semantic_audit_wx26_round7/`。
+- **①「あなたのアップ状態の**センター**ルリグ1体をダウンしてもよい」**＝`execDown` の自分側 `filter.isUp` 分岐が `payLrigDownCost` にセンター限定を渡さず、**センターがダウン済みでもアシストのダウンで帰結が成立**していた ⇒ `DownAction.centerOnly` を足して渡す（6効果に付与＝`WX26-P1-077/082/083/086/104`・`WX26-P2-058`）。「《レイラ＝デッドヒート》1体」の名前指定も無視されていた ⇒ `lrigDown.cardName` を足して `filter.cardName` を渡す（`WX26-P1-056`）。
+- **②ルリグの任意ダウンの「スキップ」が「そうした場合」を落とさない**＝skip 枝に `declines` が無く、`resumeChoose` が後続の `CONDITIONAL{IS_MY_TURN}` をそのまま実行していた（旧経路の任意ダウンも同じ）⇒ 両方の skip 枝に `declines:true`。影響＝ルリグを任意でダウンする効果すべて（断っても帰結が走っていた）。
+- **③多色ルリグの「共通する色」**＝`resolveDynamicFilter` と `ENERGY_COUNT_FILTER` がルリグの `Color`（「赤緑」）を1つの文字列のまま `color`／`colorExclude` に入れ、`includes('赤緑')` で比べていた＝**単色の共通色カードが一致も除外もされない** ⇒ `splitCardColors` で1色ずつに割る（5箇所）。あわせて `execEnergyCharge` の手札／トラッシュ経路が動的フィルタを解決していなかった（`colorMatchesLrig` が無視され色に関係なく置けた＝`WX26-P1-062`・`WXDi-P11-076`）⇒ 解決してから候補を取る。
+- **検証**＝golden 2本（反転確認済み＝engine の修正を外すと両方 FAIL）。`npm run gates`。実機は省略（`src/engine/` と型・データだけ。新しい型は足したがフィールド追加で、画面の操作は変わらない）。
+
 ## 2026-12-01（v0.727）CPU が盤面を見ずに決め打ちしていた6つの判断を直す（ユーザー指示）
 
 - **①デッキの上の並べ替え（LOOK_AND_REORDER・142効果）**＝見た順のまま・トラッシュ0・下へ0 ⇒ `pickCpuLookReorder`：CPU のデッキは引く価値の高い順に上から（グロウが追いつかないレベルのシグニは半分）、「好きな枚数をトラッシュ」は一番良い札の半分未満を捨てる（枚数指定はその枚数）、上下に分ける形は同じ基準で下へ。相手のデッキは逆。ライフクロスは末尾から割られるので、CPU のライフはバースト持ちを末尾・相手のライフは先頭。答えに `reorderTrash`/`reorderBottom` を足し、画面（`handleEffectInteraction(sel, reorder)`）とヘッドレスの両方で印として渡す。先読みの中も同じ関数。

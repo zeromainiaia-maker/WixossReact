@@ -28,16 +28,16 @@ live JSON の STUB id 種類 : 611（総ノード 3944 件）
 ==============================================================================
     35件  34枚  OPTIONAL_ACTIVATE
         カード: WD06-018, WD10-001, WDK13-017, SPDi43-21, WX02-003, WX07-003 …他28枚
-        消費: src\engine\effectExecutor.ts:7486 / src\engine\effectExecutor.ts:7503 / src\engine\naturalTrap.ts:41 …他1箇所
+        消費: src\engine\effectExecutor.ts:7512 / src\engine\effectExecutor.ts:7529 / src\engine\naturalTrap.ts:41 …他1箇所
     19件  19枚  OPTIONAL_TRASH_SELF
         カード: PR-319, WX06-CB01, WX06-CB03, WX13-056, WX14-042, WX19-031 …他13枚
-        消費: src\engine\effectExecutor.ts:7070 / src\engine\effectExecutor.ts:7075
+        消費: src\engine\effectExecutor.ts:7096 / src\engine\effectExecutor.ts:7101
      7件   7枚  PREVENT_POWER_MODIFY_BY_OPP
         カード: WX05-024, WX12-033, WX20-023, WX22-013, WX22-Re04, WXK03-018 …他1枚
         消費(ペイロードキー): src\engine\effectEngine.ts:2350
      6件   6枚  OPTIONAL_LRIG_UNDER_COST
         カード: WXDi-P04-009, WXDi-P05-009, WXDi-P06-009, WXDi-CP02-002, WXDi-CP02-003, WXDi-CP02-004
-        消費: src\engine\effectExecutor.ts:6814
+        消費: src\engine\effectExecutor.ts:6840
      5件   5枚  GRANT_ALL_ZONE_LIFEBURST
         カード: WD14-001, WX02-002, WX17-036, WXEX1-11, WXDi-P08-008
         消費: src\screens\battle\allZoneBurst.ts:24 / src\screens\battle\allZoneBurst.ts:42
@@ -64,7 +64,7 @@ live JSON の STUB id 種類 : 611（総ノード 3944 件）
         消費: src\screens\battle\guard.ts:19
      3件   3枚  STRIP_OPP_ENA_MULTI_ENA
         カード: WX19-002, WXK03-002, WXK11-020
-        消費: src\engine\execUtils.ts:2605 / src\screens\battle\costs.ts:1391
+        消費: src\engine\execUtils.ts:2610 / src\screens\battle\costs.ts:1391
      2件   2枚  EFFECT_LEAVE_PREVENT_LOSE_LRIG_ABILITY
         カード: SPDi44-08, WX25-P1-018
         消費: src\engine\effectExecutor.ts:513
@@ -73,7 +73,7 @@ live JSON の STUB id 種類 : 611（総ノード 3944 件）
         消費: src\screens\battle\artsUseGate.ts:44
      2件   2枚  OPTIONAL_DISCARD_HAND_CLASS
         カード: WX24-P3-068, WXDi-P14-083
-        消費: src\engine\effectExecutor.ts:7099
+        消費: src\engine\effectExecutor.ts:7125
      2件   2枚  TREAT_AS_CLASS_ALL_ZONES
         カード: WX26-CP1-100, WXDi-CP02-103
         消費: src\data\sourceTextPayloads.ts:28 / src\data\sourceTextPayloads.ts:60 / src\engine\effectEngine.ts:8770
@@ -85,7 +85,7 @@ live JSON の STUB id 種類 : 611（総ノード 3944 件）
         消費: src\screens\battle\signiDamageGate.ts:21
      1件   1枚  CLASS_EFFECT_LEVEL_AS
         カード: WX26-P2-019
-        消費: src\engine\effectExecutor.ts:12571
+        消費: src\engine\effectExecutor.ts:12597
      1件   1枚  DAMAGE_NOT_REPLACEABLE
         カード: WX26-P2-058
         消費: src\engine\effectEngine.ts:7408
@@ -94,7 +94,7 @@ live JSON の STUB id 種類 : 611（総ノード 3944 件）
         消費: src\screens\battle\lifeCrashReplace.ts:86
      1件   1枚  DECK_SEARCH_REVEAL_TO_HAND
         カード: WXK06-029
-        消費: src\engine\effectExecutor.ts:6367 / src\engine\effectExecutor.ts:6379
+        消費: src\engine\effectExecutor.ts:6393 / src\engine\effectExecutor.ts:6405
      1件   1枚  EFFECT_LEAVE_REPLACE_BANISH
         カード: WX25-P1-056
         消費: src\engine\effectExecutor.ts:692
@@ -115,10 +115,10 @@ live JSON の STUB id 種類 : 611（総ノード 3944 件）
         消費: src\engine\effectEngine.ts:8490
      1件   1枚  GUARD_ALT_HAND_REPLACE
         カード: WX24-P4-026
-        消費: src\engine\effectExecutor.ts:11640
+        消費: src\engine\effectExecutor.ts:11666
      1件   1枚  HOLOGRAPH_REVEAL_REPLACE
         カード: WX16-004
-        消費: src\engine\effectExecutor.ts:11642
+        消費: src\engine\effectExecutor.ts:11668
      1件   1枚  LIMIT_ALL_FIELD_1
         カード: WX04-005
         消費(id正規表現): src\screens\battle\fieldLimit.ts:72
@@ -127,7 +127,7 @@ live JSON の STUB id 種類 : 611（総ノード 3944 件）
         消費: src\utils\deckBuildLimits.ts:73 / src\utils\deckBuildLimits.ts:142
      1件   1枚  LRIG_UNDER_TO_TRASH
         カード: WX05-007
-        消費: src\engine\effectExecutor.ts:6634
+        消費: src\engine\effectExecutor.ts:6660
      1件   1枚  MAYU_ENCOUNTER_FLIP_AND_GROW
         カード: WXDi-P13-003A
         消費(カード番号): src\screens\battle\mayuEncounter.ts:4
@@ -163,7 +163,7 @@ live JSON の STUB id 種類 : 611（総ノード 3944 件）
         消費: src\engine\effectExecutor.ts:1382
      1件   1枚  TRASH_ABILITY_LOSS_AND_IMMUNITY
         カード: WX12-023
-        消費: src\engine\execUtils.ts:2505
+        消費: src\engine\execUtils.ts:2510
      1件   1枚  UNDER_CARD_AS_ENERGY_COST
         カード: WXDi-P10-041
         消費: src\screens\battle\energyPaySource.ts:54

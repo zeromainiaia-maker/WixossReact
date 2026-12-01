@@ -97523,6 +97523,94 @@ test('2026-11-30 O-550 Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ の【�
   ok(!none.pending && none.ownerState.field.key_piece === 'PR-K065A#1', '🔴組が無いのにキーを払った');
 }));
 
+// 🆕2026-12-01（WX26 監査 round7）＝「あなたのアップ状態の**センター**ルリグ1体をダウンしてもよい。そうした場合、…」
+//   ①センターがダウン済みならアシストルリグでは払えない（`centerOnly`）②「《名前》1体」は名前の違うルリグでは払えない
+//   ③「スキップ」を選んだら「そうした場合」ごと落とす（skip 枝に `declines` が無く帰結が走っていた）。
+test('WX26 round7: センタールリグ限定のダウン／名前指定のダウン／辞退で「そうした場合」を落とす', () => {
+  const lrigs = [...cardMap.values()].filter(c => c.Type === 'ルリグ' && c.CardName);
+  const leila = lrigs.find(c => c.CardName === 'レイラ＝デッドヒート');
+  const other = lrigs.find(c => c.CardName !== 'レイラ＝デッドヒート');
+  ok(!!leila && !!other, 'テスト用のルリグが見つからない');
+  const seq = (target: Record<string, unknown>, extra: Record<string, unknown>) => ({
+    type: 'SEQUENCE', steps: [
+      { type: 'DOWN', target: { type: 'LRIG', owner: 'self', count: 1, ...target }, optional: true, ...extra },
+      { type: 'CONDITIONAL', condition: { type: 'IS_MY_TURN' }, then: { type: 'DRAW', owner: 'self', count: 1 } },
+    ] } as unknown as EffectAction);
+  const exec = (eff: EffectAction, ctx: ExecCtx) =>
+    executeEffect({ effectId: 't', effectType: 'AUTO', action: eff, duration: 'INSTANT', mandatory: true } as CardEffect, ctx);
+  const base = () => {
+    const c = mkCtx({ lrig: [other!.CardNum], assistL: [other!.CardNum] }, {});
+    return c;
+  };
+  // ① センターがダウン済み＋アシストはアップ＝centerOnly なら払えない
+  const c1 = base();
+  c1.ownerState.field.lrig_down = true;
+  const r1 = exec(seq({ filter: { isUp: true } }, { centerOnly: true }), c1);
+  ok(r1.done, '払えないのに対話へ入った');
+  eq(r1.ownerState.hand.length, 5, '🔴センターがダウン済みなのにアシストのダウンで帰結が走った');
+  eq(!!r1.ownerState.field.assist_lrig_l_down, false, '🔴アシストルリグがダウンされた');
+  // centerOnly が無ければ従来どおりアシストで払える（対比）
+  const c1b = base();
+  c1b.ownerState.field.lrig_down = true;
+  const r1b = exec(seq({ filter: { isUp: true } }, {}), c1b);
+  ok(!r1b.done, 'centerOnly なしでアシストのダウンを問わない');
+  // ② 名前指定＝名前の違うルリグでは払えない
+  const r2 = exec(seq({ filter: { isUp: true, cardName: 'レイラ＝デッドヒート' } }, {}), base());
+  ok(r2.done, '名前の違うルリグなのに対話へ入った');
+  eq(r2.ownerState.hand.length, 5, '🔴名前の違うルリグのダウンで帰結が走った');
+  const c2 = mkCtx({ lrig: [leila!.CardNum] }, {});
+  const r2b = exec(seq({ filter: { isUp: true, cardName: 'レイラ＝デッドヒート' } }, {}), c2);
+  ok(!r2b.done, '名前の合うルリグなのに問わない');
+  // ③ 辞退＝帰結を落とす／ダウンする＝帰結が走る
+  const c3 = base();
+  const p3 = exec(seq({ filter: { isUp: true } }, { centerOnly: true }), c3);
+  ok(!p3.done, 'ダウンするかを問わない');
+  const skipped = resumeChoose('skip', p3.pending as never, execCtxFrom(p3, c3));
+  eq(skipped.ownerState.hand.length, 5, '🔴スキップしたのに「そうした場合」の帰結が走った');
+  const downed = resumeChoose('down', p3.pending as never, execCtxFrom(p3, c3));
+  eq(downed.ownerState.hand.length, 6, 'ダウンしたのに帰結が走らない');
+  eq(!!downed.ownerState.field.lrig_down, true, 'センターがダウンしていない');
+  eq(!!downed.ownerState.field.assist_lrig_l_down, false, 'アシストまでダウンした');
+  // 旧来の（isUp なし）任意ダウンの辞退も同じ契約
+  const c4 = base();
+  const p4 = exec(seq({}, {}), c4);
+  ok(!p4.done, '任意ダウンを問わない');
+  eq(resumeChoose('skip', p4.pending as never, execCtxFrom(p4, c4)).ownerState.hand.length, 5, '🔴旧経路でもスキップで帰結が走った');
+  // live の6効果に centerOnly が載っている
+  for (const [num, id] of [['WX26-P1-077', 'WX26-P1-077-E1'], ['WX26-P1-082', 'WX26-P1-082-E1'], ['WX26-P1-083', 'WX26-P1-083-E1'],
+    ['WX26-P1-086', 'WX26-P1-086-E1'], ['WX26-P1-104', 'WX26-P1-104-E1'], ['WX26-P2-058', 'WX26-P2-058-E2']]) {
+    const e = findEffectDeep(effectsMap.get(num) ?? [], id);
+    ok(!!e && JSON.stringify(e).includes('"centerOnly":true'), `${id}: live に centerOnly が無い`);
+  }
+});
+
+
+// 🆕2026-12-01（WX26 監査 round7）＝多色ルリグの「共通する色」と、エナチャージの手札／トラッシュ経路の動的フィルタ。
+test('WX26 round7: 多色ルリグの共通色（一致／除外）とトラッシュからのエナチャージの色の絞り込み', () => {
+  const all = [...cardMap.values()];
+  const lrig2 = all.find(c => c.Type === 'ルリグ' && c.Color === '赤緑');
+  const red = all.find(c => c.Type === 'シグニ' && c.Color === '赤');
+  const black = all.find(c => c.Type === 'シグニ' && c.Color === '黒');
+  ok(!!lrig2 && !!red && !!black, 'テスト用カードが見つからない');
+  const exec = (eff: EffectAction, ctx: ExecCtx) =>
+    executeEffect({ effectId: 't', effectType: 'AUTO', action: eff, duration: 'INSTANT', mandatory: true } as CardEffect, ctx);
+  // ① トラッシュから「センタールリグと共通する色を持つシグニ」をエナへ＝赤だけが候補（黒は外れる）
+  const c1 = mkCtx({ lrig: [lrig2!.CardNum] }, {});
+  c1.ownerState.trash = [red!.CardNum, black!.CardNum];
+  const r1 = exec({ type: 'ENERGY_CHARGE', target: { type: 'TRASH_CARD', owner: 'self', count: 1, filter: { cardType: 'シグニ', colorMatchesLrig: true } } } as unknown as EffectAction, c1);
+  const cands1 = r1.done ? [] : ((r1.pending as unknown as { candidates?: string[] }).candidates ?? []);
+  ok(cands1.includes(red!.CardNum), '🔴赤緑のルリグと共通する赤のシグニが候補に無い');
+  ok(!cands1.includes(black!.CardNum), '🔴共通する色を持たない黒のシグニが候補にある');
+  // ② 「対戦相手のセンタールリグと共通する色を持たない」エナ＝赤（単色）は除外される
+  const c2 = mkCtx({}, { lrig: [lrig2!.CardNum] });
+  c2.otherState.energy = [red!.CardNum, black!.CardNum];
+  const r2 = exec({ type: 'TRASH', target: { type: 'ENERGY_CARD', owner: 'opponent', count: 1, filter: { colorNotMatchesLrig: true } } } as unknown as EffectAction, c2);
+  const cands2 = r2.done ? [] : ((r2.pending as unknown as { candidates?: string[] }).candidates ?? []);
+  ok(!cands2.includes(red!.CardNum), '🔴赤緑のルリグと共通する赤のエナが「共通する色を持たない」に入った');
+  ok(cands2.includes(black!.CardNum), '共通する色を持たない黒のエナが候補に無い');
+});
+
+
 if (listMode) {
   listedNames.forEach(n => console.log(n));
   console.log(`\n(計 ${listedNames.length} テスト)`);

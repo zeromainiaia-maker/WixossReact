@@ -1953,7 +1953,7 @@ function actionJa(a?: Action, effectType?: string): string {
       return `${a.target?.filter?.thisCardOnly ? 'このシグニ' : targetJa(a.target)}のパワーを${countHand}${a.unitSize ?? 1}枚につき${dHand >= 0 ? '＋' : '－'}${Math.abs(dHand)}する`;
     }
     case 'FREEZE': return `${a.assistLrigOnly ? `${ownerJa(a.target.owner)}センタールリグではないルリグ1体` : targetJa(a.target)}を${a.down ? 'ダウンして凍結する' : '凍結する'}`;  // down:true のときのみダウンも行う
-    case 'DOWN': return `${a.targetsStored ? 'それ' : targetJa(a.target)}をダウンする${a.optional ? '（してもよい）' : ''}`;
+    case 'DOWN': return `${a.targetsStored ? 'それ' : (a.centerOnly ? targetJa(a.target).replace('ルリグ', 'センタールリグ') : targetJa(a.target))}をダウンする${a.optional ? '（してもよい）' : ''}`;
     case 'PREVENT_NEXT_DAMAGE':
       if (a.millAtTurnEndPerPrevented) return `このターン、次の${a.count ?? 1}回のダメージを受けず、防いだ回数だけ「ターン終了時、デッキの上からカードを${a.millAtTurnEndPerPrevented}枚トラッシュに置く。」を得る`;
       if (a.sourceLevelLtLastProcessed) return `このターン、次にあなたがそれより低いレベルを持つ対戦相手のシグニによってダメージを受ける場合、代わりにダメージを受けない`;

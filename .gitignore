@@ -74,3 +74,5 @@ docs/_held_review_all.txt
 
 # 追加カードの受け口（取り込み後は public/data/CardDatas/ へ移すので CSV は追跡しない）
 incoming-cards/**/*.csv
+# 2026-12-01 整理：参照されなくなった実験ディレクトリ・ルート直下の tmp_* の退避先（消してよい）
+/scratchpad-old/
