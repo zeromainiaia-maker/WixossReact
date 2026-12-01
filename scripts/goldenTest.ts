@@ -89194,7 +89194,7 @@ test('2026-12-02 代表絵柄（src/data/artRepresentatives.json）＝本体の�
   const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[];
   const vByNum = new Map(vRows.map(r => [r.CardNum, r]));
   const reps = Object.entries(artRepresentatives as Record<string, string>);
-  eq(reps.length, 172, '代表絵柄の数が変わった（docs/variant_representatives.csv を反映し直したらここも更新）');
+  eq(reps.length, 173, '代表絵柄の数が変わった（docs/variant_representatives.csv を反映し直したらここも更新）');
   for (const [main, rep] of reps) {
     ok(cardMap.has(main), `🔴代表絵柄のキー ${main} が本体に無い`);
     ok(vByNum.get(rep)?.CardName === cardMap.get(main)?.CardName, `🔴代表絵柄 ${rep} が ${main} の絵柄違いに無い（名前が違う／外された）`);
