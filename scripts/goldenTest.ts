@@ -196,7 +196,7 @@ import { CPU_STATE_DEFS, countCardsInState, statePlacesFor } from '../src/screen
 import { cpuPlanBoardCtx, cpuPlanDeploysFit, planAllowsUseIn, cpuTargetCondHolds, cpuTargetCondsLabel, isEmptyCpuDeckPlan, normalizeCpuDeckPlan, planEffectPick, planDeployBonus, planTargetBonus, planUseBonus, pruneCpuDeckPlan, resolveCpuTargetMode, resolveCpuTargetSpec, PLAN_WEIGHTS, CPU_CARD_USES, CPU_COMBO_USES, withKnowledgeArtsUse } from '../src/screens/battle/cpuDeckPlan';
 import { performCpuMulligan } from '../src/screens/battle/controller/performMulligan';
 import { decideCpuInteractionResponse } from '../src/screens/battle/cpuInteractionRespond';
-import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
+import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
 import { listCpuRemoves, removeSigniSim } from '../src/screens/battle/cpuMoves';
 import { applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
 import { assistGrowKindsOf, pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow } from '../src/screens/battle/cpuAssistGrow';
@@ -219,7 +219,7 @@ import { resolveTurnEndStepOne } from '../src/screens/battle/turnEndStepOne';
 import { applyMulligan } from '../src/screens/battle/mulligan';
 import { buildLrigSetupState } from '../src/screens/battle/lrigSetup';
 import { resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase';
-import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuSearch, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
+import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuSearch, pickCpuVirusZone, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
 import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
@@ -89323,6 +89323,86 @@ test('2026-10-26 CPU の効果の対象を先読みで選ぶ（targetLookahead�
   eq(pickCpuTargetsByLookahead(res.pending, after, lctx(CPU_POLICIES['legacy-targetlookahead']), heuristic), null, '🔴`legacy-targetlookahead` で先読みが止まらない（A/B の口）');
 }));
 
+test('2026-12-01 CPU のデッキの上の並べ替え（pickCpuLookReorder）：良い札を上・弱い札をトラッシュ／下へ・相手のデッキは逆', () => withSavedCursor(() => {
+  // 🔴なぜ要るか（ユーザー指示「CPU が何も考えずに処理しているもの」①）＝見た順のまま戻し、トラッシュも下も0枚だった（142効果）。
+  const plain = (pw: string) => [...cardMap.values()].find(c => isSigni(c) && c.Level === '1' && c.Power === pw && !(effectsMap.get(c.CardNum) ?? []).length)!.CardNum;
+  const WEAK = plain('1000'), STRONG = plain('3000');
+  const cards = [`${WEAK}#a`, `${STRONG}#b`];
+  const iCm = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+  const ictx = { cpuState: mkState({}), oppState: mkState({}), cardMap: iCm, effectsOf: () => [], policy: DEFAULT_CPU_POLICY } as Parameters<typeof pickCpuLookReorder>[1];
+  const inter = (o: Record<string, unknown>) => ({ type: 'LOOK_AND_REORDER', cards, canTrash: false, destLocation: 'deck', destOwner: 'self', destPosition: 'top', private: true, ...o }) as Parameters<typeof pickCpuLookReorder>[0];
+  eq(pickCpuLookReorder(inter({}), ictx, true).order.join(), [`${STRONG}#b`, `${WEAK}#a`].join(), '🔴自分のデッキで強い札を上にしない');
+  eq(pickCpuLookReorder(inter({}), ictx, false).order.join(), [`${WEAK}#a`, `${STRONG}#b`].join(), '🔴相手のデッキで弱い札を上にしない');
+  eq(pickCpuLookReorder(inter({ canTrash: true }), ictx, true).trash.join(), `${WEAK}#a`, '🔴「好きな枚数をトラッシュ」で弱い札を捨てない');
+  eq(pickCpuLookReorder(inter({ canTrash: true }), ictx, false).trash.join(), `${STRONG}#b`, '🔴相手のデッキで強い札を捨てない');
+  eq(pickCpuLookReorder(inter({ canTrash: true, trashCount: 1 }), ictx, true).trash.join(), `${WEAK}#a`, '🔴「1枚をトラッシュ」で弱い札を捨てない');
+  eq(pickCpuLookReorder(inter({ destPosition: 'split_top_bottom' }), ictx, true).bottom.join(), `${WEAK}#a`, '🔴上と下に分ける形で弱い札を下へ送らない');
+  // 配線＝本番の応答が印（トラッシュ／一番下）を画面とヘッドレスの両方へ渡す。
+  const bsSrc = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf-8');
+  const hmSrc = fs.readFileSync(join(root, 'src/screens/battle/controller/headlessMatch.ts'), 'utf-8');
+  ok(bsSrc.includes('trash: res.reorderTrash ?? []') && hmSrc.includes('new Set(res.reorderTrash'), '🔴CPU の並べ替えのトラッシュの印が対話の処理へ届かない');
+}));
+
+test('2026-12-01 CPU が相手の場へ出すゾーン（hostile）：自分のターンはアタックするシグニの正面を塞がない・相手のターンはライフに通らない正面', () => withSavedCursor(() => {
+  // 🔴なぜ要るか（ユーザー指示②）＝相手の場へ出すときは先頭の空き固定だった。相手のゾーン z の正面は CPU の 2-z。
+  const opp = mkState({});
+  // CPU のゾーン1・2にアップのシグニ＝相手ゾーン0（正面＝CPU2）と1（正面＝CPU1）は塞ぐ・相手ゾーン2（正面＝CPU0＝空）は塞がない。
+  eq(pickCpuEmptySigniZone(opp, { state: mkState({ signi: [null, 'WD19-013#1', 'WD19-015#1'] }), facingTurn: true, hostile: true }), 2, '🔴CPU のターンにアタックするシグニの正面を塞いだ');
+  // 相手のターン＝置いたシグニのアタックが CPU のシグニに当たるゾーン（CPU0 の正面＝相手ゾーン2）。
+  eq(pickCpuEmptySigniZone(opp, { state: mkState({ signi: ['WD19-013#1', null, null] }), facingTurn: false, hostile: true }), 2, '🔴相手のターンにライフへ通るゾーンへ出した');
+}));
+
+test('2026-12-01 CPU が相手の効果で選ぶ「AかB」を先読みで比べる（pickCpuResponderChoiceByLookahead）', () => withSavedCursor(() => {
+  // 🔴なぜ要るか（ユーザー指示③）＝「対戦相手は〜か〜を選ぶ」は乱数だった。持ち主＝相手（ctx.ownerState）・CPU＝ctx.otherState。
+  const ctx = mkCtx({}, {});
+  const res = executeAction({ type: 'CHOOSE', choose_count: 1, from_count: 2, choices: [
+    { choiceId: 'a', label: '持ち主が2枚引く', action: { type: 'DRAW', owner: 'self', count: 2 } },
+    { choiceId: 'b', label: 'CPU が2枚引く', action: { type: 'DRAW', owner: 'opponent', count: 2 } },
+  ] } as EffectAction, ctx);
+  ok(!res.done && res.pending.type === 'CHOOSE', '前提崩れ＝選択にならない');
+  if (res.done || res.pending.type !== 'CHOOSE') return;
+  const pending = { ...res.pending, opponentResponds: true } as typeof res.pending;
+  const lctx: LookaheadCtx = { cardMap: cardMap as Map<string, CardData>, effectsOf: () => [], policy: DEFAULT_CPU_POLICY, isCpuTurn: false, turnPhase: 'MAIN' };
+  eq(pickCpuResponderChoiceByLookahead(pending, { ...ctx, ownerState: res.ownerState, otherState: res.otherState }, lctx), 'b', '🔴CPU（応答者）が自分の得になる肢を選ばない');
+}));
+
+test('2026-12-01 CPU の【ウィルス】を置くゾーン：相手の場では落とせるシグニ→価値の高いシグニ・自分の場ではシグニのいないゾーン', () => withSavedCursor(() => {
+  // 🔴なぜ要るか（ユーザー指示④）＝左から順にシグニのいるゾーンだった。
+  const powerOf = (n: string) => parseInt(cardMap.get(n)?.Power || '0', 10);
+  const plain = (pw: number) => [...cardMap.values()].find(c => isSigni(c) && (pw >= 12000 ? powerOf(c.CardNum) >= pw : powerOf(c.CardNum) === pw) && !(effectsMap.get(c.CardNum) ?? []).length)!.CardNum;
+  const SMALL = plain(1000), BIG = plain(12000);
+  const iCm = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+  const target = mkState({ signi: [`${SMALL}#a`, null, `${BIG}#b`] });
+  const base = { cpuState: mkState({}), oppState: target, cardMap: iCm, effectsOf: () => [], policy: DEFAULT_CPU_POLICY };
+  const inter = (o: Record<string, unknown>) => ({ type: 'SELECT_VIRUS_ZONE', owner: 'opponent', virusCount: 1, remainingZones: 1, ...o }) as Parameters<typeof pickCpuVirusZone>[0];
+  eq(pickCpuVirusZone(inter({}), target, { ...base, targetIsCpu: false }), 2, '🔴相手の場で価値の高いシグニのゾーンを選ばない');
+  eq(pickCpuVirusZone(inter({ powerDeltaOnZone: -2000 }), target, { ...base, targetIsCpu: false }), 0, '🔴パワー修正で落とせるシグニのゾーンを選ばない');
+  eq(pickCpuVirusZone(inter({}), target, { ...base, targetIsCpu: true }), 1, '🔴自分の場でシグニのいないゾーンを選ばない');
+}));
+
+test('2026-12-01 CPU のシグニの配置し直しを先読みで比べる（pickCpuRearrangeByLookahead）：正面が空くレーンへアタックできるシグニを動かす', () => withSavedCursor(() => {
+  // 🔴なぜ要るか（ユーザー指示⑤）＝任意なら一度も配置し直さず、必須なら先頭の2体だった。
+  const UP = 'WD19-013#u', DOWN = 'WD19-015#d';
+  // CPU＝ゾーン0（アップ・正面＝相手2＝シグニあり）・ゾーン1（ダウン・正面＝相手1＝空）。アップの札を正面が空いたゾーンへ動かせばライフに通る。
+  const ctx = mkCtx({ signi: [UP, DOWN, null], down: [false, true, false] }, { signi: [null, null, 'WX15-064#o'] });
+  const pending = { type: 'REARRANGE_SIGNI', owner: 'self', signiNums: [UP, DOWN], optional: true, mode: 'swap_pair' } as Parameters<typeof pickCpuRearrangeByLookahead>[0];
+  const iCm = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+  const lctx: LookaheadCtx = { cardMap: iCm, effectsOf: id => effectsMap.get(getCardNumG(id)) ?? [], policy: DEFAULT_CPU_POLICY, isCpuTurn: true, turnPhase: 'MAIN',
+    powersOf: (c, o) => calcFieldPowers(c, o, true, effectsMap, iCm, 'MAIN') };
+  const got = pickCpuRearrangeByLookahead(pending, { ...ctx, cardMap: iCm } as ExecCtx, lctx);
+  eq(JSON.stringify(got), JSON.stringify([UP, DOWN]), '🔴アップのシグニを正面が空いたゾーンへ入れ替えない');
+}));
+
+test('2026-12-01 CPU が「対戦相手は自分のデッキから探す」に答えるとき価値の高い札を取る（WXEX2-29 / WXK10-091）', () => withSavedCursor(() => {
+  // 🔴なぜ要るか（ユーザー指示⑥）＝`deckOwner === 'opponent'` を並べずに先頭としていた（実際は CPU 自身のデッキ）。
+  const powerOf = (n: string) => parseInt(cardMap.get(n)?.Power || '0', 10);
+  const plain = (pw: number) => [...cardMap.values()].find(c => isSigni(c) && (pw >= 12000 ? powerOf(c.CardNum) >= pw : powerOf(c.CardNum) === pw) && !(effectsMap.get(c.CardNum) ?? []).length)!.CardNum;
+  const SMALL = `${plain(1000)}#s`, BIG = `${plain(12000)}#b`;
+  const iCm = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+  const inter = { type: 'SEARCH', visibleCards: [SMALL, BIG], maxPick: 1, deckOwner: 'opponent', optional: true } as unknown as Parameters<typeof pickCpuSearch>[0];
+  eq(pickCpuSearch(inter, { cpuState: mkState({}), oppState: mkState({}), cardMap: iCm, effectsOf: () => [], policy: DEFAULT_CPU_POLICY }).join(), BIG, '🔴価値の高い札を取らない');
+}));
+
 test('2026-12-01 CPU の「ダウンする」は既にダウンしている札を選ばない（報告 e309bd6b《アークゲイン》のバースト）', () => withSavedCursor(() => {
   // 🔴なぜ要るか＝「センタールリグかシグニ１体をダウンする」で、アップのルリグではなくアタック済み（ダウン）のシグニを選んだ＝何も起きない。
   const LRIG = 'WX15-024#1', NATTO = 'WD19-013#4', KURO = 'WD19-015#3';
@@ -90958,7 +91038,8 @@ test('§5.7 S-5d 第1段 対話の解決は移設先の7本（画面に本体を
     'handleSelectSigniZoneForEffect', 'handleAllocatePowerConfirm', 'handleRearrangeSigniConfirm',
     'handleSelectVirusZoneForEffect']) {
     ok(moved.includes(`const ${name} = async (`), `🔴${name} の本体が移設先に無い`);
-    ok(battle.includes(`effectInteractionHandlers().${name}(`), `🔴${name} のラッパが委譲していない`);
+    // 2026-12-01＝`handleEffectInteraction` は並べ替えの印を引数で受ける（`effectInteractionHandlers(reorder)`）。
+    ok(new RegExp(`effectInteractionHandlers\\((reorder)?\\)\\.${name}\\(`).test(battle), `🔴${name} のラッパが委譲していない`);
     ok(!battle.includes(`const ${name} = async (`), `🔴${name} の本体が画面に書き戻されている`);
   }
   // 🔴resume 系の呼び出しは移設先だけ（画面から engine の resume を直接呼ばない）。

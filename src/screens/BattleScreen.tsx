@@ -819,7 +819,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
         case 'zone': handleSelectZoneForEffect(res.zone); break;
         default:
           if (res.logs.length > 0) appendBattleLogs(res.logs);
-          handleEffectInteraction(res.selected);
+          // 🆕2026-12-01＝並べ替え（LOOK_AND_REORDER）はトラッシュ／一番下の印も CPU の答えで渡す（画面のモーダルの印の代わり）。
+          handleEffectInteraction(res.selected, res.reorderTrash || res.reorderBottom ? { trash: res.reorderTrash ?? [], bottom: res.reorderBottom ?? [] } : undefined);
       }
     }, CPU_ACTION_DELAY);
     return () => clearTimeout(timer);
@@ -2468,13 +2469,15 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
    * 画面は材料（`performCtx()`）とモーダルの状態を渡すだけ。
    * 🔑**ヘッドレス（`S-5`）は `loading:false` だけ渡して同じ7本を呼ぶ**＝「誰が答えたか」の経路を1本に保つ。
    */
-  const effectInteractionHandlers = () => makeEffectInteractionHandlers(performCtx(), {
-    loading, lookReorderTrash, lookReorderBottom, setEffectSelectedNums, setRearrangeSlots,
+  // 🆕2026-12-01＝`reorder`＝並べ替えのトラッシュ／一番下の印を差し替える（CPU の答え＝画面のモーダルの印の代わり）。
+  const effectInteractionHandlers = (reorder?: { trash: string[]; bottom: string[] }) => makeEffectInteractionHandlers(performCtx(), {
+    loading, lookReorderTrash: reorder ? new Set(reorder.trash) : lookReorderTrash,
+    lookReorderBottom: reorder ? new Set(reorder.bottom) : lookReorderBottom, setEffectSelectedNums, setRearrangeSlots,
   });
   const handleConfirmStackOrder = (orderedIds: string[]) =>
     effectInteractionHandlers().handleConfirmStackOrder(orderedIds);
-  const handleEffectInteraction = (selectedOrChoiceId: string[]) =>
-    effectInteractionHandlers().handleEffectInteraction(selectedOrChoiceId);
+  const handleEffectInteraction = (selectedOrChoiceId: string[], reorder?: { trash: string[]; bottom: string[] }) =>
+    effectInteractionHandlers(reorder).handleEffectInteraction(selectedOrChoiceId);
   const handleSelectZoneForEffect = (zoneIndex: number) =>
     effectInteractionHandlers().handleSelectZoneForEffect(zoneIndex);
   const handleSelectSigniZoneForEffect = (zoneIndex: number) =>

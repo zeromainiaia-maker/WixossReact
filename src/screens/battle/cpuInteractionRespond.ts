@@ -7,11 +7,11 @@ import { planEffectPick, planTargetBonus, resolveCpuTargetSpec, PLAN_WEIGHTS, ty
 import { calcFieldPowers } from '../../engine/effectEngine';
 import type { CpuPolicy } from './cpuPolicy';
 import {
-  isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuRearrange,
+  isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuRearrange,
   pickCpuSearch, pickCpuTargets, pickCpuVirusZone, targetIntentFor, type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost } from './cpuDeclarationCost';
-import { pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, type LookaheadCtx } from './cpuLookahead';
+import { pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, type LookaheadCtx } from './cpuLookahead';
 import type { ExecCtx } from '../../engine/effectExecutor';
 
 /**
@@ -34,7 +34,9 @@ export type CpuInteractionResponse =
   | { kind: 'signiZone'; zone: number }
   | { kind: 'zone'; zone: number }
   /** `SELECT_TARGET` / `CHOOSE` / `SEARCH` / `LOOK_AND_REORDER`＝`handleEffectInteraction(selected)` へ。 */
-  | { kind: 'effect'; selected: string[]; logs: string[] };
+  | { kind: 'effect'; selected: string[]; logs: string[];
+      /** 🆕2026-12-01＝`LOOK_AND_REORDER` でトラッシュへ／デッキの一番下へ送る札（画面のモーダルの印と同じ意味）。 */
+      reorderTrash?: string[]; reorderBottom?: string[] };
 
 export interface CpuInteractionRespondDeps {
   /** CPU のプレイヤーID（`CPU_PLAYER_ID`）。 */
@@ -109,8 +111,24 @@ export function decideCpuInteractionResponse(
   cpuCtx.energyReserve = withEnaPayRank(
     buildCpuGrowReserve({ actor: cpuCtx.cpuState, opponent: cpuCtx.oppState, cardMap: d.cardMap, effectsMap: d.effectsMap, cards: d.cards }),
     d.cpuPlan);
-  // REARRANGE_SIGNI は効果オーナーが応答（CPUの効果なら現状維持で自動確定）
+  // REARRANGE_SIGNI は効果オーナーが応答する。
+  // 🆕2026-12-01（ユーザー指示⑤）＝CPU の効果なら候補の配置ごとに解決した盤面で比べる（`pickCpuRearrangeByLookahead`）。
+  //   🔴旧＝任意なら現状維持・必須なら先頭の2体（アタックの通り道も正面の相性も見ていなかった）。比べられない形は従来どおり。
   if (inter.type === 'REARRANGE_SIGNI') {
+    if (pe.sourcePlayerId === d.cpuPlayerId) {
+      const cpuTurnR = d.activePlayerId === d.cpuPlayerId;
+      const looked = pickCpuRearrangeByLookahead(inter, {
+        ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, cardMap: d.cardMap, logs: [],
+        currentPhase: d.turnPhase ?? undefined, isOwnerTurn: cpuTurnR,
+        sourceCardNum: pe.sourceCardNum, sourceEffectId: pe.effectId, triggeringCardNum: pe.triggeringCardNum,
+        storedTargetCards: pe.storedTargetCards,
+      } as ExecCtx, {
+        cardMap: d.cardMap, effectsOf: id => d.effectsMap.get(id) ?? [], effectsMap: d.effectsMap,
+        powersOf: (c, o) => calcFieldPowers(c, o, cpuTurnR, d.effectsMap, d.cardMap, d.turnPhase ?? 'MAIN'),
+        turnPhase: d.turnPhase ?? 'MAIN', isCpuTurn: cpuTurnR, policy: d.policy,
+      });
+      if (looked !== undefined) return { kind: 'rearrange', arrangement: looked };
+    }
     return { kind: 'rearrange', arrangement: pickCpuRearrange(inter) };
   }
   // `ALLOCATE_POWER`（§5.3 `O-140`）＝効果オーナーが割り振る（検算は `resumeAllocatePower`）。
@@ -123,13 +141,17 @@ export function decideCpuInteractionResponse(
     const tgtIsHost = inter.owner === 'self' ? ownerIsHost : !ownerIsHost;
     const tgtState = tgtIsHost ? d.hostState : d.guestState;
     if (inter.type === 'SELECT_VIRUS_ZONE') {
-      return { kind: 'virusZone', zone: pickCpuVirusZone(inter, tgtState) };
+      // 🆕2026-12-01（ユーザー指示④）＝相手のシグニの価値・落とせるかで選ぶ。
+      return { kind: 'virusZone', zone: pickCpuVirusZone(inter, tgtState, { ...cpuCtx, targetIsCpu: tgtIsHost === cpuIsHost, powers: fieldPowers() }) };
     }
     // 🆕2026-12-01（バグ報告 f48fd6f1）＝CPU 自身の場へ出すときは正面の盤面を見て選ぶ（相手の場へ出すときは従来どおり）。
     const tgtIsCpu = tgtIsHost === (d.hostId === d.cpuPlayerId);
+    // 🆕2026-12-01（ユーザー指示②）＝相手の場へ出すときも、CPU の盤面を見て選ぶ（`hostile`）。
+    const cpuSt = cpuIsHost ? d.hostState : d.guestState;
+    const cpuTurnNow = d.activePlayerId === d.cpuPlayerId;
     const emptyZone = pickCpuEmptySigniZone(tgtState, tgtIsCpu
-      ? { state: tgtIsHost ? d.guestState : d.hostState, facingTurn: d.activePlayerId !== undefined && d.activePlayerId !== d.cpuPlayerId }
-      : undefined);
+      ? { state: tgtIsHost ? d.guestState : d.hostState, facingTurn: d.activePlayerId !== undefined && !cpuTurnNow }
+      : { state: cpuSt, facingTurn: cpuTurnNow, hostile: true });
     // ⚠**空きが無ければ答えない**（従来も `return` して何もしなかった）。
     if (emptyZone === null) return null;
     return inter.type === 'SELECT_SIGNI_ZONE'
@@ -174,7 +196,10 @@ export function decideCpuInteractionResponse(
     // 🆕2026-09-27（ユーザー指摘「WDA3 のディノスを CPU が弱く使っている」）＝**「AかB」は各肢を解決した盤面で比べる**
     //   （`cpuLookahead.pickCpuChoiceByLookahead`）。比べられない形（断る肢・支払い・複数選択・相手が選ぶ・CPU の効果でない）は従来の選び方。
     //   🔴旧＝押せる肢から**乱数**＝ディノスの【出】で、公開できるのに半分は自分をトラッシュしていた。
-    const looked = pe.sourcePlayerId === d.cpuPlayerId ? pickCpuChoiceByLookahead(inter, lookCtx(), lookLctx()) : null;
+    // 🆕2026-12-01（ユーザー指示③）＝相手の効果で CPU が選ぶ「AかB」も先読みで比べる（効果の持ち主＝相手の目線で解決し、CPU の目線で採点）。
+    const responderCtx = (): ExecCtx => ({ ...lookCtx(), ownerState: cpuCtx.oppState, otherState: cpuCtx.cpuState, isOwnerTurn: !cpuTurn } as ExecCtx);
+    const looked = pe.sourcePlayerId === d.cpuPlayerId ? pickCpuChoiceByLookahead(inter, lookCtx(), lookLctx())
+      : pickCpuResponderChoiceByLookahead(inter, responderCtx(), lookLctx());
     // 🆕2026-10-26＝「４つから２つまで選ぶ」も組み合わせを先読みで比べる（`multiChoiceLookahead`）。
     const lookedMulti = !looked && inter.multiSelect && pe.sourcePlayerId === d.cpuPlayerId
       ? pickCpuMultiChoiceByLookahead(inter, lookCtx(), lookLctx()) : null;
@@ -191,7 +216,11 @@ export function decideCpuInteractionResponse(
   } else if (inter.type === 'SEARCH') {
     selected = pickCpuSearch(inter, cpuCtx);
   } else if (inter.type === 'LOOK_AND_REORDER') {
-    selected = [...inter.cards];
+    // 🆕2026-12-01＝見た順のまま戻すのをやめ、良い札を上へ・要らない札をトラッシュ／下へ（`pickCpuLookReorder`）。
+    //   戻す先の向き（`destOwner`）は効果の持ち主から見た向き＝CPU の置き場かどうかをここで解決する。
+    const destIsCpu = (inter.destOwner === 'self') === (pe.sourcePlayerId === d.cpuPlayerId);
+    const r = pickCpuLookReorder(inter, cpuCtx, destIsCpu);
+    return { kind: 'effect', selected: r.order, logs, reorderTrash: r.trash, reorderBottom: r.bottom };
   }
   return { kind: 'effect', selected, logs };
 }

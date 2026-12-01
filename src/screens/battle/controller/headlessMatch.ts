@@ -251,7 +251,10 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     if (!res0) return false;
     const res = d.reviseAnswer ? d.reviseAnswer(pe, res0) : res0;
     actor = responderId === bs.host_id ? 'host' : 'guest';
-    const h = makeEffectInteractionHandlers(ctx, { loading: false });
+    // 🆕2026-12-01＝並べ替えのトラッシュ／一番下の印も CPU の答えで渡す。
+    const h = makeEffectInteractionHandlers(ctx, { loading: false,
+      lookReorderTrash: res.kind === 'effect' ? new Set(res.reorderTrash ?? []) : undefined,
+      lookReorderBottom: res.kind === 'effect' ? new Set(res.reorderBottom ?? []) : undefined });
     if (res.kind === 'rearrange') await h.handleRearrangeSigniConfirm(res.arrangement);
     else if (res.kind === 'allocate') await h.handleAllocatePowerConfirm(res.alloc);
     else if (res.kind === 'virusZone') await h.handleSelectVirusZoneForEffect(res.zone);

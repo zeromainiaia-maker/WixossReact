@@ -476,9 +476,11 @@ export function pickCpuSearch(inter: Inter<'SEARCH'>, ctx: CpuInteractionCtx): s
   const visible = (inter.unplaceableCards ?? []).length > 0
     ? inter.visibleCards.filter(n => !inter.unplaceableCards!.includes(n))
     : inter.visibleCards;
-  const ordered = inter.deckOwner === 'opponent'
-    ? [...visible]
-    : [...visible].sort((a, b) => cardValue(b, ctx) - cardValue(a, ctx));
+  // 🆕2026-12-01（ユーザー指示⑥）＝**持ち主によらず価値の高い順**。
+  //   🔴旧＝`deckOwner === 'opponent'` は並べずに先頭＝live の2効果（`WXEX2-29`・`WXK10-091`）はどちらも
+  //   「**対戦相手は自分のデッキから**シグニを探して場に出す」（`opponentResponds`）で、CPU が答えるときは **CPU 自身のデッキ**だった。
+  //   CPU が相手のデッキから選んで害を与える形でも「相手の一番良い札」を取るのが正しい。
+  const ordered = [...visible].sort((a, b) => cardValue(b, ctx) - cardValue(a, ctx));
   if (inter.selectionConstraint?.totalLevelExact !== undefined) {
     const exact = findValidConstrainedSelection(ordered, inter.optional ? 0 : count, count, inter.selectionConstraint, ctx.cardMap);
     if (exact) return exact;
@@ -528,10 +530,34 @@ export function pickCpuAllocatePower(inter: Inter<'ALLOCATE_POWER'>, ctx: CpuInt
 
 // ── ゾーン・配置し直し ────────────────────────────────────────
 
-/** ウィルスを置くゾーン＝パワー修正つきならシグニの居るゾーン優先（修正を活かす）、そうでなければウィルスの無いゾーン。 */
-export function pickCpuVirusZone(inter: Inter<'SELECT_VIRUS_ZONE'>, target: PlayerState): number | null {
+/**
+ * ウィルスを置くゾーン。
+ * 🆕2026-12-01（ユーザー指示④）＝**相手の場へ置くときはシグニの価値で選ぶ**（`ctx` を渡したとき）。
+ *   - パワー修正つき＝**その修正でパワー0以下にできる**シグニ → 価値の高いシグニの順（ウィルス済みも可）。
+ *   - 修正なし＝**ウィルスの無いゾーンのうち、価値の高いシグニがいるゾーン**（感染状態のシグニを狙う効果が多い）→ シグニのいない空きゾーン。
+ *   🔴旧＝左から順に「シグニがいるゾーン」＝どの相手シグニを感染させるかを見ていなかった。
+ *   **自分の場へ置くとき**は逆＝シグニのいないゾーン → 価値の低いシグニのゾーン。
+ * `ctx` を渡さなければ従来どおり（パワー修正つきならシグニの居るゾーン優先、そうでなければウィルスの無いゾーン）。
+ */
+export function pickCpuVirusZone(
+  inter: Inter<'SELECT_VIRUS_ZONE'>, target: PlayerState,
+  ctx?: CpuInteractionCtx & { targetIsCpu: boolean; powers?: ReadonlyMap<string, number> },
+): number | null {
   const virus = target.field.signi_virus ?? [0, 0, 0];
   const hasSigni = (zi: number) => (target.field.signi[zi]?.length ?? 0) > 0;
+  if (ctx) {
+    const top = (zi: number) => target.field.signi[zi]?.at(-1);
+    const value = (zi: number) => { const t = top(zi); return t ? cardValue(t, ctx) : -Infinity; };
+    const power = (zi: number) => { const t = top(zi); return t ? (ctx.powers?.get(t) ?? (parseInt(ctx.cardMap.get(getCardNum(t))?.Power ?? '', 10) || 0)) : 0; };
+    const delta = inter.powerDeltaOnZone;
+    const zones = [0, 1, 2].filter(zi => delta !== undefined || (virus[zi] ?? 0) === 0);
+    if (zones.length === 0) return null;
+    if (ctx.targetIsCpu) {
+      return [...zones].sort((a, b) => (Number(hasSigni(a)) - Number(hasSigni(b))) || (value(a) - value(b)))[0];
+    }
+    const kills = (zi: number) => Number(delta !== undefined && delta < 0 && hasSigni(zi) && power(zi) + delta <= 0);
+    return [...zones].sort((a, b) => (kills(b) - kills(a)) || (Number(hasSigni(b)) - Number(hasSigni(a))) || (value(b) - value(a)))[0];
+  }
   if (inter.powerDeltaOnZone !== undefined) {
     return [0, 1, 2].find(zi => hasSigni(zi) && (virus[zi] ?? 0) === 0)
       ?? [0, 1, 2].find(zi => hasSigni(zi))
@@ -550,15 +576,25 @@ export function pickCpuEmptySigniZone(
    * 🔴旧＝先頭の空き固定＝《ウィッシュ・クライシス》のバーストで、アタック済み（ダウン）の正面へ出して
    *   まだアタックしていないシグニの正面を空けたままにした。
    */
-  facing?: { state: PlayerState; facingTurn: boolean },
+  facing?: {
+    state: PlayerState; facingTurn: boolean;
+    /**
+     * 🆕2026-12-01（ユーザー指示②）＝**`target` が CPU の敵（相手の場へ出す）**＝`state` は CPU の盤面・`facingTurn` は CPU のターンか。
+     * **CPU のターン**＝CPU のアタックするシグニ（アップ・凍結なし）の正面を塞がない／**相手のターン**＝置いたシグニのアタックがライフへ通らない（正面に CPU のシグニがいる）ゾーン。
+     */
+    hostile?: boolean;
+  },
 ): number | null {
   const empties = [0, 1, 2].filter(zi => !(target.field.signi[zi]?.length));
   if (empties.length === 0) return null;
   if (facing) {
     // ⚠盤面は左右反転＝ゾーン zi の正面は相手の 2 - zi。
     const front = (zi: number) => facing.state.field.signi[2 - zi]?.length ? 2 - zi : -1;
-    const better = facing.facingTurn
-      ? empties.find(zi => front(zi) >= 0 && !facing.state.field.signi_down?.[front(zi)] && !isZoneFrozen(facing.state, front(zi)))
+    const canAttack = (z: number) => z >= 0 && !facing.state.field.signi_down?.[z] && !isZoneFrozen(facing.state, z);
+    const better = facing.hostile
+      ? (facing.facingTurn ? empties.find(zi => !canAttack(front(zi))) : empties.find(zi => front(zi) >= 0))
+      : facing.facingTurn
+      ? empties.find(zi => canAttack(front(zi)))
       : empties.find(zi => front(zi) < 0);
     if (better !== undefined) return better;
   }
@@ -576,6 +612,59 @@ function targetIsAlreadyDown(id: string, cpuState: PlayerState, oppState: Player
     if (st.field.lrig.at(-1) === id) return !!st.field.lrig_down;
   }
   return false;
+}
+
+// ── デッキの上を見て並べ替える（LOOK_AND_REORDER）────────────────
+
+/** 並べ替えの答え（`resumeLookAndReorder` の引数そのもの）。 */
+export interface CpuLookReorder { order: string[]; trash: string[]; bottom: string[] }
+
+/**
+ * 🆕2026-12-01（ユーザー指示「CPU が何も考えずに処理しているもの」①）＝**デッキの上を見て並べ替える効果の答え方**。
+ * 🔴旧＝見た順のまま戻し、トラッシュ0枚・下へ0枚（142効果すべて）＝「好きな順番で」「好きな枚数をトラッシュ」が無いのと同じ。
+ *
+ * - **戻す先が CPU のデッキ**＝引く価値の高い順に上から（グロウが追いつかないレベルのシグニは価値を半分に）。
+ *   「好きな枚数をトラッシュ」は一番良い札の半分未満の札を捨てる／枚数指定ならその枚数を価値の低い順に。
+ *   上と下に分けられる形は、同じ「半分未満」を下へ。
+ * - **戻す先が相手のデッキ**＝逆（相手が引く札は弱い順に上から・強い札をトラッシュ／下へ）。
+ * - **ライフクロス**＝クラッシュは末尾から＝CPU のライフはライフバーストを持つ札を末尾（先に割られる）へ、相手のライフは先頭へ。
+ * ⚠`reorder:false`（順番は変えられない）でも、トラッシュ／上下の振り分けは選べる（engine が並びだけ無視する）。
+ * @param destIsCpu 戻す先が CPU 自身の置き場か（`destOwner` は効果の持ち主から見た向きなので呼び出し側で解決する）。
+ */
+export function pickCpuLookReorder(inter: Inter<'LOOK_AND_REORDER'>, ctx: CpuInteractionCtx, destIsCpu: boolean): CpuLookReorder {
+  const cards = [...inter.cards];
+  if (inter.destLocation === 'life') {
+    const burst = (id: string) => Number(!!ctx.cardMap.get(getCardNum(id))?.LifeBurst?.trim() && ctx.cardMap.get(getCardNum(id))?.LifeBurst !== '-');
+    // 末尾ほど先にクラッシュされる。
+    const order = [...cards].sort((a, b) => destIsCpu ? burst(a) - burst(b) : burst(b) - burst(a));
+    return { order, trash: [], bottom: [] };
+  }
+  const lrigOf = (st: PlayerState) => parseInt(ctx.cardMap.get(getCardNum(st.field.lrig.at(-1) ?? ''))?.Level ?? '', 10) || 0;
+  const ownerSt = destIsCpu ? ctx.cpuState : ctx.oppState;
+  const lrigLevel = lrigOf(ownerSt);
+  const drawValue = (id: string) => {
+    const card = ctx.cardMap.get(getCardNum(id));
+    const v = Math.max(0, cardValue(id, ctx));
+    const lv = parseInt(card?.Level ?? '', 10) || 0;
+    return card?.Type === 'シグニ' && lv > lrigLevel + 1 ? v / 2 : v;
+  };
+  // 「戻す側の持ち主にとって良い順」＝CPU のデッキなら良い札が先、相手のデッキなら悪い札が先。
+  const goodFirst = [...cards].sort((a, b) => destIsCpu ? drawValue(b) - drawValue(a) : drawValue(a) - drawValue(b));
+  const best = Math.max(0, ...cards.map(drawValue));
+  /** 戻す側の持ち主にとって要らない札（CPU のデッキ＝弱い札／相手のデッキ＝強い札）。 */
+  const unwanted = (id: string) => destIsCpu ? drawValue(id) < best / 2 : drawValue(id) >= best / 2;
+  let trash: string[] = [];
+  if (inter.canTrash) {
+    const worstFirst = [...goodFirst].reverse();
+    if (inter.trashCount !== undefined && !inter.trashUpTo) {
+      trash = worstFirst.slice(0, Math.min(inter.trashCount, cards.length));
+    } else {
+      trash = worstFirst.filter(unwanted).slice(0, inter.trashCount ?? cards.length);
+    }
+  }
+  const rest = goodFirst.filter(n => !trash.includes(n));
+  const bottom = inter.destPosition === 'split_top_bottom' ? rest.filter(unwanted) : [];
+  return { order: [...trash, ...rest], trash, bottom };
 }
 
 /** 配置し直し＝任意なら現状維持（null）。交換が必須の形だけ先頭から必要数を選ぶ。 */

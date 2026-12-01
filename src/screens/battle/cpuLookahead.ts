@@ -16,7 +16,7 @@ import { effectValueOf } from './cpuCardStrength';
 import { cpuAttackValueOf } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import {
-  isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
+  isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
   type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost, type DeclarationScalingCost } from './cpuDeclarationCost';
@@ -339,17 +339,21 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       if (opt?.costColors?.length || opt?.coinCost) return resumeOptionalCost(id, picked.slice(1), pending, ctx);
       return resumeChoose(pending.multiSelect ? picked : id, pending, ctx);
     }
-    case 'LOOK_AND_REORDER': return resumeLookAndReorder([...pending.cards], [], pending, ctx);
+    case 'LOOK_AND_REORDER': {
+      // 🆕2026-12-01＝本番の応答（`cpuInteractionRespond`）と同じ並べ方（先読みだけ別の答えにしない）。
+      const r = pickCpuLookReorder(pending, ictx, pending.destOwner === 'self');
+      return resumeLookAndReorder(r.order, r.trash, pending, ctx, r.bottom);
+    }
     case 'SELECT_ZONE': {
-      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : undefined);
+      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true });
       return z === null ? null : resumeSelectZone(z, pending, ctx);
     }
     case 'SELECT_SIGNI_ZONE': {
-      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : undefined);
+      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true });
       return z === null ? null : resumeSelectSigniZone(z, pending, ctx);
     }
     case 'SELECT_VIRUS_ZONE':
-      return resumeSelectVirusZone(pickCpuVirusZone(pending, pending.owner === 'self' ? ctx.ownerState : ctx.otherState), pending, ctx);
+      return resumeSelectVirusZone(pickCpuVirusZone(pending, pending.owner === 'self' ? ctx.ownerState : ctx.otherState, { ...ictx, targetIsCpu: pending.owner === 'self' }), pending, ctx);
     case 'ALLOCATE_POWER': return resumeAllocatePower(pickCpuAllocatePower(pending, ictx), pending, ctx);
     case 'REARRANGE_SIGNI': {
       const choice = pickCpuRearrange(pending);
@@ -406,6 +410,44 @@ function bestChoiceByLookahead(
     if (!best || v > best.v) { best = { id: o.id, v }; tied = false; } else if (v === best.v) tied = true;
   }
   return best && !tied ? best.id : null;
+}
+
+/**
+ * 🆕2026-12-01（ユーザー指示「CPU が何も考えずに処理しているもの」③）＝**相手の効果で CPU が「AかB」を選ぶ形も、各肢を解決した盤面で比べる**。
+ * 🔴旧＝`bestChoiceByLookahead` は「相手が選ぶ形」（`opponentResponds`）を除外し、`pickCpuChoice` の**乱数**に落ちていた
+ *   ＝「対戦相手は〜か〜を選ぶ」で CPU は損な肢を半分の確率で選んでいた。
+ * ■ `ctx` は**効果の持ち主**（相手）を `ownerState` に持つ＝engine は持ち主の目線で解決する。採点だけ CPU（`otherState`）の目線。
+ * ■ 支払いのある肢は比べない（従来どおり）。断る肢も比べる（応答者にとっては本物の選択）。同点なら `null`＝従来の選び方。
+ */
+export function pickCpuResponderChoiceByLookahead(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx): string | null {
+  if (pending.type !== 'CHOOSE' || pending.multiSelect || pending.namePool) return null;
+  if ((lctx.policy ?? DEFAULT_CPU_POLICY).choiceLookahead <= 0) return null;
+  const avail = pending.options.filter(o => o.available);
+  if (avail.length < 2 || avail.some(o => o.costColors?.length || o.coinCost)) return null;
+  const prevRng = currentRng();
+  setRng(mulberry32(0x5eed));
+  try {
+    const seed = boardSeed(ctx.otherState, ctx.ownerState, lctx.turnPhase ?? 'MAIN');
+    const hidden: ExecCtx = {
+      ...ctx, logs: [],
+      ownerState: hideDeckOrder(clone(ctx.ownerState), seed ^ 0x9e3779b9), otherState: hideDeckOrder(clone(ctx.otherState), seed),
+    };
+    // 途中の選択は効果の持ち主の目線で答える（持ち主のターンかは CPU のターンの逆）。
+    const ownerLctx: LookaheadCtx = { ...lctx, isCpuTurn: !(lctx.isCpuTurn ?? true) };
+    let best: { id: string; v: number } | null = null;
+    let tied = false;
+    for (const o of avail) {
+      const end = runToDone(resumeChoose(o.id, pending, hidden), hidden, ownerLctx, undefined, 1);
+      if (!end) continue;
+      const v = evaluateBoard(end.opp, end.cpu, lctx);   // end.cpu＝持ち主（相手）・end.opp＝CPU
+      if (!best || v > best.v) { best = { id: o.id, v }; tied = false; } else if (v === best.v) tied = true;
+    }
+    return best && !tied ? best.id : null;
+  } catch {
+    return null;
+  } finally {
+    setRng(prevRng);
+  }
 }
 
 /**
@@ -533,6 +575,78 @@ function bestTargetByLookahead(
 const TARGET_CANDIDATE_CAP = 10;
 
 /**
+ * 🆕2026-12-01（バグ報告 e605399b）＝自分のターンのアタック前は「このターンにアタックできるシグニの正面が空く」に点を乗せた採点（`targetTurnDamage`）。
+ * 対象の先読みと配置し直しの先読みで共有する。
+ */
+function withTurnDamage(lctx: LookaheadCtx): LookaheadCtx {
+  const policy = lctx.policy ?? DEFAULT_CPU_POLICY;
+  const preAttack = (lctx.isCpuTurn ?? true) && (lctx.turnPhase === undefined || lctx.turnPhase === 'MAIN' || lctx.turnPhase === 'ATTACK_ARTS');
+  return preAttack && policy.targetTurnDamage > policy.boardWeights.turnDamage
+    ? { ...lctx, policy: { ...policy, boardWeights: { ...policy.boardWeights, turnDamage: policy.targetTurnDamage } } }
+    : lctx;
+}
+
+/**
+ * 🆕2026-12-01（ユーザー指示「CPU が何も考えずに処理しているもの」⑤）＝**シグニの配置し直し・入れ替えを、候補の配置ごとに解決した盤面で比べる**。
+ * 🔴旧＝「配置し直してもよい」は一度もしない／入れ替えが必須の形は先頭の2体（`pickCpuRearrange`）＝アタックの通り道も正面の相性も見ていなかった。
+ * ■ 候補＝配置し直し（`rearrange`）は動かせるシグニを空きゾーンへ並べる全通り／`swap_pair` は2体の組全部／`swap` は入れ替え先全部。
+ * ■ 任意なら「何もしない」より点が高いときだけ返す（`null`＝何もしない）。比べられない形（トラップ・解決しきれない）は `undefined`＝従来の選び方。
+ * ⚠`ctx` は CPU が効果の持ち主の形（`ownerState`＝CPU）。
+ */
+export function pickCpuRearrangeByLookahead(
+  pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx,
+): string[] | null | undefined {
+  if (pending.type !== 'REARRANGE_SIGNI' || pending.mode === 'traps') return undefined;
+  const st = pending.owner === 'self' ? ctx.ownerState : ctx.otherState;
+  const ids = pending.signiNums;
+  const tops = [0, 1, 2].map(zi => st.field.signi[zi]?.at(-1) ?? '');
+  const cands: string[][] = [];
+  if (pending.mode === 'swap_pair') {
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) cands.push([ids[i], ids[j]]);
+  } else if (pending.mode === 'swap') {
+    for (const id of ids) cands.push([id]);
+  } else {
+    // 動かせないシグニ（`signiNums` に無い）は元のゾーンに固定。
+    const free = [0, 1, 2].filter(zi => !tops[zi] || ids.includes(tops[zi]));
+    const place = (rest: string[], slots: number[], cur: string[]) => {
+      if (rest.length === 0) { cands.push([...cur]); return; }
+      const [head, ...tail] = rest;
+      for (const zi of slots) { const next = [...cur]; next[zi] = head; place(tail, slots.filter(z => z !== zi), next); }
+    };
+    place(ids.filter(id => tops.includes(id)), free, tops.map(t => (t && !ids.includes(t) ? t : '')));
+  }
+  if (cands.length === 0) return undefined;
+  const prevRng = currentRng();
+  setRng(mulberry32(0x5eed));
+  try {
+    const seed = boardSeed(ctx.ownerState, ctx.otherState, lctx.turnPhase ?? 'MAIN');
+    const hidden: ExecCtx = {
+      ...ctx, logs: [],
+      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideDeckOrder(clone(ctx.otherState), seed ^ 0x9e3779b9),
+    };
+    const scored = withTurnDamage(lctx);
+    const score = (arr: string[]) => {
+      const end = runToDone(resumeRearrangeSigni(arr, pending, hidden), hidden, lctx, undefined, 0);
+      return end ? evaluateBoard(end.cpu, end.opp, scored) : null;
+    };
+    let best: { arr: string[]; v: number } | null = null;
+    for (const arr of cands) {
+      const v = score(arr);
+      if (v !== null && (!best || v > best.v)) best = { arr, v };
+    }
+    if (!best) return undefined;
+    if (!pending.optional) return best.arr;
+    // 任意＝何もしない盤面（配置し直しは今の並び・入れ替えは選ばない）より良いときだけ。
+    const stay = evaluateBoard(hidden.ownerState, hidden.otherState, scored);
+    return best.v > stay ? best.arr : null;
+  } catch {
+    return undefined;
+  } finally {
+    setRng(prevRng);
+  }
+}
+
+/**
  * 🆕2026-10-26＝**本番の応答で効果の対象を先読みで選ぶ**（`cpuInteractionRespond`・`targetLookahead >= 1`）。
  * 比べられない形・従来の選び方より良い候補が無いときは `null`＝従来の選び方。規律は `pickCpuChoiceByLookahead` と同じ。
  */
@@ -550,12 +664,7 @@ export function pickCpuTargetsByLookahead(
     };
     // 🆕2026-12-01（バグ報告 e605399b）＝自分のターンのアタック前は「このターンにアタックできるシグニの正面が空く」に点を乗せる
     //   （`targetTurnDamage`）＝《ダウン》で撃った自分の正面ではなく、これからアタックするシグニの正面を空ける。
-    const policy = lctx.policy ?? DEFAULT_CPU_POLICY;
-    const preAttack = (lctx.isCpuTurn ?? true) && (lctx.turnPhase === undefined || lctx.turnPhase === 'MAIN' || lctx.turnPhase === 'ATTACK_ARTS');
-    const scored: LookaheadCtx = preAttack && policy.targetTurnDamage > policy.boardWeights.turnDamage
-      ? { ...lctx, policy: { ...policy, boardWeights: { ...policy.boardWeights, turnDamage: policy.targetTurnDamage } } }
-      : lctx;
-    return bestTargetByLookahead(pending, hidden, scored, heuristic, undefined, 0);
+    return bestTargetByLookahead(pending, hidden, withTurnDamage(lctx), heuristic, undefined, 0);
   } catch {
     return null;
   } finally {
