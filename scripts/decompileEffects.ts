@@ -2290,7 +2290,10 @@ function actionJa(a?: Action, effectType?: string): string {
       }
     // 🆕`upToCount`＝原文「N枚**まで**」（2026-09-06・§5.2 round4 O-A triage・`WX07-026-E1`）。
     //   ⚠描かないと「1枚固定 → 0〜N の選択」に直したこと自体が逆翻訳から読めない（LESSONS §4.2）。
-    case 'LIFE_CRASH': return a.triggerBurst === false
+    // 🆕§5.3 `O-552`＝「ダメージを与える」（ライフクロスが無ければ敗北）。描かないとクラッシュと同じ文になる。
+    case 'LIFE_CRASH': return a.asDamage
+      ? `${a.owner === 'opponent' ? '対戦相手' : 'あなた'}にダメージを与える（ライフクロスが無ければ敗北）${a.optional ? '（してもよい）' : ''}${a.conditional ? '（そうした場合）' : ''}`
+      : a.triggerBurst === false
       ? `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚${a.upToCount ? 'まで' : ''}トラッシュに置く（バースト不発）${a.conditional ? '（そうした場合）' : ''}`
       : `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚${a.upToCount ? 'まで' : ''}クラッシュ${a.optional ? 'してもよい' : 'する'}${a.conditional ? '（そうした場合）' : ''}`;
     // ⚠群の filter は `filterJa` に描かせる（`O-188` 第4バッチ・2026-09-01）。

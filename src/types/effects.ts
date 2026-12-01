@@ -2682,6 +2682,12 @@ export interface LifeCrashAction {
    * engine は `execLifeCrash` で 0..N の `CHOOSE` を立てる。
    */
   upToCount?: boolean;
+  /**
+   * 🆕§5.3 `O-552`（2026-12-01）＝原文が「〈プレイヤー〉に**ダメージを与える**」（RULES.md `R-05`）。
+   * ライフクロスがあれば1枚クラッシュ、**無ければそのプレイヤーは敗北する**（`PlayerState.defeated`）。
+   * ⚠「ライフクロス１枚をクラッシュする」はダメージではない＝0枚なら何も起きない＝付けない。
+   */
+  asDamage?: boolean;
   triggerBurst: boolean; // ライフバーストを発動するか
   conditional?: boolean; // true=前ステップ（自ライフをトラッシュ等）が lastProcessedCards を残した場合のみ実行（「そうした場合」）
 }

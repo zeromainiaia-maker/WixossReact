@@ -13731,6 +13731,30 @@ function normalizeOpponentPayPreTarget(action: EffectAction, fullText: string): 
   walk(action);
 }
 
+/**
+ * 🆕§5.3 `O-552`（2026-12-01）＝原文「〈プレイヤー〉に**ダメージを与える**」の `LIFE_CRASH` に `asDamage` を刻む。
+ * ダメージは「ライフクロスがあればクラッシュ、無ければ敗北」（RULES.md `R-05`）＝ライフクロスのクラッシュとは別物。
+ * 🔑生成箇所が多い（文の規則2本＋カード別の上書き5箇所）ので**後処理1本**で刻む（`normalizeRevealPickEnergyThen` と同じ理由）。
+ * ⚠括弧書き（【アサシン】の注釈「…対戦相手にダメージを与える」）は数えない＝その文で効果は起きない。
+ * ⚠`count:1` だけ（ダメージは1回1枚）。「N枚まで」（`upToCount`）は対象外。
+ */
+function normalizeLifeCrashAsDamage(action: EffectAction, blockText: string | undefined): void {
+  if (!blockText) return;
+  const text = blockText.replace(/（[^（）]*）/g, '');
+  const owners = new Set<string>();
+  if (/対戦相手にダメージを与える/.test(text)) owners.add('opponent');
+  if (/あなたにダメージを与える/.test(text)) owners.add('self');
+  if (owners.size === 0) return;
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    const n = node as Record<string, unknown>;
+    if (n.type === 'LIFE_CRASH' && n.count === 1 && !n.upToCount && owners.has(String(n.owner))) n.asDamage = true;
+    for (const v of Object.values(n)) walk(v);
+  };
+  walk(action);
+}
+
 function normalizeAddToFieldAsDown(action: EffectAction, blockText: string): void {
   if (!/ダウン状態で場に出/.test(blockText)) return;
   // 🔴**構造キーだけを辿る**＝`Object.values` の総当たり再帰にすると
@@ -32611,6 +32635,13 @@ export function parseCardEffects(card: CardData): CardEffect[] {
   for (const effect of effects) {
     if (!/まで(?:を)?対象とし/.test(currentSourceTexts.get(effect.effectId) ?? '')) continue;
     normalizeStoredTargetUpToCount(effect.action);
+  }
+  // 🆕§5.3 `O-552`＝「ダメージを与える」の `LIFE_CRASH` に `asDamage`（その能力ブロックの原文だけを見る）。
+  //   ⚠**全 pass のいちばん最後**＝カード別の上書き（`switch (effect.effectId)` 群）が `LIFE_CRASH` を組み直すので、
+  //     早い段に置くと付与能力の中のダメージ（`WXDi-CP01-006`／`WX25-P3-019`）を取りこぼす（実測）。
+  for (const effect of effects) {
+    const srcDmg = currentSourceTexts.get(effect.effectId);
+    if (srcDmg && /ダメージを与える/.test(srcDmg)) normalizeLifeCrashAsDamage(effect.action, srcDmg);
   }
   for (const effect of effects) normalizeCardNamesDeep(effect as unknown as Record<string, unknown>);
   _currentParseSourceTextStack.length = sourceTextDepth - 1;

@@ -61806,7 +61806,8 @@ test('O-46 live: コスト句の連用形（「〜し、」）で2要素目以�
     '🔴WXK10-006-E3＝2要素目（ルリグデッキのクラフトではないアーツ1枚）が落ちている');
   // 対照＝もともと両要素が載っていた効果は1文字も変わっていない（正規化が既存を壊していない）。
   eq(JSON.stringify(costOf('WXK06-084-E1')), '{"discard":1,"deckTrash":1}', '対照＝既に両方載っていた効果は不変');
-  eq(JSON.stringify(costOf('WX25-P3-019-E2')), '{"discardAll":true,"energyTrashAll":true}', '対照＝複合形の専用規則も不変');
+  // ⚠キーの順は比べない（`build:effects` がカード丸ごと採用し直すと parser の出力順になる＝中身は同じ）。
+  eq(JSON.stringify(Object.fromEntries(Object.entries(costOf('WX25-P3-019-E2') ?? {}).sort())), '{"discardAll":true,"energyTrashAll":true}', '対照＝複合形の専用規則も不変');
 });
 
 test('O-46 gate: handDiscardSigni は「中身の条件に合う札」が必要数なければ【起】を提示しない', () => withSavedCursor(() => {
@@ -82023,11 +82024,12 @@ test('§5.3 O-314 ARTS_USED_COUNT_NE_DECLARED / DEFEAT.owner：宣言と回数�
   ok(!evalCondition(cond, withDecl(1, ['a'])), '反転確認: 宣言1・使用1なら不成立');
   ok(!evalCondition(cond, withDecl(undefined, ['a'])), '反転確認: 未宣言なら不成立（fail-closed）');
   ok(evalCondition(cond, withDecl(1, [])), '宣言1・使用0なら成立');
-  // `DEFEAT` の owner＝対戦相手のライフが0になる（自分のライフは減らない）。
+  // `DEFEAT` の owner＝対戦相手が敗北する（自分は敗北しない）。
+  // ⚠2026-12-01（`O-552`）から「ライフを0にする」ではなく `defeated` の印（ライフ0は敗北ではない）。
   const dctx = mkCtx({}, {});
   const dr = run({ type: 'STUB', id: 'DEFEAT', owner: 'opponent' } as unknown as EffectAction, dctx);
-  eq(dr.otherState.life_cloth.length, 0, '🔴対戦相手のライフが0になる');
-  ok(dr.ownerState.life_cloth.length > 0, '反転確認: 自分のライフは減らない（旧＝owner 固定で自分が負けた）');
+  ok(!!dr.otherState.defeated, '🔴対戦相手が敗北する');
+  ok(!dr.ownerState.defeated && dr.ownerState.life_cloth.length > 0, '反転確認: 自分は敗北しない（旧＝owner 固定で自分が負けた）');
 }));
 
 test('§5.3 O-313 signiZoneNonSigniCards：シグニゾーンの非シグニ札だけを拾う', () => withSavedCursor(() => {
@@ -97652,6 +97654,51 @@ test('O-554: 「〜の間、シグニは」の付与・能力喪失は後から�
     const e = findEffectDeep(effectsMap.get(num) ?? [], id);
     ok(!!e && JSON.stringify(e).includes('"fieldWide":true'), `${id}: live に fieldWide が無い`);
   }
+});
+
+
+// 🆕2026-12-01（§5.3 `O-552`）＝効果の「対戦相手にダメージを与える」はライフクロスが0枚なら**敗北**（RULES.md `R-05`）。
+//   旧＝`LIFE_CRASH` が何もしない＝効果のダメージで勝てなかった。「ゲームに敗北する」（`STUB{DEFEAT}`）もライフを0にするだけで終わらなかった。
+test('O-552: 効果のダメージはライフ0で敗北（defeated）→ reduceBattle が決着させる', () => {
+  const exec = (eff: EffectAction, ctx: ExecCtx) =>
+    executeEffect({ effectId: 't', effectType: 'AUTO', action: eff, duration: 'INSTANT', mandatory: true } as CardEffect, ctx);
+  const dmg = { type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: true, asDamage: true } as unknown as EffectAction;
+  // ① ライフあり＝従来どおり1枚クラッシュ・敗北しない
+  const r1 = exec(dmg, mkCtx({}, { life: 2 }));
+  eq(r1.otherState.life_cloth.length, 1, 'ライフありでクラッシュしない');
+  eq(!!r1.otherState.defeated, false, 'ライフありで敗北した');
+  // ② ライフ0＝敗北
+  const r2 = exec(dmg, mkCtx({}, { life: 0 }));
+  eq(!!r2.otherState.defeated, true, '🔴ライフ0のダメージで敗北しない');
+  // ③ 「敗北しない」は1回で消費して敗北しない
+  const c3 = mkCtx({}, { life: 0 });
+  c3.otherState.prevent_defeat = true;
+  const r3 = exec(dmg, c3);
+  eq(!!r3.otherState.defeated, false, '敗北無効なのに敗北した');
+  eq(!!r3.otherState.prevent_defeat, false, '敗北無効が消費されない');
+  // ④ ダメージでないクラッシュ（asDamage なし）はライフ0でも何も起きない
+  const r4 = exec({ type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: true } as unknown as EffectAction, mkCtx({}, { life: 0 }));
+  eq(!!r4.otherState.defeated, false, '🔴ライフクロスのクラッシュで敗北した（ダメージではない）');
+  // ⑤ 「あなたにダメージを与える」＝自分が敗北
+  const r5 = exec({ type: 'LIFE_CRASH', owner: 'self', count: 1, triggerBurst: true, asDamage: true } as unknown as EffectAction, mkCtx({ life: 0 }, {}));
+  eq(!!r5.ownerState.defeated, true, '🔴自分へのダメージで敗北しない');
+  // ⑥ reduceBattle＝defeated が書かれたら決着（勝者は相手）／決着済みなら何もしない
+  const bsD = { host_id: 'H', guest_id: 'G', active_user_id: 'H', global_phase: 'PLAYING', host_state: r2.ownerState, guest_state: r2.ownerState } as unknown as BattleStateRow;
+  const patch = reduceBattle(bsD, { type: 'WRITE_STATE', myKey: 'guest_state', myState: r2.otherState } as never);
+  eq(patch.global_phase, 'FINISHED', '🔴敗北の印が書かれたのに決着しない');
+  eq(patch.winner_id, 'H', '勝者が違う');
+  const patchN = reduceBattle(bsD, { type: 'WRITE_STATE', myKey: 'guest_state', myState: r1.otherState } as never);
+  eq(patchN.global_phase, undefined, '敗北していないのに決着した');
+  // ⑦ 「ゲームに敗北する」も印を立てる
+  const r7 = exec({ type: 'STUB', id: 'DEFEAT', owner: 'opponent' } as unknown as EffectAction, mkCtx({}, { life: 3 }));
+  eq(!!r7.otherState.defeated, true, '🔴「ゲームに敗北する」で敗北の印が立たない');
+  // ⑧ live＝原文「ダメージを与える」の効果に asDamage が載り、【アサシン】の注釈だけの効果には載らない
+  for (const [num, id] of [['WX26-P2-031', 'WX26-P2-031-E2'], ['WX26-P1-056', 'WX26-P1-056-E1'], ['WX20-024', 'WX20-024-E2'], ['WXDi-CP01-006', 'WXDi-CP01-006-E3'], ['WXK03-001', 'WXK03-001-E3']]) {
+    const e = findEffectDeep(effectsMap.get(num) ?? [], id);
+    ok(!!e && JSON.stringify(e).includes('"asDamage":true'), `${id}: live に asDamage が無い`);
+  }
+  const e9 = findEffectDeep(effectsMap.get('WX26-CP1-003') ?? [], 'WX26-CP1-003-E1');
+  ok(!!e9 && !JSON.stringify(e9).includes('"asDamage":true'), 'WX26-CP1-003-E1: ライフクロスのクラッシュに asDamage が付いた');
 });
 
 

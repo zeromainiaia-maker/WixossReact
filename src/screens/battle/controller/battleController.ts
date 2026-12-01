@@ -242,9 +242,26 @@ function settleLeftFieldExiles<T extends PlayerState | undefined>(state: T): T {
   return resolvePendingExiles(state) as T;
 }
 
+/**
+ * 🆕§5.3 `O-552`（2026-12-01）＝**効果による敗北**（`PlayerState.defeated`）を、盤面を書き込むたびに決着へ変える。
+ * engine は試合を終わらせる口を持たない（ライフ0でのダメージ・「ゲームに敗北する」）＝印を立てるだけ。
+ * 書き込み経路は多いので、全部が通るここで1回だけ見る。⚠決着済み（`FINISHED`）なら何もしない。
+ * ⚠両者が同時に敗北した場合は引き分けの口が無い＝ターンプレイヤーの敗北として扱う（実測 live で起きる形は無い）。
+ */
+export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  if ((patch.global_phase ?? bs.global_phase) === 'FINISHED') return patch;
+  const host = 'host_state' in patch ? patch.host_state : bs.host_state;
+  const guest = 'guest_state' in patch ? patch.guest_state : bs.guest_state;
+  const hostLost = !!host?.defeated;
+  const guestLost = !!guest?.defeated;
+  if (!hostLost && !guestLost) return patch;
+  const loserIsHost = hostLost && guestLost ? bs.active_user_id === bs.host_id : hostLost;
+  return { ...patch, global_phase: 'FINISHED', winner_id: loserIsHost ? bs.guest_id : bs.host_id };
+}
+
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
-  return annotateLingeringNotes(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)),
+  return annotateLingeringNotes(bs, settleEffectDefeat(bs, settleDeadStack(bs, reduceBattleRaw(bs, action))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
 }
 

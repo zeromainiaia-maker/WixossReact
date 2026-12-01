@@ -1865,8 +1865,10 @@ export function execStubPart3(
       return done(addLog(setOwnerState(defeatOwner, { ...defeatState, prevent_defeat: undefined }, ctx),
         '敗北無効（PREVENT_DEFEAT発動）'));
     }
-    return done(addLog(setOwnerState(defeatOwner, { ...defeatState, life_cloth: [] }, ctx),
-      `${defeatOwner === 'opponent' ? '対戦相手が' : ''}敗北（ライフクロス0）`));
+    // 🆕§5.3 `O-552`（2026-12-01）＝旧＝ライフクロスを0にするだけ＝**ライフ0は敗北ではない**ので試合が終わらなかった
+    //   （しかもライフクロスのカードがどこにも行かずに消えていた）。`defeated` を立てて `reduceBattle` に試合を終わらせる。
+    return done(addLog(setOwnerState(defeatOwner, { ...defeatState, defeated: true }, ctx),
+      `${defeatOwner === 'opponent' ? '対戦相手が' : 'あなたが'}ゲームに敗北`));
   }
   // REPEAT_N_TIMES / REPEAT_EFFECT（§6.4 O-32 で本体は撤去）
   // 🔴**旧実装はカード全文の regex を読んで自分でN回ぶん実行する O-20 クラスの受け皿**だった＝

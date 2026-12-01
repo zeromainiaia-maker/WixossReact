@@ -18334,3 +18334,6 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
   - `WX24-P4-013-E3`「この方法で公開されたシグニと同じレベルの、対戦相手の**すべての領域**にあるシグニは能力を失う」＝動的フィルタ（`levelEqLastProcessed`）を焼く必要あり。
   - `WD15-002-E1`「このターン、あなたの**中央のシグニゾーン**にある＜龍獣＞のシグニは【ダブルクラッシュ】を得る」＝`centerZoneOnly`＝ゾーン付きの場レベル grant（`zone:1`）で表せる。
 - 取り方＝1効果ずつ live を読み、`fieldWide`（＋必要ならゾーン／焼き込み）を足して golden `O-554:` に並べる。
+
+## O-552 クローズ（2026-12-01・v0.730）
+`LIFE_CRASH{asDamage}`＋`PlayerState.defeated`＋`reduceBattle` の `settleEffectDefeat` で実装（BUGFIXES 先頭）。live 26効果。登録時の「23効果」は分類の誤り（`WX26-CP1-003-E1` は【アサシン】の注釈で、本体はライフクロスのクラッシュ）。

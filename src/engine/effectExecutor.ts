@@ -3565,6 +3565,16 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
     });
   }
   const state = ownerState(a.owner, ctx);
+  // 🆕§5.3 `O-552`（2026-12-01）＝「〈プレイヤー〉にダメージを与える」でライフクロスが0枚なら**敗北**（RULES.md `R-05`）。
+  //   旧＝クラッシュするものが無いので何も起きず、**効果のダメージでは勝てなかった**。
+  //   ⚠ダメージ無効は上のゲートで既に止まっている（ここへ来た＝ダメージは通った）。「敗北しない」は1回で消費。
+  if (a.asDamage && state.life_cloth.length === 0) {
+    const who = a.owner === 'opponent' ? '対戦相手' : 'あなた';
+    if (state.prevent_defeat) {
+      return done(addLog(setOwnerState(a.owner, { ...state, prevent_defeat: undefined }, ctx), `${who}にダメージ：ライフなし → 敗北無効`));
+    }
+    return done(addLog(setOwnerState(a.owner, { ...state, defeated: true }, ctx), `${who}にダメージ：ライフなし → ${who}の敗北`));
+  }
   // §5.3 O-66: クラッシュ防止／回数制限のゲート（**効果によるクラッシュ**＝cause:'effect'）。
   // 🔴「ダメージ以外によってはクラッシュされない」（`WX19-046-E2`／`WD13-010-E1`①）が効くのは**この経路だけ**
   //   ＝アタックのダメージは通す。3つある実行地点のうちここを通し忘れると守り札が丸ごと効かない。

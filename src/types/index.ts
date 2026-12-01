@@ -961,6 +961,13 @@ export interface PlayerState {
   prevent_lrig_damage?: boolean;
   // このターン（または次のターンまで）、敗北しない
   prevent_defeat?: boolean;
+  /**
+   * 🆕§5.3 `O-552`（2026-12-01）＝**効果によってこのプレイヤーがゲームに敗北した**印。
+   * 立てるのは engine（ライフ0でのダメージ＝`LIFE_CRASH{asDamage}`／「ゲームに敗北する」＝`STUB{DEFAULT}`）。
+   * 🔑読むのは `reduceBattle`（盤面の書き込みが全部通る1点）＝そこで `global_phase:'FINISHED'` と勝者を確定する。
+   *   engine は試合を終わらせる口を持たない（`END_GAME` は controller の action）ので、印で渡す。
+   */
+  defeated?: boolean;
   // サブスクライバーカウント（ちあコーデ系）
   subscriber_count?: number;
   // ルリグリミット加算修正（エナフェイズ終了まで）

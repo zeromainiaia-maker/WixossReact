@@ -772,6 +772,7 @@ function traceEffect(num: string, eff: CardEffect, variant: Variant = 'base'): T
     out.logs = ap.result.logs.slice();
     // 敗北は engine が「ライフクロスを0にする」で表す（`STUB{DEFEAT}`）＝消えたライフを1行に畳む。
     //   畳まないと不変条件「カードが消えない」（R6-1 I1）が敗北のたびに鳴る。
+    // ⚠2026-12-01（`O-552`）から engine はライフを消さず `defeated` を立てる＝この畳み込みは旧ログ向け（残しても害は無い）。
     if (out.logs.some(l => /敗北（ライフクロス0）/.test(l))) {
       const lifeGone = out.diff.filter(l => /ライフ\d*: .+ライフ → \(消滅\)$/.test(l.trim()));
       if (lifeGone.length) out.diff = [...out.diff.filter(l => !lifeGone.includes(l)), `  ライフクロス${lifeGone.length}枚を除去（敗北の表現）`];

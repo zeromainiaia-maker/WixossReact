@@ -34,7 +34,7 @@
 | R-02 | 【ランサー】【Sランサー】は**バニッシュが他の行動に置き換わったら**クラッシュしない（EN Lancer／JP-063・113） | `battleOutcome.ts` `lancerCrushTriggers` ＋ `BattleScreen` の `defenderResolution` | 🔴→✅（**2026-09-17**＝置換11分岐のどれを通っても割っていた・`c9lancerreplaced`） |
 | R-03 | 【ランサー】のクラッシュは**ダメージではない**＝ライフ0でも勝たない／【Sランサー】はライフ0ならダメージ（JP-063・113） | `BattleScreen` シグニアタック解決（`ランサー：ライフなし（効果消滅）`） | 👀 |
 | R-04 | 【ランサー】＋【ダブルクラッシュ】でバトルに勝っても割るのは1枚（EN Double Crush／JP-042） | ランサー分岐とライフアタック分岐が別＝DC はライフアタック側にしか無い | 👀 |
-| R-05 | ダメージ＝ライフがあればクラッシュ／**無ければ敗北**（EN Damage／JP-077） | `BattleScreen` ライフアタック（`相手のライフなし → 相手の敗北`） | 👀 |
+| R-05 | ダメージ＝ライフがあればクラッシュ／**無ければ敗北**（EN Damage／JP-077） | `BattleScreen` ライフアタック（`相手のライフなし → 相手の敗北`）｜🆕効果のダメージ＝`LIFE_CRASH{asDamage}`（`execLifeCrash`）→ `PlayerState.defeated` → `reduceBattle` の `settleEffectDefeat` が決着（2026-12-01・`O-552`） | 👀 |
 | R-06 | 【ダブル／トリプルクラッシュ】は2／3枚。**残り1枚なら1枚割るだけで勝たない**。複数得ても枚数は据え置き。トリプル優先（EN Double Crush／JP-042・117） | シグニ＝`crashCount`（`V-232`）／ルリグ＝`lrigCrash.ts` `getLrigAttackCrashState` | 🔴→✅（**2026-09-17**＝ルリグの【トリプルクラッシュ】だけ `keyword_grants` しか見ておらず、**次の相手ターン終了時までの付与・CONTINUOUS 付与を読み落として1枚しか割らなかった**（`crash_cause` も「ダブルクラッシュ」に化けて限定札が外れる）。判定を純関数1本にして解決と CPU の見積りで共有・`V-252`＝`c9lrigtriplecrush`） |
 | R-07 | 【アサシン】＝正面を無視してダメージ・バトルしない（EN Assassin／JP-073） | `getSigniAttackKeywordState` → `effectivelyEmpty` | 👀 |
 | R-08 | ガードは**ルリグのアタックだけ**を1回防ぐ。【ダブルクラッシュ】も1枚で全部防ぐ（EN Guard／JP-012・042） | `guard.ts` `guardableHandIndices` ＋ `BattleScreen.performGuardResponse` | 👀（2026-09-17 確認＝入口が `my.field.lrig_attacked` 限定でシグニアタックには出ない／ガード枝は `lrig_attacked:false` にするだけでクラッシュ処理へ落ちないので**枚数に関係なく全部防ぐ**） |
