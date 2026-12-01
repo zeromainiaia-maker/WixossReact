@@ -39,7 +39,7 @@ export const DEFAULT_FOLDER_THUMBNAILS: Readonly<Record<string, string>> = {
   'LoV': 'WDK08-L05',
   'エマ': 'WDK11-005',
   '夢限': 'WXK03-019',
-  'にじさんじ': 'WDK16-07',
+  'にじさんじ': 'WXK10-120', // 2026-12-02 WDK16-07《美兎＆楓＆凛　レベル０》を実装しないカードにしたので月ノ美兎へ
   'アト': 'WXDi-D01-001',
   'リゼ': 'WXDi-D02-01LAT',
   'アンジュ': 'WXDi-D02-05LAT',

@@ -1,7 +1,6 @@
 CardNum,CardName,ImgURL,Type,CardClass,Color,Level,GrowCost,Cost,Limit,Power,Restriction,Team,Timing,Guard,Coin,Story,LifeBurst,EffectText,BurstText
 SP01-001,満月の巫女　タマ,https://www.takaratomy.co.jp/products/wixoss/img/card/SP01/SP01-001.jpg,ルリグ,タマ,白,4,《白》×３,-,11,-,-,-,-,0,-,-,0,【常】：あなたの場に《甲冑　ローメイル》があるかぎり、あなたのシグニのパワーを＋2000する,-
 SP01-002,弦月の巫女　タマ,https://www.takaratomy.co.jp/products/wixoss/img/card/SP01/SP01-002.jpg,ルリグ,タマ,白,3,《白》×２,-,8,-,-,-,-,0,-,-,0,-,-
-SP01-005,新月の巫女　タマ,https://www.takaratomy.co.jp/products/wixoss/img/card/SP01/SP01-005.jpg,ルリグ,タマ,白,0,《白》×０,-,0,-,-,-,-,0,-,-,0,-,-
 SP02-001,遊月・肆,https://www.takaratomy.co.jp/products/wixoss/img/card/SP02/SP02-001.jpg,ルリグ,花代/ユヅキ,赤,4,《赤》×３,-,11,-,-,-,-,0,-,-,0,【常】：あなたのターンの間、あなたの場に《羅石　ヴォルカノ》があるかぎり、あなたのシグニのパワーを＋2000する。,-
 SP02-002,遊月・参,https://www.takaratomy.co.jp/products/wixoss/img/card/SP02/SP02-002.jpg,ルリグ,花代/ユヅキ,赤,3,《赤》×２,-,8,-,-,-,-,0,-,-,0,-,-
 SP02-003,遊月・爾,https://www.takaratomy.co.jp/products/wixoss/img/card/SP02/SP02-003.jpg,ルリグ,花代/ユヅキ,赤,2,《赤》×１,-,5,-,-,-,-,0,-,-,0,-,-
@@ -12,15 +11,10 @@ SP07-005,奇跡の軌跡　アン,https://www.takaratomy.co.jp/products/wixoss/i
 SP07-009,天佑神助,https://www.takaratomy.co.jp/products/wixoss/img/card/SP07/SP07-009.jpg,アーツ,-,緑,-,-,《緑》×２《白》×１,-,-,アン限定,-,メインフェイズ,0,-,-,0,あなたのデッキの一番上のカードをライフクロスに加える。その後、手札から＜美巧＞のシグニを２枚捨ててよい。そうした場合、このカードをあなたのルリグデッキに戻す。,-
 SP07-010,天罰覿面,https://www.takaratomy.co.jp/products/wixoss/img/card/SP07/SP07-010.jpg,アーツ,-,緑,-,-,《緑》×１《白》×１《無》×１,-,-,-,-,メインフェイズ,0,-,-,0,対戦相手のシグニのうち、最も大きいパワーを持つすべてのシグニを手札に戻す。,-
 SP07-011,不思議な童話　メルへ,https://www.takaratomy.co.jp/products/wixoss/img/card/SP07/SP07-011.jpg,シグニ,精像：美巧,緑,4,-,-,-,12000,アン限定,-,-,0,-,-,1,【常】：あなたが《白》を支払う際、代わりにあなたのエナゾーンから＜美巧＞のシグニ１枚をトラッシュに置いてもよい。【出】《緑》：あなたの＜美巧＞のシグニ１体をバニッシュする。そうした場合、この方法でバニッシュしたシグニよりレベルが１つ大きいシグニ１枚をあなたのデッキから探して場に出し、デッキをシャッフルする。【起】《緑》《白》：対戦相手のパワー15000以上のシグニ１体を対象とし、それを手札に戻す。,：【エナチャージ２】
-SP09-002,花代,https://www.takaratomy.co.jp/products/wixoss/img/card/SP09/SP09-002.jpg,ルリグ,花代,赤,0,《赤》×０,-,0,-,-,-,-,0,-,-,0,-,-
-SP09-003,ピルルク,https://www.takaratomy.co.jp/products/wixoss/img/card/SP09/SP09-003.jpg,ルリグ,ピルルク,青,0,《青》×０,-,0,-,-,-,-,0,-,-,0,-,-
-SP09-004,緑子,https://www.takaratomy.co.jp/products/wixoss/img/card/SP09/SP09-004.jpg,ルリグ,緑子,緑,0,《緑》×０,-,0,-,-,-,-,0,-,-,0,-,-
 SP10-001,四面楚火,https://www.takaratomy.co.jp/products/wixoss/img/card/SP10/SP10-001.jpg,アーツ,-,赤,-,-,《赤》×２《無》×２,-,-,ユヅキ限定,-,メインフェイズ,0,-,-,0,このカードは対戦相手のセンタールリグがレベル４以上の場合にしか使用できない。対戦相手のエナゾーンからカードを７枚まで対象とし、それらをトラッシュに置く。,-
 SP12-012,星占の巫女　リメンバ,https://www.takaratomy.co.jp/products/wixoss/img/card/SP12/SP12-012.jpg,ルリグ,リメンバ,白,0,《白》×０,-,0,-,-,-,-,0,-,-,0,-,-
 SP15-001,セレクター,https://www.takaratomy.co.jp/products/wixoss/img/card/SP15/SP15-001.jpg,アーツ,-,無,-,-,《無》×１,-,-,-,-,メインフェイズ,0,-,-,0,あなたのデッキから、限定条件にあなたのセンタールリグのルリグタイプを持つカード１枚を探して公開し手札に加え、デッキをシャッフルする。,-
-SP18-002,恋慕の巫女　ユキ,https://www.takaratomy.co.jp/products/wixoss/img/card/SP18/SP18-002.jpg,ルリグ,イオナ,白,0,《白》×０,-,0,-,-,-,-,0,-,-,0,-,-
 SP19-004,一ノ娘　緑子,https://www.takaratomy.co.jp/products/wixoss/img/card/SP19/SP19-004.jpg,ルリグ,緑子,緑,1,《緑》×０,-,2,-,-,-,-,0,-,-,0,-,-
-SP20-003,あーや！０,https://www.takaratomy.co.jp/products/wixoss/img/card/SP20/SP20-003.jpg,ルリグ,あや,青,0,《青》×０,-,0,-,-,-,-,0,4,-,0,-,-
 SP23-009,真剣焦舞,https://www.takaratomy.co.jp/products/wixoss/img/card/SP23/SP23-009.jpg,アーツ,-,赤,-,-,《赤》×１,-,-,リル限定,-,メインフェイズ,0,-,-,0,以下の２つから１つを選ぶ。①ターン終了時まで、《ライズアイコン》を持つあなたのすべてのシグニは【ダブルクラッシュ】を得る。②あなたの場にある《ライズアイコン》を持つシグニ１体につきカードを１枚引く。,-
 SP24-009,歳月不待,https://www.takaratomy.co.jp/products/wixoss/img/card/SP24/SP24-009.jpg,アーツ,-,緑,-,-,《緑》×３,-,-,-,-,メインフェイズ,0,-,-,0,あなたのすべてのシグニを場からトラッシュに置き、手札をすべて捨てる。その後、カードを５枚引き、あなたのデッキの一番上のカードをライフクロスに加える。,-
 SP24-010,起承転結,https://www.takaratomy.co.jp/products/wixoss/img/card/SP24/SP24-010.jpg,アーツ,-,緑,-,-,《緑》×２《無》×１,-,-,メル限定,-,アタックフェイズ,0,-,-,0,あなたのデッキから＜調理＞のシグニ１枚を探して場に出し、デッキをシャッフルする。そのシグニの【出】能力は発動しない。あなたのデッキの上からカードを２枚エナゾーンに置く。その後、あなたのエナゾーンから《アクセアイコン》を持つシグニ１枚を対象とし、それをこの方法で場に出したシグニの【アクセ】にしてもよい。,-

@@ -235,7 +235,7 @@ import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolde
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
 import { deckThumbnailCards, THUMB_SUB_NONE } from '../src/screens/deck/DeckThumbnail';
 import { deckFromRow } from '../src/utils/deckRow';
-import { MERGED_CARD_NUMS } from '../src/utils/mergedCardNums';
+import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23 } from '../src/utils/mergedCardNums';
 import { listAssistGrowCandidates } from '../src/screens/battle/assistGrow';
 import { pickCpuResonaSelection, pickCpuResonaZone } from '../src/screens/battle/cpuSummon';
 import { planRiseSummon } from '../src/screens/battle/riseSummon';
@@ -48979,11 +48979,11 @@ test('wave2 D1 WX12-004-E1: self life crash snapshot survives banish and gates Y
     if (first.done || first.pending.type !== 'SELECT_TARGET') return first;
     return finish(resumeSelectTarget([target], first.pending, wave2Ctx(ctx, first)), ctx);
   };
-  const yes = resolve('WD01-009', ['SPDi34-13']);
+  const yes = resolve('WD01-009', ['WD15-005']);
   eq(yes.ownerState.life_cloth.length, 1, 'burst under Yuzuki adds top card to life');
   eq(yes.otherState.field.signi[0], null, 'opponent signi banished');
   eq(yes.otherState.life_cloth.length, 2, 'opponent life is not crashed');
-  eq(resolve('WD01-010', ['SPDi34-13']).ownerState.life_cloth.length, 0, 'non-burst adds no life');
+  eq(resolve('WD01-010', ['WD15-005']).ownerState.life_cloth.length, 0, 'non-burst adds no life');
   eq(resolve('WD01-009', []).ownerState.life_cloth.length, 0, 'non-Yuzuki adds no life');
 }));
 test('§5.2 Sheet2 バッチ5 WX12-004-E1: 宣言した対象がライフクラッシュを跨いで固定される（再選択にならない）', () => withSavedCursor(() => {
@@ -87893,7 +87893,7 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
   eq(add('WX09-Re05', ['WD13-009']), 'MAYU_EXCLUSIVE', '🔴スピリット・サルベージ と ロック・ユー を同時に入れられる');
   eq(mayuRoomBlock(cardMap.get('WX09-012')!, ['WX10-040'], cardMap)?.kind === 'EXCLUSIVE' && (mayuRoomBlock(cardMap.get('WX09-012')!, ['WX10-040'], cardMap) as { withName: string }).withName, 'レゾナンス', '相手の名前が出ない');
   // 🆕実装しないカード（ユーザー決定）＝カードデータに入れない・繭の部屋の一番下に画像だけ出す。
-  eq(MAYU_ROOM_NOT_IMPLEMENTED.length, 20, '実装しないカードの数が変わった（リストを変えたらここも更新）');
+  eq(MAYU_ROOM_NOT_IMPLEMENTED.length, 25, '実装しないカードの数が変わった（リストを変えたらここも更新）');
   eq(new Set(MAYU_ROOM_NOT_IMPLEMENTED.map(c => c.num)).size, MAYU_ROOM_NOT_IMPLEMENTED.length, '実装しないカードの番号が重複している');
   for (const c of MAYU_ROOM_NOT_IMPLEMENTED) {
     ok(!cardMap.has(c.num), `🔴実装しないカード ${c.num}《${c.name}》がカードデータに入っている（取り込みで再登録された？）`);
@@ -87911,7 +87911,11 @@ test('ディーバ：色の異なるルリグの同時使用制限（Lv0 と同�
   const lv0 = (cls: string, color: string) => find(c => c.Type === 'ルリグ' && c.Level === '0' && c.CardClass === cls && c.Color === color, `${color}${cls} Lv0`);
   const lrigOf = (cls: string, color: string, lv: string) => find(c => c.Type === 'ルリグ' && c.Level === lv && c.CardClass === cls && c.Color === color, `${color}${cls} Lv${lv}`);
   const diva = (lrigDeck: string[]) => ({ format: 'diva' as const, mainDeck: [], lrigDeck });
-  const vni = new Map<string, string[]>();
+  // 🔑ディーバかどうかは再録・絵柄違いの番号も見る＝実データの避難先で引く（2026-12-02 レベル０ルリグの統合で
+  //   黒ウムル Lv0 のディーバ番号 SPDi44-13 が WD08-005 の絵柄違いになった）。
+  const vni = buildVariantNumIndex(Papa.parse<Record<string, string>>(
+    fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true },
+  ).data as unknown as CardData[]);
   // ① 白タマ Lv0 ＋ 赤タマ（共通する色が無い）＝不可。⚠フォーマット判定を避けるため `lrigColorClash` を直接見る。
   const tama0W = lv0('タマ', '白'), tamaR = lrigOf('タマ', '赤', '2');
   ok(!!lrigColorClash([tama0W.CardNum, tamaR.CardNum], cardMap), '🔴白タマ Lv0 と赤タマを同時に使えてしまう');
@@ -89168,6 +89172,34 @@ test('2026-10-23 《サーバント　#》の全角「＃」表記を半角へ�
     '関係ないデッキに絵柄の指定を足した');
 }));
 
+test('2026-12-02 レベル０のルリグを名前違いの絵柄違いへ統合（docs/lv0_lrig_variants.csv の各行の先頭が本体）', () => withSavedCursor(() => {
+  // 🔑ユーザー指定＝名前が違ってもレベル０のルリグは絵柄違いとしてまとめる（レベル０は効果を持たない）。
+  const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data;
+  const vName = new Map(vRows.map(r => [r.CardNum, r.CardName]));
+  const groups = fs.readFileSync(join(root, 'docs/lv0_lrig_variants.csv'), 'utf-8').replace(/^﻿/, '').split(/\r?\n/).slice(1)
+    .map(l => l.split(',').filter(x => cardMap.has(x) || vName.has(x))).filter(g => g.length > 1);
+  eq(groups.length, 53, '組の数が変わった（docs/lv0_lrig_variants.csv を直したら CSV への反映も要る）');
+  for (const [body, ...moved] of groups) {
+    ok(cardMap.has(body), `🔴本体 ${body} が無い`);
+    for (const m of moved) {
+      ok(!cardMap.has(m), `🔴${m} が本体に残っている（デッキ編成に2種類出る）`);
+      eq(vName.get(m), cardMap.get(body)?.CardName, `🔴${m} が ${body} の絵柄違いになっていない`);
+      eq(MERGED_CARD_NUMS[m], body, `🔴${m} の付け替え先が ${body} でない（保存済みデッキが未知のカードになる）`);
+    }
+  }
+  eq(cardMap.get('PR-340')?.CardName, 'あーや！０', 'PR-340 の名前（ユーザー指示）');
+  // 移したカードに付いていた絵柄違いも本体へ引き継ぐ（例: SP21-003 は旧 SP20-003《あーや！０》の絵柄違い／SPK24-04 は旧《童田明治》）
+  eq(vName.get('SP21-003'), 'あーや！０', '🔴移したカードの絵柄違いが本体に付いていない');
+  eq(vName.get('SPK24-04'), '月ノ美兎', '🔴移したカードの絵柄違いが本体に付いていない');
+  // 付け替え先がさらに移された場合は最後の本体まで（SP12-006 → PR-202 → WD06-005）
+  eq(MERGED_CARD_NUMS['SP12-006'], 'WD06-005', '🔴付け替えが連鎖の途中で止まる');
+  // 移した番号を本体として選んでいた絵柄（art_overrides のキー）は本体へ引き継ぐ
+  const d = deckFromRow({ id: 'a', name: 'a', main_deck: [], lrig_deck: ['PR-202'], art_overrides: { 'PR-202': 'SP16-001' } });
+  eq(d.lrigDeck.join(','), 'WD06-005', '🔴保存済みデッキの番号が付け替わらない');
+  eq(d.artOverrides?.['WD06-005'], 'SP16-001', '🔴選んでいた絵柄が消えた');
+  ok(!('PR-202' in (d.artOverrides ?? {})), '移した番号のキーが残っている');
+}));
+
 test('2026-10-23 統合した番号の DB 書き直し SQL（docs/sql/2026-10-23_merge_card_nums.sql）が MERGED_CARD_NUMS と一致する', () => {
   // 🔑SQL を流したあとはアプリの付け替えを消せる＝対応表が1件でもズレると、そのカードのデッキだけ未知のカードになる。
   const sql = fs.readFileSync(join(root, 'docs/sql/2026-10-23_merge_card_nums.sql'), 'utf8');
@@ -89177,7 +89209,7 @@ test('2026-10-23 統合した番号の DB 書き直し SQL（docs/sql/2026-10-23
   eq(lists[0], lists[1], '🔴書き換えと確認で対応表が食い違う');
   const pairs = (lists[0] ?? '').split(',').sort();
   ok(!sql.split('\n').filter(l => !l.trimStart().startsWith('--')).some(l => l.includes("'")), '🔴SQL 本文に単引用符がある（チャットからコピーすると化けて構文エラーになる）');
-  eq(pairs.join(','), Object.entries(MERGED_CARD_NUMS).map(([a, b]) => `${a}>${b}`).sort().join(','), '🔴SQL の対応表が MERGED_CARD_NUMS と食い違う');
+  eq(pairs.join(','), Object.entries(MERGED_CARD_NUMS_SQL_2026_10_23).map(([a, b]) => `${a}>${b}`).sort().join(','), '🔴SQL の対応表が MERGED_CARD_NUMS と食い違う');
 });
 
 test('2026-10-23 発動中の効果欄：ゾーンに設置する効果（WX10-051《クローズ・ゾーン》）＝どのゾーンかを画面の位置で出す／相手のターン開始で昇格しても残る／そのターンの終わりに消える', () => withSavedCursor(() => {
@@ -91343,15 +91375,15 @@ test('デッキフォーマット: 再録を含めた全印刷で判定し、フ
     ).data as unknown as CardData[];
     for (const r of rows) if (r.CardNum) sheet.push(r);
   }
-  eq(sheet.length, 6893, '🔴シートのカード枚数が変わった（以下の錨を測り直す）'); // →6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード・ユーザー決定）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 WXDi-D03-020《サーバント　＃》を絵柄違いへ統合で-1）→6745（同日 表記ゆれの本体17枚を統合）
+  eq(sheet.length, 6720, '🔴シートのカード枚数が変わった（以下の錨を測り直す）'); // →6720（2026-12-02 レベル０ルリグ173枚を名前違いの絵柄違いへ統合）／→6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード・ユーザー決定）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 WXDi-D03-020《サーバント　＃》を絵柄違いへ統合で-1）→6745（同日 表記ゆれの本体17枚を統合）
   let dOnly = 0, lOnly = 0, both = 0;
   for (const c of sheet) {
     const p = cardPoolsOf(c, vIdx);
     if (p.diva && p.legacy) both++; else if (p.diva) dOnly++; else lOnly++;
   }
-  eq(both, 93, '🔴再録で両プールに居る札の数が変わった（判定の前提が動いた＝測り直す）'); // 91→93（2026-11-27 WX26-P2 の再録で+2）
-  eq(dOnly + both, 3047, 'ディーバで使えるカード数が変わった'); // →3047（2026-11-30 追加カード＝PR-Di023/036/037）／ →3044（2026-11-27 WX26-P2 追加で+104・再録+2）／ →2938（同日 表記ゆれ17枚を統合）／ 2847→2944（2026-10-03 WX26-P1 追加で+97）→2943（2026-10-23 サーバント統合で-1）
-  eq(lOnly + both, 3939, 'レガシーで使えるカード数が変わった'); // →3939（2026-11-30 追加カード＝SPK 37枚・PR-K の4枚・PR-477）／ →3897（2026-11-30 PR-164 を削除）／3910→3898（2026-10-23 表記ゆれの本体17枚を統合＝ディーバ-5・レガシー-12）
+  eq(both, 76, '🔴再録で両プールに居る札の数が変わった（判定の前提が動いた＝測り直す）'); // 93→76（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体の数が減った。各本体の使えるプールは統合元の和集合）／91→93（2026-11-27 WX26-P2 の再録で+2）
+  eq(dOnly + both, 2971, 'ディーバで使えるカード数が変わった'); // →2971（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ。どの組も統合元のプールの和集合を保つことを確認済み）／→3047（2026-11-30 追加カード＝PR-Di023/036/037）／ →3044（2026-11-27 WX26-P2 追加で+104・再録+2）／ →2938（同日 表記ゆれ17枚を統合）／ 2847→2944（2026-10-03 WX26-P1 追加で+97）→2943（2026-10-23 サーバント統合で-1）
+  eq(lOnly + both, 3825, 'レガシーで使えるカード数が変わった'); // →3825（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ）／→3939（2026-11-30 追加カード＝SPK 37枚・PR-K の4枚・PR-477）／ →3897（2026-11-30 PR-164 を削除）／3910→3898（2026-10-23 表記ゆれの本体17枚を統合＝ディーバ-5・レガシー-12）
 
   // ④ 中身からの推定＝「そのプールにしか無い札」で決める。
   const detect = (nums: string[]) => detectDeckFormat(nums, cardMap, vIdx);
@@ -94983,7 +95015,7 @@ test('2026-09-28 CPU のアシストグロウ＝アーツと同じ扱い（除�
   const HOWL = 'WXDi-D01-006';   // タウィル＝ハウリング Lv1《無》×0＝【出】相手のパワー8000以下のシグニ1体をバニッシュ（＋1枚引いて1枚捨てる）
   const im = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
   const mk = (mySigni: (string | null)[], oppSigni: (string | null)[]): CpuMoveCtx => {
-    const actor = mkState({ lrig: ['WXDi-D01-004#c'], assistL: ['WXDi-D01-005#a'], signi: mySigni as never });
+    const actor = mkState({ lrig: ['WXDi-D01-004#c'], assistL: ['WDK14-005#a'], signi: mySigni as never });
     actor.lrig_deck = [`${HOWL}#d`];
     return {
       actor, opponent: mkState({ signi: oppSigni as never }),
@@ -95600,7 +95632,7 @@ test('2026-10-01 カード CSV（パック別）＝index とフォルダが一�
       seen.add(r.CardNum);
     }
   }
-  eq(rows, 6893, '🔴パック CSV の総枚数が変わった（カードを足したならこの錨を測り直す）'); // →6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 サーバント統合で-1）→6745（同日 表記ゆれ17枚を統合）
+  eq(rows, 6720, '🔴パック CSV の総枚数が変わった（カードを足したならこの錨を測り直す）'); // →6720（2026-12-02 レベル０ルリグ173枚を名前違いの絵柄違いへ統合）／→6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 サーバント統合で-1）→6745（同日 表記ゆれ17枚を統合）
   eq(packOf('SP01-001') + '/' + packOf('SPDi43-21') + '/' + packOf('SPK01-14'), 'SP/SPDi/SPK', '🔴SP・SPDi・SPK はそれぞれ1ファイル（ユーザー指定）');
   eq(packOf('WXDi-P11-010A') + '/' + packOf('WX24-P1-044') + '/' + packOf('WX22-035'), 'WXDi-P11/WX24-P1/WX22', 'パック番号の規則');
   ok(!fs.readdirSync(join(root, 'public/data')).some(f => /^CardData_.*\.csv$/.test(f)), '🔴旧 CardData_*.csv が残っている（どちらを読むか割れる）');
