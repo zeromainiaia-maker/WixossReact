@@ -19,6 +19,7 @@ import { deckFromRow } from './utils/deckRow';
 import { fetchCardCsvTexts } from './data/cardDataFetch';
 import { shouldGoToStartOnSignIn } from './utils/authNav';
 import { cardImageUrl } from './utils/cardImageUrl';
+import { defaultArtNum, withArt } from './utils/cardArtVariants';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -127,7 +128,7 @@ export default function App() {
         const toCardData = (r: Record<string, string>): CardData => ({
           CardNum:     r.CardNum,
           CardName:    r.CardName,
-          ImgURL:      cardImageUrl(storageBase, r.CardNum),
+          ImgURL:      cardImageUrl(storageBase, defaultArtNum(r.CardNum)), // 🆕2026-12-02＝代表絵柄（本体の番号はそのまま）
           Type:        r.Type,
           CardClass:   r.CardClass,
           Color:       r.Color,
@@ -274,8 +275,9 @@ export default function App() {
   const applyArtOverrides = (baseCards: CardData[], merged: Record<string, string>): CardData[] => {
     if (Object.keys(merged).length === 0) return baseCards;
     return baseCards.map(c => {
-      const vCard = variantCardMap.get(merged[c.CardNum] ?? '');
-      return vCard ? { ...c, ImgURL: vCard.ImgURL } : c;
+      const artNum = merged[c.CardNum];
+      // 絵柄違い、または本体の元の絵柄（代表絵柄があるカードで本体を選んだとき）
+      return artNum && (variantCardMap.has(artNum) || artNum === c.CardNum) ? withArt(c, artNum) : c;
     });
   };
 

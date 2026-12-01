@@ -21,7 +21,7 @@ import { DeckThumbnail, THUMB_SUB_NONE, autoAssistThumbs } from './deck/DeckThum
 import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
 import { buildDoubleFacedIndex, withTokenBackFaces } from '../utils/doubleFaced';
-import { artChoicesOf, buildArtVariantIndex } from '../utils/cardArtVariants';
+import { artChoicesOf, artImageUrl, buildArtVariantIndex, defaultArtNum, withArt } from '../utils/cardArtVariants';
 import { ArtVariantStrip } from './deck/ArtVariantStrip';
 
 interface Props {
@@ -75,7 +75,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   // 同名カード（絵柄違い）のグループ: CardName → CardData[]（通常cards + variantCards + tkCards）
   const variantMap = useMemo(() => {
     const map = new Map<string, CardData[]>();
-    [...cards, ...variantCards, ...tkCards].forEach(c => {
+    // 本体は**元の絵柄**で並べる（本体の ImgURL は代表絵柄の画像＝そのままだと絵柄違いと同じ画像が2つ出る）
+    [...cards.map(c => ({ ...c, ImgURL: artImageUrl(c.ImgURL, c.CardNum) })), ...variantCards, ...tkCards.map(c => ({ ...c, ImgURL: artImageUrl(c.ImgURL, c.CardNum) }))].forEach(c => {
       const group = map.get(c.CardName) ?? [];
       group.push(c);
       map.set(c.CardName, group);
@@ -164,8 +165,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
 
   const switchVariant = (canonicalCardNum: string, variantCardNum: string) => {
     const overrides = { ...(current.artOverrides ?? {}) };
-    if (variantCardNum === canonicalCardNum) {
-      delete overrides[canonicalCardNum]; // 正規版に戻す
+    if (variantCardNum === defaultArtNum(canonicalCardNum)) {
+      delete overrides[canonicalCardNum]; // 何も選んでいない絵柄（代表絵柄か本体）に戻す
     } else {
       overrides[canonicalCardNum] = variantCardNum;
     }
@@ -217,8 +218,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     const variants = card ? (variantMap.get(card.CardName) ?? []) : [];
     const hasVariants = variants.length > 1;
     // 表示用カード（artOverridesで絵柄が差し替えられている場合はそちらを使用）
-    const displayCardNum = current.artOverrides?.[cardNum] ?? cardNum;
-    const displayCard = cardMap.get(displayCardNum) ?? card;
+    const displayCard = card ? withArt(card, current.artOverrides?.[cardNum]) : undefined;
     const hasOverride = !!current.artOverrides?.[cardNum];
     return (
       <div
@@ -305,7 +305,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     const canAdd = card != null && addBlockReason(card) === null;
     const variants = card ? (variantMap.get(card.CardName) ?? []) : [];
     const hasOverride = !!current.artOverrides?.[cardNum];
-    const displayCard = cardMap.get(current.artOverrides?.[cardNum] ?? cardNum) ?? card;
+    const displayCard = card ? withArt(card, current.artOverrides?.[cardNum]) : undefined;
     const tileBtn = (variant: 'add' | 'remove' | 'disabled'): React.CSSProperties => ({ ...cardBtnStyle(variant), width: '30px', height: '28px', fontSize: '16px' });
     return (
       <div key={cardNum} data-testid={`deck-tile-${cardNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', minWidth: 0 }}>
@@ -366,7 +366,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const expandedCard = expandedCardNum ? cardMap.get(expandedCardNum) : null;
   // 拡大表示用の画像：artOverridesがあればvariant画像を使用
   const expandedDisplayImgUrl = expandedCardNum
-    ? (cardMap.get(current.artOverrides?.[expandedCardNum] ?? '')?.ImgURL ?? expandedCard?.ImgURL)
+    ? (expandedCard ? withArt(expandedCard, current.artOverrides?.[expandedCardNum]).ImgURL : null)
     : null;
 
   const mainEntries = deckSummary(current.mainDeck);
@@ -635,8 +635,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               ) : (
                 <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {tkCards.map(tk => {
-                    const currentDisplayNum = current.artOverrides?.[tk.CardNum] ?? tk.CardNum;
-                    const displayCard = cardMap.get(currentDisplayNum) ?? tk;
+                    const displayCard = withArt(tk, current.artOverrides?.[tk.CardNum]);
                     // CardNum でdedup（TKCSVとVariantsCSVに同じCardNumが重複する場合がある）
                     const group = [...new Map((variantMap.get(tk.CardName) ?? []).map(c => [c.CardNum, c])).values()];
                     const hasVariants = group.length > 1;
@@ -645,7 +644,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                         <img
                           src={getThumbUrl(displayCard.ImgURL)}
                           alt={tk.CardName}
-                          onClick={() => setExpandedTokenCardNum(currentDisplayNum)}
+                          onClick={() => setExpandedTokenCardNum(tk.CardNum)}
                           style={{ width: '44px', height: '62px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0, cursor: 'pointer' }}
                           onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
                         />
@@ -728,7 +727,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         const card = cardMap.get(cardNum);
         if (!card) return null;
         const variants = [...new Map((variantMap.get(card.CardName) ?? []).map(c => [c.CardNum, c])).values()];
-        const currentDisplayNum = current.artOverrides?.[cardNum] ?? cardNum;
+        const currentDisplayNum = current.artOverrides?.[cardNum] ?? defaultArtNum(cardNum);
         const pickerZIndex = from === 'token' ? 400 : 300;
         return (
           <div
@@ -776,7 +775,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         // 🆕2026-12-02（ユーザー要望）＝カード追加・デッキ内容のどちらから開いても、ここで選んだ絵柄が**このデッキの絵柄**になる
         //   （「絵柄」ボタンと同じ `switchVariant`＝まだデッキに入れていないカードでも、入れたときにその絵柄で出る）。
         const artChoices = artChoicesOf(card, artVariantIndex);
-        const artNum = current.artOverrides?.[card.CardNum] ?? card.CardNum;
+        const artNum = current.artOverrides?.[card.CardNum] ?? defaultArtNum(card.CardNum);
         return (
           <div
             onClick={() => setExpandedCardNum(null)}
@@ -823,8 +822,10 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
 
       {/* トークンカード拡大モーダル */}
       {expandedTokenCardNum && (() => {
-        const card = cardMap.get(expandedTokenCardNum);
-        if (!card) return null;
+        // 本体の番号で開き、絵柄はこのデッキで選んだもの
+        const tkBase = cardMap.get(expandedTokenCardNum);
+        if (!tkBase) return null;
+        const card = withArt(tkBase, current.artOverrides?.[expandedTokenCardNum]);
         const hasLB = card.LifeBurst === '1';
         return (
           <div

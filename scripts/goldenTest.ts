@@ -236,7 +236,8 @@ import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
 import { deckThumbnailCards, THUMB_SUB_NONE } from '../src/screens/deck/DeckThumbnail';
 import { deckFromRow } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23 } from '../src/utils/mergedCardNums';
-import { artChoicesOf, buildArtVariantIndex } from '../src/utils/cardArtVariants';
+import { artChoicesOf, buildArtVariantIndex, defaultArtNum, withArt } from '../src/utils/cardArtVariants';
+import artRepresentatives from '../src/data/artRepresentatives.json';
 import { cardImageFileName } from '../src/utils/cardImageUrl';
 import { listAssistGrowCandidates } from '../src/screens/battle/assistGrow';
 import { pickCpuResonaSelection, pickCpuResonaZone } from '../src/screens/battle/cpuSummon';
@@ -89187,6 +89188,28 @@ test('2026-12-02 拡大表示の絵柄の切り替え（utils/cardArtVariants.ts
   eq(live[0].CardNum, 'WD01-005', '本体が先頭でない');
   ok(live.some(c => c.CardNum === 'WD13-007'), '🔴統合した絵柄違いが選べない');
   ok(live.every(c => c.CardNum === 'WD01-005' || !cardMap.has(c.CardNum)), '🔴別の本体が絵柄に混ざった');
+});
+
+test('2026-12-02 代表絵柄（src/data/artRepresentatives.json）＝本体の番号はそのまま・何も選んでいないときの絵柄だけ変わる', () => {
+  const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[];
+  const vByNum = new Map(vRows.map(r => [r.CardNum, r]));
+  const reps = Object.entries(artRepresentatives as Record<string, string>);
+  eq(reps.length, 168, '代表絵柄の数が変わった（docs/variant_representatives.csv を反映し直したらここも更新）');
+  for (const [main, rep] of reps) {
+    ok(cardMap.has(main), `🔴代表絵柄のキー ${main} が本体に無い`);
+    ok(vByNum.get(rep)?.CardName === cardMap.get(main)?.CardName, `🔴代表絵柄 ${rep} が ${main} の絵柄違いに無い（名前が違う／外された）`);
+  }
+  const idx = buildArtVariantIndex(vRows);
+  const main = cardMap.get('WX09-Re01')!;
+  eq(defaultArtNum('WX09-Re01'), 'PR-102', 'WX09-Re01 の代表絵柄（ユーザー指定）');
+  eq(defaultArtNum('WX01-001'), 'WX01-001', '代表絵柄の無いカードは本体のまま');
+  const fake = { ...main, ImgURL: 'https://x/PR-102.webp' }; // App.tsx は本体の ImgURL を代表絵柄の画像にする
+  const ch = artChoicesOf(fake, idx);
+  eq(ch[0].CardNum, 'PR-102', '🔴先頭が代表絵柄でない（何も選んでいないときの絵柄）');
+  eq(ch.find(c => c.CardNum === 'WX09-Re01')?.ImgURL, 'https://x/WX09-Re01.webp', '🔴本体の項目が元の絵柄の画像になっていない');
+  eq(withArt(fake, undefined).ImgURL, 'https://x/PR-102.webp', '選んでいないのに絵柄が変わった');
+  eq(withArt(fake, 'WX09-Re01').ImgURL, 'https://x/WX09-Re01.webp', '🔴本体の元の絵柄を選んでも代表絵柄のまま');
+  eq(withArt(fake, 'PR-102').CardNum, 'WX09-Re01', '🔴絵柄を変えたら本体の番号まで変わった');
 });
 
 test('2026-12-02 カード画像のファイル名（utils/cardImageUrl.ts）＝ImageKit が記号を _ に置き換えて保存するのに合わせる', () => {

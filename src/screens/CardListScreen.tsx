@@ -44,7 +44,8 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
   const hasLB = card?.LifeBurst === '1';
   const otherFaceNum = card ? doubleFaced.otherFace.get(card.CardNum) : undefined;
   const artChoices = card ? artChoicesOf(card, artVariantIndex) : [];
-  const artCard = (expandedArtNum ? artChoices.find(c => c.CardNum === expandedArtNum) : undefined) ?? card;
+  // 何も選んでいないときは先頭（＝代表絵柄か本体）
+  const artCard = (expandedArtNum ? artChoices.find(c => c.CardNum === expandedArtNum) : undefined) ?? artChoices[0] ?? card;
 
   return (
     <div data-testid="card-list-screen" style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#000000', color: '#222' }}>
