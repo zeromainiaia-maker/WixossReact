@@ -1,3 +1,7 @@
+import notImplementedCards from '../data/notImplementedCards.json';
+
+const NOT_IMPLEMENTED_NUMS = new Set(notImplementedCards.map(c => c.num));
+
 /**
  * **本体から絵柄違い（`_Variants.csv`）へ移したカード番号**（2026-10-23 ユーザー要望）。
  *
@@ -215,7 +219,8 @@ export function migrateMergedCardNums<T extends DeckLike>(row: T): T {
     art[to] ??= art[from];
     delete art[from];
   }
-  for (const from of hits) art[MERGED_CARD_NUMS[from]] ??= from;
+  // 実装しないカード（2026-12-02＝画質の悪い印刷）は絵柄違いに無い＝絵柄としては残さない
+  for (const from of hits) if (!NOT_IMPLEMENTED_NUMS.has(from)) art[MERGED_CARD_NUMS[from]] ??= from;
   return {
     ...row,
     main_deck: row.main_deck?.map(remap) ?? row.main_deck,

@@ -1,10 +1,4 @@
 CardNum,CardName,ImgURL,Type,CardClass,Color,Level,GrowCost,Cost,Limit,Power,Restriction,Team,Timing,Guard,Coin,Story,LifeBurst,EffectText,BurstText
-SP01-001,満月の巫女　タマ,https://www.takaratomy.co.jp/products/wixoss/img/card/SP01/SP01-001.jpg,ルリグ,タマ,白,4,《白》×３,-,11,-,-,-,-,0,-,-,0,【常】：あなたの場に《甲冑　ローメイル》があるかぎり、あなたのシグニのパワーを＋2000する,-
-SP01-002,弦月の巫女　タマ,https://www.takaratomy.co.jp/products/wixoss/img/card/SP01/SP01-002.jpg,ルリグ,タマ,白,3,《白》×２,-,8,-,-,-,-,0,-,-,0,-,-
-SP02-001,遊月・肆,https://www.takaratomy.co.jp/products/wixoss/img/card/SP02/SP02-001.jpg,ルリグ,花代/ユヅキ,赤,4,《赤》×３,-,11,-,-,-,-,0,-,-,0,【常】：あなたのターンの間、あなたの場に《羅石　ヴォルカノ》があるかぎり、あなたのシグニのパワーを＋2000する。,-
-SP02-002,遊月・参,https://www.takaratomy.co.jp/products/wixoss/img/card/SP02/SP02-002.jpg,ルリグ,花代/ユヅキ,赤,3,《赤》×２,-,8,-,-,-,-,0,-,-,0,-,-
-SP02-003,遊月・爾,https://www.takaratomy.co.jp/products/wixoss/img/card/SP02/SP02-003.jpg,ルリグ,花代/ユヅキ,赤,2,《赤》×１,-,5,-,-,-,-,0,-,-,0,-,-
-SP02-004,遊月・壱,https://www.takaratomy.co.jp/products/wixoss/img/card/SP02/SP02-004.jpg,ルリグ,花代/ユヅキ,赤,1,《赤》×０,-,2,-,-,-,-,0,-,-,0,-,-
 SP06-005,ミルルン・ノット,https://www.takaratomy.co.jp/products/wixoss/img/card/SP06/SP06-005.jpg,ルリグ,ミルルン,青,0,《青》×０,-,0,-,-,-,-,0,-,-,0,-,-
 SP07-001,天啓の天恵　アン=フォース,https://www.takaratomy.co.jp/products/wixoss/img/card/SP07/SP07-001.jpg,ルリグ,アン,緑,4,《緑》×２《白》×１,-,11,-,-,-,-,0,-,-,0,【常】：《天啓の天恵　アン=フォース》のグロウコストとして《白》を支払う際、代わりにあなたのエナゾーンから＜美巧＞のシグニ１枚をトラッシュに置いてもよい。【常】：あなたの＜美巧＞のシグニのパワーを＋1000する。,-
 SP07-005,奇跡の軌跡　アン,https://www.takaratomy.co.jp/products/wixoss/img/card/SP07/SP07-005.jpg,ルリグ,アン,緑,0,-,-,0,-,-,-,-,0,-,-,0,-,-
