@@ -89235,6 +89235,12 @@ test('2026-12-02 ディソナのカード一覧（docs/dissona_cards.txt＝ユ�
   ok(!('WXDi-P12-011' in MERGED_CARD_NUMS), '🔴本体へ戻した番号が付け替え表に残っている（保存済みデッキが通常版へ化ける）');
 });
 
+test('2026-12-02 フォルダの表紙＝各自の設定がカードデータから外したカードなら初期値（にじさんじ＝WXK10-120）', () => {
+  eq(folderThumbnailOf({ 'cpu|にじさんじ': 'WDK16-07' }, 'cpu', 'にじさんじ'), 'WXK10-120', '🔴実装しないカードの表紙が残る（画像が出ない）');
+  eq(folderThumbnailOf({}, 'player', 'にじさんじ'), 'WXK10-120', 'にじさんじの初期値（ユーザー指定）');
+  ok(cardMap.has('WXK10-120'), 'WXK10-120 がカードデータに無い');
+});
+
 test('2026-12-02 カード画像のファイル名（utils/cardImageUrl.ts）＝ImageKit が記号を _ に置き換えて保存するのに合わせる', () => {
   eq(cardImageFileName("WXDi-P14-075P'"), 'WXDi-P14-075P_.webp', '🔴番号に記号がある絵柄違いの画像が 404 になる');
   eq(cardImageFileName('WX01-001'), 'WX01-001.webp', '通常の番号が変わった');

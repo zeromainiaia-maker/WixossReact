@@ -3,6 +3,11 @@ import { randomInt } from '../engine/rng';
 import { DECK_FORMATS, type DeckFormat } from './deckFormat';
 import { DECK_FOLDER_ORDER } from './deckFolderOrder';
 import { DEFAULT_FOLDER_THUMBNAILS } from './deckFolderThumbnails';
+import notImplementedCards from '../data/notImplementedCards.json';
+import deferredLowResCards from '../data/deferredLowResCards.json';
+
+// カードデータに無い番号（実装しないカード・画像の大きさで見送ったカード）＝表紙に選ばれていても使わない
+const UNAVAILABLE_NUMS = new Set([...notImplementedCards, ...deferredLowResCards].map(c => c.num));
 
 /**
  * 🆕**デッキのフォルダ分け（センタールリグのルリグタイプ別）とデッキの種類**（2026-09-17 ユーザー決定）。
@@ -150,7 +155,9 @@ export function folderFaceCard(
  * どちらも無ければ undefined（`folderFaceCard` が先頭デッキのセンタールリグにする）。
  */
 export function folderThumbnailOf(thumbnails: Record<string, string>, kind: DeckKind, folderName: string): string | undefined {
-  return thumbnails[folderThumbKey(kind, folderName)] ?? DEFAULT_FOLDER_THUMBNAILS[folderName];
+  // 🆕2026-12-02＝各自の設定がカードデータから外したカード（例 WDK16-07《美兎＆楓＆凛　レベル０》）なら初期値へ戻す
+  const own = thumbnails[folderThumbKey(kind, folderName)];
+  return (own && !UNAVAILABLE_NUMS.has(own) ? own : undefined) ?? DEFAULT_FOLDER_THUMBNAILS[folderName];
 }
 
 /**
