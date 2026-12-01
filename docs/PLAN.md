@@ -11,15 +11,15 @@
 
 > **運用**＝直近1件だけを置く入れ替え式。作業したら ①この要約を [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭へ移す ②今回の要約へ書き換える。
 
-**直近＝2026-12-01＝WX26-P1/P2 の意味照合監査 round7（193枚）と3系統の修正（v0.728）**。全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。前回（CPU デッキ・CPU の思考強化）は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
+**直近＝2026-12-01＝WX26 監査 round7 の193枚と、そこから出た `O-552`〜`O-556` の修正（v0.728〜0.732）**。全文は [BUGFIXES.md](./BUGFIXES.md) の先頭5件。前回（CPU デッキ・CPU の思考強化）は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
 
 | 軸 | いまの値 |
 |---|---|
-| 🔥**次に取るもの** | ①§5.3 索引 G `O-555` の残り (n)〜(w)（round7 個別 (a)〜(w)＝**監査員のコード読みで未検証**＝engine で確かめてから直す）｜②A `O-557`（「ルリグ１体」の残り21効果）（「このターン、〜シグニは」の残り4効果）｜未監査の残り **9枚**（旧シート3 の5枚＋トークン4枚） |
+| 🔥**次に取るもの** | ①§5.3 索引 G `O-555` の残り (n)〜(w)（監査員のコード読み＝engine で確かめてから直す。(w) の `WX26-P2-065` はルール解釈に依存）→ ②A `O-557`（「ルリグ１体を対象とし」の残り21効果＝対象を先に選ぶ形8・`GRANT_LRIG_ABILITY` 6・STUB ほか）｜未監査の残り **9枚**（旧シート3 の5枚＋トークン4枚） |
 | 📊**進捗3計器** | Sheet1 要対応 **1 / 863**／台帳 残 OPEN **0**／census 高シグナル **2 / BASELINE 3**（WX26 は Sheet1 外・round7 は台帳外のラウンド＝動かない） |
 | 📦**在庫** | 機構 `O-nn` **2**（`O-555` の残り・`O-557`）／実機 `V-nn` **0**／未監査カード **9 / 6,221** |
-| 🔧**ゲート** | `npm run gates` 全緑（golden **4614**）｜`src/engine/` と `src/screens/battle/lrigDownCost.ts`（純関数）だけ＝golden で反転確認済み・実機不要 |
-| 🔑**この回の芯** | 新パックは旧シートに属さない＝`npm run regen` では逆翻訳が出ない＝`npx tsx scripts/decompileEffects.ts --pack <パック>`｜`semanticAuditGap.mjs --sheet pack:<パック>` で未監査を測れる |
+| 🔧**ゲート** | `npm run gates` 全緑（golden **4614**）｜`selfplay:inv` 124戦×2 所見 **0**｜実機 `verifyFullMatch cpu` PASS（9ターン/227手） |
+| 🔑**この回の芯** | ①裁定 `R-58`＝「〜の間／このターン、〜シグニは」は後から場に出たシグニにも及ぶ（「ターン終了時まで、すべての」は及ばない＝原文の括弧書きで割れる）②engine は試合を終わらせる口を持たない＝`PlayerState.defeated` を `reduceBattle` が決着へ ③parser の修正で同じ文の別ノードの値が変わることがある＝採用前に live の差分を読む |
 ---
 
 ## 2. 作業の流れ（1巡の定義）
