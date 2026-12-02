@@ -49,6 +49,30 @@ export function cardLrigTypes(card: CardData, known: ReadonlySet<string>): strin
   return isLrigTypeCard(card) ? splitCardClasses(card.CardClass, known).filter(v => v !== '-') : [];
 }
 
+/**
+ * 🆕2026-12-02（ユーザー要望）＝カードの「限定」欄のルリグタイプ（「ウリス限定」→ ウリス／「ウリス/グズ子限定」→ ウリス・グズ子）。限定なし（空・「-」）は空。
+ * ⚠表記をそろえて返す（NFKC＝「ＬｏＶ限定」と ルリグの「LoV」を同じにする）。
+ */
+export function cardRestrictionLrigTypes(card: Pick<CardData, 'Restriction'>): string[] {
+  const r = (card.Restriction ?? '').trim();
+  if (!r || r === '-') return [];
+  return r.replace(/限定$/, '').split(SPLIT).map(s => s.trim().normalize('NFKC')).filter(Boolean);
+}
+
+/** 🆕2026-12-02＝「限定」欄があるか（限定あり／なしの絞り込み）。 */
+export const hasLrigRestriction = (card: Pick<CardData, 'Restriction'>): boolean => cardRestrictionLrigTypes(card).length > 0;
+
+/**
+ * 🆕2026-12-02（ユーザー要望）＝ルリグタイプの絞り込み＝ルリグ・アシストルリグはそのルリグタイプ、
+ * **それ以外（シグニ・スペル・アーツ …）はそのルリグタイプ限定のカード**（限定なしのカードは出さない）。
+ * ⚠部分一致にしない＝「タマ」で「タマゴ限定」を拾わない。
+ */
+export function matchesLrigTypeFilter(card: CardData, lrigType: string, known: ReadonlySet<string>): boolean {
+  if (!lrigType) return true;
+  if (isLrigTypeCard(card)) return cardLrigTypes(card, known).includes(lrigType);
+  return cardRestrictionLrigTypes(card).includes(lrigType.normalize('NFKC'));
+}
+
 /** カードの種族（ルリグ・アシストルリグ以外。ルリグは空）。 */
 export function cardSigniClasses(card: CardData, known: ReadonlySet<string>): string[] {
   return isLrigTypeCard(card) ? [] : splitCardClasses(card.CardClass, known).filter(v => v !== '-');

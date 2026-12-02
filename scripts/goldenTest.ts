@@ -124,7 +124,7 @@ import { getLrigAttackCrashState } from '../src/screens/battle/lrigCrash';
 import { REFRESH_TURN_END_COUNT, refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../src/screens/battle/refreshTurnEnd';
 import { isLingeringKey, leavesOf, updateLingeringNotes } from '../src/screens/battle/lingeringEffects';
 import { lingeringEffectRows } from '../src/screens/battle/lingeringEffectRows';
-import { DISONA_CLASS_FILTER, cardLrigTypes, cardSigniClasses, knownPrefixedClasses, matchesSigniClassFilter, signiClassOptions, SIGNI_CLASS_ORDER, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
+import { DISONA_CLASS_FILTER, cardLrigTypes, cardRestrictionLrigTypes, cardSigniClasses, hasLrigRestriction, knownPrefixedClasses, matchesLrigTypeFilter, matchesSigniClassFilter, signiClassOptions, SIGNI_CLASS_ORDER, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
 import { signiClassesOf } from '../src/engine/cardClasses';
 import { findKeySlot, removeKeyToLrigTrash } from '../src/screens/battle/keyZone';
 import { clearZoneOnSigniLeave } from '../src/screens/battle/leaveFieldZone';
@@ -89356,7 +89356,7 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   // 画面＝分けた値で照合する（完全一致のままだと「シグニ」を選んでもクラフトのシグニが出ない）
   const editor = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8');   // 🆕2026-11-30＝検索・絞り込みは共有部品（デッキ編成と「カード一覧」）
   ok(/splitCardTypes\(c\.Type\)\.includes\(filterType\)/.test(editor) && /matchesSigniClassFilter\(c, filterClass, knownClasses\)/.test(editor)
-    && /cardLrigTypes\(c, knownClasses\)\.includes\(filterLrigType\)/.test(editor),
+    && /matchesLrigTypeFilter\(c, filterLrigType, knownClasses\)/.test(editor),
     '🔴絞り込みが分けた値で照合していない');
   // 🆕2026-12-02＝ルリグタイプと種族を分ける（カードのタイプで分ける）
   const lrigOpts = new Set(all.flatMap(c => cardLrigTypes(c, knownAll)));
@@ -89375,6 +89375,16 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   // 🆕2026-12-02＝種族の並びはユーザー指定の表どおり（⚠cardMap には先行テストの架空カードも入るので、表にある種族だけで順を見る）
   eq(opt.names.filter(n => SIGNI_CLASS_ORDER.includes(n)).join('|'), SIGNI_CLASS_ORDER.join('|'), '🔴種族の並びが SIGNI_CLASS_ORDER（ユーザー指定）どおりでない');
   ok(!opt.names.includes('ウエポン') && !opt.names.includes('空獸'), '🔴種族の表記ゆれ（ウエポン／空獸）が戻った＝CSV はウェポン・空獣にそろえる');
+  // 🆕2026-12-02＝ルリグ以外はルリグタイプ限定で絞る／限定あり・なし
+  eq(cardRestrictionLrigTypes({ Restriction: 'ウリス/グズ子限定' }).join('|'), 'ウリス|グズ子', '🔴2人限定が分かれない');
+  eq(cardRestrictionLrigTypes({ Restriction: 'ＬｏＶ限定' }).join('|'), 'LoV', '🔴全角の限定が LoV にそろわない');
+  ok(!hasLrigRestriction({ Restriction: '-' }) && !hasLrigRestriction({ Restriction: '' }) && hasLrigRestriction({ Restriction: 'タマ限定' }), '🔴限定あり／なしの判定');
+  const tamaNonLrig = all.filter(c => !cardLrigTypes(c, knownAll).length && matchesLrigTypeFilter(c, 'タマ', knownAll));
+  ok(tamaNonLrig.length > 0 && tamaNonLrig.every(c => cardRestrictionLrigTypes(c).includes('タマ')), '🔴「タマ」でタマ限定のシグニ等が出ない／限定なし・タマゴ限定が混ざった');
+  ok(!all.some(c => (c.Restriction ?? '').startsWith('タマゴ') && matchesLrigTypeFilter(c, 'タマ', knownAll)), '🔴「タマ」でタマゴ限定を拾った（部分一致）');
+  const lrigOptsN = new Set([...lrigOpts].map(v => v.normalize('NFKC')));
+  const orphan = [...new Set(all.flatMap(c => cardRestrictionLrigTypes(c)))].filter(v => !lrigOptsN.has(v));
+  eq(orphan.join(','), '', '🔴限定のルリグタイプがルリグタイプの選択肢に無い（その限定カードは絞り込めない）');
 }));
 
 test('2026-10-23 《サーバント　#》の全角「＃」表記を半角へ統一（本体は WXDi-D01-020 の1枚・WXDi-D03-020 は絵柄違い）／保存済みデッキの番号は読み込みで付け替える', () => withSavedCursor(() => {
