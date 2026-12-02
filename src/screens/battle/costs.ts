@@ -844,7 +844,7 @@ export function applyCostScalingTerms(
 // 《無》軽減はコストの無色部分のみ減る（無色部分がなければ軽減なし＝removeNColorFromCostの挙動）
 export function applyContinuousCostDecreases(
   cost: string,
-  cardType: 'スペル' | 'アーツ',
+  cardType: 'スペル' | 'アーツ' | 'ピース',
   cardColor: string | undefined,
   mods: import('../../engine/effectEngine').ActiveCostMod[],
 ): string {

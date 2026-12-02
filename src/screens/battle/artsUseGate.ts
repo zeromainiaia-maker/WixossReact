@@ -276,6 +276,16 @@ export function isArtsUseBlockedFor(
     || (!!card && isColorQualifiedUseBlocked('arts', my, isActionBlocked, card));
 }
 
+/**
+ * 🆕2026-12-02（`PR-K085-E2` ③）＝アーツとピースは同じ使用判定を通るが、**使用コストの修正は種別で別**
+ * （「アーツの使用コストは〜増える」はピースに掛からない／「ピースの使用コスト」はピースだけ）。
+ * 🔴旧＝コスト修正の絞り込みが `'アーツ'` 固定＝**アーツへの増加（live 13効果）がピースにも掛かり**、ピースへの増加は表せなかった。
+ * ⚠リレーピースもピース。
+ */
+export function artsLikeCostKind(card: { Type?: string } | null | undefined): 'アーツ' | 'ピース' {
+  return (card?.Type ?? '').includes('ピース') ? 'ピース' : 'アーツ';
+}
+
 /** アーツ1枚の使用可否と実効コスト。**提示側と CPU の両方がこれだけを見る**。 */
 export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   const { card, my, op, isMyTurn, turnPhase, cards, cardMap, effectsMap, payer } = p;
@@ -283,8 +293,9 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   const isActionBlocked = (id: string) => (my.blocked_actions?.some(a => a === id) ?? false) || payer.blockedSelf.has(id);
   const poolNums = energyPoolCardNums(payer.energyPayPool);
 
+  const costKind = artsLikeCostKind(card);
   const extraCosts = payer.costModsForMy
-    .filter(m => m.direction === 'increase' && m.targetCardType === 'アーツ')
+    .filter(m => m.direction === 'increase' && m.targetCardType === costKind)
     .flatMap(m => m.amount);
   // 実効コスト＝**アーツの全入口で完全に同じ式**（タスク12(xcii)(xciii)）。
   const myLrigCard = cardMap.get(my.field.lrig.at(-1) ?? '');
@@ -295,7 +306,7 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
       cardMap, payer.lrigNameAliases, payer.artsThresholdReductions,
       { oppState: op, cardCostReplacements: my.card_cost_replacements }, costScalingOf(cardNum, effectsMap),
       costReplacementOf(cardNum, effectsMap)),
-    'アーツ', card.Color, payer.costModsForMy), card.CardName, payer.specificCardCostReductions),
+    costKind, card.Color, payer.costModsForMy), card.CardName, payer.specificCardCostReductions),
     my.next_arts_cost_reduction, card.Color);
   // ベット宣言でのみ成立する置換は宣言が支払いUI内なので、ここでは「ベットすれば払えるか」だけ見る。
   const betSpec = betOptionsOf(cardNum, effectsMap);

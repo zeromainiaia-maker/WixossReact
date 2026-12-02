@@ -1,4 +1,5 @@
 // アーツ使用モーダル（Phase1: アーツ選択 → Phase2: コスト支払い＋ベット/アンコール/キー代替）。BattleScreen.tsx から Stage 1 で抽出。
+import { artsLikeCostKind } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
@@ -125,7 +126,7 @@ export function ArtsModal(p: ArtsModalProps) {
               const totalReq = Math.max(0, baseReq - keySubCount);
               const selectedNums = [...selectedArtsCost].map(i => myEnergyPayPool[i].cardNum);
               const extraArtsCosts = activeCostMods.forMy
-                .filter(m => m.direction === 'increase' && m.targetCardType === 'アーツ')
+                .filter(m => m.direction === 'increase' && m.targetCardType === artsLikeCostKind(pendingArtsCard))
                 .flatMap(m => m.amount);
               // 🆕§5.3 `O-199`＝アンコールの**テキスト形コスト**（アイコンではない支払い）。
               const encoreExceed = encoreCostForCard?.exceed ?? 0;

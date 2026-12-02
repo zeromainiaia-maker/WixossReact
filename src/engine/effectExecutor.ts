@@ -2460,6 +2460,13 @@ function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): Exe
     : trashOwners.flatMap(owner => movableTrashCandidates(
       owner, ownerState(owner, ctx), tgt.filter, ctx.cardMap, ctx, ctx.treatAsClassAllZones, 'exile',
     ));
+  // 🆕2026-12-02（`PR-K085-E2` ②）＝「トラッシュ**かルリグトラッシュ**から」＝ルリグトラッシュのカードも候補。
+  if (tgt.alsoLrigTrash) {
+    for (const owner of trashOwners) {
+      if (oppZoneMoveBlocked('lrig_trash', owner, ctx, 'exile')) continue;
+      cands.push(...(ownerState(owner, ctx).lrig_trash ?? []).filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), tgt.filter)));
+    }
+  }
   if (cands.length === 0) return done({ ...addLog(ctx, '除外できるカードがない'), lastProcessedCards: [] });
   const scope: TargetScope = tgt.owner === 'any' ? 'both_trash'
     : tgt.owner === 'opponent' ? 'opp_trash' : 'self_trash';
@@ -14670,6 +14677,19 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
           const newTrash = [...s.trash]; newTrash.splice(ti, 1);
           return done(addLog(setOwnerState(o, { ...s, trash: newTrash, excluded: [...(s.excluded ?? []), cardNum] }, ctx),
             `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}をゲームから除外`));
+        }
+      }
+      // 🆕2026-12-02（`PR-K085-E2` ②）＝「トラッシュかルリグトラッシュから」＝ルリグトラッシュから除外。
+      if (exTgt.alsoLrigTrash) {
+        for (const o of owners) {
+          const s = ownerState(o, ctx);
+          const li = (s.lrig_trash ?? []).indexOf(cardNum);
+          if (li >= 0) {
+            if (oppZoneMoveBlocked('lrig_trash', o, ctx, 'exile')) return done(addLog(ctx, 'ルリグトラッシュ保護により効果なし'));
+            const lt = [...s.lrig_trash]; lt.splice(li, 1);
+            return done(addLog(setOwnerState(o, { ...s, lrig_trash: lt, excluded: [...(s.excluded ?? []), cardNum] }, ctx),
+              `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をルリグトラッシュからゲームから除外`));
+          }
         }
       }
       return done(ctx);

@@ -2034,6 +2034,11 @@ export interface EffectTarget {
    */
   extraZones?: ('hand' | 'energy' | 'trash')[];
   /**
+   * 🆕2026-12-02（`PR-K085-E2` ②）＝「対戦相手の**トラッシュかルリグトラッシュから**カード１枚を対象とし、それをゲームから除外する」。
+   * `EXILE{TRASH_CARD}` の候補にルリグトラッシュも加える（列挙＝`execExile`・適用＝`applyDirectAction` の EXILE の2地点）。
+   */
+  alsoLrigTrash?: boolean;
+  /**
    * 🆕**シグニゾーンにある「表向きの装着カード」＝【アクセ】も同じプールに含める**
    * （2026-09-16・§5.3 `O-466`・`WDK13-001-E3`「対戦相手のシグニゾーンにある**表向きのすべてのカード**を
    * トラッシュに置く」／`WXK06-030-E1`「対戦相手のシグニゾーンから**カード**１枚を対象とし」）。
@@ -3824,7 +3829,7 @@ export interface PlayFreeAction {
 // コスト増加（CONTINUOUS効果で相手のカード使用コストを増やす）
 export interface CostIncreaseAction {
   type: 'COST_INCREASE';
-  targetCardType: 'スペル' | 'アーツ' | 'ルリグ';
+  targetCardType: 'スペル' | 'アーツ' | 'ルリグ' | 'ピース';  // 🆕2026-12-02 'ピース'＝`PR-K085-E2` ③（読み手は `keyPieceCostOf`）
   targetOwner: Owner;
   amount: EnergyCost[];
   /**

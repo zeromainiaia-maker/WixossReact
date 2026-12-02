@@ -1,4 +1,5 @@
 // スペルカットインポップアップ（相手のスペル発動中：候補提示→コスト/エクシード選択→使用）。BattleScreen.tsx から Stage 1 で抽出。
+import { artsLikeCostKind } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import { getCardNum } from '../../../engine/effectExecutor';
@@ -87,7 +88,7 @@ export function CutinModal(p: CutinModalProps) {
         myLrigNameAliases, myArtsThresholdReductions,
         { oppState: op, cardCostReplacements: my.card_cost_replacements }, costScalingOf(card.CardNum, effectsMap),
         costReplacementOf(card.CardNum, effectsMap)),
-      'アーツ', card.Color, activeCostMods.forMy);
+      artsLikeCostKind(card), card.Color, activeCostMods.forMy);
     return applySpecificCardCostReduction(eff, card.CardName, specificCardCostReductions);
   };
   return (
@@ -149,7 +150,7 @@ export function CutinModal(p: CutinModalProps) {
                               );
                             }
                             const extraArtsCosts = activeCostMods.forMy
-                              .filter(m => m.direction === 'increase' && m.targetCardType === 'アーツ')
+                              .filter(m => m.direction === 'increase' && m.targetCardType === artsLikeCostKind(candidate.card))
                               .flatMap(m => m.amount);
                             const exceedCostCand = candidate.source === 'lrig_field'
                               ? (candidate.effect.cost?.exceed ?? 0) : 0;
@@ -263,7 +264,7 @@ export function CutinModal(p: CutinModalProps) {
               const totalReq = costItems.reduce((s, c) => s + c.count, 0);
               const selectedNums = [...selectedCutinCost].map(i => myEnergyPayPool[i].cardNum);
               const extraArtsCosts = activeCostMods.forMy
-                .filter(m => m.direction === 'increase' && m.targetCardType === 'アーツ')
+                .filter(m => m.direction === 'increase' && m.targetCardType === artsLikeCostKind(pendingCutinCard.card))
                 .flatMap(m => m.amount);
               const exceedOkModal = exceedCostModal === 0 || selectedCutinExceed.size === exceedCostModal;
               const underCostModal = pendingCutinCard.effect.cost?.underSelfTrash;

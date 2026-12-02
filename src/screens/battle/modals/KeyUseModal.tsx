@@ -21,7 +21,7 @@ interface KeyUseModalProps {
 }
 
 export function KeyUseModal(p: KeyUseModalProps) {
-  const { my, op, loading, battleCards, battleCardMap, effectsMap, myLrigNameAliases, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, specificCardCostReductions, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
+  const { my, op, loading, battleCards, battleCardMap, effectsMap, myLrigNameAliases, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, specificCardCostReductions, activeCostMods, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
   const { showKeyModal, setShowKeyModal, pendingKeyCard, setPendingKeyCard, selectedKeyCost, setSelectedKeyCost, executeKeyPiece } = p;
   return (
     <>
@@ -39,7 +39,7 @@ export function KeyUseModal(p: KeyUseModalProps) {
               //   **`keyPieceCostOf` の1本**＝一覧の提示ゲート（`checkKeyPieceUse`）・実行（`performKeyPiece`）・CPU と同じ式。
               const { coinNeeded, effectiveCost: effKeyCostReduced } = keyPieceCostOf({
                 card, my, op, cardMap: battleCardMap, effectsMap,
-                payer: { lrigNameAliases: myLrigNameAliases, specificCardCostReductions },
+                payer: { lrigNameAliases: myLrigNameAliases, specificCardCostReductions, costModsForMy: activeCostMods.forMy },
               });
               const energyTotal = parseGrowCost(effKeyCostReduced).reduce((s, c) => s + c.count, 0);
               const selectedNums = [...selectedKeyCost].map(i => myEnergyPayPool[i].cardNum);

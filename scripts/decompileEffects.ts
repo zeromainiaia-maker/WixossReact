@@ -569,7 +569,7 @@ function targetJa(t?: any, unit = 'シグニ', exSelf = false): string {
     return `${own}シグニゾーンにある表向きの${cntAC}`;
   }
   // 領域カード（手札/トラッシュ/エナ/デッキ等）はフィルタの cardType を名詞に反映（無ければ「カード」）
-  const loc = t.type === 'HAND_CARD' ? '(手札)' : t.type === 'TRASH_CARD' ? '(トラッシュ)'
+  const loc = t.type === 'HAND_CARD' ? '(手札)' : t.type === 'TRASH_CARD' ? ((t as { alsoLrigTrash?: boolean }).alsoLrigTrash ? '(トラッシュかルリグトラッシュ)' : '(トラッシュ)')
     : t.type === 'ENERGY_CARD' ? '(エナ)' : t.type === 'DECK_CARD' ? '(デッキ)'
     : t.type === 'LRIG_TRASH_CARD' ? '(ルリグトラッシュ)' : t.type === 'LIFE_CLOTH_CARD' ? '(ライフ)'
     // 🆕**ルリグデッキ**（2026-09-05・§5.3 `O-253`・live 3効果）＝書かないと下の `u = unit` へ落ちて

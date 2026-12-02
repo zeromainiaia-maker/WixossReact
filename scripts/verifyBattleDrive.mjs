@@ -63653,6 +63653,46 @@ scenarios.v303MinCountNoSkip = {
   },
 };
 order.push('v303MinCountNoSkip');
+// ── §5.1 `V-304`（2026-12-02）＝`PR-K085-E2` ③「次の対戦相手のターンの間、対戦相手の**ピース**の使用コストは《無×1》増える」 ──
+//   相手（guest）がその予約を持つ盤面で、《無×0》のピース（WXDi-P05-003）をエナ0枚では使えない（「ピースを使用」が出ない）。
+//   対照＝予約が無ければ出る。🔴旧＝ピースの実効コストはコスト修正を一切読まなかった。
+const v304PieceCostUp = (withMod) => ({
+  title: `V-304 ピースの使用コスト増加（${withMod ? '相手の予約あり＝エナ0では使えない' : '対照＝予約なし＝使える'}）`,
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-003#1'], 'field.assist_lrig_l': ['WXDi-P16-018#1'], 'field.assist_lrig_r': ['WXDi-P16-021#1'],
+      'field.lrig_down': false, 'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+      'lrig_deck': ['WXDi-P05-003#9340'], 'lrig_trash': [], 'energy': [], 'actions_done': [], 'game_actions_done': [],
+    },
+    guestSet: {
+      'field.lrig': ['WD03-002#1'], 'field.signi': [null, null, null],
+      'opp_cost_up_until_opp_turn': withMod ? [{ targetCardType: 'ピース', amount: [{ color: '無', count: 1 }] }] : [],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    H.log('ルリグDK:', await H.clickTestId('my-lrig-dk') ?? '見つからず');
+    await page.waitForTimeout(800);
+    const opened = await H.clickTestId('zone-card-0');
+    H.log('ピース(zone-card-0):', opened ?? '見つからず');
+    let offered = false; let sawCard = !!opened;
+    for (let s = 0; s < 6; s++) {
+      await page.waitForTimeout(600);
+      const acts = await page.locator('[data-testid^="card-action-"]').evaluateAll(els => els.map(e => e.getAttribute('data-action-label'))).catch(() => []);
+      if (acts.includes('ピースを使用')) offered = true;
+      H.log(`  v304[${s}] actions=${JSON.stringify(acts)}`);
+      if (sawCard && s >= 2) break;
+    }
+    await page.screenshot({ path: `${SHOT}/v304-${withMod ? 'mod' : 'ctl'}.png`, fullPage: true });
+    if (!sawCard) return { pass: false, detail: '前提崩れ＝ピースのカードアクションが読めない' };
+    const ok = withMod ? !offered : offered;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}${withMod ? '予約ありでエナ0なら「ピースを使用」が出ない' : '予約なしなら出る（対照）'}：offered=${offered}` };
+  },
+});
+scenarios.v304PieceCostUp = v304PieceCostUp(true);
+scenarios.v304PieceCostUpControl = v304PieceCostUp(false);
+order.push('v304PieceCostUp', 'v304PieceCostUpControl');
 
 
 

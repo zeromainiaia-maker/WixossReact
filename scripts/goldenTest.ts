@@ -74664,12 +74664,13 @@ test('§5.3 O-259 第2: 3枚とも「このターンだけ《インビンシブ�
     + '\n' + fs.readFileSync(join(root, 'src/screens/battle/controller/cutinPass.ts'), 'utf8').replace(/\r\n/g, '\n');
   // §5.6 `C-7`（2026-09-17）＝提示・モーダル・実行・CPU のコストは `keyPieceUseGate.keyPieceCostOf` の1本へ寄せた。
   const keyGate = fs.readFileSync(join(root, 'src/screens/battle/keyPieceUseGate.ts'), 'utf8');
-  ok(keyGate.includes('applySpecificCardCostReduction(effCost, card.CardName, payer.specificCardCostReductions)'),
+  // 🆕2026-12-02＝ピースの使用コスト増加（`PR-K085-E2` ③）を足したあとの値（`withMods`）に軽減を当てる。
+  ok(keyGate.includes('applySpecificCardCostReduction(withMods, card.CardName, payer.specificCardCostReductions)'),
      '🔴ピースの提示ゲートが軽減を通す');
   ok(bs.includes('turn_specific_cost_reductions: undefined,'),
      '🔴ターン境界でリセットする（消さないと永続化する）');
   const key = fs.readFileSync(join(root, 'src/screens/battle/modals/KeyUseModal.tsx'), 'utf8');
-  ok(key.includes('keyPieceCostOf({') && key.includes('specificCardCostReductions }'),
+  ok(key.includes('keyPieceCostOf({') && key.includes('specificCardCostReductions, costModsForMy: activeCostMods.forMy }'),
      '🔴ピース／キーの支払いモーダルも同じ式を通す');
 });
 
@@ -81213,6 +81214,33 @@ test('O-299 離場置換 underCardsTrash: 「代わりに下のカードをト�
   eq(applied.ctx.otherState.trash.length, trashBefore + 2, '下の2枚がトラッシュへ');
   eq(applied.ctx.otherState.field.signi_down?.[0], false, '既存宣言は payload 化後も victim をダウンしない');
 });
+
+// 🆕2026-12-02（未監査カード `PR-K085-E2`）＝②「対戦相手のトラッシュ**かルリグトラッシュ**から」③「アーツと**ピース**とスペルの使用コスト」。
+test('PR-K085-E2: ルリグトラッシュからも除外できる・ピースの使用コストも増える', () => withSavedCursor(() => {
+  const e = JSON.stringify(findEffectDeep(effectsMap.get('PR-K085') ?? [], 'PR-K085-E2') ?? {});
+  ok(e.includes('"alsoLrigTrash":true'), '🔴②にルリグトラッシュが無い');
+  ok(e.includes('"targetCardType":"ピース"'), '🔴③にピースが無い');
+  const arts = [...cardMap.values()].find(c => c.Type === 'アーツ' && c.CardNum)!.CardNum;
+  const sig = fresh();
+  const ctx = mkCtx({}, {});
+  ctx.otherState = { ...ctx.otherState, trash: [sig], lrig_trash: [arts] };
+  const r = executeAction({ type: 'EXILE', target: { type: 'TRASH_CARD', owner: 'opponent', count: 1, alsoLrigTrash: true } } as unknown as EffectAction, ctx);
+  ok(!r.done && r.pending.type === 'SELECT_TARGET' && (r.pending.candidates ?? []).includes(arts), '🔴ルリグトラッシュのカードが候補に無い');
+  if (r.done || r.pending.type !== 'SELECT_TARGET') return;
+  const r2 = resumeSelectTarget([arts], r.pending, { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs } as ExecCtx);
+  ok(!r2.otherState.lrig_trash.includes(arts) && (r2.otherState.excluded ?? []).includes(arts), '🔴ルリグトラッシュから除外されない');
+  const rNo = executeAction({ type: 'EXILE', target: { type: 'TRASH_CARD', owner: 'opponent', count: 1 } } as unknown as EffectAction, ctx);
+  ok(rNo.done || !((rNo.pending as { candidates?: string[] }).candidates ?? []).includes(arts), '印なしでルリグトラッシュが候補に入った');
+  const piece = [...cardMap.values()].find(c => c.Type === 'ピース' && c.CardNum)!;
+  const base = mkCtx({}, {});
+  const costOf = (mods: { targetCardType: string }[]) => keyPieceCostOf({ card: piece, my: base.ownerState, op: base.otherState, cardMap: cardMap as Map<string, CardData>, effectsMap,
+    payer: { lrigNameAliases: new Map(), specificCardCostReductions: [], costModsForMy: mods.map(m => ({ direction: 'increase', amount: [{ color: '無', count: 1 }], ...m })) as never } as never }).effectiveCost;
+  const c0 = costOf([]);
+  const cP = costOf([{ targetCardType: 'ピース' }]);
+  const cA = costOf([{ targetCardType: 'アーツ' }]);
+  ok(cP !== c0, `🔴ピースの使用コストが増えない: ${c0} → ${cP}`);
+  eq(cA, c0, 'アーツ宛ての増加がピースに乗った');
+}));
 
 // 🆕2026-12-02（索引H `O-561`・公式 Q&A）＝《参ノ遊姫　ニホニンギョ》は相手のシグニがいなくても「このシグニを場からトラッシュに置いてもよい」を選べ、
 //   置いたら「その後」以下も行う／置かなければ何も起きない。
