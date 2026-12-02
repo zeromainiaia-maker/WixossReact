@@ -19,8 +19,9 @@ const COLOR_BG: Record<string, string> = {
   '白': '#fffacc',
   '無': '#e4e4e4',
 };
-// 🆕2026-12-02（ユーザー指示）＝無色はグレー。多色（「白黒」など）・色なしは白と同じ地。
-export const getCardBg = (color: string) => COLOR_BG[color] ?? COLOR_BG['白'];
+// 🆕2026-12-02（ユーザー指示）＝無色と多色（「白黒」など＝2文字以上）はグレー。色なしは白と同じ地。
+export const getCardBg = (color: string) =>
+  COLOR_BG[color] ?? ([...(color ?? '')].filter(ch => ch in COLOR_BG).length >= 2 ? COLOR_BG['無'] : COLOR_BG['白']);
 
 export const inputStyle: React.CSSProperties = {
   padding: '8px 10px', borderRadius: '6px', border: '1px solid #c8bce8',
