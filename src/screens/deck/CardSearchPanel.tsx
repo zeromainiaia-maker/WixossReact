@@ -69,6 +69,14 @@ const levelFilterBtnStyle = (on: boolean): React.CSSProperties => ({
   border: on ? '1px solid #5a3fa0' : '1px solid #c8bce8',
 });
 
+// 🆕2026-12-02＝ライフバーストの絞り込みボタン（一覧の LB バッジと同じ橙）。
+const burstFilterBtnStyle = (on: boolean): React.CSSProperties => ({
+  ...selectStyle, cursor: 'pointer', padding: '6px 8px', fontWeight: 'bold',
+  backgroundColor: on ? '#e05c00' : '#fff',
+  color: on ? '#fff' : '#e05c00',
+  border: on ? '1px solid #e05c00' : '1px solid #c8bce8',
+});
+
 interface Props {
   /** 一覧に並べるカード（並び順のまま）。 */
   listCards: CardData[];
@@ -110,6 +118,8 @@ export function CardSearchPanel({
   const [filterColors, setFilterColors] = useState<ReadonlySet<string>>(new Set());
   // 🆕2026-12-02（ユーザー要望）＝レベルも複数選べるボタン（OR）。
   const [filterLevels, setFilterLevels] = useState<ReadonlySet<string>>(new Set());
+  // 🆕2026-12-02（ユーザー要望）＝ライフバーストの有無で絞る（「あり」「なし」のボタン・両方選ぶと全部）。
+  const [filterBurst, setFilterBurst] = useState<ReadonlySet<'yes' | 'no'>>(new Set());
   // 🆕2026-12-02（ユーザー要望）＝クラスを「ルリグタイプ」（ルリグ・アシストルリグ）と「種族」（シグニ・レゾナ・クラフト）に分けて別々に絞る。
   const [filterLrigType, setFilterLrigType] = useState('');
   const [filterClass, setFilterClass] = useState('');
@@ -151,17 +161,18 @@ export function CardSearchPanel({
     if (filterType && !splitCardTypes(c.Type).includes(filterType)) return false;
     if (filterColors.size && ![...(c.Color ?? '')].some(ch => filterColors.has(ch))) return false;
     if (filterLevels.size && !filterLevels.has(c.Level)) return false;
+    if (filterBurst.size && !filterBurst.has(c.LifeBurst === '1' ? 'yes' : 'no')) return false;
     if (filterLrigType && !cardLrigTypes(c, knownClasses).includes(filterLrigType)) return false;
     if (!matchesSigniClassFilter(c, filterClass, knownClasses)) return false;
     if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;
     if (!matchesFavoriteFilter(favorites, c.CardNum, filterFavs)) return false;
     return true;
-  }), [listCards, search, effectSearch, variantNumIndex, filterType, filterColors, filterLevels, filterLrigType, filterClass, filterFormat, knownClasses, favorites, filterFavs]);
+  }), [listCards, search, effectSearch, variantNumIndex, filterType, filterColors, filterLevels, filterBurst, filterLrigType, filterClass, filterFormat, knownClasses, favorites, filterFavs]);
 
   // 🆕2026-10-01（ユーザー要望）＝検索結果を 200 件ずつページ送り（旧＝先頭200件だけ表示）。
   //   🔑**条件を変えたら1ページ目へ戻す**＝ページ番号は「どの条件の組で付けたか」のキーと一緒に持ち、キーが変われば 0 とみなす。
   const SEARCH_PAGE_SIZE = 200;
-  const filterKey = [search, effectSearch, filterType, [...filterColors].sort().join(','), [...filterLevels].sort().join(','), filterLrigType, filterClass, filterFormat, [...filterFavs].sort().join(',')].join('\u0001');
+  const filterKey = [search, effectSearch, filterType, [...filterColors].sort().join(','), [...filterLevels].sort().join(','), [...filterBurst].sort().join(','), filterLrigType, filterClass, filterFormat, [...filterFavs].sort().join(',')].join('\u0001');
   const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: '', page: 0 });
   const pageInfo = searchPage(filteredCards.length, pageState.key === filterKey ? pageState.page : 0, SEARCH_PAGE_SIZE);
   const searchListRef = useRef<HTMLDivElement>(null);
@@ -172,11 +183,11 @@ export function CardSearchPanel({
   // 🆕絞込リセット＝検索語・タイプ・色・レベル・クラス・フォーマット・★♡・ページを初期値へ。
   const resetSearchFilters = () => {
     setSearch(''); setEffectSearch(''); setFilterType(''); setFilterColors(new Set()); setFilterLevels(new Set()); setFilterLrigType(''); setFilterClass(''); setFilterFormat('');
-    setFilterFavs(new Set());
+    setFilterFavs(new Set()); setFilterBurst(new Set());
     setPageState({ key: '', page: 0 });
     if (searchListRef.current) searchListRef.current.scrollTop = 0;
   };
-  const filtersActive = !!(search || effectSearch || filterType || filterColors.size || filterLevels.size || filterLrigType || filterClass || filterFormat || filterFavs.size);
+  const filtersActive = !!(search || effectSearch || filterType || filterColors.size || filterLevels.size || filterBurst.size || filterLrigType || filterClass || filterFormat || filterFavs.size);
   const toggleIn = (value: string) => (prev: ReadonlySet<string>) => {
     const next = new Set(prev);
     if (next.has(value)) next.delete(value); else next.add(value);
@@ -184,6 +195,7 @@ export function CardSearchPanel({
   };
   const toggleColorFilter = (color: string) => setFilterColors(toggleIn(color));
   const toggleLevelFilter = (level: string) => setFilterLevels(toggleIn(level));
+  const toggleBurstFilter = (v: 'yes' | 'no') => setFilterBurst(prev => toggleIn(v)(prev) as ReadonlySet<'yes' | 'no'>);
   const toggleFavFilter = (m: FavoriteMark) => setFilterFavs(prev => {
     const next = new Set(prev);
     if (next.has(m)) next.delete(m); else next.add(m);
@@ -226,6 +238,19 @@ export function CardSearchPanel({
               <button key={l} data-testid={`search-level-${l}`} aria-pressed={on} onClick={() => toggleLevelFilter(l)}
                 title={on ? `Lv.${l}の絞り込みを外す` : `Lv.${l}のカードを表示（複数選ぶとどれかのレベル）`} style={levelFilterBtnStyle(on)}>
                 {l}
+              </button>
+            );
+          })}
+        </div>
+        <div role="group" aria-label="ライフバーストの有無で絞る" style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+          <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#e05c00' }}>LB</span>
+          {(['yes', 'no'] as const).map(v => {
+            const on = filterBurst.has(v);
+            const label = v === 'yes' ? 'あり' : 'なし';
+            return (
+              <button key={v} data-testid={`search-burst-${v}`} aria-pressed={on} onClick={() => toggleBurstFilter(v)}
+                title={on ? `ライフバースト${label}の絞り込みを外す` : `ライフバースト${label}のカードを表示`} style={burstFilterBtnStyle(on)}>
+                {label}
               </button>
             );
           })}
