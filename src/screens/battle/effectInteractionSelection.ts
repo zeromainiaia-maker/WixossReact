@@ -28,3 +28,18 @@ export function fixedSelectionCountCanConfirm(
 ): boolean {
   return optional || selectedCount >= fixedSelectionPickLimit(requestedCount, candidateCount, optional, constrainedMax);
 }
+
+/**
+ * 🆕§5.3 `O-560`（2026-12-02）＝対象選択の「スキップ」（0枚で断る）を出してよいか。
+ * 「シグニ１枚と、〜を１枚まで選び」＝`count:2, upToCount` に**下限**（`selectionConstraint.minCount`）が付く形は、
+ * 1枚目が必須なので断れない（旧＝`optional` だけを見てスキップを出していた＝0枚で決定できた）。
+ * ⚠「レベルの合計がちょうど」（`totalLevelExact`）も従来どおり出さない。
+ */
+export function selectTargetSkipAllowed(inter: {
+  optional?: boolean;
+  selectionConstraint?: { totalLevelExact?: number; minCount?: number };
+}): boolean {
+  return !!inter.optional
+    && inter.selectionConstraint?.totalLevelExact === undefined
+    && !((inter.selectionConstraint?.minCount ?? 0) > 0);
+}

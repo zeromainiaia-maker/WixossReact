@@ -63586,6 +63586,73 @@ scenarios.v302PayPickFirst = v302PayPick(0);
 scenarios.v302PayPickLast = v302PayPick(2);
 scenarios.v302PayPickMandatory = v302PayPick(0, true);
 order.push('v302PayPickFirst', 'v302PayPickLast', 'v302PayPickMandatory');
+// ── §5.1 `V-303`（2026-12-02）＝§5.3 `O-560`「トラッシュからシグニ１枚と、そのシグニとレベルの異なるシグニを１枚まで選び、場に出す」
+//   （`WX26-P2-011` ⑤）＝1枚目は必須＝**スキップが出ない**／1枚だけ選んで決定できる。
+const V303_TRASH = ['WD01-013#9331', 'WD01-012#9332'];   // レベル1・レベル2
+scenarios.v303MinCountNoSkip = {
+  title: 'V-303 「1枚と、〜を1枚まで」（WX26-P2-011 ⑤）はスキップが出ず、1枚で決定できる',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD12-002#1'], 'field.signi': [null, null, null], 'field.signi_down': [false, false, false],
+      'lrig_deck': ['WX26-P2-011#9330'], 'lrig_trash': [],
+      'energy': ['WD05-013#9335', 'WD05-012#9336'], 'trash': [...V303_TRASH], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#1'], 'field.signi': [null, null, null] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    H.log('ルリグDK:', await H.clickTestId('my-lrig-dk') ?? '見つからず');
+    await page.waitForTimeout(700);
+    H.log('アーツ:', await H.clickTestId('zone-card-0') ?? '見つからず');
+    const flow = { used: false, chose5: false, paid: false, picker: false, sawSkip: false, picked: false, confirmed: false };
+    let last = null;
+    for (let s = 0; s < 40; s++) {
+      await page.waitForTimeout(700);
+      const btns = await page.evaluate(() => Array.from(document.querySelectorAll('button')).filter(e => e.offsetParent)
+        .map(e => (e.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean)).catch(() => []);
+      let did = null;
+      const pick0 = page.getByTestId('pick-0').first();
+      if (!flow.confirmed && await pick0.count() && await pick0.isVisible().catch(() => false)) {
+        flow.picker = true;
+        if (btns.includes('スキップ')) flow.sawSkip = true;
+        if (!flow.picked) { await pick0.click().catch(() => {}); flow.picked = true; did = 'pick-0'; }
+        else {
+          const c = page.getByTestId('effect-pick-confirm').first();
+          if (await c.isEnabled().catch(() => false)) { await c.click().catch(() => {}); flow.confirmed = true; did = 'confirm'; }
+        }
+      } else if (!flow.used) {
+        const b = page.getByRole('button', { name: 'アーツ使用', exact: false }).first();
+        if (await b.count() && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); flow.used = true; did = 'アーツ使用'; }
+        else did = await H.clickBtn('使用', { exact: true });
+      } else if (!flow.chose5) {
+        const five = btns.find(t => t.includes('⑤') || t.includes('トラッシュからシグニ') || t.includes('選択肢5'));
+        if (five) { await page.getByRole('button', { name: five, exact: true }).first().click().catch(() => {}); flow.chose5 = true; did = 'choose:' + five; }
+      } else if (!flow.paid) {
+        // 任意コストの画面＝エナを1枚選んでから「発動する（コスト: 《黒》）」（`optcost-pay`）。
+        const payBtn = page.getByTestId('optcost-pay').first();
+        if (await payBtn.count() && await payBtn.isVisible().catch(() => false)) {
+          if (await payBtn.isEnabled().catch(() => false)) { await payBtn.click().catch(() => {}); flow.paid = true; did = 'optcost-pay'; }
+          else { await page.getByTestId('optcost-energy-0').first().click().catch(() => {}); did = 'optcost-energy-0'; }
+        } else did = await H.clickTextOrBtn(['決定', '確定', '選択を確定']);
+      } else if (!flow.confirmed) {
+        did = await H.clickTextOrBtn(['支払う', 'はい', '発動順序を確定', 'OK']);
+      } else if (btns.includes('ゾーン1')) {
+        did = await H.clickBtn('ゾーン1', { exact: true });
+      }
+      last = await H.queryState();
+      H.log(`  v303[${s}] -> ${did ?? 'なし'} flow=${JSON.stringify(flow)} btns=${JSON.stringify(btns.slice(0, 10))} 場=${JSON.stringify(last?.host?.fieldSigni)} trash=${JSON.stringify(last?.host?.trashCards)}`);
+      if (flow.confirmed && (last?.host?.fieldSigni ?? []).flat().some(n => n && V303_TRASH.includes(n)) && !last?.pendingEffect) break;
+    }
+    await page.screenshot({ path: `${SHOT}/v303.png`, fullPage: true });
+    const onField = (last?.host?.fieldSigni ?? []).flat().filter(n => n && V303_TRASH.includes(n));
+    const detail = `flow=${JSON.stringify(flow)} 場に出た=${JSON.stringify(onField)}`;
+    if (!flow.picker) return { pass: false, detail: `前提崩れ＝トラッシュの選択まで届かない：${detail}` };
+    const ok = !flow.sawSkip && flow.confirmed && onField.length === 1;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}スキップが出ず、1枚だけ選んで場に出せる：${detail}` };
+  },
+};
+order.push('v303MinCountNoSkip');
 
 
 

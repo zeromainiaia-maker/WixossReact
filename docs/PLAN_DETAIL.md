@@ -18372,6 +18372,13 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
   - WX26 の「ルリグかシグニ／ルリグとシグニ」形（`WX26-P1-002-E1`・`WX26-P1-008-E1`・`WX26-P2-002-E1`）＝`CENTER_LRIG_OR_SIGNI` 側の各処理が `includeAssistLrig` を読むかを確かめる。
 - 測り直し＝`O-553` の golden の照合式（原文「(あなた|対戦相手)の…ルリグ１体を対象とし」で、live に `includeAssistLrig` が無い効果）。
 
+## O-562 偽陽性でクローズ（2026-12-02・v0.752）
+- 根拠（実測）＝アシストルリグ（種別）は全346枚がレベル１か２（レベル３以上0枚）／アシストゾーンのルリグはアシストルリグにしかグロウできない（RULES.md `R-57`）／ルリグのレベルを上げる効果は原文コーパスで0件 ⇒「あなたの**レベル３のルリグ**１体」は必ずセンター＝いまの実装（センターだけ）と挙動が同じ。
+- 見張り＝golden「O-562 前提」（レベル３以上のアシストルリグが出たら FAIL して開き直す）。
+
+## O-560 クローズ（2026-12-02・v0.752）
+- `WX26-P2-011-E1` ⑤に `selectionConstraint.minCount:1`（`WX25-P1-003-E1` は既に持っていた）。決定ボタンと再開時の検査は前から `minCount` を見ていたが、**「スキップ」ボタンが `optional` だけで出ていた**＝`selectTargetSkipAllowed` に寄せて下限つきなら出さない。
+
 ## O-559 クローズ（2026-12-02・v0.751）
 - 母集団3＝`WX26-P1-006-E1`（手札１枚・**強制**）・`WX25-P2-006-E1`（手札１枚）・`WX26-P1-008-E1`（《無》）。
 - 決定に `paidCards`、画面（`LifeCrashReplaceModal`）に払うカードを選ぶ段。CPU は従来どおり自動（末尾から・色は `selectOptionalCostEnergy`）。

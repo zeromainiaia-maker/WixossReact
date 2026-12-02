@@ -6,7 +6,7 @@ import { costSlotIsAny, formatCostSlot, energyMatchesCostSlot, canAddToSelection
 import { C } from '../../../components/BoardComponents';
 import { buildOptionalCostPayload, optionalCostOptions } from '../optionalCostUi';
 import { energyPayEntryLabel } from '../energyPaySource';
-import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit } from '../effectInteractionSelection';
+import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, selectTargetSkipAllowed } from '../effectInteractionSelection';
 import { declareNameCandidates } from '../declareNameCandidates';
 import { choiceLabelFromText } from '../choiceLabels';
 import type { BattleModalCtx } from './types';
@@ -437,8 +437,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   })}
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  {inter.type === 'SELECT_TARGET' && inter.optional
-                    && inter.selectionConstraint?.totalLevelExact === undefined && (
+                  {/* 🆕`O-560`＝下限（`minCount`）つきの「まで」は断れない。 */}
+                  {inter.type === 'SELECT_TARGET' && selectTargetSkipAllowed(inter) && (
                     <button onClick={() => handleEffectInteraction([])}
                       disabled={loading}
                       style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI,

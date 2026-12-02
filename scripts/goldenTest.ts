@@ -116,7 +116,7 @@ import { guardAlternativeClassCandidates } from '../src/screens/battle/guard';
 import { consumeNextDamagePrevention, resolveTurnEndPreventionMill } from '../src/screens/battle/damagePrevention';
 import { buildOptionalCostPayload, optionalCostOptions } from '../src/screens/battle/optionalCostUi';
 import { buildRearrangeSigniArrangement } from '../src/screens/battle/rearrangeSigniUi';
-import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit } from '../src/screens/battle/effectInteractionSelection';
+import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, selectTargetSkipAllowed } from '../src/screens/battle/effectInteractionSelection';
 import { BUG_TAGS, REPORT_LOG_TAIL, buildBugReport, stackLenOf } from '../src/screens/battle/bugReport';
 import { battleOutcome, battleOutcomeLabel, lancerCrushTriggers } from '../src/screens/battle/battleOutcome';
 import { enforceResonaZoneRule, resonaLeaveDestination, pairedFaceBlocksSummon } from '../src/engine/resonaZone';
@@ -81212,6 +81212,32 @@ test('O-299 離場置換 underCardsTrash: 「代わりに下のカードをト�
   eq(zone.join(','), victim, '🔴下のカードだけが取り除かれ、victim は場に残る');
   eq(applied.ctx.otherState.trash.length, trashBefore + 2, '下の2枚がトラッシュへ');
   eq(applied.ctx.otherState.field.signi_down?.[0], false, '既存宣言は payload 化後も victim をダウンしない');
+});
+
+// 🆕2026-12-02（§5.3 `O-560`）＝「シグニ１枚と、〜を１枚まで選び」の1枚目は必須（下限 `selectionConstraint.minCount`）。
+test('O-560: 「1枚と、〜を1枚まで選ぶ」は0枚で断れない', () => withSavedCursor(() => {
+  const e011 = JSON.stringify(findEffectDeep(effectsMap.get('WX26-P2-011') ?? [], 'WX26-P2-011-E1') ?? {});
+  ok(e011.includes('"selectionConstraint":{"distinct":"level","minCount":1}'), '🔴WX26-P2-011-E1 ⑤に下限1が無い');
+  ok(JSON.stringify(findEffectDeep(effectsMap.get('WX25-P1-003') ?? [], 'WX25-P1-003-E1') ?? {}).includes('"minCount":1'), 'WX25-P1-003-E1 の下限1が消えた');
+  // 問いに下限が載り、スキップが出ない
+  const lv = (n: number) => [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Level === String(n) && c.CardNum)!.CardNum;
+  const ctx = mkCtx({ signi: [null, null, null] }, {});
+  ctx.ownerState = { ...ctx.ownerState, trash: [lv(1), lv(2), lv(3)] };
+  const r = executeAction({ type: 'ADD_TO_FIELD', owner: 'self', source: { type: 'TRASH_CARD', owner: 'self', count: 2, upToCount: true,
+    filter: { cardType: 'シグニ' }, selectionConstraint: { distinct: 'level', minCount: 1 } } } as unknown as EffectAction, ctx);
+  ok(!r.done && r.pending.type === 'SELECT_TARGET', '選択が出ない'); if (r.done || r.pending.type !== 'SELECT_TARGET') return;
+  eq((r.pending as { selectionConstraint?: { minCount?: number } }).selectionConstraint?.minCount, 1, '🔴問いに下限が載らない');
+  ok(!selectTargetSkipAllowed(r.pending as never), '🔴下限つきなのにスキップ（0枚で断る）が出る');
+  ok(selectTargetSkipAllowed({ optional: true }), '下限の無い「まで」はスキップできる（従来どおり）');
+  ok(!satisfiesSelectionConstraint([], { minCount: 1 }, cardMap as Map<string, CardData>), '0枚で決定できる');
+}));
+
+// 🆕2026-12-02（§5.3 `O-562` を偽陽性で閉じた前提の見張り）＝「あなたの**レベル３のルリグ**１体を対象とし」（ディーヴァのピース7効果）を
+//   センタールリグだけで扱ってよいのは、**アシストルリグ（種別）がレベル２まで**しか無く、アシストゾーンのルリグは
+//   アシストルリグにしかグロウできない（RULES.md `R-57`）から。新カードでレベル３のアシストルリグが出たらこの前提が崩れる。
+test('O-562 前提: アシストルリグはレベル２まで（「レベル３のルリグ」はセンターだけ）', () => {
+  const lv3 = [...cardMap.values()].filter(c => c.Type === 'アシストルリグ' && parseInt(c.Level ?? '', 10) >= 3).map(c => c.CardNum);
+  eq(lv3.length, 0, `🔴レベル３以上のアシストルリグが出た＝§5.3 O-562 を開き直す（GRANT_LRIG_ABILITY をアシストへ）: ${lv3.slice(0, 5)}`);
 });
 
 // 🆕2026-12-02（§5.3 `O-559`）＝ダメージ置換の支払いで、どのカードを払うかを被害側が選べる。
