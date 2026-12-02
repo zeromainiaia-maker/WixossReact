@@ -89790,6 +89790,12 @@ test('2026-12-01 選択画面を閉じて盤面を見る（ChoicePeek）：Battl
   // 2026-12-01 第2版（ユーザー指摘）＝閉じている間も ↺・終了とバトルログは押せる。
   ok(fs.readFileSync(join(root, 'src/screens/battle/modals/SystemOverlays.tsx'), 'utf-8').includes('data-choice-peek-allow'), '🔴盤面を見ている間に ↺・終了が押せない');
   ok(battle.includes('data-choice-peek-allow'), '🔴盤面を見ている間にバトルログが押せない');
+  // 2026-12-02 第3版（ユーザー要望）＝閉じている間も盤面のカードの拡大・ゾーンの一覧（ルリグデッキ・トラッシュ・エナ）は開ける。
+  //   ただし拡大表示の操作ボタン（召喚など）は出さない＝選択の途中に別の操作が始まらない。
+  const board = fs.readFileSync(join(root, 'src/components/BoardComponents.tsx'), 'utf-8');
+  ok(peek.includes('setPeekViewOnly(peeking)') && peek.includes('PEEK_VIEW_ATTR'), '🔴盤面を見ている間の「見るだけ」が配線されていない');
+  ok((board.match(/usePeekViewOnly\(\) \? undefined : actionsIn/g) ?? []).length === 2, '🔴見るだけの間も拡大表示に操作ボタンが出る（CardModal／CardStackModal）');
+  ok((board.match(/\{\.\.\.peekViewProps\}/g) ?? []).length >= 7, '🔴盤面・ゾーンの一覧・拡大表示のどれかに「見てよい」印が無い');
 }));
 
 test('2026-12-01 CPU の除去の対象：ダウンしたシグニの正面ではなく、これからアタックするシグニの正面を空ける（報告 e605399b）', () => withSavedCursor(() => {

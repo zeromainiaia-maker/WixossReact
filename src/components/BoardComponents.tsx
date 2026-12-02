@@ -7,6 +7,7 @@ import { normalizeAcceSlot } from '../utils/acce';
 import { facedownPeek } from '../screens/battle/facedownPeek';
 import { TokenStrip } from '../screens/deck/TokenStrip';
 import { tokensUsedBy } from '../utils/cardTokens';
+import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
 
 // ── テーマカラー ──────────────────────────────────────────────────────
 export const C = {
@@ -72,9 +73,12 @@ export interface CardAction {
 }
 
 // ─── カード拡大モーダル ─────────────────────────────────────────────
-export function CardModal({ card, onClose, actions }: { card: CardData; onClose: () => void; actions?: CardAction[] }) {
+export function CardModal({ card, onClose, actions: actionsIn }: { card: CardData; onClose: () => void; actions?: CardAction[] }) {
+  // 🆕2026-12-02＝「盤面を見る」の間は見るだけ（操作ボタンを出さない＝選択の途中に別の操作を始めない）。
+  const actions = usePeekViewOnly() ? undefined : actionsIn;
   return createPortal(
     <div
+      {...peekViewProps}
       data-testid="card-detail-modal"
       onClick={onClose}
       onTouchEnd={e => { e.preventDefault(); onClose(); }}
@@ -122,7 +126,7 @@ export function CardModal({ card, onClose, actions }: { card: CardData; onClose:
 }
 
 // ─── CardStackModal: スタックカード拡大（スワイプで上下移動） ──────────
-export function CardStackModal({ stack, cards, onClose, actions, labels }: {
+export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labels }: {
   stack: string[];
   cards: CardData[];
   onClose: () => void;
@@ -134,6 +138,7 @@ export function CardStackModal({ stack, cards, onClose, actions, labels }: {
   labels?: (string | undefined)[];
 }) {
   const [idx, setIdx] = useState(stack.length - 1);
+  const actions = usePeekViewOnly() ? undefined : actionsIn;   // 🆕2026-12-02＝「盤面を見る」の間は見るだけ
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   const card = cards.find(c => c.CardNum === getCardNum(stack[idx]));
@@ -164,6 +169,7 @@ export function CardStackModal({ stack, cards, onClose, actions, labels }: {
 
   return createPortal(
     <div
+      {...peekViewProps}
       data-testid="stack-detail-modal"
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
@@ -912,6 +918,7 @@ export function CharmModal({ cardNum, cards, isMe, onClose, label = 'チャー�
   if (isMe && card) return <CardModal card={card} onClose={onClose} />;
   return createPortal(
     <div
+      {...peekViewProps}
       onClick={onClose}
       onTouchEnd={e => { e.preventDefault(); onClose(); }}
       style={{ position: 'fixed', inset: 0, zIndex: 3000,
@@ -956,7 +963,7 @@ export function HandCards({ cardNums, cards, faceDown, getCardActions }: {
 
   return (
     // 🆕2026-09-22＝**手札が0枚でも1枚分の高さを確保する**（ユーザー指摘＝0枚になると列が消えて盤面がガタつく）。
-    <div ref={containerRef} style={{ width: '100%', height: cardH, flexShrink: 0 }}>
+    <div ref={containerRef} {...peekViewProps} style={{ width: '100%', height: cardH, flexShrink: 0 }}>
       {n > 0 && (
         <div style={{ position: 'relative', height: cardH, width: '100%' }}>
           {cardNums.map((num, i) => (
@@ -1008,13 +1015,15 @@ export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions 
 }) {
   return createPortal(
     <div
+      {...peekViewProps}
       onClick={onClose}
       onTouchEnd={e => { e.preventDefault(); onClose(); }}
       style={{
         position: 'fixed', inset: 0, zIndex: 2500,
         backgroundColor: 'rgba(0,0,0,0.93)',
         display: 'flex', flexDirection: 'column',
-        padding: '14px 12px', boxSizing: 'border-box',
+        // 🆕2026-12-02＝上端は右上の ↺・終了（`SystemOverlays`・z 9998）と重なって「閉じる」が押せなかった＝その下から始める。
+        padding: '42px 12px 14px', boxSizing: 'border-box',
       }}
     >
       <div
@@ -1314,14 +1323,15 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
     </div>
   );
 
+  // 🆕2026-12-02＝盤面は「盤面を見る」の間も押せる（拡大表示・ゾーンの一覧だけ＝操作ボタンは見るだけモードで消える）。
   const content = isMe ? (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+    <div {...peekViewProps} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       {signiRow}
       {lowerRow}
       {statsRow}
     </div>
   ) : (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+    <div {...peekViewProps} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
       {statsRow}
       {lowerRow}
       {signiRow}

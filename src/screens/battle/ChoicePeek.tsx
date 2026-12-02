@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { PEEK_VIEW_ATTR, setPeekViewOnly } from './peekViewOnly';
 
 /**
  * 🆕2026-12-01（ユーザー要望）＝**選択画面を一時的に閉じて盤面を見る**。
@@ -45,10 +46,14 @@ export const PEEK_ALLOW_ATTR = 'data-choice-peek-allow';
 
 /**
  * 閉じている間も押してよいか＝帯・↺・終了・バトルログ（開閉とカード名の拡大）・**操作ボタンの無い**カードの拡大表示。
- * ⚠拡大表示に「召喚」などのボタンが付いているもの（盤面のカード）は止める＝そこから別の操作が始まるため。
+ * 🆕2026-12-02＝**盤面のカード（拡大表示）とゾーンの一覧（ルリグデッキ・トラッシュ・エナ等）**も通す（印＝`PEEK_VIEW_ATTR`）。
+ *   閉じている間は `setPeekViewOnly(true)` で拡大表示の操作ボタンが消えるので、そこから別の操作は始まらない。
+ * ⚠拡大表示に「召喚」などのボタンが付いているものは止める（見るだけモードの外で開いたもの＝念のため）。
  */
 function isAllowedWhilePeeking(t: Element): boolean {
   if (t.closest?.(`[${UI_ATTR}], [${PEEK_ALLOW_ATTR}]`)) return true;
+  if (t.closest?.('[data-testid^="card-action-"]')) return false;
+  if (t.closest?.(`[${PEEK_VIEW_ATTR}]`)) return true;
   const zoom = t.closest?.('[data-testid="card-detail-modal"]');
   return !!zoom && !zoom.querySelector('[data-testid^="card-action-"]');
 }
@@ -82,6 +87,7 @@ export function ChoicePeek() {
 
   // 閉じる／戻す。
   useEffect(() => {
+    setPeekViewOnly(peeking);
     if (!peeking) {
       document.querySelectorAll(`[${HIDDEN_ATTR}]`).forEach(el => el.removeAttribute(HIDDEN_ATTR));
       return;
@@ -99,6 +105,7 @@ export function ChoicePeek() {
     };
     BLOCKED_EVENTS.forEach(t => window.addEventListener(t, block, true));
     return () => {
+      setPeekViewOnly(false);
       BLOCKED_EVENTS.forEach(t => window.removeEventListener(t, block, true));
       document.querySelectorAll(`[${HIDDEN_ATTR}]`).forEach(el => el.removeAttribute(HIDDEN_ATTR));
     };
