@@ -17,8 +17,9 @@ const COLOR_BG: Record<string, string> = {
   '緑': '#ccf5d8',
   '黒': '#e8d0ff',
   '白': '#fffacc',
+  '無': '#e4e4e4',
 };
-// 🆕2026-12-02（ユーザー指示）＝多色（「白黒」など）・無色・色なしは白と同じ地。
+// 🆕2026-12-02（ユーザー指示）＝無色はグレー。多色（「白黒」など）・色なしは白と同じ地。
 export const getCardBg = (color: string) => COLOR_BG[color] ?? COLOR_BG['白'];
 
 export const inputStyle: React.CSSProperties = {
