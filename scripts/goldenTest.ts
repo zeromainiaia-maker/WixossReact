@@ -124,7 +124,7 @@ import { getLrigAttackCrashState } from '../src/screens/battle/lrigCrash';
 import { REFRESH_TURN_END_COUNT, refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../src/screens/battle/refreshTurnEnd';
 import { isLingeringKey, leavesOf, updateLingeringNotes } from '../src/screens/battle/lingeringEffects';
 import { lingeringEffectRows } from '../src/screens/battle/lingeringEffectRows';
-import { DISONA_CLASS_FILTER, cardLrigTypes, cardSigniClasses, knownPrefixedClasses, matchesSigniClassFilter, signiClassOptions, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
+import { DISONA_CLASS_FILTER, cardLrigTypes, cardSigniClasses, knownPrefixedClasses, matchesSigniClassFilter, signiClassOptions, SIGNI_CLASS_ORDER, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
 import { signiClassesOf } from '../src/engine/cardClasses';
 import { findKeySlot, removeKeyToLrigTrash } from '../src/screens/battle/keyZone';
 import { clearZoneOnSigniLeave } from '../src/screens/battle/leaveFieldZone';
@@ -89339,6 +89339,8 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   ok(all.filter(c => matchesSigniClassFilter(c, '精像', knownAll)).every(c => (c.CardClass ?? '').includes('精像：')), '🔴「精像」で精像：〜以外が出た');
   const disona = all.filter(c => matchesSigniClassFilter(c, DISONA_CLASS_FILTER, knownAll));
   ok(disona.length > 0 && disona.every(c => c.Story === 'Dissona'), '🔴ディソナで絞れない');
+  // 🆕2026-12-02＝種族の並びはユーザー指定の表どおり（⚠cardMap には先行テストの架空カードも入るので、表にある種族だけで順を見る）
+  eq(opt.names.filter(n => SIGNI_CLASS_ORDER.includes(n)).join('|'), SIGNI_CLASS_ORDER.join('|'), '🔴種族の並びが SIGNI_CLASS_ORDER（ユーザー指定）どおりでない');
   ok(!opt.names.includes('ウエポン') && !opt.names.includes('空獸'), '🔴種族の表記ゆれ（ウエポン／空獸）が戻った＝CSV はウェポン・空獣にそろえる');
 }));
 
