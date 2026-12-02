@@ -18373,6 +18373,45 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
   - WX26 の「ルリグかシグニ／ルリグとシグニ」形（`WX26-P1-002-E1`・`WX26-P1-008-E1`・`WX26-P2-002-E1`）＝`CENTER_LRIG_OR_SIGNI` 側の各処理が `includeAssistLrig` を読むかを確かめる。
 - 測り直し＝`O-553` の golden の照合式（原文「(あなた|対戦相手)の…ルリグ１体を対象とし」で、live に `includeAssistLrig` が無い効果）。
 
+## O-564〜O-574 レガシー Lv4 ルリグの原文照合で見つけたもの（2026-12-03 登録）
+- 出所＝レガシーのレベル4ルリグ184枚を逆翻訳×原文で照合（`npx tsx scripts/decompileEffects.ts <184枚>`）→ 候補を live JSON とハンドラまで確認、一部は `behaviorAudit.ts --id` で実行。
+- `O-564`＝`WX17-002-E1`。🔴登録時の見立て（「グロウできない」）は逆だった＝`colorRestrict` の正規表現が「〜**の**ルリグ」しか拾わず、「含むルリグ」では**制限ごと無視**＝名前に《アロス》を含まない Lv5（`WX05-003`）にもグロウできた。
+- `O-565`＝`WX17-002-E4`。`LOOK_AND_REORDER(相手の手札)`＋`DECLARE_NUMBER` で終わっている。
+- `O-566`＝`WXK02-004-E2`。STUB `TRASH_FROM_DECK_PER_SIGNI_LEVEL` が自場シグニのレベル合計を数える（トレースで10枚）。
+- `O-567`＝`WDK09-001-E3`。STUB `OPP_SIGNI_TO_DECK_BY_GATE` が `lastProcessedCards[0]` しか見ない（トレース「対象なし」）。
+- `O-568`＝`WXEX1-18-E3`。STUB `ACTIVATE_EICHI_ABILITY` が効果元の ON_PLAY を再実行する。
+- `O-569`＝`WXEX1-23-E2`。`OPTIONAL_COST` → STUB `POWER_MOD_MIRROR` で、相手シグニを選ぶ手順が無い。
+- `O-570`＝`WXEX1-11-E2`。2本目の `LOOK_OPP_LIFE_TOP` が payload 無し・`TRIGGER_LIFE_BURST` は `lastProcessedCards[0]` を自動で選びチェックゾーンへ置くだけ。
+- `O-571`＝`WX10-003-E1`。`UP{target:SIGNI self count1}` に `targetsTriggerSource` が無い。
+- `O-572`＝`WXK02-001-E3`。STUB `NEGATE_ALL_OPP_EFFECTS` は `all_cont_effects_negated` だけ。
+- `O-573`＝`PR-046-E1`。`COST_INCREASE{targetCardType:'ルリグ'}` を読む支払い経路が無い（アーツ・スペル・キー・ピースだけ）。
+- `O-574`＝未確認＝`WD21-001-E1`（Lv4 分岐）・`WXEX1-04-E1`（③）の `GRANT_PROTECTION{from:BANISH,sourceOwner:any}` がバトルバニッシュに効くか／`WXEX1-16-E1` の `RESONANCE_COST_CARDS_TO_ENERGY` が出現コストのカードを受け取れるか／`WX16-002-E1`・`WX17-001-E3`・`WD08-001-E1` の通し動作。
+
+## O-570 クローズ（2026-12-03）
+- 🔴**効果でチェックゾーンに置いたカードが、ライフクラッシュとして処理されていた**＝STUB `TRIGGER_LIFE_BURST` は `field.check` に置くだけで、その後は `performLifeBurstResponse` がクラッシュと同じ処理をしていた＝「ライフクロスがクラッシュされたとき」の【自】（自分・相手とも）・クラッシュ先の置換・カウンタークラッシュが動き、相手のライフから置いた札も**自分のエナ**へ入っていた。母集団＝`WX13-032-E2`／`WXEX1-11-E2`／`WXEX2-13-E1` の3効果。
+- 直し方＝STUB が `check_by_effect` に印を付け、処理側は `checkByEffect.ts`（`effectCheckDestination`）で行き先を決める（自分の札＝エナ・相手の札＝持ち主のトラッシュ）。クラッシュ時の【自】・置換・カウンター・ダメージの印は動かさない。「ライフバーストが発動したとき」は従来どおり動く。
+- `WXEX1-11-E2`＝見た2枚から1枚を選ばせる（`SELECT_TARGET`・置き場 `opp_life` を新設）。manual では既存の `"WXEX1-11"` キー（E1）の配列に入れた＝🔴**同じキーを2度書くと後ろが勝ち、先に書いた方は黙って消える**（最初は同期が「差分なし」になった）。
+- 実機は §5.1 `V-307`。
+
+## O-574 クローズ（2026-12-03）
+- 🔴**本命＝バトルの解決に「バニッシュされない」の判定が1つも無かった**（`resolveSigniBattle.ts`）＝印刷の【常】（`WX25-P2-055` ほか）も付与（`WD21-001-E1`・`WXEX1-04-E1` ③・`WXEX1-16-E2` ほか）も、バトルでは普通にバニッシュされていた（使い捨てスクリプトで実測・反転確認あり）。
+  - 受け皿＝`isBattleBanishImmune`（`effectEngine.ts`）＝①【常】の `GRANT_PROTECTION`（`collectBanishEffectProtectedSigni` に `'battle'` を足した＝`sourceOwner` が `any`／省略だけ受理）②個体の期間付与（`バニッシュされない`／`PROTECTION:BANISH:any`）③【常】で得ているキーワード。**「対戦相手の効果によってバニッシュされない」はバトルを防がない**（バトルは効果ではない）。
+  - 母集団（live）＝発生源を問わない保護 30効果（【常】17・【自】9・【起】4）＋キーワード形 12効果。CPU の先読み（`cpuMoves.ts`）も同じ判定にした。実機は §5.1 `V-306`。
+- `WXEX1-16-E1`＝STUB `RESONANCE_COST_CARDS_TO_ENERGY` が `lastProcessedCards`（【自】の解決時は空）を読む恒久 no-op だった ⇒ `last_appearance_cost_cards` のうちトラッシュにあるものを2枚まで（3枚以上なら選ばせる）。
+- `WX16-002-E1`（`O-531` で修正済み）・`WX17-001-E3`（`COPY_SIGNI`）・`WD08-001-E1`＝既存の実装と golden で正しいと確認。
+
+## O-564〜O-569・O-571・O-573 クローズ（2026-12-03）
+- `O-564`＝`growLogic.ts` の正規表現を `(.+?)の?ルリグにしかグロウできない` にし、「カード名に《X》を含む」は名前で照合。
+- `O-565`＝`WX17-002-E4` を manual 化（公開→数字宣言→`TRASH{相手の手札・無色でない・宣言したレベル}`）。
+- `O-566`＝STUB `TRASH_FROM_DECK_PER_SIGNI_LEVEL` はバニッシュしたシグニ（`lastProcessedCards[0]`）のレベルを数える。
+- `O-567`＝STUB `OPP_SIGNI_TO_DECK_BY_GATE` は相手の `signi_gate_zones` の全シグニをデッキへ加えてシャッフル。
+- `O-568`＝STUB `ACTIVATE_EICHI_ABILITY` はフラグ `eichi_enabled_attack_phase_this_turn`（ターン終了で消える）を立てるだけにし、`checkActiveCondition` の `EICHI_LEVEL_SUM` がアタックフェイズの間だけ成立させる。⚠`turnPhase` を渡さない呼び出し元（`collectEichiStubEffects` ほか）には効かない。
+- `O-569`＝`WXEX1-23-E2` を manual 化（相手シグニを選ぶ→`TRASH{手札の＜毒牙＞}`→`POWER_MODIFY{perLastProcessed:power_sum, targetsStored}`）。原文は強制の「捨てる」なので任意コストの golden 母集団から外した。
+- `O-571`＝`WX10-003-E1` を manual 化（`UP{targetsTriggerSource}`）。
+- `O-573`＝`lrigActCostIncreaseOf` を足し `LrigGrantedModal`・`CutinModal`（センタールリグ）が読む。🔴同時に `calcActiveCostMods` の振り分けの誤りを直した＝相手の場の「対戦相手の〜のコストは増える」が**相手自身**に積まれていた（`PR-046-E1`／`WX04-033-E1`／`WXEX2-02-E1`／`WXDi-D04-016-E1`／`WXDi-P10-007-E1` の5効果）。実機は §5.1 `V-305`。
+- 残す＝`O-570`（相手のライフのライフバーストを自分が発動する機構）・`O-572`（「現在影響している相手のすべての効果」の無効化）。`O-574` は同日クローズ（上）。
+- 検証＝`npm run gates` 全緑（golden 4638）。
+
 ## O-562 偽陽性でクローズ（2026-12-02・v0.752）
 - 根拠（実測）＝アシストルリグ（種別）は全346枚がレベル１か２（レベル３以上0枚）／アシストゾーンのルリグはアシストルリグにしかグロウできない（RULES.md `R-57`）／ルリグのレベルを上げる効果は原文コーパスで0件 ⇒「あなたの**レベル３のルリグ**１体」は必ずセンター＝いまの実装（センターだけ）と挙動が同じ。
 - 見張り＝golden「O-562 前提」（レベル３以上のアシストルリグが出たら FAIL して開き直す）。

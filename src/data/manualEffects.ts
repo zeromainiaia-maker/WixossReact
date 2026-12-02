@@ -2521,12 +2521,38 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WX24-P1-048-E3","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPTIONAL_COST","unlessPay":true,"fieldTrash":{"count":2,"excludeSelf":true,"filter":{"cardType":"シグニ","story":"悪魔"}}},{"type":"CONDITIONAL","condition":{"type":"PAID_ADDITIONAL_COST"},"then":{"type":"SEQUENCE","steps":[]},"else":{"type":"DOWN","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","thisCardOnly":true}}}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
 
+  // 🆕§5.3 `O-570`（2026-12-03）＝`WXEX1-11-E2`「対戦相手のライフクロスの上からカードを２枚見る。その中から１枚をあなたのチェックゾーンに置き、
+  //   残りを対戦相手のライフクロスの一番上に戻す。あなたはそのライフバーストを発動させる。そのカードをトラッシュに置き、
+  //   対戦相手はデッキの一番上のカードをライフクロスに加える」。🔴parser 出力は2つ目の「見る」が中身なしの STUB で、
+  //   `TRIGGER_LIFE_BURST` は1枚目を自動で選んでいた。選択・行き先（相手のトラッシュ）は STUB と `checkByEffect.ts` が持つ。
+  //   ⚠「残りを一番上に戻す」は見ただけでライフから抜いていないので何もしない。
+  // ⚠本体はファイル後方の "WXEX1-11" エントリ（同じキーを2度書くと後ろが勝つ＝E1 と同じ配列に入れてある）。
+
+  // 🆕§5.3 `O-571`（2026-12-03）＝`WX10-003-E1`「あなたのシグニ１体がダウン状態で場に出たとき、《緑》《無》を支払ってもよい。
+  //   そうした場合、**そのシグニ**をアップする」。🔴parser 出力は自分のシグニを**どれでも1体**選ばせていた。
+  //   受け皿は `WX10-074-E1` と同じ `UP{targetsTriggerSource}`。
+  'WX10-003': [
+    {"effectId":"WX10-003-E1","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPTIONAL_COST","costColors":["緑","無"]},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"UP","target":{"type":"SIGNI","owner":"self","count":1},"targetsTriggerSource":true}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"any_ally","triggerCondition":{"placedDown":true}},
+  ],
+
+  // 🆕§5.3 `O-569`（2026-12-03）＝`WXEX1-23-E2`「対戦相手のシグニ１体を対象とし、手札から＜毒牙＞のシグニを１枚捨てる。
+  //   ターン終了時まで、それのパワーをこの方法で捨てたシグニのパワーと同じだけ－する」。
+  //   🔴parser 出力（`OPTIONAL_COST` → STUB `POWER_MOD_MIRROR`）は**相手のシグニを選ぶ手順が無く**、ハンドラが対象を
+  //   見つけられず空振りしていた。受け皿は `WXEX2-79-E2` と同じ `perLastProcessed{unit:'power_sum'}`。
+  'WXEX1-23': [
+    {"effectId":"WXEX1-23-E2","effectType":"ACTIVATED","timing":["ATTACK_ARTS"],"cost":{"coin":1},"usageLimit":"once_per_turn","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"TRASH","target":{"type":"HAND_CARD","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"毒牙"}}},{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"delta":-1,"deltaPerLastProcessedCount":true,"perLastProcessed":{"filter":{"cardType":"シグニ"},"unit":"power_sum"},"targetsStored":true}]},"duration":"UNTIL_END_OF_TURN","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+
   // WX17-002 ／ 原文ブロックが**2能力ぶん**（【常】グロウ制限 ＋【出】ドロー2）で、live は**【常】の枠で毎回ドロー2**に化けていた。
   // 🔑`LRIG_GROW_RESTRICT` は既存の正準形（`WX25-P2-032-E1` ほか。BattleScreen の growCandidates が原文を読む）。
   // ⚠ドローは兄弟効果 `-E1b` に分ける（census の兄弟畳み込みは**小文字1字サフィックス**が規約）。
   'WX17-002': [
     {"effectId":"WX17-002-E1","effectType":"CONTINUOUS","action":{"type":"STUB","id":"LRIG_GROW_RESTRICT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
     {"effectId":"WX17-002-E1b","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"DRAW","owner":"self","count":2},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+    // 🆕§5.3 `O-565`（2026-12-03）＝ピーピング「対戦相手の手札を見る。その後、数字１つを宣言し、その数字と同じレベルの
+    //   無色ではないシグニをすべて捨てさせる」。🔴parser 出力は宣言で終わっており**捨てさせる手順が無かった**。
+    //   受け皿は `WX25-P1-TK3-E1` と同じ `TRASH{HAND_CARD opponent ALL, levelEqDeclaredNumber}`。
+    {"effectId":"WX17-002-E4","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"coin":2},"action":{"type":"SEQUENCE","steps":[{"type":"LOOK_AND_REORDER","source":{"location":"hand","owner":"opponent"},"count":"ALL","private":true,"reorder":false,"destination":{"location":"hand","owner":"opponent","position":"any"}},{"type":"STUB","id":"DECLARE_NUMBER"},{"type":"TRASH","target":{"type":"HAND_CARD","owner":"opponent","count":"ALL","filter":{"cardType":"シグニ","nonColorless":true,"levelEqDeclaredNumber":true}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
 
   // ══════════════════════════════════════════════════════════════════════════════
@@ -6303,7 +6329,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WXDi-P15-061": [{"effectId":"WXDi-P15-061-E2","effectType":"CONTINUOUS","action":{"type":"GRANT_SIGNI_ABOVE_ABILITY","filter":{"cardClass":"解放派"},"abilities":[{"effectId":"WXDi-P15-061-E2-G","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerRange":{"max":3000}},"upToCount":false}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}]},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
   "WD14-001": [{"effectId":"WD14-001-E3","effectType":"CONTINUOUS","action":{"type":"STUB","id":"GRANT_ALL_ZONE_LIFEBURST"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
   // WXEX1-11 エルドラ×マークIV HYPER E1【常】：全領域の＜水獣＞カードへ、ドロー1／相手シグニ1体ダウンの選択LBを追加付与。
-  "WXEX1-11": [{"effectId":"WXEX1-11-E1","effectType":"CONTINUOUS","action":{"type":"STUB","id":"GRANT_ALL_ZONE_LIFEBURST","burstFilter":{"cardClass":"水獣"},"burstAction":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"c0","label":"カードを１枚引く","action":{"type":"DRAW","owner":"self","count":1}},{"choiceId":"c1","label":"対戦相手のシグニ１体をダウンする","action":{"type":"DOWN","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}}]},"burstAdditive":true},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
+  "WXEX1-11": [{"effectId":"WXEX1-11-E1","effectType":"CONTINUOUS","action":{"type":"STUB","id":"GRANT_ALL_ZONE_LIFEBURST","burstFilter":{"cardClass":"水獣"},"burstAction":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"c0","label":"カードを１枚引く","action":{"type":"DRAW","owner":"self","count":1}},{"choiceId":"c1","label":"対戦相手のシグニ１体をダウンする","action":{"type":"DOWN","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}}]},"burstAdditive":true},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}, {"effectId":"WXEX1-11-E2","effectType":"ACTIVATED","timing":["ATTACK_ARTS","MAIN"],"cost":{"coin":1},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"LOOK_OPP_LIFE_TOP","lookZone":{"zone":"opp_life","count":2}},{"type":"STUB","id":"TRIGGER_LIFE_BURST"},{"type":"ADD_TO_LIFE","owner":"opponent","count":1,"fromTop":true}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_turn"}],
   // WXDi-P08-008 エルドラ×マークν E1【常】：ライフクロス／チェックゾーンの非LBカードへ、ドロー1／エナチャージ1の選択LBを付与。
   "WXDi-P08-008": [{"effectId":"WXDi-P08-008-E1","effectType":"CONTINUOUS","action":{"type":"STUB","id":"GRANT_ALL_ZONE_LIFEBURST","burstAction":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"c0","label":"カードを１枚引く","action":{"type":"DRAW","owner":"self","count":1}},{"choiceId":"c1","label":"エナチャージ１","action":{"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":1}}]}},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
   // WX02-002 火鳥風月 遊月・肆（ルリグ）E1【常】：あなたのすべての領域にあるカードは【ライフバースト】【エナチャージ１】を持つ。

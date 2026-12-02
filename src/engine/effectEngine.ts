@@ -510,6 +510,10 @@ export function checkActiveCondition(
     }
 
     case 'EICHI_LEVEL_SUM': {
+      // 🆕§5.3 `O-568`（2026-12-03）＝`WXEX1-18-E3`「このターンのアタックフェイズの間、あなたの【英知】能力は有効になる」。
+      //   ⚠アタックフェイズの判定は `turnPhase` を渡す呼び出し元でだけ効く（渡さない経路は従来どおりレベル合計で判定）。
+      if (ownerState.eichi_enabled_attack_phase_this_turn && (turnPhase === 'ATTACK_ARTS' || turnPhase === 'ATTACK_ARTS_OP'
+        || turnPhase === 'ATTACK_SIGNI' || turnPhase === 'ATTACK_LRIG')) return true;
       // 英知=N: 自分のフィールドの＜英知＞シグニのレベル合計が**ちょうど N**（カードのルール補足
       // 「レベルの合計がちょうどNであるかぎり有効になる」）。
       // ⚠ 合計は単一値ではなく**取りうる値の集合**になりうる＝「このシグニのレベルは１であり２であり
@@ -3503,6 +3507,20 @@ function countZoneUnitsForContinuous(
   return unit > 0 ? Math.floor(capped / unit) * (spec.per ?? 1) : 0;
 }
 
+/**
+ * 🆕§5.3 `O-573`（2026-12-03）＝「対戦相手の**ルリグの【起】能力**の使用コストは《無×1》増える」（`PR-046-E1`／`WXEX2-02-E1`）。
+ * 🔴`COST_INCREASE{targetCardType:'ルリグ'}` は `calcActiveCostMods` が集めていたのに、**ルリグの【起】の支払いが
+ *   一度も読んでいなかった**（読み手はアーツ・スペル・キー・ピースだけ）＝無言 no-op。⇒ 増える《無》の個数を返す。
+ */
+export function lrigActCostIncreaseOf(mods: readonly ActiveCostMod[]): number {
+  let n = 0;
+  for (const m of mods) {
+    if (m.direction !== 'increase' || m.targetCardType !== 'ルリグ') continue;
+    for (const a of m.amount) n += a.count;
+  }
+  return n;
+}
+
 export function calcActiveCostMods(
   myState: PlayerState,
   opState: PlayerState,
@@ -3529,7 +3547,11 @@ export function calcActiveCostMods(
         // CostIncrease: targetOwner が 'opponent' なら相手のコストを増やす
         const increases = extractCostIncreases(effect.action);
         for (const inc of increases) {
-          const target = inc.targetOwner === 'opponent' ? forOp : forMy;
+          // 🔴§5.3 `O-573`（2026-12-03）＝振り分けは**効果の持ち主から見た**相手／自分。旧実装は持ち主を見ずに
+          //   `'opponent' → forOp` と決めていたので、**相手の場の「対戦相手の〜のコストは増える」が相手自身に積まれ、
+          //   こちらのコストは1度も増えていなかった**（`calcActiveCostMods` の呼び出し元は2つとも my/op の順で渡す）。
+          const ownerIsMyCI = ownerState === myState;
+          const target = (inc.targetOwner === 'opponent') === ownerIsMyCI ? forOp : forMy;
           // 🆕比例（2026-08-31 続き749）＝「〈ゾーン〉の〈filter〉1体につき《無×1》増える」。
           //   ⚠0枚なら**増加なし**（`amount` をそのまま積むと固定値の増加に化ける）。
           let amount = inc.amount;
@@ -6259,6 +6281,38 @@ export function collectBanishPreventLoseAbility(
 }
 
 /**
+ * 🆕§5.3 `O-574`（2026-12-03）＝バトルでバニッシュされないか（「【常】：バニッシュされない」）。
+ * 🔴旧実装はバトルの解決（`resolveSigniBattle`）が**この判定を1度もしていなかった**＝印刷・付与を問わず
+ *   「バニッシュされない」シグニがバトルで普通にバニッシュされていた（実測・`tmp_battle_immune.ts`）。
+ * ⚠受理するのは発生源を問わない保護だけ＝「対戦相手の効果によってバニッシュされない」はバトルを防がない（バトルは効果ではない）。
+ * 見る場所は3つ＝①【常】の `GRANT_PROTECTION`（`collectBanishEffectProtectedSigni(..., 'battle')`）
+ *   ②期間付与の個体キーワード（`keyword_grants`／`keyword_grants_until_opp_turn` の `バニッシュされない`／`PROTECTION:BANISH:any`）
+ *   ③【常】で得ているキーワード（`collectContinuousGrantedKeywords`）。
+ */
+export function isBattleBanishImmune(
+  defNum: string,
+  defState: PlayerState,
+  atkState: PlayerState,
+  isDefTurn: boolean,
+  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
+  cardMap: Map<string, CardData>,
+  turnPhase?: TurnPhase,
+): boolean {
+  if ((defState.abilities_removed ?? []).includes(defNum)) return false;
+  const kwBlocks = (kw: string): boolean => {
+    if (kw === 'バニッシュされない') return true;
+    if (!kw.startsWith('PROTECTION:')) return false;
+    const [, fromRaw = '', owner = ''] = kw.split(':');
+    const from = fromRaw.split(',').filter(Boolean);
+    return (from.includes('BANISH') || from.includes('any')) && (owner === 'any' || owner === '');
+  };
+  const stored = [...(defState.keyword_grants?.[defNum] ?? []), ...(defState.keyword_grants_until_opp_turn?.[defNum] ?? [])];
+  if (stored.some(kwBlocks)) return true;
+  if ((collectContinuousGrantedKeywords(defState, atkState, isDefTurn, effectsMap, cardMap)[defNum] ?? []).some(kwBlocks)) return true;
+  return collectBanishEffectProtectedSigni(defState, atkState, isDefTurn, effectsMap, cardMap, undefined, 'battle', turnPhase).has(defNum);
+}
+
+/**
  * CONTINUOUS GRANT_PROTECTION from=['BANISH'|'any'|'シグニ'|'ルリグ']: 対戦相手の効果バニッシュから保護されているシグニ番号を返す。
  * hasBanishResist の EffectText フォールバックは activeCondition を無視するため、effects.json 登録済みカードはここで評価する。
  */
@@ -6269,7 +6323,9 @@ export function collectBanishEffectProtectedSigni(
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
   cardMap: Map<string, CardData>,
   effectivePowers?: Map<string, number>,
-  effectSourceOwner: 'self' | 'opponent' | 'rule' = 'opponent',
+  // 🆕§5.3 `O-574`（2026-12-03）＝`'battle'`＝バトルによるバニッシュ。効果ではないので、発生源を問わない保護
+  //   （`sourceOwner` が `any`／省略＝「バニッシュされない」）だけを受理する（「対戦相手の効果によって〜」は防がない）。
+  effectSourceOwner: 'self' | 'opponent' | 'rule' | 'battle' = 'opponent',
   // 🆕**§5.3 `O-65`＝`activeCondition` のフェイズ限定（`DURING_MAIN_PHASE`／`DURING_ATTACK_PHASE`）を
   // 効かせるために必要**。⚠**渡さないと `checkActiveCondition` が `true` を返す**（過小実行回避の既定）＝
   // 受け皿を JSON に足しても**恒久 no-op** になる（`O-64` で踏んだ「委ね先が読んでいない」型）。
@@ -6309,7 +6365,9 @@ export function collectBanishEffectProtectedSigni(
       for (const gp of protectionActions) {
       // rule は従来どおり opponent 指定だけを受理し、any をルール処理（power<=0）へ広げない。
       // 効果解決では any または実際の効果オーナーに一致する保護だけを受理する。
-      if (effectSourceOwner === 'rule'
+      if (effectSourceOwner === 'battle'
+        ? (gp.sourceOwner !== undefined && gp.sourceOwner !== 'any')
+        : effectSourceOwner === 'rule'
         ? gp.sourceOwner !== 'opponent'
         : gp.sourceOwner !== 'any' && gp.sourceOwner !== effectSourceOwner) continue;
       // bySourceType/bySourceLevel（「レベル2以下のルリグとシグニの効果によって…」等）は
@@ -6361,7 +6419,9 @@ export function collectBanishEffectProtectedSigni(
         const gp = eff.action.type === 'GRANT_PROTECTION' ? eff.action as GrantProtectionAction : undefined;
         if (!gp) continue;
         if (gp.target?.owner !== 'any' || gp.target?.count !== 'ALL') continue;
-        if (effectSourceOwner === 'rule'
+        if (effectSourceOwner === 'battle'
+          ? (gp.sourceOwner !== undefined && gp.sourceOwner !== 'any')
+          : effectSourceOwner === 'rule'
           ? gp.sourceOwner !== 'opponent'
           : gp.sourceOwner !== 'any' && gp.sourceOwner !== effectSourceOwner) continue;
         if (gp.bySourceType || gp.bySourceLevel !== undefined) continue;
@@ -6381,7 +6441,9 @@ export function collectBanishEffectProtectedSigni(
     const [, fromRaw = '', owner = ''] = keyword.split(':');
     const from = fromRaw.split(',').filter(Boolean);
     if (!from.includes('BANISH') && !from.includes('any')) return false;
-    return effectSourceOwner === 'rule'
+    return effectSourceOwner === 'battle'
+      ? owner === 'any' || owner === ''
+      : effectSourceOwner === 'rule'
       ? owner === 'opponent'
       : owner === 'any' || owner === effectSourceOwner;
   };

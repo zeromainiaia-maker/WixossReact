@@ -7,7 +7,7 @@ import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
 import type {CardEffect} from '../../../types/effects';
-import {isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, collectBanishPreventLoseAbility, matchesStateFilter} from '../../../engine/effectEngine';
+import {isBattleBanishImmune, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, collectBanishPreventLoseAbility, matchesStateFilter} from '../../../engine/effectEngine';
 import {removeFromField, getCardNum, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
 import {SIGNI_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken, sweepPuppets, sweepFacedownAttached} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -511,7 +511,13 @@ export async function resolvePendingSigniBattleFor(
         //   ここに `>=` を直書きしない＝規則が React の中に散ると、どの計器も届かないまま壊れる
         //   （`O-47` がそれで3週間気づかれなかった）。
         const outcome = battleOutcome(myPower, opPower);
-        if (outcome.banishDefender) {
+        // 🆕§5.3 `O-574`（2026-12-03）＝「バニッシュされない」シグニはバトルでもバニッシュされない
+        //   （バニッシュが起きない＝ランサーも割らない）。旧実装はこの判定が無く、普通にバニッシュしていた。
+        const defenderBattleImmune = outcome.banishDefender && !!opTopCardNum
+          && isBattleBanishImmune(opTopCardNum, opS, myS, false, effectsMap, battleCardMap, bs.turn_phase);
+        if (defenderBattleImmune) {
+          appendBattleLogs([`${opCardName}はバニッシュされない`]);
+        } else if (outcome.banishDefender) {
           // バトル勝利：相手シグニをバニッシュ（チャームがあればトラッシュへ）
           const newOpDown   = [...(opS.field.signi_down   ?? [false, false, false])];
           const newOpFrozen = [...(opS.field.signi_frozen  ?? [false, false, false])];

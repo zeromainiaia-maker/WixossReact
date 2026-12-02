@@ -5,7 +5,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { CardEffect } from '../../../types/effects';
 import { canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { matchesFilter } from '../../../engine/effectExecutor';
-import { collectIncreaseActCost } from '../../../engine/effectEngine';
+import { collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
 import { fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, isEnergyPaymentSelectionValid, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex, exceedColorsSatisfied, exceedPoolOf, applyNextLrigActCostReduction, parseGrowCost } from '../costs';
 import { payLrigDownCost, fmtLrigDownCostLabel } from '../lrigDownCost';
@@ -70,7 +70,8 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
               display: 'flex', flexDirection: 'column', gap: 12 }}>
             {(() => {
               const eff = pendingLrigGranted.effect;
-              const actCostExtra = collectIncreaseActCost(op, isMyTurn, effectsMap);
+              // 🆕§5.3 `O-573`＝「対戦相手のルリグの【起】能力の使用コストは《無×1》増える」も足す。
+              const actCostExtra = collectIncreaseActCost(op, isMyTurn, effectsMap) + lrigActCostIncreaseOf(p.ctx.activeCostMods.forMy);
               const exceedCost = eff.cost?.exceed ?? 0;
               const hdSigniCost = eff.cost?.handDiscardSigni;
               const lgGroups = eff.cost?.discardGroups;

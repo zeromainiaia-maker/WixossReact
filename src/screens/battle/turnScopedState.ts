@@ -141,6 +141,10 @@ const CONVENTION_TURN_SCOPED_STATE = {
   free_grow_this_turn: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'free-grow entitlement is consumed by grow or expires at turn end' },
   // 🆕§5.3 `O-549`＝「レベルを無視してグロウできる」権利。グロウするとセンターのレベルが変わるので消費は要らない。
   grow_ignore_level_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'ignore-level grow entitlement for the current turn' },
+  // 🆕§5.3 `O-568`＝「このターンのアタックフェイズの間、【英知】能力は有効になる」。
+  eichi_enabled_attack_phase_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'eichi abilities enabled during this turn attack phase' },
+  // 🆕§5.3 `O-572`＝イノセンス「ターン終了時まで、現在影響している対戦相手のすべての効果は何もしない」の【常】側。
+  innocence_cont_negated_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'innocence: continuous abilities of cards public at use time do nothing this turn' },
   // このターンにグロウしたか（§6.4 O-10 続き515）＝「このターンにグロウしていない場合」の判定材料。
   lrig_grew_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'grow history for the current turn' },
   // 🆕**§5.3 `O-242`（2026-09-04）**＝「そのターンで最初のグロウか」の判定材料。

@@ -2,7 +2,7 @@ import type { CardData, PlayerState, TurnPhase } from '../../types';
 import { CHEER_ZONE } from '../../engine/cheerZone';
 import type { CardEffect } from '../../types/effects';
 import {
-  calcContinuousBlockedActions, calcFieldPowers, collectEnergyCostSubstitutes, collectForcePlaceFrontZones,
+  calcContinuousBlockedActions, calcFieldPowers, isBattleBanishImmune, collectEnergyCostSubstitutes, collectForcePlaceFrontZones,
   collectGrowCostReductions,
 } from '../../engine/effectEngine';
 import { banishDestination, getCardNum, getRiseRequirement, removeFromField } from '../../engine/execUtils';
@@ -1101,6 +1101,8 @@ function simAttack(ctx: CpuMoveCtx, zone: number, id: string): CpuSimBoard | nul
     powers.get(num) ?? (parseInt(ctx.cardMap.get(getCardNum(num))?.Power ?? '0', 10) || 0);
   const outcome = battleOutcome(powerOf(id, myPowers), powerOf(facing, opPowers));
   if (!outcome.banishDefender) return { cpu, opp };
+  // 🆕§5.3 `O-574`＝「バニッシュされない」は実機と同じ判定で残す（`resolveSigniBattle` と同じ1本）。
+  if (isBattleBanishImmune(facing, opp, cpu, false, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI')) return { cpu, opp };
   // バニッシュ＝**行き先は engine の1本**（レゾナ・クラフト・置換で変わる）。⚠誘発（`ON_BANISH`）は解かない。
   const removed = removeFromField(facing, opp);
   return { cpu, opp: banishDestination(removed, cpu, facing, { cardMap: ctx.cardMap }).state };

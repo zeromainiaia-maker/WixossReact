@@ -473,6 +473,8 @@ export interface PlayerState {
   acce_choice?: Record<string, number>;     // アクセCardNum -> 装着時に選んだ付与能力のインデックス（SPK01-11 ラズベリー）
   // DECLARE_ZONE_FOR_CLASS_CHANGE: このプレイヤーが指定した領域（相手シグニがクラス/色を失い＜精元＞を得る）
   declared_class_zones?: Array<{ sourceCardNum: string; zone: 'deck' | 'hand' | 'signi' | 'trash' }>;
+  /** 🆕§5.3 `O-570`＝効果でチェックゾーンに置いたカード（クラッシュではない）。`checkByEffect.ts` が行き先を決める。 */
+  check_by_effect?: { cardNum: string; cardOwner: 'self' | 'opponent' };
   pending_crashed_cards?: string[]; // ダブルクラッシュ等で同時クラッシュしたが未処理のカード番号（バースト処理待ち）
   /** 現在 check にあるクラッシュ札の発生源 instance id。未設定は従来どおり発生源不明。 */
   crash_source_card_num?: string;
@@ -1341,6 +1343,8 @@ export interface PlayerState {
   negate_opp_attacks?: { remaining: number; signi: boolean; lrig: boolean };
   // NEGATE_ALL_OPP_EFFECTS: このターン、自分のCONTINUOUS効果は何もしない（相手が効果無効化）
   all_cont_effects_negated?: boolean;
+  /** 🆕§5.3 `O-572`＝イノセンスを受けた時点で公開領域にあった自分のカード（個体番号）。このターン、その【常】は何もしない（`engine/innocence.ts`）。 */
+  innocence_cont_negated_this_turn?: string[];
   // BANISH_BY_SELF_GOES_TO_TRASH: このシグニによってバニッシュされたシグニはエナでなくトラッシュへ
   banish_to_trash_by_self?: string[];
   // GROW_COST_ZERO / CONDITIONAL_FREE_GROW: 次のグロウコストを0にする
@@ -1397,6 +1401,8 @@ export interface PlayerState {
    * 「完全に同一のルリグタイプ」を持つルリグへ**レベルを無視して**グロウできる。読み手は `listGrowCandidates` 1本。
    */
   grow_ignore_level_this_turn?: { fromLevel: number };
+  /** 🆕§5.3 `O-568`＝「このターンのアタックフェイズの間、あなたの【英知】能力は有効になる」（`WXEX1-18-E3`）。ターン終了で消える。 */
+  eichi_enabled_attack_phase_this_turn?: boolean;
   /**
    * 🆕**§5.3 `O-550`（2026-11-30）**＝《レゾネーター》（`PR-K065B`）の個体番号 → 《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》で除外した2枚。
    * 書くのは `INTERNAL_RESONATOR_FINISH` だけ・読むのは `engine/resonator.ts`（場に居て写し元が除外ゾーンに居る間だけ効く）。
@@ -2184,7 +2190,9 @@ export type TargetScope =
   // 🆕§5.3 `O-310`＝両者のエナ（「エナゾーンにあるカード１枚を対象とし」＝持ち主の指定なし）。
   | 'both_energy'
   // 🆕§5.3 `O-310`＝相手のシグニゾーン**と**エナゾーンを跨いだ単一プール（`WX24-P4-022-E3`）。
-  | 'opp_field_energy';
+  | 'opp_field_energy'
+  // 🆕§5.3 `O-570`＝相手のライフクロス（「対戦相手のライフクロスの上から２枚見る。その中から１枚を〜」）。
+  | 'opp_life';
 
 import type { EffectAction, SelectionConstraint, TargetFilter } from './effects';
 

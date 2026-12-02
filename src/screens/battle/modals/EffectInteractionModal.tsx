@@ -171,6 +171,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               opp_hand:    '相手の手札から',
               self_field:  '自分のシグニゾーンから',
               opp_field:   '相手のシグニゾーンから',
+              opp_life:    '相手のライフクロスから',
               both_field:  '自分または相手のシグニから',
               self_energy: 'エナから',
               opp_energy:  '相手のエナから',

@@ -590,12 +590,14 @@ export function execStubPart2(
     return done(addLog({ ...ctx, ownerState: newOwnerDTDT },
       `デッキ上${topCardsDTDT.length}枚→トラッシュ（宣言数${declaredNumDTDT}）`));
   }
-  // 自場シグニのレベル合計枚数をデッキ上からトラッシュ
+
+  // 🆕§5.3 `O-566`（2026-12-03）＝`WXK02-004-E2`「それをバニッシュする。あなたのデッキの上から**そのシグニのレベル**と
+  //   同じ枚数のカードをトラッシュに置く」。🔴旧実装は**自分の場のシグニのレベル合計**を数えていた（実測10枚）。
+  //   ⇒ 直前の BANISH が `lastProcessedCards` に残した**バニッシュしたシグニ**のレベルを読む（live はこの1効果だけ）。
+  // 表示: デッキの上から、バニッシュしたシグニのレベルと同じ枚数をトラッシュに置く
   if (stub.id === 'TRASH_FROM_DECK_PER_SIGNI_LEVEL') {
-    const lvSumTFDPSL = [0, 1, 2].reduce((acc, zi) => {
-      const top = ctx.ownerState.field.signi[zi]?.at(-1);
-      return acc + (parseInt(ctx.cardMap.get(top ?? '')?.Level ?? '0') || 0);
-    }, 0);
+    const banishedTFDPSL = ctx.lastProcessedCards?.[0];
+    const lvSumTFDPSL = banishedTFDPSL ? (parseInt(ctx.cardMap.get(getCardNum(banishedTFDPSL))?.Level ?? '0') || 0) : 0;
     if (lvSumTFDPSL === 0 || ctx.ownerState.deck.length === 0)
       return done(addLog(ctx, `デッキトップトラッシュ不可（Lv合計${lvSumTFDPSL}）`));
     const trashCountTFDPSL = Math.min(lvSumTFDPSL, ctx.ownerState.deck.length);
@@ -605,7 +607,7 @@ export function execStubPart2(
       trash: [...ctx.ownerState.trash, ...ctx.ownerState.deck.slice(0, trashCountTFDPSL)],
     };
     return done(addLog({ ...ctx, ownerState: newOwnerTFDPSL },
-      `デッキ上${trashCountTFDPSL}枚→トラッシュ（シグニLv合計${lvSumTFDPSL}）`));
+      `デッキ上${trashCountTFDPSL}枚→トラッシュ（バニッシュしたシグニのレベル${lvSumTFDPSL}）`));
   }
   // 🆕§5.0 実装キュー 第221バッチ＝`WX18-038-BURST`（原文「対戦相手の場にある【チャーム】の数に
   //   １を加えた枚数のカードを引く」）。旧実装は①**自分の**場のチャームを数え②**+1もしない**③チャーム0で
@@ -938,13 +940,22 @@ export function execStubPart2(
       `${ctx.cardMap.get(selfCnSTDT)?.CardName ?? selfCnSTDT}をデッキトップへ`));
   }
   // 相手シグニをゲートを通じてデッキへ（バウンス）
+  // 🆕§5.3 `O-567`（2026-12-03）＝`WDK09-001-E3`「対戦相手は、【ゲート】がある自分のシグニゾーンにある**すべての**シグニを
+  //   デッキに加えてシャッフルする」。🔴旧実装は `lastProcessedCards[0]` を1枚デッキ下へ送るだけで、単独で起動すると
+  //   **対象なしで何もしなかった**（live はこの1効果だけ）。【ゲート】は `signi_gate_zones`（相手の場に置いたもの）。
+  // 表示: 対戦相手は【ゲート】がある自分のシグニゾーンのシグニをすべてデッキに加えてシャッフルする
   if (stub.id === 'OPP_SIGNI_TO_DECK_BY_GATE') {
-    const targetOSTDBG = (ctx.lastProcessedCards ?? [])[0];
-    if (!targetOSTDBG) return done(addLog(ctx, '対象なし（OPP_SIGNI_TO_DECK_BY_GATE）'));
-    const removedOSTDBG = removeFromField(targetOSTDBG, ctx.otherState);
-    const newDeckOSTDBG = [...removedOSTDBG.deck, targetOSTDBG];
-    return done(addLog({ ...ctx, otherState: { ...removedOSTDBG, deck: newDeckOSTDBG } },
-      `${ctx.cardMap.get(targetOSTDBG)?.CardName ?? targetOSTDBG}→相手デッキ下`));
+    const gatesOSTDBG = ctx.otherState.signi_gate_zones ?? [];
+    const targetsOSTDBG = gatesOSTDBG
+      .map(zi => ctx.otherState.field.signi[zi]?.at(-1))
+      .filter((n): n is string => !!n);
+    if (targetsOSTDBG.length === 0) return done(addLog(ctx, '【ゲート】があるシグニゾーンにシグニがない'));
+    let otherOSTDBG = ctx.otherState;
+    for (const cn of targetsOSTDBG) otherOSTDBG = removeFromField(cn, otherOSTDBG);
+    otherOSTDBG = { ...otherOSTDBG, deck: rngShuffle([...otherOSTDBG.deck, ...targetsOSTDBG]) };
+    const namesOSTDBG = targetsOSTDBG.map(cn => ctx.cardMap.get(getCardNum(cn))?.CardName ?? cn).join('・');
+    return done(addLog({ ...ctx, otherState: otherOSTDBG, lastProcessedCards: targetsOSTDBG },
+      `${namesOSTDBG}を対戦相手のデッキに加えてシャッフル`));
   }
   // デッキ上のシグニをフィールドへ（最初のシグニを配置）
   if (stub.id === 'LOOK_TOP_SIGNI_TO_FIELD') {

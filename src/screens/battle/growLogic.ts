@@ -345,7 +345,7 @@ export function listGrowCandidates(p: {
   const currentLrig = currentLrigNum ? cardMap.get(currentLrigNum) ?? null : null;
   const currentLevel = currentLrig ? parseInt(currentLrig.Level) || 0 : 0;
   // 現在のルリグのグロウ色制限（「このルリグは〜のルリグにしかグロウできない」）
-  const colorRestrict = currentLrig?.EffectText?.match(/このルリグは(.+)のルリグにしかグロウできない/)?.[1] ?? null;
+  const colorRestrict = currentLrig?.EffectText?.match(/このルリグは(.+?)の?ルリグにしかグロウできない/)?.[1] ?? null;
   const restrictSet = p.restrictNames?.length ? new Set(p.restrictNames) : null;
   return my.lrig_deck
     .filter((num, i, arr) => arr.indexOf(num) === i)
@@ -377,6 +377,11 @@ export function listGrowCandidates(p: {
       //   `split(/[・,、]/)` で読んでおり `['赤緑']` になっていたため、**条件を満たす札まで弾いて
       //   「どのルリグにもグロウできない」**（過剰制限）になっていた。色の分解は `splitColors` 1本に寄せる。
       (!colorRestrict || (() => {
+        // 🆕§5.3 `O-564`（2026-12-03）＝名前で限る形（`WX17-002`「カード名に《アロス》を含むルリグにしかグロウできない」）。
+        //   🔴旧実装は正規表現が「〜**の**ルリグ」しか拾わず、「含む**ルリグ**」（「の」が無い）では制限ごと無視していた
+        //   ＝**名前に《アロス》を含まない Lv5（`WX05-003` コード・ピルルク ＡＣＲＯ）にもグロウできた**。
+        const nameIncl = colorRestrict.match(/カード名に《([^》]+)》を含む/)?.[1];
+        if (nameIncl) return c.CardName.includes(nameIncl);
         const colors = colorRestrict.split(/かつ|と/).map(x => x.trim()).filter(Boolean);
         const cColors = splitColors(c.Color);
         return colors.every(col => cColors.includes(col));

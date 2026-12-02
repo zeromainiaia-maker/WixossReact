@@ -63693,6 +63693,237 @@ const v304PieceCostUp = (withMod) => ({
 scenarios.v304PieceCostUp = v304PieceCostUp(true);
 scenarios.v304PieceCostUpControl = v304PieceCostUp(false);
 order.push('v304PieceCostUp', 'v304PieceCostUpControl');
+// ── §5.1 `V-305`（2026-12-03）＝`PR-046-E1`「対戦相手のルリグの【起】能力の使用コストは《無×1》増える」（§5.3 `O-573`）──
+//   host のセンター《轟炎罪　遊月・参》（WX02-007）の【起】《緑》をエナ1枚（緑）で払えるか。相手のセンターが PR-046 なら
+//   《無》が1つ増えて払えない（「発動」が押せない）／対照＝相手が別のルリグなら払える。🔴旧＝増加を誰も読んでいなかった。
+const v305LrigActCostUp = (withMod) => ({
+  title: `V-305 ルリグの【起】のコスト増加（${withMod ? '相手が PR-046＝緑1枚では払えない' : '対照＝相手が別のルリグ＝払える'}）`,
+  spec: {
+    hostSet: {
+      'field.lrig': ['WX02-007#1'], 'field.lrig_down': false, 'field.signi': [['WD04-013#v305s'], null, null],
+      'energy': ['WD04-012#v305e'], 'actions_done': [], 'field.check': null, 'pending_crashed_cards': [],
+    },
+    guestSet: { 'field.lrig': [withMod ? 'PR-046#1' : 'WD03-002#1'], 'field.signi': [null, null, null] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const lrigImg = page.getByAltText('轟炎罪　遊月・参', { exact: false }).first();
+    if (await lrigImg.count()) await lrigImg.click({ force: true }).catch(() => {});
+    let opened = false, picked = false, fireEnabled = null, costText = '';
+    for (let s = 0; s < 12; s++) {
+      await page.waitForTimeout(700);
+      const btns = await page.evaluate(() => Array.from(document.querySelectorAll('button')).filter(e => e.offsetParent)
+        .map(e => (e.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean)).catch(() => []);
+      let did = null;
+      if (!opened) {
+        // ⚠ボタンの文言は「【起】エナ1」で色が出ない＝2つ並ぶうちの後ろ（E2＝《緑》）を押す。
+        const actBtns = page.getByRole('button', { name: '【起】エナ1', exact: true });
+        const n = await actBtns.count();
+        if (n > 0) { await actBtns.nth(n - 1).click().catch(() => {}); opened = true; did = `act:【起】エナ1(${n}件中末尾)`; }
+        else if (s === 2 && await lrigImg.count()) { await lrigImg.click({ force: true }).catch(() => {}); did = 'lrig再クリック'; }
+      } else if (!picked) {
+        const e0 = page.getByTestId('lrigact-energy-0').first();
+        if (await e0.count() && await e0.isVisible().catch(() => false)) { await e0.click().catch(() => {}); picked = true; did = 'lrigact-energy-0'; }
+      } else {
+        const fire = page.getByRole('button', { name: '発動', exact: true }).first();
+        if (await fire.count()) { fireEnabled = await fire.isEnabled().catch(() => null); }
+        costText = btns.filter(t => t.includes('《')).join(' | ').slice(0, 200);
+        const body = await page.evaluate(() => document.body.innerText).catch(() => '');
+        costText = (body.match(/《[^\n]{0,40}/g) ?? []).slice(0, 6).join(' | ');
+        did = 'observe';
+      }
+      H.log(`  v305[${s}] -> ${did ?? 'なし'} opened=${opened} picked=${picked} fireEnabled=${fireEnabled} btns=${JSON.stringify(btns.slice(0, 8))}`);
+      if (fireEnabled !== null) break;
+    }
+    await page.screenshot({ path: `${SHOT}/v305-${withMod ? 'mod' : 'ctl'}.png`, fullPage: true });
+    await page.keyboard.press('Escape').catch(() => {});
+    if (!opened || fireEnabled === null) return { pass: false, detail: `前提崩れ＝【起】の支払い画面まで届かない（opened=${opened} picked=${picked}）` };
+    const ok = withMod ? fireEnabled === false : fireEnabled === true;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}${withMod ? 'PR-046 がいると緑1枚では「発動」が押せない' : '対照＝押せる'}：fireEnabled=${fireEnabled} 表示=${costText}` };
+  },
+});
+scenarios.v305LrigActCostUp = v305LrigActCostUp(true);
+scenarios.v305LrigActCostUpControl = v305LrigActCostUp(false);
+order.push('v305LrigActCostUp', 'v305LrigActCostUpControl');
+
+// ── §5.1 `V-306`（2026-12-03）＝「バニッシュされない」はバトルでも防ぐ（§5.3 `O-574`）──
+//   host の《極剣　ゴッドイーター》（15000・ゾーン0）が正面（guest ゾーン2）にアタック。正面が《轟砲　パワードスーツ》
+//   （WX25-P2-055・12000・【常】バニッシュされない）なら残る／対照＝《小剣　ククリ》に「対戦相手の効果によって
+//   バニッシュされない」だけを付けた形はバニッシュされる。🔴旧＝バトルは耐性を一切見ずにバニッシュしていた。
+const v306BattleImmune = (immune) => ({
+  title: `V-306 バトルのバニッシュ耐性（${immune ? '【常】バニッシュされない＝残る' : '対照＝相手の効果からだけ＝バニッシュされる'}）`,
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-001#v306l'], 'field.signi': [['WX01-053#v306a'], null, null], 'field.signi_down': [false, false, false],
+      'actions_done': [], 'field.check': null, 'pending_crashed_cards': [], 'keyword_grants': {},
+    },
+    guestSet: {
+      'field.signi': [null, null, [immune ? 'WX25-P2-055#v306d' : 'WD01-013#v306d']], 'field.signi_down': [false, false, false],
+      'keyword_grants': immune ? {} : { 'WD01-013#v306d': ['PROTECTION:BANISH:opponent'] },
+      'field.check': null, 'pending_crashed_cards': [],
+    },
+    top: { active: 'host', turn_phase: 'ATTACK_SIGNI', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const def = immune ? 'WX25-P2-055#v306d' : 'WD01-013#v306d';
+    let attacked = false;
+    for (let s = 0; s < 24; s++) {
+      await page.waitForTimeout(800);
+      const st = await H.queryState();
+      const busy = st?.pendingEffect || (st?.stackLen ?? 0) > 0 || st?.host?.fieldCheck || st?.guest?.fieldCheck || st?.host?.pendingSigniBattle;
+      const stays = (st?.guest?.fieldSigni?.[2] ?? []).includes(def);
+      if (attacked && !busy && s >= 4) {
+        await page.waitForTimeout(1200);
+        const fin = await H.queryState();
+        const stays2 = (fin?.guest?.fieldSigni?.[2] ?? []).includes(def);
+        const logs = (fin?.logTail ?? []).filter(l => /バニッシュ|vs/.test(l)).slice(-4);
+        await page.screenshot({ path: `${SHOT}/v306-${immune ? 'imm' : 'ctl'}.png`, fullPage: true });
+        const ok = immune ? stays2 : !stays2;
+        return { pass: ok, detail: `${ok ? '' : '🔴'}${immune ? '耐性ありは場に残る' : '対照＝バニッシュされる'}：残った=${stays2} 相エナ=${JSON.stringify(fin?.guest?.energyCards)} logs=${JSON.stringify(logs)}` };
+      }
+      let did = null;
+      if (!attacked && !busy) {
+        await H.clickTestId('my-signi-zone-0');
+        await page.waitForTimeout(400);
+        const a = page.locator('[data-testid^="card-action-"][data-action-label="アタック"]').first();
+        if (await a.count() && await a.isVisible().catch(() => false) && await a.isEnabled().catch(() => false)) { await a.click().catch(() => {}); attacked = true; did = 'アタック'; }
+      }
+      if (!did) did = await H.clickTextOrBtn(['ガードしない', 'OK', '決定']);
+      H.log(`  v306[${s}] -> ${did ?? 'なし'} attacked=${attacked} stays=${stays} busy=${!!busy}`);
+    }
+    return { pass: false, detail: `判定まで到達しなかった（attacked=${attacked}）` };
+  },
+});
+scenarios.v306BattleImmune = v306BattleImmune(true);
+scenarios.v306BattleImmuneControl = v306BattleImmune(false);
+order.push('v306BattleImmune', 'v306BattleImmuneControl');
+
+// ── §5.1 `V-307`（2026-12-03）＝`WXEX1-11-E2`＝相手のライフ上2枚から1枚を選んでチェックゾーン→バースト→相手のトラッシュ（§5.3 `O-570`）──
+//   🔴旧＝選べない／ライフクラッシュとして処理され、相手の札が**自分のエナ**へ入った。
+scenarios.v307OppLifeBurst = {
+  title: 'V-307 WXEX1-11【起】＝相手のライフ上2枚から選んでバースト→その札は相手のトラッシュへ（自分のエナではない）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WXEX1-11#v307l'], 'field.lrig_down': false, 'field.signi': [null, null, null], 'coins': 1,
+      'energy': [], 'actions_done': [], 'field.check': null, 'pending_crashed_cards': [], 'check_by_effect': null,
+    },
+    guestSet: {
+      'field.signi': [null, null, null], 'trash': [],
+      'life_cloth': ['PR-464#v307a', 'PR-328#v307b', 'PR-K049#v307c'],
+      'field.check': null, 'pending_crashed_cards': [],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const lrigImg = page.getByAltText('エルドラ×マークⅣ', { exact: false }).first();
+    if (await lrigImg.count()) await lrigImg.click({ force: true }).catch(() => {});
+    const flow = { act: false, fire: false, picker: false, picked: false, burst: false };
+    let st = null, hand0 = null;
+    for (let s = 0; s < 30; s++) {
+      await page.waitForTimeout(800);
+      st = await H.queryState();
+      if (hand0 === null) hand0 = st?.host?.hand ?? null;
+      const btns = await page.evaluate(() => Array.from(document.querySelectorAll('button')).filter(e => e.offsetParent)
+        .map(e => (e.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean)).catch(() => []);
+      let did = null;
+      const pick0 = page.getByTestId('pick-0').first();
+      if (!flow.act) {
+        const act = btns.find(t => t.startsWith('【起】'));
+        if (act) { await page.getByRole('button', { name: act, exact: true }).first().click().catch(() => {}); flow.act = true; did = 'act:' + act; }
+        else if (s === 2 && await lrigImg.count()) { await lrigImg.click({ force: true }).catch(() => {}); did = 'lrig再クリック'; }
+      } else if (!flow.fire) {
+        const fire = page.getByRole('button', { name: '発動', exact: true }).first();
+        if (await fire.count() && await fire.isEnabled().catch(() => false)) { await fire.click().catch(() => {}); flow.fire = true; did = '発動'; }
+      } else if (!flow.picked && await pick0.count() && await pick0.isVisible().catch(() => false)) {
+        flow.picker = true;
+        await pick0.click().catch(() => {});
+        await page.waitForTimeout(300);
+        const c = page.getByTestId('effect-pick-confirm').first();
+        if (await c.isEnabled().catch(() => false)) { await c.click().catch(() => {}); flow.picked = true; did = 'pick-0+confirm'; }
+      } else if (btns.includes('ライフバースト発動')) {
+        await page.getByRole('button', { name: 'ライフバースト発動', exact: true }).first().click().catch(() => {}); flow.burst = true; did = 'ライフバースト発動';
+      } else did = await H.clickTextOrBtn(['OK', '決定', '発動順序を確定']);
+      H.log(`  v307[${s}] -> ${did ?? 'なし'} flow=${JSON.stringify(flow)} hCheck=${st?.host?.fieldCheck} gLife=${JSON.stringify(st?.guest?.lifeCards)} gTrash=${JSON.stringify(st?.guest?.trashCards)} hEna=${JSON.stringify(st?.host?.energyCards)} btns=${JSON.stringify(btns.slice(0, 8))}`);
+      if (flow.burst && !st?.host?.fieldCheck && !st?.pendingEffect && !(st?.stackLen > 0) && s > 3) break;
+    }
+    await page.screenshot({ path: `${SHOT}/v307.png`, fullPage: true });
+    const fin = await H.queryState();
+    const placed = ['PR-328#v307b', 'PR-K049#v307c'].find(n => (fin?.guest?.trashCards ?? []).includes(n));
+    const inMyEna = (fin?.host?.energyCards ?? []).some(n => n.includes('#v307'));
+    const detail = `flow=${JSON.stringify(flow)} 相トラッシュ=${JSON.stringify(fin?.guest?.trashCards)} 自エナ=${JSON.stringify(fin?.host?.energyCards)} 相ライフ=${JSON.stringify(fin?.guest?.lifeCards)} 手札 ${hand0}→${fin?.host?.hand}`;
+    if (!flow.picker) return { pass: false, detail: `🔴2枚から選ぶ画面が出ない：${detail}` };
+    const ok = !!placed && !inMyEna && (fin?.guest?.lifeCards ?? []).length === 3 && !fin?.host?.fieldCheck;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}選んだ札は相手のトラッシュ・自分のエナに入らない・相手ライフ3枚：${detail}` };
+  },
+};
+order.push('v307OppLifeBurst');
+// ── §5.1 `V-308`（2026-12-03）＝イノセンス（`WXK02-001-E3`・公式 FAQ どおり＝§5.3 `O-572`）──
+//   アタックフェイズに《白滅の巫女　タマヨリヒメ》のイノセンスを使い、相手の《轟砲　パワードスーツ》（【常】バニッシュされない）の
+//   【常】を止める → 15000 でアタックするとバニッシュされる。対照＝`v306BattleImmune`（使わなければ残る）。
+scenarios.v308Innocence = {
+  title: 'V-308 イノセンス＝使った時点の相手の【常】（バニッシュされない）が止まり、バトルでバニッシュされる',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WXK02-001#v308l'], 'field.lrig_down': false, 'coins': 1, 'game_actions_done': [], 'actions_done': [],
+      'field.signi': [['WX01-053#v308a'], null, null], 'field.signi_down': [false, false, false],
+      'field.check': null, 'pending_crashed_cards': [], 'keyword_grants': {},
+    },
+    guestSet: {
+      'field.signi': [null, null, ['WX25-P2-055#v308d']], 'field.signi_down': [false, false, false],
+      'keyword_grants': {}, 'field.check': null, 'pending_crashed_cards': [], 'innocence_cont_negated_this_turn': [],
+    },
+    top: { active: 'host', turn_phase: 'ATTACK_ARTS', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const def = 'WX25-P2-055#v308d';
+    const lrigImg = page.getByAltText('白滅の巫女', { exact: false }).first();
+    const flow = { act: false, fire: false, negated: false, attacked: false };
+    for (let s = 0; s < 40; s++) {
+      await page.waitForTimeout(800);
+      const st = await H.queryState();
+      const btns = await page.evaluate(() => Array.from(document.querySelectorAll('button')).filter(e => e.offsetParent)
+        .map(e => (e.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean)).catch(() => []);
+      const busy = st?.pendingEffect || (st?.stackLen ?? 0) > 0 || st?.host?.fieldCheck || st?.guest?.fieldCheck || st?.host?.pendingSigniBattle;
+      flow.negated = flow.negated || (st?.guest?.innocenceNegated ?? []).includes(def) || (st?.logTail ?? []).some(l => l.includes('現在影響している対戦相手のすべての効果は何もしない'));
+      let did = null;
+      if (!flow.act) {
+        if (await lrigImg.count()) await lrigImg.click({ force: true }).catch(() => {});
+        await page.waitForTimeout(400);
+        const btns2 = await page.evaluate(() => Array.from(document.querySelectorAll('button')).filter(e => e.offsetParent)
+          .map(e => (e.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean)).catch(() => []);
+        const act = btns2.find(t => t.startsWith('【起】'));  // ⚠コインのコストは表示に出ない＝「【起】コストなし」
+        if (act) { await page.getByRole('button', { name: act, exact: true }).first().click().catch(() => {}); flow.act = true; did = 'act:' + act; }
+        else did = 'btns=' + JSON.stringify(btns2.slice(0, 10));
+      } else if (!flow.fire) {
+        const fire = page.getByRole('button', { name: '発動', exact: true }).first();
+        if (await fire.count() && await fire.isEnabled().catch(() => false)) { await fire.click().catch(() => {}); flow.fire = true; did = '発動'; }
+        else did = await H.clickTextOrBtn(['OK', '決定']);
+      } else if (!flow.attacked && !busy && st?.turnPhase !== 'ATTACK_SIGNI') {
+        did = await H.clickTextOrBtn(['アーツ終了→相手へ', 'シグニアタックへ', 'アタックへ']);
+      } else if (!flow.attacked && !busy) {
+        await H.clickTestId('my-signi-zone-0');
+        await page.waitForTimeout(400);
+        const a = page.locator('[data-testid^="card-action-"][data-action-label="アタック"]').first();
+        if (await a.count() && await a.isVisible().catch(() => false) && await a.isEnabled().catch(() => false)) { await a.click().catch(() => {}); flow.attacked = true; did = 'アタック'; }
+      } else if (flow.attacked && !busy && s > 6) {
+        await page.waitForTimeout(1200);
+        const fin = await H.queryState();
+        const stays = (fin?.guest?.fieldSigni?.[2] ?? []).includes(def);
+        await page.screenshot({ path: `${SHOT}/v308.png`, fullPage: true });
+        const logs = (fin?.logTail ?? []).filter(l => /バニッシュ|vs|何もしない/.test(l)).slice(-5);
+        const ok = flow.negated && !stays;
+        return { pass: ok, detail: `${ok ? '' : '🔴'}イノセンス後はバニッシュされる：flow=${JSON.stringify(flow)} 残った=${stays} logs=${JSON.stringify(logs)}` };
+      } else did = await H.clickTextOrBtn(['ガードしない', 'OK', '決定']);
+      H.log(`  v308[${s}] -> ${did ?? 'なし'} flow=${JSON.stringify(flow)} phase=${st?.turnPhase} busy=${!!busy} btns=${JSON.stringify(btns.slice(0, 8))}`);
+    }
+    return { pass: false, detail: `判定まで到達しなかった（flow=${JSON.stringify(flow)}）` };
+  },
+};
+order.push('v308Innocence');
+
+
 
 
 

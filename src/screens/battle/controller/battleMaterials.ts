@@ -166,7 +166,11 @@ export function buildAugmentedEffectsMap(p: {
       }
     }
 
-    if (!hasGranted && !hasStack && !hasOverrides && !hasFieldGrant && !hasPlayerFieldGrant && !hasAcceGrant && !hasSoulGrant && !hasCopyLrigCont && resonatorGrants.length === 0) return baseEffectsMap;
+    // 🆕§5.3 `O-572`＝イノセンス（`engine/innocence.ts`）＝使った時点で公開領域にあった相手のカードの【常】はこのターン何もしない。
+    //   ⚠【自】【起】は消さない（FAQ＝まだ発動していない【自】・まだ使っていない【起】は影響を受けない）。
+    const innocenceNegated = [...(myS.innocence_cont_negated_this_turn ?? []), ...(opS.innocence_cont_negated_this_turn ?? [])];
+
+    if (!hasGranted && !hasStack && !hasOverrides && !hasFieldGrant && !hasPlayerFieldGrant && !hasAcceGrant && !hasSoulGrant && !hasCopyLrigCont && resonatorGrants.length === 0 && innocenceNegated.length === 0) return baseEffectsMap;
 
     // 🔴**`InstanceMap` で組む**（2026-08-28・Sheet1 残8枚バッチ・実機で発見）＝
     //   下の付与コレクタ（`collectGrantedFromLayer` / `…FromAcce` / `…FromSoul` / `…FromUnderSigni`）へ
@@ -178,6 +182,10 @@ export function buildAugmentedEffectsMap(p: {
     //   ⚠`return new InstanceMap(augMap)` は最後に包み直しているので**外から見た型は変わらない**＝
     //     ここを InstanceMap にしても呼び出し側の挙動は変わらず、内部の付与収集だけが直る。
     const augMap = new InstanceMap<import('../../../types/effects').CardEffect[]>(baseEffectsMap);
+    // ⚠付与の収集（下）より**先に**外す＝止まった【常】が配る付与（レイヤー・アクセ・ソウル）も一緒に止まる。
+    for (const inst of innocenceNegated) {
+      augMap.set(inst, (augMap.get(inst) ?? []).filter(e => e.effectType !== 'CONTINUOUS'));
+    }
 
     // COPY_LRIG_NAME_ABILITY 【常】能力コピー：ルリグトラッシュの該当ルリグの CONTINUOUS 効果を
     // センタールリグ（instanceId）に注入する。これにより各 CONTINUOUS 収集関数が自動的に拾う。
@@ -194,12 +202,12 @@ export function buildAugmentedEffectsMap(p: {
     // card_identity_overrides: ZERO化されたシグニの効果を差し替えカードの効果に設定（通常は空）
     for (const [instanceId, overrideNum] of [...Object.entries(myOverrides), ...Object.entries(opOverrides)]) {
       const overrideEffects = baseEffectsMap.get(overrideNum) ?? [];
-      augMap.set(instanceId, overrideEffects);
+      augMap.set(instanceId, innocenceNegated.includes(instanceId) ? overrideEffects.filter(e => e.effectType !== 'CONTINUOUS') : overrideEffects);
     }
 
     // granted_effects の適用
     for (const [instanceId, granted] of [...Object.entries(myGranted), ...Object.entries(opGranted)]) {
-      const base = augMap.get(getCardNum(instanceId)) ?? [];
+      const base = innocenceNegated.includes(instanceId) ? (augMap.get(instanceId) ?? []) : (augMap.get(getCardNum(instanceId)) ?? []);
       augMap.set(instanceId, [...base, ...granted]);
     }
 

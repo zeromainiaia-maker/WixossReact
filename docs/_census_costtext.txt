@@ -7,20 +7,21 @@
 | 当たり | payload無 | 場所 | 関数 | 規則 |
 |---:|---:|---|---|---|
 
-## B GATE  5規則 / 当たり 4613カード
+## B GATE  6規則 / 当たり 4625カード
 
 | 当たり | payload無 | 場所 | 関数 | 規則 |
 |---:|---:|---|---|---|
-| 4605 | 4574 | battle/growLogic.ts:380 | listGrowCandidates | `/かつ\|と/` |
+| 4605 | 4574 | battle/growLogic.ts:385 | listGrowCandidates | `/かつ\|と/` |
+| 75 | 74 | battle/growLogic.ts:383 | listGrowCandidates | `/カード名に《([^》]+)》を含む/` |
 | 28 | 28 | battle/costs.ts:1432 | isMultiEna | `'：【マルチエナ】'` |
 | 26 | 26 | battle/lrigActivateGate.ts:195 | canActivateLrigEffect | `'【歌のカケラ】'` |
 | 11 | 11 | battle/pieceCutin.ts:22 | isTeamConditionPiece | `'【使用条件】【チーム】'` |
-| 4 | 4 | battle/growLogic.ts:348 | listGrowCandidates | `/このルリグは(.+)のルリグにしかグロウできない/` |
+| 5 | 5 | battle/growLogic.ts:348 | listGrowCandidates | `/このルリグは(.+?)の?ルリグにしかグロウできない/` |
 
 ## C OTHER  3規則 / 当たり 14カード
 
 | 当たり | payload無 | 場所 | 関数 | 規則 |
 |---:|---:|---|---|---|
-| 12 | 12 | battle/controller/resolveSigniBattle.ts:1319 | resolvePendingSigniBattleFor | `'アタックできる'` |
+| 12 | 12 | battle/controller/resolveSigniBattle.ts:1325 | resolvePendingSigniBattleFor | `'アタックできる'` |
 | 1 | 1 | battle/controller/battleMaterials.ts:154 | buildAugmentedEffectsMap | `/そのルリグの【常】能力を得る/` |
-| 1 | 1 | battle/controller/resolveSigniBattle.ts:1319 | resolvePendingSigniBattleFor | `'シグニゾーンにもアタックする'` |
+| 1 | 1 | battle/controller/resolveSigniBattle.ts:1325 | resolvePendingSigniBattleFor | `'シグニゾーンにもアタックする'` |

@@ -24,6 +24,7 @@ import { pairedFaceBlocksSummon } from './resonaZone';
 import { resonatorCopyFlags, resonatorPairCandidates, isResonatorPair } from './resonator';
 import { applyDeployCountLimit } from '../screens/battle/deployCountLimit';
 import { acceCardsAt, cloneAcceSlots, countAcce, findAcceZone } from '../utils/acce';
+import { applyInnocence } from './innocence';
 
 export function execStubPart3(
   stub: StubAction,
@@ -554,9 +555,22 @@ export function execStubPart3(
     return done(addLog({ ...ctx, ownerState: newOwnerLBD },
       onceOnlyLBD ? 'このターン次のライフバーストは2回発動する' : 'このターンすべてのライフバーストは2回発動する'));
   }
-  // TRIGGER_LIFE_BURST: lastProcessedCards[0] のLBを発動（field.checkにセット）
-  // 表示: この方法で処理したカードの【ライフバースト】を発動する
+  // TRIGGER_LIFE_BURST: 見た／公開したカードをチェックゾーンに置き、そのライフバーストを発動する。
+  // 🆕§5.3 `O-570`（2026-12-03）＝①見たカードが2枚以上なら1枚を選ばせる（`WXEX1-11-E2`「２枚見る。その中から１枚を〜」）
+  //   ②`check_by_effect` に印を付ける＝ライフバーストの処理側（`performLifeBurstResponse`）が**クラッシュとして扱わない**
+  //   （クラッシュ時の【自】・置換を動かさない／行き先は自分の札ならエナ、相手の札なら持ち主のトラッシュ＝`checkByEffect.ts`）。
+  // 表示: この方法で処理したカードをチェックゾーンに置き、その【ライフバースト】を発動する
   if (stub.id === 'TRIGGER_LIFE_BURST') {
+    const seenTLB = (ctx.lastProcessedCards ?? []).filter(n => !!ctx.cardMap.get(n)?.BurstText);
+    if (stub.value !== 'picked' && seenTLB.length > 1) {
+      const fromOppLifeTLB = seenTLB.every(n => ctx.otherState.life_cloth.includes(n));
+      return needsInteraction(addLog(ctx, 'チェックゾーンに置くカードを１枚選択'), {
+        type: 'SELECT_TARGET', candidates: seenTLB, count: 1, optional: false,
+        targetScope: fromOppLifeTLB ? 'opp_life' : 'self_hand',
+        thenAction: { type: 'STUB', id: 'RULE_REMINDER_TEXT' } as EffectAction,
+        continuation: { type: 'STUB', id: 'TRIGGER_LIFE_BURST', value: 'picked' } as EffectAction,
+      });
+    }
     const cardTLB = ctx.lastProcessedCards?.[0] ?? ctx.sourceCardNum;
     if (!cardTLB) return done(addLog(ctx, 'TRIGGER_LIFE_BURST: カードなし'));
     const dataTLB = ctx.cardMap.get(cardTLB);
@@ -564,9 +578,11 @@ export function execStubPart3(
     // 🔴R6-1 I1（2026-09-16）＝**元の領域から抜いてから**チェックゾーンへ置く。旧実装は `check` に書くだけで、
     //   デッキ（`WX13-032-E2`／`WXEX2-13-E1`）や対戦相手のライフクロス（`WXEX1-11-E2`）にも同じカードが残っていた（複製）。
     const withoutTLB = (arr: string[]) => arr.filter(n => n !== cardTLB);
+    const oppCardTLB = ctx.otherState.life_cloth.includes(cardTLB) || ctx.otherState.deck.includes(cardTLB);
     const newOwnerTLB: PlayerState = {
       ...ctx.ownerState, deck: withoutTLB(ctx.ownerState.deck), life_cloth: withoutTLB(ctx.ownerState.life_cloth),
       field: { ...ctx.ownerState.field, check: cardTLB },
+      check_by_effect: { cardNum: cardTLB, cardOwner: oppCardTLB ? 'opponent' : 'self' },
     };
     const newOtherTLB: PlayerState = { ...ctx.otherState, deck: withoutTLB(ctx.otherState.deck), life_cloth: withoutTLB(ctx.otherState.life_cloth) };
     return done(addLog({ ...ctx, ownerState: newOwnerTLB, otherState: newOtherTLB },
@@ -1225,12 +1241,15 @@ export function execStubPart3(
     return done(addLog(ctxNCA,
       `前のターンに発動されたコイン技${negatedNCA}件を無効にした（取り消した宣言${removedNCA}件）`));
   }
-  // NEGATE_ALL_OPP_EFFECTS: 相手のCONTINUOUS効果を全て無効化（all_cont_effects_negatedフラグ）
-  // 表示: このターン、対戦相手のすべての【常】能力は発動しない
+  // 🆕§5.3 `O-572`（2026-12-03・公式 FAQ どおり）＝イノセンス「ターン終了時まで、現在影響している対戦相手のすべての効果は何もしない」。
+  //   🔴旧実装は相手の【常】を**全部**（後から場に出たカードも含めて）パワー計算と変異計算でだけ止めていた＝
+  //     キーワード・耐性・コスト・制限の【常】は効いたまま、相手の効果が残した付与・パワー修正・遅延トリガーもそのまま。
+  //   ⇒ 本体は `engine/innocence.ts`（使った時点の公開領域の【常】を止める／相手の効果が残したものを外す）。
+  // 表示: ターン終了時まで、現在影響している対戦相手のすべての効果は何もしない
   if (stub.id === 'NEGATE_ALL_OPP_EFFECTS') {
-    const newOtherNAOE: PlayerState = { ...ctx.otherState, all_cont_effects_negated: true };
-    return done(addLog({ ...ctx, otherState: newOtherNAOE },
-      '相手のCONTINUOUS効果を全て無効化（このターン）'));
+    const inn = applyInnocence(ctx.ownerState, ctx.otherState);
+    return done(addLog({ ...ctx, ownerState: inn.owner, otherState: inn.opp },
+      'ターン終了時まで、現在影響している対戦相手のすべての効果は何もしない'));
   }
   // 🗑**`STUB{EFFECT_LIMIT}` は撤去した**（§5.3 `O-60` 第52バッチ・2026-09-03）＝
   //   「この効果はN枚までしか適用されない」は parser が**直前の枚数比例パワー修正へ畳む**ようになった
@@ -2097,16 +2116,13 @@ export function execStubPart3(
     return done(addLog({ ...ctx, otherState: newOtherHLB },
       `【ハスターリク】：${ctx.cardMap.get(topHLB)?.CardName ?? topHLB}${logHLB}`));
   }
-  // ACTIVATE_EICHI_ABILITY: コイン能力でこのシグニの【出】効果を再発動
+  // 🆕§5.3 `O-568`（2026-12-03）＝`WXEX1-18-E3`「このターンのアタックフェイズの間、あなたの【英知】能力は有効になる」。
+  //   🔴旧実装は**効果元（ルリグ）の【出】を再実行**していた（2枚公開して＜英知＞を手札へ）＝原文と無関係の効果。
+  //   ⇒ フラグを立て、`checkActiveCondition` の `EICHI_LEVEL_SUM` がアタックフェイズの間だけ成立させる。
+  // 表示: このターンのアタックフェイズの間、あなたの【英知】能力は有効になる
   if (stub.id === 'ACTIVATE_EICHI_ABILITY') {
-    const srcAEA = ctx.sourceCardNum ? ctx.cardMap.get(getCardNum(ctx.sourceCardNum)) : undefined;
-    if (!srcAEA) return done(addLog(ctx, 'エイチ能力発動：ソースカードなし'));
-    const eichiEffs = parseCardEffects(srcAEA);
-    const onPlayAEA = eichiEffs.find(e => e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY'));
-    if (onPlayAEA) {
-      return exec(onPlayAEA.action, addLog(ctx, `エイチ能力発動：${srcAEA.CardName}の【出】効果を再発動`));
-    }
-    return done(addLog(ctx, `エイチ能力発動（${srcAEA.CardName}）：ON_PLAYなし`));
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, eichi_enabled_attack_phase_this_turn: true } },
+      'このターンのアタックフェイズの間、あなたの【英知】能力は有効になる'));
   }
   // CHANGE_EICHI_SIGNI_BASE_LEVEL: 英知シグニを選択→基本レベルを1～3に変更（ターン終了まで）
   if (stub.id === 'CHANGE_EICHI_SIGNI_BASE_LEVEL') {
@@ -4365,9 +4381,24 @@ export function execStubPart3(
     return done(addLog({ ...ctx, otherState: newOtherINA }, `${ctx.cardMap.get(cnINA)?.CardName ?? cnINA}の能力を無効化`));
   }
   // === バッチ11: デッキ/エナ/ドロー系 ===
-  // RESONANCE_COST_CARDS_TO_ENERGY: レゾナコストカードをエナゾーンへ
+  // 🆕§5.3 `O-574`（2026-12-03）＝`WXEX1-16-E1`「トラッシュからそのレゾナの出現条件のためにトラッシュに置いたカードを２枚まで
+  //   対象とし、それらをエナゾーンに置く」。🔴旧実装は `lastProcessedCards` を読んでおり、【自】（レゾナが場に出たとき）の
+  //   解決時には空＝**恒久 no-op** だった。⇒ 支払いの唯一の funnel が刻む `last_appearance_cost_cards` のうち、
+  //   まだトラッシュにあるものを2枚まで運ぶ。3枚以上あるときは選ばせる（`COPY_SIGNI` と同じ `SELECT_TARGET`→継続の形）。
+  // 表示: そのレゾナの出現条件のためにトラッシュに置いたカードを２枚までエナゾーンに置く
   if (stub.id === 'RESONANCE_COST_CARDS_TO_ENERGY') {
-    const cardsRCCTE = ctx.lastProcessedCards ?? [];
+    const trashRCCTE = ctx.ownerState.trash;
+    const candRCCTE = (ctx.ownerState.last_appearance_cost_cards ?? []).filter(c => trashRCCTE.includes(c));
+    if (stub.value !== 'picked' && candRCCTE.length > 2) {
+      return needsInteraction(addLog(ctx, 'エナゾーンに置くカードを２枚まで選択（出現条件でトラッシュに置いたカード）'), {
+        type: 'SELECT_TARGET', candidates: candRCCTE, count: 2, optional: true, targetScope: 'self_trash',
+        thenAction: { type: 'STUB', id: 'RULE_REMINDER_TEXT' } as EffectAction,
+        continuation: { type: 'STUB', id: 'RESONANCE_COST_CARDS_TO_ENERGY', value: 'picked' } as EffectAction,
+      });
+    }
+    const cardsRCCTE = stub.value === 'picked'
+      ? (ctx.lastProcessedCards ?? []).filter(c => candRCCTE.includes(c)).slice(0, 2)
+      : candRCCTE;
     if (cardsRCCTE.length === 0) return done(addLog(ctx, 'レゾナコストカードなし'));
     const newSRCCTE: PlayerState = {
       ...ctx.ownerState,

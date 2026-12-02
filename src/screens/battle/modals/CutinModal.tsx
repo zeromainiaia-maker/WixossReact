@@ -9,7 +9,7 @@ import type { CardData } from '../../../types';
 import type { BattleModalCtx, CutinCandidate, EffectCutinCandidate } from './types';
 import { payUnderSelfTrash, underSelfCostCandidates } from '../underAnySigniCost';
 import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
-import { collectIncreaseActCost } from '../../../engine/effectEngine';
+import { collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/effectEngine';
 
 // ベット宣言（タスク12(lxxxiv)）＝カットイン窓でもアーツ経路（ArtsModal）と同じベット枝を出す。
 // 対象は lrig_deck 由来＝アーツ本体のみ（場のルリグ/シグニの【起】は原文にベットを持たない）。
@@ -74,7 +74,9 @@ export function CutinModal(p: CutinModalProps) {
   //   `lrig_deck`（アーツ本体）／`hand`（手札から捨てて使う【起】）は対象外。
   const actCostExtraOf = (source: string): number =>
     (source === 'lrig_field' || source === 'signi_field')
-      ? collectIncreaseActCost(op, isMyTurn, effectsMap) : 0;
+      ? collectIncreaseActCost(op, isMyTurn, effectsMap)
+        // 🆕§5.3 `O-573`＝ルリグの【起】だけに掛かる増加（`PR-046-E1`）。
+        + (source === 'lrig_field' ? lrigActCostIncreaseOf(activeCostMods.forMy) : 0) : 0;
   const withActCostExtra = (costStr: string, source: string): string => {
     const n = actCostExtraOf(source);
     return n > 0 ? `${costStr}《無》×${n}` : costStr;

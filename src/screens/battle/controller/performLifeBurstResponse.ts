@@ -10,6 +10,7 @@ import { type PlayerStateKey, reduceBattle } from '../controller/battleControlle
 import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
 import { battleOppLifeCrashSourceMatches } from '../lifeCrashTriggers';
 import { consumeDamagedJust, consumeLifeBurstDouble } from '../turnScopedState';
+import { effectCheckDestination } from '../checkByEffect';
 import type { PerformCtx } from './performCtx';
 
 /**
@@ -82,12 +83,18 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     // 🆕自分のクラッシュ置換（2026-08-31 続き749・`WD06-009-E2` / `WX20-043-E1`）＝
     //   「チェックゾーンに置かれたカードがエナゾーンに置かれる場合、代わりにトラッシュへ置き
     //   デッキの一番上をライフクロスに加える」。**回数制**なので1クラッシュにつき1消費する。
-    const selfCrashRefill = (my.self_crash_to_trash_and_refill ?? 0) > 0;
-    const crashToTrash = op.crash_to_trash_instead === true || selfCrashRefill;
+    // 🆕§5.3 `O-570`（2026-12-03）＝**効果でチェックゾーンに置いたカード**（`TRIGGER_LIFE_BURST` が印を付ける）は
+    //   ライフクラッシュではない＝クラッシュ時の【自】・クラッシュ先の置換・カウンタークラッシュを動かさず、
+    //   行き先は `checkByEffect.ts`（自分の札＝エナ／相手の札＝持ち主のトラッシュ）。「ライフバーストが発動したとき」は動かす。
+    const effectCheckDest = (!targetCardNum || targetCardNum === my.field.check) ? effectCheckDestination(my, cardNum) : null;
+    const byEffect = effectCheckDest !== null;
+    const selfCrashRefill = !byEffect && (my.self_crash_to_trash_and_refill ?? 0) > 0;
+    const crashToTrash = !byEffect && (op.crash_to_trash_instead === true || selfCrashRefill);
     // ON_LIFE_CRASHED: 自フィールドシグニの「ライフクロスがクラッシュされたとき」トリガーを収集
     // （アタック・効果問わず全クラッシュ経路がチェックゾーン経由でここに集約される）
     const { entries: crashTriggers, usedOncePerTurnIds: crashTriggerUsedIds } =
-      pureCollectSelfEventTriggers(ctx.trigCtx(), 'ON_LIFE_CRASHED', my, op, 'ライフクラッシュ時', ownerId);
+      byEffect ? { entries: [] as StackEntry[], usedOncePerTurnIds: [] as string[] }
+        : pureCollectSelfEventTriggers(ctx.trigCtx(), 'ON_LIFE_CRASHED', my, op, 'ライフクラッシュ時', ownerId);
     // ON_OPP_LIFE_CRASHED: クラッシュした側（op＝ターンプレイヤー）のフィールドの
     // 「対戦相手のライフクロスがクラッシュされたとき」トリガーを収集する。
     // ダブルクラッシュ判定（同時N枚以上）は OPP_LIFE_CRASH_EVENT_GTE 条件で評価。
@@ -121,7 +128,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       op.field.key_piece,
       ...(op.field.key_piece_extra ?? []),
     ].filter((n): n is string => !!n);
-    for (const topNum of oppCrashSources) {
+    for (const topNum of byEffect ? [] : oppCrashSources) {
       for (const eff of liveEffectsOf(ctx.effectsMap, topNum, op)) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_OPP_LIFE_CRASHED')) continue;
         if (!battleOppLifeCrashSourceMatches(eff, topNum, crashSourceCardNum, ctx.cardMap, op)) continue;
@@ -150,7 +157,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
         });
       }
     }
-    for (const eff of op.game_granted_auto_effects ?? []) {
+    for (const eff of byEffect ? [] : (op.game_granted_auto_effects ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_OPP_LIFE_CRASHED')) continue;
       if (!crashCauseMatches(eff, crashCause)) continue;   // §5.3 O-120（付与された能力にも同じ条件が乗りうる）
       if (eff.condition?.type === 'OPP_LIFE_CRASH_EVENT_GTE' && oppCrashEventSize < eff.condition.value) continue;
@@ -172,7 +179,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     // INSTALL_DELAYED_TRIGGER（B3）: op（クラッシュした側＝ターンプレイヤー）に設置された
     // 「このターン、…がクラッシュしたとき、…」遅延トリガーを収集する。crasherFilter があれば
     // 実際のクラッシュ源で判定する。旧状態など発生源不明時だけ従来の場走査へfallbackする。
-    for (const dt of op.delayed_triggers ?? []) {
+    for (const dt of byEffect ? [] : (op.delayed_triggers ?? [])) {
       if (dt.trigger?.timing !== 'ON_OPP_LIFE_CRASHED') continue;
       if (dt.trigger.crasherFilter) {
         const ok = crashSourceCardNum
@@ -200,7 +207,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     //   🔴上の `ON_OPP_LIFE_CRASHED` は**効果によるクラッシュでも発火する**ので流用できない。
     //   発生印（`my.damaged_just`）はアタックの2経路（`crashOneLife`／ルリグアタック）だけが立てる。
     //   反応するのは**与えた側**＝`op`（クラッシュされた `my` の対戦相手）。⚠読んだら必ず消す（下の `baseState`）。
-    const damagedJust = my.damaged_just === true;
+    const damagedJust = !byEffect && my.damaged_just === true;
     let opDamagedUsedIds: string[] = [];
     if (damagedJust) {
       const dmg = collectPlayerDamagedTriggers(ctx.trigCtx(), crasherId, op, my.crash_source_card_num);
@@ -216,11 +223,11 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     //   **このアタックで割れたカードを最後の1枚まで処理し終えた時点**で落とす
     //   （`clearEndOfAttackEffects` はこの関数より前に走るので、あちらでは落とせない）。
     //   ⚠**ダブルクラッシュで2枚割れた回**は1枚目でここに来るので、`remainingPending` を必ず見る。
-    const clearAttackCrashEOA = op.crash_to_trash_ends_this_attack === true && remainingPending.length === 0;
+    const clearAttackCrashEOA = !byEffect && op.crash_to_trash_ends_this_attack === true && remainingPending.length === 0;
     // 🆕§5.3 `O-522`（2026-09-16）＝**「次にクラッシュされる1枚」だけの置換**（`WX25-P3-032-E2`）。
     //   ⚠**`clearAttackCrashEOA` とは落とす時点が違う**＝あちらは「そのアタックで割れた最後の1枚まで」
     //     なので `remainingPending.length === 0` を待つが、こちらは**1枚目を解決した時点で落とす**。
-    const clearCrashNextOnly = op.crash_to_trash_next_crash_only === true;
+    const clearCrashNextOnly = !byEffect && op.crash_to_trash_next_crash_only === true;
     const opStateForUsed: PlayerState | null = oppUsedIds.length > 0 || oppGameUsedIds.length > 0 || opDamagedUsedIds.length > 0
       || oppBurstActivated.usedLimitIds.length > 0
       || clearAttackCrashEOA || clearCrashNextOnly
@@ -236,6 +243,10 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
             : {}),
         }
       : null;
+    // 🆕§5.3 `O-570`＝相手の札を効果でチェックゾーンに置いた回は、持ち主（相手）のトラッシュへ。
+    const opStateOut: PlayerState | null = effectCheckDest === 'owner_trash'
+      ? { ...(opStateForUsed ?? op), trash: [...(opStateForUsed ?? op).trash, cardNum] }
+      : opStateForUsed;
     // SET_NEXT_LIFE_CRASH_COUNTER: 自分（my=クラッシュされた側）に設定されたカウンタークラッシュを消費し、
     // 対戦相手（op）のライフクロスを perTrigger 枚クラッシュし返すトリガーを積む（WX25-P1-004 / WXDi-P12-030）。
     const counterCrashTriggers: StackEntry[] = [];
@@ -246,7 +257,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     const crasherType: 'lrig' | 'signi' | undefined = crashSourceCardNum
       ? (ctx.cardMap.get(getCardNum(crashSourceCardNum))?.Type === 'ルリグ' ? 'lrig' : 'signi')
       : undefined;
-    const counterHits = (my.life_crash_counters ?? [])
+    const counterHits = (byEffect ? [] : (my.life_crash_counters ?? []))
       .map((c, i) => ({ c, i }))
       .filter(({ c }) => c.remaining > 0 && (!c.sourceType || c.sourceType === crasherType));
     const myCounterAfterList = (my.life_crash_counters ?? [])
@@ -279,9 +290,10 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       self_crash_to_trash_and_refill: selfCrashRefill
         ? Math.max(0, (my.self_crash_to_trash_and_refill ?? 0) - 1) || undefined
         : my.self_crash_to_trash_and_refill,
-      energy: crashToTrash ? my.energy : [...my.energy, cardNum],
+      energy: crashToTrash || effectCheckDest === 'owner_trash' ? my.energy : [...my.energy, cardNum],
       trash: crashToTrash ? [...my.trash, cardNum] : my.trash,
       field: { ...my.field, check: null },
+      check_by_effect: undefined,
       pending_crashed_cards: remainingPending,
       pending_crash_source_card_nums: remainingCrashSources,
       crash_source_card_num: undefined,
@@ -299,7 +311,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       //   ⚠**バーストの有無で分岐しない**＝原文は「次にクラッシュされる**カード**」を指名しており、
       //     そのカードがバーストを持たなくても指名は使われる。
       // 🆕§5.3 `O-555`(j)＝クラッシュ元を限る印（`suppress_life_burst_once_source`）があれば、一致したときだけ消費する。
-      ...(my.suppress_life_burst === 'once'
+      ...(!byEffect && my.suppress_life_burst === 'once'
         && (!my.suppress_life_burst_once_source || my.crash_source_card_num === my.suppress_life_burst_once_source)
         ? { suppress_life_burst: undefined, suppress_life_burst_once_source: undefined }
         : { suppress_life_burst: my.suppress_life_burst }),
@@ -312,7 +324,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       const existingStackCrash = ctx.bs.effect_stack ?? null;
       await ctx.io.commit(reduceBattle(ctx.bs, {
         type: 'WRITE_STATE', myKey: stateKey, myState: baseState, clearPending: true,
-        opp: opStateForUsed ? { key: opKey, state: opStateForUsed } : undefined,
+        opp: opStateOut ? { key: opKey, state: opStateOut } : undefined,
         effectStack: combinedTriggers.length > 0
           ? (existingStackCrash ? pushToStack(existingStackCrash, combinedTriggers) : initStack(ctx.bs.active_user_id ?? ownerId, combinedTriggers))
           : undefined,
@@ -354,7 +366,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       ? [grantedBurstEntry(ctx)(cardNum, ownerId, allZoneBurstGrant)] : [];
     const allBurstExtras = [...crashTriggers, ...oppCrashTriggers, ...counterCrashTriggers, ...lrigTrashBurstEntries, ...grantedBurstExtras];
     const burstExtraState: { key: PlayerStateKey; state: PlayerState } | undefined =
-      opStateForUsed ? { key: opKey, state: opStateForUsed } : undefined;
+      opStateOut ? { key: opKey, state: opStateOut } : undefined;
     const fired = await queueCardEffectsImpl(cardNum, ['LIFE_BURST'], ['ON_LIFE_BURST'], baseStateForBurst, op, burstExtraState, doubleBurst ? 2 : 1, allBurstExtras, { id: ownerId, key: p.ownerKey }, ctx);
     if (!fired) {
       const stateKey = p.ownerKey;
