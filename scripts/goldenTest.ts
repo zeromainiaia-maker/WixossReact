@@ -89355,7 +89355,7 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   ok(classOpts.has('精武：ウェポン') && classOpts.has('世怜音女学院'), '代表のクラスが選択肢に無い');
   // 画面＝分けた値で照合する（完全一致のままだと「シグニ」を選んでもクラフトのシグニが出ない）
   const editor = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8');   // 🆕2026-11-30＝検索・絞り込みは共有部品（デッキ編成と「カード一覧」）
-  ok(/splitCardTypes\(c\.Type\)\.includes\(filterType\)/.test(editor) && /matchesSigniClassFilter\(c, filterClass, knownClasses\)/.test(editor)
+  ok(/splitCardTypes\(c\.Type\)\.some\(t => filterTypes\.has\(t\)\)/.test(editor) && /matchesSigniClassFilter\(c, filterClass, knownClasses\)/.test(editor)
     && /matchesLrigTypeFilter\(c, filterLrigType, knownClasses\)/.test(editor),
     '🔴絞り込みが分けた値で照合していない');
   // 🆕2026-12-02＝ルリグタイプと種族を分ける（カードのタイプで分ける）

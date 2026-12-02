@@ -121,7 +121,8 @@ export function CardSearchPanel({
   const [effectSearch, setEffectSearch] = useState('');
   // 🆕2026-10-01（ユーザー要望）＝絞り込み条件のエリアを折り畳める（画面が狭いときにカード一覧を広く使う）。
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
-  const [filterType, setFilterType] = useState('');
+  // 🆕2026-12-02（ユーザー要望）＝タイプも複数選べるボタン（OR＝どれかのタイプ）。
+  const [filterTypes, setFilterTypes] = useState<ReadonlySet<string>>(new Set());
   // 🆕2026-12-02（ユーザー要望）＝色は複数選べるボタン（OR＝選んだ色のどれかを含むカード。多色カードは含む色のどれかが選ばれていれば出る）。
   const [filterColors, setFilterColors] = useState<ReadonlySet<string>>(new Set());
   // 🆕2026-12-02（ユーザー要望）＝レベルも複数選べるボタン（OR）。
@@ -168,7 +169,7 @@ export function CardSearchPanel({
   const filteredCards = useMemo(() => listCards.filter(c => {
     if (!cardMatchesSearch(c, search, variantNumIndex)) return false;
     if (!cardMatchesEffectSearch(c, effectSearch)) return false;
-    if (filterType && !splitCardTypes(c.Type).includes(filterType)) return false;
+    if (filterTypes.size && !splitCardTypes(c.Type).some(t => filterTypes.has(t))) return false;
     if (filterColors.size && ![...(c.Color ?? '')].some(ch => filterColors.has(ch))) return false;
     if (filterLevels.size && !filterLevels.has(c.Level)) return false;
     if (filterBurst.size && !filterBurst.has(c.LifeBurst === '1' ? 'yes' : 'no')) return false;
@@ -179,12 +180,12 @@ export function CardSearchPanel({
     if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;
     if (!matchesFavoriteFilter(favorites, c.CardNum, filterFavs)) return false;
     return true;
-  }), [listCards, search, effectSearch, variantNumIndex, filterType, filterColors, filterLevels, filterBurst, filterRestriction, filterLrigType, filterClass, filterFormat, knownClasses, favorites, filterFavs]);
+  }), [listCards, search, effectSearch, variantNumIndex, filterTypes, filterColors, filterLevels, filterBurst, filterRestriction, filterLrigType, filterClass, filterFormat, knownClasses, favorites, filterFavs]);
 
   // 🆕2026-10-01（ユーザー要望）＝検索結果を 200 件ずつページ送り（旧＝先頭200件だけ表示）。
   //   🔑**条件を変えたら1ページ目へ戻す**＝ページ番号は「どの条件の組で付けたか」のキーと一緒に持ち、キーが変われば 0 とみなす。
   const SEARCH_PAGE_SIZE = 200;
-  const filterKey = [search, effectSearch, filterType, [...filterColors].sort().join(','), [...filterLevels].sort().join(','), [...filterBurst].sort().join(','), [...filterRestriction].sort().join(','), filterLrigType, filterClass, filterFormat, [...filterFavs].sort().join(',')].join('\u0001');
+  const filterKey = [search, effectSearch, [...filterTypes].sort().join(','), [...filterColors].sort().join(','), [...filterLevels].sort().join(','), [...filterBurst].sort().join(','), [...filterRestriction].sort().join(','), filterLrigType, filterClass, filterFormat, [...filterFavs].sort().join(',')].join('\u0001');
   const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: '', page: 0 });
   const pageInfo = searchPage(filteredCards.length, pageState.key === filterKey ? pageState.page : 0, SEARCH_PAGE_SIZE);
   const searchListRef = useRef<HTMLDivElement>(null);
@@ -194,12 +195,12 @@ export function CardSearchPanel({
   };
   // 🆕絞込リセット＝検索語・タイプ・色・レベル・クラス・フォーマット・★♡・ページを初期値へ。
   const resetSearchFilters = () => {
-    setSearch(''); setEffectSearch(''); setFilterType(''); setFilterColors(new Set()); setFilterLevels(new Set()); setFilterLrigType(''); setFilterClass(''); setFilterFormat('');
+    setSearch(''); setEffectSearch(''); setFilterTypes(new Set()); setFilterColors(new Set()); setFilterLevels(new Set()); setFilterLrigType(''); setFilterClass(''); setFilterFormat('');
     setFilterFavs(new Set()); setFilterBurst(new Set()); setFilterRestriction(new Set());
     setPageState({ key: '', page: 0 });
     if (searchListRef.current) searchListRef.current.scrollTop = 0;
   };
-  const filtersActive = !!(search || effectSearch || filterType || filterColors.size || filterLevels.size || filterBurst.size || filterRestriction.size || filterLrigType || filterClass || filterFormat || filterFavs.size);
+  const filtersActive = !!(search || effectSearch || filterTypes.size || filterColors.size || filterLevels.size || filterBurst.size || filterRestriction.size || filterLrigType || filterClass || filterFormat || filterFavs.size);
   const toggleIn = (value: string) => (prev: ReadonlySet<string>) => {
     const next = new Set(prev);
     if (next.has(value)) next.delete(value); else next.add(value);
@@ -207,6 +208,7 @@ export function CardSearchPanel({
   };
   const toggleColorFilter = (color: string) => setFilterColors(toggleIn(color));
   const toggleLevelFilter = (level: string) => setFilterLevels(toggleIn(level));
+  const toggleTypeFilter = (type: string) => setFilterTypes(toggleIn(type));
   const toggleBurstFilter = (v: 'yes' | 'no') => setFilterBurst(prev => toggleIn(v)(prev) as ReadonlySet<'yes' | 'no'>);
   const toggleRestrictionFilter = (v: 'yes' | 'no') => setFilterRestriction(prev => toggleIn(v)(prev) as ReadonlySet<'yes' | 'no'>);
   const toggleFavFilter = (m: FavoriteMark) => setFilterFavs(prev => {
@@ -228,10 +230,17 @@ export function CardSearchPanel({
       <div style={{ position: 'relative', padding: '10px 12px 32px', borderBottom: '1px solid #c8bce8', display: 'flex', gap: '8px', flexWrap: 'wrap', flexShrink: 0, backgroundColor: '#ede8f5' }}>
         <input data-testid="search-name" placeholder="カード名・番号で検索" value={search} onChange={e => setSearch(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px' }} />
         <input data-testid="search-effect" placeholder="カード効果で検索（空白で複数語）" value={effectSearch} onChange={e => setEffectSearch(e.target.value)} style={{ ...inputStyle, flex: 1, minWidth: '150px' }} />
-        <select data-testid="search-type" value={filterType} onChange={e => setFilterType(e.target.value)} style={selectStyle}>
-          <option value="">タイプ：すべて</option>
-          {types.map(t => <option key={t} value={t}>{t}</option>)}
-        </select>
+        <div role="group" aria-label="タイプで絞る（複数選択＝どれかのタイプ）" style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
+          {types.map(t => {
+            const on = filterTypes.has(t);
+            return (
+              <button key={t} data-testid={`search-type-${t}`} aria-pressed={on} onClick={() => toggleTypeFilter(t)}
+                title={on ? `${t}の絞り込みを外す` : `${t}を表示（複数選ぶとどれかのタイプ）`} style={levelFilterBtnStyle(on)}>
+                {t}
+              </button>
+            );
+          })}
+        </div>
         <div role="group" aria-label="色で絞る（複数選択＝どれかの色）" style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
           {colors.map(c => {
             const on = filterColors.has(c);
