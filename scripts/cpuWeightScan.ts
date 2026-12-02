@@ -76,6 +76,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'searchDepth', base: 4, values: [2, 6] },
   { key: 'actionBias', base: 0, values: [1500] },
   { key: 'searchAttacks', base: 0, values: [1] },
+  { key: 'attackOrderV2', base: 1, values: [0] },
   // 🔴**`searchAttacks` を一緒に立てる**＝立てないとアタック探索が走らず、期待損を計算する場所が無い（`S-17` 第3段）。
   { key: 'lifeBurstCost', base: 0, values: [2500], with: 'searchAttacks=1' },
   { key: 'guardDeckCount', base: 0, values: [8], with: 'searchAttacks=1' },

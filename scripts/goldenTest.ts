@@ -43560,26 +43560,43 @@ test('§8 O-1(g): CPU 召喚は「残りゾーンを埋められる範囲でい�
     '2体目が入らない盤面では「入る中で最強」を出す');
 });
 
-test('§8 O-1(g): CPU アタックは ライフに通る→勝てるバトル→それ以外 の順（公式ルール＝同値は勝ち・格下でも自分は落ちない）', () => {
+test('§8 O-1(g): CPU アタックは 勝てるバトル→【自】のある空振り→ライフを割る の順・何も起きないアタックは撃たない（公式ルール＝同値は勝ち）', () => {
   // 🔑公式ルール（タカラトミー「バトル」）＝パワーが**以上**なら相手をバニッシュ／**未満**なら**両方残る**。
   //   ＝同値はアタック側の勝ち／格下で殴っても損はしない（engine の `myPower >= opPower` と一致）。
-  //   ⚠だから「撃たない」判断は入れない＝順序だけを最適化する（撃たないと【自】アタック時誘発を捨てる）。
+  //   🆕2026-12-02＝ただし【自】も無い空振りはダウンで相手ターンを迎えるだけ＝撃たない（`benefit`）。
   eq(cpuAttackValueOf(10000, null), 'life', '正面が空＝ライフ');
   eq(cpuAttackValueOf(10000, 5000), 'winBattle', '格上＝勝てるバトル');
   eq(cpuAttackValueOf(5000, 5000), 'winBattle', '同値も勝ち（公式ルールの「以上」）');
   eq(cpuAttackValueOf(3000, 5000), 'noEffect', '格下＝両方残る＝何も起こらない');
-  const pick = (attackable: number[], atk: Record<number, number>, face: Record<number, number | null>, forced?: number[]) =>
-    pickCpuAttackZone({ attackable, forced, attackerPower: z => atk[z], facingPower: z => face[z] });
-  // ゾーン0は格上に阻まれる／ゾーン2は正面が空＝**2が先**（旧実装はゾーン昇順で0を選んでいた）。
-  eq(pick([0, 2], { 0: 3000, 2: 5000 }, { 0: 12000, 2: null }), 2, 'ライフに通る方を先に撃つ');
-  // 勝てるバトルとライフが両方あるならライフが先。
-  eq(pick([0, 1], { 0: 12000, 1: 5000 }, { 0: 3000, 1: null }), 1, 'ライフ > 勝てるバトル');
-  // 勝てるバトルと「何も起こらない」ならバトルが先。
-  eq(pick([0, 1], { 0: 3000, 1: 12000 }, { 0: 12000, 1: 8000 }), 1, '勝てるバトル > 何も起こらない');
-  // 全部「何も起こらない」でも**撃つ**（null にしない＝アタック時誘発を捨てない）。
-  eq(pick([0, 1], { 0: 3000, 1: 3000 }, { 0: 12000, 1: 12000 }), 0, '格下しか無くても撃つ（ゾーン昇順）');
+  const pick = (attackable: number[], atk: Record<number, number>, face: Record<number, number | null>, forced?: number[],
+    extra: { benefit?: number[]; opens?: number[]; crashes?: Record<number, number>; oppLife?: number } = {}) =>
+    pickCpuAttackZone({
+      attackable, forced, attackerPower: z => atk[z], facingPower: z => face[z],
+      crashes: z => extra.crashes?.[z] ?? (face[z] === null ? 1 : 0),
+      benefit: z => (extra.benefit ?? []).includes(z),
+      opensLane: z => (extra.opens ?? []).includes(z),
+      oppLife: extra.oppLife ?? 5,
+    });
+  // 🆕2026-12-02（バグ報告 7d1f3f0a）＝**ライフを割るアタックは最後**（先に割るとバーストで未アタックの味方が退かされる）。
+  eq(pick([0, 1], { 0: 12000, 1: 5000 }, { 0: 3000, 1: null }), 0, '勝てるバトル > ライフ（バーストを開くのは最後）');
+  eq(pick([0, 2], { 0: 3000, 2: 5000 }, { 0: 12000, 2: null }), 2, '格上の正面＋【自】なしは撃たない＝ライフだけが残る');
+  eq(pick([0, 2], { 0: 3000, 2: 5000 }, { 0: 12000, 2: null }, undefined, { benefit: [0] }), 0, 'アタック時の【自】があれば何も起きないバトルも先に撃つ');
+  // 相手のライフ0＝割れば勝ち＝最優先。
+  eq(pick([0, 1], { 0: 12000, 1: 5000 }, { 0: 3000, 1: null }, undefined, { oppLife: 0 }), 1, '相手ライフ0ならライフを割るアタックが先');
+  // ライフを割る札どうしはクラッシュ数の多い順。
+  eq(pick([0, 2], { 0: 5000, 2: 5000 }, { 0: null, 2: null }, undefined, { crashes: { 0: 1, 2: 2 } }), 2, 'ダブルクラッシュを先に通す');
+  // アタック時の【自】で除去できる札は、正面を塞がれた味方がいるときだけ先に撃つ。
+  eq(pick([0, 1], { 0: 3000, 1: 5000 }, { 0: 12000, 1: null }, undefined, { benefit: [0, 1], opens: [1] }), 1, '除去の【自】で塞がれた味方の正面を空ける');
+  eq(pick([1, 2], { 1: 5000, 2: 5000 }, { 1: null, 2: null }, undefined, { opens: [1] }), 1, '塞がれた味方がいなければ除去の【自】でも並びはゾーン順');
+  // 「何も起こらない」で【自】も無ければ撃たない（ダウンのまま相手ターンを迎えるだけ・バグ報告 7d1f3f0a）。
+  eq(pick([0, 1], { 0: 3000, 1: 3000 }, { 0: 12000, 1: 12000 }), null, '格下しか無く【自】も無ければ撃たない');
+  eq(pick([0, 1], { 0: 3000, 1: 3000 }, { 0: 12000, 1: 12000 }, undefined, { benefit: [1] }), 1, '【自】のある札だけ撃つ');
   // 強制アタックはルール由来の義務＝価値評価より先。
   eq(pick([0, 1], { 0: 3000, 1: 12000 }, { 0: 12000, 1: null }, [0]), 0, '強制アタックが最優先');
+  // 省略時は v1 互換（【自】ありとみなす＝撃つ）。
+  eq(pickCpuAttackZone({ attackable: [0], attackerPower: () => 3000, facingPower: () => 12000 }), 0, '見立てを渡さない呼び出し（v1）は従来どおり撃つ');
+  eq(pickCpuAttackZone({ attackable: [0, 1], attackerPower: () => 12000, facingPower: z => (z === 0 ? 3000 : null) }), 1, 'v1 はライフに通る札が先');
+  eq(DEFAULT_CPU_POLICY.attackOrderV2, true, '🔴既定のアタック順が v1 に戻っている（バグ報告 7d1f3f0a）');
   // アタックできる札が無ければ null（呼び出し側はアタックステップを終える）。
   eq(pick([], {}, {}), null, '候補が無ければ null');
 });

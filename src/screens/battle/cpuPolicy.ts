@@ -200,6 +200,11 @@ export interface CpuPolicy {
    */
   readonly searchAttacks: boolean;
   /**
+   * 🆕2026-12-02（バグ報告 7d1f3f0a）＝**アタックの順番 v2**（`pickCpuAttackZone`）＝ライフを割るアタックを最後に回し、
+   * 何も起きず【自】も無いアタック（格上の正面へ突っ込むだけ）は撃たない。`false`＝v1（ライフに通る札から・全部撃つ）。
+   */
+  readonly attackOrderV2: boolean;
+  /**
    * 🆕§5.7 `S-17` 第3段＝**ライフクロスを1枚割ったときに【ライフバースト】が解決する損**（パワー換算・**既定 0＝見ない**）。
    *
    * 期待損＝`P(バースト) × この値`。確率は**公開ゾーンだけ**から出す（`cpuAttackRisk.lifeBurstProbability`）＝
@@ -440,6 +445,7 @@ export const DEFAULT_CPU_POLICY: CpuPolicy = {
   actionBias: 0,
   // 🆕§5.7 `S-17` 第2段＝**既定はアタックを探索しない**＝挙動不変。A/B で勝率を見てから上げる。
   searchAttacks: false,
+  attackOrderV2: true,
   // 🆕§5.7 `S-17` 第3段＝**既定 0＝ライフバースト・ガードの期待損を見ない**（＝第2段と同じ楽観的な近似）。
   //   値は A/B で決める（`search-attack-burst` / `search-attack-guard` / `search-attack-risk`）。
   lifeBurstCost: 0,
@@ -620,6 +626,7 @@ export const CPU_POLICIES: Record<string, CpuPolicy> = {
    * 🆕§5.7 `S-17` 第2段＝**メインの探索に加えてアタックの手順も探索する**。
    * 🔑**A/B の相手は `search`**（`default` ではない）＝**アタック探索だけの差**が出る。
    */
+  'attack-order-v1': variant('attack-order-v1', { attackOrderV2: false }),
   'search-attack': variant('search-attack', { searchWidth: 4, searchDepth: 4, searchAttacks: true }),
   /**
    * 🆕§5.7 `S-17` 第3段＝**アタックの期待損を確率で見る**3本。🔑**A/B の相手は `search-attack`**（`default` ではない）
@@ -761,7 +768,7 @@ export function patchCpuPolicy(base: CpuPolicy, spec: string): CpuPolicy {
       || key === 'cutinGainMin' || key === 'betCoinValue' || key === 'removeMoves' || key === 'leaveTriggers' || key === 'targetLookahead' || key === 'defenseArtsLookahead' || key === 'multiChoiceLookahead' || key === 'targetTurnDamage' || key === 'zeroPowerEnergy' || key === 'simProtection' || key === 'deckSamples' || key === 'cheerValue' || key === 'optionalCostLookahead') {
       top[key] = num; continue;
     }
-    if (key === 'searchAttacks') { top[key] = num !== 0; continue; }
+    if (key === 'searchAttacks' || key === 'attackOrderV2') { top[key] = num !== 0; continue; }
     throw new Error(`unknown CPU policy key: ${key}（重み＝${Object.keys(base.boardWeights).join(' / ')}`
       + ` ／ ポリシー＝searchWidth / searchDepth / spellGainMin / keepGuards / searchKeepGuards / actionBias / searchAttacks`
       + ` / lifeBurstCost / guardDeckCount / guardKeepValue / chargeGrowColor / chargeKeepPlayable / chargeFarLevelScale / chargeFieldBlocked / chargeSpellKeep / chargeSkipSlack / choiceLookahead / assistGrowAsArts / onPlayCostPay / knowledgeArtsUse / keyTrashAbility / targetIntentByScope / mulliganLv1Target / cutinGainMin / betCoinValue / removeMoves / leaveTriggers / targetLookahead / defenseArtsLookahead / multiChoiceLookahead / targetTurnDamage / zeroPowerEnergy / simProtection / deckSamples / cheerValue / optionalCostLookahead`

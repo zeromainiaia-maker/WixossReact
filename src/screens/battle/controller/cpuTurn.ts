@@ -61,7 +61,9 @@ import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
 import {resolveSigniZonePlacement, activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
 import {clearAttackFieldTrashCosts} from '../attackFieldTrashCost';
-import {effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
+import {attackTriggerProfile, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
+import {getSigniAttackKeywordState} from '../signiAttackKeywords';
+import {liveEffectsOf as liveEffectsOfForAttack} from '../../../engine/triggerCollect';
 import {pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
 import {pickCpuLrigActivated, type CpuLrigActivatedChoice} from '../cpuLrigActivate';
 import {type CpuArtsChoice, type CpuArtsPickInput, defensiveKindOf, pickCpuOffensiveArts, pickCpuResponseArts} from '../cpuArts';
@@ -1597,12 +1599,40 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       appendBattleLogs([`[CPU] アタックしない（損と判定: ${Math.round(searchedAttack!.actionScore - searchedAttack!.baseline)}`
         + `／期待損${Math.round(searchedAttack!.actionRisk)}／候補${searchedAttack!.candidates}）`]);
     }
+    // アタック時の【自】の見立て（味方の場の他の札＝ルリグ・アシスト・他のシグニの「あなたのシグニがアタックしたとき」も見る）。
+    const attackProfiles = new Map(attackMoves.map(m => {
+      const top = (cpuSt.field.signi[m.zone] ?? []).at(-1) ?? '';
+      const allies = [
+        ...cpuSt.field.signi.map(st => st?.at(-1)).filter((n, i): n is string => !!n && i !== m.zone),
+        cpuSt.field.lrig.at(-1), cpuSt.field.assist_lrig_l?.at(-1), cpuSt.field.assist_lrig_r?.at(-1),
+      ].filter((n): n is string => !!n);
+      return [m.zone, attackTriggerProfile(
+        liveEffectsOfForAttack(effectsMap, top, cpuSt, huSt),
+        allies.flatMap(n => liveEffectsOfForAttack(effectsMap, n, cpuSt, huSt)),
+      )] as const;
+    }));
     const firstUp = declinedAttack ? -1 : searchedZone ?? pickCpuAttackZone({
       attackable: attackMoves.map(m => m.zone),
       // ⚠**強制は列挙が刻んだ印から読む**（`collectForcedAttackZones` をここでもう一度回さない＝二重実装）。
       forced: attackMoves.filter(m => m.forced).map(m => m.zone),
       attackerPower: zi => effectivePowerOf((cpuSt.field.signi[zi] ?? []).at(-1) ?? '', cpuAttackPowers, battleCardMap),
       facingPower: zi => facingSigniPower(huSt, zi, cpuDefenderPowers, battleCardMap),
+      // 🆕2026-12-02（バグ報告 7d1f3f0a）＝ライフを割るアタックは最後・何も起きないアタックは撃たない（`pickCpuAttackZone` v2）。
+      crashes: !cpuPolicy.attackOrderV2 ? undefined : zi => {
+        const top = (cpuSt.field.signi[zi] ?? []).at(-1);
+        if (!top) return 0;
+        const front = huSt.field.signi[2 - zi]?.at(-1) ?? null;
+        const kw = getSigniAttackKeywordState(top, cpuSt, huSt, battleCardMap, cpuAttackPowers, [], front);
+        const n = kw.isTripleCrush ? 3 : kw.isDoubleCrush ? 2 : 1;
+        if (!front || kw.isAssassin) return n;
+        const wins = effectivePowerOf(top, cpuAttackPowers, battleCardMap) >= effectivePowerOf(front, cpuDefenderPowers, battleCardMap);
+        return wins && (kw.isLancer || kw.isSLancer) ? n : 0;
+      },
+      ...(cpuPolicy.attackOrderV2 ? {
+        benefit: (zi: number) => attackProfiles.get(zi)?.benefit ?? true,
+        opensLane: (zi: number) => attackProfiles.get(zi)?.opensLane ?? false,
+        oppLife: huSt.life_cloth.length,
+      } : {}),
     }) ?? -1;
 
     if (firstUp >= 0) {

@@ -1,4 +1,5 @@
 import type { CardData, PlayerState } from '../../types';
+import type { CardEffect } from '../../types/effects';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 
 /**
@@ -138,20 +139,27 @@ export function cpuAttackValueOf(attackerPower: number, facingPower: number | nu
   return attackerPower >= facingPower ? 'winBattle' : 'noEffect';
 }
 
-const VALUE_ORDER: Record<CpuAttackValue, number> = { life: 0, winBattle: 1, noEffect: 2 };
-
 /**
- * CPU が**次にアタックさせるシグニのゾーン**を選ぶ（アタックできる札が無ければ `null`）。
+ * CPU が**次にアタックさせるシグニのゾーン**を選ぶ（アタックさせる札が無ければ `null`）。
  *
  * 🔴**旧実装は `findIndex`＝ゾーン0から順**＝盤面をまったく見ずに並び順で殴っていた。
+ * 🔴**v1（〜2026-12-02）は「ライフに通る」を最優先**にしていた＝**正面が空のシグニが真っ先にライフを割り、
+ *   開いたライフバーストでまだアタックしていないシグニが退かされる**（バグ報告 7d1f3f0a・ユーザー指摘）。
  *
- * v1 は **価値の高い順に並べ替えるだけ**＝ `life`（ライフに通る）→ `winBattle`（相手を退けられる）→ `noEffect`。
- * ⚠**「撃たない」判断は入れない**＝上記のとおり格下で殴っても**自分は落ちない**（両方残る）ので、
- * 撃たない理由が無い（むしろ【自】「アタックしたとき」の誘発を捨てるぶん損）。**順序だけが利く**：
- *   - ライフを先に削ると、**その後の盤面変動（ライフバーストで自分のシグニが退かされる等）に左右されない**。
- *   - 勝てるバトルを先に済ませると、相手の壁が減った状態で残りの処理に入れる。
+ * v2 の順（上ほど先）：
+ *   0. **強制アタック**（ルール由来の義務）
+ *   1. **相手のライフが0** ならライフを割るアタック＝通れば勝ち（クラッシュ数の多い順）
+ *   2. **アタック時の【自】で相手のシグニを除ける札**（`opensLane`）＝**正面を塞がれた味方が残っているときだけ**
+ *      （先に除けば、塞がれていた味方がライフへ通る）
+ *   3. **勝てるバトル**（ライフを割らない＝バーストを開かない）
+ *   4. **何も起こらないが、アタック時の【自】がある**（`benefit`）
+ *   5. **ライフを割るアタック**（正面が空・アサシン・ランサーで勝てる）＝**最後にまとめる**＝バーストで
+ *      退かされても、もうアタックし終えた札しか残っていない。クラッシュ数の多い順（ダブルクラッシュを先に通す）。
+ *   ✖ **何も起こらず【自】も無い**（格上の正面へ突っ込むだけ）＝**撃たない**（バグ報告 7d1f3f0a「無意味に攻撃」）。
+ *     ⚠規則上アタッカーは落ちないが、**ダウンのまま相手のターンを迎える**（「ダウン状態のシグニを〜」の的になる）
+ *     うえ、相手の「アタックされたとき」の【自】を誘発させるだけ＝得が無い。
  *
- * ⚠**強制アタック（「可能ならばアタックしなければならない」）は無条件で最優先**＝ルール由来の義務。
+ * ⚠`crashes` も `benefit` も渡さないと **v1 の順**（ライフに通る → 勝てるバトル → 何も起きない・全部撃つ）＝`CpuPolicy.attackOrderV2: false`。
  * ⚠**同点は必ずゾーン番号昇順**で解決する（実機シナリオの再現性）。
  */
 export function pickCpuAttackZone(p: {
@@ -163,15 +171,60 @@ export function pickCpuAttackZone(p: {
   attackerPower: (zone: number) => number;
   /** 正面（`2 - zone`）の実効パワー。**正面が空なら `null`**。 */
   facingPower: (zone: number) => number | null;
+  /** そのアタックで割るライフの枚数（0＝割らない）。省略＝正面が空なら1。 */
+  crashes?: (zone: number) => number;
+  /** アタックすると誘発する味方の【自】がある。省略＝あるとみなす（v1 互換）。 */
+  benefit?: (zone: number) => boolean;
+  /** アタック時の【自】で相手のシグニを除ける。 */
+  opensLane?: (zone: number) => boolean;
+  /** 相手のライフクロスの枚数。 */
+  oppLife?: number;
 }): number | null {
   const attackable = [...p.attackable].sort((a, b) => a - b);
   if (attackable.length === 0) return null;
   const forced = attackable.filter(z => (p.forced ?? []).includes(z));
   if (forced.length > 0) return forced[0];
-  const scored = attackable
-    .map(z => ({ z, v: cpuAttackValueOf(p.attackerPower(z), p.facingPower(z)) }))
-    .sort((a, b) => (VALUE_ORDER[a.v] - VALUE_ORDER[b.v]) || (a.z - b.z));
-  return scored[0].z;
+  const rows = attackable.map(z => {
+    const v = cpuAttackValueOf(p.attackerPower(z), p.facingPower(z));
+    const crashes = p.crashes ? p.crashes(z) : (v === 'life' ? 1 : 0);
+    return { z, v, crashes, benefit: p.benefit ? p.benefit(z) : true, opens: p.opensLane?.(z) ?? false };
+  });
+  const blockedAlly = (z: number) => rows.some(r => r.z !== z && r.crashes === 0);
+  // v1（見立てを1つも渡さない呼び出し・`attackOrderV2: false`）＝ライフに通る → 勝てるバトル → 何も起きない、全部撃つ。
+  const v2 = p.crashes !== undefined || p.benefit !== undefined;
+  const rank = (r: typeof rows[number]): number | null => {
+    if (!v2) return r.v === 'life' ? 0 : r.v === 'winBattle' ? 1 : 2;
+    if (r.crashes > 0 && p.oppLife === 0) return 1;
+    if (r.opens && blockedAlly(r.z)) return 2;
+    if (r.crashes > 0) return 5;
+    if (r.v === 'winBattle') return 3;
+    return r.benefit ? 4 : null;
+  };
+  const scored = rows
+    .map(r => ({ ...r, rank: rank(r) }))
+    .filter((r): r is typeof r & { rank: number } => r.rank !== null)
+    .sort((a, b) => (a.rank - b.rank) || (b.crashes - a.crashes) || (a.z - b.z));
+  return scored[0]?.z ?? null;
+}
+
+const REMOVAL_ACTION_RE = /"type":"(BANISH|BOUNCE|EXILE|TRASH)"/;
+
+/**
+ * アタック時の【自】の見立て（`pickCpuAttackZone` の `benefit`／`opensLane`）。
+ * - `selfEffects`＝アタッカー自身の効果（`liveEffectsOf`）／`allyEffects`＝味方の場の他の札（ルリグ・アシスト・他のシグニ）の効果。
+ * - **benefit**＝自身の `ON_ATTACK_SIGNI`（`any_opp` 以外）か、味方の「あなたのシグニがアタックしたとき」（`any_ally`/`any`）がある。
+ * - **opensLane**＝自身の `ON_ATTACK_SIGNI` の帰結に、対戦相手を指す除去（バニッシュ・バウンス・除外・トラッシュ）がある。
+ * ⚠**近似**（条件・コスト・ターン1回は見ない）＝順番と「撃つかどうか」の見立てにだけ使う。
+ */
+export function attackTriggerProfile(selfEffects: readonly CardEffect[], allyEffects: readonly CardEffect[]): { benefit: boolean; opensLane: boolean } {
+  const onAttack = (e: CardEffect) => e.effectType === 'AUTO' && !!e.timing?.includes('ON_ATTACK_SIGNI');
+  const own = selfEffects.filter(e => onAttack(e) && e.triggerScope !== 'any_opp');
+  const ally = allyEffects.some(e => onAttack(e) && (e.triggerScope === 'any_ally' || e.triggerScope === 'any'));
+  const opensLane = own.some(e => {
+    const j = JSON.stringify(e.action);
+    return REMOVAL_ACTION_RE.test(j) && j.includes('"opponent"');
+  });
+  return { benefit: own.length > 0 || ally, opensLane };
 }
 
 /**
