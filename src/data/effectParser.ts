@@ -13789,6 +13789,63 @@ function normalizeLrigTargetIncludeAssist(action: EffectAction, blockText: strin
       && !n.targetsStored && !n.targetsLastProcessed && !n.targetsTriggerSource && !n.assistLrigOnly) {
       n.target.includeAssistLrig = true;
     }
+    // 🆕§5.3 `O-557`（2026-12-02）＝対象を先に選ぶ形（`SEQUENCE[SELECT_TARGET_ONLY{LRIG}, …, 〜{targetsStored}]`）。
+    //   ⚠同じ SEQUENCE の後続で「それ」を指すノード（`targetsStored`）が**全部** engine でアシストへ当てられる型
+    //   （上の6型の LRIG 対象と `SIGNI_ATTACK_BAN`）のときだけ刻む＝それ以外に刻むと「アシストを選べるのに何も起きない」。
+    if (n.type === 'SEQUENCE' && Array.isArray(n.steps)) {
+      const steps = n.steps as Record<string, unknown>[];
+      steps.forEach((step, k) => {
+        const st = step?.type === 'STUB' && step.id === 'SELECT_TARGET_ONLY' ? step.selectTarget as Record<string, unknown> | undefined : undefined;
+        if (!st || st.type !== 'LRIG' || st.count !== 1 || !owners.has(String(st.owner))) return;
+        let ok = true; let seen = 0;
+        const scan = (x: unknown): void => {
+          if (!x || typeof x !== 'object') return;
+          if (Array.isArray(x)) { x.forEach(scan); return; }
+          const m = x as Record<string, unknown> & { target?: Record<string, unknown> };
+          if (typeof m.effectId === 'string') return;
+          if (m.targetsStored) {
+            seen++;
+            if (!(m.type === 'SIGNI_ATTACK_BAN' || (types.has(String(m.type)) && m.target?.type === 'LRIG'))) ok = false;
+          }
+          for (const v of Object.values(m)) scan(v);
+        };
+        scan(steps.slice(k + 1));
+        if (ok && seen > 0) st.includeAssistLrig = true;
+      });
+    }
+    for (const v of Object.values(n)) walk(v);
+  };
+  walk(action);
+}
+
+/**
+ * 🆕§5.3 `O-557`（2026-12-02）＝`GRANT_LRIG_ABILITY` の付与能力（`abilities[]`）の中の「ルリグ１体を対象とし」。
+ * 付与能力は `effectId` を持つ入れ子なので `normalizeLrigTargetIncludeAssist` の walk は入らない。
+ * 🔑`rawText`（『…』の中身）を【起】【自】【常】の頭で割り、**数が abilities と一致したときだけ**順に対応づけて同じ規則で刻む。
+ */
+function normalizeGrantedLrigAbilityIncludeAssist(action: EffectAction): void {
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    const n = node as Record<string, unknown>;
+    if (n.type === 'GRANT_LRIG_ABILITY' && Array.isArray(n.abilities) && typeof n.rawText === 'string') {
+      // ⚠「…」の中の【自】（付与能力がさらに付与する能力）では割らない＝括弧の深さ0の位置だけで割る。
+      const segs: string[] = [];
+      let depth = 0; let cur = '';
+      const raw = n.rawText;
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if (depth === 0 && ch === '【' && /^【(?:起|自|常)】/.test(raw.slice(i)) && cur.trim()) { segs.push(cur); cur = ''; }
+        if (ch === '「') depth++;
+        else if (ch === '」') depth = Math.max(0, depth - 1);
+        cur += ch;
+      }
+      if (cur.trim()) segs.push(cur);
+      const abilities = n.abilities as { action?: EffectAction }[];
+      if (segs.length === abilities.length) {
+        abilities.forEach((ab, k) => { if (ab.action) normalizeLrigTargetIncludeAssist(ab.action, segs[k]); });
+      }
+    }
     for (const v of Object.values(n)) walk(v);
   };
   walk(action);
@@ -32707,6 +32764,8 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     if (srcDmg && /ダメージを与える/.test(srcDmg)) normalizeLifeCrashAsDamage(effect.action, srcDmg);
     // 🆕§5.3 `O-553`＝「ルリグ１体を対象とし」にアシストルリグも含める。
     if (srcDmg && /ルリグ[１1]体を対象とし/.test(srcDmg)) normalizeLrigTargetIncludeAssist(effect.action, srcDmg);
+    // 🆕§5.3 `O-557`＝ルリグへ付与する能力（『…』）の中の「ルリグ１体を対象とし」も同じ規則で刻む（付与能力ごとの原文で読む）。
+    if (srcDmg && /『[^』]*ルリグ[１1]体を対象とし/.test(srcDmg)) normalizeGrantedLrigAbilityIncludeAssist(effect.action);
     // 🆕§5.3 `O-556`＝「このターン、〜シグニは〜を得る／能力を失う」は後から場に出たシグニにも（`R-58`）。
     if (srcDmg && /このターン、[^。]*シグニは/.test(srcDmg)) normalizeStateFormFieldWide(effect.action, srcDmg);
   }

@@ -17,7 +17,7 @@ import {
   resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, optionalCostExtraLabels,
   payBeatSigniCost, payBeatSigniFromTrashCost,
   isOwnTrashMoveLocked,
-  fieldCandidatesByOwner, sideOfFieldCard, lrigZoneTops,
+  fieldCandidatesByOwner, sideOfFieldCard, lrigZoneTops, assistInclusiveLrigCandidates,
   resolveHandCardPick, handCardPickLabel, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
 } from './execUtils';
@@ -401,7 +401,16 @@ export function execStubPart1(
         ? { ...rest, anyOf: levels.map(level => ({ level })) }
         : { ...rest, cardNum: '__dynamic_filter_reference_unavailable__' };
     }
-    // ⚠センタールリグだけを候補にする（`GRANT_KEYWORD` の同型分岐と同じ近似＝アシストは対象外）。
+    // 🆕§5.3 `O-557`（2026-12-02）＝「〈プレイヤー〉の**ルリグ**１体を対象とし」（センターと書かない）はアシストルリグも候補。
+    //   ⚠候補集めは直接当てる形（`execAssistInclusiveLrig`）と同じ関数＝宣言と実行で候補がずれない。
+    //   選ばれたアシストへの適用は `executeActionInner` の `storedAssistLrigOf` が受ける。
+    if (tgt.type === 'LRIG' && tgt.includeAssistLrig) {
+      const ownerAL: Owner = tgt.owner === 'self' ? 'self' : 'opponent';
+      const candsAL = assistInclusiveLrigCandidates(ownerAL, selectFilter, ctx);
+      return selectOrInteract(candsAL, 1, tgt.upToCount ?? false, ownerAL === 'self' ? 'self_field' : 'opp_field',
+        { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction, undefined, ctx, false);
+    }
+    // ⚠印が無い（「センタールリグ１体」）ときはセンタールリグだけを候補にする。
     const lrigTopSTO = state.field.lrig.at(-1);
     // §5.3 `O-326`: LRIG はセンター1体固定でも、状態フィルタは対象資格として評価する。
     // 旧実装は lrigTop の有無だけを見ていたため `filter.isUp` を明示しても、既にダウン済みの

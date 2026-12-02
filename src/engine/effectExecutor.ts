@@ -17,7 +17,7 @@ import {
   evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
   canAddToSelection, findValidConstrainedSelection, satisfiesSelectionConstraint, fieldCandidatesByOwner, sideOfFieldCard,
   resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, optionalCostExtraLabels, selectOptionalCostEnergy, energyCandidatesForOwner,
-  movableTrashCandidates, oppZoneMoveBlocked, bumpLifeMovedByOppEffect, isOwnTrashMoveLocked, isImmovableArtsFromLrigDeck, hasNoAbility, lrigZoneTops, designatedZones,
+  movableTrashCandidates, oppZoneMoveBlocked, bumpLifeMovedByOppEffect, isOwnTrashMoveLocked, isImmovableArtsFromLrigDeck, hasNoAbility, lrigZoneTops, designatedZones, lrigLikeFilterOk, assistInclusiveLrigCandidates, storedAssistLrigOf,
   deckSigniOverrideLevel, countFromZone, checkZoneCards,
   resolveHandCardPick, handCardPickLabel,
   trapIconEffectOf, resolveFrontOfSelfCardNum, createTokenInstanceId, freshTokenInstanceId, finitePowerDelta,
@@ -26,7 +26,7 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain } from './coinGain';
-import { activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishPreventLoseAbility, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter, matchesLrigStateFilter } from './effectEngine';
+import { activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishPreventLoseAbility, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -5964,37 +5964,7 @@ function resolveDynamicShadowKeyword(kw: string, ctx: ExecCtx): string {
   return kw;
 }
 
-/**
- * `{type:'LRIG'}` 対象に付いたカード属性フィルタ（クラス／色／レベル等）を判定する（続き742）。
- * 🔴**「候補に入るか」ではなく「書き込み先を誰が読むか」で受け皿を判定する**（PLAN §5.2）＝
- *   parser は前から `LRIG` 対象に filter を載せられたが、`execGrantKeyword` / `execGrantEffect` の
- *   LRIG 分岐は filter を**一切読まず**センタールリグへ無条件付与していた。
- * ⚠盤面ステート語彙（`isUp` 等）はここでは扱わない＝`matchesFilter` はカード属性だけを見る。
- *   ルリグのアップ/ダウンは `execUp` / `execDown` 側の管轄で、そちらは別に判定している。
- * ⚠`thisCardOnly` は呼び出し側が別途処理するのでここでは無視する。
- */
-function lrigLikeFilterOk(lrigNum: string, filter: import('../types/effects').TargetFilter | undefined, ctx: ExecCtx): boolean {
-  if (!filter) return true;
-  const keys = Object.keys(filter).filter(k => k !== 'thisCardOnly' && k !== 'isUp' && k !== 'isDown');
-  if (keys.length === 0) return true;
-  const card = ctx.cardMap.get(getCardNum(lrigNum));
-  // 🔴🔑**ルリグの ＜X＞ は `CardClass` ではなく `Team` に入っている**（続き742 の実測）。
-  //   `matchesFilter` の `story` は `CardClass` 照合なので、ルリグに素で当てると**必ず不一致**＝
-  //   「フィルタを足したら恒久 no-op になった」という、直したつもりで壊す典型になる
-  //   （`さんばか` を `CardClass` に持つカードは全 CSV で **0枚**／`Team` に持つカードは **37枚**）。
-  //   ⇒ ルリグ相手のときだけ `story` を **CardClass または Team** で判定する。
-  //   ⚠この読み替えはこの1関数（LRIG 対象の付与2経路）に閉じる＝シグニ側の `story` 意味は変えない。
-  const { story, ...rest } = filter as Record<string, unknown> & { story?: string };
-  if (story !== undefined) {
-    const cls = card?.CardClass ?? '';
-    const team = (card as { Team?: string } | undefined)?.Team ?? '';
-    if (!cls.includes(story) && !team.includes(story)) return false;
-  }
-  const restKeys = Object.keys(rest).filter(k => k !== 'thisCardOnly' && k !== 'isUp' && k !== 'isDown');
-  if (restKeys.length === 0) return true;
-  const attrOnly = Object.fromEntries(restKeys.map(k => [k, rest[k]])) as import('../types/effects').TargetFilter;
-  return matchesFilter(card, attrOnly);
-}
+// `lrigLikeFilterOk` は `execUtils.ts` へ移した（§5.3 `O-557`＝対象宣言からも使う）。
 
 /**
  * 🆕§5.3 `O-553`（2026-12-01）＝「〈プレイヤー〉の**ルリグ**１体を対象とし」（センターと書かない）は**アシストルリグも**候補。
@@ -6019,14 +5989,9 @@ function withoutAssistInclusion(action: EffectAction): EffectAction {
 }
 function execAssistInclusiveLrig(action: EffectAction, t: EffectTarget, ctx: ExecCtx): ExecResult {
   const owner: Owner = t.owner === 'any' ? 'opponent' : t.owner as Owner;
-  const st = ownerState(owner, ctx);
   const filter = resolveDynamicFilter(t.filter, ctx.ownerState, ctx.cardMap, ctx.otherState,
     ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
-  const immune = owner === 'opponent' ? ctx.otherEffectImmuneNums : ctx.ownEffectImmuneNums;
-  const cands = lrigZoneTops(st.field)
-    .map((n, idx) => ({ n, idx }))
-    .filter(x => !!x.n && lrigLikeFilterOk(x.n, filter, ctx) && matchesLrigStateFilter(st, x.idx, filter) && !immune?.has(x.n))
-    .map(x => x.n!);
+  const cands = assistInclusiveLrigCandidates(owner, filter, ctx);
   if (cands.length === 0) return done(addLog(ctx, '対象にできるルリグがいない'));
   if (cands.length === 1) return applyChosenAssistLrig(action, cands[0], ctx);
   return selectOrInteract(cands, 1, false, owner === 'self' ? 'self_field' : 'opp_field', action, undefined, ctx);
@@ -10282,9 +10247,11 @@ function execNegateAttack(a: import('../types/effects').NegateAttackAction, ctx:
   // CENTER_LRIG_OR_SIGNI:「ルリグかシグニ」を候補に（G154 BURST）。それ以外はシグニ候補。
   let cands: string[];
   if (a.target.type === 'CENTER_LRIG_OR_SIGNI') {
-    const lrigTop = state.field.lrig.at(-1);
+    // 🆕§5.3 `O-557`＝原文「対戦相手の**ルリグ**かシグニ」（`includeAssistLrig`）はアシストルリグも候補（`WX26-P1-008-E1`）。
+    const lrigTops = (a.target.includeAssistLrig ? lrigZoneTops(state.field) : [state.field.lrig.at(-1)])
+      .filter((n): n is string => !!n);
     const signiCands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
-    cands = lrigTop ? [lrigTop, ...signiCands] : signiCands;
+    cands = [...lrigTops, ...signiCands];
     // ⚠**アシストルリグのアタック**は `lrigTop`（センター）ではないので、候補に入れないと
     //   `attackingOnly` の絞り込みで消えて無言 no-op になる（意味照合 段2・`WXDi-P09-036-E1`）。
     const atkLrigC = attackingLrigOf(state);
@@ -10759,15 +10726,19 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
       ? [ctx.sourceCardNum] : [];
   }
   const signiCands = fieldCandidates(state, resolvedFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
-  const lrigTop = state.field.lrig.at(-1);
+  // 🆕§5.3 `O-557`＝原文「対戦相手の**ルリグ**とシグニ」「すべてのルリグ」（`includeAssistLrig`）はアシストルリグも候補
+  //   （`WX26-P1-002-E1`／`WX26-P2-002-E1`）。印が無いときは従来どおりセンターだけ（フィルタも見ない＝挙動を変えない）。
+  const lrigPool = a.target.includeAssistLrig
+    ? lrigZoneTops(state.field).filter((n): n is string => !!n && lrigLikeFilterOk(n, resolvedFilter, ctx))
+    : [state.field.lrig.at(-1)].filter((n): n is string => !!n);
   // §6.4 O-17:「対戦相手の**キー**１枚を対象とし、ターン終了時まで、それは能力を失う」（`WXK05-010-E2`）。
   // ⚠候補は `keySlotCardNums`（喪失を考慮しない母集団）＝既に能力を失っているキーを候補から隠すと
   //   「対象がない」と「もう効いている」を UI が区別できない。適用側は cardNum なので既存の
   //   `abilities_removed` にそのまま載り、読みは `activeKeyAbilitySources` funnel が受ける。
   let cands = a.target.type === 'CENTER_LRIG_OR_SIGNI'
-    ? [...(lrigTop ? [lrigTop] : []), ...signiCands]
+    ? [...lrigPool, ...signiCands]
     : a.target.type === 'LRIG'
-      ? (lrigTop ? [lrigTop] : [])
+      ? lrigPool
       : a.target.type === 'KEY'
         ? keySlotCardNums(state)
         : signiCands;
@@ -11727,6 +11698,11 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
   // 🆕§5.3 `O-553`＝「ルリグ１体を対象とし」はアシストルリグも候補（`execAssistInclusiveLrig`）。
   const assistLrigT = assistInclusiveLrigTarget(action);
   if (assistLrigT) return execAssistInclusiveLrig(action, assistLrigT, ctx);
+  // 🆕§5.3 `O-557`＝対象を先に選んだ形（`SELECT_TARGET_ONLY{LRIG,includeAssistLrig}` → `targetsStored`）で
+  //   選ばれたのがアシストルリグなら、そのルリグへ当てる（従来の各処理はセンターしか見ない）。
+  const storedAssistLrig = ASSIST_INCLUSIVE_LRIG_TYPES.has(action.type)
+    ? storedAssistLrigOf(action as unknown as Parameters<typeof storedAssistLrigOf>[0], ctx) : undefined;
+  if (storedAssistLrig) return applyChosenAssistLrig(action, storedAssistLrig, ctx);
   switch (action.type) {
     case 'DRAW':                    return execDraw(action as DrawAction, ctx);
     case 'LOOK_AT_DECK_AND_LIFE':   return execLookAtDeckAndLife(action as import('../types/effects').LookAtDeckAndLifeAction, ctx);

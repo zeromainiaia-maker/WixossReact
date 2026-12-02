@@ -16,7 +16,7 @@ import {
   matchesFilter,
   resolveHandCardPick, handCardPickLabel,
   fieldCandidatesByOwner, energyCandidatesForOwner, movableTrashCandidates, oppZoneMoveBlocked,
-  signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard, removeAllFieldSigni,
+  signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard, removeAllFieldSigni, lrigZoneTops,
 } from './execUtils';
 import { collectMultiAcceLimits } from './effectEngine';
 import { negateCoinAbility } from './coinAbilityNegation';
@@ -421,12 +421,27 @@ export function execStubPart3(
     return done(addLog(ctx, `[属性変更: ${stub.id}]`));
   }
   // SIGNI_GAIN_ONE_LRIG_COLOR: このシグニがルリグの色を1つ得る（ターン終了時まで）
+  // 表示: このシグニは、あなたのルリグ（アシストルリグを含む）1体が持つ色1つを得る（ターン終了時まで）
   if (stub.id === 'SIGNI_GAIN_ONE_LRIG_COLOR') {
     const srcSGOLC = ctx.sourceCardNum;
     if (!srcSGOLC) return done(addLog(ctx, 'SIGNI_GAIN_ONE_LRIG_COLOR: ソースなし'));
-    const lrigCnSGOLC = ctx.ownerState.field.lrig.at(-1);
-    const lrigColorSGOLC = lrigCnSGOLC ? (ctx.cardMap.get(lrigCnSGOLC)?.Color ?? '').split('')[0] : null;
-    if (!lrigColorSGOLC) return done(addLog(ctx, 'SIGNI_GAIN_ONE_LRIG_COLOR: ルリグ色不明'));
+    // 🆕§5.3 `O-557`（2026-12-02）＝原文「あなたの**ルリグ**１体を対象とし、このシグニはそれが持つ色１つを得る」
+    //   （`WXDi-P03-074-E2`）＝センター＋アシストのどれか1体の、持つ色のうち1つ。旧＝センターの1色目に固定。
+    //   🔑選べる結果は「場のルリグが持つ色の和集合から1色」と同じ＝色で選ばせる（ルリグと色の2段にしない）。
+    //   ⚠「無」は色ではない（`O-555`(g) と同じ規約）。
+    const pickedSGOLC = (stub as unknown as { pickedColor?: string }).pickedColor;
+    const colorsSGOLC = [...new Set(lrigZoneTops(ctx.ownerState.field)
+      .flatMap(n => n ? [...((ctx.cardMap.get(n) ?? ctx.cardMap.get(getCardNum(n)))?.Color ?? '')] : [])
+      .filter(c => '白赤青緑黒'.includes(c)))];
+    if (colorsSGOLC.length === 0) return done(addLog(ctx, 'SIGNI_GAIN_ONE_LRIG_COLOR: ルリグ色不明'));
+    if (!pickedSGOLC && colorsSGOLC.length > 1) {
+      return needsInteraction(addLog(ctx, 'このシグニが得る色を選ぶ（あなたのルリグが持つ色）'), {
+        type: 'CHOOSE', count: 1,
+        options: colorsSGOLC.map(c => ({ id: `color_${c}`, label: c, available: true,
+          action: { type: 'STUB', id: stub.id, pickedColor: c } as unknown as EffectAction })),
+      });
+    }
+    const lrigColorSGOLC = pickedSGOLC && colorsSGOLC.includes(pickedSGOLC) ? pickedSGOLC : colorsSGOLC[0];
     const origCardSGOLC = ctx.cardMap.get(srcSGOLC);
     const origColorSGOLC = origCardSGOLC?.Color ?? '無';
     const newColorSGOLC = origColorSGOLC.includes(lrigColorSGOLC) ? origColorSGOLC : origColorSGOLC + lrigColorSGOLC;

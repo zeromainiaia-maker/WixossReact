@@ -1460,6 +1460,65 @@ export function lrigZoneTops(field: PlayerState['field']): (string | undefined)[
 }
 
 /**
+ * `{type:'LRIG'}` 対象に付いたカード属性フィルタ（クラス／色／レベル等）を判定する（続き742）。
+ * 🔴**「候補に入るか」ではなく「書き込み先を誰が読むか」で受け皿を判定する**（PLAN §5.2）＝
+ *   parser は前から `LRIG` 対象に filter を載せられたが、`execGrantKeyword` / `execGrantEffect` の
+ *   LRIG 分岐は filter を**一切読まず**センタールリグへ無条件付与していた。
+ * ⚠盤面ステート語彙（`isUp` 等）はここでは扱わない＝`matchesFilter` はカード属性だけを見る。
+ *   ルリグのアップ/ダウンは `execUp` / `execDown` 側の管轄で、そちらは別に判定している。
+ * ⚠`thisCardOnly` は呼び出し側が別途処理するのでここでは無視する。
+ * 🆕§5.3 `O-557`＝`effectExecutor.ts` から移した（対象宣言 `SELECT_TARGET_ONLY` からも使うため）。
+ */
+export function lrigLikeFilterOk(lrigNum: string, filter: TargetFilter | undefined, ctx: ExecCtx): boolean {
+  if (!filter) return true;
+  const keys = Object.keys(filter).filter(k => k !== 'thisCardOnly' && k !== 'isUp' && k !== 'isDown');
+  if (keys.length === 0) return true;
+  const card = ctx.cardMap.get(getCardNum(lrigNum));
+  // 🔴🔑**ルリグの ＜X＞ は `CardClass` ではなく `Team` に入っている**（続き742 の実測）。
+  //   `matchesFilter` の `story` は `CardClass` 照合なので、ルリグに素で当てると**必ず不一致**。
+  //   ⇒ ルリグ相手のときだけ `story` を **CardClass または Team** で判定する。
+  const { story, ...rest } = filter as Record<string, unknown> & { story?: string };
+  if (story !== undefined) {
+    const cls = card?.CardClass ?? '';
+    const team = (card as { Team?: string } | undefined)?.Team ?? '';
+    if (!cls.includes(story) && !team.includes(story)) return false;
+  }
+  const restKeys = Object.keys(rest).filter(k => k !== 'thisCardOnly' && k !== 'isUp' && k !== 'isDown');
+  if (restKeys.length === 0) return true;
+  const attrOnly = Object.fromEntries(restKeys.map(k => [k, rest[k]])) as TargetFilter;
+  return matchesFilter(card, attrOnly);
+}
+
+/**
+ * 🆕§5.3 `O-553`/`O-557`＝「〈プレイヤー〉の**ルリグ**１体を対象とし」の候補＝センター＋左右アシスト。
+ * 🔑直接当てる形（`execAssistInclusiveLrig`）と対象を先に選ぶ形（`SELECT_TARGET_ONLY{LRIG,includeAssistLrig}`）で
+ *   **同じ関数**を通す＝宣言と実行で候補がずれない。`filter` は呼び出し側で動的参照を解決済みのもの。
+ */
+export function assistInclusiveLrigCandidates(owner: Owner, filter: TargetFilter | undefined, ctx: ExecCtx): string[] {
+  const st = ownerState(owner, ctx);
+  const immune = owner === 'opponent' ? ctx.otherEffectImmuneNums : ctx.ownEffectImmuneNums;
+  return lrigZoneTops(st.field)
+    .map((n, idx) => ({ n, idx }))
+    .filter(x => !!x.n && lrigLikeFilterOk(x.n, filter, ctx) && matchesLrigStateFilter(st, x.idx, filter) && !immune?.has(x.n))
+    .map(x => x.n!);
+}
+
+/**
+ * 🆕§5.3 `O-557`＝対象を先に選んだ形（`targetsStored`／焼き込み済みの `fixedCardNums`）で、選ばれたのが**アシストルリグ**なら
+ * そのカード番号を返す。センターや未確定なら `undefined`（従来の経路のまま）。
+ */
+export function storedAssistLrigOf(
+  a: { target?: { type?: string; owner?: string }; targetsStored?: boolean; fixedCardNums?: string[] }, ctx: ExecCtx,
+): string | undefined {
+  if (a.target?.type !== 'LRIG') return undefined;
+  const stored = a.fixedCardNums?.length ? a.fixedCardNums : a.targetsStored ? (ctx.storedTargetCards ?? []) : [];
+  if (stored.length !== 1) return undefined;
+  const st = ownerState(a.target.owner === 'self' ? 'self' : 'opponent', ctx);
+  const n = stored[0];
+  return st.field.assist_lrig_l?.at(-1) === n || st.field.assist_lrig_r?.at(-1) === n ? n : undefined;
+}
+
+/**
  * `DESIGNATE_SIGNI_ZONE` で指定されたゾーン番号（§6.4 O-16）。
  * **読みはこの1本に集約する**＝複数対応の `designated_zones` と、進行中セーブに残る旧 `designated_zone`
  * （単一）の両方をここで吸収する。片方だけ見る読み手を作ると、2ゾーン指定の札で片方が無言で落ちる。

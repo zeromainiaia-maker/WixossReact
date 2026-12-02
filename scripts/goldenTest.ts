@@ -20783,7 +20783,8 @@ test('O-220 第4バッチ: 引用「〈解除コスト〉を支払わないか�
   eq(branch.type, 'SEQUENCE', 'WX24-P2-047-E1②: 対象宣言つきの正準形');
   eq((branch.steps[0] as EffectAction & { id?: string }).id, 'SELECT_TARGET_ONLY', '②: 対象宣言');
   eq(JSON.stringify((branch.steps[0] as unknown as { selectTarget: EffectTarget }).selectTarget),
-    '{"type":"LRIG","owner":"opponent","count":1}', '②: 指定は「対戦相手のルリグ１体」（引用内の語で上書きしない）');
+    // 🆕§5.3 `O-557`＝原文「対戦相手の**ルリグ**１体」＝アシストルリグも候補（`includeAssistLrig`）。
+    '{"type":"LRIG","owner":"opponent","count":1,"includeAssistLrig":true}', '②: 指定は「対戦相手のルリグ１体」（引用内の語で上書きしない）');
   eq((branch.steps[1] as EffectAction & { id?: string }).id, 'STORE_LAST_PROCESSED_TARGETS', '②: 宣言対象を保存');
   const ban = branch.steps[2] as unknown as
     { type: string; owner: string; targetsStored?: boolean; unlessPayColorless?: number; turns?: number };
@@ -80865,14 +80866,16 @@ test('§5.3 O-326 ①アップ状態: 対象宣言→任意コスト→支払い
     const iDown = json.lastIndexOf('"type":"DOWN"');
     ok(iSelect >= 0 && iSelect < iStore && iStore < iPay && iPay < iDown,
       `${effectId}: O-96 の宣言→store→支払い→DOWN 契約になっていない`);
-    ok(json.includes('"selectTarget":{"type":"LRIG","owner":"opponent","count":1,"filter":{"isUp":true}}'),
+    // ⚠閉じ括弧まで書かない＝`O-557` で `includeAssistLrig` が後ろに付く（原文「対戦相手のルリグ１体」）。
+    ok(json.includes('"selectTarget":{"type":"LRIG","owner":"opponent","count":1,"filter":{"isUp":true}'),
       `${effectId}: LRIG 宣言がアップ状態へ絞られていない`);
     ok(json.includes('"abortIfNoCandidate":true'), `${effectId}: 帰結成立済みでも支払いへ進む`);
   }
   const line = decompiledLineOf('WX26-CP1-006-E1');
   // ⚠**連結した部分文字列で書かない**＝`filterJa` は所有者と名詞の**間**に状態を挟むので、
   //   実際の出力は「対戦相手の**アップ状態の**ルリグ1体を対象とする」になる（`対戦相手のルリグ` では当たらない）。
-  ok(line.includes('対戦相手のアップ状態のルリグ1体を対象とする'),
+  // 🆕`O-557`＝「（アシストルリグを含む）」が挟まる。
+  ok(line.includes('対戦相手のアップ状態のルリグ（アシストルリグを含む）1体を対象とする'),
     `WX26-CP1-006-E1: isUp つきの対象宣言が逆翻訳に現れない（line=${line}）`);
 
   const opened = openO326InnocentCall(false);
@@ -97886,6 +97889,93 @@ test('O-553: 「ルリグ１体を対象とし」でアシストルリグも選�
   ok(!!eC && !JSON.stringify(eC).includes('"includeAssistLrig":true'), 'WX05-022-BURST（センタールリグ）に印が付いた');
   const eD = findEffectDeep(effectsMap.get('WX24-D1-05') ?? [], 'WX24-D1-05-E1');
   eq((JSON.stringify(eD).match(/"includeAssistLrig":true/g) ?? []).length, 1, 'WX24-D1-05-E1: 付与能力の中の「このルリグ」にまで印が付いた');
+});
+
+// 🆕2026-12-02（§5.3 `O-557`）＝`O-553` の残り＝対象を先に選ぶ形・付与能力の中・「ルリグかシグニ」形・ルリグの色。
+test('O-557: 「ルリグ１体を対象とし」の残り（対象を先に選ぶ形・付与能力の中・ルリグとシグニ・ルリグの色）', () => {
+  const lrigs = [...cardMap.values()].filter(c => c.Type === 'ルリグ' && c.CardNum);
+  const assists = [...cardMap.values()].filter(c => c.Type === 'アシストルリグ' && c.CardNum);
+  const center = lrigs[0]!.CardNum;
+  const assist = assists[0]!.CardNum;
+  const exec = (eff: EffectAction, ctx: ExecCtx) =>
+    executeEffect({ effectId: 't', effectType: 'AUTO', action: eff, duration: 'INSTANT', mandatory: true } as CardEffect, ctx);
+  const resume = (r: ExecResult, pick: string[], c: ExecCtx) =>
+    resumeSelectTarget(pick, r.pending as never, { ...c, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, storedTargetCards: r.storedTargetCards } as ExecCtx);
+  const sel = (owner: string, inc = true) => ({ type: 'STUB', id: 'SELECT_TARGET_ONLY', abortIfNoCandidate: true,
+    selectTarget: { type: 'LRIG', owner, count: 1, ...(inc ? { includeAssistLrig: true } : {}) } });
+  const store = { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' };
+  // ① 対象宣言 → ダウン（targetsStored）：アシストを選ぶとアシストだけダウン
+  const seqDown = { type: 'SEQUENCE', steps: [sel('opponent'), store, { type: 'DOWN', target: { type: 'LRIG', owner: 'opponent', count: 1 }, targetsStored: true }] } as unknown as EffectAction;
+  const c1 = mkCtx({}, { lrig: [center], assistL: [assist] });
+  const p1 = exec(seqDown, c1);
+  ok(!p1.done, '🔴対象宣言でセンターとアシストを選ばせない');
+  const cands1 = ((p1.pending as { candidates?: string[] }).candidates ?? []);
+  ok(cands1.includes(assist) && cands1.includes(center), `🔴宣言の候補にアシストが無い: ${cands1}`);
+  const r1 = resume(p1, [assist], c1);
+  eq(!!r1.otherState.field.assist_lrig_l_down, true, '🔴アシストを選んだのにアシストがダウンしない');
+  eq(!!r1.otherState.field.lrig_down, false, 'センターまでダウンした');
+  const r1c = resume(p1, [center], c1);
+  eq(!!r1c.otherState.field.lrig_down, true, 'センターを選んだのにダウンしない');
+  // 印なし＝従来どおりセンターだけ（選ばせない）
+  const c1n = mkCtx({}, { lrig: [center], assistL: [assist] });
+  let r1n = exec({ type: 'SEQUENCE', steps: [sel('opponent', false), store, { type: 'DOWN', target: { type: 'LRIG', owner: 'opponent', count: 1 }, targetsStored: true }] } as unknown as EffectAction, c1n);
+  if (!r1n.done) {
+    eq(((r1n.pending as { candidates?: string[] }).candidates ?? []).join(','), center, '印なしの対象宣言の候補がセンターだけでない');
+    r1n = resume(r1n, [center], c1n);
+  }
+  ok(!!r1n.otherState.field.lrig_down && !r1n.otherState.field.assist_lrig_l_down, '印なしの対象宣言が変わった');
+  // ② 対象宣言 → アップ（自分のアシスト）
+  const c2 = mkCtx({ lrig: [center], assistL: [assist] }, {});
+  c2.ownerState.field.assist_lrig_l_down = true;
+  const p2 = exec({ type: 'SEQUENCE', steps: [sel('self'), store, { type: 'UP', target: { type: 'LRIG', owner: 'self', count: 1 }, targetsStored: true }] } as unknown as EffectAction, c2);
+  eq(!!resume(p2, [assist], c2).ownerState.field.assist_lrig_l_down, false, '🔴アシストがアップしない');
+  // ③ 対象宣言 → 「《無》《無》を支払わないかぎりアタックできない」（SIGNI_ATTACK_BAN）がアシストに掛かる
+  const c3 = mkCtx({}, { lrig: [center], assistL: [assist] });
+  const p3 = exec({ type: 'SEQUENCE', steps: [sel('opponent'), store, { type: 'SIGNI_ATTACK_BAN', owner: 'opponent', targetsStored: true, unlessPayColorless: 2 }] } as unknown as EffectAction, c3);
+  const r3 = resume(p3, [assist], c3);
+  eq(lrigAttackBanCost(r3.otherState, assist, cardMap as Map<string, CardData>)?.colorless, 2, '🔴アシストのアタックに《無》×2 が掛からない');
+  eq(lrigAttackBanCost(r3.otherState, center, cardMap as Map<string, CardData>)?.colorless, 0, 'センターにまで掛かった');
+  // ④ 「ルリグかシグニ」の無効化・「ルリグとシグニ」の能力喪失の候補にアシスト
+  const c4 = mkCtx({}, { lrig: [center], assistL: [assist] });
+  const p4 = exec({ type: 'NEGATE_ATTACK', target: { type: 'CENTER_LRIG_OR_SIGNI', owner: 'opponent', count: 1, includeAssistLrig: true } } as unknown as EffectAction, c4);
+  ok(((p4.pending as { candidates?: string[] } | undefined)?.candidates ?? []).includes(assist), '🔴無効化の候補にアシストが無い');
+  const p4n = exec({ type: 'NEGATE_ATTACK', target: { type: 'CENTER_LRIG_OR_SIGNI', owner: 'opponent', count: 1 } } as unknown as EffectAction, mkCtx({}, { lrig: [center], assistL: [assist] }));
+  ok(!((p4n.pending as { candidates?: string[] } | undefined)?.candidates ?? []).includes(assist), '印なしの無効化にアシストが入った');
+  const p5 = exec({ type: 'REMOVE_ABILITIES', target: { type: 'CENTER_LRIG_OR_SIGNI', owner: 'opponent', count: 2, upToCount: true, includeAssistLrig: true }, until: 'UNTIL_END_OF_TURN' } as unknown as EffectAction,
+    mkCtx({}, { lrig: [center], assistL: [assist] }));
+  ok(((p5.pending as { candidates?: string[] } | undefined)?.candidates ?? []).includes(assist), '🔴能力喪失の候補にアシストが無い');
+  // 「宣言された数字と同じレベルのすべてのルリグ」＝レベルが合うアシストだけ
+  const lvA = parseInt(cardMap.get(assist)?.Level ?? '', 10);
+  const c6 = { ...mkCtx({}, { lrig: [center], assistL: [assist] }) } as ExecCtx;
+  c6.ownerState.declared_number = lvA;
+  const r6 = exec({ type: 'REMOVE_ABILITIES', target: { type: 'LRIG', owner: 'opponent', count: 'ALL', includeAssistLrig: true, filter: { levelEqDeclaredNumber: true } }, until: 'UNTIL_END_OF_TURN' } as unknown as EffectAction, c6);
+  ok((r6.otherState.abilities_removed ?? []).includes(assist), '🔴宣言したレベルのアシストが能力を失わない');
+  const c6b = { ...mkCtx({}, { lrig: [center], assistL: [assist] }) } as ExecCtx;
+  c6b.ownerState.declared_number = lvA + 7;
+  ok(!(exec({ type: 'REMOVE_ABILITIES', target: { type: 'LRIG', owner: 'opponent', count: 'ALL', includeAssistLrig: true, filter: { levelEqDeclaredNumber: true } }, until: 'UNTIL_END_OF_TURN' } as unknown as EffectAction, c6b)
+    .otherState.abilities_removed ?? []).includes(assist), 'レベルの違うアシストまで能力を失った');
+  // ⑤ 「このシグニはそれ（あなたのルリグ）が持つ色１つを得る」＝場のルリグの色から選ぶ
+  const colorOf = (n: string) => cardMap.get(n)?.Color ?? '';
+  const aW = lrigs.find(c => c.Color === '白')!.CardNum;
+  const aR = assists.find(c => c.Color === '赤')!.CardNum;
+  const sig = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Color === '青')!.CardNum;
+  const c7 = { ...mkCtx({ lrig: [aW], assistL: [aR], signi: [sig, null, null] }, {}), sourceCardNum: sig } as ExecCtx;
+  const p7 = exec({ type: 'STUB', id: 'SIGNI_GAIN_ONE_LRIG_COLOR' } as unknown as EffectAction, c7);
+  const opts7 = ((p7.pending as { options?: { label: string }[] } | undefined)?.options ?? []).map(o => o.label);
+  ok(!p7.done && opts7.includes('白') && opts7.includes('赤'), `🔴ルリグの色を選ばせない（センターの色に固定）: ${opts7} / ${colorOf(aW)}${colorOf(aR)}`);
+  const r7 = exec({ type: 'STUB', id: 'SIGNI_GAIN_ONE_LRIG_COLOR', pickedColor: '赤' } as unknown as EffectAction, c7);
+  ok((r7.ownerState.signi_color_overrides?.[sig] ?? '').includes('赤'), '🔴選んだアシストの色を得ない');
+  // ⑥ live＝刻んだ効果・刻まない効果
+  for (const [num, id] of [['SPDi43-17', 'SPDi43-17-E2'], ['WX24-P3-049', 'WX24-P3-049-E1'], ['WX25-CP1-004', 'WX25-CP1-004-E1'], ['WXDi-P03-036', 'WXDi-P03-036-E1'],
+    ['WX25-P1-005', 'WX25-P1-005-E1'], ['WX26-P2-001', 'WX26-P2-001-E1'], ['WX26-P1-008', 'WX26-P1-008-E1'], ['WX26-P1-002', 'WX26-P1-002-E1'], ['WX26-P2-002', 'WX26-P2-002-E1']]) {
+    const e = findEffectDeep(effectsMap.get(num) ?? [], id);
+    ok(!!e && JSON.stringify(e).includes('"includeAssistLrig":true'), `🔴${id}: live に includeAssistLrig が無い`);
+  }
+  // 付与能力の中＝「センタールリグ１体を対象とし」の外側（GRANT_LRIG_ABILITY）には刻まない・中の1つだけ
+  eq((JSON.stringify(findEffectDeep(effectsMap.get('WX25-P1-005') ?? [], 'WX25-P1-005-E1')).match(/"includeAssistLrig":true/g) ?? []).length, 1, 'WX25-P1-005-E1: 印の数が1でない');
+  // 帰結がアシストへ当てられない型の対象宣言には刻まない（選べるのに何も起きない、を作らない）
+  const eP14 = findEffectDeep(effectsMap.get('WXDi-P14-040') ?? [], 'WXDi-P14-040-E2');
+  ok(!!eP14 && !JSON.stringify(eP14).includes('includeAssistLrig'), 'WXDi-P14-040-E2（センタールリグではない）に印が付いた');
 });
 
 

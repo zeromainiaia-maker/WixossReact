@@ -1,5 +1,15 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-02（v0.748）§5.3 `O-557` をクローズ＝「ルリグ１体を対象とし」の残りでアシストルリグを選べなかった（14効果＋STUB 1）
+
+- **真因**＝`O-553` は「ルリグ１体を対象とし」を直接当てる6型だけを直した。**対象を先に選ぶ形**（`SELECT_TARGET_ONLY{LRIG}` → `targetsStored`）は宣言の候補がセンターだけで、帰結（`DOWN`/`UP` など）もセンターにしか当たらなかった。
+- **直し方**＝候補集めを `execUtils.assistInclusiveLrigCandidates` の1本にし、直接当てる形と対象宣言の両方から通す（宣言と実行で候補がずれない）。選ばれたのがアシストなら `executeActionInner` の `storedAssistLrigOf` が `applyChosenAssistLrig` へ回す。`SIGNI_ATTACK_BAN` はカード番号で ban を張るので元からアシストに効く。
+- **parser**＝`normalizeLrigTargetIncludeAssist` が対象宣言にも印を付ける。⚠**同じ SEQUENCE の後続で「それ」を指すノードが全部アシストへ当てられる型のときだけ**（それ以外に付けると「選べるのに何も起きない」）。付与能力の中（『…』）は入れ子なので `normalizeGrantedLrigAbilityIncludeAssist` が付与の原文を【起】【自】【常】で割って当てる（「…」の中の【自】では割らない）。
+- **engine の残り3型**＝`NEGATE_ATTACK`（「ルリグかシグニ」）と `REMOVE_ABILITIES`（「ルリグとシグニ」「すべてのルリグ」）の候補が `includeAssistLrig` を読むように。手書き3枚（`WX26-P1-002/008`・`WX26-P2-002`）に印を足し、`WX26-P2-002` は「宣言した数字と同じレベルのアシスト」の喪失を1手足した。`WX26-P2-001-E1`（手書き）の付与能力の中にも印。
+- **STUB**＝`SIGNI_GAIN_ONE_LRIG_COLOR`（`WXDi-P03-074-E2`「あなたのルリグ１体を対象とし、このシグニはそれが持つ色１つを得る」）がセンターの1色目に固定だった＝場のルリグの色から選ばせる。
+- **影響**＝live に印が付いたのは14効果（狙った効果だけ＝HEAD との差分で確認）。偽陽性4・登録2（`O-562`・索引H `O-563`）は PLAN_DETAIL。
+- **検証**＝`npm run gates` 全緑（golden 4623＝`O-557` を追加・既存2本の照合文字列を新しい印に合わせた）。**反転確認**＝宣言・帰結・色選択の3か所を外すと `O-557` が FAIL。`src/engine/`・`src/data/` だけ＝実機は不要（選択の画面は `O-553` と同じ `selectOrInteract` の経路）。
+
 ## 2026-12-02（v0.747）§5.3 `O-555` の残り (n)〜(w) をクローズ＝公開した札の強制ピックが「該当なし」で断れた（319効果）ほか
 
 - **(w) 系統＝`REVEAL_AND_PICK` の強制ピック**＝真因：選択画面（`EffectInteractionModal`）の「該当なし」は SEARCH なら常に出ていた。非公開のデッキ探索なら正しいが、**公開した札から「まで」無しで選ぶ**（live **319効果**・原文に「まで」があるのは parser が全部 `pickUpTo` にしていた＝実測）でも断れた。直し方＝engine が `revealedMustPick` を立て、画面はそのとき「該当なし」を出さない。出所は監査の1件（`WX26-P1-094-E1`）。
