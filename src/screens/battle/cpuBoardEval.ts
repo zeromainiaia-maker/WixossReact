@@ -1,5 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
+import { describeCpuMove, type CpuMove } from './cpuMoves';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 
 /**
@@ -255,4 +256,23 @@ export function effectivePowerOf(
   const raw = cardMap.get(instId)?.Power ?? '';
   if (raw === '∞') return Infinity;
   return parseInt(raw, 10) || 0;
+}
+
+/**
+ * 🆕2026-12-02（バグ報告 44bbae0e「無意味にリムーブ」）＝探索の読み筋の先頭がリムーブのとき、**いま打ってよいか**。
+ * - 読み筋で次に出す札（`deploy`）が**いま手札にある** ⇒ リムーブをそのまま打つ（返り値＝`line[0]`）。
+ * - 手札に無い（公開・ドローで手に入る見込み＝伏せた山を1通り仮定しただけ）⇒ **読み筋の次の手を先に打つ**
+ *   （返り値＝その手。ただし `available`＝いまの盤面で打てる手に同じものが無ければ `null`＝何もしない）。
+ * - 読み筋に出す札が無い（リムーブの得が他にある）⇒ そのまま打つ。
+ * ⚠リムーブは取り返しがつかない＝運に賭けて先に打たない。結果を見てから探索し直せば、当たっていれば同じリムーブをまた選ぶ。
+ */
+export function deferSpeculativeRemove(line: readonly CpuMove[], hand: readonly string[], available: readonly CpuMove[]): CpuMove | null {
+  const [first, ...rest] = line;
+  if (!first || first.kind !== 'remove') return first ?? null;
+  const deploy = rest.find(m => m.kind === 'deploy');
+  if (!deploy || hand.includes(deploy.id)) return first;
+  const next = rest.find(m => m.kind !== 'remove' && m.kind !== 'deploy');
+  if (!next) return null;
+  const key = describeCpuMove(next);
+  return available.find(m => describeCpuMove(m) === key) ?? null;
 }

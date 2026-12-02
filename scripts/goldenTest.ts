@@ -289,7 +289,7 @@ import { checkKeyPieceUse, keyPieceCostOf, lrigsOnFieldOf, pieceIgnoresLrigCount
 import { cpuCanHandleKeyPiece, pickCpuKeyPiece } from '../src/screens/battle/cpuKeyPiece';
 import { CPU_ARTS_DECLINABLE_COST_KEYS, CPU_ARTS_PAYABLE_COST_KEYS, CPU_UNSUPPORTED_ACTION_TYPES, cpuCanPayArtsWithEnergyOnly, defensiveKindOf, listCpuArts, hasBlockedAttacker, hasCpuUnsupportedAction, hasIncomingThreat, pickCpuOffensiveArts, pickCpuResponseArts, removalTargetExists, responseArtsAllowedKinds } from '../src/screens/battle/cpuArts';
 import { spectateLogLabel } from '../src/screens/battle/spectateLog';
-import { cpuAttackValueOf, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
+import { cpuAttackValueOf, deferSpeculativeRemove, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { BOARD_WEIGHTS, evaluateBoard, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
@@ -43599,6 +43599,22 @@ test('§8 O-1(g): CPU アタックは 勝てるバトル→【自】のある空
   eq(DEFAULT_CPU_POLICY.attackOrderV2, true, '🔴既定のアタック順が v1 に戻っている（バグ報告 7d1f3f0a）');
   // アタックできる札が無ければ null（呼び出し側はアタックステップを終える）。
   eq(pick([], {}, {}), null, '候補が無ければ null');
+});
+
+test('バグ報告 44bbae0e: リムーブは、そのあと出す札がいま手札にあるときだけ先に打つ（運しだいの札のために場を空けない）', () => {
+  const rm = { kind: 'remove', zone: 1, id: 'WD05-014#2' } as const;
+  const act = { kind: 'activate', choice: { cardNum: 'WX02-044#1', zoneIndex: 0, effect: { effectId: 'WX02-044-E1' } } } as unknown as CpuMove;
+  const dep = (id: string) => ({ kind: 'deploy', zone: 1, id }) as CpuMove;
+  // 出す札が手札にある＝リムーブをそのまま打つ。
+  eq(deferSpeculativeRemove([rm, dep('WX02-044#3')], ['WX02-044#3'], [rm, act]), rm, '手札にある札を出すためのリムーブは打つ');
+  // 出す札が手札に無い（公開で手に入る見込み）＝読み筋の次の手（【起】）を先に打つ。
+  eq(deferSpeculativeRemove([rm, act, dep('WX02-044#3')], ['SERVANT#5'], [rm, act]), act, '公開の結果を見る手を先に打つ');
+  // 次の手がいまは打てない＝何もしない（リムーブもしない）。
+  eq(deferSpeculativeRemove([rm, act, dep('WX02-044#3')], ['SERVANT#5'], [rm]), null, '次の手が打てなければリムーブもしない');
+  // 読み筋に出す札が無い（リムーブ自体の得）＝そのまま打つ。
+  eq(deferSpeculativeRemove([rm, act], [], [rm, act]), rm, '出す札の無い読み筋はそのまま');
+  // 先頭がリムーブでなければ触らない。
+  eq(deferSpeculativeRemove([act, rm], [], [act]), act, 'リムーブ以外は触らない');
 });
 
 test('§8 O-1(g): 応答アーツはライフに余裕があるうちは軽減（prevent）を温存する', () => {

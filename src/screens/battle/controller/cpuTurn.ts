@@ -61,7 +61,7 @@ import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
 import {resolveSigniZonePlacement, activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
 import {clearAttackFieldTrashCosts} from '../attackFieldTrashCost';
-import {attackTriggerProfile, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
+import {attackTriggerProfile, deferSpeculativeRemove, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
 import {getSigniAttackKeywordState} from '../signiAttackKeywords';
 import {liveEffectsOf as liveEffectsOfForAttack} from '../../../engine/triggerCollect';
 import {pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
@@ -1216,11 +1216,23 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         },
       });
       if (searched.move) d.observeSearch?.({ phase: 'MAIN', move: searched.move, ctx: cpuMoveCtx(cpuSt) });
-      if (searched.move && searched.move.kind !== 'deploy') {
+      /**
+       * 🆕2026-12-02（バグ報告 44bbae0e「無意味にリムーブ」）＝**リムーブは、そのあと出す札がいま手札にあるときだけ先に打つ**。
+       * 🔴探索は伏せた山を1通りだけ仮定して読む（`deckSamples`）＝「バアルの【起】で2枚目のバアルが手に入る → その場所を空ける」と
+       *   **運しだいの札のために先に場を空けていた**（実際の公開はアニマ＝出せず、手札のサーバントを出し直すだけになった）。
+       * ⇒ リムーブのあとに出す札が手札に無ければ、**読み筋の次の手（公開・ドロー側）を先に打ち**、結果を見てから探索し直す
+       *   （次の手が今の盤面で打てなければ、リムーブもしない）。
+       */
+      const searchedMove = searched.move?.kind === 'remove' ? deferSpeculativeRemove(searched.line, cpuSt.hand, listCpuMoves(cpuMoveCtx(cpuSt), 'MAIN', { pendingSpell: !!bs.pending_spell })) : searched.move;
+      if (searched.move?.kind === 'remove' && searchedMove !== searched.move) {
+        appendBattleLogs([`[CPU] リムーブを後回し（出す札がまだ手札に無い）`]);
+      }
+      if (searchedMove && searchedMove.kind !== 'deploy') {
         // 🔴**実行は人間と同じ `perform*`**（`doCpuSearchedMove`）＝探索用の近似適用では打たない。
-        if (await doCpuSearchedMove(cpuSt, searched.move, 'MAIN')) return;
+        if (await doCpuSearchedMove(cpuSt, searchedMove, 'MAIN')) return;
       }
       cpuSearchedDeploy = searched.move?.kind === 'deploy' ? searched.move : null;
+      if (searched.move?.kind === 'remove' && searchedMove !== searched.move) cpuSearchedDeploy = null;
     }
 
     let newCpuSt = { ...cpuSt };
