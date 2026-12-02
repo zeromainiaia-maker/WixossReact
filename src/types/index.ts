@@ -2024,6 +2024,17 @@ export interface LifeCrashReplaceOptionState {
   label: string;
   /** 🆕2026-10-01＝置換を宣言したカード（表示だけ・照合には使わない）。 */
   sourceCardNum?: string;
+  /**
+   * 🆕§5.3 `O-559`（2026-12-02）＝**被害側が選んだ支払いのカード**（捨てる手札／トラッシュに置くエナ／色コストを払うエナ）。
+   * 未指定＝自動（末尾から・色コストは `selectOptionalCostEnergy`）＝CPU・直接呼び出し。
+   * ⚠適用時に再検証する（枚数・置き場・色）＝もう払えない組なら自動に倒す。
+   */
+  paidCards?: string[];
+  /**
+   * 🆕§5.3 `O-559`＝**強制の置換**（「代わりに手札を１枚捨てる」＝してもよい が無い）で、払うカードだけを選ばせる問い。
+   * ⚠画面は「置換しない」を出さない（強制なので断れない）。
+   */
+  mandatory?: boolean;
 }
 
 /** ライフクラッシュ置換1件ぶんの宣言（`PlayerState.life_crash_replacements`）。 */

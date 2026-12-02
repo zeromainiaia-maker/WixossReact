@@ -3718,11 +3718,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
    * ⚠**シグニアタックの枝は commit するだけ**＝解決しているのは**攻撃側のクライアント**で、
    *   `resolvePendingSigniBattle` の useEffect が state 変化で再入する（F-3 と同じ）。
    */
-  const handleLifeCrashReplaceChoice = async (optionIndex: number | null) => {
+  const handleLifeCrashReplaceChoice = async (optionIndex: number | null, paidCards?: string[]) => {
     if (loading) return;
     const pend = my.pending_life_crash_replace;
     if (!pend) return;
-    const option = optionIndex != null ? (pend.options[optionIndex] ?? null) : null;
+    const picked = optionIndex != null ? (pend.options[optionIndex] ?? null) : null;
+    // 🆕§5.3 `O-559`＝支払いのカード（画面で選んだもの）を決定に載せる。
+    const option = picked && paidCards?.length ? { ...picked, paidCards } : picked;
     const myKey = isHost ? 'host_state' : 'guest_state';
     // ⚠リセットは funnel（`turnScopedState`）経由＝手書きの `: undefined` は golden `turn-scoped T2` が止める。
     const newMyState: PlayerState = { ...consumeLifeCrashReplaceDecision(my), life_crash_replace_choice: { option } };

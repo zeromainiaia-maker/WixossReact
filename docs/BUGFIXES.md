@@ -1,5 +1,12 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-02（v0.751）§5.3 `O-559` をクローズ＝ダメージ置換の支払いで、どのカードを払うかを選べなかった
+
+- **真因**＝`applyPayCostReplacement` は捨てる手札・トラッシュに置くエナを**末尾から自動**で取り、色コストのエナも自動で選んでいた（コメントに近似と明記）。画面は支払い方までしか選ばせていなかった。さらに**強制の置換**（「代わりに手札を１枚捨てる」＝`WX26-P1-006-E1`）は問いそのものが出なかった（`lifeCrashReplaceAskOptions` は強制が先に成立すると空を返す）。
+- **直し方**＝`LifeCrashReplaceOptionState.paidCards` を足し、画面で支払い方を押したあとに払うカードを選ぶ段を出す（候補が枚数ちょうどなら出さない＝`lifeCrashPayPicker`）。適用時に `lifeCrashPaidCardsValid` で枚数・置き場・色を再検証し、払えない組なら自動に倒す（色は選んだエナだけの盤面で `selectOptionalCostEnergy` を走らせて判定）。強制の置換は、払うカードを選ぶ余地があるときだけ `mandatory` の問いを出す（「置換しない」は出さない・辞退しても強制は効く＝従来どおり）。CPU は従来どおり自動。
+- **影響**＝3効果（PLAN_DETAIL）。
+- **検証**＝`npm run gates` 全緑（golden 4625＝`O-559` を追加）。`src/screens/` を触ったので実機 `V-302`（先頭／末尾／強制）PASS＋既存 `o414DamageReplace*`・`v64DamageReplaceByCostPaysAndLosesAbility` も PASS。**反転確認**＝支払いのカードを無視すると golden・実機とも末尾が捨てられて FAIL。
+
 ## 2026-12-02（v0.750）§5.3 `O-558` をクローズ＝「場を離れる場合、代わりに〜」が自分の効果・パワー0のルール処理で効かなかった
 
 - **真因**＝離場置換の受け皿（`applyEffectLeaveSubstitutes`）の各軸は「効果の使用者＝self／被害側＝opponent」の向きで書かれ、`victimOwner !== 'opponent'` で降りる（「対戦相手の効果によって」の限定を構造で担保した名残）。原因を限定しない置換（原文「このシグニが場を離れる場合」「対戦相手のシグニが場を離れる場合」）も、**自分の効果で自分のシグニが離れるとき**は素通りだった。**パワー0以下のルール処理**（`ruleChecks.checkAndBanishPowerZero`）は置換を1本も見ていなかった。

@@ -179,6 +179,54 @@ function pickPayOption(
 }
 
 /**
+ * 🆕§5.3 `O-559`（2026-12-02）＝その支払い方で**どのカードを払うか**を被害側に選ばせる必要があるか。
+ * 返すのは選ぶ置き場・枚数・候補（`null`＝選ぶものが無い＝支払い方を押した時点で決まる）。
+ * ⚠候補が枚数ちょうどしか無いときも選ばせない（選択の余地が無い）。
+ */
+export function lifeCrashPayPicker(
+  state: PlayerState, option: LifeCrashReplaceOptionState, effectsMap?: Map<string, CardEffect[]>,
+): { zone: 'hand' | 'energy'; count: number; candidates: string[] } | null {
+  if (option.payIndex === undefined) return null;
+  const repl = lifeCrashReplacements(state, effectsMap)[option.index];
+  const pay = repl?.payOptions?.[option.payIndex];
+  if (!pay) return null;
+  const pick = (zone: 'hand' | 'energy', count: number) =>
+    state[zone].length > count ? { zone, count, candidates: [...state[zone]] } : null;
+  if (pay.costColors && pay.costColors.length > 0) return pick('energy', pay.costColors.length);
+  if (pay.handDiscard) return pick('hand', pay.handDiscard);
+  if (pay.energyTrash) return pick('energy', pay.energyTrash);
+  return null;
+}
+
+/**
+ * 🆕§5.3 `O-559`＝被害側が選んだカードで、その支払い方が払えるか（枚数・置き場・色）。
+ * 色コストは**選んだエナだけ**を盤面に見立てて自動選択を走らせ、全部使い切れれば払える（色の当て方を二重に書かない）。
+ */
+export function lifeCrashPaidCardsValid(
+  pay: PayOption, state: PlayerState, cardMap: Map<string, CardData>, paid: readonly string[],
+): boolean {
+  if (new Set(paid).size !== paid.length) return false;
+  if (pay.costColors && pay.costColors.length > 0) {
+    if (paid.length !== pay.costColors.length || !paid.every(n => state.energy.includes(n))) return false;
+    const picked = selectOptionalCostEnergy(pay.costColors, { ...state, energy: [...paid] }, cardMap);
+    return !!picked && picked.length === paid.length;
+  }
+  if (pay.handDiscard) return paid.length === pay.handDiscard && paid.every(n => state.hand.includes(n));
+  if (pay.energyTrash) return paid.length === pay.energyTrash && paid.every(n => state.energy.includes(n));
+  return false;
+}
+
+/** 🆕§5.3 `O-559`＝画面用＝選択肢（`LifeCrashReplaceOptionState`）から支払い方を引いて `lifeCrashPaidCardsValid` を当てる。 */
+export function lifeCrashOptionPaidCardsValid(
+  state: PlayerState, option: LifeCrashReplaceOptionState, cardMap: Map<string, CardData>,
+  effectsMap: Map<string, CardEffect[]> | undefined, paid: readonly string[],
+): boolean {
+  if (option.payIndex === undefined) return false;
+  const pay = lifeCrashReplacements(state, effectsMap)[option.index]?.payOptions?.[option.payIndex];
+  return !!pay && lifeCrashPaidCardsValid(pay, state, cardMap, paid);
+}
+
+/**
  * 対話UI／ログに出す一行説明（⚠**原文の言い回しで書く**＝内部の識別子を出さない）。
  * `payIndex` 未指定の `pay_cost` は支払い方が決まっていないので総称で書く。
  */
@@ -260,7 +308,15 @@ export function lifeCrashReplaceAskOptions(
   ctx: LifeCrashReplaceContext,
 ): LifeCrashReplaceOptionState[] {
   const all = viableLifeCrashReplacements(state, ctx);
-  if (all.length === 0 || !all[0].repl.optional) return [];
+  if (all.length === 0) return [];
+  if (!all[0].repl.optional) {
+    // 🆕§5.3 `O-559`＝強制の置換でも、**払うカードを選ぶ余地**があれば問う（支払い方ごと・「置換しない」は無い）。
+    const m = all[0];
+    if (m.repl.kind !== 'pay_cost') return [];
+    const opts = m.payIndices.map((payIndex): LifeCrashReplaceOptionState => ({ index: m.index, payIndex, mandatory: true,
+      label: lifeCrashReplaceOptionLabel(m.repl, payIndex), ...(m.repl.sourceCardNum ? { sourceCardNum: m.repl.sourceCardNum } : {}) }));
+    return opts.length > 1 || opts.some(o => lifeCrashPayPicker(state, o, ctx.effectsMap)) ? opts : [];
+  }
   const out: LifeCrashReplaceOptionState[] = [];
   for (const e of all) {
     if (!e.repl.optional) continue;
@@ -286,14 +342,15 @@ export function lifeCrashReplaceAskOptions(
 export function pickLifeCrashReplacement(
   state: PlayerState,
   ctx: LifeCrashReplaceContext,
-): { index: number; repl: LifeCrashReplacement; payIndex?: number } | null {
+): { index: number; repl: LifeCrashReplacement; payIndex?: number; paidCards?: string[] } | null {
   const all = viableLifeCrashReplacements(state, ctx);
   if (ctx.decision !== undefined) {
     const chosen = ctx.decision.option;
     if (chosen) {
-      const hit = all.find(e => e.index === chosen.index && e.repl.optional
+      const hit = all.find(e => e.index === chosen.index && (e.repl.optional || chosen.mandatory)
         && (chosen.payIndex === undefined || e.payIndices.includes(chosen.payIndex)));
-      if (hit) return { index: hit.index, repl: hit.repl, ...(chosen.payIndex !== undefined ? { payIndex: chosen.payIndex } : {}) };
+      if (hit) return { index: hit.index, repl: hit.repl, ...(chosen.payIndex !== undefined ? { payIndex: chosen.payIndex } : {}),
+        ...(chosen.paidCards?.length ? { paidCards: chosen.paidCards } : {}) };
     }
     const mandatory = all.find(e => !e.repl.optional);
     return mandatory ? { index: mandatory.index, repl: mandatory.repl } : null;
@@ -343,8 +400,8 @@ export function consumeLifeCrashReplacement(state: PlayerState, index: number): 
  *
  * 🆕`payIndex` **指定＝被害側が選んだ支払い方**（§5.3 `O-414`）。未指定＝**原文の並び順**で
  *   最初に払えるものを選ぶ自動 policy（CPU・直接呼び出し）＝恣意的な優先順位を作らない。
- * ⚠捨てる手札／トラッシュに置くエナは**末尾から**取る（決定論・ファズ再現性のため）＝
- *   ここは**どの1枚を出すか**まで被害側に選ばせていない近似のまま（枚数だけが盤面差になる）。
+ * 🆕§5.3 `O-559`＝`paidCards`（被害側が選んだカード）があればそれで払う。無ければ捨てる手札／トラッシュに置くエナは
+ *   **末尾から**取る（CPU・直接呼び出し＝決定論・ファズ再現性のため）。
  */
 export function applyPayCostReplacement(
   state: PlayerState,
@@ -352,10 +409,14 @@ export function applyPayCostReplacement(
   repl: LifeCrashReplacement,
   cardMap: Map<string, CardData>,
   payIndex?: number,
+  /** 🆕§5.3 `O-559`＝被害側が選んだ支払いのカード。払えない組なら無視して自動。 */
+  paidCards?: readonly string[],
 ): { state: PlayerState; paidJa: string } | null {
   const picked = pickPayOption(repl, state, cardMap, payIndex);
   if (!picked) return null;
-  const { option, energyPicked } = picked;
+  const { option } = picked;
+  const chosen = paidCards?.length && lifeCrashPaidCardsValid(option, state, cardMap, paidCards) ? [...paidCards] : null;
+  const energyPicked = chosen && option.costColors?.length ? chosen : picked.energyPicked;
   let paid = state;
   let paidJa = '';
   if (energyPicked.length > 0) {
@@ -366,12 +427,12 @@ export function applyPayCostReplacement(
     };
     paidJa = (option.costColors ?? []).map(c => `《${c}》`).join('');
   } else if (option.handDiscard) {
-    const spent = paid.hand.slice(-option.handDiscard);
-    paid = { ...paid, hand: paid.hand.slice(0, paid.hand.length - spent.length), trash: [...paid.trash, ...spent] };
+    const spent = chosen ?? paid.hand.slice(-option.handDiscard);
+    paid = { ...paid, hand: paid.hand.filter(n => !spent.includes(n)), trash: [...paid.trash, ...spent] };
     paidJa = `手札${spent.length}枚を捨てる`;
   } else if (option.energyTrash) {
-    const spent = paid.energy.slice(-option.energyTrash);
-    paid = { ...paid, energy: paid.energy.slice(0, paid.energy.length - spent.length), trash: [...paid.trash, ...spent] };
+    const spent = chosen ?? paid.energy.slice(-option.energyTrash);
+    paid = { ...paid, energy: paid.energy.filter(n => !spent.includes(n)), trash: [...paid.trash, ...spent] };
     paidJa = `エナゾーンから${spent.length}枚をトラッシュに置く`;
   } else if (option.selfKeyToLrigTrash) {
     // 🆕§5.3 `O-551`＝場のこのキーをルリグトラッシュへ。

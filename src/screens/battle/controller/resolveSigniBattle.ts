@@ -213,7 +213,7 @@ export async function resolvePendingSigniBattleFor(
       });
       if (picked && picked.repl.kind === 'pay_cost') {
         // §6.4 O-37(a)「代わりに〈コスト〉を支払ってもよい」＝払えるときだけ選ばれている（funnel 側で確認済み）。
-        const paid = applyPayCostReplacement(state, picked.index, picked.repl, battleCardMap, picked.payIndex);
+        const paid = applyPayCostReplacement(state, picked.index, picked.repl, battleCardMap, picked.payIndex, picked.paidCards);
         if (paid) {
           appendBattleLogs([lifeCrashReplaceLog(picked.repl, paid.paidJa)]);
           return { newState: paid.state, crashed: null, prevented: true };

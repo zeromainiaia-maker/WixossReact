@@ -18372,6 +18372,11 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
   - WX26 の「ルリグかシグニ／ルリグとシグニ」形（`WX26-P1-002-E1`・`WX26-P1-008-E1`・`WX26-P2-002-E1`）＝`CENTER_LRIG_OR_SIGNI` 側の各処理が `includeAssistLrig` を読むかを確かめる。
 - 測り直し＝`O-553` の golden の照合式（原文「(あなた|対戦相手)の…ルリグ１体を対象とし」で、live に `includeAssistLrig` が無い効果）。
 
+## O-559 クローズ（2026-12-02・v0.751）
+- 母集団3＝`WX26-P1-006-E1`（手札１枚・**強制**）・`WX25-P2-006-E1`（手札１枚）・`WX26-P1-008-E1`（《無》）。
+- 決定に `paidCards`、画面（`LifeCrashReplaceModal`）に払うカードを選ぶ段。CPU は従来どおり自動（末尾から・色は `selectOptionalCostEnergy`）。
+- 残した近似＝アシストルリグのダウン払い（`assistLrigDown`）は左→右の自動のまま（今回の3効果には無い）。
+
 ## O-558 クローズ（2026-12-02・v0.750）
 - 12効果の仕分け＝①自分を守る置換5（`WX26-P1-102`・`WXDi-P00-038`・`WXDi-P08-046`・`WXDi-P09-TK03A`・`WXK05-024`）②相手のシグニの行き先を変える置換4（`WXDi-P04-037`・`WXEX1-30`・`WXEX2-30`・`WX24-P4-002` ③）③印で処理するもの3（`PR-K065A`＝レゾナの規則 `R-45` で既に効く／`WXDi-P13-004A`＝除外の印は書き込みごとに処理済み／`WDK17-007`＝傀儡＝**今回直した**）。
 - ①②は自分の効果（盤面の向きを入れ替えて同じ軸）とパワー0のルール処理（`applyRuleBanishLeaveSubstitute`）の両方で効く。原文が「対戦相手の効果によって」と限定する軸（ルリグ／能力を失う・身代わり・ダウン・レゾナの守り・`WXDi-P05-038`／`WXDi-P08-044`／`WXEX2-09` の下を捨てる）は従来どおり相手の効果だけ。

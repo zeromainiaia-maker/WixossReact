@@ -63524,6 +63524,68 @@ const v301PowerZero = (victim) => ({
 scenarios.v301PowerZeroExile = v301PowerZero('WXK05-024#9301');
 scenarios.v301PowerZeroControl = v301PowerZero('WD01-013#9302');
 order.push('v301PowerZeroExile', 'v301PowerZeroControl');
+// ── §5.1 `V-302`（2026-12-02）＝§5.3 `O-559`「代わりに手札を１枚捨ててもよい」で**どの手札を捨てるか**を選べる ──
+// 🔑`o414DamageReplace*` と同じ盤面（ルリグに攻撃された状態を直接作る）。支払い方を押すと手札の選択が出る。
+//   pick＝選ぶ手札の位置（0＝先頭）。旧＝末尾から自動＝先頭を選んでも末尾が捨てられた。対照＝末尾を選ぶ。
+const V302_HAND = ['WD01-010#9431', 'WD01-011#9432', 'WD01-012#9433'];
+const v302PayPick = (pick, mandatory = false) => ({
+  title: `V-302 ダメージ置換の支払いで捨てる手札を選ぶ（${pick === 0 ? '先頭' : '対照＝末尾'}を選ぶ${mandatory ? '・強制の置換＝「置換しない」が出ない' : ''}）`,
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-004#9410'], 'field.signi': [null, null, null], 'field.signi_down': [false, false, false],
+      'field.signi_traps': [null, null, null], 'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+      'field.free_zone': [], 'field.beat_zone': [], 'field.lrig_attacked': true,
+      hand: [...V302_HAND], energy: [], trash: [], coins: 0, lrig_deck: [], lrig_trash: [],
+      actions_done: [], game_actions_done: [],
+      life_crash_replacements: [{ kind: 'pay_cost', ...(mandatory ? {} : { optional: true }), once: true, payOptions: [{ handDiscard: 1 }] }],
+      life_cloth: ['WD01-013#9415', 'WD01-013#9416', 'WD01-013#9417'],
+      deck: ['WD01-013#9420', 'WD01-013#9421', 'WD01-013#9422'],
+    },
+    guestSet: {
+      'field.lrig': ['WD01-001#9490'], 'field.signi': [null, null, null], 'field.signi_down': [false, false, false],
+      'field.signi_traps': [null, null, null], 'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+      'field.free_zone': [], 'field.beat_zone': [], hand: [], energy: [], trash: [], deck: ['WD01-013#9496', 'WD01-013#9497'],
+    },
+    top: { active: 'cpu', turn_phase: 'ATTACK_LRIG', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const before = await H.queryState();
+    const lifeBase = before?.host?.life ?? 0;
+    if (!(before?.host?.lifeCrashReplacements ?? []).length) return { pass: false, detail: '前提崩れ＝置換の宣言が読めない' };
+    if (!(await H.clickTextOrBtn(['ガードしない']))) return { pass: false, detail: '前提崩れ＝【ガードしない】を押せない' };
+    const flow = { option: false, picker: false, picked: false, confirmed: false, sawDecline: false };
+    let last = null;
+    for (let s = 0; s < 30; s++) {
+      await page.waitForTimeout(500);
+      if (!flow.option) {
+        const b = page.getByTestId('lcr-option-0').first();
+        if (await page.getByRole('button', { name: '置換しない（ダメージを受ける）', exact: true }).count()) flow.sawDecline = true;
+        if (await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); flow.option = true; continue; }
+      } else if (!flow.picked) {
+        const c = page.getByTestId(`lcr-pay-${pick}`).first();
+        if (await c.count() && await c.isVisible().catch(() => false)) { flow.picker = true; await c.click().catch(() => {}); flow.picked = true; continue; }
+      } else if (!flow.confirmed) {
+        const ok = page.getByTestId('lcr-pay-confirm').first();
+        if (await ok.count() && await ok.isEnabled().catch(() => false)) { await ok.click().catch(() => {}); flow.confirmed = true; continue; }
+      }
+      last = await H.queryState();
+      H.log(`  v302[${s}] flow=${JSON.stringify(flow)} hand=${JSON.stringify(last?.host?.handCards)} trash=${JSON.stringify(last?.host?.trashCards)} life=${last?.host?.life}`);
+      if (flow.confirmed && (last?.host?.trashCards ?? []).some(n => V302_HAND.includes(n))) break;
+    }
+    await page.screenshot({ path: `${SHOT}/v302-${pick}.png`, fullPage: true });
+    const want = V302_HAND[pick];
+    const trash = last?.host?.trashCards ?? [];
+    const detail = `flow=${JSON.stringify(flow)} 捨てた=${JSON.stringify(trash)} 手札=${JSON.stringify(last?.host?.handCards)} life ${lifeBase}→${last?.host?.life}`;
+    if (!flow.picker) return { pass: false, detail: `🔴手札の選択が出ない：${detail}` };
+    if (mandatory && flow.sawDecline) return { pass: false, detail: `🔴強制の置換なのに「置換しない」が出た：${detail}` };
+    const ok = trash.includes(want) && trash.filter(n => V302_HAND.includes(n)).length === 1 && (last?.host?.life ?? 0) === lifeBase;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}選んだ手札（${want}）だけが捨てられ、ライフは減らない：${detail}` };
+  },
+});
+scenarios.v302PayPickFirst = v302PayPick(0);
+scenarios.v302PayPickLast = v302PayPick(2);
+scenarios.v302PayPickMandatory = v302PayPick(0, true);
+order.push('v302PayPickFirst', 'v302PayPickLast', 'v302PayPickMandatory');
 
 
 

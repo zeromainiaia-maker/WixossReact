@@ -189,7 +189,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
         // §6.4 O-37(a) ダメージ置換（コスト支払い型）＝ルリグアタック側の消費地点。
         // ⚠**シグニアタック側（crashOneLife）と同じ funnel を通す**＝片方だけだと
         //   「シグニには効くがルリグには効かない」型の無言の不整合になる。
-        const paidC = applyPayCostReplacement(my, lrigCrashPicked.index, lrigCrashPicked.repl, ctx.cardMap, lrigCrashPicked.payIndex);
+        const paidC = applyPayCostReplacement(my, lrigCrashPicked.index, lrigCrashPicked.repl, ctx.cardMap, lrigCrashPicked.payIndex, lrigCrashPicked.paidCards);
         ctx.io.appendLogs([`ルリグアタック：${lifeCrashReplaceLog(lrigCrashPicked.repl, paidC?.paidJa)}`]);
         newMyState = { ...(paidC?.state ?? my), field: { ...my.field, lrig_attacked: false } };
       } else if (lrigCrashPicked?.repl.kind === 'mill') {

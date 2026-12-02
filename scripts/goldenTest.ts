@@ -144,7 +144,7 @@ import { canOfferTrashActivate, payTrashActivateCost, trashActivateCostLabels, t
 import { signiAttackBlockReason, signiAttackColorlessCost, collectForcedAttackZones } from '../src/screens/battle/signiAttackGate';
 import { lrigAttackBanCost, signiAttackBanCost } from '../src/screens/battle/signiAttackBan';
 import { lrigAttackFieldTrashSelectableZones, canPayLrigAttackFieldTrashCost, payLrigAttackFieldTrashCost } from '../src/screens/battle/attackFieldTrashCost';
-import { pickLifeCrashReplacement, applyMillReplacement, applyPayCostReplacement, lifeCrashReplaceAskOptions, consumeLifeCrashReplaceDecision } from '../src/screens/battle/lifeCrashReplace';
+import { pickLifeCrashReplacement, applyMillReplacement, applyPayCostReplacement, lifeCrashReplaceAskOptions, consumeLifeCrashReplaceDecision, lifeCrashPayPicker, lifeCrashOptionPaidCardsValid } from '../src/screens/battle/lifeCrashReplace';
 import { resolveTurnEndLrigDeckReturn } from '../src/screens/battle/turnEndLrigDeckReturn';
 import { resolveTurnEndEnergyTrash } from '../src/screens/battle/turnEndEnergyTrash';
 import { buildEnergyPayPool, energyPoolCardNums, isEnergyPayBlocked, offZonePayLimit, planEnergyPayment } from '../src/screens/battle/energyPaySource';
@@ -81213,6 +81213,53 @@ test('O-299 離場置換 underCardsTrash: 「代わりに下のカードをト�
   eq(applied.ctx.otherState.trash.length, trashBefore + 2, '下の2枚がトラッシュへ');
   eq(applied.ctx.otherState.field.signi_down?.[0], false, '既存宣言は payload 化後も victim をダウンしない');
 });
+
+// 🆕2026-12-02（§5.3 `O-559`）＝ダメージ置換の支払いで、どのカードを払うかを被害側が選べる。
+test('O-559: ダメージ置換の支払いのカードを選べる（手札・エナ・色コスト）', () => withSavedCursor(() => {
+  const signis = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.CardNum);
+  const byColor = (col: string) => signis.filter(c => c.Color === col).map(c => c.CardNum);
+  const [h1, h2, h3] = signis.slice(0, 3).map(c => c.CardNum);
+  const [w1] = byColor('白'); const [r1, r2] = byColor('赤');
+  const mk = (pay: Record<string, unknown>) => ({
+    ...mkCtx({}, {}).ownerState, hand: [h1, h2, h3], energy: [w1, r1, r2],
+    life_crash_replacements: [{ kind: 'pay_cost', optional: true, once: true, payOptions: [pay] }],
+  } as unknown as PlayerState);
+  const repl = (st: PlayerState) => (st.life_crash_replacements ?? [])[0] as never;
+  // ① 手札を1枚捨てる＝選んだ札（先頭）が捨てられる・選ばなければ従来どおり末尾
+  const sH = mk({ handDiscard: 1 });
+  const rH = applyPayCostReplacement(sH, 0, repl(sH), cardMap as Map<string, CardData>, 0, [h1]);
+  ok(!!rH && rH.state.trash.includes(h1) && rH.state.hand.join(',') === [h2, h3].join(','), `🔴選んだ手札が捨てられない: ${rH?.state.hand}`);
+  const rHa = applyPayCostReplacement(sH, 0, repl(sH), cardMap as Map<string, CardData>, 0);
+  ok(!!rHa && rHa.state.trash.includes(h3), '選ばないときは末尾（CPU・従来どおり）');
+  const rHbad = applyPayCostReplacement(sH, 0, repl(sH), cardMap as Map<string, CardData>, 0, [h1, h2]);
+  ok(!!rHbad && rHbad.state.hand.length === 2 && rHbad.state.trash.includes(h3), '枚数が合わない選択は自動に倒す');
+  // ② エナを1枚トラッシュ＝選んだエナ
+  const sE = mk({ energyTrash: 1 });
+  const rE = applyPayCostReplacement(sE, 0, repl(sE), cardMap as Map<string, CardData>, 0, [w1]);
+  ok(!!rE && rE.state.trash.includes(w1) && !rE.state.energy.includes(w1), '🔴選んだエナがトラッシュへ行かない');
+  // ③ 《赤》を支払う＝選んだ赤（r1）で払う・白を選んでも払えない（自動に倒す）
+  const sC = mk({ costColors: ['赤'] });
+  const rC = applyPayCostReplacement(sC, 0, repl(sC), cardMap as Map<string, CardData>, 0, [r1]);
+  ok(!!rC && rC.state.trash.includes(r1) && rC.state.energy.includes(r2), '🔴選んだ赤のエナで払わない');
+  ok(!lifeCrashOptionPaidCardsValid(sC, { index: 0, payIndex: 0, label: '' }, cardMap as Map<string, CardData>, undefined, [w1]), '🔴白のエナで《赤》を払えると判定した');
+  ok(lifeCrashOptionPaidCardsValid(sC, { index: 0, payIndex: 0, label: '' }, cardMap as Map<string, CardData>, undefined, [r2]), '赤のエナで《赤》を払えない');
+  // ④ 選ばせるか＝候補が枚数より多いときだけ
+  eq(lifeCrashPayPicker(sH, { index: 0, payIndex: 0, label: '' })?.count, 1, '🔴手札3枚から1枚を選ばせない');
+  eq(lifeCrashPayPicker({ ...sH, hand: [h1] }, { index: 0, payIndex: 0, label: '' }), null, '手札1枚なら選ばせない（選択の余地が無い）');
+  // ⑤ 決定に載せた支払いのカードが消費地点まで届く
+  const picked = pickLifeCrashReplacement(sH, { cardMap: cardMap as Map<string, CardData>, damageSource: 'signi',
+    decision: { option: { index: 0, payIndex: 0, label: '', paidCards: [h2] } } });
+  eq(JSON.stringify(picked?.paidCards), JSON.stringify([h2]), '🔴決定の支払いのカードが消費地点へ届かない');
+  // ⑥ 強制の置換（「代わりに手札を１枚捨てる」＝してもよい が無い・`WX26-P1-006-E1`）でも捨てる札は選ばせる
+  const sM = { ...sH, life_crash_replacements: [{ kind: 'pay_cost', once: true, payOptions: [{ handDiscard: 1 }] }] } as unknown as PlayerState;
+  const askM = lifeCrashReplaceAskOptions(sM, { cardMap: cardMap as Map<string, CardData>, damageSource: 'signi' });
+  ok(askM.length === 1 && askM[0].mandatory === true, `🔴強制の置換で捨てる手札を選ばせない: ${JSON.stringify(askM)}`);
+  eq(lifeCrashReplaceAskOptions({ ...sM, hand: [h1] } as PlayerState, { cardMap: cardMap as Map<string, CardData>, damageSource: 'signi' }).length, 0, '手札1枚なら問わない（選択の余地が無い）');
+  const pickedM = pickLifeCrashReplacement(sM, { cardMap: cardMap as Map<string, CardData>, damageSource: 'signi',
+    decision: { option: { ...askM[0], paidCards: [h1] } } });
+  eq(JSON.stringify(pickedM?.paidCards), JSON.stringify([h1]), '🔴強制の置換で選んだ手札が消費地点へ届かない');
+  eq(pickLifeCrashReplacement(sM, { cardMap: cardMap as Map<string, CardData>, damageSource: 'signi', decision: { option: null } })?.index, 0, '強制の置換は辞退しても効く（従来どおり）');
+}));
 
 // 🆕2026-12-02（§5.3 `O-558`）＝原因を限定しない離場置換は、自分の効果・パワー0のルール処理でも効く。
 test('O-558: 原因を限定しない離場置換が自分の効果・パワー0のルール処理でも効く（限定のある置換は効かない）', () => withSavedCursor(() => {
