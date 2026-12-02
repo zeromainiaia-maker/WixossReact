@@ -8,6 +8,7 @@ import {
   type CardFavorites, type FavoriteMark,
 } from '../../utils/cardFavorites';
 import type { CardLayout } from '../../hooks/useCardLayout';
+import { compareDeckFolders } from '../../utils/deckFolders';
 import { chevronStyle, effectLabelStyle, effectTextStyle, getCardBg, getGridImgUrl, getThumbUrl, inputStyle, selectStyle } from './cardListStyles';
 
 /**
@@ -138,7 +139,9 @@ export function CardSearchPanel({
     });
   }, [optionCards]);
   const knownClasses = useMemo(() => knownPrefixedClasses(optionCards), [optionCards]);
-  const lrigTypes = useMemo(() => [...new Set(optionCards.flatMap(c => cardLrigTypes(c, knownClasses)))].sort((a, b) => a.localeCompare(b, 'ja')), [optionCards, knownClasses]);
+  // 🆕2026-12-02（ユーザー指定）＝並びはデッキフォルダ（CPU デッキのルリグ）と同じ `compareDeckFolders`、「?」は一番後ろ。
+  const lrigTypes = useMemo(() => [...new Set(optionCards.flatMap(c => cardLrigTypes(c, knownClasses)))]
+    .sort((a, b) => Number(a === '?') - Number(b === '?') || compareDeckFolders(a, b)), [optionCards, knownClasses]);
   const classes = useMemo(() => [...new Set(optionCards.flatMap(c => cardSigniClasses(c, knownClasses)))].sort(), [optionCards, knownClasses]);
 
   const filteredCards = useMemo(() => listCards.filter(c => {
