@@ -221,10 +221,12 @@ export function CardSearchPanel({
     <div style={{ flex: 1, display: visible ? 'flex' : 'none', flexDirection: 'column', overflow: 'hidden' }}>
       {filtersCollapsed ? (
         // 折り畳み中＝細い帯と、元に戻す「∨」だけ（条件は保ったまま＝畳んでも絞り込みは効いている）
-        <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', padding: '0 10px', height: '32px',
-          borderBottom: '1px solid #c8bce8', flexShrink: 0, backgroundColor: '#ede8f5' }}>
+        // 🆕2026-12-02（ユーザー要望）＝細い帯のどこを押しても開く（「∨」だけだと押しにくい）。
+        <div data-testid="search-filters-collapsed-bar" onClick={() => setFiltersCollapsed(false)}
+          style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', padding: '0 10px', height: '32px',
+          borderBottom: '1px solid #c8bce8', flexShrink: 0, backgroundColor: '#ede8f5', cursor: 'pointer' }}>
           {filtersActive && <span style={{ fontSize: '12px', color: '#7a6aa8' }}>絞込中</span>}
-          <button data-testid="search-filters-expand" aria-label="絞り込み条件を表示" onClick={() => setFiltersCollapsed(false)} style={chevronStyle}>∨</button>
+          <button data-testid="search-filters-expand" aria-label="絞り込み条件を表示" onClick={e => { e.stopPropagation(); setFiltersCollapsed(false); }} style={chevronStyle}>∨</button>
         </div>
       ) : (
       <div style={{ position: 'relative', padding: '10px 12px 32px', borderBottom: '1px solid #c8bce8', display: 'flex', gap: '8px', flexWrap: 'wrap', flexShrink: 0, backgroundColor: '#ede8f5' }}>
