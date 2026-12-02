@@ -63483,6 +63483,47 @@ const v300Reveal = (match) => ({
 scenarios.v300RevealMustPick = v300Reveal(true);
 scenarios.v300RevealMustPickControl = v300Reveal(false);
 order.push('v300RevealMustPick', 'v300RevealMustPickControl');
+// ── §5.1 `V-301`（2026-12-02）＝§5.3 `O-558`「場を離れる場合、代わりに〜」がパワー0以下のルール処理でも効く ──
+// 🔑盤面を置いて、パワー0以下の自動バニッシュ watcher（`ruleChecks.checkAndBanishPowerZero`）が走るのを待つ（`b13colorpower` と同じ形）。
+//   WXK05-024《〜》「このシグニが場を離れる場合、代わりにこのシグニをゲームから除外する」＝エナではなく除外へ。
+//   対照＝置換を持たないシグニ（WD01-013）はエナへ（watcher 自体が動いていることの確認）。
+const v301PowerZero = (victim) => ({
+  title: `V-301 パワー0以下のルール処理に離場置換（${victim.startsWith('WXK05-024') ? 'WXK05-024＝除外' : '対照＝エナ'}）`,
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD12-002#1'],
+      'field.signi': [[victim], null, null],
+      'field.signi_down': [false, false, false],
+      'temp_power_mods': [{ cardNum: victim, delta: -99999 }],
+      'energy': [], 'excluded': [], 'trash': [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#1'], 'field.signi': [null, null, null] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    let last = null;
+    for (let s = 0; s < 12; s++) {
+      await page.waitForTimeout(1000);
+      last = await H.queryState();
+      const onField = JSON.stringify(last?.host?.fieldSigni ?? []).includes(victim);
+      H.log(`  v301[${s}] 場=${JSON.stringify(last?.host?.fieldSigni?.[0])} エナ=${JSON.stringify(last?.host?.energyCards)} 除外=${JSON.stringify(last?.host?.excludedCards)} log=${JSON.stringify((last?.logTail ?? []).slice(-2))}`);
+      if (!onField) break;
+    }
+    const inEna = (last?.host?.energyCards ?? []).includes(victim);
+    const inExcl = (last?.host?.excludedCards ?? []).includes(victim);
+    const detail = `エナ=${inEna} 除外=${inExcl} 場=${JSON.stringify(last?.host?.fieldSigni?.[0])}`;
+    if (victim.startsWith('WXK05-024')) {
+      const ok = inExcl && !inEna;
+      return { pass: ok, detail: `${ok ? '' : '🔴'}パワー0以下でも「代わりにゲームから除外」：${detail}` };
+    }
+    const ok = inEna && !inExcl;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}置換の無いシグニはエナへ（対照）：${detail}` };
+  },
+});
+scenarios.v301PowerZeroExile = v301PowerZero('WXK05-024#9301');
+scenarios.v301PowerZeroControl = v301PowerZero('WD01-013#9302');
+order.push('v301PowerZeroExile', 'v301PowerZeroControl');
 
 
 

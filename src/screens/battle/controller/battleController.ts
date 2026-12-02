@@ -14,7 +14,7 @@
 // docs/BATTLE_CONTROLLER.md。
 import type { BattleStateRow, PlayerState, EffectStack, PendingSpell, PendingEffect } from '../../../types';
 import { isStackDone } from '../../../engine/effectStack';
-import { resolvePendingExiles } from '../../../engine/execUtils';
+import { resolvePendingExiles, sweepPuppets } from '../../../engine/execUtils';
 import { closeSpellCheckZone, openSpellCheckZone } from '../turnScopedState';
 import { annotateLingeringNotes, type LingeringSource } from '../lingeringEffects';
 
@@ -243,6 +243,24 @@ function settleLeftFieldExiles<T extends PlayerState | undefined>(state: T): T {
 }
 
 /**
+ * 🆕§5.3 `O-558`（2026-12-02）＝**場を離れた傀儡を持ち主のトラッシュへ**（「傀儡状態のシグニが場を離れる場合、代わりに持ち主の
+ * トラッシュに置かれる」＝`WDK17-007-E1` ほか）を、盤面を書き込むたびに行う。
+ * 🔴旧＝回収（`sweepPuppets`）は効果の解決の最後でしか呼ばれず、**パワー0以下のルール処理やバトルでバニッシュされた傀儡は
+ *   奪った側のエナに残った**（エナとして払えた）。⚠場に居る傀儡には何もしない＝いつ呼んでも正しい（`settleLeftFieldExiles` と同じ考え方）。
+ * ⚠片側だけの書き込みでも、回収先（持ち主）はもう片側＝現在の盤面から取って両方を書く。
+ */
+export function settleLeftPuppets(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  if (!('host_state' in patch) && !('guest_state' in patch)) return patch;
+  const host = ('host_state' in patch ? patch.host_state : bs.host_state) as PlayerState | undefined;
+  const guest = ('guest_state' in patch ? patch.guest_state : bs.guest_state) as PlayerState | undefined;
+  if (!host || !guest) return patch;
+  if (!host.field?.puppet_signi?.length && !guest.field?.puppet_signi?.length) return patch;
+  const swept = sweepPuppets(host, guest);
+  if (swept.a === host && swept.b === guest) return patch;
+  return { ...patch, host_state: swept.a, guest_state: swept.b };
+}
+
+/**
  * 🆕§5.3 `O-552`（2026-12-01）＝**効果による敗北**（`PlayerState.defeated`）を、盤面を書き込むたびに決着へ変える。
  * engine は試合を終わらせる口を持たない（ライフ0でのダメージ・「ゲームに敗北する」）＝印を立てるだけ。
  * 書き込み経路は多いので、全部が通るここで1回だけ見る。⚠決着済み（`FINISHED`）なら何もしない。
@@ -261,7 +279,7 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
-  return annotateLingeringNotes(bs, settleEffectDefeat(bs, settleDeadStack(bs, reduceBattleRaw(bs, action))),
+  return annotateLingeringNotes(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
 }
 

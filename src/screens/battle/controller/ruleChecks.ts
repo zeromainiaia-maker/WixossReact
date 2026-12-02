@@ -1,6 +1,7 @@
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
 import { calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition } from '../../../engine/effectEngine';
-import { getCardNum, removeFromField, refreshPlayersIfDeckEmpty } from '../../../engine/effectExecutor';
+import { getCardNum, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
+import { acceCardsAt } from '../../../utils/acce';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectBanishTriggers as pureCollectBanishTriggers, collectPowerZeroTriggers as pureCollectPowerZeroTriggers, collectRefreshTriggers as pureCollectRefreshTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers } from '../../../engine/triggerCollect';
 import type { EffectStack, PlayerState, StackEntry } from '../../../types';
@@ -209,7 +210,17 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     //   ⚠`updated_at` を指紋に入れる形にはしない＝置換で場に残る個体を毎回処理し直して無限ループになりうる。
     if (candidates.length === 0) { lastBanishedKeyRef.current = ''; return; }
 
-    const candidateKey = [...candidates].sort().join(',');
+    // 🆕§5.3 `O-558`＝指紋に「重なりの枚数・ダウン・アクセ」を含める＝離場置換で**場に残った**個体
+    //   （下のカードを捨てた／アクセを除外した）は、パワー0のままなら次のルール処理でバニッシュされる（置換はもう使えない）。
+    //   旧の指紋（カード番号だけ）だと「処理済み」と見なされて**場に残り続ける**。DB 伝播待ちの古い盤面は同じ指紋なので二重処理しない。
+    const fpOf = (n: string) => {
+      for (const st of [bs.host_state, bs.guest_state]) {
+        const zi = st.field.signi.findIndex(x => x?.at(-1) === n);
+        if (zi >= 0) return `${n}:${st.field.signi[zi]?.length ?? 0}:${st.field.signi_down?.[zi] ? 1 : 0}:${acceCardsAt(st.field, zi).length}`;
+      }
+      return n;
+    };
+    const candidateKey = candidates.map(fpOf).sort().join(',');
     if (candidateKey === lastBanishedKeyRef.current) return; // DB伝播待ち中の二重処理をスキップ
     lastBanishedKeyRef.current = candidateKey;
 
@@ -237,6 +248,22 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         if (hasBanishResist(topNum, battleCardMap, grants, grantsOppTurn2)) continue;
 
         const currentOwner = ownerIsHost ? hostState : guestState;
+        // 🆕§5.3 `O-558`（2026-12-02）＝原因を限定しない離場置換（「このシグニが場を離れる場合、代わりに〜」
+        //   「対戦相手のシグニが場を離れる場合、代わりにトラッシュに置かれる」）はルール処理のバニッシュにも効く。
+        //   ⚠レゾナの行き先（`R-45`）はルールなので置換より先＝レゾナには当てない。
+        // 🔴**§5.6 `C-9` `R-45`＝レゾナの行き先はルール処理**（ここはパワー0以下のルール処理経路＝3つ目の写経）。
+        //   規則は**他のどの置換よりも優先する**ので ladder の先頭に置く。
+        const resonaDestP0 = resonaLeaveDestination(topNum, battleCardMap, effectsMap);
+        if (!resonaDestP0) {
+          const subP0 = applyRuleBanishLeaveSubstitute(topNum, currentOwner, ownerIsHost ? guestState : hostState,
+            ownerIsHost ? !isMyTurnLocal : isMyTurnLocal, battleCardMap, effectsMap, bs.turn_phase ?? undefined);
+          if (subP0.replaced) {
+            if (ownerIsHost) { hostState = subP0.victimState; guestState = subP0.victimOppState; }
+            else { guestState = subP0.victimState; hostState = subP0.victimOppState; }
+            appendBattleLogs(subP0.logs.length ? subP0.logs : [`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だが、場を離れる代わりの処理を行った`]);
+            continue;
+          }
+        }
         const removed = removeFromField(topNum, currentOwner);
         const opState = ownerIsHost ? guestState : hostState;
         const opIsOwnerTurnP0 = ownerIsHost ? !isMyTurnLocal : isMyTurnLocal;
@@ -281,9 +308,6 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         const redirectBanishToExileP0 = !redirectBanishP0 && !redirectBanishToHandP0 && opState.banish_redirect_to_exile === true;
         // OPP_SIGNI_ENERGY_TO_DECK_BOTTOM (WX25-CP1-003): エナの代わりにデッキの一番下へ
         const energyToBottomP0 = !redirectBanishP0 && !redirectBanishToHandP0 && !redirectBanishToExileP0 && removed.opp_signi_energy_to_deck_bottom === true;
-        // 🔴**§5.6 `C-9` `R-45`＝レゾナの行き先はルール処理**（ここはパワー0以下のルール処理経路＝3つ目の写経）。
-        //   規則は**他のどの置換よりも優先する**ので ladder の先頭に置く。
-        const resonaDestP0 = resonaLeaveDestination(topNum, battleCardMap, effectsMap);
         const withBanished: PlayerState = resonaDestP0 === 'lrig_deck'
           ? { ...removed, lrig_deck: [...removed.lrig_deck, topNum] }
           : resonaDestP0 === 'exile'

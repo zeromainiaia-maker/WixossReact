@@ -1057,6 +1057,8 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
   victimNum: string,
   victimOwner: Owner,
   ctx: ExecCtx,
+  /** 🆕§5.3 `O-558`＝離場の原因が「対戦相手の効果」ではない（自分の効果・パワー0のルール処理）。原因を限定しない宣言（`includeBattle`）だけが効く。 */
+  anyCause?: boolean,
 ): { ctx: ExecCtx; replaced: boolean } {
   if (victimOwner !== 'opponent') return { ctx, replaced: false };
   const state = ownerState(victimOwner, ctx);
@@ -1079,6 +1081,8 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
       if (!['REPLACE_LEAVE_FIELD_WITH_TRASH_UNDER', 'RISE_LEAVE_DISCARD_STACK'].includes(act.id)) continue;
       const candidate = act.leaveUnderCardsTrash;
       if (!candidate) continue; // payload 欠落は fail-closed（無料置換を作らない）
+      // 🆕§5.3 `O-558`＝「対戦相手の効果によって」と限定する宣言（`includeBattle` 無し）は、それ以外の原因では効かない。
+      if (anyCause && !candidate.includeBattle) continue;
       if (candidate.victimScope === 'self' && holder !== victimNum) continue;
       if (candidate.victimFilter && !matchesFilter(victimCard, candidate.victimFilter)) continue;
       // 🆕2026-11-27（`O-548`・`WX26-P2-057-E1`）＝**宣言者の下**を捨てる形は下の専用分岐で処理する。
@@ -1513,17 +1517,38 @@ export function applyEffectLeaveDownProtectorSubstitute(
  * ないなら」／F-3＝「バニッシュされる場合」）。`isBanish` を1つのフラグにまとめてあるのは、
  * 離場経路を新設した人が片方だけ書いて取りこぼすのを防ぐため。
  */
+/** 🆕§5.3 `O-558`＝離場置換の軸を「被害側＝opponent」の向きで呼ぶために盤面の向きを入れ替える（2回で元に戻る）。 */
+function flipLeaveCtx(c: ExecCtx): ExecCtx {
+  return {
+    ...c,
+    ownerState: c.otherState, otherState: c.ownerState,
+    isOwnerTurn: c.isOwnerTurn === undefined ? undefined : !c.isOwnerTurn,
+    ownEffectImmuneNums: c.otherEffectImmuneNums, otherEffectImmuneNums: c.ownEffectImmuneNums,
+  };
+}
+
 export function collectLeaveSubstituteOptions(
   victimNum: string,
   victimOwner: Owner,
   ctx: ExecCtx,
-  opts?: { isBanish?: boolean },
+  opts?: { isBanish?: boolean; anyCause?: boolean },
 ): LeaveSubstituteOption[] {
+  // 🆕§5.3 `O-558`（2026-12-02）＝**自分の効果で自分のシグニ**が場を離れる＝原因は「対戦相手の効果」ではない。
+  //   各軸は「効果の使用者＝self／被害側＝opponent」の向きで書かれているので、盤面の向きを入れ替えて同じ軸を通し、
+  //   原因を限定しない軸だけを効かせる（`anyCause`）。結果は元の向きへ戻す。
+  if (victimOwner === 'self') {
+    return collectLeaveSubstituteOptions(victimNum, 'opponent', flipLeaveCtx(ctx), { ...opts, anyCause: true })
+      .map(o => ({ ...o, resultCtx: flipLeaveCtx(o.resultCtx) }));
+  }
   const out: LeaveSubstituteOption[] = [];
+  // 🆕§5.3 `O-558`＝原因を限定しない置換（原文「〜が場を離れる場合」）の軸だけ。
+  //   ほかの軸（ルリグ／能力を失う・身代わり・ダウン・レゾナの守り）は原文が「対戦相手の効果によって」と限定している。
+  const ANY_CAUSE_AXES = new Set<string>(['underCardsTrash', 'selfFacedown', 'acceExile', 'selfDeckBottom', 'selfExile',
+    'frozenLeaveToTrash', 'oppLeaveToTrash', 'noAbilityDeckBottom']);
   const push = (
     axis: LeaveSubstituteAxisId, kind: 'mandatory' | 'optional', label: string,
     r: { ctx: ExecCtx; replaced: boolean },
-  ) => { if (r.replaced) out.push({ axis, key: axis, kind, label, autoEligible: true, resultCtx: r.ctx }); };
+  ) => { if (r.replaced && (!opts?.anyCause || ANY_CAUSE_AXES.has(axis))) out.push({ axis, key: axis, kind, label, autoEligible: true, resultCtx: r.ctx }); };
 
   push('lrigAbility', 'mandatory', '代わりにルリグがこの能力を失う',
     applyEffectLeaveLrigAbilitySubstitute(victimNum, victimOwner, ctx));
@@ -1544,7 +1569,7 @@ export function collectLeaveSubstituteOptions(
   // 🆕§5.3 `O-299`（2026-09-10）＝下のカードを対価にする軸。⚠**無料の軸より後ろ**
   //   （自動 policy は先頭から採るので、先に置くとタダで済む置換があるのに札を捨ててしまう）。
   push('underCardsTrash', 'optional', '代わりにこのシグニの下のカードをトラッシュに置く',
-    applyEffectLeaveUnderCardsTrashSubstitute(victimNum, victimOwner, ctx));
+    applyEffectLeaveUnderCardsTrashSubstitute(victimNum, victimOwner, ctx, opts?.anyCause));
   // 🆕§5.3 `O-299`（2026-09-11 第260バッチ）＝**場に残れる**置換なので `selfDeckBottom` 等より前。
   //   ⚠`selfDown` は資源を払わないが、盤面をまったく変えない軸（`selfAbility`／`powerReduction`）
   //   よりは損（ダウンする）なので、有料軸と同じ位置に置く。
@@ -1556,7 +1581,7 @@ export function collectLeaveSubstituteOptions(
   //   行き先を変える軸より前に置く。
   push('selfFacedown', 'optional', '代わりにこれを裏向きにする',
     applyEffectLeaveSelfFacedownSubstitute(victimNum, victimOwner, ctx));
-  if (opts?.isBanish) {
+  if (opts?.isBanish && !opts.anyCause) {
     // ⚠**engine が徴収できないコストは列挙しない**（§3 (cxxix)＝落とすと apply 側の末尾へ流れて
     //   「0枚トラッシュ」で成立し、コスト0でバニッシュを回避できてしまう）。
     for (const choice of collectEffectBanishSubstituteChoices(victimNum, victimOwner, ctx)
@@ -1585,7 +1610,7 @@ export function collectLeaveSubstituteOptions(
       });
     }
   } else {
-    push('replaceBanish', 'optional', '代わりにそのシグニをバニッシュする',
+    if (!opts?.anyCause) push('replaceBanish', 'optional', '代わりにそのシグニをバニッシュする',
       applyEffectLeaveReplaceBanishSubstitute(victimNum, victimOwner, ctx));
     // 🆕§5.3 `O-299`（2026-09-11 第261バッチ）＝**アクセ対価はバニッシュ限定ではない**
     //   （`WXDi-P09-TK03A-E1`「これにアクセされているシグニが**場を離れる場合**、代わりにこれを
@@ -1665,7 +1690,8 @@ export function applyEffectLeaveSubstitutes(
   victimNum: string,
   victimOwner: Owner,
   ctx: ExecCtx,
-  opts?: { isBanish?: boolean },
+  /** `anyCause`＝原因が「対戦相手の効果」ではない（パワー0のルール処理＝§5.3 `O-558`）。自分の効果で自分のシグニのときは自動で立つ。 */
+  opts?: { isBanish?: boolean; anyCause?: boolean },
 ): { ctx: ExecCtx; replaced: boolean } {
   const consumed = consumeLeaveSubstituteDecision(victimNum, victimOwner, ctx);
   const base = consumed.ctx;
@@ -1676,6 +1702,30 @@ export function applyEffectLeaveSubstitutes(
        ?? options.find(o => o.kind === 'mandatory')
        ?? null);
   return chosen ? { ctx: chosen.resultCtx, replaced: true } : { ctx: base, replaced: false };
+}
+
+/**
+ * 🆕§5.3 `O-558`（2026-12-02）＝**パワー0以下のルール処理**によるバニッシュに、原因を限定しない離場置換を当てる。
+ * 原文「このシグニが場を離れる場合、代わりに〜」「対戦相手のシグニが場を離れる場合、代わりにトラッシュに置かれる」は
+ * 原因を問わない＝ルール処理でも効く。旧＝ルール処理（`ruleChecks.checkAndBanishPowerZero`）は置換を1つも見ていなかった。
+ * 🔑盤面は「被害側の対戦相手＝self／被害側＝opponent」の向きで組んで、効果経路と同じ受け皿（`applyEffectLeaveSubstitutes`）を通す。
+ * ⚠ルール処理には問いを挟めない＝任意の置換は既定の方針（成立した最初の1本）で適用する（効果経路で決定が無いときと同じ近似）。
+ */
+export function applyRuleBanishLeaveSubstitute(
+  victimNum: string,
+  victimState: PlayerState,
+  victimOppState: PlayerState,
+  isVictimOppTurn: boolean,
+  cardMap: Map<string, import('../types').CardData>,
+  effectsMap: Map<string, CardEffect[]> | undefined,
+  phase?: string,
+): { replaced: boolean; victimState: PlayerState; victimOppState: PlayerState; logs: string[] } {
+  const ctx = {
+    ownerState: victimOppState, otherState: victimState, cardMap, effectsMap, logs: [],
+    isOwnerTurn: isVictimOppTurn, currentPhase: phase,
+  } as unknown as ExecCtx;
+  const r = applyEffectLeaveSubstitutes(victimNum, 'opponent', ctx, { isBanish: true, anyCause: true });
+  return { replaced: r.replaced, victimState: r.ctx.otherState, victimOppState: r.ctx.ownerState, logs: r.ctx.logs };
 }
 
 /**
@@ -1738,15 +1788,19 @@ export function leaveSubstituteAskQueue(
   actionType: string,
   cardNums: readonly string[],
   ctx: ExecCtx,
-): { queue: string[]; isBanish: boolean } {
-  if (!LEAVE_MOVE_ACTION_TYPES.has(actionType)) return { queue: [], isBanish: false };
+): { queue: string[]; isBanish: boolean; victimOwner: Owner } {
+  if (!LEAVE_MOVE_ACTION_TYPES.has(actionType)) return { queue: [], isBanish: false, victimOwner: 'opponent' };
   const isBanish = actionType === 'BANISH';
-  // ⚠任意置換は `victimOwner === 'opponent'`（＝効果主から見た相手側）でしか成立しないので、
-  //   自分の効果で自分のシグニを動かす経路はここで落ちる＝問い自体が出ない。
   const queue = cardNums.filter(n =>
     fieldSigniStacks(ctx.otherState).some(st => st?.at(-1) === n)
     && leaveSubstituteAskOptions(n, 'opponent', ctx, { isBanish }).length > 0);
-  return { queue, isBanish };
+  if (queue.length > 0) return { queue, isBanish, victimOwner: 'opponent' };
+  // 🆕§5.3 `O-558`＝自分の効果で自分のシグニが場を離れる＝原因を限定しない任意置換は**自分に**問う。
+  //   ⚠相手側を先に問い切ってから（決定済みは問わない）同じ action へ再入したときにここへ来る。
+  const selfQueue = cardNums.filter(n =>
+    fieldSigniStacks(ctx.ownerState).some(st => st?.at(-1) === n)
+    && leaveSubstituteAskOptions(n, 'self', ctx, { isBanish }).length > 0);
+  return { queue: selfQueue, isBanish, victimOwner: 'self' };
 }
 
 export function hoistLeaveSubstituteAsks(
@@ -1797,10 +1851,11 @@ export function execLeaveSubAsk(stub: StubAction, ctx: ExecCtx): ExecResult {
       leaveSub: { victim, choice, victimOwner },
     } as unknown as EffectAction);
     const victimName = ctx.cardMap.get(getCardNum(victim))?.CardName ?? victim;
-    return needsInteraction(addLog(ctx, `${victimName}の場離れを置換しますか？（対戦相手が選択）`), {
+    // 🆕§5.3 `O-558`＝被害側が自分（自分の効果で自分のシグニ）なら自分が選ぶ。
+    return needsInteraction(addLog(ctx, `${victimName}の場離れを置換しますか？${victimOwner === 'opponent' ? '（対戦相手が選択）' : ''}`), {
       type: 'CHOOSE',
       count: 1,
-      opponentResponds: true,
+      opponentResponds: victimOwner === 'opponent',
       leaveSubstituteAsk: true,
       options: [
         ...options.map(o => ({ id: o.key, label: o.label, available: true, action: decide(o.key) })),
@@ -2120,7 +2175,7 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
     // §6.4 離場置換の対話化（続き430）＝適用前に被害側へまとめて問い、決定を刻んでから**同じ action を再入**する
     //   （count:'ALL' 経路は候補が盤面から再導出されるので、適用前に戻っても選び直しにはならない）。
     { const ask = leaveSubstituteAskQueue('BANISH', cands, ctx);
-      if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, 'opponent', a as EffectAction, { isBanish: ask.isBanish }), ctx); }
+      if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, ask.victimOwner, a as EffectAction, { isBanish: ask.isBanish }), ctx); }
     return done({ ...applyBanish(cands, ctx), lastProcessedCards: cands });
   }
   // last_processed_count: 「トラッシュに置いたシグニ1体につき対戦相手のシグニ1体」→ 直前にトラッシュした枚数
@@ -2181,7 +2236,7 @@ function execBounce(a: BounceAction, ctx: ExecCtx): ExecResult {
     // §6.4 離場置換の対話化（続き430）＝適用前に被害側へまとめて問い、決定を刻んでから**同じ action を再入**する
     //   （count:'ALL' 経路は候補が盤面から再導出されるので、適用前に戻っても選び直しにはならない）。
     { const ask = leaveSubstituteAskQueue('BOUNCE', moved, ctx);
-      if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, 'opponent', a as EffectAction, { isBanish: ask.isBanish }), ctx); }
+      if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, ask.victimOwner, a as EffectAction, { isBanish: ask.isBanish }), ctx); }
     return done({ ...applyBounce(moved, ctx), lastProcessedCards: moved });
   }
   const count = resolveCountRef(tgt.count, ctx, tgt.countFromZone);
@@ -2477,7 +2532,7 @@ function execSendToEnergy(a: SendToEnergyAction, ctx: ExecCtx): ExecResult {
     // §6.4 離場置換の対話化（続き430）＝適用前に被害側へまとめて問い、決定を刻んでから**同じ action を再入**する
     //   （count:'ALL' 経路は候補が盤面から再導出されるので、適用前に戻っても選び直しにはならない）。
     { const ask = leaveSubstituteAskQueue('SEND_TO_ENERGY', cands, ctx);
-      if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, 'opponent', a as EffectAction, { isBanish: ask.isBanish }), ctx); }
+      if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, ask.victimOwner, a as EffectAction, { isBanish: ask.isBanish }), ctx); }
     return done({ ...applySend(cands, ctx), lastProcessedCards: cands });
   }
   const count = resolveCountRef(tgt.count, ctx, tgt.countFromZone)
@@ -3131,7 +3186,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
       // §6.4 離場置換の対話化（続き430）＝適用前に被害側へまとめて問い、決定を刻んでから**同じ action を再入**する
       //   （count:'ALL' 経路は候補が盤面から再導出されるので、適用前に戻っても選び直しにはならない）。
       { const ask = leaveSubstituteAskQueue('TRASH', cands, ctx);
-        if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, 'opponent', a as EffectAction, { isBanish: ask.isBanish }), ctx); }
+        if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, ask.victimOwner, a as EffectAction, { isBanish: ask.isBanish }), ctx); }
       return done({ ...applyTrashField(cands, ctx), lastProcessedCards: cands });
     }
     const count = resolveCountRef(tgt.count, ctx, tgt.countFromZone)
@@ -8894,7 +8949,7 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
       // 🔴**離場置換の問いかけは飛ばさない**（`count:'ALL'` 経路と同じ規約・§6.4 続き430）＝
       //   選択UIを省いても「エナゾーンに置かれる代わりに〜」の可否は被害側に問う必要がある。
       { const ask = leaveSubstituteAskQueue('TRANSFER_TO_DECK', cands, ctx);
-        if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, 'opponent', a as EffectAction, { isBanish: ask.isBanish }), ctx); }
+        if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, ask.victimOwner, a as EffectAction, { isBanish: ask.isBanish }), ctx); }
       // 🆕`O-555`(u)＝「置く順番は対戦相手が決める」＝固定した集合を**1体ずつ相手に選ばせて**順に置く
       //   （`continuation` に同じ action＝残りが1体になるまで繰り返す）。
       if (a.orderChosenBy === 'opponent' && cands.length >= 2) {
@@ -8934,7 +8989,7 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
       // §6.4 離場置換の対話化（続き430）＝適用前に被害側へまとめて問い、決定を刻んでから**同じ action を再入**する
       //   （count:'ALL' 経路は候補が盤面から再導出されるので、適用前に戻っても選び直しにはならない）。
       { const ask = leaveSubstituteAskQueue('TRANSFER_TO_DECK', cands, ctx);
-        if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, 'opponent', a as EffectAction, { isBanish: ask.isBanish }), ctx); }
+        if (ask.queue.length > 0) return executeAction(makeLeaveSubAsk(ask.queue, ask.victimOwner, a as EffectAction, { isBanish: ask.isBanish }), ctx); }
       // 🆕`orderChosenBy:'opponent'`＝「置く順番は対戦相手が決める」（`WXDi-P09-002-E1`）＝
       //   **1体ずつ相手に選ばせて**順に置く。`continuation` に同じ action を積むので、
       //   候補が尽きる（または1体になる）まで自動で繰り返す。
@@ -13057,7 +13112,7 @@ export function resumeSelectTarget(
   {
     const ask = leaveSubstituteAskQueue(pending.thenAction.type, selected, cur);
     if (ask.queue.length > 0) {
-      return executeAction(makeLeaveSubAsk(ask.queue, 'opponent', {
+      return executeAction(makeLeaveSubAsk(ask.queue, ask.victimOwner, {
         type: 'STUB', id: 'INTERNAL_LEAVE_SUB_RESUME_SELECT',
         leaveSubResume: { selected, pending },
       } as unknown as EffectAction, { isBanish: ask.isBanish }), cur);

@@ -64,7 +64,7 @@ import {
   resumeLookAndReorder, resumeRevealCards, resumeSelectZone, resumeSelectVirusZone, resumeSelectSigniZone, resumeRearrangeSigni, resumeAllocatePower,
   applyEffectLeaveLrigAbilitySubstitute, applyEffectLeaveReplaceBanishSubstitute,
   applyEffectLeaveNoAbilityDeckBottomSubstitute,
-  applyEffectLeaveSubstitutes, collectLeaveSubstituteOptions, autoChooseLeaveSubstitute,
+  applyEffectLeaveSubstitutes, collectLeaveSubstituteOptions, autoChooseLeaveSubstitute, applyRuleBanishLeaveSubstitute,
   collectEffectBanishSubstituteChoices, applyEffectBanishSubstituteChoice,
   hasTrapAbilityCard, resolveFrontOfSelfCardNum,
   type ExecCtx, type ExecResult,
@@ -177,7 +177,7 @@ import { findGrowFreeAction, effectiveLrigClass, lrigClassesCompatible, meetsRes
 import { cardNameUseBlocked } from '../src/screens/battle/cardNameUseBlock';
 interface DeployLimitTestOpts { placingState: PlayerState; cardNum: string; onExistingStack: boolean; fieldCountAdjust: number }
 import { canPayUnderAnySigniTrash, canPayUnderSelfTrash, payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, underSelfCostCandidates } from '../src/screens/battle/underAnySigniCost';
-import { reduceBattle } from '../src/screens/battle/controller/battleController';
+import { reduceBattle, settleLeftPuppets } from '../src/screens/battle/controller/battleController';
 import type { BattleStateRow, EffectStack, PendingSpell } from '../src/types';
 import { makeBoardDiffCollector } from '../src/screens/battle/controller/boardDiffTriggers';
 import { createHeadlessIo } from '../src/screens/battle/controller/battleIo';
@@ -81213,6 +81213,56 @@ test('O-299 離場置換 underCardsTrash: 「代わりに下のカードをト�
   eq(applied.ctx.otherState.trash.length, trashBefore + 2, '下の2枚がトラッシュへ');
   eq(applied.ctx.otherState.field.signi_down?.[0], false, '既存宣言は payload 化後も victim をダウンしない');
 });
+
+// 🆕2026-12-02（§5.3 `O-558`）＝原因を限定しない離場置換は、自分の効果・パワー0のルール処理でも効く。
+test('O-558: 原因を限定しない離場置換が自分の効果・パワー0のルール処理でも効く（限定のある置換は効かない）', () => withSavedCursor(() => {
+  // ① 自分の効果で自分の WXK05-024（強制＝ゲームから除外）
+  const exileSelf = 'WXK05-024';
+  const c1 = mkCtx({ signi: [exileSelf, null, null] }, {});
+  const o1 = collectLeaveSubstituteOptions(exileSelf, 'self', c1).filter(o => o.axis === 'selfExile');
+  eq(o1.length, 1, '🔴自分の効果で離れるときに「代わりに除外」が出ない');
+  const a1 = applyEffectLeaveSubstitutes(exileSelf, 'self', c1);
+  ok(a1.replaced && (a1.ctx.ownerState.excluded ?? []).includes(exileSelf), '🔴自分の効果で離れたのに除外されない');
+  eq(a1.ctx.ownerState.field.signi[0], null, '場から離れていない');
+  // ② 自分の効果で自分の WXDi-P08-046（任意＝デッキの一番下）＝自分に問う
+  const deckBottom = 'WXDi-P08-046';
+  const c2 = mkCtx({ signi: [deckBottom, null, null] }, {});
+  const p2 = executeAction({ type: 'BANISH', target: { type: 'SIGNI', owner: 'self', count: 'ALL' } } as EffectAction, c2);
+  ok(!p2.done && p2.pending.type === 'CHOOSE', '🔴自分のシグニの任意置換を問わない'); if (p2.done || p2.pending.type !== 'CHOOSE') return;
+  ok(!(p2.pending as { opponentResponds?: boolean }).opponentResponds, '🔴自分のシグニの置換を対戦相手に問うている');
+  const ctx2 = { ...c2, ownerState: p2.ownerState, otherState: p2.otherState, logs: p2.logs } as ExecCtx;
+  const r2 = finish(resumeChoose('selfDeckBottom', p2.pending, ctx2), ctx2);
+  eq(r2.ownerState.deck.at(-1), deckBottom, '🔴「デッキの一番下」を選んだのにデッキの一番下へ行かない');
+  const r2n = finish(resumeChoose('none', p2.pending, ctx2), ctx2);
+  ok(r2n.ownerState.energy.includes(deckBottom), '「置換しない」でエナへ行かない');
+  // ③ 「対戦相手の効果によって」と限定する置換（WXDi-P05-038）は自分の効果では効かない
+  const limited = 'WXDi-P05-038';
+  const c3 = mkCtx({ signi: [limited, null, null] }, {});
+  c3.ownerState.field.signi[0] = ['WD01-013#u1', limited];
+  eq(collectLeaveSubstituteOptions(limited, 'self', { ...c3, isOwnerTurn: false } as ExecCtx).length, 0, '🔴「対戦相手の効果によって」の置換が自分の効果でも効いた');
+  // ④ パワー0のルール処理＝WXK05-024 は除外
+  const st = (signi: (string | null)[]) => mkCtx({ signi }, {}).ownerState;
+  const r4 = applyRuleBanishLeaveSubstitute(exileSelf, st([exileSelf, null, null]), st([null, null, null]), false, cardMap as Map<string, CardData>, effectsMap);
+  ok(r4.replaced && (r4.victimState.excluded ?? []).includes(exileSelf), '🔴パワー0のルール処理で「代わりに除外」が効かない');
+  // ⑤ パワー0のルール処理＝WX26-P1-102（相手ターン・下のカードを捨てて残る）
+  const under = 'WX26-P1-102';
+  const v5 = st([under, null, null]); v5.field.signi[0] = ['WD01-013#u1', under];
+  const r5 = applyRuleBanishLeaveSubstitute(under, v5, st([null, null, null]), true, cardMap as Map<string, CardData>, effectsMap);
+  ok(r5.replaced && r5.victimState.field.signi[0]?.join(',') === under, '🔴パワー0のルール処理で下のカードを捨てて残れない');
+  ok(!applyRuleBanishLeaveSubstitute(under, v5, st([null, null, null]), false, cardMap as Map<string, CardData>, effectsMap).replaced, '自分のターンでも置換した（《相手ターン》）');
+  // ⑥ パワー0のルール処理＝相手の WXEX1-30（凍結状態の相手シグニはトラッシュへ）
+  const plain = findCard(c => isSigni(c) && !(c.EffectText ?? '').includes('場を離れる'));
+  const v6 = st([plain, null, null]); v6.field.signi_frozen = [true, false, false];
+  const r6 = applyRuleBanishLeaveSubstitute(plain, v6, st(['WXEX1-30', null, null]), false, cardMap as Map<string, CardData>, effectsMap);
+  ok(r6.replaced && r6.victimState.trash.includes(plain) && !r6.victimState.energy.includes(plain), '🔴パワー0のルール処理で「代わりにトラッシュ」が効かない');
+  // ⑦ 傀儡＝場を離れたら（どの経路でも）持ち主のトラッシュへ
+  const puppet = findCard(c => isSigni(c) && c.CardNum !== plain);
+  const hostS = st([null, null, null]); hostS.field.puppet_signi = [puppet]; hostS.energy = [...hostS.energy, puppet];
+  const guestS = st([null, null, null]);
+  const bs0 = { host_state: hostS, guest_state: guestS } as unknown as BattleStateRow;
+  const swept = settleLeftPuppets(bs0, { host_state: hostS });
+  ok(!(swept.host_state?.energy ?? []).includes(puppet) && (swept.guest_state?.trash ?? []).includes(puppet), '🔴場を離れた傀儡が持ち主のトラッシュへ行かない');
+}));
 
 test('O-299 離場置換 underCardsTrash: 下にカードが無ければ成立しない（コスト0で離場を無効化しない）', () => {
   // 🔴**0枚で成立させると「タダで離場を無効化」できる**＝`isImplementedSubstituteCost` と同じ戒め。
