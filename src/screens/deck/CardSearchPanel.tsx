@@ -50,6 +50,16 @@ const favFilterBtnStyle = (mark: FavoriteMark, on: boolean): React.CSSProperties
   borderColor: on ? FAVORITE_MARK_COLOR[mark] : '#c8bce8',
 });
 
+// 🆕2026-12-02＝色の絞り込みボタン。地の色は一覧の行の背景（`getCardBg`）と同じ。選んでいないときは薄く、選ぶと濃い枠。
+const colorFilterBtnStyle = (color: string, on: boolean): React.CSSProperties => ({
+  ...selectStyle, cursor: 'pointer', minWidth: '36px', padding: '6px 8px', fontWeight: 'bold',
+  backgroundColor: getCardBg(color),
+  color: on ? '#2a1a55' : '#8a809c',
+  border: on ? '2px solid #5a3fa0' : '1px solid #c8bce8',
+  opacity: on ? 1 : 0.6,
+  boxShadow: on ? '0 0 0 1px #fff inset' : 'none',
+});
+
 interface Props {
   /** 一覧に並べるカード（並び順のまま）。 */
   listCards: CardData[];
@@ -87,7 +97,8 @@ export function CardSearchPanel({
   // 🆕2026-10-01（ユーザー要望）＝絞り込み条件のエリアを折り畳める（画面が狭いときにカード一覧を広く使う）。
   const [filtersCollapsed, setFiltersCollapsed] = useState(false);
   const [filterType, setFilterType] = useState('');
-  const [filterColor, setFilterColor] = useState('');
+  // 🆕2026-12-02（ユーザー要望）＝色は複数選べるボタン（OR＝選んだ色のどれかを含むカード。多色カードは含む色のどれかが選ばれていれば出る）。
+  const [filterColors, setFilterColors] = useState<ReadonlySet<string>>(new Set());
   const [filterLevel, setFilterLevel] = useState('');
   const [filterClass, setFilterClass] = useState('');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ）で絞る。判定はデッキの適合チェックと同じ `cardAllowedInFormat`（再録も見る）。
@@ -97,17 +108,12 @@ export function CardSearchPanel({
 
   // 🆕2026-10-23＝「/」で区切られたタイプ・クラスは1つずつの選択肢にする（`utils/cardFilterValues.ts`）。
   const types = useMemo(() => [...new Set(optionCards.flatMap(c => splitCardTypes(c.Type)))].sort(), [optionCards]);
+  // 色の選択肢＝1文字ずつ（「白黒」は白と黒）。並びは固定の順、知らない色は後ろ。
   const colors = useMemo(() => {
-    const COLOR_ORDER = ['無', '白', '緑', '赤', '青', '黒'];
-    const all = [...new Set(optionCards.map(c => c.Color).filter(Boolean))];
-    return all.sort((a, b) => {
-      const ai = COLOR_ORDER.indexOf(a);
-      const bi = COLOR_ORDER.indexOf(b);
-      if (ai !== -1 && bi !== -1) return ai - bi;
-      if (ai !== -1) return -1;
-      if (bi !== -1) return 1;
-      return a.localeCompare(b, 'ja');
-    });
+    const COLOR_ORDER = ['白', '赤', '青', '緑', '黒', '無'];
+    const all = new Set(optionCards.flatMap(c => [...(c.Color ?? '')]).filter(ch => ch.trim() && ch !== '-'));
+    const known = COLOR_ORDER.filter(c => all.has(c));
+    return [...known, ...[...all].filter(c => !COLOR_ORDER.includes(c)).sort((a, b) => a.localeCompare(b, 'ja'))];
   }, [optionCards]);
   const levels = useMemo(() => {
     const all = [...new Set(optionCards.map(c => c.Level).filter(Boolean))];
@@ -127,18 +133,18 @@ export function CardSearchPanel({
     if (!cardMatchesSearch(c, search, variantNumIndex)) return false;
     if (!cardMatchesEffectSearch(c, effectSearch)) return false;
     if (filterType && !splitCardTypes(c.Type).includes(filterType)) return false;
-    if (filterColor && c.Color !== filterColor) return false;
+    if (filterColors.size && ![...(c.Color ?? '')].some(ch => filterColors.has(ch))) return false;
     if (filterLevel && c.Level !== filterLevel) return false;
     if (filterClass && !splitCardClasses(c.CardClass, knownClasses).includes(filterClass)) return false;
     if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;
     if (!matchesFavoriteFilter(favorites, c.CardNum, filterFavs)) return false;
     return true;
-  }), [listCards, search, effectSearch, variantNumIndex, filterType, filterColor, filterLevel, filterClass, filterFormat, knownClasses, favorites, filterFavs]);
+  }), [listCards, search, effectSearch, variantNumIndex, filterType, filterColors, filterLevel, filterClass, filterFormat, knownClasses, favorites, filterFavs]);
 
   // 🆕2026-10-01（ユーザー要望）＝検索結果を 200 件ずつページ送り（旧＝先頭200件だけ表示）。
   //   🔑**条件を変えたら1ページ目へ戻す**＝ページ番号は「どの条件の組で付けたか」のキーと一緒に持ち、キーが変われば 0 とみなす。
   const SEARCH_PAGE_SIZE = 200;
-  const filterKey = [search, effectSearch, filterType, filterColor, filterLevel, filterClass, filterFormat, [...filterFavs].sort().join(',')].join('\u0001');
+  const filterKey = [search, effectSearch, filterType, [...filterColors].sort().join(','), filterLevel, filterClass, filterFormat, [...filterFavs].sort().join(',')].join('\u0001');
   const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: '', page: 0 });
   const pageInfo = searchPage(filteredCards.length, pageState.key === filterKey ? pageState.page : 0, SEARCH_PAGE_SIZE);
   const searchListRef = useRef<HTMLDivElement>(null);
@@ -148,12 +154,17 @@ export function CardSearchPanel({
   };
   // 🆕絞込リセット＝検索語・タイプ・色・レベル・クラス・フォーマット・★♡・ページを初期値へ。
   const resetSearchFilters = () => {
-    setSearch(''); setEffectSearch(''); setFilterType(''); setFilterColor(''); setFilterLevel(''); setFilterClass(''); setFilterFormat('');
+    setSearch(''); setEffectSearch(''); setFilterType(''); setFilterColors(new Set()); setFilterLevel(''); setFilterClass(''); setFilterFormat('');
     setFilterFavs(new Set());
     setPageState({ key: '', page: 0 });
     if (searchListRef.current) searchListRef.current.scrollTop = 0;
   };
-  const filtersActive = !!(search || effectSearch || filterType || filterColor || filterLevel || filterClass || filterFormat || filterFavs.size);
+  const filtersActive = !!(search || effectSearch || filterType || filterColors.size || filterLevel || filterClass || filterFormat || filterFavs.size);
+  const toggleColorFilter = (color: string) => setFilterColors(prev => {
+    const next = new Set(prev);
+    if (next.has(color)) next.delete(color); else next.add(color);
+    return next;
+  });
   const toggleFavFilter = (m: FavoriteMark) => setFilterFavs(prev => {
     const next = new Set(prev);
     if (next.has(m)) next.delete(m); else next.add(m);
@@ -177,10 +188,17 @@ export function CardSearchPanel({
           <option value="">タイプ：すべて</option>
           {types.map(t => <option key={t} value={t}>{t}</option>)}
         </select>
-        <select value={filterColor} onChange={e => setFilterColor(e.target.value)} style={selectStyle}>
-          <option value="">色：すべて</option>
-          {colors.map(c => <option key={c} value={c}>{c}</option>)}
-        </select>
+        <div role="group" aria-label="色で絞る（複数選択＝どれかの色）" style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+          {colors.map(c => {
+            const on = filterColors.has(c);
+            return (
+              <button key={c} data-testid={`search-color-${c}`} aria-pressed={on} onClick={() => toggleColorFilter(c)}
+                title={on ? `${c}の絞り込みを外す` : `${c}を含むカードを表示（複数選ぶとどれかの色）`} style={colorFilterBtnStyle(c, on)}>
+                {c}
+              </button>
+            );
+          })}
+        </div>
         <select value={filterLevel} onChange={e => setFilterLevel(e.target.value)} style={selectStyle}>
           <option value="">レベル：すべて</option>
           {levels.map(l => <option key={l} value={l}>Lv.{l}</option>)}
