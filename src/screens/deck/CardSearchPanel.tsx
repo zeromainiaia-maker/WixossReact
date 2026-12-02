@@ -236,12 +236,12 @@ export function CardSearchPanel({
         </select>
         <select data-testid="search-class" value={filterClass} onChange={e => setFilterClass(e.target.value)} style={selectStyle}>
           <option value="">種族：すべて</option>
-          <option value={DISONA_CLASS_FILTER}>ディソナ</option>
-          <optgroup label="分類（：の前）">
-            {classOptions.categories.map(cl => <option key={cl} value={cl}>{cl}</option>)}
-          </optgroup>
           <optgroup label="種族">
             {classOptions.names.map(cl => <option key={cl} value={cl}>{cl}</option>)}
+            <option value={DISONA_CLASS_FILTER}>ディソナ</option>
+          </optgroup>
+          <optgroup label="分類（：の前）">
+            {classOptions.categories.map(cl => <option key={cl} value={cl}>{cl}</option>)}
           </optgroup>
         </select>
         <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | 'legacy' | 'diva')} style={selectStyle}>

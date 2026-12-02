@@ -89339,6 +89339,7 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   ok(all.filter(c => matchesSigniClassFilter(c, '精像', knownAll)).every(c => (c.CardClass ?? '').includes('精像：')), '🔴「精像」で精像：〜以外が出た');
   const disona = all.filter(c => matchesSigniClassFilter(c, DISONA_CLASS_FILTER, knownAll));
   ok(disona.length > 0 && disona.every(c => c.Story === 'Dissona'), '🔴ディソナで絞れない');
+  ok(!opt.names.includes('ウエポン') && !opt.names.includes('空獸'), '🔴種族の表記ゆれ（ウエポン／空獸）が戻った＝CSV はウェポン・空獣にそろえる');
 }));
 
 test('2026-10-23 《サーバント　#》の全角「＃」表記を半角へ統一（本体は WXDi-D01-020 の1枚・WXDi-D03-020 は絵柄違い）／保存済みデッキの番号は読み込みで付け替える', () => withSavedCursor(() => {
