@@ -96024,7 +96024,7 @@ test('2026-10-01 デッキ編成の検索＝カード効果で絞り込む（部
   ok(src.includes('cardMatchesEffectSearch(c, effectSearch)') && src.includes('data-testid="search-effect"'), '🔴効果検索の欄が絞り込みに入っていない');
   ok(src.includes('data-testid="search-next-page"') && src.includes('data-testid="search-prev-page"') && !src.includes('filteredCards.slice(0, 200)'),
     '🔴検索結果が先頭200件で打ち切られている（ページ送りが無い）');
-  ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterType\(''\); setFilterColors\(new Set\(\)\); setFilterLevels\(new Set\(\)\); setFilterLrigType\(''\); setFilterClass\(''\);/.test(src)
+  ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterTypes\(new Set\(\)\); setFilterColors\(new Set\(\)\); setFilterLevels\(new Set\(\)\); setFilterLrigType\(''\); setFilterClass\(''\);/.test(src)
     && src.includes('data-testid="search-reset"'), '🔴絞込リセットがすべての条件を戻していない');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ）で絞る＝判定はデッキの適合チェックと同じ関数（再録も見る）。
   ok(src.includes('data-testid="search-format"') && src.includes('if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;'), '🔴フォーマットの絞り込みが無い／適合チェックと別の判定を使っている');
