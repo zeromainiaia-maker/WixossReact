@@ -17,7 +17,7 @@ const COLOR_BG: Record<string, string> = {
   '緑': '#ccf5d8',
   '黒': '#e8d0ff',
   '白': '#fffacc',
-  '無': '#e4e4e4',
+  '無': '#efefef',
 };
 // 🆕2026-12-02（ユーザー指示）＝無色と多色（「白黒」など＝2文字以上）はグレー。色なしは白と同じ地。
 export const getCardBg = (color: string) =>
