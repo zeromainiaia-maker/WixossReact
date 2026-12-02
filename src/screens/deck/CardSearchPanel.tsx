@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CardData } from '../../types';
 import { cardMatchesSearch, cardMatchesEffectSearch, matchedVariantNums, searchPage } from '../../utils/cardSearch';
 import { DECK_FORMAT_JA, cardAllowedInFormat } from '../../utils/deckFormat';
-import { knownPrefixedClasses, splitCardClasses, splitCardTypes } from '../../utils/cardFilterValues';
+import { cardLrigTypes, cardSigniClasses, knownPrefixedClasses, splitCardTypes } from '../../utils/cardFilterValues';
 import {
   FAVORITE_MARKS, FAVORITE_MARK_COLOR, FAVORITE_MARK_OFF, FAVORITE_MARK_ON, hasFavorite, matchesFavoriteFilter,
   type CardFavorites, type FavoriteMark,
@@ -109,6 +109,8 @@ export function CardSearchPanel({
   const [filterColors, setFilterColors] = useState<ReadonlySet<string>>(new Set());
   // 🆕2026-12-02（ユーザー要望）＝レベルも複数選べるボタン（OR）。
   const [filterLevels, setFilterLevels] = useState<ReadonlySet<string>>(new Set());
+  // 🆕2026-12-02（ユーザー要望）＝クラスを「ルリグタイプ」（ルリグ・アシストルリグ）と「種族」（シグニ・レゾナ・クラフト）に分けて別々に絞る。
+  const [filterLrigType, setFilterLrigType] = useState('');
   const [filterClass, setFilterClass] = useState('');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ）で絞る。判定はデッキの適合チェックと同じ `cardAllowedInFormat`（再録も見る）。
   const [filterFormat, setFilterFormat] = useState<'' | 'legacy' | 'diva'>('');
@@ -136,7 +138,8 @@ export function CardSearchPanel({
     });
   }, [optionCards]);
   const knownClasses = useMemo(() => knownPrefixedClasses(optionCards), [optionCards]);
-  const classes = useMemo(() => [...new Set(optionCards.flatMap(c => splitCardClasses(c.CardClass, knownClasses)))].sort(), [optionCards, knownClasses]);
+  const lrigTypes = useMemo(() => [...new Set(optionCards.flatMap(c => cardLrigTypes(c, knownClasses)))].sort((a, b) => a.localeCompare(b, 'ja')), [optionCards, knownClasses]);
+  const classes = useMemo(() => [...new Set(optionCards.flatMap(c => cardSigniClasses(c, knownClasses)))].sort(), [optionCards, knownClasses]);
 
   const filteredCards = useMemo(() => listCards.filter(c => {
     if (!cardMatchesSearch(c, search, variantNumIndex)) return false;
@@ -144,16 +147,17 @@ export function CardSearchPanel({
     if (filterType && !splitCardTypes(c.Type).includes(filterType)) return false;
     if (filterColors.size && ![...(c.Color ?? '')].some(ch => filterColors.has(ch))) return false;
     if (filterLevels.size && !filterLevels.has(c.Level)) return false;
-    if (filterClass && !splitCardClasses(c.CardClass, knownClasses).includes(filterClass)) return false;
+    if (filterLrigType && !cardLrigTypes(c, knownClasses).includes(filterLrigType)) return false;
+    if (filterClass && !cardSigniClasses(c, knownClasses).includes(filterClass)) return false;
     if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;
     if (!matchesFavoriteFilter(favorites, c.CardNum, filterFavs)) return false;
     return true;
-  }), [listCards, search, effectSearch, variantNumIndex, filterType, filterColors, filterLevels, filterClass, filterFormat, knownClasses, favorites, filterFavs]);
+  }), [listCards, search, effectSearch, variantNumIndex, filterType, filterColors, filterLevels, filterLrigType, filterClass, filterFormat, knownClasses, favorites, filterFavs]);
 
   // 🆕2026-10-01（ユーザー要望）＝検索結果を 200 件ずつページ送り（旧＝先頭200件だけ表示）。
   //   🔑**条件を変えたら1ページ目へ戻す**＝ページ番号は「どの条件の組で付けたか」のキーと一緒に持ち、キーが変われば 0 とみなす。
   const SEARCH_PAGE_SIZE = 200;
-  const filterKey = [search, effectSearch, filterType, [...filterColors].sort().join(','), [...filterLevels].sort().join(','), filterClass, filterFormat, [...filterFavs].sort().join(',')].join('\u0001');
+  const filterKey = [search, effectSearch, filterType, [...filterColors].sort().join(','), [...filterLevels].sort().join(','), filterLrigType, filterClass, filterFormat, [...filterFavs].sort().join(',')].join('\u0001');
   const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: '', page: 0 });
   const pageInfo = searchPage(filteredCards.length, pageState.key === filterKey ? pageState.page : 0, SEARCH_PAGE_SIZE);
   const searchListRef = useRef<HTMLDivElement>(null);
@@ -163,12 +167,12 @@ export function CardSearchPanel({
   };
   // 🆕絞込リセット＝検索語・タイプ・色・レベル・クラス・フォーマット・★♡・ページを初期値へ。
   const resetSearchFilters = () => {
-    setSearch(''); setEffectSearch(''); setFilterType(''); setFilterColors(new Set()); setFilterLevels(new Set()); setFilterClass(''); setFilterFormat('');
+    setSearch(''); setEffectSearch(''); setFilterType(''); setFilterColors(new Set()); setFilterLevels(new Set()); setFilterLrigType(''); setFilterClass(''); setFilterFormat('');
     setFilterFavs(new Set());
     setPageState({ key: '', page: 0 });
     if (searchListRef.current) searchListRef.current.scrollTop = 0;
   };
-  const filtersActive = !!(search || effectSearch || filterType || filterColors.size || filterLevels.size || filterClass || filterFormat || filterFavs.size);
+  const filtersActive = !!(search || effectSearch || filterType || filterColors.size || filterLevels.size || filterLrigType || filterClass || filterFormat || filterFavs.size);
   const toggleIn = (value: string) => (prev: ReadonlySet<string>) => {
     const next = new Set(prev);
     if (next.has(value)) next.delete(value); else next.add(value);
@@ -222,8 +226,12 @@ export function CardSearchPanel({
             );
           })}
         </div>
+        <select data-testid="search-lrig-type" value={filterLrigType} onChange={e => setFilterLrigType(e.target.value)} style={selectStyle}>
+          <option value="">ルリグタイプ：すべて</option>
+          {lrigTypes.map(t => <option key={t} value={t}>{t}</option>)}
+        </select>
         <select data-testid="search-class" value={filterClass} onChange={e => setFilterClass(e.target.value)} style={selectStyle}>
-          <option value="">クラス：すべて</option>
+          <option value="">種族：すべて</option>
           {classes.map(cl => <option key={cl} value={cl}>{cl}</option>)}
         </select>
         <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | 'legacy' | 'diva')} style={selectStyle}>

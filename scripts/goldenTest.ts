@@ -124,7 +124,7 @@ import { getLrigAttackCrashState } from '../src/screens/battle/lrigCrash';
 import { REFRESH_TURN_END_COUNT, refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../src/screens/battle/refreshTurnEnd';
 import { isLingeringKey, leavesOf, updateLingeringNotes } from '../src/screens/battle/lingeringEffects';
 import { lingeringEffectRows } from '../src/screens/battle/lingeringEffectRows';
-import { knownPrefixedClasses, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
+import { cardLrigTypes, cardSigniClasses, knownPrefixedClasses, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
 import { signiClassesOf } from '../src/engine/cardClasses';
 import { findKeySlot, removeKeyToLrigTrash } from '../src/screens/battle/keyZone';
 import { clearZoneOnSigniLeave } from '../src/screens/battle/leaveFieldZone';
@@ -89322,8 +89322,14 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   ok(classOpts.has('精武：ウェポン') && classOpts.has('世怜音女学院'), '代表のクラスが選択肢に無い');
   // 画面＝分けた値で照合する（完全一致のままだと「シグニ」を選んでもクラフトのシグニが出ない）
   const editor = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8');   // 🆕2026-11-30＝検索・絞り込みは共有部品（デッキ編成と「カード一覧」）
-  ok(/splitCardTypes\(c\.Type\)\.includes\(filterType\)/.test(editor) && /splitCardClasses\(c\.CardClass, knownClasses\)\.includes\(filterClass\)/.test(editor),
+  ok(/splitCardTypes\(c\.Type\)\.includes\(filterType\)/.test(editor) && /cardSigniClasses\(c, knownClasses\)\.includes\(filterClass\)/.test(editor)
+    && /cardLrigTypes\(c, knownClasses\)\.includes\(filterLrigType\)/.test(editor),
     '🔴絞り込みが分けた値で照合していない');
+  // 🆕2026-12-02＝ルリグタイプと種族を分ける（カードのタイプで分ける）
+  const lrigOpts = new Set(all.flatMap(c => cardLrigTypes(c, knownAll)));
+  const signiOpts = new Set(all.flatMap(c => cardSigniClasses(c, knownAll)));
+  ok(lrigOpts.has('タマ') && lrigOpts.has('LION') && !lrigOpts.has('精像：天使') && !lrigOpts.has('闘争派'), '🔴ルリグタイプの選択肢に種族が混ざった／ルリグタイプが無い');
+  ok(signiOpts.has('精像：天使') && signiOpts.has('闘争派') && signiOpts.has('精元') && !signiOpts.has('タマ') && !signiOpts.has('-'), '🔴種族の選択肢にルリグタイプが混ざった／種族が無い');
 }));
 
 test('2026-10-23 《サーバント　#》の全角「＃」表記を半角へ統一（本体は WXDi-D01-020 の1枚・WXDi-D03-020 は絵柄違い）／保存済みデッキの番号は読み込みで付け替える', () => withSavedCursor(() => {
@@ -95963,7 +95969,7 @@ test('2026-10-01 デッキ編成の検索＝カード効果で絞り込む（部
   ok(src.includes('cardMatchesEffectSearch(c, effectSearch)') && src.includes('data-testid="search-effect"'), '🔴効果検索の欄が絞り込みに入っていない');
   ok(src.includes('data-testid="search-next-page"') && src.includes('data-testid="search-prev-page"') && !src.includes('filteredCards.slice(0, 200)'),
     '🔴検索結果が先頭200件で打ち切られている（ページ送りが無い）');
-  ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterType\(''\); setFilterColor\(''\); setFilterLevel\(''\); setFilterClass\(''\);/.test(src)
+  ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterType\(''\); setFilterColors\(new Set\(\)\); setFilterLevels\(new Set\(\)\); setFilterLrigType\(''\); setFilterClass\(''\);/.test(src)
     && src.includes('data-testid="search-reset"'), '🔴絞込リセットがすべての条件を戻していない');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ）で絞る＝判定はデッキの適合チェックと同じ関数（再録も見る）。
   ok(src.includes('data-testid="search-format"') && src.includes('if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;'), '🔴フォーマットの絞り込みが無い／適合チェックと別の判定を使っている');

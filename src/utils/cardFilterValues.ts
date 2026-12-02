@@ -34,3 +34,22 @@ export function splitCardClasses(raw: string | undefined, known: ReadonlySet<str
 export function splitCardTypes(raw: string | undefined): string[] {
   return [...new Set((raw ?? '').split(SPLIT).map(s => s.trim()).filter(Boolean))];
 }
+
+/**
+ * 🆕2026-12-02（ユーザー要望）＝クラスの絞り込みを「ルリグタイプ」と「種族」に分ける。
+ * 🔑**カードのタイプで分ける**＝ルリグ・アシストルリグの CardClass はルリグタイプ（タマ・LION・夢限 …）、
+ *   それ以外（シグニ・レゾナ・クラフト）の CardClass は種族（精像：天使・精元・闘争派 …）。値の字面では分けられない（チーム名がどちらにもある）。
+ */
+export function isLrigTypeCard(card: Pick<CardData, 'Type'>): boolean {
+  return splitCardTypes(card.Type).some(t => t.includes('ルリグ'));
+}
+
+/** カードのルリグタイプ（ルリグ・アシストルリグだけ。それ以外は空）。 */
+export function cardLrigTypes(card: CardData, known: ReadonlySet<string>): string[] {
+  return isLrigTypeCard(card) ? splitCardClasses(card.CardClass, known).filter(v => v !== '-') : [];
+}
+
+/** カードの種族（ルリグ・アシストルリグ以外。ルリグは空）。 */
+export function cardSigniClasses(card: CardData, known: ReadonlySet<string>): string[] {
+  return isLrigTypeCard(card) ? [] : splitCardClasses(card.CardClass, known).filter(v => v !== '-');
+}
