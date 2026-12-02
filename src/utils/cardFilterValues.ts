@@ -53,3 +53,35 @@ export function cardLrigTypes(card: CardData, known: ReadonlySet<string>): strin
 export function cardSigniClasses(card: CardData, known: ReadonlySet<string>): string[] {
   return isLrigTypeCard(card) ? [] : splitCardClasses(card.CardClass, known).filter(v => v !== '-');
 }
+
+/** 🆕2026-12-02＝種族の絞り込みの「ディソナ」（値はクラス名と重ならない番兵）。ディソナ＝CSV の Story が 'Dissona'（`TargetFilter.isDisona` と同じ判定）。 */
+export const DISONA_CLASS_FILTER = '__disona__';
+export const isDisonaCard = (card: Pick<CardData, 'Story'>): boolean => card.Story === 'Dissona';
+
+/**
+ * 🆕2026-12-02（ユーザー要望）＝種族の絞り込みは「：」の前と後を別々の選択肢にする（同じ名前は1つ）。
+ * 例＝「精像：天使」は 精像 と 天使 ＝「天使」を選ぶと 精像：天使 も 奏像：天使 も出る／「精像」を選ぶと 精像：〜 が全部出る。
+ * 「：」の無い種族（精元・闘争派 …）はそのまま。
+ */
+export function cardSigniClassParts(card: CardData, known: ReadonlySet<string>): string[] {
+  return [...new Set(cardSigniClasses(card, known).flatMap(cl => cl.split('：').map(p => p.trim()).filter(Boolean)))];
+}
+
+/** 種族の選択肢＝「：」の前（大分類）と、それ以外（「：」の後ろ・「：」の無い種族）。 */
+export function signiClassOptions(cards: readonly CardData[], known: ReadonlySet<string>): { categories: string[]; names: string[] } {
+  const categories = new Set<string>();
+  const names = new Set<string>();
+  for (const c of cards) for (const cl of cardSigniClasses(c, known)) {
+    const i = cl.indexOf('：');
+    if (i >= 0) { categories.add(cl.slice(0, i).trim()); names.add(cl.slice(i + 1).trim()); } else names.add(cl);
+  }
+  const ja = (a: string, b: string) => a.localeCompare(b, 'ja');
+  return { categories: [...categories].sort(ja), names: [...names].filter(n => !categories.has(n)).sort(ja) };
+}
+
+/** 種族の絞り込みに当たるか（`filter` は `cardSigniClassParts` の1つか `DISONA_CLASS_FILTER`）。 */
+export function matchesSigniClassFilter(card: CardData, filter: string, known: ReadonlySet<string>): boolean {
+  if (!filter) return true;
+  if (filter === DISONA_CLASS_FILTER) return isDisonaCard(card);
+  return cardSigniClassParts(card, known).includes(filter);
+}

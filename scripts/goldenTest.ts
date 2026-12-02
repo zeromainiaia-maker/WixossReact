@@ -124,7 +124,7 @@ import { getLrigAttackCrashState } from '../src/screens/battle/lrigCrash';
 import { REFRESH_TURN_END_COUNT, refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../src/screens/battle/refreshTurnEnd';
 import { isLingeringKey, leavesOf, updateLingeringNotes } from '../src/screens/battle/lingeringEffects';
 import { lingeringEffectRows } from '../src/screens/battle/lingeringEffectRows';
-import { cardLrigTypes, cardSigniClasses, knownPrefixedClasses, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
+import { DISONA_CLASS_FILTER, cardLrigTypes, cardSigniClasses, knownPrefixedClasses, matchesSigniClassFilter, signiClassOptions, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
 import { signiClassesOf } from '../src/engine/cardClasses';
 import { findKeySlot, removeKeyToLrigTrash } from '../src/screens/battle/keyZone';
 import { clearZoneOnSigniLeave } from '../src/screens/battle/leaveFieldZone';
@@ -89322,7 +89322,7 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   ok(classOpts.has('精武：ウェポン') && classOpts.has('世怜音女学院'), '代表のクラスが選択肢に無い');
   // 画面＝分けた値で照合する（完全一致のままだと「シグニ」を選んでもクラフトのシグニが出ない）
   const editor = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8');   // 🆕2026-11-30＝検索・絞り込みは共有部品（デッキ編成と「カード一覧」）
-  ok(/splitCardTypes\(c\.Type\)\.includes\(filterType\)/.test(editor) && /cardSigniClasses\(c, knownClasses\)\.includes\(filterClass\)/.test(editor)
+  ok(/splitCardTypes\(c\.Type\)\.includes\(filterType\)/.test(editor) && /matchesSigniClassFilter\(c, filterClass, knownClasses\)/.test(editor)
     && /cardLrigTypes\(c, knownClasses\)\.includes\(filterLrigType\)/.test(editor),
     '🔴絞り込みが分けた値で照合していない');
   // 🆕2026-12-02＝ルリグタイプと種族を分ける（カードのタイプで分ける）
@@ -89330,6 +89330,15 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   const signiOpts = new Set(all.flatMap(c => cardSigniClasses(c, knownAll)));
   ok(lrigOpts.has('タマ') && lrigOpts.has('LION') && !lrigOpts.has('精像：天使') && !lrigOpts.has('闘争派'), '🔴ルリグタイプの選択肢に種族が混ざった／ルリグタイプが無い');
   ok(signiOpts.has('精像：天使') && signiOpts.has('闘争派') && signiOpts.has('精元') && !signiOpts.has('タマ') && !signiOpts.has('-'), '🔴種族の選択肢にルリグタイプが混ざった／種族が無い');
+  // 🆕2026-12-02＝種族は「：」の前と後ろを別々の選択肢に（同じ名前は1つ）＋ディソナ
+  const opt = signiClassOptions(all, knownAll);
+  ok(opt.categories.includes('精像') && opt.categories.includes('奏像') && opt.names.includes('天使') && opt.names.includes('精元'), '🔴「：」の前後で分かれていない');
+  ok(![...opt.categories, ...opt.names].some(v => v.includes('：')) && new Set([...opt.categories, ...opt.names]).size === opt.categories.length + opt.names.length, '🔴「：」入りが残った／同じ名前が2つある');
+  const angelSigni = all.filter(c => matchesSigniClassFilter(c, '天使', knownAll));
+  ok(angelSigni.some(c => (c.CardClass ?? '').includes('精像：天使')) && angelSigni.some(c => (c.CardClass ?? '').includes('奏像：天使')), '🔴「天使」で精像：天使と奏像：天使の両方が出ない');
+  ok(all.filter(c => matchesSigniClassFilter(c, '精像', knownAll)).every(c => (c.CardClass ?? '').includes('精像：')), '🔴「精像」で精像：〜以外が出た');
+  const disona = all.filter(c => matchesSigniClassFilter(c, DISONA_CLASS_FILTER, knownAll));
+  ok(disona.length > 0 && disona.every(c => c.Story === 'Dissona'), '🔴ディソナで絞れない');
 }));
 
 test('2026-10-23 《サーバント　#》の全角「＃」表記を半角へ統一（本体は WXDi-D01-020 の1枚・WXDi-D03-020 は絵柄違い）／保存済みデッキの番号は読み込みで付け替える', () => withSavedCursor(() => {

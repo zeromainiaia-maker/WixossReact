@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CardData } from '../../types';
 import { cardMatchesSearch, cardMatchesEffectSearch, matchedVariantNums, searchPage } from '../../utils/cardSearch';
 import { DECK_FORMAT_JA, cardAllowedInFormat } from '../../utils/deckFormat';
-import { cardLrigTypes, cardSigniClasses, knownPrefixedClasses, splitCardTypes } from '../../utils/cardFilterValues';
+import { DISONA_CLASS_FILTER, cardLrigTypes, knownPrefixedClasses, matchesSigniClassFilter, signiClassOptions, splitCardTypes } from '../../utils/cardFilterValues';
 import {
   FAVORITE_MARKS, FAVORITE_MARK_COLOR, FAVORITE_MARK_OFF, FAVORITE_MARK_ON, hasFavorite, matchesFavoriteFilter,
   type CardFavorites, type FavoriteMark,
@@ -142,7 +142,8 @@ export function CardSearchPanel({
   // 🆕2026-12-02（ユーザー指定）＝並びはデッキフォルダ（CPU デッキのルリグ）と同じ `compareDeckFolders`、「?」は一番後ろ。
   const lrigTypes = useMemo(() => [...new Set(optionCards.flatMap(c => cardLrigTypes(c, knownClasses)))]
     .sort((a, b) => Number(a === '?') - Number(b === '?') || compareDeckFolders(a, b)), [optionCards, knownClasses]);
-  const classes = useMemo(() => [...new Set(optionCards.flatMap(c => cardSigniClasses(c, knownClasses)))].sort(), [optionCards, knownClasses]);
+  // 🆕2026-12-02＝種族は「：」の前（精像・奏武 …）と後ろ（天使・アーム …）を別々の選択肢に（同じ名前は1つ）。
+  const classOptions = useMemo(() => signiClassOptions(optionCards, knownClasses), [optionCards, knownClasses]);
 
   const filteredCards = useMemo(() => listCards.filter(c => {
     if (!cardMatchesSearch(c, search, variantNumIndex)) return false;
@@ -151,7 +152,7 @@ export function CardSearchPanel({
     if (filterColors.size && ![...(c.Color ?? '')].some(ch => filterColors.has(ch))) return false;
     if (filterLevels.size && !filterLevels.has(c.Level)) return false;
     if (filterLrigType && !cardLrigTypes(c, knownClasses).includes(filterLrigType)) return false;
-    if (filterClass && !cardSigniClasses(c, knownClasses).includes(filterClass)) return false;
+    if (!matchesSigniClassFilter(c, filterClass, knownClasses)) return false;
     if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;
     if (!matchesFavoriteFilter(favorites, c.CardNum, filterFavs)) return false;
     return true;
@@ -235,7 +236,13 @@ export function CardSearchPanel({
         </select>
         <select data-testid="search-class" value={filterClass} onChange={e => setFilterClass(e.target.value)} style={selectStyle}>
           <option value="">種族：すべて</option>
-          {classes.map(cl => <option key={cl} value={cl}>{cl}</option>)}
+          <option value={DISONA_CLASS_FILTER}>ディソナ</option>
+          <optgroup label="分類（：の前）">
+            {classOptions.categories.map(cl => <option key={cl} value={cl}>{cl}</option>)}
+          </optgroup>
+          <optgroup label="種族">
+            {classOptions.names.map(cl => <option key={cl} value={cl}>{cl}</option>)}
+          </optgroup>
         </select>
         <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | 'legacy' | 'diva')} style={selectStyle}>
           <option value="">フォーマット：すべて</option>
