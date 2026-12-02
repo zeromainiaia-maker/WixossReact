@@ -81214,6 +81214,37 @@ test('O-299 離場置換 underCardsTrash: 「代わりに下のカードをト�
   eq(applied.ctx.otherState.field.signi_down?.[0], false, '既存宣言は payload 化後も victim をダウンしない');
 });
 
+// 🆕2026-12-02（索引H `O-561`・公式 Q&A）＝《参ノ遊姫　ニホニンギョ》は相手のシグニがいなくても「このシグニを場からトラッシュに置いてもよい」を選べ、
+//   置いたら「その後」以下も行う／置かなければ何も起きない。
+test('O-561: 相手のシグニがいなくても自分をトラッシュに置け、その後以下へ進む（WX26-P2-065）', () => withSavedCursor(() => {
+  const eff = findEffectDeep(effectsMap.get('WX26-P2-065') ?? [], 'WX26-P2-065-E1')!;
+  ok(!JSON.stringify(eff).includes('"selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true'),
+    '🔴最初の対象宣言が対象なしで効果全体を打ち切る');
+  const guzu = [...cardMap.values()].find(c => c.CardName === '悲痛の駄姫　グズ子')!.CardNum;
+  const toy = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('遊具') && parseInt(c.Level ?? '9', 10) <= 2).map(c => c.CardNum);
+  const mk = () => {
+    const c = { ...mkCtx({ signi: ['WX26-P2-065', guzu, null] }, { signi: [null, null, null] }), sourceCardNum: 'WX26-P2-065' } as ExecCtx;
+    c.ownerState = { ...c.ownerState, trash: [toy[0]], energy: [toy[1], toy[2]] };
+    return c;
+  };
+  const c0 = mk();
+  const r0 = executeEffect(eff, c0);
+  ok(!r0.done && r0.pending.type === 'CHOOSE' && (r0.pending as { options: { id: string }[] }).options.some(o => o.id === 'pay'),
+    '🔴相手のシグニがいないと「このシグニを場からトラッシュに置いてもよい」が出ない'); if (r0.done || r0.pending.type !== 'CHOOSE') return;
+  const c1 = { ...c0, ownerState: r0.ownerState, otherState: r0.otherState, logs: r0.logs, storedTargetCards: r0.storedTargetCards } as ExecCtx;
+  // 置いた＝このシグニはトラッシュへ、「その後」以下（トラッシュの＜遊具＞を対象・エナの＜遊具＞2枚）へ進む
+  let rPay = resumeChoose('pay', r0.pending, c1);
+  // 自分をトラッシュに置く手順は対象の選択（候補はこのシグニ1枚）を1段挟む。
+  if (!rPay.done && rPay.pending.type === 'SELECT_TARGET' && (rPay.pending.candidates ?? []).includes('WX26-P2-065')) {
+    rPay = resumeSelectTarget(['WX26-P2-065'], rPay.pending, { ...c1, ownerState: rPay.ownerState, otherState: rPay.otherState, logs: rPay.logs, storedTargetCards: rPay.storedTargetCards ?? c1.storedTargetCards } as ExecCtx);
+  }
+  ok(rPay.ownerState.trash.includes('WX26-P2-065'), '置いたのにこのシグニがトラッシュに無い');
+  ok(!rPay.done, '🔴置いたのに「その後」以下（＜遊具＞を場に出す）へ進まない');
+  // 置かない＝何も起きない
+  const rSkip = finish(resumeChoose('skip', r0.pending, c1), c1);
+  ok(rSkip.ownerState.field.signi[0]?.at(-1) === 'WX26-P2-065' && rSkip.ownerState.trash.join(',') === toy[0], '置かなかったのに何かが起きた');
+}));
+
 // 🆕2026-12-02（§5.3 `O-560`）＝「シグニ１枚と、〜を１枚まで選び」の1枚目は必須（下限 `selectionConstraint.minCount`）。
 test('O-560: 「1枚と、〜を1枚まで選ぶ」は0枚で断れない', () => withSavedCursor(() => {
   const e011 = JSON.stringify(findEffectDeep(effectsMap.get('WX26-P2-011') ?? [], 'WX26-P2-011-E1') ?? {});
