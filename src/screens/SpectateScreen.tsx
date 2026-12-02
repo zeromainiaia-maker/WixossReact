@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../supabaseClient';
 import type { BattleStateRow, CardData, Deck, GameLog } from '../types';
-import { C, HandCards, PlayerField } from '../components/BoardComponents';
+import { C, CardModal, HandCards, PlayerField } from '../components/BoardComponents';
+import { buildLogCardMatcher, splitLogByCardNames } from './battle/logCardLinks';
 import { CPU_PLAYER_ID } from './battle/battleUtils';
 import { normalizeCpuDeckPlan, pruneCpuDeckPlan } from './battle/cpuDeckPlan';
 import { currentRng, mulberry32, random, setRng } from '../engine/rng';
@@ -329,7 +330,7 @@ const FRAME_LINES = 3;
 function frameLines(lines: readonly string[]): { text: string; more?: boolean }[] {
   if (lines.length <= FRAME_LINES) return lines.map(text => ({ text }));
   const shown = lines.slice(0, FRAME_LINES - 1).map(text => ({ text }));
-  return [...shown, { text: `…ほか${lines.length - shown.length}行（下のログ欄）`, more: true }];
+  return [...shown, { text: `…ほか${lines.length - shown.length}行（上のログ欄）`, more: true }];
 }
 
 const SPEEDS = [
@@ -394,8 +395,16 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
     return () => window.removeEventListener('keydown', onKey);
   }, [last, showEnd]);
 
+  // 🆕2026-12-02＝ログは盤面の上・新しい行が上（対戦画面と同じ）＝手を進めたら先頭へ戻す。
   const logRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { logRef.current?.scrollTo({ top: logRef.current.scrollHeight }); }, [idx]);
+  useEffect(() => { logRef.current?.scrollTo({ top: 0 }); }, [idx]);
+  // 🆕2026-12-02＝ログのカード名を押すと拡大（対戦画面と同じ `logCardLinks`）。
+  const logCardMatcher = useMemo(() => buildLogCardMatcher(usedCards), [usedCards]);
+  const [logZoomCard, setLogZoomCard] = useState<CardData | null>(null);
+  const linkedLog = (text: string) => splitLogByCardNames(text, logCardMatcher).map((seg, j) => seg.card
+    ? <span key={j} data-testid="log-card-link" onClick={() => setLogZoomCard(seg.card!)}
+        style={{ color: '#ffd27a', textDecoration: 'underline dotted', cursor: 'zoom-in' }}>{seg.text}</span>
+    : seg.text);
 
   const nameOf = (id: string | null | undefined) =>
     id === bs.host_id ? `A「${rec.nameA}」` : id === bs.guest_id ? `B「${rec.nameB}」` : '-';
@@ -436,6 +445,7 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
         buildReport={buildReport}
         sentNote={`${idx}/${last}手目（T${bs.turn_count} / ${bs.turn_phase}）の盤面を保存しました`}
       />
+      {logZoomCard && <CardModal card={logZoomCard} onClose={() => setLogZoomCard(null)} />}
       <div style={{ width: '100%', maxWidth: 520, padding: '6px 8px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 4 }}>
         {/* 見出し（右上は最前面の ↺・終了が重なるので空ける） */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, paddingRight: 96, height: 26 }}>
@@ -445,12 +455,21 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
           </span>
         </div>
 
+        {/* ログ（この手まで・新しい行が上） */}
+        <div ref={logRef} data-testid="spectate-log" style={{ height: 110, overflowY: 'auto', backgroundColor: C.bgBar, border: C.borderPanel, borderRadius: 6, padding: '4px 8px', fontSize: 11, lineHeight: 1.5 }}>
+          {/* 計算中の例外は最後の手でだけ、ログ欄の先頭に出す（「この手」の欄の高さを変えない）。 */}
+          {endNote && rec.error && <pre style={{ color: C.danger, fontSize: 10, whiteSpace: 'pre-wrap', margin: '0 0 4px' }}>{rec.error.slice(0, 600)}</pre>}
+          {rec.logs.slice(0, frame.logCount).map((l, i) => ({ l, i })).reverse().map(({ l, i }) => (
+            <div key={i} style={{ color: i >= frame.logCount - frame.newLogs.length ? C.textSub : C.textDimmer }}>{linkedLog(l)}</div>
+          ))}
+        </div>
+
         {/* B（上） */}
         {/* ⚠ライフは盤面に出ている（ユーザー指摘）＝ここはどちらが B かだけ。1行固定（折り返すと盤面がガタつく）。 */}
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>B「{rec.nameB}」</div>
         {showHands && <HandCards cardNums={bs.guest_state.hand} cards={cards} />}
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
-          <PlayerField state={bs.guest_state} cards={cards} isMe={false} effectivePowers={effectivePowers} />
+          <PlayerField state={bs.guest_state} cards={cards} isMe={false} effectivePowers={effectivePowers} revealLrigDeck />
         </div>
         <div style={{ height: 2, background: 'linear-gradient(to right, transparent, #007bff33, transparent)' }} />
         {/* A（下） */}
@@ -462,7 +481,7 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
 
         {/* この手 */}
         {/* 🆕2026-09-22＝**3行で固定**（ユーザー指摘＝2行・3行と変わると、進めるたびに下の操作ボタンがガタつく）。
-            長い行は「…」で切り、4行以上は2行＋「…ほか N 行」（全文は下のログ欄）。決着の表示は見出しの行に置く。 */}
+            長い行は「…」で切り、4行以上は2行＋「…ほか N 行」（全文は上のログ欄）。決着の表示は見出しの行に置く。 */}
         <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 6, padding: '6px 8px', fontSize: 12, lineHeight: '18px' }}>
           <div style={{ display: 'flex', gap: 8, height: 18, marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden' }}>
             <span style={{ color: C.accentLight, flexShrink: 0 }}>{idx} / {last} 手目</span>
@@ -470,7 +489,7 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
           </div>
           <div data-testid="spectate-frame-lines" style={{ height: 18 * FRAME_LINES }}>
             {frameLines(frame.newLogs).map((l, i) => (
-              <div key={i} style={{ color: l.more ? C.textDim : C.textSub, height: 18, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.text}</div>
+              <div key={i} style={{ color: l.more ? C.textDim : C.textSub, height: 18, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.more ? l.text : linkedLog(l.text)}</div>
             ))}
           </div>
         </div>
@@ -497,15 +516,6 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
           <label style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center' }}>
             <input type="checkbox" checked={showHands} onChange={e => setShowHands(e.target.checked)} />手札を表示
           </label>
-        </div>
-
-        {/* ログ（この手まで） */}
-        <div ref={logRef} style={{ maxHeight: 180, overflowY: 'auto', backgroundColor: C.bgBar, border: C.borderPanel, borderRadius: 6, padding: '4px 8px', fontSize: 11, lineHeight: 1.5 }}>
-          {rec.logs.slice(0, frame.logCount).map((l, i) => (
-            <div key={i} style={{ color: i >= frame.logCount - frame.newLogs.length ? C.textSub : C.textDimmer }}>{l}</div>
-          ))}
-          {/* 計算中の例外は最後の手でだけ、ログ欄の末尾に出す（「この手」の欄の高さを変えない）。 */}
-          {endNote && rec.error && <pre style={{ color: C.danger, fontSize: 10, whiteSpace: 'pre-wrap', margin: '4px 0 0' }}>{rec.error.slice(0, 600)}</pre>}
         </div>
       </div>
     </div>

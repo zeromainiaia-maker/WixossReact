@@ -1062,7 +1062,7 @@ export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions 
 }
 
 // ─── プレイヤー盤面 ──────────────────────────────────────────────────
-export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords }: {
+export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, revealLrigDeck }: {
   state: PlayerState; cards: CardData[]; isMe: boolean;
   getSigniZoneActions?: (rawZoneIdx: number) => CardAction[];
   getLrigDeckCardActions?: (cardNum: string) => CardAction[];
@@ -1077,6 +1077,8 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   closeZoneSignal?: number;
   effectivePowers?: Map<string, number>;
   dynamicKeywords?: Record<string, string[]>;
+  /** 🆕2026-12-02＝相手側でもルリグデッキを開ける（CPU観戦の上の席＝両者とも見てよい）。対戦では渡さない。 */
+  revealLrigDeck?: boolean;
 }) {
   const [zoneModal, setZoneModal] = useState<{
     title: string; cardNums: string[]; isLrigDeck?: boolean; isFreeZone?: boolean; isTrash?: boolean; isEnergy?: boolean;
@@ -1096,8 +1098,8 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
     <div style={{ display: 'flex', gap: 3, justifyContent: 'center', flexWrap: 'wrap', padding: '2px 0', alignItems: 'center' }}>
       <Stat label="手札"        value={state.hand.length} color="#7ab8ff" />
       <Stat label="デッキ"      value={state.deck.length} />
-      {isMe
-        ? <Stat label="ルリグDK" value={state.lrig_deck.length} testId="my-lrig-dk" onClick={() => setZoneModal({ title: 'ルリグデッキ', cardNums: state.lrig_deck, isLrigDeck: true })} />
+      {isMe || revealLrigDeck
+        ? <Stat label="ルリグDK" value={state.lrig_deck.length} testId={isMe ? 'my-lrig-dk' : 'op-lrig-dk'} onClick={() => setZoneModal({ title: 'ルリグデッキ', cardNums: state.lrig_deck, isLrigDeck: true })} />
         : <Stat label="ルリグDK" value={state.lrig_deck.length} />
       }
       <Stat label="ライフ"      value={state.life_cloth.length} color="#bb3333" />
