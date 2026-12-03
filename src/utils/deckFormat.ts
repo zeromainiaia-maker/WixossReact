@@ -18,7 +18,8 @@ import type { CardData, Deck } from '../types';
 
 export type DeckFormat = 'diva' | 'legacy' | 'key' | 'allstar';
 
-export const DECK_FORMATS: readonly DeckFormat[] = ['diva', 'legacy', 'key', 'allstar'] as const;
+// 並び＝デッキ一覧の見出し・フォーマット設定・CPU デッキの選び方の順（2026-12-04 ユーザー指定＝ディーバ・キー・レガシー・オールスター）。
+export const DECK_FORMATS: readonly DeckFormat[] = ['diva', 'key', 'legacy', 'allstar'] as const;
 
 export const DECK_FORMAT_JA: Record<DeckFormat, string> = {
   diva: 'ディーバ',
