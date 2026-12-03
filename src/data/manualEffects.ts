@@ -5556,6 +5556,13 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WDK05-T15": [
     {"effectId":"WDK05-T15-E1","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"SEQUENCE","steps":[{"type":"BOUNCE","target":{"type":"SIGNI","owner":"self","count":1,"upToCount":false,"filter":{"cardType":"シグニ","thisCardOnly":true}},"optional":true},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"STUB","id":"REVEAL_TOP_PLACE_AS_ATTACKER_IF_SIGNI"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
   ],
+  // 2026-12-04: 「このカードはあなたがこのターンにアーツを使用していた場合、使用できない」は使用条件。
+  //   parser は本文の先頭に STUB `USE_CONDITION_ARTS_USED`（ログを出すだけで処理を止めない）を置いており、
+  //   使用可否のゲート（`canUseArtsCondition`＝`effect.condition`）が無かった＝他のアーツの後でも使えた。
+  //   同じ文の `WD20-008-E1` と同じ条件に揃える。
+  "WD15-006": [
+    {"effectId":"WD15-006-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"赤","count":6},{"color":"無","count":2}],"costScaling":[{"direction":"reduce","counts":[{"kind":"lrigLevel","owner":"self"}],"per":1,"amount":[{"color":"赤","count":1}]}]},"condition":{"type":"NO_OTHER_ARTS_USED_THIS_TURN","exceptCardName":"__NO_ARTS__"},"action":{"type":"SEQUENCE","steps":[{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":"ALL","filter":{"cardType":"シグニ","story":"龍獣"}},"keyword":"アサシン","duration":"UNTIL_END_OF_TURN"},{"type":"STUB","id":"PREVENT_OWN_ARTS_USE"}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
   "SP26-007": [
     {"effectId":"SP26-007-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"赤","count":1}]},"altCostOppTurn":[{"color":"赤","count":3}],"action":{"type":"SEQUENCE","steps":[{"type":"SHUFFLE_DECK","owner":"self"},{"type":"REVEAL_DECK_TOP","owner":"self","count":1},{"type":"SEQUENCE","snapshotLastProcessedForConditionals":true,"steps":[{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ"}},"then":{"type":"ADD_TO_FIELD","owner":"self"}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"宇宙"}},"then":{"type":"STUB","id":"INTERNAL_ARTS_RECYCLE_EXECUTE"}}]}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],

@@ -79663,6 +79663,17 @@ test('第244 engine WXK08-028-E2: 移した全ライフ枚数を上限に手札�
   eq(result.ownerState.game_suppress_lb, true, 'このゲームのライフバーストを封じる');
 }));
 
+// 2026-12-04＝`WD15-006`《隠忍火蝶》は同じ使用条件なのに `condition` が無く、本文の STUB
+//   `USE_CONDITION_ARTS_USED` はログを出すだけ＝他のアーツの後でも使えていた。
+test('アーツ WD15-006-E1: このターンにアーツを使用していたら使えない（使用条件で止める）', () => withSavedCursor(() => {
+  const effect = findEffectDeep(effectsMap.get('WD15-006') ?? [], 'WD15-006-E1')!;
+  ok(!!effect.condition, 'live に使用条件がある');
+  ok(!JSON.stringify(effect.action).includes('USE_CONDITION_ARTS_USED'), 'ログだけの STUB は残さない');
+  const unused = mkCtx({}, {}, 'WD15-006');
+  ok(evalUseCondition(effect.condition!, unused.ownerState, unused.otherState, cardMap, 'WD15-006', 'MAIN'), 'アーツ未使用なら使用可');
+  const used = { ...unused.ownerState, turn_arts_used_names: ['任意のアーツ'] };
+  ok(!evalUseCondition(effect.condition!, used, unused.otherState, cardMap, 'WD15-006', 'MAIN'), 'アーツ使用済みなら使用不可');
+}));
 test('第244 WD20-008-E1: 使用制限と各プレイヤー0〜3枚のエナチャージを fresh/live に保持', () => {
   for (const freshParse of [true, false]) {
     const pool = freshParse ? parseCardEffects(cardMap.get('WD20-008')!) : (effectsMap.get('WD20-008') ?? []);
