@@ -68733,6 +68733,41 @@ scenarios.v310NoDamageFront = v310NoDamage(true, false);
 scenarios.v310NoDamageControl = v310NoDamage(false, true);
 order.push('v310NoDamageEmpty', 'v310NoDamageFront', 'v310NoDamageControl');
 
+// ── 2026-12-03（ユーザー要望）＝対戦画面のカード拡大表示に「公式ページ」──
+//   自分のシグニを押して拡大 → ボタンがある・URL がそのカード番号 → 押すと新しいタブ・拡大表示は残る → 背景を押すと閉じる。
+scenarios.zoomOfficialPage = {
+  title: '対戦画面のカード拡大表示＝「公式ページ」で公式のカードページが新しいタブで開く（拡大表示は閉じない）',
+  spec: {
+    hostSet: { 'field.lrig': ['WD01-001#zopl'], 'field.signi': [['WD01-010#zop'], null, null], 'field.signi_down': [false, false, false], 'field.check': null, 'pending_crashed_cards': [] },
+    guestSet: { 'field.signi': [null, null, null], 'field.check': null, 'pending_crashed_cards': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const modal = page.locator('[data-testid="card-detail-modal"], [data-testid="stack-detail-modal"]')  // 場のシグニは重なり表示（stack-detail-modal）で開く;
+    for (let k = 0; k < 10 && !(await modal.isVisible().catch(() => false)); k++) {
+      await H.clickTestId('my-signi-zone-0');
+      await page.waitForTimeout(600);
+    }
+    const a = page.getByTestId('card-detail-official-page');
+    if (!(await modal.isVisible().catch(() => false))) { await page.screenshot({ path: `${SHOT}/zoomOfficialPage-noopen.png`, fullPage: true }); return { pass: false, detail: '前提崩れ＝拡大表示が開かない' }; }
+    if (!(await a.count())) return { pass: false, detail: '🔴拡大表示に「公式ページ」が無い' };
+    const href = await a.getAttribute('href');
+    const [popup] = await Promise.all([page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null), a.click()]);
+    const popUrl = popup ? popup.url() : null;
+    if (popup) await popup.close().catch(() => {});
+    await page.waitForTimeout(300);
+    const stillOpen = (await modal.count()) > 0;
+    await page.screenshot({ path: `${SHOT}/zoomOfficialPage.png`, fullPage: true });
+    await page.mouse.click(8, 8);
+    await page.waitForTimeout(400);
+    const closed = (await modal.count()) === 0;
+    const ok = /card_no=WD01-010$/.test(href ?? '') && !!popUrl && /card_no=WD01-010/.test(popUrl) && stillOpen && closed;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}href=${href} 新しいタブ=${popUrl} 押した後も開いたまま=${stillOpen} 背景で閉じた=${closed}` };
+  },
+};
+order.push('zoomOfficialPage');
+
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }
 

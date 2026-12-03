@@ -7,6 +7,7 @@ import { normalizeAcceSlot } from '../utils/acce';
 import { facedownPeek } from '../screens/battle/facedownPeek';
 import { TokenStrip } from '../screens/deck/TokenStrip';
 import { tokensUsedBy } from '../utils/cardTokens';
+import { officialCardUrl } from './ExpandedCardFooter';
 import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
 
 // ── テーマカラー ──────────────────────────────────────────────────────
@@ -72,6 +73,20 @@ export interface CardAction {
   onClick: () => void;
 }
 
+// 🆕2026-12-03（ユーザー要望）＝拡大表示から公式サイトのカードページを新しいタブで開く。
+// ⚠拡大表示には表向きのカードしか来ない（裏向きは `facedownPeek` が相手側で番号を返さない）＝番号を出しても漏れない。
+//   押しても拡大表示は閉じない（親の「押したら閉じる」へ伝えない）。
+function OfficialPageLink({ cardNum }: { cardNum: string }) {
+  return (
+    <a data-testid="card-detail-official-page" href={officialCardUrl(cardNum)} target="_blank" rel="noopener noreferrer"
+      onClick={e => e.stopPropagation()}
+      onTouchEnd={e => e.stopPropagation()}
+      style={{ marginTop: 14, padding: '8px 20px', borderRadius: 8, border: '1px solid #7755dd', backgroundColor: '#2e2650', color: '#fff', fontSize: 13, textDecoration: 'none' }}>
+      公式ページ
+    </a>
+  );
+}
+
 // ─── カード拡大モーダル ─────────────────────────────────────────────
 export function CardModal({ card, onClose, actions: actionsIn }: { card: CardData; onClose: () => void; actions?: CardAction[] }) {
   // 🆕2026-12-02＝「盤面を見る」の間は見るだけ（操作ボタンを出さない＝選択の途中に別の操作を始めない）。
@@ -119,6 +134,7 @@ export function CardModal({ card, onClose, actions: actionsIn }: { card: CardDat
           ))}
         </div>
       )}
+      <OfficialPageLink cardNum={card.CardNum} />
       <p style={{ color: C.textVeryFaint, fontSize: 11, marginTop: 10 }}>タップして閉じる</p>
     </div>,
     document.body,
@@ -238,6 +254,7 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
           ))}
         </div>
       )}
+      {card && <OfficialPageLink cardNum={card.CardNum} />}
       <p style={{ color: C.textDimmost, fontSize: 10, marginTop: 12 }}>
         {hasStack ? 'スワイプで移動 / タップで閉じる' : 'タップして閉じる'}
       </p>
