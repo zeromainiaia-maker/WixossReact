@@ -343,7 +343,9 @@ export function CardSearchPanel({
                   style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
                   onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
                 />
-                <div style={{ display: 'flex', gap: '6px', marginTop: '2px' }}>
+                {/* 🆕2026-12-03（ユーザー要望）＝画像の並びでもカード番号が分かるように、★／♡の上に小さく */}
+                <div data-testid="search-tile-num" style={{ fontSize: card.CardNum.length > 10 ? '9px' : '10px', color: '#888', marginTop: '2px', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{card.CardNum}</div>
+                <div style={{ display: 'flex', gap: '6px', marginTop: '0px' }}>
                   <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={18} />
                 </div>
                 {renderTileExtra?.(card)}
