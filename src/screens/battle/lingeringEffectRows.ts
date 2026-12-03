@@ -10,6 +10,7 @@ import type { CardEffect } from '../../types/effects';
 import { abilityBlockTextOf } from '../../data/effectParser';
 import { getCardNum } from '../../engine/execUtils';
 import { durationLabel, keyExpiryLabel, liveLingeringNotes, noteTargetCandidates, noteZoneIndexes, type LingeringNote } from './lingeringEffects';
+import { grantedAbilitySource } from './effectSourceInfo';
 
 export interface LingeringEffectRow {
   key: string;
@@ -64,7 +65,11 @@ export function lingeringEffectRows(
     const rowKey = `${owner}|${n.sourceCardNum}|${n.sourceEffectId ?? ''}`;
     const card = cardMap.get(getCardNum(n.sourceCardNum));
     const effect = (effectsMap.get(getCardNum(n.sourceCardNum)) ?? []).find(e => e.effectId === n.sourceEffectId);
-    const abilityText = cleanText(abilityBlockTextOf(card, n.sourceEffectId));
+    // 🆕2026-12-04＝他のカードから与えられた能力（`WDK04-006-E1-G`）は付与元の能力の文面を出す（`effectSourceInfo` と同じ）。
+    const granted = grantedAbilitySource(n.sourceEffectId, getCardNum(n.sourceCardNum), cardMap);
+    const abilityText = granted
+      ? cleanText(abilityBlockTextOf(granted.card, granted.parentEffectId))
+      : cleanText(abilityBlockTextOf(card, n.sourceEffectId));
     const row = rows.get(rowKey) ?? {
       key: rowKey, owner, sourceCardNum: n.sourceCardNum, sourceName: card?.CardName ?? getCardNum(n.sourceCardNum),
       abilityText,

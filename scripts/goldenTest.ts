@@ -47520,6 +47520,44 @@ test('キーの【起】: 《コインアイコン》は所持枚数で判定し
   eq(after.effect_stack?.queue.some(e => e.effectId === 'WXK10-006-E2') ?? false, true, '効果がスタックに積まれる');
 }));
 
+// 2026-12-04＝`PR-K085-E3`「【起】《ターン１回》ライフクロス１枚をトラッシュに置く：」は、キーの【起】の
+//   判定・表示・支払いのどれも `cost.lifeTrash` を読まず、ライフを払わずに撃てた（CPU も同じゲートから選ぶ）。
+test('キーの【起】: ライフクロスをトラッシュに置くコスト（PR-K085-E3）は枚数で判定し、撃つとライフが減る', () => withSavedCursor(() => {
+  const KEY = 'PR-K085';
+  const eff = (effectsMap.get(KEY) ?? []).find(e => e.effectId === 'PR-K085-E3');
+  ok(!!eff && eff.cost?.lifeTrash === 1, 'PR-K085-E3: live はライフ1枚トラッシュ');
+  if (!eff) return;
+  const HOST = 'user-host', GUEST = '__CPU__';
+  const owner = mkState({ hand: 2, life: 2 });
+  owner.field.key_piece = KEY;
+  const other = mkState({ signi: [fresh(), null, null] });
+  const gate = (st: PlayerState) => ({ my: st, op: other, phase: 'MAIN' as const, effectsMap, cardMap: cardMap as Map<string, CardData>, blockedSelf: new Set<string>() });
+  eq(canActivateKeyEffect(eff, gate({ ...owner, life_cloth: [] }), KEY), false, '🔴ライフ0枚では撃てない');
+  eq(canActivateKeyEffect(eff, gate(owner), KEY), true, 'ライフがあれば撃てる');
+  const row = {
+    room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+    turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3, host_state: owner, guest_state: other,
+    game_logs: [], updated_at: '2026-12-04T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+    host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+    first_player_id: HOST, pending_spell: null, pending_effect: null, effect_stack: null,
+    winner_id: null, host_end_ack: false, guest_end_ack: false,
+  } as unknown as BattleStateRow;
+  const persist = createMemoryPersist(row);
+  const { io } = createHeadlessIo(persist);
+  const cm = new InstanceMap<CardData>(cardMap);
+  const trigCtx = () => ({ hostId: HOST, guestId: GUEST, meId: HOST, activeUserId: HOST, turnPhase: 'MAIN',
+    effectsMap, cardMap: cm, effectivePowers: new Map<string, number>(), genId: () => 'gen-id',
+    suppressedSigniTriggerNums: new Set<string>() }) as never;
+  const topLife = owner.life_cloth.at(-1)!;
+  void performKeyActivated(KEY, eff, { costIndices: new Set<number>() }, {
+    actor: owner, opponent: other, actorId: HOST, actorKey: 'host_state', energyPayPool: [],
+  }, { bs: row, cardMap: cm, effectsMap, trigCtx, io } as never);
+  const after = persist.current()!;
+  eq(after.host_state.life_cloth.length, 1, '🔴ライフが減っていない（旧＝踏み倒し）');
+  ok(after.host_state.trash.includes(topLife), 'ライフの一番上がトラッシュへ');
+  eq(after.effect_stack?.queue.some(e => e.effectId === 'PR-K085-E3') ?? false, true, '効果がスタックに積まれる');
+}));
+
 test('キーの【起】: CPU がキーの【起】を選ぶ／キーを失う【起】はポリシーで入切', () => withSavedCursor(() => {
   const KEY = 'WXK10-006';
   const owner = mkState({ hand: 2 });
@@ -95111,6 +95149,22 @@ test('2026-11-29 手札・ライフの増減ログを直前の行へ薄く畳む
   ok(!resolveRewindTarget(logs, '3').ok && rewindLogCount(logs) === 2, '🔴上限が生の行数のまま');
   ok(battleScreenSource().includes('logDisplayGroups(battleLogs'), '🔴ログパネルの番号が表示の行番号になっていない');
   ok(battleScreenSource().includes('foldCountLogs(ordered'), '🔴ログパネルが畳んでいない');
+}));
+
+// 2026-12-04（ユーザー報告）＝キー《いっしょにあーや！》（`WDK04-006`）がセンタールリグに与えた【自】で相手のアタックを
+//   止めるとき、説明欄が空だった＝持ち主（効果を持たない Lv0《駄姫　グズ子》）の原文を引いていた。
+//   付与された能力（effectId＝`<付与元>-E1-G`）は付与元の能力の文面を出し、見出しにも付与元を添える。
+test('効果の出所：付与された能力は付与元の文面を出す（WDK04-006-E1-G をルリグが持つ）', () => withSavedCursor(() => {
+  const pe = { sourcePlayerId: 'host', respondPlayerId: 'guest', sourceCardNum: 'WDA-F05-06#1', effectId: 'WDK04-006-E1-G' };
+  const g = effectSourceInfo(pe, 'host', cardMap);
+  ok(g.abilityText.includes('偶数か奇数かを宣言する'), `🔴付与された能力の文面が出ていない：「${g.abilityText}」`);
+  ok(g.heading.includes('《駄姫　グズ子》') && g.heading.includes('《いっしょにあーや！》'), `見出しに持ち主と付与元が出ていない：${g.heading}`);
+  // 自分の能力は従来どおり（付与元の注記を付けない）。
+  const own = effectSourceInfo({ ...pe, sourceCardNum: 'WD20-008', effectId: 'WD20-008-E1' }, 'host', cardMap);
+  eq(own.heading, 'あなたのアーツ《母性本能》の効果', '自分の能力の見出しが変わった');
+  // 別絵柄（同名・別番号）の持ち主＝付与ではない。
+  const variantNum = [...cardMap.values()].find(c => c.CardNum !== 'WD20-008' && c.CardName === '母性本能')?.CardNum;
+  if (variantNum) eq(effectSourceInfo({ ...pe, sourceCardNum: variantNum, effectId: 'WD20-008-E1' }, 'host', cardMap).heading, 'あなたのアーツ《母性本能》の効果', '🔴同名の別番号を「得た能力」と誤判定した');
 }));
 
 test('2026-10-01 効果の選択肢の出所：どのカードの・どの能力か・誰が選ぶのか（ユーザー要望・WD20-008）', () => withSavedCursor(() => {

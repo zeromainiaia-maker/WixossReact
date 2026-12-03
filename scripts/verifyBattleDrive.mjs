@@ -1915,6 +1915,106 @@ const scenarios = {
 
   // 対照＝**付いているカードも下にあるカードも1枚も無い**なら【起】は提示されない（支払い不能）。
   // 🔴これが無いと「提示ゲートを素通しにした実装」でも上のシナリオだけは PASS になる。
+  // 🆕2026-12-04＝キー `PR-K085-E3`「【起】《ターン１回》ライフクロス１枚をトラッシュに置く：」。
+  //   旧＝判定・表示・支払いのどれもライフを読まず、「コストなし」でライフを払わずに撃てた。
+  k085LifeCost: {
+    title: 'PR-K085-E3（キーの【起】のコスト＝ライフクロス1枚トラッシュ：表示され、撃つとライフが1枚減る）',
+    spec: {
+      hostSet: {
+        'field.lrig': ['WD01-004#1'],
+        'field.key_piece': 'PR-K085#1', 'field.key_piece_extra': [],
+        'field.signi': [null, null, null],
+        'field.check': null,
+        'life_cloth': ['WD01-013#1', 'WD01-013#2', 'WD01-013#3'],
+        'actions_done': [],
+      },
+      guestSet: { 'field.signi': [['WD01-013#4'], null, null], 'field.check': null },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) {
+      const before = await H.queryState();
+      H.log(`開始 life=${before?.host?.life} trash=${before?.host?.trash}`);
+      await H.closeModals(); await H.ensureMain();
+      let label = null;
+      let activated = false;
+      for (let s = 0; s < 16; s++) {
+        await page.waitForTimeout(900);
+        await page.screenshot({ path: `${SHOT}/k085LifeCost-${s}.png`, fullPage: true });
+        let did = null;
+        if (!activated) {
+          let labels = await page.getByRole('button', { name: /^【起】/ }).allInnerTexts().catch(() => []);
+          if (!labels.some(t => t.includes('ライフクロス'))) {
+            await H.clickTestId('my-lrig-slot-key');
+            await page.waitForTimeout(500);
+            labels = await page.getByRole('button', { name: /^【起】/ }).allInnerTexts().catch(() => []);
+          }
+          H.log(`  【起】ラベル一覧: ${JSON.stringify(labels)}`);
+          const idx = labels.findIndex(t => t.includes('ライフクロス'));
+          if (idx >= 0) {
+            label = labels[idx];
+            const btn = page.getByRole('button', { name: /^【起】/ }).nth(idx);
+            if (await btn.isEnabled().catch(() => false)) { await btn.click().catch(() => {}); did = 'btn:【起】(ライフ)'; activated = true; }
+          }
+        }
+        if (!did && activated) did = await H.clickBtn('発動', { exact: true });
+        if (!did) did = await H.stdStep();
+        const st = await H.queryState();
+        H.log(`  k085[${s}] -> ${did ?? 'なし'} | life=${st?.host?.life} trash=${st?.host?.trash} pEff=${st?.pendingEffect ?? '-'}`);
+        if (activated && (st?.host?.life ?? 0) < (before?.host?.life ?? 0) && !st?.pendingEffect) {
+          const okTrash = (st.host.trash ?? 0) > (before.host.trash ?? 0);
+          return { pass: okTrash && (before.host.life - st.host.life) === 1,
+            detail: `ラベル「${label}」／life ${before.host.life}→${st.host.life} / trash ${before.host.trash}→${st.host.trash}` };
+        }
+      }
+      const fin = await H.queryState();
+      return { pass: false, detail: `未完了（label=${label} activated=${activated} life=${fin?.host?.life}（開始${before?.host?.life}））` };
+    },
+  },
+
+  // 🆕2026-12-04（ユーザー報告）＝キー《いっしょにあーや！》（`WDK04-006`）がセンタールリグに与えた【自】で
+  //   相手のルリグのアタックを止めるとき、効果の説明欄が空だった（持ち主＝能力の無い Lv0 ルリグの原文を引いていた）。
+  wdk04006GrantedText: {
+    title: 'WDK04-006-E1-G（相手のキーがルリグに与えた【自】：宣言を迫られる側の選択画面に、付与元の文面と「で得た能力」が出る）',
+    spec: {
+      hostSet: {
+        'field.lrig': ['WD04-001#1'], 'field.lrig_down': false,
+        'field.signi': [null, null, null], 'field.check': null, 'actions_done': [],
+      },
+      guestSet: {
+        'field.lrig': ['WDA-F05-06#2'],
+        'field.key_piece': 'WDK04-006#2', 'field.key_piece_extra': [],
+        'field.signi': [null, null, null], 'field.check': null, 'hand': [],
+        'deck': ['WD01-013#5', 'WD01-009#5', 'WD01-010#5', 'WD01-011#5'],
+      },
+      top: { active: 'host', turn_phase: 'ATTACK_LRIG', turn_count: 2 },
+    },
+    async drive(page, H) {
+      await H.closeModals();
+      let attacked = false, sawText = false, sawGrant = false, heading = '';
+      for (let s = 0; s < 24; s++) {
+        await page.waitForTimeout(700);
+        let did = null;
+        if (!attacked) {
+          const img = page.getByAltText('四ノ娘　緑姫', { exact: false }).first();
+          if (await img.count()) { await img.click({ force: true }).catch(() => {}); await page.waitForTimeout(400); }
+          const atk = page.getByRole('button', { name: 'アタック', exact: true }).first();
+          if (await atk.count() && await atk.isVisible().catch(() => false)) { await atk.click().catch(() => {}); did = 'btn:アタック'; attacked = true; }
+        }
+        const body = await page.locator('body').innerText().catch(() => '');
+        if (body.includes('偶数か奇数かを宣言')) sawText = true;
+        const m = body.split(String.fromCharCode(10)).find(l => l.includes('《いっしょにあーや！》で得た能力'));
+        if (m) { sawGrant = true; heading = m; }
+        if (sawText || sawGrant) await page.screenshot({ path: `${SHOT}/wdk04006GrantedText-${s}.png`, fullPage: true });
+        if (sawText && sawGrant) return { pass: true, detail: `選択画面の見出し「${heading.trim()}」＋付与元の文面（偶数か奇数かを宣言…）が出た` };
+        if (!did && attacked) did = await H.stdStep();
+        const st = await H.queryState();
+        H.log(`  wdk04006[${s}] -> ${did ?? 'なし'} | attacked=${attacked} sawText=${sawText} sawGrant=${sawGrant} pEff=${st?.pendingEffect ?? '-'}`);
+      }
+      const fin = await H.queryState();
+      return { pass: false, detail: `未確認（attacked=${attacked} sawText=${sawText} sawGrant=${sawGrant} logTail=${JSON.stringify((fin?.logTail ?? []).slice(-6))}）` };
+    },
+  },
+
   o313AttachedCostNoCandidate: {
     title: 'O-313 対照：付属札も下のカードも無ければ WXK10-018 の【起】は提示されない',
     spec: {

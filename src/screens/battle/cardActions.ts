@@ -829,6 +829,8 @@ export function keyPieceActions(c: FieldActionCtx, h: FieldActionHandlers): Card
             eff.cost.discard ? `手札${eff.cost.discard}枚` : null,
             eff.cost.coin ? `《コイン》×${eff.cost.coin}` : null,
             eff.cost.trash_key ? 'このキーをルリグトラッシュ' : null,
+            // 🆕2026-12-04（`PR-K085-E3`）＝ラベルに出さないと「コストなし」と表示される。
+            eff.cost.lifeTrash ? `ライフクロス${eff.cost.lifeTrash}枚トラッシュ` : null,
             // 🆕全捨てコスト（§5.3 `O-46`＝`WXK04-025-CB-E2`）。支払いは `executeKeyActivated`。
             eff.cost.energyTrashAll ? 'エナすべてトラッシュ' : null,
             eff.cost.discardAll ? '手札すべて捨て' : null,

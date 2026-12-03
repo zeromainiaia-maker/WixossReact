@@ -69,6 +69,8 @@ export function canActivateKeyEffect(eff: CardEffect, p: KeyActivateGateInput, k
   if (arts && my.lrig_deck.filter(num => matchesTrashArtsFromLrigDeckCost(cardMap.get(getCardNum(num)), arts)).length < arts.count) return false;
   // 手札を捨てる。
   if ((cost?.discard ?? 0) > my.hand.length) return false;
+  // 🆕2026-12-04＝「ライフクロス１枚をトラッシュに置く」（`PR-K085-E3`）。旧＝見ていなかった（ライフ0枚でも撃てた）。
+  if ((cost?.lifeTrash ?? 0) > my.life_cloth.length) return false;
   // 「シグニに付いているカード1枚か下にあるカード1枚をトラッシュに置く」（§5.3 `O-313`・`WXK10-018-E2`）。
   if (cost?.attachedOrUnderTrash && !canPayAttachedOrUnderTrash(my, cost.attachedOrUnderTrash.count)) return false;
   if (eff.condition && !evalUseCondition(eff.condition, my, op, cardMap, keyNum, phase, p.effectivePowers)) return false;

@@ -8,6 +8,7 @@ import { generateUUID } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
 import { handDiscardHistoryRecord } from '../costs';
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
+import { payLifeOnPlayCost } from '../lifeCost';
 import { removeKeyToLrigTrash } from '../keyZone';
 import { effectiveCoinCost } from '../lrigActivateGate';
 import type { PerformCtx } from './performCtx';
@@ -98,6 +99,14 @@ export const performKeyActivated = async (
     });
     // energyTrashAll: エナゾーンを空にする（funnel の index 控除のあとに当てる＝`performSigniActivated` と同じ順）
     if (effect.cost?.energyTrashAll) paid = { ...paid, energy: [] };
+    // 🆕2026-12-04＝「ライフクロス１枚をトラッシュに置く」（`PR-K085-E3`）。旧＝支払っていなかった（踏み倒し）。
+    //   支払いは【出】コスト・ルリグ【起】と同じ funnel（`payLifeOnPlayCost`）。
+    if (effect.cost?.lifeTrash) {
+      const lifePaid = payLifeOnPlayCost(paid, { lifeTrash: effect.cost.lifeTrash });
+      if (!lifePaid) return false;
+      paid = lifePaid.state;
+      if (lifePaid.logs.length > 0) ctx.io.appendLogs(lifePaid.logs);
+    }
     // 「シグニに付いている／下にあるカード」をトラッシュ（シグニ【起】と同じ関数）。
     const aou = effect.cost?.attachedOrUnderTrash;
     if (aou) {

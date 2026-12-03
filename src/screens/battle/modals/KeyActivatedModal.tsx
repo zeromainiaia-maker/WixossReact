@@ -70,7 +70,8 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
               const canAfford = energyOk && selectedKeyActivatedDiscard.size >= discardNeeded
                 && selectedKeyArts.length === artsNeeded
                 && selectedKeyAttached.length === attachedNeeded
-                && coinNeeded <= (my.coins ?? 0);
+                && coinNeeded <= (my.coins ?? 0)
+                && (eff.cost?.lifeTrash ?? 0) <= my.life_cloth.length;
               return (
                 <>
                   <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>キー【起】効果を発動</p>
@@ -89,6 +90,7 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
                           eff.cost?.discardAll ? `手札をすべて捨てる（${my.hand.length}枚）` : null,
                           artsCost ? `ルリグデッキからアーツ${artsCost.count}枚をルリグトラッシュ` : null,
                           coinNeeded > 0 ? `《コイン》×${coinNeeded}（所持${my.coins ?? 0}）` : null,
+                          (eff.cost?.lifeTrash ?? 0) > 0 ? `ライフクロス${eff.cost!.lifeTrash}枚をトラッシュ（残り${my.life_cloth.length}枚）` : null,
                           attachedNeeded > 0 ? `シグニに付いている／下にあるカード${attachedNeeded}枚をトラッシュ` : null,
                         ].filter(Boolean).join('・') || 'なし'}</p>
                       </div>

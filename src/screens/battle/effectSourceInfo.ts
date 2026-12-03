@@ -40,6 +40,28 @@ export function abilityTextOf(card: CardData | undefined, effectId: string | und
   return cleanText(abilityBlockTextOf(card, effectId));
 }
 
+/**
+ * 🆕2026-12-04（ユーザー報告＝`WDK04-006`《いっしょにあーや！》）＝**他のカードから与えられた能力の付与元**。
+ * 付与された能力の effectId は `<付与元のカード番号>-<付与元の効果番号>-G…`（`WDK04-006-E1-G`）なので、
+ * 先頭からカード番号として引ける最長の部分を付与元とする。持ち主自身のカード番号なら null（自分の能力）。
+ * 🔴これが無いと、能力を持たないルリグ（Lv0）に与えられた【自】の説明欄が持ち主の空の原文（「- -」）になる。
+ */
+export function grantedAbilitySource(
+  effectId: string | undefined, ownerCardNum: string, cardMap: Map<string, CardData>,
+): { card: CardData; parentEffectId: string } | null {
+  if (!effectId) return null;
+  const parts = effectId.split('-');
+  for (let i = parts.length - 1; i >= 1; i--) {
+    const num = parts.slice(0, i).join('-');
+    const card = cardMap.get(num);
+    if (!card) continue;
+    // ⚠別絵柄（再録番号）でデッキに入れた札は、持ち主の番号と効果の番号（本体）が違う＝同名なら付与ではない。
+    if (num === ownerCardNum || i >= parts.length || card.CardName === cardMap.get(ownerCardNum)?.CardName) return null;
+    return { card, parentEffectId: `${num}-${parts[i]}` };
+  }
+  return null;
+}
+
 export function effectSourceInfo(
   pe: PendingSource,
   viewerId: string,
@@ -50,8 +72,14 @@ export function effectSourceInfo(
   const owner: EffectSourceInfo['owner'] = pe.sourcePlayerId === viewerId ? 'あなた' : '相手';
   const type = card?.Type && card.Type !== '-' ? card.Type : '';
   const name = card?.CardName ?? cardNum;
-  const heading = `${owner}の${type}《${name}》の効果`;
-  const abilityText = cleanText(abilityBlockTextOf(card, pe.effectId));
+  const granted = grantedAbilitySource(pe.effectId, cardNum, cardMap);
+  const grantedType = granted && granted.card.Type !== '-' ? granted.card.Type : '';
+  const heading = granted
+    ? `${owner}の${type}《${name}》の効果（${grantedType}《${granted.card.CardName}》で得た能力）`
+    : `${owner}の${type}《${name}》の効果`;
+  const abilityText = granted
+    ? cleanText(abilityBlockTextOf(granted.card, granted.parentEffectId))
+    : cleanText(abilityBlockTextOf(card, pe.effectId));
   const responder = pe.respondPlayerId ?? pe.sourcePlayerId;
   const respondNote = responder === pe.sourcePlayerId
     ? null
