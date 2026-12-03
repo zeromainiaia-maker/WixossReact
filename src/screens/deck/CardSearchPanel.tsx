@@ -325,8 +325,9 @@ export function CardSearchPanel({
           </button>
         ))}
         <button data-testid="search-reset" onClick={resetSearchFilters} disabled={!filtersActive}
+          // 🆕2026-12-04（ユーザー要望）＝押せるときはレベルの選択中と同じ濃い紫（levelFilterBtnStyle(true)）。
           style={{ ...selectStyle, cursor: filtersActive ? 'pointer' : 'default', fontWeight: 'bold',
-            color: filtersActive ? '#5a3fa0' : '#aaa' }}>
+            ...(filtersActive ? { backgroundColor: '#5a3fa0', color: '#fff', border: '1px solid #5a3fa0' } : { color: '#aaa' }) }}>
           絞込リセット
         </button>
         {/* 🆕2026-11-30＝呼び出し側が絞り込み欄に足すもの（カード追加の並べ方・画像の大きさ）。 */}
