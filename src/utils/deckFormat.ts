@@ -1,4 +1,5 @@
 import type { CardData, Deck } from '../types';
+import officialFormatIcons from '../data/officialFormatIcons.json';
 
 // 🆕**デッキフォーマット（カードプール）**（2026-09-20 ユーザー決定）。
 //   **なぜ要るか**＝プールごとにカードの強さが違うので、混ぜると対戦が成立しない。
@@ -6,7 +7,7 @@ import type { CardData, Deck } from '../types';
 //
 // - **ディーバ**＝`WXDi*` / `PR-Di*` / `SPDi*` と **`WX24` 以降**。🔑**WX は数値で判定する**＝`WX27` 以降が出ても自動で入る。
 // - 🆕**キー**（2026-12-04 ユーザー決定）＝`WXK*` / `WDK*` / `PR-K*` / `SPK*` と `WX22-006`（《差し伸べし者　タウィル》）だけ。
-// - 🆕**WDA** はキーとレガシーが混ざる＝公式のフォーマット表示で1枚ずつ（`WDA_KEY_NUMS`／`WDA_DIVA_NUMS`）。
+// - 🆕**WDA・SP** は混ざる＝公式のフォーマット表示で1枚ずつ（`src/data/officialFormatIcons.json`）。
 // - **レガシー**＝ディーバとキー以外（2026-12-04 にキーを外した）。
 // - **オールスター**＝すべて（制限なし）。
 //
@@ -33,20 +34,24 @@ export const DECK_FORMAT_JA: Record<DeckFormat, string> = {
 export const DIVA_WX_FROM = 24;
 
 /**
- * 🆕2026-12-04（ユーザー指摘）＝**WDA はキーとレガシーが混ざっている**＝パック番号では決まらない。
- * 公式のカード詳細ページのフォーマット欄（キーのアイコン `icon_txt_format_key`／ディーヴァのアイコン `icon_txt_format_diva`）を
- * WDA の全163枚（本体14＋絵柄違い149）で読み取った表。**アイコンが無い札はレガシー**（128枚）。
- * ⚠WDA のカードを足したら公式ページで測り直す。
+ * 🆕2026-12-04（ユーザー指摘）＝**WDA と SP はキー／ディーバ／レガシーが混ざっている**＝パック番号では決まらない。
+ * 公式のカード詳細ページのフォーマット欄（キーのアイコン／ディーヴァのアイコン）を本体と絵柄違いの全部で読み取った表
+ * （`src/data/officialFormatIcons.json`）で1枚ずつ判定する。**表の家族に当たる番号でアイコンが無い札はレガシー**。
+ * ⚠その家族のカードを足したら公式ページで測り直す（`scripts/archive/fetchOfficialFormats.mjs`）。
  */
-export const WDA_KEY_NUMS: ReadonlySet<string> = new Set(['WDA-F01-03', 'WDA-F01-05', 'WDA-F01-06', 'WDA-F01-09', 'WDA-F01-10', 'WDA-F01-31', 'WDA-F01-32', 'WDA-F02-02', 'WDA-F02-03', 'WDA-F02-04', 'WDA-F02-05', 'WDA-F02-07', 'WDA-F02-08', 'WDA-F02-09', 'WDA-F02-10', 'WDA-F02-26', 'WDA-F02-27', 'WDA-F03-05', 'WDA-F03-06', 'WDA-F03-08', 'WDA-F03-09', 'WDA-F03-10', 'WDA-F03-30', 'WDA-F04-06', 'WDA-F04-10', 'WDA-F04-28', 'WDA-F04-29', 'WDA-F04-30', 'WDA-F04-31', 'WDA-F05-03', 'WDA-F05-05', 'WDA-F05-06', 'WDA-F05-30', 'WDA-F05-31', 'WDA-F05-32']);
-/** WDA のうちディーヴァのアイコンも付いている札（キーと両方）。 */
-export const WDA_DIVA_NUMS: ReadonlySet<string> = new Set(['WDA-F01-06', 'WDA-F02-03', 'WDA-F02-05', 'WDA-F03-06', 'WDA-F04-06', 'WDA-F05-06']);
-const isWdaNum = (n: string) => n.startsWith('WDA-');
+const OFFICIAL_FAMILIES = Object.values(officialFormatIcons.families).map(src => new RegExp(src));
+const OFFICIAL_ICONS: Record<string, string> = officialFormatIcons.icons;
+/** 公式の表示で判定する番号なら、その札のアイコン（'key'／'diva' の並び。無ければ空）。表の外の番号は null。 */
+export function officialFormatIconsOf(n: string): string[] | null {
+  if (!OFFICIAL_FAMILIES.some(re => re.test(n))) return null;
+  return (OFFICIAL_ICONS[n] ?? '').split('+').filter(Boolean);
+}
 
 /** カード番号1つがディーバ期のものか。 */
 export function isDivaCardNum(cardNum: string): boolean {
   const n = cardNum.toUpperCase();
-  if (isWdaNum(n)) return WDA_DIVA_NUMS.has(n);
+  const official = officialFormatIconsOf(n);
+  if (official) return official.includes('diva');
   if (n.startsWith('WXDI')) return true;
   if (n.startsWith('PR-DI')) return true;
   if (n.startsWith('SPDI')) return true;
@@ -58,7 +63,8 @@ export function isDivaCardNum(cardNum: string): boolean {
 /** カード番号1つがキーのものか（`WXK`・`WDK`・`PR-K`・`SPK` と `WX22-006`）。 */
 export function isKeyCardNum(cardNum: string): boolean {
   const n = cardNum.toUpperCase();
-  if (isWdaNum(n)) return WDA_KEY_NUMS.has(n);
+  const official = officialFormatIconsOf(n);
+  if (official) return official.includes('key');
   if (/^(WXK|WDK|SPK)\d/.test(n)) return true;
   // 🔴2026-12-04（ユーザー指摘）＝`WDK-F01-02` の形（100枚・公式は全部キーのアイコン）を取りこぼしてレガシーに数えていた。
   if (/^WDK-F\d/.test(n)) return true;
