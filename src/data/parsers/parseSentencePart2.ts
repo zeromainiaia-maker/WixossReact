@@ -1468,8 +1468,9 @@ export function parseSentencePart2(t: string): EffectAction | null {
   //   `target` が無く、照応先が JSON のどこにも残らなかった**（`O-96` の欠陥署名に残っていた形）。
   //   同カードの兄弟形（`WX16-029-E1`「それはこのアタックで**あなたに**ダメージを与えない」）は
   //   既に `NEGATE_ATTACK` だったので、**同じ文型を2つの型へ割っていた**ことにもなる。
+  // 🆕§5.3 `O-575`（2026-12-03・公式 FAQ）＝アタックは無効にならない＝`damageOnly`（バトルは行う）。
   if (t.match(/それはこのアタックでダメージを与えない/)) {
-    return { type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'opponent', count: 1 }, attackingOnly: true } as NegateAttackAction;
+    return { type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'opponent', count: 1 }, attackingOnly: true, damageOnly: true } as NegateAttackAction;
   }
   if (t.match(/このターン.*次にあなたが(?:シグニ|ルリグ|[^から]*)?(?:から|によって|で)?ダメージを受ける場合.*代わりにダメージを受けない/) ||
       t.match(/このターン.*あなたは.*(?:シグニ|ルリグ|対戦相手の効果)によってダメージを受けない/) ||

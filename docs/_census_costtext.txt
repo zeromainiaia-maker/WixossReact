@@ -22,6 +22,6 @@
 
 | 当たり | payload無 | 場所 | 関数 | 規則 |
 |---:|---:|---|---|---|
-| 12 | 12 | battle/controller/resolveSigniBattle.ts:1325 | resolvePendingSigniBattleFor | `'アタックできる'` |
+| 12 | 12 | battle/controller/resolveSigniBattle.ts:1332 | resolvePendingSigniBattleFor | `'アタックできる'` |
 | 1 | 1 | battle/controller/battleMaterials.ts:154 | buildAugmentedEffectsMap | `/そのルリグの【常】能力を得る/` |
-| 1 | 1 | battle/controller/resolveSigniBattle.ts:1325 | resolvePendingSigniBattleFor | `'シグニゾーンにもアタックする'` |
+| 1 | 1 | battle/controller/resolveSigniBattle.ts:1332 | resolvePendingSigniBattleFor | `'シグニゾーンにもアタックする'` |

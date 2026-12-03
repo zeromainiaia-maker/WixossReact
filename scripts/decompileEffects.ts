@@ -1946,7 +1946,7 @@ function actionJa(a?: Action, effectType?: string): string {
       const thisOnly = effectType === 'CONTINUOUS' && a.target?.count !== 'ALL'
         && (a.target?.owner === 'self' || a.target?.owner === 'any');
       const tgt = a.targetsStored ? 'それの基本パワー'
-        : thisOnly ? 'このシグニの基本パワー' : `${targetJa(a.target)}のパワー`;
+        : thisOnly ? 'このシグニの基本パワー' : `${targetJa(a.target)}の基本パワー`; // §5.3 `O-576`＝POWER_SET は基本パワーだけを置き換える（ほかの修正は残る）
       const dur = a.duration === 'UNTIL_END_OF_TURN' ? 'ターン終了時まで、' : '';
       const value = a.valueRef === 'declared_number'
         ? `宣言した数字${a.multiplier !== undefined && a.multiplier !== 1 ? `×${a.multiplier}` : ''}`
@@ -3292,7 +3292,8 @@ function actionJa(a?: Action, effectType?: string): string {
     // 無指定は「このターン次にアタックしたとき無効」＝事前登録型で、対象は場の全シグニ（別の意味なので書き分ける）。
     // 🆕`attackingOnly` でも**対象の型を読む**（2026-09-07・意味照合 段2・`WXDi-P09-036-E1`）＝
     //   `CENTER_LRIG_OR_SIGNI` を「シグニ」と書くと **engine と逆翻訳が同じ嘘で一致**して計器が緑のままになる。
-    case 'NEGATE_ATTACK': return `${a.attackingOnly ? `${ownerJa(a.target?.owner)}アタックしている${a.target?.type === 'CENTER_LRIG_OR_SIGNI' ? 'ルリグかシグニ' : 'シグニ'}${numJa(a.target?.count ?? 1)}体を対象とし` : a.target?.type === 'CENTER_LRIG_OR_SIGNI' ? `${ownerJa(a.target.owner)}ルリグかシグニ${a.target.count}${a.target.upToCount ? '体まで' : '体'}を対象とし、このターン${typeof a.target.count === 'number' && a.target.count > 1 ? 'それらがそれぞれ次に' : 'それが'}アタックしたとき` : 'そのアタックがあったとき'}${a.escapeDiscard ? `、${a.target?.owner === 'opponent' ? '対戦相手' : 'あなた'}が手札を${a.escapeDiscard}枚捨てないかぎり` : ''}${a.attackingOnly ? '、それの' : 'その'}アタックを無効にする`;
+    // 🆕§5.3 `O-575`＝`damageOnly`＝アタックは無効にしない（バトルは行う）。
+    case 'NEGATE_ATTACK': if (a.damageOnly) return `${ownerJa(a.target?.owner)}アタックしているシグニ${numJa(a.target?.count ?? 1)}体を対象とし、それはこのアタックであなたにダメージを与えない（バトルは行う）`; return `${a.attackingOnly ? `${ownerJa(a.target?.owner)}アタックしている${a.target?.type === 'CENTER_LRIG_OR_SIGNI' ? 'ルリグかシグニ' : 'シグニ'}${numJa(a.target?.count ?? 1)}体を対象とし` : a.target?.type === 'CENTER_LRIG_OR_SIGNI' ? `${ownerJa(a.target.owner)}ルリグかシグニ${a.target.count}${a.target.upToCount ? '体まで' : '体'}を対象とし、このターン${typeof a.target.count === 'number' && a.target.count > 1 ? 'それらがそれぞれ次に' : 'それが'}アタックしたとき` : 'そのアタックがあったとき'}${a.escapeDiscard ? `、${a.target?.owner === 'opponent' ? '対戦相手' : 'あなた'}が手札を${a.escapeDiscard}枚捨てないかぎり` : ''}${a.attackingOnly ? '、それの' : 'その'}アタックを無効にする`;
     case 'COUNTER_SPELL': return `スペル${a.maxCost != null ? '（コスト' + a.maxCost + '以下）' : ''}の効果を打ち消す`;
     case 'SHUFFLE_DECK': return `${ownerJa(a.owner)}デッキをシャッフルする`;
     case 'EQUALIZE_ENERGY': return `${a.owner ? ownerJa(a.owner) : '各プレイヤーの'}エナゾーンのカードが${a.targetCount}枚になるようにトラッシュに置く`;

@@ -98623,6 +98623,79 @@ test('O-556: 「このターン、〜シグニは」の付与・能力喪失は�
   ok(!has('WX05-001', 'WX05-001-E2') && !has('WX07-009', 'WX07-009-E2'), '「ターン終了時まで、すべての」形に fieldWide が付いた');
 });
 
+// ── 2026-12-03 レガシー Lv3/Lv5 ルリグの原文照合で直したもの（反転＝旧の形では落ちる） ──
+test('レガシーLv5照合: WXEX2-17-E1 は相手のアタックで発火し、自分のアタックでは発火しない', () => {
+  const host = mkState({ signi: [SIGNI, null, null], lrig: ['WXEX2-17'] }); const guest = mkState({ lrig: ['WXEX2-17'] });
+  const def = cftEntries(trigCtx(HOST), 'ON_ATTACK_SIGNI', SIGNI, host, guest, HOST).filter(e => e.effectId === 'WXEX2-17-E1');
+  eq(def.length, 1, '🔴相手のシグニのアタックで防御側の WXEX2-17-E1 が発火しない');
+  eq(def[0].playerId, GUEST, '発火するのは防御側');
+  eq(def[0].triggeringCardNum, SIGNI, '「そのアタック」＝アタックしたシグニが載る');
+  ok(!attackingLrigPrintedEffects(trigCtx(HOST), mkState({ lrig: ['WXEX2-17'] }), 'WXEX2-17').some(e => e.effectId === 'WXEX2-17-E1'),
+    '🔴自分のルリグのアタックで発火している（自分のアタックを無効にする）');
+  const lr = collectLrigAttackDefenderTriggers(trigCtx(HOST), mkState({ lrig: ['WXEX2-17'] }), GUEST, [], 'WX04-005').entries;
+  eq(lr.filter(e => e.effectId === 'WXEX2-17-E1').length, 1, '🔴相手のセンタールリグのアタックで発火しない');
+  eq(lr.find(e => e.effectId === 'WXEX2-17-E1')?.triggeringCardNum, 'WX04-005', 'アタックしたルリグが載る');
+  // 対照＝印刷の self スコープは防御側では拾わない
+  eq(collectLrigAttackDefenderTriggers(trigCtx(HOST), mkState({ lrig: ['PR-461'] }), GUEST, [], 'WX04-005').entries.length, 0, 'self スコープを防御側で拾った');
+});
+test('レガシーLv5照合: NEGATE_THAT_ATTACK は進行中のアタックを止める（triggeringCardNum を読む）', () => {
+  const nta = { type: 'STUB', id: 'NEGATE_THAT_ATTACK' } as EffectAction;
+  const c1 = { ...mkCtx({}, { signi: [SIGNI, null, null] }), triggeringCardNum: SIGNI } as ExecCtx;
+  c1.otherState.pending_signi_battle = { zoneIndex: 0 };
+  eq(run(nta, c1).otherState.cancel_current_signi_attack, true, '🔴進行中のシグニアタックが止まらない');
+  const c2 = { ...mkCtx({}, { lrig: ['WX04-005'] }), triggeringCardNum: 'WX04-005' } as ExecCtx;
+  c2.otherState.pending_lrig_attack = true;
+  eq(run(nta, c2).otherState.cancel_current_lrig_attack, true, '🔴進行中のルリグアタックが止まらない');
+  // 対照＝宣言前なら従来どおり事前登録
+  const c3 = { ...mkCtx({}, { signi: [SIGNI, null, null] }), triggeringCardNum: SIGNI } as ExecCtx;
+  const r3 = run(nta, c3);
+  ok((r3.otherState.negated_attacks ?? []).includes(SIGNI) && !r3.otherState.cancel_current_signi_attack, '宣言前は negated_attacks へ');
+});
+test('レガシーLv5照合: WX06-014-E2 は《古代兵器》を5枚置けたときだけバニッシュ', () => {
+  const ko = [...cardMap.values()].filter(c => c.Type === 'シグニ' && /古代兵器/.test(c.CardClass ?? '')).slice(0, 5).map(c => c.CardNum);
+  eq(ko.length, 5, '標本');
+  const e2 = (effectsMap.get('WX06-014') ?? []).find(e => e.effectId === 'WX06-014-E2')!;
+  const c2 = mkCtx({}, { signi: [SIGNI, null, null] }); c2.ownerState.trash = ko.slice(0, 2);
+  eq(run(e2.action, c2).otherState.field.signi[0]?.at(-1), SIGNI, '🔴2枚しか置けないのにバニッシュした');
+  const c5 = mkCtx({}, { signi: [SIGNI, null, null] }); c5.ownerState.trash = [...ko];
+  eq(run(e2.action, c5).otherState.field.signi[0]?.at(-1) ?? null, null, '5枚置けたらバニッシュする');
+});
+test('レガシーLv5照合: PR-461 の【ダブルクラッシュ】はルリグアタックで2枚割る', () => {
+  eq(getLrigAttackCrashState('PR-461', mkState({ lrig: ['PR-461'] }), mkState({}), cardMap as Map<string, CardData>, effectsMap).crashCount, 2, '🔴1枚しか割らない');
+  eq(getLrigAttackCrashState('WX04-005', mkState({ lrig: ['WX04-005'] }), mkState({}), cardMap as Map<string, CardData>, effectsMap).crashCount, 1, '対照＝キーワードなしは1枚');
+});
+test('§5.3 O-575（公式FAQ）: 「このアタックであなたにダメージを与えない」はアタック無効ではなくダメージだけ止める', () => {
+  for (const [num, id] of [['WX12-001', 'WX12-001-E2'], ['WX14-003', 'WX14-003-E3'], ['WX16-029', 'WX16-029-TRAP'], ['WX17-044', 'WX17-044-TRAP'], ['PR-K077', 'PR-K077-sub-E1']] as const) {
+    const json = JSON.stringify(findEffectDeep(effectsMap.get(num) ?? [], id) ?? {});
+    ok(json.includes('"damageOnly":true'), `🔴${id}: damageOnly が無い（アタック無効＝バトルも起きない読みのまま）`);
+  }
+  const na = { type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'opponent', count: 1 }, attackingOnly: true, damageOnly: true } as EffectAction;
+  const c = mkCtx({}, { signi: [SIGNI, null, null] }); c.otherState.pending_signi_battle = { zoneIndex: 0 };
+  const r = run(na, c);
+  eq(r.otherState.no_damage_current_signi_attack, true, '🔴ダメージを与えない印が立たない');
+  ok(!r.otherState.cancel_current_signi_attack, '🔴アタックを無効にしている（FAQ＝正面のシグニとのバトルは通常どおり）');
+  // 「アタックは無効にならない」耐性では防げない（無効化ではない）
+  const c2 = { ...mkCtx({}, { signi: [SIGNI, null, null] }), otherAttackNegationProtectedNums: new Set([SIGNI]) } as ExecCtx;
+  c2.otherState.pending_signi_battle = { zoneIndex: 0 };
+  eq(run(na, c2).otherState.no_damage_current_signi_attack, true, '🔴アタック無効化の耐性で外れた');
+  // 対照＝damageOnly の無い NEGATE_ATTACK は従来どおりアタックを無効にする
+  const c3 = mkCtx({}, { signi: [SIGNI, null, null] }); c3.otherState.pending_signi_battle = { zoneIndex: 0 };
+  eq(run({ type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'opponent', count: 1 }, attackingOnly: true } as EffectAction, c3).otherState.cancel_current_signi_attack, true, '対照: アタック無効');
+});
+test('§5.3 O-576（ユーザー判断）: 基本パワーを N にしても、既に掛かっている修正は残る', () => {
+  const printed = parseInt(cardMap.get(SIGNI)?.Power ?? '0', 10) || 0;
+  const c = mkCtx({}, { signi: [SIGNI, null, null] });
+  c.otherState.temp_power_mods = [{ cardNum: SIGNI, delta: 3000 }];
+  const ps = { type: 'POWER_SET', target: { type: 'SIGNI', owner: 'opponent', count: 1 }, value: 0, targetsStored: true } as EffectAction;
+  const r = run(ps, { ...c, storedTargetCards: [SIGNI] } as ExecCtx);
+  const sum = (r.otherState.temp_power_mods ?? []).filter(m => m.cardNum === SIGNI).reduce((a, m) => a + m.delta, 0);
+  eq(printed + sum, 3000, '🔴基本パワー0＋3000＝3000 にならない（既存の修正を消している）');
+  // 2回目の基本パワー変更は前の基本パワー変更だけを置き換える
+  const r2 = run({ ...(ps as object), value: 5000 } as EffectAction, { ...c, otherState: r.otherState, storedTargetCards: [SIGNI] } as ExecCtx);
+  const sum2 = (r2.otherState.temp_power_mods ?? []).filter(m => m.cardNum === SIGNI).reduce((a, m) => a + m.delta, 0);
+  eq(printed + sum2, 8000, '基本パワー5000＋3000');
+  ok(JSON.stringify(findEffectDeep(effectsMap.get('WX22-013') ?? [], 'WX22-013-E4') ?? {}).includes('"type":"POWER_SET"'), 'WX22-013-E4 は POWER_SET');
+});
 
 if (listMode) {
   listedNames.forEach(n => console.log(n));

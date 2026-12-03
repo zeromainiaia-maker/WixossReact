@@ -1175,7 +1175,29 @@ export function execStubPart3(
     //   PREVENT_TARGET_LRIG_ATTACK_THIS_TURN・INTERNAL_GRANT_NO_ATTACK_LRIG と同じ規約）。
     //   本 STUB は防御側が使う＝対象アタッカーは otherState 側。ownerState へ積むと消費側
     //   （BattleScreen のシグニ/ルリグアタック判定＝いずれも自分 state を見る）に届かず no-op になる。
-    const attackerNTA = ctx.lastProcessedCards?.[0];
+    // 🆕2026-12-03（レガシー Lv5 照合・`WXEX2-17-E1`／`WXDi-D06-010-sub-E1`）＝🔴旧は `lastProcessedCards[0]` しか読まず、
+    //   【自】の解決時は空なので**常に「対象不明」で何もしなかった**。さらに `negated_attacks` は**アタック宣言時**に見る
+    //   事前登録なので、宣言後の【自】から積んでも**進行中のアタックは止まらない**。
+    //   ⇒ アタッカーは `triggeringCardNum`（トリガー収集が載せる）を先に読み、進行中なら `NEGATE_ATTACK` と同じく
+    //     `cancel_current_signi_attack`／`cancel_current_lrig_attack` を立てる。
+    const attackerNTA = ctx.triggeringCardNum ?? ctx.lastProcessedCards?.[0];
+    const atkStNTA = ctx.otherState;
+    const atkSigniNTA = atkStNTA.pending_signi_battle ? atkStNTA.field.signi[atkStNTA.pending_signi_battle.zoneIndex]?.at(-1) : undefined;
+    const atkLrigNTA = atkStNTA.pending_lrig_attack ? (atkStNTA.pending_lrig_attack_num ?? atkStNTA.field.lrig.at(-1)) : undefined;
+    if (attackerNTA && ctx.otherAttackNegationProtectedNums?.has(attackerNTA)) {
+      return done(addLog(ctx, 'このシグニのアタックは対戦相手の効果によって無効にならない'));
+    }
+    if (attackerNTA && attackerNTA === atkSigniNTA) {
+      return done(addLog({ ...ctx, otherState: { ...atkStNTA, cancel_current_signi_attack: true } },
+        `${ctx.cardMap.get(getCardNum(attackerNTA))?.CardName ?? attackerNTA}のアタックを無効にした`));
+    }
+    if (attackerNTA && attackerNTA === atkLrigNTA) {
+      if ((atkStNTA.lrig_attack_negate_immune_this_turn || atkStNTA.lrig_attack_negate_immune_attack) && atkStNTA.field.lrig.at(-1) === attackerNTA) {
+        return done(addLog(ctx, 'このルリグのアタックは対戦相手の効果によって無効にならない'));
+      }
+      return done(addLog({ ...ctx, otherState: { ...atkStNTA, cancel_current_lrig_attack: true } },
+        `${ctx.cardMap.get(getCardNum(attackerNTA))?.CardName ?? attackerNTA}のアタックを無効にした`));
+    }
     if (attackerNTA) {
       const negatedNTA = [...new Set([...(ctx.otherState.negated_attacks ?? []), attackerNTA])];
       const newSNTA: PlayerState = { ...ctx.otherState, negated_attacks: negatedNTA };

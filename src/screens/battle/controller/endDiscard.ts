@@ -232,7 +232,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       turn_hand_discarded_count: undefined, turn_signi_returned_to_hand: undefined, turn_arts_used: undefined, turn_arts_used_names: undefined, turn_arts_used_colors: undefined, turn_pieces_used_names: undefined,
       is_betting_this_effect: undefined, is_boosting_this_effect: undefined, last_discarded_signi_power: undefined, last_discarded_signi_level: undefined,
       last_discarded_signi_class: undefined,      // §5.3 `O-328`: レベルと同じ寿命へ揃える
-      cancel_current_signi_attack: undefined, cancel_current_lrig_attack: undefined,
+      cancel_current_signi_attack: undefined, cancel_current_lrig_attack: undefined, no_damage_current_signi_attack: undefined,
     }))));
     // 相手のアップ処理
     const opKey = isHost ? 'guest_state' : 'host_state';

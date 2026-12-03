@@ -976,9 +976,12 @@ export function collectLrigAttackDefenderTriggers(
   defenderState: PlayerState,
   defenderId: string,
   contGranted: readonly CardEffect[] = [],
+  /** アタックしているルリグ＝「そのアタック」の照応先（`NEGATE_THAT_ATTACK` ほかが `triggeringCardNum` で読む）。 */
+  attackingLrigNum?: string,
 ): { entries: StackEntry[]; usedIds: string[] } {
   const entries: StackEntry[] = [];
   const usedIds: string[] = [];
+  const atk = attackingLrigNum ? { triggeringCardNum: attackingLrigNum } : {};
   // 🆕§5.3 `O-543`＝フリーゾーンの【ホログラフ】（プレイヤーが得た印＝ルリグの能力ではない）。
   //   ⚠ルリグの能力喪失（`lrig_abilities_disabled`）の影響を受けないので、その早期 return より前で拾う。
   for (const tok of defenderState.field.free_zone ?? []) {
@@ -987,13 +990,26 @@ export function collectLrigAttackDefenderTriggers(
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ATTACK_LRIG')) continue;
       entries.push({
         id: ctx.genId(), playerId: defenderId, cardNum: tok, effectId: eff.effectId,
-        label: '【ホログラフ】の【自】効果（対戦相手のルリグアタック時）', effect: eff,
+        label: '【ホログラフ】の【自】効果（対戦相手のルリグアタック時）', effect: eff, ...atk,
       });
     }
   }
   if (defenderState.lrig_abilities_disabled) return { entries, usedIds };
   const limitOk = mkLimitOk(defenderState.actions_done, usedIds);
   const defLrigNum = defenderState.field.lrig.at(-1) ?? '';
+  // 🆕2026-12-03（レガシー Lv5 照合・`WXEX2-17-E1`）＝**センタールリグに印刷された**「対戦相手の〜ルリグがアタックしたとき」。
+  //   🔴旧＝付与ストアしか見ておらず、印刷の any_opp を拾う経路が無かった（シグニのアタックは `collectFieldTriggers` が拾う）。
+  if (defLrigNum && !(defenderState.abilities_removed ?? []).includes(defLrigNum)) {
+    for (const eff of effsOf(ctx, defLrigNum) ?? []) {
+      if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ATTACK_LRIG')) continue;
+      if (eff.triggerScope !== 'any_opp') continue;
+      if (!limitOk(eff)) continue;
+      entries.push({
+        id: ctx.genId(), playerId: defenderId, cardNum: defLrigNum, effectId: eff.effectId,
+        label: `${ctx.cardMap.get(getCardNum(defLrigNum))?.CardName ?? defLrigNum} の【自】効果（対戦相手のルリグアタック時）`, effect: eff, ...atk,
+      });
+    }
+  }
   // 付与ストアの走査は `grantedStore.ts` の共通経路に寄せる（3ストア横断＝旧実装は base 1本だけを見ていた）。
   const granted = grantedStoreWatchers(defenderState, 'ON_ATTACK_LRIG', ['any_opp', 'any']).map(w => w.effect);
   for (const eff of [...granted, ...contGranted]) {
@@ -1003,7 +1019,7 @@ export function collectLrigAttackDefenderTriggers(
     if (!limitOk(eff)) continue;
     entries.push({
       id: ctx.genId(), playerId: defenderId, cardNum: defLrigNum, effectId: eff.effectId,
-      label: `ルリグ付与効果（対戦相手のルリグアタック時）`, effect: eff,
+      label: `ルリグ付与効果（対戦相手のルリグアタック時）`, effect: eff, ...atk,
     });
   }
   return { entries, usedIds };

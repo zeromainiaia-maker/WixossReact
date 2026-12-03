@@ -582,6 +582,7 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     last_discarded_signi_class: undefined,
     cancel_current_signi_attack: undefined,
     cancel_current_lrig_attack: undefined,
+    no_damage_current_signi_attack: undefined,
   };
 }
 

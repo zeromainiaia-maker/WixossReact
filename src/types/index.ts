@@ -498,21 +498,21 @@ export interface PlayerState {
   // cardNum=修正を受けた側／srcCardNum=修正を起こした効果元カード（ON_OPP_POWER_DECREASED の発生源限定
   //   「あなたの＜X＞のシグニの効果によって」の判定に使う。全書き込み経路では埋まらないため、
   //   **未設定＝発生源不明＝従来どおり発火**（過剰側に倒す）とし、部分実装が取りこぼし＝過少発火に化けないようにする）
-  temp_power_mods?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string }>;
+  temp_power_mods?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; /** §5.3 `O-576`＝「基本パワーを N にする」の修正（次の基本パワー変更だけが置き換える） */ baseSet?: boolean }>;
   // LEVEL_MODIFY: シグニのレベルを±する一時修正（UNTIL_END_OF_TURN）。fieldCandidates が実効レベルとして
   //   temp_power_mods と同様に適用（レベルフィルタ判定用）。ターン境界で temp_power_mods と共にクリア。
   temp_level_mods?: Array<{ cardNum: string; delta: number }>;
   // 次の対戦相手のターン終了時までの一時パワー修正（temp_power_modsの長期版。UNTIL_OPP_TURN_END）
   // ⚠`srcCardNum` は `execPowerModify` が既に書いている（型宣言だけ欠けていた）＝§5.3 `O-247` の
   //   「対戦相手の効果によって減少しない」保護は発生元の支配者で判定するので、ここに無いと長期版だけ素通しになる。
-  power_mods_until_opp_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string }>;
+  power_mods_until_opp_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; baseSet?: boolean }>;
   /**
    * 🆕**「次のあなたのターン終了時まで」のパワー修整**（2026-09-02・§5.3 `O-186`）。
    * ⚠**寿命はグローバルターン終了の残り回数（`turnEnds`）**＝`clearTurnEndScopedState` が毎回1減らし、
    *   0 になったエントリを落とす。`power_mods_until_opp_turn` の2スロット式では跨ぐ回数が足りない。
    * ⚠**`calcFieldPowers` に足すのを忘れない**（足さないと JSON に載るだけの死フラグになる）。
    */
-  power_mods_until_next_own_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; turnEnds: number }>;
+  power_mods_until_next_own_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; baseSet?: boolean; turnEnds: number }>;
   /**
    * 🆕**「次のあなたのターン終了時まで」の能力喪失**（§5.3 `O-186`）＝cardNum → 残りターン終了回数。
    * ⚠**適用そのものは `abilities_removed` に載せる**（読み手はそこ1本）。この表は「延命」だけを担い、
@@ -1969,6 +1969,8 @@ export interface PlayerState {
   pending_pridi035_paradise?: boolean;
   // NEGATE_ATTACK_ON_TRIGGER: アタックを無効にする（WXDi-P11-055）
   cancel_current_signi_attack?: boolean;
+  /** 🆕§5.3 `O-575`＝進行中のシグニアタックは**このアタックでダメージを与えない**（`NEGATE_ATTACK{damageOnly}`）。バトルは行う。失効＝バトル解決時＋ターン終了時。 */
+  no_damage_current_signi_attack?: boolean;
   /**
    * 🆕**進行中のルリグアタックを無効にする**（2026-09-07・意味照合 段2・`WXDi-P09-036-E1`）。
    * 🔴**`negated_attacks` では止まらない**＝あちらは**アタック宣言時**に見る事前登録なので、

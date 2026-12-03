@@ -213,7 +213,7 @@ export const performLrigAttack = async (p: {
     const defenderKey: 'host_state' | 'guest_state' = myKey === 'host_state' ? 'guest_state' : 'host_state';
     const defenderId = attackerId === ctx.bs.host_id ? ctx.bs.guest_id : ctx.bs.host_id;
     const defRes = pureCollectLrigAttackDefenderTriggers(ctx.trigCtx(), op, defenderId,
-      collectLrigGrantedEffects(op, my, false, ctx.effectsMap, ctx.cardMap));
+      collectLrigGrantedEffects(op, my, false, ctx.effectsMap, ctx.cardMap), lrigNum);
     const defenderUsed = defRes.usedIds.length > 0
       ? { key: defenderKey, state: { ...op, actions_done: [...(op.actions_done ?? []), ...defRes.usedIds] } }
       : undefined;

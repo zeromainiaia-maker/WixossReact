@@ -3327,8 +3327,10 @@ export function parseSentencePart3(t: string): EffectAction | null {
   //   進行中のアタックは止まらない＝**払ったのに何も起きない**）。実測4カード
   //   （`WX12-001` / `WX14-003` / `WX16-029` / `PR-K077`）。
   // ⚠「のアタックを一度無効にする」側（次のアタックを事前登録する形）は据置＝あちらは進行中ではない。
+  // 🆕§5.3 `O-575`（2026-12-03・公式 FAQ《永らえし者　タウィル＝フェム》）＝「ダメージを与えない」はアタック無効ではない
+  //   ＝`damageOnly`（正面のシグニとのバトルは通常どおり・【ランサー】のクラッシュは防がない）。
   if (t.match(/アタックであなたにダメージを与えない/))
-    return { type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'opponent', count: 1 }, attackingOnly: true } as NegateAttackAction;
+    return { type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'opponent', count: 1 }, attackingOnly: true, damageOnly: true } as NegateAttackAction;
   if (t.match(/のアタックを一度無効にする/))
     return { type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'opponent', count: 1 } } as NegateAttackAction;
 

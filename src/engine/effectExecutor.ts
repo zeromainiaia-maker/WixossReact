@@ -2973,7 +2973,10 @@ function execPowerSet(a: PowerSetAction, ctx: ExecCtx): ExecResult {
       const own: Owner = a.target.owner === 'any' ? sideOfFieldCard(cardNum, cur) : tgtOwner;
       const s = ownerState(own, cur);
       const base = parseInt(cur.cardMap.get(cardNum)?.Power ?? '0') || 0;
-      const mods = [...(s[psKey] ?? []).filter(m => m.cardNum !== cardNum), { cardNum, delta: resolvedValue - base }];
+      // 🆕§5.3 `O-576`（2026-12-03・ユーザー判断）＝「基本パワーを N にする」は**基本パワーだけ**を置き換える＝
+      //   既に掛かっている＋／－の修正は残す（旧＝そのカードの修正を全部外していた＝＋3000 が掛かったシグニが 0 でバニッシュされた）。
+      //   外すのは前の基本パワー変更（`baseSet`）だけ＝後から来た基本パワー変更が勝つ。
+      const mods = [...(s[psKey] ?? []).filter(m => !(m.cardNum === cardNum && m.baseSet)), { cardNum, delta: resolvedValue - base, baseSet: true }];
       cur = addLog(setOwnerState(own, { ...s, [psKey]: mods }, cur),
         `${cur.cardMap.get(cardNum)?.CardName ?? cardNum}のパワーを${resolvedValue}に${psKey === 'power_mods_until_opp_turn' ? '（次の対戦相手のターン終了時まで）' : ''}`);
     }
@@ -10334,7 +10337,8 @@ function execNegateAttack(a: import('../types/effects').NegateAttackAction, ctx:
     const atkLrig = attackingLrigOf(state);
     cands = cands.filter(n => n === attackingSigniOf(state) || (!!atkLrig && n === atkLrig));
   }
-  if (tgtOwner === 'opponent' && ctx.otherAttackNegationProtectedNums?.size) {
+  // ⚠`damageOnly`（§5.3 `O-575`）はアタックを無効にしない＝「アタックは無効にならない」耐性では外さない。
+  if (tgtOwner === 'opponent' && !a.damageOnly && ctx.otherAttackNegationProtectedNums?.size) {
     cands = cands.filter(n => !ctx.otherAttackNegationProtectedNums!.has(n));
   }
   if (cands.length === 0) return done(ctx);
@@ -15120,6 +15124,15 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
     case 'NEGATE_ATTACK': {
       // cardNum を対象シグニ/ルリグの negated_attacks に追加
       const na = action as import('../types/effects').NegateAttackAction;
+      // 🆕§5.3 `O-575`（2026-12-03・公式 FAQ）＝「このアタックであなたにダメージを与えない」＝アタックは無効にしない。
+      //   進行中のアタッカーに印を立て、バトル解決がライフへのダメージだけを止める（バトル・【ランサー】は通常どおり）。
+      if (na.damageOnly) {
+        const ownerDO = na.target.owner === 'any' ? 'opponent' : na.target.owner as Owner;
+        const sDO = ownerState(ownerDO, ctx);
+        if (cardNum !== attackingSigniOf(sDO)) return done(addLog(ctx, 'ダメージを与えない：アタック中のシグニではない'));
+        return done(addLog(setOwnerState(ownerDO, { ...sDO, no_damage_current_signi_attack: true }, ctx),
+          `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}はこのアタックでダメージを与えない`));
+      }
       // §6.4 O-10（続き510）＝「このターン、あなたの効果によってシグニのアタックは無効にならない」
       // （`WX24-P4-016-E3`）。⚠**シグニ対象だけ**（原文は「シグニのアタック」）＝ルリグのアタック無効化は通す。
       // ⚠見るのは**効果を使う側**（`ctx.ownerState`）＝対戦相手の効果による無効化は止まらない。
@@ -15551,7 +15564,10 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       const psBase = parseInt(ctx.cardMap.get(getCardNum(cardNum))?.Power ?? '0') || 0;
       // §5.3 `O-296`＝`duration` を読む（execPowerSet と同じ規約。落とすと相手ターンに効かない）。
       const psKeyD = psA.duration === 'UNTIL_OPP_TURN_END' ? 'power_mods_until_opp_turn' : 'temp_power_mods';
-      const psMods = [...(psS[psKeyD] ?? []).filter(m => m.cardNum !== cardNum), { cardNum, delta: psValue - psBase }];
+      // 🆕§5.3 `O-576`（2026-12-03・ユーザー判断）＝「基本パワーを N にする」は**基本パワーだけ**を置き換える＝
+      //   既に掛かっている＋／－の修正は残す（旧＝そのカードの修正を全部外していた＝＋3000 が掛かったシグニが 0 でバニッシュされた）。
+      //   外すのは前の基本パワー変更（`baseSet`）だけ＝後から来た基本パワー変更が勝つ。
+      const psMods = [...(psS[psKeyD] ?? []).filter(m => !(m.cardNum === cardNum && m.baseSet)), { cardNum, delta: psValue - psBase, baseSet: true }];
       return done(addLog(setOwnerState(psOwner, { ...psS, [psKeyD]: psMods }, ctx),
         `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}のパワーを${psValue}に`));
     }

@@ -276,7 +276,7 @@ export async function resolvePendingSigniBattleFor(
       const myTopNum = (signiStackAt(myS, zoneIndex) ?? []).at(-1);
       if (!myTopNum) {
         await persist.commit(reduceBattle(bs, {
-          type: 'WRITE_STATE', myKey, myState: { ...myS, pending_signi_battle: undefined },
+          type: 'WRITE_STATE', myKey, myState: { ...myS, pending_signi_battle: undefined, no_damage_current_signi_attack: undefined },
         }));
         return;
       }
@@ -284,7 +284,7 @@ export async function resolvePendingSigniBattleFor(
 
       // NEGATE_ATTACK_ON_TRIGGER: アタックキャンセルフラグがあればバトル/ダメージを全てスキップ
       if (myS.cancel_current_signi_attack) {
-        const clearedState: PlayerState = { ...myS, pending_signi_battle: undefined, cancel_current_signi_attack: undefined };
+        const clearedState: PlayerState = { ...myS, pending_signi_battle: undefined, cancel_current_signi_attack: undefined, no_damage_current_signi_attack: undefined };
         const negatedTriggers = collectSelfEventTriggers('ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT', opS, clearedState, 'シグニアタック無効時', defenderId);
         const defenderAfterTrigger: PlayerState = negatedTriggers.usedOncePerTurnIds.length > 0
           ? { ...opS, actions_done: [...(opS.actions_done ?? []), ...negatedTriggers.usedOncePerTurnIds] }
@@ -336,13 +336,17 @@ export async function resolvePendingSigniBattleFor(
       }
 
       // pending_signi_battle をクリアしたmyStateを基点とする
-      let newMyState: PlayerState = { ...myS, pending_signi_battle: undefined };
+      let newMyState: PlayerState = { ...myS, pending_signi_battle: undefined, no_damage_current_signi_attack: undefined };
       let newOpState: PlayerState = opS;
       // ON_SIGNI_DAMAGE: このアタックで実際に相手ライフをクラッシュ（ダメージを与えた）か
       let dealtSigniDamage = false;
       // 「このシグニは対戦相手にダメージを与えない」（§6.4 A群・WX25-CP1-074-E1 の付与）。
       // 攻撃側の盤面（付与前ではなく解決開始時点）で1度だけ判定し、下の2つのダメージ地点で共有する。
       const cannotDealDamageToOpp = signiCannotDealDamageToOpponent(myS, myTopNum, effectsMap);
+      // 🆕§5.3 `O-575`（2026-12-03・公式 FAQ《永らえし者　タウィル＝フェム》）＝「このアタックであなたにダメージを与えない」。
+      //   ⚠**ライフへのダメージ（正面が空／アサシン）だけを止める**＝正面のシグニとのバトルは通常どおり、
+      //   【ランサー】のクラッシュは「ダメージではない」ので止めない（FAQ）。【ダブルクラッシュ】も丸ごと止まる。
+      const noDamageThisAttack = !!myS.no_damage_current_signi_attack;
       let banishedOpCardNum: string | null = null;
       let banishedOpUnderCards: string[] = [];
       // §5.3 O-47：バトルで負けた／相打ちになったアタッカー自身のバニッシュ（従来は一切消えなかった）。
@@ -477,7 +481,7 @@ export async function resolvePendingSigniBattleFor(
       //   【ランサー】【Sランサー】でバトル勝利後に割る形。それ以外は問い自体が出ない。
       // ⚠**CPU 防御側は従来どおり自動適用**（funnel の `decision` 未指定 policy）＝対話窓を出せないため。
       const lifeCrashDamagePossible = !cannotDealDamageToOpp && (effectivelyEmpty
-        ? (!isSideAttack || (!isCheerAttack && sideAttackEmptyZoneDealsDamage(myS, myTopNum, battleCardMap)))
+        ? (!noDamageThisAttack) && (!isSideAttack || (!isCheerAttack && sideAttackEmptyZoneDealsDamage(myS, myTopNum, battleCardMap)))
         : (isSLancer || isLancer));
       if (lifeCrashDamagePossible && defenderId !== CPU_PLAYER_ID && opS.life_crash_replace_choice === undefined) {
         // 🔴**問い合わせ中の再入はここで止める**（F-3 と同じ）＝止めないと同じ `pending_*` を書き直し続け、
@@ -1238,6 +1242,9 @@ export async function resolvePendingSigniBattleFor(
       } else if (cannotDealDamageToOpp) {
         // ─── 「このシグニは対戦相手にダメージを与えない」（WX25-CP1-074-E1 の付与）───
         appendBattleLogs([`${myCardName}は対戦相手にダメージを与えない`]);
+      } else if (noDamageThisAttack) {
+        // ─── §5.3 `O-575`「そのアタックしているシグニはこのアタックであなたにダメージを与えない」───
+        appendBattleLogs([`${myCardName}はこのアタックでダメージを与えない`]);
       } else {
         // ─── ライフへのアタック（正面空 or アサシン）───
         const crashCount = isTripleCrush ? 3 : isDoubleCrush ? 2 : 1;

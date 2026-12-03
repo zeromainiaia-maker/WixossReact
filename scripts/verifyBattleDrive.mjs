@@ -68597,6 +68597,142 @@ scenarios.o550ResonatorLeavesToLrigTrash = {
 order.push('o550ResonatorLeavesToLrigTrash');
 
 
+// ── §5.1 `V-309`（2026-12-03）＝《精華の清歌　アン・フィフス》`WXEX2-17-E1`＝相手のアタックを【自】で無効にする ──
+//   ①相手（CPU）のシグニのアタック→無効（正面が空でもライフが減らない） ②反転＝自分のルリグがアタックしても発火しない
+//   （旧＝自分のアタックで発火して自分のアタックを無効にし、相手のアタックでは発火しなかった）。
+scenarios.v309OppAttackNegate = {
+  title: 'V-309 WXEX2-17【自】＝相手シグニのアタックが無効になる（ライフが減らない）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WXEX2-17#v309l'], 'field.lrig_down': false, 'field.signi': [null, null, null], 'field.signi_down': [false, false, false],
+      'actions_done': [], 'field.check': null, 'pending_crashed_cards': [], 'hand': [],
+    },
+    guestSet: {
+      'field.signi': [['WD01-010#v309a'], null, null], 'field.signi_down': [false, false, false],
+      'blocked_actions': [], 'field.check': null, 'pending_crashed_cards': [],
+    },
+    top: { active: 'cpu', turn_phase: 'ATTACK_SIGNI', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const st0 = await H.queryState();
+    const life0 = st0?.host?.life;
+    let negLog = null;
+    for (let s = 0; s < 24; s++) {
+      await page.waitForTimeout(900);
+      const did = (await H.clickTextOrBtn(['ガードしない', 'OK', '決定', 'はい'])) ?? (await H.stdStep());
+      const st = await H.queryState();
+      negLog = negLog ?? (st?.logTail ?? []).find(l => /無効/.test(l));
+      H.log(`  v309[${s}] -> ${did ?? 'なし'} hLife=${st?.host?.life}(開始${life0}) phase=${st?.turnPhase} active=${st?.activeUser} logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+      if (negLog && s > 4 && !st?.pendingEffect && !(st?.stackLen > 0)) break;
+    }
+    const fin = await H.queryState();
+    await page.screenshot({ path: `${SHOT}/v309.png`, fullPage: true });
+    const ok = !!negLog && fin?.host?.life === life0;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}相手のアタックが無効・ライフ据置：life ${life0}→${fin?.host?.life} log=${negLog}` };
+  },
+};
+scenarios.v309OwnLrigAttack = {
+  title: 'V-309 反転＝自分のルリグ（WXEX2-17）のアタックでは発火せず、相手のライフが減る',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WXEX2-17#v309l'], 'field.lrig_down': false, 'field.signi': [null, null, null],
+      'actions_done': [], 'field.check': null, 'pending_crashed_cards': [], 'negated_attacks': [],
+    },
+    guestSet: { 'field.signi': [null, null, null], 'field.check': null, 'pending_crashed_cards': [], 'hand': [] },
+    top: { active: 'host', turn_phase: 'ATTACK_LRIG', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const st0 = await H.queryState();
+    const life0 = st0?.guest?.life;
+    let attacked = false;
+    for (let s = 0; s < 20; s++) {
+      await page.waitForTimeout(900);
+      let did = null;
+      if (!attacked) {
+        const a = page.locator('[data-testid^="card-action-"][data-action-label="アタック"]').first();
+        const vis = async () => !!(await a.count()) && await a.isVisible().catch(() => false) && await a.isEnabled().catch(() => false);
+        if (!(await vis())) { await H.clickTestId('my-lrig-slot-center'); for (let k = 0; k < 10 && !(await vis()); k++) await page.waitForTimeout(150); }
+        if (await vis()) { await a.click({ timeout: 2000 }).catch(() => {}); attacked = true; did = 'ルリグでアタック'; }
+      }
+      if (!did) did = await H.clickTextOrBtn(['OK', '決定']);
+      const st = await H.queryState();
+      H.log(`  v309r[${s}] -> ${did ?? 'なし'} gLife=${st?.guest?.life}(開始${life0}) logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+      if (attacked && (st?.guest?.life ?? life0) < life0 && !st?.host?.fieldCheck && !st?.pendingEffect) break;
+    }
+    const fin = await H.queryState();
+    await page.screenshot({ path: `${SHOT}/v309r.png`, fullPage: true });
+    const fired = (fin?.logTail ?? []).some(l => /無効/.test(l));
+    const ok = attacked && (fin?.guest?.life ?? life0) < life0 && !fired;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}自分のアタックは通る：attacked=${attacked} 相ライフ ${life0}→${fin?.guest?.life} 無効ログ=${fired}` };
+  },
+};
+order.push('v309OppAttackNegate', 'v309OwnLrigAttack');
+
+// ── §5.1 `V-310`（2026-12-03）＝「このアタックであなたにダメージを与えない」（`WX12-001-E2`・RULES `R-62`・§5.3 `O-575`）──
+//   相手（CPU）の《大剣　カリバン》（10000）がアタック→＜天使＞2枚を捨てる。
+//   front=true ：正面に《突然の壊乱　ウリエ》（7000）＝**バトルは起きる**＝ウリエがバニッシュされる（旧＝アタック無効でウリエが残った）
+//   front=false：正面が空＝ライフが減らない／decline=true：払わない対照＝ライフが減る
+const v310NoDamage = (front, decline) => ({
+  title: `V-310 タウィル＝フェム【自】（${decline ? '対照＝払わない→ライフが減る' : front ? '正面あり→バトルは起きる' : '正面なし→ライフが減らない'}）`,
+  spec: {
+    hostSet: {
+      'field.lrig': ['WX12-001#v310l'], 'field.lrig_down': false,
+      'field.signi': [null, null, front ? ['WX04-057#v310f'] : null], 'field.signi_down': [false, false, false],
+      'hand': ['WX04-060#v310a', 'WX04-060#v310b'], 'trash': [],
+      'actions_done': [], 'field.check': null, 'pending_crashed_cards': [],
+    },
+    guestSet: {
+      'field.signi': [['WD01-010#v310x'], null, null], 'field.signi_down': [false, false, false],
+      'field.lrig_down': true,  // ⚠CPU のルリグアタックでライフが減ると判定が混ざる（初回で踏んだ）＝ダウンで封じる
+      'blocked_actions': [], 'field.check': null, 'pending_crashed_cards': [],
+    },
+    top: { active: 'cpu', turn_phase: 'ATTACK_SIGNI', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const st0 = await H.queryState();
+    const life0 = st0?.host?.life;
+    let paid = false, declined = false, sawBattle = false;
+    for (let s = 0; s < 28; s++) {
+      await page.waitForTimeout(900);
+      const btns = await page.evaluate(() => Array.from(document.querySelectorAll('button')).filter(e => e.offsetParent)
+        .map(e => (e.textContent || '').replace(/\s+/g, ' ').trim()).filter(Boolean)).catch(() => []);
+      let did = null;
+      const yes = btns.find(t => /捨てる|支払う|使用する|はい|発動する/.test(t) && !/捨てない|しない/.test(t));
+      const no = btns.find(t => /捨てない|支払わない|使用しない|いいえ|しない/.test(t) && !/ガード/.test(t));
+      if (decline && no && !declined) { await page.getByRole('button', { name: no, exact: true }).first().click().catch(() => {}); declined = true; did = 'decline:' + no; }
+      else if (!decline && yes && !paid) { await page.getByRole('button', { name: yes, exact: true }).first().click().catch(() => {}); did = 'pay:' + yes; }
+      else {
+        const p0 = page.getByTestId('pick-0').first();
+        if (!decline && await p0.count() && await p0.isVisible().catch(() => false)) {
+          await p0.click().catch(() => {}); await page.getByTestId('pick-1').first().click().catch(() => {});
+          const c = page.getByTestId('effect-pick-confirm').first();
+          if (await c.isEnabled().catch(() => false)) { await c.click().catch(() => {}); did = 'pick-0,1+confirm'; }
+        }
+      }
+      if (!did) did = (await H.clickTextOrBtn(['ガードしない', 'OK', '決定'])) ?? (await H.stdStep());
+      const st = await H.queryState();
+      if ((st?.host?.trashCards ?? []).filter(n => n.startsWith('WX04-060')).length >= 2) paid = true;
+      sawBattle = sawBattle || (st?.logTail ?? []).some(l => /vs/.test(l));
+      H.log(`  v310[${s}] -> ${did ?? 'なし'} paid=${paid} hLife=${st?.host?.life}(開始${life0}) hField2=${JSON.stringify(st?.host?.fieldSigni?.[2])} phase=${st?.turnPhase} active=${st?.activeUser} btns=${JSON.stringify(btns.slice(0, 8))} logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+      if (s > 6 && st?.activeUser !== st0?.activeUser) break;
+      if (s > 8 && !st?.pendingEffect && !(st?.stackLen > 0) && !st?.host?.fieldCheck && (paid || declined || sawBattle || st?.host?.life !== life0)) break;
+    }
+    const fin = await H.queryState();
+    await page.screenshot({ path: `${SHOT}/v310-${decline ? 'ctl' : front ? 'front' : 'empty'}.png`, fullPage: true });
+    const logs = (fin?.logTail ?? []).filter(l => /ダメージを与えない|vs|バニッシュ|クラッシュ/.test(l)).slice(-5);
+    const frontGone = !(fin?.host?.fieldSigni?.[2] ?? []).includes('WX04-057#v310f');
+    const d = `paid=${paid} declined=${declined} life ${life0}→${fin?.host?.life} 正面消えた=${frontGone} logs=${JSON.stringify(logs)}`;
+    if (decline) { const ok = (fin?.host?.life ?? life0) < life0; return { pass: ok, detail: `${ok ? '' : '🔴'}払わなければライフが減る：${d}` }; }
+    if (!paid) return { pass: false, detail: `前提崩れ＝＜天使＞2枚を捨てられなかった：${d}` };
+    const ok = front ? (frontGone && fin?.host?.life === life0) : fin?.host?.life === life0;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}${front ? 'バトルは起きて正面がバニッシュ・ライフ据置' : 'ライフ据置'}：${d}` };
+  },
+});
+scenarios.v310NoDamageEmpty = v310NoDamage(false, false);
+scenarios.v310NoDamageFront = v310NoDamage(true, false);
+scenarios.v310NoDamageControl = v310NoDamage(false, true);
+order.push('v310NoDamageEmpty', 'v310NoDamageFront', 'v310NoDamageControl');
+
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }
 

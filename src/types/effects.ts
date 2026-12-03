@@ -2435,6 +2435,12 @@ export interface NegateAttackAction {
   // 進行中のアタックは `negated_attacks`（宣言時に見る事前登録）では止まらないため、実行側は
   // アタッカー state の `cancel_current_signi_attack` を立てる（Opusタスク12(cx)）。
   attackingOnly?: boolean;
+  // 🆕2026-12-03（§5.3 `O-575`・公式 FAQ《永らえし者　タウィル＝フェム》）＝「そのアタックしているシグニは
+  //   **このアタックであなたにダメージを与えない**」。アタックは無効にならない＝**正面のシグニとのバトルは通常どおり**、
+  //   【ランサー】のクラッシュはダメージではないので防がない。実行側はアタッカー state の
+  //   `no_damage_current_signi_attack` を立て、バトル解決（`resolveSigniBattle.ts`）がライフへのダメージだけを止める。
+  //   ⚠アタック無効化の耐性（「アタックは無効にならない」）では防げない（無効化ではないため）。
+  damageOnly?: boolean;
 }
 
 // 自身出撃制限（【常】：このシグニ/カード/キーは〜場合にしか（新たに）場に出すことができない）。
