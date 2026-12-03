@@ -90,7 +90,7 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
         <div
           data-testid="card-list-expanded"
           onClick={() => setExpandedCardNum(null)}
-          style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 200, cursor: 'pointer', overflowY: 'auto', padding: '16px 0' }}
+          style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 200, cursor: 'pointer', overflowY: 'auto', padding: '56px 0 16px' }}
         >
           <div onClick={closeOnBlank(() => setExpandedCardNum(null))} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '16px', width: 'min(90vw, 360px)', cursor: 'pointer' }}>
             <img
