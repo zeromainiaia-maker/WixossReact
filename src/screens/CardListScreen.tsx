@@ -1,5 +1,6 @@
 import { ExpandedCardFooter, closeOnBlank } from '../components/ExpandedCardFooter';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { fetchListOrder, sortByListOrder } from '../data/listOrder';
 import type { CardData } from '../types';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { buildDoubleFacedIndex, withTokenBackFaces } from '../utils/doubleFaced';
@@ -39,7 +40,10 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
     return map;
   }, [cards, variantCards, tkCards]);
   const doubleFaced = useMemo(() => buildDoubleFacedIndex(cards, tkCards), [cards, tkCards]);
-  const listCards = useMemo(() => withTokenBackFaces(cards, tkCards, doubleFaced), [cards, tkCards, doubleFaced]);
+  // 🆕2026-12-03（ユーザー要望）＝並び順は `CardDatas/listOrder.txt`（手で並べ替える表示順・`src/data/listOrder.ts`）
+  const [listOrder, setListOrder] = useState<string[]>([]);
+  useEffect(() => { let alive = true; fetchListOrder().then(o => { if (alive) setListOrder(o); }); return () => { alive = false; }; }, []);
+  const listCards = useMemo(() => withTokenBackFaces(sortByListOrder(cards, listOrder), tkCards, doubleFaced), [cards, listOrder, tkCards, doubleFaced]);
   const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
   // 🆕2026-12-02（ユーザー要望）＝右上から**トークン一覧**へ切り替える（両面カードの裏はカード一覧のほうに出ているので除く）。
   const [showTokens, setShowTokens] = useState(false);

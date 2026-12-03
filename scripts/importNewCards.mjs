@@ -140,5 +140,7 @@ appendRows(tokenCsvPath(), toTk, HEADER);
 appendRows(variantsCsvPath(), toVariants.map(v => [v.cols[colIdx.CardNum], v.cols[colIdx.CardName], v.cols[colIdx.ImgURL]].join(',')), 'CardNum,CardName,ImgURL');
 console.log('\n✅ 書き込んだ。index.json を更新する:');
 execFileSync(process.execPath, [join(root, 'scripts', 'cardDataIndex.mjs')], { stdio: 'inherit' });
+// カード一覧の並び順（listOrder.txt）へ新しいカードを追記（手で並べた順は保つ・2026-12-03）
+execFileSync(process.execPath, [join(root, 'scripts', 'genListOrder.mjs')], { stdio: 'inherit' });
 console.log('\n次: npm run build:effects → held を採用（node scripts/heldReview.mjs --adopt）→ 新カードの逆翻訳（npx tsx scripts/decompileEffects.ts --pack <パック番号>）→ 実装 → npm run gates');
 console.log('⚠incoming-cards/ の CSV は取り込み済み＝消してよい（残すと次回は「既に存在する」で止まる）');

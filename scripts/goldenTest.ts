@@ -17,6 +17,7 @@ import fs from 'fs';
 import { join, sep } from 'path';
 import { execFileSync } from 'child_process';
 import Papa from 'papaparse';
+import { parseListOrder, sortByListOrder } from '../src/data/listOrder';
 import type { CardData, PlayerState, SigniAttackBan, StackEntry, TurnPhase, PendingInteractionDef, LifeCrashPreventionSpec } from '../src/types';
 import { effectiveIdentityOverrides } from '../src/engine/nameIdentityRules';
 import { setRngSeed as rngSetSeed, resetRng as rngResetG, shuffle as rngShuffleG, randomInt as rngIntG, setRng as rngSetG } from '../src/engine/rng';
@@ -98695,6 +98696,22 @@ test('§5.3 O-576（ユーザー判断）: 基本パワーを N にしても、�
   const sum2 = (r2.otherState.temp_power_mods ?? []).filter(m => m.cardNum === SIGNI).reduce((a, m) => a + m.delta, 0);
   eq(printed + sum2, 8000, '基本パワー5000＋3000');
   ok(JSON.stringify(findEffectDeep(effectsMap.get('WX22-013') ?? [], 'WX22-013-E4') ?? {}).includes('"type":"POWER_SET"'), 'WX22-013-E4 は POWER_SET');
+});
+test('カード一覧の並び順（listOrder.txt）: 全カードが1回ずつ載り、存在しない番号が無い／読み方と並べ替え', () => {
+  const order = parseListOrder(fs.readFileSync(join(CARD_DATA_DIR, 'listOrder.txt'), 'utf-8'));
+  const base = new Set<string>();
+  for (const p of cardDataIndex().packs) {
+    for (const r of Papa.parse<Record<string, string>>(fs.readFileSync(join(CARD_DATA_DIR, p.file), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data) if (r.CardNum) base.add(r.CardNum.trim());
+  }
+  const seen = new Set<string>();
+  const unknown = order.filter(n => !base.has(n)), dup = order.filter(n => (seen.has(n) ? true : (seen.add(n), false)));
+  eq(unknown.length, 0, `存在しない番号（打ち間違い？）: ${unknown.slice(0, 5).join(', ')}`);
+  eq(dup.length, 0, `重複: ${dup.slice(0, 5).join(', ')}`);
+  const missing = [...base].filter(n => !seen.has(n));
+  eq(missing.length, 0, `載っていないカード（node scripts/genListOrder.mjs で追記）: ${missing.slice(0, 5).join(', ')}`);
+  eq(JSON.stringify(parseListOrder('# c\n== WD01 ==\nB  名前\n\nA\n')), JSON.stringify(['B', 'A']), '見出し・コメント・名前を読み飛ばす');
+  const cs = ['A', 'B', 'C', 'D'].map(CardNum => ({ CardNum }));
+  eq(sortByListOrder(cs, ['C', 'A']).map(c => c.CardNum).join(''), 'CABD', '載っていないカードは元の順で後ろ');
 });
 
 if (listMode) {
