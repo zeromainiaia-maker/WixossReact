@@ -141,7 +141,12 @@ export function CardSearchPanel({
   const [filterFavs, setFilterFavs] = useState<ReadonlySet<FavoriteMark>>(new Set());
 
   // 🆕2026-10-23＝「/」で区切られたタイプ・クラスは1つずつの選択肢にする（`utils/cardFilterValues.ts`）。
-  const types = useMemo(() => [...new Set(optionCards.flatMap(c => splitCardTypes(c.Type)))].sort(), [optionCards]);
+  // 🆕2026-12-04（ユーザー要望）＝タイプの並びは固定の順。知らないタイプ（トークンのクラフト等）は後ろに名前順。
+  const types = useMemo(() => {
+    const TYPE_ORDER = ['ルリグ', 'アーツ', 'レゾナ', 'キー', 'アシストルリグ', 'ピース', 'リレーピース', 'シグニ', 'スペル'];
+    const rank = (t: string) => { const i = TYPE_ORDER.indexOf(t); return i < 0 ? TYPE_ORDER.length : i; };
+    return [...new Set(optionCards.flatMap(c => splitCardTypes(c.Type)))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'ja'));
+  }, [optionCards]);
   // 色の選択肢＝1文字ずつ（「白黒」は白と黒）。並びは固定の順、知らない色は後ろ。
   const colors = useMemo(() => {
     const COLOR_ORDER = ['白', '赤', '青', '緑', '黒', '無'];
@@ -310,8 +315,8 @@ export function CardSearchPanel({
         <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | 'legacy' | 'diva' | 'key')} style={selectStyle}>
           <option value="">フォーマット：すべて</option>
           <option value="legacy">{DECK_FORMAT_JA.legacy}</option>
-          <option value="diva">{DECK_FORMAT_JA.diva}</option>
           <option value="key">{DECK_FORMAT_JA.key}</option>
+          <option value="diva">{DECK_FORMAT_JA.diva}</option>
         </select>
         {FAVORITE_MARKS.map(m => (
           <button key={m} data-testid={`search-fav-${m}`} aria-pressed={filterFavs.has(m)} onClick={() => toggleFavFilter(m)}
