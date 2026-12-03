@@ -6,6 +6,7 @@ import type { CardData, Deck } from '../types';
 //
 // - **ディーバ**＝`WXDi*` / `PR-Di*` / `SPDi*` と **`WX24` 以降**。🔑**WX は数値で判定する**＝`WX27` 以降が出ても自動で入る。
 // - 🆕**キー**（2026-12-04 ユーザー決定）＝`WXK*` / `WDK*` / `PR-K*` / `SPK*` と `WX22-006`（《差し伸べし者　タウィル》）だけ。
+// - 🆕**WDA** はキーとレガシーが混ざる＝公式のフォーマット表示で1枚ずつ（`WDA_KEY_NUMS`／`WDA_DIVA_NUMS`）。
 // - **レガシー**＝ディーバとキー以外（2026-12-04 にキーを外した）。
 // - **オールスター**＝すべて（制限なし）。
 //
@@ -31,9 +32,21 @@ export const DECK_FORMAT_JA: Record<DeckFormat, string> = {
 /** ディーバ期に含める `WX` の最小番号。⚠**上限は設けない**＝新しい弾は自動でディーバになる。 */
 export const DIVA_WX_FROM = 24;
 
+/**
+ * 🆕2026-12-04（ユーザー指摘）＝**WDA はキーとレガシーが混ざっている**＝パック番号では決まらない。
+ * 公式のカード詳細ページのフォーマット欄（キーのアイコン `icon_txt_format_key`／ディーヴァのアイコン `icon_txt_format_diva`）を
+ * WDA の全163枚（本体14＋絵柄違い149）で読み取った表。**アイコンが無い札はレガシー**（128枚）。
+ * ⚠WDA のカードを足したら公式ページで測り直す。
+ */
+export const WDA_KEY_NUMS: ReadonlySet<string> = new Set(['WDA-F01-03', 'WDA-F01-05', 'WDA-F01-06', 'WDA-F01-09', 'WDA-F01-10', 'WDA-F01-31', 'WDA-F01-32', 'WDA-F02-02', 'WDA-F02-03', 'WDA-F02-04', 'WDA-F02-05', 'WDA-F02-07', 'WDA-F02-08', 'WDA-F02-09', 'WDA-F02-10', 'WDA-F02-26', 'WDA-F02-27', 'WDA-F03-05', 'WDA-F03-06', 'WDA-F03-08', 'WDA-F03-09', 'WDA-F03-10', 'WDA-F03-30', 'WDA-F04-06', 'WDA-F04-10', 'WDA-F04-28', 'WDA-F04-29', 'WDA-F04-30', 'WDA-F04-31', 'WDA-F05-03', 'WDA-F05-05', 'WDA-F05-06', 'WDA-F05-30', 'WDA-F05-31', 'WDA-F05-32']);
+/** WDA のうちディーヴァのアイコンも付いている札（キーと両方）。 */
+export const WDA_DIVA_NUMS: ReadonlySet<string> = new Set(['WDA-F01-06', 'WDA-F02-03', 'WDA-F02-05', 'WDA-F03-06', 'WDA-F04-06', 'WDA-F05-06']);
+const isWdaNum = (n: string) => n.startsWith('WDA-');
+
 /** カード番号1つがディーバ期のものか。 */
 export function isDivaCardNum(cardNum: string): boolean {
   const n = cardNum.toUpperCase();
+  if (isWdaNum(n)) return WDA_DIVA_NUMS.has(n);
   if (n.startsWith('WXDI')) return true;
   if (n.startsWith('PR-DI')) return true;
   if (n.startsWith('SPDI')) return true;
@@ -45,15 +58,19 @@ export function isDivaCardNum(cardNum: string): boolean {
 /** カード番号1つがキーのものか（`WXK`・`WDK`・`PR-K`・`SPK` と `WX22-006`）。 */
 export function isKeyCardNum(cardNum: string): boolean {
   const n = cardNum.toUpperCase();
+  if (isWdaNum(n)) return WDA_KEY_NUMS.has(n);
   if (/^(WXK|WDK|SPK)\d/.test(n)) return true;
   if (/^PR-K\d/.test(n)) return true;
   // ⚠`WX22-0060` のような別番号を拾わない（直後が数字でない）。
   return /^WX22-006(?!\d)/.test(n);
 }
 
-/** カード番号1つがどのプールか（ディーバ・キー・レガシーのどれか1つ）。 */
-export function poolOfCardNum(cardNum: string): 'diva' | 'key' | 'legacy' {
-  return isDivaCardNum(cardNum) ? 'diva' : isKeyCardNum(cardNum) ? 'key' : 'legacy';
+/** カード番号1つが使えるプール（ふつうは1つ。WDA にはキーとディーバの両方の札がある）。ディーバにもキーにも入らない番号はレガシー。 */
+export function poolsOfCardNum(cardNum: string): ('diva' | 'key' | 'legacy')[] {
+  const pools: ('diva' | 'key' | 'legacy')[] = [];
+  if (isDivaCardNum(cardNum)) pools.push('diva');
+  if (isKeyCardNum(cardNum)) pools.push('key');
+  return pools.length ? pools : ['legacy'];
 }
 
 /** そのカードが**どのプールに存在するか**（本体＋避難先の全印刷を見る）。両方 true になる札がある（再録）。 */
@@ -62,7 +79,7 @@ export function cardPoolsOf(
   variantNumIndex: Map<string, string[]>,
 ): { diva: boolean; legacy: boolean; key: boolean } {
   // 🔑再録・別絵柄があれば、そのどれかの番号のプールで使える（例＝キーの札がレガシー期にも再録されていれば両方）。
-  const pools = [card.CardNum, ...(variantNumIndex.get(card.CardName) ?? [])].map(poolOfCardNum);
+  const pools = [card.CardNum, ...(variantNumIndex.get(card.CardName) ?? [])].flatMap(poolsOfCardNum);
   return { diva: pools.includes('diva'), legacy: pools.includes('legacy'), key: pools.includes('key') };
 }
 
