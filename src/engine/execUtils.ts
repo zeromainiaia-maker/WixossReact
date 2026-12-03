@@ -1935,8 +1935,13 @@ export function trapIconEffectOf(cardNum: string, ctx: ExecCtx): CardEffect | nu
 
 
 /** カードの `Color`（多色は「赤緑」のように連結）を1色ずつの配列へ割る。色が1つも無ければ undefined。 */
+/**
+ * 「〜と共通する色」の比較に使う色（1色ずつ）。🔴2026-12-04＝**無色は色ではない**＝「無」を返さない
+ * （公式FAQ `WX06-015`＝無色のルリグ（《虚無の閻魔　ウリス》）のとき、無色のスペルは「共通する色を持つ」に当たらない）。
+ * 効果元・下のカード・支払ったカードとの比較は前から有色だけを見ていた＝ルリグ側だけ「無」を色として数えていた。
+ */
 export function splitCardColors(color: string | undefined): string[] | undefined {
-  const cols = [...(color ?? '')].filter(c => '白赤青緑黒無'.includes(c));
+  const cols = [...(color ?? '')].filter(c => '白赤青緑黒'.includes(c));
   return cols.length > 0 ? cols : undefined;
 }
 export function getCardNum(id: string): string {
@@ -2914,7 +2919,8 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
         // 多色ルリグは1色ずつに割る（`splitCardColors`＝effectExecutor の resolveDynamicFilter と同じ）。
         const lrigColor = lrigTop ? splitCardColors(ctx.cardMap.get(getCardNum(lrigTop))?.Color) : undefined;
         const { colorMatchesLrig: _m, colorNotMatchesLrig: _n, ...rest } = condFilter;
-        condFilter = !lrigColor ? rest
+        // ⚠ルリグが無色なら「共通する色を持つ」は誰も満たさない（不在は従来どおり制限なし）（2026-12-04・`R-66`）。
+        condFilter = !lrigColor ? (condFilter.colorMatchesLrig && lrigTop ? { ...rest, color: '__none__' } : rest)
           : condFilter.colorMatchesLrig ? { ...rest, color: lrigColor }
           : { ...rest, colorExclude: lrigColor };
       }
@@ -4671,8 +4677,8 @@ function cardClasses(card: CardData | undefined): Set<string> {
 }
 
 function cardColors(card: CardData | undefined): Set<string> {
-  const raw = `${card?.Color ?? ''}`;
-  return new Set(raw.split(/[・／/,\s]+/).map(s => s.trim()).filter(s => s && s !== '無' && s !== '無色'));
+  // 🔴2026-12-04＝1色ずつに割る（旧＝区切り文字で割るだけ＝CSV の「赤緑」が1要素のままで、単色の「赤」と共通色にならなかった）。
+  return new Set(splitCardColors(card?.Color) ?? []);
 }
 
 /**
@@ -4868,7 +4874,10 @@ export function canAddToSelection(
   const next = [...selected, candidate];
   // 🆕`totalPowerExact` も「積み上げの途中」は超過だけを弾く（一致は確定時に
   //    `satisfiesSelectionConstraint` が要求する）＝`totalLevelExact` と同じ規約（§5.3 `O-212`）。
-  const { totalLevelExact, totalLevelMax, totalPowerExact, totalPowerMax, ...setConstraint } = constraint;
+  // 🔴`minCount`（下限）も途中では見ない（2026-12-04）＝確定時に `satisfiesSelectionConstraint` が要求する。
+  //   旧は1枚目の時点で「まだ N 枚に届かない」と弾き、**何枚選んでも選択が空**になっていた
+  //   （`WX21-Re18-E1`「エナを２枚以上トラッシュ」＝コストも5分岐も1つも起きない無言 no-op。UI でも1枚目がクリックできない）。
+  const { totalLevelExact, totalLevelMax, totalPowerExact, totalPowerMax, minCount: _minCount, ...setConstraint } = constraint;
   if (!satisfiesSelectionConstraint(next, setConstraint, cardMap)) return false;
   const sum = next.reduce((total, n) => {
     const level = parseInt(cardMap.get(getCardNum(n))?.Level ?? '', 10);
@@ -5149,4 +5158,20 @@ export const POWER_INFINITY_STAND_IN = 1_000_000;
 export function finitePowerDelta(d: number): number {
   if (Number.isNaN(d)) return 0;
   return Math.max(-POWER_INFINITY_STAND_IN, Math.min(POWER_INFINITY_STAND_IN, d));
+}
+
+/**
+ * 🆕2026-12-04（カード1枚ずつの確認・`WX04-015`）＝**別のカードの効果をその場で実行するときに使う効果一覧**。
+ * 🔴旧＝「めくれたスペルを使う」「トラッシュのスペルをコストなしで使う」「能力をコピーする」などの9か所が
+ *   `parseCardEffects(card)` で**原文を実行時に読み直していた**＝live JSON の手修正（`MANUAL`）が届かない。
+ *   実測＝スペル437枚のうち121枚（28%）で読み直しと live が食い違う。
+ * ⚠順番＝`ctx.effectsMap`（実機の効果マップ）→ `card.effects`（アプリが CSV に載せた live）→ 読み直し（テスト経路の安全網）。
+ */
+export function liveEffectsOf(ctx: Pick<ExecCtx, 'cardMap' | 'effectsMap'>, cardNumOrInst: string): CardEffect[] {
+  const base = getCardNum(cardNumOrInst);
+  const fromMap = ctx.effectsMap?.get(cardNumOrInst) ?? ctx.effectsMap?.get(base);
+  if (fromMap?.length) return fromMap;
+  const card = ctx.cardMap.get(base) ?? ctx.cardMap.get(cardNumOrInst);
+  if (!card) return [];
+  return card.effects?.length ? card.effects : parseCardEffects(card);
 }

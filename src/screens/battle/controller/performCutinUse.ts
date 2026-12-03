@@ -1,5 +1,5 @@
 import type { BattleStateRow, PendingEffect, PlayerState, StackEntry } from '../../../types';
-import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcFieldPowers, collectAllColorSigniForField, collectDeckTrashLevel1Nums, collectFieldSigniExtraColors } from '../../../engine/effectEngine';
+import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcFieldPowers, collectAllColorSigniForField, collectDeckTrashLevel1Nums, collectFieldSigniExtraColors, collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
 import { applyRefreshOnDone, executeEffect, getCardNum, type ExecCtx } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
@@ -11,6 +11,7 @@ import { completePieceCutinResponseAfterEffects } from '../pieceCutinCommit';
 import { canUseArtsCondition } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from './battleController';
 import { makeFillDeployCaps } from './execCtxDeps';
+import { effectProtectionCtxFields, effectProtectionMaterials } from './effectProtectionCtx';
 import type { PerformCtx } from './performCtx';
 import type { CutinCandidate } from '../modals/types';
 
@@ -158,6 +159,13 @@ export const performCutinUse = async (
           turn_arts_used: true,
           turn_arts_used_names: [...(p.actor.turn_arts_used_names ?? []), cutinCard.CardName],
           turn_arts_used_colors: [...(p.actor.turn_arts_used_colors ?? []), ...((cutinCard.Color || '').match(/白|赤|青|緑|黒|無色/g) ?? [])],
+          // 🔴2026-12-04＝通常のアーツ使用（`performArts`）と同じ記録。旧＝カットイン窓だけ書いていなかった＝
+          //   ①「1ターンに1回」（`ARTS_LIMIT_1`）・「このターンにアーツを使用していた場合」が数えない
+          //   ②支払ったエナの色で選ぶ効果（`colorMatchesCostTrashed`）が前の別の支払いを読む
+          //   ③相手ターンの軽減（`WXK03-071-E1`「〜減り、この能力を失う」）がカットイン画面のコストに入るのに失効しない＝何度でも軽減。
+          actions_done: [...(p.actor.actions_done ?? []), 'USE_ARTS'],
+          last_cost_trashed_cards: [...paidNums],
+          ...cutinOppTurnArtsReductionLost(p.actor, casterState, ctx.bs.active_user_id === p.actorId, ctx.cardMap, ctx.effectsMap),
         });
       } else if (source === 'hand') {
         // 手札から自分を捨てる（discardSelfFromHand）
@@ -240,7 +248,7 @@ export const performCutinUse = async (
         ? (ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, cutinCoin.entries)
           : initStack(ctx.bs.active_user_id ?? p.actorId, cutinCoin.entries))
         : undefined;
-      // カットイン使用・スペル打ち消しログ（カットインは常にスペルを打ち消す）
+      // カットイン使用・スペル打ち消しログ（打ち消すのは `shouldCounterSpell` のときだけ）
       const counterSpellName = ctx.cardMap.get(card_num)?.CardName ?? card_num;
       ctx.io.appendLogs([`[自分] ${cutinCard.CardName}を使用（カットイン）`]);
       if (shouldCounterSpell) ctx.io.appendLogs([`${cutinCard.CardName}：「${counterSpellName}」を打ち消した`]);
@@ -280,6 +288,15 @@ export const performCutinUse = async (
       //   もう一度使おうとする恒久 no-p.opponent**だった。⚠**打ち消しを行ったときだけ**渡す（`countersSpell:false` の
       //   ピース等では「それ」が指すものが無い）。
       const execCtx: ExecCtx = { ownerState: cutinPaid, otherState: newCasterState, cardMap: cutinDeclaredCardMap, logs: [], currentPhase: ctx.bs.turn_phase ?? undefined, effectivePowers: cutinPowers, sourceCardNum: cutinInstanceId, allColorSigniNums: cutinAllColorSigniNums, fieldSigniExtraColors: cutinExtraColors, deckTrashLevel1Nums: cutinDeckTrashLevel1Nums, ...(shouldCounterSpell ? { lastProcessedCards: [card_num] } : {}) };
+      // 🔴2026-12-04＝スタック解決（`stackResolve`）と同じ保護・常時効果の材料を入れる。
+      //   旧＝カットインのその場解決だけ入れておらず、「アーツの効果を受けない」（公式FAQ `WX06-002`〜`006`）・
+      //   バニッシュ耐性・ダウン耐性などがカットインで使ったアーツにだけ効かなかった。
+      Object.assign(execCtx, effectProtectionCtxFields(effectProtectionMaterials({
+        ownerState: cutinPaid, otherState: newCasterState, isOwnerTurn: cutinIsOwnerTurn, cardMap: ctx.cardMap,
+        effectsMap: ctx.effectsMap, turnPhase: ctx.bs.turn_phase, sourceCardNum: cutinInstanceId, effectType: cutinEff.effectType,
+      })), { effectsMap: ctx.effectsMap },
+        // この経路が自前で計算した盤面の値（色・パワー・カード表）はそのまま使う＝足すのは保護の材料だけ。
+        { ownerState: cutinPaid, cardMap: cutinDeclaredCardMap, effectivePowers: cutinPowers, allColorSigniNums: cutinAllColorSigniNums, fieldSigniExtraColors: cutinExtraColors, deckTrashLevel1Nums: cutinDeckTrashLevel1Nums });
       fillDeployCaps(execCtx); // 配置数制限（CONT版）をctxへ
       execCtx.isOwnerTurn = cutinIsOwnerTurn;
       let result = executeEffect(cutinEff, execCtx);
@@ -307,7 +324,9 @@ export const performCutinUse = async (
         ctx.io.appendLogs(['ターンが強制終了されました', ...(forcedFE.log ? [forcedFE.log] : [])]);
       }
       await ctx.io.commit(reduceBattle(ctx.bs, {
-        type: 'RESOLVE_EFFECT_STEP', hostState, guestState, clearPendingSpell: true,
+        // 🔴2026-12-04＝打ち消さないカットイン（打ち消しを持たないアーツ）はスペルを残す＝応答側のパスで解決される。
+        //   旧＝常に消していた＝打ち消していないスペルがどこにも置かれず消えた（`countersSpell:false` の候補はピース窓だけだった）。
+        type: 'RESOLVE_EFFECT_STEP', hostState, guestState, clearPendingSpell: shouldCounterSpell,
         pending: result.done ? null : ({ sourcePlayerId: p.actorId, sourceCardNum: cutinInstanceId, effectId: cutinEff.effectId, interaction: result.pending, ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
         ...(cutinCoinStack ? { effectStack: cutinCoinStack } : {}),
         ...(cutinBeginNextTurn ? { beginNextTurn: cutinBeginNextTurn } : {}),
@@ -318,3 +337,15 @@ export const performCutinUse = async (
       ctx.io.setLoading(false);
     }
 };
+
+/**
+ * 🆕2026-12-04＝カットイン窓でアーツを使ったときに失効させる「相手ターンのアーツ軽減」（`WXK03-071-E1`）。
+ * ⚠コストの計算（`CutinModal` の `myArtsThresholdReductions`）と**同じ収集関数**で数える（`performArts` と同じ規約）。
+ */
+export function cutinOppTurnArtsReductionLost(
+  actor: PlayerState, caster: PlayerState, isActorTurn: boolean,
+  cardMap: Parameters<typeof collectOppTurnArtsCostReductions>[3], effectsMap: Parameters<typeof collectOppTurnArtsCostReductions>[4],
+): Partial<PlayerState> {
+  const ids = collectOppTurnArtsCostReductions(actor, caster, isActorTurn, cardMap, effectsMap).map(r => r.effectId);
+  return ids.length > 0 ? { lost_ability_effect_ids_this_turn: [...(actor.lost_ability_effect_ids_this_turn ?? []), ...ids] } : {};
+}

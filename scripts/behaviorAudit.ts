@@ -20,6 +20,7 @@
  */
 import fs from 'fs';
 import { join } from 'path';
+import { pathToFileURL } from 'url';
 import Papa from 'papaparse';
 import type { CardData, PlayerState } from '../src/types';
 import type { CardEffect } from '../src/types/effects';
@@ -32,7 +33,7 @@ import {
   executeEffect,
   resumeSelectTarget, resumeSearch, resumeChoose,
   resumeLookAndReorder, resumeRevealCards, resumeSelectZone, resumeSelectVirusZone,
-  resumeSelectSigniZone, resumeRearrangeSigni,
+  resumeSelectSigniZone, resumeRearrangeSigni, resumeAllocatePower,
   type ExecCtx, type ExecResult,
 } from '../src/engine/effectExecutor';
 import { cardCsvRelPaths } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
@@ -74,6 +75,17 @@ let CHOICE_MODE: 'decline' | 'accept' = 'decline';
 // 「その効果を生んだ能力ブロック」ではなく**カード全文**を読む旧挙動に戻る。
 // 同じ --id を付/無しで2回流して差分を取ると、変換で挙動が変わった効果だけが出る。
 if (args.includes('--o20-fulltext')) setAbilityBlockScoping(false);
+// 🆕2026-12-04＝**効果ごとに盤面へ手を加える口**（`--board-patch <file.ts>`）。汎用盤面はアイコン（ライズ・クロス・トラップ・アクセ）や
+//   トリガー元・アシストルリグを置けないので、その前提が要る効果は本体まで届かない。ファイルは
+//   `export default { '<effectId>': (ctx, h) => { ... } }`＝ctx（ownerState/otherState ほか）を直接書き換える。
+//   戻り値に `{ declareName }` を返すと、カード名の宣言でその名前を答える。
+type BoardPatchHelper = { cardMap: Map<string, CardData>; labels: Map<string, string>; find: (pred: (c: CardData) => boolean, n?: number, label?: string) => string[] };
+type BoardPatch = (ctx: ExecCtx, h: BoardPatchHelper) => void | { declareName?: string; choose?: string[] };
+const BOARD_PATCHES: Record<string, BoardPatch> = argVal('--board-patch')
+  ? (await import(pathToFileURL(join(root, argVal('--board-patch')!)).href)).default
+  : {};
+let patchDeclareName: string | undefined;
+let patchChoose: string[] = [];
 const HTML = args.includes('--html');
 const HTML_OUT = argVal('--html-out') ?? 'docs/behavior_audit';
 const STEP_CAP = 200;
@@ -474,6 +486,8 @@ function snapshot(ctx: ExecCtx): Snapshot {
     s.energy.forEach(id => put(id, `${side}エナ`));
     (s.bonds ?? []).forEach(id => put(id, `${side}ボンド`));
     s.field.lrig.forEach(id => put(id, `${side}ルリグ`));
+    // 🆕2026-12-04＝センタールリグのダウン・凍結も差分に出す（旧＝出なかった＝「ルリグをアップ／凍結」の効果が常に「盤面変化なし」に見えた）。
+    { const lt = s.field.lrig.at(-1); const lf = [s.field.lrig_frozen && '凍結', s.field.lrig_down && 'ダウン'].filter(Boolean).join(','); if (lt && lf) flags.set(lt, lf); }
     s.field.signi.forEach((stack, z) => {
       (stack ?? []).forEach((id, d) => put(id, `${side}シグニ${z}${d === (stack!.length - 1) ? '(上)' : '(下)'}`));
       const top = stack?.at(-1); if (!top) return;
@@ -489,6 +503,9 @@ function snapshot(ctx: ExecCtx): Snapshot {
     });
     (s.field.assist_lrig_l ?? []).forEach(id => put(id, `${side}アシストL`));
     (s.field.assist_lrig_r ?? []).forEach(id => put(id, `${side}アシストR`));
+    for (const [lst, dn, fz] of [[s.field.assist_lrig_l, s.field.assist_lrig_l_down, s.field.assist_lrig_l_frozen], [s.field.assist_lrig_r, s.field.assist_lrig_r_down, s.field.assist_lrig_r_frozen]] as const) {
+      const at = lst?.at(-1); const af = [fz && '凍結', dn && 'ダウン'].filter(Boolean).join(','); if (at && af) flags.set(at, af);
+    }
     put(s.field.check, `${side}チェック`);
     (s.field.check_rest ?? []).forEach(id => put(id, `${side}チェック`));
     put(s.field.key_piece, `${side}キー`);
@@ -524,7 +541,11 @@ function snapshot(ctx: ExecCtx): Snapshot {
     for (const [id, kws] of Object.entries(s.keyword_grants_until_opp_turn ?? {})) if (kws.length) kw.set(id, [...(kw.get(id)?.split(',') ?? []), ...kws].sort().join(','));
     const sx = s as unknown as Record<string, unknown>;
     const lrigGrants = (sx.lrig_granted_auto_effects as unknown[] | undefined)?.length ?? 0;
-    const signiGrants = (sx.granted_effects as unknown[] | undefined)?.length ?? 0;
+    // 🔴2026-12-04＝`granted_effects` は配列ではなく「カード番号 → 付与した能力」の対応表＝旧 `.length` は常に undefined→0 で、
+    //   **シグニへの能力付与は一度も差分に出ていなかった**（ログだけ出て「盤面変化なし」に見えた）。
+    const grantCount = (v: unknown): number => Array.isArray(v) ? v.length
+      : v && typeof v === 'object' ? Object.values(v as Record<string, unknown[]>).reduce((n, l) => n + (Array.isArray(l) ? l.length : 0), 0) : 0;
+    const signiGrants = grantCount(sx.granted_effects) + grantCount(sx.granted_effects_until_opp_turn);
     blocked[side] = [
       ...(s.blocked_actions ?? []), ...(s.blocked_card_names ?? []), ...(s.blocked_card_names_game ?? []),
       ...(s.field_keyword_grants_active ?? []).map(k => `全付与:${k}`),
@@ -656,7 +677,10 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
     const sig = `${pending.type}:${JSON.stringify(p.candidates ?? (p.options as { id: string }[] | undefined)?.map(o => o.id) ?? p.cards ?? '')}`;
     if (sig === lastSig) { if (++sameN > 4) return { status: 'SKIP', detail: `autopilot loop: ${pending.type}`, result }; }
     else { lastSig = sig; sameN = 0; }
-    const ctx: ExecCtx = { ...baseCtx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs };
+    // 🔴2026-12-04＝実機（`effectInteraction.ts`）と同じく、宣言した対象（`storedTargetCards`）を再開へ引き継ぐ。
+    //   旧は渡しておらず、「対象を宣言 → 止まる → それに〜」の効果が試験でだけ空振りしていた（`lastProcessedCards` は実機も渡さないので渡さない）。
+    const ctx: ExecCtx = { ...baseCtx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs,
+      storedTargetCards: result.storedTargetCards ?? baseCtx.storedTargetCards };
     const zone = steps % 3;
     try {
       switch (pending.type) {
@@ -679,6 +703,19 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
           const pick = CHOICE_MODE === 'accept'
             ? (opts.find(o => o.available !== false && !isSkip(o)) ?? skip ?? opts[0])
             : (skip ?? opts.find(o => o.available !== false) ?? opts[0]);
+          // 🆕2026-12-04＝カード名の宣言（`namePool`）＝盤面パッチの指定 → 相手の場の先頭のシグニの名前で答える（実機は名前をそのまま渡す）。
+          if (p.namePool) {
+            const oppFirst = ctx.otherState.field.signi.flatMap(z => z ?? [])[0];
+            const nm = patchDeclareName ?? (oppFirst ? cardMap.get(oppFirst)?.CardName : undefined);
+            if (!nm) return { status: 'SKIP', detail: 'CHOOSE namePool: 宣言する名前が無い', result };
+            choices.push(`カード名の宣言 → 《${nm}》`);
+            result = resumeChoose(nm, pending as never, ctx); break;
+          }
+          const forced = opts.find(o => patchChoose.includes(o.id) && o.available !== false);
+          if (forced) {
+            choices.push(`選択肢[${opts.map(o => o.label ?? o.id).join(' / ')}] → 「${forced.label ?? forced.id}」（盤面パッチの指定）`);
+            result = resumeChoose(forced.id, pending as never, ctx); break;
+          }
           if (!pick) return { status: 'SKIP', detail: 'CHOOSE no options', result };
           choices.push(`選択肢[${opts.map(o => `${o.label ?? o.id}${o.available === false ? '(不可)' : ''}`).join(' / ')}] → 「${pick.label ?? pick.id}」`);
           result = resumeChoose(pick.id, pending as never, ctx); break;
@@ -696,6 +733,15 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
           const arr = (p.signi as string[]) ?? (p.cards as string[]) ?? (p.signiNums as string[]) ?? [];
           choices.push(`シグニ配置（${(p.mode as string) ?? 'rearrange'}） 候補: ${arr.map(choiceLabel).join(', ')}`);
           result = resumeRearrangeSigni(arr, pending as never, ctx); break;
+        }
+        case 'ALLOCATE_POWER': {
+          // 🆕2026-12-04＝割り振りは対象へ均等（単位で切り捨て・余りは engine が先頭へ寄せる）。
+          const tg = (p.targets as string[]) ?? [];
+          const unit = Math.max(1, Math.abs((p.unit as number) || 1000));
+          const each = Math.floor(Math.abs(p.total as number) / Math.max(1, tg.length) / unit) * unit;
+          const alloc = Object.fromEntries(tg.map(t => [t, each]));
+          choices.push(`パワー割り振り ${p.total} を ${tg.map(choiceLabel).join(', ')} へ各${each}`);
+          result = resumeAllocatePower(alloc, pending as never, ctx); break;
         }
         default: return { status: 'SKIP', detail: `unhandled pending: ${pending.type}`, result };
       }
@@ -748,11 +794,52 @@ function describeBoard(ctx: ExecCtx, labels: Map<string, string>): string[] {
   return out;
 }
 
-function traceEffect(num: string, eff: CardEffect, variant: Variant = 'base'): Trace {
+// 🆕`--force-cond`（2026-12-04）＝条件を全部「成り立った」ことにして本体を実行する。
+//   🔑なぜ要るか＝汎用盤面は「あなたの場に赤と緑のシグニがある場合」のような条件をほぼ満たさないので、
+//     条件つきの効果は**本体が一度も実行されないまま**「盤面変化なし」で通っていた（ルリグの無言 no-op 88件中 60件超がこの形）。
+//   ⚠見るのは「本体の中身」だけ＝条件そのものが原文どおりかは別に照合する（条件の評価は飛ばしている）。
+//   CONDITIONAL は then へ畳む（else は捨てる）・選択肢のゲート（`choices[].condition`）は外す。
+const FORCE_COND = args.includes('--force-cond');
+function forceConditions<T>(node: T): T {
+  if (Array.isArray(node)) return node.map(forceConditions) as T;
+  if (!node || typeof node !== 'object') return node;
+  const o = node as Record<string, unknown>;
+  if (o.type === 'CONDITIONAL') return forceConditions((o.then ?? { type: 'SEQUENCE', steps: [] }) as T);
+  // リコレクト（ルリグトラッシュのアーツ枚数）も条件の一種＝`RECOLLECT_GATE` の段で止まるので外す。
+  if (o.type === 'RECOLLECT_GATE') return { type: 'SEQUENCE', steps: [] } as T;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(o)) {
+    if (k === 'condition' && 'choiceId' in o) continue;
+    out[k] = forceConditions(v);
+  }
+  return out as T;
+}
+
+function traceEffect(num: string, effIn: CardEffect, variant: Variant = 'base'): Trace {
+  const eff = FORCE_COND
+    ? (() => { const { condition: _c, activeCondition: _a, ...rest } = forceConditions(effIn) as CardEffect & { condition?: unknown; activeCondition?: unknown }; return rest as CardEffect; })()
+    : effIn;
   const name = cardMap.get(num)?.CardName ?? '';
   const type = (eff.effectType as string) ?? '?';
   const { ctx, labels } = buildScenario(num, eff, variant);
   choiceLabels = labels;
+  patchDeclareName = undefined; patchChoose = [];
+  const patch = BOARD_PATCHES[(eff.effectId as string) ?? ''];
+  if (patch) {
+    const used = new Set(labels.keys());
+    const find = (pred: (c: CardData) => boolean, n = 1, label = 'パッチ'): string[] => {
+      const out: string[] = [];
+      for (const c of cardMap.values()) {
+        if (out.length >= n) break;
+        if (!c.CardNum || used.has(c.CardNum) || c.CardNum === num || !pred(c)) continue;
+        used.add(c.CardNum); labels.set(c.CardNum, `${label}${out.length ? out.length + 1 : ''}`); out.push(c.CardNum);
+      }
+      return out;
+    };
+    const r = patch(ctx, { cardMap, labels, find });
+    if (r && r.declareName) patchDeclareName = r.declareName;
+    if (r && r.choose) patchChoose = r.choose;
+  }
   const board = describeBoard(ctx, labels);
   const before = snapshot(ctx);
   if (!before.loc.has(num)) {

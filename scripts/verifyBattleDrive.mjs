@@ -68853,17 +68853,21 @@ scenarios.zoomOfficialPage = {
     if (!(await modal.isVisible().catch(() => false))) { await page.screenshot({ path: `${SHOT}/zoomOfficialPage-noopen.png`, fullPage: true }); return { pass: false, detail: '前提崩れ＝拡大表示が開かない' }; }
     if (!(await a.count())) return { pass: false, detail: '🔴拡大表示に「公式ページ」が無い' };
     const href = await a.getAttribute('href');
+    const box = await a.boundingBox().catch(() => null);
+    const topLeft = !!box && box.x < 40 && box.y < 40; // 2026-12-04＝左上に固定
     const [popup] = await Promise.all([page.context().waitForEvent('page', { timeout: 8000 }).catch(() => null), a.click()]);
     const popUrl = popup ? popup.url() : null;
     if (popup) await popup.close().catch(() => {});
     await page.waitForTimeout(300);
     const stillOpen = (await modal.count()) > 0;
     await page.screenshot({ path: `${SHOT}/zoomOfficialPage.png`, fullPage: true });
-    await page.mouse.click(8, 8);
+    // 公式ページは左上に固定（2026-12-04）＝閉じるのは左下の背景を押す。
+    const vp = page.viewportSize() ?? { width: 1280, height: 800 };
+    await page.mouse.click(8, vp.height - 8);
     await page.waitForTimeout(400);
     const closed = (await modal.count()) === 0;
-    const ok = /card_no=WD01-010$/.test(href ?? '') && !!popUrl && /card_no=WD01-010/.test(popUrl) && stillOpen && closed;
-    return { pass: ok, detail: `${ok ? '' : '🔴'}href=${href} 新しいタブ=${popUrl} 押した後も開いたまま=${stillOpen} 背景で閉じた=${closed}` };
+    const ok = /card_no=WD01-010$/.test(href ?? '') && !!popUrl && /card_no=WD01-010/.test(popUrl) && stillOpen && closed && topLeft;
+    return { pass: ok, detail: `${ok ? '' : '🔴'}href=${href} 新しいタブ=${popUrl} 押した後も開いたまま=${stillOpen} 背景で閉じた=${closed} 左上=${topLeft}` };
   },
 };
 order.push('zoomOfficialPage');

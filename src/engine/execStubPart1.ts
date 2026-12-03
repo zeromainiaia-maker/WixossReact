@@ -20,6 +20,7 @@ import {
   fieldCandidatesByOwner, sideOfFieldCard, lrigZoneTops, assistInclusiveLrigCandidates,
   resolveHandCardPick, handCardPickLabel, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
+  liveEffectsOf,
 } from './execUtils';
 import { allAcceCards, cloneAcceSlots } from '../utils/acce';
 import { payLrigDownCost } from '../screens/battle/lrigDownCost';
@@ -1974,7 +1975,7 @@ export function execStubPart1(
     const encoreCN = typeof stub.value === 'string' ? stub.value : String(stub.value ?? '');
     const encoreCard = ctx.cardMap.get(encoreCN);
     if (!encoreCard) return done(addLog(ctx, 'アンコール：カードデータなし'));
-    const encoreEffs = parseCardEffects(encoreCard);
+    const encoreEffs = liveEffectsOf(ctx, encoreCN);
     const mainEncoreEff = encoreEffs.find(e => e.effectType === 'ACTIVATED');
     if (!mainEncoreEff) return done(addLog(ctx, `アンコール：${encoreCard.CardName}に起動効果なし`));
     return exec(mainEncoreEff.action,
@@ -3600,7 +3601,7 @@ export function execStubPart1(
     // 使用後はそのスペルを対戦相手のトラッシュへ（持ち主＝相手）
     const afterOtherUOS = { ...ctx.otherState, trash: [...ctx.otherState.trash, cnUOS] };
     const ctxUOS = { ...ctx, otherState: afterOtherUOS, sourceCardNum: cnUOS, lastProcessedCards: [] };
-    const effsUOS = parseCardEffects(cardUOS!);
+    const effsUOS = liveEffectsOf(ctx, cnUOS);
     const mainUOS = effsUOS.find(e =>
       e.effectType === 'ACTIVATED' || (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY')));
     if (!mainUOS) return done(addLog(ctxUOS, `${cardUOS?.CardName ?? cnUOS}：効果なし（相手トラッシュへ）`));

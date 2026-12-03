@@ -487,11 +487,11 @@ export type Condition =
    * 🔴**記録が無ければ false（fail-closed）**＝この効果は分岐が5つあるので、
    *   true へ倒すと**5つ全部が無条件に走る**（この項目を登録した理由そのもの）。
    */
-  | { type: 'COST_ENERGY_TRASHED_COLOR'; color: string }
-  /**
-   * 🆕§5.3 `O-555`(i)（2026-12-01）＝「この方法で**支払われたエナに含まれる色が合計N種類以上**ある場合」（`WX26-P2-063-E1`）。
-   * 読み元は `last_cost_energy_trash_colors`（任意コストのエナ支払い＝`resumeOptionalCost` も記録する）。記録が無ければ0種類。
-   */
+  | { type: 'COST_ENERGY_TRASHED_COLOR'; color: string }
+  /**
+   * 🆕§5.3 `O-555`(i)（2026-12-01）＝「この方法で**支払われたエナに含まれる色が合計N種類以上**ある場合」（`WX26-P2-063-E1`）。
+   * 読み元は `last_cost_energy_trash_colors`（任意コストのエナ支払い＝`resumeOptionalCost` も記録する）。記録が無ければ0種類。
+   */
   | { type: 'COST_ENERGY_TRASHED_COLOR_COUNT'; operator: CompareOp; value: number }
   // このターンに**対戦相手の効果によって** owner の手札／エナゾーンからトラッシュへ移動した累計枚数
   // （hand_trashed_by_opp_this_turn / energy_trashed_by_opp_this_turn）。WXDi-P02-005 の「代わりに」ゲート。
@@ -2393,6 +2393,11 @@ export interface EnergyChargeFromDeckPerFieldCountAction {
 export interface AwakenSigniAction {
   type: 'AWAKEN_SIGNI';
   targetsLastProcessed?: boolean; // 直前に対象化/配置したシグニを覚醒（WXDi-P14 フェゾーネアーツ）
+  // 🆕2026-12-04＝宣言した対象（`storedTargetCards`）を覚醒。対象の宣言と覚醒の間に選択肢で止まる効果用
+  //   （`WX25-P2-018-E1`）＝止まって再開すると `lastProcessedCards` は引き継がれないので `targetsLastProcessed` では対象を見失う。
+  targetsStored?: boolean;
+  // 🆕2026-12-04＝「ターン終了時まで、それを覚醒状態にする」＝ターン終了時に覚醒が外れる（省略＝場を離れるまで）。
+  untilEndOfTurn?: boolean;
 }
 
 // シグニの下にカードを置く（デッキトップ・トラッシュ・手札から）
@@ -3134,6 +3139,13 @@ export interface LookAndReorderAction {
   trashUpTo?: boolean;
   shuffle?: boolean; // 戻すカードをシャッフルする（公開したカードをシャッフルしてデッキ下へ）
   revealTopAfterReorder?: boolean; // 戻した後にデッキトップ1枚を公開（ホログラフ置換）
+  /**
+   * 🆕2026-12-04（`WX05-012-E1`「その後、公開したカードを好きな順番でデッキの一番下に置く」）＝
+   * **直前の `REVEAL_DECK_TOP` で公開した札のうち、いまデッキの上に残っているものだけ**を扱う
+   * （`last_revealed_deck_cards` に入っている先頭の連続）。🔴旧＝`count:5` の固定＝途中でカードを引くと
+   * 公開していない6枚目までデッキの下へ送っていた。⚠新しく公開する処理ではない＝「1枚多く公開」は問わない。
+   */
+  onlyRevealed?: boolean;
   destination: {
     location: CardLocation;
     owner: Owner;

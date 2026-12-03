@@ -2,6 +2,9 @@ import { useMemo, useState } from 'react';
 import type { CardData } from '../types';
 import { MAYU_ROOM_BANNED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_EXCLUSIVE, MAYU_ROOM_LIMITED, MAYU_ROOM_NOT_IMPLEMENTED } from '../utils/mayuRoom';
 import { cardImageUrl } from '../utils/cardImageUrl';
+import { OfficialPageCorner } from '../components/ExpandedCardFooter';
+import { artChoicesOf, buildArtVariantIndex, shownCardNum } from '../utils/cardArtVariants';
+import { ArtVariantStrip } from './deck/ArtVariantStrip';
 
 /**
  * 🆕2026-11-30（ユーザー指示）＝**「繭の部屋」（禁止・制限カード）の一覧**。メインページ右下のボタンから開く。
@@ -14,6 +17,8 @@ const sizedUrl = (imgUrl: string, w: number, h: number) =>
 
 interface Props {
   cards: CardData[];
+  /** 🆕2026-12-04＝拡大表示で絵柄違いを出す（`_Variants.csv`）。 */
+  variantCards?: CardData[];
   onClose: () => void;
 }
 
@@ -47,7 +52,9 @@ function Tile({ num, badge, badgeColor, cardMap, onZoom }: { num: string; badge?
           </span>
         )}
       </div>
-      <div style={{ fontSize: '10px', color: '#ddd', marginTop: '3px', lineHeight: 1.3, wordBreak: 'break-all' }}>
+      {/* 🆕2026-12-04（ユーザー要望）＝カード名の上にカード番号 */}
+      <div data-testid={`mayu-room-card-num-${num}`} style={{ fontSize: '9px', color: '#9a93b0', marginTop: '3px', lineHeight: 1.2, wordBreak: 'break-all' }}>{num}</div>
+      <div style={{ fontSize: '10px', color: '#ddd', marginTop: '1px', lineHeight: 1.3, wordBreak: 'break-all' }}>
         {card?.CardName ?? num}
       </div>
     </button>
@@ -60,9 +67,15 @@ function Row({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function MayuRoomModal({ cards, onClose }: Props) {
+export function MayuRoomModal({ cards, variantCards = [], onClose }: Props) {
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c] as const)), [cards]);
-  const [zoom, setZoom] = useState<CardData | null>(null);
+  const [zoom, setZoomRaw] = useState<CardData | null>(null);
+  const [zoomArtNum, setZoomArtNum] = useState<string | null>(null);
+  const setZoom = (c: CardData | null) => { setZoomRaw(c); setZoomArtNum(null); };
+  // 🆕2026-12-04（ユーザー要望）＝拡大表示で絵柄違いを選べる（カード一覧と同じ部品）。
+  const artVariantIndex = useMemo(() => buildArtVariantIndex(variantCards), [variantCards]);
+  const artChoices = zoom ? artChoicesOf(zoom, artVariantIndex) : [];
+  const artCard = (zoomArtNum ? artChoices.find(c => c.CardNum === zoomArtNum) : undefined) ?? zoom;
   // 実装しないカードはカードデータに無い＝番号・名前と画像の場所だけで並べる（画像の置き場は App.tsx と同じ）。
   const notImplementedMap = useMemo(() => new Map([...MAYU_ROOM_NOT_IMPLEMENTED, ...MAYU_ROOM_DEFERRED_LOW_RES].map(c => [c.num, {
     CardNum: c.num, CardName: c.name, Type: c.type, ImgURL: cardImageUrl(import.meta.env.VITE_CARD_IMAGE_BASE, c.num),
@@ -139,8 +152,14 @@ export function MayuRoomModal({ cards, onClose }: Props) {
           onClick={e => { e.stopPropagation(); setZoom(null); }}
           style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 1001, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', cursor: 'zoom-out', padding: '16px' }}
         >
-          <img src={zoom.ImgURL} alt={zoom.CardName} style={{ maxWidth: 'min(420px, 90vw)', maxHeight: '80vh', borderRadius: '10px' }} />
-          <div style={{ color: '#fff', marginTop: '10px', fontSize: '14px' }}>{zoom.CardName}（{zoom.CardNum}）</div>
+          <OfficialPageCorner cardNum={shownCardNum(zoom.CardNum)} testId="mayu-room-official-page" />
+          <img src={artCard?.ImgURL ?? zoom.ImgURL} alt={zoom.CardName} style={{ maxWidth: 'min(420px, 90vw)', maxHeight: '70vh', borderRadius: '10px' }} />
+          <div style={{ color: '#fff', marginTop: '10px', fontSize: '14px' }}>{zoom.CardName}（{artCard && artCard.CardNum !== zoom.CardNum ? `${artCard.CardNum}・本体 ${zoom.CardNum}` : zoom.CardNum}）</div>
+          {artChoices.length > 1 && (
+            <div onClick={e => e.stopPropagation()} style={{ width: 'min(360px, 90vw)', marginTop: '8px', cursor: 'default' }}>
+              <ArtVariantStrip choices={artChoices} selectedNum={artCard?.CardNum ?? zoom.CardNum} onSelect={setZoomArtNum} label="絵柄を見る" />
+            </div>
+          )}
         </div>
       )}
     </div>

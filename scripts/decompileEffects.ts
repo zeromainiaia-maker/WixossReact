@@ -2208,6 +2208,10 @@ function actionJa(a?: Action, effectType?: string): string {
       if (a.shuffle && a.destination?.location === 'deck' && a.destination.position === 'bottom') {
         return `${src}${loc}から${cntJa}を公開し、公開したカードをシャッフルしてデッキの一番下に置く`;
       }
+      // 🆕2026-12-04（`WX05-012-E1`）＝直前に公開した札のうち、デッキに残っているものだけ。
+      if (a.onlyRevealed && a.destination?.location === 'deck' && a.destination.position === 'bottom') {
+        return 'デッキに残っている公開したカードを好きな順番でデッキの一番下に置く';
+      }
       if (a.destination?.position === 'split_top_bottom') {
         return `${src}${loc}${cntJa}を見て、好きな枚数を好きな順番でデッキの一番上に置き、残りを好きな順番でデッキの一番下に置く`;
       }
@@ -3287,7 +3291,7 @@ function actionJa(a?: Action, effectType?: string): string {
       return `${ownerJa(a.owner)}デッキを上から${a.revealClass ? `＜${a.revealClass}＞の` : ''}シグニがめくれるまで公開し、そのシグニを手札に加える。そして${restJa}`;
     }
     case 'REVEAL_UNTIL_TO_FIELD':
-      return `${ownerJa(a.owner)}デッキを上から${a.revealClass ? `＜${a.revealClass}＞の` : ''}シグニがめくれるまで公開し、そのシグニを場に出し、残りをトラッシュに置く（場に出せないシグニはトラッシュへ）。これを${a.repeat}回繰り返す${a.suppressOnPlay ? '。その【出】能力は発動しない' : ''}`;
+      return `${ownerJa(a.owner)}デッキを上から${a.revealClass ? `＜${a.revealClass}＞の` : ''}シグニがめくれるまで公開し、そのシグニを場に出し、残りをトラッシュに置く（場に出せないシグニはトラッシュへ）。これを計${a.repeat}回行う${a.suppressOnPlay ? '。その【出】能力は発動しない' : ''}`;
     // attackingOnly＝「**アタックしている**シグニ1体を対象」＝候補はいま宣言中のアタッカー（進行中のアタックを落とす）。
     // 無指定は「このターン次にアタックしたとき無効」＝事前登録型で、対象は場の全シグニ（別の意味なので書き分ける）。
     // 🆕`attackingOnly` でも**対象の型を読む**（2026-09-07・意味照合 段2・`WXDi-P09-036-E1`）＝
@@ -3802,7 +3806,7 @@ function actionJa(a?: Action, effectType?: string): string {
       return `このゲームの間、${a.targetOwner === 'opponent' ? '対戦相手' : 'あなた'}は以下の能力を得る。『${(a.abilities || []).map(effJa).join(' / ') || a.rawText || ''}』`;
     case 'DRAW_PHASE_REPLACEMENT':
       return `あなたがドローフェイズにカードを${a.fromCount}枚引く場合、代わりに${a.toCount}枚引く`;
-    case 'AWAKEN_SIGNI': return a.targetsLastProcessed ? 'それは覚醒する' : 'このシグニを覚醒状態にする';
+    case 'AWAKEN_SIGNI': return `${a.untilEndOfTurn ? 'ターン終了時まで、' : ''}${(a.targetsLastProcessed || a.targetsStored) ? 'それを覚醒状態にする' : 'このシグニを覚醒状態にする'}`;
     case 'GAIN_BOND': return a.source === 'declared'
       ? '好きな生徒（【絆】を持つあなたのカードの名前）1人との絆を獲得する'
       : a.source === 'name' ? `${a.cardName ?? '?'}との絆を獲得する` : '直前に見つけたカード名との絆を獲得する';

@@ -22,6 +22,7 @@ import {
   resolveHandCardPick,
   trapIconEffectOf,
   lrigZoneTops,
+  liveEffectsOf,
 } from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { applyCoinGain } from './coinGain';
@@ -3868,7 +3869,7 @@ export function execStubPart2(
     //   カードが既に持ち主のトラッシュに在るので、移動させると**持ち主が入れ替わる**。
     const cardPSFIR = ctx.cardMap.get(getCardNum(cnPSFIR));
     if (!cardPSFIR) return done(addLog(ctx, '[PLAY_SPELL_FREE_IGNORE_RESTRICTION: カードデータなし]'));
-    const effectsPSFIR = parseCardEffects(cardPSFIR);
+    const effectsPSFIR = liveEffectsOf(ctx, cnPSFIR);
     const mainEffPSFIR = effectsPSFIR.find(e =>
       e.effectType === 'ACTIVATED' || (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY'))
     );
@@ -4178,7 +4179,7 @@ export function execStubPart2(
     if (!cnPF) return done(addLog(ctx, '[フリープレイ: 対象カードなし]'));
     const cardPF = ctx.cardMap.get(cnPF);
     if (!cardPF) return done(addLog(ctx, '[フリープレイ: カードデータなし]'));
-    const effectsPF = parseCardEffects(cardPF);
+    const effectsPF = liveEffectsOf(ctx, cnPF);
     // スペル・アーツは主効果（ACTIVATED/AUTO）を実行
     const mainEffPF = effectsPF.find(e =>
       e.effectType === 'ACTIVATED' ||
@@ -4883,7 +4884,7 @@ export function execStubPart2(
     if (!targetCA || !copiedCA) return done(addLog(ctx, 'COPY_ABILITY: 対象またはコピー元なし'));
     const copiedCardCA = ctx.cardMap.get(copiedCA);
     if (!copiedCardCA) return done(addLog(ctx, 'COPY_ABILITY: コピー元カードデータなし'));
-    const copiedEffsCA = parseCardEffects(copiedCardCA);
+    const copiedEffsCA = liveEffectsOf(ctx, copiedCA);
     const grantedCA = { ...(ctx.ownerState.granted_effects ?? {}) };
     grantedCA[targetCA] = [...(grantedCA[targetCA] ?? []), ...copiedEffsCA];
     const newOwnerCA: PlayerState = { ...ctx.ownerState, granted_effects: grantedCA };

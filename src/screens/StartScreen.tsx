@@ -11,9 +11,11 @@ interface Props {
   onCpuBattle: () => void;
   /** 🆕「繭の部屋」の一覧に画像と名前を出すためのカード（読み込み中は空）。 */
   cards: CardData[];
+  /** 繭の部屋の拡大表示で絵柄違いを出す（`_Variants.csv`）。 */
+  variantCards?: CardData[];
 }
 
-export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle, cards }: Props) {
+export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle, cards, variantCards }: Props) {
   const [showMayuRoom, setShowMayuRoom] = useState(false);
   const username = user.user_metadata?.username ?? user.email ?? 'プレイヤー';
 
@@ -76,7 +78,7 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
       }}>
         繭の部屋（禁止・制限カード）
       </button>
-      {showMayuRoom && <MayuRoomModal cards={cards} onClose={() => setShowMayuRoom(false)} />}
+      {showMayuRoom && <MayuRoomModal cards={cards} variantCards={variantCards} onClose={() => setShowMayuRoom(false)} />}
 
       <p style={{ position: 'absolute', bottom: 20, right: 20, fontSize: 12, color: '#555', margin: 0 }}>
         「{username}」でログイン中

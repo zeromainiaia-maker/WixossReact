@@ -151,6 +151,10 @@ export const performArts = async (
       // §5.3 `O-117`＝この使用で支払ったエナの色（`PAID_COLORS_INCLUDE_ALL` が読む）。
       // ⚠支払いのたびに**上書き**する（前の使用の色を持ち越さない＝`last_cost_trashed_cards` と同じ規約）。
       last_paid_energy_colors: artsPaidEnergyColors,
+      // 🔴2026-12-04＝この使用で支払ったエナ（「このアーツの使用コストで支払ったエナと共通する色」＝`colorMatchesCostTrashed`・`PR-380`）。
+      //   旧＝アーツ経路だけが書いておらず（カットイン・【起】・【出】は書く）、前の別の支払いの札の色か「記録無し＝空ヒット」で対象を選んでいた。
+      //   ⚠上書きする（前の使用の札を持ち越さない）。
+      last_cost_trashed_cards: [...paidNums],
       // BET_CONDITION: ベット宣言フラグ（execStub内でBET_CONDITIONが参照）
       // §5.3 `O-251`＝宣言した選択数。`execChoose` が読んで選択数を固定し、読んだら `undefined` へ戻す。
       declared_choose_count: sel.declaredChooseCount,

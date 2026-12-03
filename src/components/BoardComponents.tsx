@@ -8,7 +8,7 @@ import { normalizeAcceSlot } from '../utils/acce';
 import { facedownPeek } from '../screens/battle/facedownPeek';
 import { TokenStrip } from '../screens/deck/TokenStrip';
 import { tokensUsedBy } from '../utils/cardTokens';
-import { officialCardUrl } from './ExpandedCardFooter';
+import { OfficialPageCorner } from './ExpandedCardFooter';
 import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
 
 // ── テーマカラー ──────────────────────────────────────────────────────
@@ -78,14 +78,8 @@ export interface CardAction {
 // ⚠拡大表示には表向きのカードしか来ない（裏向きは `facedownPeek` が相手側で番号を返さない）＝番号を出しても漏れない。
 //   押しても拡大表示は閉じない（親の「押したら閉じる」へ伝えない）。
 function OfficialPageLink({ cardNum }: { cardNum: string }) {
-  return (
-    <a data-testid="card-detail-official-page" href={officialCardUrl(cardNum)} target="_blank" rel="noopener noreferrer"
-      onClick={e => e.stopPropagation()}
-      onTouchEnd={e => e.stopPropagation()}
-      style={{ marginTop: 14, padding: '8px 20px', borderRadius: 8, border: '1px solid #7755dd', backgroundColor: '#2e2650', color: '#fff', fontSize: 13, textDecoration: 'none' }}>
-      公式ページ
-    </a>
-  );
+  // 🆕2026-12-04（ユーザー要望）＝画面の左上に固定（カード一覧・デッキ編成・繭の部屋と同じ部品）。
+  return <OfficialPageCorner cardNum={cardNum} testId="card-detail-official-page" />;
 }
 
 // ─── カード拡大モーダル ─────────────────────────────────────────────

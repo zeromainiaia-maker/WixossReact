@@ -611,6 +611,12 @@ export function clearTurnEndScopedState(state: PlayerState): PlayerState {
       : {}),
     life_crashed_last_turn: lifeCrashedLastTurn,
     coin_abilities_used_last_turn: coinAbilityLastTurn,
+    // 🆕2026-12-04＝「ターン終了時まで、それを覚醒状態にする」（`WX25-P2-018`・`WX25-P2-079`）の覚醒を外す。
+    //   旧はどこでも外しておらず、次のターン以降も覚醒が残っていた（ふつうの覚醒は場を離れるまで＝こちらは触らない）。
+    ...(state.awakened_until_turn_end?.length ? {
+      awakened_signi: (reset.awakened_signi ?? []).filter(n => !state.awakened_until_turn_end!.includes(n)),
+      awakened_until_turn_end: undefined,
+    } : {}),
     // §6.4 O-3: `abilities_removed`／`keyword_abilities_removed` の失効は上の登録（resetBoundary）が行う。
     // ⚠**旧実装は turn-end 4経路のうち2本（手札上限の捨て札を挟む confirmEndDiscard 側）でしか
     //   手書きクリアしておらず**、最も普通の経路（捨て札なしでターンが終わる）では「ターン終了時まで

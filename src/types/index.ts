@@ -917,6 +917,9 @@ export interface PlayerState {
   hand_signi_guard_enabled?: boolean;
   // 覚醒状態のシグニのCardNum一覧（永続、場を離れるまで有効）
   awakened_signi?: string[];
+  // 🆕2026-12-04＝「ターン終了時まで、それを覚醒状態にする」で覚醒したシグニ（`awakened_signi` の部分集合）。
+  //   ターン終了の後始末（`clearTurnEndScopedState`）が `awakened_signi` から外して空にする。
+  awakened_until_turn_end?: string[];
   // このターン次にアタックしたとき無効にされるシグニのCardNum一覧
   negated_attacks?: string[];
   // negated_attacks のうち「アタック側が手札をN枚捨てれば回避できる」もの（CardNum→必要捨て枚数。G154 BURST）

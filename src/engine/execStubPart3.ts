@@ -1,7 +1,6 @@
 import { isDefeatPrevented } from './defeatPrevention';
 import { fieldSigniStacks, placeUnderFieldSigni, placeUnderZone } from './cheerZoneView';
 import type { PlayerState, TargetScope, Owner } from '../types';
-import { parseCardEffects } from '../data/effectParser';
 import type {
   EffectAction, StubAction, BanishAction, TrashAction, AddToFieldAction, SequenceAction, AddToHandAction, TransferToDeckAction, AttachAcceAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
@@ -17,6 +16,7 @@ import {
   resolveHandCardPick, handCardPickLabel,
   fieldCandidatesByOwner, energyCandidatesForOwner, movableTrashCandidates, oppZoneMoveBlocked,
   signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard, removeAllFieldSigni, lrigZoneTops,
+  liveEffectsOf,
 } from './execUtils';
 import { collectMultiAcceLimits } from './effectEngine';
 import { negateCoinAbility } from './coinAbilityNegation';
@@ -2195,7 +2195,7 @@ export function execStubPart3(
       const targetTOSEA = selectedSourceTOSEA;
       const cardTOSEA = ctx.cardMap.get(targetTOSEA);
       if (!cardTOSEA) return done(addLog(ctx, 'TRIGGER_OTHER_SIGNI_EICHI_ABILITY: カードなし'));
-      const effectsTOSEA = parseCardEffects(cardTOSEA);
+      const effectsTOSEA = liveEffectsOf(ctx, targetTOSEA);
       // 英知AUTO能力を列挙する。「能力1つ」なので複数なら能力を選ばせる。
       const eichiEffsTOSEA = effectsTOSEA.filter(e =>
         e.effectType === 'AUTO' && e.activeCondition?.type === 'EICHI_LEVEL_SUM');
@@ -2228,7 +2228,7 @@ export function execStubPart3(
       if (!top || top === ctx.sourceCardNum) return [];
       const card = ctx.cardMap.get(top);
       if (!card) return [];
-      return parseCardEffects(card).some(e =>
+      return liveEffectsOf(ctx, top).some(e =>
         e.effectType === 'AUTO' && e.activeCondition?.type === 'EICHI_LEVEL_SUM') ? [top] : [];
     });
     if (otherSigniTOSEA.length === 0) return done(addLog(ctx, '他のシグニなし（TRIGGER_OTHER_SIGNI_EICHI_ABILITY）'));
@@ -2495,7 +2495,7 @@ export function execStubPart3(
     }
     const cardTSFUL = ctx.cardMap.get(cnTSFUL);
     if (!cardTSFUL) return done(addLog(ctx, 'TRASH_SPELL_FREE_USE_LIMIT: カードなし'));
-    const effectsTSFUL = parseCardEffects(cardTSFUL);
+    const effectsTSFUL = liveEffectsOf(ctx, cnTSFUL);
     const mainEffTSFUL = effectsTSFUL.find(e =>
       e.effectType === 'ACTIVATED' || (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY')));
     if (!mainEffTSFUL) return done(addLog(ctx, `${cardTSFUL.CardName}効果なし`));

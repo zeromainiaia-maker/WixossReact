@@ -5,7 +5,9 @@ import { evalUseCondition } from '../../engine/effectExecutor';
 import { canUseArtsCondition } from './battleUtils';
 import { findCounterSpellMaxCost, parseGrowCost } from './costs';
 import { meetsRestriction } from './growLogic';
-import { hasIgnoreLrigRestriction } from './artsUseGate';
+import { hasIgnoreLrigRestriction, isArtsUseBlockedFor } from './artsUseGate';
+import { calcContinuousBlockedActions } from '../../engine/effectEngine';
+import { cardNameUseBlocked } from './cardNameUseBlock';
 import { collectPieceCutinCandidates } from './pieceCutin';
 import { canPayUnderSelfTrash } from './underAnySigniCost';
 import { collectGrantedLrigEffects } from './lrigActivateGate';
@@ -70,6 +72,9 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     : 0;
   const result: CutinCandidate[] = [];
 
+  // 🔴2026-12-04＝アーツの使用封じ（「アーツを使用できない」・1ターンに1回・色限定）とカード名の使用封じ。
+  //   旧＝カットイン窓のアーツだけ `checkArtsUse` を通らず、封じられていても使えた（通常の使用と同じ判定を見る）。
+  const artsBlockedSelf = calcContinuousBlockedActions(p.my, p.op, p.isMyTurn, p.effectsMap, p.cardMap, p.effectivePowers).forSelf;
   // 1. lrig_deck: CSV Timing列に「スペルカットイン」を含むカード
   if (!spellUncounterable) p.my.lrig_deck
     .filter((id, i, arr) => arr.indexOf(id) === i)
@@ -77,6 +82,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
       const cardNum = getCardNum(instanceId);
       const card = p.cardMap.get(cardNum);
       if (!card || !card.Timing.includes('スペルカットイン')) return;
+      if (isArtsUseBlockedFor(p.my, artsBlockedSelf, card) || cardNameUseBlocked(p.my, card.CardName, card.Type)) return;
       if (!meetsRestriction(card.Restriction, p.lrigClass,
         hasIgnoreLrigRestriction(p.my, p.effectsMap, 'arts', card))) return;
       const effs = p.effectsMap.get(instanceId) ?? p.effectsMap.get(cardNum) ?? [];
@@ -194,5 +200,17 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     if (card) result.push({ kind: 'resona', card, instanceId: resona.cardNum, source: 'lrig_deck', resona });
   }
 
-  return result;
+  // 🔴2026-12-04＝**効果に打ち消しが無いカットインは、スペルを打ち消さない**。
+  //   旧＝`countersSpell` を書かない候補は `performCutinUse` が「打ち消す」と読む（`?? true`）ので、
+  //   《大盤振舞》（`WX17-021`・パワーを合わせて＋20000）のような**打ち消しを持たないアーツ**をスペルカットインで使うと、
+  //   相手のスペルが黙って打ち消されていた（スペルカットインのアーツ 41枚）。
+  //   ⚠打ち消さないカットインは `pending_spell` を残す＝応答側が後でパスするとスペルが解決される（レゾナのカットインと同じ形）。
+  //   ⚠選択肢の1つだけが打ち消しのもの（`WX11-017` ほか6枚）は従来どおり「打ち消す」扱い（どの肢を選ぶかは使った後に決まる）。
+  return result.map(c => c.kind === 'effect' && c.countersSpell === undefined && !actionCountersSpell(c.effect.action)
+    ? { ...c, countersSpell: false } : c);
+}
+
+/** 効果のどこかに `COUNTER_SPELL`（「スペル１つを対象とし、それの効果を打ち消す」）があるか。 */
+export function actionCountersSpell(action: CardEffect['action'] | undefined): boolean {
+  return !!action && JSON.stringify(action).includes('"COUNTER_SPELL"');
 }

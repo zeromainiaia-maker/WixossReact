@@ -4427,7 +4427,8 @@ function resolveDynamicFilter(
     const lrigColor = lrigTop ? splitCardColors(cardMap.get(getCardNum(lrigTop))?.Color) : undefined;
     if (result.colorMatchesLrig) {
       const { colorMatchesLrig: _, ...rest } = result;
-      result = lrigColor ? { ...rest, color: lrigColor } : rest;
+      // 🔴2026-12-04（`R-66`）＝ルリグが無色なら共通する色は無い＝誰も当たらない（旧＝「無」を色に数えて無色のカードが当たった）。⚠ルリグ不在は従来どおり制限なし（実戦では起きない）。
+      result = lrigColor ? { ...rest, color: lrigColor } : lrigTop ? { ...rest, color: '__none__' } : rest;
     } else {
       // colorNotMatchesLrig
       const { colorNotMatchesLrig: _, ...rest } = result;
@@ -4440,12 +4441,12 @@ function resolveDynamicFilter(
     const center = ownerSt.field.lrig.at(-1);
     const assists = [...(ownerSt.field.assist_lrig_l ?? []), ...(ownerSt.field.assist_lrig_r ?? [])];
     const srcLrigs = result.colorMatchesAnyLrig ? [...(center ? [center] : []), ...assists] : assists;
-    const colors = [...new Set(srcLrigs.flatMap(n => (cardMap.get(getCardNum(n))?.Color ?? '').split(/[/／、]/).map(s => s.trim()).filter(Boolean)))];
+    // 🔴2026-12-04＝1色ずつに割り、無色を除く（旧＝「赤緑」の連結を1要素のまま渡し、「無」も色に数えていた）。
+    const colors = [...new Set(srcLrigs.flatMap(n => splitCardColors(cardMap.get(getCardNum(n))?.Color) ?? []))];
     const { colorMatchesAnyLrig: _a, colorMatchesNonCenterLrig: _n, ...rest } = result;
     // アシスト限定で参照先が無いときは候補ゼロ（到達不能色）＝原文どおりに絞れないなら過剰実行しない側へ。
     // 場のルリグ全体なら（センター不在は起きない前提で）制限なしへフォールバック。
-    result = colors.length > 0 ? { ...rest, color: colors }
-      : result.colorMatchesNonCenterLrig ? { ...rest, color: '__none__' } : rest;
+    result = colors.length > 0 ? { ...rest, color: colors } : { ...rest, color: '__none__' };
   }
   if (result.colorNotMatchesOppLrig) {
     const { colorNotMatchesOppLrig: _, ...rest } = result;
@@ -4459,7 +4460,7 @@ function resolveDynamicFilter(
   if (result.colorMatchesLastProcessed) {
     const { colorMatchesLastProcessed: _cm, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const cols = ref ? (cardMap.get(getCardNum(ref))?.Color?.match(/[白赤青緑黒無]/g) ?? []) : [];
+    const cols = ref ? (cardMap.get(getCardNum(ref))?.Color?.match(/[白赤青緑黒]/g) ?? []) : [];
     result = cols.length ? { ...rest, color: cols } : { ...rest, color: ['__NONE__'] };
   }
   // 🆕colorMatchesTriggerSource:「**その**シグニと共通する色を持つ」＝**トリガー元**との色比較（2026-08-30）。
@@ -4469,7 +4470,7 @@ function resolveDynamicFilter(
     const { colorMatchesTriggerSource: _ct, ...restCT } = result;
     const trigColor = triggeringCardNum ? (cardMap.get(getCardNum(triggeringCardNum))?.Color ?? '') : '';
     result = trigColor
-      ? { ...restCT, color: trigColor.split(/[/／、,]/).map(x => x.trim()).filter(Boolean) }
+      ? { ...restCT, color: splitCardColors(trigColor) ?? '__none__' }
       : { ...restCT, color: '__none__' };
   }
 
@@ -4518,7 +4519,7 @@ function resolveDynamicFilter(
       const level = card ? parseInt(card.Level ?? '', 10) : NaN;
       result = !isNaN(level) ? { ...rest, level } : noMatch(rest);
     } else {
-      const cols = card?.Color?.match(/[白赤青緑黒無]/g) ?? [];
+      const cols = card?.Color?.match(/[白赤青緑黒]/g) ?? [];
       result = cols.length ? { ...rest, color: cols } : noMatch(rest);
     }
   }
@@ -4919,7 +4920,12 @@ function zoneTargetCandidates(src: EffectTarget, tgtOwner: Owner, ctx: ExecCtx):
     // 🆕§5.3 `O-485`（2026-09-16）＝「場以外のあなたの領域にあるカードは対戦相手の効果によって移動しない」。
     //   ⚠**候補0で表す**（`movableTrashCandidates` と同じ規約＝盤面を巻き戻さない）。
     if (oppZoneMoveBlocked('lrig_trash', tgtOwner, ctx)) return [];
-    return (state.lrig_trash ?? []).filter(n => matchesFilter(ctx.cardMap.get(n), resolvedFilter));
+    // 🔴2026-12-04（`O-578`・ユーザー裁定＝読みA）＝**使用中のアーツは解決が終わるまでルリグトラッシュに無い**。
+    //   実機の `performArts` は効果を積む前にアーツをルリグトラッシュへ置くので、外さないと《ステアード・サルベージ》（`PR-380`）が
+    //   「ルリグトラッシュから…アーツ…をルリグデッキに加える」で**自分自身を戻せた**（リコレクトの数え方＝`RECOLLECT_GATE` と同じ扱い）。
+    const inUseArts = tgtOwner === 'self' && ctx.sourceCardNum && !resolvedFilter?.thisCardOnly
+      && ctx.cardMap.get(getCardNum(ctx.sourceCardNum))?.Type === 'アーツ' ? ctx.sourceCardNum : undefined;
+    return (state.lrig_trash ?? []).filter(n => n !== inUseArts && matchesFilter(ctx.cardMap.get(n), resolvedFilter));
   }
   return [];
 }
@@ -8333,7 +8339,7 @@ function execPreventRefresh(_a: PreventRefreshAction, ctx: ExecCtx): ExecResult 
 function execLookAndReorder(a: LookAndReorderAction, ctx: ExecCtx): ExecResult {
   // 🆕§5.3 `O-246`＝「デッキの上から**特定の値の枚数**を公開する」枝だけ +1 を問う。
   //   ⚠`private:true`（＝自分だけ見る「見る」）と `ALL` は原文の「公開する」ではないので対象外。
-  if (a.source.location === 'deck' && a.source.owner === 'self' && a.count !== 'ALL' && a.private === false) {
+  if (a.source.location === 'deck' && a.source.owner === 'self' && a.count !== 'ALL' && a.private === false && !a.onlyRevealed) {
     const askLAR = maybeAskRevealPlusOne(ctx, 'self', (a as { _revealPlus?: boolean })._revealPlus,
       plus => ({ ...a, _revealPlus: plus } as unknown as EffectAction));
     if (askLAR) return askLAR;
@@ -8378,8 +8384,16 @@ function execLookAndReorder(a: LookAndReorderAction, ctx: ExecCtx): ExecResult {
   else return done(addLog(ctx, `LOOK_AND_REORDER未対応source: ${String(a.source.location)}`));
   // `'ALL'`＝そのゾーンの全部（「あなたのすべてのライフクロスを見て」＝§6.4 O-4）。
   // 🆕§5.3 `O-246`＝上で「1枚多く公開する」を選んでいれば +1（`_revealPlus`）。
-  const count = a.count === 'ALL' ? sourceCards.length
+  let count = a.count === 'ALL' ? sourceCards.length
     : resolveNum(a.count) + ((a as { _revealPlus?: boolean })._revealPlus ? 1 : 0);
+  // 🆕2026-12-04＝「公開したカードを〜」＝直前に公開した札のうち、いまデッキの上に残っているものだけ（`WX05-012-E1`）。
+  if (a.onlyRevealed && a.source.location === 'deck') {
+    const revealedSet = new Set(state.last_revealed_deck_cards ?? []);
+    let k = 0;
+    while (k < sourceCards.length && k < count && revealedSet.has(sourceCards[k])) k++;
+    count = k;
+    if (count === 0) return done(addLog(ctx, 'デッキに残っている公開したカードがない'));
+  }
   // 「N枚まで見る」は情報を得る前に見る枚数を0..Nから決める。既定（フィールド省略）は
   // 従来どおりN枚固定のままにし、upToCount:trueだけを選択経路へ送る。
   if (a.upToCount && a.count !== 'ALL') {
@@ -10370,12 +10384,20 @@ function execNegateAttack(a: import('../types/effects').NegateAttackAction, ctx:
 }
 
 function execAwakenSigni(a: import('../types/effects').AwakenSigniAction, ctx: ExecCtx): ExecResult {
-  const targets = a.targetsLastProcessed ? (ctx.lastProcessedCards ?? []) : (ctx.sourceCardNum ? [ctx.sourceCardNum] : []);
+  const targets = a.targetsStored ? (ctx.storedTargetCards ?? [])
+    : a.targetsLastProcessed ? (ctx.lastProcessedCards ?? []) : (ctx.sourceCardNum ? [ctx.sourceCardNum] : []);
   const fieldTargets = targets.filter(n => fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === n));
   if (fieldTargets.length === 0) return done(ctx);
   const awakened = [...(ctx.ownerState.awakened_signi ?? [])];
-  for (const n of fieldTargets) if (!awakened.includes(n)) awakened.push(n);
-  const newOwner = { ...ctx.ownerState, awakened_signi: awakened };
+  // 「ターン終了時まで」は**この効果で新しく覚醒した札だけ**を外す（もとから覚醒していた札は場を離れるまで覚醒のまま）。
+  const temporary = [...(ctx.ownerState.awakened_until_turn_end ?? [])];
+  for (const n of fieldTargets) {
+    if (awakened.includes(n)) continue;
+    awakened.push(n);
+    if (a.untilEndOfTurn) temporary.push(n);
+  }
+  const newOwner = { ...ctx.ownerState, awakened_signi: awakened,
+    ...(a.untilEndOfTurn ? { awakened_until_turn_end: temporary } : {}) };
   return done(addLog({ ...ctx, ownerState: newOwner }, `${fieldTargets.join('・')}が覚醒状態になった`));
 }
 

@@ -10,6 +10,7 @@
  */
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
+import { effectProtectionMaterials } from '../src/screens/battle/controller/effectProtectionCtx';
 import { performKeyActivated } from '../src/screens/battle/controller/performKeyActivated';
 import { canActivateKeyEffect, listActivatableKeyEffects } from '../src/screens/battle/keyActivateGate';
 import { pickCpuKeyActivated } from '../src/screens/battle/cpuKeyActivate';
@@ -32038,6 +32039,181 @@ test('参照属性バッチ2: AWAKEN_SIGNI targetsLastProcessed は一致対象�
     { ...ctx, lastProcessedCards: ['NOT_ON_FIELD'] });
   eq((no.ownerState.awakened_signi ?? []).length, 0, '名前不一致相当の空対象では覚醒しない');
 });
+
+test('2026-12-04: WX25-P2-018 ①は選択肢で止まって再開しても覚醒し、「ターン終了時まで」で外れる', () => {
+  const eff = effectsMap.get('WX25-P2-018')!.find(e => e.effectId === 'WX25-P2-018-E1')!;
+  const denki = findCard(c => isSigni(c) && /電機/.test(c.CardClass ?? ''));
+  const base = mkCtx({ signi: [denki, null, null] }, {}, 'WX25-P2-018');
+  // 実機（`effectInteraction.ts`）と同じ再開の仕方＝`lastProcessedCards` は渡さず `storedTargetCards` だけを渡す。
+  let r = executeEffect(eff, base);
+  for (let i = 0; i < 6 && !r.done; i++) {
+    const p = (r as { pending: Record<string, unknown> & { type: string } }).pending;
+    const c = { ...base, ownerState: r.ownerState, otherState: r.otherState, logs: [], storedTargetCards: r.storedTargetCards ?? base.storedTargetCards } as ExecCtx;
+    if (p.type === 'SELECT_TARGET') r = resumeSelectTarget([(p.candidates as string[])[0]], p as never, c);
+    else if (p.type === 'CHOOSE') r = resumeChoose('awaken', p as never, c);
+    else break;
+  }
+  const shape = JSON.stringify(eff.action);
+  ok(shape.includes('"type":"AWAKEN_SIGNI","targetsStored":true,"untilEndOfTurn":true'), '🔴live の①は宣言した対象を読み、ターン終了時までの覚醒');
+  ok((r.ownerState.awakened_signi ?? []).includes(denki), '🔴①を選ぶと宣言した＜電機＞が覚醒する（旧は再開で対象を見失い何も起きなかった）');
+  // ターン終了＝この効果の覚醒だけ外れる。もとから覚醒していた札は残る。
+  const keep = findCard(c => isSigni(c) && c.CardNum !== denki);
+  const st = { ...r.ownerState, awakened_signi: [...(r.ownerState.awakened_signi ?? []), keep] } as PlayerState;
+  const after = clearTurnEndScopedState(st);
+  ok(!(after.awakened_signi ?? []).includes(denki), '🔴「ターン終了時まで」の覚醒はターン終了時に外れる');
+  ok((after.awakened_signi ?? []).includes(keep), 'ふつうの覚醒（場を離れるまで）はターン終了で外れない');
+  eq(after.awakened_until_turn_end, undefined, '一時覚醒の台帳は空になる');
+});
+
+test('2026-12-04: 使用中のアーツはルリグトラッシュから自分を選べない・支払ったエナの色で選ぶ（PR-380・O-578）', () => withSavedCursor(() => {
+  // 🔴`O-578`（ユーザー裁定＝読みA）＝使用中のアーツは解決が終わるまでルリグトラッシュに無い。
+  //   旧＝実機は使用時に先にルリグトラッシュへ置くので、《ステアード・サルベージ》が自分自身をルリグデッキへ戻せた。
+  const cm = cardMap as Map<string, CardData>;
+  const arts = (color: string) => [...cm.values()].find(c => c.Type === 'アーツ' && c.Color === color && c.CardNum !== 'PR-380')!.CardNum;
+  const W = arts('白'), R = arts('赤');
+  const whiteEna = findCard(c => isSigni(c) && c.Color === '白');
+  const action = effectsMap.get('PR-380')!.find(e => e.effectId === 'PR-380-E1')!.action as SequenceAction;
+  const base = mkCtx({}, {}, 'PR-380');
+  const ctx = { ...base, ownerState: { ...base.ownerState, lrig_trash: ['PR-380', W, R], last_cost_trashed_cards: [whiteEna] } } as ExecCtx;
+  const r = executeAction(action.steps[0], ctx);
+  ok(!r.done && r.pending.type === 'SELECT_TARGET', 'アーツの候補選択が立つ');
+  if (r.done || r.pending.type !== 'SELECT_TARGET') return;
+  ok(!r.pending.candidates.includes('PR-380'), '🔴使用中の自分自身が候補に出た');
+  ok(r.pending.candidates.includes(W), '支払った白と共通する白のアーツは候補');
+  ok(!r.pending.candidates.includes(R), '支払っていない色（赤）のアーツは候補にしない');
+  // 🔴アーツの使用は支払ったエナを `last_cost_trashed_cards` に書く（旧＝アーツ経路だけ書かず、前の別の支払いの色で選んでいた）。
+  const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performArts.ts'), 'utf-8');
+  ok(/last_cost_trashed_cards: \[\.\.\.paidNums\]/.test(src), '🔴アーツの使用が支払ったエナを記録していない');
+}));
+
+test('2026-12-04: めくれたスペルを使うとき、原文を読み直さず live の効果を使う（WX04-015 ほか9か所）', () => withSavedCursor(() => {
+  // 🔴旧＝`INTERNAL_USE_OPP_SPELL_FREE` などが `parseCardEffects(card)` で原文を実行時に読み直していた＝
+  //   live JSON の手修正（MANUAL）が届かない（スペル437枚中121枚で食い違う）。
+  const SPELL = findCard(c => c.Type === 'スペル');
+  const live: CardEffect = { effectId: `${SPELL}-E1`, effectType: 'ACTIVATED', timing: ['MAIN'],
+    action: { type: 'DRAW', owner: 'self', count: 3 } as EffectAction, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL' } as CardEffect;
+  const base = mkCtx({ deck: fill(10) }, {}, 'WX04-015');
+  const ctx = { ...base, effectsMap: new Map([[SPELL, [live]]]) } as ExecCtx;
+  const before = ctx.ownerState.hand.length;
+  const r = executeAction({ type: 'STUB', id: 'INTERNAL_USE_OPP_SPELL_FREE', value: SPELL } as EffectAction, ctx);
+  ok(r.done, '解決が終わる');
+  if (!r.done) return;
+  ok(r.ownerState.hand.length === before + 3, `🔴live の効果（3枚引く）でなく読み直した効果が動いた（手札 ${before}→${r.ownerState.hand.length}）`);
+  // 同じ書き方が engine に戻っていないこと（`liveEffectsOf` を通す）。
+  for (const f of ['execStubPart1.ts', 'execStubPart2.ts', 'execStubPart3.ts']) {
+    const src = fs.readFileSync(join(root, 'src/engine', f), 'utf-8');
+    const bare = src.split('\n').filter(l => /=\s*parseCardEffects\(/.test(l) && !/effects\b.*\?/.test(l));
+    ok(bare.length === 0, `🔴${f} が原文を読み直している: ${bare.map(l => l.trim()).join(' | ')}`);
+  }
+}));
+
+test('2026-12-04: 公開した5枚の途中で1枚引いても、デッキの下へ送るのは公開した札だけ（WX05-012）', () => withSavedCursor(() => {
+  // 🔴旧＝並べ替えが `count:5` 固定＝引いた後のデッキの上5枚＝**公開していない6枚目**までデッキの下へ送っていた。
+  const seq = effectsMap.get('WX05-012')!.find(e => e.effectId === 'WX05-012-E1')!.action as SequenceAction;
+  const reorder = seq.steps.at(-1) as EffectAction;
+  ok((reorder as { onlyRevealed?: boolean }).onlyRevealed === true, '🔴live の並べ替えが公開札だけに絞っていない');
+  const deck = fill(10);
+  const revealed = deck.slice(0, 5);
+  const ctx0 = mkCtx({}, {}, 'WX05-012');
+  const base = { ...ctx0, ownerState: { ...ctx0.ownerState, deck: deck.slice(1), last_revealed_deck_cards: revealed } } as ExecCtx;  // 1枚目を引いた後
+  const r = executeAction(reorder, base);
+  const shown = r.done ? [] : ((r.pending as { cards?: string[] }).cards ?? []);
+  ok(!r.done, '並べ替えの選択が立つ');
+  ok(shown.length === 4 && !shown.includes(deck[5]), `🔴公開していない札まで並べ替えに入った: ${shown.length}枚`);
+}));
+
+test('2026-12-04: 打ち消しを持たないアーツをスペルカットインで使っても、相手のスペルは打ち消さない（WX17-021）', () => withSavedCursor(() => {
+  // 🔴旧＝カットイン候補に `countersSpell` を書かないと `performCutinUse` が「打ち消す」と読み（`?? true`）、
+  //   《大盤振舞》（パワーを合わせて＋20000）を使うと相手のスペルが黙って打ち消された（スペルカットインのアーツ 41枚）。
+  const cm = cardMap as Map<string, CardData>;
+  const SPELL = findCard(c => c.Type === 'スペル');
+  const cands = (arts: string) => {
+    const me = { ...mkState({}), lrig_deck: [arts], energy: fill(10) } as PlayerState;
+    const them = mkState({});
+    return collectCutinCandidates({
+      my: me, op: them, responderId: 'ME',
+      pendingSpell: { card_num: SPELL, caster_id: 'THEM', kind: 'spell' } as never,
+      hostState: them, guestState: me, hostId: 'THEM',
+      turnPhase: 'MAIN', isMyTurn: false, cardMap: cm, effectsMap, lrigClass: 'ピルルク',
+    } as never).filter(c => c.kind === 'effect' && c.instanceId === arts);
+  };
+  const boost = cands('WX17-021');
+  eq(boost.length, 1, '前提崩れ＝《大盤振舞》がカットイン候補に出ない');
+  eq(boost[0]?.kind === 'effect' ? boost[0].countersSpell : undefined, false, '🔴打ち消しを持たないアーツが「打ち消す」扱い');
+  const counter = cands('WX01-018');
+  eq(counter.length, 1, '前提崩れ＝《アンチ・スペル》がカットイン候補に出ない');
+  ok(counter[0]?.kind === 'effect' && (counter[0].countersSpell ?? true), '打ち消すアーツは従来どおり打ち消す');
+  // 打ち消さないときはスペルを場（`pending_spell`）に残す＝応答側のパスで解決される（レゾナのカットインと同じ形）。
+  const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performCutinUse.ts'), 'utf-8');
+  ok(/clearPendingSpell: shouldCounterSpell/.test(src), '🔴打ち消さないのにスペルを消している（どこにも置かれず消える）');
+}));
+
+test('2026-12-04: 無色は「共通する色」にならない・多色は1色ずつ比べる（WX06-015・R-66）', () => withSavedCursor(() => {
+  // 🔴公式FAQ（WX06-015）＝無色のルリグ（《虚無の閻魔　ウリス》）のとき、トラッシュの無色のスペルは回収できない。
+  //   旧＝ルリグの色に「無」を数えて無色のスペルが当たった。
+  const cm = cardMap as Map<string, CardData>;
+  const colorlessLrig = findCard(c => c.Type === 'ルリグ' && c.Color === '無');
+  const whiteLrig = findCard(c => c.Type === 'ルリグ' && c.Color === '白');
+  const spell = (color: string) => [...cm.values()].find(c => c.Type === 'スペル' && c.Color === color)!.CardNum;
+  const NS = spell('無'), WS = spell('白');
+  const action = effectsMap.get('WX06-015')!.find(e => e.effectId === 'WX06-015-E1')!.action as EffectAction;
+  const cands = (lrig: string[]) => {
+    const c0 = mkCtx({}, {}, 'WX06-015');
+    const ctx = { ...c0, ownerState: { ...c0.ownerState, trash: [NS, WS], field: { ...c0.ownerState.field, lrig } } } as ExecCtx;
+    const r = executeAction(action, ctx);
+    return r.done ? [] : ((r.pending as { candidates?: string[] }).candidates ?? []);
+  };
+  ok(!cands([colorlessLrig]).includes(NS), '🔴無色のルリグで無色のスペルを回収できた');
+  ok(cands([whiteLrig]).includes(WS) && !cands([whiteLrig]).includes(NS), '白のルリグなら白のスペルだけ');
+
+  // 多色（CSV は「赤緑」のように連結）は1色ずつ比べる＝「赤緑」と「赤」は共通する色を持つ。
+  const rg = findCard(c => isSigni(c) && c.Color === '赤緑');
+  const r1 = findCard(c => isSigni(c) && c.Color === '赤');
+  ok(satisfiesSelectionConstraint([rg, r1], { sharedColor: 'all' } as never, cm), '🔴「赤緑」と「赤」が共通する色を持たない扱い');
+}));
+
+test('2026-12-04: 「アーツの効果を受けない」シグニ・ルリグはアーツでバニッシュも能力付与もされない（公式FAQ WX06-002/003）', () => withSavedCursor(() => {
+  const sig = findCard(c => isSigni(c) && c.Level === '1');
+  const lrig = findCard(c => c.Type === 'ルリグ' && c.Color === '白');
+  // 守る側＝ノー・ゲイン（WX04-064-E1）を解決した状態。
+  const c0 = mkCtx({ signi: [sig, null, null], lrig: [lrig] }, {}, 'WX04-064');
+  const ng = effectsMap.get('WX04-064')!.find(e => e.effectId === 'WX04-064-E1')!.action as EffectAction;
+  const guarded = finish(executeAction(ng, c0), c0).ownerState;
+  const mat = (arts: string) => effectProtectionMaterials({
+    ownerState: c0.otherState, otherState: guarded, isOwnerTurn: false, cardMap: cardMap as Map<string, CardData>,
+    effectsMap, turnPhase: 'MAIN', sourceCardNum: arts, effectType: 'ACTIVATED',
+  });
+  ok(mat('WX06-003').otherBanishProtectedNumsM.has(sig), '🔴アーツ（火福糾縄）でバニッシュできてしまう');
+  const g = mat('WX06-002');
+  ok([...g.otherAbilityGainProtectedNums, ...g.otherEffectImmuneNums].includes(sig), '🔴アーツ（ピンチ・ディフェンス）でシグニに能力を付与できてしまう');
+}));
+
+test('2026-12-04: カットイン窓のアーツも通常の使用と同じ封じを受け、同じ記録を書く', () => withSavedCursor(() => {
+  // 🔴旧＝カットイン窓のアーツだけ `checkArtsUse` を通らず、「アーツを使用できない」「1ターンに1回」でも使えた。
+  //   使った後も `USE_ARTS`・支払ったエナ・相手ターン軽減の失効を書いていなかった。
+  const cm = cardMap as Map<string, CardData>;
+  const SPELL = findCard(c => c.Type === 'スペル');
+  const cands = (patch: Partial<PlayerState>) => {
+    const me = { ...mkState({}), lrig_deck: ['WX01-018'], energy: fill(10), ...patch } as PlayerState;
+    const them = mkState({});
+    return collectCutinCandidates({
+      my: me, op: them, responderId: 'ME',
+      pendingSpell: { card_num: SPELL, caster_id: 'THEM', kind: 'spell' } as never,
+      hostState: them, guestState: me, hostId: 'THEM',
+      turnPhase: 'MAIN', isMyTurn: false, cardMap: cm, effectsMap, lrigClass: 'ピルルク',
+    } as never).filter(c => c.kind === 'effect' && c.instanceId === 'WX01-018');
+  };
+  eq(cands({}).length, 1, '前提崩れ＝《アンチ・スペル》がカットイン候補に出ない');
+  eq(cands({ blocked_actions: ['USE_ARTS'] }).length, 0, '🔴「アーツを使用できない」のにカットインで使える');
+  eq(cands({ blocked_actions: ['ARTS_LIMIT_1'], actions_done: ['USE_ARTS'] }).length, 0, '🔴「1ターンに1回」を使った後もカットインで使える');
+  const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performCutinUse.ts'), 'utf-8');
+  ok(/actions_done: \[\.\.\.\(p\.actor\.actions_done \?\? \[\]\), 'USE_ARTS'\]/.test(src), '🔴カットインのアーツが USE_ARTS を記録しない');
+  ok(/last_cost_trashed_cards: \[\.\.\.paidNums\],/.test(src), '🔴カットインのアーツが支払ったエナを記録しない');
+  ok(/cutinOppTurnArtsReductionLost\(/.test(src), '🔴相手ターンのアーツ軽減を失効させていない');
+  // 🔴その場解決にも保護（「アーツの効果を受けない」・バニッシュ耐性 等）の材料を入れる（公式FAQ WX06-002〜006）。
+  ok(/effectProtectionCtxFields\(effectProtectionMaterials\(/.test(src), '🔴カットインのその場解決に効果の保護が入っていない');
+}));
+
 
 test('参照属性バッチ2: レゾナ条件のthen/elseは同じlastProcessed対象へ適用', () => {
   const resona = [...cardMap.entries()].find(([, c]) => c.Type === 'レゾナ')?.[0];
@@ -78088,6 +78264,20 @@ test('§5.3 O-286: WX21-Re18-E1 は追加コストで払った色の枝だけを
     '🔴1枚では確定できない');
   eq(satisfiesSelectionConstraint([white, red], { minCount: 2 }, cardMap as Map<string, CardData>), true,
     '2枚なら確定できる');
+  // 🔴(d) 途中判定は下限を見ない（2026-12-04）＝旧 `canAddToSelection` は1枚目を「まだ2枚に届かない」で弾き、
+  //   何枚選んでも選択が空＝コストも5分岐も起きない無言 no-op だった（UI でも1枚目がクリックできない）。
+  eq(canAddToSelection([], white, { minCount: 2 }, cardMap as Map<string, CardData>), true,
+    '🔴下限2枚でも1枚目は選択に足せる');
+  // 🔴(e) live の形を丸ごと解決する（部品だけの検査では (d) を見逃した）。
+  const blue = findCard(c => c.Color === '青' && isSigni(c));
+  const opp = findCard(c => isSigni(c) && parseInt(c.Power, 10) <= 8000);
+  const live = mkCtx({ signi: [] }, { signi: [opp, null, null] });
+  live.ownerState = { ...live.ownerState, energy: [white, blue] };
+  const before = live.otherState.hand.length;
+  const res = run(eff.action, live);
+  eq(res.ownerState.energy.length, 0, '🔴選んだエナ2枚がトラッシュへ行く');
+  eq(res.otherState.field.signi[0], null, '🔴白を払った＝相手のシグニが手札に戻る');
+  eq(res.otherState.hand.length, before + 1, '白の分岐の行き先は相手の手札');
 }));
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -79193,7 +79383,7 @@ for (const [cardNum, effectId, must, mustNot] of [
   ['WXDi-P10-040', 'WXDi-P10-040-E2', ['"type":"TAKE_FROM_UNDER_SIGNI"', '"cardType":"スペル"', '"targetsStored":true'], ['"type":"TRASH","target":{"type":"SIGNI"']],
   ['WX24-P3-058', 'WX24-P3-058-E1', ['"type":"GRANT_EFFECT"', '"effectType":"CONTINUOUS"', '"frontOfSelf":true'], ['"type":"POWER_SET","target":{"type":"SIGNI","owner":"self"']],
   ['WX24-P3-085', 'WX24-P3-085-E1', ['"type":"LAST_PROCESSED_HAS_BURST","negate":true', '"id":"SET_CANCEL_ATTACK_FLAG"'], []],
-  ['WX25-P2-018', 'WX25-P2-018-E1', ['"id":"SELECT_TARGET_ONLY"', '"story":"電機"', '"targetsLastProcessed":true', '"targetsStored":true'], []],
+  // ⚠`WX25-P2-018-E1` は 2026-12-04 に manual へ移した（parser の形のままだと①が実機で空振り）＝形と挙動は「2026-12-04: WX25-P2-018」のテストが見る。
   ['WX24-P4-025', 'WX24-P4-025-E3', ['"hasLifeBurst":false'], []],
   ['WX25-P2-076', 'WX25-P2-076-E1', ['"type":"THIS_CARD_IS_AWAKENED"', '"owner":"opponent","operator":"gte","value":3'], []],
   ['WX24-P4-034', 'WX24-P4-034-E1', ['"requiredDistinctColors":["黒",["白","赤","青","緑"]]', '"verbJa":"手札に加えた"'], []],

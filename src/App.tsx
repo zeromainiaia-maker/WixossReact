@@ -295,7 +295,7 @@ export default function App() {
   return (
     <>
       {viewMode === 'LOGIN' && <LoginScreen />}
-      {viewMode === 'START' && user && <StartScreen user={user} setViewMode={setViewMode} onCpuBattle={() => setViewMode('MATCHMAKING')} cards={cards} />}
+      {viewMode === 'START' && user && <StartScreen user={user} setViewMode={setViewMode} onCpuBattle={() => setViewMode('MATCHMAKING')} cards={cards} variantCards={variantCards} />}
       {viewMode === 'DECK_LIST' && user && (
         <DeckListScreen
           decks={decks}
