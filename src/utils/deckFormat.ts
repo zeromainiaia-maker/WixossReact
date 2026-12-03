@@ -60,6 +60,8 @@ export function isKeyCardNum(cardNum: string): boolean {
   const n = cardNum.toUpperCase();
   if (isWdaNum(n)) return WDA_KEY_NUMS.has(n);
   if (/^(WXK|WDK|SPK)\d/.test(n)) return true;
+  // 🔴2026-12-04（ユーザー指摘）＝`WDK-F01-02` の形（100枚・公式は全部キーのアイコン）を取りこぼしてレガシーに数えていた。
+  if (/^WDK-F\d/.test(n)) return true;
   if (/^PR-K\d/.test(n)) return true;
   // ⚠`WX22-0060` のような別番号を拾わない（直後が数字でない）。
   return /^WX22-006(?!\d)/.test(n);
