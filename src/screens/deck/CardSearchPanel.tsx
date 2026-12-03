@@ -135,8 +135,8 @@ export function CardSearchPanel({
   // 🆕2026-12-02（ユーザー要望）＝クラスを「ルリグタイプ」（ルリグ・アシストルリグ）と「種族」（シグニ・レゾナ・クラフト）に分けて別々に絞る。
   const [filterLrigType, setFilterLrigType] = useState('');
   const [filterClass, setFilterClass] = useState('');
-  // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ）で絞る。判定はデッキの適合チェックと同じ `cardAllowedInFormat`（再録も見る）。
-  const [filterFormat, setFilterFormat] = useState<'' | 'legacy' | 'diva'>('');
+  // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ／キー）で絞る。判定はデッキの適合チェックと同じ `cardAllowedInFormat`（再録も見る）。
+  const [filterFormat, setFilterFormat] = useState<'' | 'legacy' | 'diva' | 'key'>('');
   // 🆕2026-11-30＝★／♡で絞る（選んだマークのどれかが付いているカード）。
   const [filterFavs, setFilterFavs] = useState<ReadonlySet<FavoriteMark>>(new Set());
 
@@ -307,10 +307,11 @@ export function CardSearchPanel({
             {classOptions.categories.map(cl => <option key={cl} value={cl}>{cl}</option>)}
           </optgroup>
         </select>
-        <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | 'legacy' | 'diva')} style={selectStyle}>
+        <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | 'legacy' | 'diva' | 'key')} style={selectStyle}>
           <option value="">フォーマット：すべて</option>
           <option value="legacy">{DECK_FORMAT_JA.legacy}</option>
           <option value="diva">{DECK_FORMAT_JA.diva}</option>
+          <option value="key">{DECK_FORMAT_JA.key}</option>
         </select>
         {FAVORITE_MARKS.map(m => (
           <button key={m} data-testid={`search-fav-${m}`} aria-pressed={filterFavs.has(m)} onClick={() => toggleFavFilter(m)}

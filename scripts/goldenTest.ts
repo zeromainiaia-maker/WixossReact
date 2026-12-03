@@ -233,7 +233,7 @@ import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReas
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
 import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
-import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, outOfFormatCardNums } from '../src/utils/deckFormat';
+import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
@@ -82648,7 +82648,8 @@ test('§5.1 V-204 deckAddBlockReason：構築制限の判定は1本（アーツ�
   eq(deckAddBlockReason(card(a3), { mainDeck: [], lrigDeck: ['WXK03-003A', a1, a2] }, m, new Map()), null,
     '3枚目までは入る（>= ではなく > で判定していないか）');
   // ④ 上限を課す札を**後から**入れる向き＝既にアーツが4枚あれば入らない。
-  eq(deckAddBlockReason(card('WXK03-003A'), { mainDeck: [], lrigDeck: [a1, a2, a3, a4] }, m, new Map()), 'LRIG_ARTS_OVER_CAP',
+  // ⚠2026-12-04＝キーの札（WXK）はレガシーで使えなくなった＝フォーマット外で先に止まらないようオールスターで見る。
+  eq(deckAddBlockReason(card('WXK03-003A'), { format: 'allstar', mainDeck: [], lrigDeck: [a1, a2, a3, a4] }, m, new Map()), 'LRIG_ARTS_OVER_CAP',
     '🔴アーツ4枚のデッキに上限札を後入れできてしまう');
   // ⑤ 同名1枚まで（ルリグデッキ）／⑥ メインは同名4枚まで＝旧 canAdd が見ていた軸も同じ1本が見る。
   eq(deckAddBlockReason(card(a1), { mainDeck: [], lrigDeck: [a1] }, m, new Map()), 'COPY_MAX', 'ルリグデッキは同名1枚まで');
@@ -92161,14 +92162,16 @@ test('デッキフォーマット: 再録を含めた全印刷で判定し、フ
     for (const r of rows) if (r.CardNum) sheet.push(r);
   }
   eq(sheet.length, 6723, '🔴シートのカード枚数が変わった（以下の錨を測り直す）'); // →6723（2026-12-02 ディソナのレベル０ルリグ9枚を絵柄違いから本体へ戻した）／→6714（2026-12-02 画質の悪い SP01・SP02 の本体6枚を実装しないカードへ）／→6720（2026-12-02 レベル０ルリグ173枚を名前違いの絵柄違いへ統合）／→6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード・ユーザー決定）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 WXDi-D03-020《サーバント　＃》を絵柄違いへ統合で-1）→6745（同日 表記ゆれの本体17枚を統合）
-  let dOnly = 0, lOnly = 0, both = 0;
+  let dOnly = 0, lOnly = 0, both = 0, keyCount = 0;
   for (const c of sheet) {
     const p = cardPoolsOf(c, vIdx);
-    if (p.diva && p.legacy) both++; else if (p.diva) dOnly++; else lOnly++;
+    if (p.diva && p.legacy) both++; else if (p.diva) dOnly++; else if (p.legacy) lOnly++;
+    if (p.key) keyCount++;
   }
-  eq(both, 76, '🔴再録で両プールに居る札の数が変わった（判定の前提が動いた＝測り直す）'); // 93→76（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体の数が減った。各本体の使えるプールは統合元の和集合）／91→93（2026-11-27 WX26-P2 の再録で+2）
+  eq(both, 74, '🔴再録で両プールに居る札の数が変わった（判定の前提が動いた＝測り直す）'); // 76→74（2026-12-04 キーを新設＝ディーバとキーにだけ居る2枚がレガシーから外れた＝較正）／93→76（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体の数が減った。各本体の使えるプールは統合元の和集合）／91→93（2026-11-27 WX26-P2 の再録で+2）
   eq(dOnly + both, 2980, 'ディーバで使えるカード数が変わった'); // →2980（2026-12-02 ディソナのレベル０ルリグ9枚を本体へ戻した）／→2971（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ。どの組も統合元のプールの和集合を保つことを確認済み）／→3047（2026-11-30 追加カード＝PR-Di023/036/037）／ →3044（2026-11-27 WX26-P2 追加で+104・再録+2）／ →2938（同日 表記ゆれ17枚を統合）／ 2847→2944（2026-10-03 WX26-P1 追加で+97）→2943（2026-10-23 サーバント統合で-1）
-  eq(lOnly + both, 3819, 'レガシーで使えるカード数が変わった'); // →3819（2026-12-02 SP01・SP02 の本体6枚を実装しないカードへ）／→3825（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ）／→3939（2026-11-30 追加カード＝SPK 37枚・PR-K の4枚・PR-477）／ →3897（2026-11-30 PR-164 を削除）／3910→3898（2026-10-23 表記ゆれの本体17枚を統合＝ディーバ-5・レガシー-12）
+  eq(keyCount, 1449, 'キーで使えるカード数が変わった'); // 2026-12-04 キー新設（キー専用 1265・レガシーにも再録 182・ディーバにも再録 26）
+  eq(lOnly + both, 2552, 'レガシーで使えるカード数が変わった'); // →2552（2026-12-04 キーを新設＝キーにしか無い 1,267枚がレガシーから外れた＝ユーザー決定）／→3819（2026-12-02 SP01・SP02 の本体6枚を実装しないカードへ）／→3825（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ）／→3939（2026-11-30 追加カード＝SPK 37枚・PR-K の4枚・PR-477）／ →3897（2026-11-30 PR-164 を削除）／3910→3898（2026-10-23 表記ゆれの本体17枚を統合＝ディーバ-5・レガシー-12）
 
   // ④ 中身からの推定＝「そのプールにしか無い札」で決める。
   const detect = (nums: string[]) => detectDeckFormat(nums, cardMap, vIdx);
@@ -92205,6 +92208,32 @@ test('デッキフォーマット: 再録を含めた全印刷で判定し、フ
 });
 
 // ── 配線のトリップワイヤ（画面は golden から実行できないので、経路が消えていないことだけ固定する）──
+test('デッキフォーマット: キー＝WXK・WDK・PR-K・SPK と WX22-006 だけ／レガシーはディーバとキー以外（2026-12-04）', () => {
+  ok(isKeyCardNum('WXK01-001') && isKeyCardNum('WDK07-001') && isKeyCardNum('PR-K019') && isKeyCardNum('SPK01-01'), '🔴キーの番号をキーに数えない');
+  ok(isKeyCardNum('WX22-006') && !isKeyCardNum('WX22-005') && !isKeyCardNum('WX22-0060'), '🔴WX22-006 だけをキーに数える');
+  ok(!isKeyCardNum('WX01-001') && !isKeyCardNum('PR-Di007') && !isKeyCardNum('SPDi43-02') && !isKeyCardNum('PR-046') && !isKeyCardNum('WXEX1-001'), 'キー以外をキーに数えた');
+  const variantRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[];
+  const vIdx = buildVariantNumIndex(variantRows);
+  const c = (n: string) => cardMap.get(n)!;
+  const keyOnly = c('WXK01-001');
+  ok(cardAllowedInFormat(keyOnly, 'key', vIdx) && !cardAllowedInFormat(keyOnly, 'legacy', vIdx) && !cardAllowedInFormat(keyOnly, 'diva', vIdx), '🔴キー専用の札がレガシー／ディーバで使える');
+  ok(cardAllowedInFormat(keyOnly, 'allstar', vIdx), 'オールスターがキーの札を弾いた');
+  ok(!cardAllowedInFormat(c('WX01-001'), 'key', vIdx), '🔴レガシー専用の札がキーで使える');
+  ok(!cardAllowedInFormat(c('WXDi-P00-006'), 'key', vIdx), '🔴ディーバ専用の札がキーで使える');
+  const tawil = c('WX22-006');
+  ok(cardAllowedInFormat(tawil, 'key', vIdx) && !cardAllowedInFormat(tawil, 'legacy', vIdx), '🔴WX22-006 がキーで使えない／レガシーで使える');
+  // 再録はどちらでも使える＝キーにも再録された レガシーの札（例 WD01-002 弦月の巫女）はレガシーとキーの両方。
+  const reprint = c('WD01-002');
+  ok(cardAllowedInFormat(reprint, 'legacy', vIdx) && cardAllowedInFormat(reprint, 'key', vIdx), '🔴キーにも再録された札が片方でしか使えない');
+  // 自動判定＝全カードが使えるプールの共通部分が1つならそれ。
+  eq(detectDeckFormat(['WXK01-001'], cardMap, vIdx), 'key', 'キー専用の札だけのデッキがキーにならない');
+  eq(detectDeckFormat(['WXK01-001', 'WD01-002'], cardMap, vIdx), 'key', 'キー専用＋両方に居る札はキー');
+  eq(detectDeckFormat(['WXK01-001', 'WX01-001'], cardMap, vIdx), 'allstar', '🔴キーとレガシーの専用札が混ざったデッキがオールスターにならない');
+  eq(detectDeckFormat(['WD01-002'], cardMap, vIdx), 'allstar', '両方に居る札だけのデッキは決め手なし');
+  eq(detectDeckFormat(['WX01-001'], cardMap, vIdx), 'legacy', 'レガシー専用の札だけのデッキがレガシーにならない');
+  ok(DECK_FORMATS.includes('key') && DECK_FORMAT_JA.key === 'キー', 'フォーマットの一覧にキーが無い');
+});
+
 test('デッキフォーマット: 画面の配線（追加可否・保存・CPU ランダムの絞り込み）', () => {
   const editor = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf-8');
   // 🔴索引を渡さないと `deckAddBlockReason` は再録を見られない＝ディーバのルリグが入らなくなる。

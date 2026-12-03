@@ -15,7 +15,8 @@ interface Props {
 
 const DESC: Record<DeckFormat, string> = {
   diva: 'WXDi / PR-Di / SPDi と WX24 以降',
-  legacy: 'ディーバ以外のすべて',
+  legacy: 'ディーバとキー以外のすべて',
+  key: 'WXK / WDK / PR-K / SPK と WX22-006',
   allstar: '制限なし（すべてのカード）',
 };
 

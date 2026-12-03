@@ -5,7 +5,8 @@ import type { CardData, Deck } from '../types';
 //   CPU デッキにも設定を持たせ、ランダム選出をフォーマットで絞れるようにする。
 //
 // - **ディーバ**＝`WXDi*` / `PR-Di*` / `SPDi*` と **`WX24` 以降**。🔑**WX は数値で判定する**＝`WX27` 以降が出ても自動で入る。
-// - **レガシー**＝ディーバ以外。
+// - 🆕**キー**（2026-12-04 ユーザー決定）＝`WXK*` / `WDK*` / `PR-K*` / `SPK*` と `WX22-006`（《差し伸べし者　タウィル》）だけ。
+// - **レガシー**＝ディーバとキー以外（2026-12-04 にキーを外した）。
 // - **オールスター**＝すべて（制限なし）。
 //
 // 🔴🔑**判定は「本体の番号」だけでは足りない**（2026-09-20 実測）＝再録・別絵柄は
@@ -15,13 +16,14 @@ import type { CardData, Deck } from '../types';
 //   **ディーバのデッキに自分のルリグを入れられなくなる**。⇒ **本体と避難先のどれか1つが
 //   その期の番号なら、そのフォーマットで使える**（逆向き＝ディーバ番号にレガシー期の再録は 0枚）。
 
-export type DeckFormat = 'diva' | 'legacy' | 'allstar';
+export type DeckFormat = 'diva' | 'legacy' | 'key' | 'allstar';
 
-export const DECK_FORMATS: readonly DeckFormat[] = ['diva', 'legacy', 'allstar'] as const;
+export const DECK_FORMATS: readonly DeckFormat[] = ['diva', 'legacy', 'key', 'allstar'] as const;
 
 export const DECK_FORMAT_JA: Record<DeckFormat, string> = {
   diva: 'ディーバ',
   legacy: 'レガシー',
+  key: 'キー',
   allstar: 'オールスター',
 };
 
@@ -39,13 +41,28 @@ export function isDivaCardNum(cardNum: string): boolean {
   return !!m && Number(m[1]) >= DIVA_WX_FROM;
 }
 
+/** カード番号1つがキーのものか（`WXK`・`WDK`・`PR-K`・`SPK` と `WX22-006`）。 */
+export function isKeyCardNum(cardNum: string): boolean {
+  const n = cardNum.toUpperCase();
+  if (/^(WXK|WDK|SPK)\d/.test(n)) return true;
+  if (/^PR-K\d/.test(n)) return true;
+  // ⚠`WX22-0060` のような別番号を拾わない（直後が数字でない）。
+  return /^WX22-006(?!\d)/.test(n);
+}
+
+/** カード番号1つがどのプールか（ディーバ・キー・レガシーのどれか1つ）。 */
+export function poolOfCardNum(cardNum: string): 'diva' | 'key' | 'legacy' {
+  return isDivaCardNum(cardNum) ? 'diva' : isKeyCardNum(cardNum) ? 'key' : 'legacy';
+}
+
 /** そのカードが**どのプールに存在するか**（本体＋避難先の全印刷を見る）。両方 true になる札がある（再録）。 */
 export function cardPoolsOf(
   card: Pick<CardData, 'CardNum' | 'CardName'>,
   variantNumIndex: Map<string, string[]>,
-): { diva: boolean; legacy: boolean } {
-  const nums = [card.CardNum, ...(variantNumIndex.get(card.CardName) ?? [])];
-  return { diva: nums.some(isDivaCardNum), legacy: nums.some(n => !isDivaCardNum(n)) };
+): { diva: boolean; legacy: boolean; key: boolean } {
+  // 🔑再録・別絵柄があれば、そのどれかの番号のプールで使える（例＝キーの札がレガシー期にも再録されていれば両方）。
+  const pools = [card.CardNum, ...(variantNumIndex.get(card.CardName) ?? [])].map(poolOfCardNum);
+  return { diva: pools.includes('diva'), legacy: pools.includes('legacy'), key: pools.includes('key') };
 }
 
 /** このカードをこのフォーマットのデッキに入れられるか。 */
@@ -56,7 +73,7 @@ export function cardAllowedInFormat(
 ): boolean {
   if (format === 'allstar') return true;
   const pools = cardPoolsOf(card, variantNumIndex);
-  return format === 'diva' ? pools.diva : pools.legacy;
+  return pools[format];
 }
 
 /**
@@ -69,18 +86,17 @@ export function detectDeckFormat(
   cardMap: Map<string, CardData>,
   variantNumIndex: Map<string, string[]>,
 ): DeckFormat {
-  let divaOnly = false, legacyOnly = false;
+  // 🆕2026-12-04＝3つのプール＝**全カードが使えるプールの共通部分**が1つに決まればそれ、それ以外（0個＝混在／2個以上＝決め手なし）は `allstar`。
+  //   （2プールのときの「専用札で決める」と同じ答えになる。）
+  let common: Set<'diva' | 'legacy' | 'key'> = new Set(['diva', 'legacy', 'key']);
   for (const num of cardNums) {
     const card = cardMap.get(num);
     if (!card) continue;
     const pools = cardPoolsOf(card, variantNumIndex);
-    if (pools.diva && !pools.legacy) divaOnly = true;
-    else if (pools.legacy && !pools.diva) legacyOnly = true;
-    if (divaOnly && legacyOnly) return 'allstar';
+    common = new Set([...common].filter(p => pools[p]));
+    if (common.size === 0) return 'allstar';
   }
-  if (divaOnly) return 'diva';
-  if (legacyOnly) return 'legacy';
-  return 'allstar';
+  return common.size === 1 ? [...common][0] : 'allstar';
 }
 
 /**
