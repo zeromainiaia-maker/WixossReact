@@ -331,7 +331,7 @@ export function CardSearchPanel({
       )}
       <div ref={searchListRef} style={{ flex: 1, overflowY: 'auto', padding: '8px 12px' }}>
         {layout === 'grid' && (
-          // 🆕2026-11-30（ユーザー要望）＝カード画像だけを並べる表示。押すと拡大（行と同じ onCardClick）、★／♡は画像の下。
+          // 🆕2026-11-30（ユーザー要望）＝カード画像だけを並べる表示。押すと拡大（行と同じ onCardClick）。★／♡は出さない（2026-12-04）。
           <div data-testid="search-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${gridSize}px, 1fr))`, gap: '10px 8px' }}>
             {filteredCards.slice(pageInfo.start, pageInfo.end).map(card => (
               <div key={card.CardNum} data-testid={`search-tile-${card.CardNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}>
@@ -344,11 +344,9 @@ export function CardSearchPanel({
                   style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
                   onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
                 />
-                {/* 🆕2026-12-03（ユーザー要望）＝画像の並びでもカード番号が分かるように、★／♡の上に小さく */}
+                {/* 🆕2026-12-03（ユーザー要望）＝画像の並びでもカード番号が分かるように、画像の下に小さく */}
                 <div data-testid="search-tile-num" style={{ fontSize: shownCardNum(card.CardNum).length > 10 ? '9px' : '10px', color: '#888', marginTop: '2px', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shownCardNum(card.CardNum)}</div>
-                <div style={{ display: 'flex', gap: '6px', marginTop: '0px' }}>
-                  <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={18} />
-                </div>
+                {/* 🆕2026-12-04（ユーザー要望）＝画像の並びには★／♡を出さない（付け外しは拡大表示・行の並びで） */}
                 {renderTileExtra?.(card)}
               </div>
             ))}
