@@ -1,3 +1,4 @@
+import { shownCardNum } from '../utils/cardArtVariants';
 import { ExpandedCardFooter, closeOnBlank } from '../components/ExpandedCardFooter';
 import { useState, useMemo } from 'react';
 import type { CardData, Deck } from '../types';
@@ -254,7 +255,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             <p style={{ fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#111', fontWeight: '500', margin: 0 }}>{card?.CardName ?? cardNum}</p>
             {hasLB && <span style={{ fontSize: '9px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '3px', padding: '1px 4px', flexShrink: 0, fontWeight: 'bold' }}>LB</span>}
           </div>
-          <p style={{ fontSize: '10px', color: '#555', margin: 0 }}>{card?.CardNum} / {card?.Type}{card?.Level ? ` / Lv.${card.Level}` : ''} / {card?.Color}</p>
+          <p style={{ fontSize: '10px', color: '#555', margin: 0 }}>{card ? shownCardNum(card.CardNum) : ''} / {card?.Type}{card?.Level ? ` / Lv.${card.Level}` : ''} / {card?.Color}</p>
           {card?.CardClass && <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px' }}>{card.CardClass}</p>}
           {from === 'lrig' && isStartingLrig(card) && (
             <div style={{ display: 'flex', gap: '4px', margin: '2px 0 4px' }}>
@@ -798,7 +799,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               </div>
               <ArtVariantStrip choices={artChoices} selectedNum={artNum} onSelect={num => switchVariant(card.CardNum, num)} label="このデッキで使う絵柄" />
               <TokenStrip tokens={tokensUsedBy(card)} />
-              <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{artNum !== card.CardNum ? `${artNum}（本体 ${card.CardNum}）` : card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
+              <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{artNum !== shownCardNum(card.CardNum) ? `${artNum}（本体 ${shownCardNum(card.CardNum)}）` : shownCardNum(card.CardNum)} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
               {card.CardClass && <p style={{ fontSize: '11px', color: '#888', textAlign: 'center', margin: 0 }}>{card.CardClass}</p>}
               {/* 🆕2026-11-30＝両面カードは表と裏を切り替えて見られる（`utils/doubleFaced.ts`）。 */}
               {otherFaceNum && (
@@ -818,7 +819,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                   <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{card.BurstText}</p>
                 </div>
               )}
-              <ExpandedCardFooter cardNum={card.CardNum} onClose={() => setExpandedCardNum(null)} />
+              <ExpandedCardFooter cardNum={shownCardNum(card.CardNum)} onClose={() => setExpandedCardNum(null)} />
             </div>
           </div>
         );

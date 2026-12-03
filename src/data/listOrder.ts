@@ -5,13 +5,18 @@
  * ⚠表示順だけ＝CSV・index.json（データの並びの正本）は変えない。ファイルに無いカードは最後に元の順で出る。
  */
 import type { CardData } from '../types';
+import artRepresentatives from './artRepresentatives.json';
+
+// 代表絵柄のあるカードはファイルに**代表の番号**で書く（画面で本体として出す番号）＝読むときに中の本体の番号へ戻す。
+const BODY_OF = new Map(Object.entries(artRepresentatives as Record<string, string>).map(([b, r]) => [r, b]));
 
 export function parseListOrder(text: string): string[] {
   const out: string[] = [];
   for (const raw of text.split(/\r?\n/)) {
     const t = raw.trim();
     if (!t || t.startsWith('#') || t.startsWith('==')) continue;
-    out.push(t.split(/\s+/)[0]);
+    const n = t.split(/\s+/)[0];
+    out.push(BODY_OF.get(n) ?? n);
   }
   return out;
 }

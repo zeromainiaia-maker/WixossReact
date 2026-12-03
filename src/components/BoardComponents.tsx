@@ -1,3 +1,4 @@
+import { shownCardNum } from '../utils/cardArtVariants';
 import { isZoneFrozen } from '../engine/cheerZoneView';
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -111,7 +112,7 @@ export function CardModal({ card, onClose, actions: actionsIn }: { card: CardDat
       />
       <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', marginTop: 14, textAlign: 'center' }}>{card.CardName}</p>
       <p style={{ color: C.textFaint, fontSize: 11, margin: '4px 0 0', textAlign: 'center' }}>
-        {card.CardNum} / {card.Type}{card.Level ? ` Lv.${card.Level}` : ''} / {card.Color}
+        {shownCardNum(card.CardNum)} / {card.Type}{card.Level ? ` Lv.${card.Level}` : ''} / {card.Color}
       </p>
       {/* 🆕2026-12-02＝そのカードが使うトークン（押すと大きく出る） */}
       <div style={{ width: 'min(90vw, 360px)', marginTop: 10 }}><TokenStrip tokens={tokensUsedBy(card)} /></div>
@@ -134,7 +135,7 @@ export function CardModal({ card, onClose, actions: actionsIn }: { card: CardDat
           ))}
         </div>
       )}
-      <OfficialPageLink cardNum={card.CardNum} />
+      <OfficialPageLink cardNum={shownCardNum(card.CardNum)} />
       <p style={{ color: C.textVeryFaint, fontSize: 11, marginTop: 10 }}>タップして閉じる</p>
     </div>,
     document.body,
@@ -235,7 +236,7 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
         {card?.CardName ?? stack[idx]}
       </p>
       <p style={{ color: C.textFaint, fontSize: 11, margin: '4px 0 0', textAlign: 'center' }}>
-        {card?.CardNum} / {card?.Type}{card?.Level ? ` Lv.${card.Level}` : ''} / {card?.Color}
+        {card ? shownCardNum(card.CardNum) : ''} / {card?.Type}{card?.Level ? ` Lv.${card.Level}` : ''} / {card?.Color}
       </p>
       {actions && actions.length > 0 && (
         <div
@@ -254,7 +255,7 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
           ))}
         </div>
       )}
-      {card && <OfficialPageLink cardNum={card.CardNum} />}
+      {card && <OfficialPageLink cardNum={shownCardNum(card.CardNum)} />}
       <p style={{ color: C.textDimmost, fontSize: 10, marginTop: 12 }}>
         {hasStack ? 'スワイプで移動 / タップで閉じる' : 'タップして閉じる'}
       </p>

@@ -8,7 +8,7 @@ import type { CardFavorites, FavoriteMark } from '../utils/cardFavorites';
 import { CardSearchPanel, FavoriteToggles } from './deck/CardSearchPanel';
 import { CardLayoutControls } from './deck/CardLayoutControls';
 import { useCardLayout } from '../hooks/useCardLayout';
-import { artChoicesOf, buildArtVariantIndex } from '../utils/cardArtVariants';
+import { artChoicesOf, buildArtVariantIndex, shownCardNum } from '../utils/cardArtVariants';
 import { ArtVariantStrip } from './deck/ArtVariantStrip';
 import { TokenStrip } from './deck/TokenStrip';
 import { tokensUsedBy } from '../utils/cardTokens';
@@ -106,7 +106,7 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
             </div>
             <ArtVariantStrip choices={artChoices} selectedNum={artCard?.CardNum ?? card.CardNum} onSelect={setExpandedArtNum} label="絵柄を見る" />
             <TokenStrip tokens={tokensUsedBy(card)} />
-            <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{artCard && artCard.CardNum !== card.CardNum ? `${artCard.CardNum}（本体 ${card.CardNum}）` : card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
+            <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{artCard && artCard.CardNum !== shownCardNum(card.CardNum) ? `${artCard.CardNum}（本体 ${shownCardNum(card.CardNum)}）` : shownCardNum(card.CardNum)} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
             {card.CardClass && <p style={{ fontSize: '11px', color: '#888', textAlign: 'center', margin: 0 }}>{card.CardClass}</p>}
             {otherFaceNum && (
               <button onClick={() => setExpandedCardNum(otherFaceNum)} style={{ padding: '6px 16px', border: '1px solid #7755dd', borderRadius: '6px', backgroundColor: '#2e2650', color: '#fff', fontSize: '12px', cursor: 'pointer' }}>
@@ -125,7 +125,7 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
                 <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{card.BurstText}</p>
               </div>
             )}
-            <ExpandedCardFooter cardNum={card.CardNum} onClose={() => setExpandedCardNum(null)} />
+            <ExpandedCardFooter cardNum={shownCardNum(card.CardNum)} onClose={() => setExpandedCardNum(null)} />
           </div>
         </div>
       )}

@@ -1,3 +1,4 @@
+import { shownCardNum } from '../../utils/cardArtVariants';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CardData } from '../../types';
 import { cardMatchesSearch, cardMatchesEffectSearch, matchedVariantNums, searchPage } from '../../utils/cardSearch';
@@ -337,14 +338,14 @@ export function CardSearchPanel({
                 <img
                   src={getGridImgUrl(card.ImgURL, gridSize)}
                   alt={card.CardName}
-                  title={`${card.CardName}（${card.CardNum}）`}
+                  title={`${card.CardName}（${shownCardNum(card.CardNum)}）`}
                   loading="lazy"
                   onClick={() => onCardClick(card)}
                   style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
                   onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
                 />
                 {/* 🆕2026-12-03（ユーザー要望）＝画像の並びでもカード番号が分かるように、★／♡の上に小さく */}
-                <div data-testid="search-tile-num" style={{ fontSize: card.CardNum.length > 10 ? '9px' : '10px', color: '#888', marginTop: '2px', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{card.CardNum}</div>
+                <div data-testid="search-tile-num" style={{ fontSize: shownCardNum(card.CardNum).length > 10 ? '9px' : '10px', color: '#888', marginTop: '2px', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shownCardNum(card.CardNum)}</div>
                 <div style={{ display: 'flex', gap: '6px', marginTop: '0px' }}>
                   <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={18} />
                 </div>
@@ -377,7 +378,7 @@ export function CardSearchPanel({
                   {hasLB && <span style={{ fontSize: '9px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '3px', padding: '1px 4px', flexShrink: 0, fontWeight: 'bold' }}>LB</span>}
                   <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} />
                 </div>
-                <p style={{ fontSize: '10px', color: '#555', margin: 0 }}>{card.CardNum} / {card.Type}{card.Level ? ` / Lv.${card.Level}` : ''} / {card.Color}</p>
+                <p style={{ fontSize: '10px', color: '#555', margin: 0 }}>{shownCardNum(card.CardNum)} / {card.Type}{card.Level ? ` / Lv.${card.Level}` : ''} / {card.Color}</p>
                 {renderRowNotes?.(card)}
                 {hitVariantNums.length > 0 && (
                   <p style={{ fontSize: '10px', color: '#5533aa', margin: 0 }}>

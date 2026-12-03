@@ -15,6 +15,9 @@ import Papa from 'papaparse';
 import { CARD_DATA_DIR, cardDataIndex } from './cardDataFiles.mjs';
 
 const OUT = join(CARD_DATA_DIR, 'listOrder.txt');
+// 代表絵柄のあるカードは**代表の番号**で書く（画面で本体として出す番号＝`shownCardNum`）。読むときは本体へ戻す。
+const REPS = JSON.parse(readFileSync(join(CARD_DATA_DIR, '..', '..', '..', 'src', 'data', 'artRepresentatives.json'), 'utf-8'));
+const BODY_OF = new Map(Object.entries(REPS).map(([b, r]) => [r, b]));
 const check = process.argv.includes('--check');
 
 const cards = [];
@@ -23,7 +26,7 @@ for (const p of cardDataIndex().packs) {
   for (const r of rows) if (r.CardNum) cards.push({ num: r.CardNum.trim(), name: (r.CardName ?? '').trim(), pack: p.pack });
 }
 const known = new Map(cards.map(c => [c.num, c]));
-const line = c => `${c.num}  ${c.name}`;
+const line = c => `${REPS[c.num] ?? c.num}  ${c.name}`;
 const HEAD = [
   '# カード一覧の並び順（上から順に表示する）',
   '# ・行の先頭のカード番号だけを読む（番号の後ろのカード名は見やすくするためのもの）',
@@ -46,7 +49,7 @@ const lines = text.split('\n');
 const seen = new Set(), unknown = [], dup = [];
 for (const [i, l] of lines.entries()) {
   const t = l.trim(); if (!t || t.startsWith('#') || t.startsWith('==')) continue;
-  const n = t.split(/\s+/)[0];
+  const n = BODY_OF.get(t.split(/\s+/)[0]) ?? t.split(/\s+/)[0];
   if (!known.has(n)) unknown.push(`${i + 1}行目: ${n}`); else if (seen.has(n)) dup.push(`${i + 1}行目: ${n}`); else seen.add(n);
 }
 const missing = cards.filter(c => !seen.has(c.num));

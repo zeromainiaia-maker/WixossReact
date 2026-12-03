@@ -22,6 +22,16 @@ export function defaultArtNum(mainNum: string): string {
   return REPRESENTATIVES[mainNum] ?? mainNum;
 }
 
+/**
+ * 🆕2026-12-03（ユーザー指示＝代表絵柄を**本体として見せる**）＝画面に出すカード番号。
+ * 代表絵柄があるカードは**代表の番号を本体として出す**（カード一覧・拡大表示・公式ページ・デッキの行）。
+ * ⚠中の番号（効果 ID・デッキに保存する番号・`cardMap` のキー）は元の本体のまま＝番号ごとの付け替えは
+ *   効果データ・parser・golden の約2,000か所に及ぶため見送った（ユーザー選択）。元の本体は絵柄違いの1つとして選べる。
+ */
+export function shownCardNum(mainNum: string): string {
+  return defaultArtNum(mainNum);
+}
+
 /** 番号 → その絵柄の画像。画像の置き場は番号で決まる＝同じ置き場の別の画像の URL からファイル名だけ差し替える。 */
 export function artImageUrl(anyImgUrl: string, artNum: string): string {
   return anyImgUrl.replace(/[^/]+\.webp$/, cardImageFileName(artNum));
