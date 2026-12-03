@@ -1,3 +1,4 @@
+import { ExpandedCardFooter, closeOnBlank } from '../components/ExpandedCardFooter';
 import { useState, useMemo } from 'react';
 import type { CardData, Deck } from '../types';
 import {
@@ -783,7 +784,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             onClick={() => setExpandedCardNum(null)}
             style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 200, cursor: 'pointer', overflowY: 'auto', padding: '16px 0' }}
           >
-            <div onClick={e => e.stopPropagation()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '16px', width: 'min(90vw, 360px)' }}>
+            <div onClick={closeOnBlank(() => setExpandedCardNum(null))} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '16px', width: 'min(90vw, 360px)' }}>
               <img
                 src={expandedDisplayImgUrl ?? card.ImgURL}
                 alt={card.CardName}
@@ -817,7 +818,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                   <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{card.BurstText}</p>
                 </div>
               )}
-              <button onClick={() => setExpandedCardNum(null)} style={{ marginTop: '4px', padding: '8px 24px', border: 'none', borderRadius: '6px', backgroundColor: 'rgba(255,255,255,0.15)', color: '#fff', fontSize: '13px', cursor: 'pointer' }}>閉じる</button>
+              <ExpandedCardFooter cardNum={card.CardNum} onClose={() => setExpandedCardNum(null)} />
             </div>
           </div>
         );
@@ -835,7 +836,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             onClick={() => setExpandedTokenCardNum(null)}
             style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 400, cursor: 'pointer', overflowY: 'auto', padding: '16px 0' }}
           >
-            <div onClick={e => e.stopPropagation()} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '16px', width: 'min(90vw, 360px)' }}>
+            <div onClick={closeOnBlank(() => setExpandedTokenCardNum(null))} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '16px', width: 'min(90vw, 360px)' }}>
               <img
                 src={card.ImgURL}
                 alt={card.CardName}
@@ -860,7 +861,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                   <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{card.BurstText}</p>
                 </div>
               )}
-              <button onClick={() => setExpandedTokenCardNum(null)} style={{ marginTop: '4px', padding: '8px 24px', border: 'none', borderRadius: '6px', backgroundColor: 'rgba(255,255,255,0.15)', color: '#fff', fontSize: '13px', cursor: 'pointer' }}>閉じる</button>
+              <ExpandedCardFooter cardNum={card.CardNum} onClose={() => setExpandedTokenCardNum(null)} />
             </div>
           </div>
         );
