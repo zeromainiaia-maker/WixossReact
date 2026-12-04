@@ -249,7 +249,9 @@ function freezeStoredTargets(action: EffectAction, ctx: ExecCtx): EffectAction {
     const condLPM = c.condition as { type?: string; filter?: Record<string, unknown>; fixedCardNums?: string[] };
     const ZONE_KEYS_LPM = ['hasCharm', 'hasAcce', 'hasSoul', 'hasUnderCards', 'infected', 'isDown', 'isFrozen', 'isUp', 'noAbilities'];
     const fixCond = condLPM?.type === 'LAST_PROCESSED_MATCHES' && !condLPM.fixedCardNums
-      && ZONE_KEYS_LPM.some(k => condLPM.filter?.[k] !== undefined);
+      && (ZONE_KEYS_LPM.some(k => condLPM.filter?.[k] !== undefined)
+        // 🆕2026-12-04＝宣言した対象を見る条件（`targetsStored`）も、対話を跨ぐ前に焼く。
+        || !!(condLPM as { targetsStored?: boolean }).targetsStored);
     return { ...c,
       ...(fixCond ? { condition: { ...condLPM, fixedCardNums: [...ctx.storedTargetCards!] } } : {}),
       then: freezeStoredTargets(c.then, ctx),
@@ -11851,6 +11853,42 @@ function o535AutoResolveDeclared(result: ExecResult, ctx: ExecCtx): ExecResult {
  *   バトルバニッシュは `src/screens/` の各地点が `cost` / `rule` で記録する（原文の「コストか効果によって」を
  *   由来で切り分けられるようにするため）。
  */
+/**
+ * 🆕2026-12-04＝**「シグニN体（N≥2）を対象とし」（「まで」なし）はちょうど N 体を対象にしなければならず、
+ * 対象にできるものが N 体に満たなければ1体も対象にできない**（ユーザー裁定＝`O-583`・RULES `R-70`。
+ * 公式FAQ `WX21-010`「2体を対象とする効果は、2体を対象にできない場合は1体も対象にできない」・`WX18-004`・`WX16-Re20`）。
+ * 🔑**効果を受けないシグニも対象にはできる**（公式FAQ `WX18-004`）＝数えるときは耐性の材料を空にして
+ *   試しに1回実行し、出てきた候補の数を見る（各処理の候補の絞り込み＝動的フィルタ・シャドウ等はそのまま使う）。
+ * ⚠対象にできる数が足りていれば従来どおり（耐性のあるシグニは処理側が外すので、効くのは残りだけ）。
+ */
+const O583_DRY = Symbol('o583dry');
+function exactTargetCountShortfall(action: EffectAction, ctx: ExecCtx): ExecResult | null {
+  if ((ctx as unknown as Record<symbol, boolean>)[O583_DRY]) return null;
+  const rec = action as unknown as Record<string, unknown>;
+  if (rec.targetsStored || rec.fixedCardNums) return null;
+  const isSelectOnly = action.type === 'STUB' && (action as StubAction).id === 'SELECT_TARGET_ONLY';
+  const t = (isSelectOnly ? (action as StubAction).selectTarget : (rec.target ?? rec.source)) as
+    { type?: string; count?: unknown; upToCount?: boolean } | undefined;
+  if (!t || (t.type !== 'SIGNI' && t.type !== 'TRASH_CARD')) return null;
+  if (typeof t.count !== 'number' || t.count < 2 || t.upToCount) return null;
+  const dry = {
+    ...ctx,
+    otherProtectedZones: undefined, otherProtectedZoneRules: undefined, otherAttackNegationProtectedNums: undefined,
+    otherDownProtectedNums: undefined, otherBounceProtectedNums: undefined, otherBanishProtectedNums: undefined,
+    ownBanishProtectedNums: undefined, otherEffectImmuneNums: undefined, ownEffectImmuneNums: undefined,
+    otherTrashFieldProtectedNums: undefined, otherAbilityGainProtectedNums: undefined, otherProtectedSigniNums: undefined,
+    [O583_DRY]: true,
+  } as unknown as ExecCtx;
+  let r: ExecResult;
+  try { r = executeActionInner(action, dry); } catch { return null; }
+  const available = r.done
+    ? (r.lastProcessedCards?.length ?? 0)
+    : (r.pending.type === 'SELECT_TARGET' ? (r.pending.candidates?.length ?? 0) : null);
+  if (available === null || available >= t.count) return null;
+  return done(addLog({ ...ctx, lastProcessedCards: [] },
+    `対象にできるカードが${t.count}枚に満たないため対象にできない`));
+}
+
 export function executeAction(action: EffectAction, ctx: ExecCtx): ExecResult {
   const result = o535AutoResolveDeclared(executeActionInner(action, ctx), ctx);
   const ownerPlaced = diffEnergyPlacements(ctx.ownerState, result.ownerState);
@@ -11876,6 +11914,8 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
   const storedAssistLrig = ASSIST_INCLUSIVE_LRIG_TYPES.has(action.type)
     ? storedAssistLrigOf(action as unknown as Parameters<typeof storedAssistLrigOf>[0], ctx) : undefined;
   if (storedAssistLrig) return applyChosenAssistLrig(action, storedAssistLrig, ctx);
+  const shortTargets = exactTargetCountShortfall(action, ctx);
+  if (shortTargets) return shortTargets;
   switch (action.type) {
     case 'DRAW':                    return execDraw(action as DrawAction, ctx);
     case 'LOOK_AT_DECK_AND_LIFE':   return execLookAtDeckAndLife(action as import('../types/effects').LookAtDeckAndLifeAction, ctx);

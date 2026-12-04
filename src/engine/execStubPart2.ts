@@ -30,6 +30,7 @@ import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedS
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
 // 🆕§5.3 `O-350`＝`USE_OWN_LRIG_ABILITY_FREE` の候補に**付与されたエクシード能力**を含めるための funnel。
 import { collectGrantedLrigEffects } from '../screens/battle/lrigActivateGate';
+import { calcActiveCostMods, collectIncreaseActCost, lrigActCostIncreaseOf } from './effectEngine';
 import {
   markTurnEndFacedownTrashIfOccupied,
   moveFieldSigniFacedown,
@@ -4103,6 +4104,8 @@ export function execStubPart2(
       // 🔴**いま解決中の能力自身は候補にしない**（＝「他のエクシード能力１つ」）。
       if (e.effectId && e.effectId === ctx.sourceEffectId) return;
       if (e.effectId && chainUOLA.includes(e.effectId)) return;
+      // 🆕2026-12-04＝《ターン１回》は無視しない（公式FAQ `WX21-Re04`＝このターンに使った能力はもう使えない）。
+      if (e.usageLimit === 'once_per_turn' && e.effectId && (ctx.ownerState.actions_done ?? []).includes(e.effectId)) return;
       if (e.effectId && seenUOLA.has(e.effectId)) return;
       if (e.effectId) seenUOLA.add(e.effectId);
       candsUOLA.push({ lrigNum, effect: e });
@@ -4137,11 +4140,32 @@ export function execStubPart2(
     if (pickedUOLA.length === 0) return done(addLog(ctx, 'コストを支払わずに使用できるルリグの能力がない'));
     candsUOLA.length = 0;
     candsUOLA.push(...pickedUOLA);
-    const freeOf = (c: CandUOLA): EffectAction => c.effect.action;
+    // 🆕2026-12-04＝**「コストを支払わずに」でも、他のカードが足した使用コストは払う**（公式FAQ `WX21-Re04`＝
+    //   相手の《星占の巫女　リメンバ・ナイト》の「ルリグの【起】能力の使用コストは《無×1》増える」の《無》は必要）。
+    //   増加の数え方は人間の【起】（`LrigGrantedModal`）と同じ式。払えなければ使えない。
+    const extraUOLA = ctx.effectsMap
+      ? collectIncreaseActCost(ctx.otherState, ctx.isOwnerTurn ?? true, ctx.effectsMap)
+        + lrigActCostIncreaseOf(calcActiveCostMods(ctx.ownerState, ctx.otherState, ctx.isOwnerTurn ?? true, ctx.effectsMap, ctx.cardMap).forMy)
+      : 0;
+    if (extraUOLA > 0 && ctx.ownerState.energy.length < extraUOLA) {
+      return done(addLog(ctx, `追加の使用コスト《無×${extraUOLA}》を支払えないため使用できない`));
+    }
+    const freeOf = (c: CandUOLA): EffectAction => {
+      const body = c.effect.action;
+      return extraUOLA > 0
+        ? { type: 'SEQUENCE', steps: [
+          { type: 'TRASH', target: { type: 'ENERGY_CARD', owner: 'self', count: extraUOLA } } as EffectAction, body] } as EffectAction
+        : body;
+    };
     // 🔑**能力の持ち主を `sourceCardNum` に据えて実行する**＝そうしないと「このルリグ」等の自己参照が
     //   **この効果を撃ったカード**（`WX21-Re04` はアーツ）を指してしまう。
     // ⚠候補が1つでも `CHOOSE` を挟まず即実行する（原文は「使用する」＝強制。無意味な確認を出さない）。
-    const runUOLA = (c: CandUOLA, base: ExecCtx): ExecResult => exec(freeOf(c), {
+    const runUOLA = (c: CandUOLA, base0: ExecCtx): ExecResult => {
+      // 《ターン１回》の能力を使ったら記録する（通常の【起】と同じ `actions_done`）。
+      const base = c.effect.usageLimit === 'once_per_turn' && c.effect.effectId
+        ? { ...base0, ownerState: { ...base0.ownerState, actions_done: [...(base0.ownerState.actions_done ?? []), c.effect.effectId] } }
+        : base0;
+      return exec(freeOf(c), {
       ...addLog(base, `${base.cardMap.get(getCardNum(c.lrigNum))?.CardName ?? c.lrigNum}の能力をコストなしで使用`),
       sourceCardNum: c.lrigNum, sourceEffectId: c.effect.effectId,
       // 🔴**§5.3 `O-350`**＝この解決チェーンで無償使用した能力を積む（相互再帰の停止）。
@@ -4151,7 +4175,8 @@ export function execStubPart2(
         ...(ctx.sourceEffectId ? [ctx.sourceEffectId] : []),
         ...(c.effect.effectId ? [c.effect.effectId] : []),
       ],
-    });
+      });
+    };
     if (candsUOLA.length === 1) return runUOLA(candsUOLA[0], ctx);
     // 🔴**複数あるなら選ばせる**（「能力**１つ**を」）＝先頭を勝手に撃つと別の能力に化ける。
     //   ⚠`CHOOSE` の option の action は engine が**現在の ctx**で実行するので、

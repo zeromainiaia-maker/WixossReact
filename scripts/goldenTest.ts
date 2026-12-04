@@ -10,7 +10,7 @@
  */
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
-import { effectProtectionMaterials } from '../src/screens/battle/controller/effectProtectionCtx';
+import { effectProtectionMaterials, effectProtectionCtxFields } from '../src/screens/battle/controller/effectProtectionCtx';
 import { performKeyActivated } from '../src/screens/battle/controller/performKeyActivated';
 import { canActivateKeyEffect, listActivatableKeyEffects } from '../src/screens/battle/keyActivateGate';
 import { pickCpuKeyActivated } from '../src/screens/battle/cpuKeyActivate';
@@ -59626,9 +59626,10 @@ test('段2 第38バッチ engine両方向: デッキ戻し2群は1回だけシ�
   const oneOffer = executeAction(action, oneCtx);
   if (oneOffer.done || oneOffer.pending.type !== 'SELECT_TARGET') throw new Error('片群時の相手シグニ対象宣言なし');
   const oneDesignated = resumeSelectTarget([target], oneOffer.pending, ctxAfter(oneOffer, oneCtx));
-  if (oneDesignated.done || oneDesignated.pending.type !== 'SELECT_TARGET') throw new Error('片群デッキ戻し選択なし');
-  const one = resumeSelectTarget([arm], oneDesignated.pending, ctxAfter(oneDesignated, oneCtx));
-  ok(one.done && !one.otherState.hand.includes(target), '片群1枚だけでは「そうした場合」を発火しない');
+  // 🆕2026-12-04＝RULES `R-70`（「まで」なしの2枚は2枚そろわなければ選べない）＝片群だけなら選択を出さずに終わる。
+  const one = finish(oneDesignated, ctxAfter(oneDesignated, oneCtx));
+  ok(!one.otherState.hand.includes(target), '片群1枚だけでは「そうした場合」を発火しない');
+  ok(one.ownerState.trash.includes(arm), '🔴R-70＝2枚そろわないので1枚もデッキに加えない');
 }));
 
 test('段2 第38バッチ engine両方向: CENTER_LRIG_OR_SIGNIは各カードタイプ1体ずつだけ選べる', () => withSavedCursor(() => {
@@ -85936,6 +85937,132 @@ test('WX17-003-E1 live: レベルの異なる2枚は1枚だけでは探せない
   // 「３枚まで探して」は付かない
   const wd07 = JSON.stringify(effectsMap.get('WD07-006'));
   ok(!wd07.includes('minCountUnlessNone'), '「まで」の付く探索には付けない');
+}));
+
+// 公式FAQ WX21-007/011/014/016＝「対象とし、〜する。それが〈色〉のシグニの場合、追加で〜」は、対象が効果を受けず
+//   本体が効かなくても、**対象にしたシグニの色**で追加の処理をする（ダウンしなくても2枚引く 等）。
+test('WX21-007/011/014/016 live: 効果を受けない対象でも、対象の色が合えば追加の処理をする（公式FAQ）', () => withSavedCursor(() => {
+  const ng = effectsMap.get('WX04-064')!.find(e => e.effectId === 'WX04-064-E1')!.action as EffectAction;
+  const run = (arts: string, color: string, extraTrash: string[] = []) => {
+    const sig = findCard(c => isSigni(c) && c.Color === color && parseInt(c.Level ?? '9', 10) <= 3 && !(c.EffectText ?? '').trim().replace('-', ''));
+    // 守る側（相手）＝ノー・ゲインを解決してアーツの効果を受けない状態。
+    const g0 = mkCtx({ signi: [sig, null, null] }, {}, 'WX04-064');
+    const guarded = finish(executeAction(ng, g0), g0).ownerState;
+    const c00 = mkCtx({ deckTop: fill(5) }, {}, arts);
+    const c0 = { ...c00, ownerState: { ...c00.ownerState, trash: extraTrash } } as ExecCtx;
+    // 実機と同じく、スタック解決側が作る耐性の材料（`effectProtectionMaterials`）を載せる。
+    const mats = effectProtectionMaterials({
+      ownerState: c0.ownerState, otherState: guarded, isOwnerTurn: true, cardMap: cardMap as Map<string, CardData>,
+      effectsMap, turnPhase: 'MAIN', sourceCardNum: arts, effectType: 'ACTIVATED',
+    });
+    const c = { ...c0, otherState: guarded, ...effectProtectionCtxFields(mats) } as ExecCtx;
+    const eff = effectsMap.get(arts)!.find(e => e.effectId === `${arts}-E1`)!;
+    let r = executeAction(eff.action, c); let n = 0;
+    while (!r.done && n++ < 6) {
+      const p = r.pending;
+      if (p.type === 'SELECT_TARGET') r = resumeSelectTarget(p.candidates.slice(0, p.count), p, ctxAfter(r, c));
+      else break;
+    }
+    return { r, c, sig };
+  };
+  const a = run('WX21-011', '赤');
+  ok(a.r.done, '011 終わる');
+  if (a.r.done) {
+    ok(a.r.otherState.field.signi[0]?.includes(a.sig) && !a.r.otherState.field.signi_down?.[0], '011 前提＝アーツの効果を受けずダウンしない');
+    eq(a.r.ownerState.hand.length - a.c.ownerState.hand.length, 2, '🔴011 ダウンしなくても赤なら2枚引く');
+  }
+  const b = run('WX21-014', '青');
+  if (b.r.done) eq(b.r.ownerState.life_cloth.length - b.c.ownerState.life_cloth.length, 1, '🔴014 エナに置けなくても青ならライフクロスに加える');
+  const t = findCard(c => isSigni(c) && c.Color === '白');
+  const d = run('WX21-016', '緑', [t]);
+  if (d.r.done) ok(d.r.ownerState.hand.includes(t), '🔴016 バニッシュできなくても緑ならトラッシュのシグニを手札に');
+  const e = run('WX21-007', '緑');
+  // 007＝アタックできない も トラッシュ も アーツの効果＝耐性があればどちらも起きない（対象にはできる）。
+  ok(e.r.done && e.r.otherState.field.signi[0]?.includes(e.sig), '007 耐性のある緑は対象にできても場に残る');
+}));
+
+// 🆕2026-12-04＝RULES `R-70`（ユーザー裁定 `O-583`・公式FAQ `WX21-010`）＝「シグニN体を対象とし」（「まで」なし）は
+//   ちょうど N 体。足りなければ1体も対象にできない。⚠効果を受けないシグニも対象の数に入る（公式FAQ `WX18-004`）。
+test('R-70 一般則: 「まで」なしのN体はN体そろわなければ対象にできない／効果を受けないシグニも数に入る', () => withSavedCursor(() => {
+  const ng = effectsMap.get('WX04-064')!.find(e => e.effectId === 'WX04-064-E1')!.action as EffectAction;
+  const plain = (c: CardData) => isSigni(c) && !(c.EffectText ?? '').trim().replace('-', '');
+  const W = findCard(c => plain(c) && c.Color === '白' && c.Power === '5000');
+  const R = findCard(c => plain(c) && c.Color === '赤' && c.Power === '5000');
+  const R2 = findCard(c => plain(c) && c.Color === '赤' && c.CardNum !== R);
+  const play = (arts: string, eid: string, signi: (string | null)[], guardIdx: number | null, patch: Partial<PlayerState> = {}) => {
+    const g0 = mkCtx({ signi }, {}, 'WX04-064');
+    // 守る側＝ノー・ゲイン（全シグニ）を解決した後、守らないシグニの付与だけ消す。
+    let guarded = finish(executeAction(ng, g0), g0).ownerState;
+    if (guardIdx === null) guarded = { ...guarded, keyword_grants_until_opp_turn: {} };
+    else {
+      const keep = signi[guardIdx]!;
+      guarded = { ...guarded, keyword_grants_until_opp_turn: { [keep]: guarded.keyword_grants_until_opp_turn?.[keep] ?? [] } };
+    }
+    guarded = { ...guarded, energy: fill(4) };
+    const c00 = mkCtx({ deckTop: fill(6) }, {}, arts);
+    const c0 = { ...c00, ownerState: { ...c00.ownerState, ...patch } } as ExecCtx;
+    const mats = effectProtectionMaterials({ ownerState: c0.ownerState, otherState: guarded, isOwnerTurn: true,
+      cardMap: cardMap as Map<string, CardData>, effectsMap, turnPhase: 'MAIN', sourceCardNum: arts, effectType: 'ACTIVATED' });
+    const c = { ...c0, otherState: guarded, ...effectProtectionCtxFields(mats) } as ExecCtx;
+    const eff = effectsMap.get(arts)!.find(e => e.effectId === eid)!;
+    let r = executeAction(eff.action, c); let n = 0;
+    while (!r.done && n++ < 6) {
+      const p = r.pending;
+      if (p.type === 'SELECT_TARGET') r = resumeSelectTarget(p.candidates.slice(0, p.count), p, ctxAfter(r, c));
+      else break;
+    }
+    return { r, c };
+  };
+  // WX21-010＝同じパワーの2体。1体だけなら対象にできない。
+  const one = play('WX21-010', 'WX21-010-E1', [W, null, null], null);
+  ok(one.r.done && one.r.otherState.field.signi[0]?.includes(W), '🔴1体しかいなければバニッシュできない（公式FAQ WX21-010）');
+  if (one.r.done) eq(one.r.otherState.energy.length, 4, '1体なら後半（エナ2枚トラッシュ）も起きない');
+  // 2体（白は耐性あり）＝赤だけバニッシュ・白を対象にしたので後半は起きる。
+  const two = play('WX21-010', 'WX21-010-E1', [W, R, null], 0);
+  ok(two.r.done, '2体：終わる');
+  if (two.r.done) {
+    ok(two.r.otherState.field.signi[0]?.includes(W), '耐性のある白は残る');
+    ok(!two.r.otherState.field.signi[1]?.length, '赤はバニッシュ');
+    eq(two.r.otherState.energy.length, 4 + 1 - 2, '🔴対象に白がいる＝エナ2枚をトラッシュ（バニッシュされた赤はエナへ）');
+  }
+  // WX18-004（ベット）＝3体のうち1体が耐性でも3体を対象にでき、残り2体がダウン。
+  const bet = { is_betting_this_effect: true, bet_coins_paid: 3 } as Partial<PlayerState>;
+  const twoOnly = play('WX18-004', 'WX18-004-E1', [W, R, null], null, bet);
+  if (twoOnly.r.done) eq(twoOnly.r.otherState.field.signi_down?.filter(Boolean).length ?? 0, 0, '🔴2体しかいなければ「3体を対象」にできずダウンしない');
+  const three = play('WX18-004', 'WX18-004-E1', [W, R, R2], 0, bet);
+  if (three.r.done) eq(three.r.otherState.field.signi_down?.filter(Boolean).length, 2, '🔴耐性の1体も数に入る＝3体を対象にでき2体ダウン（公式FAQ WX18-004）');
+}));
+
+// 公式FAQ WX21-Re04＝①相手の《星占の巫女　リメンバ・ナイト》（PR-046）が足した《無×1》は払う ②《ターン１回》は無視しない。
+test('WX21-Re04-E1 live: 追加の使用コストは払う・ターン1回は無視しない（公式FAQ）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX21-Re04')!.find(e => e.effectId === 'WX21-Re04-E1')!;
+  const exId = effectsMap.get('WX11-004')!.find(e => e.cost?.exceed === 1 && e.usageLimit === 'once_per_turn')!.effectId;
+  const run = (energy: number, oppLrig: string, done0: string[] = []) => {
+    const c0 = mkCtx({ deckTop: fill(6), lrig: ['WX11-004'], energy }, { lrig: [oppLrig] }, 'WX21-Re04');
+    const c = { ...c0, effectsMap, isOwnerTurn: true, ownerState: { ...c0.ownerState, actions_done: done0 } } as ExecCtx;
+    let r = executeAction(eff.action, c); let n = 0;
+    while (!r.done && n++ < 4) {
+      const p = r.pending;
+      if (p.type === 'SELECT_TARGET') r = resumeSelectTarget(p.candidates.slice(0, p.count), p, ctxAfter(r, c));
+      else if (p.type === 'CHOOSE') r = resumeChoose(p.options.find(o => o.label.includes('エクシード1'))!.id, p, ctxAfter(r, c));
+      else break;
+    }
+    return { r, c };
+  };
+  const plainLrig = findCard(c => c.Type === 'ルリグ' && c.Level === '4' && !/【常】/.test(c.EffectText ?? ''));
+  const base = run(0, plainLrig);
+  ok(base.r.done && base.r.ownerState.hand.length - base.c.ownerState.hand.length === 2, '前提＝エクシード1の能力で2枚引く');
+  if (base.r.done) ok((base.r.ownerState.actions_done ?? []).includes(exId), '🔴ターン1回の能力を使ったことを記録する');
+  const used = run(0, plainLrig, [exId]);
+  ok(used.r.done && used.r.ownerState.hand.length === used.c.ownerState.hand.length, '🔴このターンに使ったエクシード能力はもう使えない');
+  const pay = run(1, 'PR-046');
+  ok(pay.r.done, 'リメンバ・ナイト：終わる');
+  if (pay.r.done) {
+    eq(pay.r.ownerState.energy.length, 0, '🔴追加の《無×1》をエナから払う');
+    eq(pay.r.ownerState.hand.length - pay.c.ownerState.hand.length, 2, '払えば使える');
+  }
+  const cant = run(0, 'PR-046');
+  ok(cant.r.done && cant.r.ownerState.hand.length === cant.c.ownerState.hand.length, '🔴払えなければ使えない');
 }));
 
 // 公式FAQ WX18-004＝ベットして相手のシグニが2体なら「３体を対象とし」が成り立たず1体もダウンしない（カードは3枚引く）。

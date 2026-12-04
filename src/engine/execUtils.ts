@@ -4096,7 +4096,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
     case 'LAST_PROCESSED_MATCHES': {
       // 直前に処理/公開/選択したカード(lastProcessedCards)のフィルタ付き件数・種類数・集合条件。
       // 旧 minCount は gte のまま互換維持し、operator/value で eq/lte 等も表す。
-      const procM = cond.fixedCardNums ?? ctx.lastProcessedCards ?? [];
+      const procM = cond.fixedCardNums ?? (cond.targetsStored ? ctx.storedTargetCards : ctx.lastProcessedCards) ?? [];
       const centerLevel = cond.levelLteCenterLrig
         ? (() => {
             const lrig = st(cond.levelLteCenterLrig!).field.lrig.at(-1);

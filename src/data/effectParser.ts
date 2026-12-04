@@ -13901,6 +13901,45 @@ function normalizeSearchExactConstrained(action: EffectAction, blockText: string
   walk(action);
 }
 
+/**
+ * 🆕2026-12-04＝「対戦相手のシグニ１体を対象とし、それを〜する。それが〈色〉のシグニの場合、追加で〜」は、
+ * **対象が効果を受けず処理されなくても、対象にしたシグニの色で追加の処理をする**（公式FAQ `WX21-011`／`WX21-014`／`WX21-016`）。
+ * 🔴旧＝処理（`BANISH`／`DOWN`／`SEND_TO_ENERGY`）が対象の候補から効果を受けないシグニを外し、条件は処理したカードを見ていた
+ *   ＝耐性のあるシグニは対象にすらできず、追加の処理も起きなかった。
+ * ⇒ 対象を先に宣言する形（`SELECT_TARGET_ONLY` → `STORE_LAST_PROCESSED_TARGETS` → 処理 `targetsStored` → 条件 `targetsStored`）へ組み替える。
+ * ⚠色で問う条件だけ（感染・チャームなど場の状態を問う形は、耐性があれば追加の処理も同じ対象に効かないので変えない）。
+ */
+function normalizeTargetThenIfColor(action: EffectAction, blockText: string): void {
+  if (!/対象とし、[^。]*。(?:その後、)?それが[^。]*のシグニの場合、追加で/.test(blockText)) return;
+  const VERBS = ['BANISH', 'DOWN', 'SEND_TO_ENERGY'];
+  const KEYS = ['steps', 'then', 'else', 'action', 'choices', 'abilities', 'effect',
+    'continuation', 'thenAction', 'afterSearch'] as const;
+  const seen = new WeakSet<object>();
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (seen.has(node as object)) return;
+    seen.add(node as object);
+    if (Array.isArray(node)) { for (const x of node) walk(x); return; }
+    const rec = node as Record<string, unknown>;
+    if (rec.type === 'SEQUENCE' && Array.isArray(rec.steps)) {
+      const steps = rec.steps as Record<string, unknown>[];
+      for (let i = 0; i + 1 < steps.length; i++) {
+        const a = steps[i]; const c = steps[i + 1];
+        const t = a.target as { type?: string; owner?: string; count?: unknown } | undefined;
+        const cond = (c?.condition ?? undefined) as { type?: string; filter?: { color?: unknown }; targetsStored?: boolean } | undefined;
+        if (!VERBS.includes(a.type as string) || a.targetsStored || t?.type !== 'SIGNI' || t.count !== 1) continue;
+        if (c.type !== 'CONDITIONAL' || cond?.type !== 'LAST_PROCESSED_MATCHES' || !cond.filter?.color || cond.targetsStored) continue;
+        const sel = { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: { ...t } };
+        const store = { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' };
+        steps.splice(i, 2, sel, store, { ...a, targetsStored: true }, { ...c, condition: { ...cond, targetsStored: true } });
+        i += 3;
+      }
+    }
+    for (const k of KEYS) if (k in rec) walk(rec[k]);
+  };
+  walk(action);
+}
+
 function normalizeAddToFieldAsDown(action: EffectAction, blockText: string): void {
   if (!/ダウン状態で場に出/.test(blockText)) return;
   // 🔴**構造キーだけを辿る**＝`Object.values` の総当たり再帰にすると
@@ -32409,6 +32448,10 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     // 🆕2026-12-04＝「レベルの異なる…N枚を探して」＝0枚かN枚（前置ガード＝`abilityBlockTextOf` は重い）。
     if (/(?:異なる|同じレベルの)[^。]*枚を?探し/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
       normalizeSearchExactConstrained(e.action, abilityBlockTextOf(card, e.effectId));
+    }
+    // 🆕2026-12-04＝「対象とし、〜。それが〈色〉のシグニの場合、追加で」＝対象を先に宣言する形へ（公式FAQ `WX21-011`）。
+    if (/それが[^。]*のシグニの場合、追加で/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
+      normalizeTargetThenIfColor(e.action, abilityBlockTextOf(card, e.effectId));
     }
     // 🆕§5.3 `O-288`（2026-09-10）＝支払い前の対象確定。
     // ⚠**ここで `abilityBlockTextOf` を呼んではいけない**（再入して黙って効かなくなる＝関数の頭に詳述）。
