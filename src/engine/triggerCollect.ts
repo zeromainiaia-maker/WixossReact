@@ -9,7 +9,7 @@
  *           / ON_SIGNI_POWER_ZERO_OR_LESS（R37・Stage2第2弾）/ ON_BLOOD_CRYSTAL_ARMOR（Stage2第3弾）。
  */
 import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
-import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone } from '../types/effects';
+import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
 import { evalUseCondition, matchesFilter, getCardNum, HOLOGRAPH_TOKEN_CARD } from './execUtils';
 import { normalizeKeywordName, keywordDisplayLabel } from '../utils/keywords';
 import { activeKeyAbilitySources, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
@@ -38,43 +38,56 @@ export function spellUseTriggerMatches(
 }
 
 /**
- * 🆕**§5.3 `O-376`＝「あなたが対戦相手のスペルを使用したとき」の収集**（`opp_spell_used_just` watcher 用）。
+ * 🆕**効果で使ったスペルの「スペルを使用したとき」の収集**（`opp_spell_used_just`／`effect_spell_used_just` の見張り用）。
  *
- * 🔑通常のスペル使用 funnel（`BattleScreen` の `useSpell`）は**自分の手札のスペルしか通らない**ので、
- *   持ち主が相手のスペル（`CAST_FROM_OPP_TRASH`）を使った瞬間はそこに現れない。
- * ⚠収集元は**使用者（caster）のセンタールリグ＋場のシグニ**だけ（`triggerScope` 既定 `self`＝主語はプレイヤー）。
+ * 🔑通常のスペル使用（`performSpell` → `cutinPass`）は**手札から使ったスペルしか通らない**ので、
+ *   効果でスペルを使った瞬間（`recordEffectSpellUse`）はそこに現れない＝ここで両者の場から集める。
+ * - 使用者の場（センタールリグ＋場のシグニ・付与ストア）＝`triggerScope` が `self`（「あなたがスペルを使用したとき」）
+ *   ＝「対戦相手のスペルを」限定（`spellOwnedByOpponent`）は `oppOwned` のときだけ。
+ * - 使用者の相手の場＝`any_opp`／`any`（「対戦相手がスペルを使用したとき」）。
+ * 🔴2026-12-04＝旧（§5.3 `O-376`）は `spellOwnedByOpponent` を持つ効果だけを集めていた＝**効果で使ったスペルでは
+ *   一般の「スペルを使用したとき」が自分側も相手側も一度も誘発しなかった**（公式FAQ `WX14-027`・`WX21-038`）。
+ *   ⚠二重誘発は起きない＝効果で使ったスペルは `cutinPass` を通らない。
  */
-export function collectOppOwnedSpellUseTriggers(
-  ctx: TrigCtx, usedSpellNum: string, casterState: PlayerState, otherState: PlayerState, casterId: string,
-): { entries: StackEntry[]; usedIds: string[] } {
+export function collectEffectSpellUseTriggers(
+  ctx: TrigCtx, usedSpellNum: string, oppOwned: boolean,
+  casterState: PlayerState, otherState: PlayerState, casterId: string, otherId: string,
+): { entries: StackEntry[]; usedIds: string[]; otherUsedIds: string[] } {
   const entries: StackEntry[] = [];
   const usedIds: string[] = [];
+  const otherUsedIds: string[] = [];
   const usedSpell = ctx.cardMap.get(getCardNum(usedSpellNum));
-  const sources = [
-    casterState.field.lrig.at(-1),
-    ...fieldSigniStacks(casterState).map(stack => stack?.at(-1)),
-  ].filter((n): n is string => !!n);
-  for (const srcNum of sources) {
-    for (const eff of (ctx.effectsMap.get(getCardNum(srcNum)) ?? [])) {
-      if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SPELL_USE')) continue;
-      // 🔴**この収集器はこの限定を持つ効果だけを扱う**＝持たない効果は通常 funnel が既に発火させている
-      //   （両方で拾うと二重発火になる）。
-      if (!eff.triggerCondition?.spellOwnedByOpponent) continue;
-      if ((eff.triggerScope ?? 'self') !== 'self') continue;
-      if (!spellUseTriggerMatches(eff, usedSpell, true)) continue;
-      if (eff.usageLimit === 'once_per_turn'
-        && ((casterState.actions_done ?? []).includes(eff.effectId) || usedIds.includes(eff.effectId))) continue;
-      if (eff.condition && !evalUseCondition(eff.condition, casterState, otherState, ctx.cardMap, srcNum, ctx.turnPhase)) continue;
-      if (eff.usageLimit === 'once_per_turn') usedIds.push(eff.effectId);
-      entries.push({
-        id: ctx.genId(), playerId: casterId, cardNum: srcNum, effectId: eff.effectId,
-        triggeringCardNum: usedSpellNum,
-        label: `${ctx.cardMap.get(getCardNum(srcNum))?.CardName ?? srcNum}【自】対戦相手のスペル使用時`,
-        effect: eff,
-      });
+  const side = (st: PlayerState, scopes: TriggerScope[], isCaster: boolean) => {
+    const lrigTop = st.field.lrig.at(-1);
+    const sources = [lrigTop, ...fieldSigniStacks(st).map(stack => stack?.at(-1))].filter((n): n is string => !!n);
+    const used = isCaster ? usedIds : otherUsedIds;
+    const me = isCaster ? casterState : otherState;
+    const op = isCaster ? otherState : casterState;
+    for (const srcNum of sources) {
+      const effs = [
+        ...(ctx.effectsMap.get(getCardNum(srcNum)) ?? []),
+        ...(srcNum === lrigTop ? grantedStoreWatchers(st, 'ON_SPELL_USE', scopes).map(w => w.effect) : []),
+      ];
+      for (const eff of effs) {
+        if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SPELL_USE')) continue;
+        if (!scopes.includes(eff.triggerScope ?? 'self')) continue;
+        if (!spellUseTriggerMatches(eff, usedSpell, isCaster && oppOwned)) continue;
+        if (eff.usageLimit === 'once_per_turn'
+          && ((me.actions_done ?? []).includes(eff.effectId) || used.includes(eff.effectId))) continue;
+        if (eff.condition && !evalUseCondition(eff.condition, me, op, ctx.cardMap, srcNum, ctx.turnPhase)) continue;
+        if (eff.usageLimit === 'once_per_turn') used.push(eff.effectId);
+        entries.push({
+          id: ctx.genId(), playerId: isCaster ? casterId : otherId, cardNum: srcNum, effectId: eff.effectId,
+          triggeringCardNum: usedSpellNum,
+          label: `${ctx.cardMap.get(getCardNum(srcNum))?.CardName ?? srcNum}【自】${isCaster ? (oppOwned ? '対戦相手のスペル使用時' : 'スペル使用時') : 'スペル使用時（対戦相手の使用）'}`,
+          effect: eff,
+        });
+      }
     }
-  }
-  return { entries, usedIds };
+  };
+  side(casterState, ['self'], true);
+  side(otherState, ['any_opp', 'any'], false);
+  return { entries, usedIds, otherUsedIds };
 }
 
 const TARGET_ZONE_STATE_KEYS = ['hasCharm', 'hasAcce', 'infected', 'isDown', 'isFrozen', 'isAwakened', 'isUp', 'isArmored', 'inGateZone', 'centerZoneOnly', 'zoneSide'] as const;

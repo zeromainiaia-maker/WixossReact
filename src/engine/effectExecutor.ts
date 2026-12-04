@@ -10132,11 +10132,14 @@ function execPlayFree(a: PlayFreeAction, ctx: ExecCtx): ExecResult {
          value: a.source === 'opp_trash' ? 'opponent' : 'self' } as StubAction)
     : ({ type: 'STUB', id: 'PLAY_FREE' } as StubAction);
 
-  // SEARCH は0枚選択で確定でき、「使用してもよい」（辞退）に対応する
+  // 「使用してもよい」（`optional`）だけ0枚で確定（辞退）できる。
+  // 🔴2026-12-04＝旧は `optional` を渡さず SEARCH の既定（辞退可）に任せていた＝原文「使用する」の live 7効果
+  //   （`PR-466-E3`・`WX21-038-E1` ほか）でも使わずに終われた。⚠候補は上で1枚以上を確かめ済み＝必須でも詰まらない。
   return needsInteraction(ctx, {
     type: 'SEARCH',
     visibleCards: cands,
     maxPick: 1,
+    optional: a.optional || !!a.grantUseThisTurn,
     thenAction,
   });
 }

@@ -7859,7 +7859,7 @@ export interface CardEffect {
      * 🔴旧 live は `triggerFilter` すら無く、`spellUseTriggerMatches` も**使ったスペルの属性しか見ない**ので、
      *   **自分のスペルを使うたびに発火**していた（過剰発火）。
      * ⚠この限定を立てた効果は**通常のスペル使用 funnel では発火しない**（あの経路は自分の手札のスペルだけ）＝
-     *   発火元は `CAST_FROM_OPP_TRASH` が積む `opp_spell_used_just` の watcher だけ。
+     *   発火元は効果でスペルを使ったときの記録（`recordEffectSpellUse`）が積む `opp_spell_used_just` の watcher だけ。
      */
     spellOwnedByOpponent?: boolean;
     bySigniEffect?: boolean; // シグニの効果によって場に出た場合のみ発火（G079等「シグニの効果によって場に出たとき」）。通常召喚・スペル/アーツ/ルリグの効果では発火しない

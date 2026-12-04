@@ -303,6 +303,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 |---|---|---|---|
 | `O-579` | **スペルカットインで使ったアーツは、選択なしで解決し終わると【自】を1つも集めない**（`performCutinUse` は効果をスタックを通さずその場で解決し、`stackResolve` が解決ごとにする盤面差分の収集（バニッシュされたとき等）とアーツ使用の収集（`ON_ARTS_USE`／`ON_OPP_ARTS_USE`）を呼ばない。選択で止まった場合だけ `effectInteraction` の再開側が集める＝止まるかどうかで誘発が変わる）。直し方の候補＝通常のアーツと同じくスタックへ積み、スペルの解決より先に解決する。⚠`src/screens/` を触る＝実機必須 | スペルカットインのアーツ 52枚（盤面を動かす原文 25枚）＋アーツ使用で誘発する効果 16 | M |
 | `O-581` | **アーツ・スペルのモード（「以下のNつから選ぶ」）を解決時に選んでいる**（公式は使用宣言時＝RULES `R-67`・公式FAQ `WX06-011`）＝カットインで相手の応答を見てからモードを変えられる／選んだモードが解決時に不発でも別モードへ逃げられる。直し方の候補＝`declaredChooseCount` と同じく使用時（`ArtsModal`・スペル使用・CPU）にモードを選ばせて支払い state に載せ、解決時の `CHOOSE` をその選択で固定する。⚠`src/screens/` を触る＝実機必須 | ACTIVATED の先頭が `CHOOSE`＝アーツ 128・スペル 86・その他 45 | M |
+| `O-582` | **効果で使ったスペルに相手がスペルカットインできない**（公式FAQ `WX21-038`「このスペルで使用された他のスペルにも【スペルカットイン】できる」・`WX07-014`・`WX14-027`）＝`STUB{PLAY_FREE}` ほか4か所（`recordEffectSpellUse` を呼ぶ地点）がその場で効果を実行し、`pending_spell` を経由しない。直し方の候補＝効果で使うスペルも `pending_spell`（カットイン窓）へ積み、窓が閉じてから `cutinPass` で解決する（使用の記録・誘発は `cutinPass` 側へ寄せる）。⚠`src/screens/` を触る＝実機必須 | `PLAY_FREE` 13効果＋`CAST_FROM_OPP_TRASH`・`USE_SPELL_FROM_TRASH` ほか | L |
 
 #### 索引 B. 母集団 3〜8効果
 

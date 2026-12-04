@@ -23273,6 +23273,52 @@ scenarios.o376OppSpellUse = {
   },
 };
 
+// ── 2026-12-04（`V-311`）＝効果で使った**自分の**スペルでも「スペルを使用したとき」が両者の場で誘発する ──────────
+// 🔴**実機が要る理由**＝`BattleScreen` の見張りを `effect_spell_used_just` にも広げ、収集を `collectEffectSpellUseTriggers`
+//   （自分側＋相手側）へ替えた。golden は収集関数を固定するが、**見張りが新しい印でも回り、両方を積み、印を消すか**は実機でしか分からない。
+// 🔑観測点＝①自分側（《羅原姫　Ｎｅ》「あなたがスペルを使用したとき」）②相手側（《†クイドール†》「対戦相手がスペルを使用したとき」）の
+//   収集ログ ③印が消えてスタックが流れ切る。
+scenarios.v311EffectSpellUse = {
+  title: '効果で使った自分のスペル（effect_spell_used_just）＝自分側・相手側の「スペルを使用したとき」が誘発し印が消える',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-004#1'],
+      'field.signi': [['WX04-033#1'], null, null],
+      'field.signi_down': [false, false, false],
+      'field.signi_traps': [null, null, null], 'field.check': null,
+      hand: [], actions_done: [],
+      effect_spell_used_just: ['WX22-049#9'],
+    },
+    guestSet: {
+      'field.lrig': ['WD01-001#2'],
+      'field.signi': [['WX18-037#2'], null, null],
+      'field.signi_down': [false, false, false],
+      'field.signi_traps': [null, null, null], 'field.check': null,
+      hand: [], actions_done: [],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const SELF = '羅原姫　Ｎｅ【自】スペル使用時';
+    const OPP = '【自】スペル使用時（対戦相手の使用）';
+    const saw = (st, t) => (st?.logTail ?? []).some(l => String(l).includes(t));
+    for (let s = 0; s < 20; s++) {
+      const st = await H.queryState();
+      H.log(`  v311[${s}] stack=${st?.stackLen ?? '-'} flag=${JSON.stringify(st?.host?.effectSpellUsedJust)}`
+        + ` logs=${JSON.stringify((st?.logTail ?? []).slice(-4))}`);
+      if (saw(st, SELF) && saw(st, OPP) && !(st?.host?.effectSpellUsedJust ?? []).length && (st?.stackLen ?? 0) === 0) {
+        return { pass: true, detail: '自分側・相手側の「スペルを使用したとき」を収集してスタックへ積み、流れ切って印も消えた' };
+      }
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: `${SHOT}/v311EffectSpellUse-${s}.png`, fullPage: true });
+      await H.stdStep();
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（flag=${JSON.stringify(fin?.host?.effectSpellUsedJust)} stack=${fin?.stackLen ?? '-'} logs=${JSON.stringify((fin?.logTail ?? []).slice(-8))}）` };
+  },
+};
+
 // ── §5.3 `O-383`（2026-09-15 第363・`V-231`）＝「このターン、〜によってダメージを受けない」 ──────────
 // 🔴**実機が要る理由**＝`hasActivePreventDamageWindow`（`src/screens/battle/battleUtils.ts`）に
 //   上限フィルタ（`sourcePowerLte` / `sourceLevelLte`）を足し、`BattleScreen` の消費地点で
@@ -68722,7 +68768,7 @@ scenarios.v309OppAttackNegate = {
       const did = (await H.clickTextOrBtn(['ガードしない', 'OK', '決定', 'はい'])) ?? (await H.stdStep());
       const st = await H.queryState();
       negLog = negLog ?? (st?.logTail ?? []).find(l => /無効/.test(l));
-      H.log(`  v309[${s}] -> ${did ?? 'なし'} hLife=${st?.host?.life}(開始${life0}) phase=${st?.turnPhase} active=${st?.activeUser} logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+      H.log(`  v311[${s}] -> ${did ?? 'なし'} hLife=${st?.host?.life}(開始${life0}) phase=${st?.turnPhase} active=${st?.activeUser} logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
       if (negLog && s > 4 && !st?.pendingEffect && !(st?.stackLen > 0)) break;
     }
     const fin = await H.queryState();
@@ -69167,6 +69213,8 @@ try {
         //   直後フラグ。🔴**枚数や場の中身では答えられない**＝watcher が拾って**クリアしたか**を見るのに要る
         //   （クリアしそこねると同じトリガーを無限に積み続ける）。§4.4-71＝engine が読む state を観測面に足す。
         oppSpellUsedJust: s.opp_spell_used_just ?? null,
+        // 🆕2026-12-04＝効果で**自分の**スペルを使った直後の印（`recordEffectSpellUse`）。
+        effectSpellUsedJust: s.effect_spell_used_just ?? null,
         // 🆕§5.3 `O-383`（2026-09-15・`V-231` の観測点）＝期間つきダメージ無効ウィンドウ。
         //   🔴ライフ枚数だけでは「窓が立たなかった」と「立ったが上限フィルタで外れた」を切り分けられない。
         preventDamageWindows: s.prevent_damage_windows ?? null,

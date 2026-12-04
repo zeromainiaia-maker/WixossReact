@@ -6,7 +6,10 @@
 - **修正**＝`manualEffects.ts` に手書き（`PLAY_FREE{source:'opp_trash', targetsLastProcessed, ignoreCost, ignoreRestrictions, optional}`＝打ち消したスペルだけを候補にし、0枚で辞退できる SEARCH）→ `syncManualLive.ts`。逆翻訳も `optional` なら「使用してもよい」と描く。
 - **影響**＝1効果。ほか9枚は OK（台帳 [CARD_REVIEW.md](./CARD_REVIEW.md)）。
 - **検証**＝golden「WX07-014-E1 live: 打ち消したスペルは使っても使わなくてもよい」（修正前の live JSON で FAIL を確認）＋`npm run gates` 全緑。実機は不要（`src/data/`・`public/data/`・`scripts/` だけ）。
-- **報告のみ（未修正）**＝①他の効果でスペルを使ったとき「あなたが対戦相手のスペルを使用したとき」（`WX14-027`）が誘発しない ②`PLAY_FREE` の `optional:false` を engine が見ていない（live 7効果が断れる）。
+- **続けて直した2系統**（同日・ユーザー指示「バグを見つけたら直すまでセットで」）
+  - **①効果で使ったスペルが「使用した」にならなかった**＝真因＝効果でスペルを実行する4か所（`PLAY_FREE`／`PLAY_SPELL_FREE_IGNORE_RESTRICTION`／`INTERNAL_USE_OPP_SPELL_FREE`／`TRASH_SPELL_FREE_USE_LIMIT`）が `USE_SPELL` を積まず、誘発の印は `CAST_FROM_OPP_TRASH` の相手のスペルだけ、収集も「対戦相手のスペルを」限定の効果だけだった＝「このターンにスペルを使用していた場合」に数えず、「スペルを使用したとき」（自分側・相手側）が誘発しなかった。公式FAQ `WX21-038`（回数は２回）・`WX14-027`。修正＝`execUtils.recordEffectSpellUse`（使用回数＋印＝相手のスペルは `opp_spell_used_just`・自分のは新設 `effect_spell_used_just`）／`triggerCollect.collectEffectSpellUseTriggers`（自分側 `self`・相手側 `any_opp`/`any`）／見張り＝`BattleScreen`・`justFlags`。残り＝相手のスペルカットインは `O-582`（新しい機構）。
+  - **②`PLAY_FREE` の `optional:false` を engine が見ていなかった**＝`execPlayFree` が SEARCH に `optional` を渡さず既定（辞退可）＝原文「使用する」の live 7効果（`PR-466-E3`・`WX21-038-E1` ほか）も断れた。修正＝`optional` を渡す（候補1枚以上は確認済み＝詰まらない）。
+  - 検証＝golden 2件（修正を外すと2件とも FAIL を確認）＋全ゲート。⚠`src/screens/BattleScreen.tsx` を触った＝実機（`verifyBattleDrive` の `o376OppSpellUse`・新設 `v311EffectSpellUse`）。
 
 ## 2026-12-04 カード1枚ずつの確認（アーツ WD01〜WX06・72枚）で見つけた5系統
 

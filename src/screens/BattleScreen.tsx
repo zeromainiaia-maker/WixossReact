@@ -7,7 +7,7 @@ import {calcActiveCostMods, calcContinuousBlockedActions, collectColorlessOverri
 import {getCardNum} from '../engine/effectExecutor';
 import {LRIG_BARRIER_CARD, countBarrierTokens, addBarrierTokens} from '../engine/execUtils';
 import {initStack, pushToStack, confirmTurnOrder, confirmOppOrder, isReadyToResolve} from '../engine/effectStack';
-import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, collectOppOwnedSpellUseTriggers as pureCollectOppOwnedSpellUseTriggers, collectDriveBecameTriggers as pureCollectDriveBecameTriggers, collectBeatBecameTriggers as pureCollectBeatBecameTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, type TrigCtx} from '../engine/triggerCollect';
+import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, collectEffectSpellUseTriggers as pureCollectEffectSpellUseTriggers, collectDriveBecameTriggers as pureCollectDriveBecameTriggers, collectBeatBecameTriggers as pureCollectBeatBecameTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, type TrigCtx} from '../engine/triggerCollect';
 import { collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectRevealedFromHandTriggers as pureCollectRevealedFromHandTriggers, collectSelfRevealFromHandTriggers as pureCollectSelfRevealFromHandTriggers} from '../engine/triggerCollect';
 import {allAcceCards} from '../utils/acce';
 import {C, CardModal, HandCards, PlayerField} from '../components/BoardComponents';
@@ -1561,10 +1561,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
   // 🔑通常のスペル使用 funnel（下の `useSpell`）は**自分の手札のスペルしか通らない**ので、
   //    持ち主が相手のスペル（`CAST_FROM_OPP_TRASH`）を使った瞬間はそこに現れない。engine が積んだ
   //    フラグをここで拾う。⚠フラグは**使用した側**の state に積まれる（`zone_moved_just` と同型）。
+  // 🆕2026-12-04＝効果で**自分の**スペルを使った印（`effect_spell_used_just`）も同じ見張りで処理する（`recordEffectSpellUse`）。
+  const spellUsedJustOf = (st: PlayerState | undefined) =>
+    [...(st?.opp_spell_used_just ?? []), ...(st?.effect_spell_used_just ?? [])];
   const myOppSpellUsedRef = (user && bs)
-    ? (user.id === bs.host_id ? bs.host_state?.opp_spell_used_just : bs.guest_state?.opp_spell_used_just)
+    ? spellUsedJustOf(user.id === bs.host_id ? bs.host_state : bs.guest_state).join(',')
     : undefined;
-  const cpuOppSpellUsedRef = isCpuBattle ? bs?.guest_state?.opp_spell_used_just : undefined;
+  const cpuOppSpellUsedRef = isCpuBattle ? spellUsedJustOf(bs?.guest_state).join(',') : undefined;
   useEffect(() => {
     if (!bs || !user || loading) return;
     if (!ownCommitsArrived(bs)) return;   // 🆕2026-10-24＝自分の書き込みが手元に届くまで待つ（`loading` が下りた直後の古い盤面で二重に処理しない）
@@ -1581,25 +1584,32 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
         const usedByKey: Partial<Record<PlayerStateKey, string[]>> = {};
         const handleFor = (
           casterState: PlayerState, otherState: PlayerState, casterKey: PlayerStateKey, casterId: string,
+          otherKey: PlayerStateKey, otherId: string,
         ) => {
-          for (const spellNum of casterState.opp_spell_used_just ?? []) {
-            const r = pureCollectOppOwnedSpellUseTriggers(mkTrigCtx(), spellNum, casterState, otherState, casterId);
+          const used: [string, boolean][] = [
+            ...(casterState.opp_spell_used_just ?? []).map(n => [n, true] as [string, boolean]),
+            ...(casterState.effect_spell_used_just ?? []).map(n => [n, false] as [string, boolean]),
+          ];
+          for (const [spellNum, oppOwned] of used) {
+            const r = pureCollectEffectSpellUseTriggers(mkTrigCtx(), spellNum, oppOwned, casterState, otherState, casterId, otherId);
             entries.push(...r.entries);
             if (r.usedIds.length) usedByKey[casterKey] = [...(usedByKey[casterKey] ?? []), ...r.usedIds];
+            if (r.otherUsedIds.length) usedByKey[otherKey] = [...(usedByKey[otherKey] ?? []), ...r.otherUsedIds];
           }
         };
         const hostS = bs.host_state, guestS = bs.guest_state;
+        const guestId = isCpuBattle ? CPU_PLAYER_ID : bs.guest_id;
         if (processOwn) {
-          if (localIsHost) handleFor(hostS, guestS, 'host_state', bs.host_id);
-          else handleFor(guestS, hostS, 'guest_state', bs.guest_id);
+          if (localIsHost) handleFor(hostS, guestS, 'host_state', bs.host_id, 'guest_state', guestId);
+          else handleFor(guestS, hostS, 'guest_state', bs.guest_id, 'host_state', bs.host_id);
         }
-        if (processCpu) handleFor(guestS, hostS, 'guest_state', CPU_PLAYER_ID);
+        if (processCpu) handleFor(guestS, hostS, 'guest_state', CPU_PLAYER_ID, 'host_state', bs.host_id);
         const applyState = (key: PlayerStateKey, base: PlayerState, clearFlag: boolean) => {
           const used = usedByKey[key];
           if (!used && !clearFlag) return;
           states[key] = {
             ...(states[key] ?? base),
-            ...(clearFlag ? { opp_spell_used_just: null } : {}),
+            ...(clearFlag ? { opp_spell_used_just: null, effect_spell_used_just: null } : {}),
             ...(used ? { actions_done: [...(base.actions_done ?? []), ...used] } : {}),
           };
         };

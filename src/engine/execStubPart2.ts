@@ -22,7 +22,7 @@ import {
   resolveHandCardPick,
   trapIconEffectOf,
   lrigZoneTops,
-  liveEffectsOf,
+  liveEffectsOf, recordEffectSpellUse,
 } from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { applyCoinGain } from './coinGain';
@@ -3899,8 +3899,10 @@ export function execStubPart2(
             },
           }
         : { ...ctx, ownerState: { ...ctx.ownerState, last_effect_used_card: cnPSFIR } };
+    // 🆕2026-12-04＝効果で使ったスペルの記録（使用回数・「スペルを使用したとき」）。持ち主＝相手のトラッシュ／手札にあったか。
+    const oppOwnedPSFIR = ctx.otherState.trash.includes(cnPSFIR) || ctx.otherState.hand.includes(cnPSFIR);
     return exec(mainEffPSFIR.action,
-      addLog({ ...ctxPSFIR, sourceCardNum: cnPSFIR, lastProcessedCards: [] },
+      addLog({ ...recordEffectSpellUse(ctxPSFIR, cnPSFIR, oppOwnedPSFIR), sourceCardNum: cnPSFIR, lastProcessedCards: [] },
         `${cardPSFIR.CardName}をコストなし・限定条件無視で使用`));
   }
   // ── INTERNAL_GRANT_TRASH_SPELL_USE（§5.3 `O-185`・2026-09-04）──
@@ -4246,10 +4248,10 @@ export function execStubPart2(
       //   この経路（持ち主＝相手のスペルを使う）はそこに一度も現れない。⇒ ここでフラグを積み、
       //   `zone_moved_just` と同じ watcher 形で `ON_SPELL_USE` を収集・クリアする。
       //   ⚠**使用した側（＝ctx.ownerState）に積む**。⚠スペル以外（アーツ・シグニ）では積まない。
-      if (stub.id === 'CAST_FROM_OPP_TRASH' && cardPF.Type === 'スペル') {
-        stateAfterPF = { ...stateAfterPF,
-          opp_spell_used_just: [...(stateAfterPF.opp_spell_used_just ?? []), cnPF] };
-      }
+      //   🔴2026-12-04＝**`CAST_FROM_OPP_TRASH` 以外の id でも積む**（`recordEffectSpellUse`）＝《クロス・スクランブル》
+      //   （`WX07-014`・打ち消した相手のスペル）・`WX04-003`（相手の手札のスペル）でも誘発しなかった。自分のスペルも数える。
+      const oppOwnedPF = ctx.otherState.hand.includes(cnPF) || ctx.otherState.trash.includes(cnPF)
+        || ctx.otherState.lrig_trash.includes(cnPF);
       // 🆕🔴**`exileAfterUse`＝「それがチェックゾーンから別の領域に移動される場合、代わりに除外」**
       //   （§5.3 `O-260`）。**置き場所を決めるこの地点で `excluded` へ入れ替える**＝別ステップに
       //   分けると、この形（候補選択→支払い CHOOSE→本体の対象選択の3重ネスト）で
@@ -4271,7 +4273,7 @@ export function execStubPart2(
           };
         }
       }
-      const execCtxPF = { ...newCtxPF, ownerState: stateAfterPF, otherState: stateOtherAfterPF };
+      const execCtxPF = recordEffectSpellUse({ ...newCtxPF, ownerState: stateAfterPF, otherState: stateOtherAfterPF }, cnPF, oppOwnedPF);
       const resPF = exec(mainEffPF.action, addLog(execCtxPF, `${cardPF.CardName}をコストなしで使用`));
       return resPF;
     }

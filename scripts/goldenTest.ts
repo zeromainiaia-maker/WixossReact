@@ -158,6 +158,7 @@ import { crashSourceSuppressesLifeBurst } from '../src/screens/battle/lifeBurstS
 import { deployCountCap, deployLimitBlockReason } from '../src/engine/deployLimit';
 // 🆕第283バッチ（2026-09-12・§5.3 `O-312`/`O-313`/`O-314`/`O-317`）の消費地点を直接叩く。
 import { signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard } from '../src/engine/execUtils';
+import { collectEffectSpellUseTriggers } from '../src/engine/triggerCollect';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
 import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, lrigColorClash, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
@@ -85328,6 +85329,52 @@ test('§5.3 O-376: 「対戦相手のスペルを使用したとき」は持ち�
     eq(spellUseTriggerMatches(plain, green), true, '🔴限定の無い既存効果まで発火しなくなった');
   }
 });
+
+// ═══ 2026-12-04（カード1枚ずつの確認 WX07 で発見）＝効果で使ったスペルも「使用した」 ═══
+// 公式FAQ `WX21-038`＝効果で使ったスペルも回数に数える／`WX14-027`＝効果で相手のスペルを使っても「対戦相手のスペルを使用したとき」が誘発。
+// 🔴旧＝効果でスペルを実行する4か所は記録せず（`CAST_FROM_OPP_TRASH` だけが印）、収集も持ち主限定の効果だけだった。
+test('2026-12-04: 効果で使ったスペルは使用回数に数え、「スペルを使用したとき」を両者の場から集める', () => withSavedCursor(() => {
+  const drawSpell = [...cardMap.values()].find(c => c.Type === 'スペル'
+    && (effectsMap.get(c.CardNum) ?? []).find(e => e.effectType === 'ACTIVATED')?.action.type === 'DRAW'
+    && !(effectsMap.get(c.CardNum) ?? []).find(e => e.effectType === 'ACTIVATED')?.condition)!.CardNum;
+  const playFree = { type: 'STUB', id: 'PLAY_FREE', carriedCardNum: drawSpell } as EffectAction;
+  // ① 相手のスペル（相手のトラッシュ）→ opp_spell_used_just ＋ USE_SPELL
+  const c1 = mkCtx({}, {}); c1.ownerState.deck = fill(5); c1.otherState.trash = [drawSpell];
+  const r1 = run(playFree, c1);
+  ok((r1.ownerState.actions_done ?? []).includes('USE_SPELL'), '🔴効果で使ったスペルが使用回数に入らない');
+  eq(JSON.stringify(r1.ownerState.opp_spell_used_just), JSON.stringify([drawSpell]), '🔴相手のスペルを使った印が無い');
+  // ② 自分のスペル（自分のトラッシュ）→ effect_spell_used_just
+  const c2 = mkCtx({}, {}); c2.ownerState.deck = fill(5); c2.ownerState.trash = [drawSpell];
+  const r2 = run(playFree, c2);
+  eq(JSON.stringify(r2.ownerState.effect_spell_used_just), JSON.stringify([drawSpell]), '🔴自分のスペルを効果で使った印が無い');
+  ok(!r2.ownerState.opp_spell_used_just?.length, '自分のスペルを相手のものと記録しない');
+  // ③ 収集＝自分側（あなたが…）・相手側（対戦相手が…）・持ち主限定（WX14-027-E2）
+  const trig: TrigCtx = { hostId: 'host', guestId: 'guest', activeUserId: 'host', turnPhase: 'MAIN',
+    effectsMap, cardMap: cardMap as Map<string, CardData>, genId: () => 'eff-spell' };
+  const caster = mkState({}); const other = mkState({});
+  caster.field.signi = [['WX04-033'], ['WX14-027'], null];
+  other.field.signi = [['WX18-037'], null, null];
+  const own = collectEffectSpellUseTriggers(trig, drawSpell, false, caster, other, 'host', 'guest');
+  const ids = (r: typeof own) => r.entries.map(e => e.effectId).sort().join(',');
+  ok(own.entries.some(e => e.effectId === 'WX04-033-E2' && e.playerId === 'host'), '🔴自分側の「スペルを使用したとき」が集まらない');
+  ok(own.entries.some(e => e.effectId === 'WX18-037-E1' && e.playerId === 'guest'), '🔴相手側の「対戦相手がスペルを使用したとき」が集まらない');
+  ok(!own.entries.some(e => e.effectId === 'WX14-027-E2'), '自分のスペルでは「対戦相手のスペルを」は誘発しない: ' + ids(own));
+  const opp = collectEffectSpellUseTriggers(trig, drawSpell, true, caster, other, 'host', 'guest');
+  ok(opp.entries.some(e => e.effectId === 'WX14-027-E2'), '🔴相手のスペルで WX14-027-E2 が誘発しない');
+}));
+
+// 原文「使用する」（`optional:false`）は断れない＝SEARCH が optional でない。「使用してもよい」は断れる。
+test('2026-12-04: PLAY_FREE の optional を SEARCH へ渡す（「使用する」は断れない）', () => withSavedCursor(() => {
+  const spell = findCard(c => c.Type === 'スペル');
+  const mk = (optional: boolean) => {
+    const c = mkCtx({}, {}); c.ownerState.hand = [spell];
+    const r = executeEffect({ effectId: 't', effectType: 'AUTO', duration: 'INSTANT', mandatory: true,
+      action: { type: 'PLAY_FREE', source: 'hand', filter: { cardType: 'スペル' }, ignoreCost: true, ignoreRestrictions: true, optional } as EffectAction } as CardEffect, c) as ExecResult & { pending?: { type: string; optional?: boolean } };
+    return r.pending;
+  };
+  eq(mk(false)?.optional, false, '🔴「使用する」なのに断れる');
+  eq(mk(true)?.optional, true, '「使用してもよい」は断れる');
+}));
 
 // ═══ §5.3 索引G `O-382`（2026-09-15 第363）＝多段閾値の2段目以降が1段目の帰結で潰れる ═══
 // 原文の形＝「〈測る動作〉。その後、**この方法で**〜が**N枚以上**の場合、A。**M枚以上**の場合、B。…」

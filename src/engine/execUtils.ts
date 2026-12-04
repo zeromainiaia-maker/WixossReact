@@ -5161,6 +5161,31 @@ export function finitePowerDelta(d: number): number {
 }
 
 /**
+ * 🆕2026-12-04＝**効果でスペルを使ったときの記録**（使用した側＝`ctx.ownerState`）。
+ * - `actions_done` に `USE_SPELL`（＋色の印）＝通常の使用（`performSpell`）と同じ＝「このターンにスペルを N 回使用していた場合」に数える
+ *   （公式FAQ `WX21-038`「これ自身と他のスペルを使用していますので、回数は２回」）。
+ * - 「スペルを使用したとき」の見張り用の印＝持ち主が相手なら `opp_spell_used_just`、自分なら `effect_spell_used_just`
+ *   （公式FAQ `WX14-027`＝効果で相手のスペルを使っても「対戦相手のスペルを使用したとき」が誘発する）。
+ * 🔴旧＝効果でスペルを実行する4か所はどれも記録しておらず、相手のスペルを使う `CAST_FROM_OPP_TRASH` だけが印を積んでいた。
+ */
+export function recordEffectSpellUse(ctx: ExecCtx, spellNum: string, oppOwned: boolean): ExecCtx {
+  const card = ctx.cardMap.get(getCardNum(spellNum));
+  if (card?.Type !== 'スペル') return ctx;
+  const st = ctx.ownerState;
+  const colorMarks = ((card.Color || '').match(/白|赤|青|緑|黒/g) ?? []).map(c => `USE_SPELL_COLOR:${c}`);
+  return {
+    ...ctx,
+    ownerState: {
+      ...st,
+      actions_done: [...(st.actions_done ?? []), 'USE_SPELL', ...colorMarks],
+      ...(oppOwned
+        ? { opp_spell_used_just: [...(st.opp_spell_used_just ?? []), spellNum] }
+        : { effect_spell_used_just: [...(st.effect_spell_used_just ?? []), spellNum] }),
+    },
+  };
+}
+
+/**
  * 🆕2026-12-04（カード1枚ずつの確認・`WX04-015`）＝**別のカードの効果をその場で実行するときに使う効果一覧**。
  * 🔴旧＝「めくれたスペルを使う」「トラッシュのスペルをコストなしで使う」「能力をコピーする」などの9か所が
  *   `parseCardEffects(card)` で**原文を実行時に読み直していた**＝live JSON の手修正（`MANUAL`）が届かない。

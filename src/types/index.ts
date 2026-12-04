@@ -797,6 +797,12 @@ export interface PlayerState {
    * ⚠**使用した側（caster）の state に積む**（相手の state ではない）。
    */
   opp_spell_used_just?: string[] | null;
+  /**
+   * 🆕2026-12-04＝**効果で自分のスペルを使った直後**（`USE_SPELL_FROM_TRASH`・`PLAY_SPELL_FROM_HAND` ほか）。
+   *   公式FAQ（`WX21-038`＝効果で使ったスペルも使用回数に数える）＝「スペルを使用したとき」も誘発する。
+   *   ⚠持ち主が相手のスペルは `opp_spell_used_just` 側。両方とも**使用した側**の state に積み、同じ見張りが処理する。
+   */
+  effect_spell_used_just?: string[] | null;
   prevent_damage_windows?: { scope: 'ALL' | 'LRIG' | 'OPP_EFFECT'; expires: 'END_OF_ATTACK' | 'MY_TURN_END' | 'NEXT_TURN_START' | 'NEXT_TURN_END' | 'MY_NEXT_MAIN_PHASE'; sourcePowerGte?: number; sourcePowerLte?: number; sourceLevelLte?: number }[];
   /**
    * 「次のあなたのメインフェイズまで、このルリグの基本リミットは N になる」（`WXK01-002-E2`・§6.4 O-3）。

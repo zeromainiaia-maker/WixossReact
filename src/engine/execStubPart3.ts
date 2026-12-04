@@ -16,7 +16,7 @@ import {
   resolveHandCardPick, handCardPickLabel,
   fieldCandidatesByOwner, energyCandidatesForOwner, movableTrashCandidates, oppZoneMoveBlocked,
   signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard, removeAllFieldSigni, lrigZoneTops,
-  liveEffectsOf,
+  liveEffectsOf, recordEffectSpellUse,
 } from './execUtils';
 import { collectMultiAcceLimits } from './effectEngine';
 import { negateCoinAbility } from './coinAbilityNegation';
@@ -2500,7 +2500,8 @@ export function execStubPart3(
       e.effectType === 'ACTIVATED' || (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY')));
     if (!mainEffTSFUL) return done(addLog(ctx, `${cardTSFUL.CardName}効果なし`));
     return exec(mainEffTSFUL.action,
-      addLog({ ...ctx, sourceCardNum: cnTSFUL, lastProcessedCards: [] },
+      // 🆕2026-12-04＝効果で使ったスペルの記録（自分のトラッシュから＝持ち主は自分）。
+      addLog({ ...recordEffectSpellUse(ctx, cnTSFUL, ctx.otherState.trash.includes(cnTSFUL)), sourceCardNum: cnTSFUL, lastProcessedCards: [] },
         `${cardTSFUL.CardName}をトラッシュからコストなしで使用`));
   }
   // UPKEEP_OR_NO_UP: 次の相手UPフェーズに条件未達でセンタールリグをアップさせない。
