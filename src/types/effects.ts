@@ -2710,6 +2710,12 @@ export interface LifeCrashAction {
    */
   asDamage?: boolean;
   triggerBurst: boolean; // ライフバーストを発動するか
+  /**
+   * 🆕2026-12-04（`WX08-010`）＝原文が「クラッシュする。**この方法でクラッシュされたカードのライフバーストは発動しない**」。
+   * `triggerBurst:false` だけだと「ライフクロスを**トラッシュに置く**」の意味になる（11効果がそれで使う）。
+   * クラッシュはライフバーストの有無にかかわらず**エナゾーンへ**置く（RULES.md `R-09`）ので、この印で行き先をエナにする。
+   */
+  crashNoBurst?: boolean;
   conditional?: boolean; // true=前ステップ（自ライフをトラッシュ等）が lastProcessedCards を残した場合のみ実行（「そうした場合」）
 }
 

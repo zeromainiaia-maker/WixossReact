@@ -2277,6 +2277,11 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   カードを３枚トラッシュに置く。
   // 🔴旧 live＝置換が落ちて**その場で自分のデッキを3枚削るだけ**（ダメージは素通り）＝原文と逆向きの自傷。
   // ⚠受け皿 `REPLACE_NEXT_DAMAGE_WITH_MILL` は**1回ぶんの予約**なので「次とその次」＝2件設置して表す。
+  // 🆕2026-12-04＝①「そうした場合、対戦相手のライフクロス１枚をクラッシュする。その対戦相手のカードのライフバーストは発動しない」
+  //   ＝自分のライフを割れたときだけ（旧は `IS_MY_TURN`＝自分のライフ0でも相手を割った）・相手のカードはエナへ（`crashNoBurst`）。
+  'WX25-P3-036': [
+    {"effectId":"WX25-P3-036-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"龍獣"}},"action":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"c0","label":"選択肢1","action":{"type":"SEQUENCE","steps":[{"type":"LIFE_CRASH","owner":"self","count":1,"triggerBurst":true},{"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":false,"crashNoBurst":true,"conditional":true}]}},{"choiceId":"c1","label":"選択肢2","action":{"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":1}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
+  ],
   'WX25-P3-053': [
     {"effectId":"WX25-P3-053-E1","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"REPLACE_NEXT_DAMAGE_WITH_MILL","millCount":3},{"type":"REPLACE_NEXT_DAMAGE_WITH_MILL","millCount":3}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
@@ -2968,7 +2973,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     },
     // 🆕§5.3 `O-489`（2026-09-16）＝「この効果でクラッシュされたカードのライフバーストは**発動しない**」
     //   ＝クラッシュ自体に `triggerBurst:false`（旧は発動するクラッシュの**後ろ**に抑制 STUB＝バーストが先に出た）。
-    {"effectId":"WXK07-006-E4","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"fieldTrash":{"count":3,"filter":{"cardType":"シグニ","story":"原子"}}},"usageLimit":"once_per_game","action":{"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":false},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WXK07-006-E4","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"fieldTrash":{"count":3,"filter":{"cardType":"シグニ","story":"原子"}}},"usageLimit":"once_per_game","action":{"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":false,"crashNoBurst":true},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
 
   // WXDi-CP01-029 ／ 原文【出】：あなたのデッキの一番上のカードをトラッシュに置く。
@@ -6143,13 +6148,13 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   バニッシュしない＝過小） ②**`STUB{SUPPRESS_LIFE_BURST_ON_CRASH}` を LIFE_CRASH の"後ろ"に置いていた**
   //   （しかもあのハンドラは `otherState`＝**対戦相手**にターンフラグを立てる。ここは自分のライフなので
   //   向きも順序も合わない＝バーストが普通に発動していた）。
-  //   修正＝`triggerBurst:false`（クラッシュ札はチェックゾーンを経ずトラッシュ直行＝原文どおりバースト無し）＋
+  //   修正＝`triggerBurst:false`＋🆕2026-12-04 `crashNoBurst`（チェックゾーンを経ず**エナへ**＝クラッシュなのでエナ・バースト無し。旧はトラッシュ直行だった）＋
   //   `snapshotLastProcessedForConditionals` で **実際にクラッシュできた枚数**（`LIFE_CRASH` が
   //   `lastProcessedCards` に残す）をスナップショットし、1枚以上／2枚以上でバニッシュを1体ずつ足す。
   //   ⚠**ライフが1枚しか無い盤面では1体だけ**になる＝原文「クラッシュした1枚につき」と一致する。
   //   ⚠対象選択は逐次（2体同時指定の近似）＝既存の分割 BANISH（`WX04-074`）と同じ枠。
   "WX08-010": [
-    {"effectId":"WX08-010-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"赤","count":2}]},"action":{"type":"SEQUENCE","steps":[{"type":"LIFE_CRASH","owner":"self","count":2,"triggerBurst":false},{"type":"SEQUENCE","snapshotLastProcessedForConditionals":true,"steps":[{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":1},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":2},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}}]}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
+    {"effectId":"WX08-010-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"赤","count":2}]},"action":{"type":"SEQUENCE","steps":[{"type":"LIFE_CRASH","owner":"self","count":2,"triggerBurst":false,"crashNoBurst":true},{"type":"SEQUENCE","snapshotLastProcessedForConditionals":true,"steps":[{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":1},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":2},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}}]}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
   ],
   // WX15-031-LAYER 幻怪姫 ヌラリ（LAYER付与型）：
   //   「【レイヤー】あなたの＜怪異＞のシグニは《レイヤーアイコン》の能力を得る…【常】：このシグニは対戦相手のコストの合計が
@@ -8903,6 +8908,33 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 🆕§5.3 `O-518`（2026-09-16 **ユーザー判断＝読みA**）＝「手札をN枚捨てる。そうした場合」は**使用コスト**＝
   //   N枚そろわないと使えない。同文型の `WD02-007-E1`（3枚）／`WX14-012-E1`（2枚）と同じ形に揃える。
   //   ⚠第366バッチ（`O-418`）で一度「解決時の効果」に変えたが、この判断で戻した。
+  // 🆕2026-12-04（WX09 確認）＝原文「〈2体〉を対象とし、…（１体のシグニだけに使用することはできない）」＝
+  //   **相手の場に対象にできるシグニが2体以上いるときだけ使える**。🔴旧＝条件が無く、1体しかいない盤面でも使えて1体だけに効いた。
+  //   使用条件＝`HAS_CARD_IN_FIELD{opponent, 対象と同じ filter, minCount:2}`（実効パワーで判定）。live はこの5効果だけ。
+  'WDK01-006': [
+    {"effectId":"WDK01-006-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"赤","count":3},{"color":"無","count":3}]},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"},"upToCount":false}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2}},
+  ],
+  'WDK07-Y06': [
+    {"effectId":"WDK07-Y06-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"白","count":3},{"color":"無","count":3}]},"action":{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":2,"upToCount":false,"filter":{"cardType":"シグニ"}},"optional":false},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2}},
+  ],
+  'WDK10-006': [
+    {"effectId":"WDK10-006-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"黒","count":3},{"color":"無","count":3}]},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"}},"delta":-15000},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2}},
+  ],
+  'WX09-003': [
+    {"effectId":"WX09-003-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"赤","count":3}]},"altCostOppTurn":[{"color":"赤","count":4}],"action":{"type":"SEQUENCE","steps":[{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ","powerRange":{"max":10000}},"upToCount":false}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ","powerRange":{"max":10000}},"minCount":2}},
+  ],
+  'WXK01-014': [
+    {"effectId":"WXK01-014-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"trash_key":true},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"},"upToCount":false}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2}},
+  ],
+
+  // 🆕2026-12-04（WX10 確認）＝ルリグトラッシュから戻る【自】は「《X》を支払ってもよい」＝**払う**（`costColors`）。
+  //   🔴旧＝`costColors` が無く、無料でルリグデッキへ戻せた。
+  'WX10-015': [
+    {"effectId":"WX10-015-E2","effectType":"AUTO","timing":["ON_LIFE_BURST"],"action":{"type":"STUB","id":"ARTS_SELF_RECYCLE_ON_TRIGGER","costColors":["青"]},"duration":"INSTANT","parseStatus":"MANUAL"},
+  ],
+  'WX10-027': [
+    {"effectId":"WX10-027-E2","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"STUB","id":"ARTS_SELF_RECYCLE_ON_TRIGGER","costColors":["無"]},"duration":"INSTANT","triggerScope":"any_ally","triggerFilter":{"cardType":"レゾナ"},"parseStatus":"MANUAL"},
+  ],
   'WX08-022': [
     {
       effectId: 'WX08-022-E1',

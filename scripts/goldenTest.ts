@@ -15572,7 +15572,7 @@ test('O-212: 選択集合のパワー合計制約（上限／ちょうど／実�
   // 🔴`EffectTarget.totalPowerMax` は**場のシグニ経路だけ**が読む＝`execAddToField` の trash/energy 経路は
   //   渡しておらず、`WXK09-023-E1` の `source.totalPowerMax:12000` は**誰も見ない死にキー**だった
   //   （エナから＜電機＞3体を無制限に並べられた）。⇒ `SelectionConstraint` 側へ移して両評価器に載せる。
-  const p1000 = findCard(c => c.Type === 'シグニ' && c.Power === '1000');
+  const p1000 = findCard(c => c.Type === 'シグニ' && c.Power === '1000' && !(effectsMap.get(c.CardNum) ?? []).length);
   const p3000 = findCard(c => c.Type === 'シグニ' && c.Power === '3000');
   const p12000 = findCard(c => c.Type === 'シグニ' && c.Power === '12000');
   const cm = cardMap;
@@ -85361,6 +85361,127 @@ test('2026-12-04: 効果で使ったスペルは使用回数に数え、「ス�
   ok(!own.entries.some(e => e.effectId === 'WX14-027-E2'), '自分のスペルでは「対戦相手のスペルを」は誘発しない: ' + ids(own));
   const opp = collectEffectSpellUseTriggers(trig, drawSpell, true, caster, other, 'host', 'guest');
   ok(opp.entries.some(e => e.effectId === 'WX14-027-E2'), '🔴相手のスペルで WX14-027-E2 が誘発しない');
+}));
+
+// ═══ 2026-12-04 WX08 確認 ═══
+// 「クラッシュする。この方法でクラッシュされたカードのライフバーストは発動しない」＝クラッシュ＝**エナゾーンへ**（RULES `R-09`）。
+// 🔴旧＝`triggerBurst:false` だけ＝「ライフクロスをトラッシュに置く」と同じ扱いでトラッシュへ行っていた。
+test('WX08-010-E1 live: バーストしないクラッシュはエナへ（トラッシュではない）・枚数だけバニッシュ', () => withSavedCursor(() => {
+  const eff = (effectsMap.get('WX08-010') ?? []).find(e => e.effectId === 'WX08-010-E1')!;
+  const c = mkCtx({}, { signi: fill(3) }, 'WX08-010');
+  c.ownerState.life_cloth = fill(3);
+  const life = [...c.ownerState.life_cloth];
+  const energyBefore = c.ownerState.energy.length, trashBefore = c.ownerState.trash.length;
+  const r = run(eff.action, c);
+  eq(r.ownerState.life_cloth.length, 1, 'ライフ2枚を割る');
+  eq(r.ownerState.energy.length, energyBefore + 2, '🔴割ったライフはエナへ');
+  eq(r.ownerState.trash.length, trashBefore, 'トラッシュへは行かない');
+  ok(life.slice(-2).every(n => r.ownerState.energy.includes(n)), '割ったのは上の2枚');
+  ok(!r.ownerState.field.check, 'チェックゾーンを通らない＝ライフバーストは発動しない');
+  eq(r.otherState.field.signi.filter(Boolean).length, 1, '2枚割った＝相手のシグニ2体をバニッシュ');
+  // 反転＝ライフ1枚なら1体だけ。
+  const c1 = mkCtx({}, { signi: fill(3) }, 'WX08-010'); c1.ownerState.life_cloth = fill(1);
+  eq(run(eff.action, c1).otherState.field.signi.filter(Boolean).length, 2, 'ライフ1枚＝1体だけ');
+  // 「ライフクロスをトラッシュに置く」（`crashNoBurst` なし）は従来どおりトラッシュ。
+  const t = mkCtx({}, {}); t.ownerState.life_cloth = fill(2);
+  const tr = run({ type: 'LIFE_CRASH', owner: 'self', count: 1, triggerBurst: false } as EffectAction, t);
+  eq(tr.ownerState.trash.length, t.ownerState.trash.length + 1, 'トラッシュに置く効果はトラッシュのまま');
+}));
+
+test('WX25-P3-036-E1 live: ①は自分のライフを割れたときだけ相手を割る（相手のカードはエナへ）', () => withSavedCursor(() => {
+  const eff = (effectsMap.get('WX25-P3-036') ?? []).find(e => e.effectId === 'WX25-P3-036-E1')!;
+  const seq = (eff.action as any).choices[0].action;
+  const c = mkCtx({}, {}); c.ownerState.life_cloth = []; c.otherState.life_cloth = fill(3);
+  eq(run(seq, c).otherState.life_cloth.length, 3, '🔴自分のライフ0＝相手は割らない（「そうした場合」）');
+  const c2 = mkCtx({}, {}); c2.otherState.life_cloth = fill(3); c2.ownerState.life_cloth = fill(2);
+  const r2 = run({ ...seq, steps: [{ ...seq.steps[0], triggerBurst: false }, seq.steps[1]] }, c2);
+  eq(r2.otherState.life_cloth.length, 2, '自分を割れたら相手を1枚割る');
+  eq(r2.otherState.energy.length, c2.otherState.energy.length + 1, '相手のカードは相手のエナへ');
+}));
+
+// 「パワーを＋5000する。その後、パワー30000以上のシグニは〜を得る」＝前のステップの修整を後の対象選びに数える。
+// 🔴旧＝`effectivePowers` が解決開始時の写しのまま＝＋5000 で 30000 に届いたシグニが耐性を得なかった。
+test('WX08-017-E1 live: ＋5000 で30000に届いたシグニだけがアーツ耐性を得る', () => withSavedCursor(() => {
+  const eff = (effectsMap.get('WX08-017') ?? []).find(e => e.effectId === 'WX08-017-E1')!;
+  const big = SIGNI_P12000, small = SIGNI_P3000;
+  const c = mkCtx({ signi: [big, small] }, {}, 'WX08-017');
+  c.effectivePowers = new Map([[big, 25000], [small, 3000]]);   // 25000＝ほかの効果で上がっている
+  const r = run(eff.action, c);
+  ok((r.ownerState.keyword_grants?.[big] ?? []).some(g => g.startsWith('PROTECTION:アーツ')), '🔴25000＋5000＝30000 は耐性を得る');
+  ok(!(r.ownerState.keyword_grants?.[small] ?? []).length, '3000＋5000 は得ない');
+  // 反転＝24000＋5000＝29000 は届かない。
+  const c2 = mkCtx({ signi: [big, small] }, {}, 'WX08-017');
+  c2.effectivePowers = new Map([[big, 24000], [small, 3000]]);
+  ok(!(run(eff.action, c2).ownerState.keyword_grants?.[big] ?? []).length, '29000 は得ない');
+}));
+
+test('WX08-015-E1 live: 《ハンマー・チャンス》の使用禁止はゲーム中（ターン終了で消えない）', () => withSavedCursor(() => {
+  const eff = (effectsMap.get('WX08-015') ?? []).find(e => e.effectId === 'WX08-015-E1')!;
+  const c = mkCtx({}, {}, 'WX08-015'); c.ownerState.life_cloth = []; c.ownerState.deck = fill(5);
+  const r = run(eff.action, c);
+  eq(r.ownerState.life_cloth.length, 2, 'デッキの上から2枚をライフへ');
+  ok((r.ownerState.blocked_card_names_game ?? []).includes('ハンマー・チャンス'), '🔴ゲーム中の禁止に載る');
+  ok(!(r.ownerState.blocked_card_names ?? []).includes('ハンマー・チャンス'), 'ターン限りの禁止ではない');
+}));
+
+// 「〈2体〉を対象とし、…（１体のシグニだけに使用することはできない）」＝対象にできるシグニが2体以上いるときだけ使える。
+// 🔴旧＝使用条件が無く、1体しかいない盤面でも使えた。live 5効果。
+test('2体対象（１体だけに使用できない）5効果 live: 相手の場に該当2体以上のときだけ使える', () => withSavedCursor(() => {
+  for (const [card, id] of [['WDK01-006', 'WDK01-006-E1'], ['WDK07-Y06', 'WDK07-Y06-E1'], ['WDK10-006', 'WDK10-006-E1'], ['WX09-003', 'WX09-003-E1'], ['WXK01-014', 'WXK01-014-E2']] as const) {
+    const eff = (effectsMap.get(card) ?? []).find(e => e.effectId === id)!;
+    ok(!!eff.condition, `${id}: 使用条件がある`);
+    const one = mkState({ signi: [SIGNI_P3000] }), two = mkState({ signi: [SIGNI_P3000, SIGNI_P3000] });
+    ok(!evalUseCondition(eff.condition!, mkState({}), one, cardMap, card, 'ATTACK'), `🔴${id}: 1体では使えない`);
+    ok(evalUseCondition(eff.condition!, mkState({}), two, cardMap, card, 'ATTACK'), `${id}: 2体なら使える`);
+  }
+  // パワー条件つき（WX09-003＝10000以下）は実効パワーで数える。
+  const eff = (effectsMap.get('WX09-003') ?? []).find(e => e.effectId === 'WX09-003-E1')!;
+  const opp = mkState({ signi: [SIGNI_P3000, SIGNI_P12000] });
+  ok(!evalUseCondition(eff.condition!, mkState({}), opp, cardMap, 'WX09-003', 'MAIN'), '10000以下は1体だけ＝使えない');
+  ok(evalUseCondition(eff.condition!, mkState({}), opp, cardMap, 'WX09-003', 'MAIN', new Map([[SIGNI_P12000, 8000]])), '実効パワーで2体になれば使える');
+}));
+
+test('WX09-Re03-E1 live: ①は直前に処理したカードではなく相手のセンタールリグを封じる', () => withSavedCursor(() => {
+  const c = mkCtx({}, {}); const lrig = findCard(x => x.Type === 'ルリグ' && x.Level === '4');
+  c.otherState.field.lrig = [lrig];
+  c.lastProcessedCards = [SIGNI_P3000];   // ③で先にバウンスしたシグニ
+  const r = run({ type: 'STUB', id: 'PREVENT_TARGET_LRIG_ATTACK_THIS_TURN' } as EffectAction, c);
+  ok((r.otherState.negated_attacks ?? []).includes(lrig), '🔴センタールリグがアタックできない');
+  ok(!(r.otherState.negated_attacks ?? []).includes(SIGNI_P3000), 'シグニは封じない');
+}));
+
+// ルリグトラッシュから戻る【自】（`ARTS_SELF_RECYCLE_ON_TRIGGER`）＝コストを払う・`triggerFilter` を見る。
+test('WX10-027-E2 live: レゾナが出たときだけ誘発し、戻すには《無》を払う', () => withSavedCursor(() => {
+  const resona = findCard(c => c.Type === 'レゾナ');
+  const st = mkState({}); st.lrig_trash = ['WX10-027'];
+  const hit = collectFieldTriggers(trigCtx(), 'ON_PLAY', resona, st, mkState(), 'host');
+  ok(hit.entries.some(e => e.effectId === 'WX10-027-E2'), 'レゾナが出たら誘発');
+  const miss = collectFieldTriggers(trigCtx(), 'ON_PLAY', SIGNI_P3000, st, mkState(), 'host');
+  ok(!miss.entries.some(e => e.effectId === 'WX10-027-E2'), '🔴レゾナでないシグニでは誘発しない');
+  const eff = (effectsMap.get('WX10-027') ?? []).find(e => e.effectId === 'WX10-027-E2')!;
+  const c = mkCtx({}, {}, 'WX10-027'); c.ownerState.lrig_trash = ['WX10-027']; c.sourceCardNum = 'WX10-027';
+  const res = executeAction(eff.action, c);
+  ok(!res.done && res.pending.type === 'CHOOSE', '戻すかを尋ねる');
+  const pay = !res.done ? (res.pending as any).options.find((o: any) => o.id === 'pay') : null;
+  eq(JSON.stringify(pay?.costColors), JSON.stringify(['無']), '🔴戻すには《無》を払う');
+  const eff15 = (effectsMap.get('WX10-015') ?? []).find(e => e.effectId === 'WX10-015-E2')!;
+  eq(JSON.stringify((eff15.action as any).costColors), JSON.stringify(['青']), 'WX10-015-E2 は《青》');
+}));
+
+test('WX11-020-E1 live: 相手のエナは有色だけ流す（＜緑子＞でなければ無色は残る）', () => withSavedCursor(() => {
+  const eff = (effectsMap.get('WX11-020') ?? []).find(e => e.effectId === 'WX11-020-E1')!;
+  const colorless = findCard(c => (c.Color ?? '') === '無');
+  const c = mkCtx({}, { signi: [SIGNI_P3000] }, 'WX11-020');
+  c.ownerState.field.lrig = [findCard(x => x.Type === 'ルリグ' && !(x.CardClass ?? '').includes('緑子') && x.Level === '4')];
+  c.otherState.energy = [SIGNI_P3000, colorless];
+  const r = run(eff.action, c);
+  eq(JSON.stringify(r.otherState.energy), JSON.stringify([colorless]), '🔴無色のカードはエナに残る');
+  eq(r.otherState.field.signi.filter(Boolean).length, 0, 'シグニは全部流す');
+  // ＜緑子＞なら追加で残りも全部。
+  const g = mkCtx({}, {}, 'WX11-020');
+  g.ownerState.field.lrig = [findCard(x => x.Type === 'ルリグ' && (x.CardClass ?? '').includes('緑子'))];
+  g.otherState.energy = [SIGNI_P3000, colorless];
+  eq(run(eff.action, g).otherState.energy.length, 0, '＜緑子＞なら無色も流す');
 }));
 
 // ═══ §5.3 `O-582`（2026-12-04）＝効果で使ったスペルも相手のスペルカットイン窓を通る ═══

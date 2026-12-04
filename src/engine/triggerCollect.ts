@@ -5275,6 +5275,9 @@ export function collectFieldTriggers(
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_PLAY')) continue;
         const act = eff.action as StubAction;
         if (act.type !== 'STUB' || act.id !== 'ARTS_SELF_RECYCLE_ON_TRIGGER') continue;
+        // 🆕2026-12-04（`WX10-027`「あなたの**レゾナ**１体が場に出たとき」）＝`triggerFilter` を見る。
+        //   🔴旧＝見ておらず、どのシグニが出ても誘発した。
+        if (eff.triggerFilter && !matchesFilter(ctx.cardMap.get(getCardNum(triggeringCardNum)), eff.triggerFilter)) continue;
         if (!limitOkAlly(eff)) continue;
         const cardName = ctx.cardMap.get(artsNum)?.CardName ?? artsNum;
         entries.push({

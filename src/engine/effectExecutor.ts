@@ -3712,8 +3712,15 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
         : state.pending_crash_causes,
     };
   } else {
-    // バースト発動なし: クラッシュしたカードはそのままトラッシュへ
-    newS = {
+    // バースト発動なし: 「ライフクロスをトラッシュに置く」はトラッシュへ。
+    //   🆕`crashNoBurst`＝「クラッシュする（ライフバーストは発動しない）」はクラッシュなので**エナゾーンへ**（RULES `R-09`）。
+    newS = a.crashNoBurst ? {
+      ...state,
+      life_cloth: life,
+      life_crashed_this_turn: crashedCountAcc,
+      life_crashed_by_opp_effect_this_turn: oppEffectCrashAcc,
+      energy: [...state.energy, ...crashed],
+    } : {
       ...state,
       life_cloth: life,
       life_crashed_this_turn: crashedCountAcc,
@@ -6780,6 +6787,30 @@ const DID_IT_GATED_STUB_IDS = new Set<string>([
   'TRASH_OWN_KEY_OPTIONAL', 'LIFE_TO_HAND_OPTIONAL', 'CONDITIONAL_TRASH_UNDER_SIGNI',
 ]);
 
+/**
+ * 🆕2026-12-04（`WX08-017`《日進月歩》）＝SEQUENCE の前のステップが乗せたパワー修整を、後のステップの
+ * 「パワーN以上の」対象選び（`fieldCandidates` は `ctx.effectivePowers` を読む）へ反映する。
+ * 🔴旧＝`effectivePowers` は効果の解決を始めた時点の写しのまま＝「パワーを＋5000する。その後、パワー30000以上の
+ *   シグニは〜を得る」で、＋5000 で 30000 に届いたシグニが対象にならなかった。
+ * ⚠`temp_power_mods` に**このステップで足された分**だけを足す（それ以前の分は `effectivePowers` が既に含む）。
+ * ⚠基本パワーを置き換える修整（`baseSet`）・ターンを越える修整は数えない（近似）。
+ */
+function withNewTempPowerMods(before: ExecCtx, after: ExecCtx): ExecCtx {
+  const added = (b: PlayerState, a: PlayerState) => {
+    const bl = b.temp_power_mods?.length ?? 0;
+    const al = a.temp_power_mods?.length ?? 0;
+    return al > bl ? (a.temp_power_mods ?? []).slice(bl).filter(m => !m.baseSet) : [];
+  };
+  const mods = [...added(before.ownerState, after.ownerState), ...added(before.otherState, after.otherState)];
+  if (mods.length === 0) return after;
+  const powers = new Map(after.effectivePowers ?? []);
+  for (const m of mods) {
+    const base = powers.get(m.cardNum) ?? (parseInt(after.cardMap.get(getCardNum(m.cardNum))?.Power ?? '', 10));
+    if (Number.isFinite(base)) powers.set(m.cardNum, base + m.delta);
+  }
+  return { ...after, effectivePowers: powers };
+}
+
 function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
   if (a.snapshotLastProcessedForConditionals) {
     const snapshotCtx = { ...ctx, lastProcessedCards: [...(ctx.lastProcessedCards ?? [])] };
@@ -7894,6 +7925,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
         ? undefined
         : result.lastProcessedCount;
       cur = { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, lastProcessedCount, lastLookTrashedCards: result.lastLookTrashedCards ?? cur.lastLookTrashedCards, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners };
+    cur = withNewTempPowerMods(ctxBeforeStep, cur);
     // did-it ゲートは「条件で包まれた前段」も対象にする（タスク12(lxiii)＝`WXK11-031-E1`
     // 「〈ライフ比較〉の場合、手札を1枚捨ててもよい。そうした場合、それをバニッシュする」）。
     // 包む前は TRASH が直下ステップだったので下のゲートが効いていたが、条件を付与した途端に外れて

@@ -3412,15 +3412,18 @@ export function execStubPart1(
   //     この id に同居していた＝**1つの id に2文型**。あちらは `DELAY_TO_THIS_TURN_END` ＋
   //     `TRASH_ALL_SIGNI_AND_KEY{trashAllScope}` へ移したので、**残るのは `WX11-020-E1` の1効果だけ**。
   //   ⚠新しいカードをここへ足さない（原文が「相手エナ全部＋相手シグニ全部」でないなら別の受け皿）。
-  // 表示: 対戦相手のエナゾーンにあるすべてのカードと対戦相手の場にあるすべてのシグニをトラッシュに置く
+  // 表示: 対戦相手のエナゾーンにあるすべての有色（白・赤・青・緑・黒）のカードと対戦相手の場にあるすべてのシグニをトラッシュに置く
   if (stub.id === 'MASS_TRASH') {
     // 相手のエナゾーン全カード + フィールド全シグニをトラッシュ
     // 🆕2026-10-24＝1体ずつ場から離す（付いていた【チャーム】【アクセ】【ソウル】・下のカードも片づく＝`removeAllFieldSigni`）。
-    const oppEnaAll = [...ctx.otherState.energy];
+    // 🆕2026-12-04（WX11 確認）＝原文「エナゾーンにあるすべての、**白、赤、青、緑、黒のカード**」＝**無色のカードは残る**
+    //   （＜緑子＞なら後ろの `CONDITIONAL` が残りも全部流す）。🔴旧＝無色も含めて全部流していた。
+    const isColoredMT = (n: string) => [...(ctx.cardMap.get(getCardNum(n))?.Color ?? '')].some(ch => '白赤青緑黒'.includes(ch));
+    const oppEnaAll = ctx.otherState.energy.filter(isColoredMT);
     const leftMT = removeAllFieldSigni(ctx.otherState);
     const newOther: PlayerState = {
       ...leftMT.state,
-      energy: [],
+      energy: leftMT.state.energy.filter(n => !isColoredMT(n)),
       trash: [...leftMT.state.trash, ...leftMT.tops, ...oppEnaAll],
     };
     return done(addLog({ ...ctx, otherState: newOther },
@@ -3756,9 +3759,11 @@ export function execStubPart1(
           break;
         }
         case 'blockCardName':
+          // 🆕2026-12-04（`WX08-015`《ハンマー・チャンス》「このゲームの間、あなたは《ハンマー・チャンス》を使用できない」）＝
+          //   **ゲーム中**の禁止へ置く。🔴旧＝ターン終了時に消える `blocked_card_names` へ置いており、次のターンからまた使えた。
           ctxGA = { ...ctxGA, ownerState: { ...ctxGA.ownerState,
-            blocked_card_names: [...(ctxGA.ownerState.blocked_card_names ?? []), g.cardName] } };
-          logsGA.push(`《${g.cardName}》の使用をブロック`);
+            blocked_card_names_game: [...(ctxGA.ownerState.blocked_card_names_game ?? []), g.cardName] } };
+          logsGA.push(`《${g.cardName}》の使用をブロック（このゲーム）`);
           break;
         case 'suppressLifeBurst':
           ctxGA = { ...ctxGA, ownerState: { ...ctxGA.ownerState, game_suppress_lb: true } };

@@ -4642,8 +4642,10 @@ export function execStubPart2(
   }
   // PREVENT_TARGET_LRIG_ATTACK_THIS_TURN: このターン対象ルリグのアタックを防ぐ
   if (stub.id === 'PREVENT_TARGET_LRIG_ATTACK_THIS_TURN') {
-    const tgtPTLAT = ctx.lastProcessedCards?.[0]
-      ?? ctx.otherState.field.lrig.at(-1);
+    // 🆕2026-12-04＝対象は**相手のセンタールリグ**（live は `WX09-Re03` の1効果だけ）。
+    //   🔴旧＝`lastProcessedCards[0]` を先に見ており、モード選択で③（バウンス）が先に解決すると
+    //   直前に処理したシグニを封じてルリグはアタックできた。
+    const tgtPTLAT = ctx.otherState.field.lrig.at(-1);
     if (!tgtPTLAT) return done(addLog(ctx, 'ルリグアタック防止: 対象なし'));
     const newNegatedPTLAT = [...new Set([...(ctx.otherState.negated_attacks ?? []), tgtPTLAT])];
     return done(addLog({ ...ctx, otherState: { ...ctx.otherState, negated_attacks: newNegatedPTLAT } },

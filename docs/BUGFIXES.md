@@ -1,5 +1,21 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-04 アーツを1枚ずつ確認（WX08〜WX12・51枚）＝9系統を直した
+
+台帳＝`docs/CARD_REVIEW.md`（OK 42／BUG 9）。実機の要否＝`src/screens/`（`performLifeBurstResponse`）を触ったので実機まで（`v314FlashBackOppBurst` PASS）。
+
+| 真因 | 影響 | 検証 |
+|---|---|---|
+| 「クラッシュする（ライフバーストは発動しない）」が `triggerBurst:false`＝「ライフクロスをトラッシュに置く」と共用で**トラッシュへ**行っていた（クラッシュはエナへ＝RULES `R-09`）→ `LIFE_CRASH.crashNoBurst` | `WX08-010`／`WX25-P3-036`（「そうした場合」が `IS_MY_TURN` で自分のライフ0でも相手を割っていたのも）／`WXK07-006-E4` | golden `WX08-010-E1 live`（反転＝分岐を外すと FAIL）・`WX25-P3-036-E1 live` |
+| SEQUENCE の前のステップのパワー修整が後のステップの「パワーN以上の」対象選びに入らない（`effectivePowers` が解決開始時の写し）→ `execSequence` がステップごとに足された `temp_power_mods` を写しへ足す（`withNewTempPowerMods`） | `WX08-017`（＋5000 で30000に届いたシグニが耐性を得なかった）ほか同じ形 | golden `WX08-017-E1 live`（反転確認済み） |
+| 「このゲームの間、《X》を使用できない」（`gameGrants.blockCardName`）がターン終了で消える置き場へ | `WX08-015`（live 1） | golden `WX08-015-E1 live` |
+| 「（１体のシグニだけに使用することはできない）」が使用条件になっていない | `WDK01-006`／`WDK07-Y06`／`WDK10-006`／`WX09-003`／`WXK01-014-E2` | golden `2体対象…5効果 live` |
+| `PREVENT_TARGET_LRIG_ATTACK_THIS_TURN` が `lastProcessedCards[0]` を対象にし、③バウンスと一緒に選ぶとシグニを封じた | `WX09-Re03`（live 1） | golden `WX09-Re03-E1 live` |
+| ルリグトラッシュから戻る【自】＝①「《X》を支払ってもよい」のコストが無く無料②【出】収集が `triggerFilter` を見ずレゾナ以外でも誘発③ライフバースト時にバーストした側のルリグトラッシュしか見ない | `WX10-015`／`WX10-027`（live 2） | golden `WX10-027-E2 live`・実機 `v314FlashBackOppBurst`（CPU が《青》を払って戻した） |
+| `MASS_TRASH` が相手のエナの**無色**まで流した（原文「白、赤、青、緑、黒のカード」） | `WX11-020`（live 1） | golden `WX11-020-E1 live` |
+
+全ゲート緑（golden 4673/4673）。
+
 ## 2026-12-04 §5.3 `O-582` 効果で使ったスペルに相手がスペルカットインできなかった
 
 - **真因**＝効果でスペルを使う4か所（`STUB{PLAY_FREE}` 系6 id／`PLAY_SPELL_FREE_IGNORE_RESTRICTION`／`INTERNAL_USE_OPP_SPELL_FREE`／`TRASH_SPELL_FREE_USE_LIMIT`）が engine の中でその場で解決し、`pending_spell`（カットイン窓）を通らなかった＝相手に応答の機会が無かった。公式FAQ `WX21-038`「このスペルで使用された他のスペルにも【スペルカットイン】できる」・`WX07-014`（打ち消されたスペルは最初に使用した側のトラッシュ）・`WX14-027`。

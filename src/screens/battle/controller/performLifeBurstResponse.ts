@@ -336,21 +336,26 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     const doubleBurst = burstDouble.repeatCount === 2;
     const baseStateForBurst = burstDouble.state;
     // lrig_trash: ARTS_SELF_RECYCLE_ON_TRIGGER with ON_LIFE_BURST timing
+    // 🆕2026-12-04（`WX10-015`「**あなたか対戦相手の**ライフバーストが発動したとき」）＝両者のルリグトラッシュを見る。
+    //   🔴旧＝バーストを発動した側のルリグトラッシュしか見ておらず、相手のバーストでは誘発しなかった。
     const lrigTrashBurstEntries: StackEntry[] = [];
-    for (const artsNum of (baseState.lrig_trash ?? [])) {
-      for (const eff of (ctx.effectsMap.get(artsNum) ?? [])) {
-        if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_LIFE_BURST')) continue;
-        const act = eff.action as import('../../../types/effects').StubAction;
-        if (act.type !== 'STUB' || act.id !== 'ARTS_SELF_RECYCLE_ON_TRIGGER') continue;
-        const cardName = ctx.cardMap.get(artsNum)?.CardName ?? artsNum;
-        lrigTrashBurstEntries.push({
-          id: generateUUID(),
-          playerId: ownerId,
-          cardNum: artsNum,
-          effectId: eff.effectId,
-          label: `${cardName} の【自】効果（ライフバースト時）`,
-          effect: eff,
-        });
+    const burstOppId = ownerId === ctx.bs.host_id ? ctx.bs.guest_id : ctx.bs.host_id;
+    for (const [lrigTrash, watcherId] of [[baseState.lrig_trash ?? [], ownerId], [op.lrig_trash ?? [], burstOppId]] as const) {
+      for (const artsNum of lrigTrash) {
+        for (const eff of (ctx.effectsMap.get(artsNum) ?? [])) {
+          if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_LIFE_BURST')) continue;
+          const act = eff.action as import('../../../types/effects').StubAction;
+          if (act.type !== 'STUB' || act.id !== 'ARTS_SELF_RECYCLE_ON_TRIGGER') continue;
+          const cardName = ctx.cardMap.get(artsNum)?.CardName ?? artsNum;
+          lrigTrashBurstEntries.push({
+            id: generateUUID(),
+            playerId: watcherId,
+            cardNum: artsNum,
+            effectId: eff.effectId,
+            label: `${cardName} の【自】効果（ライフバースト時）`,
+            effect: eff,
+          });
+        }
       }
     }
     // WD14-001 / WX17-036: ネイティブ【ライフバースト】を持たないカードに付与された合成バーストを追加

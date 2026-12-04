@@ -2305,6 +2305,8 @@ function actionJa(a?: Action, effectType?: string): string {
     // 🆕§5.3 `O-552`＝「ダメージを与える」（ライフクロスが無ければ敗北）。描かないとクラッシュと同じ文になる。
     case 'LIFE_CRASH': return a.asDamage
       ? `${a.owner === 'opponent' ? '対戦相手' : 'あなた'}にダメージを与える（ライフクロスが無ければ敗北）${a.optional ? '（してもよい）' : ''}${a.conditional ? '（そうした場合）' : ''}`
+      : a.crashNoBurst
+      ? `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚クラッシュする（ライフバーストは発動しない・エナゾーンへ）${a.conditional ? '（そうした場合）' : ''}`
       : a.triggerBurst === false
       ? `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚${a.upToCount ? 'まで' : ''}トラッシュに置く（バースト不発）${a.conditional ? '（そうした場合）' : ''}`
       : `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚${a.upToCount ? 'まで' : ''}クラッシュ${a.optional ? 'してもよい' : 'する'}${a.conditional ? '（そうした場合）' : ''}`;

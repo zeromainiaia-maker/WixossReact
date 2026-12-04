@@ -23319,6 +23319,47 @@ scenarios.v311EffectSpellUse = {
   },
 };
 
+// ── 2026-12-04（WX10 確認・`V-314`）＝《フラッシュ・バック》の【自】は「**あなたか対戦相手の**ライフバーストが発動したとき」 ──
+// 🔴旧＝`performLifeBurstResponse` がバーストを発動した側のルリグトラッシュしか見ず、相手のバーストでは誘発しなかった。
+// 盤面＝こちら（host）のチェックゾーンに【ライフバースト】持ち（PR-464＝1枚引く）。CPU（guest）のルリグトラッシュに WX10-015・エナに青。
+// 🔑観測点＝こちらがバーストを発動すると、**CPU の** WX10-015 の【自】が誘発する（ログに出る）。
+async function driveV314(page, H) {
+  await H.patchPlayerState('host', { 'field.check': 'PR-464#31401', pending_crashed_cards: [], pending_crash_source_card_nums: [], pending_crash_causes: [] });
+  let fired = false, seen = false;
+  for (let i = 0; i < 24; i++) {
+    await page.waitForTimeout(700);
+    const b = await H.clickBtn('ライフバースト発動', { exact: true });
+    if (b) fired = true;
+    const did = b || await H.stdStep(['確定', '決定', 'OK', 'しない']);
+    const st = await H.queryState();
+    const logs = st?.logTail ?? [];
+    if (logs.some(l => /フラッシュ・バック/.test(l))) seen = true;
+    H.log(`  v314[${i}] -> ${did ?? 'なし'} | check=${st?.host?.fieldCheck ?? '-'} stack=${st?.stackLen ?? 0} 相手ルリグトラッシュ=${JSON.stringify(st?.guest?.lrigTrashCards ?? st?.guest?.lrigTrash)} logs=${JSON.stringify(logs.slice(-3))}`);
+    if (fired && seen && st?.host?.fieldCheck == null && !(st?.stackLen > 0) && !st?.pendingEffect) break;
+  }
+  return fired && seen
+    ? { pass: true, detail: 'こちらのライフバーストで CPU のルリグトラッシュの《フラッシュ・バック》の【自】が誘発した' }
+    : { pass: false, detail: `バースト発動=${fired} 《フラッシュ・バック》の誘発=${seen}` };
+}
+scenarios.v314FlashBackOppBurst = {
+  title: 'WX10-015 相手のライフバーストでもルリグトラッシュの【自】が誘発する',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-001#31400'], 'field.signi': [null, null, null], 'field.check': null,
+      pending_crashed_cards: [], pending_crash_source_card_nums: [], pending_crash_causes: [],
+      hand: [], energy: [], trash: [], actions_done: [],
+      deck: ['WD01-014#31410', 'WD01-014#31411', 'WD01-014#31412'],
+    },
+    guestSet: {
+      'field.lrig': ['WD03-003#31420'], 'field.signi': [null, null, null], 'field.check': null,
+      lrig_trash: ['WX10-015#31421'], lrig_deck: [], energy: ['WD03-010#31422', 'WD03-010#31423'],
+      hand: [], trash: [], actions_done: [],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  drive: (page, H) => driveV314(page, H),
+};
+
 // ── §5.3 `O-582`（2026-12-04・`V-312`／`V-313`）＝効果で使ったスペルも相手のスペルカットイン窓を通る ──────────
 // 🔴**実機が要る理由**＝`pending_spell{effect_use}` を画面のカットイン窓・`performCutinUse`・`cutinPass` が扱うか。
 // 盤面＝CPU が効果で**こちらの**スペル（WD01-018＝引く）を使った直後の窓（`effect_use.owner:'other'`＝持ち主はこちら）。
