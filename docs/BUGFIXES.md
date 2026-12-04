@@ -2,7 +2,7 @@
 
 ## 2026-12-05 バグ報告3件（`2ec30405`・`9c6a202a`・`dfeea6d5`）＋コインの増減ログ（ユーザー要望）
 
-実機の要否＝`src/screens/`（`cardActions.ts`・`BattleScreen.tsx`・`logFold.ts`）を触った＝実機まで（§5.1 `V-320`〜`V-322` と同じ回にまとめて行う）。
+実機の要否＝`src/screens/` を触った＝実機まで＝`v323CoinActLabel` PASS（コインの【起】のボタンに「コイン1」・使うと「あなたのコイン -1枚（1枚→0枚）」）。
 
 | 報告 | 真因 | 影響 | 検証 |
 |---|---|---|---|
@@ -15,7 +15,9 @@
 
 ## 2026-12-05 §5.3 `O-577`・`O-579`・`O-581`・`O-584`（スペルカットインの誘発・モードの使用時宣言・効果で出す複合ライズ）
 
-実機の要否＝`src/screens/`（`performCutinUse`・`stackResolve`・`cutinPass`・`SpellCastModal`・`cpuTurn`・`EffectInteractionModal`）と新しい機構＝実機まで必要だが**未実施**＝§5.1 `V-320`〜`V-322` に登録した。代わりに `selfplay:inv`（全アーツ・スペルを使わせる設定・25戦）で所見 0 を確認。
+実機の要否＝`src/screens/` と新しい機構＝実機まで＝2026-12-05 に `v320CutinArtsTrigger`・`v321SpellModeDeclare`・`v322EffectComplexRise` PASS（`selfplay:inv` 全アーツ・スペル 25戦も所見 0）。
+
+🔴**実機で見つけた別のバグ**＝スペル・カットインの解決（`cutinPass`・`performCutinUse`）が「相手が答える対話」（「対戦相手は手札を２枚捨てる」など）に答える人（`respondPlayerId`）を入れていなかった＝**使った側の画面に相手の手札の選択が出て、CPU は答えずに止まった**（v0.806 以前から）。→ `stackResolve` と同じ `pendingRespondsOpponent` で相手を入れる。golden「スペル・カットインの解決で相手が答える対話は相手に答えさせる」・実機 `v321SpellModeDeclare`（修正前は止まり、修正後は相手の手札 2→0）。
 
 | 項目 | 真因 | 影響 | 検証 |
 |---|---|---|---|

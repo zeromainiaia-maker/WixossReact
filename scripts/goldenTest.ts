@@ -97000,6 +97000,15 @@ test('2026-12-05 デッキを探して該当カードが無いときログに出
   if (r.done) ok(r.logs.some(l => l.includes('デッキに該当するカードが無かった')), '🔴探して見つからなかったことがログに出ない');
 }));
 
+test('2026-12-05 スペル・カットインの解決で相手が答える対話は相手に答えさせる（V-321 の実機で発見）', () => withSavedCursor(() => {
+  // 🔴旧＝`cutinPass`／`performCutinUse` は未完了の対話に答える人（`respondPlayerId`）を入れていなかった
+  //   ＝「対戦相手は手札を２枚捨てる」で使った側の画面に相手の手札の選択が出て、CPU は答えずに止まった。
+  for (const p of ['src/screens/battle/controller/cutinPass.ts', 'src/screens/battle/controller/performCutinUse.ts']) {
+    const src = fs.readFileSync(join(root, p), 'utf-8');
+    ok(src.includes('pendingRespondsOpponent(result.pending) ? { respondPlayerId:'), `🔴${p} が相手の答える対話の応答者を入れていない`);
+  }
+}));
+
 test('2026-11-29 手札・ライフの増減ログを直前の行へ薄く畳む（ユーザー要望・表示だけ）', () => withSavedCursor(() => {
   eq(countLogNote('相手の手札 +1枚（3枚→4枚）'), '相手の手札+1（3→4）', '手札の注記');
   eq(countLogNote('あなたのライフクロス -1枚（5枚→4枚）'), 'あなたのライフ-1（5→4）', 'ライフの注記');

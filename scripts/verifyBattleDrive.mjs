@@ -23556,6 +23556,240 @@ scenarios.v319BorrowedArts = {
   },
 };
 
+// ── 2026-12-05（§5.3 `O-579`・`V-320`）＝スペルカットインで使ったアーツの解決後に【自】が積まれる ──────────
+// 🔴**実機が要る理由**＝カットインの解決は画面の `performCutinUse`（スタックを通さない）。
+// 🔑観測点＝《アンチ・スペル》で打ち消した後、場の《幻怪電　ライジュウ》の「アーツを使用したとき」が誘発し、パワーが＋2000される。
+scenarios.v320CutinArtsTrigger = {
+  title: 'O-579 スペルカットインで使ったアーツも【自】を誘発する（WX01-018 × WXK10-046）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD03-002#1'], 'field.signi': [['WXK10-046#1'], null, null], 'field.signi_down': [false, false, false],
+      'lrig_deck': ['WX01-018#1'], 'energy': ['WD03-010#401', 'WD03-010#402'], 'hand': [], 'trash': [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'trash': [], 'hand': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null,
+      pendingSpell: { caster_id: CPU_PLAYER_ID, card_num: 'WD01-018#900' } },
+  },
+  async drive(page, H) {
+    const st0 = await H.queryState();
+    if (!st0?.pendingSpell) return { pass: false, detail: '前提崩れ＝カットイン窓（pending_spell）が開いていない' };
+    let clicked = false, used = false, pickedTarget = false;
+    const picked = new Set();
+    for (let s = 0; s < 25; s++) {
+      await page.waitForTimeout(800);
+      let did = null;
+      if (!clicked) { did = await H.clickTextOrBtn(['アンチ・スペル']); if (did) clicked = true; }
+      if (!did && clicked && !used) {
+        for (let i = 0; i < 4 && !did; i++) {
+          if (picked.has(i)) continue;
+          const c = page.getByTestId(`cutincost-energy-${i}`).first();
+          if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `cutincost-energy-${i}`; }
+        }
+        if (!did) { did = await H.clickTextOrBtn(['カットイン使用']); if (did) used = true; }
+      }
+      if (!did && used) {
+        // ⚠pick-0 は押し直すと外れる（トグル）＝1回だけ押して「決定」へ。
+        const pk = page.getByTestId('pick-0').first();
+        if (!pickedTarget && await pk.count() && await pk.isVisible().catch(() => false)) { await pk.click().catch(() => {}); did = 'pick-0'; pickedTarget = true; }
+        if (!did) did = await H.clickTextOrBtn(['発動順序を確定', '決定', 'OK', 'はい']);
+        if (did && did.includes('決定')) pickedTarget = false;
+      }
+      const st = await H.queryState();
+      const logs = (st?.logTail ?? []).map(String);
+      H.log(`  v320[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} stack=${st?.stackLen ?? '-'} pEff=${st?.pendingEffect ?? '-'} powerMods=${JSON.stringify(st?.host?.powerMods)} logs=${JSON.stringify(logs.slice(-3))}`);
+      if (used && !st?.pendingSpell && !st?.pendingEffect && !(st?.stackLen > 0)) {
+        const trig = logs.some(l => l.includes('ライジュウ') && l.includes('【自】'));
+        return trig
+          ? { pass: true, detail: 'カットインで使った《アンチ・スペル》の解決後に《ライジュウ》の「アーツを使用したとき」が誘発して解決した' }
+          : { pass: false, detail: `🔴カットインのアーツで【自】が誘発しない（logs=${JSON.stringify(logs.slice(-8))}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（used=${used} pSpell=${fin?.pendingSpell ?? '-'} stack=${fin?.stackLen ?? '-'}）` };
+  },
+};
+
+// ── 2026-12-05（§5.3 `O-581`・`V-321`）＝スペルのモードを使用時に選ぶ（《ＴＲＩＣＫ　ＯＲ　ＴＲＥＡＴ》） ──────────
+// 🔴**実機が要る理由**＝入口は画面（`SpellCastModal` のモード選択 → `pending_spell.declared_modes` → `cutinPass`）。
+// 🔑観測点＝①モードを選ぶまで「発動する」が押せない ②②（相手は手札を２枚捨てる）を選ぶと、解決時にモードを聞かれずに相手の手札が 2→0・自分の手札は増えない。
+scenarios.v321SpellModeDeclare = {
+  title: 'O-581 スペルのモードは使用時に選ぶ（WX06-031）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD03-002#1'], 'field.signi': [null, null, null],
+      'hand': ['WX06-031#1'], 'energy': ['WD03-010#401', 'WD03-010#402'], 'trash': [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'hand': ['WD01-013#901', 'WD01-013#902'], 'trash': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const clickExact = async (name) => {
+      const b = page.getByRole('button', { name, exact: true }).first();
+      if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return 'btn:' + name; }
+      return null;
+    };
+    let opened = false, moded = false, gateChecked = false, askedAtResolve = false;
+    const picked = new Set();
+    for (let s = 0; s < 25; s++) {
+      await page.waitForTimeout(800);
+      let did = null;
+      if (!opened) { did = await H.clickTestId('my-hand-card-0'); if (did) opened = true; }
+      if (!did) did = await clickExact('発動');
+      if (!did) {
+        for (let i = 0; i < 4 && !did; i++) {
+          if (picked.has(i)) continue;
+          const c = page.getByTestId(`spellcost-energy-${i}`).first();
+          if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `spellcost-energy-${i}`; }
+        }
+      }
+      if (!did && !moded) {
+        const m = page.getByTestId('spellmode-c1').first();
+        if (await m.count() && await m.isVisible().catch(() => false)) {
+          const fire = page.getByRole('button', { name: '発動する', exact: true }).first();
+          if (await fire.count() && await fire.isEnabled().catch(() => false)) return { pass: false, detail: '🔴モードを選ぶ前に「発動する」が押せる' };
+          gateChecked = true;
+          await m.click().catch(() => {}); moded = true; did = 'spellmode-c1';
+        }
+      }
+      if (!did && moded) did = await clickExact('発動する');
+      if (!did) {
+        const st0 = await H.queryState();
+        if (st0?.pendingEffect && /選/.test(String(st0.pendingEffect))) askedAtResolve = true;
+        did = await H.clickTextOrBtn(['パス（カットインしない）', '決定', 'OK', 'はい']);
+      }
+      const st = await H.queryState();
+      const resolved = (st?.host?.trashCards ?? []).some(n => String(n).startsWith('WX06-031'));
+      H.log(`  v321[${s}] -> ${did ?? 'なし'} | 選択=${[...picked]} moded=${moded} pSpell=${st?.pendingSpell ?? '-'} pEff=${st?.pendingEffect ?? '-'} 相手手札=${st?.guest?.hand} 自手札=${st?.host?.hand} resolved=${resolved}`);
+      if (resolved && !st?.pendingSpell && !st?.pendingEffect) {
+        if (askedAtResolve) return { pass: false, detail: '🔴解決時にまたモードを聞かれた' };
+        return st?.guest?.hand === 0 && st?.host?.hand === 0 && gateChecked
+          ? { pass: true, detail: '使用時に②を選んだ＝モードを選ぶまで発動できず、解決では聞かれずに相手の手札 2→0（自分は引かない）' }
+          : { pass: false, detail: `結果が違う（相手手札=${st?.guest?.hand} 自手札=${st?.host?.hand} gate=${gateChecked}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（moded=${moded} pSpell=${fin?.pendingSpell ?? '-'} 自手札=${JSON.stringify(fin?.host?.handCards)}）` };
+  },
+};
+
+// ── 2026-12-05（§5.3 `O-584`・`V-322`）＝効果で複合条件のライズを出す（《ワンス・サルベージ》でトラッシュの《弩書　ザ・ロウ》） ──────────
+// 🔴**実機が要る理由**＝置き先の選択（`SELECT_SIGNI_ZONE.riseOnto`）ともう1体の選択（`SELECT_TARGET`）は画面の対話。
+// 🔑観測点＝《弩書　ザ・ロウ》（あなたのシグニ２体の上）が、2体を重ねた1つのゾーンに出て、もう1つのゾーンは空になる。
+scenarios.v322EffectComplexRise = {
+  title: 'O-584 効果で複合条件のライズを出す（WXDi-P06-085 → WXK08-031）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD05-001#1'], 'field.signi': [['WD05-013#1'], ['WD05-013#2'], null], 'field.signi_down': [false, false, false],
+      'hand': ['WXDi-P06-085#1'], 'energy': ['WD05-013#401', 'WD05-013#402'], 'trash': ['WXK08-031#1'], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'hand': [], 'trash': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const clickExact = async (name) => {
+      const b = page.getByRole('button', { name, exact: true }).first();
+      if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return 'btn:' + name; }
+      return null;
+    };
+    let opened = false;
+    const picked = new Set();
+    for (let s = 0; s < 30; s++) {
+      await page.waitForTimeout(800);
+      let did = null;
+      if (!opened) { did = await H.clickTestId('my-hand-card-0'); if (did) opened = true; }
+      if (!did) did = await clickExact('発動');
+      if (!did) did = await clickExact('発動する');
+      if (!did) {
+        for (let i = 0; i < 4 && !did; i++) {
+          if (picked.has(i)) continue;
+          const c = page.getByTestId(`spellcost-energy-${i}`).first();
+          if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `spellcost-energy-${i}`; }
+        }
+      }
+      if (!did) {
+        // 置き先（ゾーンのボタン）→ もう1体の選択
+        const z = page.getByRole('button', { name: /小悪の象徴　コオニ|ゾーン/ }).first();
+        if (await z.count() && await z.isVisible().catch(() => false) && await z.isEnabled().catch(() => false)) { await z.click().catch(() => {}); did = 'zone'; }
+      }
+      if (!did) {
+        const pk = page.getByTestId('pick-0').first();
+        if (await pk.count() && await pk.isVisible().catch(() => false) && !(await page.getByRole('button', { name: /決定 \(1\// }).count())) { await pk.click().catch(() => {}); did = 'pick-0'; }
+      }
+      if (!did) did = await H.clickTextOrBtn(['パス（カットインしない）', '発動順序を確定', '決定', 'OK', 'はい']);
+      const st = await H.queryState();
+      const sig = st?.host?.fieldSigni ?? [];
+      H.log(`  v322[${s}] -> ${did ?? 'なし'} | 場=${JSON.stringify(sig)} トラッシュ=${JSON.stringify(st?.host?.trashCards)} pSpell=${st?.pendingSpell ?? '-'} pEff=${st?.pendingEffect ?? '-'} logs=${JSON.stringify((st?.logTail ?? []).slice(-2))}`);
+      const zi = sig.findIndex(z => String(z?.at?.(-1) ?? '').startsWith('WXK08-031'));
+      if (zi >= 0 && !st?.pendingEffect && !st?.pendingSpell) {
+        const stack = sig[zi];
+        const others = sig.filter((z, i) => i !== zi && (z?.length ?? 0) > 0);
+        const under = stack.filter(n => String(n).startsWith('WD05-013')).length;
+        return under === 2 && others.length === 0
+          ? { pass: true, detail: `《弩書　ザ・ロウ》がシグニ2体を重ねたゾーン${zi}に出て、他のゾーンは空（${JSON.stringify(sig)}）` }
+          : { pass: false, detail: `🔴重ね方が違う（${JSON.stringify(sig)}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（場=${JSON.stringify(fin?.host?.fieldSigni)} トラッシュ=${JSON.stringify(fin?.host?.trashCards)}）` };
+  },
+};
+
+// ── 2026-12-05（バグ報告 2ec30405・`V-323`）＝アタックフェイズのコインの【起】のボタンにコインが出る＋コインの増減ログ ──────────
+// 🔑観測点＝《開きし者　タウィル＝フィーラ》の【起】が「【起】コイン1」と表示される（旧＝「コストなし」）・使うと「あなたのコイン -1枚（1枚→0枚）」が出る。
+scenarios.v323CoinActLabel = {
+  title: 'バグ報告 2ec30405 アタックフェイズのコインの【起】に「コイン1」が出る＋コインの増減ログ',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WXEX1-03#1'], 'field.signi': [null, null, null], 'coins': 1,
+      'energy': [], 'trash': [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WD01-013#1'], null, null], 'field.signi_down': [false, false, false], 'hand': [] },
+    top: { active: 'host', turn_phase: 'ATTACK_ARTS', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    const clickLrig = async () => {
+      const img = page.getByAltText('タウィル', { exact: false }).first();
+      if (await img.count()) { await img.click({ force: true }).catch(() => {}); return 'lrig:click'; }
+      return await H.clickTestId('my-lrig-zone') ?? await H.clickTestId('my-lrig');
+    };
+    let opened = false, labelOk = false, used = false;
+    for (let s = 0; s < 20; s++) {
+      await page.waitForTimeout(700);
+      let did = null;
+      if (!opened) { did = await clickLrig(); opened = !!did; }
+      if (!did && !used) {
+        const btns = page.getByRole('button', { name: /【起】/ });
+        const n = await btns.count();
+        const names = [];
+        for (let i = 0; i < n; i++) names.push((await btns.nth(i).textContent().catch(() => '')) ?? '');
+        if (n) H.log(`  【起】ボタン: ${JSON.stringify(names)}`);
+        const i = names.findIndex(t => t.includes('コイン1'));
+        if (n && i < 0) return { pass: false, detail: `🔴コインの【起】にコインが出ていない（${JSON.stringify(names)}）` };
+        if (i >= 0) { labelOk = true; await btns.nth(i).click().catch(() => {}); did = 'btn:【起】コイン1'; used = true; }
+      }
+      if (!did && used) {
+        const pk = page.getByTestId('pick-0').first();
+        if (await pk.count() && await pk.isVisible().catch(() => false)) { await pk.click().catch(() => {}); did = 'pick-0'; }
+        if (!did) did = await H.clickTextOrBtn(['発動', '使用', '決定', 'OK', 'はい']);
+      }
+      const st = await H.queryState();
+      const logs = (st?.logTail ?? []).map(String);
+      H.log(`  v323[${s}] -> ${did ?? 'なし'} | coins=${st?.host?.coins} pEff=${st?.pendingEffect ?? '-'} logs=${JSON.stringify(logs.slice(-3))}`);
+      if (used && st?.host?.coins === 0 && !st?.pendingEffect) {
+        await page.waitForTimeout(1500);
+        const logs2 = ((await H.queryState())?.logTail ?? []).map(String);
+        return labelOk && logs2.some(l => l.includes('あなたのコイン -1枚（1枚→0枚）'))
+          ? { pass: true, detail: '【起】のボタンに「コイン1」が出て、使うと「あなたのコイン -1枚（1枚→0枚）」が出た' }
+          : { pass: false, detail: `🔴コインの増減ログが出ない（logs=${JSON.stringify(logs2.slice(-8))}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（opened=${opened} used=${used} coins=${fin?.host?.coins}）` };
+  },
+};
+
 // ── 2026-12-04（`O-585`・RULES `R-71`・`V-318`）＝【ランサー】のクラッシュはダメージではない＝【シグニバリア】で防げない ──────────
 // 🔴**実機が要る理由**＝判定は `resolveSigniBattle.ts` の `crashOneLife`（画面のバトル解決）。
 // 🔑観測点＝相手のライフクロスが1枚減り、【シグニバリア】は消費されずに残る。
@@ -69371,6 +69605,7 @@ scenarios.zoomOfficialPage = {
   },
 };
 order.push('zoomOfficialPage');
+order.push('v320CutinArtsTrigger', 'v321SpellModeDeclare', 'v322EffectComplexRise', 'v323CoinActLabel');   // 2026-12-05 返済（O-579・O-581・O-584・バグ報告 2ec30405）
 
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }

@@ -333,7 +333,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                         {modeChoice.options.map(o => {
                           const on = declaredModeIds.includes(o.id);
                           return (
-                            <button key={o.id} onClick={() => o.available && toggle(o.id)} disabled={!o.available}
+                            <button key={o.id} data-testid={`spellmode-${o.id}`} onClick={() => o.available && toggle(o.id)} disabled={!o.available}
                               style={{ padding: '8px 10px', borderRadius: 6, fontSize: 12, textAlign: 'left',
                                 cursor: o.available ? 'pointer' : 'default',
                                 border: on ? `2px solid ${C.accent}` : C.borderUI,

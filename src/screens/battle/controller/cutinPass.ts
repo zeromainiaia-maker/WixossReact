@@ -3,6 +3,7 @@ import { liveEffectsOf } from '../../../engine/triggerCollect';
 import {calcFieldPowers, collectAllColorSigniForField, collectFieldSigniExtraColors, collectDeckTrashLevel1Nums, applyDeclaredZoneClassOverride, applyContinuousBaseLevelOverride} from '../../../engine/effectEngine';
 import {executeEffect, applyRefreshOnDone, evalUseCondition, type ExecCtx} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
+import {pendingRespondsOpponent} from '../../../engine/execUtils';
 import {generateUUID} from '../battleUtils';
 import {spellUseTriggerMatches, collectEffectSpellUseTriggers} from '../../../engine/triggerCollect';
 import {parseGrowCost} from '../costs';
@@ -257,7 +258,10 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
       effectStack: spellUseEntries.length > 0
         ? (existingStackSU ? pushToStack(existingStackSU, spellUseEntries) : initStack(bs.active_user_id ?? user.id, spellUseEntries))
         : undefined,
-      pending: result.done ? null : ({ sourcePlayerId: caster_id, sourceCardNum: card_num, effectId: spellEff.effectId, interaction: result.pending, spellPlacement, ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
+      // 🆕2026-12-05（`V-321` の実機で発見）＝「対戦相手は手札を２枚捨てる」のような**相手が答える対話**は答える人を相手にする
+      //   （`stackResolve` と同じ `pendingRespondsOpponent`）。🔴旧＝入れていなかった＝使った側の画面に相手の手札の選択が出て、CPU は答えずに止まった。
+      pending: result.done ? null : ({ sourcePlayerId: caster_id, sourceCardNum: card_num, effectId: spellEff.effectId, interaction: result.pending, spellPlacement,
+        ...(pendingRespondsOpponent(result.pending) ? { respondPlayerId: caster_id === bs.host_id ? bs.guest_id : bs.host_id } : {}), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
     }));
     // GROW_FREE（ゲット・グロウ等）: スペル解決後、グロウ先選択モーダルを開いて実際にグロウまで行う
     if (result.done && spellIsOwnerTurn) {

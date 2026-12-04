@@ -3,7 +3,7 @@ import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcF
 import { applyRefreshOnDone, executeEffect, getCardNum, type ExecCtx } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectAbilityActivatedTriggers as pureCollectAbilityActivatedTriggers, collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
-import { resolvePendingExiles } from '../../../engine/execUtils';
+import { resolvePendingExiles, pendingRespondsOpponent } from '../../../engine/execUtils';
 import { collectResolvedEffectTriggers } from './stackResolve';
 import { makeBoardDiffCollector } from './boardDiffTriggers';
 import { collectArtsUseForResolution, collectOppArtsUseForResolution } from './artsUseTriggers';
@@ -399,7 +399,9 @@ export const performCutinUse = async (
         // 🔴2026-12-04＝打ち消さないカットイン（打ち消しを持たないアーツ）はスペルを残す＝応答側のパスで解決される。
         //   旧＝常に消していた＝打ち消していないスペルがどこにも置かれず消えた（`countersSpell:false` の候補はピース窓だけだった）。
         type: 'RESOLVE_EFFECT_STEP', hostState, guestState, clearPendingSpell: shouldCounterSpell,
-        pending: result.done ? null : ({ sourcePlayerId: p.actorId, sourceCardNum: cutinInstanceId, effectId: cutinEff.effectId, interaction: result.pending, ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
+        // 🆕2026-12-05＝相手が答える対話は答える人を相手に（`cutinPass`・`stackResolve` と同じ）。
+        pending: result.done ? null : ({ sourcePlayerId: p.actorId, sourceCardNum: cutinInstanceId, effectId: cutinEff.effectId, interaction: result.pending,
+          ...(pendingRespondsOpponent(result.pending) ? { respondPlayerId: p.actorId === ctx.bs.host_id ? ctx.bs.guest_id : ctx.bs.host_id } : {}), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
         ...(cutinStackChanged ? { effectStack: cutinStack } : {}),
         ...(cutinBeginNextTurn ? { beginNextTurn: cutinBeginNextTurn } : {}),
         // 🆕発動中の効果欄＝盤面の `pending_spell` は相手のスペル＝発動元はこのカットイン。
