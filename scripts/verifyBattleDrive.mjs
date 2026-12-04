@@ -60875,6 +60875,63 @@ scenarios.v204LrigDeckArtsCapBlocksFourth = {
 };
 order.push('v204LrigDeckArtsCapBlocksFourth');
 
+// ── 2026-12-04（ユーザー要望）＝デッキ編集の「カード追加」もカード一覧と同じ並び（`listOrder.txt`）──
+// 🔑観測点＝「リメンバ」で検索した行の順＝`SP12-012`（星占の巫女　リメンバ・PR-050 の絵柄＝listOrder 373行目）が
+//   `WDK05-R05`（来夢の巫女　リメンバ・2852行目）より前。🔴旧＝CSV の並び（SP.csv は WDK の後ろ）で後ろに出ていた。
+scenarios.vDeckEditorListOrder = {
+  title: 'デッキ編集のカード追加がカード一覧と同じ並び（listOrder.txt）',
+  noInject: true,
+  async drive(page, H) {
+    const DECK_NAME = `VERIFY_LISTORDER_${Date.now()}`;
+    const rest = (fn, arg) => page.evaluate(async ({ SUPA_URL, ANON, arg, fn }) => {
+      const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k));
+      const sess = JSON.parse(localStorage.getItem(key)); const token = sess.access_token, uid = sess.user?.id;
+      const h = { apikey: ANON, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' };
+      if (fn === 'pause') {
+        const rooms = (await (await fetch(`${SUPA_URL}/rest/v1/rooms?or=(host_id.eq.${uid},guest_id.eq.${uid})&select=id,status`, { headers: h })).json()) ?? [];
+        const ids = rooms.filter(r => r.status === 'PLAYING').map(r => r.id);
+        for (const id of ids) await fetch(`${SUPA_URL}/rest/v1/rooms?id=eq.${id}`, { method: 'PATCH', headers: h, body: JSON.stringify({ status: 'FINISHED' }) });
+        return ids;
+      }
+      if (fn === 'resume') { for (const id of arg) await fetch(`${SUPA_URL}/rest/v1/rooms?id=eq.${id}`, { method: 'PATCH', headers: h, body: JSON.stringify({ status: 'PLAYING' }) }); return true; }
+      if (fn === 'create') {
+        const row = (await (await fetch(`${SUPA_URL}/rest/v1/decks`, { method: 'POST', headers: h,
+          body: JSON.stringify([{ user_id: uid, name: arg, main_deck: [], lrig_deck: [], sort_order: 999 }]) })).json())?.[0];
+        return row?.id ?? null;
+      }
+      if (fn === 'delete') { await fetch(`${SUPA_URL}/rest/v1/decks?id=eq.${arg}`, { method: 'DELETE', headers: h }); return true; }
+      return null;
+    }, { SUPA_URL, ANON, arg, fn });
+    let paused = [], deckId = null;
+    try {
+      paused = await rest('pause');
+      deckId = await rest('create', DECK_NAME);
+      if (!deckId) return { pass: false, detail: '前提崩れ＝検証用デッキを作成できなかった' };
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.waitForTimeout(2500);
+      if (!(await H.clickTextOrBtn(['デッキ編成']))) return { pass: false, detail: `前提崩れ＝START 画面に到達していない（body=${await H.body()}）` };
+      await page.waitForTimeout(1500);
+      if (!(await clickDeckInFolders(page, DECK_NAME, 'deck-card-'))) return { pass: false, detail: `前提崩れ＝デッキ一覧に ${DECK_NAME} が出ない` };
+      await page.waitForTimeout(1200);
+      await H.clickTextOrBtn(['カード追加']);
+      await page.waitForTimeout(600);
+      await page.getByPlaceholder('カード名・番号で検索').first().fill('リメンバ');
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: `${SHOT}/listorder-01.png`, fullPage: true });
+      const nums = await page.$$eval('[data-testid^="search-add-"]', els => els.map(e => e.getAttribute('data-testid').replace('search-add-', '')));
+      H.log(`「リメンバ」の行の順＝${JSON.stringify(nums)}`);
+      const a = nums.indexOf('SP12-012'), b = nums.indexOf('WDK05-R05');
+      if (a < 0 || b < 0) return { pass: false, detail: `前提崩れ＝行が出ない（SP12-012=${a} WDK05-R05=${b}）` };
+      if (a > b) return { pass: false, detail: `🔴SP12-012（PR-050）が WDK05-R05 より後ろ（${a} > ${b}）＝listOrder.txt の順になっていない` };
+      return { pass: true, detail: `SP12-012（PR-050）が ${a}番目・WDK05-R05 が ${b}番目＝listOrder.txt の順（行数 ${nums.length}）` };
+    } finally {
+      if (deckId) await rest('delete', deckId).catch(() => {});
+      if (paused.length) await rest('resume', paused).catch(() => {});
+    }
+  },
+};
+order.push('vDeckEditorListOrder');
+
 // ── 🆕§5.1 `V-262`（2026-09-17）＝**センタールリグと同じルリグタイプのアシストルリグは入れられない**（`R-47`）──
 // 🔑**2026-09-17 ユーザー裁定**＝これは**構築の制限**であって場のルール処理ではない
 //   （＝「同じルリグタイプのルリグが場に複数並ぶ」状態はそもそも作れないので、EN Rule-based action 5 は要らない）。

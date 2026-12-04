@@ -1,6 +1,6 @@
 import { shownCardNum } from '../utils/cardArtVariants';
 import { ExpandedCardFooter, closeOnBlank } from '../components/ExpandedCardFooter';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import type { CardData, Deck } from '../types';
 import {
   deckAddBlockReason, goesToLrigDeck, isExtraLrigCard, lrigColorClash, lrigSlotCount, pairedFaceOf, type DeckAddBlockReason,
@@ -23,6 +23,7 @@ import { DeckThumbnail, THUMB_SUB_NONE, autoAssistThumbs } from './deck/DeckThum
 import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
 import { buildDoubleFacedIndex, withTokenBackFaces } from '../utils/doubleFaced';
+import { fetchListOrder, sortByListOrder } from '../data/listOrder';
 import { artChoicesOf, artImageUrl, buildArtVariantIndex, defaultArtNum, withArt } from '../utils/cardArtVariants';
 import { ArtVariantStrip } from './deck/ArtVariantStrip';
 import { TokenStrip } from './deck/TokenStrip';
@@ -74,7 +75,10 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   // 🆕2026-11-30＝両面カード（`utils/doubleFaced.ts`）。`_TK.csv` にある裏面（ウトゥルスほか6枚）も
   //   カード一覧で検索できるよう、表のすぐ後ろへ差し込む。⚠裏面はデッキに入れない（ユーザー決定「見るだけ」）。
   const doubleFaced = useMemo(() => buildDoubleFacedIndex(cards, tkCards), [cards, tkCards]);
-  const listCards = useMemo(() => withTokenBackFaces(cards, tkCards, doubleFaced), [cards, tkCards, doubleFaced]);
+  // 🆕2026-12-04（ユーザー要望）＝カード追加の一覧もカード一覧と同じ並び（`CardDatas/listOrder.txt`・`src/data/listOrder.ts`）。
+  const [listOrder, setListOrder] = useState<string[]>([]);
+  useEffect(() => { let alive = true; fetchListOrder().then(o => { if (alive) setListOrder(o); }); return () => { alive = false; }; }, []);
+  const listCards = useMemo(() => withTokenBackFaces(sortByListOrder(cards, listOrder), tkCards, doubleFaced), [cards, listOrder, tkCards, doubleFaced]);
 
   // 同名カード（絵柄違い）のグループ: CardName → CardData[]（通常cards + variantCards + tkCards）
   const variantMap = useMemo(() => {
