@@ -707,6 +707,20 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   受け皿＝`TRANSFER_TO_HAND` は `O-346` で、`ADD_TO_FIELD`(トラッシュ発) と `ENERGY_CHARGE` は
   //   `O-365` で executor の第8引数へ配線した。⚠**旗を立てた効果だけが相手側 UI へ回る**
   //   （`WXEX2-50-E3`＝「対戦相手のトラッシュから〜対戦相手の場に出す」は使用者が選ぶのが正しく、据置）。
+  // 🔴2026-12-04（カード1枚ずつの確認）＝「その後、あなたはそれを…使用してもよい」の**任意が無かった**。
+  //   旧＝`STUB{PLAY_FREE}` 直書き＝打ち消したスペルを必ず使わされた。
+  //   ⇒ `PLAY_FREE` アクション（`source:'opp_trash'`＋`targetsLastProcessed`＝打ち消したスペルだけ）＝
+  //   0枚で確定できる選択（辞退）を出す。打ち消したスペルはカットイン経路が `lastProcessedCards` で渡す。
+  'WX07-014': [
+    {"effectId":"WX07-014-E1","effectType":"ACTIVATED","timing":["SPELL_CUTIN"],
+     "cost":{"energy":[{"color":"青","count":1}]},
+     "condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","crossState":true}},
+     "action":{"type":"SEQUENCE","steps":[
+       {"type":"COUNTER_SPELL"},
+       {"type":"PLAY_FREE","source":"opp_trash","filter":{"cardType":"スペル"},
+        "targetsLastProcessed":true,"ignoreCost":true,"ignoreRestrictions":true,"optional":true}]},
+     "duration":"INSTANT","parseStatus":"MANUAL"},
+  ],
   'WX07-017': [
     {"effectId":"WX07-017-E1","effectType":"ACTIVATED","timing":["MAIN"],
      "cost":{"energy":[{"color":"緑","count":3},{"color":"無","count":3}]},

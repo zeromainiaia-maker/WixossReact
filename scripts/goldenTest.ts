@@ -78818,6 +78818,35 @@ test('WXK07-001-E1 live: 宣言値と同じレベルのガード制限を立て�
   ok(JSON.stringify(inner).includes('GUARD_LV_DECLARED'), 'live の付与AUTOが既存受け皿を使う');
 }));
 
+// 2026-12-04（カード1枚ずつの確認）＝《クロス・スクランブル》「その後、あなたはそれを…使用して**もよい**」。
+//   旧＝`STUB{PLAY_FREE}` 直書きで断れなかった。打ち消したスペル（`lastProcessedCards`）だけが候補・0枚で辞退できる。
+test('WX07-014-E1 live: 打ち消したスペルは使っても使わなくてもよい（打ち消したスペルだけが候補）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX07-014')!.find(e => e.effectId === 'WX07-014-E1')!;
+  const drawSpell = [...cardMap.values()].find(c => c.Type === 'スペル'
+    && (effectsMap.get(c.CardNum) ?? []).find(e => e.effectType === 'ACTIVATED')?.action.type === 'DRAW'
+    && !(effectsMap.get(c.CardNum) ?? []).find(e => e.effectType === 'ACTIVATED')?.condition)?.CardNum;
+  const other = [...cardMap.values()].find(c => c.Type === 'スペル' && c.CardNum !== drawSpell)!.CardNum;
+  ok(!!drawSpell, '引くスペルの試料');
+  const base = () => {
+    const c = mkCtx({}, {});
+    c.ownerState.deck = fill(10);
+    c.otherState.trash = [other, drawSpell!];
+    return { ...c, lastProcessedCards: [drawSpell!] };
+  };
+  const ctx = base();
+  const first = executeEffect(eff, ctx) as ExecResult & { pending?: { type: string; visibleCards?: string[] } };
+  ok(!first.done && first.pending?.type === 'SEARCH', '使うかどうかを選ばせる（SEARCH＝0枚で辞退）');
+  eq(JSON.stringify(first.pending?.visibleCards), JSON.stringify([drawSpell]), '候補は打ち消したスペルだけ');
+  const resumeCtx = { ...ctx, ownerState: first.ownerState, otherState: first.otherState, lastProcessedCards: first.lastProcessedCards };
+  const declined = resumeSearch([], first.pending as never, resumeCtx);
+  ok(declined.done, '辞退して終わる');
+  eq(declined.ownerState.hand.length, ctx.ownerState.hand.length, '辞退したら引かない');
+  const used = finish(resumeSearch([drawSpell!], first.pending as never, resumeCtx), resumeCtx);
+  ok(used.ownerState.hand.length > ctx.ownerState.hand.length, '使えばスペルの効果（引く）が自分に起きる');
+  ok(used.otherState.trash.includes(drawSpell!), '使ったスペルは持ち主のトラッシュに残る');
+  ok(!used.ownerState.trash.includes(drawSpell!), '自分のトラッシュに複製しない');
+}));
+
 test('WDK07-E08-E1 live: 打ち消したスペルだけを相手の手札へ戻す', () => withSavedCursor(() => {
   const counter = liveChoiceAction('WDK07-E08', 'WDK07-E08-E1', 2);
   const spells = [...cardMap.values()].filter(c => c.Type === 'スペル').slice(0, 2).map(c => c.CardNum);

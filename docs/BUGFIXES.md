@@ -1,5 +1,13 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-04 カード1枚ずつの確認（アーツ WX07・10枚）＝《クロス・スクランブル》が打ち消したスペルを必ず使わされた
+
+- **真因**＝`WX07-014-E1`「その後、あなたはそれを…使用して**もよい**」が `SEQUENCE[COUNTER_SPELL, STUB{PLAY_FREE}]`＝`STUB{PLAY_FREE}` は選ばせずに効果を実行する＝断れなかった。
+- **修正**＝`manualEffects.ts` に手書き（`PLAY_FREE{source:'opp_trash', targetsLastProcessed, ignoreCost, ignoreRestrictions, optional}`＝打ち消したスペルだけを候補にし、0枚で辞退できる SEARCH）→ `syncManualLive.ts`。逆翻訳も `optional` なら「使用してもよい」と描く。
+- **影響**＝1効果。ほか9枚は OK（台帳 [CARD_REVIEW.md](./CARD_REVIEW.md)）。
+- **検証**＝golden「WX07-014-E1 live: 打ち消したスペルは使っても使わなくてもよい」（修正前の live JSON で FAIL を確認）＋`npm run gates` 全緑。実機は不要（`src/data/`・`public/data/`・`scripts/` だけ）。
+- **報告のみ（未修正）**＝①他の効果でスペルを使ったとき「あなたが対戦相手のスペルを使用したとき」（`WX14-027`）が誘発しない ②`PLAY_FREE` の `optional:false` を engine が見ていない（live 7効果が断れる）。
+
 ## 2026-12-04 カード1枚ずつの確認（アーツ WD01〜WX06・72枚）で見つけた5系統
 
 確かめ方＝原文の1文ごとに JSON → engine の処理 → 画面の使用経路を読む（台帳＝[CARD_REVIEW.md](./CARD_REVIEW.md)）。

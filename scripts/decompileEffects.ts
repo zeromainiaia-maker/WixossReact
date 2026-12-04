@@ -3457,7 +3457,9 @@ function actionJa(a?: Action, effectType?: string): string {
         return `${from}から${timingClause}${costLim}${filterJa(a.filter)}${noun}1枚までを対象とし、`
           + `このターン、あなたはそれを${restr}使用してもよい${payGrant}`;
       }
-      return `${from}から${timingClause}${thatOne}${costLim}${filterJa(a.filter)}${noun}1枚を${restr}${payJa}`;
+      // 🆕2026-12-04＝「使用してもよい」（`optional`）を描く（`WX07-014`）。⚠engine（`execPlayFree`）は SEARCH＝0枚で確定できる。
+      const payJaOpt = a.optional ? payJa.replace(/使用する$/, '使用してもよい') : payJa;
+      return `${from}から${timingClause}${thatOne}${costLim}${filterJa(a.filter)}${noun}1枚を${restr}${payJaOpt}`;
     }
     case 'PLAY_FREE_FROM_TRASH': {
       const fromPFT = a.filter?.cardType === 'アーツ' ? 'ルリグトラッシュ' : 'トラッシュ';
