@@ -1,5 +1,21 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-05 レガシーのスペル 222枚の確認（ユーザー指示）＝6系統を直した
+
+実機の要否＝`src/screens/`（`cutinPass.ts`・`turnScopedState.ts`・`EffectInteractionModal.tsx`）を触った＝実機まで＝`v324SpellVsProtected`・`v325LookOnlyLog`・`v326FollowingTurnBlock` PASS。台帳＝[CARD_REVIEW.md](./CARD_REVIEW.md)「スペル」。
+
+| 系統 | 真因 | 影響 | 検証 |
+|---|---|---|---|
+| スペル解決の保護 | 🔴`cutinPass` が `executeEffect` に `effectProtectionCtxFields` を渡していなかった＝「対戦相手の効果を受けない」がスペルに効かない | スペル全般 × 保護つきシグニ | 実機 `V-324` |
+| ライフをトラッシュに置く≠クラッシュ | ライフクロスを「トラッシュに置く」がクラッシュの台帳（効果元別の累計・`LIFE_CRASHED_THIS_TURN`）を動かしていた | `WX01-030` ほか | golden「ライフクロスを『トラッシュに置く』はクラッシュとして数えない」（既存の LIFE_CRASH の golden は `crashNoBurst` へ直した） |
+| 次のターンの間 | 封じがこのターンの終わりで消えていた → `until:'FOLLOWING_TURN'`（境界で `X:FOLLOWING_TURN` → `X`）。「次のあなたのターンまで」の `PR-427`・`WXEX1-66` は封じの組を全部に | `WX04-064`・`WX08-014`・`PR-427`・`WXEX1-66` | golden「次のターンの間は直後のターンだけ封じる」＋実機 `V-326` |
+| 「そうした場合、このルリグをアップ」 | シグニ0体で払えなくてもアップしていた | `WX01-028`・`PR-461`・`WXK11-052` | golden（同名） |
+| 一括でデッキに戻すシャッフル | `TRANSFER_TO_DECK{shuffle}` の一括・手札・エナ・トラッシュ・ライフの経路がログも `deck_shuffled_count` も残さなかった → `execTransferToDeckRecordingShuffle` | `WX11-039`・`WX19-040` ほか | golden（反転確認済み） |
+| 「見る」の札名が共有ログに出る | 🔴`REVEAL_AND_PICK` は「見る」でも「公開」と同じく札名を共有ログ（相手に届く）に書いていた → parser が `lookOnly`（＋「その中から…公開し」は `revealPicked`）を立て、共有ログは「N枚を見る」・名前は自分だけのログ。画面の見出しも「見た」 | live 258効果（`revealPicked` 168） | golden（全数の被覆検査つき・反転確認済み）＋実機 `V-325` |
+| パワー0のログ | 0だけ動かす「対象に選ぶ」書き方が「パワー0」と出ていた → 「〜を対象に選んだ」 | 該当の対象選び | 目視 |
+
+⚠作業中の事故＝parser の後処理が共有の木をその場で書き換え、「公開」の13効果に `lookOnly` が付いた → 新しい木を返す形に直し、汚れた9カードを `heldReview --adopt`、凍結済みの `WXEX1-09-E1` は手で戻した。登録＝索引H `O-587`（「バトルによって」の無い「バニッシュしたとき」）。
+
 ## 2026-12-05 バグ報告3件（`2ec30405`・`9c6a202a`・`dfeea6d5`）＋コインの増減ログ（ユーザー要望）
 
 実機の要否＝`src/screens/` を触った＝実機まで＝`v323CoinActLabel` PASS（コインの【起】のボタンに「コイン1」・使うと「あなたのコイン -1枚（1枚→0枚）」）。

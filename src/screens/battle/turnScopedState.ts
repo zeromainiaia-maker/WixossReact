@@ -644,7 +644,10 @@ export function clearTurnEndScopedState(state: PlayerState): PlayerState {
     lrig_abilities_disabled_next_turn: undefined,
     // unsuffixed entries were active for the turn that just ended. Only explicit
     // NEXT_TURN reservations cross the boundary; turn start removes the suffix.
-    blocked_actions: (state.blocked_actions ?? []).filter(actionId => actionId.endsWith(':NEXT_TURN')),
+    // 🆕2026-12-05 `:FOLLOWING_TURN`（「次のターンの間」）＝この境界で有効にする＝**直後のターンだけ**効く（両プレイヤーとも境界ごとにここを1回通る）。
+    blocked_actions: (state.blocked_actions ?? []).flatMap(actionId =>
+      actionId.endsWith(':NEXT_TURN') ? [actionId]
+        : actionId.endsWith(':FOLLOWING_TURN') ? [actionId.slice(0, -':FOLLOWING_TURN'.length)] : []),
     field_grants_active: optionalFieldGrants(nextOpponentTurnGrants),
     field_grants_next_opp_turn: undefined,
     field_keyword_grants_active: undefined,

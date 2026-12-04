@@ -2298,6 +2298,8 @@ export type PendingInteractionDef =
       // reorder:true＝残りを置く**順番**をプレイヤーが決める（§5.3 `O-51`）。位置は position のまま。
       revealRemainder?: { cards: string[]; location: 'deck' | 'trash' | 'energy'; position: 'top' | 'bottom' | 'any' | 'split_top_bottom'; shuffle?: boolean; reorder?: boolean };
       lastProcessedCardsAfter?: string[]; // REVEAL_AND_PICK の公開 snapshot（選択結果とは別）
+      /** REVEAL_AND_PICK の `lookOnly`（原文「見る」）＝`revealRemainder.cards` は見た本人だけの情報（公開扱いにしない）。 */
+      revealLookOnly?: boolean;
       /**
        * 🆕`O-555`(w)＝**公開した札から強制で選ぶ**（`REVEAL_AND_PICK` で「まで」が無い）。
        * 公開情報なので「該当なし」で断れない（非公開のデッキ探索とは別）＝画面は「該当なし」を出さない。

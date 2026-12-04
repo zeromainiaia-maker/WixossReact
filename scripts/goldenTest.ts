@@ -159,6 +159,7 @@ import { crashSourceSuppressesLifeBurst } from '../src/screens/battle/lifeBurstS
 import { deployCountCap, deployLimitBlockReason } from '../src/engine/deployLimit';
 // 🆕第283バッチ（2026-09-12・§5.3 `O-312`/`O-313`/`O-314`/`O-317`）の消費地点を直接叩く。
 import { riseDestZonesForEffect } from '../src/engine/riseEffectPlace';
+import { handleCutinPass as handleCutinPassForSpell } from '../src/screens/battle/controller/cutinPass';
 import { declareModeChoice, declaredModesValid } from '../src/screens/battle/declaredModes';
 import { declareQueuedSpellModes } from '../src/engine/execUtils';
 import { signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard } from '../src/engine/execUtils';
@@ -7427,18 +7428,18 @@ test('§6.4 O-3 live: アーツ／スペル使用禁止の期間と actionId（�
     ok(!JSON.stringify(effs).includes('ARTS_AND_SPELL'), `${cardNum}: 合成 actionId は使わない`);
   }
   // 🔴「次の**あなたの**ターンまで」を読めず PERMANENT へ倒れて**恒久スペルロック**になっていた。
-  const ex166 = nextTurnLiveAction('WXEX1-66', 'WXEX1-66-E1') as Extract<EffectAction, { type: 'BLOCK_ACTION' }>;
-  eq(ex166.actionId, 'USE_SPELL', 'WXEX1-66-E1: スペル封じ');
-  eq(ex166.until, 'NEXT_TURN', 'WXEX1-66-E1: 恒久ロックではなく次ターンまで');
+  // 🆕2026-12-05＝「次のあなたのターンまで」は**このターンの残りから**封じる＝END_OF_TURN と NEXT_TURN の2本（CARD_REVIEW スペル）。
+  const ex166 = (nextTurnLiveAction('WXEX1-66', 'WXEX1-66-E1') as Extract<EffectAction, { type: 'SEQUENCE' }>).steps as Extract<EffectAction, { type: 'BLOCK_ACTION' }>[];
+  eq(JSON.stringify(ex166.map(st => st.actionId)), JSON.stringify(['USE_SPELL', 'USE_SPELL']), 'WXEX1-66-E1: スペル封じ');
+  eq(JSON.stringify(ex166.map(st => st.until)), JSON.stringify(['END_OF_TURN', 'NEXT_TURN']), 'WXEX1-66-E1: 恒久ロックではなく、このターンから次ターンまで');
   // 合成IDを割った2本＝どちらも live に消費地点がある actionId。
   const pr427 = nextTurnLiveAction('PR-427', 'PR-427-E1');
   eq(pr427.type, 'SEQUENCE', 'PR-427-E1: 2本に割る');
   const ids = (pr427 as Extract<EffectAction, { type: 'SEQUENCE' }>).steps
     .map(st => (st as { actionId?: string }).actionId).sort();
-  eq(JSON.stringify(ids), JSON.stringify(['USE_ARTS', 'USE_SPELL']), 'PR-427-E1: USE_ARTS と USE_SPELL');
-  for (const st of (pr427 as Extract<EffectAction, { type: 'SEQUENCE' }>).steps) {
-    eq((st as { until?: string }).until, 'NEXT_TURN', 'PR-427-E1: 期間は両方とも次ターンまで');
-  }
+  eq(JSON.stringify(ids), JSON.stringify(['USE_ARTS', 'USE_ARTS', 'USE_SPELL', 'USE_SPELL']), 'PR-427-E1: USE_ARTS と USE_SPELL');
+  const untils = (pr427 as Extract<EffectAction, { type: 'SEQUENCE' }>).steps.map(st => (st as { until?: string }).until).sort();
+  eq(JSON.stringify(untils), JSON.stringify(['END_OF_TURN', 'END_OF_TURN', 'NEXT_TURN', 'NEXT_TURN']), 'PR-427-E1: このターンから次ターンまで（両方とも）');
 });
 
 test('§6.4 O-3 live: 未パース節の受け皿が honest な id を名乗る（LRIG_GROW_RESTRICT の乗っ取り解消）', () => {
@@ -32270,6 +32271,163 @@ asyncTest('O-579 スペルカットインで使ったアーツも解決後に【
   ok(q.some(e => e.effectId === 'WXK10-046-E1'), '🔴カットインで使ったアーツで「アーツを使用したとき」が誘発しない');
 });
 
+test('2026-12-05 「次のターンの間」は直後のターンだけ封じる／「次のあなたのターンまで」はこのターンから（WX04-064・WX08-014・PR-427・WXEX1-66）', () => withSavedCursor(() => {
+  const blocked = (st: PlayerState, id: string) => (st.blocked_actions ?? []).includes(id);
+  const boundary = (st: PlayerState, starts: boolean) => { const c = clearTurnEndScopedState(st); return starts ? activateTurnStartScopedState(c) : c; };
+  // WX04-064 のバースト＝相手のターン中にめくれた（封じられる相手がターンプレイヤー）。
+  const burst = effectsMap.get('WX04-064')!.find(e => e.effectId === 'WX04-064-BURST')!;
+  const r = executeEffect(burst, mkCtx({}, {}));
+  const opp0 = r.otherState;
+  ok(!blocked(opp0, 'USE_ARTS'), '相手のいまのターン（バーストがめくれたターン）は封じない');
+  const opp1 = boundary(opp0, false); // 自分のターンが始まる（相手は開始側ではない）
+  ok(blocked(opp1, 'USE_ARTS'), '🔴「次のターン」＝自分のターンに相手のアーツが封じられていない（旧＝相手の次のターンへずれた）');
+  const opp2 = boundary(opp1, true); // 相手のターンが始まる
+  ok(!blocked(opp2, 'USE_ARTS'), '🔴その次の相手のターンまで封じが残った');
+  // WX08-014＝自分のメインフェイズに使う＝直後は相手のターン。
+  const grow = effectsMap.get('WX08-014')!.find(e => e.effectId === 'WX08-014-E1')!;
+  const g0 = executeEffect(grow, mkCtx({}, {})).otherState;
+  ok(!blocked(g0, 'GROW'), 'いまの自分のターンは相手のグロウを封じない（関係ないが状態として）');
+  ok(blocked(boundary(g0, true), 'GROW'), '相手の次のターンにグロウを封じる');
+  // PR-427／WXEX1-66＝「次のあなたのターンまで」＝このターンから。
+  for (const [num, ids] of [['PR-427', ['USE_ARTS', 'USE_SPELL']], ['WXEX1-66', ['USE_SPELL']]] as [string, string[]][]) {
+    const e = effectsMap.get(num)!.find(x => x.effectId === num + '-E1')!;
+    const o0 = executeEffect(e, mkCtx({}, {})).otherState;
+    for (const id of ids) {
+      ok(blocked(o0, id), `🔴${num}: アタックしたこのターンの残りに ${id} が封じられていない`);
+      ok(blocked(boundary(o0, true), id), `${num}: 相手の次のターンにも ${id} を封じる`);
+    }
+  }
+}));
+
+test('2026-12-05 「デッキの上からN枚**見る**」は見た札の名前を共有ログに出さない（SP38-007・WX16-054／公開する WX10-085 は出す）', () => withSavedCursor(() => {
+  // 🔴旧＝REVEAL_AND_PICK は「公開する」と「見る」の区別が無く、見ただけの札の名前を全部共有ログに出していた（live 258効果）。
+  const signi = [...cardMap.values()].filter(c => c.Type === 'シグニ');
+  const kaii = signi.find(c => JSON.stringify(c).includes('怪異'))!.CardNum;
+  const plain = signi.filter(c => !JSON.stringify(c).includes('怪異') && !/緑/.test(c.Color ?? '')).slice(0, 4).map(c => c.CardNum);
+  const nameOf = (n: string) => cardMap.get(n)!.CardName;
+  const shared = (logs: string[]) => logs.filter(l => !isPrivateLogLine(l));
+  const runTop = (cardNum: string, effectId: string, top: string[]) => {
+    const eff = effectsMap.get(cardNum)!.find(e => e.effectId === effectId)!;
+    const ctx = mkCtx({ deckTop: top }, {});
+    return finish(executeEffect(eff, ctx), ctx);
+  };
+  // ① 見る（SP38-007）＝共有ログに札名なし・本人用の行にはある
+  const look = runTop('SP38-007', 'SP38-007-E1', plain);
+  for (const n of plain) ok(!shared(look.logs).some(l => l.includes(nameOf(n))), `🔴SP38-007: 見ただけの《${nameOf(n)}》が共有ログに出た`);
+  ok(look.logs.some(l => isPrivateLogLine(l) && l.includes(nameOf(plain[0]))), 'SP38-007: 見た本人用の行には札名がある');
+  // ② 見て…その中から〜を公開し手札に（WX16-054）＝選んだ札だけ共有ログに出る
+  const lookPick = runTop('WX16-054', 'WX16-054-E1', [kaii, ...plain]);
+  ok(lookPick.ownerState.hand.includes(kaii), '前提＝＜怪異＞を手札に加えた');
+  ok(shared(lookPick.logs).some(l => l.includes(nameOf(kaii))), 'WX16-054: 公開し手札に加えた札は共有ログに出る');
+  for (const n of plain) ok(!shared(lookPick.logs).some(l => l.includes(nameOf(n))), `🔴WX16-054: 選ばなかった《${nameOf(n)}》が共有ログに出た`);
+  // ③ 公開する（WX10-085）＝従来どおり札名を共有ログに出す
+  const rev = runTop('WX10-085', 'WX10-085-E1', plain);
+  ok(shared(rev.logs).some(l => l.includes(nameOf(plain[0]))), 'WX10-085: 「公開する」は札名を共有ログに出す');
+  // ④ 付け漏れの検査＝live の REVEAL_AND_PICK のうち、原文が「デッキの…見る」で「デッキの…公開」が無いものは全部 lookOnly。
+  let missing = 0, wrong = 0;
+  const visit = (o: unknown, text: string): void => {
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o)) { o.forEach(x => visit(x, text)); return; }
+    const r = o as Record<string, unknown>;
+    if (r.type === 'REVEAL_AND_PICK') {
+      const look = !/デッキの(?:(?!その中から)[^。]){0,40}公開/.test(text) && /デッキの[^。]{0,40}見(?:る|て)/.test(text);
+      if (look && !r.lookOnly) missing++;
+      if (!look && r.lookOnly && /デッキの[^。]{0,40}公開/.test(text)) wrong++;
+    }
+    for (const v of Object.values(r)) visit(v, text);
+  };
+  for (const [num, effs] of effectsMap) for (const e of effs) visit(e.action, abilityBlockTextOf(cardMap.get(num), e.effectId));
+  eq(missing, 0, '🔴原文が「見る」の REVEAL_AND_PICK に lookOnly が付いていない');
+  eq(wrong, 0, '🔴原文が「公開する」の REVEAL_AND_PICK に lookOnly が付いている');
+}));
+
+test('2026-12-05 「すべてのシグニをデッキに戻し、シャッフルする」はシャッフルを記録する（WX11-039）', () => withSavedCursor(() => {
+  // 🔴旧＝count:'ALL' の一括経路は insertToDeck が黙って混ぜるだけで、ログ（デッキをシャッフル）も
+  //   deck_shuffled_count（ON_DECK_SHUFFLED）も残らず、ログは「デッキ上へ」と出ていた。
+  const step = (effectsMap.get('WX11-039')!.find(e => e.effectId === 'WX11-039-E1')!.action as SequenceAction).steps[0];
+  const S = [...cardMap.values()].filter(c => c.Type === 'シグニ').slice(0, 2).map(c => c.CardNum);
+  const ctx = mkCtx({}, { signi: [S[0], S[1], null] });
+  const r = runEffect(step, ctx);
+  eq(r.otherState.field.signi.filter(Boolean).length, 0, '前提＝相手のシグニは全部デッキへ');
+  eq(r.otherState.deck_shuffled_count ?? 0, 1, '🔴相手のデッキのシャッフルが1回として記録されていない');
+  eq(r.logs.filter(l => l === 'デッキをシャッフル').length, 1, '🔴シャッフルのログが出ない');
+  ok(!r.logs.some(l => l.includes('デッキ上へ')), '🔴シャッフルするのに「デッキ上へ」と出る');
+  // 同じ形＝トラッシュからデッキへ加えてシャッフル（WX19-040）。手札・エナ・ライフの経路も同じ出口を通る。
+  const wx19 = (effectsMap.get('WX19-040')!.find(e => e.effectId === 'WX19-040-E1')!.action as SequenceAction).steps[0];
+  const fromTrash = { ...(wx19 as object), source: { type: 'TRASH_CARD', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ' } } } as EffectAction;
+  const ctx2 = mkCtx({}, {});
+  ctx2.ownerState = { ...ctx2.ownerState, trash: [S[0], S[1]] };
+  const r2 = finish(runEffect(fromTrash, ctx2), ctx2);
+  eq(r2.ownerState.trash.length, 0, '前提＝トラッシュのシグニは全部デッキへ');
+  eq(r2.ownerState.deck_shuffled_count ?? 0, 1, '🔴トラッシュから加えてシャッフルしたのに記録されない（WX19-040）');
+}));
+
+test('2026-12-05 ライフクロスを「トラッシュに置く」はクラッシュとして数えない（WX01-030 のバースト）', () => withSavedCursor(() => {
+  // 🔴旧＝`LIFE_CRASH{triggerBurst:false}`（原文「ライフクロス１枚をトラッシュに置く」12ノード）が
+  //   `life_crashed_this_turn` を上げ、「クラッシュされていた場合」の条件が誤って成立した。
+  const eff = effectsMap.get('WX01-030')!.find(e => e.effectId === 'WX01-030-BURST')!;
+  const ctx = mkCtx({ life: 3 }, { life: 3 });
+  const r = executeEffect(eff, ctx);
+  eq(r.ownerState.life_cloth.length, 2, '前提＝自分のライフが1枚減る');
+  eq(r.ownerState.trash.length, ctx.ownerState.trash.length + 1, '前提＝自分のライフはトラッシュへ');
+  ok(!r.ownerState.life_crashed_this_turn, '🔴自分のライフを「トラッシュに置いた」のにクラッシュされた枚数として数えた');
+  eq(r.otherState.life_crashed_this_turn, 1, '前提＝相手のライフは「クラッシュ」');
+  ok(r.logs.some(l => l.includes('トラッシュへ')), 'ログは「トラッシュへ」');
+}));
+
+test('2026-12-05 「シグニを場からトラッシュに置いてもよい。そうした場合、このルリグをアップ」はシグニがいなければアップしない（WX01-028・PR-461・WXK11-052）', () => withSavedCursor(() => {
+  // ⚠確認の結果、旧データのままで正しかった（TRASH は対象が足りないと「残りのSEQUENCEをスキップ」する）＝挙動を固定するテスト。
+  const chooseOf = (e: CardEffect | undefined): { choices: { choiceId: string; action: EffectAction }[] } => {
+    const act = e?.action as { type: string; abilities?: CardEffect[]; effect?: CardEffect; choices?: unknown };
+    if (act.type === 'CHOOSE') return act as never;
+    return (act.abilities?.[0] ?? act.effect)!.action as never;
+  };
+  const cases: [string, string, number][] = [['WX01-028', 'WX01-028-E1', 1], ['PR-461', 'PR-461-E2', 1], ['WXK11-052', 'WXK11-052-E1', 2]];
+  for (const [num, id, need] of cases) {
+    const ch = chooseOf(effectsMap.get(num)!.find(e => e.effectId === id)).choices.find(c => c.choiceId === 'trash_and_up')!.action;
+    const run = (signi: (string | null)[]) => {
+      const ctx = mkCtx({ signi, lrig: ['WD01-001'] }, {});
+      ctx.ownerState.field.lrig_down = true;
+      return finish(runEffect(ch, ctx), ctx);
+    };
+    const S = [...cardMap.values()].filter(c => c.Type === 'シグニ').slice(0, 2).map(c => c.CardNum);
+    ok(run([null, null, null]).ownerState.field.lrig_down === true, `🔴${id}: シグニがいないのにルリグをアップした`);
+    if (need === 2) ok(run([S[0], null, null]).ownerState.field.lrig_down === true, `🔴${id}: シグニ1体しか置けないのにアップした`);
+    ok(!run(need === 2 ? [S[0], S[1], null] : [S[0], null, null]).ownerState.field.lrig_down, `${id}: 置けたらアップする`);
+  }
+}));
+
+asyncTest('2026-12-05 スペルの解決にも保護が効く（WX01-073 × WX11-036「対戦相手の効果を受けない」）', async () => {
+  // 🔴旧＝スペルの解決（`handleCutinPass`）だけが保護の材料を engine に渡しておらず、耐性がスペルにだけ効かなかった。
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const run = async () => {
+    const me = { ...mkState({ signi: ['WX11-036', null, null] }) } as PlayerState;
+    me.field.signi_down = [false, false, false];
+    const them = mkState({});
+    const row = {
+      room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+      turn_phase: 'MAIN', active_user_id: GUEST, turn_count: 3, host_state: me, guest_state: them,
+      game_logs: [], updated_at: '2026-12-05T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+      host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+      first_player_id: HOST, pending_spell: { card_num: 'WX01-073', caster_id: GUEST, kind: 'spell' }, pending_effect: null, effect_stack: null,
+      winner_id: null, host_end_ack: false, guest_end_ack: false,
+    } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row);
+    const { io } = createHeadlessIo(persist);
+    const cm = new InstanceMap<CardData>(cardMap);
+    const ctx = { bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST, isHost: true,
+      effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+      collectBoardDiff: ((h: PlayerState, g: PlayerState) => ({ entries: [], hostState: h, guestState: g })) as never, io } as never;
+    await handleCutinPassForSpell(ctx, { closeCutin: () => {}, openFreeGrow: () => {}, resolvePendingPiece: async () => {}, loading: false });
+    return persist.current()!;
+  };
+  const after = await run();
+  ok(!after.pending_spell, '前提＝スペルが解決した');
+  const inter = after.pending_effect?.interaction as { candidates?: string[] } | undefined;
+  ok(!(inter?.candidates ?? []).includes('WX11-036'), '🔴「対戦相手の効果を受けない」シグニをスペルの対象に取れる');
+  eq(after.host_state.field.signi[0]?.at(-1), 'WX11-036', '🔴保護されたシグニがスペルでバニッシュされた');
+});
+
 test('2026-12-04: カットイン窓のアーツも通常の使用と同じ封じを受け、同じ記録を書く', () => withSavedCursor(() => {
   // 🔴旧＝カットイン窓のアーツだけ `checkArtsUse` を通らず、「アーツを使用できない」「1ターンに1回」でも使えた。
   //   使った後も `USE_ARTS`・支払ったエナ・相手ターン軽減の失効を書いていなかった。
@@ -43107,7 +43265,7 @@ test('collectSigniCrashTotalTriggers: 累計が閾値に達したときだけ発
 });
 test('execLifeCrash: 効果によるクラッシュは効果元シグニ別に累計される（自分のライフを削る場合は数えない）', () => {
   const act = (owner: 'self' | 'opponent') =>
-    ({ type: 'LIFE_CRASH', owner, count: 2, triggerBurst: false } as unknown as EffectAction);
+    ({ type: 'LIFE_CRASH', owner, count: 2, crashNoBurst: true } as unknown as EffectAction);
   const ctx = mkCtx({ signi: ['WX05-020', null, null] }, {}, 'WX05-020');
   const r = run(act('opponent'), ctx);
   eq(r.ownerState.life_crashed_by_signi_this_turn?.['WX05-020'], 2, '相手ライフ2枚クラッシュ＝主体別に+2');
@@ -78077,13 +78235,13 @@ test('§5.3 O-275: LIFE_CRASHED_THIS_TURN{byOpponentEffect} は相手の効果�
   ok(c1.includes('"byOpponentEffect":true'), '🔴WX11-021-E1②: 「対戦相手の効果によって」の限定が載る');
 
   // (b) 書き手＝`execLifeCrash{owner:'opponent'}` だけが別カウンタを進める。
-  const crashOpp = { type: 'LIFE_CRASH', owner: 'opponent', count: 1 } as EffectAction;
+  const crashOpp = { type: 'LIFE_CRASH', owner: 'opponent', count: 1, crashNoBurst: true } as EffectAction;
   const rOpp = run(crashOpp, mkCtx({}, {}));
   eq(rOpp.otherState.life_crashed_this_turn, 1, '相手のライフを効果で1枚クラッシュ（総数）');
   eq(rOpp.otherState.life_crashed_by_opp_effect_this_turn, 1, '🔴被害側から見て「相手の効果」で1枚');
 
   // 🔴自分の効果で自分のライフを削った分は数えない（この軸を足した理由そのもの）。
-  const crashSelf = { type: 'LIFE_CRASH', owner: 'self', count: 1 } as EffectAction;
+  const crashSelf = { type: 'LIFE_CRASH', owner: 'self', count: 1, crashNoBurst: true } as EffectAction;
   const rSelf = run(crashSelf, mkCtx({}, {}));
   eq(rSelf.ownerState.life_crashed_this_turn, 1, '自分の効果で自分のライフ（総数には入る）');
   eq(rSelf.ownerState.life_crashed_by_opp_effect_this_turn, undefined, '🔴自分の効果は原因限定カウンタに入れない');
@@ -100477,7 +100635,7 @@ test('O-555 後半: 相手の効果で他の領域に移動したライフクロ
   eq(n1.otherState.life_moved_by_opp_effect_this_turn, 1, '🔴(n) 相手のライフをトラッシュに置いても数えない');
   const n2 = exec({ type: 'STUB', id: 'LIFE_TO_ENERGY', owner: 'opponent' } as unknown as EffectAction, mkCtx({}, { life: 3 }));
   eq(n2.otherState.life_moved_by_opp_effect_this_turn, 1, '🔴(n) 相手のライフをエナに置いても数えない');
-  const n3 = exec({ type: 'LIFE_CRASH', owner: 'opponent', count: 2, triggerBurst: false } as unknown as EffectAction, mkCtx({}, { life: 3 }));
+  const n3 = exec({ type: 'LIFE_CRASH', owner: 'opponent', count: 2, crashNoBurst: true } as unknown as EffectAction, mkCtx({}, { life: 3 }));
   eq(n3.otherState.life_moved_by_opp_effect_this_turn, 2, '(n) 相手の効果のクラッシュを数えない');
   eq(n3.otherState.life_crashed_by_opp_effect_this_turn, 2, '(n) クラッシュの台帳が動かない');
   const n4 = exec({ type: 'TRASH', target: { type: 'LIFE_CLOTH_CARD', owner: 'self', count: 1 } } as unknown as EffectAction, mkCtx({ life: 3 }, {}));
@@ -100674,7 +100832,7 @@ test('カード一覧の並び順（listOrder.txt）: 全カードが1回ずつ�
 
 void (async () => {
 for (const t of asyncTestQueue) {
-  try { await t.fn(); pass++; } catch (e) { fails.push(`${t.name}: ${(e as Error).message}`); }
+  try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }
 }
 if (listMode) {
   listedNames.forEach(n => console.log(n));

@@ -23736,6 +23736,146 @@ scenarios.v322EffectComplexRise = {
   },
 };
 
+// ── 2026-12-05（レガシースペル監査・`V-324`）＝スペルの解決にも「対戦相手の効果を受けない」が効く（《落星の炎球》×《コードメイズ　ゴジュウ》） ──────────
+// 🔴**実機が要る理由**＝修正は画面側の解決経路（`cutinPass` が `effectProtectionCtxFields` を渡していなかった）。
+// 🔑観測点＝相手のターンの間・アップ状態の《ゴジュウ》は host のスペルでバニッシュされない（スペルはトラッシュへ・相手の場に残る）。
+scenarios.v324SpellVsProtected = {
+  title: 'スペルの解決にも保護が効く（WX01-073 × WX11-036）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD02-002#1'], 'field.signi': [null, null, null],
+      'hand': ['WX01-073#1'], 'energy': ['WD02-010#401', 'WD02-010#402', 'WD02-010#403'], 'trash': [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WX11-036#901'], null, null], 'trash': [], 'energy': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    let opened = false; const picked = new Set();
+    for (let s = 0; s < 25; s++) {
+      await page.waitForTimeout(800);
+      let did = null;
+      if (!opened) { did = await H.clickTestId('my-hand-card-0'); if (did) opened = true; }
+      const clickExact = async (name) => {
+        const b = page.getByRole('button', { name, exact: true }).first();
+        if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return 'btn:' + name; }
+        return null;
+      };
+      if (!did) did = await clickExact('発動');
+      if (!did) {
+        for (let i = 0; i < 4 && !did; i++) {
+          if (picked.has(i)) continue;
+          const c = page.getByTestId(`spellcost-energy-${i}`).first();
+          if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `spellcost-energy-${i}`; }
+        }
+      }
+      if (!did) did = await clickExact('発動する');
+      if (!did) did = await H.clickTextOrBtn(['パス（カットインしない）', '決定', 'OK', 'はい']);
+      const st = await H.queryState();
+      const resolved = (st?.host?.trashCards ?? []).some(n => String(n).startsWith('WX01-073'));
+      const front = st?.guest?.fieldSigni?.[0];
+      H.log(`  v324[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} pEff=${st?.pendingEffect ?? '-'} 相手正面=${JSON.stringify(front)} resolved=${resolved}`);
+      if (resolved && !st?.pendingSpell && !st?.pendingEffect) {
+        const alive = JSON.stringify(front ?? '').includes('WX11-036');
+        return alive
+          ? { pass: true, detail: 'スペルは解決してトラッシュへ・保護された《ゴジュウ》は場に残った' }
+          : { pass: false, detail: `🔴保護されたシグニがスペルで場を離れた（正面=${JSON.stringify(front)} 相手エナ=${st?.guest?.energy}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（pSpell=${fin?.pendingSpell ?? '-'} 手札=${JSON.stringify(fin?.host?.handCards)}）` };
+  },
+};
+
+// ── 2026-12-05（レガシースペル監査・`V-325`）＝「デッキの上からカードを１０枚**見る**」は共有ログに札名を出さない（《ヴィクティム・メモリーズ》） ──────────
+// 🔴**実機が要る理由**＝共有ログ（DB の game_logs）は相手にも届く。旧実装は見ただけの10枚の名前を全部書いていた。
+// 🔑観測点＝①共有ログに「10枚を見る」がある ②見た札の名前（《コードアート　Ｄ・Ｒ・Ｓ》）が共有ログに1度も出ない ③選択画面の見出しが「見た10枚」。
+scenarios.v325LookOnlyLog = {
+  title: '「見る」は見た札の名前を共有ログに出さない（SP38-007）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD03-002#1'], 'field.signi': [null, null, null],
+      'hand': ['SP38-007#1'], 'energy': ['WD03-010#401'], 'trash': [], 'actions_done': [],
+      'deck': Array.from({ length: 12 }, (_, i) => `WD03-010#${500 + i}`),
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'trash': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    let opened = false, paid = false, headingSeen = false, pickedCard = false;
+    for (let s = 0; s < 30; s++) {
+      await page.waitForTimeout(800);
+      let did = null;
+      if (!opened) { did = await H.clickTestId('my-hand-card-0'); if (did) opened = true; }
+      const clickExact = async (name) => {
+        const b = page.getByRole('button', { name, exact: true }).first();
+        if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return 'btn:' + name; }
+        return null;
+      };
+      if (!did) did = await clickExact('発動');
+      if (!did && !paid) {
+        const c = page.getByTestId('spellcost-energy-0').first();
+        if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); paid = true; did = 'spellcost-energy-0'; }
+      }
+      if (!did && await page.getByText('見た10枚').first().isVisible().catch(() => false)) headingSeen = true;
+      if (!did && !pickedCard) { const p = await H.clickTestId('pick-0'); if (p) { did = p; pickedCard = true; } }
+      if (!did) did = await clickExact('発動する');
+      if (!did) did = await H.clickTextOrBtn(['パス（カットインしない）', '決定', 'OK', 'はい']);
+      const st = await H.queryState();
+      const logs = st?.logTail ?? [];
+      const resolved = (st?.host?.trashCards ?? []).some(n => String(n).startsWith('SP38-007'));
+      H.log(`  v325[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} pEff=${st?.pendingEffect ?? '-'} heading=${headingSeen} logs=${JSON.stringify(logs.slice(-4))}`);
+      if (resolved && !st?.pendingSpell && !st?.pendingEffect) {
+        const leaked = logs.filter(l => l.includes('コードアート　Ｄ・Ｒ・Ｓ'));
+        const sawLine = logs.some(l => /10枚を見る/.test(l));
+        if (leaked.length) return { pass: false, detail: `🔴見た札の名前が共有ログに出た: ${JSON.stringify(leaked)}` };
+        // ⚠見出し「見た10枚」は選べない札があるときだけ出る表示（全部選べるこの盤面では出ないのが正しい）＝合否には使わない。
+        return sawLine
+          ? { pass: true, detail: '共有ログは「10枚を見る」だけ・見た札の名前は1度も出ない' }
+          : { pass: false, detail: `観測が足りない（「見る」の行=${sawLine} 見出し=${headingSeen} logs=${JSON.stringify(logs.slice(-8))}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（pSpell=${fin?.pendingSpell ?? '-'} pEff=${fin?.pendingEffect ?? '-'}）` };
+  },
+};
+
+// ── 2026-12-05（レガシースペル監査・`V-326`）＝「次のターンの間」（`:FOLLOWING_TURN`）はターン境界で有効になる（WX04-064・WX08-014 の受け皿） ──────────
+// 🔴**実機が要る理由**＝境界の処理は画面側（`turnScopedState.clearTurnEndScopedState`）。
+// 🔑観測点＝host がターンを終えたら、guest の `GROW:FOLLOWING_TURN` が `GROW`（有効）に変わる（旧＝境界で消えていた）。
+scenarios.v326FollowingTurnBlock = {
+  title: '「次のターンの間」は直後のターンに有効になる（FOLLOWING_TURN）',
+  spec: {
+    hostSet: { 'field.lrig': ['WD03-002#1'], 'field.signi': [null, null, null], 'hand': [], 'actions_done': [], 'field.check': null },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'blocked_actions': ['GROW:FOLLOWING_TURN'], 'field.check': null },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const before = await H.queryState();
+    if (!(before?.guest?.blockedActions ?? []).includes('GROW:FOLLOWING_TURN')) return { pass: false, detail: `注入できていない（guest.blocked=${JSON.stringify(before?.guest?.blockedActions)}）` };
+    let ended = false;
+    for (let s = 0; s < 25; s++) {
+      await page.waitForTimeout(800);
+      let did = null;
+      // MAIN には「ターン終了」が無い＝アタックフェイズを経由して終える（他シナリオと同じ並び）。
+      did = await H.clickTextOrBtn(['このまま進む', 'ターン終了', 'エンドフェイズへ', 'ルリグアタックへ', 'アーツ終了→相手へ', 'アーツ終了', 'アタックフェイズへ', 'OK', 'はい', '決定']);
+      if (did && /ターン終了/.test(String(did))) ended = true;
+      const st = await H.queryState();
+      const blocked = st?.guest?.blockedActions ?? [];
+      H.log(`  v326[${s}] -> ${did ?? 'なし'} | turn=${st?.turnCount} phase=${st?.turnPhase} active=${st?.activeUser === before?.activeUser ? 'host' : 'guest'} guest.blocked=${JSON.stringify(blocked)}`);
+      if (st?.activeUser && st.activeUser !== before?.activeUser) {
+        return blocked.includes('GROW') && !blocked.some(b => String(b).endsWith(':FOLLOWING_TURN'))
+          ? { pass: true, detail: `ターン境界で GROW:FOLLOWING_TURN → GROW（直後の guest のターンに有効）` }
+          : { pass: false, detail: `🔴境界の処理が違う（guest.blocked=${JSON.stringify(blocked)}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `ターンが移らない（active=${fin?.activeUser} phase=${fin?.turnPhase}）` };
+  },
+};
+
 // ── 2026-12-05（バグ報告 2ec30405・`V-323`）＝アタックフェイズのコインの【起】のボタンにコインが出る＋コインの増減ログ ──────────
 // 🔑観測点＝《開きし者　タウィル＝フィーラ》の【起】が「【起】コイン1」と表示される（旧＝「コストなし」）・使うと「あなたのコイン -1枚（1枚→0枚）」が出る。
 scenarios.v323CoinActLabel = {
@@ -69605,7 +69745,8 @@ scenarios.zoomOfficialPage = {
   },
 };
 order.push('zoomOfficialPage');
-order.push('v320CutinArtsTrigger', 'v321SpellModeDeclare', 'v322EffectComplexRise', 'v323CoinActLabel');   // 2026-12-05 返済（O-579・O-581・O-584・バグ報告 2ec30405）
+order.push('v320CutinArtsTrigger', 'v321SpellModeDeclare', 'v322EffectComplexRise', 'v323CoinActLabel');
+order.push('v324SpellVsProtected', 'v325LookOnlyLog', 'v326FollowingTurnBlock');   // 2026-12-05 レガシースペル監査   // 2026-12-05 返済（O-579・O-581・O-584・バグ報告 2ec30405）
 
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }
@@ -69880,6 +70021,8 @@ try {
         lifeCrashCounters: (s.life_crash_counters ?? [])
           .map(c => `${c.sourceType ?? 'any'}x${c.perTrigger}/${c.remaining}`),
         actionsDone: s.actions_done ?? [],
+        // 🆕2026-12-05（`V-326`）＝「次のターンの間」（`:FOLLOWING_TURN`）がターン境界で有効になるかの観測点。
+        blockedActions: s.blocked_actions ?? [],
         // 🆕§5.3 O-126（2026-08-28）＝`execCostIncrease` が積む使用コスト修正。
         //   **旧実装では書かれるだけで誰も読まなかった**ので、載っていること自体も観測点にする。
         costModifiers: s.cost_modifiers ?? null,

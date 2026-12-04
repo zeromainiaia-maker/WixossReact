@@ -344,7 +344,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 </p>
                 {searchRevealView && (
                   <p style={{ color: C.textDim, fontSize: 10, margin: 0, textAlign: 'center' }}>
-                    公開した{revealedAll.length}枚（選べるカードのみ枠が明るい・残りは効果の指定先へ）
+                    {inter.type === 'SEARCH' && inter.revealLookOnly ? '見た' : '公開した'}{revealedAll.length}枚（選べるカードのみ枠が明るい・残りは効果の指定先へ）
                   </p>
                 )}
                 {oppHandView && (

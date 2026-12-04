@@ -14882,6 +14882,44 @@ function applyMutualDistinctSelection(text: string, parsed: EffectAction): Effec
  *   「デッキの上からカードを**５枚**見る」の公開枚数まで数えて対応がずれる。
  * ⚠**ステージ数と枚数が完全に一致するときしか触らない**（曖昧なら何もしない＝取りこぼす方に倒す）。
  */
+/**
+ * 🆕2026-12-05（レガシースペル監査・`SP38-007`）＝「デッキの上からカードをN枚**見る**」の `REVEAL_AND_PICK` に `lookOnly` を立てる。
+ * 🔴`REVEAL_AND_PICK` は「公開する」と「見る」の両方を表しており区別が無かった＝engine は**見ただけの札の名前を
+ *   全部共有ログに出していた**（live 257効果・§5.1 `V-286` の残り）。ビルダーが39か所あるので、原文から導く1本のパスにする。
+ * ⚠**「公開」を1つでも含む文には立てない**（「見て…公開し手札に加え」・択一の片側が公開、などは曖昧＝取りこぼす側に倒す）。
+ */
+function applyRevealPickLookOnly(text: string, parsed: EffectAction): EffectAction {
+  // ⚠デッキを「公開」する文が1つでもあれば降りる（択一の片側が公開、などは曖昧＝取りこぼす側に倒す）。
+  if (/デッキの(?:(?!その中から)[^。]){0,40}公開/.test(text) || !/デッキの[^。]{0,40}見(?:る|て)/.test(text)) return parsed;
+  // 「見て…その中から〜を**公開し**手札に加え」＝見た N 枚は非公開・選んだ札だけ公開（`revealPicked`）。
+  //   ⚠`then` が既に `SEQUENCE[REVEAL, …]` なら REVEAL が公開を担う＝二重に立てない。
+  const pickRevealed = /その中から[^。]*公開し/.test(text);
+  // 🔴**その場で書き換えない**（新しい木を返す）＝ビルダーが共有する定数ノードを書き換えると、
+  //   **後で parse する別のカード（原文が「公開する」）にまで印が伝わる**（初版で実際に踏んだ＝13効果）。
+  let hit = false;
+  const visit = (node: unknown): unknown => {
+    if (!node || typeof node !== 'object') return node;
+    if (Array.isArray(node)) { const arr = node.map(visit); return arr.some((v, i) => v !== node[i]) ? arr : node; }
+    const obj = node as Record<string, unknown>;
+    let out: Record<string, unknown> | undefined;
+    for (const [k, v] of Object.entries(obj)) {
+      const nv = visit(v);
+      if (nv !== v) (out ??= { ...obj })[k] = nv;
+    }
+    if (obj.type === 'REVEAL_AND_PICK') {
+      hit = true;
+      out ??= { ...obj };
+      out.lookOnly = true;
+      const then = obj.then as { type?: string; steps?: { type?: string }[] } | undefined;
+      const thenReveals = then?.type === 'REVEAL' || !!then?.steps?.some(st => st?.type === 'REVEAL');
+      if (pickRevealed && !thenReveals) out.revealPicked = true;
+    }
+    return out ?? obj;
+  };
+  const next = visit(parsed) as EffectAction;
+  return hit ? next : parsed;
+}
+
 function applyLookPickUpTo(text: string, parsed: EffectAction): EffectAction {
   const chains: LookPickStage[][] = [];
   const visit = (node: unknown): void => {
@@ -32868,6 +32906,9 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     if (srcDmg && /『[^』]*ルリグ[１1]体を対象とし/.test(srcDmg)) normalizeGrantedLrigAbilityIncludeAssist(effect.action);
     // 🆕§5.3 `O-556`＝「このターン、〜シグニは〜を得る／能力を失う」は後から場に出たシグニにも（`R-58`）。
     if (srcDmg && /このターン、[^。]*シグニは/.test(srcDmg)) normalizeStateFormFieldWide(effect.action, srcDmg);
+    // 🆕2026-12-05＝「デッキの上からN枚**見る**」の `REVEAL_AND_PICK` に `lookOnly`（見た札を共有ログに出さない）。
+    //   ⚠**全 pass のいちばん最後**＝マジックボックス等の専用ビルダーは `parseActionText` を通らない（実測＝早い段では15効果を取りこぼした）。
+    if (srcDmg) effect.action = applyRevealPickLookOnly(srcDmg, effect.action);
   }
   for (const effect of effects) normalizeCardNamesDeep(effect as unknown as Record<string, unknown>);
   _currentParseSourceTextStack.length = sourceTextDepth - 1;

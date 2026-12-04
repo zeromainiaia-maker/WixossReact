@@ -2949,7 +2949,12 @@ export interface BlockActionAction {
   type: 'BLOCK_ACTION'; // アクションを封じる
   target: EffectTarget; // 封じる対象プレイヤー
   actionId: string;     // 封じるアクションID（例: 'ATTACK_SIGNI'）
-  until: 'END_OF_TURN' | 'NEXT_TURN' | 'PERMANENT' | 'END_OF_GAME' | 'END_OF_ATTACK';
+  /**
+   * 🆕2026-12-05 `FOLLOWING_TURN`＝原文「**次のターンの間**」＝いまのターンの**直後のターン**（誰のターンかを問わない）。
+   *   `NEXT_TURN` は「封じられる側の次のターン」（＝「次の対戦相手のターン」）。相手のターン中にめくれたライフバーストで
+   *   「次のターンの間、対戦相手は〜できない」を `NEXT_TURN` にすると、自分のターンを飛ばして相手の次のターンを封じる。
+   */
+  until: 'END_OF_TURN' | 'NEXT_TURN' | 'FOLLOWING_TURN' | 'PERMANENT' | 'END_OF_GAME' | 'END_OF_ATTACK';
   /** 「このターン、あなたのシグニの【出】能力は発動しない」。PlayerState のターンフラグへ書き込む。 */
   suppressSigniOnPlayThisTurn?: boolean;
   /** 「他のシグニN体を場からトラッシュに置かないかぎりアタックできない」の解除コスト。 */
@@ -3827,6 +3832,15 @@ export interface RevealAndPickAction {
   remainder?: { location: CardLocation; position: 'top' | 'bottom' | 'any' | 'split_top_bottom'; shuffle?: boolean; reorder?: boolean };
   // 後段が「この方法で公開したカード」を参照する場合、選んで移動したカードではなく公開 snapshot 全体を残す。
   recordRevealed?: boolean;
+  /**
+   * 🆕2026-12-05（レガシースペル監査・SP38-007）＝原文が「デッキの上からカードをN枚**見る**」（公開しない）。
+   *   見た札は**見た本人だけの情報**（§5.1 `V-286`）＝共有ログに名前を書かず、選んだ札も「公開した札」として扱わない。
+   *   🔴旧＝同じ型で「公開する」と区別が無く、**見ただけの札の名前が全部共有ログに出ていた**（live 257効果）。
+   *   parser の後処理 `applyRevealPickLookOnly` が原文から立てる（「公開」を含む文には立てない）。
+   */
+  lookOnly?: boolean;
+  /** 「見て…その中から〜を**公開し**手札に加え」＝選んだ札だけを公開する（SEARCH の `revealPicked` と同じ受け皿＝`resumeSearch`）。 */
+  revealPicked?: boolean;
   /**
    * true = 公開札を**対戦相手自身**が選ぶ（「対戦相手はデッキの上からN枚公開する。対戦相手はその中から…」）。§6.4 O-2。
    * 通常は `owner:'opponent'` と併用する（＝相手のデッキを相手が掘る）が、両者は**独立**＝

@@ -15,6 +15,7 @@ import {reduceBattle} from './battleController';
 import {finalizeUsedCardPlacement, type UsedCardPlacement} from '../spellPlacement';
 import {consumeSpellNegationThisTurn, consumeCounterableSpellThisTurn} from '../turnScopedState';
 import {grantedStoreWatchers} from '../../../engine/grantedStore';
+import {effectProtectionCtxFields, effectProtectionMaterials} from './effectProtectionCtx';
 
 
 /** 画面だけが持つもの（カットインの UI・グロウのモーダル・ピースの解決）。 */
@@ -127,6 +128,15 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     const spellDeckTrashLevel1Nums = collectDeckTrashLevel1Nums(resolved, nonCasterState, effectsMap, battleCardMap);
     const spellDeclaredCardMap = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, resolved, nonCasterState), resolved, nonCasterState, effectsMap, spellIsOwnerTurn);
     const ctx: ExecCtx = { ownerState: resolved, otherState: nonCasterState, cardMap: spellDeclaredCardMap, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: spellPowers, sourceCardNum: card_num, sourcePlacementPending: !effect_use, allColorSigniNums: spellAllColorSigniNums, fieldSigniExtraColors: spellExtraColors, deckTrashLevel1Nums: spellDeckTrashLevel1Nums, paidEnergyColorSets: bs.pending_spell.paid_energy_colors, preUseVirusRemoved: bs.pending_spell.pre_use_virus_removed };
+    // 🆕2026-12-05（レガシーのスペル確認）＝**スタック解決・カットインと同じ保護・常時効果の材料と効果表を入れる**。
+    //   🔴旧＝スペルの解決だけ入れておらず、「対戦相手の効果を受けない」「バニッシュされない」「手札に戻らない」などの
+    //   耐性が**スペルにだけ一切効かなかった**（engine は材料が無いと保護を見ない）。効果表（`effectsMap`）も無かった。
+    Object.assign(ctx, effectProtectionCtxFields(effectProtectionMaterials({
+      ownerState: resolved, otherState: nonCasterState, isOwnerTurn: spellIsOwnerTurn, cardMap: battleCardMap,
+      effectsMap, turnPhase: bs.turn_phase, sourceCardNum: card_num, effectType: spellEff.effectType,
+    })), { effectsMap },
+      // この経路が自前で計算した盤面の値（パワー・カード表・色）はそのまま使う＝足すのは保護の材料と効果表だけ。
+      { ownerState: resolved, cardMap: spellDeclaredCardMap, effectivePowers: spellPowers, allColorSigniNums: spellAllColorSigniNums, fieldSigniExtraColors: spellExtraColors, deckTrashLevel1Nums: spellDeckTrashLevel1Nums });
     fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
     ctx.isOwnerTurn = spellIsOwnerTurn;
     let result = executeEffect(spellEff, ctx);

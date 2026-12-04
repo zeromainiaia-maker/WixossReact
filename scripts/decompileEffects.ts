@@ -2129,6 +2129,7 @@ function actionJa(a?: Action, effectType?: string): string {
         : a.target?.owner === 'opponent' ? '対戦相手' : a.target?.owner === 'self' ? 'あなた' : '';
       const untilPre = a.until === 'END_OF_TURN' ? 'このターン、'
         : a.until === 'NEXT_TURN' ? `次の${a.target?.owner === 'opponent' ? '対戦相手の' : 'あなたの'}ターンの間、`
+        : a.until === 'FOLLOWING_TURN' ? '次のターンの間、'
         : a.until === 'END_OF_ATTACK' ? 'そのアタックの間、' : '';
       // 完成文型（主語/肯定否定が特殊＝テンプレートを使わず直接返す）。許可系（〜できる）含む。
       const fullMap: Record<string, string> = {
@@ -3121,7 +3122,7 @@ function actionJa(a?: Action, effectType?: string): string {
       // 選んだ複数枚どうしの相互差異（「その中からそれぞれレベルの異なるシグニを４枚まで」WXK08-027-E2）。
       // ⚠旧実装は `TargetFilter.eachDistinct*`（engine に消費が無い死にキー）を描いていた＝段2 第42バッチで正準形へ。
       const rapConstraint = constraintJa(a.selectionConstraint);
-      const revealJa = rapCnt?.$ref === 'last_processed_level'
+      const revealJa0 = rapCnt?.$ref === 'last_processed_level'
         ? `${ownerJa(rapOwner)}デッキの上からこの方法でトラッシュに置いたシグニのレベルと同じ枚数のカードを見て`
         : rapCnt?.$ref === 'last_processed_count'
           ? `${ownerJa(rapOwner)}デッキの上からこの方法で処理したカードと同じ枚数のカードを公開し`
@@ -3130,6 +3131,8 @@ function actionJa(a?: Action, effectType?: string): string {
         : a.from === 'deck_bottom'
           ? `${ownerJa(rapOwner)}デッキの一番下のカードを公開し`
           : `${ownerJa(rapOwner)}デッキ${rapCnt ? '上' + numJa(rapCnt) + '枚' : ''}を公開し`;
+      // 🆕2026-12-05＝`lookOnly`（原文「見る」＝相手に見せない）は「見て」と描く（「公開し」と描くと原文照合で見分けられない）。
+      const revealJa = a.lookOnly ? revealJa0.replace(/を公開し$/, 'を見て') : revealJa0;
       // 残り（remainder）の行き先
       const rem = a.remainder;
       // remainder.shuffle（「残りをシャッフルしてデッキの一番下に置く」PR-434）を落とさない
@@ -3153,7 +3156,7 @@ function actionJa(a?: Action, effectType?: string): string {
       const placeVerb =
         a.handOrField ? (a.handOrFieldAsDown ? '手札に加えるかダウン状態で場に出す' : '手札に加えるか場に出す')
         : a.handOrEnergy ? '手札に加えるかエナゾーンに置く'
-        : (a.then?.type === 'ADD_TO_HAND' || a.then?.type === 'TRANSFER_TO_HAND') ? '手札に加える'
+        : (a.then?.type === 'ADD_TO_HAND' || a.then?.type === 'TRANSFER_TO_HAND') ? (a.revealPicked ? '公開し手札に加える' : '手札に加える')
         // 🆕§5.3 `O-374`＝「その中から＜X＞のシグニを２枚まで**公開し手札に加え**」＝`then: SEQUENCE[REVEAL, ADD_TO_HAND]`。
         //   旧はこの形が下の「それが〜の場合」枝へ落ち、「デッキの上を公開する。そしてを手札に加える」と壊れていた
         //   （`WX24-P1-020-E1`／`WX25-P1-037-E1`／`WX25-P3-040-E1`＝pickCount の「2枚まで」も消えていた）。

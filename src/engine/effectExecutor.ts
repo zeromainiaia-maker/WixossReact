@@ -3756,10 +3756,12 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
       life_crashed_by_opp_effect_this_turn: oppEffectCrashAcc,
       energy: [...state.energy, ...crashed],
     } : {
+      // 🆕2026-12-05（レガシーのスペル確認・`WX01-030` のバースト）＝**トラッシュに置くのはクラッシュではない**＝
+      //   「クラッシュされた枚数」（`life_crashed_this_turn`／`〜_by_opp_effect_〜`）を数えない。
+      //   🔴旧＝原文「ライフクロス１枚をトラッシュに置く」の12ノード（実測・原文が「クラッシュ」のものは0）が
+      //   クラッシュとして数えられ、「このターンにライフクロスがクラッシュされていた場合」などが誤って成立した。
       ...state,
       life_cloth: life,
-      life_crashed_this_turn: crashedCountAcc,
-      life_crashed_by_opp_effect_this_turn: oppEffectCrashAcc,
       trash: [...state.trash, ...crashed],
     };
   }
@@ -3769,7 +3771,8 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
   // 対戦相手のライフを削った場合だけ、効果元シグニ（場のスタック頂点にいるときのみ）に加算する
   // （自分のライフを自分で削る効果は「クラッシュした」主体としては数えない）。
   // ⚠アタックによるクラッシュは BattleScreen の攻撃解決側で同じキーへ加算する（経路が別なので両方に要る）。
-  if (a.owner === 'opponent' && crashed.length > 0 && ctx.sourceCardNum
+  const trashedNotCrashed = !a.triggerBurst && !a.crashNoBurst;
+  if (a.owner === 'opponent' && crashed.length > 0 && ctx.sourceCardNum && !trashedNotCrashed
       && fieldSigniStacks(afterCtx.ownerState).some(st => st?.at(-1) === ctx.sourceCardNum)) {
     const prevMap = afterCtx.ownerState.life_crashed_by_signi_this_turn ?? {};
     afterCtx = {
@@ -3784,7 +3787,7 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
     };
   }
   // crashed を lastProcessedCards に残す（後続の conditional LIFE_CRASH「そうした場合」用）
-  return done({ ...addLog(afterCtx, `ライフクロスを${crashed.length}枚クラッシュ`), lastProcessedCards: crashed });
+  return done({ ...addLog(afterCtx, trashedNotCrashed ? `ライフクロス${crashed.length}枚をトラッシュへ` : `ライフクロスを${crashed.length}枚クラッシュ`), lastProcessedCards: crashed });
 }
 
 // INSTALL_DELAYED_TRIGGER（B3）: 「このターン、…したとき、…」の遅延トリガーを効果オーナーに設置する。
@@ -6004,8 +6007,8 @@ function execBlockAction(a: BlockActionAction, ctx: ExecCtx): ExecResult {
     const who = a.target.owner === 'self' ? '自分' : '相手';
     return done(addLog(setOwnerState(a.target.owner, newS, ctx), `${who}のシグニの【出】能力はこのターン発動しない`));
   }
-  // NEXT_TURN  ':NEXT_TURN'
-  const id = a.until === 'NEXT_TURN' ? `${a.actionId}:NEXT_TURN` : a.actionId;
+  // NEXT_TURN  ':NEXT_TURN'（封じられる側の次のターン開始時に有効）／FOLLOWING_TURN ':FOLLOWING_TURN'（次のターン境界で有効＝直後のターン）
+  const id = a.until === 'NEXT_TURN' ? `${a.actionId}:NEXT_TURN` : a.until === 'FOLLOWING_TURN' ? `${a.actionId}:FOLLOWING_TURN` : a.actionId;
   const blocked = [...(state.blocked_actions ?? []), id];
   const newS: PlayerState = { ...state, blocked_actions: blocked };
   // 🆕`bothPlayers`＝「このターン、〈ステップ〉をスキップする」（`WXDi-P09-031-E1`）＝**両者**に積む。
@@ -6025,7 +6028,7 @@ function execBlockAction(a: BlockActionAction, ctx: ExecCtx): ExecResult {
     .replace(/^GUARD_LV(\d+(?:_\d+)*)$/, (_m, lv: string) => `レベル${lv.split('_').join('・')}のシグニでガード封じ`);
   const label = BLOCK_ACTION_LABELS[baseId] ?? baseId;
   const who = a.target.owner === 'self' ? '自分' : '相手';
-  const until = a.until === 'END_OF_TURN' ? '（ターン終了時まで）' : a.until === 'NEXT_TURN' ? '（次の自分ターンまで）' : '';
+  const until = a.until === 'END_OF_TURN' ? '（ターン終了時まで）' : a.until === 'NEXT_TURN' ? '（次の自分ターンまで）' : a.until === 'FOLLOWING_TURN' ? '（次のターンの間）' : '';
   return done(addLog(setOwnerState(a.target.owner, newS, ctx), `${who}：${label}${until}`));
 }
 
@@ -8711,6 +8714,29 @@ function transferSpecificDeckCard(a: TransferToDeckAction, cardNum: string, ctx:
   return done({ ...addLog(setOwnerState(owner, newS, ctx), `${logCardLabel(ctx, cardNum)}をデッキの${posJa}に置く`), lastProcessedCards: [cardNum] });
 }
 
+/**
+ * 🆕2026-12-05（レガシースペル監査・WX11-039／WX19-040）＝「デッキに加えて**シャッフルする**」の記録を出口で1回だけ行う。
+ *   🔴旧＝手札・エナ・トラッシュ・場・ライフの各経路が `insertToDeck` で**黙って混ぜるだけ**で、
+ *   ログ（デッキをシャッフル）も `deck_shuffled_count`（ON_DECK_SHUFFLED の検出）も残らなかった
+ *   （記録していたのは対象を選ぶ経路＝`resumeSelectTarget` の `batchShuffleTransfer` だけ）。
+ *   ⚠経路ごとに足すと漏れるので、**完了した結果でデッキが増え、まだ記録していない側**にだけ `execShuffleDeck` を1回かける
+ *   （二重に記録しない＝既に回数が増えた側は触らない）。「シャッフルしてデッキの一番下に置く」は全体を混ぜないので対象外。
+ */
+function execTransferToDeckRecordingShuffle(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
+  const r = execTransferToDeck(a, ctx);
+  if (!r.done || !a.shuffle || a.position === 'bottom' || a.destination === 'lrig_deck') return r;
+  let cur: ExecCtx = { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs };
+  for (const side of ['self', 'opponent'] as const) {
+    const before = ownerState(side, ctx);
+    const after = ownerState(side, cur);
+    if (after.deck.length <= before.deck.length) continue;
+    if ((after.deck_shuffled_count ?? 0) > (before.deck_shuffled_count ?? 0)) continue;
+    const sh = execShuffleDeck({ type: 'SHUFFLE_DECK', owner: side }, cur);
+    cur = { ...cur, ownerState: sh.ownerState, otherState: sh.otherState, logs: sh.logs };
+  }
+  return { ...r, ownerState: cur.ownerState, otherState: cur.otherState, logs: cur.logs };
+}
+
 function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
   // 🆕§5.3 `O-60` 第45バッチ＝「デッキの一番上**か**一番下に置く」＝実行時に2択で潰す。
   // ⚠**先頭で潰す**（`deckInsertIndex` は解決済みの位置しか受けない＝未解決のまま流すと既定の「一番上」に化ける）。
@@ -9059,8 +9085,10 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
         const s = ownerState(side, cur);
         const removed = removeFromField(num, s);
         const newS = insertToDeck(removed, [num]);
+        // シャッフルの記録は `execTransferToDeckRecordingShuffle`（出口）で1回だけ行う（2026-12-05）＝ここではログの「上へ」を出さないだけ。
+        const shuffles = !!a.shuffle && a.position !== 'bottom';
         cur = addLog(setOwnerState(side, newS, cur),
-          `${cur.cardMap.get(num)?.CardName ?? num}をデッキ${toBottom ? '下' : '上'}へ`);
+          `${cur.cardMap.get(num)?.CardName ?? num}をデッキ${shuffles ? '' : toBottom ? '下' : '上'}へ`);
       }
       return cur;
     }
@@ -9657,8 +9685,7 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
         ...(a.remainder.location === 'trash' ? { trash: [...state.trash, ...restOrdered] } : {}),
         ...(a.remainder.location === 'energy' ? { energy: [...state.energy, ...restOrdered] } : {}),
       };
-      const unmatched = addLog(setOwnerState(a.owner, newS, ctx),
-        `デッキの${fromBottom ? '一番下' : '上'}から${visible.length}枚を公開：${visible.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・')}（該当なし）`);
+      const unmatched = revealPickLog(a, setOwnerState(a.owner, newS, ctx), visible, fromBottom, '（該当なし）');
       const recorded = { ...unmatched, lastProcessedCards: a.recordRevealed ? visible : [] };
       return a.elseAction ? executeAction(a.elseAction, recorded) : done(recorded);
     }
@@ -9670,8 +9697,7 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
   // revealRemainder で指定場所へ移す＝公開カードの消失を防ぐ）。旧実装は deck.slice で公開分を除去し
   // 未pick/非対象カードを復元できず消失させていた（実バグ）。
   // 🆕2026-09-28 バグ報告 4ed74737＝「公開する」のに公開した札がログに出ていなかった。
-  const revealedNames = visible.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・');
-  return needsInteraction(addLog(setOwnerState(a.owner, state, ctx), `デッキの${fromBottom ? '一番下' : '上'}から${visible.length}枚を公開：${revealedNames}`), {
+  return needsInteraction(revealPickLog(a, setOwnerState(a.owner, state, ctx), visible, fromBottom), {
     type: 'SEARCH',
     visibleCards: pickable,
     maxPick,
@@ -9686,6 +9712,8 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
     ...(a.opponentChoosesPileToTrash ? { opponentChoosesPileToTrash: true } : {}),
     ...(a.remainder ? { revealRemainder: { cards: visible, location: a.remainder.location as 'deck' | 'trash' | 'energy', position: a.remainder.position, ...(a.remainder.shuffle ? { shuffle: true } : {}), ...(a.remainder.reorder ? { reorder: true } : {}) } } : {}),
     ...(a.recordRevealed ? { lastProcessedCardsAfter: visible } : {}),
+    ...(a.lookOnly ? { revealLookOnly: true } : {}),
+    ...(a.revealPicked ? { revealPicked: true } : {}),
     // 🆕`O-555`(w)＝公開した札から「まで」無しで選ぶ＝強制（`WX26-P1-094-E1` ほか live 319効果）。
     ...(!a.pickUpTo && maxPick > 0 ? { revealedMustPick: true } : {}),
     // §6.4 O-2: 公開元／残り札の行き先の持ち主と、選ぶ人を pending へ引き継ぐ。
@@ -9693,6 +9721,18 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
     ...(a.owner === 'opponent' ? { deckOwner: 'opponent' as const } : {}),
     ...(a.opponentResponds ? { opponentResponds: true } : {}),
   });
+}
+
+/**
+ * REVEAL_AND_PICK の「N枚をめくった」ログ。
+ * 🆕2026-12-05（SP38-007）＝原文が「**見る**」（`lookOnly`）なら見た本人だけの情報（§5.1 `V-286`）＝
+ *   共有ログには「N枚を見る」だけを書き、札名は `addPrivateLog`（見た本人だけ）へ。「公開する」は従来どおり共有ログに札名を出す。
+ */
+function revealPickLog(a: RevealAndPickAction, c: ExecCtx, visible: string[], fromBottom: boolean, suffix = ''): ExecCtx {
+  const where = `デッキの${fromBottom ? '一番下' : '上'}から${visible.length}枚`;
+  const names = visible.map(n => c.cardMap.get(getCardNum(n))?.CardName ?? n).join('・');
+  if (a.lookOnly) return addPrivateLog(addLog(c, `${where}を見る${suffix}`), `${where}を見た：${names}${suffix}`);
+  return addLog(c, `${where}を公開：${names}${suffix}`);
 }
 
 function lookPickThenAction(then: 'hand' | 'energy' | 'trash' | 'field' | 'beat' | 'deck_top' | 'trap' | 'seed' | 'magic_box' | 'under' | 'acce', owner: Owner, gateZoneOnly?: boolean, acceHostFilter?: import('../types/effects').TargetFilter, acceHostTargetsStored?: boolean): EffectAction {
@@ -11990,7 +12030,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
     case 'CHOOSE':                  return execChoose(action as ChooseAction, ctx);
     case 'CONDITIONAL':             return execConditional(action as ConditionalAction, ctx);
     case 'LOOK_AND_REORDER':        return execLookAndReorder(action as LookAndReorderAction, ctx);
-    case 'TRANSFER_TO_DECK':        return execTransferToDeck(action as TransferToDeckAction, ctx);
+    case 'TRANSFER_TO_DECK':        return execTransferToDeckRecordingShuffle(action as TransferToDeckAction, ctx);
     case 'PLACE_KEY_FROM_LRIG_DECK': return execPlaceKeyFromLrigDeck(action as import('../types/effects').PlaceKeyFromLrigDeckAction, ctx);
     case 'PLACE_LRIGS_UNDER_CENTER': return execPlaceLrigsUnderCenter(action as import('../types/effects').PlaceLrigsUnderCenterAction, ctx);
     case 'COUNTER_SPELL': {
@@ -13507,7 +13547,8 @@ export function resumeSearch(
     if (!satisfiesSelectionConstraint(picked, pending.selectionConstraint, ctx.cardMap)) picked = [];
   }
   // 🔑`revealRemainder` を持つ SEARCH は「公開した札から選ぶ」形＝公開札はログで名前を出してよい（`logCardLabel`）。
-  let cur: ExecCtx = pending.revealRemainder
+  // 🆕2026-12-05＝原文が「見る」（`revealLookOnly`）の札は見た本人だけの情報＝公開扱いにしない（札名を共有ログに出さない）。
+  let cur: ExecCtx = pending.revealRemainder && !pending.revealLookOnly
     ? { ...ctx, publiclyRevealedCards: [...(ctx.publiclyRevealedCards ?? []), ...pending.revealRemainder.cards] }
     : ctx;
   // §6.4 O-2: 公開元デッキ／残り札の行き先の持ち主。既定 'self'＝従来挙動（live の公開系は全件 self）。
@@ -15070,6 +15111,10 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       const s = ownerState(tgtOwner, ctx);
       const mods = [...(s[powerModKey] ?? []), { cardNum, delta, srcType: srcTypeOf(ctx), srcCardNum: ctx.sourceCardNum }];
       const newS: PlayerState = { ...s, [powerModKey]: mods };
+      // 🆕2026-12-05（レガシースペル監査・WX16-033）＝「パワー±0」は手書き効果が**対象を取るだけ**に使う書き方
+      //   （`POWER_MODIFY{delta:0}` ＋ `STORE_LAST_PROCESSED_TARGETS`・live 多数）＝ログに「パワー0」と出ると
+      //   パワーが変わったように読める。盤面は従来どおり（修正 0 の記録は残す）で、ログだけ「対象に選んだ」にする。
+      if (delta === 0) return done(addLog(setOwnerState(tgtOwner, newS, ctx), `${logCardLabel(ctx, cardNum)}を対象に選んだ`));
       return done(addLog(setOwnerState(tgtOwner, newS, ctx), `パワー${delta > 0 ? '+' : ''}${delta}`));
     }
     case 'POWER_MODIFY_BY_TARGET_LEVEL': {
