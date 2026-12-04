@@ -180,7 +180,7 @@ import { findGrowFreeAction, effectiveLrigClass, lrigClassesCompatible, meetsRes
 import { cardNameUseBlocked } from '../src/screens/battle/cardNameUseBlock';
 interface DeployLimitTestOpts { placingState: PlayerState; cardNum: string; onExistingStack: boolean; fieldCountAdjust: number }
 import { canPayUnderAnySigniTrash, canPayUnderSelfTrash, payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, underSelfCostCandidates } from '../src/screens/battle/underAnySigniCost';
-import { reduceBattle, settleLeftPuppets } from '../src/screens/battle/controller/battleController';
+import { reduceBattle, settleLeftPuppets, type BattleAction } from '../src/screens/battle/controller/battleController';
 import type { BattleStateRow, EffectStack, PendingSpell } from '../src/types';
 import { makeBoardDiffCollector } from '../src/screens/battle/controller/boardDiffTriggers';
 import { createHeadlessIo } from '../src/screens/battle/controller/battleIo';
@@ -56741,24 +56741,26 @@ function batch23Protection(effectId: string, choiceId?: string): GrantProtection
 }
 
 function assertBatch23TemporaryAll(effectId: string, story: string, choiceId?: string): void {
-  const matching = batch23ClassSigni(story, 2);
-  eq(matching.length, 2, `${effectId}: ${story} fixture 2体`);
+  const matching = batch23ClassSigni(story, 3);
+  eq(matching.length, 3, `${effectId}: ${story} fixture 3体`);
   const mismatch = batch23OtherSigni(story, matching);
   const protection = batch23Protection(effectId, choiceId);
+  // 🆕2026-12-04＝「すべての＜X＞は「…」を得る」＝**使った時点で場にいる**＜X＞だけ（`target{count:ALL}`＝個体の保護キーワード）。
+  ok(!!protection.target && !protection.subjectFilter, `${effectId}: 場への付与ではなく個体への付与`);
   const applied = run(protection, mkCtx({ signi: [matching[0], matching[1], mismatch] }, {}, effectId.replace(/-E\d.*$/, '')));
-  const protectedNums = collectBanishEffectProtectedSigni(
-    applied.ownerState, applied.otherState, true, new Map(), cardMap, undefined, 'self',
-  );
-  ok(protectedNums.has(matching[0]) && protectedNums.has(matching[1]), `${effectId}: クラス一致2体を両方保護`);
-  ok(!protectedNums.has(mismatch), `${effectId}: クラス不一致は非保護`);
-
+  // 後から3体目の＜X＞を出す（ゾーンを入れ替えて置く）。
+  const later = { ...applied.ownerState, field: { ...applied.ownerState.field, signi: [[matching[0]], [matching[1]], [matching[2]]] as (string[] | null)[] } };
   const banishCtx = mkCtx({}, {});
-  banishCtx.otherState = applied.ownerState;
-  banishCtx.otherBanishProtectedNums = protectedNums;
+  banishCtx.otherState = later;
   const result = run({ type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' } } as EffectAction, banishCtx);
   ok(result.otherState.field.signi.some(stack => stack?.at(-1) === matching[0]), `${effectId}: 一致1体目がBANISHを免れる`);
   ok(result.otherState.field.signi.some(stack => stack?.at(-1) === matching[1]), `${effectId}: 一致2体目がBANISHを免れる`);
-  ok(!result.otherState.field.signi.some(stack => stack?.at(-1) === mismatch), `${effectId}: 不一致はBANISHされる`);
+  ok(!result.otherState.field.signi.some(stack => stack?.at(-1) === matching[2]), `🔴${effectId}: 使った後に出た＜${story}＞は守られない`);
+  // 不一致は守られない（同じ盤面で確かめる）。
+  const banishCtx2 = mkCtx({}, {});
+  banishCtx2.otherState = applied.ownerState;
+  const result2 = run({ type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' } } as EffectAction, banishCtx2);
+  ok(!result2.otherState.field.signi.some(stack => stack?.at(-1) === mismatch), `${effectId}: 不一致はBANISHされる`);
 }
 
 test('段2 第23バッチ E2E: WX08-018-E1 は＜美巧＞2体だけをターン中BANISH耐性にする', () => withSavedCursor(() => {
@@ -56774,7 +56776,8 @@ test('段2 第23バッチ E2E: WX21-Re07-E1 c1 は相手ターンだけ＜天使
   if (!selfTurn.done && selfTurn.pending.type === 'CHOOSE') {
     eq(selfTurn.pending.options.find(option => option.id === 'c1')?.available, false, '自分ターンは耐性選択肢c1が使用不可');
   }
-  const oppTurnCtx = mkCtx({}, {}, 'WX21-Re07'); oppTurnCtx.isOwnerTurn = false;
+  // ⚠場に＜天使＞がいないと②は実行できない＝選べない（`choiceExecutable`）＝1体置く。
+  const oppTurnCtx = mkCtx({ signi: [batch23ClassSigni('天使', 1)[0]] }, {}, 'WX21-Re07'); oppTurnCtx.isOwnerTurn = false;
   const oppTurn = executeAction(effect.action, oppTurnCtx);
   if (!oppTurn.done && oppTurn.pending.type === 'CHOOSE') {
     eq(oppTurn.pending.options.find(option => option.id === 'c1')?.available, true, '相手ターンは耐性選択肢c1が使用可');
@@ -85434,6 +85437,15 @@ test('2体対象（１体だけに使用できない）5効果 live: 相手の�
     ok(!evalUseCondition(eff.condition!, mkState({}), one, cardMap, card, 'ATTACK'), `🔴${id}: 1体では使えない`);
     ok(evalUseCondition(eff.condition!, mkState({}), two, cardMap, card, 'ATTACK'), `${id}: 2体なら使える`);
   }
+  // 【シャドウ】で対象に取れないシグニは数えない（対象選択と同じ判定＝`dropShadowedTargets`）。
+  for (const [card, id] of [['WDK01-006', 'WDK01-006-E1'], ['WXK01-014', 'WXK01-014-E2']] as const) {
+    const effS = (effectsMap.get(card) ?? []).find(e => e.effectId === id)!;
+    const sh = mkState({ signi: [SIGNI_P3000, SIGNI_P12000] });
+    sh.keyword_grants = { [SIGNI_P12000]: ['シャドウ'] };
+    ok(!evalUseCondition(effS.condition!, mkState({}), sh, cardMap, card, 'ATTACK'), `🔴${id}: 2体のうち1体が【シャドウ】なら使えない`);
+    const noSh = mkState({ signi: [SIGNI_P3000, SIGNI_P12000] });
+    ok(evalUseCondition(effS.condition!, mkState({}), noSh, cardMap, card, 'ATTACK'), `${id}: 【シャドウ】が無ければ使える`);
+  }
   // パワー条件つき（WX09-003＝10000以下）は実効パワーで数える。
   const eff = (effectsMap.get('WX09-003') ?? []).find(e => e.effectId === 'WX09-003-E1')!;
   const opp = mkState({ signi: [SIGNI_P3000, SIGNI_P12000] });
@@ -85446,8 +85458,9 @@ test('WX09-Re03-E1 live: ①は直前に処理したカードではなく相手�
   c.otherState.field.lrig = [lrig];
   c.lastProcessedCards = [SIGNI_P3000];   // ③で先にバウンスしたシグニ
   const r = run({ type: 'STUB', id: 'PREVENT_TARGET_LRIG_ATTACK_THIS_TURN' } as EffectAction, c);
-  ok((r.otherState.negated_attacks ?? []).includes(lrig), '🔴センタールリグがアタックできない');
-  ok(!(r.otherState.negated_attacks ?? []).includes(SIGNI_P3000), 'シグニは封じない');
+  ok((r.otherState.keyword_grants?.[lrig] ?? []).includes('アタックできない'), '🔴センタールリグに「アタックできない」（宣言ごと不可）');
+  ok(!(r.otherState.negated_attacks ?? []).length, '「宣言したら無効」ではない');
+  ok(!(r.otherState.keyword_grants?.[SIGNI_P3000] ?? []).length, 'シグニは封じない');
 }));
 
 // ルリグトラッシュから戻る【自】（`ARTS_SELF_RECYCLE_ON_TRIGGER`）＝コストを払う・`triggerFilter` を見る。
@@ -85482,6 +85495,42 @@ test('WX11-020-E1 live: 相手のエナは有色だけ流す（＜緑子＞で�
   g.ownerState.field.lrig = [findCard(x => x.Type === 'ルリグ' && (x.CardClass ?? '').includes('緑子'))];
   g.otherState.energy = [SIGNI_P3000, colorless];
   eq(run(eff.action, g).otherState.energy.length, 0, '＜緑子＞なら無色も流す');
+}));
+
+// 前のステップで変えたパワーは**どの置き場でも**後のステップの「パワーN以上」に入る（ステップ前後の `calcFieldPowers` の差）。
+test('SEQUENCE: 次の相手ターンまでの修整・基本パワーの置き換えも後のステップの対象選びに入る', () => withSavedCursor(() => {
+  const grant = { type: 'GRANT_PROTECTION', from: ['アーツ'], sourceOwner: 'opponent', duration: 'UNTIL_END_OF_TURN',
+    target: { type: 'SIGNI', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ', powerRange: { min: 15000 } } } } as EffectAction;
+  const has = (r: ReturnType<typeof run>, n: string) => (r.ownerState.keyword_grants?.[n] ?? []).some(g => g.startsWith('PROTECTION:'));
+  // ①ターンを越える修整（power_mods_until_opp_turn）。12000＋5000＝17000。
+  const c1 = mkCtx({ signi: [SIGNI_P12000] }, {});
+  const r1 = run({ type: 'SEQUENCE', steps: [
+    { type: 'POWER_MODIFY', target: { type: 'SIGNI', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ' } }, delta: 5000, duration: 'UNTIL_OPP_TURN_END' },
+    grant] } as EffectAction, c1);
+  ok(has(r1, SIGNI_P12000), '🔴次の相手ターン終了時までの＋5000 も数える');
+  // ②基本パワーの置き換え（POWER_SET＝baseSet）。3000 → 15000。
+  const c2 = mkCtx({ signi: [SIGNI_P3000] }, {});
+  const r2 = run({ type: 'SEQUENCE', steps: [
+    { type: 'POWER_SET', target: { type: 'SIGNI', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ' } }, value: 15000 },
+    grant] } as EffectAction, c2);
+  ok(has(r2, SIGNI_P3000), '🔴基本パワーを15000にしたら数える');
+  // 反転＝何も変えなければ数えない。
+  const c3 = mkCtx({ signi: [SIGNI_P3000] }, {});
+  ok(!has(run({ type: 'SEQUENCE', steps: [{ type: 'DRAW', owner: 'self', count: 1 }, grant] } as EffectAction, c3), SIGNI_P3000), '3000 のままなら数えない');
+}));
+
+// 公式FAQ＝《ペイ・チャージング》は手札0枚でも使える（何も起こらない）＝捨てるのは効果（アーツの使用コストは《無》×０だけ）。
+test('WX08-022-E1 live: 手札を捨てるのは効果（手札0枚でも使えて何も起きない／捨てたら2枚エナ）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX08-022')!.find(e => e.effectId === 'WX08-022-E1')!;
+  ok(!eff.cost?.discard, '🔴捨てるのが使用コスト（手札0枚で使えない）');
+  const c0 = mkCtx({}, {}); c0.ownerState.hand = []; const deck0 = c0.ownerState.deck.length;
+  const r0 = run(eff.action, c0);
+  eq(r0.ownerState.energy.length, c0.ownerState.energy.length, '手札0枚＝エナは増えない');
+  eq(r0.ownerState.deck.length, deck0, 'デッキも減らない');
+  const c1 = mkCtx({}, {}); c1.ownerState.hand = [SIGNI_P3000];
+  const r1 = run(eff.action, c1);
+  ok(r1.ownerState.trash.includes(SIGNI_P3000), '手札を1枚捨てる');
+  eq(r1.ownerState.energy.length, c1.ownerState.energy.length + 2, '🔴捨てたらデッキの上から2枚エナ');
 }));
 
 // ═══ §5.3 `O-582`（2026-12-04）＝効果で使ったスペルも相手のスペルカットイン窓を通る ═══
@@ -85522,6 +85571,39 @@ test('§5.3 O-582: reduceBattle は窓が空いた盤面で「使用待ち」を
   const p2 = reduceBattle(busy, { type: 'WRITE_STATES', states: { host_state: queued } });
   ok(!('pending_spell' in p2) || p2.pending_spell === undefined, '窓が埋まっていれば上書きしない');
   ok(!!p2.host_state?.queued_effect_spell, '使用待ちは残る');
+}));
+
+// 窓を開いたときに残っていたスタックは窓に預け、窓が閉じてから戻す（スペルの解決が先・後続の効果は後）。
+test('§5.3 O-582: 効果で使ったスペルの窓の間は外側のスタックを預け、窓が閉じてから戻す（入れ子）', () => withSavedCursor(() => {
+  const spell = findCard(c => c.Type === 'スペル');
+  const host = mkState({}); const guest = mkState({});
+  const entry = (id: string) => ({ id, playerId: 'H', cardNum: SIGNI_P3000, effect: { effectId: id } }) as unknown as StackEntry;
+  const outer: EffectStack = { turnPlayerId: 'H', pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true, queue: [entry('outer-2')] };
+  const queued = { ...host, queued_effect_spell: { card_num: spell, owner: 'self' as const } };
+  const bs = { host_id: 'H', guest_id: 'G', host_state: host, guest_state: guest, pending_spell: null, pending_effect: null, effect_stack: outer } as unknown as BattleStateRow;
+  const opened = reduceBattle(bs, { type: 'WRITE_STATES', states: { host_state: queued } });
+  eq(opened.effect_stack, null, '🔴窓の間に外側のスタックが解決を続ける');
+  eq(opened.pending_spell?.parked_stack?.queue[0]?.id, 'outer-2', '預けたスタック');
+  const bs2 = { ...bs, ...opened } as BattleStateRow;
+  // 応答の完了フラグ（窓の書き換え）で預かりを落とさない。
+  const flagged = reduceBattle(bs2, { type: 'SET_STACK', stack: null });
+  ok(!('pending_spell' in flagged) || !!flagged.pending_spell?.parked_stack, '窓を触らない書き込みで預かりは消えない');
+  // スペルの使用で誘発した能力（新しいスタック）と一緒に窓が閉じる → 新しいほうが先、終わったら預けた分。
+  const trig: EffectStack = { ...outer, queue: [entry('spell-trig')] };
+  const closed = reduceBattle(bs2, { type: 'RESOLVE_EFFECT_STEP', hostState: host, guestState: guest, clearPendingSpell: true, effectStack: trig, pending: null } as BattleAction);
+  eq(closed.pending_spell, null, '窓は閉じる');
+  eq(closed.effect_stack?.queue[0]?.id, 'spell-trig', '窓の間にできたスタックが先');
+  eq(closed.effect_stack?.after?.queue[0]?.id, 'outer-2', '預けたスタックはその後');
+  // 新しいスタックが終わる（空にする書き込み）と預けた分へ戻る。
+  const bs3 = { ...bs2, ...closed } as BattleStateRow;
+  const back = reduceBattle(bs3, { type: 'SET_STACK', stack: null });
+  eq(back.effect_stack?.queue[0]?.id, 'outer-2', '🔴終わったら預けたスタックへ戻る');
+  // 新しいスタックが無ければそのまま戻す。
+  const closed2 = reduceBattle(bs2, { type: 'FINISH_SPELL', casterKey: 'host_state', casterState: host } as BattleAction);
+  eq(closed2.effect_stack?.queue[0]?.id, 'outer-2', '窓が閉じたら預けたスタックを戻す');
+  // 預けるものが無ければ何もしない（従来の形）。
+  const plain = reduceBattle({ ...bs, effect_stack: null } as BattleStateRow, { type: 'WRITE_STATES', states: { host_state: queued } });
+  ok(!plain.pending_spell?.parked_stack && !('effect_stack' in plain && plain.effect_stack), 'スタックが無ければ預けない');
 }));
 
 // 原文「使用する」（`optional:false`）は断れない＝SEARCH が optional でない。「使用してもよい」は断れる。
@@ -86456,7 +86538,7 @@ test('§5.3 索引G 第366: 修正した効果の live の形', () => {
       `🔴O-418 ${id}: 「手札を捨てる。そうした場合」が任意コストのまま（払える盤面で辞退できる）`);
   }
   // 🆕§5.3 `O-518`（2026-09-16 **ユーザー判断＝読みA**）＝【起】の本文が「手札をN枚捨てる。そうした場合」で始まる3効果は**使用コスト**。
-  for (const [id, n] of [['WD02-007-E1', 3], ['WX14-012-E1', 2], ['WX08-022-E1', 1]] as const) {
+  for (const [id, n] of [['WD02-007-E1', 3], ['WX14-012-E1', 2]] as const) {
     eq(g365Get(id).cost?.discard, n, `🔴O-518 ${id}: 「手札を${n}枚捨てる。そうした場合」が使用コストになっていない`);
     ok(!s(id).includes('"HAND_CARD"'), `🔴O-518 ${id}: 手札破棄を解決時にもしている（二重）`);
   }

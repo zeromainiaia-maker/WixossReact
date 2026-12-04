@@ -3172,6 +3172,11 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
               && matchesFilter(ctx.cardMap.get(key), hcifFilter)) matchedNums.push(key);
         }
       }
+      // 🆕2026-12-04＝「対象に取れるシグニ」だけ数える（【シャドウ】で取れないものを外す＝対象選択と同じ判定）。
+      if (cond.onlyTargetable) {
+        const keepOT = new Set(dropShadowedTargets(matchedNums, cond.owner === 'self' ? 'self_field' : cond.owner === 'any' ? 'both_field' : 'opp_field', ctx));
+        for (let i = matchedNums.length - 1; i >= 0; i--) if (!keepOT.has(matchedNums[i])) matchedNums.splice(i, 1);
+      }
       const matched = cond.distinctClasses
         ? new Set(matchedNums.flatMap(n => splitClasses(ctx.cardMap.get(n)?.CardClass)).filter(c => !(cond.excludeClasses ?? []).includes(c))).size
         : cond.distinctColors
@@ -4537,45 +4542,11 @@ export function handCardPickLabel(pick: StubAction['handCardPick']): string {
   return `${story ? `＜${story}＞の` : ''}${f.cardType ?? 'カード'}`;
 }
 
-export function selectOrInteract(
-  candidates: string[],
-  count: number,
-  optional: boolean,
-  scope: TargetScope,
-  thenAction: EffectAction,
-  continuation: EffectAction | undefined,
-  ctx: ExecCtx,
-  opponentResponds = false,
-  extra?: { totalPowerMax?: number; candidatePowers?: Record<string, number>; totalLevelMax?: number; candidateLevels?: Record<string, number>; selectionConstraint?: SelectionConstraint },
-): ExecResult {
-  // 動的な合計制約は pending を作る前に固定値へ解決する。これにより field/trash/hand の
-  // どの選択経路でも UI・CPU・resume が同じ SelectionConstraint を検証する。
-  const rawConstraint = extra?.selectionConstraint;
-  let resolvedExtra = extra;
-  // 🆕`levelMultisetFromLastProcessed`＝「この方法で捨てたシグニ1枚につき**そのシグニと同じレベルの**〜」。
-  //   pending を作る前に**具体的なレベルの並び**へ焼き込む（UI・CPU・resume が同じ制約を検証できる）。
-  if (rawConstraint?.levelMultisetFromLastProcessed) {
-    const { levelMultisetFromLastProcessed: _lm, ...staticLM } = rawConstraint;
-    const levels = (ctx.lastProcessedCards ?? [])
-      .map(cn => parseInt(ctx.cardMap.get(getCardNum(cn))?.Level ?? '', 10))
-      .filter(n => Number.isFinite(n));
-    resolvedExtra = { ...extra, selectionConstraint: { ...staticLM, levelMultiset: levels } };
-  }
-  const rawConstraint2 = resolvedExtra?.selectionConstraint;
-  if (rawConstraint2?.totalLevelExactRef !== undefined || rawConstraint2?.totalLevelMaxRef !== undefined
-      || rawConstraint2?.totalPowerMaxRef !== undefined || rawConstraint2?.totalPowerExactRef !== undefined) {
-    const { totalLevelExactRef, totalLevelMaxRef, totalPowerMaxRef, totalPowerExactRef, ...staticConstraint } = rawConstraint2;
-    const selectionConstraint: SelectionConstraint = {
-      ...staticConstraint,
-      ...(totalLevelExactRef !== undefined ? { totalLevelExact: resolveCountRef(totalLevelExactRef, ctx) } : {}),
-      ...(totalLevelMaxRef !== undefined ? { totalLevelMax: resolveCountRef(totalLevelMaxRef, ctx) } : {}),
-      // 🆕§5.3 `O-212`＝「パワーの合計が**このシグニのパワー**以下になるように」。
-      ...(totalPowerMaxRef !== undefined ? { totalPowerMax: resolveCountRef(totalPowerMaxRef, ctx) } : {}),
-      // 🆕2026-11-27（`O-548`・`WX26-P2-062`）＝「パワーの合計がこのシグニのパワーと同じ値になるように」。
-      ...(totalPowerExactRef !== undefined ? { totalPowerExact: resolveCountRef(totalPowerExactRef, ctx) } : {}),
-    };
-    resolvedExtra = { ...resolvedExtra, selectionConstraint };
-  }
+/**
+ * 【シャドウ】で効果元から対象に取れないシグニを候補から外す（`selectOrInteract` から切り出し・2026-12-04）。
+ * 🆕使用条件「対象にできるシグニが N 体以上」（`HAS_CARD_IN_FIELD.onlyTargetable`）も同じ判定を使う。
+ */
+export function dropShadowedTargets(candidates: string[], scope: TargetScope, ctx: ExecCtx): string[] {
   // シャドウ：相手フィールドを対象とする効果からシャドウ持ちシグニを除外
   // both_field（owner:'any'）でも相手側の候補にはシャドウを適用する（自分側候補は対象外）
   let filteredCands = candidates;
@@ -4624,6 +4595,50 @@ export function selectOrInteract(
       return true;
     });
   }
+  return filteredCands;
+}
+
+export function selectOrInteract(
+  candidates: string[],
+  count: number,
+  optional: boolean,
+  scope: TargetScope,
+  thenAction: EffectAction,
+  continuation: EffectAction | undefined,
+  ctx: ExecCtx,
+  opponentResponds = false,
+  extra?: { totalPowerMax?: number; candidatePowers?: Record<string, number>; totalLevelMax?: number; candidateLevels?: Record<string, number>; selectionConstraint?: SelectionConstraint },
+): ExecResult {
+  // 動的な合計制約は pending を作る前に固定値へ解決する。これにより field/trash/hand の
+  // どの選択経路でも UI・CPU・resume が同じ SelectionConstraint を検証する。
+  const rawConstraint = extra?.selectionConstraint;
+  let resolvedExtra = extra;
+  // 🆕`levelMultisetFromLastProcessed`＝「この方法で捨てたシグニ1枚につき**そのシグニと同じレベルの**〜」。
+  //   pending を作る前に**具体的なレベルの並び**へ焼き込む（UI・CPU・resume が同じ制約を検証できる）。
+  if (rawConstraint?.levelMultisetFromLastProcessed) {
+    const { levelMultisetFromLastProcessed: _lm, ...staticLM } = rawConstraint;
+    const levels = (ctx.lastProcessedCards ?? [])
+      .map(cn => parseInt(ctx.cardMap.get(getCardNum(cn))?.Level ?? '', 10))
+      .filter(n => Number.isFinite(n));
+    resolvedExtra = { ...extra, selectionConstraint: { ...staticLM, levelMultiset: levels } };
+  }
+  const rawConstraint2 = resolvedExtra?.selectionConstraint;
+  if (rawConstraint2?.totalLevelExactRef !== undefined || rawConstraint2?.totalLevelMaxRef !== undefined
+      || rawConstraint2?.totalPowerMaxRef !== undefined || rawConstraint2?.totalPowerExactRef !== undefined) {
+    const { totalLevelExactRef, totalLevelMaxRef, totalPowerMaxRef, totalPowerExactRef, ...staticConstraint } = rawConstraint2;
+    const selectionConstraint: SelectionConstraint = {
+      ...staticConstraint,
+      ...(totalLevelExactRef !== undefined ? { totalLevelExact: resolveCountRef(totalLevelExactRef, ctx) } : {}),
+      ...(totalLevelMaxRef !== undefined ? { totalLevelMax: resolveCountRef(totalLevelMaxRef, ctx) } : {}),
+      // 🆕§5.3 `O-212`＝「パワーの合計が**このシグニのパワー**以下になるように」。
+      ...(totalPowerMaxRef !== undefined ? { totalPowerMax: resolveCountRef(totalPowerMaxRef, ctx) } : {}),
+      // 🆕2026-11-27（`O-548`・`WX26-P2-062`）＝「パワーの合計がこのシグニのパワーと同じ値になるように」。
+      ...(totalPowerExactRef !== undefined ? { totalPowerExact: resolveCountRef(totalPowerExactRef, ctx) } : {}),
+    };
+    resolvedExtra = { ...resolvedExtra, selectionConstraint };
+  }
+  // シャドウ：相手フィールドを対象とする効果からシャドウ持ちシグニを除外（本体は `dropShadowedTargets`）
+  const filteredCands = dropShadowedTargets(candidates, scope, ctx);
   // 候補0件＝このステップは何も処理しなかった。lastProcessedCards を空に倒して「空振り」を記録する
   // （従来は done(ctx) で**直前ステップの残留値をそのまま持ち越して**いたため、後続の
   //  CONDITIONAL{IS_MY_TURN}＝「そうした場合」ゲートがすり抜けて過剰発火していた＝タスク12(xxix)③）。

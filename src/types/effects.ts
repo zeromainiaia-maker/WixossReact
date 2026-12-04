@@ -287,7 +287,7 @@ export type ActiveCondition =
   // 🆕`negate`（2026-09-05・§5.3 `O-238`）＝`Condition` 側にだけ在って**この `ActiveCondition` 側に無かった**。
   //   「あなたの場に他にシグニがないかぎり」（`WXDi-P01-040-E1`）の受け皿。両評価器（`checkActiveCondition` /
   //   `evalConditionForContinuous` / `execUtils.evalCondition`）に実装済み。
-  | { type: 'HAS_CARD_IN_FIELD'; owner: Owner; filter: TargetFilter; excludeSelf?: boolean; minCount?: number; distinctNames?: boolean; distinctColors?: boolean; distinctLevels?: boolean; distinctClasses?: boolean; excludeClasses?: string[]; distinctPhraseJa?: 'kinds'; negate?: boolean; includeLrigs?: boolean }
+  | { type: 'HAS_CARD_IN_FIELD'; owner: Owner; filter: TargetFilter; excludeSelf?: boolean; minCount?: number; distinctNames?: boolean; distinctColors?: boolean; distinctLevels?: boolean; distinctClasses?: boolean; excludeClasses?: string[]; distinctPhraseJa?: 'kinds'; negate?: boolean; includeLrigs?: boolean; /** 🆕2026-12-04＝効果元が**対象に取れる**シグニだけ数える（【シャドウ】を除く・`dropShadowedTargets`）。「（１体のシグニだけに使用することはできない）」の使用条件 */ onlyTargetable?: boolean }
   | { type: 'HAS_TRAP_IN_FIELD'; owner: Owner; negate?: boolean; minCount?: number } // シグニゾーンに裏向きの【トラップ】がある／ない。🆕minCount（2026-08-31・Condition 側と対で更新）
   | { type: 'HAS_KEY_IN_FIELD'; owner: Owner; operator?: CompareOp; value?: number }
   | { type: 'FIELD_LEVEL_SUM'; owner: Owner; target: 'signi' | 'lrig'; operator?: CompareOp; value?: number; compareTo?: 'opponent'; parity?: 'odd' | 'even'; metric?: 'level' | 'power'; lrigRole?: 'all' | 'center' | 'assist'; filter?: TargetFilter /* 🆕O-308④ 合計に数えるシグニを絞る（target:'signi' 専用） */ }
@@ -565,7 +565,7 @@ export type Condition =
   //   （`WX25-CP1-020-E2` 3/7枚・`WXDi-P16-012-E3` 5枚）。本文の直前ステップを見る `LAST_PROCESSED_COUNT_GTE`
   //   とは参照先が違う（あちらは効果の実行結果・こちらはコスト支払い＝`last_cost_trashed_cards`）。
   | { type: 'COST_TRASHED_MATCHES'; filter: TargetFilter; verbJa?: 'discard' | 'trash'; minCount?: number; distinctColors?: boolean }
-  | { type: 'HAS_CARD_IN_FIELD'; owner: Owner; filter: TargetFilter; excludeSelf?: boolean; minCount?: number; distinctNames?: boolean; distinctColors?: boolean; distinctLevels?: boolean; distinctClasses?: boolean; excludeClasses?: string[]; distinctPhraseJa?: 'kinds'; negate?: boolean; includeLrigs?: boolean } // distinctColors=true は一致シグニが持つ色の種類数を minCount と比較。negate=true は「場に〈X〉が**ない**場合」（この条件系には NOT ラッパが無いのでここで否定を表す。§6.4 O-11）
+  | { type: 'HAS_CARD_IN_FIELD'; owner: Owner; filter: TargetFilter; excludeSelf?: boolean; minCount?: number; distinctNames?: boolean; distinctColors?: boolean; distinctLevels?: boolean; distinctClasses?: boolean; excludeClasses?: string[]; distinctPhraseJa?: 'kinds'; negate?: boolean; includeLrigs?: boolean; /** 🆕2026-12-04＝効果元が**対象に取れる**シグニだけ数える（【シャドウ】を除く・`dropShadowedTargets`）。「（１体のシグニだけに使用することはできない）」の使用条件 */ onlyTargetable?: boolean } // distinctColors=true は一致シグニが持つ色の種類数を minCount と比較。negate=true は「場に〈X〉が**ない**場合」（この条件系には NOT ラッパが無いのでここで否定を表す。§6.4 O-11）
   | { type: 'HAS_TRAP_IN_FIELD'; owner: Owner; negate?: boolean; minCount?: number } // field.signi_traps の存在条件。negate=true は「場に【トラップ】がない場合」。🆕minCount＝「【トラップ】がN枚以上ある場合」（省略=1・2026-08-31 `WX20-040-E2`）
   | { type: 'HAS_KEY_IN_FIELD'; owner: Owner }                 // キーゾーン（key_piece / key_piece_extra）にキーが1枚以上ある
   | { type: 'FIELD_LEVEL_SUM'; owner: Owner; target: 'signi' | 'lrig'; operator?: CompareOp; value?: number; compareTo?: 'opponent'; parity?: 'odd' | 'even'; metric?: 'level' | 'power'; lrigRole?: 'all' | 'center' | 'assist'; filter?: TargetFilter /* 🆕O-308④ 合計に数えるシグニを絞る（target:'signi' 専用） */ }

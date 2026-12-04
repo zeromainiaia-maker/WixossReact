@@ -1222,6 +1222,11 @@ function condJa(c?: any): string {
         return inner.endsWith('いる') ? `${inner.slice(0, -2)}いない`
           : inner.endsWith('ある') ? `${inner.slice(0, -2)}ない` : `${inner}ではない`;
       }
+      // 🆕`onlyTargetable`（2026-12-04）＝「対象にできる」シグニだけ数える。
+      if (c.onlyTargetable) {
+        const innerOT = condJa({ ...c, onlyTargetable: undefined });
+        return innerOT.replace(/場に/, '場に対象にできる');
+      }
       // 🆕`includeLrigs`＝ルリグ枠とシグニ枠の**合算**（2026-09-11・§5.3 `O-319`）。
       //   ⚠既定の枝は filter に cardType が無いと「シグニ」を補って出すので、**合算だと嘘になる**＝先に畳む。
       if (c.includeLrigs) {

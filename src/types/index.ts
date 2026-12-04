@@ -2161,6 +2161,12 @@ export interface GameLog {
 export interface PendingSpell {
   caster_id: string;   // スペルを発動したプレイヤーのID
   card_num: string;    // 発動中のスペルカード番号
+  /**
+   * 🆕§5.3 `O-582`（2026-12-04）＝**効果で使ったスペルの窓を開いたときに残っていたスタック**（預かり）。
+   *   🔴旧＝窓が開いている間も外側のスタックが解決を続けた（スペルの解決より先に後続の効果が解決した）。
+   *   窓が閉じる書き込みで `effect_stack` へ戻す（`reduceBattle`）。
+   */
+  parked_stack?: EffectStack | null;
   from_lrig_deck?: boolean; // ルリグデッキからの発動（フェゾーネマジック等スペル/クラフト）
   // 使用コストとして実際に支払われたエナ1枚ごとの色配列（WX04-063 等の「支払ったエナの色」参照用）。
   // マルチエナは全5色、無色エナは空配列。
@@ -2497,6 +2503,12 @@ export interface EffectStack {
   orderTurnDone: boolean;      // ターンプレイヤーが順序を確定した
   orderOppDone:  boolean;      // 相手が順序を確定した
   queue: StackEntry[];          // 解決待ちキュー（確定後）
+  /**
+   * 🆕§5.3 `O-582`（2026-12-04）＝**このスタックが終わったら戻すスタック**（入れ子）。
+   *   効果で使ったスペルのカットイン窓の間に新しくできたスタック（カットインのレゾナの【出】・スペルの使用で誘発した能力）が
+   *   終わってから、窓を開く前に残っていたスタックを解決する。`reduceBattle` がスタックの空く書き込みで戻す。
+   */
+  after?: EffectStack | null;
 }
 
 export interface BattleStateRow {

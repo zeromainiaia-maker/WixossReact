@@ -4643,12 +4643,16 @@ export function execStubPart2(
   // PREVENT_TARGET_LRIG_ATTACK_THIS_TURN: このターン対象ルリグのアタックを防ぐ
   if (stub.id === 'PREVENT_TARGET_LRIG_ATTACK_THIS_TURN') {
     // 🆕2026-12-04＝対象は**相手のセンタールリグ**（live は `WX09-Re03` の1効果だけ）。
-    //   🔴旧＝`lastProcessedCards[0]` を先に見ており、モード選択で③（バウンス）が先に解決すると
+    //   🔴旧①＝`lastProcessedCards[0]` を先に見ており、モード選択で③（バウンス）が先に解決すると
     //   直前に処理したシグニを封じてルリグはアタックできた。
+    //   🔴旧②＝`negated_attacks`（アタックを**宣言したら無効**）に置いていた＝原文「このターン、プレイヤーはそれで
+    //   **アタックできない**」と違い、アタックの宣言はできた。⇒ `WX11-021` ①と同じ「アタックできない」の付与へ
+    //   （`keyword_grants`＝ターン終了で消える。`lrigAttackGate`／`performLrigAttack` が読む）。
     const tgtPTLAT = ctx.otherState.field.lrig.at(-1);
     if (!tgtPTLAT) return done(addLog(ctx, 'ルリグアタック防止: 対象なし'));
-    const newNegatedPTLAT = [...new Set([...(ctx.otherState.negated_attacks ?? []), tgtPTLAT])];
-    return done(addLog({ ...ctx, otherState: { ...ctx.otherState, negated_attacks: newNegatedPTLAT } },
+    const kgPTLAT = { ...(ctx.otherState.keyword_grants ?? {}) };
+    kgPTLAT[tgtPTLAT] = [...new Set([...(kgPTLAT[tgtPTLAT] ?? []), 'アタックできない'])];
+    return done(addLog({ ...ctx, otherState: { ...ctx.otherState, keyword_grants: kgPTLAT } },
       `${ctx.cardMap.get(tgtPTLAT)?.CardName ?? tgtPTLAT}はこのターンアタックできない`));
   }
   // INTERNAL_GRANT_NO_ATTACK_LRIG: CHOOSE_SAME_OPTION_TWICEから呼ばれる内部ハンドラ

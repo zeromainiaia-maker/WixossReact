@@ -8910,21 +8910,21 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   ⚠第366バッチ（`O-418`）で一度「解決時の効果」に変えたが、この判断で戻した。
   // 🆕2026-12-04（WX09 確認）＝原文「〈2体〉を対象とし、…（１体のシグニだけに使用することはできない）」＝
   //   **相手の場に対象にできるシグニが2体以上いるときだけ使える**。🔴旧＝条件が無く、1体しかいない盤面でも使えて1体だけに効いた。
-  //   使用条件＝`HAS_CARD_IN_FIELD{opponent, 対象と同じ filter, minCount:2}`（実効パワーで判定）。live はこの5効果だけ。
+  //   使用条件＝`HAS_CARD_IN_FIELD{opponent, 対象と同じ filter, minCount:2, onlyTargetable}`（実効パワーで判定・【シャドウ】で対象に取れないものは数えない）。live はこの5効果だけ。
   'WDK01-006': [
-    {"effectId":"WDK01-006-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"赤","count":3},{"color":"無","count":3}]},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"},"upToCount":false}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2}},
+    {"effectId":"WDK01-006-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"赤","count":3},{"color":"無","count":3}]},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"},"upToCount":false}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2,"onlyTargetable":true}},
   ],
   'WDK07-Y06': [
-    {"effectId":"WDK07-Y06-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"白","count":3},{"color":"無","count":3}]},"action":{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":2,"upToCount":false,"filter":{"cardType":"シグニ"}},"optional":false},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2}},
+    {"effectId":"WDK07-Y06-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"白","count":3},{"color":"無","count":3}]},"action":{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":2,"upToCount":false,"filter":{"cardType":"シグニ"}},"optional":false},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2,"onlyTargetable":true}},
   ],
   'WDK10-006': [
-    {"effectId":"WDK10-006-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"黒","count":3},{"color":"無","count":3}]},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"}},"delta":-15000},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2}},
+    {"effectId":"WDK10-006-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"黒","count":3},{"color":"無","count":3}]},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"}},"delta":-15000},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2,"onlyTargetable":true}},
   ],
   'WX09-003': [
-    {"effectId":"WX09-003-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"赤","count":3}]},"altCostOppTurn":[{"color":"赤","count":4}],"action":{"type":"SEQUENCE","steps":[{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ","powerRange":{"max":10000}},"upToCount":false}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ","powerRange":{"max":10000}},"minCount":2}},
+    {"effectId":"WX09-003-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"赤","count":3}]},"altCostOppTurn":[{"color":"赤","count":4}],"action":{"type":"SEQUENCE","steps":[{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ","powerRange":{"max":10000}},"upToCount":false}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ","powerRange":{"max":10000}},"minCount":2,"onlyTargetable":true}},
   ],
   'WXK01-014': [
-    {"effectId":"WXK01-014-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"trash_key":true},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"},"upToCount":false}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2}},
+    {"effectId":"WXK01-014-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"trash_key":true},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"},"upToCount":false}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2,"onlyTargetable":true}},
   ],
 
   // 🆕2026-12-04（WX10 確認）＝ルリグトラッシュから戻る【自】は「《X》を支払ってもよい」＝**払う**（`costColors`）。
@@ -8935,13 +8935,29 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   'WX10-027': [
     {"effectId":"WX10-027-E2","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"STUB","id":"ARTS_SELF_RECYCLE_ON_TRIGGER","costColors":["無"]},"duration":"INSTANT","triggerScope":"any_ally","triggerFilter":{"cardType":"レゾナ"},"parseStatus":"MANUAL"},
   ],
+  // 🆕2026-12-04＝「ターン終了時まで、あなたのすべての＜X＞のシグニは「…」を得る」＝**使った時点で場にいる**＜X＞だけが得る
+  //   （`target{count:ALL}`＝その場で1体ずつ付ける）。🔴旧＝`subjectFilter`（場への付与）で、後から出た＜X＞にも付いていた。
+  //   ⚠`WX05-014`（「処理後に場に出たシグニにもこの効果は影響を与える」と明記）は場への付与のままが正しい。
+  'WX08-018': [
+    {"effectId":"WX08-018-E1","effectType":"ACTIVATED","timing":["ATTACK","SPELL_CUTIN"],"cost":{"energy":[{"color":"緑","count":1}]},"condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","crossState":true}},"action":{"type":"GRANT_PROTECTION","from":["BANISH"],"sourceOwner":"any","duration":"UNTIL_END_OF_TURN","target":{"type":"SIGNI","owner":"self","count":"ALL","filter":{"cardType":"シグニ","story":"美巧"}}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  'WX21-Re07': [
+    {"effectId":"WX21-Re07-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"白","count":0}]},"action":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"c0","label":"選択肢1","action":{"type":"SEARCH","from":{"location":"deck","owner":"self"},"filter":{"cardType":"シグニ","story":"天使"},"maxCount":10,"then":{"type":"TRASH","target":{"type":"DECK_CARD","owner":"self","count":1}},"afterSearch":{"type":"SHUFFLE_DECK","owner":"self"},"selectionConstraint":{"distinct":"name"}}},{"choiceId":"c1","label":"選択肢2","action":{"type":"GRANT_PROTECTION","from":["BANISH"],"sourceOwner":"any","duration":"UNTIL_END_OF_TURN","target":{"type":"SIGNI","owner":"self","count":"ALL","filter":{"cardType":"シグニ","story":"天使"}}},"condition":{"type":"TURN_OWNER","owner":"opponent"}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  // 🆕2026-12-04＝**アーツなので捨てるのは効果**（印刷コストは《無》×０だけ）。公式FAQ（WX08-022）＝
+  //   「手札が0枚の状態で使用した場合、エナチャージを行う事は出来ますか？」→「いいえ、手札１枚を捨てる事が出来ない場合、何も起こりません。」
+  //   ＝**手札0枚でも使える**（何も起きない）。🔴旧＝`cost.discard`（`O-518` の【起】の読みAを当てていた）で手札0枚では使えなかった。
+  //   ⚠`O-518` の判断（【起】の `WD02-007-E1`／`WX14-012-E1`）は変えない。
   'WX08-022': [
     {
       effectId: 'WX08-022-E1',
       effectType: 'ACTIVATED',
       timing: ['MAIN'],
-      cost: { discard: 1 },
-      action: { type: 'ENERGY_CHARGE_FROM_DECK', owner: 'self', count: 2 },
+      action: { type: 'SEQUENCE', steps: [
+        { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1 } },
+        { type: 'CONDITIONAL', condition: { type: 'LAST_PROCESSED_COUNT_GTE', value: 1, verbJa: '捨てた' },
+          then: { type: 'ENERGY_CHARGE_FROM_DECK', owner: 'self', count: 2 } },
+      ] } as import('../types/effects').EffectAction,
       duration: 'INSTANT',
       mandatory: false,
       parseStatus: 'MANUAL',

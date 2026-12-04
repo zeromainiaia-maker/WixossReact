@@ -23425,6 +23425,45 @@ scenarios.v313EffectSpellPass = {
   async drive(page, H) { return driveO582(page, H, false); },
 };
 
+// ── §5.3 `O-582`（2026-12-04・`V-315`）＝窓の間は外側のスタックを預け、窓が閉じてから戻す ──────────
+// 🔴**実機が要る理由**＝預かり（`pending_spell.parked_stack`）は `reduceBattle` が戻す＝画面のスタック自動解決・カットインの見送り
+//   （`cutinPass`）・CPU の駆動が、窓の間に預けた効果を解決しない／窓が閉じたら解決するか。
+// 盤面＝CPU が効果でこちらのスペル（WD01-018＝引く）を使った窓。預けたスタック＝CPU の WD01-018 のライフバースト（エナチャージ1枚）。
+// 🔑観測点＝窓の間は CPU のエナが増えない（預けた効果が先に解決しない）→見送るとスペルが解決（手札+1）→その後エナ+1。
+scenarios.v315EffectSpellParkedStack = {
+  title: 'O-582 効果で使ったスペルの窓の間は外側の効果を解決しない＝見送ってから解決する',
+  spec: (() => {
+    const base = mkO582Spec();
+    const parked = {
+      turnPlayerId: null, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true,
+      queue: [{ id: 'v315-parked', playerId: CPU_PLAYER_ID, cardNum: 'WD01-018#901', effectId: 'WD01-018-BURST',
+        label: 'WD01-018（V-315 預け）', effect: { ...structuredClone(o190LiveEffect('WD01-018', 'WD01-018-BURST')), effectType: 'AUTO' } }],
+    };
+    return { ...base, top: { ...base.top, pendingSpell: { ...base.top.pendingSpell, parked_stack: parked } } };
+  })(),
+  async drive(page, H) {
+    const st0 = await H.queryState();
+    if (!st0?.pendingSpell) return { pass: false, detail: '前提崩れ＝カットイン窓が開いていない' };
+    const e0 = st0.guest.energy, h0 = st0.guest.hand;
+    await page.waitForTimeout(3000);
+    const st1 = await H.queryState();
+    H.log(`窓の間 CPU エナ ${e0}→${st1?.guest?.energy} 手札 ${h0}→${st1?.guest?.hand} stack=${st1?.stackLen}`);
+    if ((st1?.guest?.energy ?? 0) !== e0) return { pass: false, detail: '🔴窓の間に預けた効果が解決した' };
+    let passed = false;
+    for (let s = 0; s < 20; s++) {
+      if (!passed) passed = !!(await H.clickTextOrBtn(['パス（カットインしない）']));
+      await page.waitForTimeout(800);
+      const st = await H.queryState();
+      H.log(`  v315[${s}] pass=${passed} pSpell=${st?.pendingSpell ?? '-'} CPU エナ=${st?.guest?.energy} 手札=${st?.guest?.hand} stack=${st?.stackLen} logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+      if (passed && !st?.pendingSpell && (st?.guest?.hand ?? 0) > h0 && (st?.guest?.energy ?? 0) > e0) {
+        return { pass: true, detail: `窓の間はエナ不変→見送ってスペルが解決（手札 ${h0}→${st.guest.hand}）→預けた効果が解決（エナ ${e0}→${st.guest.energy}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（pSpell=${fin?.pendingSpell ?? '-'} CPU エナ=${fin?.guest?.energy} 手札=${fin?.guest?.hand} stack=${fin?.stackLen}）` };
+  },
+};
+
 // ── §5.3 `O-383`（2026-09-15 第363・`V-231`）＝「このターン、〜によってダメージを受けない」 ──────────
 // 🔴**実機が要る理由**＝`hasActivePreventDamageWindow`（`src/screens/battle/battleUtils.ts`）に
 //   上限フィルタ（`sourcePowerLte` / `sourceLevelLte`）を足し、`BattleScreen` の消費地点で

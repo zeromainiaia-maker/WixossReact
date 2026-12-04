@@ -219,14 +219,44 @@ export type BattleAction =
  * ⚠**対話待ち（`pending_effect`）がある間は残す**＝解決中の効果はキューから外れているので、そこで消すと後続の扱いが変わる。
  */
 function settleDeadStack(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  // 🆕§5.3 `O-582`＝入れ子のスタック（`after`）＝**明示的に空にした書き込み**でも、戻すスタックがあれば戻す。
+  if ('effect_stack' in patch && patch.effect_stack === null && bs.effect_stack?.after) {
+    return settleDeadStack(bs, { ...patch, effect_stack: bs.effect_stack.after });
+  }
   const st = 'effect_stack' in patch ? patch.effect_stack : bs.effect_stack;
   if (!st) return patch;
   const pending = 'pending_effect' in patch ? patch.pending_effect : bs.pending_effect;
   const none = (xs: unknown) => Array.isArray(xs) && xs.length === 0;
   const empty = none(st.pendingTurn) && none(st.pendingOpp) && none(st.queue);
   const done = st.orderTurnDone === true && st.orderOppDone === true && none(st.queue);
-  if (empty || (done && !pending)) return { ...patch, effect_stack: null };
+  if (empty || (done && !pending)) {
+    // 🆕§5.3 `O-582`＝終わったスタックに戻すスタック（`after`）があればそれへ（それも終わっていれば更に先へ）。
+    if (st.after) return settleDeadStack({ ...bs, effect_stack: null }, { ...patch, effect_stack: st.after });
+    return { ...patch, effect_stack: null };
+  }
   return patch;
+}
+
+/** 🆕§5.3 `O-582`＝`stack` の最も奥の `after` に `tail` をつなぐ。 */
+function appendAfterStack(stack: EffectStack, tail: EffectStack): EffectStack {
+  return { ...stack, after: stack.after ? appendAfterStack(stack.after, tail) : tail };
+}
+
+/**
+ * 🆕§5.3 `O-582`（2026-12-04）＝**効果で使ったスペルの窓が閉じたら、預けたスタックを戻す**。
+ * 窓の間にできたスタック（カットインのレゾナの【出】・スペルの使用で誘発した能力）があれば、それが終わってから戻す（`after`）。
+ */
+function settleParkedStack(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  const parked = bs.pending_spell?.parked_stack;
+  if (!parked) return patch;
+  const pendingAfter = 'pending_spell' in patch ? patch.pending_spell : bs.pending_spell;
+  if (pendingAfter) {
+    // 窓を書き換える書き込み（応答の完了フラグ等）で預かりを落とさない。
+    return pendingAfter.parked_stack ? patch
+      : { ...patch, pending_spell: { ...pendingAfter, parked_stack: parked } };
+  }
+  const cur = 'effect_stack' in patch ? patch.effect_stack : bs.effect_stack;
+  return { ...patch, effect_stack: cur ? appendAfterStack(cur, parked) : parked };
 }
 
 /**
@@ -279,7 +309,7 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
-  return annotateLingeringNotes(bs, settleQueuedEffectSpell(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action))))),
+  return annotateLingeringNotes(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
 }
 
@@ -297,12 +327,16 @@ function settleQueuedEffectSpell(bs: BattleStateRow, patch: Partial<BattleStateR
     const q = st?.queued_effect_spell;
     if (!st || !q) continue;
     const casterId = key === 'host_state' ? bs.host_id : bs.guest_id;
+    // 🆕§5.3 `O-582`＝残っているスタックは窓に預ける＝スペル（とカットイン）の解決が終わってから続きを解決する。
+    const stackNow = 'effect_stack' in patch ? patch.effect_stack : bs.effect_stack;
     return {
       ...patch,
+      ...(stackNow ? { effect_stack: null } : {}),
       [key]: openSpellCheckZone({ ...st, queued_effect_spell: null }, q.card_num),
       pending_spell: {
         caster_id: casterId, card_num: q.card_num,
         effect_use: { owner: q.owner === 'opponent' ? 'other' : 'caster', ...(q.exile ? { exile: true } : {}) },
+        ...(stackNow ? { parked_stack: stackNow } : {}),
       },
     };
   }

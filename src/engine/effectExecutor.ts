@@ -26,7 +26,7 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain } from './coinGain';
-import { activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishPreventLoseAbility, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { calcFieldPowers, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishPreventLoseAbility, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -6788,27 +6788,34 @@ const DID_IT_GATED_STUB_IDS = new Set<string>([
 ]);
 
 /**
- * 🆕2026-12-04（`WX08-017`《日進月歩》）＝SEQUENCE の前のステップが乗せたパワー修整を、後のステップの
+ * 🆕2026-12-04（`WX08-017`《日進月歩》）＝SEQUENCE の前のステップが変えたパワーを、後のステップの
  * 「パワーN以上の」対象選び（`fieldCandidates` は `ctx.effectivePowers` を読む）へ反映する。
  * 🔴旧＝`effectivePowers` は効果の解決を始めた時点の写しのまま＝「パワーを＋5000する。その後、パワー30000以上の
  *   シグニは〜を得る」で、＋5000 で 30000 に届いたシグニが対象にならなかった。
- * ⚠`temp_power_mods` に**このステップで足された分**だけを足す（それ以前の分は `effectivePowers` が既に含む）。
- * ⚠基本パワーを置き換える修整（`baseSet`）・ターンを越える修整は数えない（近似）。
+ * 🔑**ステップの前後で `calcFieldPowers` を計算し、その差を写しへ足す**＝一時修整・ターンを越える修整・
+ *   基本パワーの置き換え（`baseSet`）・2倍化・保護・上限・場への付与がすべて同じ計算を通る。
+ *   差だけを足すので、写しに入っている画面側の補正（アタックフェイズの減算など）はそのまま残る。
+ * ⚠パワーの置き場が1つも変わっていないステップは計算しない（参照の比較）。
  */
+const POWER_STORE_KEYS = ['temp_power_mods', 'power_mods_until_opp_turn', 'power_mods_until_next_own_turn', 'field_power_mods',
+  'double_power_minus_targets_this_turn', 'power_minus_multipliers_this_turn', 'field_grants_active', 'field_grants_next_opp_turn'] as const;
 function withNewTempPowerMods(before: ExecCtx, after: ExecCtx): ExecCtx {
-  const added = (b: PlayerState, a: PlayerState) => {
-    const bl = b.temp_power_mods?.length ?? 0;
-    const al = a.temp_power_mods?.length ?? 0;
-    return al > bl ? (a.temp_power_mods ?? []).slice(bl).filter(m => !m.baseSet) : [];
-  };
-  const mods = [...added(before.ownerState, after.ownerState), ...added(before.otherState, after.otherState)];
-  if (mods.length === 0) return after;
-  const powers = new Map(after.effectivePowers ?? []);
-  for (const m of mods) {
-    const base = powers.get(m.cardNum) ?? (parseInt(after.cardMap.get(getCardNum(m.cardNum))?.Power ?? '', 10));
-    if (Number.isFinite(base)) powers.set(m.cardNum, base + m.delta);
+  const same = (b: PlayerState, a: PlayerState) => b === a || POWER_STORE_KEYS.every(k => b[k] === a[k]);
+  if (same(before.ownerState, after.ownerState) && same(before.otherState, after.otherState)) return after;
+  const em = after.effectsMap ?? new Map<string, CardEffect[]>();
+  const turn = after.isOwnerTurn ?? true;
+  const phase = after.currentPhase as import('../types').TurnPhase | undefined;
+  const pb = calcFieldPowers(before.ownerState, before.otherState, turn, em, after.cardMap, phase);
+  const pa = calcFieldPowers(after.ownerState, after.otherState, turn, em, after.cardMap, phase);
+  let powers: Map<string, number> | undefined;
+  for (const [n, v] of pa) {
+    const prev = pb.get(n);
+    if (prev === undefined || prev === v || !Number.isFinite(v - prev)) continue;
+    powers ??= new Map(after.effectivePowers ?? []);
+    const cur = powers.get(n) ?? prev;
+    powers.set(n, cur + (v - prev));
   }
-  return { ...after, effectivePowers: powers };
+  return powers ? { ...after, effectivePowers: powers } : after;
 }
 
 function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
