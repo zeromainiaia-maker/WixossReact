@@ -85,7 +85,9 @@ const short = (s, n) => (s ?? '').length > n ? (s.slice(0, n) + '…') : (s ?? '
     const at = row.snapshot?.at ?? {};
     console.log(`● ${row.created_at}  [${row.tag}]  ${row.status}`);
     console.log(`   ${row.comment ? `「${short(row.comment, 60)}」` : '（コメントなし）'}`);
-    console.log(`   T${at.turn_count ?? '?'} ${at.global_phase ?? '?'}/${at.turn_phase ?? '?'}`
+    // 🆕2026-12-05＝盤面の無い画面（スタート画面）からの報告は `snapshot.screen` だけ（`buildScreenBugReport`）。
+    if (row.snapshot?.screen) console.log(`   画面=${row.snapshot.screen}（盤面なし）`);
+    else console.log(`   T${at.turn_count ?? '?'} ${at.global_phase ?? '?'}/${at.turn_phase ?? '?'}`
       + ` / 手番=${at.isMyTurn === undefined ? '?' : (at.isMyTurn ? '自分' : '相手')}`
       + ` / 対話=${at.pendingInteraction ?? 'なし'}${at.pendingIsMine === true ? '(自分が応答)' : at.pendingIsMine === false ? '(相手が応答)' : ''}`
       + ` / stack=${at.stackLen ?? '?'} / life=${at.life?.me ?? '?'}-${at.life?.opp ?? '?'}`);

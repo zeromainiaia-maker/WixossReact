@@ -1,9 +1,27 @@
 import type { CardData, Deck } from '../../types';
+import { artImageUrl, withArt } from '../../utils/cardArtVariants';
+import { flipSideNum } from '../../utils/doubleFaced';
 
 /** サムネイルの左下・右下を「出さない」と指定したときの値（`Deck.thumbnailSubL/R`・DB の `thumbnail_sub_l/r`）。 */
 export const THUMB_SUB_NONE = '-';
 
-type ThumbDeck = Pick<Deck, 'thumbnailCardNum' | 'thumbnailSubL' | 'thumbnailSubR' | 'centerLrig' | 'assistLrigL' | 'assistLrigR' | 'lrigDeck'>;
+type ThumbDeck = Pick<Deck, 'thumbnailCardNum' | 'thumbnailSubL' | 'thumbnailSubR' | 'centerLrig' | 'assistLrigL' | 'assistLrigR' | 'lrigDeck'>
+  & Partial<Pick<Deck, 'artOverrides'>>;
+
+/**
+ * 🆕2026-12-05（ユーザー要望）＝サムネイルに選んだカード。
+ * ①**デッキで絵柄を変えていればその絵柄**（`artOverrides`）。
+ * ②**両面カードの裏面**（`WXDi-P16-001B` ほか）も選べる＝裏面が `_TK.csv` にあって `cardMap` に無い画面
+ *   （デッキ一覧・CPU デッキの選択）でも、表のカードから画像だけ作る（画像の置き場はカード番号で決まる＝`artImageUrl`）。
+ */
+export function thumbCardOf(cardNum: string | null | undefined, deck: Partial<Pick<Deck, 'artOverrides'>>, cardMap: Map<string, CardData>): CardData | undefined {
+  if (!cardNum) return undefined;
+  const direct = cardMap.get(cardNum);
+  if (direct) return withArt(direct, deck.artOverrides?.[cardNum]);
+  const otherNum = flipSideNum(cardNum);
+  const front = otherNum ? cardMap.get(otherNum) : undefined;
+  return front ? { ...front, CardNum: cardNum, ImgURL: artImageUrl(front.ImgURL, cardNum) } : undefined;
+}
 
 /**
  * 🆕**デッキのサムネイルに並べるカード**（2026-11-29 ユーザー要望）＝**[左下, 中央, 右下]**（左下・右下が両方無ければ [中央] の1枚）。
@@ -14,14 +32,34 @@ type ThumbDeck = Pick<Deck, 'thumbnailCardNum' | 'thumbnailSubL' | 'thumbnailSub
  * （同じ高さならデッキの並びで先・左右が同じタイプなら右は左と別のカードを優先）。純関数＝golden から直接呼べる。
  */
 export function deckThumbnailCards(deck: ThumbDeck, cardMap: Map<string, CardData>): (CardData | undefined)[] {
-  const center = (deck.thumbnailCardNum ? cardMap.get(deck.thumbnailCardNum) : undefined)
-    ?? (deck.centerLrig ? cardMap.get(deck.centerLrig) : undefined);
+  const center = thumbCardOf(deck.thumbnailCardNum, deck, cardMap) ?? thumbCardOf(deck.centerLrig, deck, cardMap);
   const [autoL, autoR] = autoAssistThumbs(deck, cardMap);
   const pick = (chosen: string | null | undefined, auto: CardData | undefined) =>
-    chosen === THUMB_SUB_NONE ? undefined : chosen ? cardMap.get(chosen) : auto;
+    chosen === THUMB_SUB_NONE ? undefined : chosen ? thumbCardOf(chosen, deck, cardMap)
+      : auto && withArt(auto, deck.artOverrides?.[auto.CardNum]);
   const left = pick(deck.thumbnailSubL, autoL);
   const right = pick(deck.thumbnailSubR, autoR);
   return left || right ? [left, center, right] : [center];
+}
+
+/**
+ * 🆕2026-12-05（ユーザー要望）＝**サムネイルに選べるカード**の並び＝**ルリグデッキ → メインデッキ**（デッキの並び・重複なし）。
+ * 両面カードは表のすぐ後ろに**裏面**も並べる（`otherFace`＝`utils/doubleFaced.ts`）。画像は**デッキで選んだ絵柄**（`artOverrides`）。
+ * ⚠番号（`CardNum`）は元のまま＝選んだ番号をそのまま `thumbnailCardNum` などに保存する。
+ */
+export function deckThumbnailChoices(
+  deck: Pick<Deck, 'lrigDeck' | 'mainDeck'> & Partial<Pick<Deck, 'artOverrides'>>,
+  cardMap: Map<string, CardData>, otherFace: Map<string, string>,
+): CardData[] {
+  const nums: string[] = [];
+  const seen = new Set<string>();
+  const push = (n: string) => { if (!seen.has(n)) { seen.add(n); nums.push(n); } };
+  for (const n of [...deck.lrigDeck, ...deck.mainDeck]) {
+    push(n);
+    const back = otherFace.get(n);
+    if (back && /B$/.test(back)) push(back);
+  }
+  return nums.map(n => thumbCardOf(n, deck, cardMap)).filter((c): c is CardData => !!c);
 }
 
 /** 自動のときの左下・右下＝アシスト左右の最上位（アシストが左右そろっていなければ両方 undefined）。 */

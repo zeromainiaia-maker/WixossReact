@@ -240,7 +240,8 @@ import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
-import { deckThumbnailCards, THUMB_SUB_NONE } from '../src/screens/deck/DeckThumbnail';
+import { deckThumbnailCards, deckThumbnailChoices, THUMB_SUB_NONE } from '../src/screens/deck/DeckThumbnail';
+import { buildScreenBugReport } from '../src/screens/battle/bugReport';
 import { deckFromRow } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23 } from '../src/utils/mergedCardNums';
 import { artChoicesOf, buildArtVariantIndex, defaultArtNum, withArt } from '../src/utils/cardArtVariants';
@@ -89964,7 +89965,7 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
   eq(add('WX09-Re05', ['WD13-009']), 'MAYU_EXCLUSIVE', '🔴スピリット・サルベージ と ロック・ユー を同時に入れられる');
   eq(mayuRoomBlock(cardMap.get('WX09-012')!, ['WX10-040'], cardMap)?.kind === 'EXCLUSIVE' && (mayuRoomBlock(cardMap.get('WX09-012')!, ['WX10-040'], cardMap) as { withName: string }).withName, 'レゾナンス', '相手の名前が出ない');
   // 🆕実装しないカード（ユーザー決定）＝カードデータに入れない・繭の部屋の一番下に画像だけ出す。
-  eq(MAYU_ROOM_NOT_IMPLEMENTED.length, 25, '実装しないカードの数が変わった（リストを変えたらここも更新）'); // 115→25（2026-12-02 画像の大きさの90枚を見送りへ分けた）
+  eq(MAYU_ROOM_NOT_IMPLEMENTED.length, 26, '実装しないカードの数が変わった（リストを変えたらここも更新）'); // 26＝2026-12-05 SPK23-02（月ノ美兎・ユーザー指示）を追加。115→25（2026-12-02 画像の大きさの90枚を見送りへ分けた）
   eq(MAYU_ROOM_DEFERRED_LOW_RES.length, 90, '見送り（画像の大きさ）の数が変わった');
   ok(!MAYU_ROOM_DEFERRED_LOW_RES.some(c => MAYU_ROOM_NOT_IMPLEMENTED.some(n => n.num === c.num)), '🔴見送りと実装しないカードの両方に載っている');
   eq(new Set(MAYU_ROOM_NOT_IMPLEMENTED.map(c => c.num)).size, MAYU_ROOM_NOT_IMPLEMENTED.length, '実装しないカードの番号が重複している');
@@ -90044,6 +90045,41 @@ test('デッキ編成のルリグ指定：センター必須・アシストは�
   eq(resolveDeckLrigSetup(lrigDeck, {}, cardMap), null, '未設定のデッキを置いた');
   eq(JSON.stringify(lrigRolesOfRow({ center_lrig: PIRULUK0, assist_lrig_l: null })), JSON.stringify({ centerLrig: PIRULUK0, assistLrigL: null, assistLrigR: null }), 'DB 行の読み替えが違う');
 }));
+
+// 🆕2026-12-05（ユーザー要望）＝サムネイル①絵柄を変えていればその絵柄 ②両面カードの裏面も選べる ③候補はルリグデッキ → メインデッキの順。
+test('2026-12-05 デッキのサムネイル：絵柄の差し替え・裏面・候補の並び（ユーザー要望）', () => {
+  const mk = (CardNum: string, Type = 'シグニ') => ({ CardNum, CardName: CardNum, ImgURL: `https://x/img/${CardNum}.webp`, Type,
+    CardClass: '', Level: '0', EffectText: '', BurstText: '' }) as unknown as CardData;
+  const cm = new Map([mk('C0', 'ルリグ'), mk('LA', 'ルリグ'), mk('M1'), mk('M2'), mk('PCA', 'ピース'), mk('PCB', 'ルリグ')].map(c => [c.CardNum, c] as const));
+  const deck = { lrigDeck: ['C0', 'LA', 'PCA'], mainDeck: ['M2', 'M1', 'M2'], artOverrides: { M1: 'M1-ALT' } };
+  const choices = deckThumbnailChoices(deck, cm, new Map([['PCA', 'PCB'], ['PCB', 'PCA']]));
+  eq(choices.map(c => c.CardNum).join(','), 'C0,LA,PCA,PCB,M2,M1', '🔴並びがルリグデッキ → メインデッキでない／裏面が表の後ろに無い');
+  eq(choices.find(c => c.CardNum === 'M1')?.ImgURL, 'https://x/img/M1-ALT.webp', '🔴候補の画像がデッキで選んだ絵柄でない');
+  const th = deckThumbnailCards({ thumbnailCardNum: 'M1', centerLrig: 'C0', lrigDeck: deck.lrigDeck, artOverrides: deck.artOverrides }, cm);
+  eq(th[0]?.ImgURL, 'https://x/img/M1-ALT.webp', '🔴サムネイルが絵柄の差し替えを反映しない');
+  // 裏面が `_TK.csv` にあって cardMap に無い画面（デッキ一覧）でも、表から画像を作る。
+  const cmNoBack = new Map([...cm].filter(([k]) => k !== 'PCB'));
+  const tA = deckThumbnailCards({ thumbnailCardNum: 'WXDi-P16-001B', centerLrig: 'C0', lrigDeck: [] }, new Map([...cmNoBack, ['WXDi-P16-001A', mk('WXDi-P16-001A', 'ピース')]]));
+  eq(tA[0]?.ImgURL, 'https://x/img/WXDi-P16-001B.webp', '🔴裏面をサムネイルにすると cardMap に無い画面で何も出ない');
+});
+
+test('2026-12-05 スタート画面のバグ報告：盤面の無い報告の形（ユーザー要望）', () => {
+  const r = buildScreenBugReport({ screen: 'START', tag: 'other', comment: '  x  ', appVersion: 'v0', userAgent: 'UA', viewport: { w: 1, h: 2 }, now: new Date('2026-12-05T00:00:00Z') });
+  eq(r.room_id, null, 'room_id は空（DB の列は null を許す）');
+  eq(r.comment, 'x', 'コメントは前後の空白を落とす');
+  eq(r.snapshot.screen, 'START', '🔴どの画面からか分からない');
+  eq(buildScreenBugReport({ screen: 'START', tag: 'other', comment: ' ', appVersion: 'v0', userAgent: '', viewport: { w: 0, h: 0 } }).comment, null, '空のコメントは null');
+  const start = fs.readFileSync(join(root, 'src/screens/StartScreen.tsx'), 'utf8');
+  ok(start.includes('data-testid="start-bug-report"') && start.includes('<ScreenBugReportDialog screen="START"'), '🔴スタート画面にバグ報告が無い');
+  ok(fs.readFileSync(join(root, 'scripts/fetchReports.mjs'), 'utf8').includes('row.snapshot?.screen'), '🔴報告を読む側が盤面の無い報告を見分けない');
+});
+
+test('2026-12-05 画面の下の余白：対戦以外の画面すべて（ユーザー要望）', () => {
+  for (const f of ['StartScreen', 'LoginScreen', 'DeckListScreen', 'DeckEditorScreen', 'CardListScreen', 'MatchmakingScreen', 'SpectateScreen']) {
+    const t = fs.readFileSync(join(root, `src/screens/${f}.tsx`), 'utf8');
+    ok(/screenBottomPad|bottomOffset\(/.test(t), `🔴${f} に下の余白が無い`);
+  }
+});
 
 test('2026-11-29 デッキのサムネイル：アシスト左右があれば [左の最上位, 中央, 右の最上位] の3枚（ユーザー要望）', () => {
   const mk = (CardNum: string, o: Partial<CardData>) => ({ CardNum, CardName: CardNum, ImgURL: '', Type: 'アシストルリグ', CardClass: 'X', Color: '白', Level: '1',

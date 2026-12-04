@@ -60,6 +60,41 @@ export interface BugReportRow {
   };
 }
 
+/**
+ * 🆕2026-12-05（ユーザー要望「スタートページにバグ報告ボタン」）＝**盤面の無い画面からの報告**。
+ * 🔑対戦の報告と同じ `bug_reports` に入れる（`room_id` は空・`snapshot.row` は無い）＝`scripts/fetchReports.mjs` で一緒に読める。
+ * ⚠`snapshot.screen` で「どの画面からか」を見分ける（対戦の報告には無いキー）。
+ */
+export interface ScreenBugReportRow {
+  room_id: null;
+  tag: BugTagId;
+  comment: string | null;
+  app_version: string;
+  snapshot: {
+    screen: string;
+    reportedAt: string;
+    /** 端末の手がかり（画面の大きさで崩れる型の切り分け）。 */
+    client: { userAgent: string; viewport: { w: number; h: number } };
+  };
+}
+
+export function buildScreenBugReport(args: {
+  screen: string; tag: BugTagId; comment: string; appVersion: string;
+  userAgent: string; viewport: { w: number; h: number }; now?: Date;
+}): ScreenBugReportRow {
+  return {
+    room_id: null,
+    tag: args.tag,
+    comment: args.comment.trim() === '' ? null : args.comment.trim(),
+    app_version: args.appVersion,
+    snapshot: {
+      screen: args.screen,
+      reportedAt: (args.now ?? new Date()).toISOString(),
+      client: { userAgent: args.userAgent, viewport: args.viewport },
+    },
+  };
+}
+
 /** `effect_stack` の残数（`verifyBattleDrive.mjs` の `queryState` と同じ数え方に揃える）。 */
 export function stackLenOf(stack: BattleStateRow['effect_stack']): number {
   if (!stack) return 0;

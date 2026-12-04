@@ -1,3 +1,4 @@
+import { screenBottomPad } from '../utils/screenPadding';
 import { shownCardNum } from '../utils/cardArtVariants';
 import { ExpandedCardFooter, closeOnBlank } from '../components/ExpandedCardFooter';
 import { useState, useMemo, useEffect } from 'react';
@@ -19,6 +20,7 @@ import { getCardBg, getGridImgUrl, getThumbUrl, inputStyle, effectTextStyle, eff
 import { mayuRoomBlock, mayuRoomViolations } from '../utils/mayuRoom';
 import { DECK_FORMAT_JA, effectiveDeckFormat, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
+import { deckThumbnailChoices } from './deck/DeckThumbnail';
 import { DeckThumbnail, THUMB_SUB_NONE, autoAssistThumbs } from './deck/DeckThumbnail';
 import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
@@ -385,7 +387,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   const sortedLrigEntries = sortLrigEntries(deckSummary(current.lrigDeck));
 
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#000000', color: '#222' }}>
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#000000', color: '#222', ...screenBottomPad }}>
 
       {/* ヘッダー */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: '1px solid #e0e0e0', backgroundColor: '#ffffff', flexShrink: 0 }}>
@@ -701,7 +703,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         return (
           <CardThumbnailPicker
             title="サムネイルを選択"
-            cards={[...new Set([...current.mainDeck, ...current.lrigDeck])].map(n => cardMap.get(n)).filter((c): c is CardData => !!c)}
+            cards={deckThumbnailChoices(current, cardMap, doubleFaced.otherFace)}
             selectedCardNum={thumbSlot === 'center' ? current.thumbnailCardNum : (subVal && subVal !== THUMB_SUB_NONE ? subVal : null)}
             testIdPrefix="deck-thumb-"
             onSelect={cardNum => save(thumbSlot === 'center' ? { thumbnailCardNum: cardNum } : { [subKey]: cardNum })}

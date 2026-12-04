@@ -1,3 +1,4 @@
+import { screenBottomPad } from '../utils/screenPadding';
 import { useState, useEffect, useMemo } from 'react';
 import { useOnResume } from '../utils/resumeSync';
 import { supabase } from '../supabaseClient';
@@ -45,7 +46,7 @@ const ghostBtn: React.CSSProperties = {
 const wrap: React.CSSProperties = {
   height: '100vh', display: 'flex', flexDirection: 'column',
   justifyContent: 'center', alignItems: 'center',
-  backgroundColor: '#0a0a0f', gap: 16, color: '#ccc',
+  backgroundColor: '#0a0a0f', gap: 16, color: '#ccc', ...screenBottomPad,
 };
 
 export default function MatchmakingScreen({ user, decks, cards, variantCards = [], folderThumbnails, onBattleStart, onBack }: Props) {
@@ -215,7 +216,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   };
 
   if (step === 'SELECT_DECK') return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc' }}>
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
       <div style={{ padding: '20px 20px 12px', borderBottom: '1px solid #222' }}>
         <h2 style={{ color: '#fff', margin: 0 }}>使用デッキを選択</h2>
       </div>
@@ -299,7 +300,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
 
   if (step === 'CPU_DECK_SELECT') {
     return (
-      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc' }}>
+      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
         <div style={{ padding: '20px 20px 0', borderBottom: '1px solid #222' }}>
           <h2 style={{ color: '#fff', margin: '0 0 8px' }}>CPUの使用デッキを選択</h2>
           <CpuDeckPickerTabs picker={cpuPicker} />

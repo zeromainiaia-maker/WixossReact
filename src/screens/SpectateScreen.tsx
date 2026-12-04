@@ -1,3 +1,4 @@
+import { screenBottomPad } from '../utils/screenPadding';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../supabaseClient';
@@ -260,7 +261,7 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
   if (step === 'A' || step === 'B') {
     const picker = step === 'A' ? pickerA : pickerB;
     return (
-      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc' }}>
+      <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
         {endDialog}
         <div style={{ padding: '20px 20px 0', borderBottom: '1px solid #222' }}>
           <h2 style={{ color: '#fff', margin: '0 0 8px', paddingRight: 90 }}>
@@ -282,7 +283,7 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
   }
 
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc' }}>
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
       {endDialog}
       <div style={{ padding: '20px 20px 12px', borderBottom: '1px solid #222' }}>
         <h2 style={{ color: '#fff', margin: 0, paddingRight: 90 }}>CPU観戦</h2>
@@ -437,7 +438,7 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
   const step = (d: number) => { setPlaying(false); setIdx(i => Math.max(0, Math.min(last, i + d))); };
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: C.bgApp, color: C.text, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+    <div style={{ minHeight: '100vh', backgroundColor: C.bgApp, color: C.text, display: 'flex', flexDirection: 'column', alignItems: 'center', ...screenBottomPad }}>
       <TopButtons onEnd={() => { setPlaying(false); setShowEnd(true); }} />
       <EndReportDialog
         open={showEnd} onClose={() => setShowEnd(false)} onEnd={onLeave}

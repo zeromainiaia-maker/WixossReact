@@ -1,3 +1,4 @@
+import { screenBottomPad } from '../utils/screenPadding';
 import { useMemo, useState } from 'react';
 import {
   DndContext,
@@ -157,7 +158,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
   });
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#0a0a0f', color: '#fff', padding: '24px' }}>
+    <div style={{ minHeight: '100vh', backgroundColor: '#0a0a0f', color: '#fff', padding: '24px', ...screenBottomPad, paddingBottom: 'calc(48px + env(safe-area-inset-bottom, 0px))' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '16px' }}>
         <button onClick={onBack} style={backButtonStyle}>← 戻る</button>
         <h2 style={{ fontSize: '20px', color: accent }}>デッキ一覧</h2>

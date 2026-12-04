@@ -1,5 +1,16 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-05 ユーザー要望5件（スタート画面のバグ報告・サムネイルの絵柄/裏面/並び・SPK23-02 を実装しないカードへ・画面の下の余白）
+
+実機の要否＝`src/screens/` を触った＝実機まで（preview＋Playwright でスタート画面・報告の送信→削除・デッキ一覧の最下段を確認）。
+
+| 変更 | 影響 | 検証 |
+|---|---|---|
+| スタート画面に「バグ報告」＝盤面の無い報告（`buildScreenBugReport`＝`room_id` null・`snapshot.screen`）を同じ `bug_reports` へ。`fetchReports.mjs` は `画面=START（盤面なし）` と出す | 新規 | golden「2026-12-05 スタート画面のバグ報告」＋実機で送信→本人の行を削除 |
+| デッキのサムネイル＝①デッキで選んだ絵柄（`artOverrides`）を反映 ②両面カードの裏面も候補に（cardMap に裏面が無い画面は表から画像を作る＝`thumbCardOf`）③候補はルリグデッキ → メインデッキの順（`deckThumbnailChoices`） | 全デッキ | golden「2026-12-05 デッキのサムネイル」 |
+| SPK23-02（月ノ美兎）を実装しないカードへ＝`_Variants.csv` から外し JSON に追加（26枚）。保存済みデッキの付け替え（`MERGED_CARD_NUMS`）は前例（SPK19-06）どおり残す | 1枚 | golden 繭の部屋の件数 25→26 |
+| 対戦以外の7画面の下に余白（`src/utils/screenPadding.ts`＝24px＋スマホの下端） | 7画面 | golden「画面の下の余白」＋実機 |
+
 ## 2026-12-05 §5.3 `O-586`＝「このターン、相手のルリグトラッシュのアーツをあなたのルリグデッキにあるかのように使用してもよい」の機構（`PR-433`）
 
 実機の要否＝`src/screens/`（相手の Lトラッシュの表示・ArtsModal・カットイン・`performArts`）と新しい機構＝実機まで（`v319BorrowedArts` PASS）。

@@ -1,3 +1,4 @@
+import { screenBottomPad } from '../utils/screenPadding';
 import { ExpandedCardFooter, closeOnBlank } from '../components/ExpandedCardFooter';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchListOrder, sortByListOrder } from '../data/listOrder';
@@ -58,7 +59,7 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
   const artCard = (expandedArtNum ? artChoices.find(c => c.CardNum === expandedArtNum) : undefined) ?? artChoices[0] ?? card;
 
   return (
-    <div data-testid="card-list-screen" style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#000000', color: '#222' }}>
+    <div data-testid="card-list-screen" style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#000000', color: '#222', ...screenBottomPad }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: '1px solid #e0e0e0', backgroundColor: '#ffffff', flexShrink: 0 }}>
         <button onClick={onBack} style={{ padding: '6px 12px', borderRadius: '6px', border: '1px solid #c8bce8', backgroundColor: 'transparent', color: '#555', fontSize: '13px', cursor: 'pointer' }}>← 戻る</button>
         <h2 style={{ margin: 0, fontSize: '18px', color: '#333' }}>{showTokens ? 'トークン一覧' : 'カード一覧'}</h2>

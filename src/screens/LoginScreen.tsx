@@ -1,3 +1,4 @@
+import { screenBottomPad } from '../utils/screenPadding';
 import { useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { APP_VERSION } from '../version';
@@ -71,6 +72,7 @@ export default function LoginScreen() {
       alignItems: 'center',
       backgroundColor: '#0a0a0f',
       gap: '12px',
+      ...screenBottomPad,
     }}>
       <h1 style={{ fontSize: '32px', letterSpacing: '6px', color: '#007bff', marginBottom: '32px' }}>
         WIXOSS ONLINE
