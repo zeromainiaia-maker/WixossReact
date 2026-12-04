@@ -64,7 +64,7 @@ live JSON の STUB id 種類 : 609（総ノード 3943 件）
         消費: src\screens\battle\guard.ts:19
      3件   3枚  STRIP_OPP_ENA_MULTI_ENA
         カード: WX19-002, WXK03-002, WXK11-020
-        消費: src\engine\execUtils.ts:2685 / src\screens\battle\costs.ts:1391
+        消費: src\engine\execUtils.ts:2690 / src\screens\battle\costs.ts:1391
      2件   2枚  EFFECT_LEAVE_PREVENT_LOSE_LRIG_ABILITY
         カード: SPDi44-08, WX25-P1-018
         消費: src\engine\effectExecutor.ts:524
@@ -109,7 +109,7 @@ live JSON の STUB id 種類 : 609（総ノード 3943 件）
         消費: src\screens\battle\targetDodgeFlip.ts:45
      1件   1枚  GRANT_ALL_ZONE_TRAP_ICON
         カード: WXEX2-66
-        消費: src\engine\execUtils.ts:1909
+        消費: src\engine\execUtils.ts:1914
      1件   1枚  GRANT_QUOTED_ATTACK_FLIP
         カード: WXDi-P05-069
         消費: src\engine\effectEngine.ts:8552
@@ -163,7 +163,7 @@ live JSON の STUB id 種類 : 609（総ノード 3943 件）
         消費: src\engine\effectExecutor.ts:1397
      1件   1枚  TRASH_ABILITY_LOSS_AND_IMMUNITY
         カード: WX12-023
-        消費: src\engine\execUtils.ts:2585
+        消費: src\engine\execUtils.ts:2590
      1件   1枚  UNDER_CARD_AS_ENERGY_COST
         カード: WXDi-P10-041
         消費: src\screens\battle\energyPaySource.ts:54

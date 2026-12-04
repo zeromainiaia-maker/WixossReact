@@ -1,5 +1,16 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-04 §5.3 `O-582` 効果で使ったスペルに相手がスペルカットインできなかった
+
+- **真因**＝効果でスペルを使う4か所（`STUB{PLAY_FREE}` 系6 id／`PLAY_SPELL_FREE_IGNORE_RESTRICTION`／`INTERNAL_USE_OPP_SPELL_FREE`／`TRASH_SPELL_FREE_USE_LIMIT`）が engine の中でその場で解決し、`pending_spell`（カットイン窓）を通らなかった＝相手に応答の機会が無かった。公式FAQ `WX21-038`「このスペルで使用された他のスペルにも【スペルカットイン】できる」・`WX07-014`（打ち消されたスペルは最初に使用した側のトラッシュ）・`WX14-027`。
+- **修正**
+  - engine＝`execUtils.queueEffectSpellUse`：カードを今の置き場から外し、使用回数（`USE_SPELL`）を記録して、使用者の `queued_effect_spell` に積む。**実戦の経路だけ**（`makeFillDeployCaps` が `ctx.deferEffectSpellUse` を立てる8か所）＝golden・トレース計器・CPU の先読みは従来どおりその場で解決する。
+  - `reduceBattle`＝`settleQueuedEffectSpell`：窓が空いた盤面で `pending_spell{effect_use}` へ載せ替え、使用者のチェックゾーンに置く（全部の書き込みが通る1か所）。
+  - `cutinPass`＝効果で使ったスペルは解決の前に持ち主の置き場へ（相手のスペルなら相手のトラッシュ・`exileAfterUse` なら除外）／「スペルを使用したとき」は `collectEffectSpellUseTriggers`（自分のターンに限らず両者の場）。
+  - `performCutinUse`＝打ち消したら持ち主の置き場へ（持ち主が応答者なら応答者のトラッシュ）。
+- **近似（残り）**＝元の効果で誘発した【自】（スタック）と窓は、手札から使うスペルの使用コストの誘発と同じく並行して進む（スタックは窓を待たない）。live で効果によるスペルの使用は**どれも効果の最後の手順**（34効果を実測）＝効果の中の順番は変わらない。
+- **検証**＝golden 2件（使用待ちに積む／`reduceBattle` が載せ替える・窓が埋まっていれば載せない。どちらも修正を外すと FAIL）＋自己対戦の不変条件走査（《ＮＯＩＳＹ》4枚＋《アンチ・スペル》のデッキ同士 8戦＝所見0・使用待ち→窓→解決を3回踏んだ）＋実機 `v312EffectSpellCounter`（打ち消す）・`v313EffectSpellPass`（見送る）PASS＋全ゲート。
+
 ## 2026-12-04 カード1枚ずつの確認（アーツ WX07・10枚）＝《クロス・スクランブル》が打ち消したスペルを必ず使わされた
 
 - **真因**＝`WX07-014-E1`「その後、あなたはそれを…使用して**もよい**」が `SEQUENCE[COUNTER_SPELL, STUB{PLAY_FREE}]`＝`STUB{PLAY_FREE}` は選ばせずに効果を実行する＝断れなかった。

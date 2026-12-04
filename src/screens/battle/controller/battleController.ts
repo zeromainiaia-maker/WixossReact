@@ -279,8 +279,34 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
-  return annotateLingeringNotes(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))),
+  return annotateLingeringNotes(bs, settleQueuedEffectSpell(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action))))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
+}
+
+/**
+ * 🆕§5.3 `O-582`（2026-12-04）＝**効果で使ったスペルをカットイン窓へ載せる**（全部の書き込みが通るここで1か所）。
+ * engine（`queueEffectSpellUse`）が使用者の state に積んだ `queued_effect_spell` を、**窓（`pending_spell`）が空いている盤面**で
+ * `pending_spell{effect_use}` へ載せ替え、スペルを使用者のチェックゾーンに置く（通常の使用 `QUEUE_SPELL` と同じ）。
+ * ⚠窓が埋まっている間は state に残しておく＝窓が閉じる書き込み（`FINISH_SPELL` 等）で載る。
+ */
+function settleQueuedEffectSpell(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  const pendingAfter = 'pending_spell' in patch ? patch.pending_spell : bs.pending_spell;
+  if (pendingAfter) return patch;
+  for (const key of ['host_state', 'guest_state'] as const) {
+    const st = patch[key] ?? bs[key];
+    const q = st?.queued_effect_spell;
+    if (!st || !q) continue;
+    const casterId = key === 'host_state' ? bs.host_id : bs.guest_id;
+    return {
+      ...patch,
+      [key]: openSpellCheckZone({ ...st, queued_effect_spell: null }, q.card_num),
+      pending_spell: {
+        caster_id: casterId, card_num: q.card_num,
+        effect_use: { owner: q.owner === 'opponent' ? 'other' : 'caster', ...(q.exile ? { exile: true } : {}) },
+      },
+    };
+  }
+  return patch;
 }
 
 function reduceBattleRaw(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {

@@ -144,6 +144,11 @@ export interface ExecCtx {
   //   effectsMap 依存だけにすると「engine は正しいのに実UIでは丸ごと効かない」dead flag になる（続き296 と同じ罠）。
   //   AUTO フラグ版（`PlayerState.signi_deploy_count_limit`）は state に載るのでこの経路は不要。
   deployCountCapSelf?: number;      // ownerState が場に出すときの上限
+  /**
+   * 🆕§5.3 `O-582`＝効果で使うスペルをその場で解決せず、カットイン窓へ回す（`queueEffectSpellUse`）。
+   *   実戦の経路（`makeFillDeployCaps` を通る8か所）だけが立てる＝golden・トレース計器・先読みは従来どおりその場で解決する。
+   */
+  deferEffectSpellUse?: boolean;
   deployCountCapOpponent?: number;  // otherState が場に出すときの上限
   // 🆕2026-10-01 報告 131184e7＝**リミット**も同じ理由で事前計算して渡す（`placeLimitGate` の `LIMIT_OVER`）。
   lrigLimitSelf?: number;           // ownerState のリミット
@@ -5158,6 +5163,47 @@ export const POWER_INFINITY_STAND_IN = 1_000_000;
 export function finitePowerDelta(d: number): number {
   if (Number.isNaN(d)) return 0;
   return Math.max(-POWER_INFINITY_STAND_IN, Math.min(POWER_INFINITY_STAND_IN, d));
+}
+
+/**
+ * 🆕§5.3 `O-582`（2026-12-04）＝**効果で使うスペルをカットイン窓へ回す**（実戦の経路＝`ctx.deferEffectSpellUse` のときだけ）。
+ * 公式FAQ `WX21-038`「このスペルで使用された他のスペルにも【スペルカットイン】できる」・`WX07-014`・`WX14-027`。
+ * - カードを今の置き場（手札・トラッシュ・ライフクロスほか）から外し、使用者の `queued_effect_spell` に積む
+ *   ＝`reduceBattle` が窓が空いたときに `pending_spell{effect_use}` へ載せ替え、通常の使用と同じ窓・解決（`cutinPass`）を通る。
+ * - 使用回数（`USE_SPELL`・色の印）はここで記録する。「スペルを使用したとき」は解決時に `cutinPass` が集める（印は積まない）。
+ * - 返り値 null＝その場で解決する（旗が無い・スペルでない・既に1枚積んでいる）＝呼び出し側は従来の処理へ進む。
+ * ⚠live で効果によるスペルの使用は**どれも効果の最後の手順**（34効果を実測・続きがあるのは「このターン使用してよい」だけ）
+ *   ＝元の効果が解決し終わってから窓を開いても、効果の中の順番は変わらない。
+ */
+export function queueEffectSpellUse(
+  ctx: ExecCtx, spellNum: string, oppOwned: boolean, opts: { exile?: boolean } = {},
+): ExecCtx | null {
+  if (!ctx.deferEffectSpellUse) return null;
+  const card = ctx.cardMap.get(getCardNum(spellNum));
+  if (card?.Type !== 'スペル') return null;
+  if (ctx.ownerState.queued_effect_spell) return null;
+  const strip = (st: PlayerState): PlayerState => ({
+    ...st,
+    hand: st.hand.filter(n => n !== spellNum),
+    trash: st.trash.filter(n => n !== spellNum),
+    life_cloth: st.life_cloth.filter(n => n !== spellNum),
+    deck: st.deck.filter(n => n !== spellNum),
+    energy: st.energy.filter(n => n !== spellNum),
+  });
+  const owner = strip(ctx.ownerState);
+  const other = oppOwned ? strip(ctx.otherState) : ctx.otherState;
+  const colorMarks = ((card.Color || '').match(/白|赤|青|緑|黒/g) ?? []).map(c => `USE_SPELL_COLOR:${c}`);
+  return {
+    ...ctx,
+    logs: [...ctx.logs, `${card.CardName}を使用（スペルカットイン待ち）`],
+    otherState: other,
+    ownerState: {
+      ...owner,
+      actions_done: [...(owner.actions_done ?? []), 'USE_SPELL', ...colorMarks],
+      last_effect_used_card: spellNum,
+      queued_effect_spell: { card_num: spellNum, owner: oppOwned ? 'opponent' : 'self', ...(opts.exile ? { exile: true } : {}) },
+    },
+  };
 }
 
 /**

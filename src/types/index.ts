@@ -803,6 +803,11 @@ export interface PlayerState {
    *   ⚠持ち主が相手のスペルは `opp_spell_used_just` 側。両方とも**使用した側**の state に積み、同じ見張りが処理する。
    */
   effect_spell_used_just?: string[] | null;
+  /**
+   * 🆕§5.3 `O-582`（2026-12-04）＝**効果で使った、カットイン窓に載せる前のスペル**（使用した側の state）。
+   *   engine（`queueEffectSpellUse`）が積み、`reduceBattle` が窓が空いたときに `pending_spell{effect_use}` へ載せ替えて消す。
+   */
+  queued_effect_spell?: { card_num: string; owner: 'self' | 'opponent'; exile?: boolean } | null;
   prevent_damage_windows?: { scope: 'ALL' | 'LRIG' | 'OPP_EFFECT'; expires: 'END_OF_ATTACK' | 'MY_TURN_END' | 'NEXT_TURN_START' | 'NEXT_TURN_END' | 'MY_NEXT_MAIN_PHASE'; sourcePowerGte?: number; sourcePowerLte?: number; sourceLevelLte?: number }[];
   /**
    * 「次のあなたのメインフェイズまで、このルリグの基本リミットは N になる」（`WXK01-002-E2`・§6.4 O-3）。
@@ -2173,6 +2178,13 @@ export interface PendingSpell {
    *   ここを緩めると、ピースを使うたびに全対戦で新しい待ち状態が挟まりデッドロックの面が広がる。
    */
   kind?: 'piece';
+  /**
+   * 🆕§5.3 `O-582`（2026-12-04）＝**効果で使ったスペル**（`queued_effect_spell` から載せたもの）。
+   *   通常の使用と同じ窓（相手のスペルカットイン）と解決（`cutinPass`）を通る（公式FAQ `WX21-038`・`WX07-014`・`WX14-027`）。
+   *   - `owner`＝カードの持ち主（`caster`＝使用者／`other`＝使用者の相手＝相手のスペルを使った）。使用後・打ち消し後は持ち主の置き場へ。
+   *   - `exile`＝使用後にゲームから除外する（`exileAfterUse`）。
+   */
+  effect_use?: { owner: 'caster' | 'other'; exile?: boolean };
 }
 
 // ===== 効果エンジン インタラクション定義 =====

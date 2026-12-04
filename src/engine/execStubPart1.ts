@@ -20,7 +20,7 @@ import {
   fieldCandidatesByOwner, sideOfFieldCard, lrigZoneTops, assistInclusiveLrigCandidates,
   resolveHandCardPick, handCardPickLabel, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
-  liveEffectsOf, recordEffectSpellUse,
+  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse,
 } from './execUtils';
 import { allAcceCards, cloneAcceSlots } from '../utils/acce';
 import { payLrigDownCost } from '../screens/battle/lrigDownCost';
@@ -3605,6 +3605,9 @@ export function execStubPart1(
     const mainUOS = effsUOS.find(e =>
       e.effectType === 'ACTIVATED' || (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY')));
     if (!mainUOS) return done(addLog(ctxUOS, `${cardUOS?.CardName ?? cnUOS}：効果なし（相手トラッシュへ）`));
+    // 🆕§5.3 `O-582`＝実戦の経路ではスペルをカットイン窓へ回す（元の ctx＝まだ相手の置き場に戻していない盤面）。
+    const queuedUOS = queueEffectSpellUse(ctx, cnUOS, true);
+    if (queuedUOS) return done(queuedUOS);
     // 🆕2026-12-04＝効果で相手のスペルを使った記録（使用回数・「対戦相手のスペルを使用したとき」）。
     return exec(mainUOS.action, addLog(recordEffectSpellUse(ctxUOS, cnUOS, true), `${cardUOS?.CardName ?? cnUOS}をコストなし・限定条件無視で使用（相手トラッシュへ）`));
   }

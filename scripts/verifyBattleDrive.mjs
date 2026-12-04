@@ -23319,6 +23319,71 @@ scenarios.v311EffectSpellUse = {
   },
 };
 
+// ── §5.3 `O-582`（2026-12-04・`V-312`／`V-313`）＝効果で使ったスペルも相手のスペルカットイン窓を通る ──────────
+// 🔴**実機が要る理由**＝`pending_spell{effect_use}` を画面のカットイン窓・`performCutinUse`・`cutinPass` が扱うか。
+// 盤面＝CPU が効果で**こちらの**スペル（WD01-018＝引く）を使った直後の窓（`effect_use.owner:'other'`＝持ち主はこちら）。
+// 🔑観測点＝打ち消しても（`V-312`）見送っても（`V-313`）スペルは**持ち主（こちら）のトラッシュ**へ行き、CPU のトラッシュには行かない。
+//   見送ったときはスペルが解決する（CPU の手札が増える）。
+const mkO582Spec = () => ({
+  hostSet: {
+    'field.lrig': ['WD03-002#1'], 'field.signi': [null, null, null],
+    'lrig_deck': ['WX01-018#1'],
+    'energy': ['WD03-010#401', 'WD03-010#402'],
+    'hand': [], 'trash': [], 'actions_done': [],
+  },
+  guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'trash': [], 'hand': [] },
+  top: {
+    active: 'host', turn_phase: 'MAIN', turn_count: 2,
+    pendingSpell: { caster_id: CPU_PLAYER_ID, card_num: 'WD01-018#900', effect_use: { owner: 'other' } },
+  },
+});
+async function driveO582(page, H, counter) {
+  const tag = counter ? 'v312' : 'v313';
+  const st0 = await H.queryState();
+  H.log(`開始 pSpell=${st0?.pendingSpell} 自トラッシュ=${JSON.stringify(st0?.host?.trashCards)} 相手手札=${st0?.guest?.hand}`);
+  if (!st0?.pendingSpell) return { pass: false, detail: '前提崩れ＝カットイン窓（pending_spell）が開いていない' };
+  let clicked = false, used = false;
+  const picked = new Set();
+  for (let s = 0; s < 20; s++) {
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${SHOT}/${tag}-${s}.png`, fullPage: true });
+    let did = null;
+    if (counter && !clicked) { did = await H.clickTextOrBtn(['アンチ・スペル']); if (did) clicked = true; }
+    if (counter && !did && clicked && !used) {
+      for (let i = 0; i < 4 && !did; i++) {
+        if (picked.has(i)) continue;
+        const c = page.getByTestId(`cutincost-energy-${i}`).first();
+        if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `cutincost-energy-${i}`; }
+      }
+      if (!did) { did = await H.clickTextOrBtn(['カットイン使用']); if (did) used = true; }
+    }
+    if (!counter && !did) { did = await H.clickTextOrBtn(['パス（カットインしない）']); if (did) used = true; }
+    const st = await H.queryState();
+    const inHost = (st?.host?.trashCards ?? []).includes('WD01-018#900');
+    const inGuest = (st?.guest?.trashCards ?? []).includes('WD01-018#900');
+    H.log(`  ${tag}[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} 自トラッシュに=${inHost} 相手トラッシュに=${inGuest} 相手手札=${st?.guest?.hand}`
+      + ` logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+    if (used && !st?.pendingSpell) {
+      if (inGuest) return { pass: false, detail: '🔴持ち主でない CPU のトラッシュへ置かれた' };
+      if (!inHost) continue;
+      if (counter) return { pass: true, detail: '効果で使われたこちらのスペルを打ち消した＝持ち主（こちら）のトラッシュへ置かれた' };
+      if ((st?.guest?.hand ?? 0) > (st0?.guest?.hand ?? 0)) return { pass: true, detail: `見送った＝スペルが解決し（CPU の手札 ${st0?.guest?.hand}→${st?.guest?.hand}）、持ち主（こちら）のトラッシュへ置かれた` };
+    }
+  }
+  const fin = await H.queryState();
+  return { pass: false, detail: `決着せず（used=${used} pSpell=${fin?.pendingSpell ?? '-'} 自トラッシュ=${JSON.stringify(fin?.host?.trashCards)} 相手トラッシュ=${JSON.stringify(fin?.guest?.trashCards)}）` };
+}
+scenarios.v312EffectSpellCounter = {
+  title: 'O-582 効果で使われたスペルを打ち消す＝持ち主のトラッシュへ',
+  spec: mkO582Spec(),
+  async drive(page, H) { return driveO582(page, H, true); },
+};
+scenarios.v313EffectSpellPass = {
+  title: 'O-582 効果で使われたスペルを見送る＝解決して持ち主のトラッシュへ',
+  spec: mkO582Spec(),
+  async drive(page, H) { return driveO582(page, H, false); },
+};
+
 // ── §5.3 `O-383`（2026-09-15 第363・`V-231`）＝「このターン、〜によってダメージを受けない」 ──────────
 // 🔴**実機が要る理由**＝`hasActivePreventDamageWindow`（`src/screens/battle/battleUtils.ts`）に
 //   上限フィルタ（`sourcePowerLte` / `sourceLevelLte`）を足し、`BattleScreen` の消費地点で

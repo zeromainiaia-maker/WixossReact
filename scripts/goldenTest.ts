@@ -85363,6 +85363,46 @@ test('2026-12-04: 効果で使ったスペルは使用回数に数え、「ス�
   ok(opp.entries.some(e => e.effectId === 'WX14-027-E2'), '🔴相手のスペルで WX14-027-E2 が誘発しない');
 }));
 
+// ═══ §5.3 `O-582`（2026-12-04）＝効果で使ったスペルも相手のスペルカットイン窓を通る ═══
+// 公式FAQ `WX21-038`「このスペルで使用された他のスペルにも【スペルカットイン】できる」。
+// 🔴旧＝engine がその場で解決し `pending_spell` を通らなかった＝相手に応答の機会が無かった。
+test('§5.3 O-582: 実戦の経路では効果で使うスペルを「使用待ち」に積み、その場では解決しない', () => withSavedCursor(() => {
+  const drawSpell = [...cardMap.values()].find(c => c.Type === 'スペル'
+    && (effectsMap.get(c.CardNum) ?? []).find(e => e.effectType === 'ACTIVATED')?.action.type === 'DRAW'
+    && !(effectsMap.get(c.CardNum) ?? []).find(e => e.effectType === 'ACTIVATED')?.condition)!.CardNum;
+  const playFree = { type: 'STUB', id: 'PLAY_FREE', carriedCardNum: drawSpell } as EffectAction;
+  const c = mkCtx({}, {}); c.ownerState.deck = fill(5); c.otherState.trash = [drawSpell];
+  const handBefore = c.ownerState.hand.length;
+  const q = run(playFree, { ...c, deferEffectSpellUse: true });
+  eq(JSON.stringify(q.ownerState.queued_effect_spell), JSON.stringify({ card_num: drawSpell, owner: 'opponent' }),
+    '🔴使用待ちに積んでいない（その場で解決している）');
+  eq(q.ownerState.hand.length, handBefore, 'その場ではスペルの効果（引く）が起きない');
+  ok(!q.otherState.trash.includes(drawSpell), '使用中のスペルは持ち主のトラッシュから離れる（チェックゾーンへ）');
+  ok((q.ownerState.actions_done ?? []).includes('USE_SPELL'), '使用回数は使用時に数える');
+  // 反転＝旗の無い経路（golden・トレース計器・先読み）は従来どおりその場で解決する。
+  const c2 = mkCtx({}, {}); c2.ownerState.deck = fill(5); c2.otherState.trash = [drawSpell];
+  const inline = run(playFree, c2);
+  ok(!inline.ownerState.queued_effect_spell && inline.ownerState.hand.length > c2.ownerState.hand.length, '旗が無ければその場で解決');
+}));
+
+test('§5.3 O-582: reduceBattle は窓が空いた盤面で「使用待ち」を pending_spell へ載せる', () => withSavedCursor(() => {
+  const spell = findCard(c => c.Type === 'スペル');
+  const host = mkState({}); const guest = mkState({});
+  const queued = { ...host, queued_effect_spell: { card_num: spell, owner: 'opponent' as const } };
+  const bs = { host_id: 'H', guest_id: 'G', host_state: host, guest_state: guest, pending_spell: null } as unknown as BattleStateRow;
+  const patch = reduceBattle(bs, { type: 'WRITE_STATES', states: { host_state: queued } });
+  eq(patch.pending_spell?.caster_id, 'H', '🔴窓へ載らない');
+  eq(patch.pending_spell?.card_num, spell, '使ったスペル');
+  eq(patch.pending_spell?.effect_use?.owner, 'other', '持ち主＝相手（使用後は相手のトラッシュへ）');
+  ok(!patch.host_state?.queued_effect_spell, '載せたら使用待ちを消す');
+  eq(patch.host_state?.spell_in_check_zone, spell, '使用者のチェックゾーンに置く');
+  // 窓が埋まっている間は載せない（state に残す）。
+  const busy = { ...bs, pending_spell: { caster_id: 'G', card_num: 'X' } } as unknown as BattleStateRow;
+  const p2 = reduceBattle(busy, { type: 'WRITE_STATES', states: { host_state: queued } });
+  ok(!('pending_spell' in p2) || p2.pending_spell === undefined, '窓が埋まっていれば上書きしない');
+  ok(!!p2.host_state?.queued_effect_spell, '使用待ちは残る');
+}));
+
 // 原文「使用する」（`optional:false`）は断れない＝SEARCH が optional でない。「使用してもよい」は断れる。
 test('2026-12-04: PLAY_FREE の optional を SEARCH へ渡す（「使用する」は断れない）', () => withSavedCursor(() => {
   const spell = findCard(c => c.Type === 'スペル');

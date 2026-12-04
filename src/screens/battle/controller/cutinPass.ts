@@ -4,7 +4,7 @@ import {calcFieldPowers, collectAllColorSigniForField, collectFieldSigniExtraCol
 import {executeEffect, applyRefreshOnDone, evalUseCondition, type ExecCtx} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {generateUUID} from '../battleUtils';
-import {spellUseTriggerMatches} from '../../../engine/triggerCollect';
+import {spellUseTriggerMatches, collectEffectSpellUseTriggers} from '../../../engine/triggerCollect';
 import {parseGrowCost} from '../costs';
 import {findGrowFreeAction} from '../growLogic';
 import {makeFillDeployCaps} from './execCtxDeps';
@@ -45,15 +45,24 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     // §6.4 O-10（続き518）＝ピース応答窓のパス＝**使われたピースをそのまま解決する**
     // （スペルの解決経路 `executeEffect`＋`FINISH_SPELL` とは別物なので先に分岐する）。
     if (bs.pending_spell.kind === 'piece') { await resolvePendingPiece(); return; }
-    const { caster_id, card_num, from_lrig_deck } = bs.pending_spell;
+    const { caster_id, card_num, from_lrig_deck, effect_use } = bs.pending_spell;
     const casterIsHost = caster_id === bs.host_id;
-    const casterState = casterIsHost ? bs.host_state : bs.guest_state;
-    const nonCasterState = casterIsHost ? bs.guest_state : bs.host_state;
+    let casterState = casterIsHost ? bs.host_state : bs.guest_state;
+    let nonCasterState = casterIsHost ? bs.guest_state : bs.host_state;
+    // 🆕§5.3 `O-582`＝**効果で使ったスペルは解決の前に持ち主の置き場へ置く**（その場で解決していた旧来の効果経路と同じ順）。
+    //   持ち主＝`effect_use.owner`（相手のスペルを使ったなら相手のトラッシュ）／`exile`＝ゲームから除外。
+    if (effect_use) {
+      const put = (st: PlayerState): PlayerState => effect_use.exile
+        ? { ...st, excluded: [...(st.excluded ?? []), card_num] }
+        : { ...st, trash: [...st.trash, card_num] };
+      if (effect_use.owner === 'other') nonCasterState = put(nonCasterState);
+      else casterState = put(casterState);
+    }
     // 使用後の置き場所: フェゾーネマジック等（ルリグデッキ由来）はゲームから除外＝lrig_trashへ近似、通常スペルはトラッシュへ
-    const placeUsedSpell = (s: PlayerState): PlayerState => from_lrig_deck
+    const placeUsedSpell = (s: PlayerState): PlayerState => effect_use ? s : from_lrig_deck
       ? { ...s, lrig_trash: [...s.lrig_trash, card_num] }
       : { ...s, trash: [...s.trash, card_num] };
-    const spellPlacement: UsedCardPlacement = from_lrig_deck ? 'lrig_trash' : 'trash';
+    const spellPlacement: UsedCardPlacement | undefined = effect_use ? undefined : from_lrig_deck ? 'lrig_trash' : 'trash';
     // NEGATE_SPELL: casterStateにspell_negated_this_turnがあればコスト合計5以下のスペルを打ち消す
     // ただし next_spell_uncounterable（WX04-008）があれば打ち消されない
     if (casterState.spell_negated_this_turn && !casterState.next_spell_uncounterable) {
@@ -84,6 +93,8 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
         type: 'FINISH_SPELL',
         casterKey: casterIsHost ? 'host_state' : 'guest_state',
         casterState: finalizeUsedCardPlacement(resolved, card_num, spellPlacement),
+        // 🆕§5.3 `O-582`＝相手のスペルを使った場合、持ち主（相手）のトラッシュへ置いた盤面も書く。
+        ...(effect_use?.owner === 'other' ? { other: { key: casterIsHost ? 'guest_state' as const : 'host_state' as const, state: nonCasterState } } : {}),
       }));
       return;
     }
@@ -97,7 +108,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     const spellExtraColors = new Map([...collectFieldSigniExtraColors(resolved, battleCardMap, effectsMap, nonCasterState, spellIsOwnerTurn), ...collectFieldSigniExtraColors(nonCasterState, battleCardMap, effectsMap, resolved, !spellIsOwnerTurn)]);
     const spellDeckTrashLevel1Nums = collectDeckTrashLevel1Nums(resolved, nonCasterState, effectsMap, battleCardMap);
     const spellDeclaredCardMap = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, resolved, nonCasterState), resolved, nonCasterState, effectsMap, spellIsOwnerTurn);
-    const ctx: ExecCtx = { ownerState: resolved, otherState: nonCasterState, cardMap: spellDeclaredCardMap, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: spellPowers, sourceCardNum: card_num, sourcePlacementPending: true, allColorSigniNums: spellAllColorSigniNums, fieldSigniExtraColors: spellExtraColors, deckTrashLevel1Nums: spellDeckTrashLevel1Nums, paidEnergyColorSets: bs.pending_spell.paid_energy_colors, preUseVirusRemoved: bs.pending_spell.pre_use_virus_removed };
+    const ctx: ExecCtx = { ownerState: resolved, otherState: nonCasterState, cardMap: spellDeclaredCardMap, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: spellPowers, sourceCardNum: card_num, sourcePlacementPending: !effect_use, allColorSigniNums: spellAllColorSigniNums, fieldSigniExtraColors: spellExtraColors, deckTrashLevel1Nums: spellDeckTrashLevel1Nums, paidEnergyColorSets: bs.pending_spell.paid_energy_colors, preUseVirusRemoved: bs.pending_spell.pre_use_virus_removed };
     fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
     ctx.isOwnerTurn = spellIsOwnerTurn;
     let result = executeEffect(spellEff, ctx);
@@ -109,7 +120,16 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     let casterAfter = result.ownerState;
     if (result.done) casterAfter = finalizeUsedCardPlacement(casterAfter, card_num, spellPlacement);
     const spellUseEntries: StackEntry[] = [];
-    if (spellIsOwnerTurn) {
+    // 🆕§5.3 `O-582`＝**効果で使ったスペル**は自分のターンに限らず、使用者側（あなたが〜）・相手側（対戦相手が〜）を
+    //   `collectEffectSpellUseTriggers` で集める（「対戦相手のスペルを」限定は持ち主で判定）。下の2ブロックは手札から使った通常のスペル用。
+    if (effect_use) {
+      const r = collectEffectSpellUseTriggers(c.trigCtx(), card_num, effect_use.owner === 'other',
+        casterAfter, result.otherState, caster_id, caster_id === bs.host_id ? bs.guest_id : bs.host_id);
+      spellUseEntries.push(...r.entries);
+      if (r.usedIds.length) casterAfter = { ...casterAfter, actions_done: [...(casterAfter.actions_done ?? []), ...r.usedIds] };
+      if (r.otherUsedIds.length) result = { ...result, otherState: { ...result.otherState, actions_done: [...(result.otherState.actions_done ?? []), ...r.otherUsedIds] } };
+    }
+    if (spellIsOwnerTurn && !effect_use) {
       const usedSpell = battleCardMap.get(card_num);
       // 収集元: センタールリグ + 場のシグニ各ゾーンのトップ
       const spellUseSources = [
@@ -147,7 +167,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     // ON_SPELL_USE（相手側 watcher）＝「対戦相手がスペルを使用したとき」（triggerScope:any_opp）／
     // 「いずれかのプレイヤーがスペルを使用したとき」（any）。従来は使用者(caster)の場しか走査しておらず、
     // **使用者の対戦相手の場にある watcher が一度も発火しなかった**（続き75で parser が語彙を出すのに合わせて配線）。
-    {
+    if (!effect_use) {
       const oppOfCasterId = caster_id === bs.host_id ? bs.guest_id : bs.host_id;
       const usedSpellOpp = battleCardMap.get(card_num);
       const oppWatchSources = [

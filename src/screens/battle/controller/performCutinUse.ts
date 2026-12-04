@@ -128,12 +128,20 @@ export const performCutinUse = async (
         if (!completed) console.error('[handleCutinUse piece] 応答完了フラグを書き込めませんでした');
         return;
       }
-      const { caster_id, card_num, from_lrig_deck } = ctx.bs.pending_spell;
+      const { caster_id, card_num, from_lrig_deck, effect_use } = ctx.bs.pending_spell;
       const casterIsHost = caster_id === ctx.bs.host_id;
       const casterState = casterIsHost ? ctx.bs.host_state : ctx.bs.guest_state;
       // スペルを処理（打ち消し）: フェゾーネマジック等はゲームから除外＝lrig_trashへ近似、通常スペルはトラッシュへ
       const shouldCounterSpell = candidate.countersSpell ?? true;
-      const newCasterState: PlayerState = shouldCounterSpell
+      // 🆕§5.3 `O-582`＝効果で使ったスペルを打ち消したら**持ち主の置き場**へ（公式FAQ `WX07-014`＝最初に使用した側のトラッシュ）。
+      //   持ち主が応答者（＝相手のスペルを使っていた）ならこの下の `cutinPaid` 側へ置く（`effectUseCounteredToResponder`）。
+      const putEffectUse = (st: PlayerState): PlayerState => effect_use?.exile
+        ? { ...st, excluded: [...(st.excluded ?? []), card_num] }
+        : { ...st, trash: [...st.trash, card_num] };
+      const effectUseCounteredToResponder = shouldCounterSpell && effect_use?.owner === 'other';
+      const newCasterState: PlayerState = shouldCounterSpell && effect_use
+        ? (effect_use.owner === 'other' ? casterState : putEffectUse(casterState))
+        : shouldCounterSpell
         ? (from_lrig_deck
         ? { ...casterState, lrig_trash: [...casterState.lrig_trash, card_num] }
         : { ...casterState, trash: [...casterState.trash, card_num] })
@@ -248,6 +256,7 @@ export const performCutinUse = async (
         ? (ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, cutinCoin.entries)
           : initStack(ctx.bs.active_user_id ?? p.actorId, cutinCoin.entries))
         : undefined;
+      if (effectUseCounteredToResponder) cutinPaid = putEffectUse(cutinPaid);
       // カットイン使用・スペル打ち消しログ（打ち消すのは `shouldCounterSpell` のときだけ）
       const counterSpellName = ctx.cardMap.get(card_num)?.CardName ?? card_num;
       ctx.io.appendLogs([`[自分] ${cutinCard.CardName}を使用（カットイン）`]);

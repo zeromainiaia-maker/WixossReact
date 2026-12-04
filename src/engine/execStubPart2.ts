@@ -22,7 +22,7 @@ import {
   resolveHandCardPick,
   trapIconEffectOf,
   lrigZoneTops,
-  liveEffectsOf, recordEffectSpellUse,
+  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse,
 } from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { applyCoinGain } from './coinGain';
@@ -3901,6 +3901,9 @@ export function execStubPart2(
         : { ...ctx, ownerState: { ...ctx.ownerState, last_effect_used_card: cnPSFIR } };
     // 🆕2026-12-04＝効果で使ったスペルの記録（使用回数・「スペルを使用したとき」）。持ち主＝相手のトラッシュ／手札にあったか。
     const oppOwnedPSFIR = ctx.otherState.trash.includes(cnPSFIR) || ctx.otherState.hand.includes(cnPSFIR);
+    // 🆕§5.3 `O-582`＝実戦の経路ではスペルをカットイン窓へ回す。
+    const queuedPSFIR = queueEffectSpellUse(ctx, cnPSFIR, oppOwnedPSFIR, { exile: exilePSFIR });
+    if (queuedPSFIR) return done(queuedPSFIR);
     return exec(mainEffPSFIR.action,
       addLog({ ...recordEffectSpellUse(ctxPSFIR, cnPSFIR, oppOwnedPSFIR), sourceCardNum: cnPSFIR, lastProcessedCards: [] },
         `${cardPSFIR.CardName}をコストなし・限定条件無視で使用`));
@@ -4194,6 +4197,13 @@ export function execStubPart2(
       return false;
     };
     if (mainEffPF && !_containsStub(mainEffPF.action, stub.id)) {
+      // 🆕§5.3 `O-582`＝実戦の経路ではスペルをカットイン窓へ回す（相手が【スペルカットイン】できる）。
+      {
+        const oppOwnedQ = ['hand', 'trash', 'lrig_trash', 'life_cloth'].some(k =>
+          (ctx.otherState[k as 'hand'] ?? []).includes(cnPF));
+        const queuedPF = queueEffectSpellUse(ctx, cnPF, oppOwnedQ, { exile: !!stub.exileAfterUse });
+        if (queuedPF) return done(queuedPF);
+      }
       const newCtxPF = { ...ctx, sourceCardNum: cnPF };
       // カードをトラッシュ/使用済みへ移動してから効果実行
       let stateAfterPF = ctx.ownerState;

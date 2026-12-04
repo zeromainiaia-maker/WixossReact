@@ -50,6 +50,9 @@ export function makeFillDeployCaps(p: {
 }): (c: ExecCtx) => ExecCtx {
   const { cardMap: battleCardMap, effectsMap } = p;
   return (c: ExecCtx): ExecCtx => {
+    // 🆕§5.3 `O-582`（2026-12-04）＝実戦の経路（ここを通る8か所）だけ、効果で使うスペルをカットイン窓へ回す（`queueEffectSpellUse`）。
+    //   ⚠golden・トレース計器・CPU の先読みはここを通らない＝従来どおりその場で解決する。
+    c.deferEffectSpellUse = true;
     c.deployCountCapSelf = deployCountCap({
       placingState: c.ownerState, opponentState: c.otherState,
       cardMap: battleCardMap, effectsMap, isPlacingOwnerTurn: c.isOwnerTurn,

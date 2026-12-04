@@ -21,7 +21,7 @@
 - **「共通する色」で無色を色として数えていた**（公式FAQ `WX06-015`＝無色のルリグのとき無色のスペルは回収できない）。多色の連結（「赤緑」）も1色ずつ割っていない箇所があった→**直した**（`splitCardColors` に統一・RULES `R-66`・golden 済み）。
 - **カットインのその場解決に保護が入っていなかった**（公式FAQ `WX06-002`〜`006`＝「アーツの効果を受けない」には付与もバニッシュもダウンもパワー修正もできない）。スタック解決は保護を組むが、`performCutinUse` は組んでいなかった→**直した**（`effectProtectionMaterials` を通す・golden 済み）。
 - **モードを解決時に選んでいる**（公式FAQ `WX06-011`＝使用宣言時に選び、解決時に選び直せない）→**`O-581` に登録**（RULES `R-67`・アーツ128／スペル86）。
-- **他のカードの効果でスペルを使ったとき「スペルを使用したとき」を集めない**（`WX07-014` で確認）＝`STUB{PLAY_FREE}` は効果を実行するだけで、相手のスペルを使ったときの記録（`opp_spell_used_just`）は `CAST_FROM_OPP_TRASH` でしか積まない＝《クロス・スクランブル》で相手のスペルを使っても `WX14-027`（「あなたが対戦相手のスペルを使用したとき」）が誘発しない。→**直した**（公式FAQ `WX14-027`・`WX21-038`）＝効果でスペルを実行する4か所（`PLAY_FREE`／`PLAY_SPELL_FREE_IGNORE_RESTRICTION`／`INTERNAL_USE_OPP_SPELL_FREE`／`TRASH_SPELL_FREE_USE_LIMIT`）が `recordEffectSpellUse` で使用回数（`USE_SPELL`）と印を積み、見張り（画面・ヘッドレス）が `collectEffectSpellUseTriggers` で両者の場から集める。相手のスペルカットインは `O-582` に登録（新しい機構）。
+- **他のカードの効果でスペルを使ったとき「スペルを使用したとき」を集めない**（`WX07-014` で確認）＝`STUB{PLAY_FREE}` は効果を実行するだけで、相手のスペルを使ったときの記録（`opp_spell_used_just`）は `CAST_FROM_OPP_TRASH` でしか積まない＝《クロス・スクランブル》で相手のスペルを使っても `WX14-027`（「あなたが対戦相手のスペルを使用したとき」）が誘発しない。→**直した**（公式FAQ `WX14-027`・`WX21-038`）＝効果でスペルを実行する4か所（`PLAY_FREE`／`PLAY_SPELL_FREE_IGNORE_RESTRICTION`／`INTERNAL_USE_OPP_SPELL_FREE`／`TRASH_SPELL_FREE_USE_LIMIT`）が `recordEffectSpellUse` で使用回数（`USE_SPELL`）と印を積み、見張り（画面・ヘッドレス）が `collectEffectSpellUseTriggers` で両者の場から集める。相手のスペルカットインも**直した**（`O-582`＝効果で使うスペルも `pending_spell` の窓を通る）。
 - **`PLAY_FREE` の `optional:false` を engine が見ていなかった**＝`execPlayFree` が常に0枚で確定できる選択を出していた＝原文「使用する」の live 7効果も断れた→**直した**（SEARCH に `optional` を渡す）。
 
 ## アーツ
