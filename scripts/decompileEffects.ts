@@ -1222,6 +1222,11 @@ function condJa(c?: any): string {
         return inner.endsWith('いる') ? `${inner.slice(0, -2)}いない`
           : inner.endsWith('ある') ? `${inner.slice(0, -2)}ない` : `${inner}ではない`;
       }
+      // 🆕`samePower`（2026-12-04）＝「同じパワーを持つ」シグニが N 体以上。
+      if (c.samePower) {
+        const innerSP = condJa({ ...c, samePower: undefined });
+        return innerSP.replace(/(場に(?:対象にできる)?)/, '$1同じパワーを持つ');
+      }
       // 🆕`onlyTargetable`（2026-12-04）＝「対象にできる」シグニだけ数える。
       if (c.onlyTargetable) {
         const innerOT = condJa({ ...c, onlyTargetable: undefined });

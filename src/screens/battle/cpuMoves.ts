@@ -10,7 +10,7 @@ import { applyCoinGain } from '../../engine/coinGain';
 import { collectAssistOnPlayTriggers } from '../../engine/triggerCollect';
 import { deployLimitBlockReason, deployCountCap } from '../../engine/deployLimit';
 import { isHandSigniPlayBlockedByPower } from '../../engine/blockAction';
-import { buildArtsPayerCtx, hasIgnoreLrigRestriction, type ArtsPayerCtx } from './artsUseGate';
+import { artsEffectiveCostStr, buildArtsPayerCtx, hasIgnoreLrigRestriction, type ArtsPayerCtx } from './artsUseGate';
 import { listAssistGrowCandidates } from './assistGrow';
 import { isPhaseSkipped } from './attackStepPhase';
 import { canSigniAttack, collectForcedAttackZones } from './signiAttackGate';
@@ -581,12 +581,16 @@ export function cpuCutinInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): {
   lrigClass: string;
   /** 🆕§5.6 `C-13`＝レゾナのカットインを出せるかの枠（**`cpuSummonBudget` の1本**＝`listCpuResonas` と同じ数字）。 */
   resonaBudget: CpuResonaBudget;
+  /** 🆕2026-12-04＝ルリグデッキのアーツの実効コスト（人間の `CutinModal` と同じ式）。 */
+  artsCostOf: (card: CardData) => string;
 } {
   const s = ctx.actor;
   const pool = buildEnergyPayPool(s, { turnPhase, isMyTurn: false, effectsMap: ctx.effectsMap });
   const { isAffordable } = basicAffordable(ctx, s);
   const budget = cpuSummonBudget(ctx, s);
+  const payerCI = buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn: false, turnPhase, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
   return {
+    artsCostOf: (card: CardData) => artsEffectiveCostStr(card, s, ctx.opponent, ctx.cardMap, ctx.effectsMap, payerCI),
     pool, energyPoolNums: energyPoolCardNums(pool), cards: ctx.allCards, isAffordable,
     energyReserve: ctx.reserveFor(s),
     effectivePowers: calcFieldPowers(s, ctx.opponent, false, ctx.effectsMap, ctx.cardMap, turnPhase),

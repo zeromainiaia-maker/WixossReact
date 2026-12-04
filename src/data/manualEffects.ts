@@ -926,8 +926,15 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   （`getCrossConditionText` が読む `《クロスアイコン》《名前》の右　かつ　《名前》の左` から名前を全部集める）。
   // ⚠**基準は `lastProcessedCards`**＝`SELECT_TARGET_ONLY` の resume が選んだシグニを入れる
   //   （`STORE_LAST_PROCESSED_TARGETS` が読むのと同じ値）。取れなければ空ヒット（fail-closed）。
+  // 🆕2026-12-04（WX13 確認）＝「それのレベル１につき」＝**対象にしたシグニ**のレベル（公式FAQ WX13-004＝バニッシュできなくても、
+  //   代わりに別のシグニがバニッシュされても、元々対象としたシグニのレベルぶん置く）。🔴旧＝`last_processed_level`（実際にバニッシュしたもの）。
+  'WX13-004': [
+    {"effectId":"WX13-004-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"緑","count":1},{"color":"黒","count":1},{"color":"無","count":1}]},"altCostOppTurn":[{"color":"緑","count":1},{"color":"黒","count":1},{"color":"無","count":3}],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true},{"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":{"$ref":"stored_target_level"}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  // 🆕2026-12-04（WX13 確認）＝①「すべてのシグニを**１枚ずつ**」＝同じ名前は1枚だけ（`distinct:name`）。🔴旧＝クロス条件の名前が1つでも同名を2枚出せた。
+  //   ②「対戦相手のシグニ１体を対象とし、〈クロス状態がある〉場合、それをバニッシュ」＝条件は宣言の後ろ（`O-516` と同じ形）。
   'WX13-012': [
-    {"effectId":"WX13-012-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"赤","count":1},{"color":"無","count":1}]},"action":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"c0","label":"自分のシグニ1体のクロス条件に含まれるシグニをデッキから場に出す","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"SEARCH","from":{"location":"deck","owner":"self"},"filter":{"cardType":"シグニ","nameInCrossConditionOfLastProcessed":true},"maxCount":2,"then":{"type":"ADD_TO_FIELD","owner":"self"},"afterSearch":{"type":"SHUFFLE_DECK","owner":"self"}}]}},{"choiceId":"c1","label":"クロス状態のシグニがいるなら対戦相手のシグニ1体をバニッシュ","action":{"type":"CONDITIONAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","crossState":true}},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WX13-012-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"赤","count":1},{"color":"無","count":1}]},"action":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"c0","label":"自分のシグニ1体のクロス条件に含まれるシグニをデッキから場に出す","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"SEARCH","from":{"location":"deck","owner":"self"},"filter":{"cardType":"シグニ","nameInCrossConditionOfLastProcessed":true},"maxCount":2,"selectionConstraint":{"distinct":"name"},"then":{"type":"ADD_TO_FIELD","owner":"self"},"afterSearch":{"type":"SHUFFLE_DECK","owner":"self"}}]}},{"choiceId":"c1","label":"クロス状態のシグニがいるなら対戦相手のシグニ1体をバニッシュ","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"CONDITIONAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","crossState":true}},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
 
   // ── WXDi-CP02-005 ／ 原文「…その中から＜ブルアカ＞のシグニ１枚を公開し手札に加え…
@@ -1433,9 +1440,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // WX13-013 ／ 原文：**同じパワーを持つ**シグニ３体を対象とし、それらをバニッシュする。
   //   （自分のシグニを含んでもよい。合計２体以下のシグニに使用することはできない）
   // 🔴旧 live＝制約が丸ごと無く、**盤面のどのシグニ3体でも**薙ぎ払えた（赤1エナの全体除去）。
-  // 🔑新設 `selectionConstraint.same:'power'`＝`same:'level'` の兄弟（印刷パワーで比較する近似）。
+  // 🔑新設 `selectionConstraint.same:'power'`＝`same:'level'` の兄弟。🆕2026-12-04＝選ぶ時点の**実効パワー**で比べる（`powerOf`）。
+  // 🆕2026-12-04＝「合計２体以下のシグニに使用することはできない」＝**同じ実効パワーの、対象にできるシグニが3体以上**いるときだけ使える（`samePower`）。
   'WX13-013': [
-    {"effectId":"WX13-013-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"赤","count":1}]},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"any","count":3,"filter":{"cardType":"シグニ"},"upToCount":false,"selectionConstraint":{"same":"power"}}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WX13-013-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"赤","count":1}]},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"any","count":3,"filter":{"cardType":"シグニ"},"upToCount":false,"selectionConstraint":{"same":"power"}}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"any","filter":{"cardType":"シグニ"},"minCount":3,"onlyTargetable":true,"samePower":true}},
   ],
 
   // WX21-010 ／ 原文：**同じパワーを持つ**対戦相手のシグニ２体を対象とし、それらをバニッシュする。
@@ -7086,17 +7094,22 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 「手札を３枚捨てる。そうした場合、すべてのシグニをバニッシュする。（あなたのシグニも含まれる）」
   // 旧JSONの誤り2点: ①「そうした場合」を IS_MY_TURN に誤パース（本来は3枚捨てた場合）/
   //   ②owner:'any' は execBanish で相手シグニのみ＝「あなたのシグニも含まれる」が欠落。
-  // → 手札3枚捨てをコスト化（discard:3）し、自分・対戦相手の全シグニをそれぞれ BANISH する。
+  // → 自分・対戦相手の全シグニをそれぞれ BANISH する。
+  // 🆕2026-12-04＝**捨てるのは効果**（公式FAQ WD02-007＝手札2枚以下でも使用宣言とエナの支払いはでき、解決時に3枚捨てられなければ
+  //   何も起こらない）。🔴旧＝`cost.discard:3`（`O-518` の読みA）で手札2枚以下では使えなかった。3枚そろわなければ1枚も捨てない（`allOrNone`）。
   'WD02-007': [
     {
       effectId: 'WD02-007-E1',
       effectType: 'ACTIVATED',
       timing: ['MAIN'],
-      cost: { energy: [{ color: '赤', count: 2 }], discard: 3 },
+      cost: { energy: [{ color: '赤', count: 2 }] },
       action: { type: 'SEQUENCE', steps: [
-        { type: 'BANISH', target: { type: 'SIGNI', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ' } } },
-        { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } } },
-      ] },
+        { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 3 }, allOrNone: true },
+        { type: 'CONDITIONAL', condition: { type: 'LAST_PROCESSED_COUNT_GTE', value: 3, verbJa: '捨てた' }, then: { type: 'SEQUENCE', steps: [
+          { type: 'BANISH', target: { type: 'SIGNI', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ' } } },
+          { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } } },
+        ] } },
+      ] } as import('../types/effects').EffectAction,
       duration: 'INSTANT',
       mandatory: false,
       parseStatus: 'MANUAL',
@@ -8947,7 +8960,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 🆕2026-12-04＝**アーツなので捨てるのは効果**（印刷コストは《無》×０だけ）。公式FAQ（WX08-022）＝
   //   「手札が0枚の状態で使用した場合、エナチャージを行う事は出来ますか？」→「いいえ、手札１枚を捨てる事が出来ない場合、何も起こりません。」
   //   ＝**手札0枚でも使える**（何も起きない）。🔴旧＝`cost.discard`（`O-518` の【起】の読みAを当てていた）で手札0枚では使えなかった。
-  //   ⚠`O-518` の判断（【起】の `WD02-007-E1`／`WX14-012-E1`）は変えない。
+  //   同じ形の `WD02-007-E1`（3枚）／`WX14-012-E1`（2枚）も公式FAQ が同じ読み（アーツ＝捨てるのは効果）＝同日に直した。
   'WX08-022': [
     {
       effectId: 'WX08-022-E1',
@@ -11522,10 +11535,15 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 後段が走る**。⚠実測＝`WX25-P1-TK2-E1` は手札2枚（原文は3枚）で**相手の場を全滅**させた。
   // ⇒ 枚数を明示する `LAST_PROCESSED_COUNT_GTE{value:N}` へ置き換える（兄弟の `WD14-011-BURST` /
   //   `WXK01-001-E2` は元からこの形＝**同じカード群の中で書き方が2種類に割れていた**）。
+  // 🆕2026-12-04＝「トラッシュからシグニ１枚を対象とし、あなたの手札が０枚の場合、それを手札に加える」＝
+  //   対象は**条件を見る前に宣言**する（`O-516` の形）。旧＝手札0枚のときだけ選んでいた（手札がある時は対象にならない）。
+  "WX14-022": [
+    {"effectId":"WX14-022-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"無","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"TRASH_CARD","owner":"self","count":1,"filter":{"cardType":"シグニ"}}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"CONDITIONAL","condition":{"type":"HAND_COUNT","owner":"self","operator":"eq","value":0},"then":{"type":"TRANSFER_TO_HAND","source":{"type":"TRASH_CARD","owner":"self","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}},"targetsStored":true}},{"type":"CONDITIONAL","condition":{"type":"ENERGY_COUNT","owner":"self","operator":"eq","value":0},"then":{"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":2}},{"type":"CONDITIONAL","condition":{"type":"FIELD_COUNT","owner":"self","operator":"eq","value":0},"then":{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"HAND_CARD","owner":"self","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}}}}]},"duration":"INSTANT","parseStatus":"MANUAL"},
+  ],
   "WX14-012": [
-    // 🆕§5.3 `O-518`（2026-09-16 **ユーザー判断＝読みA**）＝「手札を２枚捨てる。そうした場合」は**使用コスト**＝
-    //   2枚そろわないと使えない（旧＝解決時に捨てて、2枚そろったときだけ帰結）。
-    {"effectId":"WX14-012-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"赤","count":0}],"discard":2},"action":{"type":"SEARCH","from":{"location":"deck","owner":"self"},"filter":{"cardType":"シグニ","cardName":"フレイスロ"},"maxCount":2,"then":{"type":"ADD_TO_FIELD","owner":"self"},"afterSearch":{"type":"SHUFFLE_DECK","owner":"self"}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    // 🆕2026-12-04＝**捨てるのは効果**（公式FAQ WX14-012＝手札0枚・1枚でも使用できるが2枚捨てられないので以降は起きない・
+    //   1枚のみ捨てることもできない）。🔴旧＝`cost.discard:2`（`O-518` の読みA）で手札1枚以下では使えなかった。
+    {"effectId":"WX14-012-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"赤","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"TRASH","target":{"type":"HAND_CARD","owner":"self","count":2},"allOrNone":true},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":2,"verbJa":"捨てた"},"then":{"type":"SEARCH","from":{"location":"deck","owner":"self"},"filter":{"cardType":"シグニ","cardName":"フレイスロ"},"maxCount":2,"then":{"type":"ADD_TO_FIELD","owner":"self"},"afterSearch":{"type":"SHUFFLE_DECK","owner":"self"}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
   // ─────────────────────────────────────────────────────────────────────────
   // 2026-08-30 §5.2 Sheet2 バッチ6（速いレーン・原文を読み直して手書き）。

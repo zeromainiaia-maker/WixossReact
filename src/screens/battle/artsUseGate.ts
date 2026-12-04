@@ -286,6 +286,27 @@ export function artsLikeCostKind(card: { Type?: string } | null | undefined): '�
   return (card?.Type ?? '').includes('ピース') ? 'ピース' : 'アーツ';
 }
 
+/**
+ * 🆕2026-12-04＝アーツ1枚の**実効コスト**（印刷コスト→コスト計算→常在の増減→特定カードの軽減→【チェイン】の予約）。
+ * 通常の使用（`checkArtsUse`）とスペルカットインでの使用（CPU の `cpuCutin`）が**同じ式**を通る。
+ * 🔴旧＝CPU のカットインは印刷コストのまま払っていた（軽減・【チェイン】・打ち消すスペルぶんの《無》が入らない）。
+ */
+export function artsEffectiveCostStr(
+  card: CardData, my: PlayerState, op: PlayerState,
+  cardMap: Map<string, CardData>, effectsMap: Map<string, CardEffect[]>, payer: ArtsPayerCtx,
+): string {
+  const myLrigCard = cardMap.get(my.field.lrig.at(-1) ?? '');
+  return applyNextArtsCostReduction(applySpecificCardCostReduction(applyContinuousCostDecreases(
+    computeArtsEffectiveCost(card, my, myLrigCard?.CardName,
+      cardMap.get(op.field.lrig.at(-1) ?? '')?.Color ?? '',
+      myLrigCard ? parseInt(myLrigCard.Level ?? '0') : 0,
+      cardMap, payer.lrigNameAliases, payer.artsThresholdReductions,
+      { oppState: op, cardCostReplacements: my.card_cost_replacements }, costScalingOf(card.CardNum, effectsMap),
+      costReplacementOf(card.CardNum, effectsMap)),
+    artsLikeCostKind(card), card.Color, payer.costModsForMy), card.CardName, payer.specificCardCostReductions),
+    my.next_arts_cost_reduction, card.Color);
+}
+
 /** アーツ1枚の使用可否と実効コスト。**提示側と CPU の両方がこれだけを見る**。 */
 export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   const { card, my, op, isMyTurn, turnPhase, cards, cardMap, effectsMap, payer } = p;
@@ -298,16 +319,7 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
     .filter(m => m.direction === 'increase' && m.targetCardType === costKind)
     .flatMap(m => m.amount);
   // 実効コスト＝**アーツの全入口で完全に同じ式**（タスク12(xcii)(xciii)）。
-  const myLrigCard = cardMap.get(my.field.lrig.at(-1) ?? '');
-  const reducedCost = applyNextArtsCostReduction(applySpecificCardCostReduction(applyContinuousCostDecreases(
-    computeArtsEffectiveCost(card, my, myLrigCard?.CardName,
-      cardMap.get(op.field.lrig.at(-1) ?? '')?.Color ?? '',
-      myLrigCard ? parseInt(myLrigCard.Level ?? '0') : 0,
-      cardMap, payer.lrigNameAliases, payer.artsThresholdReductions,
-      { oppState: op, cardCostReplacements: my.card_cost_replacements }, costScalingOf(cardNum, effectsMap),
-      costReplacementOf(cardNum, effectsMap)),
-    costKind, card.Color, payer.costModsForMy), card.CardName, payer.specificCardCostReductions),
-    my.next_arts_cost_reduction, card.Color);
+  const reducedCost = artsEffectiveCostStr(card, my, op, cardMap, effectsMap, payer);
   // ベット宣言でのみ成立する置換は宣言が支払いUI内なので、ここでは「ベットすれば払えるか」だけ見る。
   const betSpec = betOptionsOf(cardNum, effectsMap);
   const betCoinMin = betSpec.variable ? 1 : Math.min(...betSpec.options, Infinity);

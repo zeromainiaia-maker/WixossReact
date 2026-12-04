@@ -3,7 +3,7 @@ import type { CardEffect } from '../../types/effects';
 import { getCardNum } from '../../engine/execUtils';
 import { collectCutinCandidates, type CutinCandidateInput } from './cutinCandidates';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
-import { energyCostToString } from './costs';
+import { energyCostToString, parseGrowCost } from './costs';
 import { evaluateBoard, simulateEffect, type LookaheadCtx } from './cpuLookahead';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { paidFieldLevels, pickCpuResonaSelection, pickCpuResonaZone } from './cpuSummon';
@@ -43,6 +43,8 @@ export interface CpuCutinPickInput extends Omit<CutinCandidateInput, 'responderI
   /** 全カード（エナ支払いの権威関数に渡す）。 */
   cards: CardData[];
   isAffordable: (selectedNums: string[], costStr: string) => boolean;
+  /** 🆕2026-12-04＝ルリグデッキのアーツの実効コスト（`artsEffectiveCostStr`）。省略時は印刷コスト。 */
+  artsCostOf?: (card: CardData) => string;
   /** グロウ用エナの予約（`cpuGrowReserve.ts`）。 */
   energyReserve?: CpuEnergyReserve;
   /**
@@ -101,13 +103,19 @@ export function cpuCanAutoPayCutin(effect: CardEffect | undefined): boolean {
     (Array.isArray(v) ? v.length === 0 : !v) || CPU_CUTIN_AUTO_PAYABLE_COST_KEYS.has(k));
 }
 
-/** 候補のエナコスト（文字列表現＝支払いモーダルと同じ形）。 */
-const cutinCostStr = (c: CutinCandidate): string =>
-  c.kind === 'effect' ? energyCostToString(c.effect.cost?.energy ?? []) : '';
+/**
+ * 候補のエナコスト（文字列表現＝支払いモーダル `CutinModal` と同じ形）。
+ * 🆕2026-12-04＝ルリグデッキのアーツは**実効コスト**（`artsEffectiveCostStr`＝軽減・【チェイン】）＋打ち消すスペルぶんの《無》
+ *   （`additionalColorlessCost`）。🔴旧＝印刷コストのまま＝打ち消すスペルぶんの《無》を払わずに使えた。
+ */
+const cutinCostStr = (c: CutinCandidate, artsCostOf?: (card: CardData) => string): string =>
+  c.kind !== 'effect' ? ''
+    : `${c.source === 'lrig_deck' && artsCostOf ? artsCostOf(c.card) : energyCostToString(c.effect.cost?.energy ?? [])}`
+      + (c.additionalColorlessCost ? `《無》×${c.additionalColorlessCost}` : '');
 
 /** 候補のエナコストの合計（軽い順に並べるための鍵）。 */
-const cutinCostTotal = (c: CutinCandidate): number =>
-  c.kind === 'effect' ? (c.effect.cost?.energy ?? []).reduce((sum, e) => sum + e.count, 0) : 0;
+const cutinCostTotal = (c: CutinCandidate, artsCostOf?: (card: CardData) => string): number =>
+  parseGrowCost(cutinCostStr(c, artsCostOf)).reduce((sum, e) => sum + e.count, 0);
 
 /** 🆕§5.6 `C-11`＝打ち消す／打ち消さないの点差（どちらも CPU 視点の盤面の点数）。 */
 export interface CutinCounterScore {
@@ -226,7 +234,7 @@ export function pickCpuCutin(p: CpuCutinPickInput): CpuCutinChoice | null {
   /** その候補を撃つと決めたときの手（払えなければ `null`）。 */
   const planEffect = (candidate: EffectCutinCandidate) => {
     const costIndices = selectEnergyIndicesForCost({
-      poolNums: p.energyPoolNums, cards: p.cards, costStr: cutinCostStr(candidate),
+      poolNums: p.energyPoolNums, cards: p.cards, costStr: cutinCostStr(candidate, p.artsCostOf),
       isAffordable: p.isAffordable, reserve: p.energyReserve,
     });
     return costIndices ? { candidate, costIndices } : null;
@@ -249,7 +257,7 @@ export function pickCpuCutin(p: CpuCutinPickInput): CpuCutinChoice | null {
     const ordered = [...scored].sort((a, b) =>
       (Number(b.candidate.countersSpell ?? true) - Number(a.candidate.countersSpell ?? true))
       || ((b.score?.gain ?? 0) - (a.score?.gain ?? 0))
-      || (cutinCostTotal(a.candidate) - cutinCostTotal(b.candidate)));
+      || (cutinCostTotal(a.candidate, p.artsCostOf) - cutinCostTotal(b.candidate, p.artsCostOf)));
     const best = ordered[0];
     return { candidate: best.candidate, costIndices: best.costIndices };
   }

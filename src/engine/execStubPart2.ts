@@ -10,7 +10,7 @@ import { textHasKeyword } from '../utils/keywords';
 import { effectiveCardOf, nameRuleScopeCards } from './nameIdentityRules';
 import {
   done, doneFailed, addLog, finitePowerDelta, logCardLabel, needsInteraction, ownerState, setOwnerState,
-  removeFromField, fieldCandidates, selectOrInteract, splitColors, banishDestination, banishRedirectOpts,
+  removeFromField, fieldCandidates, kwCtxFor, selectOrInteract, splitColors, banishDestination, banishRedirectOpts,
   getCardNum,
   createTokenInstanceId,
   resolveTokenBase,
@@ -288,7 +288,7 @@ export function execStubPart2(
       return done(addLog({ ...ctx, otherState: { ...ctx.otherState, temp_power_mods: modsPMCV } },
         `${ctx.cardMap.get(existPMCV)?.CardName ?? existPMCV}のパワー${totalDeltaPMCV}（色${varietyPMCV}種）`));
     }
-    const oppCandsPMCV = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers);
+    const oppCandsPMCV = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
     if (oppCandsPMCV.length === 0) return done(addLog(ctx, '相手シグニなし（POWER_MOD_BY_COLOR_VARIETY）'));
     // 🔴**継続ステップにも payload を積む**（自己再帰する受け皿。第59バッチの教訓）。
     const contPMCV: StubAction = { type: 'STUB', id: 'POWER_MOD_BY_COLOR_VARIETY', powerPerUnit: specPMCV };
@@ -347,7 +347,7 @@ export function execStubPart2(
     const lastTrashedPMTSL = ctx.ownerState.trash.at(-1) ?? '';
     const lvPMTSL = parseInt(ctx.cardMap.get(lastTrashedPMTSL)?.Level ?? '0') || 0;
     if (lvPMTSL === 0) return done(addLog(ctx, 'パワー修正（トラッシュシグニLv0）'));
-    const oppCandsPMTSL = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers);
+    const oppCandsPMTSL = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
     if (oppCandsPMTSL.length === 0) return done(addLog(ctx, '相手シグニなし（POWER_MOD_BY_TRASHED_SIGNI_LEVEL）'));
     const noopPMTSL: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
     const contPMTSL: StubAction = { type: 'STUB', id: 'INTERNAL_PMBTSL_APPLY' };
@@ -2742,7 +2742,7 @@ export function execStubPart2(
     //   ＜トリック＞のシグニ**を好きな数対象とし、それらを場から手札に加える」）。
     //   ⚠混ぜるのは**候補**だけで、`lastProcessedCards` に載せるのは【トラップ】だけ（下の APPLY 参照）。
     const signiCandsTTH = specTTH.alsoSigniFilter
-      ? fieldCandidates(ctx.ownerState, specTTH.alsoSigniFilter, ctx.cardMap, ctx.effectivePowers)
+      ? fieldCandidates(ctx.ownerState, specTTH.alsoSigniFilter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.ownerState, ctx))
       : [];
     const poolTTH = [...trapsToHandTTH, ...signiCandsTTH];
     if (poolTTH.length === 0) return doneFailed(addLog(ctx, 'トラップなし'));
@@ -4599,7 +4599,7 @@ export function execStubPart2(
         : '裏向きにできる対象なし'));
     }
     // 相手シグニを選択
-    const candsFDOS = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers);
+    const candsFDOS = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
     if (candsFDOS.length === 0) return done(addLog(ctx, '裏向き対象なし（相手フィールド空）'));
     const applyFDOS: StubAction = { type: 'STUB', id: 'FACE_DOWN_OPP_SIGNI' };
     return selectOrInteract(candsFDOS, 1, false, 'opp_field', applyFDOS as EffectAction, undefined, ctx);

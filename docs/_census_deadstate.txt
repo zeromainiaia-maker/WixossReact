@@ -6,12 +6,12 @@ PlayerState のキー: 412
 
 
 ## 参考：書き込みの多い順（上位40）
-  1927 読 / 117 書  energy
+  1928 読 / 117 書  energy
   1617 読 /  79 書  deck
   2256 読 /  71 書  hand
   4291 読 /  70 書  field
   1960 読 /  69 書  trash
-   269 読 /  34 書  lrig_deck
+   270 読 /  34 書  lrig_deck
     61 読 /  33 書  temp_power_mods
    219 読 /  28 書  lrig_trash
    331 読 /  20 書  actions_done
@@ -45,4 +45,4 @@ PlayerState のキー: 412
     20 読 /   7 書  lrig_upkeep_condition
      1 読 /   7 書  no_damage_current_signi_attack
     19 読 /   6 書  granted_effects
-    70 読 /   6 書  abilities_removed
+    71 読 /   6 書  abilities_removed

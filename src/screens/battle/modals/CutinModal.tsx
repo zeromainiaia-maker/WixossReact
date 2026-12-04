@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
-import { canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, computeArtsEffectiveCost, costReplacementOf, costScalingOf, applyContinuousCostDecreases, applySpecificCardCostReduction, coinPayableFor } from '../costs';
+import { canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, computeArtsEffectiveCost, costReplacementOf, costScalingOf, applyContinuousCostDecreases, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor } from '../costs';
 import type { CardData } from '../../../types';
 import type { BattleModalCtx, CutinCandidate, EffectCutinCandidate } from './types';
 import { payUnderSelfTrash, underSelfCostCandidates } from '../underAnySigniCost';
@@ -91,7 +91,9 @@ export function CutinModal(p: CutinModalProps) {
         { oppState: op, cardCostReplacements: my.card_cost_replacements }, costScalingOf(card.CardNum, effectsMap),
         costReplacementOf(card.CardNum, effectsMap)),
       artsLikeCostKind(card), card.Color, activeCostMods.forMy);
-    return applySpecificCardCostReduction(eff, card.CardName, specificCardCostReductions);
+    // 🆕2026-12-04＝【チェイン】の予約（次に使うアーツ）も通常の使用と同じく入れる（`applyNextArtsCostReduction`）。
+    return applyNextArtsCostReduction(applySpecificCardCostReduction(eff, card.CardName, specificCardCostReductions),
+      my.next_arts_cost_reduction, card.Color);
   };
   return (
     <>

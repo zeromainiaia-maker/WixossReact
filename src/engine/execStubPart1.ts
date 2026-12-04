@@ -11,7 +11,7 @@ import type {
 import type { ExecCtx, ExecResult } from './execUtils';
 import {
   done, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState,
-  removeFromField, removeAllFieldSigni, fieldCandidates, selectOrInteract, shuffle, getCardNum, matchesFilter, evalCondition,
+  removeFromField, removeAllFieldSigni, fieldCandidates, kwCtxFor, selectOrInteract, shuffle, getCardNum, matchesFilter, evalCondition,
   createTokenInstanceId, resolveTokenBase, banishDestination, banishRedirectOpts,
   resolveCountRef,
   resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, optionalCostExtraLabels,
@@ -430,7 +430,7 @@ export function execStubPart1(
     let cands = anySTO ? anySTO.cands
       : tgt.type === 'LRIG'
         ? lrigCandsSTO
-        : fieldCandidates(state, selectFilter, ctx.cardMap, ctx.effectivePowers);
+        : fieldCandidates(state, selectFilter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(state, ctx));
     if (tgt.type === 'CENTER_LRIG_OR_SIGNI' && lrigCandsSTO.length > 0) cands = [...lrigCandsSTO, ...cands];
     // 🆕**§5.3 `O-466`（2026-09-16）＝「シグニゾーンからカード1枚を対象とし」＝シグニ本体＋【アクセ】。**
     //   ⚠**実行側（`execTrash` の SIGNI 分岐の `includeAcce`）と対で入れること**＝宣言と実行で
@@ -2037,7 +2037,7 @@ export function execStubPart1(
     const selfSigni = ctx.ownerState.field.signi
       .map((stack, zi) => stack?.at(-1) ? { cn: stack.at(-1)!, zi } : null)
       .filter(Boolean) as { cn: string; zi: number }[];
-    const oppSigni = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers);
+    const oppSigni = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
     if (selfSigni.length === 0 || oppSigni.length === 0) {
       return done(addLog(ctx, 'トレード条件未達（シグニなし）'));
     }
@@ -2053,7 +2053,7 @@ export function execStubPart1(
   }
   // 手札を捨てて対戦相手シグニを対象とする効果（スタンドアロン時：手札1枚捨て+相手シグニをlastProcessedCardsへ）
   if (stub.id === 'TARGET_AND_DISCARD_HAND') {
-    const oppCandsTADH = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers);
+    const oppCandsTADH = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
     if (oppCandsTADH.length === 0 || ctx.ownerState.hand.length === 0)
       return done(addLog(ctx, '対戦相手シグニまたは手札なし（TARGET_AND_DISCARD_HAND）'));
     // 手札を1枚自動捨て（末尾）→ 相手シグニをlastProcessedCardsへ
@@ -4858,7 +4858,7 @@ export function execStubPart1(
 
   // 相手シグニをデッキに加えてシャッフル
   if (stub.id === 'OPP_SIGNI_TO_DECK_AND_SHUFFLE') {
-    const oppCandsSDS = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers);
+    const oppCandsSDS = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
     if (oppCandsSDS.length === 0) return done(addLog(ctx, '相手フィールドにシグニなし'));
     // 🆕2026-10-03＝`allSigni`＝「対戦相手の**すべての**シグニをデッキに加えてシャッフルする」（`WX26-P1-051-E1`）＝選ばせない。
     if (stub.allSigni) {

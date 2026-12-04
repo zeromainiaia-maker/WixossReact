@@ -201,7 +201,7 @@ import { CPU_WATCHDOG_IDLE_MS, cpuBattleKey, lastCommitArrived, cpuShouldAct, cp
 import { pickCpuEnergyChargeIndex, pickCpuHandLimitDiscards, pickCpuMulliganIndices, spellChargeKeep } from '../src/screens/battle/cpuHandLimit';
 import { cpuShouldChargeEnergy, fieldChargeAllowed, mainPhaseLrigLevel, pickCpuEnergyCharge } from '../src/screens/battle/cpuEnergyCharge';
 import { cardFeatures, cardStrength, effectValueOf, KEYWORD_VALUE, WEIGHTS as STRENGTH_WEIGHTS } from '../src/screens/battle/cpuCardStrength';
-import { calcFieldPowers } from '../src/engine/effectEngine';
+import { calcFieldPowers, getCrossConditionText } from '../src/engine/effectEngine';
 import { CPU_STATE_DEFS, countCardsInState, statePlacesFor } from '../src/screens/battle/cpuPlanStates';
 import { cpuPlanBoardCtx, cpuPlanDeploysFit, planAllowsUseIn, cpuTargetCondHolds, cpuTargetCondsLabel, isEmptyCpuDeckPlan, normalizeCpuDeckPlan, planEffectPick, planDeployBonus, planTargetBonus, planUseBonus, pruneCpuDeckPlan, resolveCpuTargetMode, resolveCpuTargetSpec, PLAN_WEIGHTS, CPU_CARD_USES, CPU_COMBO_USES, withKnowledgeArtsUse } from '../src/screens/battle/cpuDeckPlan';
 import { performCpuMulligan } from '../src/screens/battle/controller/performMulligan';
@@ -65466,11 +65466,11 @@ test('選択UI枚数ゲート E2E: 部分払いでは「そうした場合」が
   eq(wipe(2), 2, '手札2枚（原文は3枚）では全滅しない＝部分払いで後段が走らない');
   eq(wipe(3), 0, '手札3枚なら原文どおり相手の場が全滅する（対照＝ゲートが強すぎないこと）');
 
-  // 🆕§5.3 `O-518`（2026-09-16 **ユーザー判断＝読みA**）＝`WX14-012-E1`「手札を２枚捨てる。そうした場合」は**使用コスト**＝
-  //   解決時の部分払いそのものが起きない（2枚そろわないと使えない）＝この E2E の対象から外し、形だけ固定する。
+  // 🆕2026-12-04＝`WX14-012-E1` は公式FAQ どおり捨てるのは効果（`allOrNone`＝2枚そろわなければ1枚も捨てない＝部分払いが起きない）。
+  //   挙動は「WD02-007-E1・WX14-012-E1 live」で固定する。ここでは形だけ。
   const w14012 = effectsMap.get('WX14-012')!.find(e => e.effectId === 'WX14-012-E1')!;
-  eq(w14012.cost?.discard, 2, 'WX14-012-E1: 手札2枚捨ては使用コスト');
-  eq(w14012.action.type, 'SEARCH', 'WX14-012-E1: 解決時は《フレイスロ》のサーチだけ（手札破棄を解決時にしない）');
+  ok(!w14012.cost?.discard, 'WX14-012-E1: 手札2枚捨ては使用コストではない（FAQ）');
+  ok(JSON.stringify(w14012.action).includes('"allOrNone":true'), 'WX14-012-E1: 2枚そろわなければ捨てない');
 }));
 
 // ── §5.2 Sheet2 バッチ6（2026-08-30）：意味照合 段2 の残 OPEN 消化 ──
@@ -85533,6 +85533,132 @@ test('WX08-022-E1 live: 手札を捨てるのは効果（手札0枚でも使え�
   eq(r1.ownerState.energy.length, c1.ownerState.energy.length + 2, '🔴捨てたらデッキの上から2枚エナ');
 }));
 
+// ═══ 2026-12-04 アーツ確認 WX13 ═══
+// 公式FAQ WX13-004＝バニッシュできなくても元々対象としたシグニのレベルぶんエナに置く。
+test('WX13-004-E1 live: 「それのレベル１につき」は対象にしたシグニのレベル（バニッシュできなくても置く）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX13-004')!.find(e => e.effectId === 'WX13-004-E1')!;
+  const tgt = findCard(c => c.Type === 'シグニ' && c.Level === '3');
+  const mk = (immune: boolean) => {
+    const c = mkCtx({}, { signi: [tgt] }, 'WX13-004');
+    if (immune) c.otherState = { ...c.otherState, keyword_grants: { [tgt]: ['PROTECTION:BANISH:any'] } };
+    return { c, r: run(eff.action, c) };
+  };
+  const a = mk(false);
+  ok(!a.r.otherState.field.signi.some(st => st?.at(-1) === tgt), 'バニッシュされる');
+  eq(a.r.ownerState.energy.length, a.c.ownerState.energy.length + 3, 'レベル3＝3枚');
+  const b = mk(true);
+  ok(b.r.otherState.field.signi.some(st => st?.at(-1) === tgt), '耐性があれば残る');
+  eq(b.r.ownerState.energy.length, b.c.ownerState.energy.length + 3, '🔴バニッシュできなくてもレベル3ぶん置く（FAQ）');
+}));
+
+test('WX13-012-E1 live: ①クロス条件のシグニは同じ名前を1枚だけ／②条件の前に対象を宣言する', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX13-012')!.find(e => e.effectId === 'WX13-012-E1')!;
+  const ch = (eff.action as import("../src/types/effects").ChooseAction).choices;
+  const search = (ch[0].action as SequenceAction).steps[1] as import("../src/types/effects").SearchAction;
+  eq(search.selectionConstraint?.distinct, 'name', '🔴「１枚ずつ」＝同じ名前は1枚');
+  const st2 = (ch[1].action as SequenceAction).steps ?? [];
+  eq((st2[0] as StubAction)?.id, 'SELECT_TARGET_ONLY', '②先頭は対象宣言');
+  eq(st2[2]?.type, 'CONDITIONAL', '②条件は宣言の後ろ');
+  ok(JSON.stringify(st2[2]).includes('"targetsStored":true'), '②帰結は宣言した対象へ');
+  // 挙動＝クロス条件の名前が1つのシグニ。デッキに同名2枚 → 場に出るのは1枚。
+  const crossSigni = findCard(c => c.Type === 'シグニ' && (getCrossConditionText(c)?.match(/《/g) ?? []).length === 1);
+  const partnerName = getCrossConditionText(cardMap.get(crossSigni))!.match(/《([^》]+)》/)![1].trim();
+  const partner = findCard(c => c.CardName === partnerName && c.Type === 'シグニ');
+  const c = mkCtx({ signi: [crossSigni, null, null] }, {}, 'WX13-012');
+  c.ownerState = { ...c.ownerState, deck: [`${partner}#1`, `${partner}#2`, ...c.ownerState.deck] };
+  const r = run(ch[0].action, c);
+  const onField = r.ownerState.field.signi.filter(st => (st?.at(-1) ?? '').split('#')[0] === partner).length;
+  eq(onField, 1, `🔴《${partnerName}》は1枚だけ場に出る`);
+}));
+
+test('WX13-013-E1 live: 同じ「実効」パワーの3体／対象にできる3体がいなければ使えない', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX13-013')!.find(e => e.effectId === 'WX13-013-E1')!;
+  const a = SIGNI_P3000, b = SIGNI_P12000, d = findCard(c => c.Type === 'シグニ' && c.Power === '5000');
+  const mk = (powers: [number, number, number]) => {
+    const c = mkCtx({ signi: [a, null, null] }, { signi: [b, d, null] }, 'WX13-013');
+    c.effectivePowers = new Map([[a, powers[0]], [b, powers[1]], [d, powers[2]]]);
+    return c;
+  };
+  const use = (c: ExecCtx) => evalUseCondition(eff.condition!, c.ownerState, c.otherState, cardMap as Map<string, CardData>, 'WX13-013', 'ATTACK_ARTS', c.effectivePowers);
+  ok(!use(mk([3000, 12000, 5000])), '同じパワーが3体いなければ使えない');
+  ok(use(mk([8000, 8000, 8000])), '🔴印刷が違っても実効パワーが同じ3体なら使える');
+  const c = mk([8000, 8000, 8000]);
+  const res = executeEffect(eff, c);
+  ok(!res.done && res.pending.type === 'SELECT_TARGET', '対象を選ぶ');
+  if (!res.done && res.pending.type === 'SELECT_TARGET') {
+    const sc = (res.pending as { selectionConstraint?: import("../src/types/effects").SelectionConstraint }).selectionConstraint;
+    ok(satisfiesSelectionConstraint([a, b, d], sc, cardMap), '🔴実効パワーが同じ3体は選べる（印刷は 3000/12000/5000）');
+  }
+  const c2 = mk([8000, 8000, 5000]);
+  const r2 = executeEffect(eff, c2);
+  ok(r2.done, '組が成立しない盤面では選択に入らない（何もしない）');
+}));
+
+// ═══ 2026-12-04 アーツ確認 WX14 ═══
+// 「【K】を持つシグニ」＝いま持っているキーワード（常在・一時付与・能力の喪失）。本文の言及だけ（「【ランサー】によって」）は持っていない。
+test('WX14-004-E1 live ③: 【アサシン】【ランサー】【ダブルクラッシュ】を「いま持つ」シグニだけ（言及だけ・能力を失ったものは除く）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX14-004')!.find(e => e.effectId === 'WX14-004-E1')!;
+  const c3 = (eff.action as import('../src/types/effects').ChooseAction).choices[2].action;
+  const lancer = findCard(c => isSigni(c) && (effectsMap.get(c.CardNum) ?? []).some(e => e.effectType === 'CONTINUOUS' && !e.activeCondition
+    && e.action.type === 'GRANT_KEYWORD' && (e.action as { keyword: string }).keyword === 'ランサー' && (e.action as { target: { count: unknown } }).target.count === 1));
+  const mention = 'WX19-028';   // 「【ランサー】によって…クラッシュしたとき」＝持っていない
+  const removed = findCard(c => isSigni(c) && c.CardNum !== lancer && (effectsMap.get(c.CardNum) ?? []).some(e => e.effectType === 'CONTINUOUS' && !e.activeCondition
+    && e.action.type === 'GRANT_KEYWORD' && (e.action as { keyword: string }).keyword === 'アサシン' && (e.action as { target: { count: unknown } }).target.count === 1));
+  const granted = SIGNI_P3000;
+  const c = mkCtx({}, { signi: [lancer, mention, removed] }, 'WX14-004');
+  c.effectsMap = effectsMap;
+  c.otherState = { ...c.otherState, abilities_removed: [removed] };
+  c.ownerState = { ...c.ownerState, field: { ...c.ownerState.field, signi: [[granted], null, null] }, keyword_grants: { [granted]: ['ダブルクラッシュ'] } };
+  const r = run(c3, c);
+  const on = (st: PlayerState, n: string) => st.field.signi.some(z => z?.at(-1) === n);
+  ok(!on(r.otherState, lancer), '印字の【ランサー】はバニッシュされる');
+  ok(on(r.otherState, mention), '🔴本文で【ランサー】に言及しているだけのシグニはバニッシュされない');
+  ok(on(r.otherState, removed), '🔴能力を失ったシグニは【アサシン】を持たない');
+  ok(!on(r.ownerState, granted), '一時付与の【ダブルクラッシュ】（自分のシグニ）もバニッシュされる');
+}));
+
+test('WX14-011-E1 live ①: 4枚引いて、手札2枚を見ないで（無作為に）除外＝対話なし', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX14-011')!.find(e => e.effectId === 'WX14-011-E1')!;
+  const c1 = (eff.action as import('../src/types/effects').ChooseAction).choices[0].action;
+  const c = mkCtx({ hand: 1 }, {}, 'WX14-011');
+  const before = c.ownerState.hand.length;
+  const r = executeAction(c1, c);
+  ok(r.done, '🔴対話にならない（相手が表の手札を見て選ぶ形にしない）');
+  if (!r.done) return;
+  eq(r.ownerState.hand.length, before + 4 - 2, '4枚引いて2枚除外');
+  eq((r.ownerState.excluded ?? []).length, 2, '2枚がゲームから除外');
+}));
+
+test('WX14-022-E1 live: トラッシュのシグニを先に対象とし、手札0枚なら手札へ（手札があれば加えない）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX14-022')!.find(e => e.effectId === 'WX14-022-E1')!;
+  const mk = (hand: string[]) => { const c = mkCtx({}, {}, 'WX14-022'); c.ownerState = { ...c.ownerState, hand, trash: [SIGNI_L2], energy: [SIGNI_L4], field: { ...c.ownerState.field, signi: [[SIGNI_L1], null, null] } }; return c; };
+  for (const [hand, want] of [[[], 1], [[SIGNI_L3], 1]] as const) {
+    const first = executeAction(eff.action, mk([...hand]));
+    ok(!first.done && first.pending.type === 'SELECT_TARGET', `手札${hand.length}枚でも対象を宣言する`);
+    if (first.done || first.pending.type !== 'SELECT_TARGET') continue;
+    const r = finish(resumeSelectTarget([SIGNI_L2], first.pending, ctxAfter(first, mk([...hand]))), mk([...hand]));
+    eq(r.ownerState.hand.includes(SIGNI_L2), hand.length === 0, `手札${hand.length}枚: 対象を手札に加えるか`);
+    void want;
+  }
+}));
+
+// 公式FAQ WX14-012／WD02-007＝手札が足りなくても使える。足りなければ1枚も捨てず、以降は起きない。
+test('WD02-007-E1・WX14-012-E1 live: 手札をN枚捨てるのは効果（足りなければ捨てず何も起きない）', () => withSavedCursor(() => {
+  const wd = effectsMap.get('WD02-007')!.find(e => e.effectId === 'WD02-007-E1')!;
+  const opp = SIGNI_P12000;
+  const mk = (hand: string[]) => { const c = mkCtx({}, { signi: [opp] }, 'WD02-007'); c.ownerState = { ...c.ownerState, hand }; return c; };
+  const short = run(wd.action, mk([SIGNI_L1, SIGNI_L2]));
+  eq(short.ownerState.hand.length, 2, '🔴手札2枚＝1枚も捨てない（3枚捨てられない）');
+  ok(short.otherState.field.signi.some(z => z?.at(-1) === opp), '何も起きない（バニッシュしない）');
+  const full = run(wd.action, mk([SIGNI_L1, SIGNI_L2, SIGNI_L3]));
+  eq(full.ownerState.hand.length, 0, '3枚捨てる');
+  ok(!full.otherState.field.signi.some(z => z?.at(-1) === opp), '捨てたらすべてのシグニをバニッシュ');
+  const wx = effectsMap.get('WX14-012')!.find(e => e.effectId === 'WX14-012-E1')!;
+  const c1 = mkCtx({}, {}, 'WX14-012'); c1.ownerState = { ...c1.ownerState, hand: [SIGNI_L1] };
+  const r1 = run(wx.action, c1);
+  eq(r1.ownerState.hand.length, 1, '🔴手札1枚＝1枚のみ捨てることもできない（FAQ）');
+}));
+
 // ═══ §5.3 `O-582`（2026-12-04）＝効果で使ったスペルも相手のスペルカットイン窓を通る ═══
 // 公式FAQ `WX21-038`「このスペルで使用された他のスペルにも【スペルカットイン】できる」。
 // 🔴旧＝engine がその場で解決し `pending_spell` を通らなかった＝相手に応答の機会が無かった。
@@ -86537,10 +86663,11 @@ test('§5.3 索引G 第366: 修正した効果の live の形', () => {
     ok(s(id).includes('"type":"TRASH","target":{"type":"HAND_CARD","owner":"self","count":1') && !s(id).includes('OPTIONAL_COST'),
       `🔴O-418 ${id}: 「手札を捨てる。そうした場合」が任意コストのまま（払える盤面で辞退できる）`);
   }
-  // 🆕§5.3 `O-518`（2026-09-16 **ユーザー判断＝読みA**）＝【起】の本文が「手札をN枚捨てる。そうした場合」で始まる3効果は**使用コスト**。
+  // 🆕2026-12-04＝`O-518` の3効果（`WD02-007-E1`／`WX14-012-E1`／`WX08-022-E1`）はアーツ＝公式FAQ どおり**捨てるのは効果**
+  //   （手札が足りなくても使える・そろわなければ1枚も捨てず何も起きない）。旧＝使用コスト（読みA）。
   for (const [id, n] of [['WD02-007-E1', 3], ['WX14-012-E1', 2]] as const) {
-    eq(g365Get(id).cost?.discard, n, `🔴O-518 ${id}: 「手札を${n}枚捨てる。そうした場合」が使用コストになっていない`);
-    ok(!s(id).includes('"HAND_CARD"'), `🔴O-518 ${id}: 手札破棄を解決時にもしている（二重）`);
+    ok(!g365Get(id).cost?.discard, `🔴${id}: 「手札を${n}枚捨てる」が使用コストのまま（FAQ＝足りなくても使える）`);
+    ok(s(id).includes(`"type":"TRASH","target":{"type":"HAND_CARD","owner":"self","count":${n}},"allOrNone":true`), `${id}: 解決時に${n}枚捨てる（そろわなければ捨てない）`);
   }
   const cp080 = g365Get('WXDi-CP02-080-E1').action as ConditionalAction;
   ok(cp080.type === 'CONDITIONAL' && cp080.condition.type === 'ALL_FIELD_SIGNI_MATCH' && JSON.stringify(cp080.then).includes('"CHOOSE"'),

@@ -3,9 +3,9 @@ import { grantedEffectsOf } from './grantedStore';
 import { signiClassesOf } from './cardClasses';
 import { fieldSigniStacks, cheerCardOf, isZoneFrozen } from './cheerZoneView';
 import { privateLine, isInPublicZone } from './hiddenInfo';
-import { hasShadowLrig, getShadowScopes, getFieldGrantedShadowScopes, evaluateShadowScope, decodeShadowKeyword, textHasKeyword } from '../utils/keywords';
+import { hasShadowLrig, getShadowScopes, getFieldGrantedShadowScopes, evaluateShadowScope, decodeShadowKeyword, textHasKeyword, isKeywordAbilityRemoved, normalizeKeywordName } from '../utils/keywords';
 import { enforceResonaZoneRule, resonaLeaveDestination } from './resonaZone';
-import { activeFieldGrantKeywordsForSigni, checkBeatCondition, checkActiveCondition, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, leaveToTrashWindowApplies, type BanishedCardAttrs } from './effectEngine';
+import { collectContinuousGrantedKeywords, activeFieldGrantKeywordsForSigni, checkBeatCondition, checkActiveCondition, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, leaveToTrashWindowApplies, type BanishedCardAttrs } from './effectEngine';
 import type {
   CardEffect,
   EffectAction,
@@ -2296,17 +2296,17 @@ export function fieldCandidatesByOwner(
     const state = ownerState(owner, ctx);
     return {
       cands: dropSelf(keepAdjacent(
-        fieldCandidates(state, filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors),
+        fieldCandidates(state, filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx)),
         state, owner === 'self')),
       scope: owner === 'self' ? 'self_field' : 'opp_field',
       isAny: false,
     };
   }
   const self = keepAdjacent(
-    fieldCandidates(ctx.ownerState, filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors),
+    fieldCandidates(ctx.ownerState, filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(ctx.ownerState, ctx)),
     ctx.ownerState, true);
   const opp = keepAdjacent(
-    fieldCandidates(ctx.otherState, filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors),
+    fieldCandidates(ctx.otherState, filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(ctx.otherState, ctx)),
     ctx.otherState, false);
   return { cands: dropSelf([...self, ...opp]), scope: 'both_field', isAny: true };
 }
@@ -2317,6 +2317,15 @@ export function sideOfFieldCard(cardNum: string, ctx: ExecCtx): Owner {
   return fieldSigniStacks(ctx.ownerState).some(st => st?.at(-1) === cardNum) ? 'self' : 'opponent';
 }
 
+/** 🆕2026-12-04＝`fieldCandidates` の「【K】を持つ」の材料（`state` の相手・手番・効果データ）。 */
+export interface KeywordCtx { other: PlayerState; isOwnerTurn: boolean; effectsMap: Map<string, CardEffect[]> }
+/** `state` が `ctx` のどちら側かで `KeywordCtx` を組む（効果データが無ければ undefined＝従来の判定）。 */
+export function kwCtxFor(state: PlayerState, ctx: ExecCtx): KeywordCtx | undefined {
+  if (!ctx.effectsMap) return undefined;
+  const isOther = state === ctx.otherState;
+  return { other: isOther ? ctx.ownerState : ctx.otherState, isOwnerTurn: isOther ? !(ctx.isOwnerTurn ?? true) : (ctx.isOwnerTurn ?? true), effectsMap: ctx.effectsMap };
+}
+
 export function fieldCandidates(
   state: PlayerState,
   filter: TargetFilter | undefined,
@@ -2324,7 +2333,15 @@ export function fieldCandidates(
   effectivePowers?: Map<string, number>,
   allColorSigniNums?: Set<string>,
   fieldSigniExtraColors?: Map<string, string[]>,
+  /**
+   * 🆕2026-12-04＝「【K】を持つ」を**いま持っているキーワード**で判定する材料（`kwCtxFor(state, ctx)`）。
+   *   常在の付与（印字の【常】・場への付与・条件つき）＝`collectContinuousGrantedKeywords`／一時付与＝`keyword_grants`／
+   *   能力を失ったシグニは持たない。🔴旧（渡さないとき）＝本文の文字列に【K】があるか＝「【ランサー】によってクラッシュしたとき」
+   *   のような言及だけのシグニも数え、常在の付与・能力の喪失を見ていなかった。
+   */
+  kwCtx?: KeywordCtx,
 ): string[] {
+  let contKw: Record<string, string[]> | undefined;
   // 🆕§5.3 `O-538` 段階5（2026-10-01）＝**チアゾーンのシグニも「場のシグニ」の候補**（ルール＝チアゾーンは「場」に含まれる）。
   //   `fieldSigniStacks` はチアゾーンを添字3で末尾に足す＝ゾーンに付く状態（感染・チャーム・アクセ・ソウル…）は添字3に無い＝「無し」、
   //   中央／左右・ゲートのゾーン限定には当たらない（どれもルールどおり）。ダウン状態だけは `cheer_down` を読む（下）。
@@ -2347,7 +2364,18 @@ export function fieldCandidates(
       ...(state.keyword_grants?.[cardNum] ?? []),
       ...(state.keyword_grants_until_opp_turn?.[cardNum] ?? []),
     ];
-    const dynamicKeywordMatch = wantedKeywords.length > 0 && wantedKeywords.some(keyword => dynamicKeywords.includes(keyword));
+    let dynamicKeywordMatch = wantedKeywords.length > 0 && wantedKeywords.some(keyword => dynamicKeywords.includes(keyword));
+    if (kwCtx && wantedKeywords.length > 0 && !wantedKeywords.includes('マルチエナ')) {
+      contKw ??= collectContinuousGrantedKeywords(state, kwCtx.other, kwCtx.isOwnerTurn, kwCtx.effectsMap, cardMap, effectivePowers);
+      const has = !state.abilities_removed?.includes(cardNum) && wantedKeywords.some(kw =>
+        !isKeywordAbilityRemoved(cardNum, kw, state.keyword_abilities_removed)
+        && [...dynamicKeywords, ...(contKw![cardNum] ?? [])].some(v => {
+          const n = normalizeKeywordName(v), w = normalizeKeywordName(kw);
+          return n === w || n.startsWith(`${w}:`);
+        }));
+      if (!has) return [];
+      dynamicKeywordMatch = true;   // 下の matchesFilter（本文の文字列）では判定しない
+    }
     const filterForCard = filter?.noAbilities !== undefined || dynamicKeywordMatch
       ? { ...filter, ...(filter?.noAbilities !== undefined ? { noAbilities: undefined } : {}),
           ...(dynamicKeywordMatch ? { keyword: undefined } : {}) }
@@ -3182,7 +3210,14 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
         : cond.distinctColors
         ? new Set(matchedNums.flatMap(n => splitColors(ctx.cardMap.get(n)?.Color))).size
         : cond.distinctLevels ? new Set(matchedNums.map(n => ctx.cardMap.get(n)?.Level ?? '')).size
-        : cond.distinctNames ? new Set(matchedNums.map(n => ctx.cardMap.get(n)?.CardName ?? n)).size : matchedNums.length;
+        : cond.distinctNames ? new Set(matchedNums.map(n => ctx.cardMap.get(n)?.CardName ?? n)).size
+        // 🆕2026-12-04（`WX13-013`）＝「同じパワーを持つシグニN体」＝**実効パワーが同じ**ものの一番大きい組の数。
+        : cond.samePower ? Math.max(0, ...[...matchedNums.reduce((m, n) => {
+            const p = ctx.effectivePowers?.get(n) ?? parseInt(ctx.cardMap.get(getCardNum(n))?.Power ?? '', 10);
+            if (Number.isFinite(p)) m.set(p, (m.get(p) ?? 0) + 1);
+            return m;
+          }, new Map<number, number>()).values()])
+        : matchedNums.length;
       // negate: 「あなたの場に〈X〉が**ない**場合」（§6.4 O-11・`CONDITIONAL_POWER_BONUS` の解体）。
       // ⚠この条件には NOT ラッパが無いので否定はここで表す。minCount と併用すると「N枚以上ではない」。
       const hasEnough = matched >= (cond.minCount ?? 1);
@@ -4637,6 +4672,13 @@ export function selectOrInteract(
     };
     resolvedExtra = { ...resolvedExtra, selectionConstraint };
   }
+  // 🆕2026-12-04＝「同じパワーを持つ」（`same:'power'`）は**選ぶ時点の実効パワー**で比べる＝候補のパワーを制約へ焼き込む
+  //   （UI・CPU・resume が同じ値で検証する）。🔴旧＝印刷パワーで比べていた（強化中のシグニで卓と食い違う）。
+  if (resolvedExtra?.selectionConstraint?.same === 'power' && !resolvedExtra.selectionConstraint.powerOf && ctx.effectivePowers) {
+    const powerOf: Record<string, number> = {};
+    for (const n of candidates) { const p = ctx.effectivePowers.get(n); if (p !== undefined) powerOf[n] = p; }
+    resolvedExtra = { ...resolvedExtra, selectionConstraint: { ...resolvedExtra.selectionConstraint, powerOf } };
+  }
   // シャドウ：相手フィールドを対象とする効果からシャドウ持ちシグニを除外（本体は `dropShadowedTargets`）
   const filteredCands = dropShadowedTargets(candidates, scope, ctx);
   // 候補0件＝このステップは何も処理しなかった。lastProcessedCards を空に倒して「空振り」を記録する
@@ -4645,7 +4687,8 @@ export function selectOrInteract(
   if (filteredCands.length === 0) return done({ ...ctx, lastProcessedCards: [] });
   // exact 合計制約は、成立する組み合わせが無い盤面で選択UIを出すと決定不能になる。
   // optional（「まで／好きな枚数」）でも exact>0 は0枚を成立扱いにせず、空処理へ fail-closed。
-  if (resolvedExtra?.selectionConstraint?.totalLevelExact !== undefined
+  // 🆕2026-12-04＝「同じ〜を持つN体」も、成立する組が無い盤面では選べない（確定ボタンが押せず止まる）＝何もしない。
+  if ((resolvedExtra?.selectionConstraint?.totalLevelExact !== undefined || (resolvedExtra?.selectionConstraint?.same && !optional))
       && findValidConstrainedSelection(filteredCands, optional ? 0 : count, count,
         resolvedExtra.selectionConstraint, ctx.cardMap) === null) {
     return done({ ...ctx, lastProcessedCards: [] });
@@ -4804,8 +4847,9 @@ export function satisfiesSelectionConstraint(
   // 🆕`same:'power'`＝「同じパワーを持つシグニN体」。⚠印刷パワーで比較する近似（型定義のコメント参照）＝
   //   パワー不明（`Power` が数値でない）は**不成立**へ倒す（fail-closed）。
   if (constraint.same === 'power') {
-    const values = cards.map(c => `${c?.Power ?? ''}`);
-    if (values.some(v => !/^\d+$/.test(v))) return false;
+    // 🆕2026-12-04＝選ぶ時点の実効パワー（`powerOf`＝`selectOrInteract` が焼き込む）を優先する。無ければ印刷パワー。
+    const values = nums.map((n, i) => constraint.powerOf?.[n] !== undefined ? `${constraint.powerOf[n]}` : `${cards[i]?.Power ?? ''}`);
+    if (values.some(v => !/^-?\d+$/.test(v))) return false;
     if (new Set(values).size !== 1) return false;
   }
   // 🆕`same:'ability'`＝「**能力が同じ**シグニN枚」（§5.3 `O-312`・`WXK05-029-E3`）。

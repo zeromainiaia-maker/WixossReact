@@ -172,6 +172,8 @@ export const performCutinUse = async (
           //   ②支払ったエナの色で選ぶ効果（`colorMatchesCostTrashed`）が前の別の支払いを読む
           //   ③相手ターンの軽減（`WXK03-071-E1`「〜減り、この能力を失う」）がカットイン画面のコストに入るのに失効しない＝何度でも軽減。
           actions_done: [...(p.actor.actions_done ?? []), 'USE_ARTS'],
+          // 🆕2026-12-04＝【チェイン】の予約は次に使うアーツで消費する（カットインで使ったアーツも「次のアーツ」・公式FAQ WX14-005）。
+          next_arts_cost_reduction: undefined,
           last_cost_trashed_cards: [...paidNums],
           ...cutinOppTurnArtsReductionLost(p.actor, casterState, ctx.bs.active_user_id === p.actorId, ctx.cardMap, ctx.effectsMap),
         });

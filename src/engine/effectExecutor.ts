@@ -11,7 +11,7 @@ import type { ExecCtx, ExecResult
 } from './execUtils';
 import {
   done, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
-  matchesFilter, getCardNum, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, handCandidates,
+  matchesFilter, getCardNum, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, canPayOptionalCost,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
   evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
@@ -2403,7 +2403,7 @@ function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): Exe
     if (exFilter?.thisCardOnly) { const { thisCardOnly: _t, ...rest } = exFilter; exFilter = rest; thisRestrict = ctx.sourceCardNum ? [ctx.sourceCardNum] : []; }
     if (exFilter?.isTriggerSource) { const { isTriggerSource: _s, ...rest } = exFilter; exFilter = rest; triggerRestrict = ctx.triggeringCardNum ? [ctx.triggeringCardNum] : []; }
     const state = ownerState(tgt.owner, ctx);
-    let cands = fieldCandidates(state, exFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    let cands = fieldCandidates(state, exFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
     if (thisRestrict) cands = cands.filter(n => thisRestrict!.includes(n));
     if (triggerRestrict) cands = cands.filter(n => triggerRestrict!.includes(n));
     if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
@@ -2414,8 +2414,7 @@ function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): Exe
     return selectOrInteract(cands, count, tgt.upToCount ?? false, scope, a, undefined, ctx, false, { selectionConstraint: tgt.selectionConstraint });
   }
   // 手札をゲームから除外（「対戦相手はあなたの手札をN枚見ないで選び、あなたはそれらをゲームから除外する」WX14-011①）。
-  // ⚠従来 HAND_CARD 分岐が無く **no-op** に落ちていた。`blind`（＝相手が伏せたまま選ぶ）は
-  //   selectOrInteract の blind フラグで表現する（OPP_CHOOSE_YOUR_HAND_DISCARD と同じ慣例）。
+  // ⚠従来 HAND_CARD 分岐が無く **no-op** に落ちていた。`blind`（＝相手が伏せたまま選ぶ）は無作為（下）。
   if (tgt.type === 'HAND_CARD') {
     // 🆕除外も「他の領域への移動」＝保護の対象（意味照合 段2）。🔴従来この分岐には保護判定が無く、
     //   「手札は移動しない」宣言中でも**除外だけは通っていた**。
@@ -2425,7 +2424,15 @@ function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): Exe
     if (hcands.length === 0) return done({ ...addLog(ctx, '除外できる手札がない'), lastProcessedCards: [] });
     const hcount = tgt.count === 'ALL' ? hcands.length : Math.min(resolveNum(tgt.count), hcands.length);
     const hscope: TargetScope = tgt.owner === 'self' ? 'self_hand' : 'opp_hand';
-    return selectOrInteract(hcands, hcount, tgt.upToCount ?? false, hscope, a, undefined, ctx, !!a.blind);
+    // 🆕2026-12-04＝「見ないで選び」は engine の規約どおり**無作為**（`TRASH{HAND_CARD, blind}`・`O-311` と同じ）。
+    //   🔴旧＝相手に応答させていた（`opponentResponds`）が、画面は手札を表のまま並べる＝**見て選べていた**。
+    if (a.blind) {
+      const picked = shuffle([...hcands]).slice(0, hcount);
+      const r = selectOrInteract(picked, picked.length, false, hscope, a, undefined, ctx);
+      if (r.done || r.pending.type !== 'SELECT_TARGET') return r;
+      return resumeSelectTarget(picked, r.pending, { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs });
+    }
+    return selectOrInteract(hcands, hcount, tgt.upToCount ?? false, hscope, a, undefined, ctx);
   }
   // エナゾーンからゲームから除外（`WX11-052-E3`「対戦相手の手札とエナゾーンにあるすべてのカードを
   // ゲームから除外する」・2026-08-27 Sheet1 B10）。⚠**HAND_CARD 分岐だけがあって ENERGY_CARD が無く**、
@@ -2491,7 +2498,7 @@ function execSendToEnergy(a: SendToEnergyAction, ctx: ExecCtx): ExecResult {
     resolvedFilter = rest;
     sendThisCardRestrict = ctx.sourceCardNum ? [ctx.sourceCardNum] : [];
   }
-  let cands = fieldCandidates(state, resolvedFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+  let cands = fieldCandidates(state, resolvedFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   if (sendThisCardRestrict) cands = cands.filter(n => sendThisCardRestrict!.includes(n));
   if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
   if (a.fixedCardNums) cands = cands.filter(n => a.fixedCardNums!.includes(n));
@@ -2755,8 +2762,8 @@ function execPowerModify(a: PowerModifyAction, ctx: ExecCtx): ExecResult {
     : a.target.filter;
   let cands: string[];
   if (isAny) {
-    let selfCands = fieldCandidates(ctx.ownerState, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
-    let oppCands = fieldCandidates(ctx.otherState, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    let selfCands = fieldCandidates(ctx.ownerState, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(ctx.ownerState, ctx));
+    let oppCands = fieldCandidates(ctx.otherState, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(ctx.otherState, ctx));
     // 完全効果耐性: 相手のパワーをマイナスする効果は耐性シグニに無効
     if (delta < 0 && ctx.otherEffectImmuneNums?.size) {
       oppCands = oppCands.filter(n => !ctx.otherEffectImmuneNums!.has(n));
@@ -2767,7 +2774,7 @@ function execPowerModify(a: PowerModifyAction, ctx: ExecCtx): ExecResult {
     }
     cands = [...selfCands, ...oppCands];
   } else {
-    cands = fieldCandidates(state, resolvedTargetFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    cands = fieldCandidates(state, resolvedTargetFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
     // 完全効果耐性: 相手のパワーをマイナスする効果は耐性シグニに無効（プラスは利益なので除外しない）
     if (tgtOwner === 'opponent' && delta < 0 && ctx.otherEffectImmuneNums?.size) {
       cands = cands.filter(n => !ctx.otherEffectImmuneNums!.has(n));
@@ -2998,7 +3005,7 @@ function execPowerSet(a: PowerSetAction, ctx: ExecCtx): ExecResult {
 function execPowerMultiply(a: import('../types/effects').PowerMultiplyAction, ctx: ExecCtx): ExecResult {
   const tgtOwner: Owner = a.target.owner === 'any' ? 'self' : a.target.owner as Owner;
   const state = ownerState(tgtOwner, ctx);
-  const cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+  const cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   if (cands.length === 0) return done(addLog(ctx, 'パワー倍増：対象シグニなし'));
 
   const applyMultiply = (selected: string[], c: ExecCtx): ExecCtx => {
@@ -3079,7 +3086,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
       const frontNumT = tgt.owner === 'opponent' ? resolveFrontOfSelfCardNum(ctx) : null;
       trashFrontRestrict = frontNumT ? [frontNumT] : [];
     }
-    const allSigCands0 = fieldCandidates(state, trashFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    const allSigCands0 = fieldCandidates(state, trashFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
     let allSigCands = trashThisCardRestrict ? allSigCands0.filter(n => trashThisCardRestrict!.includes(n)) : allSigCands0;
     if (trashFrontRestrict) allSigCands = allSigCands.filter(n => trashFrontRestrict!.includes(n));
     if (trashExcludeSelf && ctx.sourceCardNum) allSigCands = allSigCands.filter(n => n !== ctx.sourceCardNum);
@@ -3253,6 +3260,10 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
     const handAlsoEnergy = tgt.extraZones?.includes('energy') === true;
     if (handAlsoEnergy) {
       cands = [...cands, ...energyCandidatesForOwner(tgt.owner, state, handFilter, ctx.cardMap, ctx, ctx.treatAsClassAllZones)];
+    }
+    // 🆕2026-12-04＝`allOrNone`＝N枚そろわなければ1枚も捨てない（公式FAQ `WX14-012`／`WD02-007`）。
+    if (a.allOrNone && tgt.count !== 'ALL' && cands.length < resolveCountRef(tgt.count, ctx, tgt.countFromZone)) {
+      return done({ ...addLog(ctx, `手札が足りず捨てられない（${cands.length}枚）`), lastProcessedCards: [] });
     }
     const scope: TargetScope = handAlsoEnergy
       ? (tgt.owner === 'self' ? 'self_hand_energy' : 'opp_hand_energy')
@@ -3505,7 +3516,7 @@ function execEnergyCharge(a: EnergyChargeAction, ctx: ExecCtx): ExecResult {
     cands = movableTrashCandidates(tgt.owner, state, zoneFilterEC, ctx.cardMap, ctx, ctx.treatAsClassAllZones, 'energy');
     scope = tgt.owner === 'opponent' ? 'opp_trash' : 'self_trash';
   } else {
-    cands = fieldCandidates(state, tgt.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    cands = fieldCandidates(state, tgt.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
     scope = tgt.owner === 'opponent' ? 'opp_field' : 'self_field';
   }
 
@@ -5211,7 +5222,7 @@ function execAddToLife(a: AddToLifeAction, ctx: ExecCtx): ExecResult {
   if (a.fromField) {
     const target = a.target ?? { type: 'SIGNI', owner: a.owner, count: 1 };
     const targetState = ownerState(target.owner, ctx);
-    let cands = fieldCandidates(targetState, target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    let cands = fieldCandidates(targetState, target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(targetState, ctx));
     if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
     // ⚠場の持ち主（target.owner）とライフクロスの持ち主（a.owner）は別人でありうる。
     // 「対戦相手のシグニ１体を対象とし…それをライフクロスに加える」（WX24-P4-045）＝原文が
@@ -5370,7 +5381,7 @@ function execFreeze(a: FreezeAction, ctx: ExecCtx): ExecResult {
     const tgtOwner = a.target.owner === 'any' ? 'opponent' : a.target.owner as Owner;
     const state = ownerState(tgtOwner, ctx);
     const lrigs = lrigZoneTops(state.field).filter((num): num is string => !!num);
-    const signis = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    const signis = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
     let cands = [...lrigs, ...signis];
     if (tgtOwner === 'opponent' && ctx.otherEffectImmuneNums?.size) {
       cands = cands.filter(num => !ctx.otherEffectImmuneNums!.has(num));
@@ -5462,7 +5473,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
     const state = ownerState(tgtOwner, ctx);
     let lrigTop = state.field.lrig.at(-1);
     let signis = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers,
-      ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+      ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
 
     const immune = tgtOwner === 'opponent' ? ctx.otherEffectImmuneNums : ctx.ownEffectImmuneNums;
     if (immune?.size) {
@@ -5933,7 +5944,7 @@ function execBlockAction(a: BlockActionAction, ctx: ExecCtx): ExecResult {
     if (blkFilter) {
       blkFilter = resolveDynamicFilter(blkFilter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
     }
-    let cands = fieldCandidates(tgtState, blkFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    let cands = fieldCandidates(tgtState, blkFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(tgtState, ctx));
     if (blkThisCardRestrict) cands = cands.filter(n => blkThisCardRestrict!.includes(n));
     if (blkExcludeSelf && ctx.sourceCardNum) cands = cands.filter(n => n !== ctx.sourceCardNum);
     if (cands.length === 0) return done(ctx);
@@ -5980,7 +5991,7 @@ function execBlockAction(a: BlockActionAction, ctx: ExecCtx): ExecResult {
 function execStoryChange(a: StoryChangeAction, ctx: ExecCtx): ExecResult {
   const tgt = a.target;
   const state = ownerState(tgt.owner, ctx);
-  const cands = fieldCandidates(state, tgt.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+  const cands = fieldCandidates(state, tgt.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
 
   function applyStory(selected: string[], c: ExecCtx): ExecCtx {
     const s = ownerState(tgt.owner, c);
@@ -6274,14 +6285,14 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
     // センタールリグとシグニ両方を候補に追加
     // 🆕§5.3 `O-455`（2026-09-16）＝原文が「対戦相手の**ルリグ**」（センターと書かない）なら**アシストルリグも**候補
     //   （`includeAssistLrig`＝parser が原文から刻む）。「センタールリグ」の効果は従来どおりセンターだけ。
-    const signiCands = fieldCandidates(state, gkResolvedFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors)
+    const signiCands = fieldCandidates(state, gkResolvedFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx))
       .filter(n => !abilityGainBlocked.has(n));
     const lrigTops = (tgt.includeAssistLrig ? lrigZoneTops(state.field) : [state.field.lrig.at(-1)])
       .filter((n): n is string => !!n && lrigLikeFilterOk(n, gkResolvedFilter, ctx));
     cands = [...lrigTops, ...signiCands];
   } else {
     // 動的フィルタ（levelLtOppLrig/levelLtSelf 等）を具体値へ解決してから候補を絞る（付与も除去系と同じ resolve 経路に乗せる）
-    cands = fieldCandidates(state, gkResolvedFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors)
+    cands = fieldCandidates(state, gkResolvedFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx))
       .filter(n => !abilityGainBlocked.has(n));
     cands = filterCandidatesToTargetZone(cands, tgt, state);
     // thisCardOnly: 効果元シグニ自身のみへ付与（「このシグニは【X】を得る」）
@@ -6423,10 +6434,10 @@ function execGrantEffect(a: GrantEffectAction, ctx: ExecCtx): ExecResult {
     cands = lrigTop && lrigLikeFilterOk(lrigTop, tgt.filter, ctx) ? [lrigTop] : [];
   } else if (tgt.type === 'CENTER_LRIG_OR_SIGNI') {
     const lrigTop = state.field.lrig.at(-1);
-    const signiCands = fieldCandidates(state, tgt.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    const signiCands = fieldCandidates(state, tgt.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
     cands = lrigTop ? [lrigTop, ...signiCands] : signiCands;
   } else {
-    cands = fieldCandidates(state, tgt.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    cands = fieldCandidates(state, tgt.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   }
   // thisCardOnly: 効果元自身のみへ付与（「このシグニ/このルリグは『…』を得る」。WXDi-CP02-084・WXDi-P16-039等）
   // シグニだけでなくセンタールリグ・アシストルリグも対象にする（アシストルリグの【出】が自身に能力を付与するケース）。
@@ -7199,7 +7210,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
             ? cur.otherState.field.lrig.length > 0
             : declaredTargetTOSOC?.type === 'TRASH_CARD'
               ? cur.ownerState.trash.some(cn => matchesFilter(cur.cardMap.get(getCardNum(cn)), declaredTargetTOSOC.filter ?? {}))
-              : fieldCandidates(cur.otherState, declaredFilterTOSOC ?? { cardType: 'シグニ' }, cur.cardMap, cur.effectivePowers, cur.allColorSigniNums, cur.fieldSigniExtraColors).length > 0;
+              : fieldCandidates(cur.otherState, declaredFilterTOSOC ?? { cardType: 'シグニ' }, cur.cardMap, cur.effectivePowers, cur.allColorSigniNums, cur.fieldSigniExtraColors, kwCtxFor(cur.otherState, cur)).length > 0;
           if (!targetAvailableTOSOC) {
             if (cont) return executeAction(cont, cur);
             return done(addLog(cur, '任意コストの対象なし（TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST）'));
@@ -8956,7 +8967,7 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
     //   同じ非対称は `SELECT_TARGET_ONLY`（`execStubPart1.ts:275`＝§6.4 `O-34(a)`）・`BANISH`・`BOUNCE` で
     //   既に埋めてあり、`TRANSFER_TO_DECK` だけが取り残されていた。
     const anyTTD = src.owner === 'any' ? fieldCandidatesByOwner('any', srcFilter, ctx) : null;
-    let cands = anyTTD ? anyTTD.cands : fieldCandidates(state, srcFilter, ctx.cardMap, ctx.effectivePowers);
+    let cands = anyTTD ? anyTTD.cands : fieldCandidates(state, srcFilter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(state, ctx));
     if (deckExcludeSelf && ctx.sourceCardNum) cands = cands.filter(n => n !== ctx.sourceCardNum);
     if (deckThisCardOnly) cands = ctx.sourceCardNum ? cands.filter(n => n === ctx.sourceCardNum) : [];
     if (gateFrontRestrict !== null) cands = cands.filter(n => gateFrontRestrict!.includes(n));
@@ -9246,7 +9257,7 @@ function execAttachCharm(a: AttachCharmAction, ctx: ExecCtx): ExecResult {
     // 「このシグニを〜の【チャーム】にする」（`WX05-080`）＝効果元シグニ自身。
     charmCands = a.charm.filter?.thisCardOnly
       ? (ctx.sourceCardNum && fieldSigniStacks(charmSrc).some(s => s?.at(-1) === ctx.sourceCardNum) ? [ctx.sourceCardNum] : [])
-      : fieldCandidates(charmSrc, a.charm.filter, ctx.cardMap, ctx.effectivePowers);
+      : fieldCandidates(charmSrc, a.charm.filter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(charmSrc, ctx));
     charmFromLocation = 'field';
   } else if (a.charm.type === 'DECK_CARD') {
     charmCands = charmSrc.deck.slice(0, Math.min(charmLimit, charmSrc.deck.length));
@@ -9283,7 +9294,7 @@ function execAttachCharm(a: AttachCharmAction, ctx: ExecCtx): ExecResult {
     // 「そのシグニの【チャーム】にする」＝場に出たトリガー元シグニ（WXEX2-76/WX08-006/WXK10-048）
     toCands = (ctx.triggeringCardNum && fieldSigniStacks(toState).some(s => s?.at(-1) === ctx.triggeringCardNum)) ? [ctx.triggeringCardNum] : [];
   } else {
-    toCands = fieldCandidates(toState, a.to.filter, ctx.cardMap, ctx.effectivePowers);
+    toCands = fieldCandidates(toState, a.to.filter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(toState, ctx));
   }
   // 🆕§5.3 `O-528`（2026-09-16 ユーザー判断＝読みA）＝**【チャーム】が既に付いているシグニは対象にできない**。
   //   🔴旧実装は既存の `signi_charms[z]` を見ずに上書きしており、古い【チャーム】がどこにも無くなっていた
@@ -9449,7 +9460,7 @@ function execAttachFacedownFromHand(a: AttachFacedownFromHandAction, ctx: ExecCt
   }
   const hostCands = a.to.filter?.thisCardOnly
     ? (ctx.sourceCardNum && fieldSigniStacks(toState).some(st => st?.at(-1) === ctx.sourceCardNum) ? [ctx.sourceCardNum] : [])
-    : fieldCandidates(toState, a.to.filter, ctx.cardMap, ctx.effectivePowers);
+    : fieldCandidates(toState, a.to.filter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(toState, ctx));
   if (hostCands.length === 0) return done(addLog(ctx, '裏向きで付ける対象のシグニがいない'));
   const pickHostAct: AttachFacedownFromHandAction = { ...a, _hostPending: true };
   return selectOrInteract(hostCands, 1, false, toOwner === 'self' ? 'self_field' : 'opp_field',
@@ -10371,7 +10382,7 @@ function execNegateAttack(a: import('../types/effects').NegateAttackAction, ctx:
     // 🆕§5.3 `O-557`＝原文「対戦相手の**ルリグ**かシグニ」（`includeAssistLrig`）はアシストルリグも候補（`WX26-P1-008-E1`）。
     const lrigTops = (a.target.includeAssistLrig ? lrigZoneTops(state.field) : [state.field.lrig.at(-1)])
       .filter((n): n is string => !!n);
-    const signiCands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    const signiCands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
     cands = [...lrigTops, ...signiCands];
     // ⚠**アシストルリグのアタック**は `lrigTop`（センター）ではないので、候補に入れないと
     //   `attackingOnly` の絞り込みで消えて無言 no-op になる（意味照合 段2・`WXDi-P09-036-E1`）。
@@ -10382,7 +10393,7 @@ function execNegateAttack(a: import('../types/effects').NegateAttackAction, ctx:
     const lrigTop = state.field.lrig.at(-1);
     cands = lrigTop ? [lrigTop] : [];
   } else {
-    cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   }
   // attackingOnly（「対戦相手の**アタックしている**シグニ1体」）＝候補はいま宣言中のアタッカーだけ。
   // 宣言中のアタッカーが居なければ空振り（この効果は ON_OPP_SIGNI_ATTACK 窓でしか撃てないので通常は必ず1体）。
@@ -10520,7 +10531,7 @@ function execPowerModifyPerLrigLevel(a: PowerModifyPerLrigLevelAction, ctx: Exec
   const delta = a.deltaPerLevel * lv;
   const tgtOwner = a.target.owner === 'any' ? 'self' : a.target.owner as Owner;
   const state = ownerState(tgtOwner, ctx);
-  let cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+  let cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
   if (a.fixedCardNums) cands = cands.filter(n => a.fixedCardNums!.includes(n));
   if (cands.length === 0) return done(ctx);
@@ -10561,7 +10572,7 @@ function execPowerModifyPerLevelSum(a: import('../types/effects').PowerModifyPer
   const delta = a.deltaPerLevel * levelSum;
   const tgtOwner: Owner = a.target.owner === 'any' ? 'self' : a.target.owner as Owner;
   const state = ownerState(tgtOwner, ctx);
-  let cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+  let cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   // 🆕**§5.3 `O-451`（2026-09-15）＝`targetsStored` の消費地点**（`O-413` の正準形から来る `WXK10-089-E1`）。
   //   絞らないと**宣言した対象と別のシグニへ当たる**。
   if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
@@ -10601,7 +10612,7 @@ function execCharmProtection(a: CharmProtectionAction, ctx: ExecCtx): ExecResult
   const keyword = `CHARM_PROTECTION:${JSON.stringify(a.signiFilter)}`;
   const grants = { ...(ctx.ownerState.keyword_grants ?? {}) };
   // フィールドの対象シグニ全体に付与
-  const cands = fieldCandidates(ctx.ownerState, a.signiFilter, ctx.cardMap, ctx.effectivePowers);
+  const cands = fieldCandidates(ctx.ownerState, a.signiFilter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.ownerState, ctx));
   for (const n of cands) grants[n] = [...(grants[n] ?? []), keyword];
   const newOwner: PlayerState = { ...ctx.ownerState, keyword_grants: grants };
   return done(addLog({ ...ctx, ownerState: newOwner },
@@ -10855,7 +10866,7 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
     thisCardRestrict = (ctx.sourceCardNum && fieldSigniStacks(state).some(s => s?.at(-1) === ctx.sourceCardNum))
       ? [ctx.sourceCardNum] : [];
   }
-  const signiCands = fieldCandidates(state, resolvedFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+  const signiCands = fieldCandidates(state, resolvedFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   // 🆕§5.3 `O-557`＝原文「対戦相手の**ルリグ**とシグニ」「すべてのルリグ」（`includeAssistLrig`）はアシストルリグも候補
   //   （`WX26-P1-002-E1`／`WX26-P2-002-E1`）。印が無いときは従来どおりセンターだけ（フィルタも見ない＝挙動を変えない）。
   const lrigPool = a.target.includeAssistLrig
@@ -10944,7 +10955,7 @@ function execEnergyChargeByFieldCount(a: import('../types/effects').EnergyCharge
 function execPowerModifyByTargetLevel(a: PowerModifyByTargetLevelAction, ctx: ExecCtx): ExecResult {
   const tgtOwner = a.target.owner === 'any' ? 'self' : a.target.owner as Owner;
   const state = ownerState(tgtOwner, ctx);
-  const cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+  const cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   if (cands.length === 0) return done(ctx);
   const scope: TargetScope = tgtOwner === 'self' ? 'self_field' : 'opp_field';
   if (a.target.count === 'ALL') {
@@ -11181,7 +11192,7 @@ function execForceSigniAttack(a: ForceSigniAttackAction, ctx: ExecCtx): ExecResu
   //   `WXDi-P13-035-E2`「対戦相手のシグニ１体を対象とし、このターン、それは可能ならばアタックしなければならない」
   if (a.select) {
     const st = ownerState(a.targetOwner, ctx);
-    const cands = fieldCandidates(st, undefined, ctx.cardMap, ctx.effectivePowers);
+    const cands = fieldCandidates(st, undefined, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(st, ctx));
     if (!a._picked) {
       if (cands.length === 0) return done(addLog(ctx, '強制アタックの対象がいない'));
       const count = a.select.count === 'ALL' ? cands.length : Math.min(a.select.count, cands.length);
@@ -11234,7 +11245,7 @@ function execPowerModifyPerTrashCount(a: PowerModifyPerTrashCountAction, ctx: Ex
 
   const tgtO = a.target.owner === 'opponent' ? 'opponent' : 'self' as 'self' | 'opponent';
   const state = ownerState(tgtO, ctx);
-  let cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+  let cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
   if (a.fixedCardNums) cands = cands.filter(n => a.fixedCardNums!.includes(n));
   if (cands.length === 0) return done(ctx);
@@ -11265,7 +11276,7 @@ function execPowerModifyPerLifeCount(a: PowerModifyPerLifeCountAction, ctx: Exec
 
   const tgtO = a.target.owner === 'opponent' ? 'opponent' : 'self' as 'self' | 'opponent';
   const state = ownerState(tgtO, ctx);
-  const cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+  const cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
 
   function applyMod(selected: string[], c: ExecCtx): ExecCtx {
     const s = ownerState(tgtO, c);
@@ -11294,7 +11305,7 @@ function execPowerModifyPerHandCount(a: import('../types/effects').PowerModifyPe
 
   const tgtO = a.target.owner === 'opponent' ? 'opponent' : 'self' as 'self' | 'opponent';
   const state = ownerState(tgtO, ctx);
-  let cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+  let cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   if (a.excludeSelf && ctx.sourceCardNum) cands = cands.filter(cn => cn !== ctx.sourceCardNum);
   // UNTIL_OPP_TURN_END は長期ストアへ（次の相手ターン終了時までクリアされない）
   const powerModKey = a.until === 'UNTIL_OPP_TURN_END' ? 'power_mods_until_opp_turn' : 'temp_power_mods';
@@ -11583,7 +11594,7 @@ function execFieldSigniToAcce(a: import('../types/effects').FieldSigniToAcceActi
   const picked = a.sourceThisCard ? ctx.sourceCardNum : a._pickedFieldSigni;
 
   if (a._reattachSelectingHost && a._reattachAcceCard) {
-    const hostCands = fieldCandidates(tgtState, a.targetFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors)
+    const hostCands = fieldCandidates(tgtState, a.targetFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(tgtState, ctx))
       .filter(n => {
         const zi = tgtState.field.signi.findIndex(s => s?.at(-1) === n);
         return zi >= 0 && canAttachAcceToHost(tgtState, tgtOther, n, zi, ctx, isTgtTurn);
@@ -11597,7 +11608,7 @@ function execFieldSigniToAcce(a: import('../types/effects').FieldSigniToAcceActi
   }
 
   if (!picked) {
-    const sourceCands = fieldCandidates(srcState, a.sourceFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+    const sourceCands = fieldCandidates(srcState, a.sourceFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(srcState, ctx));
     if (sourceCands.length === 0) return done(addLog(ctx, 'アクセ元になる場のシグニなし'));
     const scope: TargetScope = a.sourceOwner === 'opponent' ? 'opp_field' : 'self_field';
     return needsInteraction(addLog(ctx, 'アクセにする場のシグニを選択'), {
@@ -11606,7 +11617,7 @@ function execFieldSigniToAcce(a: import('../types/effects').FieldSigniToAcceActi
     });
   }
 
-  const hostCands = fieldCandidates(tgtState, a.targetFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors).filter(cn => {
+  const hostCands = fieldCandidates(tgtState, a.targetFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(tgtState, ctx)).filter(cn => {
     if (cn === picked) return false;
     const zi = tgtState.field.signi.findIndex(s => s?.at(-1) === cn);
     return zi >= 0 && canAttachAcceToHost(tgtState, tgtOther, cn, zi, ctx, isTgtTurn);
@@ -12072,7 +12083,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         if (!cardNum) return done(addLog(ctx, 'バニッシュ先変更対象（トリガー元）を特定できない'));
         const targetState = brAction.target.owner === 'self' ? ctx.ownerState : ctx.otherState;
         const cands = fieldCandidates(targetState, brAction.target.filter, ctx.cardMap, ctx.effectivePowers,
-          ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+          ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(targetState, ctx));
         if (!cands.includes(cardNum)) return done(addLog(ctx, 'バニッシュ先変更対象が場にいない'));
         return applyDirectAction(brAction, cardNum, ctx);
       }
@@ -12089,7 +12100,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       // 「相手のシグニ1体を対象とし、このターン、それが…」は選択対象だけを保持する。
       if (!brAction.bySource && brAction.redirectTo === 'trash' && brAction.target.owner === 'opponent' && brAction.target.count === 1) {
         let cands = fieldCandidates(ctx.otherState, brAction.target.filter, ctx.cardMap, ctx.effectivePowers,
-          ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+          ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(ctx.otherState, ctx));
         // 🆕**§5.3 `O-451`（2026-09-15）＝`targetsStored` の消費地点。**
         //   原文が「〈対象〉を**対象とし**、〜の**場合**、…」の順の効果は `O-413` の正準形
         //   （`SELECT_TARGET_ONLY` → `STORE` → `CONDITIONAL{…, then: ここ}`）で来るので、
@@ -12101,7 +12112,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       // 付与形「シグニ1体を対象とし、それは能力を得る」：対象シグニ自身を redirect 発生源として登録する。
       if (brAction.bySource && brAction.target.owner === 'self' && brAction.target.count === 1) {
         const cands = fieldCandidates(ctx.ownerState, brAction.target.filter, ctx.cardMap, ctx.effectivePowers,
-          ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+          ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(ctx.ownerState, ctx));
         return selectOrInteract(cands, 1, brAction.target.upToCount ?? false, 'self_field', brAction, undefined, ctx);
       }
       // redirectTo:'exile'＝「エナゾーンに置かれる代わりにゲームから除外」（SPDi47-05）。既定（trash）と同じ

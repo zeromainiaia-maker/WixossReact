@@ -7,7 +7,7 @@ import type { ExecCtx, ExecResult } from './execUtils';
 import { randomInt } from './rng';
 import {
   done, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
-  removeFromField, fieldCandidates, selectOrInteract, canPayOptionalCost, banishDestination, banishRedirectOpts,
+  removeFromField, fieldCandidates, kwCtxFor, selectOrInteract, canPayOptionalCost, banishDestination, banishRedirectOpts,
   getCardNum, shuffle, addToBeatZone,
   LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD, HOLOGRAPH_TOKEN_CARD, addBarrierTokens,
   resolveOptionalCostSpec, canAffordOptionalCostSpec,
@@ -2995,7 +2995,7 @@ export function execStubPart3(
   //   だけが残っていた＝対象・手札選択・捨てる処理がすべて欠落した別物。
   // 🔑**段を跨ぐ参照は `carried*` に焼き込む**＝`lastProcessedCards` は resume を跨いで生存しない。
   if (stub.id === 'DECLARED_ICON_HAND_DISCARD_BANISH') {
-    const candsDIHD = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers);
+    const candsDIHD = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
     if (candsDIHD.length === 0) return done(addLog(ctx, '対象にできる対戦相手のシグニがいない'));
     return selectOrInteract(candsDIHD, 1, false, 'opp_field',
       { type: 'STUB', id: 'INTERNAL_DECLARED_ICON_PICK_HAND' } as StubAction as EffectAction, undefined, ctx);
@@ -3632,7 +3632,7 @@ export function execStubPart3(
     const tgtDUSC = stub.selectTarget;
     if (!tgtDUSC) return done(addLog(ctx, 'アップシグニのダウン：対象の指定が無いため何もしない'));
     // `filter.isUp` は `fieldCandidates` が `matchesStateFilter` で見る（アップ判定はここで写経しない）。
-    const candsDUSC = fieldCandidates(ctx.ownerState, tgtDUSC.filter, ctx.cardMap, ctx.effectivePowers);
+    const candsDUSC = fieldCandidates(ctx.ownerState, tgtDUSC.filter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.ownerState, ctx));
     if (candsDUSC.length === 0) {
       return done(addLog(ctx, 'アップ状態の対象シグニなし（DOWN_UP_SIGNI_AND_CHOOSE）'));
     }
@@ -4353,7 +4353,7 @@ export function execStubPart3(
       return done(addLog({ ...ctx, otherState: newOtherPMPOL },
         `${ctx.cardMap.get(targetPMPOL)?.CardName ?? targetPMPOL} パワー${deltaPMPOL}（レベル${srcLevelPMPOL}×-2000）`));
     }
-    const oppCandsPMPOL = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers);
+    const oppCandsPMPOL = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
     if (oppCandsPMPOL.length === 0) return done(addLog(ctx, '対象相手シグニなし（POWER_MINUS_PER_OWN_LEVEL）'));
     const thenPMPOL: StubAction = { type: 'STUB', id: 'POWER_MINUS_PER_OWN_LEVEL' };
     return needsInteraction(ctx, {

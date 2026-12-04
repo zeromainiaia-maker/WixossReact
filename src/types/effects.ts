@@ -287,7 +287,7 @@ export type ActiveCondition =
   // 🆕`negate`（2026-09-05・§5.3 `O-238`）＝`Condition` 側にだけ在って**この `ActiveCondition` 側に無かった**。
   //   「あなたの場に他にシグニがないかぎり」（`WXDi-P01-040-E1`）の受け皿。両評価器（`checkActiveCondition` /
   //   `evalConditionForContinuous` / `execUtils.evalCondition`）に実装済み。
-  | { type: 'HAS_CARD_IN_FIELD'; owner: Owner; filter: TargetFilter; excludeSelf?: boolean; minCount?: number; distinctNames?: boolean; distinctColors?: boolean; distinctLevels?: boolean; distinctClasses?: boolean; excludeClasses?: string[]; distinctPhraseJa?: 'kinds'; negate?: boolean; includeLrigs?: boolean; /** 🆕2026-12-04＝効果元が**対象に取れる**シグニだけ数える（【シャドウ】を除く・`dropShadowedTargets`）。「（１体のシグニだけに使用することはできない）」の使用条件 */ onlyTargetable?: boolean }
+  | { type: 'HAS_CARD_IN_FIELD'; owner: Owner; filter: TargetFilter; excludeSelf?: boolean; minCount?: number; distinctNames?: boolean; distinctColors?: boolean; distinctLevels?: boolean; distinctClasses?: boolean; excludeClasses?: string[]; distinctPhraseJa?: 'kinds'; negate?: boolean; includeLrigs?: boolean; /** 🆕2026-12-04＝効果元が**対象に取れる**シグニだけ数える（【シャドウ】を除く・`dropShadowedTargets`）。「（１体のシグニだけに使用することはできない）」の使用条件 */ onlyTargetable?: boolean; /** 🆕2026-12-04＝「同じパワーを持つシグニN体」＝実効パワーが同じものの一番大きい組の数を minCount と比べる（`WX13-013`） */ samePower?: boolean }
   | { type: 'HAS_TRAP_IN_FIELD'; owner: Owner; negate?: boolean; minCount?: number } // シグニゾーンに裏向きの【トラップ】がある／ない。🆕minCount（2026-08-31・Condition 側と対で更新）
   | { type: 'HAS_KEY_IN_FIELD'; owner: Owner; operator?: CompareOp; value?: number }
   | { type: 'FIELD_LEVEL_SUM'; owner: Owner; target: 'signi' | 'lrig'; operator?: CompareOp; value?: number; compareTo?: 'opponent'; parity?: 'odd' | 'even'; metric?: 'level' | 'power'; lrigRole?: 'all' | 'center' | 'assist'; filter?: TargetFilter /* 🆕O-308④ 合計に数えるシグニを絞る（target:'signi' 専用） */ }
@@ -565,7 +565,7 @@ export type Condition =
   //   （`WX25-CP1-020-E2` 3/7枚・`WXDi-P16-012-E3` 5枚）。本文の直前ステップを見る `LAST_PROCESSED_COUNT_GTE`
   //   とは参照先が違う（あちらは効果の実行結果・こちらはコスト支払い＝`last_cost_trashed_cards`）。
   | { type: 'COST_TRASHED_MATCHES'; filter: TargetFilter; verbJa?: 'discard' | 'trash'; minCount?: number; distinctColors?: boolean }
-  | { type: 'HAS_CARD_IN_FIELD'; owner: Owner; filter: TargetFilter; excludeSelf?: boolean; minCount?: number; distinctNames?: boolean; distinctColors?: boolean; distinctLevels?: boolean; distinctClasses?: boolean; excludeClasses?: string[]; distinctPhraseJa?: 'kinds'; negate?: boolean; includeLrigs?: boolean; /** 🆕2026-12-04＝効果元が**対象に取れる**シグニだけ数える（【シャドウ】を除く・`dropShadowedTargets`）。「（１体のシグニだけに使用することはできない）」の使用条件 */ onlyTargetable?: boolean } // distinctColors=true は一致シグニが持つ色の種類数を minCount と比較。negate=true は「場に〈X〉が**ない**場合」（この条件系には NOT ラッパが無いのでここで否定を表す。§6.4 O-11）
+  | { type: 'HAS_CARD_IN_FIELD'; owner: Owner; filter: TargetFilter; excludeSelf?: boolean; minCount?: number; distinctNames?: boolean; distinctColors?: boolean; distinctLevels?: boolean; distinctClasses?: boolean; excludeClasses?: string[]; distinctPhraseJa?: 'kinds'; negate?: boolean; includeLrigs?: boolean; /** 🆕2026-12-04＝効果元が**対象に取れる**シグニだけ数える（【シャドウ】を除く・`dropShadowedTargets`）。「（１体のシグニだけに使用することはできない）」の使用条件 */ onlyTargetable?: boolean; /** 🆕2026-12-04＝「同じパワーを持つシグニN体」＝実効パワーが同じものの一番大きい組の数を minCount と比べる（`WX13-013`） */ samePower?: boolean } // distinctColors=true は一致シグニが持つ色の種類数を minCount と比較。negate=true は「場に〈X〉が**ない**場合」（この条件系には NOT ラッパが無いのでここで否定を表す。§6.4 O-11）
   | { type: 'HAS_TRAP_IN_FIELD'; owner: Owner; negate?: boolean; minCount?: number } // field.signi_traps の存在条件。negate=true は「場に【トラップ】がない場合」。🆕minCount＝「【トラップ】がN枚以上ある場合」（省略=1・2026-08-31 `WX20-040-E2`）
   | { type: 'HAS_KEY_IN_FIELD'; owner: Owner }                 // キーゾーン（key_piece / key_piece_extra）にキーが1枚以上ある
   | { type: 'FIELD_LEVEL_SUM'; owner: Owner; target: 'signi' | 'lrig'; operator?: CompareOp; value?: number; compareTo?: 'opponent'; parity?: 'odd' | 'even'; metric?: 'level' | 'power'; lrigRole?: 'all' | 'center' | 'assist'; filter?: TargetFilter /* 🆕O-308④ 合計に数えるシグニを絞る（target:'signi' 専用） */ }
@@ -2094,9 +2094,7 @@ export interface SelectionConstraint {
    * 「あなたのデッキからそれぞれ同じレベルの＜天使＞のシグニ２枚を探して…」）。
    * ⚠**`distinct` の逆**（あちらは「互いに異なる」）＝同じキー名で混同しないこと。
    * 🆕`'power'`＝「**同じパワーを持つ**シグニN体」（2026-08-31・`WX13-013-E1`／`WX21-010-E1`）。
-   * 🔴**印刷パワーで比較する**（`same:'level'` と同じ層）＝`satisfiesSelectionConstraint` は `cardMap` しか
-   *   受け取らないので実効パワーを見られない。強化中のシグニでは実際の卓と食い違いうる**近似**だが、
-   *   **制約が1つも無い現状（どの3体でも取れる）よりは厳密に狭い**ので入れる。
+   * 🆕2026-12-04＝**選ぶ時点の実効パワー**で比べる（`powerOf`）。旧＝印刷パワーで比べる近似だった。
    *   ⚠**パワー不明（`Power` が数値でない＝「-」等）は不成立**へ倒す（fail-closed）。
    * 🆕`'ability'`＝「**能力が同じ**シグニN枚」（2026-09-12・§5.3 `O-312`・`WXK05-029-E3`
    *   「それぞれレベルの異なる、能力が同じシグニ４枚」）。
@@ -2106,6 +2104,11 @@ export interface SelectionConstraint {
    *   バニラ4枚を「能力が同じ」で通さない。
    */
   same?: 'name' | 'level' | 'power' | 'ability';
+  /**
+   * 🆕2026-12-04＝`same:'power'` で比べる**実効パワー**（候補の番号 → パワー）。JSON には書かない＝
+   *   `selectOrInteract` が選ぶ時点の `effectivePowers` を焼き込む（UI・CPU・resume が同じ値で検証する）。
+   */
+  powerOf?: Record<string, number>;
   sharedColor?: 'all' | 'none';
   /**
    * 🆕**選択集合の全カードが1つ以上のクラスを共有すること**（2026-09-10・§5.3 `O-287`）＝
@@ -2661,6 +2664,11 @@ export interface TrashAction {
   opponentSelects?: boolean; // 「対戦相手は自分の〜1枚を対象とし、それをトラッシュに置く」：対戦相手が自分のカードを選んでトラッシュ（target.owner='opponent'。WX04-009）
   bestEffort?: boolean; // true = 対象がなくても後続SEQUENCEをスキップしない（「手札を1枚捨て、カードをN枚引く（捨てられなくても引く）」の捨て。WDK06-R20/WDK14-022）
   optional?: boolean; // true =「捨ててもよい」（スキップ可。スキップ時は後続の CONDITIONAL(IS_MY_TURN)=「そうした場合」を実行しない。WXDi-D08-013/P14-084）
+  /**
+   * 🆕2026-12-04＝「手札をN枚捨てる。そうした場合」＝**N枚そろわなければ1枚も捨てない**（処理枚数0＝後続の「そうした場合」は起きない）。
+   *   公式FAQ（`WX14-012`「1枚のみの手札を捨てることもできません」・`WD02-007`）。手札（`HAND_CARD`）だけが読む。
+   */
+  allOrNone?: boolean;
   targetsStored?: boolean;
   // 「そのシグニ」= トリガー元シグニ（場に出た／アタックした相手シグニ）を無選択で対象（ctx.triggeringCardNum → ctx.sourceCardNum）。
   // REMOVE_ABILITIES 等と同形。タスク12(lxi) 第3波で追加（WXEX2-25-E1「そのシグニを場からトラッシュに置く」）。
