@@ -1,6 +1,6 @@
 import type {PlayerState, StackEntry} from '../../../types';
 import {getCardNum} from '../../../engine/effectExecutor';
-import {resolvePendingExiles} from '../../../engine/execUtils';
+import {resolvePendingExiles, removeFromField} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers} from '../../../engine/triggerCollect';
 import {resolveTurnEndLrigDeckReturn} from '../turnEndLrigDeckReturn';
@@ -102,6 +102,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
     let myFieldAfterCoinCheck = { ...myEndState.field, beat_zone: [] as string[] };
     let myTrashAfterCoinCheck = myTrashEND;
     let myEnergyEND2 = myEndState.energy;
+    let myLrigTrashTEFT: string[] | undefined;
     // COIN_SPEND_CONDITION: ターン終了時にコイン消費チェック
     if (!my.end_turn_effects_resolved && (my.coin_condition_signi_instances ?? []).length > 0) {
       const coinSpent = (my.actions_done ?? []).includes('COIN_SPENT');
@@ -123,17 +124,22 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
     let myHandReturnedEND2: string[] = [];
     // turn_end_field_trash_targets
     if (!my.end_turn_effects_resolved && (my.turn_end_field_trash_targets ?? []).length > 0) {
-      const newFieldSigniTEFT = [...myFieldAfterCoinCheck.signi] as (string[] | null)[];
+      // 🆕2026-12-04＝**場を離れる処理は `removeFromField` を通す**（下のカード・【チャーム】・【アクセ】はトラッシュ、
+      //   ソウルはルリグトラッシュ、裏向きで付けたカードは手札）。🔴旧＝ゾーンを丸ごと空にしていた＝下のカードや
+      //   付いていたカードが**どこにも行かずに消えていた**。上にライズが重なっている（一番上が別のカード）なら何もしない（公式FAQ `WD17-008`）。
+      let stTEFT: PlayerState = { ...myEndState, field: myFieldAfterCoinCheck, trash: myTrashAfterCoinCheck, hand: myHandEND };
       const trashedTEFT: string[] = [];
       for (const targetId of my.turn_end_field_trash_targets!) {
-        const zi = newFieldSigniTEFT.findIndex(stack => stack?.at(-1) === targetId);
-        if (zi < 0) continue;
-        newFieldSigniTEFT[zi] = null;
+        if (!stTEFT.field.signi.some(stack => stack?.at(-1) === targetId)) continue;
+        const removedTEFT = removeFromField(targetId, stTEFT);
+        stTEFT = { ...removedTEFT, trash: [...removedTEFT.trash, targetId] };
         trashedTEFT.push(targetId);
       }
       if (trashedTEFT.length > 0) {
-        myTrashAfterCoinCheck = [...myTrashAfterCoinCheck, ...trashedTEFT];
-        myFieldAfterCoinCheck = { ...myFieldAfterCoinCheck, signi: newFieldSigniTEFT };
+        myTrashAfterCoinCheck = stTEFT.trash;
+        myFieldAfterCoinCheck = stTEFT.field as typeof myFieldAfterCoinCheck;
+        myHandEND = stTEFT.hand;
+        myLrigTrashTEFT = stTEFT.lrig_trash;
         appendBattleLogs([`ターン終了時：${trashedTEFT.map(n => battleCardMap.get(n)?.CardName ?? n).join('・')}をトラッシュへ`]);
       }
     }
@@ -188,6 +194,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       field: myFieldAfterCoinCheck,
       energy: myEnergyEND2,
       turn_end_energy_trash_targets: undefined,
+      ...(myLrigTrashTEFT ? { lrig_trash: myLrigTrashTEFT } : {}),
       ...(myLrigDeckReturned2.length > 0
         ? { lrig_deck: [...myEndState.lrig_deck, ...myLrigDeckReturned2] } : {}),
       // §6.4 O-10（続き509）＝手札へ戻す分は `myHandEND` の**後**に足す（上限チェックは既に済んでいる）。
@@ -218,7 +225,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       lrig_limit_mod: undefined, prevent_opp_guard: undefined,
       draw_limit: undefined, card_class_overrides: undefined,
       signi_color_overrides: undefined, signi_zone_blocks: undefined,
-      attacked_signi_ids: undefined, signi_attack_once_limit: undefined,
+      attacked_signi_ids: undefined, signi_attack_once_limit: undefined, signi_attack_each_once_limit: undefined,
       signi_attack_cost: undefined,
       lrig_attack_remaining: undefined, suppress_center_on_play: undefined,
       crash_to_trash_instead: undefined, crash_to_trash_next_crash_only: undefined, negate_opp_attacks: undefined,

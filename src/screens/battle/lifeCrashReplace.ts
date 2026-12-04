@@ -265,6 +265,11 @@ export interface LifeCrashReplaceContext {
   decision?: { option: LifeCrashReplaceOptionState | null };
   /** 🆕場のキーの【常】の置換（§5.3 `O-551`）を見るために要る。未指定＝場のキー由来は選ばない。 */
   effectsMap?: Map<string, CardEffect[]>;
+  /**
+   * 🆕2026-12-04（`O-585`・RULES `R-71`）＝このクラッシュは**ダメージではない**（【ランサー】／【Ｓランサー】）。
+   * 立っていれば「ダメージを受ける場合、代わりに〜」は乗らず、「クラッシュされる場合」（`onCrash`）だけが乗る。
+   */
+  notDamage?: boolean;
 }
 
 /**
@@ -279,6 +284,8 @@ export function viableLifeCrashReplacements(
   const out: { index: number; repl: LifeCrashReplacement; payIndices: number[] }[] = [];
   for (let i = 0; i < all.length; i++) {
     const r = all[i];
+    // 🆕`O-585`＝【ランサー】のクラッシュはダメージではない＝「クラッシュされる場合」の置換だけ。
+    if (ctx.notDamage && !r.onCrash) continue;
     // 「対戦相手の〈シグニ／ルリグ〉によって」限定
     if (r.damageSource && r.damageSource !== ctx.damageSource) continue;
     // 「〈シグニ〉の**アタック**によって」限定＝効果によるクラッシュには乗らない

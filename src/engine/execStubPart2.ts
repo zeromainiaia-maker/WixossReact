@@ -3966,6 +3966,14 @@ export function execStubPart2(
         const lrigClassUS = effectiveLrigClass(ctx.ownerState, ctx.cardMap.get(getCardNum(lrigNumUS ?? ''))?.CardClass);
         candsUS = candsUS.filter(cn => meetsRestriction(ctx.cardMap.get(getCardNum(cn))?.Restriction ?? '', lrigClassUS));
       }
+      // 🆕2026-12-04＝**アーツは使用タイミングを無視しない**（`PR-433`・`WXK11-016` の原文「（限定条件、使用タイミングは無視しない）」）。
+      //   旧＝メインフェイズに《アタックフェイズ》だけのアーツも使えた。⚠いまのフェイズが分からないときは絞らない。
+      const phaseJaUS = ctx.currentPhase === 'MAIN' ? 'メインフェイズ'
+        : typeof ctx.currentPhase === 'string' && ctx.currentPhase.startsWith('ATTACK') ? 'アタックフェイズ' : undefined;
+      if (phaseJaUS) candsUS = candsUS.filter(cn => {
+        const c = ctx.cardMap.get(getCardNum(cn));
+        return c?.Type !== 'アーツ' || (c.Timing ?? '').includes(phaseJaUS);
+      });
       // ⚠**「コストの合計が２～４の」は `filter.costMin/costMax` が既に受け皿**（`matchesFilter`）＝
       //   ここで数え直さない。印刷コストだけを見る点も原文の注記（「カードの左上に書かれているコストのみを
       //   参照する」）と一致する＝軽減は**支払い時**に効くのであって候補の適格性は変えない。

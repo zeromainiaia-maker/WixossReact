@@ -322,6 +322,7 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
         signi_zone_blocks: undefined, // ゾーン配置禁止をリセット。トラッシュ移動ロックは funnel（予約は別フィールド）
         attacked_signi_ids: undefined,            // アタック済みシグニIDリセット
         signi_attack_once_limit: undefined,       // シグニ1回アタック制限リセット
+        signi_attack_each_once_limit: undefined,  // 各シグニ1回の制限（WD13-010②）リセット
         signi_attack_cost: undefined,             // シグニアタックコストリセット
         lrig_attack_remaining: undefined,         // マルチダメージ残数リセット
         lrig_has_attacked: undefined,             // ルリグアタック済みフラグをリセット

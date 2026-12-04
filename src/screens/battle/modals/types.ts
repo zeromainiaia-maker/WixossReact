@@ -23,6 +23,8 @@ export interface EffectCutinCandidate {
   additionalColorlessCost?: number;
   /** Explicit opt-in; legacy cut-ins retain their historical always-counter behavior. */
   countersSpell?: boolean;
+  /** 🆕2026-12-04＝打ち消しが選択肢の中にだけある＝打ち消しの肢を選んだときだけ打ち消す（`counterable_spell_this_turn`）。 */
+  counterInChoice?: boolean;
 }
 
 export interface ResonaCutinCandidate {

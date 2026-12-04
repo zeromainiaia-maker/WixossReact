@@ -137,7 +137,7 @@ WXDi-P15-067-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッ�
 WXDi-P15-075-E1	base/both	選択肢なし・差分: 相S対象0: パワー-2000
 WXDi-P15-084-E1	base/both	選択肢なし・差分: 自S源: 状態[なし]→[ダウン] ; 自制限: [なし]→[シグニ付与能力x1]
 WXDi-P16-078-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自エナ ; 自S源: 状態[なし]→[ダウン] ; 自状態 energy_placed_this_turn: なし → ["WD01-009:effect"]
-WXDi-CP01-023-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 life_crash_replacements: なし → [{"kind":"mill","count":5,"sourceCardNum":"自S源","damageSource":"signi","byAttack":true,"optional":true}]
+WXDi-CP01-023-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 life_crash_replacements: なし → [{"kind":"mill","count":5,"sourceCardNum":"自S源","damageSource":"signi","byAttack":true,"onCrash":true,"optional":true}]
 WXDi-CP01-040-E1	base/both	選択肢なし・差分: 自S源: 状態[なし]→[ダウン]
 WXDi-CP01-042-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ
 WXDi-CP02-073-E2	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自S源: 状態[なし]→[ダウン]
@@ -291,7 +291,7 @@ SPDi43-05-E2	base/both	選択肢なし・差分: 自制限: [なし]→[シグ�
 SPDi43-26-E1	base/both	選択肢なし・差分: WX24-P1-TK2A#1: (不在) → 自フリー ; 自エナ対象: 自エナ → 自デッキ[0]
 SPDi44-12-E2	base/both	選択肢なし・差分: 自状態 lrig_granted_auto_effects_until_opp_turn: なし → [{"effectId":"SPDi44-12-sub-E1","duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL","effectType":"CONTINUOUS","action":{"type":"STUB","id":"DAMAGE_REPLACE_BY_COST","damageReplaceByCost":{"options":[{"handDiscard":1},{"en…
 
-## I3（80効果）
+## I3（79効果）
 WX02-026-E1	base/both	失敗ログ「空きシグニゾーンなし（カード１枚配置不可）」・差分: 自デッキの並びが変わった（残り13枚） ; 自S対象1: 自シグニ1(上) → 自トラッシュ ; 自デッキ上対象2: 自デッキ[0] → 自シグニ1(上)
 WX11-025-E2	nofield/both	失敗ログ「並び替え対象が1体以下のためスキップ」・差分: 自S源: 状態[なし]→[ダウン]
 WX14-012-E1	base/both	失敗ログ「空きシグニゾーンなし（カード１枚配置不可）」・差分: 自デッキの並びが変わった（残り14枚） ; 自手札1: 自手札 → 自トラッシュ ; 自手札2: 自手札 → 自トラッシュ
@@ -371,9 +371,8 @@ WD22-036-G-E1	empty/both	失敗ログ「デッキの上から1枚を公開：甲
 WD23-039-A-TRAP	full/accept	失敗ログ「空きシグニゾーンなし（カード１枚配置不可）」・差分: 自デッキの並びが変わった（残り13枚） ; 自状態 deck_shuffled_count: なし → 1
 WDK06-C20-E1	base/both	失敗ログ「ライズの条件を満たすシグニがない（三日の天下　アケチ配置不可）」・差分: 自S対象0: 自シグニ0(上) → 自トラッシュ ; 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ
 WDK07-Y20-E1	base/both	失敗ログ「SEED_HAND_AND_BLOOM_FROM_DECK_TOP: シードなし」・差分: 自S対象1: 自シグニ1(上) → 自トラッシュ
-SP07-009-E1	base/decline	辞退・差分: 自デッキ上1: 自デッキ[0] → 自ライフ
 
-## I4（138効果）
+## I4（140効果）
 WX01-080-E1	empty/both	ドロー: ログ1枚／移動0件
 WX01-084-E1	empty/both	ドロー: ログ1枚／移動0件
 WX02-058-E1	empty/both	ドロー: ログ1枚／移動0件
@@ -404,6 +403,7 @@ WX19-040-E1	base/accept	ドロー: ログ2枚／移動1件
 WX19-059-BURST	empty/both	ドロー: ログ1枚／移動0件
 WX20-026-E1	empty/both	ドロー: ログ1枚／移動0件
 WX20-026-BURST	empty/accept	ドロー: ログ1枚／移動0件
+WX22-021-BURST	empty/both	ドロー: ログ1枚／移動0件
 WXDi-D01-006-E1	empty/both	ドロー: ログ1枚／移動0件
 WXDi-D07-012-E1	empty/both	ドロー: ログ1枚／移動0件
 WXDi-D08-006-E1	empty/both	ドロー: ログ1枚／移動0件
@@ -491,6 +491,7 @@ WXK01-090-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK01-102-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK02-089-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK03-022-E1	empty/both	ドロー: ログ1枚／移動0件
+WXK04-014-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK04-051-E1	empty/both	ドロー: ログ1枚／移動0件
 WXK05-005-E1	base/decline	ドロー: ログ3枚／移動2件
 WXK05-025-E1	empty/both	ドロー: ログ1枚／移動0件
@@ -513,7 +514,7 @@ WDK08-L17-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK12-001-E1	empty/both	エナチャージ: ログ1枚／移動0件
 WDK14-017-E1	empty/both	ドロー: ログ1枚／移動0件
 
-## I5（57効果）
+## I5（58効果）
 WX01-024-E1	nofield/both	相S対象0: パワー+5000
 WX02-034-E1	nofield/both	相S対象0: 相シグニ0(上) → 相エナ ; 相状態 energy_placed_this_turn: なし → ["WX01-076:effect"]
 WX02-034-BURST	nofield/both	相S対象0: 相シグニ0(上) → 相エナ ; 相状態 energy_placed_this_turn: なし → ["WX01-076:effect"]
@@ -569,6 +570,7 @@ WD02-007-E1	base/both	相S乙: 相シグニ1(上) → 相エナ ; 相S対象0: �
 PR-046-E3	nofield/both	相S対象0: 状態[なし]→[凍結]
 PR-426-E1	base/both	相S丙: 相シグニ2(上) → 相エナ
 WD10-009-BURST	nofield/both	相S対象0: 相シグニ0(上) → 相エナ
+WD21-007-E1	nofield/both	相S甲: 付与[なし]→[アサシン]
 WDA-F02-17-E2	base/both	相S丙: 状態[なし]→[ダウン]
 WDK06-R09-E3	nofield/both	相S対象0: パワー+2000
 

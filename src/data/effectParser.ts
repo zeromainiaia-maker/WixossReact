@@ -13909,6 +13909,29 @@ function normalizeSearchExactConstrained(action: EffectAction, blockText: string
  * ⇒ 対象を先に宣言する形（`SELECT_TARGET_ONLY` → `STORE_LAST_PROCESSED_TARGETS` → 処理 `targetsStored` → 条件 `targetsStored`）へ組み替える。
  * ⚠色で問う条件だけ（感染・チャームなど場の状態を問う形は、耐性があれば追加の処理も同じ対象に効かないので変えない）。
  */
+/**
+ * 🆕2026-12-04＝「エナゾーンから〜N枚を対象とし」（「まで」なし）の `ENERGY_CARD{count:N}` に `exactCount` を付ける
+ * （R-70＝ちょうど N 枚を対象にできなければ1枚も対象にできない・公式FAQ `WD20-006`）。
+ * ⚠原文に出た枚数と一致する `ENERGY_CARD` だけ＝「エナゾーンからカードN枚をトラッシュに置く」（対象としない）はできるだけ置くので付けない。
+ */
+function markExactEnergyTargets(action: EffectAction, blockText: string): void {
+  const zen = '０１２３４５６７８９';
+  const counts = new Set<number>();
+  for (const m of blockText.matchAll(/エナゾーン(?:から|にある)[^。]{0,30}?([２-９])枚(?!まで)[^。]{0,10}を対象とし/g)) counts.add(zen.indexOf(m[1]));
+  if (counts.size === 0) return;
+  const walk = (x: unknown): void => {
+    if (!x || typeof x !== 'object') return;
+    if (Array.isArray(x)) { x.forEach(walk); return; }
+    const r = x as Record<string, unknown>;
+    for (const key of ['target', 'source']) {
+      const t = r[key] as { type?: string; count?: unknown; upToCount?: boolean; exactCount?: boolean } | undefined;
+      if (t && t.type === 'ENERGY_CARD' && typeof t.count === 'number' && counts.has(t.count) && !t.upToCount) t.exactCount = true;
+    }
+    for (const v of Object.values(r)) walk(v);
+  };
+  walk(action);
+}
+
 function normalizeTargetThenIfColor(action: EffectAction, blockText: string): void {
   if (!/対象とし、[^。]*。(?:その後、)?それが[^。]*のシグニの場合、追加で/.test(blockText)) return;
   const VERBS = ['BANISH', 'DOWN', 'SEND_TO_ENERGY'];
@@ -32452,6 +32475,10 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     // 🆕2026-12-04＝「対象とし、〜。それが〈色〉のシグニの場合、追加で」＝対象を先に宣言する形へ（公式FAQ `WX21-011`）。
     if (/それが[^。]*のシグニの場合、追加で/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
       normalizeTargetThenIfColor(e.action, abilityBlockTextOf(card, e.effectId));
+    }
+    // 🆕2026-12-04＝「エナゾーンから〜N枚を対象とし」（「まで」なし）＝ちょうど N 枚（R-70・公式FAQ `WD20-006`）。
+    if (/エナゾーン(?:から|にある)[^。]{0,30}[２-９]枚(?!まで)[^。]{0,10}を対象とし/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
+      markExactEnergyTargets(e.action, abilityBlockTextOf(card, e.effectId));
     }
     // 🆕§5.3 `O-288`（2026-09-10）＝支払い前の対象確定。
     // ⚠**ここで `abilityBlockTextOf` を呼んではいけない**（再入して黙って効かなくなる＝関数の頭に詳述）。

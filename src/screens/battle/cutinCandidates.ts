@@ -89,7 +89,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
       const eff = effs.find(e => e.effectType === 'ACTIVATED');
       if (!canUseArtsCondition(effs, p.my, p.op, p.cardMap, instanceId, p.turnPhase as TurnPhase, p.isMyTurn, p.effectivePowers)) return;
       const maxCost = eff ? findCounterSpellMaxCost(eff.action) : undefined;
-      if (maxCost !== undefined && pendingSpellCostTotal > maxCost) return;
+      if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
       const dummyEff: import('../../types/effects').CardEffect = eff ?? {
         effectId: cardNum + '-cutin-dummy',
         effectType: 'ACTIVATED',
@@ -134,7 +134,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     if (eff.cost?.underSelfTrash) return;
     if (eff.cost?.coin) return;
     const maxCost = findCounterSpellMaxCost(eff.action);
-    if (maxCost !== undefined && pendingSpellCostTotal > maxCost) return;
+    if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
     // 使用条件（「あなたの場に＜凶蟲＞のシグニがある場合」等）を満たさないカットインは候補から除外
     if (eff.condition && !evalUseCondition(eff.condition, p.my, p.op, p.cardMap, instanceId, p.turnPhase as TurnPhase, p.effectivePowers)) return;
     result.push({ kind: 'effect', card, instanceId, source: 'lrig_field', effect: eff });
@@ -155,7 +155,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
         if (eff.cost?.underSelfTrash) continue;
         if (eff.cost?.coin) continue;
         const maxCost = findCounterSpellMaxCost(eff.action);
-        if (maxCost !== undefined && pendingSpellCostTotal > maxCost) continue;
+        if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, p.my, p.op, p.cardMap, cutinLrigId, p.turnPhase as TurnPhase, p.effectivePowers)) continue;
         result.push({ kind: 'effect', card: cutinLrigCard, instanceId: cutinLrigId, source: 'lrig_field', effect: eff });
       }
@@ -177,7 +177,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
       eff.cost.underSelfTrash.filter, eff.cost.underSelfTrash.selectionConstraint,
     )) return;
     const maxCost = findCounterSpellMaxCost(eff.action);
-    if (maxCost !== undefined && pendingSpellCostTotal > maxCost) return;
+    if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
     if (eff.condition && !evalUseCondition(eff.condition, p.my, p.op, p.cardMap, topId, p.turnPhase as TurnPhase, p.effectivePowers)) return;
     result.push({ kind: 'effect', card, instanceId: topId, source: 'signi_field', effect: eff, zoneIdx });
   });
@@ -190,7 +190,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     const eff = effs.find(e => e.effectType === 'ACTIVATED' && e.timing?.includes('SPELL_CUTIN'));
     if (!eff) return;
     const maxCost = findCounterSpellMaxCost(eff.action);
-    if (maxCost !== undefined && pendingSpellCostTotal > maxCost) return;
+    if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
     if (eff.condition && !evalUseCondition(eff.condition, p.my, p.op, p.cardMap, cardNum, p.turnPhase as TurnPhase, p.effectivePowers)) return;
     result.push({ kind: 'effect', card, instanceId: cardNum, source: 'hand', effect: eff, handIdx });
   });
@@ -205,9 +205,28 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   //   《大盤振舞》（`WX17-021`・パワーを合わせて＋20000）のような**打ち消しを持たないアーツ**をスペルカットインで使うと、
   //   相手のスペルが黙って打ち消されていた（スペルカットインのアーツ 41枚）。
   //   ⚠打ち消さないカットインは `pending_spell` を残す＝応答側が後でパスするとスペルが解決される（レゾナのカットインと同じ形）。
-  //   ⚠選択肢の1つだけが打ち消しのもの（`WX11-017` ほか6枚）は従来どおり「打ち消す」扱い（どの肢を選ぶかは使った後に決まる）。
-  return result.map(c => c.kind === 'effect' && c.countersSpell === undefined && !actionCountersSpell(c.effect.action)
+  //   🆕同日＝**選択肢の中にだけ打ち消しがあるもの（`WD23-012-A`・`WX11-017` ほか7効果）も使った時点では打ち消さない**＝
+  //     打ち消すのは打ち消しの肢を選んだときだけ（`COUNTER_SPELL` が `counterable_spell_this_turn` を見て打ち消す）。
+  //     旧＝「打ち消す」扱いで、①（凍結など）を選んでもスペルが消えていた。上限コストを超えるスペルでも他の肢は使える。
+  return result.map(c => c.kind === 'effect' && c.countersSpell === undefined && counterOnlyInChoice(c.effect.action)
+    ? { ...c, countersSpell: false, counterInChoice: true }
+    : c.kind === 'effect' && c.countersSpell === undefined && !actionCountersSpell(c.effect.action)
     ? { ...c, countersSpell: false } : c);
+}
+
+/** 🆕2026-12-04＝打ち消し（`COUNTER_SPELL`）が**選択肢（`CHOOSE`）の中にだけ**ある＝選んだときだけ打ち消す。 */
+export function counterOnlyInChoice(action: CardEffect['action'] | undefined): boolean {
+  if (!action) return false;
+  let inChoice = false; let outside = false;
+  const walk = (x: unknown, ch: boolean): void => {
+    if (!x || typeof x !== 'object') return;
+    if (Array.isArray(x)) { for (const y of x) walk(y, ch); return; }
+    const o = x as { type?: string };
+    if (o.type === 'COUNTER_SPELL') { if (ch) inChoice = true; else outside = true; }
+    for (const v of Object.values(o)) walk(v, ch || o.type === 'CHOOSE');
+  };
+  walk(action, false);
+  return inChoice && !outside;
 }
 
 /** 効果のどこかに `COUNTER_SPELL`（「スペル１つを対象とし、それの効果を打ち消す」）があるか。 */

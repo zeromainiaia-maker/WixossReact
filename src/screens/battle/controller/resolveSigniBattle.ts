@@ -33,7 +33,7 @@ import {sideAttackEmptyZoneDealsDamage} from '../sideAttackDamage';
 import {grantedStoreWatchers} from '../../../engine/grantedStore';
 import {collectBattleBanishDelayedTriggers as pureCollectBattleBanishDelayedTriggers, collectAttackEndDelayedTriggers as pureCollectAttackEndDelayedTriggers} from '../../../engine/triggerCollect';
 // 「このターン手札から捨てた」台帳の唯一の入口（`V-101`②）。支払い地点ごとに書くと必ずどれかが落ちる。
-import {allowedLifeCrashCount, collectLifeCrashPreventions} from '../../../engine/lifeCrashGate';
+import {allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions} from '../../../engine/lifeCrashGate';
 
 export async function resolvePendingSigniBattleFor(
     myS: PlayerState,
@@ -172,7 +172,9 @@ export async function resolvePendingSigniBattleFor(
     {
       const preventions = collectLifeCrashPreventions(
         state, victim.opponent, victim.isTurnPlayer, battleCardMap, effectsMap);
-      if (allowedLifeCrashCount(state, victim.opponent, preventions, 'damage', 1) <= 0) {
+      // 🆕2026-12-04＝**【ランサー】のクラッシュはダメージではない**（公式FAQ `WD13-010`＝「ダメージ以外によってはクラッシュされない」で防げる）。
+      //   🔴旧＝原因を問わず 'damage' で判定していた＝《バインド・ウェポンズ》①で【ランサー】のクラッシュを防げなかった。
+      if (allowedLifeCrashCount(state, victim.opponent, preventions, battleCrashCause(crashCause, state.life_cloth.length), 1) <= 0) {
         appendBattleLogs([`ライフクロスはクラッシュされない（クラッシュ防止）`]);
         return { newState: state, crashed: null, prevented: true };
       }
@@ -181,11 +183,15 @@ export async function resolvePendingSigniBattleFor(
     // バリアトークンや prevent_next_damage を無駄に消費させないため、消費型の無効化より先に判定する。
     // 🆕§5.3 `O-317`＝`sourcePowerGte` を持つ window は**ダメージ源のパワー**を見る（`WX25-P2-008-E1`）。
     // 🆕§5.3 `O-383`＝レベル上限の window（`WXDi-P03-077-BURST`）も同じ地点でダメージ源のレベルを見る。
-    if (hasActivePreventDamageWindow(state, 'ALL', damageSource?.power, damageSource?.level)) {
+    // 🆕2026-12-04（`O-585`・RULES `R-71`）＝**【ランサー】のクラッシュはダメージではない**（公式FAQ《加持祈禱》「このアーツで防ぐことはできません」・
+    //   《佐城トモエ》「ダメージを与えるわけではありません」）＝「ダメージを受けない」・【シグニバリア】・「次にダメージを受ける場合、代わりに」は効かない。
+    //   🔴旧＝原因を問わず先に当てていた＝【ランサー】で【シグニバリア】が消費され、クラッシュも防がれていた。
+    const notDamageCrash = battleCrashCause(crashCause, state.life_cloth.length) === 'effect';
+    if (!notDamageCrash && hasActivePreventDamageWindow(state, 'ALL', damageSource?.power, damageSource?.level)) {
       appendBattleLogs([`ダメージ無効（このターンダメージを受けない）`]);
       return { newState: state, crashed: null, prevented: true };
     }
-    if (countBarrierTokens(state.field.free_zone, SIGNI_BARRIER_CARD) > 0) {
+    if (!notDamageCrash && countBarrierTokens(state.field.free_zone, SIGNI_BARRIER_CARD) > 0) {
       const fz = removeOneBarrierToken(state.field.free_zone, SIGNI_BARRIER_CARD);
       appendBattleLogs([`シグニバリア発動（残${countBarrierTokens(fz, SIGNI_BARRIER_CARD)}）ダメージ無効`]);
       return {
@@ -194,7 +200,7 @@ export async function resolvePendingSigniBattleFor(
         prevented: true,
       };
     }
-    const preventedState = consumeNextDamagePrevention(state, damageSource);
+    const preventedState = notDamageCrash ? null : consumeNextDamagePrevention(state, damageSource);
     if (preventedState) {
       return {
         newState: preventedState,
@@ -208,6 +214,7 @@ export async function resolvePendingSigniBattleFor(
     {
       const picked = pickLifeCrashReplacement(state, {
         damageSource: damageSource?.type, cardMap: battleCardMap, effectsMap,
+        ...(notDamageCrash ? { notDamage: true } : {}),
         // 🆕§5.3 `O-414`＝被害側の決定があればそれを採る（無ければ従来の自動 policy）。
         ...(replaceDecision !== undefined ? { decision: replaceDecision } : {}),
       });
@@ -480,14 +487,17 @@ export async function resolvePendingSigniBattleFor(
       // ⚠**ダメージが発生しうるアタックのときだけ問う**＝正面が空／アサシン／バトルしない（ライフへ直接）か、
       //   【ランサー】【Sランサー】でバトル勝利後に割る形。それ以外は問い自体が出ない。
       // ⚠**CPU 防御側は従来どおり自動適用**（funnel の `decision` 未指定 policy）＝対話窓を出せないため。
-      const lifeCrashDamagePossible = !cannotDealDamageToOpp && (effectivelyEmpty
-        ? (!noDamageThisAttack) && (!isSideAttack || (!isCheerAttack && sideAttackEmptyZoneDealsDamage(myS, myTopNum, battleCardMap)))
-        : (isSLancer || isLancer));
+      // 🆕`O-585`＝【ランサー】の形は「ダメージを与えない」で塞がない（クラッシュはダメージではない・公式FAQ《佐城トモエ》）。
+      const lifeCrashDamagePossible = effectivelyEmpty
+        ? !cannotDealDamageToOpp && (!noDamageThisAttack) && (!isSideAttack || (!isCheerAttack && sideAttackEmptyZoneDealsDamage(myS, myTopNum, battleCardMap)))
+        : (isSLancer || isLancer) && (!cannotDealDamageToOpp || battleCrashCause(isSLancer ? 'Ｓランサー' : 'ランサー', opS.life_cloth.length) === 'effect');
       if (lifeCrashDamagePossible && defenderId !== CPU_PLAYER_ID && opS.life_crash_replace_choice === undefined) {
         // 🔴**問い合わせ中の再入はここで止める**（F-3 と同じ）＝止めないと同じ `pending_*` を書き直し続け、
         //   その commit が useEffect の依存（state オブジェクト）を動かして**無限ループ**になる。
         if (opS.pending_life_crash_replace) return;
-        const askOptions = lifeCrashReplaceAskOptions(opS, { damageSource: 'signi', cardMap: battleCardMap, effectsMap });
+        // 🆕`O-585`＝【ランサー】の形（正面とバトルする）は**ダメージではない**＝「クラッシュされる場合」の置換だけを問う。
+        const askOptions = lifeCrashReplaceAskOptions(opS, { damageSource: 'signi', cardMap: battleCardMap, effectsMap,
+          ...(!effectivelyEmpty && battleCrashCause(isSLancer ? 'Ｓランサー' : 'ランサー', opS.life_cloth.length) === 'effect' ? { notDamage: true } : {}) });
         if (askOptions.length > 0) {
           await persist.commit(reduceBattle(bs, {
             type: 'WRITE_STATE', myKey: opKey,
@@ -978,13 +988,14 @@ export async function resolvePendingSigniBattleFor(
           }
 
           // ランサー/Sランサー：バトル勝利後に追加でライフを1枚クラッシュ
-          // ⚠「このシグニは対戦相手にダメージを与えない」（WX25-CP1-074 が付与）はここも止める
-          //   ＝止めないと「バトルに勝ったときだけダメージが通る」半端な近似になる。
+          // 🆕2026-12-04（`O-585`・公式FAQ《佐城トモエ》）＝「このシグニは対戦相手にダメージを与えない」は**【ランサー】のクラッシュを止めない**
+          //   （クラッシュはダメージではない）。止めるのは【Ｓランサー】で対戦相手のライフクロスが0枚のとき（＝ダメージを与える）だけ。
+          //   🔴旧＝【ランサー】のクラッシュまで止めていた。
           // 🔴§5.6 `C-9`＝**バニッシュが置換されたら割らない**（公式ルール＝`lancerCrushTriggers` に引用）。
           //   旧実装は置換 ladder のどの分岐を通っても割っていた＝シグニが場に残ったのにライフが割れた。
           const lancerApplies = lancerCrushTriggers(
             isSLancer || (isLancer && hasApplicableLancer(lancerKeywords, opPower, underSigniPrintedPowers(myS, myTopNum, battleCardMap))), defenderResolution);
-          if (lancerApplies && cannotDealDamageToOpp) {
+          if (lancerApplies && cannotDealDamageToOpp && battleCrashCause(isSLancer ? 'Ｓランサー' : 'ランサー', newOpState.life_cloth.length) === 'damage') {
             appendBattleLogs([`${myCardName}は対戦相手にダメージを与えない（${isSLancer ? 'Sランサー' : 'ランサー'}のクラッシュなし）`]);
           } else if (lancerApplies) {
             const label = isSLancer ? 'Sランサー' : 'ランサー';

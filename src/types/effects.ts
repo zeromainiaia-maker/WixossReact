@@ -2053,6 +2053,11 @@ export interface EffectTarget {
    * ⚠受け皿は `TRASH{SIGNI}` の**列挙と適用の2地点**（`extraZones` と同じ規律＝片方だけだと無言 no-op）。
    */
   includeAcce?: boolean;
+  /**
+   * 🆕2026-12-04＝**「エナゾーンから〜N枚を対象とし」（「まで」なし）**＝ちょうど N 枚を対象にできなければ1枚も対象にできない（R-70・公式FAQ `WD20-006`）。
+   * ⚠エナの「N枚をトラッシュに置く」（対象としない）は**できるだけ置く**ので、JSON からは区別できない＝原文から parser が付ける印。
+   */
+  exactCount?: boolean;
   upToCount?: boolean;   // count > 1 のとき「以上」を許容するか
   blind?: boolean;       // true = 対戦相手の手札を見ないで選ぶ（ランダム選択）
   actingPlayerSelects?: boolean; // true = 手札を見て自分が選ぶ（「手札を見てN枚選び捨てさせる」）
@@ -4516,6 +4521,8 @@ export interface SigniAttackBanAction {
    */
   exceptTargetsStored?: boolean;
   /** 《無》×N を支払えばアタックできる（払えないときだけ禁止）。 */
+  /** 🆕2026-12-04＝「対戦相手のすべてのシグニは『…アタックできない。』を得る」＝使った時点で場にいるシグニだけ（効果を受けないシグニは除く・公式FAQ `WX22-Re20`）。 */
+  grantToFieldSigni?: boolean;
   unlessPayColorless?: number;
   /**
    * 手札をN枚捨てればアタックできる（`SP38-003-E1`「（アタックするごとに捨てる）」）。
@@ -5386,6 +5393,9 @@ export interface SoulOpSpec {
 }
 
 export interface StubAction {
+  /** 🆕2026-12-04＝`INTERNAL_DISCARD_CLASS_OR_PENALTY` の「〈これ〉を1枚捨てないかぎり」の〈これ〉（既定＝`value` の＜クラス＞のシグニ）と表示名（`WX22-021-BURST`＝無色のカード）。 */
+  discardFilter?: TargetFilter;
+  discardLabel?: string;
   /** 🆕§5.3 `O-555`(a)＝`PREVENT_DEFEAT_*` を「対戦相手の**ルリグからのダメージによって**」だけに限る（`engine/defeatPrevention.ts`）。 */
   fromLrigDamage?: boolean;
   /** 🆕2026-10-21＝`PLACE_LRIG_FROM_DECK_ON_TOP` の置けるルリグのタイプ（「ルリグデッキから＜イオナ＞１枚をこのルリグの上に置く」の＜イオナ＞）。 */
@@ -6568,6 +6578,8 @@ export interface StubAction {
   lookZone?: {
     /** 見る領域。`opp_deck_top` は「対戦相手はデッキの一番上のカードを公開する」。 */
     zone: 'opp_life' | 'opp_hand' | 'self_life' | 'opp_deck_top';
+    /** 🆕2026-12-04＝「公開する」＝両者に見せる（共有ログにカード名を出す）。省略時は見るだけ（中身は見た側の非公開ログ）。 */
+    reveal?: boolean;
     /** 見る枚数。`'ALL'` は「すべて見て」。省略不可（1 でも明示する）。 */
     count: number | 'ALL';
   };
@@ -7699,6 +7711,8 @@ export interface LifeCrashReplaceAction {
   payOptions?: import('../types').LifeCrashReplacement['payOptions'];
   /** 「対戦相手の**シグニ**によって」等の限定。 */
   damageSource?: 'lrig' | 'signi';
+  /** 🆕2026-12-04＝原文が「ライフクロスが**クラッシュされる場合**」＝【ランサー】のクラッシュ（ダメージではない）にも効く。無印＝「ダメージを受ける場合」（`O-585`・RULES `R-71`）。 */
+  onCrash?: boolean;
   /** 「シグニの**アタック**によって」限定（効果によるクラッシュには乗らない）。 */
   byAttack?: boolean;
   /** 「**次に**」＝1回限り。 */

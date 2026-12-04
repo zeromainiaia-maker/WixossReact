@@ -4,7 +4,7 @@ import { applyRefreshOnDone, executeEffect, getCardNum, type ExecCtx } from '../
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
 import { applyForcedTurnEnd } from '../turnScopedState';
-import { paidEnergyColorsOf } from '../costs';
+import { paidEnergyColorsOf, parseGrowCost } from '../costs';
 import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
 import { payUnderSelfTrash } from '../underAnySigniCost';
 import { completePieceCutinResponseAfterEffects } from '../pieceCutinCommit';
@@ -139,13 +139,24 @@ export const performCutinUse = async (
         ? { ...st, excluded: [...(st.excluded ?? []), card_num] }
         : { ...st, trash: [...st.trash, card_num] };
       const effectUseCounteredToResponder = shouldCounterSpell && effect_use?.owner === 'other';
-      const newCasterState: PlayerState = shouldCounterSpell && effect_use
+      let newCasterState: PlayerState = shouldCounterSpell && effect_use
         ? (effect_use.owner === 'other' ? casterState : putEffectUse(casterState))
         : shouldCounterSpell
         ? (from_lrig_deck
         ? { ...casterState, lrig_trash: [...casterState.lrig_trash, card_num] }
         : { ...casterState, trash: [...casterState.trash, card_num] })
         : casterState;
+      // 🆕2026-12-04＝打ち消しが選択肢の中にだけある効果＝**打ち消しの肢を選んだときだけ**打ち消す。
+      //   スペルを使った側に「打ち消せるスペル」の印を置き、`COUNTER_SPELL` がそれを見て置き場へ移す（`cutinPass` は解決しない）。
+      if (candidate.kind === 'effect' && candidate.counterInChoice && !shouldCounterSpell) {
+        const csCard = ctx.cardMap.get(getCardNum(card_num));
+        newCasterState = { ...newCasterState, counterable_spell_this_turn: {
+          cardNum: card_num,
+          costTotal: parseGrowCost(csCard?.Cost ?? '').reduce((s, c) => s + c.count, 0),
+          place: effect_use ? (effect_use.exile ? 'excluded' : effect_use.owner === 'other' ? 'responder_trash' : 'trash')
+            : from_lrig_deck ? 'lrig_trash' : 'trash',
+        } };
+      }
       // コスト支払い（エナ支払い元は funnel 1本＝§6.4）。
       // ⚠この経路だけ `underSelfTrash`（シグニの下からのコスト）と同居しうる。両者が**同じスタック**を
       //   触ると index がずれるので、`UNDER_CARD_AS_ENERGY_COST` と `underSelfTrash` を同じカードが

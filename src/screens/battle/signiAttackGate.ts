@@ -173,6 +173,10 @@ export function signiAttackBlockReason(p: SigniAttackGateInput): SigniAttackBloc
   if (attacker.signi_attack_once_limit && (attacker.attacked_signi_ids?.length ?? 0) > 0) {
     return 'ONCE_PER_TURN_LIMIT';
   }
+  // 🆕2026-12-04＝「それぞれ一度しか」（`WD13-010`②）＝このターンにアタックしたシグニはアップされても再アタックできない。
+  if (attacker.signi_attack_each_once_limit && (attacker.attacked_signi_ids ?? []).includes(attackerNum)) {
+    return 'ONCE_PER_TURN_LIMIT';
+  }
 
   // signi_attack_bans_this_turn: 「このターン、対戦相手は〈条件〉のシグニでアタックできない」（§6.4 O-3）
   if ((attacker.signi_attack_bans_this_turn?.length ?? 0) > 0 || contPay > 0) {

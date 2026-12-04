@@ -2201,6 +2201,7 @@ export function parseSentencePart1(t: string, cardNum?: string): EffectAction | 
       const optional = /てもよい/.test(t);
       const base = {
         type: 'LIFE_CRASH_REPLACE' as const,
+        onCrash: true,   // 🆕2026-12-04＝「クラッシュされる場合」＝【ランサー】にも効く（`O-585`）
         ...(srcM ? { damageSource: (srcM[1] === 'ルリグ' ? 'lrig' : 'signi') as 'lrig' | 'signi' } : {}),
         ...(byAttack ? { byAttack: true } : {}),
         ...(once ? { once: true } : {}),

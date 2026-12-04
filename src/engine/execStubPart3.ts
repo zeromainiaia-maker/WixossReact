@@ -812,8 +812,25 @@ export function execStubPart3(
     return done(addLog({ ...ctx, ownerState: newSelfALA },
       `このターン、レベル${minLv}以上のアシストルリグでアタックできる`));
   }
-  // LIMIT_OPP_SIGNI_ATTACKS_ONCE / OPP_SIGNI_ONE_ATTACK_TOTAL / LIMIT_OPP_ATTACK_ONCE: 相手シグニ合計1回アタック制限
-  if (stub.id === 'LIMIT_OPP_SIGNI_ATTACKS_ONCE' || stub.id === 'OPP_SIGNI_ONE_ATTACK_TOTAL' || stub.id === 'LIMIT_OPP_ATTACK_ONCE') {
+  // 表示: LIMIT_OPP_ATTACK_ONCE: このターン、対戦相手のセンタールリグとシグニはそれぞれ一度しかアタックできない
+  // 🆕2026-12-04＝**「それぞれ一度」**（`WD13-010`②）。🔴旧＝下の「シグニで合計一度」と同じハンドラに束ねられていた＝
+  //   相手は**シグニ1体でしか**アタックできず、センタールリグには何の制限も掛からなかった（原文は各シグニ・ルリグが1回ずつ）。
+  //   ルリグ側は既存の上限（`lrig_attack_limit_this_turn`＝`O-236`）を1にする。上限が無かったターンは回数を数えていないので、
+  //   既にアタックしていれば（`lrig_has_attacked`）1回と数える。⚠アップされても2回目はできない（公式FAQ）。
+  if (stub.id === 'LIMIT_OPP_ATTACK_ONCE') {
+    const oppLAO = ctx.otherState;
+    const countedLAO = oppLAO.lrig_attack_limit_this_turn !== undefined;
+    const nextOppLAO: PlayerState = {
+      ...oppLAO,
+      signi_attack_each_once_limit: true,
+      lrig_attack_limit_this_turn: Math.min(oppLAO.lrig_attack_limit_this_turn ?? 1, 1),
+      lrig_attack_count_this_turn: countedLAO ? (oppLAO.lrig_attack_count_this_turn ?? 0) : (oppLAO.lrig_has_attacked ? 1 : 0),
+    };
+    return done(addLog({ ...ctx, otherState: nextOppLAO }, 'このターン、対戦相手のセンタールリグとシグニはそれぞれ一度しかアタックできない'));
+  }
+  // 表示: LIMIT_OPP_SIGNI_ATTACKS_ONCE: 対戦相手はシグニで合計一度しかアタックできない
+  // LIMIT_OPP_SIGNI_ATTACKS_ONCE / OPP_SIGNI_ONE_ATTACK_TOTAL: 相手シグニ合計1回アタック制限
+  if (stub.id === 'LIMIT_OPP_SIGNI_ATTACKS_ONCE' || stub.id === 'OPP_SIGNI_ONE_ATTACK_TOTAL') {
     const newOtherOSA: PlayerState = { ...ctx.otherState, signi_attack_once_limit: true };
     return done(addLog({ ...ctx, otherState: newOtherOSA }, '相手シグニは合計1回しかアタックできない'));
   }
@@ -3705,17 +3722,17 @@ export function execStubPart3(
   if (stub.id === 'INTERNAL_DISCARD_CLASS_OR_PENALTY') {
     const [clsDCP, penStrDCP] = (typeof stub.value === 'string' ? stub.value : '').split(':');
     const penaltyDCP = parseInt(penStrDCP || '2', 10);
-    const classCardsDCP = ctx.ownerState.hand.filter(cn => {
-      const c = ctx.cardMap.get(cn);
-      return (c?.Type?.includes('シグニ') ?? false) && (c?.CardClass ?? '').includes(clsDCP);
-    });
-    const payActDCP: EffectAction = { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1, filter: { cardType: 'シグニ', story: clsDCP } } } as TrashAction as EffectAction;
+    // 🆕2026-12-04＝`discardFilter`／`discardLabel` で「無色のカード」等も表せる（`WX22-021-BURST`）。
+    const fDCP = stub.discardFilter ?? { cardType: 'シグニ', story: clsDCP };
+    const labelDCP = stub.discardLabel ?? `＜${clsDCP}＞のシグニ`;
+    const classCardsDCP = ctx.ownerState.hand.filter(cn => matchesFilter(ctx.cardMap.get(getCardNum(cn)), fDCP));
+    const payActDCP: EffectAction = { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1, filter: fDCP } } as TrashAction as EffectAction;
     const penaltyActDCP: EffectAction = { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: penaltyDCP } } as TrashAction as EffectAction;
     const optsDCP = [
-      { id: 'dcp_pay', label: `＜${clsDCP}＞のシグニを1枚捨てる（${penaltyDCP}枚捨てを回避）`, action: payActDCP, available: classCardsDCP.length > 0 },
+      { id: 'dcp_pay', label: `${labelDCP}を1枚捨てる（${penaltyDCP}枚捨てを回避）`, action: payActDCP, available: classCardsDCP.length > 0 },
       { id: 'dcp_pen', label: `カードを${penaltyDCP}枚捨てる`, action: penaltyActDCP, available: true },
     ];
-    return needsInteraction(addLog(ctx, `＜${clsDCP}＞のシグニを1枚捨てないかぎりカードを${penaltyDCP}枚捨てる`), {
+    return needsInteraction(addLog(ctx, `${labelDCP}を1枚捨てないかぎりカードを${penaltyDCP}枚捨てる`), {
       type: 'CHOOSE', options: optsDCP, count: 1,
     });
   }

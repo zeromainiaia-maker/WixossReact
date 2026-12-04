@@ -10,7 +10,7 @@ import type {
 import type { ExecCtx, ExecResult
 } from './execUtils';
 import {
-  done, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
+  done, doneFailed, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, riseBaseZonesForEffect, placeRiseOnto, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, canPayOptionalCost,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
@@ -1588,7 +1588,10 @@ export function collectLeaveSubstituteOptions(
   //   行き先を変える軸より前に置く。
   push('selfFacedown', 'optional', '代わりにこれを裏向きにする',
     applyEffectLeaveSelfFacedownSubstitute(victimNum, victimOwner, ctx));
-  if (opts?.isBanish && !opts.anyCause) {
+  // 🆕2026-12-04＝**F-3 の身代わりは原因を限定しない**（原文は全件「〜がバニッシュされる場合」＝限定はあっても
+  //   「対戦相手のターンの間」だけ＝`collectBanishSubstitutes` が見る）。🔴旧＝自分の効果によるバニッシュ（`anyCause`）では
+  //   出さなかった＝《デモン・トゥーム》で自分の＜悪魔＞をバニッシュするとき、パイモンの【チャーム】置換が選べなかった（公式FAQ `WD14-007`）。
+  if (opts?.isBanish) {
     // ⚠**engine が徴収できないコストは列挙しない**（§3 (cxxix)＝落とすと apply 側の末尾へ流れて
     //   「0枚トラッシュ」で成立し、コスト0でバニッシュを回避できてしまう）。
     for (const choice of collectEffectBanishSubstituteChoices(victimNum, victimOwner, ctx)
@@ -11868,9 +11871,15 @@ function exactTargetCountShortfall(action: EffectAction, ctx: ExecCtx): ExecResu
   if (rec.targetsStored || rec.fixedCardNums) return null;
   const isSelectOnly = action.type === 'STUB' && (action as StubAction).id === 'SELECT_TARGET_ONLY';
   const t = (isSelectOnly ? (action as StubAction).selectTarget : (rec.target ?? rec.source)) as
-    { type?: string; count?: unknown; upToCount?: boolean } | undefined;
-  if (!t || (t.type !== 'SIGNI' && t.type !== 'TRASH_CARD')) return null;
-  if (typeof t.count !== 'number' || t.count < 2 || t.upToCount) return null;
+    { type?: string; count?: unknown; upToCount?: boolean; countFromZone?: import('../types/effects').CountFromZone } | undefined;
+  // 🆕2026-12-04＝エナの「N枚を対象とし」（`exactCount`＝parser が原文から付ける印）も同じ一般則（公式FAQ `WD20-006`）。
+  if (!t || t.upToCount) return null;
+  if (t.type !== 'SIGNI' && t.type !== 'TRASH_CARD' && !(t.type === 'ENERGY_CARD' && (t as { exactCount?: boolean }).exactCount)) return null;
+  // 🆕2026-12-04＝**参照の枚数（「この方法で捨てた枚数と同じ数だけ対象とし」＝`WD10-007`）も解決した数で同じ判定**。
+  //   🔴旧＝数字で書かれた枚数だけ＝2枚捨てて相手のシグニが1体なら、その1体をバニッシュしていた（R-70 の一般則に反する）。
+  const need = typeof t.count === 'number' ? t.count
+    : (t.count && typeof t.count === 'object') ? resolveCountRef(t.count as import('../types/effects').NumberOrRef, ctx, t.countFromZone) : NaN;
+  if (!Number.isFinite(need) || need < 2) return null;
   const dry = {
     ...ctx,
     otherProtectedZones: undefined, otherProtectedZoneRules: undefined, otherAttackNegationProtectedNums: undefined,
@@ -11884,9 +11893,9 @@ function exactTargetCountShortfall(action: EffectAction, ctx: ExecCtx): ExecResu
   const available = r.done
     ? (r.lastProcessedCards?.length ?? 0)
     : (r.pending.type === 'SELECT_TARGET' ? (r.pending.candidates?.length ?? 0) : null);
-  if (available === null || available >= t.count) return null;
+  if (available === null || available >= need) return null;
   return done(addLog({ ...ctx, lastProcessedCards: [] },
-    `対象にできるカードが${t.count}枚に満たないため対象にできない`));
+    `対象にできるカードが${need}枚に満たないため対象にできない`));
 }
 
 export function executeAction(action: EffectAction, ctx: ExecCtx): ExecResult {
@@ -11962,7 +11971,30 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
     case 'TRANSFER_TO_DECK':        return execTransferToDeck(action as TransferToDeckAction, ctx);
     case 'PLACE_KEY_FROM_LRIG_DECK': return execPlaceKeyFromLrigDeck(action as import('../types/effects').PlaceKeyFromLrigDeckAction, ctx);
     case 'PLACE_LRIGS_UNDER_CENTER': return execPlaceLrigsUnderCenter(action as import('../types/effects').PlaceLrigsUnderCenterAction, ctx);
-    case 'COUNTER_SPELL':           return done(ctx); // 打ち消しログはBattleScreen側でスペル名付きで出力
+    case 'COUNTER_SPELL': {
+      // 打ち消し自体と打ち消しログは画面側（`performCutinUse`＝打ち消したスペルを `lastProcessedCards` に入れて渡す）。
+      // 🆕2026-12-04＝**打ち消すスペルが無ければ「何も起きなかった」**（`WX22-005`③をメインフェイズに選ぶと、
+      //   「そうした場合」の後半＝相手のエナをトラッシュ・ライフクロス追加が起きていた）。処理したカードはスペルだけ残す。
+      const counteredSpells = (ctx.lastProcessedCards ?? [])
+        .filter(n => ctx.cardMap.get(getCardNum(n))?.Type === 'スペル');
+      if (counteredSpells.length > 0) return done({ ...ctx, lastProcessedCards: counteredSpells });
+      // 🆕2026-12-04＝**選んだ肢の打ち消し**（`counterable_spell_this_turn`＝カットインで使ったときだけ相手側に置かれる）。
+      //   旧＝カットインで使うと**どの肢を選んでも使った時点で打ち消していた**（`WD23-012-A` で①凍結を選んでもスペルが消えた）。
+      //   ⚠コストの合計が上限を超えるスペルは打ち消せない（その肢は選べない）。
+      const csMark = ctx.otherState.counterable_spell_this_turn;
+      const csMax = (action as import('../types/effects').CounterSpellAction).maxCost;
+      if (csMark && !csMark.countered && (csMax === undefined || csMark.costTotal <= csMax)) {
+        const casterAfter: PlayerState = { ...ctx.otherState, counterable_spell_this_turn: { ...csMark, countered: true },
+          ...(csMark.place === 'trash' ? { trash: [...ctx.otherState.trash, csMark.cardNum] }
+            : csMark.place === 'lrig_trash' ? { lrig_trash: [...ctx.otherState.lrig_trash, csMark.cardNum] }
+            : csMark.place === 'excluded' ? { excluded: [...(ctx.otherState.excluded ?? []), csMark.cardNum] } : {}) };
+        const ownerAfter: PlayerState = csMark.place === 'responder_trash'
+          ? { ...ctx.ownerState, trash: [...ctx.ownerState.trash, csMark.cardNum] } : ctx.ownerState;
+        return done(addLog({ ...ctx, ownerState: ownerAfter, otherState: casterAfter, lastProcessedCards: [csMark.cardNum] },
+          `「${ctx.cardMap.get(getCardNum(csMark.cardNum))?.CardName ?? csMark.cardNum}」を打ち消した`));
+      }
+      return doneFailed(addLog({ ...ctx, lastProcessedCards: [] }, '打ち消すスペルがない'));
+    }
     case 'SELF_PLAY_RESTRICT':      return done(ctx); // CONTINUOUS 出撃制限。実 enforcement は handleSummonSigni の canSelfPlay（executor では no-op）
     // 🆕§5.3 `O-290`（2026-09-11）＝自分自身の配置コインコストの置き換え【常】。
     //   実 enforcement は UI のキー配置2地点（`keyPlaceCoinCostOf`）＝executor では no-op。
@@ -12068,6 +12100,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
             ...(ctx.sourceCardNum ? { sourceCardNum: ctx.sourceCardNum } : {}),
             ...(act.damageSource ? { damageSource: act.damageSource } : {}),
             ...(act.byAttack ? { byAttack: true } : {}),
+            ...(act.onCrash ? { onCrash: true } : {}),
             ...(act.once ? { once: true } : {}),
             ...(act.optional ? { optional: true } : {}),
           }));
@@ -12339,6 +12372,17 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         if (signiNums.length > 0) ban.cardNums = signiNums;
         else if (lrigNums.length > 0) ban.cardNums = [];   // シグニ側は空＝下で積まない
         else return done(addLog(ctx, 'アタック制限: 対象が確定していない'));
+      }
+      // 🆕2026-12-04＝**「対戦相手のすべてのシグニは『【常】：…アタックできない。』を得る」**（`grantToFieldSigni`）＝
+      //   **使った時点で場にいるシグニだけ**が得る（公式FAQ `WX22-Re20`＝後から出たシグニは払わずにアタックできる・
+      //   効果を受けないシグニ《先駆の大天使　アークゲイン》は得ない）。🔴旧＝相手プレイヤーに張っていた＝後から出たシグニも、耐性のあるシグニも縛った。
+      if (sab.grantToFieldSigni) {
+        const banOwnerSt = sab.owner === 'self' ? ctx.ownerState : ctx.otherState;
+        const immune = new Set<string>(sab.owner === 'self' ? [] : [
+          ...(ctx.otherEffectImmuneNums ?? []), ...(ctx.otherAbilityGainProtectedNums ?? [])]);
+        const nums = fieldSigniStacks(banOwnerSt).map(st => st?.at(-1)).filter((n): n is string => !!n && !immune.has(n));
+        if (nums.length === 0) return done(addLog(ctx, 'アタック制限: 得るシグニがいない'));
+        ban.cardNums = nums;
       }
       // 「選んだシグニ**以外**のシグニでアタックできない」（`WXDi-P08-030-E1`・§6.4 O-3）。
       // ⚠**0体選択でも ban を張る**＝「1体も選ばなかった＝どのシグニでもアタックできない」が原文の意味。
@@ -12909,6 +12953,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         ...(lcr.replaceKind === 'pay_cost' ? { payOptions: lcr.payOptions ?? [] } : {}),
         ...(lcr.damageSource ? { damageSource: lcr.damageSource } : {}),
         ...(lcr.byAttack ? { byAttack: true } : {}),
+        ...(lcr.onCrash ? { onCrash: true } : {}),
         ...(lcr.once ? { once: true } : {}),
         ...(lcr.optional ? { optional: true } : {}),
       };

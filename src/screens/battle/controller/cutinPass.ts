@@ -12,7 +12,7 @@ import type {PerformCtx} from './performCtx';
 import {fieldPlacementOnPlayOpts} from './stackResolve';
 import {reduceBattle} from './battleController';
 import {finalizeUsedCardPlacement, type UsedCardPlacement} from '../spellPlacement';
-import {consumeSpellNegationThisTurn} from '../turnScopedState';
+import {consumeSpellNegationThisTurn, consumeCounterableSpellThisTurn} from '../turnScopedState';
 import {grantedStoreWatchers} from '../../../engine/grantedStore';
 
 
@@ -49,6 +49,21 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     const casterIsHost = caster_id === bs.host_id;
     let casterState = casterIsHost ? bs.host_state : bs.guest_state;
     let nonCasterState = casterIsHost ? bs.guest_state : bs.host_state;
+    // 🆕2026-12-04＝カットインの「選んだ肢」で打ち消されたスペル（`counterable_spell_this_turn`）＝**解決しない**。
+    //   置き場へは打ち消した時点で移してある（`COUNTER_SPELL`）。打ち消されなかったら印を消して普通に解決する。
+    const csMark = casterState.counterable_spell_this_turn;
+    if (csMark) {
+      casterState = consumeCounterableSpellThisTurn(casterState);
+      if (csMark.countered && csMark.cardNum === card_num) {
+        await persist.commit(reduceBattle(bs, {
+          type: 'FINISH_SPELL',
+          casterKey: casterIsHost ? 'host_state' : 'guest_state',
+          casterState,
+          other: { key: casterIsHost ? 'guest_state' : 'host_state', state: nonCasterState },
+        }));
+        return;
+      }
+    }
     // 🆕§5.3 `O-582`＝**効果で使ったスペルは解決の前に持ち主の置き場へ置く**（その場で解決していた旧来の効果経路と同じ順）。
     //   持ち主＝`effect_use.owner`（相手のスペルを使ったなら相手のトラッシュ）／`exile`＝ゲームから除外。
     if (effect_use) {

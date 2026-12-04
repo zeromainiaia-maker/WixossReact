@@ -995,12 +995,12 @@ export interface PlayerState {
    * 🆕§5.3 `O-555`(j)（2026-12-01）＝`suppress_life_burst:'once'` をこのカードによるクラッシュに限る（「このシグニのアタックによって」）。
    * 判定＝`lifeBurstSuppressedByTurnFlag`（クラッシュ元＝`crash_source_card_num`）／消費＝`performLifeBurstResponse`（一致したときだけ）。
    */
-  suppress_life_burst_once_source?: string;
-  /**
-   * 🆕§5.3 `O-555`(l)（2026-12-01）＝「このターン、**次に**このルリグがアタックしたとき、そのアタックは対戦相手の効果によって無効にならず」
-   * （`WX26-P1-022-E2`）の「そのアタック」。アタック宣言時に `lrig_attack_negate_immune_this_turn` をこちらへ移し、次の宣言で上書きする。
-   * 旧＝ターン中のセンタールリグの全アタックが無効にならなかった。読み手＝`isLrigAttackNegateImmune`。
-   */
+  suppress_life_burst_once_source?: string;
+  /**
+   * 🆕§5.3 `O-555`(l)（2026-12-01）＝「このターン、**次に**このルリグがアタックしたとき、そのアタックは対戦相手の効果によって無効にならず」
+   * （`WX26-P1-022-E2`）の「そのアタック」。アタック宣言時に `lrig_attack_negate_immune_this_turn` をこちらへ移し、次の宣言で上書きする。
+   * 旧＝ターン中のセンタールリグの全アタックが無効にならなかった。読み手＝`isLrigAttackNegateImmune`。
+   */
   lrig_attack_negate_immune_attack?: boolean;
   /**
    * 🆕§5.3 `O-552`（2026-12-01）＝**効果によってこのプレイヤーがゲームに敗北した**印。
@@ -1076,8 +1076,8 @@ export interface PlayerState {
    *   動かす全経路の funnel）／`TRASH{DECK_CARD}`（ミル）／`execLifeCrash`（効果によるクラッシュ）／
    *   `EXILE` の hand・energy 分岐。⚠**ダメージによるクラッシュは対象外**（ルール処理＝効果ではない）。
    */
-  opp_move_immunity?: (import('./effects').OppMoveImmunityRule & { turnsRemaining: number })[];
-  /** 🆕§5.3 `O-555`(m)＝次のターンから効く分の予約。ターン終了時（`clearTurnEndScopedState`）に `opp_move_immunity` へ移る。 */
+  opp_move_immunity?: (import('./effects').OppMoveImmunityRule & { turnsRemaining: number })[];
+  /** 🆕§5.3 `O-555`(m)＝次のターンから効く分の予約。ターン終了時（`clearTurnEndScopedState`）に `opp_move_immunity` へ移る。 */
   opp_move_immunity_next_turn?: (import('./effects').OppMoveImmunityRule & { turnsRemaining: number })[];
   // このターンのメインフェイズ／アタックフェイズの間、**自分の効果では**自分のトラッシュにある
   // カードを他の領域へ移動できない（LOCK_OPP_TRASH_MOVE＝タスク12(lxxiii)）。
@@ -1132,6 +1132,9 @@ export interface PlayerState {
   key_place_limit?: number;
   // このターン、自分のシグニは合計1回しかアタックできない（LIMIT_OPP_SIGNI_ATTACKS_ONCE / OPP_SIGNI_ONE_ATTACK_TOTAL）
   signi_attack_once_limit?: boolean;
+  /** 🆕2026-12-04＝「このターン、対戦相手のセンタールリグとシグニは**それぞれ**一度しかアタックできない」（`WD13-010`②）のシグニ側＝
+   *  このターンにアタックしたシグニ（`attacked_signi_ids`）はもうアタックできない（アップされても）。⚠「合計一度」（`signi_attack_once_limit`）とは別。 */
+  signi_attack_each_once_limit?: boolean;
   // 相手効果による自シグニのダウンを防ぐ（PREVENT_SIGNI_DOWN_BY_OPP_ALL）
   prevent_signi_down_by_opp?: boolean;
   // 相手シグニがアタック時に適用するパワー制限（OPP_SIGNI_ATTACK_POWER_RESTRICT）
@@ -1782,6 +1785,13 @@ export interface PlayerState {
   end_turn_effects_resolved?: boolean;
   // NEGATE_SPELL: このターン、このプレイヤーのスペル（コスト合計5以下）が打ち消される
   spell_negated_this_turn?: boolean;
+  /**
+   * 🆕2026-12-04＝**カットインで使った効果の「選んだ肢」が打ち消せるスペル**（スペルを使った側に置く）。
+   *   「以下から1つを選ぶ。②スペル1つを対象とし、それの効果を打ち消す」は②を選んだときだけ打ち消す（`WD23-012-A`・`WX11-017` ほか）。
+   *   `COUNTER_SPELL` が実行されたらスペルを置き場へ移して `countered` を立て、`cutinPass` はスペルを解決せずに終える。
+   *   `place`＝打ち消したスペルの置き場（`responder_trash`＝相手のスペルを効果で使っていた＝カットインした側のトラッシュ）。
+   */
+  counterable_spell_this_turn?: { cardNum: string; costTotal: number; place: 'trash' | 'lrig_trash' | 'excluded' | 'responder_trash'; countered?: boolean };
   // このターンにこのプレイヤーのシグニがバニッシュされた数（タスク12(xciv) の `WX13-026`
   // 「このターンに対戦相手のシグニがバニッシュされている場合、このアーツの使用コストは《黒×3》減る」）。
   // ⚠**バニッシュされた側**に積む（使用者は相手 state を読む）。盤面差分の funnel（collectBoardDiffTriggers）
@@ -2099,6 +2109,8 @@ export interface LifeCrashPreventionSpec {
 }
 
 export interface LifeCrashReplacement {
+  /** 🆕2026-12-04＝原文が「ライフクロスが**クラッシュされる場合**」＝【ランサー】のクラッシュ（ダメージではない）にも効く。無印＝「ダメージを受ける場合」（`O-585`・RULES `R-71`）。 */
+  onCrash?: boolean;
   /**
    * 置換の中身。`mill`＝自分のデッキ上N枚をトラッシュ／`crash_opponent`＝対戦相手のライフクロスN枚をクラッシュ／
    * 🆕`pay_cost`＝「代わりに〈コスト〉を支払ってもよい」（§6.4 O-37(a)・続き543）。

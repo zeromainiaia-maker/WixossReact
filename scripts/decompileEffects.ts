@@ -2005,8 +2005,9 @@ function actionJa(a?: Action, effectType?: string): string {
         ? `${payJa}${a.optional ? '（してもよい）' : ''}`
         : `対戦相手のライフクロス${a.count}枚を${a.optional ? 'クラッシュしてもよい' : 'クラッシュする'}`;
       // 🔴`pay_cost` の原文は「ライフクロスがクラッシュされる場合」ではなく「**ダメージを受ける**場合」。
-      const trigger = a.replaceKind === 'pay_cost'
-        ? `あなたが${src}ダメージを受ける場合` : `あなたのライフクロスが${src}クラッシュされる場合`;
+      // 🆕2026-12-04（`O-585`）＝`onCrash`＝「クラッシュされる場合」（【ランサー】にも効く）／無印＝「ダメージを受ける場合」。
+      const trigger = a.onCrash
+        ? `あなたのライフクロスが${src}クラッシュされる場合` : `あなたが${src}ダメージを受ける場合`;
       return `このターン、${a.once ? '次に' : ''}${trigger}、代わりに${what}`;
     }
     case 'EXILE':
@@ -3570,6 +3571,8 @@ function actionJa(a?: Action, effectType?: string): string {
         : a.levelFromLastProcessed ? 'そのカードと同じレベルの'
         : a.powerDiffersFromPrinted ? '表記されているパワーと異なるパワーの'
         : '';
+      // 🆕2026-12-04＝`grantToFieldSigni`＝「使用時に場にいる対戦相手のシグニ」だけ（後から出たシグニは対象外）。
+      if (a.grantToFieldSigni) return `ターン終了時まで、${whoAB === '対戦相手' ? '対戦相手の' : 'あなたの'}すべてのシグニは「アタックできない」を得る`;
       if (a.targetsStored) {
         // ⚠支払い軸は《無》だけではない（`unlessPayHandDiscard` を見ないと《無》×0 と描いてしまう）。
         // 🆕**回避コストが1つも無いときは支払い節そのものを描かない**＝旧実装は `?? 0` に落ちて
@@ -6551,6 +6554,12 @@ function actionJa(a?: Action, effectType?: string): string {
       //   🔴それまでは `[STUB:ソウル/ルリグデッキ操作]` の一言で、**engine がアビリティブロック全文の
       //     13本のリテラルで 13通りに分岐している**ことが逆翻訳から一切見えなかった。
       //   ⚠**payload が無い `SOUL_OP` は engine が何もしない**ので、その旨をそのまま出す。
+      // 🆕2026-12-04＝「あなたは手札から〈X〉を１枚捨てないかぎり、カードをN枚捨てる」は payload から描く（`WXK04-014`・`WX22-021-BURST`）。
+      if (a.id === 'INTERNAL_DISCARD_CLASS_OR_PENALTY') {
+        const [clsD, penD] = (typeof a.value === 'string' ? a.value : '').split(':');
+        const what = a.discardLabel ?? `＜${clsD}＞のシグニ`;
+        return `あなたは手札から${what}を１枚捨てないかぎり、カードを${numJa(parseInt(penD || '2', 10))}枚捨てる`;
+      }
       if (a.id === 'SOUL_OP') {
         const so = a.soulOp;
         if (!so) return '【※ペイロード欠落】ルリグ下／ルリグトラッシュ操作（engine は何もしない）';

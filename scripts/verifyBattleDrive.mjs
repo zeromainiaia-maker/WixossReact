@@ -23481,6 +23481,127 @@ scenarios.v313EffectSpellPass = {
   async drive(page, H) { return driveO582(page, H, false); },
 };
 
+// ── 2026-12-04（`O-585`・RULES `R-71`・`V-318`）＝【ランサー】のクラッシュはダメージではない＝【シグニバリア】で防げない ──────────
+// 🔴**実機が要る理由**＝判定は `resolveSigniBattle.ts` の `crashOneLife`（画面のバトル解決）。
+// 🔑観測点＝相手のライフクロスが1枚減り、【シグニバリア】は消費されずに残る。
+scenarios.v318LancerIgnoresBarrier = {
+  title: 'R-71 【ランサー】のクラッシュは【シグニバリア】で防げない（バリアは残る）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD02-002#1'], 'field.signi': [['WX07-042#1'], null, null], 'field.signi_down': [false, false, false],
+      'keyword_grants': { 'WX07-042#1': ['ランサー'] }, 'actions_done': [],
+    },
+    guestSet: {
+      'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, ['WD01-013#1']], 'field.signi_down': [false, false, false],
+      'field.free_zone': ['WX26-CP1-TK01#77'],
+    },
+    top: { active: 'host', turn_phase: 'ATTACK_SIGNI', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const st0 = await H.queryState();
+    const gl0 = st0?.guest?.life ?? -1;
+    H.log(`開始 guestLife=${gl0} freeZone=${JSON.stringify(st0?.guest?.freeZone)}`);
+    let attacked = false, modalOpened = false;
+    for (let s = 0; s < 22; s++) {
+      await page.waitForTimeout(900);
+      let did = null;
+      const atkBtn = page.getByRole('button', { name: 'アタック', exact: true }).first();
+      if (await atkBtn.count() && await atkBtn.isVisible().catch(() => false)) { await atkBtn.click().catch(() => {}); did = 'btn:アタック'; attacked = true; }
+      if (!did && !modalOpened) { const opened = await H.clickTestId('my-signi-zone-0'); if (opened) { did = opened; modalOpened = true; } }
+      if (!did) did = await H.clickTextOrBtn(['決定', 'OK', 'はい', 'ガードしない', 'しない', 'スキップ']);
+      const st = await H.queryState();
+      const barrier = (st?.guest?.freeZone ?? []).filter(c => String(c).startsWith('WX26-CP1-TK01')).length;
+      H.log(`  v318[${s}] -> ${did ?? 'なし'} | guestLife=${st?.guest?.life}(開始${gl0}) バリア=${barrier} 正面=${JSON.stringify(st?.guest?.fieldSigni?.[2])} logs=${JSON.stringify((st?.logTail ?? []).slice(-2))}`);
+      if (attacked && !(st?.guest?.fieldSigni?.[2]?.length) && (st?.stackLen ?? 0) === 0 && !st?.pendingEffect) {
+        if ((st?.guest?.life ?? gl0) < gl0 && barrier === 1) return { pass: true, detail: `【ランサー】のクラッシュが通り（ライフ ${gl0}→${st.guest.life}）、【シグニバリア】は残った` };
+        if (barrier === 0) return { pass: false, detail: '🔴【シグニバリア】が【ランサー】のクラッシュで消費された' };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（guestLife ${gl0}→${fin?.guest?.life ?? '-'} freeZone=${JSON.stringify(fin?.guest?.freeZone)}）` };
+  },
+};
+
+// ── 2026-12-04（`V-316`／`V-317`）＝カットインの「以下から選ぶ」アーツは**打ち消しの肢を選んだときだけ**打ち消す ──────────
+// 🔴**実機が要る理由**＝打ち消しの印（`counterable_spell_this_turn`）は `performCutinUse` が置き、`cutinPass` が読む（画面の経路）。
+// 盤面＝CPU のスペル（WD01-018＝カードを引く）に、こちらが《ブルー・サジェスト》（`WD23-012-A`）でカットインする。
+// 🔑観測点＝②を選ぶ→スペルは CPU のトラッシュへ・CPU の手札は増えない（`V-316`）／①（凍結）を選ぶ→スペルは解決して CPU の手札が増え、CPU のシグニが凍結（`V-317`）。
+const mkCutinModeSpec = () => ({
+  hostSet: {
+    'field.lrig': ['WD03-002#1'], 'field.signi': [null, null, null],
+    'lrig_deck': ['WD23-012-A#1'],
+    'energy': ['WD03-010#401', 'WD03-010#402'],
+    'hand': [], 'trash': [], 'actions_done': [],
+  },
+  guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WD01-014#3'], null, null], 'field.signi_frozen': [false, false, false], 'trash': [], 'hand': [] },
+  top: {
+    active: 'host', turn_phase: 'MAIN', turn_count: 2,
+    pendingSpell: { caster_id: CPU_PLAYER_ID, card_num: 'WD01-018#900' },
+  },
+});
+async function driveCutinMode(page, H, counter) {
+  const tag = counter ? 'v316' : 'v317';
+  const st0 = await H.queryState();
+  H.log(`開始 pSpell=${st0?.pendingSpell} 相手手札=${st0?.guest?.hand} 相手トラッシュ=${JSON.stringify(st0?.guest?.trashCards)}`);
+  if (!st0?.pendingSpell) return { pass: false, detail: '前提崩れ＝カットイン窓（pending_spell）が開いていない' };
+  let clicked = false, used = false, chose = false, targeted = false;
+  const picked = new Set();
+  for (let s = 0; s < 25; s++) {
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${SHOT}/${tag}-${s}.png`, fullPage: true });
+    let did = null;
+    if (!clicked) { did = await H.clickTextOrBtn(['ブルー・サジェスト']); if (did) clicked = true; }
+    if (!did && clicked && !used) {
+      for (let i = 0; i < 4 && !did; i++) {
+        if (picked.has(i)) continue;
+        const c = page.getByTestId(`cutincost-energy-${i}`).first();
+        if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `cutincost-energy-${i}`; }
+      }
+      if (!did) { did = await H.clickTextOrBtn(['カットイン使用']); if (did) used = true; }
+    }
+    if (!did && used && !chose) {
+      did = await H.clickTextOrBtn(counter ? ['効果を打ち消す', '選択肢2'] : ['ダウンし凍結', '選択肢1']);
+      if (did) chose = true;
+    }
+    if (!did && chose && !counter && !targeted && (await H.queryState())?.pendingEffect === 'SELECT_TARGET') {
+      const z = page.getByTestId('pick-0').first();
+      if (await z.count()) { await z.click().catch(() => {}); did = 'pick-0'; targeted = true; await page.waitForTimeout(300); }
+    }
+    if (!did && chose) did = await H.clickTextOrBtn(['決定', 'OK']);
+    const st = await H.queryState();
+    const inGuestTrash = (st?.guest?.trashCards ?? []).includes('WD01-018#900');
+    H.log(`  ${tag}[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} pEff=${st?.pendingEffect ?? '-'} 相手トラッシュに=${inGuestTrash} 相手手札=${st?.guest?.hand} 凍結=${JSON.stringify(st?.guest?.signiFrozen)}`
+      + ` logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+    if (chose && counter && !st?.pendingSpell && !st?.pendingEffect) {
+      if (!inGuestTrash) continue;
+      if ((st?.guest?.hand ?? 0) > (st0?.guest?.hand ?? 0)) return { pass: false, detail: '🔴打ち消したのにスペルが解決した（CPU の手札が増えた）' };
+      return { pass: true, detail: '②を選んだ＝スペルを打ち消した（CPU のトラッシュへ・手札は増えない）' };
+    }
+    if (chose && !counter && st?.pendingSpell && !st?.pendingEffect && st?.guest?.signiFrozen?.[0]) {
+      // ①を選んだ＝スペルは残る（打ち消していない）。見送るとスペルが解決する。
+      const passed = await H.clickTextOrBtn(['パス（カットインしない）']);
+      H.log(`  ${tag} 見送り -> ${passed ?? 'なし'}`);
+    }
+    if (chose && !counter && !st?.pendingSpell && !st?.pendingEffect) {
+      if ((st?.guest?.hand ?? 0) > (st0?.guest?.hand ?? 0) && st?.guest?.signiFrozen?.[0])
+        return { pass: true, detail: `①を選んだ＝凍結し、スペルは打ち消されずに解決した（CPU の手札 ${st0?.guest?.hand}→${st?.guest?.hand}）` };
+      return { pass: false, detail: `🔴①を選んだのにスペルが解決していない／凍結していない（手札 ${st0?.guest?.hand}→${st?.guest?.hand}・凍結 ${JSON.stringify(st?.guest?.signiFrozen)}）` };
+    }
+  }
+  const fin = await H.queryState();
+  return { pass: false, detail: `決着せず（used=${used} chose=${chose} pSpell=${fin?.pendingSpell ?? '-'} pEff=${fin?.pendingEffect ?? '-'}）` };
+}
+scenarios.v316CutinModeCounter = {
+  title: 'WD23-012-A カットインで②＝スペルを打ち消す',
+  spec: mkCutinModeSpec(),
+  async drive(page, H) { return driveCutinMode(page, H, true); },
+};
+scenarios.v317CutinModeNoCounter = {
+  title: 'WD23-012-A カットインで①＝打ち消さない（スペルは解決する）',
+  spec: mkCutinModeSpec(),
+  async drive(page, H) { return driveCutinMode(page, H, false); },
+};
+
 // ── §5.3 `O-582`（2026-12-04・`V-315`）＝窓の間は外側のスタックを預け、窓が閉じてから戻す ──────────
 // 🔴**実機が要る理由**＝預かり（`pending_spell.parked_stack`）は `reduceBattle` が戻す＝画面のスタック自動解決・カットインの見送り
 //   （`cutinPass`）・CPU の駆動が、窓の間に預けた効果を解決しない／窓が閉じたら解決するか。

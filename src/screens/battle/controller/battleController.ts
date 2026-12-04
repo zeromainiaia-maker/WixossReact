@@ -15,7 +15,7 @@
 import type { BattleStateRow, PlayerState, EffectStack, PendingSpell, PendingEffect } from '../../../types';
 import { isStackDone } from '../../../engine/effectStack';
 import { resolvePendingExiles, sweepPuppets } from '../../../engine/execUtils';
-import { closeSpellCheckZone, openSpellCheckZone } from '../turnScopedState';
+import { closeSpellCheckZone, openSpellCheckZone, consumeCounterableSpellThisTurn } from '../turnScopedState';
 import { annotateLingeringNotes, type LingeringSource } from '../lingeringEffects';
 
 /** プレイヤー状態を書き込む先のカラム。 */
@@ -452,6 +452,19 @@ function reduceBattleRaw(bs: BattleStateRow, action: BattleAction): Partial<Batt
         guest_state: action.guestState,
       };
       if (action.clearPendingSpell) patch.pending_spell = null;
+      // 🆕2026-12-04＝カットインの「選んだ肢」でスペルが打ち消された（`counterable_spell_this_turn.countered`）＝
+      //   効果を解決し終えたら**スペルの窓を閉じる**（打ち消したスペルは置き場へ移し済み＝解決しない）。
+      //   ⚠ここで1か所にまとめる＝打ち消しの肢は即時解決（`performCutinUse`）と対話の後の再開（汎用の効果解決）の両方から来る。
+      if (action.pending === null && bs.pending_spell && !action.clearPendingSpell) {
+        const casterIsHost = bs.pending_spell.caster_id === bs.host_id;
+        const caster = casterIsHost ? action.hostState : action.guestState;
+        const mark = caster.counterable_spell_this_turn;
+        if (mark?.countered && mark.cardNum === bs.pending_spell.card_num) {
+          patch.pending_spell = null;
+          const cleared = consumeCounterableSpellThisTurn(caster);
+          if (casterIsHost) patch.host_state = cleared; else patch.guest_state = cleared;
+        }
+      }
       patch.pending_effect = action.pending;
       // 完了時のみ settle：スタックが解決済みなら併せてクリアする（未解決なら次エントリ処理へ残す）。
       if (action.pending === null && action.settleStackOnDone) {

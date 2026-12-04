@@ -1685,43 +1685,34 @@ export function execStubPart1(
       return needsInteraction(addLog(ctx, '以下の５つから１つを選ぶ'), { type: 'CHOOSE', options: optsW7, count: 1 });
     }
   }
-  // INTERNAL_WD007_GRANT: 選んだ能力に応じた対象（自分シグニ or 相手シグニ）を選択
+  // INTERNAL_WD007_GRANT: 対象のシグニ1体を選ぶ。
+  // 🆕2026-12-04＝**どの選択肢でも自分・対戦相手どちらのシグニも対象にできる**（公式FAQ `WD21-007`）。
+  //   🔴旧＝⑤は相手のシグニだけ・①〜④は自分のシグニだけに限っていた。
   if (stub.id === 'INTERNAL_WD007_GRANT') {
     const modeW7 = typeof stub.value === 'string' ? stub.value : '';
-    const scopeW7: TargetScope = modeW7 === 'cant_attack' ? 'opp_field' : 'self_field';
-    const stateW7 = scopeW7 === 'self_field' ? ctx.ownerState : ctx.otherState;
-    const candsW7 = fieldSigniStacks(stateW7).flatMap(s => (s?.length ? [s[s.length - 1]] : []));
+    const candsW7 = [ctx.ownerState, ctx.otherState].flatMap(st => fieldSigniStacks(st).flatMap(s => (s?.length ? [s[s.length - 1]] : [])));
     if (candsW7.length === 0) return done(addLog(ctx, '対象シグニなし'));
     const contW7: StubAction = { type: 'STUB', id: 'INTERNAL_WD007_APPLY', value: modeW7 };
-    return selectOrInteract(candsW7, 1, false, scopeW7, contW7 as EffectAction, undefined, ctx);
+    return selectOrInteract(candsW7, 1, false, 'both_field', contW7 as EffectAction, undefined, ctx);
   }
   // INTERNAL_WD007_APPLY: 選択した対象に能力を付与し、ベットしていれば1回繰り返す
+  // 🆕2026-12-04＝**付与は対象の持ち主の state に書く**（🔴旧＝常に使った側の state に書いていた＝相手のシグニに付けた
+  //   「アタックできない」は判定（アタックする側の state を読む）に届かなかった）。
+  //   ④「バニッシュされない」は発生源を限定しない（🔴旧＝「対戦相手の効果によって」に縮めていた＝バトルでバニッシュされた）。
   if (stub.id === 'INTERNAL_WD007_APPLY') {
     const modeW7b = typeof stub.value === 'string' ? stub.value : '';
     const tnW7 = ctx.lastProcessedCards?.[0];
     if (!tnW7) return done(addLog(ctx, '対象なし'));
     const nameW7 = ctx.cardMap.get(tnW7)?.CardName ?? tnW7;
-    let curW7 = ctx;
-    if (modeW7b === 'cant_attack') {
-      const grantsW7 = { ...(curW7.ownerState.keyword_grants ?? {}) };
-      grantsW7[tnW7] = [...new Set([...(grantsW7[tnW7] ?? []), 'アタックできない'])];
-      curW7 = addLog({ ...curW7, ownerState: { ...curW7.ownerState, keyword_grants: grantsW7 } }, `${nameW7}はアタックできない（ターン終了時まで）`);
-    } else if (modeW7b === 'no_banish') {
-      const grantedEffW7: import('../types/effects').CardEffect = {
-        effectId: `granted-wd007-noBanish-${Date.now()}-${tnW7}`,
-        effectType: 'CONTINUOUS',
-        duration: 'UNTIL_END_OF_TURN',
-        action: { type: 'GRANT_PROTECTION', target: { type: 'SIGNI', owner: 'self', count: 1 }, from: ['BANISH'], sourceOwner: 'opponent', duration: 'UNTIL_END_OF_TURN' },
-      };
-      const grantedMapW7 = { ...(curW7.ownerState.granted_effects ?? {}) };
-      grantedMapW7[tnW7] = [...(grantedMapW7[tnW7] ?? []), grantedEffW7];
-      curW7 = addLog({ ...curW7, ownerState: { ...curW7.ownerState, granted_effects: grantedMapW7 } }, `${nameW7}はバニッシュされない（ターン終了時まで）`);
-    } else {
-      const kwW7 = modeW7b === 'assassin' ? 'アサシン' : modeW7b === 'lancer' ? 'ランサー' : 'ダブルクラッシュ';
-      const grantsW7b = { ...(curW7.ownerState.keyword_grants ?? {}) };
-      grantsW7b[tnW7] = [...new Set([...(grantsW7b[tnW7] ?? []), kwW7])];
-      curW7 = addLog({ ...curW7, ownerState: { ...curW7.ownerState, keyword_grants: grantsW7b } }, `${nameW7}は【${kwW7}】を得る（ターン終了時まで）`);
-    }
+    const sideW7: 'ownerState' | 'otherState' = fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === tnW7) ? 'otherState' : 'ownerState';
+    const kwsW7 = modeW7b === 'cant_attack' ? ['アタックできない']
+      : modeW7b === 'no_banish' ? ['バニッシュされない', 'PROTECTION:BANISH:any']
+      : [modeW7b === 'assassin' ? 'アサシン' : modeW7b === 'lancer' ? 'ランサー' : 'ダブルクラッシュ'];
+    const holderW7 = ctx[sideW7];
+    const grantsW7 = { ...(holderW7.keyword_grants ?? {}) };
+    grantsW7[tnW7] = [...new Set([...(grantsW7[tnW7] ?? []), ...kwsW7])];
+    const labelW7 = modeW7b === 'cant_attack' ? 'アタックできない' : modeW7b === 'no_banish' ? 'バニッシュされない' : `【${kwsW7[0]}】を得る`;
+    let curW7 = addLog({ ...ctx, [sideW7]: { ...holderW7, keyword_grants: grantsW7 } }, `${nameW7}は${labelW7}（ターン終了時まで）`);
     // BET_CONDITION: ベットしていれば（他の選択肢・他のシグニで）この効果を1回繰り返す
     if (curW7.ownerState.is_betting_this_effect) {
       curW7 = { ...curW7, ownerState: { ...curW7.ownerState, is_betting_this_effect: undefined, is_boosting_this_effect: undefined }, lastProcessedCards: [] };
@@ -2037,6 +2028,8 @@ export function execStubPart1(
     //   🔴旧実装は `self_life`（＝**自分のライフクロス全部**）や `opp_deck_top` の中身をそのまま共有ログへ書いていた
     //     ＝相手に自分のライフが全部割れる／相手が自分のデッキトップを知る（`WX25-P2-026-E2`・`WXK02-003-E3`）。
     //   ⚠`opp_hand` だけは相手が既に知っている情報だが、**規約を1本に保つ**ため同じ扱いにする。
+    // 🆕2026-12-04＝「公開する」（`reveal`＝`WD06-006`/`WD06-008`）は両者に見せる＝共有ログに名前を出す。
+    if (specLT.reveal) return done(addLog({ ...ctx, lastProcessedCards: viewedLT }, `${zoneNameLT}を公開＝${namesLT}`));
     return done(addPrivateLog(addLog({ ...ctx, lastProcessedCards: viewedLT }, `${zoneNameLT}${viewedLT.length}枚を確認`),
       `${zoneNameLT}＝${namesLT}`));
   }

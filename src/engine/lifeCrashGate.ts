@@ -35,6 +35,16 @@ const baseCardNum = (id: string): string => id.split('#')[0];
 export type LifeCrashCause = 'damage' | 'effect';
 
 /**
+ * 🆕2026-12-04＝バトルのクラッシュの原因。**原因キーワード（【ランサー】／【Ｓランサー】）によるクラッシュはダメージではない**
+ * （公式FAQ `WD13-010`＝「ダメージ以外によってはクラッシュされない」で防げる）。キーワードが無ければアタックのダメージ。
+ */
+export function battleCrashCause(crashCauseKeyword?: string, defenderLifeCount?: number): LifeCrashCause {
+  // 【Ｓランサー】は対戦相手にライフクロスが無ければ**ダメージを与える**（用語集）＝そのときだけダメージ。
+  if (crashCauseKeyword === 'Ｓランサー' && defenderLifeCount === 0) return 'damage';
+  return crashCauseKeyword ? 'effect' : 'damage';
+}
+
+/**
  * `want` 枚のクラッシュのうち**実際に何枚通るか**を返す（0〜want）。
  *
  * ⚠**全か無かにしない**＝`WX20-032` の原文注記「（複数枚のライフクロスがクラッシュされる場合は

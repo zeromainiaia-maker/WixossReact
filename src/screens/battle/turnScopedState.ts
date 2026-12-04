@@ -102,6 +102,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   signi_placed_origin_this_turn: { boundaries: ['turn-start'], reset: undefined, reason: 'placement origin zone for ON_PLAY fromZones, refreshed per placement' },
   // スペル打ち消し予約は次の対象スペルで消費し、未消費でも付与ターン終了で失効する。
   spell_negated_this_turn: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'next eligible spell negation, expiring at turn end' },
+  counterable_spell_this_turn: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'the pending spell a cut-in mode may counter; consumed when the spell resolves' },
   // 自シグニの【出】抑止は、付与されたターンだけ有効。
   suppress_signi_on_play_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'own signi on-play suppression for the current turn' },
   signi_trigger_abilities_suppressed_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'all-zone signi trigger suppression except life burst for the current turn' },
@@ -294,7 +295,7 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   //   しかも手書きは**自分側の turn-end 経路だけ**で、`OPP_LRIG_LOSE_ABILITY` が書き込むのは**相手側**＝
   //   相手ターンを跨いだ経路では**ゲーム終了までルリグが能力を失ったまま**になりうる。
   lrig_abilities_disabled: { boundaries: ['turn-end'], reset: undefined, reason: 'lrig ability loss for the current turn; both players expire at the boundary' },
-  lrig_attack_negate_immune_attack: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'O-555(l): negate immunity for the current lrig attack only; next declaration overwrites it' },
+  lrig_attack_negate_immune_attack: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'O-555(l): negate immunity for the current lrig attack only; next declaration overwrites it' },
   lrig_abilities_disabled_except: { boundaries: ['turn-end'], reset: undefined, reason: 'O-555(h): the ability kept by "lose abilities other than this one"; expires with lrig_abilities_disabled' },
   // キーの能力喪失（§6.4 O-16(b)）も「このターン」限定。⚠登録前は BattleScreen の turn-end 4経路のうち
   //   2経路でしか手書きクリアされておらず、普通にターンを終えるとキー能力が**永久に**戻らなかった。
@@ -493,94 +494,95 @@ function advanceLeaveToTrashWindows(
 export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
   return {
     ...state,
-    turn_end_energy_trash_targets: undefined,
-    pending_exile_nums: undefined,
-    turn_end_draw_count: undefined,
-    end_turn_effects_resolved: undefined,
-    signi_deploy_count_limit: undefined,
-    actions_done: [],
-    last_effect_draw_source: undefined,
-    pending_crashed_cards: [],
-    pending_crash_source_card_nums: [],
-    crash_source_card_num: undefined,
-    pending_crash_causes: [],
-    crash_cause: undefined,
-    prevent_next_damage: undefined,
-    prevent_next_damage_reservations: undefined,
-    turn_end_mill_count: undefined,
-    damage_replace_mill: undefined,
-    life_crash_replacements: undefined,
-    turn_end_return_to_lrig_deck: undefined,
-    last_summoned_resonas: undefined,
-    banish_redirect: undefined,
-    banish_redirect_target_nums: undefined,
-    banish_redirect_battle_target_nums: undefined,
-    banish_redirect_power0_target_nums: undefined,
-    banish_redirect_by_source_nums: undefined,
-    next_assist_grow_mods: undefined,
-    banish_redirect_by_source_effect_nums: undefined,
-    banish_redirect_once_source_nums: undefined,
-    banish_redirect_to_hand: undefined,
-    banish_redirect_to_exile: undefined,
-    power0_banish_to_trash: undefined,
-    power0_banish_to_trash_opp_only: undefined,
-    double_power_minus_sources: undefined,
-    no_grow: undefined,
-    suppress_life_burst: undefined,
-    suppress_life_burst_once_source: undefined,
-    prevent_lrig_damage: undefined,
-    prevent_defeat: undefined,
-    declared_number: undefined,
-    declared_class: undefined,
-    hand_signi_guard_enabled: undefined,
-    lrig_limit_mod: undefined,
-    prevent_opp_guard: undefined,
-    draw_limit: undefined,
-    card_class_overrides: undefined,
-    signi_color_overrides: undefined,
-    signi_zone_blocks: undefined,
-    attacked_signi_ids: undefined,
-    signi_attack_once_limit: undefined,
-    signi_attack_cost: undefined,
-    lrig_attack_remaining: undefined,
-    lrig_has_attacked: undefined,
-    pending_signi_battle: undefined,
-    pending_lrig_attack: undefined,
-    pending_banish_substitute: undefined,
-    banish_substitute_choice: undefined,
-    suppress_center_on_play: undefined,
-    crash_to_trash_instead: undefined,
-    crash_to_trash_next_crash_only: undefined,
-    life_crash_counters: undefined,
-    negate_opp_attacks: undefined,
-    all_cont_effects_negated: undefined,
-    turn_hand_discarded_count: undefined,
-    turn_signi_returned_to_hand: undefined,
-    turn_arts_used: undefined,
-    turn_arts_used_names: undefined,
-    turn_arts_used_colors: undefined,
-    turn_pieces_used_names: undefined,
-    banish_to_trash_by_self: undefined,
-    coin_condition_signi_instances: undefined,
-    deck_signi_level_override: undefined,
-    reduce_next_on_play_cost: undefined,
-    optional_discard_guard_enabled: undefined,
-    turn_end_field_trash_targets: undefined,
-    next_spell_uncounterable: undefined,
-    next_spell_cost_reduction: undefined,
-    next_spell_wild_cost_slot: undefined,
-    next_arts_cost_reduction: undefined,
-    next_lrig_act_cost_reduction: undefined,
-    turn_specific_cost_reductions: undefined,
-    turn_trigger_3rd_plant_down: undefined,
-    turn_plant_down_count: undefined,
-    opp_signi_energy_to_deck_bottom: undefined,
-    is_betting_this_effect: undefined,
-    is_boosting_this_effect: undefined,
-    last_discarded_signi_power: undefined,
-    last_discarded_signi_level: undefined,
-    last_discarded_signi_class: undefined,
-    cancel_current_signi_attack: undefined,
+    turn_end_energy_trash_targets: undefined,
+    pending_exile_nums: undefined,
+    turn_end_draw_count: undefined,
+    end_turn_effects_resolved: undefined,
+    signi_deploy_count_limit: undefined,
+    actions_done: [],
+    last_effect_draw_source: undefined,
+    pending_crashed_cards: [],
+    pending_crash_source_card_nums: [],
+    crash_source_card_num: undefined,
+    pending_crash_causes: [],
+    crash_cause: undefined,
+    prevent_next_damage: undefined,
+    prevent_next_damage_reservations: undefined,
+    turn_end_mill_count: undefined,
+    damage_replace_mill: undefined,
+    life_crash_replacements: undefined,
+    turn_end_return_to_lrig_deck: undefined,
+    last_summoned_resonas: undefined,
+    banish_redirect: undefined,
+    banish_redirect_target_nums: undefined,
+    banish_redirect_battle_target_nums: undefined,
+    banish_redirect_power0_target_nums: undefined,
+    banish_redirect_by_source_nums: undefined,
+    next_assist_grow_mods: undefined,
+    banish_redirect_by_source_effect_nums: undefined,
+    banish_redirect_once_source_nums: undefined,
+    banish_redirect_to_hand: undefined,
+    banish_redirect_to_exile: undefined,
+    power0_banish_to_trash: undefined,
+    power0_banish_to_trash_opp_only: undefined,
+    double_power_minus_sources: undefined,
+    no_grow: undefined,
+    suppress_life_burst: undefined,
+    suppress_life_burst_once_source: undefined,
+    prevent_lrig_damage: undefined,
+    prevent_defeat: undefined,
+    declared_number: undefined,
+    declared_class: undefined,
+    hand_signi_guard_enabled: undefined,
+    lrig_limit_mod: undefined,
+    prevent_opp_guard: undefined,
+    draw_limit: undefined,
+    card_class_overrides: undefined,
+    signi_color_overrides: undefined,
+    signi_zone_blocks: undefined,
+    attacked_signi_ids: undefined,
+    signi_attack_once_limit: undefined,
+    signi_attack_each_once_limit: undefined,
+    signi_attack_cost: undefined,
+    lrig_attack_remaining: undefined,
+    lrig_has_attacked: undefined,
+    pending_signi_battle: undefined,
+    pending_lrig_attack: undefined,
+    pending_banish_substitute: undefined,
+    banish_substitute_choice: undefined,
+    suppress_center_on_play: undefined,
+    crash_to_trash_instead: undefined,
+    crash_to_trash_next_crash_only: undefined,
+    life_crash_counters: undefined,
+    negate_opp_attacks: undefined,
+    all_cont_effects_negated: undefined,
+    turn_hand_discarded_count: undefined,
+    turn_signi_returned_to_hand: undefined,
+    turn_arts_used: undefined,
+    turn_arts_used_names: undefined,
+    turn_arts_used_colors: undefined,
+    turn_pieces_used_names: undefined,
+    banish_to_trash_by_self: undefined,
+    coin_condition_signi_instances: undefined,
+    deck_signi_level_override: undefined,
+    reduce_next_on_play_cost: undefined,
+    optional_discard_guard_enabled: undefined,
+    turn_end_field_trash_targets: undefined,
+    next_spell_uncounterable: undefined,
+    next_spell_cost_reduction: undefined,
+    next_spell_wild_cost_slot: undefined,
+    next_arts_cost_reduction: undefined,
+    next_lrig_act_cost_reduction: undefined,
+    turn_specific_cost_reductions: undefined,
+    turn_trigger_3rd_plant_down: undefined,
+    turn_plant_down_count: undefined,
+    opp_signi_energy_to_deck_bottom: undefined,
+    is_betting_this_effect: undefined,
+    is_boosting_this_effect: undefined,
+    last_discarded_signi_power: undefined,
+    last_discarded_signi_level: undefined,
+    last_discarded_signi_class: undefined,
+    cancel_current_signi_attack: undefined,
     cancel_current_lrig_attack: undefined,
     no_damage_current_signi_attack: undefined,
   };
@@ -653,12 +655,12 @@ export function clearTurnEndScopedState(state: PlayerState): PlayerState {
     //   **どこでもクリアされておらず永続していた**（§6.4 O-3 続き487 で発見）。
     signi_deploy_bans: advanceSigniDeployBans(state.signi_deploy_bans),
     // ⚠**移動不可の期間つき予約もここでしか減らない**（旧 `prevent_opp_trash_from` は永続していた）。
-    // 🆕§5.3 `O-555`(m)＝「次の対戦相手のターンの間」の予約をここで有効へ移す（減算の後に足す＝次のターンいっぱい効く）。
-    opp_move_immunity: (() => {
-      const kept = advanceOppMoveImmunity(state.opp_move_immunity) ?? [];
-      const merged = [...kept, ...(state.opp_move_immunity_next_turn ?? [])];
-      return merged.length ? merged : undefined;
-    })(),
+    // 🆕§5.3 `O-555`(m)＝「次の対戦相手のターンの間」の予約をここで有効へ移す（減算の後に足す＝次のターンいっぱい効く）。
+    opp_move_immunity: (() => {
+      const kept = advanceOppMoveImmunity(state.opp_move_immunity) ?? [];
+      const merged = [...kept, ...(state.opp_move_immunity_next_turn ?? [])];
+      return merged.length ? merged : undefined;
+    })(),
     opp_move_immunity_next_turn: undefined,
     // ⚠**期間つきで得たルリグタイプもここでしか減らない**（§6.4 O-3 続き498＝上2つと同じ規約）。
     lrig_gained_types_timed: advanceGainedLrigTypes(state.lrig_gained_types_timed),
@@ -827,6 +829,10 @@ export function consumeGuardAltLoseAbility(state: PlayerState): PlayerState {
 }
 
 /** 対象スペルを打ち消した時点で予約を消費する。未消費でも clearTurnEndScopedState が安全に失効させる。 */
+/** 🆕2026-12-04＝カットインの「選んだ肢」で打ち消せるスペルの印を、スペルの解決時に消す。 */
+export function consumeCounterableSpellThisTurn(state: PlayerState): PlayerState {
+  return consumeField(state, 'counterable_spell_this_turn');
+}
 export function consumeSpellNegationThisTurn(state: PlayerState): PlayerState {
   return consumeField(state, 'spell_negated_this_turn');
 }
@@ -886,17 +892,17 @@ export function closeSpellCheckZone(state: PlayerState): PlayerState {
  *   読み書きは `screens/battle/lifeCrashReplace.ts`（再エクスポート）と clearTurnEndScopedState だけ。
  * ⚠問い合わせ中の印（`pending_life_crash_replace`）も一緒に落とす＝決定が出た時点で問いは終わっている。
  */
-/**
- * 🆕§5.3 `O-555`(l)＝「次にこのルリグがアタックしたとき、無効にならず」の予約を、センタールリグのアタック宣言で
- * **このアタックの印**（`lrig_attack_negate_immune_attack`）へ移す。予約が無ければこのアタックの印を外す（前のアタックの分）。
- */
-export function moveLrigAttackNegateImmuneToAttack(state: PlayerState): PlayerState {
-  if (!state.lrig_attack_negate_immune_this_turn) {
-    return state.lrig_attack_negate_immune_attack ? consumeField(state, 'lrig_attack_negate_immune_attack') : state;
-  }
-  return { ...consumeField(state, 'lrig_attack_negate_immune_this_turn'), lrig_attack_negate_immune_attack: true };
-}
-
+/**
+ * 🆕§5.3 `O-555`(l)＝「次にこのルリグがアタックしたとき、無効にならず」の予約を、センタールリグのアタック宣言で
+ * **このアタックの印**（`lrig_attack_negate_immune_attack`）へ移す。予約が無ければこのアタックの印を外す（前のアタックの分）。
+ */
+export function moveLrigAttackNegateImmuneToAttack(state: PlayerState): PlayerState {
+  if (!state.lrig_attack_negate_immune_this_turn) {
+    return state.lrig_attack_negate_immune_attack ? consumeField(state, 'lrig_attack_negate_immune_attack') : state;
+  }
+  return { ...consumeField(state, 'lrig_attack_negate_immune_this_turn'), lrig_attack_negate_immune_attack: true };
+}
+
 export function consumeLifeCrashReplaceDecision(state: PlayerState): PlayerState {
   if (state.life_crash_replace_choice === undefined && state.pending_life_crash_replace === undefined) return state;
   return { ...consumeField(state, 'life_crash_replace_choice'), pending_life_crash_replace: undefined };

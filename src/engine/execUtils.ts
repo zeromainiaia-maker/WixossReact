@@ -1,3 +1,4 @@
+import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
 import type { PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
 import { signiClassesOf } from './cardClasses';
@@ -868,8 +869,11 @@ export function canAffordOptionalCostSpec(spec: OptionalCostSpec, ctx: ExecCtx):
   if (spec.handReveal) {
     const matching = ctx.ownerState.hand.filter(n =>
       !spec.handReveal!.filter || matchesFilter(ctx.cardMap.get(getCardNum(n)), spec.handReveal!.filter));
-    if (spec.handReveal.count !== 'ALL' && matching.length < spec.handReveal.count) return false;
-    if (!hasValidConstrainedSelection(matching, spec.handReveal.count, spec.handReveal.selectionConstraint, ctx.cardMap)) return false;
+    // 🆕2026-12-04＝「N枚**まで**公開してもよい」（`upToCount`）は1枚あれば払える（`WX25-CP1-061`「＜ブルアカ＞のカードを３枚まで」）。
+    //   旧＝N枚そろわないと「支払う」を選べなかった。
+    if (spec.handReveal.upToCount ? matching.length === 0
+      : spec.handReveal.count !== 'ALL' && matching.length < spec.handReveal.count) return false;
+    if (!spec.handReveal.upToCount && !hasValidConstrainedSelection(matching, spec.handReveal.count, spec.handReveal.selectionConstraint, ctx.cardMap)) return false;
   }
   if (spec.energyTrash) {
     const matching = ctx.ownerState.energy.filter(n =>
@@ -4068,10 +4072,16 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       const proc = ctx.lastProcessedCards ?? [];
       if (proc.length === 0) return false;
       const c = ctx.cardMap.get(proc[0]);
-      const hasBurst = !!c?.LifeBurst
+      const printedBurst = !!c?.LifeBurst
         && c.LifeBurst !== '-'
         && c.LifeBurst !== ''
         && c.LifeBurst !== '0';
+      // 🆕2026-12-04＝**効果で得たライフバーストも「持つ」**（公式FAQ `WD06-006`＝《火鳥風月　遊月・肆》の【常】で
+      //   すべてのカードが【ライフバースト】を持つなら、《クロス・クラッシュ・フラッシュ》はトラッシュに置けない）。
+      //   付与はそのカードの持ち主の場から読む（`allZoneBurstGrantMatches`＝ライフクラッシュの処理と同じ判定）。
+      const holderLPB = ctx.otherState.life_cloth.includes(proc[0]) ? ctx.otherState : ctx.ownerState;
+      const hasBurst = printedBurst || (!!ctx.effectsMap
+        && allZoneBurstGrantMatches(proc[0], holderLPB, ctx.cardMap, ctx.effectsMap, true));
       return cond.negate ? !hasBurst : hasBurst;
     }
     case 'LAST_PROCESSED_HAS_TYPE': {

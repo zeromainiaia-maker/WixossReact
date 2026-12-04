@@ -34,7 +34,7 @@ import { collectDownProtectedSigni, collectAbilityProtectedSigni, collectAttackN
 import { buildEffectsMap, parseCardEffects, abilityBlockTextOf, DISTINCT_BATCH5C, inferDistinctKind, distinctConstraintOf } from '../src/data/effectParser';
 import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserUtils';
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
-import { allowedLifeCrashCount, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
+import { allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
 import { drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
 // 5.3 O-60 第3・第4バッチ＝payload 化した収集経路（旧実装は全部 EffectText を regex で読んでいた）。
@@ -281,7 +281,7 @@ import { payTrapToHandCost } from '../src/screens/battle/trapToHandCost';
 import { cheerCardOf, moveToCheerZone, CHEER_ZONE, fieldSigniStacks as fieldSigniStacksG, placeUnderZone, placeUnderFieldSigni } from '../src/engine/cheerZone';
 import { applyUpPhaseToField as applyUpPhaseToFieldCheer } from '../src/screens/battle/upPhase';
 import { canAffordDeclarationCost, declarationScalingCost } from '../src/screens/battle/cpuDeclarationCost';
-import { collectCutinCandidates } from '../src/screens/battle/cutinCandidates';
+import { collectCutinCandidates, counterOnlyInChoice } from '../src/screens/battle/cutinCandidates';
 import { cpuCanAutoPayCutin, cutinCounterGain, pickCpuCutin } from '../src/screens/battle/cpuCutin';
 import { listOffFieldActivatableEffects } from '../src/screens/battle/offFieldActivateGate';
 import { emptyHandActivateSelections, payHandActivateCost } from '../src/screens/battle/handActivateCost';
@@ -6322,7 +6322,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 39 → 40（2026-08-27 B8 で signi_placed_origin_this_turn を追加＝ON_PLAY の**由来ゾーン限定**の解決用。
   //   `execAddToField` がゾーン選択インタラクションの前に元の領域からカードを取り除くため、
   //   盤面差分だけでは resume 後に由来が復元できない＝配置時に記録するしかない）
-  eq(convention.length, 73, 'PlayerState の命名規約由来フィールド数（🆕73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
+  eq(convention.length, 74, 'PlayerState の命名規約由来フィールド数（🆕74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
   eq(missingConvention.join('|'), '', '命名規約由来フィールドはすべて funnel に登録');
   // 8 → 10（§6.4 O-3 で abilities_removed / keyword_abilities_removed を登録）
   // 11 → 12（§6.4 O-3 で pending_extra_attack_phase_start_effects を追加）
@@ -6337,7 +6337,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   eq(irregular.length, 45, '命名規約外のターン限定フィールド数（🆕 45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 118, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 119, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -16912,7 +16912,9 @@ test('WX22-005-E1: ③（打ち消し）を選ぶと対戦相手エナのトラ�
   const result = executeEffect(eff, ctx);
   ok(!result.done && result.pending.type === 'CHOOSE', '3択が提示される');
   if (result.done || result.pending.type !== 'CHOOSE') return;
-  const done1 = resumeChoose('counter', result.pending, { ...ctx, ownerState: result.ownerState, otherState: result.otherState });
+  // カットインでスペルを打ち消すとき、画面側は打ち消したスペルを lastProcessedCards に入れて渡す（`performCutinUse`）。
+  const spell = findCard(c => c.Type === 'スペル');
+  const done1 = resumeChoose('counter', result.pending, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, lastProcessedCards: [spell] });
   const finalR = finish(done1, ctx);
   eq(finalR.otherState.energy.length, 1, '③（打ち消し）で対戦相手エナが1枚トラッシュされる');
   eq(finalR.ownerState.life_cloth.length, lifeBefore + 1, '③（打ち消し）でライフクロスが1枚増える');
@@ -22721,14 +22723,25 @@ test('F-3 効果バニッシュ: 下からスペルをトラッシュする型�
   eq(opState.field.signi[1]?.at(-1), 'WX11-029', '宣言者自身は場に残る（トップ維持）');
   eq(opState.field.signi.flatMap(z => z ?? []).includes('WX12-024'), true, '犠牲型より安いコスト払い型が選ばれる');
 }));
-test('F-3 効果バニッシュ: 自分の効果で自分のシグニをバニッシュする場合は置換しない（続き406）', () => withSavedCursor(() => {
-  // victimOwner==='self'＝効果主自身の場＝「コスト/利得」型を勝手に他シグニの犠牲へすり替えない。
+test('F-3 効果バニッシュ: 自分の効果で自分のシグニをバニッシュする場合は勝手に置換せず持ち主に尋ねる（続き406・2026-12-04 改）', () => withSavedCursor(() => {
+  // 🆕2026-12-04＝F-3 の原文は原因を限定しない（「このシグニがバニッシュされる場合、代わりに〜してもよい」）＝
+  //   自分の効果によるバニッシュでも置換できる（公式FAQ `WD14-007`＝パイモンの【チャーム】置換）。
+  //   ⚠「してもよい」なので**自動では適用しない**＝持ち主に「置換しますか？」と尋ね、「置換しない」なら victim がバニッシュされる。
   const ctx = mkCtx({ signi: ['WX12-024', 'WD03-009', null] }, {});
   ctx.effectsMap = effectsMap;
-  const r = run({ type: 'BANISH', target: { type: 'SIGNI', owner: 'self', count: 1,
-    filter: { cardType: 'シグニ' } } } as EffectAction, ctx);
-  const myField = (r.ownerState as PlayerState).field.signi.flatMap(z => z ?? []);
-  eq(myField.includes('WX12-024'), false, '自分の効果なら victim がそのままバニッシュされる');
+  const banish = { type: 'BANISH', target: { type: 'SIGNI', owner: 'self', count: 1,
+    filter: { cardType: 'シグニ' } } } as EffectAction;
+  let r = executeAction(banish, ctx);
+  ok(!r.done && r.pending.type === 'SELECT_TARGET', '対象を選ぶ');
+  if (r.done || r.pending.type !== 'SELECT_TARGET') return;
+  r = resumeSelectTarget(['WX12-024'], r.pending, { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs });
+  ok(!r.done && r.pending.type === 'CHOOSE', '🔴置換するかを持ち主に尋ねる（自動で犠牲へすり替えない）');
+  if (r.done || r.pending.type !== 'CHOOSE') return;
+  const opts = (r.pending.options ?? []) as { id: string }[];
+  ok(opts.some(o => o.id.startsWith('banishSubstitute')), '身代わりの選択肢が出る');
+  const fin = finish(resumeChoose('none', r.pending as never, { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs }), ctx);
+  const myField = fin.ownerState.field.signi.flatMap(z => z ?? []);
+  eq(myField.includes('WX12-024'), false, '「置換しない」なら victim がそのままバニッシュされる');
   eq(myField.includes('WD03-009'), true, '他のシグニは巻き込まれない');
 }));
 
@@ -61540,8 +61553,10 @@ test('O-66④ live: 代表4効果の遅延が刻まれている', () => {
     const a = b43Live(effectId).action as { steps?: Array<{ type?: string; trigger?: { timing?: string } }> };
     return a.steps?.[idx];
   };
-  eq(stepType('WD06-008-E1', 3)?.type, 'INSTALL_DELAYED_TRIGGER', 'WD06-008-E1＝ライフクロス上1枚がターン終了時に');
-  eq(stepType('WD06-008-E1', 3)?.trigger?.timing, 'ON_TURN_END', 'ON_TURN_END');
+  // 🆕2026-12-04＝WD06-008 は「ライフクロスが0枚なら何もしない」（公式FAQ）の CONDITIONAL の内側へ入った。
+  const wd06008 = (stepType('WD06-008-E1', 1) as { then?: { steps?: Array<{ type?: string; trigger?: { timing?: string } }> } } | undefined)?.then?.steps?.[2];
+  eq(wd06008?.type, 'INSTALL_DELAYED_TRIGGER', 'WD06-008-E1＝ライフクロス上1枚がターン終了時に');
+  eq(wd06008?.trigger?.timing, 'ON_TURN_END', 'ON_TURN_END');
   eq(stepType('WXEX2-40-E3', 1)?.type, 'INSTALL_DELAYED_TRIGGER', 'WXEX2-40-E3＝手札2枚捨てがターン終了時に');
   eq(stepType('WX05-045-E1', 1)?.type, 'INSTALL_DELAYED_TRIGGER', 'WX05-045-E1＝手札全捨てがターン終了時に');
   eq((b43Live('WXDi-P07-071-E1').action as { type?: string }).type, 'INSTALL_DELAYED_TRIGGER',
@@ -86063,6 +86078,347 @@ test('WX21-Re04-E1 live: 追加の使用コストは払う・ターン1回は無
   }
   const cant = run(0, 'PR-046');
   ok(cant.r.done && cant.r.ownerState.hand.length === cant.c.ownerState.hand.length, '🔴払えなければ使えない');
+}));
+
+// WX22-005③＝「対象のスペル１つの効果を打ち消す。**そうした場合**、〜」＝打ち消すスペルが無ければ後半は起きない。
+test('WX22-005-E1 live: ③は打ち消すスペルが無ければエナもライフも動かない', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX22-005')!.find(e => e.effectId === 'WX22-005-E1')!;
+  const c0 = mkCtx({ deckTop: fill(5) }, { energy: 3 }, 'WX22-005');
+  let r = executeAction(eff.action, c0); let n = 0;
+  while (!r.done && n++ < 5) {
+    const p = r.pending;
+    if (p.type === 'CHOOSE') r = resumeChoose(p.options.find(o => o.id === 'counter')?.id ?? p.options[2].id, p, ctxAfter(r, c0));
+    else if (p.type === 'SELECT_TARGET') r = resumeSelectTarget(p.candidates.slice(0, p.count), p, ctxAfter(r, c0));
+    else break;
+  }
+  ok(r.done, '終わる');
+  if (r.done) {
+    eq(r.otherState.energy.length, 3, '🔴スペルを打ち消していないのに相手のエナをトラッシュ');
+    eq(r.ownerState.life_cloth.length, c0.ownerState.life_cloth.length, '🔴スペルを打ち消していないのにライフクロスに加える');
+  }
+}));
+
+// 公式FAQ WX22-Re20＝②「対戦相手のすべてのシグニは『…アタックできない。』を得る」は使った時点で場にいるシグニだけ。
+//   後から出たシグニは払わずにアタックでき、効果を受けないシグニは得ない。
+test('WX22-Re20-E1・WXEX1-04-E2 live: 能力を得るのは場にいるシグニだけ（公式FAQ）', () => withSavedCursor(() => {
+  const ng = effectsMap.get('WX04-064')!.find(e => e.effectId === 'WX04-064-E1')!.action as EffectAction;
+  const plain = (c: CardData) => isSigni(c) && !(c.EffectText ?? '').trim().replace('-', '');
+  const A = findCard(c => plain(c) && c.Level === '1');
+  const B = findCard(c => plain(c) && c.Level === '1' && c.CardNum !== A);
+  const g0 = mkCtx({ signi: [A, B, null] }, {}, 'WX04-064');
+  let guarded = finish(executeAction(ng, g0), g0).ownerState;
+  guarded = { ...guarded, keyword_grants_until_opp_turn: { [B]: guarded.keyword_grants_until_opp_turn?.[B] ?? [] } };   // B だけアーツの効果を受けない
+  const c0 = mkCtx({}, {}, 'WX22-Re20');
+  const mats = effectProtectionMaterials({ ownerState: c0.ownerState, otherState: guarded, isOwnerTurn: false,
+    cardMap: cardMap as Map<string, CardData>, effectsMap, turnPhase: 'ATTACK', sourceCardNum: 'WX22-Re20', effectType: 'ACTIVATED' });
+  const c = { ...c0, otherState: guarded, ...effectProtectionCtxFields(mats) } as ExecCtx;
+  const choose = effectsMap.get('WX22-Re20')!.find(e => e.effectId === 'WX22-Re20-E1')!.action as ChooseAction;
+  const r = executeAction(choose.choices[1].action, c);
+  ok(r.done, '終わる');
+  if (r.done) {
+    const bans = r.otherState.signi_attack_bans_this_turn ?? [];
+    eq(bans.length, 1, '禁止が1つ');
+    eq((bans[0]?.cardNums ?? []).join(','), A, '🔴場にいて効果を受けるシグニだけ（後から出たシグニ・耐性のあるシグニは含まない）');
+  }
+  ok(JSON.stringify(effectsMap.get('WXEX1-04')!.find(e => e.effectId === 'WXEX1-04-E2')!.action).includes('"grantToFieldSigni":true'), 'WXEX1-04-E2 も同じ形');
+}));
+
+// 公式FAQ WD06-006＝相手の場に《火鳥風月　遊月・肆》（すべての領域のカードが【ライフバースト】を持つ）がいれば、
+//   公開したライフクロスはライフバーストを持つ＝トラッシュに置けない。
+test('WD06-006-E1 live: 効果で得たライフバーストも「持つ」（公式FAQ）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WD06-006')!.find(e => e.effectId === 'WD06-006-E1')!;
+  const noBurst = findCard(c => isSigni(c) && (c.LifeBurst ?? '') !== '1');
+  const run = (oppLrig: string) => {
+    const c0 = mkCtx({}, { lrig: [oppLrig] }, 'WD06-006');
+    const c = { ...c0, effectsMap, otherState: { ...c0.otherState, life_cloth: [fill(1)[0], noBurst] } } as ExecCtx;
+    return finish(executeAction(eff.action, c), c);
+  };
+  const plainLrig = findCard(c => c.Type === 'ルリグ' && c.Level === '4' && !/【常】/.test(c.EffectText ?? ''));
+  ok(!run(plainLrig).otherState.life_cloth.includes(noBurst), '前提＝ライフバーストを持たない一番上はトラッシュへ');
+  ok(run('WX02-002').otherState.life_cloth.includes(noBurst), '🔴遊月・肆がいればライフバーストを持つ＝トラッシュに置かない');
+}));
+
+// WD06-008＝公開したライフクロスが宣言した数字と同じレベルのシグニのときだけ「このターン、クラッシュされない」。
+test('WD06-008-E1 live: 宣言した数字と同じレベルのシグニのときだけクラッシュされない', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WD06-008')!.find(e => e.effectId === 'WD06-008-E1')!;
+  const lv2 = findCard(c => isSigni(c) && c.Level === '2');
+  const run = (declared: number, life: string[]) => {
+    const c0 = mkCtx({}, {}, 'WD06-008');
+    const c = { ...c0, ownerState: { ...c0.ownerState, life_cloth: life, declared_number: declared } } as ExecCtx;
+    const steps = (eff.action as SequenceAction).steps.slice(1);   // 宣言は済ませた形
+    return finish(executeAction({ type: 'SEQUENCE', steps } as EffectAction, c), c);
+  };
+  const hit = run(2, [fill(1)[0], lv2]);
+  eq((hit.ownerState.life_crash_preventions_this_turn ?? []).length, 1, '同じレベル＝クラッシュされない');
+  ok(hit.logs.some(l => l.includes('公開') && l.includes(cardMap.get(lv2)!.CardName)), '🔴「公開する」＝共有ログにカード名が出る');
+  const miss = run(3, [fill(1)[0], lv2]);
+  eq((miss.ownerState.life_crash_preventions_this_turn ?? []).length, 0, '🔴違うレベルなのにクラッシュされない');
+  const none = run(2, []);
+  eq((none.ownerState.delayed_triggers ?? []).length, 0, '🔴ライフクロス0枚なら効果はそこで終わる（公式FAQ）');
+}));
+
+// R-70 の一般則は参照の枚数にも効く＝WD10-007「捨てたシグニの枚数と同じ数だけ対象とし」。
+test('WD10-007-E1 live: 捨てた枚数と同じ数だけ対象にできなければバニッシュしない（R-70）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WD10-007')!.find(e => e.effectId === 'WD10-007-E1')!;
+  const banish = (eff.action as SequenceAction).steps[1];
+  const opp = findCard(c => isSigni(c) && !(c.EffectText ?? '').trim().replace('-', ''));
+  const run = (discarded: number) => {
+    const c0 = mkCtx({}, { signi: [opp, null, null] }, 'WD10-007');
+    const c = { ...c0, lastProcessedCards: fill(discarded) } as ExecCtx;
+    return finish(executeAction(banish, c), c);
+  };
+  ok(!run(1).otherState.field.signi[0]?.length, '前提＝1枚捨てれば1体バニッシュ');
+  eq(run(2).otherState.field.signi[0]?.at(-1), opp, '🔴2枚捨てて相手のシグニが1体＝2体を対象にできない＝バニッシュしない');
+}));
+
+// 公式FAQ WD14-007＝「バニッシュする。そうした場合、ライフクロスに加える」は、パイモンの【常】で
+//   バニッシュが【チャーム】のトラッシュに置き換わっても「そうした」＝ライフクロスに加える。
+test('WD14-007-E1 live: バニッシュが置換されてもライフクロスに加える（公式FAQ）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WD14-007')!.find(e => e.effectId === 'WD14-007-E1')!;
+  const charm = fill(1)[0];
+  const c0 = mkCtx({ signi: ['WX04-052', null, null] }, {}, 'WD14-007');
+  const c = { ...c0, ownerState: { ...c0.ownerState, life_cloth: [], deck: fill(3),
+    field: { ...c0.ownerState.field, signi_charms: [charm, null, null] } } } as ExecCtx;
+  const r = finish(executeAction(eff.action, c), c);
+  eq(r.ownerState.field.signi[0]?.at(-1), 'WX04-052', '🔴自分の効果によるバニッシュでもチャームの置換を選べる＝場に残る');
+  ok(r.ownerState.trash.includes(charm), '前提＝チャームはトラッシュ');
+  eq(r.ownerState.life_cloth.length, 1, '🔴置換されても「そうした場合」＝ライフクロスに1枚');
+}));
+
+// WD13-010②「このターン、対戦相手のセンタールリグとシグニはそれぞれ一度しかアタックできない」＝合計1回ではない。
+//   公式FAQ＝アタックしたあと効果でアップされても、そのターンもうアタックできない。
+test('WD13-010-E1 live: ②は各シグニ・センタールリグが1回ずつ（合計1回ではない）', () => withSavedCursor(() => {
+  const choose = effectsMap.get('WD13-010')!.find(e => e.effectId === 'WD13-010-E1')!.action as ChooseAction;
+  const plain = (c: CardData) => isSigni(c) && !(c.EffectText ?? '').trim().replace('-', '');
+  const A = findCard(c => plain(c) && c.Level === '1');
+  const B = findCard(c => plain(c) && c.Level === '1' && c.CardNum !== A);
+  const c0 = mkCtx({}, { signi: [A, B, null] }, 'WD13-010');
+  const c = { ...c0, otherState: { ...c0.otherState, attacked_signi_ids: [A], lrig_has_attacked: true } } as ExecCtx;
+  const r = finish(executeAction(choose.choices[1].action, c), c);
+  const opp = r.otherState;
+  const gate = (num: string) => signiAttackBlockReason({ attacker: opp, defender: r.ownerState, attackerNum: num, effectsMap, cardMap });
+  eq(gate(B), null, '🔴まだアタックしていないシグニはアタックできる（旧＝合計1回でアタックできなかった）');
+  eq(gate(A), 'ONCE_PER_TURN_LIMIT', 'アタックしたシグニはアップされていても再アタックできない');
+  const upLrig = { ...opp, field: { ...opp.field, lrig_down: false } };
+  eq(centerLrigAttackBlock(upLrig), 'ATTACK_LIMIT', '🔴アタックしたセンタールリグはアップされても再アタックできない');
+  const fresh0 = mkCtx({}, { signi: [A, null, null] }, 'WD13-010');
+  const r2 = finish(executeAction(choose.choices[1].action, fresh0), fresh0);
+  eq(centerLrigAttackBlock(r2.otherState), null, 'まだアタックしていないルリグは1回アタックできる');
+}));
+
+// 公式FAQ WD13-010①＝「ダメージ以外によってはクラッシュされない」は【ランサー】のクラッシュを防ぎ、アタックのダメージ（【ダブルクラッシュ】含む）は防がない。
+test('WD13-010-E1 live: ①は【ランサー】のクラッシュを防ぎダメージは通す（公式FAQ）', () => withSavedCursor(() => {
+  const choose = effectsMap.get('WD13-010')!.find(e => e.effectId === 'WD13-010-E1')!.action as ChooseAction;
+  const c0 = mkCtx({}, {}, 'WD13-010');
+  const st = finish(executeAction(choose.choices[0].action, c0), c0).ownerState;
+  const prev = collectLifeCrashPreventions(st, c0.otherState, false, cardMap as Map<string, CardData>, effectsMap);
+  eq(allowedLifeCrashCount(st, c0.otherState, prev, battleCrashCause(undefined), 2), 2, 'アタックのダメージ（ダブルクラッシュ）は2枚とも通る');
+  eq(allowedLifeCrashCount(st, c0.otherState, prev, battleCrashCause('ランサー'), 1), 0, '🔴【ランサー】のクラッシュはダメージではない＝防ぐ');
+}));
+
+// 公式FAQ WD18-006＝2枚使えば能力を2つ得る（アタックしたときに2回誘発）。使った時点で場にいる＜調理＞だけ。
+test('WD18-006-E1 live: 2回使えば能力が2つ（公式FAQ）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WD18-006')!.find(e => e.effectId === 'WD18-006-E1')!;
+  const cook = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('調理'));
+  const c0 = mkCtx({ signi: [cook, null, null] }, {}, 'WD18-006');
+  const once = finish(executeAction(eff.action, c0), c0);
+  const c1 = { ...c0, ownerState: once.ownerState, otherState: once.otherState } as ExecCtx;
+  const twice = finish(executeAction(eff.action, c1), c1);
+  const dump = (st: PlayerState) => JSON.stringify(st).split('WD18-006-sub-E1').length - 1;
+  ok(dump(once.ownerState) > 0, '前提＝1回で付与される');
+  eq(dump(twice.ownerState), dump(once.ownerState) * 2, '🔴2回使えば付与も2つ');
+}));
+
+// 公式FAQ WD20-006＝「エナゾーンにあるカード２枚を対象とし」も、2枚を対象にできなければ1枚も対象にできない（R-70）。
+test('WD20-006-E1・エナの N 枚を対象とし live: 2枚に満たなければ1枚もトラッシュしない（公式FAQ）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WD20-006')!.find(e => e.effectId === 'WD20-006-E1')!;
+  const ena = (eff.action as SequenceAction).steps[1];
+  const [e1, e2] = fill(2);
+  const run = (mine: string[], theirs: string[]) => {
+    const c0 = mkCtx({}, {}, 'WD20-006');
+    const c = { ...c0, ownerState: { ...c0.ownerState, energy: mine }, otherState: { ...c0.otherState, energy: theirs } } as ExecCtx;
+    return finish(executeAction(ena, c), c);
+  };
+  const one = run([e1], []);
+  eq(one.ownerState.energy.length, 1, '🔴エナが合計1枚＝2枚を対象にできない＝トラッシュしない');
+  const two = run([e1], [e2]);
+  eq(two.ownerState.energy.length + two.otherState.energy.length, 0, '前提＝2枚あれば両方トラッシュ');
+  for (const id of ['WX19-005', 'WX20-021', 'WX25-P1-097', 'WX21-010'])
+    ok(JSON.stringify(effectsMap.get(id)).includes('"exactCount":true'), `${id} にも印が付く`);
+  // 反転＝「対象とし」でないエナのトラッシュ（できるだけ置く）には付けない。
+  ok(!JSON.stringify(effectsMap.get('WX22-005')).includes('exactCount'), '「対象のカード１枚」（1枚）には付けない');
+}));
+
+// 公式FAQ WD21-007＝どの選択肢でも自分・対戦相手どちらのシグニにも付けられる。④「バニッシュされない」は発生源を限定しない。
+test('WD21-007-E1 live: 自分・相手どちらのシグニにも付けられ、付与は持ち主の側に載る（公式FAQ）', () => withSavedCursor(() => {
+  const plain = (c: CardData) => isSigni(c) && !(c.EffectText ?? '').trim().replace('-', '');
+  const A = findCard(c => plain(c) && c.Level === '1');
+  const B = findCard(c => plain(c) && c.Level === '1' && c.CardNum !== A);
+  const c0 = mkCtx({ signi: [A, null, null] }, { signi: [B, null, null] }, 'WD21-007');
+  const pick = executeAction({ type: 'STUB', id: 'INTERNAL_WD007_GRANT', value: 'assassin' } as EffectAction, c0);
+  ok(!pick.done && pick.pending.type === 'SELECT_TARGET', '対象を選ぶ');
+  if (!pick.done && pick.pending.type === 'SELECT_TARGET')
+    ok((pick.pending.candidates ?? []).includes(A) && (pick.pending.candidates ?? []).includes(B), '🔴自分と相手のシグニが両方候補（旧＝①〜④は自分だけ）');
+  const apply = (mode: string, target: string) => finish(executeAction({ type: 'STUB', id: 'INTERNAL_WD007_APPLY', value: mode } as EffectAction,
+    { ...c0, lastProcessedCards: [target] } as ExecCtx), c0);
+  const r = apply('assassin', B);
+  ok((r.otherState.keyword_grants?.[B] ?? []).includes('アサシン'), '🔴相手のシグニに付けた【アサシン】は相手の側に載る');
+  const nb = apply('no_banish', A);
+  ok(isBattleBanishImmune(A, nb.ownerState, nb.otherState, false, effectsMap, cardMap as Map<string, CardData>), '🔴④はバトルでもバニッシュされない（旧＝対戦相手の効果だけ）');
+}));
+
+// `O-585`（RULES R-71）＝【ランサー】のクラッシュはダメージではない（公式FAQ《加持祈禱》《佐城トモエ》）。
+//   「ダメージを受ける場合、代わりに」の置換は乗らず、「クラッシュされる場合」（`onCrash`）だけが乗る。【Ｓランサー】はライフ0ならダメージ。
+test('O-585 R-71: 【ランサー】のクラッシュはダメージではない', () => withSavedCursor(() => {
+  eq(battleCrashCause('ランサー', 3), 'effect', '【ランサー】＝ダメージではない');
+  eq(battleCrashCause('Ｓランサー', 3), 'effect', '【Ｓランサー】もライフがあればクラッシュ');
+  eq(battleCrashCause('Ｓランサー', 0), 'damage', '【Ｓランサー】はライフ0ならダメージ');
+  eq(battleCrashCause(undefined, 3), 'damage', 'アタックのダメージ');
+  const st = { ...mkState({}), deck: fill(12), life_crash_replacements: [
+    { kind: 'mill', count: 10, damageSource: 'signi', optional: true },
+    { kind: 'mill', count: 10, damageSource: 'signi', onCrash: true, optional: true },
+  ] } as PlayerState;
+  const asked = (notDamage: boolean) => lifeCrashReplaceAskOptions(st, { damageSource: 'signi', cardMap: cardMap as Map<string, CardData>, effectsMap, ...(notDamage ? { notDamage } : {}) }).length;
+  eq(asked(false), 2, 'ダメージなら両方乗る');
+  eq(asked(true), 1, '🔴【ランサー】なら「クラッシュされる場合」だけ');
+  for (const id of ['WX24-P4-009', 'WX25-P3-004', 'WXDi-CP01-023'])
+    ok(JSON.stringify(effectsMap.get(id)).includes('"onCrash":true'), `${id}＝「クラッシュされる場合」に印`);
+}));
+
+// 2026-12-04＝選択肢の中にだけ打ち消しがあるカットイン（`WD23-012-A`・`WX11-017` ほか7効果）は、**打ち消しの肢を選んだときだけ**打ち消す。
+//   旧＝カットインで使った時点で打ち消していた（①凍結を選んでもスペルが消えた）／エンジン上は打ち消しの肢が「盤面が変わらない」で選べなかった。
+test('WD23-012-A-E1 live: カットインの打ち消しは選んだ肢だけ・コストの上限を見る', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const spellOf = (n: number) => findCard(c => c.Type === 'スペル' && parseGrowCost(c.Cost ?? '').reduce((s, x) => s + x.count, 0) === n);
+  const cheap = spellOf(2); const dear = spellOf(6);
+  const eff = effectsMap.get('WD23-012-A')!.find(e => e.effectId === 'WD23-012-A-E1')!;
+  const run = (mark?: PlayerState['counterable_spell_this_turn']) => {
+    const c0 = mkCtx({}, {}, 'WD23-012-A');
+    const c = { ...c0, otherState: { ...c0.otherState, ...(mark ? { counterable_spell_this_turn: mark } : {}) } } as ExecCtx;
+    return { c, r: executeAction(eff.action, c) };
+  };
+  const avail = (mark?: PlayerState['counterable_spell_this_turn']) => {
+    const { r } = run(mark);
+    if (r.done || r.pending.type !== 'CHOOSE') return 'nochoose';
+    return String((r.pending.options as { available?: boolean }[])[1]?.available !== false);
+  };
+  eq(avail({ cardNum: cheap, costTotal: 2, place: 'trash' }), 'true', '🔴カットインでコスト5以下のスペルがあれば②（打ち消し）を選べる');
+  eq(avail({ cardNum: dear, costTotal: 6, place: 'trash' }), 'false', 'コストの合計が6のスペルは②で打ち消せない');
+  eq(avail(), 'false', 'メインフェイズ（打ち消せるスペルが無い）は②を選べない');
+  // ②を選ぶ＝スペルを使った側のトラッシュへ置き、打ち消し済みの印を立てる。
+  const { c, r } = run({ cardNum: cheap, costTotal: 2, place: 'trash' });
+  ok(!r.done && r.pending.type === 'CHOOSE', '選ばせる');
+  if (!r.done && r.pending.type === 'CHOOSE') {
+    const r2 = resumeChoose(r.pending.options[1].id, r.pending, ctxAfter(r, c));
+    ok(r2.done, '終わる');
+    if (r2.done) {
+      ok(r2.otherState.trash.includes(cheap), '🔴打ち消したスペルがトラッシュに無い');
+      eq(r2.otherState.counterable_spell_this_turn?.countered, true, '打ち消し済みの印');
+    }
+  }
+  // 候補＝使った時点では打ち消さない（選んだ肢で決まる）・上限を超えるスペルでも他の肢のために候補に出る。
+  const cands = (spell: string) => {
+    const me = { ...mkState({}), lrig_deck: ['WD23-012-A'], energy: fill(10) } as PlayerState;
+    const them = mkState({});
+    return collectCutinCandidates({
+      my: me, op: them, responderId: 'ME',
+      pendingSpell: { card_num: spell, caster_id: 'THEM', kind: 'spell' } as never,
+      hostState: them, guestState: me, hostId: 'THEM',
+      turnPhase: 'MAIN', isMyTurn: false, cardMap: cm, effectsMap, lrigClass: 'あや',
+    } as never).filter(x => x.kind === 'effect' && x.instanceId === 'WD23-012-A');
+  };
+  const a = cands(cheap)[0];
+  ok(a?.kind === 'effect' && a.countersSpell === false && a.counterInChoice === true, '🔴使った時点で打ち消す扱い');
+  eq(cands(dear).length, 1, '🔴コストの合計が6のスペルには①③のためにも使えない');
+  for (const id of ['WD23-012-A', 'WDK07-E08', 'WX11-017', 'WX22-005', 'WXDi-P02-006', 'WXK05-004'])
+    ok(counterOnlyInChoice(effectsMap.get(id)!.find(e => e.effectType === 'ACTIVATED')!.action), `${id}＝選択肢の中にだけ打ち消し`);
+  const src = fs.readFileSync(join(root, 'src/screens/battle/controller/cutinPass.ts'), 'utf-8');
+  ok(/csMark\.countered && csMark\.cardNum === card_num/.test(src), '🔴打ち消されたスペルを解決している');
+}));
+
+// 2026-12-04＝相手のルリグトラッシュのアーツを「ルリグデッキにあるかのように」使う（`WXK11-016`・`PR-433`）＝**使用タイミングは無視しない**。
+test('WXK11-016-E3 live: 相手のルリグトラッシュのアーツは使用タイミングを無視しない', () => withSavedCursor(() => {
+  const mainOnly = findCard(c => c.Type === 'アーツ' && !c.Restriction?.replace(/^-$/, '') && c.Timing === 'メインフェイズ');
+  const atkOnly = findCard(c => c.Type === 'アーツ' && !c.Restriction?.replace(/^-$/, '') && c.Timing === 'アタックフェイズ');
+  const eff = effectsMap.get('WXK11-016')!.find(e => e.effectId === 'WXK11-016-E3')!;
+  const cands = (phase: string) => {
+    const c0 = mkCtx({}, {}, 'WXK11-016');
+    const c = { ...c0, currentPhase: phase, otherState: { ...c0.otherState, lrig_trash: [mainOnly, atkOnly] } } as ExecCtx;
+    const r = executeAction(eff.action, c);
+    return r.done ? [] : ((r.pending as { candidates?: string[] }).candidates ?? []);
+  };
+  ok(cands('MAIN').includes(mainOnly), 'メインフェイズのアーツは選べる');
+  ok(!cands('MAIN').includes(atkOnly), '🔴メインフェイズに《アタックフェイズ》だけのアーツを選べる');
+  ok(cands('ATTACK_ARTS').includes(atkOnly) && !cands('ATTACK_ARTS').includes(mainOnly), 'アタックフェイズは逆');
+}));
+
+// 2026-12-04＝任意コストが `costText` だけ（エンジンは読まない）＝**何も払わずに「支払った」扱い**だった（`SP07-009` ほか12効果）。
+//   残してよいのは支払いが別の場所で扱われるものだけ＝グロウ時の公開（`WD13-002`/`003`＝`collectGrowCostReductions`）と《赤×0》（`WX12-011`）。
+test('2026-12-04: 任意コストを costText だけで書かない（何も払わずに支払った扱いになる）', () => withSavedCursor(() => {
+  const ALLOWED = new Set(['WD13-002-E1', 'WD13-003-E1', 'WX12-011-E1']);
+  const bad: string[] = [];
+  for (const [, effs] of effectsMap) for (const e of effs) {
+    const walk = (x: unknown): void => {
+      if (!x || typeof x !== 'object') return;
+      if (Array.isArray(x)) { x.forEach(walk); return; }
+      const o = x as Record<string, unknown>;
+      if (o.type === 'STUB' && o.id === 'OPTIONAL_COST' && typeof o.costText === 'string'
+        && Object.keys(o).every(k => k === 'type' || k === 'id' || k === 'costText') && !ALLOWED.has(e.effectId)) bad.push(e.effectId);
+      Object.values(o).forEach(walk);
+    };
+    walk(e.action);
+  }
+  eq([...new Set(bad)].join(','), '', '🔴costText だけの任意コスト');
+}));
+test('SP07-009-E1 live: ＜美巧＞のシグニを2枚捨てなければルリグデッキに戻らない（FAQ）', () => withSavedCursor(() => {
+  const bik = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('美巧'));
+  const eff = effectsMap.get('SP07-009')!.find(e => e.effectId === 'SP07-009-E1')!;
+  const run = (hand: string[]) => {
+    const c0 = mkCtx({}, {}, 'SP07-009');
+    const c = { ...c0, ownerState: { ...c0.ownerState, hand } } as ExecCtx;
+    let r = executeAction(eff.action, c); let n = 0; let payAvail: boolean | undefined;
+    while (!r.done && n++ < 6) {
+      const p = r.pending;
+      if (p.type === 'CHOOSE') { const pay = p.options.find(o => o.id === 'pay'); payAvail = pay?.available !== false;
+        r = resumeChoose(payAvail && pay ? pay.id : (p.options.find(o => o.id === 'skip') ?? p.options[0]).id, p, ctxAfter(r, c)); }
+      else if (p.type === 'SELECT_TARGET') r = resumeSelectTarget(p.candidates.slice(0, p.count), p, ctxAfter(r, c));
+      else break;
+    }
+    return { r, payAvail };
+  };
+  const one = run([bik, ...fill(3)]);
+  eq(one.payAvail, false, '🔴＜美巧＞が1枚でも「支払う」を選べる');
+  const two = run([bik, bik, ...fill(1)]);
+  eq(two.payAvail, true, '＜美巧＞2枚なら選べる');
+  ok(two.r.done && two.r.ownerState.hand.filter(h => h === bik).length === 0, '🔴＜美巧＞を捨てていない');
+}));
+
+test('WX22-021-BURST・WX25-CP1-061-E1 live: 捨てないかぎり／公開した枚数', () => withSavedCursor(() => {
+  const drive = (cardNum: string, eid: string, hand: string[], pick: (ids: string[]) => string) => {
+    const eff = effectsMap.get(cardNum)!.find(e => e.effectId === eid)!;
+    const c0 = mkCtx({ signi: [cardNum, null, null] }, {}, cardNum);
+    const c = { ...c0, ownerState: { ...c0.ownerState, hand } } as ExecCtx;
+    let r = executeAction(eff.action, c); let n = 0;
+    while (!r.done && n++ < 8) {
+      const p = r.pending;
+      if (p.type === 'CHOOSE') r = resumeChoose(pick(p.options.filter(o => o.available !== false).map(o => o.id)), p, ctxAfter(r, c));
+      else if (p.type === 'SELECT_TARGET') r = resumeSelectTarget(p.candidates.slice(0, p.count), p, ctxAfter(r, c));
+      else break;
+    }
+    return { r, c };
+  };
+  // 無色のカードが無い＝2枚捨てる（3枚引いた後）。
+  const nonColorless = findCard(c => c.Type === 'シグニ' && c.Color !== '無' && !!c.Color);
+  const b = drive('WX22-021', 'WX22-021-BURST', [nonColorless, nonColorless], ids => ids[ids.length - 1]);
+  ok(b.r.done && b.r.ownerState.hand.length === 2 + 3 - 2, `🔴無色のカードを捨てないのに2枚捨てない（手札${b.r.done ? b.r.ownerState.hand.length : '?'}）`);
+  // ＜ブルアカ＞を2枚公開＝＋4000。
+  const ba = findCard(c => (c.CardClass ?? '').includes('ブルアカ'));
+  const a = drive('WX25-CP1-061', 'WX25-CP1-061-E1', [ba, ba, ...fill(2)], ids => ids.includes('pay') ? 'pay' : ids[0]);
+  ok(a.r.done, '終わる');
+  if (a.r.done) {
+    const pm = (a.r.ownerState.power_mods_until_opp_turn ?? []).filter((m: { cardNum?: string }) => m.cardNum === 'WX25-CP1-061');
+    eq(pm.reduce((s2: number, m: { delta?: number }) => s2 + (m.delta ?? 0), 0), 4000, '🔴公開した＜ブルアカ＞2枚で＋4000');
+  }
 }));
 
 // 公式FAQ WX18-004＝ベットして相手のシグニが2体なら「３体を対象とし」が成り立たず1体もダウンしない（カードは3枚引く）。
