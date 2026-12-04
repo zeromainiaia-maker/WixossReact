@@ -1,8 +1,9 @@
 // スペル発動コスト選択モーダル。BattleScreen.tsx から Stage 1 で抽出。
-import type { Dispatch, SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardData } from '../../../types';
-import { collectFirstSpellCostUp } from '../../../engine/effectEngine';
+import { calcFieldPowers, collectFirstSpellCostUp } from '../../../engine/effectEngine';
+import { declareModeChoice, declaredModesValid } from '../declaredModes';
 import { C } from '../../../components/BoardComponents';
 import { parseGrowCost, canAffordWithOneWildCostSlot, isEnergyPaymentSelectionValid, isMultiEna, betOptionsOf, optionalDiscardCostOf, matchesOptionalDiscardGroup, optionalDiscardSatisfied } from '../costs';
 import { resolveUseTimeCost, useTimeCostCandidates as getTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid as isTimeCostSelectionValid } from '../useTimeCost';
@@ -25,12 +26,15 @@ interface SpellCastModalProps {
   betAmount: number;
   setBetAmount: Dispatch<SetStateAction<number>>;
   toggleSpellCostCard: (idx: number) => void;
-  castSpell: (card: CardData, costIndices: Set<number>, handIdx: number, fromLrigDeck?: boolean, betCoins?: number, virusRemovalByZone?: number[], discardIndices?: Set<number>, useCostPayKeys?: Set<string>) => void;
+  castSpell: (card: CardData, costIndices: Set<number>, handIdx: number, fromLrigDeck?: boolean, betCoins?: number, virusRemovalByZone?: number[], discardIndices?: Set<number>, useCostPayKeys?: Set<string>, declaredModes?: string[]) => void;
 }
 
 export function SpellCastModal(p: SpellCastModalProps) {
   const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, isActionBlocked, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myArtsPayerCtx } = p.ctx;
   const { pendingSpellCast, setPendingSpellCast, selectedSpellCost, setSelectedSpellCost, selectedSpellDiscard, setSelectedSpellDiscard, selectedSpellUseCostPay, setSelectedSpellUseCostPay, betAmount, setBetAmount, toggleSpellCostCard, castSpell } = p;
+  // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝「以下のNつから選ぶ」のモードは**使用宣言時**に選ぶ。
+  const [declaredModeIds, setDeclaredModeIds] = useState<string[]>([]);
+  useEffect(() => { setDeclaredModeIds([]); }, [pendingSpellCast?.cardNum]);
   return (
     <>
       {pendingSpellCast && createPortal(
@@ -46,6 +50,13 @@ export function SpellCastModal(p: SpellCastModalProps) {
             {(() => {
               const spellCard = battleCardMap.get(pendingSpellCast.cardNum);
               if (!spellCard) return null;
+              // 🆕§5.3 `O-581`＝選べる肢・数は解決時の `CHOOSE` と同じ（`declareModeChoice` が engine を走らせて読む）。
+              const modeChoice = declareModeChoice({
+                cardNum: pendingSpellCast.cardNum, my, op, cardMap: battleCardMap, effectsMap,
+                turnPhase: p.ctx.bs.turn_phase, isMyTurn: p.ctx.isMyTurn,
+                effectivePowers: calcFieldPowers(my, op, p.ctx.isMyTurn, effectsMap, battleCardMap, p.ctx.bs.turn_phase),
+              });
+              const modesOk = !modeChoice || declaredModesValid(modeChoice, declaredModeIds);
               // 使用時の任意支払い（「手札から青と黒の＜電機＞を1枚ずつ捨ててもよい」＝WX21-035/WX21-071）。
               // 支払いが揃ってはじめてコスト置換が成立する＝選択に追従して再計算する（タスク12(lxxxi)）。
               const optDiscardSpec = optionalDiscardCostOf(spellCard.CardNum, effectsMap);
@@ -310,13 +321,36 @@ export function SpellCastModal(p: SpellCastModalProps) {
                       </div>
                     );
                   })()}
+                  {(() => {
+                    if (!modeChoice) return null;
+                    const toggle = (id: string) => setDeclaredModeIds(prev => prev.includes(id) ? prev.filter(x => x !== id)
+                      : modeChoice.count === 1 ? [id] : prev.length < modeChoice.count ? [...prev, id] : prev);
+                    return (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <span style={{ fontSize: 12, color: C.textDim }}>
+                          モードを選ぶ（{(modeChoice as { upTo?: boolean }).upTo ? `${modeChoice.count}つまで` : `${modeChoice.count}つ`}・使用時に決める）
+                        </span>
+                        {modeChoice.options.map(o => {
+                          const on = declaredModeIds.includes(o.id);
+                          return (
+                            <button key={o.id} onClick={() => o.available && toggle(o.id)} disabled={!o.available}
+                              style={{ padding: '8px 10px', borderRadius: 6, fontSize: 12, textAlign: 'left',
+                                cursor: o.available ? 'pointer' : 'default',
+                                border: on ? `2px solid ${C.accent}` : C.borderUI,
+                                backgroundColor: on ? 'rgba(80,120,200,0.25)' : 'transparent',
+                                color: o.available ? C.text : C.textFaint }}>{o.label}</button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
                   {/* ⚠支払いが揃っていない選択は**捨てない**（コストも置換されていない）＝半端な支払いで手札を失わせない */}
-                  <button onClick={() => castSpell(spellCard, selectedSpellCost, pendingSpellCast.handIndex, pendingSpellCast.fromLrigDeck, betAmount, pendingSpellCast.virusRemovalByZone, optDiscardPaid ? selectedSpellDiscard : new Set(), useCostIncomplete ? new Set() : selectedSpellUseCostPay)}
-                    disabled={loading || !isValid}
+                  <button onClick={() => castSpell(spellCard, selectedSpellCost, pendingSpellCast.handIndex, pendingSpellCast.fromLrigDeck, betAmount, pendingSpellCast.virusRemovalByZone, optDiscardPaid ? selectedSpellDiscard : new Set(), useCostIncomplete ? new Set() : selectedSpellUseCostPay, modeChoice ? declaredModeIds : undefined)}
+                    disabled={loading || !isValid || !modesOk}
                     style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: isValid ? C.accent : C.disabled,
+                      backgroundColor: isValid && modesOk ? C.accent : C.disabled,
                       color: C.text, fontSize: 14, fontWeight: 'bold',
-                      cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
+                      cursor: (loading || !isValid || !modesOk) ? 'default' : 'pointer' }}>
                     {betAmount > 0 ? `発動する（ベット${betAmount}枚）` : '発動する'}
                   </button>
                 </>

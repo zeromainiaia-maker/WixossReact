@@ -1,8 +1,12 @@
-import type { BattleStateRow, PendingEffect, PlayerState, StackEntry } from '../../../types';
+import type { BattleStateRow, EffectStack, PendingEffect, PlayerState, StackEntry } from '../../../types';
 import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcFieldPowers, collectAllColorSigniForField, collectDeckTrashLevel1Nums, collectFieldSigniExtraColors, collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
 import { applyRefreshOnDone, executeEffect, getCardNum, type ExecCtx } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
-import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
+import { collectAbilityActivatedTriggers as pureCollectAbilityActivatedTriggers, collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
+import { resolvePendingExiles } from '../../../engine/execUtils';
+import { collectResolvedEffectTriggers } from './stackResolve';
+import { makeBoardDiffCollector } from './boardDiffTriggers';
+import { collectArtsUseForResolution, collectOppArtsUseForResolution } from './artsUseTriggers';
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { paidEnergyColorsOf, parseGrowCost } from '../costs';
 import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
@@ -10,7 +14,7 @@ import { payUnderSelfTrash } from '../underAnySigniCost';
 import { completePieceCutinResponseAfterEffects } from '../pieceCutinCommit';
 import { canUseArtsCondition } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from './battleController';
-import { makeFillDeployCaps } from './execCtxDeps';
+import { makeFillDeployCaps, makeTrigCtx } from './execCtxDeps';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './effectProtectionCtx';
 import type { PerformCtx } from './performCtx';
 import type { CutinCandidate } from '../modals/types';
@@ -334,6 +338,43 @@ export const performCutinUse = async (
       // myがhost/guestに応じてマッピング
       let hostState  = p.actorIsHost ? result.ownerState : result.otherState;
       let guestState = p.actorIsHost ? result.otherState : result.ownerState;
+      // 🆕2026-12-05 §5.3 `O-579`＝**スタック解決と同じ誘発を集める**（旧＝その場で解決するこの経路は、選択なしで
+      //   解決し終わると「バニッシュされたとき」「アーツを使用したとき」等を1つも集めなかった＝止まるかどうかで誘発が変わった）。
+      //   差分の before は**支払い後**の盤面（支払いは効果ではない＝選択で止まった後の再開側と同じ）。
+      const cutinPaidBs: BattleStateRow = {
+        ...ctx.bs,
+        host_state: p.actorIsHost ? cutinPaid : newCasterState,
+        guest_state: p.actorIsHost ? newCasterState : cutinPaid,
+      };
+      const cutinTrigCtx = () => makeTrigCtx({ bs: cutinPaidBs, effectsMap: ctx.effectsMap, cardMap: ctx.cardMap,
+        effectivePowers: cutinPowers, userId: ctx.userId });
+      // 「能力が発動したとき」＝スタック解決では取り出した瞬間に集める（`resolveStackStep`）。
+      const activatedInfo = { ownerId: p.actorId, effect: cutinEff, cardNum: cutinInstanceId, ownerState: cutinPaid };
+      const aaHost = pureCollectAbilityActivatedTriggers(cutinTrigCtx(), cutinPaidBs.host_id, cutinPaidBs.host_state, cutinPaidBs.guest_state, activatedInfo);
+      const aaGuest = pureCollectAbilityActivatedTriggers(cutinTrigCtx(), cutinPaidBs.guest_id, cutinPaidBs.guest_state, cutinPaidBs.host_state, activatedInfo);
+      if (aaHost.usedOncePerTurnIds.length > 0) hostState = { ...hostState, actions_done: [...(hostState.actions_done ?? []), ...aaHost.usedOncePerTurnIds] };
+      if (aaGuest.usedOncePerTurnIds.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...aaGuest.usedOncePerTurnIds] };
+      const turnPlayerIdC = (ctx.bs.active_user_id ?? p.actorId) as string;
+      let cutinStack: EffectStack | null = cutinCoinStack ?? ctx.bs.effect_stack ?? null;
+      const aaEntries = [...aaHost.entries, ...aaGuest.entries];
+      if (aaEntries.length > 0) cutinStack = cutinStack ? pushToStack(cutinStack, aaEntries) : initStack(turnPlayerIdC, aaEntries);
+      if (result.done) {
+        const artsDeps = { bs: cutinPaidBs, cardMap: ctx.cardMap, userId: ctx.userId, isHost: ctx.isHost, trigCtx: cutinTrigCtx };
+        const collected = collectResolvedEffectTriggers(cutinPaidBs, {
+          trigCtx: cutinTrigCtx,
+          collectBoardDiffTriggers: makeBoardDiffCollector({
+            bs: cutinPaidBs, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, isHost: ctx.isHost, userId: ctx.userId, trigCtx: cutinTrigCtx,
+          }),
+          collectArtsUseForResolution: q => collectArtsUseForResolution(artsDeps, q),
+          collectOppArtsUseForResolution: q => collectOppArtsUseForResolution(artsDeps, q),
+        }, {
+          entry: { playerId: p.actorId, cardNum: cutinInstanceId, effectId: cutinEff.effectId, effect: cutinEff },
+          result, hostState: resolvePendingExiles(hostState), guestState: resolvePendingExiles(guestState),
+          hostAcc: resolvePendingExiles(hostState), guestAcc: resolvePendingExiles(guestState),
+          stackAcc: cutinStack, stack: { turnPlayerId: turnPlayerIdC },
+        });
+        hostState = collected.hostAcc; guestState = collected.guestAcc; cutinStack = collected.stackAcc;
+      }
       // 🔴§5.3 `O-117`＝**この経路は `result.forceEndTurn` を一度も読んでいなかった**。
       //   `WX05-016`（エンドホール）は Timing が**スペルカットインだけ**＝ここが唯一の実行路なので、
       //   条件を正しくしても**ターンは一度も終わらなかった**（実機 `b21end5colors` で発見）。
@@ -351,13 +392,15 @@ export const performCutinUse = async (
           activeUserId: (forcedFE.keepTurn ? ctx.bs.active_user_id : (activeIsHostFE ? ctx.bs.guest_id : ctx.bs.host_id)) as string,
         };
         ctx.io.appendLogs(['ターンが強制終了されました', ...(forcedFE.log ? [forcedFE.log] : [])]);
+        cutinStack = null; // スタック解決の強制終了と同じ＝残りの誘発は捨てる
       }
+      const cutinStackChanged = cutinStack !== (ctx.bs.effect_stack ?? null);
       await ctx.io.commit(reduceBattle(ctx.bs, {
         // 🔴2026-12-04＝打ち消さないカットイン（打ち消しを持たないアーツ）はスペルを残す＝応答側のパスで解決される。
         //   旧＝常に消していた＝打ち消していないスペルがどこにも置かれず消えた（`countersSpell:false` の候補はピース窓だけだった）。
         type: 'RESOLVE_EFFECT_STEP', hostState, guestState, clearPendingSpell: shouldCounterSpell,
         pending: result.done ? null : ({ sourcePlayerId: p.actorId, sourceCardNum: cutinInstanceId, effectId: cutinEff.effectId, interaction: result.pending, ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
-        ...(cutinCoinStack ? { effectStack: cutinCoinStack } : {}),
+        ...(cutinStackChanged ? { effectStack: cutinStack } : {}),
         ...(cutinBeginNextTurn ? { beginNextTurn: cutinBeginNextTurn } : {}),
         // 🆕発動中の効果欄＝盤面の `pending_spell` は相手のスペル＝発動元はこのカットイン。
         lingeringSource: { playerId: p.actorId, cardNum: cutinInstanceId, effectId: cutinEff.effectId },

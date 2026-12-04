@@ -5208,27 +5208,6 @@ export function getRiseRequirement(effectText: string): RiseRequirement | null {
 }
 
 /**
- * 🆕2026-12-04＝**効果で【ライズ】を持つシグニを場に出すときの置き先**（公式FAQ `WX15-005`＝ライズの条件は無視できない）。
- * - `null`＝ライズを持たない（通常どおり空きシグニゾーンへ）。
- * - 配列＝条件を満たすシグニがいるシグニゾーン（その上に置く）。空＝**場に出せない**。
- * 🔴旧＝効果の配置はライズを見ず、空きシグニゾーンへ普通に出していた。
- * ⚠2〜3体の上に置く型（9枚）と、トラッシュ／エナの材料を重ねる型（4枚）は効果では出せない側に倒す
- *   （複数ゾーンの選択と材料の支払いが要る＝`PLAN §5.3`）。
- */
-export function riseBaseZonesForEffect(cardNum: string, state: PlayerState, cardMap: Map<string, CardData>): number[] | null {
-  const card = cardMap.get(getCardNum(cardNum));
-  const text = card?.EffectText ?? '';
-  if (!text.includes('【ライズ】')) return null;
-  const req = getRiseRequirement(text);
-  if (!req || req.materials.length > 0 || req.base.kind !== 'field' || riseFieldTotal(req.base) !== 1) return [];
-  const filter = req.base.groups[0].filter;
-  return state.field.signi.slice(0, 3).flatMap((stack, zi) => {
-    const top = stack?.at(-1);
-    return top && matchesRiseFilter(getCardNum(top), filter, cardMap) ? [zi] : [];
-  });
-}
-
-/**
  * 🆕2026-12-04＝【ライズ】のシグニをゾーン `zi` のシグニの上に置く（手札からのライズ＝`performSummonSigni` と同じ後始末）。
  * 新たに場に出たシグニ＝ダウン・凍結は引き継がない／チャーム・アクセはトラッシュ／【ソウル】はルリグトラッシュ。
  */
@@ -5321,6 +5300,29 @@ export function queueEffectSpellUse(
       queued_effect_spell: { card_num: spellNum, owner: oppOwned ? 'opponent' : 'self', ...(opts.exile ? { exile: true } : {}) },
     },
   };
+}
+
+/**
+ * 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝**効果で使うスペルのモードも使用宣言時に選ぶ**。
+ * `queueEffectSpellUse` が積んだスペルの先頭が「以下のNつから選ぶ」なら、その場で選ばせて `queued_effect_spell.declared_modes` に残す
+ * （窓へ載せ替えると `pending_spell.declared_modes`＝解決の `CHOOSE` がそれで固定する）。
+ * ⚠選べる肢・数は解決時と同じ＝その `CHOOSE` をいまの盤面で走らせて提示を読む（手から使う `declareModeChoice` と同じやり方）。
+ */
+export function declareQueuedSpellModes(ctx: ExecCtx, exec: (a: EffectAction, c: ExecCtx) => ExecResult): ExecResult {
+  const q = ctx.ownerState.queued_effect_spell;
+  const eff = q ? liveEffectsOf(ctx, q.card_num).find(e => e.effectType === 'ACTIVATED') : undefined;
+  const a = eff?.action;
+  const ch = a?.type === 'CHOOSE' ? a : a?.type === 'SEQUENCE' && a.steps[0]?.type === 'CHOOSE' ? a.steps[0] : null;
+  if (!q || !ch) return done(ctx);
+  const probe = exec(ch, { ...ctx, logs: [], lastProcessedCards: [], sourceCardNum: q.card_num,
+    ownerState: { ...ctx.ownerState, queued_effect_spell: null, declared_modes: undefined } });
+  if (probe.done || probe.pending.type !== 'CHOOSE' || probe.pending.namePool || probe.pending.opponentResponds) return done(ctx);
+  const p = probe.pending;
+  const name = ctx.cardMap.get(getCardNum(q.card_num))?.CardName ?? q.card_num;
+  return needsInteraction(addLog(ctx, `${name}のモードを選ぶ（使用時に決める）`), {
+    ...p, continuation: undefined,
+    options: p.options.map(o => ({ ...o, action: { type: 'STUB', id: 'INTERNAL_DECLARE_SPELL_MODE', value: o.id } as EffectAction })),
+  });
 }
 
 /**

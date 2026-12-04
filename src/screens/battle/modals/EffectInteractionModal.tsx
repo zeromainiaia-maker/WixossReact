@@ -1309,7 +1309,9 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           color: isOccupied ? C.textFaint : C.text,
                           fontSize: 13, cursor: isOccupied || loading ? 'default' : 'pointer' }}>
                         ゾーン{zi + 1}{inter.riseOnto
-                          ? (isOccupied ? '' : `\n${battleCardMap.get(tgtStateSSZ.field.signi[zi]?.at(-1) ?? '')?.CardName ?? ''}の上`)
+                          // 🆕§5.3 `O-584`＝空きゾーンに材料を重ねて出すライズ（`WXDi-P06-034`）は空きゾーンが置き先
+                          ? (isOccupied ? '' : tgtStateSSZ.field.signi[zi]?.length
+                            ? `\n${battleCardMap.get(tgtStateSSZ.field.signi[zi]?.at(-1) ?? '')?.CardName ?? ''}の上` : '\n(空き)')
                           : (isOccupied ? '\n(使用中)' : '')}
                       </button>
                     );

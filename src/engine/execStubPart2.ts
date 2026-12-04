@@ -22,7 +22,7 @@ import {
   resolveHandCardPick,
   trapIconEffectOf,
   lrigZoneTops,
-  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse,
+  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
 } from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { applyCoinGain } from './coinGain';
@@ -3903,7 +3903,7 @@ export function execStubPart2(
     const oppOwnedPSFIR = ctx.otherState.trash.includes(cnPSFIR) || ctx.otherState.hand.includes(cnPSFIR);
     // 🆕§5.3 `O-582`＝実戦の経路ではスペルをカットイン窓へ回す。
     const queuedPSFIR = queueEffectSpellUse(ctx, cnPSFIR, oppOwnedPSFIR, { exile: exilePSFIR });
-    if (queuedPSFIR) return done(queuedPSFIR);
+    if (queuedPSFIR) return declareQueuedSpellModes(queuedPSFIR, exec);   // 🆕§5.3 `O-581`＝モードは使用宣言時に選ぶ
     return exec(mainEffPSFIR.action,
       addLog({ ...recordEffectSpellUse(ctxPSFIR, cnPSFIR, oppOwnedPSFIR), sourceCardNum: cnPSFIR, lastProcessedCards: [] },
         `${cardPSFIR.CardName}をコストなし・限定条件無視で使用`));
@@ -4250,7 +4250,7 @@ export function execStubPart2(
         const oppOwnedQ = ['hand', 'trash', 'lrig_trash', 'life_cloth'].some(k =>
           (ctx.otherState[k as 'hand'] ?? []).includes(cnPF));
         const queuedPF = queueEffectSpellUse(ctx, cnPF, oppOwnedQ, { exile: !!stub.exileAfterUse });
-        if (queuedPF) return done(queuedPF);
+        if (queuedPF) return declareQueuedSpellModes(queuedPF, exec);   // 🆕§5.3 `O-581`＝モードは使用宣言時に選ぶ
       }
       const newCtxPF = { ...ctx, sourceCardNum: cnPF };
       // カードをトラッシュ/使用済みへ移動してから効果実行

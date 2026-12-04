@@ -39,6 +39,8 @@ export const performSpell = async (
     virusRemovalByZone?: number[];
     discardIndices?: Set<number>;
     useCostPayKeys?: Set<string>;
+    /** 🆕2026-12-05 §5.3 `O-581`＝使用宣言時に選んだモード（`declareModeChoice` の選択肢 id）。 */
+    declaredModes?: string[];
   },
   p: {
     actor: PlayerState; opponent: PlayerState;
@@ -210,6 +212,7 @@ export const performSpell = async (
       paid_energy_colors: paidEnergyColors,
       ...(removedVirusCount > 0 ? { pre_use_virus_removed: removedVirusCount } : {}),
       ...(fromLrigDeck ? { from_lrig_deck: true } : {}),
+      ...(sel.declaredModes ? { declared_modes: [...sel.declaredModes] } : {}),
     };
     // 使用時の支払いで積んだトリガーを1本のスタックにまとめる＝
     //   ①ベットのコイン支払い（`ON_COIN_PAID`・タスク12(lxxxvi)）

@@ -807,7 +807,9 @@ export interface PlayerState {
    * 🆕§5.3 `O-582`（2026-12-04）＝**効果で使った、カットイン窓に載せる前のスペル**（使用した側の state）。
    *   engine（`queueEffectSpellUse`）が積み、`reduceBattle` が窓が空いたときに `pending_spell{effect_use}` へ載せ替えて消す。
    */
-  queued_effect_spell?: { card_num: string; owner: 'self' | 'opponent'; exile?: boolean } | null;
+  queued_effect_spell?: { card_num: string; owner: 'self' | 'opponent'; exile?: boolean;
+    /** 🆕2026-12-05 §5.3 `O-581`＝使用宣言時に選んだモード（`declareQueuedSpellModes`）。窓へ載せ替えるとき `pending_spell.declared_modes` へ。 */
+    declared_modes?: string[] } | null;
   prevent_damage_windows?: { scope: 'ALL' | 'LRIG' | 'OPP_EFFECT'; expires: 'END_OF_ATTACK' | 'MY_TURN_END' | 'NEXT_TURN_START' | 'NEXT_TURN_END' | 'MY_NEXT_MAIN_PHASE'; sourcePowerGte?: number; sourcePowerLte?: number; sourceLevelLte?: number }[];
   /**
    * 「次のあなたのメインフェイズまで、このルリグの基本リミットは N になる」（`WXK01-002-E2`・§6.4 O-3）。
@@ -1933,6 +1935,12 @@ export interface PlayerState {
    *   `undefined` へ戻すので、宣言が無い経路（CPU）は従来どおりの `upTo` 選択になる。
    */
   declared_choose_count?: number;
+  /**
+   * 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝**使用宣言時に選んだモード**（「以下のNつから選ぶ」の選択肢 id）。
+   * スペルの解決（`cutinPass`）が `pending_spell.declared_modes` からここへ載せ、効果の最初の `CHOOSE` がこれで固定して**使い切る**。
+   * ⚠解決のあいだだけ置く＝盤面に残さない（残すと別の効果の `CHOOSE` が古い宣言を読む）。
+   */
+  declared_modes?: string[];
   // このターンにアーツを使用したか（「このターンにあなたがアーツを使用していた場合」WX25-P1-106）。ターン境界でリセット
   turn_arts_used?: boolean;
   turn_arts_used_names?: string[];
@@ -2193,6 +2201,11 @@ export interface PendingSpell {
   paid_energy_colors?: string[][];
   /** WX15-067: このスペルの使用前に実際に取り除いた相手ウィルス数。 */
   pre_use_virus_removed?: number;
+  /**
+   * 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`・公式FAQ `WX06-011`）＝**使用宣言時に選んだモード**（選択肢 id）。
+   * 解決時に選び直せない＝カットインで相手の応答を見てからモードを変えられない／選んだモードが不発でも別のモードへ逃げられない。
+   */
+  declared_modes?: string[];
   /** A non-countering SPELL_CUTIN Resona was summoned; finish its triggers before continuing the spell. */
   cutin_response_complete?: boolean;
   /**

@@ -11,7 +11,7 @@ import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurn
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { type BattleAction } from './battleController';
 import { collectArtsUseForResolution, collectOppArtsUseForResolution } from './artsUseTriggers';
-import { makeBoardDiffCollector } from './boardDiffTriggers';
+import { type BoardDiffCollector, makeBoardDiffCollector } from './boardDiffTriggers';
 import { makeFillDeployCaps, makeTrigCtx } from './execCtxDeps';
 import { effectProtectionMaterials } from './effectProtectionCtx';
 
@@ -257,147 +257,12 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
   } else {
     pendingAcc = null;
 
-    // === 盤面差分トリガーの統合収集（続き61・Opus）===
-    // 従来ここに全 collector が並んでいたが、resume 経路（handleEffectInteraction）と共通化するため
-    // collectBoardDiffTriggers に集約した。action 型固有のもの（COLLAB/REVEAL_UNTIL_TO_FIELD/arts）は下に inline 据置。
-    {
-      const bd = deps.collectBoardDiffTriggers(hostAcc, guestAcc, {
-        causeOwnerId: entry.playerId,
-        causeSourceCardNum: entry.cardNum,
-        fieldTrashCostCards: result.fieldTrashCostCards,
-        ...fieldPlacementOnPlayOpts(entry.effect),
-      });
-      hostAcc = bd.hostState;
-      guestAcc = bd.guestState;
-      if (bd.entries.length > 0) {
-        const baseStackBD = stackAcc ?? null;
-        stackAcc = baseStackBD
-          ? pushToStack(baseStackBD, bd.entries)
-          : initStack(stack.turnPlayerId, bd.entries);
-      }
-    }
-
-    // 《トラップアイコン》発動は signi_traps の減少だけでは「破棄」と区別できないため、
-    // executor が発動枝で立てた明示イベントを、現在の効果解決完了後に収集する。
-    if (result.trapActivated) {
-      const ta = collectTrapActivate(deps, bs, entry.playerId, hostState, guestState);
-      if (ta.entries.length > 0) {
-        const baseStackTA = stackAcc ?? null;
-        stackAcc = baseStackTA
-          ? pushToStack(baseStackTA, ta.entries)
-          : initStack(stack.turnPlayerId, ta.entries);
-      }
-      if (ta.usedHostIds.length > 0) {
-        hostAcc = { ...hostAcc, actions_done: [...(hostAcc.actions_done ?? []), ...ta.usedHostIds] };
-      }
-      if (ta.usedGuestIds.length > 0) {
-        guestAcc = { ...guestAcc, actions_done: [...(guestAcc.actions_done ?? []), ...ta.usedGuestIds] };
-      }
-    }
-
-    if ((result.trapSetOwners?.length ?? 0) > 0) {
-      const ts = pureCollectTrapSetTriggers(deps.trigCtx(), entry.playerId, result.trapSetOwners!, hostState, guestState);
-      if (ts.entries.length > 0) {
-        const baseStackTS = stackAcc ?? null;
-        stackAcc = baseStackTS
-          ? pushToStack(baseStackTS, ts.entries)
-          : initStack(stack.turnPlayerId, ts.entries);
-      }
-      if (ts.usedHostIds.length > 0) {
-        hostAcc = { ...hostAcc, actions_done: [...(hostAcc.actions_done ?? []), ...ts.usedHostIds] };
-      }
-      if (ts.usedGuestIds.length > 0) {
-        guestAcc = { ...guestAcc, actions_done: [...(guestAcc.actions_done ?? []), ...ts.usedGuestIds] };
-      }
-    }
-
-    // ON_TARGETED（続き137・タスク12(xx)）: targetsTriggerSource/targetsLastProcessed の自動対象化は
-    // 選択UIを経ないため handleEffectInteraction の ON_TARGETED 収集を通らない。executeEffect が
-    // result.autoTargetedCards として surface した「対戦相手の場のシグニ」を対象に取った瞬間として収集する。
-    if ((result.autoTargetedCards?.length ?? 0) > 0) {
-      const oppOfSourceId = entry.playerId === bs.host_id ? bs.guest_id : bs.host_id;
-      const oppOfSourceAfter = oppOfSourceId === bs.host_id ? hostState : guestState;
-      const autoTargetedOpp = result.autoTargetedCards!.filter(n =>
-        oppOfSourceAfter.field.signi.some(s => s?.at(-1) === n));
-      if (autoTargetedOpp.length > 0) {
-        const tt = pureCollectTargetedTriggers(
-          deps.trigCtx(),
-          autoTargetedOpp, oppOfSourceId, hostState, guestState,
-          { cardNum: entry.cardNum, effect: entry.effect },
-          bs.host_state, bs.guest_state,
-        );
-        if (tt.entries.length > 0) {
-          const baseStackT = stackAcc ?? null;
-          stackAcc = baseStackT
-            ? pushToStack(baseStackT, tt.entries)
-            : initStack(stack.turnPlayerId, tt.entries);
-        }
-        if (tt.usedHostIds.length > 0) {
-          hostAcc = { ...hostAcc, actions_done: [...(hostAcc.actions_done ?? []), ...tt.usedHostIds] };
-        }
-        if (tt.usedGuestIds.length > 0) {
-          guestAcc = { ...guestAcc, actions_done: [...(guestAcc.actions_done ?? []), ...tt.usedGuestIds] };
-        }
-      }
-    }
-
-    // 🏁§5.3 `O-292`（2026-09-12）＝ここにあった「COLLAB で配置したアシストルリグ自身の【出】を集める」分岐は撤去した。
-    //   「コラボライバーを呼ぶ」は**ライバートークンを得るだけ**で、カードは場に出ない（公式 FAQ）。
-
-    // 開花（ON_BLOOM）トリガーは上の detectBloomedSigni / collectBloomTriggers で収集済み。
-    // ルール上「開花」は「場に出た」扱いではないため、ここで ON_PLAY（出現時）は発火させない。
-
-    // REVEAL_UNTIL_TO_FIELD の自身【出】も上の opt-in 中央 diff に統合済み。
-
-    // ON_OPP_ARTS_USE: 相手がアーツを使用した場合、自分側の ON_OPP_ARTS_USE トリガーを収集
-    // ⚠遅延トリガー（INSTALL_DELAYED_TRIGGER の発火）は除く＝アーツを「使用した」のは設置した時点であって
-    //   発火時点ではない。タスク12(lxi) 第6波で entry.cardNum に設置元カード番号を復元した副作用で、
-    //   アーツ由来の遅延トリガー6枚（WX11-024／WX24-P1-007／WX25-P3-003／WX26-CP1-003／-005／-009）が
-    //   発火のたびに「アーツ使用」を再発火させる二重発火になるため、effectId で弁別して抑止する。
-    // §5.3 `O-131`＝収集は `collectOppArtsUseForResolution` の1本（resume 経路と同じ関数を見る）。
-    const artsTriggers = deps.collectOppArtsUseForResolution({
-      artsOwnerId: entry.playerId, artsCardNum: entry.cardNum, effectId: entry.effectId,
-      beforeHost: bs.host_state, beforeGuest: bs.guest_state,
-      afterHost: hostState, afterGuest: guestState,
-      autoTargetedCards: result.autoTargetedCards,
-    });
-    if (artsTriggers) {
-      const iAmHost = artsTriggers.iAmHost;
-      if (artsTriggers.entries.length > 0) {
-        const baseStack2 = stackAcc ?? null;
-        stackAcc = baseStack2
-          ? pushToStack(baseStack2, artsTriggers.entries)
-          : initStack(iAmHost ? bs.host_id : bs.guest_id, artsTriggers.entries);
-      }
-      // 🆕usageLimit（《ターン1回/2回》）を反応側の actions_done へ永続化（ON_ARTS_USE 側と同型）。
-      if (artsTriggers.usedIds.length > 0) {
-        const baseStOA = iAmHost ? hostAcc : guestAcc;
-        const withUsedOA = { ...baseStOA, actions_done: [...(baseStOA.actions_done ?? []), ...artsTriggers.usedIds] };
-        if (iAmHost) hostAcc = withUsedOA; else guestAcc = withUsedOA;
-      }
-    }
-
-    // ON_ARTS_USE: 自分がアーツを使用した場合、使用者自身の ON_ARTS_USE トリガーを収集（ON_SPELL_USE のアーツ版）。
-    // 使用者の側を集める（どの client が解決しても＝`artsUseTriggers.ts` 冒頭）。
-    // §5.3 `O-131`＝収集は `collectArtsUseForResolution` の1本（resume 経路と同じ関数を見る）。
-    const au = deps.collectArtsUseForResolution({
-      artsOwnerId: entry.playerId, artsCardNum: entry.cardNum, effectId: entry.effectId,
-      afterHost: hostState, afterGuest: guestState,
-    });
-    if (au) {
-      if (au.entries.length > 0) {
-        const baseStackAU = stackAcc ?? null;
-        stackAcc = baseStackAU
-          ? pushToStack(baseStackAU, au.entries)
-          : initStack(entry.playerId, au.entries);
-        // usageLimit（《ターン1回/2回》）を caster の actions_done に永続化
-        if (au.usedIds.length > 0) {
-          const baseStAU = au.casterIsHost ? hostAcc : guestAcc;
-          const withUsed = { ...baseStAU, actions_done: [...(baseStAU.actions_done ?? []), ...au.usedIds] };
-          if (au.casterIsHost) hostAcc = withUsed; else guestAcc = withUsed;
-        }
-      }
-    }
+    // 🆕2026-12-05 §5.3 `O-579`＝解決し終わった後の誘発の収集は `collectResolvedEffectTriggers` の1本
+    //   （スペルカットインでその場で解決したアーツ・【起】＝`performCutinUse` も同じ関数を呼ぶ）。
+    ({ hostAcc, guestAcc, stackAcc } = collectResolvedEffectTriggers(bs, deps, {
+      entry: { playerId: entry.playerId, cardNum: entry.cardNum, effectId: entry.effectId, effect: entry.effect },
+      result, hostState, guestState, hostAcc, guestAcc, stackAcc, stack: { turnPlayerId: stack.turnPlayerId },
+    }));
 
     // FORCE_END_TURN: スタック・エフェクト解決後にターンを即座に終了する
     // 🆕2026-10-23＝**2回目のリフレッシュで手札が上限を超えていれば、ここでは終えない**（手札調整を先に行う）。
@@ -436,4 +301,172 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
     },
     logs,
   };
+}
+
+/** `collectResolvedEffectTriggers` が要る収集器（`resolveStackStep` が組み立てる `deps` と同じ形）。 */
+export interface ResolvedTriggerDeps {
+  trigCtx: () => TrigCtx;
+  collectBoardDiffTriggers: BoardDiffCollector;
+  collectArtsUseForResolution: (p: Parameters<typeof collectArtsUseForResolution>[1]) => ReturnType<typeof collectArtsUseForResolution>;
+  collectOppArtsUseForResolution: (p: Parameters<typeof collectOppArtsUseForResolution>[1]) => ReturnType<typeof collectOppArtsUseForResolution>;
+}
+
+/**
+ * 🆕2026-12-05 §5.3 `O-579`＝**効果を1つ解決し終わった（`result.done`）後の誘発の収集**を `resolveStackStep` から**逐語で切り出した**。
+ *   盤面差分（バニッシュされたとき等）・トラップ・対象に取られたとき・アーツを使用したとき（自分／相手）。
+ * 🔴**なぜ要るか**＝スペルカットインで使ったアーツ（`performCutinUse`）はスタックを通らずその場で解決するので、
+ *   選択なしで解決し終わると【自】を1つも集めていなかった（選択で止まったときだけ `effectInteraction` の再開側が集める）。
+ * ⚠`bs` は差分の before（解決前の盤面）＝カットインでは**支払い後**の盤面を渡す（支払いは効果ではない）。
+ */
+export function collectResolvedEffectTriggers(bs: BattleStateRow, deps: ResolvedTriggerDeps, p: {
+  entry: { playerId: string; cardNum: string; effectId: string; effect: CardEffect };
+  result: Extract<ReturnType<typeof executeEffect>, { done: true }>;
+  hostState: PlayerState; guestState: PlayerState;
+  hostAcc: PlayerState; guestAcc: PlayerState; stackAcc: EffectStack | null;
+  stack: { turnPlayerId: string };
+}): { hostAcc: PlayerState; guestAcc: PlayerState; stackAcc: EffectStack | null } {
+  const { entry, result, hostState, guestState, stack } = p;
+  let { hostAcc, guestAcc, stackAcc } = p;
+  // === 盤面差分トリガーの統合収集（続き61・Opus）===
+  // 従来ここに全 collector が並んでいたが、resume 経路（handleEffectInteraction）と共通化するため
+  // collectBoardDiffTriggers に集約した。action 型固有のもの（COLLAB/REVEAL_UNTIL_TO_FIELD/arts）は下に inline 据置。
+  {
+    const bd = deps.collectBoardDiffTriggers(hostAcc, guestAcc, {
+      causeOwnerId: entry.playerId,
+      causeSourceCardNum: entry.cardNum,
+      fieldTrashCostCards: result.fieldTrashCostCards,
+      ...fieldPlacementOnPlayOpts(entry.effect),
+    });
+    hostAcc = bd.hostState;
+    guestAcc = bd.guestState;
+    if (bd.entries.length > 0) {
+      const baseStackBD = stackAcc ?? null;
+      stackAcc = baseStackBD
+        ? pushToStack(baseStackBD, bd.entries)
+        : initStack(stack.turnPlayerId, bd.entries);
+    }
+  }
+
+  // 《トラップアイコン》発動は signi_traps の減少だけでは「破棄」と区別できないため、
+  // executor が発動枝で立てた明示イベントを、現在の効果解決完了後に収集する。
+  if (result.trapActivated) {
+    const ta = collectTrapActivate(deps, bs, entry.playerId, hostState, guestState);
+    if (ta.entries.length > 0) {
+      const baseStackTA = stackAcc ?? null;
+      stackAcc = baseStackTA
+        ? pushToStack(baseStackTA, ta.entries)
+        : initStack(stack.turnPlayerId, ta.entries);
+    }
+    if (ta.usedHostIds.length > 0) {
+      hostAcc = { ...hostAcc, actions_done: [...(hostAcc.actions_done ?? []), ...ta.usedHostIds] };
+    }
+    if (ta.usedGuestIds.length > 0) {
+      guestAcc = { ...guestAcc, actions_done: [...(guestAcc.actions_done ?? []), ...ta.usedGuestIds] };
+    }
+  }
+
+  if ((result.trapSetOwners?.length ?? 0) > 0) {
+    const ts = pureCollectTrapSetTriggers(deps.trigCtx(), entry.playerId, result.trapSetOwners!, hostState, guestState);
+    if (ts.entries.length > 0) {
+      const baseStackTS = stackAcc ?? null;
+      stackAcc = baseStackTS
+        ? pushToStack(baseStackTS, ts.entries)
+        : initStack(stack.turnPlayerId, ts.entries);
+    }
+    if (ts.usedHostIds.length > 0) {
+      hostAcc = { ...hostAcc, actions_done: [...(hostAcc.actions_done ?? []), ...ts.usedHostIds] };
+    }
+    if (ts.usedGuestIds.length > 0) {
+      guestAcc = { ...guestAcc, actions_done: [...(guestAcc.actions_done ?? []), ...ts.usedGuestIds] };
+    }
+  }
+
+  // ON_TARGETED（続き137・タスク12(xx)）: targetsTriggerSource/targetsLastProcessed の自動対象化は
+  // 選択UIを経ないため handleEffectInteraction の ON_TARGETED 収集を通らない。executeEffect が
+  // result.autoTargetedCards として surface した「対戦相手の場のシグニ」を対象に取った瞬間として収集する。
+  if ((result.autoTargetedCards?.length ?? 0) > 0) {
+    const oppOfSourceId = entry.playerId === bs.host_id ? bs.guest_id : bs.host_id;
+    const oppOfSourceAfter = oppOfSourceId === bs.host_id ? hostState : guestState;
+    const autoTargetedOpp = result.autoTargetedCards!.filter(n =>
+      oppOfSourceAfter.field.signi.some(s => s?.at(-1) === n));
+    if (autoTargetedOpp.length > 0) {
+      const tt = pureCollectTargetedTriggers(
+        deps.trigCtx(),
+        autoTargetedOpp, oppOfSourceId, hostState, guestState,
+        { cardNum: entry.cardNum, effect: entry.effect },
+        bs.host_state, bs.guest_state,
+      );
+      if (tt.entries.length > 0) {
+        const baseStackT = stackAcc ?? null;
+        stackAcc = baseStackT
+          ? pushToStack(baseStackT, tt.entries)
+          : initStack(stack.turnPlayerId, tt.entries);
+      }
+      if (tt.usedHostIds.length > 0) {
+        hostAcc = { ...hostAcc, actions_done: [...(hostAcc.actions_done ?? []), ...tt.usedHostIds] };
+      }
+      if (tt.usedGuestIds.length > 0) {
+        guestAcc = { ...guestAcc, actions_done: [...(guestAcc.actions_done ?? []), ...tt.usedGuestIds] };
+      }
+    }
+  }
+
+  // 🏁§5.3 `O-292`（2026-09-12）＝ここにあった「COLLAB で配置したアシストルリグ自身の【出】を集める」分岐は撤去した。
+  //   「コラボライバーを呼ぶ」は**ライバートークンを得るだけ**で、カードは場に出ない（公式 FAQ）。
+
+  // 開花（ON_BLOOM）トリガーは上の detectBloomedSigni / collectBloomTriggers で収集済み。
+  // ルール上「開花」は「場に出た」扱いではないため、ここで ON_PLAY（出現時）は発火させない。
+
+  // REVEAL_UNTIL_TO_FIELD の自身【出】も上の opt-in 中央 diff に統合済み。
+
+  // ON_OPP_ARTS_USE: 相手がアーツを使用した場合、自分側の ON_OPP_ARTS_USE トリガーを収集
+  // ⚠遅延トリガー（INSTALL_DELAYED_TRIGGER の発火）は除く＝アーツを「使用した」のは設置した時点であって
+  //   発火時点ではない。タスク12(lxi) 第6波で entry.cardNum に設置元カード番号を復元した副作用で、
+  //   アーツ由来の遅延トリガー6枚（WX11-024／WX24-P1-007／WX25-P3-003／WX26-CP1-003／-005／-009）が
+  //   発火のたびに「アーツ使用」を再発火させる二重発火になるため、effectId で弁別して抑止する。
+  // §5.3 `O-131`＝収集は `collectOppArtsUseForResolution` の1本（resume 経路と同じ関数を見る）。
+  const artsTriggers = deps.collectOppArtsUseForResolution({
+    artsOwnerId: entry.playerId, artsCardNum: entry.cardNum, effectId: entry.effectId,
+    beforeHost: bs.host_state, beforeGuest: bs.guest_state,
+    afterHost: hostState, afterGuest: guestState,
+    autoTargetedCards: result.autoTargetedCards,
+  });
+  if (artsTriggers) {
+    const iAmHost = artsTriggers.iAmHost;
+    if (artsTriggers.entries.length > 0) {
+      const baseStack2 = stackAcc ?? null;
+      stackAcc = baseStack2
+        ? pushToStack(baseStack2, artsTriggers.entries)
+        : initStack(iAmHost ? bs.host_id : bs.guest_id, artsTriggers.entries);
+    }
+    // 🆕usageLimit（《ターン1回/2回》）を反応側の actions_done へ永続化（ON_ARTS_USE 側と同型）。
+    if (artsTriggers.usedIds.length > 0) {
+      const baseStOA = iAmHost ? hostAcc : guestAcc;
+      const withUsedOA = { ...baseStOA, actions_done: [...(baseStOA.actions_done ?? []), ...artsTriggers.usedIds] };
+      if (iAmHost) hostAcc = withUsedOA; else guestAcc = withUsedOA;
+    }
+  }
+
+  // ON_ARTS_USE: 自分がアーツを使用した場合、使用者自身の ON_ARTS_USE トリガーを収集（ON_SPELL_USE のアーツ版）。
+  // 使用者の側を集める（どの client が解決しても＝`artsUseTriggers.ts` 冒頭）。
+  // §5.3 `O-131`＝収集は `collectArtsUseForResolution` の1本（resume 経路と同じ関数を見る）。
+  const au = deps.collectArtsUseForResolution({
+    artsOwnerId: entry.playerId, artsCardNum: entry.cardNum, effectId: entry.effectId,
+    afterHost: hostState, afterGuest: guestState,
+  });
+  if (au) {
+    if (au.entries.length > 0) {
+      const baseStackAU = stackAcc ?? null;
+      stackAcc = baseStackAU
+        ? pushToStack(baseStackAU, au.entries)
+        : initStack(entry.playerId, au.entries);
+      // usageLimit（《ターン1回/2回》）を caster の actions_done に永続化
+      if (au.usedIds.length > 0) {
+        const baseStAU = au.casterIsHost ? hostAcc : guestAcc;
+        const withUsed = { ...baseStAU, actions_done: [...(baseStAU.actions_done ?? []), ...au.usedIds] };
+        if (au.casterIsHost) hostAcc = withUsed; else guestAcc = withUsed;
+      }
+    }
+  }
+  return { hostAcc, guestAcc, stackAcc };
 }

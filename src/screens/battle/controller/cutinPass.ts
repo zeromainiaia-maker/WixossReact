@@ -98,7 +98,9 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     }
 
     // 保護スペル（next_spell_uncounterable）はこの解決で消費＝フラグをクリア
-    const resolved: PlayerState = { ...casterState, next_spell_uncounterable: undefined };
+    // 🆕2026-12-05 §5.3 `O-581`＝使用宣言時に選んだモードを解決へ渡す（最初の `CHOOSE` が使い切る）。
+    const resolved: PlayerState = { ...casterState, next_spell_uncounterable: undefined,
+      declared_modes: bs.pending_spell.declared_modes ? [...bs.pending_spell.declared_modes] : undefined };
 
     // スペル効果を発火（casterがowner）
     const effects = effectsMap.get(card_num) ?? [];
@@ -127,6 +129,8 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
     ctx.isOwnerTurn = spellIsOwnerTurn;
     let result = executeEffect(spellEff, ctx);
+    // 宣言は解決のあいだだけ（使われなかった宣言を盤面に残さない）。⚠対話で止まった場合は最初の `CHOOSE` で使い切っている。
+    result = { ...result, ownerState: { ...result.ownerState, declared_modes: undefined } };
     result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
     if (result.logs.length > 0) appendBattleLogs(result.logs);
     // ON_SPELL_USE: スペル使用時トリガー（自分ターンのみ）。

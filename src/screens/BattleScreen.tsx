@@ -2863,11 +2863,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
 
 
   /** 人間UI（`SpellCastModal`）から呼ぶ薄いラッパー。本体は `performSpell`。 */
-  const castSpell = async (card: CardData, costIndices: Set<number>, handIdx: number, fromLrigDeck?: boolean, betCoins: number = 0, virusRemovalByZone?: number[], discardIndices: Set<number> = new Set(), useCostPayKeys: Set<string> = new Set()) => {
+  const castSpell = async (card: CardData, costIndices: Set<number>, handIdx: number, fromLrigDeck?: boolean, betCoins: number = 0, virusRemovalByZone?: number[], discardIndices: Set<number> = new Set(), useCostPayKeys: Set<string> = new Set(), declaredModes?: string[]) => {
     if (loading) return;
     closeSpellCast();
     setBetAmount(0);
-    await performSpell(card, { costIndices, handIdx, fromLrigDeck, betCoins, virusRemovalByZone, discardIndices, useCostPayKeys }, {
+    await performSpell(card, { costIndices, handIdx, fromLrigDeck, betCoins, virusRemovalByZone, discardIndices, useCostPayKeys, declaredModes }, {
       actor: my, opponent: op,
       actorId: user.id, actorKey: isHost ? 'host_state' : 'guest_state',
       isActorTurn: isMyTurn,

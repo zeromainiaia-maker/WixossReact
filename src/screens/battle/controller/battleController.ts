@@ -336,6 +336,7 @@ function settleQueuedEffectSpell(bs: BattleStateRow, patch: Partial<BattleStateR
       pending_spell: {
         caster_id: casterId, card_num: q.card_num,
         effect_use: { owner: q.owner === 'opponent' ? 'other' : 'caster', ...(q.exile ? { exile: true } : {}) },
+        ...(q.declared_modes ? { declared_modes: [...q.declared_modes] } : {}),
         ...(stackNow ? { parked_stack: stackNow } : {}),
       },
     };

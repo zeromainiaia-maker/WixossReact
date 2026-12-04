@@ -16,7 +16,7 @@ import {
   resolveHandCardPick, handCardPickLabel,
   fieldCandidatesByOwner, energyCandidatesForOwner, movableTrashCandidates, oppZoneMoveBlocked,
   signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard, removeAllFieldSigni, lrigZoneTops,
-  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse,
+  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
 } from './execUtils';
 import { collectMultiAcceLimits } from './effectEngine';
 import { negateCoinAbility } from './coinAbilityNegation';
@@ -2518,7 +2518,7 @@ export function execStubPart3(
     if (!mainEffTSFUL) return done(addLog(ctx, `${cardTSFUL.CardName}効果なし`));
     // 🆕§5.3 `O-582`＝実戦の経路ではスペルをカットイン窓へ回す。
     const queuedTSFUL = queueEffectSpellUse(ctx, cnTSFUL, ctx.otherState.trash.includes(cnTSFUL));
-    if (queuedTSFUL) return done(queuedTSFUL);
+    if (queuedTSFUL) return declareQueuedSpellModes(queuedTSFUL, exec);   // 🆕§5.3 `O-581`＝モードは使用宣言時に選ぶ
     return exec(mainEffTSFUL.action,
       // 🆕2026-12-04＝効果で使ったスペルの記録（自分のトラッシュから＝持ち主は自分）。
       addLog({ ...recordEffectSpellUse(ctx, cnTSFUL, ctx.otherState.trash.includes(cnTSFUL)), sourceCardNum: cnTSFUL, lastProcessedCards: [] },

@@ -1,0 +1,62 @@
+import type { CardData, PendingInteractionDef, PlayerState, TurnPhase } from '../../types';
+import type { CardEffect, ChooseAction } from '../../types/effects';
+import { executeAction, getCardNum, type ExecCtx } from '../../engine/effectExecutor';
+
+/**
+ * 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`・公式FAQ `WX06-011`）＝**「以下のNつから選ぶ」のモードは使用宣言時に選ぶ**。
+ *
+ * 🔴旧＝スペルのモードを**解決時**に選ばせていた＝相手のカットイン（アーツで場が変わる）を見てからモードを変えられた／
+ *   選んだモードが解決時に不発でも別のモードへ逃げられた。
+ * ■ 使用時に選んだ id は `pending_spell.declared_modes` に載り、解決（`cutinPass`）で使用者の `declared_modes` へ移して
+ *   効果の最初の `CHOOSE`（`execChoose`）がそれで固定する。
+ * ⚠**選べる肢・数は解決時の `CHOOSE` と同じ関数で出す**（engine の `execChoose` をその場で走らせて提示を読む）＝
+ *   別に書くと「宣言では選べたのに解決で id が無い」が割れる。
+ * ⚠アーツは使った直後にその場で解決する（相手が応答する窓が無い）ので、宣言と解決のあいだに盤面が変わらない＝
+ *   従来どおり解決時に選ぶ形のままで結果は同じ（RULES `R-67` に記載）。
+ */
+
+/** 効果の先頭のモード選択（`CHOOSE`／`SEQUENCE` の1段目の `CHOOSE`）。無ければ null。 */
+export function modeChooseOf(effect: CardEffect | undefined): ChooseAction | null {
+  const a = effect?.action;
+  if (!a) return null;
+  if (a.type === 'CHOOSE') return a;
+  if (a.type === 'SEQUENCE' && a.steps[0]?.type === 'CHOOSE') return a.steps[0];
+  return null;
+}
+
+/** スペルの解決で走る効果（`cutinPass` と同じ選び方＝最初の【起】）。 */
+export function spellResolveEffect(cardNum: string, effectsMap: Map<string, CardEffect[]>): CardEffect | undefined {
+  return (effectsMap.get(cardNum) ?? effectsMap.get(getCardNum(cardNum)) ?? []).find(e => e.effectType === 'ACTIVATED');
+}
+
+/**
+ * 使用宣言で選ばせるモードの提示（解決時の `CHOOSE` と同じ形）。モード選択が無い・選ぶ余地が無いなら null。
+ */
+export function declareModeChoice(p: {
+  cardNum: string;
+  my: PlayerState; op: PlayerState;
+  cardMap: Map<string, CardData>;
+  effectsMap: Map<string, CardEffect[]>;
+  turnPhase: TurnPhase | null | undefined;
+  isMyTurn: boolean;
+  effectivePowers: Map<string, number>;
+}): (PendingInteractionDef & { type: 'CHOOSE' }) | null {
+  const ch = modeChooseOf(spellResolveEffect(p.cardNum, p.effectsMap));
+  if (!ch) return null;
+  const ctx: ExecCtx = {
+    ownerState: { ...p.my, declared_modes: undefined }, otherState: p.op, cardMap: p.cardMap, logs: [],
+    currentPhase: p.turnPhase ?? undefined, effectivePowers: p.effectivePowers, sourceCardNum: p.cardNum,
+    effectsMap: p.effectsMap, isOwnerTurn: p.isMyTurn,
+  };
+  const r = executeAction(ch, ctx);
+  if (r.done || r.pending.type !== 'CHOOSE' || r.pending.namePool || r.pending.opponentResponds) return null;
+  return r.pending as PendingInteractionDef & { type: 'CHOOSE' };
+}
+
+/** 宣言が提示どおりか（選べる肢だけ・数ちょうど／「まで」なら上限以下）。 */
+export function declaredModesValid(choice: PendingInteractionDef & { type: 'CHOOSE' }, ids: readonly string[]): boolean {
+  if (new Set(ids).size !== ids.length && !choice.allowRepeat) return false;
+  if (!ids.every(id => choice.options.some(o => o.id === id && o.available))) return false;
+  const upTo = !!(choice as { upTo?: boolean }).upTo;
+  return upTo ? ids.length <= choice.count : ids.length === Math.min(choice.count, choice.options.filter(o => o.available).length);
+}

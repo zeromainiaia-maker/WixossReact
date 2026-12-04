@@ -1,7 +1,9 @@
 import { canSigniAttack } from '../signiAttackGate';
 import { CHEER_ZONE, cheerCardOf } from '../../../engine/cheerZone';
 import { pickCheerAttackTarget } from '../cheerAttack';
-import type {PlayerState, CardData, StackEntry, EffectStack, TurnPhase, BattleStateRow} from '../../../types';
+import type {PlayerState, CardData, StackEntry, EffectStack, TurnPhase, BattleStateRow, PendingEffect} from '../../../types';
+import {declareModeChoice, declaredModesValid, spellResolveEffect} from '../declaredModes';
+import {decideCpuInteractionResponse} from '../cpuInteractionRespond';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import type {CardEffect, TriggerOriginZone} from '../../../types/effects';
 import {calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectEnergyTrashSubstituteInfo, collectHandLimits, collectHandGuardIconClasses} from '../../../engine/effectEngine';
@@ -674,8 +676,32 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       cpu_used_card_nums_this_turn: [...(actorState.cpu_used_card_nums_this_turn ?? []), choice.card.CardNum],
     };
     await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: spellActor }));
+    // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝モードは**使用宣言時**に選ぶ（人間の `SpellCastModal` と同じ提示＝`declareModeChoice`）。
+    //   選び方は解決時の「AかB」と同じ CPU の応答（`decideCpuInteractionResponse`＝各肢を解決した盤面で比べる）。
+    const spellNumCpu = spellActor.hand[choice.handIndex] ?? choice.card.CardNum;
+    const modeChoiceCpu = declareModeChoice({
+      cardNum: spellNumCpu, my: spellActor, op: huSt, cardMap: battleCardMap, effectsMap,
+      turnPhase: bs.turn_phase, isMyTurn: true,
+      effectivePowers: calcFieldPowers(spellActor, huSt, true, effectsMap, battleCardMap, bs.turn_phase),
+    });
+    let declaredModesCpu: string[] | undefined;
+    if (modeChoiceCpu) {
+      const resM = decideCpuInteractionResponse({
+        sourcePlayerId: CPU_PLAYER_ID, sourceCardNum: spellNumCpu,
+        effectId: spellResolveEffect(spellNumCpu, effectsMap)?.effectId ?? '', interaction: modeChoiceCpu,
+      } as PendingEffect, {
+        cpuPlayerId: CPU_PLAYER_ID, hostId: bs.host_id, hostState: huSt, guestState: spellActor,
+        cards: c.cards, cardMap: battleCardMap, effectsMap, cpuPlan, policy: d.policy,
+        activePlayerId: CPU_PLAYER_ID, turnPhase: bs.turn_phase ?? undefined,
+      });
+      if (resM?.kind === 'effect' && declaredModesValid(modeChoiceCpu, resM.selected)) {
+        declaredModesCpu = resM.selected;
+        if (resM.logs.length > 0) appendBattleLogs(resM.logs);
+      }
+    }
     await performSpell(choice.card, {
       costIndices: choice.costIndices, handIdx: choice.handIndex, betCoins: choice.betCoins,
+      ...(declaredModesCpu ? { declaredModes: declaredModesCpu } : {}),
     }, {
       actor: spellActor, opponent: huSt,
       actorId: CPU_PLAYER_ID, actorKey: 'guest_state',

@@ -1,5 +1,18 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-05 §5.3 `O-577`・`O-579`・`O-581`・`O-584`（スペルカットインの誘発・モードの使用時宣言・効果で出す複合ライズ）
+
+実機の要否＝`src/screens/`（`performCutinUse`・`stackResolve`・`cutinPass`・`SpellCastModal`・`cpuTurn`・`EffectInteractionModal`）と新しい機構＝実機まで必要だが**未実施**＝§5.1 `V-320`〜`V-322` に登録した。代わりに `selfplay:inv`（全アーツ・スペルを使わせる設定・25戦）で所見 0 を確認。
+
+| 項目 | 真因 | 影響 | 検証 |
+|---|---|---|---|
+| `O-577` | v0.803 で直っていた（打ち消しの肢を選んだときだけ打ち消す）＝PLAN の行だけ残っていた | 6カード | golden「WD23-012-A-E1 live」（既存） |
+| `O-579` | 🔴スペルカットインで使ったアーツは `performCutinUse` がその場で解決し、`stackResolve` が解決ごとに行う【自】の収集（盤面差分・アーツ使用・能力の起動）を呼んでいなかった＝選択で止まったときだけ集まる → 収集を `collectResolvedEffectTriggers` に切り出し、カットインの解決後にも呼ぶ | スペルカットインのアーツ 52枚 × アーツ使用で誘発する効果 16 | golden `O-579`（WX01-018 × WXK10-046・反転確認済み） |
+| `O-581` | 🔴「以下のNつから選ぶ」のモードを解決時に選んでいた（公式は使用宣言時＝RULES `R-67`）→ スペルは使用時に選ぶ（人間＝`SpellCastModal`・CPU＝`cpuTurn` の先読み・効果で使うスペル＝`declareQueuedSpellModes`）→ `pending_spell.declared_modes` → `execChoose` が固定。アーツはその場で解決するので結果は同じ（据え置き） | スペルの先頭 `CHOOSE` 86 | golden `O-581`（WX06-031・効果で使う経路も・反転確認済み） |
+| `O-584` | 🔴複合条件のライズ（場のシグニ2〜3体・トラッシュ/エナの材料）は効果で出すときの置き先が0＝出せなかった → `engine/riseEffectPlace.ts`（手札のライズと同じ `riseSummon.ts` の判定）＋`continueRiseEffectPlacement`（もう1体・材料を `SELECT_TARGET` で選ぶ・自動配置は `autoRisePlan`）。出すカード自身は材料にしない | 13枚 | golden `O-584`（WX16-027・WXDi-P06-034・WXEX1-35・反転確認済み） |
+
+⚠golden の罠＝async のテストを `test(...)` に書くと `fill()` が POOL カーソルを動かし、無関係なテスト（S-29・C-13）が落ちる → `asyncTest` を使う。
+
 ## 2026-12-05 ユーザー要望5件（スタート画面のバグ報告・サムネイルの絵柄/裏面/並び・SPK23-02 を実装しないカードへ・画面の下の余白）
 
 実機の要否＝`src/screens/` を触った＝実機まで（preview＋Playwright でスタート画面・報告の送信→削除・デッキ一覧の最下段を確認）。

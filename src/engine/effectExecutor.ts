@@ -1,4 +1,5 @@
 import { isDefeatPrevented } from './defeatPrevention';
+import { autoRiseMaterialPick, autoRisePlan, isSimpleRise, placeRiseComplex, riseDestZonesForEffect, riseFieldSetsWith, riseMaterialCandidates, riseMaterialPickValid, riseRequirementOfCard } from './riseEffectPlace';
 import type { PlayerState, PendingInteractionDef, TargetScope, FieldGrant } from '../types';
 import { signiClassesOf } from './cardClasses';
 import { fieldSigniStacks, signiDownOf, withSigniDown, isZoneFrozen, placeUnderFieldSigni } from './cheerZoneView';
@@ -11,7 +12,7 @@ import type { ExecCtx, ExecResult
 } from './execUtils';
 import {
   done, doneFailed, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
-  matchesFilter, getCardNum, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, riseBaseZonesForEffect, placeRiseOnto, handCandidates,
+  matchesFilter, getCardNum, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, canPayOptionalCost,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
   evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
@@ -5143,7 +5144,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
       // 🆕§5.3 `O-94`②＝**そのゾーンに置けない**制限（「中央にレベルN以上は置けない」）を避けて空きを選ぶ。
       //   🔴旧は無条件に「最初の空き」へ置いていたので、効果配置だけがゾーン制限を素通りしていた。
       // 🆕2026-12-04＝【ライズ】は条件を満たすシグニの上（公式FAQ `WX15-005`）。
-      const riseZonesA = riseBaseZonesForEffect(n, s, cur.cardMap);
+      const riseZonesA = riseDestZonesForEffect(n, s, cur.cardMap);
       const emptyZones = riseZonesA ?? s.field.signi
         .map((z, zi) => ((!z || z.length === 0) ? zi : -1)).filter(zi => zi >= 0);
       const placeZone = emptyZones.find(zi => !deployLimitBlockedFor(tgtOwner, n, cur, 0, zi));
@@ -5192,7 +5193,13 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
       // 空きゾーンに配置（ゾーン制限に掛からない空きを上で選んである）
       const signi = [...newS.field.signi] as (string[] | null)[];
       const emptyIdx = placeZone ?? (riseZonesA ? riseZonesA[0] : signi.findIndex(z => !z || z.length === 0));
-      if (riseZonesA) newS = placeRiseOnto(newS, emptyIdx, n);
+      // 🆕§5.3 `O-584`＝複合条件のライズ＝この自動配置では下に置くシグニ・材料も決定論で選ぶ（`autoRisePlan`）。
+      const risePlanA = riseZonesA ? autoRisePlan(newS, n, emptyIdx, cur.cardMap) : null;
+      const riseReqA = riseZonesA ? riseRequirementOfCard(n, cur.cardMap) : 'none';
+      if (riseZonesA && riseReqA && riseReqA !== 'none' && !isSimpleRise(riseReqA)) {
+        if (!risePlanA) { cur = addLog(cur, `ライズの条件を満たせないため${logCardLabel(cur, n)}を場に出せない`); continue; }
+        newS = placeRiseComplex(newS, emptyIdx, n, risePlanA.fieldZones, risePlanA.materials);
+      } else if (riseZonesA) newS = placeRiseOnto(newS, emptyIdx, n);
       else {
         if (emptyIdx >= 0) signi[emptyIdx] = [n];
         newS = { ...newS, field: { ...newS.field, signi } };
@@ -8183,6 +8190,19 @@ function execChoose(a: ChooseAction, ctx: ExecCtx): ExecResult {
     gateOk: (ch.condition ? evalCondition(ch.condition, ctx) : true)
       && !(a.noRepeat && takenChoiceKeys.includes(`${noRepeatKeyBase}:${ch.choiceId}`)),
   }));
+  // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝**使用宣言時に選んだモード**＝ここでは選び直させない。
+  //   選んだモードが実行できなくても別のモードへ逃げない（実行できない肢は何も起きない）。宣言はこの選択で使い切る。
+  const declaredModes = ctx.ownerState.declared_modes;
+  if (declaredModes) {
+    const ctxD = { ...ctx, ownerState: { ...ctx.ownerState, declared_modes: undefined } };
+    const ids = declaredModes.filter(id => options.some(o => o.id === id));
+    if (ids.length > 0) {
+      const labels = ids.map(id => options.find(o => o.id === id)!.label).join('／');
+      return resumeChoose(ids, { type: 'CHOOSE', options, count: ids.length } as PendingInteractionDef & { type: 'CHOOSE' },
+        addLog(ctxD, `宣言したモード：${labels}`));
+    }
+    ctx = ctxD;
+  }
   // 🆕2026-09-28＝どの肢も実行できない＝何も起きない（`noRepeat` の「選び終えた」と同じ帰結）。
   if (!a.noRepeat && options.every(o => !o.available)) {
     return done(addLog(ctx, '実行できる選択肢がない（何も起きない）'));
@@ -12989,6 +13009,13 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         return commitSuccessfulUsage(done(ctx), effectId);
       }
       if (stub.id === 'INTERNAL_LEAVE_SUB_ASK') return execLeaveSubAsk(stub, ctx);
+      // 🆕2026-12-05 §5.3 `O-581`＝効果で使うスペルのモード宣言（`declareQueuedSpellModes` の肢）。
+      if (stub.id === 'INTERNAL_DECLARE_SPELL_MODE') {
+        const q = ctx.ownerState.queued_effect_spell;
+        if (!q) return done(ctx);
+        return done({ ...ctx, ownerState: { ...ctx.ownerState,
+          queued_effect_spell: { ...q, declared_modes: [...(q.declared_modes ?? []), String(stub.value)] } } });
+      }
       if (stub.id === 'INTERNAL_LEAVE_SUB_DECIDE') return execLeaveSubDecide(stub, ctx);
       if (stub.id === 'INTERNAL_LEAVE_SUB_NOOP') return done(ctx);
       // 「〜1枚**まで**」の CHOOSE に出す「何もしない」枝の受け皿（engine 内部専用・parser は生成しない）。
@@ -13207,6 +13234,10 @@ export function resumeSelectTarget(
       ...(pending.continuation ? { afterAction: pending.continuation } : {}),
     };
     return execPlaceSigniOnField(placeAll, cur);
+  }
+  // 🆕2026-12-05 §5.3 `O-584`＝効果で複合条件のライズを出す途中の選択（下に置くシグニ・下に重ねる材料）。
+  if (pending.thenAction.type === 'STUB' && (pending.thenAction as StubAction).id === 'INTERNAL_RISE_EFFECT_PLACE') {
+    return resumeRiseEffectSelection(String((pending.thenAction as StubAction).value ?? '{}'), selected, cur);
   }
   if (pending.thenAction.type === 'STUB' && (pending.thenAction as StubAction).id === 'INTERNAL_TRASH_UNDER_SIGNI') {
     const signi = cur.ownerState.field.signi.map(stack => stack ? stack.filter(n => !selected.includes(n)) : stack) as (string[] | null)[];
@@ -14146,15 +14177,27 @@ export function resumeSelectSigniZone(
   const state = ownerState(pending.owner, ctx);
   const signi = [...state.field.signi] as (string[] | null)[];
   // 🆕2026-12-04＝【ライズ】は条件を満たすシグニの上（`riseOnto`）にだけ置ける。
+  // 🆕2026-12-05 §5.3 `O-584`＝複合条件のライズ（2〜3体の上・材料を重ねる・空きゾーン＋材料）は続きの選択へ。
+  const riseReqZ = pending.riseOnto ? riseRequirementOfCard(pending.cardNum, ctx.cardMap) : 'none';
+  const riseComplexZ = !!riseReqZ && riseReqZ !== 'none' && !isSimpleRise(riseReqZ);
   if (pending.riseOnto) {
-    if (!pending.riseOnto.includes(zoneIndex) || !signi[zoneIndex]?.length) return needsInteraction(ctx, pending);
+    const wantEmpty = riseComplexZ && (riseReqZ as RiseRequirement).base.kind === 'empty';
+    if (!pending.riseOnto.includes(zoneIndex) || (wantEmpty ? !!signi[zoneIndex]?.length : !signi[zoneIndex]?.length)) return needsInteraction(ctx, pending);
+    if (riseComplexZ) return continueRiseEffectPlacement({ p: pending, zone: zoneIndex, materials: [], group: 0 }, ctx);
   } else if (signi[zoneIndex] && (signi[zoneIndex]?.length ?? 0) > 0) {
     // 選択ゾーンが埋まっている: 再選択を促す
     return needsInteraction(ctx, pending);
   }
   if (!pending.riseOnto) signi[zoneIndex] = [pending.cardNum];
-  let newS: PlayerState = recordPlacedBySource(pending.riseOnto ? placeRiseOnto(state, zoneIndex, pending.cardNum)
-    : { ...state, field: { ...state.field, signi } }, pending.cardNum, ctx.sourceCardNum);
+  return finishSigniZonePlacement(pending.riseOnto ? placeRiseOnto(state, zoneIndex, pending.cardNum)
+    : { ...state, field: { ...state.field, signi } }, zoneIndex, pending, ctx);
+}
+
+/** ゾーン選択で場に出した後の記録とログ・続き（`resumeSelectSigniZone` と複合ライズの配置が共有）。 */
+function finishSigniZonePlacement(
+  placedState: PlayerState, zoneIndex: number, pending: PendingInteractionDef & { type: 'SELECT_SIGNI_ZONE' }, ctx: ExecCtx,
+): ExecResult {
+  let newS: PlayerState = recordPlacedBySource(placedState, pending.cardNum, ctx.sourceCardNum);
   if (pending.fromNonHand) newS = recordNonHandPlacement(newS, pending.cardNum);
   newS = markPlacedAbilitiesRemoved(newS, pending.cardNum, pending.abilitiesRemoved);
   // 一時レゾナ（`WX07-050`／`WX16-Re18`）＝ゾーン選択の pause を跨いで「置いたレゾナ」を残す。
@@ -14174,6 +14217,82 @@ export function resumeSelectSigniZone(
   }
   if (pending.continuation) return executeAction(pending.continuation, cur);
   return done(cur);
+}
+
+/** 複合ライズの配置の途中経過（選択の pause を跨いで `INTERNAL_RISE_EFFECT_PLACE` の value に載せる）。 */
+interface RiseEffectProgress {
+  p: PendingInteractionDef & { type: 'SELECT_SIGNI_ZONE' };
+  zone: number;
+  /** 下に置く場のシグニのゾーン（配置先を含む）。未定＝まだ選んでいない。 */
+  fieldZones?: number[];
+  /** 下に重ねる材料（選んだ順）。 */
+  materials: string[];
+  /** 次に選ぶ材料の枠。 */
+  group: number;
+}
+
+/**
+ * 🆕2026-12-05 §5.3 `O-584`＝**効果で複合条件のライズを場に出す続き**＝配置先は選んである。
+ *   ①場のシグニ2体の上（組が複数あれば、もう1体を選ぶ）②材料の枠ごとにトラッシュ／エナのカードを選ぶ ③積む。
+ *   候補がちょうど決まるときは聞かない（手札からのライズの画面と同じ判定＝`riseSummon.ts`）。
+ */
+function continueRiseEffectPlacement(prog: RiseEffectProgress, ctx: ExecCtx): ExecResult {
+  const { p, zone } = prog;
+  const req = riseRequirementOfCard(p.cardNum, ctx.cardMap);
+  const state = ownerState(p.owner, ctx);
+  const name = ctx.cardMap.get(getCardNum(p.cardNum))?.CardName ?? p.cardNum;
+  // 置けなくなった（選択の間に盤面は変わらないので通常は起きない）＝出すカードはトラッシュへ（消失させない）。
+  const giveUp = (): ExecResult => {
+    const cur = addLog(setOwnerState(p.owner, { ...state, trash: [...state.trash, p.cardNum] }, ctx), `ライズの条件を満たせないため${name}を場に出せない`);
+    return p.continuation ? executeAction(p.continuation, cur) : done(cur);
+  };
+  if (!req || req === 'none') return giveUp();
+  const stub = (next: RiseEffectProgress): EffectAction => ({ type: 'STUB', id: 'INTERNAL_RISE_EFFECT_PLACE', value: JSON.stringify(next) } as StubAction as EffectAction);
+  const responds = p.opponentResponds ? { opponentResponds: true } : {};
+  if (!prog.fieldZones) {
+    if (req.base.kind === 'field' && riseFieldTotal(req.base) >= 2) {
+      const sets = riseFieldSetsWith(state, req, zone, ctx.cardMap);
+      if (sets.length === 0) return giveUp();
+      if (sets.length === 1) return continueRiseEffectPlacement({ ...prog, fieldZones: sets[0] }, ctx);
+      const others = [...new Set(sets.flatMap(zs => zs.filter(z => z !== zone)))];
+      return needsInteraction(addLog(ctx, `${name}の下に置くシグニを選ぶ`), {
+        type: 'SELECT_TARGET', candidates: others.map(z => state.field.signi[z]!.at(-1)!), count: 1, optional: false,
+        targetScope: p.owner === 'opponent' ? 'opp_field' : 'self_field', thenAction: stub(prog), ...responds,
+      });
+    }
+    return continueRiseEffectPlacement({ ...prog, fieldZones: [zone] }, ctx);
+  }
+  if (prog.group < req.materials.length) {
+    const g = prog.group;
+    const spec = req.materials[g];
+    const cands = riseMaterialCandidates(state, req, g, prog.materials, ctx.cardMap);
+    if (!autoRiseMaterialPick(cands, req, g, ctx.cardMap)) return giveUp();
+    if (cands.length === spec.count) {
+      return continueRiseEffectPlacement({ ...prog, materials: [...prog.materials, ...cands], group: g + 1 }, ctx);
+    }
+    const scope: TargetScope = spec.from === 'trash' ? (p.owner === 'opponent' ? 'opp_trash' : 'self_trash') : (p.owner === 'opponent' ? 'opp_energy' : 'self_energy');
+    return needsInteraction(addLog(ctx, `${name}の下に重ねるカードを${spec.count}枚選ぶ`), {
+      type: 'SELECT_TARGET', candidates: cands, count: spec.count, optional: false, targetScope: scope, thenAction: stub(prog), ...responds,
+      ...(spec.distinctLevel ? { selectionConstraint: { distinct: 'level' } } : {}),
+    });
+  }
+  return finishSigniZonePlacement(placeRiseComplex(state, zone, p.cardNum, prog.fieldZones, prog.materials), zone, p, ctx);
+}
+
+/** `INTERNAL_RISE_EFFECT_PLACE` の選択を受けて続ける（不正な選択は同じ選択をやり直す）。 */
+function resumeRiseEffectSelection(value: string, selected: string[], ctx: ExecCtx): ExecResult {
+  const prog = JSON.parse(value) as RiseEffectProgress;
+  const req = riseRequirementOfCard(prog.p.cardNum, ctx.cardMap);
+  const state = ownerState(prog.p.owner, ctx);
+  if (!req || req === 'none') return continueRiseEffectPlacement(prog, ctx);
+  if (!prog.fieldZones) {
+    const z = state.field.signi.slice(0, 3).findIndex(st => !!selected[0] && st?.at(-1) === selected[0]);
+    const set = riseFieldSetsWith(state, req, prog.zone, ctx.cardMap).find(zs => zs.includes(z) && z !== prog.zone);
+    return continueRiseEffectPlacement(set ? { ...prog, fieldZones: set } : prog, ctx);
+  }
+  const cands = riseMaterialCandidates(state, req, prog.group, prog.materials, ctx.cardMap);
+  return continueRiseEffectPlacement(riseMaterialPickValid(selected, cands, req, prog.group, ctx.cardMap)
+    ? { ...prog, materials: [...prog.materials, ...selected], group: prog.group + 1 } : prog, ctx);
 }
 
 // REARRANGE_SIGNI: フィールドのシグニを好きなように配置し直す（count:'ALL'）。プレイヤーに配置選択を促す。
@@ -15088,7 +15207,9 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
         }
       }
       // 🆕2026-12-04＝【ライズ】を持つシグニは**条件を満たすシグニの上**にしか出せない（公式FAQ `WX15-005`）。
-      const riseZonesD = riseBaseZonesForEffect(cardNum, state, ctx.cardMap);
+      const riseZonesD = riseDestZonesForEffect(cardNum, state, ctx.cardMap);
+      const riseReqD = riseZonesD ? riseRequirementOfCard(cardNum, ctx.cardMap) : 'none';
+      const riseComplexD = !!riseReqD && riseReqD !== 'none' && !isSimpleRise(riseReqD);
       if (riseZonesD !== null) {
         if (riseZonesD.length === 0) {
           return done(addLog(notPlacedCtx, `ライズの条件を満たすシグニがない（${logCardLabel(ctx, cardNum)}配置不可）`));
@@ -15177,6 +15298,12 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
           ...((action as AddToFieldAction).opponentSelectsZone ? { opponentResponds: true } : {}) });
       }
       // 空きゾーン1つのみ: 自動配置（ライズは条件を満たすシグニ1体の上）
+      if (riseZonesD && riseComplexD) {
+        // 🆕§5.3 `O-584`＝置き先が1つでも、下に置くシグニ・材料の選択は続く。
+        return continueRiseEffectPlacement({ p: { type: 'SELECT_SIGNI_ZONE', cardNum, owner: owner as 'self' | 'opponent', riseOnto: [emptyZones[0].i],
+          ...(asDown ? { asDown } : {}), ...((action as AddToFieldAction).abilitiesRemoved ? { abilitiesRemoved: true } : {}) },
+          zone: emptyZones[0].i, materials: [], group: 0 }, setOwnerState(owner, newS, ctx));
+      }
       if (riseZonesD) {
         newS = placeRiseOnto(newS, emptyZones[0].i, cardNum);
         newS = markPlacedAbilitiesRemoved(newS, cardNum, (action as AddToFieldAction).abilitiesRemoved);
