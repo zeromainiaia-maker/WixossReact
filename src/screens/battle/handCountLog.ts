@@ -32,6 +32,14 @@ export function lifeCountLogLines(prev: HandCounts, cur: HandCounts): string[] {
   return zoneCountLogLines('ライフクロス', prev, cur);
 }
 
+/**
+ * 🆕**コインの枚数の増減**（2026-12-05 ユーザー要望＝「コインの枚数が変動したときも、手札枚数変動と同じようにログに出して」）。
+ * 🔑ベット・コイン能力の支払い・コインを得る効果を1つずつ書かず、手札と同じく**枚数の差分**で書く。
+ */
+export function coinCountLogLines(prev: HandCounts, cur: HandCounts): string[] {
+  return zoneCountLogLines('コイン', prev, cur);
+}
+
 function zoneCountLogLines(zone: string, prev: HandCounts, cur: HandCounts): string[] {
   const lines: string[] = [];
   const line = (who: string, from: number, to: number) => {

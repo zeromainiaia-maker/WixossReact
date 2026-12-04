@@ -7829,8 +7829,10 @@ export function collectGrantedFromLayer(
   // 1) 場のシグニから付与宣言を収集（付与先オーナーごとに分ける）。thisCardOnly の判定に付与元 top を保持。
   const selfGrants: Array<{ g: GrantAction; src: string; fromPlayer?: boolean }> = [];   // targetOwner 省略/self: 自分の場へ付与
   const oppGrants: Array<{ g: GrantAction; src: string; fromPlayer?: boolean }> = [];    // targetOwner:'opponent': 対戦相手の場へ付与
-  for (let zi = 0; zi < 3; zi++) {
-    const top = ownerState.field.signi[zi]?.at(-1);
+  // 🆕2026-12-05（バグ報告 9c6a202a）＝チアゾーンのシグニも「場のシグニ」＝付与元にも付与先にもなる（`fieldSigniStacks`）。
+  //   🔴旧＝シグニゾーン3つだけを見ていた＝チアゾーンからアタックした《獅子の栄光　ヘラクレース》に《先導の堕天使　シェムハザ》の【自】が付かなかった。
+  for (const stackG of fieldSigniStacks(ownerState)) {
+    const top = stackG?.at(-1);
     if (!top) continue;
     for (const eff of (effectsMap.get(top) ?? [])) {
       if (eff.effectType !== 'CONTINUOUS') continue;
@@ -7874,8 +7876,9 @@ export function collectGrantedFromLayer(
   // 2) フィルタに合う付与先の場のシグニへ付与（thisCardOnly は付与元自身のみ）
   const apply = (grants: Array<{ g: GrantAction; src: string; fromPlayer?: boolean }>, tgtState: PlayerState) => {
     if (grants.length === 0) return;
-    for (let zi = 0; zi < 3; zi++) {
-      const top = tgtState.field.signi[zi]?.at(-1);
+    const stacksT = fieldSigniStacks(tgtState);
+    for (let zi = 0; zi < stacksT.length; zi++) {
+      const top = stacksT[zi]?.at(-1);
       if (!top) continue;
       const card = cardMap.get(baseNum(top));
       for (const { g, src, fromPlayer } of grants) {

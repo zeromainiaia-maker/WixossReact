@@ -8,7 +8,7 @@
  * 純関数＝golden から直接呼べる。
  */
 
-const COUNT_LINE = /^(あなた|相手)の(手札|ライフクロス) ([+-])(\d+)枚（(\d+)枚→(\d+)枚）$/;
+const COUNT_LINE = /^(あなた|相手)の(手札|ライフクロス|コイン) ([+-])(\d+)枚（(\d+)枚→(\d+)枚）$/;
 
 /** 増減ログなら短い注記（例「相手の手札+1（3→4）」）、そうでなければ null。 */
 export function countLogNote(text: string): string | null {

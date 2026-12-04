@@ -6668,8 +6668,10 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
     matchesIn(searchCardMap, n) || (unforcedSearchMap !== null && matchesIn(unforcedSearchMap, n));
   const hasVisible = pool.some(matchesSearchPool);
   if (!hasVisible) {
-    if (a.afterSearch) return executeAction(a.afterSearch, ctx);
-    return done(ctx);
+    // 🆕2026-12-05（バグ報告 dfeea6d5）＝**探したが該当するカードが無かったことをログに出す**（旧＝何も出ずに「デッキをシャッフル」だけが出た）。
+    const noneCtx = addLog(ctx, `${a.from.owner === 'self' ? '' : '相手の'}${fromDeck ? 'デッキ' : 'トラッシュ'}に該当するカードが無かった`);
+    if (a.afterSearch) return executeAction(a.afterSearch, noneCtx);
+    return done(noneCtx);
   }
 
   // フィルタがある場合は一致カードのみ表示、ない場合は全体を公開

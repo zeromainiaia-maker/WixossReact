@@ -22,7 +22,7 @@ import {performCutinUse} from './battle/controller/performCutinUse';
 import {buildEnergyPayPool, energyPoolCardNums, isEnergyPayBlocked, planEnergyPayment, type EnergyPayEntry} from './battle/energyPaySource';
 import {logTextFor} from './battle/logPerspective';
 import {buildLogCardMatcher, splitLogByCardNames} from './battle/logCardLinks';
-import {handCountLogLines, lifeCountLogLines} from './battle/handCountLog';
+import {handCountLogLines, lifeCountLogLines, coinCountLogLines} from './battle/handCountLog';
 import {foldCountLogs, logDisplayGroups} from './battle/logFold';
 import {resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending} from './battle/rewind';
 import {RewindConsentDialog, RewindWaitDialog} from './battle/modals/RewindDialogs';
@@ -316,6 +316,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
   const prevHandCountRef = useRef<{ host: number; guest: number } | null>(null);
   /** 🆕ライフクロス枚数の前回観測（2026-10-01＝ライフクロスの増減もログに出す）。 */
   const prevLifeCountRef = useRef<{ host: number; guest: number } | null>(null);
+  const prevCoinCountRef = useRef<{ host: number; guest: number } | null>(null);
   const prevPowersRef = useRef<Map<string, number> | null>(null);
   // Realtime で受け取った game_logs をローカル state に同期
   const prevGameLogsLenRef = useRef<number>(0);
@@ -453,8 +454,12 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     const curLife = { host: bs.host_state?.life_cloth?.length ?? 0, guest: bs.guest_state?.life_cloth?.length ?? 0 };
     const prevLife = prevLifeCountRef.current;
     prevLifeCountRef.current = curLife;
+    // 🆕2026-12-05＝コインも同じ規約（ユーザー要望）。
+    const curCoin = { host: bs.host_state?.coins ?? 0, guest: bs.guest_state?.coins ?? 0 };
+    const prevCoin = prevCoinCountRef.current;
+    prevCoinCountRef.current = curCoin;
     if (bs.global_phase !== 'PLAYING') return;
-    if (!prev || !prevLife || user.id !== bs.host_id) return;
+    if (!prev || !prevLife || !prevCoin || user.id !== bs.host_id) return;
     // 🔴🆕**「手を戻した」ぶんの差は書かない**（2026-09-23 `V-287` の実機で実測）＝盤面が丸ごと
     //   過去へ跳ぶので、そのままだと `相手の手札 -1枚（6枚→5枚）` が**戻した直後に出て、
     //   誰かが札を捨てたように読める**。⚠下の `DONE` の後片付けで ref を消しているが、
@@ -463,9 +468,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     const lines = [
       ...handCountLogLines({ self: prev.host, opp: prev.guest }, { self: cur.host, opp: cur.guest }),
       ...lifeCountLogLines({ self: prevLife.host, opp: prevLife.guest }, { self: curLife.host, opp: curLife.guest }),
+      ...coinCountLogLines({ self: prevCoin.host, opp: prevCoin.guest }, { self: curCoin.host, opp: curCoin.guest }),
     ];
     if (lines.length > 0) appendBattleLogs(lines);
-  }, [bs?.host_state?.hand?.length, bs?.guest_state?.hand?.length, bs?.host_state?.life_cloth?.length, bs?.guest_state?.life_cloth?.length, bs?.global_phase, bs?.rewind_request?.status]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [bs?.host_state?.hand?.length, bs?.guest_state?.hand?.length, bs?.host_state?.life_cloth?.length, bs?.guest_state?.life_cloth?.length, bs?.host_state?.coins, bs?.guest_state?.coins, bs?.global_phase, bs?.rewind_request?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     persist.fetchState()
@@ -2050,6 +2056,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     prevEnergyRef.current = null; prevPowersRef.current = null;
     prevHandCountRef.current = null;
     prevLifeCountRef.current = null;
+    prevCoinCountRef.current = null;
     // ⚠**申請の後片付けは `by` に書かれた側だけ**（両者が消すと同じ書き込みが二重に飛ぶ）。
     if (rewindReq.by === user.id) void writeRewindRequest(null);
   }, [rewindReq?.status, rewindReq?.by, rewindReq?.at]); // eslint-disable-line react-hooks/exhaustive-deps

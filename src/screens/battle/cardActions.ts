@@ -644,26 +644,7 @@ export function lrigFieldActions(c: FieldActionCtx, h: FieldActionHandlers): Car
       })) {
         const actMA = eff.action as import('../../types/effects').StubAction;
         const isSongFrag = actMA?.type === 'STUB' && actMA.id === 'SONG_FRAGMENT';
-        const energyTotalMA = (eff.cost?.energy ?? []).reduce((s, c) => s + c.count, 0);
-        const exceedCostMA = eff.cost?.exceed ?? 0;
-        const hdSigniMA = eff.cost?.handDiscardSigni;
-        const dgMA = eff.cost?.discardGroups;
-        const costPartsMA: string[] = [];
-        if (exceedCostMA > 0) costPartsMA.push(`エクシード${exceedCostMA}${eff.cost?.exceedColors?.length ? `（${eff.cost.exceedColors.join('と')}のカード）` : ''}`);
-        if (energyTotalMA > 0) costPartsMA.push(`エナ${energyTotalMA}`);
-        if (eff.cost?.coin) costPartsMA.push(`コイン${eff.cost.coin}`);
-        // §5.3 `O-292`＝コラボ（ライバートークン）。⚠同じルリグに【起】が並ぶので撃ち分けのためにラベルへ出す。
-        if (eff.cost?.collab) costPartsMA.push(`コラボ${eff.cost.collab}`);
-        if (hdSigniMA) costPartsMA.push(`手札${fmtHandDiscardSigniLabel(hdSigniMA)}シグニ×${hdSigniMA.count}`);
-        if (dgMA) costPartsMA.push(`手札${dgMA.map(g => `${fmtDiscardFilterLabel(g.filter) || 'カード'}${g.count}枚`).join('と')}`);
-        if (eff.cost?.discardAll) costPartsMA.push('手札すべて捨て');
-        if (eff.cost?.energyTrashAll) costPartsMA.push('エナすべトラッシュ');
-        if (eff.cost?.lrigDown) costPartsMA.push(fmtLrigDownCostLabel(eff.cost.lrigDown));
-        if (eff.cost?.down_self) costPartsMA.push('このルリグをダウン');   // タスク12(cxxxi)
-        // §5.3 `O-67`＝行き先はエナゾーン。⚠同名の【起】を2つ持つルリグ（`WX25-P1-022`）を撃ち分けるため
-        //   ラベルに出す（出さないと両方「コストなし」に見える＝§4.4 罠8m）。
-        if (eff.cost?.fieldBanish) costPartsMA.push(`場のシグニ${eff.cost.fieldBanish.count}体バニッシュ`);
-        const lrigActLabel = isSongFrag ? '歌のカケラ' : (costPartsMA.join('・') || 'コストなし');
+        const lrigActLabel = isSongFrag ? '歌のカケラ' : lrigActivatedCostLabel(eff);
         lrigActionsMA.push({
           label: `【起】${lrigActLabel}`,
           color: isSongFrag ? '#cc66ff' : C.coin,
@@ -683,13 +664,7 @@ export function lrigFieldActions(c: FieldActionCtx, h: FieldActionHandlers): Car
       my, op, phase: 'MAIN', effectsMap, cardMap: battleCardMap,
       blockedSelf: contBlocked.forSelf, effectivePowers,
     })) {
-      const energyCostILT = (eff.cost?.energy ?? []).reduce((s, c) => s + c.count, 0);
-      const exceedILT = eff.cost?.exceed ?? 0;
-      const costPartsILT: string[] = [];
-      if (exceedILT > 0) costPartsILT.push(`エクシード${exceedILT}`);
-      if (energyCostILT > 0) costPartsILT.push(`エナ${energyCostILT}`);
-      if (eff.cost?.coin) costPartsILT.push(`コイン${eff.cost.coin}`);
-      const costLabelILT = costPartsILT.join('・') || 'コストなし';
+      const costLabelILT = lrigActivatedCostLabel(eff);
       // 継承元カード番号は id（`inherited_<番号>_<元 id>`）から復元する＝gate と綴りを二重に持たない。
       const srcTrashCn = eff.effectId.split('_')[1] ?? '';
       const trashLrigName = battleCardMap.get(srcTrashCn)?.CardName ?? srcTrashCn;
@@ -710,16 +685,7 @@ export function lrigFieldActions(c: FieldActionCtx, h: FieldActionHandlers): Car
       blockedSelf: contBlocked.forSelf, effectivePowers,
     }, grantedMyLrigEffects)
       .map(eff => {
-        const energyTotal = (eff.cost?.energy ?? []).reduce((s, c) => s + c.count, 0);
-        const exceedCost = eff.cost?.exceed ?? 0;
-        const costParts: string[] = [];
-        // 🆕色指定を出す（§4.2「ラベルに出ないコストはプレイヤーにも見えない」）。
-        if (exceedCost > 0) costParts.push(`エクシード${exceedCost}${eff.cost?.exceedColors?.length ? `（${eff.cost.exceedColors.join('と')}のカード）` : ''}`);
-        if (energyTotal > 0) costParts.push(`エナ${energyTotal}`);
-        if (eff.cost?.coin) costParts.push(`コイン${eff.cost.coin}`);
-        if (eff.cost?.down_self) costParts.push('このルリグをダウン');   // タスク12(cxxxi)
-        if (eff.cost?.fieldBanish) costParts.push(`場のシグニ${eff.cost.fieldBanish.count}体バニッシュ`); // §5.3 `O-67`
-        const costLabel = costParts.join('・') || 'コストなし';
+        const costLabel = lrigActivatedCostLabel(eff);
         return {
           label: `【起】${costLabel}`,
           color: C.coin,
@@ -749,17 +715,7 @@ export function lrigFieldActions(c: FieldActionCtx, h: FieldActionHandlers): Car
   if (bs.turn_phase === 'ATTACK_ARTS' || lrigOppArtsStep) {
     const lrigTopAA = my.field.lrig.at(-1) ?? '';
     const lrigActionsAA: CardAction[] = [];
-    const buildCostLabelAA = (eff: import('../../types/effects').CardEffect): string => {
-      const energyTotal = (eff.cost?.energy ?? []).reduce((s, c) => s + c.count, 0);
-      const exceedCost = eff.cost?.exceed ?? 0;
-      const parts: string[] = [];
-      if (exceedCost > 0) parts.push(`エクシード${exceedCost}${eff.cost?.exceedColors?.length ? `（${eff.cost.exceedColors.join('と')}のカード）` : ''}`);
-      if (energyTotal > 0) parts.push(`エナ${energyTotal}`);
-      if (eff.cost?.discardAll) parts.push('手札すべて捨て');
-      if (eff.cost?.energyTrashAll) parts.push('エナすべトラッシュ');
-      if (eff.cost?.down_self) parts.push('このルリグをダウン');   // タスク12(cxxxi)
-      return parts.join('・') || 'コストなし';
-    };
+    const buildCostLabelAA = lrigActivatedCostLabel;
     // センタールリグ本来のACTIVATED効果（timing ATTACK_ARTS）
     // ⚠MAIN 窓と**同じ1本**を通す（§8 `O-1` (c)）＝従来この窓は【絆起】・【歌のカケラ】・
     //   `lrigDown`・使用条件を見ておらず、軸が食い違っていた。
@@ -873,6 +829,35 @@ export function keyPieceActions(c: FieldActionCtx, h: FieldActionHandlers): Card
   return result;
 }
 
+/**
+ * 🆕2026-12-05（バグ報告 2ec30405）＝**ルリグ・アシスト・付与・継承の【起】のコストのラベルはこの1本**。
+ * 🔴旧＝窓ごとに手書きの組み立てがあり、アタックフェイズ（相手のアーツステップを含む）の窓と付与の窓・アシストは
+ *   《コイン》を出していなかった＝《開きし者　タウィル＝フィーラ》の《コインアイコン》の【起】が「コストなし」と表示され、
+ *   押すとコインが減った（§4.4-8m＝ラベルに出ないコストはプレイヤーに見えない）。
+ */
+export function lrigActivatedCostLabel(eff: import('../../types/effects').CardEffect): string {
+  const energyTotal = (eff.cost?.energy ?? []).reduce((s, c) => s + c.count, 0);
+  const exceedCost = eff.cost?.exceed ?? 0;
+  const hdSigni = eff.cost?.handDiscardSigni;
+  const dg = eff.cost?.discardGroups;
+  const parts: string[] = [];
+  if (exceedCost > 0) parts.push(`エクシード${exceedCost}${eff.cost?.exceedColors?.length ? `（${eff.cost.exceedColors.join('と')}のカード）` : ''}`);
+  if (energyTotal > 0) parts.push(`エナ${energyTotal}`);
+  if (eff.cost?.coin) parts.push(`コイン${eff.cost.coin}`);
+  // §5.3 `O-292`＝コラボ（ライバートークン）。⚠同じルリグに【起】が並ぶので撃ち分けのためにラベルへ出す。
+  if (eff.cost?.collab) parts.push(`コラボ${eff.cost.collab}`);
+  if (hdSigni) parts.push(`手札${fmtHandDiscardSigniLabel(hdSigni)}シグニ×${hdSigni.count}`);
+  if (dg) parts.push(`手札${dg.map(g => `${fmtDiscardFilterLabel(g.filter) || 'カード'}${g.count}枚`).join('と')}`);
+  if (eff.cost?.discardAll) parts.push('手札すべて捨て');
+  if (eff.cost?.energyTrashAll) parts.push('エナすべトラッシュ');
+  if (eff.cost?.lrigDown) parts.push(fmtLrigDownCostLabel(eff.cost.lrigDown));
+  if (eff.cost?.down_self) parts.push('このルリグをダウン');   // タスク12(cxxxi)
+  // §5.3 `O-67`＝行き先はエナゾーン。⚠同名の【起】を2つ持つルリグ（`WX25-P1-022`）を撃ち分けるため
+  //   ラベルに出す（出さないと両方「コストなし」に見える＝§4.4 罠8m）。
+  if (eff.cost?.fieldBanish) parts.push(`場のシグニ${eff.cost.fieldBanish.count}体バニッシュ`);
+  return parts.join('・') || 'コストなし';
+}
+
 export function assistActions(c: FieldActionCtx, h: FieldActionHandlers, side: 'l' | 'r'): CardAction[] {
   const { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, contBlocked, getAssistGrowCandidates } = c;
   const { handleLrigAttack, openAssistActivated, openAssistGrow } = h;
@@ -919,11 +904,7 @@ export function assistActions(c: FieldActionCtx, h: FieldActionHandlers, side: '
       blockedSelf: contBlocked.forSelf, effectivePowers,
     }, side);
     activatable.forEach(eff => {
-      const energyTotal = (eff.cost?.energy ?? []).reduce((s, c) => s + c.count, 0);
-      const costLabel = eff.cost
-        ? [energyTotal > 0 ? `エナ${energyTotal}` : null, eff.cost.down_self ? 'ダウン' : null]
-            .filter(Boolean).join('・') || 'コストなし'
-        : 'コストなし';
+      const costLabel = lrigActivatedCostLabel(eff);
       actions.push({
         label: `【起】${costLabel}`,
         color: C.coin,

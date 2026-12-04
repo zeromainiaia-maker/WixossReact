@@ -106,7 +106,8 @@ import { activateNextTurnDeployCountLimit } from '../src/screens/battle/deployCo
 import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, resolveSigniZonePlacement } from '../src/screens/battle/signiZoneBlock';
 // 2026-09-23（ユーザー要望＋バグ報告 `5658e3f6`／`1f6f080a`）＝ログの視点・手札枚数・「何手目に戻る」。
 import { flipLogPerspective, logTextFor } from '../src/screens/battle/logPerspective';
-import { handCountLogLines, lifeCountLogLines } from '../src/screens/battle/handCountLog';
+import { handCountLogLines, lifeCountLogLines, coinCountLogLines } from '../src/screens/battle/handCountLog';
+import { lrigActivatedCostLabel } from '../src/screens/battle/cardActions';
 import { countLogNote, foldCountLogs, logDisplayGroups } from '../src/screens/battle/logFold';
 import { banishRedirectHolders } from '../src/engine/effectEngine';
 import { abilityTextOf, effectSourceInfo, effectWaitingLine, sourceCardCaption } from '../src/screens/battle/effectSourceInfo';
@@ -96960,6 +96961,43 @@ test('2026-09-23 手札枚数のログ：増減を前後の枚数つきで出す
   //   ⚠この hook は `DONE` の後片付けより**先に**走るので、ref を消すだけでは間に合わない。
   ok(watcher.includes("bs.rewind_request?.status === 'DONE'"),
     '🔴手を戻した直後の盤面の跳びが手札増減のログとして出る（V-287 実機で実測した粗）');
+}));
+
+test('2026-12-05 コインの増減ログ（ユーザー要望）', () => withSavedCursor(() => {
+  eq(coinCountLogLines({ self: 3, opp: 0 }, { self: 2, opp: 1 }).join(' / '), 'あなたのコイン -1枚（3枚→2枚） / 相手のコイン +1枚（0枚→1枚）', 'コインの増減の行');
+  eq(countLogNote('あなたのコイン -1枚（3枚→2枚）'), 'あなたのコイン-1（3→2）', '🔴コインの増減が畳めない');
+  const battle = battleScreenSource();
+  ok(battle.includes('coinCountLogLines(') && battle.includes('bs?.host_state?.coins, bs?.guest_state?.coins'), '🔴画面がコインの増減を書いていない');
+}));
+
+test('2026-12-05 ルリグの【起】のコストのラベルは1本（バグ報告 2ec30405＝《コイン》が「コストなし」）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WXEX1-03')!.find(e => e.effectId === 'WXEX1-03-E2')!;
+  eq(lrigActivatedCostLabel(eff), 'コイン1', '🔴コインの【起】が「コストなし」と表示される');
+  const src = fs.readFileSync(join(root, 'src/screens/battle/cardActions.ts'), 'utf-8');
+  eq((src.split("lrigActivatedCostLabel(eff)") ).length - 1, 4, '🔴ルリグ・付与・継承・アシストの窓がラベル関数を通っていない');
+  ok(src.includes('const buildCostLabelAA = lrigActivatedCostLabel;'), '🔴アタックフェイズの窓がラベル関数を通っていない');
+}));
+
+test('2026-12-05 チアゾーンのシグニにも場の付与が届く（バグ報告 9c6a202a＝シェムハザ × チアゾーンのヘラクレース）', () => withSavedCursor(() => {
+  const st = mkState({ signi: ['WXEX1-31', null, null] });
+  st.field.cheer = 'WXEX2-31'; st.energy = []; st.trash = [];
+  const g = collectGrantedFromLayer(st, mkState({}), true, effectsMap, cardMap as Map<string, CardData>);
+  ok((g.get('WXEX2-31') ?? []).some(e => e.effectId === 'WXEX1-31-E1-G'), '🔴チアゾーンのシグニに「アタックしたとき手札に戻す」が付与されていない');
+  ok((g.get('WXEX1-31') ?? []).some(e => e.effectId === 'WXEX1-31-E1-G'), 'シグニゾーンの付与は従来どおり');
+  // チアゾーンのシグニが付与元でも効く（シェムハザ自身がチアゾーン）
+  const st2 = mkState({ signi: ['WXEX2-31', null, null] });
+  st2.field.cheer = 'WXEX1-31'; st2.energy = []; st2.trash = [];
+  const g2 = collectGrantedFromLayer(st2, mkState({}), true, effectsMap, cardMap as Map<string, CardData>);
+  ok((g2.get('WXEX2-31') ?? []).some(e => e.effectId === 'WXEX1-31-E1-G'), '🔴チアゾーンのシグニの【常】の付与が効いていない');
+}));
+
+test('2026-12-05 デッキを探して該当カードが無いときログに出す（バグ報告 dfeea6d5＝ヘラクレース）', () => withSavedCursor(() => {
+  const c = mkCtx({}, {}, 'WXEX2-31');
+  c.ownerState = { ...c.ownerState, deck: [SIGNI, SIGNI] };
+  const r = executeAction({ type: 'SEARCH', from: { location: 'deck', owner: 'self' }, filter: { cardType: 'シグニ', cardName: '存在しない名前' }, maxCount: 1,
+    then: { type: 'ADD_TO_FIELD', owner: 'self' }, afterSearch: { type: 'SHUFFLE_DECK', owner: 'self' } } as never, c);
+  ok(r.done, '選ばせない');
+  if (r.done) ok(r.logs.some(l => l.includes('デッキに該当するカードが無かった')), '🔴探して見つからなかったことがログに出ない');
 }));
 
 test('2026-11-29 手札・ライフの増減ログを直前の行へ薄く畳む（ユーザー要望・表示だけ）', () => withSavedCursor(() => {
