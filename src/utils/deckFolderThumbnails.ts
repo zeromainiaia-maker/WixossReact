@@ -20,7 +20,7 @@ export const DEFAULT_FOLDER_THUMBNAILS: Readonly<Record<string, string>> = {
   'アン': 'SP07-005',
   'ミルルン': 'SP06-005',
   'ウムル': 'WD08-005',
-  'リメンバ': 'WDK05-R05',
+  'リメンバ': 'PR-050',
   'タウィル': 'WX06-010',
   'サシェ': 'WD09-005',
   'ミュウ': 'WD11-005',
