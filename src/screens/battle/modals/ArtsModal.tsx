@@ -5,7 +5,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { matchesFilter, getCardNum } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
-import { colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, canPayExceed, isMultiEna, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor, applyCostScalingTerms, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
+import { ignoreArtsCostColors, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, canPayExceed, isMultiEna, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor, applyCostScalingTerms, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
 import { resolveUseTimeCost, useTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid } from '../useTimeCost';
 import { UseCostPaymentPanel } from './UseCostPaymentPanel';
 import { energyPayEntryLabel } from '../energyPaySource';
@@ -18,6 +18,8 @@ interface ArtsModalProps {
   pendingArtsCard: CardData | null;
   setPendingArtsCard: Dispatch<SetStateAction<CardData | null>>;
   pendingArtsEffectiveCost: string | null;
+  /** 🆕§5.3 `O-586`＝借りた相手のアーツ（`PR-433`）＝コストの色を無視して払う。 */
+  pendingArtsFromOppLrigTrash?: string | null;
   setPendingArtsEffectiveCost: Dispatch<SetStateAction<string | null>>;
   selectedArtsCost: Set<number>;
   setSelectedArtsCost: Dispatch<SetStateAction<Set<number>>>;
@@ -42,6 +44,7 @@ interface ArtsModalProps {
 
 export function ArtsModal(p: ArtsModalProps) {
   const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes, activeCostMods, specificCardCostReductions, isActionBlocked, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
+  const { pendingArtsFromOppLrigTrash } = p;
   const { showArtsModal, setShowArtsModal, pendingArtsCard, setPendingArtsCard, pendingArtsEffectiveCost, setPendingArtsEffectiveCost, selectedArtsCost, setSelectedArtsCost, selectedArtsDiscard, setSelectedArtsDiscard, selectedArtsUseCostPay, setSelectedArtsUseCostPay, declaredArtsChooseCount, setDeclaredArtsChooseCount, betAmount, setBetAmount, isBoosting, setIsBoosting, isEncore, setIsEncore, keySubstituteEnabled, setKeySubstituteEnabled, executeArts, toggleArtsCostCard } = p;
   return (
     <>
@@ -63,10 +66,14 @@ export function ArtsModal(p: ArtsModalProps) {
                  提示可否と実効コストは `artsUseGate.checkArtsUse` が唯一の funnel（コスト計算の入口を増やさない）。 */
               // ベット宣言でコストが置換される札（タスク12(lxxxi)）は betAmount に追従して再計算する
               // （gate から渡された pendingArtsEffectiveCost は宣言前の値なので使えない）。
-              const betReplacedCost = betAmount > 0
+              const betReplacedCost0 = betAmount > 0
                 ? computeCostReplacement(pendingArtsCard, my, battleCardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
                     costReplacementOf(pendingArtsCard.CardNum, effectsMap))
                 : null;
+              // 🆕§5.3 `O-586`＝借りた相手のアーツはベットで置き換えたコストも色を無視する（`checkArtsUse` の `ignoreCostColors` と同じ）。
+              const borrowedIgnoresColors = !!pendingArtsFromOppLrigTrash
+                && (my.opp_lrig_arts_usable_this_turn ?? []).some(e => e.cardNum === pendingArtsFromOppLrigTrash && e.ignoreCostColors);
+              const betReplacedCost = betReplacedCost0 !== null && borrowedIgnoresColors ? ignoreArtsCostColors(betReplacedCost0) : betReplacedCost0;
               const rawEffectiveCost = betReplacedCost ?? pendingArtsEffectiveCost ?? pendingArtsCard.Cost;
               // SPECIFIC_CARD_COST_REDUCE の二重適用を防ぐ（タスク12(xcvi)）＝
               // `pendingArtsEffectiveCost` は Phase1（同 :70）で **すでに applySpecificCardCostReduction 済み**の値なので、

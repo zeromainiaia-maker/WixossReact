@@ -290,7 +290,9 @@ import { trashArtsFromLrigDeckCandidates } from '../src/screens/battle/artsTrash
 import { isImmovableArtsFromLrigDeck } from '../src/engine/execUtils';
 import { payDeckTrashCost } from '../src/screens/battle/deckTrashCost';
 import { CPU_LRIG_AUTO_PAYABLE_COST_KEYS } from '../src/screens/battle/cpuLrigActivate';
-import { buildArtsPayerCtx, checkArtsUse, hasIgnoreLrigRestriction, isArtsUseBlockedFor, listUsableArts } from '../src/screens/battle/artsUseGate';
+import { buildArtsPayerCtx, checkArtsUse, hasIgnoreLrigRestriction, isArtsUseBlockedFor, listUsableArts, listBorrowedArts } from '../src/screens/battle/artsUseGate';
+import { performArts as performArtsForO586 } from '../src/screens/battle/controller/performArts';
+import { ignoreArtsCostColors as ignoreArtsCostColorsO586 } from '../src/screens/battle/costs';
 import { signiClauseColorFilter, hasAllSubject, stripRuleParens } from '../src/data/parserUtils';
 import { checkKeyPieceUse, keyPieceCostOf, lrigsOnFieldOf, pieceIgnoresLrigCountRule } from '../src/screens/battle/keyPieceUseGate';
 import { cpuCanHandleKeyPiece, pickCpuKeyPiece } from '../src/screens/battle/cpuKeyPiece';
@@ -706,6 +708,17 @@ function test(name: string, fn: () => void) {
     const ms = Number(process.hrtime.bigint() - __t0) / 1e6;
     if (ms > 50) console.error(`TIMING ${ms.toFixed(1)}ms :: ${name}`);
   }
+}
+/**
+ * 🆕2026-12-04（§5.3 `O-586`）＝**非同期のテスト**（`performArts` など実行関数を `PerformCtx` で回す）。
+ * 同期の `test` を全部回したあとに順に await する（`cursor` は共有なので順番は登録順で固定）。
+ */
+const asyncTestQueue: { name: string; fn: () => Promise<void> }[] = [];
+function asyncTest(name: string, fn: () => Promise<void>) {
+  if (listMode) { listedNames.push(name); return; }
+  if (onlyFilters.length && !onlyFilters.some(f => name.includes(f))) { skippedCount++; return; }
+  ranCount++;
+  asyncTestQueue.push({ name, fn });
 }
 function eq(a: unknown, b: unknown, m = '') { if (a !== b) throw new Error(`${m} expected=${b} got=${a}`); }
 function ok(c: boolean, m = '') { if (!c) throw new Error(m || 'assert false'); }
@@ -6322,7 +6335,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 39 → 40（2026-08-27 B8 で signi_placed_origin_this_turn を追加＝ON_PLAY の**由来ゾーン限定**の解決用。
   //   `execAddToField` がゾーン選択インタラクションの前に元の領域からカードを取り除くため、
   //   盤面差分だけでは resume 後に由来が復元できない＝配置時に記録するしかない）
-  eq(convention.length, 74, 'PlayerState の命名規約由来フィールド数（🆕74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
+  eq(convention.length, 75, 'PlayerState の命名規約由来フィールド数（🆕75＝2026-12-04 §5.3 `O-586` で opp_lrig_arts_usable_this_turn を追加。74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
   eq(missingConvention.join('|'), '', '命名規約由来フィールドはすべて funnel に登録');
   // 8 → 10（§6.4 O-3 で abilities_removed / keyword_abilities_removed を登録）
   // 11 → 12（§6.4 O-3 で pending_extra_attack_phase_start_effects を追加）
@@ -6337,7 +6350,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   eq(irregular.length, 45, '命名規約外のターン限定フィールド数（🆕 45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 119, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 120, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -86352,6 +86365,114 @@ test('WXK11-016-E3 live: 相手のルリグトラッシュのアーツは使用�
   ok(cands('ATTACK_ARTS').includes(atkOnly) && !cands('ATTACK_ARTS').includes(mainOnly), 'アタックフェイズは逆');
 }));
 
+// ── §5.3 `O-586`（2026-12-04）＝《ストール・ストーリー》（`PR-433`）「このターン、それをあなたのルリグデッキにあるかのように使用してもよい」 ──
+//   🔴旧＝その場で1回だけ使う処理＝メインで対象にした《アタックフェイズ》のアーツを、そのターンのアタックフェイズに使えなかった。
+//   公式FAQ＝①使ったら相手のルリグトラッシュ ②アンコールなら相手のルリグデッキ ④色だけ無視（枚数・追加コストの色は無視しない）。
+test('O-586 PR-433-E1 live: 許可を積むだけ（対象は使用タイミングで絞らない・カードは動かさない）', () => withSavedCursor(() => {
+  eq(ignoreArtsCostColorsO586('《青》×１《赤》×２《コイン》×１'), '《無》×3《コイン》×１', '色だけ《無》にする（枚数・コインはそのまま）');
+  eq(ignoreArtsCostColorsO586('《青》×０'), '《無》×0', '0 は 0');
+  const atkOnly = findCard(c => c.Type === 'アーツ' && !c.Restriction?.replace(/^-$/, '') && c.Timing === 'アタックフェイズ');
+  const mainOnly = findCard(c => c.Type === 'アーツ' && !c.Restriction?.replace(/^-$/, '') && c.Timing === 'メインフェイズ');
+  const eff = effectsMap.get('PR-433')!.find(e => e.effectId === 'PR-433-E1')!;
+  const c0 = mkCtx({}, {}, 'PR-433');
+  const c = { ...c0, currentPhase: 'MAIN', otherState: { ...c0.otherState, lrig_trash: [mainOnly, atkOnly] } } as ExecCtx;
+  const r = executeAction(eff.action, c);
+  ok(!r.done && r.pending.type === 'SELECT_TARGET', '対象を選ぶ');
+  if (r.done || r.pending.type !== 'SELECT_TARGET') return;
+  ok(r.pending.candidates.includes(atkOnly), '🔴メインフェイズでも《アタックフェイズ》のアーツを対象にできる（使うのは後）');
+  const fin = finish(resumeSelectTarget([atkOnly], r.pending, ctxAfter(r, c)), c);
+  eq(JSON.stringify(fin.ownerState.opp_lrig_arts_usable_this_turn), JSON.stringify([{ cardNum: atkOnly, ignoreCostColors: true }]), '🔴このターンの許可を積む');
+  eq(JSON.stringify(fin.otherState.lrig_trash), JSON.stringify([mainOnly, atkOnly]), '🔴その場で使わない（相手のルリグトラッシュに置いたまま）');
+}));
+
+test('O-586 借りたアーツ: 色を無視して払える・使用タイミングは見る・相手のルリグトラッシュから無くなれば使えない', () => withSavedCursor(() => {
+  const allCards = [...cardMap.values()];
+  const WHITE = findCard(c => isSigni(c) && (c.Color ?? '') === '白');
+  const card = mkArts({ Cost: '《赤》×1', Timing: 'メインフェイズアタックフェイズ' });
+  const cm = new Map(cardMap) as Map<string, CardData>; cm.set(card.CardNum, card);
+  const em = new Map(effectsMap); em.set(card.CardNum, [mkArtsEff({ type: 'DRAW', count: 1 })]);
+  const me = { ...mkState({}), lrig_deck: [], energy: [WHITE],
+    opp_lrig_arts_usable_this_turn: [{ cardNum: card.CardNum, ignoreCostColors: true }] } as PlayerState;
+  const them = { ...mkState({}), lrig_trash: [card.CardNum] } as PlayerState;
+  const gate = (my: PlayerState, op: PlayerState, phase: TurnPhase, ignoreCostColors?: boolean) => {
+    const payer = buildArtsPayerCtx({ actor: my, opponent: op, isActorTurn: true, turnPhase: phase, cardMap: cm, effectsMap: em });
+    return checkArtsUse({ card, my, op, isMyTurn: true, turnPhase: phase, cards: allCards, cardMap: cm, effectsMap: em, payer, ignoreCostColors });
+  };
+  ok(!gate(me, them, 'MAIN').usable, '前提＝色を無視しなければ白のエナで《赤》は払えない');
+  const g = gate(me, them, 'MAIN', true);
+  ok(g.usable, '🔴色を無視すれば白のエナで払える');
+  eq(g.effectiveCost, '《無》×1', '実効コストは《無》（枚数は同じ）');
+  const list = (my: PlayerState, op: PlayerState, phase: TurnPhase) => listUsableArts({
+    my, op, isMyTurn: true, turnPhase: phase, cards: allCards, cardMap: cm, effectsMap: em,
+    payer: buildArtsPayerCtx({ actor: my, opponent: op, isActorTurn: true, turnPhase: phase, cardMap: cm, effectsMap: em }),
+  });
+  eq(list(me, them, 'ATTACK_ARTS').find(x => x.card.CardNum === card.CardNum)?.borrowedInst, card.CardNum, '🔴アタックフェイズのアーツの一覧に出る（CPU もここを見る）');
+  eq(listBorrowedArts(me, { ...them, lrig_trash: [] }, cm).length, 0, '🔴相手のルリグトラッシュから無くなったら使えない');
+  const atkOnly = mkArts({ CardNum: 'T-ARTS-2', Cost: '《赤》×1', Timing: 'アタックフェイズ' } as Partial<CardData>);
+  cm.set('T-ARTS-2', atkOnly); em.set('T-ARTS-2', [mkArtsEff({ type: 'DRAW', count: 1 })]);
+  const me2 = { ...me, opp_lrig_arts_usable_this_turn: [{ cardNum: 'T-ARTS-2', ignoreCostColors: true }] } as PlayerState;
+  ok(!list(me2, { ...them, lrig_trash: ['T-ARTS-2'] }, 'MAIN').some(x => x.card.CardNum === 'T-ARTS-2'), '🔴使用タイミングは無視しない（メインフェイズに《アタックフェイズ》だけのアーツは使えない）');
+  // カットイン窓＝スペルカットインのアーツなら借りたものも候補（色を無視する印つき）。
+  const cutin = mkArts({ CardNum: 'T-ARTS-3', Cost: '《赤》×1', Timing: 'メインフェイズスペルカットイン' } as Partial<CardData>);
+  cm.set('T-ARTS-3', cutin); em.set('T-ARTS-3', [mkArtsEff({ type: 'DRAW', count: 1 })]);
+  const me3 = { ...me, opp_lrig_arts_usable_this_turn: [{ cardNum: 'T-ARTS-3', ignoreCostColors: true }] } as PlayerState;
+  const them3 = { ...them, lrig_trash: ['T-ARTS-3'] } as PlayerState;
+  const SPELL = findCard(c => c.Type === 'スペル');
+  const cc = collectCutinCandidates({
+    my: me3, op: them3, responderId: 'ME', pendingSpell: { card_num: SPELL, caster_id: 'THEM', kind: 'spell' } as never,
+    hostState: them3, guestState: me3, hostId: 'THEM', turnPhase: 'MAIN', isMyTurn: false, cardMap: cm, effectsMap: em, lrigClass: 'ピルルク',
+  } as never).find(x => x.kind === 'effect' && x.instanceId === 'T-ARTS-3');
+  ok(!!cc && cc.kind === 'effect' && cc.borrowedFromOppLrigTrash === true && cc.borrowedIgnoreCostColors === true, '🔴カットイン窓に借りたアーツが出ない');
+}));
+
+asyncTest('O-586 performArts: 借りたアーツは使ったら持ち主のルリグトラッシュ（アンコールなら持ち主のルリグデッキ）・許可は消える', async () => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const encoreArts = [...effectsMap.keys()].find(n => {
+    const c = cardMap.get(n);
+    return c?.Type === 'アーツ' && encoreCostOf(n, effectsMap)?.coins === 1 && !encoreCostOf(n, effectsMap)?.exceed && !encoreCostOf(n, effectsMap)?.trashOwnKey;
+  })!;
+  ok(!!encoreArts, '前提＝コイン1枚のアンコールを持つアーツがある');
+  const run = async (encore: boolean) => {
+    const card = cardMap.get(encoreArts)!;
+    const pool = fill(10);
+    const me = { ...mkState({}), lrig_deck: [], energy: pool, coins: 3,
+      opp_lrig_arts_usable_this_turn: [{ cardNum: encoreArts, ignoreCostColors: true }] } as PlayerState;
+    const them = { ...mkState({}), lrig_trash: [encoreArts, 'WX01-018'], lrig_deck: [] } as PlayerState;
+    const row = {
+      room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+      turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3, host_state: me, guest_state: them,
+      game_logs: [], updated_at: '2026-12-04T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+      host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+      first_player_id: HOST, pending_spell: null, pending_effect: null, effect_stack: null,
+      winner_id: null, host_end_ack: false, guest_end_ack: false,
+    } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row);
+    const { io } = createHeadlessIo(persist);
+    const cm = new InstanceMap<CardData>(cardMap);
+    const ctx = { bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST, isHost: true,
+      effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+      collectBoardDiff: (() => ({ entries: [] })) as never, io } as never;
+    const nCost = parseGrowCost(card.Cost).reduce((s2, e) => s2 + e.count, 0);
+    await performArtsForO586(card, { costIndices: new Set(Array.from({ length: nCost }, (_, i) => i)), encore, fromOppLrigTrash: encoreArts }, {
+      actor: me, opponent: them, actorId: HOST, actorKey: 'host_state', isActorTurn: true,
+      energyPayPool: me.energy.map((cardNum, index) => ({ zone: 'energy', index, cardNum })) as never,
+      energyTrashSubInfo: { wildcardInstIds: new Set(), colorOverrideMap: new Map(), keySubInstId: null },
+      blockedSelf: new Set(), enaAllMulti: false, enaMultiStripped: false,
+    }, ctx);
+    return persist.current()!;
+  };
+  const used = await run(false);
+  eq(used.guest_state.lrig_trash.at(-1), encoreArts, '🔴使ったら相手のルリグトラッシュの一番上（FAQ①）');
+  eq(used.guest_state.lrig_trash.filter(x => x === encoreArts).length, 1, '🔴相手のルリグトラッシュで二重にならない');
+  ok(!used.host_state.lrig_trash.includes(encoreArts) && !used.host_state.lrig_deck.includes(encoreArts), '🔴自分の置き場に入らない（持ち主は相手）');
+  eq((used.host_state.opp_lrig_arts_usable_this_turn ?? []).length, 0, '🔴使ったら許可は消える');
+  ok([...(used.effect_stack?.queue ?? []), ...(used.effect_stack?.pendingTurn ?? [])].some(e => e.cardNum === encoreArts), 'アーツの効果がスタックに載る（効果の持ち主は使った側）');
+  const enc = await run(true);
+  eq(enc.guest_state.lrig_deck[0], encoreArts, '🔴アンコールなら相手のルリグデッキへ（FAQ②）');
+  ok(!enc.guest_state.lrig_trash.includes(encoreArts), 'アンコールならルリグトラッシュには無い');
+  ok(!enc.host_state.lrig_deck.includes(encoreArts), '🔴自分のルリグデッキには戻らない');
+});
+
 // 2026-12-04＝任意コストが `costText` だけ（エンジンは読まない）＝**何も払わずに「支払った」扱い**だった（`SP07-009` ほか12効果）。
 //   残してよいのは支払いが別の場所で扱われるものだけ＝グロウ時の公開（`WD13-002`/`003`＝`collectGrowCostReductions`）と《赤×0》（`WX12-011`）。
 test('2026-12-04: 任意コストを costText だけで書かない（何も払わずに支払った扱いになる）', () => withSavedCursor(() => {
@@ -100302,6 +100423,10 @@ test('カード一覧の並び順（listOrder.txt）: 全カードが1回ずつ�
   eq(sortByListOrder(cs, ['C', 'A']).map(c => c.CardNum).join(''), 'CABD', '載っていないカードは元の順で後ろ');
 });
 
+void (async () => {
+for (const t of asyncTestQueue) {
+  try { await t.fn(); pass++; } catch (e) { fails.push(`${t.name}: ${(e as Error).message}`); }
+}
 if (listMode) {
   listedNames.forEach(n => console.log(n));
   console.log(`\n(計 ${listedNames.length} テスト)`);
@@ -100321,4 +100446,5 @@ if (onlyFilters.length) {
 }
 if (fails.length) { console.log('\n--- FAIL ---'); fails.forEach(f => console.log('  ✗ ' + f)); process.exit(1); }
 else console.log(onlyFilters.length ? `✓ 絞り込み ${ranCount} 本 通過（全件ではない）` : '✓ 全構文ゴールデン通過');
+})();
 

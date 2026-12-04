@@ -3961,7 +3961,8 @@ export function execStubPart2(
       //     写経すると「UI では使えないのに効果からは使える」型の無言のズレになる）。
       //   ⚠**使用者は常に効果の持ち主**＝相手のトラッシュ／ルリグトラッシュ発でも原文は
       //     「**あなたの**手札／ルリグデッキにあるかのように使用する」なので `ownerState` のルリグ限定で見る。
-      if (!stub.ignoreRestrictions) {
+      // 🆕§5.3 `O-586`＝「このターン…使用してもよい」（許可）は対象に取る時点で限定条件・使用タイミングを見ない（使う時点で見る）。
+      if (!stub.ignoreRestrictions && !stub.grantUseThisTurn) {
         const lrigNumUS = ctx.ownerState.field.lrig.at(-1);
         const lrigClassUS = effectiveLrigClass(ctx.ownerState, ctx.cardMap.get(getCardNum(lrigNumUS ?? ''))?.CardClass);
         candsUS = candsUS.filter(cn => meetsRestriction(ctx.cardMap.get(getCardNum(cn))?.Restriction ?? '', lrigClassUS));
@@ -3970,7 +3971,7 @@ export function execStubPart2(
       //   旧＝メインフェイズに《アタックフェイズ》だけのアーツも使えた。⚠いまのフェイズが分からないときは絞らない。
       const phaseJaUS = ctx.currentPhase === 'MAIN' ? 'メインフェイズ'
         : typeof ctx.currentPhase === 'string' && ctx.currentPhase.startsWith('ATTACK') ? 'アタックフェイズ' : undefined;
-      if (phaseJaUS) candsUS = candsUS.filter(cn => {
+      if (phaseJaUS && !stub.grantUseThisTurn) candsUS = candsUS.filter(cn => {
         const c = ctx.cardMap.get(getCardNum(cn));
         return c?.Type !== 'アーツ' || (c.Timing ?? '').includes(phaseJaUS);
       });
@@ -3997,6 +3998,21 @@ export function execStubPart2(
     if (!cnUS) return done(addLog(ctx, '[トラッシュから使用: スペル未選択]'));
     const cardUS = ctx.cardMap.get(getCardNum(cnUS));
     if (!cardUS) return done(addLog(ctx, '[トラッシュから使用: カードデータなし]'));
+    // 🆕**§5.3 `O-586`（2026-12-04）＝「このターン、それを（あなたのルリグデッキにあるかのように）使用してもよい」**（`PR-433-E1`）。
+    //   🔴旧＝その場で1回使うだけ＝**後のフェイズ（メインで対象にしてアタックフェイズのアーツを使う）で使えなかった**。
+    //   ⇒ カードは動かさず、使用者（効果の持ち主）に**このターンの許可**を積む。使う入口はアーツの一覧
+    //   （`artsUseGate.listBorrowedArts`＝相手のルリグトラッシュの表示・カットイン窓・CPU）。
+    if (stub.grantUseThisTurn && stub.value2 === 'opp_lrig_trash') {
+      const curOA = ctx.ownerState.opp_lrig_arts_usable_this_turn ?? [];
+      if (curOA.some(e => e.cardNum === cnUS)) return done(ctx);
+      return done(addLog({
+        ...ctx,
+        ownerState: {
+          ...ctx.ownerState,
+          opp_lrig_arts_usable_this_turn: [...curOA, { cardNum: cnUS, ...(stub.useIgnoreCostColors ? { ignoreCostColors: true } : {}) }],
+        },
+      }, `${cardUS.CardName}をこのターン、ルリグデッキにあるかのように使用できる${stub.useIgnoreCostColors ? '（コストの色を無視して支払える）' : ''}`));
+    }
     // 印刷コスト「《白》×１《赤》×２」を色の配列へ展開する（×N は 《》の**外**にある表記）。
     const colorsUS: string[] = [];
     for (const m of (cardUS.Cost ?? '').matchAll(/《([^》]+)》×([０-９\d]+)/g)) {

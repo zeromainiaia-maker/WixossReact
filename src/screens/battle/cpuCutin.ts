@@ -3,7 +3,7 @@ import type { CardEffect } from '../../types/effects';
 import { getCardNum } from '../../engine/execUtils';
 import { collectCutinCandidates, type CutinCandidateInput } from './cutinCandidates';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
-import { energyCostToString, parseGrowCost } from './costs';
+import { energyCostToString, ignoreArtsCostColors, parseGrowCost } from './costs';
 import { evaluateBoard, simulateEffect, type LookaheadCtx } from './cpuLookahead';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { paidFieldLevels, pickCpuResonaSelection, pickCpuResonaZone } from './cpuSummon';
@@ -111,7 +111,10 @@ export function cpuCanAutoPayCutin(effect: CardEffect | undefined): boolean {
  */
 const cutinCostStr = (c: CutinCandidate, artsCostOf?: (card: CardData) => string): string =>
   c.kind !== 'effect' ? ''
-    : `${c.source === 'lrig_deck' && artsCostOf ? artsCostOf(c.card) : energyCostToString(c.effect.cost?.energy ?? [])}`
+    : `${c.source === 'lrig_deck' && artsCostOf
+      // 🆕§5.3 `O-586`＝借りた相手のアーツは色を無視して払える（`CutinModal` の `colorsFor` と同じ）。
+      ? (c.borrowedIgnoreCostColors ? ignoreArtsCostColors(artsCostOf(c.card)) : artsCostOf(c.card))
+      : energyCostToString(c.effect.cost?.energy ?? [])}`
       + (c.additionalColorlessCost ? `《無》×${c.additionalColorlessCost}` : '');
 
 /** 候補のエナコストの合計（軽い順に並べるための鍵）。 */

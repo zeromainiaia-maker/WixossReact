@@ -6646,6 +6646,12 @@ export interface StubAction {
    */
   useIgnoreCostColors?: boolean;
   /**
+   * 🆕**§5.3 `O-586`（2026-12-04）＝「**このターン**、それをあなたのルリグデッキにあるかのように使用してもよい」**（`PR-433-E1`）。
+   * 解決時に使うのではなく、**選んだアーツをそのターンのあいだ使える**ようにする（`PlayerState.opp_lrig_arts_usable_this_turn`）。
+   * ⚠対象に取る時点では**使用タイミング・限定条件で絞らない**（使う時点で見る＝メインで対象にしてアタックフェイズに使える）。
+   */
+  grantUseThisTurn?: boolean;
+  /**
    * 🆕**§5.3 `O-281`（2026-09-08）＝「それを（コストを支払わずに）**限定条件を無視して**使用する」**
    * （`WXK09-002-E1` の1効果だけ）。`USE_SPELL_FROM_TRASH_PAYING_COST` の候補絞り込みで
    * `meetsRestriction` を**飛ばす**印。

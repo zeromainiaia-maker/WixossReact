@@ -642,7 +642,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     };
     await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: artsActor }));
     // 🆕2026-09-22＝ベットは人間と同じ口（`betCoins`）で宣言する（判断は `cpuBet.ts`）。
-    await performArts(choice.card, { costIndices: choice.costIndices, betCoins: choice.betCoins }, {
+    await performArts(choice.card, { costIndices: choice.costIndices, betCoins: choice.betCoins, fromOppLrigTrash: choice.borrowedInst }, {
       actor: artsActor, opponent: huSt,
       actorId: CPU_PLAYER_ID, actorKey: 'guest_state',
       isActorTurn,

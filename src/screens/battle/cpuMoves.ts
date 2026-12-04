@@ -1299,11 +1299,18 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
       return simulateEffect(move.choice.effect, move.choice.cardNum, marked, paid.opp, lctxOf(move.phase));
     }
     case 'arts': {
-      const inst = actor.lrig_deck.find(id => getCardNum(id) === move.choice.card.CardNum) ?? move.choice.card.CardNum;
+      // 🆕§5.3 `O-586`＝借りた相手のアーツは相手のルリグトラッシュの一番上へ（`performArts` と同じ）・許可を消す。
+      const borrowed = move.choice.borrowedInst;
+      const inst = borrowed ?? actor.lrig_deck.find(id => getCardNum(id) === move.choice.card.CardNum) ?? move.choice.card.CardNum;
       // 🆕ベットする手は「ベットした盤面」で解く（`withCpuBet`＝`performArts` と同じ3キー）。
       const paid = withCpuBet(markUsed(payEnergy(actor, move.pool, move.choice.costIndices), move.choice.card.CardNum), move.choice.betCoins);
-      const used: PlayerState = { ...paid, lrig_deck: paid.lrig_deck.filter(id => id !== inst) };
-      return resolveActivated(inst, used, opponent, move.turnPhase);
+      const used: PlayerState = borrowed
+        ? { ...paid, opp_lrig_arts_usable_this_turn: (paid.opp_lrig_arts_usable_this_turn ?? []).filter(e => e.cardNum !== borrowed) }
+        : { ...paid, lrig_deck: paid.lrig_deck.filter(id => id !== inst) };
+      const oppUsed: PlayerState = borrowed
+        ? { ...opponent, lrig_trash: [...opponent.lrig_trash.filter(id => id !== borrowed), borrowed] }
+        : opponent;
+      return resolveActivated(inst, used, oppUsed, move.turnPhase);
     }
     case 'spell': {
       const inst = actor.hand[move.choice.handIndex];

@@ -23481,6 +23481,81 @@ scenarios.v313EffectSpellPass = {
   async drive(page, H) { return driveO582(page, H, false); },
 };
 
+// ── 2026-12-04（§5.3 `O-586`・`V-319`）＝《ストール・ストーリー》（`PR-433`）で借りた相手のアーツを、後から相手のルリグトラッシュの表示から使う ──
+// 🔴**実機が要る理由**＝入口は画面（相手の Lトラッシュ → カード → 「使用（ルリグデッキにあるかのように…）」→ ArtsModal）。
+// 🔑観測点＝①《ストール・ストーリー》の解決では何も使わない（許可だけ）②白のエナ2枚で《赤》×１《無》×１の《焼石炎》を払える（色を無視）
+//   ③使った《焼石炎》は**相手の**ルリグトラッシュの一番上に戻る・相手のシグニがバニッシュされる。
+scenarios.v319BorrowedArts = {
+  title: 'O-586 PR-433 で借りた相手のアーツを相手のルリグトラッシュから使う（色は無視・持ち主の置き場へ）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD02-002#1'], 'lrig_deck': ['PR-433#1'], 'energy': ['WD01-013#11', 'WD01-013#12'],
+      'actions_done': [],
+    },
+    guestSet: {
+      'field.lrig': ['WD03-002#2'], 'field.signi': [['WD01-013#1'], null, null], 'field.signi_down': [false, false, false],
+      'lrig_trash': ['WD02-008#5'],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const clickRe = async (re) => {
+      const b = page.getByRole('button', { name: re }).first();
+      if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return 'btn:' + re; }
+      return null;
+    };
+    let stage = 'pr433-open', granted = false;
+    const picked = new Set();
+    for (let s = 0; s < 40; s++) {
+      await page.waitForTimeout(700);
+      let did = null;
+      const st = await H.queryState();
+      const logs = (st?.logTail ?? []).map(String);
+      if (!granted && logs.some(l => l.includes('ルリグデッキにあるかのように使用できる'))) { granted = true; stage = 'borrow-open'; }
+      if (stage === 'pr433-open') {
+        did = await H.clickTestId('my-lrig-dk'); await page.waitForTimeout(500);
+        did = (did ?? '') + '/' + (await H.clickTestId('zone-card-0') ?? '-'); stage = 'pr433-use';
+      } else if (stage === 'borrow-open' && !st?.pendingEffect && !(st?.stackLen > 0)) {
+        if ((st?.guest?.lrigTrashCards ?? []).length !== 1) return { pass: false, detail: `🔴《ストール・ストーリー》の解決でアーツを使ってしまった（相手のLトラッシュ=${JSON.stringify(st?.guest?.lrigTrashCards)}）` };
+        did = await H.clickTestId('op-lrig-trash'); await page.waitForTimeout(500);
+        did = (did ?? '') + '/' + (await H.clickTestId('zone-card-0') ?? '-'); stage = 'borrow-use';
+      } else {
+        did = await clickRe(/^使用（ルリグデッキにあるかのように/);
+        if (!did && stage === 'pr433-use') { const b = page.getByRole('button', { name: '使用', exact: true }).first(); if (await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); did = 'btn:使用'; } }
+        if (!did) {
+          const submit = page.getByRole('button', { name: 'アーツ使用', exact: false }).first();
+          if (await submit.count() && await submit.isVisible().catch(() => false)) {
+            if (await submit.isEnabled().catch(() => false)) { await submit.click().catch(() => {}); did = 'btn:アーツ使用'; picked.clear(); }
+            else for (let i = 0; i < 4; i++) {
+              if (picked.has(i)) continue;
+              const e = page.getByTestId(`artscost-energy-${i}`).first();
+              if (await e.count() && await e.isVisible().catch(() => false)) { await e.click().catch(() => {}); picked.add(i); did = `artscost-energy-${i}`; break; }
+            }
+          }
+        }
+        if (!did) {
+          const pk = page.getByTestId('pick-0').first();
+          if (await pk.count() && await pk.isVisible().catch(() => false) && !(await page.getByRole('button', { name: /決定 \(1\// }).count())) { await pk.click().catch(() => {}); did = 'pick-0'; }
+        }
+        if (!did) did = await H.clickTextOrBtn(['発動順序を確定', '決定', 'OK', 'はい']);
+      }
+      const st2 = await H.queryState();
+      H.log(`  v319[${s}] ${stage} -> ${did ?? 'なし'} | 相手Lトラッシュ=${JSON.stringify(st2?.guest?.lrigTrashCards)} 相手シグニ=${JSON.stringify(st2?.guest?.fieldSigni?.[0])} 自エナ=${st2?.host?.energy} pEff=${st2?.pendingEffect ?? '-'} logs=${JSON.stringify((st2?.logTail ?? []).slice(-2))}`);
+      if (stage === 'borrow-use' && !st2?.pendingEffect && !(st2?.stackLen > 0) && !(st2?.guest?.fieldSigni?.[0]?.length)) {
+        const lt = st2?.guest?.lrigTrashCards ?? [];
+        const top = String(lt.at(-1) ?? '');
+        const hostHas = (st2?.host?.lrigTrashCards ?? []).some(c => String(c).startsWith('WD02-008'));
+        if (top.startsWith('WD02-008') && lt.length === 1 && !hostHas && st2?.host?.energy === 0) {
+          return { pass: true, detail: '借りた《焼石炎》を白のエナ2枚で使い（色を無視）、相手のシグニをバニッシュ・《焼石炎》は相手のルリグトラッシュへ戻った' };
+        }
+        return { pass: false, detail: `置き場が違う（相手Lトラッシュ=${JSON.stringify(lt)} 自分のLトラッシュに入った=${hostHas} 自エナ=${st2?.host?.energy}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（stage=${stage} granted=${granted} 相手Lトラッシュ=${JSON.stringify(fin?.guest?.lrigTrashCards)} pEff=${fin?.pendingEffect ?? '-'}）` };
+  },
+};
+
 // ── 2026-12-04（`O-585`・RULES `R-71`・`V-318`）＝【ランサー】のクラッシュはダメージではない＝【シグニバリア】で防げない ──────────
 // 🔴**実機が要る理由**＝判定は `resolveSigniBattle.ts` の `crashOneLife`（画面のバトル解決）。
 // 🔑観測点＝相手のライフクロスが1枚減り、【シグニバリア】は消費されずに残る。

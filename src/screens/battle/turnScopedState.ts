@@ -53,6 +53,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   signi_replayed_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'signi replayed through the check zone during the current turn (read as a diff by detectPlacedSigni)' },
   // 🆕§5.3 `O-185`＝「このターン、あなたはそれらを使用してもよい」の許可は、そのターンだけ。
   trash_spells_usable_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'permission to use the named trash spells lasts for the current turn' },
+  opp_lrig_arts_usable_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: "permission to use the opponent's lrig-trash arts as if in your lrig deck lasts for the current turn (O-586)" },
   // 🆕§5.3 `O-246`＝「1枚多く公開してもよい」の権利も、そのターンだけ。
   reveal_count_plus_one_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'optional +1 reveal replacement lasts for the current turn' },
   // 🆕§5.3 `O-236`＝ルリグのアタック上限・回数・ダウン中アタックは、そのターンだけ。

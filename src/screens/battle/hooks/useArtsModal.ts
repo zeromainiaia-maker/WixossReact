@@ -20,6 +20,8 @@ export interface ArtsModalState {
   betAmount: number;
   isBoosting: boolean;
   isEncore: boolean;
+  /** 🆕§5.3 `O-586`＝相手のルリグトラッシュから借りて使うアーツの個体番号（`PR-433`）。自分のルリグデッキのアーツなら `null`。 */
+  pendingArtsFromOppLrigTrash: string | null;
 }
 
 const initialState: ArtsModalState = {
@@ -33,6 +35,7 @@ const initialState: ArtsModalState = {
   betAmount: 0,
   isBoosting: false,
   isEncore: false,
+  pendingArtsFromOppLrigTrash: null,
 };
 
 export function useArtsModal() {
@@ -50,14 +53,14 @@ export function useArtsModal() {
     setIsBoosting: set.isBoosting,
     setIsEncore: set.isEncore,
     /** アーツ詳細（Phase2）を開く：対象カード＋減額後実効コストをセットし選択を白紙化 */
-    openArtsModal: (card: CardData, effectiveCost: string | null) =>
-      patch({ pendingArtsCard: card, pendingArtsEffectiveCost: effectiveCost, selectedArtsCost: new Set(), selectedArtsUseCostPay: new Set(), declaredArtsChooseCount: 0, isBoosting: false, showArtsModal: true }),
+    openArtsModal: (card: CardData, effectiveCost: string | null, fromOppLrigTrash: string | null = null) =>
+      patch({ pendingArtsCard: card, pendingArtsEffectiveCost: effectiveCost, selectedArtsCost: new Set(), selectedArtsUseCostPay: new Set(), declaredArtsChooseCount: 0, isBoosting: false, showArtsModal: true, pendingArtsFromOppLrigTrash: fromOppLrigTrash }),
     /** モーダルを閉じて選択・ベット・アンコールを全リセット（keySubstituteEnabled はキー側で別途） */
     closeArtsModal: () =>
       patch({
         showArtsModal: false, pendingArtsCard: null, selectedArtsCost: new Set(),
         selectedArtsDiscard: new Set(), selectedArtsUseCostPay: new Set(), declaredArtsChooseCount: 0,
-        betAmount: 0, isBoosting: false, isEncore: false,
+        betAmount: 0, isBoosting: false, isEncore: false, pendingArtsFromOppLrigTrash: null,
       }),
     /** コスト支払いエナの選択トグル */
     toggleArtsCost: (idx: number) =>

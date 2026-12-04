@@ -288,6 +288,8 @@ export interface CpuArtsChoice {
   costIndices: Set<number>;
   /** 🆕ベットするコインの枚数（省略＝0＝宣言しない）。 */
   betCoins?: number;
+  /** 🆕§5.3 `O-586`＝借りた相手のアーツ（`performArts` の `fromOppLrigTrash`）。 */
+  borrowedInst?: string;
 }
 
 export interface CpuArtsPickInput {
@@ -337,6 +339,8 @@ export interface CpuArtsCandidate {
   costIndices: Set<number>;
   /** 🆕ベットするコインの枚数（0＝宣言しない・`cpuBet.ts`）。`costIndices` はこの宣言に合わせた支払い。 */
   betCoins: number;
+  /** 🆕§5.3 `O-586`＝`PR-433` で借りた相手のアーツ（相手のルリグトラッシュの個体番号）。 */
+  borrowedInst?: string;
 }
 
 /**
@@ -348,7 +352,7 @@ export function listCpuArts(p: CpuArtsPickInput, isMyTurn: boolean): CpuArtsCand
   const { actor, opponent, cards, cardMap, effectsMap, payer } = p;
   const poolNums = energyPoolCardNums(payer.energyPayPool);
   const candidates: CpuArtsCandidate[] = [];
-  for (const { card, check } of listUsableArts({
+  for (const { card, check, borrowedInst } of listUsableArts({
     my: actor, op: opponent, isMyTurn, turnPhase: p.turnPhase,
     cards, cardMap, effectsMap, payer, effectivePowers: p.effectivePowers,
   })) {
@@ -397,7 +401,7 @@ export function listCpuArts(p: CpuArtsPickInput, isMyTurn: boolean): CpuArtsCand
       // 🆕2026-09-22＝**除去は対象がいるときだけ除去として数える**（バグ報告 `4d79fdf9`＝対象のいない《付和雷同》）。
       .filter(k => k !== 'removal' || acts.some(e => removalTargetExists(e.action, opponent, cardMap, p.effectivePowers, betCoins > 0)))
       .sort((a, b) => KIND_PRIORITY[a] - KIND_PRIORITY[b]);
-    candidates.push({ card, check, kinds, costIndices, betCoins });
+    candidates.push({ card, check, kinds, costIndices, betCoins, ...(borrowedInst ? { borrowedInst } : {}) });
   }
   return candidates;
 }
@@ -408,16 +412,16 @@ function pickCpuArtsBy(
 ): CpuArtsChoice | null {
   const { actor, opponent } = p;
   const candidates: CpuArtsChoice[] = [];
-  for (const { card, check, kinds, costIndices, betCoins } of listCpuArts(p, opts.isMyTurn)) {
+  for (const { card, check, kinds, costIndices, betCoins, borrowedInst } of listCpuArts(p, opts.isMyTurn)) {
     // 🆕§5.7 `S-31` ③＝**作戦データがこの窓に指名した札は、分類を通らなくても候補になる**。
     //   🔴これが③の本体＝実測でユーザー作21デッキのアーツ76種のうち52種が「分類できない」（ドロー・サーチ・強化・展開）。
     if (planArtsMarkedFor(p.plan, card.CardNum, opts.window)) {
-      candidates.push({ card, check, kind: 'plan', costIndices, betCoins });
+      candidates.push({ card, check, kind: 'plan', costIndices, betCoins, borrowedInst });
       continue;
     }
     const kind = kinds.find(k => opts.allowKinds.has(k));
     if (!kind) continue;
-    candidates.push({ card, check, kind, costIndices, betCoins });
+    candidates.push({ card, check, kind, costIndices, betCoins, borrowedInst });
   }
   // 🆕2026-10-26＝**相手ターンの応答窓は、使える全アーツを先読みで比べる**（`defenseArtsLookahead`）。
   const defense = opts.isMyTurn ? null : pickDefenseArtsByLookahead(p);
@@ -470,12 +474,12 @@ function pickDefenseArtsByLookahead(p: CpuArtsPickInput): { choice: CpuArtsChoic
   const lrigIdOf = (num: string) => p.actor.lrig_deck.find(id => getCardNum(id) === num) ?? num;
   const rejected = new Set<string>();
   let best: { choice: CpuArtsChoice; gain: number } | null = null;
-  for (const { card, check, kinds, costIndices, betCoins } of listCpuArts(p, false)) {
+  for (const { card, check, kinds, costIndices, betCoins, borrowedInst } of listCpuArts(p, false)) {
     const gain = scoreCardUseGain(lrigIdOf(card.CardNum), costIndices.size, withCpuBet(p.actor, betCoins ?? 0), p.opponent, lctx, 'lrig_deck');
     if (gain === null) continue;
     if (gain <= 0) { rejected.add(card.CardNum); continue; }
     const kind: CpuArtsPickKind = planArtsMarkedFor(p.plan, card.CardNum, 'defense') ? 'plan' : (kinds[0] ?? 'plan');
-    if (!best || gain > best.gain) best = { choice: { card, check, kind, costIndices, betCoins }, gain };
+    if (!best || gain > best.gain) best = { choice: { card, check, kind, costIndices, betCoins, borrowedInst }, gain };
   }
   return { choice: best?.choice ?? null, rejected };
 }

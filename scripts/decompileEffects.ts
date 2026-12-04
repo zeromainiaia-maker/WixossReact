@@ -3970,6 +3970,11 @@ function actionJa(a?: Action, effectType?: string): string {
         const useJa = a.useSpellCostMultiplier && a.useSpellCostMultiplier > 1
           ? `コストを${a.useSpellCostMultiplier}倍支払って${useVerbJa}`
           : a.useSpellIgnoreCost ? `コストを支払わずに${useVerbJa}` : useVerbJa;
+        // 🆕§5.3 `O-586`＝「このターン、それを（あなたのルリグデッキにあるかのように）使用してもよい」＝許可（その場では使わない）。
+        if (a.grantUseThisTurn) {
+          return `${zoneJa}から${filterJa(a.selectTarget?.filter)}${kindJa}${countJa}を対象とし、このターン、それをあなたのルリグデッキにあるかのように使用してもよい（許可）`
+            + (a.useIgnoreCostColors ? '。この方法で使用する際、コストの色を無視して支払える' : '');
+        }
         return `${zoneJa}から${filterJa(a.selectTarget?.filter)}${kindJa}${countJa}を対象とし、それを${useJa}`
           + (red ? `。それの使用コストは${red}減る` : '')
           + (a.useIgnoreCostColors ? '。この方法で使用する際、コストの色を無視して支払える' : '')

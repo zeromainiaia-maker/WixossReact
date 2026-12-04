@@ -19,7 +19,7 @@ import { getRiseRequirement, isTrashImmuneByOpponent } from '../../engine/execUt
 import { isHandSigniPlayBlockedByPower } from '../../engine/blockAction';
 import { declaredSigniOverride, meetsRestriction, type effectiveLrigClass } from './growLogic';
 import { planRiseSummon } from './riseSummon';
-import { hasIgnoreLrigRestriction, checkArtsUse } from './artsUseGate';
+import { hasIgnoreLrigRestriction, checkArtsUse, listBorrowedArts } from './artsUseGate';
 import { checkSpellUse } from './spellUseGate';
 import { checkKeyPieceUse } from './keyPieceUseGate';
 import { listOffFieldActivatableEffects, offFieldActivateTiming, isEnergyAcceActivated } from './offFieldActivateGate';
@@ -198,6 +198,30 @@ export function opTrashCardActions(c: CardActionCtx, h: CardActionHandlers, card
     label: '【使用】このターン使用できる（コストを支払う）',
     color: '#ff6b35',
     onClick: () => { void castGrantedTrashSpell(cardNum, 'opponent'); },
+  }];
+}
+
+/**
+ * 🆕§5.3 `O-586`（2026-12-04）＝**相手のルリグトラッシュ**のカードアクション＝`PR-433` で借りたアーツの「使用」だけを出す。
+ * ⚠判定は `checkArtsUse` の1本（`ignoreCostColors` だけ足す）＝使用タイミング・限定条件・封じ・実効コストは自分のアーツと同じ。
+ * ⚠`cardNum` は表示の個体番号（ルリグトラッシュの中身そのもの）。
+ */
+export function opLrigTrashCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string): CardAction[] {
+  const { loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, myArtsPayerCtx, effectivePowers } = c;
+  if (loading || !myArtsPayerCtx) return [];
+  const borrowed = listBorrowedArts(my, op, battleCardMap).find(b => b.instanceId === cardNum);
+  if (!borrowed) return [];
+  const check = checkArtsUse({
+    card: borrowed.card, my, op, isMyTurn, turnPhase: bs.turn_phase,
+    cards: battleCards, cardMap: battleCardMap, effectsMap,
+    payer: myArtsPayerCtx, effectivePowers, ignoreCostColors: borrowed.ignoreCostColors,
+  });
+  if (!check.usable) return [];
+  return [{
+    label: borrowed.ignoreCostColors ? '使用（ルリグデッキにあるかのように・コストの色は無視）' : '使用（ルリグデッキにあるかのように）',
+    color: C.coin,
+    // ⚠色を無視した実効コストを必ず持ち込む（`effectiveCostForModal` は印刷コストと同じなら null＝色が戻る）。
+    onClick: () => { h.openArtsModal(borrowed.card, check.effectiveCost, borrowed.instanceId); },
   }];
 }
 

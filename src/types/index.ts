@@ -1534,6 +1534,14 @@ export interface PlayerState {
    * ⚠ターン終了でクリア（`turnScopedState.ts`）。
    */
   trash_spells_usable_this_turn?: { cardNum: string; from: 'self' | 'opponent' }[];
+  /**
+   * 🆕**§5.3 `O-586`（2026-12-04）＝「このターン、それ（対戦相手のルリグトラッシュのアーツ）を
+   * あなたのルリグデッキにあるかのように使用してもよい」**（`PR-433-E1`）の許可。
+   * ⚠カードは**相手のルリグトラッシュに置いたまま**＝使うときに取り出し、解決後は持ち主の置き場へ（公式FAQ①②）。
+   * ⚠`ignoreCostColors`＝印刷コストの色を無視して払える（枚数・追加コストの色は無視しない＝FAQ④）。
+   * ⚠使ったら消す（別の領域へ移ったカードは新しいカード）。ターン終了でクリア（`turnScopedState.ts`）。
+   */
+  opp_lrig_arts_usable_this_turn?: { cardNum: string; ignoreCostColors?: boolean }[];
   // 🆕2026-08-27 B8: ON_PLAY の**由来ゾーン限定**（`triggerCondition.fromZones`）用に、場に出した瞬間の
   // 移動元を `"<instanceId>:<zone>"` で記録する。⚠**盤面差分（`detectPlacedFromZone`）だけでは足りない**＝
   // `execAddToField` は**ゾーン選択インタラクションの前に元の領域からカードを取り除く**ので、

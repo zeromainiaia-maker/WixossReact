@@ -1851,6 +1851,22 @@ export function boostCostOf(
 export function energyCostToString(costs: { color: string; count: number }[]): string {
   return costs.map(e => `《${e.color}》×${e.count}`).join('');
 }
+/**
+ * 🆕§5.3 `O-586`（2026-12-04）＝「そのコストの色を無視して支払ってもよい」（`PR-433`）＝エナの色をすべて《無》に読み替える。
+ * 🔴**枚数は変えない**・コインはそのまま（公式FAQ④「エナの数は無視できない」）。
+ * ⚠**追加コスト（`extraCosts`・ブースト等）には当てない**＝呼び出し側が印刷コスト由来の実効コストだけに当てる（FAQ④）。
+ */
+export function ignoreArtsCostColors(cost: string): string {
+  if (!cost || cost === 'なし' || cost === '-') return cost;
+  let total = 0, coins = '', matched = false;
+  for (const m of cost.matchAll(/《([^》]+)》×([０-９\d]+)/g)) {
+    matched = true;
+    if (m[1] === 'コイン' || m[1] === 'コインアイコン') { coins += m[0]; continue; }
+    total += parseInt(toHalfWidth(m[2]));
+  }
+  if (!matched) return cost;
+  return `《無》×${total}${coins}`;
+}
 export function findCounterSpellMaxCost(action: import('../../types/effects').EffectAction): number | undefined {
   if (action.type === 'COUNTER_SPELL') return (action as import('../../types/effects').CounterSpellAction).maxCost;
   if (action.type === 'SEQUENCE') {

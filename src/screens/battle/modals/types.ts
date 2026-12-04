@@ -25,6 +25,13 @@ export interface EffectCutinCandidate {
   countersSpell?: boolean;
   /** 🆕2026-12-04＝打ち消しが選択肢の中にだけある＝打ち消しの肢を選んだときだけ打ち消す（`counterable_spell_this_turn`）。 */
   counterInChoice?: boolean;
+  /**
+   * 🆕§5.3 `O-586`＝`PR-433` で借りた**相手のルリグトラッシュのアーツ**（`instanceId` は相手のルリグトラッシュの個体）。
+   * 支払い画面は印刷コストの色を無視する（許可が `ignoreCostColors` のとき）・使ったら持ち主（相手）のルリグトラッシュへ。
+   */
+  borrowedFromOppLrigTrash?: boolean;
+  /** 🆕`O-586`＝借りたアーツの許可が「コストの色を無視して支払ってもよい」（支払い画面・CPU のコスト計算が読む）。 */
+  borrowedIgnoreCostColors?: boolean;
 }
 
 export interface ResonaCutinCandidate {

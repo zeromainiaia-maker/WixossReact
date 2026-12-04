@@ -1,5 +1,14 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-05 §5.3 `O-586`＝「このターン、相手のルリグトラッシュのアーツをあなたのルリグデッキにあるかのように使用してもよい」の機構（`PR-433`）
+
+実機の要否＝`src/screens/`（相手の Lトラッシュの表示・ArtsModal・カットイン・`performArts`）と新しい機構＝実機まで（`v319BorrowedArts` PASS）。
+
+| 真因 | 影響 | 検証 |
+|---|---|---|
+| 🔴**「このターン、それを使用してもよい」（許可）を「その場で1回使う」として処理していた**＝メインで対象にした《アタックフェイズ》のアーツをアタックフェイズに使えない・対象にも取れなかった（その場の使用タイミングで絞っていた）→ 許可 `PlayerState.opp_lrig_arts_usable_this_turn`（ターン終了でクリア）を積むだけにし（`grantUseThisTurn`）、アーツの全入口が `artsUseGate.listBorrowedArts` を見る＝①相手の Lトラッシュの表示に「使用（ルリグデッキにあるかのように）」②カットイン窓 ③CPU の一覧と先読み。判定は `checkArtsUse` の1本（`ignoreCostColors` で実効コストの色だけ《無》に読み替え＝枚数・追加コストの色は無視しない＝公式FAQ④）。`performArts`／`performCutinUse` は借りたアーツを持ち主（相手）のルリグトラッシュの一番上へ・アンコールなら相手のルリグデッキへ（FAQ①②）・許可を消す | `PR-433-E1`（1効果） | golden `O-586` 3本（反転確認済み）・実機 `v319BorrowedArts` PASS・`npm run gates` 全緑 |
+| golden に**非同期テストの口**（`asyncTest`）が無く、`performArts` を `PerformCtx` で回して置き場を確かめられなかった → 同期の `test` のあとに順に await する口を足した | `scripts/goldenTest.ts` | 同上 |
+
 ## 2026-12-04 レガシーのアーツを1枚ずつ確認（WX19〜WX22・WD・WDA・PR・SP）＝完了
 
 台帳＝`docs/CARD_REVIEW.md`。実機の要否＝`src/screens/`（カットイン・バトルのクラッシュ・ターン終了の捨て札・アタック制限）を触った＝実機まで。

@@ -164,16 +164,23 @@ export const performCutinUse = async (
       const cutinPay = planEnergyPayment(p.actor, p.energyPayPool, costIndices);
       const paidNums = cutinPay.paidNums;
       let cutinPaid: PlayerState;
+      // 🆕§5.3 `O-586`（2026-12-04）＝`PR-433` で借りた**相手のルリグトラッシュのアーツ**。持ち主は相手（＝スペルを使った側）
+      //   ＝使ったら相手のルリグトラッシュの一番上へ（公式FAQ①）・自分のルリグデッキ／ルリグトラッシュは動かさない・許可は消す。
+      const borrowedCutin = candidate.borrowedFromOppLrigTrash === true && newCasterState.lrig_trash.includes(cutinInstanceId);
+      if (borrowedCutin) {
+        newCasterState = { ...newCasterState, lrig_trash: [...newCasterState.lrig_trash.filter(id => id !== cutinInstanceId), cutinInstanceId] };
+      }
       if (source === 'lrig_deck') {
         // ルリグデッキから使用: デッキから取り出してルリグトラッシュへ
-        const lrigIdx = p.actor.lrig_deck.findIndex(id => getCardNum(id) === cutinCard.CardNum);
+        const lrigIdx = borrowedCutin ? -1 : p.actor.lrig_deck.findIndex(id => getCardNum(id) === cutinCard.CardNum);
         const actualId = lrigIdx >= 0 ? p.actor.lrig_deck[lrigIdx] : cutinCard.CardNum;
         const newLrigDeck = lrigIdx === -1 ? p.actor.lrig_deck
           : [...p.actor.lrig_deck.slice(0, lrigIdx), ...p.actor.lrig_deck.slice(lrigIdx + 1)];
         cutinPaid = cutinPay.applyTo({
           ...p.actor,
           lrig_deck: newLrigDeck,
-          lrig_trash: [...p.actor.lrig_trash, actualId],
+          lrig_trash: borrowedCutin ? p.actor.lrig_trash : [...p.actor.lrig_trash, actualId],
+          ...(borrowedCutin ? { opp_lrig_arts_usable_this_turn: (p.actor.opp_lrig_arts_usable_this_turn ?? []).filter(e => e.cardNum !== cutinInstanceId) } : {}),
           trash: [...p.actor.trash, ...paidNums],
           turn_arts_used: true,
           turn_arts_used_names: [...(p.actor.turn_arts_used_names ?? []), cutinCard.CardName],

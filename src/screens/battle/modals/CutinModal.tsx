@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
-import { canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, computeArtsEffectiveCost, costReplacementOf, costScalingOf, applyContinuousCostDecreases, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor } from '../costs';
+import { ignoreArtsCostColors, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, computeArtsEffectiveCost, costReplacementOf, costScalingOf, applyContinuousCostDecreases, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor } from '../costs';
 import type { CardData } from '../../../types';
 import type { BattleModalCtx, CutinCandidate, EffectCutinCandidate } from './types';
 import { payUnderSelfTrash, underSelfCostCandidates } from '../underAnySigniCost';
@@ -83,6 +83,9 @@ export function CutinModal(p: CutinModalProps) {
   };
   const myLrigCardCM = battleCardMap.get(my.field.lrig.at(-1) ?? '');
   const oppLrigColorCM = battleCardMap.get(op.field.lrig.at(-1) ?? '')?.Color ?? '';
+  // 🆕§5.3 `O-586`＝`PR-433` で借りた相手のアーツは印刷コスト（ベットの置換を含む）の色を無視して払う。
+  const colorsFor = (c: CutinCandidate, cost: string): string =>
+    c.kind === 'effect' && c.borrowedIgnoreCostColors ? ignoreArtsCostColors(cost) : cost;
   const artsBaseCost = (card: CardData): string => {
     const eff = applyContinuousCostDecreases(
       computeArtsEffectiveCost(card, my, myLrigCardCM?.CardName, oppLrigColorCM,
@@ -164,7 +167,7 @@ export function CutinModal(p: CutinModalProps) {
                             const canAffordExceedCand = exceedCostCand === 0 || totalExceedAvailCand >= exceedCostCand;
                             const isHandDiscard = candidate.source === 'hand' && candidate.effect.cost?.discardSelfFromHand;
                             const baseCostStr = candidate.source === 'lrig_deck'
-                              ? artsBaseCost(candidate.card)
+                              ? colorsFor(candidate, artsBaseCost(candidate.card))
                               : effectEnergyCostStr(candidate.effect.cost?.energy);
                             const addColorless = candidate.additionalColorlessCost ? `《無》×${candidate.additionalColorlessCost}` : '';
                             const costStr = withActCostExtra(`${baseCostStr}${addColorless}`, candidate.source);
@@ -174,7 +177,8 @@ export function CutinModal(p: CutinModalProps) {
                             const betSpecCand = cutinBetSpec(candidate, effectsMap);
                             const betOptionsCand = cutinBetOptions(betSpecCand, my.coins);
                             const canBetCand = !betBlocked && betOptionsCand.some(n => n > 0 && n <= my.coins);
-                            const betCostCand = canBetCand ? betReplacedCostOf(candidate.card) : null;
+                            const betCostCand0 = canBetCand ? betReplacedCostOf(candidate.card) : null;
+                            const betCostCand = betCostCand0 === null ? null : colorsFor(candidate, betCostCand0);
                             const canAffordEnergy = isHandDiscard
                               ? true
                               : canAffordEnergyCostWithSubstitutes({
@@ -254,9 +258,10 @@ export function CutinModal(p: CutinModalProps) {
               const betOptionsModal = cutinBetOptions(betSpecModal, my.coins);
               const canBetModal = !betBlocked && betOptionsModal.some(n => n > 0 && n <= my.coins);
               // ベット宣言中はコスト置換を反映する（宣言を切り替えたら選択済みエナは白紙に戻す）。
-              const betReplacedCostModal = cutinBetAmount > 0 ? betReplacedCostOf(pendingCutinCard.card) : null;
+              const betReplacedCostModal0 = cutinBetAmount > 0 ? betReplacedCostOf(pendingCutinCard.card) : null;
+              const betReplacedCostModal = betReplacedCostModal0 === null ? null : colorsFor(pendingCutinCard, betReplacedCostModal0);
               const cutinBaseCostStrModal = betReplacedCostModal ?? (pendingCutinCard.source === 'lrig_deck'
-                ? artsBaseCost(pendingCutinCard.card)
+                ? colorsFor(pendingCutinCard, artsBaseCost(pendingCutinCard.card))
                 : effectEnergyCostStr(pendingCutinCard.effect.cost?.energy));
               const cutinCostStrModal = withActCostExtra(
                 `${cutinBaseCostStrModal}${pendingCutinCard.additionalColorlessCost ? `《無》×${pendingCutinCard.additionalColorlessCost}` : ''}`,

@@ -1074,7 +1074,7 @@ export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions 
 }
 
 // ─── プレイヤー盤面 ──────────────────────────────────────────────────
-export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, revealLrigDeck }: {
+export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getLrigTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, revealLrigDeck }: {
   state: PlayerState; cards: CardData[]; isMe: boolean;
   getSigniZoneActions?: (rawZoneIdx: number) => CardAction[];
   getLrigDeckCardActions?: (cardNum: string) => CardAction[];
@@ -1084,6 +1084,8 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   getAssistRActions?: () => CardAction[];
   getFreeZoneActions?: (cardNum: string) => CardAction[];
   getTrashCardActions?: (cardNum: string) => CardAction[];
+  /** 🆕§5.3 `O-586`＝ルリグトラッシュのカードアクション（相手側＝`PR-433` で借りたアーツの使用）。 */
+  getLrigTrashCardActions?: (cardNum: string) => CardAction[];
   /** 🆕エナゾーンのカードから起動する【起】（§5.3 `O-114`・`WXDi-P06-077-E2`）。トラッシュ側と同型。 */
   getEnergyCardActions?: (cardNum: string) => CardAction[];
   closeZoneSignal?: number;
@@ -1093,7 +1095,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   revealLrigDeck?: boolean;
 }) {
   const [zoneModal, setZoneModal] = useState<{
-    title: string; cardNums: string[]; isLrigDeck?: boolean; isFreeZone?: boolean; isTrash?: boolean; isEnergy?: boolean;
+    title: string; cardNums: string[]; isLrigDeck?: boolean; isFreeZone?: boolean; isTrash?: boolean; isEnergy?: boolean; isLrigTrash?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -1104,7 +1106,6 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   const lowerW = 58, lowerH = 58;
   const lrigW  = 70, lrigH  = 70;
 
-  const showZone = (title: string, cardNums: string[]) => setZoneModal({ title, cardNums });
 
   const statsRow = (
     <div style={{ display: 'flex', gap: 3, justifyContent: 'center', flexWrap: 'wrap', padding: '2px 0', alignItems: 'center' }}>
@@ -1122,7 +1123,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           ⚠`isTrash` を `isMe` で切っていたため、相手のトラッシュは**アクション欄そのものが無効**だった。
           ⚠`getTrashCardActions` が未指定の呼び出し（従来どおり）では何も出ないので、既存画面は変わらない。 */}
       <Stat label="トラッシュ"  value={state.trash.length}      testId={isMe ? 'my-trash' : 'op-trash'} onClick={() => setZoneModal({ title: 'トラッシュ', cardNums: state.trash, isTrash: true })} />
-      <Stat label="Lトラッシュ" value={state.lrig_trash.length} onClick={() => showZone('ルリグトラッシュ', state.lrig_trash)} />
+      <Stat label="Lトラッシュ" value={state.lrig_trash.length} testId={isMe ? 'my-lrig-trash' : 'op-lrig-trash'} onClick={() => setZoneModal({ title: 'ルリグトラッシュ', cardNums: state.lrig_trash, isLrigTrash: true })} />
       <Stat label="コイン"      value={state.coins} color="#cc8800" />
       {/* 🆕§5.3 `O-292`＝ライバートークン（「コラボライバーN人を呼ぶ」で得て「コラボする」で使う）。持っているときだけ出す。 */}
       {(state.liver_tokens ?? 0) > 0 && (
@@ -1365,6 +1366,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             zoneModal.isLrigDeck ? getLrigDeckCardActions :
             zoneModal.isFreeZone  ? getFreeZoneActions :
             zoneModal.isTrash     ? getTrashCardActions :
+            zoneModal.isLrigTrash ? getLrigTrashCardActions :
             zoneModal.isEnergy    ? getEnergyCardActions :
             undefined
           }

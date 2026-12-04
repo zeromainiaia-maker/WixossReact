@@ -15,7 +15,7 @@ import { cardNameUseBlocked } from './cardNameUseBlock';
 import {
   applyContinuousCostDecreases, applyNextArtsCostReduction, applySpecificCardCostReduction,
   canAffordEnergyCostWithSubstitutes, colorlessPayableColorsOf, computeArtsEffectiveCost, computeCostReplacement, costReplacementOf, costScalingOf,
-  energyCostToString, isEnaMultiStripped, betOptionsOf, coinPayableFor,
+  energyCostToString, isEnaMultiStripped, betOptionsOf, coinPayableFor, ignoreArtsCostColors,
   type WholeEnergyCostSubstituteOption,
 } from './costs';
 import { type EnergyPayEntry, buildEnergyPayPool, energyPoolCardNums } from './energyPaySource';
@@ -228,6 +228,11 @@ export interface ArtsUseGateInput {
   effectsMap: Map<string, CardEffect[]>;
   payer: ArtsPayerCtx;
   effectivePowers?: Map<string, number>;
+  /**
+   * 🆕§5.3 `O-586`＝「そのコストの色を無視して支払ってもよい」（`PR-433` で借りた相手のアーツ）。
+   * 実効コスト（軽減・置換・代替のあと）の色を《無》に読み替える。⚠追加コスト（`extraCosts`）は読み替えない（公式FAQ④）。
+   */
+  ignoreCostColors?: boolean;
 }
 
 export interface ArtsUseCheck {
@@ -319,19 +324,21 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
     .filter(m => m.direction === 'increase' && m.targetCardType === costKind)
     .flatMap(m => m.amount);
   // 実効コスト＝**アーツの全入口で完全に同じ式**（タスク12(xcii)(xciii)）。
-  const reducedCost = artsEffectiveCostStr(card, my, op, cardMap, effectsMap, payer);
+  const colorsOf = (cost: string) => p.ignoreCostColors ? ignoreArtsCostColors(cost) : cost;
+  const reducedCost = colorsOf(artsEffectiveCostStr(card, my, op, cardMap, effectsMap, payer));
   // ベット宣言でのみ成立する置換は宣言が支払いUI内なので、ここでは「ベットすれば払えるか」だけ見る。
   const betSpec = betOptionsOf(cardNum, effectsMap);
   const betCoinMin = betSpec.variable ? 1 : Math.min(...betSpec.options, Infinity);
   // 🆕§5.3 `O-245`（2026-09-04）＝`coin_use_restriction`（コインはスペルとシグニにしか払えない）。
-  const betCost = !isActionBlocked('BET') && coinPayableFor(my, 'arts')
+  const betCost0 = !isActionBlocked('BET') && coinPayableFor(my, 'arts')
     && Number.isFinite(betCoinMin) && my.coins >= betCoinMin
     ? computeCostReplacement(card, my, cardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
         costReplacementOf(cardNum, effectsMap))
     : null;
+  const betCost = betCost0 === null ? null : colorsOf(betCost0);
   // 対戦相手ターン中の代替コスト（`altCostOppTurn`）があればそちらが請求額そのもの。
   const altCost = !isMyTurn ? effectsMap.get(cardNum)?.[0]?.altCostOppTurn : undefined;
-  const altCostStr = altCost ? energyCostToString(altCost) : null;
+  const altCostStr = altCost ? colorsOf(energyCostToString(altCost)) : null;
   // 🆕**《無》コストの許可色**（意味照合 段2・`WX19-004-E1`＝「このアーツの使用コストに含まれる《無》
   //   コストは、白か黒でしか支払えない」）。⚠**提示ゲートと支払いモーダルの両方**に入れる（§4.2 の3地点）。
   const colorlessColorsArts = colorlessPayableColorsOf(cardNum, effectsMap, cardMap.get(getCardNum(my.field.lrig.at(-1) ?? ''))?.Color);
@@ -399,10 +406,34 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   };
 }
 
-/** ルリグデッキの中で**いま使えるアーツ**の一覧（重複カード番号は1件）。 */
-export function listUsableArts(p: Omit<ArtsUseGateInput, 'card'>): { card: CardData; check: ArtsUseCheck }[] {
+/**
+ * 🆕§5.3 `O-586`（2026-12-04）＝「このターン、あなたのルリグデッキにあるかのように使用してもよい」で
+ * **いま借りられる相手のアーツ**（許可があり、まだ相手のルリグトラッシュに在るもの）。
+ * 🔑アーツの全入口（相手のルリグトラッシュの表示・カットイン窓・CPU の列挙）はこの1本を見る。
+ */
+export function listBorrowedArts(my: PlayerState, op: PlayerState, cardMap: Map<string, CardData>):
+  { instanceId: string; card: CardData; ignoreCostColors: boolean }[] {
+  const out: { instanceId: string; card: CardData; ignoreCostColors: boolean }[] = [];
+  for (const e of my.opp_lrig_arts_usable_this_turn ?? []) {
+    if (!op.lrig_trash.includes(e.cardNum)) continue;   // もう相手のルリグトラッシュに無い＝別のカード
+    const card = cardMap.get(getCardNum(e.cardNum));
+    if (!card || (card.Type !== 'アーツ' && card.Type !== 'アーツ/クラフト')) continue;
+    out.push({ instanceId: e.cardNum, card, ignoreCostColors: !!e.ignoreCostColors });
+  }
+  return out;
+}
+
+/**
+ * ルリグデッキの中で**いま使えるアーツ**の一覧（重複カード番号は1件）。
+ * 🆕§5.3 `O-586`＝借りた相手のアーツ（`listBorrowedArts`）も含む＝`borrowedInst` が立つ。
+ */
+export function listUsableArts(p: Omit<ArtsUseGateInput, 'card'>): { card: CardData; check: ArtsUseCheck; borrowedInst?: string }[] {
   const seen = new Set<string>();
-  const out: { card: CardData; check: ArtsUseCheck }[] = [];
+  const out: { card: CardData; check: ArtsUseCheck; borrowedInst?: string }[] = [];
+  for (const b of listBorrowedArts(p.my, p.op, p.cardMap)) {
+    const check = checkArtsUse({ ...p, card: b.card, ignoreCostColors: b.ignoreCostColors });
+    if (check.usable && check.affordable) out.push({ card: b.card, check, borrowedInst: b.instanceId });
+  }
   for (const instId of p.my.lrig_deck) {
     const cardNum = getCardNum(instId);
     if (seen.has(cardNum)) continue;

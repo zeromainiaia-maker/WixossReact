@@ -2068,6 +2068,27 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     // 🆕2026-12-04＝任意コストが `costText`（エンジンは読まない）だけ＝**何も払わずに「支払った」扱い**だった→支払い方を構造で書く。
     {"effectId":"WXK04-014-E1","effectType":"ACTIVATED","timing":["MAIN","ATTACK"],"cost":{"energy":[{"color":"赤","count":1}],"betOptions":{"options":[1],"variable":false}},"action":{"type":"CHOOSE","choose_count":1,"from_count":3,"choices":[{"choiceId":"c0","label":"選択肢1","action":{"type":"SEQUENCE","steps":[{"type":"DRAW","owner":"self","count":4},{"type":"STUB","id":"INTERNAL_DISCARD_CLASS_OR_PENALTY","value":"紅蓮:2"}]}},{"choiceId":"c1","label":"選択肢2","action":{"type":"PREVENT_DAMAGE","owner":"self","until":"UNTIL_END_OF_TURN","scope":"LRIG"}},{"choiceId":"c2","label":"選択肢3","action":{"type":"BLOOD_CRYSTAL_ARMOR","source":["trash"],"count":1,"targetFilter":{"cardType":"シグニ","story":"紅蓮"}}}],"betChoose":{"thenChooseCount":2,"thenUpTo":true}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
+  // 🆕**§5.3 `O-586`（2026-12-04）＝《ストール・ストーリー》「対戦相手のルリグトラッシュからアーツ１枚を対象とし、
+  //   このターン、それをあなたのルリグデッキにあるかのように使用してもよい。この方法であなたがそのアーツを使用する際、
+  //   そのコストの色を無視して支払ってもよい。（限定条件、使用タイミングは無視しない）」**
+  //   🔴旧（parser）＝その場で1回だけ使う処理＝このターンの後のフェイズで使えなかった。
+  //   ⇒ `grantUseThisTurn`＝許可を積むだけ（使う時点で限定条件・使用タイミング・実効コストを `checkArtsUse` が見る）。
+  'PR-433': [
+    {
+      effectId: 'PR-433-E1',
+      effectType: 'ACTIVATED',
+      timing: ['MAIN', 'ATTACK', 'SPELL_CUTIN'],
+      cost: { energy: [{ color: '青', count: 0 }] },
+      action: {
+        type: 'STUB', id: 'USE_SPELL_FROM_TRASH_PAYING_COST', value2: 'opp_lrig_trash',
+        selectTarget: { type: 'LRIG_TRASH_CARD', owner: 'opponent', count: 1, filter: { cardType: 'アーツ' } },
+        useIgnoreCostColors: true, grantUseThisTurn: true,
+      },
+      duration: 'INSTANT',
+      mandatory: false,
+      parseStatus: 'MANUAL',
+    },
+  ],
   'WX22-Re02': [
     {"effectId":"WX22-Re02-E2","effectType":"AUTO","timing":["ON_PLAY"],"cost":{"energy":[{"color":"緑","count":0}]},"action":{"type":"ATTACH_ACCE","targetSigniOwner":"self","sourceOwner":"self","fromEnergy":true,"signiFilter":{"cardType":"シグニ","cardClass":"調理","hasIcon":"アクセ"},"targetFilter":{"thisCardOnly":true}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],

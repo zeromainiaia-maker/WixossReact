@@ -102,7 +102,7 @@ import {useGameStartSetup, useSigniSummonFlow} from './battle/hooks/useSetupFlow
 import {useBattleSync} from './battle/hooks/useBattleSync';
 import {useCpuDriver} from './battle/hooks/useCpuDriver';
 import {payOnPlayCost} from './battle/onPlayCostPayment';
-import {handCardActions, opTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/cardActions';
+import {handCardActions, opTrashCardActions, opLrigTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/cardActions';
 import {makeBoardDiffCollector, type BoardDiffCollector} from './battle/controller/boardDiffTriggers';
 // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝盤面の材料（カード表・効果表・有効パワー）の本体。
 import {buildBattleCardMap, buildBaseEffectsMap, buildAugmentedEffectsMap, buildEffectivePowers} from './battle/controller/battleMaterials';
@@ -206,7 +206,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     pendingArtsEffectiveCost, setPendingArtsEffectiveCost, selectedArtsCost, setSelectedArtsCost,
     selectedArtsDiscard, setSelectedArtsDiscard, selectedArtsUseCostPay, setSelectedArtsUseCostPay,
     declaredArtsChooseCount, setDeclaredArtsChooseCount, betAmount, setBetAmount, isEncore, setIsEncore,
-    isBoosting, setIsBoosting, openArtsModal, closeArtsModal, toggleArtsCost,
+    isBoosting, setIsBoosting, openArtsModal, closeArtsModal, toggleArtsCost, pendingArtsFromOppLrigTrash,
   } = useArtsModal();
   const { showRemoveModal, setShowRemoveModal, selectedRemoveZones, setSelectedRemoveZones, openRemoveZone } = useRemoveZone();
   const {
@@ -2760,9 +2760,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
   /** 人間UI（`ArtsModal` / ルリグデッキのカード詳細）から呼ぶ薄いラッパー。本体は `performArts`。 */
   const executeArts = async (card: CardData, costIndices: Set<number>, betCoins: number = 0, encore: boolean = false, discardIndices: Set<number> = new Set(), useKeySub = false, boosting = false, useCostPayKeys: Set<string> = new Set(), declaredChooseCount?: number) => {
     if (loading) return;
+    // 🆕§5.3 `O-586`＝相手のルリグトラッシュから開いたアーツ（閉じる前に控える）。
+    const fromOppLrigTrash = pendingArtsFromOppLrigTrash ?? undefined;
     closeArtsModal();
     setKeySubstituteEnabled(false);
-    await performArts(card, { costIndices, betCoins, encore, discardIndices, useKeySub, boosting, useCostPayKeys, declaredChooseCount }, {
+    await performArts(card, { costIndices, betCoins, encore, discardIndices, useKeySub, boosting, useCostPayKeys, declaredChooseCount, fromOppLrigTrash }, {
       actor: my, opponent: op,
       actorId: user.id, actorKey: isHost ? 'host_state' : 'guest_state',
       isActorTurn: isMyTurn,
@@ -2960,6 +2962,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
 
   /** 🆕`O-185`＝**相手のトラッシュ**のカードアクション（許可されたスペルの「使用」だけを出す）。 */
   const getOpTrashCardActions = (cardNum: string): CardAction[] => opTrashCardActions(cardActionCtx, cardActionHandlers, cardNum);
+  /** 🆕`O-586`＝**相手のルリグトラッシュ**のカードアクション（`PR-433` で借りたアーツの使用）。 */
+  const getOpLrigTrashCardActions = (cardNum: string): CardAction[] => opLrigTrashCardActions(cardActionCtx, cardActionHandlers, cardNum);
 
   const getMyTrashCardActions = (cardNum: string): CardAction[] => trashCardActions(cardActionCtx, cardActionHandlers, cardNum);
 
@@ -4114,7 +4118,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
       <GrowModal ctx={modalCtx} showGrowModal={showGrowModal} setShowGrowModal={setShowGrowModal} pendingGrowCard={pendingGrowCard} setPendingGrowCard={setPendingGrowCard} selectedGrowCost={selectedGrowCost} setSelectedGrowCost={setSelectedGrowCost} freeGrowFilter={freeGrowFilter} setFreeGrowFilter={setFreeGrowFilter} growCandidates={growCandidates} currentLrigLevel={currentLrigLevel} executeGrow={executeGrow} toggleGrowCostCard={toggleGrowCost} growPayDiscard={growPayDiscard} toggleGrowPayDiscard={toggleGrowPayDiscard} />
 
       {/* アーツ使用モーダル */}
-      <ArtsModal ctx={modalCtx} showArtsModal={showArtsModal} setShowArtsModal={setShowArtsModal} pendingArtsCard={pendingArtsCard} setPendingArtsCard={setPendingArtsCard} pendingArtsEffectiveCost={pendingArtsEffectiveCost} setPendingArtsEffectiveCost={setPendingArtsEffectiveCost} selectedArtsCost={selectedArtsCost} setSelectedArtsCost={setSelectedArtsCost} selectedArtsDiscard={selectedArtsDiscard} setSelectedArtsDiscard={setSelectedArtsDiscard} selectedArtsUseCostPay={selectedArtsUseCostPay} setSelectedArtsUseCostPay={setSelectedArtsUseCostPay} declaredArtsChooseCount={declaredArtsChooseCount} setDeclaredArtsChooseCount={setDeclaredArtsChooseCount} betAmount={betAmount} setBetAmount={setBetAmount} isBoosting={isBoosting} setIsBoosting={setIsBoosting} isEncore={isEncore} setIsEncore={setIsEncore} keySubstituteEnabled={keySubstituteEnabled} setKeySubstituteEnabled={setKeySubstituteEnabled} executeArts={executeArts} toggleArtsCostCard={toggleArtsCost} />
+      <ArtsModal ctx={modalCtx} pendingArtsFromOppLrigTrash={pendingArtsFromOppLrigTrash} showArtsModal={showArtsModal} setShowArtsModal={setShowArtsModal} pendingArtsCard={pendingArtsCard} setPendingArtsCard={setPendingArtsCard} pendingArtsEffectiveCost={pendingArtsEffectiveCost} setPendingArtsEffectiveCost={setPendingArtsEffectiveCost} selectedArtsCost={selectedArtsCost} setSelectedArtsCost={setSelectedArtsCost} selectedArtsDiscard={selectedArtsDiscard} setSelectedArtsDiscard={setSelectedArtsDiscard} selectedArtsUseCostPay={selectedArtsUseCostPay} setSelectedArtsUseCostPay={setSelectedArtsUseCostPay} declaredArtsChooseCount={declaredArtsChooseCount} setDeclaredArtsChooseCount={setDeclaredArtsChooseCount} betAmount={betAmount} setBetAmount={setBetAmount} isBoosting={isBoosting} setIsBoosting={setIsBoosting} isEncore={isEncore} setIsEncore={setIsEncore} keySubstituteEnabled={keySubstituteEnabled} setKeySubstituteEnabled={setKeySubstituteEnabled} executeArts={executeArts} toggleArtsCostCard={toggleArtsCost} />
 
       {/* スペル発動コスト選択 */}
       <SpellCastModal ctx={modalCtx} pendingSpellCast={pendingSpellCast} setPendingSpellCast={setPendingSpellCast} selectedSpellCost={selectedSpellCost} setSelectedSpellCost={setSelectedSpellCost} selectedSpellDiscard={selectedSpellDiscard} setSelectedSpellDiscard={setSelectedSpellDiscard} selectedSpellUseCostPay={selectedSpellUseCostPay} setSelectedSpellUseCostPay={setSelectedSpellUseCostPay} betAmount={betAmount} setBetAmount={setBetAmount} toggleSpellCostCard={toggleSpellCost} castSpell={castSpell} />
@@ -4380,7 +4384,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
         {/* 相手盤面 */}
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
           <HandCards cardNums={op.hand} cards={battleCards} faceDown />
-          <PlayerField state={op} cards={battleCards} isMe={false} getTrashCardActions={getOpTrashCardActions} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.op} />
+          <PlayerField state={op} cards={battleCards} isMe={false} getTrashCardActions={getOpTrashCardActions} getLrigTrashCardActions={getOpLrigTrashCardActions} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.op} />
         </div>
 
         {/* 中央区切り */}

@@ -2,7 +2,7 @@ import { collectOppTurnArtsCostReductions, keySlotCardNums } from '../../../engi
 import { getCardNum } from '../../../engine/effectExecutor';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectMaterialUsedByPlayerTriggers as pureCollectMaterialUsedByPlayerTriggers } from '../../../engine/triggerCollect';
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
-import { isArtsUseBlockedFor } from '../artsUseGate';
+import { isArtsUseBlockedFor, listBorrowedArts } from '../artsUseGate';
 import { canUseArtsCondition } from '../battleUtils';
 import { cardNameUseBlocked } from '../cardNameUseBlock';
 import { reduceBattle } from '../controller/battleController';
@@ -45,6 +45,11 @@ export const performArts = async (
      * ⚠**未指定（CPU 経路）は従来どおり**＝増額もせず選択数も固定しない近似。
      */
     declaredChooseCount?: number;
+    /**
+     * 🆕§5.3 `O-586`＝**借りた相手のアーツ**（`PR-433`「あなたのルリグデッキにあるかのように」）の個体番号。
+     * 人間の画面は相手のルリグトラッシュから開いたときに渡す。⚠未指定でも、ルリグデッキに無く許可があれば借りたものとみなす（CPU）。
+     */
+    fromOppLrigTrash?: string;
   },
   p: {
     actor: PlayerState; opponent: PlayerState;
@@ -87,10 +92,25 @@ export const performArts = async (
   ctx.io.setLoading(true);
   try {
     const cardNum = card.CardNum;
-    const idx = my.lrig_deck.findIndex(id => getCardNum(id) === cardNum);
-    const instanceId = idx >= 0 ? my.lrig_deck[idx] : cardNum;
+    // 🆕§5.3 `O-586`（2026-12-04）＝借りた相手のアーツ。**持ち主は相手**＝使ったら相手のルリグトラッシュの一番上へ、
+    //   アンコールなら相手のルリグデッキへ戻る（公式FAQ①②）。⚠使ったら許可を消す（移動したカードは別のカード）。
+    const borrowedInst = (sel.fromOppLrigTrash && op.lrig_trash.includes(sel.fromOppLrigTrash))
+      ? sel.fromOppLrigTrash
+      : (!my.lrig_deck.some(id => getCardNum(id) === cardNum)
+        ? listBorrowedArts(my, op, ctx.cardMap).find(b => b.card.CardNum === cardNum)?.instanceId : undefined);
+    const idx = borrowedInst ? -1 : my.lrig_deck.findIndex(id => getCardNum(id) === cardNum);
+    const instanceId = borrowedInst ?? (idx >= 0 ? my.lrig_deck[idx] : cardNum);
     const newLrigDeck = idx === -1 ? my.lrig_deck
       : [...my.lrig_deck.slice(0, idx), ...my.lrig_deck.slice(idx + 1)];
+    const opAfterUse: PlayerState = borrowedInst
+      ? {
+          ...op,
+          lrig_trash: encore ? op.lrig_trash.filter(id => id !== borrowedInst)
+            : [...op.lrig_trash.filter(id => id !== borrowedInst), borrowedInst],
+          lrig_deck: encore ? [borrowedInst, ...op.lrig_deck] : op.lrig_deck,
+        }
+      : op;
+    const opKey: 'host_state' | 'guest_state' = actorIsHost ? 'guest_state' : 'host_state';
     const artsPay = planEnergyPayment(my, p.energyPayPool, costIndices);
     const paidNums = artsPay.paidNums;
     // §5.3 `O-117`＝**アーツ経路は支払ったエナの色を1つも記録していなかった**（スペル経路だけが
@@ -118,14 +138,15 @@ export const performArts = async (
     // 🔴§5.6 `C-9` `R-46`＝**どの枠のキーかを見分ける**（`keyZone.ts` の1本）。旧実装は `key_piece` を
     //   無条件に `null` にしており、増設枠のキーを代替に使うとメイン枠のキーが消滅していた。
     const keySub = useKeySub && p.energyTrashSubInfo.keySubInstId;
-    const lrigTrashBase = encore ? my.lrig_trash : [...my.lrig_trash, instanceId];
+    const lrigTrashBase = (encore || borrowedInst) ? my.lrig_trash : [...my.lrig_trash, instanceId];
     const keySubRemoval = keySub
       ? removeKeyToLrigTrash(my.field, lrigTrashBase, p.energyTrashSubInfo.keySubInstId!) : null;
     const paid: PlayerState = artsPay.applyTo({
       ...my,
-      lrig_deck: encore
-        ? [instanceId, ...newLrigDeck]    // アンコール：ルリグデッキ先頭に戻す
+      lrig_deck: encore && !borrowedInst
+        ? [instanceId, ...newLrigDeck]    // アンコール：ルリグデッキ先頭に戻す（借りたアーツは持ち主のルリグデッキへ＝`opAfterUse`）
         : newLrigDeck,
+      ...(borrowedInst ? { opp_lrig_arts_usable_this_turn: (my.opp_lrig_arts_usable_this_turn ?? []).filter(e => e.cardNum !== borrowedInst) } : {}),
       hand: newHand,
       lrig_trash: keySubRemoval ? keySubRemoval.lrigTrash : lrigTrashBase,
       trash: [...my.trash, ...paidNums, ...discardNums],
@@ -186,8 +207,8 @@ export const performArts = async (
     // 収集したエントリはアーツ効果と同じスタックへ（queueCardEffects の extraEntries）。
     let useCostLeaveEntries: StackEntry[] = [];
     if (useCostTrashedSigni.length > 0) {
-      const afterHostAr = actorIsHost ? paidWithUseCost : op;
-      const afterGuestAr = actorIsHost ? op : paidWithUseCost;
+      const afterHostAr = actorIsHost ? paidWithUseCost : opAfterUse;
+      const afterGuestAr = actorIsHost ? opAfterUse : paidWithUseCost;
       const bdAr = ctx.collectBoardDiff(afterHostAr, afterGuestAr, {
         causeOwnerId: p.actorId, causeSourceCardNum: instanceId,
         fieldTrashCostCards: useCostTrashedSigni,
@@ -223,9 +244,10 @@ export const performArts = async (
         ctx.io.appendLogs(['アンコール：キー1枚を場からルリグトラッシュに置いた']);
       }
     }
-    if (encore) ctx.io.appendLogs([`アンコール：${card.CardName}をルリグデッキに戻す`]);
+    if (encore) ctx.io.appendLogs([`アンコール：${card.CardName}を${borrowedInst ? '持ち主の' : ''}ルリグデッキに戻す`]);
+    if (borrowedInst) ctx.io.appendLogs([`対戦相手のルリグトラッシュの${card.CardName}を使用`]);
     // ON_COIN_PAID（C1 配線・アーツのベット/アンコールのコイン支払）: extraEntries 経由で反応【自】を積む。
-    const artsCoin = (betCost + encoreCoinCost) > 0 ? pureCollectCoinPaidTriggers(ctx.trigCtx(), p.actorId, paidWithUseCost, op) : { entries: [] as StackEntry[], usedIds: [] as string[] };
+    const artsCoin = (betCost + encoreCoinCost) > 0 ? pureCollectCoinPaidTriggers(ctx.trigCtx(), p.actorId, paidWithUseCost, opAfterUse) : { entries: [] as StackEntry[], usedIds: [] as string[] };
     const artsCoinPaidEntries = artsCoin.entries;
     // ON_MATERIAL_USED（改造素材機構 Step3a）: 《改造素材》使用時に「あなたが使用したとき」(materialUsedByPlayer)変種を発火。
     // ⚠「このシグニに/他の味方に使用されたとき」(self/any_ally・対象シグニ依存)は Step2（トークン3択の対象捕捉）が前提＝別途。
@@ -239,11 +261,13 @@ export const performArts = async (
       }
     }
     // アーツ効果を発火
-    const fired = await queueCardEffectsImpl(instanceId, ['ACTIVATED'], [], paidAfterMaterial, op, undefined, 1,
+    const fired = await queueCardEffectsImpl(instanceId, ['ACTIVATED'], [], paidAfterMaterial, opAfterUse,
+      borrowedInst ? { key: opKey, state: opAfterUse } : undefined, 1,
       [...artsCoinPaidEntries, ...materialUsedEntries, ...useCostLeaveEntries],
       { id: p.actorId, key: p.actorKey }, ctx);
     if (!fired) {
-      await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: p.actorKey, myState: paidAfterMaterial }));
+      await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: p.actorKey, myState: paidAfterMaterial,
+        ...(borrowedInst ? { opp: { key: opKey, state: opAfterUse } } : {}) }));
     }
     p.closeZoneModal?.();
   } finally {

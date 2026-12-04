@@ -5,7 +5,7 @@ import { evalUseCondition } from '../../engine/effectExecutor';
 import { canUseArtsCondition } from './battleUtils';
 import { findCounterSpellMaxCost, parseGrowCost } from './costs';
 import { meetsRestriction } from './growLogic';
-import { hasIgnoreLrigRestriction, isArtsUseBlockedFor } from './artsUseGate';
+import { hasIgnoreLrigRestriction, isArtsUseBlockedFor, listBorrowedArts } from './artsUseGate';
 import { calcContinuousBlockedActions } from '../../engine/effectEngine';
 import { cardNameUseBlocked } from './cardNameUseBlock';
 import { collectPieceCutinCandidates } from './pieceCutin';
@@ -76,8 +76,11 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   //   旧＝カットイン窓のアーツだけ `checkArtsUse` を通らず、封じられていても使えた（通常の使用と同じ判定を見る）。
   const artsBlockedSelf = calcContinuousBlockedActions(p.my, p.op, p.isMyTurn, p.effectsMap, p.cardMap, p.effectivePowers).forSelf;
   // 1. lrig_deck: CSV Timing列に「スペルカットイン」を含むカード
-  if (!spellUncounterable) p.my.lrig_deck
-    .filter((id, i, arr) => arr.indexOf(id) === i)
+  // 🆕§5.3 `O-586`＝`PR-433` で借りた相手のアーツも「ルリグデッキにあるかのように」候補にする（使用タイミング等は同じ判定）。
+  const borrowedCutin = new Map(listBorrowedArts(p.my, p.op, p.cardMap).map(b => [b.instanceId, b.ignoreCostColors]));
+  const borrowMark = (id: string) => (borrowedCutin.has(id)
+    ? { borrowedFromOppLrigTrash: true, ...(borrowedCutin.get(id) ? { borrowedIgnoreCostColors: true } : {}) } : {});
+  if (!spellUncounterable) [...p.my.lrig_deck.filter((id, i, arr) => arr.indexOf(id) === i), ...borrowedCutin.keys()]
     .forEach(instanceId => {
       const cardNum = getCardNum(instanceId);
       const card = p.cardMap.get(cardNum);
@@ -107,7 +110,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
         if (counterChoice) {
           result.push({
             kind: 'effect',
-            card, instanceId, source: 'lrig_deck',
+            card, instanceId, source: 'lrig_deck', ...borrowMark(instanceId),
             effect: { ...eff, effectId: `${eff.effectId}-cutin-counter`, action: counterChoice.action },
             additionalColorlessCost: pendingSpellCostTotal,
             countersSpell: true,
@@ -115,7 +118,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
         }
         return;
       }
-      result.push({ kind: 'effect', card, instanceId, source: 'lrig_deck', effect: dummyEff });
+      result.push({ kind: 'effect', card, instanceId, source: 'lrig_deck', effect: dummyEff, ...borrowMark(instanceId) });
     });
 
   // 2. lrig_field + key_piece: ACTIVATED効果にSPELL_CUTINタイミングを持つルリグ/キー
