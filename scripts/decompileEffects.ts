@@ -1073,6 +1073,7 @@ function costJa(c?: any): string {
   // `none:true`＝**コストなしの任意効果**（発動するかの確認だけ）。他のキーと同時には立たない。
   // 🆕意味照合 段2（2026-09-07）＝《無》コストの許可色（`PR-K048` ほか）。⚠出さないと
   //   「制限を持たない旧実装」と逆翻訳が同じままになり、原文照合で脱落を検出できない。
+  if (c.colorlessPayableCenterColors) parts.push('《無》コストはあなたのセンタールリグが持つ色でしか支払えない');
   if (c.colorlessPayableColors?.length) {
     parts.push(`《無》コストは${c.colorlessPayableColors.join('か')}でしか支払えない`);
   }

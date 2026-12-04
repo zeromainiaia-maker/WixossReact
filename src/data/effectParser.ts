@@ -13875,6 +13875,32 @@ function normalizeLifeCrashAsDamage(action: EffectAction, blockText: string | un
   walk(action);
 }
 
+/**
+ * 🆕2026-12-04＝「レベルの異なる（それぞれ同じレベルの）＜X＞のシグニ**N枚を探して**」（「まで」が無い）は
+ * **0枚かN枚**＝1枚だけは探せない（公式FAQ `WX17-003`）。`selectionConstraint.minCountUnlessNone` を付ける。
+ * ⚠「N枚まで探して」は付けない（`WD07-006` ほか）。
+ */
+function normalizeSearchExactConstrained(action: EffectAction, blockText: string): void {
+  const KEYS = ['steps', 'then', 'else', 'action', 'choices', 'abilities', 'effect',
+    'continuation', 'thenAction', 'afterSearch'] as const;
+  const seen = new WeakSet<object>();
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (seen.has(node as object)) return;
+    seen.add(node as object);
+    if (Array.isArray(node)) { for (const x of node) walk(x); return; }
+    const rec = node as Record<string, unknown>;
+    const sc = rec.selectionConstraint as { distinct?: string; same?: string; minCountUnlessNone?: number } | undefined;
+    if (rec.type === 'SEARCH' && sc && (sc.distinct || sc.same) && typeof rec.maxCount === 'number' && rec.maxCount >= 2) {
+      const n = rec.maxCount;
+      const zen = String(n).replace(/[0-9]/g, d => String.fromCharCode(d.charCodeAt(0) + 0xFEE0));
+      if (new RegExp(`(?:${n}|${zen})枚を?探し`).test(blockText)) sc.minCountUnlessNone = n;
+    }
+    for (const k of KEYS) if (k in rec) walk(rec[k]);
+  };
+  walk(action);
+}
+
 function normalizeAddToFieldAsDown(action: EffectAction, blockText: string): void {
   if (!/ダウン状態で場に出/.test(blockText)) return;
   // 🔴**構造キーだけを辿る**＝`Object.values` の総当たり再帰にすると
@@ -32379,6 +32405,10 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     //   該当は原文「ダウン状態で場に出」の 55 効果だけ＝呼び出しは約 55 回に減る。
     if (/ダウン状態で場に出/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
       normalizeAddToFieldAsDown(e.action, abilityBlockTextOf(card, e.effectId));
+    }
+    // 🆕2026-12-04＝「レベルの異なる…N枚を探して」＝0枚かN枚（前置ガード＝`abilityBlockTextOf` は重い）。
+    if (/(?:異なる|同じレベルの)[^。]*枚を?探し/.test(`${card.EffectText ?? ''}${card.BurstText ?? ''}`)) {
+      normalizeSearchExactConstrained(e.action, abilityBlockTextOf(card, e.effectId));
     }
     // 🆕§5.3 `O-288`（2026-09-10）＝支払い前の対象確定。
     // ⚠**ここで `abilityBlockTextOf` を呼んではいけない**（再入して黙って効かなくなる＝関数の頭に詳述）。

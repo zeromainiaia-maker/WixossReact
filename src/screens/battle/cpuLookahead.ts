@@ -16,7 +16,7 @@ import { effectValueOf } from './cpuCardStrength';
 import { cpuAttackValueOf } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import {
-  isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
+  isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
   type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost, type DeclarationScalingCost } from './cpuDeclarationCost';
@@ -349,6 +349,11 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       return z === null ? null : resumeSelectZone(z, pending, ctx);
     }
     case 'SELECT_SIGNI_ZONE': {
+      if (pending.riseOnto) {
+        return pending.riseOnto.length
+          ? resumeSelectSigniZone(pickRiseOntoZone(pending.riseOnto, pending.owner === 'self' ? ctx.ownerState : ctx.otherState, ctx.cardMap), pending, ctx)
+          : null;
+      }
       const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true });
       return z === null ? null : resumeSelectSigniZone(z, pending, ctx);
     }

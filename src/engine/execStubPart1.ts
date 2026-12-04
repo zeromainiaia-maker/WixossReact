@@ -236,6 +236,9 @@ export function execStubPart1(
     }, ctx);
   }
   if (stub.id === 'STORE_LAST_PROCESSED_TARGETS') {
+    // 🆕2026-12-04＝`storeAppend`＝前に宣言した対象に**足す**（「対象の〜１体をバニッシュする。追加で対象の〜１体をバニッシュする」の
+    //   2つの対象を同時に選ぶ＝公式FAQ `WX15-021`）。
+    if (stub.storeAppend) return done({ ...ctx, storedTargetCards: [...(ctx.storedTargetCards ?? []), ...(ctx.lastProcessedCards ?? [])] });
     return done({ ...ctx, storedTargetCards: [...(ctx.lastProcessedCards ?? [])] });
   }
   // SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。
@@ -441,6 +444,11 @@ export function execStubPart1(
     }
     if (tgt.filter?.excludeSelf && ctx.sourceCardNum) {
       cands = cands.filter(n => n !== ctx.sourceCardNum);
+    }
+    // 🆕2026-12-04＝2つ目の対象は1つ目と別のシグニ（同じ1体を2回選んでも何も増えない）。
+    if (stub.excludeStored && (ctx.storedTargetCards ?? []).length > 0) {
+      const storedES = new Set(ctx.storedTargetCards);
+      cands = cands.filter(n => !storedES.has(n));
     }
     // 🆕**§5.3 `O-272`（2026-09-08）＝`frontOfSelf`（このシグニの正面）を対象宣言でも honor する。**
     //   🔴`matchesFilter` は `frontOfSelf` を**黙って無視する**（解決には `ctx` が要るため各ハンドラ側で
@@ -2963,11 +2971,10 @@ export function execStubPart1(
   if (stub.id === 'OPP_CHOOSE_YOUR_HAND_DISCARD') {
     const cands = ctx.ownerState.hand;
     if (cands.length === 0) return done(addLog(ctx, '手札なし（OPP_CHOOSE_YOUR_HAND_DISCARD）'));
-    const trashAction: TrashAction = {
-      type: 'TRASH',
-      target: { type: 'HAND_CARD', owner: 'self', count: 1, upToCount: false },
-    };
-    return selectOrInteract(cands, 1, false, 'self_hand', trashAction, undefined, ctx, true);
+    // 🆕2026-12-04＝「対戦相手はあなたの手札を１枚**見ないで**選び」＝engine の規約どおり**無作為**（`WX17-014`）。
+    //   🔴旧＝相手に応答させていた（`opponentResponds`）が、画面は手札を表のまま並べる＝**見て選べていた**（`WX14-011` と同じ穴）。
+    //   捨てた記録（`hand_discarded_just` ほか）は `TRASH{blind}` が積む。
+    return exec({ type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1, blind: true } } as EffectAction, ctx);
   }
   // MAGIC_BOX_FLIP_GRANT_ASSASSIN_DC（WX24-P4-016-E3）：
   //   「このターンのアタックフェイズの間、効果によってあなたの【マジックボックス】１つが表向きに

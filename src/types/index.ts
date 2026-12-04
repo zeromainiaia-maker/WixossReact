@@ -2383,6 +2383,8 @@ export type PendingInteractionDef =
       type: 'SELECT_SIGNI_ZONE';
       cardNum: string;          // 場に出すカード（ソースから除去済み）
       owner: 'self' | 'opponent';
+      /** 🆕2026-12-04＝【ライズ】の置き先＝このゾーンのシグニの**上**にだけ置ける（空きゾーンは選べない）。 */
+      riseOnto?: number[];
       asDown?: boolean;
       /** `ADD_TO_FIELD.abilitiesRemoved` をゾーン選択後の配置へ引き継ぐ。 */
       abilitiesRemoved?: boolean;

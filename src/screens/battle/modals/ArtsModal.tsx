@@ -3,7 +3,7 @@ import { artsLikeCostKind } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
-import { splitColors, matchesFilter, getCardNum } from '../../../engine/execUtils';
+import { matchesFilter, getCardNum } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
 import { colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, canPayExceed, isMultiEna, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor, applyCostScalingTerms, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
 import { resolveUseTimeCost, useTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid } from '../useTimeCost';
@@ -82,16 +82,10 @@ export function ArtsModal(p: ArtsModalProps) {
                     applySpecificCardCostReduction(rawEffectiveCost, pendingArtsCard.CardName, specificCardCostReductions),
                     // 🆕§5.3 `O-259`＝色限定の予約（「次に**緑の**アーツ」）は**このアーツの色**で絞る。
                     my.next_arts_cost_reduction, pendingArtsCard.Color);
-              // ARTS_COLORLESS_MUST_PAY_CENTER_COLOR: 《無》コストをセンタールリグ色で支払わなければならない
-              const hasColorlessRestriction = (effectsMap.get(pendingArtsCard.CardNum) ?? [])
-                .some(e => e.effectType === 'ACTIVATED' && JSON.stringify(e.action).includes('ARTS_COLORLESS_MUST_PAY_CENTER_COLOR'));
-              // Color列は「黒青」のような連結形式（'/'区切りではない）のため splitColors で分解する
-              const centerColorForRestr = hasColorlessRestriction
-                ? splitColors(battleCardMap.get(my.field.lrig.at(-1) ?? '')?.Color)[0] ?? ''
-                : '';
-              const effectiveCost = hasColorlessRestriction && centerColorForRestr
-                ? reducedEffectiveCost.replace(/《無》/g, `《${centerColorForRestr}》`)
-                : reducedEffectiveCost;
+              // 🆕2026-12-04＝「《無》はセンタールリグが持つ色でしか払えない」（`WX16-006`）は支払い判定の
+              //   `colorlessPayableColors`（下）で見る。旧＝ここで《無》を**センタールリグの先頭の1色**へ書き換えていた
+              //   （多色のルリグで2色目が払えず・無色のルリグでは制限が外れて何でも払えた＝公式FAQ と逆）。
+              const effectiveCost = reducedEffectiveCost;
               // 使用時の任意支払いによるコスト**軽減**（タスク12(lxxxv)）＝選択枚数に追従して差し引く。
               // 🆕§5.3 `O-251`＝「以下のNつからNつまで選ぶ。使用コストは**選んだ数だけ**《色×M》増える」。
               // 🔴**選ばせてから請求すると必ず安く撃てる**ので、宣言をここ（支払いの前）で取る。
@@ -158,7 +152,7 @@ export function ArtsModal(p: ArtsModalProps) {
                 trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
                 extraWildCount: keySubCount,
                 banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                colorlessPayableColors: colorlessPayableColorsOf(pendingArtsCard.CardNum, effectsMap),
+                colorlessPayableColors: colorlessPayableColorsOf(pendingArtsCard.CardNum, effectsMap, battleCardMap.get(getCardNum(my.field.lrig.at(-1) ?? ''))?.Color),
                 wholeSubstitutes: myWholeEnergySubstitutes,
                 requiredSelectionCount: totalReq,
               }) &&

@@ -6253,6 +6253,26 @@ export function collectBanishPreventLoseAbility(
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
   victimNum: string,
 ): string | null {
+  return collectBanishPreventShield(state, otherState, isOwnerTurn, cardMap, effectsMap, victimNum)?.src ?? null;
+}
+
+/** 🆕2026-12-04＝「この能力を失う」は**その能力1つ**（個体×効果）＝`lost_ability_effect_ids_this_turn` に刻むキー。 */
+export const banishPreventLostKey = (src: string, effectId: string): string => `${src}::${effectId}`;
+
+/**
+ * 🆕2026-12-04＝防いだあと失わせる能力まで返す版。🔴旧＝失うのを `abilities_removed`（そのシグニの**全能力**）で表していた＝
+ *   `WX15-010` で得た「次にバニッシュされない」を使うと**印刷の能力まで**ターン終了時まで失っていた（原文は能力を失う記述も無い）、
+ *   `WXK04-068` はパワー修正の【常】まで道連れになっていた。
+ */
+export function collectBanishPreventShield(
+  state: PlayerState,
+  otherState: PlayerState,
+  isOwnerTurn: boolean,
+  cardMap: Map<string, CardData>,
+  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
+  victimNum: string,
+): { src: string; effectId: string } | null {
+  const lostOne = new Set(state.lost_ability_effect_ids_this_turn ?? []);
   const baseNum = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
   const victimClass = cardMap.get(baseNum(victimNum))?.CardClass ?? '';
   const removed = new Set(state.abilities_removed ?? []);
@@ -6274,10 +6294,16 @@ export function collectBanishPreventLoseAbility(
       if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, src)) continue;
       if (bp.thisCardOnly && src !== victimNum) continue;
       if (bp.story && !victimClass.includes(bp.story)) continue;
-      return src;
+      if (lostOne.has(banishPreventLostKey(src, eff.effectId))) continue;
+      return { src, effectId: eff.effectId };
     }
   }
   return null;
+}
+
+/** 防いだ能力を失わせた state（`collectBanishPreventShield` の結果を渡す）。 */
+export function consumeBanishPreventShield(state: PlayerState, shield: { src: string; effectId: string }): PlayerState {
+  return { ...state, lost_ability_effect_ids_this_turn: [...(state.lost_ability_effect_ids_this_turn ?? []), banishPreventLostKey(shield.src, shield.effectId)] };
 }
 
 /**

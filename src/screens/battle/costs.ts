@@ -628,8 +628,17 @@ const isDeclaredChooseTerm = (term: CostScalingTerm): boolean =>
 export function colorlessPayableColorsOf(
   cardNum: string,
   effectsMap: Map<string, CardEffect[]>,
+  /**
+   * 🆕2026-12-04＝使う人のセンタールリグの `Color`（`colorlessPayableCenterColors` の札＝`WX16-006` で使う）。
+   * ⚠その札で渡し忘れると**払えない**側に倒す（空集合）＝原文より緩くしない。
+   */
+  centerColor?: string | null,
 ): string[] | undefined {
   for (const effect of effectsMap.get(getCardNum(cardNum)) ?? []) {
+    if (effect.cost?.colorlessPayableCenterColors) {
+      // 無色のルリグ（Color が「無」／空）は空集合＝マルチエナも含めて《無》を払えない（公式FAQ `WX16-006`）。
+      return splitColors(centerColor ?? '').filter(c => c && c !== '無');
+    }
     const cols = effect.cost?.colorlessPayableColors;
     if (cols?.length) return cols;
   }
@@ -1517,7 +1526,8 @@ export function canAffordGrowCost(
       if (needed > 0 && !p.isWild) {
         const colorMatches = costColorMatches(p.color, color, { extraColor: p.extraColor, colorSubs });
         // 🆕《無》スロットの許可色（意味照合 段2）＝色指定スロットには効かない（原文は《無》だけを縛る）。
-        const colorlessOk = color !== '無' || !colorlessPayableColors?.length
+        // ⚠`undefined`＝制限なし／空集合＝**何色でも払えない**（無色のルリグ＋`WX16-006`）。
+        const colorlessOk = color !== '無' || colorlessPayableColors === undefined
           || colorlessPayableColors.some(c => p.color.includes(c) || p.extraColor === c);
         if (colorMatches && colorlessOk) { needed--; continue; }
       }
@@ -1528,7 +1538,8 @@ export function canAffordGrowCost(
     if (needed > 0) {
       const rem2: P[] = [];
       for (const p of pool) {
-        if (needed > 0 && p.isWild) needed--;
+        // 空集合（許可色なし）の《無》はマルチエナでも払えない（公式FAQ `WX16-006`）。
+        if (needed > 0 && p.isWild && !(color === '無' && colorlessPayableColors?.length === 0)) needed--;
         else rem2.push(p);
       }
       pool = rem2;
@@ -1753,6 +1764,8 @@ function canAffordUsingWholeEnergySubstitute(
 
   for (const option of p.wholeSubstitutes ?? []) {
     if (option.spec.excludeColorless && option.spec.color === '無') continue;
+    // 🆕2026-12-04＝《無》の許可色がある札は、《無》を一括代替で払わない（公式FAQ `WX16-006`＝《幻獣　コサキ》でも払えない）。
+    if (option.spec.color === '無' && p.colorlessPayableColors !== undefined) continue;
     const replaceCount = baseItems
       .filter(item => item.color === option.spec.color)
       .reduce((sum, item) => sum + item.count, 0);

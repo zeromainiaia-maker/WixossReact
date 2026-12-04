@@ -1396,6 +1396,12 @@ export interface EffectCost {
    *   `colorlessPayableColors`）1本＝提示ゲートと支払いモーダルが同じ関数を通る。
    */
   colorlessPayableColors?: string[];
+  /**
+   * 🆕2026-12-04＝**《無》コストは使う時点のセンタールリグが持つ色でしか払えない**（`WX16-006`《イノセント・ディフェンス》）。
+   * 公式FAQ＝多色のルリグならどの色でも・**無色のルリグなら払えない**（マルチエナでも）・相手の効果で増えた《無》も同じ。
+   * 解決は `colorlessPayableColorsOf(..., centerColor)`＝呼び出し側がセンタールリグの色を渡す。
+   */
+  colorlessPayableCenterColors?: boolean;
   handExileSelf?: boolean;     // 手札にあるこのカードをゲームから除外する
   fieldExileSelf?: boolean;    // 場にあるこのシグニをゲームから除外する
   /**
@@ -2074,6 +2080,11 @@ export interface SelectionConstraint {
    * ⚠上限は `count` 側が担う（ここは下限だけ）。`satisfiesSelectionConstraint` が確定を止める。
    */
   minCount?: number;
+  /**
+   * 🆕2026-12-04＝**0枚か、N枚以上**（`minCount` と違い0枚は通す）。探す効果の「レベルの異なる＜X＞のシグニ２枚を探して」
+   * （「まで」が無い）＝**1枚だけは探せない**（公式FAQ `WX17-003`）・見つからない（0枚）は可。
+   */
+  minCountUnlessNone?: number;
   /**
    * 1回の選択集合を filter ごとの上限へ割り当てる。
    * 「＜A＞1枚と＜B＞1枚」「シグニ1枚とスペル1枚」のように、単一の aggregate filter では
@@ -7119,6 +7130,10 @@ export interface StubAction {
    * 消費は `execSequence`（`engine/effectExecutor.ts`）。
    */
   abortIfNoCandidate?: boolean;
+  /** 🆕2026-12-04＝`STORE_LAST_PROCESSED_TARGETS` で、宣言済みの対象に足す（上書きしない）。 */
+  storeAppend?: boolean;
+  /** 🆕2026-12-04＝`SELECT_TARGET_ONLY` で、宣言済みの対象（`storedTargetCards`）を候補から外す（2つ目の対象＝`WX15-021`・`WX17-023`）。 */
+  excludeStored?: boolean;
   /**
    * 🆕**§5.3 `O-237`（2026-09-04）＝`MOVE_TO_OTHER_SIGNI_ZONE` の「占有ゾーンとは**入れ替える**」枝。**
    * 原文（`WXK03-042-E1`）＝「このシグニをあなたの**他のシグニゾーン１つ**に配置してもよい。

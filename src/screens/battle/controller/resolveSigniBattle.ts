@@ -7,7 +7,7 @@ import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
 import type {CardEffect} from '../../../types/effects';
-import {isBattleBanishImmune, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, collectBanishPreventLoseAbility, matchesStateFilter} from '../../../engine/effectEngine';
+import {isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
 import {removeFromField, getCardNum, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
 import {SIGNI_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken, sweepPuppets, sweepFacedownAttached} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -619,7 +619,7 @@ export async function resolvePendingSigniBattleFor(
             );
           // §3タスク6 D: バニッシュ防止＋能力喪失（WX13-031/WX16-001/WXK04-068）。守れる source instance（無ければ null）。
           const banishPreventLoseAbilitySrc = (!f3SubstituteApplied && opTopCardNum)
-            ? collectBanishPreventLoseAbility(opS, myS, false, battleCardMap, effectsMap, opTopCardNum)
+            ? collectBanishPreventShield(opS, myS, false, battleCardMap, effectsMap, opTopCardNum)
             : null;
           if (f3SubstituteApplied && f3SacrificeNum) {
             // 身代わり置換: victim は場に残り、代わりに f3SacrificeNum をバニッシュ（通常どおりエナへ／チャーム・アクセはトラッシュ）
@@ -712,11 +712,11 @@ export async function resolvePendingSigniBattleFor(
             // §3タスク6 D: BATTLE_BANISH_PREVENT_LOSE_ABILITY（WX13-031/WX16-001/WXK04-068）
             // ＝victim はバニッシュされず場に残り、source（＝守った能力の持ち主）はターン終了時までこの能力を失う。
             //   abilities_removed（instance 単位）で同ターン再発動を封じる（powered by ターン境界の abilities_removed リセット）。
-            const newAbilBP = [...new Set([...(opS.abilities_removed ?? []), banishPreventLoseAbilitySrc])];
+            // 🆕2026-12-04＝失うのは**その能力1つ**（旧＝`abilities_removed`＝全能力）。
             newOpFrozen[opZoneIndex] = false;
             const newOpSigniBP = [...opS.field.signi] as (string[] | null)[];
-            newOpState = { ...opS, abilities_removed: newAbilBP, field: { ...opS.field, signi: newOpSigniBP, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce } };
-            appendBattleLogs([`${opCardName}（バニッシュ置換）バニッシュされず、${battleCardMap.get(banishPreventLoseAbilitySrc)?.CardName ?? banishPreventLoseAbilitySrc}はターン終了時までこの能力を失う`]);
+            newOpState = { ...consumeBanishPreventShield(opS, banishPreventLoseAbilitySrc), field: { ...opS.field, signi: newOpSigniBP, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce } };
+            appendBattleLogs([`${opCardName}（バニッシュ置換）バニッシュされず、${battleCardMap.get(banishPreventLoseAbilitySrc.src)?.CardName ?? banishPreventLoseAbilitySrc.src}はターン終了時までこの能力を失う`]);
           } else {
           // COOKING_BANISH_SUBSTITUTE: 調理シグニにアクセがある場合、アクセをトラッシュしてバニッシュ回避
           // （防御側から見て相手ターンのみ＝アタックは常にアタッカーのターンなので常に該当）
@@ -1102,12 +1102,8 @@ export async function resolvePendingSigniBattleFor(
             appendBattleLogs([`${myCardName}（アクセ代替バニッシュ）${battleCardMap.get(attackerOptChoice.acceNum)?.CardName ?? attackerOptChoice.acceNum}をゲームから除外してダウン`]);
           } else if (mandatoryMySubstitute?.kind === 'prevent_lose_ability') {
             // WX13-031 / WX15-010: victim は場に残し、同じ abilities_removed で同ターンの再適用を止める。
-            newMyState = {
-              ...newMyState,
-              abilities_removed: [...new Set([
-                ...(newMyState.abilities_removed ?? []), mandatoryMySubstitute.sourceNum,
-              ])],
-            };
+            // 🆕2026-12-04＝失うのは**その能力1つ**（旧＝`abilities_removed`＝全能力）。
+            newMyState = consumeBanishPreventShield(newMyState, { src: mandatoryMySubstitute.sourceNum, effectId: mandatoryMySubstitute.effectId });
             appendBattleLogs([`${myCardName}（バニッシュ置換）バニッシュされず、${battleCardMap.get(mandatoryMySubstitute.sourceNum)?.CardName ?? mandatoryMySubstitute.sourceNum}はターン終了時までこの能力を失う`]);
           } else if (mandatoryMySubstitute?.kind === 'trash_acce') {
             // WXK04-031: アタッカーにアクセされているメレドールだけをトラッシュへ。

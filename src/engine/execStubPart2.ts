@@ -1401,14 +1401,13 @@ export function execStubPart2(
     };
     // 「場にある最も高いレベルを持つセンタールリグのレベル」= 両者のルリグレベルの最大値
     const centerLevelBDCL = Math.max(getLevel(ctx.ownerState), getLevel(ctx.otherState));
-    const selfDiscardBDCL = Math.min(centerLevelBDCL, ctx.ownerState.hand.length);
-    const otherDiscardBDCL = Math.min(centerLevelBDCL, ctx.otherState.hand.length);
-    const newCtxBDCL: ExecCtx = {
-      ...ctx,
-      ownerState: { ...ctx.ownerState, hand: ctx.ownerState.hand.slice(selfDiscardBDCL), trash: [...ctx.ownerState.trash, ...ctx.ownerState.hand.slice(0, selfDiscardBDCL)] },
-      otherState: { ...ctx.otherState, hand: ctx.otherState.hand.slice(otherDiscardBDCL), trash: [...ctx.otherState.trash, ...ctx.otherState.hand.slice(0, otherDiscardBDCL)] },
-    };
-    return done(addLog(newCtxBDCL, `両者センターレベル${centerLevelBDCL}枚ずつ捨て`));
+    // 🆕2026-12-04＝**捨てる札は各プレイヤーが自分で選ぶ**（旧＝手札の先頭から自動で捨てていた・`WX16-016`）。
+    //   公式FAQ `WX16-016`＝センタールリグが自分4・相手3なら両者4枚。
+    if (centerLevelBDCL <= 0) return done(addLog(ctx, '両者センターレベル0枚ずつ捨て'));
+    return exec({ type: 'SEQUENCE', steps: [
+      { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: centerLevelBDCL } },
+      { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: centerLevelBDCL } },
+    ] } as EffectAction, addLog(ctx, `両者センターレベル${centerLevelBDCL}枚ずつ捨て`));
   }
   // TRASH_SIGNI_UNDER_FIELD_SIGNI: 自分フィールドシグニ下のカードをトラッシュへ
   if (stub.id === 'TRASH_SIGNI_UNDER_FIELD_SIGNI') {

@@ -4784,6 +4784,8 @@ export function satisfiesSelectionConstraint(
   if (!constraint) return true;
   // 🆕§5.3 `O-286`＝下限枚数（「２枚以上」）。上限は `count` 側が担う。
   if (constraint.minCount !== undefined && nums.length < constraint.minCount) return false;
+  // 🆕2026-12-04＝0枚か N枚以上（`WX17-003` ほか「レベルの異なる…２枚を探して」）。
+  if (constraint.minCountUnlessNone !== undefined && nums.length > 0 && nums.length < constraint.minCountUnlessNone) return false;
   const cards = nums.map(n => cardMap.get(getCardNum(n)));
   const levelSum = (): number => cards.reduce((sum, card) => {
     const level = parseInt(card?.Level ?? '', 10);
@@ -5193,6 +5195,52 @@ export function getRiseRequirement(effectText: string): RiseRequirement | null {
   }
 
   return { base: { kind: 'field', groups: [{ count: 1, filter: parseRiseCardFilter(cond) }] }, materials: [], rawText: cond };
+}
+
+/**
+ * 🆕2026-12-04＝**効果で【ライズ】を持つシグニを場に出すときの置き先**（公式FAQ `WX15-005`＝ライズの条件は無視できない）。
+ * - `null`＝ライズを持たない（通常どおり空きシグニゾーンへ）。
+ * - 配列＝条件を満たすシグニがいるシグニゾーン（その上に置く）。空＝**場に出せない**。
+ * 🔴旧＝効果の配置はライズを見ず、空きシグニゾーンへ普通に出していた。
+ * ⚠2〜3体の上に置く型（9枚）と、トラッシュ／エナの材料を重ねる型（4枚）は効果では出せない側に倒す
+ *   （複数ゾーンの選択と材料の支払いが要る＝`PLAN §5.3`）。
+ */
+export function riseBaseZonesForEffect(cardNum: string, state: PlayerState, cardMap: Map<string, CardData>): number[] | null {
+  const card = cardMap.get(getCardNum(cardNum));
+  const text = card?.EffectText ?? '';
+  if (!text.includes('【ライズ】')) return null;
+  const req = getRiseRequirement(text);
+  if (!req || req.materials.length > 0 || req.base.kind !== 'field' || riseFieldTotal(req.base) !== 1) return [];
+  const filter = req.base.groups[0].filter;
+  return state.field.signi.slice(0, 3).flatMap((stack, zi) => {
+    const top = stack?.at(-1);
+    return top && matchesRiseFilter(getCardNum(top), filter, cardMap) ? [zi] : [];
+  });
+}
+
+/**
+ * 🆕2026-12-04＝【ライズ】のシグニをゾーン `zi` のシグニの上に置く（手札からのライズ＝`performSummonSigni` と同じ後始末）。
+ * 新たに場に出たシグニ＝ダウン・凍結は引き継がない／チャーム・アクセはトラッシュ／【ソウル】はルリグトラッシュ。
+ */
+export function placeRiseOnto(state: PlayerState, zi: number, cardNum: string): PlayerState {
+  const signi = [...state.field.signi] as (string[] | null)[];
+  signi[zi] = [...(signi[zi] ?? []), cardNum];
+  const down = [...(state.field.signi_down ?? [false, false, false])]; down[zi] = false;
+  const frozen = [...(state.field.signi_frozen ?? [false, false, false])]; frozen[zi] = false;
+  const charms = [...(state.field.signi_charms ?? [null, null, null])];
+  const acce = cloneAcceSlots(state.field);
+  const soul = [...(state.field.signi_soul ?? [null, null, null])];
+  const toTrash: string[] = [];
+  const toLrigTrash: string[] = [];
+  if (charms[zi]) { toTrash.push(charms[zi]!); charms[zi] = null; }
+  if (acce[zi]) { toTrash.push(...acce[zi]!); acce[zi] = null; }
+  if (soul[zi]) { toLrigTrash.push(soul[zi]!); soul[zi] = null; }
+  return {
+    ...state,
+    field: { ...state.field, signi, signi_down: down, signi_frozen: frozen, signi_charms: charms, signi_acce: acce, signi_soul: soul },
+    trash: toTrash.length ? [...state.trash, ...toTrash] : state.trash,
+    lrig_trash: toLrigTrash.length ? [...(state.lrig_trash ?? []), ...toLrigTrash] : state.lrig_trash,
+  };
 }
 
 /**

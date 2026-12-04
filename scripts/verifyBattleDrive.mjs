@@ -9841,6 +9841,60 @@ const scenarios = {
   //    WXK01-043-E1（ON_ARTS_USE color:緑・usageLimit=once_per_turn）が actions_done に記録されるかで発火を判定する。
   //    ⚠codex 初版は WX01-024（緑子限定）を使ったため青ルリグでは「使用」不可でアーツを撃てず空振りしていた（続き185で是正）。
   //    判定は「エナ枚数±」ではなく actions_done＝アーツコスト《緑》×1 の消費と ON_ARTS_USE のエナチャージが相殺しても揺れない。
+  // 🆕2026-12-04＝`WX16-006`《イノセント・ディフェンス》「《無》コストはあなたのセンタールリグが持つ色でしか支払えない」。
+  //   旧＝`ArtsModal` が《無》を**センタールリグの先頭の1色**へ書き換えていた＝青黒のルリグで**黒のエナでは払えなかった**
+  //   （公式FAQ＝多色のルリグならどちらの色でも払える）。黒エナ4枚だけで使えれば直っている。
+  wx16006CenterColorPay: {
+    title: 'WX16-006 《無》×4 を青黒センタールリグの2色目（黒）で払える',
+    spec: {
+      hostSet: {
+        'field.lrig': ['WX12-003#1'],                 // コード・ピルルク　ＶＥＲＭＩＬＩＯＮ（青黒・Lv4）
+        'field.signi': [['WD05-009#1'], null, null],
+        'field.signi_down': [false, false, false],
+        'field.check': null,
+        'lrig_deck': ['WX16-006#1'],
+        'energy': ['WD05-010#1', 'WD05-011#1', 'WD05-012#1', 'WD05-010#2'],   // 黒×4（マルチエナなし）
+        'hand': [],
+        'actions_done': [],
+      },
+      guestSet: { 'field.signi': [null, null, null], 'field.check': null },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) {
+      const before = await H.queryState();
+      await H.ensureMain();
+      H.log('ルリグDK:', await H.clickTestId('my-lrig-dk') ?? '見つからず');
+      for (let s = 0; s < 24; s++) {
+        await page.waitForTimeout(900);
+        await page.screenshot({ path: `${SHOT}/wx16006CenterColorPay-${s}.png`, fullPage: true });
+        let did = null;
+        const a0 = page.getByTestId('artscost-energy-0').first();
+        if (await a0.count() && await a0.isVisible().catch(() => false)) {
+          for (let i = 0; i < 4; i++) {
+            const e = page.getByTestId(`artscost-energy-${i}`).first();
+            if (await e.count()) await e.click().catch(() => {});
+            await page.waitForTimeout(150);
+          }
+          const use = page.getByRole('button', { name: /アーツ使用/ }).first();
+          const enabled = await use.count() && await use.isEnabled().catch(() => false);
+          H.log(`  アーツ使用ボタン: ${enabled ? '押せる' : '押せない'}`);
+          if (!enabled) return { pass: false, detail: '🔴黒エナ4枚を選んでもアーツ使用が押せない（《無》が先頭の1色＝青に限られている）' };
+          await use.click().catch(() => {}); did = 'btn:アーツ使用';
+        }
+        if (!did) did = await H.clickTextOrBtn(['使用']);
+        if (!did) did = await H.stdStep(['決定', '確定', 'OK', 'はい', 'スキップ', '選ばない']);
+        if (!did) did = await H.clickTestId('zone-card-0');
+        const st = await H.queryState();
+        H.log(`  wx16006[${s}] -> ${did ?? 'なし'} | hEnergy=${st?.host?.energy} pEff=${st?.pendingEffect ?? '-'}`);
+        if (before?.host?.energy === 4 && st?.host?.energy === 0 && !st?.pendingEffect) {
+          return { pass: true, detail: '青黒のセンタールリグで、黒エナ4枚で《無》×4 を払って WX16-006 を使えた' };
+        }
+      }
+      const fin = await H.queryState();
+      return { pass: false, detail: `使用を確認できない（hEnergy=${before?.host?.energy}→${fin?.host?.energy}）` };
+    },
+  },
+
   artsUseGreenFilter: {
     title: 'WX09-005→WXK01-043（ON_ARTS_USE＋color:緑＝緑アーツ使用時にエナチャージ1）',
     spec: {
@@ -10364,15 +10418,17 @@ const scenarios = {
   },
 
   // (xxix) 段階2＝効果で場に出したシグニ自身の mandatory【出】を BattleScreen が収集する経路。
+  // 🆕2026-12-04＝札を WX15-073 → WX11-076 に替えた＝WX15-073 は【ライズ】（レベル1の赤シグニの上にしか置けない）で、
+  //   効果で出すときもライズの条件を守るようにした（公式FAQ `WX15-005`）ので空きゾーンへは出せない（正しい挙動）。
   effectPlacedOnPlayZoneSelect: {
-    title: 'WX02-042【起】でWX15-073をトラッシュから場出し（SELECT_SIGNI_ZONE経由）→mandatory【出】1枚ドロー',
+    title: 'WX02-042【起】でWX11-076をトラッシュから場出し（SELECT_SIGNI_ZONE経由）→mandatory【出】1枚ドロー',
     spec: {
       hostSet: {
         'field.lrig': ['WXK09-018#1'], // Lv3 / Limit6（場Lv4＋配置Lv2＝6）
         'field.signi': [['WX02-042#1'], null, null], // 空き2ゾーン＝SELECT_SIGNI_ZONEを経由
         'field.signi_down': [false, false, false],
         'energy': ['WX05-080#1'],       // 黒エナ1
-        'trash': ['WX15-073#1'],
+        'trash': ['WX11-076#1'],
         'hand': ['WD01-013#1'],         // 絶対値1→2、差分+1を同時確認
         'actions_done': [],
       },
@@ -10404,14 +10460,14 @@ const scenarios = {
         if (!did) did = await H.clickZone();
         if (!did) did = await H.stdStep();
         const st = await H.queryState();
-        const placed = (st?.host?.fieldSigni ?? []).some(z => Array.isArray(z) && z.includes('WX15-073#1'));
+        const placed = (st?.host?.fieldSigni ?? []).some(z => Array.isArray(z) && z.includes('WX11-076#1'));
         // ⚠2026-10-02＝画面のログには行頭に「何手目」が付く（2026-09-23〜）＝`/^1枚ドロー$/` は当たらない。
         //   DB のログ（`logTail`）で見る（DRIVE_TRAPS 128）。
         const drawLog = (st?.logTail ?? []).find(l => /(^|\s)1枚ドロー$/.test(String(l))) ?? null;
         const handDelta = (st?.host?.hand ?? NaN) - (before?.host?.hand ?? NaN);
         H.log(`  eponp[${s}] -> ${did ?? 'なし'} | hHand=${st?.host?.hand}(開始${before?.host?.hand},差分${handDelta}) placed=${placed} drawLog=${drawLog ?? '-'} hField=${JSON.stringify(st?.host?.fieldSigni)} stack=${st?.stackLen ?? '-'} pEff=${st?.pendingEffect ?? '-'}`);
         if (placed && handDelta === 1 && st?.host?.hand === 2 && drawLog) {
-          return { pass: true, detail: `WX15-073を効果配置→【出】DRAW発火（battle_states host.hand ${before.host.hand}→${st.host.hand}, 差分+${handDelta}／実ログ「${drawLog}」）` };
+          return { pass: true, detail: `WX11-076を効果配置→【出】DRAW発火（battle_states host.hand ${before.host.hand}→${st.host.hand}, 差分+${handDelta}／実ログ「${drawLog}」）` };
         }
       }
       const fin = await H.queryState();

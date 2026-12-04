@@ -1294,11 +1294,11 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   </p>
                 </div>
                 <p style={{ color: C.textDim, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                  場に出すゾーンを選択してください
+                  {inter.riseOnto ? 'ライズするシグニのゾーンを選択してください' : '場に出すゾーンを選択してください'}
                 </p>
                 <div style={{ display: 'flex', gap: 8 }}>
                   {([0, 1, 2] as const).map(zi => {
-                    const isOccupied = (tgtStateSSZ.field.signi[zi] ?? []).length > 0;
+                    const isOccupied = inter.riseOnto ? !inter.riseOnto.includes(zi) : (tgtStateSSZ.field.signi[zi] ?? []).length > 0;   // 🆕2026-12-04＝【ライズ】は `riseOnto` の上だけ
                     return (
                       <button key={zi}
                         onClick={() => !isOccupied && !loading && handleSelectSigniZoneForEffect(zi)}
@@ -1308,7 +1308,9 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           backgroundColor: isOccupied ? C.disabled : C.bgButton,
                           color: isOccupied ? C.textFaint : C.text,
                           fontSize: 13, cursor: isOccupied || loading ? 'default' : 'pointer' }}>
-                        ゾーン{zi + 1}{isOccupied ? '\n(使用中)' : ''}
+                        ゾーン{zi + 1}{inter.riseOnto
+                          ? (isOccupied ? '' : `\n${battleCardMap.get(tgtStateSSZ.field.signi[zi]?.at(-1) ?? '')?.CardName ?? ''}の上`)
+                          : (isOccupied ? '\n(使用中)' : '')}
                       </button>
                     );
                   })}

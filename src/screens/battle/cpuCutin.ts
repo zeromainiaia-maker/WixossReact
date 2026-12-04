@@ -42,7 +42,8 @@ export interface CpuCutinPickInput extends Omit<CutinCandidateInput, 'responderI
   energyPoolNums: string[];
   /** 全カード（エナ支払いの権威関数に渡す）。 */
   cards: CardData[];
-  isAffordable: (selectedNums: string[], costStr: string) => boolean;
+  /** 🆕2026-12-04＝`card`＝使う札（《無》の許可色＝`colorlessPayableColorsOf` に要る）。 */
+  isAffordable: (selectedNums: string[], costStr: string, card?: CardData) => boolean;
   /** 🆕2026-12-04＝ルリグデッキのアーツの実効コスト（`artsEffectiveCostStr`）。省略時は印刷コスト。 */
   artsCostOf?: (card: CardData) => string;
   /** グロウ用エナの予約（`cpuGrowReserve.ts`）。 */
@@ -235,7 +236,7 @@ export function pickCpuCutin(p: CpuCutinPickInput): CpuCutinChoice | null {
   const planEffect = (candidate: EffectCutinCandidate) => {
     const costIndices = selectEnergyIndicesForCost({
       poolNums: p.energyPoolNums, cards: p.cards, costStr: cutinCostStr(candidate, p.artsCostOf),
-      isAffordable: p.isAffordable, reserve: p.energyReserve,
+      isAffordable: (selectedNums, costStr) => p.isAffordable(selectedNums, costStr, candidate.card), reserve: p.energyReserve,
     });
     return costIndices ? { candidate, costIndices } : null;
   };

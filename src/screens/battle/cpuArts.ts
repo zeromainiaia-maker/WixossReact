@@ -256,6 +256,9 @@ export const CPU_ARTS_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set([
   'energy',
   // 🆕2026-09-17＝**判定側（`artsUseGate`／`spellUseGate`）が実効コスト（`check.effectiveCost`）へ織り込み済み**＝エナの額として払われる。
   'costScaling', 'costReplacement',
+  // 🆕2026-12-04＝《無》の許可色＝CPU の支払い判定（`cpuArtsInput`／`cpuCutinInput` の `isAffordable`）が見るようになった
+  //   ＝許可色のエナだけで払う（旧＝判定が見ていなかったので「使わない」側に置いていた）。
+  'colorlessPayableColors', 'colorlessPayableCenterColors',
 ]);
 
 /**
@@ -299,7 +302,8 @@ export interface CpuArtsPickInput {
   /** このターン CPU が既に使ったアーツの CardNum（同じ札を選び直さない安全弁）。 */
   alreadyUsedNums: readonly string[];
   /** 可否の権威＝人間の支払いUIと同じ `canAffordWithExtraCost`。 */
-  isAffordable: (selectedNums: string[], costStr: string, extraCosts: { color: string; count: number }[]) => boolean;
+  /** 🆕2026-12-04＝`card`＝使う札（《無》の許可色＝`colorlessPayableColorsOf` に要る）。 */
+  isAffordable: (selectedNums: string[], costStr: string, extraCosts: { color: string; count: number }[], card?: CardData) => boolean;
   effectivePowers?: Map<string, number>;
   /**
    * 🆕§5.7 `S-4c`＝先読み（攻めのアーツだけで使う）。渡すと候補の中から**使った結果の盤面が一番良くなる**ものを選び、
@@ -364,7 +368,7 @@ export function listCpuArts(p: CpuArtsPickInput, isMyTurn: boolean): CpuArtsCand
     if (acts.some(e => hasCpuUnsupportedAction(e.action))) continue;
     const selectFor = (costStr: string) => selectEnergyIndicesForCost({
       poolNums, cards, costStr,
-      isAffordable: (selectedNums, cs) => p.isAffordable(selectedNums, cs, check.extraCosts),
+      isAffordable: (selectedNums, cs) => p.isAffordable(selectedNums, cs, check.extraCosts, card),
       wholeSubstitutes: payer.wholeEnergySubstitutes,
       extraCosts: check.extraCosts,
       reserve: p.energyReserve,

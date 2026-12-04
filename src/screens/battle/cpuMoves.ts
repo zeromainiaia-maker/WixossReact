@@ -575,7 +575,7 @@ export function cpuCutinInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): {
   pool: EnergyPayEntry[];
   energyPoolNums: string[];
   cards: CardData[];
-  isAffordable: (selectedNums: string[], costStr: string) => boolean;
+  isAffordable: (selectedNums: string[], costStr: string, card?: CardData) => boolean;
   energyReserve: CpuEnergyReserve | undefined;
   effectivePowers: Map<string, number>;
   lrigClass: string;
@@ -586,7 +586,18 @@ export function cpuCutinInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): {
 } {
   const s = ctx.actor;
   const pool = buildEnergyPayPool(s, { turnPhase, isMyTurn: false, effectsMap: ctx.effectsMap });
-  const { isAffordable } = basicAffordable(ctx, s);
+  const { isAffordable: basicIsAffordable } = basicAffordable(ctx, s);
+  const stripped = isEnaMultiStripped(s, ctx.opponent, false, ctx.effectsMap, ctx.cardMap);
+  const wholeSubstitutesCI = collectEnergyCostSubstitutes(s, ctx.cardMap, ctx.effectsMap);
+  // 🆕2026-12-04＝札に《無》の許可色があれば人間の `CutinModal` と同じく見る（`WX16-006`）。
+  const isAffordable = (selectedNums: string[], costStr: string, card?: CardData) => {
+    const colorlessPayableColors = card ? colorlessPayableColorsOf(card.CardNum, ctx.effectsMap, ctx.cardMap.get(getCardNum(s.field.lrig.at(-1) ?? ''))?.Color) : undefined;
+    if (colorlessPayableColors === undefined) return basicIsAffordable(selectedNums, costStr);
+    return isEnergyPaymentSelectionValid({
+      selectedEnergyNums: selectedNums, cards: ctx.allCards, baseCost: costStr,
+      keywordGrants: s.keyword_grants, stripped, wholeSubstitutes: wholeSubstitutesCI, colorlessPayableColors,
+    });
+  };
   const budget = cpuSummonBudget(ctx, s);
   const payerCI = buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn: false, turnPhase, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
   return {
@@ -639,12 +650,14 @@ export function cpuArtsInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): CpuArtsPick
     // 🆕§5.7 `S-31` ③＝**札ごとの使いどころ**（守り／攻め／使わない）。⚠アーツだけが窓を2つ持つ。
     plan: ctx.plan,
     // 可否の権威は人間の支払いUIと同じ `canAffordWithExtraCost`。
-    isAffordable: (selectedNums, costStr, extraCosts) => isEnergyPaymentSelectionValid({
+    isAffordable: (selectedNums, costStr, extraCosts, card) => isEnergyPaymentSelectionValid({
       selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, extraCosts,
       keywordGrants: s.keyword_grants, allMulti: payer.enaAllMulti,
       stripped: payer.enaMultiStripped, colorlessOverrides: payer.colorlessOverrides,
       colorSubs: payer.colorSubs, extraColorMap: payer.energyExtraColors,
       banColorlessPay: s.cannot_pay_colorless_this_attack_phase,
+      // 🆕2026-12-04＝《無》の許可色（人間の `ArtsModal` と同じ）。旧＝CPU だけ見ていなかった（`WX19-004`・`WX16-006`）。
+      colorlessPayableColors: card ? colorlessPayableColorsOf(card.CardNum, ctx.effectsMap, ctx.cardMap.get(getCardNum(s.field.lrig.at(-1) ?? ''))?.Color) : undefined,
       wholeSubstitutes: payer.wholeEnergySubstitutes,
     }),
   };

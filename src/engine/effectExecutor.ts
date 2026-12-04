@@ -11,7 +11,7 @@ import type { ExecCtx, ExecResult
 } from './execUtils';
 import {
   done, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
-  matchesFilter, getCardNum, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, handCandidates,
+  matchesFilter, getCardNum, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, riseBaseZonesForEffect, placeRiseOnto, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, canPayOptionalCost,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
   evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
@@ -26,7 +26,7 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain } from './coinGain';
-import { calcFieldPowers, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishPreventLoseAbility, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -220,7 +220,12 @@ function freezeStoredTargets(action: EffectAction, ctx: ExecCtx): EffectAction {
         || action.energyTrashCountFromTargetCount)) {
     return { ...action, fixedCardNums: [...(ctx.storedTargetCards ?? [])] } as EffectAction;
   }
-  if (action.type === 'SEQUENCE') return { ...action, steps: action.steps.map(s => freezeStoredTargets(s, ctx)) };
+  if (action.type === 'SEQUENCE') {
+    // 🆕2026-12-04＝**後で store し直す手順より後ろは焼かない**＝そこから先は新しい store を読む
+    //   （`storeAppend`＝2つ目の対象を足す `WX15-021`。焼くと2つ目の対象を選んでも1つ目しか撃たない）。
+    const storeAt = action.steps.findIndex(st => st.type === 'STUB' && (st as StubAction).id === 'STORE_LAST_PROCESSED_TARGETS');
+    return { ...action, steps: action.steps.map((st, i) => storeAt >= 0 && i > storeAt ? st : freezeStoredTargets(st, ctx)) };
+  }
   // 🆕**§5.3 `O-220` 第3バッチ（2026-09-02）＝`CHOOSE` の枝の中へも降りる。**
   //   「あなたのシグニ１体を**対象とし**、〈任意コスト〉して**もよい**。**そうした場合、それは**
   //   【アサシン】か【ダブルクラッシュ】を得る」（`WXDi-P12-007-E1`）＝**帰結が二択**の形。
@@ -1946,18 +1951,31 @@ function consumeBanishRedirectOnce(redirectOwner: PlayerState, sourceNum: string
  *
  * @returns 防いだら更新後 ctx、防がなければ null
  */
+/**
+ * 🆕2026-12-04＝「この方法で場に出したシグニのパワー以下」の参照先の**実効パワー**（公式FAQ `WX15-005`＝【常】の修正を含む）。
+ * 🔴`ctx.effectivePowers` は効果の解決を始めた時点の値＝効果の途中で場に出たシグニは載っていない＝印刷パワーへ落ちていた。
+ * 参照先（`lastProcessedCards`）が場にいて表に無いときだけ計算し直す。
+ */
+function powersWithLastProcessed(ctx: ExecCtx): Map<string, number> | undefined {
+  const refs = ctx.lastProcessedCards ?? [];
+  if (!ctx.effectsMap || refs.length === 0) return ctx.effectivePowers;
+  const onField = (st: PlayerState, n: string) => fieldSigniStacks(st).some(z => z?.at(-1) === n);
+  const missing = refs.some(n => !ctx.effectivePowers?.has(n) && (onField(ctx.ownerState, n) || onField(ctx.otherState, n)));
+  if (!missing) return ctx.effectivePowers;
+  return calcFieldPowers(ctx.ownerState, ctx.otherState, ctx.isOwnerTurn ?? true, ctx.effectsMap, ctx.cardMap, ctx.currentPhase as import("../types").TurnPhase | undefined);
+}
+
 function applyBanishPreventShield(cardNum: string, own: Owner, ctx: ExecCtx): ExecCtx | null {
   if (!ctx.effectsMap) return null;
   const victimSt = ownerState(own, ctx);
   const otherSt = ownerState(own === 'self' ? 'opponent' : 'self', ctx);
   const isVictimTurn = own === 'self' ? (ctx.isOwnerTurn ?? true) : !(ctx.isOwnerTurn ?? true);
-  const shieldSrc = collectBanishPreventLoseAbility(
+  const shield = collectBanishPreventShield(
     victimSt, otherSt, isVictimTurn, ctx.cardMap, ctx.effectsMap, cardNum);
-  if (!shieldSrc) return null;
-  const withLoss: PlayerState = {
-    ...victimSt,
-    abilities_removed: [...new Set([...(victimSt.abilities_removed ?? []), shieldSrc])],
-  };
+  if (!shield) return null;
+  const shieldSrc = shield.src;
+  // 🆕2026-12-04＝失うのは**その能力1つ**（旧＝`abilities_removed`＝全能力）。
+  const withLoss: PlayerState = consumeBanishPreventShield(victimSt, shield);
   return addLog(setOwnerState(own, withLoss, ctx),
     `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}はバニッシュされず、${ctx.cardMap.get(getCardNum(shieldSrc))?.CardName ?? shieldSrc}がこの能力を失った`);
 }
@@ -1995,7 +2013,7 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
   const colorUsesTargetLrig = !!(preResolvedShifted?.colorMatchesLrig || preResolvedShifted?.colorNotMatchesLrig);
   const filterOwnerSt = colorUsesTargetLrig && tgt.owner === 'opponent' ? ctx.otherState : ctx.ownerState;
   const filterOtherSt = colorUsesTargetLrig && tgt.owner === 'opponent' ? ctx.ownerState : ctx.otherState;
-  let resolvedFilter = resolveDynamicFilter(preResolvedShifted, filterOwnerSt, ctx.cardMap, filterOtherSt, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, ctx.fieldSigniExtraColors, ctx.allColorSigniNums);
+  let resolvedFilter = resolveDynamicFilter(preResolvedShifted, filterOwnerSt, ctx.cardMap, filterOtherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, ctx.fieldSigniExtraColors, ctx.allColorSigniNums);
   // WX09-027(羅石オリハルティア): 自場にオリハルティアがあるとき、《オリハルティア》以外のシグニの
   // 「対戦相手のパワー7000以下を1体バニッシュ」→「15000以下」に書き換える
   if (tgt.owner === 'opponent' && resolvedFilter?.powerRange?.max === 7000) {
@@ -2199,7 +2217,7 @@ function execBounce(a: BounceAction, ctx: ExecCtx): ExecResult {
     }
   }
   // 動的フィルタ（powerLteLastProcessed / levelLteLastProcessed＝「この方法で処理したシグニのパワー/レベル以下」等）を解決
-  const resolvedFilter = resolveDynamicFilter(tgt.filter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+  const resolvedFilter = resolveDynamicFilter(tgt.filter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
   // owner:'any'（修飾語なし「シグニ1体を対象とし」）は両フィールドから候補を集める（タスク12(lii)）
   const { cands: allCands, scope: bounceScope } = fieldCandidatesByOwner(tgt.owner, resolvedFilter, ctx);
   let cands = bounceProtected.size > 0 ? allCands.filter(n => !bounceProtected.has(n)) : allCands;
@@ -2488,7 +2506,7 @@ function execSendToEnergy(a: SendToEnergyAction, ctx: ExecCtx): ExecResult {
   const tgt = a.target;
   const state = ownerState(tgt.owner, ctx);
   // 動的フィルタ（powerLteLastProcessed=「公開したシグニのパワー以下」等）を解決（WDK08-Y07）
-  let resolvedFilter = resolveDynamicFilter(tgt.filter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+  let resolvedFilter = resolveDynamicFilter(tgt.filter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
   // thisCardOnly: 効果元シグニ自身のみ（「このシグニをエナゾーンに置く」＝§6.4 O-7 の `selfToEnergy` 任意コスト等）。
   // ⚠`matchesFilter` は `thisCardOnly` を**黙って無視する**ので、ここで剥がして候補を絞らないと
   //   「自分のシグニを1体選んでエナへ置く」選択UIに化ける（＝原文より広い別動作）。
@@ -2758,7 +2776,7 @@ function execPowerModify(a: PowerModifyAction, ctx: ExecCtx): ExecResult {
   const targetOwnerSt = tgtOwner === 'self' ? ctx.ownerState : ctx.otherState;
   const targetOtherSt = tgtOwner === 'self' ? ctx.otherState : ctx.ownerState;
   const resolvedTargetFilter = (colorUsesTargetLrig || filterUsesLastProcessed)
-    ? resolveDynamicFilter(a.target.filter, targetOwnerSt, ctx.cardMap, targetOtherSt, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums)
+    ? resolveDynamicFilter(a.target.filter, targetOwnerSt, ctx.cardMap, targetOtherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums)
     : a.target.filter;
   let cands: string[];
   if (isAny) {
@@ -3355,7 +3373,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
     // colorNotMatchesLrig 等の動的フィルタを対象オーナーのルリグ基準で解決（WX21-035①）
     const ownerSt = tgt.owner === 'self' ? ctx.ownerState : ctx.otherState;
     const otherSt = tgt.owner === 'self' ? ctx.otherState : ctx.ownerState;
-    let resolvedFilter = resolveDynamicFilter(tgt.filter, ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+    let resolvedFilter = resolveDynamicFilter(tgt.filter, ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
     // isTriggerSource: ON_OPP_ENERGY_ADDED の「そのカード」＝この解決で置かれたカード自身。
     // 既存 TargetFilter 語彙を ENERGY_CARD にも適用し、任意の相手エナを選ぶ効果と取り違えない。
     let triggerRestrict: string[] | null = null;
@@ -3507,7 +3525,7 @@ function execEnergyCharge(a: EnergyChargeAction, ctx: ExecCtx): ExecResult {
   const ownerStEC = tgt.owner === 'self' ? ctx.ownerState : ctx.otherState;
   const otherStEC = tgt.owner === 'self' ? ctx.otherState : ctx.ownerState;
   const zoneFilterEC = (tgt.type === 'HAND_CARD' || tgt.type === 'TRASH_CARD') && tgt.filter
-    ? resolveDynamicFilter(tgt.filter, ownerStEC, ctx.cardMap, otherStEC, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums)
+    ? resolveDynamicFilter(tgt.filter, ownerStEC, ctx.cardMap, otherStEC, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums)
     : tgt.filter;
   if (tgt.type === 'HAND_CARD') {
     cands = handCandidates(state, zoneFilterEC, ctx.cardMap, ctx.treatAsClassAllZones);
@@ -4301,10 +4319,12 @@ function resolveDynamicFilter(
     const pw = ref ? (effectivePowers?.get(ref) ?? parseInt(cardMap.get(getCardNum(ref))?.Power ?? '0', 10)) : undefined;
     // 🆕§5.3 `O-543`（`WX26-P1-007`）＝**参照した札にパワーが無い**（公開したのがスペル等＝Power '-'）なら空ヒット。
     //   旧は NaN を「絞り込み無し」に倒しており、スペルを公開すると**どのパワーの相手シグニでも**バニッシュできた。
-    //   ⚠参照そのものが無いとき（`ref` 無し）は従来どおり絞り込み無し。
+    // 🆕2026-12-04＝**参照そのものが無い（この方法で場に出した／ダウンした／公開したシグニが無い）ときも空ヒット**。
+    //   🔴旧＝絞り込み無し（fail-open）＝`WX15-005`／`WXK02-051` は**場に出せなかったのに、どのパワーのシグニでもバニッシュできた**。
+    //   原文はどれも「この方法で〜したシグニのパワー以下」＝そのシグニが無ければ比べられない（10効果を確認）。
     result = (pw !== undefined && !isNaN(pw))
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), max: pw } }
-      : pw !== undefined ? { ...rest, powerRange: { min: 1, max: 0 } } : rest;
+      : { ...rest, powerRange: { min: 1, max: 0 } };
   }
   // 🆕`powerLteLastProcessedHalf`（2026-09-11・§5.3 `O-320`・`WDK10-015-E1`）＝
   //   「パワーが**この方法で捨てたシグニのパワーの半分以下**の対戦相手のシグニ」。
@@ -4621,7 +4641,7 @@ function transferToHandTrashCandidates(src: EffectTarget, ctx: ExecCtx): string[
   if (src.filter?.thisCardOnly) {
     cands = (ctx.sourceCardNum && state.trash.includes(ctx.sourceCardNum)) ? [ctx.sourceCardNum] : [];
   } else {
-    const resolvedFilter = resolveDynamicFilter(resolveDiscardLevelFilter(src.filter, ctx.ownerState), ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+    const resolvedFilter = resolveDynamicFilter(resolveDiscardLevelFilter(src.filter, ctx.ownerState), ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
     cands = movableTrashCandidates(src.owner, state, resolvedFilter, ctx.cardMap, ctx, ctx.treatAsClassAllZones, 'hand');
   }
   if (src.fromLeftFieldUnder) {
@@ -4707,7 +4727,7 @@ function execTransferToHand(a: TransferToHandAction, ctx: ExecCtx): ExecResult {
   } else if (src.type === 'CHECK_CARD') {
     // 🆕**チェックゾーンから手札へ**（§5.3 `O-143`・`WXDi-P11-006-E2`）。
     //   候補は `checkZoneCards()`＝`field.check`（バースト確認中の1枚）＋`field.check_rest`（留まっている分）。
-    const resolvedCheckFilter = resolveDynamicFilter(src.filter, ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+    const resolvedCheckFilter = resolveDynamicFilter(src.filter, ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
     cands = checkZoneCards(state).filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), resolvedCheckFilter));
     // 🆕§5.3 `O-71`（2026-09-02）＝「このターン終了時、対戦相手は**それ**を手札に戻す」＝
     //   設置時に確定した1枚だけを戻す。TRASH_CARD 分岐にしか無かった2本の絞り込みをここにも入れる。
@@ -4721,7 +4741,7 @@ function execTransferToHand(a: TransferToHandAction, ctx: ExecCtx): ExecResult {
     if (src.filter?.thisCardOnly) {
       cands = (ctx.sourceCardNum && state.energy.includes(ctx.sourceCardNum)) ? [ctx.sourceCardNum] : [];
     } else {
-      const resolvedFilter = resolveDynamicFilter(src.filter, ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+      const resolvedFilter = resolveDynamicFilter(src.filter, ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
       cands = energyCandidatesForOwner(src.owner, state, resolvedFilter, ctx.cardMap, ctx, ctx.treatAsClassAllZones);
     }
     // 🆕**任意コストの前に宣言した対象だけを手札へ**（§5.3 `O-96` 第12バッチ・2026-09-02）＝
@@ -4906,7 +4926,7 @@ function zoneTargetCandidates(src: EffectTarget, tgtOwner: Owner, ctx: ExecCtx):
   const state = ownerState(tgtOwner, ctx);
   const ownerSt = tgtOwner === 'self' ? ctx.ownerState : ctx.otherState;
   const otherSt = tgtOwner === 'self' ? ctx.otherState : ctx.ownerState;
-  const resolvedFilter = resolveDynamicFilter(src.filter, ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+  const resolvedFilter = resolveDynamicFilter(src.filter, ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
   if (src.type === 'TRASH_CARD') {
     let cands = movableTrashCandidates(tgtOwner, state, resolvedFilter, ctx.cardMap, ctx, ctx.treatAsClassAllZones, 'field');
     // thisCardOnly: 「このシグニをトラッシュから場に出す」＝効果元カード自身のみ（トラッシュ自己起動）
@@ -5079,7 +5099,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
   } else if (src.type === 'DECK_CARD') {
     // 「デッキの一番上を見る。それが〈filter〉の場合、場に出してもよい」（G141）。
     // デッキ上から count 枚を対象に filter で絞る。一致しなければ候補なし＝何も起きない。
-    const resolvedFilter = resolveDynamicFilter(src.filter, addToFieldOwnerSt, ctx.cardMap, addToFieldOtherSt, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+    const resolvedFilter = resolveDynamicFilter(src.filter, addToFieldOwnerSt, ctx.cardMap, addToFieldOtherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
     const topCount = src.count === 'ALL' ? state.deck.length : resolveCountRef(src.count, ctx, src.countFromZone);
     const pool = state.deck.slice(0, topCount);
     cands = pool.filter(n => matchesFilter(ctx.cardMap.get(n), resolvedFilter, undefined, undefined, ctx.treatAsClassAllZones));
@@ -5091,7 +5111,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
     // ⚠候補は `checkZoneCards()`＝`field.check`（バースト確認中の1枚）＋`field.check_rest`。
     // 🔴**抜き先を `applyToField` にも足すこと**＝足さないと**チェックゾーンに残ったまま場にも出る**
     //   （＝ターン終了時のチェックゾーン一掃で、場に出したはずのカードがトラッシュへ行く複製バグ）。
-    const resolvedCheckFilter = resolveDynamicFilter(src.filter, addToFieldOwnerSt, ctx.cardMap, addToFieldOtherSt, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+    const resolvedCheckFilter = resolveDynamicFilter(src.filter, addToFieldOwnerSt, ctx.cardMap, addToFieldOtherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
     cands = checkZoneCards(state).filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), resolvedCheckFilter, undefined, undefined, ctx.treatAsClassAllZones));
     scope = tgtOwner === 'self' ? 'self_field' : 'opp_field';
   } else {
@@ -5117,9 +5137,15 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
       // 空きゾーンがない場合は移動させずスキップ（カード消失防止）
       // 🆕§5.3 `O-94`②＝**そのゾーンに置けない**制限（「中央にレベルN以上は置けない」）を避けて空きを選ぶ。
       //   🔴旧は無条件に「最初の空き」へ置いていたので、効果配置だけがゾーン制限を素通りしていた。
-      const emptyZones = s.field.signi
+      // 🆕2026-12-04＝【ライズ】は条件を満たすシグニの上（公式FAQ `WX15-005`）。
+      const riseZonesA = riseBaseZonesForEffect(n, s, cur.cardMap);
+      const emptyZones = riseZonesA ?? s.field.signi
         .map((z, zi) => ((!z || z.length === 0) ? zi : -1)).filter(zi => zi >= 0);
       const placeZone = emptyZones.find(zi => !deployLimitBlockedFor(tgtOwner, n, cur, 0, zi));
+      if (riseZonesA && riseZonesA.length === 0) {
+        cur = addLog(cur, `ライズの条件を満たすシグニがないため${logCardLabel(cur, n)}を場に出せない`);
+        continue;
+      }
       if (emptyZones.length === 0) {
         cur = addLog(cur, '空きシグニゾーンがないため場に出せない');
         continue;
@@ -5160,9 +5186,12 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
       }
       // 空きゾーンに配置（ゾーン制限に掛からない空きを上で選んである）
       const signi = [...newS.field.signi] as (string[] | null)[];
-      const emptyIdx = placeZone ?? signi.findIndex(z => !z || z.length === 0);
-      if (emptyIdx >= 0) signi[emptyIdx] = [n];
-      newS = { ...newS, field: { ...newS.field, signi } };
+      const emptyIdx = placeZone ?? (riseZonesA ? riseZonesA[0] : signi.findIndex(z => !z || z.length === 0));
+      if (riseZonesA) newS = placeRiseOnto(newS, emptyIdx, n);
+      else {
+        if (emptyIdx >= 0) signi[emptyIdx] = [n];
+        newS = { ...newS, field: { ...newS.field, signi } };
+      }
       newS = markPlacedAbilitiesRemoved(newS, n, a.abilitiesRemoved);
       // 出自記録: この配置が効果起因（sourceCardNum あり・自身の再配置でない）なら発生源を記録（WX26-CP1-048）。
       newS = recordPlacedBySource(newS, n, ctx.sourceCardNum);
@@ -5942,7 +5971,7 @@ function execBlockAction(a: BlockActionAction, ctx: ExecCtx): ExecResult {
     // 動的フィルタ（levelLtOppLrig 等）を具体値へ解決してから候補を絞る（WXK11-003②）。
     // 解決しないと未知フラグが matchesFilter で無視され、全シグニへの過剰アタックブロックに化ける。
     if (blkFilter) {
-      blkFilter = resolveDynamicFilter(blkFilter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+      blkFilter = resolveDynamicFilter(blkFilter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
     }
     let cands = fieldCandidates(tgtState, blkFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(tgtState, ctx));
     if (blkThisCardRestrict) cands = cands.filter(n => blkThisCardRestrict!.includes(n));
@@ -6511,7 +6540,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
     // 「この方法で捨てたシグニ」基準のレベル/クラス相対（levelLt/LteDiscardSigni・levelEqDiscardSigniOffset・
     // classMatchesDiscardSigni）は常にキャスター（ctx.ownerState＝コスト支払者）の記録値で解決する。WDK13-013/WXK10-033/WXEX2-37。
     resolvedFilter = { ...resolveDiscardLevelFilter(resolvedFilter, ctx.ownerState) };
-    resolvedFilter = { ...resolveDynamicFilter(resolvedFilter, searchOwnerSt, ctx.cardMap, searchOtherSt, ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums) };
+    resolvedFilter = { ...resolveDynamicFilter(resolvedFilter, searchOwnerSt, ctx.cardMap, searchOtherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums) };
   }
   // 「A1枚とB1枚」は1回の探索で候補をまとめて提示し、SelectionConstraint.groups が
   // 選択集合の割当を検証する。SEQUENCE の SEARCH 2本へ割ると公開・シャッフル・afterSearch が
@@ -7927,9 +7956,12 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
       const innerCont = result.pending.continuation;
       // STORE_LAST_PROCESSED_TARGETS の後に別の対話（配置先など）を挟む場合も、
       // 後続の「それ」を resume 前に個体IDへ焼き込む。
+      // 🆕2026-12-04＝**内側の残りが store し直す**（`storeAppend` で2つ目の対象を足す＝`WX15-021`）なら焼かない＝
+      //   後続は新しい store を読む。焼くと2つ目の対象を選んでも1つ目しか撃たない。
+      const innerRestores = !!innerCont && JSON.stringify(innerCont).includes('"STORE_LAST_PROCESSED_TARGETS"');
       const chain: EffectAction[] = [
         ...(innerCont ? [innerCont] : []),
-        ...a.steps.slice(i + 1).map(next => freezeStoredTargets(next, cur)),
+        ...a.steps.slice(i + 1).map(next => innerRestores ? next : freezeStoredTargets(next, cur)),
       ];
       const cont: EffectAction | undefined = chain.length === 0 ? undefined
         : chain.length === 1 ? chain[0]
@@ -13446,6 +13478,17 @@ export function resumeSearch(
   }
   // revealRemainder: 公開したがピックしなかった全カード（非対象カード含む）を指定場所へ移す（REVEAL_AND_PICK）。
   //   デッキ非スライス設計＝picked も未pick も公開時点でデッキに残っており、ここで未pick分を先に退避する。
+  // 🆕2026-12-04＝**場に出せない札（レベル・リミット超過＝`unplaceableCards`）は出さずに残りと同じ行き先へ**
+  //   （公式FAQ `WX18-028`＝宣言したシグニがめくれてもレベルを超えるなら場に出せず、公開した札と一緒にトラッシュ）。
+  //   🔴旧＝選んでも出せないまま**デッキに残っていた**（公開した札は他が全部トラッシュへ行くのにその1枚だけ戻る）。
+  if (pending.revealRemainder && pending.unplaceableCards?.length && pending.thenAction?.type === 'ADD_TO_FIELD') {
+    const unplaceableRR = new Set(pending.unplaceableCards);
+    const dropped = picked.filter(n => unplaceableRR.has(n));
+    if (dropped.length > 0) {
+      picked = picked.filter(n => !unplaceableRR.has(n));
+      cur = addLog(cur, `${dropped.map(n => cur.cardMap.get(getCardNum(n))?.CardName ?? n).join('・')}は場に出せない`);
+    }
+  }
   if (pending.revealRemainder) {
     const rr = pending.revealRemainder;
     const rest = rr.cards.filter(n => !picked.includes(n));
@@ -14017,12 +14060,16 @@ export function resumeSelectSigniZone(
 ): ExecResult {
   const state = ownerState(pending.owner, ctx);
   const signi = [...state.field.signi] as (string[] | null)[];
-  if (signi[zoneIndex] && (signi[zoneIndex]?.length ?? 0) > 0) {
+  // 🆕2026-12-04＝【ライズ】は条件を満たすシグニの上（`riseOnto`）にだけ置ける。
+  if (pending.riseOnto) {
+    if (!pending.riseOnto.includes(zoneIndex) || !signi[zoneIndex]?.length) return needsInteraction(ctx, pending);
+  } else if (signi[zoneIndex] && (signi[zoneIndex]?.length ?? 0) > 0) {
     // 選択ゾーンが埋まっている: 再選択を促す
     return needsInteraction(ctx, pending);
   }
-  signi[zoneIndex] = [pending.cardNum];
-  let newS: PlayerState = recordPlacedBySource({ ...state, field: { ...state.field, signi } }, pending.cardNum, ctx.sourceCardNum);
+  if (!pending.riseOnto) signi[zoneIndex] = [pending.cardNum];
+  let newS: PlayerState = recordPlacedBySource(pending.riseOnto ? placeRiseOnto(state, zoneIndex, pending.cardNum)
+    : { ...state, field: { ...state.field, signi } }, pending.cardNum, ctx.sourceCardNum);
   if (pending.fromNonHand) newS = recordNonHandPlacement(newS, pending.cardNum);
   newS = markPlacedAbilitiesRemoved(newS, pending.cardNum, pending.abilitiesRemoved);
   // 一時レゾナ（`WX07-050`／`WX16-Re18`）＝ゾーン選択の pause を跨いで「置いたレゾナ」を残す。
@@ -14035,7 +14082,7 @@ export function resumeSelectSigniZone(
     newS = { ...newS, field: { ...newS.field, signi_down: newDown } };
   }
   let cur = addLog(setOwnerState(pending.owner, newS, ctx),
-    `${ctx.cardMap.get(pending.cardNum)?.CardName ?? pending.cardNum}をゾーン${zoneIndex + 1}に場に出す`);
+    `${ctx.cardMap.get(pending.cardNum)?.CardName ?? pending.cardNum}をゾーン${zoneIndex + 1}に${pending.riseOnto ? 'ライズして' : ''}場に出す`);
   // REVEAL_UNTIL_TO_FIELD 等：ゾーン選択を跨いで「場に出したシグニ」を維持（【出】発火の追跡用）。
   if (pending.placedSoFar !== undefined) {
     cur = { ...cur, lastProcessedCards: [...pending.placedSoFar, pending.cardNum] };
@@ -14955,6 +15002,14 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
             `【ゲート】のある空きシグニゾーンがない（${logCardLabel(ctx, cardNum)}配置不可）`));
         }
       }
+      // 🆕2026-12-04＝【ライズ】を持つシグニは**条件を満たすシグニの上**にしか出せない（公式FAQ `WX15-005`）。
+      const riseZonesD = riseBaseZonesForEffect(cardNum, state, ctx.cardMap);
+      if (riseZonesD !== null) {
+        if (riseZonesD.length === 0) {
+          return done(addLog(notPlacedCtx, `ライズの条件を満たすシグニがない（${logCardLabel(ctx, cardNum)}配置不可）`));
+        }
+        emptyZones = riseZonesD.map(i => ({ i, empty: false }));
+      }
       if (emptyZones.length === 0) {
         // 🆕🔴**§5.1 `V-286`＝出せなかった札はデッキ／手札に残る＝相手は見ていない**ので名前を書かない
         //   （実測 109効果。`logCardLabel` が公開領域に居るときだけ名前を出す）。
@@ -15031,11 +15086,17 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       if (emptyZones.length >= 2 && (owner === 'self' || owner === 'opponent')) {
         const ctxAfterRemove = setOwnerState(owner, newS, ctx);
         return needsInteraction(ctxAfterRemove, { type: 'SELECT_SIGNI_ZONE', cardNum, owner, ...(asDown ? { asDown } : {}),
+          ...(riseZonesD ? { riseOnto: riseZonesD } : {}),
           ...((action as AddToFieldAction).abilitiesRemoved ? { abilitiesRemoved: true } : {}),
           // §6.4 O-2: 明示指定のときだけ相手応答（既定＝従来どおり効果オーナーがゾーンを選ぶ）
           ...((action as AddToFieldAction).opponentSelectsZone ? { opponentResponds: true } : {}) });
       }
-      // 空きゾーン1つのみ: 自動配置
+      // 空きゾーン1つのみ: 自動配置（ライズは条件を満たすシグニ1体の上）
+      if (riseZonesD) {
+        newS = placeRiseOnto(newS, emptyZones[0].i, cardNum);
+        newS = markPlacedAbilitiesRemoved(newS, cardNum, (action as AddToFieldAction).abilitiesRemoved);
+        return done(addLog(setOwnerState(owner, newS, ctx), `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}をライズして場に出す`));
+      }
       signi[emptyZones[0].i] = [cardNum];
       newS = { ...newS, field: { ...newS.field, signi } };
       newS = markPlacedAbilitiesRemoved(newS, cardNum, (action as AddToFieldAction).abilitiesRemoved);

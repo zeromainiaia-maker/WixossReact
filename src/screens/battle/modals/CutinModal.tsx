@@ -184,7 +184,7 @@ export function CutinModal(p: CutinModalProps) {
                                   colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                                   extraColorMap: myEnergyExtraColors,
                                   banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                                  colorlessPayableColors: colorlessPayableColorsOf(candidate.card.CardNum, effectsMap),
+                                  colorlessPayableColors: colorlessPayableColorsOf(candidate.card.CardNum, effectsMap, myLrigCardCM?.Color),
                                   wholeSubstitutes: myWholeEnergySubstitutes,
                                 })
                                 || (betCostCand !== null && canAffordEnergyCostWithSubstitutes({
@@ -194,7 +194,7 @@ export function CutinModal(p: CutinModalProps) {
                                   stripped: myEnaMultiStripped, colorlessOverrides: myColorlessOverrides,
                                   colorSubs: myColorSubs, extraColorMap: myEnergyExtraColors,
                                   banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                                  colorlessPayableColors: colorlessPayableColorsOf(candidate.card.CardNum, effectsMap),
+                                  colorlessPayableColors: colorlessPayableColorsOf(candidate.card.CardNum, effectsMap, myLrigCardCM?.Color),
                                   wholeSubstitutes: myWholeEnergySubstitutes,
                                 }));
                             const canAfford = canAffordEnergy && canAffordExceedCand;
@@ -287,7 +287,7 @@ export function CutinModal(p: CutinModalProps) {
                   colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                   extraColorMap: myEnergyExtraColors,
                   banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                  colorlessPayableColors: colorlessPayableColorsOf(pendingCutinCard.card.CardNum, effectsMap),
+                  colorlessPayableColors: colorlessPayableColorsOf(pendingCutinCard.card.CardNum, effectsMap, battleCardMap.get(getCardNum(my.field.lrig.at(-1) ?? ''))?.Color),
                   wholeSubstitutes: myWholeEnergySubstitutes,
                   requiredSelectionCount: totalReq,
                 }));

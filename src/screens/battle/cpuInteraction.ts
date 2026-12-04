@@ -566,6 +566,12 @@ export function pickCpuVirusZone(
   return [0, 1, 2].find(zi => (virus[zi] ?? 0) === 0) ?? null;
 }
 
+/** 🆕2026-12-04＝【ライズ】の置き先＝候補のうち印刷パワーが一番低いシグニの上（強いシグニを場に残す）。 */
+export function pickRiseOntoZone(zones: number[], target: PlayerState, cardMap: Map<string, CardData>): number {
+  const power = (zi: number) => parseInt(cardMap.get(getCardNum(target.field.signi[zi]?.at(-1) ?? ''))?.Power ?? '0', 10) || 0;
+  return [...zones].sort((a, b) => power(a) - power(b))[0];
+}
+
 /** シグニを置くゾーン＝最初の空きゾーン（無ければ null＝応答しない）。 */
 export function pickCpuEmptySigniZone(
   target: PlayerState,

@@ -7,7 +7,7 @@ import { planEffectPick, planTargetBonus, resolveCpuTargetSpec, PLAN_WEIGHTS, ty
 import { calcFieldPowers } from '../../engine/effectEngine';
 import type { CpuPolicy } from './cpuPolicy';
 import {
-  isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuRearrange,
+  isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange,
   pickCpuSearch, pickCpuTargets, pickCpuVirusZone, targetIntentFor, type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost } from './cpuDeclarationCost';
@@ -149,6 +149,10 @@ export function decideCpuInteractionResponse(
     // 🆕2026-12-01（ユーザー指示②）＝相手の場へ出すときも、CPU の盤面を見て選ぶ（`hostile`）。
     const cpuSt = cpuIsHost ? d.hostState : d.guestState;
     const cpuTurnNow = d.activePlayerId === d.cpuPlayerId;
+    // 🆕2026-12-04＝【ライズ】の置き先（`riseOnto`）＝候補の中で一番パワーの低いシグニの上（強い札を残す）。
+    if (inter.type === 'SELECT_SIGNI_ZONE' && inter.riseOnto) {
+      return inter.riseOnto.length ? { kind: 'signiZone', zone: pickRiseOntoZone(inter.riseOnto, tgtState, d.cardMap) } : null;
+    }
     const emptyZone = pickCpuEmptySigniZone(tgtState, tgtIsCpu
       ? { state: tgtIsHost ? d.guestState : d.hostState, facingTurn: d.activePlayerId !== undefined && !cpuTurnNow }
       : { state: cpuSt, facingTurn: cpuTurnNow, hostile: true });

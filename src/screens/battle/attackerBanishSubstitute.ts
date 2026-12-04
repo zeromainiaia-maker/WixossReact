@@ -1,10 +1,10 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
-import { checkActiveCondition, collectBanishPreventLoseAbility, collectRiseBanishSubstitutes } from '../../engine/effectEngine';
+import { checkActiveCondition, collectBanishPreventShield, collectRiseBanishSubstitutes } from '../../engine/effectEngine';
 import { acceCardsAt } from '../../utils/acce';
 
 export type MandatoryAttackerBanishSubstitute =
-  | { kind: 'prevent_lose_ability'; sourceNum: string }
+  | { kind: 'prevent_lose_ability'; sourceNum: string; effectId: string }
   | { kind: 'trash_acce'; cardNum: string }
   /** 🆕§5.3 `O-531`＝原文の枚数ぶん（下から `count` 枚）。旧は1枚固定だった。 */
   | { kind: 'trash_rise_under'; cardNums: string[] };
@@ -31,10 +31,10 @@ export function selectMandatoryAttackerBanishSubstitute(args: {
 
   // WX13-031 と、WX15-010 が＜武勇＞へ付与した1回防止能力。
   // collectBanishPreventLoseAbility は abilities_removed も見るため、同じターンの2回目は選ばれない。
-  const preventSource = collectBanishPreventLoseAbility(
+  const preventShield = collectBanishPreventShield(
     state, otherState, true, cardMap, effectsMap, victimNum,
   );
-  if (preventSource) return { kind: 'prevent_lose_ability', sourceNum: preventSource };
+  if (preventShield) return { kind: 'prevent_lose_ability', sourceNum: preventShield.src, effectId: preventShield.effectId };
 
   // WXK04-031（メレドール）: アクセ自身をトラッシュへ置く必須置換。
   const trashAcce = acceCardsAt(state.field, zoneIndex).find(acceNum =>

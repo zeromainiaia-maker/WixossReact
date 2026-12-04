@@ -1,5 +1,5 @@
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
-import { calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition } from '../../../engine/effectEngine';
+import { collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition } from '../../../engine/effectEngine';
 import { getCardNum, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
 import { acceCardsAt } from '../../../utils/acce';
 import { initStack, pushToStack } from '../../../engine/effectStack';
@@ -216,7 +216,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     const fpOf = (n: string) => {
       for (const st of [bs.host_state, bs.guest_state]) {
         const zi = st.field.signi.findIndex(x => x?.at(-1) === n);
-        if (zi >= 0) return `${n}:${st.field.signi[zi]?.length ?? 0}:${st.field.signi_down?.[zi] ? 1 : 0}:${acceCardsAt(st.field, zi).length}`;
+        // ⚠失った能力の数も入れる＝バニッシュ防止を使って場に残った個体は、次のルール処理でバニッシュされる（WX15-010 FAQ）。
+        if (zi >= 0) return `${n}:${st.field.signi[zi]?.length ?? 0}:${st.field.signi_down?.[zi] ? 1 : 0}:${acceCardsAt(st.field, zi).length}:${st.lost_ability_effect_ids_this_turn?.length ?? 0}`;
       }
       return n;
     };
@@ -248,6 +249,19 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         if (hasBanishResist(topNum, battleCardMap, grants, grantsOppTurn2)) continue;
 
         const currentOwner = ownerIsHost ? hostState : guestState;
+        // 🆕2026-12-04＝「（このシグニが）次に／バニッシュされる場合、代わりにバニッシュされない」はルール処理のバニッシュにも効く
+        //   （公式FAQ WX15-010＝パワー0以下のバニッシュを1回防ぐ。パワーは戻らないので次のルール処理で改めてバニッシュされる）。
+        //   🔴旧＝バトルと効果のバニッシュでしか見ていなかった。
+        {
+          const shieldP0 = collectBanishPreventShield(currentOwner, ownerIsHost ? guestState : hostState,
+            ownerIsHost ? isMyTurnLocal : !isMyTurnLocal, battleCardMap, effectsMap, topNum);
+          if (shieldP0) {
+            const shielded = consumeBanishPreventShield(currentOwner, shieldP0);
+            if (ownerIsHost) hostState = shielded; else guestState = shielded;
+            appendBattleLogs([`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だがバニッシュされず、${battleCardMap.get(shieldP0.src)?.CardName ?? shieldP0.src}はこの能力を失う`]);
+            continue;
+          }
+        }
         // 🆕§5.3 `O-558`（2026-12-02）＝原因を限定しない離場置換（「このシグニが場を離れる場合、代わりに〜」
         //   「対戦相手のシグニが場を離れる場合、代わりにトラッシュに置かれる」）はルール処理のバニッシュにも効く。
         //   ⚠レゾナの行き先（`R-45`）はルールなので置換より先＝レゾナには当てない。
@@ -385,6 +399,15 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         const cardName = battleCardMap.get(num)?.CardName ?? num;
 
         if (mut.type === 'BANISH') {
+          // 🆕2026-12-04＝バニッシュ防止（「次にバニッシュされる場合、バニッシュされない」ほか）は【常】効果のバニッシュにも効く。
+          const shieldCM = collectBanishPreventShield(targetState, mut.targetIsHost ? guestState : hostState,
+            mut.targetIsHost === hostIsActive, battleCardMap, effectsMap, num);
+          if (shieldCM) {
+            const shielded = consumeBanishPreventShield(targetState, shieldCM);
+            if (mut.targetIsHost) hostState = shielded; else guestState = shielded;
+            appendBattleLogs([`${cardName}はバニッシュされず、${battleCardMap.get(shieldCM.src)?.CardName ?? shieldCM.src}はこの能力を失う`]);
+            continue;
+          }
           const removed = removeFromField(num, targetState);
           // OPP_SIGNI_ENERGY_TO_DECK_BOTTOM (WX25-CP1-003): エナの代わりにデッキの一番下へ
           // 🆕§5.3 `O-321` 第275＝【常】効果によるバニッシュ＝`cause:'effect'`。

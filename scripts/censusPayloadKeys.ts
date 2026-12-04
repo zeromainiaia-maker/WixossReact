@@ -32,6 +32,8 @@ const onlyKey = (() => { const i = argv.indexOf('--key'); return i >= 0 ? argv[i
 const IGNORED = new Map<string, string>([
   // 2026-12-04＝「手札をN枚捨てる。そうした場合」の all-or-none（そろわなければ1枚も捨てない）。原文の意味は直後の「N枚捨てた場合」で読める。
   ['allOrNone', '制御フロー（N枚そろわなければ捨てない）＝直後の CONDITIONAL「N枚捨てた場合」が原文に対応'],
+  ['storeAppend', '制御フロー（2つ目の対象を宣言済みに足す）＝原文「追加で対象の〜」は2つ目の SELECT_TARGET_ONLY として描かれる'],
+  ['excludeStored', '制御フロー（2つ目の対象から宣言済みを外す）＝同じ1体を2回選ばせないだけで原文の語に対応しない'],
   // 対象候補が0件のときに後続を打ち切るかの制御フロー。原文のどの語にも対応しない。
   ['abortIfNoCandidate', '制御フロー（候補0件時に後続を打ち切るか）＝原文に対応語が無い'],
   // 「原文が対象を明示しているか」の内部マーカー。対象そのものは filter/count が描く。

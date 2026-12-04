@@ -334,7 +334,7 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   const altCostStr = altCost ? energyCostToString(altCost) : null;
   // 🆕**《無》コストの許可色**（意味照合 段2・`WX19-004-E1`＝「このアーツの使用コストに含まれる《無》
   //   コストは、白か黒でしか支払えない」）。⚠**提示ゲートと支払いモーダルの両方**に入れる（§4.2 の3地点）。
-  const colorlessColorsArts = colorlessPayableColorsOf(cardNum, effectsMap);
+  const colorlessColorsArts = colorlessPayableColorsOf(cardNum, effectsMap, cardMap.get(getCardNum(my.field.lrig.at(-1) ?? ''))?.Color);
   const affordWith = (cost: string) => canAffordEnergyCostWithSubstitutes({
     poolNums, cards, baseCost: cost, extraCosts, keywordGrants: my.keyword_grants,
     allMulti: payer.enaAllMulti, stripped: payer.enaMultiStripped,
