@@ -1,6 +1,6 @@
 # バグ修正記録 (BUGFIXES)
 
-## 2026-12-05 レガシーのレゾナ 46枚を確認（ユーザー指示）＝BUG 13枚・直した系統8つ
+## 2026-12-05 レガシーのレゾナ 46枚を確認（ユーザー指示）＝BUG 14枚・直した系統9つ
 
 実機の要否＝`src/screens/`（`limitExcess.ts`・`ruleChecks.ts`・`signiActivateGate.ts`・`signiAttackGate.ts`・`lrigLimit.ts`・`turnScopedState.ts`・`turnEndLrigDeckReturn.ts`・`battleMaterials.ts`）を触った＋新しい値（`lrig_limit_mod_until_own_main_phase_end`・`forbiddenZones`）＝実機まで＝`v332ColorlessForbidden`・`v333CharmActBlocked`・`v333CharmActLost` PASS。⚠白化（`WX08-005`）・各ステップに一度（`WX13-005A`）・リミット（`WXDi-P16-047`）・返却の付随物は純関数を golden で固定（実機シナリオは書いていない）。
 
@@ -14,8 +14,9 @@
 | チャーム付きの【起】封じ | `WX08-006-E1` が能力を失っても効いた | `WX08-006` | golden・実機 `v333` |
 | エナ以外を白に | `WX08-005-E1` は色を足すだけ・相手側に効かず・エナは元に戻らなかった → `buildBattleCardMap` で置き換え（E2 の効果耐性は instance を引く） | `WX08-005` | golden |
 | 各アタックステップに一度／リミット | `WX13-005A-E2` を「このターン合計一度」と同じにしていた／`WXDi-P16-047` の「次の…メインフェイズ終了時まで」を「次のターンの間」で読んでいた（公式FAQ＝グロウで外れる） | `WX13-005A`・`WXDi-P16-047` | golden 2本 |
+| 「次の…メインフェイズの間」（`O-588`・同日ユーザー裁定＝読みA） | メインフェイズに入るとき予約を `lrig_limit_mod`（ターン終了まで）へ移していた → `lrig_limit_mod_main_phase`（アタックフェイズ開始で消える・センタールリグには紐づけない＝グロウ後も効く）。公式FAQ A1「ターンの間」は効果元が場を離れても残るという意味（ユーザー指摘） | `WX16-Re19`・`WX25-P2-014`・`WXDi-P13-029` | golden「LRIG_LIMIT_MODIFY: AUTO版」・反転あり・実機 `v334MainPhaseLimit` |
 
-解釈待ち＝`O-588`（`WX16-Re19`「次の対戦相手のメインフェイズの間」の終わり・PLAN 索引H）。検証＝`npm run regen`・`npm run gates` 全緑（golden 4750/4750・ターン限定フィールドの T1 を 46/121 へ較正）・smoke CRASH/HANG/INVARIANT 0。
+検証＝`npm run regen`・`npm run gates` 全緑（golden 4750/4750・ターン限定フィールドの T1 を 47/122 へ較正）・smoke CRASH/HANG/INVARIANT 0。
 
 ## 2026-12-05 レガシーのルリグ 448枚を確認（ユーザー指示）＝BUG 9枚・直した系統7つ
 

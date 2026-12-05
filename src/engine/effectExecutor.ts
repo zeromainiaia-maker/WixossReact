@@ -12236,12 +12236,12 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
           `${lmOwner === 'opponent' ? '対戦相手の' : ''}センタールリグのリミット${lm.delta > 0 ? '+' : ''}${lm.delta}（次の${lmOwner === 'opponent' ? '対戦相手の' : 'あなたの'}メインフェイズ終了時まで）`));
       }
       // NEXT_TURN は「次のそのプレイヤーのメインフェイズから」＝pending へ積み、BattleScreen の
-      // GROW→MAIN 遷移が `lrig_limit_mod` へ移す（STUB `OPP_MAIN_PHASE_LIMIT_DOWN` と同じ経路）。
+      // GROW→MAIN 遷移が `lrig_limit_mod_main_phase`（メインフェイズの間だけ・`O-588`）へ移す（STUB `OPP_MAIN_PHASE_LIMIT_DOWN` と同じ経路）。
       const lmNext: PlayerState = lm.until === 'NEXT_TURN'
         ? { ...lmState, pending_lrig_limit_mod: (lmState.pending_lrig_limit_mod ?? 0) + lm.delta }
         : { ...lmState, lrig_limit_mod: (lmState.lrig_limit_mod ?? 0) + lm.delta };
       return done(addLog(setOwnerState(lmOwner, lmNext, ctx),
-        `${lmOwner === 'opponent' ? '対戦相手の' : ''}ルリグリミット${lm.delta > 0 ? '+' : ''}${lm.delta}${lm.until === 'NEXT_TURN' ? '（次のメインフェイズから）' : '（ターン終了時まで）'}`));
+        `${lmOwner === 'opponent' ? '対戦相手の' : ''}ルリグリミット${lm.delta > 0 ? '+' : ''}${lm.delta}${lm.until === 'NEXT_TURN' ? '（次のメインフェイズの間）' : '（ターン終了時まで）'}`));
     }
     case 'ADD_CRAFT_TO_LRIG_DECK':       return execAddCraftToLrigDeck(action as import('../types/effects').AddCraftToLrigDeckAction, ctx);
     case 'SET_CARD_COST_REPLACEMENT':    return execSetCardCostReplacement(action as import('../types/effects').SetCardCostReplacementAction, ctx);

@@ -23977,6 +23977,43 @@ const v333Drive = (tag, lost) => async function drive(page, H) {
 scenarios.v333CharmActBlocked = { title: 'WX08-006 がいるとチャーム付きシグニの【起】は出ない', spec: v333Spec(false), drive: v333Drive('v333a', false) };
 scenarios.v333CharmActLost = { title: '能力を失った WX08-006 はチャーム付きシグニの【起】を封じない', spec: v333Spec(true), drive: v333Drive('v333b', true) };
 
+// ── 2026-12-05（`O-588` ユーザー裁定＝読みA・`V-334`）＝「次の対戦相手のメインフェイズの間、リミットを－N」はメインフェイズの終わりで切れる ──────────
+// 🔴**実機が要る理由**＝フェイズに入るときの処理（`phaseEntry.ts`）とアタックフェイズ開始のリセット（`turnScopedState.ts`）を変えた＝画面の進行。
+// 🔑観測点＝①GROW→MAIN で予約（`pending_lrig_limit_mod`）が「メインフェイズの間」の値へ移る ②アタックフェイズへ進むと消える（旧＝ターン終了まで残った）。
+scenarios.v334MainPhaseLimit = {
+  title: '「次のメインフェイズの間」のリミット－1はメインフェイズに入ると効き、アタックフェイズで切れる（WX16-Re19）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-004#1'], 'field.signi': [null, null, null], 'pending_lrig_limit_mod': -1, 'lrig_limit_mod': 0,
+      'lrig_limit_mod_main_phase': null, 'hand': [], 'actions_done': [], 'field.check': null,
+    },
+    guestSet: { 'field.lrig': ['WD06-002#2'], 'field.signi': [null, null, null], 'field.check': null },
+    top: { active: 'host', turn_phase: 'GROW', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    let inMain = null;
+    for (let s = 0; s < 20; s++) {
+      await page.waitForTimeout(800);
+      const st = await H.queryState();
+      const h = st?.host ?? {};
+      H.log(`  v334[${s}] phase=${st?.turnPhase} main=${h.lrigLimitModMainPhase} pend=${h.pendingLrigLimitMod} mod=${h.lrigLimitMod}`);
+      if (!inMain && st?.turnPhase === 'MAIN') {
+        inMain = { main: h.lrigLimitModMainPhase, pend: h.pendingLrigLimitMod, mod: h.lrigLimitMod };
+        if (inMain.main !== -1 || inMain.pend !== 0) return { pass: false, detail: `🔴メインフェイズに入っても予約が移らない（${JSON.stringify(inMain)}）` };
+      }
+      if (inMain && /ATTACK/.test(st?.turnPhase ?? '')) {
+        const ok = (h.lrigLimitModMainPhase ?? 0) === 0 && (h.lrigLimitMod ?? 0) === 0;
+        return { pass: ok, detail: ok ? `メインフェイズ中は－1（${JSON.stringify(inMain)}）→ アタックフェイズで0に戻った`
+          : `🔴アタックフェイズでもリミット修正が残る（main=${h.lrigLimitModMainPhase} mod=${h.lrigLimitMod}）` };
+      }
+      if (inMain) await H.clickTextOrBtn(['アタックフェイズへ']);
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（phase=${fin?.turnPhase} inMain=${JSON.stringify(inMain)}）` };
+  },
+};
+
 scenarios.v327BanishByEffectTrigger = {
   title: '効果でバニッシュしても「シグニが対戦相手のシグニをバニッシュしたとき」が誘発する（WD12-013 × WX01-040）',
   spec: {
@@ -70360,6 +70397,8 @@ try {
         lrigLimitModUntilEnergyEnd: (s.lrig_limit_mod_until_own_energy_phase_end ?? 0)
           + Object.values(s.lrig_limit_mod_until_own_energy_phase_end_by_source ?? {}).reduce((x, y) => x + (Number(y) || 0), 0),
         pendingLrigLimitMod: s.pending_lrig_limit_mod ?? 0,
+        // 🆕2026-12-05 `O-588`＝「次の…メインフェイズの間」のリミット修正（メインフェイズに入ると予約から移り、アタックフェイズで消える）。
+        lrigLimitModMainPhase: s.lrig_limit_mod_main_phase ?? 0,
         // 🆕§5.3 `O-152`（2026-09-04）＝「効果による手札捨て」の直前フラグ。
         //   `ON_HAND_DISCARDED` は **executor が立てて BattleScreen の watcher が消化する**2段構えなので、
         //   **立っているのに消化されない**のか**そもそも立たない**のかはここでしか切り分けられない。

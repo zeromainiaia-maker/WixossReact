@@ -6351,10 +6351,10 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 17→20（§6.4 O-10 続き509）＝`lrig_abilities_disabled`〔手書きクリアが**自分側の2経路だけ**で、
   //   `OPP_LRIG_LOSE_ABILITY` が書く**相手側**は一度も落ちず永続しうる穴だった〕／
   //   `turn_end_return_to_hand`〔新設〕／`attack_phase_level_overrides`〔失効地点が1つも無く永続していた〕。
-  eq(irregular.length, 46, '命名規約外のターン限定フィールド数（🆕 46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
+  eq(irregular.length, 47, '命名規約外のターン限定フィールド数（🆕 47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 121, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 122, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -22422,10 +22422,21 @@ test('型網羅 LRIG_LIMIT_MODIFY: AUTO版が相手リミットを実際に減�
   eq((r.otherState as PlayerState).pending_lrig_limit_mod, -1, '相手の pending_lrig_limit_mod が -1');
   eq((r.ownerState as PlayerState).pending_lrig_limit_mod, undefined, '自分側は変わらない');
   // 適用後（GROW→MAIN 相当）は実効リミットが1減る
-  const applied: PlayerState = { ...(r.otherState as PlayerState), lrig_limit_mod: -1, pending_lrig_limit_mod: undefined };
   const base = computeEffectiveLrigLimit(ctx.otherState, ctx.ownerState, cardMap as Map<string, CardData>, effectsMap, false);
+  eq(computeEffectiveLrigLimit(r.otherState as PlayerState, ctx.ownerState, cardMap as Map<string, CardData>, effectsMap, false), base,
+    '予約の段階ではまだ効かない（メインフェイズに入ってから）');
+  const applied = applyPhaseEntryState(r.otherState as PlayerState, 'MAIN').state;
   eq(computeEffectiveLrigLimit(applied, ctx.ownerState, cardMap as Map<string, CardData>, effectsMap, false), base - 1,
     '適用後は実効リミットが1減る');
+  // 🆕2026-12-05 `O-588`（ユーザー裁定＝読みA）＝「メインフェイズの間」＝**アタックフェイズに入ると切れる**（旧＝ターン終了まで残った）。
+  const atk = clearAttackPhaseScopedState(applied);
+  eq(computeEffectiveLrigLimit(atk, ctx.ownerState, cardMap as Map<string, CardData>, effectsMap, false), base,
+    '🔴アタックフェイズ開始でリミットが戻る（メインフェイズの間だけ）');
+  // グロウしたあとのルリグにも効く（公式FAQ WX16-Re19／WX25-P2-014／WXDi-P13-029）＝センタールリグに紐づけない。
+  const grown: PlayerState = { ...applied, field: { ...applied.field, lrig: [...applied.field.lrig, 'WX01-001#77'] } };
+  const grownBase = computeEffectiveLrigLimit({ ...grown, lrig_limit_mod_main_phase: undefined }, ctx.ownerState, cardMap as Map<string, CardData>, effectsMap, false);
+  eq(computeEffectiveLrigLimit(grown, ctx.ownerState, cardMap as Map<string, CardData>, effectsMap, false), grownBase - 1,
+    'メインフェイズ中にグロウしたあとのルリグにも効く');
   // until:'PERMANENT'（＝常在）は executor では書かない（collectLrigColorAndLimitMods と二重計上しない）
   const perm = run({ type: 'LRIG_LIMIT_MODIFY', owner: 'self', delta: -1, until: 'PERMANENT' } as unknown as EffectAction, mkCtx({}, {}));
   eq((perm.ownerState as PlayerState).lrig_limit_mod, undefined, '常在版は executor で state を書かない');
@@ -73344,7 +73355,7 @@ test('2026-10-21 フェイズに入るときの「このゲームの間」の処
   const st = { ...mkState(), game_grow_phase_limit_plus: 1, pending_lrig_limit_mod: -1, game_main_draw: true, game_energy_phase_draw: true, game_energy_phase_charge: 1 } as unknown as PlayerState;
   eq(applyPhaseEntryState(st, 'GROW').state.game_lrig_limit_bonus, 1, 'グロウフェイズ開始のリミット＋');
   const main = applyPhaseEntryState(st, 'MAIN').state;
-  eq(main.lrig_limit_mod, -1, 'リミット修正の予約が適用されない'); eq(main.hand.length, st.hand.length + 1, 'メインフェイズ開始ドロー');
+  eq(main.lrig_limit_mod_main_phase, -1, 'リミット修正の予約が適用されない（メインフェイズの間だけの値へ・O-588）'); eq(main.hand.length, st.hand.length + 1, 'メインフェイズ開始ドロー');
   const ena = applyPhaseEntryState(st, 'ENERGY').state;
   eq(ena.hand.length, st.hand.length + 1, 'エナフェイズ開始ドロー'); eq(ena.energy.length, st.energy.length + 1, 'エナフェイズ開始エナチャージ');
   eq(applyPhaseEntryState(st, 'ATTACK_ARTS').state, st, '対象外のフェイズでは何もしない');

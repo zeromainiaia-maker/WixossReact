@@ -1734,6 +1734,12 @@ export interface PlayerState {
    * 失効＝このプレイヤーのアタックフェイズ開始（`attack-phase-start`）か、このプレイヤーのターン終了（アタックフェイズが無い形）。
    */
   lrig_limit_mod_until_own_main_phase_end?: { lrig: string; delta: number }[];
+  /**
+   * 🆕2026-12-05 `O-588`（ユーザー裁定＝読みA）＝「次の〈このプレイヤーの〉メインフェイズ**の間**、センタールリグのリミットを±N」。
+   * メインフェイズに入ったとき `pending_lrig_limit_mod` から移し、アタックフェイズ開始（＝メインフェイズの終わり）で消える。
+   * ⚠センタールリグには紐づけない（公式FAQ `WX16-Re19`・`WX25-P2-014`・`WXDi-P13-029`＝グロウしたあとのルリグにも効く）。
+   */
+  lrig_limit_mod_main_phase?: number;
   opp_signi_energy_to_deck_bottom?: boolean;       // WX25-CP1-003: 相手シグニのエナ→デッキ下
   lrig_copy_opp_level_limit?: boolean;             // WXK03-003A: ルリグのレベル・リミットを相手センタールリグからコピー
   /**

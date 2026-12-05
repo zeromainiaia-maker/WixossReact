@@ -3865,9 +3865,9 @@ function actionJa(a?: Action, effectType?: string): string {
       //   （`lrig_limit_mod` はターン開始時リセット）＝原文の「次の〈そのプレイヤーの〉メインフェイズの間」そのもの。
       //   逆翻訳が「次のターンの間」だと**アタックフェイズも含む**ように読め、意味照合で偽の不一致を生む（2026-08-31 続き759）。
       const untilLLM = a.until === 'END_OF_TURN' ? '（ターン終了時まで）'
-        // ⚠2026-12-05＝engine は `NEXT_TURN` を**メインフェイズに入ってからそのターン終了まで**効かせる（`lrig_limit_mod`）＝
-        //   原文「〜メインフェイズの間」との差（アタックフェイズ中も残る）は PLAN 索引H の判断待ち。ラベルは engine の挙動を書く。
-        : a.until === 'NEXT_TURN' ? `（次の${a.owner === 'opponent' ? '対戦相手の' : 'あなたの'}メインフェイズから、そのターン終了時まで）`
+        // 🆕2026-12-05 `O-588`（ユーザー裁定＝読みA）＝engine は `NEXT_TURN` を**次のメインフェイズの間だけ**効かせる
+        //   （`lrig_limit_mod_main_phase`＝アタックフェイズ開始で消える・グロウ後のルリグにも効く）。
+        : a.until === 'NEXT_TURN' ? `（次の${a.owner === 'opponent' ? '対戦相手の' : 'あなたの'}メインフェイズの間）`
         : a.until === 'UNTIL_OWN_NEXT_MAIN_PHASE_END' ? `（いまから次の${a.owner === 'opponent' ? '対戦相手の' : 'あなたの'}メインフェイズ終了時まで・いまのセンタールリグにだけ）`
         : '';
       return `${ownerJa(a.owner)}センタールリグのリミットを${a.delta >= 0 ? '＋' : '－'}${Math.abs(a.delta)}する${untilLLM}`;

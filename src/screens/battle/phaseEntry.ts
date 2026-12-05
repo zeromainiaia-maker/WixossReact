@@ -23,9 +23,10 @@ export function applyPhaseEntryState(state: PlayerState, entering: TurnPhase): {
     s = { ...s, game_lrig_limit_bonus: (s.game_lrig_limit_bonus ?? 0) + glp };
     logs.push(`グロウフェイズ開始：リミット+${glp}（このゲーム・累積${s.game_lrig_limit_bonus}）`);
   }
-  // →MAIN 移行時: pending_lrig_limit_mod を lrig_limit_mod に適用（OPP_MAIN_PHASE_LIMIT_DOWN）
+  // →MAIN 移行時: pending_lrig_limit_mod を「メインフェイズの間」のリミット修正へ（OPP_MAIN_PHASE_LIMIT_DOWN）。
+  // 🆕2026-12-05 `O-588`（ユーザー裁定＝読みA）＝**メインフェイズの終わりで切れる**。🔴旧＝`lrig_limit_mod`（ターン終了まで）へ移していた。
   if (entering === 'MAIN' && s.pending_lrig_limit_mod !== undefined) {
-    s = { ...s, lrig_limit_mod: (s.lrig_limit_mod ?? 0) + s.pending_lrig_limit_mod, pending_lrig_limit_mod: undefined };
+    s = { ...s, lrig_limit_mod_main_phase: (s.lrig_limit_mod_main_phase ?? 0) + s.pending_lrig_limit_mod, pending_lrig_limit_mod: undefined };
   }
   // →MAIN（メインフェイズ開始時）: game_main_draw（手札5枚以下ならドロー）
   if (entering === 'MAIN' && s.game_main_draw && s.hand.length <= 5 && s.deck.length > 0) {

@@ -311,6 +311,7 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   // 🆕2026-12-05「次の〈持ち主の〉メインフェイズ終了時まで」（`WXDi-P16-047-E2`）＝持ち主のアタックフェイズ開始で失効。
   //   ⚠`attack-phase-start` は**ターンプレイヤーの state だけ**に掛かる＝相手のターン中に積んだ分は持ち主のターンまで残る。
   //   ⚠持ち主のアタックフェイズが飛ばされた形は `clearEndingPlayerTurnState`（ターンを終える側だけ）が拾う。
+  lrig_limit_mod_main_phase: { boundaries: ['attack-phase-start', 'turn-end'], reset: undefined, reason: 'lrig limit modifier that lasts only during the owner main phase (O-588)' },
   lrig_limit_mod_until_own_main_phase_end: { boundaries: ['attack-phase-start'], reset: undefined, reason: 'lrig limit modifier bound to the center lrig, lasting until the owner leaves their next MAIN phase' },
 } as const satisfies Partial<Record<keyof PlayerState, TurnScopedSpec>>;
 
