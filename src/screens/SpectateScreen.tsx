@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { supabase } from '../supabaseClient';
 import type { BattleStateRow, CardData, Deck, GameLog } from '../types';
 import { C, CardModal, HandCards, PlayerField } from '../components/BoardComponents';
-import { buildLogCardMatcher, splitLogByCardNames } from './battle/logCardLinks';
+import { buildLogCardMatcher } from './battle/logCardLinks';
 import { CPU_PLAYER_ID } from './battle/battleUtils';
 import { normalizeCpuDeckPlan, pruneCpuDeckPlan } from './battle/cpuDeckPlan';
 import { currentRng, mulberry32, random, setRng } from '../engine/rng';
@@ -328,15 +328,6 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
   );
 }
 
-/** 「この手」の欄の行数（固定）。 */
-const FRAME_LINES = 3;
-/** その手のログを固定行数へ収める（4行以上は最後の行を「…ほか N 行」にする）。 */
-function frameLines(lines: readonly string[]): { text: string; more?: boolean }[] {
-  if (lines.length <= FRAME_LINES) return lines.map(text => ({ text }));
-  const shown = lines.slice(0, FRAME_LINES - 1).map(text => ({ text }));
-  return [...shown, { text: `…ほか${lines.length - shown.length}行（上のログ欄）`, more: true }];
-}
-
 const SPEEDS = [
   { label: '0.5秒', ms: 500 },
   { label: '1秒', ms: 1000 },
@@ -406,10 +397,6 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
   const logCardMatcher = useMemo(() => buildLogCardMatcher(usedCards), [usedCards]);
   const [logZoomCard, setLogZoomCard] = useState<CardData | null>(null);
   const [logExpanded, setLogExpanded] = useState(false);
-  const linkedLog = (text: string) => splitLogByCardNames(text, logCardMatcher).map((seg, j) => seg.card
-    ? <span key={j} data-testid="log-card-link" onClick={() => setLogZoomCard(seg.card!)}
-        style={{ color: '#ffd27a', textDecoration: 'underline dotted', cursor: 'zoom-in' }}>{seg.text}</span>
-    : seg.text);
 
   const nameOf = (id: string | null | undefined) =>
     id === bs.host_id ? `A「${rec.nameA}」` : id === bs.guest_id ? `B「${rec.nameB}」` : '-';
@@ -455,9 +442,15 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
         {/* 見出し（右上は最前面の ↺・終了が重なるので空ける） */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, paddingRight: 96, height: 26 }}>
           <button onClick={onClose} style={{ background: 'none', border: C.borderUI, color: C.textDimmer, borderRadius: 4, padding: '4px 10px', fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>別の対戦</button>
-          <span style={{ color: C.textAlt, fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            T{bs.turn_count}・{PHASE_LABEL[bs.turn_phase] ?? bs.turn_phase}・手番 {bs.active_user_id === bs.host_id ? 'A' : bs.active_user_id === bs.guest_id ? 'B' : '-'}
-          </span>
+          {/* 🆕2026-12-06＝「この手」の欄は撤去（ユーザー指示＝上のログで足りる）＝手数と決着はこの行に出す。 */}
+          <span style={{ color: C.accentLight, fontSize: 11, whiteSpace: 'nowrap', flexShrink: 0 }}>{idx}/{last}手目</span>
+          {endNote ? (
+            <span style={{ color: rec.end === 'finished' ? C.success : C.warn, fontWeight: 'bold', fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{endNote}</span>
+          ) : (
+            <span style={{ color: C.textAlt, fontSize: 11, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              T{bs.turn_count}・{PHASE_LABEL[bs.turn_phase] ?? bs.turn_phase}・手番 {bs.active_user_id === bs.host_id ? 'A' : bs.active_user_id === bs.guest_id ? 'B' : '-'}
+            </span>
+          )}
         </div>
 
         {/* ログ（この手まで・新しい行が上）＝🆕2026-12-06 枠は対戦画面と同じ部品（`BattleLogPanel`）。 */}
@@ -483,21 +476,6 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
           {showHands && <HandCards cardNums={bs.host_state.hand} cards={cards} />}
         </div>
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>A「{rec.nameA}」</div>
-
-        {/* この手 */}
-        {/* 🆕2026-09-22＝**3行で固定**（ユーザー指摘＝2行・3行と変わると、進めるたびに下の操作ボタンがガタつく）。
-            長い行は「…」で切り、4行以上は2行＋「…ほか N 行」（全文は上のログ欄）。決着の表示は見出しの行に置く。 */}
-        <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 6, padding: '6px 8px', fontSize: 12, lineHeight: '18px' }}>
-          <div style={{ display: 'flex', gap: 8, height: 18, marginBottom: 2, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-            <span style={{ color: C.accentLight, flexShrink: 0 }}>{idx} / {last} 手目</span>
-            {endNote && <span style={{ color: rec.end === 'finished' ? C.success : C.warn, fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis' }}>{endNote}</span>}
-          </div>
-          <div data-testid="spectate-frame-lines" style={{ height: 18 * FRAME_LINES }}>
-            {frameLines(frame.newLogs).map((l, i) => (
-              <div key={i} style={{ color: l.more ? C.textDim : C.textSub, height: 18, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.more ? l.text : linkedLog(l.text)}</div>
-            ))}
-          </div>
-        </div>
 
         {/* 操作 */}
         <input type="range" min={0} max={last} value={idx} onChange={e => { setPlaying(false); setIdx(Number(e.target.value)); }} style={{ width: '100%' }} />
