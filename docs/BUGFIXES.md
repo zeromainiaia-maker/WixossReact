@@ -1,5 +1,25 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-05 レガシーのレベル4・5のシグニ 353枚を確認（ユーザー指示）＝BUG 18枚・直した系統11
+
+実機の要否＝`src/screens/`（`upPhase.ts`・`turnScopedState.ts`・`controller/endDiscard.ts`・`phaseAdvance.ts`・`cpuTurn.ts`・`stackResolve.ts`・`performCutinUse.ts`・`ruleChecks.ts`）を触った＋新しい機構（`INFECTED_NO_UP`）＝実機まで＝`v335InfectedNoUp`・反転 `v335bNoInfectedHolder` PASS。
+
+| 項目 | 真因 | 影響 | 検証 |
+|---|---|---|---|
+| 「それぞれレベルの異なるN枚」 | 「N枚を対象とし」の枚数不足の判定が候補の枚数だけを数え、選び方の制約（レベル・名前が異なる）を見ていなかった → `findValidConstrainedSelection` で N 枚そろうかを見る。公式FAQ `WX17-028`＝そろわなければ1枚も戻せない（旧 `O-530` の「部分実行はする」を改めた） | 「トラッシュから…N枚をデッキに」＋「そうした場合」の系統（`WX17-028`・`WX14-030`・`WX15-Re15`・`WX22-006` ほか） | golden「レガシーの Lv4/5」⑩・`O-530`・`WX22-006-E1-G2` を新仕様へ |
+| トラップアイコンの判定 | `hasIcon:'トラップ'` が《トラップアイコン》：だけを見ていた（CSV は【トラップアイコン】：も21枚） | 10効果（`WX16-028`・`WX18-033`・`WXEX1-41` ほか） | golden ⑦ |
+| 「この方法で〜したシグニのレベル以下」 | `levelLteLastProcessed` が参照なしで絞り込みなし（fail-open） | live 8効果（`WXEX2-50`・`WXEX2-17`・`WX21-022` ほか） | golden ⑨ |
+| 感染状態はアップしない | `WX19-077` を凍結（1回きり）で表していた → `collectInfectedNoUpZones` → `applyUpPhaseToField(noUpZones)`（人間・CPU・強制終了） | `WX19-077` | golden ⑤・実機 `V-335`（反転あり） |
+| 捨てなかった場合 | 手札0で TRASH が空振りすると SEQUENCE の残り（「捨てなかった場合」の帰結）まで打ち切った | `WD14-012`（同じ形はこの1効果） | golden ①・反転確認（修正前で FAIL） |
+| 相手のライフをクラッシュしたとき | `WX09-019-E2` が `ON_LIFE_CRASHED`（自分のライフ） | `WX09-019` | golden ② |
+| チャームを断る | `WX11-034-BURST` で断ると－8000 まで飛んだ（入れ子の SEQUENCE で任意の範囲を絞る） | `WX11-034` | golden ③ |
+| 次のアタックの無効 | `WX05-025-BURST` が対象を取る形 → `NEGATE_NTH_ATTACK`。⚠`manualEffects.ts` に `'WX05-025'` が2つあり後ろが上書きしていた＝統合 | `WX05-025` | golden ④ |
+| そのシグニゾーンを－8000 | `WD19-009-BURST` の－8000 が一度も起きなかった → `PLACE_VIRUS.powerDeltaOnZone`（効果耐性・効果元も見る） | `WD19-009` | golden ⑥ |
+| 相手のルリグトラッシュのアーツ | `WXEX1-46-E3` が相手のトラッシュのスペルを探していた → `CAST_FROM_OPP_TRASH{value2:'opp_lrig_trash'}`（逆翻訳も value2 で描き分け） | `WXEX1-46` | golden ⑧ |
+| 8000以下の場合 | `WX14-025-E1` が誘発時にしかパワーを見ていなかった → 解決時に判定 | `WX14-025` | golden ⑪ |
+
+⚠`BASELINE_ORPHAN_MANUAL` 6→8＝`WX09-019-E4`/`-E5`（parser の外科パッチが毎回 MANUAL を押す）を同期で live が追いついた＝較正。
+
 ## 2026-12-05 レガシーのレゾナ 46枚を確認（ユーザー指示）＝BUG 14枚・直した系統9つ
 
 実機の要否＝`src/screens/`（`limitExcess.ts`・`ruleChecks.ts`・`signiActivateGate.ts`・`signiAttackGate.ts`・`lrigLimit.ts`・`turnScopedState.ts`・`turnEndLrigDeckReturn.ts`・`battleMaterials.ts`）を触った＋新しい値（`lrig_limit_mod_until_own_main_phase_end`・`forbiddenZones`）＝実機まで＝`v332ColorlessForbidden`・`v333CharmActBlocked`・`v333CharmActLost` PASS。⚠白化（`WX08-005`）・各ステップに一度（`WX13-005A`）・リミット（`WXDi-P16-047`）・返却の付随物は純関数を golden で固定（実機シナリオは書いていない）。

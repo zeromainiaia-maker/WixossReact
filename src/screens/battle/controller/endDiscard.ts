@@ -7,6 +7,7 @@ import {resolveTurnEndLrigDeckReturn} from '../turnEndLrigDeckReturn';
 import {resolveTurnEndHandReturn} from '../turnEndHandReturn';
 import {resolveTurnEndEnergyTrash} from '../turnEndEnergyTrash';
 import {applyUpPhaseToField, upPhaseRecipient} from '../upPhase';
+import {collectInfectedNoUpZones} from '../../../engine/effectEngine';
 import {clearEndOfTurnDelayedTriggers} from '../delayedTrigger';
 import {resolveTurnEndFacedownReturns} from '../../../engine/facedownSigni';
 import {resolveTurnHandover} from '../turnHandover';
@@ -33,7 +34,7 @@ export interface EndDiscardUi {
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝エンドフェイズの手札上限の捨て札（`confirmEndDiscard`・234行）を `BattleScreen` から**逐語で移設**。
 export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promise<void> {
   // ── 注入された材料を**画面と同じ名前**で取り出す（下の本体は画面から逐語で移設＝名前を変えない）──
-  const { bs, cardMap: battleCardMap, isHost } = c;
+  const { bs, cardMap: battleCardMap, effectsMap, isHost } = c;
   const user = { id: c.userId };
   const persist = { commit: c.io.commit };
   const appendBattleLogs = c.io.appendLogs;
@@ -253,7 +254,8 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
     const opFinalState = handoverED.consumeOpponent(clearEndOfTurnDelayedTriggers(activateNextTurnSigniZoneBlocks(activateNextTurnDeployCountLimit(clearTurnEndScopedState({
       ...clearNextTurnPlayerState(opState), // 🆕2026-10-21＝相手側の後始末は3経路共通の1本（`nextTurnPlayer.ts`）
       field: upOpponentED
-        ? applyUpPhaseToField(opState.field, opState.lrig_upkeep_condition !== undefined)
+        ? applyUpPhaseToField(opState.field, opState.lrig_upkeep_condition !== undefined,
+            collectInfectedNoUpZones(opState, newMyState, effectsMap, battleCardMap))
         : opState.field,
     }), !handoverED.keepTurn).state, !handoverED.keepTurn)));
     // 追加ターン / 相手のターンスキップ / ターンプレイヤー交代
@@ -263,7 +265,8 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       newMyState = activateNextTurnSigniZoneBlocks(
         activateNextTurnDeployCountLimit(handoverED.consumeTurnEnder(newMyState)).state);
       // §5.6 `C-9`＝次のターンも自分＝**自分がアップフェイズを迎える**。
-      newMyState = { ...newMyState, field: applyUpPhaseToField(newMyState.field, newMyState.lrig_upkeep_condition !== undefined) };
+      newMyState = { ...newMyState, field: applyUpPhaseToField(newMyState.field, newMyState.lrig_upkeep_condition !== undefined,
+        collectInfectedNoUpZones(newMyState, opFinalState, effectsMap, battleCardMap)) };
       if (handoverED.log) appendBattleLogs([handoverED.log]);
     } else {
       nextActiveUserId = (isHost ? bs.guest_id : bs.host_id) as string;

@@ -1,6 +1,6 @@
 import type {BattleStateRow, PlayerState, StackEntry, EffectStack, TurnPhase} from '../../../types';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
-import {calcContinuousBlockedActions, collectHandLimits} from '../../../engine/effectEngine';
+import {calcContinuousBlockedActions, collectHandLimits, collectInfectedNoUpZones} from '../../../engine/effectEngine';
 import {drawPhaseDraw} from '../drawPhase';
 import {getCardNum} from '../../../engine/effectExecutor';
 import {resolvePendingExiles} from '../../../engine/execUtils';
@@ -390,7 +390,8 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
       const opNextTurnState = handover.consumeOpponent(clearEndOfTurnDelayedTriggers(activateNextTurnSigniZoneBlocks(activateNextTurnDeployCountLimit(clearTurnEndScopedState({
         ...clearNextTurnPlayerState(opState), // 🆕2026-10-21＝相手側の後始末は3経路共通の1本（`nextTurnPlayer.ts`）
         field: upOpponent
-          ? applyUpPhaseToField(opState.field, opState.lrig_upkeep_condition !== undefined)
+          ? applyUpPhaseToField(opState.field, opState.lrig_upkeep_condition !== undefined,
+              collectInfectedNoUpZones(opState, newMyState, effectsMap, battleCardMap))
           : opState.field,
       }), !handover.keepTurn).state, !handover.keepTurn)));
       // ターンプレイヤーを交代しない場合（追加ターン／相手のターンスキップ）は
@@ -399,7 +400,8 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
         newMyState = activateNextTurnSigniZoneBlocks(
           activateNextTurnDeployCountLimit(handover.consumeTurnEnder(newMyState)).state);
         // §5.6 `C-9`＝次のターンも自分＝**自分がアップフェイズを迎える**。
-        newMyState = { ...newMyState, field: applyUpPhaseToField(newMyState.field, newMyState.lrig_upkeep_condition !== undefined) };
+        newMyState = { ...newMyState, field: applyUpPhaseToField(newMyState.field, newMyState.lrig_upkeep_condition !== undefined,
+          collectInfectedNoUpZones(newMyState, opNextTurnState, effectsMap, battleCardMap)) };
         if (handover.log) appendBattleLogs([handover.log]);
       }
       await persist.commit(reduceBattle(bs, {

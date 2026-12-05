@@ -385,6 +385,7 @@ export const performCutinUse = async (
         const forcedFE = applyForcedTurnEnd(
           activeIsHostFE ? hostState : guestState,
           activeIsHostFE ? guestState : hostState,
+          { effectsMap: ctx.effectsMap, cardMap: ctx.cardMap },
         );
         if (activeIsHostFE) { hostState = forcedFE.activeAfter; guestState = forcedFE.nextAfter; }
         else { guestState = forcedFE.activeAfter; hostState = forcedFE.nextAfter; }

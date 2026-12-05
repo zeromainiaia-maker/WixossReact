@@ -24014,6 +24014,59 @@ scenarios.v334MainPhaseLimit = {
   },
 };
 
+// ── 2026-12-05（レガシー Lv4/5 確認・`V-335`）＝WX19-077「対戦相手の感染状態のシグニはアップフェイズにアップしない」 ──────────
+// 🔴**実機が要る理由**＝アップフェイズの処理（`upPhase.ts`）と、それを呼ぶ進行（`endDiscard.ts`／`phaseAdvance.ts`）を変えた＝画面の進行。
+// 🔑観測点＝自分が「ターン終了」→ 相手のアップフェイズで、感染状態（【ウィルス】のあるゾーン）のシグニだけダウンのまま残る。
+//   旧＝凍結として表していた（凍結は「次のアップフェイズにアップしない」で1回きり・感染が続いてもその後アップする別物）。
+//   反転＝`v335bNoInfectedHolder`（WX19-077 が居なければ両方アップする）。
+const v335Spec = (withHolder) => ({
+  hostSet: {
+    'field.lrig': ['WD01-001#1'], 'field.signi': [withHolder ? ['WX19-077#1'] : null, null, null],
+    'field.signi_down': [false, false, false], 'hand': [], 'actions_done': [], 'field.check': null,
+  },
+  guestSet: {
+    'field.lrig': ['WD06-002#2'], 'field.signi': [['WD01-013#g1'], ['WD01-014#g2'], null],
+    'field.signi_down': [true, true, false], 'field.signi_frozen': [false, false, false],
+    'field.signi_virus': [1, 0, 0], 'field.check': null,
+  },
+  top: { active: 'host', turn_phase: 'END', turn_count: 2, effectStack: null },
+});
+const v335Drive = (withHolder) => async (page, H) => {
+  const st0 = await H.queryState();
+  const active0 = st0?.activeUser;
+  let pressed = false;
+  for (let s = 0; s < 24; s++) {
+    await page.waitForTimeout(900);
+    const st = await H.queryState();
+    const gd = st?.guest?.signiDown ?? [];
+    H.log(`  v335${withHolder ? '' : 'b'}[${s}] phase=${st?.turnPhase} active=${st?.activeUser === active0 ? 'host' : 'guest'} gDown=${JSON.stringify(gd)} gVirus=${JSON.stringify(st?.guest?.signiVirus)}`);
+    if (pressed && st?.activeUser !== active0 && st?.turnPhase && !/UP/.test(st.turnPhase)) {
+      const want = withHolder ? [true, false] : [false, false];
+      const ok = gd[0] === want[0] && gd[1] === want[1];
+      return { pass: ok, detail: ok
+        ? (withHolder ? '感染状態のシグニだけダウンのまま・感染していないシグニはアップした' : '反転＝WX19-077 が居なければ感染状態でもアップした')
+        : `🔴相手のアップフェイズ後 gDown=${JSON.stringify(gd)}（期待 ${JSON.stringify(want)}）` };
+    }
+    if (!pressed) {
+      const b = page.getByRole('button', { name: 'ターン終了', exact: true }).first();
+      if (await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); pressed = true; continue; }
+    }
+    await H.clickTextOrBtn(['このまま進む', '決定', 'OK', 'はい']);
+  }
+  const fin = await H.queryState();
+  return { pass: false, detail: `決着せず（phase=${fin?.turnPhase} pressed=${pressed} gDown=${JSON.stringify(fin?.guest?.signiDown)}）` };
+};
+scenarios.v335InfectedNoUp = {
+  title: 'WX19-077 が居ると、相手の感染状態のシグニはアップフェイズにアップしない（感染していないシグニはアップする）',
+  spec: v335Spec(true),
+  drive: v335Drive(true),
+};
+scenarios.v335bNoInfectedHolder = {
+  title: '反転＝WX19-077 が居なければ感染状態のシグニもアップする',
+  spec: v335Spec(false),
+  drive: v335Drive(false),
+};
+
 scenarios.v327BanishByEffectTrigger = {
   title: '効果でバニッシュしても「シグニが対戦相手のシグニをバニッシュしたとき」が誘発する（WD12-013 × WX01-040）',
   spec: {

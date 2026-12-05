@@ -563,7 +563,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     lastRefreshTurnEndKeyRef.current = fingerprint;
     setLoading(true);
     try {
-      const forced = applyForcedTurnEnd(activeState, activeIsHost ? bs.guest_state : bs.host_state);
+      const forced = applyForcedTurnEnd(activeState, activeIsHost ? bs.guest_state : bs.host_state,
+        { effectsMap, cardMap: battleCardMap });
       appendBattleLogs([
         `このターン${activeState.refresh_count_this_turn}回目のリフレッシュ（ターンプレイヤー）→ ターンを終了`,
         ...(forced.log ? [forced.log] : []),

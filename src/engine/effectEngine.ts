@@ -6653,6 +6653,37 @@ export function collectForcedFrontAttackZones(
   return zones;
 }
 
+/**
+ * 🆕2026-12-05（レガシー Lv4/5 確認・`WX19-077`）＝「対戦相手の感染状態のシグニはアップフェイズにアップしない」。
+ *
+ * アップフェイズを迎える `recipient` の各シグニゾーンのうち、**このアップフェイズでアップしない**ゾーン（感染状態＝【ウィルス】と同じゾーン）。
+ * 🔴**凍結ではない**＝旧は CONTINUOUS `FREEZE{infected}` で感染シグニを常に**凍結状態**にしていた＝
+ *   「凍結状態のシグニ」を参照する効果（`WXEX1-30` のトラッシュ置換など）まで当たり、
+ *   ウィルスが取り除かれても凍結が次のアップフェイズまで残ってアップしなかった。
+ *   ⇒ **アップフェイズの時点の感染状態**だけで決める（`applyUpPhaseToField` の第3引数へ渡す）。
+ * ⚠宣言の持ち主（`other`）は**ターンプレイヤーではない**側（アップフェイズは `recipient` のターン）。
+ */
+export function collectInfectedNoUpZones(
+  recipient: PlayerState,
+  other: PlayerState,
+  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
+  cardMap: Map<string, CardData>,
+): boolean[] {
+  const none = recipient.field.signi.map(() => false);
+  if (other.all_cont_effects_negated) return none;
+  const removed = collectContinuousAbilitiesRemovedSigni(other, recipient, false, effectsMap, cardMap, '常');
+  const active = fieldSigniStacks(other).some(stack => {
+    const top = stack?.at(-1);
+    if (!top || removed.has(top)) return false;
+    return (effectsMap.get(top) ?? effectsMap.get(top.split('#')[0]) ?? []).some(eff =>
+      eff.effectType === 'CONTINUOUS'
+      && eff.action.type === 'STUB' && (eff.action as import('../types/effects').StubAction).id === 'INFECTED_NO_UP'
+      && checkActiveCondition(eff.activeCondition, other, recipient, false, cardMap, top));
+  });
+  if (!active) return none;
+  return recipient.field.signi.map((stack, zi) => !!stack?.length && (recipient.field.signi_virus?.[zi] ?? 0) > 0);
+}
+
 /** resolveForcedSigniAttack の結果。`forced=false` のとき `infectedOnly` は意味を持たない。 */
 export interface ForcedSigniAttackResult {
   /** viewerState のシグニが「可能ならばアタックしなければならない」か。 */

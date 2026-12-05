@@ -1820,7 +1820,9 @@ export function matchesFilter(
     const iconOk =
       filter.hasIcon === 'クロス'   ? txt.includes('【クロス') :
       filter.hasIcon === 'ライズ'   ? txt.includes('【ライズ】') :
-      filter.hasIcon === 'トラップ' ? txt.includes('《トラップアイコン》：') :
+      // 🆕2026-12-05＝CSV の表記は**2通り**（`《トラップアイコン》：` は WX16 の6枚だけ・残り21枚は `【トラップアイコン】：`）。
+      //   旧は前者しか見ず、WX17 以降の《トラップアイコン》持ちを「持たない」と判定していた（`WX16-028-E1` ほか10効果）。
+      filter.hasIcon === 'トラップ' ? (txt.includes('《トラップアイコン》：') || txt.includes('【トラップアイコン】：')) :
       filter.hasIcon === 'アクセ'   ? txt.includes('【アクセ】') :
       filter.hasIcon === 'レイヤー' ? txt.includes('【レイヤー】') :
       false;

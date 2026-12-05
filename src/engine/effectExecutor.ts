@@ -4365,9 +4365,12 @@ function resolveDynamicFilter(
     const { levelLteLastProcessed: _l, ...rest } = result;
     const ref = lastProcessedCards?.[0];
     const lvl = ref ? parseInt(cardMap.get(getCardNum(ref))?.Level ?? '', 10) : NaN;
+    // 🆕2026-12-05（レガシー Lv4/5 確認・`WXEX2-50-E3`）＝**参照が無ければ空ヒット**（`powerLteLastProcessed` と同じ）。
+    //   🔴旧＝絞り込み無し（fail-open）＝相手の場が満杯で「この方法で場に出たシグニ」が無いのに、どのレベルの＜凶蟲＞でも出せた。
+    //   live 8効果の原文はどれも「この方法で〜したシグニのレベル以下」＝そのシグニが無ければ比べられない（全件確認）。
     result = !isNaN(lvl)
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: lvl } }
-      : rest;
+      : { ...rest, level: { min: 99, max: -1 } };
   }
   // levelLtLastProcessed: 直前に処理したシグニのレベル"未満"（「その後、そのシグニより低いレベルを持つ」）。
   // 参照不能なら到達不能 level で空ヒット＝対象なし。
@@ -8015,7 +8018,16 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
       return done(addLog(cur, '対象を取れない：この効果は何もしない'));
     }
     // 自分のTRASH（HAND_CARD/SIGNI/ENERGY_CARD）が対象なし（done だが lastProcessedCards 空）→ 残りSEQUENCEをスキップ
-    if (gateStep.type === 'TRASH' && i + 1 < a.steps.length) {
+    // 🆕2026-12-05（レガシー Lv4/5 確認）＝**次が「〜しなかった場合」（否定の件数条件）なら打ち切らない**＝
+    //   `WD14-012-E2`「手札を1枚捨てる。この方法で捨てなかった場合、このシグニを場からトラッシュに置く」は
+    //   手札0枚のときこそ後段が要るのに、ここで打ち切って場に残っていた。
+    const nextIsNegatedCount = (() => {
+      const nx = a.steps[i + 1];
+      return nx?.type === 'CONDITIONAL' && !!(nx as ConditionalAction).condition
+        && ((nx as ConditionalAction).condition as { negate?: boolean }).negate === true
+        && (nx as ConditionalAction).condition.type === 'LAST_PROCESSED_COUNT_GTE';
+    })();
+    if (gateStep.type === 'TRASH' && i + 1 < a.steps.length && !nextIsNegatedCount) {
       const tA = gateStep as import('../types/effects').TrashAction;
       if (tA.target.owner === 'self' && !tA.bestEffort &&
           (tA.target.type === 'HAND_CARD' || tA.target.type === 'SIGNI' || tA.target.type === 'ENERGY_CARD') &&
@@ -11535,8 +11547,15 @@ export function resumeSelectVirusZone(
   // 選択ゾーンのシグニへのパワー修正（WD19-009: そのシグニゾーンにあるシグニのパワーを－8000）
   if (pending.powerDeltaOnZone !== undefined) {
     const zoneTop = newS.field.signi[zoneIndex]?.at(-1);
-    if (zoneTop) {
-      newS = { ...newS, temp_power_mods: [...(newS.temp_power_mods ?? []), { cardNum: zoneTop, delta: pending.powerDeltaOnZone }] };
+    // 🆕2026-12-05＝**効果元を記録し、「効果を受けない」シグニには入れない**（通常の `POWER_MODIFY` と同じ扱い）。
+    //   旧は `srcCardNum` を付けず＝「対戦相手の効果によってパワーが減らない」（`tempModBlocked`）も効果耐性も素通りだった。
+    const immuneVZ = !!zoneTop && pending.owner === 'opponent' && !!ctx.otherEffectImmuneNums?.has(zoneTop);
+    if (zoneTop && !immuneVZ) {
+      newS = { ...newS, temp_power_mods: [...(newS.temp_power_mods ?? []), {
+        cardNum: zoneTop, delta: pending.powerDeltaOnZone,
+        ...(srcTypeOf(ctx) ? { srcType: srcTypeOf(ctx) } : {}),
+        ...(ctx.sourceCardNum ? { srcCardNum: ctx.sourceCardNum } : {}),
+      }] };
       logMsg += `、${ctx.cardMap.get(zoneTop)?.CardName ?? zoneTop}のパワー${pending.powerDeltaOnZone > 0 ? '+' : ''}${pending.powerDeltaOnZone}`;
     }
   }
@@ -11962,7 +11981,13 @@ function exactTargetCountShortfall(action: EffectAction, ctx: ExecCtx): ExecResu
   const available = r.done
     ? (r.lastProcessedCards?.length ?? 0)
     : (r.pending.type === 'SELECT_TARGET' ? (r.pending.candidates?.length ?? 0) : null);
-  if (available === null || available >= need) return null;
+  // 🆕2026-12-05（レガシー Lv4/5 確認・公式FAQ `WX17-028`／`WX14-030`／`WX06-001`）＝**選び方の制約（「それぞれレベルの異なる」等）も数える**。
+  //   🔴旧＝候補の枚数だけを数えた＝トラッシュに＜宇宙＞が4枚あってもレベルが2種なら、2枚だけ戻して「そうした場合」まで起きていた。
+  //   FAQ＝「条件に合うカードが4枚に満たない場合、1枚もデッキに戻すことはできず、【ダブルクラッシュ】も得られません」。
+  const pendSC = !r.done && r.pending.type === 'SELECT_TARGET' ? r.pending : undefined;
+  const constrainedShort = available !== null && available >= need && !!pendSC?.selectionConstraint
+    && findValidConstrainedSelection(pendSC.candidates ?? [], need, need, pendSC.selectionConstraint, ctx.cardMap) === null;
+  if (!constrainedShort && (available === null || available >= need)) return null;
   return done(addLog({ ...ctx, lastProcessedCards: [] },
     `対象にできるカードが${need}枚に満たないため対象にできない`));
 }

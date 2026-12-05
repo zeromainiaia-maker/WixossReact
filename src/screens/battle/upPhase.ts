@@ -20,16 +20,19 @@ type Field = PlayerState['field'];
 /**
  * アップフェイズの盤面処理＝**凍結していないダウン状態のシグニ・ルリグをアップし、凍結をすべて解く**。
  *
+ * @param noUpZones 🆕カード効果でアップしないシグニゾーン（凍結とは別・`collectInfectedNoUpZones`）。
  * @param keepCenterLrigDown センタールリグをアップしない（カード効果のアップ条件＝`lrig_upkeep_condition` が未払い）。
  *   ⚠これは**カード効果**であってルールではない＝呼び出し側が決める。
  */
-export function applyUpPhaseToField(field: Field, keepCenterLrigDown = false): Field {
+export function applyUpPhaseToField(field: Field, keepCenterLrigDown = false, noUpZones: readonly boolean[] = []): Field {
   const down = field.signi_down ?? [false, false, false];
   const frozen = field.signi_frozen ?? [false, false, false];
   return {
     ...field,
     // 凍結中のダウンはそのまま（アップしない）・それ以外はアップ。
-    signi_down: down.map((d, i) => d && (frozen[i] ?? false)),
+    // 🆕2026-12-05＝`noUpZones`＝**カード効果で**このアップフェイズにアップしないゾーン（`WX19-077`「感染状態のシグニはアップしない」＝
+    //   `collectInfectedNoUpZones`）。⚠凍結とは別＝凍結の印は付けない（「凍結状態のシグニ」を参照する効果に当たらない）。
+    signi_down: down.map((d, i) => d && ((frozen[i] ?? false) || (noUpZones[i] ?? false))),
     signi_frozen: [false, false, false],
     lrig_down: ((field.lrig_down ?? false) && (field.lrig_frozen ?? false)) || keepCenterLrigDown,
     lrig_frozen: false,

@@ -6,7 +6,7 @@ import {declareModeChoice, declaredModesValid, spellResolveEffect} from '../decl
 import {decideCpuInteractionResponse} from '../cpuInteractionRespond';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import type {CardEffect, TriggerOriginZone} from '../../../types/effects';
-import {calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectEnergyTrashSubstituteInfo, collectHandLimits, collectHandGuardIconClasses} from '../../../engine/effectEngine';
+import {calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectInfectedNoUpZones, collectEnergyTrashSubstituteInfo, collectHandLimits, collectHandGuardIconClasses} from '../../../engine/effectEngine';
 import {getCardNum, evalUseCondition} from '../../../engine/effectExecutor';
 import {resolvePendingExiles} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -1910,14 +1910,16 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     const upHuman = upPhaseRecipient(handoverCpu.keepTurn) === 'opponent';
     // ⚠センタールリグのアップ条件（`lrig_upkeep_condition`）は**人間側だけ**尊重する＝支払い対話は人間の UP 分岐にしか無く、
     //   CPU の UP 分岐はこの条件を一度も消費しない（尊重すると CPU のルリグが永久にダウンしたままになる）。
-    const upped = (s: PlayerState, honorUpkeep: boolean): PlayerState =>
-      ({ ...s, field: applyUpPhaseToField(s.field, honorUpkeep && s.lrig_upkeep_condition !== undefined) });
+    // 🆕2026-12-05＝`other`＝アップを受けない側（「対戦相手の感染状態のシグニはアップしない」＝`WX19-077` の宣言の持ち主）。
+    const upped = (s: PlayerState, honorUpkeep: boolean, other: PlayerState): PlayerState =>
+      ({ ...s, field: applyUpPhaseToField(s.field, honorUpkeep && s.lrig_upkeep_condition !== undefined,
+        collectInfectedNoUpZones(s, other, effectsMap, battleCardMap)) });
     await persist.commit(reduceBattle(bs, {
       type: 'BEGIN_NEXT_TURN',
       activeUserId: handoverCpu.keepTurn ? undefined : user.id,
-      myKey: 'guest_state', myState: handoverCpu.consumeTurnEnder(upHuman ? cleanCpuSt : upped(cleanCpuSt, false)),
+      myKey: 'guest_state', myState: handoverCpu.consumeTurnEnder(upHuman ? cleanCpuSt : upped(cleanCpuSt, false, nextHuSt)),
       // 遅延自己除外は非ターンプレイヤー（人間）側にも適用（WX16-040 等はCPUターン中に蘇生→そのターン終了時に除外）
-      opp: { key: 'host_state', state: handoverCpu.consumeOpponent(resolvePendingExiles(upHuman ? upped(nextHuSt, true) : nextHuSt, true)) },
+      opp: { key: 'host_state', state: handoverCpu.consumeOpponent(resolvePendingExiles(upHuman ? upped(nextHuSt, true, cleanCpuSt) : nextHuSt, true)) },
     }));
   }
 }

@@ -277,6 +277,7 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
       const forced = applyForcedTurnEnd(
         activeIsHost ? hostState : guestState,
         activeIsHost ? guestState : hostState,
+        { effectsMap: input.effectsMap, cardMap: input.cardMap },
       );
       // ⚠ ターン強制終了は**それまでの累積を上書きする**（旧 `Object.assign` の後勝ち）。
       //   forced.* は解決直後の hostState/guestState 由来＝累積側ではない。

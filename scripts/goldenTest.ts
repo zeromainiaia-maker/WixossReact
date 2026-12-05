@@ -138,6 +138,7 @@ import { collectRiseBanishSubstitutes, isDamageUnreplaceable } from '../src/engi
 import { assistGrowUnderLrigSubAvailable, payAssistGrowUnderLrigSub } from '../src/screens/battle/assistGrow';
 import { resolveLeaveFieldDynamicFilters } from '../src/engine/triggerCollect';
 import { applyUpPhaseToField, upPhaseRecipient } from '../src/screens/battle/upPhase';
+import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates } from '../src/screens/battle/declareNameCandidates';
 import { payLifeOnPlayCost } from '../src/screens/battle/lifeCost';
@@ -36543,9 +36544,9 @@ test('task12(xxxix) batch2 WX22-006-E1-G2: trash-to-deck enforces non-精元 and
     const badCtx = mkCtx({}, {}, source);
     badCtx.ownerState.trash = duplicate;
     const badFirst = executeEffect(manualEffect(source, 'WX22-006-E1-G2'), badCtx);
-    ok(!badFirst.done && badFirst.pending.type === 'SELECT_TARGET', 'duplicate-name candidates open selection');
-    const bad = resumeSelectTarget(duplicate, badFirst.pending as never, { ...badCtx, ownerState: badFirst.ownerState, otherState: badFirst.otherState, logs: badFirst.logs });
-    ok(bad.done && bad.lastProcessedCards?.length === 6, 'duplicate-name card is filtered out before transfer');
+    // 🆕2026-12-05＝名前が6種しかない＝「対象の…７枚」を満たせない＝**選ばせず1枚も動かさない**（公式FAQ `WX17-028`／`WX14-030` と同じ一般則）。
+    //   旧＝選ばせて、同名の2枚目を間引いた6枚を動かしていた。
+    ok(badFirst.done && duplicate.every(n => badFirst.ownerState.trash.includes(n)), 'distinct-name shortfall moves nothing');
     const gen = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('精元'));
     const excludedCtx = mkCtx({}, {}, source);
     excludedCtx.ownerState.trash = [gen];
@@ -65170,7 +65171,7 @@ test('2026-08-28 O-133: live 限定 MANUAL スタンプのラチェット（増�
   //   D群（`fixLrigColorFilters.mjs` が【チェイン】の `COST_REDUCTION` を毎回差し込む）だったが、
   //   **parser 自身が同じ step を出すようになっていた**＝刻印は stale で、これが在るせいで
   //   `byOpponentEffect` を足した parser 改善が live へ永久に届かない状態だった。
-  const BASELINE_ORPHAN_MANUAL = 6; // 旧5。2026-09-10（未開拓プール第244）＝`SPDi43-08-E2` を `_partial_fresh` から採用した結果、
+  const BASELINE_ORPHAN_MANUAL = 8; // 🆕2026-12-05（レガシー Lv4/5 確認）＝6→8。`WX09-019-E4`／`-E5` は `effectParser.ts` の外科パッチが**毎回の build で MANUAL を押す**効果で、`syncManualLive WX09-019`（E2 のタイミング修正）で live が parser 出力へ追いついた＝**較正であって凍結ではない**（`census:orphanmanual` の A/B/C は 0 のまま）。旧6。旧5。2026-09-10（未開拓プール第244）＝`SPDi43-08-E2` を `_partial_fresh` から採用した結果、
   // **parser 自身が `PARTIAL` を出す効果**が1件増えた（1→2）。この test は parser を回さないので母集団から外せない＝
   // **凍っていない（毎回の build で再生成される）**＝較正であって退化ではない。`census:orphanmanual` の A/B/C はいずれも 0。旧6。2026-09-09（S-3・codex-work引き継ぎ）＝`PR-457-E2` の真因（`fixLrigColorFilters.mjs` の誤ルール）を削除し `--unfreeze A` で AUTO へ解凍＝orphan から外れた（この test は parser を回さないので `census:orphanmanual` の「parser 自身が同じ印を出す」1件も母集団に残る＝D4+その1件=5。払い戻し・退化ではない）。旧7。旧6。旧7。旧8。旧9。さらに旧8。さらに旧9。2026-09-02（`O-96` 第13バッチ）＝live 限定だった
   //   `WXDi-P15-034-E1`（②枝が did-it ゲート無しで**支払わずに手札へ戻せた**）を `manualEffects.ts` へ移した。
@@ -74343,11 +74344,12 @@ test('§5.3 held 第144: クロス条件のカード名をコスト句と誤認�
   //    ウィルスを置いたゾーンと無関係のシグニのパワーを下げていた。
   const w09 = (effectsMap.get('WD19-009') ?? []).find(e => e.effectId === 'WD19-009-BURST');
   ok(!!w09, 'WD19-009-BURST が live にある'); if (!w09) return;
-  const powStep = (w09.action as SequenceAction).steps[1] as unknown as Record<string, unknown>;
-  const pt = powStep.target as Record<string, unknown>;
-  eq(pt.zoneSource, 'designated', '🔴 WD19-009-BURST: 対象は「そのシグニゾーン」に限る');
-  eq(pt.owner, 'opponent', 'WD19-009-BURST: 対戦相手側のゾーン');
-  eq(pt.count, 'ALL', 'WD19-009-BURST: そのゾーンにあるシグニ（count は ALL＋zoneSource で1体に絞られる）');
+  // 🆕2026-12-05（レガシー Lv4/5 確認）＝旧の `SEQUENCE[PLACE_VIRUS, POWER_MODIFY{zoneSource:'designated'}]` は**－8000 が一度も起きなかった**。
+  //   いまは `PLACE_VIRUS.powerDeltaOnZone`＝置いたゾーンのシグニだけを下げる（挙動は「レガシーの Lv4/5 シグニ確認」の⑥）。
+  const w09a = w09.action as unknown as Record<string, unknown>;
+  eq(w09a.type, 'PLACE_VIRUS', 'WD19-009-BURST: ウィルスを置く');
+  eq(w09a.powerDeltaOnZone, -8000, '🔴 WD19-009-BURST: そのシグニゾーンにあるシグニを－8000');
+  eq(w09a.targetOwner, 'opponent', 'WD19-009-BURST: 対戦相手側のゾーン');
 });
 
 // 🆕**第145バッチ＝held の残りから「live のほうが誤り」の3枚を採用**（2026-09-05）。
@@ -89848,7 +89850,7 @@ test('§5.3 O-529: 任意のライフクラッシュを断ったら「そうし�
     '受けたのに自分のライフクロスがクラッシュされていない');
 }));
 
-test('§5.3 O-530: 「それぞれレベルの異なるN枚」がそろわなければ「そうした場合」は起きない（部分実行はする）', () => withSavedCursor(() => {
+test('§5.3 O-530: 「それぞれレベルの異なるN枚」がそろわなければ1枚も戻さず「そうした場合」も起きない（公式FAQ WX17-028）', () => withSavedCursor(() => {
   // 🔴`canAddToSelection` は制約に反する札を**黙って間引く**ので、4枚選んでも3枚しか動かないのに
   //   `TRANSFER_TO_DECK` が did-it ゲートを通って「そうした場合」が走っていた（`census:traceinv` I3）。
   const SRC = 'WX15-Re15';
@@ -89877,21 +89879,15 @@ test('§5.3 O-530: 「それぞれレベルの異なるN枚」がそろわなけ
     ok(r.ownerState.field.signi.some(st => st?.at(-1) === SRC),
       '🔴4枚そろったのに「そうした場合」の自己蘇生が起きていない');
   }
-  // ② 同じレベルを2枚選んだ（＝4種類そろわない）→ 間引かれた3枚は動くが「そうした場合」は起きない
+  // ② トラッシュにレベルが3種しかない（効果元自身 Lv3＋Lv2×2＋Lv3＋Lv4）→ **1枚も戻せず「そうした場合」も起きない**。
+  //   🆕2026-12-05＝公式FAQ（`WX17-028`／`WX14-030`＝同じ母集団）「条件に合うカードが4枚に満たない場合、1枚もデッキに戻すことはできず」。
+  //   旧（2026-09-16）は「可能な限り＝そろうだけ動かす」としていた（ユーザー裁定ではなく当時の読み）。
   {
     const ctx = mkCtx({ signi: [null, null, null] }, {}, SRC);
     ctx.ownerState = { ...ctx.ownerState, trash: [SRC, l2, l2b, l3, l4] };
-    const p0 = executeEffect(live, ctx);
-    ok(!p0.done && p0.pending.type === 'SELECT_TARGET', 'トラッシュから選ばせていない');
-    if (p0.done || p0.pending.type !== 'SELECT_TARGET') return;
-    const r = finish(resumeSelectTarget([l2, l2b, l3, l4], p0.pending, execCtxFrom(p0, ctx)), ctx);
-    ok(!r.ownerState.field.signi.some(st => st?.at(-1) === SRC),
-      '🔴4枚そろっていないのに「そうした場合」の自己蘇生が起きている');
-    // ⚠**部分実行までは殺さない**（原文の「可能な限り実行する」）＝落とすのは「そうした場合」だけ。
-    //   「そうした場合」が走らない＝`SHUFFLE_DECK` も走らないので、並び（一番下の3枚）まで見てよい。
-    eq(r.ownerState.deck.slice(-3).filter(n => [l2, l3, l4].includes(n)).length, 3,
-      '部分実行（可能な限りデッキの一番下へ置く）まで殺している');
-    ok(r.ownerState.trash.includes(l2b), '間引かれた同レベルの2枚目はトラッシュに残る');
+    const r = finish(executeEffect(live, ctx), ctx);
+    eq([SRC, l2, l2b, l3, l4].filter(n => r.ownerState.trash.includes(n)).length, 5, '🔴4種そろわないのにデッキへ戻した');
+    ok(!r.ownerState.field.signi.some(st => st?.at(-1) === SRC), '🔴4枚そろっていないのに「そうした場合」の自己蘇生が起きている');
   }
   // ③ 実機の詰み防止＝制約のもとで選べる最大枚数まで確定できる（旧＝`count` 枚ちょうど要求で決定が押せない）
   eq(maxConstrainedSelectionSize([l1, l2, l3, l4], 4, constraint, cm), 4, '4種類そろう盤面の上限が4でない');
@@ -101202,6 +101198,134 @@ test('§5.3 O-576（ユーザー判断）: 基本パワーを N にしても、�
   eq(printed + sum2, 8000, '基本パワー5000＋3000');
   ok(JSON.stringify(findEffectDeep(effectsMap.get('WX22-013') ?? [], 'WX22-013-E4') ?? {}).includes('"type":"POWER_SET"'), 'WX22-013-E4 は POWER_SET');
 });
+test('2026-12-05 レガシーの Lv4/5 シグニ確認＝11系統', () => withSavedCursor(() => {
+  // 原文どおりに動くかを、条件の両側（成立／不成立・受ける／断る）で見る。
+  const effOf = (num: string, id: string) => {
+    const e = (effectsMap.get(num) ?? []).find(x => x.effectId === id);
+    if (!e) throw new Error(`${id} が live に無い`);
+    return e;
+  };
+  type Ans = (p: Record<string, unknown>) => unknown;
+  const drive = (num: string, id: string, ctx: ExecCtx, ans: Ans = () => undefined): ExecResult => {
+    let r = executeEffect(effOf(num, id), ctx);
+    for (let n = 0; !r.done; n++) {
+      if (n > 40) throw new Error(`${id}: hang`);
+      const p = r.pending as unknown as Record<string, unknown>;
+      const c: ExecCtx = { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, lastProcessedCards: r.lastProcessedCards, storedTargetCards: r.storedTargetCards ?? ctx.storedTargetCards };
+      const a = ans(p);
+      const cands = (p.candidates as string[]) ?? [];
+      switch (p.type) {
+        case 'SELECT_TARGET': r = resumeSelectTarget((a as string[]) ?? cands.slice(0, Math.min((p.count as number) ?? 1, cands.length)), r.pending as never, c); break;
+        case 'SEARCH': { const vis = (p.visibleCards as string[]) ?? []; r = resumeSearch(vis.slice(0, Math.min((p.maxPick as number) ?? 0, vis.length)), r.pending as never, c); break; }
+        case 'CHOOSE': { const opts = (p.options as { id: string; available?: boolean; costColors?: string[] }[]) ?? [];
+          const pick = (a as string) ?? (opts.find(o => o.available !== false) ?? opts[0]).id;
+          const k = opts.find(o => o.id === pick)?.costColors?.length ?? 0;
+          r = k > 0 ? resumeOptionalCost(pick, c.ownerState.energy.slice(0, k), r.pending as never, c) : resumeChoose(pick, r.pending as never, c); break; }
+        case 'SELECT_VIRUS_ZONE': r = resumeSelectVirusZone((a as number) ?? 0, r.pending as never, c); break;
+        case 'SELECT_SIGNI_ZONE': r = resumeSelectSigniZone((a as number) ?? 0, r.pending as never, c); break;
+        case 'LOOK_AND_REORDER': r = resumeLookAndReorder((p.cards as string[]) ?? [], [], r.pending as never, c); break;
+        default: throw new Error(`${id}: pending ${String(p.type)}`);
+      }
+    }
+    return r;
+  };
+  const sig = (pred: (c: CardData) => boolean, n: number) => [...cardMap.values()].filter(c => c.Type === 'シグニ' && pred(c)).slice(0, n).map(c => c.CardNum);
+  const ctxOf = (own: PlayerState, opp: PlayerState, src: string): ExecCtx => ({ ownerState: own, otherState: opp, cardMap: cardMap as Map<string, CardData>, effectsMap, logs: [], sourceCardNum: src, triggeringCardNum: src, currentPhase: 'MAIN' } as unknown as ExecCtx);
+  const plain = (lv: string, n: number) => sig(c => c.Level === lv && (!c.EffectText || c.EffectText === '-'), n);
+
+  // ① WD14-012-E2「手札を１枚捨てる。この方法で手札を１枚捨てなかった場合、このシグニを場からトラッシュに置く」
+  //   🔴旧＝手札0枚だと TRASH の空振りで残りが打ち切られ、このシグニが場に残った。
+  {
+    const own = { ...mkState({ signi: ['WD14-012', null, null] }), hand: [] } as PlayerState;
+    const r = drive('WD14-012', 'WD14-012-E2', ctxOf(own, mkState({}), 'WD14-012'));
+    ok(!r.ownerState.field.signi.some(z => z?.includes('WD14-012')) && r.ownerState.trash.includes('WD14-012'), `🔴手札0でもこのシグニがトラッシュへ行かない: ${r.logs.join(' / ')}`);
+    const own2 = { ...mkState({ signi: ['WD14-012', null, null] }), hand: [plain('1', 1)[0]] } as PlayerState;
+    const r2 = drive('WD14-012', 'WD14-012-E2', ctxOf(own2, mkState({}), 'WD14-012'));
+    ok(r2.ownerState.field.signi.some(z => z?.includes('WD14-012')), '手札を捨てたのにこのシグニがトラッシュへ行った');
+  }
+  // ② WX09-019-E2「このシグニが対戦相手のライフクロスをクラッシュしたとき」＝自分のライフではない。
+  {
+    const e = effOf('WX09-019', 'WX09-019-E2');
+    ok((e.timing ?? []).includes('ON_OPP_LIFE_CRASHED') && !(e.timing ?? []).includes('ON_LIFE_CRASHED'), `🔴タイミング: ${JSON.stringify(e.timing)}`);
+    ok(!!(e.triggerFilter as { thisCardOnly?: boolean } | undefined)?.thisCardOnly, '🔴このシグニのクラッシュに限っていない');
+  }
+  // ③ WX11-034-BURST「…【チャーム】にしてもよい。その後、【チャーム】が付いている相手のシグニすべてを－8000」
+  //   🔴旧＝チャームを断ると－8000 まで飛んだ（既にチャームが付いているシグニにも効かなかった）。
+  {
+    const [a, b] = plain('3', 2);
+    const opp = { ...mkState({ signi: [a, b, null] }), field: { ...mkState({ signi: [a, b, null] }).field, signi_charms: [null, 'WD01-009', null] } } as unknown as PlayerState;
+    const r = drive('WX11-034', 'WX11-034-BURST', ctxOf(mkState({}), opp, 'WX11-034'), p => p.type === 'CHOOSE' ? ((p.options as { id: string }[]).find(o => /skip|decline|しない|no/i.test(o.id))?.id) : undefined);
+    ok((r.otherState.temp_power_mods ?? []).some(m => m.cardNum === b && m.delta === -8000), `🔴チャームを断ると既存のチャーム付きにも－8000 されない: ${r.logs.join(' / ')}`);
+    ok(!(r.otherState.temp_power_mods ?? []).some(m => m.cardNum === a), 'チャームの無いシグニまで－8000');
+  }
+  // ④ WX05-025-BURST「次にアタックしてきたシグニかルリグ１体のアタックを無効にする」＝対象を取らず、次のアタックに効く。
+  {
+    const r = drive('WX05-025', 'WX05-025-BURST', ctxOf(mkState({}), mkState({ signi: plain('3', 1).concat([null, null]) as string[] }), 'WX05-025'));
+    const n = r.ownerState.negate_opp_attacks;
+    ok(!!n && n.remaining === 1 && n.signi && n.lrig, `🔴次のアタックの無効化が立たない: ${JSON.stringify(n)}`);
+  }
+  // ⑤ WX19-077「対戦相手の感染状態のシグニはアップフェイズにアップしない」＝凍結ではない（凍結はアップしたら外れる別物）。
+  {
+    const [v] = plain('3', 1);
+    const base5 = mkState({ signi: [v, null, null], down: [true, false, false] });
+    const recip = { ...base5, field: { ...base5.field, signi_virus: [1, 0, 0] } } as unknown as PlayerState;
+    const holder = mkState({ signi: ['WX19-077', null, null] });
+    const zones = collectInfectedNoUpZones(recip, holder, effectsMap, cardMap as Map<string, CardData>);
+    eq(JSON.stringify(zones.slice(0, 3)), JSON.stringify([true, false, false]), '🔴感染状態のゾーンが拾えない');
+    eq(applyUpPhaseToField(recip.field, false, zones).signi_down[0], true, '🔴感染状態のシグニがアップした');
+    eq(applyUpPhaseToField(recip.field).signi_down[0], false, '対照＝WX19-077 が無ければアップする');
+    eq(collectInfectedNoUpZones(recip, mkState({}), effectsMap, cardMap as Map<string, CardData>).some(Boolean), false, '対照＝WX19-077 が場に居ない');
+    ok(!JSON.stringify(effOf('WX19-077', 'WX19-077-E1')).includes('"FREEZE"'), '🔴まだ凍結で表している');
+    // 配線＝人間・CPU・強制終了の3経路が渡している。
+    for (const f of ['controller/endDiscard.ts', 'controller/phaseAdvance.ts', 'controller/cpuTurn.ts', 'turnScopedState.ts'])
+      ok(fs.readFileSync(join(root, 'src/screens/battle', f), 'utf8').includes('collectInfectedNoUpZones('), `🔴${f} が感染のアップ止めを渡していない`);
+  }
+  // ⑥ WD19-009-BURST「対戦相手のシグニゾーン１つに【ウィルス】１つを置く。そのシグニゾーンにあるシグニのパワーを－8000」
+  //   🔴旧＝－8000 が一度も起きなかった。
+  {
+    const [a] = plain('3', 1);
+    const r = drive('WD19-009', 'WD19-009-BURST', ctxOf(mkState({}), mkState({ signi: [a, null, null] }), 'WD19-009'), p => p.type === 'SELECT_VIRUS_ZONE' ? 0 : undefined);
+    ok((r.otherState.temp_power_mods ?? []).some(m => m.cardNum === a && m.delta === -8000 && m.srcCardNum === 'WD19-009'), `🔴－8000 されない: ${r.logs.join(' / ')}`);
+  }
+  // ⑦ 《トラップアイコン》の判定＝CSV は【トラップアイコン】：の表記も使う（21枚）。
+  {
+    const trap = [...cardMap.values()].find(c => (c.EffectText ?? '').includes('【トラップアイコン】：'));
+    ok(!!trap && matchesFilter(trap, { hasIcon: 'トラップ' } as never), `🔴【トラップアイコン】：の表記を《トラップ》と判定しない: ${trap?.CardNum}`);
+  }
+  // ⑧ WXEX1-46-E3「対戦相手の**ルリグトラッシュ**から**アーツ**１枚を対象とし、コストを支払わずに使用する」
+  //   🔴旧＝相手のトラッシュの**スペル**を探していた。
+  {
+    const arts = [...cardMap.values()].find(c => c.Type === 'アーツ' && /カードを２枚引く/.test(c.EffectText ?? ''))!.CardNum;
+    const opp = { ...mkState({}), lrig_trash: [arts], trash: ['WD01-015'] } as PlayerState;
+    const own = mkState({ signi: ['WXEX1-46', null, null] });
+    const r = drive('WXEX1-46', 'WXEX1-46-E3', ctxOf(own, opp, 'WXEX1-46'));
+    ok((r.otherState.excluded ?? []).includes(arts) && !r.otherState.lrig_trash.includes(arts), `🔴相手のアーツを使って除外していない: ${r.logs.join(' / ')}`);
+    eq(r.ownerState.hand.length, own.hand.length + 2, '🔴アーツの効果（2枚引く）が起きない');
+  }
+  // ⑨ 「この方法で場に出たシグニ以下のレベル」＝場に出せなかったら比べられない（WXEX2-50-E3）。
+  {
+    const [bug] = sig(c => /凶蟲/.test(c.CardClass ?? '') && c.Level === '1', 1);
+    const three = plain('3', 4);
+    const r = drive('WXEX2-50', 'WXEX2-50-E3', ctxOf(mkState({ signi: [null, null, 'WXEX2-50'] }), { ...mkState({ signi: three.slice(0, 3) }), trash: [three[3]] } as PlayerState, 'WXEX2-50'));
+    ok(!r.ownerState.field.signi.some(z => z?.includes(bug)), `🔴相手の場に出せなかったのに＜凶蟲＞を出した: ${r.logs.join(' / ')}`);
+  }
+  // ⑩ 「それぞれレベルの異なる＜宇宙＞のシグニ４枚をデッキに戻して…そうした場合」（公式FAQ WX17-028）＝4枚そろわなければ1枚も戻せない。
+  {
+    const uni = (lv: string, n: number) => sig(c => /宇宙/.test(c.CardClass ?? '') && c.Level === lv, n);
+    const two = [...uni('1', 2), ...uni('2', 2)];
+    const r = drive('WX17-028', 'WX17-028-E1', ctxOf({ ...mkState({ signi: ['WX17-028', null, null] }), trash: [...two] } as PlayerState, mkState({}), 'WX17-028'));
+    eq(r.ownerState.trash.length, 4, `🔴レベル2種なのに戻した: ${r.logs.join(' / ')}`);
+    ok(!JSON.stringify(r.ownerState.keyword_grants ?? {}).includes('ダブルクラッシュ'), '🔴4枚戻していないのに【ダブルクラッシュ】');
+    const four = [uni('1', 1)[0], uni('2', 1)[0], uni('3', 1)[0], uni('4', 1)[0]];
+    const r2 = drive('WX17-028', 'WX17-028-E1', ctxOf({ ...mkState({ signi: ['WX17-028', null, null] }), trash: [...four] } as PlayerState, mkState({}), 'WX17-028'));
+    ok(r2.ownerState.trash.length === 0 && JSON.stringify(r2.ownerState.keyword_grants ?? {}).includes('ダブルクラッシュ'), `対照＝レベル4種なら戻して得る: ${r2.logs.join(' / ')}`);
+  }
+  // ⑪ WX14-025-E1「そのシグニのパワーが8000以下の場合、それをバニッシュする」＝解決時に判定する。
+  {
+    const e = effOf('WX14-025', 'WX14-025-E1');
+    ok(!e.triggerFilter?.powerRange && JSON.stringify(e.action).includes('"powerRange":{"max":8000}'), `🔴解決時にパワーを見ていない: ${JSON.stringify(e).slice(0, 300)}`);
+  }
+}));
 test('カード一覧の並び順（listOrder.txt）: 全カードが1回ずつ載り、存在しない番号が無い／読み方と並べ替え', () => {
   const order = parseListOrder(fs.readFileSync(join(CARD_DATA_DIR, 'listOrder.txt'), 'utf-8'));
   const base = new Set<string>();

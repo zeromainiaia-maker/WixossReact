@@ -5209,7 +5209,11 @@ function actionJa(a?: Action, effectType?: string): string {
       // フォールスルーして従来表示のまま（誤文を入れない）。
       // 🆕`O-356`＝**payload から描く**（旧実装は `currentCardText` を切り出していた）。
       if (a.id === 'CAST_FROM_OPP_TRASH') {
-        return '対戦相手のルリグトラッシュからアーツ1枚を対象とし、それをコストを支払わずに使用する'
+        // 🆕2026-12-05＝**`value2` で描き分ける**（engine の候補と同じ軸）。旧は固定文で「ルリグトラッシュのアーツ」と描きながら、
+        //   engine は相手の**トラッシュのスペル**を使っていた（`WXEX1-46-E3`）＝逆翻訳が engine の欠落を隠していた。
+        return (a.value2 === 'opp_lrig_trash'
+          ? '対戦相手のルリグトラッシュからアーツ1枚を対象とし、それをコストを支払わずに使用する'
+          : '対戦相手のトラッシュからスペル1枚を対象とし、それをコストを支払わずに使用する')
           + (a.exileAfterUse ? '。それがチェックゾーンから別の領域に移動される場合、代わりにゲームから除外される' : '');
       }
       // アクセにする（ACCE_FROM_HAND・engine実装済み）＝原文の表現は多様（エナ/手札/トラッシュ由来・
@@ -5870,6 +5874,8 @@ function actionJa(a?: Action, effectType?: string): string {
       // その他の単発 STUB（engine実装/認識済み・action STUB は各1枚）の原文意味文。
       // activeCondition(TURN_OWNER/英知 等)を持つものは条件が別途前置描画されるため本体のみ。
       const miscStubMap: Record<string, string> = {
+        // 🆕2026-12-05（`WX19-077`）＝アップフェイズの「アップしない」（凍結ではない・読み手＝`collectInfectedNoUpZones` → `applyUpPhaseToField`）。
+        INFECTED_NO_UP: '対戦相手の感染状態のシグニはアップフェイズにアップしない',
         // 🆕§5.3 `O-546`（2026-10-24・`WXK06-029-E1`）＝デッキにあるときだけ働く【常】（消費＝`effectExecutor.ts` の `execSearch`）。
         DECK_SEARCH_REVEAL_TO_HAND: 'あなたがデッキからカードを探している間、このカードをデッキから公開し支払ってもよい。そうした場合、これを手札に加える',
         // 🆕2026-11-27（WX26-P2）＝受け皿待ちの明示 defer（ハンドラ無し＝engine は何もしない・§5.3 `O-548`）。

@@ -4082,6 +4082,18 @@ export function execStubPart2(
   // CAST_FROM_OPP_TRASH AUTO: lastProcessedCards未設定時は相手トラッシュからスペル選択
   // ⚠**`carriedCardNum` があるときは選び直させない**（§5.3 `O-259` 第5）＝支払い CHOOSE を跨ぐと
   //   `lastProcessedCards` は消えるので、この条件だけだと**確定済みのカードを捨てて選択をやり直す**。
+  // 🆕2026-12-05（レガシー Lv4/5 確認・`WXEX1-46-E3`）＝`value2:'opp_lrig_trash'`＝「対戦相手の**ルリグトラッシュ**から**アーツ**１枚を対象とし、
+  //   それをコストを支払わずに使用する」。旧は候補が**相手のトラッシュのスペル**に決め打ち＝原文と別の効果になっていた
+  //   （アーツはまず見つからず空振り）。本体（下の `PLAY_FREE` 系）はアーツの置き場（ルリグトラッシュ）まで既に扱える。
+  if (stub.id === 'CAST_FROM_OPP_TRASH' && stub.value2 === 'opp_lrig_trash' && !stub.carriedCardNum && !(ctx.lastProcessedCards?.length)) {
+    const artsInOppLrigTrash = ctx.otherState.lrig_trash.filter(cn => ctx.cardMap.get(getCardNum(cn))?.Type === 'アーツ');
+    if (artsInOppLrigTrash.length === 0) return done(addLog(ctx, '対戦相手のルリグトラッシュにアーツがない'));
+    const contCFOL: StubAction = { type: 'STUB', id: 'CAST_FROM_OPP_TRASH', value2: 'opp_lrig_trash', ...(stub.exileAfterUse ? { exileAfterUse: true } : {}) };
+    return needsInteraction(addLog(ctx, '対戦相手のルリグトラッシュからアーツを選択して使用'), {
+      type: 'SELECT_TARGET', candidates: artsInOppLrigTrash, count: 1, optional: false,
+      targetScope: 'opp_lrig_trash', thenAction: contCFOL as EffectAction,
+    });
+  }
   if (stub.id === 'CAST_FROM_OPP_TRASH' && !stub.carriedCardNum && !(ctx.lastProcessedCards?.length)) {
     const spellsInOppTrash = ctx.otherState.trash.filter(cn => ctx.cardMap.get(cn)?.Type === 'スペル');
     if (spellsInOppTrash.length === 0) return done(addLog(ctx, '[CAST_FROM_OPP_TRASH: 相手トラッシュにスペルなし]'));
