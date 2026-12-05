@@ -27,7 +27,7 @@ import { mulberry32, random, setRng } from '../src/engine/rng';
 import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
 import { createHeadlessMatch } from '../src/screens/battle/controller/headlessMatch';
 import { buildHeadlessRow } from '../src/screens/battle/controller/headlessSetup';
-import { spectateLogLabel } from '../src/screens/battle/spectateLog';
+import { createSpectateLogStream, spectateLogLabel } from '../src/screens/battle/spectateLog';
 import { resolveSelfPlayDeck } from './selfPlayDecks';
 import { cardCsvRelPaths } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 
@@ -79,9 +79,10 @@ const m = createHeadlessMatch(setup.row, { cards, initialLogs: setup.logs, cpuPl
 interface Frame { newLogs: string[]; row: BattleStateRow }
 const logs = [...setup.seatLogs.host.map(l => spectateLogLabel(l, 'host')), ...setup.seatLogs.guest.map(l => spectateLogLabel(l, 'guest'))];
 const frames: Frame[] = [{ newLogs: [...logs], row: m.row() }];
+const stream = createSpectateLogStream(m);   // 観戦画面と同じ区切り（フェイズ・増減の行を含む）
 for (let i = 0; i < 4000; i++) {
   const kind = await m.step();
-  const added = m.logs.slice(logs.length).map(l => spectateLogLabel(l, m.lastActor()));
+  const added = stream.next();
   logs.push(...added);
   if (added.length > 0 || kind === 'finished') frames.push({ newLogs: added, row: m.row() });
   else frames[frames.length - 1] = { ...frames[frames.length - 1], row: m.row() };

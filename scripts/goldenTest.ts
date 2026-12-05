@@ -305,7 +305,8 @@ import { signiClauseColorFilter, hasAllSubject, stripRuleParens } from '../src/d
 import { checkKeyPieceUse, keyPieceCostOf, lrigsOnFieldOf, pieceIgnoresLrigCountRule } from '../src/screens/battle/keyPieceUseGate';
 import { cpuCanHandleKeyPiece, pickCpuKeyPiece } from '../src/screens/battle/cpuKeyPiece';
 import { CPU_ARTS_DECLINABLE_COST_KEYS, CPU_ARTS_PAYABLE_COST_KEYS, CPU_UNSUPPORTED_ACTION_TYPES, cpuCanPayArtsWithEnergyOnly, defensiveKindOf, listCpuArts, hasBlockedAttacker, hasCpuUnsupportedAction, hasIncomingThreat, pickCpuOffensiveArts, pickCpuResponseArts, removalTargetExists, responseArtsAllowedKinds } from '../src/screens/battle/cpuArts';
-import { spectateLogLabel } from '../src/screens/battle/spectateLog';
+import { spectateLogLabel, spectateDerivedLogs, phaseChangeLogLine } from '../src/screens/battle/spectateLog';
+import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { BOARD_WEIGHTS, evaluateBoard, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
@@ -92366,7 +92367,8 @@ test('2026-12-01 選択画面を閉じて盤面を見る（ChoicePeek）：Battl
   ok(peek.includes('選択の途中です') && peek.includes('選択に戻る'), '🔴閉じていることを示す帯が無い');
   // 2026-12-01 第2版（ユーザー指摘）＝閉じている間も ↺・終了とバトルログは押せる。
   ok(fs.readFileSync(join(root, 'src/screens/battle/modals/SystemOverlays.tsx'), 'utf-8').includes('data-choice-peek-allow'), '🔴盤面を見ている間に ↺・終了が押せない');
-  ok(battle.includes('data-choice-peek-allow'), '🔴盤面を見ている間にバトルログが押せない');
+  // 2026-12-06＝ログ枠は `BattleLogPanel`（観戦と共有）へ移した。
+  ok(battle.includes('<BattleLogPanel') && fs.readFileSync(join(root, 'src/screens/battle/BattleLogPanel.tsx'), 'utf-8').includes('data-choice-peek-allow'), '🔴盤面を見ている間にバトルログが押せない');
   // 2026-12-02 第3版（ユーザー要望）＝閉じている間も盤面のカードの拡大・ゾーンの一覧（ルリグデッキ・トラッシュ・エナ）は開ける。
   //   ただし拡大表示の操作ボタン（召喚など）は出さない＝選択の途中に別の操作が始まらない。
   const board = fs.readFileSync(join(root, 'src/components/BoardComponents.tsx'), 'utf-8');
@@ -95142,6 +95144,24 @@ test('CPU観戦のバグ報告3件（2026-09-22）：アーツを使い切る値
   eq(spectateLogLabel('幻獣　ビグタットをバニッシュ', 'host'), '幻獣　ビグタットをバニッシュ', '行頭以外を書き換えた');
 }));
 
+// ── 2026-12-06＝CPU観戦にフェイズ移行・増減の行を出す（ユーザー要望＝オンライン戦と同じログ）────────
+test('観戦ログ：フェイズ移行と手札・ライフ・コインの増減を対戦画面と同じ文言で出す／ログ枠の行番号は増減を畳む', () => {
+  const st = (hand: number, life: number, coins = 0) => ({ hand: Array(hand).fill('x'), life_cloth: Array(life).fill('y'), coins }) as unknown as BattleStateRow['host_state'];
+  const row = (o: Partial<BattleStateRow>) => ({ host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', turn_count: 3, global_phase: 'PLAYING',
+    host_state: st(5, 7), guest_state: st(5, 7), ...o }) as unknown as BattleStateRow;
+  eq(phaseChangeLogLine('MAIN', 3, 'あなた'), '[あなた] メインフェイズ', '🔴対戦画面のフェイズの行の文言が変わった');
+  eq(phaseChangeLogLine('UP', 4, 'CPU'), '── T4 CPUのターン開始 ──', '🔴対戦画面のターン開始の行の文言が変わった');
+  eq(JSON.stringify(spectateDerivedLogs(row({ turn_phase: 'ENERGY' }), row({}))), JSON.stringify(['[A] メインフェイズ']), '手番 A のフェイズ移行が出ない');
+  eq(JSON.stringify(spectateDerivedLogs(row({}), row({ turn_phase: 'UP', turn_count: 4, active_user_id: 'g' }))), JSON.stringify(['── T4 Bのターン開始 ──']), '手番 B のターン開始が出ない');
+  const draw = spectateDerivedLogs(row({}), row({ guest_state: st(6, 6, 1) }));
+  eq(draw.length, 3, `相手の手札・ライフ・コインの増減が出ない：${JSON.stringify(draw)}`);
+  eq(spectateDerivedLogs(row({ global_phase: 'SETUP' as BattleStateRow['global_phase'] }), row({ global_phase: 'SETUP' as BattleStateRow['global_phase'], host_state: st(7, 7) })).length, 0, '🔴セットアップ中（マリガン）の増減を数えた＝対戦画面は数えない');
+  eq(JSON.stringify(spectateDerivedLogs(row({}), row({}))), JSON.stringify([]), '何も変わっていないのに行が出た');
+  const rows = numberedLogRows(['[A] メインフェイズ', draw[0], '[A] ドローフェイズ']);
+  eq(JSON.stringify(rows.map(r => r.no)), JSON.stringify([1, 2]), '🔴増減の行に番号を振った（対戦画面は直前の行へ畳む）');
+  eq(rows[0].notes.length, 1, '増減の行が直前の行の注記に畳まれない');
+});
+
 // ── 2026-09-22＝CPU が【ベット】を判断する（ユーザー要望・報告 8c59ee3c の続き）───────────
 // ── §5.7 `S-33`（2026-09-22）＝エナゾーンのアクセ【起】を CPU も使う（バグ報告 `a4d1cc1b`）──
 test('§5.7 S-33 エナゾーンのアクセ【起】：提示判定に出る／付け先が無ければ出ない／同名2枚目も使える／CPU は自分自身をエナとして払わない', () => withSavedCursor(() => {
@@ -97650,7 +97670,8 @@ test('2026-10-22 ログのカード名を区切る（色付き・タップで拡
   eq(seg('メインフェイズ'), 'メインフェイズ', 'カード名の無い行');
   eq(splitLogByCardNames('x', buildLogCardMatcher([])).length, 1, 'カードが無いとき');
   const battle = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
-  ok(battle.includes('splitLogByCardNames(text, logCardMatcher)') && battle.includes('data-testid="log-card-link"') && battle.includes('<CardModal card={logZoomCard}'), '🔴ログのカード名がリンクになっていない／拡大が配線されていない');
+  const logPanel = fs.readFileSync(join(root, 'src/screens/battle/BattleLogPanel.tsx'), 'utf8');   // 2026-12-06＝ログ枠は部品へ（観戦と共有）
+  ok(battle.includes('matcher={logCardMatcher} onZoom={setLogZoomCard}') && logPanel.includes('splitLogByCardNames(text, matcher)') && logPanel.includes('data-testid="log-card-link"') && battle.includes('<CardModal card={logZoomCard}'), '🔴ログのカード名がリンクになっていない／拡大が配線されていない');
   ok(!battle.includes('<EffectAnnounceToast'), '🔴撤去した上部の告知が戻っている（ユーザー要望＝邪魔なので出さない）');
 }));
 

@@ -16,8 +16,8 @@ const gitSha = (() => {
 export default defineConfig({
   plugins: [react()],
   define: {
-    // 表示は「v0.806」（package.json の末尾の .0 は出さない＝コミットの表記と揃える）
-    __APP_VERSION__: JSON.stringify(`v${pkg.version.replace(/\.0$/, '')}`),
+    // 表示は「v0.816」（2026-12-06＝package.json も末尾の .0 なしで持つ＝ユーザー指示）
+    __APP_VERSION__: JSON.stringify(`v${pkg.version}`),
     __GIT_SHA__: JSON.stringify(gitSha),
   },
 })

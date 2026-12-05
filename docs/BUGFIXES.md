@@ -1,5 +1,13 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-06 CPU観戦のログを対戦と同じにする（ユーザー要望）
+
+- **ログ枠**＝対戦画面の枠を部品 `src/screens/battle/BattleLogPanel.tsx` へ出し、対戦と観戦が同じ部品で描く（畳んだ2行／押すと広がる／行番号／手札・ライフ・コインの増減を直前の行へ薄く畳む／カード名で拡大）。旧＝観戦は高さ110の別の枠で、番号も畳みも無かった。
+- **フェイズ移行・増減の行**＝対戦では画面の `useEffect`（フェイズ監視・枚数監視）が書くので、画面の無いヘッドレスの対戦（観戦の計算）には1行も出ていなかった。`spectateLog.ts` の `spectateDerivedLogs`（前後の盤面の差分＝判定と文言は対戦と同じ・フェイズの文言は `phaseChangeLogLine` を対戦と共有）を `createSpectateLogStream` で1手ごとに足す。
+- ⚠**名乗りは `[A]`/`[B]` のまま**（2026-09-22 報告 `c8b44086`＝両席とも CPU なので「あなた/CPU」だと誰の行動か読めない）。ターン開始は `── T3 Aのターン開始 ──`。増減の本文は対戦の host（＝A）視点（`あなた`＝A／`相手`＝B）。
+- ⚠**手の区切りが変わった**＝フェイズ移行だけの段も1手になる（旧＝直前の手へ畳んでいた）。`scripts/replaySpectateReport.ts` も同じ `createSpectateLogStream` を使う＝**この版より前の観戦の報告は手数がずれる**（版の警告どおり worktree で回す）。
+- 検証＝golden「観戦ログ」新設＋ソース検査2本を部品へ追従・全件 4753 PASS／`npm run gates` の他は PASS／**実機（`src/screens/` を触った）**＝claude1 で観戦を計算して40手進め、枠が対戦と同じ（畳んで2行・背景・番号）・`[A] メインフェイズ`／`── T3 Bのターン開始 ──`／増減の注記が出ることを確認（pageerror 0）。
+
 ## 2026-12-05 レガシーのレベル1〜3のシグニ 1,020枚を確認（ユーザー指示）＝BUG 3枚・直した系統2つ
 
 実機の要否＝不要（触ったのは `src/engine/`・`src/types/`・`src/data/` だけ。`selfRefillInstead` は既存の置き換えカウンタ `self_crash_to_trash_and_refill` を**積む時点**を移しただけで、それを読む `performLifeBurstResponse` は変えていない）。

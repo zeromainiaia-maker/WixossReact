@@ -21,9 +21,11 @@ import {collectCutinCandidates} from './battle/cutinCandidates';
 import {performCutinUse} from './battle/controller/performCutinUse';
 import {buildEnergyPayPool, energyPoolCardNums, isEnergyPayBlocked, planEnergyPayment, type EnergyPayEntry} from './battle/energyPaySource';
 import {logTextFor} from './battle/logPerspective';
-import {buildLogCardMatcher, splitLogByCardNames} from './battle/logCardLinks';
+import {buildLogCardMatcher} from './battle/logCardLinks';
 import {handCountLogLines, lifeCountLogLines, coinCountLogLines} from './battle/handCountLog';
 import {foldCountLogs, logDisplayGroups} from './battle/logFold';
+import {phaseChangeLogLine} from './battle/spectateLog';
+import {BattleLogPanel} from './battle/BattleLogPanel';
 import {resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending} from './battle/rewind';
 import {RewindConsentDialog, RewindWaitDialog} from './battle/modals/RewindDialogs';
 
@@ -426,15 +428,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     if (prevPhaseRef.current === phase && prevTurnRef.current === turn) return;
     if (prevPhaseRef.current !== null) {
       if (bs.active_user_id === user.id) {
-        const msg = phase === 'UP'
-          ? `── T${turn} あなたのターン開始 ──`
-          : `[あなた] ${PHASE_LABEL[phase] ?? phase}フェイズ`;
-        appendBattleLogs([msg]);
+        // 🆕2026-12-06＝文言は観戦と共有（`spectateLog.ts`）。
+        appendBattleLogs([phaseChangeLogLine(phase, turn, 'あなた')]);
       } else if (bs.active_user_id === CPU_PLAYER_ID) {
-        const msg = phase === 'UP'
-          ? `── T${turn} CPUのターン開始 ──`
-          : `[CPU] ${PHASE_LABEL[phase] ?? phase}フェイズ`;
-        appendBattleLogs([msg]);
+        appendBattleLogs([phaseChangeLogLine(phase, turn, 'CPU')]);
       }
     }
     prevPhaseRef.current = phase;
@@ -4322,68 +4319,32 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
       <div style={{ flex: 1, overflow: 'hidden', padding: 4, display: 'flex', flexDirection: 'column', gap: 3, boxSizing: 'border-box' }}>
 
         {/* バトルログ */}
-        {battleLogs.length > 0 && (
-          <div
-            ref={logScrollRef}
-            data-testid="battle-log"
-            data-choice-peek-allow=""
-            onClick={() => setLogExpanded(v => !v)}
-            style={{
-              flexShrink: 0,
-              backgroundColor: 'rgba(0,0,0,0.6)',
-              borderRadius: 5,
-              padding: '3px 8px',
-              cursor: 'pointer',
-              overflow: 'hidden',
-              maxHeight: logExpanded ? 200 : 38,
-              overflowY: logExpanded ? 'auto' : 'hidden',
-              border: '1px solid rgba(255,255,255,0.09)',
-              transition: 'max-height 0.2s ease',
-              position: 'relative',
-            }}
-          >
-            {/* 🆕§5.1 `V-286`＝**自分だけに見える行（`privateLogs`）をここで合流**させる。
-                🔴DB 側（`battleLogs`）と混ぜて持たない＝Realtime 同期が配列ごと入れ替えるため。 */}
-            {/* 🆕**行頭の「何手目」**（2026-09-23）＝`battleLogs` は全件（旧＝末尾200件）だが、
-                DB 側の総数から**通し番号の起点**を出す（⚠自分の書き込みが先行して
-                ローカルのほうが長いことがあるので `max` を取る）。`privateLogs` は DB に無い＝番号を振らない。 */}
-            {(() => {
-              const logTotal = Math.max(bs?.game_logs?.length ?? 0, battleLogs.length);
-              const logBase = logTotal - battleLogs.length;
-              // 🆕2026-11-29＝**番号は表示の行番号**（畳んだ増減ログは番号を持たない＝飛ばない）。
-              //   「何手目に戻る」（`resolveRewindTarget`）も同じ `logDisplayGroups` で数える。
-              const noBase = logBase > 0 ? logDisplayGroups((bs?.game_logs ?? []).slice(0, logBase).map(l => l.action)).length : 0;
-              const rowNo: number[] = [];
-              logDisplayGroups(battleLogs.map(l => l.action)).forEach((g, gi) => { for (let k = g.start; k <= g.end; k++) rowNo[k] = noBase + gi + 1; });
-              const ordered = [...battleLogs.map((l, i) => ({ l, own: false, no: rowNo[i] as number | null })),
-                      ...privateLogs.map(l => ({ l, own: true, no: null as number | null }))]
-              .sort((a, b) => (a.l.timestamp < b.l.timestamp ? -1 : a.l.timestamp > b.l.timestamp ? 1 : 0))
-              // 🔴**視点の入れ替えは `logPerspective.ts` に1本化**（旧インラインは「自分」を入れ替え損ねていた）。
-              .map(e => ({ item: e, text: logTextFor(e.l, user.id) }));
-              // 🆕2026-11-29＝手札・ライフの増減ログは直前の行の末尾へ薄く畳む（表示だけ＝DB の行は不変・`logFold.ts`）。
-              return foldCountLogs(ordered, it => !it.own)
-              .reverse().slice(0, logExpanded ? undefined : 2).map(({ item: { own, no }, text, notes }, i) => {
-              return (
-                <div key={i} data-testid={own ? 'private-log-line' : undefined}
-                  style={{ fontSize: 10, color: own ? '#d0bd6a' : i === 0 ? '#b8d4d4' : '#7a9a9a', lineHeight: '1.6', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {no !== null && <span style={{ color: '#5a6f6f', marginRight: 4 }}>{no}.</span>}
-                  {own && '🔒 '}
-                  {splitLogByCardNames(text, logCardMatcher).map((seg, j) => seg.card
-                    ? <span key={j} data-testid="log-card-link"
-                        onClick={e => { e.stopPropagation(); setLogZoomCard(seg.card!); }}
-                        style={{ color: '#ffd27a', textDecoration: 'underline dotted', cursor: 'zoom-in' }}>{seg.text}</span>
-                    : seg.text)}
-                  {notes.length > 0 && <span data-testid="log-count-note" style={{ color: '#56706f', marginLeft: 6, fontSize: 9 }}>{notes.join('　')}</span>}
-                </div>
-              );
-            });
-            })()}
-            <div style={{
-              position: 'absolute', right: 6, top: '50%', transform: logExpanded ? 'translateY(-50%) rotate(180deg)' : 'translateY(-50%)',
-              fontSize: 8, color: 'rgba(255,255,255,0.3)', pointerEvents: 'none', transition: 'transform 0.2s',
-            }}>▼</div>
-          </div>
-        )}
+        {battleLogs.length > 0 && (() => {
+          // 🆕§5.1 `V-286`＝**自分だけに見える行（`privateLogs`）をここで合流**させる。
+          //   🔴DB 側（`battleLogs`）と混ぜて持たない＝Realtime 同期が配列ごと入れ替えるため。
+          // 🆕**行頭の「何手目」**（2026-09-23）＝`battleLogs` は全件（旧＝末尾200件）だが、
+          //   DB 側の総数から**通し番号の起点**を出す（⚠自分の書き込みが先行して
+          //   ローカルのほうが長いことがあるので `max` を取る）。`privateLogs` は DB に無い＝番号を振らない。
+          const logTotal = Math.max(bs?.game_logs?.length ?? 0, battleLogs.length);
+          const logBase = logTotal - battleLogs.length;
+          // 🆕2026-11-29＝**番号は表示の行番号**（畳んだ増減ログは番号を持たない＝飛ばない）。
+          //   「何手目に戻る」（`resolveRewindTarget`）も同じ `logDisplayGroups` で数える。
+          const noBase = logBase > 0 ? logDisplayGroups((bs?.game_logs ?? []).slice(0, logBase).map(l => l.action)).length : 0;
+          const rowNo: number[] = [];
+          logDisplayGroups(battleLogs.map(l => l.action)).forEach((g, gi) => { for (let k = g.start; k <= g.end; k++) rowNo[k] = noBase + gi + 1; });
+          const ordered = [...battleLogs.map((l, i) => ({ l, own: false, no: rowNo[i] as number | null })),
+                  ...privateLogs.map(l => ({ l, own: true, no: null as number | null }))]
+          .sort((a, b) => (a.l.timestamp < b.l.timestamp ? -1 : a.l.timestamp > b.l.timestamp ? 1 : 0))
+          // 🔴**視点の入れ替えは `logPerspective.ts` に1本化**（旧インラインは「自分」を入れ替え損ねていた）。
+          .map(e => ({ item: e, text: logTextFor(e.l, user.id) }));
+          // 🆕2026-11-29＝手札・ライフの増減ログは直前の行の末尾へ薄く畳む（表示だけ＝DB の行は不変・`logFold.ts`）。
+          // 🆕2026-12-06＝枠は観戦と共有（`BattleLogPanel`）。
+          const rows = foldCountLogs(ordered, it => !it.own).map(({ item: { own, no }, text, notes }) => ({ text, no, own, notes }));
+          return (
+            <BattleLogPanel rows={rows} expanded={logExpanded} onToggle={() => setLogExpanded(v => !v)}
+              matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logScrollRef} />
+          );
+        })()}
 
         {/* 🆕2026-10-23＝発動中の効果（盤面に出ない付与・禁止など）。記録は reduceBattle が書く（lingeringEffects.ts）。 */}
         <LingeringEffectsPanel my={my} op={op} cardMap={battleCardMap} effectsMap={effectsMap} onZoom={setLogZoomCard} />

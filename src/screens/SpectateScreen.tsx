@@ -14,6 +14,7 @@ import { buildHeadlessRow, type HeadlessDeck } from './battle/controller/headles
 import { buildBaseEffectsMap, buildBattleMaterials } from './battle/controller/battleMaterials';
 import { buildBugReport } from './battle/bugReport';
 import { EndReportDialog } from './battle/modals/EndConfirmModal';
+import { BattleLogPanel, numberedLogRows } from './battle/BattleLogPanel';
 import { CpuDeckPickerBody, CpuDeckPickerTabs, useCpuDeckPicker } from './deck/CpuDeckPicker';
 import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
@@ -22,7 +23,7 @@ import {
   SPECTATE_ACTIVE_KEY, SPECTATE_FRAME_KEY, clearSpectateRecording, loadSpectateRecording, saveSpectateRecording,
 } from '../utils/spectateStore';
 import { BUILD_ID } from '../version';
-import { spectateLogLabel } from './battle/spectateLog';
+import { createSpectateLogStream, spectateLogLabel } from './battle/spectateLog';
 import { cardsForMatch } from './battle/matchCards';
 
 /**
@@ -191,12 +192,14 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
         ...setup.seatLogs.guest.map(l => spectateLogLabel(l, 'guest')),
       ];
       frames = [{ row: m.row(), logCount: logs.length, newLogs: [...logs] }];
+      // 🆕2026-12-06＝フェイズ移行・手札/ライフ/コインの増減の行も出す（対戦画面と同じ＝`createSpectateLogStream`）。
+      const stream = createSpectateLogStream(m);
       for (let i = 0; i < MAX_STEPS; i++) {
         if (cancelRef.current) return;
         const kind = await m.step();
         const last = frames[frames.length - 1];
         const r = m.row();
-        const added = m.logs.slice(logs.length).map(l => spectateLogLabel(l, m.lastActor()));
+        const added = stream.next();
         logs.push(...added);
         if (added.length > 0 || kind === 'finished') {
           frames.push({ row: r, logCount: logs.length, newLogs: added });
@@ -402,6 +405,7 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
   // 🆕2026-12-02＝ログのカード名を押すと拡大（対戦画面と同じ `logCardLinks`）。
   const logCardMatcher = useMemo(() => buildLogCardMatcher(usedCards), [usedCards]);
   const [logZoomCard, setLogZoomCard] = useState<CardData | null>(null);
+  const [logExpanded, setLogExpanded] = useState(false);
   const linkedLog = (text: string) => splitLogByCardNames(text, logCardMatcher).map((seg, j) => seg.card
     ? <span key={j} data-testid="log-card-link" onClick={() => setLogZoomCard(seg.card!)}
         style={{ color: '#ffd27a', textDecoration: 'underline dotted', cursor: 'zoom-in' }}>{seg.text}</span>
@@ -456,14 +460,14 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
           </span>
         </div>
 
-        {/* ログ（この手まで・新しい行が上） */}
-        <div ref={logRef} data-testid="spectate-log" style={{ height: 110, overflowY: 'auto', backgroundColor: C.bgBar, border: C.borderPanel, borderRadius: 6, padding: '4px 8px', fontSize: 11, lineHeight: 1.5 }}>
-          {/* 計算中の例外は最後の手でだけ、ログ欄の先頭に出す（「この手」の欄の高さを変えない）。 */}
-          {endNote && rec.error && <pre style={{ color: C.danger, fontSize: 10, whiteSpace: 'pre-wrap', margin: '0 0 4px' }}>{rec.error.slice(0, 600)}</pre>}
-          {rec.logs.slice(0, frame.logCount).map((l, i) => ({ l, i })).reverse().map(({ l, i }) => (
-            <div key={i} style={{ color: i >= frame.logCount - frame.newLogs.length ? C.textSub : C.textDimmer }}>{linkedLog(l)}</div>
-          ))}
-        </div>
+        {/* ログ（この手まで・新しい行が上）＝🆕2026-12-06 枠は対戦画面と同じ部品（`BattleLogPanel`）。 */}
+        {/* 計算中の例外は最後の手でだけ、ログ枠の上に出す。 */}
+        {endNote && rec.error && <pre style={{ color: C.danger, fontSize: 10, whiteSpace: 'pre-wrap', margin: 0, maxHeight: 80, overflowY: 'auto' }}>{rec.error.slice(0, 600)}</pre>}
+        {frame.logCount > 0 && (
+          <BattleLogPanel testId="spectate-log" rows={numberedLogRows(rec.logs.slice(0, frame.logCount))}
+            expanded={logExpanded} onToggle={() => setLogExpanded(v => !v)}
+            matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logRef} />
+        )}
 
         {/* B（上） */}
         {/* ⚠ライフは盤面に出ている（ユーザー指摘）＝ここはどちらが B かだけ。1行固定（折り返すと盤面がガタつく）。 */}
