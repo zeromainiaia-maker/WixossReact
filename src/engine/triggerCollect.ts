@@ -6060,7 +6060,10 @@ export function collectSigniBanishOppByEffectTriggers(
           label: `${cardName} の【自】効果（効果でバニッシュしたとき）`, effect: eff,
           triggeringCardNum: banished,
           battleAttackerCardNum: banisherCardNum,
-          banishedSigniPower: parseInt(ctx.cardMap.get(getCardNum(banished))?.Power ?? '0') || 0,
+          // 🆕2026-12-05（レガシー Lv1〜3 確認・`WX17-046-E2`）＝**バニッシュ直前の実効パワー**（`ctx.effectivePowers` は解決前の盤面）。
+          //   旧＝印刷値＝パワー修正を受けたシグニを「同じパワー」の基準にできなかった。
+          banishedSigniPower: ctx.effectivePowers?.get(banished)
+            ?? (parseInt(ctx.cardMap.get(getCardNum(banished))?.Power ?? '0') || 0),
         });
       }
     }

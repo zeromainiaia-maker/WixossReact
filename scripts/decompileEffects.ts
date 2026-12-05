@@ -2322,7 +2322,8 @@ function actionJa(a?: Action, effectType?: string): string {
       ? `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚クラッシュする（ライフバーストは発動しない・エナゾーンへ）${a.conditional ? '（そうした場合）' : ''}`
       : a.triggerBurst === false
       ? `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚${a.upToCount ? 'まで' : ''}トラッシュに置く（バースト不発）${a.conditional ? '（そうした場合）' : ''}`
-      : `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚${a.upToCount ? 'まで' : ''}クラッシュ${a.optional ? 'してもよい' : 'する'}${a.conditional ? '（そうした場合）' : ''}`;
+      : `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚${a.upToCount ? 'まで' : ''}クラッシュ${a.optional ? 'してもよい' : 'する'}${a.conditional ? '（そうした場合）' : ''}`
+        + (a.selfRefillInstead ? '。この方法でチェックゾーンに置かれたカードがエナゾーンに置かれる場合、代わりにそれをトラッシュへ置きあなたのデッキの一番上のカードをライフクロスに加える' : '');
     // ⚠群の filter は `filterJa` に描かせる（`O-188` 第4バッチ・2026-09-01）。
     //   自前の noun 組み立てでは cardType と color しか出ず、クラス・レベル・アイコン・
     //   《ガードアイコン》を持たない・宣言クラスが**逆翻訳から丸ごと消えて原文照合が効かなくなる**。

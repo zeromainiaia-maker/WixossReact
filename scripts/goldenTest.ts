@@ -101326,6 +101326,63 @@ test('2026-12-05 レガシーの Lv4/5 シグニ確認＝11系統', () => withSa
     ok(!e.triggerFilter?.powerRange && JSON.stringify(e.action).includes('"powerRange":{"max":8000}'), `🔴解決時にパワーを見ていない: ${JSON.stringify(e).slice(0, 300)}`);
   }
 }));
+
+test('2026-12-05 レガシーの Lv1〜3 シグニ確認＝2系統', () => withSavedCursor(() => {
+  const effOf = (num: string, id: string) => {
+    const e = (effectsMap.get(num) ?? []).find(x => x.effectId === id);
+    if (!e) throw new Error(`${id} が live に無い`);
+    return e;
+  };
+  const drive = (num: string, id: string, ctx: ExecCtx, pick?: string): ExecResult => {
+    let r = executeEffect(effOf(num, id), ctx);
+    for (let n = 0; !r.done; n++) {
+      if (n > 20) throw new Error(`${id}: hang`);
+      const p = r.pending as unknown as Record<string, unknown>;
+      const c: ExecCtx = { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, lastProcessedCards: r.lastProcessedCards };
+      const cands = (p.candidates as string[]) ?? [];
+      if (p.type === 'CHOOSE') r = resumeChoose(pick ?? (p.options as { id: string }[])[0].id, r.pending as never, c);
+      else if (p.type === 'SELECT_TARGET') r = resumeSelectTarget(cands.slice(0, 1), r.pending as never, c);
+      else throw new Error(`${id}: pending ${String(p.type)}`);
+    }
+    return r;
+  };
+  const ctxOf = (own: PlayerState, opp: PlayerState, src: string, extra: Partial<ExecCtx> = {}): ExecCtx => ({ ownerState: own, otherState: opp, cardMap: cardMap as Map<string, CardData>, effectsMap, logs: [], sourceCardNum: src, triggeringCardNum: src, currentPhase: 'MAIN', ...extra } as unknown as ExecCtx);
+  const sig = (pred: (c: CardData) => boolean) => [...cardMap.values()].find(c => c.Type === 'シグニ' && pred(c))!.CardNum;
+
+  // ① WX20-043-E1「ライフクロス１枚をクラッシュしてもよい。この方法でチェックゾーンに置かれたカードがエナゾーンに置かれる場合、代わりに…」
+  //   🔴旧＝クラッシュの前に置き換えを1回分積んでいた＝**断っても残り**、後の別のクラッシュ（相手のアタック）まで置き換えた。
+  {
+    const life = [sig(c => c.Level === '1'), sig(c => c.Level === '2')];
+    const own = { ...mkState({ signi: ['WX20-043', null, null] }), life_cloth: [...life] } as PlayerState;
+    const dec = drive('WX20-043', 'WX20-043-E1', ctxOf(own, mkState({}), 'WX20-043'), 'skip');
+    eq(dec.ownerState.self_crash_to_trash_and_refill ?? 0, 0, '🔴クラッシュを断ったのに置き換えが残った');
+    eq(dec.ownerState.life_cloth.length, 2, '断ったのにクラッシュした');
+    const acc = drive('WX20-043', 'WX20-043-E1', ctxOf(own, mkState({}), 'WX20-043'), 'crash');
+    eq(acc.ownerState.self_crash_to_trash_and_refill ?? 0, 1, '対照＝クラッシュしたら置き換えが1回分立つ');
+    eq(acc.ownerState.field.check, life[1], 'クラッシュしたカードがチェックゾーンに無い');
+    // WD06-009-E2（強制）＝ライフクロスが0枚ならクラッシュしない＝置き換えも立たない。
+    const none = drive('WD06-009', 'WD06-009-E2', ctxOf({ ...mkState({ signi: ['WD06-009', null, null] }), life_cloth: [] } as PlayerState, mkState({}), 'WD06-009'));
+    eq(none.ownerState.self_crash_to_trash_and_refill ?? 0, 0, '🔴ライフ0でクラッシュしていないのに置き換えが残った');
+    ok(!JSON.stringify(effOf('WD06-009', 'WD06-009-E2')).includes('SELF_CRASH_TO_TRASH_AND_REFILL'), '旧 STUB が残っている');
+  }
+  // ② WX17-046-E2「バニッシュしたシグニと同じパワーを持つ対戦相手のシグニ」＝**バニッシュ直前の実効パワー**（場を離れたカードは盤面のパワー表に無い）。
+  //   🔴旧＝印刷値＝パワー修正を受けて8000になっていた3000のシグニをバニッシュしても、3000のシグニを探した。
+  {
+    const p3 = sig(c => c.Power === '3000'), p8 = sig(c => c.Power === '8000');
+    const r = drive('WX17-046', 'WX17-046-E2', ctxOf(mkState({ signi: ['WX17-046', null, null] }), { ...mkState({ signi: [p8, null, null] }), trash: [p3] } as PlayerState, 'WX17-046', { triggeringCardNum: p3, banishedSigniPower: 8000 } as Partial<ExecCtx>));
+    ok(!r.otherState.field.signi.some(z => z?.includes(p8)), `🔴直前8000のシグニをバニッシュしたのに8000のシグニを選べない: ${r.logs.join(' / ')}`);
+    const r2 = drive('WX17-046', 'WX17-046-E2', ctxOf(mkState({ signi: ['WX17-046', null, null] }), { ...mkState({ signi: [p8, null, null] }), trash: [p3] } as PlayerState, 'WX17-046', { triggeringCardNum: p3, banishedSigniPower: 3000 } as Partial<ExecCtx>));
+    ok(r2.otherState.field.signi.some(z => z?.includes(p8)), '対照＝直前3000なら8000のシグニは選べない');
+    // 効果でバニッシュした経路も、収集時に解決前の盤面のパワーを記録する。
+    const victim = `${p3}#900`;
+    const tctx = { ...trigCtx(HOST), effectivePowers: new Map([[victim, 8000]]) } as TrigCtx;
+    const me = mkState({ signi: ['WX17-046', null, null] });
+    const got = collectSigniBanishOppByEffectTriggers(tctx, 'WX17-046', HOST, me, mkState({ signi: [victim, null, null] }), mkState({}), [victim]);
+    const ent = got.entries.find(e => e.effectId === 'WX17-046-E2');
+    if (ent) eq(ent.banishedSigniPower, 8000, '🔴効果でのバニッシュが印刷値を記録した');
+    else ok(got.entries.length === 0, '想定外の誘発');
+  }
+}));
 test('カード一覧の並び順（listOrder.txt）: 全カードが1回ずつ載り、存在しない番号が無い／読み方と並べ替え', () => {
   const order = parseListOrder(fs.readFileSync(join(CARD_DATA_DIR, 'listOrder.txt'), 'utf-8'));
   const base = new Set<string>();

@@ -1963,6 +1963,21 @@ function consumeBanishRedirectOnce(redirectOwner: PlayerState, sourceNum: string
  * 参照先（`lastProcessedCards`）が場にいて表に無いときだけ計算し直す。
  */
 function powersWithLastProcessed(ctx: ExecCtx): Map<string, number> | undefined {
+  // 🆕2026-12-05（レガシー Lv1〜3 確認・`WX17-046-E2`「バニッシュしたシグニと同じパワー」）＝
+  //   場を離れたトリガー元は盤面のパワー表に無い＝印刷値へ落ちていた。収集時に記録した**バニッシュ直前の実効パワー**
+  //   （`banishedSigniPower`）を足す（`powerEqTrigger`／`powerLtTrigger`／`powerLteTrigger` が読む）。
+  const trig = ctx.triggeringCardNum;
+  if (trig && ctx.banishedSigniPower !== undefined && !ctx.effectivePowers?.has(trig)) {
+    const onFieldT = (st: PlayerState) => fieldSigniStacks(st).some(z => z?.at(-1) === trig);
+    if (!onFieldT(ctx.ownerState) && !onFieldT(ctx.otherState)) {
+      const withTrig = new Map(powersWithLastProcessedBase(ctx) ?? []);
+      withTrig.set(trig, ctx.banishedSigniPower);
+      return withTrig;
+    }
+  }
+  return powersWithLastProcessedBase(ctx);
+}
+function powersWithLastProcessedBase(ctx: ExecCtx): Map<string, number> | undefined {
   const refs = ctx.lastProcessedCards ?? [];
   if (!ctx.effectsMap || refs.length === 0) return ctx.effectivePowers;
   const onField = (st: PlayerState, n: string) => fieldSigniStacks(st).some(z => z?.at(-1) === n);
@@ -3731,6 +3746,9 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
       life_cloth: life,
       life_crashed_this_turn: crashedCountAcc,
       life_crashed_by_opp_effect_this_turn: oppEffectCrashAcc,
+      // 🆕2026-12-05＝`selfRefillInstead`＝この方法でクラッシュした枚数だけ置き換えを積む（型のコメント）。
+      ...(a.selfRefillInstead && crashed.length > 0
+        ? { self_crash_to_trash_and_refill: (state.self_crash_to_trash_and_refill ?? 0) + crashed.length } : {}),
       // 🆕**§5.3 `O-239`**＝チェックゾーンへ置かれた順を記録する（枚数だけでは1枚目/2枚目を区別できない）。
       checked_life_order_this_turn: [...(state.checked_life_order_this_turn ?? []), ...crashed],
       field: { ...state.field, check: checkBusy ? state.field.check : checkCard },

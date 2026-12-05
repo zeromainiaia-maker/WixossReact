@@ -1,5 +1,14 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-05 レガシーのレベル1〜3のシグニ 1,020枚を確認（ユーザー指示）＝BUG 3枚・直した系統2つ
+
+実機の要否＝不要（触ったのは `src/engine/`・`src/types/`・`src/data/` だけ。`selfRefillInstead` は既存の置き換えカウンタ `self_crash_to_trash_and_refill` を**積む時点**を移しただけで、それを読む `performLifeBurstResponse` は変えていない）。
+
+| 項目 | 真因 | 影響 | 検証 |
+|---|---|---|---|
+| 「この方法でチェックゾーンに置かれたカードが…代わりに」 | クラッシュの前に STUB `SELF_CRASH_TO_TRASH_AND_REFILL` で置き換えを積んでいた＝断った／ライフ0でクラッシュしなくても残り、**後の別のクラッシュ（相手のアタック）まで**トラッシュ＋ライフ補充に置き換えた（ターン終了でも消えない）→ `LIFE_CRASH.selfRefillInstead`＝実際にクラッシュした枚数だけ積む（逆翻訳も描く） | `WX20-043-E1`・`WD06-009-E2`（STUB はこの2効果だけ） | golden「Lv1〜3」①・反転確認あり |
+| 「バニッシュしたシグニと同じパワー」 | 場を離れたトリガー元は盤面のパワー表に無い＝`powerEqTrigger`／`powerLtTrigger`／`powerLteTrigger` が印刷値へ落ちた。効果でバニッシュした経路の記録（`banishedSigniPower`）も印刷値だった → `powersWithLastProcessed` がトリガー元の直前の実効パワーを足す・効果経路は解決前の盤面のパワーを記録 | `WX17-046-E2` ほか場を離れたトリガー元のパワーを読む効果 | golden「Lv1〜3」②・反転確認あり（効果経路の記録を外すと 3000 になる） |
+
 ## 2026-12-05 レガシーのレベル4・5のシグニ 353枚を確認（ユーザー指示）＝BUG 18枚・直した系統11
 
 実機の要否＝`src/screens/`（`upPhase.ts`・`turnScopedState.ts`・`controller/endDiscard.ts`・`phaseAdvance.ts`・`cpuTurn.ts`・`stackResolve.ts`・`performCutinUse.ts`・`ruleChecks.ts`）を触った＋新しい機構（`INFECTED_NO_UP`）＝実機まで＝`v335InfectedNoUp`・反転 `v335bNoInfectedHolder` PASS。

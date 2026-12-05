@@ -2740,6 +2740,13 @@ export interface LifeCrashAction {
    * クラッシュはライフバーストの有無にかかわらず**エナゾーンへ**置く（RULES.md `R-09`）ので、この印で行き先をエナにする。
    */
   crashNoBurst?: boolean;
+  /**
+   * 🆕2026-12-05（レガシー Lv1〜3 確認・`WX20-043-E1`／`WD06-009-E2`）＝「**この方法で**チェックゾーンに置かれたカードがエナゾーンに置かれる場合、
+   * 代わりにそれをトラッシュへ置きあなたのデッキの一番上のカードをライフクロスに加える」。
+   * **実際にクラッシュした枚数だけ** `self_crash_to_trash_and_refill` を積む（読むのは `performLifeBurstResponse`）。
+   * 🔴旧＝クラッシュの前に STUB で1回分を積んでいた＝断った／ライフ0で何も起きなくても残り、後の別のクラッシュ（相手のアタック）まで置き換えた。
+   */
+  selfRefillInstead?: boolean;
   conditional?: boolean; // true=前ステップ（自ライフをトラッシュ等）が lastProcessedCards を残した場合のみ実行（「そうした場合」）
 }
 

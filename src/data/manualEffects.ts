@@ -1736,14 +1736,14 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   割ったカードはエナへ行き、ライフは減らないのに**エナが増える**という原文と別物の得札になっていた。
   // 🔑置換は**クラッシュより先に**設置する（後だと自分のクラッシュに間に合わない）。
   'WD06-009': [
-    {"effectId":"WD06-009-E2","effectType":"AUTO","timing":["ON_PLAY"],"cost":{"energy":[{"color":"青","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELF_CRASH_TO_TRASH_AND_REFILL","value":1},{"type":"LIFE_CRASH","owner":"self","count":1,"triggerBurst":true}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WD06-009-E2","effectType":"AUTO","timing":["ON_PLAY"],"cost":{"energy":[{"color":"青","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"LIFE_CRASH","owner":"self","count":1,"triggerBurst":true,"selfRefillInstead":true}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
 
   // WX20-043 ／ 原文【自】：あなたのアタックフェイズ開始時、あなたのトラッシュにカード名に《デメニギス》を含む
   //   カードがある場合、あなたのライフクロス１枚を**クラッシュしてもよい**。（以下 WD06-009 と同じ置換）
   // 🔴旧 live＝①「してもよい」が落ちて**強制**（毎ターン必ず自分のライフが減る） ②置換が落ちて上と同じ別物に。
   'WX20-043': [
-    {"effectId":"WX20-043-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","condition":{"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardName":"デメニギス"}},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELF_CRASH_TO_TRASH_AND_REFILL","value":1},{"type":"LIFE_CRASH","owner":"self","count":1,"triggerBurst":true,"optional":true}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"WX20-043-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","condition":{"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardName":"デメニギス"}},"action":{"type":"SEQUENCE","steps":[{"type":"LIFE_CRASH","owner":"self","count":1,"triggerBurst":true,"selfRefillInstead":true,"optional":true}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
 
   // ══════════════════════════════════════════════════════════════════════════════
