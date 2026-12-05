@@ -17,9 +17,19 @@ interface Props {
   variantCards?: CardData[];
 }
 
+const menuItem = (color: string): React.CSSProperties => ({
+  padding: '12px 16px', fontSize: 14, textAlign: 'left', backgroundColor: 'transparent', color,
+  border: 'none', borderBottom: '1px solid #262633', cursor: 'pointer', whiteSpace: 'nowrap',
+});
+const confirmBtn = (bg: string, color: string): React.CSSProperties => ({
+  flex: 1, padding: '10px 0', borderRadius: 8, fontSize: 14, cursor: 'pointer', backgroundColor: bg, color, border: '1px solid #333',
+});
+
 export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle, cards, variantCards }: Props) {
   const [showMayuRoom, setShowMayuRoom] = useState(false);
   const [showBugReport, setShowBugReport] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
   const username = user.user_metadata?.username ?? user.email ?? 'プレイヤー';
 
   const handleLogout = async () => {
@@ -54,50 +64,64 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
         ↺ リロード
       </button>
 
-      <button onClick={handleLogout} style={{
+      {/* 🆕2026-12-06（ユーザー要望）＝右上のメニュー（≡）に「繭の部屋」「バグ報告・要望」「ログアウト」をこの順でまとめる。 */}
+      <button data-testid="start-menu" aria-label="メニュー" onClick={() => setShowMenu(v => !v)} style={{
         position: 'absolute',
-        top: '20px',
-        right: '20px',
-        padding: '6px 14px',
-        fontSize: '12px',
-        backgroundColor: 'transparent',
-        color: '#666',
+        top: '16px',
+        right: '16px',
+        width: 40,
+        height: 36,
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        alignItems: 'center',
+        gap: 4,
+        backgroundColor: showMenu ? '#1a1a24' : 'transparent',
         border: '1px solid #333',
-        borderRadius: '4px',
-      }}>
-        ログアウト
-      </button>
-
-      {/* 🆕繭の部屋（禁止・制限カード）＝右下から開く */}
-      <button data-testid="start-mayu-room" onClick={() => setShowMayuRoom(true)} style={{
-        position: 'absolute',
-        bottom: bottomOffset(60),
-        right: '20px',
-        padding: '8px 16px',
-        fontSize: '13px',
-        backgroundColor: 'transparent',
-        color: '#c9b8ff',
-        border: '1px solid #5a4a8a',
         borderRadius: '6px',
         cursor: 'pointer',
+        zIndex: 31,
       }}>
-        繭の部屋（禁止・制限カード）
+        {[0, 1, 2].map(i => <span key={i} style={{ display: 'block', width: 18, height: 2, borderRadius: 1, backgroundColor: '#aaa' }} />)}
       </button>
-      {/* 🆕2026-12-05（ユーザー要望）＝スタート画面からのバグ報告（盤面の無い報告＝`ScreenBugReportDialog`）。 */}
-      <button data-testid="start-bug-report" onClick={() => setShowBugReport(true)} style={{
-        position: 'absolute',
-        bottom: bottomOffset(60),
-        left: '16px',
-        padding: '8px 16px',
-        fontSize: '13px',
-        backgroundColor: 'transparent',
-        color: '#ff9b9b',
-        border: '1px solid #6a3a3a',
-        borderRadius: '6px',
-        cursor: 'pointer',
-      }}>
-        バグ報告
-      </button>
+      {showMenu && (
+        <>
+          {/* 外側を押したら閉じる */}
+          <div onClick={() => setShowMenu(false)} style={{ position: 'fixed', inset: 0, zIndex: 30 }} />
+          <div data-testid="start-menu-list" style={{
+            position: 'absolute', top: '58px', right: '16px', zIndex: 31,
+            display: 'flex', flexDirection: 'column', minWidth: 220,
+            backgroundColor: '#13131c', border: '1px solid #333', borderRadius: 8, overflow: 'hidden',
+            boxShadow: '0 6px 20px rgba(0,0,0,0.5)',
+          }}>
+            <button data-testid="start-mayu-room" onClick={() => { setShowMenu(false); setShowMayuRoom(true); }} style={menuItem('#c9b8ff')}>
+              繭の部屋（禁止・制限カード）
+            </button>
+            {/* 🆕2026-12-05（ユーザー要望）＝スタート画面からの報告（盤面の無い報告＝`ScreenBugReportDialog`）。2026-12-06＝要望も受け付ける。 */}
+            <button data-testid="start-bug-report" onClick={() => { setShowMenu(false); setShowBugReport(true); }} style={menuItem('#ff9b9b')}>
+              バグ報告・要望
+            </button>
+            <button data-testid="start-logout" onClick={() => { setShowMenu(false); setShowLogoutConfirm(true); }} style={{ ...menuItem('#aaa'), borderBottom: 'none' }}>
+              ログアウト
+            </button>
+          </div>
+        </>
+      )}
+      {/* 🆕2026-12-06（ユーザー要望）＝ログアウトは確認を1回挟む。 */}
+      {showLogoutConfirm && (
+        <div onClick={() => setShowLogoutConfirm(false)} style={{ position: 'fixed', inset: 0, zIndex: 400, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div data-testid="start-logout-confirm" onClick={e => e.stopPropagation()} style={{
+            width: 'min(88vw, 320px)', backgroundColor: '#13131c', border: '1px solid #333', borderRadius: 12,
+            padding: '20px 16px', display: 'flex', flexDirection: 'column', gap: 14, boxSizing: 'border-box',
+          }}>
+            <p style={{ margin: 0, color: '#fff', fontSize: 16, textAlign: 'center' }}>ログアウトしますか？</p>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button onClick={() => setShowLogoutConfirm(false)} style={confirmBtn('transparent', '#aaa')}>キャンセル</button>
+              <button data-testid="start-logout-ok" onClick={handleLogout} style={confirmBtn('#7a2e2e', '#fff')}>ログアウト</button>
+            </div>
+          </div>
+        </div>
+      )}
       {showBugReport && <ScreenBugReportDialog screen="START" onClose={() => setShowBugReport(false)} />}
       {showMayuRoom && <MayuRoomModal cards={cards} variantCards={variantCards} onClose={() => setShowMayuRoom(false)} />}
 

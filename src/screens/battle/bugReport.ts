@@ -20,6 +20,13 @@ export const BUG_TAGS = [
 
 export type BugTagId = typeof BUG_TAGS[number]['id'];
 
+/**
+ * 🆕2026-12-06（ユーザー要望＝「バグ報告・要望」としてバグでない要望も受け付ける）＝スタート画面の報告で選べる種類。
+ * 対戦中の報告（`BUG_TAGS`）には足さない＝盤面つきの報告はバグの切り分け用。`bug_reports.tag` は文字列（制約なし）。
+ */
+export const SCREEN_REPORT_TAGS = [...BUG_TAGS, { id: 'request', label: '要望' }] as const;
+export type ScreenReportTagId = typeof SCREEN_REPORT_TAGS[number]['id'];
+
 /** 報告に載せるログの件数。⚠**多すぎると行が肥大**し、少なすぎると経路が追えない。 */
 export const REPORT_LOG_TAIL = 50;
 
@@ -67,7 +74,7 @@ export interface BugReportRow {
  */
 export interface ScreenBugReportRow {
   room_id: null;
-  tag: BugTagId;
+  tag: ScreenReportTagId;
   comment: string | null;
   app_version: string;
   snapshot: {
@@ -79,7 +86,7 @@ export interface ScreenBugReportRow {
 }
 
 export function buildScreenBugReport(args: {
-  screen: string; tag: BugTagId; comment: string; appVersion: string;
+  screen: string; tag: ScreenReportTagId; comment: string; appVersion: string;
   userAgent: string; viewport: { w: number; h: number }; now?: Date;
 }): ScreenBugReportRow {
   return {

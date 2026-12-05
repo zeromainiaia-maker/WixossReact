@@ -247,7 +247,7 @@ import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThum
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
 import { deckThumbnailCards, deckThumbnailChoices, THUMB_SUB_NONE } from '../src/screens/deck/DeckThumbnail';
-import { buildScreenBugReport } from '../src/screens/battle/bugReport';
+import { buildScreenBugReport, SCREEN_REPORT_TAGS, BUG_TAGS as BUG_TAGS_ALL } from '../src/screens/battle/bugReport';
 import { deckFromRow } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23 } from '../src/utils/mergedCardNums';
 import { artChoicesOf, buildArtVariantIndex, defaultArtNum, withArt } from '../src/utils/cardArtVariants';
@@ -90704,6 +90704,17 @@ test('2026-12-05 スタート画面のバグ報告：盤面の無い報告の形
   const start = fs.readFileSync(join(root, 'src/screens/StartScreen.tsx'), 'utf8');
   ok(start.includes('data-testid="start-bug-report"') && start.includes('<ScreenBugReportDialog screen="START"'), '🔴スタート画面にバグ報告が無い');
   ok(fs.readFileSync(join(root, 'scripts/fetchReports.mjs'), 'utf8').includes('row.snapshot?.screen'), '🔴報告を読む側が盤面の無い報告を見分けない');
+});
+
+test('2026-12-06 スタート画面のメニュー（≡）：繭の部屋→バグ報告・要望→ログアウトの順／ログアウトは確認を挟む／要望を送れる（ユーザー要望）', () => {
+  const start = fs.readFileSync(join(root, 'src/screens/StartScreen.tsx'), 'utf8');
+  const iMayu = start.indexOf('data-testid="start-mayu-room"'), iBug = start.indexOf('data-testid="start-bug-report"'), iOut = start.indexOf('data-testid="start-logout"');
+  ok(start.includes('data-testid="start-menu"') && iMayu > 0 && iMayu < iBug && iBug < iOut, '🔴メニューの並びが「繭の部屋→バグ報告・要望→ログアウト」でない');
+  ok(start.includes('ログアウトしますか？') && start.includes('onClick={handleLogout}') && !/start-logout"[^>]*onClick=\{handleLogout\}/.test(start), '🔴ログアウトが確認を挟まずに実行される');
+  ok(SCREEN_REPORT_TAGS.some(t => t.id === 'request' && t.label === '要望'), '🔴スタート画面の報告で要望を選べない');
+  ok(!(BUG_TAGS_ALL as readonly { id: string }[]).some(t => t.id === 'request'), '対戦中のバグ報告にまで要望が混ざった（範囲外）');
+  eq(buildScreenBugReport({ screen: 'START', tag: 'request', comment: 'x', appVersion: 'v0', userAgent: '', viewport: { w: 0, h: 0 } }).tag, 'request', '要望の行が組めない');
+  ok(fs.readFileSync(join(root, 'src/screens/ScreenBugReportDialog.tsx'), 'utf8').includes('バグ報告・要望'), '見出しが「バグ報告・要望」でない');
 });
 
 test('2026-12-05 画面の下の余白：対戦以外の画面すべて（ユーザー要望）', () => {

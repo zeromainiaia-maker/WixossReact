@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { APP_VERSION } from '../version';
-import { BUG_TAGS, buildScreenBugReport, type BugTagId } from './battle/bugReport';
+import { SCREEN_REPORT_TAGS, buildScreenBugReport, type ScreenReportTagId } from './battle/bugReport';
 
 /**
  * 🆕2026-12-05（ユーザー要望）＝**盤面の無い画面（スタート画面）からのバグ報告**。
@@ -9,7 +9,7 @@ import { BUG_TAGS, buildScreenBugReport, type BugTagId } from './battle/bugRepor
  * 🔴**送れなかったら黙って閉じない**（対戦の報告と同じ規律＝送れたと見せると報告が静かに消える）。
  */
 export function ScreenBugReportDialog({ screen, onClose }: { screen: string; onClose: () => void }) {
-  const [tag, setTag] = useState<BugTagId | null>(null);
+  const [tag, setTag] = useState<ScreenReportTagId | null>(null);
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
@@ -39,7 +39,7 @@ export function ScreenBugReportDialog({ screen, onClose }: { screen: string; onC
         width: 'min(92vw, 380px)', maxHeight: '88vh', overflowY: 'auto', backgroundColor: '#13131c', border: '1px solid #333',
         borderRadius: 12, padding: '20px 16px', display: 'flex', flexDirection: 'column', gap: 10, boxSizing: 'border-box',
       }}>
-        <h3 style={{ margin: 0, color: '#fff', fontSize: 16 }}>バグ報告</h3>
+        <h3 style={{ margin: 0, color: '#fff', fontSize: 16 }}>バグ報告・要望</h3>
         {sent ? (
           <>
             <p style={{ margin: 0, color: '#4ade80', fontSize: 14 }}>送信しました。ありがとうございます。</p>
@@ -47,12 +47,12 @@ export function ScreenBugReportDialog({ screen, onClose }: { screen: string; onC
           </>
         ) : (
           <>
-            <p style={{ margin: 0, color: '#888', fontSize: 12 }}>どんな問題ですか？</p>
-            {BUG_TAGS.map(t => (
+            <p style={{ margin: 0, color: '#888', fontSize: 12 }}>どんな内容ですか？</p>
+            {SCREEN_REPORT_TAGS.map(t => (
               <button key={t.id} data-testid={`screen-bug-tag-${t.id}`} onClick={() => setTag(t.id)} style={btn(tag === t.id)}>{t.label}</button>
             ))}
             <textarea data-testid="screen-bug-comment" value={comment} onChange={e => setComment(e.target.value)}
-              placeholder="どの画面で何をしたら、どうなったか（任意）" rows={4}
+              placeholder={tag === 'request' ? 'ほしい機能・変えてほしいところ（任意）' : 'どの画面で何をしたら、どうなったか（任意）'} rows={4}
               style={{ width: '100%', boxSizing: 'border-box', borderRadius: 8, border: '1px solid #333', backgroundColor: '#0a0a0f', color: '#ddd', padding: 8, fontSize: 14, resize: 'vertical' }} />
             {error && <p style={{ margin: 0, color: '#ff6b6b', fontSize: 12 }}>送信できませんでした：{error}</p>}
             <div style={{ display: 'flex', gap: 8 }}>
