@@ -90789,6 +90789,36 @@ test('2026-12-06 CPU がエナの《美しき弦奏　コントラ》を《白�
   eq(listCpuGrows(ctxOf(mk(['WX05-069#e1', 'WX05-069#e2', 'WX04-092#e1', 'WX04-092#e2']))).length, 0, '🔴《白》が無いのにグロウできることになった');
 }));
 
+// 🆕2026-12-06＝`731eaa1a`（ティンベー）の同型を機械で止める＝効果を解決する ctx を組んだら、必ず保護・耐性の材料を入れる。
+test('2026-12-06 効果を解決する ctx はすべて保護・耐性の材料を持つ（報告 731eaa1a の同型）', () => {
+  const files: [string, RegExp][] = [
+    ['src/screens/battle/controller/effectInteraction.ts', /Object\.assign\(ctx, resumeProtectionFields\(/g],
+    ['src/screens/battle/controller/cutinPass.ts', /effectProtectionCtxFields\(/g],
+    ['src/screens/battle/controller/performCutinUse.ts', /effectProtectionCtxFields\(/g],
+    ['src/screens/battle/declaredModes.ts', /effectProtectionCtxFields\(/g],
+  ];
+  for (const [f, guard] of files) {
+    const t = fs.readFileSync(join(root, f), 'utf8');
+    const built = (t.match(/(?:const (?:ctx|execCtx): ExecCtx = \{)/g) ?? []).length;
+    const guarded = (t.match(guard) ?? []).length;
+    ok(built > 0 && guarded >= built, `🔴${f}: ctx を ${built} か所で組むのに保護・耐性を入れているのは ${guarded} か所`);
+  }
+  // スタック解決は材料を直接並べる（耐性の欄があること）
+  ok(/otherEffectImmuneNums: otherEffectImmuneNums, ownEffectImmuneNums/.test(fs.readFileSync(join(root, 'src/screens/battle/controller/stackResolve.ts'), 'utf8')), '🔴スタック解決の ctx から耐性の欄が消えた');
+});
+
+// 🆕2026-12-06＝`3ff05c4f` の取りこぼし（トラッシュの【起】の支払い画面だけ代替を渡していなかった）を機械で止める。
+//   エナの支払いを検算する画面はすべてエナ代替（コントラ＝《白》の代わりにトラッシュ ほか）を渡すこと。
+test('2026-12-06 エナを払う画面はすべてエナ代替（trashSub）を渡す（報告 3ff05c4f の同型）', () => {
+  const dir = join(root, 'src/screens/battle/modals');
+  const miss: string[] = [];
+  for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.tsx'))) {
+    const t = fs.readFileSync(join(dir, f), 'utf8');
+    if (/canAffordGrowCost\(|isEnergyPaymentSelectionValid\(/.test(t) && !/trashSubColors|colorOverrideMap/.test(t)) miss.push(f);
+  }
+  eq(miss.join(','), '', '🔴エナの支払いを検算するのにエナ代替を渡していない画面がある');
+});
+
 // ── 2026-12-06＝CPU観戦の報告 `1ae8bbac`・`f1b9102d`（条件を満たさないセイリュにランサーの印）──────────
 test('2026-12-06 「【ランサー】と「…」を得る」は印を常時出さない・条件を満たしたときだけ動的に出る（報告 1ae8bbac・f1b9102d）', () => withSavedCursor(() => {
   const allCards = [...cardMap.values()];
@@ -95378,6 +95408,16 @@ test('CPU観戦のバグ報告3件（2026-09-22）：アーツを使い切る値
 }));
 
 // ── 2026-12-06＝CPU観戦にフェイズ移行・増減の行を出す（ユーザー要望＝オンライン戦と同じログ）────────
+// 🆕2026-12-06（ユーザー指示「バグ報告後デッキ内容が変わっている場合でもすぐに対処できるように」）＝
+//   観戦の報告は**山の中身**を載せ、計算し直しはそれを使う（名前で引くと、報告のあとにデッキを直した時点で別の試合になる）。
+test('2026-12-06 観戦の報告に山の中身を載せ、計算し直しは名前ではなくそれを使う', () => {
+  const scr = fs.readFileSync(join(root, 'src/screens/SpectateScreen.tsx'), 'utf-8');
+  ok(/deckA: \{ name: a\.name, \.\.\.toHeadlessDeck\(a\) \}, deckB: \{ name: b\.name, \.\.\.toHeadlessDeck\(b\) \}/.test(scr), '🔴観戦の記録が計算に使った山を持っていない');
+  ok(/decks: \{ A: rec\.deckA, B: rec\.deckB \}/.test(scr), '🔴観戦の報告（snapshot.spectate）に山の中身が載っていない');
+  const rp = fs.readFileSync(join(root, 'scripts/replaySpectateReport.ts'), 'utf-8');
+  ok(/sp\.decks\?\.A \?\? resolveSelfPlayDeck/.test(rp) && /sp\.decks\?\.B \?\? resolveSelfPlayDeck/.test(rp), '🔴計算し直しが報告の山より名前の引き当てを優先している');
+});
+
 test('観戦ログ：フェイズ移行と手札・ライフ・コインの増減を対戦画面と同じ文言で出す／ログ枠の行番号は増減を畳む', () => {
   const st = (hand: number, life: number, coins = 0) => ({ hand: Array(hand).fill('x'), life_cloth: Array(life).fill('y'), coins }) as unknown as BattleStateRow['host_state'];
   const row = (o: Partial<BattleStateRow>) => ({ host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', turn_count: 3, global_phase: 'PLAYING',

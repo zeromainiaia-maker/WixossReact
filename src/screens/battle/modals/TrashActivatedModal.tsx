@@ -48,7 +48,7 @@ function toggleCapped(prev: Set<number>, index: number, cap: number): Set<number
 export function TrashActivatedModal(p: TrashActivatedModalProps) {
   // 🆕2026-09-29＝取り除く【ウィルス】のゾーン（開いたカードごと）
   const [virusSel, setVirusSel] = useState<{ owner: TrashActivatedModalProps['pendingTrashActivated']; zones: number[] }>({ owner: null, zones: [] });
-  const { my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
+  const { my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
   const {
     pendingTrashActivated, setPendingTrashActivated,
     selectedTrashActivatedCost, setSelectedTrashActivatedCost,
@@ -87,7 +87,10 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
               const energyCostStr = energyCostToString(energyCosts);
               const selectedNums = [...selectedTrashActivatedCost].map(i => myEnergyPayPool[i].cardNum);
               const energyOk = energyTotal === 0 ||
-                canAffordGrowCost(selectedNums, battleCards, energyCostStr, my.keyword_grants, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors);
+                // 🆕2026-12-06＝エナ代替（《美しき弦奏　コントラ》＝エナのこれを《白》として払う ほか）も渡す＝報告 `3ff05c4f` の取りこぼし。
+                //   ⚠共有の選択版（`isEnergyPaymentSelectionValid`）へは寄せない＝この画面は元から枚数を検査しない別形（§5.3 `O-342`）。
+                canAffordGrowCost(selectedNums, battleCards, energyCostStr, my.keyword_grants, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors,
+                  myEnergyTrashSubInfo.wildcardInstIds, myEnergyTrashSubInfo.colorOverrideMap);
               const handDiscard = trashActivateHandDiscard(taEffect.cost);
               const exceedCost = taEffect.cost?.exceed ?? 0;
               const exceedPool = exceedCost > 0 ? trashActivateExceedPool(my) : [];

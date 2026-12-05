@@ -28,7 +28,7 @@ import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
 import { createHeadlessMatch } from '../src/screens/battle/controller/headlessMatch';
 import { buildHeadlessRow } from '../src/screens/battle/controller/headlessSetup';
 import { createSpectateLogStream, spectateLogLabel } from '../src/screens/battle/spectateLog';
-import { resolveSelfPlayDeck } from './selfPlayDecks';
+import { resolveSelfPlayDeck, type SelfPlayDeck } from './selfPlayDecks';
 import { cardCsvRelPaths } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 
 const argv = process.argv.slice(2);
@@ -39,7 +39,9 @@ const AROUND = Number(argOf('--around') ?? 4);
 const OUT = argOf('--out');
 
 const report = JSON.parse(fs.readFileSync(file, 'utf8'));
-const sp = report.snapshot?.spectate as { deckA: string; deckB: string; frame: number; totalFrames: number; seed: number; firstMode?: 'random' | 'A' | 'B' } | undefined;
+const sp = report.snapshot?.spectate as { deckA: string; deckB: string; frame: number; totalFrames: number; seed: number; firstMode?: 'random' | 'A' | 'B';
+  /** 🆕2026-12-06＝報告した時点の山そのもの（v0.821 以降の報告）。あれば名前で引かずにこれを使う。 */
+  decks?: { A: SelfPlayDeck; B: SelfPlayDeck } } | undefined;
 if (!sp) { console.error('この報告は CPU観戦からのものではありません（snapshot.spectate が無い）。対戦の報告は scripts/replayReport.mjs へ。'); process.exit(1); }
 
 const reportCommit = String(report.app_version ?? '').split('+')[1];
@@ -63,7 +65,15 @@ for (const f of cardCsvRelPaths()) {
   for (const r of data) if (r.CardNum?.trim()) all.push({ ...(r as unknown as CardData), effects: (effects[r.CardNum] ?? []) as CardData['effects'] });
 }
 const allMap = new Map(all.map(c => [c.CardNum, c]));
-const a = resolveSelfPlayDeck(sp.deckA, allMap), b = resolveSelfPlayDeck(sp.deckB, allMap);
+// 🆕2026-12-06（ユーザー指示）＝**報告に載った山を使う**＝報告のあとにデッキを直していても同じ試合になる。
+//   古い報告（山が載っていない）だけ、書き出したデッキ（`scratchpad-decks/`）から名前で引く＝そのあと変わっていれば別の試合。
+const deckSource = sp.decks ? '報告に保存された山' : `書き出したデッキ（${'scratchpad-decks/'}・名前で引いた＝報告のあとに直していれば別の試合）`;
+const a: SelfPlayDeck = sp.decks?.A ?? resolveSelfPlayDeck(sp.deckA, allMap);
+const b: SelfPlayDeck = sp.decks?.B ?? resolveSelfPlayDeck(sp.deckB, allMap);
+for (const [seat, d] of [['A', a], ['B', b]] as const) {
+  const missing = [...d.mainDeck, ...d.lrigDeck].filter(n => !allMap.has(n));
+  if (missing.length) console.log(`⚠${seat} の山に今のカードデータに無い番号: ${[...new Set(missing)].join(', ')}`);
+}
 
 // ── 観戦画面の `start()` と同じ順で乱数を消費する（seed → 先攻の抽選 → 山のシャッフル）──
 setRng(mulberry32(sp.seed));
@@ -91,7 +101,7 @@ for (let i = 0; i < 4000; i++) {
 
 const total = frames.length - 1;
 console.log(`報告: [${report.tag}] ${report.comment ?? ''}`);
-console.log(`山: A「${sp.deckA}」 vs B「${sp.deckB}」／seed ${sp.seed}／先攻 ${firstIsA ? 'A' : 'B'}（${firstMode}）`);
+console.log(`山: A「${sp.deckA}」 vs B「${sp.deckB}」（${deckSource}）／seed ${sp.seed}／先攻 ${firstIsA ? 'A' : 'B'}（${firstMode}）`);
 console.log(`再計算の手数 ${total}／報告の手数 ${sp.totalFrames}${total === sp.totalFrames ? '＝一致' : '＝🔴不一致（版か山が違う＝以下は別の試合）'}`);
 const nm = (id: string | undefined) => {
   if (!id) return '-';

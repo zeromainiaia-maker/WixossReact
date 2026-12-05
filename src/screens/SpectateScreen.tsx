@@ -64,7 +64,17 @@ interface Recording {
   firstMode?: 'random' | 'A' | 'B';
   /** 報告の `room_id`（観戦ごとの uuid＝報告を試合単位で束ねる）。 */
   sessionId: string;
+  /**
+   * 🆕2026-12-06（ユーザー指示「報告後にデッキ内容が変わっていてもすぐ対処できるように」）＝**計算に使った山そのもの**
+   *   （ルリグデッキ・メイン・ルリグの役割・作戦データ）。報告に載せ、`scripts/replaySpectateReport.ts` は名前ではなくこれで組み直す。
+   *   ⚠旧＝名前だけを載せており、報告のあとにデッキを直すと別の試合になった（報告 `1ae8bbac` ほか5件で手数が一致しなかった）。
+   */
+  deckA?: SpectateDeckSnapshot;
+  deckB?: SpectateDeckSnapshot;
 }
+
+/** 報告に載せる山（`HeadlessDeck`＋名前）。 */
+export type SpectateDeckSnapshot = HeadlessDeck & { name: string };
 
 const isPlayable = (d: Deck, cardMap: Map<string, CardData>) =>
   d.mainDeck.length === 40 && deckLrigSetupProblem(d, cardMap) === null;
@@ -225,6 +235,7 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
     if (frames.length === 0) { setRec(null); return; }
     const recording: Recording = {
       frames, logs: [...logs], end, error, nameA: a.name, nameB: b.name, seed, firstMode: first, sessionId: crypto.randomUUID(),
+      deckA: { name: a.name, ...toHeadlessDeck(a) }, deckB: { name: b.name, ...toHeadlessDeck(b) },
     };
     safeSession.set(SPECTATE_FRAME_KEY, '0');
     saveSpectateRecording(recording).catch(e => console.warn('[観戦] 記録の保存に失敗（リロードで戻れません）', e));
@@ -426,7 +437,9 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
     });
     return {
       ...row,
-      snapshot: { ...row.snapshot, spectate: { deckA: rec.nameA, deckB: rec.nameB, frame: idx, totalFrames: last, seed: rec.seed, firstMode: rec.firstMode } },
+      snapshot: { ...row.snapshot, spectate: { deckA: rec.nameA, deckB: rec.nameB, frame: idx, totalFrames: last, seed: rec.seed, firstMode: rec.firstMode,
+        // 🆕2026-12-06＝山の中身も載せる（報告のあとにデッキが変わっても同じ試合を計算し直せる）。
+        ...(rec.deckA && rec.deckB ? { decks: { A: rec.deckA, B: rec.deckB } } : {}) } },
     };
   };
 

@@ -1,6 +1,7 @@
 import type { CardData, PendingInteractionDef, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect, ChooseAction } from '../../types/effects';
 import { executeAction, getCardNum, type ExecCtx } from '../../engine/effectExecutor';
+import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
 
 /**
  * 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`・公式FAQ `WX06-011`）＝**「以下のNつから選ぶ」のモードは使用宣言時に選ぶ**。
@@ -48,6 +49,12 @@ export function declareModeChoice(p: {
     currentPhase: p.turnPhase ?? undefined, effectivePowers: p.effectivePowers, sourceCardNum: p.cardNum,
     effectsMap: p.effectsMap, isOwnerTurn: p.isMyTurn,
   };
+  // 🆕2026-12-06＝解決時と同じ保護・耐性の材料を入れる（報告 `731eaa1a` の同型＝耐性を見ない ctx を洗った）。
+  //   旧＝選べるモードの判定が「効果を受けない」シグニを対象に数えていた（対象がいないモードを選べた）。
+  Object.assign(ctx, effectProtectionCtxFields(effectProtectionMaterials({
+    ownerState: ctx.ownerState, otherState: p.op, isOwnerTurn: p.isMyTurn, cardMap: p.cardMap, effectsMap: p.effectsMap,
+    turnPhase: p.turnPhase ?? 'MAIN', sourceCardNum: p.cardNum, effectType: 'ACTIVATED',
+  })));
   const r = executeAction(ch, ctx);
   if (r.done || r.pending.type !== 'CHOOSE' || r.pending.namePool || r.pending.opponentResponds) return null;
   return r.pending as PendingInteractionDef & { type: 'CHOOSE' };
