@@ -237,9 +237,7 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
 
   if (rec) {
     return (
-      <Replay rec={rec} cards={cards} initialFrame={initialFrame}
-        onClose={() => { safeSession.del(SPECTATE_FRAME_KEY); clearSpectateRecording().catch(() => {}); setRec(null); setStep('CONFIRM'); }}
-        onLeave={leave} />
+      <Replay rec={rec} cards={cards} initialFrame={initialFrame} onLeave={leave} />
     );
   }
 
@@ -334,13 +332,12 @@ const SPEEDS = [
   { label: '2秒', ms: 2000 },
 ];
 
-function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
-  rec: Recording; cards: CardData[]; initialFrame: number; onClose: () => void; onLeave: () => void;
+function Replay({ rec, cards, initialFrame, onLeave }: {
+  rec: Recording; cards: CardData[]; initialFrame: number; onLeave: () => void;
 }) {
   const [idx, setIdx] = useState(initialFrame);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(1000);
-  const [showHands, setShowHands] = useState(true);
   const [showEnd, setShowEnd] = useState(false);
   const last = rec.frames.length - 1;
   const frame = rec.frames[idx];
@@ -441,7 +438,6 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
       <div style={{ width: '100%', maxWidth: 520, padding: '6px 8px', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 4 }}>
         {/* 見出し（右上は最前面の ↺・終了が重なるので空ける） */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, paddingRight: 96, height: 26 }}>
-          <button onClick={onClose} style={{ background: 'none', border: C.borderUI, color: C.textDimmer, borderRadius: 4, padding: '4px 10px', fontSize: 12, whiteSpace: 'nowrap', flexShrink: 0 }}>別の対戦</button>
           {/* 🆕2026-12-06＝「この手」の欄は撤去（ユーザー指示＝上のログで足りる）＝手数と決着はこの行に出す。 */}
           <span style={{ color: C.accentLight, fontSize: 11, whiteSpace: 'nowrap', flexShrink: 0 }}>{idx}/{last}手目</span>
           {endNote ? (
@@ -465,7 +461,7 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
         {/* B（上） */}
         {/* ⚠ライフは盤面に出ている（ユーザー指摘）＝ここはどちらが B かだけ。1行固定（折り返すと盤面がガタつく）。 */}
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>B「{rec.nameB}」</div>
-        {showHands && <HandCards cardNums={bs.guest_state.hand} cards={cards} />}
+        <HandCards cardNums={bs.guest_state.hand} cards={cards} />
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
           <PlayerField state={bs.guest_state} cards={cards} isMe={false} effectivePowers={effectivePowers} revealLrigDeck />
         </div>
@@ -473,7 +469,7 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
         {/* A（下） */}
         <div style={{ border: C.borderSelf, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgSelf }}>
           <PlayerField state={bs.host_state} cards={cards} isMe={true} effectivePowers={effectivePowers} />
-          {showHands && <HandCards cardNums={bs.host_state.hand} cards={cards} />}
+          <HandCards cardNums={bs.host_state.hand} cards={cards} />
         </div>
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>A「{rec.nameA}」</div>
 
@@ -496,9 +492,6 @@ function Replay({ rec, cards, initialFrame, onClose, onLeave }: {
               backgroundColor: speed === s.ms ? C.bgButton : 'transparent',
             }}>{s.label}</button>
           ))}
-          <label style={{ marginLeft: 'auto', display: 'flex', gap: 4, alignItems: 'center' }}>
-            <input type="checkbox" checked={showHands} onChange={e => setShowHands(e.target.checked)} />手札を表示
-          </label>
         </div>
       </div>
     </div>
