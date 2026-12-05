@@ -1,5 +1,16 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-05 `O-587`（ユーザー裁定）＝「バトルによって」と書いていない「シグニが対戦相手のシグニをバニッシュしたとき」は効果でも誘発する
+
+実機の要否＝`src/screens/`（`boardDiffTriggers.ts`・`delayedTrigger.ts`）を触った＋新しい収集関数＝実機まで＝`v327BanishByEffectTrigger` PASS（《オリハルク》の【出】で相手をバニッシュ → 《マトリョ》の【自】が誘発）。RULES `R-74`。
+
+| 項目 | 真因 | 影響 | 検証 |
+|---|---|---|---|
+| 効果でのバニッシュ | 🔴`ON_SIGNI_BANISH_OPPONENT` はバトルの経路でしか集めていなかった（効果の経路は「効果によって」明記の `_BY_EFFECT` だけ）→ `collectSigniBanishOppByEffectTriggers` を新設し、効果の発生源が場のシグニのとき集める（主語・被バニッシュの限定・正面／正面以外・`turnOwner`・`condition`・《ターン１回》はバトルと同じ部品。1体ごとに誘発） | 「バトルによって」の無い 30ノード（`WX10-048`・`WD12-013`・`WX11-031`・`WXEX2-35` ほか） | golden「O-587」（反転確認済み）＋実機 `V-327` |
+| timing の割り当て | parser は「バトルによって」と書いたものにも `ON_SIGNI_BANISH_OPPONENT` を付けていた（両者を区別していなかった）→ 抽出の後で `applyBanishBattleTiming` が「バトルによって」だけを `ON_SIGNI_BANISH_BATTLE` へ付け替える | 43ノード（29枚を `heldReview --adopt`・混在2効果を `censusManualDrift --adopt --allow-timing-change`・手書き `WX26-P2-015`） | golden の全数照合（live の timing と原文の「バトルによって」が一致） |
+| 遅延トリガー | `WD15-023`「このターン、あなたの＜龍獣＞のシグニが…バニッシュしたとき」を `ON_SIGNI_BANISH_BATTLE` で設置していた → OPPONENT に直し、効果の経路でも集める（「次に」は1回だけ） | `WD15-023` | golden（同上） |
+| 「正面の」 | `banishedFrontOnly`（`WD17-001` の付与能力・`WXK04-044`）が engine 未配線 → 効果の経路で「バニッシュした側の向かいのゾーン」で判定（バトルは常に正面） | 2効果 | golden（同上） |
+
 ## 2026-12-05 レガシーのスペル 222枚の確認（ユーザー指示）＝6系統を直した
 
 実機の要否＝`src/screens/`（`cutinPass.ts`・`turnScopedState.ts`・`EffectInteractionModal.tsx`）を触った＝実機まで＝`v324SpellVsProtected`・`v325LookOnlyLog`・`v326FollowingTurnBlock` PASS。台帳＝[CARD_REVIEW.md](./CARD_REVIEW.md)「スペル」。

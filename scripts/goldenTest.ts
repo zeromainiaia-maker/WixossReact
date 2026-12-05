@@ -71,7 +71,7 @@ import {
   hasTrapAbilityCard, resolveFrontOfSelfCardNum,
   type ExecCtx, type ExecResult,
 } from '../src/engine/effectExecutor';
-import { collectTargetedTriggers, collectLrigGrowTriggers, collectCoinPaidTriggers, collectPowerZeroTriggers, collectArmorTriggers, collectDeckTrashSelfTriggers, collectAnyZoneTrashSelfTriggers, collectTrashTriggers, collectBanishTriggers, collectLeaveFieldTriggers, collectDrawTriggers, collectOppDrawTriggers, collectMillTriggers, collectCharmToTrashTriggers, collectMagicBoxFlippedTriggers, collectAcceToTrashTriggers, collectAttachedTriggers, collectCoinGainedTriggers, collectAbilityActivatedTriggers, collectAttackEndTriggers, collectEnergyToTrashTriggers, collectRefreshTriggers, collectPowerDecreaseTriggers, collectMoveToDeckTriggers, collectFreezeTriggers, collectSelfEventTriggers, collectZoneMovedTriggers, collectDriveBecameTriggers, collectBeatBecameTriggers, collectHandDiscardTriggers, collectOppArtsUseTriggers, collectOppArtsAffectedOwnSigni, collectArtsUseTriggers, collectFieldTriggers, collectPlacedSelfOnPlayTriggers, collectAssistOnPlayTriggers, collectOptionalNoCostOnPlayForGrow, collectBloomTriggers, collectTurnTriggers, collectAllyPlayOrOppDiscardTriggers, collectMaterialUsedByPlayerTriggers, collectMaterialUsedOnSigniTriggers, collectBanishOppByEffectTriggers, collectLrigUnderMovedTriggers, collectDeckShuffledTriggers, collectKeywordGainedTriggers, collectSigniDownUpTriggers, collectHandAddedTriggers, collectEnergyToFieldTriggers, collectLifeClothAddedTriggers, collectLifeClothMovedTriggers, collectOppEnergyAddedTriggers, collectLrigAttackDefenderTriggers, collectAllyLrigAttackTriggers, attackingLrigPrintedEffects, collectSigniCrashTotalTriggers, collectOppResourceLossTriggers, collectAttackerSelfTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, crashCauseMatches, spellUseTriggerMatches, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, optionalOnPlayCostStub, wrapOptionalOnPlay, applyAbilityCostReduction, collectPlayerDamagedTriggers, attackerSelfUsedIds, collectAbilityRemovedNums, collectSelfRevealFromHandTriggers, liveEffectsOf, type TrigCtx } from '../src/engine/triggerCollect';
+import { collectTargetedTriggers, collectLrigGrowTriggers, collectCoinPaidTriggers, collectPowerZeroTriggers, collectArmorTriggers, collectDeckTrashSelfTriggers, collectAnyZoneTrashSelfTriggers, collectTrashTriggers, collectBanishTriggers, collectLeaveFieldTriggers, collectDrawTriggers, collectOppDrawTriggers, collectMillTriggers, collectCharmToTrashTriggers, collectMagicBoxFlippedTriggers, collectAcceToTrashTriggers, collectAttachedTriggers, collectCoinGainedTriggers, collectAbilityActivatedTriggers, collectAttackEndTriggers, collectEnergyToTrashTriggers, collectRefreshTriggers, collectPowerDecreaseTriggers, collectMoveToDeckTriggers, collectFreezeTriggers, collectSelfEventTriggers, collectZoneMovedTriggers, collectDriveBecameTriggers, collectBeatBecameTriggers, collectHandDiscardTriggers, collectOppArtsUseTriggers, collectOppArtsAffectedOwnSigni, collectArtsUseTriggers, collectFieldTriggers, collectPlacedSelfOnPlayTriggers, collectAssistOnPlayTriggers, collectOptionalNoCostOnPlayForGrow, collectBloomTriggers, collectTurnTriggers, collectAllyPlayOrOppDiscardTriggers, collectMaterialUsedByPlayerTriggers, collectMaterialUsedOnSigniTriggers, collectBanishOppByEffectTriggers, collectSigniBanishOppByEffectTriggers, collectLrigUnderMovedTriggers, collectDeckShuffledTriggers, collectKeywordGainedTriggers, collectSigniDownUpTriggers, collectHandAddedTriggers, collectEnergyToFieldTriggers, collectLifeClothAddedTriggers, collectLifeClothMovedTriggers, collectOppEnergyAddedTriggers, collectLrigAttackDefenderTriggers, collectAllyLrigAttackTriggers, attackingLrigPrintedEffects, collectSigniCrashTotalTriggers, collectOppResourceLossTriggers, collectAttackerSelfTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, crashCauseMatches, spellUseTriggerMatches, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, optionalOnPlayCostStub, wrapOptionalOnPlay, applyAbilityCostReduction, collectPlayerDamagedTriggers, attackerSelfUsedIds, collectAbilityRemovedNums, collectSelfRevealFromHandTriggers, liveEffectsOf, type TrigCtx } from '../src/engine/triggerCollect';
 import { collectNaturalTrapTrigger } from '../src/engine/naturalTrap';
 import { battleBanisherMatchesTrigger, collectTrapActivateTriggers, collectTrapSetTriggers, collectLrigAttackGuardedTriggers, collectEnergyAddedSelfTriggers, collectTrashAddedTriggers, collectBattleBanishDelayedTriggers, collectSigniAttackDelayedTriggers, collectAttackEndDelayedTriggers, collectAttackerSelfDelayedTriggers, collectRevealedFromHandTriggers } from '../src/engine/triggerCollect';
 import { collectLrigFlipTriggers, collectOppLifeCrashedTriggers, attackerSelfTriggerFilterOk, oppLifeCrashSourceMatches } from '../src/engine/triggerCollect';
@@ -11608,16 +11608,17 @@ test('アップ状態フィルタ 構造固定（対戦相手のアップ状態�
 // 31枚が ON_PLAY（「場に出たとき」）へ誤フォールバックしていた＝実質「召喚しただけで発火する」幻覚の回帰ガード。
 test('ON_SIGNI_BANISH_OPPONENT 構造固定（バトル勝利トリガーが ON_PLAY に化けていない・scope も原文どおり）', () => {
   // 「このシグニがバトルによって対戦相手のシグニ1体をバニッシュしたとき、【エナチャージ1】」＝self
-  const e1 = (effectsMap.get('WXDi-P05-070') ?? []).find(e => e.timing?.includes('ON_SIGNI_BANISH_OPPONENT'));
-  ok(!!e1, 'WXDi-P05-070: ON_SIGNI_BANISH_OPPONENT のはず（ON_PLAY ではない）');
+  // 🆕2026-12-05（`O-587`）＝「バトルによって」と書いたものは `ON_SIGNI_BANISH_BATTLE`（バトルだけ）・書いていないものは OPPONENT（効果でも）。
+  const e1 = (effectsMap.get('WXDi-P05-070') ?? []).find(e => e.timing?.includes('ON_SIGNI_BANISH_BATTLE'));
+  ok(!!e1, 'WXDi-P05-070: ON_SIGNI_BANISH_BATTLE のはず（ON_PLAY ではない）');
   eq(e1?.triggerScope ?? 'self', 'self', 'WXDi-P05-070: scope=self（このシグニが）');
   ok(!JSON.stringify(e1).includes('ON_PLAY'), 'WXDi-P05-070: ON_PLAY へ戻っていない');
   // 「あなたの＜水獣＞のシグニがバトルによって…バニッシュしたとき」＝any_ally + triggerFilter{story:水獣}
-  const e2 = (effectsMap.get('WXEX2-40') ?? []).find(e => e.timing?.includes('ON_SIGNI_BANISH_OPPONENT'));
-  ok(!!e2, 'WXEX2-40: ON_SIGNI_BANISH_OPPONENT のはず');
+  const e2 = (effectsMap.get('WXEX2-40') ?? []).find(e => e.timing?.includes('ON_SIGNI_BANISH_BATTLE'));
+  ok(!!e2, 'WXEX2-40: ON_SIGNI_BANISH_BATTLE のはず');
   eq(e2?.triggerScope, 'any_ally', 'WXEX2-40: scope=any_ally（あなたの＜水獣＞のシグニが）');
   eq(e2?.triggerFilter?.story, '水獣', 'WXEX2-40: triggerFilter.story=水獣');
-  // 「バトルによって」が明記されない表記も同じ timing（効果バニッシュは必ず「効果によって」と明記されるため）。
+  // 「バトルによって」が明記されない表記は OPPONENT（バトルでも効果でも誘発＝2026-12-05 `O-587` ユーザー裁定）。
   const e3 = (effectsMap.get('WX10-048') ?? []).find(e => e.timing?.includes('ON_SIGNI_BANISH_OPPONENT'));
   ok(!!e3, 'WX10-048（「このシグニが対戦相手のシグニ1体をバニッシュしたとき」）: ON_SIGNI_BANISH_OPPONENT のはず');
   eq(e3?.triggerScope ?? 'self', 'self', 'WX10-048: scope=self');
@@ -11626,8 +11627,8 @@ test('ON_SIGNI_BANISH_OPPONENT 構造固定（バトル勝利トリガーが ON_
 // 従来「正面以外の」を含む語彙がなく ON_PLAY へ誤フォールバック＋UP先も targetsBattleAttacker が無く任意の自シグニへ
 // 潰れていた回帰ガード。scope=any_ally（能力ホスト≠アタッカーになりうる）のため thisCardOnly ではなく専用フラグを使う。
 test('WX17-032 banishedNotFront 構造固定（ON_PLAY に化けていない・any_ally scope・UP先がバトルアタッカー照応）', () => {
-  const e1 = (effectsMap.get('WX17-032') ?? []).find(e => e.timing?.includes('ON_SIGNI_BANISH_OPPONENT'));
-  ok(!!e1, 'WX17-032-E1: ON_SIGNI_BANISH_OPPONENT のはず（ON_PLAY ではない）');
+  const e1 = (effectsMap.get('WX17-032') ?? []).find(e => e.timing?.includes('ON_SIGNI_BANISH_BATTLE'));
+  ok(!!e1, 'WX17-032-E1: ON_SIGNI_BANISH_BATTLE のはず（ON_PLAY ではない・「バトルによって」）');
   eq(e1?.triggerScope, 'any_ally', 'WX17-032-E1: scope=any_ally（あなたのシグニが）');
   eq(e1?.triggerCondition?.banishedNotFront, true, 'WX17-032-E1: triggerCondition.banishedNotFront=true');
   const upAction = e1?.action as { type?: string; targetsBattleAttacker?: boolean } | undefined;
@@ -11732,7 +11733,7 @@ test('引用付与の内側 parse（WX24-P1-017）：GRANT_EFFECT targetsLastPro
   eq(ge?.targetsLastProcessed, true, 'targetsLastProcessed（この方法で場に出たシグニ）');
   const inner = ge?.effect;
   ok(!!inner, '内側 ability が展開されている（rawText のままではない）');
-  ok(!!inner?.timing?.includes('ON_SIGNI_BANISH_OPPONENT'), `内側 timing=ON_SIGNI_BANISH_OPPONENT got=${JSON.stringify(inner?.timing)}`);
+  ok(!!inner?.timing?.includes('ON_SIGNI_BANISH_BATTLE'), `内側 timing=ON_SIGNI_BANISH_BATTLE（「バトルによって」） got=${JSON.stringify(inner?.timing)}`);
   const ia = JSON.stringify(inner?.action);
   ok(ia.includes('"UP"'), `内側に UP（このシグニをアップし）が含まれる got=${ia}`);
   ok(ia.includes('"REMOVE_ABILITIES"') && ia.includes('"UNTIL_END_OF_TURN"'), `内側 REMOVE_ABILITIES は UNTIL_END_OF_TURN got=${ia}`);
@@ -21709,14 +21710,14 @@ test('parse timing 語彙: 被バニッシュ状態 filter＋placedFront レベ�
   const mk = (t: string) => parseCardEffects({ CardNum: 'TEST-T16B2', Type: 'シグニ', EffectText: `【自】：${t}` } as unknown as CardData)[0];
   // banishedFilter（被バニッシュシグニの状態限定＝engine battleBanishEntries がバトル前状態で matchesStateFilter 評価）
   const fz = mk('このシグニがバトルによって対戦相手の凍結状態のシグニをバニッシュしたとき、対戦相手のライフクロス１枚をクラッシュする。');
-  eq(fz.timing?.[0], 'ON_SIGNI_BANISH_OPPONENT', '凍結バニッシュ→OPPONENT');
+  eq(fz.timing?.[0], 'ON_SIGNI_BANISH_BATTLE', '「バトルによって」凍結バニッシュ→BATTLE');
   eq(fz.triggerCondition?.banishedFilter?.isFrozen, true, '凍結→banishedFilter.isFrozen');
   eq(mk('このシグニが感染状態のシグニ１体をバニッシュしたとき、カードを１枚引く。').triggerCondition?.banishedFilter?.infected, true, '感染→banishedFilter.infected（バトルによって明記なし形）');
   eq(mk('このシグニがバトルによって【チャーム】が付いている対戦相手のシグニをバニッシュしたとき、対戦相手のライフクロス１枚をクラッシュする。').triggerCondition?.banishedFilter?.hasCharm, true, 'チャーム付き→banishedFilter.hasCharm');
   eq(mk('このシグニがバトルによって対戦相手のシグニをバニッシュしたとき、カードを１枚引く。').triggerCondition?.banishedFilter, undefined, '基本形は banishedFilter を刻まない（過剰限定しない）');
   // banishedNotFront（被バニッシュシグニの位置限定「正面以外の」・WX17-032・タスク16[B]）
   const nf = mk('あなたのシグニがバトルによって正面以外のシグニをバニッシュしたとき、そのアタックしているシグニをアップする。');
-  eq(nf.timing?.[0], 'ON_SIGNI_BANISH_OPPONENT', '正面以外バニッシュ→OPPONENT');
+  eq(nf.timing?.[0], 'ON_SIGNI_BANISH_BATTLE', '「バトルによって」正面以外バニッシュ→BATTLE（O-587）');
   eq(nf.triggerScope, 'any_ally', 'あなたのシグニが→any_ally');
   eq(nf.triggerCondition?.banishedNotFront, true, '正面以外→banishedNotFront');
   // placedFront＋levelRange（engine collectFieldTriggers が placedFront 判定の前に triggerFilter を matchesFilter 評価）
@@ -32297,6 +32298,65 @@ test('2026-12-05 「次のターンの間」は直後のターンだけ封じる
       ok(blocked(boundary(o0, true), id), `${num}: 相手の次のターンにも ${id} を封じる`);
     }
   }
+}));
+
+test('2026-12-05 O-587「シグニが対戦相手のシグニをバニッシュしたとき」（「バトルによって」なし）は効果でのバニッシュでも誘発する', () => withSavedCursor(() => {
+  // 🔑ユーザー裁定＝「バトルによって」と書いていなければバトルでも効果でも誘発する（RULES R-74）。
+  //   🔴旧＝効果のバニッシュの経路は `ON_SIGNI_BANISH_OPPONENT_BY_EFFECT`（「効果によって」明記）しか集めず、30ノードがバトルでしか誘発しなかった。
+  const ctx = trigCtx(HOST);
+  const victim = `${SIGNI}#900`, victim2 = `${SIGNI}#901`;
+  const oppBefore = mkState({ signi: [victim, null, victim2] });
+  const oppAfter = mkState({ signi: [null, null, null] });
+  const ids = (r: { entries: StackEntry[] }) => r.entries.map(e => e.effectId);
+  // ① このシグニが（WX10-048）＝自分の効果でバニッシュしたら誘発・他のシグニの効果では誘発しない
+  const me = mkState({ signi: ['WX10-048', SIGNI, null] });
+  const r1 = collectSigniBanishOppByEffectTriggers(ctx, 'WX10-048', HOST, me, oppBefore, oppAfter, [victim]);
+  eq(ids(r1).includes('WX10-048-E1'), true, '🔴自分の効果で対戦相手のシグニをバニッシュしても誘発しない');
+  eq(r1.entries.find(e => e.effectId === 'WX10-048-E1')?.triggeringCardNum, victim, 'バニッシュされたシグニを参照に載せる');
+  eq(ids(collectSigniBanishOppByEffectTriggers(ctx, SIGNI, HOST, me, oppBefore, oppAfter, [victim])).includes('WX10-048-E1'), false, '他のシグニの効果で誘発した（「このシグニが」）');
+  // ② 発生源が場のシグニでない（スペル・アーツ）＝誘発しない
+  eq(collectSigniBanishOppByEffectTriggers(ctx, 'WX01-073', HOST, me, oppBefore, oppAfter, [victim]).entries.length, 0, '🔴スペルの効果でも「シグニがバニッシュした」扱い');
+  // ③ あなたのシグニが（WD12-013・any_ally）＝場の他のシグニの効果でも誘発・2体なら2回
+  const ally = mkState({ signi: ['WD12-013', SIGNI, null] });
+  eq(ids(collectSigniBanishOppByEffectTriggers(ctx, SIGNI, HOST, ally, oppBefore, oppAfter, [victim, victim2])).filter(x => x === 'WD12-013-E1').length, 2, '1体ごとに誘発しない');
+  // ④ 正面の（banishedFrontOnly）／正面以外の（banishedNotFront）＝バニッシュした側のゾーンの向かい（2 - 添字）で判定
+  const syn = (id: string, tc: Record<string, unknown>, timing = 'ON_SIGNI_BANISH_OPPONENT') => ({
+    effectId: id, effectType: 'AUTO', timing: [timing], triggerScope: 'self', triggerCondition: tc,
+    action: { type: 'DRAW', count: 1 }, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
+  }) as unknown as CardEffect;
+  const synMap = new Map(effectsMap);
+  synMap.set('SYN', [syn('SYN-F', { banishedFrontOnly: true }), syn('SYN-N', { banishedNotFront: true }), syn('SYN-B', {}, 'ON_SIGNI_BANISH_BATTLE')]);
+  const sctx = { ...ctx, effectsMap: synMap };
+  const synMe = mkState({ signi: ['SYN', null, null] }); // 添字0 ⇒ 正面は相手の添字2
+  eq(ids(collectSigniBanishOppByEffectTriggers(sctx, 'SYN', HOST, synMe, oppBefore, oppAfter, [victim2])).join(), 'SYN-F', '正面のシグニ（添字2）');
+  eq(ids(collectSigniBanishOppByEffectTriggers(sctx, 'SYN', HOST, synMe, oppBefore, oppAfter, [victim])).join(), 'SYN-N', '正面以外のシグニ（添字0）');
+  // ⑤ 「バトルによって」（ON_SIGNI_BANISH_BATTLE）は効果では誘発しない＝上の2つで SYN-B が一度も出ていない
+  // ⑥ あなたのターンの間（WXEX2-35・turnOwner:self）＝相手のターンでは誘発しない
+  const ryu = mkState({ signi: ['WXEX2-35', null, null] });
+  eq(ids(collectSigniBanishOppByEffectTriggers(ctx, 'WXEX2-35', HOST, ryu, oppBefore, oppAfter, [victim])).includes('WXEX2-35-E1'), true, '自分のターンに誘発しない');
+  eq(ids(collectSigniBanishOppByEffectTriggers(trigCtx(GUEST), 'WXEX2-35', HOST, ryu, oppBefore, oppAfter, [victim])).includes('WXEX2-35-E1'), false, '🔴「あなたのターンの間」を相手のターンにも誘発した');
+  // ⑦ 遅延（WD15-023「このターン、あなたの＜龍獣＞のシグニが…バニッシュしたとき」）は効果でも・「バトルによって」の遅延は効果では誘発しない
+  const wd15 = effectsMap.get('WD15-023')![0].action as unknown as Record<string, unknown>;
+  const dtOpp = { ...wd15, sourceCardNum: 'WD15-023' };
+  const dtBattle = { ...wd15, trigger: { ...(wd15.trigger as object), timing: 'ON_SIGNI_BANISH_BATTLE' } };
+  const withDt = (dts: unknown[]) => ({ ...ryu, delayed_triggers: dts } as unknown as PlayerState);
+  eq(collectSigniBanishOppByEffectTriggers(ctx, 'WXEX2-35', HOST, withDt([dtOpp]), oppBefore, oppAfter, [victim]).entries.some(e => e.effectId === 'DELAYED_TRIGGER'), true, '🔴WD15-023 の遅延が効果のバニッシュで誘発しない');
+  eq(collectSigniBanishOppByEffectTriggers(ctx, 'WXEX2-35', HOST, withDt([dtBattle]), oppBefore, oppAfter, [victim]).entries.some(e => e.effectId === 'DELAYED_TRIGGER'), false, '「バトルによって」の遅延が効果で誘発した');
+  // ⑧ 全数＝live の timing と原文の「バトルによって」が一致する（BATTLE＝書いてある／OPPONENT＝書いていない）
+  const wrong: string[] = []; let nOpp = 0, nBattle = 0;
+  const visit = (n: unknown, text: string, id: string) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(x => visit(x, text, id)); return; }
+    const o = n as Record<string, unknown>;
+    const tl = ([] as unknown[]).concat(o.timing ?? [], (o.trigger as { timing?: unknown } | undefined)?.timing ?? []);
+    const battle = /バトルによって[^。『』「」]{0,30}?をバニッシュしたとき/.test(text);
+    if (tl.includes('ON_SIGNI_BANISH_OPPONENT')) { nOpp++; if (battle) wrong.push(`${id}:OPPONENT`); }
+    if (tl.includes('ON_SIGNI_BANISH_BATTLE')) { nBattle++; if (!battle) wrong.push(`${id}:BATTLE`); }
+    for (const v of Object.values(o)) visit(v, text, id);
+  };
+  for (const [num, effs] of effectsMap) for (const e of effs) visit(e, abilityBlockTextOf(cardMap.get(num), e.effectId), e.effectId);
+  eq(wrong.join(' '), '', '🔴timing と原文の「バトルによって」が食い違う');
+  ok(nOpp >= 25 && nBattle >= 40, `母集団が想定外（OPPONENT ${nOpp}／BATTLE ${nBattle}）`);
 }));
 
 test('2026-12-05 「デッキの上からN枚**見る**」は見た札の名前を共有ログに出さない（SP38-007・WX16-054／公開する WX10-085 は出す）', () => withSavedCursor(() => {
@@ -66208,7 +66268,7 @@ test('バグ報告 56f71f42: シックネス・ラブはウィルスを取り除
 test('索引C 2026-09-01: O-176/O-204 遅延トリガーが発生源の絞りを保持する', () => {
   // O-176＝「あなたの＜龍獣＞のシグニが…バニッシュしたとき」（WD15-023-E1）＝**バニッシュした側**の絞り。
   const d = (manualEffect('WD15-023', 'WD15-023-E1').action as Extract<EffectAction, { type: 'INSTALL_DELAYED_TRIGGER' }>);
-  eq(d.trigger.timing, 'ON_SIGNI_BANISH_BATTLE', 'バトルでのバニッシュを拾う timing');
+  eq(d.trigger.timing, 'ON_SIGNI_BANISH_OPPONENT', '「バトルによって」が無い＝バトルでも効果でも拾う timing（O-587）');
   eq((d.trigger.banisherFilter as { story?: string } | undefined)?.story, '龍獣', 'バニッシュした側のクラスで絞る');
   ok(JSON.stringify(d.effect).includes('levelLtTriggerSource'),
     '「その＜龍獣＞のシグニより低いレベル」＝トリガー元基準の比較を保持する');

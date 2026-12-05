@@ -8023,10 +8023,8 @@ export interface CardEffect {
     /**
      * 🆕**「このシグニが**正面にある**シグニ１体をバニッシュしたとき」**（§5.3 `O-60` 第62バッチ・
      * 2026-09-03・`WD17-001-E2` の引用能力）＝`banishedNotFront` の**正の向き**。
-     * ⚠**engine 未配線**（消費は `banishedNotFront` と同じ `battleBanishEntries` のゾーン比較になる予定）＝
-     *   いまは `ON_SIGNI_BANISH_OPPONENT` の近似（＝正面以外を効果でバニッシュしても発火する）。
-     *   ⚠**出さないと原文照合から制約が丸ごと消える**ので、宣言だけは載せる。
-     *   配線は §5.3 `O-235` に登録した（`src/screens/BattleScreen.tsx` を触る＝実機必須）。
+     * 消費＝効果でのバニッシュ（2026-12-05 `O-587`・`collectSigniBanishOppByEffectTriggers`＝バニッシュした側の正面のゾーンか）。
+     *   バトルでバニッシュする相手は常に正面なので、バトルの経路では見ない。
      */
     banishedFrontOnly?: boolean;
     banishedFilter?: TargetFilter;                    // ON_SIGNI_BANISH_OPPONENT/_BATTLE の被バニッシュシグニ限定（「感染状態の/凍結状態の/【チャーム】が付いている…シグニをバニッシュしたとき」WX16-079/WXK02-054/WXEX2-76 等）。バニッシュ**直前**の盤面状態（matchesStateFilter＝infected/isFrozen/hasCharm）＋カードデータ（matchesFilter）で判定。triggerFilter は any_ally scope で**バニッシュした側**に使われるため別軸

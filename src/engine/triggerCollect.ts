@@ -247,6 +247,9 @@ const effectCauseMatches = (eff: CardEffect, controllerId: string, causeOwnerId?
   return true;
 };
 
+/** 🆕2026-12-05（`O-587`）＝バトルで相手のシグニをバニッシュしたときに見る timing（「バトルによって」＝BATTLE／書いていない＝OPPONENT）。 */
+export const BANISH_OPP_TIMINGS_BATTLE: readonly string[] = ['ON_SIGNI_BANISH_BATTLE', 'ON_SIGNI_BANISH_OPPONENT'];
+
 /** バトルで相手シグニをバニッシュした側に対する watcher の scope/filter/使用回数判定。 */
 export function battleBanisherMatchesTrigger(
   effect: CardEffect,
@@ -283,21 +286,27 @@ export function collectBattleBanishDelayedTriggers(
   banisherState: PlayerState,
   banisherCardNum?: string,
   delayedTriggers = banisherState.delayed_triggers ?? [],
+  // 🆕2026-12-05（`O-587`）＝バトルでは両方（「バトルによって」＝BATTLE／書いていない＝OPPONENT）、効果では OPPONENT だけ。
+  timings: readonly string[] = BANISH_OPP_TIMINGS_BATTLE,
+  byEffect = false,
 ): StackEntry[] {
   const entries: StackEntry[] = [];
   for (const dt of delayedTriggers) {
-    if (dt.trigger?.timing !== 'ON_SIGNI_BANISH_BATTLE') continue;
+    const dtTiming = dt.trigger?.timing;
+    if (!dtTiming || !timings.includes(dtTiming)) continue;
     // 🆕バニッシュした側のカード条件（2026-08-31 続き748・「あなたの**＜龍獣＞の**シグニが〜」）。
     if (dt.trigger.banisherFilter
       && !matchesFilter(ctx.cardMap.get(getCardNum(banisherCardNum ?? '')), dt.trigger.banisherFilter)) continue;
     entries.push({
       id: ctx.genId(), playerId: banisherId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
-      label: `${dt.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズ' : 'このターン'}の遅延トリガー（バトルバニッシュ時）`,
+      label: `${dt.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズ' : 'このターン'}の遅延トリガー（${byEffect ? '効果で' : 'バトルで'}バニッシュしたとき）`,
       effect: {
-        effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_SIGNI_BANISH_BATTLE'],
+        effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: [dtTiming as 'ON_SIGNI_BANISH_BATTLE'],
         action: dt.effect, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
       },
       triggeringCardNum: banisherCardNum,
+      // 効果の経路は解決の入口（`consumeDelayedOnceByKey`）で「次に」の1回を外す（バトルの経路は収集時に外す）。
+      ...(byEffect && dt.once ? { delayedOnceKey: delayedOnceKeyOf(dt) } : {}),
     });
   }
   return entries;
@@ -5912,6 +5921,82 @@ export function collectBanishOppByEffectTriggers(
         label: `${cardName} の【自】効果（味方ウェポンが効果でバニッシュ時）`, effect: eff, triggeringCardNum: banisherCardNum,
       });
     }
+  }
+  return { entries, usedOncePerTurnIds };
+}
+
+/**
+ * 🆕2026-12-05（`O-587`・ユーザー裁定）＝「（この／あなたの）シグニが対戦相手のシグニをバニッシュしたとき」
+ * （「バトルによって」と書いていない＝`ON_SIGNI_BANISH_OPPONENT`）を、**効果によるバニッシュ**でも集める。
+ * 判定はバトルの経路（`resolveSigniBattle.ts` の `battleBanishEntries`）と同じ部品を使う＝主語（`battleBanisherMatchesTrigger`）・
+ * 被バニッシュの限定（`banishedFilter`＝直前の盤面で）・正面（`banishedFrontOnly`／`banishedNotFront`）・`condition`・`turnOwner`。
+ * - バニッシュした「シグニ」＝その効果の発生源が**発生源側の場のシグニ**であるとき（スペル・アーツ・ルリグの効果は該当しない）。
+ * - 1体ごとに誘発する（「シグニ１体をバニッシュしたとき」）。
+ * - 遅延トリガー（`WD15-023`）も同じ timing だけを集める（「バトルによって」の遅延はバトルだけ）。
+ */
+export function collectSigniBanishOppByEffectTriggers(
+  ctx: TrigCtx,
+  banisherCardNum: string,
+  banisherOwnerId: string,
+  banisherState: PlayerState,
+  oppStateBefore: PlayerState,
+  oppStateAfter: PlayerState,
+  banishedNums: readonly string[],
+): { entries: StackEntry[]; usedOncePerTurnIds: string[] } {
+  const entries: StackEntry[] = [];
+  const usedOncePerTurnIds: string[] = [];
+  if (banishedNums.length === 0) return { entries, usedOncePerTurnIds };
+  const myStacks = fieldSigniStacks(banisherState);
+  const banisherZone = myStacks.findIndex(st => st?.at(-1) === banisherCardNum);
+  if (banisherZone < 0) return { entries, usedOncePerTurnIds };
+  const watcherIsTurn = ctx.activeUserId === banisherOwnerId;
+  const banisherCard = ctx.cardMap.get(getCardNum(banisherCardNum));
+  const banisherPower = ctx.effectivePowers?.get(banisherCardNum);
+  const blocked = banisherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
+  const watchers: { num: string; effs: CardEffect[] }[] = [];
+  if (!blocked) {
+    for (const st of myStacks) { const t = st?.at(-1); if (t) watchers.push({ num: t, effs: effsOf(ctx, t) }); }
+  }
+  const lrigTop = banisherState.field.lrig.at(-1);
+  if (lrigTop) {
+    watchers.push({ num: lrigTop, effs: [
+      ...effsOf(ctx, lrigTop),
+      ...grantedStoreWatchers(banisherState, 'ON_SIGNI_BANISH_OPPONENT', ['any_ally', 'any']).map(w => w.effect),
+    ] });
+  }
+  const oppStacksBefore = fieldSigniStacks(oppStateBefore);
+  const frontZone = banisherZone <= 2 ? 2 - banisherZone : -1; // チアゾーン（添字3）には正面が無い
+  for (const [bi, banished] of banishedNums.entries()) {
+    const zi = oppStacksBefore.findIndex(st => st?.at(-1) === banished);
+    for (const { num: watcher, effs } of watchers) {
+      for (const eff of effs) {
+        if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SIGNI_BANISH_OPPONENT')) continue;
+        if (!battleBanisherMatchesTrigger(eff, watcher, banisherCardNum, banisherCard, banisherPower,
+          banisherState.actions_done, usedOncePerTurnIds)) continue;
+        const tc = eff.triggerCondition;
+        if (tc?.banishedFilter) {
+          if (!matchesFilter(ctx.cardMap.get(getCardNum(banished)), tc.banishedFilter)) continue;
+          if (zi < 0 || !matchesStateFilter(oppStateBefore, zi, tc.banishedFilter)) continue;
+        }
+        if (tc?.banishedFrontOnly && (zi < 0 || zi !== frontZone)) continue;
+        if (tc?.banishedNotFront && zi === frontZone) continue;
+        if (tc?.turnOwner === 'self' && !watcherIsTurn) continue;
+        if (tc?.turnOwner === 'opponent' && watcherIsTurn) continue;
+        if (eff.condition && !evalUseCondition(eff.condition, banisherState, oppStateAfter, ctx.cardMap, watcher, ctx.turnPhase, ctx.effectivePowers)) continue;
+        if (eff.usageLimit === 'once_per_turn') usedOncePerTurnIds.push(eff.effectId);
+        const cardName = ctx.cardMap.get(getCardNum(watcher))?.CardName ?? watcher;
+        entries.push({
+          id: ctx.genId(), playerId: banisherOwnerId, cardNum: watcher, effectId: eff.effectId,
+          label: `${cardName} の【自】効果（効果でバニッシュしたとき）`, effect: eff,
+          triggeringCardNum: banished,
+          battleAttackerCardNum: banisherCardNum,
+          banishedSigniPower: parseInt(ctx.cardMap.get(getCardNum(banished))?.Power ?? '0') || 0,
+        });
+      }
+    }
+    entries.push(...collectBattleBanishDelayedTriggers(ctx, banisherOwnerId, banisherState, banisherCardNum,
+      // 「次に」（once）の遅延は1回の効果で2体バニッシュしても1回だけ。
+      bi === 0 ? undefined : (banisherState.delayed_triggers ?? []).filter(dt => !dt.once), ['ON_SIGNI_BANISH_OPPONENT'], true));
   }
   return { entries, usedOncePerTurnIds };
 }

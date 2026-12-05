@@ -2569,10 +2569,12 @@ function actionJa(a?: Action, effectType?: string): string {
       }
       // ON_SIGNI_BANISH_BATTLE（タスク12(lxi) 第7波・WX24-P4-011-E3）：遅延トリガーは**プレイヤー**に
       // 設置されるので主語は「あなたのシグニ」＝timingJa の「このシグニが…」（シグニ自身の【自】用）は使えない。
-      if (a.trigger?.timing === 'ON_SIGNI_BANISH_BATTLE') {
+      //   🆕2026-12-05（`O-587`）＝「バトルによって」が無い遅延（`ON_SIGNI_BANISH_OPPONENT`・`WD15-023`）は効果でも誘発する。
+      if (a.trigger?.timing === 'ON_SIGNI_BANISH_BATTLE' || a.trigger?.timing === 'ON_SIGNI_BANISH_OPPONENT') {
         const durIDT = a.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズの間' : a.duration === 'NEXT_TURN' ? '次のターンの間' : 'このターン';
         const nextIDT = a.once ? '次に' : '';
-        return `${durIDT}、${nextIDT}あなたの${filterJa(a.trigger.banisherFilter ?? {})}シグニがバトルによってシグニ1体をバニッシュしたとき、${actionJa(a.effect)}`;
+        const byIDT = a.trigger.timing === 'ON_SIGNI_BANISH_BATTLE' ? 'バトルによって' : '';
+        return `${durIDT}、${nextIDT}あなたの${filterJa(a.trigger.banisherFilter ?? {})}シグニが${byIDT}シグニ1体をバニッシュしたとき、${actionJa(a.effect)}`;
       }
       // 🆕2026-08-31 続き749＝汎用 timing の遅延（ドロー／手札を捨てた／手札から公開した）。
       //   `timingJa` のフォールバックだと「このシグニが…」になり主語が効果元へすり替わるので専用文にする。
@@ -6798,8 +6800,9 @@ const timingJa: Record<string, string> = {
   ON_CARD_ATTACHED: 'このシグニにカードが付いたとき',
   ON_SELF_REVEAL_FROM_HAND: 'あなたが自分の効果によって手札からカードを公開したとき',
   ON_BANISH: 'このシグニがバニッシュされたとき', ON_TRASH: 'このカードがトラッシュに置かれたとき',
-  ON_SIGNI_BANISH_OPPONENT: 'このシグニがバトルによって対戦相手のシグニをバニッシュしたとき',
-  ON_SIGNI_BANISH_BATTLE: 'このシグニがバトルで対戦相手のシグニをバニッシュしたとき',
+  // 🆕2026-12-05（`O-587`）＝OPPONENT は「バトルによって」と書いていない形（バトルでも効果でも誘発）。
+  ON_SIGNI_BANISH_OPPONENT: 'このシグニが対戦相手のシグニをバニッシュしたとき',
+  ON_SIGNI_BANISH_BATTLE: 'このシグニがバトルによって対戦相手のシグニをバニッシュしたとき',
   ON_TURN_START: 'ターン開始時', ON_TURN_END: 'ターン終了時',
   ON_ATTACK_PHASE_START: 'あなたのアタックフェイズ開始時', ON_LIFE_CRASHED: 'あなたのライフがクラッシュされたとき',
   ON_SIGNI_CRASHED_LIFE_TOTAL: 'このシグニが１ターンにライフクロスを合計１枚以上クラッシュしたとき',
@@ -7333,19 +7336,20 @@ function effJa(e: Eff): string {
     }
     // ON_SIGNI_BANISH_OPPONENT の banishedFilter/banishedNotFront（被バニッシュシグニの状態/位置限定・
     //   WX16-079/WXK02-054/WXEX2-76/WX17-032 等）。主語は triggerScope（self=このシグニ／any_ally=あなたのシグニ）。
-    if (t === 'ON_SIGNI_BANISH_OPPONENT' && (e.triggerCondition?.banishedFilter || e.triggerCondition?.banishedNotFront || e.triggerCondition?.banishedFrontOnly)) {
+    const banishByJa = t === 'ON_SIGNI_BANISH_BATTLE' ? 'バトルによって' : '';
+    if ((t === 'ON_SIGNI_BANISH_OPPONENT' || t === 'ON_SIGNI_BANISH_BATTLE') && (e.triggerCondition?.banishedFilter || e.triggerCondition?.banishedNotFront || e.triggerCondition?.banishedFrontOnly)) {
       const bf = e.triggerCondition.banishedFilter;
       const stJa = bf?.isFrozen ? '凍結状態の' : bf?.infected ? '感染状態の' : '';
       const charmJa = bf?.hasCharm ? '【チャーム】が付いている' : '';
       // 🆕`banishedFrontOnly`＝正の向き（§5.3 `O-60` 第62バッチ・2026-09-03）。
-      //   ⚠engine 未配線だが**逆翻訳には出す**（出さないと原文照合から「正面」の制約が消える）。
+      //   2026-12-05（`O-587`）に engine へ配線（効果でのバニッシュは `collectSigniBanishOppByEffectTriggers` がゾーンで判定・バトルは常に正面）。
       const frontJa = e.triggerCondition.banishedNotFront ? '正面以外の'
         : e.triggerCondition.banishedFrontOnly ? '正面の' : '';
       const subjJa = e.triggerScope === 'any_ally' ? 'あなたのシグニ' : 'このシグニ';
-      s = `${subjJa}がバトルによって${charmJa}${frontJa}対戦相手の${stJa}シグニをバニッシュしたとき`;
+      s = `${subjJa}が${banishByJa}${charmJa}${frontJa}対戦相手の${stJa}シグニをバニッシュしたとき`;
     }
-    if (t === 'ON_SIGNI_BANISH_OPPONENT' && e.triggerScope === 'any_ally' && e.triggerFilter?.powerRange?.min !== undefined) {
-      s = `あなたのパワー${e.triggerFilter.powerRange.min}以上のシグニが対戦相手のシグニ１体をバニッシュしたとき`;
+    if ((t === 'ON_SIGNI_BANISH_OPPONENT' || t === 'ON_SIGNI_BANISH_BATTLE') && e.triggerScope === 'any_ally' && e.triggerFilter?.powerRange?.min !== undefined) {
+      s = `あなたのパワー${e.triggerFilter.powerRange.min}以上のシグニが${banishByJa}対戦相手のシグニ１体をバニッシュしたとき`;
     }
     // ON_ARTS_USE の triggerFilter.color（「あなたが緑のアーツを使用したとき」WXK01-043）
     if (t === 'ON_ARTS_USE' && e.triggerFilter?.color && !e.timing?.includes('ON_OPP_ARTS_USE')) {

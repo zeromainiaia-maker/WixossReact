@@ -14920,6 +14920,36 @@ function applyRevealPickLookOnly(text: string, parsed: EffectAction): EffectActi
   return hit ? next : parsed;
 }
 
+/**
+ * 🆕2026-12-05（`O-587`・ユーザー裁定）＝「シグニが対戦相手のシグニをバニッシュしたとき」は**バトルでも効果でも**誘発し、
+ * 「**バトルによって**バニッシュしたとき」だけがバトル限定。parser の timing 判定は両方を `ON_SIGNI_BANISH_OPPONENT` に倒し、
+ * 主語・フィルタの抽出（`timing[0] === 'ON_SIGNI_BANISH_OPPONENT'` の分岐）もその名前で書かれている。
+ * ⇒ 抽出が全部済んだ**最後**に、原文が「バトルによって」だけの効果を `ON_SIGNI_BANISH_BATTLE` へ付け替える（付与能力の中も）。
+ * ⚠同じ能力ブロックに「バトルによって」と書かない形が同居したら降りる（どちらの能力か決められない）。
+ * 🔴**その場で書き換えない**（新しい木を返す）＝共有の定数ノードを汚す（`applyRevealPickLookOnly` の初版で実際に踏んだ）。
+ */
+function applyBanishBattleTiming(text: string, effect: CardEffect): CardEffect {
+  const battleRe = /バトルによって[^。『』「」]{0,30}?をバニッシュしたとき/g;
+  if (!battleRe.test(text)) return effect;
+  if (/をバニッシュしたとき/.test(text.replace(battleRe, ''))) return effect;
+  const visit = (node: unknown): unknown => {
+    if (!node || typeof node !== 'object') return node;
+    if (Array.isArray(node)) { const arr = node.map(visit); return arr.some((v, i) => v !== node[i]) ? arr : node; }
+    const obj = node as Record<string, unknown>;
+    let out: Record<string, unknown> | undefined;
+    for (const [k, v] of Object.entries(obj)) {
+      const nv = visit(v);
+      if (nv !== v) (out ??= { ...obj })[k] = nv;
+    }
+    const tl = obj.timing;
+    if (Array.isArray(tl) && tl.includes('ON_SIGNI_BANISH_OPPONENT')) {
+      (out ??= { ...obj }).timing = tl.map(t => (t === 'ON_SIGNI_BANISH_OPPONENT' ? 'ON_SIGNI_BANISH_BATTLE' : t));
+    }
+    return out ?? obj;
+  };
+  return visit(effect) as CardEffect;
+}
+
 function applyLookPickUpTo(text: string, parsed: EffectAction): EffectAction {
   const chains: LookPickStage[][] = [];
   const visit = (node: unknown): void => {
@@ -22608,9 +22638,10 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
              // 被バニッシュ側の状態限定（「【チャーム】が付いている／凍結状態の／感染状態の／正面以外の」＝WXEX2-76/WXK02-054/WX17-032 等）は
              // triggerCondition.banishedFilter/banishedNotFront に下で抽出（engine はバトル前状態で matchesStateFilter／ゾーン一致評価＝タスク16[B]）。
              : trigText.match(/バトルによって(?:正面以外の)?(?:【チャーム】が付いている)?(?:対戦相手の)?(?:凍結状態の|感染状態の)?シグニ[^。]{0,6}をバニッシュしたとき/) ? ['ON_SIGNI_BANISH_OPPONENT']
-             // 同上の「バトルによって」が明記されない表記（19件）。**効果によるバニッシュは必ず「効果によって」と
-             // 明記される**ため、明記が無い＝バトルによるバニッシュ（WX10-048「このシグニが対戦相手のシグニ1体を
-             // バニッシュしたとき」等）。上の BY_EFFECT 判定が先に走るので効果バニッシュを奪わない。
+             // 同上の「バトルによって」が明記されない表記（WX10-048「このシグニが対戦相手のシグニ1体をバニッシュしたとき」等）。
+             // 🆕2026-12-05（`O-587`・ユーザー裁定）＝**バトルでも効果でも誘発する**。上の「バトルによって」の枝も
+             // いったん同じ timing に倒し、主語・フィルタの抽出のあと `applyBanishBattleTiming` が「バトルによって」だけを
+             // `ON_SIGNI_BANISH_BATTLE` へ付け替える（旧＝明記が無い＝バトル、と読んでいた）。
              : trigText.match(/(?:この(?:シグニ|カード)|あなたの(?:他の)?(?:パワー[０-９\d]+以上の|＜[^＞]+＞の)?シグニ)(?:[０-９\d]+体)?が対戦相手のシグニ[^。]{0,6}をバニッシュしたとき/) ? ['ON_SIGNI_BANISH_OPPONENT']
              // 「このシグニが（正面の）（感染状態の）シグニN体をバニッシュしたとき」（「対戦相手の」明記なし・バトルバニッシュ・§3 Opusタスク16）。
              //   バトルでバニッシュする相手は常に正面＝相手シグニなので owner/正面 filter は不要（WX17-046 英知=7／WXK04-044 血晶武装 granted）。
@@ -32909,6 +32940,11 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     // 🆕2026-12-05＝「デッキの上からN枚**見る**」の `REVEAL_AND_PICK` に `lookOnly`（見た札を共有ログに出さない）。
     //   ⚠**全 pass のいちばん最後**＝マジックボックス等の専用ビルダーは `parseActionText` を通らない（実測＝早い段では15効果を取りこぼした）。
     if (srcDmg) effect.action = applyRevealPickLookOnly(srcDmg, effect.action);
+  }
+  // 🆕2026-12-05（`O-587`）＝「バトルによって」と書いたバニッシュの【自】だけをバトル限定の timing へ（関数の注記）。
+  for (let i = 0; i < effects.length; i++) {
+    const srcB = currentSourceTexts.get(effects[i].effectId);
+    if (srcB) effects[i] = applyBanishBattleTiming(srcB, effects[i]);
   }
   for (const effect of effects) normalizeCardNamesDeep(effect as unknown as Record<string, unknown>);
   _currentParseSourceTextStack.length = sourceTextDepth - 1;

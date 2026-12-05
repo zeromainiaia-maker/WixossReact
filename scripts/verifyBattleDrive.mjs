@@ -23736,6 +23736,52 @@ scenarios.v322EffectComplexRise = {
   },
 };
 
+// ── 2026-12-05（`O-587`・`V-327`）＝「あなたのシグニが対戦相手のシグニ１体をバニッシュしたとき」（「バトルによって」なし）は効果のバニッシュでも誘発する（《弍ノ遊　マトリョ》×《羅石　オリハルク》の【出】） ──────────
+// 🔴**実機が要る理由**＝効果側の収集は画面側（`boardDiffTriggers.ts` の `collectBanishOppByEffectInline`）から呼ぶ。
+// 🔑観測点＝《オリハルク》の【出】で相手の《ククリ》をバニッシュ → 《マトリョ》の【自】でエナの《マトリョ》が場に出る（旧＝バトルでしか誘発しなかった）。
+scenarios.v327BanishByEffectTrigger = {
+  title: '効果でバニッシュしても「シグニが対戦相手のシグニをバニッシュしたとき」が誘発する（WD12-013 × WX01-040）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD02-002#1'], 'field.signi': [null, ['WD12-013#1'], null],
+      'hand': ['WX01-040#1'], 'energy': ['WD12-013#401'], 'trash': [], 'actions_done': [], 'field.check': null,
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, ['WD01-013#901']], 'trash': [], 'field.check': null },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    H.log('手札クリック:', await H.clickTestId('my-hand-card-0') ?? '見つからず');
+    let summoned = false, banished = false;
+    for (let s = 0; s < 30; s++) {
+      await page.waitForTimeout(900);
+      let did = null;
+      const summonBtn = page.getByRole('button', { name: '召喚', exact: true }).first();
+      if (!summoned && await summonBtn.count() && await summonBtn.isVisible().catch(() => false)) { await summonBtn.click().catch(() => {}); did = 'btn:召喚'; summoned = true; }
+      if (!did && summoned) did = await H.clickTestId('summon-zone-0');
+      if (!did) {
+        const pick0 = page.getByTestId('pick-0').first();
+        if (await pick0.count() && await pick0.isVisible().catch(() => false)) {
+          const confirmReady = await page.getByRole('button', { name: /決定 \(1\// }).count();
+          if (!confirmReady) { await pick0.click().catch(() => {}); did = 'pick:pick-0'; }
+        }
+      }
+      if (!did) did = await H.clickTextOrBtn(['発動する', 'はい', '発動順序を確定', '確定', '決定', 'OK']);
+      const st = await H.queryState();
+      const guestFront = JSON.stringify(st?.guest?.fieldSigni ?? []);
+      if (summoned && !guestFront.includes('WD01-013#901')) banished = true;
+      const placed = JSON.stringify(st?.host?.fieldSigni ?? []).includes('WD12-013#401');
+      H.log(`  v327[${s}] -> ${did ?? 'なし'} | banished=${banished} placed=${placed} pEff=${st?.pendingEffect ?? '-'} stack=${JSON.stringify(st?.stackQueue ?? [])} host=${JSON.stringify(st?.host?.fieldSigni)}`);
+      if (placed) return { pass: true, detail: '効果でバニッシュ → 《マトリョ》の【自】が誘発してエナの《マトリョ》が場に出た' };
+      if (banished && !st?.pendingEffect && !(st?.stackLen > 0) && s > 8) {
+        return { pass: false, detail: `🔴効果でバニッシュしたのに【自】が誘発しない（logs=${JSON.stringify((st?.logTail ?? []).slice(-6))}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（host=${JSON.stringify(fin?.host?.fieldSigni)} guest=${JSON.stringify(fin?.guest?.fieldSigni)} logs=${JSON.stringify((fin?.logTail ?? []).slice(-6))}）` };
+  },
+};
+
 // ── 2026-12-05（レガシースペル監査・`V-324`）＝スペルの解決にも「対戦相手の効果を受けない」が効く（《落星の炎球》×《コードメイズ　ゴジュウ》） ──────────
 // 🔴**実機が要る理由**＝修正は画面側の解決経路（`cutinPass` が `effectProtectionCtxFields` を渡していなかった）。
 // 🔑観測点＝相手のターンの間・アップ状態の《ゴジュウ》は host のスペルでバニッシュされない（スペルはトラッシュへ・相手の場に残る）。
@@ -69746,7 +69792,8 @@ scenarios.zoomOfficialPage = {
 };
 order.push('zoomOfficialPage');
 order.push('v320CutinArtsTrigger', 'v321SpellModeDeclare', 'v322EffectComplexRise', 'v323CoinActLabel');
-order.push('v324SpellVsProtected', 'v325LookOnlyLog', 'v326FollowingTurnBlock');   // 2026-12-05 レガシースペル監査   // 2026-12-05 返済（O-579・O-581・O-584・バグ報告 2ec30405）
+order.push('v324SpellVsProtected', 'v325LookOnlyLog', 'v326FollowingTurnBlock');   // 2026-12-05 レガシースペル監査
+order.push('v327BanishByEffectTrigger');   // 2026-12-05 O-587   // 2026-12-05 返済（O-579・O-581・O-584・バグ報告 2ec30405）
 
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }

@@ -165,4 +165,4 @@ miss = 各ソース行について、その行の門から来る live カード�
   execUtils.ts:4872 <fn:satisfiesSelectionConstraint> const parts = [c?.EffectText ?? '', c?.LifeBurst ?? '', c?.BurstText ?? '']
   execUtils.ts:5247 <fn:matchesRiseFilter> return !!(card.EffectText?.includes('【ライズ】'));
   riseEffectPlace.ts:25 <fn:riseRequirementOfCard> const text = cardMap.get(getCardNum(cardNum))?.EffectText ?? '';
-  triggerCollect.ts:2056 <fn:resolveLeaveFieldDynamicFilters> .filter((c): c is CardData => !!c && !(c.EffectText ?? '').includes('【ライズ】'))
+  triggerCollect.ts:2065 <fn:resolveLeaveFieldDynamicFilters> .filter((c): c is CardData => !!c && !(c.EffectText ?? '').includes('【ライズ】'))

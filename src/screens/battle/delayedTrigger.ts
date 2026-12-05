@@ -1,20 +1,20 @@
 import type { PlayerState } from '../../types';
 import type { InstallDelayedTriggerAction } from '../../types/effects';
-import { delayedOnceKeyOf } from '../../engine/triggerCollect';
+import { BANISH_OPP_TIMINGS_BATTLE, delayedOnceKeyOf } from '../../engine/triggerCollect';
 
 /**
- * バトルバニッシュ時の遅延 watcher を収集し、「次に」(once) だけを消費する。
+ * バトルバニッシュ時の遅延 watcher（「バトルによって」＝BATTLE／書いていない＝OPPONENT・2026-12-05 `O-587`）を収集し、「次に」(once) だけを消費する。
  * once 省略の watcher は THIS_TURN の間残り、同じ timing で繰り返し発火する。
  */
 export function consumeBattleBanishDelayedTriggers(
   state: PlayerState,
 ): { fired: InstallDelayedTriggerAction[]; state: PlayerState } {
   const delayed = state.delayed_triggers ?? [];
-  const fired = delayed.filter(dt => dt.trigger?.timing === 'ON_SIGNI_BANISH_BATTLE');
+  const fired = delayed.filter(dt => BANISH_OPP_TIMINGS_BATTLE.includes(dt.trigger?.timing ?? ''));
   if (!fired.some(dt => dt.once)) return { fired, state };
 
   const remaining = delayed.filter(
-    dt => dt.trigger?.timing !== 'ON_SIGNI_BANISH_BATTLE' || !dt.once,
+    dt => !BANISH_OPP_TIMINGS_BATTLE.includes(dt.trigger?.timing ?? '') || !dt.once,
   );
   return {
     fired,
