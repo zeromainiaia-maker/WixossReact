@@ -35,7 +35,7 @@ import { buildEffectsMap, parseCardEffects, abilityBlockTextOf, DISTINCT_BATCH5C
 import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserUtils';
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
-import { drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
+import { evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
 // 5.3 O-60 第3・第4バッチ＝payload 化した収集経路（旧実装は全部 EffectText を regex で読んでいた）。
 import { collectLrigNameAliases, collectCopiedLrigAutoEffects, collectCopiedLrigContinuousEffects, collectDeployCountLimit, collectGrantedFromUnderSigni } from '../src/engine/effectEngine';
@@ -71,13 +71,13 @@ import {
   hasTrapAbilityCard, resolveFrontOfSelfCardNum,
   type ExecCtx, type ExecResult,
 } from '../src/engine/effectExecutor';
-import { collectTargetedTriggers, collectLrigGrowTriggers, collectCoinPaidTriggers, collectPowerZeroTriggers, collectArmorTriggers, collectDeckTrashSelfTriggers, collectAnyZoneTrashSelfTriggers, collectTrashTriggers, collectBanishTriggers, collectLeaveFieldTriggers, collectDrawTriggers, collectOppDrawTriggers, collectMillTriggers, collectCharmToTrashTriggers, collectMagicBoxFlippedTriggers, collectAcceToTrashTriggers, collectAttachedTriggers, collectCoinGainedTriggers, collectAbilityActivatedTriggers, collectAttackEndTriggers, collectEnergyToTrashTriggers, collectRefreshTriggers, collectPowerDecreaseTriggers, collectMoveToDeckTriggers, collectFreezeTriggers, collectSelfEventTriggers, collectZoneMovedTriggers, collectDriveBecameTriggers, collectBeatBecameTriggers, collectHandDiscardTriggers, collectOppArtsUseTriggers, collectOppArtsAffectedOwnSigni, collectArtsUseTriggers, collectFieldTriggers, collectPlacedSelfOnPlayTriggers, collectAssistOnPlayTriggers, collectOptionalNoCostOnPlayForGrow, collectBloomTriggers, collectTurnTriggers, collectAllyPlayOrOppDiscardTriggers, collectMaterialUsedByPlayerTriggers, collectMaterialUsedOnSigniTriggers, collectBanishOppByEffectTriggers, collectSigniBanishOppByEffectTriggers, collectLrigUnderMovedTriggers, collectDeckShuffledTriggers, collectKeywordGainedTriggers, collectSigniDownUpTriggers, collectHandAddedTriggers, collectEnergyToFieldTriggers, collectLifeClothAddedTriggers, collectLifeClothMovedTriggers, collectOppEnergyAddedTriggers, collectLrigAttackDefenderTriggers, collectAllyLrigAttackTriggers, attackingLrigPrintedEffects, collectSigniCrashTotalTriggers, collectOppResourceLossTriggers, collectAttackerSelfTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, crashCauseMatches, spellUseTriggerMatches, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, optionalOnPlayCostStub, wrapOptionalOnPlay, applyAbilityCostReduction, collectPlayerDamagedTriggers, attackerSelfUsedIds, collectAbilityRemovedNums, collectSelfRevealFromHandTriggers, liveEffectsOf, type TrigCtx } from '../src/engine/triggerCollect';
+import { collectTargetedTriggers, collectUnderLrigAutoGrants, collectKeyPlacedTriggers, collectLrigGrowTriggers, collectCoinPaidTriggers, collectPowerZeroTriggers, collectArmorTriggers, collectDeckTrashSelfTriggers, collectAnyZoneTrashSelfTriggers, collectTrashTriggers, collectBanishTriggers, collectLeaveFieldTriggers, collectDrawTriggers, collectOppDrawTriggers, collectMillTriggers, collectCharmToTrashTriggers, collectMagicBoxFlippedTriggers, collectAcceToTrashTriggers, collectAttachedTriggers, collectCoinGainedTriggers, collectAbilityActivatedTriggers, collectAttackEndTriggers, collectEnergyToTrashTriggers, collectRefreshTriggers, collectPowerDecreaseTriggers, collectMoveToDeckTriggers, collectFreezeTriggers, collectSelfEventTriggers, collectZoneMovedTriggers, collectDriveBecameTriggers, collectBeatBecameTriggers, collectHandDiscardTriggers, collectOppArtsUseTriggers, collectOppArtsAffectedOwnSigni, collectArtsUseTriggers, collectFieldTriggers, collectPlacedSelfOnPlayTriggers, collectAssistOnPlayTriggers, collectOptionalNoCostOnPlayForGrow, collectBloomTriggers, collectTurnTriggers, collectAllyPlayOrOppDiscardTriggers, collectMaterialUsedByPlayerTriggers, collectMaterialUsedOnSigniTriggers, collectBanishOppByEffectTriggers, collectSigniBanishOppByEffectTriggers, collectLrigUnderMovedTriggers, collectDeckShuffledTriggers, collectKeywordGainedTriggers, collectSigniDownUpTriggers, collectHandAddedTriggers, collectEnergyToFieldTriggers, collectLifeClothAddedTriggers, collectLifeClothMovedTriggers, collectOppEnergyAddedTriggers, collectLrigAttackDefenderTriggers, collectAllyLrigAttackTriggers, attackingLrigPrintedEffects, collectSigniCrashTotalTriggers, collectOppResourceLossTriggers, collectAttackerSelfTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, crashCauseMatches, spellUseTriggerMatches, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, optionalOnPlayCostStub, wrapOptionalOnPlay, applyAbilityCostReduction, collectPlayerDamagedTriggers, attackerSelfUsedIds, collectAbilityRemovedNums, collectSelfRevealFromHandTriggers, liveEffectsOf, type TrigCtx } from '../src/engine/triggerCollect';
 import { collectNaturalTrapTrigger } from '../src/engine/naturalTrap';
 import { battleBanisherMatchesTrigger, collectTrapActivateTriggers, collectTrapSetTriggers, collectLrigAttackGuardedTriggers, collectEnergyAddedSelfTriggers, collectTrashAddedTriggers, collectBattleBanishDelayedTriggers, collectSigniAttackDelayedTriggers, collectAttackEndDelayedTriggers, collectAttackerSelfDelayedTriggers, collectRevealedFromHandTriggers } from '../src/engine/triggerCollect';
 import { collectLrigFlipTriggers, collectOppLifeCrashedTriggers, attackerSelfTriggerFilterOk, oppLifeCrashSourceMatches } from '../src/engine/triggerCollect';
 import { collectSuppressedSigniTriggerNums, triggerEffectsForCollection } from '../src/engine/triggerCollect';
 import { countLrigUnderMoved, detectDeckShuffled, detectKeywordGained, detectNewlyDowned, detectNewlyUpped, detectHandAdded, detectLifeClothAdded, detectLifeClothMoved, detectEnergyAdded, detectEnergyAddedWithSource, detectUnderSigniTrashed, detectTrashAdded, detectPlacedFromZone } from '../src/engine/boardDiff';
-import { computeFieldSigniLimit, fieldTrashGroupsAffordable, fieldTrashGroupsSelectableZones, fieldTrashSelectableZones, fieldTrashSelectionSatisfied, reduceFieldSigniToLimit } from '../src/screens/battle/fieldLimit';
+import { computeFieldSigniLimit, fieldTrashGroupsAffordable, fieldTrashGroupsSelectableZones, fieldTrashSelectableZones, fieldTrashSelectionSatisfied } from '../src/screens/battle/fieldLimit';
 import { payFieldTrashCost } from '../src/screens/battle/fieldTrashCost';
 import { battleOppLifeCrashSourceMatches } from '../src/screens/battle/lifeCrashTriggers';
 import { acceCardsAt, allAcceCards, cloneAcceSlots, countAcce, findAcceZone, hasAcceAt } from '../src/utils/acce';
@@ -131,7 +131,7 @@ import { DISONA_CLASS_FILTER, cardLrigTypes, cardRestrictionLrigTypes, cardSigni
 import { signiClassesOf } from '../src/engine/cardClasses';
 import { findKeySlot, removeKeyToLrigTrash } from '../src/screens/battle/keyZone';
 import { clearZoneOnSigniLeave } from '../src/screens/battle/leaveFieldZone';
-import { applyLimitExcessTrash, pickLimitExcessZone, planLimitExcess, planRestrictionLoss } from '../src/screens/battle/limitExcess';
+import { applyLimitExcessTrash, limitExcessNeedsChoice, limitExcessReason, pickLimitExcessZone, planLimitExcess, planRestrictionLoss } from '../src/screens/battle/limitExcess';
 import { deployLimitBlockReason, deployLimitLogMessage } from '../src/engine/deployLimit';
 import { centerLrigLevelOf, signiPlaceableByLevel } from '../src/engine/placeLevelGate';
 import { collectRiseBanishSubstitutes, isDamageUnreplaceable } from '../src/engine/effectEngine';
@@ -3280,11 +3280,18 @@ test('DEPLOY_RESTRICT 配置数制限: 相手3体→超過1体トラッシュ＋
   //   だった。live を通すと parser→payload→engine の経路ごと検証できる。
   const ctx = mkCtx({}, { signi: [fresh(), fresh(), fresh()], trash: 0 }, 'WXK11-074');
   const liveAct = effectsMap.get('WXK11-074')!.find(e => e.effectId === 'WXK11-074-E1')!.action;
-  const r = run(liveAct, ctx);
-  const cnt = r.otherState.field.signi.filter(s => s && s.length > 0).length;
-  eq(cnt, 2, '相手シグニが2体になる');
+  const r0 = executeEffect({ effectId: 't', effectType: 'AUTO', timing: [], action: liveAct, duration: 'INSTANT', mandatory: true } as CardEffect, ctx);
+  // 🆕2026-12-05（レガシーのルリグ確認・`WX12-008`）＝**どれを残すかは持ち主（相手）が選ぶ**。🔴旧＝右のゾーンから自動で落としていた。
+  ok(!r0.done && r0.pending.type === 'SELECT_TARGET', '🔴持ち主に選ばせていない（自動で落とした）');
+  if (r0.done || r0.pending.type !== 'SELECT_TARGET') return;
+  eq((r0.pending as { opponentResponds?: boolean }).opponentResponds, true, '選ぶのは相手（持ち主）');
+  eq(r0.pending.count, 1, '超過1体を選ぶ'); eq(r0.pending.candidates.length, 3, '候補は場の3体全部');
+  const mid = tops(ctx.otherState)[1]!;
+  const r = resumeSelectTarget([mid], r0.pending as never, ctxAfter(r0, ctx));
+  eq(tops(r.otherState)[1], null, '選んだ中央のシグニがトラッシュへ');
+  ok(tops(r.otherState)[0] !== null && tops(r.otherState)[2] !== null, '選ばなかった2体は残る');
   eq(r.otherState.signi_deploy_count_limit, 2, '配置数上限フラグ=2');
-  eq(r.otherState.trash.length, 1, '超過1体をトラッシュ');
+  ok(r.otherState.trash.includes(mid), '超過1体をトラッシュ');
 });
 test('§5.0 系統 asDown: 「ダウン状態で場に出す」が ADD_TO_FIELD.asDown へ正準化されている（2026-09-08）', () => {
   // 🔴**この系統は「アップ状態で場に出る」＝そのターン中にアタックできる**という盤面差になる。
@@ -4722,18 +4729,8 @@ test('LIMIT_ALL_FIELD: WX04-005（LIMIT_ALL_FIELD_1）を持つルリグで上�
   eq(computeFieldSigniLimit(plain, withLrig, effectsMap, getCardNumG), 1, '相手ルリグが持っていても両者に適用（min）');
   eq(computeFieldSigniLimit(plain, plain, effectsMap, getCardNumG), 3, '誰も持たなければ既定3');
 });
-test('LIMIT_ALL_FIELD: reduceFieldSigniToLimit は上限超過分をレベル高い順に残しトラッシュへ', () => {
-  const st = mkState({ signi: [SIGNI_L1, SIGNI_L2, SIGNI_L3] }); // L1/L2/L3 が3体
-  const { state: after, trashed } = reduceFieldSigniToLimit(st, 1, cardMap as Map<string, CardData>);
-  eq(tops(after)[2], SIGNI_L3, '最高レベル(L3)が残る');
-  eq(tops(after)[0], null, 'L1 は除去'); eq(tops(after)[1], null, 'L2 は除去');
-  eq(trashed.length, 2, '2体トラッシュ'); ok(after.trash.includes(SIGNI_L1) && after.trash.includes(SIGNI_L2), '除去分がトラッシュへ');
-});
-test('LIMIT_ALL_FIELD: 上限以内なら reduce は無変化', () => {
-  const st = mkState({ signi: [SIGNI_L1, null, null] });
-  const { state: after, trashed } = reduceFieldSigniToLimit(st, 1, cardMap as Map<string, CardData>);
-  eq(trashed.length, 0, '超過なし＝トラッシュ0'); eq(tops(after)[0], SIGNI_L1, 'そのまま残る');
-});
+// 🆕2026-12-05＝旧 `reduceFieldSigniToLimit`（どれを残すかを自動で決める）を削除＝どこからも呼ばれていなかった。
+//   グロウ時は `performGrow` が持ち主に選ばせ、効果の配置は `deployLimit.allFieldSigniLimit`（下の「WX04-005」の golden）。
 // タスク12(viii)（続き137・WX17-028-E1）: TRANSFER_TO_DECK{TRASH_CARD, optional} を強制せず選択/スキップ可能にし、
 // スキップ（0体選択）時は後続「そうした場合」(CONDITIONAL IS_MY_TURN→GRANT) を stripDidItConditional で無効化する。
 test('TRANSFER_TO_DECK optional: 選択UIを出す（強制しない）／スキップで「そうした場合」を無効化／選択で転送＋付与', () => {
@@ -11849,6 +11846,24 @@ const cttEntries = (
   timing: 'ON_TURN_START' | 'ON_TURN_END' | 'ON_ATTACK_PHASE_START' | 'ON_ATTACK_PHASE_END' | 'ON_GROW_PHASE_START' | 'ON_MAIN_PHASE_START' | 'ON_LRIG_ATTACK_STEP_START',
   my: PlayerState, op: PlayerState,
 ) => collectTurnTriggers(ctx, timing, my, op).entries;
+test('2026-12-05 WX21-003「このカードの下にあるルリグの【自】能力を持つ」はアタック時以外のタイミングでも誘発する', () => withSavedCursor(() => {
+  // 🔴旧＝下のルリグの【自】を拾っていたのはルリグのアタック時（`collectLrigGrantedEffects`）だけ＝
+  //   下の《みらくるあーや！Ⅳ》（WX15-002）の「メインフェイズ開始時」が一度も誘発しなかった。
+  const my = mkState({ lrig: ['WX15-014', 'WX15-002', 'WX21-003'] });
+  const op = mkState({ lrig: ['WX02-001'] });
+  const ctx = { ...trigCtx(HOST, HOST), underLrigAutoGrants: collectUnderLrigAutoGrants(effectsMap, my, op) };
+  const ids = cttEntries(ctx, 'ON_MAIN_PHASE_START', my, op).map(e => e.effectId);
+  ok(ids.includes('WX15-002-E1'), `🔴下の WX15-002 のメインフェイズ開始時が誘発しない: ${JSON.stringify(ids)}`);
+  // 下に居ても、センターが WX21-003 でなければ持たない。
+  const plain = mkState({ lrig: ['WX15-002', 'WX15-012'] });
+  const ctx2 = { ...trigCtx(HOST, HOST), underLrigAutoGrants: collectUnderLrigAutoGrants(effectsMap, plain, op) };
+  ok(!cttEntries(ctx2, 'ON_MAIN_PHASE_START', plain, op).some(e => e.effectId === 'WX15-002-E1'), 'WX21-003 でないのに下のルリグの【自】が誘発した');
+  // 【出】は【自】ではない＝継がない（WX15-014-E1「【出】手札を１枚捨てる：コインを得る」）。
+  ok(!(collectUnderLrigAutoGrants(effectsMap, my).get('WX21-003') ?? []).some(e => e.effectId === 'WX15-014-E1'), '下のルリグの【出】を継いでいる');
+  // 配線＝画面・CPU・ヘッドレスが通る makeTrigCtx が渡している。アタック時の別口（二重）は外した。
+  ok(/underLrigAutoGrants: collectUnderLrigAutoGrants\(/.test(fs.readFileSync(join(root, 'src/screens/battle/controller/execCtxDeps.ts'), 'utf8')), '🔴makeTrigCtx が下のルリグの【自】を渡していない');
+  ok(!/GRANT_UNDER_LRIG_AUTO_ABILITY'\) \{/.test(fs.readFileSync(join(root, 'src/engine/effectEngine.ts'), 'utf8')), '🔴アタック時に別口でも拾っている（二重に誘発する）');
+}));
 // 続き135（Opusタスク12(x)/(vi-5)）で collectFieldTriggers/collectBloomTriggers/collectBanishTriggers/
 // collectPowerZeroTriggers/collectLrigGrowTriggers も {entries, usedHostIds, usedGuestIds} を返すよう統一した
 // （usageLimit の消費を呼び出し元が actions_done へ書き戻す）。既存テストは entries だけ見るのでここで剥がす。
@@ -22783,6 +22798,19 @@ test('配置制限ゲート: 配置数上限（フラグ版）は体数で弾き
   eq(reason({ fieldCountAdjust: 1 }), null, '同時に場から1体払うなら配置可');
   eq(reason({ placingState: { ...mkState({ signi: [SIGNI, null, null] }), signi_deploy_count_limit: 2 } }), null, '場が1体なら配置可');
   eq(reason({ placingState: mkState({ signi: [SIGNI, SIGNI_P3000, null] }) }), null, '制限なしなら配置可');
+}));
+test('2026-12-05 WX04-005「すべてのプレイヤーはシグニを１体しか場に出すことができない」は効果で場に出すときも効く', () => withSavedCursor(() => {
+  // 🔴旧＝体数の上限（`LIMIT_ALL_FIELD_1`）を読むのは手札の召喚とグロウ時の後始末だけで、効果で場に出す経路は2体目を置けていた。
+  const withLrig = (lrig: string, signi: (string | null)[]) => { const s = mkState({ signi }); s.field.lrig = [lrig]; return s; };
+  const reason = (placing: PlayerState, opp: PlayerState) => deployLimitBlockReason({
+    placingState: placing, opponentState: opp, cardNum: SIGNI_L1, cardMap: cardMap as Map<string, CardData>,
+    effectsMap, placementSource: 'effect' as never,
+  });
+  ok(JSON.stringify(effectsMap.get('WX04-005')).includes('LIMIT_ALL_FIELD_1'), '前提＝live に LIMIT_ALL_FIELD_1 がある');
+  eq(reason(withLrig('WX02-001', [SIGNI_L1, null, null]), withLrig('WX04-005', [null, null, null])), 'COUNT_LIMIT', '🔴相手のセンターが WX04-005 なのに2体目を効果で出せた');
+  eq(reason(withLrig('WX04-005', [SIGNI_L1, null, null]), withLrig('WX02-001', [null, null, null])), 'COUNT_LIMIT', '🔴自分のセンターが WX04-005 なのに2体目を効果で出せた');
+  eq(reason(withLrig('WX02-001', [null, null, null]), withLrig('WX04-005', [null, null, null])), null, '1体目は出せる');
+  eq(reason(withLrig('WX02-001', [SIGNI_L1, null, null]), withLrig('WX02-001', [null, null, null])), null, 'WX04-005 が居なければ制限なし');
 }));
 test('配置制限ゲート: パワー上限はライズにも適用される（続き405）', () => withSavedCursor(() => {
   const base = { ...mkState({ signi: [null, null, null] }), signi_deploy_bans: [{ turnsRemaining: 2, powerGte: 12000 }] };
@@ -73237,9 +73265,9 @@ test('2026-10-21 自己対戦（席の入れ替え）: ヘッドレスは host �
   //   host 席だけリミット超過のまま試合が進んだ（`selfplay:inv --mirror` が席を入れ替えた試合との食い違いとして検出）。
   const hm = fs.readFileSync(join(root, 'src/screens/battle/controller/headlessMatch.ts'), 'utf8');
   ok(/if \(await answerHostLimitExcess\(bs\)\) return 'rule';/.test(hm), '🔴host 席のリミット超過に答える口が step に無い');
-  ok(/pickLimitExcessZone\(plan\)/.test(hm) && /applyLimitExcessRule\(bs\.host_state, 'host_state', bs\.host_id, \[pick\], 'リミット超過'\)/.test(hm), '🔴答え方が画面の handleLimitExcessPick と違う');
+  ok(/pickLimitExcessZone\(plan\)/.test(hm) && /applyLimitExcessRule\(bs\.host_state, 'host_state', bs\.host_id, \[pick\], limitExcessReason\(plan\)\)/.test(hm), '🔴答え方が画面の handleLimitExcessPick と違う');
   const bsx = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
-  ok(/applyLimitExcessRule\(my, isHost \? 'host_state' : 'guest_state', user\.id, \[zoneIndex\], 'リミット超過'\)/.test(bsx), '画面側の書き込みが変わった＝ヘッドレスの口も合わせる');
+  ok(/applyLimitExcessRule\(my, isHost \? 'host_state' : 'guest_state', user\.id, \[zoneIndex\], limitExcessAsk \? limitExcessReason\(limitExcessAsk\) : 'リミット超過'\)/.test(bsx), '画面側の書き込みが変わった＝ヘッドレスの口も合わせる');
 });
 
 test('2026-10-23 カード知識ベースの使いどきを、作戦データに無い・分類できないアーツの既定値にする', () => {
@@ -92700,6 +92728,86 @@ test('§5.6 C-9 R-54 〈ルリグ〉限定はセンタールリグだけを参�
   }
 }));
 
+test('2026-12-05 「その中から好きな数の〜を手札に加え」は選ばない札があってよい（WX18-001・WX22-008）', () => withSavedCursor(() => {
+  // 🔴旧＝`pickCount:'ALL'` に `pickUpTo` が無く `revealedMustPick`＝**該当を全部取らされていた**（原文は「好きな数」）。
+  for (const id of ['WX18-001-E1', 'WX22-008-E1']) {
+    const eff = effectsMap.get(id.slice(0, 8))!.find(e => e.effectId === id)!;
+    const a = eff.action as { pickUpTo?: boolean; pickCount?: unknown };
+    eq(a.pickCount, 'ALL', `${id} は該当を何枚でも取れる`);
+    eq(a.pickUpTo, true, `🔴${id} は「好きな数」なのに全部取らされる`);
+  }
+}));
+test('2026-12-05 「あなたの場に《差し伸べし者　タウィル》がいる」はキーでも成り立つ（WX22-014 ほか7効果）', () => withSavedCursor(() => {
+  // 🔴旧＝【常】の評価器（`checkActiveCondition`）はキーゾーンを見ておらず、キー版（`WX22-006`）を置いても一度も成り立たなかった。
+  const e1 = effectsMap.get('WX22-014')!.find(e => e.effectId === 'WX22-014-E1')!;
+  const withKey = mkState({ lrig: ['WX22-014'] }); withKey.field.key_piece = 'WX22-006';
+  const noKey = mkState({ lrig: ['WX22-014'] });
+  const op = mkState({ lrig: ['WX02-001'] });
+  ok(checkActiveCondition(e1.activeCondition, withKey, op, true, cardMap as Map<string, CardData>, 'WX22-014'), '🔴キーの《差し伸べし者　タウィル》で【常】が成り立たない');
+  ok(!checkActiveCondition(e1.activeCondition, noKey, op, true, cardMap as Map<string, CardData>, 'WX22-014'), 'キーが無いのに成り立った');
+  // 【起】の使用条件（`E3`）は `evalConditionForContinuous` が見る＝こちらも揃える。
+  const e3 = effectsMap.get('WX22-014')!.find(e => e.effectId === 'WX22-014-E3')!;
+  ok(evalConditionForContinuous(e3.condition as never, withKey, op, cardMap as Map<string, CardData>, 'WX22-014'), '🔴キーの《差し伸べし者　タウィル》で【起】の使用条件が成り立たない');
+  ok(!evalConditionForContinuous(e3.condition as never, noKey, op, cardMap as Map<string, CardData>, 'WX22-014'), 'キーが無いのに【起】の使用条件が成り立った');
+  // 2枚目以降のキー（`key_piece_extra`）でも。
+  const extra = mkState({ lrig: ['WX22-014'] }); extra.field.key_piece_extra = ['WX22-006'];
+  ok(checkActiveCondition(e1.activeCondition, extra, op, true, cardMap as Map<string, CardData>, 'WX22-014'), '🔴2枚目以降のキーを見ていない');
+  // ⚠色だけの条件（WX14-010「あなたの場に赤と緑のシグニがある場合」）は、キーの色で成り立たせない。
+  const redKey = [...cardMap.values()].find(c => (c.Type ?? '').includes('キー') && c.Color === '赤')!;
+  const kOnly = mkState({ lrig: ['WX02-001'] }); kOnly.field.key_piece = redKey.CardNum;
+  const redLrig = mkState({ lrig: ['WX14-010'] });
+  ok(!checkActiveCondition({ type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ', color: '赤' } } as never, redLrig, op, true, cardMap as Map<string, CardData>), '🔴赤緑のルリグだけで「赤のシグニがある」が成り立った（WX14-010）');
+  ok(!checkActiveCondition({ type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ', color: '赤' } } as never, kOnly, op, true, cardMap as Map<string, CardData>), '🔴赤いキーで「赤のシグニがある」が成り立った');
+}));
+test('2026-12-05 PR-466「あなたの《新鋭の巫女　タマヨリヒメ》が場に出たとき」はキー（PR-K022）を出したときに誘発する', () => withSavedCursor(() => {
+  // 🔴旧＝キーを出す処理が積んでいたのはキー自身の【出】だけ＝一度も誘発しなかった。
+  const my = mkState({ lrig: ['PR-466'] }); my.field.key_piece = 'PR-K022';
+  const r = collectKeyPlacedTriggers(trigCtx(HOST, HOST), 'PR-K022', my, HOST);
+  ok(r.entries.some(e => e.effectId === 'PR-466-E2'), `🔴キーを出しても PR-466-E2 が誘発しない: ${JSON.stringify(r.entries.map(e => e.effectId))}`);
+  // 別のキーでは誘発しない／「シグニ１体が場に出たとき」はキーで誘発させない。
+  const otherKey = [...cardMap.values()].find(c => (c.Type ?? '').includes('キー') && c.CardNum !== 'PR-K022')!.CardNum;
+  ok(collectKeyPlacedTriggers(trigCtx(HOST, HOST), otherKey, my, HOST).entries.length === 0, '別のキーで誘発した');
+  const sig = mkState({ lrig: ['WD12-001'] }); sig.field.key_piece = 'PR-K022';
+  ok(collectKeyPlacedTriggers(trigCtx(HOST, HOST), 'PR-K022', sig, HOST).entries.length === 0, '🔴「レゾナ１体が場に出たとき」がキーで誘発した');
+  // 配線＝キーを出す処理（人間・CPU 共通）が積む。
+  ok(/collectKeyPlacedTriggers\(ctx\.trigCtx\(\), instanceId/.test(fs.readFileSync(join(root, 'src/screens/battle/controller/performKeyPiece.ts'), 'utf8')), '🔴performKeyPiece が呼んでいない');
+  // E3「あなたの場に《新鋭の巫女　タマヨリヒメ》がいる場合にしか使用できない」もキーで成り立つ。
+  const e3 = effectsMap.get('PR-466')!.find(e => e.effectId === 'PR-466-E3')!;
+  ok(evalConditionForContinuous(e3.condition as never, my, mkState({ lrig: ['WX02-001'] }), cardMap as Map<string, CardData>, 'PR-466'), '🔴キーで E3 の使用条件が成り立たない');
+}));
+test('2026-12-05 WX04-003「対戦相手の手札を見て」は相手の手札を自分だけに見せる（非公開ログ）', () => withSavedCursor(() => {
+  // 🔴旧＝相手の手札を見る記録が無く、使えるスペルが無いと何を見たのか画面に一切出なかった。
+  const oppHand = ['WX01-076', 'WX01-060'];
+  const base0 = mkCtx({}, {}, 'WX04-003');
+  const base = { ...base0, otherState: { ...base0.otherState, hand: oppHand } };
+  const eff = effectsMap.get('WX04-003')!.find(e => e.effectId === 'WX04-003-E1')!;
+  const r = executeAction(eff.action, base);
+  const logs = r.logs;
+  ok(logs.some(l => !isPrivateLogLine(l) && l.includes('対戦相手の手札2枚を確認')), `🔴相手の手札を見た記録が無い: ${JSON.stringify(logs)}`);
+  const names = oppHand.map(n => cardMap.get(n)!.CardName);
+  const withNames = logs.filter(l => names.every(nm => l.includes(nm)));
+  ok(withNames.length === 1, `相手の手札の名前の行が1行でない: ${JSON.stringify(logs)}`);
+  ok(withNames.every(isPrivateLogLine), `🔴相手の手札の名前が共有ログに出ている: ${JSON.stringify(withNames)}`);
+}));
+test('2026-12-05 体数の上限（WX07-006《白羅星　サタン》ほか）を超えたら持ち主が1体ずつ選んでトラッシュ（ルール処理）', () => withSavedCursor(() => {
+  // 🔑公式 FAQ（WX07-006）＝「すでに場に３体ある場合は２体になるように」→**対戦相手が選びます**／「シグニの効果を受けない」でも防げない。
+  // 🔴旧＝【常】の体数上限は配置のときにしか見ておらず、効き始めた時点で場が3体でも何も起きなかった。
+  const owner = mkState({ lrig: ['WX02-001'], signi: [SIGNI_L1, SIGNI_L2, SIGNI_L1] });
+  const satanOpp = mkState({ lrig: ['WX02-001'], signi: ['WX07-006', null, null] });
+  const pl = planLimitExcess({ owner, opponent: satanOpp, cardMap, effectsMap, isOwnerTurn: true });
+  eq(pl.countCap, 2, '相手の場の《白羅星　サタン》＝上限2'); eq(pl.countExcess, 1, '🔴3体なのに超過と判定しない');
+  eq(pl.candidateZones.length, 3, '候補は場の3体全部（持ち主が選ぶ）');
+  ok(limitExcessNeedsChoice(pl), '🔴持ち主に問う状態になっていない');
+  // ログの理由＝体数の超過は「リミット超過」と書かない（画面・CPU・ヘッドレスの3箇所が同じ関数を使う）。
+  eq(limitExcessReason(pl), '場に出せるシグニの数を超過', '🔴体数の超過のログが「リミット超過」になっている');
+  for (const f of ['src/screens/BattleScreen.tsx', 'src/screens/battle/controller/ruleChecks.ts', 'src/screens/battle/controller/headlessMatch.ts']) ok(/limitExcessReason[(]/.test(fs.readFileSync(join(root, f), 'utf8')), `🔴${f} が理由の関数を使っていない`);
+  eq(pickLimitExcessZone(pl), 0, 'CPU はレベルの一番低い1体を落とす');
+  const none = planLimitExcess({ owner, opponent: mkState({ lrig: ['WX02-001'] }), cardMap, effectsMap, isOwnerTurn: true });
+  eq(none.countExcess, 0, 'サタンが居なければ超過なし'); ok(!limitExcessNeedsChoice(none) || none.excess > 0, 'サタン無しで体数の選択を問うている');
+  // WX04-005（自分のセンタールリグの【常】「すべてのプレイヤーは…１体しか」）＝自分にも効く。
+  const own005 = mkState({ lrig: ['WX04-005'], signi: [SIGNI_L1, SIGNI_L1, null] });
+  eq(planLimitExcess({ owner: own005, opponent: mkState({ lrig: ['WX02-001'] }), cardMap, effectsMap, isOwnerTurn: true }).countExcess, 1, '🔴WX04-005 のセンターで2体いるのに超過と判定しない');
+}));
 test('§5.3 O-532 レベル超過／リミット超過のルール処理（R-44/R-48）', () => withSavedCursor(() => {
   // 🔑公式ルール（EN Level・Limit／Rule-based action 2）＝シグニのレベルはセンタールリグのレベル以下、
   //   レベル合計はリミット以下。超えたら A（レベル超過）→ B（直前に変化）→ C（持ち主が選ぶ）の順に1体ずつトラッシュ。
@@ -92929,14 +93037,12 @@ test('§5.6 C-9 R-41/R-49 リムーブ＝場を離れたゾーンの後始末（
   const bare = { signi: [null, null, null] } as unknown as PlayerState['field'];
   eq(clearZoneOnSigniLeave(bare, 0).field.signi_charms, undefined, '未設定のチャーム枠を生やしている');
   eq(clearZoneOnSigniLeave(bare, 0).field.signi_soul, undefined, '未設定のソウル枠を生やしている');
-  // 🔴**配線**＝リムーブと `reduceFieldSigniToLimit` は同じ関数を通る。
+  // 🔴**配線**＝リムーブはゾーンの後始末の関数を通る。
   const screen = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
   // 🆕2026-10-25＝リムーブの本体は `controller/performRemove.ts`（人間も CPU も同じ関数）。
   const removeSrc = fs.readFileSync(join(root, 'src/screens/battle/controller/performRemove.ts'), 'utf8');
   ok(/const handleRemove = async[\s\S]{0,2000}performRemove\(/.test(screen) && /clearZoneOnSigniLeave\(/.test(removeSrc),
     '🔴リムーブがゾーンの後始末を通っていない');
-  const limitSrc = fs.readFileSync(join(root, 'src/screens/battle/fieldLimit.ts'), 'utf8');
-  ok(/clearZoneOnSigniLeave\(/.test(limitSrc), '🔴reduceFieldSigniToLimit が後始末を写経している');
 }));
 
 test('§5.6 C-9 R-52 同時トリガーはターンプレイヤーの分を全部処理してから非ターンプレイヤー', () => withSavedCursor(() => {

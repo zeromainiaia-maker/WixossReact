@@ -1,5 +1,23 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-05 レガシーのルリグ 448枚を確認（ユーザー指示）＝BUG 9枚・直した系統7つ
+
+実機の要否＝`src/screens/`（`limitExcess.ts`・`LimitExcessModal.tsx`・`BattleScreen.tsx`・`ruleChecks.ts`・`headlessMatch.ts`・`performKeyPiece.ts`・`execCtxDeps.ts`）を触った＋新しい機構＝実機まで＝`v328DeployCapAsk`／`v329CountCapRule`／`v330KeyPlacedTrigger`／`v331UnderLrigAuto` PASS。台帳＝CARD_REVIEW.md「ルリグ」。
+
+| 項目 | 真因 | 影響 | 検証 |
+|---|---|---|---|
+| 全プレイヤーの体数上限 | `LIMIT_ALL_FIELD_N`（`WX04-005`「すべてのプレイヤーはシグニを１体しか場に出すことができない」）を配置の関所（`deployCountCap`）が見ていなかった → `allFieldSigniLimit`（両者のセンタールリグ）を足した | 効果で場に出すときに上限を無視 | golden「WX04-005 …効果で場に出すときも効く」（反転確認あり） |
+| 体数超過のルール処理 | 超過したときの処理が無かった（公式FAQ `WX07-006`＝持ち主が選んでトラッシュ・耐性があっても落ちる）→ `planLimitExcess.countExcess`＋リミット超過と同じ窓（見出し「場に出せるシグニの数を超過」）・CPU/ヘッドレスは `pickLimitExcessZone`・ログの理由を `limitExcessReason` で分けた・未使用の自動削り `reduceFieldSigniToLimit` を消した | 上限を超えたまま試合が進んだ | golden「体数の上限（WX07-006…）」・RULES `R-75`・実機 `v329` |
+| `WX12-008` の削り | `DEPLOY_RESTRICT` の体数の形が `applyDeployCountLimit` で自動に削っていた → `INTERNAL_DEPLOY_LIMIT_ASK`（相手が選ぶ・`opponentResponds`）→ `INTERNAL_DEPLOY_LIMIT_TRASH` | どれを残すかを相手が選べなかった | golden DEPLOY_RESTRICT WXK11-074 を更新・実機 `v328`（CPU が選んで3体→2体） |
+| 下のルリグの【自】 | `GRANT_UNDER_LRIG_AUTO_ABILITY` を拾っていたのはルリグのアタック時（`collectLrigGrantedEffects`）だけ → `TrigCtx.underLrigAutoGrants` を `effsOf` が足す（`makeTrigCtx` が作る）・アタック時の別口は二重になるので外した | `WX21-003` の下の【自】（メイン/アタックフェイズ開始時・トラップ発動時・シグニのアタック時）が一度も誘発しなかった | golden「WX21-003 …アタック時以外のタイミングでも誘発」（反転確認あり）・実機 `v331` |
+| キーを名前で指す条件 | `HAS_CARD_IN_FIELD` の3つの評価器のうちキーを見ていたのは `evalCondition` の1枚目だけ → `keyZoneCards`（2枚目以降も）を3つとも見る（名前で指すときだけ） | `WX22-014` の【常】ほか live 7効果が成り立たなかった | golden「《差し伸べし者　タウィル》がいる…キーでも成り立つ」（2評価器とも反転確認あり） |
+| キーが場に出たとき | キーを出す処理（`performKeyPiece`）が積んでいたのはキー自身の【出】だけ → `collectKeyPlacedTriggers`（名前でそのキーを指す味方の【自】だけ） | `PR-466-E2` が一度も誘発しなかった（live 1効果） | golden「PR-466 …キー（PR-K022）を出したときに誘発」（反転確認あり）・実機 `v330` |
+| 「好きな数」 | `REVEAL_AND_PICK` に `pickUpTo` が無く、該当札を全部取らされた | `WX22-008`・`WX18-001` | golden「その中から好きな数の〜」 |
+| 相手の手札を見る | `PLAY_FREE{source:'opp_hand'}` が候補（スペル）しか見せず、見た記録も無かった → 共有ログは「N枚を確認」・名前は自分だけのログ | `WX04-003` | golden「WX04-003 …非公開ログ」（反転確認あり） |
+| ライフの並べ替えのログ | `resumeLookAndReorder` が行き先にかかわらず「デッキを並べ替え」と書いていた | `WD06-002` | トレース |
+
+検証＝`npm run regen`・`npm run gates` 全緑（golden 4741/4741・ヘッドレスの Tripwire 1本は理由を関数で出す形に較正）・smoke CRASH/HANG/INVARIANT 0。
+
 ## 2026-12-05 `O-587`（ユーザー裁定）＝「バトルによって」と書いていない「シグニが対戦相手のシグニをバニッシュしたとき」は効果でも誘発する
 
 実機の要否＝`src/screens/`（`boardDiffTriggers.ts`・`delayedTrigger.ts`）を触った＋新しい収集関数＝実機まで＝`v327BanishByEffectTrigger` PASS（《オリハルク》の【出】で相手をバニッシュ → 《マトリョ》の【自】が誘発）。RULES `R-74`。

@@ -22,7 +22,6 @@ import { collectMultiAcceLimits } from './effectEngine';
 import { negateCoinAbility } from './coinAbilityNegation';
 import { pairedFaceBlocksSummon } from './resonaZone';
 import { resonatorCopyFlags, resonatorPairCandidates, isResonatorPair } from './resonator';
-import { applyDeployCountLimit } from '../screens/battle/deployCountLimit';
 import { acceCardsAt, cloneAcceSlots, countAcce, findAcceZone } from '../utils/acce';
 import { applyInnocence } from './innocence';
 
@@ -1886,6 +1885,37 @@ export function execStubPart3(
     }
     return done(addLog(ctx, '中央ゾーン条件: 成立'));
   }
+  // 🆕2026-12-05＝配置数の上限を超えている側に、残すシグニを選ばせる（`DEPLOY_RESTRICT` の count）。
+  //   🔑候補は**場のすべてのシグニ**＝ルール処理なので「対戦相手の効果を受けない」・シャドウで外さない（`selectOrInteract` を通さない）。
+  //   ⚠相手が答える対話でも ctx の視点は反転しない＝置き場の持ち主は `value` で決める。
+  if (stub.id === 'INTERNAL_DEPLOY_LIMIT_ASK') {
+    const sideDA = stub.value === 'opponent' ? 'opponent' : 'self';
+    const stDA = sideDA === 'opponent' ? ctx.otherState : ctx.ownerState;
+    const capDA = stDA.signi_deploy_count_limit;
+    const topsDA = stDA.field.signi.map(st => st?.at(-1)).filter((x): x is string => !!x);
+    const excessDA = capDA === undefined ? 0 : topsDA.length - capDA;
+    if (excessDA <= 0) return done(ctx);
+    return needsInteraction(addLog(ctx, `${sideDA === 'opponent' ? '対戦相手' : 'あなた'}は場のシグニを${capDA}体になるように${excessDA}体選んでトラッシュに置く`), {
+      type: 'SELECT_TARGET', candidates: topsDA, count: excessDA, optional: false,
+      targetScope: sideDA === 'opponent' ? 'opp_field' : 'self_field',
+      opponentResponds: sideDA === 'opponent',
+      thenAction: { type: 'STUB', id: 'INTERNAL_DEPLOY_LIMIT_TRASH', value: sideDA } as StubAction as EffectAction,
+    });
+  }
+  if (stub.id === 'INTERNAL_DEPLOY_LIMIT_TRASH') {
+    const sideDT = stub.value === 'opponent' ? 'opponent' : 'self';
+    let stDT = sideDT === 'opponent' ? ctx.otherState : ctx.ownerState;
+    const trashedDT: string[] = [];
+    for (const cn of ctx.lastProcessedCards ?? []) {
+      if (!stDT.field.signi.some(st => st?.at(-1) === cn)) continue;
+      stDT = removeFromField(cn, stDT);
+      stDT = { ...stDT, trash: [...stDT.trash, cn] };
+      trashedDT.push(cn);
+    }
+    if (trashedDT.length === 0) return done(ctx);
+    const nextDT = sideDT === 'opponent' ? { ...ctx, otherState: stDT } : { ...ctx, ownerState: stDT };
+    return done(addLog(nextDT, `${trashedDT.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・')}をトラッシュに置く（配置数の上限）`));
+  }
   // DEPLOY_RESTRICT: 配置制限（CONTINUOUSは動的処理、AUTOはフラグ設置）
   //
   // 🔴**2026-08-26（§5.3 `O-60` 第4バッチ）＝ここはカード全文を「。」で割って主語・上限・パワー下限を
@@ -1905,19 +1935,23 @@ export function execStubPart3(
         return done(addLog({ ...ctx, ownerState },
           `次の自分の追加ターンはシグニを${cap}体までしか場に出せない（予約）`));
       }
-      const ownerApplied = subject === 'self' || subject === 'both'
-        ? applyDeployCountLimit(ctx.ownerState, cap)
-        : undefined;
-      const otherApplied = subject === 'opponent' || subject === 'both'
-        ? applyDeployCountLimit(ctx.otherState, cap)
-        : undefined;
-      const trashedN = (ownerApplied?.trashedCount ?? 0) + (otherApplied?.trashedCount ?? 0);
+      // 🆕2026-12-05（レガシーのルリグ確認・`WX12-008-E1`）＝「（すでに場に３体ある場合は２体になるようにシグニをトラッシュに置く）」は
+      //   **持ち主がどれを残すかを選ぶ**。🔴旧＝`applyDeployCountLimit` が右のゾーンから自動で落としていた（相手は選べなかった）。
+      //   ⇒ 上限の印だけを先に立て、超過があれば持ち主へ選ばせる（`INTERNAL_DEPLOY_LIMIT_ASK`）。ターンプレイヤー（効果の持ち主）が先。
+      const capOf = (st: PlayerState): PlayerState => ({ ...st, signi_deploy_count_limit: Math.min(st.signi_deploy_count_limit ?? cap, cap) });
+      const selfDR = subject === 'self' || subject === 'both';
+      const oppDR = subject === 'opponent' || subject === 'both';
       const subjectLabel = subject === 'both' ? 'すべてのプレイヤー' : subject === 'self' ? 'あなた' : '対戦相手';
-      return done(addLog({
+      const ctxDR = addLog({
         ...ctx,
-        ownerState: ownerApplied?.state ?? ctx.ownerState,
-        otherState: otherApplied?.state ?? ctx.otherState,
-      }, `${subjectLabel}はシグニを${cap}体までしか場に出せない${trashedN > 0 ? `（超過${trashedN}体をトラッシュ）` : ''}`));
+        ownerState: selfDR ? capOf(ctx.ownerState) : ctx.ownerState,
+        otherState: oppDR ? capOf(ctx.otherState) : ctx.otherState,
+      }, `${subjectLabel}はシグニを${cap}体までしか場に出せない`);
+      const asks: EffectAction[] = [
+        ...(selfDR ? [{ type: 'STUB', id: 'INTERNAL_DEPLOY_LIMIT_ASK', value: 'self' } as StubAction as EffectAction] : []),
+        ...(oppDR ? [{ type: 'STUB', id: 'INTERNAL_DEPLOY_LIMIT_ASK', value: 'opponent' } as StubAction as EffectAction] : []),
+      ];
+      return exec(asks.length === 1 ? asks[0] : { type: 'SEQUENCE', steps: asks } as EffectAction, ctxDR);
     }
 
     // 「パワーN以上のシグニを新たに場に出せない」→ 相手に配置パワー禁止を設定（このターンと次のターン）。

@@ -37,7 +37,7 @@ import { resolvePendingSigniBattleFor as resolvePendingSigniBattleForImpl } from
 import { makeRuleChecks, createRuleCheckMemo, type RuleCheckMemo } from './ruleChecks';
 import { resolveStackStep } from './stackResolve';
 import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
-import { planLimitExcess, pickLimitExcessZone } from '../limitExcess';
+import { planLimitExcess, pickLimitExcessZone, limitExcessNeedsChoice, limitExcessReason } from '../limitExcess';
 
 /**
  * 🆕**ヘッドレスの対戦ループ**（§5.7 `S-5d` 第3段・2026-09-19）＝**画面なしで CPU 同士を回す**。
@@ -425,11 +425,11 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
       owner: bs.host_state, opponent: bs.guest_state, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
       isOwnerTurn: bs.active_user_id === bs.host_id,
     });
-    if (plan.levelOverZones.length > 0 || plan.excess <= 0) return false;
+    if (!limitExcessNeedsChoice(plan)) return false;
     const pick = pickLimitExcessZone(plan);
     if (pick === null) return false;
     actor = 'host';
-    await makeRuleChecks(ctx, { loading: false, isCpuBattle: true, memo }).applyLimitExcessRule(bs.host_state, 'host_state', bs.host_id, [pick], 'リミット超過');
+    await makeRuleChecks(ctx, { loading: false, isCpuBattle: true, memo }).applyLimitExcessRule(bs.host_state, 'host_state', bs.host_id, [pick], limitExcessReason(plan));
     return true;
   };
 

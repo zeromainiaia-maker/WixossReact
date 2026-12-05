@@ -14,7 +14,7 @@ import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurn
 import { pickCpuHandLimitDiscards } from '../cpuHandLimit';
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { isSelectedPowerZeroBanishRedirect } from '../battleUtils';
-import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss } from '../limitExcess';
+import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason } from '../limitExcess';
 import { resolveLrigAttackContinuation } from '../attackNegation';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle, type PlayerStateKey } from './battleController';
@@ -688,7 +688,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     //   🔴旧＝指紋は消えなかった＝「落とした札を手札に戻して同じゾーンへ出し直す」と**前回と同じ盤面**になり、
     //   超過を二度と処理せず永久に止まった（自己対戦＝《舞踏の童話　タウベズ》が傀儡を出すたびに超過→《デス・ブロッサム》で回収→出し直し）。
     //   ⚠二重処理の防止は「書き込みが届く前の古い盤面（まだ超過あり）」に効けばよい＝合法な盤面で消しても失わない。
-    const settled = (pl: ReturnType<typeof planLimitExcess>) => pl.levelOverZones.length === 0 && pl.excess <= 0;
+    const settled = (pl: ReturnType<typeof planLimitExcess>) => pl.levelOverZones.length === 0 && pl.excess <= 0 && pl.countExcess <= 0;
     if (settled(myPlan) && !(isCpuBattle && isHost)) lastLimitExcessKeyRef.current = '';
     if (myPlan.levelOverZones.length > 0) {
       await applyLimitExcessRule(my, myKey, user.id, myPlan.levelOverZones, 'レベル超過');
@@ -720,7 +720,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       }
       const pick = pickLimitExcessZone(cpuPlan);
       if (pick !== null) {
-        await applyLimitExcessRule(cpuSt, 'guest_state', CPU_PLAYER_ID, [pick], '[CPU] リミット超過');
+        // 🆕2026-12-05＝体数の上限（《白羅星　サタン》ほか）で落とすときは、その理由をログに出す（旧＝常に「リミット超過」）。
+        await applyLimitExcessRule(cpuSt, 'guest_state', CPU_PLAYER_ID, [pick], `[CPU] ${limitExcessReason(cpuPlan)}`);
       }
     }
   };

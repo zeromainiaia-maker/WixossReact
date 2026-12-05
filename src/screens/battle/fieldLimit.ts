@@ -2,7 +2,6 @@
 import type { PlayerState, CardData } from '../../types';
 import { getCardNum, matchesFilter } from '../../engine/effectExecutor';
 import { matchesStateFilter } from '../../engine/effectEngine';
-import { clearZoneOnSigniLeave } from './leaveFieldZone';
 
 export function fieldTrashSelectableZones(
   cost: { count: number; filter?: import('../../types/effects').TargetFilter; excludeSelf?: boolean } | undefined,
@@ -123,43 +122,5 @@ export function fieldTrashGroupsAffordable(
   return true;
 }
 
-// LIMIT_ALL_FIELD_N 補足: 場のシグニを上限 limit 体まで減らす（既に超過なら、レベルの高い順に limit 体を残し
-// 残りはスタックごとトラッシュへ）。WX04-005-E3「（すでに場に２体以上ある場合は１体になるようにシグニをトラッシュに置く）」。
-// 注: ここでは選択UIなしの自動（レベル高優先・同レベルはゾーン順）。ON_LEAVE/ON_TRASH トリガーは未収集（要フォロー）。
-export function reduceFieldSigniToLimit(
-  state: PlayerState,
-  limit: number,
-  cardMap: Map<string, CardData>,
-): { state: PlayerState; trashed: string[] } {
-  const zones = state.field.signi
-    .map((stk, zi) => ({ zi, stk: stk ?? [], top: (stk ?? []).at(-1) }))
-    .filter(z => z.stk.length > 0);
-  if (zones.length <= limit) return { state, trashed: [] };
-  const sorted = [...zones].sort((a, b) => {
-    const la = parseInt(cardMap.get(a.top!)?.Level ?? '0') || 0;
-    const lb = parseInt(cardMap.get(b.top!)?.Level ?? '0') || 0;
-    return lb - la; // レベル高い順に残す
-  });
-  const keep = new Set(sorted.slice(0, limit).map(z => z.zi));
-  const newSigni = [...state.field.signi] as (string[] | null)[];
-  // 🔑**ゾーンの後始末は `leaveFieldZone.ts` の1本**（§5.6 `C-9` `R-41`）＝ここに写経すると
-  //   経路ごとに落とすものが食い違う（実際【ソウル】はライズ経路だけが落としていた）。
-  let field = state.field;
-  let trash = [...state.trash];
-  let lrigTrash = [...state.lrig_trash];
-  const trashed: string[] = [];
-  for (const z of zones) {
-    if (keep.has(z.zi)) continue;
-    trash = [...trash, ...z.stk];
-    if (z.top) trashed.push(z.top);
-    newSigni[z.zi] = null;
-    const cleaned = clearZoneOnSigniLeave(field, z.zi);
-    field = cleaned.field;
-    trash = [...trash, ...cleaned.trash];
-    lrigTrash = [...lrigTrash, ...cleaned.lrigTrash];
-  }
-  return {
-    state: { ...state, field: { ...field, signi: newSigni }, trash, lrig_trash: lrigTrash },
-    trashed,
-  };
-}
+// 🆕2026-12-05＝旧 `reduceFieldSigniToLimit`（どれを残すかを自動で決める）は削除した＝どこからも呼ばれておらず、
+//   グロウ時の後始末は `performGrow` が持ち主に選ばせる（`__field_limit_trash__`）。効果での配置は `engine/deployLimit.allFieldSigniLimit`。

@@ -1469,6 +1469,16 @@ export function lrigZoneTops(field: PlayerState['field']): (string | undefined)[
 }
 
 /**
+ * 🆕2026-12-05（レガシーのルリグ確認・`WX22-014`）＝場の**キー**（1枚目＋2枚目以降）。
+ * 「あなたの場に《差し伸べし者　タウィル》がいる」の《差し伸べし者　タウィル》はキー（`WX22-006`）。
+ * 🔴旧＝`HAS_CARD_IN_FIELD` の3つの評価器のうち、キーを見ていたのは `evalCondition` の1枚目（`key_piece`）だけ＝
+ *   【常】の条件（`checkActiveCondition`／`evalConditionForContinuous`）は一度も成立しなかった（live 7効果）。
+ */
+export function keyZoneCards(field: PlayerState['field']): string[] {
+  return [field.key_piece, ...(field.key_piece_extra ?? [])].filter((x): x is string => !!x);
+}
+
+/**
  * `{type:'LRIG'}` 対象に付いたカード属性フィルタ（クラス／色／レベル等）を判定する（続き742）。
  * 🔴**「候補に入るか」ではなく「書き込み先を誰が読むか」で受け皿を判定する**（PLAN §5.2）＝
  *   parser は前から `LRIG` 対象に filter を載せられたが、`execGrantKeyword` / `execGrantEffect` の
@@ -3199,9 +3209,11 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
           });
           // キーゾーン走査：「対戦相手の場にキーがある場合」。cardType:'キー' を
           // matchesFilter で照合するため、既存のシグニ／ルリグ条件には影響しない。
-          const key = fst.field.key_piece;
-          if (key && !(cond.excludeSelf && srcNum && key === srcNum)
-              && matchesFilter(ctx.cardMap.get(key), hcifFilter)) matchedNums.push(key);
+          // 🆕2026-12-05＝2枚目以降のキー（`key_piece_extra`）も（`keyZoneCards`）。
+          for (const key of keyZoneCards(fst.field)) {
+            if (!(cond.excludeSelf && srcNum && key === srcNum)
+                && matchesFilter(ctx.cardMap.get(key), hcifFilter)) matchedNums.push(key);
+          }
         }
       }
       // 🆕2026-12-04＝「対象に取れるシグニ」だけ数える（【シャドウ】で取れないものを外す＝対象選択と同じ判定）。

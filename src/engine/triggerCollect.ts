@@ -112,7 +112,33 @@ export interface TrigCtx {
   abilityRemovedNums?: ReadonlySet<string>;
   /** 🆕§5.3 `O-555`(h)＝能力を失っていても残す効果（「この能力以外の能力を失う」の「この能力」）。 */
   abilityRemovedExceptIds?: ReadonlySet<string>;
+  /**
+   * 🆕2026-12-05（レガシーのルリグ確認・`WX21-003`）＝「このルリグはこのカードの下にあるルリグの【自】能力を持つ」
+   * （`STUB{GRANT_UNDER_LRIG_AUTO_ABILITY}`）で**センタールリグが得ている【自】**（センターの instanceId → 効果）。
+   * 🔴旧＝拾っていたのはルリグのアタック時（`collectLrigGrantedEffects`）だけで、下の《みらくるあーや！Ⅳ》の
+   *   「メインフェイズ開始時」ほか（アタックフェイズ開始時・トラップ発動時・シグニのアタック時）が一度も誘発しなかった。
+   *   ⇒ `effsOf` が付け足す＝全タイミングの収集が同じ口を通る。作るのは `collectUnderLrigAutoGrants`。
+   */
+  underLrigAutoGrants?: ReadonlyMap<string, CardEffect[]>;
   genId: () => string;
+}
+
+/** `TrigCtx.underLrigAutoGrants` を盤面から作る。⚠【出】（自身が場に出たとき）は【自】ではないので継がない。 */
+export function collectUnderLrigAutoGrants(effectsMap: Map<string, CardEffect[]>, ...states: PlayerState[]): Map<string, CardEffect[]> {
+  const out = new Map<string, CardEffect[]>();
+  for (const s of states) {
+    const stack = s?.field?.lrig ?? [];
+    const center = stack.at(-1);
+    if (!center || stack.length < 2) continue;
+    const own = effectsMap.get(center) ?? effectsMap.get(getCardNum(center)) ?? [];
+    if (!own.some(e => e.effectType === 'CONTINUOUS' && e.action?.type === 'STUB'
+      && (e.action as { id?: string }).id === 'GRANT_UNDER_LRIG_AUTO_ABILITY')) continue;
+    const granted = stack.slice(0, -1).flatMap(un => (effectsMap.get(un) ?? effectsMap.get(getCardNum(un)) ?? [])
+      .filter(e => e.effectType === 'AUTO'
+        && !((e.timing ?? []).includes('ON_PLAY') && (e.triggerScope ?? 'self') === 'self')));
+    if (granted.length > 0) out.set(center, granted);
+  }
+  return out;
 }
 
 /**
@@ -172,9 +198,12 @@ const effsOf = (ctx: TrigCtx, n: string): CardEffect[] => {
   //   自己対戦で見つけた形＝《インフィニット・フォース》（WX24-P2-001）で得た「アタックしたとき、このシグニをアップし、能力を失う」が
   //   失った後もアタックのたびに誘発し、同じシグニが1ターンに12回アタックした（無限ループ）。
   const removed = ctx.abilityRemovedNums;
-  const effects = (Map.prototype.get.call(ctx.effectsMap, n) as CardEffect[] | undefined)
+  const printedEffs = (Map.prototype.get.call(ctx.effectsMap, n) as CardEffect[] | undefined)
     ?? (Map.prototype.get.call(ctx.effectsMap, base) as CardEffect[] | undefined)
     ?? [];
+  // 🆕2026-12-05＝下のルリグから得た【自】（`underLrigAutoGrants`）。
+  const underGrant = ctx.underLrigAutoGrants?.get(n);
+  const effects = underGrant?.length ? [...printedEffs, ...underGrant] : printedEffs;
   // 🆕§5.3 `O-555`(h)＝「この能力以外の能力を失う」の「この能力」だけは残す（`lrig_abilities_disabled_except`）。
   if (removed && (removed.has(n) || removed.has(base))) {
     const keep = ctx.abilityRemovedExceptIds;
@@ -5031,6 +5060,47 @@ function triggerStateFilterOk(state: PlayerState, cardNum: string, filter: Targe
  * frontLowerLevelThanSource/placedFront・triggerFilter・REMOVE_ABILITIES/FROZEN_LOSES_ABILITIES・ARTS_SELF_RECYCLE を保持。
  * ownerId=myState の持ち主。
  */
+/**
+ * 🆕2026-12-05（レガシーのルリグ確認・`PR-466-E2`）＝**キーが場に出たとき**、名前でそのキーを指す味方の【自】
+ * （「あなたの《新鋭の巫女　タマヨリヒメ》が場に出たとき」＝《新鋭の巫女　タマヨリヒメ》はキー `PR-K022`）。
+ * 🔴旧＝キーを出す処理（`performKeyPiece`）が積んでいたのはキー自身の【出】だけ＝一度も誘発しなかった。
+ * ⚠`collectFieldTriggers` は使わない＝フィルタの空な「シグニ１体が場に出たとき」までキーで誘発してしまう。
+ *   ここは**名前（`cardName`/`cardNames`）でキーを指す【自】だけ**を拾う（live は1効果）。
+ */
+export function collectKeyPlacedTriggers(
+  ctx: TrigCtx, keyNum: string, myState: PlayerState, ownerId: string,
+): { entries: StackEntry[]; usedIds: string[] } {
+  const entries: StackEntry[] = [];
+  const usedIds: string[] = [];
+  const limitOk = mkLimitOk(myState.actions_done, usedIds);
+  const keyCard = ctx.cardMap.get(getCardNum(keyNum));
+  if (!keyCard) return { entries, usedIds };
+  const f = myState.field;
+  const sources = [
+    f.lrig?.at(-1), f.assist_lrig_l?.at(-1), f.assist_lrig_r?.at(-1),
+    ...fieldSigniStacks(myState).map(s => s?.at(-1)),
+    f.key_piece, ...(f.key_piece_extra ?? []),
+  ].filter((n): n is string => !!n && n !== keyNum);
+  for (const src of sources) {
+    for (const eff of effsOf(ctx, src)) {
+      if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_PLAY')) continue;
+      const scope = eff.triggerScope ?? 'self';
+      if (scope !== 'any_ally' && scope !== 'any') continue;
+      const tf = eff.triggerFilter;
+      if (!tf || (tf.cardName === undefined && tf.cardNames === undefined)) continue;
+      const { excludeSelf: _x, ...rest } = tf;
+      if (!matchesFilter(keyCard, rest)) continue;
+      if (!limitOk(eff)) continue;
+      const cardName = ctx.cardMap.get(getCardNum(src))?.CardName ?? src;
+      entries.push({
+        id: ctx.genId(), playerId: ownerId, cardNum: src, effectId: eff.effectId,
+        label: `${cardName} の【自】効果（${keyCard.CardName}が場に出たとき）`, effect: eff, triggeringCardNum: keyNum,
+      });
+    }
+  }
+  return { entries, usedIds };
+}
+
 export function collectFieldTriggers(
   ctx: TrigCtx,
   event: 'ON_PLAY' | 'ON_BANISH' | 'ON_ATTACK_SIGNI' | 'ON_BLOOM',

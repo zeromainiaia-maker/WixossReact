@@ -243,6 +243,13 @@ export function checkActiveCondition(
             if (cond.includeLrigs && !matchesLrigStateFilter(state, li, cond.filter)) return;
             record(ln, c);
           });
+          // 🆕2026-12-05＝キーゾーンも（`evalCondition` と揃える・`WX22-014`）。
+          if (!cond.includeLrigs && cond.filter?.cardName) {
+            for (const key of keyZoneCards(state.field)) {
+              const kc = cardMap.get(key);
+              if (!(cond.excludeSelf && sourceCardNum && key === sourceCardNum) && matchesFilter(kc, cond.filter)) record(key, kc);
+            }
+          }
         }
       }
       const count = distinctColorSet?.size ?? distinctNameSet?.size ?? distinctLevelSet?.size ?? distinctClassSet?.size ?? matched;
@@ -1166,6 +1173,11 @@ function lrigZoneTops(field: PlayerState['field']): (string | undefined)[] {
   return [field.lrig?.at(-1), field.assist_lrig_l?.at(-1), field.assist_lrig_r?.at(-1)];
 }
 
+// 場のキー（execUtils.keyZoneCards と同義＝双子）。
+function keyZoneCards(field: PlayerState['field']): string[] {
+  return [field.key_piece, ...(field.key_piece_extra ?? [])].filter((x): x is string => !!x);
+}
+
 // 🆕§5.3 `O-194`＝センタールリグのルリグタイプ数（`execUtils.countCenterLrigTypes` と**同じ式**）。
 // このファイルは循環参照を避けて `execUtils` を import しないので、`lrigZoneTops` と同じく双子で置く。
 // ⚠**片方だけ直すと `LRIG_TYPE_COUNT` が評価器ごとに違う答えを返す**（§4.2 の両評価器規約）。
@@ -1679,7 +1691,9 @@ export function evalConditionForContinuous(
         return matchedNums.length + lrigHits >= (cond.minCount ?? 1);
       }
       if (!cond.filter?.crossState && !cond.filter?.isFrozen && !cond.filter?.isAwakened && !cond.filter?.isPuppet && !cond.filter?.adjacentToSelf) {
-        return hcifStates.some(state => lrigZoneTops(state.field).some(ln => ln && matchesFilter(cardMap.get(ln), cond.filter)));
+        // 🆕2026-12-05＝キーゾーンも（`WX22-014`）。
+        return hcifStates.some(state => lrigZoneTops(state.field).some(ln => ln && matchesFilter(cardMap.get(ln), cond.filter))
+          || (!!cond.filter?.cardName && keyZoneCards(state.field).some(k => !(cond.excludeSelf && sourceCardNum && k === sourceCardNum) && matchesFilter(cardMap.get(k), cond.filter))));
       }
       return false;
       };
@@ -3857,11 +3871,8 @@ export function collectLrigGrantedEffects(
           granted.push(...(effectsMap.get(un) ?? []).filter(e => e.effectType === 'ACTIVATED'));
         }
       }
-      if (stub.id === 'GRANT_UNDER_LRIG_AUTO_ABILITY') {
-        for (const un of underLrigs) {
-          granted.push(...(effectsMap.get(un) ?? []).filter(e => e.effectType === 'AUTO'));
-        }
-      }
+      // 🆕2026-12-05＝`GRANT_UNDER_LRIG_AUTO_ABILITY`（下のルリグの【自】）はここでは返さない＝
+      //   `triggerCollect.effsOf` が全タイミングで付け足す（`TrigCtx.underLrigAutoGrants`）。ここでも返すとアタック時に二重に誘発する。
     }
   }
 

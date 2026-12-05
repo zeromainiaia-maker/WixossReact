@@ -3115,6 +3115,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
         revealCount: 4,
         filter: { cardType: 'シグニ', story: '原子' },
         pickCount: 'ALL',
+        // 🆕2026-12-05＝「好きな枚数」＝選ばない札があってよい（`pickUpTo` が無いと `revealedMustPick`＝該当を全部取らされる）。
+        pickUpTo: true,
         selectionConstraint: { distinct: 'name' },
         then: { type: 'ADD_TO_HAND', owner: 'self' },
         remainder: { location: 'trash', position: 'any' },
@@ -3138,6 +3140,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
         revealCount: 3,
         filter: { cardType: 'シグニ', story: '悪魔' },
         pickCount: 'ALL',
+        // 🆕2026-12-05＝「好きな数」＝選ばない札があってよい（`pickUpTo` が無いと全部取らされる）。
+        pickUpTo: true,
         then: { type: 'ADD_TO_HAND', owner: 'self' },
         remainder: { location: 'trash', position: 'any' },
       },

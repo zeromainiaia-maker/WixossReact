@@ -4,7 +4,7 @@ import type { ExecCtx } from '../../../engine/effectExecutor';
 import { collectLifeCrashPreventions } from '../../../engine/lifeCrashGate';
 import { collectGrantedFromUnderSigni } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
-import { collectSuppressedSigniTriggerNums, collectAbilityRemovedNums, type TrigCtx } from '../../../engine/triggerCollect';
+import { collectSuppressedSigniTriggerNums, collectAbilityRemovedNums, collectUnderLrigAutoGrants, type TrigCtx } from '../../../engine/triggerCollect';
 import type { BattleStateRow, CardData, PlayerState, TurnPhase } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
 import { generateUUID, InstanceMap } from '../battleUtils';
@@ -35,6 +35,8 @@ export function makeTrigCtx(p: {
     suppressedSigniTriggerNums: collectSuppressedSigniTriggerNums(bs.host_state, bs.guest_state),
     abilityRemovedNums: collectAbilityRemovedNums(bs.host_state, bs.guest_state),
     // 🆕§5.3 `O-555`(h)＝「この能力以外の能力を失う」の「この能力」。
+    // 🆕2026-12-05＝下のルリグから得た【自】（`WX21-003`）。
+    underLrigAutoGrants: collectUnderLrigAutoGrants(p.effectsMap, bs.host_state, bs.guest_state),
     abilityRemovedExceptIds: new Set([...(bs.host_state?.lrig_abilities_disabled_except ?? []), ...(bs.guest_state?.lrig_abilities_disabled_except ?? [])]),
   };
 }

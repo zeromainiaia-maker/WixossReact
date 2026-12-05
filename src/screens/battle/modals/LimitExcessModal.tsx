@@ -15,17 +15,21 @@ interface LimitExcessModalProps {
 export function LimitExcessModal(p: LimitExcessModalProps) {
   const { my, loading, battleCardMap } = p.ctx;
   const plan = p.plan;
-  if (!plan || plan.excess <= 0) return null;
+  if (!plan || (plan.excess <= 0 && plan.countExcess <= 0)) return null;
+  // 🆕2026-12-05＝体数の上限（《白羅星　サタン》ほか）を超えているときも同じ窓で1体ずつ選ぶ。
+  const byCount = plan.excess <= 0;
   return createPortal(
     <div style={{ position: 'fixed', inset: 0, zIndex: 3600,
       backgroundColor: 'rgba(0,0,0,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
         padding: '24px 20px', width: 'min(88vw, 340px)', textAlign: 'center',
         display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: 0 }}>リミット超過</p>
+        <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: 0 }}>{byCount ? '場に出せるシグニの数を超過' : 'リミット超過'}</p>
         <p style={{ color: C.textDim, fontSize: 12, margin: 0 }}>
-          レベル合計 {plan.total} / リミット {plan.limit === Infinity ? '∞' : plan.limit}
-          （あと{plan.excess}下げる）。トラッシュに置くシグニを1体選んでください。
+          {byCount
+            ? <>シグニ {plan.levels.size}体 / 上限 {plan.countCap}体（あと{plan.countExcess}体）。トラッシュに置くシグニを1体選んでください。</>
+            : <>レベル合計 {plan.total} / リミット {plan.limit === Infinity ? '∞' : plan.limit}
+          （あと{plan.excess}下げる）。トラッシュに置くシグニを1体選んでください。</>}
         </p>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
           {plan.candidateZones.map(zi => {

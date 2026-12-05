@@ -109,6 +109,29 @@ function matchedDeployBan(p: DeployLimitInput): SigniDeployBan | null {
   }) ?? null;
 }
 
+/**
+ * 🆕2026-12-05（レガシーのルリグ確認・`WX04-005-E3`）＝「すべてのプレイヤーはシグニを１体しか場に出すことができない」
+ * （`STUB{LIMIT_ALL_FIELD_N}`・どちらかのセンタールリグの【常】）。両者に効くので**両方のセンタールリグ**を見る。
+ * 🔴旧＝読むのは手札からの召喚（`BattleScreen`／CPU）とグロウ時の後始末だけで、**効果で場に出す経路は素通り**だった。
+ */
+export function allFieldSigniLimit(
+  states: readonly PlayerState[],
+  effectsMap: Map<string, CardEffect[]>,
+): number | undefined {
+  let lim: number | undefined;
+  for (const st of states) {
+    const top = st.field.lrig?.at(-1);
+    if (!top) continue;
+    for (const e of effectsMap.get(top) ?? effectsMap.get(top.split('#')[0]) ?? []) {
+      if (e.effectType !== 'CONTINUOUS') continue;
+      const a = e.action as { type?: string; id?: string };
+      const m = a?.type === 'STUB' ? /^LIMIT_ALL_FIELD_([0-9]+)$/.exec(a.id ?? '') : null;
+      if (m) lim = Math.min(lim ?? Infinity, parseInt(m[1], 10));
+    }
+  }
+  return lim;
+}
+
 /** 配置数上限（AUTO フラグと CONTINUOUS の小さい方）。undefined なら制限なし。 */
 export function deployCountCap(p: {
   placingState: PlayerState;
@@ -124,9 +147,9 @@ export function deployCountCap(p: {
         p.isPlacingOwnerTurn === undefined ? false : !p.isPlacingOwnerTurn,
       )
     : p.contCountCap;
-  const flag = p.placingState.signi_deploy_count_limit;
-  if (flag === undefined) return cont;
-  return cont === undefined ? flag : Math.min(flag, cont);
+  const all = p.effectsMap ? allFieldSigniLimit([p.placingState, p.opponentState], p.effectsMap) : undefined;
+  const caps = [cont, p.placingState.signi_deploy_count_limit, all].filter((x): x is number => x !== undefined);
+  return caps.length ? Math.min(...caps) : undefined;
 }
 
 /**

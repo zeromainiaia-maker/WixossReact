@@ -8,6 +8,7 @@ import { computeEffectiveLrigLimit } from './lrigLimit';
 import { declaredSigniOverride, effectiveLrigClass, meetsRestriction } from './growLogic';
 import { hasIgnoreLrigRestriction } from './artsUseGate';
 import { clearZoneOnSigniLeave } from './leaveFieldZone';
+import { deployCountCap } from '../../engine/deployLimit';
 
 const baseNum = (id: string): string => { const h = id.indexOf('#'); return h > 0 ? id.slice(0, h) : id; };
 
@@ -27,10 +28,27 @@ export interface LimitExcessPlan {
   excess: number;
   /** ゾーン → 実効レベル（判定に使った値。UI とテストが同じ数字を見る）。 */
   levels: Map<number, number>;
+  /**
+   * 🆕2026-12-05＝**場に出せるシグニの体数の上限**（`deployCountCap`＝《白羅星　サタン》`WX07-006`・`WX04-005`・【出】の「このターン」）と、
+   * それを超えている体数。**持ち主が1体ずつ選ぶ**（公式 FAQ `WX07-006`「対戦相手が選びます」・「シグニの効果を受けない」でも防げない）。
+   * 🔴旧＝【常】の上限は**配置のときにしか見ておらず**、上限が効き始めた時点で場が超えていても何も起きなかった。
+   */
+  countCap?: number;
+  countExcess: number;
+}
+
+/** 持ち主に選ばせる超過（リミット or 体数）が残っているか。 */
+/** 🆕2026-12-05＝落とす理由のログの言葉（リミット超過が先＝窓の見出しと同じ規則）。 */
+export function limitExcessReason(plan: LimitExcessPlan): string {
+  return plan.excess > 0 ? 'リミット超過' : '場に出せるシグニの数を超過';
+}
+
+export function limitExcessNeedsChoice(plan: LimitExcessPlan): boolean {
+  return plan.levelOverZones.length === 0 && (plan.excess > 0 || plan.countExcess > 0);
 }
 
 const EMPTY_PLAN: LimitExcessPlan = {
-  levelOverZones: [], candidateZones: [], limit: Infinity, total: 0, excess: 0, levels: new Map(),
+  levelOverZones: [], candidateZones: [], limit: Infinity, total: 0, excess: 0, levels: new Map(), countExcess: 0,
 };
 
 /**
@@ -127,10 +145,13 @@ export function planLimitExcess(p: {
   }
   const total = [...levels.values()].reduce((sum, lv) => sum + lv, 0);
   const excess = Number.isFinite(limit) ? Math.max(0, total - limit) : 0;
+  // ⚠体数はシグニゾーンだけで数える（配置ゲート `deployLimitBlockReason` の COUNT_LIMIT と同じ式）。
+  const countCap = deployCountCap({ placingState: owner, opponentState: opponent, cardMap, effectsMap, isPlacingOwnerTurn: p.isOwnerTurn });
+  const countExcess = countCap === undefined ? 0 : Math.max(0, levels.size - countCap);
   return {
     levelOverZones,
-    candidateZones: excess > 0 ? [...levels.keys()] : [],
-    limit, total, excess, levels,
+    candidateZones: excess > 0 || countExcess > 0 ? [...levels.keys()] : [],
+    limit, total, excess, levels, countCap, countExcess,
   };
 }
 
@@ -142,6 +163,11 @@ export function planLimitExcess(p: {
  *   ＝**無限ループを作らない**ための fail-closed。
  */
 export function pickLimitExcessZone(plan: LimitExcessPlan): number | null {
+  // 🆕体数の超過＝レベルは関係ない＝**一番レベルの低い**1体を落とす（失う札を軽くする）。
+  if (plan.excess <= 0 && plan.countExcess > 0 && plan.candidateZones.length > 0) {
+    return plan.candidateZones.reduce((best, zi) =>
+      (plan.levels.get(zi) ?? 0) < (plan.levels.get(best) ?? 0) ? zi : best, plan.candidateZones[0]);
+  }
   if (plan.excess <= 0) return null;
   const usable = plan.candidateZones.filter(zi => (plan.levels.get(zi) ?? 0) > 0);
   if (usable.length === 0) return null;

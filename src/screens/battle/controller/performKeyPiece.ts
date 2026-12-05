@@ -1,6 +1,6 @@
 import { getCardNum } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
-import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers } from '../../../engine/triggerCollect';
+import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, collectKeyPlacedTriggers } from '../../../engine/triggerCollect';
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
 import { canUseArtsCondition, isPieceCardType } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
@@ -205,8 +205,12 @@ export const performKeyPiece = async (
     });
     // ON_COIN_PAID（C1 配線・キープレイのコイン支払）: extraEntries 経由で反応【自】を積む。
     const keyCoin = coinCost > 0 ? pureCollectCoinPaidTriggers(ctx.trigCtx(), p.actorId, paid, op) : { entries: [] as StackEntry[], usedIds: [] as string[] };
-    const keyCoinPaidEntries = keyCoin.entries;
-    const paidWithCoin = applyCoinPaidUsed(paid, keyCoin); // 《ターン1回/2回》消化を永続化（続き106）
+    // 🆕2026-12-05＝キーが場に出たとき、名前でそのキーを指す味方の【自】（`PR-466-E2`）。
+    const keyPlaced = !isPiece ? collectKeyPlacedTriggers(ctx.trigCtx(), instanceId, paid, p.actorId) : { entries: [] as StackEntry[], usedIds: [] as string[] };
+    const keyCoinPaidEntries = [...keyCoin.entries, ...keyPlaced.entries];
+    const paidWithCoin = applyCoinPaidUsed(
+      keyPlaced.usedIds.length > 0 ? { ...paid, actions_done: [...(paid.actions_done ?? []), ...keyPlaced.usedIds] } : paid,
+      keyCoin); // 《ターン1回/2回》消化を永続化（続き106）
     // ⚠**ピースは `ACTIVATED` も積む**＝118枚の本体がここに入っている。`queueCardEffects` は
     //   `effect.cost` を**徴収しない**（コスト徴収は UI 経路の担当）ので、印刷 Cost の1回払いだけになる。
     // §6.4 O-10（続き518）＝ピース使用への**カットイン応答窓**。

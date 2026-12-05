@@ -10206,8 +10206,15 @@ function execRevealUntilToField(a: import('../types/effects').RevealUntilToField
   });
 }
 
-function execPlayFree(a: PlayFreeAction, ctx: ExecCtx): ExecResult {
+function execPlayFree(a: PlayFreeAction, ctxIn: ExecCtx): ExecResult {
   let cands: string[];
+  // 🆕2026-12-05（レガシーのルリグ確認・`WX04-003-E1`）＝「対戦相手の手札を**見て**、その中からスペル１枚を…」＝
+  //   スペルが無くても手札は全部見る。🔴旧＝見られるのは候補（スペル）だけで、スペルが無ければ何も見られなかった。
+  //   ⚠見た中身は本人だけのログ（`LOOK_OPP_LIFE_TOP` の opp_hand と同じ規約＝共有ログには枚数だけ）。
+  const ctx = a.source === 'opp_hand' && ctxIn.otherState.hand.length > 0
+    ? addPrivateLog(addLog(ctxIn, `対戦相手の手札${ctxIn.otherState.hand.length}枚を確認`),
+        `対戦相手の手札＝${ctxIn.otherState.hand.map(n => ctxIn.cardMap.get(getCardNum(n))?.CardName ?? n).join('、')}`)
+    : ctxIn;
 
   if (a.source === 'hand') {
     cands = handCandidates(ctx.ownerState, a.filter, ctx.cardMap, ctx.treatAsClassAllZones);
@@ -14143,7 +14150,8 @@ export function resumeLookAndReorder(
   //   ⚠現状 parser は公開(private:false)の LOOK_AND_REORDER 前段のみ条件を emit する（呼び出し側 prevRecords）。
   // §5.3 `O-51`＝`keepLastProcessed` のときは直前のピック結果を持ち越す（上のコメント参照）。
   const cur = {
-    ...addLog(setOwnerState(destOwner, newS, ctx), `デッキを並べ替え`),
+    // 🆕2026-12-05（`WX05-010-E1`）＝ライフクロスを見る効果でも「デッキを並べ替え」と出ていた。
+    ...addLog(setOwnerState(destOwner, newS, ctx), `${pending.destLocation === 'life' ? 'ライフクロス' : 'デッキ'}を並べ替え${trashed.length > 0 ? `（${trashed.length}枚をトラッシュへ）` : ''}`),
     lastProcessedCards: pending.keepLastProcessed
       ? ctx.lastProcessedCards
       : (pending.destLocation === 'life' ? trashed : reordered),

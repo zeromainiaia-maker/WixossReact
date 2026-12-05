@@ -23739,6 +23739,171 @@ scenarios.v322EffectComplexRise = {
 // ── 2026-12-05（`O-587`・`V-327`）＝「あなたのシグニが対戦相手のシグニ１体をバニッシュしたとき」（「バトルによって」なし）は効果のバニッシュでも誘発する（《弍ノ遊　マトリョ》×《羅石　オリハルク》の【出】） ──────────
 // 🔴**実機が要る理由**＝効果側の収集は画面側（`boardDiffTriggers.ts` の `collectBanishOppByEffectInline`）から呼ぶ。
 // 🔑観測点＝《オリハルク》の【出】で相手の《ククリ》をバニッシュ → 《マトリョ》の【自】でエナの《マトリョ》が場に出る（旧＝バトルでしか誘発しなかった）。
+// ── 2026-12-05（レガシーのルリグ確認・`V-328`）＝WX12-008「このターン、対戦相手はシグニを２体までしか場に出せない（すでに３体ある場合はトラッシュに置く）」 ──────────
+// 🔴**実機が要る理由**＝旧実装は「どれを残すか」を誰にも聞かず自動で削っていた。公式FAQ（WX07-006）＝**相手が選ぶ**。
+// 🔑観測点＝host がエクシードを払う → WX12-008 が誘発 → guest（CPU）の場のシグニが3体 → 2体（1体がトラッシュ）。
+scenarios.v328DeployCapAsk = {
+  title: 'エクシードのコストで置かれた WX12-008 → 相手は3体から1体を選んでトラッシュ',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WX12-008#1', 'WX11-004#1'], 'field.signi': [null, null, null],
+      'hand': [], 'trash': [], 'lrig_trash': [], 'actions_done': [], 'field.check': null,
+    },
+    guestSet: {
+      'field.lrig': ['WD06-002#2'], 'field.signi': [['WD01-012#901'], ['WD01-012#902'], ['WD01-012#903']],
+      'field.signi_down': [false, false, false], 'trash': [], 'field.check': null,
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const lrigImg = page.getByAltText('コード・ピルルク　Λ', { exact: false }).first();
+    if (await lrigImg.count()) await lrigImg.click({ force: true }).catch(() => {});
+    for (let s = 0; s < 30; s++) {
+      await page.waitForTimeout(900);
+      let did = null;
+      const actBtn = page.getByRole('button', { name: /【起】エクシード/ }).first();
+      if (await actBtn.count() && await actBtn.isVisible().catch(() => false)) { await actBtn.click().catch(() => {}); did = 'btn:【起】エクシード'; }
+      if (!did) {
+        const fireBtn = page.getByRole('button', { name: '発動', exact: true }).first();
+        if (await fireBtn.count() && await fireBtn.isVisible().catch(() => false) && await fireBtn.isEnabled().catch(() => false)) { await fireBtn.click().catch(() => {}); did = 'btn:発動'; }
+      }
+      if (!did) did = await H.clickTextOrBtn(['発動順序を確定', '発動する', '決定', 'OK', 'はい']);
+      const st = await H.queryState();
+      const left = (st?.guest?.fieldSigni ?? []).filter(z => z != null && JSON.stringify(z) !== 'null').length;
+      const gTrash = (st?.guest?.trashCards ?? []).filter(n => String(n).startsWith('WD01-012'));
+      H.log(`  v328[${s}] -> ${did ?? 'なし'} | guest場=${JSON.stringify(st?.guest?.fieldSigni)} guestトラッシュ=${JSON.stringify(gTrash)} pEff=${st?.pendingEffect ?? '-'} stack=${st?.stackLen ?? '-'} logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+      if (left === 2 && gTrash.length === 1 && !st?.pendingEffect && !(st?.stackLen > 0)) {
+        const logged = (st?.logTail ?? []).some(l => /２体までしか|2体までしか/.test(l));
+        return logged
+          ? { pass: true, detail: `相手の場 3体 → 2体（トラッシュ=${JSON.stringify(gTrash)}）・「2体までしか場に出せない」のログあり` }
+          : { pass: false, detail: `観測が足りない（ログに上限の行が無い logs=${JSON.stringify((st?.logTail ?? []).slice(-8))}）` };
+      }
+      if (left < 2) return { pass: false, detail: `🔴削りすぎ（guest場=${JSON.stringify(st?.guest?.fieldSigni)}）` };
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（guest場=${JSON.stringify(fin?.guest?.fieldSigni)} logs=${JSON.stringify((fin?.logTail ?? []).slice(-8))}）` };
+  },
+};
+
+// ── 2026-12-05（レガシーのルリグ確認・`V-329`）＝体数の上限（WX04-005「すべてのプレイヤーはシグニを１体しか場に出すことができない」）を超えたらルール処理で持ち主が選ぶ ──────────
+// 🔴**実機が要る理由**＝リミット超過と同じ窓（`LimitExcessModal`）に「体数の超過」を足した＝画面の変更。
+// 🔑観測点＝①窓の見出しが「場に出せるシグニの数を超過」 ②選んだゾーンのシグニだけがトラッシュへ ③1体になったら窓が閉じる。
+scenarios.v329CountCapRule = {
+  title: '体数の上限を超えたらルール処理の窓で持ち主が1体選ぶ（WX04-005）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-003#1'], 'field.assist_lrig_l': [], 'field.assist_lrig_r': [],
+      'field.signi': [['WD01-012#v329a'], ['WD01-012#v329b'], null], 'field.signi_down': [false, false, false],
+      'trash': [], 'hand': [], 'actions_done': [], 'field.check': null,
+    },
+    guestSet: {
+      'field.lrig': ['WX04-005#2'], 'field.assist_lrig_l': [], 'field.assist_lrig_r': [],
+      'field.signi': [null, null, null], 'field.check': null,
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    let sawTitle = false, clicked = false;
+    for (let s = 0; s < 18; s++) {
+      await page.waitForTimeout(800);
+      if (await page.getByText('場に出せるシグニの数を超過').first().isVisible().catch(() => false)) sawTitle = true;
+      const zone = page.locator('[data-testid="limit-excess-zone-1"]').first();
+      if (!clicked && await zone.count() && await zone.isVisible().catch(() => false)) { await zone.click().catch(() => {}); clicked = true; }
+      const st = await H.queryState();
+      const left = (st?.host?.fieldSigni ?? []).filter(z => z != null && JSON.stringify(z) !== 'null');
+      H.log(`  v329[${s}] title=${sawTitle} clicked=${clicked} | host場=${JSON.stringify(st?.host?.fieldSigni)} trash=${JSON.stringify(st?.host?.trashCards)}`);
+      if (clicked && left.length === 1) {
+        await page.waitForTimeout(1200);
+        const stillOpen = await page.locator('[data-testid^="limit-excess-zone-"]').first().isVisible().catch(() => false);
+        const trashedB = (st?.host?.trashCards ?? []).includes('WD01-012#v329b');
+        const ok = sawTitle && trashedB && !stillOpen;
+        return { pass: ok, detail: ok
+          ? '「場に出せるシグニの数を超過」の窓で選んだゾーン2のシグニがトラッシュへ・1体になって窓が閉じた'
+          : `🔴title=${sawTitle} 選んだ札がトラッシュ=${trashedB} 窓が開いたまま=${stillOpen}（host場=${JSON.stringify(st?.host?.fieldSigni)}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `🔴窓が出ない／解けない（title=${sawTitle} host場=${JSON.stringify(fin?.host?.fieldSigni)}）` };
+  },
+};
+
+// ── 2026-12-05（レガシーのルリグ確認・`V-330`）＝PR-466「あなたの《新鋭の巫女　タマヨリヒメ》が場に出たとき、対戦相手のすべてのシグニを手札に戻す」 ──────────
+// 🔴**実機が要る理由**＝《新鋭の巫女　タマヨリヒメ》はキー（PR-K022）。キーを出す処理（`performKeyPiece`）が他のカードの【自】を積んでいなかった。
+// 🔑観測点＝ルリグデッキの PR-K022 をキーにセット → 相手の場のシグニ2体が相手の手札へ。
+scenarios.v330KeyPlacedTrigger = {
+  title: 'キー PR-K022 を出すと PR-466 の【自】が誘発して相手のシグニが全部手札に戻る',
+  spec: {
+    hostSet: {
+      'field.lrig': ['PR-466#1'], 'field.signi': [null, null, null], 'field.key_piece': null, 'field.key_piece_extra': [],
+      'lrig_deck': ['PR-K022#1'], 'coins': 1, 'hand': [], 'energy': [], 'actions_done': [], 'field.check': null,
+    },
+    guestSet: {
+      'field.lrig': ['WD06-002#2'], 'field.signi': [['WD01-012#901'], ['WD01-012#902'], null], 'hand': [], 'field.check': null,
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    H.log('ルリグDK:', await H.clickTestId('my-lrig-dk') ?? '見つからず');
+    await page.waitForTimeout(700);
+    H.log('キー(zone-card-0):', await H.clickTestId('zone-card-0') ?? '見つからず');
+    let set = false, opened = false;
+    for (let s = 0; s < 25; s++) {
+      await page.waitForTimeout(900);
+      let did = null;
+      if (!opened) { did = await H.clickTextOrBtn(['キーにセット']); if (did) opened = true; }
+      if (!did && !set) { const b = page.getByRole('button', { name: 'セット', exact: true }).first();
+        if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); did = 'btn:セット'; set = true; } }
+      if (!did) did = await H.clickTextOrBtn(['発動順序を確定', '発動する', '決定', 'OK', 'はい']);
+      const st = await H.queryState();
+      const gField = (st?.guest?.fieldSigni ?? []).filter(z => z != null && JSON.stringify(z) !== 'null');
+      H.log(`  v330[${s}] -> ${did ?? 'なし'} | key=${JSON.stringify(st?.host?.keyPiece ?? null)} guest場=${JSON.stringify(st?.guest?.fieldSigni)} guest手札=${st?.guest?.hand} pEff=${st?.pendingEffect ?? '-'} stack=${st?.stackLen ?? '-'} logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+      if (set && gField.length === 0 && !st?.pendingEffect && !(st?.stackLen > 0)) {
+        return { pass: true, detail: `キーをセット → 相手のシグニ2体が手札へ（guest手札=${st?.guest?.hand}）` };
+      }
+      if (set && s > 12 && gField.length === 2 && !st?.pendingEffect && !(st?.stackLen > 0)) {
+        return { pass: false, detail: `🔴キーを出しても PR-466 の【自】が誘発しない（logs=${JSON.stringify((st?.logTail ?? []).slice(-6))}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（set=${set} guest場=${JSON.stringify(fin?.guest?.fieldSigni)} logs=${JSON.stringify((fin?.logTail ?? []).slice(-6))}）` };
+  },
+};
+
+// ── 2026-12-05（レガシーのルリグ確認・`V-331`）＝WX21-003「このルリグはこのカードの下にあるルリグの【自】能力を持つ」はメインフェイズ開始時にも誘発する ──────────
+// 🔴**実機が要る理由**＝画面・CPU が通る `makeTrigCtx` に「下のルリグから得た【自】」を渡す配線（`execCtxDeps.ts`）。旧＝アタック時だけ拾っていた。
+// 🔑観測点＝グロウフェイズ → メインフェイズへ進むと、下の《みらくるあーや！Ⅳ》（WX15-002）の「デッキの上から2枚を見る」が出る。
+scenarios.v331UnderLrigAuto = {
+  title: 'WX21-003 の下の WX15-002「メインフェイズ開始時」が誘発する',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WX15-014#1', 'WX15-002#1', 'WX21-003#1'], 'field.signi': [null, null, null],
+      'deck': Array.from({ length: 6 }, (_, i) => `WD01-012#${700 + i}`),
+      'hand': [], 'energy': [], 'actions_done': [], 'field.check': null, 'field.signi_traps': [null, null, null],
+    },
+    guestSet: { 'field.lrig': ['WD06-002#2'], 'field.signi': [null, null, null], 'field.check': null },
+    top: { active: 'host', turn_phase: 'GROW', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    let seen = false;
+    for (let s = 0; s < 20; s++) {
+      await page.waitForTimeout(900);
+      const st = await H.queryState();
+      const logs = st?.logTail ?? [];
+      if (logs.some(l => /上から2枚|上2枚/.test(l)) || st?.pendingEffect) seen = true;
+      let did = null;
+      if (seen) did = await H.clickTextOrBtn(['設置しない', 'スキップ', '選ばない', '決定', 'OK', '確定']);
+      H.log(`  v331[${s}] -> ${did ?? 'なし'} | phase=${st?.turnPhase} seen=${seen} pEff=${st?.pendingEffect ?? '-'} stack=${st?.stackLen ?? '-'} logs=${JSON.stringify(logs.slice(-4))}`);
+      if (seen && !st?.pendingEffect && !(st?.stackLen > 0)) return { pass: true, detail: `メインフェイズ開始時に下の WX15-002 の【自】が誘発した（logs=${JSON.stringify(logs.slice(-4))}）` };
+      if (!seen && s > 8 && st?.turnPhase === 'MAIN') return { pass: false, detail: `🔴メインフェイズに入っても誘発しない（logs=${JSON.stringify(logs.slice(-6))}）` };
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（seen=${seen} pEff=${fin?.pendingEffect ?? '-'} logs=${JSON.stringify((fin?.logTail ?? []).slice(-6))}）` };
+  },
+};
+
 scenarios.v327BanishByEffectTrigger = {
   title: '効果でバニッシュしても「シグニが対戦相手のシグニをバニッシュしたとき」が誘発する（WD12-013 × WX01-040）',
   spec: {
@@ -69793,7 +69958,8 @@ scenarios.zoomOfficialPage = {
 order.push('zoomOfficialPage');
 order.push('v320CutinArtsTrigger', 'v321SpellModeDeclare', 'v322EffectComplexRise', 'v323CoinActLabel');
 order.push('v324SpellVsProtected', 'v325LookOnlyLog', 'v326FollowingTurnBlock');   // 2026-12-05 レガシースペル監査
-order.push('v327BanishByEffectTrigger');   // 2026-12-05 O-587   // 2026-12-05 返済（O-579・O-581・O-584・バグ報告 2ec30405）
+order.push('v327BanishByEffectTrigger');
+order.push('v328DeployCapAsk', 'v329CountCapRule', 'v330KeyPlacedTrigger', 'v331UnderLrigAuto');   // 2026-12-05 レガシーのルリグ確認   // 2026-12-05 O-587   // 2026-12-05 返済（O-579・O-581・O-584・バグ報告 2ec30405）
 
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }

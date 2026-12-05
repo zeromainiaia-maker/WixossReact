@@ -140,7 +140,7 @@ import {makeEffectInteractionHandlers} from './battle/controller/effectInteracti
 import {reduceBattle, type PlayerStateKey} from './battle/controller/battleController';
 import {canCardGuard, guardAlternativeClassCandidates} from './battle/guard';
 import {performRemove} from './battle/controller/performRemove';
-import {planLimitExcess} from './battle/limitExcess';
+import {planLimitExcess, limitExcessNeedsChoice, limitExcessReason} from './battle/limitExcess';
 import {LimitExcessModal} from './battle/modals/LimitExcessModal';
 import {normalizeCpuDeckPlan} from './battle/cpuDeckPlan';
 // 🆕§5.7 `S-5d` 第2段（2026-09-19）＝CPU の対話応答の振り分け（純関数）。
@@ -2659,7 +2659,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
   const limitExcessAsk = bs.global_phase === 'PLAYING' && !bs.effect_stack && !bs.pending_effect && !bs.pending_spell
     && !my.field.check && !op.field.check
     // ⚠**レベル超過（自動）が残っているあいだは問わない**＝先に funnel が片付けてから測り直す。
-    && limitExcessPlan.levelOverZones.length === 0 && limitExcessPlan.excess > 0
+    && limitExcessNeedsChoice(limitExcessPlan)
     ? limitExcessPlan : null;
 
 
@@ -3337,7 +3337,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
   /** `LimitExcessModal` で持ち主が選んだ1体を落とす（B/C＝1体ずつ・落としたら funnel が測り直す）。 */
   const handleLimitExcessPick = async (zoneIndex: number) => {
     if (loading) return;
-    await applyLimitExcessRule(my, isHost ? 'host_state' : 'guest_state', user.id, [zoneIndex], 'リミット超過');
+    await applyLimitExcessRule(my, isHost ? 'host_state' : 'guest_state', user.id, [zoneIndex], limitExcessAsk ? limitExcessReason(limitExcessAsk) : 'リミット超過');
   };
 
   // refs を常に最新の関数インスタンスに同期（Rules of Hooks 対応）
