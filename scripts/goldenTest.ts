@@ -36,6 +36,7 @@ import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserU
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
 import { evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
+import { fieldEffectBanishRedirectToTrash } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
 // 5.3 O-60 第3・第4バッチ＝payload 化した収集経路（旧実装は全部 EffectText を regex で読んでいた）。
 import { collectLrigNameAliases, collectCopiedLrigAutoEffects, collectCopiedLrigContinuousEffects, collectDeployCountLimit, collectGrantedFromUnderSigni } from '../src/engine/effectEngine';
@@ -59,7 +60,7 @@ import { matchesTrashArtsFromLrigDeckCost } from '../src/screens/battle/artsTras
 import { countEnergyPlacedThisTurn } from '../src/engine/energyPlacement';
 import { countFromZone, fieldCandidates, evalCondition, evalUseCondition, banishDestination, banishRedirectOpts, matchesFilter, removeFromField, sweepPuppets, sweepFacedownAttached, resolvePendingExiles, satisfiesSelectionConstraint, canAddToSelection, maxConstrainedSelectionSize, canSatisfyDiscardGroups, analyzeBeatSigniCost, beatSigniCostCount, payBeatSigniCost, payBeatSigniFromTrashCost, canPayOptionalCost, selectOptionalCostEnergy, resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, pendingRespondsOpponent, designatedZones, buildGatedKeywordGrant, splitClasses } from '../src/engine/execUtils';
 import {
-  executeEffect, executeAction, getCardNum as getCardNumG,
+  executeEffect, executeAction, getCardNum as getCardNumG, isHandGainBlockedForCost,
   applyRefreshOnDone, sweepOnDone, refreshPlayersIfDeckEmpty,
   resumeSelectTarget, resumeSearch, resumeChoose,
   resumeOptionalCost, resumeOpponentPayOptional,
@@ -228,7 +229,7 @@ import { isEnergyAcceActivated } from '../src/screens/battle/offFieldActivateGat
 import { drawPhaseDraw } from '../src/screens/battle/drawPhase';
 import { processSeatJustFlags } from '../src/screens/battle/controller/justFlags';
 import { makeTrigCtx } from '../src/screens/battle/controller/execCtxDeps';
-import { collectArtsUseForResolution, collectOppArtsUseForResolution } from '../src/screens/battle/controller/artsUseTriggers';
+import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from '../src/screens/battle/controller/artsUseTriggers';
 import { collectEnergyPowerTriggers } from '../src/screens/battle/controller/energyPowerWatch';
 import { collectOnAcceTriggers } from '../src/screens/battle/controller/acceTriggers';
 import { clearNextTurnPlayerState } from '../src/screens/battle/nextTurnPlayer';
@@ -265,7 +266,7 @@ import { clearEndOfAttackEffects, clearEndOfAttackPhaseDelayedTriggers } from '.
 import { clearTurnGrantedLrigAbilities, collectAttackingLrigGrantedAutos, consumeTriggeredGrantedAutos, reserveGrantedAutoUsage } from '../src/screens/battle/grantedAuto';
 import { conditionClauseExtraOk, replacementClauseExtraOk } from './vocabCensus';
 import { appearancePayment, formatResonaPaymentLog, getMainSingleZoneResonaCandidate, getSpellCutinResonaCandidates, payResonaAppearanceAndPlace, validateResonaSelection, resonaPaymentOptions } from '../src/screens/battle/resonaSummon';
-import { encodeLancerScopesInText, evaluateShadowScope, hasApplicableAssassin, hasApplicableLancer, underSigniPrintedPowers, hasBanishResist, hasKeyword, keywordDisplayLabel, normalizeKeywordName, parseAssassinScopeText, parseShadowScopeText, textHasKeyword } from '../src/utils/keywords';
+import { encodeLancerScopesInText, evaluateShadowScope, parseShadowScopeText, hasApplicableAssassin, hasApplicableLancer, underSigniPrintedPowers, hasBanishResist, hasKeyword, keywordDisplayLabel, normalizeKeywordName, parseAssassinScopeText, parseShadowScopeText, textHasKeyword } from '../src/utils/keywords';
 import { detectBanishedSigni, detectPlacedSigni, detectTrashedSigni, detectDeckTrashed, countRefresh, detectPowerDecrease, detectPowerDecreaseSources, detectNewlyFrozen, countMovedToDeck, countMovedToDeckFromField, countCharmsToTrash, countMagicBoxesFlipped, countAcceToTrash, countCoinsGained, detectSoulAttached, detectCardAttached, countEnergyToTrash, countEnergyLeftZone } from '../src/engine/boardDiff';
 import { collectReturnableAssistLrigTops } from '../src/engine/assistLrig';
 import { getSigniAttackKeywordState } from '../src/screens/battle/signiAttackKeywords';
@@ -5188,7 +5189,7 @@ test('スコープつきキーワード直後のブロックを飲み込まな�
     eq(e.length, 3, 'WXDi-P10-040: 3ブロック（【常】/【自】/【起】）に割れる');
     eq(e[0].effectType, 'CONTINUOUS', 'WXDi-P10-040-E1 は【常】');
     eq(e[0].action.type, 'GRANT_KEYWORD', 'WXDi-P10-040-E1 はキーワード付与（旧＝SEQUENCE に化けていた）');
-    eq(e[0].action.keyword, 'シャドウ:{"underSigniLevelEq":true}', 'WXDi-P10-040-E1 シャドウのスコープが保たれる');
+    eq(e[0].action.keyword, 'シャドウ:{"underSigniLevelEq":true,"cardType":"シグニ"}', 'WXDi-P10-040-E1 シャドウのスコープが保たれる');
     eq(e[1].effectType, 'AUTO', 'WXDi-P10-040-E2 は【自】（旧＝丸ごと CONTINUOUS へ飲まれていた）');
     eq(JSON.stringify(e[1].timing), JSON.stringify(['ON_ATTACK_SIGNI']), 'WXDi-P10-040-E2 アタック時トリガー');
     eq(e[2].effectType, 'ACTIVATED', 'WXDi-P10-040-E3 は【起】');
@@ -20299,6 +20300,62 @@ test('CONTINUOUS DRAW_OR_ADD_OUTSIDE_GROW_DRAW_PHASE_OWN_TURN 実行: 3条件す
   const rT = run({ type: 'TRANSFER_TO_HAND', source: { type: 'TRASH_CARD', owner: 'self', count: 1, filter: { cardType: 'シグニ' } } } as unknown as EffectAction, cT);
   eq(rT.ownerState.hand.length, beforeT, 'トラッシュから手札に加えるのも封じられる');
 }));
+test('§5.8 WX05-022 Ｃ・Ｍ・Ｒ：手札が増える経路すべてを止める（バウンス・選んで加える）／能力を失えば外れる／先に場から戻せば引ける／WXK10-010 は自分の効果だけ', () => withSavedCursor(() => {
+  const decl = 'WX05-022';
+  const mine = fresh();
+  const mk = (oppSigni: (string | null)[], extra?: Partial<PlayerState>) => {
+    const c = mkCtx({ signi: [mine, null, null] }, { signi: oppSigni });
+    if (extra) c.otherState = { ...c.otherState, ...extra };
+    c.currentPhase = 'MAIN' as never; c.isOwnerTurn = true;
+    return c;
+  };
+  const bounceMine = (c: ExecCtx) => {
+    const r0 = run({ type: 'BOUNCE', target: { type: 'SIGNI', owner: 'self', count: 1 } } as unknown as EffectAction, c);
+    if (r0.done) return r0;
+    return resumeSelectTarget([mine], r0.pending as never, c);
+  };
+  const r = bounceMine(mk([decl, null, null]));
+  ok(!r.ownerState.hand.includes(mine), '🔴自分のシグニを手札に戻せてしまう（旧＝引く／移すの2か所しか見ていなかった）');
+  ok(r.ownerState.field.signi[0]?.includes(mine), '戻せなかったシグニは場に残る');
+  ok(bounceMine(mk([null, null, null])).ownerState.hand.includes(mine), '前提：宣言者が居なければ戻せる');
+  // 実アプリの場は個体番号（`#`）＝能力を失った印も個体番号で入る
+  const declI = 'WX05-022#9';
+  ok(!bounceMine(mk([declI, null, null])).ownerState.hand.includes(mine), '前提：個体番号の《Ｃ・Ｍ・Ｒ》でも封じる');
+  ok(bounceMine(mk([declI, null, null], { abilities_removed: [declI] })).ownerState.hand.includes(mine), '🔴能力を失った《Ｃ・Ｍ・Ｒ》の封じが残る（個体番号で引いていなかった）');
+  // 公式 FAQ⑤＝「《Ｃ・Ｍ・Ｒ》を手札に戻す → ２枚引く」は引ける（関門は処理の前後どちらでも封じが掛かるときだけ）
+  const cF = mk([decl, null, null]);
+  const handF = cF.ownerState.hand.length;
+  const rF = run({ type: 'SEQUENCE', steps: [
+    { type: 'BOUNCE', target: { type: 'SIGNI', owner: 'opponent', count: 1 } },
+    { type: 'DRAW', owner: 'self', count: 2 },
+  ] } as unknown as EffectAction, cF);
+  const rF2 = rF.done ? rF : resumeSelectTarget([decl], rF.pending as never, cF);
+  eq(rF2.ownerState.hand.length, handF + 2, 'FAQ⑤：先に《Ｃ・Ｍ・Ｒ》を手札に戻せば２枚引ける');
+  // WXK10-010①「対戦相手は**自分の効果によって**」＝こちらの効果で相手に引かせるのは止めない
+  const cK = mkCtx({}, {});
+  cK.otherState = { ...cK.otherState, blocked_actions: ['DRAW_OR_ADD_TO_HAND_BY_EFFECT'] };
+  const hK = cK.otherState.hand.length;
+  eq(run({ type: 'DRAW', owner: 'opponent', count: 1 } as unknown as EffectAction, cK).otherState.hand.length, hK + 1, '🔴こちらの効果で相手に引かせても止めていた');
+  const cK2 = mkCtx({}, {});
+  cK2.ownerState = { ...cK2.ownerState, blocked_actions: ['DRAW_OR_ADD_TO_HAND_BY_EFFECT'] };
+  eq(run({ type: 'DRAW', owner: 'self', count: 1 } as unknown as EffectAction, cK2).ownerState.hand.length, cK2.ownerState.hand.length, '自分の効果では引けない');
+}));
+test('§5.8 WX05-022 Ｃ・Ｍ・Ｒ：手札に加えるコスト（ライフ→手札・トラップ→手札・このシグニを手札に戻す）は払えない', () => {
+  const my = mkState({}), opW = mkState({ signi: ['WX05-022#2', null, null] }), opN = mkState({});
+  const q = (op: PlayerState, isMyTurn: boolean | undefined, phase: string) =>
+    isHandGainBlockedForCost({ my, op, isMyTurn, phase, cardMap: cardMap as Map<string, CardData>, effectsMap });
+  ok(q(opW, true, 'MAIN'), '🔴自分のターンのメインで払えてしまう');
+  ok(!q(opW, true, 'GROW'), 'グロウフェイズは例外');
+  ok(!q(opW, false, 'MAIN'), '相手のターンには掛からない');
+  ok(!q(opN, true, 'MAIN'), '宣言者が居なければ払える');
+  // 3つの判定地点がこの関数を通る（どれかが外れると踏み倒しの入口が残る）
+  const rd = (f: string) => fs.readFileSync(join(root, f), 'utf8');
+  ok(/bounceSelf && isHandGainBlockedForCost/.test(rd('src/screens/battle/signiActivateGate.ts')), '🔴シグニ【起】の「手札に戻す」コストが封じを見ていない');
+  ok(/trapToHand \?\? 0\) > 0 && isHandGainBlockedForCost/.test(rd('src/screens/battle/lrigActivateGate.ts')), '🔴ルリグ【起】の「トラップを手札に」コストが封じを見ていない');
+  ok(/lifeToHand \?\? 0\) > 0 && p\.handGainBlocked/.test(rd('src/screens/battle/onPlayCostPayment.ts')), '🔴【出】の「ライフクロスを手札に」コストが封じを見ていない');
+  ok(/handGainBlocked: isHandGainBlockedForCost/.test(rd('src/screens/BattleScreen.tsx')), '🔴【出】の支払いに封じを渡していない');
+  ok(/lifeToHand \?\? 0\) > 0 && isHandGainBlockedForCost/.test(rd('src/screens/battle/modals/SigniOnPlayCostModal.tsx')), '🔴【出】の支払い画面が封じを見ていない');
+});
 // §5.3 O-129＝「〈対象宣言〉を対象とし、〈中間動作〉。そうした場合、それを…」で**対象の確定が
 //   中間動作より後**になっていた形。旧実装は filter/owner/count が帰結と一致すると据置していた。
 test('parse O-129: 中間動作が反対側の場のカードを失う形は対象宣言を先に出す', () => {
@@ -46973,7 +47030,7 @@ test('task12(cix) WX24-P1-040-E2: shadow scope resolves to the downed LRIG level
   const e2 = effectsMap.get('WX24-P1-040')!.find(e => e.effectId === 'WX24-P1-040-E2')!;
   const steps = (e2.action as SequenceAction).steps as { type: string; target: { type: string; count: number | string; filter?: { thisCardOnly?: boolean } }; keyword?: string }[];
   eq(steps[0].target.type, 'LRIG', 'ダウン対象はルリグ');
-  eq(steps[1].keyword, 'シャドウ:{"downerLrigLevel":true}', 'シャドウのスコープは「この方法でダウンしたルリグと同じレベル」');
+  eq(steps[1].keyword, 'シャドウ:{"downerLrigLevel":true,"cardType":"シグニ"}', 'シャドウのスコープは「この方法でダウンしたルリグと同じレベル」');
   eq(steps[1].target.filter?.thisCardOnly, true, '「このシグニは〜を得る」＝効果元自身（他のシグニを選べない）');
   const lrigLv4 = findCard(c => c.Type === 'ルリグ' && Number(c.Level) === 4);
   const self = findCard(c => isSigni(c) && c.Level === '3');
@@ -48178,6 +48235,15 @@ test('O-545: WXDi-P13-035-E2「対戦相手のシグニ１体を対象とし、�
   })), JSON.stringify([1]), 'アタックフェイズで強制されるのはゾーン1だけ');
 }));
 
+test('§5.8 【シャドウ（レベル２以下のシグニ）】はシグニの効果だけを遮る（レベル２のアシストルリグ《イオナ・フルムーン》の対象になる）', () => withSavedCursor(() => {
+  const eff = (effectsMap.get('WXDi-P13-035') ?? []).find(e => e.effectId === 'WXDi-P13-035-E2')!;
+  const ctx = mkCtx({}, { signi: ['WXDi-P01-046', null, null] }, 'WXDi-P13-035');
+  const r1 = runEffect(eff.action, ctx);
+  const cands = r1.done ? [] : ((r1.pending as { candidates?: string[] }).candidates ?? []);
+  ok(cands.includes('WXDi-P01-046'), '🔴「のシグニ」を落として、レベル２のルリグの効果まで遮っていた');
+  eq(parseShadowScopeText('レベル２以下のシグニ')?.cardType, 'シグニ', '「のシグニ」は発生源をシグニに限る');
+  eq(parseShadowScopeText('レベル２以下')?.cardType, undefined, '種別の無い「レベル２以下」は限らない');
+}));
 // 🆕2026-10-21＝パワー「∞」の札が合計に混ざっても、パワー修正の差分は有限（盤面データは JSON＝Infinity は保存で壊れる）。
 test('WX26-P1-063-E1: 他のシグニのパワーの合計に「∞」が混ざっても差分は有限（-Infinity を書かない）', () => withSavedCursor(() => {
   const eff = (effectsMap.get('WX26-P1-063') ?? []).find(e => e.effectId === 'WX26-P1-063-E1');
@@ -57534,7 +57600,7 @@ test('段2 第25バッチ E2E: WXEX1-71-E1 は英知=8で＜英知＞2体だけ�
 
 test('段2 第25バッチ E2E: WX24-P3-055-E1 は指定ルリグ下で＜美巧＞2体だけにレベル3以上シャドウ', () => withSavedCursor(() => {
   assertBatch25ContinuousClassGrant(
-    'WX24-P3-055-E1', '美巧', 'シャドウ:{"levelGte":3}', 'signi',
+    'WX24-P3-055-E1', '美巧', 'シャドウ:{"levelGte":3,"cardType":"シグニ"}', 'signi',
     state => ({ ...state, field: { ...state.field, lrig: ['WX24-P3-026'] } }),
   );
 }));
@@ -57544,7 +57610,7 @@ test('段2 第25バッチ E2E: WXEX2-07-E1 outlierも＜宝石＞2体だけに�
 }));
 
 for (const [effectId, keyword] of [
-  ['SPDi47-04-E2', 'シャドウ:{"powerLte":10000}'],
+  ['SPDi47-04-E2', 'シャドウ:{"powerLte":10000,"cardType":"シグニ"}'],
   ['WX24-P4-020-E3', 'シャドウ:{"selfPowerHalfLte":true,"cardType":"シグニ"}'],
 ] as const) {
   test(`段2 第25バッチ E2E: ${effectId} は自分の全シグニだけに期間シャドウ`, () => withSavedCursor(() => {
@@ -57599,7 +57665,7 @@ test('段2 第25バッチ E2E: WX25-CP1-005-E1 は＜ブルアカ＞2体だけ�
   eq(power!.target.filter?.story, 'ブルアカ', 'パワー対象クラス');
   eq(power!.delta, 5000, 'パワー+5000');
   eq(shadow.target.count, 'ALL', 'シャドウ対象は全ブルアカ');
-  eq(shadow.keyword, 'シャドウ:{"levelGte":3}', 'シャドウのレベル3以上スコープ');
+  eq(shadow.keyword, 'シャドウ:{"levelGte":3,"cardType":"シグニ"}', 'シャドウのレベル3以上スコープ');
   eq(sLancer.target.count, 1, '追加Sランサーは1体のまま');
 
   const ctx = mkCtx({ signi: [matching[0], matching[1], mismatch] }, {});
@@ -58132,7 +58198,7 @@ test('段2 第27バッチ E2E: WX24-D4-04-E1 は同じ自シグニを+3000しラ
 }));
 
 for (const [effectId, delta, keyword] of [
-  ['SPDi47-04-E2', 10000, 'シャドウ:{"powerLte":10000}'],
+  ['SPDi47-04-E2', 10000, 'シャドウ:{"powerLte":10000,"cardType":"シグニ"}'],
   ['WX24-P4-020-E3', 5000, 'シャドウ:{"selfPowerHalfLte":true,"cardType":"シグニ"}'],
 ] as const) {
   test(`段2 第27バッチ E2E: ${effectId} は全自シグニを強化し期間シャドウ`, () => withSavedCursor(() => {
@@ -58199,7 +58265,7 @@ test('段2 第27バッチ E2E: WDK08-Y17-E1 は公開後に自身を+1000しラ�
 test('段2 第27バッチ E2E: WXDi-P06-038-E2 は自身を+2000し期間シャドウ', () => withSavedCursor(() => {
   const source = 'WXDi-P06-038';
   const effect = batch27Effect('WXDi-P06-038-E2');
-  batch27AssertPowerKeyword(effect.effectId, effect.action, mkCtx({ signi: [source, null, null] }, {}, source), source, 2000, 'シャドウ:{"levelGte":3}', true);
+  batch27AssertPowerKeyword(effect.effectId, effect.action, mkCtx({ signi: [source, null, null] }, {}, source), source, 2000, 'シャドウ:{"levelGte":3,"cardType":"シグニ"}', true);
 }));
 
 test('段2 第27バッチ E2E: WXDi-CP02-092-E2 は自身を+10000しＳランサー（検証側で追加採用した同型 outlier）', () => withSavedCursor(() => {
@@ -58212,7 +58278,7 @@ test('段2 第27バッチ E2E: WX25-CP1-078-E1 は他の緑ブルアカだけを
   const source = 'WX25-CP1-078';
   const target = batch26Cards({ cardType: 'シグニ', story: 'ブルアカ', color: '緑' }, 1, [source])[0];
   const effect = batch27Effect('WX25-CP1-078-E1');
-  const applied = batch27AssertPowerKeyword(effect.effectId, effect.action, mkCtx({ signi: [source, target, null] }, {}, source), target, 3000, 'シャドウ:{"levelGte":3}', false);
+  const applied = batch27AssertPowerKeyword(effect.effectId, effect.action, mkCtx({ signi: [source, target, null] }, {}, source), target, 3000, 'シャドウ:{"levelGte":3,"cardType":"シグニ"}', false);
   ok(!applied.ownerState.temp_power_mods?.some(mod => mod.cardNum === source), 'excludeSelf が効果元を除外');
 }));
 
@@ -58321,7 +58387,7 @@ function batch28ContinuousKeywords(source: string, state: PlayerState, other = m
 }
 
 for (const [effectId, source, keyword] of [
-  ['SPDi43-09-E1', 'SPDi43-09', 'シャドウ:{"levelLte":2}'],
+  ['SPDi43-09-E1', 'SPDi43-09', 'シャドウ:{"levelLte":2,"cardType":"シグニ"}'],
   ['SPDi43-10-E1', 'SPDi43-10', 'シャドウ:{"artsCostLte":1}'],
 ] as const) {
   test(`段2 第28バッチ E2E: ${effectId} はソウル付き自身だけに付与`, () => withSavedCursor(() => {
@@ -58409,9 +58475,9 @@ test('段2 第28バッチ E2E: WXDi-P06-062-E1 は相手ターンかつ手札sel
   const source = 'WXDi-P06-062';
   const owner = mkState({ signi: [source, null, null], hand: 4 });
   const equal = mkState({ hand: 4 });
-  ok(batch28ContinuousKeywords(source, owner, equal, false)[source]?.includes('シャドウ:{"levelLte":2}') ?? false, '相手ターン・同数で付与されない');
-  ok(!batch28ContinuousKeywords(source, owner, mkState({ hand: 5 }), false)[source]?.includes('シャドウ:{"levelLte":2}'), '手札が少ないのに過剰付与');
-  ok(!batch28ContinuousKeywords(source, owner, equal, true)[source]?.includes('シャドウ:{"levelLte":2}'), '自ターンに過剰付与');
+  ok(batch28ContinuousKeywords(source, owner, equal, false)[source]?.includes('シャドウ:{"levelLte":2,"cardType":"シグニ"}') ?? false, '相手ターン・同数で付与されない');
+  ok(!batch28ContinuousKeywords(source, owner, mkState({ hand: 5 }), false)[source]?.includes('シャドウ:{"levelLte":2,"cardType":"シグニ"}'), '手札が少ないのに過剰付与');
+  ok(!batch28ContinuousKeywords(source, owner, equal, true)[source]?.includes('シャドウ:{"levelLte":2,"cardType":"シグニ"}'), '自ターンに過剰付与');
 });
 
 test('段2 第28バッチ E2E: WXDi-P07-054-E2 は相手ターンかつ白シグニ7枚ちょうどでシャドウ', () => withSavedCursor(() => {
@@ -58438,7 +58504,7 @@ test('段2 第28バッチ E2E: WXDi-P07-045-E2 はパワー13000ちょうどだ�
   ok(collectAt(3000).some(entry => entry.effectId === effect.effectId), '13000で収集されない');
   ok(!collectAt(3001).some(entry => entry.effectId === effect.effectId), '13001で過剰収集');
   const resolved = run(effect.action, mkCtx({ signi: [source, null, null] }, {}, source));
-  ok(resolved.ownerState.keyword_grants_until_opp_turn?.[source]?.includes('シャドウ:{"powerLte":10000}') ?? false, '成立時の解決で付与されない');
+  ok(resolved.ownerState.keyword_grants_until_opp_turn?.[source]?.includes('シャドウ:{"powerLte":10000,"cardType":"シグニ"}') ?? false, '成立時の解決で付与されない');
 });
 
 // 🆕**2026-08-31 続き749＝契約を卒業させた**（旧＝「正面パワーを表せない fieldCondition を捏造しない」）。
@@ -60189,8 +60255,8 @@ test('段2 第39バッチ parser契約: 採用17効果へ正しい向きのレ�
     ['SP27-017', 'SP27-017-E1', ['"story":"天使"', '"level":{"max":4}']],
     ['WXK01-066', 'WXK01-066-E1', ['"POWER_SET"', '"level":{"max":3}']],
     ['WX16-053', 'WX16-053-LAYER', ['"WX16-053-LAYER-E1"', '"sourceFilter":{"cardType":"シグニ","level":{"max":2}}']],
-    ['WXDi-P04-048', 'WXDi-P04-048-E1', ['シャドウ:{\\"levelEq\\":3}']],
-    ['WXDi-P08-049', 'WXDi-P08-049-E1', ['シャドウ:{\\"levelEq\\":2}']],
+    ['WXDi-P04-048', 'WXDi-P04-048-E1', ['シャドウ:{\\"levelEq\\":3,\\"cardType\\":\\"シグニ\\"}']],
+    ['WXDi-P08-049', 'WXDi-P08-049-E1', ['シャドウ:{\\"levelEq\\":2,\\"cardType\\":\\"シグニ\\"}']],
     ['WX20-Re19', 'WX20-Re19-E1', ['"levelLteLrig":"self"']],
     ['WXEX2-63', 'WXEX2-63-E1', ['"levelLteLrig":"self"']],
     ['WX24-P4-038', 'WX24-P4-038-E1', ['"WX24-P4-038-sub-E2"', '"levelEqSelf":true']],
@@ -66556,7 +66622,7 @@ test('census較正バッチ 2026-08-30: 「【A】か【B】を得る」は2択�
     ['WX24-P4-010', 'WX24-P4-010-E1', 'アサシン/ダブルクラッシュ'],
     ['WXDi-P12-007', 'WXDi-P12-007-E1', 'アサシン/ダブルクラッシュ'],
     // ⚠変種キーワード（`アサシン:{"levelLte":2}`）も【】の中身をそのまま keyword にする
-    ['SPDi43-06', 'SPDi43-06-E2', 'アサシン:{"levelLte":2}/シャドウ:{"levelGte":3}'],
+    ['SPDi43-06', 'SPDi43-06-E2', 'アサシン:{"levelLte":2}/シャドウ:{"levelGte":3,"cardType":"シグニ"}'],
   ];
   for (const [card, effId, want] of cases) {
     const e = (effectsMap.get(card) ?? []).find(x => x.effectId === effId);
@@ -84070,7 +84136,7 @@ test('§5.5 第290: 付与ログに生 JSON が出ない＋state は符号化の
   // 🔑live の **thisCardOnly 付与**を2系統（シャドウ／ランサー）で通す＝
   //   ログの生成地点（`effectExecutor.ts` の GRANT_KEYWORD 各分岐）が表示ラベルを通すことを確かめる。
   const cases: { card: string; effectId: string; label: string; encoded: string }[] = [
-    { card: 'WXDi-P07-045', effectId: 'WXDi-P07-045-E2', label: 'シャドウ（パワー10000以下）', encoded: 'シャドウ:{"powerLte":10000}' },
+    { card: 'WXDi-P07-045', effectId: 'WXDi-P07-045-E2', label: 'シャドウ（パワー10000以下のシグニ）', encoded: 'シャドウ:{"powerLte":10000,"cardType":"シグニ"}' },
     { card: 'WX24-P1-072',  effectId: 'WX24-P1-072-E1',  label: 'ランサー（パワー5000以下）',  encoded: 'ランサー:{"powerLte":5000}' },
   ];
   for (const c of cases) {
@@ -90788,6 +90854,56 @@ test('2026-12-06 CPU がエナの《美しき弦奏　コントラ》を《白�
   // 反転＝コントラが無ければ（緑だけ）グロウできない
   eq(listCpuGrows(ctxOf(mk(['WX05-069#e1', 'WX05-069#e2', 'WX04-092#e1', 'WX04-092#e2']))).length, 0, '🔴《白》が無いのにグロウできることになった');
 }));
+
+// ── 2026-12-06〜 §5.8 カード1枚ずつの照合（レガシーのレベル5シグニ）────────────────────────────
+test('§5.8 WX05-018 アークエナジェ：能力を失ったシグニの【常】バニッシュ置き換え（エナ→トラッシュ）は効かない', () => {
+  const withEff = (n: string) => [n, { ...cardMap.get(n)!, effects: effectsMap.get(n) ?? [] }] as const;
+  const cm = new InstanceMap<CardData>(new Map([withEff('WX05-018'), withEff('WX01-027'), withEff('WX01-092')]));
+  const holder = mkState({ signi: ['WX05-018#1', 'WX01-027#2', null] });
+  const victim = mkState({ signi: ['WX01-092#3', null, null] });
+  ok(fieldEffectBanishRedirectToTrash(holder, victim, cm, { zoneIdx: 0 }), 'エナジェがいるのにバニッシュがトラッシュへ行かない');
+  ok(!fieldEffectBanishRedirectToTrash({ ...holder, abilities_removed: ['WX05-018#1'] }, victim, cm, { zoneIdx: 0 }), '🔴能力を失ったアークエナジェの置き換えが効いた');
+  ok(!fieldEffectBanishRedirectToTrash(mkState({ signi: ['WX05-018#1', null, null] }), victim, cm, { zoneIdx: 0 }), '🔴エナジェがいないのに置き換えが効いた');
+});
+
+test('§5.8 WX05-024 幻獣神　ライアン：「パワー15000以上は相手のスペルとシグニの効果を受けない」は実効パワーで判定し、能力を失えば消える', () => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const em = new InstanceMap<CardEffect[]>(effectsMap);
+  const op = mkState({ signi: ['WX01-094#o', null, null] });
+  const mat = (me: PlayerState) => effectProtectionMaterials({ ownerState: op, otherState: me, isOwnerTurn: true, cardMap: cm, effectsMap: em, turnPhase: 'MAIN', sourceCardNum: 'WX01-094#o', effectType: 'AUTO' }).otherEffectImmuneNums;
+  const me = mkState({ signi: ['WX05-024#1', 'WX01-088#2', null] });   // ライアン 15000／WX01-088 は 10000
+  ok(mat(me).has('WX05-024#1'), 'パワー15000のライアンが相手のシグニの効果を受ける');
+  ok(!mat(me).has('WX01-088#2'), '10000のシグニまで耐性を得た');
+  ok(mat({ ...me, temp_power_mods: [{ cardNum: 'WX01-088#2', delta: 5000 }] }).has('WX01-088#2'), '🔴自分の効果で15000になったシグニが守られない（印刷パワーで判定）');
+  ok(!mat({ ...me, temp_power_mods: [{ cardNum: 'WX05-024#1', delta: -1000 }] }).has('WX05-024#1'), '🔴14000に下がったライアンが守られたまま（印刷パワーで判定）');
+  ok(!mat({ ...me, abilities_removed: ['WX05-024#1'] }).has('WX05-024#1'), '🔴能力を失ったライアンの耐性が残った');
+});
+
+test('§5.8 WX05-020 ダイヤブライド：対話で止まる前に相手のアーツの効果を受けた＜鉱石＞も「効果を受けたとき」に数える／続きの経路すべてがアーツ使用の誘発を集める', () => {
+  const up = mkState({ signi: ['WX05-020#1', null, null] });
+  const down: PlayerState = { ...up, field: { ...up.field, signi_down: [true, false, false] } };
+  const guest = mkState({});
+  const bs = { host_id: HOST, guest_id: GUEST, active_user_id: GUEST, host_state: up, guest_state: guest } as unknown as BattleStateRow;
+  const deps = { bs, cardMap: cardMap as Map<string, CardData>, userId: GUEST, isHost: false, trigCtx: () => trigCtx(GUEST, GUEST) };
+  const arts = { artsOwnerId: GUEST, artsCardNum: 'WD01-006', effectId: 'WD01-006-E1' };
+  // ① 1段目で「ダウン」して対話で止まる → 止まるまでに受けたシグニを持ち越す
+  const carried = oppArtsAffectedSoFar(deps, { ...arts, beforeHost: up, beforeGuest: guest, afterHost: down, afterGuest: guest });
+  eq((carried ?? []).join(','), 'WX05-020#1', '止まるまでに効果を受けたシグニを持ち越せない');
+  // ② 続き（2段目）はシグニに触れない＝この段の差分だけでは受けていない
+  const bs2 = { ...bs, host_state: down } as BattleStateRow;
+  const deps2 = { ...deps, bs: bs2 };
+  const fires = (already?: string[]) => (collectOppArtsUseForResolution(deps2, { ...arts, beforeHost: down, beforeGuest: guest, afterHost: down, afterGuest: guest, alreadyAffected: already })?.entries ?? [])
+    .some(e => e.effectId === 'WX05-020-E2');
+  ok(!fires(undefined), '前提：続きの段の差分だけでは発火しない');
+  ok(fires(carried), '🔴対話より前のステップで効果を受けたのに「効果を受けたとき」が誘発しない');
+  // アーツでなければ何も持ち越さない
+  eq(oppArtsAffectedSoFar(deps, { ...arts, artsCardNum: 'WX01-092', beforeHost: up, beforeGuest: guest, afterHost: down, afterGuest: guest }), undefined, 'アーツ以外まで持ち越した');
+  // 続きの経路（主＋ゾーン選択2＋割り振り＋配置し直し＋ウィルス）がすべて `artsResumeTriggers` を通る
+  const ei = fs.readFileSync(join(root, 'src/screens/battle/controller/effectInteraction.ts'), 'utf8');
+  eq((ei.match(/artsResumeTriggers\(pe, result,/g) ?? []).length, 7, '🔴続きの経路のどれかがアーツ使用の誘発を集めていない（主は止まる側と完了側の2回）');
+  ok(/oppArtsAffectedSoFar\(artsDeps,/.test(fs.readFileSync(join(root, 'src/screens/battle/controller/stackResolve.ts'), 'utf8')), '🔴スタック解決が止まるときに受けたシグニを持ち越していない');
+  ok(/oppArtsAffectedSoFar\(/.test(fs.readFileSync(join(root, 'src/screens/battle/controller/performCutinUse.ts'), 'utf8')), '🔴カットインが止まるときに受けたシグニを持ち越していない');
+});
 
 // 🆕2026-12-06＝`731eaa1a`（ティンベー）の同型を機械で止める＝効果を解決する ctx を組んだら、必ず保護・耐性の材料を入れる。
 test('2026-12-06 効果を解決する ctx はすべて保護・耐性の材料を持つ（報告 731eaa1a の同型）', () => {

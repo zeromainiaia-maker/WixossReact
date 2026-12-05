@@ -2,7 +2,7 @@ import type { CardData, PlayerState } from '../../types';
 import { isCoinAbility } from '../../engine/coinAbilityNegation';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { collectLrigGrantedEffects, isKizunaActive } from '../../engine/effectEngine';
-import { analyzeBeatSigniCost, beatSigniCostCount, evalUseCondition, getCardNum } from '../../engine/effectExecutor';
+import { analyzeBeatSigniCost, beatSigniCostCount, evalUseCondition, getCardNum, isHandGainBlockedForCost } from '../../engine/effectExecutor';
 import { isTrashImmuneByOpponent } from '../../engine/execUtils';
 import { collectCenterLrigActivatedEffects, keyActivatedTimingMatchesPhase } from './battleUtils';
 import { fieldTrashSelectableZones } from './fieldLimit';
@@ -174,6 +174,10 @@ export function canActivateLrigEffect(
     if ((beatA.includeSelf && beatA.selfZone < 0) || beatA.eligibleOtherZones.length < beatA.otherPart) return false;
   }
   if (!canPayTrapToHandCost(my, eff.cost?.trapToHand)) return false;
+  // 🆕2026-12-06（§5.8 `WX05-022`）＝手札に加えられない間は「【トラップ】を手札に加える」コストを払えない。
+  //   ⚠ターンは `phase` で決める＝メインフェイズの【起】は必ず自分のターン（アタックフェイズの【起】は誰のターンか分からない＝止めない）。
+  if ((eff.cost?.trapToHand ?? 0) > 0 && isHandGainBlockedForCost({ my, op, isMyTurn: phase === 'MAIN' ? true : undefined,
+    phase: phase === 'MAIN' ? 'MAIN' : 'ATTACK', cardMap, effectsMap: p.effectsMap })) return false;
   // 🆕**fieldDown**（§5.7 `S-31` ② 第5段・`WXDi-P15-010-E2`）＝**検算も支払いも無く踏み倒せた**。
   //   ⚠**場のシグニ【起】と同じ funnel**（発生源はルリグなので `excludeSelf` は渡さない）。
   if (!canPayFieldDownCost(my, eff.cost?.fieldDown, cardMap)) return false;

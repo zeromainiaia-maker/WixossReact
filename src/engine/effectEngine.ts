@@ -2068,7 +2068,10 @@ export function banishRedirectAppliesFrom(
  */
 export function banishRedirectHolders(holder: PlayerState): { num: string; zi: number }[] {
   const out: { num: string; zi: number }[] = [];
-  fieldSigniStacks(holder).forEach((stack, zi) => { const n = stack?.at(-1); if (n) out.push({ num: n, zi }); });
+  // 🆕2026-12-06（§5.8 `WX05-018` の照合）＝**能力を失ったシグニは持ち主にしない**（ルリグと同じ）。旧＝シグニだけ見ておらず、
+  //   能力を失ったアークエナジェでも「エナの代わりにトラッシュ」が効いていた（4経路＝効果／パワー0／バトル×2 がここを通る）。
+  const lost = new Set(holder.abilities_removed ?? []);
+  fieldSigniStacks(holder).forEach((stack, zi) => { const n = stack?.at(-1); if (n && !lost.has(n)) out.push({ num: n, zi }); });
   const lrig = holder.field.lrig.at(-1);
   if (lrig && !holder.lrig_abilities_disabled && !(holder.abilities_removed ?? []).includes(lrig)) out.push({ num: lrig, zi: -1 });
   return out;
@@ -3951,7 +3954,7 @@ export function extractBlockActions(action: EffectAction): BlockActionAction[] {
  * 🔴旧＝`calcContinuousBlockedActions` の走査（シグニ・ルリグ・各種 STUB）がどれも能力喪失を見ておらず、
  *   能力を失ったシグニの封じ（「対戦相手はアーツを使用できない」「無色のシグニを場に出せない」…）が効き続けていた。
  */
-class AbilityAwareEffects extends Map<string, CardEffect[]> {
+export class AbilityAwareEffects extends Map<string, CardEffect[]> {
   private readonly base: Map<string, CardEffect[]>;
   private readonly lost: ReadonlySet<string>;
   constructor(base: Map<string, CardEffect[]>, lost: ReadonlySet<string>) { super(); this.base = base; this.lost = lost; }
@@ -6975,7 +6978,12 @@ export function collectEffectImmuneSigni(
             const top2 = s2?.at(-1);
             if (!top2) return;
             if (gp.subjectFilter?.excludeSelf && top2 === sourceNum) return;
-            if (matchesFilter(cardMap.get(top2), gp.subjectFilter) && matchesStateFilter(subjState, zi2, gp.subjectFilter)) immune.add(top2);
+            // 🆕2026-12-06（§5.8 `WX05-024-E2`「あなたのパワー15000以上のシグニは」）＝パワーの範囲は**実効パワー**で見る。
+            //   旧＝印刷パワーで判定＝自分の効果で15000に上がったシグニが守られず、下がったシグニが守られたままだった（live はこの1効果）。
+            const subjPower = gp.subjectFilter?.powerRange ? (subjState === state ? powersOf() : calcFieldPowers(subjState, state, !isOwnerTurn, effectsMap, cardMap)).get(top2) : undefined;
+            const subjCard = cardMap.get(top2);
+            const subjCardP = subjCard && subjPower !== undefined ? { ...subjCard, Power: subjPower === Infinity ? "∞" : String(subjPower) } : subjCard;
+            if (matchesFilter(subjCardP, gp.subjectFilter) && matchesStateFilter(subjState, zi2, gp.subjectFilter)) immune.add(top2);
           });
         } else if (gp.target) {
           // target ベース（一時付与でない CONT は稀）: self/any count:1 → このシグニ自身
@@ -8846,7 +8854,8 @@ export function collectDeckTrashLevel1Nums(
     for (const stack of fieldSigniStacks(state)) {
       const top = stack?.at(-1);
       if (!top) continue;
-      for (const eff of (effectsMap.get(baseNumOf(top)) ?? [])) {
+      // 🆕2026-12-06＝個体番号を先に引く（能力を失った個体は空＝`AbilityAwareEffects`）。旧＝基本番号で引いて能力の喪失を素通りしていた。
+      for (const eff of (effectsMap.get(top) ?? effectsMap.get(baseNumOf(top)) ?? [])) {
         if (eff.effectType !== 'CONTINUOUS') continue;
         const act = eff.action as import('../types/effects').StubAction;
         if (act.type !== 'STUB' || act.id !== 'TREAT_AS_LEVEL1_IN_DECK_TRASH') continue;

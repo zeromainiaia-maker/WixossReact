@@ -1,4 +1,5 @@
-import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcContinuousBlockedActions, calcFieldPowers, collectAbilityGainProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAttackPhaseLevelOverrides, collectAllColorSigniForField, collectBanishBySourceProtectedSigni, collectBanishEffectProtectedSigni, collectBounceProtectedSigni, collectCharmShieldSigni, collectDeckTrashLevel1Nums, collectDownProtectedSigni, collectEffectImmuneSigni, collectFieldSigniExtraColors, collectOppTrashLoseColorClass, collectProtectedZoneRules, collectProtectedZones, collectSelfTrashPreventNums, collectTrashFieldProtectedSigni, collectTreatAsClassAllZones } from '../../../engine/effectEngine';
+import { collectAbilityRemovedNums } from '../../../engine/triggerCollect';
+import { AbilityAwareEffects, applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcContinuousBlockedActions, calcFieldPowers, collectAbilityGainProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAttackPhaseLevelOverrides, collectAllColorSigniForField, collectBanishBySourceProtectedSigni, collectBanishEffectProtectedSigni, collectBounceProtectedSigni, collectCharmShieldSigni, collectDeckTrashLevel1Nums, collectDownProtectedSigni, collectEffectImmuneSigni, collectFieldSigniExtraColors, collectOppTrashLoseColorClass, collectProtectedZoneRules, collectProtectedZones, collectSelfTrashPreventNums, collectTrashFieldProtectedSigni, collectTreatAsClassAllZones } from '../../../engine/effectEngine';
 import { type ExecCtx } from '../../../engine/effectExecutor';
 import { type BattleStateRow, type CardData, type PlayerState } from '../../../types';
 import { type CardEffect } from '../../../types/effects';
@@ -21,7 +22,12 @@ export interface EffectProtectionInput {
   effectType: CardEffect['effectType'];
 }
 
-export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn, cardMap, effectsMap, turnPhase, sourceCardNum, effectType }: EffectProtectionInput) {
+export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn, cardMap, effectsMap: effectsMapIn, turnPhase, sourceCardNum, effectType }: EffectProtectionInput) {
+  // 🆕2026-12-06（§5.8 `WX05-024` 幻獣神　ライアンの照合）＝**能力を失ったカードの【常】は材料に入れない**。
+  //   旧＝耐性・保護の収集（`collectEffectImmuneSigni` ほか7本）は能力の喪失を見ておらず、能力を失ったライアンでも
+  //   「対戦相手のスペルとシグニの効果を受けない」が残っていた（封じは `calcContinuousBlockedActions` が、パワーは `calcFieldPowers` が自前で除く）。
+  const lostAbilities = collectAbilityRemovedNums(ownerState, otherState);
+  const effectsMap = lostAbilities.size > 0 ? new AbilityAwareEffects(effectsMapIn, lostAbilities) : effectsMapIn;
   // 【英知】条件のレベル読み替えを収集（位相限定かどうかは収集側が原文から判定する）。
   // 値は**取りうるレベル群**なので `eichi_level_options` に入れる（単一値の
   // `attack_phase_level_overrides` は SET_BASE_LEVEL 等が使う別物）。

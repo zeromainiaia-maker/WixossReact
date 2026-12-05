@@ -412,7 +412,19 @@ export function decodeShadowKeyword(kw: string): ShadowScope | null {
  * 「【シャドウ（X）】」の括弧内テキスト X を ShadowScope に変換する。
  * 未対応の表現（例:「このシグニの【出】能力で指定した色」）は null を返す（無条件シャドウにフォールバック）。
  */
+/**
+ * 🔴2026-12-06（§5.8 で発見）＝**「〜のシグニ」で終わる範囲は発生源をシグニに限る**。
+ *   旧＝「レベル２以下のシグニ」を `{levelLte:2}` と読んで「のシグニ」を落とし、**レベル２のアシストルリグ・
+ *   レベルを持つ他の種別の効果まで**遮っていた（《聖将　チョウウン》が《イオナ・フルムーン》の対象にならなかった）。
+ *   「レベル２以下」（種別なし）とは別物＝原文に「のシグニ」があるときだけ添える。
+ */
 export function parseShadowScopeText(inner: string): ShadowScope | null {
+  const scope = parseShadowScopeTextCore(inner);
+  if (scope && !scope.cardType && /のシグニ$/.test(inner.trim())) return { ...scope, cardType: 'シグニ' };
+  return scope;
+}
+
+function parseShadowScopeTextCore(inner: string): ShadowScope | null {
   const s = inner.trim();
   const half = (x: string) => x.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
   let m: RegExpMatchArray | null;

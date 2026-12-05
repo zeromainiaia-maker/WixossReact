@@ -2516,6 +2516,12 @@ export interface PendingEffect {
   trapActivated?: boolean;    // pause を跨いで《トラップアイコン》発動イベントを保持（完了解決後に ON_TRAP_ACTIVATE を収集）
   trapSetOwners?: import('./effects').Owner[]; // pause を跨いで【トラップ】設置イベントを保持
   storedTargetCards?: string[]; // pause を跨いで STORE_LAST_PROCESSED_TARGETS の固定対象を保持（targetsStored の resume 用。WX16-033 等）
+  /**
+   * 🆕2026-12-06（§5.8 `WX05-020-E2` の照合）＝**対話で止まったアーツが、ここまでに影響を与えた反応側の場のシグニ**
+   *   （「あなたの〜のシグニが対戦相手のアーツの効果を受けたとき」の判定材料）。止まるたびに足し、完了時に合わせて見る。
+   *   ⚠旧＝完了した段の差分しか見ず、対話より前のステップで受けた影響（「ダウンする。その後、手札を捨てる」のダウン）を数えていなかった。
+   */
+  oppArtsAffectedSigni?: string[];
   leftFieldUnderCards?: string[]; // ON_LEAVE_FIELD 発火元の離場直前の下カード（対話pause越し参照用）
   // 🆕§5.3 `O-272`＝離場直前のシグニゾーン添字（「正面にあった」の解決用・対話pause越し参照）。
   sourceLeftZoneIdx?: number;

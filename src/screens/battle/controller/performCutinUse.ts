@@ -6,7 +6,7 @@ import { collectAbilityActivatedTriggers as pureCollectAbilityActivatedTriggers,
 import { resolvePendingExiles, pendingRespondsOpponent } from '../../../engine/execUtils';
 import { collectResolvedEffectTriggers } from './stackResolve';
 import { makeBoardDiffCollector } from './boardDiffTriggers';
-import { collectArtsUseForResolution, collectOppArtsUseForResolution } from './artsUseTriggers';
+import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { paidEnergyColorsOf, parseGrowCost } from '../costs';
 import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
@@ -402,7 +402,12 @@ export const performCutinUse = async (
         type: 'RESOLVE_EFFECT_STEP', hostState, guestState, clearPendingSpell: shouldCounterSpell,
         // 🆕2026-12-05＝相手が答える対話は答える人を相手に（`cutinPass`・`stackResolve` と同じ）。
         pending: result.done ? null : ({ sourcePlayerId: p.actorId, sourceCardNum: cutinInstanceId, effectId: cutinEff.effectId, interaction: result.pending,
-          ...(pendingRespondsOpponent(result.pending) ? { respondPlayerId: p.actorId === ctx.bs.host_id ? ctx.bs.guest_id : ctx.bs.host_id } : {}), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
+          ...(pendingRespondsOpponent(result.pending) ? { respondPlayerId: p.actorId === ctx.bs.host_id ? ctx.bs.guest_id : ctx.bs.host_id } : {}), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}),
+          // 🆕2026-12-06（§5.8 `WX05-020-E2`）＝止まるまでに相手のアーツの効果を受けた反応側のシグニを持ち越す（完了は対話の続きの側）。
+          ...(() => { const a = oppArtsAffectedSoFar({ bs: cutinPaidBs, cardMap: ctx.cardMap, userId: ctx.userId, isHost: ctx.isHost, trigCtx: cutinTrigCtx }, {
+            artsOwnerId: p.actorId, artsCardNum: cutinInstanceId, effectId: cutinEff.effectId,
+            beforeHost: cutinPaidBs.host_state, beforeGuest: cutinPaidBs.guest_state, afterHost: hostState, afterGuest: guestState });
+            return a ? { oppArtsAffectedSigni: a } : {}; })() } satisfies PendingEffect),
         ...(cutinStackChanged ? { effectStack: cutinStack } : {}),
         ...(cutinBeginNextTurn ? { beginNextTurn: cutinBeginNextTurn } : {}),
         // 🆕発動中の効果欄＝盤面の `pending_spell` は相手のスペル＝発動元はこのカットイン。

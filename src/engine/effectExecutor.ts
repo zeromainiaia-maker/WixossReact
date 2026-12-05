@@ -334,7 +334,9 @@ function hasContinuousBlockOnOpponent(
   candidates.push(...activeKeyAbilitySources(blockerState));
   const removed = new Set(blockerState.abilities_removed ?? []);
   for (const num of candidates) {
-    if (removed.has(getCardNum(num))) continue;
+    // 🔴2026-12-06（§5.8 `WX05-022`）＝`abilities_removed` は個体番号（`WX05-022#3`）を持つ＝素の番号だけで引くと実アプリで当たらず、
+    //   能力を失った宣言者の封じが効き続けた（他の読み手はすべて個体番号で引いている）。
+    if (removed.has(num) || removed.has(getCardNum(num))) continue;
     for (const eff of effectsOf(num)) {
       if (eff.effectType !== 'CONTINUOUS') continue;
       // isBlockerTurn 未設定は「宣言者のターンではない」に倒す（`collectBanishSubstitutesForVictim` と同じ既定）。
@@ -378,17 +380,115 @@ function isHandGainBlockedOutsideGrowDrawPhase(owner: Owner, ctx: ExecCtx): bool
   );
 }
 
+/**
+ * 🆕2026-12-06（§5.8 `WX05-022-E1` の照合）＝**そのプレイヤーがいま手札を増やせない理由**（増やせるなら `null`）。
+ *  - `DRAW_OR_ADD_TO_HAND_BY_EFFECT`（`WXK10-010`①「このターン、対戦相手は**自分の効果によって**、カードを引いたり
+ *    カードを手札に加えることができない」）＝**効果の持ち主自身（`self`）の手札だけ**。こちらの効果で相手に引かせるのは止めない。
+ *    🔴旧 `execDraw`／`execTransferToHand` は引く側の封じだけを見ており、自分の効果で相手に引かせても止めていた。
+ *  - `WX05-022-E1`【常】＝誰の効果でも止める（公式 FAQ＝サルベージは何もせず、デッキから探したカードはデッキに戻る）。
+ */
+function handGainBlockReason(side: Owner, ctx: ExecCtx): string | null {
+  if (side === 'self' && ownerState('self', ctx).blocked_actions?.includes('DRAW_OR_ADD_TO_HAND_BY_EFFECT')) {
+    return '効果で手札に加えることは封じられている';
+  }
+  if (isHandGainBlockedOutsideGrowDrawPhase(side, ctx)) return 'グロウフェイズとドローフェイズ以外ではカードを手札に加えられない';
+  return null;
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX05-022-E1`）＝**画面のコスト判定から引く版**＝`my` がいま手札に加えられないか。
+ *   「ライフクロスを手札に加える」「【トラップ】を手札に加える」「このシグニを手札に戻す」**コスト**は払えない＝その能力は使えない
+ *   （払えないコストは払えない＝支払いの途中で止める形にしない）。`isMyTurn` が不明なら止めない（engine と同じ既定）。
+ */
+export function isHandGainBlockedForCost(p: {
+  my: PlayerState; op: PlayerState; isMyTurn: boolean | undefined; phase: string | undefined;
+  cardMap: ExecCtx["cardMap"]; effectsMap: Map<string, CardEffect[]>;
+}): boolean {
+  const ctx = { ownerState: p.my, otherState: p.op, isOwnerTurn: p.isMyTurn, currentPhase: p.phase,
+    cardMap: p.cardMap, effectsMap: p.effectsMap, logs: [] } as unknown as ExecCtx;
+  return handGainBlockReason('self', ctx) !== null;
+}
+
+/** カードが before でどこにあったかを探して、after でそこへ戻す（見つからなければ `null`）。 */
+function restoreCardFromHand(x: string, before: PlayerState, after: PlayerState): PlayerState | null {
+  const hand = after.hand.filter(n => n !== x);
+  const listKeys = ['deck', 'trash', 'energy', 'life_cloth', 'lrig_trash', 'excluded'] as const;
+  for (const k of listKeys) {
+    const src = (before as unknown as Record<string, string[] | undefined>)[k];
+    const i = src?.indexOf(x) ?? -1;
+    if (i < 0) continue;
+    const cur = [...((after as unknown as Record<string, string[] | undefined>)[k] ?? [])];
+    cur.splice(Math.min(i, cur.length), 0, x);
+    return { ...after, hand, [k]: cur };
+  }
+  // 場のシグニ（重なりごと）＝ゾーンが空いていればゾーンの状態ごと元へ戻し、一緒に動いた下のカードも引き戻す。
+  const zi = before.field.signi.findIndex(z => !!z?.includes(x));
+  if (zi >= 0) {
+    const stack = before.field.signi[zi] ?? [];
+    const curZone = after.field.signi[zi];
+    if (curZone && curZone.length > 0) {
+      const signi = after.field.signi.map((z, i) => (i === zi ? [...(z ?? []), x] : z));
+      return { ...after, hand, field: { ...after.field, signi } };
+    }
+    const others = new Set(stack.filter(n => n !== x));
+    const field: Record<string, unknown> = { ...after.field };
+    for (const [k, v] of Object.entries(before.field)) {
+      if (!k.startsWith('signi') || !Array.isArray(v)) continue;
+      const arr = [...((after.field as unknown as Record<string, unknown[]>)[k] ?? v.map(() => null))];
+      arr[zi] = v[zi];
+      field[k] = arr;
+    }
+    const strip = (arr: string[]) => arr.filter(n => !others.has(n));
+    return { ...after, hand: strip(hand), trash: strip(after.trash), energy: strip(after.energy), field: field as unknown as PlayerState['field'] };
+  }
+  if (before.field.cheer === x && !after.field.cheer) {
+    return { ...after, hand, field: { ...after.field, cheer: x } };
+  }
+  return null;
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX05-022-E1`）＝**手札に加えることができない間に手札へ入ったカードを元の場所へ戻す**（1か所の関門）。
+ *  🔴旧＝封じを見るのが `execDraw`／`execTransferToHand` の2か所だけ＝**探して手札に加える・公開して手札に加える・
+ *  バウンス・見て手札に加える**ほか 463効果（`behaviorAudit --variants cmr` 実測）が素通りしていた。
+ *  ⚠封じは**処理の前後どちらでも掛かっているときだけ**＝「《Ｃ・Ｍ・Ｒ》を手札に戻す。カードを２枚引く」（公式 FAQ）は、
+ *    手札に戻した段で封じが消えているので引ける（`SEQUENCE` の外側の関門は後の盤面で外れる）。
+ */
+function enforceHandGainBlock(ctx: ExecCtx, result: ExecResult): ExecResult {
+  let out = result;
+  for (const side of ['self', 'opponent'] as const) {
+    const before = side === 'self' ? ctx.ownerState : ctx.otherState;
+    const after = side === 'self' ? out.ownerState : out.otherState;
+    if (after.hand.length === 0) continue;
+    const had = new Set(before.hand);
+    const gained = after.hand.filter(n => !had.has(n));
+    if (gained.length === 0) continue;
+    const reason = handGainBlockReason(side, ctx);
+    if (!reason) continue;
+    if (!handGainBlockReason(side, { ...ctx, ownerState: out.ownerState, otherState: out.otherState })) continue;
+    let st = after;
+    for (const x of gained) st = restoreCardFromHand(x, before, st) ?? st;
+    const removed = new Set(gained.filter(x => !st.hand.includes(x)));
+    if (removed.size === 0) continue;
+    out = {
+      ...out,
+      ...(side === 'self' ? { ownerState: st } : { otherState: st }),
+      logs: [...out.logs, reason],
+      ...(out.lastProcessedCards ? { lastProcessedCards: out.lastProcessedCards.filter(n => !removed.has(n)) } : {}),
+    } as ExecResult;
+  }
+  return out;
+}
+
 function execDraw(a: DrawAction, ctx: ExecCtx): ExecResult {
   const state = ownerState(a.owner, ctx);
   // BLOCK_ACTION 'DRAW_OR_ADD_TO_HAND_BY_EFFECT'（WXK10-010①「このターン、対戦相手は自分の効果によって
   //   カードを引いたりカードを手札に加えることができない」）＝**効果によるドロー**を封じる。
   //   ドローフェイズの通常ドローは drawCards 経由でここを通らないので影響しない。
-  if (state.blocked_actions?.includes('DRAW_OR_ADD_TO_HAND_BY_EFFECT')) {
-    return done(addLog(ctx, '効果によるドローは封じられている'));
-  }
-  // §5.3 O-125: CONTINUOUS 版（`WX05-022-E1`）＝自分のターンのグロウ/ドローフェイズ以外は引けない。
-  if (isHandGainBlockedOutsideGrowDrawPhase(a.owner, ctx)) {
-    return done(addLog(ctx, 'グロウフェイズとドローフェイズ以外ではカードを引けない'));
+  // §5.3 O-125／`WXK10-010`①：引けない間は何もしない（理由は `handGainBlockReason`＝`enforceHandGainBlock` と同じ1本）。
+  {
+    const blockedWhy = handGainBlockReason(a.owner, ctx);
+    if (blockedWhy) return done(addLog(ctx, blockedWhy));
   }
   // untilHandCount: 手札が N 枚になるまで（差の分だけ）引く。N 枚以上なら引かない（WX05-003）
   // addLastProcessedCount: 直前の選択枚数（捨てた枚数等）を count に加算（VARIABLE_DISCARD_AND_DRAW 用）
@@ -4707,13 +4807,10 @@ function execTransferToHand(a: TransferToHandAction, ctx: ExecCtx): ExecResult {
   const src = a.source;
   const tgtOwner = src.owner;
   const state = ownerState(tgtOwner, ctx);
-  // 上記 execDraw と同じブロック（「カードを**手札に加える**ことができない」側）。
-  if (state.blocked_actions?.includes('DRAW_OR_ADD_TO_HAND_BY_EFFECT')) {
-    return done(addLog(ctx, '効果で手札に加えることは封じられている'));
-  }
-  // §5.3 O-125: CONTINUOUS 版（`WX05-022-E1`）も同じ2地点で消費する。
-  if (isHandGainBlockedOutsideGrowDrawPhase(tgtOwner, ctx)) {
-    return done(addLog(ctx, 'グロウフェイズとドローフェイズ以外ではカードを手札に加えられない'));
+  // 上記 execDraw と同じ（「カードを**手札に加える**ことができない」側）。
+  {
+    const blockedWhy = handGainBlockReason(tgtOwner, ctx);
+    if (blockedWhy) return done(addLog(ctx, blockedWhy));
   }
   const ownerSt = tgtOwner === 'self' ? ctx.ownerState : ctx.otherState;
   const otherSt = tgtOwner === 'self' ? ctx.otherState : ctx.ownerState;
@@ -11542,7 +11639,7 @@ function execPlaceVirus(a: PlaceVirusAction, ctx: ExecCtx): ExecResult {
 }
 
 // SELECT_VIRUS_ZONE: プレイヤーが選んだシグニゾーンに【ウィルス】を置く（zoneIndex=nullで配置打ち切り）
-export function resumeSelectVirusZone(
+function resumeSelectVirusZoneImpl(
   zoneIndex: number | null,
   pending: PendingInteractionDef & { type: 'SELECT_VIRUS_ZONE' },
   ctx: ExecCtx,
@@ -12011,7 +12108,7 @@ function exactTargetCountShortfall(action: EffectAction, ctx: ExecCtx): ExecResu
 }
 
 export function executeAction(action: EffectAction, ctx: ExecCtx): ExecResult {
-  const result = o535AutoResolveDeclared(executeActionInner(action, ctx), ctx);
+  const result = enforceHandGainBlock(ctx, o535AutoResolveDeclared(executeActionInner(action, ctx), ctx));
   const ownerPlaced = diffEnergyPlacements(ctx.ownerState, result.ownerState);
   const otherPlaced = diffEnergyPlacements(ctx.otherState, result.otherState);
   if (ownerPlaced.length === 0 && otherPlaced.length === 0) return result;
@@ -13284,7 +13381,7 @@ export function applyRefreshOnDone(
 // ===== インタラクション解決（UIから呼ばれる） =====
 
 // SELECT_TARGET: selected[] export
-export function resumeSelectTarget(
+function resumeSelectTargetImpl(
   selected: string[],
   pending: PendingInteractionDef & { type: 'SELECT_TARGET' },
   ctx: ExecCtx,
@@ -13596,7 +13693,7 @@ function bindSearchedDeckCards(action: EffectAction, picked: string[]): EffectAc
 }
 
 // SEARCH: picked[]
-export function resumeSearch(
+function resumeSearchImpl(
   picked: string[],
   pending: PendingInteractionDef & { type: 'SEARCH' },
   ctx: ExecCtx,
@@ -13939,7 +14036,7 @@ export function resumeSearch(
 }
 
 // CHOOSE: choiceId export
- export function resumeChoose(
+function resumeChooseImpl(
   choiceId: string | string[], // 単一IDまたは複数ID（multiSelect/upTo対応）
   pending: PendingInteractionDef & { type: 'CHOOSE' },
   ctx: ExecCtx,
@@ -14008,7 +14105,7 @@ export function resumeSearch(
 
 // OPTIONAL_COST: 任意コスト付き効果の発動/スキップ選択後の処理
 // choiceId='pay': energyNums 分のエナを支払い効果発動、'skip': スキップ
-export function resumeOptionalCost(
+function resumeOptionalCostImpl(
   choiceId: string,
   energyNums: string[],
   pending: PendingInteractionDef & { type: 'CHOOSE' },
@@ -14075,7 +14172,7 @@ export function resumeOptionalCost(
 }
 
 // OPPONENT_PAY_OPTIONAL: // pay therState skip export
- export function resumeOpponentPayOptional(
+function resumeOpponentPayOptionalImpl(
   choiceId: string,
   energyNums: string[], // 対戦相手が選択したエナカードのCardNum
   pending: PendingInteractionDef & { type: 'CHOOSE' },
@@ -14153,7 +14250,7 @@ export function resumeOptionalCost(
 }
 
 // LOOK_AND_REORDER: reordered[] =export
-export function resumeLookAndReorder(
+function resumeLookAndReorderImpl(
   reordered: string[],
   trashed: string[],
   pending: PendingInteractionDef & { type: 'LOOK_AND_REORDER' },
@@ -14242,7 +14339,7 @@ export function resumeLookAndReorder(
 
 // SELECT_ZONE: プレイヤーが選んだゾーン番号にカードを配置する
 // REVEAL_CARDS: 閲覧専用モーダル（公開を確認したら continuation を実行するだけ。状態変更なし）
-export function resumeRevealCards(
+function resumeRevealCardsImpl(
   pending: PendingInteractionDef & { type: 'REVEAL_CARDS' },
   ctx: ExecCtx,
 ): ExecResult {
@@ -14250,7 +14347,7 @@ export function resumeRevealCards(
   return done(ctx);
 }
 
-export function resumeSelectZone(
+function resumeSelectZoneImpl(
   zoneIndex: number,
   pending: PendingInteractionDef & { type: 'SELECT_ZONE' },
   ctx: ExecCtx,
@@ -14278,7 +14375,7 @@ export function resumeSelectZone(
 }
 
 // SELECT_SIGNI_ZONE: トラッシュ/エナ/手札などから場に出す際のゾーン選択（デッキ戻し不要）
-export function resumeSelectSigniZone(
+function resumeSelectSigniZoneImpl(
   zoneIndex: number,
   pending: PendingInteractionDef & { type: 'SELECT_SIGNI_ZONE' },
   ctx: ExecCtx,
@@ -14532,7 +14629,7 @@ function applyAllocatedPower(
  *   ④余りが出たら**最初の対象へ寄せる**（原文は総量を配り切る）。
  * ⚠**「多すぎる側」を黙って通さない**のが要点＝旧実装の過剰実行（相手3体に満額）を二度と作らない。
  */
-export function resumeAllocatePower(
+function resumeAllocatePowerImpl(
   alloc: Record<string, number>,
   pending: PendingInteractionDef & { type: 'ALLOCATE_POWER' },
   ctx: ExecCtx,
@@ -14559,7 +14656,7 @@ export function resumeAllocatePower(
   return done(withTgt);
 }
 
-export function resumeRearrangeSigni(
+function resumeRearrangeSigniImpl(
   newArrangement: string[],
   pending: PendingInteractionDef & { type: 'REARRANGE_SIGNI' },
   ctx: ExecCtx,
@@ -16058,3 +16155,24 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       return executeAction(action, { ...ctx, lastProcessedCards: [cardNum] });
   }
 }
+
+// 🆕2026-12-06（§5.8 `WX05-022-E1`）＝再開（対話の答え）でも手札の封じを掛ける＝探して手札に加える等は答えた段で手札へ入る。
+//   ctx は引数の中の「盤面とカード表を持つもの」（`resumeLookAndReorder` は ctx の後に任意の引数がある）。
+//   中で `executeAction` を通る続きは二重に掛かるが、2回目は前後で手札が増えていないので何もしない。
+const gateResume = <A extends unknown[]>(f: (...a: A) => ExecResult) => (...a: A): ExecResult => {
+  const ctx = a.find(x => !!x && typeof x === 'object' && 'ownerState' in x && 'cardMap' in x) as ExecCtx | undefined;
+  const r = f(...a);
+  return ctx ? enforceHandGainBlock(ctx, r) : r;
+};
+export const resumeSelectVirusZone = gateResume(resumeSelectVirusZoneImpl);
+export const resumeSelectTarget = gateResume(resumeSelectTargetImpl);
+export const resumeSearch = gateResume(resumeSearchImpl);
+export const resumeOptionalCost = gateResume(resumeOptionalCostImpl);
+export const resumeLookAndReorder = gateResume(resumeLookAndReorderImpl);
+export const resumeRevealCards = gateResume(resumeRevealCardsImpl);
+export const resumeSelectZone = gateResume(resumeSelectZoneImpl);
+export const resumeSelectSigniZone = gateResume(resumeSelectSigniZoneImpl);
+export const resumeAllocatePower = gateResume(resumeAllocatePowerImpl);
+export const resumeRearrangeSigni = gateResume(resumeRearrangeSigniImpl);
+export const resumeChoose = gateResume(resumeChooseImpl);
+export const resumeOpponentPayOptional = gateResume(resumeOpponentPayOptionalImpl);

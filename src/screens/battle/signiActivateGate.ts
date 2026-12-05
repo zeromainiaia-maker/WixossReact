@@ -3,7 +3,7 @@ import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import { signiStackAt, isZoneDown } from '../../engine/cheerZone';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { calcContinuousBlockedActions, calcFieldPowers, checkActiveCondition, collectInfectedActivateBlockedSigni, isKizunaActive } from '../../engine/effectEngine';
-import { analyzeBeatSigniCost, beatSigniCostCount, evalUseCondition, getCardNum, matchesFilter } from '../../engine/effectExecutor';
+import { analyzeBeatSigniCost, beatSigniCostCount, evalUseCondition, getCardNum, matchesFilter, isHandGainBlockedForCost } from '../../engine/effectExecutor';
 import { countAcce } from '../../utils/acce';
 import { fieldTrashGroupsAffordable, fieldTrashSelectableZones } from './fieldLimit';
 import { payLrigDownCost } from './lrigDownCost';
@@ -209,6 +209,8 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
     // 🔴`costUnparsed`＝**原文のコストを表現できなかった**印（§6.4 O-11・続き532）。
     //   提示すると**コストを踏み倒して撃てる**ので、トリガー収集（`triggerCollect`）と同じく提示しない。
     !e.costUnparsed &&
+    // 🆕2026-12-06（§5.8 `WX05-022`）＝「このシグニを手札に戻す」コストは手札に加えられない間は払えない。
+    !(e.cost?.bounceSelf && isHandGainBlockedForCost({ my, op, isMyTurn, phase, cardMap, effectsMap })) &&
     canPayExileLrigFromLrigDeck(e, my, cardMap) &&
     !(e.usageLimit === 'once_per_turn' && (my.actions_done ?? []).includes(e.effectId)) &&
     !(e.usageLimit === 'twice_per_turn' && (my.actions_done ?? []).filter(id => id === e.effectId).length >= 2) &&

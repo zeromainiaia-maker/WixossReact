@@ -52,6 +52,8 @@ export function payOnPlayCost(p: {
   my: PlayerState; myEnergyPayPool: EnergyPayEntry[]; energyPayCtx: Parameters<typeof buildEnergyPayPool>[1];
   op: PlayerState; battleCardMap: Map<string, CardData>;
   sel: OnPlayCostSelections;
+  /** 🆕2026-12-06（§5.8 `WX05-022`）＝いま手札に加えられない（`isHandGainBlockedForCost`）＝「ライフクロスを手札に加える」コストは払えない。 */
+  handGainBlocked?: boolean;
 }): OnPlayCostPayment | null {
   const { cardNum, costEffect, placedState, placedZone, my, myEnergyPayPool, energyPayCtx, op, battleCardMap } = p;
   const {
@@ -225,6 +227,7 @@ export function payOnPlayCost(p: {
     payLogs.push(`ルリグ${count}体（レベル合計${lrigPaid.levelSum}）をコストでダウン`);
   }
   // ライフコスト: クラッシュだけは check/pending に載せ、既存ライフバースト処理へ接続する。
+  if ((cost?.lifeToHand ?? 0) > 0 && p.handGainBlocked) return null;
   if ((cost?.lifeTrash ?? 0) + (cost?.life_crash ?? 0) + (cost?.lifeToHand ?? 0) > 0) {
     const lifePaid = payLifeOnPlayCost(paid, cost!);
     if (!lifePaid) return null;

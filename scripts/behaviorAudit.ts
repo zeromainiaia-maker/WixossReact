@@ -62,12 +62,15 @@ const JSON_OUT = argVal('--json-out');
 // 🆕R6-0 ②（2026-09-16）＝盤面の変種。汎用盤面は失敗経路（場が満杯・手札0・デッキ切れ）を踏まないので、
 //   再現率セットの見逃しの大半がそこだった（`round6/TYPE_LEDGER.md`）。
 //   base＝汎用／full＝両者シグニ3体・エナ10／empty＝両者 手札0・デッキ1・トラッシュ0・エナ0（効果元自身は残す）。
-type Variant = 'base' | 'full' | 'empty' | 'nofield' | 'cheer';
+type Variant = 'base' | 'full' | 'empty' | 'nofield' | 'cheer' | 'cmr';
 const VARIANTS = ((argVal('--variants') ?? 'base,full,empty,nofield').split(',').map(v => v.trim()).filter(Boolean)) as Variant[];
 const VARIANT_LABEL: Record<Variant, string> = {
   base: '基本（汎用盤面）', full: '満杯（両者シグニ3体・エナ10）', empty: '枯渇（両者 手札0・デッキ1・トラッシュ0・エナ0）',
   nofield: '自分の場が空（自分のシグニ0体・効果元自身は残す／相手の場はそのまま）',
   cheer: '対象がチアゾーン（対象のシグニをチアゾーンへ移し、その側の他のシグニゾーンを空にする）',
+  // 🆕2026-12-06（§5.8 `WX05-022-E1`）＝相手の場に《コードラブハート　Ｃ・Ｍ・Ｒ》（自分のターン・メインフェイズ）
+  //   ＝「グロウ／ドローフェイズ以外で引いたり手札に加えることができない」が掛かった盤面。自分の手札が増えれば封じの漏れ。
+  cmr: '相手の場にＣ・Ｍ・Ｒ（自分のターンのメインフェイズ＝自分は引けず手札に加えられない）',
 };
 // CHOOSE の既定は「断る」寄り（skip/しない を優先）。accept では利用可能な非 skip 肢を選ぶ。
 let CHOICE_MODE: 'decline' | 'accept' = 'decline';
@@ -421,8 +424,14 @@ function buildScenario(sourceNum: string, eff: CardEffect, variant: Variant = 'b
     }
   }
 
+  if (variant === 'cmr') {
+    const zi = otherState.field.signi.findIndex(z => !z || !z.length);
+    otherState.field.signi[zi >= 0 ? zi : 2] = ['WX05-022'];
+    labels.set('WX05-022', '相Ｃ・Ｍ・Ｒ');
+  }
   const ctx = {
     ownerState, otherState, cardMap: cardMap as Map<string, CardData>,
+    ...(variant === 'cmr' ? { isOwnerTurn: true } : {}),
     logs: [] as string[], sourceCardNum: sourceNum, triggeringCardNum: sourceNum, currentPhase: 'MAIN',
     // 実アプリ（BattleScreen）は AUTO 収集も pending 再開も effectId を ctx に載せる。
     // ここで落とすと resume 経路だけ「どの能力ブロックから来たか」を見失い、

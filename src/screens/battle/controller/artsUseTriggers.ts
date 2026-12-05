@@ -51,6 +51,24 @@ export function collectArtsUseForResolution(deps: ArtsUseDeps, p: {
 }
 
 /**
+ * 🆕2026-12-06（§5.8 `WX05-020-E2`）＝**アーツが対話で止まるとき**、ここまでに影響を受けた反応側（使用者の相手）の場のシグニ。
+ *   止まるたびに `PendingEffect.oppArtsAffectedSigni` へ足し、完了時の `collectOppArtsUseForResolution({ alreadyAffected })` で合わせる。
+ *   アーツでなければ `undefined`（何も持ち越さない）。
+ */
+export function oppArtsAffectedSoFar(deps: ArtsUseDeps, p: {
+  artsOwnerId: string; artsCardNum: string; effectId: string;
+  beforeHost: PlayerState; beforeGuest: PlayerState; afterHost: PlayerState; afterGuest: PlayerState;
+  autoTargetedCards?: string[]; alreadyAffected?: string[];
+}): string[] | undefined {
+  if (artsCardType(deps, p.artsCardNum) !== 'アーツ' || p.effectId === 'DELAYED_TRIGGER') return undefined;
+  const reactorIsHost = p.artsOwnerId !== deps.bs.host_id;
+  const now = collectOppArtsAffectedOwnSigni(
+    reactorIsHost ? p.beforeHost : p.beforeGuest, reactorIsHost ? p.afterHost : p.afterGuest, p.autoTargetedCards ?? []);
+  const all = [...new Set([...(p.alreadyAffected ?? []), ...now])];
+  return all.length > 0 ? all : undefined;
+}
+
+/**
  * 「**対戦相手が**アーツを使用したとき」（`ON_OPP_ARTS_USE`）。使用者の client では `null`。
  * ⚠`affectedOwnSigni`＝そのアーツの効果を受けた自分のシグニ（§5.3 `O-113`＝未提供なら fail-closed）。
  */
@@ -59,6 +77,8 @@ export function collectOppArtsUseForResolution(deps: ArtsUseDeps, p: {
   /** 解決前の盤面（反応する側＝使用者の相手の差分を取る）。 */
   beforeHost: PlayerState; beforeGuest: PlayerState; afterHost: PlayerState; afterGuest: PlayerState;
   autoTargetedCards?: string[];
+  /** 🆕2026-12-06＝対話で止まる前に受けていたシグニ（`PendingEffect.oppArtsAffectedSigni`）。 */
+  alreadyAffected?: string[];
 }): { entries: StackEntry[]; usedIds: string[]; iAmHost: boolean } | null {
   const cardType = artsCardType(deps, p.artsCardNum);
   if (cardType !== 'アーツ' || p.effectId === 'DELAYED_TRIGGER') return null;
@@ -67,8 +87,8 @@ export function collectOppArtsUseForResolution(deps: ArtsUseDeps, p: {
   const reactorId = iAmHost ? deps.bs.host_id : deps.bs.guest_id;
   const myStateForTrigger = iAmHost ? p.afterHost : p.afterGuest;
   const opStateForTrigger = iAmHost ? p.afterGuest : p.afterHost;
-  const affectedOwnSigni = collectOppArtsAffectedOwnSigni(
-    iAmHost ? p.beforeHost : p.beforeGuest, myStateForTrigger, p.autoTargetedCards ?? []);
+  const affectedOwnSigni = [...new Set([...(p.alreadyAffected ?? []), ...collectOppArtsAffectedOwnSigni(
+    iAmHost ? p.beforeHost : p.beforeGuest, myStateForTrigger, p.autoTargetedCards ?? [])])];
   const collected = pureCollectOppArtsUseTriggers(
     { ...deps.trigCtx(), meId: reactorId }, myStateForTrigger, opStateForTrigger, deps.bs.active_user_id === reactorId, affectedOwnSigni);
   return { ...collected, iAmHost };

@@ -10,7 +10,7 @@ import { type CardEffect } from '../../../types/effects';
 import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurnEnd';
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { type BattleAction } from './battleController';
-import { collectArtsUseForResolution, collectOppArtsUseForResolution } from './artsUseTriggers';
+import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { type BoardDiffCollector, makeBoardDiffCollector } from './boardDiffTriggers';
 import { makeFillDeployCaps, makeTrigCtx } from './execCtxDeps';
 import { effectProtectionMaterials } from './effectProtectionCtx';
@@ -233,6 +233,14 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
       ...(result.trapSetOwners ? { trapSetOwners: result.trapSetOwners } : {}),
       ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}),
     } satisfies PendingEffect;
+    // 🆕2026-12-06（§5.8 `WX05-020-E2`）＝止まるまでに相手のアーツの効果を受けた反応側のシグニを持ち越す。
+    {
+      const affected = oppArtsAffectedSoFar(artsDeps, {
+        artsOwnerId: entry.playerId, artsCardNum: entry.cardNum, effectId: entry.effectId,
+        beforeHost: bs.host_state, beforeGuest: bs.guest_state, afterHost: hostAcc, afterGuest: guestAcc,
+      });
+      if (affected) pendingAcc = { ...pendingAcc, oppArtsAffectedSigni: affected };
+    }
     // インタラクション中はスタック（残キュー）を保持
     stackAcc = newStack;
     // === 中断前ラウンドの盤面差分トリガー（タスク12(cxi)・Opus）===

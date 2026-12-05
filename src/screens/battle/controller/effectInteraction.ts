@@ -26,7 +26,7 @@ import type { EffectStack, PendingEffect, PendingInteractionDef, PlayerState, St
 import { buildRearrangeSigniArrangement } from '../rearrangeSigniUi';
 import { finalizeUsedCardPlacement } from '../spellPlacement';
 import { resolveTargetDodgeFlip } from '../targetDodgeFlip';
-import { collectArtsUseForResolution as bdCollectArtsUse, collectOppArtsUseForResolution as bdCollectOppArtsUse } from './artsUseTriggers';
+import { collectArtsUseForResolution as bdCollectArtsUse, collectOppArtsUseForResolution as bdCollectOppArtsUse, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { reduceBattle } from './battleController';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './effectProtectionCtx';
 import { makeFillDeployCaps } from './execCtxDeps';
@@ -96,6 +96,34 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
   const artsUseDeps = () => ({ bs, cardMap: battleCardMap, userId: user.id, isHost, trigCtx: mkTrigCtx });
   const collectArtsUseForResolution = (a: Parameters<typeof bdCollectArtsUse>[1]) => bdCollectArtsUse(artsUseDeps(), a);
   const collectOppArtsUseForResolution = (a: Parameters<typeof bdCollectOppArtsUse>[1]) => bdCollectOppArtsUse(artsUseDeps(), a);
+  /**
+   * 🆕2026-12-06（§5.8 `WX05-020-E2` の照合）＝**続きの経路すべての「アーツを使用したとき」**（自分／相手）。
+   *   完了したら両方を集め、止まったら「ここまでに相手のアーツの効果を受けたシグニ」を保留へ持ち越す。
+   *   🔴旧＝6つある続きの経路のうち主の1つ（`handleEffectInteraction`）だけが集めており、ゾーン選択・パワーの割り振り・
+   *   配置し直し・ウィルスの置き場で完了したアーツは「アーツを使用したとき」を1つも誘発しなかった。
+   */
+  const artsResumeTriggers = (pe: PendingEffect, result: ExecResult, hostS: PlayerState, guestS: PlayerState) => {
+    const base = { artsOwnerId: pe.sourcePlayerId, artsCardNum: pe.sourceCardNum, effectId: pe.effectId };
+    if (!result.done) {
+      const affected = oppArtsAffectedSoFar(artsUseDeps(), { ...base,
+        beforeHost: bs!.host_state, beforeGuest: bs!.guest_state, afterHost: hostS, afterGuest: guestS, alreadyAffected: pe.oppArtsAffectedSigni });
+      return { hostState: hostS, guestState: guestS, entries: [] as StackEntry[], pendingPatch: affected ? { oppArtsAffectedSigni: affected } : {} };
+    }
+    let h = hostS, g = guestS;
+    const entries: StackEntry[] = [];
+    const markUsed = (ids: string[], isHostSide: boolean) => {
+      if (ids.length === 0) return;
+      if (isHostSide) h = { ...h, actions_done: [...(h.actions_done ?? []), ...ids] };
+      else g = { ...g, actions_done: [...(g.actions_done ?? []), ...ids] };
+    };
+    const opp = collectOppArtsUseForResolution({ ...base,
+      beforeHost: bs!.host_state, beforeGuest: bs!.guest_state, afterHost: h, afterGuest: g,
+      autoTargetedCards: result.autoTargetedCards, alreadyAffected: pe.oppArtsAffectedSigni });
+    if (opp) { entries.push(...opp.entries); markUsed(opp.usedIds, opp.iAmHost); }
+    const own = collectArtsUseForResolution({ ...base, afterHost: h, afterGuest: g });
+    if (own) { entries.push(...own.entries); markUsed(own.usedIds, own.casterIsHost); }
+    return { hostState: h, guestState: g, entries, pendingPatch: {} };
+  };
   // ── 画面にあった薄いラッパ（逐語）──
   const collectTargetedTriggers = (targetedNums: string[], targetedOwnerId: string, afterHostState: PlayerState, afterGuestState: PlayerState, origin?: TargetedOrigin, beforeHostState: PlayerState = afterHostState, beforeGuestState: PlayerState = afterGuestState): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
     pureCollectTargetedTriggers(mkTrigCtx(), targetedNums, targetedOwnerId, afterHostState, afterGuestState, origin, beforeHostState, beforeGuestState);
@@ -283,6 +311,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
           interaction: result.pending,
           ...(result.trapSetOwners ? { trapSetOwners: result.trapSetOwners } : {}),
           ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}),
+          ...artsResumeTriggers(pe, result, hostState, guestState).pendingPatch,
         } satisfies PendingEffect;
         // === 途中ラウンドの盤面差分トリガー（続き75・Opus）===
         // 複数ラウンドのインタラクションを要する SEQUENCE（例 WXEX2-50＝①相手トラッシュ→相手の場に出す→
@@ -335,32 +364,11 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
         //   `ON_OPP_ARTS_USE` を持つ live 6効果は**実機で一度も発火していなかった**。
         // ⚠差分の基準（`beforeMine`）は**この resume 段の直前**＝中断より前に確定した影響は数えない
         //   （過小side。`O-113` の「盤面に出る影響だけを見る」方針と同じ向き）。
-        const artsTrigRe = collectOppArtsUseForResolution({
-          artsOwnerId: pe.sourcePlayerId, artsCardNum: pe.sourceCardNum, effectId: pe.effectId,
-          beforeHost: bs.host_state, beforeGuest: bs.guest_state,
-          afterHost: hostAcc, afterGuest: guestAcc,
-          autoTargetedCards: result.autoTargetedCards,
-        });
-        if (artsTrigRe) {
-          if (artsTrigRe.entries.length > 0) pendingEntries.push(...artsTrigRe.entries);
-          if (artsTrigRe.usedIds.length > 0) {
-            const baseRe = artsTrigRe.iAmHost ? hostAcc : guestAcc;
-            const withUsedRe = { ...baseRe, actions_done: [...(baseRe.actions_done ?? []), ...artsTrigRe.usedIds] };
-            if (artsTrigRe.iAmHost) hostAcc = withUsedRe; else guestAcc = withUsedRe;
-          }
-        }
-        // §5.3 `O-131`＝裏返し（自分がアーツを使用したとき）も同じ理由でこちらに要る。
-        const auRe = collectArtsUseForResolution({
-          artsOwnerId: pe.sourcePlayerId, artsCardNum: pe.sourceCardNum, effectId: pe.effectId,
-          afterHost: hostAcc, afterGuest: guestAcc,
-        });
-        if (auRe) {
-          if (auRe.entries.length > 0) pendingEntries.push(...auRe.entries);
-          if (auRe.usedIds.length > 0) {
-            const baseAuRe = auRe.casterIsHost ? hostAcc : guestAcc;
-            const withUsedAu = { ...baseAuRe, actions_done: [...(baseAuRe.actions_done ?? []), ...auRe.usedIds] };
-            if (auRe.casterIsHost) hostAcc = withUsedAu; else guestAcc = withUsedAu;
-          }
+        // §5.3 `O-131`＝対象を取るアーツはここで完了する＝「アーツを使用したとき」（自分／相手）をここでも集める（`artsResumeTriggers`）。
+        {
+          const ar = artsResumeTriggers(pe, result, hostAcc, guestAcc);
+          hostAcc = ar.hostState; guestAcc = ar.guestState;
+          pendingEntries.push(...ar.entries);
         }
         if (pendingEntries.length > 0) {
           const turnPlayerId = bs.active_user_id ?? user.id;
@@ -482,13 +490,15 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
         fieldTrashCostCards: result.fieldTrashCostCards,
         ...fieldPlacementOnPlayOpts(srcEff),
       });
+      const arZ = artsResumeTriggers(pe, result, bd.hostState, bd.guestState);   // 🆕2026-12-06＝アーツを使用したとき（自分／相手）
+      const entriesZ = [...bd.entries, ...arZ.entries];
       await persist.commit(reduceBattle(bs, {
-        type: 'RESOLVE_EFFECT_STEP', hostState: bd.hostState, guestState: bd.guestState, settleStackOnDone: true,
-        pending: result.done ? null : ({ ...peBaseZ, interaction: result.pending, ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
-        effectStack: bd.entries.length > 0
+        type: 'RESOLVE_EFFECT_STEP', hostState: arZ.hostState, guestState: arZ.guestState, settleStackOnDone: true,
+        pending: result.done ? null : ({ ...peBaseZ, ...arZ.pendingPatch, interaction: result.pending, ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
+        effectStack: entriesZ.length > 0
           ? (existingStack && !isStackDone(existingStack)
-              ? pushToStack(existingStack, bd.entries)
-              : initStack(bs.active_user_id ?? user.id, bd.entries))
+              ? pushToStack(existingStack, entriesZ)
+              : initStack(bs.active_user_id ?? user.id, entriesZ))
           : undefined,
       }));
       await flushBattleLogs();
@@ -538,13 +548,15 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
         fieldTrashCostCards: result.fieldTrashCostCards,
         ...fieldPlacementOnPlayOpts(srcEff),
       });
+      const arS = artsResumeTriggers(pe, result, bd.hostState, bd.guestState);   // 🆕2026-12-06＝アーツを使用したとき（自分／相手）
+      const entriesS = [...bd.entries, ...arS.entries];
       await persist.commit(reduceBattle(bs, {
-        type: 'RESOLVE_EFFECT_STEP', hostState: bd.hostState, guestState: bd.guestState, settleStackOnDone: true,
-        pending: result.done ? null : ({ ...peBaseS, interaction: result.pending, ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
-        effectStack: bd.entries.length > 0
+        type: 'RESOLVE_EFFECT_STEP', hostState: arS.hostState, guestState: arS.guestState, settleStackOnDone: true,
+        pending: result.done ? null : ({ ...peBaseS, ...arS.pendingPatch, interaction: result.pending, ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
+        effectStack: entriesS.length > 0
           ? (existingStack && !isStackDone(existingStack)
-              ? pushToStack(existingStack, bd.entries)
-              : initStack(bs.active_user_id ?? user.id, bd.entries))
+              ? pushToStack(existingStack, entriesS)
+              : initStack(bs.active_user_id ?? user.id, entriesS))
           : undefined,
       }));
       await flushBattleLogs();
@@ -583,12 +595,15 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
         causeSourceCardNum: pe.sourceCardNum,
       });
       hostState = bdAP.hostState; guestState = bdAP.guestState;
+      const arAP = artsResumeTriggers(pe, result, hostState, guestState);   // 🆕2026-12-06＝アーツを使用したとき（自分／相手）
+      hostState = arAP.hostState; guestState = arAP.guestState;
+      const entriesAP = [...bdAP.entries, ...arAP.entries];
       const existingStackAP = bs.effect_stack ?? null;
       await persist.commit(reduceBattle(bs, {
         type: 'RESOLVE_EFFECT_STEP', hostState, guestState,
-        pending: result.done ? null : ({ ...pe, interaction: result.pending } satisfies PendingEffect),
-        effectStack: bdAP.entries.length > 0
-          ? (existingStackAP ? pushToStack(existingStackAP, bdAP.entries) : initStack(bs.active_user_id ?? user.id, bdAP.entries))
+        pending: result.done ? null : ({ ...pe, ...arAP.pendingPatch, interaction: result.pending } satisfies PendingEffect),
+        effectStack: entriesAP.length > 0
+          ? (existingStackAP ? pushToStack(existingStackAP, entriesAP) : initStack(bs.active_user_id ?? user.id, entriesAP))
           : undefined,
       }));
       await flushBattleLogs();
@@ -639,6 +654,12 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
         guestState = bd.guestState;
         rearrangeEntries = bd.entries;
       }
+      {
+        const arR = artsResumeTriggers(pe, result, hostState, guestState);   // 🆕2026-12-06＝アーツを使用したとき（自分／相手）
+        hostState = arR.hostState; guestState = arR.guestState;
+        rearrangeEntries = [...rearrangeEntries, ...arR.entries];
+        Object.assign(peBaseR, arR.pendingPatch);
+      }
       setRearrangeSlots([null, null, null]);
       await persist.commit(reduceBattle(bs, {
         type: 'RESOLVE_EFFECT_STEP', hostState, guestState, settleStackOnDone: true,
@@ -683,12 +704,26 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       result = finalizePendingSpellPlacement(result, pe);
       if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true });
 
-      const hostState  = ownerIsHost ? result.ownerState : result.otherState;
-      const guestState = ownerIsHost ? result.otherState : result.ownerState;
       const { respondPlayerId: _dropV, ...peBaseV } = pe;
+      // 🆕2026-12-06（§5.8）＝この経路だけ盤面差分の誘発を1つも集めていなかった（ウィルスを置いたあとの続き＝「その後、〜」の結果も）。
+      //   他の続きの経路と同じく盤面差分と「アーツを使用したとき」を集める。
+      const bdV = collectBoardDiffTriggers(ownerIsHost ? result.ownerState : result.otherState, ownerIsHost ? result.otherState : result.ownerState, {
+        causeOwnerId: pe.sourcePlayerId,
+        causeSourceCardNum: pe.sourceCardNum,
+        fieldTrashCostCards: result.fieldTrashCostCards,
+      });
+      const arV = artsResumeTriggers(pe, result, bdV.hostState, bdV.guestState);
+      const hostState = arV.hostState, guestState = arV.guestState;
+      const entriesV = [...bdV.entries, ...arV.entries];
+      const existingStackV = bs.effect_stack ?? null;
       await persist.commit(reduceBattle(bs, {
         type: 'RESOLVE_EFFECT_STEP', hostState, guestState, settleStackOnDone: true,
-        pending: result.done ? null : ({ ...peBaseV, interaction: result.pending, ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
+        effectStack: entriesV.length > 0
+          ? (existingStackV && !isStackDone(existingStackV)
+              ? pushToStack(existingStackV, entriesV)
+              : initStack(bs.active_user_id ?? user.id, entriesV))
+          : undefined,
+        pending: result.done ? null : ({ ...peBaseV, ...arV.pendingPatch, interaction: result.pending, ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
       }));
       await flushBattleLogs();
     } finally {

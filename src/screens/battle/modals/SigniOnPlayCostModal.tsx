@@ -6,7 +6,7 @@ import { CostCardPicker } from './CostCardPicker';
 import type { PlayerState, StackEntry } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
 import { fieldTrashGroupsSelectableZones, fieldTrashSelectableZones, fieldTrashSelectionSatisfied } from '../fieldLimit';
-import { getCardNum, matchesFilter, analyzeBeatSigniCost, beatSigniCostCount } from '../../../engine/effectExecutor';
+import { getCardNum, matchesFilter, analyzeBeatSigniCost, beatSigniCostCount, isHandGainBlockedForCost } from '../../../engine/effectExecutor';
 import { beatSigniFromTrashCandidates, canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
 import { isEnergyPaymentSelectionValid, canPayExceed, exceedPoolOf, fmtHandDiscardSigniLabel, isMultiEna, energyTrashCostSatisfied, canAddEnergyTrashIndex, energyTrashGroupsSatisfied, canAddEnergyTrashGroupIndex, matchesHandDiscardSigni, handDiscardSigniCostSatisfied, applyNextOnPlayCostReduction, oppVirusChoiceNeeded, ownCharmCandidates, ownCostChoiceNeeded } from '../costs';
@@ -159,7 +159,10 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
               const lrigDownVariableOk = !lrigDownVariableM
                 || (signiOnPlayCharmTrashVar >= lrigDownVariableM.min && signiOnPlayCharmTrashVar <= upLrigCount);
               const lifeNeeded = (eff.cost?.lifeTrash ?? 0) + (eff.cost?.life_crash ?? 0) + (eff.cost?.lifeToHand ?? 0);
-              const lifeOk = lifeNeeded === 0 || pState.life_cloth.length >= lifeNeeded;
+              const lifeOk = (lifeNeeded === 0 || pState.life_cloth.length >= lifeNeeded)
+                // 🆕2026-12-06（§5.8 `WX05-022`）＝手札に加えられない間は「ライフクロスを手札に加える」コストを払えない。
+                && !((eff.cost?.lifeToHand ?? 0) > 0 && isHandGainBlockedForCost({ my: pState, op, isMyTurn: p.ctx.isMyTurn,
+                  phase: p.ctx.bs.turn_phase ?? undefined, cardMap: battleCardMap, effectsMap: p.ctx.effectsMap }));
               const charmNeeded = eff.cost?.charmTrash ?? 0;
               const charmOk = charmNeeded === 0 || (pState.field.signi_charms ?? []).filter(Boolean).length >= charmNeeded;
               const virusNeeded = eff.cost?.removeOppVirus ?? 0;

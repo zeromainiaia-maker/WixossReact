@@ -4,7 +4,7 @@ import {supabase} from '../supabaseClient';
 import type {User} from '@supabase/supabase-js';
 import type {BattleStateRow, PlayerState, CardData, StackEntry, EffectStack} from '../types';
 import {calcActiveCostMods, calcContinuousBlockedActions, collectColorlessOverrides, collectEnergyColorSubs, collectEnergyTrashSubstituteInfo, collectEnergyCostSubstitutes, collectEichiStubEffects, collectSpecificCardCostReductions, collectLrigNameAliases, collectArtsThresholdCostReductions, collectOppTurnArtsCostReductions, collectOppLrigAttackExtraCost, collectHandGuardIconClasses, collectGuardAlternativeCost, collectGuardTrashSelfSigni, collectContinuousGrantedKeywords, resolveForcedSigniAttack, collectGrowCostReductions} from '../engine/effectEngine';
-import {getCardNum} from '../engine/effectExecutor';
+import {getCardNum, isHandGainBlockedForCost} from '../engine/effectExecutor';
 import {LRIG_BARRIER_CARD, countBarrierTokens, addBarrierTokens} from '../engine/execUtils';
 import {initStack, pushToStack, confirmTurnOrder, confirmOppOrder, isReadyToResolve} from '../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, collectEffectSpellUseTriggers as pureCollectEffectSpellUseTriggers, collectDriveBecameTriggers as pureCollectDriveBecameTriggers, collectBeatBecameTriggers as pureCollectBeatBecameTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, type TrigCtx} from '../engine/triggerCollect';
@@ -3962,6 +3962,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
           costIndices, discardIndices, energyTrashIndices, fieldTrashZones, beatZones, exceedIndices, underTrashKeys,
           virusZones, charmPicks, signiOnPlayCharmTrashVar, selectedSigniOnPlayTrashToDeck, selectedSigniOnPlayArtsTrash,
         },
+        // 🆕2026-12-06（§5.8 `WX05-022`）＝手札に加えられない間は「ライフクロスを手札に加える」コストを払えない。
+        handGainBlocked: isHandGainBlockedForCost({ my: placedState, op, isMyTurn: bs.active_user_id === user.id,
+          phase: bs.turn_phase ?? undefined, cardMap: battleCardMap, effectsMap }),
       });
       if (!pay) return;
       let paid = pay.paid;
