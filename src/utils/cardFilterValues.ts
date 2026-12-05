@@ -73,6 +73,23 @@ export function matchesLrigTypeFilter(card: CardData, lrigType: string, known: R
   return cardRestrictionLrigTypes(card).includes(lrigType.normalize('NFKC'));
 }
 
+/**
+ * 🆕2026-12-06（ユーザー要望＝バグ報告 `c9cb939a`）＝「限定」（あり／なし）とルリグタイプの絞り込みを合わせた判定。
+ * 🔑**「限定なし」とルリグタイプ「タマ」を一緒に選ぶと、限定のないカードとタマ限定のカードの両方を出す**
+ *   （デッキを組むときに使えるカード全部）。旧＝2つを AND で掛けていたので、限定なしのカードはタマ限定に当たらず
+ *   **ルリグ以外が1枚も出なかった**。
+ * それ以外の組み合わせは従来どおり（どちらか一方だけ／「限定あり」＋タマ＝タマ限定だけ）。
+ */
+export function matchesRestrictionAndLrigType(
+  card: CardData, restriction: ReadonlySet<'yes' | 'no'>, lrigType: string, known: ReadonlySet<string>,
+): boolean {
+  const restricted = hasLrigRestriction(card);
+  // 「限定なし」＋ルリグタイプ＝限定のないカード（ルリグ以外）か、そのルリグタイプに当たるカード（＝その限定・そのルリグ）。
+  if (lrigType && restriction.has('no')) return (!restricted && !isLrigTypeCard(card)) || matchesLrigTypeFilter(card, lrigType, known);
+  if (restriction.size && !restriction.has(restricted ? 'yes' : 'no')) return false;
+  return matchesLrigTypeFilter(card, lrigType, known);
+}
+
 /** カードの種族（ルリグ・アシストルリグ以外。ルリグは空）。 */
 export function cardSigniClasses(card: CardData, known: ReadonlySet<string>): string[] {
   return isLrigTypeCard(card) ? [] : splitCardClasses(card.CardClass, known).filter(v => v !== '-');

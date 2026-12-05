@@ -50,7 +50,7 @@ import {reduceBattle, type PlayerStateKey} from './battleController';
 import {guardableHandIndices} from '../guard';
 import {getLrigAttackCrashState} from '../lrigCrash';
 import {pickCpuGuardHandIndex} from '../cpuGuard';
-import {pickCpuHandLimitDiscards} from '../cpuHandLimit';
+import {cpuLrigLevelOf, pickCpuHandLimitDiscards} from '../cpuHandLimit';
 import {cpuShouldChargeEnergy, mainPhaseLrigLevel, pickCpuEnergyCharge} from '../cpuEnergyCharge';
 import {performEnergyCharge} from './performEnergyCharge';
 import {scoreDeploy, type LookaheadCtx} from '../cpuLookahead';
@@ -63,9 +63,8 @@ import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
 import {resolveSigniZonePlacement, activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
 import {clearAttackFieldTrashCosts} from '../attackFieldTrashCost';
-import {attackTriggerProfile, deferSpeculativeRemove, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
+import {cpuAttackProfiles, deferSpeculativeRemove, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
 import {getSigniAttackKeywordState} from '../signiAttackKeywords';
-import {liveEffectsOf as liveEffectsOfForAttack} from '../../../engine/triggerCollect';
 import {pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
 import {pickCpuLrigActivated, type CpuLrigActivatedChoice} from '../cpuLrigActivate';
 import {type CpuArtsChoice, type CpuArtsPickInput, defensiveKindOf, pickCpuOffensiveArts, pickCpuResponseArts} from '../cpuArts';
@@ -1638,17 +1637,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         + `／期待損${Math.round(searchedAttack!.actionRisk)}／候補${searchedAttack!.candidates}）`]);
     }
     // アタック時の【自】の見立て（味方の場の他の札＝ルリグ・アシスト・他のシグニの「あなたのシグニがアタックしたとき」も見る）。
-    const attackProfiles = new Map(attackMoves.map(m => {
-      const top = (cpuSt.field.signi[m.zone] ?? []).at(-1) ?? '';
-      const allies = [
-        ...cpuSt.field.signi.map(st => st?.at(-1)).filter((n, i): n is string => !!n && i !== m.zone),
-        cpuSt.field.lrig.at(-1), cpuSt.field.assist_lrig_l?.at(-1), cpuSt.field.assist_lrig_r?.at(-1),
-      ].filter((n): n is string => !!n);
-      return [m.zone, attackTriggerProfile(
-        liveEffectsOfForAttack(effectsMap, top, cpuSt, huSt),
-        allies.flatMap(n => liveEffectsOfForAttack(effectsMap, n, cpuSt, huSt)),
-      )] as const;
-    }));
+    // 🆕2026-12-06＝見立ては `cpuAttackProfiles`（【自】の条件をいまの盤面で確かめる＝報告 `be8c0ede`）。
+    const attackProfiles = cpuAttackProfiles(attackMoves.map(m => m.zone), cpuSt, huSt, effectsMap, battleCardMap, cpuAttackPowers);
     const firstUp = declinedAttack ? -1 : searchedZone ?? pickCpuAttackZone({
       attackable: attackMoves.map(m => m.zone),
       // ⚠**強制は列挙が刻んだ印から読む**（`collectForcedAttackZones` をここでもう一度回さない＝二重実装）。
@@ -1669,6 +1659,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       ...(cpuPolicy.attackOrderV2 ? {
         benefit: (zi: number) => attackProfiles.get(zi)?.benefit ?? true,
         opensLane: (zi: number) => attackProfiles.get(zi)?.opensLane ?? false,
+        fillsHand: (zi: number) => attackProfiles.get(zi)?.fillsHand ?? false,
+        drawsOnAttack: (zi: number) => attackProfiles.get(zi)?.drawsCards ?? false,
         oppLife: huSt.life_cloth.length,
       } : {}),
     }) ?? -1;
@@ -1856,7 +1848,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     let cpuTrashEND = stepOneCpu.state.trash;
     const cpuHandLimit = collectHandLimits(stepOneCpu.state, huEndState, battleCardMap, effectsMap);
     if (cpuHandEND.length > cpuHandLimit) {
-      const discardIdx = pickCpuHandLimitDiscards(cpuHandEND, cpuHandEND.length - cpuHandLimit, battleCardMap, id => effectsMap.get(id) ?? [], undefined, cpuPolicy);
+      const discardIdx = pickCpuHandLimitDiscards(cpuHandEND, cpuHandEND.length - cpuHandLimit, battleCardMap, id => effectsMap.get(id) ?? [], undefined, cpuPolicy, cpuLrigLevelOf(cpuSt, battleCardMap));
       const discardNums = discardIdx.map(i => cpuHandEND[i]);
       appendBattleLogs([`[CPU] 手札上限: ${cpuHandEND.length}枚→${cpuHandEND.length - discardNums.length}枚（${discardNums.map(n => battleCardMap.get(n)?.CardName ?? n).join('・')}を捨て）`]);
       cpuHandEND = cpuHandEND.filter((_, i) => !discardIdx.includes(i));

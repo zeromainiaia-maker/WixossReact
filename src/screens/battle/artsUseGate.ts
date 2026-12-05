@@ -215,6 +215,38 @@ export function buildArtsPayerCtx(p: {
   };
 }
 
+/**
+ * 🆕2026-12-06（CPU観戦の報告 `3ff05c4f`＝「A がエナのコントラを白のエナとして払えていない」）＝
+ * **エナで払えるかの判定に渡す材料を1本にまとめたもの**（`isEnergyPaymentSelectionValid` にそのまま広げる）。
+ * 🔴旧＝CPU の支払い判定は経路ごとに材料を手で並べており、**エナにあるカードを別の色として払える常在**
+ *   （`collectEnergyTrashSubstituteInfo`＝《美しき弦奏　コントラ》の「《白》を支払う際、代わりにこのシグニを」・
+ *   黒エナを何色でも 等）を**どの経路も渡していなかった**＝人間は払えるのに CPU だけグロウ・アーツが撃てなかった。
+ */
+export function payerAffordFields(payer: ArtsPayerCtx, actor: PlayerState) {
+  return {
+    keywordGrants: actor.keyword_grants,
+    allMulti: payer.enaAllMulti,
+    stripped: payer.enaMultiStripped,
+    colorlessOverrides: payer.colorlessOverrides,
+    colorSubs: payer.colorSubs,
+    extraColorMap: payer.energyExtraColors,
+    trashSubWilds: payer.energyTrashSubInfo.wildcardInstIds,
+    trashSubColors: payer.energyTrashSubInfo.colorOverrideMap,
+    banColorlessPay: actor.cannot_pay_colorless_this_attack_phase,
+    wholeSubstitutes: payer.wholeEnergySubstitutes,
+  };
+}
+
+/**
+ * 🆕2026-12-06＝CPU が「どのエナで払うか」を選ぶときの**追加の色**（`selectEnergyIndicesForCost` の `extraColorOf`）。
+ * エナにあるカードが別の色としても払える（コントラ＝《白》）・何色でも払える（黒エナ）を色選びに反映する
+ * （支払い判定 `canAffordGrowCost` の `extraColor`／`trashSubWilds` と同じ見え方）。
+ */
+export function payerExtraColorOf(payer: ArtsPayerCtx): (num: string) => string | undefined {
+  const sub = payer.energyTrashSubInfo;
+  return num => sub.wildcardInstIds.has(num) ? '白赤青緑黒' : sub.colorOverrideMap.get(num) ?? payer.energyExtraColors.get(num);
+}
+
 export interface ArtsUseGateInput {
   /** 判定するアーツ（`アーツ` / `アーツ/クラフト`）。 */
   card: CardData;

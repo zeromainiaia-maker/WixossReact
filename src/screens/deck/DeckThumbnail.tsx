@@ -1,6 +1,7 @@
 import type { CardData, Deck } from '../../types';
 import { artImageUrl, withArt } from '../../utils/cardArtVariants';
 import { flipSideNum } from '../../utils/doubleFaced';
+import { deckDisplayCardNums } from './deckDisplayOrder';
 
 /** サムネイルの左下・右下を「出さない」と指定したときの値（`Deck.thumbnailSubL/R`・DB の `thumbnail_sub_l/r`）。 */
 export const THUMB_SUB_NONE = '-';
@@ -54,7 +55,8 @@ export function deckThumbnailChoices(
   const nums: string[] = [];
   const seen = new Set<string>();
   const push = (n: string) => { if (!seen.has(n)) { seen.add(n); nums.push(n); } };
-  for (const n of [...deck.lrigDeck, ...deck.mainDeck]) {
+  // 🆕2026-12-06＝デッキ編集画面と同じ並び（`deckDisplayOrder.ts`・バグ報告 `f214401b`）。旧＝追加した順。
+  for (const n of deckDisplayCardNums(deck, cardMap)) {
     push(n);
     const back = otherFace.get(n);
     if (back && /B$/.test(back)) push(back);

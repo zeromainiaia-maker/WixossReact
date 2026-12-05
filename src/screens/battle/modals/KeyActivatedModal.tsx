@@ -24,7 +24,7 @@ interface KeyActivatedModalProps {
 }
 
 export function KeyActivatedModal(p: KeyActivatedModalProps) {
-  const { my, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
+  const { my, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { pendingKeyActivated, setPendingKeyActivated, selectedKeyActivatedCost, setSelectedKeyActivatedCost, selectedKeyActivatedDiscard, setSelectedKeyActivatedDiscard, executeKeyActivated } = p;
   // 🆕§5.3 `O-68`②（2026-09-02）＝「ルリグデッキからクラフトではないアーツN枚をルリグトラッシュに置く」の選択。
   //   ⚠選択 state はここに閉じる（他のキー【起】コストと違って BattleScreen 側で使わないため）。
@@ -52,7 +52,7 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
               const selectedNums = [...selectedKeyActivatedCost].map(i => myEnergyPayPool[i].cardNum);
               const energyOk = energyTotal === 0 || isEnergyPaymentSelectionValid({
                 selectedEnergyNums: selectedNums, cards: battleCards, baseCost: costStr,
-                keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
+                keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
                 colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                 wholeSubstitutes: myWholeEnergySubstitutes,
               });

@@ -18,7 +18,7 @@ interface EnergyActivatedModalProps {
 }
 
 export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
-  const { my, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, myEnergyPayPool } = p.ctx;
+  const { my, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { pendingEnergyActivated, setPendingEnergyActivated, selectedEnergyActivatedCost, setSelectedEnergyActivatedCost, executeEnergyActivated } = p;
   return (
     <>
@@ -60,7 +60,7 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
                 ? true
                 : isEnergyPaymentSelectionValid({
                   selectedEnergyNums: selectedNums, cards: battleCards, baseCost: costStr,
-                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
+                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
                   colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs, extraColorMap: myEnergyExtraColors,
                   banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
                   wholeSubstitutes: myWholeEnergySubstitutes,

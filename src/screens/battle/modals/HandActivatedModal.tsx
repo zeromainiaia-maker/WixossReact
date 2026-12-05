@@ -23,7 +23,7 @@ const fmtStory = (story: string | string[] | undefined) =>
   story ? (Array.isArray(story) ? story : [story]).map(x => `＜${x}＞`).join('か') + 'の' : '';
 
 export function HandActivatedModal(p: HandActivatedModalProps) {
-  const { my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
+  const { my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { pendingHandActivated, setPendingHandActivated, selectedHandActivatedCost, setSelectedHandActivatedCost, executeHandActivated } = p;
   // 🆕§5.3 `O-533`＝`fieldTrash`（場のシグニをトラッシュに置く）で選んだゾーン。
   //   開いている効果（`pendingHandActivated`）と組で持つ＝別の効果を開くと空として読む。
@@ -69,7 +69,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
               const isValid = fieldTrashOk && virusOkHA && (energyTotal === 0 ||
                 isEnergyPaymentSelectionValid({
                   selectedEnergyNums: selectedNums, cards: battleCards, baseCost: energyCostStr,
-                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
+                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
                   colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs, extraColorMap: myEnergyExtraColors,
                   wholeSubstitutes: myWholeEnergySubstitutes,
                 }));

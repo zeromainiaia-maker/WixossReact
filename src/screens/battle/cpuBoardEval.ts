@@ -2,6 +2,9 @@ import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { describeCpuMove, type CpuMove } from './cpuMoves';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
+import { evalCondition } from '../../engine/execUtils';
+import type { ExecCtx } from '../../engine/effectExecutor';
+import { liveEffectsOf } from '../../engine/triggerCollect';
 
 /**
  * CPU の**選択の精緻化**（§8／§6.4 `O-1` (g)）＝「どれを出すか／どれで殴るか」を盤面から決める純関数。
@@ -180,6 +183,15 @@ export function pickCpuAttackZone(p: {
   opensLane?: (zone: number) => boolean;
   /** 相手のライフクロスの枚数。 */
   oppLife?: number;
+  /**
+   * 🆕2026-12-06（CPU観戦の報告 `804f410e`）＝アタック時の【自】が「手札が N 枚になるまで引く」（`untilHandCount`）。
+   * 🔑**ほかに「アタックしたとき引く」味方が残っていれば、こちらを先に撃つ**＝先に枚数で引く札が足すぶんだけ、後で「N 枚まで」の引く枚数が減る
+   *   （《幻水　ホタルイカ》で1枚引いてから《青幻水　リヴァイア》だと7枚、逆なら8枚）。
+   *   ⚠ライフバーストで後の札が退かされても、先に「N 枚まで」引いた分は減らない＝順番を入れ替えて損をすることはない。
+   */
+  fillsHand?: (zone: number) => boolean;
+  /** アタック時の【自】でカードを（枚数で）引く。`fillsHand` と組で使う。 */
+  drawsOnAttack?: (zone: number) => boolean;
 }): number | null {
   const attackable = [...p.attackable].sort((a, b) => a - b);
   if (attackable.length === 0) return null;
@@ -193,9 +205,11 @@ export function pickCpuAttackZone(p: {
   const blockedAlly = (z: number) => rows.some(r => r.z !== z && r.crashes === 0);
   // v1（見立てを1つも渡さない呼び出し・`attackOrderV2: false`）＝ライフに通る → 勝てるバトル → 何も起きない、全部撃つ。
   const v2 = p.crashes !== undefined || p.benefit !== undefined;
+  const fillFirst = (z: number) => !!p.fillsHand?.(z) && rows.some(o => o.z !== z && !p.fillsHand?.(o.z) && !!p.drawsOnAttack?.(o.z));
   const rank = (r: typeof rows[number]): number | null => {
     if (!v2) return r.v === 'life' ? 0 : r.v === 'winBattle' ? 1 : 2;
     if (r.crashes > 0 && p.oppLife === 0) return 1;
+    if (fillFirst(r.z)) return 1.5;
     if (r.opens && blockedAlly(r.z)) return 2;
     if (r.crashes > 0) return 5;
     if (r.v === 'winBattle') return 3;
@@ -217,7 +231,7 @@ const REMOVAL_ACTION_RE = /"type":"(BANISH|BOUNCE|EXILE|TRASH)"/;
  * - **opensLane**＝自身の `ON_ATTACK_SIGNI` の帰結に、対戦相手を指す除去（バニッシュ・バウンス・除外・トラッシュ）がある。
  * ⚠**近似**（条件・コスト・ターン1回は見ない）＝順番と「撃つかどうか」の見立てにだけ使う。
  */
-export function attackTriggerProfile(selfEffects: readonly CardEffect[], allyEffects: readonly CardEffect[]): { benefit: boolean; opensLane: boolean } {
+export function attackTriggerProfile(selfEffects: readonly CardEffect[], allyEffects: readonly CardEffect[]): { benefit: boolean; opensLane: boolean; fillsHand: boolean; drawsCards: boolean } {
   const onAttack = (e: CardEffect) => e.effectType === 'AUTO' && !!e.timing?.includes('ON_ATTACK_SIGNI');
   const own = selfEffects.filter(e => onAttack(e) && e.triggerScope !== 'any_opp');
   const ally = allyEffects.some(e => onAttack(e) && (e.triggerScope === 'any_ally' || e.triggerScope === 'any'));
@@ -225,7 +239,38 @@ export function attackTriggerProfile(selfEffects: readonly CardEffect[], allyEff
     const j = JSON.stringify(e.action);
     return REMOVAL_ACTION_RE.test(j) && j.includes('"opponent"');
   });
-  return { benefit: own.length > 0 || ally, opensLane };
+  // 🆕2026-12-06（報告 `804f410e`）＝「手札が N 枚になるまで引く」と「（枚数で）引く」を分けて見る（`pickCpuAttackZone` の `fillsHand`）。
+  const draws = own.map(e => JSON.stringify(e.action));
+  const fillsHand = draws.some(j => /"type":"DRAW"[^}]*"untilHandCount":\d/.test(j));
+  const drawsCards = draws.some(j => /"type":"DRAW"[^}]*"count":[1-9]/.test(j));
+  return { benefit: own.length > 0 || ally, opensLane, fillsHand, drawsCards };
+}
+
+/**
+ * 🆕2026-12-06＝**アタックできる各ゾーンの【自】の見立て**（`cpuTurn` から移設＝golden から直接呼べる）。
+ * 味方の場の他の札（ルリグ・アシスト・他のシグニ）の「あなたのシグニがアタックしたとき」も見る。
+ * 🔴**【自】の条件はいまの盤面で確かめる**（CPU観戦の報告 `be8c0ede`）＝旧は条件を見ずに「アタックすると得がある」と数え、
+ *   《幻獣　セイリュ》（「場のシグニ3体がそれぞれ15000以上なら、アタックしたときバニッシュ」）が 14000 で 18000 の正面へ突っ込んでいた。
+ */
+export function cpuAttackProfiles(
+  zones: readonly number[], cpuSt: PlayerState, huSt: PlayerState,
+  effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>, powers: Map<string, number>,
+): Map<number, ReturnType<typeof attackTriggerProfile>> {
+  return new Map(zones.map(zone => {
+    const top = (cpuSt.field.signi[zone] ?? []).at(-1) ?? '';
+    const allies = [
+      ...cpuSt.field.signi.map(st => st?.at(-1)).filter((n, i): n is string => !!n && i !== zone),
+      cpuSt.field.lrig.at(-1), cpuSt.field.assist_lrig_l?.at(-1), cpuSt.field.assist_lrig_r?.at(-1),
+    ].filter((n): n is string => !!n);
+    const condOk = (src: string) => (e: CardEffect) => !e.condition || evalCondition(e.condition, {
+      ownerState: cpuSt, otherState: huSt, cardMap, effectsMap, effectivePowers: powers,
+      sourceCardNum: src, triggeringCardNum: top, currentPhase: 'ATTACK_SIGNI', isOwnerTurn: true, logs: [],
+    } as ExecCtx);
+    return [zone, attackTriggerProfile(
+      liveEffectsOf(effectsMap, top, cpuSt, huSt).filter(condOk(top)),
+      allies.flatMap(n => liveEffectsOf(effectsMap, n, cpuSt, huSt).filter(condOk(n))),
+    )] as const;
+  }));
 }
 
 /**

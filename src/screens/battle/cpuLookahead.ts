@@ -20,6 +20,7 @@ import {
   type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost, type DeclarationScalingCost } from './cpuDeclarationCost';
+import { clearTurnEndScopedState } from './turnScopedState';
 
 /**
  * 🆕**浅い先読み**（§5.7 `S-4`・案A・2026-09-17）＝盤面をコピーして **engine だけで効果を解決**し、結果の盤面を採点する。
@@ -65,6 +66,16 @@ export interface LookaheadCtx {
    *   （`simProtection`・材料は実戦のスタック解決と同じ `effectProtectionMaterials`）。
    */
   effectsMap?: Map<string, CardEffect[]>;
+  /**
+   * 🆕2026-12-06（CPU観戦の報告 `f5be9bb8`＝相手のアタックフェイズに意味のない《ドーピング》）＝
+   *   **「ターン終了時まで」のパワー修正はこのターンのバトルにしか効かない**として採点する（相手ターンの応答窓の先読み）。
+   *   🔴旧＝+3000 を永続の強さとして数え、**ダウンしていて殴ってこない**シグニとの正面の勝ち負け（`laneWin`）が
+   *     ひっくり返っただけで「得」に見えた。
+   *   ⇒ 場の点数・レーンの勝ち負けは `temp_power_mods` を外したパワーで数え、代わりに
+   *     **このターンにアタックできる相手のシグニとのバトルで、自分のシグニがバニッシュされるか**をいまのパワーで数える（`thisTurnBattle`）。
+   *   ⚠パワー0以下になったシグニ（ルール処理で場から消える）は**いまのパワー**で判定する＝マイナス修正の価値は残る。
+   */
+  expireTurnPowerMods?: boolean;
 }
 
 const STEP_CAP = 40;
@@ -166,7 +177,11 @@ function scoringPowerOf(top: string, ctx: LookaheadCtx, powers?: Map<string, num
 export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: LookaheadCtx): number {
   // 🆕§5.7 `S-9`＝席ごとのポリシー（無ければ既定）。⚠`BOARD_WEIGHTS` を直接読むと A/B が効かない。
   const W = ctx.policy?.boardWeights ?? BOARD_WEIGHTS;
-  const powers = ctx.powersOf?.(cpu, opp);
+  const powersNow = ctx.powersOf?.(cpu, opp);
+  // 🆕2026-12-06＝`expireTurnPowerMods`＝**ターン終了時に消えるものを消した盤面**のパワー（場の点数・レーンの勝ち負け用）。
+  //   🔑消し方は実戦のターン終了と同じ1本（`clearTurnEndScopedState`）＝ここで手書きしない。
+  const powers = ctx.expireTurnPowerMods && (cpu.temp_power_mods?.length || opp.temp_power_mods?.length)
+    ? ctx.powersOf?.(clearTurnEndScopedState(cpu), clearTurnEndScopedState(opp)) : powersNow;
   /**
    * そのゾーンに**生きている**シグニ（無ければ `undefined`）。
    * 🆕🔴**パワー0以下は「居ない」として数える**（§5.7 `S-10`・2026-09-20）＝
@@ -179,7 +194,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const topOf = (st: PlayerState, zi: number) => {
     const top = st.field.signi[zi]?.at(-1);
     if (!top) return undefined;
-    return scoringPowerOf(top, ctx, powers) > 0 ? top : undefined;
+    return scoringPowerOf(top, ctx, powersNow) > 0 ? top : undefined;
   };
   /** 場の1体の点数＝**効果の点数は満額・生パワーは `fieldPowerScale` 倍**（`S-10`）。 */
   const signiValue = (st: PlayerState, zi: number) => {
@@ -282,11 +297,22 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const zeroPowerEnergy = (ctx.policy ?? DEFAULT_CPU_POLICY).zeroPowerEnergy > 0
     ? (zeroPowerCount(cpu) - zeroPowerCount(opp)) * W.energy : 0;
   const nextTurnLoss = W.nextTurnLoss ? ((ctx.isCpuTurn ?? true) ? -doomedValue(cpu, opp) : doomedValue(opp, cpu)) * W.nextTurnLoss : 0;
+  // 🆕2026-12-06＝`expireTurnPowerMods` のときだけ＝**このターンのバトルで落とされる自分のシグニ**（相手の手番・いまのパワー）。
+  //   アタックしたシグニのパワーが正面以上なら正面がバニッシュされる（`cpuAttackValueOf` と同じ「以上」）。ダウン・凍結は殴れない。
+  const thisTurnBattle = ctx.expireTurnPowerMods && !(ctx.isCpuTurn ?? true)
+    ? -[0, 1, 2].reduce((sum, zi) => {
+      const attacker = topOf(opp, zi), blocker = topOf(cpu, 2 - zi);
+      if (!attacker || !blocker || opp.field.signi_down?.[zi] || isZoneFrozen(opp, zi)) return sum;
+      return cpuAttackValueOf(scoringPowerOf(attacker, ctx, powersNow), scoringPowerOf(blocker, ctx, powersNow)) === 'winBattle'
+        ? sum + signiValue(cpu, 2 - zi) : sum;
+    }, 0)
+    : 0;
   return fieldValue(cpu) - fieldValue(opp)
     + (openLanes(cpu, opp) - openLanes(opp, cpu)) * W.openLane
     + attackerOpenLanes * W.turnDamage
     + nextThreatLanes * (W.nextThreat ?? 0)
     + nextTurnLoss
+    + thisTurnBattle
     + (wonLanes(cpu, opp) - wonLanes(opp, cpu)) * W.laneWin
     + [0, 1, 2].filter(zi => topOf(opp, zi) !== undefined && isZoneFrozen(opp, zi)).length * W.oppFrozen
     + (cpu.life_cloth.length - opp.life_cloth.length) * W.life

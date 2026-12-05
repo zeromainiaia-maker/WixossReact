@@ -21,7 +21,7 @@ interface KeyUseModalProps {
 }
 
 export function KeyUseModal(p: KeyUseModalProps) {
-  const { my, op, loading, battleCards, battleCardMap, effectsMap, myLrigNameAliases, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, specificCardCostReductions, activeCostMods, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
+  const { my, op, loading, battleCards, battleCardMap, effectsMap, myLrigNameAliases, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, specificCardCostReductions, activeCostMods, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { showKeyModal, setShowKeyModal, pendingKeyCard, setPendingKeyCard, selectedKeyCost, setSelectedKeyCost, executeKeyPiece } = p;
   return (
     <>
@@ -45,7 +45,7 @@ export function KeyUseModal(p: KeyUseModalProps) {
               const selectedNums = [...selectedKeyCost].map(i => myEnergyPayPool[i].cardNum);
               const energyOk = energyTotal === 0 || isEnergyPaymentSelectionValid({
                 selectedEnergyNums: selectedNums, cards: battleCards, baseCost: effKeyCostReduced,
-                keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
+                keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
                 colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                 colorlessPayableColors: colorlessPayableColorsOf(card.CardNum, effectsMap),
                 wholeSubstitutes: myWholeEnergySubstitutes,

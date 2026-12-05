@@ -28,6 +28,7 @@ import { finalizeUsedCardPlacement } from '../spellPlacement';
 import { resolveTargetDodgeFlip } from '../targetDodgeFlip';
 import { collectArtsUseForResolution as bdCollectArtsUse, collectOppArtsUseForResolution as bdCollectOppArtsUse } from './artsUseTriggers';
 import { reduceBattle } from './battleController';
+import { effectProtectionCtxFields, effectProtectionMaterials } from './effectProtectionCtx';
 import { makeFillDeployCaps } from './execCtxDeps';
 import type { PerformCtx } from './performCtx';
 import { fieldPlacementOnPlayOpts } from './stackResolve';
@@ -127,6 +128,16 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
     }
   };
 
+  // 🆕2026-12-06（CPU観戦の報告 `731eaa1a`＝《中盾　ティンベー》が相手シグニの効果を受けた）＝
+  //   **対話（選択・任意コストの支払い 等）のあとの続き**にも、スタック解決と同じ保護・耐性の材料を渡す。
+  //   旧＝ここで組む ctx は `otherEffectImmuneNums` などを1つも持たず、「支払う」を選んだあとの
+  //   《悪魔の勇武　モリガ》の －5000 が「対戦相手のシグニの効果を受けない」シグニを対象にできた。
+  const resumeProtectionFields = (pe: PendingEffect, ownerState: PlayerState, otherState: PlayerState) =>
+    effectProtectionCtxFields(effectProtectionMaterials({
+      ownerState, otherState, isOwnerTurn: bs!.active_user_id === pe.sourcePlayerId, cardMap: battleCardMap, effectsMap, turnPhase: bs!.turn_phase,
+      sourceCardNum: pe.sourceCardNum ?? '', effectType: (effectsMap.get(pe.sourceCardNum ?? '')?.find(e => e.effectId === pe.effectId)?.effectType ?? 'AUTO'),
+    }));
+
   // --- pending_effect インタラクション解決 ---
 
   const handleEffectInteraction = async (selectedOrChoiceId: string[]) => {
@@ -145,6 +156,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerState, otherState, effectsMap, battleCardMap);
       const declaredCardMap2 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, isOwnerTurn);
       const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap2, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, sourceCardNum: pe.sourceCardNum, sourceEffectId: pe.effectId, sourcePlacementPending: !!pe.spellPlacement, triggeringCardNum: pe.triggeringCardNum, leftFieldUnderCards: pe.leftFieldUnderCards, sourceLeftZoneIdx: pe.sourceLeftZoneIdx, triggeringKeyword: pe.triggeringKeyword, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, storedTargetCards: pe.storedTargetCards, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
+      Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
       const inter = pe.interaction;
@@ -448,6 +460,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerState, otherState, effectsMap, battleCardMap);
       const declaredCardMap3 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, isOwnerTurn);
       const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap3, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
+      Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
 
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
@@ -503,6 +516,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerState, otherState, effectsMap, battleCardMap);
       const declaredCardMap5 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, isOwnerTurn);
       const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap5, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
+      Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
 
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
@@ -555,6 +569,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const otherState = ownerIsHost ? bs.guest_state : bs.host_state;
       const declaredCardMapAP = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, bs.active_user_id === pe.sourcePlayerId);
       const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMapAP, logs: [], currentPhase: bs.turn_phase ?? undefined, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners };
+      Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
       let result: ExecResult = resumeAllocatePower(alloc, inter, ctx);
       result = applyRefreshOnDone(result, battleCardMap);
@@ -596,6 +611,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const otherState  = ownerIsHost ? bs.guest_state : bs.host_state;
       const declaredCardMapR = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, bs.active_user_id === pe.sourcePlayerId);
       const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMapR, logs: [], currentPhase: bs.turn_phase ?? undefined, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners };
+      Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
       const targetState = inter.owner === 'opponent' ? otherState : ownerState;
       // rearrange の skip は恒等配置、swap の skip は候補なし（空配列）として解決する。
@@ -658,6 +674,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerState, otherState, effectsMap, battleCardMap);
       const declaredCardMap4 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, isOwnerTurn);
       const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap4, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
+      Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
 
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;

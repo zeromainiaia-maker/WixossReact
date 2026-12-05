@@ -11,7 +11,7 @@ import { resonaLeaveDestination } from '../../../engine/resonaZone';
 import { hasBanishResist, hasKeyword } from '../../../utils/keywords';
 import { consumeOnceDelayedTriggers } from '../delayedTrigger';
 import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurnEnd';
-import { pickCpuHandLimitDiscards } from '../cpuHandLimit';
+import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from '../cpuHandLimit';
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { isSelectedPowerZeroBanishRedirect } from '../battleUtils';
 import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason } from '../limitExcess';
@@ -557,7 +557,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       if (lastRefreshTurnEndKeyRef.current === discardKey) return;
       lastRefreshTurnEndKeyRef.current = discardKey;
       await confirmRefreshEndDiscard(pickCpuHandLimitDiscards(
-        activeState.hand, discardCount, battleCardMap, id => effectsMap.get(id) ?? []));
+        activeState.hand, discardCount, battleCardMap, id => effectsMap.get(id) ?? [], undefined, undefined, cpuLrigLevelOf(activeState, battleCardMap)));
       return;
     }
     lastRefreshTurnEndKeyRef.current = fingerprint;

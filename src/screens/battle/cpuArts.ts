@@ -470,7 +470,7 @@ function pickDefenseArtsByLookahead(p: CpuArtsPickInput): { choice: CpuArtsChoic
   const policy = look?.policy ?? DEFAULT_CPU_POLICY;
   if (!look || policy.defenseArtsLookahead <= 0) return null;
   const W = policy.boardWeights;
-  const lctx: LookaheadCtx = { ...look, isCpuTurn: false, policy: { ...policy, boardWeights: { ...W, turnDamage: W.life } } };
+  const lctx: LookaheadCtx = { ...look, isCpuTurn: false, expireTurnPowerMods: true, policy: { ...policy, boardWeights: { ...W, turnDamage: W.life } } };
   const lrigIdOf = (num: string) => p.actor.lrig_deck.find(id => getCardNum(id) === num) ?? num;
   const rejected = new Set<string>();
   let best: { choice: CpuArtsChoice; gain: number } | null = null;

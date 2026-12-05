@@ -30,7 +30,7 @@ interface PhaseConfirmDialogsProps {
 }
 
 export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
-  const { my, op, isMyTurn, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, myEnergyPayPool } = p.ctx;
+  const { my, op, isMyTurn, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { showEnergySkipConfirm, setShowEnergySkipConfirm, showGrowSkipConfirm, setShowGrowSkipConfirm,
     showUpkeepPayConfirm, showSigniAttackSkipConfirm, setShowSigniAttackSkipConfirm,
     showMustAttackWarning, setShowMustAttackWarning, showRemoveBlockedWarn, setShowRemoveBlockedWarn,
@@ -95,7 +95,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
                 .filter(c => canAffordEnergyCostWithSubstitutes({
                   poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards,
                   baseCost: applyGrowCostReduction(c.GrowCost, collectGrowCostReductions(my, op, isMyTurn, effectsMap, battleCardMap, c.CardNum)),
-                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
+                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
                   colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                   wholeSubstitutes: myWholeEnergySubstitutes,
                 }))

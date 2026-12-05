@@ -11,6 +11,7 @@ import { declareNameCandidates } from './declareNameCandidates';
 import type { CpuEnergyReserve } from './cpuActivate';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
 import { canAffordDeclarationCost, type DeclarationScalingCost } from './cpuDeclarationCost';
+import { cpuLevelKeep, cpuLrigLevelOf } from './cpuHandLimit';
 
 /**
  * 🆕2026-09-26＝**作戦データの「エナの扱い」で並べ替えたエナ**を持つ盤面（`selectOptionalCostEnergy` は先頭から払う）。
@@ -213,6 +214,8 @@ function cardValue(
   const strength = cardStrength(card, effects, onField ? 'field' : 'deploy', powers?.[id], ctx.policy)
     + (!onField && isCpuOwnedOrUnknown(id, ctx) ? (ctx.planBonus?.(id) ?? 0) : 0)
     + (inCpuHand && card?.Guard === '1' ? (ctx.policy?.guardKeepValue ?? CPU_GUARD_KEEP_VALUE) : 0)
+    // 🆕2026-12-06（要望 26dfee4e）＝手札の、いまのルリグレベルと次のレベルのシグニは残す（効果で捨てる・エナへ置く札を選ぶとき）。
+    + (inCpuHand ? cpuLevelKeep(id, ctx.cardMap, cpuLrigLevelOf(ctx.cpuState, ctx.cardMap), ctx.policy) : 0)
     + extraStrength;
   return strength * 100 + (parseInt(card?.Level ?? '', 10) || 0);
 }

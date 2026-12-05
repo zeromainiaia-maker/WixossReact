@@ -3,7 +3,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CardData } from '../../types';
 import { cardMatchesSearch, cardMatchesEffectSearch, matchedVariantNums, searchPage } from '../../utils/cardSearch';
 import { DECK_FORMAT_JA, cardAllowedInFormat } from '../../utils/deckFormat';
-import { DISONA_CLASS_FILTER, cardLrigTypes, hasLrigRestriction, knownPrefixedClasses, matchesLrigTypeFilter, matchesSigniClassFilter, signiClassOptions, splitCardTypes } from '../../utils/cardFilterValues';
+import { DISONA_CLASS_FILTER, cardLrigTypes, knownPrefixedClasses, matchesRestrictionAndLrigType, matchesSigniClassFilter, signiClassOptions, splitCardTypes } from '../../utils/cardFilterValues';
 import {
   FAVORITE_MARKS, FAVORITE_MARK_COLOR, FAVORITE_MARK_OFF, FAVORITE_MARK_ON, hasFavorite, matchesFavoriteFilter,
   type CardFavorites, type FavoriteMark,
@@ -179,9 +179,9 @@ export function CardSearchPanel({
     if (filterColors.size && ![...(c.Color ?? '')].some(ch => filterColors.has(ch))) return false;
     if (filterLevels.size && !filterLevels.has(c.Level)) return false;
     if (filterBurst.size && !filterBurst.has(c.LifeBurst === '1' ? 'yes' : 'no')) return false;
-    if (filterRestriction.size && !filterRestriction.has(hasLrigRestriction(c) ? 'yes' : 'no')) return false;
-    // 🆕2026-12-02（ユーザー要望）＝ルリグ以外はそのルリグタイプ限定のカードで絞る（`matchesLrigTypeFilter`）。
-    if (!matchesLrigTypeFilter(c, filterLrigType, knownClasses)) return false;
+    // 🆕2026-12-02（ユーザー要望）＝ルリグ以外はそのルリグタイプ限定のカードで絞る。
+    // 🆕2026-12-06＝「限定なし」＋ルリグタイプ＝限定なしとそのルリグタイプ限定の両方（`matchesRestrictionAndLrigType`）。
+    if (!matchesRestrictionAndLrigType(c, filterRestriction, filterLrigType, knownClasses)) return false;
     if (!matchesSigniClassFilter(c, filterClass, knownClasses)) return false;
     if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;
     if (!matchesFavoriteFilter(favorites, c.CardNum, filterFavs)) return false;

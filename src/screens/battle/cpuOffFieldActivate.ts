@@ -2,7 +2,7 @@ import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { getCardNum } from '../../engine/execUtils';
 import { activatedEnergyCostStr, selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
-import { pickCpuHandLimitDiscards } from './cpuHandLimit';
+import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from './cpuHandLimit';
 import { evaluateBoard, simulateEffect, type LookaheadCtx } from './cpuLookahead';
 import type { CpuPolicy } from './cpuPolicy';
 import { canAddTrashExileIndex, exceedPoolOf, type WholeEnergyCostSubstituteOption } from './costs';
@@ -78,7 +78,7 @@ function selectOffFieldCost(
   if (hd) {
     const matching = actor.hand.map((id, i) => ({ id, i })).filter(({ id }) => hd.matches(p.cardMap.get(id) ?? p.cardMap.get(getCardNum(id))));
     if (matching.length < hd.count) return null;
-    const picked = pickCpuHandLimitDiscards(matching.map(m => m.id), hd.count, p.cardMap, p.effectsOf, undefined, p.policy);
+    const picked = pickCpuHandLimitDiscards(matching.map(m => m.id), hd.count, p.cardMap, p.effectsOf, undefined, p.policy, cpuLrigLevelOf(actor, p.cardMap));
     sel.handDiscard = new Set(picked.map(k => matching[k].i));
   }
   // トラッシュの札を除外するコスト＝効果元自身は最後に回す（場に出す【起】が自分を見失わない）。

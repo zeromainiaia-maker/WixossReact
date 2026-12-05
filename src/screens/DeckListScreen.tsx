@@ -159,6 +159,9 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
 
   return (
     <div style={{ minHeight: '100vh', backgroundColor: '#0a0a0f', color: '#fff', padding: '24px', ...screenBottomPad, paddingBottom: 'calc(48px + env(safe-area-inset-bottom, 0px))' }}>
+      {/* 🆕2026-12-06（ユーザー要望＝バグ報告 `a1fbb59e`「デッキ一覧の時、ヘッダーは動かないように」）＝
+          見出し・種類のタブ・フォルダの見出しはスクロールしても上に残す（sticky。外枠の余白ぶんを負の余白で打ち消して上端に付ける）。 */}
+      <div data-testid="deck-list-header" style={{ position: 'sticky', top: 0, zIndex: 20, display: 'flow-root', backgroundColor: '#0a0a0f', margin: '-24px -24px 16px', padding: '24px 24px 0' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '16px' }}>
         <button onClick={onBack} style={backButtonStyle}>← 戻る</button>
         <h2 style={{ fontSize: '20px', color: accent }}>デッキ一覧</h2>
@@ -175,7 +178,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
         )}
       </div>
 
-      <div style={{ display: 'flex', borderBottom: '1px solid #222', marginBottom: 16 }}>
+      <div style={{ display: 'flex', borderBottom: '1px solid #222', marginBottom: folders.length > 0 && current ? 12 : 0 }}>
         {(['player', 'cpu'] as const).map(k => (
           <button key={k} data-testid={`deck-kind-${k}`} disabled={isSortMode}
             onClick={() => onChangeView(k, null)}
@@ -183,6 +186,12 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
             {DECK_KIND_JA[k]}（{localDecks.filter(d => deckKindOf(d) === k).length}）
           </button>
         ))}
+      </div>
+      {folders.length > 0 && current && (
+        <DeckFolderHeader name={current.name} count={current.decks.length} accent={accent}
+          onBack={() => { setIsSortMode(false); onChangeView(kind, null); }}
+          onEditThumbnail={() => setShowFolderThumb(true)} />
+      )}
       </div>
 
       {folders.length === 0 ? (
@@ -194,9 +203,6 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
           variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, kind, name)} focusName={lastOpened} />
       ) : (
         <>
-          <DeckFolderHeader name={current.name} count={current.decks.length} accent={accent}
-            onBack={() => { setIsSortMode(false); onChangeView(kind, null); }}
-            onEditThumbnail={() => setShowFolderThumb(true)} />
           {showFolderThumb && (
             <CardThumbnailPicker
               title={`フォルダ「${current.name}」のサムネイルを選択`}

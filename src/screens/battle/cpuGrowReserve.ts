@@ -1,8 +1,8 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { collectGrowCostReductions } from '../../engine/effectEngine';
-import { collectEnergyCostSubstitutes } from '../../engine/effectEngine';
-import { applyGrowCostReduction, isEnaMultiStripped, isEnergyPaymentSelectionValid, parseGrowCost } from './costs';
+import { buildArtsPayerCtx, payerAffordFields, payerExtraColorOf } from './artsUseGate';
+import { applyGrowCostReduction, isEnergyPaymentSelectionValid, parseGrowCost } from './costs';
 import { listGrowCandidates } from './growLogic';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
 import { applyCpuMoveSim, listCpuGrows, type CpuMoveCtx } from './cpuMoves';
@@ -32,16 +32,18 @@ export function buildCpuGrowReserve(p: {
     .map(card => applyGrowCostReduction(card.GrowCost, collectGrowCostReductions(p.actor, p.opponent, true, p.effectsMap, p.cardMap, card.CardNum)));
   if (costs.length === 0) return undefined;
   const avoidColors = [...new Set(costs.flatMap(cs => parseGrowCost(cs).map(item => item.color)).filter(c => c !== '無'))];
-  const stripped = isEnaMultiStripped(p.actor, p.opponent, false, p.effectsMap, p.cardMap);
-  const wholeSubstitutes = collectEnergyCostSubstitutes(p.actor, p.cardMap, p.effectsMap);
+  // 🆕2026-12-06＝材料はグロウの支払いと同じ（`payerAffordFields`＝コントラの《白》などを含む）。
+  const payer = buildArtsPayerCtx({ actor: p.actor, opponent: p.opponent, isActorTurn: true, turnPhase: 'GROW', cardMap: p.cardMap, effectsMap: p.effectsMap });
+  const fields = payerAffordFields(payer, p.actor);
+  const wholeSubstitutes = fields.wholeSubstitutes;
+  const extraColorOf = payerExtraColorOf(payer);
   const isAffordable = (selectedNums: string[], costStr: string) => isEnergyPaymentSelectionValid({
-    selectedEnergyNums: selectedNums, cards: p.cards, baseCost: costStr,
-    keywordGrants: p.actor.keyword_grants, stripped, wholeSubstitutes,
+    selectedEnergyNums: selectedNums, cards: p.cards, baseCost: costStr, ...fields,
   });
   return {
     avoidColors,
     keepsAfter: remainingNums => costs.some(costStr =>
-      selectEnergyIndicesForCost({ poolNums: remainingNums, cards: p.cards, costStr, isAffordable, wholeSubstitutes }) !== null),
+      selectEnergyIndicesForCost({ poolNums: remainingNums, cards: p.cards, costStr, isAffordable, wholeSubstitutes, extraColorOf }) !== null),
   };
 }
 

@@ -3,6 +3,7 @@ import { getCardNum } from '../../engine/execUtils';
 import { activatedEnergyCostStr, pickCpuDiscardCostIndices, pickCpuTrashArtsNums, selectEnergyIndicesForCost } from './cpuActivate';
 import type { CpuLrigActivatedPickInput } from './cpuLrigActivate';
 import { listActivatableKeyEffects } from './keyActivateGate';
+import { cpuLrigLevelOf } from './cpuHandLimit';
 
 /**
  * 🆕2026-10-21＝CPU がキーの【起】を撃つ選択ロジック（`cpuLrigActivate.ts` と同じ規律）。
@@ -42,7 +43,7 @@ export function pickCpuKeyActivated(
     if (!costIndices) continue;
     const discardIndices = pickCpuDiscardCostIndices({
       hand: p.actor.hand, cost: effect.cost, cardMap: p.cardMap,
-      effectsOf: id => p.effectsMap.get(getCardNum(id)) ?? [], policy: p.policy,
+      effectsOf: id => p.effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, lrigLevel: cpuLrigLevelOf(p.actor, p.cardMap),
     });
     if (!discardIndices) continue;
     const artsNums = pickCpuTrashArtsNums({

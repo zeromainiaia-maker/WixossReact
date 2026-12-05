@@ -21,6 +21,7 @@ import { mayuRoomBlock, mayuRoomViolations } from '../utils/mayuRoom';
 import { DECK_FORMAT_JA, effectiveDeckFormat, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { deckThumbnailChoices } from './deck/DeckThumbnail';
+import { deckSummary, mainDeckSections, sortLrigEntries } from './deck/deckDisplayOrder';
 import { DeckThumbnail, THUMB_SUB_NONE, autoAssistThumbs } from './deck/DeckThumbnail';
 import { DeckFormatModal } from './deck/DeckFormatModal';
 import { CpuDeckPlanModal } from './deck/CpuDeckPlanModal';
@@ -46,7 +47,6 @@ interface Props {
   onToggleFavorite: (cardNum: string, mark: FavoriteMark) => void;
 }
 
-const LRIG_TYPE_ORDER = ['ルリグ', 'アシストルリグ', 'アーツ', 'レゾナ', 'キー', 'ピース', 'リレーピース'];
 
 export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCards = [], onUpdate, onDelete, onCopyToKind, onBack, favorites, onToggleFavorite }: Props) {
   const [current, setCurrent] = useState<Deck>(deck);
@@ -191,34 +191,6 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     onUpdate(updated);
     setEditingName(false);
   };
-
-  const deckSummary = (cardNums: string[]): [string, number][] => {
-    const counts = new Map<string, number>();
-    cardNums.forEach(n => counts.set(n, (counts.get(n) ?? 0) + 1));
-    return [...counts.entries()];
-  };
-
-  const sortMainEntries = (entries: [string, number][]): [string, number][] =>
-    [...entries].sort(([aNum], [bNum]) => {
-      const a = cardMap.get(aNum);
-      const b = cardMap.get(bNum);
-      const aIsSpell = a?.Type === 'スペル';
-      const bIsSpell = b?.Type === 'スペル';
-      if (aIsSpell !== bIsSpell) return aIsSpell ? 1 : -1;
-      return Number(b?.Level ?? 0) - Number(a?.Level ?? 0);
-    });
-
-  const sortLrigEntries = (entries: [string, number][]): [string, number][] =>
-    [...entries].sort(([aNum], [bNum]) => {
-      const a = cardMap.get(aNum);
-      const b = cardMap.get(bNum);
-      const ai = LRIG_TYPE_ORDER.indexOf(a?.Type ?? '');
-      const bi = LRIG_TYPE_ORDER.indexOf(b?.Type ?? '');
-      const aOrd = ai === -1 ? 999 : ai;
-      const bOrd = bi === -1 ? 999 : bi;
-      if (aOrd !== bOrd) return aOrd - bOrd;
-      return Number(b?.Level ?? 0) - Number(a?.Level ?? 0);
-    });
 
   const renderDeckRow = (cardNum: string, count: number, from: 'main' | 'lrig') => {
     const card = cardMap.get(cardNum);
@@ -379,12 +351,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     ? (expandedCard ? withArt(expandedCard, current.artOverrides?.[expandedCardNum]).ImgURL : null)
     : null;
 
-  const mainEntries = deckSummary(current.mainDeck);
-  const mainLbYes = sortMainEntries(mainEntries.filter(([num]) => cardMap.get(num)?.LifeBurst === '1'));
-  const mainLbNo = sortMainEntries(mainEntries.filter(([num]) => cardMap.get(num)?.LifeBurst !== '1'));
+  // 並びは `deck/deckDisplayOrder.ts`（サムネイルの選択と共有）。
+  const { lbYes: mainLbYes, lbNo: mainLbNo } = mainDeckSections(current.mainDeck, cardMap);
   const mainLbYesCount = mainLbYes.reduce((s, [, c]) => s + c, 0);
   const mainLbNoCount = mainLbNo.reduce((s, [, c]) => s + c, 0);
-  const sortedLrigEntries = sortLrigEntries(deckSummary(current.lrigDeck));
+  const sortedLrigEntries = sortLrigEntries(deckSummary(current.lrigDeck), cardMap);
 
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#000000', color: '#222', ...screenBottomPad }}>

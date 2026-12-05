@@ -127,6 +127,7 @@ import { getLrigAttackCrashState } from '../src/screens/battle/lrigCrash';
 import { REFRESH_TURN_END_COUNT, refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../src/screens/battle/refreshTurnEnd';
 import { isLingeringKey, leavesOf, updateLingeringNotes } from '../src/screens/battle/lingeringEffects';
 import { lingeringEffectRows } from '../src/screens/battle/lingeringEffectRows';
+import { matchesRestrictionAndLrigType } from '../src/utils/cardFilterValues';
 import { DISONA_CLASS_FILTER, cardLrigTypes, cardRestrictionLrigTypes, cardSigniClasses, hasLrigRestriction, knownPrefixedClasses, matchesLrigTypeFilter, matchesSigniClassFilter, signiClassOptions, SIGNI_CLASS_ORDER, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
 import { signiClassesOf } from '../src/engine/cardClasses';
 import { findKeySlot, removeKeyToLrigTrash } from '../src/screens/battle/keyZone';
@@ -200,12 +201,13 @@ import { effectCheckDestination } from '../src/screens/battle/checkByEffect';
 import { applyInnocence } from '../src/engine/innocence';
 import { leavesOf as leavesOfO572 } from '../src/screens/battle/lingeringEffects';
 import { resolveStackStep } from '../src/screens/battle/controller/stackResolve';
+import { makeEffectInteractionHandlers } from '../src/screens/battle/controller/effectInteraction';
 import { computeArtsEffectiveCost, activatedDiscardCostRecord, activatedDiscardPaidCount, activatedEnergyTrashPaidCount, canAffordGrowCost, canAffordWithExtraCost, canAffordEnergyCostWithSubstitutes, canPayExceed, costColorMatches, exceedPoolOf, isEnaMultiStripped, isMultiEna, boostCostOf, encoreCostOf, paySelectedExceed, isEnergyPaymentSelectionValid } from '../src/screens/battle/costs';
 import { handDiscardHistoryRecord } from '../src/screens/battle/costs';
 import { canCardGuard, guardableHandIndices, makeGuardLevelBlocker } from '../src/screens/battle/guard';
 import { pickCpuGuardHandIndex } from '../src/screens/battle/cpuGuard';
 import { CPU_WATCHDOG_IDLE_MS, cpuBattleKey, lastCommitArrived, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu, SETUP_RESYNC_IDLE_MS, setupResyncDue, ownCommitResyncDue, fetchedRowIsNewer, incomingRowIsStale } from '../src/screens/battle/cpuDriver';
-import { pickCpuEnergyChargeIndex, pickCpuHandLimitDiscards, pickCpuMulliganIndices, spellChargeKeep } from '../src/screens/battle/cpuHandLimit';
+import { cpuLevelKeep, pickCpuEnergyChargeIndex, pickCpuHandLimitDiscards, pickCpuMulliganIndices, spellChargeKeep } from '../src/screens/battle/cpuHandLimit';
 import { cpuShouldChargeEnergy, fieldChargeAllowed, mainPhaseLrigLevel, pickCpuEnergyCharge } from '../src/screens/battle/cpuEnergyCharge';
 import { cardFeatures, cardStrength, effectValueOf, KEYWORD_VALUE, WEIGHTS as STRENGTH_WEIGHTS } from '../src/screens/battle/cpuCardStrength';
 import { calcFieldPowers, getCrossConditionText } from '../src/engine/effectEngine';
@@ -215,7 +217,7 @@ import { performCpuMulligan } from '../src/screens/battle/controller/performMull
 import { decideCpuInteractionResponse } from '../src/screens/battle/cpuInteractionRespond';
 import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
 import { listCpuRemoves, removeSigniSim } from '../src/screens/battle/cpuMoves';
-import { applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
+import { listCpuGrows, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
 import { assistGrowKindsOf, pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow } from '../src/screens/battle/cpuAssistGrow';
 import { searchCpuMove } from '../src/screens/battle/cpuSearch';
 import { buildCpuGrowReserve, cpuChargeNeedOf, withEnaPayRank } from '../src/screens/battle/cpuGrowReserve';
@@ -309,6 +311,7 @@ import { spectateLogLabel, spectateDerivedLogs, phaseChangeLogLine } from '../sr
 import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
+import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
 import { BOARD_WEIGHTS, evaluateBoard, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
@@ -347,7 +350,7 @@ import { shouldGoToStartOnSignIn } from '../src/utils/authNav';
 import { cardMatchesEffectSearch, searchPage } from '../src/utils/cardSearch';
 import { isResumeEvent } from '../src/utils/resumeSync';
 import { signiPlaceableByLimit } from '../src/engine/placeLimitGate';
-import { signiStackView } from '../src/components/BoardComponents';
+import { signiStackView, getSigniStatusKeywords } from '../src/components/BoardComponents';
 import { payOnPlayCost, type OnPlayCostSelections } from '../src/screens/battle/onPlayCostPayment';
 import { handCardActions, signiZoneActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers } from '../src/screens/battle/cardActions';
 
@@ -32313,6 +32316,58 @@ asyncTest('O-579 スペルカットインで使ったアーツも解決後に【
   ok(!after.pending_effect, '前提＝選択なしで解決し終わる');
   const q = [...(after.effect_stack?.queue ?? []), ...(after.effect_stack?.pendingTurn ?? [])];
   ok(q.some(e => e.effectId === 'WXK10-046-E1'), '🔴カットインで使ったアーツで「アーツを使用したとき」が誘発しない');
+});
+
+// ── 2026-12-06＝CPU観戦の報告 `731eaa1a`（《中盾　ティンベー》が相手シグニの効果を受けた）──────────
+asyncTest('2026-12-06 対話（任意コストの支払い）のあとの続きも「対戦相手のシグニの効果を受けない」を守る（WX02-068 × WX19-048・報告 731eaa1a）', async () => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const em = new InstanceMap<CardEffect[]>(effectsMap);
+  const moriga = effectsMap.get('WX02-068')!.find(e => e.effectType === 'ON_PLAY' || e.effectId === 'WX02-068-E1')!;
+  const run = async (guestSigni: (string | null)[]) => {
+    const me = { ...mkState({ signi: ['WX02-068#m1', null, null] }), hand: ['WD05-011#c1'] } as PlayerState;
+    const them = mkState({ signi: guestSigni });
+    let row = {
+      room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+      turn_phase: 'MAIN', active_user_id: HOST, turn_count: 5, host_state: me, guest_state: them,
+      game_logs: [], updated_at: '2026-12-06T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+      host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+      first_player_id: HOST, pending_spell: null, pending_effect: null, winner_id: null, host_end_ack: false, guest_end_ack: false,
+      effect_stack: { turnPlayerId: HOST, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true,
+        queue: [{ id: 'm1', playerId: HOST, cardNum: 'WX02-068#m1', effectId: moriga.effectId, label: 'モリガ',
+          effect: wrapOptionalOnPlay(moriga, { my: me, op: them, cardMap: cm, sourceCardNum: 'WX02-068#m1', turnPhase: 'MAIN' })! }] },
+    } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row);
+    const { io } = createHeadlessIo(persist);
+    const deps = { cardMap: cm as Map<string, CardData>, effectsMap: em as Map<string, CardEffect[]>, userId: HOST, isHost: true, effectivePowers: new Map<string, number>() };
+    const targetsSeen: string[][] = [];
+    for (let i = 0; i < 12; i++) {
+      row = persist.current()!;
+      const pe = row.pending_effect;
+      if (!pe) {
+        const step = resolveStackStep(row, deps);
+        if (!step) break;
+        persist.commit(reduceBattle(row, step.action));
+        continue;
+      }
+      const inter = pe.interaction as { type: string; options?: { id: string }[]; candidates?: string[] };
+      const ctx = { bs: row, cardMap: cm, effectsMap: em, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST, isHost: true,
+        effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs: row, effectsMap: em, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+        collectBoardDiff: ((hostState: PlayerState, guestState: PlayerState) => ({ entries: [], hostState, guestState })) as never, io } as never;
+      const h = makeEffectInteractionHandlers(ctx, { loading: false });
+      if (inter.type === 'CHOOSE') await h.handleEffectInteraction([inter.options!.some(o => o.id === 'pay') ? 'pay' : inter.options![0].id]);
+      else { targetsSeen.push([...(inter.candidates ?? [])]); await h.handleEffectInteraction((inter.candidates ?? []).slice(0, 1)); }
+    }
+    return { after: persist.current()!, targetsSeen };
+  };
+  // ① ティンベーだけ＝対象にできない（何も起きない）。
+  const only = await run(['WX19-048#t1', null, null]);
+  ok(!only.targetsSeen.some(c => c.includes('WX19-048#t1')), `🔴対象の候補にティンベーが出た（${JSON.stringify(only.targetsSeen)}）`);
+  ok(!(only.after.guest_state.temp_power_mods ?? []).some(m => m.cardNum === 'WX19-048#t1'), '🔴報告 731eaa1a＝ティンベーが －5000 を受けた');
+  ok(only.after.host_state.hand.length === 0, '前提崩れ＝任意コスト（＜悪魔＞を捨てる）を払っていない');
+  // ② 反転＝耐性の無いシグニは対象にできる（保護を足しすぎて効果ごと止めていない）。
+  const other = await run(['WD01-017#t2', null, null]);
+  ok((other.after.guest_state.temp_power_mods ?? []).some(m => m.cardNum === 'WD01-017#t2' && m.delta === -5000), `🔴耐性の無いシグニに －5000 が入らない（${JSON.stringify(other.after.guest_state.temp_power_mods)}）`);
 });
 
 test('2026-12-05 「次のターンの間」は直後のターンだけ封じる／「次のあなたのターンまで」はこのターンから（WX04-064・WX08-014・PR-427・WXEX1-66）', () => withSavedCursor(() => {
@@ -90706,6 +90761,56 @@ test('2026-12-05 スタート画面のバグ報告：盤面の無い報告の形
   ok(fs.readFileSync(join(root, 'scripts/fetchReports.mjs'), 'utf8').includes('row.snapshot?.screen'), '🔴報告を読む側が盤面の無い報告を見分けない');
 });
 
+// ── 2026-12-06＝CPU観戦の報告 `3ff05c4f`「A がエナのコントラを白のエナとして払えていない」────────
+test('2026-12-06 CPU がエナの《美しき弦奏　コントラ》を《白》として払ってグロウする（報告 3ff05c4f）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const allCards = [...cardMap.values()];
+  const lctx = { cardMap: cm as Map<string, CardData>, effectsOf: (id: string) => effectsMap.get(id.split('#')[0]) ?? [] };
+  const mk = (energy: string[]) => {
+    const st = mkState({ signi: [null, null, null] });
+    st.hand = []; st.life_cloth = ['WD01-013#l1'];
+    st.field.lrig = ['WX04-017#r1'];          // アン＝サード（Lv3・緑）
+    st.lrig_deck = ['WX04-004#d1'];           // アン＝フォース（Lv4）＝グロウコスト《緑》×２《白》×１
+    st.energy = energy;
+    return st;
+  };
+  ok(cardMap.get('WX04-004')?.GrowCost === '《緑》×２《白》×１', `前提崩れ＝アン＝フォースのグロウコスト（${cardMap.get('WX04-004')?.GrowCost}）`);
+  const ctxOf = (actor: PlayerState): CpuMoveCtx => ({
+    actor, opponent: mk([]), allCards, battleCards: allCards, cardMap: cm as Map<string, CardData>, effectsMap: new InstanceMap<CardEffect[]>(effectsMap),   // 画面と同じく instance ID で引く
+    lookahead: lctx, reserveFor: () => undefined,
+  });
+  // コントラを**先頭**に置く＝色の充当で《緑》に使ってしまうと《白》が足りなくなる並び（旧＝貪欲で外れる形）。
+  const withContra = mk(['WX08-042#e1', 'WX05-069#e1', 'WX05-069#e2', 'WX04-092#e1']);
+  const g = listCpuGrows(ctxOf(withContra));
+  ok(g.length === 1, `🔴コントラ（《白》の代わりにトラッシュ）があるのに CPU がグロウできない＝報告 3ff05c4f（候補 ${g.length}）`);
+  const paid = [...(g[0]?.costIndices ?? [])].map(i => g[0].pool[i].cardNum).sort();
+  ok(paid.length === 3 && paid.includes('WX08-042#e1'), `🔴払うエナにコントラが入っていない／枚数が違う（${paid.join(',')}）`);
+  // 反転＝コントラが無ければ（緑だけ）グロウできない
+  eq(listCpuGrows(ctxOf(mk(['WX05-069#e1', 'WX05-069#e2', 'WX04-092#e1', 'WX04-092#e2']))).length, 0, '🔴《白》が無いのにグロウできることになった');
+}));
+
+// ── 2026-12-06＝CPU観戦の報告 `1ae8bbac`・`f1b9102d`（条件を満たさないセイリュにランサーの印）──────────
+test('2026-12-06 「【ランサー】と「…」を得る」は印を常時出さない・条件を満たしたときだけ動的に出る（報告 1ae8bbac・f1b9102d）', () => withSavedCursor(() => {
+  const allCards = [...cardMap.values()];
+  const kw = (dyn?: Record<string, string[]>) => getSigniStatusKeywords(['WD04-009#1'], allCards, undefined, undefined, undefined, dyn);
+  ok(!kw().includes('ランサー'), '🔴条件つきで得るランサーの印が常に出る＝報告 1ae8bbac・f1b9102d');
+  ok(kw({ 'WD04-009#1': ['ランサー'] }).includes('ランサー'), '条件を満たして得ているランサーの印が出ない');
+  // 同じ形の札（「【アサシン】と【ダブルクラッシュ】を得る」）も常時の印にしない
+  ok(!getSigniStatusKeywords(['WXK07-012#1'], allCards).includes('アサシン'), '🔴「【アサシン】と…を得る」で印が常に出る');
+  // 本当に持っている印は消さない（反転）
+  const lancer = allCards.find(c => /^【常】：【ランサー】（/.test(c.EffectText ?? ''));
+  ok(!!lancer && getSigniStatusKeywords([`${lancer!.CardNum}#1`], allCards).includes('ランサー'), `🔴もともとランサーを持つ札（${lancer?.CardNum}）の印が消えた`);
+  // 条件の判定（場のシグニ3体がそれぞれ15000以上）
+  const cm = new InstanceMap<CardData>(cardMap);
+  const em = new InstanceMap<CardEffect[]>(effectsMap);
+  const st = mkState({ signi: ['WD04-009#1', 'WD04-009#2', 'WX01-092#3'] });
+  const op = mkState({ signi: [null, null, null] });
+  const powers = (third: number) => new Map([['WD04-009#1', 17000], ['WD04-009#2', 17000], ['WX01-092#3', third]]);
+  ok(!(collectContinuousGrantedKeywords(st, op, true, em, cm, powers(10000))['WD04-009#1'] ?? []).includes('ランサー'), '🔴3体目が15000未満なのにランサーを得た');
+  ok((collectContinuousGrantedKeywords(st, op, true, em, cm, powers(15000))['WD04-009#1'] ?? []).includes('ランサー'), '3体とも15000以上なのにランサーを得ない');
+  ok(fs.readFileSync(join(root, 'src/screens/SpectateScreen.tsx'), 'utf8').includes('dynamicKeywords={dynamicKeywords?.host}'), '🔴観戦画面が条件つきのキーワードの印を渡していない');
+}));
+
 test('2026-12-06 スタート画面のメニュー（≡）：繭の部屋→バグ報告・要望→ログアウトの順／ログアウトは確認を挟む／要望を送れる（ユーザー要望）', () => {
   const start = fs.readFileSync(join(root, 'src/screens/StartScreen.tsx'), 'utf8');
   const iMayu = start.indexOf('data-testid="start-mayu-room"'), iBug = start.indexOf('data-testid="start-bug-report"'), iOut = start.indexOf('data-testid="start-logout"');
@@ -91884,7 +91989,7 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   // 画面＝分けた値で照合する（完全一致のままだと「シグニ」を選んでもクラフトのシグニが出ない）
   const editor = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8');   // 🆕2026-11-30＝検索・絞り込みは共有部品（デッキ編成と「カード一覧」）
   ok(/splitCardTypes\(c\.Type\)\.some\(t => filterTypes\.has\(t\)\)/.test(editor) && /matchesSigniClassFilter\(c, filterClass, knownClasses\)/.test(editor)
-    && /matchesLrigTypeFilter\(c, filterLrigType, knownClasses\)/.test(editor),
+    && /matchesRestrictionAndLrigType\(c, filterRestriction, filterLrigType, knownClasses\)/.test(editor),
     '🔴絞り込みが分けた値で照合していない');
   // 🆕2026-12-02＝ルリグタイプと種族を分ける（カードのタイプで分ける）
   const lrigOpts = new Set(all.flatMap(c => cardLrigTypes(c, knownAll)));
@@ -92474,6 +92579,122 @@ test('2026-10-26 CPU の相手ターンのアーツを先読みで選ぶ（defen
   // 何も起きない札（自分の場にいないシグニを手札に戻す＝解決しても盤面が変わらない）は、アーツを1枚失うだけ＝撃たない。
   //   ⚠作戦データで守りに指名した札だけが分類を通らず候補になる＝ここでは指名の代わりに「無効化」分類の STUB 以外で確かめる。
   eq(pick({ type: 'DRAW', owner: 'self', count: 0 }, ON), null, '🔴何も起きないアーツを先読みが撃った');
+}));
+
+test('2026-12-06 デッキ編成：「限定なし」＋ルリグタイプは両方出す（c9cb939a）・サムネイルの選択はデッキ内容と同じ並び（f214401b）', () => withSavedCursor(() => {
+  const all = [...cardMap.values()];
+  const known = knownPrefixedClasses(all);
+  const tamaOnly = all.find(c => c.Type === 'シグニ' && hasLrigRestriction(c) && matchesLrigTypeFilter(c, 'タマ', known));
+  const free = all.find(c => c.Type === 'シグニ' && !hasLrigRestriction(c))!;
+  const otherOnly = all.find(c => c.Type === 'シグニ' && hasLrigRestriction(c) && !matchesLrigTypeFilter(c, 'タマ', known))!;
+  ok(!!tamaOnly, '前提崩れ＝タマ限定のシグニが無い');
+  const no = new Set<'yes' | 'no'>(['no']), yes = new Set<'yes' | 'no'>(['yes']), none = new Set<'yes' | 'no'>();
+  ok(matchesRestrictionAndLrigType(free, no, 'タマ', known), '🔴報告 c9cb939a＝「限定なし」＋タマで限定なしのシグニが出ない');
+  ok(matchesRestrictionAndLrigType(tamaOnly!, no, 'タマ', known), '🔴「限定なし」＋タマでタマ限定のシグニが出ない');
+  ok(!matchesRestrictionAndLrigType(otherOnly, no, 'タマ', known), '🔴「限定なし」＋タマで他のルリグ限定のシグニが出た');
+  ok(!matchesRestrictionAndLrigType(free, yes, 'タマ', known), '「限定あり」＋タマで限定なしのシグニが出た（従来どおりでない）');
+  ok(matchesRestrictionAndLrigType(free, no, '', known) && !matchesRestrictionAndLrigType(tamaOnly!, no, '', known), '「限定なし」だけの絞り込みが変わった');
+  ok(matchesRestrictionAndLrigType(tamaOnly!, none, 'タマ', known) && !matchesRestrictionAndLrigType(free, none, 'タマ', known), 'ルリグタイプだけの絞り込みが変わった');
+  // サムネイル＝ルリグデッキ（ルリグの高レベル → …）→ メイン LB有 → LB無（レベルの高い順）。追加した順ではない。
+  const signi = (lb: boolean, lv: string) => all.find(c => c.Type === 'シグニ' && c.Level === lv && (c.LifeBurst === '1') === lb && !/B$/.test(c.CardNum))!.CardNum;
+  const lrig = (lv: string) => all.find(c => c.Type === 'ルリグ' && c.Level === lv && !/[AB]$/.test(c.CardNum))!.CardNum;
+  const deck = { lrigDeck: [lrig('1'), lrig('3')], mainDeck: [signi(false, '1'), signi(true, '1'), signi(false, '3'), signi(true, '3')] };
+  const order = deckThumbnailChoices(deck, cardMap as Map<string, CardData>, new Map()).map(c => c.CardNum);
+  eq(JSON.stringify(order), JSON.stringify([lrig('3'), lrig('1'), signi(true, '3'), signi(true, '1'), signi(false, '3'), signi(false, '1')]),
+    '🔴報告 f214401b＝サムネイルの選択がデッキ内容の並びになっていない');
+}));
+
+test('2026-12-06 CPU はルリグレベルとその次のレベルのシグニをエナ・コスト・捨て札にしない（要望 26dfee4e）', () => withSavedCursor(() => {
+  eq(DEFAULT_CPU_POLICY.levelKeep, 20000, '🔴既定の `levelKeep` が 20000 でない（2026-12-06 要望）');
+  const powerOf = (n: string) => parseInt(cardMap.get(n)?.Power || '0', 10);
+  // 効果なし・同じパワーのシグニをレベル1〜5で1枚ずつ（強さの差を消して、レベルの加点だけを見る）。
+  const byLevel = (lv: number) => [...cardMap.values()].find(c => isSigni(c) && c.Level === String(lv) && c.Guard !== '1'
+    && !(effectsMap.get(c.CardNum) ?? []).length && powerOf(c.CardNum) > 0)!.CardNum;
+  const hand = [1, 2, 3, 4].map(lv => `${byLevel(lv)}#h${lv}`);
+  const lvOf = (id: string) => parseInt(cardMap.get(id.split('#')[0])!.Level, 10);
+  const eo = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  // 手札上限で2枚捨てる＝残る2枚がルリグレベルとその次（効果なしの Lv5 シグニは無いので Lv4 の組は Lv4 だけ見る）。
+  for (const [lrig, keep] of [[1, [1, 2]], [2, [2, 3]], [3, [3, 4]], [4, [4]]] as [number, number[]][]) {
+    const out = new Set(pickCpuHandLimitDiscards(hand, 2, cardMap, eo, undefined, DEFAULT_CPU_POLICY, lrig));
+    const kept = hand.filter((_, i) => !out.has(i)).map(lvOf);
+    ok(keep.every(l => kept.includes(l)), `🔴ルリグ Lv${lrig} の手札上限で残したレベルが違う（${JSON.stringify(kept)}）`);
+    // エナチャージ＝残すレベル以外から置く。
+    const ci = pickCpuEnergyChargeIndex(hand, cardMap, eo, lrig, undefined, DEFAULT_CPU_POLICY);
+    ok(!keep.includes(lvOf(hand[ci])), `🔴ルリグ Lv${lrig} でレベル${lvOf(hand[ci])}のシグニをエナへ置いた`);
+    // 【起】のコスト（手札を1枚捨てる）。
+    const paid = pickCpuDiscardCostIndices({ hand, cost: { discard: 1 } as never, cardMap, effectsOf: eo, policy: DEFAULT_CPU_POLICY, lrigLevel: lrig });
+    ok(!!paid && paid.size === 1 && !keep.includes(lvOf(hand[[...paid][0]])), `🔴ルリグ Lv${lrig} のコストでレベル${paid ? lvOf(hand[[...paid][0]]) : '?'}を捨てた`);
+  }
+  // ルリグレベルを渡さなければ加点なし（旧挙動）。
+  eq(cpuLevelKeep(hand[0], cardMap, undefined), 0, 'ルリグレベル無しで加点した');
+  // 呼び出し側が渡している（手札上限・リフレッシュ時の捨て札・【起】のコスト・効果で選ぶ捨て札）。
+  const src = (f: string) => fs.readFileSync(join(root, f), 'utf8');
+  ok(src('src/screens/battle/controller/cpuTurn.ts').includes('cpuPolicy, cpuLrigLevelOf(cpuSt, battleCardMap))'), '🔴手札上限の捨て札にルリグレベルを渡していない');
+  ok(src('src/screens/battle/controller/ruleChecks.ts').includes('cpuLrigLevelOf(activeState, battleCardMap)'), '🔴リフレッシュ時の捨て札にルリグレベルを渡していない');
+  for (const f of ['cpuActivate', 'cpuKeyActivate', 'cpuLrigActivate', 'cpuOffFieldActivate', 'cpuInteraction']) {
+    ok(src(`src/screens/battle/${f}.ts`).includes('cpuLrigLevelOf('), `🔴${f} がルリグレベルを渡していない`);
+  }
+}));
+
+test('2026-12-06 CPU のアタック：【自】の条件をいまの盤面で見る（報告 be8c0ede）・「N 枚まで引く」を先に撃つ（報告 804f410e）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const em = new InstanceMap<CardEffect[]>(effectsMap);
+  // ① セイリュ（「場のシグニ3体がそれぞれ15000以上なら、アタックしたときバニッシュ」）＝条件を満たさないなら得なし。
+  const me = mkState({ signi: ['WD04-009#1', 'WD04-014#3', 'WD04-009#2'] });
+  const opp = mkState({ signi: ['WX19-048#g3', 'WX01-054#g3', 'WX01-054#g1'] });
+  const pw = (third: number) => new Map([['WD04-009#1', 14000], ['WD04-014#3', third], ['WD04-009#2', 16000]]);
+  const low = cpuAttackProfiles([0], me, opp, em, cm, pw(3000)).get(0)!;
+  ok(!low.benefit && !low.opensLane, `🔴報告 be8c0ede＝条件を満たさないセイリュの【自】を「アタックすると得」と数えた（${JSON.stringify(low)}）`);
+  eq(pickCpuAttackZone({ attackable: [0], attackerPower: () => 14000, facingPower: () => 18000, crashes: () => 0,
+    benefit: z => cpuAttackProfiles([z], me, opp, em, cm, pw(3000)).get(z)!.benefit }), null, '🔴格上の正面へ何も起きないアタックを撃つ');
+  const high = cpuAttackProfiles([0], me, opp, em, cm, new Map([['WD04-009#1', 15000], ['WD04-014#3', 15000], ['WD04-009#2', 16000]])).get(0)!;
+  ok(high.benefit && high.opensLane, `🔴条件を満たしたセイリュの【自】（バニッシュ）を見落とした（${JSON.stringify(high)}）`);
+  // ② リヴァイア（手札が7枚になるまで引く）とホタルイカ（1枚引く）＝リヴァイアを先に（ライフを割るアタックでも）。
+  const me2 = mkState({ signi: ['WX13-016#1', 'WX12-048#4', null] });
+  const opp2 = mkState({ signi: ['WX01-053#g3', 'WX01-051#g3', null] });
+  const prof = cpuAttackProfiles([0, 1], me2, opp2, em, cm, new Map([['WX13-016#1', 15000], ['WX12-048#4', 1000]]));
+  ok(prof.get(0)!.fillsHand && prof.get(1)!.drawsCards, `前提崩れ＝見立て（${JSON.stringify([...prof])}）`);
+  const order = (withFill: boolean) => pickCpuAttackZone({ attackable: [0, 1], attackerPower: z => (z === 0 ? 15000 : 1000),
+    facingPower: z => (z === 0 ? null : 10000), crashes: z => (z === 0 ? 1 : 0), benefit: () => true, oppLife: 6,
+    ...(withFill ? { fillsHand: (z: number) => prof.get(z)!.fillsHand, drawsOnAttack: (z: number) => prof.get(z)!.drawsCards } : {}) });
+  eq(order(false), 1, '前提崩れ＝見立てなしではライフを割るアタックを最後にしない');
+  eq(order(true), 0, '🔴報告 804f410e＝「7枚まで引く」リヴァイアより先に1枚引くホタルイカがアタックした');
+  // 引く味方がいなければ従来どおり（ライフを割るアタックは最後）。
+  eq(pickCpuAttackZone({ attackable: [0, 1], attackerPower: z => (z === 0 ? 15000 : 1000), facingPower: z => (z === 0 ? null : 10000),
+    crashes: z => (z === 0 ? 1 : 0), benefit: () => true, oppLife: 6, fillsHand: z => z === 0, drawsOnAttack: () => false }), 1,
+    '🔴引く味方がいないのに「N 枚まで引く」を先にした（ライフバーストの順番の配慮が消えた）');
+}));
+
+test('2026-12-06 相手ターンの応答の先読みは「ターン終了時まで」のパワー修正をこのターンのバトルだけで数える（報告 f5be9bb8・ドーピング）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const powerOf = (n: string) => parseInt(cardMap.get(n)?.Power || '0', 10);
+  const vanilla = (pw: number) => [...cardMap.values()].find(c => isSigni(c) && powerOf(c.CardNum) === pw && !(effectsMap.get(c.CardNum) ?? []).length)!.CardNum;
+  const V7 = vanilla(7000), V3 = vanilla(3000);
+  const side = (signi: (string | null)[]) => {
+    const st = mkState({ signi });
+    st.hand = []; st.energy = []; st.life_cloth = [`${V3}#l1`];
+    st.field.lrig = ['WD03-003#r1']; st.lrig_deck = [];
+    return st;
+  };
+  const lctx = (expire: boolean): LookaheadCtx => ({
+    cardMap: cm as Map<string, CardData>, effectsOf: () => [], isCpuTurn: false, policy: DEFAULT_CPU_POLICY,
+    powersOf: (c, o) => calcFieldPowers(c, o, false, effectsMap, cm as Map<string, CardData>, 'ATTACK_ARTS_OP'),
+    ...(expire ? { expireTurnPowerMods: true } : {}),
+  });
+  // 自分（CPU）のゾーン2 の正面＝相手のゾーン0。自分 7000 × 相手 7000。
+  const me = side([null, null, `${V7}#m1`]);
+  const pumped = { ...me, temp_power_mods: [{ cardNum: `${V7}#m1`, delta: 3000 }] };
+  const opp = side([`${V7}#o1`, null, null]);
+  const gain = (o: PlayerState, expire: boolean) => evaluateBoard(pumped, o, lctx(expire)) - evaluateBoard(me, o, lctx(expire));
+  // ① 相手のシグニがダウン＝このターンは殴ってこない＝+3000 は何も変えない（報告 f5be9bb8 の形）。
+  const oppDown = { ...opp, field: { ...opp.field, signi_down: [true, false, false] } };
+  ok(gain(oppDown, false) > 0, '前提崩れ＝旧の採点で +3000 が得に見えない（レーンの勝ち負けが反転していない）');
+  eq(gain(oppDown, true), 0, '🔴報告 f5be9bb8＝殴ってこない相手との正面にターン終了時までの +3000 を入れて得に見えた');
+  // ② 相手のシグニがアップ＝このターンのバトルで自分のシグニがバニッシュされる → +3000 で生き残るなら得。
+  ok(gain(opp, true) > 0, '🔴このターンのバトルで生き残らせる +3000 を得と数えない');
+  // ③ マイナスでパワー0以下＝ルール処理で場から消える＝ターン終了を待たない（いまのパワーで数える）。
+  const oppMinus = { ...opp, temp_power_mods: [{ cardNum: `${V7}#o1`, delta: -7000 }] };
+  ok(evaluateBoard(me, oppMinus, lctx(true)) > evaluateBoard(me, opp, lctx(true)), '🔴パワー0以下にして場から消す価値が消えた');
 }));
 
 test('2026-10-25 次の相手ターンにバトルで落とされる見込み（nextTurnLoss）：正面の相手のほうが強いときだけ・同値と凍結は除く・既定0', () => withSavedCursor(() => {
@@ -95070,8 +95291,9 @@ test('§5.7 S-26 エナチャージの選び方：次のグロウの色を確保
     '🔴ルリグ Lv4 でも高レベルを置いた＝「ルリグレベル相対」になっていない');
   // ⚠`emptyZones` を渡さなければ旧挙動（温存の補正は効かない）。
   // 🔴**これが直した相手**＝`emptyZones` を渡さない旧挙動では、**出せる唯一のレベル1をエナへ置いてしまう**
+  //   🆕2026-12-06＝既定の `levelKeep`（要望 26dfee4e）も同じ札を残すので、旧挙動の再現はそれを 0 にして見る。
   //   （L1 は強さ1000／L4 は 12000×0.6＝7200 なので、弱い L1 が選ばれる）。
-  eq(handL[pickCpuEnergyChargeIndex(handL, lvMap, noEff, 1)], 'L1#1',
+  eq(handL[pickCpuEnergyChargeIndex(handL, lvMap, noEff, 1, undefined, patchCpuPolicy(P, 'levelKeep=0'))], 'L1#1',
     '前提崩れ＝旧挙動は「強さの低い札」だけで選ぶ（この検査が直した相手そのもの）');
 
   // ── ④ 【ガード】は最後まで残す（既存の規律を壊していない）──

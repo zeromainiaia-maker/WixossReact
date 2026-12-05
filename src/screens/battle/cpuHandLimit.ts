@@ -1,4 +1,4 @@
-import type { CardData } from '../../types';
+import type { CardData, PlayerState } from '../../types';
 import { getCardNum } from '../../engine/execUtils';
 import type { CardEffect } from '../../types/effects';
 import { cardStrength } from './cpuCardStrength';
@@ -23,6 +23,26 @@ const levelOf = (num: string, cardMap: Map<string, CardData>): number => {
 };
 const isGuard = (num: string, cardMap: Map<string, CardData>): boolean => cardMap.get(getCardNum(num))?.Guard === '1';
 
+/** いまのセンタールリグのレベル（ルリグが無ければ 0）。 */
+export function cpuLrigLevelOf(st: PlayerState, cardMap: Map<string, CardData>): number {
+  const top = st.field.lrig.at(-1);
+  return top ? parseInt(cardMap.get(getCardNum(top))?.Level ?? '', 10) || 0 : 0;
+}
+
+/**
+ * 🆕2026-12-06（要望 `26dfee4e`）＝**いまのルリグレベルとその次のレベルのシグニを手元に残す加点**（`levelKeep`）。
+ * ルリグ Lv1 なら Lv1・2、Lv2 なら Lv2・3、Lv3 なら Lv3・4、Lv4 なら Lv4・5（Lv0 は Lv1 と同じ）。
+ * 🔑**エナチャージ・手札上限・【起】のコスト・効果で選ぶ捨て札**の全部がこの1本を通る（2か所に書かない）。
+ * ⚠`lrigLevel` を渡さなければ 0（旧挙動）。
+ */
+export function cpuLevelKeep(num: string, cardMap: Map<string, CardData>, lrigLevel: number | undefined, policy?: CpuPolicy): number {
+  if (lrigLevel === undefined) return 0;
+  if (cardMap.get(getCardNum(num))?.Type !== 'シグニ') return 0;
+  const base = Math.max(lrigLevel, 1);
+  const lv = levelOf(num, cardMap);
+  return lv === base || lv === base + 1 ? (policy ?? DEFAULT_CPU_POLICY).levelKeep : 0;
+}
+
 /**
  * 手放す優先順（先頭ほど手放す）の添字列。
  * 🆕§5.7 `S-1`＝効果の一覧（`effectsOf`）があれば**強さ（パワー＋効果の点数）の低い札から**手放す。無ければ旧挙動（レベルの高い札から）。
@@ -34,19 +54,21 @@ const isGuard = (num: string, cardMap: Map<string, CardData>): boolean => cardMa
  */
 export function cpuHandDiscardOrder(
   hand: string[], cardMap: Map<string, CardData>, effectsOf?: (id: string) => readonly CardEffect[],
-  keepBonus?: (id: string) => number, policy?: CpuPolicy,
+  keepBonus?: (id: string) => number, policy?: CpuPolicy, lrigLevel?: number,
 ): number[] {
-  return discardOrder(hand, cardMap, effectsOf, keepBonus, policy);
+  return discardOrder(hand, cardMap, effectsOf, keepBonus, policy, lrigLevel);
 }
 
 function discardOrder(
   hand: string[], cardMap: Map<string, CardData>, effectsOf?: (id: string) => readonly CardEffect[], keepBonus?: (id: string) => number,
-  policy?: CpuPolicy,
+  policy?: CpuPolicy, lrigLevel?: number,
 ): number[] {
-  const strength = (num: string) => cardStrength(cardMap.get(getCardNum(num)), effectsOf?.(num) ?? [], 'deploy', undefined, policy) + (keepBonus?.(num) ?? 0);
+  const keep = (num: string) => cpuLevelKeep(num, cardMap, lrigLevel, policy);
+  const strength = (num: string) => cardStrength(cardMap.get(getCardNum(num)), effectsOf?.(num) ?? [], 'deploy', undefined, policy) + (keepBonus?.(num) ?? 0) + keep(num);
   return hand.map((_, i) => i).sort((a, b) =>
     Number(isGuard(hand[a], cardMap)) - Number(isGuard(hand[b], cardMap))
-    || (effectsOf ? strength(hand[a]) - strength(hand[b]) : levelOf(hand[b], cardMap) - levelOf(hand[a], cardMap))
+    || (effectsOf ? strength(hand[a]) - strength(hand[b])
+      : (keep(hand[a]) - keep(hand[b])) || levelOf(hand[b], cardMap) - levelOf(hand[a], cardMap))
     || b - a);
 }
 
@@ -80,10 +102,10 @@ export function pickCpuMulliganIndices(
 /** 手札上限で捨てる手札の添字（ちょうど `count` 枚。`count` が手札を超えるなら全部）。 */
 export function pickCpuHandLimitDiscards(
   hand: string[], count: number, cardMap: Map<string, CardData>, effectsOf?: (id: string) => readonly CardEffect[],
-  keepBonus?: (id: string) => number, policy?: CpuPolicy,
+  keepBonus?: (id: string) => number, policy?: CpuPolicy, lrigLevel?: number,
 ): number[] {
   if (count <= 0) return [];
-  return discardOrder(hand, cardMap, effectsOf, keepBonus, policy).slice(0, count).sort((a, b) => a - b);
+  return discardOrder(hand, cardMap, effectsOf, keepBonus, policy, lrigLevel).slice(0, count).sort((a, b) => a - b);
 }
 
 /**
@@ -151,6 +173,8 @@ export function pickCpuEnergyChargeIndex(
     if (card?.Color && needColors.has(card.Color)) v -= W.chargeGrowColor;
     // ④ スペルは手札に残す（`chargeSpellKeep`）。
     v += spellChargeKeep(card, policy);
+    // ⑤ 🆕2026-12-06（要望 26dfee4e）＝いまのルリグレベルと次のレベルのシグニは残す（`levelKeep`）。
+    v += cpuLevelKeep(num, cardMap, lrigLevel, policy);
     // §5.7 `S-2`＝作戦データのキーカード・コンボのパーツは残す（加点）。
     return v + (keepBonus?.(num) ?? 0);
   };

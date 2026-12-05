@@ -9,7 +9,7 @@ import { payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, 
 import { cardStrength } from './cpuCardStrength';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
 import { canSatisfyDiscardGroups, getCardNum, matchesFilter } from '../../engine/execUtils';
-import { cpuHandDiscardOrder } from './cpuHandLimit';
+import { cpuHandDiscardOrder, cpuLrigLevelOf } from './cpuHandLimit';
 import type { CpuPolicy } from './cpuPolicy';
 import { listActivatableSigniEffects } from './signiActivateGate';
 import { activateCostZeroApplies, applyActivateCostZero } from './activateCostZero';
@@ -196,6 +196,11 @@ export function selectEnergyIndicesForCost(p: {
   exclude?: ReadonlySet<number>;
   /** 🆕2026-09-26＝払う順位（小さいほど先）。省略時は `reserve.payRank`。どちらも無ければ pool の並び順。 */
   payRank?: (num: string) => number;
+  /**
+   * 🆕2026-12-06（CPU観戦の報告 `3ff05c4f`）＝エナの**追加の色**（コントラ＝《白》としても払える 等・`payerExtraColorOf`）。
+   * 旧＝印刷の色だけで選んだので、《白》を払える札があっても色の充当で見つけられなかった。
+   */
+  extraColorOf?: (num: string) => string | undefined;
 }): Set<number> | null {
   const { poolNums, cards, costStr, isAffordable } = p;
   const payRank = p.payRank ?? p.reserve?.payRank;
@@ -205,8 +210,10 @@ export function selectEnergyIndicesForCost(p: {
   if (costStr === '') return new Set();
   const colorOf = (num: string) => {
     const base = num.indexOf('#') > 0 ? num.slice(0, num.indexOf('#')) : num;
-    return cards.find(c => c.CardNum === base)?.Color ?? '無';
+    return (cards.find(c => c.CardNum === base)?.Color ?? '無') + (p.extraColorOf?.(num) ?? '');
   };
+  /** 色の数（色の充当では**色の少ない札から**使う＝別の色にも払える札を後に残す）。 */
+  const colorCount = (num: string) => new Set([...colorOf(num)].filter(ch => '白赤青緑黒'.includes(ch))).size;
   const trySelection = (seed?: { index: number; option: WholeEnergyCostSubstituteOption }): Set<number> | null => {
     const selected = new Set<number>();
     if (seed) selected.add(seed.index);
@@ -228,7 +235,9 @@ export function selectEnergyIndicesForCost(p: {
     for (const { color, count } of wanted) {
       if (color === '無') continue;
       for (let n = 0; n < count && !isSat(); n++) {
-        const idx = payOrder.find(i => !selected.has(i) && !p.exclude?.has(i) && colorOf(poolNums[i]).includes(color));
+        const cands = payOrder.filter(i => !selected.has(i) && !p.exclude?.has(i) && colorOf(poolNums[i]).includes(color));
+        const fewest = Math.min(...cands.map(i => colorCount(poolNums[i])));
+        const idx = cands.find(i => colorCount(poolNums[i]) === fewest);
         if (idx !== undefined) selected.add(idx); else break;
       }
     }
@@ -262,7 +271,37 @@ export function selectEnergyIndicesForCost(p: {
       if (selected) return selected;
     }
   }
-  return trySelection();
+  return trySelection() ?? searchSelection();
+
+  /**
+   * 🆕2026-12-06＝貪欲な選び方で見つからなかったときだけ、**ちょうど必要枚数の組み合わせを払う順に探す**
+   * （上限つき）。🔑可否は `isAffordable`（人間の支払い判定と同じ）に任せる＝色の見え方を自前で再現しない。
+   * 旧＝貪欲が外れると「払えるのに払えない」になった（色の充当で別の色にも払える札を先に使う／余分に足して枚数超過）。
+   */
+  function searchSelection(): Set<number> | null {
+    const need = parseGrowCost(costStr).reduce((s, it) => s + it.count, 0) + (p.extraCosts ?? []).reduce((s, it) => s + it.count, 0);
+    const order = payOrder.filter(i => !p.exclude?.has(i));
+    if (need <= 0 || need > order.length) return null;
+    let budget = 20000;
+    const pick: number[] = [];
+    const dfs = (from: number): Set<number> | null => {
+      if (pick.length === need) {
+        if (--budget < 0) return null;
+        if (!isAffordable(pick.map(i => poolNums[i]), costStr)) return null;
+        const sel = new Set(pick);
+        if (p.reserve && !p.reserve.keepsAfter(poolNums.filter((_, i) => !sel.has(i)))) return null;
+        return sel;
+      }
+      for (let k = from; k <= order.length - (need - pick.length) && budget >= 0; k++) {
+        pick.push(order[k]);
+        const r = dfs(k + 1);
+        pick.pop();
+        if (r) return r;
+      }
+      return null;
+    };
+    return dfs(0);
+  }
 }
 
 export interface CpuActivatedChoice {
@@ -346,6 +385,8 @@ export function pickCpuDiscardCostIndices(p: {
   effectsOf?: (id: string) => readonly CardEffect[];
   keepBonus?: (id: string) => number;
   policy?: CpuPolicy;
+  /** 🆕2026-12-06（要望 26dfee4e）＝いまのルリグレベル（そのレベルと次のレベルのシグニを払わない＝`cpuLevelKeep`）。 */
+  lrigLevel?: number;
 }): Set<number> | null {
   const spec = p.cost?.handDiscardSigni;
   // 🆕§5.7 `S-31` ② 第6段＝**手札から払う残り4キー**も同じ並び（弱い札から）で決める。
@@ -359,7 +400,7 @@ export function pickCpuDiscardCostIndices(p: {
   const groups = p.cost?.discardGroups;
   const picked = new Set<number>();
   if (!spec && plain <= 0 && !groups) return picked;
-  const order = cpuHandDiscardOrder(p.hand, p.cardMap, p.effectsOf, p.keepBonus, p.policy);
+  const order = cpuHandDiscardOrder(p.hand, p.cardMap, p.effectsOf, p.keepBonus, p.policy, p.lrigLevel);
   // 🆕**グループ指定**＝各グループの枠を、弱い札から順に埋める（`canSatisfyDiscardGroups` で最後に検算）。
   if (groups) {
     for (const g of groups) {
@@ -617,7 +658,7 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
       // 🆕§5.7 `S-31` ②＝手札を捨てるコストの index（払えないなら候補から外す）。
       const discardIndices = pickCpuDiscardCostIndices({
         hand: actor.hand, cost: effect.cost, cardMap,
-        effectsOf: id => effectsMap.get(getCardNum(id)) ?? [], policy: p.policy,
+        effectsOf: id => effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, lrigLevel: cpuLrigLevelOf(actor, cardMap),
       });
       if (!discardIndices) continue;
       // 🆕§5.7 `S-31` ② 第2段＝エナ・場から払うコスト（払えないなら候補から外す）。

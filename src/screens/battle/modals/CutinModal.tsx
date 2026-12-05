@@ -49,7 +49,7 @@ interface CutinModalProps {
 }
 
 export function CutinModal(p: CutinModalProps) {
-  const { bs, user, my, op, isMyTurn, effectsMap, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, activeCostMods, specificCardCostReductions, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
+  const { bs, user, my, op, isMyTurn, effectsMap, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, activeCostMods, specificCardCostReductions, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { pendingCutinCard, setPendingCutinCard, selectedCutinCost, setSelectedCutinCost, selectedCutinExceed, setSelectedCutinExceed, selectedCutinUnderTrash, setSelectedCutinUnderTrash, cutinBetAmount, setCutinBetAmount, setCutinSpellZoomed, cutinCandidates, handleCutinPass, handleCutinUse, handleResonaCutinSelect, toggleCutinCostCard } = p;
   // ベット宣言でコストが置換される札（WX17-019《青×0》/ WD20-007《緑×0》）の置換後コスト。
   const betReplacedCostOf = (card: { CardNum: string; CardName?: string; Cost: string }): string | null =>
@@ -184,7 +184,7 @@ export function CutinModal(p: CutinModalProps) {
                               : canAffordEnergyCostWithSubstitutes({
                                   poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards,
                                   baseCost: costStr, extraCosts: extraArtsCosts, keywordGrants: my.keyword_grants,
-                                  allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
+                                  allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
                                   colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                                   extraColorMap: myEnergyExtraColors,
                                   banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
@@ -194,7 +194,7 @@ export function CutinModal(p: CutinModalProps) {
                                 || (betCostCand !== null && canAffordEnergyCostWithSubstitutes({
                                   poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards,
                                   baseCost: `${betCostCand}${addColorless}`, extraCosts: extraArtsCosts,
-                                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti,
+                                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
                                   stripped: myEnaMultiStripped, colorlessOverrides: myColorlessOverrides,
                                   colorSubs: myColorSubs, extraColorMap: myEnergyExtraColors,
                                   banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
@@ -288,7 +288,7 @@ export function CutinModal(p: CutinModalProps) {
                 isEnergyPaymentSelectionValid({
                   selectedEnergyNums: selectedNums, cards: battleCards, baseCost: cutinCostStrModal,
                   extraCosts: extraArtsCosts, keywordGrants: my.keyword_grants,
-                  allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
+                  allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
                   colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                   extraColorMap: myEnergyExtraColors,
                   banColorlessPay: my.cannot_pay_colorless_this_attack_phase,

@@ -30,7 +30,7 @@ interface SpellCastModalProps {
 }
 
 export function SpellCastModal(p: SpellCastModalProps) {
-  const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, isActionBlocked, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myArtsPayerCtx } = p.ctx;
+  const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, isActionBlocked, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myArtsPayerCtx, myEnergyTrashSubInfo } = p.ctx;
   const { pendingSpellCast, setPendingSpellCast, selectedSpellCost, setSelectedSpellCost, selectedSpellDiscard, setSelectedSpellDiscard, selectedSpellUseCostPay, setSelectedSpellUseCostPay, betAmount, setBetAmount, toggleSpellCostCard, castSpell } = p;
   // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝「以下のNつから選ぶ」のモードは**使用宣言時**に選ぶ。
   const [declaredModeIds, setDeclaredModeIds] = useState<string[]>([]);
@@ -105,7 +105,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                   isEnergyPaymentSelectionValid({
                     selectedEnergyNums: selectedNums, cards: battleCards, baseCost: cost,
                     extraCosts: allExtraSpellCosts, keywordGrants: my.keyword_grants,
-                    allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
+                    allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
                     colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                     extraColorMap: myEnergyExtraColors,
                     wholeSubstitutes: myWholeEnergySubstitutes,

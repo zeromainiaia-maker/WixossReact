@@ -15,6 +15,7 @@ import { buildBaseEffectsMap, buildBattleMaterials } from './battle/controller/b
 import { buildBugReport } from './battle/bugReport';
 import { EndReportDialog } from './battle/modals/EndConfirmModal';
 import { BattleLogPanel, numberedLogRows } from './battle/BattleLogPanel';
+import { collectContinuousGrantedKeywords } from '../engine/effectEngine';
 import { CpuDeckPickerBody, CpuDeckPickerTabs, useCpuDeckPicker } from './deck/CpuDeckPicker';
 import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
@@ -369,10 +370,20 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
     return cards.filter(c => ids.has(c.CardNum) || /-TK/.test(c.CardNum));
   }, [rec, cards]);
   const baseEffectsMap = useMemo(() => buildBaseEffectsMap(usedCards), [usedCards]);
-  const effectivePowers = useMemo(() => {
+  // 🆕2026-12-06＝条件つきで得ているキーワード（セイリュのランサー 等）の印も対戦画面と同じく出す（`collectContinuousGrantedKeywords`）。
+  //   旧＝観戦は渡しておらず、条件を満たしても印が出なかった（報告 `1ae8bbac`・`f1b9102d` の調べで判明）。
+  const { effectivePowers, dynamicKeywords } = useMemo(() => {
     try {
-      return buildBattleMaterials({ bs, cards: usedCards, userId: bs.host_id, baseEffectsMap }).effectivePowers;
-    } catch { return undefined; }
+      const m = buildBattleMaterials({ bs, cards: usedCards, userId: bs.host_id, baseEffectsMap });
+      const hostTurn = bs.active_user_id === bs.host_id;
+      return {
+        effectivePowers: m.effectivePowers,
+        dynamicKeywords: {
+          host: collectContinuousGrantedKeywords(bs.host_state, bs.guest_state, hostTurn, m.effectsMap, m.cardMap, m.effectivePowers),
+          guest: collectContinuousGrantedKeywords(bs.guest_state, bs.host_state, !hostTurn, m.effectsMap, m.cardMap, m.effectivePowers),
+        },
+      };
+    } catch { return { effectivePowers: undefined, dynamicKeywords: undefined }; }
   }, [bs, usedCards, baseEffectsMap]);
 
   // キーボード（← → で1手・スペースで再生/停止）。ダイアログ中は効かせない（コメント入力の邪魔をしない）。
@@ -463,12 +474,12 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>B「{rec.nameB}」</div>
         <HandCards cardNums={bs.guest_state.hand} cards={cards} />
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
-          <PlayerField state={bs.guest_state} cards={cards} isMe={false} effectivePowers={effectivePowers} revealLrigDeck />
+          <PlayerField state={bs.guest_state} cards={cards} isMe={false} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.guest} revealLrigDeck />
         </div>
         <div style={{ height: 2, background: 'linear-gradient(to right, transparent, #007bff33, transparent)' }} />
         {/* A（下） */}
         <div style={{ border: C.borderSelf, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgSelf }}>
-          <PlayerField state={bs.host_state} cards={cards} isMe={true} effectivePowers={effectivePowers} />
+          <PlayerField state={bs.host_state} cards={cards} isMe={true} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.host} />
           <HandCards cardNums={bs.host_state.hand} cards={cards} />
         </div>
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>A「{rec.nameA}」</div>

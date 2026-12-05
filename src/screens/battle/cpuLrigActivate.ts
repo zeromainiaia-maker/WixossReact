@@ -9,6 +9,7 @@ import {
   listActivatableInheritedLrigEffects, listActivatableAssistLrigEffects, listActivatableLrigEffects,
 } from './lrigActivateGate';
 import { cpuUseWindowOf, planAllowsUseIn, type CpuDeckPlan } from './cpuDeckPlan';
+import { cpuLrigLevelOf } from './cpuHandLimit';
 
 /**
  * CPU がセンタールリグの【起】を能動使用するための選択ロジック（§8／§6.4 `O-1` (c)）。
@@ -235,7 +236,7 @@ export function* iterCpuLrigActivated(p: CpuLrigActivatedPickInput): Generator<C
     // 🆕§5.7 `S-31` ② 第2段＝手札を捨てる／エナから落とすコスト（**選び方は場のシグニ【起】と同じ関数**）。
     const handDiscardIndices = pickCpuDiscardCostIndices({
       hand: p.actor.hand, cost: effect.cost, cardMap: p.cardMap,
-      effectsOf: id => p.effectsMap.get(getCardNum(id)) ?? [], policy: p.policy,
+      effectsOf: id => p.effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, lrigLevel: cpuLrigLevelOf(p.actor, p.cardMap),
     });
     if (!handDiscardIndices) continue;
     const energyTrashIndices = pickCpuEnergyTrashIndices({

@@ -13,6 +13,7 @@ import {
 import { declarationScalingCost } from './cpuDeclarationCost';
 import { pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, type LookaheadCtx } from './cpuLookahead';
 import type { ExecCtx } from '../../engine/effectExecutor';
+import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
 
 /**
  * 🆕**CPU の対話応答の「宛先」を決める純関数**（§5.7 `S-5d` 第2段・2026-09-19）。
@@ -168,12 +169,18 @@ export function decideCpuInteractionResponse(
   const logs: string[] = [];
   const cpuTurn = d.activePlayerId === d.cpuPlayerId;
   // 🆕2026-10-26＝先読みに渡す盤面（CPU が効果の持ち主のときだけ使う）。
-  const lookCtx = (): ExecCtx => ({
+  // 🆕2026-12-06（報告 `731eaa1a`）＝先読みの解決にも実戦と同じ保護・耐性を渡す（対話のあとの続きと同じ材料）。
+  //   旧＝耐性を持たない ctx で先読みし、「対戦相手のシグニの効果を受けない」シグニも対象にできる前提で答えていた。
+  const lookCtx = (): ExecCtx => Object.assign({
     ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, cardMap: d.cardMap, logs: [],
     currentPhase: d.turnPhase ?? undefined, isOwnerTurn: cpuTurn,
     sourceCardNum: pe.sourceCardNum, sourceEffectId: pe.effectId, triggeringCardNum: pe.triggeringCardNum,
     storedTargetCards: pe.storedTargetCards,
-  } as ExecCtx);
+  } as ExecCtx, effectProtectionCtxFields(effectProtectionMaterials({
+    ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, isOwnerTurn: cpuTurn, cardMap: d.cardMap, effectsMap: d.effectsMap,
+    turnPhase: d.turnPhase ?? 'MAIN', sourceCardNum: pe.sourceCardNum ?? '',
+    effectType: d.effectsMap.get(pe.sourceCardNum ?? '')?.find(e => e.effectId === pe.effectId)?.effectType ?? 'AUTO',
+  })));
   const lookLctx = (): LookaheadCtx => ({
     cardMap: d.cardMap, effectsOf: id => d.effectsMap.get(id) ?? [], effectsMap: d.effectsMap,
     powersOf: (c, o) => calcFieldPowers(c, o, cpuTurn, d.effectsMap, d.cardMap, d.turnPhase ?? 'MAIN'),

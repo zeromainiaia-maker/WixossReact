@@ -470,7 +470,10 @@ export function getSigniStatusKeywords(
     if (granted.some(matches)) return true;
     if (dynamic.some(matches)) return true;
     if (fieldKeywords?.some(matches)) return true;
-    const stripped = text.replace(new RegExp(`【${kw}】(を得る|を得て|を持|を与え)`, 'g'), '');
+    // 🆕2026-12-06（CPU観戦の報告 `1ae8bbac`・`f1b9102d`＝条件を満たさないセイリュにランサーの印）＝
+    //   「【ランサー】と「【自】：…」を得る」「【アサシン】と【ダブルクラッシュ】を得る」も**効果で得るもの**として除く
+    //   （旧＝直後が「を得る」の形だけを除いたので、`WD04-009` ほか13枚で条件と無関係に印が出ていた）。
+    const stripped = text.replace(new RegExp(`【${kw}】(?:(?:と|、|や)(?:「[^」]*」|[^。「])*?)?(を得る|を得て|を得た|を持|を与え)`, 'g'), '');
     return stripped.includes(`【${kw}】`);
   };
   const result = KEYWORD_BADGES.filter(b => has(b.keyword)).map(b => b.keyword);

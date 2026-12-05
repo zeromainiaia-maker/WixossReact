@@ -2,7 +2,7 @@ import type { CardData, PlayerState, TurnPhase } from '../../types';
 import { CHEER_ZONE } from '../../engine/cheerZone';
 import type { CardEffect } from '../../types/effects';
 import {
-  calcContinuousBlockedActions, calcFieldPowers, isBattleBanishImmune, collectEnergyCostSubstitutes, collectForcePlaceFrontZones,
+  calcContinuousBlockedActions, calcFieldPowers, isBattleBanishImmune, collectForcePlaceFrontZones,
   collectGrowCostReductions,
 } from '../../engine/effectEngine';
 import { banishDestination, getCardNum, getRiseRequirement, removeFromField } from '../../engine/execUtils';
@@ -10,7 +10,7 @@ import { applyCoinGain } from '../../engine/coinGain';
 import { collectAssistOnPlayTriggers } from '../../engine/triggerCollect';
 import { deployLimitBlockReason, deployCountCap } from '../../engine/deployLimit';
 import { isHandSigniPlayBlockedByPower } from '../../engine/blockAction';
-import { artsEffectiveCostStr, buildArtsPayerCtx, hasIgnoreLrigRestriction, type ArtsPayerCtx } from './artsUseGate';
+import { artsEffectiveCostStr, buildArtsPayerCtx, hasIgnoreLrigRestriction, payerAffordFields, payerExtraColorOf, type ArtsPayerCtx } from './artsUseGate';
 import { listAssistGrowCandidates } from './assistGrow';
 import { isPhaseSkipped } from './attackStepPhase';
 import { canSigniAttack, collectForcedAttackZones } from './signiAttackGate';
@@ -19,7 +19,7 @@ import { battleOutcome } from './battleOutcome';
 import { payDeckTrashCost } from './deckTrashCost';
 import { payUnderSelfTrash } from './underAnySigniCost';
 import {
-  applyGrowCostReduction, colorlessPayableColorsOf, isEnaMultiStripped, isEnergyPaymentSelectionValid,
+  applyGrowCostReduction, colorlessPayableColorsOf, isEnergyPaymentSelectionValid,
   parseCoinCost, parseGrowCost,
 } from './costs';
 import { withCpuBet } from './cpuBet';
@@ -123,14 +123,19 @@ const centerClassOf = (ctx: CpuMoveCtx, s: PlayerState) =>
   effectiveLrigClass(s, ctx.cardMap.get(getCardNum(s.field.lrig.at(-1) ?? ''))?.CardClass);
 
 /** エナ支払いの権威（人間の支払いモーダルと同じ `isEnergyPaymentSelectionValid`）＝グロウ／【起】／アシストグロウの形。 */
-function basicAffordable(ctx: CpuMoveCtx, s: PlayerState) {
-  const stripped = isEnaMultiStripped(s, ctx.opponent, false, ctx.effectsMap, ctx.cardMap);
-  const wholeSubstitutes = collectEnergyCostSubstitutes(s, ctx.cardMap, ctx.effectsMap);
+/**
+ * 🆕2026-12-06（CPU観戦の報告 `3ff05c4f`）＝材料は人間の支払いモーダルと同じ `buildArtsPayerCtx` → `payerAffordFields`。
+ * 🔴旧＝マルチエナの剥奪と一括代替しか渡しておらず、**エナのカードを別の色として払える常在**（《美しき弦奏　コントラ》＝《白》・
+ *   黒エナ＝何色でも）・全エナのマルチ化・色の読み替え・無色化を**CPU だけ見ていなかった**＝人間なら払えるグロウを CPU が見送った。
+ */
+function basicAffordable(ctx: CpuMoveCtx, s: PlayerState, isActorTurn = true, turnPhase: TurnPhase = 'MAIN') {
+  const payer = buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn, turnPhase, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
+  const fields = payerAffordFields(payer, s);
   return {
-    wholeSubstitutes,
+    wholeSubstitutes: fields.wholeSubstitutes,
+    extraColorOf: payerExtraColorOf(payer),
     isAffordable: (selectedNums: string[], costStr: string) => isEnergyPaymentSelectionValid({
-      selectedEnergyNums: selectedNums, cards: ctx.allCards, baseCost: costStr,
-      keywordGrants: s.keyword_grants, stripped, wholeSubstitutes,
+      selectedEnergyNums: selectedNums, cards: ctx.allCards, baseCost: costStr, ...fields,
     }),
   };
 }
@@ -172,7 +177,7 @@ export function listCpuGrows(ctx: CpuMoveCtx, opts: { restrictNames?: string[] |
   const s = ctx.actor;
   const pool = buildEnergyPayPool(s, { turnPhase: 'GROW', isMyTurn: true, effectsMap: ctx.effectsMap });
   const poolNums = energyPoolCardNums(pool);
-  const { isAffordable, wholeSubstitutes } = basicAffordable(ctx, s);
+  const { isAffordable, wholeSubstitutes, extraColorOf } = basicAffordable(ctx, s, true, 'GROW');
   const out: Extract<CpuMove, { kind: 'grow' }>[] = [];
   for (const card of listGrowCandidates({ my: s, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, restrictNames: opts.restrictNames ?? null })) {
     if (opts.free) { out.push({ kind: 'grow', card, costIndices: new Set<number>(), pool }); continue; }
@@ -182,7 +187,7 @@ export function listCpuGrows(ctx: CpuMoveCtx, opts: { restrictNames?: string[] |
     const coinNeed = parseCoinCost(card.GrowCost);
     if (coinNeed > 0 && (s.coins ?? 0) < coinNeed) continue;
     // 🆕2026-09-26＝作戦データの「エナの扱い」で払う順を決める（⚠グロウは予約で縛らない＝順位だけ）。
-    const costIndices = selectEnergyIndicesForCost({ poolNums, cards: ctx.allCards, costStr, isAffordable, wholeSubstitutes, payRank: enaPayRankOf(ctx) });
+    const costIndices = selectEnergyIndicesForCost({ poolNums, cards: ctx.allCards, costStr, isAffordable, wholeSubstitutes, payRank: enaPayRankOf(ctx), extraColorOf });
     if (!costIndices) continue;
     out.push({ kind: 'grow', card, costIndices, pool });
   }
@@ -385,7 +390,7 @@ export function listCpuAssistGrows(
   const s = ctx.actor;
   const isOwnerTurn = phase !== 'ATTACK_ARTS_OP';
   const pool = buildEnergyPayPool(s, { turnPhase: phase, isMyTurn: isOwnerTurn, effectsMap: ctx.effectsMap });
-  const { isAffordable, wholeSubstitutes } = basicAffordable(ctx, s);
+  const { isAffordable, wholeSubstitutes, extraColorOf } = basicAffordable(ctx, s, isOwnerTurn, phase);
   const out: Extract<CpuMove, { kind: 'assistGrow' }>[] = [];
   for (const side of ['l', 'r'] as const) {
     for (const card of listAssistGrowCandidates({ state: s, side, phase, isOwnerTurn, cardMap: ctx.cardMap })) {
@@ -401,7 +406,7 @@ export function listCpuAssistGrows(
       const costStr = applyGrowCostReduction(card.GrowCost,
         collectGrowCostReductions(s, ctx.opponent, isOwnerTurn, ctx.effectsMap, ctx.cardMap, card.CardNum));
       const costIndices = selectEnergyIndicesForCost({
-        poolNums: energyPoolCardNums(pool), cards: ctx.allCards, costStr, isAffordable, wholeSubstitutes,
+        poolNums: energyPoolCardNums(pool), cards: ctx.allCards, costStr, isAffordable, wholeSubstitutes, extraColorOf,
         // アシストグロウはアーツと同じ扱い（ユーザー指示）＝センターの次のグロウ用エナを残す。
         reserve: ctx.reserveFor(s),
       });
@@ -497,7 +502,7 @@ export function cpuSigniActivatedInput(
 ): CpuSigniActivatedPickInput & { pool: EnergyPayEntry[] } {
   const s = ctx.actor;
   const pool = buildEnergyPayPool(s, { turnPhase: isMyTurn ? phase : 'ATTACK_ARTS_OP', isMyTurn, effectsMap: ctx.effectsMap });
-  const { isAffordable, wholeSubstitutes } = basicAffordable(ctx, s);
+  const { isAffordable, wholeSubstitutes } = basicAffordable(ctx, s, isMyTurn, isMyTurn ? phase : 'ATTACK_ARTS_OP');
   return {
     actor: s, opponent: ctx.opponent, effectsMap: ctx.effectsMap, cardMap: ctx.cardMap, cards: ctx.allCards,
     phase, isMyTurn, energyPoolNums: energyPoolCardNums(pool),
@@ -522,7 +527,7 @@ export function cpuLrigActivatedInput(
   const s = ctx.actor;
   const pool = buildEnergyPayPool(s, { turnPhase: isMyTurn ? phase : 'ATTACK_ARTS_OP', isMyTurn, effectsMap: ctx.effectsMap });
   const powers = calcFieldPowers(s, ctx.opponent, isMyTurn, ctx.effectsMap, ctx.cardMap, phase);
-  const { isAffordable, wholeSubstitutes } = basicAffordable(ctx, s);
+  const { isAffordable, wholeSubstitutes } = basicAffordable(ctx, s, isMyTurn, isMyTurn ? phase : 'ATTACK_ARTS_OP');
   const blockedSelf = calcContinuousBlockedActions(s, ctx.opponent, isMyTurn, ctx.effectsMap, ctx.cardMap, powers).forSelf;
   return {
     actor: s, opponent: ctx.opponent, effectsMap: ctx.effectsMap, cardMap: ctx.cardMap, cards: ctx.allCards,
@@ -554,11 +559,8 @@ export function cpuKeyPieceInput(ctx: CpuMoveCtx, turnPhase: 'MAIN' | 'ATTACK_AR
     plan: ctx.plan,
     // 可否の権威は人間の `KeyUseModal` と同じ `isEnergyPaymentSelectionValid`（《無》の許可色を含む）。
     isAffordable: (selectedNums, costStr, card) => isEnergyPaymentSelectionValid({
-      selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr,
-      keywordGrants: s.keyword_grants, allMulti: payer.enaAllMulti, stripped: payer.enaMultiStripped,
-      colorlessOverrides: payer.colorlessOverrides, colorSubs: payer.colorSubs,
+      selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, ...payerAffordFields(payer, s),
       colorlessPayableColors: colorlessPayableColorsOf(card.CardNum, ctx.effectsMap),
-      wholeSubstitutes: payer.wholeEnergySubstitutes,
     }),
   };
 }
@@ -586,16 +588,14 @@ export function cpuCutinInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): {
 } {
   const s = ctx.actor;
   const pool = buildEnergyPayPool(s, { turnPhase, isMyTurn: false, effectsMap: ctx.effectsMap });
-  const { isAffordable: basicIsAffordable } = basicAffordable(ctx, s);
-  const stripped = isEnaMultiStripped(s, ctx.opponent, false, ctx.effectsMap, ctx.cardMap);
-  const wholeSubstitutesCI = collectEnergyCostSubstitutes(s, ctx.cardMap, ctx.effectsMap);
+  const { isAffordable: basicIsAffordable } = basicAffordable(ctx, s, false, turnPhase);
+  const payerCIFields = payerAffordFields(buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn: false, turnPhase, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap }), s);
   // 🆕2026-12-04＝札に《無》の許可色があれば人間の `CutinModal` と同じく見る（`WX16-006`）。
   const isAffordable = (selectedNums: string[], costStr: string, card?: CardData) => {
     const colorlessPayableColors = card ? colorlessPayableColorsOf(card.CardNum, ctx.effectsMap, ctx.cardMap.get(getCardNum(s.field.lrig.at(-1) ?? ''))?.Color) : undefined;
     if (colorlessPayableColors === undefined) return basicIsAffordable(selectedNums, costStr);
     return isEnergyPaymentSelectionValid({
-      selectedEnergyNums: selectedNums, cards: ctx.allCards, baseCost: costStr,
-      keywordGrants: s.keyword_grants, stripped, wholeSubstitutes: wholeSubstitutesCI, colorlessPayableColors,
+      selectedEnergyNums: selectedNums, cards: ctx.allCards, baseCost: costStr, ...payerCIFields, colorlessPayableColors,
     });
   };
   const budget = cpuSummonBudget(ctx, s);
@@ -614,7 +614,7 @@ export function cpuOffFieldInput(ctx: CpuMoveCtx, phase: 'MAIN' | 'ATTACK_ARTS' 
   const s = ctx.actor;
   const isCpuTurn = phase !== 'ATTACK_ARTS_OP';
   const pool = buildEnergyPayPool(s, { turnPhase: phase, isMyTurn: isCpuTurn, effectsMap: ctx.effectsMap });
-  const { isAffordable, wholeSubstitutes } = basicAffordable(ctx, s);
+  const { isAffordable, wholeSubstitutes } = basicAffordable(ctx, s, isCpuTurn, phase);
   return {
     actor: s, opponent: ctx.opponent, effectsMap: ctx.effectsMap, cardMap: ctx.cardMap, cards: ctx.allCards,
     phase, energyPool: pool,
@@ -651,11 +651,7 @@ export function cpuArtsInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): CpuArtsPick
     plan: ctx.plan,
     // 可否の権威は人間の支払いUIと同じ `canAffordWithExtraCost`。
     isAffordable: (selectedNums, costStr, extraCosts, card) => isEnergyPaymentSelectionValid({
-      selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, extraCosts,
-      keywordGrants: s.keyword_grants, allMulti: payer.enaAllMulti,
-      stripped: payer.enaMultiStripped, colorlessOverrides: payer.colorlessOverrides,
-      colorSubs: payer.colorSubs, extraColorMap: payer.energyExtraColors,
-      banColorlessPay: s.cannot_pay_colorless_this_attack_phase,
+      selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, extraCosts, ...payerAffordFields(payer, s),
       // 🆕2026-12-04＝《無》の許可色（人間の `ArtsModal` と同じ）。旧＝CPU だけ見ていなかった（`WX19-004`・`WX16-006`）。
       colorlessPayableColors: card ? colorlessPayableColorsOf(card.CardNum, ctx.effectsMap, ctx.cardMap.get(getCardNum(s.field.lrig.at(-1) ?? ''))?.Color) : undefined,
       wholeSubstitutes: payer.wholeEnergySubstitutes,
@@ -679,13 +675,7 @@ export function cpuSpellInput(ctx: CpuMoveCtx, pendingSpell: boolean): CpuMainSp
     // 🆕§5.7 `S-31` ③＝「使わない」の指定。
     plan: ctx.plan,
     isAffordable: (selectedNums, costStr, extraCosts) => isEnergyPaymentSelectionValid({
-      selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, extraCosts,
-      keywordGrants: s.keyword_grants, allMulti: payer.enaAllMulti,
-      stripped: payer.enaMultiStripped,
-      colorlessOverrides: payer.colorlessOverrides,
-      colorSubs: payer.colorSubs, extraColorMap: payer.energyExtraColors,
-      banColorlessPay: s.cannot_pay_colorless_this_attack_phase,
-      wholeSubstitutes: payer.wholeEnergySubstitutes,
+      selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, extraCosts, ...payerAffordFields(payer, s),
     }),
   };
 }

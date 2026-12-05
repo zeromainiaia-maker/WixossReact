@@ -114,6 +114,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'guardKeepValue', base: 8000, values: [4000, 16000] },
   // ── 🆕2026-09-26＝スペルを手札に残す加点（0＝旧挙動＝スペルが真っ先にエナへ行く）。
   { key: 'chargeSpellKeep', base: 8000, values: [0, 16000] },
+  { key: 'levelKeep', base: 20000, values: [0, 40000] },
   { key: 'chargeSkipSlack', base: 1, values: [-1, 3] },
   { key: 'choiceLookahead', base: 1, values: [0] },
   { key: 'assistGrowAsArts', base: 1, values: [0] },

@@ -274,6 +274,12 @@ export interface CpuPolicy {
    */
   readonly chargeSpellKeep: number;
   /**
+   * 🆕2026-12-06（要望 `26dfee4e`）＝**いまのルリグレベルとその次のレベルのシグニは、エナ・コスト・捨て札にしない**加点（パワー換算）。
+   *   ルリグ Lv1 なら Lv1・2、Lv2 なら Lv2・3、Lv3 なら Lv3・4、Lv4 なら Lv4・5 を手元に残し、それ以外（低すぎる・当分出せない）から手放す。
+   *   🔑**エナチャージ・手札上限・【起】のコスト・効果で選ぶ捨て札**の全部で同じ1本を使う（`cpuLevelKeep`）。
+   */
+  readonly levelKeep: number;
+  /**
    * 🆕2026-09-27（ユーザー指摘「エナが大量にあってもエナチャージして手札を減らし弱くなっている」）＝
    * **エナが「このターンのグロウ ＋ 一番重い支払い ＋ この枚数」に届いていればエナチャージしない**（`cpuShouldChargeEnergy`）。
    * 🔴**負なら常に置く**（旧挙動＝`legacy-chargeskip`）。⚠色が足りない／手札が上限を超えているときは、この値に関わらず置く。
@@ -486,6 +492,8 @@ export const DEFAULT_CPU_POLICY: CpuPolicy = {
   //   （＝「使えるスペルを色の足しにする」ことは【ガード】を捨てるのと同じくらい避けたい、という序列）。
   //   ⚠次のグロウに要る色（`chargeGrowColor`）と同額＝**グロウの色が足りないときは、その色のスペルも置きに行く**（引き分けは強さで決まる）。
   chargeSpellKeep: 8000,
+  // 🆕2026-12-06（要望 26dfee4e）＝他のチャージの補正と同じ桁（＝「次に出すレベルの札を手放す」は【ガード】を捨てるのと同じくらい避けたい）。
+  levelKeep: 20000,
   // 🆕2026-09-27＝**エナが足りていればチャージしない**（ユーザー指摘）。値は自己対戦（`selfplay:ab`）で決める。
   chargeSkipSlack: 1,
   // 🆕2026-09-27＝「AかB」を先読みで選ぶ（ユーザー指摘）。
@@ -764,14 +772,14 @@ export function patchCpuPolicy(base: CpuPolicy, spec: string): CpuPolicy {
     if (key === 'searchWidth' || key === 'searchDepth' || key === 'spellGainMin' || key === 'keepGuards' || key === 'searchKeepGuards' || key === 'actionBias'
       || key === 'lifeBurstCost' || key === 'guardDeckCount' || key === 'guardKeepValue'
       || key === 'chargeGrowColor' || key === 'chargeKeepPlayable' || key === 'chargeFarLevelScale'
-      || key === 'chargeFieldBlocked' || key === 'chargeSpellKeep' || key === 'chargeSkipSlack' || key === 'choiceLookahead' || key === 'assistGrowAsArts' || key === 'onPlayCostPay' || key === 'knowledgeArtsUse' || key === 'keyTrashAbility' || key === 'targetIntentByScope' || key === 'mulliganLv1Target'
+      || key === 'chargeFieldBlocked' || key === 'chargeSpellKeep' || key === 'levelKeep' || key === 'chargeSkipSlack' || key === 'choiceLookahead' || key === 'assistGrowAsArts' || key === 'onPlayCostPay' || key === 'knowledgeArtsUse' || key === 'keyTrashAbility' || key === 'targetIntentByScope' || key === 'mulliganLv1Target'
       || key === 'cutinGainMin' || key === 'betCoinValue' || key === 'removeMoves' || key === 'leaveTriggers' || key === 'targetLookahead' || key === 'defenseArtsLookahead' || key === 'multiChoiceLookahead' || key === 'targetTurnDamage' || key === 'zeroPowerEnergy' || key === 'simProtection' || key === 'deckSamples' || key === 'cheerValue' || key === 'optionalCostLookahead') {
       top[key] = num; continue;
     }
     if (key === 'searchAttacks' || key === 'attackOrderV2') { top[key] = num !== 0; continue; }
     throw new Error(`unknown CPU policy key: ${key}（重み＝${Object.keys(base.boardWeights).join(' / ')}`
       + ` ／ ポリシー＝searchWidth / searchDepth / spellGainMin / keepGuards / searchKeepGuards / actionBias / searchAttacks`
-      + ` / lifeBurstCost / guardDeckCount / guardKeepValue / chargeGrowColor / chargeKeepPlayable / chargeFarLevelScale / chargeFieldBlocked / chargeSpellKeep / chargeSkipSlack / choiceLookahead / assistGrowAsArts / onPlayCostPay / knowledgeArtsUse / keyTrashAbility / targetIntentByScope / mulliganLv1Target / cutinGainMin / betCoinValue / removeMoves / leaveTriggers / targetLookahead / defenseArtsLookahead / multiChoiceLookahead / targetTurnDamage / zeroPowerEnergy / simProtection / deckSamples / cheerValue / optionalCostLookahead`
+      + ` / lifeBurstCost / guardDeckCount / guardKeepValue / chargeGrowColor / chargeKeepPlayable / chargeFarLevelScale / chargeFieldBlocked / chargeSpellKeep / levelKeep / chargeSkipSlack / choiceLookahead / assistGrowAsArts / onPlayCostPay / knowledgeArtsUse / keyTrashAbility / targetIntentByScope / mulliganLv1Target / cutinGainMin / betCoinValue / removeMoves / leaveTriggers / targetLookahead / defenseArtsLookahead / multiChoiceLookahead / targetTurnDamage / zeroPowerEnergy / simProtection / deckSamples / cheerValue / optionalCostLookahead`
       + ` ／ 接頭辞つき＝strength.<${Object.keys(base.strengthWeights).join('|')}>`
       + ` / plan.<${Object.keys(base.planWeights).join('|')}> / keyword.<キーワード名>）`);
   }
