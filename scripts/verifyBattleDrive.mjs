@@ -23904,6 +23904,79 @@ scenarios.v331UnderLrigAuto = {
   },
 };
 
+// ── 2026-12-05（レガシーのレゾナ確認・`V-332`）＝WX14-017「（すでに場に出ている無色のシグニはトラッシュに置かれる）」 ──────────
+// 🔴**実機が要る理由**＝ルール処理（`checkLimitExcessRule`）に「場に居られなくなったシグニ」を足した＝画面側の変更。
+// 🔑観測点＝ユグドラの隣の無色のシグニ（WD01-017）だけが選択なしでトラッシュへ・ユグドラは残る。
+scenarios.v332ColorlessForbidden = {
+  title: 'WX14-017 が場にあると、場の無色のシグニはルール処理でトラッシュに置かれる',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD04-001#1'], 'field.assist_lrig_l': [], 'field.assist_lrig_r': [],
+      'field.signi': [['WX14-017#v332'], ['WD01-017#v332'], null], 'field.signi_down': [false, false, false],
+      'trash': [], 'hand': [], 'actions_done': [], 'abilities_removed': [], 'field.check': null,
+    },
+    guestSet: { 'field.lrig': ['WD06-002#2'], 'field.signi': [null, null, null], 'field.check': null },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    for (let s = 0; s < 15; s++) {
+      await page.waitForTimeout(800);
+      const st = await H.queryState();
+      const field = JSON.stringify(st?.host?.fieldSigni ?? []);
+      const trash = st?.host?.trashCards ?? [];
+      const modal = await page.locator('[data-testid^="limit-excess-zone-"]').first().isVisible().catch(() => false);
+      H.log(`  v332[${s}] host場=${field} trash=${JSON.stringify(trash)} 窓=${modal} logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+      if (trash.includes('WD01-017#v332')) {
+        const ok = field.includes('WX14-017#v332') && !modal;
+        return { pass: ok, detail: ok ? '無色の WD01-017 だけが選択なしでトラッシュへ・ユグドラは残った'
+          : `🔴ユグドラも消えた／窓が出た（host場=${field} 窓=${modal}）` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `🔴無色のシグニが場に残り続けた（host場=${JSON.stringify(fin?.host?.fieldSigni)}）` };
+  },
+};
+
+// ── 2026-12-05（レガシーのレゾナ確認・`V-333`）＝WX08-006「対戦相手は【チャーム】が付いているシグニの【起】能力を使用できない」は能力を失えば効かない ──────────
+// 🔴**実機が要る理由**＝【起】の提示（`signiActivateGate.ts`）を変えた＝画面のボタン。
+// 🔑観測点＝①アラクネ・パイダが能力を持つ間はチャーム付きの WD08-015 に【起】のボタンが無い ②能力を失わせると出る。
+const v333Spec = (lost) => ({
+  hostSet: {
+    'field.lrig': ['WD03-002#1'], 'field.signi': [['WD08-015#v333'], null, null], 'field.signi_down': [false, false, false],
+    'field.signi_charms': ['WD01-012#v333c', null, null], 'deck': Array.from({ length: 6 }, (_, i) => `WD01-012#${7330 + i}`),
+    'hand': [], 'actions_done': [], 'abilities_removed': [], 'field.check': null,
+  },
+  guestSet: {
+    'field.lrig': ['WD06-002#2'], 'field.signi': [['WX08-006#v333'], null, null], 'field.check': null,
+    'abilities_removed': lost ? ['WX08-006#v333'] : [],
+  },
+  top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+});
+const v333Drive = (tag, lost) => async function drive(page, H) {
+  await H.ensureMain();
+  let labels = [];
+  let modal = 0;
+  // ⚠封じが効くとボタンが1つも無い＝`data-action-label` では「開いたか」を判定できない＝モーダル自体を数える。
+  for (let s = 0; s < 8 && labels.length === 0 && modal === 0; s++) {
+    await H.clickTestId('my-signi-zone-0');
+    await page.waitForTimeout(900);
+    labels = await page.locator('[data-action-label]').evaluateAll(els => els.map(e => e.getAttribute('data-action-label') ?? ''));
+    modal = await page.getByTestId('card-detail-modal').count();
+    H.log(`  ${tag}[${s}] modal=${modal} labels=${JSON.stringify(labels)}`);
+  }
+  // ⚠押せるボタンが1つも無いシグニは押しても詳細が開かない（画面の仕様）＝封じが効く側は「開かない」も観測になる。
+  //   空振りでないことは対の `v333CharmActLost`（同じ盤面・同じ押し方で能力喪失だけ違う）が開くことで担保する。
+  if (labels.length === 0 && modal === 0) {
+    return lost ? { pass: false, detail: '前提崩れ＝シグニのモーダルを開けていない' }
+      : { pass: true, detail: '押しても【起】が1つも出ない（ボタンが無いので詳細も開かない）＝封じが効いている' };
+  }
+  const hasAct = labels.some(l => l.startsWith('【起】'));
+  if (lost) return { pass: hasAct, detail: hasAct ? `能力を失ったアラクネ・パイダは封じない＝【起】が出る（${JSON.stringify(labels)}）` : `🔴能力を失っても封じが残る（${JSON.stringify(labels)}）` };
+  return { pass: !hasAct, detail: !hasAct ? `アラクネ・パイダが能力を持つ間はチャーム付きシグニの【起】が出ない（${JSON.stringify(labels)}）` : `🔴封じが効いていない（${JSON.stringify(labels)}）` };
+};
+scenarios.v333CharmActBlocked = { title: 'WX08-006 がいるとチャーム付きシグニの【起】は出ない', spec: v333Spec(false), drive: v333Drive('v333a', false) };
+scenarios.v333CharmActLost = { title: '能力を失った WX08-006 はチャーム付きシグニの【起】を封じない', spec: v333Spec(true), drive: v333Drive('v333b', true) };
+
 scenarios.v327BanishByEffectTrigger = {
   title: '効果でバニッシュしても「シグニが対戦相手のシグニをバニッシュしたとき」が誘発する（WD12-013 × WX01-040）',
   spec: {

@@ -12220,6 +12220,21 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       if (lm.until === 'PERMANENT') return done(addLog(ctx, `リミット${lm.delta > 0 ? '+' : ''}${lm.delta}（常在＝effectEngine が集計）`));
       const lmOwner: Owner = lm.owner === 'opponent' ? 'opponent' : 'self';
       const lmState = ownerState(lmOwner, ctx);
+      // 🆕2026-12-05「次の〈そのプレイヤーの〉メインフェイズ終了時まで」（`WXDi-P16-047-E2`）＝**いまから**効き、
+      //   **いまのセンタールリグにだけ**効く（公式FAQ＝グロウして別のカードになると効かない）。
+      //   🔴旧＝`NEXT_TURN`（メインフェイズから）として予約していた＝発動したターンには効かず、グロウ後のルリグにだけ効く正反対の挙動。
+      if (lm.until === 'UNTIL_OWN_NEXT_MAIN_PHASE_END') {
+        const centerLm = lmState.field.lrig.at(-1);
+        if (!centerLm) return done(addLog(ctx, 'センタールリグがいない：リミットは変わらない'));
+        const lmBound: PlayerState = {
+          ...lmState,
+          lrig_limit_mod_until_own_main_phase_end: [
+            ...(lmState.lrig_limit_mod_until_own_main_phase_end ?? []), { lrig: centerLm, delta: lm.delta },
+          ],
+        };
+        return done(addLog(setOwnerState(lmOwner, lmBound, ctx),
+          `${lmOwner === 'opponent' ? '対戦相手の' : ''}センタールリグのリミット${lm.delta > 0 ? '+' : ''}${lm.delta}（次の${lmOwner === 'opponent' ? '対戦相手の' : 'あなたの'}メインフェイズ終了時まで）`));
+      }
       // NEXT_TURN は「次のそのプレイヤーのメインフェイズから」＝pending へ積み、BattleScreen の
       // GROW→MAIN 遷移が `lrig_limit_mod` へ移す（STUB `OPP_MAIN_PHASE_LIMIT_DOWN` と同じ経路）。
       const lmNext: PlayerState = lm.until === 'NEXT_TURN'

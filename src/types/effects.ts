@@ -5206,7 +5206,12 @@ export interface LrigLimitModifyAction {
   type: 'LRIG_LIMIT_MODIFY';
   owner: Owner;             // 影響を受けるルリグのオーナー
   delta: number;            // 増減値（正=増加、負=減少）
-  until: 'END_OF_TURN' | 'NEXT_TURN' | 'PERMANENT';
+  /**
+   * `NEXT_TURN`＝「次の〈そのプレイヤーの〉メインフェイズの間」＝メインフェイズに入ってからそのターン終了まで（予約）。
+   * 🆕2026-12-05 `UNTIL_OWN_NEXT_MAIN_PHASE_END`＝「次の〈そのプレイヤーの〉メインフェイズ終了時まで」＝**いまから**効き、
+   *   **発動した時点のセンタールリグにだけ**効く（公式FAQ `WXDi-P16-047`＝グロウして別のカードになると効かない）。
+   */
+  until: 'END_OF_TURN' | 'NEXT_TURN' | 'UNTIL_OWN_NEXT_MAIN_PHASE_END' | 'PERMANENT';
 }
 
 export interface AddCraftToLrigDeckAction {

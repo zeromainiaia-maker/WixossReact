@@ -1132,8 +1132,14 @@ export interface PlayerState {
    * ⚠`UNLIMITED_KEYS`（枚数無制限）とは別軸＝あちらはルリグの【常】、こちらは**回数指定の永続フラグ**。
    */
   key_place_limit?: number;
-  // このターン、自分のシグニは合計1回しかアタックできない（LIMIT_OPP_SIGNI_ATTACKS_ONCE / OPP_SIGNI_ONE_ATTACK_TOTAL）
+  // このターン、自分のシグニは合計1回しかアタックできない（OPP_SIGNI_ONE_ATTACK_TOTAL）
   signi_attack_once_limit?: boolean;
+  /** 🆕2026-12-05＝「**各シグニアタックステップに**シグニで合計一度しかアタックできない」（`LIMIT_OPP_SIGNI_ATTACKS_ONCE`＝`WX13-005A-E2`・`WXDi-P11-TK02-E2`）。
+   *  追加のアタックフェイズでは新しいステップでもう1回アタックできる＝数えるのは `attacked_signi_count_at_attack_phase_start` から先だけ。
+   *  🔴旧＝ターン単位の `signi_attack_once_limit` を共有していた＝追加のアタックフェイズで1回もアタックできなかった。 */
+  signi_attack_once_per_attack_step?: boolean;
+  /** アタックフェイズ開始時点の `attacked_signi_ids` の数（`clearAttackPhaseScopedState` だけが書く）。 */
+  attacked_signi_count_at_attack_phase_start?: number;
   /** 🆕2026-12-04＝「このターン、対戦相手のセンタールリグとシグニは**それぞれ**一度しかアタックできない」（`WD13-010`②）のシグニ側＝
    *  このターンにアタックしたシグニ（`attacked_signi_ids`）はもうアタックできない（アップされても）。⚠「合計一度」（`signi_attack_once_limit`）とは別。 */
   signi_attack_each_once_limit?: boolean;
@@ -1722,6 +1728,12 @@ export interface PlayerState {
    * キーは発生源の instanceId。場を離れた記録は期限まで残っても計算時に無視する。
    */
   lrig_limit_mod_until_own_energy_phase_end_by_source?: Record<string, number>;
+  /**
+   * 🆕2026-12-05「次の〈このプレイヤーの〉メインフェイズ終了時まで、センタールリグのリミットを±N」（`WXDi-P16-047-E2`）。
+   * 🔑**発動した時点のセンタールリグ（instanceId）に結びつける**＝グロウして別のカードになったら効かない（公式FAQ）。
+   * 失効＝このプレイヤーのアタックフェイズ開始（`attack-phase-start`）か、このプレイヤーのターン終了（アタックフェイズが無い形）。
+   */
+  lrig_limit_mod_until_own_main_phase_end?: { lrig: string; delta: number }[];
   opp_signi_energy_to_deck_bottom?: boolean;       // WX25-CP1-003: 相手シグニのエナ→デッキ下
   lrig_copy_opp_level_limit?: boolean;             // WXK03-003A: ルリグのレベル・リミットを相手センタールリグからコピー
   /**

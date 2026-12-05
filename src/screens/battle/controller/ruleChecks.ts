@@ -267,7 +267,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         //   ⚠レゾナの行き先（`R-45`）はルールなので置換より先＝レゾナには当てない。
         // 🔴**§5.6 `C-9` `R-45`＝レゾナの行き先はルール処理**（ここはパワー0以下のルール処理経路＝3つ目の写経）。
         //   規則は**他のどの置換よりも優先する**ので ladder の先頭に置く。
-        const resonaDestP0 = resonaLeaveDestination(topNum, battleCardMap, effectsMap);
+        const resonaDestP0 = resonaLeaveDestination(topNum, battleCardMap, effectsMap, { banish: true, abilitiesRemoved: currentOwner.abilities_removed });
         if (!resonaDestP0) {
           const subP0 = applyRuleBanishLeaveSubstitute(topNum, currentOwner, ownerIsHost ? guestState : hostState,
             ownerIsHost ? !isMyTurnLocal : isMyTurnLocal, battleCardMap, effectsMap, bs.turn_phase ?? undefined);
@@ -688,10 +688,15 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     //   🔴旧＝指紋は消えなかった＝「落とした札を手札に戻して同じゾーンへ出し直す」と**前回と同じ盤面**になり、
     //   超過を二度と処理せず永久に止まった（自己対戦＝《舞踏の童話　タウベズ》が傀儡を出すたびに超過→《デス・ブロッサム》で回収→出し直し）。
     //   ⚠二重処理の防止は「書き込みが届く前の古い盤面（まだ超過あり）」に効けばよい＝合法な盤面で消しても失わない。
-    const settled = (pl: ReturnType<typeof planLimitExcess>) => pl.levelOverZones.length === 0 && pl.excess <= 0 && pl.countExcess <= 0;
+    const settled = (pl: ReturnType<typeof planLimitExcess>) => pl.levelOverZones.length === 0 && pl.forbiddenZones.length === 0 && pl.excess <= 0 && pl.countExcess <= 0;
     if (settled(myPlan) && !(isCpuBattle && isHost)) lastLimitExcessKeyRef.current = '';
     if (myPlan.levelOverZones.length > 0) {
       await applyLimitExcessRule(my, myKey, user.id, myPlan.levelOverZones, 'レベル超過');
+      return;
+    }
+    // 🆕2026-12-05＝場に居られなくなったシグニ（「無色のシグニを場に出せない」の下の無色のシグニ＝`WX14-017-E2`）も選択の余地なくトラッシュ。
+    if (myPlan.forbiddenZones.length > 0) {
+      await applyLimitExcessRule(my, myKey, user.id, myPlan.forbiddenZones, '無色のシグニは場に出せない');
       return;
     }
     // 🆕①' **限定条件が合わなくなったシグニ**も選択の余地なくトラッシュ（`O-539`・2026-10-01 ユーザー裁定＝変動したときだけ）。
@@ -711,6 +716,10 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       if (settled(myPlan) && settled(cpuPlan)) lastLimitExcessKeyRef.current = '';
       if (cpuPlan.levelOverZones.length > 0) {
         await applyLimitExcessRule(cpuSt, 'guest_state', CPU_PLAYER_ID, cpuPlan.levelOverZones, '[CPU] レベル超過');
+        return;
+      }
+      if (cpuPlan.forbiddenZones.length > 0) {
+        await applyLimitExcessRule(cpuSt, 'guest_state', CPU_PLAYER_ID, cpuPlan.forbiddenZones, '[CPU] 無色のシグニは場に出せない');
         return;
       }
       const cpuLoss = restrictionLossOf(cpuSt, 'guest_state');

@@ -1,21 +1,21 @@
 # PlayerState の「書かれるだけで読まれない」キー（§5.3 `O-226` の一般化）
 # ⚠候補出しであって判定ではない＝動的アクセスは数えられない。1件ずつ grep で消費地点を確かめること。
 
-PlayerState のキー: 416
+PlayerState のキー: 419
 🔴 書きあり・読み 0: 0
 
 
 ## 参考：書き込みの多い順（上位40）
-  1930 読 / 118 書  energy
+  1931 読 / 118 書  energy
   1628 読 /  81 書  deck
-  2264 読 /  72 書  hand
-  4350 読 /  71 書  field
-  1968 読 /  70 書  trash
-   273 読 /  34 書  lrig_deck
+  2263 読 /  72 書  hand
+  4351 読 /  71 書  field
+  1967 読 /  70 書  trash
+   274 読 /  34 書  lrig_deck
     61 読 /  33 書  temp_power_mods
    231 読 /  28 書  lrig_trash
    338 読 /  20 書  actions_done
-   111 読 /  20 書  blocked_actions
+   112 読 /  20 書  blocked_actions
    194 読 /  17 書  life_cloth
    136 読 /  17 書  keyword_grants
    124 読 /  14 書  coins

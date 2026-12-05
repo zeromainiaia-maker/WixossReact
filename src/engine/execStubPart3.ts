@@ -21,6 +21,17 @@ import {
 import { collectMultiAcceLimits } from './effectEngine';
 import { negateCoinAbility } from './coinAbilityNegation';
 import { pairedFaceBlocksSummon } from './resonaZone';
+import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
+
+/** 🆕2026-12-05＝「出現条件を無視して場に出す」レゾナの配置の関所（レベル・リミット・体数・配置禁止）。 */
+function resonaEffectDeployBlock(ctx: ExecCtx, cardNum: string): DeployBlockReason | null {
+  return deployLimitBlockReason({
+    placingState: ctx.ownerState, opponentState: ctx.otherState, cardNum,
+    cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
+    contCountCap: ctx.deployCountCapSelf, lrigLimit: ctx.lrigLimitSelf, isPlacingOwnerTurn: ctx.isOwnerTurn,
+    placementSource: effectPlacementSource(ctx.sourceCardNum, ctx.cardMap), placementSourceCardNum: ctx.sourceCardNum,
+  });
+}
 import { resonatorCopyFlags, resonatorPairCandidates, isResonatorPair } from './resonator';
 import { acceCardsAt, cloneAcceSlots, countAcce, findAcceZone } from '../utils/acce';
 import { applyInnocence } from './innocence';
@@ -827,9 +838,14 @@ export function execStubPart3(
     };
     return done(addLog({ ...ctx, otherState: nextOppLAO }, 'このターン、対戦相手のセンタールリグとシグニはそれぞれ一度しかアタックできない'));
   }
-  // 表示: LIMIT_OPP_SIGNI_ATTACKS_ONCE: 対戦相手はシグニで合計一度しかアタックできない
-  // LIMIT_OPP_SIGNI_ATTACKS_ONCE / OPP_SIGNI_ONE_ATTACK_TOTAL: 相手シグニ合計1回アタック制限
-  if (stub.id === 'LIMIT_OPP_SIGNI_ATTACKS_ONCE' || stub.id === 'OPP_SIGNI_ONE_ATTACK_TOTAL') {
+  // 表示: LIMIT_OPP_SIGNI_ATTACKS_ONCE: 対戦相手は各シグニアタックステップにシグニで合計一度しかアタックできない
+  if (stub.id === 'LIMIT_OPP_SIGNI_ATTACKS_ONCE') {
+    // 🆕2026-12-05＝「**各シグニアタックステップに**」＝ステップ単位（追加のアタックフェイズではもう1回）。
+    const newOtherOSS: PlayerState = { ...ctx.otherState, signi_attack_once_per_attack_step: true };
+    return done(addLog({ ...ctx, otherState: newOtherOSS }, '相手は各シグニアタックステップにシグニで合計1回しかアタックできない'));
+  }
+  // 表示: OPP_SIGNI_ONE_ATTACK_TOTAL: このターン、対戦相手はシグニで合計一度しかアタックできない
+  if (stub.id === 'OPP_SIGNI_ONE_ATTACK_TOTAL') {
     const newOtherOSA: PlayerState = { ...ctx.otherState, signi_attack_once_limit: true };
     return done(addLog({ ...ctx, otherState: newOtherOSA }, '相手シグニは合計1回しかアタックできない'));
   }
@@ -3416,7 +3432,10 @@ export function execStubPart3(
       const c = ctx.cardMap.get(getCardNum(cn));
       if (!c || c.Type !== 'レゾナ') return false;
       if (pairedFaceBlocksSummon(ctx.ownerState, cn)) return false;   // 両面レゾナのもう片方が出ている
-      return !specSRLD?.filter || matchesFilter(c, specSRLD.filter);
+      if (specSRLD?.filter && !matchesFilter(c, specSRLD.filter)) return false;
+      // 🆕2026-12-05（レガシーのレゾナ確認）＝無視するのは**出現条件だけ**＝レベル・リミット・体数・配置禁止は効く（`R-48`）。
+      //   🔴旧＝関所を通らず、センタールリグのレベルやリミットを超えるレゾナも出せた。
+      return resonaEffectDeployBlock(ctx, cn) === null;
     });
     if (candsSRLD.length === 0) return done(addLog(ctx, 'ルリグデッキに条件を満たすレゾナなし'));
     const emptyZonesSRLD = ctx.ownerState.field.signi.filter(z => !z || z.length === 0).length;
@@ -3537,6 +3556,15 @@ export function execStubPart3(
     if (queueIPSR.length === 0) return done(ctx);
     const headIPSR = queueIPSR[0];
     const restIPSR = queueIPSR.slice(1);
+    // 🆕2026-12-05＝1枚ずつ関所を通す（先に出した分でリミット・体数が埋まる）。出せない札はルリグデッキに残す。
+    const blockIPSR = resonaEffectDeployBlock(ctx, headIPSR);
+    if (blockIPSR) {
+      const skipBlk = addLog(ctx, deployLimitLogMessage(blockIPSR, ctx.cardMap.get(getCardNum(headIPSR))?.CardName ?? headIPSR));
+      return restIPSR.length > 0
+        ? exec(({ type: 'STUB', id: 'INTERNAL_PLACE_SUMMONED_RESONAS', value: JSON.stringify(restIPSR),
+            ...(stub.suppressOnPlay ? { suppressOnPlay: true } : {}) } as StubAction) as EffectAction, skipBlk)
+        : done(skipBlk);
+    }
     // 🆕2026-11-30＝両面レゾナの表と裏を一緒に選んだ場合、先に置いた面のもう片方は出さない（1枚のカード）。
     if (pairedFaceBlocksSummon(ctx.ownerState, headIPSR)) {
       const skipIPSR = addLog(ctx, `${ctx.cardMap.get(getCardNum(headIPSR))?.CardName ?? headIPSR}はもう片方の面が場に出ているので出せない`);
@@ -3551,6 +3579,9 @@ export function execStubPart3(
     const afterRemoveIPSR: PlayerState = {
       ...ctx.ownerState,
       lrig_deck: (ctx.ownerState.lrig_deck ?? []).filter(n => n !== headIPSR),
+      // 🆕2026-12-05＝**出現条件を払っていない**＝「このレゾナの出現条件で〜」（`WX07-009-E1`・`WD11-007-E1`）が
+      //   同じターンに先に出したレゾナの支払いを読まないよう空にする（記録は支払いの funnel だけが書く）。
+      last_appearance_cost_cards: undefined,
     };
     const ctxIPSR = { ...ctx, ownerState: afterRemoveIPSR };
     const contIPSR = restIPSR.length > 0

@@ -6351,10 +6351,10 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 17→20（§6.4 O-10 続き509）＝`lrig_abilities_disabled`〔手書きクリアが**自分側の2経路だけ**で、
   //   `OPP_LRIG_LOSE_ABILITY` が書く**相手側**は一度も落ちず永続しうる穴だった〕／
   //   `turn_end_return_to_hand`〔新設〕／`attack_phase_level_overrides`〔失効地点が1つも無く永続していた〕。
-  eq(irregular.length, 45, '命名規約外のターン限定フィールド数（🆕 45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
+  eq(irregular.length, 46, '命名規約外のターン限定フィールド数（🆕 46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 120, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 121, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -6382,6 +6382,8 @@ test('§6.4 turn-scoped T2: funnel 外のターン限定フィールド手書き
         // 🆕2026-10-21＝**ターン終了のリセットではない、効果そのものの書き込み**だけを理由つきで許す。
         //   `CENTER_LRIG_DISMOUNT`（「降りる」＝ドライブ状態の解除）は効果の帰結であって失効ではない。
         if (/execStubPart3\.ts$/.test(path) && field === 'lrig_riding_signi') continue;
+        // 🆕2026-12-05＝「出現条件を無視して場に出す」レゾナは出現条件を払っていない＝直前の支払いの記録を消す（効果の帰結であって失効ではない）。
+        if (/execStubPart3\.ts$/.test(path) && field === 'last_appearance_cost_cards') continue;
         hits.push(`${path.replace(root, '')}:${line}:${match[0]}`);
       }
     }
@@ -51557,6 +51559,35 @@ test('§6.4 PR-470A: 入れ替え配置もパワー制限は通る（体数制�
 });
 
 
+test('レゾナ確認 PR-470A-E2: 戻すシグニは先に場を離れる＝リミットを二重に数えない・付いていたチャームはトラッシュ', () => withSavedCursor(() => {
+  const stub = { type: 'STUB', id: 'SELF_TO_LRIG_DECK_AND_FETCH_SAME_NAME', fetchCardName: '進化する筋肉　紗倉ひびき' } as EffectAction;
+  const m = cardMap as Map<string, CardData>;
+  const lrig5 = [...m.values()].find(c => c.Type === 'ルリグ' && c.Level === '5' && /^[0-9]+$/.test(c.Limit ?? ''))!;
+  const limit = parseInt(lrig5.Limit!, 10);
+  // 他のシグニのレベル合計＝limit-5（PR-470B の5 でちょうどリミット。PR-470A の2 を残すと超える）。
+  const others: string[] = [];
+  let rest = limit - 5;
+  for (const lv of [4, 3, 2, 1]) {
+    while (rest >= lv && others.length < 2) {
+      const c = [...m.values()].find(x => x.Type === 'シグニ' && x.Level === String(lv) && !x.EffectText);
+      if (!c) break;
+      others.push(c.CardNum + '#' + (others.length + 2)); rest -= lv;
+    }
+  }
+  ok(rest === 0, '前提：他のシグニでリミット-5 を作れた（' + limit + '）');
+  const base = mkCtx({ lrig: [lrig5.CardNum], signi: ['PR-470A', others[0] ?? null, others[1] ?? null] }, {});
+  const charm = 'WX01-010#9';
+  base.ownerState = { ...base.ownerState, lrig_deck: ['PR-470B'],
+    field: { ...base.ownerState.field, signi_charms: [charm, null, null] } };
+  base.sourceCardNum = 'PR-470A';
+  base.effectsMap = effectsMap as Map<string, CardEffect[]>;
+  base.isOwnerTurn = true;
+  const r = run(stub, base);
+  eq(r.ownerState.field.signi[0]?.at(-1), 'PR-470B', '🔴戻した分はリミットに数えない（旧＝超過で出せなかった）');
+  ok(r.ownerState.lrig_deck.includes('PR-470A') && !r.ownerState.lrig_deck.includes('PR-470B'), 'ルリグデッキと入れ替わる');
+  ok(r.ownerState.trash.includes(charm) && !r.ownerState.field.signi_charms?.[0], '🔴付いていたチャームはトラッシュ（旧＝新しいシグニに付いたまま）');
+}));
+
 // ══════════════════════════════════════════════════════════════════════════════
 // §6.4 UNKNOWN 消化: 一時レゾナのターン終了時ルリグデッキ返却（WX07-050／WX16-Re18）
 // 🔴従来は返却の文が `action.type:'UNKNOWN'` に落ちており、**出したレゾナが場に居座り続ける過剰効果**だった
@@ -51591,6 +51622,21 @@ test('§6.4 一時レゾナ: ターン終了時にルリグデッキへ戻り、
   const gone = resolveTurnEndLrigDeckReturn({ ...my, field: { ...my.field, signi: [null, null, null] } });
   eq(gone.returned.length, 0, '既に場を離れていれば何もしない');
   eq(gone.state.turn_end_return_to_lrig_deck, undefined, '予約は残さない');
+});
+
+test('レゾナ確認 一時レゾナの返却: 付いていたチャーム・ダウンの印はゾーンに残さない（場を離れる規約は removeFromField）', () => {
+  const resona = 'WX16-Re18';
+  const base = mkState({});
+  const my: PlayerState = {
+    ...base,
+    field: { ...base.field, signi: [[resona], null, null], signi_charms: ['WX01-010#9', null, null], signi_down: [true, false, false] },
+    lrig_deck: [],
+    turn_end_return_to_lrig_deck: [resona],
+  };
+  const r = resolveTurnEndLrigDeckReturn(my);
+  ok(r.state.lrig_deck.includes(resona), 'ルリグデッキへ戻る');
+  ok(r.state.trash.includes('WX01-010#9') && !r.state.field.signi_charms?.[0], '🔴チャームはトラッシュ（旧＝空いたゾーンに残った）');
+  eq(r.state.field.signi_down?.[0] ?? false, false, '🔴ダウンの印も消える');
 });
 
 test('§6.4 一時レゾナ: ターン終了処理2経路の両方で funnel を通す', () => {
@@ -60730,7 +60776,8 @@ test('O-49 バニッシュ先変更: 防御側の語彙がアタッカー側に�
     ['frozen leave trash', 'opFrozenOvr.frozenLeaveToTrash', 'myFrozenOvr.frozenLeaveToTrash'],
     // 🆕§5.6 `C-9` `R-45`＝レゾナの行き先は**ルール処理**（`resonaZone.ts`）へ出した＝
     //   両側とも判定を手書きせず、同じ関数を呼んでいることをミラーとして固定する。
-    ['resona', 'resonaLeaveDestination(myTopNum, battleCardMap, effectsMap)', "resonaLeaveDestination(opTopCardNum ?? '', battleCardMap, effectsMap)"],
+    // 🆕2026-12-05＝印刷の置換（`BANISH_TO_LRIG_TRASH_INSTEAD`）はバニッシュのときだけ・能力を失っていないときだけ＝両側とも離れ方を渡す。
+    ['resona', 'resonaLeaveDestination(myTopNum, battleCardMap, effectsMap, { banish: true, abilitiesRemoved: myS.abilities_removed })', "resonaLeaveDestination(opTopCardNum ?? '', battleCardMap, effectsMap, { banish: true, abilitiesRemoved: opS.abilities_removed })"],
     ['leave exile', "id === 'BATTLE_LEAVE_REPLACE_WITH_EXILE'", 'BATTLE_LEAVE_REPLACE_WITH_EXILE'],
   ];
   for (const [label, attackerNeedle, defenderNeedle] of mirrored) {
@@ -64222,6 +64269,129 @@ test('2026-08-28 Sheet1: 「対戦相手の〈色〉のカードの効果を受�
   eq(a?.type, 'GRANT_PROTECTION', 'WX08-005-E2: GRANT_PROTECTION');
   eq(a?.sourceFilter?.color, '白', 'WX08-005-E2: 保護元は白のカードだけ');
   eq(a?.sourceOwner, 'opponent', 'WX08-005-E2: 対戦相手の効果');
+}));
+
+test('レゾナ確認 WX08-005-E1: 「エナゾーン以外の領域にあるカードは白になる」＝両者・置き換え・エナは元の色／E2 は白にされた相手のカードの効果を受けない', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const red = [...m.values()].find(c => c.Type === 'シグニ' && c.Color === '赤')!;
+  const redSpell = [...m.values()].find(c => c.Type === 'スペル' && c.Color === '赤')!;
+  const host = { ...mkState({}), field: { ...mkState({}).field, signi: [['WX08-005#1'], null, null] },
+    hand: [red.CardNum + '#1'], energy: [red.CardNum + '#2'] } as PlayerState;
+  const guest = { ...mkState({}), field: { ...mkState({}).field, signi: [[red.CardNum + '#3'], null, null] },
+    hand: [redSpell.CardNum + '#4'], energy: [red.CardNum + '#5'] } as PlayerState;
+  const bs = { host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', host_state: host, guest_state: guest } as unknown as BattleStateRow;
+  const baseCards = [...new Map([...m.values()].map(c => [c.CardNum, c])).values()];
+  const bm = buildBattleCardMapO550({ bs, baseCards, userId: 'h' });
+  eq(bm.get(red.CardNum + '#1')!.Color, '白', '自分の手札は白');
+  eq(bm.get(red.CardNum + '#3')!.Color, '白', '🔴対戦相手の場のシグニも白（旧＝自分側だけ）');
+  eq(bm.get(redSpell.CardNum + '#4')!.Color, '白', '🔴対戦相手の手札も白');
+  eq(bm.get(red.CardNum + '#2')!.Color, '赤', 'エナゾーンのカードは元の色');
+  eq(bm.get(red.CardNum + '#5')!.Color, '赤', '対戦相手のエナゾーンも元の色');
+  ok(!bm.get(red.CardNum + '#3')!.Color.includes('赤'), '🔴白を足すのではなく白になる');
+  // E2＝白にされた相手のスペルの効果を受けない（発生源の色は個体のカード表で見る）。
+  const em = new InstanceMap(effectsMap as Map<string, CardEffect[]>);
+  const immune = collectEffectImmuneSigni(host, guest, bm, em, false, 'スペル', redSpell.CardNum + '#4');
+  ok(immune.has('WX08-005#1'), '🔴白にされた相手の赤のスペルの効果を受けない');
+  // 反転＝ウラヌスが場にいなければ元の色・耐性も印刷の色どおり。
+  const noUranus = { ...bs, host_state: { ...host, field: { ...host.field, signi: [null, null, null] } } } as BattleStateRow;
+  eq(buildBattleCardMapO550({ bs: noUranus, baseCards, userId: 'h' }).get(red.CardNum + '#3')!.Color, '赤', '反転: いなければ元の色');
+  const lost = { ...bs, host_state: { ...host, abilities_removed: ['WX08-005#1'] } } as BattleStateRow;
+  eq(buildBattleCardMapO550({ bs: lost, baseCards, userId: 'h' }).get(red.CardNum + '#3')!.Color, '赤', '能力を失っていれば効かない');
+  const immuneBase = collectEffectImmuneSigni(host, guest, m, em, false, 'スペル', redSpell.CardNum + '#4');
+  ok(!immuneBase.has('WX08-005#1'), '反転: 白化の無いカード表なら赤のスペルの効果は受ける');
+}));
+
+test('レゾナ確認 WX10-040-E1: 「出現条件を無視して場に出す」レゾナもセンタールリグのレベルを超えては出せない（無視するのは出現条件だけ）', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const lv = (c: CardData) => parseInt(c.Level ?? '0', 10) || 0;
+  const res = [...m.values()].filter(c => c.Type === 'レゾナ');
+  const hi = res.find(c => lv(c) >= 3)!;
+  const lo = res.find(c => lv(c) === 1)!;
+  const lrig1 = [...m.values()].find(c => c.Type === 'ルリグ' && c.Level === '1' && c.Limit !== '∞' && !/レゾナ/.test(c.EffectText ?? ''))!;
+  const act = effectsMap.get('WX10-040')!.find(e => e.effectId === 'WX10-040-E1')!.action;
+  const run = (deck: string[]) => {
+    const ctx = mkCtx({ lrig: [lrig1.CardNum], signi: [null, null, null] }, {}, 'WX10-040#1');
+    ctx.ownerState = { ...ctx.ownerState, lrig_deck: deck, last_appearance_cost_cards: ['X#1'] };
+    ctx.effectsMap = effectsMap as Map<string, CardEffect[]>;
+    ctx.isOwnerTurn = true;
+    return executeAction(act, ctx);
+  };
+  const r1 = run([hi.CardNum + '#7']);
+  ok(r1.done && !r1.pending && !r1.ownerState.field.signi.some(z => z?.includes(hi.CardNum + '#7')), '🔴レベル' + hi.Level + 'のレゾナはレベル1のセンターの下に出せない（旧＝出た）');
+  ok(r1.ownerState.lrig_deck.includes(hi.CardNum + '#7'), 'ルリグデッキに残る');
+  const r2 = run([lo.CardNum + '#8']);
+  ok(!r2.done && (r2.pending as { type?: string; cardNum?: string })?.type === 'SELECT_SIGNI_ZONE' && (r2.pending as { cardNum?: string }).cardNum === lo.CardNum + '#8', '反転: レベル1のレゾナは出せる（出すゾーンを選ぶ）');
+  eq(r2.ownerState.last_appearance_cost_cards, undefined, '出現条件を払っていない＝支払いの記録は空');
+}));
+
+test('レゾナ確認 WX08-006-E1: 能力を失った《アラクネ・パイダ》はチャーム付きシグニの【起】を封じない', () => withSavedCursor(() => {
+  const eff = { effectId: 'T-ACT', effectType: 'ACTIVATED', duration: 'INSTANT', timing: ['MAIN'],
+    action: { type: 'DRAW', owner: 'self', count: 1 } } as CardEffect;
+  const base = mkState({ signi: ['WX01-010#1', null, null] });
+  const my: PlayerState = { ...base, field: { ...base.field, signi_charms: ['WX01-011#5', null, null] } };
+  const opBase = mkState({ signi: ['WX08-006#2', null, null] });
+  const em = new Map<string, CardEffect[]>([['WX01-010#1', [eff]], ['WX08-006', effectsMap.get('WX08-006')!]]);
+  const list = (op: PlayerState) => listActivatableSigniEffects({ my, op, zoneIndex: 0, phase: 'MAIN', isMyTurn: true,
+    effectsMap: em, cardMap: cardMap as Map<string, CardData> }).length;
+  eq(list(opBase), 0, 'チャーム付きシグニの【起】は封じられる（instance 番号でも効果を引ける）');
+  eq(list({ ...opBase, abilities_removed: ['WX08-006#2'] }), 1, '🔴能力を失っていれば封じない（旧＝封じが残った）');
+}));
+
+test('レゾナ確認 WX10-008-E1: 「バニッシュされる場合、代わりにルリグトラッシュ」はバニッシュのときだけ・能力を失っていないときだけ', () => {
+  const m = cardMap as Map<string, CardData>;
+  const em = effectsMap as Map<string, CardEffect[]>;
+  for (const num of ['WX10-008', 'WX10-020', 'WX10-024', 'WX11-013', 'WX13-028']) {
+    eq(resonaLeaveDestination(num + '#1', m, em, { banish: true }), 'lrig_trash', num + ': バニッシュならルリグトラッシュ');
+    eq(resonaLeaveDestination(num + '#1', m, em), 'lrig_deck', '🔴' + num + ': バニッシュ以外（手札へ戻す・トラッシュに置く）はルリグデッキ（旧＝ルリグトラッシュ）');
+    eq(resonaLeaveDestination(num + '#1', m, em, { banish: true, abilitiesRemoved: [num + '#1'] }), 'lrig_deck', '🔴' + num + ': 能力を失っていればルリグデッキ');
+  }
+  eq(resonaLeaveDestination('WX08-006#1', m, em, { banish: true }), 'lrig_deck', '宣言の無いレゾナはバニッシュでもルリグデッキ');
+  const st = { ...mkState({}), hand: ['WX10-008#1'], lrig_deck: [], lrig_trash: [] } as PlayerState;
+  const fixed = enforceResonaZoneRule(st, m, em);
+  ok(fixed.lrig_deck.includes('WX10-008#1') && !fixed.lrig_trash.includes('WX10-008#1'), '🔴手札へ戻したプルートはルリグデッキへ');
+});
+
+test('レゾナ確認 WX14-017-E1: エナの全色化は能力を失ったユグドラでは効かない・チアゾーンのユグドラでも効く', () => {
+  const m = cardMap as Map<string, CardData>;
+  const em = new InstanceMap(effectsMap as Map<string, CardEffect[]>);
+  const red = [...m.values()].find(c => c.Type === 'シグニ' && c.Color === '赤')!;
+  const base = mkState({ signi: ['WX14-017#1', null, null] });
+  const st = { ...base, energy: [red.CardNum + '#5'] } as PlayerState;
+  ok(collectEnergyTrashSubstituteInfo(st, m, em).wildcardInstIds.has(red.CardNum + '#5'), '場のユグドラ＝全色');
+  ok(!collectEnergyTrashSubstituteInfo({ ...st, abilities_removed: ['WX14-017#1'] }, m, em).wildcardInstIds.has(red.CardNum + '#5'),
+    '🔴能力を失っていれば全色にならない（旧＝なった）');
+  const cheer = { ...st, field: { ...st.field, signi: [null, null, null], cheer: 'WX14-017#1' } } as PlayerState;
+  ok(collectEnergyTrashSubstituteInfo(cheer, m, em).wildcardInstIds.has(red.CardNum + '#5'), '🔴チアゾーンのユグドラでも全色（旧＝見ていなかった）');
+});
+
+test('レゾナ確認 WX14-017-E2: 「無色のシグニを場に出せず（すでに場に出ている無色のシグニはトラッシュに置かれる）」＝場の無色は選択なくトラッシュ・効果でも出せない', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const em = new InstanceMap(effectsMap as Map<string, CardEffect[]>);
+  const colorless = [...m.values()].find(c => c.Type === 'シグニ' && c.Color === '無' && c.Level === '1')!;
+  const green = [...m.values()].find(c => c.Type === 'シグニ' && c.Color === '緑' && c.Level === '1')!;
+  const lrig = [...m.values()].find(c => c.Type === 'ルリグ' && c.Level === '4' && c.Limit === '11')!;
+  const mk = (withYgg: boolean): PlayerState => {
+    const st = mkState({});
+    return { ...st, field: { ...st.field, lrig: [lrig.CardNum + '#9'],
+      signi: [[withYgg ? 'WX14-017#1' : green.CardNum + '#1'], [colorless.CardNum + '#2'], [green.CardNum + '#3']] } } as PlayerState;
+  };
+  const plan = planLimitExcess({ owner: mk(true), opponent: mkState({}), cardMap: m, effectsMap: em, isOwnerTurn: true });
+  eq(JSON.stringify(plan.forbiddenZones), '[1]', '🔴場にいる無色のシグニのゾーン（旧＝残り続けた）');
+  eq(limitExcessNeedsChoice(plan), false, '選ぶ余地はない');
+  const after = applyLimitExcessTrash(mk(true), plan.forbiddenZones, m, em).state;
+  ok(after.trash.includes(colorless.CardNum + '#2') && !after.field.signi[1]?.length, 'トラッシュに置かれる');
+  const noYgg = planLimitExcess({ owner: mk(false), opponent: mkState({}), cardMap: m, effectsMap: em, isOwnerTurn: true });
+  eq(noYgg.forbiddenZones.length, 0, '反転: ユグドラがいなければ無色は残る');
+  const lost = planLimitExcess({ owner: { ...mk(true), abilities_removed: ['WX14-017#1'] }, opponent: mkState({}), cardMap: m, effectsMap: em, isOwnerTurn: true });
+  eq(lost.forbiddenZones.length, 0, '🔴能力を失ったユグドラの封じは効かない（calcContinuousBlockedActions が能力喪失を見ていなかった）');
+  // 効果で出すときも出せない。
+  const emptySide = { ...mk(true), field: { ...mk(true).field, signi: [['WX14-017#1'], null, null] } } as PlayerState;
+  const reason = (st: PlayerState, num: string) => deployLimitBlockReason({ placingState: st, opponentState: mkState({}), cardNum: num,
+    cardMap: m, effectsMap: em, isPlacingOwnerTurn: true, placementSource: 'other_effect' });
+  eq(reason(emptySide, colorless.CardNum + '#5'), 'COLORLESS_BAN', '🔴効果でも無色のシグニを出せない');
+  eq(reason(emptySide, green.CardNum + '#6'), null, '無色でなければ出せる');
+  const noYggEmpty = { ...emptySide, field: { ...emptySide.field, signi: [[green.CardNum + '#1'], null, null] } } as PlayerState;
+  eq(reason(noYggEmpty, colorless.CardNum + '#5'), null, '反転: ユグドラがいなければ出せる');
 }));
 
 test('2026-08-28 Sheet1: 「トラッシュにカード名に《X》を含む“シグニ”がある場合」の条件が落ちない', () => withSavedCursor(() => {
@@ -70597,9 +70767,9 @@ test('§5.3 O-60 第52: WXDi-P16-047-E2 は「対戦相手の」リミットを�
   ok(!!mod, 'typed LRIG_LIMIT_MODIFY がある'); if (!mod) return;
   eq(mod.owner, 'opponent', '原文「**対戦相手の**センタールリグのリミットを－１する」');
   eq(mod.delta, -1, '－1');
-  // 第246で原文の適用窓を再確認。リミットは相手のメインフェイズで初めて参照されるため、
-  // `pending_lrig_limit_mod` へ積み、次の相手メイン開始で適用する `NEXT_TURN` が正確。
-  eq(mod.until, 'NEXT_TURN', '「次の対戦相手のメインフェイズ終了時まで」は pending 予約');
+  // 🔴2026-12-05 較正＝第246の「pending 予約（NEXT_TURN）が正確」は公式FAQと逆だった＝「〜まで」は**発動した時点**で
+  //   そのルリグに効き、**グロウして別のカードになると効かない**（WXDi-P16-047 Q&A）。予約だとグロウ後のルリグにだけ効く。
+  eq(mod.until, 'UNTIL_OWN_NEXT_MAIN_PHASE_END', '「次の対戦相手のメインフェイズ終了時まで」＝いまから・いまのセンタールリグにだけ');
 });
 
 test('§5.3 O-60 第52: エナしきい値は2ハンドラで別々の値が届く（旧は既定 5 と 3 で食い違っていた）', () => {
@@ -80429,7 +80599,7 @@ const batch246Contracts = [
   ['WXDi-P14-083', 'WXDi-P14-083-E1', ['"id":"SELECT_TARGET_ONLY"', '"powerRange":{"max":5000}', '"id":"OPTIONAL_DISCARD_HAND_CLASS"', '"targetsStored":true']],
   ['WXDi-P14-088', 'WXDi-P14-088-E1', ['"id":"SELECT_TARGET_ONLY"', '"story":"電音部"', '"id":"OPTIONAL_TRASH_ENERGY_CLASS"', '"targetsStored":true']],
   ['WXDi-P15-033', 'WXDi-P15-033-E2', ['"oppActivateCostUntilOppTurnEnd":true', '"duration":"UNTIL_OPP_TURN_END"']],
-  ['WXDi-P16-047', 'WXDi-P16-047-E2', ['"type":"PAID_ADDITIONAL_COST"', '"type":"LRIG_LIMIT_MODIFY"', '"until":"NEXT_TURN"']],
+  ['WXDi-P16-047', 'WXDi-P16-047-E2', ['"type":"PAID_ADDITIONAL_COST"', '"type":"LRIG_LIMIT_MODIFY"', '"until":"UNTIL_OWN_NEXT_MAIN_PHASE_END"']],
   ['WXDi-P16-049', 'WXDi-P16-049-E1', ['"condition":{"type":"LIFE_COUNT","owner":"self","operator":"gte","value":3}', '"condition":{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":2}']],
   ['WXDi-P16-052', 'WXDi-P16-052-E2', ['"fieldDown":{"count":1', '"excludeSelf":true']],
   ['WXDi-CP01-006', 'WXDi-CP01-006-E3', ['"id":"OPPONENT_PAY_OPTIONAL"', '"opponentHandDiscard":1', '"hasGuard":true', '"type":"LIFE_CRASH"']],
@@ -80571,18 +80741,59 @@ test('第246 engine WXDi-P14-088-E1: 付与対象を先に固定し、＜電音�
   eq(miss.ownerState.energy.length, 3, '反転: 対象不在ではエナを払わない');
 }));
 
-test('第246 engine WXDi-P16-047-E2: 任意コスト支払い時だけ次の相手メインフェイズ用リミット減を予約', () => withSavedCursor(() => {
+test('第246 engine WXDi-P16-047-E2: 任意コスト支払い時だけ相手のいまのセンタールリグのリミットを-1（次の相手メインフェイズ終了時まで）', () => withSavedCursor(() => {
   const white = findCard(c => (c.Color ?? '').includes('白'));
   const colorless = findCard(c => (c.Color ?? '').includes('無'));
   const effect = findEffectDeep(effectsMap.get('WXDi-P16-047') ?? [], 'WXDi-P16-047-E2')!;
-  const paidCtx = mkCtx({}, {}, 'WXDi-P16-047');
+  const paidCtx = mkCtx({}, { lrig: ['WX01-003'] }, 'WXDi-P16-047');
   paidCtx.ownerState.energy = [white, colorless, colorless];
   const paid = run(effect.action, paidCtx);
-  eq(paid.otherState.pending_lrig_limit_mod, -1, '支払い後は相手側の次メイン用予約に-1');
+  // 🔴2026-12-05 較正＝予約ではなく**いまのセンタールリグに結びつけて即時**（公式FAQ）。
+  eq(paid.otherState.pending_lrig_limit_mod, undefined, '予約には積まない');
+  const center = paid.otherState.field.lrig.at(-1);
+  eq(JSON.stringify(paid.otherState.lrig_limit_mod_until_own_main_phase_end), JSON.stringify([{ lrig: center, delta: -1 }]),
+    '支払い後は相手のいまのセンタールリグに-1');
+  const cm = cardMap as Map<string, CardData>;
+  const before = computeEffectiveLrigLimit(paidCtx.otherState, paidCtx.ownerState, cm, effectsMap, false);
+  eq(computeEffectiveLrigLimit(paid.otherState, paid.ownerState, cm, effectsMap, false), before - 1, '発動したターンからリミットが1下がる');
+  // グロウして別のカードになると効かない（Q&A1）。
+  const grown: PlayerState = { ...paid.otherState, field: { ...paid.otherState.field, lrig: [...paid.otherState.field.lrig, 'WX01-001'] } };
+  const grownBase: PlayerState = { ...grown, lrig_limit_mod_until_own_main_phase_end: undefined };
+  eq(computeEffectiveLrigLimit(grown, paid.ownerState, cm, effectsMap, false),
+    computeEffectiveLrigLimit(grownBase, paid.ownerState, cm, effectsMap, false), 'グロウした後のルリグには効かない');
+  // 失効＝持ち主（相手）のアタックフェイズ開始／持ち主のターン終了。こちら（効果の主）のターン終了では消えない。
+  eq(clearAttackPhaseScopedState(paid.otherState).lrig_limit_mod_until_own_main_phase_end, undefined, '持ち主のアタックフェイズ開始で失効');
+  eq(clearEndingPlayerTurnState(paid.otherState).lrig_limit_mod_until_own_main_phase_end, undefined, '持ち主のターン終了で失効');
+  ok(!!clearTurnEndScopedState(paid.otherState).lrig_limit_mod_until_own_main_phase_end, '両者共通のターン境界では消えない（相手のターンへ持ち越す）');
   // ⚠払えない盤面を明示（既定のエナは共有カーソル任せ＝白と無色がそろって払えてしまう回がある）
   const unpaidCtx = mkCtx({ energy: 0 }, {}, 'WXDi-P16-047');
   const unpaid = run(effect.action, unpaidCtx);
-  eq(unpaid.otherState.pending_lrig_limit_mod, undefined, '反転: 払えなければ予約しない');
+  eq(unpaid.otherState.lrig_limit_mod_until_own_main_phase_end, undefined, '反転: 払えなければリミットは変わらない');
+}));
+
+test('レゾナ確認 WX13-005A-E2: 「各シグニアタックステップに合計一度」は追加のアタックフェイズでもう1回（「このターン合計一度」とは別）', () => withSavedCursor(() => {
+  const def = mkState({});
+  const base = mkState({ signi: [SIGNI, SIGNI_P3000, null] });
+  const g = (attacker: PlayerState, num: string) => signiAttackBlockReason({
+    attacker, defender: def, attackerNum: num, effectsMap, cardMap: cardMap as Map<string, CardData>,
+  });
+  const eff = findEffectDeep(effectsMap.get('WX13-005A') ?? [], 'WX13-005A-E2')!;
+  const r = run(eff.action, mkCtx({}, { signi: [SIGNI, SIGNI_P3000, null] }, 'WX13-005A'));
+  ok(r.done, '解決する'); if (!r.done) return;
+  eq(r.otherState.signi_attack_once_per_attack_step, true, '相手にステップ単位の印');
+  eq(r.otherState.signi_attack_once_limit, undefined, '🔴ターン単位の印は立てない');
+  // 相手のアタックフェイズに入る（数え始め）→1体アタック→2体目は不可。
+  let st: PlayerState = clearAttackPhaseScopedState({ ...base, signi_attack_once_per_attack_step: true });
+  eq(g(st, SIGNI), null, '1体目はアタックできる');
+  st = { ...st, attacked_signi_ids: [SIGNI] };
+  eq(g(st, SIGNI_P3000), 'ONCE_PER_TURN_LIMIT', '同じステップの2体目は不可');
+  // 追加のアタックフェイズ＝新しいシグニアタックステップ＝もう1回。
+  st = clearAttackPhaseScopedState(st);
+  eq(g(st, SIGNI_P3000), null, '追加のアタックフェイズではもう1回アタックできる');
+  // 反転＝「このターン、合計一度」（WXDi-P04-023）はターン単位のまま。
+  const turnOnce: PlayerState = clearAttackPhaseScopedState({ ...base, signi_attack_once_limit: true, attacked_signi_ids: [SIGNI] });
+  eq(g(turnOnce, SIGNI_P3000), 'ONCE_PER_TURN_LIMIT', '「このターン合計一度」は追加のアタックフェイズでも不可');
+  eq(clearEndingPlayerTurnState(st).signi_attack_once_per_attack_step, undefined, '持ち主のターン終了で失効');
 }));
 
 test('第246 engine WXDi-CP02-095-E1: 配置先選択を跨いでも宣言対象へ-3000を固定', () => withSavedCursor(() => {
@@ -93082,8 +93293,9 @@ test('§5.6 C-9 R-45 レゾナは場を離れたら必ずルリグデッキ（�
   }
   // ⚠「代わりにルリグトラッシュ」と**印刷された**札はルリグトラッシュへ（規則の置換）。
   const declaredAfter = enforceResonaZoneRule(put('trash', declared), cardMap, effectsMap);
-  eq(declaredAfter.lrig_trash.includes(declared), true, '🔴印刷された置換（ルリグトラッシュ）が効いていない');
-  eq(declaredAfter.lrig_deck.includes(declared), false, '印刷された置換を無視してルリグデッキへ戻している');
+  // 🆕2026-12-05＝印刷の置換は**バニッシュのときだけ**（ここは手札・トラッシュ等に居る＝バニッシュ以外で離れた）⇒ ルリグデッキ。
+  eq(declaredAfter.lrig_trash.includes(declared), false, '🔴バニッシュ以外で離れたのに印刷の置換（ルリグトラッシュ）が効いている');
+  eq(declaredAfter.lrig_deck.includes(declared), true, 'バニッシュ以外で離れたプルートはルリグデッキへ戻る');
   // ⚠**ふつうのシグニは動かさない**。
   const plain = enforceResonaZoneRule(put('hand', SIGNI), cardMap, effectsMap);
   eq(plain.hand.includes(SIGNI), true, '🔴ふつうのシグニまで手札から抜いている');
@@ -93232,13 +93444,13 @@ test('§5.6 C-9 R-45 レゾナの行き先：ルリグデッキへ戻る（ル�
     && (e.action as StubAction).id === 'BANISH_TO_LRIG_TRASH_INSTEAD'));
   eq(declared.length, 5, `「代わりにルリグトラッシュ」と印刷されたレゾナの数が変わった（${declared.join(',')}）`);
   for (const num of declared) {
-    eq(resonaLeaveDestination(num, cardMap, effectsMap), 'lrig_trash', `${num} はルリグトラッシュへ置かれるはず`);
+    eq(resonaLeaveDestination(num, cardMap, effectsMap, { banish: true }), 'lrig_trash', `${num} はバニッシュされるとルリグトラッシュへ置かれるはず`);
   }
   for (const num of resonas.filter(n => !declared.includes(n))) {
     eq(resonaLeaveDestination(num, cardMap, effectsMap), 'lrig_deck', `${num} がルリグデッキへ戻らない（エナへ行くとエナ献上＋再出現不能）`);
   }
   // ⚠**インスタンス id（`WX10-008#1`）でも同じ答えを返す**＝場のカードは常にこの形で来る。
-  eq(resonaLeaveDestination(`${declared[0]}#3`, cardMap, effectsMap), 'lrig_trash', 'インスタンス id を解決していない');
+  eq(resonaLeaveDestination(`${declared[0]}#3`, cardMap, effectsMap, { banish: true }), 'lrig_trash', 'インスタンス id を解決していない');
   // ⚠**レゾナ以外は `null`**＝通常の行き先（エナ等）へ落とす。`シグニ/レゾナクラフト` は一次資料未確認なので
   //   ここでは掛けない（RULES.md `R-45b` の「要判断」）。
   eq(resonaLeaveDestination(SIGNI, cardMap, effectsMap), null, 'ふつうのシグニにレゾナ規則が掛かっている');
@@ -93256,7 +93468,7 @@ test('§5.6 C-9 R-45 レゾナの行き先：ルリグデッキへ戻る（ル�
   const utils = fs.readFileSync(join(root, 'src/engine/execUtils.ts'), 'utf8');
   eq((screen.match(/resonaLeaveDestination\(/g) ?? []).length, 3,
     '🔴BattleScreen のレゾナ行き先の消費地点が3箇所でない（バトル防御側・バトルアタック側・パワー0以下）');
-  ok(/resonaLeaveDestination\(num, opts\.cardMap\)/.test(utils), '🔴効果経路（banishDestination）がレゾナ規則を通っていない');
+  ok(/resonaLeaveDestination\(num, opts\.cardMap, undefined, \{ banish: true/.test(utils), '🔴効果経路（banishDestination）がレゾナ規則を通っていない');
   eq((screen.match(/BANISH_TO_LRIG_TRASH_INSTEAD/g) ?? []).length, 0,
     '🔴BattleScreen に `BANISH_TO_LRIG_TRASH_INSTEAD` の手書き判定が戻っている（resonaZone.ts が唯一の権威）');
 }));

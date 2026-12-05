@@ -615,8 +615,11 @@ export function parseSentencePart2(t: string): EffectAction | null {
       //     （`O-293` が `untilOwnEnergyPhaseEnd` を受け皿ごと新設した）。
       //   ⚠**それ以外の「〜終了時まで」は依然として `END_OF_TURN`（短い側）へ倒す**＝
       //     長い側（`PERMANENT`）は消えない修正になるので選ばない。
+      // 🆕2026-12-05＝「次の〈誰かの〉メインフェイズ**終了時まで**」＝いまから効き、いまのセンタールリグにだけ効く
+      //   （公式FAQ `WXDi-P16-047`）。旧＝`NEXT_TURN`（メインフェイズから）に倒れていた。
       const until: LrigLimitModifyAction['until'] =
-        /次の[^、。]*の間/.test(t) ? 'NEXT_TURN'
+        /次の[^、。]*メインフェイズ終了時まで/.test(t) ? 'UNTIL_OWN_NEXT_MAIN_PHASE_END'
+        : /次の[^、。]*の間/.test(t) ? 'NEXT_TURN'
           : (t.includes('終了時まで') || t.includes('このターン')) ? 'END_OF_TURN'
             : t.includes('次の') ? 'NEXT_TURN' : 'PERMANENT';
       return { type: 'LRIG_LIMIT_MODIFY', owner, delta, until } as LrigLimitModifyAction;

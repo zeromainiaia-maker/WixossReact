@@ -1,7 +1,7 @@
 import type { CardData, PlayerState, SigniDeployBan } from '../types';
 import { fieldSigniStacks } from './cheerZoneView';
 import type { CardEffect } from '../types/effects';
-import { collectDeployCountLimit } from './effectEngine';
+import { calcContinuousBlockedActions, collectDeployCountLimit } from './effectEngine';
 import { signiPlaceableByLevel } from './placeLevelGate';
 import { signiPlaceableByLimit } from './placeLimitGate';
 
@@ -28,6 +28,7 @@ export type DeployBlockReason =
   | 'ONLY_BY_NAMED_EFFECT' // 「《X》の効果以外によっては／によってしか新たに場に出せない」（SELF_PLAY_RESTRICT.exceptSourceCardNames）
   | 'ZONE_LEVEL_RESTRICT' // 「対戦相手は中央のシグニゾーンにレベルN以上のシグニを新たに配置できない」（STUB.zonePlacementRestrict）
   | 'LEVEL_OVER'   // 🆕**シグニのレベル > センタールリグのレベル**（`R-48`①・`O-534`）＝ルールの配置制限
+  | 'COLORLESS_BAN' // 🆕2026-12-05「あなたは無色のシグニを場に出せず」（`WX14-017-E2`＝`PLAY_COLORLESS`）＝効果で出す場合も出せない
   | 'LIMIT_OVER';  // 🆕**場のレベル合計＋このシグニ > リミット**（`R-48`・2026-10-01 報告 131184e7）＝効果で出す場合も出せない
 
 /**
@@ -231,6 +232,14 @@ export function deployLimitBlockReason(p: DeployLimitInput): DeployBlockReason |
   //   🔴旧＝フラグを書くだけで**読み手が無く**、どちらも無言 no-op だった。
   //   ⚠効果で出すときだけ（通常の召喚は塞がない）＝`LIMIT_OVER` と同じ判定。
   if (p.placementSource !== 'normal_summon' && (p.placingState.blocked_actions ?? []).includes('PLACE_SIGNI')) return 'SOURCE_BAN';
+  // 🆕2026-12-05（レガシーのレゾナ確認）＝「あなたは**無色のシグニを場に出せず**」（《緑羅植　ユグドラ》`WX14-017-E2`）。
+  //   🔴旧＝封じ（`PLAY_COLORLESS`）は手札からの召喚とスペルにしか効かず、**効果では無色のシグニを出せていた**。
+  //   色は実効の色（個体のカード表）で見る。⚠無色のときだけ【常】を走査する（重いので）。
+  if (((p.cardMap.get(p.cardNum) ?? p.cardMap.get(p.cardNum.split('#')[0]))?.Color ?? '') === '無'
+      && ((p.placingState.blocked_actions ?? []).includes('PLAY_COLORLESS')
+        || (!!p.effectsMap && calcContinuousBlockedActions(p.placingState, p.opponentState, p.isPlacingOwnerTurn ?? true, p.effectsMap, p.cardMap).forSelf.has('PLAY_COLORLESS')))) {
+    return 'COLORLESS_BAN';
+  }
   // 出撃元の効果を名前で限定する自身出撃制限（`O-74`/`O-79`）。ライズ（上乗せ）も「場に出す」なので対象にする。
   if (blockedByOnlyByNamedEffect(p)) return 'ONLY_BY_NAMED_EFFECT';
   // ゾーン＋レベル指定の配置禁止（`O-94`②）。`zoneIndex` を渡した呼び出し元だけが受ける。
@@ -264,5 +273,6 @@ export function deployLimitLogMessage(reason: DeployBlockReason, cardLabel: stri
   if (reason === 'ZONE_LEVEL_RESTRICT') return `そのシグニゾーンにはそのレベルのシグニを配置できないため${cardLabel}を場に出せない`;
   if (reason === 'LEVEL_OVER') return `センタールリグのレベルを超えるため${cardLabel}を場に出せない`;
   if (reason === 'LIMIT_OVER') return `リミットを超えるため${cardLabel}を場に出せない`;
+  if (reason === 'COLORLESS_BAN') return `無色のシグニは場に出せないため${cardLabel}を場に出せない`;
   return `配置パワー制限のため${cardLabel}を場に出せない`;
 }

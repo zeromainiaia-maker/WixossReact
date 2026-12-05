@@ -12137,6 +12137,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   自分のメインで立てる→**自分のターン終了では相手側は消えない**→相手のターンに効く→相手のターン終了で消える
   //   ＝原文「次の対戦相手のターンの間」と一致する（`WX13-005A-E2` の「次のあなたのターンまで」と実質同じ期間）。
   // ⚠**engine は0行**（新しい型を1つも足していない）。
+  // 🆕2026-12-05＝`LIMIT_OPP_SIGNI_ATTACKS_ONCE` は「**各シグニアタックステップに**」＝ステップ単位の印（`signi_attack_once_per_attack_step`）へ分けた
+  //   （ターン単位の `signi_attack_once_limit` は `OPP_SIGNI_ONE_ATTACK_TOTAL`＝「このターン、合計一度」だけ）。
   "WXDi-P11-TK02": [
     {"effectId":"WXDi-P11-TK02-E2","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"STUB","id":"LIMIT_OPP_SIGNI_ATTACKS_ONCE"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],

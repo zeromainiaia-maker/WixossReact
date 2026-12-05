@@ -40,6 +40,12 @@ export function resonaLeaveDestination(
   num: string,
   cardMap: Map<string, CardData>,
   effectsMap?: Map<string, CardEffect[]>,
+  /**
+   * 🆕2026-12-05（レガシーのレゾナ確認）＝離れ方。印刷の置換「このシグニが**バニッシュされる場合**、ルリグデッキに戻る代わりに
+   * ルリグトラッシュに置かれる」（`BANISH_TO_LRIG_TRASH_INSTEAD`・5枚）は**バニッシュのときだけ**・**能力を失っていないときだけ**効く。
+   * 🔴旧＝離れ方を問わず（手札へ戻す・トラッシュに置く・リミット超過）ルリグトラッシュへ行き、能力を失っていても効いていた。
+   */
+  leave?: { banish?: boolean; abilitiesRemoved?: readonly string[] },
 ): 'lrig_deck' | 'lrig_trash' | 'exile' | null {
   if (!num) return null;
   const hash = num.indexOf('#');
@@ -57,6 +63,7 @@ export function resonaLeaveDestination(
     ...(card.effects ?? []),
     ...(effectsMap?.get(num) ?? effectsMap?.get(base) ?? []),
   ];
+  if (!leave?.banish || leave.abilitiesRemoved?.includes(num)) return 'lrig_deck';
   const toLrigTrash = effects.some(effect =>
     effect.effectType === 'CONTINUOUS'
     && effect.action.type === 'STUB'

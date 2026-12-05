@@ -31406,7 +31406,8 @@ function repairSemanticBatch246(effects: CardEffect[]): void {
         const paid = effect.action.steps.find(a => a.type === 'CONDITIONAL');
         if (paid?.type === 'CONDITIONAL' && paid.then.type === 'LRIG_LIMIT_MODIFY') {
           paid.condition = { type: 'PAID_ADDITIONAL_COST' };
-          paid.then.until = 'NEXT_TURN';
+          // 2026-12-05＝「次の対戦相手のメインフェイズ終了時まで」＝いまから・いまのセンタールリグにだけ（公式FAQ）。
+          paid.then.until = 'UNTIL_OWN_NEXT_MAIN_PHASE_END';
         }
         break;
       }

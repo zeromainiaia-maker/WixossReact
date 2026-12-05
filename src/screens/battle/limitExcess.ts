@@ -2,7 +2,7 @@ import { acceCardsAt, cloneAcceSlots } from '../../utils/acce';
 import { CHEER_ZONE, cheerCardOf } from '../../engine/cheerZone';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { applyTimedBaseLevelOverrides, calcSigniLevels } from '../../engine/effectEngine';
+import { applyTimedBaseLevelOverrides, calcContinuousBlockedActions, calcSigniLevels } from '../../engine/effectEngine';
 import { resonaLeaveDestination } from '../../engine/resonaZone';
 import { computeEffectiveLrigLimit } from './lrigLimit';
 import { declaredSigniOverride, effectiveLrigClass, meetsRestriction } from './growLogic';
@@ -35,6 +35,13 @@ export interface LimitExcessPlan {
    */
   countCap?: number;
   countExcess: number;
+  /**
+   * 🆕2026-12-05（レガシーのレゾナ確認）＝**場に居られなくなったシグニ**のゾーン＝**選択の余地なく**トラッシュ。
+   * いまは《緑羅植　ユグドラ》`WX14-017-E2`「あなたは無色のシグニを場に出せず…（**すでに場に出ている無色のシグニはトラッシュに置かれる**）」だけ。
+   * 🔴旧＝封じ（`PLAY_COLORLESS`）は手札からの召喚とスペルにしか効かず、場にいる無色のシグニは残り続けた。
+   * 色は実効の色（個体のカード表）で見る。チアゾーンは `CHEER_ZONE`。
+   */
+  forbiddenZones: number[];
 }
 
 /** 持ち主に選ばせる超過（リミット or 体数）が残っているか。 */
@@ -44,12 +51,22 @@ export function limitExcessReason(plan: LimitExcessPlan): string {
 }
 
 export function limitExcessNeedsChoice(plan: LimitExcessPlan): boolean {
-  return plan.levelOverZones.length === 0 && (plan.excess > 0 || plan.countExcess > 0);
+  return plan.levelOverZones.length === 0 && plan.forbiddenZones.length === 0 && (plan.excess > 0 || plan.countExcess > 0);
 }
 
 const EMPTY_PLAN: LimitExcessPlan = {
-  levelOverZones: [], candidateZones: [], limit: Infinity, total: 0, excess: 0, levels: new Map(), countExcess: 0,
+  levelOverZones: [], candidateZones: [], limit: Infinity, total: 0, excess: 0, levels: new Map(), countExcess: 0, forbiddenZones: [],
 };
+
+/** 🆕2026-12-05＝場に居られなくなったシグニ（いまは「無色のシグニを場に出せない」の下の無色のシグニ）のゾーン。 */
+function forbiddenSigniZones(owner: PlayerState, opponent: PlayerState, cardMap: Map<string, CardData>,
+  effectsMap: Map<string, CardEffect[]>, isOwnerTurn: boolean): number[] {
+  if (!calcContinuousBlockedActions(owner, opponent, isOwnerTurn, effectsMap, cardMap).forSelf.has('PLAY_COLORLESS')) return [];
+  const isColorless = (id: string | undefined) => !!id && ((cardMap.get(id) ?? cardMap.get(baseNum(id)))?.Color ?? '') === '無';
+  const zones = owner.field.signi.flatMap((stack, zi) => isColorless(stack?.at(-1)) ? [zi] : []);
+  if (isColorless(cheerCardOf(owner) ?? undefined)) zones.push(CHEER_ZONE);
+  return zones;
+}
 
 /**
  * **レベル超過／リミット超過のルール処理**（§5.3 `O-532`・台帳 [RULES.md](../../../docs/RULES.md) `R-44`／`R-48`）。
@@ -152,6 +169,7 @@ export function planLimitExcess(p: {
     levelOverZones,
     candidateZones: excess > 0 || countExcess > 0 ? [...levels.keys()] : [],
     limit, total, excess, levels, countCap, countExcess,
+    forbiddenZones: forbiddenSigniZones(owner, opponent, cardMap, effectsMap, p.isOwnerTurn),
   };
 }
 

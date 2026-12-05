@@ -1,4 +1,5 @@
 import type { PlayerState } from '../../types';
+import { removeFromField } from '../../engine/execUtils';
 
 /**
  * 「ターン終了時、（その）レゾナを場からルリグデッキに戻す」の解決（§6.4・`WX07-050`／`WX16-Re18`）。
@@ -16,23 +17,24 @@ export function resolveTurnEndLrigDeckReturn(
 ): { state: PlayerState; returned: string[] } {
   const targets = state.turn_end_return_to_lrig_deck ?? [];
   if (targets.length === 0) return { state, returned: [] };
+  // 🆕2026-12-05（レガシーのレゾナ確認）＝場を離れる規約は `removeFromField` 1本に任せる。
+  //   🔴旧＝最前面だけを外していた＝付いていた【チャーム】【アクセ】・ダウン／凍結の印・下のカードが**空いたゾーンに残り**、
+  //     次にそのゾーンへ出たシグニに付いていた。チアゾーンのレゾナも戻らなかった。
   const returned: string[] = [];
-  const signi = state.field.signi.map(stack => {
-    const top = stack?.at(-1);
-    if (!top || !targets.includes(top)) return stack;
-    returned.push(top);
-    // 下にカードが残っていればスタックはそのまま（最前面だけを戻す）。
-    const rest = stack!.slice(0, -1);
-    return rest.length > 0 ? rest : null;
-  }) as (string[] | null)[];
+  let left = state;
+  for (const t of targets) {
+    const onField = left.field.signi.some(stack => stack?.at(-1) === t) || left.field.cheer === t;
+    if (!onField) continue;
+    returned.push(t);
+    left = removeFromField(t, left);
+  }
   if (returned.length === 0) {
     return { state: { ...state, turn_end_return_to_lrig_deck: undefined }, returned: [] };
   }
   return {
     state: {
-      ...state,
-      field: { ...state.field, signi },
-      lrig_deck: [...state.lrig_deck, ...returned],
+      ...left,
+      lrig_deck: [...left.lrig_deck, ...returned],
       turn_end_return_to_lrig_deck: undefined,
       last_summoned_resonas: undefined,
     },

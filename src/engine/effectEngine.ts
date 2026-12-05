@@ -3946,11 +3946,24 @@ export function extractBlockActions(action: EffectAction): BlockActionAction[] {
  * フィールド上の CONTINUOUS BLOCK_ACTION 効果を収集する。
  * ownerState 視点：forSelf = 自分がブロックされるアクション、forOther = 相手がブロックされるアクション。
  */
+/**
+ * 🆕2026-12-05（レガシーのレゾナ確認・`WX14-017-E2`）＝**能力を失った個体**（`abilities_removed`）には効果を返さない効果表。
+ * 🔴旧＝`calcContinuousBlockedActions` の走査（シグニ・ルリグ・各種 STUB）がどれも能力喪失を見ておらず、
+ *   能力を失ったシグニの封じ（「対戦相手はアーツを使用できない」「無色のシグニを場に出せない」…）が効き続けていた。
+ */
+class AbilityAwareEffects extends Map<string, CardEffect[]> {
+  private readonly base: Map<string, CardEffect[]>;
+  private readonly lost: ReadonlySet<string>;
+  constructor(base: Map<string, CardEffect[]>, lost: ReadonlySet<string>) { super(); this.base = base; this.lost = lost; }
+  override get(id: string): CardEffect[] | undefined { return this.lost.has(id) ? [] : this.base.get(id); }
+  override has(id: string): boolean { return this.base.has(id); }
+}
+
 export function calcContinuousBlockedActions(
   ownerState: PlayerState,
   otherState: PlayerState,
   isOwnerTurn: boolean,
-  effectsMap: Map<string, CardEffect[]>,
+  effectsMapIn: Map<string, CardEffect[]>,
   cardMap: Map<string, CardData>,
   /**
    * `ATTACK_COUNT_BY_POWER`（「自身のパワー10000につき一度までしかアタックできない」）の**実効**パワー。
@@ -3960,6 +3973,8 @@ export function calcContinuousBlockedActions(
    */
   effectivePowers?: Map<string, number>,
 ): ContinuousBlockResult {
+  const lostAbilities = new Set([...(ownerState.abilities_removed ?? []), ...(otherState.abilities_removed ?? [])]);
+  const effectsMap: Map<string, CardEffect[]> = lostAbilities.size > 0 ? new AbilityAwareEffects(effectsMapIn, lostAbilities) : effectsMapIn;
   const forSelf = new Set<string>();
   const forOther = new Set<string>();
   const cannotAttackSigni = new Set<string>();
@@ -4038,7 +4053,7 @@ export function calcContinuousBlockedActions(
 
   // ODD_LEVEL_SIGNI_CANT_ATTACK: 相手フィールドにこの効果があれば自分の奇数レベルシグニはアタック不可
   // 実効レベルを事前計算（LEVEL_MOD_PER_COUNT適用済み）
-  const ownerEffectiveLevels = buildLevelMods(ownerState, otherState, effectsMap, cardMap);
+  const ownerEffectiveLevels = buildLevelMods(ownerState, otherState, effectsMapIn, cardMap);
   for (const stack of fieldSigniStacks(otherState)) {
     if (!stack?.length) continue;
     const topNum = stack[stack.length - 1];
@@ -4823,11 +4838,12 @@ export function collectEnergyTrashSubstituteInfo(
   }
 
   // ENERGY_NON_COLORLESS_ALL_COLORS: 自フィールドシグニにこのSTUBが有効なら非無色エナをワイルド化
-  const hasNonColorlessAllColors = [...state.field.signi, ...(state.field.key_piece ? [[state.field.key_piece]] : [])]
+  // 🆕2026-12-05（レガシーのレゾナ確認・`WX14-017-E1`）＝チアゾーンのシグニも見る（`fieldSigniStacks`）・**能力を失った**ユグドラは効かない。
+  const hasNonColorlessAllColors = [...fieldSigniStacks(state), ...(state.field.key_piece ? [[state.field.key_piece]] : [])]
     .some(stack => {
       const top = Array.isArray(stack) ? stack.at(-1) : stack;
-      if (!top) return false;
-      return (effectsMap.get(top) ?? []).some(eff =>
+      if (!top || state.abilities_removed?.includes(top)) return false;
+      return (effectsMap.get(top) ?? effectsMap.get(baseNum(top)) ?? []).some(eff =>
         eff.effectType === 'CONTINUOUS' &&
         (eff.action as import('../types/effects').StubAction).type === 'STUB' &&
         (eff.action as import('../types/effects').StubAction).id === 'ENERGY_NON_COLORLESS_ALL_COLORS',
@@ -6808,7 +6824,10 @@ export function collectEffectImmuneSigni(
   const srcType = sourceCardType ?? '';
   // sourceCostMin（「コストの合計がN以上の、アーツとスペルの効果を受けない」WX15-031）判定用に
   // 解決中ソースカードの使用コスト合計を求める（《色×N》の合計・コイン除く＝matchesFilter.costMin と同基準）。
-  const srcCard = sourceCardNum ? cardMap.get(sourceCardNum.includes('#') ? sourceCardNum.slice(0, sourceCardNum.indexOf('#')) : sourceCardNum) : undefined;
+  // 🆕2026-12-05＝**個体番号を先に引く**（個体ごとの色＝《レゾネーター》の写し・《白羅星　ウラヌス》の白化はそこに載る）。
+  const srcCard = sourceCardNum
+    ? cardMap.get(sourceCardNum) ?? cardMap.get(sourceCardNum.includes('#') ? sourceCardNum.slice(0, sourceCardNum.indexOf('#')) : sourceCardNum)
+    : undefined;
   // アシストルリグも「ルリグ」の効果。レゾナはシグニ扱い。
   const srcIsLrig = srcType.includes('ルリグ');
   const srcIsSigni = srcType.includes('シグニ') || srcType.includes('レゾナ');
@@ -8518,28 +8537,8 @@ export function collectFieldSigniExtraColors(
     }
   }
 
-  // CARDS_OUTSIDE_ENERGY_BECOME_WHITE: フィールド上のシグニに白色を追加（エナゾーン以外→白の全ゾーン実装）
-  const hasOutsideEnergyWhite = fieldSigniStacks(state).some(stack => {
-    const top = stack?.at(-1);
-    return top && (effectsMap.get(top) ?? []).some(eff =>
-      eff.effectType === 'CONTINUOUS' &&
-      (eff.action as import('../types/effects').StubAction).type === 'STUB' &&
-      (eff.action as import('../types/effects').StubAction).id === 'CARDS_OUTSIDE_ENERGY_BECOME_WHITE',
-    );
-  });
-  if (hasOutsideEnergyWhite) {
-    for (const stack of fieldSigniStacks(state)) {
-      const top = stack?.at(-1);
-      if (!top) continue;
-      const existing = result.get(top) ?? [];
-      if (!existing.includes('白')) { existing.push('白'); result.set(top, existing); }
-    }
-    // 手札・トラッシュのカードにも白色を付与（CARDS_OUTSIDE_ENERGY_BECOME_WHITE完全実装）
-    for (const cn of [...state.hand, ...state.trash]) {
-      const existing = result.get(cn) ?? [];
-      if (!existing.includes('白')) { existing.push('白'); result.set(cn, existing); }
-    }
-  }
+  // 🗑2026-12-05＝CARDS_OUTSIDE_ENERGY_BECOME_WHITE（《白羅星　ウラヌス》）の加色はここから外した＝
+  //   「白になる」は**色の置き換え**で**両者のカード**に効く＝個体ごとの色の funnel `buildBattleCardMap`（`whitenOutsideEnergy`）が当てる。
 
   // FIELD_ENERGY_SIGNI_GAIN_COLOR: フィールド上のシグニが「場とエナゾーンにあるシグニは追加でX色を得る」を持つ場合
   // fieldSigniExtraColors に対象フィールドシグニ分を追加する

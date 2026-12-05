@@ -1296,7 +1296,7 @@ export function banishDestination(
   //   ⇒ **カード側のどの置換（トラッシュ／手札／デッキ下／除外）よりも先に見る**＝規則が上書きする側。
   //   ⚠旧実装はこの規則を持っておらず、**レゾナがバニッシュされるとエナゾーンへ行っていた**。
   if (opts?.cardMap) {
-    const resonaDest = resonaLeaveDestination(num, opts.cardMap);
+    const resonaDest = resonaLeaveDestination(num, opts.cardMap, undefined, { banish: true, abilitiesRemoved: removed.abilities_removed });
     if (resonaDest === 'lrig_deck') {
       return { state: { ...removed, lrig_deck: [...removed.lrig_deck, num] }, log: 'をバニッシュ（ルリグデッキへ）' };
     }

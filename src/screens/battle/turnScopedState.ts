@@ -308,6 +308,10 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   draw_phase_replacement: { boundaries: ['main-phase-start'], reset: undefined, reason: 'draw-phase replacement lasting until the owner next enters MAIN' },
   lrig_limit_mod_until_own_energy_phase_end: { boundaries: ['main-phase-start'], reset: undefined, reason: 'lrig limit modifier lasting until the owner next leaves ENERGY for MAIN' },
   lrig_limit_mod_until_own_energy_phase_end_by_source: { boundaries: ['main-phase-start'], reset: undefined, reason: 'source-bound lrig limit modifiers expire at the same energy-phase boundary' },
+  // 🆕2026-12-05「次の〈持ち主の〉メインフェイズ終了時まで」（`WXDi-P16-047-E2`）＝持ち主のアタックフェイズ開始で失効。
+  //   ⚠`attack-phase-start` は**ターンプレイヤーの state だけ**に掛かる＝相手のターン中に積んだ分は持ち主のターンまで残る。
+  //   ⚠持ち主のアタックフェイズが飛ばされた形は `clearEndingPlayerTurnState`（ターンを終える側だけ）が拾う。
+  lrig_limit_mod_until_own_main_phase_end: { boundaries: ['attack-phase-start'], reset: undefined, reason: 'lrig limit modifier bound to the center lrig, lasting until the owner leaves their next MAIN phase' },
 } as const satisfies Partial<Record<keyof PlayerState, TurnScopedSpec>>;
 
 /** ターン限定フィールドの唯一の実行時レジストリ。各フィールドは上のどちらかに1回だけ現れる。 */
@@ -536,6 +540,7 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     declared_class: undefined,
     hand_signi_guard_enabled: undefined,
     lrig_limit_mod: undefined,
+    lrig_limit_mod_until_own_main_phase_end: undefined,
     prevent_opp_guard: undefined,
     draw_limit: undefined,
     card_class_overrides: undefined,
@@ -543,6 +548,8 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     signi_zone_blocks: undefined,
     attacked_signi_ids: undefined,
     signi_attack_once_limit: undefined,
+    signi_attack_once_per_attack_step: undefined,
+    attacked_signi_count_at_attack_phase_start: undefined,
     signi_attack_each_once_limit: undefined,
     signi_attack_cost: undefined,
     lrig_attack_remaining: undefined,
@@ -772,7 +779,9 @@ export function activateTurnStartScopedState(state: PlayerState): PlayerState {
 
 /** ON_ATTACK_PHASE_START の収集より前に、当該フェイズの離場履歴を空にする。 */
 export function clearAttackPhaseScopedState(state: PlayerState): PlayerState {
-  const reset = resetBoundary(state, 'attack-phase-start');
+  // 🆕2026-12-05＝「各シグニアタックステップに合計一度」の数え始め（ここが唯一の書き手）。
+  const reset = { ...resetBoundary(state, 'attack-phase-start'),
+    attacked_signi_count_at_attack_phase_start: state.attacked_signi_ids?.length ?? 0 };
   // 🆕§5.3 `O-510`（2026-09-16）＝「次のターンの**メインフェイズの間**」の能力喪失はここで解ける。
   //   ⚠**その分だけ抜く**＝`abilities_removed` には別の効果由来の分も入っているので、丸ごと空にしない。
   // ⚠**`reset` ではなく `state` から読む**＝このキーは上の登録で

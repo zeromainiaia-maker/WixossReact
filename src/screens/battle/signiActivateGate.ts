@@ -162,7 +162,8 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
   const hasCharmInZone = (my.field.signi_charms?.[zoneIndex] ?? null) !== null;
   const isCharmActivateBlocked = hasCharmInZone && fieldSigniStacks(op).some(s => {
     const top = s?.at(-1);
-    return !!top && (effectsMap.get(top) ?? []).some(eff =>
+    // 🆕2026-12-05（レガシーのレゾナ確認・`WX08-006-E1`）＝**能力を失った**《アラクネ・パイダ》の【常】は効かない（旧＝封じが残った）。
+    return !!top && !op.abilities_removed?.includes(top) && (effectsMap.get(top) ?? effectsMap.get(top.split('#')[0]) ?? []).some(eff =>
       eff.effectType === 'CONTINUOUS' &&
       (eff.action as StubAction).type === 'STUB' &&
       (eff.action as StubAction).id === 'RESTRICT_CHARMED_SIGNI_ACTIVATED'

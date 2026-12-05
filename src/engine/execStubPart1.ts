@@ -661,18 +661,18 @@ export function execStubPart1(
     if (!source || !sourceName || zone < 0) return done(addLog(ctx, '発生源シグニが場にいない'));
     const fetchName = stub.fetchCardName ?? sourceName;
     const fetched = ctx.ownerState.lrig_deck.find(cn => cn !== source && ctx.cardMap.get(getCardNum(cn))?.CardName === fetchName);
-    const signi = ctx.ownerState.field.signi.map(stack => stack ? [...stack] : null);
-    const returned = signi[zone]!.pop()!;
-    if (signi[zone]!.length === 0) signi[zone] = null;
-    const nextLrigDeck = [...ctx.ownerState.lrig_deck, returned];
-    // 配置制限（§6.4 続き405 の `deployLimit.ts` funnel）を通す。⚠**同一ゾーンの入れ替えなので体数は不変**
-    //   ＝`fieldCountAdjust:1`（この配置と同時に場を空ける1体）で count 制限には掛からないが、
-    //   **パワー制限（「パワーN以上のシグニを新たに場に出せない」）は掛かる**＝従来はここだけ素通りしていた。
+    // 🆕2026-12-05（レガシーのレゾナ確認）＝**先に場を離れさせてから**関所に通す。
+    //   🔴旧＝戻すシグニを場に残したまま関所を通していた＝リミットを自分の分だけ多く数え（PR-470A はレベル2）、
+    //     付いていた【チャーム】【アクセ】・下のカードは**新しく出したシグニに付いたまま**残っていた。
+    //   ⇒ 場を離れる規約（下のカード・チャーム・アクセはトラッシュ）は `removeFromField` 1本に任せる。
+    const left = removeFromField(source, ctx.ownerState);
+    const nextLrigDeck = [...left.lrig_deck, source];
+    const signi = left.field.signi.map(stack => stack ? [...stack] : null);
+    // 配置制限（§6.4 続き405 の `deployLimit.ts` funnel）を通す＝パワー制限・レベル・リミット。
     const deployBlocked = fetched ? deployLimitBlockReason({
-      placingState: ctx.ownerState, opponentState: ctx.otherState,
+      placingState: left, opponentState: ctx.otherState,
       cardNum: fetched, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
       contCountCap: ctx.deployCountCapSelf, lrigLimit: ctx.lrigLimitSelf, isPlacingOwnerTurn: ctx.isOwnerTurn,
-      fieldCountAdjust: 1,
       placementSource: effectPlacementSource(ctx.sourceCardNum, ctx.cardMap),
       placementSourceCardNum: ctx.sourceCardNum,
     }) : null;
@@ -682,9 +682,9 @@ export function execStubPart1(
       signi[zone] = [fetched];
     }
     const next = {
-      ...ctx.ownerState,
+      ...left,
       lrig_deck: nextLrigDeck,
-      field: { ...ctx.ownerState.field, signi },
+      field: { ...left.field, signi },
       ...(fetched ? { signi_played_from_non_hand_this_turn: [
         ...(ctx.ownerState.signi_played_from_non_hand_this_turn ?? []).filter(n => n !== fetched), fetched,
       ] } : {}),

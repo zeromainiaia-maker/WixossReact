@@ -918,7 +918,7 @@ export async function resolvePendingSigniBattleFor(
           //   **他のどの置換（トラッシュ／手札／デッキ下／除外）よりも優先する**。
           //   ⚠旧実装は「代わりにルリグトラッシュ」と印刷された5枚しか見ておらず、
           //     **残り41枚のレゾナはエナゾーンへ行っていた**（＝相手にエナを献上し、二度と出せなくなる）。
-          const resonaDest = resonaLeaveDestination(opTopCardNum ?? '', battleCardMap, effectsMap);
+          const resonaDest = resonaLeaveDestination(opTopCardNum ?? '', battleCardMap, effectsMap, { banish: true, abilitiesRemoved: opS.abilities_removed });
           const banishToLrigTrash = resonaDest === 'lrig_trash';
           const banishToLrigDeck = resonaDest === 'lrig_deck';
           // 🆕`R-45b`＝**クラフトは場を離れるとゲームから取り除かれる**（2026-09-17 ユーザー裁定）。
@@ -1200,7 +1200,7 @@ export async function resolvePendingSigniBattleFor(
           const frozenMyToDeckBottom = opFrozenOvr.frozenBanishToDeckBottom;
           const frozenMyToTrash = !frozenMyToDeckBottom && opFrozenOvr.frozenLeaveToTrash;
           // 🔴**§5.6 `C-9` `R-45`＝アタック側も同じ規則**（防御側と写経にならないよう `resonaZone.ts` の1本を共有）。
-          const resonaMyDest = resonaLeaveDestination(myTopNum, battleCardMap, effectsMap);
+          const resonaMyDest = resonaLeaveDestination(myTopNum, battleCardMap, effectsMap, { banish: true, abilitiesRemoved: myS.abilities_removed });
           const banishMyToLrigTrash = resonaMyDest === 'lrig_trash';
           const banishMyToLrigDeck = resonaMyDest === 'lrig_deck';
           const banishMyToExileCraft = resonaMyDest === 'exile';   // `R-45b`

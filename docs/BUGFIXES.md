@@ -1,5 +1,22 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-05 レガシーのレゾナ 46枚を確認（ユーザー指示）＝BUG 13枚・直した系統8つ
+
+実機の要否＝`src/screens/`（`limitExcess.ts`・`ruleChecks.ts`・`signiActivateGate.ts`・`signiAttackGate.ts`・`lrigLimit.ts`・`turnScopedState.ts`・`turnEndLrigDeckReturn.ts`・`battleMaterials.ts`）を触った＋新しい値（`lrig_limit_mod_until_own_main_phase_end`・`forbiddenZones`）＝実機まで＝`v332ColorlessForbidden`・`v333CharmActBlocked`・`v333CharmActLost` PASS。⚠白化（`WX08-005`）・各ステップに一度（`WX13-005A`）・リミット（`WXDi-P16-047`）・返却の付随物は純関数を golden で固定（実機シナリオは書いていない）。
+
+| 項目 | 真因 | 影響 | 検証 |
+|---|---|---|---|
+| 能力を失ったシグニの封じ | `calcContinuousBlockedActions` の走査（シグニ・ルリグ・各種 STUB）がどれも `abilities_removed` を見ていなかった → 入口で「能力を失った個体には効果を返さない」効果表（`AbilityAwareEffects`）に寄せた | 【常】で何かを封じる全カード（`WX14-017-E2` ほか） | golden「WX14-017-E2」（能力喪失）・反転あり |
+| 出現条件を無視して出すレゾナ | `SUMMON_RESONA_FROM_LRIG_DECK`／`INTERNAL_PLACE_SUMMONED_RESONAS` が配置の関所（レベル・リミット・体数・配置禁止）を通らず、支払いの記録も前のレゾナのものが残った | 11効果（`WD12-007`・`WX10-040`・`WX13-007` ほか） | golden「WX10-040-E1」・反転あり |
+| ルリグデッキへ戻す2経路 | PR-470A の入れ替えは戻すシグニを場に残したまま関所を通し（リミット二重計上）、一時レゾナの返却は最前面だけ外していた → どちらも `removeFromField` | `PR-470A`・`WX07-050`・`WX16-Re18` | golden 2本・反転あり |
+| バニッシュ時だけの置換 | `BANISH_TO_LRIG_TRASH_INSTEAD` を離れ方を問わず・能力喪失も見ずに当てていた → `resonaLeaveDestination` に `{ banish, abilitiesRemoved }` | `WX10-008`・`WX10-020`・`WX10-024`・`WX11-013`・`WX13-028` | golden「WX10-008-E1」＋既存 R-45 2本を新仕様へ |
+| 無色のシグニ | `WX14-017-E2`「すでに場に出ている無色のシグニはトラッシュ」が無く、効果で出す関所も見ていなかった → `planLimitExcess.forbiddenZones`＋`deployLimitBlockReason` の `COLORLESS_BAN`。E1 のエナ全色化も能力喪失・チアゾーンを見る | `WX14-017` | golden 2本・実機 `v332` |
+| チャーム付きの【起】封じ | `WX08-006-E1` が能力を失っても効いた | `WX08-006` | golden・実機 `v333` |
+| エナ以外を白に | `WX08-005-E1` は色を足すだけ・相手側に効かず・エナは元に戻らなかった → `buildBattleCardMap` で置き換え（E2 の効果耐性は instance を引く） | `WX08-005` | golden |
+| 各アタックステップに一度／リミット | `WX13-005A-E2` を「このターン合計一度」と同じにしていた／`WXDi-P16-047` の「次の…メインフェイズ終了時まで」を「次のターンの間」で読んでいた（公式FAQ＝グロウで外れる） | `WX13-005A`・`WXDi-P16-047` | golden 2本 |
+
+解釈待ち＝`O-588`（`WX16-Re19`「次の対戦相手のメインフェイズの間」の終わり・PLAN 索引H）。検証＝`npm run regen`・`npm run gates` 全緑（golden 4750/4750・ターン限定フィールドの T1 を 46/121 へ較正）・smoke CRASH/HANG/INVARIANT 0。
+
 ## 2026-12-05 レガシーのルリグ 448枚を確認（ユーザー指示）＝BUG 9枚・直した系統7つ
 
 実機の要否＝`src/screens/`（`limitExcess.ts`・`LimitExcessModal.tsx`・`BattleScreen.tsx`・`ruleChecks.ts`・`headlessMatch.ts`・`performKeyPiece.ts`・`execCtxDeps.ts`）を触った＋新しい機構＝実機まで＝`v328DeployCapAsk`／`v329CountCapRule`／`v330KeyPlacedTrigger`／`v331UnderLrigAuto` PASS。台帳＝CARD_REVIEW.md「ルリグ」。
