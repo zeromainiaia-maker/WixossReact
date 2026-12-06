@@ -283,6 +283,7 @@ import { collectPieceCutinCandidates } from '../src/screens/battle/pieceCutin';
 import { PIECE_CUTIN_COMMIT_ORDER } from '../src/screens/battle/pieceCutinCommit';
 import { isHandSigniPlayBlockedByPower, isSigniAutoAbility, findSigniAutoPayGate, wrapSigniAutoPayGate } from '../src/engine/blockAction';
 import { listActivatableSeedEffects, listActivatableSigniEffects } from '../src/screens/battle/signiActivateGate';
+import { expandCostSubstituteVariants } from '../src/screens/battle/costSubstituteVariants';
 import { attachedOrUnderCostCandidates, payAttachedOrUnderTrash } from '../src/screens/battle/attachedOrUnderCost';
 import { multiZoneExileAffordable, payMultiZoneExileCost } from '../src/screens/battle/multiZoneExileCost';
 import { CPU_AUTO_PAYABLE_COST_KEYS, activatedEnergyCostStr, cpuCanAutoPayActivatedCost, listCpuSigniActivated, pickCpuDiscardCostIndices, pickCpuEnergyTrashIndices, pickCpuFieldTrashZones, pickCpuSigniActivated, pickCpuTrashArtsNums, pickCpuTrashExileIndices, pickCpuUnderSelfTrashKeys, selectEnergyIndicesForCost } from '../src/screens/battle/cpuActivate';
@@ -87091,6 +87092,86 @@ test('§5.8 WX05-019 ルーブル：【常】で能力を失った後に得た�
   ok(lancer(r2.ownerState, r2.otherState), '前提：ルーブルが居なければ【ランサー】を持つ');
   const opp2 = { ...r2.otherState, field: { ...r2.otherState.field, signi: [null, null, ['WX05-019']] } } as PlayerState;
   ok(!lancer(r2.ownerState, opp2), '🔴能力を得た後に場に出たルーブルの【常】で、前に得た【ランサー】が残った');
+}));
+
+// 🆕2026-12-06（§5.8 `WX05-032`）＝「この効果でクラッシュされたカードのライフバーストは発動しない」＝そのクラッシュ1枚だけ（エナへ）。
+//   🔴旧＝クラッシュの後ろに「このターン、対戦相手のライフバーストは発動しない」を立て、そのターンのほかのクラッシュのバーストまで止めた。
+test('§5.8 WX05-032 アヴェンジャー：「この効果でクラッシュされた」バーストの不発はその1枚だけ（WX13-043・WXK01-051 も）', () => withSavedCursor(() => {
+  for (const [num, id] of [['WX05-032', 'WX05-032-E2'], ['WX13-043', 'WX13-043-E2'], ['WXK01-051', 'WXK01-051-E1']] as const) {
+    const s = JSON.stringify(effectsMap.get(num)?.find(e => e.effectId === id)?.action ?? null);
+    ok(s.includes('"crashNoBurst":true'), `🔴${id}: クラッシュが crashNoBurst でない`);
+    ok(!s.includes('SUPPRESS_LIFE_BURST_ON_CRASH'), `🔴${id}: ターン全体のバースト封じが残っている`);
+  }
+  const act = effectsMap.get('WX05-032')!.find(e => e.effectId === 'WX05-032-E2')!.action;
+  const r = executeAction(act, mkCtx({}, {}, 'WX05-032'));
+  ok(r.done, '前提：対話なしで解決');
+  ok(!r.otherState.suppress_life_burst, '🔴相手のライフバーストをターンごと封じた');
+  eq(r.otherState.life_crashed_this_turn, 1, '1枚クラッシュ');
+  // ドライブ状態のシグニが無ければバーストは普通に発動する（WXK01-051）。
+  const k = effectsMap.get('WXK01-051')!.find(e => e.effectId === 'WXK01-051-E1')!.action as { then?: { else?: { triggerBurst?: boolean } } };
+  eq(k.then?.else?.triggerBurst, true, '🔴WXK01-051: ドライブ状態のシグニが無いときのクラッシュがバーストありでない');
+}));
+
+// 🆕2026-12-06（§5.8 `WX07-027`・公式FAQ）＝「この能力の使用コストに含まれる《青》を支払う際、代わりに手札から＜原子＞のシグニを１枚捨ててもよい」
+//   ＝《青》の1つ1つを代えられる（3枚捨てればエナ0枚でも使える）。旧＝宣言だけで支払いのどこも読んでいなかった。
+test('§5.8 WX07-027 羅原Ｈ：《青》を1つずつ＜原子＞のシグニを捨てることに代えられる（3枚捨てればエナ0枚でも使える）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX07-027')!.find(e => e.effectId === 'WX07-027-E2')!;
+  const vs = expandCostSubstituteVariants([eff]);
+  eq(vs.length, 4, '🔴代えた数ごと（0〜3）の【起】にならない');
+  eq(vs.map(v => (v.cost?.energy ?? []).reduce((s, c) => s + c.count, 0)).join(','), '3,2,1,0', 'エナの数');
+  eq(vs.map(v => v.cost?.handDiscardSigni?.count ?? 0).join(','), '0,1,2,3', '捨てる枚数');
+  ok(vs.every(v => !v.cost?.costSubstitute), '宣言は展開後に残さない');
+  const atoms = [...cardMap.values()].filter(c => isSigni(c) && (c.CardClass ?? '').includes('原子') && c.CardNum !== 'WX07-027').slice(0, 3).map(c => c.CardNum);
+  eq(atoms.length, 3, '前提：＜原子＞のシグニ3枚');
+  const my = { ...mkState({ signi: ['WX07-027', null, null] }), energy: [], hand: atoms } as PlayerState;
+  const usable = listActivatableSigniEffects({ my, op: mkState({ signi: [SIGNI, null, null] }), zoneIndex: 0, phase: 'MAIN', isMyTurn: true,
+    effectsMap, cardMap: cardMap as Map<string, CardData> }).filter(e => e.effectId === 'WX07-027-E2');
+  ok(usable.some(e => (e.cost?.energy ?? []).length === 0 && e.cost?.handDiscardSigni?.count === 3), '🔴エナ0枚・＜原子＞3枚を捨てる【起】が出ない');
+  const my2 = { ...my, hand: atoms.slice(0, 2) } as PlayerState;
+  const usable2 = listActivatableSigniEffects({ my: my2, op: mkState({ signi: [SIGNI, null, null] }), zoneIndex: 0, phase: 'MAIN', isMyTurn: true,
+    effectsMap, cardMap: cardMap as Map<string, CardData> }).filter(e => e.effectId === 'WX07-027-E2');
+  ok(!usable2.some(e => e.cost?.handDiscardSigni?.count === 3), '🔴＜原子＞2枚しか無いのに3枚捨てる【起】が出た');
+  ok(usable2.some(e => e.cost?.handDiscardSigni?.count === 2), '＜原子＞2枚なら2枚捨てる【起】は出る');
+}));
+
+// 🆕2026-12-06（§5.8 `WX07-029`）＝「あなたのすべてのシグニのパワーを２倍にする」はチアゾーンのシグニも。
+test('§5.8 WX07-029 ウサ：パワー2倍はチアゾーンのシグニも（あなたのすべてのシグニ）', () => withSavedCursor(() => {
+  const a = fresh(), b = fresh();
+  const ctx = mkCtx({ signi: [a, null, null] }, {}, 'WX07-029');
+  ctx.ownerState = { ...ctx.ownerState, field: { ...ctx.ownerState.field, cheer: b } } as PlayerState;
+  ctx.effectivePowers = new Map([[a, 5000], [b, 7000]]);
+  const r = executeAction({ type: 'STUB', id: 'POWER_DOUBLE_ALL' } as EffectAction, ctx);
+  const mods = r.ownerState.temp_power_mods ?? [];
+  eq(mods.find(m => m.cardNum === a)?.delta, 5000, 'シグニゾーンのシグニ＋5000');
+  eq(mods.find(m => m.cardNum === b)?.delta, 7000, '🔴チアゾーンのシグニが2倍にならない');
+}));
+
+// 🆕2026-12-06（§5.8 `WX08-029`）＝原文「このシグニは〜を得る」「このシグニの基本パワーは」なのに対象が「あなたのシグニ1体」
+//   （`thisCardOnly` なし）＝**ほかの自分のシグニを選べた／選ばされた**。同じ形の live 全数を見る。
+test('§5.8 WX08-029 トオン：「このシグニは〜を得る」はこのシグニだけ（ほかの自分のシグニを選ばない・同じ形7効果）', () => withSavedCursor(() => {
+  const ids = ['WD02-011-E1', 'WX03-048-E1', 'WX08-029-E2', 'WX08-037-E1', 'WX14-026-E2', 'WX17-025-E3', 'WXK07-043-E1'];
+  const bad: string[] = [];
+  const walk = (n: unknown, id: string): void => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(x => walk(x, id)); return; }
+    const o = n as Record<string, unknown> & { target?: { type?: string; owner?: string; count?: unknown; filter?: { thisCardOnly?: boolean } } };
+    if (typeof o.type === 'string' && /^(GRANT_|POWER_SET)/.test(o.type) && o.target?.type === 'SIGNI' && o.target.owner === 'self'
+      && o.target.count === 1 && !o.target.filter?.thisCardOnly) bad.push(`${id}:${o.type}`);
+    for (const v of Object.values(o)) walk(v, id);
+  };
+  for (const id of ids) {
+    const e = effectsMap.get(id.replace(/-E\d+$/, ''))!.find(x => x.effectId === id)!;
+    walk(e.action, id);
+  }
+  eq(bad.join(','), '', '🔴「このシグニ」なのに対象が自分のシグニ1体');
+  // 実行：ほかに自分のシグニがいても選ばせず、このシグニにだけ付く。
+  const other = fresh();
+  const ctx = mkCtx({ signi: ['WX08-029', other, null] }, {}, 'WX08-029');
+  const e2 = effectsMap.get('WX08-029')!.find(x => x.effectId === 'WX08-029-E2')!;
+  const r = executeAction(e2.action, ctx);
+  ok(!r.pendingInteraction, '🔴付ける先を選ばせた');
+  const g = r.ownerState.keyword_grants ?? {};
+  ok((g['WX08-029'] ?? []).length > 0 && !(g[other] ?? []).length, '🔴このシグニに付かない／ほかに付いた');
 }));
 
 // 🆕2026-12-06（§5.8 `WD04-009-E2`）＝「このシグニは…かぎり「【自】…」を得る」は**得た能力**＝新たに能力を得られない間は誘発しない。

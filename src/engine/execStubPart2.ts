@@ -511,10 +511,11 @@ export function execStubPart2(
   if (stub.id === 'POWER_DOUBLE_ALL') {
     const modsPDA = [...(ctx.ownerState.temp_power_mods ?? [])];
     let boostedPDA = 0;
-    for (let zi = 0; zi < 3; zi++) {
-      const top = ctx.ownerState.field.signi[zi]?.at(-1);
+    // 🆕2026-12-06（§5.8 `WX07-029`）＝チアゾーンのシグニも「あなたのシグニ」（`fieldSigniStacks`）・同名2体目（instance id）の印刷パワーも読む。
+    for (const stackPDA of fieldSigniStacks(ctx.ownerState)) {
+      const top = stackPDA?.at(-1);
       if (!top) continue;
-      const curPw = ctx.effectivePowers?.get(top) ?? parseInt(ctx.cardMap.get(top)?.Power ?? '0', 10);
+      const curPw = ctx.effectivePowers?.get(top) ?? parseInt(cardOf(ctx.cardMap, top)?.Power ?? '0', 10);
       modsPDA.push({ cardNum: top, delta: curPw });
       boostedPDA++;
     }

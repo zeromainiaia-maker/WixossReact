@@ -5617,6 +5617,13 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     // 旧 live は `opponentSelects` が無く**こちらが相手のシグニを選べる**（＝除去として強すぎる）別物だった。
     {"effectId":"WXK11-027-E2","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"TRASH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"opponentSelects":true},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
   ],
+  // 🆕2026-12-06（§5.8 `WX05-032`）＝上の `WX13-043` の注記と同じ（バーストを止めるのはこのクラッシュ1枚だけ）。
+  "WX05-032": [
+    {"effectId":"WX05-032-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"handDiscardSigni":{"count":3,"story":"ウェポン"}},"action":{"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":false,"crashNoBurst":true},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  "WXK01-051": [
+    {"effectId":"WXK01-051-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"赤","count":3}]},"action":{"type":"CONDITIONAL","condition":{"type":"LIFE_COUNT","owner":"opponent","operator":"gte","value":2},"then":{"type":"CONDITIONAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","isDrive":true}},"then":{"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":false,"crashNoBurst":true},"else":{"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":true}}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
   "WXK01-054": [
     {"effectId":"WXK01-054-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"cost":{"discard":2},"action":{"type":"STUB","id":"DRAW_AT_TURN_END","value":2},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
@@ -12240,8 +12247,11 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   同じ形は `WX14-026-E2` が live で稼働している（`LRIG_COLOR` の hit 9件の1つ）。
   // ⚠内側の `CONDITIONAL{IS_MY_TURN}` は「そうした場合」＝did-it ゲート（規則13）なのでそのまま残す。
   // ⚠母集団＝原文「あなたのセンタールリグが〜の場合」は10効果あるが、**条件が落ちているのはこの1件だけ**。
+  // 🆕2026-12-06（§5.8 `WX05-032`）＝「この効果でクラッシュされたカードのライフバーストは発動しない」＝`crashNoBurst`（エナへ・バースト無し）。
+  //   🔴旧＝クラッシュ（バーストあり）の**後ろ**に `SUPPRESS_LIFE_BURST_ON_CRASH`（相手に「このターンのバーストは発動しない」）＝
+  //   そのターンの**ほかのクラッシュのバーストまで**止めていた（WX13-043-E2・WXK01-051-E1 も同じ形）。
   "WX13-043": [
-    {"effectId":"WX13-043-E2","effectType":"AUTO","timing":["ON_MAIN_PHASE_START"],"action":{"type":"CONDITIONAL","condition":{"type":"LRIG_COLOR","owner":"self","color":"赤"},"then":{"type":"SEQUENCE","steps":[{"type":"TRASH","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","thisCardOnly":true}}},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":true}},{"type":"STUB","id":"SUPPRESS_LIFE_BURST_ON_CRASH"}]}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"WX13-043-E2","effectType":"AUTO","timing":["ON_MAIN_PHASE_START"],"action":{"type":"CONDITIONAL","condition":{"type":"LRIG_COLOR","owner":"self","color":"赤"},"then":{"type":"SEQUENCE","steps":[{"type":"TRASH","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","thisCardOnly":true}}},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":false,"crashNoBurst":true}}]}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
 
   // ── WX14-CB03 の【自】＝**「対戦相手のセンタールリグがレベル５の場合」が丸ごと無かった**

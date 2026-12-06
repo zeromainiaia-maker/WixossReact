@@ -31788,6 +31788,27 @@ function repairSemanticBatch247(effects: CardEffect[]): void {
  * `O-353`：宣言直後に自分のデッキを公開・探索する文型だけ、候補を自分のデッキへ配線する。
  * カード番号ではなく効果単位の原文で絞り、相手のデッキトップ／手札を当てる宣言には触れない。
  */
+// 🆕2026-12-06（§5.8 `WX08-029`）＝原文が「**このシグニは**〜を得る」「**このシグニの**基本パワーは」で、対象を選ぶ言い回し（「１体」）が
+//   無いのに、付与先が「あなたのシグニ1体」（`thisCardOnly` なし）のまま出る経路が7効果あった＝**ほかの自分のシグニを選べた**。
+//   全 rewriter の後に1回だけ、効果単位の原文で刻む（経路ごとに直すと別の経路で同じ形が残る）。
+function stampThisSigniSubject(sourceText: string, action: EffectAction): EffectAction {
+  if (!/このシグニ(は|の基本パワー)/.test(sourceText) || /１体|1体/.test(sourceText)) return action;
+  const walk = (n: unknown): unknown => {
+    if (!n || typeof n !== 'object') return n;
+    if (Array.isArray(n)) return n.map(walk);
+    const o = n as Record<string, unknown>;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(o)) out[k] = walk(v);
+    const t = o.target as { type?: string; owner?: string; count?: unknown; filter?: Record<string, unknown> } | undefined;
+    if (typeof o.type === 'string' && /^(GRANT_|POWER_SET$)/.test(o.type) && t?.type === 'SIGNI' && t.owner === 'self' && t.count === 1
+      && !o.targetsLastProcessed && !o.targetsTriggerSource && !o.targetsStored
+      && Object.keys(t.filter ?? {}).every(k => k === 'cardType')) {
+      out.target = { ...t, filter: { ...(t.filter ?? {}), thisCardOnly: true } };
+    }
+    return out;
+  };
+  return walk(action) as EffectAction;
+}
 function stampSelfDeckDeclareNamePool(sourceText: string, action: EffectAction): EffectAction {
   const declaresBeforeOwnDeck = /(?:無色ではない)?(?:シグニの)?カード名[１1一]つを宣言する。あなたのデッキ(?:の上)?から/.test(sourceText);
   const declaresAcrossOwnZones = /無色ではないシグニのカード名[１1一]つを宣言する。このゲームの間、あなたのメインデッキと手札と場にある宣言したシグニ/.test(sourceText);
@@ -32867,6 +32888,8 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     if (effect.parseStatus !== 'AUTO') continue;
     effect.action = stampSelfDeckDeclareNamePool(currentSourceTexts.get(effect.effectId) ?? '', effect.action);
     effect.action = stampAllCardsDeclareNamePool(currentSourceTexts.get(effect.effectId) ?? '', effect.action);
+    // ⚠【常】は engine（`effectEngine`）が自分の札として読む＝刻まない（読み方が変わる）。
+    if (effect.effectType !== 'CONTINUOUS') effect.action = stampThisSigniSubject(currentSourceTexts.get(effect.effectId) ?? '', effect.action);
   }
   // 🆕🔴**§5.3 `O-352`（2026-09-13）＝正準形への `abortIfNoCandidate` 刻印は「全 pass のいちばん最後」**
   //   （説明は `stampAbortOnCanonicalOptionalCost` 側）。

@@ -1,3 +1,4 @@
+import { expandCostSubstituteVariants } from './costSubstituteVariants';
 import { perCardRemoved, survivingEffects } from '../../engine/abilityStamps';
 import type { CardData, PlayerState } from '../../types';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
@@ -144,7 +145,8 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
   const topNum = stack[stack.length - 1];
   // REMOVE_ABILITIES で能力を失っているシグニは【起】を発動できない（G085-E2 等）
   // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っていても、失った後に得た能力は残す。
-  const effects = survivingEffects(perCardRemoved(my), topNum, effectsMap.get(topNum) ?? []);
+  // 🆕2026-12-06（§5.8 `WX07-027`）＝「《青》を支払う際、代わりに手札から＜原子＞を捨ててもよい」は代えた数ごとの【起】として出す。
+  const effects = expandCostSubstituteVariants(survivingEffects(perCardRemoved(my), topNum, effectsMap.get(topNum) ?? []));
   if (!effects.some(e => e.effectType === 'ACTIVATED')) return [];
 
   let powersCache = p.effectivePowers;
