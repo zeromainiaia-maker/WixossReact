@@ -1,3 +1,4 @@
+import { grantSurvives, keywordGrantAt, type LossStamp } from '../engine/abilityStamps';
 import { isZoneFrozen } from '../engine/cheerZoneView';
 import type { CardData, PlayerState } from '../types';
 
@@ -52,10 +53,24 @@ export function hasKeyword(
   fieldKeywords?: string[], // 自ターン中に全自シグニが得ているキーワード（field_keyword_grants_active）
   abilitiesRemoved?: string[], // REMOVE_ABILITIES で能力を失っているシグニ（印字・付与いずれのキーワードも持たない）
   keywordAbilitiesRemoved?: Record<string, string[]>, // 指定キーワードだけを失い、新たに得られない
+  /**
+   * 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑪）＝能力を失っているときの喪失の時点と、付与キーワードの時点の持ち主。
+   *   渡すと**失った後に得たキーワード**は残す（`fieldKeywords` は呼び出し側で喪失の後のものだけに絞ってある＝
+   *   `activeFieldGrantKeywordsForSigni`）。省略＝従来どおり何も持たない。
+   */
+  lossCtx?: { state: Pick<PlayerState, 'ability_stamps'>; loss: LossStamp | undefined },
 ): boolean {
-  // 能力を失っているシグニはいかなるキーワードも持たない（「能力を失い、新たに得られない」。G085 等）
-  if (abilitiesRemoved?.includes(cardNum)) return false;
   if (isKeywordAbilityRemoved(cardNum, keyword, keywordAbilitiesRemoved)) return false;
+  // 能力を失っているシグニはいかなるキーワードも持たない（「能力を失い、新たに得られない」。G085 等）
+  if (abilitiesRemoved?.includes(cardNum)) {
+    if (!lossCtx) return false;
+    const wantedL = normalizeKeywordName(keyword);
+    const m = (kw: string) => { const n = normalizeKeywordName(kw); return n === wantedL || n.startsWith(wantedL + ':'); };
+    const keep = (store: string, kws: string[] | undefined) => (kws ?? []).some(kw => m(kw)
+      && grantSurvives(lossCtx.loss, keywordGrantAt(lossCtx.state, store, cardNum, kw)));
+    return keep('keyword_grants', keywordGrants?.[cardNum]) || keep('keyword_grants_until_opp_turn', extraGrants?.[cardNum])
+      || (!lossCtx.loss?.ng && (fieldKeywords?.some(m) ?? false));
+  }
   const card = cardMap.get(cardNum);
   // ⚠**綴りズレ（全角Ｓ／半角S）を吸収する**＝ここが全キーワード照合の funnel（§6.4 O-28）。
   //   素の完全一致に戻すと `GRANT_KEYWORD{'Ｓランサー'}` が丸ごと無言 no-op へ戻る。

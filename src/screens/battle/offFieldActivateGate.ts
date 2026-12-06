@@ -1,3 +1,4 @@
+import { perCardRemoved, survivingEffects } from '../../engine/abilityStamps';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { AttachAcceAction, CardEffect, EffectTiming } from '../../types/effects';
@@ -82,12 +83,12 @@ export function listOffFieldActivatableEffects(p: {
   if (!timing) return [];
   if (zone !== 'hand') {
     // §6.4 O-17＝領域を跨いだ能力喪失はトラッシュ／エナのカードにも `abilities_removed` を積む。
-    if (my.abilities_removed?.includes(cardNum)) return [];
+    // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っていても、失った後に得た能力は残す。（下の走査が `survivingEffects` で絞る）
     // §6.4 O-10＝「対戦相手のトラッシュ…にあるカードは能力を失い」（`WX12-023`）。
     if (zone === 'trash' && isTrashImmuneByOpponent(op, cardMap, effectsMap)) return [];
   }
   const out: CardEffect[] = [];
-  for (const eff of effectsMap.get(cardNum) ?? []) {
+  for (const eff of (zone === 'hand' ? effectsMap.get(cardNum) ?? [] : survivingEffects(perCardRemoved(my), cardNum, effectsMap.get(cardNum) ?? []))) {
     if (eff.effectType !== 'ACTIVATED') continue;
     const energyAcce = zone === 'energy' && isEnergyAcceActivated(eff);
     if (zone === 'trash' ? !eff.trashActivated : zone === 'energy' ? !(eff.energyActivated || energyAcce) : !eff.handActivated) continue;

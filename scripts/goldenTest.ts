@@ -272,6 +272,7 @@ import { encodeLancerScopesInText, evaluateShadowScope, parseShadowScopeText, ha
 import { detectBanishedSigni, detectPlacedSigni, detectTrashedSigni, detectDeckTrashed, countRefresh, detectPowerDecrease, detectPowerDecreaseSources, detectNewlyFrozen, countMovedToDeck, countMovedToDeckFromField, countCharmsToTrash, countMagicBoxesFlipped, countAcceToTrash, countCoinsGained, detectSoulAttached, detectCardAttached, countEnergyToTrash, countEnergyLeftZone } from '../src/engine/boardDiff';
 import { collectReturnableAssistLrigTops } from '../src/engine/assistLrig';
 import { getSigniAttackKeywordState } from '../src/screens/battle/signiAttackKeywords';
+import { perCardLossOf } from '../src/engine/abilityStamps';
 import { resolveTurnEndFacedownReturns, resolveSecondMainFacedownReturns, moveFieldSigniFacedown, scheduleTurnEndFacedownReturns } from '../src/engine/facedownSigni';
 import { attackFieldTrashCost, canPayAttackFieldTrashCost, clearAttackFieldTrashCosts, payAttackFieldTrashCost } from '../src/screens/battle/attackFieldTrashCost';
 import { applyForcedTurnEnd, clearEndingPlayerTurnState, TURN_SCOPED_STATE_FIELDS, activateTurnStartScopedState, clearAttackPhaseScopedState, clearMainPhaseScopedState, clearTurnEndScopedState, closeSpellCheckZone, consumeFreeGrowThisTurn, consumeSpellNegationThisTurn, consumeGuardAltLoseAbility } from '../src/screens/battle/turnScopedState';
@@ -87017,6 +87018,79 @@ test('§5.8 WX05-019 ルーブル：正面のシグニ（【常】で能力を�
   ok(liveAutoEffectsOf(env, 'WD04-009', sei, mkState({}), true).some(e => e.effectId === 'WD04-009-E2'), '前提：得ている【自】も返す');
   ok(!liveAutoEffectsOf(env, 'WD04-009', { ...sei, ability_gain_blocked_this_turn: true }, mkState({}), true).some(e => e.effectId === 'WD04-009-E2'),
     '🔴新たに能力を得られないのに手集めの入口が得た【自】を返す');
+}));
+
+// 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑪⑫・ユーザー決定）＝能力の喪失と付与の順番。原文が「能力を失う」だけなら**失った後に得た能力は有効**、
+//   「新たに得られない」付きなら得られない。1回きりの効果＝解決した時点／【常】＝その【常】を持つカードが場に出た時点。
+test('§5.8 WX05-019 能力の喪失と付与の順番：失った後に得た能力は残る・前に得た能力と印刷の能力は失う・「新たに得られない」は止める', () => withSavedCursor(() => {
+  const S = fresh();
+  const RA = (noNewGain?: boolean) => ({ type: 'REMOVE_ABILITIES', target: { type: 'SIGNI', owner: 'self', count: 'ALL' }, until: 'UNTIL_END_OF_TURN', ...(noNewGain ? { noNewGain: true } : {}) } as EffectAction);
+  const KW = { type: 'GRANT_KEYWORD', keyword: 'ランサー', duration: 'UNTIL_END_OF_TURN', target: { type: 'SIGNI', owner: 'self', count: 'ALL' } } as EffectAction;
+  const GE = { type: 'GRANT_EFFECT', duration: 'UNTIL_END_OF_TURN', target: { type: 'SIGNI', owner: 'self', count: 'ALL' },
+    effect: { effectId: 'GOLDEN-STAMP-E1', effectType: 'AUTO', timing: ['ON_ATTACK'], action: { type: 'DRAW', owner: 'self', count: 1 } } } as EffectAction;
+  const run = (acts: EffectAction[]) => {
+    let ctx = mkCtx({ signi: [S, null, null] }, {}, S);
+    for (const a of acts) {
+      const r = executeAction(a, ctx);
+      ok(r.done, `前提：${a.type} が対話なしで解決する`);
+      ctx = { ...ctx, ownerState: r.ownerState, otherState: r.otherState };
+    }
+    const st = ctx.ownerState;
+    return {
+      lancer: hasKeyword(S, 'ランサー', cardMap as Map<string, CardData>, st.keyword_grants, undefined, st.keyword_grants_until_opp_turn, undefined,
+        st.abilities_removed, st.keyword_abilities_removed, { state: st, loss: perCardLossOf(st, S) }),
+      attackLancer: getSigniAttackKeywordState(S, st, ctx.otherState, cardMap as Map<string, CardData>, new Map()).isLancer,
+      granted: grantedEffectsOf(st, S).some(e => e.effectId === 'GOLDEN-STAMP-E1'),
+      lost: !!st.abilities_removed?.includes(S),
+    };
+  };
+  const after = run([RA(), KW, GE]);
+  ok(after.lost, '前提：能力を失っている');
+  ok(after.lancer && after.attackLancer, '🔴能力を失った**後に**得た【ランサー】が無い（公式FAQ⑪）');
+  ok(after.granted, '🔴能力を失った**後に**得た【自】が無い');
+  const before = run([KW, GE, RA()]);
+  ok(!before.lancer && !before.attackLancer, '🔴能力を失う**前に**得た【ランサー】が残った');
+  ok(!before.granted, '🔴能力を失う**前に**得た【自】が残った');
+  const ng = run([RA(true), KW, GE]);
+  ok(!ng.lancer && !ng.attackLancer && !ng.granted, '🔴「新たに得られない」のに後から能力を得た');
+  // 印刷の能力は失う（後から何を得ても戻らない）。
+  const printed = findCard(c => isSigni(c) && (effectsMap.get(c.CardNum) ?? []).some(e => e.effectType === 'CONTINUOUS' && !e.activeCondition
+    && e.action.type === 'GRANT_KEYWORD' && (e.action as { keyword?: string }).keyword === 'ダブルクラッシュ'));
+  let pc = mkCtx({ signi: [printed, null, null] }, {}, printed);
+  for (const a of [RA(), KW]) { const r = executeAction(a, pc); pc = { ...pc, ownerState: r.ownerState, otherState: r.otherState }; }
+  const pk = getSigniAttackKeywordState(printed, pc.ownerState, pc.otherState, cardMap as Map<string, CardData>, new Map());
+  ok(pk.isLancer && !pk.isDoubleCrush, '🔴印刷の【ダブルクラッシュ】が残った／後から得た【ランサー】が無い');
+  // 「新たに得られない」の印は原文から刻む（build 後段）＝live の REMOVE_ABILITIES で、アビリティブロックに「新たに得られない」があれば必ず印を持つ。
+  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const miss: string[] = [];
+  for (const [, effs] of effectsMap) for (const e of effs) {
+    if (!/新たに得られない/.test(srcT[e.effectId] ?? '')) continue;
+    const walk = (n: unknown): boolean => {
+      if (!n || typeof n !== 'object') return false;
+      if (Array.isArray(n)) return n.some(walk);
+      const o = n as Record<string, unknown>;
+      if (o.type === 'REMOVE_ABILITIES' && !o.keywords && !o.noNewGain) return true;
+      return Object.values(o).some(walk);
+    };
+    if (walk(e.action)) miss.push(e.effectId);
+  }
+  eq(JSON.stringify(miss), '[]', '🔴原文が「新たに得られない」なのに REMOVE_ABILITIES に印が無い');
+}));
+
+test('§5.8 WX05-019 ルーブル：【常】で能力を失った後に得た能力は残る（FAQ⑪）・後から場に出たルーブルは前に得た能力も消す', () => withSavedCursor(() => {
+  const KW = { type: 'GRANT_KEYWORD', keyword: 'ランサー', duration: 'UNTIL_END_OF_TURN', target: { type: 'SIGNI', owner: 'self', count: 'ALL' } } as EffectAction;
+  const lancer = (own: PlayerState, opp: PlayerState) => getSigniAttackKeywordState('WX10-070', own, opp, cardMap as Map<string, CardData>, new Map(), [], undefined,
+    { effectsMap, isAttackerTurn: true }).isLancer;
+  // ① ルーブルが居る（＝能力を失っている）ところへ【ランサー】を与える＝残る。
+  const c1 = mkCtx({ signi: ['WX10-070', null, null] }, { signi: [null, null, 'WX05-019'] }, 'WX10-070');
+  const r1 = executeAction(KW, c1);
+  ok(lancer(r1.ownerState, r1.otherState), '🔴【常】で能力を失った後に得た【ランサー】が無い（公式FAQ⑪）');
+  // ② 【ランサー】を得た後にルーブルが場に出る＝失う。
+  const c2 = mkCtx({ signi: ['WX10-070', null, null] }, {}, 'WX10-070');
+  const r2 = executeAction(KW, c2);
+  ok(lancer(r2.ownerState, r2.otherState), '前提：ルーブルが居なければ【ランサー】を持つ');
+  const opp2 = { ...r2.otherState, field: { ...r2.otherState.field, signi: [null, null, ['WX05-019']] } } as PlayerState;
+  ok(!lancer(r2.ownerState, opp2), '🔴能力を得た後に場に出たルーブルの【常】で、前に得た【ランサー】が残った');
 }));
 
 // 🆕2026-12-06（§5.8 `WD04-009-E2`）＝「このシグニは…かぎり「【自】…」を得る」は**得た能力**＝新たに能力を得られない間は誘発しない。

@@ -2629,6 +2629,9 @@ function actionJa(a?: Action, effectType?: string): string {
         : restoreLeadDuration(/能力を(?:失い|失う|得られない)/);
       // 🆕§5.3 `O-554`＝場レベル grant（後から場に出たシグニにも及ぶ）。描かないと per-signi 付与と同じ文になる。
       const durRA = durRA0 + (a.fieldWide ? '（後から場に出たシグニにも及ぶ）' : '');
+      // 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑪）＝「新たに得られない」は印（`noNewGain`）があるときだけ描く。
+      //   無い喪失は、失った後に得た能力が有効（engine の `abilityStamps.ts`）＝描き分けないと両者が同じ文になる。
+      const lossRA = a.noNewGain ? '能力を失い、新たに得られない' : '能力を失う';
       if (a.keywords?.length) {
         return `${targetJa(a.target)}は${a.keywords.map((keyword: string) => `【${keyword}】`).join('')}を失い、新たに得られない${durRA}`;
       }
@@ -2638,7 +2641,7 @@ function actionJa(a?: Action, effectType?: string): string {
         const kinds: string[] | undefined = a.abilityTypes;
         return kinds?.length
           ? `このシグニの正面のシグニの${kinds.map((k: string) => `【${k}】`).join('')}能力は発動しない`
-          : `このシグニの正面のシグニは能力を失い、新たに得られない${durRA}`;
+          : `このシグニの正面のシグニは${lossRA}${durRA}`;
       }
       const subjRA = a.targetsTriggerSource ? `それ（トリガー元${a.target?.type === 'LRIG' ? 'ルリグ' : 'シグニ'}）` : a.target?.thisCardOnly ? 'このシグニ' : targetJa(a.target);
       // 🆕§5.3 `O-130`＝「**効果によって得ている**能力を失う」。落とすと全能力喪失と同じ文になり、
@@ -2651,23 +2654,23 @@ function actionJa(a?: Action, effectType?: string): string {
       //   「全能力を失う」と同じ文になっていた＝**過剰実行と正しい実装が逆翻訳で区別できない**
       //   （`WX25-P2-055-E2` の finding が実際にここで残っていた）。
       if (a.abilityTypes?.length && !a.keywords?.length) {
-        return `${subjRA}は${(a.abilityTypes as string[]).map(k => `【${k}】`).join('')}能力を失い、新たに得られない${durRA}`;
+        return `${subjRA}は${(a.abilityTypes as string[]).map(k => `【${k}】`).join('')}${lossRA}${durRA}`;
       }
       // alsoKeys: 「場にある**キーと**シグニ」＝シグニに加えてそのプレイヤーの全キーも失う（§6.4 O-16(b)）。
       // 落とすと「シグニだけ」に見えて、キー側の実装が入ったことが計器に映らない。
       // allZones: 場だけでなく手札／エナ／トラッシュも対象（§6.4 O-17）。落とすと場限定と同じ文になり、
       // 領域を跨いだことが計器に映らない。
       if (a.target?.allZones) {
-        return `${ownerJa(a.target?.owner)}手札と場とエナゾーンとトラッシュにある${filterJa(a.target?.filter)}シグニは能力を失い、新たに得られない${durRA}`;
+        return `${ownerJa(a.target?.owner)}手札と場とエナゾーンとトラッシュにある${filterJa(a.target?.filter)}シグニは${lossRA}${durRA}`;
       }
       // 🆕extraZones: 足すゾーンを明示した形（「場とトラッシュにある」）。落とすと場限定に見える。
       if (a.target?.extraZones?.length) {
         const zoneJaRA: Record<string, string> = { hand: '手札', energy: 'エナゾーン', trash: 'トラッシュ' };
         const zonesRA = ['場', ...a.target.extraZones.map((z: string) => zoneJaRA[z] ?? z)].join('と');
-        return `${ownerJa(a.target?.owner)}${zonesRA}にある${filterJa(a.target?.filter)}シグニは能力を失い、新たに得られない${durRA}`;
+        return `${ownerJa(a.target?.owner)}${zonesRA}にある${filterJa(a.target?.filter)}シグニは${lossRA}${durRA}`;
       }
       if (a.alsoKeys) {
-        return `${ownerJa(a.target?.owner)}場にあるすべてのキーと${filterJa(a.target?.filter)}シグニは能力を失い、新たに得られない${durRA}`;
+        return `${ownerJa(a.target?.owner)}場にあるすべてのキーと${filterJa(a.target?.filter)}シグニは${lossRA}${durRA}`;
       }
       // alsoCenterLrig: 「**センタールリグと**すべてのシグニ」（段2 第45バッチ）。落とすとシグニだけに見えて、
       // ルリグ側（`lrig_abilities_disabled`）が効いていることが計器に映らない。
@@ -2680,11 +2683,11 @@ function actionJa(a?: Action, effectType?: string): string {
         //   （`WX26-CP1-028-E2` / `WX24-D1-05-E1`）＝**逆翻訳は原文照合の主計器なので嘘をつかせない。**
         if (a.target?.type === 'LRIG') {
           // 🆕§5.3 `O-553`／`O-555`(h)＝アシストも選べる／「この能力以外の」。
-          return `${ownerJa(a.target?.owner)}${a.target?.includeAssistLrig ? 'ルリグ（アシストルリグを含む）1体' : 'センタールリグ'}は${a.exceptThisAbility ? 'この能力以外の' : ''}能力を失い、新たに得られない${durRA}`;
+          return `${ownerJa(a.target?.owner)}${a.target?.includeAssistLrig ? 'ルリグ（アシストルリグを含む）1体' : 'センタールリグ'}は${a.exceptThisAbility ? 'この能力以外の' : ''}${lossRA}${durRA}`;
         }
-        return `${ownerJa(a.target?.owner)}センタールリグとすべての${filterJa(a.target?.filter)}シグニは能力を失い、新たに得られない${durRA}`;
+        return `${ownerJa(a.target?.owner)}センタールリグとすべての${filterJa(a.target?.filter)}シグニは${lossRA}${durRA}`;
       }
-      return `${subjRA}は能力を失い、新たに得られない${a.frontOfSelf ? '（正面）' : ''}${durRA}`;
+      return `${subjRA}は${lossRA}${a.frontOfSelf ? '（正面）' : ''}${durRA}`;
     }
     case 'GRANT_PROTECTION': {
       // CONTINUOUS の self/any count≠ALL（filter/subjectFilterなし）は engine 上「このシグニのみ」に解決される

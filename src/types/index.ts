@@ -13,7 +13,7 @@ export type FieldGrantCondition =
    */
   | { type: 'FRONT_SIGNI_POWER_GTE'; value: number };
 
-export type FieldGrant =
+export type FieldGrant = (
   | {
       kind: 'keyword';
       keyword: string;
@@ -84,7 +84,13 @@ export type FieldGrant =
       filter?: import('./effects').TargetFilter;
       zone?: number;
       condition?: FieldGrantCondition;
-    };
+    }
+) & {
+  /** 🆕2026-12-06（§5.8 `WX05-019`）＝適用された時点（`engine/abilityStamps.ts`）。 */
+  t?: number;
+  /** 🆕2026-12-06＝能力喪失（`abilityLoss`）が「新たに得られない」付きか。 */
+  noNewGain?: boolean;
+};
 
 export type TurnPhase =
   | 'UP' | 'DRAW' | 'ENERGY' | 'GROW' | 'MAIN'
@@ -666,6 +672,14 @@ export interface PlayerState {
   side_attack_empty_zone_damage_class?: string;
   // 能力消去されたシグニのCardNum一覧（**現在のターンだけ**有効。ターン終了時にクリア）
   abilities_removed?: string[];
+  /** 🆕2026-12-06（§5.8 `WX05-019`）＝喪失の時点 `t` と「新たに得られない」`ng`（`engine/abilityStamps.ts`）。 */
+  abilities_removed_info?: Record<string, { t?: number; ng?: boolean }>;
+  /** 🆕2026-12-06＝能力の喪失・付与の時計（両プレイヤー同じ値・大きい方が正）。 */
+  ability_clock?: number;
+  /** 🆕2026-12-06＝場のシグニが場に出た時点（【常】のタイムスタンプ）。記録の無いシグニは直近の刻みより後。 */
+  entered_at?: Record<string, number>;
+  /** 🆕2026-12-06＝付与キーワードの時点（キー＝`kw:<store>:<num>:<kw>`）。 */
+  ability_stamps?: Record<string, number>;
   /**
    * 「ターン終了時まで、〜は**効果によって得ている能力**を失う」（§5.3 `O-130`／`WXK11-019-E2`・`SPK01-13` 選択肢⑤）。
    *

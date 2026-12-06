@@ -1,3 +1,4 @@
+import { perCardRemoved, survivingEffects } from '../../engine/abilityStamps';
 import type { CardData, PlayerState } from '../../types';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import { signiStackAt, isZoneDown } from '../../engine/cheerZone';
@@ -92,12 +93,12 @@ export function listActivatableSeedEffects(p: {
   if (!isMyTurn && phase !== 'ATTACK_ARTS') return [];
   const seedNum = my.field.signi_seeds?.[zoneIndex] ?? null;
   if (!seedNum) return [];
-  if (my.abilities_removed?.includes(seedNum)) return [];
   const blockedSelf = p.contBlockedSelf
     ?? calcContinuousBlockedActions(my, op, isMyTurn, effectsMap, cardMap,
       p.effectivePowers ?? calcFieldPowers(my, op, isMyTurn, effectsMap, cardMap, phase)).forSelf;
   if ((my.blocked_actions ?? []).includes('USE_ACT') || blockedSelf.has('USE_ACT')) return [];
-  return (effectsMap.get(getCardNum(seedNum)) ?? []).filter(e =>
+  // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っていても、失った後に得た能力は残す。
+  return survivingEffects(perCardRemoved(my), seedNum, effectsMap.get(getCardNum(seedNum)) ?? []).filter(e =>
     e.effectType === 'ACTIVATED'
     && (phase === 'MAIN'
       ? (e.timing === undefined || e.timing.includes('MAIN'))
@@ -142,8 +143,8 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
   if (!stack || stack.length === 0) return [];
   const topNum = stack[stack.length - 1];
   // REMOVE_ABILITIES で能力を失っているシグニは【起】を発動できない（G085-E2 等）
-  if (my.abilities_removed?.includes(topNum)) return [];
-  const effects = effectsMap.get(topNum) ?? [];
+  // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っていても、失った後に得た能力は残す。
+  const effects = survivingEffects(perCardRemoved(my), topNum, effectsMap.get(topNum) ?? []);
   if (!effects.some(e => e.effectType === 'ACTIVATED')) return [];
 
   let powersCache = p.effectivePowers;
@@ -163,7 +164,7 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
   const isCharmActivateBlocked = hasCharmInZone && fieldSigniStacks(op).some(s => {
     const top = s?.at(-1);
     // 🆕2026-12-05（レガシーのレゾナ確認・`WX08-006-E1`）＝**能力を失った**《アラクネ・パイダ》の【常】は効かない（旧＝封じが残った）。
-    return !!top && !op.abilities_removed?.includes(top) && (effectsMap.get(top) ?? effectsMap.get(top.split('#')[0]) ?? []).some(eff =>
+    return !!top && survivingEffects(perCardRemoved(op), top, effectsMap.get(top) ?? effectsMap.get(top.split('#')[0]) ?? []).some(eff =>
       eff.effectType === 'CONTINUOUS' &&
       (eff.action as StubAction).type === 'STUB' &&
       (eff.action as StubAction).id === 'RESTRICT_CHARMED_SIGNI_ACTIVATED'

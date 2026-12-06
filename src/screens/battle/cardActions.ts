@@ -3,6 +3,7 @@
 //   ボタンの一覧を返すだけ。⇒ どの盤面でどのボタンが出るかを golden で直接確かめられる。
 //   ⚠本文は画面にあったものをそのまま移した（引数を分解して同じ名前にしてある）。
 //   ⚠使えるかの判定は各 gate（`checkSpellUse`／`checkArtsUse`／`checkKeyPieceUse`／`listOffFieldActivatableEffects`／`planRiseSummon`）の1本＝ここで写経しない。
+import { perCardRemoved, survivingEffects } from '../../engine/abilityStamps';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardAction } from '../../components/BoardComponents';
 import { C } from '../../components/BoardComponents';
@@ -238,7 +239,8 @@ export function trashCardActions(c: CardActionCtx, h: CardActionHandlers, cardNu
   // §6.4 O-17:「対戦相手の（すべての領域／手札と場とエナゾーンとトラッシュに）あるシグニは能力を失う」は
   // トラッシュのカードにも `abilities_removed` を積む。⚠ここで見ないと**トラッシュ起動だけが素通り**して、
   // 領域を跨いだ能力喪失が「候補を広げただけの見せかけ」になる。
-  if (my.abilities_removed?.includes(cardNum)) return actions;
+  // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っていても、失った後に得た能力は残す。
+  if (my.abilities_removed?.includes(cardNum) && survivingEffects(perCardRemoved(my), cardNum, effectsMap.get(cardNum) ?? []).length === 0) return actions;
   // §6.4 O-10（続き514）＝「対戦相手のトラッシュ…にあるカードは能力を失い」（`WX12-023`）＝
   // 相手の場に宣言があれば**自分のトラッシュ起動は丸ごと使えない**。
   if (isTrashImmuneByOpponent(op, battleCardMap, effectsMap)) return actions;
@@ -277,7 +279,7 @@ export function energyCardActions(c: CardActionCtx, h: CardActionHandlers, cardN
   const phase = bs.turn_phase;
   // 🆕2026-09-26＝窓の判定は `offFieldActivateTiming` の1本（相手のアーツステップを含む）。
   if (!offFieldActivateTiming('energy', phase, isMyTurn)) return actions;
-  if (my.abilities_removed?.includes(cardNum)) return actions;
+  if (my.abilities_removed?.includes(cardNum) && survivingEffects(perCardRemoved(my), cardNum, effectsMap.get(cardNum) ?? []).length === 0) return actions;
   // 🆕§5.7 `S-7`＝提示の判定は CPU と同じ `listOffFieldActivatableEffects` 1本。
   for (const eff of listOffFieldActivatableEffects({
     zone: 'energy', cardNum, my, op, turnPhase: phase, isMyTurn,

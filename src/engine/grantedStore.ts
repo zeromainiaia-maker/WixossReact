@@ -1,3 +1,4 @@
+import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
 import type { PlayerState } from '../types';
 import type { CardEffect, TriggerScope, EffectTiming } from '../types/effects';
 
@@ -33,7 +34,7 @@ import type { CardEffect, TriggerScope, EffectTiming } from '../types/effects';
  * ⚠これは**付与ぶんだけ**を返す＝印刷能力（`effectsMap` / `cardMap.effects`）は呼び出し側の担当。
  */
 export function grantedEffectsOf(
-  state: Pick<PlayerState, 'granted_effects' | 'granted_effects_until_opp_turn' | 'granted_abilities_removed' | 'abilities_removed'> | undefined,
+  state: Pick<PlayerState, 'granted_effects' | 'granted_effects_until_opp_turn' | 'granted_abilities_removed' | 'abilities_removed' | 'abilities_removed_info'> | undefined,
   num: string,
 ): CardEffect[] {
   if (!state) return [];
@@ -42,11 +43,9 @@ export function grantedEffectsOf(
   if (lost && (lost.includes(num) || lost.includes(base))) return [];
   // 🆕2026-10-24＝**「能力を失う」（`abilities_removed`）は効果で得た能力も失わせる**（公式ルール＝その時点で持つ能力をすべて失う）。
   //   旧＝ここは「効果で得た能力を失う」（`granted_abilities_removed`）しか見ていなかった。
-  //   ⚠近似＝能力を失った**後に**得た能力も同じターンは読まない（記録に順番が無い）。
-  const lostAll = state.abilities_removed;
-  if (lostAll && (lostAll.includes(num) || lostAll.includes(base))) return [];
+  // 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑪）＝**失った後に得た能力は残す**（「新たに得られない」付きは残さない）＝`abilityStamps.ts`。
   const pick = (map: Record<string, CardEffect[]> | undefined) => map?.[num] ?? (num === base ? undefined : map?.[base]) ?? [];
-  return [...pick(state.granted_effects), ...pick(state.granted_effects_until_opp_turn)];
+  return effectsSurvivingLoss([...pick(state.granted_effects), ...pick(state.granted_effects_until_opp_turn)], perCardLossOf(state, num));
 }
 
 export interface GrantedStoreWatcher {
@@ -90,4 +89,25 @@ export function grantedStoreWatchers(
     if (accept(effect)) out.push({ cardNum: lrigTop, effect });
   }
   return out;
+}
+
+/** 能力ではない付与（制限・効果耐性・内部印）。「能力を得た」に数えない。 */
+export function isAbilityKeywordGrant(kw: string): boolean {
+  if (kw === 'アタックできない' || kw === 'バニッシュされない') return false;
+  if (kw.startsWith('PROTECTION') || kw.startsWith('__')) return false;
+  return true;
+}
+/** 効果で得た能力が残っているか（解決済みの付与ストアだけ。【常】の付与は呼び出し側＝`fieldCandidates`）。 */
+export function hasGainedAbility(
+  cardNum: string,
+  holder?: Pick<PlayerState, 'keyword_grants' | 'keyword_grants_until_opp_turn' | 'granted_effects' | 'granted_effects_until_opp_turn'>
+    & Partial<Pick<PlayerState, 'abilities_removed' | 'abilities_removed_info' | 'ability_stamps'>>,
+): boolean {
+  if (!holder) return false;
+  // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っているなら、失った**後に**得たものだけを数える。
+  const loss = perCardLossOf(holder, cardNum);
+  const kwOk = (store: string) => (kw: string) => isAbilityKeywordGrant(kw) && grantSurvives(loss, keywordGrantAt(holder, store, cardNum, kw));
+  if ((holder.keyword_grants?.[cardNum] ?? []).some(kwOk('keyword_grants'))
+    || (holder.keyword_grants_until_opp_turn?.[cardNum] ?? []).some(kwOk('keyword_grants_until_opp_turn'))) return true;
+  return effectsSurvivingLoss([...(holder.granted_effects?.[cardNum] ?? []), ...(holder.granted_effects_until_opp_turn?.[cardNum] ?? [])], loss).length > 0;
 }

@@ -4153,6 +4153,8 @@ export interface RemoveAbilitiesAction {
   alsoCenterLrig?: boolean;
   /** 🆕§5.3 `O-555`(h)＝「このルリグは**この能力以外の**能力を失う」＝解決中の能力（`sourceEffectId`）だけは残す。 */
   exceptThisAbility?: boolean;
+  /** 🆕2026-12-06（§5.8 `WX05-019`）＝「能力を失い、**新たに得られない**」＝後から得る能力も止める（無ければ失った後に得た能力は有効＝公式FAQ）。 */
+  noNewGain?: boolean;
   until: EffectDuration;
   /**
    * 「〜は**効果によって得ている能力**を失う」（§5.3 `O-130`・live 2効果＝`WXK11-019-E2`／`SPK01-13` 選択肢⑤）。
@@ -7834,6 +7836,8 @@ export type TriggerOriginZone =
 export interface CardEffect {
   effectId: string;
   effectType: EffectType;
+  /** 🆕2026-12-06（§5.8 `WX05-019`）＝効果で得た能力の、得た時点（`engine/abilityStamps.ts`）。印刷の能力には無い。 */
+  grantedAt?: number;
 
   // COPY_LRIG_NAME_ABILITY 等で他カードからコピーされた効果の場合、元カード番号を保持する。
   // テキスト駆動の STUB（GUARD_ALTERNATIVE_COST 等）が元カードの EffectText を解決するために使う。

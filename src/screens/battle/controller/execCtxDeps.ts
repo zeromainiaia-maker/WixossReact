@@ -1,3 +1,4 @@
+import { unionRemoved } from '../../../engine/abilityStamps';
 import { deployCountCap } from '../../../engine/deployLimit';
 import { computeEffectiveLrigLimit } from '../lrigLimit';
 import type { ExecCtx } from '../../../engine/effectExecutor';
@@ -36,11 +37,11 @@ export function makeTrigCtx(p: {
     // 🆕2026-12-06（§5.8 `WX05-019`）＝**【常】で【自】能力を失っているシグニも**（正面・凍結・チャーム・ゾーンの付与）。
     //   🔴旧＝`abilities_removed`（一過性）だけ＝`effsOf` を通る68関数のうち48関数が【常】の喪失を見ず、
     //   《ルーブル》の正面のシグニのアタック時の【自】ほかが誘発していた（自前で見ていたのは20関数だけ）。
-    abilityRemovedNums: new Set([
-      ...collectAbilityRemovedNums(bs.host_state, bs.guest_state),
-      ...collectContinuousAbilitiesRemovedSigni(bs.host_state, bs.guest_state, bs.active_user_id === bs.host_id, p.effectsMap, p.cardMap, '自'),
-      ...collectContinuousAbilitiesRemovedSigni(bs.guest_state, bs.host_state, bs.active_user_id === bs.guest_id, p.effectsMap, p.cardMap, '自'),
-    ]),
+    abilityRemovedNums: unionRemoved(
+      collectAbilityRemovedNums(bs.host_state, bs.guest_state),
+      collectContinuousAbilitiesRemovedSigni(bs.host_state, bs.guest_state, bs.active_user_id === bs.host_id, p.effectsMap, p.cardMap, '自'),
+      collectContinuousAbilitiesRemovedSigni(bs.guest_state, bs.host_state, bs.active_user_id === bs.guest_id, p.effectsMap, p.cardMap, '自'),
+    ),
     // 🆕2026-12-06（§5.8 `WD04-009-E2`）＝新たに能力を得られない場のシグニ（自分の【常】で得ている【自】を落とす）。
     gainBlockedSigniNums: collectGainBlockedSigniNums(bs.host_state, bs.guest_state, bs.active_user_id === bs.host_id, p.cardMap, p.effectsMap),
     // 🆕§5.3 `O-555`(h)＝「この能力以外の能力を失う」の「この能力」。

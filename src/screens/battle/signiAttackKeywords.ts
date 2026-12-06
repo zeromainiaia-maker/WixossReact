@@ -1,3 +1,4 @@
+import { grantSurvives, keywordGrantAt, lossOfRemoved, mergeLoss, perCardLossOf } from '../../engine/abilityStamps';
 import type { CardData, PlayerState } from '../../types';
 import type { GrantKeywordAction } from '../../types/effects';
 import { hasApplicableAssassin, hasKeyword, isKeywordAbilityRemoved } from '../../utils/keywords';
@@ -34,12 +35,18 @@ export function getSigniAttackKeywordState(
    */
   removalCtx?: { effectsMap: Map<string, CardEffect[]>; isAttackerTurn: boolean },
 ): SigniAttackKeywordState {
-  if (removalCtx && !attacker.abilities_removed?.includes(cardNum)
-    && collectContinuousAbilitiesRemovedSigni(attacker, defender, removalCtx.isAttackerTurn, removalCtx.effectsMap, cardMap, '常').has(cardNum)) {
+  // 🆕2026-12-06（§5.8 `WX05-019`）＝喪失の時点（1回きり＋【常】）＝失った後に得たキーワードは残す。
+  let loss = perCardLossOf(attacker, cardNum);
+  if (removalCtx) {
+    const cont = collectContinuousAbilitiesRemovedSigni(attacker, defender, removalCtx.isAttackerTurn, removalCtx.effectsMap, cardMap, '常');
+    loss = mergeLoss(loss, lossOfRemoved(cont, cardNum));
+  }
+  if (loss && !attacker.abilities_removed?.includes(cardNum)) {
     attacker = { ...attacker, abilities_removed: [...(attacker.abilities_removed ?? []), cardNum] };
   }
   // 🔴2026-12-06＝能力を失ったシグニは【常】由来のキーワード（`continuousKeywords`）も持たない（旧＝素通り）。
-  const lostAll = !!attacker.abilities_removed?.includes(cardNum);
+  //   ⚠呼び出し側の `continuousKeywords` は付与の時点を持たない＝失っていれば落とす（`collectContinuousGrantedKeywords` 経由の分は時点つきで別に入る）。
+  const lostAll = !!loss;
   const activeFieldKeywords = activeFieldGrantKeywordsForSigni(attacker, defender, cardNum, cardMap);
   const continuous = (lostAll ? [] : [...continuousKeywords])
     .filter(keyword => !isKeywordAbilityRemoved(cardNum, keyword, attacker.keyword_abilities_removed));
@@ -47,23 +54,25 @@ export function getSigniAttackKeywordState(
     hasKeyword(cardNum, keyword, cardMap,
       attacker.keyword_grants, undefined,
       attacker.keyword_grants_until_opp_turn, activeFieldKeywords,
-      attacker.abilities_removed, attacker.keyword_abilities_removed)
+      attacker.abilities_removed, attacker.keyword_abilities_removed, { state: attacker, loss })
     || continuous.some(value => value === keyword || value.startsWith(`${keyword}:`));
 
+  const kwSurvive = (store: string) => (kw: string) => grantSurvives(loss, keywordGrantAt(attacker, store, cardNum, kw));
   const attackKeywords = new Set<string>([
-    ...(attacker.keyword_grants?.[cardNum] ?? []),
-    ...(attacker.keyword_grants_until_opp_turn?.[cardNum] ?? []),
+    ...(attacker.keyword_grants?.[cardNum] ?? []).filter(kwSurvive('keyword_grants')),
+    ...(attacker.keyword_grants_until_opp_turn?.[cardNum] ?? []).filter(kwSurvive('keyword_grants_until_opp_turn')),
     ...activeFieldKeywords,
     ...continuous,
-    ...((cardMap.get(cardNum)?.effects ?? [])
+    ...((lostAll ? [] : cardMap.get(cardNum)?.effects ?? [])
       .filter(effect => effect.effectType === 'CONTINUOUS' && effect.action.type === 'GRANT_KEYWORD' && !effect.activeCondition)
       .map(effect => (effect.action as GrantKeywordAction).keyword)),
   ].filter(keyword => !isKeywordAbilityRemoved(cardNum, keyword, attacker.keyword_abilities_removed)));
 
   return {
-    isAssassin: !attacker.abilities_removed?.includes(cardNum)
+    // 🆕2026-12-06＝能力を失っていても、失った後に得た【アサシン】は効く（`attackKeywords` は喪失の後のものだけ）。
+    isAssassin:
       // ⚠`attacker` も渡す＝「あなたの手札がN枚以下であるかぎり」（`selfHandLte`）は**アタック側**の条件（§6.4 O-28）。
-      && hasApplicableAssassin(attackKeywords, defender, cardMap, effectivePowers, attacker, defenderFrontNum, cardNum),
+      hasApplicableAssassin(attackKeywords, defender, cardMap, effectivePowers, attacker, defenderFrontNum, cardNum),
     isLancer: has('ランサー'),
     lancerKeywords: [...attackKeywords].filter(keyword => keyword === 'ランサー' || keyword.startsWith('ランサー:')),
     isSLancer: has('Sランサー'),

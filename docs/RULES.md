@@ -102,6 +102,7 @@
 | R-76 | **「次の〈プレイヤーの〉メインフェイズの間、センタールリグのリミットを±N」はそのメインフェイズの間だけ**（アタックフェイズに入ると切れる）。グロウしたあとのルリグにも効く・効果元が場を離れても解決済みの効果は残る | `phaseEntry.ts`（MAIN に入るとき `pending_lrig_limit_mod` → `lrig_limit_mod_main_phase`）／`turnScopedState.ts`（`attack-phase-start` で消す）／`lrigLimit.ts` | 🔴→✅（**2026-12-05 ユーザー裁定＝`O-588` 読みA**。旧＝`lrig_limit_mod` へ移してターン終了まで残った。公式FAQ `WX16-Re19` A1「次の対戦相手のターンの間」は**効果元が場を離れても解決済みの効果が残る**ことを言っており、期間の答えではない（ユーザー指摘）。グロウ後も効く＝FAQ `WX16-Re19`・`WX25-P2-014`・`WXDi-P13-029`。実機 `V-334`） |
 | R-77 | **「（条件の）N枚を〜する。そうした場合」で条件に合うカードが N 枚に満たなければ、1枚も〜できず「そうした場合」も起きない**（「それぞれレベルの異なる」等の選び方の制約も含めて数える。公式FAQ `WX17-028`・`WX14-030`・`WX06-001`・2026-12-05） | `exactTargetCountShortfall`（`effectExecutor.ts`）＝`findValidConstrainedSelection` | golden「レガシーの Lv4/5」⑩・`O-530` |
 | R-78 | **「アップフェイズにアップしない」は凍結とは別**＝条件（感染状態など）が続くかぎり毎回アップしない（2026-12-05・`WX19-077`） | `collectInfectedNoUpZones` → `applyUpPhaseToField(noUpZones)` | golden ⑤・実機 `V-335` |
+| R-79 | **能力の喪失と付与の順番**＝後から適用された効果が前の効果を上書きする（公式FAQ⑫）。「能力を失う」だけなら**失った後に得た能力は有効**（FAQ⑪）／「新たに得られない」付きは後から得る能力も止める。適用の時点＝1回きりの効果は解決した時点・【常】はその【常】を持つカードが場に出た時点（2026-12-06・`WX05-019`・ユーザー決定） | `engine/abilityStamps.ts`（時計・`stampAbilityRecords`＝`executeAction`／`gateResume` の後で新しい喪失・付与に時点を刻む・`survivingEffects`／`grantSurvives`）・印 `noNewGain`（`sourceTextPayloads.stampNoNewGain`） | golden `§5.8 WX05-019 能力の喪失と付与の順番`・`ルーブル：【常】で能力を失った後に得た能力` |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

@@ -1,3 +1,4 @@
+import { stampAbilityRecords } from './abilityStamps';
 import { isDefeatPrevented } from './defeatPrevention';
 import { autoRiseMaterialPick, autoRisePlan, isSimpleRise, placeRiseComplex, riseDestZonesForEffect, riseFieldSetsWith, riseMaterialCandidates, riseMaterialPickValid, riseRequirementOfCard } from './riseEffectPlace';
 import type { PlayerState, PendingInteractionDef, TargetScope, FieldGrant } from '../types';
@@ -11208,6 +11209,11 @@ function applyAbilitiesRemoval(
       ? { abilities_removed_next_turn: [...new Set([...(state.abilities_removed_next_turn ?? []), ...cardNums])] }
       : {}),
     ...(spanMap ? { abilities_removed_until_next_own_turn: spanMap } : {}),
+    // 🆕2026-12-06（§5.8 `WX05-019`）＝「新たに得られない」の印（時点は `stampAbilityRecords` が刻む・予約は昇格のときに刻む）。
+    ...(action.noNewGain
+      ? { abilities_removed_info: { ...(state.abilities_removed_info ?? {}),
+          ...Object.fromEntries(cardNums.map(n => [n, { ...(state.abilities_removed_info?.[n] ?? {}), ng: true }])) } }
+      : {}),
   };
 }
 
@@ -11276,7 +11282,7 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
         ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums)
       : a.target.filter;
     const raTarget: EffectTarget = { ...a.target, filter: raFilter };
-    const grant: FieldGrant = { kind: 'abilityLoss', filter: raFilter,
+    const grant: FieldGrant = { kind: 'abilityLoss', filter: raFilter, ...(a.noNewGain ? { noNewGain: true } : {}),
       ...(tgtOwner === 'opponent' && ctx.sourceCardNum ? { byOpponent: true, srcCardNum: ctx.sourceCardNum, srcType: cardOf(ctx.cardMap, ctx.sourceCardNum)?.Type ?? '' } : {}) };
     let cur = ctx;
     let touched = false;
@@ -12353,6 +12359,11 @@ function exactTargetCountShortfall(action: EffectAction, ctx: ExecCtx): ExecResu
 }
 
 export function executeAction(action: EffectAction, ctx: ExecCtx): ExecResult {
+  // 🆕2026-12-06（§5.8 `WX05-019`）＝この呼び出しで増えた能力の喪失・付与に時点を刻む（`abilityStamps.ts`）。
+  return stampAbilityRecords(ctx, executeActionUnstamped(action, ctx));
+}
+
+function executeActionUnstamped(action: EffectAction, ctx: ExecCtx): ExecResult {
   const inner = o535AutoResolveDeclared(executeActionInner(action, ctx), ctx);
   // コストの支払い（`OPTIONAL_COST`）は効果ではない＝トラッシュの免疫を掛けない（続きは別の executeAction で掛かる）。
   const isCostLeaf = action.type === 'STUB' && (action as { id?: string }).id === 'OPTIONAL_COST';
@@ -16419,7 +16430,7 @@ const gateResume = <A extends unknown[]>(f: (...a: A) => ExecResult, opts: { isP
   const ctx = a.find(x => !!x && typeof x === 'object' && 'ownerState' in x && 'cardMap' in x) as ExecCtx | undefined;
   const r = f(...a);
   if (!ctx) return r;
-  return enforceHandGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforceTrashImmunity(ctx, r)));
+  return stampAbilityRecords(ctx, enforceHandGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforceTrashImmunity(ctx, r))));
 };
 export const resumeSelectVirusZone = gateResume(resumeSelectVirusZoneImpl);
 export const resumeSelectTarget = gateResume(resumeSelectTargetImpl);

@@ -6,6 +6,7 @@
 // （Opusタスク12(cx)）。フェイズを増やす代わりに、**アタック宣言→バトル解決の間**（`pending_signi_battle` が
 // 立っている区間）に守備側のスタックへ「支払って発動するか」の CHOOSE を積む＝`ON_OPP_SIGNI_ATTACK_DIRECT`
 // （WX04-004-E2）と同じ作法に揃える。UI 部品も新しい窓も要らない。
+import { perCardRemoved, survivingEffects } from '../../engine/abilityStamps';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { PlayerState, CardData } from '../../types';
 import type { CardEffect } from '../../types/effects';
@@ -49,8 +50,8 @@ export function collectOppSigniAttackResponses(
   const out: Array<{ cardNum: string; effect: CardEffect }> = [];
   for (const cardNum of sources) {
     // REMOVE_ABILITIES で能力を失っているシグニは【起】を使えない
-    if (defender.abilities_removed?.includes(cardNum)) continue;
-    for (const eff of (effectsMap.get(cardNum) ?? [])) {
+    // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っていても、失った後に得た能力は残す。
+    for (const eff of survivingEffects(perCardRemoved(defender), cardNum, effectsMap.get(cardNum) ?? [])) {
       if (eff.effectType !== 'ACTIVATED') continue;
       if (!eff.timing?.includes('ON_OPP_SIGNI_ATTACK')) continue;
       if (defender.blocked_actions?.includes(eff.effectId)) continue;

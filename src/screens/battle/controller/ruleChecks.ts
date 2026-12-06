@@ -1,3 +1,4 @@
+import { perCardLossOf } from '../../../engine/abilityStamps';
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
 import { collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition } from '../../../engine/effectEngine';
 import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
@@ -298,7 +299,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         const dieZoneP0 = currentOwner.field.signi.findIndex(s => s?.at(-1) === topNum);
         const opZoneSigniP0 = dieZoneP0 >= 0 ? opState.field.signi[dieZoneP0]?.at(-1) ?? null : null;
         const opShootP0 = opZoneSigniP0 != null &&
-          hasKeyword(opZoneSigniP0, 'シュート', battleCardMap, opState.keyword_grants, undefined, opState.keyword_grants_until_opp_turn, undefined, opState.abilities_removed);
+          hasKeyword(opZoneSigniP0, 'シュート', battleCardMap, opState.keyword_grants, undefined, opState.keyword_grants_until_opp_turn, undefined, opState.abilities_removed, undefined, { state: opState, loss: perCardLossOf(opState, opZoneSigniP0) });
         const redirectBanishP0 =
           opShootP0 ||
           opState.banish_redirect === true ||

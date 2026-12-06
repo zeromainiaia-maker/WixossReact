@@ -1,3 +1,4 @@
+import { grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
 import type { PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
@@ -1984,30 +1985,19 @@ export function getCardNum(id: string): string {
  *   マルチエナは常時能力なので**能力あり**が正＝0件を根拠にすると過剰発火する。
  *   **1件以上あれば能力あり**（＝片側だけが根拠になる非対称な判定）という向きでだけ使う。
  */
-/** 能力ではない付与（制限・効果耐性・内部印）。「能力を得た」に数えない。 */
-export function isAbilityKeywordGrant(kw: string): boolean {
-  if (kw === 'アタックできない' || kw === 'バニッシュされない') return false;
-  if (kw.startsWith('PROTECTION') || kw.startsWith('__')) return false;
-  return true;
-}
-/** 効果で得た能力が残っているか（解決済みの付与ストアだけ。【常】の付与は呼び出し側＝`fieldCandidates`）。 */
-export function hasGainedAbility(
-  cardNum: string,
-  holder?: Pick<PlayerState, 'keyword_grants' | 'keyword_grants_until_opp_turn' | 'granted_effects' | 'granted_effects_until_opp_turn'>,
-): boolean {
-  if (!holder) return false;
-  const kws = [...(holder.keyword_grants?.[cardNum] ?? []), ...(holder.keyword_grants_until_opp_turn?.[cardNum] ?? [])];
-  if (kws.some(isAbilityKeywordGrant)) return true;
-  return (holder.granted_effects?.[cardNum]?.length ?? 0) > 0 || (holder.granted_effects_until_opp_turn?.[cardNum]?.length ?? 0) > 0;
-}
+// 🆕2026-12-06＝`isAbilityKeywordGrant`／`hasGainedAbility` は `grantedStore.ts` へ移した（effectEngine からも使うため・循環回避）。
+export { isAbilityKeywordGrant, hasGainedAbility } from './grantedStore';
+import { hasGainedAbility, isAbilityKeywordGrant } from './grantedStore';
 
 export function hasNoAbility(
   cardNum: string,
   cardMap: Map<string, CardData>,
-  holder?: Pick<PlayerState, 'abilities_removed' | 'keyword_grants' | 'keyword_grants_until_opp_turn' | 'granted_effects' | 'granted_effects_until_opp_turn'>,
+  holder?: Pick<PlayerState, 'abilities_removed' | 'keyword_grants' | 'keyword_grants_until_opp_turn' | 'granted_effects' | 'granted_effects_until_opp_turn'>
+    & Partial<Pick<PlayerState, 'abilities_removed_info' | 'ability_stamps'>>,
   effects?: CardEffect[],
 ): boolean {
-  if (holder?.abilities_removed?.includes(cardNum)) return true;
+  // 能力を失っている＝印刷の能力は無い（🆕2026-12-06＝失った後に得た能力があれば「能力を持つ」）。
+  if (holder?.abilities_removed?.includes(cardNum)) return !hasGainedAbility(cardNum, holder);
   // 🆕2026-12-06（§5.8 `WX14-023-E3`・公式FAQ⑤）＝**他のカードの効果で得た能力も「能力を持つ」**。
   //   🔴旧＝印刷の能力だけで判定＝能力を得たバニラも「能力を持たない」になっていた。
   if (hasGainedAbility(cardNum, holder)) return false;
@@ -2389,7 +2379,8 @@ export function fieldCandidates(
     if (filter?.noAbilities !== undefined) {
       let noAb = hasNoAbility(cardNum, cardMap, state);
       // 🆕2026-12-06（§5.8 `WX14-023-E3`・公式FAQ⑤）＝【常】で得ているキーワード能力も「能力を持つ」
-      if (noAb && kwCtx && !state.abilities_removed?.includes(cardNum)) {
+      // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っていても、失った後に得た【常】のキーワードは数える（`collectContinuousGrantedKeywords` が時点で絞る）。
+      if (noAb && kwCtx) {
         contKw ??= collectContinuousGrantedKeywords(state, kwCtx.other, kwCtx.isOwnerTurn, kwCtx.effectsMap, cardMap, effectivePowers);
         if ((contKw[cardNum] ?? []).some(isAbilityKeywordGrant)) noAb = false;
       }
@@ -2399,14 +2390,16 @@ export function fieldCandidates(
     const wantedKeywords = filter?.keyword
       ? (Array.isArray(filter.keyword) ? filter.keyword : [filter.keyword])
       : [];
+    // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っているなら、失った後に得たものだけ。
+    const lossKw = perCardLossOf(state, cardNum);
     const dynamicKeywords = [
-      ...(state.keyword_grants?.[cardNum] ?? []),
-      ...(state.keyword_grants_until_opp_turn?.[cardNum] ?? []),
+      ...(state.keyword_grants?.[cardNum] ?? []).filter(kw => grantSurvives(lossKw, keywordGrantAt(state, 'keyword_grants', cardNum, kw))),
+      ...(state.keyword_grants_until_opp_turn?.[cardNum] ?? []).filter(kw => grantSurvives(lossKw, keywordGrantAt(state, 'keyword_grants_until_opp_turn', cardNum, kw))),
     ];
     let dynamicKeywordMatch = wantedKeywords.length > 0 && wantedKeywords.some(keyword => dynamicKeywords.includes(keyword));
     if (kwCtx && wantedKeywords.length > 0 && !wantedKeywords.includes('マルチエナ')) {
       contKw ??= collectContinuousGrantedKeywords(state, kwCtx.other, kwCtx.isOwnerTurn, kwCtx.effectsMap, cardMap, effectivePowers);
-      const has = !state.abilities_removed?.includes(cardNum) && wantedKeywords.some(kw =>
+      const has = wantedKeywords.some(kw =>
         !isKeywordAbilityRemoved(cardNum, kw, state.keyword_abilities_removed)
         && [...dynamicKeywords, ...(contKw![cardNum] ?? [])].some(v => {
           const n = normalizeKeywordName(v), w = normalizeKeywordName(kw);

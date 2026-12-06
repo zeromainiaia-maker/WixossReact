@@ -1,3 +1,4 @@
+import { pruneAbilityStamps } from '../../engine/abilityStamps';
 import type { PlayerState } from '../../types';
 import { advancePreventDamageWindows } from './battleUtils';
 import { normalizeFieldGrants, optionalFieldGrants } from '../../utils/fieldGrants';
@@ -602,7 +603,7 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
 }
 
 /** 現在のグローバルターン終了時に、どちらの PlayerState に載った値でも同じ規約で失効させる。 */
-export function clearTurnEndScopedState(state: PlayerState): PlayerState {
+function clearTurnEndScopedStateRaw(state: PlayerState): PlayerState {
   const lifeCrashedLastTurn = state.life_crashed_this_turn ?? 0;
   // 🆕§5.3 `O-317`/`O-333`（2026-09-12）＝コイン技の発動台帳を「前のターン」スロットへ写す。
   //   ⚠**`effectId` まで写す**＝無効化する側が `effectsMap` から宣言を読み直して引き算するため。
@@ -788,7 +789,7 @@ export function activateTurnStartScopedState(state: PlayerState): PlayerState {
 }
 
 /** ON_ATTACK_PHASE_START の収集より前に、当該フェイズの離場履歴を空にする。 */
-export function clearAttackPhaseScopedState(state: PlayerState): PlayerState {
+function clearAttackPhaseScopedStateRaw(state: PlayerState): PlayerState {
   // 🆕2026-12-05＝「各シグニアタックステップに合計一度」の数え始め（ここが唯一の書き手）。
   const reset = { ...resetBoundary(state, 'attack-phase-start'),
     attacked_signi_count_at_attack_phase_start: state.attacked_signi_ids?.length ?? 0 };
@@ -814,7 +815,7 @@ export function clearAttackPhaseScopedState(state: PlayerState): PlayerState {
  * 「期間つき」と書いたフィールドは失効地点を1つに固定する（続き487/489 で2回、失効地点が
  * 1つも無いフィールドが永続していた）。
  */
-export function clearMainPhaseScopedState(state: PlayerState): PlayerState {
+function clearMainPhaseScopedStateRaw(state: PlayerState): PlayerState {
   const reset = resetBoundary(state, 'main-phase-start');
   const windows = (state.prevent_damage_windows ?? []).filter(w => w.expires !== 'MY_NEXT_MAIN_PHASE');
   const lrigGrants = (reset.lrig_granted_auto_effects ?? [])
@@ -954,4 +955,17 @@ export function consumeLifeBurstDouble(state: PlayerState): { repeatCount: 1 | 2
     repeatCount: doubled ? 2 : 1,
     state: state.life_burst_double_next === true ? consumeField(state, 'life_burst_double_next') : state,
   };
+}
+
+// 🆕2026-12-06（§5.8 `WX05-019`）＝境界で作り直した能力の喪失に時点を刻み、切れた記録を消す（`engine/abilityStamps.ts`）。
+export function clearTurnEndScopedState(state: PlayerState): PlayerState {
+  return pruneAbilityStamps(state, clearTurnEndScopedStateRaw(state));
+}
+
+export function clearAttackPhaseScopedState(state: PlayerState): PlayerState {
+  return pruneAbilityStamps(state, clearAttackPhaseScopedStateRaw(state));
+}
+
+export function clearMainPhaseScopedState(state: PlayerState): PlayerState {
+  return pruneAbilityStamps(state, clearMainPhaseScopedStateRaw(state));
 }

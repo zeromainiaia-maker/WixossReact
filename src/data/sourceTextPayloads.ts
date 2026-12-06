@@ -102,7 +102,28 @@ export function fillSourceTextPayloads(card: CardData, effects: readonly { effec
     fillNode(e, card, e.effectId, stats);
     stampOnPlayIcon(e, card, stats);
     stampGainedByOwnContinuous(e, card, stats);
+    stampNoNewGain(e, card, stats);
   }
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑪）＝「能力を失い、**新たに得られない**」の `REMOVE_ABILITIES` に `noNewGain` を刻む。
+ *   無い喪失は、失った後に得た能力が有効（`engine/abilityStamps.ts`）。⚠判定は**アビリティブロック**。
+ */
+export function stampNoNewGain(e: { effectId: string }, card: CardData, stats?: Record<string, number>): boolean {
+  const block = abilityBlockTextOf(card, e.effectId) ?? '';
+  if (!/新たに得られない/.test(block)) return false;
+  let hit = false;
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { for (const x of node) walk(x); return; }
+    const o = node as Record<string, unknown>;
+    if (o.type === 'REMOVE_ABILITIES' && !o.keywords) { o.noNewGain = true; hit = true; }
+    for (const v of Object.values(o)) walk(v);
+  };
+  walk(e);
+  if (hit && stats) stats.noNewGain = (stats.noNewGain ?? 0) + 1;
+  return hit;
 }
 
 /** 「このシグニは〈条件〉かぎり、「【自】…」を得る」の引用部（【常】ブロックの中の、このシグニ自身への引用付与）。 */

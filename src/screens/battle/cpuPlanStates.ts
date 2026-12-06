@@ -1,3 +1,4 @@
+import { perCardLossOf } from '../../engine/abilityStamps';
 import type { CardData, PlayerState } from '../../types';
 import { countBarrierTokens, getCardNum, cardOf, LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD } from '../../engine/execUtils';
 import { hasKeyword } from '../../utils/keywords';
@@ -195,7 +196,7 @@ export function countCardsInState(
       const num = getCardNum(id);
       if (def.key === 'kwGuard' || def.key === 'kwLifeBurst') return printedHasKeyword(id, def, cardMap) && !(st.abilities_removed ?? []).includes(id);
       if (hasKeyword(id, def.keyword!, cardMap, st.keyword_grants, undefined, st.keyword_grants_until_opp_turn,
-        undefined, st.abilities_removed, st.keyword_abilities_removed)) return true;
+        undefined, st.abilities_removed, st.keyword_abilities_removed, { state: st, loss: perCardLossOf(st, id) })) return true;
       return !(st.abilities_removed ?? []).includes(id) && printedHasKeyword(num, def, cardMap);
     });
   }

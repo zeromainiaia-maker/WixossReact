@@ -1,3 +1,4 @@
+import { grantSurvives, lossOfRemoved, unionRemoved } from '../../../engine/abilityStamps';
 import { buildEffectsMap } from '../../../data/effectParser';
 import { collectContinuousAbilitiesRemovedSigni, calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides, applyDeclaredZoneClassOverride } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
@@ -218,10 +219,10 @@ export function buildAugmentedEffectsMap(p: {
         for (const st of [myS, opS]) for (const z of fieldSigniStacks(st)) { const t = z?.at(-1); if (t && transient.has(t)) m.set(t, []); }
         return m;
       })();
-      const of = (kind: '常' | '自' | '起' | '出') => new Set([
-        ...collectContinuousAbilitiesRemovedSigni(myS, opS, myTurn, srcMap, battleCardMap, kind),
-        ...collectContinuousAbilitiesRemovedSigni(opS, myS, !myTurn, srcMap, battleCardMap, kind),
-      ]);
+      const of = (kind: '常' | '自' | '起' | '出') => unionRemoved(
+        collectContinuousAbilitiesRemovedSigni(myS, opS, myTurn, srcMap, battleCardMap, kind),
+        collectContinuousAbilitiesRemovedSigni(opS, myS, !myTurn, srcMap, battleCardMap, kind),
+      );
       return { 常: of('常'), 自: of('自'), 起: of('起'), 出: of('出') };
     })();
     const hasLost = lostByType.常.size + lostByType.自.size + lostByType.起.size + lostByType.出.size > 0;
@@ -229,10 +230,12 @@ export function buildAugmentedEffectsMap(p: {
       for (const st of [myS, opS]) for (const z of fieldSigniStacks(st)) {
         const t = z?.at(-1);
         if (!t || !(lostByType.常.has(t) || lostByType.自.has(t) || lostByType.起.has(t) || lostByType.出.has(t))) continue;
+        // 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑪）＝失った後に得た能力は残す（`grantedAt` が喪失より後）。
+        const lostIn = (set: ReturnType<typeof unionRemoved>, e: CardEffect) => set.has(t) && !grantSurvives(lossOfRemoved(set, t), e.grantedAt);
         m.set(t, (m.get(t) ?? []).filter(e =>
-          !(e.effectType === 'CONTINUOUS' && lostByType.常.has(t))
-          && !(e.effectType === 'ACTIVATED' && lostByType.起.has(t))
-          && !(e.effectType === 'AUTO' && (e.onPlayIcon ? lostByType.出.has(t) : lostByType.自.has(t)))));
+          !(e.effectType === 'CONTINUOUS' && lostIn(lostByType.常, e))
+          && !(e.effectType === 'ACTIVATED' && lostIn(lostByType.起, e))
+          && !(e.effectType === 'AUTO' && lostIn(e.onPlayIcon ? lostByType.出 : lostByType.自, e))));
       }
     };
 
