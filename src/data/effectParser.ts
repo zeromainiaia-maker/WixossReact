@@ -22789,7 +22789,7 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
              //   受け皿が別（ON_OPP_ARTS_USE 系）＝ここでは拾わない（誤って self 扱いにすると発火主体が逆になる）。
              : /あなた(?:のターンにあなた)?が(?:[白赤青緑黒]の)?アーツを使用したとき/.test(trigText) ? ['ON_ARTS_USE']
              // 「（ガードステップ以外で）（あなた／いずれかのプレイヤー）が手札をN枚捨てたとき」（9件・§3 Opusタスク16）。
-             // engine 配線済み（collectHandDiscardTriggers）。**「ガードステップ以外で」は engine 側で構造的に担保**
+             // engine 配線済み（collectHandDiscardTriggers）。🆕2026-12-06＝「ガードステップ以外で」は下で excludeGuardStep を刻む（以下3行は旧方針の記録）。**「ガードステップ以外で」は engine 側で構造的に担保**
              // されている＝ガードによる手札捨ては `hand_discarded_just`/`asCost` のどちらも立たない
              // （BattleScreen の performGuardResponse・同関数の doc コメント参照）ので、条件語彙は不要。
              // ⚠「（あなたの効果によって）対戦相手が手札を捨てたとき」は主語が相手＝engine の any_opp scope で拾う
@@ -23066,6 +23066,12 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
         // 「《ガードアイコン》を持たないカードを」＝捨てられたカード側の限定（既存 TargetFilter.noGuard）。
         if (/《ガードアイコン》を持たないカードを[０-９\d]+枚捨てたとき/.test(actionText)) {
           extractedTriggerFilter = { ...(extractedTriggerFilter ?? {}), noGuard: true };
+        }
+        // 🆕2026-12-06（§5.8 レベル3）＝「**ガードステップ以外で**〜捨てたとき」＝【ガード】で捨てたときは誘発しない。
+        //   ⚠旧コメント（下の timing 判定）は「ガードの捨ては engine に来ない＝語彙不要」としていたが、ガードの捨ても
+        //   「手札を捨てた」に当たる（公式 Q&A `WDA-F02-17`）ので engine はガードでも収集する＝この印で外す。
+        if (/ガードステップ以外で/.test(actionText)) {
+          extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), excludeGuardStep: true };
         }
       }
       // 【自】トリガー句の原因主体限定。「あなた／対戦相手の効果によって」は、主語を落とさず既存の

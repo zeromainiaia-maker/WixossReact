@@ -4798,8 +4798,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WX16-028": [
     {"effectId":"WX16-028-E1","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"SEQUENCE","steps":[{"type":"MILL","owner":"self","count":1,"optional":true},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_MATCHES","filter":{"hasIcon":"トラップ"}},"then":{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ","frontOfSelf":true}},"optional":false}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
   ],
+  // 🆕2026-12-06（§5.8 レベル3）＝「宣言した数字に等しいレベルを持つシグニ１体」＝「対戦相手の」が無い＝どちらのシグニでも（公式 Q&A に記載なし・字面どおり＝WD17-009 と同じ扱い）。旧＝相手のシグニだけ。
   "WX16-Re02": [
-    {"effectId":"WX16-Re02-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"DECLARE_NUMBER"},{"type":"MILL","owner":"self","count":0,"useDeclaredCount":true},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_ALL_MATCH","filter":{"cardType":"シグニ","story":"ウェポン"}},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ","levelEqDeclaredNumber":true}}}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"WX16-Re02-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"DECLARE_NUMBER"},{"type":"MILL","owner":"self","count":0,"useDeclaredCount":true},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_ALL_MATCH","filter":{"cardType":"シグニ","story":"ウェポン"}},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"any","count":1,"upToCount":false,"filter":{"cardType":"シグニ","levelEqDeclaredNumber":true}}}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
   "WX17-077": [
     {"effectId":"WX17-077-E2","effectType":"CONTINUOUS","action":{"type":"GRANT_ACCE_HOST_ABILITY","filter":{"cardType":"シグニ","cardClass":"調理"},"abilities":[{"effectId":"WX17-077-E2-G","effectType":"AUTO","timing":["ON_TURN_END"],"triggerScope":"any_opp","action":{"type":"CHOOSE","choose_count":1,"from_count":2,"upTo":true,"choices":[{"choiceId":"c0","label":"このシグニをトラッシュ→デッキの上から3枚をエナゾーンに置く","action":{"type":"SEQUENCE","steps":[{"type":"TRASH","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true},"upToCount":false}},{"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":3}]}},{"choiceId":"c1","label":"このシグニをトラッシュ→3枚引く","action":{"type":"SEQUENCE","steps":[{"type":"TRASH","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true},"upToCount":false}},{"type":"DRAW","owner":"self","count":3}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}]},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
@@ -5927,8 +5928,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // ⚠🔴**「向きだけ」直してはいけない**＝`owner:'opponent'` にするだけだと**バトルしていない相手シグニまで**
   //   選べる＝旧挙動より**強い過剰実行**になる。⇒ 同じ巡で `TRANSFER_TO_DECK.targetsTriggerSource` を足し、
   //   `ON_SIGNI_BATTLE` の `triggeringCardNum`（＝**バトル相手**。`BattleScreen.tsx:11088`）へ固定した。
-  // ⚠**残る近似＝「そのバトル終了時に」の遅延が無い**（即時にデッキへ送る）＝バトルの帰結より先に場を離れる。
-  //   受け皿（バトル終了時の遅延）が無いので索引 G に据置。
+  // 🆕2026-12-06（§5.8 レベル3・公式 Q&A）＝「バトル終了時」＝バトルの結果（バニッシュ／場に残る）が出た後。
+  //   `ON_SIGNI_BATTLE` はバトルの結果を盤面へ反映した**後**に集める（`resolveSigniBattle.ts`）＝即時の移動で原文どおり
+  //   （バトルでバニッシュされていれば場に無いので置けない＝Q&A どおり）。旧コメント「バトルの帰結より先に場を離れる」は誤り。
   "PR-305": [
     {"effectId":"PR-305-E1","effectType":"AUTO","timing":["ON_SIGNI_BATTLE"],"triggerCondition":{"turnOwner":"self"},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPTIONAL_COST","handDiscard":{"count":1}},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"TRANSFER_TO_DECK","source":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"targetsTriggerSource":true,"shuffle":false,"position":"bottom"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
@@ -6378,6 +6380,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
 
 
   // ===== F: フラット化 CONTINUOUS BANISH 修正の durable 化（v0.414 JSON 修正を manualEffects へ昇格・再生成耐性）=====
+  // 🆕2026-12-06（§5.8 レベル3）＝E2「あなたの場に赤のシグニがある場合、このシグニの基本パワーは12000になる」。
+  //   parser は CONTINUOUS の action を CONDITIONAL{then:POWER_SET} で出していたが、`extractPowerSets` は CONDITIONAL を覗かない＝
+  //   **一度も12000にならなかった**。live で POWER_SET を CONDITIONAL で包む【常】はこれ1件だけ＝他の「基本パワーはNになる」と同じ activeCondition 形へ。
+  "WX10-054": [{"effectId":"WX10-054-E2","effectType":"CONTINUOUS","activeCondition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"赤"}},"action":{"type":"POWER_SET","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"value":12000},"duration":"PERMANENT","parseStatus":"MANUAL"}],
   "WX10-063": [{"effectId":"WX10-063-E1","gainedByOwnContinuous":true,"effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self","condition":{"type":"AND","conditions":[{"type":"THIS_CARD_IN_CENTER_ZONE"},{"type":"LRIG_COLOR","owner":"self","color":"赤"}]},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerRange":{"max":1000}},"upToCount":false}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}],
   // 🆕§6.4 O-25(d)（2026-08-17）＝原文の**チャーム分岐**を補った。原文は「…パワー7000のシグニ1体を
   //    バニッシュする。**このシグニに【チャーム】が付いている場合、代わりに**対戦相手のパワー12000以上の
@@ -6604,9 +6610,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
 
   // WX04-096 堕落の破戒 オリエンス（シグニ 精像：悪魔）
   //  E1【常】このシグニに【チャーム】が付いているかぎり、基本パワーは12000になる（activeCondition IS_SELF_CHARMED 欠落で常時12000だった）。
-  //  E2【起】《ダウン》：あなたの＜悪魔＞のシグニ1体を対象とし、デッキの一番上をそれの【チャーム】にしてもよい（旧: 対象クラス絞り＜悪魔＞欠落）。
+  //  E2【起】《ダウン》：あなたの＜悪魔＞のシグニ1体を対象とし、デッキの一番上をそれの【チャーム】にしてもよい（旧: 対象クラス絞り＜悪魔＞欠落）。 🆕2026-12-06（§5.8）＝「してもよい」の optional 欠落（付けないを選べなかった）。
   "WX04-096": [
-    {"effectId":"WX04-096-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"down_self":true},"action":{"type":"ATTACH_CHARM","charm":{"type":"DECK_CARD","owner":"self","count":1},"to":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","cardClass":"悪魔"}}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WX04-096-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"down_self":true},"action":{"type":"ATTACH_CHARM","charm":{"type":"DECK_CARD","owner":"self","count":1},"to":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","cardClass":"悪魔"}},"optional":true},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
 
   // WX04-098 堕落の吐露 マイモン（シグニ 精像：悪魔）

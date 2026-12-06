@@ -6845,7 +6845,7 @@ const timingJa: Record<string, string> = {
   ON_SIGNI_DOWN: 'あなたのシグニ１体がダウン状態になったとき',
   ON_SIGNI_BECOMES_UP: 'あなたのシグニ１体がアップ状態になったとき',
   ON_BECOME_BEAT: 'このカードが【ビート】になったとき',
-  ON_HAND_DISCARDED: 'ガードステップ以外であなたが手札を捨てたとき',
+  ON_HAND_DISCARDED: 'あなたが手札を捨てたとき',
   ON_DISCARDED_AS_COST: 'このカードがシグニ能力のコストとして手札から捨てられたとき',
   ON_EXCEED_COST: 'このカードがエクシードのコストとしてルリグトラッシュに置かれたとき',
   ON_PLACED_UNDER_SIGNI: 'このカードがシグニの下に置かれたとき',
@@ -7587,6 +7587,9 @@ function effJa(e: Eff): string {
     if (t === 'ON_HAND_DISCARDED' && e.triggerCondition?.byOwnEffect) {
       s = 'あなたが自分の効果によって手札を捨てたとき';
     }
+    // 🆕2026-12-06（§5.8 レベル3）＝「ガードステップ以外で」は印（excludeGuardStep）があるときだけ描く
+    //   （旧＝全 ON_HAND_DISCARDED に一律で付けていた＝ガードで捨てても誘発する効果まで「ガードステップ以外」に見えた）。
+    if (t === 'ON_HAND_DISCARDED' && e.triggerCondition?.excludeGuardStep) s = `ガードステップ以外で${s}`;
     return s;
   }).filter(Boolean).join('/');
   // 主語に反映できなかった scope のみマーカー表示

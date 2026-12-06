@@ -330,7 +330,7 @@ function hasContinuousBlockOnOpponent(
     ];
   };
   const candidates: string[] = [];
-  for (const stack of blockerState.field.signi) {
+  for (const stack of fieldSigniStacks(blockerState)) {
     const top = stack?.at(-1);
     if (top) candidates.push(top);
   }
@@ -1134,7 +1134,7 @@ export function collectEffectBanishSubstituteChoices(
       ...grantedEffectsOf(state, num),   // 🆕2026-10-24＝付与ぶんは `grantedEffectsOf` で読む（「能力を失う」「効果で得た能力を失う」を反映する唯一の入口）
     ]);
   };
-  for (const stack of state.field.signi) {
+  for (const stack of fieldSigniStacks(state)) {
     const top = stack?.at(-1);
     if (!top) continue;
     // ⚠付与ストアも足す（続き432）＝`GRANT_EFFECT` で F-3 身代わりを付与された瞬間に落ちないため。
@@ -2246,7 +2246,7 @@ export { resolveFrontOfSelfCardNum };
 export function resolveAboveSelfCardNum(ctx: Pick<ExecCtx, 'ownerState' | 'sourceCardNum'>): string | null {
   const self = ctx.sourceCardNum;
   if (!self) return null;
-  for (const stack of ctx.ownerState.field.signi) {
+  for (const stack of fieldSigniStacks(ctx.ownerState)) {
     if (!stack || stack.length < 2) continue;
     if (stack.at(-1) === self) continue; // 自分が最前面＝「上にあるシグニ」は存在しない
     if (!stack.includes(self)) continue;
@@ -11029,7 +11029,7 @@ function execPowerModifyPerLrigLevel(a: PowerModifyPerLrigLevelAction, ctx: Exec
 function execPowerModifyPerLevelSum(a: import('../types/effects').PowerModifyPerLevelSumAction, ctx: ExecCtx): ExecResult {
   const countState = a.countOwner === 'self' ? ctx.ownerState : ctx.otherState;
   let levelSum = 0;
-  for (const s of countState.field.signi) {
+  for (const s of fieldSigniStacks(countState)) {
     if (!s || s.length === 0) continue;
     const sNum = s[s.length - 1];
     if (a.excludeSelf && sNum === ctx.sourceCardNum) continue;

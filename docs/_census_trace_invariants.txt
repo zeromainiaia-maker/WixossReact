@@ -3,13 +3,12 @@
 
 ## I1（0効果）
 
-## I2（286効果）
+## I2（285効果）
 WX01-028-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1]
 WX02-073-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX02-073:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WX04-015-E1	base/both	選択肢なし・差分: 相デッキの並びが変わった（残り12枚）
 WX04-029-E1	base/both	選択肢なし・差分: 自S源: パワー+1000 ; 自S対象1: パワー+1000
 WX04-061-E2	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自シグニ1(上) ; 自S対象1: 自シグニ1(上) → 自シグニ0(上)
-WX04-096-E2	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自チャーム0 ; 自S源: 状態[なし]→[チャーム有]
 WX05-046-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札
 WX06-024-E1	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相トラッシュ
 WX06-033-E1	base/both	選択肢なし・差分: 自状態 reveal_count_plus_one_this_turn: なし → true

@@ -121,6 +121,7 @@ import {performKeyActivated as performKeyActivatedImpl} from './battle/controlle
 import {performSigniActivated as performSigniActivatedImpl} from './battle/controller/performSigniActivated';
 import {performSummonSigni as performSummonSigniImpl} from './battle/controller/performSummonSigni';
 import {performGuardResponse as performGuardResponseImpl} from './battle/controller/performGuardResponse';
+import { collectRuleHandDiscardTriggers } from '../engine/triggerCollect';
 import {performArts as performArtsImpl} from './battle/controller/performArts';
 import {performKeyPiece as performKeyPieceImpl} from './battle/controller/performKeyPiece';
 import {executeHandActivated as executeHandActivatedImpl, executeTrashActivated as executeTrashActivatedImpl, type OffFieldActor} from './battle/controller/offFieldActivateExec';
@@ -3433,7 +3434,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
       const attackerId = isHost ? bs.guest_id : bs.host_id;
       const attackGuard = collectLrigAttackGuardedTriggers(attackerId, op, my, user.id);
       guardTriggers.push(...attackGuard.entries);
-      const newMyState: PlayerState = {
+      let newMyState: PlayerState = {
         ...my,
         hand: my.hand.filter((_, i) => i !== handIndex),
         trash: [...my.trash, discarded],
@@ -3445,6 +3446,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
           ? [...(my.actions_done ?? []), ...guardUsedIds, ...attackGuard.usedDefenderIds]
           : my.actions_done,
       };
+      // 🆕2026-12-06（§5.8 レベル3・公式 Q&A `WDA-F02-17`）＝代替ガードで捨てた手札も「手札を捨てた」＝誘発する。
+      const guardDiscardAlt = collectRuleHandDiscardTriggers(mkTrigCtx(), [discarded], newMyState, user.id, op, attackerId, true);
+      guardTriggers.push(...guardDiscardAlt.entries);
+      if (guardDiscardAlt.usedLimitIds.length > 0) newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...guardDiscardAlt.usedLimitIds] };
       appendBattleLogs([`ガード代替コスト：手札の＜${altCost.spec.signiClass}＞（${battleCardMap.get(discarded)?.CardName ?? discarded}）を捨てる`]);
       const opKey = isHost ? 'guest_state' : 'host_state';
       const newOpState = attackGuard.usedOncePerTurnIds.length > 0
@@ -3538,7 +3543,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
       const attackerId = isHost ? bs.guest_id : bs.host_id;
       const attackGuard = collectLrigAttackGuardedTriggers(attackerId, op, my, user.id);
       guardTriggers.push(...attackGuard.entries);
-      const newMyState: PlayerState = {
+      let newMyState: PlayerState = {
         ...my,
         energy: my.energy.slice(spec.energyCount),
         hand: my.hand.filter((_, i) => !idxSet.has(i)),
@@ -3550,6 +3555,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
           ? [...(my.actions_done ?? []), ...guardUsedIds, ...attackGuard.usedDefenderIds]
           : my.actions_done,
       };
+      // 🆕2026-12-06（§5.8 レベル3・公式 Q&A `WDA-F02-17`）＝代替ガードで捨てた手札も「手札を捨てた」＝誘発する。
+      const guardDiscardAlt = collectRuleHandDiscardTriggers(mkTrigCtx(), discarded, newMyState, user.id, op, attackerId, true);
+      guardTriggers.push(...guardDiscardAlt.entries);
+      if (guardDiscardAlt.usedLimitIds.length > 0) newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...guardDiscardAlt.usedLimitIds] };
       appendBattleLogs([`ガード代替：エナ${spec.energyCount}枚と《ガードアイコン》${spec.guardCardCount}枚（${discarded.map(cn => battleCardMap.get(cn)?.CardName ?? cn).join('、')}）をトラッシュ`]);
       const opKey = isHost ? 'guest_state' : 'host_state';
       const newOpState = attackGuard.usedOncePerTurnIds.length > 0
@@ -3580,7 +3589,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
       const attackerId = isHost ? bs.guest_id : bs.host_id;
       const attackGuard = collectLrigAttackGuardedTriggers(attackerId, op, my, user.id);
       guardTriggers.push(...attackGuard.entries);
-      const newMyState: PlayerState = {
+      let newMyState: PlayerState = {
         ...my,
         hand: my.hand.slice(0, -altN),
         trash: [...my.trash, ...discarded],
@@ -3591,6 +3600,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
           ? [...(my.actions_done ?? []), ...guardUsedIds, ...attackGuard.usedDefenderIds]
           : my.actions_done,
       };
+      // 🆕2026-12-06（§5.8 レベル3・公式 Q&A `WDA-F02-17`）＝代替ガードで捨てた手札も「手札を捨てた」＝誘発する。
+      const guardDiscardAlt = collectRuleHandDiscardTriggers(mkTrigCtx(), discarded, newMyState, user.id, op, attackerId, true);
+      guardTriggers.push(...guardDiscardAlt.entries);
+      if (guardDiscardAlt.usedLimitIds.length > 0) newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...guardDiscardAlt.usedLimitIds] };
       appendBattleLogs([`ガード代替：手札${altN}枚を捨てる（${discarded.map(cn => battleCardMap.get(cn)?.CardName ?? cn).join('、')}）`]);
       const opKey = isHost ? 'guest_state' : 'host_state';
       const newOpState = attackGuard.usedOncePerTurnIds.length > 0

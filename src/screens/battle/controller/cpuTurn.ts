@@ -11,7 +11,7 @@ import {cardOf, evalUseCondition} from '../../../engine/effectExecutor';
 import {resolvePendingExiles} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {performRemove} from './performRemove';
-import {collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectTurnTriggers as pureCollectTurnTriggers, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, wrapOptionalOnPlay} from '../../../engine/triggerCollect';
+import {collectRuleHandDiscardTriggers as pureCollectRuleHandDiscardTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectTurnTriggers as pureCollectTurnTriggers, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, wrapOptionalOnPlay} from '../../../engine/triggerCollect';
 import {type HandActivateSelections} from '../handActivateCost';
 import {cpuOffFieldLedgerKey, pickCpuOffFieldActivated, type CpuOffFieldChoice} from '../cpuOffFieldActivate';
 import {cutinCardName, pickCpuCutin} from '../cpuCutin';
@@ -240,8 +240,6 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
   ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } =>
     pureCollectDrawTriggers(mkTrigCtx(), drawerId, drawerState, otherState, isDrawPhaseDraw);
 
-  const collectAnyZoneTrashSelfTriggers = (trashedCardNum: string, trashedPlayerId: string, causeByOpponent = false, origin: 'hand' | 'energy' | 'under_signi' = 'hand', causeSourceCardNum?: string, byEffectCause = true, ownerState?: PlayerState, otherState?: PlayerState): StackEntry[] =>
-    pureCollectAnyZoneTrashSelfTriggers(mkTrigCtx(), trashedCardNum, trashedPlayerId, causeByOpponent, origin, causeSourceCardNum, byEffectCause, ownerState, otherState);
 
   const matchesAllZoneBurstGrant = (
     cardNum: string,
@@ -1855,13 +1853,16 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       appendBattleLogs([`[CPU] 手札上限: ${cpuHandEND.length}枚→${cpuHandEND.length - discardNums.length}枚（${discardNums.map(n => battleCardMap.get(n)?.CardName ?? n).join('・')}を捨て）`]);
       cpuHandEND = cpuHandEND.filter((_, i) => !discardIdx.includes(i));
       cpuTrashEND = [...cpuTrashEND, ...discardNums];
-      const cpuRuleDiscardEntries = discardNums.flatMap(cn =>
-        collectAnyZoneTrashSelfTriggers(cn, CPU_PLAYER_ID, false, 'hand', undefined, false));
+      // 🆕2026-12-06（§5.8 レベル3）＝手札上限の捨ても場の ON_HAND_DISCARDED を誘発する（人間の `confirmEndDiscard` と同じ1本）。
+      const cpuRuleDiscard = pureCollectRuleHandDiscardTriggers(mkTrigCtx(), discardNums,
+        { ...stepOneCpu.state, hand: cpuHandEND, trash: cpuTrashEND }, CPU_PLAYER_ID, huEndState, bs.host_id, false);
+      const cpuRuleDiscardEntries = cpuRuleDiscard.entries;
       if (cpuRuleDiscardEntries.length > 0) {
         // 誘発を先に解決する＝人間経路と同じ。再入時は手札が上限以下なので素通りし、ターン終了時の予約（ドロー）も消費済み。
         await persist.commit(reduceBattle(bs, {
           type: 'WRITE_STATE', myKey: 'guest_state',
-          myState: { ...stepOneCpu.state, hand: cpuHandEND, trash: cpuTrashEND },
+          myState: { ...stepOneCpu.state, hand: cpuHandEND, trash: cpuTrashEND,
+            ...(cpuRuleDiscard.usedLimitIds.length > 0 ? { actions_done: [...(stepOneCpu.state.actions_done ?? []), ...cpuRuleDiscard.usedLimitIds] } : {}) },
           opp: { key: 'host_state', state: huEndState },
           effectStack: bs.effect_stack
             ? pushToStack(bs.effect_stack, cpuRuleDiscardEntries)

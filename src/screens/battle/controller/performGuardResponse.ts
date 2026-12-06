@@ -3,7 +3,7 @@ import { collectOppExtraGuardFromHand, collectOppGuardExtraColorlessCost } from 
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { LRIG_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken } from '../../../engine/execUtils';
 import { allowedLifeCrashCount, collectLifeCrashPreventions } from '../../../engine/lifeCrashGate';
-import { collectAttackEndTriggers as pureCollectAttackEndTriggers, collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers } from '../../../engine/triggerCollect';
+import { collectAttackEndTriggers as pureCollectAttackEndTriggers, collectRuleHandDiscardTriggers, collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { clearEndOfAttackEffects } from '../attackDuration';
 import { CPU_PLAYER_ID } from '../battleUtils';
@@ -99,10 +99,14 @@ export const performGuardResponse = async (handIndex: number | null, p: {
         pureCollectSelfEventTriggers(ctx.trigCtx(), 'ON_GUARD', my, op, 'ガード時', responderId);
       // ⚠**`ctx.userId` ではなく `responderId`**＝この経路は CPU がガードする回も通る（`CPU_PLAYER_ID`）。
       const attackGuard = pureCollectLrigAttackGuardedTriggers(ctx.trigCtx(), attackerId, op, my, responderId);
-      guardTriggers = [...guardEntries, ...attackGuard.entries];
+      // 🆕2026-12-06（§5.8 レベル3・公式 Q&A `WDA-F02-17`）＝【ガード】で捨てた手札も「手札を捨てた」＝ON_HAND_DISCARDED。
+      //   🔴旧＝ガードの捨ては一度も集めておらず、「あなたが手札を捨てたとき」「対戦相手が手札を捨てたとき」が誘発しなかった。
+      //   「ガードステップ以外で」の効果だけを外す（`duringGuard`）。
+      const guardDiscard = collectRuleHandDiscardTriggers(ctx.trigCtx(), [cardNum, ...handExtraTrashNums], newMyState, responderId, op, attackerId, true);
+      guardTriggers = [...guardEntries, ...attackGuard.entries, ...guardDiscard.entries];
       attackGuardUsedIds = attackGuard.usedOncePerTurnIds;
       // ⚠§5.3 `O-458`：防御側の《ターン1回》は**防御側**の台帳へ。
-      const guardUsedAll = [...guardUsedIds, ...attackGuard.usedDefenderIds];
+      const guardUsedAll = [...guardUsedIds, ...attackGuard.usedDefenderIds, ...guardDiscard.usedLimitIds];
       if (guardUsedAll.length > 0) {
         newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...guardUsedAll] };
       }

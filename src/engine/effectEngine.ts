@@ -5211,7 +5211,7 @@ export function collectAbilityProtectedSigni(
         if ((gp.sourceOwner === 'opponent' || gp.sourceOwner === 'any') && (gp.from?.includes('シグニ') || gp.from?.includes('any'))) {
           // subjectFilter: フィルタ一致シグニを保護
           if (gp.subjectFilter) {
-            for (const s2 of state.field.signi) {
+            for (const s2 of fieldSigniStacks(state)) {
               const top2 = s2?.at(-1);
               if (top2 && matchesFilter(cardMap.get(top2), gp.subjectFilter)) protectedNums.add(top2);
             }
@@ -6543,7 +6543,7 @@ export function collectBanishEffectProtectedSigni(
       if (gp.bySourceType || gp.bySourceLevel !== undefined) continue;
       if (!gp.from?.includes('BANISH') && !gp.from?.includes('any')) continue;
       if (gp.subjectFilter) {
-        for (const s2 of state.field.signi) {
+        for (const s2 of fieldSigniStacks(state)) {
           const top2 = s2?.at(-1);
           if (top2 && (!gp.subjectFilter.excludeSelf || top2 !== sourceNum)
               && matchesFilter(cardMap.get(top2), gp.subjectFilter)) protected_.add(top2);
@@ -6551,14 +6551,14 @@ export function collectBanishEffectProtectedSigni(
       } else if (gp.target?.owner === 'self' && gp.target?.count === 1) {
         protected_.add(sourceNum);
       } else if (gp.target?.owner === 'self' && gp.target?.count === 'ALL') {
-        for (const s2 of state.field.signi) {
+        for (const s2 of fieldSigniStacks(state)) {
           const top2 = s2?.at(-1);
           if (top2) protected_.add(top2);
         }
       } else if (gp.target?.owner === 'any' && gp.target?.count === 'ALL') {
         // 🆕**§5.3 `O-66`②：「シグニは〜されない」＝両プレイヤーのシグニ**（`WXEX2-44-E1`）。
         // 自分側の宣言なので、ここでは自分側の全シグニを守る（相手側は下の第2ループが守る）。
-        for (const s2 of state.field.signi) {
+        for (const s2 of fieldSigniStacks(state)) {
           const top2 = s2?.at(-1);
           if (top2) protected_.add(top2);
         }
@@ -6594,7 +6594,7 @@ export function collectBanishEffectProtectedSigni(
         if (gp.bySourceType || gp.bySourceLevel !== undefined) continue;
         if (!gp.from?.includes('BANISH') && !gp.from?.includes('any')) continue;
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, otherState, state, !isOwnerTurn, cardMap, sourceNum, otherPowersOf(), undefined, turnPhase)) continue;
-        for (const s2 of state.field.signi) {
+        for (const s2 of fieldSigniStacks(state)) {
           const top2 = s2?.at(-1);
           if (top2) protected_.add(top2);
         }
@@ -6705,13 +6705,13 @@ export function collectBanishBySourceProtectedSigni(
       if (!sourceConstraintsMatch(gp.bySourceType, gp.bySourceLevel)) continue;
       if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, sourceNum)) continue;
       if (gp.subjectFilter) {
-        for (const s2 of state.field.signi) {
+        for (const s2 of fieldSigniStacks(state)) {
           const top2 = s2?.at(-1);
           if (top2 && (!gp.subjectFilter.excludeSelf || top2 !== sourceNum)
               && matchesFilter(cardMap.get(top2), gp.subjectFilter)) protected_.add(top2);
         }
       } else if (gp.target?.count === 'ALL') {
-        for (const s2 of state.field.signi) { const top2 = s2?.at(-1); if (top2) protected_.add(top2); }
+        for (const s2 of fieldSigniStacks(state)) { const top2 = s2?.at(-1); if (top2) protected_.add(top2); }
       } else {
         protected_.add(sourceNum); // target self count:1 → このシグニ
       }
@@ -8142,7 +8142,7 @@ export function collectGrantedFromLayer(
         if (g.filter && !matchesFilter(card, g.filter)) continue;
         if (fromPlayer && g.filter && !matchesStateFilter(tgtState, zi, g.filter)) continue;
         // 🆕2026-12-06（§5.8 `WX05-019`）＝【常】の付与の時点＝付与元が場に出た時点（能力を失った後に出た付与元の付与は残る）。
-        const t = fromPlayer ? undefined : enteredAt(src && ownerState.field.signi.some(s => s?.at(-1) === src) ? ownerState : otherState, src);
+        const t = fromPlayer ? undefined : enteredAt(src && fieldSigniStacks(ownerState).some(s => s?.at(-1) === src) ? ownerState : otherState, src);
         result.set(top, [...(result.get(top) ?? []), ...(t === undefined ? g.abilities : g.abilities.map(a => ({ ...a, grantedAt: t })))]);
       }
     }

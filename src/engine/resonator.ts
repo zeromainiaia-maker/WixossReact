@@ -1,6 +1,7 @@
 import type { CardData, PlayerState } from '../types';
 import type { CardEffect, StubAction } from '../types/effects';
 import { signiClassesOf } from './cardClasses';
+import { fieldSigniStacks } from './cheerZoneView';
 
 /**
  * 🆕**§5.3 `O-550`（2026-11-30）＝《レゾネーター》（`PR-K065B`）の写し。**
@@ -44,7 +45,7 @@ export function resonatorCopyFlags(effects: readonly CardEffect[] | undefined): 
 export function activeResonatorSources(state: PlayerState, inst: string): { entry: ResonatorSourceEntry; sources: string[] } | null {
   const entry = state.resonator_sources?.[inst];
   if (!entry) return null;
-  const onField = state.field.signi.some(stack => stack?.at(-1) === inst);
+  const onField = fieldSigniStacks(state).some(stack => stack?.at(-1) === inst);
   if (!onField) return null;
   const excluded = new Set(state.excluded ?? []);
   const sources = entry.sources.filter(s => excluded.has(s));

@@ -35,7 +35,7 @@ export function detectBanishedSigni(before: PlayerState, after: PlayerState): st
  */
 export function detectPlacedSigni(before: PlayerState, after: PlayerState): string[] {
   const beforeOnField = new Set<string>();
-  for (const stack of before.field.signi) for (const cn of (stack ?? [])) beforeOnField.add(cn);
+  for (const stack of fieldSigniStacks(before)) for (const cn of (stack ?? [])) beforeOnField.add(cn);
   const result: string[] = [];
   for (const stack of after.field.signi) {
     const top = stack?.at(-1);
@@ -158,7 +158,7 @@ export function detectHandAdded(before: PlayerState, after: PlayerState): { card
   const beforeDeck = new Set(before.deck);
   const beforeTrash = new Set(before.trash);
   const beforeField = new Set<string>();
-  for (const stack of before.field.signi) for (const cn of (stack ?? [])) beforeField.add(cn);
+  for (const stack of fieldSigniStacks(before)) for (const cn of (stack ?? [])) beforeField.add(cn);
   const out: { cardNum: string; from: 'energy' | 'field' | 'deck' | 'trash' | 'other' }[] = [];
   for (const n of after.hand) {
     if (beforeHand.has(n)) continue;
@@ -245,7 +245,7 @@ export function detectEnergyAddedWithSource(before: PlayerState, after: PlayerSt
   const beforeDeck = new Set(before.deck);
   const beforeTrash = new Set(before.trash);
   const beforeField = new Set<string>();
-  for (const stack of before.field.signi) for (const cn of (stack ?? [])) beforeField.add(cn);
+  for (const stack of fieldSigniStacks(before)) for (const cn of (stack ?? [])) beforeField.add(cn);
   const out: { cardNum: string; from: 'hand' | 'field' | 'deck' | 'trash' | 'other' }[] = [];
   for (const n of after.energy) {
     if (beforeEnergy.has(n)) continue;
@@ -386,7 +386,7 @@ export function detectUnderSigniTrashed(before: PlayerState, after: PlayerState)
     return result;
   };
   const underCards = (state: PlayerState): string[] =>
-    state.field.signi.flatMap(stack => stack ? stack.slice(0, -1) : []);
+    fieldSigniStacks(state).flatMap(stack => stack ? stack.slice(0, -1) : []);
   const beforeUnder = counts(underCards(before));
   const afterUnder = counts(underCards(after));
   // detectLeftFieldSigni と同じ判定を直接再利用し、場を離れた本体のゾーンに

@@ -3372,7 +3372,7 @@ export function execStubPart1(
     if (!specPMBCL) return done(addLog(ctx, '[未実装] クラス別レベル合計パワー修正（payload なし）'));
     const clsPMBCL = specPMBCL.story;
     let levelSumPMBCL = 0;
-    for (const stack of ctx.ownerState.field.signi) {
+    for (const stack of fieldSigniStacks(ctx.ownerState)) {
       const top = stack?.at(-1);
       if (!top) continue;
       const c = ctx.cardMap.get(top);
@@ -4021,8 +4021,8 @@ export function execStubPart1(
       signiClassesOf(c.CardClass).forEach(t => classSetDCLS.add(t));
     };
     [...ctx.ownerState.trash, ...ctx.ownerState.hand].forEach(addClassesDCLS);
-    ctx.ownerState.field.signi.forEach(s => s?.forEach(addClassesDCLS));
-    ctx.otherState.field.signi.forEach(s => s?.forEach(addClassesDCLS));
+    fieldSigniStacks(ctx.ownerState).forEach(s => s?.forEach(addClassesDCLS));
+    fieldSigniStacks(ctx.otherState).forEach(s => s?.forEach(addClassesDCLS));
     // クラスが見つからない場合は cardMap 全体から収集
     if (classSetDCLS.size === 0) {
       for (const [, card] of ctx.cardMap) addClassesDCLS(card.CardNum ?? '');

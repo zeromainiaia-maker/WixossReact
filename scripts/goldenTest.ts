@@ -72,7 +72,7 @@ import {
   hasTrapAbilityCard, resolveFrontOfSelfCardNum,
   type ExecCtx, type ExecResult,
 } from '../src/engine/effectExecutor';
-import { collectLifeBurstActivatedTriggers, collectTargetedTriggers, collectUnderLrigAutoGrants, collectKeyPlacedTriggers, collectLrigGrowTriggers, collectCoinPaidTriggers, collectPowerZeroTriggers, collectArmorTriggers, collectDeckTrashSelfTriggers, collectAnyZoneTrashSelfTriggers, collectTrashTriggers, collectBanishTriggers, collectLeaveFieldTriggers, collectDrawTriggers, collectOppDrawTriggers, collectMillTriggers, collectCharmToTrashTriggers, collectMagicBoxFlippedTriggers, collectAcceToTrashTriggers, collectAttachedTriggers, collectCoinGainedTriggers, collectAbilityActivatedTriggers, collectAttackEndTriggers, collectEnergyToTrashTriggers, collectRefreshTriggers, collectPowerDecreaseTriggers, collectMoveToDeckTriggers, collectFreezeTriggers, collectSelfEventTriggers, collectZoneMovedTriggers, collectDriveBecameTriggers, collectBeatBecameTriggers, collectHandDiscardTriggers, collectOppArtsUseTriggers, collectOppArtsAffectedOwnSigni, collectArtsUseTriggers, collectFieldTriggers, collectPlacedSelfOnPlayTriggers, collectAssistOnPlayTriggers, collectOptionalNoCostOnPlayForGrow, collectBloomTriggers, collectTurnTriggers, collectAllyPlayOrOppDiscardTriggers, collectMaterialUsedByPlayerTriggers, collectMaterialUsedOnSigniTriggers, collectBanishOppByEffectTriggers, collectSigniBanishOppByEffectTriggers, collectLrigUnderMovedTriggers, collectDeckShuffledTriggers, collectKeywordGainedTriggers, collectSigniDownUpTriggers, collectHandAddedTriggers, collectEnergyToFieldTriggers, collectLifeClothAddedTriggers, collectLifeClothMovedTriggers, collectOppEnergyAddedTriggers, collectLrigAttackDefenderTriggers, collectAllyLrigAttackTriggers, attackingLrigPrintedEffects, collectSigniCrashTotalTriggers, collectOppResourceLossTriggers, collectAttackerSelfTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, crashCauseMatches, spellUseTriggerMatches, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, optionalOnPlayCostStub, wrapOptionalOnPlay, applyAbilityCostReduction, collectPlayerDamagedTriggers, attackerSelfUsedIds, collectAbilityRemovedNums, collectSelfRevealFromHandTriggers, liveEffectsOf, type TrigCtx } from '../src/engine/triggerCollect';
+import { collectLifeBurstActivatedTriggers, collectTargetedTriggers, collectUnderLrigAutoGrants, collectKeyPlacedTriggers, collectLrigGrowTriggers, collectCoinPaidTriggers, collectPowerZeroTriggers, collectArmorTriggers, collectDeckTrashSelfTriggers, collectAnyZoneTrashSelfTriggers, collectTrashTriggers, collectBanishTriggers, collectLeaveFieldTriggers, collectDrawTriggers, collectOppDrawTriggers, collectMillTriggers, collectCharmToTrashTriggers, collectMagicBoxFlippedTriggers, collectAcceToTrashTriggers, collectAttachedTriggers, collectCoinGainedTriggers, collectAbilityActivatedTriggers, collectAttackEndTriggers, collectEnergyToTrashTriggers, collectRefreshTriggers, collectPowerDecreaseTriggers, collectMoveToDeckTriggers, collectFreezeTriggers, collectSelfEventTriggers, collectZoneMovedTriggers, collectDriveBecameTriggers, collectBeatBecameTriggers, collectHandDiscardTriggers, collectRuleHandDiscardTriggers, collectOppArtsUseTriggers, collectOppArtsAffectedOwnSigni, collectArtsUseTriggers, collectFieldTriggers, collectPlacedSelfOnPlayTriggers, collectAssistOnPlayTriggers, collectOptionalNoCostOnPlayForGrow, collectBloomTriggers, collectTurnTriggers, collectAllyPlayOrOppDiscardTriggers, collectMaterialUsedByPlayerTriggers, collectMaterialUsedOnSigniTriggers, collectBanishOppByEffectTriggers, collectSigniBanishOppByEffectTriggers, collectLrigUnderMovedTriggers, collectDeckShuffledTriggers, collectKeywordGainedTriggers, collectSigniDownUpTriggers, collectHandAddedTriggers, collectEnergyToFieldTriggers, collectLifeClothAddedTriggers, collectLifeClothMovedTriggers, collectOppEnergyAddedTriggers, collectLrigAttackDefenderTriggers, collectAllyLrigAttackTriggers, attackingLrigPrintedEffects, collectSigniCrashTotalTriggers, collectOppResourceLossTriggers, collectAttackerSelfTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, crashCauseMatches, spellUseTriggerMatches, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, optionalOnPlayCostStub, wrapOptionalOnPlay, applyAbilityCostReduction, collectPlayerDamagedTriggers, attackerSelfUsedIds, collectAbilityRemovedNums, collectSelfRevealFromHandTriggers, liveEffectsOf, type TrigCtx } from '../src/engine/triggerCollect';
 import { collectNaturalTrapTrigger } from '../src/engine/naturalTrap';
 import { battleBanisherMatchesTrigger, collectTrapActivateTriggers, collectTrapSetTriggers, collectLrigAttackGuardedTriggers, collectEnergyAddedSelfTriggers, collectTrashAddedTriggers, collectBattleBanishDelayedTriggers, collectSigniAttackDelayedTriggers, collectAttackEndDelayedTriggers, collectAttackerSelfDelayedTriggers, collectRevealedFromHandTriggers } from '../src/engine/triggerCollect';
 import { collectLrigFlipTriggers, collectOppLifeCrashedTriggers, attackerSelfTriggerFilterOk, oppLifeCrashSourceMatches } from '../src/engine/triggerCollect';
@@ -87317,6 +87317,74 @@ test('§5.8 WD17-009 ゴクウ：バーストの「代わりに」はどちら�
   const a = eff.action as { then?: { target?: { owner?: string } }; else?: { target?: { owner?: string } } };
   eq(a.then?.target?.owner, 'any', '🔴＜武勇＞がいるときの「代わりに」が相手のシグニだけになっている');
   eq(a.else?.target?.owner, 'opponent', '通常は対戦相手のシグニ');
+}));
+
+// 🆕2026-12-06（§5.8 `WX04-096-E2`）＝「デッキの一番上のカードをそれの【チャーム】にしてもよい」の optional が手書き定義から落ちていた。
+test('§5.8 WX04-096 オリエンス：【チャーム】にするかを選べる（してもよい）', () => withSavedCursor(() => {
+  const devilNum = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('悪魔'));
+  const devil = `${devilNum}#81`;
+  const eff = effectsMap.get('WX04-096')!.find(e => e.effectId === 'WX04-096-E2')!;
+  const ctx = mkCtx({ signi: [devil, null, null] }, {}, 'WX04-096');
+  ctx.ownerState = { ...ctx.ownerState, deck: [fresh(), fresh()] } as PlayerState;
+  const r = executeAction(eff.action, ctx);
+  const p = r.pending as { type?: string; options?: { id: string }[] } | undefined;
+  eq(p?.type, 'CHOOSE', '🔴付けるか付けないかを選ばせていない（強制で付く）');
+  ok(!r.ownerState.field.signi_charms?.[0], '選ぶ前に付いていない');
+}));
+
+// 🆕2026-12-06（§5.8・チアゾーン）＝ゾーン番号を使わない「場のシグニ」の走査が `field.signi` だけを見ていた（24箇所）。
+//   チアゾーンは「場」に含まれる（§5.3 `O-538`）＝「あなたのすべてのシグニは〜バニッシュされない」・場から手札に戻った・下のカードも同じ。
+test('§5.8 チアゾーン：場のシグニの走査（耐性の全体・場から手札・場の下のカード）はチアゾーンも見る', () => withSavedCursor(() => {
+  const src = fresh(), cheer = fresh(), under = fresh();
+  const ctx = mkCtx({ signi: [src, null, null] }, {}, src);
+  const st = { ...ctx.ownerState, field: { ...ctx.ownerState.field, cheer, cheer_under: [under] } } as PlayerState;
+  const em = new Map(effectsMap);
+  em.set(getCardNumG(src), [{ effectId: 'G-CHEER-E1', effectType: 'CONTINUOUS', duration: 'PERMANENT',
+    action: { type: 'GRANT_PROTECTION', target: { type: 'SIGNI', owner: 'self', count: 'ALL' }, from: ['BANISH'], sourceOwner: 'opponent', duration: 'PERMANENT' } } as unknown as CardEffect]);
+  const prot = collectBanishEffectProtectedSigni(st, ctx.otherState, true, em, cardMap as Map<string, CardData>);
+  ok(prot.has(cheer), '🔴「あなたのすべてのシグニはバニッシュされない」がチアゾーンのシグニを守らない');
+  ok(prot.has(src), '前提：シグニゾーンのシグニも守る');
+  // チアゾーンから手札へ戻った＝「場から」。
+  const after = { ...st, hand: [...st.hand, cheer], field: { ...st.field, cheer: null } } as PlayerState;
+  eq(detectHandAdded(st, after).find(m => m.cardNum === cheer)?.from, 'field', '🔴チアゾーンから手札に戻ったのに「場から」にならない');
+}));
+// 🆕2026-12-06（§5.8 `WX10-054-E2`）＝「あなたの場に赤のシグニがある場合、基本パワーは12000」が CONDITIONAL 包みで一度も効かなかった。
+test('§5.8 WX10-054 ヌアードゥ：赤のシグニがいると基本パワー12000（いないと印刷のまま）', () => withSavedCursor(() => {
+  const red = findCard(c => c.Type === 'シグニ' && c.Color === '赤' && /^\d+$/.test(c.Power ?? ''));
+  const white = findCard(c => c.Type === 'シグニ' && c.Color === '白' && /^\d+$/.test(c.Power ?? '') && c.CardNum !== 'WX10-054');
+  const pw = (o: string) => calcFieldPowers(mkState({ signi: ['WX10-054', o, null] }), mkState({}), true, effectsMap, cardMap as Map<string, CardData>).get('WX10-054');
+  eq(pw(red), 12000, '🔴赤のシグニがいるのに基本パワーが12000にならない');
+  eq(pw(white), Number(cardMap.get('WX10-054')!.Power), '赤がいなければ印刷のパワー');
+}));
+
+// 🆕2026-12-06（§5.8 `WX16-Re02-E1`）＝「宣言した数字に等しいレベルを持つシグニ１体」に「対戦相手の」が無いのに相手だけだった。
+test('§5.8 WX16-Re02 フレイスロ大尉：バニッシュの対象はどちらのシグニでも', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX16-Re02')!.find(e => e.effectId === 'WX16-Re02-E1')!;
+  const s = (eff.action as { steps: { type: string; then?: { target?: { owner?: string } } }[] }).steps.find(x => x.type === 'CONDITIONAL');
+  eq(s?.then?.target?.owner, 'any', '🔴宣言したレベルのシグニが相手のシグニだけになっている');
+}));
+
+// 🆕2026-12-06（§5.8 レベル3・公式 Q&A `WDA-F02-17`）＝「あなたが手札を捨てたとき」は相手のターンでも、【ガード】で捨てても誘発する。
+//   🔴旧＝①既定（turnOwner 無し）が「捨てた本人のターンだけ」②ガード・手札上限の捨ては集めていなかった。
+//   「ガードステップ以外で」（`excludeGuardStep`）だけがガードで外れる。turnOwner の明記（《自分ターン》等）は従来どおり効く。
+test('§5.8 手札を捨てたとき：相手のターン・【ガード】・手札上限でも誘発／ガードステップ以外は外れる', () => withSavedCursor(() => {
+  const host = mkState({ signi: ['WDA-F02-17', 'WXK03-064', 'WX24-P1-059'] });
+  const guest = mkState({ signi: ['WD16-014', null, null] });
+  // 相手（GUEST）のターンに HOST が効果で捨てた
+  const oppTurn = collectHandDiscardTriggers(trigCtx(GUEST), [SIGNI], host, HOST, false, guest, GUEST).entries;
+  eq(fired(oppTurn, 'WDA-F02-17-E2'), true, '🔴相手のターンに捨てても「あなたの手札からトラッシュに置かれたとき」が誘発しない');
+  eq(fired(oppTurn, 'WXK03-064-E1'), true, '🔴相手のターンに（ガード以外で）捨てても誘発しない');
+  eq(fired(oppTurn, 'WX24-P1-059-E1'), false, '《自分ターン》が相手のターンに誘発した');
+  eq(fired(oppTurn, 'WD16-014-E1'), true, '対戦相手（HOST）が捨てたのに WD16-014 が誘発しない');
+  // 【ガード】で捨てた（相手のアタック中＝相手のターン）
+  const guard = collectRuleHandDiscardTriggers(trigCtx(GUEST), [SIGNI], host, HOST, guest, GUEST, true).entries;
+  eq(fired(guard, 'WDA-F02-17-E2'), true, '🔴【ガード】で捨てても誘発しない（公式 Q&A）');
+  eq(fired(guard, 'WXK03-064-E1'), false, '「ガードステップ以外で」が【ガード】で誘発した');
+  eq(fired(guard, 'WD16-014-E1'), true, '🔴相手が【ガード】で捨てても「対戦相手が手札を捨てたとき」が誘発しない');
+  // 手札上限（自分のターンのルール処理）
+  const limit = collectRuleHandDiscardTriggers(trigCtx(HOST), [SIGNI], host, HOST, guest, GUEST, false).entries;
+  eq(fired(limit, 'WXK03-064-E1'), true, '🔴手札上限で捨てても誘発しない');
+  eq(fired(limit, 'WX24-P1-059-E1'), true, '手札上限（自分のターン）で《自分ターン》が誘発しない');
 }));
 
 // 🆕2026-12-06（§5.8 `WD04-009-E2`）＝「このシグニは…かぎり「【自】…」を得る」は**得た能力**＝新たに能力を得られない間は誘発しない。

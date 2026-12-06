@@ -1585,7 +1585,7 @@ export function collectSelfRevealFromHandTriggers(
   const usedOncePerTurnIds: string[] = [];
   if (ownerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   const limitOk = mkLimitOk(ownerState.actions_done, usedOncePerTurnIds);
-  for (const stack of ownerState.field.signi) {
+  for (const stack of fieldSigniStacks(ownerState)) {
     const top = stack?.at(-1);
     if (!top) continue;
     for (const eff of effsOf(ctx, top)) {
@@ -4751,10 +4751,17 @@ export function collectHandDiscardTriggers(
    * 効果経路＝中央 diff が刻む `hand_discarded_just_cause_card_num`／コスト経路＝`costSourceNum`。
    */
   causeCardNum?: string,
+  /**
+   * 🆕2026-12-06（§5.8 レベル3・公式 Q&A `WDA-F02-17`）＝**【ガード】で手札を捨てた**。
+   *   ガードの捨ても「手札を捨てた」＝誘発する（相手のターン中でも）。「ガードステップ以外で」の効果
+   *   （`triggerCondition.excludeGuardStep`）だけを外す。
+   */
+  duringGuard = false,
 ): { entries: StackEntry[]; usedLimitIds: string[] } {
   const entries: StackEntry[] = [];
   const usedLimitIds: string[] = [];
   if (discardedNums.length === 0) return { entries, usedLimitIds };
+  const guardStepOk = (eff: CardEffect): boolean => !(duringGuard && eff.triggerCondition?.excludeGuardStep);
   const limitOk = mkLimitOk(myState.actions_done, usedLimitIds);
   // 🆕このターンの遅延トリガー（`WX24-P4-017-E3` の「対戦相手が手札を1枚捨てたとき」側）。
   //   ⚠設置者は**捨てた側の対戦相手**なので `opState`/`opId` があるときだけそちらへ積む。
@@ -4822,8 +4829,14 @@ export function collectHandDiscardTriggers(
       }
     }
   }
-  // ON_HAND_DISCARDED: discarder の自フィールド。'any' は常時、それ以外は discarder のターンのみ。
+  // ON_HAND_DISCARDED: discarder の自フィールド。
+  // 🆕2026-12-06（§5.8 レベル3）＝**ターンで絞るのは原文が言うときだけ**（`triggerCondition.turnOwner`）。
+  //   🔴旧＝'any' 以外は discarder のターンのみ＝「あなたが手札を捨てたとき」が相手のターン（相手の効果で捨てさせられた・
+  //   【ガード】で捨てた）に誘発しなかった（公式 Q&A `WDA-F02-17`＝相手ルリグのアタックをガードして捨てても誘発する）。
   const myIsTurn = ctx.activeUserId === discarderId;
+  const turnOwnerOk = (eff: CardEffect, watcherIsTurn: boolean): boolean =>
+    eff.triggerCondition?.turnOwner === 'opponent' ? !watcherIsTurn
+      : eff.triggerCondition?.turnOwner === 'self' ? watcherIsTurn : true;
   const myBlocked = !!myState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   for (const stack of fieldSigniStacks(myState)) {
     const topNum = stack?.at(-1);
@@ -4835,10 +4848,9 @@ export function collectHandDiscardTriggers(
       if (eff.triggerScope === 'any_opp') continue;
       if (!ownEffectOk(eff)) continue;
       if (!causeTypeOk(eff)) continue;
-      const isAny = eff.triggerScope === 'any';
       if (myBlocked) continue;
-      if (eff.triggerCondition?.turnOwner === 'opponent') { if (myIsTurn) continue; }
-      else if (!isAny && !myIsTurn) continue;
+      if (!turnOwnerOk(eff, myIsTurn)) continue;
+      if (!guardStepOk(eff)) continue;
       // 🆕`O-64`：「あなたのメインフェイズの間、あなたがシグニを1枚捨てたとき」（`WXDi-P07-044-E1`）。
       //   この collector はフェイズ語彙を一切見ていなかった＝受け皿があっても恒久 no-op（§4.3）。
       if (!mainPhaseGateOk(eff, ctx, discarderId)) continue;
@@ -4862,9 +4874,8 @@ export function collectHandDiscardTriggers(
       if (eff.triggerScope === 'any_opp') continue; // 相手が捨てたとき＝discarder 自身の LRIG では発火しない
       if (!ownEffectOk(eff)) continue;
       if (!causeTypeOk(eff)) continue;
-      const isAny = eff.triggerScope === 'any';
-      if (eff.triggerCondition?.turnOwner === 'opponent') { if (myIsTurn) continue; }
-      else if (!isAny && !myIsTurn) continue;
+      if (!turnOwnerOk(eff, myIsTurn)) continue;
+      if (!guardStepOk(eff)) continue;
       if (!mainPhaseGateOk(eff, ctx, discarderId)) continue;   // `O-64`（シグニ側と対称）
       if (!matchesTrigFilter(eff)) continue;
       if (!limitOk(eff)) continue;
@@ -4899,6 +4910,8 @@ export function collectHandDiscardTriggers(
         // watcher 所有者（opId）の効果が原因の場合だけ。コスト／ルール処理（undefined）も非発火。
         if (eff.triggerCondition?.byWatcherEffect && causeOwnerId !== opId) continue;
         if (!causeTypeOk(eff)) continue;   // 原因カードの種別限定（意味照合 段2・`WX25-CP1-016-E1`）
+        if (!turnOwnerOk(eff, !myIsTurn)) continue;   // watcher（opId）視点のターン
+        if (!guardStepOk(eff)) continue;
         if (!mainPhaseGateOk(eff, ctx, opId)) continue;   // `O-64`（watcher の持ち主＝opId 視点）
         if (!matchesTrigFilter(eff)) continue;
         if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') {
@@ -4913,6 +4926,27 @@ export function collectHandDiscardTriggers(
     }
   }
   return { entries, usedLimitIds };
+}
+
+/**
+ * 🆕2026-12-06（§5.8 レベル3・公式 Q&A `WDA-F02-17`）＝**ルール処理で手札を捨てた**ときの誘発
+ *   （【ガード】＝通常・代替の全経路／ターン終了時の手札上限＝人間・CPU）。
+ *   ①場の「あなたが／対戦相手が手札を捨てたとき」（ON_HAND_DISCARDED。ガードなら「ガードステップ以外で」を外す）
+ *   ②捨てたカード自身の「このカードが手札からトラッシュに置かれたとき」（効果起因ではない＝`byEffectCause:false`）
+ *   🔴旧＝ガードはどちらも、手札上限は①を集めていなかった（効果・コストの捨てだけが誘発していた）。
+ *   ⚠「コストか効果によって」の効果は原因が無いので①で外れる（`discardCauseCardTypes` は fail-closed）。
+ * @param discarderState 捨てた後の捨てた側。
+ */
+export function collectRuleHandDiscardTriggers(
+  ctx: TrigCtx, discarded: string[], discarderState: PlayerState, discarderId: string,
+  other: PlayerState, otherId: string, duringGuard: boolean,
+): { entries: StackEntry[]; usedLimitIds: string[] } {
+  if (discarded.length === 0) return { entries: [], usedLimitIds: [] };
+  const hd = collectHandDiscardTriggers(ctx, discarded, discarderState, discarderId, false, other, otherId,
+    undefined, false, undefined, undefined, duringGuard);
+  const selfTrash = discarded.flatMap(cn =>
+    collectAnyZoneTrashSelfTriggers(ctx, cn, discarderId, false, 'hand', undefined, false, discarderState, other));
+  return { entries: [...hd.entries, ...selfTrash], usedLimitIds: hd.usedLimitIds };
 }
 
 /**

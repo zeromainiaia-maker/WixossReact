@@ -1,8 +1,8 @@
-import type {PlayerState, StackEntry} from '../../../types';
+import type {PlayerState} from '../../../types';
 import {cardOf} from '../../../engine/effectExecutor';
 import {resolvePendingExiles, removeFromField} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
-import {collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers} from '../../../engine/triggerCollect';
+import {collectRuleHandDiscardTriggers as pureCollectRuleHandDiscardTriggers} from '../../../engine/triggerCollect';
 import {resolveTurnEndLrigDeckReturn} from '../turnEndLrigDeckReturn';
 import {resolveTurnEndHandReturn} from '../turnEndHandReturn';
 import {resolveTurnEndEnergyTrash} from '../turnEndEnergyTrash';
@@ -44,8 +44,6 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
   const my = isHost ? bs.host_state : bs.guest_state;
   const op = isHost ? bs.guest_state : bs.host_state;
   // ── 画面にあった薄いラッパ（逐語）──
-  const collectAnyZoneTrashSelfTriggers = (trashedCardNum: string, trashedPlayerId: string, causeByOpponent = false, origin: 'hand' | 'energy' | 'under_signi' = 'hand', causeSourceCardNum?: string, byEffectCause = true, ownerState?: PlayerState, otherState?: PlayerState): StackEntry[] =>
-    pureCollectAnyZoneTrashSelfTriggers(mkTrigCtx(), trashedCardNum, trashedPlayerId, causeByOpponent, origin, causeSourceCardNum, byEffectCause, ownerState, otherState);
 
   if (pendingEndDiscard === null || !bs || loading) return;
   if (selectedEndDiscard.size !== pendingEndDiscard) return;
@@ -74,15 +72,20 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
 
     // 手札上限調整は「手札→トラッシュ」のルール処理。場起点専用の collectTrashTriggers ではなく、
     // fromZones:['hand'] を評価する既存 funnel を通す（効果／コスト起因ではないので byEffectCause=false）。
-    const ruleDiscardEntries = discardNums.flatMap(cn =>
-      collectAnyZoneTrashSelfTriggers(cn, user.id, false, 'hand', undefined, false));
+    // 🆕2026-12-06（§5.8 レベル3）＝手札上限の捨ても「手札を捨てた」＝場の ON_HAND_DISCARDED も誘発する（旧＝カード自身の ON_TRASH だけ）。
+    const myAfterRuleDiscardBase: PlayerState = {
+      ...myEndState,
+      hand: myHandEND,
+      trash: myTrashEND,
+      field: { ...myEndState.field, beat_zone: [] },
+    };
+    const ruleDiscard = pureCollectRuleHandDiscardTriggers(mkTrigCtx(), discardNums, myAfterRuleDiscardBase, user.id,
+      opEndState, isHost ? bs.guest_id : bs.host_id, false);
+    const ruleDiscardEntries = ruleDiscard.entries;
     if (ruleDiscardEntries.length > 0) {
-      const myAfterRuleDiscard: PlayerState = {
-        ...myEndState,
-        hand: myHandEND,
-        trash: myTrashEND,
-        field: { ...myEndState.field, beat_zone: [] },
-      };
+      const myAfterRuleDiscard: PlayerState = ruleDiscard.usedLimitIds.length > 0
+        ? { ...myAfterRuleDiscardBase, actions_done: [...(myAfterRuleDiscardBase.actions_done ?? []), ...ruleDiscard.usedLimitIds] }
+        : myAfterRuleDiscardBase;
       const ruleDiscardStack = bs.effect_stack
         ? pushToStack(bs.effect_stack, ruleDiscardEntries)
         : initStack(bs.active_user_id ?? user.id, ruleDiscardEntries);

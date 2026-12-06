@@ -760,7 +760,7 @@ export function execStubPart3(
       return done(addLog(ctx, `条件不成立（相手エナ${ctx.otherState.energy.length}枚 < ${enaThreshCTUS}）`));
     }
     // シグニ下カード（スタック深さ>1のもの）を収集
-    const underCardsCTUS: string[] = ctx.ownerState.field.signi.flatMap(stack => {
+    const underCardsCTUS: string[] = fieldSigniStacks(ctx.ownerState).flatMap(stack => {
       if (!stack || stack.length <= 1) return [];
       return stack.slice(0, stack.length - 1); // top以外
     });
@@ -794,7 +794,7 @@ export function execStubPart3(
   }
   // TRASH_UNDER_SIGNI_UP_TO_ALL: あなたのシグニの下にあるカードを好きな枚数選び、それらをトラッシュに置く
   if (stub.id === 'TRASH_UNDER_SIGNI_UP_TO_ALL') {
-    const candidates = ctx.ownerState.field.signi.flatMap(stack => stack && stack.length > 1 ? stack.slice(0, -1) : []);
+    const candidates = fieldSigniStacks(ctx.ownerState).flatMap(stack => stack && stack.length > 1 ? stack.slice(0, -1) : []);
     if (candidates.length === 0) return done({ ...addLog(ctx, 'シグニの下にカードがない'), lastProcessedCards: [] });
     return needsInteraction(addLog(ctx, 'シグニの下のカードを好きな枚数トラッシュに置く'), {
       type: 'SELECT_TARGET', candidates, count: candidates.length, optional: true,
@@ -1925,7 +1925,7 @@ export function execStubPart3(
     let stDT = sideDT === 'opponent' ? ctx.otherState : ctx.ownerState;
     const trashedDT: string[] = [];
     for (const cn of ctx.lastProcessedCards ?? []) {
-      if (!stDT.field.signi.some(st => st?.at(-1) === cn)) continue;
+      if (!fieldSigniStacks(stDT).some(st => st?.at(-1) === cn)) continue;
       stDT = removeFromField(cn, stDT);
       stDT = { ...stDT, trash: [...stDT.trash, cn] };
       trashedDT.push(cn);
@@ -2767,7 +2767,7 @@ export function execStubPart3(
     // ── 段0〜2＝相手の 場／エナ／トラッシュ から1枚ずつ宣言する。
     if (stageCZ < 3) {
       const zonesCZ: Array<{ cands: string[]; scope: TargetScope; label: string }> = [
-        { cands: ctx.otherState.field.signi.flatMap(st2 => st2?.at(-1) ? [st2.at(-1)!] : []), scope: 'opp_field', label: '対戦相手のシグニ' },
+        { cands: fieldSigniStacks(ctx.otherState).flatMap(st2 => st2?.at(-1) ? [st2.at(-1)!] : []), scope: 'opp_field', label: '対戦相手のシグニ' },
         { cands: [...ctx.otherState.energy], scope: 'opp_energy', label: '対戦相手のエナゾーン' },
         { cands: [...ctx.otherState.trash], scope: 'opp_trash', label: '対戦相手のトラッシュ' },
       ];
@@ -5260,7 +5260,7 @@ export function execStubPart3(
     const selfNum = ctx.sourceCardNum;
     if (!selfNum) return done(addLog(ctx, 'SELF_TRASH_UNLESS_TRASH_OTHERS: 発動元不明'));
     const otherAtomCands: string[] = [];
-    for (const stack of ctx.ownerState.field.signi) {
+    for (const stack of fieldSigniStacks(ctx.ownerState)) {
       const cn = stack?.at(-1);
       if (!cn || cn === selfNum) continue;
       const cls = ctx.ownerState.card_class_overrides?.[cn] ?? ctx.cardMap.get(cn)?.CardClass ?? '';
@@ -5286,7 +5286,7 @@ export function execStubPart3(
   if (stub.id === 'INTERNAL_STUTO_SELECT_OTHERS') {
     const selfNum = ctx.sourceCardNum;
     const cands: string[] = [];
-    for (const stack of ctx.ownerState.field.signi) {
+    for (const stack of fieldSigniStacks(ctx.ownerState)) {
       const cn = stack?.at(-1);
       if (!cn || cn === selfNum) continue;
       const cls = ctx.ownerState.card_class_overrides?.[cn] ?? ctx.cardMap.get(cn)?.CardClass ?? '';
@@ -6319,7 +6319,7 @@ export function execStubPart3(
     const underCardNumBHWPU = ctx.sourceCardNum;
     if (!underCardNumBHWPU) return done(addLog(ctx, 'BUFF_HOST_WHEN_PLACED_UNDER: sourceCardNum未設定'));
     let hostSigniNumBHWPU: string | null = null;
-    for (const stack of ctx.ownerState.field.signi) {
+    for (const stack of fieldSigniStacks(ctx.ownerState)) {
       if (!stack || stack.length < 2) continue;
       const idx = stack.indexOf(underCardNumBHWPU);
       if (idx >= 0 && idx < stack.length - 1) {

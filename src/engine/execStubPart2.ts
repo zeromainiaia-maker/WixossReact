@@ -1411,7 +1411,7 @@ export function execStubPart2(
   // TRASH_SIGNI_UNDER_FIELD_SIGNI: 自分フィールドシグニ下のカードをトラッシュへ
   if (stub.id === 'TRASH_SIGNI_UNDER_FIELD_SIGNI') {
     let sTSUFS = ctx.ownerState;
-    const underCardsTSUFS = sTSUFS.field.signi.flatMap(stack => stack && stack.length > 1 ? stack.slice(0, -1) : []);
+    const underCardsTSUFS = fieldSigniStacks(sTSUFS).flatMap(stack => stack && stack.length > 1 ? stack.slice(0, -1) : []);
     const newSigniTSUFS = sTSUFS.field.signi.map(stack => !stack || stack.length <= 1 ? stack : [stack.at(-1)!]) as (string[] | null)[];
     sTSUFS = { ...sTSUFS, field: { ...sTSUFS.field, signi: newSigniTSUFS }, trash: [...sTSUFS.trash, ...underCardsTSUFS] };
     return done(addLog({ ...ctx, ownerState: sTSUFS }, `シグニ下${underCardsTSUFS.length}枚をトラッシュへ`));

@@ -610,7 +610,7 @@ export function checkZoneCards(state: PlayerState): string[] {
 function underCardsOfSource(ownerSt: PlayerState, sourceCardNum?: string): string[] {
   if (!sourceCardNum) return [];
   const bare = getCardNum(sourceCardNum);
-  for (const stack of ownerSt.field.signi) {
+  for (const stack of fieldSigniStacks(ownerSt)) {
     if (!stack || stack.length === 0) continue;
     const exact = stack.indexOf(sourceCardNum);
     const idx = exact >= 0 ? exact : stack.findIndex(cardNum => getCardNum(cardNum) === bare);
@@ -1360,7 +1360,7 @@ function relocateLeftPuppets(fieldOwner: PlayerState, trueOwner: PlayerState): {
   const puppets = fieldOwner.field.puppet_signi ?? [];
   if (puppets.length === 0) return { fieldOwner, trueOwner };
   const onField = new Set<string>();
-  for (const z of fieldOwner.field.signi) for (const id of (z ?? [])) onField.add(id);
+  for (const z of fieldSigniStacks(fieldOwner)) for (const id of (z ?? [])) onField.add(id);
   const left = puppets.filter(p => !onField.has(p));
   if (left.length === 0) return { fieldOwner, trueOwner };
   const leftSet = new Set(left);
