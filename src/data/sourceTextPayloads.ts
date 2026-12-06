@@ -98,5 +98,25 @@ function fillNode(node: unknown, card: CardData, effectId: string, stats?: Recor
 
 /** カードの効果配列へ payload を刻む（破壊的・冪等）。effectId はトップレベル効果のもの＝engine の `sourceEffectId` と同じ。 */
 export function fillSourceTextPayloads(card: CardData, effects: readonly { effectId: string }[], stats?: Record<string, number>): void {
-  for (const e of effects) fillNode(e, card, e.effectId, stats);
+  for (const e of effects) {
+    fillNode(e, card, e.effectId, stats);
+    stampOnPlayIcon(e, card, stats);
+  }
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX14-023-E1`）＝原文が【出】で始まる自分の ON_PLAY【自】に `onPlayIcon` を刻む。
+ *   🔴旧＝manualEffects の手書き（182）と一部の AUTO で欠けていた（計188）＝「【出】能力は発動しない」が
+ *   「このシグニが場に出たとき」の【自】まで止め（公式FAQ `WX14-023`①）、共鳴（`resonator.ts`）が【出】を写していた。
+ *   ⚠【出】の判定は**アビリティブロックの先頭**（同じカードの別の文に当てない）。
+ */
+export function stampOnPlayIcon(e: { effectId: string }, card: CardData, stats?: Record<string, number>): boolean {
+  const eff = e as { effectType?: string; timing?: string[]; triggerScope?: string; onPlayIcon?: boolean };
+  if (eff.onPlayIcon || eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_PLAY')) return false;
+  if ((eff.triggerScope ?? 'self') !== 'self') return false;
+  const block = (abilityBlockTextOf(card, e.effectId) ?? '').trim();
+  if (!/^【出】/.test(block)) return false;
+  eff.onPlayIcon = true;
+  if (stats) stats.onPlayIcon = (stats.onPlayIcon ?? 0) + 1;
+  return true;
 }

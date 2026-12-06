@@ -20472,6 +20472,54 @@ test('§5.8 WX13-034 マンモ：付与した【自】はアタックしたシ�
   const r = finish(run(e!.effect.action, { ...c, effectsMap }), c);
   ok(r.otherState.field.signi.some(z => z?.includes(high)) && !r.otherState.field.signi.some(z => z?.includes(low)), '🔴自身（5000）より低い3000だけをバニッシュ');
 }));
+test('§5.8 WX14-023 ヴェルサ：持ち主自身の効果での能力付与を止める（向き＝公式FAQ③）／【出】だけ止める（FAQ①）／得た能力も「能力を持つ」（FAQ⑤）', () => withSavedCursor(() => {
+  const em = effectsMap as Map<string, CardEffect[]>;
+  const plain = findCard(c => c.Type === 'シグニ' && (c.EffectText ?? '').trim() === '-' && (c.BurstText ?? '').trim() === '-');
+  const lancer = { type: 'GRANT_KEYWORD', target: { type: 'SIGNI', owner: 'self', count: 'ALL' }, keyword: 'ランサー', duration: 'UNTIL_END_OF_TURN' } as unknown as EffectAction;
+  const lancerOpp = { ...lancer, target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' } } as unknown as EffectAction;
+  const ctxOf = (o: StateOpts, t: StateOpts) => { const c = mkCtx(o, t); c.effectsMap = em; c.isOwnerTurn = true; return c; };
+  const got = (st: PlayerState) => (st.keyword_grants?.[plain] ?? []).includes('ランサー');
+  // ① 相手にヴェルサ＝自分の効果で自分のシグニはランサーを得ない
+  ok(got(finish(run(lancer, ctxOf({ signi: [plain, null, null] }, {})), ctxOf({}, {})).ownerState), '前提：ヴェルサが居なければ得る');
+  const c1 = ctxOf({ signi: [plain, null, null] }, { signi: ['WX14-023', null, null] });
+  ok(!got(finish(run(lancer, c1), c1).ownerState), '🔴相手にヴェルサが居るのに自分の効果でランサーを得た');
+  // ② 向き＝ヴェルサを持つ側の効果で相手のシグニに付与するのは止めない（旧実装はこちらを止めていた）
+  const c2 = ctxOf({ signi: ['WX14-023', null, null] }, { signi: [plain, null, null] });
+  ok(got(finish(run(lancerOpp, c2), c2).otherState), '🔴ヴェルサを持つ側の効果での付与を止めた（向きが逆）');
+  // ③ 能力を失ったヴェルサは止めない
+  const c3 = ctxOf({ signi: [plain, null, null] }, { signi: ['WX14-023', null, null] });
+  c3.otherState = { ...c3.otherState, abilities_removed: ['WX14-023'] };
+  ok(got(finish(run(lancer, c3), c3).ownerState), '🔴能力を失ったヴェルサが付与を止めた');
+  // ④ GRANT_EFFECT も止める（ノーザンセブン③のフラグ＝発生源を問わない）
+  const ge = { type: 'GRANT_EFFECT', target: { type: 'SIGNI', owner: 'self', count: 'ALL' }, duration: 'UNTIL_END_OF_TURN',
+    effect: { effectId: 'g', effectType: 'AUTO', timing: ['ON_ATTACK_SIGNI'], action: { type: 'DRAW', owner: 'self', count: 1 }, duration: 'INSTANT' } } as unknown as EffectAction;
+  const c4 = ctxOf({ signi: [plain, null, null] }, {}); c4.ownerState = { ...c4.ownerState, ability_gain_blocked_this_turn: true };
+  ok(!(finish(run(ge, c4), c4).ownerState.granted_effects?.[plain]?.length), '🔴「新たに能力を得られない」のに GRANT_EFFECT で能力を得た');
+  const c4n = ctxOf({ signi: [plain, null, null] }, {});
+  ok(!!finish(run(ge, c4n), c4n).ownerState.granted_effects?.[plain]?.length, '前提：封じが無ければ GRANT_EFFECT で得る');
+  // ⑤ 【出】だけ止める＝「このシグニが効果によって場に出たとき」の【自】は発動する
+  const opts = { placedByEffect: true, sourceIsSigni: true };
+  const versaOpp = mkState({ signi: ['WX14-023', null, null] });
+  const fires = (num: string, effId: string, other: PlayerState) =>
+    collectPlacedSelfOnPlayTriggers(trigCtx(HOST), num, mkState({ signi: [num, null, null] }), other, HOST, opts).entries.some(e => e.effectId === effId);
+  ok(fires('WX11-045', 'WX11-045-E1', versaOpp), '🔴「場に出たとき」の【自】までヴェルサが止めた');
+  const outCard = [...em.entries()].find(([n, effs]) => cardMap.get(n)?.Type === 'シグニ' && effs.some(e => e.onPlayIcon && e.mandatory !== false && !e.cost && !e.triggerCondition && !e.condition && !e.activeCondition && !e.onPlayOrigin))!;
+  const outId = outCard[1].find(e => e.onPlayIcon && e.mandatory !== false && !e.cost && !e.triggerCondition)!.effectId;
+  ok(fires(outCard[0], outId, mkState()), `前提：${outId} の【出】はヴェルサが居なければ発動`);
+  ok(!fires(outCard[0], outId, versaOpp), `🔴${outId} の【出】がヴェルサの下で発動した`);
+  ok(fires(outCard[0], outId, { ...versaOpp, abilities_removed: ['WX14-023'] }), '🔴能力を失ったヴェルサが【出】を止めた');
+  // ⑥ 【出】の印＝原文が【出】で始まる自分の ON_PLAY には全部付いている（manual の手書きで欠けていた 188件）
+  const missing: string[] = [];
+  for (const [n, effs] of em) for (const e of effs) {
+    if (e.effectType !== 'AUTO' || !e.timing?.includes('ON_PLAY') || (e.triggerScope ?? 'self') !== 'self' || e.onPlayIcon) continue;
+    if (/^【出】/.test(abilityBlockTextOf(cardMap.get(n), e.effectId).trim())) missing.push(e.effectId);
+  }
+  eq(missing.length, 0, `【出】なのに onPlayIcon が無い: ${missing.slice(0, 5).join(',')}`);
+  // ⑦ 「能力を持たない」＝効果で能力を得たバニラは持つ
+  const gained = { ...mkState({ signi: [plain, null, null] }), keyword_grants: { [plain]: ['ランサー'] } } as PlayerState;
+  ok(fieldCandidates(mkState({ signi: [plain, null, null] }), { cardType: 'シグニ', noAbilities: true }, cardMap as Map<string, CardData>).includes(plain), '前提：素のシグニは能力を持たない');
+  ok(!fieldCandidates(gained, { cardType: 'シグニ', noAbilities: true }, cardMap as Map<string, CardData>).includes(plain), '🔴ランサーを得たシグニを「能力を持たない」と数えた');
+}));
 // §5.3 O-129＝「〈対象宣言〉を対象とし、〈中間動作〉。そうした場合、それを…」で**対象の確定が
 //   中間動作より後**になっていた形。旧実装は filter/owner/count が帰結と一致すると据置していた。
 test('parse O-129: 中間動作が反対側の場のカードを失う形は対象宣言を先に出す', () => {

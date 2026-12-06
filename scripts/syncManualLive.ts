@@ -34,6 +34,7 @@
  *   意図してやるときだけ `--allow-idset-change`。
  */
 import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { execFileSync } from 'child_process';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import Papa from 'papaparse';
@@ -160,6 +161,13 @@ for (const id of ids) {
   if (!found) console.error(`  ✗ ${id}: effects_*.json に無い`);
 }
 console.log(dryRun ? '(--dry: 書き込みなし)' : `${changed}枚を同期。⚠ npm run gates を回すこと。`);
+// 🆕2026-12-06（§5.8 `WX14-023`）＝同期は parser の出力から組み直すので、build の後段が live へ刻む値
+//   （`fixLrigColorFilters.mjs` の色の除外・`fillSourceTextPayloads.ts` の原文 payload／【出】の印）が落ちる
+//   （実測＝`WX14-028-E1` の `colorExclude:'緑'` が消えて golden が落ちた）。⇒ 書いたら後段を同じ順でかけ直す。
+if (!dryRun && changed > 0) {
+  execFileSync(process.execPath, [join(root, 'scripts/fixLrigColorFilters.mjs')], { stdio: 'inherit', cwd: root });
+  execFileSync(process.execPath, [join(root, 'node_modules/tsx/dist/cli.mjs'), join(root, 'scripts/fillSourceTextPayloads.ts')], { stdio: 'inherit', cwd: root });
+}
 if (skipped > 0) {
   console.error(`🔴 ${skipped}枚を id 集合の変化でスキップした（上の ✗ 行）。**放置せず manual 側を直すか §5.3 へ登録すること。**`);
   process.exitCode = 1;

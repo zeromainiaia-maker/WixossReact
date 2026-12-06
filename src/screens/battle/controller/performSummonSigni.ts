@@ -303,7 +303,9 @@ export const performSummonSigni = async (
     // 手札／ルリグデッキからの召喚は「トラッシュから場に出た」に該当しない。
     const involvesFromTrash = (c?: import('../../../types/effects').Condition): boolean =>
       !!c && (c.type === 'THIS_CARD_FROM_TRASH' || (c.type === 'AND' && c.conditions.some(involvesFromTrash)));
-    const ownOnPlay = (onPlayBlocked ? [] : ownEffects).filter(e =>
+    // 🔴2026-12-06（§5.8 `WX14-023-E1`・公式FAQ①）＝抑止は【出】（`onPlayIcon`）だけ。「場に出たとき」の【自】は発動する。
+    const ownOnPlay = ownEffects.filter(e =>
+      !(onPlayBlocked && e.onPlayIcon) &&
       isMandatoryOwnOnPlayForNormalSummon(e, summonPlacedFromZone) &&
       // activeCondition（英知=N等）を満たさない【出】は発火しない
       (!e.activeCondition || checkActiveCondition(e.activeCondition, placed, op, sc.isActorTurn, ctx.cardMap, cardNum)) &&
@@ -311,7 +313,7 @@ export const performSummonSigni = async (
       (!involvesFromTrash(e.condition) || evalUseCondition(e.condition!, placed, op, ctx.cardMap, cardNum, ctx.bs.turn_phase, ctx.effectivePowers)),
     );
     // コスト付き任意【出】効果（mandatory: false + cost あり）
-    const ownCostOnPlay = (onPlayBlocked ? [] : ownEffects).filter(e =>
+    const ownCostOnPlay = ownEffects.filter(e => !(onPlayBlocked && e.onPlayIcon) &&
       e.effectType === 'AUTO' &&
       e.timing?.includes('ON_PLAY') &&
       (e.triggerScope === undefined || e.triggerScope === 'self') &&
@@ -326,7 +328,7 @@ export const performSummonSigni = async (
     // `ownOnPlay`（mandatory のみ）にも `ownCostOnPlay`（cost ありのみ）にも入らず**丸ごと無発火**だった
     // （旧実装はここで console.warn するだけ）。engine の OPTIONAL_ACTIVATE 包み（「発動しますか？」）へ
     // 変換してスタックへ積む＝支払いモーダルは要らない。
-    const optionalNoCostOnPlay = (onPlayBlocked ? [] : ownEffects).filter(e =>
+    const optionalNoCostOnPlay = ownEffects.filter(e => !(onPlayBlocked && e.onPlayIcon) &&
       isOptionalOwnOnPlayForNormalSummon(e, summonPlacedFromZone) && !e.cost &&
       (!e.activeCondition || checkActiveCondition(e.activeCondition, placed, op, sc.isActorTurn, ctx.cardMap, cardNum)) &&
       (!e.condition || evalUseCondition(e.condition, placed, op, ctx.cardMap, cardNum, ctx.bs.turn_phase, ctx.effectivePowers)),

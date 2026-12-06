@@ -1987,13 +1987,33 @@ export function getCardNum(id: string): string {
  *   マルチエナは常時能力なので**能力あり**が正＝0件を根拠にすると過剰発火する。
  *   **1件以上あれば能力あり**（＝片側だけが根拠になる非対称な判定）という向きでだけ使う。
  */
+/** 能力ではない付与（制限・効果耐性・内部印）。「能力を得た」に数えない。 */
+export function isAbilityKeywordGrant(kw: string): boolean {
+  if (kw === 'アタックできない' || kw === 'バニッシュされない') return false;
+  if (kw.startsWith('PROTECTION') || kw.startsWith('__')) return false;
+  return true;
+}
+/** 効果で得た能力が残っているか（解決済みの付与ストアだけ。【常】の付与は呼び出し側＝`fieldCandidates`）。 */
+export function hasGainedAbility(
+  cardNum: string,
+  holder?: Pick<PlayerState, 'keyword_grants' | 'keyword_grants_until_opp_turn' | 'granted_effects' | 'granted_effects_until_opp_turn'>,
+): boolean {
+  if (!holder) return false;
+  const kws = [...(holder.keyword_grants?.[cardNum] ?? []), ...(holder.keyword_grants_until_opp_turn?.[cardNum] ?? [])];
+  if (kws.some(isAbilityKeywordGrant)) return true;
+  return (holder.granted_effects?.[cardNum]?.length ?? 0) > 0 || (holder.granted_effects_until_opp_turn?.[cardNum]?.length ?? 0) > 0;
+}
+
 export function hasNoAbility(
   cardNum: string,
   cardMap: Map<string, CardData>,
-  holder?: { abilities_removed?: string[] },
+  holder?: Pick<PlayerState, 'abilities_removed' | 'keyword_grants' | 'keyword_grants_until_opp_turn' | 'granted_effects' | 'granted_effects_until_opp_turn'>,
   effects?: CardEffect[],
 ): boolean {
   if (holder?.abilities_removed?.includes(cardNum)) return true;
+  // 🆕2026-12-06（§5.8 `WX14-023-E3`・公式FAQ⑤）＝**他のカードの効果で得た能力も「能力を持つ」**。
+  //   🔴旧＝印刷の能力だけで判定＝能力を得たバニラも「能力を持たない」になっていた。
+  if (hasGainedAbility(cardNum, holder)) return false;
   const card = cardMap.get(getCardNum(cardNum));
   if (!card) return false;
   // ① 解析済み効果が1件でもあれば**明確に能力あり**（呼び出し側が effectsMap を持つならそれを優先）
@@ -2370,7 +2390,13 @@ export function fieldCandidates(
     // matchesFilter は card 単体しか見られないので、state を持つここで hasNoAbility に委ねて判定し、
     // 下の matchesFilter へは noAbilities を**外した filter** を渡す（二重判定で食い違わせない）。
     if (filter?.noAbilities !== undefined) {
-      if (filter.noAbilities !== hasNoAbility(cardNum, cardMap, state)) return [];
+      let noAb = hasNoAbility(cardNum, cardMap, state);
+      // 🆕2026-12-06（§5.8 `WX14-023-E3`・公式FAQ⑤）＝【常】で得ているキーワード能力も「能力を持つ」
+      if (noAb && kwCtx && !state.abilities_removed?.includes(cardNum)) {
+        contKw ??= collectContinuousGrantedKeywords(state, kwCtx.other, kwCtx.isOwnerTurn, kwCtx.effectsMap, cardMap, effectivePowers);
+        if ((contKw[cardNum] ?? []).some(isAbilityKeywordGrant)) noAb = false;
+      }
+      if (filter.noAbilities !== noAb) return [];
     }
     // 対象の「【K】を持つ」は印字だけでなく、解決済みの一時付与ストアも現在の所持として扱う。
     const wantedKeywords = filter?.keyword

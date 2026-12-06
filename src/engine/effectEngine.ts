@@ -5459,6 +5459,7 @@ export function collectContinuousGrantedKeywords(
   effectivePowers?: Map<string, number>,
 ): Record<string, string[]> {
   const result: Record<string, string[]> = {};
+  let signiGainBlocked: boolean | undefined;
   // effectivePowers 未指定なら**渡された state から計算**する（タスク12(cxii)）。
   // 省略すると SELF_POWER_THRESHOLD 等が表記パワーへフォールバックし「バフしてもキーワードが付かない」過小実行になる。
   let _powers = effectivePowers;
@@ -5505,6 +5506,9 @@ export function collectContinuousGrantedKeywords(
         // 自分のシグニへの付与のみ（owner:opponent のデバフ系キーワードはバッジ対象外）。
         // 場全体付与は target.count === 'ALL' で表現されるため owner は self/any のみ対象（Owner型に 'all' は無い）。
         if (gk.target.owner !== 'self' && gk.target.owner !== 'any') continue;
+        // 🆕2026-12-06（§5.8 `WX14-023-E2`・`WX13-029-E1`③）＝自分の効果でシグニが能力を得られない間は付けない（ルリグは対象外）
+        if (gk.target.type !== 'LRIG' && !NON_ABILITY_GRANT_KEYWORDS_ENGINE.has(gk.keyword)
+          && (signiGainBlocked ??= isAllSigniAbilityGainBlocked(ownerState, otherState, true, isOwnerTurn, cardMap, effectsMap))) continue;
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, isOwnerTurn, cardMap, srcNum, powersOf(), undefined, undefined, levelsOf())) continue;
         // 「このルリグは【X】を得る」型。発生源自身＝自分のセンタールリグへ動的付与する。
         if (gk.target.type === 'LRIG') {
@@ -6807,10 +6811,13 @@ export function isSigniOnPlaySuppressedByContinuous(
 
   const scan = (holder: PlayerState, other: PlayerState, isHolderTurn: boolean, holderIsViewer: boolean): boolean => {
     const wantOwner = holderIsViewer ? 'self' : 'opponent';
+    // 🔴2026-12-06（§5.8 `WX14-023-E1`）＝能力を失った宣言者は宣言しない。
+    const lost = new Set(holder.abilities_removed ?? []);
     for (const stack of fieldSigniStacks(holder)) {
       const top = stack?.at(-1);
       if (!top) continue;
       const base = baseCardNum(top);
+      if (lost.has(top) || lost.has(base)) continue;
       const printed = effectsMap.get(top) ?? effectsMap.get(base) ?? [];
       for (const eff of [...printed, ...grantedEffectsOf(holder, top)]) {
         if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'BLOCK_ACTION') continue;
@@ -7391,6 +7398,49 @@ export function collectContinuousAbilitiesRemovedSigni(
   return removed;
 }
 
+/** 「新たに能力を得られない」の対象外＝live の大半が「このターン、〜できない／されない」（能力ではない）の `GRANT_KEYWORD`。 */
+export const NON_ABILITY_GRANT_KEYWORDS_ENGINE: ReadonlySet<string> = new Set(['アタックできない', 'バニッシュされない']);
+
+/**
+ * 🆕2026-12-06（§5.8 `WX14-023-E2`）＝「対戦相手のシグニは、対戦相手の効果によって新たに能力を得られない」（《コードキャッスル　ヴェルサ》）。
+ *   `holder` のシグニが**`holder` 自身の効果で**能力を得ようとしたとき、対面（`declarer`）の場にこの【常】があれば得られない（公式FAQ③）。
+ *   能力を失った宣言者・条件を満たさない宣言は効かない。
+ */
+export function isAbilityGainLockedByOpp(
+  declarer: PlayerState, holder: PlayerState, isDeclarerTurn: boolean,
+  cardMap: Map<string, CardData>, effectsMap: Map<string, import('../types/effects').CardEffect[]>,
+): boolean {
+  const lost = new Set(declarer.abilities_removed ?? []);
+  const lrigTop = declarer.lrig_abilities_disabled ? undefined : declarer.field.lrig.at(-1);
+  const cands = [
+    ...fieldSigniStacks(declarer).map(st => st?.at(-1)),
+    lrigTop,
+  ].filter((n): n is string => !!n && !lost.has(n) && !lost.has(n.includes('#') ? n.slice(0, n.indexOf('#')) : n));
+  for (const cn of cands) {
+    const base = cn.includes('#') ? cn.slice(0, cn.indexOf('#')) : cn;
+    for (const eff of [...(effectsMap.get(cn) ?? effectsMap.get(base) ?? cardMap.get(base)?.effects ?? []), ...grantedEffectsOf(declarer, cn)]) {
+      if (eff.effectType !== 'CONTINUOUS') continue;
+      const act = eff.action as import('../types/effects').StubAction;
+      if (act.type !== 'STUB' || act.id !== 'PREVENT_OPP_SIGNI_ABILITY_GAIN') continue;
+      if (!checkActiveCondition(eff.activeCondition, declarer, holder, isDeclarerTurn, cardMap, cn)) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * `holder` の場のシグニがすべて新たに能力を得られないか（ノーザンセブン③＝発生源を問わない／ヴェルサ＝`holder` 自身の効果のとき）。
+ * ⚠個別の保護（`PREVENT_ABILITY_CHANGE_BY_OPP` など）は `collectAbilityGainProtectedSigni` が受け持つ。
+ */
+export function isAllSigniAbilityGainBlocked(
+  holder: PlayerState, other: PlayerState, byHolderEffect: boolean, isHolderTurn: boolean,
+  cardMap: Map<string, CardData>, effectsMap: Map<string, import('../types/effects').CardEffect[]>,
+): boolean {
+  if (holder.ability_gain_blocked_this_turn) return true;
+  return byHolderEffect && isAbilityGainLockedByOpp(other, holder, !isHolderTurn, cardMap, effectsMap);
+}
+
 /**
  * PREVENT_OPP_SIGNI_ABILITY_GAIN / PREVENT_ABILITY_CHANGE_BY_OPP:
  * 相手効果によって能力を得られないシグニ番号を返す。
@@ -7406,24 +7456,9 @@ export function collectAbilityGainProtectedSigni(
 ): string[] {
   const protected_ = new Set<string>();
 
-  // otherState（相手）がPREVENT_OPP_SIGNI_ABILITY_GAIN CONTを持つ場合、ownerState（自分）の全シグニが対象
-  const otherCands: string[] = [];
-  for (const stack of fieldSigniStacks(otherState)) { if (stack?.length) otherCands.push(stack[stack.length - 1]); }
-  if (otherState.field.lrig.length) otherCands.push(otherState.field.lrig[otherState.field.lrig.length - 1]);
-  for (const cn of otherCands) {
-    const effects = [...(effectsMap.get(cn) ?? []), ...grantedEffectsOf(otherState, cn)];
-    for (const eff of effects) {
-      if (eff.effectType !== 'CONTINUOUS') continue;
-      if (!checkActiveCondition(eff.activeCondition, otherState, ownerState, !isOwnerTurn, cardMap, cn)) continue;
-      const act = eff.action as import('../types/effects').StubAction;
-      if (act.type === 'STUB' && act.id === 'PREVENT_OPP_SIGNI_ABILITY_GAIN') {
-        for (const s of fieldSigniStacks(ownerState)) {
-          const top = s?.at(-1); if (top) protected_.add(top);
-        }
-      }
-    }
-  }
-
+  // 🔴2026-12-06（§5.8 `WX14-023`）＝ここに在った `PREVENT_OPP_SIGNI_ABILITY_GAIN`（ヴェルサ）の節は**向きが逆**だった＝
+  //   「効果を使う側がヴェルサを持つと、相手のシグニがその効果で能力を得られない」と読んでいた。公式FAQ③（《打突》）＝
+  //   止めるのは**シグニの持ち主自身の効果**。⇒ `isAbilityGainLockedByOpp`（持ち主の対面にヴェルサがあるか）へ移した。
   // 🆕§5.3 `O-159`＝「**このターン**、あなたのシグニは新たに能力を得られない」（`WX13-029-E1`③）。
   // 恒久版（下の CONTINUOUS 群）と違い**一度きりのフラグ**なので状態から読む。
   // ⚠フラグは効果を使った側（`ownerState`）に立つので、保護するのも `ownerState` の場のシグニ。
@@ -7984,8 +8019,10 @@ export function collectGrantedFromLayer(
       }
     }
   };
-  apply(selfGrants, ownerState);
-  apply(oppGrants, otherState);
+  // 🆕2026-12-06（§5.8 `WX14-023-E2`・`WX13-029-E1`③）＝「新たに能力を得られない」側には付与しない
+  //   （自分の場への付与＝自分の効果＝ヴェルサも効く／相手の場への付与＝③だけ）。
+  if (!isAllSigniAbilityGainBlocked(ownerState, otherState, true, isOwnerTurn, cardMap, effectsMap)) apply(selfGrants, ownerState);
+  if (!otherState.ability_gain_blocked_this_turn) apply(oppGrants, otherState);
   return result;
 }
 

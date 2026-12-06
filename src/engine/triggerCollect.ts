@@ -811,16 +811,17 @@ export function collectPlacedSelfOnPlayTriggers(
   const usedIds = ownerIsHost ? usedHostIds : usedGuestIds;
   const limitOk = mkLimitOk(controllerState.actions_done, usedIds);
   const isOwnerTurn = ownerId === ctx.activeUserId;
-  if (isSigniOwnOnPlaySuppressed(
+  // 🔴2026-12-06（§5.8 `WX14-023-E1`・公式FAQ①）＝「【出】能力は発動しない」は**【出】（`onPlayIcon`）だけ**を止める。
+  //   「このシグニが場に出たとき」の【自】は発動する。旧＝抑止が掛かると自分の ON_PLAY を全部捨てていた。
+  const onPlayIconBlocked = isSigniOwnOnPlaySuppressed(
     placedInstanceId, controllerState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap,
-  )) return { entries, usedHostIds, usedGuestIds };
-  const blocked = collectContinuousAbilitiesRemovedSigni(
+  ) || collectContinuousAbilitiesRemovedSigni(
     controllerState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap, '出',
   ).has(placedInstanceId);
-  if (blocked) return { entries, usedHostIds, usedGuestIds };
 
   for (const eff of effsOf(ctx, placedInstanceId)) {
     if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_PLAY')) continue;
+    if (onPlayIconBlocked && eff.onPlayIcon) continue;
     const scope = eff.triggerScope ?? 'self';
     if (scope !== 'self' && scope !== 'any') continue;
     const byEffect = !!eff.triggerCondition?.byEffect;

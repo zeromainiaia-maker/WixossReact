@@ -27,7 +27,7 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain } from './coinGain';
-import { calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { isAllSigniAbilityGainBlocked, NON_ABILITY_GRANT_KEYWORDS_ENGINE, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -634,6 +634,58 @@ function enforceTurnSigniLocks(ctx: ExecCtx, result: ExecResult): ExecResult {
         out = { ...out, logs: [...out.logs, 'このターン、シグニは対戦相手の効果によってダウンしない'] };
       }
     }
+  }
+  return out;
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX14-023-E2`・`WX13-029-E1`③）＝「新たに能力を得られない」の関門（効果の出口・能力を与えるアクションだけ）。
+ *   ③（`ability_gain_blocked_this_turn`）＝発生源を問わない／ヴェルサ＝そのシグニの持ち主自身の効果のとき（公式FAQ③）。
+ *   🔴旧＝`GRANT_KEYWORD` の相手側の候補でしか見ておらず、`GRANT_EFFECT`・自分のシグニへの付与・場全体の付与は素通り、
+ *     しかもヴェルサは向きが逆（ヴェルサを持つ側の効果を止めていた）。
+ *   ⚠「アタックできない」「バニッシュされない」の `GRANT_KEYWORD` は外す＝live の大半が「このターン、〜できない／されない」（能力ではない）。
+ */
+function enforceAbilityGainBlock(action: EffectAction, ctx: ExecCtx, result: ExecResult): ExecResult {
+  const isGrant = action.type === 'GRANT_EFFECT'
+    || (action.type === 'GRANT_KEYWORD' && !NON_ABILITY_GRANT_KEYWORDS_ENGINE.has((action as { keyword?: string }).keyword ?? ''));
+  if (!isGrant) return result;
+  const em = ctx.effectsMap ?? new Map<string, CardEffect[]>();
+  const ownerTurn = ctx.isOwnerTurn ?? true;
+  let out = result;
+  const isSigniKey = (k: string) => {
+    const t = ctx.cardMap.get(getCardNum(k))?.Type;
+    return t === 'シグニ' || t === 'レゾナ';
+  };
+  for (const side of ['self', 'opponent'] as const) {
+    const holderB = side === 'self' ? ctx.ownerState : ctx.otherState;
+    const otherB = side === 'self' ? ctx.otherState : ctx.ownerState;
+    const holderA = side === 'self' ? out.ownerState : out.otherState;
+    const otherA = side === 'self' ? out.otherState : out.ownerState;
+    const holderTurn = side === 'self' ? ownerTurn : !ownerTurn;
+    if (!isAllSigniAbilityGainBlocked(holderB, otherB, side === 'self', holderTurn, ctx.cardMap, em)) continue;
+    if (!isAllSigniAbilityGainBlocked(holderA, otherA, side === 'self', holderTurn, ctx.cardMap, em)) continue;
+    let st: PlayerState = holderA;
+    let changed = false;
+    for (const key of ['keyword_grants', 'keyword_grants_until_opp_turn', 'granted_effects', 'granted_effects_until_opp_turn'] as const) {
+      const b = (holderB[key] ?? {}) as Record<string, unknown[]>;
+      const a = (holderA[key] ?? {}) as Record<string, unknown[]>;
+      const next: Record<string, unknown[]> = { ...a };
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        if (!isSigniKey(k)) continue;
+        if (JSON.stringify(a[k] ?? []) === JSON.stringify(b[k] ?? [])) continue;
+        if (b[k] === undefined) delete next[k]; else next[k] = b[k];
+        changed = true;
+      }
+      if (changed) st = { ...st, [key]: next } as PlayerState;
+    }
+    for (const key of ['field_grants_active', 'field_grants_next_turn', 'field_grants_next_opp_turn'] as const) {
+      if (JSON.stringify(holderA[key] ?? null) !== JSON.stringify(holderB[key] ?? null)) {
+        st = { ...st, [key]: holderB[key] } as PlayerState; changed = true;
+      }
+    }
+    if (!changed) continue;
+    out = (side === 'self' ? { ...out, ownerState: st } : { ...out, otherState: st }) as ExecResult;
+    out = { ...out, logs: [...out.logs, 'シグニは新たに能力を得られない'] };
   }
   return out;
 }
@@ -12269,7 +12321,7 @@ export function executeAction(action: EffectAction, ctx: ExecCtx): ExecResult {
   const inner = o535AutoResolveDeclared(executeActionInner(action, ctx), ctx);
   // コストの支払い（`OPTIONAL_COST`）は効果ではない＝トラッシュの免疫を掛けない（続きは別の executeAction で掛かる）。
   const isCostLeaf = action.type === 'STUB' && (action as { id?: string }).id === 'OPTIONAL_COST';
-  const result = enforceHandGainBlock(ctx, enforceTurnSigniLocks(ctx, isCostLeaf ? inner : enforceTrashImmunity(ctx, inner)));
+  const result = enforceHandGainBlock(ctx, enforceAbilityGainBlock(action, ctx, enforceTurnSigniLocks(ctx, isCostLeaf ? inner : enforceTrashImmunity(ctx, inner))));
   const ownerPlaced = diffEnergyPlacements(ctx.ownerState, result.ownerState);
   const otherPlaced = diffEnergyPlacements(ctx.otherState, result.otherState);
   if (ownerPlaced.length === 0 && otherPlaced.length === 0) return result;

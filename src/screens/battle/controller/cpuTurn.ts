@@ -1352,7 +1352,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       const cpuOwnOnPlayBlocked = isSigniOwnOnPlaySuppressed(
         candidate.id, newCpuSt, huSt, true, effectsMap, battleCardMap,
       );
-      const ownOnPlayCpu = (cpuOwnOnPlayBlocked ? [] : effectsMap.get(candidate.id) ?? []).filter(e =>
+      // 🔴2026-12-06（§5.8 `WX14-023-E1`・公式FAQ①）＝抑止は【出】（`onPlayIcon`）だけ。「場に出たとき」の【自】は発動する。
+      const ownOnPlayCpu = (effectsMap.get(candidate.id) ?? []).filter(e =>
+        !(cpuOwnOnPlayBlocked && e.onPlayIcon) &&
         e.effectType === 'AUTO' &&
         e.timing?.includes('ON_PLAY') &&
         // self/未指定に加え、'any'（「シグニが場に出たとき」=自身も含む。G085）も自身召喚時に発火
@@ -1378,7 +1380,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       //   （COLLAB で起きた「mandatory 判定なしで全 ON_PLAY を無条件に積む」過剰実行の再発を避ける）。
       //   engine の `OPTIONAL_ACTIVATE` は「発動する／発動しない」の CHOOSE を出し、CPU 自動応答は先頭
       //   （＝発動する）を選ぶ＝「**CPU は無コストの任意【出】を必ず発動する**」という明示方針になる。
-      const optionalNoCostCpu = (cpuOwnOnPlayBlocked ? [] : effectsMap.get(candidate.id) ?? []).filter(e =>
+      const optionalNoCostCpu = (effectsMap.get(candidate.id) ?? []).filter(e => !(cpuOwnOnPlayBlocked && e.onPlayIcon) &&
         // 🆕2026-10-20＝**コスト付きも使う**（`onPlayCostPay`）＝`wrapOptionalOnPlay` が「払いますか？」の選択に包み、
         //   払うかどうかはその選択で CPU が決める（支払いは `resumeOptionalCost`＝人間の任意コストと同じ経路）。
         isOptionalOwnOnPlayForNormalSummon(e) && (!e.cost || cpuPolicy.onPlayCostPay > 0) &&

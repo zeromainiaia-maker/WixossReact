@@ -17,7 +17,7 @@ PlayerState のキー: 422
    339 読 /  20 書  actions_done
    111 読 /  20 書  blocked_actions
    196 読 /  17 書  life_cloth
-   131 読 /  17 書  keyword_grants
+   135 読 /  17 書  keyword_grants
    125 読 /  14 書  coins
      9 読 /  14 書  pending_banish_substitute
      2 読 /  12 書  self_optional_effect_taken
