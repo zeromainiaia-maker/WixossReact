@@ -1652,7 +1652,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         const top = (cpuSt.field.signi[zi] ?? []).at(-1);
         if (!top) return 0;
         const front = huSt.field.signi[2 - zi]?.at(-1) ?? null;
-        const kw = getSigniAttackKeywordState(top, cpuSt, huSt, battleCardMap, cpuAttackPowers, [], front);
+        const kw = getSigniAttackKeywordState(top, cpuSt, huSt, battleCardMap, cpuAttackPowers, [], front, { effectsMap, isAttackerTurn: true });
         const n = kw.isTripleCrush ? 3 : kw.isDoubleCrush ? 2 : 1;
         if (!front || kw.isAssassin) return n;
         const wins = effectivePowerOf(top, cpuAttackPowers, battleCardMap) >= effectivePowerOf(front, cpuDefenderPowers, battleCardMap);

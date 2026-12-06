@@ -2533,7 +2533,7 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
   if (count <= 0) return done(addLog(ctx, 'バニッシュ数0 → スキップ'));
   // opponentSelects: 「対戦相手は自分のシグニ1体を対象とし、それをバニッシュする」→ 対戦相手が選ぶ
   const oppResponds = !!a.opponentSelects && tgt.owner === 'opponent';
-  return selectOrInteract(cands, count, (a.optional ?? false) || (tgt.upToCount ?? false), scope, a, undefined, ctx, oppResponds, { selectionConstraint: tgt.selectionConstraint });
+  return selectOrInteract(cands, count, (a.optional ?? false) || (tgt.upToCount ?? false), scope, a, undefined, ctx, oppResponds, { selectionConstraint: tgt.selectionConstraint, notTargeted: triggerRestrict !== null });
 }
 
 function execBounce(a: BounceAction, ctx: ExecCtx): ExecResult {
@@ -2760,7 +2760,7 @@ function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): Exe
     if (cands.length === 0) return done({ ...addLog(ctx, '除外できるシグニがない'), lastProcessedCards: [] });
     const scope: TargetScope = tgt.owner === 'self' ? 'self_field' : 'opp_field';
     const count = tgt.count === 'ALL' ? cands.length : Math.min(resolveNum(tgt.count), cands.length);
-    return selectOrInteract(cands, count, tgt.upToCount ?? false, scope, a, undefined, ctx, false, { selectionConstraint: tgt.selectionConstraint });
+    return selectOrInteract(cands, count, tgt.upToCount ?? false, scope, a, undefined, ctx, false, { selectionConstraint: tgt.selectionConstraint, notTargeted: triggerRestrict !== null });
   }
   // 手札をゲームから除外（「対戦相手はあなたの手札をN枚見ないで選び、あなたはそれらをゲームから除外する」WX14-011①）。
   // ⚠従来 HAND_CARD 分岐が無く **no-op** に落ちていた。`blind`（＝相手が伏せたまま選ぶ）は無作為（下）。
@@ -5834,7 +5834,7 @@ function execFreeze(a: FreezeAction, ctx: ExecCtx): ExecResult {
 
   if (a.target.count === 'ALL') return done(applyFreeze(cands, ctx));
   const count = resolveNum(a.target.count);
-  return selectOrInteract(cands, count, a.target.upToCount ?? false, scope, a, undefined, ctx, false, { selectionConstraint: a.target.selectionConstraint });
+  return selectOrInteract(cands, count, a.target.upToCount ?? false, scope, a, undefined, ctx, false, { selectionConstraint: a.target.selectionConstraint, notTargeted: triggerRestrictFZ !== null });
 }
 
 function execDown(a: DownAction, ctx: ExecCtx): ExecResult {

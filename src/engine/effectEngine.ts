@@ -8979,33 +8979,41 @@ export function collectTreatAsClassAllZones(
   return result;
 }
 
-// DECLARE_ZONE_FOR_CLASS_CHANGE: 指定領域にある相手シグニをクラス/色なし＋精元として扱うcardMapを生成
-// ownerState=効果を受ける側(カード検索を行う側), otherState=WX14-032を持つ側
+// DECLARE_ZONE_FOR_CLASS_CHANGE（《サーバント　∞》`WX14-032`）: 指定領域にある相手のシグニであるカードはクラスと色を失い＜精元＞を得る。
+// 🔴2026-12-06（§5.8 `WX14-032`）＝旧＝①**サーバントの相手が解決する効果にしか掛からなかった**（`otherState` の宣言 → `ownerState` の領域の一方向だけ）＝
+//   サーバントを持つ側の効果（「対戦相手の赤のシグニ」）・盤面の材料（`battleCardMap`）では色もクラスも残っていた
+//   ②`new Map(cardMap)` で作り直して **InstanceMap の個体番号の引き当てが消えた**（指定した瞬間から解決中の参照が壊れる）
+//   ③重なりの下のサーバント・能力を失ったサーバントでも効いた。⇒ 両方向・場の一番上・能力を失っていない宣言だけ・型を保つ。
 export function applyDeclaredZoneClassOverride(
   cardMap: Map<string, CardData>,
   ownerState: PlayerState,
   otherState: PlayerState,
 ): Map<string, CardData> {
-  const decls = otherState.declared_class_zones ?? [];
-  if (decls.length === 0) return cardMap;
   const affectedNums = new Set<string>();
-  for (const decl of decls) {
-    const onField = fieldSigniStacks(otherState).some(s => s?.includes(decl.sourceCardNum));
-    if (!onField) continue;
-    let pool: string[];
-    switch (decl.zone) {
-      case 'deck':  pool = ownerState.deck; break;
-      case 'hand':  pool = ownerState.hand; break;
-      case 'signi': pool = fieldSigniStacks(ownerState).flatMap(s => s ?? []); break;
-      case 'trash': pool = ownerState.trash; break;
-      default: pool = [];
+  const collect = (declarer: PlayerState, victim: PlayerState) => {
+    const lost = new Set(declarer.abilities_removed ?? []);
+    for (const decl of declarer.declared_class_zones ?? []) {
+      const onField = fieldSigniStacks(declarer).some(st => st?.at(-1) === decl.sourceCardNum);
+      if (!onField || lost.has(decl.sourceCardNum)) continue;
+      let pool: string[];
+      switch (decl.zone) {
+        case 'deck':  pool = victim.deck; break;
+        case 'hand':  pool = victim.hand; break;
+        case 'signi': pool = fieldSigniStacks(victim).flatMap(st => st ?? []); break;
+        case 'trash': pool = victim.trash; break;
+        default: pool = [];
+      }
+      for (const cn of pool) {
+        const t = cardMap.get(cn)?.Type;
+        if (t === 'シグニ' || t === 'レゾナ') affectedNums.add(cn);
+      }
     }
-    for (const cn of pool) {
-      if (cardMap.get(cn)?.Type === 'シグニ') affectedNums.add(cn);
-    }
-  }
+  };
+  collect(otherState, ownerState);
+  collect(ownerState, otherState);
   if (affectedNums.size === 0) return cardMap;
-  const newMap = new Map(cardMap);
+  const MapCtor = cardMap.constructor as new (src: Map<string, CardData>) => Map<string, CardData>;
+  const newMap = new MapCtor(cardMap);
   for (const cn of affectedNums) {
     const card = cardMap.get(cn);
     if (card) newMap.set(cn, { ...card, CardClass: '精元', Color: '' });

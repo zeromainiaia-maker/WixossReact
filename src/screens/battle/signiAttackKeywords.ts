@@ -1,7 +1,8 @@
 import type { CardData, PlayerState } from '../../types';
 import type { GrantKeywordAction } from '../../types/effects';
 import { hasApplicableAssassin, hasKeyword, isKeywordAbilityRemoved } from '../../utils/keywords';
-import { activeFieldGrantKeywordsForSigni } from '../../engine/effectEngine';
+import { activeFieldGrantKeywordsForSigni, collectContinuousAbilitiesRemovedSigni } from '../../engine/effectEngine';
+import type { CardEffect } from '../../types/effects';
 
 export interface SigniAttackKeywordState {
   isAssassin: boolean;
@@ -26,9 +27,21 @@ export function getSigniAttackKeywordState(
    * 省略＝従来どおり場全体（正面を知らない呼び出し元の互換）。`null`＝正面が空。
    */
   defenderFrontNum?: string | null,
+  /**
+   * 🆕2026-12-06（§5.8 `WX18-038-E1`）＝**【常】による能力の喪失**（「【チャーム】が付いている対戦相手のシグニは能力を失い」・
+   *   「凍結状態の〜」・「このシグニの正面の〜」）も見る材料。🔴旧＝状態に記録された `abilities_removed` しか見ず、
+   *   印刷の【ランサー】等がそのまま効いていた。
+   */
+  removalCtx?: { effectsMap: Map<string, CardEffect[]>; isAttackerTurn: boolean },
 ): SigniAttackKeywordState {
+  if (removalCtx && !attacker.abilities_removed?.includes(cardNum)
+    && collectContinuousAbilitiesRemovedSigni(attacker, defender, removalCtx.isAttackerTurn, removalCtx.effectsMap, cardMap, '常').has(cardNum)) {
+    attacker = { ...attacker, abilities_removed: [...(attacker.abilities_removed ?? []), cardNum] };
+  }
+  // 🔴2026-12-06＝能力を失ったシグニは【常】由来のキーワード（`continuousKeywords`）も持たない（旧＝素通り）。
+  const lostAll = !!attacker.abilities_removed?.includes(cardNum);
   const activeFieldKeywords = activeFieldGrantKeywordsForSigni(attacker, defender, cardNum, cardMap);
-  const continuous = [...continuousKeywords]
+  const continuous = (lostAll ? [] : [...continuousKeywords])
     .filter(keyword => !isKeywordAbilityRemoved(cardNum, keyword, attacker.keyword_abilities_removed));
   const has = (keyword: string): boolean =>
     hasKeyword(cardNum, keyword, cardMap,

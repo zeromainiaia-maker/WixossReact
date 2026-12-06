@@ -35,7 +35,7 @@ import { buildEffectsMap, parseCardEffects, abilityBlockTextOf, DISTINCT_BATCH5C
 import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserUtils';
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
-import { evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
+import { applyDeclaredZoneClassOverride, evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
 import { fieldEffectBanishRedirectToTrash } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
 // 5.3 O-60 第3・第4バッチ＝payload 化した収集経路（旧実装は全部 EffectText を regex で読んでいた）。
@@ -20519,6 +20519,83 @@ test('§5.8 WX14-023 ヴェルサ：持ち主自身の効果での能力付与�
   const gained = { ...mkState({ signi: [plain, null, null] }), keyword_grants: { [plain]: ['ランサー'] } } as PlayerState;
   ok(fieldCandidates(mkState({ signi: [plain, null, null] }), { cardType: 'シグニ', noAbilities: true }, cardMap as Map<string, CardData>).includes(plain), '前提：素のシグニは能力を持たない');
   ok(!fieldCandidates(gained, { cardType: 'シグニ', noAbilities: true }, cardMap as Map<string, CardData>).includes(plain), '🔴ランサーを得たシグニを「能力を持たない」と数えた');
+}));
+test('§5.8 WX14-025 フレイスロ大将：E1「そのシグニを（パワー8000以下なら）バニッシュ」は対象を取らない＝【シャドウ】でも消える', () => withSavedCursor(() => {
+  const e1 = mergeManualEffects('WX14-025', effectsMap.get('WX14-025') ?? []).find(e => e.effectId === 'WX14-025-E1')!;
+  const low = findCard(c => isSigni(c) && Number(c.Power) > 0 && Number(c.Power) <= 8000 && (c.EffectText ?? '').trim() === '-');
+  const high = findCard(c => isSigni(c) && Number(c.Power) > 8000 && (c.EffectText ?? '').trim() === '-');
+  const go = (num: string, shadow: boolean) => {
+    const c = mkCtx({ signi: ['WX14-025', null, null] }, { signi: [num, null, null] }, 'WX14-025');
+    c.triggeringCardNum = num;
+    if (shadow) c.otherState = { ...c.otherState, keyword_grants: { [num]: ['シャドウ'] } };
+    return finish(run(e1.action, c), c).otherState.field.signi.some(z => z?.includes(num));
+  };
+  ok(!go(low, false), '前提：パワー8000以下はバニッシュ');
+  ok(go(high, false), 'パワー8000超は残る');
+  ok(!go(low, true), '🔴【シャドウ】を持つと「そのシグニ」をバニッシュできなかった（対象を取らない効果）');
+  // 反対側＝「対象とし」の効果ではシャドウが効く（印は対象を取らない効果だけ）
+  const c2 = mkCtx({}, { signi: [low, null, null] }); c2.otherState = { ...c2.otherState, keyword_grants: { [low]: ['シャドウ'] } };
+  ok(finish(run({ type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1 } } as unknown as EffectAction, c2), c2).otherState.field.signi[0]?.includes(low), '対象を取る効果ではシャドウが効く');
+}));
+test('§5.8 WX14-028 バオバブーン：LB「異なる色を持つカード２枚」＝無色は入らず、1枚だけは置けない（公式FAQ）', () => withSavedCursor(() => {
+  for (const id of ['WX14-028', 'WX22-022']) {
+    const s = effectsMap.get(id)!.find(e => e.effectId === `${id}-BURST`)!.action as Extract<EffectAction, { type: 'SEARCH' }>;
+    ok(!!s.filter?.nonColorless, `🔴${id}: 無色も「色を持つ」として探せた`);
+    eq(s.selectionConstraint?.minCountUnlessNone, 2, `🔴${id}: 1枚だけでも置けた`);
+  }
+  const s = effectsMap.get('WX14-028')!.find(e => e.effectId === 'WX14-028-BURST')!.action as Extract<EffectAction, { type: 'SEARCH' }>;
+  const green = findCard(c => c.Color === '緑'), red = findCard(c => c.Color === '赤'), green2 = findCard(c => c.Color === '緑' && c.CardNum !== green);
+  const colorless = findCard(c => c.Color === '無' && c.Type === 'シグニ');
+  ok(!matchesFilter(cardMap.get(colorless), s.filter), '🔴無色が候補に入った');
+  ok(!satisfiesSelectionConstraint([green], s.selectionConstraint, cardMap), '🔴緑1枚だけ置けた（FAQ＝緑と無色しか無ければ緑も置けない）');
+  ok(!satisfiesSelectionConstraint([green, green2], s.selectionConstraint, cardMap), '同じ色の2枚は置けない');
+  ok(satisfiesSelectionConstraint([green, red], s.selectionConstraint, cardMap), '緑と赤は置ける');
+}));
+test('§5.8 WX14-032 サーバント∞：指定領域の相手のシグニはクラスと色を失う＝盤面の写し（両者の効果）に載る／個体番号の引き当てを壊さない', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const red = [...m.values()].find(c => c.Type === 'シグニ' && c.Color === '赤' && !!c.CardClass)!;
+  const mk = (decls: PlayerState['declared_class_zones'], extra: Partial<PlayerState> = {}) => {
+    const host = { ...mkState({}), field: { ...mkState({}).field, signi: [['WX14-032#1'], null, null] }, declared_class_zones: decls, ...extra } as PlayerState;
+    const guest = { ...mkState({}), field: { ...mkState({}).field, signi: [[red.CardNum + '#3'], null, null] }, hand: [red.CardNum + '#4'] } as PlayerState;
+    const bs = { host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', host_state: host, guest_state: guest } as unknown as BattleStateRow;
+    const baseCards = [...new Map([...m.values()].map(c => [c.CardNum, c])).values()];
+    return buildBattleCardMapO550({ bs, baseCards, userId: 'h' });
+  };
+  const bm = mk([{ sourceCardNum: 'WX14-032#1', zone: 'hand' }]);
+  eq(bm.get(red.CardNum + '#4')!.Color, '', '🔴サーバントを持つ側から見て、指定した手札の相手のシグニの色が残った');
+  eq(bm.get(red.CardNum + '#4')!.CardClass, '精元', '🔴クラスが＜精元＞にならない');
+  eq(bm.get(red.CardNum + '#3')!.Color, '赤', '指定していない領域はそのまま');
+  ok(!!bm.get('WX14-032#1') && !!bm.get(red.CardNum + '#99'), '🔴個体番号で引けなくなった（InstanceMap を保つ）');
+  eq(mk([{ sourceCardNum: 'WX14-032#1', zone: 'hand' }], { abilities_removed: ['WX14-032#1'] }).get(red.CardNum + '#4')!.Color, '赤', '🔴能力を失ったサーバントでも効いた');
+  // engine の直接呼び出し（解決 ctx）も型を保つ
+  const cm = new InstanceMap<CardData>(m);
+  const host = { ...mkState({}), field: { ...mkState({}).field, signi: [['WX14-032#1'], null, null] }, declared_class_zones: [{ sourceCardNum: 'WX14-032#1', zone: 'hand' as const }] } as PlayerState;
+  const guest = { ...mkState({}), hand: [red.CardNum + '#4'] } as PlayerState;
+  const r = applyDeclaredZoneClassOverride(cm, host, guest);
+  eq(r.get(red.CardNum + '#4')!.Color, '', '🔴宣言した側の効果（ownerState＝サーバント側）で効かなかった');
+  ok(!!r.get(red.CardNum + '#77'), '🔴解決 ctx の cardMap が個体番号で引けなくなった');
+}));
+test('§5.8 WX18-038 ヨロズハタヒメ：チャームの付いた相手シグニは戦闘でもキーワードを失う／LB は DRAW 経由でチャーム数+1枚', () => withSavedCursor(() => {
+  const em = effectsMap as Map<string, CardEffect[]>;
+  const lancer = [...em.entries()].find(([n, effs]) => cardMap.get(n)?.Type === 'シグニ' && effs.some(e => e.effectType === 'CONTINUOUS' && e.action.type === 'GRANT_KEYWORD'
+    && (e.action as import('../src/types/effects').GrantKeywordAction).keyword === 'ランサー' && !e.activeCondition && (e.action as import('../src/types/effects').GrantKeywordAction).target.filter?.thisCardOnly))![0];
+  const charm = fresh();
+  const attacker = mkState({ signi: [lancer, null, null] });
+  const charmed = { ...attacker, field: { ...attacker.field, signi_charms: [charm, null, null] } } as PlayerState;
+  const yorozu = mkState({ signi: ['WX18-038', null, null] });
+  const kw = (a: PlayerState, d: PlayerState) => getSigniAttackKeywordState(lancer, a, d, cardMap, new Map(), [], null, { effectsMap: em, isAttackerTurn: true });
+  ok(kw(attacker, yorozu).isLancer, '前提：チャームが無ければ印刷のランサー');
+  ok(!kw(charmed, yorozu).isLancer, '🔴チャームの付いたシグニがヨロズハタヒメの下でランサーを使えた');
+  ok(kw(charmed, mkState()).isLancer, 'ヨロズハタヒメが居なければランサー');
+  ok(!getSigniAttackKeywordState(lancer, { ...attacker, abilities_removed: [lancer] }, mkState(), cardMap, new Map(), ['ランサー']).isLancer,
+    '🔴能力を失ったシグニが【常】由来のランサーを持った');
+  // LB＝相手のチャーム2個＋1＝3枚引く（DRAW 経由＝引いた記録が残る）
+  const c = mkCtx({ deckTop: fill(5) }, {}, 'WX18-038');
+  c.otherState = { ...c.otherState, field: { ...c.otherState.field, signi: [[fresh()], [fresh()], null], signi_charms: [fresh(), fresh(), null] } };
+  const lb = effectsMap.get('WX18-038')!.find(e => e.effectId === 'WX18-038-BURST')!.action;
+  const r = finish(run(lb, c), c);
+  eq(r.ownerState.hand.length - c.ownerState.hand.length, 3, 'チャーム2個＋1＝3枚');
+  ok((r.ownerState.cards_drawn_by_effect_this_turn ?? 0) >= 3, '🔴DRAW を通らず「効果で引いた」記録が残らない');
 }));
 // §5.3 O-129＝「〈対象宣言〉を対象とし、〈中間動作〉。そうした場合、それを…」で**対象の確定が
 //   中間動作より後**になっていた形。旧実装は filter/owner/count が帰結と一致すると据置していた。
@@ -99409,7 +99486,7 @@ test('§5.3 O-543 条件付き【アサシン（X）】は正面のシグニで�
   ok(!getSigniAttackKeywordState(atk, me, opp, cardMap, new Map(), [], p6000).isAssassin, '🔴入口が正面を見ていない');
   ok(getSigniAttackKeywordState(atk, me, opp, cardMap, new Map(), [], p5000).isAssassin, '入口：正面 5000 で成立');
   const src = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
-  ok(/getSigniAttackKeywordState\(myTopNum, myS, opS, battleCardMap, effectivePowers, contGrantedKeywords,\s*isSideAttack \? undefined : opTopCardNum\)/.test(src),
+  ok(/getSigniAttackKeywordState\(myTopNum, myS, opS, battleCardMap, effectivePowers, contGrantedKeywords,\s*isSideAttack \? undefined : opTopCardNum[,)]/.test(src),
     '🔴バトル解決がアサシン判定に正面のシグニを渡していない');
   // 【アサシン（このシグニと同じパワーのシグニ）】（`WX26-P1-063-E2`）。
   const eqKw = parseAssassinScopeText('このシグニと同じパワーのシグニ');

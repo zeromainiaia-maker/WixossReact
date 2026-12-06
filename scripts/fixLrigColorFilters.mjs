@@ -207,7 +207,10 @@ function applyFix(obj, type, params) {
     return true;
   }
   if (type === 'searchDistinctColors') {
-    obj.action.selectionConstraint = { sharedColor: 'none' };
+    // 🆕2026-12-06（§5.8 `WX14-028`・公式FAQ）＝**無色は「色を持つ」に入らない**（`nonColorless`）／
+    //   「２枚を探して」（「まで」無し）＝**1枚だけは置けない**（緑と無色しか無ければ緑も置けない）＝`minCountUnlessNone:2`。
+    obj.action.filter = { ...(obj.action.filter ?? {}), nonColorless: true };
+    obj.action.selectionConstraint = { sharedColor: 'none', minCountUnlessNone: 2 };
     obj.parseStatus = 'MANUAL';
     return true;
   }

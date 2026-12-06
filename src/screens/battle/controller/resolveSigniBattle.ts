@@ -466,7 +466,7 @@ export async function resolvePendingSigniBattleFor(
       }
       const { isAssassin, isLancer, lancerKeywords, isSLancer, isTripleCrush, isDoubleCrush, isShoot } =
         getSigniAttackKeywordState(myTopNum, myS, opS, battleCardMap, effectivePowers, contGrantedKeywords,
-          isSideAttack ? undefined : opTopCardNum);
+          isSideAttack ? undefined : opTopCardNum, { effectsMap, isAttackerTurn: true });
 
       // アサシン：正面シグニを無視してライフへ直接アタック
       // NO_BATTLE_DEFENDER: 防御シグニが「バトルしない」CONTINUOUS効果を持つ場合もライフへ直接アタック

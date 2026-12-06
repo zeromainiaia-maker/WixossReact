@@ -4698,7 +4698,9 @@ export function selectOrInteract(
   continuation: EffectAction | undefined,
   ctx: ExecCtx,
   opponentResponds = false,
-  extra?: { totalPowerMax?: number; candidatePowers?: Record<string, number>; totalLevelMax?: number; candidateLevels?: Record<string, number>; selectionConstraint?: SelectionConstraint },
+  extra?: { totalPowerMax?: number; candidatePowers?: Record<string, number>; totalLevelMax?: number; candidateLevels?: Record<string, number>; selectionConstraint?: SelectionConstraint;
+    /** 🆕2026-12-06（§5.8 `WX14-025-E1`）＝**対象を取らない**（「そのシグニを〜」＝誘発元の1体に決まっている）＝【シャドウ】で外さない。 */
+    notTargeted?: boolean },
 ): ExecResult {
   // 動的な合計制約は pending を作る前に固定値へ解決する。これにより field/trash/hand の
   // どの選択経路でも UI・CPU・resume が同じ SelectionConstraint を検証する。
@@ -4736,7 +4738,7 @@ export function selectOrInteract(
     resolvedExtra = { ...resolvedExtra, selectionConstraint: { ...resolvedExtra.selectionConstraint, powerOf } };
   }
   // シャドウ：相手フィールドを対象とする効果からシャドウ持ちシグニを除外（本体は `dropShadowedTargets`）
-  const filteredCands = dropShadowedTargets(candidates, scope, ctx);
+  const filteredCands = extra?.notTargeted ? candidates : dropShadowedTargets(candidates, scope, ctx);
   // 候補0件＝このステップは何も処理しなかった。lastProcessedCards を空に倒して「空振り」を記録する
   // （従来は done(ctx) で**直前ステップの残留値をそのまま持ち越して**いたため、後続の
   //  CONDITIONAL{IS_MY_TURN}＝「そうした場合」ゲートがすり抜けて過剰発火していた＝タスク12(xxix)③）。

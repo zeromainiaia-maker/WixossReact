@@ -616,15 +616,11 @@ export function execStubPart2(
   //   「引かない」（原文はチャーム0でも1枚は引く）＝所有者・枚数の二重の誤り。live 母集団はこの1効果のみ
   //   （`census:population -- "場にある【チャーム】の数" --json DRAW_BY_CHARM_COUNT` で確認済み）。
   if (stub.id === 'DRAW_BY_CHARM_COUNT') {
+    // 🔴2026-12-06（§5.8 `WX18-038-BURST`）＝旧＝山札から手札へ直接移していた＝ドローの記録・「引いたとき」の誘発・
+    //   山札が尽きたときのリフレッシュ・引けない封じを通らなかった。⇒ 数だけ数えて DRAW に任せる。
     const charmCountDBCC = (ctx.otherState.field.signi_charms ?? []).filter(c => c !== null && c !== undefined).length;
-    const drawCountDBCC = Math.min(charmCountDBCC + 1, ctx.ownerState.deck.length);
-    if (drawCountDBCC === 0) return done(addLog(ctx, 'デッキなし（DRAW_BY_CHARM_COUNT）'));
-    const newOwnerDBCC = {
-      ...ctx.ownerState,
-      deck: ctx.ownerState.deck.slice(drawCountDBCC),
-      hand: [...ctx.ownerState.hand, ...ctx.ownerState.deck.slice(0, drawCountDBCC)],
-    };
-    return done(addLog({ ...ctx, ownerState: newOwnerDBCC }, `${drawCountDBCC}枚ドロー（対戦相手チャーム${charmCountDBCC}個+1）`));
+    return exec({ type: 'DRAW', owner: 'self', count: charmCountDBCC + 1 } as EffectAction,
+      addLog(ctx, `対戦相手の【チャーム】${charmCountDBCC}個＋1枚引く`));
   }
   // 🗑§5.3 `O-188` 第6バッチ（2026-09-01）＝`BANISH_MULTI_COLOR_SIGNI` のハンドラを削除した。
   //   唯一の利用元 `WXK05-030-E1` の原文は「対戦相手の白、赤、青、緑、黒のシグニを**それぞれ１体**対象とし、

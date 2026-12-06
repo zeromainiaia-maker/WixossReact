@@ -1,5 +1,5 @@
 import { buildEffectsMap } from '../../../data/effectParser';
-import { calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides } from '../../../engine/effectEngine';
+import { calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides, applyDeclaredZoneClassOverride } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { effectiveIdentityOverrides } from '../../../engine/nameIdentityRules';
 import { resonatorCardOverride, resonatorCopiedEffects } from '../../../engine/resonator';
@@ -46,8 +46,9 @@ export function buildBattleCardMap(p: { bs: BattleStateRow | null; baseCards: Ca
         if (card) resonatorOverrides.push([inst, card]);
       }
     }
+    // 🆕2026-12-06（§5.8 `WX14-032`）＝《サーバント　∞》の指定領域（クラスと色を失い＜精元＞）も盤面の写しに載せる（両者の効果・画面・パワー計算）。
     if (Object.keys(allOverrides).length === 0 && resonatorOverrides.length === 0) {
-      return whitenOutsideEnergy(applyTimedBaseLevelOverrides(base, myState, opState), myState, opState, base);
+      return applyDeclaredZoneClassOverride(whitenOutsideEnergy(applyTimedBaseLevelOverrides(base, myState, opState), myState, opState, base), myState, opState);
     }
     // card_identity_overrides: instanceId → 差し替えCardNumのカードデータに解決
     const resolved = new Map<string, CardData>(base as Map<string, CardData>);
@@ -56,7 +57,7 @@ export function buildBattleCardMap(p: { bs: BattleStateRow | null; baseCards: Ca
       if (overrideCard) resolved.set(instanceId, overrideCard);
     }
     for (const [inst, card] of resonatorOverrides) resolved.set(inst, card);
-    return whitenOutsideEnergy(applyTimedBaseLevelOverrides(new InstanceMap(resolved), myState, opState), myState, opState, base);
+    return applyDeclaredZoneClassOverride(whitenOutsideEnergy(applyTimedBaseLevelOverrides(new InstanceMap(resolved), myState, opState), myState, opState, base), myState, opState);
 }
 
 /**
