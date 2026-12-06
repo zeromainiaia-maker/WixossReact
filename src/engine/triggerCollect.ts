@@ -3167,10 +3167,16 @@ export function collectEnergyToTrashTriggers(
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
-      entries.push({
-        id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
-        label: `${cardName} の【自】効果（エナトラッシュ時）`, effect: eff,
-      });
+      // 🆕2026-12-06（§5.8 `WX05-021`・公式FAQ①）＝「エナゾーンからカード１枚がトラッシュに置かれたとき」は**1枚ごとに**誘発する
+      //   （同時に2枚なら2回）。旧＝何枚でも1回。⚠「合計１枚以上」の形（`SPDi43-12` の付与能力）は下の別経路＝1回のまま。
+      const timesETT = (eff.triggerCondition?.minCount ?? 1) > 1 ? 1 : Math.max(1, relevantCount(eff));
+      for (let k = 0; k < timesETT; k++) {
+        if (k > 0 && !limitOk(eff)) break;
+        entries.push({
+          id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
+          label: `${cardName} の【自】効果（エナトラッシュ時）`, effect: eff,
+        });
+      }
     }
   }
   // 起動効果でセンタールリグへ一時付与された AUTO 能力も同じイベントで収集する。

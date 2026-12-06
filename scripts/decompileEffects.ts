@@ -4094,6 +4094,8 @@ function actionJa(a?: Action, effectType?: string): string {
           : spec.signi ? 'シグニ' : spec.lrig ? 'センタールリグ' : '【※対象種別なし】';
         const ordinals = ['一度目', '二度目', '三度目', '四度目', '五度目'];
         const through = Array.from({ length: spec.count }, (_, i) => ordinals[i] ?? `${i + 1}度目`).join('か');
+        // 🆕2026-12-06 `anyPlayer`＝「対戦相手の」が無い（`WX05-025` LB＝自分のアタックも無効）。
+        if (spec.anyPlayer) return `このターン、次に（どちらのプレイヤーでも）${attackKind}がアタックしたとき、そのアタックを無効にする`;
         return `このターン、対戦相手の${attackKind}がアタックしたとき、そのアタックがこのターン${through}の場合、そのアタックを無効にする`;
       }
       // 🆕`O-348` バッチC＝ガード喪失条件を lrigClass payload から描く。

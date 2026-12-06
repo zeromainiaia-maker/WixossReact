@@ -87,9 +87,15 @@ function reserveFieldGrant(
   // 指定ゾーンは**複数ありうる**（「シグニゾーンを２つまで指定し」）＝ゾーンごとに1件ずつ grant を積む。
   const stored = fieldGrantsForTargetZones(target, grant, state);
   if (stored === null) return { ctx, reserved: false, activeOwner };
+  // 🔑`field_grants_next_opp_turn` は**直後のターン境界**で active になる＝効く手番が「直後のターン」のときだけ使える。
+  // 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑬）＝効く手番の持ち主が**いまターン中**（自分のターンに「次のあなたのターン、
+  //   対戦相手の場にある〜」）なら2つ先のターン＝`field_grants_after_next_turn`（境界ごとに1段進む）。
+  //   旧＝直後のターン（＝相手のターン）に効き、自分の次のターンには効かなかった。
+  const currentPlayer: Owner | null = ctx.isOwnerTurn === undefined ? null : ctx.isOwnerTurn ? 'self' : 'opponent';
   const reservationKey = targetOwner === activeOwner
     ? 'field_grants_next_turn'
-    : 'field_grants_next_opp_turn';
+    // ⚠`nextTurnOwner` 省略の呼び出し（旧互換＝「直後のターン」の意味で使っている＝`WXEX2-04-E3` 指定ゾーン）は従来どおり。
+    : nextTurnOwner !== undefined && currentPlayer === activeOwner ? 'field_grants_after_next_turn' : 'field_grants_next_opp_turn';
   const nextState: PlayerState = {
     ...state,
     [reservationKey]: [...(state[reservationKey] ?? []), ...stored],
@@ -678,7 +684,7 @@ function enforceAbilityGainBlock(action: EffectAction, ctx: ExecCtx, result: Exe
       }
       if (changed) st = { ...st, [key]: next } as PlayerState;
     }
-    for (const key of ['field_grants_active', 'field_grants_next_turn', 'field_grants_next_opp_turn'] as const) {
+    for (const key of ['field_grants_active', 'field_grants_next_turn', 'field_grants_next_opp_turn', 'field_grants_after_next_turn'] as const) {
       if (JSON.stringify(holderA[key] ?? null) !== JSON.stringify(holderB[key] ?? null)) {
         st = { ...st, [key]: holderB[key] } as PlayerState; changed = true;
       }
@@ -2050,6 +2056,34 @@ export function applyRuleBanishLeaveSubstitute(
 }
 
 /**
+ * 🆕2026-12-06（§5.8 `WX04-052`）＝**同時に場を離れる複数枚の置換は、移動の前の盤面で全部決める**。
+ * 🔴旧は1枚ずつ「置換を見る → 移動」を繰り返していた＝置換の**元**（`WX04-052-E1`《パイモン》の【常】など）が
+ *   先に場を離れると、あとの1枚の置換が成立しなくなった（「すべてのシグニをバニッシュ」でチャームを使うと選んでもバニッシュされた）。
+ *   同時に移動するカードには、移動の前に存在した置換が全部効く。
+ * 返り値の `replaced` に入った札は移動しない（置換済み）。`preShield` は「次にバニッシュされない」盾などを先に見る口。
+ */
+function decideLeaveSubstitutesFirst(
+  selected: readonly string[],
+  ownerOf: (num: string, c: ExecCtx) => Owner,
+  ctx: ExecCtx,
+  opts?: { isBanish?: boolean; preShield?: (num: string, own: Owner, c: ExecCtx) => ExecCtx | null },
+): { ctx: ExecCtx; replaced: Set<string> } {
+  let cur = ctx;
+  const replaced = new Set<string>();
+  const owners = new Map(selected.map(n => [n, ownerOf(n, ctx)]));
+  for (const num of selected) {
+    const own = owners.get(num)!;
+    if (!isOnFieldTop(num, own, cur)) continue;   // 別の置換（身代わり）で先に場を離れた／場の一番上ではない
+    const shielded = opts?.preShield?.(num, own, cur);
+    if (shielded) { cur = shielded; replaced.add(num); continue; }
+    const sub = applyEffectLeaveSubstitutes(num, own, cur, opts?.isBanish ? { isBanish: true } : undefined);
+    cur = sub.ctx;              // ⚠(cxxx)＝置換不成立でも「決定の消費」は必ず反映する
+    if (sub.replaced) replaced.add(num);
+  }
+  return { ctx: cur, replaced };
+}
+
+/**
  * その instance がまだ**シグニゾーンの一番上**に居るか（§3 (cxxvi) の再処理ガード）。
  *
  * 🔑**離場の per-card ループは「選んだ時点の盤面」で回る**ので、ループ中に別の victim の身代わりが
@@ -2437,31 +2471,19 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
   const scope: TargetScope = banishScope;
 
   function applyBanish(selected: string[], c: ExecCtx): ExecCtx {
-    let cur = c;
+    const ownerOfB = (n: string, cc: ExecCtx): Owner => (tgt.owner === 'any' ? sideOfFieldCard(n, cc) : tgt.owner);
+    // 🆕2026-12-06＝置換（盾・身代わり・チャーム）は移動の前に全部決める（`decideLeaveSubstitutesFirst`）。
+    const pre = decideLeaveSubstitutesFirst(selected, ownerOfB, c, { isBanish: true, preShield: applyBanishPreventShield });
+    let cur = pre.ctx;
     for (const num of selected) {
+      if (pre.replaced.has(num)) continue;
       // owner:'any' は選んだ1枚がどちらの場にあるかで所属を決める（タスク12(lii)）
       const own: Owner = tgt.owner === 'any' ? sideOfFieldCard(num, cur) : tgt.owner;
-      const s = ownerState(own, cur);
-      // CHARM_PROTECTION（WX04-052-E1）: チャーム盾対象なら、チャーム1枚をトラッシュして場に残す（バニッシュ回避）
-      if (cur.charmShieldNums?.has(num)) {
-        const zi = s.field.signi.findIndex(st => st?.at(-1) === num);
-        const charm = zi >= 0 ? (s.field.signi_charms?.[zi] ?? null) : null;
-        if (charm) {
-          const newCharms = [...(s.field.signi_charms ?? [null, null, null])];
-          newCharms[zi] = null;
-          cur = addLog(setOwnerState(own, { ...s, field: { ...s.field, signi_charms: newCharms }, trash: [...s.trash, charm] }, cur),
-            `${cur.cardMap.get(num)?.CardName ?? num}の【チャーム】をトラッシュしてバニッシュを回避`);
-          continue;
-        }
-      }
+      // 🔴2026-12-06（§5.8 `WX04-052`）＝旧はここで CHARM_PROTECTION（チャームをトラッシュして回避）を**被害側に聞かずに自動適用**していた＝
+      //   原文は「置いてもよい」・被害側の「置換しない」も無視された（count:'ALL' で実測）。いまは下の `applyEffectLeaveSubstitutes`（`trash_charm`＝決定を読む）だけが扱う。
       // 🆕**「次にバニッシュされる場合、バニッシュされない」の1回消費盾**（§5.3 `O-164`）＝
       //   身代わり（`BANISH_SUBSTITUTE`）より**先**に見る（原文は「バニッシュされない」＝離場自体が起きない）。
-      const shielded = applyBanishPreventShield(num, own, cur);
-      if (shielded) { cur = shielded; continue; }
-      // バニッシュ経路＝`ReplaceBanish` は対象外／代わりに F-3 身代わり（BANISH_SUBSTITUTE）が乗る
-      const sub = applyEffectLeaveSubstitutes(num, own, cur, { isBanish: true });
-      cur = sub.ctx;              // ⚠(cxxx)＝置換不成立でも「決定の消費」は必ず反映する
-      if (sub.replaced) continue;
+      //   バニッシュ経路＝`ReplaceBanish` は対象外／代わりに F-3 身代わり（BANISH_SUBSTITUTE）が乗る＝どちらも上の `pre` で決め済み。
       if (!isOnFieldTop(num, own, cur)) continue;  // (cxxvi)＝もう場に居ないものは二度と動かさない
       const s2 = ownerState(own, cur);             // ⚠`cur` を更新したので取り直す
       const removed = removeFromField(num, s2);
@@ -2563,12 +2585,11 @@ function execBounce(a: BounceAction, ctx: ExecCtx): ExecResult {
   const scope: TargetScope = bounceScope;
 
   function applyBounce(selected: string[], c: ExecCtx): ExecCtx {
-    let cur = c;
+    const pre = decideLeaveSubstitutesFirst(selected, (n, cc) => (tgt.owner === 'any' ? sideOfFieldCard(n, cc) : tgt.owner), c);
+    let cur = pre.ctx;
     for (const num of selected) {
+      if (pre.replaced.has(num)) continue;
       const own: Owner = tgt.owner === 'any' ? sideOfFieldCard(num, cur) : tgt.owner;
-      const sub = applyEffectLeaveSubstitutes(num, own, cur);
-      cur = sub.ctx;              // ⚠(cxxx)＝置換不成立でも「決定の消費」は必ず反映する
-      if (sub.replaced) continue;
       if (!isOnFieldTop(num, own, cur)) continue;  // (cxxvi)
       const s = ownerState(own, cur);
       const removed = removeFromField(num, s);
@@ -2857,13 +2878,12 @@ function execSendToEnergy(a: SendToEnergyAction, ctx: ExecCtx): ExecResult {
   const scope: TargetScope = tgt.owner === 'self' ? 'self_field' : 'opp_field';
 
   function applySend(selected: string[], c: ExecCtx): ExecCtx {
-    let cur = c;
+    // ⚠2026-08-06（タスク12(xcvii)）まで、ここだけ `…LrigAbility` を呼び落としていた＝
+    //   「代わりにこの能力を失う」がエナ送りにだけ効かなかった。共通入口へ寄せて解消。
+    const pre = decideLeaveSubstitutesFirst(selected, () => tgt.owner, c);
+    let cur = pre.ctx;
     for (const num of selected) {
-      // ⚠2026-08-06（タスク12(xcvii)）まで、ここだけ `…LrigAbility` を呼び落としていた＝
-      //   「代わりにこの能力を失う」がエナ送りにだけ効かなかった。共通入口へ寄せて解消。
-      const sub = applyEffectLeaveSubstitutes(num, tgt.owner, cur);
-      cur = sub.ctx;              // ⚠(cxxx)＝置換不成立でも「決定の消費」は必ず反映する
-      if (sub.replaced) continue;
+      if (pre.replaced.has(num)) continue;
       if (!isOnFieldTop(num, tgt.owner, cur)) continue;  // (cxxvi)
       const s = ownerState(tgt.owner, cur);
       const removed = removeFromField(num, s);
@@ -3485,7 +3505,8 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
         .map(n => parseInt(cardOf(c.cardMap, n)?.Level ?? '', 10))
         .filter(n => !Number.isNaN(n));
       const trashedPuppet = selected.some(n => (before.field.puppet_signi ?? []).includes(n));
-      let cur = c;
+      const preTR = decideLeaveSubstitutesFirst(selected, () => tgt.owner, c);   // 🆕2026-12-06＝置換は移動の前に全部決める
+      let cur = preTR.ctx;
       for (const num of selected) {
         // 🆕**§5.3 `O-466`（2026-09-16）＝選ばれた札が【アクセ】だった場合**（一括適用パス）。
         //   ⚠**離場置換は通さない**（場を離れるのではなく装着が外れる）＝エナ側の `extraZones` と同じ扱い。
@@ -3502,9 +3523,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
             continue;
           }
         }
-        const sub = applyEffectLeaveSubstitutes(num, tgt.owner, cur);
-        cur = sub.ctx;            // ⚠(cxxx)＝置換不成立でも「決定の消費」は必ず反映する
-        if (sub.replaced) continue;
+        if (preTR.replaced.has(num)) continue;
         if (!isOnFieldTop(num, tgt.owner, cur)) continue;  // (cxxvi)
         const s = ownerState(tgt.owner, cur);
         const removed = removeFromField(num, s);
@@ -9418,14 +9437,13 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
     const scope: TargetScope = anyTTD ? anyTTD.scope : src.owner === 'self' ? 'self_field' : 'opp_field';
 
     function applyToBottom(selected: string[], c: ExecCtx): ExecCtx {
-      let cur = c;
+      const preTTD = decideLeaveSubstitutesFirst(selected, (n, cc) => (src.owner === 'any' ? sideOfFieldCard(n, cc) : src.owner), c);
+      let cur = preTTD.ctx;
       for (const num of selected) {
         // ⚠`owner:'any'` は**選んだ1枚がどちらの場にあるか**で所属を決める（`execBanish` と同規約）＝
         //   潰した側（相手）で固定すると、自分のシグニを選んだときに**除去も戻し先も相手側**になる。
         const side: Owner = src.owner === 'any' ? sideOfFieldCard(num, cur) : src.owner;
-        const sub = applyEffectLeaveSubstitutes(num, side, cur);
-        cur = sub.ctx;            // ⚠(cxxx)＝置換不成立でも「決定の消費」は必ず反映する
-        if (sub.replaced) continue;
+        if (preTTD.replaced.has(num)) continue;
         if (!isOnFieldTop(num, side, cur)) continue;  // (cxxvi)
         const s = ownerState(side, cur);
         const removed = removeFromField(num, s);
@@ -11247,8 +11265,11 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
   //   （`fieldWide`）も同じ場レベル grant に載せる＝後から場に出たシグニも能力を失う。
   //   ⚠動的フィルタ（宣言したカード名＝`nameEqDeclaredName`）は**解決時点で具体値へ焼く**＝`matchesFilter` は
   //     知らないキーを無視するので、焼かずに積むと**相手の全シグニ**が能力を失う。
+  // 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑬）＝`NEXT_TURN`＋`fieldWide`＝「**次のあなたのターン**（の間）、対戦相手の場にあるシグニは能力を失う」
+  //   ＝効果の持ち主の次のターンだけ・その間に場に出たシグニにも。旧＝per-card の「次のターン」（直後のターン）＝
+  //   自分のターンに LB を使うと**相手のターン**に効き、自分の次のターンには効かなかった。
   const fieldWideRA = !!a.fieldWide && a.target.type === 'SIGNI'
-    && (a.until === 'UNTIL_END_OF_TURN' || a.until === 'UNTIL_OPP_TURN_END');
+    && (a.until === 'UNTIL_END_OF_TURN' || a.until === 'UNTIL_OPP_TURN_END' || a.until === 'NEXT_TURN');
   if ((a.target.zoneSource === 'designated' || fieldWideRA) && a.target.count === 'ALL' && !a.keywords?.length) {
     const raFilter = fieldWideRA
       ? resolveDynamicFilter(a.target.filter, ctx.ownerState, ctx.cardMap, ctx.otherState,
@@ -11260,7 +11281,7 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
     let cur = ctx;
     let touched = false;
     if (a.until === 'NEXT_TURN' || a.until === 'UNTIL_OPP_TURN_END') {
-      const reservation = reserveFieldGrant(raTarget, grant, fieldWideRA ? 'opponent' : undefined, cur);
+      const reservation = reserveFieldGrant(raTarget, grant, fieldWideRA ? (a.until === 'NEXT_TURN' ? 'self' : 'opponent') : undefined, cur);
       cur = reservation.ctx;
       touched ||= reservation.reserved;
     }

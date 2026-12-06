@@ -86,7 +86,7 @@ import { collectOppDeclaredLrigLimitDelta, computeEffectiveLrigLimit } from '../
 import { MAYU_ENCOUNTER_A, MAYU_ENCOUNTER_B, prepareMayuEncounter } from '../src/screens/battle/mayuEncounter';
 import { applyRefresh, advancePreventDamageWindows, hasActivePreventDamageWindow, isSelectedBanishRedirect, isSelectedBattleBanishRedirect, isSelectedPowerZeroBanishRedirect, keyActivatedTimingMatchesPhase, collectCenterLrigActivatedEffects, InstanceMap, canUseArtsCondition, isPieceCardType } from '../src/screens/battle/battleUtils';
 import { allZoneBurstGrantMatches, clearAllZoneBurstGrantUntilOppTurn, grantedAllZoneBurstAction, hasNativeLifeBurst, resolveAllZoneBurstGrant, shouldAddGrantedAllZoneBurst } from '../src/screens/battle/allZoneBurst';
-import { consumeNthAttackNegation, getTargetedAttackNegation, resolveLrigAttackContinuation, resolveNegateEscapeChoice } from '../src/screens/battle/attackNegation';
+import { consumeNthAttackNegation, consumeOwnAnyPlayerAttackNegation, getTargetedAttackNegation, resolveLrigAttackContinuation, resolveNegateEscapeChoice } from '../src/screens/battle/attackNegation';
 import { collectOppSigniAttackResponses } from '../src/screens/battle/attackResponse';
 import { clearEndOfTurnDelayedTriggers, consumeBattleBanishDelayedTriggers, consumeOnceDelayedTriggers } from '../src/screens/battle/delayedTrigger';
 import { resolveNextPhaseWithSkips, resolveNextPhaseAfterAttack } from '../src/screens/battle/attackStepPhase';
@@ -86797,6 +86797,99 @@ test('フォーマット：SP26-004・SP23-010・SP24-009・SP27-013 はキー�
   const only = cardPoolsOf({ CardNum: 'WXK01-005', CardName: 'インサイダー・サルベージ' }, new Map());
   ok(only.key && !only.legacy, '表に無い番号はキーだけのまま');
 });
+
+// 🆕2026-12-06（§5.8 `WX05-021`・公式FAQ①）＝「対戦相手のエナゾーンからカード１枚がトラッシュに置かれたとき」は**1枚ごとに**誘発する
+//   （同時に2枚なら2回＝＋8000）。旧＝何枚でも1回。《ターン１回》（`WXDi-P06-038`）は1回のまま。
+test('§5.8 WX05-021 ムシュフシュ：エナ→トラッシュの【自】は同時に置かれた枚数だけ誘発する', () => withSavedCursor(() => {
+  const host = mkState({ signi: ['WX05-021', null, null] }); const guest = mkState({});
+  const n = (fromOpp: number) => collectEnergyToTrashTriggers(trigCtx(HOST), HOST, host, guest, 0, fromOpp, undefined, undefined, HOST)
+    .entries.filter(e => e.effectId === 'WX05-021-E2').length;
+  eq(n(1), 1, '1枚で1回');
+  eq(n(2), 2, '同時に2枚で2回');
+  const host2 = mkState({ signi: ['WXDi-P06-038', null, null] });
+  const m = collectEnergyToTrashTriggers(trigCtx(HOST), HOST, host2, guest, 3, 0, 3, 0, HOST).entries.filter(e => e.effectId === 'WXDi-P06-038-E1').length;
+  eq(m, 1, '《ターン１回》は1回だけ');
+}));
+
+// 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑬）＝LB「次のあなたのターンの間、対戦相手の場にあるシグニは能力を失う」は
+//   **持ち主の次のターンだけ**＝相手のターンに使えば直後の自分のターン、自分のターンに使えば相手のターンを挟んだ次の自分のターン。
+//   旧＝per-card の「次のターン」＝自分のターンに使うと相手のターンに効いていた。同じ形＝`WX18-029`。
+test('§5.8 WX05-019 ルーブル：LB の能力喪失は持ち主の次のターンだけ（どちらのターンに使っても）・その間に出たシグニにも', () => withSavedCursor(() => {
+  const SIGNI2 = findCard(c => isSigni(c) && c.CardNum !== SIGNI);
+  for (const cn of ['WX05-019', 'WX18-029']) {
+    const eff = effectsMap.get(cn)!.find(e => e.effectId === `${cn}-BURST`)!;
+    for (const onOwnTurn of [false, true]) {
+      const me = mkState({}); const op = mkState({ signi: [SIGNI, null, null] });
+      const r = executeEffect(eff, { ...mkCtx({}, {}), ownerState: me, otherState: op, sourceCardNum: cn, effectsMap, isOwnerTurn: onOwnTurn } as ExecCtx);
+      let mine = r.ownerState, theirs = r.otherState;
+      // 境界1つ＝両者の turn-end 処理＋次の手番の turn-start 処理。
+      let turnOfMine = onOwnTurn;
+      const step = () => {
+        mine = clearTurnEndScopedState(mine); theirs = clearTurnEndScopedState(theirs);
+        turnOfMine = !turnOfMine;
+        if (turnOfMine) mine = activateTurnStartScopedState(mine); else theirs = activateTurnStartScopedState(theirs);
+      };
+      const lost = () => fieldGrantRemovesAbilities(theirs, mine, SIGNI, cardMap as Map<string, CardData>);
+      const tag = `${cn} ${onOwnTurn ? '自分' : '相手'}のターンに使用`;
+      ok(!lost(), `${tag}：使ったターンに効いた`);
+      if (onOwnTurn) { step(); ok(!lost(), `${tag}：相手のターンに効いた`); }
+      step(); ok(turnOfMine && lost(), `${tag}：次の自分のターンに効かない`);
+      // その間に出たシグニにも（場レベル）。
+      theirs = { ...theirs, field: { ...theirs.field, signi: [[SIGNI], [SIGNI2], null] } };
+      ok(fieldGrantRemovesAbilities(theirs, mine, SIGNI2, cardMap as Map<string, CardData>), `${tag}：後から出たシグニに効かない`);
+      step(); ok(!lost(), `${tag}：次の自分のターンの後も残った`);
+    }
+  }
+}));
+
+// 🆕2026-12-06（§5.8 `WX05-025`・公式FAQ④）＝LB「このターン、次にセンタールリグかシグニがアタックしたとき、そのアタックを無効にする」は
+//   「対戦相手の」が無い＝自分のアタックも無効にする（LB を自分のターンに使った場合）。旧＝相手のアタックだけ。
+test('§5.8 WX05-025 スイボク：LB のアタック無効は「次の」アタック＝自分のアタックも無効にする', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX05-025')!.find(e => e.effectId === 'WX05-025-BURST')!;
+  const r = executeEffect(eff, { ...mkCtx({}, {}), sourceCardNum: 'WX05-025', effectsMap } as ExecCtx);
+  const w = r.ownerState.negate_opp_attacks;
+  ok(!!w?.anyPlayer && w.signi && w.lrig && w.remaining === 1, `持ち主の窓に anyPlayer（${JSON.stringify(w)}）`);
+  // 持ち主自身のシグニのアタック → 無効・窓は消える。
+  const own = consumeOwnAnyPlayerAttackNegation(r.ownerState, 'signi');
+  ok(own.negated && own.attacker.negate_opp_attacks === undefined, '持ち主のアタックを無効にして窓を消費');
+  // 相手のアタック（持ち主が防御側）→ 従来どおり無効。
+  ok(consumeNthAttackNegation(r.ownerState, 'lrig').negated, '相手のアタックも無効');
+  // 「対戦相手の」がある窓（anyPlayer 無し）は持ち主自身のアタックでは消費しない。
+  const opp = { ...r.ownerState, negate_opp_attacks: { remaining: 1, signi: true, lrig: true } };
+  ok(!consumeOwnAnyPlayerAttackNegation(opp, 'signi').negated, '「対戦相手の」窓で自分のアタックを無効にした');
+}));
+
+// 🆕2026-12-06（§5.8 `WX04-052`）＝【常】「＜悪魔＞がバニッシュされる場合、代わりにチャームをトラッシュに置いてもよい」は**被害側が選ぶ**。
+//   旧は `applyBanish` が被害側に聞かずにチャームを使っていた（「置換しない」を選んでも回避した＝count:'ALL' で実測）。
+test('§5.8 WX04-052 パイモン：チャームで回避するかは被害側が選び、断ればバニッシュされる（1体・すべて）', () => withSavedCursor(() => {
+  const DEMON = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('悪魔') && c.CardNum !== 'WX04-052' && !(c.EffectText ?? '').trim().replace('-', ''));
+  const CH = 'WX01-064';
+  for (const count of [1, 'ALL'] as const) for (const accept of [true, false]) {
+    const victim = mkState({ signi: ['WX04-052', DEMON, null] });
+    victim.field.signi_charms = [null, CH, null];
+    const me = mkState({ signi: [SIGNI, null, null] });
+    const mats = effectProtectionMaterials({ ownerState: me, otherState: victim, isOwnerTurn: true, cardMap: cardMap as Map<string, CardData>, effectsMap, turnPhase: 'MAIN', sourceCardNum: SIGNI, effectType: 'AUTO' } as never);
+    const c = { ...mkCtx({}, {}), ownerState: me, otherState: victim, sourceCardNum: SIGNI, effectsMap, ...effectProtectionCtxFields(mats) } as ExecCtx;
+    const filt = count === 1 ? { cardType: 'シグニ', story: '悪魔' } : { cardType: 'シグニ' };
+    let r = executeEffect({ effectId: 't', effectType: 'AUTO', action: { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count, filter: filt } }, duration: 'INSTANT', mandatory: true } as CardEffect, c);
+    let asked = false;
+    for (let steps = 0; !r.done && steps < 10; steps++) {
+      const p = (r as { pending: Record<string, unknown> }).pending;
+      const cc = { ...c, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs };
+      if (p.type === 'SELECT_TARGET') r = resumeSelectTarget([DEMON], p as never, cc);
+      else if (p.type === 'CHOOSE') {
+        asked = true;
+        const opts = p.options as { id: string; label: string }[];
+        r = resumeChoose((accept ? opts.find(o => o.label.includes('チャーム')) : opts.find(o => o.id === 'none'))!.id, p as never, cc);
+      } else break;
+    }
+    const tag = `count=${count} ${accept ? '使う' : '断る'}`;
+    ok(asked, `${tag}：被害側に聞いていない`);
+    const onField = r.otherState.field.signi.some(st => st?.at(-1) === DEMON);
+    eq(onField, accept, `${tag}：＜悪魔＞が場に残るか`);
+    ok(r.otherState.trash.includes(CH), `${tag}：チャームはトラッシュへ（回避でも、シグニと一緒でも）`);
+  }
+}));
 
 // 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ②③④）＝「効果を受けない」は状態・数値とテキストの変化・効果による移動を受けない（【チャーム】は付く）。
 //   旧＝エナ送り・除外・デッキ戻し・ライフへ・チェックゾーン・パワー増加／固定・レベル変更・能力を失う・比例のパワー修正が素通りだった。

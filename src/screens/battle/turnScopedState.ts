@@ -661,7 +661,9 @@ export function clearTurnEndScopedState(state: PlayerState): PlayerState {
       actionId.endsWith(':NEXT_TURN') ? [actionId]
         : actionId.endsWith(':FOLLOWING_TURN') ? [actionId.slice(0, -':FOLLOWING_TURN'.length)] : []),
     field_grants_active: optionalFieldGrants(nextOpponentTurnGrants),
-    field_grants_next_opp_turn: undefined,
+    // 🆕2026-12-06＝2つ先のターンの予約を1段進める（次の境界で active）。
+    field_grants_next_opp_turn: state.field_grants_after_next_turn?.length ? state.field_grants_after_next_turn : undefined,
+    field_grants_after_next_turn: undefined,
     field_keyword_grants_active: undefined,
     field_keyword_grants_next_opp_turn: undefined,
     prevent_damage_windows: advancePreventDamageWindows(state.prevent_damage_windows),

@@ -93,7 +93,7 @@ const BLOCK_SUFFIXES = ['', ':NEXT_TURN'] as const;
 
 const POWER_MOD_STORES = ['temp_power_mods', 'power_mods_until_opp_turn', 'power_mods_until_next_own_turn'] as const;
 const KEYWORD_STORES = ['keyword_grants', 'keyword_grants_until_opp_turn'] as const;
-const FIELD_GRANT_STORES = ['field_grants_active', 'field_grants_next_turn', 'field_grants_next_opp_turn'] as const;
+const FIELD_GRANT_STORES = ['field_grants_active', 'field_grants_next_turn', 'field_grants_next_opp_turn', 'field_grants_after_next_turn'] as const;
 
 function collectStubIds(node: unknown, acc: string[] = []): string[] {
   if (Array.isArray(node)) { node.forEach(n => collectStubIds(n, acc)); return acc; }

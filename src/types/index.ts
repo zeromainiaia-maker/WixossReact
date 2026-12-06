@@ -548,6 +548,9 @@ export interface PlayerState {
   // filter/zone/condition は active 中も毎回評価するため、予約後に場へ出たシグニにも適用される。
   field_grants_next_turn?: FieldGrant[];
   field_grants_next_opp_turn?: FieldGrant[];
+  /** 🆕2026-12-06（§5.8 `WX05-019`）＝**2つ先のターン**の予約（自分のターンに「次の**あなたの**ターン、対戦相手の〜」を積んだ）。
+   *  ターン境界ごとに `field_grants_next_opp_turn` へ1段進む（→ 次の境界で active）。 */
+  field_grants_after_next_turn?: FieldGrant[];
   field_grants_active?: FieldGrant[];
   /** @deprecated 旧セーブ互換。読み側で無条件 keyword FieldGrant へ正規化する。 */
   field_keyword_grants_next_turn?: string[];
@@ -1391,7 +1394,8 @@ export interface PlayerState {
   last_revealed_deck_cards?: string[];
   // NEGATE_NTH_ATTACK: このターン、対戦相手のアタックを共有カウントで無効化する残り回数と対象種別。
   // signi と lrig は1つの remaining を共有し、対象種別のアタックを無効化するたびに1減る。
-  negate_opp_attacks?: { remaining: number; signi: boolean; lrig: boolean };
+  /** 🆕2026-12-06 `anyPlayer`＝「対戦相手の」が無い（`WX05-025` LB＝次にアタックした**どちらの**プレイヤーのアタックも・公式FAQ④）。 */
+  negate_opp_attacks?: { remaining: number; signi: boolean; lrig: boolean; anyPlayer?: boolean };
   // NEGATE_ALL_OPP_EFFECTS: このターン、自分のCONTINUOUS効果は何もしない（相手が効果無効化）
   all_cont_effects_negated?: boolean;
   /** 🆕§5.3 `O-572`＝イノセンスを受けた時点で公開領域にあった自分のカード（個体番号）。このターン、その【常】は何もしない（`engine/innocence.ts`）。 */

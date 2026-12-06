@@ -1258,10 +1258,11 @@ export function execStubPart3(
       remaining: Math.max(cur?.remaining ?? 0, params.count),
       signi: (cur?.signi ?? false) || params.signi,
       lrig: (cur?.lrig ?? false) || params.lrig,
+      ...((cur?.anyPlayer || params.anyPlayer) ? { anyPlayer: true } : {}),
     };
     const newOwner = { ...ctx.ownerState, negate_opp_attacks: next };
     const targets = [next.signi ? 'シグニ' : '', next.lrig ? 'センタールリグ' : ''].filter(Boolean).join('・');
-    return done(addLog({ ...ctx, ownerState: newOwner }, `このターン、相手の${targets}アタックを${next.remaining}回目まで自動無効化`));
+    return done(addLog({ ...ctx, ownerState: newOwner }, `このターン、${next.anyPlayer ? '次に' : '相手の'}${targets}アタックを${next.remaining}回目まで自動無効化`));
   }
   // NEGATE_COIN_ABILITY: このターンの前のターンに発動されたコイン技を無効にする
   // 🏁**§5.3 `O-333`（2026-09-12・第285バッチ）＝帰結まで実装した。**

@@ -1,5 +1,5 @@
 import { collectAbilityRemovedNums } from '../../../engine/triggerCollect';
-import { AbilityAwareEffects, applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcContinuousBlockedActions, calcFieldPowers, collectAbilityGainProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAttackPhaseLevelOverrides, collectAllColorSigniForField, collectBanishBySourceProtectedSigni, collectBanishEffectProtectedSigni, collectBounceProtectedSigni, collectCharmShieldSigni, collectDeckTrashLevel1Nums, collectDownProtectedSigni, collectEffectImmuneSigni, collectFieldSigniExtraColors, collectOppTrashLoseColorClass, collectProtectedZoneRules, collectProtectedZones, collectSelfTrashPreventNums, collectTrashFieldProtectedSigni, collectTreatAsClassAllZones } from '../../../engine/effectEngine';
+import { AbilityAwareEffects, applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcContinuousBlockedActions, calcFieldPowers, collectAbilityGainProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAttackPhaseLevelOverrides, collectAllColorSigniForField, collectBanishBySourceProtectedSigni, collectBanishEffectProtectedSigni, collectBounceProtectedSigni, collectDeckTrashLevel1Nums, collectDownProtectedSigni, collectEffectImmuneSigni, collectFieldSigniExtraColors, collectOppTrashLoseColorClass, collectProtectedZoneRules, collectProtectedZones, collectSelfTrashPreventNums, collectTrashFieldProtectedSigni, collectTreatAsClassAllZones } from '../../../engine/effectEngine';
 import { type ExecCtx } from '../../../engine/effectExecutor';
 import { type BattleStateRow, type CardData, type PlayerState } from '../../../types';
 import { type CardEffect } from '../../../types/effects';
@@ -89,12 +89,7 @@ export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn,
   const treatAsClassAllZones = collectTreatAsClassAllZones(ownerStateForCtx, otherState, effectsMap, cardMap);
   const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerStateForCtx, otherState, effectsMap, cardMap);
   const declaredCardMap1 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(cardMap, ownerStateForCtx, otherState), ownerStateForCtx, otherState, effectsMap, isOwnerTurn);
-  // CHARM_PROTECTION（WX04-052-E1）: 両プレイヤーのチャーム盾シグニ
-  const charmShieldNums = new Set<string>([
-    ...collectCharmShieldSigni(ownerStateForCtx, otherState, isOwnerTurn, effectsMap, cardMap),
-    ...collectCharmShieldSigni(otherState, ownerStateForCtx, !isOwnerTurn, effectsMap, cardMap),
-  ]);
-  return { ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, ownEffectImmuneNums, charmShieldNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums };
+  return { ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, ownEffectImmuneNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums };
 }
 
 /** 🆕2026-10-26＝上の材料を `ExecCtx` の欄へ詰めたもの（`resolveStackStep` と同じ詰め方）。`ownerState`／`cardMap` も差し替える。 */
@@ -106,7 +101,7 @@ export function effectProtectionCtxFields(m: ReturnType<typeof effectProtectionM
     otherBounceProtectedNums: m.otherBounceProtectedNumsM, otherBanishProtectedNums: m.otherBanishProtectedNumsM, ownBanishProtectedNums: m.ownBanishProtectedNumsM,
     otherTrashFieldProtectedNums: m.otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums: m.ownSelfTrashPreventNums,
     otherAbilityGainProtectedNums: m.otherAbilityGainProtectedNums, otherEffectImmuneNums: m.otherEffectImmuneNums, ownEffectImmuneNums: m.ownEffectImmuneNums,
-    charmShieldNums: m.charmShieldNums, deckToEnergyBlocked: m.contBlockedCtx.forSelf.has('DECK_TO_ENERGY'),
+    deckToEnergyBlocked: m.contBlockedCtx.forSelf.has('DECK_TO_ENERGY'),
     signiFieldPlaceByEffectBlocked: m.contBlockedCtx.forSelf.has('SIGNI_FIELD_PLACE_BY_EFFECT'), allColorSigniNums: m.allColorSigniNums,
     fieldSigniExtraColors: m.fieldSigniExtraColors, oppTrashColorLoss: m.oppTrashColorLoss, treatAsClassAllZones: m.treatAsClassAllZones,
     deckTrashLevel1Nums: m.deckTrashLevel1Nums,

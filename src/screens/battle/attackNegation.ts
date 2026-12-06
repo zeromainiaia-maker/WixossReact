@@ -52,6 +52,27 @@ export function consumeNthAttackNegation(
   };
 }
 
+/**
+ * 🆕2026-12-06（§5.8 `WX05-025` LB・公式FAQ④）＝「このターン、次にセンタールリグかシグニがアタックしたとき」は
+ * **「対戦相手の」が無い＝自分のアタックも無効にする**。窓は効果の持ち主の state にある（`anyPlayer`）＝
+ * 持ち主自身がアタックしたときは、アタッカーの state の窓を消費する。
+ */
+export function consumeOwnAnyPlayerAttackNegation(
+  attacker: PlayerState,
+  kind: AttackKind,
+): { negated: boolean; attacker: PlayerState; remaining: number } {
+  const window = attacker.negate_opp_attacks;
+  if (!window?.anyPlayer || window.remaining <= 0 || !window[kind]) {
+    return { negated: false, attacker, remaining: window?.remaining ?? 0 };
+  }
+  const remaining = window.remaining - 1;
+  return {
+    negated: true,
+    attacker: { ...attacker, negate_opp_attacks: remaining > 0 ? { ...window, remaining } : undefined },
+    remaining,
+  };
+}
+
 /** escapeDiscard の選択結果を純粋に解決する。 */
 export function resolveNegateEscapeChoice(
   attacker: PlayerState,

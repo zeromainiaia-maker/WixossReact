@@ -6210,6 +6210,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WX13-005A": [{"effectId":"WX13-005A-E1","effectType":"CONTINUOUS","appearanceCondition":{"rawText":"《メインフェイズアイコン》合計３枚のレゾナではない＜宇宙＞のシグニをあなたの手札と場からトラッシュに置く","timings":["MAIN"],"cost":{},"combinedTrash":{"zones":["hand","field"],"count":3,"filter":{"cardType":"シグニ","story":"宇宙","excludeResona":true}},"paymentShape":"REQUIRES_NEW_FLOW"},"action":{"type":"GRANT_PROTECTION","subjectFilter":{"cardType":"レゾナ","excludeSelf":true},"subjectOwner":"self","from":["シグニ"],"sourceOwner":"opponent","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
   // WX18-034-E1 コードオーダー モツナ：「このシグニはアクセされているかぎり、対戦相手のルリグの効果を受けない」。
   //   広域ではなく「このシグニ」限定＋アクセ条件 → count:1（＝効果元自身を保護）＋activeCondition:IS_SELF_ACCED。
+  "WX18-029": [
+    // 🆕2026-12-06（§5.8 `WX05-019` と同じ形）＝「次のあなたのターン、対戦相手の場にあるシグニは能力を失い、新たに得られない」＝持ち主の次のターンだけ・場レベル。
+    {"effectId":"WX18-029-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"SEQUENCE","steps":[{"type":"DRAW","owner":"self","count":1},{"type":"REMOVE_ABILITIES","target":{"type":"SIGNI","owner":"opponent","count":"ALL"},"until":"NEXT_TURN","fieldWide":true}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}
+  ],
   "WX18-034": [{"effectId":"WX18-034-E1","effectType":"CONTINUOUS","activeCondition":{"type":"IS_SELF_ACCED"},"action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1},"from":["ルリグ"],"sourceOwner":"opponent","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
   // WX19-048-E1 中盾 ティンベー：「対戦相手のターンの間、カード名に《盾》を含むあなたのシグニは対戦相手のシグニの効果を受けない」。
   //   activeCondition:TURN_OWNER(opponent) は既存維持＋subjectFilter:{cardName:'盾'}。
@@ -6382,6 +6386,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   ＝**キーワード付与（E4）と引用能力（E1）の2本**。E1 だけを manual に置き、E4 を live へ直接
   //   手パッチしていたため、**fresh と live で id 集合がズレてカード丸ごと凍結**していた（§6.4 `O-39`）。
   //   ⇒ E4 もここへ置いて id 集合を揃える（`mergeManualEffects` は manual 側だけの id を追加する）。
+  "WX05-019": [
+    // 🆕2026-12-06（§5.8・公式FAQ⑬）＝「次のあなたのターンの間、対戦相手の場にあるシグニは能力を失う」＝持ち主の次のターンだけ・場レベル（その間に出たシグニにも）。
+    {"effectId":"WX05-019-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"SEQUENCE","steps":[{"type":"REMOVE_ABILITIES","target":{"type":"SIGNI","owner":"opponent","count":"ALL"},"until":"NEXT_TURN","fieldWide":true},{"type":"DRAW","owner":"self","count":1}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}
+  ],
   "WX05-021": [
     {"effectId":"WX05-021-E1","gainedByOwnContinuous":true,"effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self","condition":{"type":"SELF_POWER_GTE","value":20000},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
     {"effectId":"WX05-021-E4","effectType":"CONTINUOUS","activeCondition":{"type":"SELF_POWER_THRESHOLD","operator":"gte","value":20000},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"ダブルクラッシュ","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}
@@ -7649,7 +7657,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
       duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
     },
   // 🆕2026-12-05（レガシー Lv4/5 確認）＝「このターン、次にセンタールリグかシグニがアタックしたとき、そのアタックを無効にする」＝**対象を取らない**（次に来るアタックが何であっても1回）。旧は `NEGATE_ATTACK{CENTER_LRIG_OR_SIGNI, count:1}` で**相手のルリグかシグニを1体選ばせ、その1体のアタックだけ**を無効にしていた（別のシグニが先に来ると素通り）。共有カウンタの窓 `NEGATE_NTH_ATTACK` を1回で置く。
-    {"effectId":"WX05-025-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"SEQUENCE","steps":[{"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":1},{"type":"STUB","id":"NEGATE_NTH_ATTACK","negateNthAttack":{"count":1,"signi":true,"lrig":true}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WX05-025-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"SEQUENCE","steps":[{"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":1},{"type":"STUB","id":"NEGATE_NTH_ATTACK","negateNthAttack":{"count":1,"signi":true,"lrig":true,"anyPlayer":true}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
   'WX14-064': [
     {

@@ -8,7 +8,7 @@ import {initStack, pushToStack} from '../../../engine/effectStack';
 import {type TrigCtx, collectAttackerSelfTriggers as pureCollectAttackerSelfTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectSigniAttackDelayedTriggers as pureCollectSigniAttackDelayedTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectTrashTriggers as pureCollectTrashTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectAttackerSelfDelayedTriggers as pureCollectAttackerSelfDelayedTriggers, attackerSelfUsedIds} from '../../../engine/triggerCollect';
 import {type PlayerState, type StackEntry} from '../../../types';
 import {attackFieldTrashCost, deterministicAttackFieldTrashZones, payAttackFieldTrashCost} from '../attackFieldTrashCost';
-import {consumeNthAttackNegation} from '../attackNegation';
+import { consumeNthAttackNegation, consumeOwnAnyPlayerAttackNegation } from '../attackNegation';
 import {CPU_PLAYER_ID, InstanceMap, generateUUID} from '../battleUtils';
 import {reduceBattle} from '../controller/battleController';
 import {signiAttackBanHandDiscardCost} from '../signiAttackBan';
@@ -206,6 +206,17 @@ export const performSigniAttack = async (zoneIndex: number, p: {
 
     // NEGATE_NTH_ATTACK: 防御側の共有カウンタがシグニを対象にする場合
     const signiNegation = consumeNthAttackNegation(op, 'signi');
+    // 🆕2026-12-06（`WX05-025` LB）＝持ち主自身の「次にアタックしたとき」の窓（`anyPlayer`）＝自分のアタックも無効。
+    //   ⚠相手の「対戦相手のシグニのアタックを無効にしたとき」は誘発しない（無効にしたのは相手ではない）。
+    const ownSigniNegation = signiNegation.negated ? null : consumeOwnAnyPlayerAttackNegation(newMyState, 'signi');
+    if (ownSigniNegation?.negated) {
+      ctx.io.appendLogs([`${myCardName}のアタックは無効化された（残り${ownSigniNegation.remaining}回）`]);
+      const stackOwn = attackFieldTrashTriggerEntries.length > 0
+        ? (ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, attackFieldTrashTriggerEntries) : initStack(ctx.bs.active_user_id ?? attackerId, attackFieldTrashTriggerEntries))
+        : undefined;
+      await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: myKey, myState: ownSigniNegation.attacker, ...(stackOwn ? { effectStack: stackOwn } : {}) }));
+      return;
+    }
     if (signiNegation.negated) {
       const negatedTriggers = pureCollectSelfEventTriggers(ctx.trigCtx(), 'ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT', signiNegation.defender, newMyState, 'シグニアタック無効時', defenderId);
       const defenderAfterTrigger: PlayerState = negatedTriggers.usedOncePerTurnIds.length > 0

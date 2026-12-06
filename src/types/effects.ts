@@ -7300,7 +7300,7 @@ export interface StubAction {
   exceed?: number;
   // NEGATE_NTH_ATTACK: このターン、対戦相手のアタックを共有カウントで N 回目まで無効化。
   // signi/lrig は無効化対象に含める攻撃種別。count は「一度目か二度目」=2 / 「一度目」=1。
-  negateNthAttack?: { count: number; signi: boolean; lrig: boolean };
+  negateNthAttack?: { count: number; signi: boolean; lrig: boolean; anyPlayer?: boolean };
   // POWER_PLUS_BANISHED_POWER: バトルでバニッシュされたシグニの直前実効パワーを対象へ加算。
   powerPlusBanishedPower?: {
     target: { type: 'SIGNI'; owner: 'self'; count: 1; filter: TargetFilter };

@@ -5,7 +5,7 @@ import { attackingLrigPrintedEffects, collectAllyLrigAttackTriggers as pureColle
 import { type PlayerState, type StackEntry } from '../../../types';
 import { type LrigAttackSlot, assistLrigAttackableSlots, lrigSlotTop, markLrigSlotDown } from '../assistLrigAttack';
 import { canPayLrigAttackFieldTrashCost, deterministicLrigAttackFieldTrashZones, payLrigAttackFieldTrashCost } from '../attackFieldTrashCost';
-import { consumeNthAttackNegation, getTargetedAttackNegation, resolveNegateEscapeChoice } from '../attackNegation';
+import { consumeNthAttackNegation, consumeOwnAnyPlayerAttackNegation, getTargetedAttackNegation, resolveNegateEscapeChoice } from '../attackNegation';
 import { generateUUID } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
 import { isEnergyPayBlocked } from '../energyPaySource';
@@ -166,6 +166,14 @@ export const performLrigAttack = async (p: {
     const lrigNegation = immuneThisLrigAttack
       ? { negated: false, defender: op, remaining: op.negate_opp_attacks?.remaining ?? 0 }
       : consumeNthAttackNegation(op, 'lrig');
+    // 🆕2026-12-06（`WX05-025` LB）＝持ち主自身の「次にアタックしたとき」の窓（`anyPlayer`）。
+    const ownLrigNegation = immuneThisLrigAttack || lrigNegation.negated
+      ? null : consumeOwnAnyPlayerAttackNegation(attackedMyState, 'lrig');
+    if (ownLrigNegation?.negated) {
+      ctx.io.appendLogs([`${lrigName}のアタックは無効化された（残り${ownLrigNegation.remaining}回）`]);
+      await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey, myState: ownLrigNegation.attacker }));
+      return true;
+    }
     if (lrigNegation.negated) {
       const defenderKey: 'host_state' | 'guest_state' = myKey === 'host_state' ? 'guest_state' : 'host_state';
       ctx.io.appendLogs([`${lrigName}のアタックは無効化された（残り${lrigNegation.remaining}回）`]);
