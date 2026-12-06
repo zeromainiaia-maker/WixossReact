@@ -1,12 +1,19 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-06 能力を失ったシグニの能力を読み口で外す・「効果を受けない」を全経路へ（レベル4 32枚まで・v0.830）
+
+- **能力を失ったシグニの【常】・【起】が効き続けた**（`WX01-031` のスペルのコスト軽減ほか）＝【常】を集計する175か所のうち効果元の喪失を見ていたのは5か所。⇒ `buildAugmentedEffectsMap`（engine 全体の読み口・イノセンスと同じ置き場）で、能力を失っているシグニ（一過性 `abilities_removed`・【常】の喪失）の能力を種類ごと（【常】【自】【起】【出】）に外す。付与の収集の前と最後の2回（失った【常】が配る付与も止める／得た能力も外す）。【常】の喪失は一過性の喪失を外した表で数える（能力を失った《ルーブル》は正面を奪わない）。
+- **「対戦相手の〜の効果を受けない」（`WX02-021` ほか）が相手の【常】に効かなかった**（公式FAQ④＝状態・数値とテキストの変化を受けない）＝パワー修正（`calcFieldPowersInner` の効果元ごとのループで `collectEffectImmuneSigni` を保護集合へ足す）と能力の喪失（`collectContinuousAbilitiesRemovedSigni`・再入の印 `removedImmuneGuard`）。⚠【常】の「〜できない」は FAQ の列挙外＝据置。
+- **「効果を受けない」がほかの効果の大半に効いていなかった**（同じ形を全数で洗った）＝耐性を見ていたのはバニッシュ・バウンス・ダウン・トラッシュ・凍結・パワー減少・キーワード付与のハンドラだけ。エナ送り・除外・デッキ戻し・ライフへ・チェックゾーン・パワー増加／固定・レベル変更・能力を失う・比例のパワー修正は、1体を選ぶ形でも全体を取る形でも素通りだった。⇒ `EFFECT_IMMUNE_ACTION_TYPES`／`isEffectImmuneTarget`（`execUtils`）を候補（`selectOrInteract`）・適用地点（`applyDirectAction`）・全体を取る各ハンドラで見る。場レベルの付与（「このターン、対戦相手のシグニは能力を失う」・指定ゾーンのパワー修正）は付与に `byOpponent`／効果元を記録し、読む側（`calcFieldPowersInner`・`collectContinuousAbilitiesRemovedSigni`）で耐性を当てる。【チャーム】は付く（FAQ④）。
+- **相手が自分のシグニを選ぶ形（`WX02-025`《アンナ・ミラージュ》ほか `opponentSelects`）で、効果を受けないシグニを選べなかった**（公式FAQ③＝選べて、選んでもバニッシュされない）＝候補に残し、適用地点で何も起きない。
+- 検証＝golden `§5.8 WX01-031`・`§5.8 WX02-021`×2（各反転確認）＋`npm run gates`＋実機 `verifyFullMatch cpu`。
+
 ## 2026-12-06 レガシーのレベル4シグニの照合を開始（16枚まで・v0.829）
 
 - **「このシグニは〈条件〉かぎり「【自】…」を得る」が印刷の【自】として書かれていた（36効果）**＝「新たに能力を得られない」（ヴェルサ・WX13-029③）でも誘発した（`WD04-009-E2` ほか）。⇒ 印 `gainedByOwnContinuous`（build 後段 `stampGainedByOwnContinuous`＝アビリティブロックが `GAINED_BY_OWN_CONTINUOUS_RE` に当たる【自】【起】）＋ `effsOf` が `TrigCtx.gainBlockedSigniNums` で落とす。
 - **【常】で能力を失ったシグニの【自】が誘発した**（`WX05-019` の正面ほか）＝`effsOf` を通る68関数のうち48関数が【常】の喪失を見ていなかった。⇒ `makeTrigCtx` の `abilityRemovedNums` に `collectContinuousAbilitiesRemovedSigni(…,'自')` を合流。画面側の手集め（`liveEffectsOf` 直）は `liveAutoEffectsOf`（盤面から【常】の喪失と「得られない」を見る）へ＝バトル・ダメージ・ライフクラッシュ・ヘブン・スペル使用時・アクセ・エナチャージ・対象になったとき・エクシード・正面のアタック。
 - 同じ形＝バトルでのバニッシュの見張り（`bbWatchers`）と効果で使ったスペルの誘発（`collectEffectSpellUseTriggers`）が `effectsMap` 直＝**一過性の能力喪失も見ていなかった**。
 - 検証＝golden `§5.8 WD04-009 セイリュ`・`§5.8 WX05-019 ルーブル`（反転確認：窓口・TrigCtx・印の3点）＋`npm run gates`＋実機 `verifyFullMatch cpu`。
-- ⚠残＝能力を失ったシグニの【常】がコスト軽減ほか175か所の集計で効き続ける（`WX01-031`）＝次の版で `buildAugmentedEffectsMap` に寄せる。
 
 ## 2026-12-06 ルール処理のバニッシュで「場を離れたとき」と同時の見張り役（v0.828）
 

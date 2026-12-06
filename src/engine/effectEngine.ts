@@ -2341,6 +2341,11 @@ function collectOuterMinusMultipliers(
   return out;
 }
 
+/** CONTINUOUS の木に `GRANT_PROTECTION` があるか（SEQUENCE の中も）。 */
+function hasGrantProtection(a: EffectAction): boolean {
+  return a.type === 'GRANT_PROTECTION' || (a.type === 'SEQUENCE' && a.steps.some(hasGrantProtection));
+}
+
 function calcFieldPowersInner(
   myState: PlayerState,
   opState: PlayerState,
@@ -2351,6 +2356,21 @@ function calcFieldPowersInner(
 ): Map<string, number> {
   // ベースパワーを収集（フィールドの最前面シグニ）
   const powers = new Map<string, number>();
+  // 🆕2026-12-06（§5.8 `WX02-021`）＝対戦相手の効果が積んだ場レベルの修正に「効果を受けない」を当てる（効果元ごとに1回）。
+  //   ⚠耐性の判定はパワー計算を呼びうる＝再入中は見ない（`removedImmuneGuard` と同じ印）。
+  const grantImmuneCache = new Map<string, Set<string>>();
+  const grantImmuneTo = (st: PlayerState, other: PlayerState, stTurn: boolean, target: string, src: string, srcType?: string): boolean => {
+    if (removedImmuneGuard) return false;
+    const key = (st === myState ? 'm|' : 'o|') + src;
+    let set = grantImmuneCache.get(key);
+    if (!set) {
+      removedImmuneGuard = true;
+      try { set = collectEffectImmuneSigni(st, other, cardMap, effectsMap, stTurn, srcType ?? cardMap.get(src.split('#')[0])?.Type ?? '', src); }
+      finally { removedImmuneGuard = false; }
+      grantImmuneCache.set(key, set);
+    }
+    return set.has(target);
+  };
 
   // LEVEL_MOD_PER_COUNT 実効レベルマップ（POWER_MODIFY_PER_LEVEL_SUM等で使用）
   const levelMods = new Map<string, number>();
@@ -2650,6 +2670,9 @@ function calcFieldPowersInner(
 
     // 同一CardNumが複数ゾーンに存在する場合、効果元として重複処理しない
     const seenSources = new Set<string>();
+    // 相手の場に「効果を受けない」の【常】があるか（無ければ耐性の計算を省く）。
+    const otherHasImmunity = [...fieldSigniStacks(otherState).map(z => z?.at(-1)), otherState.field.lrig.at(-1)].some(n => !!n
+      && (effectsMap.get(n) ?? []).some(e => e.effectType === 'CONTINUOUS' && hasGrantProtection(e.action)));
     for (const topNum of candidates) {
       if (seenSources.has(topNum)) continue;
       seenSources.add(topNum);
@@ -2662,6 +2685,14 @@ function calcFieldPowersInner(
       }
       const effects = effectsMap.get(topNum);
       if (!effects) continue;
+      // 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ④）＝「対戦相手の〜の効果を受けない」は**数値の変化も受けない**＝
+      //   この効果元に対して耐性を持つ相手のシグニは、ここで当てる増減を受けない（旧＝完全耐性を見ず、相手の【常】の±が効いた）。
+      const immuneFromSrc = otherHasImmunity
+        ? collectEffectImmuneSigni(otherState, ownerState, cardMap, effectsMap, !isOwnerTurn, cardMap.get(topNum.split('#')[0])?.Type ?? '', topNum, 'CONTINUOUS', powers)
+        : undefined;
+      const otherProtSrc: PowerDeltaProtection = immuneFromSrc?.size
+        ? { minus: new Set([...(otherPowerProtection.minus ?? []), ...immuneFromSrc]), plus: new Set([...(otherPowerProtection.plus ?? []), ...immuneFromSrc]) }
+        : otherPowerProtection;
       // DOUBLE_POWER_MINUS「あなたのシグニの効果で」: 発生元（topNum）がシグニ（レゾナ含む）のときのみ相手への負デルタを2倍化
       const srcTypeDbl = cardMap.get(topNum)?.Type ?? '';
       const srcIsSigniDbl = srcTypeDbl.includes('シグニ') || srcTypeDbl.includes('レゾナ');
@@ -2767,7 +2798,7 @@ function calcFieldPowersInner(
                   const frontDelta = mod.deltaPerTargetLevel === true
                     ? delta * effectiveSigniLevel(otherState, frontNum, cardMap)
                     : delta;
-                  if (frontDelta !== 0) applyDeltaToCard(frontNum, frontDelta, powers, otherPowerProtection);
+                  if (frontDelta !== 0) applyDeltaToCard(frontNum, frontDelta, powers, otherProtSrc);
                 }
               }
               continue;
@@ -2803,7 +2834,7 @@ function calcFieldPowersInner(
               if (!frontNum || !powers.has(frontNum)) continue;
               const fBase = frontNum.includes('#') ? frontNum.slice(0, frontNum.indexOf('#')) : frontNum;
               if (!matchesFilter(cardMap.get(fBase), restSoul)) continue;
-              applyDeltaToCard(frontNum, delta, powers, otherPowerProtection);
+              applyDeltaToCard(frontNum, delta, powers, otherProtSrc);
             }
             continue;
           }
@@ -2841,7 +2872,7 @@ function calcFieldPowersInner(
                 adjacentZones, perLvlMod);
             }
             if (targetIsOther && !adjacentZones) {
-              applyDeltaToState(otherState, effectiveDelta, contFilter, cardMap, powers, otherPowerProtection, dblOtherMult,
+              applyDeltaToState(otherState, effectiveDelta, contFilter, cardMap, powers, otherProtSrc, dblOtherMult,
                 undefined, undefined, perLvlMod);
             }
           }
@@ -2865,7 +2896,7 @@ function calcFieldPowersInner(
                 if (target.owner === 'self' || target.owner === 'any')
                   applyDeltaToState(ownerState, delta, target.filter, cardMap, powers, ownerPowerProtection);
                 if (target.owner === 'opponent' || target.owner === 'any')
-                  applyDeltaToState(otherState, delta, target.filter, cardMap, powers, otherPowerProtection, dblOtherMult);
+                  applyDeltaToState(otherState, delta, target.filter, cardMap, powers, otherProtSrc, dblOtherMult);
               }
             }
           }
@@ -2940,7 +2971,7 @@ function calcFieldPowersInner(
               applyDeltaToState(ownerState, delta, mod.target.filter, cardMap, powers, ownerPowerProtection);
             }
             if (mod.target.owner === 'opponent' || mod.target.owner === 'any') {
-              applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherPowerProtection, dblOtherMult);
+              applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherProtSrc, dblOtherMult);
             }
           }
         }
@@ -2960,7 +2991,7 @@ function calcFieldPowersInner(
           if (mod.target.count === 'ALL') {
             const tgtState = mod.target.owner === 'self' ? ownerState
               : mod.target.owner === 'opponent' ? otherState : ownerState;
-            const prot = tgtState === otherState ? otherPowerProtection : ownerPowerProtection;
+            const prot = tgtState === otherState ? otherProtSrc : ownerPowerProtection;
             const mult = tgtState === otherState ? dblOtherMult : 1;
             applyDeltaToState(tgtState, delta, mod.target.filter, cardMap, powers, prot, mult);
           } else if (powers.has(topNum)) {
@@ -2988,7 +3019,7 @@ function calcFieldPowersInner(
               applyDeltaToState(ownerState, delta, mod.target.filter, cardMap, powers, ownerPowerProtection);
             }
             if (mod.target.owner === 'opponent' || mod.target.owner === 'any') {
-              applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherPowerProtection, dblOtherMult);
+              applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherProtSrc, dblOtherMult);
             }
           }
         }
@@ -3012,7 +3043,7 @@ function calcFieldPowersInner(
               applyDeltaToState(ownerState, delta, mod.target.filter, cardMap, powers, ownerPowerProtection);
             }
             if (mod.target.owner === 'opponent' || mod.target.owner === 'any') {
-              applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherPowerProtection, dblOtherMult);
+              applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherProtSrc, dblOtherMult);
             }
           }
         }
@@ -3111,7 +3142,7 @@ function calcFieldPowersInner(
               const tgtIsOwner = mod.target.owner === 'self' || mod.target.owner === 'any';
               const tgtIsOther = mod.target.owner === 'opponent' || mod.target.owner === 'any';
               if (tgtIsOwner) applyDeltaToState(ownerState, delta, mod.target.filter, cardMap, powers, ownerPowerProtection);
-              if (tgtIsOther) applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherPowerProtection, dblOtherMult);
+              if (tgtIsOther) applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherProtSrc, dblOtherMult);
             }
           }
         }
@@ -3150,7 +3181,7 @@ function calcFieldPowersInner(
               const tgtIsOwner = mod.target.owner === 'self' || mod.target.owner === 'any';
               const tgtIsOther = mod.target.owner === 'opponent' || mod.target.owner === 'any';
               if (tgtIsOwner) applyDeltaToState(ownerState, delta, mod.target.filter, cardMap, powers, ownerPowerProtection);
-              if (tgtIsOther) applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherPowerProtection, dblOtherMult);
+              if (tgtIsOther) applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherProtSrc, dblOtherMult);
             }
           }
         }
@@ -3172,7 +3203,7 @@ function calcFieldPowersInner(
               const tgtIsOwner = mod.target.owner === 'self' || mod.target.owner === 'any';
               const tgtIsOther = mod.target.owner === 'opponent' || mod.target.owner === 'any';
               if (tgtIsOwner) applyDeltaToState(ownerState, delta, mod.target.filter, cardMap, powers, ownerPowerProtection);
-              if (tgtIsOther) applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherPowerProtection, dblOtherMult);
+              if (tgtIsOther) applyDeltaToState(otherState, delta, mod.target.filter, cardMap, powers, otherProtSrc, dblOtherMult);
             }
           }
         }
@@ -3361,6 +3392,8 @@ function calcFieldPowersInner(
       if (!cardNum || !powers.has(cardNum)) continue;
       for (const grant of activeFieldGrantsForSigni(state, otherState, cardNum, cardMap)) {
         if (grant.kind !== 'power') continue;
+        // 🆕2026-12-06（§5.8 `WX02-021`）＝対戦相手の効果が積んだ場レベルの修正は、効果を受けないシグニに効かない。
+        if (grant.byOpponent && grant.srcCardNum && grantImmuneTo(state, otherState, state === myState ? isMyTurn : !isMyTurn, cardNum, grant.srcCardNum, grant.srcType)) continue;
         // 動的 delta（§6.4 O-16(a)）＝「そのシグニのレベル１につき±N」。倍率は**今そのゾーンにいる
         // シグニ自身**の実効レベルなので、grant を積んだ時点ではなく**適用のたびに**掛ける。
         // レベルの取り方は `computeBanishedAttrs` と同じ（表記レベル＋temp_level_mods）。
@@ -7349,6 +7382,9 @@ export function collectTrashFieldProtectedSigni(
   return [...protected_];
 }
 
+/** `collectContinuousAbilitiesRemovedSigni` → 耐性の判定 → パワー計算 → … の再入を断つ印。 */
+let removedImmuneGuard = false;
+
 /**
  * CONTINUOUS REMOVE_ABILITIES: stateのシグニのうち、能力を失っているシグニのCardNum集合を返す。
  * 自シグニのCONT(owner:'self')と相手シグニのCONT(owner:'opponent')の両方をスキャンする。
@@ -7365,6 +7401,21 @@ export function collectContinuousAbilitiesRemovedSigni(
   const removed = new Set<string>();
   const RemoveAbilitiesType = 'REMOVE_ABILITIES';
 
+  // 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ④）＝「対戦相手の〜の効果を受けない」シグニは能力を失わない（テキストの変化を受けない）。
+  //   ⚠耐性の判定（`collectEffectImmuneSigni`）はパワー計算を呼び、パワー計算はここを呼ぶ＝再入中は耐性を見ない（循環を断つ）。
+  const immuneCache = new Map<string, Set<string>>();
+  const immuneTo = (target: string, src: string, effType: import('../types/effects').CardEffect['effectType'] | undefined = 'CONTINUOUS'): boolean => {
+    if (removedImmuneGuard) return false;
+    let set = immuneCache.get(src + '|' + (effType ?? ''));
+    if (!set) {
+      removedImmuneGuard = true;
+      try { set = collectEffectImmuneSigni(state, otherState, cardMap, effectsMap, isOwnerTurn, cardMap.get(src.split('#')[0])?.Type ?? '', src, effType); }
+      finally { removedImmuneGuard = false; }
+      immuneCache.set(src + '|' + (effType ?? ''), set);
+    }
+    return set.has(target);
+  };
+
   // 一過性 REMOVE_ABILITIES（ACTIVATED/AUTO で「ターン終了時まで能力を失う」。WX05-001-E2/G085-E2 等）。
   // state.abilities_removed に記録された分も能力喪失として扱う（ターン終了時にクリアされる）。
   for (const cn of state.abilities_removed ?? []) removed.add(cn);
@@ -7372,7 +7423,8 @@ export function collectContinuousAbilitiesRemovedSigni(
   // このゾーンに後から出たシグニも毎回ここで拾われる（＝「新たに得られない」の忠実表現）。
   for (let zi = 0; zi < fieldSigniStacks(state).length; zi++) {
     const top = fieldSigniStacks(state)[zi]?.at(-1);
-    if (top && fieldGrantRemovesAbilities(state, otherState, top, cardMap)) removed.add(top);
+    if (top && activeFieldGrantsForSigni(state, otherState, top, cardMap).some(g => g.kind === 'abilityLoss'
+      && !(g.byOpponent && g.srcCardNum && immuneTo(top, g.srcCardNum, undefined)))) removed.add(top);
   }
 
   // 自フィールドの CONTINUOUS REMOVE_ABILITIES(owner:'self') — 自分自身が能力を失う
@@ -7413,7 +7465,7 @@ export function collectContinuousAbilitiesRemovedSigni(
       //   facing 解決自体が近似。規約統一のついでに挙動を変えると未検証の退化になるためタスク12 へ登録して別途消化する。
       if (act.target.count === 1) {
         const facing = state.field.signi[act.target.filter?.frontOfSelf ? 2 - zi : zi]?.at(-1);
-        if (facing) removed.add(facing);
+        if (facing && !immuneTo(facing, sourceNum)) removed.add(facing);
       } else if (act.target.count === 'ALL') {
         for (let targetZi = 0; targetZi < state.field.signi.length; targetZi++) {
           const s = state.field.signi[targetZi];
@@ -7421,7 +7473,7 @@ export function collectContinuousAbilitiesRemovedSigni(
           if (!top) continue;
           if (act.target.filter && (!matchesFilter(cardMap.get(top), act.target.filter)
             || !matchesStateFilter(state, targetZi, act.target.filter))) continue;
-          removed.add(top);
+          if (!immuneTo(top, sourceNum)) removed.add(top);
         }
       }
     }
@@ -7445,7 +7497,7 @@ export function collectContinuousAbilitiesRemovedSigni(
         if (!top) continue;
         if (act.target.filter && (!matchesFilter(cardMap.get(top), act.target.filter)
           || !matchesStateFilter(state, targetZi, act.target.filter))) continue;
-        removed.add(top);
+        if (!immuneTo(top, otherLrigTop)) removed.add(top);
       }
     }
   }

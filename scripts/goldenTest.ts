@@ -86734,6 +86734,110 @@ test('WX15-010-E1 ルール処理: パワー0以下でも1回だけバニッシ�
   ok(!persist.current()!.host_state.field.signi.some(z => z?.at(-1) === victim), '🔴パワーは0以下のまま＝次のルール処理でバニッシュされる');
 }));
 
+// 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ②③④）＝「効果を受けない」は状態・数値とテキストの変化・効果による移動を受けない（【チャーム】は付く）。
+//   旧＝エナ送り・除外・デッキ戻し・ライフへ・チェックゾーン・パワー増加／固定・レベル変更・能力を失う・比例のパワー修正が素通りだった。
+test('§5.8 WX02-021 アークゲイン：相手の効果を受けない（候補・全体・適用地点）／相手が自分で選ぶ形は選べて何も起きない', () => withSavedCursor(() => {
+  const SRC = 'WX01-064';
+  const me = mkState({ signi: [SRC, null, null] });
+  const ctxFor = (opp: PlayerState) => ({ ...mkCtx({}, {}), ownerState: me, otherState: opp, sourceCardNum: SRC,
+    ...effectProtectionCtxFields(effectProtectionMaterials({ ownerState: me, otherState: opp, isOwnerTurn: true, cardMap: cardMap as Map<string, CardData>, effectsMap, turnPhase: 'MAIN', sourceCardNum: SRC, effectType: 'AUTO' } as never)) } as ExecCtx);
+  const acts = (T: object): Record<string, object> => ({
+    BANISH: { type: 'BANISH', target: T }, BOUNCE: { type: 'BOUNCE', target: T }, DOWN: { type: 'DOWN', target: T }, TRASH: { type: 'TRASH', target: T },
+    SEND_TO_ENERGY: { type: 'SEND_TO_ENERGY', target: T }, FREEZE: { type: 'FREEZE', target: T }, EXILE: { type: 'EXILE', target: T },
+    POWER_MINUS: { type: 'POWER_MODIFY', target: T, delta: -1000 }, POWER_PLUS: { type: 'POWER_MODIFY', target: T, delta: 1000 },
+    REMOVE_ABILITIES: { type: 'REMOVE_ABILITIES', target: T }, TO_DECK: { type: 'TRANSFER_TO_DECK', source: T, position: 'bottom' },
+    ADD_TO_LIFE: { type: 'ADD_TO_LIFE', owner: 'self', count: 1, fromField: true, target: T }, POWER_SET: { type: 'POWER_SET', target: T, value: 0 },
+    LEVEL_MODIFY: { type: 'LEVEL_MODIFY', target: T, delta: 1 }, CHECKZONE: { type: 'FIELD_SIGNI_TO_CHECK_ZONE', target: T },
+    PER_HAND: { type: 'POWER_MODIFY_PER_HAND_COUNT', target: T, perCount: -1000, owner: 'self' }, PER_TRASH: { type: 'POWER_MODIFY_PER_TRASH_COUNT', target: T, perCount: -1000 },
+    BY_SOURCE: { type: 'POWER_MODIFY_BY_SOURCE', target: T, delta: -1000 }, BY_TLV: { type: 'POWER_MODIFY_BY_TARGET_LEVEL', target: T, perLevel: -1000 },
+  });
+  const opp1 = mkState({ signi: ['WX02-021', null, null] });
+  const changed = (r: ExecResult) => Object.keys({ ...opp1, ...r.otherState }).filter(k => {
+    const y = (r.otherState as never)[k] as unknown;
+    return JSON.stringify((opp1 as never)[k]) !== JSON.stringify(y) && !(Array.isArray(y) && y.length === 0) && !(y && typeof y === 'object' && !Array.isArray(y) && Object.keys(y).length === 0);
+  });
+  for (const count of [1, 'ALL'] as const) {
+    for (const [k, a] of Object.entries(acts({ type: 'SIGNI', owner: 'opponent', count }))) {
+      eq(changed(run(a as EffectAction, ctxFor(opp1))).join(','), '', `🔴${k}（count ${count}）がアークゲインに効いた`);
+    }
+  }
+  // 候補：＜天使＞でないシグニだけ（選ぶ前に外れる）。
+  const SIG = SIGNI;
+  const r1 = executeEffect({ effectId: 't', effectType: 'AUTO', action: { type: 'SEND_TO_ENERGY', target: { type: 'SIGNI', owner: 'opponent', count: 1 } }, duration: 'INSTANT', mandatory: true } as CardEffect, ctxFor(mkState({ signi: ['WX02-021', SIG, null] })));
+  eq(((r1 as { pending?: { candidates?: string[] } }).pending?.candidates ?? []).join(','), SIG, '🔴エナ送りの候補にアークゲインが出た');
+  // 【チャーム】は付く（FAQ④）。
+  ok(changed(run({ type: 'ATTACH_CHARM', charm: { type: 'DECK_CARD', owner: 'opponent', count: 1 }, to: { type: 'SIGNI', owner: 'opponent', count: 1 } } as EffectAction, ctxFor(opp1))).includes('field'), '【チャーム】は付く（FAQ④）');
+  // FAQ③：《アンナ・ミラージュ》＝対戦相手が自分のシグニを選ぶ＝アークゲインを選べて、バニッシュされない（FAQ②）。
+  const anna = effectsMap.get('WX02-025')!.find(e => e.effectId === 'WX02-025-E2')!.action;
+  const opp2 = mkState({ signi: ['WX02-021', SIG, null] });
+  const c2 = ctxFor(opp2);
+  const r2 = executeEffect({ effectId: 't', effectType: 'AUTO', action: anna, duration: 'INSTANT', mandatory: true } as CardEffect, c2);
+  const pend = (r2 as { pending?: { candidates?: string[] } }).pending;
+  eq([...(pend?.candidates ?? [])].sort().join(','), ['WX02-021', SIG].sort().join(','), '🔴相手がアークゲインを選べない（FAQ③）');
+  const after = resumeSelectTarget(['WX02-021'], pend as never, { ...c2, ownerState: r2.ownerState, otherState: r2.otherState, logs: r2.logs });
+  eq(JSON.stringify(after.otherState.field.signi), JSON.stringify([['WX02-021'], [SIG], null]), '🔴選んだアークゲインがバニッシュされた（FAQ②）');
+  // 場レベルの付与（「このターン、対戦相手の場にあるシグニは能力を失う」＝後から出たシグニにも）も効かない。＜天使＞でないシグニには効く。
+  const fw = run({ type: 'REMOVE_ABILITIES', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } }, fieldWide: true, until: 'UNTIL_END_OF_TURN' } as EffectAction, ctxFor(opp2));
+  ok((fw.otherState.field_grants_active ?? []).some(g => g.kind === 'abilityLoss' && g.byOpponent), '前提：場レベルの能力喪失が対戦相手の効果として積まれる');
+  const lostFW = collectContinuousAbilitiesRemovedSigni(fw.otherState, me, false, effectsMap, cardMap as Map<string, CardData>, '常');
+  ok(!lostFW.has('WX02-021'), '🔴場レベルの能力喪失がアークゲインに効いた');
+  ok(lostFW.has(SIG), '前提：＜天使＞でないシグニは失う');
+  const pw = { ...opp2, field_grants_active: [{ kind: 'power', delta: -3000, srcCardNum: SRC, srcType: 'シグニ', byOpponent: true }] } as PlayerState;
+  const pows = calcFieldPowers(pw, me, false, effectsMap, cardMap as Map<string, CardData>);
+  const pows0 = calcFieldPowers(opp2, me, false, effectsMap, cardMap as Map<string, CardData>);
+  eq(pows.get('WX02-021'), pows0.get('WX02-021'), '🔴場レベルのパワー修正がアークゲインに効いた');
+  eq(pows.get(SIG), pows0.get(SIG)! - 3000, '前提：＜天使＞でないシグニには効く');
+}));
+
+// 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ④＝「効果を受けない」は数値の変化も受けない／FAQ①＝自分の効果は受ける）。
+test('§5.8 WX02-021 アークゲイン：＜天使＞は相手の【常】のパワー修正を受けず、自分の【常】は受ける', () => withSavedCursor(() => {
+  const angel = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('天使') && c.CardNum !== 'WX02-021' && !(c.EffectText ?? '').trim().replace('-', ''));
+  const FAKE = 'WX01-064';   // バニラ（効果表だけ差し替える）
+  const minus: CardEffect = { effectId: 'FAKE-M', effectType: 'CONTINUOUS', duration: 'PERMANENT',
+    action: { type: 'POWER_MODIFY', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } }, delta: -1000 } } as CardEffect;
+  const plus: CardEffect = { ...minus, effectId: 'FAKE-P', action: { ...(minus.action as object), target: { type: 'SIGNI', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ' } }, delta: 1000 } as never };
+  const em = new Map(effectsMap); em.set(FAKE, [minus]);
+  const me = mkState({ signi: ['WX02-021', angel, null] }); const op = mkState({ signi: [FAKE, null, null] });
+  const base = parseInt(cardMap.get(angel)!.Power!, 10);
+  eq(calcFieldPowers(me, op, true, em, cardMap as Map<string, CardData>).get(angel), base, '🔴＜天使＞が相手の【常】の－1000を受けた');
+  const em2 = new Map(effectsMap); em2.set(FAKE, [plus]);
+  eq(calcFieldPowers({ ...me, field: { ...me.field, signi: [['WX02-021'], [angel], [FAKE]] } }, op, true, em2, cardMap as Map<string, CardData>).get(angel), base + 1000, '自分の【常】の＋1000は受ける（FAQ①）');
+  // テキストの変化（能力を失う）も受けない＝正面の《ルーブル》（相手のシグニの【常】）でも能力を失わない。＜天使＞でなければ失う。
+  const nonAngel = SIGNI;
+  const lost = (signi: (string | null)[]) => collectContinuousAbilitiesRemovedSigni(mkState({ signi }), mkState({ signi: [null, 'WX05-019', null] }), true, effectsMap, cardMap as Map<string, CardData>, '常');
+  ok(!lost(['WX02-021', angel, null]).has(angel), '🔴＜天使＞が相手のルーブルで能力を失った');
+  ok(lost(['WX02-021', nonAngel, null]).has(nonAngel), '前提：＜天使＞でなければ失う');
+}));
+
+// 🆕2026-12-06（§5.8 `WX01-031`）＝能力を失ったシグニの【常】（コスト軽減ほか）は効かない・【起】も無い＝読み口（`buildAugmentedEffectsMap`）で外す。
+test('§5.8 WX01-031 Ｖ・Ａ・Ｃ：能力を失うとスペルのコスト軽減が効かず【起】も無い（正面のルーブル・一過性の喪失）', () => withSavedCursor(() => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const vac = 'WX01-031#1';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const base = new InstanceMap<CardEffect[]>(effectsMap);
+  const go = (oppSigni: (string | null)[], extra: Partial<PlayerState> = {}) => {
+    const bs = { room_id: 'r', host_id: HOST, guest_id: GUEST, active_user_id: HOST, turn_phase: 'MAIN', turn_count: 3,
+      host_state: { ...mkState({ signi: [vac, null, null] }), ...extra }, guest_state: mkState({ signi: oppSigni }) } as unknown as BattleStateRow;
+    const em = buildAugmentedEffectsMapO550({ bs, baseEffectsMap: base, cardMap: cm, userId: HOST });
+    const effs = em.get(vac) ?? [];
+    const mods = calcActiveCostMods(bs.host_state, bs.guest_state, true, em, cm).forMy;
+    return { cont: effs.some(e => e.effectType === 'CONTINUOUS'), act: effs.some(e => e.effectType === 'ACTIVATED'), reduce: mods.some(m => m.direction === 'decrease') };
+  };
+  const plain = go([SIGNI, null, null]);
+  ok(plain.cont && plain.act && plain.reduce, '前提：能力があればコスト軽減と【起】');
+  const side = go([null, 'WX05-019#1', null]);
+  ok(side.reduce && side.act, '前提：正面以外のルーブルでは失わない');
+  const front = go([null, null, 'WX05-019#1']);
+  ok(!front.reduce, '🔴正面のルーブルで能力を失ったのに青のスペルのコスト軽減が効く');
+  ok(!front.act, '🔴能力を失ったのに【起】が残る');
+  const lost = go([SIGNI, null, null], { abilities_removed: [vac] });
+  ok(!lost.reduce && !lost.act, '🔴一過性の能力喪失でも【常】と【起】が残る');
+  // 能力を失った《ルーブル》は正面の能力を奪わない
+  const bs2 = { room_id: 'r', host_id: HOST, guest_id: GUEST, active_user_id: HOST, turn_phase: 'MAIN', turn_count: 3,
+    host_state: mkState({ signi: [vac, null, null] }), guest_state: { ...mkState({ signi: [null, null, 'WX05-019#1'] }), abilities_removed: ['WX05-019#1'] } } as unknown as BattleStateRow;
+  ok((buildAugmentedEffectsMapO550({ bs: bs2, baseEffectsMap: base, cardMap: cm, userId: HOST }).get(vac) ?? []).some(e => e.effectType === 'CONTINUOUS'), '🔴能力を失ったルーブルが正面の能力を奪った');
+}));
+
 // 🆕2026-12-06（§5.8 `WX05-019`）＝【常】で能力を失ったシグニの【自】は誘発しない＝実機の TrigCtx（`makeTrigCtx`）で集める。
 test('§5.8 WX05-019 ルーブル：正面のシグニ（【常】で能力を失う）のアタック時の【自】・バトルの見張りが誘発しない', () => withSavedCursor(() => {
   const HOST = 'user-host', GUEST = 'user-guest';

@@ -38,6 +38,8 @@ export type FieldGrant =
       condition?: FieldGrantCondition;
       srcType?: string;
       srcCardNum?: string;
+      /** 🆕2026-12-06（§5.8 `WX02-021`）＝対戦相手の効果が積んだ（読む側で「効果を受けない」を当てる）。 */
+      byOpponent?: boolean;
     }
   | {
       /**
@@ -64,6 +66,10 @@ export type FieldGrant =
       filter?: import('./effects').TargetFilter;
       zone?: number;
       condition?: FieldGrantCondition;
+      /** 🆕2026-12-06（§5.8 `WX02-021`）＝対戦相手の効果が積んだときの効果元（読む側で「効果を受けない」を当てる）。 */
+      srcType?: string;
+      srcCardNum?: string;
+      byOpponent?: boolean;
     }
   | {
       /**

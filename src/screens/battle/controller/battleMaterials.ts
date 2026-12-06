@@ -1,5 +1,5 @@
 import { buildEffectsMap } from '../../../data/effectParser';
-import { calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides, applyDeclaredZoneClassOverride } from '../../../engine/effectEngine';
+import { collectContinuousAbilitiesRemovedSigni, calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides, applyDeclaredZoneClassOverride } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { effectiveIdentityOverrides } from '../../../engine/nameIdentityRules';
 import { resonatorCardOverride, resonatorCopiedEffects } from '../../../engine/resonator';
@@ -207,7 +207,36 @@ export function buildAugmentedEffectsMap(p: {
     //   ⚠【自】【起】は消さない（FAQ＝まだ発動していない【自】・まだ使っていない【起】は影響を受けない）。
     const innocenceNegated = [...(myS.innocence_cont_negated_this_turn ?? []), ...(opS.innocence_cont_negated_this_turn ?? [])];
 
-    if (!hasGranted && !hasStack && !hasOverrides && !hasFieldGrant && !hasPlayerFieldGrant && !hasAcceGrant && !hasSoulGrant && !hasCopyLrigCont && resonatorGrants.length === 0 && innocenceNegated.length === 0) return baseEffectsMap;
+    // 🆕2026-12-06（§5.8 `WX01-031`・`WX05-019`）＝**能力を失っているシグニ**（一過性 `abilities_removed`・【常】の喪失）の能力を種類ごとに外す。
+    //   🔴旧＝【常】を集計する175か所は効果元の能力喪失を見ておらず（見ていたのは5か所）、能力を失ったシグニの
+    //   コスト軽減・バニッシュの置き換え・「〜できない」ほかが効き続けた。【起】も使えた。⇒ 読み口のここで外す（イノセンスと同じ置き場）。
+    //   ⚠【常】の喪失は「一過性の喪失を外した表」で数える＝能力を失った《ルーブル》は正面の能力を奪わない。
+    const lostByType = (() => {
+      const transient = new Set([...(myS.abilities_removed ?? []), ...(opS.abilities_removed ?? [])]);
+      const srcMap = transient.size === 0 ? baseEffectsMap : (() => {
+        const m = new InstanceMap<CardEffect[]>(baseEffectsMap);
+        for (const st of [myS, opS]) for (const z of fieldSigniStacks(st)) { const t = z?.at(-1); if (t && transient.has(t)) m.set(t, []); }
+        return m;
+      })();
+      const of = (kind: '常' | '自' | '起' | '出') => new Set([
+        ...collectContinuousAbilitiesRemovedSigni(myS, opS, myTurn, srcMap, battleCardMap, kind),
+        ...collectContinuousAbilitiesRemovedSigni(opS, myS, !myTurn, srcMap, battleCardMap, kind),
+      ]);
+      return { 常: of('常'), 自: of('自'), 起: of('起'), 出: of('出') };
+    })();
+    const hasLost = lostByType.常.size + lostByType.自.size + lostByType.起.size + lostByType.出.size > 0;
+    const dropLostAbilities = (m: InstanceMap<CardEffect[]>) => {
+      for (const st of [myS, opS]) for (const z of fieldSigniStacks(st)) {
+        const t = z?.at(-1);
+        if (!t || !(lostByType.常.has(t) || lostByType.自.has(t) || lostByType.起.has(t) || lostByType.出.has(t))) continue;
+        m.set(t, (m.get(t) ?? []).filter(e =>
+          !(e.effectType === 'CONTINUOUS' && lostByType.常.has(t))
+          && !(e.effectType === 'ACTIVATED' && lostByType.起.has(t))
+          && !(e.effectType === 'AUTO' && (e.onPlayIcon ? lostByType.出.has(t) : lostByType.自.has(t)))));
+      }
+    };
+
+    if (!hasLost && !hasGranted && !hasStack && !hasOverrides && !hasFieldGrant && !hasPlayerFieldGrant && !hasAcceGrant && !hasSoulGrant && !hasCopyLrigCont && resonatorGrants.length === 0 && innocenceNegated.length === 0) return baseEffectsMap;
 
     // 🔴**`InstanceMap` で組む**（2026-08-28・Sheet1 残8枚バッチ・実機で発見）＝
     //   下の付与コレクタ（`collectGrantedFromLayer` / `…FromAcce` / `…FromSoul` / `…FromUnderSigni`）へ
@@ -223,6 +252,8 @@ export function buildAugmentedEffectsMap(p: {
     for (const inst of innocenceNegated) {
       augMap.set(inst, (augMap.get(inst) ?? []).filter(e => e.effectType !== 'CONTINUOUS'));
     }
+    // 能力を失ったシグニの【常】が配る付与（レイヤー・アクセ・ソウル）も止める＝付与の収集より先に外す（最後にもう一度＝得た能力も外す）。
+    if (hasLost) dropLostAbilities(augMap);
 
     // COPY_LRIG_NAME_ABILITY 【常】能力コピー：ルリグトラッシュの該当ルリグの CONTINUOUS 効果を
     // センタールリグ（instanceId）に注入する。これにより各 CONTINUOUS 収集関数が自動的に拾う。
@@ -294,6 +325,7 @@ export function buildAugmentedEffectsMap(p: {
       }
     }
 
+    if (hasLost) dropLostAbilities(augMap);
     return new InstanceMap(augMap);
 }
 

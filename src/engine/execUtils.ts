@@ -4648,6 +4648,27 @@ export function handCardPickLabel(pick: StubAction['handCardPick']): string {
  * 【シャドウ】で効果元から対象に取れないシグニを候補から外す（`selectOrInteract` から切り出し・2026-12-04）。
  * 🆕使用条件「対象にできるシグニが N 体以上」（`HAS_CARD_IN_FIELD.onlyTargetable`）も同じ判定を使う。
  */
+/**
+ * 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ④）＝「〜の効果を受けない」シグニが**受けない**処理の種類
+ * （状態の変化・数値とテキストの変化・効果による移動）。【チャーム】を付けるのは含まない（FAQ④）。
+ * 旧＝バニッシュ・バウンス・ダウン・トラッシュ・凍結・パワー減少・キーワード付与だけが各ハンドラで耐性を見ており、
+ * エナ送り・除外・デッキ戻し・ライフへ・チェックゾーン・パワー増加・パワーの固定・レベル変更・能力を失う が素通りだった。
+ */
+export const EFFECT_IMMUNE_ACTION_TYPES: ReadonlySet<string> = new Set([
+  'BANISH', 'BOUNCE', 'DOWN', 'UP', 'TRASH', 'FREEZE', 'SEND_TO_ENERGY', 'EXILE', 'TRANSFER_TO_DECK', 'ADD_TO_LIFE',
+  'FIELD_SIGNI_TO_CHECK_ZONE', 'POWER_MODIFY', 'POWER_SET', 'POWER_FLIP', 'LEVEL_MODIFY', 'SET_BASE_LEVEL',
+  'REMOVE_ABILITIES', 'GRANT_KEYWORD', 'POWER_MODIFY_PER_HAND_COUNT', 'POWER_MODIFY_PER_TRASH_COUNT', 'POWER_MODIFY_PER_FIELD',
+  'POWER_MODIFY_PER_LRIG_LEVEL', 'POWER_MODIFY_BY_SOURCE', 'POWER_MODIFY_BY_TARGET_LEVEL', 'POWER_MODIFY_PER_LEVEL_SUM',
+  'POWER_MODIFY_PER_TRASHED_LEVEL', 'POWER_MODIFY_PER_CHARM',
+]);
+
+/** そのシグニがいまの効果を受けないか（相手側＝`otherEffectImmuneNums`／自分側＝`ownEffectImmuneNums`）。 */
+export function isEffectImmuneTarget(action: { type: string }, cardNum: string, ctx: ExecCtx): boolean {
+  if (!EFFECT_IMMUNE_ACTION_TYPES.has(action.type)) return false;
+  if (ctx.otherEffectImmuneNums?.has(cardNum) && fieldSigniStacks(ctx.otherState).some(z => z?.at(-1) === cardNum)) return true;
+  return !!ctx.ownEffectImmuneNums?.has(cardNum) && fieldSigniStacks(ctx.ownerState).some(z => z?.at(-1) === cardNum);
+}
+
 export function dropShadowedTargets(candidates: string[], scope: TargetScope, ctx: ExecCtx): string[] {
   // シャドウ：相手フィールドを対象とする効果からシャドウ持ちシグニを除外
   // both_field（owner:'any'）でも相手側の候補にはシャドウを適用する（自分側候補は対象外）
@@ -4749,7 +4770,10 @@ export function selectOrInteract(
     resolvedExtra = { ...resolvedExtra, selectionConstraint: { ...resolvedExtra.selectionConstraint, powerOf } };
   }
   // シャドウ：相手フィールドを対象とする効果からシャドウ持ちシグニを除外（本体は `dropShadowedTargets`）
-  const filteredCands = extra?.notTargeted ? candidates : dropShadowedTargets(candidates, scope, ctx);
+  // 🆕2026-12-06（§5.8 `WX02-021`）＝効果を受けないシグニは候補に出さない。⚠対戦相手が自分のシグニを選ぶ形（FAQ③）は
+  //   選べる＝選んだうえで適用地点（`applyDirectAction`）で何も起きない。
+  const immuneDropped = opponentResponds ? candidates : candidates.filter(n => !isEffectImmuneTarget(thenAction, n, ctx));
+  const filteredCands = extra?.notTargeted ? immuneDropped : dropShadowedTargets(immuneDropped, scope, ctx);
   // 候補0件＝このステップは何も処理しなかった。lastProcessedCards を空に倒して「空振り」を記録する
   // （従来は done(ctx) で**直前ステップの残留値をそのまま持ち越して**いたため、後続の
   //  CONDITIONAL{IS_MY_TURN}＝「そうした場合」ゲートがすり抜けて過剰発火していた＝タスク12(xxix)③）。
