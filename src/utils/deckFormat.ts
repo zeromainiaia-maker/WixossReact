@@ -41,6 +41,7 @@ export const DIVA_WX_FROM = 24;
  */
 const OFFICIAL_FAMILIES = Object.values(officialFormatIcons.families).map(src => new RegExp(src));
 const OFFICIAL_ICONS: Record<string, string> = officialFormatIcons.icons;
+const LEGACY_ALSO: ReadonlySet<string> = new Set(officialFormatIcons.legacyAlso);
 /** 公式の表示で判定する番号なら、その札のアイコン（'key'／'diva' の並び。無ければ空）。表の外の番号は null。 */
 export function officialFormatIconsOf(n: string): string[] | null {
   if (!OFFICIAL_FAMILIES.some(re => re.test(n))) return null;
@@ -78,6 +79,8 @@ export function poolsOfCardNum(cardNum: string): ('diva' | 'key' | 'legacy')[] {
   const pools: ('diva' | 'key' | 'legacy')[] = [];
   if (isDivaCardNum(cardNum)) pools.push('diva');
   if (isKeyCardNum(cardNum)) pools.push('key');
+  // 🆕2026-12-06（ユーザー決定）＝キーのアイコンでもレガシーで使える札（`officialFormatIcons.json` の `legacyAlso`）。
+  if (pools.length && LEGACY_ALSO.has(cardNum.toUpperCase())) pools.push('legacy');
   return pools.length ? pools : ['legacy'];
 }
 

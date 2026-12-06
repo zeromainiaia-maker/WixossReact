@@ -1,5 +1,7 @@
 {
  "_note": "公式のカード詳細ページのフォーマット欄（icon_txt_format_key / icon_txt_format_diva）を読んだ表（2026-12-04）。families に当たる番号はパック番号ではなくこの表で判定する＝ここに無い番号はアイコンなし＝レガシー。測り直し＝node scripts/archive/fetchOfficialFormats.mjs <パック>。",
+ "_legacyAlsoNote": "legacyAlso＝公式のアイコン（キー）に加えてレガシーでも使える札（2026-12-06 ユーザー決定）。測り直しのスクリプトは families/icons しか書き換えない。",
+ "legacyAlso": ["SP23-010", "SP24-009", "SP26-004", "SP27-013"],
  "families": {
   "WDA": "^WDA-",
   "SP": "^SP\\d"

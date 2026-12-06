@@ -7,7 +7,7 @@ import type {
 } from '../../types/effects';
 import { LRIG_ALL_NAMES_SENTINEL, checkActiveCondition, evalConditionForContinuous } from '../../engine/effectEngine';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
-import { canSatisfyDiscardGroups, fieldCandidates, matchesFilter, satisfiesSelectionConstraint, canAddToSelection, splitColors } from '../../engine/execUtils';
+import { canSatisfyDiscardGroups, matchSelectionGroups, fieldCandidates, matchesFilter, satisfiesSelectionConstraint, canAddToSelection, splitColors } from '../../engine/execUtils';
 import { toHalfWidth } from './battleUtils';
 
 /** WX15-067: 使用宣言中に選んだ相手ウィルス数を、このスペルだけのコストへ適用する。 */
@@ -204,21 +204,9 @@ export function energyTrashGroupsAffordable(
   cardMap: Map<string, CardData>,
 ): boolean {
   if (!groups?.length) return true;
-  const used = new Set<number>();
-  // 候補の少ないグループから確保する（`fieldTrashGroupsAffordable` と同じ規約）。
-  const order = groups
-    .map((g, gi) => ({ gi, g, cands: energy.map((_, i) => i).filter(i => !g.filter || matchesFilter(cardOf(cardMap, energy[i]), g.filter)) }))
-    .sort((a, b) => a.cands.length - b.cands.length);
-  for (const { g, cands } of order) {
-    let take = g.count;
-    for (const i of cands) {
-      if (take <= 0) break;
-      if (used.has(i)) continue;
-      used.add(i); take--;
-    }
-    if (take > 0) return false;
-  }
-  return true;
+  // 🆕2026-12-06＝割り当てを探す（旧＝候補の少ない群からの貪欲＝両方の群に当たる札で払えるのに払えない形があった）。
+  return matchSelectionGroups(energy.length, groups,
+    (i, gi) => !groups[gi].filter || matchesFilter(cardOf(cardMap, energy[i]), groups[gi].filter)) !== null;
 }
 
 /**

@@ -2,6 +2,7 @@
 import type { PlayerState, CardData } from '../../types';
 import { cardOf, matchesFilter } from '../../engine/effectExecutor';
 import { matchesStateFilter } from '../../engine/effectEngine';
+import { canAssignSelectionGroups, matchSelectionGroups } from '../../engine/execUtils';
 
 export function fieldTrashSelectableZones(
   cost: { count: number; filter?: import('../../types/effects').TargetFilter; excludeSelf?: boolean } | undefined,
@@ -77,7 +78,7 @@ export function computeFieldSigniLimit(
   return vals.length > 0 ? Math.min(...vals) : 3;
 }
 
-// fieldTrashGroups: 選択ゾーン集合が各グループ（異なるフィルタの組。例「＜アーム＞1体＋＜ウェポン＞1体」）を満たすか。
+// 割り当て（各カードは1群だけ）が存在し、余分な選択がないことを確認する。
 // 各選択ゾーンを、まだ枠の残るグループへ貪欲に割り当て、全グループが充足し、かつ余分な選択がないことを確認する。
 export function fieldTrashGroupsSatisfied(
   groups: { count: number; filter?: import('../../types/effects').TargetFilter }[],
@@ -85,41 +86,24 @@ export function fieldTrashGroupsSatisfied(
   fieldSigni: (string[] | null)[],
   cardMap: Map<string, CardData>,
 ): boolean {
-  const remaining = groups.map(g => g.count);
-  for (const zi of selectedZones) {
-    const top = fieldSigni[zi]?.at(-1);
-    if (!top) return false;
-    const card = cardOf(cardMap, top);
-    let assigned = false;
-    for (let gi = 0; gi < groups.length; gi++) {
-      if (remaining[gi] <= 0) continue;
-      if (!groups[gi].filter || matchesFilter(card, groups[gi].filter)) { remaining[gi]--; assigned = true; break; }
-    }
-    if (!assigned) return false;
-  }
-  return remaining.every(r => r === 0);
+  // 🆕2026-12-06（§5.8 `WX04-040`）＝両方の群に当たるカード（＜アーム/ウェポン＞）があるので、選んだ順の貪欲ではなく
+  //   割り当てが存在するかで見る（旧＝［アーム/ウェポン, アーム］を選ぶと前者がアーム枠を取って不成立になった）。
+  const tops: string[] = [];
+  for (const zi of selectedZones) { const top = fieldSigni[zi]?.at(-1); if (!top) return false; tops.push(top); }
+  if (tops.length !== groups.reduce((sum, g) => sum + g.count, 0)) return false;
+  return canAssignSelectionGroups(tops, groups, cardMap);
 }
 
-// 場に fieldTrashGroups を充足するシグニ構成が存在するか（支払可否）。候補の少ないグループから貪欲に確保する。
+// 場に fieldTrashGroups を充足するシグニ構成が存在するか（支払可否）。
 export function fieldTrashGroupsAffordable(
   groups: { count: number; filter?: import('../../types/effects').TargetFilter }[],
   fieldSigni: (string[] | null)[],
   cardMap: Map<string, CardData>,
 ): boolean {
-  const zoneCards = [0, 1, 2].map(zi => { const t = fieldSigni[zi]?.at(-1); return t ? cardOf(cardMap, t) : undefined; });
-  const matchCount = (g: { filter?: import('../../types/effects').TargetFilter }) =>
-    [0, 1, 2].filter(zi => zoneCards[zi] && (!g.filter || matchesFilter(zoneCards[zi], g.filter))).length;
-  const order = groups.map((_, i) => i).sort((a, b) => matchCount(groups[a]) - matchCount(groups[b]));
-  const used = new Set<number>();
-  for (const gi of order) {
-    let need = groups[gi].count;
-    for (let zi = 0; zi < 3 && need > 0; zi++) {
-      if (used.has(zi) || !zoneCards[zi]) continue;
-      if (!groups[gi].filter || matchesFilter(zoneCards[zi], groups[gi].filter)) { used.add(zi); need--; }
-    }
-    if (need > 0) return false;
-  }
-  return true;
+  // 🆕2026-12-06（§5.8 `WX04-040`）＝割り当てを探す（旧＝候補の少ない群からの貪欲）。
+  const tops = [0, 1, 2].map(zi => fieldSigni[zi]?.at(-1));
+  return matchSelectionGroups(3, groups, (zi, gi) => !!tops[zi]
+    && (!groups[gi].filter || matchesFilter(cardOf(cardMap, tops[zi]!), groups[gi].filter))) !== null;
 }
 
 // 🆕2026-12-05＝旧 `reduceFieldSigniToLimit`（どれを残すかを自動で決める）は削除した＝どこからも呼ばれておらず、

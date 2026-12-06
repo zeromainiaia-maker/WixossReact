@@ -1021,13 +1021,16 @@ export function execStubPart3(
     if (typeof stub.value === 'number' && stub.value >= 0) {
       targetZoneMTAF = stub.value;
     } else {
+      // 🆕2026-12-06（§5.8 `WX04-029`）＝「アタックしたシグニの**正面**」＝相手のゾーン zi の正面は自分のゾーン 2-zi
+      //   （`performSigniAttack` の `opFrontZoneIdx` と同じ）。🔴旧＝同じ番号のゾーンへ動かしていた（中央以外で正面ではない）。
+      //   アタッカーは誘発元（`triggeringCardNum`）を優先する（効果が SEQUENCE だと専用の収集を通らずここへ来る）。
       const attackerIds = ctx.otherState.attacked_signi_ids ?? [];
-      const lastAttacker = attackerIds[attackerIds.length - 1];
-      if (lastAttacker) {
-        targetZoneMTAF = ctx.otherState.field.signi.findIndex(s => s?.at(-1) === lastAttacker);
-      } else {
-        targetZoneMTAF = (ctx.otherState.field.signi_down ?? []).findIndex(d => d);
-      }
+      const trig = ctx.triggeringCardNum;
+      const attacker = trig && ctx.otherState.field.signi.some(s => s?.at(-1) === trig) ? trig : attackerIds[attackerIds.length - 1];
+      const ziAtk = attacker
+        ? ctx.otherState.field.signi.findIndex(s => s?.at(-1) === attacker)
+        : (ctx.otherState.field.signi_down ?? []).findIndex(d => d);
+      targetZoneMTAF = ziAtk < 0 ? -1 : 2 - ziAtk;
     }
     if (targetZoneMTAF < 0) return done(addLog(ctx, 'アタッカー前移動：ゾーン特定不可'));
     // 自分の同ゾーンが空でなければ移動不可

@@ -6765,7 +6765,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // WX04-043 羅石 黒曜（シグニ 精羅：宝石）
   //  E1【起】《赤》《赤》＋場から＜鉱石＞か＜宝石＞のシグニ合計3体トラッシュ：すべてのシグニ（両者）をバニッシュ。
   "WX04-043": [
-    {"effectId":"WX04-043-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"赤","count":1},{"color":"赤","count":1}],"fieldTrash":{"count":3,"filter":{"cardType":"シグニ","story":["鉱石","宝石"]}}},"action":{"type":"SEQUENCE","steps":[{"type":"BANISH","target":{"type":"SIGNI","owner":"self","count":"ALL","filter":{"cardType":"シグニ"}}},{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":"ALL","filter":{"cardType":"シグニ"}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
+    {"effectId":"WX04-043-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"赤","count":1},{"color":"赤","count":1}],"fieldTrash":{"count":3,"filter":{"cardType":"シグニ","story":["鉱石","宝石"]}}},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"any","count":"ALL","filter":{"cardType":"シグニ"}}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
   ],
 
   // WX04-041 コードメイズ スカイジュ（シグニ 精械：迷宮）
@@ -6779,7 +6779,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //  BURST：手札から＜アーム＞1枚＋＜ウェポン＞1枚を捨てたら、相手シグニ1体を手札に戻し、相手シグニ1体をバニッシュ。
   "WX04-040": [
     {"effectId":"WX04-040-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"fieldTrashGroups":[{"count":1,"filter":{"cardType":"シグニ","story":"アーム"}},{"count":1,"filter":{"cardType":"シグニ","story":"ウェポン"}}]},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
-    {"effectId":"WX04-040-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"CONDITIONAL","condition":{"type":"AND","conditions":[{"type":"HAND_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","story":"アーム"},"operator":"gte","value":1},{"type":"HAND_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","story":"ウェポン"},"operator":"gte","value":1}]},"then":{"type":"SEQUENCE","steps":[{"type":"TRASH","target":{"type":"HAND_CARD","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"アーム"}}},{"type":"TRASH","target":{"type":"HAND_CARD","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"ウェポン"}}},{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}},{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}]}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
+    // 🆕2026-12-06（§5.8）＝＜アーム/ウェポン＞の札1枚で両方を満たさない（3本目の条件）・捨てる2枚は1回の選択で組を検証する（旧＝アーム枠に両方のクラスの札を取ると2枚目が無くなった）。
+    {"effectId":"WX04-040-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"CONDITIONAL","condition":{"type":"AND","conditions":[{"type":"HAND_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","story":"アーム"},"operator":"gte","value":1},{"type":"HAND_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","story":"ウェポン"},"operator":"gte","value":1},{"type":"HAND_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","story":["アーム","ウェポン"]},"operator":"gte","value":2}]},"then":{"type":"SEQUENCE","steps":[{"type":"TRASH","target":{"type":"HAND_CARD","owner":"self","count":2,"filter":{"cardType":"シグニ","story":["アーム","ウェポン"]},"selectionConstraint":{"groups":[{"filter":{"story":"アーム"},"count":1},{"filter":{"story":"ウェポン"},"count":1}]}}},{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}},{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}]}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
   ],
 
   // WX04-038 バイオレンス・スプラッシュ（スペル）
@@ -7172,8 +7173,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // WD02-007 背炎之陣（アーツ）
   // 「手札を３枚捨てる。そうした場合、すべてのシグニをバニッシュする。（あなたのシグニも含まれる）」
   // 旧JSONの誤り2点: ①「そうした場合」を IS_MY_TURN に誤パース（本来は3枚捨てた場合）/
-  //   ②owner:'any' は execBanish で相手シグニのみ＝「あなたのシグニも含まれる」が欠落。
-  // → 自分・対戦相手の全シグニをそれぞれ BANISH する。
+  //   ②（旧）owner:'any' は execBanish で相手シグニのみだった＝いまは両方の場（`fieldCandidatesByOwner('any')`）。
   // 🆕2026-12-04＝**捨てるのは効果**（公式FAQ WD02-007＝手札2枚以下でも使用宣言とエナの支払いはでき、解決時に3枚捨てられなければ
   //   何も起こらない）。🔴旧＝`cost.discard:3`（`O-518` の読みA）で手札2枚以下では使えなかった。3枚そろわなければ1枚も捨てない（`allOrNone`）。
   'WD02-007': [
@@ -7184,10 +7184,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
       cost: { energy: [{ color: '赤', count: 2 }] },
       action: { type: 'SEQUENCE', steps: [
         { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 3 }, allOrNone: true },
-        { type: 'CONDITIONAL', condition: { type: 'LAST_PROCESSED_COUNT_GTE', value: 3, verbJa: '捨てた' }, then: { type: 'SEQUENCE', steps: [
-          { type: 'BANISH', target: { type: 'SIGNI', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ' } } },
-          { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } } },
-        ] } },
+        // 🆕2026-12-06（§5.8）＝「すべてのシグニ」は1回のバニッシュ（同時）＝`owner:'any'`（両方の場を1つの集合で処理する）。
+        //   旧＝自分→相手の2回に割っていた（相手の側の「対戦相手の場に〜があるかぎり」等が途中の盤面で判定された）。
+        { type: 'CONDITIONAL', condition: { type: 'LAST_PROCESSED_COUNT_GTE', value: 3, verbJa: '捨てた' },
+          then: { type: 'BANISH', target: { type: 'SIGNI', owner: 'any', count: 'ALL', filter: { cardType: 'シグニ' } } } },
       ] } as import('../types/effects').EffectAction,
       duration: 'INSTANT',
       mandatory: false,

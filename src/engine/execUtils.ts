@@ -882,23 +882,11 @@ export function canAffordOptionalCostSpec(spec: OptionalCostSpec, ctx: ExecCtx):
     if (!hasValidConstrainedSelection(matching, spec.energyTrash.count, spec.energyTrash.selectionConstraint, ctx.cardMap)) return false;
   }
   if (spec.energyTrashGroups?.length) {
-    // 🔴**グループごとに別カードが要る**＝合計枚数だけを見ると同名3枚でも払えてしまう。
-    //   候補の少ないグループから確保する（`fieldTrashGroupsAffordable` と同じ規約）。
-    const usedETG = new Set<number>();
-    const orderETG = spec.energyTrashGroups
-      .map(g => ({ g, cands: ctx.ownerState.energy
-        .map((_, i) => i)
-        .filter(i => !g.filter || matchesFilter(cardOf(ctx.cardMap, ctx.ownerState.energy[i]), g.filter)) }))
-      .sort((x, y) => x.cands.length - y.cands.length);
-    for (const { g, cands } of orderETG) {
-      let take = g.count;
-      for (const i of cands) {
-        if (take <= 0) break;
-        if (usedETG.has(i)) continue;
-        usedETG.add(i); take--;
-      }
-      if (take > 0) return false;
-    }
+    // 🔴**グループごとに別カードが要る**＝合計枚数だけを見ると同名3枚でも払えてしまう（割り当ては `matchSelectionGroups`）。
+    const groupsETG = spec.energyTrashGroups;
+    const energyETG = ctx.ownerState.energy;
+    if (!matchSelectionGroups(energyETG.length, groupsETG,
+      (i, gi) => !groupsETG[gi].filter || matchesFilter(cardOf(ctx.cardMap, energyETG[i]), groupsETG[gi].filter))) return false;
   }
   if (spec.handToEnergy) {
     const matching = ctx.ownerState.hand.filter(n =>
@@ -4838,10 +4826,42 @@ function cardColors(card: CardData | undefined): Set<string> {
 }
 
 /**
+ * 🆕2026-12-06（§5.8 `WX04-040`）＝「＜A＞N枚と＜B＞M枚」の**組を満たす選び方**を探す（二部マッチング）。
+ * 各群の枠（count）に、`fits(item, group)` を満たす別々の item を1つずつ割り当てる。成立すれば `item→群` の対応、
+ * しなければ null。🔴旧＝候補の少ない群から順に先頭を取る貪欲＝両方の群に当たる札（＜アーム/ウェポン＞）が
+ *   あると、払えるのに「払えない」と判定する形があった。
+ */
+export function matchSelectionGroups(
+  itemCount: number,
+  groups: ReadonlyArray<{ count: number }>,
+  fits: (item: number, group: number) => boolean,
+): Map<number, number> | null {
+  const slots: number[] = [];
+  groups.forEach((g, gi) => { for (let k = 0; k < g.count; k++) slots.push(gi); });
+  const slotOwner = new Array<number>(slots.length).fill(-1);
+  const tryItem = (item: number, seen: boolean[]): boolean => {
+    for (let si = 0; si < slots.length; si++) {
+      if (seen[si] || !fits(item, slots[si])) continue;
+      seen[si] = true;
+      if (slotOwner[si] < 0 || tryItem(slotOwner[si], seen)) { slotOwner[si] = item; return true; }
+    }
+    return false;
+  };
+  let filled = 0;
+  for (let item = 0; item < itemCount && filled < slots.length; item++) {
+    if (tryItem(item, new Array<boolean>(slots.length).fill(false))) filled++;
+  }
+  if (filled < slots.length) return null;
+  const out = new Map<number, number>();
+  slotOwner.forEach((item, si) => out.set(item, slots[si]));
+  return out;
+}
+
+/**
  * 選択カードを groups の容量へ1枚ずつ割り当てられるか。
  * 1枚が複数 filter に一致する場合があるため、先頭一致の貪欲法ではなく小規模バックトラックで判定する。
  */
-function canAssignSelectionGroups(
+export function canAssignSelectionGroups(
   nums: string[],
   groups: NonNullable<SelectionConstraint['groups']>,
   cardMap: Map<string, CardData>,

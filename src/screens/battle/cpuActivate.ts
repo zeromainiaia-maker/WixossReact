@@ -8,7 +8,7 @@ import { isImmovableArtsFromLrigDeck } from '../../engine/execUtils';
 import { payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, underSelfCostCandidates, type UnderAnySigniCandidate } from './underAnySigniCost';
 import { cardStrength } from './cpuCardStrength';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
-import { canSatisfyDiscardGroups, getCardNum, cardOf, matchesFilter } from '../../engine/execUtils';
+import { canSatisfyDiscardGroups, matchSelectionGroups, getCardNum, cardOf, matchesFilter } from '../../engine/execUtils';
 import { cpuHandDiscardOrder, cpuLrigLevelOf } from './cpuHandLimit';
 import type { CpuPolicy } from './cpuPolicy';
 import { listActivatableSigniEffects } from './signiActivateGate';
@@ -598,16 +598,11 @@ export function pickCpuFieldTrashZones(p: {
   //     人間の支払いUIと同じ `fieldTrashGroupsSatisfied` で検算する。
   const groups = p.effect.cost?.fieldTrashGroups;
   if (groups) {
-    const zones = new Set<number>();
-    for (const g of groups) {
-      let need = g.count;
-      for (const zi of fieldTrashGroupsSelectableZones([g], p.actor, p.cardMap)) {
-        if (need <= 0) break;
-        if (zones.has(zi)) continue;
-        zones.add(zi); need--;
-      }
-      if (need > 0) return null;
-    }
+    // 🆕2026-12-06＝割り当てを探す（旧＝群ごとに先頭から取る貪欲＝＜アーム/ウェポン＞がアーム枠を取って払えなくなった）。
+    const okZones = groups.map(g => new Set(fieldTrashGroupsSelectableZones([g], p.actor, p.cardMap)));
+    const m = matchSelectionGroups(3, groups, (zi, gi) => okZones[gi].has(zi));
+    if (!m) return null;
+    const zones = new Set<number>(m.keys());
     return fieldTrashGroupsSatisfied(groups, [...zones], p.actor.field.signi, p.cardMap) ? zones : null;
   }
   if (!ft) return new Set();

@@ -78,7 +78,7 @@ import { battleBanisherMatchesTrigger, collectTrapActivateTriggers, collectTrapS
 import { collectLrigFlipTriggers, collectOppLifeCrashedTriggers, attackerSelfTriggerFilterOk, oppLifeCrashSourceMatches } from '../src/engine/triggerCollect';
 import { collectSuppressedSigniTriggerNums, triggerEffectsForCollection } from '../src/engine/triggerCollect';
 import { countLrigUnderMoved, detectDeckShuffled, detectKeywordGained, detectNewlyDowned, detectNewlyUpped, detectHandAdded, detectLifeClothAdded, detectLifeClothMoved, detectEnergyAdded, detectEnergyAddedWithSource, detectUnderSigniTrashed, detectTrashAdded, detectPlacedFromZone } from '../src/engine/boardDiff';
-import { computeFieldSigniLimit, fieldTrashGroupsAffordable, fieldTrashGroupsSelectableZones, fieldTrashSelectableZones, fieldTrashSelectionSatisfied } from '../src/screens/battle/fieldLimit';
+import { computeFieldSigniLimit, fieldTrashGroupsAffordable, fieldTrashGroupsSatisfied, fieldTrashGroupsSelectableZones, fieldTrashSelectableZones, fieldTrashSelectionSatisfied } from '../src/screens/battle/fieldLimit';
 import { payFieldTrashCost } from '../src/screens/battle/fieldTrashCost';
 import { battleOppLifeCrashSourceMatches } from '../src/screens/battle/lifeCrashTriggers';
 import { acceCardsAt, allAcceCards, cloneAcceSlots, countAcce, findAcceZone, hasAcceAt } from '../src/utils/acce';
@@ -36785,7 +36785,8 @@ test('task12(xxii) WXK08-029-E1 E2E: トラッシュの悪魔でビートが4枚
 test('task12(xxii) WX04-029-E1 E2E: アタッカー正面が埋まっている時は移動選択を出さない', () => {
   const savedCursor = cursor;
   try {
-    const ctx = mkCtx({ signi: [SIGNI_L1, 'WX04-029', null] }, { signi: [SIGNI_L3, null, null] }, 'WX04-029');
+    // 🆕2026-12-06（§5.8）＝相手のゾーン0 の正面は自分のゾーン2（旧テストは同じ番号＝正面ではない形を固定していた）。
+    const ctx = mkCtx({ signi: [SIGNI_L1, 'WX04-029', SIGNI_L2] }, { signi: [SIGNI_L3, null, null] }, 'WX04-029');
     ctx.otherState = { ...ctx.otherState, attacked_signi_ids: [SIGNI_L3] };
     const r = run(manualEffect('WX04-029', 'WX04-029-E1').action, ctx);
     ok(r.done);
@@ -36800,7 +36801,13 @@ test('task12(xxii) WX04-029-E1 E2E: アタッカー正面が空なら移動選�
     ctx.otherState = { ...ctx.otherState, attacked_signi_ids: [SIGNI_L3] };
     const r = run(manualEffect('WX04-029', 'WX04-029-E1').action, ctx);
     ok(r.done);
-    ok(r.done && r.ownerState.field.signi[0]?.includes('WX04-029'), '空いている正面へ移動できない');
+    ok(r.done && r.ownerState.field.signi[2]?.includes('WX04-029'), '🔴正面（相手のゾーン0 の向かい＝自分のゾーン2）へ移動しない');
+    // 誘発元（アタッカー）を優先する：相手のゾーン2 のシグニがアタック → 正面は自分のゾーン0。
+    const ctx2 = mkCtx({ signi: [null, 'WX04-029', null] }, { signi: [SIGNI_L1, null, SIGNI_L3] }, 'WX04-029');
+    ctx2.otherState = { ...ctx2.otherState, attacked_signi_ids: [SIGNI_L1] };
+    ctx2.triggeringCardNum = SIGNI_L3;
+    const r2 = run(manualEffect('WX04-029', 'WX04-029-E1').action, ctx2);
+    ok(r2.done && r2.ownerState.field.signi[0]?.includes('WX04-029'), '🔴アタックしたシグニ（誘発元）の正面へ移動しない');
   } finally { cursor = savedCursor; }
 });
 
@@ -86734,6 +86741,63 @@ test('WX15-010-E1 ルール処理: パワー0以下でも1回だけバニッシ�
   ok(!persist.current()!.host_state.field.signi.some(z => z?.at(-1) === victim), '🔴パワーは0以下のまま＝次のルール処理でバニッシュされる');
 }));
 
+// 🆕2026-12-06（§5.8 `WX04-040`）＝＜アーム/ウェポン＞（両方のクラス）の札は「＜アーム＞1枚と＜ウェポン＞1枚」のどちらの枠にも入るが、1枚で両方は埋めない。
+test('§5.8 WX04-040 ハンマ：LB の捨てる2枚・【起】の場の2体は両方のクラスの札を正しく数える', () => withSavedCursor(() => {
+  const DUAL = 'WX05-047';
+  const arm = findCard(c => isSigni(c) && /アーム/.test(c.CardClass ?? '') && !/ウェポン/.test(c.CardClass ?? ''));
+  const weapon = findCard(c => isSigni(c) && /ウェポン/.test(c.CardClass ?? '') && !/アーム/.test(c.CardClass ?? ''));
+  const lb = effectsMap.get('WX04-040')!.find(e => e.effectId === 'WX04-040-BURST')!.action;
+  const go = (hand: string[]) => { const c = mkCtx({}, { signi: [SIGNI, SIGNI_L2, null] }, 'WX04-040'); c.ownerState = { ...c.ownerState, hand };
+    return run(lb, c); };
+  const only = go([DUAL]);
+  eq(only.otherState.field.signi.filter(Boolean).length, 2, '🔴両方のクラスの札1枚だけで LB の本体（手札に戻す・バニッシュ）が起きた');
+  eq(only.ownerState.hand.join(','), DUAL, '捨てられない＝何もしない');
+  const two = go([DUAL, arm]);
+  eq(two.ownerState.hand.length, 0, '🔴［アーム/ウェポン］＋［アーム］の2枚を捨てられない');
+  eq(two.otherState.field.signi.filter(Boolean).length, 0, '捨てたら手札に戻す・バニッシュ');
+  const w = go([weapon, DUAL]);
+  eq(w.ownerState.hand.length, 0, '［ウェポン］＋［アーム/ウェポン］も捨てられる');
+  // 【起】のコスト：場の［アーム/ウェポン］＋［アーム］は払える（選んだ順に依存しない）。
+  const groups = effectsMap.get('WX04-040')!.find(e => e.effectId === 'WX04-040-E2')!.cost!.fieldTrashGroups!;
+  const field = [[DUAL], [arm], null] as (string[] | null)[];
+  ok(fieldTrashGroupsSatisfied(groups, [0, 1], field, cardMap as Map<string, CardData>), '🔴［アーム/ウェポン, アーム］の選択が支払いとして通らない');
+  ok(fieldTrashGroupsSatisfied(groups, [1, 0], field, cardMap as Map<string, CardData>), '選ぶ順を変えても通る');
+  ok(!fieldTrashGroupsSatisfied(groups, [0, 1], [[arm], [arm], null], cardMap as Map<string, CardData>), '［アーム, アーム］は通らない');
+  ok(fieldTrashGroupsAffordable(groups, [[arm], [DUAL], null], cardMap as Map<string, CardData>), '払える');
+  ok(!fieldTrashGroupsAffordable(groups, [[DUAL], null, null], cardMap as Map<string, CardData>), '1体では払えない');
+}));
+
+// 🆕2026-12-06（§5.8 `WX04-043`・同じ形 `WD02-007`）＝「すべてのシグニをバニッシュする」は1回（同時）＝`owner:'any'` の1ノード。
+test('§5.8 WX04-043 黒曜／WD02-007：すべてのシグニを1回のバニッシュで（自分と相手の両方）', () => withSavedCursor(() => {
+  const banishes = (a: unknown): { owner: string }[] => {
+    const out: { owner: string }[] = [];
+    const walk = (x: unknown) => { if (!x || typeof x !== 'object') return; const o = x as Record<string, unknown>;
+      if (o.type === 'BANISH') out.push((o.target as { owner: string })); for (const v of Object.values(o)) walk(v); };
+    walk(a); return out;
+  };
+  for (const [num, id] of [['WX04-043', 'WX04-043-E1'], ['WD02-007', 'WD02-007-E1']]) {
+    const act = effectsMap.get(num)!.find(e => e.effectId === id)!.action;
+    eq(banishes(act).map(t => t.owner).join(','), 'any', `🔴${id}：自分→相手の2回に割れている`);
+  }
+  const act = effectsMap.get('WX04-043')!.find(e => e.effectId === 'WX04-043-E1')!.action;
+  const r = run(act, mkCtx({ signi: [SIGNI, SIGNI_L2, null] }, { signi: [SIGNI_L1, null, SIGNI_L3] }, 'WX04-043'));
+  eq(r.ownerState.field.signi.filter(Boolean).length + r.otherState.field.signi.filter(Boolean).length, 0, '両方の場のシグニがすべてバニッシュされる');
+}));
+
+// 🆕2026-12-06（ユーザー決定）＝キーのアイコンの4枚（再録の番号を含む）はレガシーでも使える。
+test('フォーマット：SP26-004・SP23-010・SP24-009・SP27-013 はキーとレガシーの両方で使える', () => {
+  const vIdx = new Map<string, string[]>();
+  for (const [name, nums] of [['インサイダー・サルベージ', ['SP26-004']], ['剣抜弩焼', ['SP23-010']], ['幻怪　ベンザイテン', ['SP27-013']]] as const) vIdx.set(name, [...nums]);
+  for (const c of [{ CardNum: 'WXK01-005', CardName: 'インサイダー・サルベージ' }, { CardNum: 'WDK01-009', CardName: '剣抜弩焼' },
+    { CardNum: 'SP24-009', CardName: '歳月不待' }, { CardNum: 'SP27-013', CardName: '幻怪　ベンザイテン' }]) {
+    const p = cardPoolsOf(c, vIdx);
+    ok(p.key && p.legacy && !p.diva, `${c.CardNum}：キーとレガシーの両方（${JSON.stringify(p)}）`);
+  }
+  // 再録の無い本体だけ（WXK01-005）ならキーだけ＝表の4番号以外は広げない。
+  const only = cardPoolsOf({ CardNum: 'WXK01-005', CardName: 'インサイダー・サルベージ' }, new Map());
+  ok(only.key && !only.legacy, '表に無い番号はキーだけのまま');
+});
+
 // 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ②③④）＝「効果を受けない」は状態・数値とテキストの変化・効果による移動を受けない（【チャーム】は付く）。
 //   旧＝エナ送り・除外・デッキ戻し・ライフへ・チェックゾーン・パワー増加／固定・レベル変更・能力を失う・比例のパワー修正が素通りだった。
 test('§5.8 WX02-021 アークゲイン：相手の効果を受けない（候補・全体・適用地点）／相手が自分で選ぶ形は選べて何も起きない', () => withSavedCursor(() => {
@@ -95257,7 +95321,7 @@ test('デッキフォーマット: 再録を含めた全印刷で判定し、フ
   eq(both, 72, '🔴再録で両プールに居る札の数が変わった（判定の前提が動いた＝測り直す）'); // 74→72（2026-12-04 SP を公式のフォーマット表示で判定）／76→74（2026-12-04 キーを新設＝ディーバとキーにだけ居る2枚がレガシーから外れた＝較正）／93→76（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体の数が減った。各本体の使えるプールは統合元の和集合）／91→93（2026-11-27 WX26-P2 の再録で+2）
   eq(dOnly + both, 2982, 'ディーバで使えるカード数が変わった'); // →2982（2026-12-04 SP を公式のフォーマット表示で判定＝SP38-007・SP38-008 の本体に公式のディーヴァのアイコン）／→2980（2026-12-02 ディソナのレベル０ルリグ9枚を本体へ戻した）／→2971（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ。どの組も統合元のプールの和集合を保つことを確認済み）／→3047（2026-11-30 追加カード＝PR-Di023/036/037）／ →3044（2026-11-27 WX26-P2 追加で+104・再録+2）／ →2938（同日 表記ゆれ17枚を統合）／ 2847→2944（2026-10-03 WX26-P1 追加で+97）→2943（2026-10-23 サーバント統合で-1）
   eq(keyCount, 1485, 'キーで使えるカード数が変わった'); // 1487→1485（2026-12-04 ユーザー指定＝SP38-007・SP38-008 はディーバだけ）／1451→1487（2026-12-04 SP を公式のフォーマット表示で判定）／1449→1451（2026-12-04 WDA を公式のフォーマット表示で判定）／2026-12-04 キー新設（キー専用 1265・レガシーにも再録 182・ディーバにも再録 26）
-  eq(lOnly + both, 2458, 'レガシーで使えるカード数が変わった'); // 2470→2458（2026-12-04 SP を公式のフォーマット表示で判定）／2544→2470（2026-12-04 WDK-F の番号をキーに数えた＝レガシーの番号が WDK-F だけだった74枚がレガシーから外れた）／2552→2544（2026-12-04 WDA を公式のフォーマット表示で判定＝キーの札8枚がレガシーから外れた）／→2552（2026-12-04 キーを新設＝キーにしか無い 1,267枚がレガシーから外れた＝ユーザー決定）／→3819（2026-12-02 SP01・SP02 の本体6枚を実装しないカードへ）／→3825（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ）／→3939（2026-11-30 追加カード＝SPK 37枚・PR-K の4枚・PR-477）／ →3897（2026-11-30 PR-164 を削除）／3910→3898（2026-10-23 表記ゆれの本体17枚を統合＝ディーバ-5・レガシー-12）
+  eq(lOnly + both, 2462, 'レガシーで使えるカード数が変わった'); // 2458→2462（2026-12-06 SP26-004・SP23-010・SP24-009・SP27-013 をレガシーでも＝ユーザー決定）／2470→2458（2026-12-04 SP を公式のフォーマット表示で判定）／2544→2470（2026-12-04 WDK-F の番号をキーに数えた＝レガシーの番号が WDK-F だけだった74枚がレガシーから外れた）／2552→2544（2026-12-04 WDA を公式のフォーマット表示で判定＝キーの札8枚がレガシーから外れた）／→2552（2026-12-04 キーを新設＝キーにしか無い 1,267枚がレガシーから外れた＝ユーザー決定）／→3819（2026-12-02 SP01・SP02 の本体6枚を実装しないカードへ）／→3825（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ）／→3939（2026-11-30 追加カード＝SPK 37枚・PR-K の4枚・PR-477）／ →3897（2026-11-30 PR-164 を削除）／3910→3898（2026-10-23 表記ゆれの本体17枚を統合＝ディーバ-5・レガシー-12）
 
   // ④ 中身からの推定＝「そのプールにしか無い札」で決める。
   const detect = (nums: string[]) => detectDeckFormat(nums, cardMap, vIdx);
