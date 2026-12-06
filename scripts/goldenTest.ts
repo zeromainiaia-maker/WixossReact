@@ -86732,6 +86732,41 @@ test('WX15-010-E1 ルール処理: パワー0以下でも1回だけバニッシ�
   ok(!persist.current()!.host_state.field.signi.some(z => z?.at(-1) === victim), '🔴パワーは0以下のまま＝次のルール処理でバニッシュされる');
 }));
 
+// 🆕2026-12-06（§5.8 `WD14-011`／`WXEX2-51` の続き）＝パワー0以下のルール処理で**同時に**バニッシュされた見張り役も誘発する。
+test('§5.8 パワー0のルール処理：同時にバニッシュされた見張り役（アモノウル）・場を離れたとき（WD11-013）も誘発', () => withSavedCursor(() => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const demon = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('悪魔') && c.CardNum !== 'WD14-011' && !/バニッシュされたとき|場を離れたとき/.test(c.EffectText ?? ''));
+  const go = (zeroed: string[]) => {
+  const owner = { ...mkState({ signi: ['WD14-011', demon, 'WD11-013'] }),
+    temp_power_mods: zeroed.map(cardNum => ({ cardNum, delta: -99000 })) } as PlayerState;
+  const row = {
+    room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+    turn_phase: 'MAIN', active_user_id: GUEST, turn_count: 3, host_state: owner, guest_state: mkState({ signi: [SIGNI_P12000, null, null] }),
+    game_logs: [], updated_at: '2026-12-04T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+    host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+    first_player_id: HOST, pending_spell: null, pending_effect: null, effect_stack: null,
+    winner_id: null, host_end_ack: false, guest_end_ack: false,
+  } as unknown as BattleStateRow;
+  const persist = createMemoryPersist(row);
+  const { io } = createHeadlessIo(persist);
+  const memo = { lastBanishedKeyRef: { current: '' }, lastContMutationKeyRef: { current: '' }, lastRefreshTurnEndKeyRef: { current: '' },
+    lastDeferredRefreshKeyRef: { current: '' }, lastLimitExcessKeyRef: { current: '' }, restrictionMatchedRef: { current: {} } };
+  const bs0 = persist.current()!;
+  void makeRuleChecks({ bs: bs0, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [], userId: HOST, isHost: true,
+    effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs: bs0, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+    collectBoardDiff: (() => ({ entries: [] })) as never, io } as never, { loading: false, isCpuBattle: true, memo }).checkAndBanishPowerZero();
+  const after = persist.current()!;
+  const st = after.effect_stack; return { after, ids: (st?.queue?.length ? st.queue : [...(st?.pendingTurn ?? []), ...(st?.pendingOpp ?? [])]).map(e => e.effectId) };
+  };
+  const { after, ids } = go(['WD14-011', demon, 'WD11-013']);
+  eq(after.host_state.field.signi.filter(z => z?.length).length, 0, '前提：3体ともバニッシュ');
+  eq(go([demon]).ids.filter(x => x === 'WD14-011-E1').length, 1, '前提：場に残るアモノウルは他の＜悪魔＞で1回');
+  eq(go(['WD14-011']).ids.filter(x => x === 'WD14-011-E1').length, 1, '前提：アモノウル自身だけなら1回');
+  eq(ids.filter(x => x === 'WD14-011-E1').length, 2, `🔴アモノウル自身と同時の＜悪魔＞で2回にならない got=${JSON.stringify(ids)}`);
+  ok(ids.includes('WD11-013-E2'), `🔴パワー0のバニッシュで「このシグニが場を離れたとき」が誘発しない got=${JSON.stringify(ids)}`);
+}));
+
 // 2026-12-05 §5.3 `O-581`（RULES `R-67`・公式FAQ `WX06-011`）＝「以下のNつから選ぶ」のモードは**使用宣言時**に選び、解決時に選び直せない。
 //   旧＝スペルのモードを解決時に選ばせていた（カットインを見てから変えられた／不発のモードから別のモードへ逃げられた）。
 test('O-581 スペルのモードは使用宣言時に選ぶ（WX06-031）', () => withSavedCursor(() => {

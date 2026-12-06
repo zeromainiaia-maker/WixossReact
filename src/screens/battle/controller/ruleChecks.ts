@@ -3,7 +3,7 @@ import { collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers
 import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
 import { acceCardsAt } from '../../../utils/acce';
 import { initStack, pushToStack } from '../../../engine/effectStack';
-import { collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectBanishTriggers as pureCollectBanishTriggers, collectPowerZeroTriggers as pureCollectPowerZeroTriggers, collectRefreshTriggers as pureCollectRefreshTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers } from '../../../engine/triggerCollect';
+import { collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectBanishTriggers as pureCollectBanishTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectPowerZeroTriggers as pureCollectPowerZeroTriggers, collectRefreshTriggers as pureCollectRefreshTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers } from '../../../engine/triggerCollect';
 import type { EffectStack, PlayerState, StackEntry } from '../../../types';
 import { detectNewlyDowned } from '../../../engine/boardDiff';
 import { recordEnergyPlacements } from '../../../engine/energyPlacement';
@@ -48,6 +48,9 @@ export interface RuleCheckMemo {
    */
   restrictionMatchedRef: { current: Partial<Record<string, Map<string, boolean>>> };
 }
+
+/** ルール処理で場を離れた1体（誘発は全部を離してから集める）。 */
+type LeftByRule = { num: string; ownerId: string; ownerIsHost: boolean; prev: PlayerState; zoneIdx: number; under: string[] };
 
 export function createRuleCheckMemo(): RuleCheckMemo {
   return {
@@ -112,8 +115,16 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     prevOwnerState?: PlayerState,
     cause?: { ownerId: string; sourceCardNum?: string },
     battleAttackerNum?: string,
+    simultaneous?: readonly string[],
   ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
-    pureCollectBanishTriggers(mkTrigCtx(), banishedCardNum, banishedPlayerId, afterHostState, afterGuestState, prevOwnerState, cause, battleAttackerNum);
+    pureCollectBanishTriggers(mkTrigCtx(), banishedCardNum, banishedPlayerId, afterHostState, afterGuestState, prevOwnerState, cause, battleAttackerNum, simultaneous);
+  // 🆕2026-12-06（§5.8 `WD14-011`／`WXEX2-51`）＝ルール処理で場を離れたときの【自】（「このシグニが場を離れたとき」ほか）。
+  //   🔴旧＝ルール処理（パワー0以下・【常】のバニッシュ）は ON_BANISH しか集めず、**「場を離れたとき」は一度も誘発しなかった**。
+  const collectLeaveFieldTriggers = (
+    leftCardNum: string, leftUnder: string[], leftPlayerId: string, afterHostState: PlayerState, afterGuestState: PlayerState,
+    causeOwnerId: string | undefined, leftBeforeState: PlayerState, leftZoneIdx: number, leftWatchers: readonly string[],
+  ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
+    pureCollectLeaveFieldTriggers(mkTrigCtx(), leftCardNum, leftUnder, leftPlayerId, afterHostState, afterGuestState, causeOwnerId, leftBeforeState, leftZoneIdx, leftWatchers);
   const collectPowerZeroTriggers = (zeroedCardNum: string, zeroedOwnerId: string, afterHostState: PlayerState, afterGuestState: PlayerState): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
     pureCollectPowerZeroTriggers(mkTrigCtx(), zeroedCardNum, zeroedOwnerId, afterHostState, afterGuestState);
   const collectRefreshTriggers = (
@@ -228,6 +239,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     let hostState  = bs.host_state;
     let guestState = bs.guest_state;
     const allTriggers: StackEntry[] = [];
+    // 🆕2026-12-06＝ルール処理のバニッシュは**同時**＝誘発は全部を場から離してから集める（同時に離れた見張り役も誘発する）。
+    const leftP0: LeftByRule[] = [];
 
     for (const ownerIsHost of [true, false]) {
       const ownerId = ownerIsHost ? bs.host_id : bs.guest_id;
@@ -343,18 +356,26 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         const banishedName = battleCardMap.get(topNum)?.CardName ?? topNum;
         appendBattleLogs([`${banishedName}はパワー0以下のためバニッシュ${resonaDestP0 === 'lrig_deck' ? '（レゾナ→ルリグデッキへ）' : resonaDestP0 === 'exile' ? '（クラフト→ゲームから除外）' : resonaDestP0 === 'lrig_trash' ? '（ルリグトラッシュへ）' : redirectBanishP0 ? '（トラッシュへ）' : redirectBanishToHandP0 ? '（手札へ）' : redirectBanishToExileP0 ? '（ゲームから除外）' : energyToBottomP0 ? '（エナ代替→デッキ下）' : ''}`]);
 
-        // usageLimit 消費は収集ごとに actions_done へ畳み込む（同一パスで複数シグニが0化しても《ターン1回》は1度だけ）。
-        const usePZ = (r: { usedHostIds: string[]; usedGuestIds: string[] }) => {
-          if (r.usedHostIds.length > 0) hostState = { ...hostState, actions_done: [...(hostState.actions_done ?? []), ...r.usedHostIds] };
-          if (r.usedGuestIds.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...r.usedGuestIds] };
-        };
-        const bt = collectBanishTriggers(topNum, ownerId, hostState, guestState, currentOwner);
-        allTriggers.push(...bt.entries); usePZ(bt);
-        // パワー0以下になったとき（ON_SIGNI_POWER_ZERO_OR_LESS）を監視するシグニのトリガーも収集。
-        // 同パスで複数シグニが同時に0化した場合の once_per_turn 重複発火を避けるため effectId で dedup。
-        const pz = collectPowerZeroTriggers(topNum, ownerId, hostState, guestState);
-        allTriggers.push(...pz.entries.filter(e => !allTriggers.some(a => a.effectId === e.effectId))); usePZ(pz);
+        leftP0.push({ num: topNum, ownerId, ownerIsHost, prev: currentOwner, zoneIdx: dieZoneP0, under: (currentOwner.field.signi[dieZoneP0] ?? []).slice(0, -1) });
       }
+    }
+    // usageLimit 消費は収集ごとに actions_done へ畳み込む（同一パスで複数シグニが0化しても《ターン1回》は1度だけ）。
+    // ⚠ループ内で外の let を書き換える関数（旧 `usePZ`）を呼ぶ形は ESLint の解析が終わらなくなる（2026-12-06 実測）＝書き下す。
+    for (const l of leftP0) {
+      const sim = leftP0.filter(x => x.ownerIsHost === l.ownerIsHost).map(x => x.num);
+      const bt = collectBanishTriggers(l.num, l.ownerId, hostState, guestState, l.prev, undefined, undefined, sim);
+      const lf = collectLeaveFieldTriggers(l.num, l.under, l.ownerId, hostState, guestState, undefined, l.prev, l.zoneIdx, sim);
+      const usedH = [...bt.usedHostIds, ...lf.usedHostIds];
+      const usedG = [...bt.usedGuestIds, ...lf.usedGuestIds];
+      if (usedH.length > 0) hostState = { ...hostState, actions_done: [...(hostState.actions_done ?? []), ...usedH] };
+      if (usedG.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...usedG] };
+      // パワー0以下になったとき（ON_SIGNI_POWER_ZERO_OR_LESS）を監視するシグニのトリガーも収集。
+      // 同パスで複数シグニが同時に0化した場合の once_per_turn 重複発火を避けるため effectId で dedup。
+      const pz = collectPowerZeroTriggers(l.num, l.ownerId, hostState, guestState);
+      const seenIds = new Set([...allTriggers, ...bt.entries, ...lf.entries].map(e => e.effectId));
+      allTriggers.push(...bt.entries, ...lf.entries, ...pz.entries.filter(e => !seenIds.has(e.effectId)));
+      if (pz.usedHostIds.length > 0) hostState = { ...hostState, actions_done: [...(hostState.actions_done ?? []), ...pz.usedHostIds] };
+      if (pz.usedGuestIds.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...pz.usedGuestIds] };
     }
 
     const changed = candidates.length > 0;
@@ -392,6 +413,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     let hostState  = bs.host_state;
     let guestState = bs.guest_state;
     const allTriggers: import('../../../types').StackEntry[] = [];
+    const leftCM: Array<LeftByRule & { cause: { ownerId: string; sourceCardNum?: string } }> = [];
 
     for (const mut of mutations) {
       for (const num of mut.targetNums) {
@@ -408,6 +430,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
             appendBattleLogs([`${cardName}はバニッシュされず、${battleCardMap.get(shieldCM.src)?.CardName ?? shieldCM.src}はこの能力を失う`]);
             continue;
           }
+          const zoneCM = targetState.field.signi.findIndex(s => s?.at(-1) === num);
           const removed = removeFromField(num, targetState);
           // OPP_SIGNI_ENERGY_TO_DECK_BOTTOM (WX25-CP1-003): エナの代わりにデッキの一番下へ
           // 🆕§5.3 `O-321` 第275＝【常】効果によるバニッシュ＝`cause:'effect'`。
@@ -418,12 +441,9 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           appendBattleLogs([`${cardName}をバニッシュ（常時効果）`]);
           const ownerId = mut.targetIsHost ? bs.host_id : bs.guest_id;
           // cause＝CONT効果の発生源（「あなたの効果によって…バニッシュされたとき」banishedByOwnEffect/banishedSourceStory の CONT 経路。G072群C の保守的非発火を解消）
-          const bt = collectBanishTriggers(num, ownerId, hostState, guestState, targetState,
-            { ownerId: mut.sourceIsHost ? bs.host_id : bs.guest_id, sourceCardNum: mut.sourceCardNum });
-          allTriggers.push(...bt.entries);
-          // usageLimit 消費を actions_done へ畳み込む（同一パスで複数体バニッシュしても《ターン1回》は1度だけ）
-          if (bt.usedHostIds.length > 0) hostState = { ...hostState, actions_done: [...(hostState.actions_done ?? []), ...bt.usedHostIds] };
-          if (bt.usedGuestIds.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...bt.usedGuestIds] };
+          // 誘発は全部を離してから集める（同時に離れた見張り役も誘発する）＝下のループ。
+          leftCM.push({ num, ownerId, ownerIsHost: mut.targetIsHost, prev: targetState, zoneIdx: zoneCM, under: (targetState.field.signi[zoneCM] ?? []).slice(0, -1),
+            cause: { ownerId: mut.sourceIsHost ? bs.host_id : bs.guest_id, sourceCardNum: mut.sourceCardNum } });
         } else if (mut.type === 'FREEZE') {
           const zoneIdx = targetState.field.signi.findIndex(s => s?.at(-1) === num);
           if (zoneIdx < 0) continue;
@@ -443,6 +463,17 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           if (mut.targetIsHost) hostState = updated; else guestState = updated;
           appendBattleLogs([`${cardName}をダウン（常時効果）`]);
         }
+      }
+    }
+    for (const l of leftCM) {
+      const sim = leftCM.filter(x => x.ownerIsHost === l.ownerIsHost).map(x => x.num);
+      const bt = collectBanishTriggers(l.num, l.ownerId, hostState, guestState, l.prev, l.cause, undefined, sim);
+      const lf = collectLeaveFieldTriggers(l.num, l.under, l.ownerId, hostState, guestState, l.cause.ownerId, l.prev, l.zoneIdx, sim);
+      for (const r of [bt, lf]) {
+        allTriggers.push(...r.entries);
+        // usageLimit 消費を actions_done へ畳み込む（同一パスで複数体バニッシュしても《ターン1回》は1度だけ）
+        if (r.usedHostIds.length > 0) hostState = { ...hostState, actions_done: [...(hostState.actions_done ?? []), ...r.usedHostIds] };
+        if (r.usedGuestIds.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...r.usedGuestIds] };
       }
     }
 

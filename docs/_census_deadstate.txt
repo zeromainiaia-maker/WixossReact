@@ -9,12 +9,12 @@ PlayerState のキー: 423
   1937 読 / 118 書  energy
   1637 読 /  81 書  deck
   2289 読 /  72 書  hand
-  4412 読 /  71 書  field
+  4415 読 /  71 書  field
   1990 読 /  70 書  trash
    275 読 /  34 書  lrig_deck
     62 読 /  33 書  temp_power_mods
    236 読 /  28 書  lrig_trash
-   339 読 /  20 書  actions_done
+   341 読 /  20 書  actions_done
    112 読 /  20 書  blocked_actions
    196 読 /  17 書  life_cloth
    135 読 /  17 書  keyword_grants
