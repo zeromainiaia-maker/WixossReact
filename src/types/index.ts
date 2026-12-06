@@ -2027,6 +2027,12 @@ export interface PlayerState {
    */
   energy_placed_this_turn?: string[];
   /**
+   * 🆕2026-12-06（§5.8 レベル2）＝**このプレイヤーが【エナチャージ】をした回数（累計・ターンで戻さない）**。
+   * 「あなたが【エナチャージ】をしたとき」（`triggerCondition.byEnaChargeKeyword`）は、エナゾーンに置かれた理由を
+   * 問わない「エナゾーンにカード１枚が置かれたとき」と別物＝見張り（`energyPowerWatch.ts`）が前回との差で数える。
+   */
+  ena_charge_actions?: number;
+  /**
    * 🆕**このターンに使用したピースのカード名**（§5.3 `O-321`①・2026-09-11 第276バッチ・`WXDi-P11-046-E2`）。
    * 🔴**`turn_arts_used_names` へ混ぜない**＝アーツとピースは**別のカード種別**なので、
    *   無条件の `ARTS_USED_THIS_TURN`（live 9効果）や `minCount`/`exactCount`（同3効果）に

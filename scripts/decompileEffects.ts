@@ -7134,6 +7134,10 @@ function effJa(e: Eff): string {
         : e.triggerCondition.byOpponentEffect ? '対戦相手の効果によって' : '効果によって';
       s = `${cause}カード１枚があなたのエナゾーンに置かれたとき`;
     }
+    // 🆕2026-12-06＝「あなたが【エナチャージ】をしたとき」（`byEnaChargeKeyword`＝エナに置かれた理由を問う）。
+    if (t === 'ON_ENERGY_CHARGE' && e.triggerCondition?.byEnaChargeKeyword) {
+      s = `${e.triggerCondition.duringAttackPhase ? 'アタックフェイズの間、' : ''}あなたが【エナチャージ】をしたとき`;
+    }
     // ON_TRASH 自己discard反応（「このカードが捨てられたとき」系・fromZones:['hand']＋原因限定）。
     // ⚠byOwnEffect は「場から」トラッシュ（fromZones:['field']・WX18-081 等6枚）でも使うため、
     //   field 起点は自己discard扱いにせず下の「あなたの効果によって場から」ブロックへ渡す。

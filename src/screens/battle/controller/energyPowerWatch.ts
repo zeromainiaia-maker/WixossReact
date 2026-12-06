@@ -9,7 +9,11 @@ import { reserveGrantedAutoUsage } from '../grantedAuto';
 import { generateUUID } from '../battleUtils';
 
 /** 前回観測した盤面（エナの中身とシグニのパワー）。 */
-export interface EnergyPowerSnapshot { energy: { host: string[]; guest: string[] }; powers: Map<string, number> }
+export interface EnergyPowerSnapshot {
+  energy: { host: string[]; guest: string[] }; powers: Map<string, number>;
+  /** 🆕2026-12-06＝【エナチャージ】をした回数（`ena_charge_actions`）。「あなたが【エナチャージ】をしたとき」はこの差で数える。 */
+  enaCharges?: { host: number; guest: number };
+}
 
 /**
  * 🆕2026-10-21＝**「エナゾーンにカードが置かれたとき」（`ON_ENERGY_CHARGE`）／「パワーがN以上になったとき」（`ON_POWER_THRESHOLD`）**を、
@@ -28,7 +32,10 @@ export function collectEnergyPowerTriggers(p: {
   const hostPowers  = calcFieldPowers(hostState, guestState, hostIsActive,  effectsMap, cardMap, bs.turn_phase);
   const guestPowers = calcFieldPowers(guestState, hostState, !hostIsActive, effectsMap, cardMap, bs.turn_phase);
   const curPowers = new Map<string, number>([...hostPowers, ...guestPowers]);
-  const current: EnergyPowerSnapshot = { energy: { host: [...hostState.energy], guest: [...guestState.energy] }, powers: curPowers };
+  const current: EnergyPowerSnapshot = {
+    energy: { host: [...hostState.energy], guest: [...guestState.energy] }, powers: curPowers,
+    enaCharges: { host: hostState.ena_charge_actions ?? 0, guest: guestState.ena_charge_actions ?? 0 },
+  };
   const entries: StackEntry[] = [];
   const autoUsedByKey: Record<'host' | 'guest', string[]> = { host: [], guest: [] };
   if (!p.prev) return { entries, autoUsedByKey, current };
@@ -40,8 +47,18 @@ export function collectEnergyPowerTriggers(p: {
   ];
   for (const { key, st, op, ownerId, prevE } of sides) {
     const isOwnerActiveTurn = ownerId === bs.active_user_id;
-    // ON_ENERGY_CHARGE: エナがちょうど1枚増えたとき（差分の新規カードが1枚）
+    // ON_ENERGY_CHARGE: 「エナゾーンにカード１枚が置かれたとき」は**置かれた枚数ぶん**誘発する
+    //   （公式FAQ `WXDi-P11-073`「【エナチャージ２】…エナゾーンに２枚置かれましたので２回発動します」）。
+    //   🔴旧＝「ちょうど1枚増えたときだけ」＝エナチャージ２・2体のバニッシュ等で**1回も誘発しなかった**。
+    //   《ターン１回》等の上限は1回ごとに `reserveGrantedAutoUsage` が数える。
     const addedToEnergy = st.energy.filter(n => !prevE.includes(n));
+    const energyTriggerTimes = addedToEnergy.length;
+    // 「あなたが【エナチャージ】をしたとき」（`byEnaChargeKeyword`）＝【エナチャージ】1回につき1回（エナチャージ２でも1回）。
+    //   🔴旧＝「エナゾーンにカード１枚が置かれたとき」と同じ扱い＝バニッシュされてエナに置かれても誘発していた（`WXK04-028`・`WXK11-039`）。
+    const enaChargeTimes = Math.max(0, (st.ena_charge_actions ?? 0) - (p.prev.enaCharges?.[key] ?? (st.ena_charge_actions ?? 0)));
+    const timesFor = (eff: CardEffect) => eff.triggerCondition?.byEnaChargeKeyword ? enaChargeTimes : energyTriggerTimes;
+    // 「アタックフェイズの間」（`duringAttackPhase`）＝collector の `attackPhaseGateOk` と同じ（この見張りは collector を通らない）。
+    const attackPhaseOk = (eff: CardEffect) => !eff.triggerCondition?.duringAttackPhase || (bs.turn_phase ?? '').startsWith('ATTACK');
     // センタールリグの付与ストア（effectsMap 非搭載）の ON_ENERGY_CHARGE watcher（SPDi43-13-E2＝
     // 「ターン終了時まで、このルリグは『【自】あなたのエナゾーンにカードが置かれたとき…』を得る」）。
     // 下の走査は場のシグニしか見ないため、ルリグ host の付与能力は付与ストアから別途収集する。
@@ -50,9 +67,11 @@ export function collectEnergyPowerTriggers(p: {
     //     印刷シグニ側は**エナチャージのたびに撃てた**（ON_ENERGY_CHARGE 6効果／ON_POWER_THRESHOLD 3効果）。
     //     予約 ID は下の commit で `actions_done` へ書き戻す＝他コレクタと同じ規約。
     const ecLrigTop = st.field.lrig.at(-1);
-    if (ecLrigTop && addedToEnergy.length === 1) {
-      for (const w of grantedStoreWatchers(st, 'ON_ENERGY_CHARGE', ['self', 'any_ally', 'any'])) {
+    if (ecLrigTop) {
+      for (const w of grantedStoreWatchers(st, 'ON_ENERGY_CHARGE', ['self', 'any_ally', 'any']))
+      for (let rep = 0; rep < timesFor(w.effect); rep++) {
         const eff = w.effect;
+        if (!attackPhaseOk(eff)) continue;
         if (eff.triggerCondition?.movedSelf) continue;
         if (eff.triggerCondition?.byOwnEffect || eff.triggerCondition?.byOpponentEffect || eff.triggerCondition?.byEffect) continue;
         // 🆕`O-64`：「〈あなた〉のメインフェイズの間／以外で」＝この watcher は collector ではないので
@@ -72,7 +91,8 @@ export function collectEnergyPowerTriggers(p: {
       if (!topNum) continue;
       for (const eff of liveAutoEffectsOf({ effectsMap, cardMap }, topNum, st, op, isOwnerActiveTurn)) {
         if (eff.effectType !== 'AUTO') continue;
-        if (eff.timing?.includes('ON_ENERGY_CHARGE') && addedToEnergy.length === 1) {
+        if (eff.timing?.includes('ON_ENERGY_CHARGE')) for (let rep = 0; rep < timesFor(eff); rep++) {
+          if (!attackPhaseOk(eff)) continue;
           if (eff.triggerCondition?.movedSelf) continue;
           if (eff.triggerCondition?.byOwnEffect || eff.triggerCondition?.byOpponentEffect || eff.triggerCondition?.byEffect) continue;
           if (!mainPhaseGateOkFor(eff, bs.turn_phase, bs.active_user_id ?? undefined, ownerId)) continue;   // `O-64`

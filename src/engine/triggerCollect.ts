@@ -3819,7 +3819,11 @@ export function collectEnergyAddedSelfTriggers(
         });
       }
     }
-    if (grp.moved.length !== 1) continue;
+    // 「〜によってカード１枚が置かれたとき」は**置かれた枚数ぶん**誘発する（公式FAQ `WXDi-P11-073`＝エナチャージ２なら2回）。
+    //   🔴旧＝`grp.moved.length !== 1` で2枚以上なら1回も誘発しなかった。
+    //   付与の「効果１つによって…カードが合計１枚以上置かれたとき」（`SPDi43-13-sub-E1`）は下のループで1回だけ。
+    if (grp.moved.length === 0) continue;
+    for (let rep = 0; rep < grp.moved.length; rep++)
     for (const topNum of ownFieldSources(ownerState)) {
       for (const eff of effsOf(ctx, topNum)) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ENERGY_CHARGE')) continue;
@@ -3837,7 +3841,7 @@ export function collectEnergyAddedSelfTriggers(
         entries.push({
           id: ctx.genId(), playerId: grp.ownerId, cardNum: topNum, effectId: eff.effectId,
           label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（エナチャージ時・原因限定）`,
-          effect: eff, triggeringCardNum: grp.moved[0].cardNum,
+          effect: eff, triggeringCardNum: grp.moved[rep].cardNum,
         });
       }
     }

@@ -8099,6 +8099,8 @@ export interface CardEffect {
      */
     banishedHadAcce?: boolean;
     banishedSourceStory?: string;                      // ON_BANISH watcher の「あなたの＜X＞のシグニの効果によって」＝banishedByOwnEffect に加え、発生源がシグニかつ CardClass に X を含む場合のみ（trashSourceStory と同型）
+    /** 🆕2026-12-06＝「あなたが【エナチャージ】をしたとき」＝【エナチャージ】1回につき1回（エナに置かれた理由を問う。`ena_charge_actions` の差で数える）。 */
+    byEnaChargeKeyword?: boolean;
     duringAttackPhase?: boolean;                      // 「アタックフェイズの間、…したとき」＝アタックフェイズ（ATTACK_*）中のイベントのみ発火（WXEX2-01/WX20-051＝ON_SIGNI_DOWN/UP・WX11-030＝ON_DRAW）
     duringMainPhase?: boolean;                        // 「メインフェイズの間」だけ発火（WX18-052）
     upIncludesLrig?: boolean;                         // ON_SIGNI_BECOMES_UP の「あなたのセンタールリグかシグニ1体がアップ状態になったとき」（WX20-051）＝センタールリグのアップ（lrig_down true→false）でも発火。省略＝シグニのみ

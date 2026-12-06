@@ -1,5 +1,14 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-07 「エナゾーンに１枚置かれたとき」は枚数ぶん・「【エナチャージ】をしたとき」を区別・「このシグニ」は選ばせない・BOUNCE の「このシグニ／他の／正面の」・WXEX1-49（レガシーのレベル2シグニ 345枚 完了）
+
+- **「エナゾーンにカード１枚が置かれたとき」が、2枚以上同時に置かれると1回も誘発しなかった**（`WX03-032-E1` ほか）＝見張り（`energyPowerWatch.ts`＝画面とヘッドレス共通）が「ちょうど1枚増えたとき」だけ＝**置かれた枚数ぶん**誘発（公式FAQ `WXDi-P11-073`）。`collectEnergyAddedSelfTriggers` の由来限定の印刷能力も1枚ごと。付与（「効果１つによって合計１枚以上」）は1回のまま。
+- **「あなたが【エナチャージ】をしたとき」（`WXK04-028-E2`・`WXK11-039-E2`）がエナに置かれた理由を見ていなかった**＝バニッシュでエナに置かれても誘発・エナチャージ２では誘発しなかった＝印 `byEnaChargeKeyword`＋数え `ena_charge_actions`（`ENERGY_CHARGE_FROM_DECK` が1枚以上置いたら1増える）を見張りが前回との差で数える。見張りは collector を通らないので `duringAttackPhase` も見張り側で見る。
+- **「このシグニを／の〜」（`thisCardOnly`）が候補1体のまま選択画面を出していた**（POWER_MODIFY・BANISH・TRASH・EXILE）＝実機 `V-336` で発見＝選ぶ余地の無い対話をその場で解決する `o535ForcedDeclaredSelection` に足した（対象にしない＝ON_TARGETED は立たない）。影響＝live 約500効果。
+- **BOUNCE だけ `thisCardOnly`／`excludeSelf`／`frontOfSelf` を読んでいなかった**＝`WXK03-030-E1` は自分のどのシグニでも、`WX16-028-E1` は相手のどのシグニでも手札に戻せた。
+- **`WXEX1-49-E2`「効果１つによってデッキから３枚以上」が自分のデッキだけ**＝`milledDeckOwner:'any'`（MANUAL）。
+- 検証＝golden `§5.8 レベル2 WX03-032`・`「あなたが【エナチャージ】をしたとき」`・`「このシグニ」「他の」「正面の」は全アクション型`（live を掃く）・`WXEX1-49`（各反転確認）＋全件 golden 4823 PASS＋`npm run gates`＋実機 `v336KarnoTwoCards`（新設・選択画面が出ないことも見る）・`v12*EnergyCharge*`（`src/screens/` を触った）。
+
 ## 2026-12-06 「手札を捨てたとき」はガード・手札上限・相手のターンでも誘発・チアゾーンの走査24か所・オリエンス／ヌアードゥ／フレイスロ大尉（レベル3 🏁404枚・v0.836）
 
 - **「あなたが手札を捨てたとき」の既定が「捨てた本人のターンだけ」だった**＝相手の効果で捨てさせられたとき・【ガード】で捨てたときに誘発しなかった（公式 Q&A `WDA-F02-17`＝相手ルリグのアタックをガードして捨てても誘発する）。真因＝`collectHandDiscardTriggers` の `else if (!isAny && !myIsTurn) continue`。⇒ ターンで絞るのは `triggerCondition.turnOwner` を明記した効果だけ（相手側の見張りにも同じ判定）。影響＝turnOwner 無しの ON_HAND_DISCARDED 約20効果（WXK の「ガードステップ以外で」系・`WXK11-054`・`WXK01-082` ほか）。

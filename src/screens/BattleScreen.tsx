@@ -322,6 +322,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
   const prevLifeCountRef = useRef<{ host: number; guest: number } | null>(null);
   const prevCoinCountRef = useRef<{ host: number; guest: number } | null>(null);
   const prevPowersRef = useRef<Map<string, number> | null>(null);
+  // 🆕2026-12-06＝【エナチャージ】をした回数（「あなたが【エナチャージ】をしたとき」＝`energyPowerWatch.ts`）
+  const prevEnaChargesRef = useRef<{ host: number; guest: number } | undefined>(undefined);
   // Realtime で受け取った game_logs をローカル state に同期
   const prevGameLogsLenRef = useRef<number>(0);
   // defer: true のログを main update 後に一括 flush するバッファ
@@ -1844,13 +1846,14 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     const hostState = bs.host_state, guestState = bs.guest_state;
     // 🆕2026-10-21＝判定はヘッドレスと同じ1本（`controller/energyPowerWatch.ts`）。ここは前回の盤面の記録と書き込みだけ。
     const prevSnap = prevEnergyRef.current && prevPowersRef.current
-      ? { energy: prevEnergyRef.current, powers: prevPowersRef.current } : null;
+      ? { energy: prevEnergyRef.current, powers: prevPowersRef.current, enaCharges: prevEnaChargesRef.current } : null;
     // 初回観測 or push権を持たない（非ホスト）クライアントはスナップショット更新のみ
     const pushable = !!prevSnap && user.id === bs.host_id;
     const { entries, autoUsedByKey, current } = collectEnergyPowerTriggers({ bs, prev: pushable ? prevSnap : null, effectsMap, cardMap: battleCardMap });
     const snapshot = () => {
       prevEnergyRef.current = current.energy;
       prevPowersRef.current = current.powers;
+      prevEnaChargesRef.current = current.enaCharges;
     };
     if (!pushable) { snapshot(); return; }
     if (entries.length === 0) { snapshot(); return; }
@@ -2052,7 +2055,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     ruleMemoRef.current = createRuleCheckMemo();
     lastResolvedEntryIdRef.current = null;
     prevPhaseRef.current = null; prevTurnRef.current = null;
-    prevEnergyRef.current = null; prevPowersRef.current = null;
+    prevEnergyRef.current = null; prevPowersRef.current = null; prevEnaChargesRef.current = undefined;
     prevHandCountRef.current = null;
     prevLifeCountRef.current = null;
     prevCoinCountRef.current = null;

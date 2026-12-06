@@ -73816,6 +73816,96 @@ test('2026-10-21 ヘッドレス（自己対戦・CPU観戦）も画面と同じ
   ok(collectEnergyPowerTriggers({ bs: bs1, prev: first.current, effectsMap, cardMap: cardMap as Map<string, CardData> }).entries.some(e => e.effectId === 'WXDi-P11-073-E1'), '🔴エナが1枚増えたのに【自】が集まらない');
 }));
 
+test('2026-12-06 §5.8 レベル2 WX03-032 「エナゾーンにカード１枚が置かれたとき」は置かれた枚数ぶん誘発（公式FAQ WXDi-P11-073）', () => withSavedCursor(() => {
+  const run = (signi: string, add: string[], extra: Partial<PlayerState> = {}) => {
+    const base = { ...mkState({ signi: [signi, null, null] }), ...extra } as PlayerState;
+    const bs0 = { host_id: 'H', guest_id: 'G', active_user_id: 'H', turn_phase: 'MAIN', host_state: base, guest_state: mkState() } as unknown as BattleStateRow;
+    const first = collectEnergyPowerTriggers({ bs: bs0, prev: null, effectsMap, cardMap: cardMap as Map<string, CardData> });
+    const bs1 = { ...bs0, host_state: { ...base, energy: [...base.energy, ...add] } } as BattleStateRow;
+    return collectEnergyPowerTriggers({ bs: bs1, prev: first.current, effectsMap, cardMap: cardMap as Map<string, CardData> }).entries;
+  };
+  // 🔴旧＝「ちょうど1枚増えたときだけ」＝エナチャージ２で1回も誘発しなかった。
+  eq(run('WX03-032', ['WD01-012#71', 'WD01-012#72']).filter(e => e.effectId === 'WX03-032-E1').length, 2, '🔴カーノ: 2枚置かれたら2回');
+  eq(run('WX03-032', ['WD01-012#71']).filter(e => e.effectId === 'WX03-032-E1').length, 1, 'カーノ: 1枚なら1回');
+  eq(run('WXDi-P11-073', ['WD01-012#71', 'WD01-012#72', 'WD01-012#73']).filter(e => e.effectId === 'WXDi-P11-073-E1').length, 2, 'マリトッツォ《ターン２回》: 3枚でも2回');
+  eq(run('WXDi-CP02-085', ['WD01-012#71', 'WD01-012#72']).filter(e => e.effectId === 'WXDi-CP02-085-E1').length, 1, 'フィーナ《ターン１回》: 1回');
+  // 原因限定（「あなたの効果によってカード１枚が」＝WXK10-047）も枚数ぶん。
+  const host = mkState({ signi: ['WXK10-047', null, null] });
+  const r = collectEnergyAddedSelfTriggers({ ...trigCtx(HOST), turnPhase: 'MAIN' },
+    [{ ownerId: HOST, moved: [{ cardNum: 'WD01-012#71', from: 'deck' }, { cardNum: 'WD01-012#72', from: 'deck' }] }], HOST, 'WX01-093', host, mkState()).entries;
+  eq(r.filter(e => e.effectId === 'WXK10-047-E2').length, 2, '🔴マリモ: 効果で2枚置かれたら2回');
+}));
+
+test('2026-12-06 §5.8 レベル2 「このシグニ」「他の」「正面の」は全アクション型で候補を絞る（live から掃く）', () => withSavedCursor(() => {
+  // 🔴旧＝①POWER_MODIFY/BANISH/TRASH/EXILE{thisCardOnly} が候補1体（自分）のまま選択UIを出していた（実機 V-336 で発見）
+  //   ②BOUNCE は thisCardOnly を読まず、自分のどのシグニでも戻せた（`WXK03-030-E1`）。
+  //   「このシグニ」は原文に「対象とし」が無い＝選ばせない。「他の」は効果元を除く。「正面の」は正面の1体だけ。
+  const KEYS = ['thisCardOnly', 'excludeSelf', 'frontOfSelf'] as const;
+  const seen = new Map<string, { effectId: string; action: EffectAction; key: typeof KEYS[number] }>();
+  const walk = (a: unknown, effectId: string) => {
+    if (!a || typeof a !== 'object') return;
+    const o = a as Record<string, unknown>;
+    const tgt = o.target as { type?: string; filter?: Record<string, unknown> } | undefined;
+    if (typeof o.type === 'string' && tgt?.type === 'SIGNI' && tgt.filter) {
+      for (const k of KEYS) if (tgt.filter[k] && !(k === 'thisCardOnly' && o.optional) && !seen.has(`${o.type}.${k}`)) {
+        seen.set(`${o.type}.${k}`, { effectId, action: o as unknown as EffectAction, key: k });
+      }
+    }
+    // 付与される【常】（GRANT_EFFECT.effect）は executeAction を通らない（常時効果の側が読む）
+    for (const [k, v] of Object.entries(o)) if (v && typeof v === 'object' && !(k === 'effect' && (v as { effectType?: string }).effectType === 'CONTINUOUS')) walk(v, effectId);
+  };
+  for (const [, effs] of effectsMap) for (const e of effs) if (e.effectType !== 'CONTINUOUS') walk(e.action, e.effectId);
+  const bad: string[] = [];
+  for (const [label, { effectId, action, key }] of seen) {
+    const src = findCard(c => c.Type === 'シグニ' && Number(c.Level) <= 2);
+    const other = findCard(c => c.Type === 'シグニ' && c.CardNum !== src && Number(c.Level) <= 2);
+    const oppL = findCard(c => c.Type === 'シグニ' && ![src, other].includes(c.CardNum) && Number(c.Level) <= 2);
+    const oppFront = findCard(c => c.Type === 'シグニ' && ![src, other, oppL].includes(c.CardNum) && Number(c.Level) <= 2);
+    // 効果元は自分の左（ゾーン0）＝正面は相手のゾーン2
+    const ctx = mkCtx({ signi: [src, other, null] }, { signi: [oppL, null, oppFront] }, src);
+    let r: ExecResult;
+    try { r = executeAction(action, ctx); } catch { continue; }
+    if (r.done || r.pending.type !== 'SELECT_TARGET') continue;
+    const cands = (r.pending as { candidates: string[] }).candidates;
+    // REARRANGE_SIGNI の swap はエナのシグニを選ぶ（効果元とは別の選択）
+    if (key === 'thisCardOnly' && !(action.type === 'REARRANGE_SIGNI' && !cands.includes(src))) bad.push(`${label}(${effectId}) 選択UI[${cands.join('/')}]`);
+    if (key === 'excludeSelf' && cands.includes(src)) bad.push(`${label}(${effectId}) 効果元が候補`);
+    if (key === 'frontOfSelf' && cands.some(n => n !== oppFront)) bad.push(`${label}(${effectId}) 正面以外が候補[${cands.join('/')}]`);
+  }
+  eq(bad.join(' '), '', '🔴候補の絞りが効いていない型');
+  ok(seen.has('POWER_MODIFY.thisCardOnly') && seen.has('BOUNCE.thisCardOnly'), '（前提）live に該当がある');
+}));
+
+test('2026-12-06 §5.8 レベル2 WXEX1-49 「効果１つによってデッキから３枚以上」は相手のデッキでも誘発', () => withSavedCursor(() => {
+  const host = mkState({ signi: ['WXEX1-49', null, null] });
+  const has = (r: { entries: StackEntry[] }) => r.entries.some(e => e.effectId === 'WXEX1-49-E2');
+  // 🔴旧＝milledDeckOwner:self＝相手のデッキを3枚削っても誘発しなかった（原文は「あなたの」と書かない）。
+  eq(has(collectMillTriggers(trigCtx(HOST), HOST, host, mkState(), 0, 3)), true, '🔴相手のデッキ3枚で誘発');
+  eq(has(collectMillTriggers(trigCtx(HOST), HOST, host, mkState(), 3, 0)), true, '自分のデッキ3枚で誘発');
+  eq(has(collectMillTriggers(trigCtx(HOST), HOST, host, mkState(), 2, 0)), false, '2枚では誘発しない');
+}));
+
+test('2026-12-06 §5.8 「あなたが【エナチャージ】をしたとき」は【エナチャージ】をした回数で数える（WXK04-028・WXK11-039）', () => withSavedCursor(() => {
+  eq(effectsMap.get('WXK04-028')!.find(e => e.effectId === 'WXK04-028-E2')!.triggerCondition?.byEnaChargeKeyword, true, 'WXK04-028-E2 に印');
+  eq(effectsMap.get('WXK11-039')!.find(e => e.effectId === 'WXK11-039-E2')!.triggerCondition?.byEnaChargeKeyword, true, 'WXK11-039-E2 に印');
+  const run = (phase: string, add: string[], charges: number) => {
+    const base = mkState({ signi: ['WXK04-028', 'WXK11-039', null] });
+    const bs0 = { host_id: 'H', guest_id: 'G', active_user_id: 'H', turn_phase: phase, host_state: base, guest_state: mkState() } as unknown as BattleStateRow;
+    const first = collectEnergyPowerTriggers({ bs: bs0, prev: null, effectsMap, cardMap: cardMap as Map<string, CardData> });
+    const bs1 = { ...bs0, host_state: { ...base, energy: [...base.energy, ...add], ena_charge_actions: charges } } as BattleStateRow;
+    return collectEnergyPowerTriggers({ bs: bs1, prev: first.current, effectsMap, cardMap: cardMap as Map<string, CardData> }).entries.map(e => e.effectId);
+  };
+  // 🔴旧＝エナに置かれた理由を見ていなかった（バニッシュでエナに置かれても誘発）。
+  eq(run('MAIN', ['WD01-012#71'], 0).includes('WXK04-028-E2'), false, '🔴【エナチャージ】でなく置かれただけでは誘発しない');
+  eq(run('MAIN', ['WD01-012#71', 'WD01-012#72'], 1).filter(x => x === 'WXK04-028-E2').length, 1, '🔴エナチャージ２で1回');
+  eq(run('MAIN', ['WD01-012#71'], 1).includes('WXK11-039-E2'), false, 'WXK11-039 はアタックフェイズの間だけ');
+  eq(run('ATTACK_SIGNI', ['WD01-012#71'], 1).includes('WXK11-039-E2'), true, 'WXK11-039 アタックフェイズなら誘発');
+  // 数える側＝ENERGY_CHARGE_FROM_DECK が1回ごとに1増える（デッキ0枚なら増えない）。
+  const ctx = mkCtx({}, {});
+  const r = executeAction({ type: 'ENERGY_CHARGE_FROM_DECK', owner: 'self', count: 2 } as EffectAction, ctx);
+  eq(r.ownerState.ena_charge_actions, 1, '【エナチャージ２】で1回');
+}));
+
 test('2026-10-21 ヘッドレスは「〜した直後」の印（手札・ゾーン移動・ドライブ・ビート・ウィルス・相手のスペル）を両席とも処理する', () => withSavedCursor(() => {
   // 🔴旧＝画面の見張りにしか無く、ヘッドレス（自己対戦・CPU観戦）ではこれらの【自】が発動しなかった（変更前の 2,838戦で合計1回）。
   const st = { ...mkState({ signi: ['WX11-036', null, null] }), zone_moved_just: ['WX11-036'], hand_discarded_just: ['WD01-012#3'] } as unknown as PlayerState;

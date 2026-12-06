@@ -2583,6 +2583,16 @@ function execBounce(a: BounceAction, ctx: ExecCtx): ExecResult {
   //   前段が空振りした回に別のシグニを戻すほうが誤り。
   if (a.targetsLastProcessed) cands = cands.filter(n => (ctx.lastProcessedCards ?? []).includes(n));
   if (a.fixedCardNums) cands = cands.filter(n => a.fixedCardNums!.includes(n));
+  // 🆕2026-12-06（§5.8 レベル2）＝「**このシグニ**を場から手札に戻し」（`thisCardOnly`）。🔴旧＝`matchesFilter` が黙って無視＝
+  //   自分の**どのシグニでも**戻せた（`WXK03-030-E1`）。BANISH/TRASH/DOWN と同じく効果元だけに絞る（場に居なければ何もしない）。
+  if (tgt.filter?.thisCardOnly) cands = cands.filter(n => n === ctx.sourceCardNum);
+  //   同じく「（あなたの）他の」（`excludeSelf`）・「正面の」（`frontOfSelf`）も BOUNCE だけ読み手が無かった
+  //   （`WX16-028-E1`「正面のシグニ１体を対象とし…それを手札に戻す」で相手のどのシグニでも戻せた）。
+  if (tgt.filter?.excludeSelf && ctx.sourceCardNum) cands = cands.filter(n => n !== ctx.sourceCardNum);
+  if (tgt.filter?.frontOfSelf) {
+    const frontNum = tgt.owner === 'opponent' ? resolveFrontOfSelfCardNum(ctx) : undefined;
+    cands = frontNum ? cands.filter(n => n === frontNum) : [];
+  }
   const scope: TargetScope = bounceScope;
 
   function applyBounce(selected: string[], c: ExecCtx): ExecCtx {
@@ -3948,6 +3958,8 @@ function execEnergyChargeFromDeck(a: EnergyChargeFromDeckAction, ctx: ExecCtx): 
     deck: state.deck.slice(count),
     energy: [...state.energy, ...took],
     self_deck_to_energy_this_turn: (state.self_deck_to_energy_this_turn ?? 0) + took.length,
+    // 「あなたが【エナチャージ】をしたとき」の数え（1枚以上置いたときだけ＝デッキ0枚なら【エナチャージ】をしていない）
+    ...(took.length > 0 ? { ena_charge_actions: (state.ena_charge_actions ?? 0) + 1 } : {}),
   };
   // エナに置いたカードを lastProcessedCards に記録（「この方法で＜X＞のシグニがエナゾーンに置かれた場合」
   // ＝後続 LAST_PROCESSED_MATCHES の参照用。WXEX1-43-BURST）
@@ -12246,8 +12258,13 @@ function o535ForcedDeclaredSelection(
   if (p.type !== 'SELECT_TARGET') return null;
   if (p.unplaceableCards?.length) return null;
   if (p.selectionConstraint || p.totalPowerMax !== undefined || p.totalLevelMax !== undefined) return null;
-  const then = p.thenAction as { targetsStored?: boolean; fixedCardNums?: string[] };
-  const declared = then.targetsStored === true || (then.fixedCardNums?.length ?? 0) > 0;
+  const then = p.thenAction as { targetsStored?: boolean; fixedCardNums?: string[]; target?: { filter?: { thisCardOnly?: boolean } } };
+  // 🆕2026-12-06（§5.8 レベル2・実機 `V-336` で見つけた）＝「**このシグニ**を／の〜」（`target.filter.thisCardOnly`）も選ぶ余地が無い
+  //   ＝原文に「対象とし」が無い＝選ばせない・対象にもしない（`autoTargetedCards` に積まない＝ON_TARGETED は立たない）。
+  //   🔴旧＝POWER_MODIFY／BANISH／TRASH／EXILE が候補1体（自分）のまま選択UIを出していた（`WX03-032` の+3000 で1誘発ごとに「決定」）。
+  //   ⚠対戦相手が選ぶ形（`opponentResponds`）は除く。
+  const thisCardOnly = then.target?.filter?.thisCardOnly === true && !p.opponentResponds;
+  const declared = then.targetsStored === true || (then.fixedCardNums?.length ?? 0) > 0 || thisCardOnly;
   if (!declared) return null;
   // 🔴🔑**`pending.optional` で切る**（`a.optional` だけを見て `upToCount` を通す形は**試して戻した**）＝
   //   `upToCount` は「宣言で使い切った『まで』」ではなく、**帰結側の「〜して**もよい**」にも使われている**。
