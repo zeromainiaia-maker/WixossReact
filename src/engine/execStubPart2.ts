@@ -4670,9 +4670,7 @@ export function execStubPart2(
       || stub.id === 'PREVENT_OPP_SIGNI_ABILITY_GAIN'
       || stub.id === 'PREVENT_SIGNI_ABILITY_LOSS_BY_OPP' || stub.id === 'PREVENT_POWER_MINUS_BY_OPP'
       || stub.id === 'PREVENT_OPP_POWER_PLUS' || stub.id === 'PREVENT_ABILITY_CHANGE_BY_OPP'
-      || stub.id === 'PREVENT_SIGNI_DOWN_BY_OPP'
       || stub.id === 'PREVENT_INFECTED_SIGNI_ACTIVATE'
-      || stub.id === 'SIGNI_CANT_BOUNCE_FROM_FIELD'
       || stub.id === 'SIGNI_PROTECT_MOVE_EXCEPT_ENERGY') {
     return done(addLog(ctx, `[保護効果: ${stub.id}]`));
   }
@@ -4681,6 +4679,20 @@ export function execStubPart2(
   //   `WX13-029-E1` の選択肢③は**選んでも何も起きなかった**）。⇒ 状態フラグを立て、
   //   `effectEngine.ts` の能力付与 `protected_` 収集がこれを読む（ターン終了時リセットは `turnScopedState.ts` に登録済み）。
   // ⚠**対象は「あなたのシグニ」＝効果を使った側**なので `ownerState` に立てる。
+  // 表示: SIGNI_CANT_BOUNCE_FROM_FIELD: このターン、あなたのシグニは場から手札に戻らない
+  // 🆕2026-12-06（§5.8 `WX13-029-E1`②）＝解決したら**このターンのフラグ**を立てる（判定は `enforceTurnSigniLocks`）。
+  //   🔴旧＝上の共通枝でログを出すだけ＝選んでも何も起きなかった。⚠【常】の宣言（`WXK05-024-E1`）は executeAction を通らず
+  //   `collectBounceProtectedSigni` が effectsMap から読む＝ここへは来ない。
+  if (stub.id === 'SIGNI_CANT_BOUNCE_FROM_FIELD') {
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, signi_bounce_blocked_this_turn: true } },
+      'このターン、あなたのシグニは場から手札に戻らない'));
+  }
+  // 表示: PREVENT_SIGNI_DOWN_BY_OPP: このターン、あなたのシグニは対戦相手の効果によってダウンしない
+  // 🆕2026-12-06（§5.8 `WX13-029-E1`④）＝同上（🔴旧＝ログだけ）。
+  if (stub.id === 'PREVENT_SIGNI_DOWN_BY_OPP') {
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, signi_down_by_opp_blocked_this_turn: true } },
+      'このターン、あなたのシグニは対戦相手の効果によってダウンしない'));
+  }
   if (stub.id === 'SUPPRESS_GAIN_ABILITY') {
     return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, ability_gain_blocked_this_turn: true } },
       'このターン、あなたのシグニは新たに能力を得られない'));

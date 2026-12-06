@@ -2621,10 +2621,13 @@ export function isTrashImmuneByOpponent(
   cardMap: Map<string, CardData>,
   effectsMap?: Map<string, CardEffect[]>,
 ): boolean {
+  // 🔴2026-12-06（§5.8 `WX12-023`）＝**能力を失った宣言者は宣言しない**（`abilities_removed` は個体番号・ルリグは `lrig_abilities_disabled`）。
+  const lost = new Set(declarerState.abilities_removed ?? []);
+  const lrigTop = declarerState.lrig_abilities_disabled ? undefined : declarerState.field.lrig.at(-1);
   const sources = [
     ...fieldSigniStacks(declarerState).flatMap(st => (st?.at(-1) ? [st.at(-1)!] : [])),
-    ...(declarerState.field.lrig.at(-1) ? [declarerState.field.lrig.at(-1)!] : []),
-  ];
+    ...(lrigTop ? [lrigTop] : []),
+  ].filter(n => !lost.has(n) && !lost.has(getCardNum(n)));
   for (const num of sources) {
     const base = getCardNum(num);
     const effs = effectsMap?.get(num) ?? effectsMap?.get(base) ?? cardMap.get(base)?.effects ?? [];
@@ -2721,10 +2724,13 @@ export function isEnergyImmuneByOpponent(
   cardMap: Map<string, CardData>,
   effectsMap?: Map<string, CardEffect[]>,
 ): boolean {
+  // 🔴2026-12-06（§5.8 `WX12-023`）＝**能力を失った宣言者は宣言しない**（`abilities_removed` は個体番号・ルリグは `lrig_abilities_disabled`）。
+  const lost = new Set(declarerState.abilities_removed ?? []);
+  const lrigTop = declarerState.lrig_abilities_disabled ? undefined : declarerState.field.lrig.at(-1);
   const sources = [
     ...fieldSigniStacks(declarerState).flatMap(st => (st?.at(-1) ? [st.at(-1)!] : [])),
-    ...(declarerState.field.lrig.at(-1) ? [declarerState.field.lrig.at(-1)!] : []),
-  ];
+    ...(lrigTop ? [lrigTop] : []),
+  ].filter(n => !lost.has(n) && !lost.has(getCardNum(n)));
   for (const num of sources) {
     const base = getCardNum(num);
     const effs = effectsMap?.get(num) ?? effectsMap?.get(base) ?? cardMap.get(base)?.effects ?? [];

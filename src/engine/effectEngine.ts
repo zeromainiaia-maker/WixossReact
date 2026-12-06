@@ -6227,6 +6227,8 @@ export function collectDownProtectedSigni(
     if (!stack?.length) continue;
     const top = stack[stack.length - 1];
     if (state.keyword_grants?.[top]?.includes('__down_protect__')) protected_.add(top);
+    // 🆕2026-12-06（§5.8 `WX13-029-E1`④）＝「このターン、あなたのシグニは対戦相手の効果によってダウンしない」
+    if (state.signi_down_by_opp_blocked_this_turn) protected_.add(top);
   }
   return [...protected_];
 }
@@ -6419,12 +6421,14 @@ export function collectBanishEffectProtectedSigni(
         ? eff.action.steps.filter((step): step is GrantProtectionAction => step.type === 'GRANT_PROTECTION')
         : eff.action.type === 'GRANT_PROTECTION' ? [eff.action as GrantProtectionAction] : [];
       for (const gp of protectionActions) {
-      // rule は従来どおり opponent 指定だけを受理し、any をルール処理（power<=0）へ広げない。
+      // 🔴2026-12-06（§5.8 `WX13-029`）＝ルール処理（power<=0）は**発生源を問わない「バニッシュされない」でも防ぐ**（公式FAQ＝
+      //   `WD20-011`・`WXEX2-07`・`WX12-037`「パワー0以下になってもルール処理でバニッシュされず場に残る」）。
+      //   旧＝opponent 指定だけを受理し any を弾いていた（向きが逆）。⚠opponent 指定は従来どおり受理（公式の記述が未確認＝変えない）。
       // 効果解決では any または実際の効果オーナーに一致する保護だけを受理する。
       if (effectSourceOwner === 'battle'
         ? (gp.sourceOwner !== undefined && gp.sourceOwner !== 'any')
         : effectSourceOwner === 'rule'
-        ? gp.sourceOwner !== 'opponent'
+        ? gp.sourceOwner === 'self'
         : gp.sourceOwner !== 'any' && gp.sourceOwner !== effectSourceOwner) continue;
       // bySourceType/bySourceLevel（「レベル2以下のルリグとシグニの効果によって…」等）は
       // 発生源カードを知る効果解決文脈でのみ
@@ -6478,7 +6482,7 @@ export function collectBanishEffectProtectedSigni(
         if (effectSourceOwner === 'battle'
           ? (gp.sourceOwner !== undefined && gp.sourceOwner !== 'any')
           : effectSourceOwner === 'rule'
-          ? gp.sourceOwner !== 'opponent'
+          ? gp.sourceOwner === 'self'
           : gp.sourceOwner !== 'any' && gp.sourceOwner !== effectSourceOwner) continue;
         if (gp.bySourceType || gp.bySourceLevel !== undefined) continue;
         if (!gp.from?.includes('BANISH') && !gp.from?.includes('any')) continue;
@@ -6493,6 +6497,9 @@ export function collectBanishEffectProtectedSigni(
   // AUTO/ACTIVATED の集合耐性は field_grants_active に保護キーワードとして保持される。
   // filter は activeFieldGrantKeywordsForSigni が毎回評価するため、付与後に場へ出たシグニも対象になる。
   const fieldKeywordBlocks = (keyword: string): boolean => {
+    // 🆕2026-12-06（§5.8 `WX13-029-E1`①）＝「このターン、あなたのシグニはバニッシュされない」＝場レベルの素の「バニッシュされない」は
+    //   発生源を問わない（バトル・ルール処理も含む＝個体付与の `hasBanishResist` と同じ扱い）。
+    if (keyword === 'バニッシュされない') return true;
     if (!keyword.startsWith('PROTECTION:')) return false;
     const [, fromRaw = '', owner = ''] = keyword.split(':');
     const from = fromRaw.split(',').filter(Boolean);
@@ -6500,7 +6507,7 @@ export function collectBanishEffectProtectedSigni(
     return effectSourceOwner === 'battle'
       ? owner === 'any' || owner === ''
       : effectSourceOwner === 'rule'
-      ? owner === 'opponent'
+      ? owner !== 'self'
       : owner === 'any' || owner === effectSourceOwner;
   };
   for (const stack of fieldSigniStacks(state)) {
@@ -6550,12 +6557,18 @@ export function collectBanishBySourceProtectedSigni(
   const srcIsSigni = srcType.includes('シグニ') || srcType.includes('レゾナ');
   const srcIsLrig = srcType.includes('ルリグ');
   const srcIsSpell = srcType.includes('スペル');
-  const srcIsArts = srcType.includes('アーツ') || srcType.includes('ピース') || srcType.includes('キー');
+  // 🔴2026-12-06（§5.8 `WX12-018`）＝**ピース・キーはアーツではない**（別のカード種別）。原文も「キーとアーツの効果を受けない」
+  //   （`WXEX1-37`）と書き分けている。旧＝アーツに含めていた＝「アーツ以外の効果を受けない」がピース・キーの効果を通し、
+  //   「アーツの効果を受けない」がピース・キーの効果まで遮っていた。
+  const srcIsArts = srcType.includes('アーツ');
+  const srcIsPiece = srcType.includes('ピース');
+  const srcIsKey = srcType.includes('キー');
   const matchesSource = (types: GrantProtectionAction['bySourceType']): boolean => {
     if (!types) return true;
     const list = Array.isArray(types) ? types : [types];
     return list.some(t => (t === 'シグニ' && srcIsSigni) || (t === 'ルリグ' && srcIsLrig)
-      || (t === 'スペル' && srcIsSpell) || (t === 'アーツ' && srcIsArts));
+      || (t === 'スペル' && srcIsSpell) || (t === 'アーツ' && srcIsArts)
+      || (t === 'ピース' && srcIsPiece) || (t === 'キー' && srcIsKey));
   };
   const matchesSourceLevel = (level: GrantProtectionAction['bySourceLevel']): boolean => {
     if (level === undefined) return true;
@@ -6866,7 +6879,12 @@ export function collectEffectImmuneSigni(
   const srcIsLrig = srcType.includes('ルリグ');
   const srcIsSigni = srcType.includes('シグニ') || srcType.includes('レゾナ');
   const srcIsSpell = srcType.includes('スペル');
-  const srcIsArts = srcType.includes('アーツ') || srcType.includes('ピース') || srcType.includes('キー');
+  // 🔴2026-12-06（§5.8 `WX12-018`）＝**ピース・キーはアーツではない**（別のカード種別）。原文も「キーとアーツの効果を受けない」
+  //   （`WXEX1-37`）と書き分けている。旧＝アーツに含めていた＝「アーツ以外の効果を受けない」がピース・キーの効果を通し、
+  //   「アーツの効果を受けない」がピース・キーの効果まで遮っていた。
+  const srcIsArts = srcType.includes('アーツ');
+  const srcIsPiece = srcType.includes('ピース');
+  const srcIsKey = srcType.includes('キー');
 
   const sourceMatches = (from: string[] | undefined): boolean => {
     if (!from) return false;
@@ -6875,6 +6893,8 @@ export function collectEffectImmuneSigni(
     if (srcIsSigni && from.includes('シグニ')) return true;
     if (srcIsSpell && from.includes('スペル')) return true;
     if (srcIsArts && from.includes('アーツ')) return true;
+    if (srcIsPiece && from.includes('ピース')) return true;
+    if (srcIsKey && from.includes('キー')) return true;
     return false;
   };
   const exceptMatches = (ex: { sourceType: string } | undefined): boolean => {
@@ -6882,7 +6902,9 @@ export function collectEffectImmuneSigni(
     return (ex.sourceType === 'ルリグ' && srcIsLrig)
       || (ex.sourceType === 'シグニ' && srcIsSigni)
       || (ex.sourceType === 'スペル' && srcIsSpell)
-      || (ex.sourceType === 'アーツ' && srcIsArts);
+      || (ex.sourceType === 'アーツ' && srcIsArts)
+      || (ex.sourceType === 'ピース' && srcIsPiece)
+      || (ex.sourceType === 'キー' && srcIsKey);
   };
 
   // CONTINUOUS の SEQUENCE は各 step が同時に常在する。POWER_MODIFY 側は既に再帰抽出する一方、
@@ -7185,6 +7207,10 @@ export function collectBounceProtectedSigni(
         if (inSigniField) protected_.add(topNum);
       }
     }
+  }
+  // 🆕2026-12-06（§5.8 `WX13-029-E1`②）＝「このターン、あなたのシグニは場から手札に戻らない」（あとから出たシグニも）
+  if (state.signi_bounce_blocked_this_turn) {
+    for (const s of fieldSigniStacks(state)) { const t = s?.at(-1); if (t) protected_.add(t); }
   }
   return [...protected_];
 }

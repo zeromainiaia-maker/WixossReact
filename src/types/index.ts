@@ -704,6 +704,17 @@ export interface PlayerState {
    */
   ability_gain_blocked_this_turn?: boolean;
   /**
+   * 🆕2026-12-06（§5.8 `WX13-029-E1`②）＝「このターン、あなたのシグニは場から手札に戻らない」。
+   *   誰の効果でも戻らない（FAQ＝レゾナもルリグデッキへ行かず場に残る）。あとから場に出たシグニにも効く。
+   *   判定は `effectExecutor.ts` の `enforceTurnSigniLocks`（効果の出口で、場から手札／レゾナはルリグデッキへ動いたシグニを戻す）。
+   */
+  signi_bounce_blocked_this_turn?: boolean;
+  /**
+   * 🆕2026-12-06（§5.8 `WX13-029-E1`④）＝「このターン、あなたのシグニは対戦相手の効果によってダウンしない」。
+   *   判定は `enforceTurnSigniLocks`（相手の効果で新たにダウンしたシグニを起こす）＋候補からの除外（`collectDownProtectedSigni`）。
+   */
+  signi_down_by_opp_blocked_this_turn?: boolean;
+  /**
    * §6.4 O-10（続き507）＝**「代わりに〜、ターン終了時まで、この能力を失う」で自壊した効果の effectId**。
    *
    * 🔑この語彙の能力は「置換を1回起こすこと」**だけ**が仕事なので、能力喪失を `abilities_removed`

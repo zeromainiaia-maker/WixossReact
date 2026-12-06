@@ -186,6 +186,8 @@ const CONVENTION_TURN_SCOPED_STATE = {
   // 🆕「このターン、あなたのシグニは新たに能力を得られない」（§5.3 `O-159`・2026-08-30）。
   // ⚠`*_this_turn` 命名なので**規約テーブル側**に置く（IRREGULAR 側に書くと `satisfies` が落ちる）。
   ability_gain_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'one-shot ability-gain lockout for the current turn (O-159)' },
+  signi_bounce_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'WX13-029 ②: your signi do not return from field to hand this turn' },
+  signi_down_by_opp_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: "WX13-029 ④: your signi are not downed by the opponent's effects this turn" },
 } as const satisfies Record<ConventionTurnScopedField, TurnScopedSpec>;
 
 /** 命名規約外だがターン限定であることを型コメント・setter・readerから確認したフィールド。 */

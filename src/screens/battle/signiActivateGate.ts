@@ -211,6 +211,8 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
     !e.costUnparsed &&
     // 🆕2026-12-06（§5.8 `WX05-022`）＝「このシグニを手札に戻す」コストは手札に加えられない間は払えない。
     !(e.cost?.bounceSelf && isHandGainBlockedForCost({ my, op, isMyTurn, phase, cardMap, effectsMap })) &&
+    // 🆕2026-12-06（§5.8 `WX13-029`②）＝「このターン、あなたのシグニは場から手札に戻らない」間も払えない。
+    !(e.cost?.bounceSelf && my.signi_bounce_blocked_this_turn) &&
     canPayExileLrigFromLrigDeck(e, my, cardMap) &&
     !(e.usageLimit === 'once_per_turn' && (my.actions_done ?? []).includes(e.effectId)) &&
     !(e.usageLimit === 'twice_per_turn' && (my.actions_done ?? []).filter(id => id === e.effectId).length >= 2) &&

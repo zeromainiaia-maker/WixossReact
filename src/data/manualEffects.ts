@@ -6223,9 +6223,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // WX19-048-E1 中盾 ティンベー：「対戦相手のターンの間、カード名に《盾》を含むあなたのシグニは対戦相手のシグニの効果を受けない」。
   //   activeCondition:TURN_OWNER(opponent) は既存維持＋subjectFilter:{cardName:'盾'}。
   "WX19-048": [{"effectId":"WX19-048-E1","effectType":"CONTINUOUS","activeCondition":{"type":"TURN_OWNER","owner":"opponent"},"action":{"type":"GRANT_PROTECTION","subjectFilter":{"cardType":"シグニ","cardName":"盾"},"subjectOwner":"self","from":["シグニ"],"sourceOwner":"opponent","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
-  // WXEX1-37-E1 コードアクセル アパッチ：「あなたのドライブ状態のシグニは対戦相手の、キーとアーツの効果を受けない」→ isDrive。
+  // WXEX1-37-E1 コードアクセル アパッチ：「あなたのドライブ状態のシグニは対戦相手の、キーとアーツの効果を受けない」→ isDrive。🆕2026-12-06＝キーはアーツではない＝from に「キー」を並べる。
   //   キーは srcIsArts（アーツ/ピース/キー）に含まれるため from:['アーツ'] で判定される。
-  "WXEX1-37": [{"effectId":"WXEX1-37-E1","effectType":"CONTINUOUS","action":{"type":"GRANT_PROTECTION","subjectFilter":{"cardType":"シグニ","isDrive":true},"subjectOwner":"self","from":["アーツ"],"sourceOwner":"opponent","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
+  "WXEX1-37": [{"effectId":"WXEX1-37-E1","effectType":"CONTINUOUS","action":{"type":"GRANT_PROTECTION","subjectFilter":{"cardType":"シグニ","isDrive":true},"subjectOwner":"self","from":["キー","アーツ"],"sourceOwner":"opponent","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
   // WX08-017-E1 日進月歩（アーツ・SEQUENCE内 GRANT_PROTECTION）：
   //   「その後、ターン終了時まで、あなたのパワー30000以上のすべてのシグニは『対戦相手のアーツの効果を受けない』を得る」。
   //   step2 count:1→'ALL'（すべてのシグニ）＋duration PERMANENT→UNTIL_END_OF_TURN。execGrantProtection が count:'ALL' を
@@ -10041,14 +10041,15 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
       effectType: 'AUTO',
       timing: ['ON_ATTACK_SIGNI'],
       triggerScope: 'self',
-      condition: {
-        type: 'AND',
-        conditions: [
-          { type: 'LRIG_TRASH_COUNT', cardType: 'アーツ', operator: 'gte', value: 4 },
-          { type: 'FIELD_CLASS_COUNT', owner: 'self', story: '天使', operator: 'gte', value: 3 },
-        ],
+      // 🔴2026-12-06（§5.8）＝「アーツが４枚以上あるかぎり〜を得る」は能力を持つ条件＝誘発時（`condition`）、
+      //   「＜天使＞のシグニが３体ある場合」は**解決時**の条件＝`CONDITIONAL`。旧＝両方を `condition` に入れて誘発時に見ていた
+      //   （アタック時に3体いれば、解決までに減っても全体トラッシュが起きた）。
+      condition: { type: 'LRIG_TRASH_COUNT', cardType: 'アーツ', operator: 'gte', value: 4 },
+      action: {
+        type: 'CONDITIONAL',
+        condition: { type: 'FIELD_CLASS_COUNT', owner: 'self', story: '天使', operator: 'gte', value: 3 },
+        then: { type: 'TRASH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' } },
       },
-      action: { type: 'TRASH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' } },
       duration: 'INSTANT',
       mandatory: true,
       parseStatus: 'MANUAL',
@@ -12784,6 +12785,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   ],
   // `O-407`＝「引いた枚数までの数の**シグニ**を対象とし、それらをアップするかダウンする」＝持ち主を問わない（旧 `self`）。
   "WX11-030": [
+    // 🆕2026-12-06（§5.8）＝「あなたか対戦相手の／いずれかのプレイヤーのライフバーストが発動したとき」＝両側（`triggerScope:any`・収集は `collectLifeBurstActivatedTriggers`）。
+    {"effectId":"WX11-030-E1","effectType":"AUTO","timing":["ON_LIFE_BURST"],"triggerScope":"any","action":{"type":"DRAW","owner":"self","count":1},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
     {"effectId":"WX11-030-E2","effectType":"AUTO","timing":["ON_DRAW"],"triggerCondition":{"duringAttackPhase":true},"usageLimit":"once_per_turn","action":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"up","label":"対象をアップする","action":{"type":"UP","target":{"type":"SIGNI","owner":"any","count":{"$ref":"cards_drawn_this_attack_phase"},"filter":{"cardType":"シグニ"},"upToCount":true}}},{"choiceId":"down","label":"対象をダウンする","action":{"type":"DOWN","target":{"type":"SIGNI","owner":"any","count":{"$ref":"cards_drawn_this_attack_phase"},"filter":{"cardType":"シグニ"},"upToCount":true}}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
   // `O-432`＝「**このターンにアタックした**対戦相手のシグニ１体を対象とし」の限定（受け皿 `attackedThisTurn`）。
@@ -12839,7 +12842,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   ],
   // `O-461`＝選択肢①「あなたの**すべての**シグニはバニッシュされない」（旧 `count:1`＝1体しか守れなかった）。
   "WX13-029": [
-    {"effectId":"WX13-029-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","action":{"type":"CHOOSE","choose_count":1,"from_count":4,"choices":[{"choiceId":"c0","label":"選択肢1","action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":"ALL"},"from":["BANISH"],"sourceOwner":"any","duration":"PERMANENT"}},{"choiceId":"c1","label":"選択肢2","action":{"type":"STUB","id":"SIGNI_CANT_BOUNCE_FROM_FIELD"}},{"choiceId":"c2","label":"選択肢3","action":{"type":"STUB","id":"SUPPRESS_GAIN_ABILITY"}},{"choiceId":"c3","label":"選択肢4","action":{"type":"STUB","id":"PREVENT_SIGNI_DOWN_BY_OPP"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+    // 🔴2026-12-06（§5.8）＝4択とも「このターン、あなたのシグニは〜」＝あとから場に出たシグニにも効き、ノーザンセブンが場を離れても続く（公式FAQ）。
+    //   旧＝①は解決時点のシグニへの個体付与（PERMANENT＝ターンを越えて残る）・②④はログを出すだけで何も起きなかった。
+    //   ①＝場レベルの「バニッシュされない」（バトル・ルール処理も防ぐ）／②④＝このターンのフラグ（execStubPart2 → enforceTurnSigniLocks）。
+    {"effectId":"WX13-029-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","action":{"type":"CHOOSE","choose_count":1,"from_count":4,"choices":[{"choiceId":"c0","label":"①このターン、あなたのシグニはバニッシュされない","action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":"ALL"},"keyword":"バニッシュされない","duration":"UNTIL_END_OF_TURN","fieldWide":true}},{"choiceId":"c1","label":"②このターン、あなたのシグニは場から手札に戻らない","action":{"type":"STUB","id":"SIGNI_CANT_BOUNCE_FROM_FIELD"}},{"choiceId":"c2","label":"③このターン、あなたのシグニは新たに能力を得られない","action":{"type":"STUB","id":"SUPPRESS_GAIN_ABILITY"}},{"choiceId":"c3","label":"④このターン、あなたのシグニは対戦相手の効果によってダウンしない","action":{"type":"STUB","id":"PREVENT_SIGNI_DOWN_BY_OPP"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
   // `O-462`＝「この下から**好きな枚数**のシグニ」（旧は最大9枚に固定）。
   "WX17-026": [
@@ -12915,6 +12921,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   ],
   // `O-506`＝「**アタックフェイズの間**、あなたが【エナチャージ】をしたとき」のフェイズ限定（旧は他のフェイズのチャージでも発火）。
   "WXK11-039": [
+    // 🆕2026-12-06（§5.8）＝「あなたか対戦相手の／いずれかのプレイヤーのライフバーストが発動したとき」＝両側（`triggerScope:any`・収集は `collectLifeBurstActivatedTriggers`）。
+    {"effectId":"WXK11-039-E1","effectType":"AUTO","timing":["ON_LIFE_BURST"],"triggerScope":"any","action":{"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":1},"duration":"INSTANT","usageLimit":"once_per_turn","mandatory":true,"parseStatus":"MANUAL"},
     {"effectId":"WXK11-039-E2","effectType":"AUTO","timing":["ON_ENERGY_CHARGE"],"triggerScope":"self","triggerCondition":{"duringAttackPhase":true},"usageLimit":"once_per_turn","action":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"c0","label":"アップする","action":{"type":"UP","target":{"type":"SIGNI","owner":"any","count":1,"filter":{"cardType":"シグニ","level":{"max":3}},"upToCount":false}}},{"choiceId":"c1","label":"ダウンする","action":{"type":"DOWN","target":{"type":"SIGNI","owner":"any","count":1,"filter":{"cardType":"シグニ","level":{"max":3}},"upToCount":false}}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
   // `O-448`＝「そうした場合、**対戦相手は**【エナチャージ１】をしてもよい」＝選ぶのは対戦相手（旧は辞退肢の無い強制）。

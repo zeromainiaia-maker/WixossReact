@@ -13,7 +13,7 @@ import type { ExecCtx, ExecResult
 import {
   done, doneFailed, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
-  trashCandidates, evalCondition, selectOrInteract, canPayOptionalCost,
+  trashCandidates, evalCondition, selectOrInteract, canPayOptionalCost, isTrashImmuneByOpponent,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
   evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
   canAddToSelection, findValidConstrainedSelection, satisfiesSelectionConstraint, fieldCandidatesByOwner, sideOfFieldCard,
@@ -476,6 +476,164 @@ function enforceHandGainBlock(ctx: ExecCtx, result: ExecResult): ExecResult {
       logs: [...out.logs, reason],
       ...(out.lastProcessedCards ? { lastProcessedCards: out.lastProcessedCards.filter(n => !removed.has(n)) } : {}),
     } as ExecResult;
+  }
+  return out;
+}
+
+/** カード x を state のどの置き場からも取り除く（場のゾーンは x が来たことでできた変化ごと元へ戻す）。 */
+function stripCardEverywhere(x: string, st: PlayerState, before: PlayerState): PlayerState {
+  let out: PlayerState = st;
+  const rec = out as unknown as Record<string, unknown>;
+  for (const [k, v] of Object.entries(rec)) {
+    if (Array.isArray(v) && v.includes(x) && v.every(e => typeof e === 'string')) out = { ...out, [k]: (v as string[]).filter(e => e !== x) };
+  }
+  const zi = out.field.signi.findIndex(z => !!z?.includes(x));
+  if (zi >= 0) {
+    const field: Record<string, unknown> = { ...out.field };
+    const rest = (out.field.signi[zi] ?? []).filter(e => e !== x);
+    if (rest.length === 0) {
+      // x だけで占めたゾーン＝ゾーンの状態ごと処理前へ戻す
+      for (const [k, v] of Object.entries(before.field)) {
+        if (!k.startsWith('signi') || !Array.isArray(v)) continue;
+        const arr = [...((out.field as unknown as Record<string, unknown[]>)[k] ?? v.map(() => null))];
+        arr[zi] = v[zi];
+        field[k] = arr;
+      }
+    } else {
+      field.signi = out.field.signi.map((z, i) => (i === zi ? rest : z));
+    }
+    out = { ...out, field: field as unknown as PlayerState['field'] };
+  }
+  // 場のそれ以外の置き場（ルリグ・アシスト・ビートゾーン・下に付いたカード・チャーム・単独の置き場）
+  const f2: Record<string, unknown> = { ...out.field };
+  let touched = false;
+  for (const [k, v] of Object.entries(f2)) {
+    if (k === 'signi') continue;
+    if (v === x) { f2[k] = null; touched = true; continue; }
+    if (!Array.isArray(v)) continue;
+    if (v.includes(x)) {
+      // 文字列だけの配列は取り除く／ゾーン位置つき（null を含む）は位置を保って null にする
+      f2[k] = v.every(z => typeof z === 'string') ? v.filter(z => z !== x) : v.map(z => (z === x ? null : z));
+      touched = true; continue;
+    }
+    if (v.some(e => Array.isArray(e) && e.includes(x))) {
+      f2[k] = v.map(e => (Array.isArray(e) ? e.filter(z => z !== x) : e)); touched = true;
+    }
+  }
+  if (touched) out = { ...out, field: f2 as unknown as PlayerState['field'] };
+  return out;
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX12-023`）＝「対戦相手のトラッシュとルリグトラッシュにあるカードは…**効果を受けない**」の関門。
+ *   保護されたトラッシュ／ルリグトラッシュから効果で出ていったカードを元の位置へ戻す（`executeAction` の出口・`enforceHandGainBlock` と同じ形）。
+ *   🔴旧＝この【常】はトラッシュから動かす候補の1本（`movableTrashCandidates`）でしか止まらず、`trashCandidates` を直接呼ぶ処理
+ *   （場に出す等）と、**ルリグトラッシュを読む数十のハンドラすべて**が素通りだった。
+ *   ⚠コスト（`OPTIONAL_COST` の葉）は効果ではない＝呼び出し側が外す。⚠リフレッシュは `executeAction` の外（`applyRefreshOnDone`）。
+ */
+function enforceTrashImmunity(ctx: ExecCtx, result: ExecResult): ExecResult {
+  let out = result;
+  for (const side of ['self', 'opponent'] as const) {
+    const before = side === 'self' ? ctx.ownerState : ctx.otherState;
+    const declBefore = side === 'self' ? ctx.otherState : ctx.ownerState;
+    const declAfter = side === 'self' ? out.otherState : out.ownerState;
+    const left: { x: string; zone: 'trash' | 'lrig_trash'; i: number }[] = [];
+    const afterHolder = side === 'self' ? out.ownerState : out.otherState;
+    for (const zone of ['trash', 'lrig_trash'] as const) {
+      const now = new Set(afterHolder[zone] ?? []);
+      (before[zone] ?? []).forEach((x, i) => { if (!now.has(x)) left.push({ x, zone, i }); });
+    }
+    if (left.length === 0) continue;
+    if (!isTrashImmuneByOpponent(declBefore, ctx.cardMap, ctx.effectsMap)) continue;
+    if (!isTrashImmuneByOpponent(declAfter, ctx.cardMap, ctx.effectsMap)) continue;
+    let own = out.ownerState, oth = out.otherState;
+    for (const { x, zone, i } of left) {
+      own = stripCardEverywhere(x, own, ctx.ownerState);
+      oth = stripCardEverywhere(x, oth, ctx.otherState);
+      const holder = side === 'self' ? own : oth;
+      const arr = [...(holder[zone] ?? [])];
+      arr.splice(Math.min(i, arr.length), 0, x);
+      if (side === 'self') own = { ...own, [zone]: arr }; else oth = { ...oth, [zone]: arr };
+    }
+    const back = new Set(left.map(l => l.x));
+    out = {
+      ...out, ownerState: own, otherState: oth,
+      logs: [...out.logs, 'トラッシュとルリグトラッシュにあるカードは効果を受けない'],
+      ...(out.lastProcessedCards ? { lastProcessedCards: out.lastProcessedCards.filter(n => !back.has(n)) } : {}),
+    } as ExecResult;
+  }
+  return out;
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX13-029-E1`②④）＝「このターン、あなたのシグニは〜」の関門（効果の出口）。
+ *   ②`signi_bounce_blocked_this_turn`＝**誰の効果でも**場から手札へ戻らない（レゾナは「代わりにルリグデッキ」へも行かない＝FAQ）。
+ *     場から手札（レゾナはルリグデッキ）へ動いたシグニを、そのゾーンの重なりごと元へ戻す。
+ *   ④`signi_down_by_opp_blocked_this_turn`＝**対戦相手の効果で**新たにダウンしたシグニを起こす（自分の効果ではダウンする）。
+ *   フラグは解決の前後とも立っているときだけ効く（その効果自身が立てた回は効かない）。
+ */
+function enforceTurnSigniLocks(ctx: ExecCtx, result: ExecResult): ExecResult {
+  let out = result;
+  for (const side of ['self', 'opponent'] as const) {
+    const before = side === 'self' ? ctx.ownerState : ctx.otherState;
+    const after = () => (side === 'self' ? out.ownerState : out.otherState);
+    const put = (st: PlayerState) => { out = side === 'self' ? { ...out, ownerState: st } : { ...out, otherState: st }; };
+    // ② 場から手札へ戻らない
+    if (before.signi_bounce_blocked_this_turn && after().signi_bounce_blocked_this_turn) {
+      const back: string[] = [];
+      before.field.signi.forEach((stack, zi) => {
+        const x = stack?.at(-1);
+        if (!x) return;
+        const a = after();
+        if (a.field.signi.some(z => z?.includes(x))) return;
+        const isResona = ctx.cardMap.get(getCardNum(x))?.Type === 'レゾナ';
+        const wentHand = a.hand.includes(x) && !before.hand.includes(x);
+        const wentLrigDeck = isResona && (a.lrig_deck ?? []).includes(x) && !(before.lrig_deck ?? []).includes(x);
+        if (!wentHand && !wentLrigDeck) return;
+        if (a.field.signi[zi]?.length) return; // ゾーンに別のカードが入った＝戻せない
+        let own = out.ownerState, oth = out.otherState;
+        for (const c of stack ?? []) {
+          own = stripCardEverywhere(c, own, ctx.ownerState);
+          oth = stripCardEverywhere(c, oth, ctx.otherState);
+        }
+        out = { ...out, ownerState: own, otherState: oth };
+        const st = after();
+        const field: Record<string, unknown> = { ...st.field };
+        for (const [k, v] of Object.entries(before.field)) {
+          if (!k.startsWith('signi') || !Array.isArray(v)) continue;
+          const arr = [...((st.field as unknown as Record<string, unknown[]>)[k] ?? v.map(() => null))];
+          arr[zi] = v[zi];
+          field[k] = arr;
+        }
+        put({ ...st, field: field as unknown as PlayerState['field'] });
+        back.push(x);
+      });
+      if (back.length) {
+        const set = new Set(back);
+        out = {
+          ...out, logs: [...out.logs, 'このターン、シグニは場から手札に戻らない'],
+          ...(out.lastProcessedCards ? { lastProcessedCards: out.lastProcessedCards.filter(n => !set.has(n)) } : {}),
+        } as ExecResult;
+      }
+    }
+    // ④ 対戦相手の効果によってダウンしない（効果の持ち主＝ctx.ownerState の対面だけ）
+    if (side === 'opponent' && before.signi_down_by_opp_blocked_this_turn && after().signi_down_by_opp_blocked_this_turn) {
+      const a = after();
+      const downs = [...(a.field.signi_down ?? [false, false, false])];
+      let changed = false;
+      before.field.signi.forEach((stack, zi) => {
+        const x = stack?.at(-1);
+        if (!x || a.field.signi[zi]?.at(-1) !== x) return;
+        if ((before.field.signi_down?.[zi] ?? false) || !downs[zi]) return;
+        downs[zi] = false; changed = true;
+      });
+      let st: PlayerState = changed ? { ...a, field: { ...a.field, signi_down: downs } } : a;
+      if (!before.field.cheer_down && st.field.cheer_down) { st = { ...st, field: { ...st.field, cheer_down: false } }; changed = true; }
+      if (changed) {
+        put({ ...st, signi_downed_this_turn: before.signi_downed_this_turn });
+        out = { ...out, logs: [...out.logs, 'このターン、シグニは対戦相手の効果によってダウンしない'] };
+      }
+    }
   }
   return out;
 }
@@ -12108,7 +12266,10 @@ function exactTargetCountShortfall(action: EffectAction, ctx: ExecCtx): ExecResu
 }
 
 export function executeAction(action: EffectAction, ctx: ExecCtx): ExecResult {
-  const result = enforceHandGainBlock(ctx, o535AutoResolveDeclared(executeActionInner(action, ctx), ctx));
+  const inner = o535AutoResolveDeclared(executeActionInner(action, ctx), ctx);
+  // コストの支払い（`OPTIONAL_COST`）は効果ではない＝トラッシュの免疫を掛けない（続きは別の executeAction で掛かる）。
+  const isCostLeaf = action.type === 'STUB' && (action as { id?: string }).id === 'OPTIONAL_COST';
+  const result = enforceHandGainBlock(ctx, enforceTurnSigniLocks(ctx, isCostLeaf ? inner : enforceTrashImmunity(ctx, inner)));
   const ownerPlaced = diffEnergyPlacements(ctx.ownerState, result.ownerState);
   const otherPlaced = diffEnergyPlacements(ctx.otherState, result.otherState);
   if (ownerPlaced.length === 0 && otherPlaced.length === 0) return result;
@@ -14306,7 +14467,10 @@ function resumeLookAndReorderImpl(
   // §5.3 `O-51`＝`keepLastProcessed` のときは直前のピック結果を持ち越す（上のコメント参照）。
   const cur = {
     // 🆕2026-12-05（`WX05-010-E1`）＝ライフクロスを見る効果でも「デッキを並べ替え」と出ていた。
-    ...addLog(setOwnerState(destOwner, newS, ctx), `${pending.destLocation === 'life' ? 'ライフクロス' : 'デッキ'}を並べ替え${trashed.length > 0 ? `（${trashed.length}枚をトラッシュへ）` : ''}`),
+    // 🆕2026-12-06（`WX13-032-E2`）＝並べ替えない公開（`reorder:false`・公開）は「〜を公開」と出す（🔴旧＝「デッキを並べ替え」）。
+    ...addLog(setOwnerState(destOwner, newS, ctx), pending.reorder === false && !pending.private && trashed.length === 0 && pending.destPosition === 'top'
+      ? `${pending.destLocation === 'life' ? 'ライフクロス' : 'デッキ'}の一番上を公開：${reordered.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・')}`
+      : `${pending.destLocation === 'life' ? 'ライフクロス' : 'デッキ'}を並べ替え${trashed.length > 0 ? `（${trashed.length}枚をトラッシュへ）` : ''}`),
     lastProcessedCards: pending.keepLastProcessed
       ? ctx.lastProcessedCards
       : (pending.destLocation === 'life' ? trashed : reordered),
@@ -16159,15 +16323,17 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
 // 🆕2026-12-06（§5.8 `WX05-022-E1`）＝再開（対話の答え）でも手札の封じを掛ける＝探して手札に加える等は答えた段で手札へ入る。
 //   ctx は引数の中の「盤面とカード表を持つもの」（`resumeLookAndReorder` は ctx の後に任意の引数がある）。
 //   中で `executeAction` を通る続きは二重に掛かるが、2回目は前後で手札が増えていないので何もしない。
-const gateResume = <A extends unknown[]>(f: (...a: A) => ExecResult) => (...a: A): ExecResult => {
+//   ⚠支払いの答え（任意コスト・相手の任意支払い）はトラッシュの免疫を掛けない＝コストは効果ではない（続きは `executeAction` 側で掛かる）。
+const gateResume = <A extends unknown[]>(f: (...a: A) => ExecResult, opts: { isPayment?: boolean } = {}) => (...a: A): ExecResult => {
   const ctx = a.find(x => !!x && typeof x === 'object' && 'ownerState' in x && 'cardMap' in x) as ExecCtx | undefined;
   const r = f(...a);
-  return ctx ? enforceHandGainBlock(ctx, r) : r;
+  if (!ctx) return r;
+  return enforceHandGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforceTrashImmunity(ctx, r)));
 };
 export const resumeSelectVirusZone = gateResume(resumeSelectVirusZoneImpl);
 export const resumeSelectTarget = gateResume(resumeSelectTargetImpl);
 export const resumeSearch = gateResume(resumeSearchImpl);
-export const resumeOptionalCost = gateResume(resumeOptionalCostImpl);
+export const resumeOptionalCost = gateResume(resumeOptionalCostImpl, { isPayment: true });
 export const resumeLookAndReorder = gateResume(resumeLookAndReorderImpl);
 export const resumeRevealCards = gateResume(resumeRevealCardsImpl);
 export const resumeSelectZone = gateResume(resumeSelectZoneImpl);
@@ -16175,4 +16341,4 @@ export const resumeSelectSigniZone = gateResume(resumeSelectSigniZoneImpl);
 export const resumeAllocatePower = gateResume(resumeAllocatePowerImpl);
 export const resumeRearrangeSigni = gateResume(resumeRearrangeSigniImpl);
 export const resumeChoose = gateResume(resumeChooseImpl);
-export const resumeOpponentPayOptional = gateResume(resumeOpponentPayOptionalImpl);
+export const resumeOpponentPayOptional = gateResume(resumeOpponentPayOptionalImpl, { isPayment: true });

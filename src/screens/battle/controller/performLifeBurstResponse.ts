@@ -2,7 +2,7 @@ import { isKizunaActive } from '../../../engine/effectEngine';
 import { liveEffectsOf } from '../../../engine/triggerCollect';
 import { evalUseCondition, getCardNum, matchesFilter } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
-import { collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
+import { collectLifeBurstActivatedTriggers, collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { grantedAllZoneBurstAction, resolveAllZoneBurstGrant, shouldAddGrantedAllZoneBurst } from '../allZoneBurst';
 import { generateUUID } from '../battleUtils';
@@ -219,6 +219,12 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       ? collectOppLifeBurstActivatedTriggers(ctx.trigCtx(), op, crasherId)
       : { entries: [] as StackEntry[], usedLimitIds: [] as string[] };
     oppCrashTriggers.push(...oppBurstActivated.entries);
+    // 🆕2026-12-06（§5.8 `WX13-032-E1`）＝場の【自】「（あなたの／いずれかのプレイヤーの）ライフバーストが発動したとき」。
+    //   🔴旧＝どこからも集めておらず live 5効果が一度も誘発しなかった。発動した側＝`my`（効果でチェックゾーンに置いた回も含む）。
+    const burstWatch = activate
+      ? collectLifeBurstActivatedTriggers(ctx.trigCtx(), my, op, ownerId, crasherId)
+      : { entries: [] as StackEntry[], ownerUsed: [] as string[], otherUsed: [] as string[] };
+    oppCrashTriggers.push(...burstWatch.entries);
     // 🆕§5.3 `O-367`（2026-09-14）＝「そのアタックの間」だけのクラッシュ先置換は、
     //   **このアタックで割れたカードを最後の1枚まで処理し終えた時点**で落とす
     //   （`clearEndOfAttackEffects` はこの関数より前に走るので、あちらでは落とせない）。
@@ -229,11 +235,11 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     //     なので `remainingPending.length === 0` を待つが、こちらは**1枚目を解決した時点で落とす**。
     const clearCrashNextOnly = !byEffect && op.crash_to_trash_next_crash_only === true;
     const opStateForUsed: PlayerState | null = oppUsedIds.length > 0 || oppGameUsedIds.length > 0 || opDamagedUsedIds.length > 0
-      || oppBurstActivated.usedLimitIds.length > 0
+      || oppBurstActivated.usedLimitIds.length > 0 || burstWatch.otherUsed.length > 0
       || clearAttackCrashEOA || clearCrashNextOnly
       ? {
           ...op,
-          actions_done: [...(op.actions_done ?? []), ...oppUsedIds, ...opDamagedUsedIds, ...oppBurstActivated.usedLimitIds],
+          actions_done: [...(op.actions_done ?? []), ...oppUsedIds, ...opDamagedUsedIds, ...oppBurstActivated.usedLimitIds, ...burstWatch.otherUsed],
           game_actions_done: [...(op.game_actions_done ?? []), ...oppGameUsedIds],
           ...(clearAttackCrashEOA
             ? { crash_to_trash_instead: undefined, crash_to_trash_ends_this_attack: undefined }
@@ -301,8 +307,8 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       pending_crash_causes: remainingCrashCauses,
       crash_cause: undefined,
       life_crash_counters: myCounterAfter,
-      actions_done: crashTriggerUsedIds.length > 0
-        ? [...(my.actions_done ?? []), ...crashTriggerUsedIds]
+      actions_done: crashTriggerUsedIds.length > 0 || burstWatch.ownerUsed.length > 0
+        ? [...(my.actions_done ?? []), ...crashTriggerUsedIds, ...burstWatch.ownerUsed]
         : my.actions_done,
       // 🆕§5.3 `O-522`（2026-09-16）＝**「次にクラッシュされる1枚」だけの抑止を、ここで消費する。**
       //   🔴旧は `true` しか無く**ターン終了まで消えなかった**＝同じターンに2枚割れると2枚目以降も不発。

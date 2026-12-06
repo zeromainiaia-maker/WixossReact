@@ -10,7 +10,7 @@
  */
 import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
-import { evalUseCondition, matchesFilter, getCardNum, HOLOGRAPH_TOKEN_CARD } from './execUtils';
+import { evalUseCondition, matchesFilter, getCardNum, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
 import { normalizeKeywordName, keywordDisplayLabel } from '../utils/keywords';
 import { activeKeyAbilitySources, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
 import { acceCardsAt } from '../utils/acce';
@@ -30,6 +30,17 @@ export interface TargetedOrigin {
  *   **自分のスペルを使うたびに発火**していた（過剰発火）。
  * ⚠**fail-closed**＝`spellIsOppOwned` が渡らない経路（＝自分の手札からの通常使用）では発火しない。
  */
+/**
+ * 🆕2026-12-06（§5.8 `WX12-023`）＝**トラッシュ／ルリグトラッシュにあるカードの能力を拾ってよい母集団**。
+ *   対面（`other`）の場に「対戦相手のトラッシュとルリグトラッシュにあるカードは能力を失い、効果を受けない」
+ *   （《コードアンシエンツ　ヘルボロス》）があれば空＝トラッシュにあるカードの【自】は誘発しない。
+ *   🔴旧＝この【常】は「トラッシュから動かす」「トラッシュの【起】」だけを止め、トラッシュにあるカードの【自】は誘発していた。
+ */
+function trashAbilitySources(ctx: TrigCtx, holder: PlayerState, other: PlayerState, zone: 'trash' | 'lrig_trash'): readonly string[] {
+  if (isTrashImmuneByOpponent(other, ctx.cardMap, ctx.effectsMap)) return [];
+  return holder[zone] ?? [];
+}
+
 export function spellUseTriggerMatches(
   effect: CardEffect, usedSpell: CardData | undefined, spellIsOppOwned = false,
 ): boolean {
@@ -3111,7 +3122,7 @@ export function collectEnergyToTrashTriggers(
   }
   // トラッシュにあるカード自身を場へ戻す自己トリガー（WD15-013-E1）だけを追加走査する。
   // action の構造で限定し、一般の ON_ENERGY_TO_TRASH をトラッシュから発火させない。
-  for (const topNum of controllerState.trash) {
+  for (const topNum of trashAbilitySources(ctx, controllerState, otherState, 'trash')) {
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ENERGY_TO_TRASH')) continue;
       if ((eff.triggerScope ?? 'self') !== 'self' || !actionRevivesSelfFromTrash(eff.action)) continue;
@@ -4178,7 +4189,7 @@ export function collectSelfEventTriggers(
   }
   // トラッシュからの自己復活（WX11-026 ヘスチア等）：ADD_TO_FIELD source:TRASH_CARD の AUTO のみ対象。
   if (timing === 'ON_LIFE_CRASHED') {
-    for (const trashInstance of myState.trash) {
+    for (const trashInstance of trashAbilitySources(ctx, myState, opState, 'trash')) {
       for (const eff of effsOf(ctx, trashInstance) ?? []) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
         const act = eff.action as AddToFieldAction;
@@ -4195,7 +4206,7 @@ export function collectSelfEventTriggers(
   // トラッシュにある自身を任意でゲームから除外することが後続効果の条件になる能力。
   // timing だけ一致する一般のトラッシュカードは拾わず、発生源ゾーンを明記する action に限定する。
   if (timing === 'ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT' || timing === 'ON_GUARD') {
-    for (const trashInstance of myState.trash) {
+    for (const trashInstance of trashAbilitySources(ctx, myState, opState, 'trash')) {
       for (const eff of effsOf(ctx, trashInstance) ?? []) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing) || !containsSelfTrashExile(eff.action)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, myState, opState, ctx.cardMap, trashInstance, ctx.turnPhase, ctx.effectivePowers)) continue;
@@ -4236,7 +4247,7 @@ export function collectTrapActivateTriggers(
   };
   const sources = [
     ...ownFieldSources(ownerState),
-    ...ownerState.trash.filter(n => effsOf(ctx, n).some(e => e.timing?.includes('ON_TRAP_ACTIVATE') && containsSelfTrashSource(e.action))),
+    ...trashAbilitySources(ctx, ownerState, otherState, 'trash').filter(n => effsOf(ctx, n).some(e => e.timing?.includes('ON_TRAP_ACTIVATE') && containsSelfTrashSource(e.action))),
   ];
   for (const sourceNum of sources) {
     for (const eff of effsOf(ctx, sourceNum)) {
@@ -4543,6 +4554,47 @@ export function collectOppLifeCrashedTriggers(
     }
   }
   return { entries, usedLimitIds };
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX13-032-E1`）＝場の【自】「（あなたの／あなたか対戦相手の／いずれかのプレイヤーの）ライフバーストが発動したとき」。
+ *   🔴旧＝どこからも集めておらず、live 5効果（`WD06-001-E1`・`WX11-030-E1`・`WX13-032-E1`・`WXK11-036-E1`・`WXK11-039-E1`）が一度も誘発しなかった。
+ *   バーストを発動した側（`burstOwner`）の場は `triggerScope` が self（既定）／any、対面の場は any／any_opp だけ。
+ *   ⚠呼ぶのは `performLifeBurstResponse` の「発動する」経路だけ（クラッシュだけ／発動を断った回は呼ばない）。
+ */
+export function collectLifeBurstActivatedTriggers(
+  ctx: TrigCtx, burstOwner: PlayerState, other: PlayerState, burstOwnerId: string, otherId: string,
+): { entries: StackEntry[]; ownerUsed: string[]; otherUsed: string[] } {
+  const entries: StackEntry[] = [];
+  const ownerUsed: string[] = [];
+  const otherUsed: string[] = [];
+  const sides = [
+    { st: burstOwner, op: other, id: burstOwnerId, used: ownerUsed, scopes: ['self', 'any'] },
+    { st: other, op: burstOwner, id: otherId, used: otherUsed, scopes: ['any', 'any_opp'] },
+  ] as const;
+  for (const side of sides) {
+    const limitOk = mkLimitOk(side.st.actions_done, side.used);
+    const sources = [
+      ...fieldSigniStacks(side.st).map(s => s?.at(-1)),
+      side.st.field.lrig.at(-1),
+      side.st.field.assist_lrig_l?.at(-1),
+      side.st.field.assist_lrig_r?.at(-1),
+      ...activeKeyAbilitySources(side.st),
+    ].filter((n): n is string => !!n);
+    for (const watcher of sources) {
+      for (const eff of effsOf(ctx, watcher) ?? []) {
+        if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_LIFE_BURST')) continue;
+        if (!(side.scopes as readonly string[]).includes(eff.triggerScope ?? 'self')) continue;
+        if (eff.condition && !evalUseCondition(eff.condition, side.st, side.op, ctx.cardMap, watcher, ctx.turnPhase, ctx.effectivePowers)) continue;
+        if (!limitOk(eff)) continue;
+        entries.push({
+          id: ctx.genId(), playerId: side.id, cardNum: watcher, effectId: eff.effectId,
+          label: `${ctx.cardMap.get(getCardNum(watcher))?.CardName ?? watcher} の【自】効果（ライフバースト発動時）`, effect: eff,
+        });
+      }
+    }
+  }
+  return { entries, ownerUsed, otherUsed };
 }
 
 /**
@@ -5199,7 +5251,7 @@ export function collectFieldTriggers(
   // 「あなたのシグニがトラッシュから場に出たとき、トラッシュにあるこのカードを…」は
   // watcher 自身がトラッシュにいるため、自己回収 action を持つ該当カードだけを追加走査する。
   if (event === 'ON_PLAY') {
-    for (const num of myState.trash) {
+    for (const num of trashAbilitySources(ctx, myState, opState, 'trash')) {
       if ((effsOf(ctx, num) ?? []).some(e =>
         e.effectType === 'AUTO'
         && e.timing?.includes('ON_PLAY')
@@ -5214,7 +5266,13 @@ export function collectFieldTriggers(
   for (const { topNum, isLrig, fromTrash } of allyWatchers) {
     // any_ally watcher は従来どおり自身のイベントを別の self collector に委ねる。
     // excludeSelf も下で明示的に読み、残りの filter だけを発生源へ適用する。
-    if (topNum === triggeringCardNum) continue;
+    // 🔴2026-12-06（§5.8 `WX05-026`・公式FAQ）＝**ON_PLAY の `any_ally` は場に出た本人も母集団に含む**
+    //   （「あなたのトラッシュから＜古代兵器＞のシグニ１体が場に出たとき」は自分がトラッシュから出ても誘発する）。
+    //   旧＝本人を「自分の収集に任せる」として飛ばしていたが、ON_PLAY の自分の収集（`collectPlacedSelfOnPlayTriggers`・
+    //   通常召喚）は `self`/`any` しか見ない＝**どこにも拾われていなかった**（live 34効果）。
+    //   ⚠ON_ATTACK_SIGNI は自分の収集（`collectAttackerSelfTriggers`）が `any_ally` も拾う＝ここで含めると二重になる。
+    const selfAsAlly = topNum === triggeringCardNum && event === 'ON_PLAY' && !isLrig;
+    if (topNum === triggeringCardNum && !selfAsAlly) continue;
     if (ownAutoBlocked && !isLrig) continue; // BLOCK_OWN_SIGNI_AUTO はシグニ限定
     if (!fromTrash && myAbilitiesRemoved.has(topNum)) continue;
     for (const eff of watcherEffects(myState, topNum, isLrig)) {
@@ -5222,6 +5280,8 @@ export function collectFieldTriggers(
       if (!eff.timing?.includes(event)) continue;
       const scope = eff.triggerScope ?? 'self';
       if (scope !== 'any_ally' && scope !== 'any') continue;
+      // 本人は `any_ally` だけ（`any` は自分の収集が拾う）・「他の」（`excludeSelf`）は除く。
+      if (selfAsAlly && (scope !== 'any_ally' || eff.triggerFilter?.excludeSelf)) continue;
       if (!byEffectTriggerOk(eff)) continue;
       // ⚠**`triggerCondition.turnOwner` はここで見ない**（タスク12(xcix) で一度足して差し戻した）。
       //   ターン限定は**収集後段の `effectStack.turnGateOk`** が entry.playerId（＝watcher の持ち主）基準で
@@ -5349,7 +5409,7 @@ export function collectFieldTriggers(
 
   // 自分のルリグトラッシュ（ARTS_SELF_RECYCLE_ON_TRIGGER: ON_PLAYトリガーでアーツ自己回収）
   if (event === 'ON_PLAY') {
-    for (const artsNum of (myState.lrig_trash ?? [])) {
+    for (const artsNum of trashAbilitySources(ctx, myState, opState, 'lrig_trash')) {
       for (const eff of (effsOf(ctx, artsNum) ?? [])) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_PLAY')) continue;
         const act = eff.action as StubAction;
@@ -5748,7 +5808,7 @@ export function collectTurnTriggers(
   // トラッシュから場に出してもよい」）。watcher 自身がトラッシュにいるため場走査に掛からない。
   // 一般のトラッシュ能力は走査しない＝自己回収 action を持つカードだけ限定走査
   // （collectFieldTriggers の placedFromTrash 走査と同型ゲート）。
-  for (const num of opState.trash) {
+  for (const num of trashAbilitySources(ctx, opState, myState, 'trash')) {
     for (const eff of (effsOf(ctx, num) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
       const scope = eff.triggerScope ?? 'self';
@@ -5766,7 +5826,7 @@ export function collectTurnTriggers(
   }
 
   // 自分のルリグトラッシュ（ARTS_SELF_RECYCLE_ON_TRIGGER）
-  for (const artsNum of (myState.lrig_trash ?? [])) {
+  for (const artsNum of trashAbilitySources(ctx, myState, opState, 'lrig_trash')) {
     for (const eff of (effsOf(ctx, artsNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
       const act = eff.action as StubAction;

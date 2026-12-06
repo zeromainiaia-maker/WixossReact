@@ -3633,7 +3633,7 @@ export interface CostReductionAction {
   duration?: 'UNTIL_END_OF_TURN' | 'PERMANENT' | 'NEXT_TURN';
 }
 
-export type ProtectionSourceType = 'シグニ' | 'ルリグ' | 'スペル' | 'アーツ';
+export type ProtectionSourceType = 'シグニ' | 'ルリグ' | 'スペル' | 'アーツ' | 'ピース' | 'キー';   // 🆕2026-12-06＝ピース・キーはアーツと別種別
 
 // 効果耐性付与（「対戦相手の〜の効果を受けない」）
 export interface GrantProtectionAction {
