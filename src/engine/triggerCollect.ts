@@ -12,7 +12,7 @@ import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
 import { evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
 import { normalizeKeywordName, keywordDisplayLabel } from '../utils/keywords';
-import { activeKeyAbilitySources, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
+import { activeKeyAbilitySources, checkActiveCondition, isAllSigniAbilityGainBlocked, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
 import { acceCardsAt } from '../utils/acce';
 import { fieldSigniStacks, isZoneFrozen } from './cheerZoneView';
 import { grantedStoreWatchers } from './grantedStore';
@@ -76,7 +76,8 @@ export function collectEffectSpellUseTriggers(
     const op = isCaster ? otherState : casterState;
     for (const srcNum of sources) {
       const effs = [
-        ...(ctx.effectsMap.get(getCardNum(srcNum)) ?? []),
+        // 🆕2026-12-06＝`effsOf` を通す（旧＝`effectsMap` 直＝能力を失ったシグニの【自】も効果で使ったスペルで誘発した）。
+        ...effsOf(ctx, srcNum),
         ...(srcNum === lrigTop ? grantedStoreWatchers(st, 'ON_SPELL_USE', scopes).map(w => w.effect) : []),
       ];
       for (const eff of effs) {
@@ -121,6 +122,11 @@ export interface TrigCtx {
    * ＝【自】は1つも誘発しない（印刷・付与とも）。作るのは `collectAbilityRemovedNums`。
    */
   abilityRemovedNums?: ReadonlySet<string>;
+  /**
+   * 🆕2026-12-06（§5.8 `WD04-009-E2`）＝**新たに能力を得られない**場のシグニ（`collectGainBlockedSigniNums`）。
+   * `effsOf` は `gainedByOwnContinuous`（自分の【常】で得ている【自】）をここで落とす。
+   */
+  gainBlockedSigniNums?: ReadonlySet<string>;
   /** 🆕§5.3 `O-555`(h)＝能力を失っていても残す効果（「この能力以外の能力を失う」の「この能力」）。 */
   abilityRemovedExceptIds?: ReadonlySet<string>;
   /**
@@ -220,13 +226,23 @@ const effsOf = (ctx: TrigCtx, n: string): CardEffect[] => {
     const keep = ctx.abilityRemovedExceptIds;
     return keep?.size ? effects.filter(e => keep.has(e.effectId)) : [];
   }
+  // 🆕2026-12-06（§5.8 `WD04-009-E2`）＝自分の【常】で得ている【自】は、新たに能力を得られない間は持たない。
+  const effectsG = withoutGainBlocked(effects, n, ctx.gainBlockedSigniNums);
   const suppressed = ctx.suppressedSigniTriggerNums;
-  if (!suppressed?.has(n) && !suppressed?.has(base)) return effects;
+  if (!suppressed?.has(n) && !suppressed?.has(base)) return effectsG;
   const type = ctx.cardMap.get(base)?.Type ?? '';
-  if (!type.includes('シグニ') && !type.includes('レゾナ')) return effects;
-  return effects.filter(effect => effect.effectType !== 'AUTO');
+  if (!type.includes('シグニ') && !type.includes('レゾナ')) return effectsG;
+  return effectsG.filter(effect => effect.effectType !== 'AUTO');
 };
 export const triggerEffectsForCollection = effsOf;
+
+/**
+ * 🆕2026-12-06（§5.8 `WD04-009-E2`）＝新たに能力を得られないシグニ（`TrigCtx.gainBlockedSigniNums`）から、
+ * 自分の【常】で得ている【自】（`gainedByOwnContinuous`）を外す。`effsOf` と、`liveEffectsOf` で手で集める画面側が通る。
+ */
+export function withoutGainBlocked(effs: CardEffect[], n: string, gainBlocked: ReadonlySet<string> | undefined): CardEffect[] {
+  return gainBlocked?.has(n) ? effs.filter(e => !e.gainedByOwnContinuous) : effs;
+}
 
 /**
  * 🆕2026-10-25＝**画面・コントローラー側で【自】を手で集める箇所の入口**（`effectsMap.get(n)` の代わり）。
@@ -238,6 +254,41 @@ export function liveEffectsOf(effectsMap: Map<string, CardEffect[]>, n: string, 
   const removed = collectAbilityRemovedNums(...states.filter((s): s is PlayerState => !!s));
   if (removed.has(n) || removed.has(getCardNum(n))) return [];
   return effectsMap.get(n) ?? effectsMap.get(getCardNum(n)) ?? [];
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WD04-009-E2`）＝新たに能力を得られない場のシグニ（`TrigCtx.gainBlockedSigniNums`）。
+ * 【常】で得る能力は持ち主自身の効果＝`isAllSigniAbilityGainBlocked(持ち主, 相手, byHolderEffect=true)`（ヴェルサ・WX13-029③）。
+ */
+export function collectGainBlockedSigniNums(
+  host: PlayerState, guest: PlayerState, hostIsActive: boolean,
+  cardMap: Map<string, CardData>, effectsMap: Map<string, CardEffect[]>,
+): Set<string> {
+  const out = new Set<string>();
+  for (const [st, other, turn] of [[host, guest, hostIsActive], [guest, host, !hostIsActive]] as const) {
+    if (!isAllSigniAbilityGainBlocked(st, other, true, turn, cardMap, effectsMap)) continue;
+    for (const z of fieldSigniStacks(st)) { const top = z?.at(-1); if (top) out.add(top); }
+  }
+  return out;
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX05-019`・`WD04-009-E2`）＝**画面側で【自】を手で集めるときの入口**（`liveEffectsOf` の上位）。
+ * 一過性の能力喪失（`liveEffectsOf`）に加えて、**【常】による【自】能力の喪失**（正面・凍結・チャーム・ゾーンの付与）と
+ * **「新たに能力を得られない」**（自分の【常】で得ている【自】＝`gainedByOwnContinuous`）を、渡した盤面で見る。
+ * 🔴旧＝`liveEffectsOf` は `abilities_removed` しか見ず、《ルーブル》の正面のシグニのバトル・ダメージ・
+ *   ライフクラッシュ・スペル使用時ほかの【自】が誘発していた。
+ */
+export function liveAutoEffectsOf(
+  env: { effectsMap: Map<string, CardEffect[]>; cardMap: Map<string, CardData> },
+  n: string, holder: PlayerState, other: PlayerState, isHolderTurn: boolean,
+): CardEffect[] {
+  const effs = liveEffectsOf(env.effectsMap, n, holder, other);
+  if (effs.length === 0) return effs;
+  if (collectContinuousAbilitiesRemovedSigni(holder, other, isHolderTurn, env.effectsMap, env.cardMap, '自').has(n)) return [];
+  if (!effs.some(e => e.gainedByOwnContinuous)) return effs;
+  return isAllSigniAbilityGainBlocked(holder, other, true, isHolderTurn, env.cardMap, env.effectsMap)
+    ? effs.filter(e => !e.gainedByOwnContinuous) : effs;
 }
 
 /** 🆕2026-10-24＝能力を失っているカード（両者の `abilities_removed`）。`TrigCtx.abilityRemovedNums` に入れる。 */

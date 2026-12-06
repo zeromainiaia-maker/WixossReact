@@ -101,7 +101,28 @@ export function fillSourceTextPayloads(card: CardData, effects: readonly { effec
   for (const e of effects) {
     fillNode(e, card, e.effectId, stats);
     stampOnPlayIcon(e, card, stats);
+    stampGainedByOwnContinuous(e, card, stats);
   }
+}
+
+/** 「このシグニは〈条件〉かぎり、「【自】…」を得る」の引用部（【常】ブロックの中の、このシグニ自身への引用付与）。 */
+export const GAINED_BY_OWN_CONTINUOUS_RE = /^【常】[^。]*?このシグニ[はが][^「。]*「【(?:自|起)】/;
+
+/**
+ * 🆕2026-12-06（§5.8 `WD04-009-E2`）＝自分の【常】で**得ている**【自】【起】に `gainedByOwnContinuous` を刻む。
+ *   live の多く（37枚）は「条件つきの印刷【自】」として書かれている＝**得た能力**であることが JSON から消えていた。
+ *   🔴そのため「新たに能力を得られない」（《ヴェルサ》WX14-023・WX13-029③）が掛かっていても誘発した。
+ *   ⇒ 印を見て `effsOf`（`triggerCollect.ts`）が落とす。
+ *   ⚠判定は**アビリティブロック**（同じカードの別の文に当てない）。
+ */
+export function stampGainedByOwnContinuous(e: { effectId: string }, card: CardData, stats?: Record<string, number>): boolean {
+  const eff = e as { effectType?: string; gainedByOwnContinuous?: boolean };
+  if (eff.gainedByOwnContinuous || (eff.effectType !== 'AUTO' && eff.effectType !== 'ACTIVATED')) return false;
+  const block = (abilityBlockTextOf(card, e.effectId) ?? '').trim();
+  if (!GAINED_BY_OWN_CONTINUOUS_RE.test(block)) return false;
+  eff.gainedByOwnContinuous = true;
+  if (stats) stats.gainedByOwnContinuous = (stats.gainedByOwnContinuous ?? 0) + 1;
+  return true;
 }
 
 /**

@@ -1,5 +1,5 @@
 import type { CardData, PlayerState } from '../../types';
-import { liveEffectsOf } from '../../engine/triggerCollect';
+import { liveAutoEffectsOf } from '../../engine/triggerCollect';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { evalUseCondition } from '../../engine/execUtils';
 
@@ -38,7 +38,7 @@ export function resolveTargetDodgeFlip(args: {
   for (const num of targeted) {
     const zi = state.field.signi.findIndex(stack => stack?.at(-1) === num);
     if (zi < 0) continue;                       // 場のシグニでなければ対象外
-    const effs = liveEffectsOf(effectsMap, num, state, sourceState);
+    const effs = liveAutoEffectsOf({ effectsMap, cardMap }, num, state, sourceState, isTargetOwnerTurn);
     for (const eff of effs) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_TARGETED')) continue;
       const act = eff.action as StubAction;

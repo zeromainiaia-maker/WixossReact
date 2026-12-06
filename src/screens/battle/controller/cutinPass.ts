@@ -1,5 +1,5 @@
 import type {PlayerState, PendingEffect, StackEntry} from '../../../types';
-import { liveEffectsOf } from '../../../engine/triggerCollect';
+import { liveAutoEffectsOf } from '../../../engine/triggerCollect';
 import {calcFieldPowers, collectAllColorSigniForField, collectFieldSigniExtraColors, collectDeckTrashLevel1Nums, applyDeclaredZoneClassOverride, applyContinuousBaseLevelOverride} from '../../../engine/effectEngine';
 import {executeEffect, applyRefreshOnDone, evalUseCondition, type ExecCtx} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -172,8 +172,8 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
         // センタールリグには付与ストア（effectsMap 非搭載）を合流させる（WXDi-P13-008-E3＝エクシード4で
         // 「【自】あなたが《ディソナアイコン》のスペルを使用したとき…」を得る）。scope は self（主語＝プレイヤー）。
         const srcEffsSU = srcNum === spellUseLrigTop
-          ? [...liveEffectsOf(effectsMap, srcNum, casterAfter), ...grantedStoreWatchers(casterAfter, 'ON_SPELL_USE', ['self']).map(w => w.effect)]
-          : liveEffectsOf(effectsMap, srcNum, casterAfter);
+          ? [...liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, srcNum, casterAfter, result.otherState, caster_id === bs.active_user_id), ...grantedStoreWatchers(casterAfter, 'ON_SPELL_USE', ['self']).map(w => w.effect)]
+          : liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, srcNum, casterAfter, result.otherState, caster_id === bs.active_user_id);
         for (const eff of srcEffsSU) {
           if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SPELL_USE')) continue;
           if (!spellUseTriggerMatches(eff, usedSpell)) continue;
@@ -208,9 +208,9 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
       const oppWatchLrigTop = result.otherState.field.lrig.at(-1);
       for (const srcNum of oppWatchSources) {
         const srcEffsSUOpp = srcNum === oppWatchLrigTop
-          ? [...liveEffectsOf(effectsMap, srcNum, result.otherState),
+          ? [...liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, srcNum, result.otherState, casterAfter, caster_id !== bs.active_user_id),
              ...grantedStoreWatchers(result.otherState, 'ON_SPELL_USE', ['any_opp', 'any']).map(w => w.effect)]
-          : liveEffectsOf(effectsMap, srcNum, result.otherState);
+          : liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, srcNum, result.otherState, casterAfter, caster_id !== bs.active_user_id);
         for (const eff of srcEffsSUOpp) {
           if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SPELL_USE')) continue;
           const scopeSU = eff.triggerScope ?? 'self';

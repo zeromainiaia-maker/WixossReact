@@ -1,5 +1,5 @@
 import {collectOppSigniAttackResponses} from '../attackResponse';
-import { liveEffectsOf } from '../../../engine/triggerCollect';
+import { liveEffectsOf, liveAutoEffectsOf } from '../../../engine/triggerCollect';
 import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import {collectNaturalTrapTrigger} from '../../../engine/naturalTrap';
 import {calcFieldPowers, checkActiveCondition, collectGrantedFromLayer} from '../../../engine/effectEngine';
@@ -299,7 +299,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
     newOpState.field.signi.forEach((opSigniStack, ozi) => {
       const opTopNum = opSigniStack?.at(-1);
       if (!opTopNum) return;
-      for (const oe of liveEffectsOf(ctx.effectsMap, opTopNum, newOpState)) {
+      for (const oe of liveAutoEffectsOf({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap }, opTopNum, newOpState, newMyState, false)) {
         if (oe.effectType !== 'AUTO') continue;
         // ON_FRONT_SIGNI_ATTACK: 「このシグニの正面のシグニがアタックしたとき」。
         //   正面（opFrontZoneIdx＝アタッカーと向かい合うゾーン）の守備側シグニのみ発火。triggeringCardNum=アタッカー。

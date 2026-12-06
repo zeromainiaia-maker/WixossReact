@@ -3888,6 +3888,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     // 🆕2026-10-21＝集め方は CPU と同じ1本（`controller/acceTriggers.ts`）。
     const { entries: triggerEntries, usedIds: usedOncePerTurnIdsAcce } = collectOnAcceTriggers({
       state, op, acceHostCardNum, ownerId: user.id, effectsMap, cardMap: battleCardMap, turnPhase: bs.turn_phase, effectivePowers,
+      isOwnerTurn: bs.active_user_id === user.id,
     });
     if (triggerEntries.length === 0) return;
     const stateToWrite = usedOncePerTurnIdsAcce.length > 0

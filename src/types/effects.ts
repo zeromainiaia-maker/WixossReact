@@ -8190,6 +8190,9 @@ export interface CardEffect {
    *   従来どおりゲートの対象（fail-safe＝既存挙動を変えない側）。**明示的に `true` のものだけ外す。**
    */
   onPlayIcon?: boolean;
+  /** 🆕2026-12-06（§5.8 `WD04-009-E2`）＝自分の【常】で**得ている**【自】【起】（「このシグニは…かぎり「【自】…」を得る」）。
+   *  「新たに能力を得られない」間は誘発しない（`effsOf`）。刻むのは `stampGainedByOwnContinuous`（build 後段）。 */
+  gainedByOwnContinuous?: boolean;
   // コストキーワード「ホログラフ」を持つ効果（【出】ホログラフ《コイン》《コイン》等）。
   // 「ホログラフの効果によって〜する場合、代わりに」の置換（WX16-004-E1）が発動元の判定に使う＝
   // ベットの is_betting_this_effect と同じく「いま解決中の効果がそれか」を engine が読む。

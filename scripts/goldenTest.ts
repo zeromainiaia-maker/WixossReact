@@ -192,6 +192,8 @@ import { reduceBattle, settleLeftPuppets, type BattleAction } from '../src/scree
 import type { BattleStateRow, EffectStack, PendingSpell } from '../src/types';
 import { makeBoardDiffCollector } from '../src/screens/battle/controller/boardDiffTriggers';
 import { createHeadlessIo } from '../src/screens/battle/controller/battleIo';
+import { collectGainBlockedSigniNums, liveAutoEffectsOf } from '../src/engine/triggerCollect';
+import { GAINED_BY_OWN_CONTINUOUS_RE } from '../src/data/sourceTextPayloads';
 import { createHeadlessBattle } from '../src/screens/battle/controller/headlessBattle';
 import { performAssistGrow } from '../src/screens/battle/controller/performAssistGrow';
 import { createMemoryPersist } from '../src/screens/battle/controller/memoryPersist';
@@ -73783,7 +73785,7 @@ test('2026-10-21 アクセが付いた直後の【自】は人間と CPU が同�
   const st = mkState({ signi: ['WDK07-E17', null, null] });
   const withAcce = { ...st, field: { ...st.field, signi_acce: [['WD01-012#9'], null, null] } } as unknown as PlayerState;
   const r = collectOnAcceTriggers({ state: withAcce, op: mkState(), acceHostCardNum: 'WDK07-E17', ownerId: '00000000-0000-0000-0000-000000000001',
-    effectsMap, cardMap: cardMap as Map<string, CardData>, turnPhase: 'MAIN' });
+    effectsMap, cardMap: cardMap as Map<string, CardData>, turnPhase: 'MAIN' , isOwnerTurn: true });
   ok(r.entries.some(e => e.effectId === 'WDK07-E17-E1' && e.playerId === '00000000-0000-0000-0000-000000000001'), '🔴アクセされたときの【自】が集まらない');
   const ct = fs.readFileSync(join(root, 'src/screens/battle/controller/cpuTurn.ts'), 'utf8');
   ok(/if \(cpuSt\.acce_just_done && /.test(ct) && /collectOnAcceTriggers\(/.test(ct), '🔴CPU がアクセの印を処理していない');
@@ -86730,6 +86732,50 @@ test('WX15-010-E1 ルール処理: パワー0以下でも1回だけバニッシ�
   ok(!(after1.abilities_removed ?? []).includes(victim), '🔴他の能力（印刷の能力）は失わない');
   void rc(persist.current()!).checkAndBanishPowerZero();
   ok(!persist.current()!.host_state.field.signi.some(z => z?.at(-1) === victim), '🔴パワーは0以下のまま＝次のルール処理でバニッシュされる');
+}));
+
+// 🆕2026-12-06（§5.8 `WX05-019`）＝【常】で能力を失ったシグニの【自】は誘発しない＝実機の TrigCtx（`makeTrigCtx`）で集める。
+test('§5.8 WX05-019 ルーブル：正面のシグニ（【常】で能力を失う）のアタック時の【自】・バトルの見張りが誘発しない', () => withSavedCursor(() => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const mk = (oppSigni: (string | null)[]) => ({
+    room_id: 'r', host_id: HOST, guest_id: GUEST, active_user_id: HOST, turn_phase: 'ATTACK', turn_count: 3,
+    host_state: mkState({ signi: ['WX10-070', null, null] }), guest_state: mkState({ signi: oppSigni }),
+  } as unknown as BattleStateRow);
+  const fires = (bs: BattleStateRow) => collectAttackerSelfTriggers(makeTrigCtx({ bs, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+    bs.host_state, bs.guest_state, 'WX10-070', HOST).some(e => e.effectId === 'WX10-070-E1');
+  ok(fires(mk([SIGNI, null, null])), '前提：正面にルーブルが居なければ誘発');
+  ok(fires(mk([SIGNI, null, null].map((x, i) => i === 1 ? 'WX05-019' : x))), '前提：正面以外のルーブルでは能力を失わない');
+  ok(!fires(mk([null, null, 'WX05-019'])), '🔴正面のルーブルで能力を失ったのにアタック時の【自】が誘発した');
+  // 画面側で手集めする入口（バトル・ダメージ・ライフクラッシュ・スペル使用時ほか）も同じ。
+  const env = { effectsMap, cardMap: cm };
+  const front = mk([null, null, 'WX05-019']);
+  eq(liveAutoEffectsOf(env, 'WX10-070', front.host_state, front.guest_state, true).length, 0, '🔴手集めの入口が【常】の能力喪失を見ない');
+  ok(liveAutoEffectsOf(env, 'WX10-070', mk([SIGNI, null, null]).host_state, mk([SIGNI, null, null]).guest_state, true).length > 0, '前提：失っていなければ返す');
+  const sei = mkState({ signi: ['WD04-009', null, null] });
+  ok(liveAutoEffectsOf(env, 'WD04-009', sei, mkState({}), true).some(e => e.effectId === 'WD04-009-E2'), '前提：得ている【自】も返す');
+  ok(!liveAutoEffectsOf(env, 'WD04-009', { ...sei, ability_gain_blocked_this_turn: true }, mkState({}), true).some(e => e.effectId === 'WD04-009-E2'),
+    '🔴新たに能力を得られないのに手集めの入口が得た【自】を返す');
+}));
+
+// 🆕2026-12-06（§5.8 `WD04-009-E2`）＝「このシグニは…かぎり「【自】…」を得る」は**得た能力**＝新たに能力を得られない間は誘発しない。
+test('§5.8 WD04-009 セイリュ：【常】で得る【自】は「新たに能力を得られない」間は誘発しない（印 gainedByOwnContinuous）', () => withSavedCursor(() => {
+  const own = mkState({ signi: ['WD04-009', SIGNI_P12000, SIGNI_P12000] }); const opp = mkState({ signi: [SIGNI, null, null] });
+  const pw = new Map(['WD04-009', SIGNI_P12000].map(n => [n, 15000] as [string, number]));
+  const go = (o: PlayerState) => collectAttackerSelfTriggers({
+    hostId: 'host', guestId: 'guest', activeUserId: 'host', turnPhase: 'ATTACK', effectsMap, cardMap: cardMap as Map<string, CardData>, genId: () => 'wd04',
+    gainBlockedSigniNums: collectGainBlockedSigniNums(o, opp, true, cardMap as Map<string, CardData>, effectsMap),
+  }, o, opp, 'WD04-009', 'host', pw).some(e => e.effectId === 'WD04-009-E2');
+  ok(go(own), '前提：3体とも15000以上ならアタック時に誘発');
+  ok(!go({ ...own, ability_gain_blocked_this_turn: true }), '🔴新たに能力を得られない（WX13-029③）のに得た【自】が誘発した');
+  // 印は原文から刻む（build 後段の `fillSourceTextPayloads`）＝live の全効果で、原文に当たるものは必ず印を持つ。
+  const srcT: Record<string, string> = JSON.parse(fs.readFileSync(join(root, 'docs/_effect_srctext.json'), 'utf-8'));
+  const miss: string[] = [];
+  for (const [, effs] of effectsMap) for (const e of effs) {
+    if (e.effectType !== 'AUTO' && e.effectType !== 'ACTIVATED') continue;
+    if (GAINED_BY_OWN_CONTINUOUS_RE.test((srcT[e.effectId] ?? '').trim()) && !e.gainedByOwnContinuous) miss.push(e.effectId);
+  }
+  eq(JSON.stringify(miss), '[]', '🔴原文が「このシグニは…「【自】…」を得る」なのに印が無い（実行時の effectsMap）');
 }));
 
 // 🆕2026-12-06（§5.8 `WD14-011`／`WXEX2-51` の続き）＝パワー0以下のルール処理で**同時に**バニッシュされた見張り役も誘発する。

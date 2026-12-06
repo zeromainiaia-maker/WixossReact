@@ -1,5 +1,5 @@
 import type { CardData, PlayerState, StackEntry, TurnPhase } from '../../../types';
-import { liveEffectsOf } from '../../../engine/triggerCollect';
+import { liveEffectsOf, liveAutoEffectsOf } from '../../../engine/triggerCollect';
 import type { CardEffect } from '../../../types/effects';
 import { evalUseCondition, cardOf } from '../../../engine/effectExecutor';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
@@ -17,6 +17,8 @@ export function collectOnAcceTriggers(p: {
   state: PlayerState; op: PlayerState; acceHostCardNum: string; ownerId: string;
   effectsMap: Map<string, CardEffect[]>; cardMap: Map<string, CardData>; turnPhase: TurnPhase | null | undefined;
   effectivePowers?: Map<string, number>;
+  /** 🆕2026-12-06＝いま `state` の持ち主のターンか（【常】の能力喪失・「新たに能力を得られない」の判定）。 */
+  isOwnerTurn: boolean;
 }): { entries: StackEntry[]; usedIds: string[] } {
   const { state, op, acceHostCardNum, ownerId, effectsMap, cardMap, effectivePowers } = p;
   const turnPhase = (p.turnPhase ?? 'MAIN') as string;
@@ -40,7 +42,7 @@ export function collectOnAcceTriggers(p: {
     for (const stack of fieldSigniStacks(state)) {   // 🆕`O-540`＝チアゾーンのシグニも【自】の持ち主
       if (!stack?.length) continue;
       const topNum = stack[stack.length - 1];
-      for (const eff of liveEffectsOf(effectsMap, topNum, state)) {
+      for (const eff of liveAutoEffectsOf({ effectsMap, cardMap }, topNum, state, op, p.isOwnerTurn)) {
         if (eff.effectType !== 'AUTO') continue;
         if (!eff.timing?.includes('ON_ACCE')) continue;
         const acceScope = eff.triggerScope ?? 'self';

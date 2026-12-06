@@ -2,9 +2,9 @@ import { deployCountCap } from '../../../engine/deployLimit';
 import { computeEffectiveLrigLimit } from '../lrigLimit';
 import type { ExecCtx } from '../../../engine/effectExecutor';
 import { collectLifeCrashPreventions } from '../../../engine/lifeCrashGate';
-import { collectGrantedFromUnderSigni } from '../../../engine/effectEngine';
+import { collectGrantedFromUnderSigni, collectContinuousAbilitiesRemovedSigni } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
-import { collectSuppressedSigniTriggerNums, collectAbilityRemovedNums, collectUnderLrigAutoGrants, type TrigCtx } from '../../../engine/triggerCollect';
+import { collectSuppressedSigniTriggerNums, collectAbilityRemovedNums, collectGainBlockedSigniNums, collectUnderLrigAutoGrants, type TrigCtx } from '../../../engine/triggerCollect';
 import type { BattleStateRow, CardData, PlayerState, TurnPhase } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
 import { generateUUID, InstanceMap } from '../battleUtils';
@@ -33,7 +33,16 @@ export function makeTrigCtx(p: {
     turnPhase: bs.turn_phase, effectsMap: p.effectsMap, cardMap: p.cardMap,
     effectivePowers: p.effectivePowers, genId: generateUUID,
     suppressedSigniTriggerNums: collectSuppressedSigniTriggerNums(bs.host_state, bs.guest_state),
-    abilityRemovedNums: collectAbilityRemovedNums(bs.host_state, bs.guest_state),
+    // 🆕2026-12-06（§5.8 `WX05-019`）＝**【常】で【自】能力を失っているシグニも**（正面・凍結・チャーム・ゾーンの付与）。
+    //   🔴旧＝`abilities_removed`（一過性）だけ＝`effsOf` を通る68関数のうち48関数が【常】の喪失を見ず、
+    //   《ルーブル》の正面のシグニのアタック時の【自】ほかが誘発していた（自前で見ていたのは20関数だけ）。
+    abilityRemovedNums: new Set([
+      ...collectAbilityRemovedNums(bs.host_state, bs.guest_state),
+      ...collectContinuousAbilitiesRemovedSigni(bs.host_state, bs.guest_state, bs.active_user_id === bs.host_id, p.effectsMap, p.cardMap, '自'),
+      ...collectContinuousAbilitiesRemovedSigni(bs.guest_state, bs.host_state, bs.active_user_id === bs.guest_id, p.effectsMap, p.cardMap, '自'),
+    ]),
+    // 🆕2026-12-06（§5.8 `WD04-009-E2`）＝新たに能力を得られない場のシグニ（自分の【常】で得ている【自】を落とす）。
+    gainBlockedSigniNums: collectGainBlockedSigniNums(bs.host_state, bs.guest_state, bs.active_user_id === bs.host_id, p.cardMap, p.effectsMap),
     // 🆕§5.3 `O-555`(h)＝「この能力以外の能力を失う」の「この能力」。
     // 🆕2026-12-05＝下のルリグから得た【自】（`WX21-003`）。
     underLrigAutoGrants: collectUnderLrigAutoGrants(p.effectsMap, bs.host_state, bs.guest_state),

@@ -1,5 +1,13 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-06 レガシーのレベル4シグニの照合を開始（16枚まで・v0.829）
+
+- **「このシグニは〈条件〉かぎり「【自】…」を得る」が印刷の【自】として書かれていた（36効果）**＝「新たに能力を得られない」（ヴェルサ・WX13-029③）でも誘発した（`WD04-009-E2` ほか）。⇒ 印 `gainedByOwnContinuous`（build 後段 `stampGainedByOwnContinuous`＝アビリティブロックが `GAINED_BY_OWN_CONTINUOUS_RE` に当たる【自】【起】）＋ `effsOf` が `TrigCtx.gainBlockedSigniNums` で落とす。
+- **【常】で能力を失ったシグニの【自】が誘発した**（`WX05-019` の正面ほか）＝`effsOf` を通る68関数のうち48関数が【常】の喪失を見ていなかった。⇒ `makeTrigCtx` の `abilityRemovedNums` に `collectContinuousAbilitiesRemovedSigni(…,'自')` を合流。画面側の手集め（`liveEffectsOf` 直）は `liveAutoEffectsOf`（盤面から【常】の喪失と「得られない」を見る）へ＝バトル・ダメージ・ライフクラッシュ・ヘブン・スペル使用時・アクセ・エナチャージ・対象になったとき・エクシード・正面のアタック。
+- 同じ形＝バトルでのバニッシュの見張り（`bbWatchers`）と効果で使ったスペルの誘発（`collectEffectSpellUseTriggers`）が `effectsMap` 直＝**一過性の能力喪失も見ていなかった**。
+- 検証＝golden `§5.8 WD04-009 セイリュ`・`§5.8 WX05-019 ルーブル`（反転確認：窓口・TrigCtx・印の3点）＋`npm run gates`＋実機 `verifyFullMatch cpu`。
+- ⚠残＝能力を失ったシグニの【常】がコスト軽減ほか175か所の集計で効き続ける（`WX01-031`）＝次の版で `buildAugmentedEffectsMap` に寄せる。
+
 ## 2026-12-06 ルール処理のバニッシュで「場を離れたとき」と同時の見張り役（v0.828）
 
 - **パワー0以下・【常】の効果によるバニッシュ（ルール処理）で「場を離れたとき」の【自】が一度も誘発していなかった**（`ruleChecks.ts` は ON_BANISH しか集めていなかった・live の ON_LEAVE_FIELD 68効果）。

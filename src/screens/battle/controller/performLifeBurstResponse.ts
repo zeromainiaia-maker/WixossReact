@@ -1,5 +1,5 @@
 import { isKizunaActive } from '../../../engine/effectEngine';
-import { liveEffectsOf } from '../../../engine/triggerCollect';
+import { liveAutoEffectsOf } from '../../../engine/triggerCollect';
 import { evalUseCondition, cardOf, matchesFilter } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectLifeBurstActivatedTriggers, collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
@@ -129,7 +129,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       ...(op.field.key_piece_extra ?? []),
     ].filter((n): n is string => !!n);
     for (const topNum of byEffect ? [] : oppCrashSources) {
-      for (const eff of liveEffectsOf(ctx.effectsMap, topNum, op)) {
+      for (const eff of liveAutoEffectsOf({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap }, topNum, op, my, ctx.bs.active_user_id === crasherId)) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_OPP_LIFE_CRASHED')) continue;
         if (!battleOppLifeCrashSourceMatches(eff, topNum, crashSourceCardNum, ctx.cardMap, op)) continue;
         // §5.3 O-120: 「【ランサー】によってクラッシュしたとき」＝原因キーワード限定（fail-closed）。

@@ -867,7 +867,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     const hostNum = cpuSt.acce_just_done;
     const cleared: PlayerState = { ...cpuSt, acce_just_done: null };
     const acce = collectOnAcceTriggers({ state: cleared, op: huSt, acceHostCardNum: hostNum, ownerId: CPU_PLAYER_ID,
-      effectsMap, cardMap: battleCardMap, turnPhase: bs.turn_phase, effectivePowers });
+      effectsMap, cardMap: battleCardMap, turnPhase: bs.turn_phase, effectivePowers, isOwnerTurn: bs.active_user_id === CPU_PLAYER_ID });
     const written: PlayerState = acce.usedIds.length > 0 ? { ...cleared, actions_done: [...(cleared.actions_done ?? []), ...acce.usedIds] } : cleared;
     await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: written,
       ...(acce.entries.length > 0 ? { effectStack: initStack(bs.active_user_id ?? CPU_PLAYER_ID, acce.entries) } : {}) }));
