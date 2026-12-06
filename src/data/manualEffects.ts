@@ -4936,8 +4936,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     //   なるように**＜毒牙＞のシグニを２枚まで**対象とし、**それらを場に出す**。
     // 🔴旧 live＝`source` が `{thisCardOnly:true}`＝**このカード自身をトラッシュから1枚出す**という別のカードに
     //   なっていた（クラス・枚数・上限のすべてが脱落）。⚠「パワーの合計が**このシグニのパワー**以下」は
-    //   `totalPowerMax` が数値固定で参照を持てない＝§5.4(ii) 登録＝`PARTIAL`。
-    {"effectId":"WXEX2-52-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"黒","count":1}]},"action":{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"TRASH_CARD","owner":"self","count":2,"upToCount":true,"filter":{"cardType":"シグニ","story":"毒牙"},"selectionConstraint":{"totalPowerMaxRef":{"$ref":"source_effective_power"}}}},"duration":"INSTANT","mandatory":false,"parseStatus":"PARTIAL","trashActivated":true,"usageLimit":"once_per_turn"},
+    //   `totalPowerMax` が数値固定で参照を持てない＝§5.4(ii) 登録＝`PARTIAL`（→ 後に `totalPowerMaxRef` で実装済み）。
+    // 🔴2026-12-06＝`trashActivated:true`（＝**トラッシュにあるときだけ使える**【起】）が付いていた＝場のこのシグニからは
+    //   一度も使えなかった。原文にトラッシュから使う旨は無い＝外して `MANUAL` へ。
+    {"effectId":"WXEX2-52-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"黒","count":1}]},"action":{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"TRASH_CARD","owner":"self","count":2,"upToCount":true,"filter":{"cardType":"シグニ","story":"毒牙"},"selectionConstraint":{"totalPowerMaxRef":{"$ref":"source_effective_power"}}}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_turn"},
   ],
   "WXEX2-68": [
     {"effectId":"WXEX2-68-E1","effectType":"AUTO","timing":["ON_REVEALED_FROM_HAND"],"action":{"type":"SEQUENCE","steps":[{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"龍獣"},"upToCount":false},"delta":3000},{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"龍獣"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"OPTIONAL_COST","costText":"手札から《幻竜　アルゼンチノ》を１枚捨ててもよい","handDiscard":{"count":1,"filter":{"cardName":"幻竜　アルゼンチノ"}}},{"type":"CONDITIONAL","condition":{"type":"PAID_ADDITIONAL_COST"},"then":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"龍獣"},"upToCount":false},"keyword":"Sランサー","duration":"UNTIL_END_OF_TURN","targetsStored":true}}]},"duration":"UNTIL_END_OF_TURN","mandatory":false,"parseStatus":"MANUAL","triggerCondition":{"revealSourceStory":"龍獣"}},
@@ -6007,7 +6009,6 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WD17-009": [
     // 🆕§5.3 `O-516`＝条件は宣言の後ろ（原文「正面のシグニ１体を対象とし、パワーが15000以上の場合」）。
     {"effectId":"WD17-009-E1","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","frontOfSelf":true},"upToCount":false}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"CONDITIONAL","condition":{"type":"SELF_POWER_GTE","value":15000},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","frontOfSelf":true},"upToCount":false},"targetsStored":true}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
-    {"effectId":"WD17-009-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"CONDITIONAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"武勇"}},"then":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerRange":{"max":15000}},"upToCount":false}},"else":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerRange":{"max":10000}},"upToCount":false}}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
   ],
   "WXDi-P04-049": [
     {"effectId":"WXDi-P04-049-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"action":{"type":"REMOVE_ABILITIES","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","frontOfSelf":true}},"until":"UNTIL_END_OF_TURN"},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self","triggerCondition":{"anyTurn":true}},
@@ -6394,6 +6395,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   手パッチしていたため、**fresh と live で id 集合がズレてカード丸ごと凍結**していた（§6.4 `O-39`）。
   //   ⇒ E4 もここへ置いて id 集合を揃える（`mergeManualEffects` は manual 側だけの id を追加する）。
   "WX05-019": [
+    // 🆕2026-12-06（§5.8）＝「対戦相手のシグニ１体が場からデッキに移動したとき」＝移動した体数だけ発動（`movedToDeckPerCard`）。
+    {"effectId":"WX05-019-E3","effectType":"AUTO","timing":["ON_CARD_MOVED_TO_DECK"],"action":{"type":"SEARCH","from":{"location":"deck","owner":"self"},"filter":{"cardType":"シグニ","story":"迷宮"},"maxCount":1,"then":{"type":"SEQUENCE","steps":[{"type":"REVEAL"},{"type":"ADD_TO_HAND","owner":"self"}]},"afterSearch":{"type":"SHUFFLE_DECK","owner":"self"}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerCondition":{"movedToDeckOwner":"opponent","movedToDeckMinCount":1,"movedToDeckFromField":true,"movedToDeckPerCard":true}},
     // 🆕2026-12-06（§5.8・公式FAQ⑬）＝「次のあなたのターンの間、対戦相手の場にあるシグニは能力を失う」＝持ち主の次のターンだけ・場レベル（その間に出たシグニにも）。
     {"effectId":"WX05-019-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"SEQUENCE","steps":[{"type":"REMOVE_ABILITIES","target":{"type":"SIGNI","owner":"opponent","count":"ALL"},"until":"NEXT_TURN","fieldWide":true},{"type":"DRAW","owner":"self","count":1}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}
   ],
@@ -6496,6 +6499,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WX25-P3-057-E1b","effectType":"CONTINUOUS","activeCondition":{"type":"IS_SELF_AWAKENED"},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","thisCardOnly":true}},"keyword":"アサシン","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
     {"effectId":"WX25-P3-057-E1c","effectType":"CONTINUOUS","activeCondition":{"type":"IS_SELF_AWAKENED"},"action":{"type":"STUB","id":"PREVENT_ATTACK_NEGATION_BY_OPP"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
   // 🆕2026-12-05（レガシー Lv4/5 確認）＝「このシグニがライフクロス１枚をクラッシュしたとき」＝**このシグニが相手のライフをクラッシュした**側の誘発（同じ言い回しの WX05-027 と同じ形）。旧 `ON_LIFE_CRASHED` は「あなたのライフがクラッシュされたとき」で、自分が殴られたときに相手のシグニを2体バニッシュしていた。
+  // 🆕2026-12-06（§5.8・公式FAQ①）＝「あなたのトラッシュから効果によってカード１枚がデッキに移動したとき」＝4枚戻れば4回（`movedToDeckPerCard`）。
+  "WX09-020": [{"effectId":"WX09-020-E1","effectType":"AUTO","timing":["ON_CARD_MOVED_TO_DECK"],"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-2000},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","triggerCondition":{"movedToDeckOwner":"self","movedToDeckMinCount":1,"movedToDeckFromTrash":true,"movedToDeckPerCard":true}}],
   "WX09-019": [{"effectId":"WX09-019-E2","gainedByOwnContinuous":true,"effectType":"AUTO","timing":["ON_OPP_LIFE_CRASHED"],"triggerScope":"self","triggerFilter":{"thisCardOnly":true},"condition":{"type":"SELF_POWER_GTE","value":18000},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"},"upToCount":true}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}],
   "WX09-027": [{"effectId":"WX09-027-E1","effectType":"CONTINUOUS","action":{"type":"STUB","id":"BANISH_THRESHOLD_BOOST_7_15"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
 
@@ -11074,6 +11079,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     ]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
   ],
   "WDK08-Y01": [
+    // 🆕2026-12-06＝「あなたの＜水獣＞のシグニ１体を対象とし」＝候補を＜水獣＞に絞る（旧＝どのシグニでも選べた）。
+    {"effectId":"WDK08-Y01-E2","effectType":"ACTIVATED","timing":["ATTACK_ARTS","MAIN"],"cost":{"energy":[{"color":"緑","count":1}],"handDiscardSigni":{"count":1,"story":"水獣"}},"action":{"type":"STUB","id":"POWER_UP_BY_DISCARDED_SIGNI_POWER","selectTarget":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"水獣"}}},"duration":"UNTIL_END_OF_TURN","usageLimit":"once_per_turn","parseStatus":"MANUAL"},
     {"effectId":"WDK08-Y01-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[
       {"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"delta":0},
       {"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},
@@ -11405,12 +11412,6 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   ],
   "WX15-Re15": [
     {"effectId":"WX15-Re15-E1","effectType":"ACTIVATED","timing":["ATTACK_ARTS"],"condition":{"type":"THIS_CARD_IN_LOCATION","location":"trash"},"cost":{"energy":[{"color":"黒","count":1},{"color":"黒","count":1},{"color":"無","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"TRANSFER_TO_DECK","source":{"type":"TRASH_CARD","owner":"self","count":4,"filter":{"cardType":"シグニ","nonColorless":true},"selectionConstraint":{"distinct":"level"}},"shuffle":false,"position":"bottom"},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"SEQUENCE","steps":[{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"TRASH_CARD","owner":"self","count":1,"filter":{"thisCardOnly":true}}},{"type":"SHUFFLE_DECK","owner":"self"}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","trashActivated":true}
-  ],
-  // ⑤ 《トラップアイコン》能力が**独立した能力ではなく【出】の SEQUENCE 末尾**に混ざっていた
-  //    ＝【出】を撃つだけで「パワー15000以上をデッキトップへ」まで一緒に走る過剰実行。
-  //    受け皿は既存＝`<CardNum>-TRAP` / `effectType:'TRAP_ICON'` / `timing:['ON_TRAP_ACTIVATE']`（`WX16-062` ほか）。
-  "WX16-041": [
-    {"effectId":"WX16-041-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"cost":{"discard":1,"discardFilter":{"hasIcon":"トラップ"}},"action":{"type":"SEARCH","from":{"location":"deck","owner":"self"},"filter":{"cardType":"シグニ","story":"トリック"},"maxCount":1,"then":{"type":"SEQUENCE","steps":[{"type":"REVEAL"},{"type":"ADD_TO_HAND","owner":"self"}]},"afterSearch":{"type":"SHUFFLE_DECK","owner":"self"}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
   // ⑥ 【レイヤー】付与能力の1本目「**このシグニの正面の**シグニ１体」が `owner:'self'` に化けていた
   //    ＝**自分のシグニの能力を自分で消す**逆向きの実行。受け皿は既存＝`filter.frontOfSelf`

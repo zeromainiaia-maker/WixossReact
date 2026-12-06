@@ -447,8 +447,8 @@ export function execStubPart2(
       fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === cn)
     );
     if (!targetDOPM) {
-      const oppSigniDOPM = [0,1,2]
-        .map(zi => ctx.otherState.field.signi[zi]?.at(-1))
+      const oppSigniDOPM = fieldSigniStacks(ctx.otherState)
+        .map(stack => stack?.at(-1))
         .filter((cn): cn is string => !!cn);
       if (oppSigniDOPM.length === 0) return done(addLog(ctx, '2倍パワー-：相手シグニなし'));
       const noopDOPM: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
@@ -535,8 +535,8 @@ export function execStubPart2(
     if (!targetCnCTP) {
       // ターゲット未選択 → SELECT_TARGET してからCOPY_TARGET_POWERを再実行
       const allFieldCTP = [
-        ...[0,1,2].map(zi => ctx.ownerState.field.signi[zi]?.at(-1)).filter((c): c is string => !!c),
-        ...[0,1,2].map(zi => ctx.otherState.field.signi[zi]?.at(-1)).filter((c): c is string => !!c),
+        ...fieldSigniStacks(ctx.ownerState).map(stack => stack?.at(-1)).filter((c): c is string => !!c),
+        ...fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c),
       ].filter(cn => cn !== selfCnCTP);
       if (allFieldCTP.length === 0) return done(addLog(ctx, 'コピー対象シグニなし'));
       // 対象選択の pause を跨いでも期限 payload を落とさない。
@@ -572,7 +572,7 @@ export function execStubPart2(
       return done(addLog({ ...ctx, otherState: { ...ctx.otherState, temp_power_mods: modsSOSP } },
         `${ctx.cardMap.get(targetSOSP)?.CardName ?? targetSOSP}のパワーを${selfPwSOSP}だけ減少`));
     }
-    const oppCandsSOSP = [0,1,2].map(zi => ctx.otherState.field.signi[zi]?.at(-1)).filter((cn): cn is string => !!cn);
+    const oppCandsSOSP = fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((cn): cn is string => !!cn);
     if (oppCandsSOSP.length === 0) return done(addLog(ctx, '相手シグニなし（SET_OPP_SIGNI_POWER_BY_SELF_POWER）'));
     const applySOSP: StubAction = { type: 'STUB', id: 'SET_OPP_SIGNI_POWER_BY_SELF_POWER' };
     return needsInteraction(ctx, {
@@ -717,7 +717,7 @@ export function execStubPart2(
     const selfPwPETS = ctx.effectivePowers?.get(ctx.sourceCardNum ?? '')
       ?? parseInt(ctx.cardMap.get(ctx.sourceCardNum ?? '')?.Power ?? '0', 10);
     const targets = ctx.lastProcessedCards?.length ? ctx.lastProcessedCards
-      : [0, 1, 2].map(zi => ctx.otherState.field.signi[zi]?.at(-1)).filter((cn): cn is string => !!cn);
+      : fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((cn): cn is string => !!cn);
     const modsPETS = [...(ctx.otherState.temp_power_mods ?? [])];
     for (const cn of targets) {
       const oppPwPETS = ctx.effectivePowers?.get(cn) ?? parseInt(ctx.cardMap.get(cn)?.Power ?? '0', 10);
@@ -746,23 +746,24 @@ export function execStubPart2(
   // 捨てたシグニのパワーだけ自場シグニ1体をパワーアップ（SELECT自場→自己再帰）
   if (stub.id === 'POWER_UP_BY_DISCARDED_SIGNI_POWER') {
     const trashedCnPUBDP = ctx.ownerState.trash.at(-1) ?? '';
-    const trashedPwPUBDP = parseInt(ctx.cardMap.get(trashedCnPUBDP)?.Power ?? '0') || 0;
+    const trashedPwPUBDP = parseInt(cardOf(ctx.cardMap, trashedCnPUBDP)?.Power ?? '0') || 0;
     if (trashedPwPUBDP <= 0) return done(addLog(ctx, `パワーアップ不可（トラッシュシグニパワー${trashedPwPUBDP}）`));
     // 自場シグニが選択済みなら適用
     const fieldTargetPUBDP = (ctx.lastProcessedCards ?? []).find(cn =>
-      fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cn));
+      fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cn)
+      && (!stub.selectTarget?.filter || matchesFilter(cardOf(ctx.cardMap, cn), stub.selectTarget.filter)));
     if (fieldTargetPUBDP) {
       const modsPUBDP = [...(ctx.ownerState.temp_power_mods ?? []), { cardNum: fieldTargetPUBDP, delta: trashedPwPUBDP }];
       return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, temp_power_mods: modsPUBDP } },
         `${ctx.cardMap.get(fieldTargetPUBDP)?.CardName ?? fieldTargetPUBDP}のパワー+${trashedPwPUBDP}（捨てたシグニのパワー）`));
     }
     // SELECT 1 own field signi
-    const ownCandsPUBDP = [0, 1, 2].flatMap(zi => {
-      const top = ctx.ownerState.field.signi[zi]?.at(-1);
-      return top ? [top] : [];
-    });
+    // 🆕2026-12-06＝対象の絞り込み（`selectTarget.filter`＝WDK08-Y01「あなたの＜水獣＞のシグニ」）・チアゾーンのシグニも候補。
+    const filterPUBDP = stub.selectTarget?.filter;
+    const ownCandsPUBDP = fieldSigniStacks(ctx.ownerState).map(stack => stack?.at(-1))
+      .filter((cn): cn is string => !!cn && (!filterPUBDP || matchesFilter(cardOf(ctx.cardMap, cn), filterPUBDP)));
     if (ownCandsPUBDP.length === 0) return done(addLog(ctx, '自場にシグニなし（POWER_UP_BY_DISCARDED_SIGNI_POWER）'));
-    const contPUBDP: StubAction = { type: 'STUB', id: 'POWER_UP_BY_DISCARDED_SIGNI_POWER' };
+    const contPUBDP: StubAction = { type: 'STUB', id: 'POWER_UP_BY_DISCARDED_SIGNI_POWER', selectTarget: stub.selectTarget };
     const noopPUBDP: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
     return selectOrInteract(ownCandsPUBDP, 1, false, 'self_field', noopPUBDP as EffectAction, contPUBDP as EffectAction, ctx);
   }
@@ -1805,13 +1806,13 @@ export function execStubPart2(
     const SERVANT_ZERO_NUM = 'WXDi-P07-TK01-A';
     // MAKE_SERVANT_ZERO / SIGNI_SERVANT_ZERO: 相手シグニ1体を選択
     if ((stub.id === 'MAKE_SERVANT_ZERO' || stub.id === 'SIGNI_SERVANT_ZERO') && !ctx.lastProcessedCards?.length) {
-      const oppSigniMSZ = [0, 1, 2].map(zi => ctx.otherState.field.signi[zi]?.at(-1)).filter((c): c is string => !!c);
+      const oppSigniMSZ = fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c);
       if (oppSigniMSZ.length === 0) return done(addLog(ctx, '相手フィールドにシグニなし（SERVANT_ZERO）'));
       const applyMSZ: StubAction = { type: 'STUB', id: stub.id };
       return selectOrInteract(oppSigniMSZ, 1, false, 'opp_field', applyMSZ as EffectAction, undefined, ctx);
     }
     const targets = ctx.lastProcessedCards?.length ? ctx.lastProcessedCards :
-      [0, 1, 2].map(zi => ctx.otherState.field.signi[zi]?.at(-1)).filter((c): c is string => !!c);
+      fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c);
     if (targets.length === 0) return done(addLog(ctx, '対象なし（SERVANT_ZERO）'));
     // card_identity_overrides_this_turn: instanceId → 'WXDi-P07-TK01-A' に設定
     // battleCardMapがこれを解決し、power=1000/class=精元/color=無/abilities=なし が適用される
@@ -4436,7 +4437,7 @@ export function execStubPart2(
       return needsInteraction(addLog(ctx, 'レベルを選択（1～4）'), { type: 'CHOOSE', options: optsSLR, count: 1 });
     }
     // Phase 1: 対象シグニ選択
-    const ownSigniSLR = [0,1,2].map(zi => ctx.ownerState.field.signi[zi]?.at(-1)).filter((cn): cn is string => !!cn);
+    const ownSigniSLR = fieldSigniStacks(ctx.ownerState).map(stack => stack?.at(-1)).filter((cn): cn is string => !!cn);
     if (ownSigniSLR.length === 0) return done(addLog(ctx, '対象シグニなし（SET_LEVEL_RANGE）'));
     const noop: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
     const cont: StubAction = { type: 'STUB', id: 'SET_LEVEL_RANGE' };
@@ -4885,8 +4886,8 @@ export function execStubPart2(
       // （フィルタ無視の過剰許容を防ぐ＝続き77 Opusタスク12(e)。パワー比較条件等の複雑形は
       //  カード固有ハンドラ（execStubPart1 の SIGNI_GRANT_CHOSEN_ABILITY＝WXK09-050）の管轄）
       const tgtClassGCA = specGCA.targetStory;
-      const fieldCandsGCA = [0,1,2]
-        .map(zi => ctx.ownerState.field.signi[zi]?.at(-1))
+      const fieldCandsGCA = fieldSigniStacks(ctx.ownerState)
+        .map(stack => stack?.at(-1))
         .filter((cn): cn is string => !!cn)
         .filter(cn => !tgtClassGCA || (ctx.cardMap.get(cn.includes('#') ? cn.slice(0, cn.indexOf('#')) : cn)?.CardClass ?? '').includes(tgtClassGCA));
       if (fieldCandsGCA.length === 0) return done(addLog(ctx, '能力付与対象なし（自シグニなし）'));
@@ -5067,8 +5068,8 @@ export function execStubPart2(
     const srcLAC = ctx.sourceCardNum;
     const candsLAC = specLAC.source === 'trash'
       ? ctx.ownerState.trash.filter(cn => matchesFilter(cardOf(ctx.cardMap, cn), filterLAC))
-      : [0, 1, 2]
-          .map(zi => ctx.ownerState.field.signi[zi]?.at(-1))
+      : fieldSigniStacks(ctx.ownerState)
+          .map(stack => stack?.at(-1))
           .filter((cn): cn is string => !!cn
             && (!filterLAC.excludeSelf || cn !== srcLAC)
             && matchesFilter(ctx.cardMap.get(cn), filterLAC));

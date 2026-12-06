@@ -180,8 +180,8 @@ export function execStubPart3(
     if (specCC.all) {
       const allOwnerCC = specCC.all.owner === 'opponent' ? ctx.otherState : ctx.ownerState;
       const reqColors = specCC.all.colors ?? [];
-      const targets = [0, 1, 2]
-        .map(zi => allOwnerCC.field.signi[zi]?.at(-1))
+      const targets = fieldSigniStacks(allOwnerCC)
+        .map(stack => stack?.at(-1))
         .filter((cn): cn is string => {
           if (!cn) return false;
           if (reqColors.length === 0) return true;
@@ -215,8 +215,8 @@ export function execStubPart3(
     }
     // 対象選択（1体）
     const allSigniCC = [
-      ...[0, 1, 2].map(zi => ctx.ownerState.field.signi[zi]?.at(-1)).filter((c): c is string => !!c),
-      ...[0, 1, 2].map(zi => ctx.otherState.field.signi[zi]?.at(-1)).filter((c): c is string => !!c),
+      ...fieldSigniStacks(ctx.ownerState).map(stack => stack?.at(-1)).filter((c): c is string => !!c),
+      ...fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c),
     ];
     if (allSigniCC.length === 0) return done(addLog(ctx, 'クラス変更対象なし'));
     const changeClassStub: StubAction = { type: 'STUB', id: 'INTERNAL_APPLY_CLASS_CHANGE', value: newClass };
@@ -262,7 +262,7 @@ export function execStubPart3(
     const specCSC = stub.changeSigniColor;
     if (!specCSC) return done(addLog(ctx, '[CHANGE_SIGNI_COLOR: 変更先色なし（未指定）]'));
     const newColorCSC = specCSC.color;
-    const oppSigniCSC = [0, 1, 2].map(zi => ctx.otherState.field.signi[zi]?.at(-1)).filter((c): c is string =>
+    const oppSigniCSC = fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string =>
       !!c && (!specCSC.filter || matchesFilter(cardOf(ctx.cardMap, c), specCSC.filter)));
     if (oppSigniCSC.length === 0) return done(addLog(ctx, '相手シグニなし（CHANGE_SIGNI_COLOR）'));
     const targetCSC = ctx.lastProcessedCards?.[0];
@@ -286,7 +286,7 @@ export function execStubPart3(
       return done(addLog({ ...ctx, otherState: { ...ctx.otherState, signi_color_overrides: oppOverridesSLC } },
         `${ctx.cardMap.get(targetSLC)?.CardName ?? targetSLC}が色を失う`));
     }
-    const oppCandsSLC = [0,1,2].map(zi => ctx.otherState.field.signi[zi]?.at(-1)).filter((cn): cn is string => !!cn);
+    const oppCandsSLC = fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((cn): cn is string => !!cn);
     if (oppCandsSLC.length === 0) return done(addLog(ctx, '相手シグニなし（SIGNI_LOSE_COLOR）'));
     const applySLC: StubAction = { type: 'STUB', id: 'SIGNI_LOSE_COLOR' };
     return needsInteraction(ctx, {
@@ -296,8 +296,8 @@ export function execStubPart3(
   }
   // COPY_SIGNI: 自フィールドシグニ1体をトラッシュのシグニと同じカードにする（ターン終了時まで）
   if (stub.id === 'COPY_SIGNI') {
-    const fieldSigniCS = [0,1,2]
-      .map(zi => ctx.ownerState.field.signi[zi]?.at(-1))
+    const fieldSigniCS = fieldSigniStacks(ctx.ownerState)
+      .map(stack => stack?.at(-1))
       .filter((cn): cn is string => !!cn);
     const trashSigniCS = ctx.ownerState.trash.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
     // Phase 1: lastProcessedCards にフィールドシグニがなければ選択
@@ -661,7 +661,7 @@ export function execStubPart3(
   }
   // SIGNI_UNDER_WEAPON_SIGNI: 自シグニ1体を自＜ウェポン＞シグニの下に置く
   if (stub.id === 'SIGNI_UNDER_WEAPON_SIGNI') {
-    const ownFieldSUWS = [0,1,2].map(zi => ctx.ownerState.field.signi[zi]?.at(-1)).filter((cn): cn is string => !!cn);
+    const ownFieldSUWS = fieldSigniStacks(ctx.ownerState).map(stack => stack?.at(-1)).filter((cn): cn is string => !!cn);
     const sourceSUWS = (ctx.lastProcessedCards ?? []).find(cn => ownFieldSUWS.includes(cn));
     if (!sourceSUWS) {
       if (ownFieldSUWS.length === 0) return done(addLog(ctx, '自シグニなし（SIGNI_UNDER_WEAPON_SIGNI）'));
@@ -687,13 +687,11 @@ export function execStubPart3(
     const srcSUWI = typeof stub.value === 'string' ? stub.value : '';
     const weaponSUWI = ctx.lastProcessedCards?.[0];
     if (!srcSUWI || !weaponSUWI) return done(addLog(ctx, '対象なし（INTERNAL_SIGNI_UNDER_WEAPON）'));
-    const signiSUWI = [...(ctx.ownerState.field.signi ?? [])] as (string[] | null)[];
-    const srcZoneSUWI = signiSUWI.findIndex(s => s?.at(-1) === srcSUWI);
-    if (srcZoneSUWI < 0) return done(addLog(ctx, 'ゾーン特定不可（INTERNAL_SIGNI_UNDER_WEAPON）'));
-    const srcStackSUWI = [...(signiSUWI[srcZoneSUWI] ?? [])];
-    signiSUWI[srcZoneSUWI] = srcStackSUWI.length > 1 ? srcStackSUWI.slice(0, -1) : null;
+    // 🆕2026-12-06＝置く元は**場から離す共通処理**（`removeFromField`）を通す＝チアゾーンのシグニも置ける・
+    //   置く元の下のカード／付いていたカードはルールどおりの置き場へ（旧＝ゾーンの重なりから一番上だけ抜き、下のカードがゾーンに残った）。
+    if (!fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === srcSUWI)) return done(addLog(ctx, 'ゾーン特定不可（INTERNAL_SIGNI_UNDER_WEAPON）'));
     // 🆕§5.3 `O-542`(b)＝置き先の＜ウェポン＞はチアゾーンのシグニでもよい。
-    const newOwnerSUWI = placeUnderFieldSigni({ ...ctx.ownerState, field: { ...ctx.ownerState.field, signi: signiSUWI } }, weaponSUWI, [srcSUWI]);
+    const newOwnerSUWI = placeUnderFieldSigni(removeFromField(srcSUWI, ctx.ownerState), weaponSUWI, [srcSUWI]);
     if (!newOwnerSUWI) return done(addLog(ctx, 'ゾーン特定不可（INTERNAL_SIGNI_UNDER_WEAPON）'));
     return done(addLog({ ...ctx, ownerState: newOwnerSUWI },
       `${ctx.cardMap.get(srcSUWI)?.CardName ?? srcSUWI}を${ctx.cardMap.get(weaponSUWI)?.CardName ?? weaponSUWI}の下に配置`));
@@ -1161,7 +1159,7 @@ export function execStubPart3(
       return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, keyword_grants: grantsDSPD } },
         `${ctx.cardMap.get(targetDSPD)?.CardName ?? targetDSPD}→ターン終了時まで対戦相手効果によるダウン不可`));
     }
-    const driveCandsDSPD = [0,1,2].map(zi => ctx.ownerState.field.signi[zi]?.at(-1))
+    const driveCandsDSPD = fieldSigniStacks(ctx.ownerState).map(stack => stack?.at(-1))
       .filter((cn): cn is string => !!cn);
     if (driveCandsDSPD.length === 0) return done(addLog(ctx, '自フィールドにシグニなし（DRIVE_SIGNI_PREVENT_DOWN）'));
     const applyDSPD: StubAction = { type: 'STUB', id: 'DRIVE_SIGNI_PREVENT_DOWN' };
@@ -3354,7 +3352,7 @@ export function execStubPart3(
   if (stub.id === 'INTERNAL_POWER_MOD_OPP_ONE') {
     const deltaIPMOO = typeof stub.value === 'number' ? stub.value : -12000;
     const targetIPMOO = ctx.lastProcessedCards?.[0]
-      ?? [0,1,2].map(zi => ctx.otherState.field.signi[zi]?.at(-1)).find(c => !!c);
+      ?? fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).find(c => !!c);
     if (!targetIPMOO) return done(addLog(ctx, '対象なし'));
     const modsIPMOO = [...(ctx.otherState.temp_power_mods ?? []), { cardNum: targetIPMOO, delta: deltaIPMOO }];
     return done(addLog({ ...ctx, otherState: { ...ctx.otherState, temp_power_mods: modsIPMOO } },
@@ -3363,8 +3361,8 @@ export function execStubPart3(
   // INTERNAL_BANISH_OPP_POWER_LTE: パワーN以下の相手シグニをバニッシュ（対象選択）
   if (stub.id === 'INTERNAL_BANISH_OPP_POWER_LTE') {
     const maxPwrIBOPL = typeof stub.value === 'number' ? stub.value : 7000;
-    const candsIBOPL = [0,1,2]
-      .map(zi => ctx.otherState.field.signi[zi]?.at(-1))
+    const candsIBOPL = fieldSigniStacks(ctx.otherState)
+      .map(stack => stack?.at(-1))
       .filter((cn): cn is string => {
         if (!cn) return false;
         // 実効パワー優先・Power「∞」はInfinity扱い（「パワーN以下」の対象にしない）

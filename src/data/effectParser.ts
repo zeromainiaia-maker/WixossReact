@@ -31791,7 +31791,26 @@ function repairSemanticBatch247(effects: CardEffect[]): void {
 // 🆕2026-12-06（§5.8 `WX08-029`）＝原文が「**このシグニは**〜を得る」「**このシグニの**基本パワーは」で、対象を選ぶ言い回し（「１体」）が
 //   無いのに、付与先が「あなたのシグニ1体」（`thisCardOnly` なし）のまま出る経路が7効果あった＝**ほかの自分のシグニを選べた**。
 //   全 rewriter の後に1回だけ、効果単位の原文で刻む（経路ごとに直すと別の経路で同じ形が残る）。
+// 🆕2026-12-06（§5.8 `WX12-019`）＝「〜を含む**カード**」「《ライフバースト》を持つ**カード**」で `cardType:'カード'` が残る経路があった＝
+//   `matchesFilter` は種別名と突き合わせるので**どの札にも当たらない**（手札を捨てるコストが永久に払えない）。「カード」は種別の限定ではない。
+function dropAnyCardType<T>(n: T): T {
+  if (!n || typeof n !== 'object') return n;
+  if (Array.isArray(n)) return n.map(dropAnyCardType) as unknown as T;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(n as Record<string, unknown>)) {
+    if (k === 'cardType' && v === 'カード') continue;
+    out[k] = dropAnyCardType(v);
+  }
+  return out as T;
+}
 function stampThisSigniSubject(sourceText: string, action: EffectAction): EffectAction {
+  // 「以下のNつから1つを選ぶ。①…②…」＝選択肢ごとに、その選択肢の原文だけで判定する（`WX16-026-E1`①・`WX07-037-E1`①）。
+  //   全文で「１体」を見ると、別の選択肢の「シグニ１体を対象とし」で丸ごと見送ってしまう。
+  const choose = action as { type?: string; choices?: { action: EffectAction }[] };
+  const parts = sourceText.split(/[①②③④⑤]/).slice(1);
+  if (choose.type === 'CHOOSE' && Array.isArray(choose.choices) && parts.length === choose.choices.length) {
+    return { ...choose, choices: choose.choices.map((c, i) => ({ ...c, action: stampThisSigniSubject(parts[i], c.action) })) } as EffectAction;
+  }
   if (!/このシグニ(は|の基本パワー)/.test(sourceText) || /１体|1体/.test(sourceText)) return action;
   const walk = (n: unknown): unknown => {
     if (!n || typeof n !== 'object') return n;
@@ -32890,6 +32909,8 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     effect.action = stampAllCardsDeclareNamePool(currentSourceTexts.get(effect.effectId) ?? '', effect.action);
     // ⚠【常】は engine（`effectEngine`）が自分の札として読む＝刻まない（読み方が変わる）。
     if (effect.effectType !== 'CONTINUOUS') effect.action = stampThisSigniSubject(currentSourceTexts.get(effect.effectId) ?? '', effect.action);
+    effect.action = dropAnyCardType(effect.action);
+    if (effect.cost) effect.cost = dropAnyCardType(effect.cost);
   }
   // 🆕🔴**§5.3 `O-352`（2026-09-13）＝正準形への `abortIfNoCandidate` 刻印は「全 pass のいちばん最後」**
   //   （説明は `stampAbortOnCanonicalOptionalCost` 側）。

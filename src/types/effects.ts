@@ -8042,6 +8042,11 @@ export interface CardEffect {
      */
     movedToDeckFromField?: boolean;
     /**
+     * 🆕2026-12-06（§5.8 `WX09-020`・公式FAQ①）＝「カード**１枚が**デッキに移動したとき」「シグニ**１体が**場からデッキに移動したとき」は
+     *   **移動した枚数だけ発動する**（4枚戻れば4回）。無い（「１枚以上」「N枚以上」）は1回。
+     */
+    movedToDeckPerCard?: boolean;
+    /**
      * 🆕**「このシグニが**正面にある**シグニ１体をバニッシュしたとき」**（§5.3 `O-60` 第62バッチ・
      * 2026-09-03・`WD17-001-E2` の引用能力）＝`banishedNotFront` の**正の向き**。
      * 消費＝効果でのバニッシュ（2026-12-05 `O-587`・`collectSigniBanishOppByEffectTriggers`＝バニッシュした側の正面のゾーンか）。

@@ -175,7 +175,8 @@ function applyFix(obj, type, params) {
     return true;
   }
   if (type === 'discardLifeBurstOne') {
-    obj.cost = { discard: 1, discardFilter: { cardType: 'カード', hasLifeBurst: true } };
+    // 🆕2026-12-06＝種別「カード」は絞り込みではない（parser の `dropAnyCardType` と同じ・付けると1枚も当たらなかった）。
+    obj.cost = { discard: 1, discardFilter: { hasLifeBurst: true } };
     delete obj.costUnparsed;
     return true;
   }

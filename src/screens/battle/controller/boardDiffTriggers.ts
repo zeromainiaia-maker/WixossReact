@@ -815,10 +815,14 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       }
 
       // ON_CARD_MOVED_TO_DECK: 他領域→デッキ移動が起きた場合
-      const movedHost = countMovedToDeck(beforeHost, h, false);
-      const movedGuest = countMovedToDeck(beforeGuest, g, false);
-      const movedHostFromTrash = countMovedToDeck(beforeHost, h, true);
-      const movedGuestFromTrash = countMovedToDeck(beforeGuest, g, true);
+      // 🆕2026-12-06（§5.8 `WX09-020`・公式FAQ②）＝**リフレッシュは「効果によって」の移動ではない**＝同じ差分でリフレッシュした側は
+      //   トラッシュ→デッキを数えない（数えるとトラッシュにあった枚数ぶん発動していた）。
+      const rawHostFromTrash = countMovedToDeck(beforeHost, h, true);
+      const rawGuestFromTrash = countMovedToDeck(beforeGuest, g, true);
+      const movedHost = countMovedToDeck(beforeHost, h, false) - (refreshHost > 0 ? rawHostFromTrash : 0);
+      const movedGuest = countMovedToDeck(beforeGuest, g, false) - (refreshGuest > 0 ? rawGuestFromTrash : 0);
+      const movedHostFromTrash = refreshHost > 0 ? 0 : rawHostFromTrash;
+      const movedGuestFromTrash = refreshGuest > 0 ? 0 : rawGuestFromTrash;
       // §5.3 `O-116`＝**場から**デッキへ戻った枚数（`WX05-019-E3` の由来限定）。
       const movedHostFromField = countMovedToDeckFromField(beforeHost, h);
       const movedGuestFromField = countMovedToDeckFromField(beforeGuest, g);

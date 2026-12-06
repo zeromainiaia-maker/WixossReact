@@ -3371,10 +3371,15 @@ export function collectMoveToDeckTriggers(
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
-      entries.push({
-        id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
-        label: `${cardName} の【自】効果（デッキ移動時）`, effect: eff,
-      });
+      // 🆕2026-12-06（§5.8 `WX09-020`・公式FAQ①）＝「１枚が移動したとき」は移動した枚数だけ発動する。
+      const times = eff.triggerCondition?.movedToDeckPerCard ? relevant : 1;
+      for (let k = 0; k < times; k++) {
+        if (k > 0 && !limitOk(eff)) break;
+        entries.push({
+          id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
+          label: `${cardName} の【自】効果（デッキ移動時）`, effect: eff,
+        });
+      }
     }
   }
   return { entries, usedOncePerTurnIds };

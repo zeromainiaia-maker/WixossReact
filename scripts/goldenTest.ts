@@ -87149,7 +87149,7 @@ test('§5.8 WX07-029 ウサ：パワー2倍はチアゾーンのシグニも（�
 // 🆕2026-12-06（§5.8 `WX08-029`）＝原文「このシグニは〜を得る」「このシグニの基本パワーは」なのに対象が「あなたのシグニ1体」
 //   （`thisCardOnly` なし）＝**ほかの自分のシグニを選べた／選ばされた**。同じ形の live 全数を見る。
 test('§5.8 WX08-029 トオン：「このシグニは〜を得る」はこのシグニだけ（ほかの自分のシグニを選ばない・同じ形7効果）', () => withSavedCursor(() => {
-  const ids = ['WD02-011-E1', 'WX03-048-E1', 'WX08-029-E2', 'WX08-037-E1', 'WX14-026-E2', 'WX17-025-E3', 'WXK07-043-E1'];
+  const ids = ['WD02-011-E1', 'WX03-048-E1', 'WX08-029-E2', 'WX08-037-E1', 'WX14-026-E2', 'WX17-025-E3', 'WXK07-043-E1', 'WX07-037-E1', 'WX16-026-E1'];
   const bad: string[] = [];
   const walk = (n: unknown, id: string): void => {
     if (!n || typeof n !== 'object') return;
@@ -87172,6 +87172,151 @@ test('§5.8 WX08-029 トオン：「このシグニは〜を得る」はこの�
   ok(!r.pendingInteraction, '🔴付ける先を選ばせた');
   const g = r.ownerState.keyword_grants ?? {};
   ok((g['WX08-029'] ?? []).length > 0 && !(g[other] ?? []).length, '🔴このシグニに付かない／ほかに付いた');
+}));
+
+// 🆕2026-12-06（§5.8 `WX09-020`・公式FAQ①②）＝「あなたのトラッシュから効果によってカード１枚がデッキに移動したとき」は
+//   **移動した枚数だけ発動する**（4枚戻れば4回）・**リフレッシュは「効果によって」ではない**（発動しない）。旧＝何枚でも1回・リフレッシュでも発動。
+test('§5.8 WX09-020 ヨグソトス：トラッシュからデッキへ4枚戻れば4回・リフレッシュでは発動しない（WX05-019-E3 も体数ぶん）', () => withSavedCursor(() => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const em = new InstanceMap<CardEffect[]>(effectsMap);
+  const side = () => { const st = mkState({ hand: 0, trash: 0, energy: 0, life: 0 }); st.deck = []; return st; };
+  const trash = [fresh(), fresh(), fresh(), fresh()];
+  const host = { ...side(), trash, deck: [fresh()], field: { ...side().field, signi: [['WX09-020'], null, null] } } as PlayerState;
+  const before = {
+    room_id: 'room-1', host_id: HOST, guest_id: GUEST, active_user_id: HOST, turn_phase: 'MAIN', turn_count: 3,
+    host_state: host, guest_state: side(),
+    effect_stack: null, pending_effect: null, pending_spell: null, game_logs: [],
+  } as unknown as BattleStateRow;
+  const collect = makeBoardDiffCollector({
+    bs: before, cardMap: cm as Map<string, CardData>, effectsMap: em, isHost: true, userId: HOST,
+    trigCtx: () => ({ hostId: HOST, guestId: GUEST, meId: HOST, activeUserId: HOST, turnPhase: 'MAIN',
+      effectsMap: em, cardMap: cm, effectivePowers: new Map<string, number>(), genId: () => `gen-${Math.random()}`,
+      suppressedSigniTriggerNums: new Set<string>() }) as never,
+  });
+  const n = (r: { entries: { effectId: string }[] }, id: string) => r.entries.filter(e => e.effectId === id).length;
+  // ① 効果で4枚戻した＝4回。
+  const moved = collect({ ...host, trash: [], deck: [...host.deck, ...trash] } as PlayerState, before.guest_state, { causeOwnerId: HOST, causeSourceCardNum: 'WD01-013#0' });
+  eq(n(moved, 'WX09-020-E1'), 4, '🔴4枚戻したのに4回発動しない');
+  // ② リフレッシュ（トラッシュがデッキになる）＝発動しない。
+  const refreshed = collect({ ...host, trash: [], deck: [...trash], refresh_count_this_turn: 1 } as PlayerState, before.guest_state, { causeOwnerId: HOST, causeSourceCardNum: 'WD01-013#0' });
+  eq(n(refreshed, 'WX09-020-E1'), 0, '🔴リフレッシュで発動した');
+  // ③ 「対戦相手のシグニ１体が場からデッキに移動したとき」（WX05-019-E3）＝2体戻れば2回。
+  const a = fresh(), b = fresh();
+  const g0 = { ...side(), field: { ...side().field, signi: [[a], [b], null] } } as PlayerState;
+  const h0 = { ...side(), deck: [fresh()], field: { ...side().field, signi: [['WX05-019'], null, null] } } as PlayerState;
+  const collect2 = makeBoardDiffCollector({
+    bs: { ...before, host_state: h0, guest_state: g0 } as BattleStateRow, cardMap: cm as Map<string, CardData>, effectsMap: em, isHost: true, userId: HOST,
+    trigCtx: () => ({ hostId: HOST, guestId: GUEST, meId: HOST, activeUserId: HOST, turnPhase: 'MAIN',
+      effectsMap: em, cardMap: cm, effectivePowers: new Map<string, number>(), genId: () => `gen-${Math.random()}`,
+      suppressedSigniTriggerNums: new Set<string>() }) as never,
+  });
+  const back = collect2(h0, { ...g0, deck: [a, b], field: { ...g0.field, signi: [null, null, null] } } as PlayerState, { causeOwnerId: HOST, causeSourceCardNum: 'WD01-013#0' });
+  eq(n(back, 'WX05-019-E3'), 2, '🔴2体戻したのに2回発動しない');
+}));
+
+// 🆕2026-12-06（§5.8 `WX12-019`）＝「カード名に《フレイスロ》を含むカードを１枚捨てる」の絞り込みに `cardType:'カード'` が残り、
+//   `matchesFilter` がどの札にも当てなかった＝**コストが永久に払えなかった**（`WD23-024-E-E1` も）。
+test('§5.8 WX12-019 フレイスロ中将：「〜を含むカード」を捨てるコストが払える（種別「カード」は限定ではない）', () => withSavedCursor(() => {
+  const bad: string[] = [];
+  const walk = (n: unknown, id: string): void => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(x => walk(x, id)); return; }
+    if ((n as { cardType?: unknown }).cardType === 'カード') bad.push(id);
+    for (const v of Object.values(n)) walk(v, id);
+  };
+  for (const es of effectsMap.values()) for (const e of es) walk(e, e.effectId);
+  eq([...new Set(bad)].join(','), '', '🔴種別「カード」で絞っている効果が残っている');
+  const fl = [...cardMap.values()].find(c => c.CardName.includes('フレイスロ') && c.CardNum !== 'WX12-019')!.CardNum;
+  const my = { ...mkState({ signi: ['WX12-019', null, null] }), hand: [fl] } as PlayerState;
+  const usable = listActivatableSigniEffects({ my, op: mkState({ signi: [SIGNI, null, null] }), zoneIndex: 0, phase: 'MAIN', isMyTurn: true,
+    effectsMap, cardMap: cardMap as Map<string, CardData> }).filter(e => e.effectId === 'WX12-019-E2');
+  eq(usable.length, 1, '🔴《フレイスロ》を含むカードが手札にあるのに使えない');
+}));
+
+// 🆕2026-12-06（§5.8 `WX14-044`）＝「対象とし、あなたのセンタールリグが黒の場合、《黒》を支払ってもよい。そうした場合、−12000」。
+//   センタールリグが黒でない＝支払いが出ない＝−12000 も起きない（「そうした場合」）。黒なら払って −12000。
+test('§5.8 WX14-044 ゼコフン：センタールリグが黒でなければ −12000 は起きない（払えば起きる）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX14-044')!.find(e => e.effectId === 'WX14-044-E2')!;
+  const red = findCard(c => c.Type === 'ルリグ' && c.Color === '赤' && Number(c.Level) >= 1);
+  const black = findCard(c => c.Type === 'ルリグ' && c.Color === '黒' && Number(c.Level) >= 1);
+  const blackSigni = findCard(c => c.Color === '黒' && c.Type === 'シグニ');
+  const run1 = (lrig: string) => {
+    const opp = fresh();
+    const ctx = mkCtx({ energy: 3 }, { signi: [opp, null, null] }, 'WX14-044');
+    ctx.ownerState = { ...ctx.ownerState, energy: [blackSigni, blackSigni, blackSigni],
+      field: { ...ctx.ownerState.field, lrig: [lrig] } } as PlayerState;
+    const r = finishPayingCosts(executeEffect(eff, ctx), ctx);
+    return (r.otherState.temp_power_mods ?? []).filter(m => m.cardNum === opp).reduce((s, m) => s + m.delta, 0);
+  };
+  eq(run1(black), -12000, '黒のセンタールリグ＝払って −12000');
+  eq(run1(red), 0, '🔴センタールリグが黒でないのに −12000 が起きた');
+}));
+
+// 🆕2026-12-06（§5.8 `WX19-065`）＝「あなたのシグニ１体を対象とし」の STUB ハンドラが候補を**シグニゾーン0〜2だけ**から作っていた
+//   ＝チアゾーンのシグニ（場のシグニ）を選べなかった（`SET_LEVEL_RANGE` ほか17ハンドラ）。
+test('§5.8 WX19-065 ネンレイ：STUB の「シグニ１体を対象」はチアゾーンのシグニも候補（17ハンドラ）', () => withSavedCursor(() => {
+  const a = fresh(), b = fresh();
+  const withCheer = (side: 'own' | 'opp') => {
+    const ctx = side === 'own' ? mkCtx({ signi: [a, null, null] }, { signi: [fresh(), null, null] }, 'WX19-065')
+      : mkCtx({ signi: [fresh(), null, null] }, { signi: [a, null, null] }, 'WX19-065');
+    if (side === 'own') ctx.ownerState = { ...ctx.ownerState, field: { ...ctx.ownerState.field, cheer: b } } as PlayerState;
+    else ctx.otherState = { ...ctx.otherState, field: { ...ctx.otherState.field, cheer: b } } as PlayerState;
+    return ctx;
+  };
+  const cands = (id: string, side: 'own' | 'opp', extra: Record<string, unknown> = {}) => {
+    const r = executeAction({ type: 'STUB', id, ...extra } as EffectAction, withCheer(side));
+    return ((r.pending as { candidates?: string[] } | undefined)?.candidates ?? []);
+  };
+  for (const id of ['SET_LEVEL_RANGE', 'COPY_SIGNI']) ok(cands(id, 'own').includes(b), `🔴${id}：自分のチアゾーンのシグニが候補にない`);
+  for (const id of ['SIGNI_LOSE_COLOR', 'DOUBLE_OWN_POWER_MINUS']) ok(cands(id, 'opp').includes(b), `🔴${id}：相手のチアゾーンのシグニが候補にない`);
+  ok(cands('SET_LEVEL_RANGE', 'own').includes(a), '前提：シグニゾーンのシグニも候補');
+}));
+
+// 🆕2026-12-06＝「シグニ１体を＜ウェポン＞の下に置く」の置く元はチアゾーンのシグニでもよい・置く元の下のカードはトラッシュ（場から離す共通処理）。
+test('§5.8 SIGNI_UNDER_WEAPON：置く元がチアゾーンでも置ける（旧＝ゾーン特定不可で何も起きない）', () => withSavedCursor(() => {
+  const weaponNum = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('ウェポン'));
+  const weapon = `${weaponNum}#77`, src = fresh();
+  const ctx = mkCtx({ signi: [weapon, null, null] }, {}, 'WX19-065');
+  ctx.ownerState = { ...ctx.ownerState, field: { ...ctx.ownerState.field, cheer: src } } as PlayerState;
+  ctx.lastProcessedCards = [weapon];
+  const r = executeAction({ type: 'STUB', id: 'INTERNAL_SIGNI_UNDER_WEAPON', value: src } as EffectAction, ctx);
+  eq(JSON.stringify(r.ownerState.field.signi[0]), JSON.stringify([src, weapon]), '🔴チアゾーンのシグニが＜ウェポン＞の下に置かれない');
+  ok(!r.ownerState.field.cheer, 'チアゾーンは空になる');
+}));
+
+// 🆕2026-12-06（§5.8 `WDK08-Y01-E2`）＝「あなたの＜水獣＞のシグニ１体を対象とし」なのに候補を絞っていなかった。
+test('§5.8 WDK08-Y01 遊月・肆：捨てたシグニのパワーを足す相手は＜水獣＞のシグニだけ', () => withSavedCursor(() => {
+  const fishNum = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('水獣'));
+  const otherNum = findCard(c => c.Type === 'シグニ' && !(c.CardClass ?? '').includes('水獣') && /^\d+$/.test(c.Power ?? ''));
+  const fish = `${fishNum}#71`, other = `${otherNum}#72`;
+  const eff = effectsMap.get('WDK08-Y01')!.find(e => e.effectId === 'WDK08-Y01-E2')!;
+  const ctx = mkCtx({ signi: [fish, other, null] }, {}, 'WDK08-Y01');
+  ctx.ownerState = { ...ctx.ownerState, trash: [`${fishNum}#73`] } as PlayerState;
+  const r = executeAction(eff.action, ctx);
+  eq(JSON.stringify((r.pending as { candidates?: string[] } | undefined)?.candidates), JSON.stringify([fish]), '🔴＜水獣＞でないシグニが候補に入った');
+  // 選んだ＜水獣＞に、捨てたシグニのパワーが＋される。
+  const r2 = resumeSelectTarget([fish], r.pending as never, ctx);
+  ok((r2.ownerState.temp_power_mods ?? []).some(m => m.cardNum === fish && m.delta === Number(cardMap.get(fishNum)!.Power)), '捨てたシグニのパワーだけ＋');
+}));
+
+// 🆕2026-12-06（§5.8 `WXEX2-52-E3`）＝原文に「トラッシュにあるとき」が無いのに `trashActivated` が付いていた＝場から一度も使えなかった。
+test('§5.8 WXEX2-52 キョゲン：【起】は場のこのシグニから使う（トラッシュから使う印が無い）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WXEX2-52')!.find(e => e.effectId === 'WXEX2-52-E3')!;
+  ok(!eff.trashActivated, '🔴原文に無い「トラッシュから使う」印が付いている');
+  const black = findCard(c => c.Type === 'シグニ' && c.Color === '黒');
+  const usable = listActivatableSigniEffects({ my: { ...mkState({ signi: ['WXEX2-52', null, null] }), energy: [black] } as PlayerState,
+    op: mkState({ signi: [SIGNI, null, null] }), zoneIndex: 0, phase: 'MAIN', isMyTurn: true,
+    effectsMap, cardMap: cardMap as Map<string, CardData> }).filter(e => e.effectId === 'WXEX2-52-E3');
+  ok(usable.length > 0, '🔴場のキョゲンから【起】が使えない');
+}));
+
+// 🆕2026-12-06（§5.8 `WD17-009-BURST`）＝「代わりにパワー15000以下のシグニ１体」は「対戦相手の」が無い＝自分のシグニも対象に取れる。
+test('§5.8 WD17-009 ゴクウ：バーストの「代わりに」はどちらのシグニでも（＜武勇＞がいるとき）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WD17-009')!.find(e => e.effectId === 'WD17-009-BURST')!;
+  const a = eff.action as { then?: { target?: { owner?: string } }; else?: { target?: { owner?: string } } };
+  eq(a.then?.target?.owner, 'any', '🔴＜武勇＞がいるときの「代わりに」が相手のシグニだけになっている');
+  eq(a.else?.target?.owner, 'opponent', '通常は対戦相手のシグニ');
 }));
 
 // 🆕2026-12-06（§5.8 `WD04-009-E2`）＝「このシグニは…かぎり「【自】…」を得る」は**得た能力**＝新たに能力を得られない間は誘発しない。
