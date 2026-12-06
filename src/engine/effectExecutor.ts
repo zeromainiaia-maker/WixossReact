@@ -22,7 +22,7 @@ import {
   deckSigniOverrideLevel, countFromZone, checkZoneCards,
   resolveHandCardPick, handCardPickLabel,
   trapIconEffectOf, resolveFrontOfSelfCardNum, createTokenInstanceId, freshTokenInstanceId, finitePowerDelta,
-} from './execUtils';
+ addVirusJust} from './execUtils';
 export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
@@ -5246,6 +5246,7 @@ function deployLimitBlockedFor(
     // engine 経路＝**効果による配置**。出自は効果元カードの Type で決める（§6.4 O-3 続き487）。
     placementSource: effectPlacementSource(ctx.sourceCardNum, ctx.cardMap),
       placementSourceCardNum: ctx.sourceCardNum,
+    placedByOwnEffect: placingIsSelf,
   });
 }
 
@@ -11834,7 +11835,7 @@ function execPlaceVirus(a: PlaceVirusAction, ctx: ExecCtx): ExecResult {
     // ON_OPP_VIRUS_CHANGED検出用: 置かれた場の相手側にフラグ（watcher = 置かれた場から見た対戦相手）
     let cur = setOwnerState(tgtOwner, newState, ctx);
     const watcherOwner: Owner = tgtOwner === 'opponent' ? 'self' : 'opponent';
-    cur = setOwnerState(watcherOwner, { ...ownerState(watcherOwner, cur), opp_virus_placed_just: true }, cur);
+    cur = setOwnerState(watcherOwner, { ...ownerState(watcherOwner, cur), opp_virus_placed_just: addVirusJust(ownerState(watcherOwner, cur).opp_virus_placed_just, available.length) }, cur);
     return done(addLog(cur, `【ウィルス】を${available.length}ゾーンに配置`));
   }
 
@@ -11888,7 +11889,7 @@ function resumeSelectVirusZoneImpl(
   // ON_OPP_VIRUS_CHANGED検出用: 実際に置かれた場合のみ、置かれた場の相手側にフラグ
   if (!alreadyHasVirus) {
     const watcherOwnerRSV: Owner = pending.owner === 'opponent' ? 'self' : 'opponent';
-    cur = setOwnerState(watcherOwnerRSV, { ...ownerState(watcherOwnerRSV, cur), opp_virus_placed_just: true }, cur);
+    cur = setOwnerState(watcherOwnerRSV, { ...ownerState(watcherOwnerRSV, cur), opp_virus_placed_just: addVirusJust(ownerState(watcherOwnerRSV, cur).opp_virus_placed_just, 1) }, cur);
   }
   const remaining = pending.remainingZones - 1;
   if (remaining > 0 && [0, 1, 2].some(i => virus[i] === 0)) {

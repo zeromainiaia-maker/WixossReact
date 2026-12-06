@@ -21,7 +21,7 @@ import {
   resolveHandCardPick, handCardPickLabel, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
-} from './execUtils';
+ addVirusJust} from './execUtils';
 import { allAcceCards, cloneAcceSlots } from '../utils/acce';
 import { payLrigDownCost } from '../screens/battle/lrigDownCost';
 import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/artsTrashCost';
@@ -86,7 +86,9 @@ function removeOppVirusChoosing(ctx: ExecCtx, n: number, removedSoFar = 0, final
   const virusArr = [...(ctx.otherState.field.signi_virus ?? [0, 0, 0])];
   const total = virusArr.reduce((s, v) => s + v, 0);
   const finish = (c: ExecCtx, removed: number) => {
-    const owner = removed > 0 ? { ...c.ownerState, opp_virus_removed_just: true } : c.ownerState;
+    // ⚠選択で1つずつ取り除いたぶん（`removedSoFar`）は `INTERNAL_REMOVE_VIRUS_AT_ZONE` が数え済み＝ここでは残りだけ足す。
+    const fresh = removed - removedSoFar;
+    const owner = fresh > 0 ? { ...c.ownerState, opp_virus_removed_just: addVirusJust(c.ownerState.opp_virus_removed_just, fresh) } : c.ownerState;
     const next = { ...c, ownerState: owner, lastProcessedCount: removed };
     return done(finalLog && removed > 0 ? addLog(next, `ウイルス${removed}つを取り除く`) : next);
   };
@@ -1104,7 +1106,7 @@ export function execStubPart1(
     if (removed < count) return done(addLog(ctx, `相手の【ウィルス】${count}個をコストで取り除けない`));
     return done(addLog({
       ...ctx,
-      ownerState: { ...ctx.ownerState, opp_virus_removed_just: true },
+      ownerState: { ...ctx.ownerState, opp_virus_removed_just: addVirusJust(ctx.ownerState.opp_virus_removed_just, removed) },
       otherState: { ...ctx.otherState, field: { ...ctx.otherState.field, signi_virus: virus } },
     }, `相手の【ウィルス】${count}個をコストで取り除いた`));
   }
@@ -2095,7 +2097,10 @@ export function execStubPart1(
       return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, double_power_minus_infected_this_turn: true } },
         'このターン、あなたの効果による相手の感染状態のシグニへのパワーマイナスが2倍'));
     }
-    const newOwnerDPM: PlayerState = { ...ctx.ownerState, double_power_minus_this_turn: true };
+    // 🆕2026-12-06＝「あなたの**シグニの**効果」（`sourceSigniOnly`）と「あなたの効果」（全部）を分ける。旧＝どちらもシグニ発生源だけ倍だった。
+    const newOwnerDPM: PlayerState = specDPM.sourceSigniOnly
+      ? { ...ctx.ownerState, double_power_minus_this_turn: true }
+      : { ...ctx.ownerState, double_power_minus_any_this_turn: true };
     return done(addLog({ ...ctx, ownerState: newOwnerDPM },
       `このターン、${specDPM.sourceSigniOnly ? 'あなたのシグニの効果' : 'あなたの効果'}による相手へのパワーマイナスが2倍`));
   }
@@ -2311,7 +2316,7 @@ export function execStubPart1(
     }
     const newOther = { ...ctx.otherState, field: { ...ctx.otherState.field, signi_virus: newVirus } };
     // ON_OPP_VIRUS_REMOVED/CHANGED検出用フラグ（取り除いた側=効果オーナーが監視者）
-    const newOwnerRV = removed > 0 ? { ...ctx.ownerState, opp_virus_removed_just: true } : ctx.ownerState;
+    const newOwnerRV = removed > 0 ? { ...ctx.ownerState, opp_virus_removed_just: addVirusJust(ctx.ownerState.opp_virus_removed_just, removed) } : ctx.ownerState;
     return done(addLog({ ...ctx, ownerState: newOwnerRV, otherState: newOther, lastProcessedCount: removed }, `ウイルス${removed}つを取り除く`));
   }
   if (stub.id === 'INTERNAL_SET_LAST_PROCESSED_COUNT') {
@@ -2324,7 +2329,7 @@ export function execStubPart1(
     if (zone < 0 || zone > 2 || (virusArr[zone] ?? 0) <= 0) return done(ctx);
     virusArr[zone] -= 1;
     const newOther = { ...ctx.otherState, field: { ...ctx.otherState.field, signi_virus: virusArr } };
-    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, opp_virus_removed_just: true }, otherState: newOther }, `ゾーン${zone + 1}のウイルス1つを取り除く`));
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, opp_virus_removed_just: addVirusJust(ctx.ownerState.opp_virus_removed_just, 1) }, otherState: newOther }, `ゾーン${zone + 1}のウイルス1つを取り除く`));
   }
   // INTERNAL_REMOVE_VIRUS_N: N個ウイルスを除去（effectExecutorのREMOVE_VIRUS+IS_MY_TURNハンドラから使用）
   if (stub.id === 'INTERNAL_REMOVE_VIRUS_CHOICE') {
@@ -2347,7 +2352,7 @@ export function execStubPart1(
     if ((virusArrRVTZ[zoneIdxRVTZ] ?? 0) === 0) return done(addLog(ctx, `REMOVE_VIRUS_TARGET_ZONE: ゾーン${zoneIdxRVTZ + 1}にウィルスなし`));
     virusArrRVTZ[zoneIdxRVTZ] = (virusArrRVTZ[zoneIdxRVTZ] ?? 1) - 1;
     const newOtherRVTZ = { ...ctx.otherState, field: { ...ctx.otherState.field, signi_virus: virusArrRVTZ } };
-    const newOwnerRVTZ = { ...ctx.ownerState, opp_virus_removed_just: true };
+    const newOwnerRVTZ = { ...ctx.ownerState, opp_virus_removed_just: addVirusJust(ctx.ownerState.opp_virus_removed_just, 1) };
     return done(addLog({ ...ctx, ownerState: newOwnerRVTZ, otherState: newOtherRVTZ }, `ゾーン${zoneIdxRVTZ + 1}の【ウィルス】を取り除く`));
   }
   // DRAW_IF_POWER_ZERO_TEMP は §5.3 `O-166`（2026-08-30）で撤去した。
@@ -3042,7 +3047,7 @@ export function execStubPart1(
     if (zonePM < 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, `空きシグニゾーンなし（${logCardLabel(ctx, milledPM)}を場に出せない）`));
     const blockedPM = deployLimitBlockReason({
       placingState: ctx.ownerState, opponentState: ctx.otherState,
-      cardNum: milledPM, cardMap: ctx.cardMap, contCountCap: ctx.deployCountCapSelf, lrigLimit: ctx.lrigLimitSelf,
+      cardNum: milledPM, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, contCountCap: ctx.deployCountCapSelf, lrigLimit: ctx.lrigLimitSelf, isPlacingOwnerTurn: ctx.isOwnerTurn,
       placementSource: effectPlacementSource(ctx.sourceCardNum, ctx.cardMap),
       placementSourceCardNum: ctx.sourceCardNum,
     });

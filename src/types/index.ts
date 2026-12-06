@@ -894,6 +894,8 @@ export interface PlayerState {
   power0_banish_to_trash_opp_only?: boolean;
   // このターン、あなたのシグニの効果で対戦相手のシグニのパワーが－される場合2倍－される（WX04-038-E1）
   double_power_minus_this_turn?: boolean;
+  /** 🆕2026-12-06＝「このターン、**あなたの効果**によって〜２倍－」（発生源をシグニに絞らない＝`WX24-D5-05` ほか）。 */
+  double_power_minus_any_this_turn?: boolean;
   /**
    * 🆕§5.3 `O-543`（`WX26-P1-034-E1`）＝「このターン、あなたの効果によって対戦相手の**感染状態の**シグニのパワーが
    * －される場合、代わりに２倍－される」。上の `double_power_minus_this_turn` と違い**発生源を絞らず**
@@ -1275,14 +1277,15 @@ export interface PlayerState {
    */
   hand_discarded_just_cause_card_num?: string | null;
   // このプレイヤーから見て対戦相手の場に【ウィルス】が置かれた/取り除かれた直後にセット
-  // （BattleScreenでON_OPP_VIRUS_REMOVED / ON_OPP_VIRUS_CHANGEDトリガー検出用。複数個の同時増減でも1回扱い）
-  opp_virus_placed_just?: boolean | null;
+  // （BattleScreenでON_OPP_VIRUS_REMOVED / ON_OPP_VIRUS_CHANGEDトリガー検出用）
+  // 🔴2026-12-06＝**個数**（`true` は旧形＝1つ）。「【ウィルス】１つが〜とき」は1つごとに誘発する（公式FAQ WX21-068「3つ同時に取り除かれた＝3回」）。
+  opp_virus_placed_just?: boolean | number | null;
   // 🆕§5.3 `O-148`（2026-09-02）＝【みこみこ親衛隊】の所持数。
   // 🔴**【ウィルス】とは別軸**＝ウィルスは `field.signi_virus`（シグニゾーン単位）だが、
   //   こちらは「**対戦相手が**【みこみこ親衛隊】1つを得る」＝**プレイヤー単位のカウンタ**。
   //   ⚠ウィルスの受け皿を流用すると相手のシグニゾーン state を壊す（旧 live がその誤流用だった）。
   mikomiko_guards?: number;
-  opp_virus_removed_just?: boolean | null;
+  opp_virus_removed_just?: boolean | number | null;
   // このプレイヤーのシグニが効果によって他のシグニゾーンに移動した直後にセット: 移動したシグニのCardNum
   // （BattleScreenでON_ZONE_MOVEDトリガー検出用。所有者の state に積む。両プレイヤーが各自フィルタで処理）
   zone_moved_just?: string[] | null;

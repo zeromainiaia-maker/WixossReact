@@ -22,8 +22,8 @@ import {
   resolveHandCardPick,
   trapIconEffectOf,
   lrigZoneTops,
-  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
-} from './execUtils';
+  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets,
+ addVirusJust} from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { applyCoinGain } from './coinGain';
 import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedState';
@@ -1716,7 +1716,7 @@ export function execStubPart2(
     virusPVC[1] = 1;
     const newSOtherPVC: PlayerState = { ...sOtherPVC, field: { ...sOtherPVC.field, signi_virus: virusPVC } };
     // ON_OPP_VIRUS_CHANGED検出用フラグ（置いた側=効果オーナーが監視者）
-    const newOwnerPVC: PlayerState = { ...ctx.ownerState, opp_virus_placed_just: true };
+    const newOwnerPVC: PlayerState = { ...ctx.ownerState, opp_virus_placed_just: addVirusJust(ctx.ownerState.opp_virus_placed_just, 1) };
     return done(addLog({ ...ctx, ownerState: newOwnerPVC, otherState: newSOtherPVC }, '相手の中央シグニゾーンに【ウィルス】を設置'));
   }
   // PLACE_VIRUS_TO_2: 相手の場のウィルス合計が2になるようにウィルスを置く（WX19-045）
@@ -1730,7 +1730,7 @@ export function execStubPart2(
       if ((virusPV2[i] ?? 0) === 0) { virusPV2[i] = 1; placedPV2++; }
     }
     const newOtherPV2: PlayerState = { ...ctx.otherState, field: { ...ctx.otherState.field, signi_virus: virusPV2 } };
-    const newOwnerPV2: PlayerState = { ...ctx.ownerState, opp_virus_placed_just: true };
+    const newOwnerPV2: PlayerState = { ...ctx.ownerState, opp_virus_placed_just: addVirusJust(ctx.ownerState.opp_virus_placed_just, placedPV2) };
     return done(addLog({ ...ctx, ownerState: newOwnerPV2, otherState: newOtherPV2 }, `相手シグニゾーンにウィルスを${placedPV2}個置く（合計2個に）`));
   }
   // SELF_TRASH_IF_NO_OPP_VIRUS: 相手にウィルスがなければ自トラッシュ
@@ -2837,6 +2837,13 @@ export function execStubPart2(
     //   【トラップ】として設置する」（`WX21-025-TRAP`）＝従来は支払いのあとで**もう一度選ばされて**いた。
     const fixedSSOSAT = stub.fixedCardNums ?? (stub.targetsStored ? ctx.storedTargetCards : undefined);
     if (fixedSSOSAT) oppSigniCandsSSOSAT = oppSigniCandsSSOSAT.filter(x => fixedSSOSAT.includes(x.instId));
+    // 🔴2026-12-06（§5.8 `WX21-025`）＝「対戦相手のシグニ１体を対象とし」なのに自前の選択で【シャドウ】も効果耐性も見ていなかった。
+    //   ⚠宣言済みの対象（`fixedSSOSAT`＝SELECT_TARGET_ONLY が絞り済み）は絞り直さない（耐性は設置の時点でも効かせる）。
+    if (!fixedSSOSAT) {
+      const keep = new Set(dropShadowedTargets(oppSigniCandsSSOSAT.map(x => x.instId), 'opp_field', ctx));
+      oppSigniCandsSSOSAT = oppSigniCandsSSOSAT.filter(x => keep.has(x.instId));
+    }
+    if (ctx.otherEffectImmuneNums?.size) oppSigniCandsSSOSAT = oppSigniCandsSSOSAT.filter(x => !ctx.otherEffectImmuneNums!.has(x.instId));
     if (oppSigniCandsSSOSAT.length === 0) return done(addLog(ctx, 'SET_OPP_SIGNI_AS_TRAP: 相手シグニなし'));
     // 🔴**3点契約の③後半＝選択UIを開かずに即設置する**（実機 `V-130` と同型の罠）。
     if (fixedSSOSAT && oppSigniCandsSSOSAT.length === 1) {

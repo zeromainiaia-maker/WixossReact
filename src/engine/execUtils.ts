@@ -1969,6 +1969,10 @@ export function splitCardColors(color: string | undefined): string[] | undefined
  *   🔴旧＝`cardOf(cardMap, id)` が約1,000か所＝個体ごとの上書き（変身・《ウラヌス》の白・《サーバント》の＜精元＞・
  *     レベル参照の別名・《レゾネーター》の写し）が**そこでは全部見えなかった**。
  */
+/** 【ウィルス】増減の印の個数（`true` は旧形＝1つ）。 */
+export function virusJustCount(v: boolean | number | null | undefined): number { return typeof v === 'number' ? v : v ? 1 : 0; }
+/** 【ウィルス】増減の印に k 個を足す（同じ解決の中で複数回動いたぶんを数える）。 */
+export function addVirusJust(v: boolean | number | null | undefined, k: number): number { return virusJustCount(v) + k; }
 export function cardOf<V>(cardMap: Map<string, V>, id: string): V | undefined {
   return cardMap.get(id) ?? cardMap.get(getCardNum(id));
 }

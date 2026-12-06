@@ -88,8 +88,9 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       prevOwnerState?: PlayerState, // バニッシュされたカードのオーナーのバニッシュ前状態（アクセ付与ON_BANISH復元用）
       cause?: { ownerId: string; sourceCardNum?: string },
       battleAttackerNum?: string,
+      simultaneous?: readonly string[],
     ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
-      pureCollectBanishTriggers(mkTrigCtx(), banishedCardNum, banishedPlayerId, afterHostState, afterGuestState, prevOwnerState, cause, battleAttackerNum);
+      pureCollectBanishTriggers(mkTrigCtx(), banishedCardNum, banishedPlayerId, afterHostState, afterGuestState, prevOwnerState, cause, battleAttackerNum, simultaneous);
     // ドロー時（ON_DRAW）トリガー収集。引いたプレイヤー（drawerId）の場のシグニ/ルリグの ON_DRAW【自】を集める（G089）。
     // ターンドロー・効果ドローの双方から呼ばれるため playerId を引数で受け取る。
     // usageLimit（《ターン1回》《ターン2回》）は actions_done(effectId) の出現回数で制御。
@@ -130,8 +131,9 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       causeOwnerId?: string,
       leftBeforeState?: PlayerState,
       leftZoneIdx?: number,
+      leftWatchers?: readonly string[],
     ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
-      pureCollectLeaveFieldTriggers(mkTrigCtx(), leftCardNum, leftUnder, leftPlayerId, afterHostState, afterGuestState, causeOwnerId, leftBeforeState, leftZoneIdx);
+      pureCollectLeaveFieldTriggers(mkTrigCtx(), leftCardNum, leftUnder, leftPlayerId, afterHostState, afterGuestState, causeOwnerId, leftBeforeState, leftZoneIdx, leftWatchers);
     // ON_COIN_GAINED トリガー収集（§6.3 J-5。triggerCollect.ts の薄いラッパ）。
     // ⚠獲得枚数は**呼び出し側が実増加を渡す**（グロウは支払いと獲得が同じ差分に同居するため before/after 差では取りこぼす）。
     const collectCoinGainedTriggers = (
@@ -525,7 +527,7 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       //   相手 state を読む）。同じ差分が複数回評価されても条件は `>= 1` でしか使わないので二重計上は無害。
       const hostBanished = detectBanishedSigni(beforeHost, h);
       for (const cardNum of hostBanished) {
-        const bt = collectBanishTriggers(cardNum, bs.host_id, h, g, beforeHost, { ownerId: causeOwnerId, sourceCardNum: causeSourceCardNum });
+        const bt = collectBanishTriggers(cardNum, bs.host_id, h, g, beforeHost, { ownerId: causeOwnerId, sourceCardNum: causeSourceCardNum }, undefined, hostBanished);
         entries.push(...bt.entries); useHost(bt.usedHostIds); useGuest(bt.usedGuestIds);
       }
       if (hostBanished.length > 0) h = { ...h, signi_banished_this_turn: (h.signi_banished_this_turn ?? 0) + hostBanished.length };
@@ -540,7 +542,7 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       }
       const guestBanished = detectBanishedSigni(beforeGuest, g);
       for (const cardNum of guestBanished) {
-        const bt = collectBanishTriggers(cardNum, bs.guest_id, h, g, beforeGuest, { ownerId: causeOwnerId, sourceCardNum: causeSourceCardNum });
+        const bt = collectBanishTriggers(cardNum, bs.guest_id, h, g, beforeGuest, { ownerId: causeOwnerId, sourceCardNum: causeSourceCardNum }, undefined, guestBanished);
         entries.push(...bt.entries); useHost(bt.usedHostIds); useGuest(bt.usedGuestIds);
       }
       if (guestBanished.length > 0) g = { ...g, signi_banished_this_turn: (g.signi_banished_this_turn ?? 0) + guestBanished.length };
@@ -613,11 +615,11 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
         g = { ...g, signi_left_by_opp_effect_this_turn: (g.signi_left_by_opp_effect_this_turn ?? 0) + leftGuestSigni.length };
       }
       for (const { cardNum, under, zoneIdx } of leftHostSigni) {
-        const lf = collectLeaveFieldTriggers(cardNum, under, bs.host_id, h, g, causeOwnerId, beforeHost, zoneIdx);
+        const lf = collectLeaveFieldTriggers(cardNum, under, bs.host_id, h, g, causeOwnerId, beforeHost, zoneIdx, leftHostSigni.map(x => x.cardNum));
         entries.push(...lf.entries); useHost(lf.usedHostIds); useGuest(lf.usedGuestIds);
       }
       for (const { cardNum, under, zoneIdx } of leftGuestSigni) {
-        const lf = collectLeaveFieldTriggers(cardNum, under, bs.guest_id, h, g, causeOwnerId, beforeGuest, zoneIdx);
+        const lf = collectLeaveFieldTriggers(cardNum, under, bs.guest_id, h, g, causeOwnerId, beforeGuest, zoneIdx, leftGuestSigni.map(x => x.cardNum));
         entries.push(...lf.entries); useHost(lf.usedHostIds); useGuest(lf.usedGuestIds);
       }
       // §6.3 J-4: アタックフェイズ中に場を離れたシグニを記録する（`SIGNI_LEFT_FIELD_THIS_ATTACK_PHASE`・WX24-P2-075-E1）。

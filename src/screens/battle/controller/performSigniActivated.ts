@@ -1,4 +1,5 @@
 import { coinLedger } from '../../../engine/coinAbilityNegation';
+import { addVirusJust } from '../../../engine/execUtils';
 import { beatSigniCostCount, cardOf, payBeatSigniCost, removeFromField } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers } from '../../../engine/triggerCollect';
@@ -493,7 +494,7 @@ export const performSigniActivated = async (
     const stateKey = p.actorKey;
     const oppStateKey: 'host_state' | 'guest_state' = p.actorKey === 'host_state' ? 'guest_state' : 'host_state';
     // ウィルス除去が起きた場合のみ自状態にマーカーを立てる（旧：payload を後から差し替えていた）
-    if (newOpVirusState) paid = { ...paid, opp_virus_removed_just: true };
+    if (newOpVirusState) paid = { ...paid, opp_virus_removed_just: addVirusJust(paid.opp_virus_removed_just, removeVirusNAct) };
     await ctx.io.commit(reduceBattle(ctx.bs, {
       type: 'WRITE_STATE', myKey: stateKey, myState: paid, effectStack: newStack, clearPending: true,
       opp: newOpVirusState ? { key: oppStateKey, state: newOpVirusState } : undefined,

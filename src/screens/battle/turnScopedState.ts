@@ -69,6 +69,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   upped_from_down_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'signi upped by effects during the current turn' },
   // パワーマイナス倍化は、付与されたターンだけ有効。
   double_power_minus_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'power-minus multiplier granted for the current turn' },
+  double_power_minus_any_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'power-minus multiplier (any of your effects) granted for the current turn' },
   // 対象単位のパワーマイナス2倍化も、付与されたターンだけ有効。
   // 感染状態のシグニだけのパワーマイナス2倍化（§5.3 `O-543`）も、付与されたターンだけ有効。
   // ルリグのアタックが対戦相手の効果で無効にならない（§5.3 `O-543`）も、付与されたターンだけ有効。

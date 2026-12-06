@@ -1,9 +1,28 @@
 import type { CardData, PlayerState, StackEntry } from '../../../types';
+import { virusJustCount } from '../../../engine/execUtils';
 import type { CardEffect } from '../../../types/effects';
 import {
   collectRevealedFromHandTriggers, collectHandDiscardTriggers, collectZoneMovedTriggers, collectDriveBecameTriggers,
   collectBeatBecameTriggers, collectSelfEventTriggers, collectSelfRevealFromHandTriggers, collectEffectSpellUseTriggers, type TrigCtx,
 } from '../../../engine/triggerCollect';
+
+/**
+ * 🆕2026-12-06（§5.8 `WX21-030` ペズト）＝「【ウィルス】１つが〜とき」は**1つごとに**誘発する
+ * （公式FAQ `WX21-068`「3つ同時に取り除かれた＝1回ずつ合計3回」・`WX19-079`「2ゾーンに1つずつ＝2回」・
+ * `WX21-030`「コストで1つ取り除き効果で1つ置いた＝合計2回」）。旧＝印が真偽だけで何個動いても1回だった。
+ * ⚠《ターン１回》の能力（`WD19-009`・`WX21-045`「１つ以上」）は1回だけ＝増やさない。
+ * 増やした写しは `id` を付け直す（スタックの並び替えキー）。
+ */
+export function repeatPerVirus(entries: StackEntry[], n: number): StackEntry[] {
+  if (n <= 1) return entries;
+  const out: StackEntry[] = [];
+  for (const e of entries) {
+    out.push(e);
+    if (e.effect.usageLimit) continue;
+    for (let k = 1; k < n; k++) out.push({ ...e, id: `${e.id}~v${k}` });
+  }
+  return out;
+}
 
 /** 「〜した直後」の印（その印を持つ席の state に engine が積む）。 */
 export const JUST_FLAG_KEYS = [
@@ -54,10 +73,10 @@ export function processSeatJustFlags(p: {
     const r = collectBeatBecameTriggers(trig, n, st, id);
     entries.push(...r.entries); used.push(...r.usedIds);
   }
-  const placed = !!st.opp_virus_placed_just, removed = !!st.opp_virus_removed_just;
-  if (placed) { const r = collectSelfEventTriggers(trig, 'ON_OPP_VIRUS_PLACED', st, op, 'ウィルス配置時', id); entries.push(...r.entries); used.push(...r.usedOncePerTurnIds); }
-  if (removed) { const r = collectSelfEventTriggers(trig, 'ON_OPP_VIRUS_REMOVED', st, op, 'ウィルス除去時', id); entries.push(...r.entries); used.push(...r.usedOncePerTurnIds); }
-  if (placed || removed) { const r = collectSelfEventTriggers(trig, 'ON_OPP_VIRUS_CHANGED', st, op, 'ウィルス増減時', id); entries.push(...r.entries); used.push(...r.usedOncePerTurnIds); }
+  const placed = virusJustCount(st.opp_virus_placed_just), removed = virusJustCount(st.opp_virus_removed_just);
+  if (placed) { const r = collectSelfEventTriggers(trig, 'ON_OPP_VIRUS_PLACED', st, op, 'ウィルス配置時', id); entries.push(...repeatPerVirus(r.entries, placed)); used.push(...r.usedOncePerTurnIds); }
+  if (removed) { const r = collectSelfEventTriggers(trig, 'ON_OPP_VIRUS_REMOVED', st, op, 'ウィルス除去時', id); entries.push(...repeatPerVirus(r.entries, removed)); used.push(...r.usedOncePerTurnIds); }
+  if (placed || removed) { const r = collectSelfEventTriggers(trig, 'ON_OPP_VIRUS_CHANGED', st, op, 'ウィルス増減時', id); entries.push(...repeatPerVirus(r.entries, placed + removed)); used.push(...r.usedOncePerTurnIds); }
   for (const [n, oppOwned] of [
     ...(st.opp_spell_used_just ?? []).map(n => [n, true] as const),
     ...(st.effect_spell_used_just ?? []).map(n => [n, false] as const),

@@ -5,7 +5,7 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { cardOf, payBeatSigniCost, payBeatSigniFromTrashCost, beatSigniCostCount } from '../../engine/effectExecutor';
-import { canSatisfyDiscardGroups } from '../../engine/execUtils';
+import { canSatisfyDiscardGroups , addVirusJust} from '../../engine/execUtils';
 import { coinLedger } from '../../engine/coinAbilityNegation';
 import { recordEnergyPlacements } from '../../engine/energyPlacement';
 import { buildEnergyPayPool, planEnergyPayment, type EnergyPayEntry } from './energyPaySource';
@@ -298,7 +298,7 @@ export function payOnPlayCost(p: {
     // 相手の盤面は呼び出し側が書く（画面＝この時点で commit していた＝順序は呼び出し側が守る）。
     opState = newOpState;
     // ON_OPP_VIRUS_REMOVED/CHANGED検出用フラグ（コストによる除去も発火対象）
-    paid = { ...paid, opp_virus_removed_just: true };
+    paid = { ...paid, opp_virus_removed_just: addVirusJust(paid.opp_virus_removed_just, removedV) };
     payLogs.push(`相手の【ウィルス】${removedV}個をコストで取り除いた`);
   }
   return { paid, payLogs, discardNums, coinCostOPC, opState };

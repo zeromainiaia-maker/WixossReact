@@ -4,6 +4,7 @@
 // ⚠ 対象14枚の共通穴なので**支払いはここ1本**。モーダル／アクション出し分け／実行の3箇所が
 //   同じ関数を呼ぶ形にしておかないと、「UIでは押せるのに払われない」型のズレが必ず出る。
 import type { CardData, PlayerState } from '../../types';
+import { addVirusJust } from '../../engine/execUtils';
 import type { CardEffect, EffectCost } from '../../types/effects';
 import { cardOf, matchesFilter } from '../../engine/effectExecutor';
 import { planEnergyPayment, type EnergyPayEntry } from './energyPaySource';
@@ -338,7 +339,7 @@ export function payTrashActivateCost(
     // 「この【起】のコストで捨てた枚数」の集約は他のコスト経路と同じ入口で作る
     ...activatedDiscardCostRecord(discardedCards.length, 0, 0, 0),
     ...handDiscardHistoryRecord(my, discardedCards),
-    ...(nextOp ? { opp_virus_removed_just: true } : {}),
+    ...(nextOp ? { opp_virus_removed_just: addVirusJust(my.opp_virus_removed_just, virusNeeded) } : {}),
   });
   // 「この方法で捨てたシグニ」の参照先（他の【起】コスト経路と同じ規約で記録する）。
   if (discardedCards.length > 0) {

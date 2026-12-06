@@ -70,8 +70,9 @@ export async function resolvePendingSigniBattleFor(
     causeOwnerId?: string,
     leftBeforeState?: PlayerState,
     leftZoneIdx?: number,
+    leftWatchers?: readonly string[],
   ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
-    pureCollectLeaveFieldTriggers(mkTrigCtx(), leftCardNum, leftUnder, leftPlayerId, afterHostState, afterGuestState, causeOwnerId, leftBeforeState, leftZoneIdx);
+    pureCollectLeaveFieldTriggers(mkTrigCtx(), leftCardNum, leftUnder, leftPlayerId, afterHostState, afterGuestState, causeOwnerId, leftBeforeState, leftZoneIdx, leftWatchers);
 
   const collectAnyZoneTrashSelfTriggers = (trashedCardNum: string, trashedPlayerId: string, causeByOpponent = false, origin: 'hand' | 'energy' | 'under_signi' = 'hand', causeSourceCardNum?: string, byEffectCause = true, ownerState?: PlayerState, otherState?: PlayerState): StackEntry[] =>
     pureCollectAnyZoneTrashSelfTriggers(mkTrigCtx(), trashedCardNum, trashedPlayerId, causeByOpponent, origin, causeSourceCardNum, byEffectCause, ownerState, otherState);
@@ -1695,7 +1696,7 @@ export async function resolvePendingSigniBattleFor(
       // ON_LEAVE_FIELD: バトルでバニッシュされたシグニは場を離れている（バトル起因＝causeOwnerId なし）
       const leaveEntriesSA: StackEntry[] = [];
       if (banishedOpCardNum) {
-        const lfSA = collectLeaveFieldTriggers(banishedOpCardNum, banishedOpUnderCards, defenderId, newHostState, newGuestState);
+        const lfSA = collectLeaveFieldTriggers(banishedOpCardNum, banishedOpUnderCards, defenderId, newHostState, newGuestState, undefined, undefined, undefined, [banishedOpCardNum]);
         leaveEntriesSA.push(...lfSA.entries);
         // usageLimit（《ターン1回/2回》）消費を actions_done へ永続化（banishRes と同型＝attacker=newMyState / defender=newOpState）
         const lfUsedMine = attackerIsHost ? lfSA.usedHostIds : lfSA.usedGuestIds;
@@ -1705,7 +1706,7 @@ export async function resolvePendingSigniBattleFor(
       }
       // §5.3 O-47：アタッカー自身の ON_LEAVE_FIELD（防御側と同型）。
       if (banishedMyCardNum) {
-        const lfMine = collectLeaveFieldTriggers(banishedMyCardNum, banishedMyUnderCards, attackerId, newHostState, newGuestState);
+        const lfMine = collectLeaveFieldTriggers(banishedMyCardNum, banishedMyUnderCards, attackerId, newHostState, newGuestState, undefined, undefined, undefined, [banishedMyCardNum]);
         leaveEntriesSA.push(...lfMine.entries);
         const lfmUsedMine = attackerIsHost ? lfMine.usedHostIds : lfMine.usedGuestIds;
         const lfmUsedOpp  = attackerIsHost ? lfMine.usedGuestIds : lfMine.usedHostIds;

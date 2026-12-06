@@ -1,4 +1,5 @@
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
+import { addVirusJust } from '../../../engine/execUtils';
 import { liveEffectsOf } from '../../../engine/triggerCollect';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { cardOf } from '../../../engine/effectExecutor';
@@ -331,7 +332,7 @@ export const performLrigActivated = async (
       // 🆕2026-09-29＝どのゾーンから取り除くかはプレイヤーの選択（`sel.virusZones`）。CPU は左から。
       newOpVirusStateLrig = payRemoveOppVirus(op, removeVirusNLrig, sel.virusZones);
       if (!newOpVirusStateLrig) { ctx.io.setLoading(false); return; }
-      paid = { ...paid, opp_virus_removed_just: true };
+      paid = { ...paid, opp_virus_removed_just: addVirusJust(paid.opp_virus_removed_just, removeVirusNLrig) };
     }
     // lrigDown: アップ状態のルリグをダウン（センター→アシストL→Rの順で自動支払い）。
     // ルリグ本来の【起】もこの経路を通る（WXDi-P02-009-E3／WXDi-P03-009-E3＝レベル2のルリグ2体）。タスク12(cviii)

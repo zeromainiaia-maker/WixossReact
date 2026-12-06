@@ -164,7 +164,7 @@ import { deployCountCap, deployLimitBlockReason } from '../src/engine/deployLimi
 import { riseDestZonesForEffect } from '../src/engine/riseEffectPlace';
 import { handleCutinPass as handleCutinPassForSpell } from '../src/screens/battle/controller/cutinPass';
 import { declareModeChoice, declaredModesValid } from '../src/screens/battle/declaredModes';
-import { declareQueuedSpellModes } from '../src/engine/execUtils';
+import { declareQueuedSpellModes, virusJustCount } from '../src/engine/execUtils';
 import { signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard } from '../src/engine/execUtils';
 import { collectEffectSpellUseTriggers } from '../src/engine/triggerCollect';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
@@ -6345,7 +6345,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 39 → 40（2026-08-27 B8 で signi_placed_origin_this_turn を追加＝ON_PLAY の**由来ゾーン限定**の解決用。
   //   `execAddToField` がゾーン選択インタラクションの前に元の領域からカードを取り除くため、
   //   盤面差分だけでは resume 後に由来が復元できない＝配置時に記録するしかない）
-  eq(convention.length, 77, 'PlayerState の命名規約由来フィールド数（🆕77＝2026-12-06 §5.8 `WX13-029` で signi_bounce_blocked_this_turn・signi_down_by_opp_blocked_this_turn を追加。75＝2026-12-04 §5.3 `O-586` で opp_lrig_arts_usable_this_turn を追加。74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
+  eq(convention.length, 78, 'PlayerState の命名規約由来フィールド数（🆕78＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn を追加。77＝2026-12-06 §5.8 `WX13-029` で signi_bounce_blocked_this_turn・signi_down_by_opp_blocked_this_turn を追加。75＝2026-12-04 §5.3 `O-586` で opp_lrig_arts_usable_this_turn を追加。74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
   eq(missingConvention.join('|'), '', '命名規約由来フィールドはすべて funnel に登録');
   // 8 → 10（§6.4 O-3 で abilities_removed / keyword_abilities_removed を登録）
   // 11 → 12（§6.4 O-3 で pending_extra_attack_phase_start_effects を追加）
@@ -6360,7 +6360,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   eq(irregular.length, 47, '命名規約外のターン限定フィールド数（🆕 47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 124, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 125, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -10137,7 +10137,9 @@ test('O-60⑤ parser: DOUBLE_POWER_MINUS は doublePowerMinus で寿命を持つ
 test('O-60⑤ engine: this_turn はフラグを立て、continuous と payload 欠落は盤面を変えない', () => withSavedCursor(() => {
   const ctx = mkCtx({}, {}, 'WX24-D5-05');
   const turn = run({ type: 'STUB', id: 'DOUBLE_POWER_MINUS', doublePowerMinus: { duration: 'this_turn' } } as unknown as EffectAction, ctx);
-  eq(turn.ownerState.double_power_minus_this_turn, true, '🔴this_turn はターンフラグを立てる（旧実装は何もしなかった）');
+  // 🆕2026-12-06＝「あなたの効果」（sourceSigniOnly なし）は発生源を絞らない別フラグ（§5.8 `WX22-023`）。
+  eq(turn.ownerState.double_power_minus_any_this_turn, true, '🔴this_turn はターンフラグを立てる（旧実装は何もしなかった）');
+  eq(run({ type: 'STUB', id: 'DOUBLE_POWER_MINUS', doublePowerMinus: { duration: 'this_turn', sourceSigniOnly: true } } as unknown as EffectAction, mkCtx({}, {}, 'WXDi-P01-088')).ownerState.double_power_minus_this_turn, true, '「あなたのシグニの効果」はシグニ限定のフラグ');
 
   const cont = run({ type: 'STUB', id: 'DOUBLE_POWER_MINUS', doublePowerMinus: { duration: 'continuous' } } as unknown as EffectAction, ctx);
   eq(cont.ownerState.double_power_minus_this_turn, undefined, '対照：【常】宣言はフラグを立てない（effectEngine 側の担当）');
@@ -20625,6 +20627,96 @@ test('§5.8 WX19-024 ラアー：デッキ・手札・トラッシュの自分�
   ok(!satisfiesSelectionConstraint(uchu5, { distinct: 'level' }, cm), '前提：別名が無ければ同じレベル');
   const noChidou = applyContinuousBaseLevelOverride(cm, { ...owner, field: { ...owner.field, signi: [null, null, null] } }, mkState(), em, true);
   ok(!noChidou.get(uchu5[0])?.levelAliases, '《チドウ》が場にいなければ別名は無い');
+}));
+test('§5.8 WX21-025 フーディナ：【出】「対戦相手のシグニ１体を対象とし、【トラップ】として設置」は【シャドウ】のシグニを選べない', () => withSavedCursor(() => {
+  const e2 = effectsMap.get('WX21-025')!.find(e => e.effectId === 'WX21-025-E2')!.action;
+  const shadowed = fresh(); const plain = fresh();
+  const c = mkCtx({ signi: ['WX21-025', null, null] }, { signi: [shadowed, plain, null] }, 'WX21-025');
+  c.otherState = { ...c.otherState, keyword_grants: { ...(c.otherState.keyword_grants ?? {}), [shadowed]: ['シャドウ'] } };
+  const traps = run(e2, c).otherState.field.signi_traps ?? [];
+  ok(!traps.includes(shadowed), `🔴【シャドウ】のシグニをトラップにできた got=${JSON.stringify(traps)}`);
+  ok(traps[1] === plain, `前提：シャドウでないシグニはトラップにできる got=${JSON.stringify(traps)}`);
+}));
+test('§5.8 WX21-030 ペズト：「【ウィルス】１つが置かれるか取り除かれたとき」は1つごとに誘発（公式FAQ）／《ターン１回》は1回', () => withSavedCursor(() => {
+  const count = (signi: string, placed: number, removed: number, effectId: string) => {
+    const st = { ...mkState({ signi: [signi, null, null] }), opp_virus_placed_just: placed || null, opp_virus_removed_just: removed || null } as unknown as PlayerState;
+    const bs0 = { host_id: 'H', guest_id: 'G', active_user_id: 'H', turn_phase: 'MAIN', host_state: st, guest_state: mkState() } as unknown as BattleStateRow;
+    const trig = makeTrigCtx({ bs: bs0, effectsMap, cardMap: cardMap as Map<string, CardData>, effectivePowers: new Map(), userId: 'H' });
+    const r = processSeatJustFlags({ trig, st, op: mkState(), id: 'H', opId: 'G', effectsMap, cardMap: cardMap as Map<string, CardData> });
+    return r.entries.filter(e => e.effectId === effectId).length;
+  };
+  // FAQ「コストで1つ取り除き、効果で1つ置いた＝合計2回」／「下段の【起】（3つ取り除く）＝3回」
+  eq(count('WX21-030', 1, 1, 'WX21-030-E1'), 2, '🔴ペズト：1つ取り除き1つ置いて2回にならない');
+  eq(count('WX21-030', 0, 3, 'WX21-030-E1'), 3, '🔴ペズト：3つ取り除いて3回にならない');
+  eq(count('WX21-068', 0, 3, 'WX21-068-E1'), 3, '🔴ロタ：3つ同時に取り除かれて3回にならない（FAQ）');
+  eq(count('WX19-079', 2, 0, 'WX19-079-E1'), 2, '🔴ヘルペス：2ゾーンに1つずつ置かれて2回にならない（FAQ）');
+  eq(count('WD19-009', 0, 3, 'WD19-009-E1'), 1, '《ターン１回》は1回だけ');
+  // engine 側＝何個動いたかを数えて印にする（全部取り除く・選ばずに置く）
+  const c = mkCtx({ signi: [null, null, null] }, { signi: [null, null, null] }, 'WX21-030');
+  c.otherState = { ...c.otherState, field: { ...c.otherState.field, signi_virus: [1, 1, 1] } };
+  const rm = run({ type: 'STUB', id: 'REMOVE_VIRUS', virusCount: 'all' } as unknown as EffectAction, c);
+  eq(rm.ownerState.opp_virus_removed_just, 3, '🔴3つ取り除いた印が3にならない');
+  const c2 = mkCtx({ signi: [null, null, null] }, { signi: [null, null, null] }, 'WX21-030');
+  const pl = run({ type: 'PLACE_VIRUS', targetOwner: 'opponent', zoneCount: 'ALL', virusCount: 1 } as unknown as EffectAction, c2);
+  eq(pl.ownerState.opp_virus_placed_just, 3, '🔴3ゾーンに置いた印が3にならない');
+}));
+test('§5.8 WX22-023 ヨルムガン：【常】「対戦相手のシグニのパワーが－される場合、代わりに２倍」は発生源を問わず・2体で4倍（公式FAQ）／「あなたの効果」の2倍はシグニに限らない', () => withSavedCursor(() => {
+  const em = effectsMap as Map<string, CardEffect[]>;
+  const cm = cardMap as Map<string, CardData>;
+  const victim = SIGNI_P12000;
+  const pow = (mySigni: (string | null)[], mods: Array<{ delta: number; srcType?: string }>, extra: Partial<PlayerState> = {}) => {
+    const my = { ...mkState({ signi: mySigni as string[] }), ...extra } as PlayerState;
+    const op = { ...mkState({ signi: [victim, null, null] }), temp_power_mods: mods.map(m => ({ cardNum: victim, ...m })) } as PlayerState;
+    const none = { ...op, temp_power_mods: [] } as PlayerState;
+    return calcFieldPowers(my, op, true, em, cm).get(victim)! - calcFieldPowers(my, none, true, em, cm).get(victim)!;
+  };
+  // FAQ①＝自身の【自】の－2000（一時的な修正）も－4000
+  eq(pow(['WX22-023', null, null], [{ delta: -2000, srcType: 'シグニ' }]), -4000, '🔴ヨルムガンが一時的な－2000を倍にしない');
+  // 発生源を問わない（アーツ・相手自身の効果）
+  eq(pow(['WX22-023', null, null], [{ delta: -3000, srcType: 'アーツ' }]), -6000, '🔴アーツのマイナスが倍にならない');
+  // FAQ⑤＝2体なら4倍
+  eq(pow(['WX22-023', 'WX22-023', null], [{ delta: -2000, srcType: 'シグニ' }]), -8000, '🔴2体で4倍にならない');
+  eq(pow([null, null, null], [{ delta: -2000, srcType: 'シグニ' }]), -2000, '前提：ヨルムガンがいなければ等倍');
+  // 「このターン、あなたの効果によって」（ダーク・ウィップ）＝アーツの発生源も倍／「あなたのシグニの効果」は倍にしない
+  eq(pow([null, null, null], [{ delta: -3000, srcType: 'アーツ' }], { double_power_minus_any_this_turn: true }), -6000, '🔴「あなたの効果」の2倍がアーツに掛からない');
+  eq(pow([null, null, null], [{ delta: -3000, srcType: 'アーツ' }], { double_power_minus_this_turn: true }), -3000, '「あなたのシグニの効果」はアーツに掛けない');
+  const dw = effectsMap.get('WX24-D5-05')!.find(e => e.effectId === 'WX24-D5-05-E1')!.action;
+  const c = mkCtx({ signi: [null, null, null] }, { signi: [null, null, null] }, 'WX24-D5-05');
+  ok(run(dw, c).ownerState.double_power_minus_any_this_turn === true, '🔴ダーク・ウィップが「あなたの効果」の2倍を立てない');
+}));
+test('§5.8 WX22-024 †ブラジャック†：【常】「対戦相手は、自身の効果によって手札以外からシグニを場に出せない」', () => withSavedCursor(() => {
+  const sig = findCard(c => isSigni(c) && c.Level === '1' && c.Power === '1000');
+  const at = (oppSigni: (string | null)[], from: 'TRASH_CARD' | 'HAND_CARD') => {
+    const c = mkCtx({}, { signi: oppSigni });
+    c.effectsMap = effectsMap as Map<string, CardEffect[]>;
+    c.ownerState = { ...c.ownerState, trash: from === 'TRASH_CARD' ? [sig] : [], hand: from === 'HAND_CARD' ? [sig] : [] };
+    const r = finish(run({ type: 'ADD_TO_FIELD', owner: 'self', source: { type: from, owner: 'self', count: 1 } } as unknown as EffectAction, c), c);
+    return r.ownerState.field.signi.some(z => z?.includes(sig));
+  };
+  ok(at([null, null, null], 'TRASH_CARD'), '前提：ブラジャックが居なければトラッシュから出せる');
+  ok(!at(['WX22-024', null, null], 'TRASH_CARD'), '🔴ブラジャックが居るのにトラッシュから効果で場に出せた');
+  ok(at(['WX22-024', null, null], 'HAND_CARD'), '手札からなら出せる');
+}));
+test('§5.8 WXEX2-51 ソユラギ：「あなたの《ユラギ》を含むシグニが場を離れたとき」は自身・同時に離れた見張り役も誘発（公式FAQ「それぞれについて個別に発動」）', () => withSavedCursor(() => {
+  const ctxA = { ...trigCtx(HOST), turnPhase: 'ATTACK_SIGNI' } as TrigCtx;
+  const after = mkState({});   // ソユラギも他の《ユラギ》も場を離れた後
+  const other = findCard(c => isSigni(c) && (c.CardName ?? '').includes('ユラギ') && c.CardNum !== 'WXEX2-51');
+  const n = (left: string, watchers?: string[]) => collectLeaveFieldTriggers(ctxA, left, [], HOST, after, mkState({}), undefined, undefined, undefined, watchers)
+    .entries.filter(e => e.effectId === 'WXEX2-51-E1').length;
+  eq(n('WXEX2-51', ['WXEX2-51']), 1, '🔴ソユラギ自身が離れても誘発しない');
+  eq(n(other, [other, 'WXEX2-51']), 1, '🔴同時に離れた他の《ユラギ》でソユラギが誘発しない');
+  eq(n(other), 0, '前提：見張り役を渡さなければ（離れた後の場だけ）誘発しない');
+  const bd = fs.readFileSync(join(root, 'src/screens/battle/controller/boardDiffTriggers.ts'), 'utf8');
+  ok(/leftHostSigni\.map\(x => x\.cardNum\)/.test(bd) && /leftGuestSigni\.map\(x => x\.cardNum\)/.test(bd), '🔴盤面差分の収集が同時に離れた札を見張り役に渡していない');
+}));
+test('§5.8 WD14-011 アモノウル：同時にバニッシュされた見張り役の「あなたの＜悪魔＞のシグニがバニッシュされたとき」も誘発する', () => withSavedCursor(() => {
+  const demon = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('悪魔') && c.CardNum !== 'WD14-011' && !/バニッシュされたとき/.test(c.EffectText ?? ''));
+  const before = mkState({ signi: ['WD14-011', demon, null] });
+  const after = mkState({});
+  const n = (sim?: string[]) => collectBanishTriggers({ ...trigCtx(HOST, HOST) } as TrigCtx, demon, HOST, after, mkState({}), before, undefined, undefined, sim)
+    .entries.filter(e => e.effectId === 'WD14-011-E1').length;
+  eq(n(['WD14-011', demon]), 1, '🔴同時にバニッシュされたアモノウルが他の＜悪魔＞で誘発しない');
+  eq(n(), 0, '前提：同時に離れた札を渡さなければ誘発しない');
 }));
 // §5.3 O-129＝「〈対象宣言〉を対象とし、〈中間動作〉。そうした場合、それを…」で**対象の確定が
 //   中間動作より後**になっていた形。旧実装は filter/owner/count が帰結と一致すると据置していた。
@@ -40922,7 +41014,7 @@ test('task12(xxix)(1) wave10: 12 zone-cost effects use the real placement collec
         eq(paid.ownerState.field.signi_charms?.[0], null, `${effectId}: 左のチャームを除去`);
       }
       if (effect.cost?.removeOppVirus) {
-        eq(paid.ownerState.opp_virus_removed_just, true, `${effectId}: ON_OPP_VIRUS_REMOVEDフラグを立てる`);
+        ok(virusJustCount(paid.ownerState.opp_virus_removed_just) >= 1, `${effectId}: ON_OPP_VIRUS_REMOVEDフラグを立てる（2026-12-06＝個数）`);
       }
 
       const shortOwner = { ...owner, field: { ...owner.field } };

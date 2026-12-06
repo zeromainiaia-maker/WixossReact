@@ -28,6 +28,7 @@ export type DeployBlockReason =
   | 'ONLY_BY_NAMED_EFFECT' // 「《X》の効果以外によっては／によってしか新たに場に出せない」（SELF_PLAY_RESTRICT.exceptSourceCardNames）
   | 'ZONE_LEVEL_RESTRICT' // 「対戦相手は中央のシグニゾーンにレベルN以上のシグニを新たに配置できない」（STUB.zonePlacementRestrict）
   | 'LEVEL_OVER'   // 🆕**シグニのレベル > センタールリグのレベル**（`R-48`①・`O-534`）＝ルールの配置制限
+  | 'NOT_FROM_HAND_BAN' // 🆕2026-12-06「対戦相手は、自身の効果によって手札以外からシグニを場に出せない」（`WX22-024-E1`＝`PLAY_SIGNI_NOT_FROM_HAND`）
   | 'COLORLESS_BAN' // 🆕2026-12-05「あなたは無色のシグニを場に出せず」（`WX14-017-E2`＝`PLAY_COLORLESS`）＝効果で出す場合も出せない
   | 'LIMIT_OVER';  // 🆕**場のレベル合計＋このシグニ > リミット**（`R-48`・2026-10-01 報告 131184e7）＝効果で出す場合も出せない
 
@@ -85,6 +86,11 @@ export interface DeployLimitInput {
    * ⚠**省略＝ゾーン未確定＝掛けない**（この funnel の既存規約どおり過少側）。
    */
   zoneIndex?: number;
+  /**
+   * 🆕2026-12-06＝**置く側のプレイヤー自身の効果**による配置か（`NOT_FROM_HAND_BAN` の「自身の効果によって」）。
+   * 省略＝自身の効果として扱う（効果で場に出すのはほぼ自分の場）。相手の場へ出す効果は `false` を渡す。
+   */
+  placedByOwnEffect?: boolean;
 }
 
 /** 出そうとしているシグニの表記パワー（∞は Infinity）。 */
@@ -232,6 +238,16 @@ export function deployLimitBlockReason(p: DeployLimitInput): DeployBlockReason |
   //   🔴旧＝フラグを書くだけで**読み手が無く**、どちらも無言 no-op だった。
   //   ⚠効果で出すときだけ（通常の召喚は塞がない）＝`LIMIT_OVER` と同じ判定。
   if (p.placementSource !== 'normal_summon' && (p.placingState.blocked_actions ?? []).includes('PLACE_SIGNI')) return 'SOURCE_BAN';
+  // 🆕2026-12-06（§5.8 `WX22-024` †ブラジャック†）＝「【常】：対戦相手は、**自身の効果によって手札以外から**シグニを場に出せない」。
+  //   🔴旧＝封じ（`PLAY_SIGNI_NOT_FROM_HAND`）は宣言されるだけで**読み手が無く**、相手はトラッシュ・デッキ・エナから自由に出せていた。
+  //   ⚠出所は「いま手札にあるか」で見る＝効果の配置はカードを動かす**前**にこの関所を通る（`applyToField` ほか）。
+  //   ⚠効果で出すときだけ（通常の召喚は手札から＝対象外）・相手の場へ出す効果は「自身の効果」ではない。
+  if (p.placementSource !== 'normal_summon' && p.placedByOwnEffect !== false
+      && !p.placingState.hand.includes(p.cardNum)
+      && ((p.placingState.blocked_actions ?? []).includes('PLAY_SIGNI_NOT_FROM_HAND')
+        || (!!p.effectsMap && calcContinuousBlockedActions(p.placingState, p.opponentState, p.isPlacingOwnerTurn ?? true, p.effectsMap, p.cardMap).forSelf.has('PLAY_SIGNI_NOT_FROM_HAND')))) {
+    return 'NOT_FROM_HAND_BAN';
+  }
   // 🆕2026-12-05（レガシーのレゾナ確認）＝「あなたは**無色のシグニを場に出せず**」（《緑羅植　ユグドラ》`WX14-017-E2`）。
   //   🔴旧＝封じ（`PLAY_COLORLESS`）は手札からの召喚とスペルにしか効かず、**効果では無色のシグニを出せていた**。
   //   色は実効の色（個体のカード表）で見る。⚠無色のときだけ【常】を走査する（重いので）。
@@ -273,6 +289,7 @@ export function deployLimitLogMessage(reason: DeployBlockReason, cardLabel: stri
   if (reason === 'ZONE_LEVEL_RESTRICT') return `そのシグニゾーンにはそのレベルのシグニを配置できないため${cardLabel}を場に出せない`;
   if (reason === 'LEVEL_OVER') return `センタールリグのレベルを超えるため${cardLabel}を場に出せない`;
   if (reason === 'LIMIT_OVER') return `リミットを超えるため${cardLabel}を場に出せない`;
+  if (reason === 'NOT_FROM_HAND_BAN') return `効果によって手札以外からシグニを場に出せないため${cardLabel}を場に出せない`;
   if (reason === 'COLORLESS_BAN') return `無色のシグニは場に出せないため${cardLabel}を場に出せない`;
   return `配置パワー制限のため${cardLabel}を場に出せない`;
 }

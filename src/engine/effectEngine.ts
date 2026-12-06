@@ -2291,6 +2291,64 @@ export function calcFieldPowers(
   cardMap: Map<string, CardData>,
   turnPhase?: TurnPhase,
 ): Map<string, number> {
+  const savedOuter = outerMinusMult;
+  outerMinusMult = collectOuterMinusMultipliers(myState, opState, isMyTurn, effectsMap, cardMap);
+  try {
+    return calcFieldPowersInner(myState, opState, isMyTurn, effectsMap, cardMap, turnPhase);
+  } finally {
+    outerMinusMult = savedOuter;
+  }
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX22-023` フンフ＝ヨルムガン）＝「【常】：対戦相手のシグニのパワーが－される場合、代わりに２倍－される」。
+ * 🔑公式FAQ＝**発生源を問わない**（自身の【自】の－2000 も－4000／相手が自分のシグニに掛けたマイナスも倍）・**2体なら4倍**（重複する）・
+ *   《フィア＝ヴィックス》で＋が－に置き換わったあとに倍。
+ * 旧＝「自分のシグニの【常】によるマイナス」だけを2倍にしていた（一時的な修正・ルリグ・アーツ・相手自身の効果は等倍／2体でも2倍）。
+ * ⇒ シグニ（の CardNum）ごとの倍率 2^k を計算の入口で1回だけ決め、マイナスを足し込む全経路（`applyDeltaToCard`・
+ *   `applyDeltaToState`・一時修正・場の付与・永続修正）が最後に掛ける。能力を失ったヨルムガンは数えない。
+ */
+let outerMinusMult: Map<string, number> | null = null;
+function outerMinus(cardNum: string, delta: number): number {
+  return delta < 0 ? delta * (outerMinusMult?.get(cardNum) ?? 1) : delta;
+}
+function collectOuterMinusMultipliers(
+  myState: PlayerState, opState: PlayerState, isMyTurn: boolean,
+  effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): Map<string, number> | null {
+  let out: Map<string, number> | null = null;
+  for (const [owner, other, ownerTurn] of [[myState, opState, isMyTurn], [opState, myState, !isMyTurn]] as const) {
+    if (owner.all_cont_effects_negated) continue;
+    let k = 0;
+    let lost: Set<string> | null = null;
+    for (const stack of fieldSigniStacks(owner)) {
+      const top = stack?.at(-1);
+      if (!top) continue;
+      const has = (effectsMap.get(top) ?? []).some(eff => eff.effectType === 'CONTINUOUS'
+        && (eff.action as import('../types/effects').StubAction).type === 'STUB'
+        && (eff.action as import('../types/effects').StubAction).id === 'DOUBLE_POWER_MINUS'
+        && (eff.action as import('../types/effects').StubAction).doublePowerMinus?.duration === 'continuous'
+        && checkActiveCondition(eff.activeCondition, owner, other, ownerTurn, cardMap, top));
+      if (!has) continue;
+      lost ??= collectContinuousAbilitiesRemovedSigni(owner, other, ownerTurn, effectsMap, cardMap, '常');
+      if (lost.has(top)) continue;
+      k++;
+    }
+    if (k === 0) continue;
+    out ??= new Map();
+    for (const stack of fieldSigniStacks(other)) { const t = stack?.at(-1); if (t) out.set(t, 2 ** k); }
+  }
+  return out;
+}
+
+function calcFieldPowersInner(
+  myState: PlayerState,
+  opState: PlayerState,
+  isMyTurn: boolean,
+  effectsMap: Map<string, CardEffect[]>,
+  cardMap: Map<string, CardData>,
+  turnPhase?: TurnPhase,
+): Map<string, number> {
   // ベースパワーを収集（フィールドの最前面シグニ）
   const powers = new Map<string, number>();
 
@@ -2483,16 +2541,10 @@ export function calcFieldPowers(
 
     // DOUBLE_POWER_MINUS: 自分のフィールドにこの効果があれば相手シグニへの負デルタを2倍にする
     // （WX04-038-E1 のスペル版はフィールドに残らないため double_power_minus_this_turn フラグでも判定）
-    const hasDoublePowerMinus = ownerState.double_power_minus_this_turn === true || fieldSigniStacks(ownerState).some(stack => {
-      const top = stack?.at(-1);
-      if (!top) return false;
-      return (effectsMap.get(top) ?? []).some(eff =>
-        eff.effectType === 'CONTINUOUS' &&
-        checkActiveCondition(eff.activeCondition, ownerState, otherState, isOwnerTurn, cardMap, top) &&
-        (eff.action as import('../types/effects').StubAction).type === 'STUB' &&
-        (eff.action as import('../types/effects').StubAction).id === 'DOUBLE_POWER_MINUS',
-      );
-    });
+    // ⚠場の【常】（`WX22-023`）は `collectOuterMinusMultipliers` が発生源を問わず全経路で掛ける＝ここでは数えない（二重に掛けない）。
+    const hasDoublePowerMinus = ownerState.double_power_minus_this_turn === true;
+    // 「このターン、**あなたの効果**によって」（シグニに限らない＝`WX24-D5-05` ダーク・ウィップ ほか）。
+    const hasDoublePowerMinusAny = ownerState.double_power_minus_any_this_turn === true;
 
     // 効果を持ちうるフィールド上カードを列挙
     const candidates: string[] = [];
@@ -2613,7 +2665,7 @@ export function calcFieldPowers(
       // DOUBLE_POWER_MINUS「あなたのシグニの効果で」: 発生元（topNum）がシグニ（レゾナ含む）のときのみ相手への負デルタを2倍化
       const srcTypeDbl = cardMap.get(topNum)?.Type ?? '';
       const srcIsSigniDbl = srcTypeDbl.includes('シグニ') || srcTypeDbl.includes('レゾナ');
-      const dblOtherBase = (hasDoublePowerMinus && srcIsSigniDbl) ? 2 : 1;
+      const dblOtherBase = ((hasDoublePowerMinus && srcIsSigniDbl) || hasDoublePowerMinusAny) ? 2 : 1;
       // 🆕§5.3 `O-543`＝「感染状態のシグニ」だけの2倍（発生源は絞らない）＝ゾーンごとに倍率が変わる。
       const dblOtherMult: NegMultiplier = ownerState.double_power_minus_infected_this_turn === true
         ? (zi: number) => Math.max(dblOtherBase, (otherState.field.signi_virus?.[zi] ?? 0) > 0 ? 2 : 1)
@@ -3188,7 +3240,7 @@ export function calcFieldPowers(
                 const oppLevel = parseInt(cardMap.get(oppFrontNum)?.Level ?? '0', 10);
                 const m = txt.match(/レベル１につき[－-]([０-９\d]+)/);
                 if (m && oppLevel > 0) {
-                  powers.set(oppFrontNum, (powers.get(oppFrontNum) ?? 0) - oppLevel * parseN(m[1]));
+                  powers.set(oppFrontNum, (powers.get(oppFrontNum) ?? 0) + outerMinus(oppFrontNum, -oppLevel * parseN(m[1]) * dblOtherBase));
                 }
               }
             }
@@ -3256,7 +3308,7 @@ export function calcFieldPowers(
   // temp_power_mods（起動・自動効果によるターン内一時パワー修正）を適用
   // negatePositiveFor: このセットにあるシグニへの正デルタを負に置換（REPLACE_PLUS_N）
   // doubleNeg: このstateのシグニへの負デルタを2倍にする（対戦相手が double_power_minus_this_turn を持つ場合。WX04-038-E1）
-  const applyTempMods = (state: PlayerState, negatePositiveFor?: Set<string>, doubleNeg = false, sourceDoublers: string[] = [], doubleInfected = false) => {
+  const applyTempMods = (state: PlayerState, negatePositiveFor?: Set<string>, doubleNeg = false, sourceDoublers: string[] = [], doubleInfected = false, doubleNegAny = false) => {
     const doublers = state.double_power_minus_targets_this_turn ?? [];
     // 🆕§5.3 `O-543`＝感染状態のシグニ（いまウィルスのあるゾーンの一番上）だけ2倍。
     const infectedTop = (cardNum: string) => doubleInfected
@@ -3274,12 +3326,14 @@ export function calcFieldPowers(
         const fromSigni = mod.srcType === undefined || mod.srcType.includes('シグニ') || mod.srcType.includes('レゾナ');
         // §6.4 O-10: 倍率つき（「代わりに３倍－される」）は 2倍軸と**大きい方**を採る（二重掛けしない）。
         const mult = Math.max(
-          doublers.includes(mod.cardNum) || (mod.srcCardNum != null && sourceDoublers.includes(mod.srcCardNum)) || (doubleNeg && fromSigni) || infectedTop(mod.cardNum) ? 2 : 1,
+          doublers.includes(mod.cardNum) || (mod.srcCardNum != null && sourceDoublers.includes(mod.srcCardNum)) || (doubleNeg && fromSigni) || doubleNegAny || infectedTop(mod.cardNum) ? 2 : 1,
           multipliers[mod.cardNum] ?? 1,
         );
         let delta = mod.delta < 0 && mult > 1 ? mod.delta * mult : mod.delta;
         // REPLACE_PLUS_N: 対象シグニへの正デルタを負に置換
         if (negatePositiveFor?.has(mod.cardNum) && delta > 0) delta = -delta;
+        // 場の【常】の倍（`WX22-023`）は置き換えのあと（公式FAQ＝《フィア＝ヴィックス》で－になった分も倍）。
+        delta = outerMinus(mod.cardNum, delta);
         // 🆕**§5.3 `O-247`**＝「対戦相手の効果によって増減しない」保護。**倍率を掛けたあとの実デルタの向き**で
         //   判定する（`REPLACE_PLUS_N` で正が負へ反転した分も「減少」として止まる）。落とすので適用順は無関係。
         if (tempModBlocked(state, mod.cardNum, delta, mod.srcCardNum)) continue;
@@ -3293,9 +3347,9 @@ export function calcFieldPowers(
   const negateForOp = myState.replace_opp_power_plus ? opSigniNums : undefined;
   // 各プレイヤーのシグニへの負デルタは、その対戦相手が「このターン2倍－」を持つ場合に倍化する
   applyTempMods(myState, negateForOp, opState.double_power_minus_this_turn === true, opState.double_power_minus_sources,
-    opState.double_power_minus_infected_this_turn === true);
+    opState.double_power_minus_infected_this_turn === true, opState.double_power_minus_any_this_turn === true);
   applyTempMods(opState, myState.replace_opp_power_plus ? opSigniNums : undefined, myState.double_power_minus_this_turn === true, myState.double_power_minus_sources,
-    myState.double_power_minus_infected_this_turn === true);
+    myState.double_power_minus_infected_this_turn === true, myState.double_power_minus_any_this_turn === true);
 
   // 場レベル power grant は active 中の盤面へ毎回適用する。cardNum スナップショットではないため、
   // 予約後に場へ出たシグニも filter/zone/condition が一致すれば対象になる。
@@ -3318,6 +3372,7 @@ export function calcFieldPowers(
         const doubled = targetDoublers.includes(cardNum)
           || (grant.srcCardNum != null && sourceDoublers.includes(grant.srcCardNum))
           || (otherState.double_power_minus_this_turn === true && fromSigni)
+          || otherState.double_power_minus_any_this_turn === true
           // 🆕§5.3 `O-543`＝感染状態のシグニだけ2倍（発生源は絞らない）。
           || (otherState.double_power_minus_infected_this_turn === true
             && state.field.signi.some((st, zi) => st?.at(-1) === cardNum && (state.field.signi_virus?.[zi] ?? 0) > 0));
@@ -3326,7 +3381,7 @@ export function calcFieldPowers(
           ? Math.max(doubled ? 2 : 1, (state.power_minus_multipliers_this_turn ?? {})[cardNum] ?? 1)
           : 1;
         const rawDelta = mult > 1 ? scaledDelta * mult : scaledDelta;
-        const delta = negatePositive && rawDelta > 0 ? -rawDelta : rawDelta;
+        const delta = outerMinus(cardNum, negatePositive && rawDelta > 0 ? -rawDelta : rawDelta);
         powers.set(cardNum, (powers.get(cardNum) ?? 0) + delta);
       }
     }
@@ -3338,7 +3393,7 @@ export function calcFieldPowers(
   //   temp_power_mods と異なりターン境界でクリアしない。場に居る cardNum にのみ適用（powers.has で守る＝場を離れれば失効）。
   const applyFieldMods = (state: PlayerState) => {
     for (const mod of state.field_power_mods ?? []) {
-      if (powers.has(mod.cardNum)) powers.set(mod.cardNum, (powers.get(mod.cardNum) ?? 0) + mod.delta);
+      if (powers.has(mod.cardNum)) powers.set(mod.cardNum, (powers.get(mod.cardNum) ?? 0) + outerMinus(mod.cardNum, mod.delta));
     }
   };
   applyFieldMods(myState);
@@ -3403,7 +3458,7 @@ function applyDeltaToCard(
   const p = protection instanceof Set ? { minus: protection } : protection;
   if (delta < 0 && p?.minus?.has(cardNum)) return;
   if (delta > 0 && p?.plus?.has(cardNum)) return;
-  powers.set(cardNum, (powers.get(cardNum) ?? 0) + delta);
+  powers.set(cardNum, (powers.get(cardNum) ?? 0) + outerMinus(cardNum, delta));
 }
 
 /** 負のデルタに掛ける倍率。関数ならシグニゾーンの添字ごとに決める（§5.3 `O-543`＝感染状態だけ2倍）。 */
@@ -3453,7 +3508,7 @@ function applyDeltaToState(
     if (!matchesFilter(card, filter)) continue;
     const scaled = perTargetLevel ? effectiveDelta * effectiveSigniLevel(state, topNum, cardMap) : effectiveDelta;
     if (scaled === 0) continue;
-    powers.set(topNum, (powers.get(topNum) ?? 0) + scaled);
+    powers.set(topNum, (powers.get(topNum) ?? 0) + outerMinus(topNum, scaled));
   }
 }
 

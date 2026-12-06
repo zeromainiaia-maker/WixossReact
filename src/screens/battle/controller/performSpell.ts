@@ -1,4 +1,5 @@
 import { collectBlockLowCostSpellCount } from '../../../engine/effectEngine';
+import { addVirusJust } from '../../../engine/execUtils';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
 import { type CardData, type EffectStack, type PendingSpell, type PlayerState, type StackEntry } from '../../../types';
@@ -177,7 +178,7 @@ export const performSpell = async (
     // 相手ウィルスを実際に取り除いたら ON_OPP_VIRUS_REMOVED / ON_OPP_VIRUS_CHANGED の
     // 監視フラグを立てる（既存のウィルス除去サイト＝execStubPart1 の6箇所と同じ規約。
     // 立てないと WD19-009 / WX21-045 / WX21-068 / WX21-030 のトリガーが落ちる）。
-    if (removedVirusCount > 0) newMyState = { ...newMyState, opp_virus_removed_just: true };
+    if (removedVirusCount > 0) newMyState = { ...newMyState, opp_virus_removed_just: addVirusJust(newMyState.opp_virus_removed_just, removedVirusCount) };
     // 使用時の任意支払い（軽減）＝手札以外の支払い元は手札 index と衝突しないので最終状態へ重ねる。
     let useCostTrashedSigni: string[] = [];
     if (useCostSpec && useCostSpec.source !== 'hand' && useCostPayKeys.size > 0) {

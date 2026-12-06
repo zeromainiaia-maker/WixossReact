@@ -5,7 +5,8 @@ import type {User} from '@supabase/supabase-js';
 import type {BattleStateRow, PlayerState, CardData, StackEntry, EffectStack} from '../types';
 import {calcActiveCostMods, calcContinuousBlockedActions, collectColorlessOverrides, collectEnergyColorSubs, collectEnergyTrashSubstituteInfo, collectEnergyCostSubstitutes, collectEichiStubEffects, collectSpecificCardCostReductions, collectLrigNameAliases, collectArtsThresholdCostReductions, collectOppTurnArtsCostReductions, collectOppLrigAttackExtraCost, collectHandGuardIconClasses, collectGuardAlternativeCost, collectGuardTrashSelfSigni, collectContinuousGrantedKeywords, resolveForcedSigniAttack, collectGrowCostReductions} from '../engine/effectEngine';
 import {getCardNum, isHandGainBlockedForCost} from '../engine/effectExecutor';
-import {LRIG_BARRIER_CARD, countBarrierTokens, addBarrierTokens} from '../engine/execUtils';
+import {LRIG_BARRIER_CARD, countBarrierTokens, addBarrierTokens, virusJustCount} from '../engine/execUtils';
+import {repeatPerVirus} from './battle/controller/justFlags';
 import {initStack, pushToStack, confirmTurnOrder, confirmOppOrder, isReadyToResolve} from '../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, collectEffectSpellUseTriggers as pureCollectEffectSpellUseTriggers, collectDriveBecameTriggers as pureCollectDriveBecameTriggers, collectBeatBecameTriggers as pureCollectBeatBecameTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, type TrigCtx} from '../engine/triggerCollect';
 import { collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectRevealedFromHandTriggers as pureCollectRevealedFromHandTriggers, collectSelfRevealFromHandTriggers as pureCollectSelfRevealFromHandTriggers} from '../engine/triggerCollect';
@@ -1507,22 +1508,22 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
         const states: Partial<Record<PlayerStateKey, PlayerState>> = {};
         const handleVirusFlagsFor = (
           state: PlayerState, opState: PlayerState, stateKey: PlayerStateKey, ownerId: string,
-          placed: boolean, removed: boolean,
+          placed: number, removed: number,
         ) => {
           let usedIds: string[] = [];
           if (placed) {
             const rp = collectSelfEventTriggers('ON_OPP_VIRUS_PLACED', state, opState, 'ウィルス配置時', ownerId);
-            entries.push(...rp.entries);
+            entries.push(...repeatPerVirus(rp.entries, placed));
             usedIds = [...usedIds, ...rp.usedOncePerTurnIds];
           }
           if (removed) {
             const r = collectSelfEventTriggers('ON_OPP_VIRUS_REMOVED', state, opState, 'ウィルス除去時', ownerId);
-            entries.push(...r.entries);
+            entries.push(...repeatPerVirus(r.entries, removed));
             usedIds = [...usedIds, ...r.usedOncePerTurnIds];
           }
           if (placed || removed) {
             const r2 = collectSelfEventTriggers('ON_OPP_VIRUS_CHANGED', state, opState, 'ウィルス増減時', ownerId);
-            entries.push(...r2.entries);
+            entries.push(...repeatPerVirus(r2.entries, placed + removed));
             usedIds = [...usedIds, ...r2.usedOncePerTurnIds];
           }
           states[stateKey] = {
@@ -1538,12 +1539,12 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
           handleVirusFlagsFor(
             localIsHost ? hostS : guestS, localIsHost ? guestS : hostS,
             localIsHost ? 'host_state' : 'guest_state', user.id,
-            !!myVirusPlacedRef, !!myVirusRemovedRef,
+            virusJustCount(myVirusPlacedRef), virusJustCount(myVirusRemovedRef),
           );
         }
         if (processCpu) {
           handleVirusFlagsFor(guestS, hostS, 'guest_state', CPU_PLAYER_ID,
-            !!cpuVirusPlacedRef, !!cpuVirusRemovedRef);
+            virusJustCount(cpuVirusPlacedRef), virusJustCount(cpuVirusRemovedRef));
         }
         let newStack: EffectStack | undefined;
         if (entries.length > 0) {

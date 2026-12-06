@@ -1796,6 +1796,13 @@ export function collectBanishTriggers(
   prevOwnerState?: PlayerState,
   cause?: { ownerId: string; sourceCardNum?: string },
   battleAttackerNum?: string,
+  /**
+   * 🆕2026-12-06（§5.8 `WD14-011`／`WXEX2-51` と同じ形）＝**同時にバニッシュされた同じ側のシグニ**。
+   * 「バニッシュされたとき」は離れる前の場を見る＝同時にバニッシュされた見張り役（《アモノウル》ほか）の
+   * 「あなたの＜悪魔＞のシグニがバニッシュされたとき」も誘発する。旧＝バニッシュ**後**の場の札しか見張らなかった。
+   * ⚠バニッシュされた札自身は下の「1.」が既に見張り役として扱う。
+   */
+  simultaneous?: readonly string[],
 ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } {
   const entries: StackEntry[] = [];
   const meId = ctx.meId ?? ctx.hostId;
@@ -1959,7 +1966,11 @@ export function collectBanishTriggers(
 
   // 2. 自分フィールド上シグニ＋ルリグのトリガー
   const isMyTurn = ctx.activeUserId === meId;
-  for (const topNum of ownFieldSources(myAfterState)) {
+  const extraWatchers = (side: PlayerState, sideIsBanished: boolean): string[] => {
+    const own = ownFieldSources(side);
+    return sideIsBanished ? [...own, ...(simultaneous ?? []).filter(n => n !== banishedCardNum && !own.includes(n))] : own;
+  };
+  for (const topNum of extraWatchers(myAfterState, banishedOwnerIsMe)) {
     for (const eff of (effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_BANISH')) continue;
       const scope = eff.triggerScope ?? 'self';
@@ -2018,7 +2029,7 @@ export function collectBanishTriggers(
 
   // 3. 相手フィールド上シグニ＋ルリグのトリガー
   const isOpTurn = ctx.activeUserId === opId;
-  for (const topNum of ownFieldSources(opAfterState)) {
+  for (const topNum of extraWatchers(opAfterState, !banishedOwnerIsMe)) {
     for (const eff of (effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_BANISH')) continue;
       const scope = eff.triggerScope ?? 'self';
@@ -2181,6 +2192,13 @@ export function collectLeaveFieldTriggers(
   // undefined＝バトル離脱など除去前 state 未渡し＝leftStateFilter 付き効果は保守的に非発火。
   leftBeforeState?: PlayerState,
   leftZoneIdx?: number,
+  /**
+   * 🆕2026-12-06（§5.8 `WXEX2-51` ソユラギ）＝**同時に場を離れた同じ側のシグニ**（この `leftCardNum` 自身を含む）。
+   * 「場を離れたとき」は離れる前の場を見る＝**離れた札自身の「あなたのシグニが場を離れたとき」も誘発する**
+   * （公式FAQ `WXEX2-51`「このカードを含めて《ユラギ》3体がバニッシュされた＝それぞれについて個別に発動」）。
+   * 旧＝見張り役を離れた**後**の場からしか集めず、自身・同時に離れた札の【自】は誘発しなかった。
+   */
+  leftWatchers?: readonly string[],
 ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } {
   // leftStateFilter（離脱直前の状態限定）: 除去前 state とゾーンが渡っている場合のみ評価。無ければ保守的に非発火（false）。
   const leftStateOk = (filter: TargetFilter | undefined): boolean => {
@@ -2250,6 +2268,7 @@ export function collectLeaveFieldTriggers(
     ...fieldSigniStacks(ownerStateAfter).flatMap(stack => stack?.length ? [stack[stack.length - 1]] : []),
     ...(lrigTop ? [lrigTop] : []),
   ];
+  for (const w of leftWatchers ?? []) if (!watcherNums.includes(w)) watcherNums.push(w);
   for (const topNum of watcherNums) {
     // センタールリグには付与ストア（effectsMap 非搭載）を合流させる（WX25-P2-049-E1
     // 「ターン終了時まで、このルリグは『【自】あなたのシグニ1体が場を離れたとき…』を得る」）。
