@@ -1988,6 +1988,7 @@ export function getCardNum(id: string): string {
 // 🆕2026-12-06＝`isAbilityKeywordGrant`／`hasGainedAbility` は `grantedStore.ts` へ移した（effectEngine からも使うため・循環回避）。
 export { isAbilityKeywordGrant, hasGainedAbility } from './grantedStore';
 import { hasGainedAbility, isAbilityKeywordGrant } from './grantedStore';
+import { acAll } from './effectConditions';
 
 export function hasNoAbility(
   cardNum: string,
@@ -4686,11 +4687,11 @@ export function dropShadowedTargets(candidates: string[], scope: TargetScope, ct
         ...grantedEffectsOf(ctx.otherState, n),   // 🆕2026-10-24＝付与ぶんは `grantedEffectsOf` で読む（「能力を失う」「効果で得た能力を失う」を反映する唯一の入口）
       ];
       const hasCondShadow = condShadowSources.some(eff => {
-        if (eff.effectType !== 'CONTINUOUS' || !eff.activeCondition) return false;
+        if (eff.effectType !== 'CONTINUOUS' || !acAll(eff)) return false;
         if (eff.action.type !== 'GRANT_KEYWORD') return false;
         const scope = decodeShadowKeyword((eff.action as { keyword: string }).keyword);
         if (scope === null) return false;
-        if (!checkActiveCondition(eff.activeCondition, ctx.otherState, ctx.ownerState, false, ctx.cardMap, n, ctx.effectivePowers)) return false;
+        if (!checkActiveCondition(acAll(eff)!, ctx.otherState, ctx.ownerState, false, ctx.cardMap, n, ctx.effectivePowers)) return false;
         return evaluateShadowScope(scope, sourceCardForShadow, n, ctx.otherState, ctx.cardMap);
       });
       if (hasCondShadow) return false;

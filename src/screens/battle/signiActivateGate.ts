@@ -21,6 +21,7 @@ import { canOfferTrashActivate } from './trashActivateCost';
 import { isEnergyAcceActivated } from './offFieldActivateGate';
 import type { EnergyPayEntry } from './energyPaySource';
 import type { TurnPhase } from '../../types';
+import { acAll, condAll } from '../../engine/effectConditions';
 
 /**
  * 場のシグニ【起】が**いま撃てるか**（提示の可否）を1か所で判定する純関数。
@@ -308,10 +309,10 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
 
     // lrigDown: アップ状態のルリグ（centerOnly / level 条件つき）が必要数いないと支払えない（タスク12(cviii)）
     !(e.cost?.lrigDown && payLrigDownCost(my, e.cost.lrigDown, cardMap) === null) &&
-    (!e.activeCondition || checkActiveCondition(e.activeCondition, my, op, isMyTurn, cardMap, topNum, getPowers())) &&
+    (!acAll(e) || checkActiveCondition(acAll(e)!, my, op, isMyTurn, cardMap, topNum, getPowers())) &&
     // 🆕**「場に出す」だけの【起】は置き場が無ければ提示しない**（§5.6 `C-0`・バグ報告 `c32a37ce`）＝
     //   ルリグ【起】と**同じ関数**を通す（写経すると片側だけ穴が空く）。
     !blockedByNoEmptySigniZone(e, my, op) &&
-    (!e.condition || evalUseCondition(e.condition, my, op, cardMap, topNum, phase, getPowers())),
+    (!condAll(e) || evalUseCondition(condAll(e)!, my, op, cardMap, topNum, phase, getPowers())),
   );
 }

@@ -6,6 +6,7 @@ import { attackFieldTrashCost, canPayAttackFieldTrashCost } from './attackFieldT
 import { parsePowerVal } from './battleUtils';
 import { signiAttackBanCost, signiAttackBansNeedPower } from './signiAttackBan';
 import { isEnergyPayBlocked } from './energyPaySource';
+import { acAll } from '../../engine/effectConditions';
 
 /**
  * シグニアタックの可否（ルール由来の軸だけ）を1か所で判定する純関数。
@@ -112,7 +113,7 @@ function declaresAttackWhileDown(
     eff.effectType === 'CONTINUOUS'
     && eff.action.type === 'STUB'
     && (eff.action as { id?: string }).id === 'ATTACK_WHILE_DOWN'
-    && checkActiveCondition(eff.activeCondition, attacker, defender, true, cardMap, attackerNum));
+    && checkActiveCondition(acAll(eff)!, attacker, defender, true, cardMap, attackerNum));
 }
 
 /**

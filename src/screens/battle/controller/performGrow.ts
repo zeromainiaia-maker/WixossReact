@@ -16,6 +16,7 @@ import { computeFieldSigniLimit } from '../fieldLimit';
 import { applyGrowEffect, extractGrowCondition } from '../growLogic';
 import { consumeFreeGrowThisTurn } from '../turnScopedState';
 import type { PerformCtx } from './performCtx';
+import { acAll } from '../../../engine/effectConditions';
 
 /**
  * 🆕§5.7 `S-5c` 第2段（2026-09-18）＝`BattleScreen` から**逐語で移設**し、I/O と材料（`PerformCtx`）を注入にした。
@@ -256,7 +257,7 @@ export const performGrow = async (
       e.timing?.includes('ON_PLAY') &&
       e.mandatory !== false &&
       // activeCondition（英知=N等）を満たさない【出】は発火しない
-      (!e.activeCondition || checkActiveCondition(e.activeCondition, newMyState, growOp, true, ctx.cardMap, cardNum)),
+      (!acAll(e) || checkActiveCondition(acAll(e)!, newMyState, growOp, true, ctx.cardMap, cardNum)),
     );
     const costOnPlay = allOnPlayEffects.filter(e =>
       e.effectType === 'AUTO' &&

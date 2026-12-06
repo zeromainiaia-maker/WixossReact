@@ -5,6 +5,7 @@ import { evalUseCondition, cardOf } from '../../../engine/effectExecutor';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { acceCardsAt } from '../../../utils/acce';
 import { generateUUID } from '../battleUtils';
+import { condAll } from '../../../engine/effectConditions';
 
 /**
  * 🆕2026-10-21＝**【アクセ】が付いた直後の【自】**（`ON_ACCE`＝アクセされたとき／`ON_ACCE_ATTACH`＝ルリグ・アクセ自身）を集める。
@@ -47,7 +48,7 @@ export function collectOnAcceTriggers(p: {
         if (!eff.timing?.includes('ON_ACCE')) continue;
         const acceScope = eff.triggerScope ?? 'self';
         if (acceScope === 'self' && topNum !== acceHostCardNum) continue;
-        if (eff.condition && !evalUseCondition(eff.condition, state, op, cardMap, topNum, turnPhase, effectivePowers)) continue;
+        if (condAll(eff) && !evalUseCondition(condAll(eff)!, state, op, cardMap, topNum, turnPhase, effectivePowers)) continue;
         if (!acceLimitOk(eff)) continue;
         const card = cardMap.get(topNum);
         triggerEntries.push({

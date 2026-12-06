@@ -13,6 +13,7 @@ import { canPayUnderSelfTrash } from './underAnySigniCost';
 import { collectGrantedLrigEffects } from './lrigActivateGate';
 import { getSpellCutinResonaCandidates } from './resonaSummon';
 import type { CutinCandidate } from './modals/types';
+import { condAll } from '../../engine/effectConditions';
 
 /**
  * 🆕**スペル／ピースのカットイン候補**（§5.6 `C-10`・2026-09-22）＝
@@ -139,7 +140,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     const maxCost = findCounterSpellMaxCost(eff.action);
     if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
     // 使用条件（「あなたの場に＜凶蟲＞のシグニがある場合」等）を満たさないカットインは候補から除外
-    if (eff.condition && !evalUseCondition(eff.condition, p.my, p.op, p.cardMap, instanceId, p.turnPhase as TurnPhase, p.effectivePowers)) return;
+    if (condAll(eff) && !evalUseCondition(condAll(eff)!, p.my, p.op, p.cardMap, instanceId, p.turnPhase as TurnPhase, p.effectivePowers)) return;
     result.push({ kind: 'effect', card, instanceId, source: 'lrig_field', effect: eff });
   });
 
@@ -159,7 +160,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
         if (eff.cost?.coin) continue;
         const maxCost = findCounterSpellMaxCost(eff.action);
         if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) continue;
-        if (eff.condition && !evalUseCondition(eff.condition, p.my, p.op, p.cardMap, cutinLrigId, p.turnPhase as TurnPhase, p.effectivePowers)) continue;
+        if (condAll(eff) && !evalUseCondition(condAll(eff)!, p.my, p.op, p.cardMap, cutinLrigId, p.turnPhase as TurnPhase, p.effectivePowers)) continue;
         result.push({ kind: 'effect', card: cutinLrigCard, instanceId: cutinLrigId, source: 'lrig_field', effect: eff });
       }
     }
@@ -181,7 +182,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     )) return;
     const maxCost = findCounterSpellMaxCost(eff.action);
     if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
-    if (eff.condition && !evalUseCondition(eff.condition, p.my, p.op, p.cardMap, topId, p.turnPhase as TurnPhase, p.effectivePowers)) return;
+    if (condAll(eff) && !evalUseCondition(condAll(eff)!, p.my, p.op, p.cardMap, topId, p.turnPhase as TurnPhase, p.effectivePowers)) return;
     result.push({ kind: 'effect', card, instanceId: topId, source: 'signi_field', effect: eff, zoneIdx });
   });
 
@@ -194,7 +195,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     if (!eff) return;
     const maxCost = findCounterSpellMaxCost(eff.action);
     if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
-    if (eff.condition && !evalUseCondition(eff.condition, p.my, p.op, p.cardMap, cardNum, p.turnPhase as TurnPhase, p.effectivePowers)) return;
+    if (condAll(eff) && !evalUseCondition(condAll(eff)!, p.my, p.op, p.cardMap, cardNum, p.turnPhase as TurnPhase, p.effectivePowers)) return;
     result.push({ kind: 'effect', card, instanceId: cardNum, source: 'hand', effect: eff, handIdx });
   });
 

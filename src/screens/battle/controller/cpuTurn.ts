@@ -82,6 +82,7 @@ import {activateTurnStartScopedState, clearAttackPhaseScopedState, clearEndingPl
 import {DEFAULT_CPU_POLICY, type CpuPolicy} from '../cpuPolicy';
 
 import type { SummonActorCtx } from './performSummonSigni';
+import { acAll, condAll } from '../../../engine/effectConditions';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type DropLast<T extends unknown[]> = T extends [...infer H, unknown] ? H : T;
@@ -1362,7 +1363,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         !e.triggerCondition?.byEffect && !e.triggerCondition?.bySigniEffect &&
         onPlayOriginMatches(e, 'hand') &&
         // activeCondition（英知=N等）を満たさない【出】は発火しない
-        (!e.activeCondition || checkActiveCondition(e.activeCondition, newCpuSt, huSt, true, battleCardMap, candidate.id)),
+        (!acAll(e) || checkActiveCondition(acAll(e)!, newCpuSt, huSt, true, battleCardMap, candidate.id)),
       );
       cpuOnPlayEntries.push(...ownOnPlayCpu.map(eff => ({
         id: generateUUID(),
@@ -1382,8 +1383,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         // 🆕2026-10-20＝**コスト付きも使う**（`onPlayCostPay`）＝`wrapOptionalOnPlay` が「払いますか？」の選択に包み、
         //   払うかどうかはその選択で CPU が決める（支払いは `resumeOptionalCost`＝人間の任意コストと同じ経路）。
         isOptionalOwnOnPlayForNormalSummon(e) && (!e.cost || cpuPolicy.onPlayCostPay > 0) &&
-        (!e.activeCondition || checkActiveCondition(e.activeCondition, newCpuSt, huSt, true, battleCardMap, candidate.id)) &&
-        (!e.condition || evalUseCondition(e.condition, newCpuSt, huSt, battleCardMap, candidate.id, bs.turn_phase)),
+        (!acAll(e) || checkActiveCondition(acAll(e)!, newCpuSt, huSt, true, battleCardMap, candidate.id)) &&
+        (!condAll(e) || evalUseCondition(condAll(e)!, newCpuSt, huSt, battleCardMap, candidate.id, bs.turn_phase)),
       );
       for (const effOpt of optionalNoCostCpu) {
         // `costUnparsed` 等で包めないものは従来どおり発火させない（踏み倒し防止の安全弁をそのまま使う）。

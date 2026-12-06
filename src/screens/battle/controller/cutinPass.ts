@@ -16,6 +16,7 @@ import {finalizeUsedCardPlacement, type UsedCardPlacement} from '../spellPlaceme
 import {consumeSpellNegationThisTurn, consumeCounterableSpellThisTurn} from '../turnScopedState';
 import {grantedStoreWatchers} from '../../../engine/grantedStore';
 import {effectProtectionCtxFields, effectProtectionMaterials} from './effectProtectionCtx';
+import { condAll } from '../../../engine/effectConditions';
 
 
 /** 画面だけが持つもの（カットインの UI・グロウのモーダル・ピースの解決）。 */
@@ -179,7 +180,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
           if (!spellUseTriggerMatches(eff, usedSpell)) continue;
           if (eff.usageLimit === 'once_per_turn' &&
               ((casterAfter.actions_done?.includes(eff.effectId)) || usedIdsSU.includes(eff.effectId))) continue;
-          if (eff.condition && !evalUseCondition(eff.condition, casterAfter, result.otherState, battleCardMap, srcNum, bs.turn_phase, spellPowers)) continue;
+          if (condAll(eff) && !evalUseCondition(condAll(eff)!, casterAfter, result.otherState, battleCardMap, srcNum, bs.turn_phase, spellPowers)) continue;
           if (eff.usageLimit === 'once_per_turn') usedIdsSU.push(eff.effectId);
           spellUseEntries.push({
             id: generateUUID(),
@@ -218,7 +219,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
           if (!spellUseTriggerMatches(eff, usedSpellOpp)) continue;
           if (eff.usageLimit === 'once_per_turn' &&
               ((result.otherState.actions_done?.includes(eff.effectId)) || usedIdsSUOpp.includes(eff.effectId))) continue;
-          if (eff.condition && !evalUseCondition(eff.condition, result.otherState, casterAfter, battleCardMap, srcNum, bs.turn_phase, spellPowers)) continue;
+          if (condAll(eff) && !evalUseCondition(condAll(eff)!, result.otherState, casterAfter, battleCardMap, srcNum, bs.turn_phase, spellPowers)) continue;
           if (eff.usageLimit === 'once_per_turn') usedIdsSUOpp.push(eff.effectId);
           spellUseEntries.push({
             id: generateUUID(),

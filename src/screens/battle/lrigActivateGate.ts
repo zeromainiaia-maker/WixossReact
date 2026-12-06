@@ -14,6 +14,7 @@ import { isImmovableArtsFromLrigDeck } from '../../engine/execUtils';
 import { charmTrashAffordable, exceedColorsSatisfied, exceedPoolOf, removeOppVirusAffordable } from './costs';
 import { blockedByNoEmptySigniZone } from './emptyZoneGate';
 import { payLrigDownCost, payLrigDownSelfCost } from './lrigDownCost';
+import { condAll } from '../../engine/effectConditions';
 
 /**
  * センタールリグの【起】が**いま撃てるか**（提示の可否）を1か所で判定する純関数（§8／§6.4 `O-1` (c)）。
@@ -197,7 +198,7 @@ export function canActivateLrigEffect(
   const act = eff.action as StubAction;
   if (act?.type === 'STUB' && act.id === 'SONG_FRAGMENT'
     && !my.energy.some(cn => cardOf(cardMap, cn)?.EffectText?.includes('【歌のカケラ】'))) return false;
-  if (eff.condition && !evalUseCondition(eff.condition, my, op, cardMap, sourceCardNum, phase, p.effectivePowers)) return false;
+  if (condAll(eff) && !evalUseCondition(condAll(eff)!, my, op, cardMap, sourceCardNum, phase, p.effectivePowers)) return false;
   // 🆕**「場に出す」だけの【起】は置き場が無ければ撃たせない**（§5.6 `C-0`・バグ報告 `c32a37ce`）＝
   //   旧は満杯でも撃てて、**《ダウン》を払っただけで盤面が動かなかった**（`WD08-001-E3`）。
   if (blockedByNoEmptySigniZone(eff, my, op)) return false;

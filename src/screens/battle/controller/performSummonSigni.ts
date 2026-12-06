@@ -321,7 +321,10 @@ export const performSummonSigni = async (
       e.cost &&
       onPlayOriginMatches(e, summonPlacedFromZone) &&
       // 使用条件（《ビートアイコン》[N枚以下]ゲート＝BEAT_CONDITION や「〜の場合にしか使用できない」）を満たさない【出】コスト効果は提示しない
-      (!e.condition || evalUseCondition(e.condition, placed, op, ctx.cardMap, cardNum, ctx.bs.turn_phase, ctx.effectivePowers)),
+      (!e.condition || evalUseCondition(e.condition, placed, op, ctx.cardMap, cardNum, ctx.bs.turn_phase, ctx.effectivePowers)) &&
+      // 🆕2026-12-07＝支払いはスタックに積む前（召喚時）に問うので、解決時の「〜場合」もここで見る（満たさないのに払わせない）。
+      (!e.resolveCondition || evalUseCondition(e.resolveCondition, placed, op, ctx.cardMap, cardNum, ctx.bs.turn_phase, ctx.effectivePowers)) &&
+      (!e.resolveActiveCondition || checkActiveCondition(e.resolveActiveCondition, placed, op, sc.isActorTurn, ctx.cardMap, cardNum)),
     // 「〈盤面条件〉の場合、この能力の発動コストは《X×N》減る」を**提示前に**焼き込む（§6.4 O-35・続き530）。
     ).map(e => applyAbilityCostReduction(e, placed, op, ctx.cardMap, cardNum, ctx.bs.turn_phase, ctx.effectivePowers));
     // mandatory:false + cost なしの自身【出】（「〜してもよい」／【出】英知＝N）＝タスク12(xxix)(2)。

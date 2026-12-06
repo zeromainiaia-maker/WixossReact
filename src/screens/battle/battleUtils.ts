@@ -5,6 +5,7 @@ import type { CardEffect, Condition } from '../../types/effects';
 import { getCardNum } from '../../engine/effectExecutor';
 import { evalUseCondition } from '../../engine/execUtils';
 import { applyRefreshState } from '../../engine/refresh';
+import { condAll } from '../../engine/effectConditions';
 
 /**
  * カードの `Type` が「ピース」かどうか（**完全一致で判定しない**）。
@@ -56,7 +57,7 @@ export function canUseArtsCondition(
   if (!effect?.condition) return true;
   if (condHasTurnGate(effect.condition, 'IS_OPPONENT_TURN') && isOwnerTurn) return false;
   if (condHasTurnGate(effect.condition, 'IS_MY_TURN') && !isOwnerTurn) return false;
-  return evalUseCondition(effect.condition, ownerState, oppState, cardMap, sourceCardNum, currentPhase, effectivePowers);
+  return evalUseCondition(condAll(effect)!, ownerState, oppState, cardMap, sourceCardNum, currentPhase, effectivePowers);
 }
 export const CPU_ACTION_DELAY = 900; // CPU行動の遅延ms（オンライン感を出す）
 

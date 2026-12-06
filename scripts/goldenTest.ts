@@ -27,7 +27,7 @@ import type { CostScalingCount, CostScalingTerm, TargetFilter } from '../src/typ
 import { ACTIVE_CONDITION_TYPES, CONDITION_TYPES } from '../src/types/effects';
 import { initStack, confirmTurnOrder, pushToStack, shiftQueue, isStackDone } from '../src/engine/effectStack';
 import { mergeManualEffects, MANUAL_EFFECTS } from '../src/data/manualEffects';
-import { fillSourceTextPayloads } from '../src/data/sourceTextPayloads';
+import { fillSourceTextPayloads, stampConditionAtResolution } from '../src/data/sourceTextPayloads';
 import { printedKeywordCosts, PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { detectLeftFieldSigni, detectLeftFieldSigniToTrash } from '../src/engine/boardDiff';
 import { collectDownProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAbilityGainProtectedSigni, collectMultiAcceLimits, collectMultiAcceSigni, collectHandLimits, collectDeckTrashLevel1Nums, collectGuardAlternativeCost, collectGuardTrashSelfSigni } from '../src/engine/effectEngine';
@@ -503,6 +503,46 @@ function mkCtx(owner: StateOpts, other: StateOpts, sourceInst?: string): ExecCtx
     cardMap: cardMap as Map<string, CardData>, logs: [],
     sourceCardNum: sourceInst, triggeringCardNum: sourceInst, currentPhase: 'MAIN',
   } as unknown as ExecCtx;
+}
+
+/**
+ * 🆕2026-12-07（§5.8 レベル1・RULES `R-80`）＝【自】【出】の「〜場合、」は**解決時に**確かめる＝live では
+ *   `resolveCondition`／`resolveActiveCondition` に載る（誘発時の `condition`／`activeCondition` から移した）。
+ *   JSON の形を見るテストは `condOf`／`acOf` で両方を読む。「満たさなければ起きない」を見るテストは
+ *   `resolvesNow`（誘発したエントリが解決時に条件を満たすか）で読む＝誘発自体は条件に関わらず起きる。
+ */
+type CondHolder = { condition?: Condition; resolveCondition?: Condition; activeCondition?: ActiveCondition; resolveActiveCondition?: ActiveCondition };
+const condOf = (e?: CondHolder | null) => e?.condition ?? e?.resolveCondition;
+const acOf = (e?: CondHolder | null) => e?.activeCondition ?? e?.resolveActiveCondition;
+/** 解決時の条件を誘発時の場所へ戻した形（JSON の文字列を比べるテスト用）。 */
+function unresolve<T extends CondHolder>(e: T): T {
+  if (!e.resolveCondition && !e.resolveActiveCondition) return e;
+  // 条件は action の前へ置く（JSON の文字列の並びを見るテストがある）。
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(e)) {
+    if (k === 'resolveCondition' || k === 'resolveActiveCondition' || k === 'condition' || k === 'activeCondition') continue;
+    if (k === 'action') {
+      if (condOf(e)) out.condition = condOf(e);
+      if (acOf(e)) out.activeCondition = acOf(e);
+    }
+    out[k] = v;
+  }
+  return out as T;
+}
+function resolvesNow(eff: CardEffect, own: PlayerState, other: PlayerState, sourceCardNum: string, isOwnerTurn = true): boolean {
+  const c = { ownerState: own, otherState: other, cardMap: cardMap as Map<string, CardData>, effectsMap, logs: [], sourceCardNum, currentPhase: 'MAIN', isOwnerTurn } as unknown as ExecCtx;
+  if (eff.resolveCondition && !evalCondition(eff.resolveCondition, c)) return false;
+  if (eff.resolveActiveCondition && !checkActiveCondition(eff.resolveActiveCondition, own, other, isOwnerTurn, cardMap as Map<string, CardData>, sourceCardNum)) return false;
+  return true;
+}
+/** エントリ列のうち、解決時に条件を満たすもの（`playerId` で自分と相手を振り分ける）。 */
+function liveEntries<T extends { effect?: CardEffect; playerId?: string; cardNum?: string }>(es: T[], states: Record<string, PlayerState>, activeUserId?: string | null): T[] {
+  const ids = Object.keys(states);
+  return es.filter(e => {
+    if (!e.effect || (!e.effect.resolveCondition && !e.effect.resolveActiveCondition)) return true;
+    const me = e.playerId ?? ids[0]; const other = ids.find(i => i !== me) ?? me;
+    return resolvesNow(e.effect, states[me], states[other], e.cardNum ?? '', activeUserId == null ? true : activeUserId === me);
+  });
 }
 
 /**
@@ -1843,7 +1883,7 @@ test('§3 task8(c) attack geometry: six cards use self-targeted multi/adjacent a
   //   （人間のボタン生成と CPU の候補フィルタが同じ関数を見るため）。ソース走査もそちらを見る。
   const gateSource = fs.readFileSync(join(root, 'src/screens/battle/signiActivateGate.ts'), 'utf8');
   ok(gateSource.includes(
-    '(!e.activeCondition || checkActiveCondition(e.activeCondition, my, op, isMyTurn, cardMap, topNum, getPowers()))',
+    '(!acAll(e) || checkActiveCondition(acAll(e)!, my, op, isMyTurn, cardMap, topNum, getPowers()))',
   ), 'signi ACTIVATED candidate filter evaluates activeCondition');
   // 挙動でも固定する＝満たさない activeCondition の【起】は提示されない
   const eichiGateEff = { effectId: 'T-EICHI', effectType: 'ACTIVATED', duration: 'INSTANT', timing: ['MAIN'],
@@ -5294,7 +5334,7 @@ test('CHOOSE 前状態条件の効果レベル持ち上げ（WX24-P2-048 ほか�
   const chk = (id: string, expect: object) => {
     const e = (effectsMap.get(id) ?? [])[0] as { action?: { type?: string }; condition?: unknown } | undefined;
     ok(!!e && e.action?.type === 'CHOOSE', `${id}: action は CHOOSE`);
-    eq(JSON.stringify(e!.condition), JSON.stringify(expect), `${id}: CHOOSE が状態条件でゲートされる（無条件発火しない）`);
+    eq(JSON.stringify(condOf(e as CondHolder)), JSON.stringify(expect), `${id}: CHOOSE が状態条件でゲートされる（無条件発火しない）`);
   };
   chk('WX24-P2-048', { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardName: '満月の使徒　小湊るう子' } });
   chk('WXDi-P12-006', { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ', isDisona: true }, minCount: 2 });
@@ -7248,13 +7288,13 @@ test('O-321 WXDi-P11-046-E2: このターンのピース使用履歴だけで発
   //     **`filter` つきのときだけ**両方を母集団にする。**判定は本番が書く列で行う。**
   //   🔑教訓＝**テストが state を手で作るときは「本番のどこがその列を書くか」を1つ挙げられること**。
   const eff = effectsMap.get('WXDi-P11-046')!.find(e => e.effectId === 'WXDi-P11-046-E2')!;
-  eq(JSON.stringify(eff.condition), JSON.stringify({ type: 'ARTS_USED_THIS_TURN', owner: 'self',
+  eq(JSON.stringify(condOf(eff)), JSON.stringify({ type: 'ARTS_USED_THIS_TURN', owner: 'self',
     filter: { cardType: ['ピース', 'リレーピース', 'ピース/クラフト'] } }), 'ピース限定の履歴条件');
   const pieceNum = findCard(c => c.Type === 'ピース');
   const artsNum = findCard(c => c.Type === 'アーツ');
   const pieceName = cardMap.get(pieceNum)!.CardName;
   const artsName = cardMap.get(artsNum)!.CardName;
-  const cond = eff.condition!;
+  const cond = condOf(eff)!;
   const hit = mkCtx({}, {}); hit.ownerState.turn_pieces_used_names = [pieceName];
   const miss = mkCtx({}, {}); miss.ownerState.turn_arts_used_names = [artsName]; miss.ownerState.turn_arts_used = true;
   ok(evalCondition(cond, hit), '成立方向: ピース使用済みなら成立（本番が書く列を読む）');
@@ -10690,7 +10730,7 @@ test('O-138: レゾナ3枚の【出】が「相手チェックゾーンにスペ
   ] as const) {
     const e = (effectsMap.get(cardNum) ?? []).find(x => x.effectId === effectId);
     ok(!!e, `${effectId}: live に無い`);
-    const json = JSON.stringify({ condition: e!.condition, action: e!.action });
+    const json = JSON.stringify({ condition: condOf(e), action: e!.action });
     ok(json.includes('"CHECK_ZONE_COUNT"'), `${effectId}: 🔴チェックゾーン条件が落ちている（空でも撃てる旧挙動）`);
     ok(json.includes('"owner":"opponent"'), `${effectId}: 見るのは対戦相手のチェックゾーン`);
     ok(json.includes('"cardType":"スペル"'), `${effectId}: スペル限定が落ちている`);
@@ -14165,7 +14205,8 @@ test('C1 ON_COIN_PAID: twice_per_turn は usedIds 書き戻しで3回目に非�
 test('色別ARTS_USED_THIS_TURN: 白のアーツを使用していた場合のみ発火（続き106・WX24-D1-11）', () => {
   const fires = (colors?: string[]) => {
     const host = { ...mkState({ signi: ['WX24-D1-11', null, null] }), ...(colors ? { turn_arts_used_colors: colors } : {}) };
-    return cttEntries(trigCtx(HOST, HOST), 'ON_TURN_END', host, mkState({})).some(e => e.effectId === 'WX24-D1-11-E1');
+    const guest = mkState({});
+    return liveEntries(cttEntries(trigCtx(HOST, HOST), 'ON_TURN_END', host, guest), { [HOST]: host, [GUEST]: guest }, HOST).some(e => e.effectId === 'WX24-D1-11-E1');
   };
   eq(fires(undefined), false, 'アーツ未使用は非発火（従来は条件脱落で無条件発火していた）');
   eq(fires(['白']), true, '白アーツ使用で発火');
@@ -14663,7 +14704,7 @@ test('O-323 parser/live: 2効果だけが成功時消費型になり、ウリス
   const live25 = effectsMap.get('WX25-P3-061')!.find(e => e.effectId === 'WX25-P3-061-E1')!;
   const fresh25 = parseCardEffects(cardMap.get('WX25-P3-061')!).find(e => e.effectId === 'WX25-P3-061-E1')!;
   for (const [label, eff] of [['live', live25], ['fresh', fresh25]] as const) {
-    eq(JSON.stringify(eff.condition), JSON.stringify({
+    eq(JSON.stringify(condOf(eff)), JSON.stringify({
       type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardName: '虚幸の閻魔姫　ウリス' },
     }), `WX25-P3-061-E1: ${label} の既存 HAS_CARD_IN_FIELD 条件`);
   }
@@ -14726,7 +14767,8 @@ test('O-323 WX25: ウリス条件、候補0・コスト未払い後の再誘発�
     trigCtx(HOST), leaver, [], HOST, st, mkState({}), HOST,
   );
 
-  eq(hasEff(fire(mkWatcher(false, true)).entries, effectId), false, '《虚幸の閻魔姫　ウリス》不在なら誘発しない');
+  { const w = mkWatcher(false, true);
+    eq(hasEff(liveEntries(fire(w).entries, { [HOST]: w, [GUEST]: mkState({}) }, HOST), effectId), false, '《虚幸の閻魔姫　ウリス》不在なら何も起きない（誘発はするが解決時に確かめる＝R-80）'); }
   const noCandidate = mkWatcher(true, false);
   const noCandidateCollected = fire(noCandidate);
   eq(hasEff(noCandidateCollected.entries, effectId), true, 'ウリス在場なら候補0でも誘発機会はある');
@@ -17029,17 +17071,17 @@ test('ON_PLAY triggerScope 補完: 別能力の opponent watcher は自身の【
 test('ARTS_USED_THIS_TURN 条件: turn_arts_used で発火ゲート（WX25-P3-112-E1）', () => {
   // 「あなたのアタックフェイズ開始時、このターンにあなたがアーツを使用していた場合、…」＝ turn_arts_used が無ければ非発火
   const host = mkState({ signi: ['WX25-P3-112', null, null] }); const guest = mkState({});
-  eq(has(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', host, guest), 'WX25-P3-112-E1'), false, 'アーツ未使用は非発火');
+  eq(has(liveEntries(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', host, guest), { [HOST]: host, [GUEST]: guest }, HOST), 'WX25-P3-112-E1'), false, 'アーツ未使用は非発火');
   const hostUsed = { ...host, turn_arts_used: true };
-  eq(has(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', hostUsed, guest), 'WX25-P3-112-E1'), true, 'アーツ使用済みで発火');
+  eq(has(liveEntries(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', hostUsed, guest), { [HOST]: hostUsed, [GUEST]: guest }, HOST), 'WX25-P3-112-E1'), true, 'アーツ使用済みで発火');
 });
 test('SPELL_USED_THIS_TURN 条件: actions_done の USE_SPELL で発火ゲート（WX24-P2-053-E1・続き110）', () => {
   // 「あなたのアタックフェイズ開始時、このターンにあなたがスペルを使用していた場合、…」＝従来は条件が
   // 丸ごと脱落し無条件発火の過剰効果だった。判定源は handleUseSpell が積む actions_done の 'USE_SPELL'。
   const host = mkState({ signi: ['WX24-P2-053', null, null] }); const guest = mkState({});
-  eq(has(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', host, guest), 'WX24-P2-053-E1'), false, 'スペル未使用は非発火');
+  eq(has(liveEntries(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', host, guest), { [HOST]: host, [GUEST]: guest }, HOST), 'WX24-P2-053-E1'), false, 'スペル未使用は非発火');
   const hostUsed = { ...host, actions_done: ['USE_SPELL'] };
-  eq(has(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', hostUsed, guest), 'WX24-P2-053-E1'), true, 'スペル使用済みで発火');
+  eq(has(liveEntries(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', hostUsed, guest), { [HOST]: hostUsed, [GUEST]: guest }, HOST), 'WX24-P2-053-E1'), true, 'スペル使用済みで発火');
 });
 // ═══ §5.3 `O-270`＝デッキ/トラッシュの基本レベル変更を「場からの宣言」で集める（2026-09-07） ═══
 test('§5.3 O-270: 場のシグニが宣言する TREAT_AS_LEVEL1_IN_DECK_TRASH はフィルタに合う札だけ集める', () => {
@@ -33536,11 +33578,11 @@ test('WD22-035-G: トラッシュ在中の自己蘇生【自】が相手アタ�
   // HOST=ターンプレイヤー（攻撃側）・GUEST=防御側（トラッシュに WD22-035-G・場にシグニちょうど2体）
   const host = mkState({});
   const guest2 = mkState({ signi: [SIGNI_L1, SIGNI_L2, null] }); guest2.trash = ['WD22-035-G'];
-  eq(fired(cttEntries(ctx, 'ON_ATTACK_PHASE_START', host, guest2), 'WD22-035-G-E1'), true, '場2体ちょうどで発火');
+  eq(fired(liveEntries(cttEntries(ctx, 'ON_ATTACK_PHASE_START', host, guest2), { [HOST]: host, [GUEST]: guest2 }, HOST), 'WD22-035-G-E1'), true, '場2体ちょうどで発火');
   const guest1 = mkState({ signi: [SIGNI_L1, null, null] }); guest1.trash = ['WD22-035-G'];
-  eq(fired(cttEntries(ctx, 'ON_ATTACK_PHASE_START', host, guest1), 'WD22-035-G-E1'), false, '場1体では非発火（eq 2）');
+  eq(fired(liveEntries(cttEntries(ctx, 'ON_ATTACK_PHASE_START', host, guest1), { [HOST]: host, [GUEST]: guest1 }, HOST), 'WD22-035-G-E1'), false, '場1体では非発火（eq 2）');
   const guest3 = mkState({ signi: [SIGNI_L1, SIGNI_L2, SIGNI_L3] }); guest3.trash = ['WD22-035-G'];
-  eq(fired(cttEntries(ctx, 'ON_ATTACK_PHASE_START', host, guest3), 'WD22-035-G-E1'), false, '場3体では非発火（原文「２体ある場合」＝eq）');
+  eq(fired(liveEntries(cttEntries(ctx, 'ON_ATTACK_PHASE_START', host, guest3), { [HOST]: host, [GUEST]: guest3 }, HOST), 'WD22-035-G-E1'), false, '場3体では非発火（原文「２体ある場合」＝eq）');
   // 自分のターンには発火しない（any_opp＝「対戦相手の」アタックフェイズ限定。自トラッシュは走査対象外）
   const hostT = mkState({ signi: [SIGNI_L1, SIGNI_L2, null] }); hostT.trash = ['WD22-035-G'];
   eq(fired(cttEntries(ctx, 'ON_ATTACK_PHASE_START', hostT, mkState({})), 'WD22-035-G-E1'), false, '自ターンは非発火');
@@ -33816,8 +33858,9 @@ test('task16 wave3: movedSelf 3効果の成立/不成立と既存8効果の非�
     causeCard: string | undefined, energyCount = 1) => {
     const host = mkState({ energy: 0 });
     host.energy = [cardNum, ...fill(Math.max(0, energyCount - 1))];
-    return collectEnergyAddedSelfTriggers({ ...trigCtx(HOST), turnPhase: phase },
-      [{ ownerId: HOST, moved: [{ cardNum, from }] }], causeOwner, causeCard, host, mkState()).entries;
+    const guest = mkState();
+    return liveEntries(collectEnergyAddedSelfTriggers({ ...trigCtx(HOST), turnPhase: phase },
+      [{ ownerId: HOST, moved: [{ cardNum, from }] }], causeOwner, causeCard, host, guest).entries, { [HOST]: host, [GUEST]: guest }, HOST);
   };
   eq(collect('WX14-066', 'hand', 'ATTACK_SIGNI', HOST, lrigCause).some(e => e.effectId === 'WX14-066-E1'), true, 'ゴムボート成立');
   eq(collect('WX14-066', 'deck', 'ATTACK_LRIG', HOST, SIGNI).some(e => e.effectId === 'WX14-066-E1'), true, 'ゴムボートdeck成立');
@@ -34959,7 +35002,7 @@ test('PLAN §6.3 WX25-P1-052 leave-field gates', () => {
   const em = new Map(effectsMap); em.set('WX25-P1-052', [eff]);
   const state = mkState({ signi: ['WX25-P1-052', tawil, null] });
   const collect = (active: string, st: PlayerState) =>
-    collectLeaveFieldTriggers({ ...trigCtx(active), effectsMap: em }, angel, [], HOST, st, mkState()).entries.filter(e => e.effectId === eff.effectId);
+    liveEntries(collectLeaveFieldTriggers({ ...trigCtx(active), effectsMap: em }, angel, [], HOST, st, mkState()).entries, { [HOST]: st, [GUEST]: mkState() }, active).filter(e => e.effectId === eff.effectId);
   eq(collect(GUEST, state).length, 1, 'opponent turn + Tawil');
   eq(collect(HOST, state).length, 0, 'own turn blocked');
   eq(collect(GUEST, mkState({ signi: ['WX25-P1-052', null, null] })).length, 0, 'missing Tawil blocked');
@@ -35109,8 +35152,8 @@ test('PLAN §6.3 stored target and self power modifications', () => {
   const action = mergeManualEffects('WX25-P3-062', effectsMap.get('WX25-P3-062') ?? []).find(e => e.effectId === 'WX25-P3-062-E2')!.action as SequenceAction;
   const eff = mergeManualEffects('WX25-P3-062', effectsMap.get('WX25-P3-062') ?? []).find(e => e.effectId === 'WX25-P3-062-E2')!;
   const hanare = findCard(c => (c.CardName ?? '').includes('虚幸の冥者　ハナレ'));
-  ok(evalUseCondition(eff.condition!, mkState({ signi: [self, hanare, null] }), mkState(), cardMap, self), 'Hanare present');
-  ok(!evalUseCondition(eff.condition!, mkState({ signi: [self, null, null] }), mkState(), cardMap, self), 'Hanare absent');
+  ok(evalUseCondition(condOf(eff)!, mkState({ signi: [self, hanare, null] }), mkState(), cardMap, self), 'Hanare present');
+  ok(!evalUseCondition(condOf(eff)!, mkState({ signi: [self, null, null] }), mkState(), cardMap, self), 'Hanare absent');
   eq((action.steps[3] as { condition: { type: string } }).condition.type, 'PAID_ADDITIONAL_COST', 'unpaid branch is gated');
   const paid = (action.steps[3] as { then: SequenceAction }).then;
   const r = run(paid, ctx);
@@ -37849,7 +37892,8 @@ test('task12(xxix) NEGATE_THAT_ATTACK はアタッカー側 state へ登録す�
       && e.mandatory !== false
       && !e.triggerCondition?.byEffect
       && !e.triggerCondition?.bySigniEffect);
-    const conditional = eligible.filter(e => !!e.condition || !!e.activeCondition);
+    // 🆕2026-12-07（R-80）＝解決時に確かめる条件（`resolveCondition`/`resolveActiveCondition`）も「条件あり」に数える＝較正（数は不変）。
+    const conditional = eligible.filter(e => !!e.condition || !!e.activeCondition || !!e.resolveCondition || !!e.resolveActiveCondition);
     const optionalCost = [...effectsMap.values()].flat().filter(e =>
       e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY')
       && (e.triggerScope === undefined || e.triggerScope === 'self' || e.triggerScope === 'any')
@@ -39865,7 +39909,9 @@ test('mandatory【出】先頭ゲート25効果: 通常召喚・効果配置の�
     const collect = (id: string, owner: PlayerState, other: PlayerState, activeUserId: string, placedByEffect: boolean, phase = 'MAIN') =>
       collectPlacedSelfOnPlayTriggers({
         hostId: 'host', guestId: 'guest', activeUserId, turnPhase: phase, effectsMap, cardMap, genId: () => `gate-${id}`,
-      }, cardNumOf(id), owner, other, 'host', { placedByEffect, sourceIsSigni: true }).entries.filter(e => e.effectId === id);
+      }, cardNumOf(id), owner, other, 'host', { placedByEffect, sourceIsSigni: true }).entries.filter(e => e.effectId === id)
+        // 🆕2026-12-07（R-80）＝「〜場合、」を解決時に確かめる効果は誘発する＝解決時に成立するものだけを数える。
+        .filter(e => liveEntries([e], { host: owner, guest: other }, activeUserId).length > 0);
 
     for (const id of activeIds) {
       const p = mkPair(id);
@@ -46491,8 +46537,9 @@ test('task12(lxx) Batch A WXK10-006-E1: クラス種類数・精元除外を収�
   const arm = findCard(c => isSigni(c) && (c.CardClass ?? '') === '精武：アーム');
   const servant = findCard(c => isSigni(c) && (c.CardClass ?? '') === '精元');
   const collect = (signi: Array<string | null>) => {
-    const host = mkState({ signi });
-    return collectTurnTriggers(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', host, mkState({})).entries
+    const host = mkState({ signi }); const guest = mkState({});
+    // 🆕2026-12-07（R-80）＝「〜場合、」は解決時に確かめる＝解決時に成立するものだけを数える。
+    return liveEntries(collectTurnTriggers(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', host, guest).entries, { [HOST]: host, [GUEST]: guest }, HOST)
       .filter(e => e.effectId === 'WXK10-006-E1');
   };
   eq(collect(['WXK10-006', servant, servant]).length, 0, '精元だけでは除外後0種類なので発火しない');
@@ -46511,7 +46558,8 @@ test('task12(lxx) Batch A WXK10-006-E1: クラス種類数・精元除外を収�
   const entries = collect(['WXK10-006', arm, weapon]);
   eq(entries.length, 1, 'アームとウェポンの2体（2種類）で発火しない');
   for (const [choice, hand, energy] of [['c0', 1, 0], ['c1', 0, 1]] as const) {
-    const ctx = mkCtx({ hand: 0, energy: 0 }, {});
+    // 解決時にも2種類いる盤面で解決する（R-80＝「〜場合、」は解決時に確かめる）。
+    const ctx = mkCtx({ hand: 0, energy: 0, signi: ['WXK10-006', arm, weapon] }, {}, 'WXK10-006');
     const opened = executeEffect(entries[0].effect, ctx);
     ok(!opened.done && opened.pending.type === 'CHOOSE', `${choice}: CHOOSEが開く`);
     const result = chooseReal(opened as Extract<ExecResult, { done: false }>, ctx, choice);
@@ -46581,12 +46629,12 @@ for (const [effectId, zone, count] of [
   test(`task12(lxx) Batch A ${effectId}: ${zone}のクラス種類数未達では条件不成立`, () => {
     const cardNum = effectId.replace(/-E\d+$/, '');
     const effect = effectsMap.get(cardNum)!.find(e => e.effectId === effectId)!;
-    ok(!!effect.condition, 'effect-level conditionを持つ');
+    ok(!!condOf(effect), 'effect-level conditionを持つ');
     const ctx = mkCtx({}, {}, cardNum);
     const low = mkState({ energy: 0, trash: 0 });
     const same = findCard(c => isSigni(c) && (c.CardClass ?? '') === '精武：アーム');
     low[zone].push(...Array(Math.max(1, count - 1)).fill(same));
-    eq(evalUseCondition(effect.condition!, low, ctx.otherState, cardMap, cardNum, 'MAIN'), false, '同一クラスだけでは不成立');
+    eq(evalUseCondition(condOf(effect)!, low, ctx.otherState, cardMap, cardNum, 'MAIN'), false, '同一クラスだけでは不成立');
   });
 }
 
@@ -50528,14 +50576,14 @@ test('§5.3 O-374: numberdrift triage で見つけた真バグ3系統（マド�
   const effOf = (num: string, id: string) => (effectsMap.get(num) ?? []).find(e => e.effectId === id)!;
   // ① SPDi43-21-E2＝「あなたの場に《VOGUE3-EXTREMEマドカ》がいる場合、以下の２つから１つを選ぶ」
   const madoka = effOf('SPDi43-21', 'SPDi43-21-E2');
-  eq(JSON.stringify(madoka.condition), '{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"VOGUE3-EXTREME　マドカ"}}',
+  eq(JSON.stringify(condOf(madoka)), '{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"VOGUE3-EXTREME　マドカ"}}',
     '🔴前置き条件が載っている（旧は無条件で毎アタック2択が出た）');
   // ⚠原文の綴り（スペース無し）ではなく**印字名**（`SPDi43-15`＝全角スペースあり）で一致させる＝原文どおりに書くと永久に不成立。
   const madokaCard = 'SPDi43-15';
   eq(cardMap.get(madokaCard)?.CardName, 'VOGUE3-EXTREME　マドカ', '前提：マドカの印字名');
-  ok(evalUseCondition(madoka.condition!, mkState({ signi: [madokaCard, null, null] }), mkState({}), cardMap, 'SPDi43-21', 'MAIN'),
+  ok(evalUseCondition(condOf(madoka)!, mkState({ signi: [madokaCard, null, null] }), mkState({}), cardMap, 'SPDi43-21', 'MAIN'),
     '🔵マドカが場にいれば成立');
-  ok(!evalUseCondition(madoka.condition!, mkState({ signi: [SIGNI, null, null] }), mkState({}), cardMap, 'SPDi43-21', 'MAIN'),
+  ok(!evalUseCondition(condOf(madoka)!, mkState({ signi: [SIGNI, null, null] }), mkState({}), cardMap, 'SPDi43-21', 'MAIN'),
     '🔴いなければ不成立');
   // ② WXK02-057-E1＝「あなたのシグニを２体まで対象とし…『正面に凍結状態のシグニがあるかぎり【アサシン】』を得る」
   const assassin = effOf('WXK02-057', 'WXK02-057-E1');
@@ -57007,7 +57055,7 @@ test('段2-13: ランサー括弧制限を strip 前の keyword JSON へ符号�
 
 test('段2-14: Condition 側の場クラス条件は成立時だけ本体を実行する（WX17-067-E1）', () => {
   const effect = effectsMap.get('WX17-067')!.find(e => e.effectId === 'WX17-067-E1')!;
-  const wrapped = { type: 'CONDITIONAL', condition: effect.condition!, then: effect.action } as EffectAction;
+  const wrapped = { type: 'CONDITIONAL', condition: condOf(effect)!, then: effect.action } as EffectAction;
   const bug = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('凶蟲'));
   const other = findCard(c => isSigni(c) && !(c.CardClass ?? '').includes('凶蟲'));
   const board = (fieldCard: string) => {
@@ -57367,7 +57415,7 @@ test('段2 第22バッチ: FIELD_LEVEL_SUM／チーム／タマ／キー条件�
   // 🆕§5.3 `O-516`＝「対象とし、〈条件〉場合」は条件が宣言の後ろ（木の中の CONDITIONAL）へ移ったので、そちらも読む。
   const cond = (id: string) => {
     const e = effectsMap.get(id.replace(/-E\d.*$/, ''))!.find(x => x.effectId === id)!;
-    return e.condition ?? (((e.action as SequenceAction).steps ?? []).find(s => s.type === 'CONDITIONAL') as ConditionalAction).condition;
+    return condOf(e) ?? (((e.action as SequenceAction).steps ?? []).find(s => s.type === 'CONDITIONAL') as ConditionalAction).condition;
   };
   const chk = (c: ActiveCondition, me: StateOpts, op: StateOpts = {}) => checkActiveCondition(c, mkState(me), mkState(op), true, cardMap);
   for (const id of ['WXK07-084-E1','WXK07-087-E1','WXK07-090-E1']) {
@@ -61293,9 +61341,9 @@ test('O-49 バニッシュ先変更: 防御側の語彙がアタッカー側に�
     ok(defender.includes(defenderNeedle), `${label}: 防御側の語彙が存在`);
     ok(attacker.includes(attackerNeedle), `${label}: アタッカー側のミラーが存在`);
   }
-  ok(attacker.includes('checkActiveCondition(e.activeCondition, opS, myS, false'),
+  ok(attacker.includes('checkActiveCondition(acAll(e)!, opS, myS, false'),
     '防御側 holder の activeCondition はisOwnerTurn=false');
-  ok(attacker.includes('checkActiveCondition(eff.activeCondition, myS, opS, true'),
+  ok(attacker.includes('checkActiveCondition(acAll(eff)!, myS, opS, true'),
     '被バニッシュ自身の離場置換はisOwnerTurn=true');
   ok(!attacker.includes('isShoot'), '【シュート】はアタッカー側にミラーしない');
   ok(!attacker.includes('opp_signi_energy_to_deck_bottom'), 'live 0のデッキ下フラグはミラーしない');
@@ -61609,7 +61657,8 @@ const b43Cond = (effectId: string): Record<string, unknown> => {
     if (Array.isArray(o)) { o.forEach(walk); return; }
     if (!o || typeof o !== 'object') return;
     const r = o as Record<string, unknown>;
-    if (r.condition && typeof r.condition === 'object') found.push(r.condition as Record<string, unknown>);
+    const rc = r.condition ?? r.resolveCondition;
+    if (rc && typeof rc === 'object') found.push(rc as Record<string, unknown>);
     for (const v of Object.values(r)) walk(v);
   };
   walk(b43Live(effectId));
@@ -63448,7 +63497,7 @@ test('Stage2 power B44 contract: WX25-CP1-082-E1 declares the half-power target 
 const b45Effect = (cardNum: string, effectId: string): CardEffect => {
   const effect = findEffectDeep(mergeManualEffects(cardNum, effectsMap.get(cardNum) ?? []), effectId);
   if (!effect) throw new Error(`${effectId} not found`);
-  return effect;
+  return unresolve(effect);
 };
 
 test('Stage2 B45 H1: センタールリグ対象の「ダウンし凍結」は相手ルリグに当たる（シグニに化けない）', () => withSavedCursor(() => {
@@ -70168,11 +70217,11 @@ test('§5.3 O-308 2026-09-11: 【自】の発動条件4種（正面凍結／左�
 
   // ── live と収集器 ──
   const effOf = (num: string, id: string) => (effectsMap.get(num) ?? []).find(e => e.effectId === id)!;
-  eq(effOf('WX24-P3-066', 'WX24-P3-066-E1').condition?.type, 'SAME_ZONE_HAS_MAGIC_BOX', 'WX24-P3-066-E1: 同ゾーン【マジックボックス】の発動条件');
-  eq(effOf('WXDi-D05-017', 'WXDi-D05-017-E1').condition?.type, 'FRONT_SIGNI', 'WXDi-D05-017-E1: 正面凍結の発動条件');
-  eq(JSON.stringify(effOf('WXDi-P10-055', 'WXDi-P10-055-E1').condition), JSON.stringify(sumCond), 'WXDi-P10-055-E1: ＜天使＞のパワー合計20000以上');
+  eq(condOf(effOf('WX24-P3-066', 'WX24-P3-066-E1'))?.type, 'SAME_ZONE_HAS_MAGIC_BOX', 'WX24-P3-066-E1: 同ゾーン【マジックボックス】の発動条件');
+  eq(condOf(effOf('WXDi-D05-017', 'WXDi-D05-017-E1'))?.type, 'FRONT_SIGNI', 'WXDi-D05-017-E1: 正面凍結の発動条件');
+  eq(JSON.stringify(condOf(effOf('WXDi-P10-055', 'WXDi-P10-055-E1'))), JSON.stringify(sumCond), 'WXDi-P10-055-E1: ＜天使＞のパワー合計20000以上');
   for (const [id, cls] of [['WXDi-P11-060-E1', 'ウェポン'], ['WXDi-P11-060-E2', 'アーム']] as const) {
-    eq(JSON.stringify(effOf('WXDi-P11-060', id).condition), JSON.stringify({ ...adjCond, filter: { ...adjCond.filter, story: cls } }), `${id}: 左右のダウン状態の＜${cls}＞`);
+    eq(JSON.stringify(condOf(effOf('WXDi-P11-060', id))), JSON.stringify({ ...adjCond, filter: { ...adjCond.filter, story: cls } }), `${id}: 左右のダウン状態の＜${cls}＞`);
   }
   // ⑤②の「そうした場合」＝`OPEN_MAGIC_BOX` は did-it ゲートの対象型ではない（`DID_IT_GATED_TYPES`）ので、
   //   🔴旧 live の `CONDITIONAL{IS_MY_TURN}` は**表向きにするのを断ってもバニッシュ**していた。
@@ -70202,7 +70251,8 @@ test('§5.3 O-308 2026-09-11: 【自】の発動条件4種（正面凍結／左�
   // 収集器（ON_ATTACK_SIGNI）が発動条件を見ていること＝E1 は＜ウェポン＞、E2 は＜アーム＞を要求する。
   const trig = { hostId: 'host', guestId: 'guest', activeUserId: 'host', turnPhase: 'ATTACK', effectsMap, cardMap: cm, genId: () => 'o308' };
   const p11 = 'WXDi-P11-060';
-  const collected = (ownSt: PlayerState) => collectAttackerSelfTriggers(trig, ownSt, mkState({}), p11, 'host', undefined)
+  // 🆕2026-12-07（R-80）＝この「〜場合、」は解決時に確かめる＝誘発はするので、解決時に成立するものだけを数える。
+  const collected = (ownSt: PlayerState) => liveEntries(collectAttackerSelfTriggers(trig, ownSt, mkState({}), p11, 'host', undefined), { host: ownSt, guest: mkState({}) }, 'host')
     .map(entry => entry.effectId).sort().join(',');
   eq(collected(withDown([weapon, p11, null], [true, false, false])), 'WXDi-P11-060-E1', '隣にダウン状態の＜ウェポン＞ → E1 だけ');
   eq(collected(withDown([weapon, p11, null], [false, false, false])), '', '🔴隣の＜ウェポン＞がアップなら何も収集しない（旧＝E1/E2 とも無条件）');
@@ -73836,6 +73886,145 @@ test('2026-12-06 §5.8 レベル2 WX03-032 「エナゾーンにカード１枚�
   eq(r.filter(e => e.effectId === 'WXK10-047-E2').length, 2, '🔴マリモ: 効果で2枚置かれたら2回');
 }));
 
+test('2026-12-07 §5.8 レベル1 WX17-037-E2「トラッシュから《ライズアイコン》を持つシグニ３枚をデッキに加え…そうした場合、１枚引く」＝３枚に満たなければ引かない', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX17-037')!.find(e => e.effectId === 'WX17-037-E2')!;
+  const rise = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.EffectText ?? '').startsWith('【ライズ】')).map(c => c.CardNum);
+  const mk = (n: number) => { const c = mkCtx({ signi: ['WX17-037', null, null] }, {}, 'WX17-037'); c.ownerState.trash = rise.slice(0, n); return c; };
+  const c3 = mk(3); const r3 = executeEffect(eff, c3);
+  eq(r3.ownerState.hand.length, c3.ownerState.hand.length + 1, '3枚あれば戻して1枚引く');
+  eq(r3.ownerState.trash.length, 0, '3枚ともデッキへ');
+  const c2 = mk(2); const r2 = executeEffect(eff, c2);
+  eq(r2.ownerState.hand.length, c2.ownerState.hand.length, '🔴2枚しか無ければ引かない（R-77）');
+  eq(r2.ownerState.trash.length, 2, '2枚しか無ければ1枚も戻さない');
+}));
+
+test('2026-12-07 §5.8 レベル1 WX19-076・WX19-080「〜する。そうした場合」＝できなければ後半も起きない', () => withSavedCursor(() => {
+  const e76 = effectsMap.get('WX19-076')!.find(e => e.effectId === 'WX19-076-E1')!;
+  const other = findCard(c => c.Type === 'シグニ' && c.CardNum !== 'WX19-076');
+  const a = mkCtx({ signi: ['WX19-076', null, null] }, {}, 'WX19-076');
+  eq(finish(executeEffect(e76, a), a).ownerState.hand.length, a.ownerState.hand.length, '🔴他のシグニが無ければ引かない');
+  const b = mkCtx({ signi: ['WX19-076', other, null] }, {}, 'WX19-076');
+  eq(finish(executeEffect(e76, b), b).ownerState.hand.length, b.ownerState.hand.length + 1, '他のシグニを置けば1枚引く');
+  const e80 = effectsMap.get('WX19-080')!.find(e => e.effectId === 'WX19-080-E1')!;
+  const mic = (lv: string) => findCard(c => c.Type === 'シグニ' && c.Level === lv && (c.CardClass ?? '').includes('微菌'));
+  const virus = (r: ExecResult) => (r.otherState.field.signi_virus ?? []).reduce((x, y) => x + (y ?? 0), 0);
+  const c = mkCtx({ signi: ['WX19-080', null, null] }, {}, 'WX19-080'); c.ownerState.trash = [mic('1'), mic('1'), mic('2')];
+  eq(virus(finish(executeEffect(e80, c), c)), 0, '🔴レベルの異なる3枚が無ければ【ウィルス】を置かない');
+  const d = mkCtx({ signi: ['WX19-080', null, null] }, {}, 'WX19-080'); d.ownerState.trash = [mic('1'), mic('2'), mic('3')];
+  eq(virus(finish(executeEffect(e80, d), d)), 1, '3枚戻せば【ウィルス】を1つ置く');
+}));
+
+test('2026-12-07 §5.8 レベル1 「〜してもよい」の【自】（mandatory:false）は必ず問う＝問わずに実行する形が無い（live から掃く）', () => withSavedCursor(() => {
+  // 🔴旧＝SP27-006-E2／WX15-003-E2／WXDi-P03-043-E3 は mandatory:false だが、【出】以外の収集は mandatory を読まないので
+  //   必ず実行していた（3枚トラッシュ・3枚公開・－3000）。任意は action の中で問う（OPTIONAL_ACTIVATE ほか）。
+  //   STUB で中が任意を問うもの（下の4つ）とコストつき（支払いで問う）は除く。
+  const STUB_ASKS = new Set(['OPP_DIRECT_ATTACK_NEGATE', 'OPP_TRASH_TO_DECK_TOP', 'CENTER_LRIG_DISMOUNT', 'REVEAL_COUNT_PLUS_ONE_OPTIONAL']);
+  const bad: string[] = [];
+  for (const effs of effectsMap.values()) for (const e of effs) {
+    if (e.effectType !== 'AUTO' || e.mandatory !== false || e.cost) continue;
+    const a = JSON.stringify(e.action);
+    if (/"optional":true|OPTIONAL_|"upTo":true|"upToCount":true|"pickUpTo":true|"choiceId":"skip"/.test(a)) continue;
+    if (e.action.type === 'STUB' && STUB_ASKS.has((e.action as StubAction).id)) continue;
+    if (e.action.type === 'CHOOSE' && /"choiceId":"(skip|no)"/.test(a)) continue;
+    bad.push(e.effectId);
+  }
+  eq(bad.join(','), '', '任意の【自】を問わずに実行する効果');
+  const sp = effectsMap.get('SP27-006')!.find(e => e.effectId === 'SP27-006-E2')!;
+  const c = mkCtx({ signi: [null, null, null] }, {}, 'SP27-006');
+  const r = executeEffect(sp, c);
+  eq(r.done, false, '🔴SP27-006-E2 は3枚置くか問う');
+}));
+
+test('2026-12-07 §5.8 レベル1 WX01-036/057/059「あなたの場に他のシグニがない場合」＝効果元を除いて数える（効果元が場を離れても出せる）', () => withSavedCursor(() => {
+  // 🔴旧＝FIELD_COUNT eq 1（効果元を含めて1体）＝効果元が解決前に場を離れる（0体）と出せなかった。
+  const low = findCard(c => c.Type === 'シグニ' && c.Level === '1');
+  const other = findCard(c => c.Type === 'シグニ' && c.CardNum !== low);
+  for (const num of ['WX01-036', 'WX01-057', 'WX01-059']) {
+    const eff = effectsMap.get(num)!.find(e => e.effectId === `${num}-E1`)!;
+    const mk = (signi: (string | null)[]) => mkCtx({ signi, deckTop: [low] }, {}, num);
+    // 見る（LOOK）の確認を通り越して、「場に出すか」の選択が出るかで判定する。
+    const asksPlace = (signi: (string | null)[]): boolean => {
+      const base = mk(signi);
+      let r = executeEffect(eff, base);
+      if (!r.done && r.pending.type === 'LOOK_AND_REORDER') r = resumeLookAndReorder(r.pending.cards, [], r.pending, wave2Ctx(base, r));
+      return !r.done && JSON.stringify(r.pending).includes('デッキトップを場に出す');
+    };
+    eq(asksPlace([num, null, null]), true, `${num}: 他のシグニが無ければ出すか選ぶ`);
+    eq(asksPlace([null, null, null]), true, `🔴${num}: 効果元が場を離れていても他のシグニが無ければ出すか選ぶ`);
+    eq(asksPlace([num, other, null]), false, `${num}: 他のシグニがあれば出せない`);
+  }
+}));
+
+test('2026-12-07 §5.8 レベル1 解決時の条件＝スタックを通らない経路も読む・【チーム自】のチーム条件は誘発時のまま', () => {
+  // 🔴スタックへ積まず、誘発したその場で処理する経路（対象になったとき・ガード・カットイン・バトルの置換など）は
+  //   `condition` だけを読んでいた＝`resolveCondition` へ移した条件が黙って外れる（O-10 の WX25-CP1-060 が単騎でも回避した）。
+  //   ⇒ その経路は `condAll`／`acAll` で両方を読む。素の `X.condition` を評価器へ渡す書き方が戻ったら落とす。
+  const files = [...fs.readdirSync(join(root, 'src/screens/battle'), { recursive: true }) as string[]]
+    .filter(f => /\.tsx?$/.test(f) && !/performSummonSigni/.test(f)).map(f => join('src/screens/battle', f));
+  const bad: string[] = [];
+  for (const f of [...files, 'src/engine/lifeCrashGate.ts']) {
+    const src = fs.readFileSync(join(root, f), 'utf8');
+    for (const m of src.matchAll(/(?:evalUseCondition|evalCondition|checkActiveCondition)\(\s*(?:e|eff|effect|ef|ae|x|fx)\.(?:condition|activeCondition)/g)) bad.push(`${f}: ${m[0]}`);
+  }
+  eq(bad.join(' / '), '', '🔴解決時の条件を読まずに効果の条件を評価している');
+  // 【チーム自】の「＜チーム＞のルリグが3体」は能力があるかどうか＝誘発時のまま（解決時へ移さない）。
+  for (const id of ['WXDi-P00-036-E1', 'WXDi-P05-039-E1', 'WXDi-P03-009-E1', 'WXDi-P03-030-E1', 'WXDi-D07-017-E1']) {
+    const e = [...effectsMap.values()].flat().find(x => x.effectId === id)!;
+    eq((e.condition as { type?: string } | undefined)?.type, 'LRIG_TEAM_COUNT', `🔴${id}: チーム条件が誘発時に無い`);
+    ok(!e.resolveCondition, `${id}: チーム条件を解決時へ移している`);
+    const c = structuredClone(e) as CardEffect;
+    ok(!stampConditionAtResolution(c, cardMap.get(id.replace(/-E\d+$/, ''))!), `${id}: 刻み直すと移る`);
+  }
+});
+
+test('2026-12-07 §5.8 レベル1 【自】【出】の「〜場合、」は解決時に確かめる（公式FAQ WX17-067・WX13-096・WX25-P2-034）', () => withSavedCursor(() => {
+  // 🔴旧＝誘発時にだけ見ていた（通常召喚の【出】は `condition` をどこでも見ていなかった＝SP27-011 はレゾナが無くても選べた）。
+  //   いまは `stampConditionAtResolution` が `resolveCondition` へ移し、`executeEffect` が解決時に確かめる。
+  const effOf = (num: string, id: string) => effectsMap.get(num)!.find(e => e.effectId === id)!;
+  const sp = effOf('SP27-011', 'SP27-011-E1');
+  ok(!!sp.resolveCondition && !sp.condition, 'SP27-011-E1 の「レゾナがある場合」は解決時の条件');
+  const resona = findCard(c => c.Type === 'レゾナ');
+  const no = executeEffect(sp, mkCtx({ signi: ['SP27-011', null, null] }, {}, 'SP27-011'));
+  eq(no.done, true, '🔴レゾナが無ければ何も起きない（選択肢を出さない）');
+  ok(no.logs.some(l => l.includes('条件を満たしていない')), '何も起きないログ');
+  const yes = executeEffect(sp, mkCtx({ signi: ['SP27-011', resona, null] }, {}, 'SP27-011'));
+  eq(yes.done, false, 'レゾナがあれば4つから選ぶ');
+  // 【出】の activeCondition 形（WX14-039「対戦相手のトラッシュにスペルがある場合」）
+  const si = effOf('WX14-039', 'WX14-039-E1');
+  ok(!!si.resolveActiveCondition && !si.activeCondition, 'WX14-039-E1 は解決時の条件');
+  const spell = findCard(c => c.Type === 'スペル');
+  const c0 = mkCtx({ signi: ['WX14-039', null, null] }, {}, 'WX14-039'); c0.otherState.trash = [];
+  eq(executeEffect(si, c0).ownerState.hand.length, c0.ownerState.hand.length, '🔴相手のトラッシュにスペルが無ければ引かない');
+  const c1 = mkCtx({ signi: ['WX14-039', null, null] }, {}, 'WX14-039'); c1.otherState.trash = [spell];
+  eq(executeEffect(si, c1).ownerState.hand.length, c1.ownerState.hand.length + 1, 'スペルがあれば1枚引く');
+  // 《ターン１回》：誘発は条件に関わらず起きる（WX25-P2-034＝場に＜電機＞が無くても発動して回数を使う）
+  const pir = effOf('WX25-P2-034', 'WX25-P2-034-E1');
+  ok(!!pir.resolveCondition && !pir.condition, 'WX25-P2-034-E1 は誘発時に条件を見ない（回数は使う）');
+  // 「〜の間、」（ターンの窓）は誘発時のまま（WXK07-048「対戦相手のターンの間、〜とき、〜場合」）
+  const wxk = effOf('WXK07-048', 'WXK07-048-E1');
+  ok(!!wxk.activeCondition && !wxk.resolveActiveCondition, 'ターンの窓は誘発時の条件のまま');
+  // 効果元自身の状態（パワー・場所）は移さない（解決時に場を離れていると印刷値へ落ちるため）
+  const selfPower = [...effectsMap.values()].flat().filter(e => e.effectType === 'AUTO' && (e.resolveCondition as { type?: string } | undefined)?.type === 'SELF_POWER_GTE');
+  eq(selfPower.length, 0, 'SELF_POWER_GTE は解決時へ移さない');
+}));
+
+test('2026-12-07 §5.8 レベル1 WX10-024 クマムス：チャームを付けた相手シグニは《無》×3 を払わないかぎりアタックできない（付け先を選ぶ形）', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX10-024')!.find(e => e.effectId === 'WX10-024-E2')!;
+  const a = findCard(c => c.Type === 'シグニ' && Number(c.Level) <= 2);
+  const b = findCard(c => c.Type === 'シグニ' && c.CardNum !== a && Number(c.Level) <= 2);
+  const ctx = mkCtx({ signi: ['WX10-024', null, null] }, { signi: [a, b, null] }, 'WX10-024');
+  const r = run(eff.action, ctx);
+  const charms = r.otherState.field.signi_charms ?? [];
+  const host = [a, b].find((n, i) => !!charms[i]);
+  ok(!!host, '（前提）相手のシグニ1体にチャームが付いた');
+  const bans = r.otherState.signi_attack_bans_this_turn ?? [];
+  // 🔴旧＝付け先を選んで再開した回は、続きへ「それ」（storedTargetCards）が渡らず「対象が確定していない」で空振り。
+  eq(bans.some(bn => (bn.cardNums ?? []).includes(host!)), true, '🔴チャームを付けたシグニにアタック制限（選んだ形）');
+  // 選ぶ余地の無い形（相手のシグニ1体）
+  const r1 = run(eff.action, mkCtx({ signi: ['WX10-024', null, null] }, { signi: [null, b, null] }, 'WX10-024'));
+  eq((r1.otherState.signi_attack_bans_this_turn ?? []).some(bn => (bn.cardNums ?? []).includes(b)), true, 'チャームを付けたシグニにアタック制限（1体）');
+}));
+
 test('2026-12-06 §5.8 レベル2 「このシグニ」「他の」「正面の」は全アクション型で候補を絞る（live から掃く）', () => withSavedCursor(() => {
   // 🔴旧＝①POWER_MODIFY/BANISH/TRASH/EXILE{thisCardOnly} が候補1体（自分）のまま選択UIを出していた（実機 V-336 で発見）
   //   ②BOUNCE は thisCardOnly を読まず、自分のどのシグニでも戻せた（`WXK03-030-E1`）。
@@ -75004,7 +75193,7 @@ test('§5.3 O-249 第146: held が指した parser の退化9件（live と fres
   // ③ `WXDi-P00-040-E2`「クラスが合計７種類以上**の**場合」＝「ある」を必須にしていたので条件が丸ごと落ち、
   //    【エナチャージ１】が**無条件**で走っていた。
   for (const [label, e] of Object.entries({ live: both('WXDi-P00-040', 'WXDi-P00-040-E2')[0], fresh: both('WXDi-P00-040', 'WXDi-P00-040-E2')[1] })) {
-    const c = e.condition as unknown as Record<string, unknown>;
+    const c = condOf(e) as unknown as Record<string, unknown>;
     eq(c?.type, 'TRASH_HAS_CARD', `WXDi-P00-040-E2 ${label}: トラッシュのクラス数条件が載る`);
     eq(c?.distinctClasses, true, `WXDi-P00-040-E2 ${label}: 種類数で数える`);
     eq(c?.minCount, 7, `WXDi-P00-040-E2 ${label}: 7種類以上`);
@@ -80583,7 +80772,7 @@ const batch240Effect = (cardNum: string, effectId: string, freshParse: boolean):
   const pool = freshParse ? parseCardEffects(cardMap.get(cardNum)!) : (effectsMap.get(cardNum) ?? []);
   const effect = findEffectDeep(pool, effectId);
   if (!effect) throw new Error(`${effectId}: ${freshParse ? 'fresh' : 'live'} effect missing`);
-  return effect;
+  return unresolve(effect);
 };
 
 for (const [cardNum, effectId, must, mustNot] of [
@@ -80903,7 +81092,7 @@ test('第244 JSON SPDi43-08-E2: 発動条件・任意支払い・選択肢別パ
     const pool = freshParse ? parseCardEffects(cardMap.get('SPDi43-08')!) : (effectsMap.get('SPDi43-08') ?? []);
     const effect = findEffectDeep(pool, 'SPDi43-08-E2');
     if (!effect) throw new Error(`SPDi43-08-E2: ${freshParse ? 'fresh' : 'live'} effect missing`);
-    eq(JSON.stringify(effect.condition), JSON.stringify({
+    eq(JSON.stringify(condOf(effect)), JSON.stringify({
       type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardName: 'エクス・スリーNEO' },
     }), `${freshParse ? 'fresh' : 'live'}: 指定カード存在条件`);
     const json = JSON.stringify(effect.action);
@@ -80911,7 +81100,7 @@ test('第244 JSON SPDi43-08-E2: 発動条件・任意支払い・選択肢別パ
       `${freshParse ? 'fresh' : 'live'}: 支払い成否ゲートが無い`);
     ok(json.includes('"condition":{"type":"SELF_POWER_GTE","value":15000}'),
       `${freshParse ? 'fresh' : 'live'}: 15000条件が選択肢2に無い`);
-    ok(!JSON.stringify(effect.condition).includes('SELF_POWER_GTE'),
+    ok(!JSON.stringify(condOf(effect) ?? null).includes('SELF_POWER_GTE'),
       `${freshParse ? 'fresh' : 'live'}: 15000条件が効果全体を止める`);
   }
 });
@@ -81487,7 +81676,7 @@ test('第276 §5.3 O-321①: 「このターンにピースを使用していた
   //   **`executeArts` だけが積む**＝ピースは1件も入らない＝**この【自】は一度も発動しなかった**。
   const e = (effectsMap.get('WXDi-P11-046') ?? []).find(x => x.effectId === 'WXDi-P11-046-E2');
   ok(!!e, 'WXDi-P11-046-E2 が live にある'); if (!e) return;
-  const cond = e.condition as { type: string; filter?: { cardType?: string[] } };
+  const cond = condOf(e) as { type: string; filter?: { cardType?: string[] } };
   eq(cond?.type, 'ARTS_USED_THIS_TURN', '条件型');
   eq(JSON.stringify(cond?.filter?.cardType), '["ピース","リレーピース","ピース/クラフト"]',
      '🔴`ピース/クラフト` が抜けると CSV の Type 3値のうち1つを取りこぼす');
@@ -81501,7 +81690,7 @@ test('第276 §5.3 O-321①: 「このターンにピースを使用していた
   });
   const pieceName = cardMap.get(pieceCard)!.CardName;
   const artsName = cardMap.get(artsCard)!.CardName;
-  const pieceCond = e.condition!;
+  const pieceCond = condOf(e)!;
   ok(evalCondition(pieceCond, withNames([], [pieceName])), '🔴ピースを使ったのに成立しない（台帳を読んでいない）');
   ok(!evalCondition(pieceCond, withNames([artsName], [])), '🔴アーツを使っただけで成立している');
   ok(!evalCondition(pieceCond, withNames([], [])), '何も使っていなければ不成立');
@@ -89614,6 +89803,7 @@ test('§5.3 O-464: 「デッキの一番上を公開し、＜怪異＞なら1枚
   const other = findCard(c => isSigni(c) && !(c.CardClass ?? '').includes('怪異'));
   const run1 = (top: string) => {
     const c = mkCtx({ deckTop: [top] }, {}, 'WX25-P1-082');
+    c.ownerState.turn_arts_used = true; // 「このターンにアーツを使用していた場合」は解決時に確かめる（R-80）
     const out = finish(executeEffect(eff, c), c);
     return { hand: out.ownerState.hand, deckTop: out.ownerState.deck[0] };
   };
@@ -90556,7 +90746,7 @@ test('§5.3 O-400: 「対戦相手のライフクロスが０枚になったと�
   // 🔴**順番が本体**＝`oppLimitOk` は呼ぶだけで回数を消費するので、条件判定はその手前に無いといけない。
   const battleSource = battleScreenSource();
   const collector = battleSource.slice(battleSource.indexOf('const oppCrashTriggers: StackEntry[] = []'));
-  const condIdx = collector.indexOf('evalUseCondition(eff.condition, op, my');
+  const condIdx = collector.indexOf('evalUseCondition(condAll(eff)!, op, my');
   const limitIdx = collector.indexOf('if (!oppLimitOk(eff)) continue;');
   ok(condIdx > 0 && limitIdx > 0 && condIdx < limitIdx,
     '🔴condition の評価が oppLimitOk より後ろにある（不成立の回にも《ゲーム１回》が減る）');
@@ -102928,7 +103118,9 @@ test('2026-12-05 レガシーの Lv1〜3 シグニ確認＝2系統', () => withS
   //   🔴旧＝クラッシュの前に置き換えを1回分積んでいた＝**断っても残り**、後の別のクラッシュ（相手のアタック）まで置き換えた。
   {
     const life = [sig(c => c.Level === '1'), sig(c => c.Level === '2')];
-    const own = { ...mkState({ signi: ['WX20-043', null, null] }), life_cloth: [...life] } as PlayerState;
+    // 「トラッシュに《デメニギス》を含むカードがある場合」は解決時に確かめる（R-80）＝トラッシュに置いておく。
+    const demenigisu = [...cardMap.values()].find(c => (c.CardName ?? '').includes('デメニギス'))!.CardNum;
+    const own = { ...mkState({ signi: ['WX20-043', null, null] }), life_cloth: [...life], trash: [demenigisu] } as PlayerState;
     const dec = drive('WX20-043', 'WX20-043-E1', ctxOf(own, mkState({}), 'WX20-043'), 'skip');
     eq(dec.ownerState.self_crash_to_trash_and_refill ?? 0, 0, '🔴クラッシュを断ったのに置き換えが残った');
     eq(dec.ownerState.life_cloth.length, 2, '断ったのにクラッシュした');

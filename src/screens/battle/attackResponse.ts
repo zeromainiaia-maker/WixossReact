@@ -12,6 +12,7 @@ import type { PlayerState, CardData } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { wrapOptionalOnPlay } from '../../engine/triggerCollect';
 import { evalUseCondition } from '../../engine/execUtils';
+import { condAll } from '../../engine/effectConditions';
 
 /** コストが「そもそも払えない」場合は選択肢に出さない（払えない CHOOSE を毎アタック出さないため）。 */
 function canAffordActivationCost(eff: CardEffect, state: PlayerState): boolean {
@@ -59,7 +60,7 @@ export function collectOppSigniAttackResponses(
       if (eff.usageLimit === 'twice_per_turn'
         && (defender.actions_done ?? []).filter(id => id === eff.effectId).length >= 2) continue;
       if (eff.usageLimit === 'once_per_game' && (defender.game_actions_done ?? []).includes(eff.effectId)) continue;
-      if (eff.condition && !evalUseCondition(eff.condition, defender, attacker, cardMap, cardNum, turnPhase)) continue;
+      if (condAll(eff) && !evalUseCondition(condAll(eff)!, defender, attacker, cardMap, cardNum, turnPhase)) continue;
       if (!canAffordActivationCost(eff, defender)) continue;
       // 「〈盤面条件〉の場合、この能力の発動コストは《X×N》減る」も同じ包みの中で焼き込む（§6.4 O-35）。
       const wrapped = wrapOptionalOnPlay(eff, {

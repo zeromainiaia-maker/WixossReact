@@ -34,6 +34,7 @@ import {grantedStoreWatchers} from '../../../engine/grantedStore';
 import {collectBattleBanishDelayedTriggers as pureCollectBattleBanishDelayedTriggers, collectAttackEndDelayedTriggers as pureCollectAttackEndDelayedTriggers} from '../../../engine/triggerCollect';
 // 「このターン手札から捨てた」台帳の唯一の入口（`V-101`②）。支払い地点ごとに書くと必ずどれかが落ちる。
 import {allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions} from '../../../engine/lifeCrashGate';
+import { acAll, condAll } from '../../../engine/effectConditions';
 
 export async function resolvePendingSigniBattleFor(
     myS: PlayerState,
@@ -433,9 +434,9 @@ export async function resolvePendingSigniBattleFor(
         }
       }
       for (const eff of (effectsMap.get(myTopNum) ?? [])) {
-        if (eff.effectType !== 'CONTINUOUS' || !eff.activeCondition) continue;
+        if (eff.effectType !== 'CONTINUOUS' || !acAll(eff)) continue;
         if (eff.action.type !== 'GRANT_KEYWORD') continue;
-        if (checkActiveCondition(eff.activeCondition, myS, opS, true, battleCardMap, myTopNum, effectivePowers)) {
+        if (checkActiveCondition(acAll(eff)!, myS, opS, true, battleCardMap, myTopNum, effectivePowers)) {
           contGrantedKeywords.add((eff.action as import('../../../types/effects').GrantKeywordAction).keyword);
         }
       }
@@ -445,7 +446,7 @@ export async function resolvePendingSigniBattleFor(
         if (acceNums.length > 0) {
           for (const acceNum of acceNums) for (const eff of (effectsMap.get(acceNum) ?? [])) {
             if (eff.effectType !== 'CONTINUOUS') continue;
-            if (eff.activeCondition && eff.activeCondition.type !== 'IS_SELF_ACCE_CARD') continue;
+            if (acAll(eff) && acAll(eff)!.type !== 'IS_SELF_ACCE_CARD') continue;
             const gkA = eff.action.type === 'GRANT_KEYWORD'
               ? eff.action as import('../../../types/effects').GrantKeywordAction
               : null;
@@ -626,7 +627,7 @@ export async function resolvePendingSigniBattleFor(
               eff.effectType === 'CONTINUOUS' &&
               (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
               (eff.action as import('../../../types/effects').StubAction).id === 'BATTLE_LEAVE_REPLACE_DOWN_TRASH_UNDER_ENERGY' &&
-              checkActiveCondition(eff.activeCondition, opS, myS, false, battleCardMap, opTopCardNum ?? ''),
+              checkActiveCondition(acAll(eff)!, opS, myS, false, battleCardMap, opTopCardNum ?? ''),
             );
           // §3タスク6 D: バニッシュ防止＋能力喪失（WX13-031/WX16-001/WXK04-068）。守れる source instance（無ければ null）。
           const banishPreventLoseAbilitySrc = (!f3SubstituteApplied && opTopCardNum)
@@ -740,7 +741,7 @@ export async function resolvePendingSigniBattleFor(
                 eff.effectType === 'CONTINUOUS' &&
                 (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
                 (eff.action as import('../../../types/effects').StubAction).id === 'COOKING_BANISH_SUBSTITUTE' &&
-                checkActiveCondition(eff.activeCondition, opS, myS, false, battleCardMap, top),
+                checkActiveCondition(acAll(eff)!, opS, myS, false, battleCardMap, top),
               );
             });
           // 🆕§5.3 `O-58` 段2（2026-09-02）＝CHARM_PROTECTION は**任意**（原文「〜置いてもよい」）なので
@@ -803,7 +804,7 @@ export async function resolvePendingSigniBattleFor(
                       eff.effectType === 'CONTINUOUS' &&
                       (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
                       (eff.action as import('../../../types/effects').StubAction).id === 'RESONANCE_LEAVE_SELF_TRASH_SUBSTITUTE' &&
-                      checkActiveCondition(eff.activeCondition, opS, myS, false, battleCardMap, top),
+                      checkActiveCondition(acAll(eff)!, opS, myS, false, battleCardMap, top),
                     );
                     if (hasRLSSS) return top;
                   }
@@ -848,7 +849,7 @@ export async function resolvePendingSigniBattleFor(
                 e.effectType === 'CONTINUOUS' &&
                 banishRedirectAppliesFrom(e.action, n, myTopNum, banishedOpAttrsOf(opTopCardNum)) &&
                 banishRedirectFrontMatches(e.action, zi, banishedOpAttrsOf(opTopCardNum)) &&
-                checkActiveCondition(e.activeCondition, myS, opS, true, battleCardMap, n, effectivePowers),
+                checkActiveCondition(acAll(e)!, myS, opS, true, battleCardMap, n, effectivePowers),
               );
             });
           const redirectBanishToHand = myS.banish_redirect_to_hand === true;
@@ -862,7 +863,7 @@ export async function resolvePendingSigniBattleFor(
               eff.effectType === 'CONTINUOUS' &&
               (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
               (eff.action as import('../../../types/effects').StubAction).id === 'BANISH_BY_SELF_GOES_TO_TRASH' &&
-              checkActiveCondition(eff.activeCondition, myS, opS, true, battleCardMap, myTopNum, effectivePowers),
+              checkActiveCondition(acAll(eff)!, myS, opS, true, battleCardMap, myTopNum, effectivePowers),
             );
           // FROZEN_SIGNI_BANISH_TO_DECK_BOTTOM / FROZEN_SIGNI_TO_TRASH_ON_LEAVE:
           // どちらも被バニッシュ側の対戦相手（攻撃側=myS）が holder。
@@ -933,7 +934,7 @@ export async function resolvePendingSigniBattleFor(
             eff.effectType === 'CONTINUOUS' &&
             (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
             (eff.action as import('../../../types/effects').StubAction).id === 'BATTLE_LEAVE_REPLACE_WITH_EXILE' &&
-            checkActiveCondition(eff.activeCondition, opS, myS, false, battleCardMap, opTopCardNum ?? ''),
+            checkActiveCondition(acAll(eff)!, opS, myS, false, battleCardMap, opTopCardNum ?? ''),
           );
           const anyRedirect = redirectBanish || redirectBanishToHand || redirectBanishToExile || frozenToDeckBottom || frozenToTrash || banishBySelftToTrash || banishToLrigTrash || banishToLrigDeck || banishToExileCraft || energyToDeckBottom || defenderLeaveExile;
           // 🔴**§5.3 O-48（2026-08-24 V-86(b) で発見・実機で確認）＝バニッシュの行き先はトップ1枚だけ**。
@@ -1181,7 +1182,7 @@ export async function resolvePendingSigniBattleFor(
                 e.effectType === 'CONTINUOUS' &&
                 banishRedirectAppliesFrom(e.action, n, opTopCardNum, banishedMyAttrsOf(myTopNum)) &&
                 banishRedirectFrontMatches(e.action, zi, banishedMyAttrsOf(myTopNum)) &&
-                checkActiveCondition(e.activeCondition, opS, myS, false, battleCardMap, n, effectivePowers),
+                checkActiveCondition(acAll(e)!, opS, myS, false, battleCardMap, n, effectivePowers),
               );
             });
           const redirectMyBanishToHand = opS.banish_redirect_to_hand === true;
@@ -1192,7 +1193,7 @@ export async function resolvePendingSigniBattleFor(
               eff.effectType === 'CONTINUOUS' &&
               (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
               (eff.action as import('../../../types/effects').StubAction).id === 'BANISH_BY_SELF_GOES_TO_TRASH' &&
-              checkActiveCondition(eff.activeCondition, opS, myS, false, battleCardMap, opTopCardNum ?? '', effectivePowers),
+              checkActiveCondition(acAll(eff)!, opS, myS, false, battleCardMap, opTopCardNum ?? '', effectivePowers),
             );
           // 凍結シグニは通常アタックできないため実戦ではほぼ立たないが、行き先規約を対称に保つ。
           const opFrozenOvr = wasMyFrozen
@@ -1209,7 +1210,7 @@ export async function resolvePendingSigniBattleFor(
             eff.effectType === 'CONTINUOUS' &&
             (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
             (eff.action as import('../../../types/effects').StubAction).id === 'BATTLE_LEAVE_REPLACE_WITH_EXILE' &&
-            checkActiveCondition(eff.activeCondition, myS, opS, true, battleCardMap, myTopNum),
+            checkActiveCondition(acAll(eff)!, myS, opS, true, battleCardMap, myTopNum),
           );
           const anyMyRedirect = redirectMyBanish || redirectMyBanishToHand || redirectMyBanishToExile ||
             frozenMyToDeckBottom || frozenMyToTrash || banishMyByOpponentToTrash || banishMyToLrigTrash || banishMyToLrigDeck || banishMyToExileCraft || attackerLeaveExile;
@@ -1326,7 +1327,7 @@ export async function resolvePendingSigniBattleFor(
       const mzaEffect = (effectsMap.get(myTopNum) ?? []).find(e =>
         e.effectType === 'CONTINUOUS' && e.action.type === 'STUB' && (e.action as import('../../../types/effects').StubAction).id === 'MULTI_ZONE_ATTACK'
         // activeCondition（例: 血晶武装状態であるかぎり）を満たす場合のみ有効
-        && (!e.activeCondition || checkActiveCondition(e.activeCondition, newMyState, newOpState, true, battleCardMap, myTopNum))
+        && (!acAll(e) || checkActiveCondition(acAll(e)!, newMyState, newOpState, true, battleCardMap, myTopNum))
       );
       // Quoted abilities granted by an activated effect cannot become entries in
       // effectsMap at runtime. GRANT_KEYWORD stores the equivalent capability here.
@@ -1370,7 +1371,7 @@ export async function resolvePendingSigniBattleFor(
       const azaEffect = (effectsMap.get(myTopNum) ?? []).find(e =>
         e.effectType === 'CONTINUOUS' && e.action.type === 'STUB' &&
         (e.action as import('../../../types/effects').StubAction).id === 'ADJACENT_ZONE_ATTACK' &&
-        checkActiveCondition(e.activeCondition, myS, newOpState, true, battleCardMap, myTopNum),
+        checkActiveCondition(acAll(e)!, myS, newOpState, true, battleCardMap, myTopNum),
       );
       const hasGrantedAZA = (dynamicKeywords.my[myTopNum] ?? []).includes('正面隣追加アタック')
         || (newMyState.keyword_grants?.[myTopNum] ?? []).includes('正面隣追加アタック');
@@ -1594,7 +1595,7 @@ export async function resolvePendingSigniBattleFor(
             // 一致する場合は発火しない（WX17-032「正面以外のシグニをバニッシュしたとき」）。
             if (eff.triggerCondition?.banishedNotFront && banishedZoneIdxBB === opZoneIndex) continue;
             // condition を持つAUTOは条件を満たす場合のみ収集（例: WXK04-044 血晶武装中のみアップ）
-            if (eff.condition && !evalUseCondition(eff.condition, newMyState, newOpState, battleCardMap, topNumBB, bs.turn_phase, effectivePowers)) continue;
+            if (condAll(eff) && !evalUseCondition(condAll(eff)!, newMyState, newOpState, battleCardMap, topNumBB, bs.turn_phase, effectivePowers)) continue;
             if (eff.usageLimit === 'once_per_turn') usedIdsBB.push(eff.effectId);
             battleBanishEntries.push({
               id: generateUUID(),
@@ -1639,7 +1640,7 @@ export async function resolvePendingSigniBattleFor(
             e.effectType === 'CONTINUOUS' &&
             banishRedirectAppliesFrom(e.action, n, myTopNum, banishedOpAttrsOf(banishedOpCardNum)) &&
             banishRedirectFrontMatches(e.action, zi, banishedOpAttrsOf(banishedOpCardNum)) &&
-            checkActiveCondition(e.activeCondition, myS, opS, true, battleCardMap, n, effectivePowers),
+            checkActiveCondition(acAll(e)!, myS, opS, true, battleCardMap, n, effectivePowers),
           );
         });
       if (banishedOpCardNum && redirectBanishForTrigger) {
@@ -1735,7 +1736,7 @@ export async function resolvePendingSigniBattleFor(
             if (condHasBattle(eff.condition, 'IS_MY_TURN') && !isControllerTurnPlayer) continue;
             if (condHasBattle(eff.condition, 'IS_OPPONENT_TURN') && isControllerTurnPlayer) continue;
             // condition を持つAUTOは発動条件を満たす場合のみ収集（「このターンに手札を2枚以上捨てていたかぎり…を得る」等の付与AUTO）
-            if (eff.condition && !evalUseCondition(eff.condition, ownerSt, otherSt, battleCardMap, cardNum, bs.turn_phase, effectivePowers)) continue;
+            if (condAll(eff) && !evalUseCondition(condAll(eff)!, ownerSt, otherSt, battleCardMap, cardNum, bs.turn_phase, effectivePowers)) continue;
             if (eff.usageLimit === 'once_per_turn' && (doneIds?.includes(eff.effectId) || used.includes(eff.effectId))) continue;
             if (eff.usageLimit === 'once_per_turn') used.push(eff.effectId);
             signiBattleEntries.push({
@@ -1762,7 +1763,7 @@ export async function resolvePendingSigniBattleFor(
         for (const eff of liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, myTopNum, newMyState, newOpState, attackerIsActive)) {
           if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SIGNI_DAMAGE')) continue;
           if ((eff.triggerScope ?? 'self') !== 'self') continue;
-          if (eff.condition && !evalUseCondition(eff.condition, newMyState, newOpState, battleCardMap, myTopNum, bs.turn_phase, effectivePowers)) continue;
+          if (condAll(eff) && !evalUseCondition(condAll(eff)!, newMyState, newOpState, battleCardMap, myTopNum, bs.turn_phase, effectivePowers)) continue;
           damageEntries.push({
             id: generateUUID(),
             playerId: attackerId,

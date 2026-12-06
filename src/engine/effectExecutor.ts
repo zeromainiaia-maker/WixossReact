@@ -43,6 +43,7 @@ import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogi
 import { collectReturnableAssistLrigTops } from './assistLrig';
 import { acceCardsAt, allAcceCards, cloneAcceSlots, normalizeAcceSlot } from '../utils/acce';
 import { diffEnergyPlacements, recordEnergyPlacements } from './energyPlacement';
+import { acAll } from './effectConditions';
 
 // いま**アタックを宣言していてバトル未解決**のシグニ（`pending_signi_battle` のゾーン頂点）。無ければ undefined。
 // 「対戦相手のアタックしているシグニ」の解決と、進行中アタックの無効化先の判定に使う（Opusタスク12(cx)）。
@@ -347,7 +348,7 @@ function hasContinuousBlockOnOpponent(
     for (const eff of effectsOf(num)) {
       if (eff.effectType !== 'CONTINUOUS') continue;
       // isBlockerTurn 未設定は「宣言者のターンではない」に倒す（`collectBanishSubstitutesForVictim` と同じ既定）。
-      if (!checkActiveCondition(eff.activeCondition, blockerState, blockedState, isBlockerTurn ?? false, ctx.cardMap, getCardNum(num))) continue;
+      if (!checkActiveCondition(acAll(eff)!, blockerState, blockedState, isBlockerTurn ?? false, ctx.cardMap, getCardNum(num))) continue;
       for (const b of extractBlockActions(eff.action)) {
         if (b.actionId === actionId && b.target.owner === 'opponent') return true;
       }
@@ -896,7 +897,7 @@ export function applyEffectLeaveSelfAbilitySubstitute(
     const act = eff.action as import('../types/effects').StubAction;
     if (act.id !== 'EFFECT_LEAVE_PREVENT_LOSE_SELF_ABILITY') continue;
     if (lost.includes(eff.effectId)) continue;
-    if (!checkActiveCondition(eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, victimNum)) continue;
+    if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, victimNum)) continue;
     const down = [...(state.field.signi_down ?? [false, false, false])] as boolean[];
     if (act.leaveLoseSelfAbility?.thenDown) down[zone] = true;
     const nextState: PlayerState = {
@@ -951,7 +952,7 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
       const spec = act.leavePayLoseSelfAbility;
       if (!spec) continue;
       if (spec.loseAbility !== false && lost.includes(eff.effectId)) continue;
-      if (!checkActiveCondition(eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, declarer)) continue;
+      if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, declarer)) continue;
       // ⚠victim 条件は**盤面状態込み**で見る（`matchesStateFilter`＝凍結/ダウン等）＝他軸と同じ規約。
       if (spec.victimFilter
         && (!matchesFilter(victimCard, spec.victimFilter) || !matchesStateFilter(state, victimZone, spec.victimFilter))) continue;
@@ -1412,8 +1413,7 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
       if (candidate.victimFilter && !matchesFilter(victimCard, candidate.victimFilter)) continue;
       // 🆕2026-11-27（`O-548`・`WX26-P2-057-E1`）＝**宣言者の下**を捨てる形は下の専用分岐で処理する。
       if (candidate.underOf === 'declarer') {
-        if (!checkActiveCondition(
-          eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, holder,
+        if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, holder,
           undefined, undefined, ctx.currentPhase as import('../types').TurnPhase | undefined,
         )) continue;
         const hz = state.field.signi.findIndex(s => s?.at(-1) === holder);
@@ -1433,8 +1433,7 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
           replaced: true,
         };
       }
-      if (!checkActiveCondition(
-        eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, holder,
+      if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, holder,
         undefined, undefined, ctx.currentPhase as import('../types').TurnPhase | undefined,
       )) continue;
       const minimum = candidate.minUnderCards ?? (candidate.count === 'ALL' ? 1 : candidate.count);
@@ -1518,7 +1517,7 @@ export function applyEffectLeaveSelfDownSubstitute(
   for (const eff of declaredContinuousEffects(victimNum, state, ctx.cardMap)) {
     if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'STUB') continue;
     if ((eff.action as import('../types/effects').StubAction).id !== 'BATTLE_LEAVE_REPLACE_WITH_DOWN') continue;
-    if (!checkActiveCondition(eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, victimNum)) continue;
+    if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, victimNum)) continue;
     const down = [...(state.field.signi_down ?? [false, false, false])] as boolean[];
     down[zone] = true;
     const nextState: PlayerState = { ...state, field: { ...state.field, signi_down: down as [boolean, boolean, boolean] } };
@@ -1555,7 +1554,7 @@ export function applyEffectLeaveSelfExileSubstitute(
   for (const eff of declaredContinuousEffects(victimNum, state, ctx.cardMap)) {
     if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'STUB') continue;
     if ((eff.action as import('../types/effects').StubAction).id !== 'BATTLE_LEAVE_REPLACE_WITH_EXILE') continue;
-    if (!checkActiveCondition(eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, victimNum)) continue;
+    if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, victimNum)) continue;
     // ⚠**行き先だけを差し替える**＝下敷き／チャーム／アクセの後始末は `removeFromField` の共通規約に従う。
     const removed = removeFromField(victimNum, state);
     const nextState: PlayerState = { ...removed, excluded: [...(removed.excluded ?? []), victimNum] };
@@ -1597,7 +1596,7 @@ export function applyEffectLeaveResonaSelfTrashSubstitute(
       if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'STUB') continue;
       const act = eff.action as import('../types/effects').StubAction;
       if (act.id !== 'RESONANCE_LEAVE_SELF_TRASH_SUBSTITUTE') continue;
-      if (!checkActiveCondition(eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, declarer)) continue;
+      if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, declarer)) continue;
       // 🔴**victim はレゾナ限定**＝落とすと「＜宇宙＞でない普通のシグニ」まで守る過剰実行になる。
       if (victimCard?.Type !== 'レゾナ') continue;
       if (!(victimCard?.CardClass ?? '').includes('宇宙')) continue;
@@ -1720,7 +1719,7 @@ export function applyEffectLeaveSelfFacedownSubstitute(
     if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'STUB') continue;
     const act = eff.action as import('../types/effects').StubAction;
     if (act.id !== 'SELF_LEAVE_FACEDOWN_SECOND_MAIN') continue;
-    if (!checkActiveCondition(eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, victimNum)) continue;
+    if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, victimNum)) continue;
     const moved = moveFieldSigniFacedown(state, victimNum);
     if (!moved.target) return { ctx, replaced: false };   // 裏向き枠が埋まっている＝置換できない
     const nextState: PlayerState = {
@@ -1812,7 +1811,7 @@ export function applyEffectLeaveDownProtectorSubstitute(
       if (act.id !== 'EFFECT_LEAVE_REPLACE_WITH_DOWN_SELF') continue;
       const spec = act.leaveDownProtector;
       if (!spec) continue;
-      if (!checkActiveCondition(eff.activeCondition, state, attackerState, victimOwnerTurn, ctx.cardMap, declarer)) continue;
+      if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, declarer)) continue;
       // ⚠victim 条件は**盤面状態込み**で見る（他軸と同じ規約）。
       if (spec.victimFilter
         && (!matchesFilter(victimCard, spec.victimFilter) || !matchesStateFilter(state, victimZone, spec.victimFilter))) continue;
@@ -13558,7 +13557,8 @@ function applyClassEffectLevelAs(effect: CardEffect, ctx: ExecCtx): CardEffect {
     return out;
   };
   return { ...effect, action: widen(effect.action) as EffectAction, ...(effect.cost ? { cost: widen(effect.cost) as CardEffect['cost'] } : {}),
-    ...(effect.condition ? { condition: widen(effect.condition) as CardEffect['condition'] } : {}) };
+    ...(effect.condition ? { condition: widen(effect.condition) as CardEffect['condition'] } : {}),
+    ...(effect.resolveCondition ? { resolveCondition: widen(effect.resolveCondition) as CardEffect['condition'] } : {}) };
 }
 
 export function executeEffect(effectIn: CardEffect, ctx: ExecCtx): ExecResult {
@@ -13573,6 +13573,17 @@ export function executeEffect(effectIn: CardEffect, ctx: ExecCtx): ExecResult {
   // 🆕§5.3 `O-543`＝「ターン終了時まで、この能力を失う」（`LOSE_THIS_ABILITY_THIS_TURN`）で失った能力は解決しない。
   if (ctx.ownerState.effects_lost_this_turn?.includes(effect.effectId)) {
     return done(addLog(ctx, 'この能力は失われているため何もしない'));
+  }
+  // 🆕2026-12-07（§5.8 レベル1・公式FAQ `WX17-067`「その処理時に手札の枚数と凶蟲のシグニの有無を確認」／
+  //   `WX13-096`「実際に効果を処理する際に参照します」）＝【自】【出】の「〜場合、」は**解決時に**確かめる。
+  if (effect.resolveCondition && !evalCondition(effect.resolveCondition, ctx)) {
+    return done(addLog(ctx, '条件を満たしていないため何も起きない'));
+  }
+  if (effect.resolveActiveCondition && !checkActiveCondition(
+    effect.resolveActiveCondition, ctx.ownerState, ctx.otherState, ctx.isOwnerTurn ?? true, ctx.cardMap,
+    ctx.sourceCardNum, ctx.effectivePowers, undefined, ctx.currentPhase as import('../types').TurnPhase | undefined,
+  )) {
+    return done(addLog(ctx, '条件を満たしていないため何も起きない'));
   }
   // 「ホログラフの効果によって〜する場合、代わりに」（WX16-004-E1）の発動元判定。
   // 判定は **データ側の CardEffect.holograph**（parser がコスト表記「ホログラフ」から立て、
@@ -13863,7 +13874,10 @@ function resumeSelectTargetImpl(
       }
       return result;
     }
-    cur = { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners };
+    // 🆕2026-12-07（§5.8 レベル1・`WX10-024-E2`）＝適用した処理が確定させた「それ」（`storedTargetCards`）を続きへ持ち越す。
+    //   🔴旧＝落としていた＝「対戦相手のシグニ１体を対象とし…【チャーム】にする。このターン…それはアタックできない」で、
+    //   付け先を選んだ回（相手のシグニが2体以上）は後段が「対象が確定していない」で空振りしていた。
+    cur = { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards };
   }
   if (batchShuffleTransfer && selected.length > 0) {
     const shuffled = execShuffleDeck({ type: 'SHUFFLE_DECK', owner: (pending.thenAction as TransferToDeckAction).source.owner as Owner }, cur);

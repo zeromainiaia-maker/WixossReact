@@ -2,6 +2,7 @@ import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { checkActiveCondition, collectBanishPreventShield, collectRiseBanishSubstitutes } from '../../engine/effectEngine';
 import { acceCardsAt } from '../../utils/acce';
+import { acAll } from '../../engine/effectConditions';
 
 export type MandatoryAttackerBanishSubstitute =
   | { kind: 'prevent_lose_ability'; sourceNum: string; effectId: string }
@@ -41,7 +42,7 @@ export function selectMandatoryAttackerBanishSubstitute(args: {
     effectsOf(acceNum).some(eff => {
       const action = eff.action as StubAction;
       return eff.effectType === 'CONTINUOUS' && action.type === 'STUB' && action.id === 'ACCE_BANISH_SELF_TRASH' &&
-        checkActiveCondition(eff.activeCondition, state, otherState, true, cardMap, acceNum);
+        checkActiveCondition(acAll(eff)!, state, otherState, true, cardMap, acceNum);
     }),
   );
   if (trashAcce) return { kind: 'trash_acce', cardNum: trashAcce };
@@ -56,7 +57,7 @@ export function selectMandatoryAttackerBanishSubstitute(args: {
   const hasArtemisSubstitute = !!riseSub && effectsOf(victimNum).some(eff => {
     const action = eff.action as StubAction;
     return eff.effectType === 'CONTINUOUS' && action.type === 'STUB' && action.id === 'BANISH_SUBSTITUTE_RISE_STACK' &&
-      checkActiveCondition(eff.activeCondition, state, otherState, true, cardMap, victimNum);
+      checkActiveCondition(acAll(eff)!, state, otherState, true, cardMap, victimNum);
   });
   if (hasArtemisSubstitute && riseSub) {
     return { kind: 'trash_rise_under', cardNums: stack.slice(0, riseSub.count) };

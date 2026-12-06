@@ -4,6 +4,7 @@ import type { CardEffect, StubAction, TargetFilter } from '../../types/effects';
 import { checkActiveCondition, collectGrantedFromLayer } from '../../engine/effectEngine';
 import { cardOf } from '../../engine/effectExecutor';
 import { matchesFilter } from '../../engine/execUtils';
+import { acAll } from '../../engine/effectConditions';
 
 /**
  * §5.3 `O-177`：**このターンのライフバースト抑制が、いま公開された1枚に効くか。**
@@ -90,8 +91,7 @@ export function crashSourceSuppressesLifeBurst(
     if (eff.effectType !== 'CONTINUOUS') return false;
     const act = eff.action as StubAction | undefined;
     if (act?.type !== 'STUB' || act.id !== 'SUPPRESS_LIFE_BURST_ON_CRASH') return false;
-    return checkActiveCondition(
-      eff.activeCondition, sourceOwnerState, sourceOpponentState, isSourceOwnerTurn, cardMap, crashSourceCardNum,
+    return checkActiveCondition(acAll(eff)!, sourceOwnerState, sourceOpponentState, isSourceOwnerTurn, cardMap, crashSourceCardNum,
     );
   });
 }

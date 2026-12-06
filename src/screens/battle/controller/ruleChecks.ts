@@ -20,6 +20,7 @@ import { resolveLrigAttackContinuation } from '../attackNegation';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle, type PlayerStateKey } from './battleController';
 import type { PerformCtx } from './performCtx';
+import { acAll } from '../../../engine/effectConditions';
 
 /**
  * 🆕**盤面が動くたびに回る「ルール処理」8本**（§5.7 `S-5d` 第3段・2026-09-19）。
@@ -328,7 +329,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
               e.effectType === 'CONTINUOUS' &&
               banishRedirectAppliesFrom(e.action, n, null, p0Attrs) &&
               banishRedirectFrontMatches(e.action, zi, p0Attrs) &&
-              checkActiveCondition(e.activeCondition, opState, currentOwner, opIsOwnerTurnP0, battleCardMap, n),
+              checkActiveCondition(acAll(e)!, opState, currentOwner, opIsOwnerTurnP0, battleCardMap, n),
             );
           });
         const redirectBanishToHandP0 = opState.banish_redirect_to_hand === true;

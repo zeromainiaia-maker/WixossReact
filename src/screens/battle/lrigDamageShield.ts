@@ -3,6 +3,7 @@ import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { checkActiveCondition } from '../../engine/effectEngine';
 import { hasActivePreventDamageWindow } from './battleUtils';
+import { acAll } from '../../engine/effectConditions';
 
 const baseCardNum = (id: string): string => id.split('#')[0];
 
@@ -63,7 +64,7 @@ export function resolveLrigDamageShield(args: {
       // §6.4 O-10: 「1回防いだらこの能力を失う」宣言は、そのターン既に使っていたら**もう防がない**。
       if ((eff.action as StubAction).loseAbilityAfterUse && lostThisTurn.includes(eff.effectId)) continue;
       // ⚠防御側は常に非ターンプレイヤー（ルリグアタックは相手のターン中）＝`isOwnerTurn=false`。
-      if (!checkActiveCondition(eff.activeCondition, defender, attacker, false, cardMap, num)) continue;
+      if (!checkActiveCondition(acAll(eff)!, defender, attacker, false, cardMap, num)) continue;
       if (id === 'PREVENT_LOW_LEVEL_LRIG_DAMAGE') {
         // ⚠上限は宣言の `value` から読む（parser が落としていると全レベルに効く過剰効果になる）。
         const maxLevel = typeof (eff.action as StubAction).value === 'number'

@@ -11,6 +11,7 @@ import {
 } from './costs';
 import { energyPoolCardNums } from './energyPaySource';
 import { meetsRestriction } from './growLogic';
+import { condAll } from '../../engine/effectConditions';
 
 /**
  * 手札スペルが**いま発動できるか**（提示の可否＋請求される実効コスト）を1か所で判定する純関数群
@@ -157,7 +158,7 @@ export function checkSpellUse(p: {
     !dissonaBlocked && !lowCostBlocked &&
     meetsRestriction(card.Restriction, payer.lrigClass, hasIgnoreLrigRestriction(my, effectsMap, 'spell', card)) &&
     !cardNameUseBlocked(my, card.CardName, card.Type) &&
-    (!eff?.condition || evalUseCondition(eff.condition, my, op, cardMap, cardNum, p.turnPhase, p.effectivePowers));
+    (!eff?.condition || evalUseCondition(condAll(eff)!, my, op, cardMap, cardNum, p.turnPhase, p.effectivePowers));
 
   return { usable, affordable, effectiveCost, extraCosts };
 }

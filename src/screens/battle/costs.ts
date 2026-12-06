@@ -9,6 +9,7 @@ import { LRIG_ALL_NAMES_SENTINEL, checkActiveCondition, evalConditionForContinuo
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { canSatisfyDiscardGroups, matchSelectionGroups, fieldCandidates, matchesFilter, satisfiesSelectionConstraint, canAddToSelection, splitColors } from '../../engine/execUtils';
 import { toHalfWidth } from './battleUtils';
+import { acAll } from '../../engine/effectConditions';
 
 /** WX15-067: 使用宣言中に選んだ相手ウィルス数を、このスペルだけのコストへ適用する。 */
 export function applyMeltFactPreUseCost(cardNum: string, cost: string, virusRemovalByZone?: number[]): string {
@@ -1386,7 +1387,7 @@ export function isEnaMultiStripped(
   const hasStripEffect = (cardNum: string) => (effectsMap.get(getCardNum(cardNum)) ?? []).some(e =>
     e.effectType === 'CONTINUOUS' && e.action?.type === 'STUB' &&
     (e.action as { id?: string }).id === 'STRIP_OPP_ENA_MULTI_ENA' &&
-    (!e.activeCondition || checkActiveCondition(e.activeCondition, opponent, payer, isOpponentTurn, cardMap, cardNum)));
+    (!acAll(e) || checkActiveCondition(acAll(e)!, opponent, payer, isOpponentTurn, cardMap, cardNum)));
   return opponent.field.signi.some(stack => { const top = stack?.at(-1); return !!top && hasStripEffect(top); })
     || (!!opponent.field.lrig.at(-1) && hasStripEffect(opponent.field.lrig.at(-1)!));
 }

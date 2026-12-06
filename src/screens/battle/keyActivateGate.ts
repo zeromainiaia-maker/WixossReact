@@ -5,6 +5,7 @@ import { keyActivatedTimingMatchesPhase } from './battleUtils';
 import { matchesTrashArtsFromLrigDeckCost } from './artsTrashCost';
 import { canPayAttachedOrUnderTrash } from './attachedOrUnderCost';
 import { effectiveCoinCost } from './lrigActivateGate';
+import { condAll } from '../../engine/effectConditions';
 
 /**
  * 🆕2026-10-21＝**キーの【起】がいま撃てるか**（提示の可否）を1か所で判定する純関数。
@@ -73,7 +74,7 @@ export function canActivateKeyEffect(eff: CardEffect, p: KeyActivateGateInput, k
   if ((cost?.lifeTrash ?? 0) > my.life_cloth.length) return false;
   // 「シグニに付いているカード1枚か下にあるカード1枚をトラッシュに置く」（§5.3 `O-313`・`WXK10-018-E2`）。
   if (cost?.attachedOrUnderTrash && !canPayAttachedOrUnderTrash(my, cost.attachedOrUnderTrash.count)) return false;
-  if (eff.condition && !evalUseCondition(eff.condition, my, op, cardMap, keyNum, phase, p.effectivePowers)) return false;
+  if (condAll(eff) && !evalUseCondition(condAll(eff)!, my, op, cardMap, keyNum, phase, p.effectivePowers)) return false;
   return true;
 }
 

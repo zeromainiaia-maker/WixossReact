@@ -2,6 +2,7 @@ import type { CardData, PlayerState } from '../../types';
 import { liveAutoEffectsOf } from '../../engine/triggerCollect';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { evalUseCondition } from '../../engine/execUtils';
+import { condAll } from '../../engine/effectConditions';
 
 /**
  * 「このシグニが対戦相手の、能力か効果の対象になったとき、このシグニを裏向きにし、表向きにする」
@@ -48,7 +49,7 @@ export function resolveTargetDodgeFlip(args: {
       if (eff.triggerCondition?.turnOwner === 'opponent' && isTargetOwnerTurn) continue;
       if (eff.triggerCondition?.turnOwner === 'self' && !isTargetOwnerTurn) continue;
       // 「あなたの場に他の＜ブルアカ＞のシグニがある場合」＝使用条件。⚠落とすと単騎でも回避する。
-      if (eff.condition && !evalUseCondition(eff.condition, state, sourceState, cardMap, num, args.turnPhase as never)) continue;
+      if (condAll(eff) && !evalUseCondition(condAll(eff)!, state, sourceState, cardMap, num, args.turnPhase as never)) continue;
       dodged.push(num);
       state = {
         ...state,

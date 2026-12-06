@@ -5,6 +5,7 @@ import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { evalCondition } from '../../engine/execUtils';
 import type { ExecCtx } from '../../engine/effectExecutor';
 import { liveEffectsOf } from '../../engine/triggerCollect';
+import { condAll } from '../../engine/effectConditions';
 
 /**
  * CPU の**選択の精緻化**（§8／§6.4 `O-1` (g)）＝「どれを出すか／どれで殴るか」を盤面から決める純関数。
@@ -262,7 +263,7 @@ export function cpuAttackProfiles(
       ...cpuSt.field.signi.map(st => st?.at(-1)).filter((n, i): n is string => !!n && i !== zone),
       cpuSt.field.lrig.at(-1), cpuSt.field.assist_lrig_l?.at(-1), cpuSt.field.assist_lrig_r?.at(-1),
     ].filter((n): n is string => !!n);
-    const condOk = (src: string) => (e: CardEffect) => !e.condition || evalCondition(e.condition, {
+    const condOk = (src: string) => (e: CardEffect) => !condAll(e) || evalCondition(condAll(e)!, {
       ownerState: cpuSt, otherState: huSt, cardMap, effectsMap, effectivePowers: powers,
       sourceCardNum: src, triggeringCardNum: top, currentPhase: 'ATTACK_SIGNI', isOwnerTurn: true, logs: [],
     } as ExecCtx);

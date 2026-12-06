@@ -10,6 +10,7 @@ import type { EnergyPayEntry } from './energyPaySource';
 import { canOfferHandActivate } from './handActivateCost';
 import { canOfferTrashActivate } from './trashActivateCost';
 import { applyActivateCostZero } from './activateCostZero';
+import { condAll } from '../../engine/effectConditions';
 
 /**
  * 🆕**場以外の【起】の提示判定**（§5.7 `S-7`・2026-09-17）＝トラッシュ／エナゾーン／手札にあるカードの【起】を
@@ -102,7 +103,7 @@ export function listOffFieldActivatableEffects(p: {
     if (eff.usageLimit === 'once_per_turn' && my.actions_done?.includes(eff.effectId)) continue;
     if (eff.usageLimit === 'twice_per_turn' && (my.actions_done ?? []).filter(id => id === eff.effectId).length >= 2) continue;
     if (eff.usageLimit === 'once_per_game' && my.game_actions_done?.includes(eff.effectId)) continue;
-    if (eff.condition && !evalUseCondition(eff.condition, my, op, cardMap, cardNum, p.turnPhase as TurnPhase, p.effectivePowers)) continue;
+    if (condAll(eff) && !evalUseCondition(condAll(eff)!, my, op, cardMap, cardNum, p.turnPhase as TurnPhase, p.effectivePowers)) continue;
     if (zone === 'hand') {
       // 払えるコストの形（エナ・自分を捨てる・相手のウィルス・場のシグニのトラッシュ）と、ウィルス／場のシグニの在庫。
       // 🔴2026-09-17 まで判定が無く `WX18-036-E3` が場のシグニを払わず撃てた（§5.3 `O-533` で支払いを実装）。

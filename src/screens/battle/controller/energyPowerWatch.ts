@@ -7,6 +7,7 @@ import { grantedStoreWatchers } from '../../../engine/grantedStore';
 import { mainPhaseGateOkFor } from '../../../engine/triggerCollect';
 import { reserveGrantedAutoUsage } from '../grantedAuto';
 import { generateUUID } from '../battleUtils';
+import { condAll } from '../../../engine/effectConditions';
 
 /** 前回観測した盤面（エナの中身とシグニのパワー）。 */
 export interface EnergyPowerSnapshot {
@@ -78,8 +79,8 @@ export function collectEnergyPowerTriggers(p: {
         //   `mainPhaseGateOk` を通らない。**フェイズ語彙を1つも見ていなかった**ので素の版を直接呼ぶ。
         if (!mainPhaseGateOkFor(eff, bs.turn_phase, bs.active_user_id ?? undefined, ownerId)) continue;
         if (eff.condition?.type === 'IS_MY_TURN' && !isOwnerActiveTurn) continue;
-        if (eff.condition && eff.condition.type !== 'IS_MY_TURN'
-            && !evalUseCondition(eff.condition, st, op, cardMap, ecLrigTop, bs.turn_phase, curPowers)) continue;
+        if (condAll(eff) && condAll(eff)!.type !== 'IS_MY_TURN'
+            && !evalUseCondition(condAll(eff)!, st, op, cardMap, ecLrigTop, bs.turn_phase, curPowers)) continue;
         if (!reserveGrantedAutoUsage(st, eff, autoUsedByKey[key])) continue;
         entries.push({ id: generateUUID(), playerId: ownerId, cardNum: ecLrigTop, effectId: eff.effectId,
           label: `${cardMap.get(ecLrigTop)?.CardName ?? ecLrigTop} の【自】効果（エナチャージ時・付与能力）`, effect: eff });
@@ -98,8 +99,8 @@ export function collectEnergyPowerTriggers(p: {
           if (!mainPhaseGateOkFor(eff, bs.turn_phase, bs.active_user_id ?? undefined, ownerId)) continue;   // `O-64`
           // 「あなたのターンの間」= IS_MY_TURN（evalでは常にtrueのため、ここで自ターン判定）
           if (eff.condition?.type === 'IS_MY_TURN' && !isOwnerActiveTurn) continue;
-          if (eff.condition && eff.condition.type !== 'IS_MY_TURN'
-              && !evalUseCondition(eff.condition, st, op, cardMap, topNum, bs.turn_phase, curPowers)) continue;
+          if (condAll(eff) && condAll(eff)!.type !== 'IS_MY_TURN'
+              && !evalUseCondition(condAll(eff)!, st, op, cardMap, topNum, bs.turn_phase, curPowers)) continue;
           if (!reserveGrantedAutoUsage(st, eff, autoUsedByKey[key])) continue;   // タスク12(cxx)
           entries.push({ id: generateUUID(), playerId: ownerId, cardNum: topNum, effectId: eff.effectId,
             label: `${cardMap.get(topNum)?.CardName ?? topNum} の【自】効果（エナチャージ時）`, effect: eff });

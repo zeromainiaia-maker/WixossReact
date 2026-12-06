@@ -103,6 +103,7 @@
 | R-77 | **「（条件の）N枚を〜する。そうした場合」で条件に合うカードが N 枚に満たなければ、1枚も〜できず「そうした場合」も起きない**（「それぞれレベルの異なる」等の選び方の制約も含めて数える。公式FAQ `WX17-028`・`WX14-030`・`WX06-001`・2026-12-05） | `exactTargetCountShortfall`（`effectExecutor.ts`）＝`findValidConstrainedSelection` | golden「レガシーの Lv4/5」⑩・`O-530` |
 | R-78 | **「アップフェイズにアップしない」は凍結とは別**＝条件（感染状態など）が続くかぎり毎回アップしない（2026-12-05・`WX19-077`） | `collectInfectedNoUpZones` → `applyUpPhaseToField(noUpZones)` | golden ⑤・実機 `V-335` |
 | R-79 | **能力の喪失と付与の順番**＝後から適用された効果が前の効果を上書きする（公式FAQ⑫）。「能力を失う」だけなら**失った後に得た能力は有効**（FAQ⑪）／「新たに得られない」付きは後から得る能力も止める。適用の時点＝1回きりの効果は解決した時点・【常】はその【常】を持つカードが場に出た時点（2026-12-06・`WX05-019`・ユーザー決定） | `engine/abilityStamps.ts`（時計・`stampAbilityRecords`＝`executeAction`／`gateResume` の後で新しい喪失・付与に時点を刻む・`survivingEffects`／`grantSurvives`）・印 `noNewGain`（`sourceTextPayloads.stampNoNewGain`） | golden `§5.8 WX05-019 能力の喪失と付与の順番`・`ルーブル：【常】で能力を失った後に得た能力` |
+| R-80 | **【自】【出】の「〜場合、」は誘発時ではなく効果を処理するときに確かめる**＝誘発は条件に関わらず起き、満たさなければ何も起きない（それでも《ターン１回》は使う）（公式FAQ `WX17-067`・`WX13-096`・`WX25-P2-034`・2026-12-07） | `resolveCondition`／`resolveActiveCondition`（`sourceTextPayloads.stampConditionAtResolution` が原文から移す）を `executeEffect` が解決時に評価。⚠ターンの窓と効果元自身の状態は誘発時のまま | golden「§5.8 レベル1 【自】【出】の「〜場合、」は解決時に確かめる」 |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

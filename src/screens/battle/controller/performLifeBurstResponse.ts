@@ -12,6 +12,7 @@ import { battleOppLifeCrashSourceMatches } from '../lifeCrashTriggers';
 import { consumeDamagedJust, consumeLifeBurstDouble } from '../turnScopedState';
 import { effectCheckDestination } from '../checkByEffect';
 import type { PerformCtx } from './performCtx';
+import { condAll } from '../../../engine/effectConditions';
 
 /**
  * 🆕§5.7 `S-5c` 第2段（2026-09-18）＝`BattleScreen` から**逐語で移設**し、I/O と材料（`PerformCtx`）を注入にした。
@@ -143,8 +144,8 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
         //   ⚠**順番が本体**＝`oppLimitOk` は呼ぶだけで《ターン1回》／《ゲーム1回》を**消費する**ので、
         //     条件判定を後ろに置くと不成立の回にも回数が減る。
         //   ⚠主語は効果の持ち主（`op`＝クラッシュした側）＝「対戦相手のライフクロス」は `my`。
-        if (eff.condition
-          && !evalUseCondition(eff.condition, op, my, ctx.cardMap, topNum, ctx.bs.turn_phase, ctx.effectivePowers)) continue;
+        if (condAll(eff)
+          && !evalUseCondition(condAll(eff)!, op, my, ctx.cardMap, topNum, ctx.bs.turn_phase, ctx.effectivePowers)) continue;
         if (!oppLimitOk(eff)) continue;
         const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
         oppCrashTriggers.push({
@@ -164,8 +165,8 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       // 🆕§5.3 `O-400`：付与能力側も同じ＝**`oppLimitOk` の手前で** `condition` を評価する。
       //   こちらが `WX25-P2-009-E1`（`INSTALL_GAME_GRANTED_AUTO` で積んだ《ゲーム1回》）の本体の経路。
       //   ⚠付与能力には盤面の場所が無いので、`sourceCardNum` には `effectId` を渡す（LIFE_COUNT は参照しない）。
-      if (eff.condition
-        && !evalUseCondition(eff.condition, op, my, ctx.cardMap, eff.effectId, ctx.bs.turn_phase, ctx.effectivePowers)) continue;
+      if (condAll(eff)
+        && !evalUseCondition(condAll(eff)!, op, my, ctx.cardMap, eff.effectId, ctx.bs.turn_phase, ctx.effectivePowers)) continue;
       if (!oppLimitOk(eff)) continue;
       oppCrashTriggers.push({
         id: generateUUID(),

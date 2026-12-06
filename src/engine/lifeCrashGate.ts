@@ -1,6 +1,7 @@
 import type { CardData, LifeCrashPreventionSpec, PlayerState } from '../types';
 import type { CardEffect, StubAction } from '../types/effects';
 import { checkActiveCondition } from './effectEngine';
+import { acAll } from './effectConditions';
 
 /**
  * 「ライフクロスは〜**クラッシュされない**／N枚まで**しかクラッシュされ**ない」の**唯一の判定点**
@@ -109,14 +110,14 @@ export function collectLifeCrashPreventions(
   for (const [num, eff] of preventionCandidates(victim, effectsMap)) {
     const spec = continuousPreventionSpec(eff);
     if (!spec) continue;
-    if (!checkActiveCondition(eff.activeCondition, victim, opponent, isVictimTurn, cardMap, num)) continue;
+    if (!checkActiveCondition(acAll(eff)!, victim, opponent, isVictimTurn, cardMap, num)) continue;
     out.push(spec);
   }
   // 相手の場の宣言は `protects:'each_player'` のときだけ自分に効く。
   for (const [num, eff] of preventionCandidates(opponent, effectsMap)) {
     const spec = continuousPreventionSpec(eff);
     if (!spec || spec.protects !== 'each_player') continue;
-    if (!checkActiveCondition(eff.activeCondition, opponent, victim, !isVictimTurn, cardMap, num)) continue;
+    if (!checkActiveCondition(acAll(eff)!, opponent, victim, !isVictimTurn, cardMap, num)) continue;
     out.push(spec);
   }
   return out;

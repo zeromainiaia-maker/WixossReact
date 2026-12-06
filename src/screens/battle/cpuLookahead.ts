@@ -21,6 +21,7 @@ import {
 } from './cpuInteraction';
 import { declarationScalingCost, type DeclarationScalingCost } from './cpuDeclarationCost';
 import { clearTurnEndScopedState } from './turnScopedState';
+import { acAll } from '../../engine/effectConditions';
 
 /**
  * 🆕**浅い先読み**（§5.7 `S-4`・案A・2026-09-17）＝盤面をコピーして **engine だけで効果を解決**し、結果の盤面を採点する。
@@ -844,7 +845,7 @@ export function applyLeaveTriggersSim(
         if (Array.isArray(c.fromZones) && !(c.fromZones as string[]).includes('field')) continue;
         if ((e.timing ?? []).includes('ON_TRASH') && !(e.timing ?? []).some(t => t !== 'ON_TRASH' && timings.includes(t)) && !Array.isArray(c.fromZones) && !c.fromFieldByCostOrEffect && !c.byEffect) continue;
         const owner = side === 'cpu' ? cpu : opp, other = side === 'cpu' ? opp : cpu;
-        if (e.activeCondition && !checkActiveCondition(e.activeCondition, owner, other, ownerTurn, lctx.cardMap, id)) continue;
+        if (acAll(e) && !checkActiveCondition(acAll(e)!, owner, other, ownerTurn, lctx.cardMap, id)) continue;
         const res = simulateEffect(e, id, owner, other, { ...lctx, isCpuTurn: ownerTurn, inLeaveTrigger: true });
         if (!res) continue;
         if (side === 'cpu') { cpu = res.cpu; opp = res.opp; } else { opp = res.cpu; cpu = res.opp; }
@@ -876,7 +877,7 @@ export function cpuAttackTriggerEffectsOf(
     && (e.triggerScope === undefined || e.triggerScope === 'self')
     && e.mandatory !== false
     && !e.triggerCondition?.byEffect && !e.triggerCondition?.bySigniEffect
-    && (!e.activeCondition || checkActiveCondition(e.activeCondition, cpu, opp, true, lctx.cardMap, id)));
+    && (!acAll(e) || checkActiveCondition(acAll(e)!, cpu, opp, true, lctx.cardMap, id)));
 }
 
 export function cpuOnPlayEffectsOf(id: string, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx): CardEffect[] {
@@ -887,7 +888,7 @@ export function cpuOnPlayEffectsOf(id: string, cpu: PlayerState, opp: PlayerStat
     && e.mandatory !== false
     && !e.triggerCondition?.byEffect && !e.triggerCondition?.bySigniEffect
     && onPlayOriginMatches(e, 'hand')
-    && (!e.activeCondition || checkActiveCondition(e.activeCondition, cpu, opp, true, lctx.cardMap, id)));
+    && (!acAll(e) || checkActiveCondition(acAll(e)!, cpu, opp, true, lctx.cardMap, id)));
 }
 
 /**

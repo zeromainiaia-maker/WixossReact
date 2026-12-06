@@ -2,6 +2,7 @@ import type { CardData, PlayerState } from '../../types';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { CardEffect } from '../../types/effects';
 import { checkActiveCondition, collectLrigColorAndLimitMods } from '../../engine/effectEngine';
+import { acAll } from '../../engine/effectConditions';
 
 const baseCardNum = (id: string): string => id.split('#')[0];
 
@@ -100,7 +101,7 @@ export function collectOppDeclaredLrigLimitDelta(
       const act = eff.action as import('../../types/effects').LrigLimitModifyAction;
       // 🆕`'any'`＝「（お互いのセンタールリグに影響する）」＝宣言側の場から相手側にも掛かる。
       if (act.owner !== 'opponent' && act.owner !== 'any') continue;
-      if (!checkActiveCondition(eff.activeCondition, declarerState, victimState, isDeclarerTurn, cardMap, num)) continue;
+      if (!checkActiveCondition(acAll(eff)!, declarerState, victimState, isDeclarerTurn, cardMap, num)) continue;
       delta += act.delta;
     }
   }

@@ -4,6 +4,7 @@ import type { GrantKeywordAction } from '../../types/effects';
 import { hasApplicableAssassin, hasKeyword, isKeywordAbilityRemoved } from '../../utils/keywords';
 import { activeFieldGrantKeywordsForSigni, collectContinuousAbilitiesRemovedSigni } from '../../engine/effectEngine';
 import type { CardEffect } from '../../types/effects';
+import { acAll } from '../../engine/effectConditions';
 
 export interface SigniAttackKeywordState {
   isAssassin: boolean;
@@ -64,7 +65,7 @@ export function getSigniAttackKeywordState(
     ...activeFieldKeywords,
     ...continuous,
     ...((lostAll ? [] : cardMap.get(cardNum)?.effects ?? [])
-      .filter(effect => effect.effectType === 'CONTINUOUS' && effect.action.type === 'GRANT_KEYWORD' && !effect.activeCondition)
+      .filter(effect => effect.effectType === 'CONTINUOUS' && effect.action.type === 'GRANT_KEYWORD' && !acAll(effect))
       .map(effect => (effect.action as GrantKeywordAction).keyword)),
   ].filter(keyword => !isKeywordAbilityRemoved(cardNum, keyword, attacker.keyword_abilities_removed)));
 

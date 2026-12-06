@@ -23,6 +23,7 @@ import { effectiveLrigClass, meetsRestriction } from './growLogic';
 // ⚠`useTimeCostCandidates` は別名で受ける＝`use` 始まりだと eslint の `rules-of-hooks` が React Hook と
 //   誤認して警告を出す（`SpellCastModal` が同じ理由で `getTimeCostCandidates` に別名化している）。
 import { applyUseTimeCostReduction, resolveUseTimeCost, useTimeCostCandidates as getTimeCostCandidates } from './useTimeCost';
+import { acAll } from '../../engine/effectConditions';
 
 /**
  * 🆕**「条件を満たす場合、このアーツは追加で《X アイコン》を持つ」で足される使用タイミング**
@@ -42,7 +43,7 @@ export function collectExtraUseTimings(
     if (eff.effectType !== 'CONTINUOUS') continue;
     const act = eff.action as StubAction;
     if (act?.type !== 'STUB' || act.id !== 'EXTRA_USE_TIMING' || !act.extraUseTiming) continue;
-    if (!checkActiveCondition(eff.activeCondition, my, op, isMyTurn, cardMap, cardNum)) continue;
+    if (!checkActiveCondition(acAll(eff)!, my, op, isMyTurn, cardMap, cardNum)) continue;
     out.add(act.extraUseTiming.timing);
   }
   return out;
@@ -108,7 +109,7 @@ export function collectEnaAllMulti(
       (e.action as { keyword: string }).keyword === 'マルチエナ' &&
       (e.action as { target: { count: unknown } }).target?.count === 'ALL' &&
       // グロウ条件等の activeCondition（WX05-006「エナの色が3種類以上」）を尊重
-      (!e.activeCondition || checkActiveCondition(e.activeCondition, my, op, isMyTurn, cardMap, cardNum))
+      (!acAll(e) || checkActiveCondition(acAll(e)!, my, op, isMyTurn, cardMap, cardNum))
     );
   if (my.field.signi.some(stack => { const top = stack?.at(-1); return !!top && hasAllMultiEffect(top); })) return true;
   const lrigTop = my.field.lrig.at(-1);

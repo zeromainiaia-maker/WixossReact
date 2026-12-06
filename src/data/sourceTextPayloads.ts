@@ -103,7 +103,72 @@ export function fillSourceTextPayloads(card: CardData, effects: readonly { effec
     stampOnPlayIcon(e, card, stats);
     stampGainedByOwnContinuous(e, card, stats);
     stampNoNewGain(e, card, stats);
+    stampConditionAtResolution(e, card, stats);
   }
+}
+
+/**
+ * 解決時に確かめてよい条件の型＝**盤面・このターンの記録・ターン**だけを読むもの。
+ *   ⚠効果元自身の状態（パワー・場所・アップ・どこから出たか）を読む型は入れない＝解決時には効果元が場を離れて
+ *   いることがあり、そのとき engine は印刷値へ落ちる（直前の情報を持たない）ので誘発時の判定のまま残す。
+ */
+export const RESOLVE_TIME_CONDITION_TYPES: ReadonlySet<string> = new Set([
+  'HAS_CARD_IN_FIELD', 'ARTS_USED_THIS_TURN', 'SPELL_USED_THIS_TURN', 'FIELD_HAS_GATE', 'TRASH_HAS_CARD',
+  'ENERGY_COUNT_FILTER', 'ENERGY_COUNT', 'HAND_COUNT', 'CHECK_ZONE_COUNT', 'FIELD_COUNT', 'FIELD_LEVEL_SUM',
+  'HAND_DISCARDED_THIS_TURN', 'TURN_HAND_DISCARD_GTE', 'ENERGY_TRASHED_BY_OPP', 'LRIG_TEAM_COUNT', 'CHARM_COUNT',
+  'LRIG_TRASH_COUNT', 'OPP_CARDS_MOVED_TO_DECK_THIS_TURN', 'SELF_DECK_TO_TRASH_THIS_TURN', 'TURN_OWNER',
+  'IS_MY_TURN', 'IS_OPPONENT_TURN', 'COUNT_THRESHOLD', 'ENERGY_COLOR_TYPES', 'ENERGY_HAS_CARD', 'VIRUS_COUNT',
+  'LRIG_STORY', 'AND',
+]);
+const resolveTimeOk = (c: unknown): boolean => {
+  const o = c as { type?: string; conditions?: unknown[] } | undefined;
+  return !!o?.type && RESOLVE_TIME_CONDITION_TYPES.has(o.type) && (o.type !== 'AND' || (o.conditions ?? []).every(resolveTimeOk));
+};
+const TURN_WINDOW_TYPES: ReadonlySet<string> = new Set(['TURN_OWNER', 'IS_MY_TURN', 'IS_OPPONENT_TURN']);
+/** アビリティブロックの「（〜とき、）〜場合、」＝条件が「場合」で書かれている（「かぎり」「の間」ではない）。 */
+export const CONDITION_AT_RESOLUTION_RE = /^(?:[^。「]*?(?:とき|時)、)?([^。「]*?)場合、/;
+
+/**
+ * 🆕2026-12-07（§5.8 レベル1）＝【自】【出】の「〜場合、」の条件を `resolveCondition`／`resolveActiveCondition` へ移す。
+ *   公式FAQ `WX17-067`「手札の枚数や凶蟲の有無に関わらず能力はトリガーします…その処理時に…確認して」／
+ *   `WX13-096`「実際に効果を処理する際に参照します」／`WX25-P2-034`「効果は何もありませんが発動はしていますので、
+ *   ターン1回制限のこの能力はこのターンもう発動しません」。
+ *   🔴旧＝誘発時にだけ確かめていた（通常召喚の【出】は `condition` をどこでも確かめていなかった＝`SP27-011` はレゾナが
+ *   無くても選べた）。移すと誘発の収集（`triggerCollect` ほか）は条件を見なくなり、`executeEffect` が解決時に確かめる。
+ *   ⚠判定は**アビリティブロック**。⚠冪等（移した後は `condition` が無いので何もしない）。
+ */
+export function stampConditionAtResolution(e: { effectId: string }, card: CardData, stats?: Record<string, number>): boolean {
+  const eff = e as Record<string, unknown> & { effectType?: string };
+  if (eff.effectType !== 'AUTO') return false;
+  if (!eff.condition && !eff.activeCondition) return false;
+  const block = (abilityBlockTextOf(card, e.effectId) ?? '').trim();
+  if (!/^【(?:自|出|チーム自|クロス自)】/.test(block)) return false;
+  const m = CONDITION_AT_RESOLUTION_RE.exec(block.replace(/^[^：]*：/, ''));
+  if (!m || /かぎり|の間、?$/.test(m[1])) return false;
+  // 【チーム自】の「＜チーム＞のルリグが3体いる」は能力があるかどうかの条件（「〜場合、」ではない）＝誘発時のまま残す。
+  const keep: ReadonlySet<string> = /^【チーム自】/.test(block) ? new Set([...TURN_WINDOW_TYPES, 'LRIG_TEAM_COUNT']) : TURN_WINDOW_TYPES;
+  let moved = false;
+  for (const [key, toKey] of [['condition', 'resolveCondition'], ['activeCondition', 'resolveActiveCondition']] as const) {
+    const c = eff[key] as { type?: string; conditions?: unknown[] } | undefined;
+    if (!c || !resolveTimeOk(c)) continue;
+    // ターンの条件（「対戦相手のターンの間、」）は誘発の窓＝誘発時のまま残す。AND は分ける。
+    if (keep.has(c.type!)) continue;
+    if (c.type === 'AND') {
+      const parts = c.conditions ?? [];
+      const turn = parts.filter(x => keep.has((x as { type?: string }).type ?? ''));
+      const rest = parts.filter(x => !keep.has((x as { type?: string }).type ?? ''));
+      if (rest.length === 0) continue;
+      eff[toKey] = rest.length === 1 ? rest[0] : { type: 'AND', conditions: rest };
+      if (turn.length === 0) delete eff[key];
+      else eff[key] = turn.length === 1 ? turn[0] : { type: 'AND', conditions: turn };
+    } else {
+      eff[toKey] = c;
+      delete eff[key];
+    }
+    moved = true;
+  }
+  if (moved && stats) stats.conditionAtResolution = (stats.conditionAtResolution ?? 0) + 1;
+  return moved;
 }
 
 /**

@@ -8160,6 +8160,13 @@ export interface CardEffect {
   // 発動できる条件（条件を満たさないと使えない）
   condition?: Condition;
 
+  // 🆕2026-12-07（§5.8 レベル1・公式FAQ `WX17-067`／`WX13-096`／`WX25-P2-034`）＝【自】【出】の「〜場合、」は
+  //   **誘発は条件に関わらず起き、効果を処理するときに確かめる**（満たさなければ何も起きないが、《ターン１回》は使う）。
+  //   `condition`／`activeCondition` のままだと誘発時にしか見ない（通常召喚の【出】は誘発時にも見ていなかった）ので、
+  //   `stampConditionAtResolution`（`src/data/sourceTextPayloads.ts`）がこちらへ移し、`executeEffect` が解決時に読む。
+  resolveCondition?: Condition;
+  resolveActiveCondition?: ActiveCondition;
+
   // 対戦相手ターン中の代替エナコスト（このフィールドがある場合、相手ターンはこちらを使う）
   altCostOppTurn?: EnergyCost[];
 
