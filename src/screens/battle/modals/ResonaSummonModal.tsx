@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import type { ResonaPaymentItem, ResonaSummonCandidate } from '../resonaSummon';
 import { resonaCombinedOptions, resonaFieldCardAt, resonaPaymentOptions, validateResonaSelection } from '../resonaSummon';
 import type { BattleModalCtx } from './types';
@@ -43,13 +43,13 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
   const selectionValid = validateResonaSelection(my, pending.payment, { items: selected }, battleCardMap);
   const paidFieldLevels = selected.filter(i => i.zone === 'field').reduce((sum, item) =>
     sum + (parseInt(battleCardMap.get(cardNum(item))?.Level ?? '0', 10) || 0), 0);
-  const resonaLevel = parseInt(battleCardMap.get(getCardNum(pending.cardNum))?.Level ?? '0', 10) || 0;
+  const resonaLevel = parseInt(cardOf(battleCardMap, pending.cardNum)?.Level ?? '0', 10) || 0;
 
   return createPortal(
     <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex, backgroundColor: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div onClick={e => e.stopPropagation()} style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12, padding: '22px 18px', width: 'min(92vw, 680px)', textAlign: 'center' }}>
         <p style={{ color: C.text, fontWeight: 'bold', margin: '0 0 6px' }}>
-          {battleCardMap.get(getCardNum(pending.cardNum))?.CardName ?? pending.cardNum} の【出現条件】
+          {cardOf(battleCardMap, pending.cardNum)?.CardName ?? pending.cardNum} の【出現条件】
         </p>
         <p style={{ color: C.textDim, fontSize: 12, margin: '0 0 14px' }}>{pending.appearance.rawText}</p>
         {sections.map((section, si) => (

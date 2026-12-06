@@ -3,7 +3,7 @@ import { artsLikeCostKind } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
-import { matchesFilter, getCardNum } from '../../../engine/execUtils';
+import { matchesFilter, cardOf } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
 import { ignoreArtsCostColors, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, canPayExceed, isMultiEna, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor, applyCostScalingTerms, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
 import { resolveUseTimeCost, useTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid } from '../useTimeCost';
@@ -136,7 +136,7 @@ export function ArtsModal(p: ArtsModalProps) {
               const encoreDiscardNeed = isEncore ? (encoreHandDiscard?.count ?? 0) : 0;
               const encoreHandOk = (n: string) => {
                 if (!encoreHandDiscard) return true;
-                const c = battleCardMap.get(getCardNum(n));
+                const c = cardOf(battleCardMap, n);
                 return !!c && c.Type === 'シグニ'
                   && (!encoreHandDiscard.story || matchesFilter(c, { story: encoreHandDiscard.story }));
               };
@@ -159,7 +159,7 @@ export function ArtsModal(p: ArtsModalProps) {
                 trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
                 extraWildCount: keySubCount,
                 banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                colorlessPayableColors: colorlessPayableColorsOf(pendingArtsCard.CardNum, effectsMap, battleCardMap.get(getCardNum(my.field.lrig.at(-1) ?? ''))?.Color),
+                colorlessPayableColors: colorlessPayableColorsOf(pendingArtsCard.CardNum, effectsMap, cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.Color),
                 wholeSubstitutes: myWholeEnergySubstitutes,
                 requiredSelectionCount: totalReq,
               }) &&

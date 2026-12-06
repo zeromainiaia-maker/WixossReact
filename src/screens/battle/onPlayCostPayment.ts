@@ -4,7 +4,7 @@
 //   ⚠本文は画面にあったものをそのまま移した（中断の `return` を `return null` にしただけ）。
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { getCardNum, payBeatSigniCost, payBeatSigniFromTrashCost, beatSigniCostCount } from '../../engine/effectExecutor';
+import { cardOf, payBeatSigniCost, payBeatSigniFromTrashCost, beatSigniCostCount } from '../../engine/effectExecutor';
 import { canSatisfyDiscardGroups } from '../../engine/execUtils';
 import { coinLedger } from '../../engine/coinAbilityNegation';
 import { recordEnergyPlacements } from '../../engine/energyPlacement';
@@ -62,7 +62,7 @@ export function payOnPlayCost(p: {
   } = p.sel;
   let opState: PlayerState | null = null;
   const cost = costEffect.cost;
-  const selectedDiscardCards = [...discardIndices].map(i => battleCardMap.get(getCardNum(placedState.hand[i])));
+  const selectedDiscardCards = [...discardIndices].map(i => cardOf(battleCardMap, placedState.hand[i]));
   if (cost?.discardGroups && !canSatisfyDiscardGroups(selectedDiscardCards, cost.discardGroups)) return null;
   // エナ消費はplacedState基準（チェーン2回目以降は前回の支払い結果を引き継ぐ）＝支払い元は funnel 1本（§6.4）
   const opcPool = placedState === my ? myEnergyPayPool : buildEnergyPayPool(placedState, energyPayCtx);
@@ -99,7 +99,7 @@ export function payOnPlayCost(p: {
     ...handDiscardHistoryRecord(placedState, discardNums),
     // handDiscardSigni コストで捨てたシグニのレベルを記録（COST_DISCARDED_SIGNI_LEVEL。WX25-P2-101「レベル１→代わりに－5000」）
     last_discarded_signi_level: discardNums.length > 0
-      ? (() => { const lv = parseInt(battleCardMap.get(getCardNum(discardNums[0]))?.Level ?? '', 10); return isNaN(lv) ? placedState.last_discarded_signi_level : lv; })()
+      ? (() => { const lv = parseInt(cardOf(battleCardMap, discardNums[0])?.Level ?? '', 10); return isNaN(lv) ? placedState.last_discarded_signi_level : lv; })()
       : placedState.last_discarded_signi_level,
     // 🆕🔴**§5.3 `O-328`（2026-09-11）＝ここが `last_discarded_signi_class` を一度も書いていなかった。**
     //   `classMatchesDiscardSigni`（「この方法で捨てたシグニと共通するクラスを持つ」）を持つ live 5効果は
@@ -108,7 +108,7 @@ export function payOnPlayCost(p: {
     //   **クラス制限が黙って消えた候補集合**（原文より広い＝過剰実行）になっていた。JSON も逆翻訳も正しく見える。
     //   ⚠レベル側と同じ規約＝**この支払いで捨てていれば1枚目で上書き、捨てていなければ据置**。
     last_discarded_signi_class: discardNums.length > 0
-      ? (battleCardMap.get(getCardNum(discardNums[0]))?.CardClass ?? placedState.last_discarded_signi_class)
+      ? (cardOf(battleCardMap, discardNums[0])?.CardClass ?? placedState.last_discarded_signi_class)
       : placedState.last_discarded_signi_class,
     // 「直前の能力コスト」の記録なので**この支払い分で上書き**する（ACTIVATED 経路 9626 と同じ規約）。
     // 従来は支払い前 state へ追記していたため前の能力のコストが残り、COST_TRASHED_MATCHES／
@@ -120,12 +120,12 @@ export function payOnPlayCost(p: {
     // 動的 filter が noMatch へ倒れて**効果が丸ごと no-op になる**（タスク12(xxix)(1) 第12波の検証で実測）。
     // 上と同じく**この支払い分で上書き**する（前の召喚の値を持ち越さない）。
     last_cost_hand_to_energy_level: isHandToEnergy && handPickedNums.length > 0
-      ? (() => { const lv = parseInt(battleCardMap.get(getCardNum(handPickedNums.at(-1)!))?.Level ?? '', 10); return Number.isFinite(lv) ? lv : undefined; })()
+      ? (() => { const lv = parseInt(cardOf(battleCardMap, handPickedNums.at(-1)!)?.Level ?? '', 10); return Number.isFinite(lv) ? lv : undefined; })()
       : undefined,
     // 色コスト（costIndices）は「トラッシュに置いたシグニ」ではないので energyTrashIndices だけを数える
     last_cost_energy_trash_level_sum: energyTrashIndices.size > 0
       ? [...energyTrashIndices].reduce((sum, i) => {
-          const lv = parseInt(battleCardMap.get(getCardNum(placedState.energy[i]))?.Level ?? '', 10);
+          const lv = parseInt(cardOf(battleCardMap, placedState.energy[i])?.Level ?? '', 10);
           return sum + (Number.isFinite(lv) ? lv : 0);
         }, 0)
       : undefined,

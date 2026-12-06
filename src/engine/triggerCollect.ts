@@ -10,7 +10,7 @@
  */
 import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
-import { evalUseCondition, matchesFilter, getCardNum, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
+import { evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
 import { normalizeKeywordName, keywordDisplayLabel } from '../utils/keywords';
 import { activeKeyAbilitySources, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
 import { acceCardsAt } from '../utils/acce';
@@ -67,7 +67,7 @@ export function collectEffectSpellUseTriggers(
   const entries: StackEntry[] = [];
   const usedIds: string[] = [];
   const otherUsedIds: string[] = [];
-  const usedSpell = ctx.cardMap.get(getCardNum(usedSpellNum));
+  const usedSpell = cardOf(ctx.cardMap, usedSpellNum);
   const side = (st: PlayerState, scopes: TriggerScope[], isCaster: boolean) => {
     const lrigTop = st.field.lrig.at(-1);
     const sources = [lrigTop, ...fieldSigniStacks(st).map(stack => stack?.at(-1))].filter((n): n is string => !!n);
@@ -90,7 +90,7 @@ export function collectEffectSpellUseTriggers(
         entries.push({
           id: ctx.genId(), playerId: isCaster ? casterId : otherId, cardNum: srcNum, effectId: eff.effectId,
           triggeringCardNum: usedSpellNum,
-          label: `${ctx.cardMap.get(getCardNum(srcNum))?.CardName ?? srcNum}【自】${isCaster ? (oppOwned ? '対戦相手のスペル使用時' : 'スペル使用時') : 'スペル使用時（対戦相手の使用）'}`,
+          label: `${cardOf(ctx.cardMap, srcNum)?.CardName ?? srcNum}【自】${isCaster ? (oppOwned ? '対戦相手のスペル使用時' : 'スペル使用時') : 'スペル使用時（対戦相手の使用）'}`,
           effect: eff,
         });
       }
@@ -195,7 +195,7 @@ export function oppLifeCrashSourceMatches(
     const zoneIdx = crasherState?.field.signi.findIndex(stack => stack?.at(-1) === crashSourceCardNum) ?? -1;
     if (!crasherState || zoneIdx < 0 || !matchesStateFilter(crasherState, zoneIdx, effect.triggerFilter)) return false;
   }
-  return matchesFilter(cardMap.get(getCardNum(crashSourceCardNum)), effect.triggerFilter);
+  return matchesFilter(cardOf(cardMap, crashSourceCardNum), effect.triggerFilter);
 }
 
 /**
@@ -336,7 +336,7 @@ export function collectBattleBanishDelayedTriggers(
     if (!dtTiming || !timings.includes(dtTiming)) continue;
     // 🆕バニッシュした側のカード条件（2026-08-31 続き748・「あなたの**＜龍獣＞の**シグニが〜」）。
     if (dt.trigger.banisherFilter
-      && !matchesFilter(ctx.cardMap.get(getCardNum(banisherCardNum ?? '')), dt.trigger.banisherFilter)) continue;
+      && !matchesFilter(cardOf(ctx.cardMap, banisherCardNum ?? ''), dt.trigger.banisherFilter)) continue;
     entries.push({
       id: ctx.genId(), playerId: banisherId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
       label: `${dt.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズ' : 'このターン'}の遅延トリガー（${byEffect ? '効果で' : 'バトルで'}バニッシュしたとき）`,
@@ -374,7 +374,7 @@ export function collectSigniAttackDelayedTriggers(
     if (dt.duration === 'THIS_ATTACK_PHASE' && !(ctx.turnPhase ?? '').startsWith('ATTACK')) continue;
     // 🆕アタッカーのカード条件（2026-08-31 続き747）＝「**黒の＜ブルアカ＞の**シグニがアタックしたとき」。
     if (dt.trigger.attackerFilter
-      && !matchesFilter(ctx.cardMap.get(getCardNum(attackerCardNum)), dt.trigger.attackerFilter)) continue;
+      && !matchesFilter(cardOf(ctx.cardMap, attackerCardNum), dt.trigger.attackerFilter)) continue;
     // 🆕§5.3 `O-211`（2026-09-02）＝設置時に焼き込んだ**カード個体**でアタッカーを縛る
     //   （「このターン、次に**それが**アタックしたとき」＝`WX25-CP1-008-E1`③）。
     //   ⚠**空配列は「誰でも発火しない」**＝焼き込みに失敗した設置で過剰実行を作らない側へ倒す。
@@ -418,7 +418,7 @@ export function collectAttackerSelfDelayedTriggers(
     if (dt.duration === 'THIS_ATTACK_PHASE' && !(ctx.turnPhase ?? '').startsWith('ATTACK')) continue;
     // 🆕アタッカーのカード条件（2026-08-31 続き747）＝「**黒の＜ブルアカ＞の**シグニがアタックしたとき」。
     if (dt.trigger.attackerFilter
-      && !matchesFilter(ctx.cardMap.get(getCardNum(attackerCardNum)), dt.trigger.attackerFilter)) continue;
+      && !matchesFilter(cardOf(ctx.cardMap, attackerCardNum), dt.trigger.attackerFilter)) continue;
     // 🆕§5.3 `O-211`（2026-09-02）＝設置時に焼き込んだ**カード個体**でアタッカーを縛る
     //   （「このターン、次に**それが**アタックしたとき」＝`WX25-CP1-008-E1`③）。
     //   ⚠**空配列は「誰でも発火しない」**＝焼き込みに失敗した設置で過剰実行を作らない側へ倒す。
@@ -467,7 +467,7 @@ export function collectAttackEndDelayedTriggers(
     if (want === 'opponent' && attackerIsWatcherSide) continue;
     if (dt.duration === 'THIS_ATTACK_PHASE' && !(ctx.turnPhase ?? '').startsWith('ATTACK')) continue;
     if (dt.trigger.attackerFilter
-      && !matchesFilter(ctx.cardMap.get(getCardNum(attackerCardNum)), dt.trigger.attackerFilter)) continue;
+      && !matchesFilter(cardOf(ctx.cardMap, attackerCardNum), dt.trigger.attackerFilter)) continue;
     if (dt.trigger.attackerFixedCardNums && !dt.trigger.attackerFixedCardNums.includes(attackerCardNum)) continue;
     entries.push({
       id: ctx.genId(), playerId: watcherId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
@@ -846,7 +846,7 @@ export function collectPlacedSelfOnPlayTriggers(
       eff.condition, controllerState, otherState, ctx.cardMap, placedInstanceId, ctx.turnPhase, ctx.effectivePowers,
     )) continue;
     if (!limitOk(eff)) continue;
-    const cardName = ctx.cardMap.get(getCardNum(placedInstanceId))?.CardName ?? getCardNum(placedInstanceId);
+    const cardName = cardOf(ctx.cardMap, placedInstanceId)?.CardName ?? getCardNum(placedInstanceId);
     entries.push({
       id: ctx.genId(),
       playerId: ownerId,
@@ -955,7 +955,7 @@ export function collectTargetedTriggers(
         } else if (scope === 'any_ally') {
           if (!targetedIsWatcherOwn) continue;
           if (eff.triggerFilter && !targetedNums.some(n => {
-            if (!matchesFilter(ctx.cardMap.get(getCardNum(n)), eff.triggerFilter)) return false;
+            if (!matchesFilter(cardOf(ctx.cardMap, n), eff.triggerFilter)) return false;
             const needsZoneState = TARGET_ZONE_STATE_KEYS.some(k => (eff.triggerFilter as Record<string, unknown>)[k] !== undefined);
             if (!needsZoneState) return true;
             const targetState = targetedOwnerId === ctx.hostId ? beforeHostState : beforeGuestState;
@@ -965,7 +965,7 @@ export function collectTargetedTriggers(
         } else if (scope === 'any_opp') {
           if (targetedIsWatcherOwn) continue;
           if (eff.triggerFilter && !targetedNums.some(n => {
-            if (!matchesFilter(ctx.cardMap.get(getCardNum(n)), eff.triggerFilter)) return false;
+            if (!matchesFilter(cardOf(ctx.cardMap, n), eff.triggerFilter)) return false;
             const needsZoneState = TARGET_ZONE_STATE_KEYS.some(k => (eff.triggerFilter as Record<string, unknown>)[k] !== undefined);
             if (!needsZoneState) return true;
             const targetState = targetedOwnerId === ctx.hostId ? beforeHostState : beforeGuestState;
@@ -976,7 +976,7 @@ export function collectTargetedTriggers(
         const origins = eff.triggerCondition?.targetedOrigins;
         if (origins?.length) {
           if (!origin) continue;
-          const source = ctx.cardMap.get(getCardNum(origin.cardNum));
+          const source = cardOf(ctx.cardMap, origin.cardNum);
           if (!origins.some(rule =>
             (rule.sourceType === undefined || source?.Type === rule.sourceType)
             && (rule.effectType === undefined || origin.effect.effectType === rule.effectType)
@@ -1069,7 +1069,7 @@ export function collectLrigAttackDefenderTriggers(
       if (!limitOk(eff)) continue;
       entries.push({
         id: ctx.genId(), playerId: defenderId, cardNum: defLrigNum, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(getCardNum(defLrigNum))?.CardName ?? defLrigNum} の【自】効果（対戦相手のルリグアタック時）`, effect: eff, ...atk,
+        label: `${cardOf(ctx.cardMap, defLrigNum)?.CardName ?? defLrigNum} の【自】効果（対戦相手のルリグアタック時）`, effect: eff, ...atk,
       });
     }
   }
@@ -1120,7 +1120,7 @@ export function collectAllyLrigAttackTriggers(
   ].filter(n => n !== attackingLrigNum);
   // 主語の修飾（「あなたの**白の**ルリグ」等）は `triggerFilter` に載っている＝**アタックしたルリグ**を照合する。
   // ⚠ここを見ないと限定が黙って落ちて「どのルリグのアタックでも発火する」過剰発火になる（続き475e）。
-  const attackingLrigCard = ctx.cardMap.get(getCardNum(attackingLrigNum));
+  const attackingLrigCard = cardOf(ctx.cardMap, attackingLrigNum);
   for (const num of sources) {
     if ((attackerState.abilities_removed ?? []).includes(num)) continue;
     for (const eff of effsOf(ctx, num)) {
@@ -1135,7 +1135,7 @@ export function collectAllyLrigAttackTriggers(
       if (!limitOk(eff)) continue;
       entries.push({
         id: ctx.genId(), playerId: attackerId, cardNum: num, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(getCardNum(num))?.CardName ?? num} の【自】効果（あなたのルリグのアタック時）`,
+        label: `${cardOf(ctx.cardMap, num)?.CardName ?? num} の【自】効果（あなたのルリグのアタック時）`,
         effect: eff,
         triggeringCardNum: attackingLrigNum,
       });
@@ -1213,7 +1213,7 @@ export function collectLrigGrowTriggers(
         if (to === 'opponent' && watcherIsTurn) continue;
         if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         if (!limitOk(eff)) continue;
-        const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+        const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
         entries.push({
           id: ctx.genId(),
           playerId: watcherId,
@@ -1256,7 +1256,7 @@ export function collectCoinPaidTriggers(
       if (to === 'opponent' && payerIsTurn) continue;
       if (eff.condition && !evalUseCondition(eff.condition, afterPayerState, afterOpState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+      const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(),
         playerId: payerId,
@@ -1387,7 +1387,7 @@ export function collectArmorTriggers(
       if (eff.triggerFilter?.excludeSelf && armoredCardNum === topNum) continue;
       if (eff.triggerFilter) {
         const { excludeSelf: _excludeSelf, ...filter } = eff.triggerFilter;
-        if (Object.keys(filter).length > 0 && !matchesFilter(ctx.cardMap.get(getCardNum(armoredCardNum)), filter)) continue;
+        if (Object.keys(filter).length > 0 && !matchesFilter(cardOf(ctx.cardMap, armoredCardNum), filter)) continue;
       }
       if (!limitOkOwner(eff)) continue;
       entries.push({
@@ -1429,7 +1429,7 @@ export function collectDeckTrashSelfTriggers(
     if (eff.triggerCondition?.byOwnEffect && (!byEffectCause || causeByOpponent)) continue;
     if (eff.triggerCondition?.trashSourceStory) {
       if (causeByOpponent) continue;
-      const source = causeSourceCardNum ? ctx.cardMap.get(getCardNum(causeSourceCardNum)) : undefined;
+      const source = causeSourceCardNum ? cardOf(ctx.cardMap, causeSourceCardNum) : undefined;
       if (!source || source.Type !== 'シグニ' || !(source.CardClass ?? '').includes(eff.triggerCondition.trashSourceStory)) continue;
     }
     // fromZones 指定があり 'deck' を含まない場合はデッキからでは発火しない
@@ -1471,7 +1471,7 @@ export function collectGenericDelayedTriggers(
     if (dt.trigger?.timing !== timing) continue;
     if (accept && !accept(dt)) continue;
     if (dt.trigger.triggerFilter) {
-      const hit = triggeringCardNums.some(cn => matchesFilter(ctx.cardMap.get(getCardNum(cn)), dt.trigger.triggerFilter));
+      const hit = triggeringCardNums.some(cn => matchesFilter(cardOf(ctx.cardMap, cn), dt.trigger.triggerFilter));
       if (!hit) continue;
     }
     entries.push({
@@ -1505,12 +1505,12 @@ export function collectRevealedFromHandTriggers(
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_REVEALED_FROM_HAND')) continue;
       const reqStory = eff.triggerCondition?.revealSourceStory;
       if (reqStory) {
-        const source = causeSourceCardNum ? ctx.cardMap.get(getCardNum(causeSourceCardNum)) : undefined;
+        const source = causeSourceCardNum ? cardOf(ctx.cardMap, causeSourceCardNum) : undefined;
         if (!source || source.Type !== 'シグニ' || !(source.CardClass ?? '').includes(reqStory)) continue;
       }
       entries.push({
         id: ctx.genId(), playerId: ownerId, cardNum, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}【自】手札公開時`, effect: eff,
+        label: `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}【自】手札公開時`, effect: eff,
       });
     }
   }
@@ -1536,7 +1536,7 @@ export function collectSelfRevealFromHandTriggers(
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SELF_REVEAL_FROM_HAND')) continue;
       if (!limitOk(eff)) continue;
       entries.push({ id: ctx.genId(), playerId: ownerId, cardNum: top, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(getCardNum(top))?.CardName ?? top}【自】手札公開時`, effect: eff });
+        label: `${cardOf(ctx.cardMap, top)?.CardName ?? top}【自】手札公開時`, effect: eff });
     }
   }
   return { entries, usedOncePerTurnIds };
@@ -1569,7 +1569,7 @@ export function collectAnyZoneTrashSelfTriggers(
     // カードが自分側の＜X＞のシグニのときのみ（発生源不明＝ガード/ルール処理では発火しない）。
     if (eff.triggerCondition?.trashSourceStory) {
       if (causeByOpponent) continue;
-      const srcCard = causeSourceCardNum ? ctx.cardMap.get(getCardNum(causeSourceCardNum)) : undefined;
+      const srcCard = causeSourceCardNum ? cardOf(ctx.cardMap, causeSourceCardNum) : undefined;
       if (!srcCard || srcCard.Type !== 'シグニ' || !(srcCard.CardClass ?? '').includes(eff.triggerCondition.trashSourceStory)) continue;
     }
     // turnOwner（「あなたのターンの間、このカードが捨てられたとき」WXDi-P10-070）: 捨てられたカードの持ち主視点。
@@ -1603,7 +1603,7 @@ export function collectAnyZoneTrashSelfTriggers(
         if (eff.triggerFilter?.excludeSelf && trashedCardNum === topNum) continue;
         if (eff.triggerFilter) {
           const { excludeSelf: _excludeSelf, ...filter } = eff.triggerFilter;
-          if (Object.keys(filter).length > 0 && !matchesFilter(ctx.cardMap.get(getCardNum(trashedCardNum)), filter)) continue;
+          if (Object.keys(filter).length > 0 && !matchesFilter(cardOf(ctx.cardMap, trashedCardNum), filter)) continue;
         }
         if (!mainPhaseGateOk(eff, ctx, trashedPlayerId)) continue;
         if (eff.activeCondition && otherState && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, topNum)) continue;
@@ -1611,7 +1611,7 @@ export function collectAnyZoneTrashSelfTriggers(
         if (eff.usageLimit && (ownerState.actions_done ?? []).includes(eff.effectId)) continue;
         entries.push({
           id: ctx.genId(), playerId: trashedPlayerId, cardNum: topNum, effectId: eff.effectId,
-          label: `${ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum} の【自】効果（手札／エナの味方トラッシュ時）`,
+          label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（手札／エナの味方トラッシュ時）`,
           effect: eff, triggeringCardNum: trashedCardNum,
         });
       }
@@ -1658,7 +1658,7 @@ export function collectTrashTriggers(
       if (eff.triggerFilter?.excludeSelf) continue;
       if (eff.triggerFilter) {
         const { excludeSelf: _excludeSelf, ...filter } = eff.triggerFilter;
-        if (Object.keys(filter).length > 0 && !matchesFilter(ctx.cardMap.get(getCardNum(trashedCardNum)), filter)) continue;
+        if (Object.keys(filter).length > 0 && !matchesFilter(cardOf(ctx.cardMap, trashedCardNum), filter)) continue;
       }
       if (condHas(eff.condition, 'IS_MY_TURN') && !ownerIsTurnPlayer) continue;
       if (condHas(eff.condition, 'IS_OPPONENT_TURN') && ownerIsTurnPlayer) continue;
@@ -1696,7 +1696,7 @@ export function collectTrashTriggers(
     if (eff.triggerCondition?.forResonaCondition) {
       if (!resonaConditionCardNum) continue;
       const requiredClass = eff.triggerCondition.resonaClass;
-      if (requiredClass && !ctx.cardMap.get(getCardNum(resonaConditionCardNum))?.CardClass?.includes(requiredClass)) continue;
+      if (requiredClass && !cardOf(ctx.cardMap, resonaConditionCardNum)?.CardClass?.includes(requiredClass)) continue;
     }
     const cardName = ctx.cardMap.get(trashedCardNum)?.CardName ?? trashedCardNum;
     entries.push({
@@ -1722,7 +1722,7 @@ export function collectTrashTriggers(
       if (eff.triggerFilter?.excludeSelf && trashedCardNum === topNum) continue;
       if (eff.triggerFilter) {
         const { excludeSelf: _excludeSelf, ...filter } = eff.triggerFilter;
-        if (Object.keys(filter).length > 0 && !matchesFilter(ctx.cardMap.get(getCardNum(trashedCardNum)), filter)) continue;
+        if (Object.keys(filter).length > 0 && !matchesFilter(cardOf(ctx.cardMap, trashedCardNum), filter)) continue;
       }
       // ターン所有者条件は evalCondition では判定できない（IS_MY_TURN はプレースホルダで常時 true）ため、
       // watcher＝トラッシュされたシグニのオーナー視点で収集側が判定する（WX24-P1-015-E1「あなたのメインフェイズの間」＝
@@ -1763,7 +1763,7 @@ export function collectTrashTriggers(
       if (eff.triggerFilter?.excludeSelf && trashedCardNum === topNum) continue;
       if (eff.triggerFilter) {
         const { excludeSelf: _excludeSelf, ...filter } = eff.triggerFilter;
-        if (Object.keys(filter).length > 0 && !matchesFilter(ctx.cardMap.get(getCardNum(trashedCardNum)), filter)) continue;
+        if (Object.keys(filter).length > 0 && !matchesFilter(cardOf(ctx.cardMap, trashedCardNum), filter)) continue;
       }
       // 「あなたのターンの間」: IS_MY_TURN 指定があれば watcher がターンプレイヤーのときのみ
       if (condHas(eff.condition, 'IS_MY_TURN') && !watcherIsTurnPlayer) continue;
@@ -1836,7 +1836,7 @@ export function collectBanishTriggers(
       if (dt.trigger?.timing !== 'ON_BANISH') continue;
       if (dt.trigger.notByOwnEffect && cause?.ownerId === banishedPlayerId) continue;
       if (dt.trigger.triggerFilter
-        && !matchesFilter(ctx.cardMap.get(getCardNum(banishedCardNum)), dt.trigger.triggerFilter)) continue;
+        && !matchesFilter(cardOf(ctx.cardMap, banishedCardNum), dt.trigger.triggerFilter)) continue;
       entries.push({
         id: ctx.genId(), playerId: banishedPlayerId,
         cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
@@ -1857,7 +1857,7 @@ export function collectBanishTriggers(
     if (acceNums.length > 0) {
       const ownerAfter = banishedOwnerIsMe ? myAfterState : opAfterState;
       const otherAfter = banishedOwnerIsMe ? opAfterState : myAfterState;
-      const hostCard = ctx.cardMap.get(getCardNum(banishedCardNum));
+      const hostCard = cardOf(ctx.cardMap, banishedCardNum);
       const isBanishedOwnerTurn = ctx.activeUserId === banishedPlayerId;
       for (const acceNum of acceNums) for (const eff of (effsOf(ctx, acceNum) ?? [])) {
         if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'GRANT_ACCE_HOST_ABILITY') continue;
@@ -1891,7 +1891,7 @@ export function collectBanishTriggers(
       if (eff.triggerFilter) {
         const { excludeSelf: _x, ...restFilter } = eff.triggerFilter;
         if (Object.keys(restFilter).length > 0
-          && !matchesFilter(ctx.cardMap.get(getCardNum(banishedCardNum)), restFilter)) continue;
+          && !matchesFilter(cardOf(ctx.cardMap, banishedCardNum), restFilter)) continue;
       }
     }
     // 🆕🔴**§5.3 索引G `O-319`（2026-09-11）＝`condition` / `usageLimit` は `triggerScope` に依らず評価する。**
@@ -1949,7 +1949,7 @@ export function collectBanishTriggers(
       id: ctx.genId(), playerId: banishedPlayerId, cardNum: banishedCardNum, effectId: eff.effectId,
       label: `${cardName} の【バニッシュ時】効果`,
       // underLeftCard 等の「離場カード基準」動的フィルタは ON_LEAVE_FIELD と同じ規約で収集時に確定する。
-      effect: resolveLeaveFieldDynamicFilters(ctx.cardMap, eff, ctx.cardMap.get(getCardNum(banishedCardNum)), banishedUnder),
+      effect: resolveLeaveFieldDynamicFilters(ctx.cardMap, eff, cardOf(ctx.cardMap, banishedCardNum), banishedUnder),
       // 場を離れた後に「このシグニの下から」を参照する action（execTakeFromUnderSigni の fallback）用スナップショット。
       leftFieldUnderCards: [...banishedUnder],
       // 🆕§5.3 `O-272`＝「このシグニの**正面にあった**シグニ」の解決用（バニッシュ直前のゾーン添字）。
@@ -1981,8 +1981,8 @@ export function collectBanishTriggers(
       if (eff.triggerCondition?.notWhileAttacking && battleAttackerNum === topNum) continue;
       if (eff.triggerCondition?.notByBattle && battleAttackerNum !== undefined) continue;
       if (eff.triggerCondition?.banishedLevelLtWatcher) {
-        const banishedLevel = parseInt(ctx.cardMap.get(getCardNum(banishedCardNum))?.Level ?? '', 10);
-        const watcherLevel = parseInt(ctx.cardMap.get(getCardNum(topNum))?.Level ?? '', 10);
+        const banishedLevel = parseInt(cardOf(ctx.cardMap, banishedCardNum)?.Level ?? '', 10);
+        const watcherLevel = parseInt(cardOf(ctx.cardMap, topNum)?.Level ?? '', 10);
         if (isNaN(banishedLevel) || isNaN(watcherLevel) || banishedLevel >= watcherLevel) continue;
       }
       if (eff.triggerCondition?.banishedByOwnEffect && (!cause || cause.ownerId !== meId)) continue;
@@ -1994,7 +1994,7 @@ export function collectBanishTriggers(
       //   ⚠`banishedByOwnEffect:false` では書けない（未指定と区別できない）＝明示値の別キー。
       if (eff.triggerCondition?.banishedNotByOwnEffect && cause?.ownerId === meId) continue;
       if (eff.triggerCondition?.banishedSourceStory) {
-        const source = cause?.sourceCardNum ? ctx.cardMap.get(getCardNum(cause.sourceCardNum)) : undefined;
+        const source = cause?.sourceCardNum ? cardOf(ctx.cardMap, cause.sourceCardNum) : undefined;
         if (!cause || cause.ownerId !== meId || source?.Type !== 'シグニ' || !(source.CardClass ?? '').includes(eff.triggerCondition.banishedSourceStory)) continue;
       }
       // triggerFilter＝バニッシュされたシグニ側の限定（「あなたの＜悪魔＞のシグニ1体が」の＜悪魔＞・excludeSelf）。
@@ -2002,7 +2002,7 @@ export function collectBanishTriggers(
       if (eff.triggerFilter) {
         const { excludeSelf: _x, ...restFilter } = eff.triggerFilter;
         if (Object.keys(restFilter).length > 0
-          && !matchesFilter(ctx.cardMap.get(getCardNum(banishedCardNum)), restFilter)) continue;
+          && !matchesFilter(cardOf(ctx.cardMap, banishedCardNum), restFilter)) continue;
       }
       // condition を持つAUTOは条件を満たす場合のみ収集（WXDi-P16-074-E2 の FIELD_HAS_GATE 等）
       if (eff.condition && !evalUseCondition(eff.condition, myAfterState, opAfterState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
@@ -2040,8 +2040,8 @@ export function collectBanishTriggers(
       if (eff.triggerCondition?.notWhileAttacking && battleAttackerNum === topNum) continue;
       if (eff.triggerCondition?.notByBattle && battleAttackerNum !== undefined) continue;
       if (eff.triggerCondition?.banishedLevelLtWatcher) {
-        const banishedLevel = parseInt(ctx.cardMap.get(getCardNum(banishedCardNum))?.Level ?? '', 10);
-        const watcherLevel = parseInt(ctx.cardMap.get(getCardNum(topNum))?.Level ?? '', 10);
+        const banishedLevel = parseInt(cardOf(ctx.cardMap, banishedCardNum)?.Level ?? '', 10);
+        const watcherLevel = parseInt(cardOf(ctx.cardMap, topNum)?.Level ?? '', 10);
         if (isNaN(banishedLevel) || isNaN(watcherLevel) || banishedLevel >= watcherLevel) continue;
       }
       if (eff.triggerCondition?.banishedByOwnEffect && (!cause || cause.ownerId !== opId)) continue;
@@ -2050,14 +2050,14 @@ export function collectBanishTriggers(
       //   ⚠`banishedByOwnEffect:false` では書けない（未指定と区別できない）＝明示値の別キー。
       if (eff.triggerCondition?.banishedNotByOwnEffect && cause?.ownerId === opId) continue;
       if (eff.triggerCondition?.banishedSourceStory) {
-        const source = cause?.sourceCardNum ? ctx.cardMap.get(getCardNum(cause.sourceCardNum)) : undefined;
+        const source = cause?.sourceCardNum ? cardOf(ctx.cardMap, cause.sourceCardNum) : undefined;
         if (!cause || cause.ownerId !== opId || source?.Type !== 'シグニ' || !(source.CardClass ?? '').includes(eff.triggerCondition.banishedSourceStory)) continue;
       }
       if (eff.triggerFilter?.excludeSelf && banishedCardNum === topNum) continue;
       if (eff.triggerFilter) {
         const { excludeSelf: _x, ...restFilter } = eff.triggerFilter;
         if (Object.keys(restFilter).length > 0
-          && !matchesFilter(ctx.cardMap.get(getCardNum(banishedCardNum)), restFilter)) continue;
+          && !matchesFilter(cardOf(ctx.cardMap, banishedCardNum), restFilter)) continue;
       }
       // condition / usageLimit（相手＝opAfterState 視点で評価）
       if (eff.condition && !evalUseCondition(eff.condition, opAfterState, myAfterState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
@@ -2096,13 +2096,13 @@ export function resolveLeaveFieldDynamicFilters(
   const clone = JSON.parse(JSON.stringify(eff)) as CardEffect;
   // 「**シグニ**を公開したとき、**そのカード**と同じレベルの」＝公開札が複数ある場合は
   // 条件（`FACEDOWN_REVEALED_JUST{cardType:'シグニ'}`）が見るのと同じ**最初のシグニ**を基準にする。
-  const revealedBase = revealedFacedown.find(cn => cardMap.get(getCardNum(cn))?.Type === 'シグニ')
+  const revealedBase = revealedFacedown.find(cn => cardOf(cardMap, cn)?.Type === 'シグニ')
     ?? revealedFacedown[0] ?? '';
-  const revealedLevel = parseInt(cardMap.get(getCardNum(revealedBase))?.Level ?? '', 10);
+  const revealedLevel = parseInt(cardOf(cardMap, revealedBase)?.Level ?? '', 10);
   const leftLevel = parseInt(leftCard?.Level ?? '', 10);
   const leftPower = parseInt((leftCard?.Power ?? '').replace(/[^\d]/g, ''), 10);
   const underNames = underCards
-    .map(n => cardMap.get(getCardNum(n)))
+    .map(n => cardOf(cardMap, n))
     .filter((c): c is CardData => !!c && !(c.EffectText ?? '').includes('【ライズ】'))
     .map(c => c.CardName);
   const visit = (node: unknown): void => {
@@ -2191,7 +2191,7 @@ export function collectLeaveFieldTriggers(
   const entries: StackEntry[] = [];
   const usedHostIds: string[] = [];
   const usedGuestIds: string[] = [];
-  const leftCard = ctx.cardMap.get(getCardNum(leftCardNum));
+  const leftCard = cardOf(ctx.cardMap, leftCardNum);
   const leftIsHost = leftPlayerId === ctx.hostId;
   const ownerStateAfter = leftIsHost ? afterHostState : afterGuestState;
   const otherStateAfter = leftIsHost ? afterGuestState : afterHostState;
@@ -2291,7 +2291,7 @@ export function collectLeaveFieldTriggers(
       if (!allyLimitOk(eff)) continue;
       entries.push({
         id: ctx.genId(), playerId: leftPlayerId, cardNum: topNum, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum} の【自】効果（味方が場を離れたとき）`,
+        label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（味方が場を離れたとき）`,
         effect: resolveLeaveFieldDynamicFilters(ctx.cardMap, eff, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? []),
         leftFieldUnderCards: [...leftUnder],
       });
@@ -2336,7 +2336,7 @@ export function collectLeaveFieldTriggers(
       if (!oppLimitOk(eff)) continue;
       entries.push({
         id: ctx.genId(), playerId: oppId, cardNum: topNum, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum} の【自】効果（相手シグニが場を離れたとき）`,
+        label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（相手シグニが場を離れたとき）`,
         effect: resolveLeaveFieldDynamicFilters(ctx.cardMap, eff, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? []),
         leftFieldUnderCards: [...leftUnder],
       });
@@ -2543,7 +2543,7 @@ export function collectMillTriggers(
       // 「あなたのデッキからレベル１のシグニ１枚がトラッシュに置かれたとき、**そのシグニ**を場に出す」
       // （`WXDi-P09-079-E1`）のように**ミルされたカードを後段が参照する**効果があるため。
       const matchedMill = eff.triggerCondition?.milledCardFilter
-        ? relevantCards!.filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), eff.triggerCondition!.milledCardFilter!))
+        ? relevantCards!.filter(n => matchesFilter(cardOf(ctx.cardMap, n), eff.triggerCondition!.milledCardFilter!))
         : undefined;
       const relevant = matchedMill
         ? matchedMill.length
@@ -2561,7 +2561,7 @@ export function collectMillTriggers(
       const reqMillFilter = eff.triggerCondition?.milledSourceFilter;
       if (reqMillStory || reqMillFilter) {
         const millSrc = (owner === 'opponent' ? otherState : controllerState).last_effect_mill_source;
-        const source = millSrc ? ctx.cardMap.get(getCardNum(millSrc)) : undefined;
+        const source = millSrc ? cardOf(ctx.cardMap, millSrc) : undefined;
         if (!source) continue;
         if (reqMillStory && (source.Type !== 'シグニ' || !(source.CardClass ?? '').includes(reqMillStory))) continue;
         if (reqMillFilter && !matchesFilter(source, reqMillFilter)) continue;
@@ -2591,7 +2591,7 @@ export function collectMillTriggers(
       : (milledControllerCards && milledOppCards ? [...milledControllerCards, ...milledOppCards] : undefined);
     if (eff.triggerCondition?.milledCardFilter && !relevantCards) continue;
     const relevant = eff.triggerCondition?.milledCardFilter
-      ? relevantCards!.filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), eff.triggerCondition!.milledCardFilter!)).length
+      ? relevantCards!.filter(n => matchesFilter(cardOf(ctx.cardMap, n), eff.triggerCondition!.milledCardFilter!)).length
       : owner === 'self' ? milledFromControllerDeck
       : owner === 'opponent' ? milledFromOppDeck
       : milledFromControllerDeck + milledFromOppDeck;
@@ -2770,7 +2770,7 @@ export function collectAttackEndTriggers(
   const removed = collectContinuousAbilitiesRemovedSigni(attackerState, defenderState, isAttackerTurn, ctx.effectsMap, ctx.cardMap, '自');
   const isLrigAttack = options.attackerKind === 'lrig';
   const ownSigniAutoBlocked = attackerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO') === true;
-  const attackerCard = ctx.cardMap.get(getCardNum(attackerNum));
+  const attackerCard = cardOf(ctx.cardMap, attackerNum);
 
   const add = (sourceNum: string, eff: CardEffect, suffix = 'アタック終了時'): void => {
     const key = `${sourceNum}\u0000${eff.effectId}`;
@@ -2784,7 +2784,7 @@ export function collectAttackEndTriggers(
     if (eff.condition && !evalUseCondition(eff.condition, attackerState, defenderState, ctx.cardMap, sourceNum, ctx.turnPhase, ctx.effectivePowers)) return;
     if (!limitOk(eff)) return;
     seen.add(key);
-    const cardName = ctx.cardMap.get(getCardNum(sourceNum))?.CardName ?? sourceNum;
+    const cardName = cardOf(ctx.cardMap, sourceNum)?.CardName ?? sourceNum;
     entries.push({
       id: ctx.genId(), playerId: attackerId, cardNum: sourceNum, effectId: eff.effectId,
       label: `${cardName} の【自】効果（${suffix}）`, effect: eff, triggeringCardNum: attackerNum,
@@ -2923,7 +2923,7 @@ export function collectAbilityActivatedTriggers(
       if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, isWatcherTurn, ctx.cardMap, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+      const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（能力発動時）`, effect: eff,
@@ -2963,7 +2963,7 @@ export function collectCoinGainedTriggers(
       if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, isWatcherTurn, ctx.cardMap, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+      const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（コイン獲得時）`, effect: eff,
@@ -3046,7 +3046,7 @@ export function collectAttachedTriggers(
       if (relevant < (eff.triggerCondition?.minCount ?? 1)) continue;
       if (eff.triggerFilter && !attachedHosts.some(h =>
         (scope === 'self' ? h.hostNum === topNum : true)
-        && matchesFilter(ctx.cardMap.get(getCardNum(h.hostNum)), eff.triggerFilter))) continue;
+        && matchesFilter(cardOf(ctx.cardMap, h.hostNum), eff.triggerFilter))) continue;
       if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
@@ -3133,7 +3133,7 @@ export function collectEnergyToTrashTriggers(
       if (!limitOk(eff)) continue;
       entries.push({
         id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum} の【自】効果（エナトラッシュ時・トラッシュから）`, effect: eff,
+        label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（エナトラッシュ時・トラッシュから）`, effect: eff,
       });
     }
   }
@@ -3240,7 +3240,7 @@ export function collectPowerDecreaseTriggers(
           if (!reqStory) return true;
           // 発生源は「あなたの」＝controller 側のカード。CardClass に指定クラスを含むシグニのみ。
           // src === '' （発生源不明）は CardClass も空＝ここで false になる＝fail-closed。
-          const cls = ctx.cardMap.get(getCardNum(src))?.CardClass ?? '';
+          const cls = cardOf(ctx.cardMap, src)?.CardClass ?? '';
           return cls.includes(reqStory);
         });
         if (!ok) continue;
@@ -3430,13 +3430,13 @@ export function collectSigniDownUpTriggers(
             if (eff.triggerFilter) {
               const { excludeSelf: _x, ...restFilter } = eff.triggerFilter;
               if (Object.keys(restFilter).length > 0
-                && !matchesFilter(ctx.cardMap.get(getCardNum(changedNum)), restFilter, ctx.effectivePowers?.get(changedNum))) continue;
+                && !matchesFilter(cardOf(ctx.cardMap, changedNum), restFilter, ctx.effectivePowers?.get(changedNum))) continue;
             }
             const used = (watcherState.actions_done ?? []).filter(id => id === eff.effectId).length
               + usedIds.filter(id => id === eff.effectId).length;
             if (used >= max) break;
             if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
-            const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+            const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
             entries.push({
               id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
               label: `${cardName} の【自】効果（${event === 'ON_SIGNI_DOWN' ? 'ダウン時' : 'アップ時'}）`, effect: eff, triggeringCardNum: changedNum,
@@ -3461,7 +3461,7 @@ export function collectSigniDownUpTriggers(
           if (wantOwner === 'opponent' && isOwn) return false;
           const f = dt.trigger.triggerFilter;
           return grp.nums.some(num => !f
-            || matchesFilter(ctx.cardMap.get(getCardNum(num)), f, ctx.effectivePowers?.get(num)));
+            || matchesFilter(cardOf(ctx.cardMap, num), f, ctx.effectivePowers?.get(num)));
         });
         if (!matched) continue;
         if (dt.fireCondition
@@ -3517,7 +3517,7 @@ export function collectHandAddedTriggers(
     let list = moved;
     const fz = eff.triggerCondition?.fromZones;
     if (fz && fz.length > 0) list = list.filter(m => (fz as string[]).includes(m.from));
-    if (eff.triggerFilter) list = list.filter(m => matchesFilter(ctx.cardMap.get(getCardNum(m.cardNum)), eff.triggerFilter!));
+    if (eff.triggerFilter) list = list.filter(m => matchesFilter(cardOf(ctx.cardMap, m.cardNum), eff.triggerFilter!));
     return list;
   };
   for (const watcherIsHost of [true, false]) {
@@ -3547,7 +3547,7 @@ export function collectHandAddedTriggers(
               + usedIds.filter(id => id === eff.effectId).length;
             if (used >= max) break;
             if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
-            const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+            const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
             entries.push({
               id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
               label: `${cardName} の【自】効果（手札移動時）`, effect: eff,
@@ -3581,7 +3581,7 @@ export function collectHandAddedTriggers(
           if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
           entries.push({
             id: ctx.genId(), playerId: watcherId, cardNum: lrigTop, effectId: eff.effectId,
-            label: `${ctx.cardMap.get(getCardNum(lrigTop))?.CardName ?? lrigTop} の【自】効果（手札移動時・付与能力）`, effect: eff,
+            label: `${cardOf(ctx.cardMap, lrigTop)?.CardName ?? lrigTop} の【自】効果（手札移動時・付与能力）`, effect: eff,
           });
         }
       }
@@ -3599,7 +3599,7 @@ export function collectHandAddedTriggers(
             + usedIds.filter(id => id === eff.effectId).length;
           if (used >= max) continue;
           if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
-          const cardName = ctx.cardMap.get(getCardNum(m.cardNum))?.CardName ?? m.cardNum;
+          const cardName = cardOf(ctx.cardMap, m.cardNum)?.CardName ?? m.cardNum;
           entries.push({
             id: ctx.genId(), playerId: watcherId, cardNum: m.cardNum, effectId: eff.effectId,
             label: `${cardName} の【自】効果（手札に移動）`, effect: eff, triggeringCardNum: m.cardNum,
@@ -3647,7 +3647,7 @@ export function collectTrashAddedTriggers(
     return true;
   };
   const matchingCount = (eff: CardEffect, nums: string[]): number =>
-    (eff.triggerFilter ? nums.filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), eff.triggerFilter!)) : nums).length;
+    (eff.triggerFilter ? nums.filter(n => matchesFilter(cardOf(ctx.cardMap, n), eff.triggerFilter!)) : nums).length;
   for (const watcherIsHost of [true, false]) {
     const watcherId = watcherIsHost ? ctx.hostId : ctx.guestId;
     const watcherState = watcherIsHost ? hostState : guestState;
@@ -3679,7 +3679,7 @@ export function collectTrashAddedTriggers(
           + usedIds.filter(id => id === eff.effectId).length;
         if (used >= max) break;
         if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
-        const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+        const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
         entries.push({
           id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
           label: `${cardName} の【自】効果（トラッシュに置かれたとき${granted ? '・付与能力' : ''}）`, effect: eff,
@@ -3706,7 +3706,7 @@ export function collectEnergyAddedSelfTriggers(
   const usedHostIds: string[] = [];
   const usedGuestIds: string[] = [];
   const sourceType = causeSourceCardNum
-    ? ctx.cardMap.get(getCardNum(causeSourceCardNum))?.Type
+    ? cardOf(ctx.cardMap, causeSourceCardNum)?.Type
     : undefined;
   for (const grp of addedByOwner) {
     const ownerIsHost = grp.ownerId === ctx.hostId;
@@ -3738,7 +3738,7 @@ export function collectEnergyAddedSelfTriggers(
           + usedIds.filter(id => id === eff.effectId).length;
         if (used >= max) continue;
         if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
-        const cardName = ctx.cardMap.get(getCardNum(moved.cardNum))?.CardName ?? moved.cardNum;
+        const cardName = cardOf(ctx.cardMap, moved.cardNum)?.CardName ?? moved.cardNum;
         entries.push({
           id: ctx.genId(), playerId: grp.ownerId, cardNum: moved.cardNum, effectId: eff.effectId,
           label: `${cardName} の【自】効果（エナゾーン移動時）`, effect: eff, triggeringCardNum: moved.cardNum,
@@ -3762,7 +3762,7 @@ export function collectEnergyAddedSelfTriggers(
         if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
         entries.push({
           id: ctx.genId(), playerId: grp.ownerId, cardNum: topNum, effectId: eff.effectId,
-          label: `${ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum} の【自】効果（エナチャージ時・原因限定）`,
+          label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（エナチャージ時・原因限定）`,
           effect: eff, triggeringCardNum: grp.moved[0].cardNum,
         });
       }
@@ -3794,7 +3794,7 @@ export function collectEnergyAddedSelfTriggers(
       if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
       entries.push({
         id: ctx.genId(), playerId: grp.ownerId, cardNum: hostNum, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(getCardNum(hostNum))?.CardName ?? hostNum} の【自】効果（エナチャージ時・付与能力）`,
+        label: `${cardOf(ctx.cardMap, hostNum)?.CardName ?? hostNum} の【自】効果（エナチャージ時・付与能力）`,
         effect: eff, triggeringCardNum: grp.moved[0].cardNum,
       });
     }
@@ -3841,14 +3841,14 @@ export function collectEnergyToFieldTriggers(
           // 「あなたのエナゾーンから」＝自分側の配置のみ（該当カードは自エナ限定。相手側の配置では発火しない）
           if (grp.ownerId !== watcherId) continue;
           const nums = eff.triggerFilter
-            ? grp.nums.filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), eff.triggerFilter!))
+            ? grp.nums.filter(n => matchesFilter(cardOf(ctx.cardMap, n), eff.triggerFilter!))
             : grp.nums;
           if (nums.length === 0) continue;
           const used = (watcherState.actions_done ?? []).filter(id => id === eff.effectId).length
             + usedIds.filter(id => id === eff.effectId).length;
           if (used >= max) break;
           if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
-          const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+          const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
           entries.push({
             id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
             label: `${cardName} の【自】効果（エナから場に出たとき）`, effect: eff, triggeringCardNum: nums[0],
@@ -3898,7 +3898,7 @@ export function collectLifeClothAddedTriggers(
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         if (!limitOk(eff)) continue;
-        const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+        const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
         entries.push({
           id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
           label: `${cardName} の【自】効果（ライフクロス追加時）`, effect: eff, triggeringCardNum: added[0],
@@ -3941,7 +3941,7 @@ export function collectSigniCrashTotalTriggers(
     if (!limitOk(eff)) continue;
     entries.push({
       id: ctx.genId(), playerId: controllerId, cardNum: signiNum, effectId: eff.effectId,
-      label: `${ctx.cardMap.get(getCardNum(signiNum))?.CardName ?? signiNum} の【自】効果（ライフクロス累計クラッシュ）`,
+      label: `${cardOf(ctx.cardMap, signiNum)?.CardName ?? signiNum} の【自】効果（ライフクロス累計クラッシュ）`,
       effect: eff,
     });
   }
@@ -3984,7 +3984,7 @@ export function collectOppResourceLossTriggers(
       if (!limitOk(eff)) continue;
       entries.push({
         id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum} の【自】効果（相手効果による手札／エナ喪失時）`,
+        label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（相手効果による手札／エナ喪失時）`,
         effect: eff,
       });
     }
@@ -4032,7 +4032,7 @@ export function collectLifeClothMovedTriggers(
           const destinations = eff.triggerCondition?.lifeMovedTo;
           const matching = destinations ? event.moved.filter(m => destinations.includes(m.to)) : event.moved;
           if (matching.length === 0 || !limitOk(eff)) continue;
-          const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+          const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
           entries.push({
             id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
             label: `${cardName} の【自】効果（ライフクロス移動時）`, effect: eff,
@@ -4083,7 +4083,7 @@ export function collectOppEnergyAddedTriggers(
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         if (!limitOk(eff)) continue;
-        const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+        const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
         entries.push({
           id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
           label: `${cardName} の【自】効果（相手エナ追加時）`, effect: eff, triggeringCardNum: added[0],
@@ -4255,7 +4255,7 @@ export function collectTrapActivateTriggers(
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_TRAP_ACTIVATE')) continue;
       if (eff.condition && !evalUseCondition(eff.condition, ownerState, otherState, ctx.cardMap, sourceNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(sourceNum))?.CardName ?? sourceNum;
+      const cardName = cardOf(ctx.cardMap, sourceNum)?.CardName ?? sourceNum;
       entries.push({
         id: ctx.genId(), playerId: ownerId, cardNum: sourceNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（トラップアイコン発動時）`, effect: eff,
@@ -4295,7 +4295,7 @@ export function collectTrapSetTriggers(
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_TRAP_SET')) continue;
         if (eff.condition && !evalUseCondition(eff.condition, setterState, otherState, ctx.cardMap, sourceNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         if (!limitOk(eff)) continue;
-        const cardName = ctx.cardMap.get(getCardNum(sourceNum))?.CardName ?? sourceNum;
+        const cardName = cardOf(ctx.cardMap, sourceNum)?.CardName ?? sourceNum;
         entries.push({
           id: ctx.genId(), playerId: setterId, cardNum: sourceNum, effectId: eff.effectId,
           label: `${cardName} の【自】効果（トラップ設置時）`, effect: eff,
@@ -4363,7 +4363,7 @@ export function collectLrigAttackGuardedTriggers(
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, st, otherSt, ownerId === ctx.activeUserId, ctx.cardMap, srcNum)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, st, otherSt, ctx.cardMap, srcNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         if (!ok(eff)) continue;
-        const cardName = ctx.cardMap.get(getCardNum(srcNum))?.CardName ?? srcNum;
+        const cardName = cardOf(ctx.cardMap, srcNum)?.CardName ?? srcNum;
         entries.push({
           id: ctx.genId(), playerId: ownerId, cardNum: srcNum, effectId: eff.effectId,
           label: `${cardName} の【自】効果（ルリグアタックがガードされたとき）`, effect: eff,
@@ -4510,7 +4510,7 @@ export function collectBeatBecameTriggers(
       if (eff.triggerFilter) {
         const { excludeSelf: _x, ...restFilter } = eff.triggerFilter;
         if (Object.keys(restFilter).length > 0
-          && !matchesFilter(ctx.cardMap.get(getCardNum(becameNum)), restFilter)) continue;
+          && !matchesFilter(cardOf(ctx.cardMap, becameNum), restFilter)) continue;
       }
       if (!consumeLimit(eff)) continue;
       pushEntry(topNum, eff);
@@ -4590,7 +4590,7 @@ export function collectLifeBurstActivatedTriggers(
         if (!limitOk(eff)) continue;
         entries.push({
           id: ctx.genId(), playerId: side.id, cardNum: watcher, effectId: eff.effectId,
-          label: `${ctx.cardMap.get(getCardNum(watcher))?.CardName ?? watcher} の【自】効果（ライフバースト発動時）`, effect: eff,
+          label: `${cardOf(ctx.cardMap, watcher)?.CardName ?? watcher} の【自】効果（ライフバースト発動時）`, effect: eff,
         });
       }
     }
@@ -4646,7 +4646,7 @@ export function collectPlayerDamagedTriggers(
     if (!dt.trigger?.damageBySourceOrSigni) return true;
     if (!damageSourceCardNum) return false;
     if (dt.sourceCardNum && getCardNum(damageSourceCardNum) === getCardNum(dt.sourceCardNum)) return true;
-    return ctx.cardMap.get(getCardNum(damageSourceCardNum))?.Type === 'シグニ';
+    return cardOf(ctx.cardMap, damageSourceCardNum)?.Type === 'シグニ';
   };
   entries.push(...collectGenericDelayedTriggers(ctx, watcherId, watcherState, 'ON_PLAYER_DAMAGED', [], bySourceOrSigni));
   const sources = [
@@ -4715,7 +4715,7 @@ export function collectHandDiscardTriggers(
   //     `hand_discarded_just_cause_card_num`。どちらも無ければ「不明」。
   const causeType = (() => {
     const src = (asCost ? costSourceNum : undefined) ?? causeCardNum ?? costSourceNum;
-    return src ? (ctx.cardMap.get(getCardNum(src))?.Type ?? '') : '';
+    return src ? (cardOf(ctx.cardMap, src)?.Type ?? '') : '';
   })();
   const causeTypeOk = (eff: CardEffect): boolean => {
     const want = eff.triggerCondition?.discardCauseCardTypes;
@@ -4927,7 +4927,7 @@ export function collectOppArtsUseTriggers(
       let affectedHit: string | undefined;
       if (affFilter) {
         if (!affectedOwnSigni) continue;                    // 判定材料が無い＝発火させない（fail-closed）
-        affectedHit = affectedOwnSigni.find(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), affFilter));
+        affectedHit = affectedOwnSigni.find(n => matchesFilter(cardOf(ctx.cardMap, n), affFilter));
         if (!affectedHit) continue;
       }
       if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') {
@@ -4969,7 +4969,7 @@ export function collectArtsUseTriggers(
       if ((eff.triggerScope ?? 'self') !== 'self') continue;
       // triggerFilter: 使用したアーツの色条件（「あなたが緑のアーツを使用したとき」WXK01-043）。
       // filter があるのにアーツが特定できない呼び出しでは発火させない（過剰発火抑止）。
-      if (eff.triggerFilter && !matchesFilter(usedArtsNum ? ctx.cardMap.get(getCardNum(usedArtsNum)) : undefined, eff.triggerFilter)) continue;
+      if (eff.triggerFilter && !matchesFilter(usedArtsNum ? cardOf(ctx.cardMap, usedArtsNum) : undefined, eff.triggerFilter)) continue;
       if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') {
         const max = eff.usageLimit === 'once_per_turn' ? 1 : 2;
         const used = (casterState.actions_done ?? []).filter(id => id === eff.effectId).length
@@ -5042,7 +5042,7 @@ export function collectAttackerSelfTriggers(
    */
   sideAttack?: boolean,
 ): StackEntry[] {
-  const attackerCard = ctx.cardMap.get(getCardNum(attackerNum));
+  const attackerCard = cardOf(ctx.cardMap, attackerNum);
   const crossOk = isCrossZoneActive(myState, attackerNum, ctx.cardMap);
   // 🆕2026-10-24＝**《ターン1回／2回》を見る**（他の収集関数と同じ＝`actions_done`＋この収集内の回数）。消費した id は
   //   呼び出し側が `attackerSelfUsedIds` で `actions_done` へ書く。
@@ -5126,7 +5126,7 @@ export function collectKeyPlacedTriggers(
   const entries: StackEntry[] = [];
   const usedIds: string[] = [];
   const limitOk = mkLimitOk(myState.actions_done, usedIds);
-  const keyCard = ctx.cardMap.get(getCardNum(keyNum));
+  const keyCard = cardOf(ctx.cardMap, keyNum);
   if (!keyCard) return { entries, usedIds };
   const f = myState.field;
   const sources = [
@@ -5144,7 +5144,7 @@ export function collectKeyPlacedTriggers(
       const { excludeSelf: _x, ...rest } = tf;
       if (!matchesFilter(keyCard, rest)) continue;
       if (!limitOk(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(src))?.CardName ?? src;
+      const cardName = cardOf(ctx.cardMap, src)?.CardName ?? src;
       entries.push({
         id: ctx.genId(), playerId: ownerId, cardNum: src, effectId: eff.effectId,
         label: `${cardName} の【自】効果（${keyCard.CardName}が場に出たとき）`, effect: eff, triggeringCardNum: keyNum,
@@ -5195,7 +5195,7 @@ export function collectFieldTriggers(
     if (event === 'ON_ATTACK_SIGNI') continue;
     if (dt.trigger.placedByEffect && !opts?.placedByEffect) continue;
     if (dt.trigger.triggerFilter
-      && !matchesFilter(ctx.cardMap.get(getCardNum(triggeringCardNum)), dt.trigger.triggerFilter)) continue;
+      && !matchesFilter(cardOf(ctx.cardMap, triggeringCardNum), dt.trigger.triggerFilter)) continue;
     delayedFieldEntries.push({
       id: ctx.genId(), playerId: ownerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
       label: `このターンの遅延トリガー（${event}）`,
@@ -5417,7 +5417,7 @@ export function collectFieldTriggers(
         if (act.type !== 'STUB' || act.id !== 'ARTS_SELF_RECYCLE_ON_TRIGGER') continue;
         // 🆕2026-12-04（`WX10-027`「あなたの**レゾナ**１体が場に出たとき」）＝`triggerFilter` を見る。
         //   🔴旧＝見ておらず、どのシグニが出ても誘発した。
-        if (eff.triggerFilter && !matchesFilter(ctx.cardMap.get(getCardNum(triggeringCardNum)), eff.triggerFilter)) continue;
+        if (eff.triggerFilter && !matchesFilter(cardOf(ctx.cardMap, triggeringCardNum), eff.triggerFilter)) continue;
         if (!limitOkAlly(eff)) continue;
         const cardName = ctx.cardMap.get(artsNum)?.CardName ?? artsNum;
         entries.push({
@@ -5496,7 +5496,7 @@ export function collectTurnTriggers(
   //   （delayed_triggers は THIS_TURN 限定でターン境界クリアされ相手ターンを跨げないため、専用の永続フィールドで持ち越す）。
   if (timing === 'ON_MAIN_PHASE_START' && myState.pending_facedown_flip) {
     const pfMPS = myState.pending_facedown_flip;
-    const cardNameMPS = ctx.cardMap.get(getCardNum(pfMPS.cardNum))?.CardName ?? pfMPS.cardNum;
+    const cardNameMPS = cardOf(ctx.cardMap, pfMPS.cardNum)?.CardName ?? pfMPS.cardNum;
     entries.push({
       id: ctx.genId(), playerId: meId, cardNum: pfMPS.sourceCardNum, effectId: `FACEDOWN_FLIP:${pfMPS.cardNum}`,
       label: `裏向きの${cardNameMPS}を表向きにするか（メインフェイズ開始時）`,
@@ -5674,7 +5674,7 @@ export function collectTurnTriggers(
       if (!kizunaOk(ctx, eff, myState, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, myState, opState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOkMy(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+      const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: meId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（${labelSuffix}）`, effect: eff,
@@ -5778,7 +5778,7 @@ export function collectTurnTriggers(
       const scope = eff.triggerScope ?? 'self';
       if (scope !== 'any_opp' && scope !== 'any') continue;
       if (!limitOkOp(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+      const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: opId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（${labelSuffix}）`, effect: eff,
@@ -5940,7 +5940,7 @@ export function collectAllyPlayOrOppDiscardTriggers(
       // play 枝：味方が場に出た（excludeSelf＝発火元自身は除外／story 等は triggerFilter で照合）
       const playOk = allyPlacedNums.some(n => {
         if (filter?.excludeSelf && n === topNum) return false;
-        return !filter || matchesFilter(ctx.cardMap.get(getCardNum(n)), filter);
+        return !filter || matchesFilter(cardOf(ctx.cardMap, n), filter);
       });
       // discard 枝：相手手札がトラッシュに置かれた（filter は play 枝専用＝discard 枝には適用しない）
       const discardOk = oppDiscardCount > 0;
@@ -5975,7 +5975,7 @@ export function collectMaterialUsedByPlayerTriggers(
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_MATERIAL_USED')) continue;
       if (!eff.triggerCondition?.materialUsedByPlayer) continue;
       if (!limitOk(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+      const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: userId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（改造素材を使用したとき）`, effect: eff,
@@ -6014,7 +6014,7 @@ export function collectMaterialUsedOnSigniTriggers(
         trgSigni = topNum;
       }
       if (!limitOk(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+      const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: ownerId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（改造素材が使用されたとき）`, effect: eff, triggeringCardNum: trgSigni,
@@ -6037,7 +6037,7 @@ export function collectBanishOppByEffectTriggers(
   const usedOncePerTurnIds: string[] = [];
   if (banisherOwnerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) return { entries, usedOncePerTurnIds };
   const limitOk = mkLimitOk(banisherOwnerState.actions_done, usedOncePerTurnIds);
-  const banisherCard = ctx.cardMap.get(getCardNum(banisherCardNum));
+  const banisherCard = cardOf(ctx.cardMap, banisherCardNum);
   for (const topNum of ownFieldSources(banisherOwnerState)) {
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SIGNI_BANISH_OPPONENT_BY_EFFECT')) continue;
@@ -6046,7 +6046,7 @@ export function collectBanishOppByEffectTriggers(
       // triggerFilter（＜ウェポン＞等）はバニッシュ実行シグニ（banisher）に対して照合
       if (eff.triggerFilter && !matchesFilter(banisherCard, eff.triggerFilter)) continue;
       if (!limitOk(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+      const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: banisherOwnerId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（味方ウェポンが効果でバニッシュ時）`, effect: eff, triggeringCardNum: banisherCardNum,
@@ -6081,7 +6081,7 @@ export function collectSigniBanishOppByEffectTriggers(
   const banisherZone = myStacks.findIndex(st => st?.at(-1) === banisherCardNum);
   if (banisherZone < 0) return { entries, usedOncePerTurnIds };
   const watcherIsTurn = ctx.activeUserId === banisherOwnerId;
-  const banisherCard = ctx.cardMap.get(getCardNum(banisherCardNum));
+  const banisherCard = cardOf(ctx.cardMap, banisherCardNum);
   const banisherPower = ctx.effectivePowers?.get(banisherCardNum);
   const blocked = banisherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   const watchers: { num: string; effs: CardEffect[] }[] = [];
@@ -6106,7 +6106,7 @@ export function collectSigniBanishOppByEffectTriggers(
           banisherState.actions_done, usedOncePerTurnIds)) continue;
         const tc = eff.triggerCondition;
         if (tc?.banishedFilter) {
-          if (!matchesFilter(ctx.cardMap.get(getCardNum(banished)), tc.banishedFilter)) continue;
+          if (!matchesFilter(cardOf(ctx.cardMap, banished), tc.banishedFilter)) continue;
           if (zi < 0 || !matchesStateFilter(oppStateBefore, zi, tc.banishedFilter)) continue;
         }
         if (tc?.banishedFrontOnly && (zi < 0 || zi !== frontZone)) continue;
@@ -6115,7 +6115,7 @@ export function collectSigniBanishOppByEffectTriggers(
         if (tc?.turnOwner === 'opponent' && watcherIsTurn) continue;
         if (eff.condition && !evalUseCondition(eff.condition, banisherState, oppStateAfter, ctx.cardMap, watcher, ctx.turnPhase, ctx.effectivePowers)) continue;
         if (eff.usageLimit === 'once_per_turn') usedOncePerTurnIds.push(eff.effectId);
-        const cardName = ctx.cardMap.get(getCardNum(watcher))?.CardName ?? watcher;
+        const cardName = cardOf(ctx.cardMap, watcher)?.CardName ?? watcher;
         entries.push({
           id: ctx.genId(), playerId: banisherOwnerId, cardNum: watcher, effectId: eff.effectId,
           label: `${cardName} の【自】効果（効果でバニッシュしたとき）`, effect: eff,
@@ -6124,7 +6124,7 @@ export function collectSigniBanishOppByEffectTriggers(
           // 🆕2026-12-05（レガシー Lv1〜3 確認・`WX17-046-E2`）＝**バニッシュ直前の実効パワー**（`ctx.effectivePowers` は解決前の盤面）。
           //   旧＝印刷値＝パワー修正を受けたシグニを「同じパワー」の基準にできなかった。
           banishedSigniPower: ctx.effectivePowers?.get(banished)
-            ?? (parseInt(ctx.cardMap.get(getCardNum(banished))?.Power ?? '0') || 0),
+            ?? (parseInt(cardOf(ctx.cardMap, banished)?.Power ?? '0') || 0),
         });
       }
     }
@@ -6152,7 +6152,7 @@ export function collectLrigUnderMovedTriggers(
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_LRIG_UNDER_MOVED')) continue;
       if (!limitOk(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+      const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（ルリグ下からカード移動時）`, effect: eff,
@@ -6178,7 +6178,7 @@ export function collectDeckShuffledTriggers(
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_DECK_SHUFFLED')) continue;
       if ((eff.triggerScope ?? 'self') !== 'self') continue;
       if (!limitOk(eff)) continue;
-      const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+      const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
       entries.push({
         id: ctx.genId(), playerId: shufflerId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（デッキシャッフル時）`, effect: eff,
@@ -6210,10 +6210,10 @@ export function collectKeywordGainedTriggers(
         if (eff.triggerFilter) {
           const { excludeSelf: _x, ...restFilter } = eff.triggerFilter;
           if (Object.keys(restFilter).length > 0
-            && !matchesFilter(ctx.cardMap.get(getCardNum(gain.cardNum)), restFilter)) continue;
+            && !matchesFilter(cardOf(ctx.cardMap, gain.cardNum), restFilter)) continue;
         }
         if (!limitOk(eff)) continue;
-        const cardName = ctx.cardMap.get(getCardNum(topNum))?.CardName ?? topNum;
+        const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
         entries.push({
           id: ctx.genId(), playerId: gainOwnerId, cardNum: topNum, effectId: eff.effectId,
           label: `${cardName} の【自】効果（味方が【${keywordDisplayLabel(gain.keyword)}】を得たとき）`, effect: eff,

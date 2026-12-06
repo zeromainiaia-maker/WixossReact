@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { getCardNum } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
 import { cardStrength } from './cpuCardStrength';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { cpuLevelKeep, pickCpuEnergyChargeIndex, spellChargeKeep, type CpuChargeCtx } from './cpuHandLimit';
@@ -56,10 +56,10 @@ export interface CpuEnergyChargeInput {
  *   （コストは見ない＝グロウは最優先で払いに行く／払えない色は `chargeNeedColors` が別に確保しに行く）。
  */
 export function mainPhaseLrigLevel(actor: PlayerState, cardMap: Map<string, CardData>): number {
-  const levelOf = (id: string | undefined) => (id ? parseInt(cardMap.get(getCardNum(id))?.Level ?? '', 10) || 0 : 0);
+  const levelOf = (id: string | undefined) => (id ? parseInt(cardOf(cardMap, id)?.Level ?? '', 10) || 0 : 0);
   const cur = levelOf(actor.field.lrig.at(-1));
   if (actor.blocked_actions?.includes('GROW')) return cur;
-  const canGrow = actor.lrig_deck.some(id => cardMap.get(getCardNum(id))?.Type === 'ルリグ' && levelOf(id) === cur + 1);
+  const canGrow = actor.lrig_deck.some(id => cardOf(cardMap, id)?.Type === 'ルリグ' && levelOf(id) === cur + 1);
   return canGrow ? cur + 1 : cur;
 }
 
@@ -103,7 +103,7 @@ export function cpuShouldChargeEnergy(n: CpuChargeNeed, policy?: CpuPolicy): boo
 const powerOf = (id: string | undefined, cardMap: Map<string, CardData>, powers?: Record<string, number>): number => {
   if (!id) return -1;
   if (powers && powers[id] !== undefined) return powers[id];
-  const raw = cardMap.get(getCardNum(id))?.Power ?? '';
+  const raw = cardOf(cardMap, id)?.Power ?? '';
   return raw === '∞' ? 1e6 : (parseInt(raw, 10) || 0);
 };
 
@@ -120,7 +120,7 @@ export function fieldChargeAllowed(p: CpuEnergyChargeInput, zone: number): boole
   if (!theirs || powerOf(theirs, p.cardMap, p.powers) <= minePower) return false;
   // ② いま出せて、かつ今より強い札が手札にある（無ければレーンが空くだけ）。
   return p.actor.hand.some(id => {
-    const c = p.cardMap.get(getCardNum(id));
+    const c = cardOf(p.cardMap, id);
     if (c?.Type !== 'シグニ') return false;
     const lv = parseInt(c.Level ?? '', 10) || 0;
     return lv <= p.lrigLevel && powerOf(id, p.cardMap) > minePower;
@@ -141,10 +141,10 @@ export function pickCpuEnergyCharge(p: CpuEnergyChargeInput): EnergyChargeSource
   const handPick: EnergyChargeSource | null = handIndex >= 0 ? { from: 'hand', handIndex } : null;
   if (W.chargeFieldBlocked <= 0) return handPick;
   const handValue = handIndex >= 0
-    ? cardStrength(p.cardMap.get(getCardNum(p.actor.hand[handIndex])), p.effectsOf(p.actor.hand[handIndex]), 'deploy', undefined, p.policy)
+    ? cardStrength(cardOf(p.cardMap, p.actor.hand[handIndex]), p.effectsOf(p.actor.hand[handIndex]), 'deploy', undefined, p.policy)
       + (p.keepBonus?.(p.actor.hand[handIndex]) ?? 0)
       // 🆕2026-09-26＝スペルは手札に残す（手札どうしの比較と同じ加点）。
-      + spellChargeKeep(p.cardMap.get(getCardNum(p.actor.hand[handIndex])), p.policy)
+      + spellChargeKeep(cardOf(p.cardMap, p.actor.hand[handIndex]), p.policy)
       // 🆕2026-12-06（要望 26dfee4e）＝手札どうしの比較と同じ加点（`cpuLevelKeep`）。
       + cpuLevelKeep(p.actor.hand[handIndex], p.cardMap, p.lrigLevel, p.policy)
     : Number.POSITIVE_INFINITY;
@@ -152,7 +152,7 @@ export function pickCpuEnergyCharge(p: CpuEnergyChargeInput): EnergyChargeSource
   for (let zone = 0; zone < p.actor.field.signi.length; zone++) {
     if (!fieldChargeAllowed(p, zone)) continue;
     const id = p.actor.field.signi[zone]!.at(-1)!;
-    const value = cardStrength(p.cardMap.get(getCardNum(id)), p.effectsOf(id), 'field', powerOf(id, p.cardMap, p.powers), p.policy)
+    const value = cardStrength(cardOf(p.cardMap, id), p.effectsOf(id), 'field', powerOf(id, p.cardMap, p.powers), p.policy)
       - W.chargeFieldBlocked;
     if (!best || value < best.value) best = { zone, value };
   }

@@ -1,5 +1,5 @@
 import type {PlayerState, StackEntry} from '../../../types';
-import {getCardNum} from '../../../engine/effectExecutor';
+import {cardOf} from '../../../engine/effectExecutor';
 import {resolvePendingExiles, removeFromField} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers} from '../../../engine/triggerCollect';
@@ -150,7 +150,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       if (et.trashed.length > 0) {
         myEnergyEND2 = et.state.energy;
         myTrashAfterCoinCheck = et.state.trash;
-        appendBattleLogs([`ターン終了時：${et.trashed.map(n => battleCardMap.get(getCardNum(n))?.CardName ?? n).join('・')}をエナゾーンからトラッシュへ`]);
+        appendBattleLogs([`ターン終了時：${et.trashed.map(n => cardOf(battleCardMap, n)?.CardName ?? n).join('・')}をエナゾーンからトラッシュへ`]);
       }
     }
     // turn_end_return_to_lrig_deck: 一時レゾナをルリグデッキへ戻す（§6.4 funnel・上と同じ関数）
@@ -159,7 +159,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       if (ret.returned.length > 0) {
         myFieldAfterCoinCheck = { ...myFieldAfterCoinCheck, signi: ret.state.field.signi };
         myLrigDeckReturned2 = ret.returned;
-        appendBattleLogs([`ターン終了時：${ret.returned.map(n => battleCardMap.get(getCardNum(n))?.CardName ?? n).join('・')}をルリグデッキへ戻す`]);
+        appendBattleLogs([`ターン終了時：${ret.returned.map(n => cardOf(battleCardMap, n)?.CardName ?? n).join('・')}をルリグデッキへ戻す`]);
       }
     }
     // turn_end_return_to_hand: 「ターン終了時、それを場から手札に戻す」（§6.4 O-10 続き509・上と同じ関数）
@@ -168,7 +168,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       if (rh.returned.length > 0) {
         myFieldAfterCoinCheck = { ...myFieldAfterCoinCheck, signi: rh.state.field.signi };
         myHandReturnedEND2 = rh.returned;
-        appendBattleLogs([`ターン終了時：${rh.returned.map(n => battleCardMap.get(getCardNum(n))?.CardName ?? n).join('・')}を手札に戻す`]);
+        appendBattleLogs([`ターン終了時：${rh.returned.map(n => cardOf(battleCardMap, n)?.CardName ?? n).join('・')}を手札に戻す`]);
       }
     }
     // game_turn_end_trash_to_hand（「このゲーム」持続なのでフラグは消さない。マーカーで二重適用を防ぐ）

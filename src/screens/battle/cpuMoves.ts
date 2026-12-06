@@ -5,7 +5,7 @@ import {
   calcContinuousBlockedActions, calcFieldPowers, isBattleBanishImmune, collectForcePlaceFrontZones,
   collectGrowCostReductions,
 } from '../../engine/effectEngine';
-import { banishDestination, getCardNum, getRiseRequirement, removeFromField } from '../../engine/execUtils';
+import { banishDestination, getCardNum, cardOf, getRiseRequirement, removeFromField } from '../../engine/execUtils';
 import { applyCoinGain } from '../../engine/coinGain';
 import { collectAssistOnPlayTriggers } from '../../engine/triggerCollect';
 import { deployLimitBlockReason, deployCountCap } from '../../engine/deployLimit';
@@ -120,7 +120,7 @@ export type CpuMoveKind = CpuMove['kind'];
 
 const usedThisTurn = (s: PlayerState, cardNum: string) => (s.cpu_used_card_nums_this_turn ?? []).includes(cardNum);
 const centerClassOf = (ctx: CpuMoveCtx, s: PlayerState) =>
-  effectiveLrigClass(s, ctx.cardMap.get(getCardNum(s.field.lrig.at(-1) ?? ''))?.CardClass);
+  effectiveLrigClass(s, cardOf(ctx.cardMap, s.field.lrig.at(-1) ?? '')?.CardClass);
 
 /** エナ支払いの権威（人間の支払いモーダルと同じ `isEnergyPaymentSelectionValid`）＝グロウ／【起】／アシストグロウの形。 */
 /**
@@ -235,7 +235,7 @@ export function cpuPlanDeployRoom(ctx: CpuMoveCtx, s: PlayerState): CpuPlanDeplo
     lrigLevel,
     limitLeft: limit - fieldTotal,
     zonesLeft: Math.max(0, Math.min(empty, cpuFieldSigniCap(ctx, s) - placed)),
-    levelOf: num => parseInt(ctx.cardMap.get(getCardNum(num))?.Level ?? '0') || 0,
+    levelOf: num => parseInt(cardOf(ctx.cardMap, num)?.Level ?? '0') || 0,
   };
 }
 
@@ -419,11 +419,11 @@ export function listCpuAssistGrows(
 
 /** CPU の召喚文脈の材料（人間の `handleSummonSigni` が memo 値で渡すものを、CPU の盤面から同じ式で作る）。 */
 export function cpuSummonBudget(ctx: CpuMoveCtx, s: PlayerState) {
-  const centerCard = ctx.cardMap.get(getCardNum(s.field.lrig.at(-1) ?? ''));
+  const centerCard = cardOf(ctx.cardMap, s.field.lrig.at(-1) ?? '');
   const fieldTotal = s.field.signi.reduce((sum, stack) => {
     const top = stack?.at(-1);
     if (!top) return sum;
-    const c = ctx.cardMap.get(getCardNum(top));
+    const c = cardOf(ctx.cardMap, top);
     return sum + (declaredSigniOverride(s, c?.CardName).levelZero ? 0 : (parseInt(c?.Level ?? '0') || 0));
   }, 0);
   const blockedSelf = calcContinuousBlockedActions(s, ctx.opponent, true, ctx.effectsMap, ctx.cardMap).forSelf;
@@ -442,7 +442,7 @@ export function listCpuResonas(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'reson
   const centerClass = centerClassOf(ctx, s);
   const out: Extract<CpuMove, { kind: 'resona' }>[] = [];
   for (const id of s.lrig_deck) {
-    const card = ctx.cardMap.get(getCardNum(id));
+    const card = cardOf(ctx.cardMap, id);
     if (card?.Type !== 'レゾナ' || usedThisTurn(s, card.CardNum)) continue;
     // 限定条件＝人間のルリグデッキのカードアクションと同じ（レゾナは無視の宣言を見ない）。
     if (!meetsRestriction(card.Restriction, centerClass, false)) continue;
@@ -468,7 +468,7 @@ export function listCpuRises(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'rise' }
   const countLimit = computeFieldSigniLimit(s, ctx.opponent, ctx.effectsMap, getCardNum);
   const out: Extract<CpuMove, { kind: 'rise' }>[] = [];
   for (let handIndex = 0; handIndex < s.hand.length; handIndex++) {
-    const card = ctx.cardMap.get(getCardNum(s.hand[handIndex]));
+    const card = cardOf(ctx.cardMap, s.hand[handIndex]);
     if (card?.Type !== 'シグニ' || usedThisTurn(s, card.CardNum)) continue;
     const req = getRiseRequirement(card.EffectText ?? '');
     if (!req) continue;
@@ -592,7 +592,7 @@ export function cpuCutinInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): {
   const payerCIFields = payerAffordFields(buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn: false, turnPhase, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap }), s);
   // 🆕2026-12-04＝札に《無》の許可色があれば人間の `CutinModal` と同じく見る（`WX16-006`）。
   const isAffordable = (selectedNums: string[], costStr: string, card?: CardData) => {
-    const colorlessPayableColors = card ? colorlessPayableColorsOf(card.CardNum, ctx.effectsMap, ctx.cardMap.get(getCardNum(s.field.lrig.at(-1) ?? ''))?.Color) : undefined;
+    const colorlessPayableColors = card ? colorlessPayableColorsOf(card.CardNum, ctx.effectsMap, cardOf(ctx.cardMap, s.field.lrig.at(-1) ?? '')?.Color) : undefined;
     if (colorlessPayableColors === undefined) return basicIsAffordable(selectedNums, costStr);
     return isEnergyPaymentSelectionValid({
       selectedEnergyNums: selectedNums, cards: ctx.allCards, baseCost: costStr, ...payerCIFields, colorlessPayableColors,
@@ -653,7 +653,7 @@ export function cpuArtsInput(ctx: CpuMoveCtx, turnPhase: TurnPhase): CpuArtsPick
     isAffordable: (selectedNums, costStr, extraCosts, card) => isEnergyPaymentSelectionValid({
       selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, extraCosts, ...payerAffordFields(payer, s),
       // 🆕2026-12-04＝《無》の許可色（人間の `ArtsModal` と同じ）。旧＝CPU だけ見ていなかった（`WX19-004`・`WX16-006`）。
-      colorlessPayableColors: card ? colorlessPayableColorsOf(card.CardNum, ctx.effectsMap, ctx.cardMap.get(getCardNum(s.field.lrig.at(-1) ?? ''))?.Color) : undefined,
+      colorlessPayableColors: card ? colorlessPayableColorsOf(card.CardNum, ctx.effectsMap, cardOf(ctx.cardMap, s.field.lrig.at(-1) ?? '')?.Color) : undefined,
       wholeSubstitutes: payer.wholeEnergySubstitutes,
     }),
   };
@@ -1105,7 +1105,7 @@ function simAttack(ctx: CpuMoveCtx, zone: number, id: string): CpuSimBoard | nul
   const opPowers = calcFieldPowers(opp, cpu, false, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI');
   // ⚠**実効パワー（`calcFieldPowers`）が無い札は CSV の素のパワー**（`∞` は engine 側が数値化済み）。
   const powerOf = (num: string, powers: Map<string, number>): number =>
-    powers.get(num) ?? (parseInt(ctx.cardMap.get(getCardNum(num))?.Power ?? '0', 10) || 0);
+    powers.get(num) ?? (parseInt(cardOf(ctx.cardMap, num)?.Power ?? '0', 10) || 0);
   const outcome = battleOutcome(powerOf(id, myPowers), powerOf(facing, opPowers));
   if (!outcome.banishDefender) return { cpu, opp };
   // 🆕§5.3 `O-574`＝「バニッシュされない」は実機と同じ判定で残す（`resolveSigniBattle` と同じ1本）。
@@ -1243,7 +1243,7 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
     }
     case 'remove': return { cpu: removeSigniSim(actor, move.zone), opp: opponent };
     case 'deploy': {
-      const card = ctx.cardMap.get(getCardNum(move.id));
+      const card = cardOf(ctx.cardMap, move.id);
       if (!card) return null;
       const energy = cpuPaySigniCostEnergy(ctx, actor, card);
       if (!energy) return null;

@@ -1,7 +1,7 @@
 // シグニ召喚ゾーン選択モーダル。BattleScreen.tsx から Stage 1 で抽出。
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../../../engine/execUtils';
 import { collectForcePlaceFrontZones } from '../../../engine/effectEngine';
 import { deployLimitBlockReason } from '../../../engine/deployLimit';
@@ -224,7 +224,7 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                 const existingTopLevel = consumedZones.reduce((sum, cz) => {
                   const top = (my.field.signi[cz] ?? []).at(-1);
                   // 🆕§5.3 `O-375`＝instance で先に引く（期間つきのレベル上書きは instance キー）。
-                  return sum + (top ? (parseInt((battleCardMap.get(top) ?? battleCardMap.get(getCardNum(top)))?.Level ?? '0') || 0) : 0);
+                  return sum + (top ? (parseInt((battleCardMap.get(top) ?? cardOf(battleCardMap, top))?.Level ?? '0') || 0) : 0);
                 }, 0);
                 const afterTotal = fieldSigniTotal - existingTopLevel + signiLevel;
                 const overLimit = afterTotal > lrigLimit;

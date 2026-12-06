@@ -1,7 +1,7 @@
 // 【グロウ】条件の抽出・評価・グロウ時追加効果。BattleScreen.tsx から Stage 0 で抽出。
 import type { PlayerState, CardData } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
-import { getCardNum } from '../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { splitColors } from '../../engine/execUtils';
 import { toHalfWidth } from './battleUtils';
 
@@ -349,7 +349,7 @@ export function listGrowCandidates(p: {
   const restrictSet = p.restrictNames?.length ? new Set(p.restrictNames) : null;
   return my.lrig_deck
     .filter((num, i, arr) => arr.indexOf(num) === i)
-    .map(num => cardMap.get(getCardNum(num)))
+    .map(num => cardOf(cardMap, num))
     .filter((c): c is CardData =>
       !!c &&
       c.Type === 'ルリグ' &&

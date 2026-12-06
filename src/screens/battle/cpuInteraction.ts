@@ -4,7 +4,7 @@ import { cardStrength } from './cpuCardStrength';
 import type { CpuSideTarget, CpuTargetMode, CpuTargetSide, CpuTargetSpec } from './cpuDeckPlan';
 import { cpuAttackValueOf } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
-import { canAddToSelection, findValidConstrainedSelection, getCardNum, selectOptionalCostEnergy } from '../../engine/execUtils';
+import { canAddToSelection, findValidConstrainedSelection, cardOf, selectOptionalCostEnergy } from '../../engine/execUtils';
 import { shuffle as rngShuffle } from '../../engine/rng';
 import { isZoneFrozen } from '../../engine/cheerZoneView';
 import { declareNameCandidates } from './declareNameCandidates';
@@ -207,7 +207,7 @@ function cardValue(
    */
   extraStrength = 0,
 ): number {
-  const card = ctx.cardMap.get(getCardNum(id));
+  const card = cardOf(ctx.cardMap, id);
   const effects = ctx.effectsOf?.(id) ?? [];
   const onField = isOnField(id, ctx);
   const inCpuHand = ctx.cpuState.hand.includes(id);
@@ -515,7 +515,7 @@ export function pickCpuAllocatePower(inter: Inter<'ALLOCATE_POWER'>, ctx: CpuInt
     return alloc;
   }
   let remaining = Math.abs(inter.total);
-  const printed = (id: string) => parseInt(ctx.cardMap.get(getCardNum(id))?.Power ?? '', 10) || 0;
+  const printed = (id: string) => parseInt(cardOf(ctx.cardMap, id)?.Power ?? '', 10) || 0;
   const opp = inter.targets.filter(id => !own(id)).sort((a, b) => printed(a) - printed(b));
   for (const id of opp) {
     const need = Math.ceil(printed(id) / unit) * unit;
@@ -551,7 +551,7 @@ export function pickCpuVirusZone(
   if (ctx) {
     const top = (zi: number) => target.field.signi[zi]?.at(-1);
     const value = (zi: number) => { const t = top(zi); return t ? cardValue(t, ctx) : -Infinity; };
-    const power = (zi: number) => { const t = top(zi); return t ? (ctx.powers?.get(t) ?? (parseInt(ctx.cardMap.get(getCardNum(t))?.Power ?? '', 10) || 0)) : 0; };
+    const power = (zi: number) => { const t = top(zi); return t ? (ctx.powers?.get(t) ?? (parseInt(cardOf(ctx.cardMap, t)?.Power ?? '', 10) || 0)) : 0; };
     const delta = inter.powerDeltaOnZone;
     const zones = [0, 1, 2].filter(zi => delta !== undefined || (virus[zi] ?? 0) === 0);
     if (zones.length === 0) return null;
@@ -571,7 +571,7 @@ export function pickCpuVirusZone(
 
 /** 🆕2026-12-04＝【ライズ】の置き先＝候補のうち印刷パワーが一番低いシグニの上（強いシグニを場に残す）。 */
 export function pickRiseOntoZone(zones: number[], target: PlayerState, cardMap: Map<string, CardData>): number {
-  const power = (zi: number) => parseInt(cardMap.get(getCardNum(target.field.signi[zi]?.at(-1) ?? ''))?.Power ?? '0', 10) || 0;
+  const power = (zi: number) => parseInt(cardOf(cardMap, target.field.signi[zi]?.at(-1) ?? '')?.Power ?? '0', 10) || 0;
   return [...zones].sort((a, b) => power(a) - power(b))[0];
 }
 
@@ -643,16 +643,16 @@ export interface CpuLookReorder { order: string[]; trash: string[]; bottom: stri
 export function pickCpuLookReorder(inter: Inter<'LOOK_AND_REORDER'>, ctx: CpuInteractionCtx, destIsCpu: boolean): CpuLookReorder {
   const cards = [...inter.cards];
   if (inter.destLocation === 'life') {
-    const burst = (id: string) => Number(!!ctx.cardMap.get(getCardNum(id))?.LifeBurst?.trim() && ctx.cardMap.get(getCardNum(id))?.LifeBurst !== '-');
+    const burst = (id: string) => Number(!!cardOf(ctx.cardMap, id)?.LifeBurst?.trim() && cardOf(ctx.cardMap, id)?.LifeBurst !== '-');
     // 末尾ほど先にクラッシュされる。
     const order = [...cards].sort((a, b) => destIsCpu ? burst(a) - burst(b) : burst(b) - burst(a));
     return { order, trash: [], bottom: [] };
   }
-  const lrigOf = (st: PlayerState) => parseInt(ctx.cardMap.get(getCardNum(st.field.lrig.at(-1) ?? ''))?.Level ?? '', 10) || 0;
+  const lrigOf = (st: PlayerState) => parseInt(cardOf(ctx.cardMap, st.field.lrig.at(-1) ?? '')?.Level ?? '', 10) || 0;
   const ownerSt = destIsCpu ? ctx.cpuState : ctx.oppState;
   const lrigLevel = lrigOf(ownerSt);
   const drawValue = (id: string) => {
-    const card = ctx.cardMap.get(getCardNum(id));
+    const card = cardOf(ctx.cardMap, id);
     const v = Math.max(0, cardValue(id, ctx));
     const lv = parseInt(card?.Level ?? '', 10) || 0;
     return card?.Type === 'シグニ' && lv > lrigLevel + 1 ? v / 2 : v;

@@ -20597,6 +20597,35 @@ test('§5.8 WX18-038 ヨロズハタヒメ：チャームの付いた相手シ�
   eq(r.ownerState.hand.length - c.ownerState.hand.length, 3, 'チャーム2個＋1＝3枚');
   ok((r.ownerState.cards_drawn_by_effect_this_turn ?? 0) >= 3, '🔴DRAW を通らず「効果で引いた」記録が残らない');
 }));
+test('§5.8 WX19-024 ラアー：デッキ・手札・トラッシュの自分のカードは自分の効果で「レベル４として扱ってよい」／《チドウ》は場から＜宇宙＞へ', () => withSavedCursor(() => {
+  const em = effectsMap as Map<string, CardEffect[]>;
+  const cm = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+  // ① ラアー E2＝公開したカードが（デッキにある）別のラアーならレベル4のシグニとして扱える
+  const e2 = effectsMap.get('WX19-024')!.find(e => e.effectId === 'WX19-024-E2')!.action;
+  const victim = fresh();
+  const go = (withAlias: boolean) => {
+    const c = mkCtx({ signi: ['WX19-024#1', null, null] }, { signi: [victim, null, null] }, 'WX19-024#1');
+    c.ownerState = { ...c.ownerState, deck: ['WX19-024#2', ...fill(3)] };
+    c.effectsMap = em;
+    c.cardMap = withAlias ? applyContinuousBaseLevelOverride(cm, c.ownerState, c.otherState, em, true) : cm;
+    return finish(run(e2, c), c).otherState.field.signi.some(z => z?.includes(victim));
+  };
+  ok(go(false), '前提：別名が無ければレベル5＝バニッシュしない');
+  ok(!go(true), '🔴デッキにあるラアーをレベル4として扱えなかった');
+  // ② 相手のデッキのラアーには載らない（「あなたの能力か効果」）
+  const opp = applyContinuousBaseLevelOverride(cm, mkState(), { ...mkState(), deck: ['WX19-024#5'] }, em, true);
+  ok(!opp.get('WX19-024#5')?.levelAliases, '🔴相手のデッキのラアーにも別名が載った');
+  // ③ 《チドウ》＝場にいる間、自分のトラッシュの＜宇宙＞を1～4のどれかとして扱える（「それぞれレベルの異なる」も）
+  const uchu5 = [...cm.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('宇宙') && c.Level === '4').slice(0, 4).map((c, i) => `${c.CardNum}#${30 + i}`);
+  ok(uchu5.length === 4, '前提：同じレベルの＜宇宙＞が4枚');
+  const owner = { ...mkState({ signi: ['WD21-012#9', null, null] }), trash: uchu5 } as PlayerState;
+  const m = applyContinuousBaseLevelOverride(cm, owner, mkState(), em, true);
+  ok(matchesFilter(m.get(uchu5[0]), { cardType: 'シグニ', level: 2 }), '🔴《チドウ》が場にいても他の＜宇宙＞をレベル2として扱えない');
+  ok(satisfiesSelectionConstraint(uchu5, { distinct: 'level' }, m), '🔴同じレベルの＜宇宙＞4枚を「それぞれレベルの異なる」に使えない');
+  ok(!satisfiesSelectionConstraint(uchu5, { distinct: 'level' }, cm), '前提：別名が無ければ同じレベル');
+  const noChidou = applyContinuousBaseLevelOverride(cm, { ...owner, field: { ...owner.field, signi: [null, null, null] } }, mkState(), em, true);
+  ok(!noChidou.get(uchu5[0])?.levelAliases, '《チドウ》が場にいなければ別名は無い');
+}));
 // §5.3 O-129＝「〈対象宣言〉を対象とし、〈中間動作〉。そうした場合、それを…」で**対象の確定が
 //   中間動作より後**になっていた形。旧実装は filter/owner/count が帰結と一致すると据置していた。
 test('parse O-129: 中間動作が反対側の場のカードを失う形は対象宣言を先に出す', () => {

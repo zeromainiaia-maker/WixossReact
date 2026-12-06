@@ -7,7 +7,7 @@ import { C } from '../../../components/BoardComponents';
 import { applyGrowCostReduction, parseCoinCost, canAffordGrowCost, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna, coinPayableFor } from '../costs';
 import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
 import { freeGrowAppliesTo } from '../growLogic';
-import { getCardNum } from '../../../engine/execUtils';
+import { cardOf } from '../../../engine/execUtils';
 import type { BattleModalCtx } from './types';
 
 interface GrowModalProps {
@@ -82,7 +82,7 @@ export function GrowModal(p: GrowModalProps) {
                     //     **次の自分ターンの全グロウが無料**になっていた。
                     const isFreeGrow = freeGrowAppliesTo(
                       my.free_grow_this_turn,
-                      battleCardMap.get(getCardNum(my.field.lrig.at(-1) ?? ''))?.CardClass,
+                      cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.CardClass,
                       card.CardClass,
                     ) || (freeGrowFilter !== null && freeGrowFilter !== 'plus1_paid');
                     // 🆕§5.3 `O-245`（2026-09-04）＝グロウはルリグ＝`coin_use_restriction` の対象。

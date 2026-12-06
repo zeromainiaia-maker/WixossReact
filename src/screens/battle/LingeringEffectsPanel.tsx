@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { getCardNum } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
 import { lingeringEffectRows } from './lingeringEffectRows';
 
 /**
@@ -17,7 +17,7 @@ export function LingeringEffectsPanel(p: {
   const rows = lingeringEffectRows(p.my, p.op, p.cardMap, p.effectsMap);
   if (rows.length === 0) return null;
   const cardLink = (cardNum: string | undefined, name: string, key: string) => {
-    const card = cardNum ? p.cardMap.get(getCardNum(cardNum)) : undefined;
+    const card = cardNum ? cardOf(p.cardMap, cardNum) : undefined;
     return card
       ? <span key={key} data-testid="lingering-card-link" onClick={e => { e.stopPropagation(); p.onZoom(card); }}
           style={{ color: '#ffd27a', textDecoration: 'underline dotted', cursor: 'zoom-in' }}>《{name}》</span>

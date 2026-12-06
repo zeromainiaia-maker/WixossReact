@@ -2,7 +2,7 @@
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { CardEffect } from '../../../types/effects';
-import { getCardNum, matchesFilter, analyzeBeatSigniCost, beatSigniCostCount } from '../../../engine/effectExecutor';
+import { getCardNum, cardOf, matchesFilter, analyzeBeatSigniCost, beatSigniCostCount } from '../../../engine/effectExecutor';
 import { canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { collectIncreaseActCost } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
@@ -126,7 +126,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                     : selectedSigniActivatedDiscard.size >= discardNeeded
                       // `handDiscardSigni` は**枚数だけでなく中身**（色／クラス／レベル）も条件。
                       && (!actHandDiscardSigni || [...selectedSigniActivatedDiscard]
-                        .every(i => matchesHandDiscardSigni(battleCardMap.get(getCardNum(my.hand[i])), actHandDiscardSigni)))
+                        .every(i => matchesHandDiscardSigni(cardOf(battleCardMap, my.hand[i]), actHandDiscardSigni)))
                       // 🆕§5.3 `O-108`＝**集合制約**（「それぞれ名前の異なる」）。可否ゲートと同じ関数を通す。
                       && handDiscardSigniCostSatisfied(my.hand, selectedSigniActivatedDiscard, actHandDiscardSigni, battleCardMap);
               // 《コインアイコン》コスト（リル//メモリア等の【起】コイン）
@@ -182,14 +182,14 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                 ? [0, 1, 2].filter(zi => {
                     const top = my.field.signi[zi]?.at(-1);
                     if (!top) return false;
-                    const c = battleCardMap.get(getCardNum(top));
+                    const c = cardOf(battleCardMap, top);
                     return actFieldTrashGroups.some(g => !g.filter || matchesFilter(c, g.filter));
                   })
                 : actFieldTrashCost ? [0, 1, 2].filter(zi => {
                     const top = my.field.signi[zi]?.at(-1);
                     if (!top) return false;
                     if (actFieldTrashCost.excludeSelf && zi === actSelfZoneFt) return false;
-                    return !actFieldTrashCost.filter || matchesFilter(battleCardMap.get(getCardNum(top)), actFieldTrashCost.filter);
+                    return !actFieldTrashCost.filter || matchesFilter(cardOf(battleCardMap, top), actFieldTrashCost.filter);
                   }) : [];
               // 🆕**「N体まで」＝可変枚数**（§5.3 `O-271`）＝`fieldTrash` にだけ付く（`fieldBanish`/`fieldToDeckTop` には無い）。
               const actFtUpTo = eff.cost?.fieldTrash?.upToCount === true;
@@ -293,7 +293,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {actUnderCandidates.map(candidate => {
                           const key = `${candidate.zone}:${candidate.index}`;
-                          const c = battleCardMap.get(getCardNum(candidate.cardNum));
+                          const c = cardOf(battleCardMap, candidate.cardNum);
                           const isSel = selectedSigniActivatedUnderTrash.has(key);
                           return (
                             <div key={key}
@@ -304,7 +304,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 if (actUnderTrashCost?.selectionConstraint?.same === 'name' && next.size > 0) {
                                   const firstKey = [...next][0];
                                   const first = actUnderCandidates.find(x => `${x.zone}:${x.index}` === firstKey);
-                                  const firstName = first ? battleCardMap.get(getCardNum(first.cardNum))?.CardName : undefined;
+                                  const firstName = first ? cardOf(battleCardMap, first.cardNum)?.CardName : undefined;
                                   if (!firstName || c?.CardName !== firstName) return prev;
                                 }
                                 next.add(key); return next;
@@ -334,7 +334,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {actAttachedCandidates.map(candidate => {
-                          const c = battleCardMap.get(getCardNum(candidate));
+                          const c = cardOf(battleCardMap, candidate);
                           const isSel = selectedSigniActivatedUnderTrash.has(candidate);
                           return (
                             <div key={candidate}
@@ -715,7 +715,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                           {actFtSelectableZones.map(zi => {
                             const top = my.field.signi[zi]?.at(-1);
-                            const c = top ? battleCardMap.get(getCardNum(top)) : undefined;
+                            const c = top ? cardOf(battleCardMap, top) : undefined;
                             const isSel = selectedSigniActivatedFieldTrash.has(zi);
                             return (
                               <div key={zi}
@@ -776,7 +776,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {actBeatCost.eligibleOtherZones.map(zi => {
                           const top = my.field.signi[zi]?.at(-1);
-                          const c = top ? battleCardMap.get(getCardNum(top)) : undefined;
+                          const c = top ? cardOf(battleCardMap, top) : undefined;
                           const isSel = selectedSigniActivatedBeat.has(zi);
                           return (
                             <div key={zi}

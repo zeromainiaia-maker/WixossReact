@@ -1,6 +1,6 @@
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
 import { collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition } from '../../../engine/effectEngine';
-import { getCardNum, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
+import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
 import { acceCardsAt } from '../../../utils/acce';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectBanishTriggers as pureCollectBanishTriggers, collectPowerZeroTriggers as pureCollectPowerZeroTriggers, collectRefreshTriggers as pureCollectRefreshTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers } from '../../../engine/triggerCollect';
@@ -137,7 +137,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       //   `ON_ATTACK_LRIG` で立った `cancel_current_lrig_attack` はここが唯一の消費地点。
       const contLA = resolveLrigAttackContinuation(my, op);
       if (contLA.cancelled) {
-        appendBattleLogs([`${battleCardMap.get(getCardNum(my.pending_lrig_attack_num ?? my.field.lrig.at(-1) ?? ''))?.CardName ?? 'ルリグ'}のアタックは無効化された`]);
+        appendBattleLogs([`${cardOf(battleCardMap, my.pending_lrig_attack_num ?? my.field.lrig.at(-1) ?? '')?.CardName ?? 'ルリグ'}のアタックは無効化された`]);
       }
       await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: myKey, myState: contLA.attacker, opp: { key: opKey, state: contLA.defender } }));
     } finally {

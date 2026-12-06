@@ -17,7 +17,7 @@
  *   画面のモジュール直下に置いてあったが、**呼び出しはこの7本の中だけ**（実測）。
  */
 import { calcFieldPowers, collectAllColorSigniForField, collectFieldSigniExtraColors, collectTreatAsClassAllZones, collectDeckTrashLevel1Nums, applyDeclaredZoneClassOverride, applyContinuousBaseLevelOverride } from '../../../engine/effectEngine';
-import { applyRefreshOnDone, resumeSelectTarget, resumeSearch, resumeChoose, resumeOptionalCost, resumeOpponentPayOptional, resumeLookAndReorder, resumeSelectZone, resumeSelectSigniZone, resumeSelectVirusZone, resumeRevealCards, resumeRearrangeSigni, resumeAllocatePower, getCardNum, type ExecCtx, type ExecResult } from '../../../engine/effectExecutor';
+import { applyRefreshOnDone, resumeSelectTarget, resumeSearch, resumeChoose, resumeOptionalCost, resumeOpponentPayOptional, resumeLookAndReorder, resumeSelectZone, resumeSelectSigniZone, resumeSelectVirusZone, resumeRevealCards, resumeRearrangeSigni, resumeAllocatePower, getCardNum, cardOf, type ExecCtx, type ExecResult } from '../../../engine/effectExecutor';
 import { resolvePendingExiles, pendingRespondsOpponent } from '../../../engine/execUtils';
 import { initStack, pushToStack, confirmTurnOrder, confirmOppOrder, isStackDone } from '../../../engine/effectStack';
 import { collectTargetedTriggers as pureCollectTargetedTriggers, type TargetedOrigin } from '../../../engine/triggerCollect';
@@ -210,7 +210,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
           selectedForResume = selectedOrChoiceId.filter(n => !flip.dodged.includes(n));
           // ⚠ctx 側にも反映しないと、以降の解決が**失効前の state** を見てもう一度回避できてしまう。
           if (dodgeOwnerIsHost === ownerIsHost) ctx.ownerState = flip.state; else ctx.otherState = flip.state;
-          appendBattleLogs([`${flip.dodged.map(n => battleCardMap.get(getCardNum(n))?.CardName ?? n).join('・')}は裏向きになり表向きになった（対象から外れる）`], { defer: true });
+          appendBattleLogs([`${flip.dodged.map(n => cardOf(battleCardMap, n)?.CardName ?? n).join('・')}は裏向きになり表向きになった（対象から外れる）`], { defer: true });
         }
       }
       if (inter.type === 'SELECT_TARGET') {

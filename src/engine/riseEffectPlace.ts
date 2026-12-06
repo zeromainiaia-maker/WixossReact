@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../types';
 import { cloneAcceSlots } from '../utils/acce';
-import { getCardNum, getRiseRequirement, matchesRiseFilter, riseFieldTotal, type RiseRequirement } from './execUtils';
+import { getCardNum, cardOf, getRiseRequirement, matchesRiseFilter, riseFieldTotal, type RiseRequirement } from './execUtils';
 import {
   canPayRiseMaterials, riseFieldOptions, riseMaterialOptions, validateRiseField, type RiseFieldItem,
 } from '../screens/battle/riseSummon';
@@ -22,7 +22,7 @@ const withoutCard = (s: PlayerState, cardNum: string): PlayerState => ({
 });
 
 export function riseRequirementOfCard(cardNum: string, cardMap: Map<string, CardData>): RiseRequirement | null | 'none' {
-  const text = cardMap.get(getCardNum(cardNum))?.EffectText ?? '';
+  const text = cardOf(cardMap, cardNum)?.EffectText ?? '';
   if (!text.includes('【ライズ】')) return 'none';
   return getRiseRequirement(text);
 }
@@ -91,7 +91,7 @@ export function riseMaterialCandidates(
   return riseMaterialOptions(state, spec, cardMap).map(i => zone[i]).filter(c => !taken.includes(c));
 }
 
-const levelOf = (n: string, cardMap: Map<string, CardData>) => parseInt(cardMap.get(getCardNum(n))?.Level ?? '', 10) || 0;
+const levelOf = (n: string, cardMap: Map<string, CardData>) => parseInt(cardOf(cardMap, n)?.Level ?? '', 10) || 0;
 
 /** 選んだ材料が枠の条件（枚数・レベル相異）を満たすか。 */
 export function riseMaterialPickValid(

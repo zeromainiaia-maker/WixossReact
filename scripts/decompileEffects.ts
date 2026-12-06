@@ -4130,7 +4130,10 @@ function actionJa(a?: Action, effectType?: string): string {
         const lro = a.levelReferenceOverride;
         if (!lro) return 'レベル参照を上書きする（※ペイロード欠落＝engine は上書きしない）';
         const lroJa = lro.min === lro.max ? `レベル${lro.min}` : `${lro.min}～${lro.max}いずれかのレベル1つ`;
-        return `あなたの能力か効果1つによってこのカードのレベルを参照する場合、${lroJa}として扱ってもよい`;
+        // 🆕2026-12-06（§5.8 `WX19-024`）＝場から範囲を指す宣言（《チドウ》）。
+        const lrf = (a as { levelReferenceFilter?: unknown }).levelReferenceFilter;
+        if (lrf) return `あなたの能力か効果1つによって、あなたのデッキか手札かトラッシュにある${filterJa(lrf)}のレベルを参照する場合、${lroJa}として扱ってもよい`;
+        return `このカードがデッキか手札かトラッシュにあるかぎり、あなたの能力か効果1つによってこのカードのレベルを参照する場合、${lroJa}として扱ってもよい`;
       }
       if (a.id === 'POWER_MOD_BY_HAND_COUNT') return '手札N枚につき対戦相手のシグニのパワーを±する（テキスト記載の値）';
       // 🆕§5.3 `O-60` 第5バッチ（2026-08-26）＝**寿命を payload から描く**

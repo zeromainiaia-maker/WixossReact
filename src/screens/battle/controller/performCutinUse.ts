@@ -1,6 +1,6 @@
 import type { BattleStateRow, EffectStack, PendingEffect, PlayerState, StackEntry } from '../../../types';
 import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcFieldPowers, collectAllColorSigniForField, collectDeckTrashLevel1Nums, collectFieldSigniExtraColors, collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
-import { applyRefreshOnDone, executeEffect, getCardNum, type ExecCtx } from '../../../engine/effectExecutor';
+import { applyRefreshOnDone, executeEffect, getCardNum, cardOf, type ExecCtx } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectAbilityActivatedTriggers as pureCollectAbilityActivatedTriggers, collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
 import { resolvePendingExiles, pendingRespondsOpponent } from '../../../engine/execUtils';
@@ -153,7 +153,7 @@ export const performCutinUse = async (
       // 🆕2026-12-04＝打ち消しが選択肢の中にだけある効果＝**打ち消しの肢を選んだときだけ**打ち消す。
       //   スペルを使った側に「打ち消せるスペル」の印を置き、`COUNTER_SPELL` がそれを見て置き場へ移す（`cutinPass` は解決しない）。
       if (candidate.kind === 'effect' && candidate.counterInChoice && !shouldCounterSpell) {
-        const csCard = ctx.cardMap.get(getCardNum(card_num));
+        const csCard = cardOf(ctx.cardMap, card_num);
         newCasterState = { ...newCasterState, counterable_spell_this_turn: {
           cardNum: card_num,
           costTotal: parseGrowCost(csCard?.Cost ?? '').reduce((s, c) => s + c.count, 0),

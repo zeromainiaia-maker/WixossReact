@@ -1,6 +1,6 @@
 import { deployLimitBlockReason } from '../../../engine/deployLimit';
 import { canSelfPlay, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, collectForcePlaceFrontZones } from '../../../engine/effectEngine';
-import { evalUseCondition, getCardNum } from '../../../engine/effectExecutor';
+import { evalUseCondition, getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../../../engine/execUtils';
 import { applyAbilityCostReduction, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, wrapOptionalOnPlay, collectFieldTriggers as pureCollectFieldTriggers } from '../../../engine/triggerCollect';
@@ -336,7 +336,7 @@ export const performSummonSigni = async (
 
     const cardName = ctx.cardMap.get(cardNum)?.CardName ?? cardNum;
     const resonaPayLog = resonaPaymentMeta
-      ? formatResonaPaymentLog(cardName, resonaPaymentMeta, id => ctx.cardMap.get(getCardNum(id))?.CardName ?? getCardNum(id))
+      ? formatResonaPaymentLog(cardName, resonaPaymentMeta, id => cardOf(ctx.cardMap, id)?.CardName ?? getCardNum(id))
       : null;
     ctx.io.appendLogs([...(resonaPayLog ? [resonaPayLog] : []), `${cardName}を召喚`]);
 

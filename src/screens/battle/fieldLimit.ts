@@ -1,6 +1,6 @@
 // 場のシグニ上限（LIMIT_ALL_FIELD_N）と fieldTrashGroups コストの判定。BattleScreen.tsx から Stage 0 で抽出。
 import type { PlayerState, CardData } from '../../types';
-import { getCardNum, matchesFilter } from '../../engine/effectExecutor';
+import { cardOf, matchesFilter } from '../../engine/effectExecutor';
 import { matchesStateFilter } from '../../engine/effectEngine';
 
 export function fieldTrashSelectableZones(
@@ -14,7 +14,7 @@ export function fieldTrashSelectableZones(
     const top = state.field.signi[zi]?.at(-1);
     if (!top || (cost.excludeSelf && zi === sourceZone)) return false;
     return matchesStateFilter(state, zi, cost.filter)
-      && (!cost.filter || matchesFilter(cardMap.get(getCardNum(top)), cost.filter));
+      && (!cost.filter || matchesFilter(cardOf(cardMap, top), cost.filter));
   });
 }
 
@@ -28,7 +28,7 @@ export function fieldTrashGroupsSelectableZones(
     const top = state.field.signi[zi]?.at(-1);
     if (!top) return false;
     return groups.some(g => matchesStateFilter(state, zi, g.filter)
-      && (!g.filter || matchesFilter(cardMap.get(getCardNum(top)), g.filter)));
+      && (!g.filter || matchesFilter(cardOf(cardMap, top), g.filter)));
   });
 }
 
@@ -89,7 +89,7 @@ export function fieldTrashGroupsSatisfied(
   for (const zi of selectedZones) {
     const top = fieldSigni[zi]?.at(-1);
     if (!top) return false;
-    const card = cardMap.get(getCardNum(top));
+    const card = cardOf(cardMap, top);
     let assigned = false;
     for (let gi = 0; gi < groups.length; gi++) {
       if (remaining[gi] <= 0) continue;
@@ -106,7 +106,7 @@ export function fieldTrashGroupsAffordable(
   fieldSigni: (string[] | null)[],
   cardMap: Map<string, CardData>,
 ): boolean {
-  const zoneCards = [0, 1, 2].map(zi => { const t = fieldSigni[zi]?.at(-1); return t ? cardMap.get(getCardNum(t)) : undefined; });
+  const zoneCards = [0, 1, 2].map(zi => { const t = fieldSigni[zi]?.at(-1); return t ? cardOf(cardMap, t) : undefined; });
   const matchCount = (g: { filter?: import('../../types/effects').TargetFilter }) =>
     [0, 1, 2].filter(zi => zoneCards[zi] && (!g.filter || matchesFilter(zoneCards[zi], g.filter))).length;
   const order = groups.map((_, i) => i).sort((a, b) => matchCount(groups[a]) - matchCount(groups[b]));

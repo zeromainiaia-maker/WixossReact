@@ -1,5 +1,5 @@
 import type { CardData, PlayerState } from '../../../types';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
 
 /**
@@ -25,7 +25,7 @@ export function OppVirusPicker(p: {
           if (have === 0) return null;
           const picked = p.value.filter(z => z === zi).length;
           const top = p.op.field.signi[zi]?.at(-1);
-          const name = top ? (p.cardMap.get(getCardNum(top))?.CardName ?? top) : '（シグニなし）';
+          const name = top ? (cardOf(p.cardMap, top)?.CardName ?? top) : '（シグニなし）';
           const canAdd = picked < have && p.value.length < p.count;
           return (
             <button key={zi} data-testid={`opp-virus-zone-${zi}`}

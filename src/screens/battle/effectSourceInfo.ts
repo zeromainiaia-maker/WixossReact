@@ -11,7 +11,7 @@
  */
 import type { CardData, PendingEffect } from '../../types';
 import { abilityBlockTextOf } from '../../data/effectParser';
-import { getCardNum } from '../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../engine/effectExecutor';
 
 export interface EffectSourceInfo {
   /** 効果の持ち主（この画面の閲覧者から見て）。 */
@@ -91,7 +91,7 @@ export function effectSourceInfo(
 
 /** 選ぶ側でない閲覧者に出す待機中の一文（例「相手が《母性本能》の効果で選択中…」）。 */
 export function effectWaitingLine(pe: PendingSource, viewerId: string, cardMap: Map<string, CardData>): string {
-  const card = cardMap.get(getCardNum(pe.sourceCardNum));
+  const card = cardOf(cardMap, pe.sourceCardNum);
   const responder = pe.respondPlayerId ?? pe.sourcePlayerId;
   const who = responder === viewerId ? 'あなた' : '相手';
   const owner = pe.sourcePlayerId === viewerId ? 'あなたの' : '相手の';
@@ -104,6 +104,6 @@ export function effectWaitingLine(pe: PendingSource, viewerId: string, cardMap: 
  */
 export function sourceCardCaption(cardNum: string | undefined, cardMap: Map<string, CardData>): string | null {
   if (!cardNum) return null;
-  const card = cardMap.get(getCardNum(cardNum));
+  const card = cardOf(cardMap, cardNum);
   return card ? `《${card.CardName}》の効果` : null;
 }

@@ -1,5 +1,5 @@
 import type { CardData, PlayerState } from '../../types';
-import { getCardNum } from '../../engine/execUtils';
+import { getCardNum, cardOf } from '../../engine/execUtils';
 import {
   resonaCombinedOptions, resonaFieldCardAt, resonaPaymentOptions, validateResonaSelection, RESONA_CHEER_INDEX,
   type ResonaPaymentItem, type ResonaPaymentPlan, type ResonaPaymentSelection,
@@ -23,11 +23,11 @@ export function pickCpuResonaSelection(
 ): ResonaPaymentSelection | null {
   if (plan.combined) {
     const c = plan.combined;
-    const cardOf = (i: ResonaPaymentItem) => i.zone === 'field'
+    const itemCardOf = (i: ResonaPaymentItem) => i.zone === 'field'
       ? resonaFieldCardAt(state, i.index)
       : (i.zone === 'hand' ? state.hand : state.energy)[i.index];
     const weight = (i: ResonaPaymentItem) => {
-      const card = cardMap.get(getCardNum(cardOf(i) ?? ''));
+      const card = cardOf(cardMap, itemCardOf(i) ?? '');
       return (parseInt(card?.Level ?? '0', 10) || 0) * 100000 + (parseInt(card?.Power ?? '0', 10) || 0);
     };
     const opts = resonaCombinedOptions(state, plan, cardMap).sort((a, b) => weight(b) - weight(a));

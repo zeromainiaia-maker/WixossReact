@@ -1,5 +1,5 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
-import { getCardNum } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
 import { lrigClassesCompatible } from './growLogic';
 
 /**
@@ -55,11 +55,11 @@ export function listAssistGrowCandidates(p: {
   const { state, side, phase, isOwnerTurn, cardMap } = p;
   const stack = (side === 'l' ? state.field.assist_lrig_l : state.field.assist_lrig_r) ?? [];
   const topInstanceId = stack.length > 0 ? stack[stack.length - 1] : null;
-  const topCard = topInstanceId ? cardMap.get(getCardNum(topInstanceId)) : null;
+  const topCard = topInstanceId ? cardOf(cardMap, topInstanceId) : null;
   const topLevel = topCard != null ? (parseInt(topCard.Level ?? '-1') || 0) : -1;
   const topClass = topCard?.CardClass ?? '';
   const centerNum = state.field.lrig.at(-1);
-  const centerCard = centerNum ? cardMap.get(getCardNum(centerNum)) : null;
+  const centerCard = centerNum ? cardOf(cardMap, centerNum) : null;
   const centerLevel = centerCard ? parseInt(centerCard.Level) || 0 : 0;
   const canGrowPhase =
     (phase === 'MAIN' && isOwnerTurn) ||
@@ -67,7 +67,7 @@ export function listAssistGrowCandidates(p: {
     (phase === 'ATTACK_ARTS_OP' && !isOwnerTurn);
   if (!canGrowPhase) return [];
   return state.lrig_deck
-    .map(num => cardMap.get(getCardNum(num)))
+    .map(num => cardOf(cardMap, num))
     .filter((c): c is CardData => {
       if (!c || c.Type !== 'アシストルリグ') return false;
       const level = parseInt(c.Level) || 0;

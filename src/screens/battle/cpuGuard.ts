@@ -1,5 +1,5 @@
 import type { CardData } from '../../types';
-import { getCardNum } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
 
 /**
  * CPU が**ルリグのアタックをガードするか／何で受けるか**（§5.6 `C-2`・2026-09-17）。
@@ -34,7 +34,7 @@ export interface CpuGuardInput {
 export function pickCpuGuardHandIndex(p: CpuGuardInput): number | null {
   if (p.candidates.length === 0) return null;
   const levelOf = (i: number): number => {
-    const lv = parseInt(p.cardMap.get(getCardNum(p.hand[i] ?? ''))?.Level ?? '');
+    const lv = parseInt(cardOf(p.cardMap, p.hand[i] ?? '')?.Level ?? '');
     return Number.isFinite(lv) ? lv : -1;
   };
   return [...p.candidates].sort((a, b) => levelOf(a) - levelOf(b) || a - b)[0];

@@ -7562,6 +7562,11 @@ export interface StubAction {
    *   `card.EffectText` を regex で読み直しており、**live JSON を1バイトも見ていなかった**。
    */
   levelReferenceOverride?: { min: number; max: number };
+  /**
+   * 🆕2026-12-06（§5.8 `WX19-024`）＝**場から他のカードのレベル参照を置き換える宣言**の範囲（《チドウ》`WD21-012`＝
+   *   「あなたのデッキか手札かトラッシュにある＜宇宙＞のシグニ」）。無ければ「このカードがデッキか手札かトラッシュにあるかぎり」＝自身だけ。
+   */
+  levelReferenceFilter?: TargetFilter;
   /** `declareNamePool:'self_deck'` の収集領域。省略時は `['deck']`。領域×絞り込みを enum で掛け算しないための直交軸。 */
   declareNameZones?: ('deck' | 'hand' | 'field')[];
   /** 宣言候補のカード絞り込み（`cardType:'シグニ'`／`nonColorless:true` 等）。 */

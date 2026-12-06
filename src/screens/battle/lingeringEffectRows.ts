@@ -8,7 +8,7 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { abilityBlockTextOf } from '../../data/effectParser';
-import { getCardNum } from '../../engine/execUtils';
+import { getCardNum, cardOf } from '../../engine/execUtils';
 import { durationLabel, keyExpiryLabel, liveLingeringNotes, noteTargetCandidates, noteZoneIndexes, type LingeringNote } from './lingeringEffects';
 import { grantedAbilitySource } from './effectSourceInfo';
 
@@ -63,7 +63,7 @@ export function lingeringEffectRows(
   const add = (holderIsMe: boolean, n: LingeringNote) => {
     const owner: LingeringEffectRow['owner'] = (n.sourceIsSelf === holderIsMe) ? 'あなた' : '相手';
     const rowKey = `${owner}|${n.sourceCardNum}|${n.sourceEffectId ?? ''}`;
-    const card = cardMap.get(getCardNum(n.sourceCardNum));
+    const card = cardOf(cardMap, n.sourceCardNum);
     const effect = (effectsMap.get(getCardNum(n.sourceCardNum)) ?? []).find(e => e.effectId === n.sourceEffectId);
     // 🆕2026-12-04＝他のカードから与えられた能力（`WDK04-006-E1-G`）は付与元の能力の文面を出す（`effectSourceInfo` と同じ）。
     const granted = grantedAbilitySource(n.sourceEffectId, getCardNum(n.sourceCardNum), cardMap);
@@ -81,7 +81,7 @@ export function lingeringEffectRows(
     const zoneName = (zi: number) => `${holderIsMe ? 'あなた' : '相手'}の${['左', '中央', '右'][holderIsMe ? zi : 2 - zi]}のシグニゾーン`;
     const zones = noteZoneIndexes(n);
     const targets: { cardNum?: string; name: string }[] = cardTargets.length > 0
-      ? cardTargets.map(id => ({ cardNum: id, name: cardMap.get(getCardNum(id))?.CardName ?? id }))
+      ? cardTargets.map(id => ({ cardNum: id, name: cardOf(cardMap, id)?.CardName ?? id }))
       : zones.length > 0 ? zones.map(zi => ({ name: zoneName(zi) }))
       : [{ name: holderIsMe ? 'あなた' : '相手' }];
     for (const t of targets) {

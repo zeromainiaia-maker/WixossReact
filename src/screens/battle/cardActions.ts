@@ -14,7 +14,7 @@ import type { useActivatedModals } from './hooks/useActivatedModals';
 import type { useSigniSummonFlow } from './hooks/useSetupFlow';
 import type { buildEffectivePowers } from './controller/battleMaterials';
 import type { ResonaPaymentItem, ResonaSummonCandidate } from './resonaSummon';
-import { getCardNum, evalUseCondition } from '../../engine/effectExecutor';
+import { cardOf, evalUseCondition } from '../../engine/effectExecutor';
 import { getRiseRequirement, isTrashImmuneByOpponent } from '../../engine/execUtils';
 import { isHandSigniPlayBlockedByPower } from '../../engine/blockAction';
 import { declaredSigniOverride, meetsRestriction, type effectiveLrigClass } from './growLogic';
@@ -329,7 +329,7 @@ export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, car
       ?? candidate?.payment.groups.filter(g => g.zone === 'field').reduce((n, g) => n + g.count, 0)
       ?? 0;
     const maxPaidFieldLevels = fieldItems
-        .map(i => parseInt((battleCardMap.get(my.field.signi[i.index]?.at(-1) ?? '') ?? battleCardMap.get(getCardNum(my.field.signi[i.index]?.at(-1) ?? '')))?.Level ?? '0', 10) || 0)
+        .map(i => parseInt((battleCardMap.get(my.field.signi[i.index]?.at(-1) ?? '') ?? cardOf(battleCardMap, my.field.signi[i.index]?.at(-1) ?? ''))?.Level ?? '0', 10) || 0)
         .sort((a, b) => b - a)
         .slice(0, fieldPayCount)
         .reduce((sum, lv) => sum + lv, 0)

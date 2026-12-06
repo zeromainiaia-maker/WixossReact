@@ -1,5 +1,5 @@
 import type { CardData, PlayerState } from '../../types';
-import { countBarrierTokens, getCardNum, LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD } from '../../engine/execUtils';
+import { countBarrierTokens, getCardNum, cardOf, LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD } from '../../engine/execUtils';
 import { hasKeyword } from '../../utils/keywords';
 
 /**
@@ -133,7 +133,7 @@ export function stateUnit(key: string, place: CpuStatePlace | undefined): string
  *   それ以外（【チャーム】【ライズ】…を持つ札）は原文の【】で照合する（「ランサー」が「Ｓランサー」に当たらないよう【の直後から見る）。
  */
 function printedHasKeyword(num: string, def: StateDef, cardMap: Map<string, CardData>): boolean {
-  const card = cardMap.get(getCardNum(num));
+  const card = cardOf(cardMap, num);
   if (!card || !def.keyword) return false;
   if (def.key === 'kwGuard') return card.Guard === '1';
   if (def.key === 'kwLifeBurst') return card.LifeBurst === '1';

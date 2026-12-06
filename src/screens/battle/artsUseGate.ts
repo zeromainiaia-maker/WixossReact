@@ -9,7 +9,7 @@ import {
   collectSpecificCardCostReductions, hasAllCardsColorBlack,
 } from '../../engine/effectEngine';
 import { isColorQualifiedUseBlocked } from '../../engine/blockAction';
-import { getCardNum } from '../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { canUseArtsCondition } from './battleUtils';
 import { cardNameUseBlocked } from './cardNameUseBlock';
 import {
@@ -373,7 +373,7 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   const altCostStr = altCost ? colorsOf(energyCostToString(altCost)) : null;
   // 🆕**《無》コストの許可色**（意味照合 段2・`WX19-004-E1`＝「このアーツの使用コストに含まれる《無》
   //   コストは、白か黒でしか支払えない」）。⚠**提示ゲートと支払いモーダルの両方**に入れる（§4.2 の3地点）。
-  const colorlessColorsArts = colorlessPayableColorsOf(cardNum, effectsMap, cardMap.get(getCardNum(my.field.lrig.at(-1) ?? ''))?.Color);
+  const colorlessColorsArts = colorlessPayableColorsOf(cardNum, effectsMap, cardOf(cardMap, my.field.lrig.at(-1) ?? '')?.Color);
   const affordWith = (cost: string) => canAffordEnergyCostWithSubstitutes({
     poolNums, cards, baseCost: cost, extraCosts, keywordGrants: my.keyword_grants,
     allMulti: payer.enaAllMulti, stripped: payer.enaMultiStripped,
@@ -448,7 +448,7 @@ export function listBorrowedArts(my: PlayerState, op: PlayerState, cardMap: Map<
   const out: { instanceId: string; card: CardData; ignoreCostColors: boolean }[] = [];
   for (const e of my.opp_lrig_arts_usable_this_turn ?? []) {
     if (!op.lrig_trash.includes(e.cardNum)) continue;   // もう相手のルリグトラッシュに無い＝別のカード
-    const card = cardMap.get(getCardNum(e.cardNum));
+    const card = cardOf(cardMap, e.cardNum);
     if (!card || (card.Type !== 'アーツ' && card.Type !== 'アーツ/クラフト')) continue;
     out.push({ instanceId: e.cardNum, card, ignoreCostColors: !!e.ignoreCostColors });
   }

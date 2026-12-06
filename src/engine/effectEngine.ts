@@ -9068,7 +9068,66 @@ export function applyContinuousBaseLevelOverride(
     }
   }
   overrides.push(...timedBaseLevelOverrideEntries(ownerState), ...timedBaseLevelOverrideEntries(otherState));
-  return writeLevelOverrides(cardMap, overrides);
+  return applyLevelReferenceAliases(writeLevelOverrides(cardMap, overrides), ownerState, otherState, effectsMap, isOwnerTurn);
+}
+
+/**
+ * 🆕2026-12-06（§5.8 `WX19-024`）＝「あなたの能力か効果１つによって〜のレベルを参照する場合、レベル４（１～４いずれか）として扱ってもよい」。
+ *   **解決する側（`ownerState`）のデッキ・手札・トラッシュ**のカードに、扱ってよいレベルを `levelAliases` として載せる
+ *   （＝相手の効果・場のカードには載らない）。宣言は2形＝①「このカードがデッキか手札かトラッシュにあるかぎり」（自身・
+ *   `levelReferenceFilter` 無し）②場の【常】が範囲を指す（《チドウ》`WD21-012`＝`levelReferenceFilter`）。
+ *   🔴旧＝公開して選ぶ（`REVEAL_AND_PICK`）と一番上の判定（原文 regex）の2か所だけ＝ラアー自身の E2・探す・トラッシュの対象・
+ *     「それぞれレベルの異なる」に届かず、《チドウ》は自身にしか効かなかった。
+ */
+export function applyLevelReferenceAliases(
+  cardMap: Map<string, CardData>,
+  ownerState: PlayerState,
+  otherState: PlayerState,
+  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
+  isOwnerTurn: boolean,
+): Map<string, CardData> {
+  const zones = [...ownerState.deck, ...ownerState.hand, ...ownerState.trash];
+  if (zones.length === 0) return cardMap;
+  const specOf = (eff: import('../types/effects').CardEffect): { min: number; max: number; filter?: TargetFilter } | null => {
+    if (eff.effectType !== 'CONTINUOUS') return null;
+    const act = eff.action as import('../types/effects').StubAction;
+    if (act.type !== 'STUB') return null;
+    if (act.id === 'LEVEL_REFERENCE_OVERRIDE' && act.levelReferenceOverride) return { ...act.levelReferenceOverride, filter: act.levelReferenceFilter };
+    if (act.id === 'LEVEL_REFERENCE_OVERRIDE_BY_OWN_EFFECT') return { min: 4, max: 4 };
+    return null;
+  };
+  const base = (n: string) => (n.includes('#') ? n.slice(0, n.indexOf('#')) : n);
+  const effsOf = (n: string) => effectsMap.get(n) ?? effectsMap.get(base(n)) ?? [];
+  // ② 場の宣言（範囲つき）
+  const fieldSpecs: { min: number; max: number; filter: TargetFilter }[] = [];
+  const lost = new Set(ownerState.abilities_removed ?? []);
+  for (const st of fieldSigniStacks(ownerState)) {
+    const top = st?.at(-1);
+    if (!top || lost.has(top)) continue;
+    for (const eff of effsOf(top)) {
+      const sp = specOf(eff);
+      if (!sp?.filter) continue;
+      if (!checkActiveCondition(eff.activeCondition, ownerState, otherState, isOwnerTurn, cardMap, top)) continue;
+      fieldSpecs.push({ min: sp.min, max: sp.max, filter: sp.filter });
+    }
+  }
+  const aliasOf = new Map<string, number[]>();
+  for (const n of zones) {
+    const card = cardMap.get(n);
+    if (!card || card.Type !== 'シグニ') continue;
+    const lv: number[] = [];
+    const add = (min: number, max: number) => { for (let v = min; v <= max; v++) lv.push(v); };
+    for (const eff of effsOf(n)) { const sp = specOf(eff); if (sp && !sp.filter) add(sp.min, sp.max); }
+    for (const fs of fieldSpecs) if (matchesFilter(card, fs.filter)) add(fs.min, fs.max);
+    const printed = parseInt(card.Level ?? '', 10);
+    const uniq = [...new Set(lv)].filter(v => v !== printed);
+    if (uniq.length > 0) aliasOf.set(n, uniq);
+  }
+  if (aliasOf.size === 0) return cardMap;
+  const MapCtor = cardMap.constructor as new (src: Map<string, CardData>) => Map<string, CardData>;
+  const out = new MapCtor(cardMap);
+  for (const [n, lv] of aliasOf) { const card = cardMap.get(n)!; out.set(n, { ...card, levelAliases: lv }); }
+  return out;
 }
 
 /** 🔴§5.3 `O-296`＝**写し先の型を保つ**（`InstanceMap` のフォールバックを消さない）。上書きが無ければ元の map を返す。 */

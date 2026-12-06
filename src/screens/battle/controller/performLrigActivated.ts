@@ -1,7 +1,7 @@
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { liveEffectsOf } from '../../../engine/triggerCollect';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { cardOf } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState } from '../../../types';
@@ -240,7 +240,7 @@ export const performLrigActivated = async (
     const exileLrigCost = effect.cost?.exileLrigFromLrigDeck;
     if (exileLrigCost) {
       const matchExLrig = (n: string): boolean => {
-        const c = ctx.cardMap.get(getCardNum(n));
+        const c = cardOf(ctx.cardMap, n);
         if (!c) return false;
         if (!exileLrigCost.story) return true;
         return (c.CardClass ?? '').split(/[/／]/).map(x => x.trim()).includes(exileLrigCost.story);

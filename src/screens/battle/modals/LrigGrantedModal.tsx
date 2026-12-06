@@ -16,7 +16,7 @@ import { OppVirusPicker } from './OppVirusPicker';
 import { fieldTrashSelectableZones } from '../fieldLimit';
 import { trashArtsFromLrigDeckCandidates } from '../artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 
@@ -470,7 +470,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                           {lgFbSelectableZones.map(zi => {
                             const top = my.field.signi[zi]?.at(-1);
-                            const c = top ? battleCardMap.get(getCardNum(top)) : undefined;
+                            const c = top ? cardOf(battleCardMap, top) : undefined;
                             const isSel = selectedLrigGrantedFieldBanish.has(zi);
                             return (
                               <div key={zi}
@@ -520,7 +520,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                       ) : (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                           {lgArtsCands.map(num => {
-                            const c = battleCardMap.get(getCardNum(num));
+                            const c = cardOf(battleCardMap, num);
                             const isSel = selectedLrigArts.includes(num);
                             return (
                               <div key={num}
@@ -551,7 +551,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {exceedPool.map((num, i) => {
-                          const c = battleCardMap.get(getCardNum(num));
+                          const c = cardOf(battleCardMap, num);
                           const isSel = selectedExceed.includes(i);
                           return (
                             <div key={`${num}-${i}`}

@@ -2,7 +2,7 @@ import type { CardData, PlayerState } from '../../types';
 import { isCoinAbility } from '../../engine/coinAbilityNegation';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { collectLrigGrantedEffects, isKizunaActive } from '../../engine/effectEngine';
-import { analyzeBeatSigniCost, beatSigniCostCount, evalUseCondition, getCardNum, isHandGainBlockedForCost } from '../../engine/effectExecutor';
+import { analyzeBeatSigniCost, beatSigniCostCount, evalUseCondition, getCardNum, cardOf, isHandGainBlockedForCost } from '../../engine/effectExecutor';
 import { isTrashImmuneByOpponent } from '../../engine/execUtils';
 import { collectCenterLrigActivatedEffects, keyActivatedTimingMatchesPhase } from './battleUtils';
 import { fieldTrashSelectableZones } from './fieldLimit';
@@ -80,7 +80,7 @@ export function gameUseAllowance(
   const stories = my.coin_ability_extra_game_uses ?? [];
   if (stories.length === 0) return 1;
   if (!isCoinAbility(eff)) return 1;   // ⚠判定は `isCoinAbility` 1本（§5.3 `O-333`）
-  const cls = cardMap.get(getCardNum(sourceCardNum))?.CardClass ?? '';
+  const cls = cardOf(cardMap, sourceCardNum)?.CardClass ?? '';
   return stories.some(st => cls.includes(st)) ? 2 : 1;
 }
 
@@ -89,7 +89,7 @@ function canPayExileLrigFromLrigDeck(eff: CardEffect, my: PlayerState, cardMap: 
   const c = eff.cost?.exileLrigFromLrigDeck;
   if (!c) return true;
   const n = my.lrig_deck.filter(num => {
-    const card = cardMap.get(getCardNum(num));
+    const card = cardOf(cardMap, num);
     if (!card) return false;
     if (!c.story) return true;
     return (card.CardClass ?? '').split(/[/／]/).map(x => x.trim()).includes(c.story);
@@ -196,7 +196,7 @@ export function canActivateLrigEffect(
   // SONG_FRAGMENT: エナゾーンに【歌のカケラ】がある場合のみ撃てる。
   const act = eff.action as StubAction;
   if (act?.type === 'STUB' && act.id === 'SONG_FRAGMENT'
-    && !my.energy.some(cn => cardMap.get(getCardNum(cn))?.EffectText?.includes('【歌のカケラ】'))) return false;
+    && !my.energy.some(cn => cardOf(cardMap, cn)?.EffectText?.includes('【歌のカケラ】'))) return false;
   if (eff.condition && !evalUseCondition(eff.condition, my, op, cardMap, sourceCardNum, phase, p.effectivePowers)) return false;
   // 🆕**「場に出す」だけの【起】は置き場が無ければ撃たせない**（§5.6 `C-0`・バグ報告 `c32a37ce`）＝
   //   旧は満杯でも撃てて、**《ダウン》を払っただけで盤面が動かなかった**（`WD08-001-E3`）。

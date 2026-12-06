@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { getCardNum } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
 import { collectCutinCandidates, type CutinCandidateInput } from './cutinCandidates';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
 import { energyCostToString, ignoreArtsCostColors, parseGrowCost } from './costs';
@@ -276,4 +276,4 @@ export function pickCpuCutin(p: CpuCutinPickInput): CpuCutinChoice | null {
 
 /** ログ・計器用のカード名（`census:play` の anchor は呼び出し元が持つ）。 */
 export const cutinCardName = (c: CutinCandidate, cardMap: Map<string, CardData>): string =>
-  cardMap.get(getCardNum(c.instanceId))?.CardName ?? c.card.CardName;
+  cardOf(cardMap, c.instanceId)?.CardName ?? c.card.CardName;

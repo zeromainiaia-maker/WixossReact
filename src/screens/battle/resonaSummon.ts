@@ -1,4 +1,4 @@
-import { getCardNum } from '../../engine/effectExecutor';
+import { cardOf } from '../../engine/effectExecutor';
 import { matchesFilter } from '../../engine/execUtils';
 import { cheerCardOf } from '../../engine/cheerZoneView';
 import { pairedFaceBlocksSummon } from '../../engine/resonaZone';
@@ -106,12 +106,12 @@ export function resonaPaymentOptions(
     // 「あなたの場にある〜」＝チアゾーンも「場」（`O-542`(a)）＝添字3で末尾に足す。
     return [0, 1, 2, RESONA_CHEER_INDEX].flatMap(zoneIndex => {
       const top = resonaFieldCardAt(state, zoneIndex);
-      return top && matchesFilter(cardMap.get(getCardNum(top)), payment.filter) ? [zoneIndex] : [];
+      return top && matchesFilter(cardOf(cardMap, top), payment.filter) ? [zoneIndex] : [];
     });
   }
   const cards = payment.zone === 'hand' ? state.hand : state.energy;
   return cards.flatMap((id, index) =>
-    matchesFilter(cardMap.get(getCardNum(id)), payment.filter) ? [index] : []);
+    matchesFilter(cardOf(cardMap, id), payment.filter) ? [index] : []);
 }
 
 export function resonaCombinedOptions(
@@ -153,7 +153,7 @@ export function validateResonaSelection(
     if (items.some(i => !valid.has(`${i.zone}:${i.index}`))) return false;
     if (c.count !== undefined && items.length !== c.count) return false;
     if (c.variable && items.length < 1) return false;
-    const cards = items.map(i => cardMap.get(getCardNum(cardForItem(state, i) ?? '')));
+    const cards = items.map(i => cardOf(cardMap, cardForItem(state, i) ?? ''));
     const level = cards.reduce((n, card) => n + (parseInt(card?.Level ?? '0', 10) || 0), 0);
     const power = cards.reduce((n, card) => n + (parseInt(card?.Power ?? '0', 10) || 0), 0);
     return level >= (c.totalLevelMin ?? 0) && power >= (c.totalPowerMin ?? 0);
@@ -190,7 +190,7 @@ export function canPayResonaAppearance(
     const count = plan.combined.count ?? 1;
     if (opts.length < count) return false;
     // 合計制約は最大値側から選んでも届かないなら候補に出さない。
-    const cards = opts.map(i => cardMap.get(getCardNum(cardForItem(state, i) ?? '')));
+    const cards = opts.map(i => cardOf(cardMap, cardForItem(state, i) ?? ''));
     const maxLevel = cards.map(c => parseInt(c?.Level ?? '0', 10) || 0).sort((a, b) => b - a).slice(0, count).reduce((a, b) => a + b, 0);
     const powers = cards.map(c => parseInt(c?.Power ?? '0', 10) || 0).sort((a, b) => b - a);
     const maxPower = (plan.combined.variable ? powers : powers.slice(0, count)).reduce((a, b) => a + b, 0);
@@ -234,7 +234,7 @@ export function getResonaSummonCandidate(
   effectsMap: Map<string, import('../../types/effects').CardEffect[]>,
   timing: AppearanceCondition['timings'][number],
 ): ResonaSummonCandidate | null {
-  const card = cardMap.get(getCardNum(cardNum));
+  const card = cardOf(cardMap, cardNum);
   if (card?.Type !== 'レゾナ') return null;
   if (pairedFaceBlocksSummon(state, cardNum)) return null;   // 両面レゾナのもう片方が出ている
   const appearance = effectsMap.get(card.CardNum)?.find(e => e.appearanceCondition)?.appearanceCondition;

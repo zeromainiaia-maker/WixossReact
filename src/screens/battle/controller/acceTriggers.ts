@@ -1,7 +1,7 @@
 import type { CardData, PlayerState, StackEntry, TurnPhase } from '../../../types';
 import { liveEffectsOf } from '../../../engine/triggerCollect';
 import type { CardEffect } from '../../../types/effects';
-import { evalUseCondition, getCardNum } from '../../../engine/effectExecutor';
+import { evalUseCondition, cardOf } from '../../../engine/effectExecutor';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { acceCardsAt } from '../../../utils/acce';
 import { generateUUID } from '../battleUtils';
@@ -91,13 +91,13 @@ export function collectOnAcceTriggers(p: {
         // host シグニのレベル/クラス条件（WXK05-041=Lv4以上／WX17-076-E2=Lv2以下／WX17-033-E4=＜調理＞）
         const acceTc = eff.triggerCondition;
         if (acceTc?.accedHostMinLevel || acceTc?.accedHostMaxLevel) {
-          const hostLv = parseInt((cardMap.get(acceHostCardNum) ?? cardMap.get(getCardNum(acceHostCardNum)))?.Level ?? '0', 10);
+          const hostLv = parseInt((cardMap.get(acceHostCardNum) ?? cardOf(cardMap, acceHostCardNum))?.Level ?? '0', 10);
           if (isNaN(hostLv)) continue;
           if (acceTc.accedHostMinLevel && hostLv < acceTc.accedHostMinLevel) continue;
           if (acceTc.accedHostMaxLevel && hostLv > acceTc.accedHostMaxLevel) continue;
         }
         if (acceTc?.accedHostStory) {
-          const hostCls = cardMap.get(getCardNum(acceHostCardNum))?.CardClass ?? '';
+          const hostCls = cardOf(cardMap, acceHostCardNum)?.CardClass ?? '';
           if (!hostCls.includes(acceTc.accedHostStory)) continue;
         }
         if (eff.usageLimit === 'once_per_turn' &&

@@ -9,7 +9,7 @@ import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { sourceCardCaption } from '../effectSourceInfo';
 import { lifeCrashPayPicker, lifeCrashOptionPaidCardsValid } from '../lifeCrashReplace';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 
 interface LifeCrashReplaceModalProps {
   ctx: BattleModalCtx;
@@ -55,7 +55,7 @@ export function LifeCrashReplaceModal(p: LifeCrashReplaceModalProps) {
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
               {picker.candidates.map((id, k) => {
-                const c = battleCardMap.get(getCardNum(id));
+                const c = cardOf(battleCardMap, id);
                 const isSel = selected.includes(id);
                 return (
                   <div key={id} data-testid={`lcr-pay-${k}`} data-card-num={getCardNum(id)}

@@ -1,5 +1,5 @@
 import type { CardData } from '../../../types';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
 
 /**
@@ -19,7 +19,7 @@ export function CostCardPicker(p: {
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
         {p.candidates.map((n, i) => {
-          const c = p.cardMap.get(getCardNum(n));
+          const c = cardOf(p.cardMap, n);
           const isSel = p.value.includes(n);
           return (
             <div key={n} data-testid={`${p.testIdPrefix}-${i}`} title={c?.CardName ?? n}

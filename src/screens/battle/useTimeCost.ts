@@ -10,7 +10,7 @@
 //   落とさないと「使用時に払い、解決中にもう一度払わされ、しかも軽減は一度も効かない」ことになる。
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, UseTimeCostSpecJson } from '../../types/effects';
-import { getCardNum } from '../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { removeFromField } from '../../engine/execUtils';
 import { removeNColorFromCost } from './costs';
 
@@ -57,7 +57,7 @@ export function resolveUseTimeCost(
 
 /** カード1枚が支払い候補の条件を満たすか。 */
 export function matchesUseCostFilter(cardNum: string, f: UseCostFilter, cardMap: Map<string, CardData>): boolean {
-  const c = cardMap.get(cardNum) ?? cardMap.get(getCardNum(cardNum));
+  const c = cardMap.get(cardNum) ?? cardOf(cardMap, cardNum);
   if (!c) return false;
   if (f.cardType && c.Type !== f.cardType) return false;
   if (f.color && !(c.Color ?? '').includes(f.color)) return false;
@@ -155,7 +155,7 @@ export function payUseTimeCost(
     .filter(k => k.startsWith(prefix))
     .map(k => parseInt(k.slice(prefix.length)))
     .filter(n => Number.isInteger(n));
-  const nameOf = (cn: string) => cardMap.get(getCardNum(cn))?.CardName ?? cn;
+  const nameOf = (cn: string) => cardOf(cardMap, cn)?.CardName ?? cn;
   if (selected.size === 0) return { state: my, paidCount: 0, label: '' };
 
   switch (spec.source) {

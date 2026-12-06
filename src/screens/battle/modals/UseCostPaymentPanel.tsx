@@ -3,7 +3,7 @@
 // どちらか片方に書くと必ず片方だけ直る／片方だけ壊れる。
 import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { cardOf } from '../../../engine/effectExecutor';
 import type { UseCostCandidate, UseTimeCostSpec } from '../useTimeCost';
 
 const SOURCE_LABEL: Record<UseTimeCostSpec['source'], string> = {
@@ -79,7 +79,7 @@ export function UseCostPaymentPanel(p: Props) {
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 160 }}>
           {candidates.map(cand => {
-            const c = cardMap.get(getCardNum(cand.cardNum));
+            const c = cardOf(cardMap, cand.cardNum);
             const isSel = selected.has(cand.key);
             return (
               <div key={cand.key} data-testid={`usecost-${cand.key}`}

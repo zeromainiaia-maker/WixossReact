@@ -1,5 +1,5 @@
 import type { PlayerState } from '../../../types';
-import { getCardNum } from '../../../engine/execUtils';
+import { cardOf } from '../../../engine/execUtils';
 import { closeTeamPieceCutinWindow } from '../turnScopedState';
 import { type PlayerStateKey, reduceBattle } from './battleController';
 import { queueCardEffects } from './queueCardEffects';
@@ -30,7 +30,7 @@ export const resolvePendingPiece = async (c: PerformCtx): Promise<void> => {
   const oppKey: PlayerStateKey = casterIsHost ? 'guest_state' : 'host_state';
   const casterState = casterIsHost ? bs.host_state : bs.guest_state;
   const oppState = casterIsHost ? bs.guest_state : bs.host_state;
-  const pieceName = battleCardMap.get(getCardNum(ps.card_num))?.CardName ?? ps.card_num;
+  const pieceName = cardOf(battleCardMap, ps.card_num)?.CardName ?? ps.card_num;
   // 応答側の窓フラグを落とす（＝この1点が「窓を閉じる」の定義）。
   const oppClosed: PlayerState = closeTeamPieceCutinWindow(oppState);
   // 打ち消されたか＝`COUNTER_TEAM_PIECE_AND_EXILE` が使った側に立てたフラグ（⚠読んだら落とす）。

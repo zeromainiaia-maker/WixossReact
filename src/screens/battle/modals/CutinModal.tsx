@@ -2,7 +2,7 @@
 import { artsLikeCostKind } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
 import { ignoreArtsCostColors, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, computeArtsEffectiveCost, costReplacementOf, costScalingOf, applyContinuousCostDecreases, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor } from '../costs';
 import type { CardData } from '../../../types';
@@ -292,7 +292,7 @@ export function CutinModal(p: CutinModalProps) {
                   colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                   extraColorMap: myEnergyExtraColors,
                   banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                  colorlessPayableColors: colorlessPayableColorsOf(pendingCutinCard.card.CardNum, effectsMap, battleCardMap.get(getCardNum(my.field.lrig.at(-1) ?? ''))?.Color),
+                  colorlessPayableColors: colorlessPayableColorsOf(pendingCutinCard.card.CardNum, effectsMap, cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.Color),
                   wholeSubstitutes: myWholeEnergySubstitutes,
                   requiredSelectionCount: totalReq,
                 }));
@@ -314,7 +314,7 @@ export function CutinModal(p: CutinModalProps) {
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
                         {underCandidatesModal.map(candidate => {
                           const key = `${candidate.zone}:${candidate.index}`;
-                          const card = battleCardMap.get(getCardNum(candidate.cardNum));
+                          const card = cardOf(battleCardMap, candidate.cardNum);
                           const selected = selectedCutinUnderTrash.has(key);
                           return <div key={key} onClick={() => setSelectedCutinUnderTrash(prev => {
                             const next = new Set(prev);
@@ -439,7 +439,7 @@ export function CutinModal(p: CutinModalProps) {
                       </p>
                       <div style={{ overflowY: 'auto', display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
                         {exceedPoolModal.map((id, i) => {
-                          const exCard = battleCardMap.get(getCardNum(id));
+                          const exCard = cardOf(battleCardMap, id);
                           const isSel = selectedCutinExceed.has(i);
                           return (
                             <div key={i} onClick={() => {

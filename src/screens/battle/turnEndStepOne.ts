@@ -1,5 +1,5 @@
 import type { CardData, PlayerState } from '../../types';
-import { getCardNum } from '../../engine/effectExecutor';
+import { cardOf } from '../../engine/effectExecutor';
 import { removeFromField, resolvePendingExiles } from '../../engine/execUtils';
 import { resolveTurnEndPreventionMill } from './damagePrevention';
 import { resolveTurnEndLrigDeckReturn } from './turnEndLrigDeckReturn';
@@ -23,7 +23,7 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
   state: PlayerState; lrigDeckReturned: string[]; logs: string[];
 } {
   const logs: string[] = [];
-  const nameOf = (n: string) => cardMap.get(getCardNum(n))?.CardName ?? n;
+  const nameOf = (n: string) => cardOf(cardMap, n)?.CardName ?? n;
   const resolved = !!endState.end_turn_effects_resolved;
   // ENDフェーズ：ビートゾーン全カードをトラッシュへ（手札上限処理と同タイミング）
   let beat = endState.field.beat_zone ?? [];
@@ -109,7 +109,7 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
   if (!resolved && endState.game_turn_end_trash_to_hand) {
     const { class: cls, count } = endState.game_turn_end_trash_to_hand;
     const toHand = trash.filter(cn => {
-      const c = cardMap.get(cn) ?? cardMap.get(getCardNum(cn));
+      const c = cardMap.get(cn) ?? cardOf(cardMap, cn);
       return c?.Type === 'シグニ' && (c.CardClass ?? '').includes(cls);
     }).slice(0, count);
     if (toHand.length > 0) {

@@ -7,7 +7,7 @@
  * 🔑判定は人間のボタン（`BattleScreen`）と CPU（`cpuTurn`）の**両方がここを通す**（写経すると片側だけズレる）。
  */
 import type { CardData, PlayerState } from '../../types';
-import { getCardNum } from '../../engine/effectExecutor';
+import { cardOf } from '../../engine/effectExecutor';
 
 export interface CheerAttackTarget {
   /** 相手のシグニゾーン番号（0〜2）。 */
@@ -22,7 +22,7 @@ export interface CheerAttackTarget {
 export function cheerAttackTargets(defender: PlayerState, cardMap: Map<string, CardData>): CheerAttackTarget[] {
   return [0, 1, 2].map(zone => {
     const signi = defender.field.signi[zone]?.at(-1) ?? null;
-    const name = signi ? (cardMap.get(getCardNum(signi))?.CardName ?? signi) : null;
+    const name = signi ? (cardOf(cardMap, signi)?.CardName ?? signi) : null;
     // ⚠視点＝アタックする側から見た左右（相手のゾーン z はこちらのゾーン 2-z と向かい合う）。
     const side = ['左', '中央', '右'][2 - zone];
     return {

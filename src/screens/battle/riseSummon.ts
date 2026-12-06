@@ -10,7 +10,7 @@
 //   という片肺になる）。
 import type { PlayerState, CardData } from '../../types';
 import type { RiseFieldGroup, RiseMaterialSpec, RiseRequirement } from '../../engine/execUtils';
-import { getCardNum, matchesFilter, matchesRiseFilter, riseFieldTotal } from '../../engine/execUtils';
+import { getCardNum, cardOf, matchesFilter, matchesRiseFilter, riseFieldTotal } from '../../engine/execUtils';
 
 /** 選んだ材料1枚（`group` は `RiseRequirement.materials` の添字）。 */
 export interface RiseMaterialItem { zone: 'trash' | 'energy'; index: number; group: number }
@@ -264,7 +264,7 @@ export function planRiseSummon(p: {
   if (!validateRiseMaterials(my, req, materials, cardMap)) return null;
   const underLevelOf = (zi: number): number => {
     const top = (my.field.signi[zi] ?? []).at(-1);
-    return top ? (parseInt((cardMap.get(top) ?? cardMap.get(getCardNum(top)))?.Level ?? '0') || 0) : 0;
+    return top ? (parseInt((cardMap.get(top) ?? cardOf(cardMap, top))?.Level ?? '0') || 0) : 0;
   };
   if (req.base.kind === 'empty') {
     const count = my.field.signi.filter(stk => (stk ?? []).length > 0).length;

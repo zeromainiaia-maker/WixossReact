@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { EffectCost } from '../../types/effects';
-import { getCardNum } from '../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../engine/effectExecutor';
 
 /**
  * **`fieldTrash` コスト（場の自分シグニを場からトラッシュ／ルリグトラッシュへ）の支払い funnel。**
@@ -44,7 +44,7 @@ export function payFieldTrashCost(p: {
     if (!stack || stack.length === 0) continue;
     trashedCount++;
     // この方法でトラッシュに置いたシグニ（スタック最上段）のレベルを記録（`WX03-001`＝同じレベルのシグニを対象）
-    const topSigni = p.cardMap.get(getCardNum(stack.at(-1)!));
+    const topSigni = cardOf(p.cardMap, stack.at(-1)!);
     if (topSigni) trashedSigniLevel = parseInt(topSigni.Level ?? '0', 10) || 0;
     if (stack.some(iid => puppetSet.has(iid))) trashedPuppet = true;
     removedIids.push(...stack);

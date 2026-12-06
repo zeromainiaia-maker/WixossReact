@@ -1,4 +1,4 @@
-import { getCardNum } from '../../../engine/effectExecutor';
+import { cardOf } from '../../../engine/effectExecutor';
 import {
   collectArtsUseTriggers as pureCollectArtsUseTriggers,
   collectOppArtsAffectedOwnSigni,
@@ -31,7 +31,7 @@ export interface ArtsUseDeps {
 }
 
 const artsCardType = (deps: ArtsUseDeps, cardNum: string): string | undefined =>
-  deps.cardMap.get(cardNum)?.Type ?? deps.cardMap.get(getCardNum(cardNum))?.Type;
+  deps.cardMap.get(cardNum)?.Type ?? cardOf(deps.cardMap, cardNum)?.Type;
 
 /**
  * 「**あなたが**アーツを使用したとき」（`ON_ARTS_USE`）。使用者の client 以外は `null`。

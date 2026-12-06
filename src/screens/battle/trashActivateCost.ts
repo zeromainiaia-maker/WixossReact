@@ -5,7 +5,7 @@
 //   同じ関数を呼ぶ形にしておかないと、「UIでは押せるのに払われない」型のズレが必ず出る。
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, EffectCost } from '../../types/effects';
-import { getCardNum, matchesFilter } from '../../engine/effectExecutor';
+import { cardOf, matchesFilter } from '../../engine/effectExecutor';
 import { planEnergyPayment, type EnergyPayEntry } from './energyPaySource';
 import {
   activatedDiscardCostRecord, canPayExceed, exceedPoolOf, handDiscardHistoryRecord, paySelectedExceed,
@@ -260,7 +260,7 @@ export function trashActivateSelectionsSatisfied(
   if (te) {
     if (teSel.size !== te.count) return false;
     if ([...teSel].some(i => i < 0 || i >= my.trash.length)) return false;
-    if (te.filter && [...teSel].some(i => !matchesFilter(cardMap.get(getCardNum(my.trash[i])), te.filter!))) return false;
+    if (te.filter && [...teSel].some(i => !matchesFilter(cardOf(cardMap, my.trash[i]), te.filter!))) return false;
     if (!trashExileCostSatisfied(my.trash, teSel, te, cardMap)) return false;
   } else if (teSel.size > 0) return false;
   return selections.exceed.size === (effect.cost?.exceed ?? 0);

@@ -6,7 +6,7 @@ import { CostCardPicker } from './CostCardPicker';
 import type { PlayerState, StackEntry } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
 import { fieldTrashGroupsSelectableZones, fieldTrashSelectableZones, fieldTrashSelectionSatisfied } from '../fieldLimit';
-import { getCardNum, matchesFilter, analyzeBeatSigniCost, beatSigniCostCount, isHandGainBlockedForCost } from '../../../engine/effectExecutor';
+import { cardOf, matchesFilter, analyzeBeatSigniCost, beatSigniCostCount, isHandGainBlockedForCost } from '../../../engine/effectExecutor';
 import { beatSigniFromTrashCandidates, canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
 import { isEnergyPaymentSelectionValid, canPayExceed, exceedPoolOf, fmtHandDiscardSigniLabel, isMultiEna, energyTrashCostSatisfied, canAddEnergyTrashIndex, energyTrashGroupsSatisfied, canAddEnergyTrashGroupIndex, matchesHandDiscardSigni, handDiscardSigniCostSatisfied, applyNextOnPlayCostReduction, oppVirusChoiceNeeded, ownCharmCandidates, ownCostChoiceNeeded } from '../costs';
@@ -92,7 +92,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
               const handToUnderNeeded  = eff.cost?.handToUnderSelf?.count ?? 0;
               const handNeeded = discardNeeded + (handDiscardSigni?.count ?? 0) + handToEnergyNeeded + handToUnderNeeded;
               const handFilter = eff.cost?.discardFilter ?? eff.cost?.handToEnergy?.filter ?? eff.cost?.handToUnderSelf?.filter;
-              const selectedHandCards = [...selectedSigniOnPlayDiscard].map(i => battleCardMap.get(getCardNum(pState.hand[i])));
+              const selectedHandCards = [...selectedSigniOnPlayDiscard].map(i => cardOf(battleCardMap, pState.hand[i]));
               const discardGroupsOk = !discardGroups || canSatisfyDiscardGroups(selectedHandCards, discardGroups);
               // 🆕§5.3 `O-108`＝中身（色/クラス/レベル）に加えて**集合制約**（「それぞれ名前の異なる」）も見る。
               const handDiscardSigniOk = !handDiscardSigni
@@ -150,7 +150,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
               const lrigDownCost = eff.cost?.lrigDown;
               // level 指定時は該当レベルのルリグゾーンだけを支払い候補に数える（BattleScreen の支払い側と同じ判定）
               const ldLevelOk = (stack?: string[]) => lrigDownCost?.level === undefined
-                || Number((battleCardMap.get(stack?.[stack.length - 1] ?? '') ?? battleCardMap.get(getCardNum(stack?.[stack.length - 1] ?? '')))?.Level) === lrigDownCost.level;
+                || Number((battleCardMap.get(stack?.[stack.length - 1] ?? '') ?? cardOf(battleCardMap, stack?.[stack.length - 1] ?? ''))?.Level) === lrigDownCost.level;
               const upLrigCount = (pState.field.lrig.length > 0 && !pState.field.lrig_down && ldLevelOk(pState.field.lrig) ? 1 : 0)
                 + (!lrigDownCost?.centerOnly && (pState.field.assist_lrig_l?.length ?? 0) > 0 && !pState.field.assist_lrig_l_down && ldLevelOk(pState.field.assist_lrig_l) ? 1 : 0)
                 + (!lrigDownCost?.centerOnly && (pState.field.assist_lrig_r?.length ?? 0) > 0 && !pState.field.assist_lrig_r_down && ldLevelOk(pState.field.assist_lrig_r) ? 1 : 0);
@@ -185,14 +185,14 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
               const artsTrashOPCostM = eff.cost?.trashArtsFromLrigDeck;
               const artsFilteredCardsM = artsTrashOPCostM
                 ? pState.lrig_deck.filter(cn =>
-                    matchesTrashArtsFromLrigDeckCost(battleCardMap.get(getCardNum(cn)), artsTrashOPCostM))
+                    matchesTrashArtsFromLrigDeckCost(cardOf(battleCardMap, cn), artsTrashOPCostM))
                 : [];
               const artsOkM = !artsTrashOPCostM || (artsFilteredCardsM.length >= artsTrashOPCostM.count && selectedSigniOnPlayArtsTrash !== null);
               // 🆕`trashToDeckBottom`＝「トラッシュから＜X＞のカードN枚をデッキの一番下に置く」（§5.3 `O-201`）。
               const t2dCost = eff.cost?.trashToDeckBottom;
               const t2dCandidates = t2dCost
                 ? pState.trash.map((cn, i) => ({ cn, i }))
-                  .filter(({ cn }) => matchesFilter(battleCardMap.get(getCardNum(cn)), t2dCost.filter))
+                  .filter(({ cn }) => matchesFilter(cardOf(battleCardMap, cn), t2dCost.filter))
                 : [];
               const t2dOk = !t2dCost || selectedSigniOnPlayTrashToDeck.size === t2dCost.count;
               const underTrashNeeded = eff.cost?.underAnySigniTrash?.count ?? 0;
@@ -223,7 +223,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
               };
               // beat_signi_from_trash: トラッシュに filter 一致シグニが必要数あるか（WDK14-013）
               const beatTrashOkM = !beatTrashCostM || pState.trash.filter(n => {
-                const c = battleCardMap.get(getCardNum(n));
+                const c = cardOf(battleCardMap, n);
                 return c && c.Type === 'シグニ' && matchesFilter(c, beatTrashCostM.filter ?? { cardType: 'シグニ' });
               }).length >= beatTrashCostM.count;
               // 🆕**§5.3 `O-60` 第73バッチ（2026-09-05）＝場の【ビート】コストにも「そもそも払えるか」の門。**
@@ -367,7 +367,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {exceedPool.map((num, i) => {
-                          const c = battleCardMap.get(getCardNum(num));
+                          const c = cardOf(battleCardMap, num);
                           const isSel = selectedSigniOnPlayExceed.has(i);
                           return (
                             <div key={`${num}-${i}`}
@@ -515,7 +515,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                         {[0, 1, 2].map(zi => {
                           const top = pState.field.signi[zi]?.at(-1);
                           if (!top) return null;
-                          const c = battleCardMap.get(getCardNum(top));
+                          const c = cardOf(battleCardMap, top);
                           const selectable = ftSelectableZones.includes(zi);
                           const isSel = selectedSigniOnPlayFieldTrash.has(zi);
                           return (
@@ -566,7 +566,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                         {[0, 1, 2].map(zi => {
                           const top = pState.field.signi[zi]?.at(-1);
                           if (!top) return null;
-                          const c = battleCardMap.get(getCardNum(top));
+                          const c = cardOf(battleCardMap, top);
                           const selectable = beatCostM.eligibleOtherZones.includes(zi);
                           const isSel = selectedSigniOnPlayBeat.has(zi);
                           return (
@@ -692,7 +692,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                       {t2dCandidates.length > 0 ? (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                           {t2dCandidates.map(({ cn, i }) => {
-                            const c = battleCardMap.get(getCardNum(cn));
+                            const c = cardOf(battleCardMap, cn);
                             const isSel = selectedSigniOnPlayTrashToDeck.has(i);
                             return (
                               <div key={i}
@@ -744,7 +744,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {beatTrashCandidates.map(ti => {
                           const num = pState.trash[ti];
-                          const c = battleCardMap.get(getCardNum(num));
+                          const c = cardOf(battleCardMap, num);
                           const isSel = selectedSigniOnPlayBeat.has(ti);
                           return (
                             <div key={ti}
@@ -800,7 +800,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {underTrashCandidates.map(candidate => {
                           const key = `${candidate.zone}:${candidate.index}`;
-                          const c = battleCardMap.get(getCardNum(candidate.cardNum));
+                          const c = cardOf(battleCardMap, candidate.cardNum);
                           const isSel = selectedSigniOnPlayUnderTrash.has(key);
                           return (
                             <div key={key}

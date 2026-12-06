@@ -7,7 +7,7 @@ import { C } from '../../../components/BoardComponents';
 import { isEnergyPaymentSelectionValid, isMultiEna } from '../costs';
 import { energyPayEntryLabel } from '../energyPaySource';
 import { matchesTrashArtsFromLrigDeckCost } from '../artsTrashCost';
-import { getCardNum } from '../../../engine/execUtils';
+import { cardOf } from '../../../engine/execUtils';
 import { attachedOrUnderCostCandidates } from '../attachedOrUnderCost';
 import { effectiveCoinCost } from '../lrigActivateGate';
 import type { BattleModalCtx } from './types';
@@ -60,7 +60,7 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
               //   （engine の支払い可否と同じ関数＝UI と engine で候補がズレない）。
               const artsCost = eff.cost?.trashArtsFromLrigDeck;
               const artsCands = artsCost
-                ? my.lrig_deck.filter(num => matchesTrashArtsFromLrigDeckCost(battleCardMap.get(getCardNum(num)), artsCost))
+                ? my.lrig_deck.filter(num => matchesTrashArtsFromLrigDeckCost(cardOf(battleCardMap, num), artsCost))
                 : [];
               const artsNeeded = artsCost?.count ?? 0;
               const attachedNeeded = eff.cost?.attachedOrUnderTrash?.count ?? 0;
@@ -162,7 +162,7 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {artsCands.map(num => {
-                          const c = battleCardMap.get(getCardNum(num));
+                          const c = cardOf(battleCardMap, num);
                           const isSel = selectedKeyArts.includes(num);
                           return (
                             <div key={num}
@@ -191,7 +191,7 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 180 }}>
                         {attachedCands.map(num => {
-                          const c = battleCardMap.get(getCardNum(num));
+                          const c = cardOf(battleCardMap, num);
                           const isSel = selectedKeyAttached.includes(num);
                           return (
                             <div key={num}

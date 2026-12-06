@@ -7,7 +7,7 @@ import {decideCpuInteractionResponse} from '../cpuInteractionRespond';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import type {CardEffect, TriggerOriginZone} from '../../../types/effects';
 import {calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectInfectedNoUpZones, collectEnergyTrashSubstituteInfo, collectHandLimits, collectHandGuardIconClasses} from '../../../engine/effectEngine';
-import {getCardNum, evalUseCondition} from '../../../engine/effectExecutor';
+import {cardOf, evalUseCondition} from '../../../engine/effectExecutor';
 import {resolvePendingExiles} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {performRemove} from './performRemove';
@@ -733,7 +733,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         if (phase !== 'MAIN') return false;
         const rm = performRemove({ me: actorState, opp: huSt, meId: CPU_PLAYER_ID, meIsHost: false, zones: [move.zone], cardMap: battleCardMap, trigCtx: mkTrigCtx() });
         d.observeChoice?.(move);
-        appendBattleLogs([`[CPU] リムーブ: ${battleCardMap.get(getCardNum(move.id))?.CardName ?? move.id}（ゾーン${move.zone + 1}）`, ...rm.logs]);
+        appendBattleLogs([`[CPU] リムーブ: ${cardOf(battleCardMap, move.id)?.CardName ?? move.id}（ゾーン${move.zone + 1}）`, ...rm.logs]);
         const opp = rm.oppChanged ? { key: 'host_state' as const, state: rm.opp } : undefined;
         if (rm.entries.length > 0) {
           const stack = bs.effect_stack ? pushToStack(bs.effect_stack, rm.entries) : initStack(CPU_PLAYER_ID, rm.entries);
@@ -907,7 +907,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     }
     if (cpuSt.pending_effect_assist_grow) {
       const req = cpuSt.pending_effect_assist_grow;
-      const card = battleCardMap.get(getCardNum(req.instanceId));
+      const card = cardOf(battleCardMap, req.instanceId);
       const cleared: PlayerState = { ...cpuSt, pending_effect_assist_grow: undefined };
       if (!card) { await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: cleared })); return; }
       appendBattleLogs([`[CPU] アシストグロウ（効果）: ${card.CardName}`]);

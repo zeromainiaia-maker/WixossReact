@@ -8,7 +8,7 @@ import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
 import type {CardEffect} from '../../../types/effects';
 import {isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
-import {removeFromField, getCardNum, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
+import {removeFromField, cardOf, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
 import {SIGNI_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken, sweepPuppets, sweepFacedownAttached} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectBanishTriggers as pureCollectBanishTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectCharmToTrashTriggers as pureCollectCharmToTrashTriggers, collectAcceToTrashTriggers as pureCollectAcceToTrashTriggers, collectAttackEndTriggers as pureCollectAttackEndTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectSigniCrashTotalTriggers as pureCollectSigniCrashTotalTriggers, battleBanisherMatchesTrigger} from '../../../engine/triggerCollect';
@@ -162,7 +162,7 @@ export async function resolvePendingSigniBattleFor(
     //   防止・バリア・置換をすべて飛ばして下の「ライフなし」へ（⚠「敗北しない」は置換ではないので呼び出し側で残る）。
     if (state.life_cloth.length === 0
       && isDamageUnreplaceable(crashSourceCardNum, victim.opponent, state, effectsMap, battleCardMap)) {
-      appendBattleLogs([`${battleCardMap.get(getCardNum(crashSourceCardNum ?? ''))?.CardName ?? ''}のダメージは置き換えられない`]);
+      appendBattleLogs([`${cardOf(battleCardMap, crashSourceCardNum ?? '')?.CardName ?? ''}のダメージは置き換えられない`]);
       return { newState: state, crashed: null };
     }
     // §5.3 O-66: ライフクラッシュ防止／回数制限（**シグニアタックのダメージ**＝cause:'damage'）。
@@ -663,7 +663,7 @@ export async function resolvePendingSigniBattleFor(
           } else if (f3SubstituteApplied && f3PayCost) {
             // コスト払い型: victim は場に残り、誰もバニッシュされない（コストを支払う）
             const pc = f3PayCost as { sourceNum: string; costType: 'discardSpell' | 'trashStackSpell' | 'lifeCrash'; amount: number };
-            const isSpellCard = (n: string) => battleCardMap.get(getCardNum(n))?.Type === 'スペル';
+            const isSpellCard = (n: string) => cardOf(battleCardMap, n)?.Type === 'スペル';
             if (pc.costType === 'lifeCrash') {
               // §3タスク6 D（WX14-026）: 自分のライフクロスを割ってバニッシュを回避。
               // 置換効果であってコストではないので、クラッシュが別の置換/無効化に阻まれても victim は場に残る。
@@ -1437,7 +1437,7 @@ export async function resolvePendingSigniBattleFor(
             //   ⚠`triggerFilter`（「あなたの**赤の**シグニが」＝`WX08-025-E3`）は
             //     **ヘブンしたシグニのいずれかが一致すれば成立**とする（複数体が同時にヘブンするため）。
             {
-              const heavenCards = heavenZoneNums.map(n => battleCardMap.get(getCardNum(n)));
+              const heavenCards = heavenZoneNums.map(n => cardOf(battleCardMap, n));
               const lrigTopH = stateAfterDown.field.lrig.at(-1);
               const watcherNumsH = [
                 ...fieldSigniStacks(stateAfterDown).flatMap(stack => stack?.at(-1) ? [stack.at(-1)!] : []),
@@ -1459,7 +1459,7 @@ export async function resolvePendingSigniBattleFor(
                     playerId: attackerId,
                     cardNum: watcherNum,
                     effectId: e.effectId,
-                    label: `${battleCardMap.get(getCardNum(watcherNum))?.CardName ?? watcherNum} の【自】効果（味方がヘブンヘブン）`,
+                    label: `${cardOf(battleCardMap, watcherNum)?.CardName ?? watcherNum} の【自】効果（味方がヘブンヘブン）`,
                     effect: e,
                   } satisfies StackEntry);
                 }
@@ -1577,14 +1577,14 @@ export async function resolvePendingSigniBattleFor(
             //   lookup が外れ、黙って表記パワーへフォールバックする（＝パワー条件が効かない）。
             //   同ファイルの他の `effectivePowers.get(...)` も全て raw（例: 8205 行の battleOpponentNum）。
             if (!battleBanisherMatchesTrigger(
-              eff, topNumBB, myTopNum, battleCardMap.get(getCardNum(myTopNum)),
+              eff, topNumBB, myTopNum, cardOf(battleCardMap, myTopNum),
               effectivePowers.get(myTopNum), myS.actions_done, usedIdsBB,
             )) continue;
             // banishedFilter: 被バニッシュシグニがカード条件（matchesFilter）＋バニッシュ直前のゾーン状態
             // （matchesStateFilter＝infected/isFrozen/hasCharm）を満たす場合のみ発火。
             if (eff.triggerCondition?.banishedFilter) {
               const bfBB = eff.triggerCondition.banishedFilter;
-              if (!matchesFilter(battleCardMap.get(getCardNum(banishedOpCardNum)), bfBB)) continue;
+              if (!matchesFilter(cardOf(battleCardMap, banishedOpCardNum), bfBB)) continue;
               if (banishedZoneIdxBB < 0 || !matchesStateFilter(opS, banishedZoneIdxBB, bfBB)) continue;
             }
             // banishedNotFront: 被バニッシュシグニがアタッカーの正面ゾーン（opZoneIndex＝本バトルの対象ゾーン。
@@ -1604,7 +1604,7 @@ export async function resolvePendingSigniBattleFor(
               triggeringCardNum: banishedOpCardNum, // 「そのシグニのレベル以下」等の被バニッシュ参照用
               battleAttackerCardNum: myTopNum, // 「そのアタックしているシグニ」参照用（any_ally scope で能力ホスト≠アタッカーになりうるため別軸）
               banishedSigniPower: effectivePowers.get(banishedOpCardNum)
-                ?? (parseInt(battleCardMap.get(getCardNum(banishedOpCardNum))?.Power ?? '0') || 0),
+                ?? (parseInt(cardOf(battleCardMap, banishedOpCardNum)?.Power ?? '0') || 0),
             } satisfies StackEntry);
           }
         }

@@ -6,7 +6,7 @@ import { C } from '../../../components/BoardComponents';
 import { energyCostToString, isEnergyPaymentSelectionValid, isMultiEna, oppVirusChoiceNeeded } from '../costs';
 import { OppVirusPicker } from './OppVirusPicker';
 import { energyPayEntryLabel } from '../energyPaySource';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { cardOf } from '../../../engine/effectExecutor';
 import { handActivateFieldTrashOk, handActivateFieldTrashZones, type HandActivateSelections } from '../handActivateCost';
 import type { BattleModalCtx } from './types';
 
@@ -112,7 +112,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
                           {fieldTrashZones.map(zi => {
                             const top = my.field.signi[zi]?.at(-1);
-                            const c = top ? battleCardMap.get(getCardNum(top)) : undefined;
+                            const c = top ? cardOf(battleCardMap, top) : undefined;
                             const isSel = selectedFieldTrash.has(zi);
                             return (
                               <div key={zi}

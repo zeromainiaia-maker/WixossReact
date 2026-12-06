@@ -12,7 +12,7 @@ import type { ExecCtx, ExecResult
 } from './execUtils';
 import {
   done, doneFailed, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
-  matchesFilter, getCardNum, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
+  matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, canPayOptionalCost, isTrashImmuneByOpponent,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
   evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
@@ -24,7 +24,7 @@ import {
   trapIconEffectOf, resolveFrontOfSelfCardNum, createTokenInstanceId, freshTokenInstanceId, finitePowerDelta,
 } from './execUtils';
 export type { ExecCtx, ExecResult };
-export { matchesFilter, getCardNum, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
+export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain } from './coinGain';
 import { isAllSigniAbilityGainBlocked, NON_ABILITY_GRANT_KEYWORDS_ENGINE, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
@@ -586,7 +586,7 @@ function enforceTurnSigniLocks(ctx: ExecCtx, result: ExecResult): ExecResult {
         if (!x) return;
         const a = after();
         if (a.field.signi.some(z => z?.includes(x))) return;
-        const isResona = ctx.cardMap.get(getCardNum(x))?.Type === 'レゾナ';
+        const isResona = cardOf(ctx.cardMap, x)?.Type === 'レゾナ';
         const wentHand = a.hand.includes(x) && !before.hand.includes(x);
         const wentLrigDeck = isResona && (a.lrig_deck ?? []).includes(x) && !(before.lrig_deck ?? []).includes(x);
         if (!wentHand && !wentLrigDeck) return;
@@ -653,7 +653,7 @@ function enforceAbilityGainBlock(action: EffectAction, ctx: ExecCtx, result: Exe
   const ownerTurn = ctx.isOwnerTurn ?? true;
   let out = result;
   const isSigniKey = (k: string) => {
-    const t = ctx.cardMap.get(getCardNum(k))?.Type;
+    const t = cardOf(ctx.cardMap, k)?.Type;
     return t === 'シグニ' || t === 'レゾナ';
   };
   for (const side of ['self', 'opponent'] as const) {
@@ -705,7 +705,7 @@ function execDraw(a: DrawAction, ctx: ExecCtx): ExecResult {
   // perLastProcessedLevel: 直前に公開/処理したカードのレベル合計 × count 分を引く
   //   （「公開したシグニのレベル１につきカードを１枚引く」WD21-001-E2＝REVEAL_AND_PICK の then）
   const perLevelSum = a.perLastProcessedLevel
-    ? (ctx.lastProcessedCards ?? []).reduce((sum, n) => sum + (parseInt(ctx.cardMap.get(getCardNum(n))?.Level ?? '', 10) || 0), 0)
+    ? (ctx.lastProcessedCards ?? []).reduce((sum, n) => sum + (parseInt(cardOf(ctx.cardMap, n)?.Level ?? '', 10) || 0), 0)
     : 0;
   const count = a.untilHandCount !== undefined
     ? Math.max(0, a.untilHandCount - state.hand.length)
@@ -775,7 +775,7 @@ function findEffectLeavePowerReductionSubstitute(
   //   場に同名シグニが並ぶのは普通の盤面なので、実戦では守れない機会が恒常的にあった。
   //   ⚠この取り違えは同族の他の victim 参照（`applyEffectLeaveLrigAbilitySubstitute` の `baseNum`／
   //     `collectBanishSubstitutes` の `baseNum`）では既に base 化されている＝**ここだけ漏れていた**。
-  const victimCard = cardMap.get(getCardNum(victimNum));
+  const victimCard = cardOf(cardMap, victimNum);
   for (const stack of fieldSigniStacks(victimState)) {
     const top = stack?.at(-1);
     if (!top || top === victimNum) continue; // 「他の」＝victim自身は除外
@@ -808,7 +808,7 @@ export function applyEffectLeavePowerReductionSubstitute(
   const mods = [...(state.temp_power_mods ?? []), { cardNum: sub.protectorNum, delta: -sub.reduction }];
   return {
     ctx: addLog(setOwnerState(victimOwner, { ...state, temp_power_mods: mods }, ctx),
-      `${ctx.cardMap.get(getCardNum(sub.protectorNum))?.CardName ?? sub.protectorNum}のパワー-${sub.reduction}で${ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum}の場離れを身代わり`),
+      `${cardOf(ctx.cardMap, sub.protectorNum)?.CardName ?? sub.protectorNum}のパワー-${sub.reduction}で${cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum}の場離れを身代わり`),
     replaced: true,
   };
 }
@@ -897,7 +897,7 @@ export function applyEffectLeaveSelfAbilitySubstitute(
       lost_ability_effect_ids_this_turn: [...lost, eff.effectId],
       ...(act.leaveLoseSelfAbility?.thenDown ? { field: { ...state.field, signi_down: down as [boolean, boolean, boolean] } } : {}),
     };
-    const name = ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum;
+    const name = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
     return {
       ctx: addLog(setOwnerState(victimOwner, nextState, ctx),
         `${name}の場離れをこの能力の喪失で置換${act.leaveLoseSelfAbility?.thenDown ? '（そうした場合ダウン）' : ''}`),
@@ -933,7 +933,7 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
   const attackerState = ownerState('self', ctx);
   const victimOwnerTurn = ctx.isOwnerTurn === undefined ? false : !ctx.isOwnerTurn;
   const lost = state.lost_ability_effect_ids_this_turn ?? [];
-  const victimCard = ctx.cardMap.get(getCardNum(victimNum));
+  const victimCard = cardOf(ctx.cardMap, victimNum);
   for (let zi = 0; zi < state.field.signi.length; zi++) {
     const declarer = state.field.signi[zi]?.at(-1);
     if (!declarer) continue;
@@ -973,7 +973,7 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
         ...(spec.loseAbility === false ? {} : { lost_ability_effect_ids_this_turn: [...lost, eff.effectId] }),
         ...(spec.thenDownVictim ? { field: { ...paidState.field, signi_down: nextDown } } : {}),
       };
-      const name = ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum;
+      const name = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
       return {
         ctx: addLog(setOwnerState(victimOwner, nextState, ctx),
           `${paidLabels.join('・')}を支払い、${name}の場離れを置換${spec.thenDownVictim ? 'してダウン' : '（この能力を失う）'}`),
@@ -1007,7 +1007,7 @@ export function applyEffectLeaveReplaceBanishSubstitute(
   if (victimOwner !== 'opponent') return { ctx, replaced: false };
   const state = ownerState(victimOwner, ctx);
   if (!fieldSigniStacks(state).some(stack => stack?.at(-1) === victimNum)) return { ctx, replaced: false };
-  const victim = ctx.cardMap.get(getCardNum(victimNum));
+  const victim = cardOf(ctx.cardMap, victimNum);
   if (!victim) return { ctx, replaced: false };
   // バニッシュできない相手は置換しない（置換で耐性を踏み越えない）
   if (ctx.otherBanishProtectedNums?.has(victimNum)) return { ctx, replaced: false };
@@ -1071,7 +1071,7 @@ export function applyEffectLeaveNoAbilityDeckBottomSubstitute(
   const removed = removeFromField(victimNum, state);
   return {
     ctx: addLog(setOwnerState(victimOwner, { ...removed, deck: [...removed.deck, victimNum] }, ctx),
-      `${ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum}は能力を持たないため代わりにデッキの一番下へ`),
+      `${cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum}は能力を持たないため代わりにデッキの一番下へ`),
     replaced: true,
   };
 }
@@ -1122,7 +1122,7 @@ export function collectEffectBanishSubstituteChoices(
     localEffects.set(num, [
       ...(ctx.effectsMap?.get(num)
         ?? ctx.effectsMap?.get(getCardNum(num))
-        ?? ctx.cardMap.get(getCardNum(num))?.effects
+        ?? cardOf(ctx.cardMap, num)?.effects
         ?? []),
       ...grantedEffectsOf(state, num),   // 🆕2026-10-24＝付与ぶんは `grantedEffectsOf` で読む（「能力を失う」「効果で得た能力を失う」を反映する唯一の入口）
     ]);
@@ -1186,8 +1186,8 @@ export function applyEffectBanishSubstituteChoice(
 ): ExecCtx {
   const state = ownerState(victimOwner, ctx);
   const attackerState = ownerState(victimOwner === 'self' ? 'opponent' : 'self', ctx);
-  const isSpell = (n: string) => ctx.cardMap.get(getCardNum(n))?.Type === 'スペル';
-  const nameOf = (n: string) => ctx.cardMap.get(getCardNum(n))?.CardName ?? n;
+  const isSpell = (n: string) => cardOf(ctx.cardMap, n)?.Type === 'スペル';
+  const nameOf = (n: string) => cardOf(ctx.cardMap, n)?.CardName ?? n;
 
   if (chosen.kind === 'sacrifice') {
     // victim は場に残り、代わりに sacrificeNum をバニッシュする（バニッシュ先は通常経路と同じ）。
@@ -1384,7 +1384,7 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
   if (zi < 0) return { ctx, replaced: false };
   const stack = state.field.signi[zi] ?? [];
   const under = stack.slice(0, -1);
-  const victimCard = ctx.cardMap.get(getCardNum(victimNum));
+  const victimCard = cardOf(ctx.cardMap, victimNum);
   const attackerState = ownerState('self', ctx);
   const victimOwnerTurn = ctx.isOwnerTurn === undefined ? false : !ctx.isOwnerTurn;
   const holders = [
@@ -1418,8 +1418,8 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
         const hTrashed = hUnder.slice(0, hCount);
         const hSigni = [...state.field.signi];
         hSigni[hz] = [...hUnder.slice(hCount), holder];
-        const vName = ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum;
-        const hName = ctx.cardMap.get(getCardNum(holder))?.CardName ?? holder;
+        const vName = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
+        const hName = cardOf(ctx.cardMap, holder)?.CardName ?? holder;
         return {
           ctx: addLog(setOwnerState(victimOwner, { ...state, field: { ...state.field, signi: hSigni }, trash: [...state.trash, ...hTrashed] }, ctx),
             `${vName}は場を離れる代わりに、${hName}の下のカード${hTrashed.length}枚をトラッシュに置いた`),
@@ -1445,7 +1445,7 @@ export function applyEffectLeaveUnderCardsTrashSubstitute(
   nextSigni[zi] = [...under.slice(trashCount), victimNum];
   const nextDown = [...(state.field.signi_down ?? [false, false, false])];
   if (spec.thenDownVictim) nextDown[zi] = true;
-  const name = ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum;
+  const name = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
   return {
     ctx: addLog(setOwnerState(victimOwner,
       {
@@ -1479,7 +1479,7 @@ export function applyEffectLeaveSelfDeckBottomSubstitute(
     && (eff.action as import('../types/effects').StubAction).id === 'LEAVE_FIELD_TO_DECK_BOTTOM');
   if (!declared) return { ctx, replaced: false };
   const removed = removeFromField(victimNum, state);
-  const name = ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum;
+  const name = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
   return {
     ctx: addLog(setOwnerState(victimOwner, { ...removed, deck: [...removed.deck, victimNum] }, ctx),
       `${name}は場を離れる代わりにデッキの一番下へ`),
@@ -1515,7 +1515,7 @@ export function applyEffectLeaveSelfDownSubstitute(
     const down = [...(state.field.signi_down ?? [false, false, false])] as boolean[];
     down[zone] = true;
     const nextState: PlayerState = { ...state, field: { ...state.field, signi_down: down as [boolean, boolean, boolean] } };
-    const name = ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum;
+    const name = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
     return {
       ctx: addLog(setOwnerState(victimOwner, nextState, ctx), `${name}は場を離れる代わりにダウンする`),
       replaced: true,
@@ -1552,7 +1552,7 @@ export function applyEffectLeaveSelfExileSubstitute(
     // ⚠**行き先だけを差し替える**＝下敷き／チャーム／アクセの後始末は `removeFromField` の共通規約に従う。
     const removed = removeFromField(victimNum, state);
     const nextState: PlayerState = { ...removed, excluded: [...(removed.excluded ?? []), victimNum] };
-    const name = ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum;
+    const name = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
     return {
       ctx: addLog(setOwnerState(victimOwner, nextState, ctx), `${name}は場を離れる代わりにゲームから除外される`),
       replaced: true,
@@ -1582,7 +1582,7 @@ export function applyEffectLeaveResonaSelfTrashSubstitute(
   if (victimZone < 0) return { ctx, replaced: false };
   const attackerState = ownerState('self', ctx);
   const victimOwnerTurn = ctx.isOwnerTurn === undefined ? false : !ctx.isOwnerTurn;
-  const victimCard = ctx.cardMap.get(getCardNum(victimNum));
+  const victimCard = cardOf(ctx.cardMap, victimNum);
   for (let zi = 0; zi < state.field.signi.length; zi++) {
     const declarer = state.field.signi[zi]?.at(-1);
     if (!declarer || declarer === victimNum) continue;
@@ -1597,7 +1597,7 @@ export function applyEffectLeaveResonaSelfTrashSubstitute(
       const removed = removeFromField(declarer, state);
       const nextState: PlayerState = { ...removed, trash: [...removed.trash, declarer] };
       const vName = victimCard?.CardName ?? victimNum;
-      const dName = ctx.cardMap.get(getCardNum(declarer))?.CardName ?? declarer;
+      const dName = cardOf(ctx.cardMap, declarer)?.CardName ?? declarer;
       return {
         ctx: addLog(setOwnerState(victimOwner, nextState, ctx),
           `${dName}を場からトラッシュに置き、${vName}の場離れを置換`),
@@ -1630,7 +1630,7 @@ function applyEffectLeaveToTrashRedirect(
   const zone = state.field.signi.findIndex(stack => stack?.at(-1) === victimNum);
   if (zone < 0) return { ctx, replaced: false };
   const removed = removeFromField(victimNum, state);
-  const name = ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum;
+  const name = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
   return {
     ctx: addLog(setOwnerState(victimOwner, { ...removed, trash: [...removed.trash, victimNum] }, ctx),
       `${name}は場を離れる代わりにトラッシュへ（${reason}）`),
@@ -1723,7 +1723,7 @@ export function applyEffectLeaveSelfFacedownSubstitute(
         { cardNum: victimNum, zoneIndex: moved.target.zoneIndex, mainPhasesRemaining: 2, oppDiscard: 2 },
       ],
     };
-    const name = ctx.cardMap.get(getCardNum(victimNum))?.CardName ?? victimNum;
+    const name = cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum;
     return {
       ctx: addLog(setOwnerState(victimOwner, nextState, ctx),
         `${name}は場を離れる代わりに裏向きになる（次の次の自分のメインフェイズ開始時に表向き）`),
@@ -1793,7 +1793,7 @@ export function applyEffectLeaveDownProtectorSubstitute(
   if (victimZone < 0) return { ctx, replaced: false };
   const attackerState = ownerState('self', ctx);
   const victimOwnerTurn = ctx.isOwnerTurn === undefined ? false : !ctx.isOwnerTurn;
-  const victimCard = ctx.cardMap.get(getCardNum(victimNum));
+  const victimCard = cardOf(ctx.cardMap, victimNum);
   for (let zi = 0; zi < state.field.signi.length; zi++) {
     const declarer = state.field.signi[zi]?.at(-1);
     if (!declarer) continue;
@@ -1813,7 +1813,7 @@ export function applyEffectLeaveDownProtectorSubstitute(
       newDown[zi] = true;
       const nextState: PlayerState = { ...state, field: { ...state.field, signi_down: newDown } };
       const vName = victimCard?.CardName ?? victimNum;
-      const dName = ctx.cardMap.get(getCardNum(declarer))?.CardName ?? declarer;
+      const dName = cardOf(ctx.cardMap, declarer)?.CardName ?? declarer;
       return {
         ctx: addLog(setOwnerState(victimOwner, nextState, ctx),
           `${dName}をダウンし、${vName}の場離れを置換`),
@@ -1917,11 +1917,11 @@ export function collectLeaveSubstituteOptions(
           : `${choice.costType}${choice.amount}`}`,
         kind: 'optional',
         label: choice.kind === 'sacrifice'
-          ? `代わりに${ctx.cardMap.get(getCardNum(choice.sacrificeNum))?.CardName ?? choice.sacrificeNum}をバニッシュする`
+          ? `代わりに${cardOf(ctx.cardMap, choice.sacrificeNum)?.CardName ?? choice.sacrificeNum}をバニッシュする`
           // 🆕§5.3 `O-58` 段2＝付いている札を対価にする2枝。⚠アクセ除外はダウンが付くので明示する。
           : choice.kind === 'trash_charm' ? '代わりに付いている【チャーム】をトラッシュに置く'
           : choice.kind === 'exile_acce'
-            ? `代わりに${ctx.cardMap.get(getCardNum(choice.acceNum))?.CardName ?? choice.acceNum}をゲームから除外する（このシグニはダウンする）`
+            ? `代わりに${cardOf(ctx.cardMap, choice.acceNum)?.CardName ?? choice.acceNum}をゲームから除外する（このシグニはダウンする）`
           : choice.kind === 'trash_under' ? `代わりにこのシグニの下からカード${choice.count}枚をトラッシュに置く`
           : choice.costType === 'discardSpell' ? `代わりに手札からスペル${choice.amount}枚を捨てる`
           : choice.costType === 'trashStackSpell' ? `代わりにこのシグニの下からスペル${choice.amount}枚をトラッシュに置く`
@@ -1944,7 +1944,7 @@ export function collectLeaveSubstituteOptions(
         axis: 'acceExile',
         key: `acceExile:${choice.sourceNum}:${choice.acceNum}`,
         kind: 'optional',
-        label: `代わりに${ctx.cardMap.get(getCardNum(choice.acceNum))?.CardName ?? choice.acceNum}をゲームから除外する（このシグニはダウンする）`,
+        label: `代わりに${cardOf(ctx.cardMap, choice.acceNum)?.CardName ?? choice.acceNum}をゲームから除外する（このシグニはダウンする）`,
         autoEligible: true,
         resultCtx: applyEffectBanishSubstituteChoice(victimNum, victimOwner, choice, ctx),
       });
@@ -2171,7 +2171,7 @@ export function execLeaveSubAsk(stub: StubAction, ctx: ExecCtx): ExecResult {
       type: 'STUB', id: 'INTERNAL_LEAVE_SUB_DECIDE',
       leaveSub: { victim, choice, victimOwner },
     } as unknown as EffectAction);
-    const victimName = ctx.cardMap.get(getCardNum(victim))?.CardName ?? victim;
+    const victimName = cardOf(ctx.cardMap, victim)?.CardName ?? victim;
     // 🆕§5.3 `O-558`＝被害側が自分（自分の効果で自分のシグニ）なら自分が選ぶ。
     return needsInteraction(addLog(ctx, `${victimName}の場離れを置換しますか？${victimOwner === 'opponent' ? '（対戦相手が選択）' : ''}`), {
       type: 'CHOOSE',
@@ -2308,7 +2308,7 @@ function applyBanishPreventShield(cardNum: string, own: Owner, ctx: ExecCtx): Ex
   // 🆕2026-12-04＝失うのは**その能力1つ**（旧＝`abilities_removed`＝全能力）。
   const withLoss: PlayerState = consumeBanishPreventShield(victimSt, shield);
   return addLog(setOwnerState(own, withLoss, ctx),
-    `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}はバニッシュされず、${ctx.cardMap.get(getCardNum(shieldSrc))?.CardName ?? shieldSrc}がこの能力を失った`);
+    `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}はバニッシュされず、${cardOf(ctx.cardMap, shieldSrc)?.CardName ?? shieldSrc}がこの能力を失った`);
 }
 
 function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
@@ -2634,7 +2634,7 @@ function execReveal(a: import('../types/effects').RevealAction, ctx: ExecCtx): E
 // 🔴2026-09-25（バグ報告 6bdc40b1）＝旧ログは「公開シグニのレベル合計N」だけで**何を公開したかが分からなかった**。
 //   レベル合計は `powerLteRevealedSigniLevelSum` の内部記録（state には残す）であって、原文の大半には無い語。
 function revealedNamesLog(revealed: string[], ctx: ExecCtx): string {
-  return revealed.length ? revealed.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('、') : 'なし';
+  return revealed.length ? revealed.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('、') : 'なし';
 }
 
 // REVEAL_DECK_TOP（B2）: デッキの上から count 枚を公開（ピックしない）。公開シグニのレベル合計と公開カード番号を記録。
@@ -2657,7 +2657,7 @@ function execRevealDeckTop(a: import('../types/effects').RevealDeckTopAction, ct
   const n = resolveNum(a.count);
   const revealed = state.deck.slice(0, Math.min(n, state.deck.length));
   const levelSum = revealed.reduce((s, num) => {
-    const card = ctx.cardMap.get(getCardNum(num));
+    const card = cardOf(ctx.cardMap, num);
     if (card?.Type !== 'シグニ') return s;
     const lv = parseInt(card?.Level ?? '', 10);
     return s + (isNaN(lv) ? 0 : lv);
@@ -2728,7 +2728,7 @@ function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): Exe
       return done({ ...addLog(ctx, 'ルリグデッキ保護により効果なし'), lastProcessedCards: [] });
     }
     const cands = state.lrig_deck.filter(n => {
-      const card = ctx.cardMap.get(getCardNum(n));
+      const card = cardOf(ctx.cardMap, n);
       if (!card) return false;
       // 🆕§5.3 `O-423`（2026-09-16）＝「このアーツは**あなたの**、コストや効果でルリグデッキから
       //   他の領域に移動しない」＝自分の効果による除外だけを止める（相手の効果は原文が禁じていない）。
@@ -2820,7 +2820,7 @@ function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): Exe
   if (tgt.alsoLrigTrash) {
     for (const owner of trashOwners) {
       if (oppZoneMoveBlocked('lrig_trash', owner, ctx, 'exile')) continue;
-      cands.push(...(ownerState(owner, ctx).lrig_trash ?? []).filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), tgt.filter)));
+      cands.push(...(ownerState(owner, ctx).lrig_trash ?? []).filter(n => matchesFilter(cardOf(ctx.cardMap, n), tgt.filter)));
     }
   }
   if (cands.length === 0) return done({ ...addLog(ctx, '除外できるカードがない'), lastProcessedCards: [] });
@@ -2908,7 +2908,7 @@ function execSendToEnergy(a: SendToEnergyAction, ctx: ExecCtx): ExecResult {
 // 発生元カード（ctx.sourceCardNum）の Type を返す（'シグニ'/'スペル'/'アーツ'/'ルリグ' 等）。
 // パワー修正の発生元種別を temp_power_mods に保持し、「あなたのシグニ/アーツ/ルリグの効果で」等の参照に使う。
 function srcTypeOf(ctx: ExecCtx): string | undefined {
-  const src = ctx.sourceCardNum ? ctx.cardMap.get(getCardNum(ctx.sourceCardNum)) : undefined;
+  const src = ctx.sourceCardNum ? cardOf(ctx.cardMap, ctx.sourceCardNum) : undefined;
   return src?.Type;
 }
 
@@ -2971,11 +2971,11 @@ function lastProcessedUnits(spec: PowerModifyAction['perLastProcessed'], ctx: Ex
   }
   const cards = ctx.lastProcessedCards ?? [];
   const matched = spec?.filter
-    ? cards.filter(cn => matchesFilter(ctx.cardMap.get(getCardNum(cn)), spec.filter))
+    ? cards.filter(cn => matchesFilter(cardOf(ctx.cardMap, cn), spec.filter))
     : cards;
   const raw = spec?.unit === 'level_sum'
     ? matched.reduce((sum, cn) => {
-        const lv = Number.parseInt(ctx.cardMap.get(getCardNum(cn))?.Level ?? '', 10);
+        const lv = Number.parseInt(cardOf(ctx.cardMap, cn)?.Level ?? '', 10);
         return sum + (Number.isFinite(lv) ? lv : 0);
       }, 0)
     // 🆕`power_sum`＝「この方法で〜したシグニの**パワーと同じだけ**」（§5.3 `O-142`・2026-08-29）。
@@ -2984,7 +2984,7 @@ function lastProcessedUnits(spec: PowerModifyAction['perLastProcessed'], ctx: Ex
     : spec?.unit === 'power_sum'
       ? matched.reduce((sum, cn) =>
           sum + (ctx.effectivePowers?.get(cn)
-            ?? (Number.parseInt(ctx.cardMap.get(getCardNum(cn))?.Power ?? '', 10) || 0)), 0)
+            ?? (Number.parseInt(cardOf(ctx.cardMap, cn)?.Power ?? '', 10) || 0)), 0)
     : matched.length;
   return Math.floor(raw / Math.max(1, spec?.divisor ?? 1));
 }
@@ -3038,7 +3038,7 @@ function execPowerModify(a: PowerModifyAction, ctx: ExecCtx): ExecResult {
   //   倍率元は**効果元シグニ自身の実効パワー**（`delta` は ±1 で符号だけを担う）。端数切り捨て。
   const srcPowerBase = a.deltaFromSourcePower && ctx.sourceCardNum
     ? (ctx.effectivePowers?.get(ctx.sourceCardNum)
-      ?? (Number.parseInt(ctx.cardMap.get(getCardNum(ctx.sourceCardNum))?.Power ?? '', 10) || 0))
+      ?? (Number.parseInt(cardOf(ctx.cardMap, ctx.sourceCardNum)?.Power ?? '', 10) || 0))
     : 0;
   const delta = finitePowerDelta(a.deltaFromSourcePower
     ? resolveNum(a.delta) * Math.floor(srcPowerBase / Math.max(1, a.deltaFromSourcePower.divisor))
@@ -3278,7 +3278,7 @@ function applyTimedBaseLevel(cardNum: string, a: import('../types/effects').SetB
   // 🆕§5.3 `O-312`（2026-09-12）＝`valueRef:'declared_number'`（「基本レベルを**宣言した数字**にする」
   //   `WXK07-033-E1`）。⚠未宣言／1〜5 の外は**何もしない**（fail-closed）。
   const lv = a.valueRef === 'declared_number' ? ctx.ownerState.declared_number : a.value;
-  const name = ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum;
+  const name = cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum;
   if (typeof lv !== 'number' || !Number.isFinite(lv) || lv < 1 || lv > 5) {
     return addLog(ctx, `${name}の基本レベル変更：参照する数字が未宣言のため何もしない`);
   }
@@ -3477,7 +3477,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
       const before = ownerState(tgt.owner, c);
       const costCards = selected.map(getCardNum);
       const costLevels = selected
-        .map(n => parseInt(c.cardMap.get(getCardNum(n))?.Level ?? '', 10))
+        .map(n => parseInt(cardOf(c.cardMap, n)?.Level ?? '', 10))
         .filter(n => !Number.isNaN(n));
       const trashedPuppet = selected.some(n => (before.field.puppet_signi ?? []).includes(n));
       let cur = c;
@@ -3493,7 +3493,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
             slotsAcc[ziAcc] = restAcc.length > 0 ? restAcc : null;
             cur = addLog(setOwnerState(tgt.owner, {
               ...sAcc, trash: [...sAcc.trash, num], field: { ...sAcc.field, signi_acce: slotsAcc },
-            }, cur), `${cur.cardMap.get(getCardNum(num))?.CardName ?? num}を【アクセ】からトラッシュへ`);
+            }, cur), `${cardOf(cur.cardMap, num)?.CardName ?? num}を【アクセ】からトラッシュへ`);
             continue;
           }
         }
@@ -3745,11 +3745,11 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
           //     「選ばせたのに色が記録されない」＝条件が常に不成立へ倒れる。
           last_cost_energy_trash_colors: [
             ...(s.last_cost_energy_trash_colors ?? []),
-            ...selected.flatMap(n => splitColors(c.cardMap.get(getCardNum(n))?.Color)),
+            ...selected.flatMap(n => splitColors(cardOf(c.cardMap, n)?.Color)),
           ],
           last_cost_energy_trash_level_sum:
             (s.last_cost_energy_trash_level_sum || 0) + selected.reduce((sum, n) => {
-              const level = parseInt(c.cardMap.get(getCardNum(n))?.Level || '', 10);
+              const level = parseInt(cardOf(c.cardMap, n)?.Level || '', 10);
               return sum + (Number.isFinite(level) ? level : 0);
             }, 0),
         } : {}),
@@ -3885,7 +3885,7 @@ function execEnergyCharge(a: EnergyChargeAction, ctx: ExecCtx): ExecResult {
     const names = selected.map(n => c.cardMap.get(n)?.CardName ?? n).join('・');
     const from = tgt.type === 'HAND_CARD' ? '手札' : tgt.type === 'TRASH_CARD' ? 'トラッシュ' : 'フィールド';
     if (a.asCost && tgt.type === 'HAND_CARD' && selected.length > 0) {
-      const level = parseInt(c.cardMap.get(getCardNum(selected.at(-1)!))?.Level || '', 10);
+      const level = parseInt(cardOf(c.cardMap, selected.at(-1)!)?.Level || '', 10);
       newS = {
         ...newS,
         last_cost_hand_to_energy_level: Number.isFinite(level) ? level : undefined,
@@ -3907,7 +3907,7 @@ function execEnergyCharge(a: EnergyChargeAction, ctx: ExecCtx): ExecResult {
 /** 🆕2026-12-01＝デッキからエナへ置いたカードの名前（ログ用・置いていなければ空）。例＝`：《A》・《B》`。 */
 function chargedNamesSuffix(took: readonly string[], ctx: ExecCtx): string {
   if (took.length === 0) return '';
-  return '：' + took.map(id => `《${(ctx.cardMap.get(id) ?? ctx.cardMap.get(getCardNum(id)))?.CardName ?? getCardNum(id)}》`).join('・');
+  return '：' + took.map(id => `《${(ctx.cardMap.get(id) ?? cardOf(ctx.cardMap, id))?.CardName ?? getCardNum(id)}》`).join('・');
 }
 
 function execEnergyChargeFromDeck(a: EnergyChargeFromDeckAction, ctx: ExecCtx): ExecResult {
@@ -4006,7 +4006,7 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
   //   ⚠ダメージ無効は上のゲートで既に止まっている（ここへ来た＝ダメージは通った）。「敗北しない」は1回で消費。
   if (a.asDamage && state.life_cloth.length === 0) {
     const who = a.owner === 'opponent' ? '対戦相手' : 'あなた';
-    const srcType = ctx.sourceCardNum ? ctx.cardMap.get(getCardNum(ctx.sourceCardNum))?.Type ?? '' : '';
+    const srcType = ctx.sourceCardNum ? cardOf(ctx.cardMap, ctx.sourceCardNum)?.Type ?? '' : '';
     if (isDefeatPrevented(state, /ルリグ/.test(srcType) ? 'lrig' : 'effect')) {
       return done(addLog(ctx, `${who}にダメージ：ライフなし → 敗北無効`));
     }
@@ -4239,7 +4239,7 @@ function resolveClassMatchesRefs(
 ): import('../types/effects').TargetFilter {
   const tokens = new Set<string>();
   for (const cn of refNums ?? []) {
-    for (const t of cardClassTokens(cardMap.get(getCardNum(cn))?.CardClass)) tokens.add(t);
+    for (const t of cardClassTokens(cardOf(cardMap, cn)?.CardClass)) tokens.add(t);
   }
   return tokens.size > 0
     ? { ...filter, story: tokens.size === 1 ? [...tokens][0] : [...tokens] }
@@ -4266,7 +4266,7 @@ function resolveClassMatchesAnyFieldSigni(
   for (const stack of (allyState?.field.signi ?? [])) {
     const top = stack?.at(-1);
     if (!top) continue;
-    for (const c of `${cardMap.get(getCardNum(top))?.CardClass ?? ''}`
+    for (const c of `${cardOf(cardMap, top)?.CardClass ?? ''}`
       .split(/[：:／/・,\s]+/).map(v => v.trim()).filter(Boolean)) allyClasses.add(c);
   }
   return allyClasses.size > 0
@@ -4317,7 +4317,7 @@ function resolveDynamicFilter(
       ? fieldSigniStacks(ownerSt).find(stack => stack?.includes(sourceCardNum))
       : undefined;
     const levels = [...new Set((host?.slice(0, -1) ?? [])
-      .map(cn => cardMap.get(getCardNum(cn)))
+      .map(cn => cardOf(cardMap, cn))
       .filter(card => card?.Type === 'シグニ')
       .map(card => parseInt(card?.Level ?? '', 10))
       .filter(Number.isFinite))];
@@ -4338,7 +4338,7 @@ function resolveDynamicFilter(
     const names = [...new Set(ownerSt.field.signi
       .map(stack => stack?.at(-1))
       .filter((n): n is string => !!n)
-      .map(n => cardMap.get(getCardNum(n))?.CardName)
+      .map(n => cardOf(cardMap, n)?.CardName)
       .filter((name): name is string => !!name))];
     result = names.length > 0 ? { ...rest, cardNames: names } : noMatch(rest);
   }
@@ -4353,7 +4353,7 @@ function resolveDynamicFilter(
   if (result.nameInCrossConditionOfLastProcessed) {
     const { nameInCrossConditionOfLastProcessed: _cx, ...rest } = result;
     const baseNumCX = lastProcessedCards?.[lastProcessedCards.length - 1];
-    const crossTxt = baseNumCX ? getCrossConditionText(cardMap.get(getCardNum(baseNumCX))) : null;
+    const crossTxt = baseNumCX ? getCrossConditionText(cardOf(cardMap, baseNumCX)) : null;
     const namesCX = crossTxt
       ? [...new Set([...crossTxt.matchAll(/《([^》]+)》/g)].map(m => m[1].trim()).filter(Boolean))]
       : [];
@@ -4366,7 +4366,7 @@ function resolveDynamicFilter(
   if (result.restrictionMatchesCenterLrig) {
     const { restrictionMatchesCenterLrig: _rc, ...rest } = result;
     const centerNum = ownerSt.field.lrig.at(-1);
-    const lrigType = centerNum ? (cardMap.get(getCardNum(centerNum))?.CardClass ?? '') : '';
+    const lrigType = centerNum ? (cardOf(cardMap, centerNum)?.CardClass ?? '') : '';
     const cleaned = lrigType.replace(/[＜＞]/g, '').trim();
     result = cleaned && cleaned !== '-' ? { ...rest, restrictionContains: cleaned } : noMatch(rest);
   }
@@ -4392,7 +4392,7 @@ function resolveDynamicFilter(
     ];
     const lrig = lrigNums[index];
     const colors = lrig
-      ? (cardMap.get(getCardNum(lrig))?.Color ?? '').split(/[/／、]/).map(s => s.trim()).filter(Boolean)
+      ? (cardOf(cardMap, lrig)?.Color ?? '').split(/[/／、]/).map(s => s.trim()).filter(Boolean)
       : [];
     result = colors.length > 0 ? { ...rest, color: colors.length === 1 ? colors[0] : colors } : noMatch(rest);
   }
@@ -4421,7 +4421,7 @@ function resolveDynamicFilter(
   if (result.levelLteLastProcessedSigniLevelDiff) {
     const { levelLteLastProcessedSigniLevelDiff: _diff, ...rest } = result;
     const signiLevels = (lastProcessedCards ?? [])
-      .map(n => cardMap.get(getCardNum(n)))
+      .map(n => cardOf(cardMap, n))
       .filter(c => matchesFilter(c, { cardType: 'シグニ' }))
       .map(c => parseInt(c?.Level ?? '', 10));
     result = signiLevels.length === 2 && signiLevels.every(Number.isFinite)
@@ -4438,7 +4438,7 @@ function resolveDynamicFilter(
     } = result;
     const processed = lastProcessedCards ?? [];
     if (levelEq || nameEq) {
-      const ref = processed[0] ? cardMap.get(getCardNum(processed[0])) : undefined;
+      const ref = processed[0] ? cardOf(cardMap, processed[0]) : undefined;
       const level = ref ? parseInt(ref.Level ?? '', 10) : NaN;
       // `cardName` は既存語彙上「名前を含む」（matchesFilter が includes）なので、
       // 「同じカード名」をそこへ落とすと短い名前を含む別カードまで通る。完全一致の cardNames を使う。
@@ -4449,12 +4449,12 @@ function resolveDynamicFilter(
       const selectedFilter = countFilter || lteCountFilter;
       const count = selectedFilter === true
         ? processed.length
-        : processed.filter(n => matchesFilter(cardMap.get(getCardNum(n)), selectedFilter)).length;
+        : processed.filter(n => matchesFilter(cardOf(cardMap, n), selectedFilter)).length;
       result = lteCountFilter
         ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: count } }
         : processed.length > 0 ? { ...rest, level: count } : noMatch(rest);
     } else if (levelSum) {
-      const levels = processed.map(n => parseInt(cardMap.get(getCardNum(n))?.Level ?? '', 10));
+      const levels = processed.map(n => parseInt(cardOf(cardMap, n)?.Level ?? '', 10));
       result = levels.length > 0 && levels.every(Number.isFinite)
         ? { ...rest, level: levels.reduce((a, b) => a + b, 0) }
         : noMatch(rest);
@@ -4465,7 +4465,7 @@ function resolveDynamicFilter(
     const side = levelEqLrig ?? levelLteLrig!;
     const state = side === 'self' ? ownerSt : otherSt;
     const lrig = state?.field.lrig.at(-1);
-    const level = lrig ? parseInt(cardMap.get(getCardNum(lrig))?.Level ?? '', 10) : NaN;
+    const level = lrig ? parseInt(cardOf(cardMap, lrig)?.Level ?? '', 10) : NaN;
     // 🆕§5.3 `O-312`（2026-09-12）＝`levelEqLrigOffset`（「センタールリグより**レベルが１つ高い／低い**」
     //   `WXK02-027-E1`）。⚠オフセットは一致側（`levelEqLrig`）だけに掛ける＝`levelLteLrig` は上限のまま。
     //   ⚠足した結果が 1〜5 の外なら空ヒット（センタールリグがレベル5なら「1つ高い」は該当0体）。
@@ -4479,7 +4479,7 @@ function resolveDynamicFilter(
   if (result.levelEqSelf) {
     const { levelEqSelf: _self, ...rest } = result;
     const level = sourceCardNum
-      ? parseInt(cardMap.get(getCardNum(sourceCardNum))?.Level ?? '', 10)
+      ? parseInt(cardOf(cardMap, sourceCardNum)?.Level ?? '', 10)
       : NaN;
     result = !isNaN(level) ? { ...rest, level } : noMatch(rest);
   }
@@ -4489,7 +4489,7 @@ function resolveDynamicFilter(
     const { powerEqSelf: _eq, ...rest } = result;
     const selfPower = sourceCardNum
       ? (effectivePowers?.get(sourceCardNum)
-        ?? parseInt(cardMap.get(getCardNum(sourceCardNum))?.Power ?? '', 10))
+        ?? parseInt(cardOf(cardMap, sourceCardNum)?.Power ?? '', 10))
       : NaN;
     result = Number.isFinite(selfPower)
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), min: selfPower, max: selfPower } }
@@ -4500,7 +4500,7 @@ function resolveDynamicFilter(
   if (result.powerLteSelfEnergyCount) {
     const { powerLteSelfEnergyCount: spec, ...rest } = result;
     const holder = (otherSt && sourceCardNum && fieldSigniStacks(otherSt).some(s => s?.includes(sourceCardNum))) ? otherSt : ownerSt;
-    const raw = holder.energy.filter(n => matchesFilter(cardMap.get(getCardNum(n)), spec.filter)).length;
+    const raw = holder.energy.filter(n => matchesFilter(cardOf(cardMap, n), spec.filter)).length;
     const units = spec.max !== undefined ? Math.min(raw, spec.max) : raw;
     result = { ...rest, powerRange: { ...(rest.powerRange ?? {}), max: units * spec.per } };
   }
@@ -4510,7 +4510,7 @@ function resolveDynamicFilter(
     const { powerEqSelfHalf: _eqh, ...rest } = result;
     const selfPower = sourceCardNum
       ? (effectivePowers?.get(sourceCardNum)
-        ?? parseInt(cardMap.get(getCardNum(sourceCardNum))?.Power ?? '', 10))
+        ?? parseInt(cardOf(cardMap, sourceCardNum)?.Power ?? '', 10))
       : NaN;
     result = Number.isFinite(selfPower)
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), min: selfPower / 2, max: selfPower / 2 } }
@@ -4520,7 +4520,7 @@ function resolveDynamicFilter(
   // （「このシグニ/自身よりパワーの低い・高い」。参照不能ならフラグを外すだけ＝制限なしにフォールバック）
   if ((result.powerLteSelf || result.powerLteSelfHalf || result.powerLtSelf || result.powerGtSelf) && sourceCardNum) {
     const selfPower = effectivePowers?.get(sourceCardNum)
-      ?? parseInt(cardMap.get(getCardNum(sourceCardNum))?.Power ?? '0', 10);
+      ?? parseInt(cardOf(cardMap, sourceCardNum)?.Power ?? '0', 10);
     const { powerLteSelf: _pa, powerLteSelfHalf: _ph, powerLtSelf: _pb, powerGtSelf: _pc, ...rest } = result;
     result = result.powerGtSelf
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), min: selfPower + 1 } }
@@ -4532,7 +4532,7 @@ function resolveDynamicFilter(
   // ⚠基準は `cardMap` の `Level`＝**基本レベル上書き（`applyContinuousBaseLevelOverride`）適用後**の写しなので、
   //   同カード `WXDi-D09-H15-E1` の `SET_BASE_LEVEL{UNTIL_OPP_TURN_END}` がそのまま効く。
   if ((result.levelLtSelf || result.levelGtSelf || result.levelLteSelf) && sourceCardNum) {
-    const selfLevel = parseInt(cardMap.get(getCardNum(sourceCardNum))?.Level ?? '', 10);
+    const selfLevel = parseInt(cardOf(cardMap, sourceCardNum)?.Level ?? '', 10);
     const { levelLtSelf: _la, levelGtSelf: _lb, levelLteSelf: _lc, ...rest } = result;
     result = !isNaN(selfLevel)
       ? (result.levelGtSelf
@@ -4552,7 +4552,7 @@ function resolveDynamicFilter(
       : undefined;
     if (trigRef) {
       const trigPower = effectivePowers?.get(trigRef)
-        ?? parseInt(cardMap.get(getCardNum(trigRef))?.Power ?? '0', 10);
+        ?? parseInt(cardOf(cardMap, trigRef)?.Power ?? '0', 10);
       const { powerLtTrigger: _pt, powerLteTrigger: _pe, ...rest } = result;
       result = { ...rest, powerRange: { ...(rest.powerRange ?? {}), max: result.powerLtTrigger ? trigPower - 1 : trigPower } };
     }
@@ -4584,7 +4584,7 @@ function resolveDynamicFilter(
     const { powerEqTrigger: _pq, ...rest } = result;
     const ref = triggeringCardNum ?? lastProcessedCards?.[0];
     const refPower = ref
-      ? (effectivePowers?.get(ref) ?? parseInt(cardMap.get(getCardNum(ref))?.Power ?? '', 10))
+      ? (effectivePowers?.get(ref) ?? parseInt(cardOf(cardMap, ref)?.Power ?? '', 10))
       : NaN;
     result = Number.isFinite(refPower)
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), min: refPower, max: refPower } }
@@ -4592,7 +4592,7 @@ function resolveDynamicFilter(
   }
   // levelLtTrigger / levelEqTrigger / levelGtTrigger
   if ((result.levelLtTrigger || result.levelEqTrigger || result.levelGtTrigger) && triggeringCardNum) {
-    const trigLevel = parseInt(cardMap.get(getCardNum(triggeringCardNum))?.Level ?? '', 10);
+    const trigLevel = parseInt(cardOf(cardMap, triggeringCardNum)?.Level ?? '', 10);
     const { levelLtTrigger: _lt, levelEqTrigger: _eq, levelGtTrigger: _gt, ...rest } = result;
     result = !isNaN(trigLevel)
       ? (result.levelEqTrigger
@@ -4608,7 +4608,7 @@ function resolveDynamicFilter(
   if (result.levelLtOppLrig) {
     const { levelLtOppLrig: _lo, ...rest } = result;
     const opLrig = otherSt?.field.lrig.at(-1);
-    const opLv = opLrig ? parseInt(cardMap.get(getCardNum(opLrig))?.Level ?? '', 10) : NaN;
+    const opLv = opLrig ? parseInt(cardOf(cardMap, opLrig)?.Level ?? '', 10) : NaN;
     result = !isNaN(opLv)
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: opLv - 1 } }
       : rest;
@@ -4621,7 +4621,7 @@ function resolveDynamicFilter(
   if (result.levelLtOwnLrig) {
     const { levelLtOwnLrig: _lw, ...rest } = result;
     const myLrig = ownerSt?.field.lrig.at(-1);
-    const myLv = myLrig ? parseInt(cardMap.get(getCardNum(myLrig))?.Level ?? '', 10) : NaN;
+    const myLv = myLrig ? parseInt(cardOf(cardMap, myLrig)?.Level ?? '', 10) : NaN;
     result = !isNaN(myLv)
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: myLv - 1 } }
       : rest;
@@ -4633,7 +4633,7 @@ function resolveDynamicFilter(
     const allyPowers = ownerSt.field.signi
       .map(stack => stack?.at(-1))
       .filter((n): n is string => !!n)
-      .map(n => effectivePowers?.get(n) ?? parseInt(cardMap.get(getCardNum(n))?.Power ?? '0', 10));
+      .map(n => effectivePowers?.get(n) ?? parseInt(cardOf(cardMap, n)?.Power ?? '0', 10));
     const maxAlly = allyPowers.length ? Math.max(...allyPowers) : undefined;
     result = (maxAlly !== undefined && maxAlly > 0)
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), max: maxAlly - 1 } }
@@ -4645,7 +4645,7 @@ function resolveDynamicFilter(
   if (result.powerEqLastProcessed) {
     const { powerEqLastProcessed: _pe, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const pw = ref ? parseInt(cardMap.get(getCardNum(ref))?.Power ?? '', 10) : NaN;
+    const pw = ref ? parseInt(cardOf(cardMap, ref)?.Power ?? '', 10) : NaN;
     result = !Number.isNaN(pw)
       ? { ...rest, powerRange: { min: pw, max: pw } }
       : { ...rest, powerRange: { min: 1, max: 0 } };
@@ -4653,7 +4653,7 @@ function resolveDynamicFilter(
   if (result.powerLteLastProcessed) {
     const { powerLteLastProcessed: _p, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const pw = ref ? (effectivePowers?.get(ref) ?? parseInt(cardMap.get(getCardNum(ref))?.Power ?? '0', 10)) : undefined;
+    const pw = ref ? (effectivePowers?.get(ref) ?? parseInt(cardOf(cardMap, ref)?.Power ?? '0', 10)) : undefined;
     // 🆕§5.3 `O-543`（`WX26-P1-007`）＝**参照した札にパワーが無い**（公開したのがスペル等＝Power '-'）なら空ヒット。
     //   旧は NaN を「絞り込み無し」に倒しており、スペルを公開すると**どのパワーの相手シグニでも**バニッシュできた。
     // 🆕2026-12-04＝**参照そのものが無い（この方法で場に出した／ダウンした／公開したシグニが無い）ときも空ヒット**。
@@ -4674,7 +4674,7 @@ function resolveDynamicFilter(
   if (result.powerLteLastProcessedHalf) {
     const { powerLteLastProcessedHalf: _plph, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const pw = ref ? (effectivePowers?.get(ref) ?? parseInt(cardMap.get(getCardNum(ref))?.Power ?? '0', 10)) : undefined;
+    const pw = ref ? (effectivePowers?.get(ref) ?? parseInt(cardOf(cardMap, ref)?.Power ?? '0', 10)) : undefined;
     result = (pw !== undefined && !isNaN(pw))
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), max: pw / 2 } }
       : { ...rest, powerRange: { min: 1, max: 0 } };
@@ -4684,7 +4684,7 @@ function resolveDynamicFilter(
   if (result.powerLtLastProcessed) {
     const { powerLtLastProcessed: _plt, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const pw = ref ? (effectivePowers?.get(ref) ?? parseInt(cardMap.get(getCardNum(ref))?.Power ?? '0', 10)) : undefined;
+    const pw = ref ? (effectivePowers?.get(ref) ?? parseInt(cardOf(cardMap, ref)?.Power ?? '0', 10)) : undefined;
     result = (pw !== undefined && !isNaN(pw))
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), max: pw - 1 } }
       : { ...rest, powerRange: { min: 1, max: 0 } };
@@ -4692,7 +4692,7 @@ function resolveDynamicFilter(
   if (result.levelLteLastProcessed) {
     const { levelLteLastProcessed: _l, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const lvl = ref ? parseInt(cardMap.get(getCardNum(ref))?.Level ?? '', 10) : NaN;
+    const lvl = ref ? parseInt(cardOf(cardMap, ref)?.Level ?? '', 10) : NaN;
     // 🆕2026-12-05（レガシー Lv4/5 確認・`WXEX2-50-E3`）＝**参照が無ければ空ヒット**（`powerLteLastProcessed` と同じ）。
     //   🔴旧＝絞り込み無し（fail-open）＝相手の場が満杯で「この方法で場に出たシグニ」が無いのに、どのレベルの＜凶蟲＞でも出せた。
     //   live 8効果の原文はどれも「この方法で〜したシグニのレベル以下」＝そのシグニが無ければ比べられない（全件確認）。
@@ -4705,7 +4705,7 @@ function resolveDynamicFilter(
   if (result.levelLtLastProcessed) {
     const { levelLtLastProcessed: _llt, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const lvl = ref ? parseInt(cardMap.get(getCardNum(ref))?.Level ?? '', 10) : NaN;
+    const lvl = ref ? parseInt(cardOf(cardMap, ref)?.Level ?? '', 10) : NaN;
     result = !isNaN(lvl)
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: lvl - 1 } }
       : { ...rest, level: { min: 99, max: -1 } };
@@ -4715,7 +4715,7 @@ function resolveDynamicFilter(
   if (result.levelGtLastProcessed) {
     const { levelGtLastProcessed: _lgt, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const lvl = ref ? parseInt(cardMap.get(getCardNum(ref))?.Level ?? '', 10) : NaN;
+    const lvl = ref ? parseInt(cardOf(cardMap, ref)?.Level ?? '', 10) : NaN;
     result = !isNaN(lvl)
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), min: lvl + 1 } }
       : { ...rest, level: { min: 99, max: -1 } };
@@ -4723,7 +4723,7 @@ function resolveDynamicFilter(
   if (result.levelEqLastProcessed) {
     const { levelEqLastProcessed: _le, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const lvl = ref ? parseInt(cardMap.get(getCardNum(ref))?.Level ?? '', 10) : NaN;
+    const lvl = ref ? parseInt(cardOf(cardMap, ref)?.Level ?? '', 10) : NaN;
     // 同じレベル＝min/max を同値に。参照不能（NaN・非シグニ等）なら到達不能 level にして空ヒット
     result = !isNaN(lvl)
       ? { ...rest, level: { min: lvl, max: lvl } }
@@ -4733,7 +4733,7 @@ function resolveDynamicFilter(
   if (result.levelEqLastProcessedPlus !== undefined) {
     const { levelEqLastProcessedPlus: plusN, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const lvl = ref ? parseInt(cardMap.get(getCardNum(ref))?.Level ?? '', 10) : NaN;
+    const lvl = ref ? parseInt(cardOf(cardMap, ref)?.Level ?? '', 10) : NaN;
     result = !isNaN(lvl)
       ? { ...rest, level: { min: lvl + (plusN ?? 1), max: lvl + (plusN ?? 1) } }
       : { ...rest, level: { min: 99, max: -1 } };
@@ -4748,7 +4748,7 @@ function resolveDynamicFilter(
         if (acceCardsAt(ownerSt.field, zi).includes(sourceCardNum)) { hostNum = ownerSt.field.signi[zi]?.at(-1); break; }
       }
     }
-    const hp = hostNum ? (effectivePowers?.get(hostNum) ?? parseInt(cardMap.get(getCardNum(hostNum))?.Power ?? '0', 10)) : undefined;
+    const hp = hostNum ? (effectivePowers?.get(hostNum) ?? parseInt(cardOf(cardMap, hostNum)?.Power ?? '0', 10)) : undefined;
     result = (hp !== undefined && !isNaN(hp))
       ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), max: hp - 1 } }
       : { ...rest, powerRange: { min: 1, max: 0 } };
@@ -4756,7 +4756,7 @@ function resolveDynamicFilter(
   // 🆕`levelLtTriggerSource`（2026-08-31 続き748）＝トリガー元カードのレベル未満。参照不能なら空ヒット。
   if (result.levelLtTriggerSource) {
     const { levelLtTriggerSource: _lts, ...rest } = result;
-    const lvl = triggeringCardNum ? parseInt(cardMap.get(getCardNum(triggeringCardNum))?.Level ?? '', 10) : NaN;
+    const lvl = triggeringCardNum ? parseInt(cardOf(cardMap, triggeringCardNum)?.Level ?? '', 10) : NaN;
     result = !isNaN(lvl)
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: lvl - 1 } }
       : { ...rest, level: { min: 99, max: -1 } };
@@ -4764,7 +4764,7 @@ function resolveDynamicFilter(
   // 🆕`nameEqTriggerSource`（2026-08-31 続き748）＝トリガー元カードと**同じカード名**。参照不能なら空ヒット。
   if (result.nameEqTriggerSource) {
     const { nameEqTriggerSource: _nts, ...rest } = result;
-    const nm = triggeringCardNum ? cardMap.get(getCardNum(triggeringCardNum))?.CardName : undefined;
+    const nm = triggeringCardNum ? cardOf(cardMap, triggeringCardNum)?.CardName : undefined;
     result = nm ? { ...rest, cardNames: [nm] } : { ...rest, cardNames: ['__NO_SUCH_CARD__'] };
   }
   // 🆕§5.3 `O-555`(g)（2026-12-01）＝効果元の色（基準側）を1本で出す。印字色は1文字ずつ（「白黒」を1色扱いしない）・
@@ -4774,7 +4774,7 @@ function resolveDynamicFilter(
   const sourceColorsForFilter = (): string[] | 'ALL' => {
     if (!sourceCardNum) return [];
     if (allColorSigniNums?.has(getCardNum(sourceCardNum))) return 'ALL';
-    const printed = [...(cardMap.get(getCardNum(sourceCardNum))?.Color ?? '')];
+    const printed = [...(cardOf(cardMap, sourceCardNum)?.Color ?? '')];
     const extra = [
       ...(fieldSigniExtraColors?.get(sourceCardNum) ?? []),
       ...(ownerSt.signi_extra_colors_this_turn?.[sourceCardNum] ?? []),
@@ -4802,7 +4802,7 @@ function resolveDynamicFilter(
     const lrigTop = ownerSt.field.lrig.at(-1);
     // 🆕2026-12-01（WX26 監査）＝多色ルリグの `Color` は「赤緑」のように連結されている＝1色ずつに割って渡す
     //   （文字列のままだと `includes('赤緑')` になり、単色の共通色カードが一致も除外もされなかった）。
-    const lrigColor = lrigTop ? splitCardColors(cardMap.get(getCardNum(lrigTop))?.Color) : undefined;
+    const lrigColor = lrigTop ? splitCardColors(cardOf(cardMap, lrigTop)?.Color) : undefined;
     if (result.colorMatchesLrig) {
       const { colorMatchesLrig: _, ...rest } = result;
       // 🔴2026-12-04（`R-66`）＝ルリグが無色なら共通する色は無い＝誰も当たらない（旧＝「無」を色に数えて無色のカードが当たった）。⚠ルリグ不在は従来どおり制限なし（実戦では起きない）。
@@ -4820,7 +4820,7 @@ function resolveDynamicFilter(
     const assists = [...(ownerSt.field.assist_lrig_l ?? []), ...(ownerSt.field.assist_lrig_r ?? [])];
     const srcLrigs = result.colorMatchesAnyLrig ? [...(center ? [center] : []), ...assists] : assists;
     // 🔴2026-12-04＝1色ずつに割り、無色を除く（旧＝「赤緑」の連結を1要素のまま渡し、「無」も色に数えていた）。
-    const colors = [...new Set(srcLrigs.flatMap(n => splitCardColors(cardMap.get(getCardNum(n))?.Color) ?? []))];
+    const colors = [...new Set(srcLrigs.flatMap(n => splitCardColors(cardOf(cardMap, n)?.Color) ?? []))];
     const { colorMatchesAnyLrig: _a, colorMatchesNonCenterLrig: _n, ...rest } = result;
     // アシスト限定で参照先が無いときは候補ゼロ（到達不能色）＝原文どおりに絞れないなら過剰実行しない側へ。
     // 場のルリグ全体なら（センター不在は起きない前提で）制限なしへフォールバック。
@@ -4829,7 +4829,7 @@ function resolveDynamicFilter(
   if (result.colorNotMatchesOppLrig) {
     const { colorNotMatchesOppLrig: _, ...rest } = result;
     const lrigTop = otherSt?.field.lrig.at(-1);
-    const lrigColor = lrigTop ? splitCardColors(cardMap.get(getCardNum(lrigTop))?.Color) : undefined;
+    const lrigColor = lrigTop ? splitCardColors(cardOf(cardMap, lrigTop)?.Color) : undefined;
     result = lrigColor ? { ...rest, colorExclude: lrigColor } : rest;
   }
   // colorMatchesLastProcessed: 直前に処理したカード（lastProcessedCards[0]＝「この方法でダウンしたルリグ」等）と
@@ -4838,7 +4838,7 @@ function resolveDynamicFilter(
   if (result.colorMatchesLastProcessed) {
     const { colorMatchesLastProcessed: _cm, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const cols = ref ? (cardMap.get(getCardNum(ref))?.Color?.match(/[白赤青緑黒]/g) ?? []) : [];
+    const cols = ref ? (cardOf(cardMap, ref)?.Color?.match(/[白赤青緑黒]/g) ?? []) : [];
     result = cols.length ? { ...rest, color: cols } : { ...rest, color: ['__NONE__'] };
   }
   // 🆕colorMatchesTriggerSource:「**その**シグニと共通する色を持つ」＝**トリガー元**との色比較（2026-08-30）。
@@ -4846,7 +4846,7 @@ function resolveDynamicFilter(
   // ⚠**参照不能なら空ヒット（fail-closed）**＝`color: '__none__'` を置いて候補ゼロに倒す（上と同じ倒し方）。
   if (result.colorMatchesTriggerSource) {
     const { colorMatchesTriggerSource: _ct, ...restCT } = result;
-    const trigColor = triggeringCardNum ? (cardMap.get(getCardNum(triggeringCardNum))?.Color ?? '') : '';
+    const trigColor = triggeringCardNum ? (cardOf(cardMap, triggeringCardNum)?.Color ?? '') : '';
     result = trigColor
       ? { ...restCT, color: splitCardColors(trigColor) ?? '__none__' }
       : { ...restCT, color: '__none__' };
@@ -4877,7 +4877,7 @@ function resolveDynamicFilter(
     const { nameMatchesAnyTrashCard: trashOwner, ...restNT } = result;
     const trashSt = trashOwner === 'opponent' ? otherSt : ownerSt;
     const names = [...new Set((trashSt?.trash ?? [])
-      .map(n => cardMap.get(getCardNum(n))?.CardName)
+      .map(n => cardOf(cardMap, n)?.CardName)
       .filter((name): name is string => !!name))];
     result = names.length > 0 ? { ...restNT, cardNames: names } : noMatch(restNT);
   }
@@ -4889,10 +4889,10 @@ function resolveDynamicFilter(
   if (result.levelEqLastDownedLrig || result.colorMatchesLastDownedLrig) {
     const { levelEqLastDownedLrig: _ld, colorMatchesLastDownedLrig: _lc, ...rest } = result;
     const processedTop = lastProcessedCards?.[0];
-    const fromProcessed = processedTop && cardMap.get(getCardNum(processedTop))?.Type === 'ルリグ'
+    const fromProcessed = processedTop && cardOf(cardMap, processedTop)?.Type === 'ルリグ'
       ? processedTop : undefined;
     const ref = fromProcessed ?? ownerSt.last_lrig_down_cards?.[0];
-    const card = ref ? cardMap.get(getCardNum(ref)) : undefined;
+    const card = ref ? cardOf(cardMap, ref) : undefined;
     if (result.levelEqLastDownedLrig) {
       const level = card ? parseInt(card.Level ?? '', 10) : NaN;
       result = !isNaN(level) ? { ...rest, level } : noMatch(rest);
@@ -4906,13 +4906,13 @@ function resolveDynamicFilter(
     const stack = fieldSigniStacks(ownerSt).find(s => s?.includes(sourceCardNum ?? ''));
     const sourceIndex = stack?.indexOf(sourceCardNum ?? '') ?? -1;
     const refs = sourceIndex > 0 ? stack!.slice(0, sourceIndex) : [];
-    const cols = [...new Set(refs.flatMap(n => cardMap.get(getCardNum(n))?.Color?.match(/[白赤青緑黒]/g) ?? []))];
+    const cols = [...new Set(refs.flatMap(n => cardOf(cardMap, n)?.Color?.match(/[白赤青緑黒]/g) ?? []))];
     result = cols.length ? { ...rest, color: cols } : { ...rest, color: ['__NONE__'] };
   }
   if (result.colorMatchesCostTrashed) {
     const { colorMatchesCostTrashed: _cc, ...rest } = result;
     const cols = [...new Set((ownerSt.last_cost_trashed_cards ?? [])
-      .flatMap(n => cardMap.get(getCardNum(n))?.Color?.match(/[白赤青緑黒]/g) ?? []))];
+      .flatMap(n => cardOf(cardMap, n)?.Color?.match(/[白赤青緑黒]/g) ?? []))];
     result = cols.length ? { ...rest, color: cols } : { ...rest, color: ['__NONE__'] };
   }
   if (result.powerLteRevealedSigniLevelSum != null) {
@@ -5065,7 +5065,7 @@ function execTransferToHand(a: TransferToHandAction, ctx: ExecCtx): ExecResult {
     // 🆕**チェックゾーンから手札へ**（§5.3 `O-143`・`WXDi-P11-006-E2`）。
     //   候補は `checkZoneCards()`＝`field.check`（バースト確認中の1枚）＋`field.check_rest`（留まっている分）。
     const resolvedCheckFilter = resolveDynamicFilter(src.filter, ownerSt, ctx.cardMap, otherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
-    cands = checkZoneCards(state).filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), resolvedCheckFilter));
+    cands = checkZoneCards(state).filter(n => matchesFilter(cardOf(ctx.cardMap, n), resolvedCheckFilter));
     // 🆕§5.3 `O-71`（2026-09-02）＝「このターン終了時、対戦相手は**それ**を手札に戻す」＝
     //   設置時に確定した1枚だけを戻す。TRASH_CARD 分岐にしか無かった2本の絞り込みをここにも入れる。
     //   🔴無いと**チェックゾーンの任意の1枚**を戻せる（相手が自分で置いた別のカードを回収できる）。
@@ -5299,7 +5299,7 @@ function zoneTargetCandidates(src: EffectTarget, tgtOwner: Owner, ctx: ExecCtx):
     //   実機の `performArts` は効果を積む前にアーツをルリグトラッシュへ置くので、外さないと《ステアード・サルベージ》（`PR-380`）が
     //   「ルリグトラッシュから…アーツ…をルリグデッキに加える」で**自分自身を戻せた**（リコレクトの数え方＝`RECOLLECT_GATE` と同じ扱い）。
     const inUseArts = tgtOwner === 'self' && ctx.sourceCardNum && !resolvedFilter?.thisCardOnly
-      && ctx.cardMap.get(getCardNum(ctx.sourceCardNum))?.Type === 'アーツ' ? ctx.sourceCardNum : undefined;
+      && cardOf(ctx.cardMap, ctx.sourceCardNum)?.Type === 'アーツ' ? ctx.sourceCardNum : undefined;
     return (state.lrig_trash ?? []).filter(n => n !== inUseArts && matchesFilter(ctx.cardMap.get(n), resolvedFilter));
   }
   return [];
@@ -5382,14 +5382,14 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
       const blocked = deployLimitBlockedFor(tgtOwner, cardNum, ctx);
       if (blocked) {
         return done(addLog(ctx, deployLimitLogMessage(
-          blocked, ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum)));
+          blocked, cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum)));
       }
     }
     // optional:「場に出してもよい」＝出す/出さないを選択（デッキトップ公開後の任意配置。WDK16-13/WXK08-033）。
     // 出す側は optional を落として同アクションへ再入し、下の SELECT_ZONE 分岐で配置する。
     if (a.optional) {
       const placeAct = { ...a, optional: false } as AddToFieldAction;
-      const cardLbl = ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum;
+      const cardLbl = cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum;
       return needsInteraction(ctx, {
         type: 'CHOOSE', count: 1, options: [
           { id: 'place', label: `${cardLbl}を場に出す`, action: placeAct as EffectAction, available: true },
@@ -5449,7 +5449,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
     // 🔴**抜き先を `applyToField` にも足すこと**＝足さないと**チェックゾーンに残ったまま場にも出る**
     //   （＝ターン終了時のチェックゾーン一掃で、場に出したはずのカードがトラッシュへ行く複製バグ）。
     const resolvedCheckFilter = resolveDynamicFilter(src.filter, addToFieldOwnerSt, ctx.cardMap, addToFieldOtherSt, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
-    cands = checkZoneCards(state).filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), resolvedCheckFilter, undefined, undefined, ctx.treatAsClassAllZones));
+    cands = checkZoneCards(state).filter(n => matchesFilter(cardOf(ctx.cardMap, n), resolvedCheckFilter, undefined, undefined, ctx.treatAsClassAllZones));
     scope = tgtOwner === 'self' ? 'self_field' : 'opp_field';
   } else {
     return done(ctx);
@@ -5656,7 +5656,7 @@ function execAddToLife(a: AddToLifeAction, ctx: ExecCtx): ExecResult {
         life_cloth: [...state.life_cloth, num],
       };
       return done(addLog({ ...setOwnerState(a.owner, newE, ctx), lastProcessedCards: [num] },
-        `${ctx.cardMap.get(getCardNum(num))?.CardName ?? num}をエナゾーンからライフクロスに追加`));
+        `${cardOf(ctx.cardMap, num)?.CardName ?? num}をエナゾーンからライフクロスに追加`));
     }
     const scope: TargetScope = a.owner === 'self' ? 'self_energy' : 'opp_energy';
     return selectOrInteract(cands, count, false, scope, a, undefined, ctx, !!a.opponentSelects);
@@ -5692,7 +5692,7 @@ function execAddToLife(a: AddToLifeAction, ctx: ExecCtx): ExecResult {
 
 function applyFreezeToFieldCard(a: FreezeAction, cardNum: string, own: Owner, ctx: ExecCtx): ExecCtx {
   const state = ownerState(own, ctx);
-  const name = ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum;
+  const name = cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum;
   const fieldPatch: Partial<PlayerState['field']> = {};
 
   if (state.field.lrig.at(-1) === cardNum) {
@@ -5949,11 +5949,11 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
           ],
         });
       }
-      const namesLD = paidLD.paidCards.map(id => ctx.cardMap.get(getCardNum(id))?.CardName ?? id).join('・');
+      const namesLD = paidLD.paidCards.map(id => cardOf(ctx.cardMap, id)?.CardName ?? id).join('・');
       const ctxLD = { ...addLog(setOwnerState(a.target.owner, paidLD.state, ctx), `${namesLD}をダウン`),
         lastProcessedCards: paidLD.paidCards };
       const singleLevelLD = paidLD.paidCards.length === 1
-        ? parseInt(ctx.cardMap.get(getCardNum(paidLD.paidCards[0]))?.Level ?? '', 10) : NaN;
+        ? parseInt(cardOf(ctx.cardMap, paidLD.paidCards[0])?.Level ?? '', 10) : NaN;
       return done({ ...ctxLD, seqVars: {
         ...ctxLD.seqVars,
         ...(isNaN(singleLevelLD) ? {} : { lastDownedLrigLevel: singleLevelLD }),
@@ -6124,14 +6124,14 @@ function execUp(a: UpAction, ctx: ExecCtx): ExecResult {
             ...(autoNum === right ? { assist_lrig_r_down: false } : {}),
           },
         };
-        const name = ctx.cardMap.get(getCardNum(autoNum))?.CardName ?? autoNum;
+        const name = cardOf(ctx.cardMap, autoNum)?.CardName ?? autoNum;
         return done(addLog(setOwnerState(side, newS, ctx), `${name}をアップ`));
       }
       return done(ctx);
     }
     const s = ownerState(a.target.owner, ctx);
     const lrigName = s.field.lrig?.length
-      ? (ctx.cardMap.get(getCardNum(s.field.lrig.at(-1) ?? ''))?.CardName ?? 'ルリグ')
+      ? (cardOf(ctx.cardMap, s.field.lrig.at(-1) ?? '')?.CardName ?? 'ルリグ')
       : '';
     // 「あなたの**すべての**ルリグをアップする」（続き634・`WX25-P2-048-E1`）＝センターだけでなく
     // **アシストルリグ2枠**も起こす。⚠`count:'ALL'` はここでしか消費されない＝parser 側だけ直しても
@@ -6402,9 +6402,9 @@ function resolveDynamicShadowKeyword(kw: string, ctx: ExecCtx): string {
     //   🔴取れなければ `''`＝**付与しない**（旧実装の素の「シャドウ」＝全シグニ対象は fail-open だった）。
     const fromCards = (): number | undefined => {
       const top = ctx.lastProcessedCards?.[0];
-      const ref = (top && ctx.cardMap.get(getCardNum(top))?.Type === 'ルリグ' ? top : undefined)
+      const ref = (top && cardOf(ctx.cardMap, top)?.Type === 'ルリグ' ? top : undefined)
         ?? ctx.ownerState.last_lrig_down_cards?.[0];
-      const lv = ref ? parseInt(ctx.cardMap.get(getCardNum(ref))?.Level ?? '', 10) : NaN;
+      const lv = ref ? parseInt(cardOf(ctx.cardMap, ref)?.Level ?? '', 10) : NaN;
       return isNaN(lv) ? undefined : lv;
     };
     const level = ctx.seqVars?.lastDownedLrigLevel ?? fromCards();
@@ -6465,7 +6465,7 @@ function applyChosenAssistLrig(action: EffectAction, cardNum: string, ctx: ExecC
   if (st.field.lrig.at(-1) === cardNum) return executeActionInner(withoutAssistInclusion(action), ctx);
   const side = st.field.assist_lrig_l?.at(-1) === cardNum ? 'l' : st.field.assist_lrig_r?.at(-1) === cardNum ? 'r' : null;
   if (!side) return done(ctx);
-  const name = ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum;
+  const name = cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum;
   const downKey = side === 'l' ? 'assist_lrig_l_down' : 'assist_lrig_r_down';
   const fin = (c: ExecCtx, log: string): ExecResult => done({ ...addLog(c, log), lastProcessedCards: [cardNum] });
   switch (action.type) {
@@ -6693,7 +6693,7 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
         const next = moveToCheerZone(st, n);
         if (next) { st = next; moved.push(n); }
       }
-      const names = (ns: string[]) => ns.map(n => c.cardMap.get(getCardNum(n))?.CardName ?? n).join('・');
+      const names = (ns: string[]) => ns.map(n => cardOf(c.cardMap, n)?.CardName ?? n).join('・');
       return addLog({ ...setOwnerState(tgtOwner, st, c), lastProcessedCards: moved },
         moved.length > 0 ? `${names(moved)}をチアガールにした（チアゾーンへ）` : 'チアゾーンに既にシグニがいる（チアガールにできない）');
     }
@@ -6913,7 +6913,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
       if (!pool.includes(cn)) continue;
       // 🔴🔑**キーは instanceId ではなく CardNum**（2026-09-07・`V-176` の実機で発覚）＝
       //   `pool` と `deckTrashLevel1Nums` は **instanceId**（`WD01-012#7611`）だが、
-      //   読み手の `matchesSearchPool` は `searchCardMap.get(getCardNum(n))`＝**CardNum で引く**。
+      //   読み手の `matchesSearchPool` は `cardOf(searchCardMap, n)`＝**CardNum で引く**。
       //   旧実装は instanceId をキーに書いていたので**誰も読まないエントリ**になり、
       //   実機では候補が常に0件＝恒久 no-op だった（golden は素の CardNum で state を組むので緑のまま）。
       //   ⚠すぐ下の `deck_signi_level_override` は最初から `getCardNum(n)` で正しく書いている（同じ規約に揃えた）。
@@ -6963,7 +6963,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
   if (fromDeck && a.from.owner === 'self' && !a.opponentResponds) {
     const asked = a.deckInterruptAsked ?? [];
     const effectsOfDeckCard = (n: string): CardEffect[] =>
-      ctx.effectsMap?.get(getCardNum(n)) ?? ctx.cardMap.get(getCardNum(n))?.effects ?? [];
+      ctx.effectsMap?.get(getCardNum(n)) ?? cardOf(ctx.cardMap, n)?.effects ?? [];
     for (const n of state.deck) {
       if (asked.includes(n)) continue;
       const decl = effectsOfDeckCard(n).flatMap(eff => eff.effectType === 'CONTINUOUS' ? [eff.action] : [])
@@ -6972,7 +6972,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
       const nextSearch: SearchAction = { ...a, deckInterruptAsked: [...asked, n] };
       // ⚠`SEQUENCE[OPTIONAL_COST, …]` に包まない＝SEQUENCE の任意コストは後続を全部「払った枝」へ吸い込む（スキップすると探索ごと消える）。
       const specDS = resolveOptionalCostSpec({ type: 'STUB', id: 'OPTIONAL_COST', costColors: decl.costColors ?? [] }, ctx);
-      const nameDS = ctx.cardMap.get(getCardNum(n))?.CardName ?? n;
+      const nameDS = cardOf(ctx.cardMap, n)?.CardName ?? n;
       return needsInteraction(addLog(ctx, `デッキを探している間：${nameDS}を公開して手札に加えられる`), {
         type: 'CHOOSE', count: 1,
         options: [
@@ -7583,7 +7583,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
             : declaredTargetTOSOC?.type === 'LRIG'
             ? cur.otherState.field.lrig.length > 0
             : declaredTargetTOSOC?.type === 'TRASH_CARD'
-              ? cur.ownerState.trash.some(cn => matchesFilter(cur.cardMap.get(getCardNum(cn)), declaredTargetTOSOC.filter ?? {}))
+              ? cur.ownerState.trash.some(cn => matchesFilter(cardOf(cur.cardMap, cn), declaredTargetTOSOC.filter ?? {}))
               : fieldCandidates(cur.otherState, declaredFilterTOSOC ?? { cardType: 'シグニ' }, cur.cardMap, cur.effectivePowers, cur.allColorSigniNums, cur.fieldSigniExtraColors, kwCtxFor(cur.otherState, cur)).length > 0;
           if (!targetAvailableTOSOC) {
             if (cont) return executeAction(cont, cur);
@@ -7841,7 +7841,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
           const handSpec = stub.opponentHandDiscard;
           const handFilter = stub.opponentHandDiscardFilter;
           const eligibleHand = handFilter
-            ? cur.otherState.hand.filter(cn => matchesFilter(cur.cardMap.get(getCardNum(cn)), handFilter))
+            ? cur.otherState.hand.filter(cn => matchesFilter(cardOf(cur.cardMap, cn), handFilter))
             : cur.otherState.hand;
           const handCount = handSpec === 'ALL' ? eligibleHand.length : (handSpec ?? 0);
           // 🆕**選択肢ラベルにも絞り込みを出す**（2026-09-06・§5.2 残OPEN掃引）＝`color` しか見ておらず、
@@ -7976,7 +7976,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
         const exceed = stub.exceed ?? 0;
         const exceedPoolCount = exceedPoolCountOf(cur.ownerState);
         const groupsAffordable = handDiscardGroups.every(g =>
-          cur.ownerState.hand.filter(n => !g.filter || matchesFilter(cur.cardMap.get(getCardNum(n)), g.filter)).length >= g.count);
+          cur.ownerState.hand.filter(n => !g.filter || matchesFilter(cardOf(cur.cardMap, n), g.filter)).length >= g.count);
         const canAfford = canAffordOptionalCostSpec(spec, cur)
           && hasMaregabi && groupsAffordable && exceedPoolCount >= exceed;
         const paidAction = guardExactOptionalSelectionPayment(spec, freezeStoredTargets(conditional.then, cur));
@@ -8033,7 +8033,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
                 && (!choice.handDiscard
                   || cur.ownerState.hand.filter(cn =>
                     !choice.handDiscard!.filter
-                    || matchesFilter(cur.cardMap.get(getCardNum(cn)), choice.handDiscard!.filter),
+                    || matchesFilter(cardOf(cur.cardMap, cn), choice.handDiscard!.filter),
                   ).length >= choice.handDiscard.count),
               costColors: choice.costColors,
             })),
@@ -8083,7 +8083,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
             const exceed4 = stub4.exceed ?? 0;
             const exceedPoolCount4 = exceedPoolCountOf(cur.ownerState);
             const groupsAffordable4 = handDiscardGroups4.every(g =>
-              cur.ownerState.hand.filter(n => !g.filter || matchesFilter(cur.cardMap.get(getCardNum(n)), g.filter)).length >= g.count);
+              cur.ownerState.hand.filter(n => !g.filter || matchesFilter(cardOf(cur.cardMap, n), g.filter)).length >= g.count);
             const canAfford4 = canAffordOptionalCostSpec(spec4, cur)
               && groupsAffordable4 && exceedPoolCount4 >= exceed4;
             const costActions4: EffectAction[] = [
@@ -8184,7 +8184,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
           const handDiscardGroups5 = stub5.handDiscardGroups ?? [];
           const exceed5 = stub5.exceed ?? 0;
           const groupsAffordable5 = handDiscardGroups5.every(g =>
-            cur.ownerState.hand.filter(n => !g.filter || matchesFilter(cur.cardMap.get(getCardNum(n)), g.filter)).length >= g.count);
+            cur.ownerState.hand.filter(n => !g.filter || matchesFilter(cardOf(cur.cardMap, n), g.filter)).length >= g.count);
           const canAfford5 = canAffordOptionalCostSpec(spec5, cur)
             && (cur.ownerState.coins ?? 0) >= coinCost5
             && groupsAffordable5
@@ -8657,7 +8657,7 @@ function execConditional(a: ConditionalAction, ctx: ExecCtx): ExecResult {
 function execSelectColor(a: SelectColorAction, ctx: ExecCtx): ExecResult {
   const COLORS = ['白', '赤', '青', '緑', '黒'];
   const colorsOf = (cardNum: string): string[] =>
-    [...(ctx.cardMap.get(getCardNum(cardNum))?.Color ?? '')].filter(c => COLORS.includes(c));
+    [...(cardOf(ctx.cardMap, cardNum)?.Color ?? '')].filter(c => COLORS.includes(c));
   // 2周目以降（`_cards` 付き）はクリアしない＝1枚目で選んだ色を消してしまう。
   let base = ctx;
   if (!a._cards) {
@@ -8671,7 +8671,7 @@ function execSelectColor(a: SelectColorAction, ctx: ExecCtx): ExecResult {
     if (queue.length === 0) return done(addLog(base, '色選択：対象カードに色がない'));
     const [head, ...tail] = queue;
     const cols = colorsOf(head);
-    const name = ctx.cardMap.get(getCardNum(head))?.CardName ?? head;
+    const name = cardOf(ctx.cardMap, head)?.CardName ?? head;
     const restAct: EffectAction | undefined = tail.length > 0
       ? ({ ...a, _cards: tail } as SelectColorAction) as EffectAction
       : undefined;
@@ -8929,13 +8929,13 @@ function execPlaceKeyFromLrigDeck(
   const state = ownerState(a.owner, ctx);
   const want = a.cardName;
   const inDeck = (state.lrig_deck ?? []).filter(n => {
-    const c = ctx.cardMap.get(getCardNum(n));
+    const c = cardOf(ctx.cardMap, n);
     return !!c && c.Type === 'キー' && (want === undefined || c.CardName === want);
   });
   // 支払える札だけを候補にする（`payPrintedCost` のとき）。
   const affordable = (inst: string): boolean => {
     if (!a.payPrintedCost) return true;
-    const c = ctx.cardMap.get(getCardNum(inst));
+    const c = cardOf(ctx.cardMap, inst);
     const { coins, colors } = printedKeyCost(c?.Cost);
     const need = Math.max(0, coins - (a.coinReduction ?? 0));
     if ((state.coins ?? 0) < need) return false;
@@ -8953,14 +8953,14 @@ function execPlaceKeyFromLrigDeck(
       type: 'CHOOSE', count: 1,
       options: cands.map(n => ({
         id: n,
-        label: ctx.cardMap.get(getCardNum(n))?.CardName ?? n,
+        label: cardOf(ctx.cardMap, n)?.CardName ?? n,
         action: { ...a, _instanceId: n } as unknown as EffectAction,
         available: true,
       })),
     } as PendingInteractionDef & { type: 'CHOOSE' });
   }
   const found = cands[0];
-  const foundCard = ctx.cardMap.get(getCardNum(found));
+  const foundCard = cardOf(ctx.cardMap, found);
   // 印刷コストの徴収（コイン＋エナ）。候補は上の `affordable` で絞ってあるので払えるはず。
   let paidState = state;
   if (a.payPrintedCost) {
@@ -8990,7 +8990,7 @@ function execPlaceKeyFromLrigDeck(
   };
   const label = foundCard?.CardName ?? found;
   return done(addLog(setOwnerState(a.owner, newS, ctx),
-    `《${label}》を場に出す${replaced ? `（${ctx.cardMap.get(getCardNum(replaced))?.CardName ?? replaced}をルリグトラッシュへ）` : ''}`));
+    `《${label}》を場に出す${replaced ? `（${cardOf(ctx.cardMap, replaced)?.CardName ?? replaced}をルリグトラッシュへ）` : ''}`));
 }
 
 // PLACE_LRIGS_UNDER_CENTER: ルリグトラッシュのすべてのルリグを、自分のセンタールリグの下（スタック最下部）に置く（WX05-001）。
@@ -9288,7 +9288,7 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
     // ⚠`matchesFilter` は `thisCardOnly` を**黙って無視する**ので、剥がさないと**エナ全部が候補**になる
     //   （`execAddToField`／`execAddToLife`／`execTransferToHand` の ENERGY_CARD 分岐と同規約）。
     let candsEN = oppZoneMoveBlocked('energy', src.owner, ctx, 'deck')
-      ? [] : state.energy.filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), src.filter));
+      ? [] : state.energy.filter(n => matchesFilter(cardOf(ctx.cardMap, n), src.filter));
     if (src.filter?.thisCardOnly) {
       candsEN = (ctx.sourceCardNum && state.energy.includes(ctx.sourceCardNum)) ? [ctx.sourceCardNum] : [];
       if (candsEN.length === 0) return done({ ...ctx, lastProcessedCards: [] });
@@ -9296,7 +9296,7 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
       const newSelfEN = insertToDeck({ ...state, energy: state.energy.filter(n => n !== candsEN[0]) }, candsEN);
       return done({
         ...addLog(setOwnerState(src.owner, newSelfEN, ctx),
-          `${ctx.cardMap.get(getCardNum(candsEN[0]))?.CardName ?? candsEN[0]}をエナゾーンからデッキ${toBottom ? 'の一番下' : 'の一番上'}に置く`),
+          `${cardOf(ctx.cardMap, candsEN[0])?.CardName ?? candsEN[0]}をエナゾーンからデッキ${toBottom ? 'の一番下' : 'の一番上'}に置く`),
         lastProcessedCards: candsEN,
       });
     }
@@ -9318,7 +9318,7 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
   //   instanceId はデッキ配布時に1プレイヤー内で一意（assignInstanceIds）なので取り違えない。
   if (src.type === 'HAND_OR_ENERGY_CARD') {
     const handCandsHE = handCandidates(state, src.filter, ctx.cardMap, ctx.treatAsClassAllZones);
-    const enCandsHE = state.energy.filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), src.filter));
+    const enCandsHE = state.energy.filter(n => matchesFilter(cardOf(ctx.cardMap, n), src.filter));
     const candsHE = [...handCandsHE, ...enCandsHE];
     const scopeHE: TargetScope = src.owner === 'self' ? 'self_hand_energy' : 'opp_hand_energy';
     const applyHandOrEnergyToDeck = (selected: string[], c: ExecCtx): ExecCtx => {
@@ -9469,7 +9469,7 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
     if (src.totalLevelMax !== undefined) {
       if (cands.length === 0) return done({ ...ctx, lastProcessedCards: [] });
       const candidateLevels: Record<string, number> = {};
-      for (const n of cands) candidateLevels[n] = parseInt(ctx.cardMap.get(getCardNum(n))?.Level ?? '0', 10) || 0;
+      for (const n of cands) candidateLevels[n] = parseInt(cardOf(ctx.cardMap, n)?.Level ?? '0', 10) || 0;
       const maxPick = typeof src.count === 'number' ? src.count : cands.length;
       if (a.orderChosenBy === 'opponent') {
         const ordered = { ...a, source: { ...src, totalLevelMax: undefined }, targetsStored: true } as TransferToDeckAction;
@@ -9589,7 +9589,7 @@ function execGrantProtection(a: GrantProtectionAction, ctx: ExecCtx): ExecResult
       cur = setOwnerState(own, { ...s, [gkey]: grants }, cur);
     }
     return addLog(cur,
-      `${selected.map(n => cur.cardMap.get(getCardNum(n))?.CardName ?? n).join('・')}に効果耐性（${(a.from ?? []).join('/')}）を付与`);
+      `${selected.map(n => cardOf(cur.cardMap, n)?.CardName ?? n).join('・')}に効果耐性（${(a.from ?? []).join('/')}）を付与`);
   };
 
   // 「そのレゾナ」＝出現条件支払いトリガーが保持した、今出たレゾナへ直接付与。
@@ -9859,7 +9859,7 @@ function execAttachFacedownFromHand(a: AttachFacedownFromHandAction, ctx: ExecCt
       if (i >= 0) newHand.splice(i, 1);
     }
     ctx2 = setOwnerState('self', { ...ownerState('self', ctx2), hand: newHand }, ctx2);
-    const hostName = ctx.cardMap.get(getCardNum(a._host))?.CardName ?? a._host;
+    const hostName = cardOf(ctx.cardMap, a._host)?.CardName ?? a._host;
     return done({
       ...addLog(ctx2, `手札から${picked.length}枚を${hostName}に裏向きで付けた`),
       lastProcessedCards: [a._host],
@@ -10067,7 +10067,7 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
  */
 function revealPickLog(a: RevealAndPickAction, c: ExecCtx, visible: string[], fromBottom: boolean, suffix = ''): ExecCtx {
   const where = `デッキの${fromBottom ? '一番下' : '上'}から${visible.length}枚`;
-  const names = visible.map(n => c.cardMap.get(getCardNum(n))?.CardName ?? n).join('・');
+  const names = visible.map(n => cardOf(c.cardMap, n)?.CardName ?? n).join('・');
   if (a.lookOnly) return addPrivateLog(addLog(c, `${where}を見る${suffix}`), `${where}を見た：${names}${suffix}`);
   return addLog(c, `${where}を公開：${names}${suffix}`);
 }
@@ -10136,30 +10136,30 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
       const stageOwnerSt = owner === 'self' ? cur.ownerState : cur.otherState;
       const stageOtherSt = owner === 'self' ? cur.otherState : cur.ownerState;
       const resolved = resolveDynamicFilter(stage.filter, stageOwnerSt, cur.cardMap, stageOtherSt, cur.lastProcessedCards, cur.effectivePowers, cur.sourceCardNum, cur.triggeringCardNum, undefined, undefined, cur.allColorSigniNums);
-      cands = cands.filter(n => matchesFilter(cur.cardMap.get(getCardNum(n)), resolved));
+      cands = cands.filter(n => matchesFilter(cardOf(cur.cardMap, n), resolved));
     }
     if (stage.sharesClassWithPrev) {
       // 🆕2026-10-23＝クラスの照合は `signiClassesOf` の集合どうし（旧＝原文の部分文字列＝`精武：アーム` が `精武` だけで当たりえた）。
-      const prevClasses = prevPicks.flatMap(p => signiClassesOf(cur.cardMap.get(getCardNum(p))?.CardClass));
+      const prevClasses = prevPicks.flatMap(p => signiClassesOf(cardOf(cur.cardMap, p)?.CardClass));
       cands = prevClasses.length === 0 ? [] : cands.filter(n => {
-        const cls = signiClassesOf(cur.cardMap.get(getCardNum(n))?.CardClass);
+        const cls = signiClassesOf(cardOf(cur.cardMap, n)?.CardClass);
         return prevClasses.some(pc => cls.includes(pc));
       });
     }
     // 直前ステージのピックと**共通クラスを持たない**もののみ（「そのシグニと共通するクラスを持たないシグニ」）。
     // 直前が空振り（prevPicks 無し）なら参照先が無い＝制限なしのまま通す。
     if (stage.notSharesClassWithPrev && prevPicks.length > 0) {
-      const prevClasses = prevPicks.flatMap(p => signiClassesOf(cur.cardMap.get(getCardNum(p))?.CardClass));
+      const prevClasses = prevPicks.flatMap(p => signiClassesOf(cardOf(cur.cardMap, p)?.CardClass));
       cands = cands.filter(n => {
-        const cls = signiClassesOf(cur.cardMap.get(getCardNum(n))?.CardClass);
+        const cls = signiClassesOf(cardOf(cur.cardMap, n)?.CardClass);
         return !prevClasses.some(pc => cls.includes(pc));
       });
     }
     // 🆕2026-11-27（WX26-P2-114）＝直前ステージのピックと**共通する色を持たない**もののみ（「そのカードと共通する色を持たない」）。
     //   直前が空振りなら制限なし（`notSharesClassWithPrev` と同じ規約）。⚠無色は色を持たない＝どれとも共通しない。
     if (stage.notSharesColorWithPrev && prevPicks.length > 0) {
-      const prevColors = prevPicks.flatMap(p => splitColors(cur.cardMap.get(getCardNum(p))?.Color));
-      cands = cands.filter(n => !splitColors(cur.cardMap.get(getCardNum(n))?.Color).some(c => prevColors.includes(c)));
+      const prevColors = prevPicks.flatMap(p => splitColors(cardOf(cur.cardMap, p)?.Color));
+      cands = cands.filter(n => !splitColors(cardOf(cur.cardMap, n)?.Color).some(c => prevColors.includes(c)));
     }
     // deck_top 段は「デッキに残す」ため、既に予約済みのカードを再度選ばせない
     if (stage.then === 'deck_top') cands = cands.filter(n => !topReserved.includes(n));
@@ -10303,7 +10303,7 @@ function revealUntilStopIndex(
   let matchingCount = 0;
   let levelSum = 0;
   for (let i = 0; i < state.deck.length; i++) {
-    const card = ctx.cardMap.get(getCardNum(state.deck[i]));
+    const card = cardOf(ctx.cardMap, state.deck[i]);
     // 🔑デッキ内シグニのレベル上書き（§6.4 O-34(c)）＝`WXK07-034-E1`① で全シグニを Lv4 にしてから
     //   ② の「レベル4のシグニが2枚めくれるまで」を判定する。**停止条件と当たり札判定の両方**に通す
     //   （片方だけだと「止まるのに当たらない／当たるのに止まらない」でズレる）。
@@ -10396,7 +10396,7 @@ function execRevealUntil(a: import('../types/effects').RevealUntilAction, ctx: E
   );
   const candidates = resolvedHitFilter
     ? revealed.filter(n => {
-        const c = ctx.cardMap.get(getCardNum(n));
+        const c = cardOf(ctx.cardMap, n);
         // ⚠公開した束はまだデッキ由来なので、停止条件と同じレベル上書きを適用する（§6.4 O-34(c)）。
         return matchesFilter(c, resolvedHitFilter, undefined, undefined, undefined, deckSigniOverrideLevel(state, c));
       })
@@ -10550,7 +10550,7 @@ function execPlayFree(a: PlayFreeAction, ctxIn: ExecCtx): ExecResult {
   //   ⚠見た中身は本人だけのログ（`LOOK_OPP_LIFE_TOP` の opp_hand と同じ規約＝共有ログには枚数だけ）。
   const ctx = a.source === 'opp_hand' && ctxIn.otherState.hand.length > 0
     ? addPrivateLog(addLog(ctxIn, `対戦相手の手札${ctxIn.otherState.hand.length}枚を確認`),
-        `対戦相手の手札＝${ctxIn.otherState.hand.map(n => ctxIn.cardMap.get(getCardNum(n))?.CardName ?? n).join('、')}`)
+        `対戦相手の手札＝${ctxIn.otherState.hand.map(n => cardOf(ctxIn.cardMap, n)?.CardName ?? n).join('、')}`)
     : ctxIn;
 
   if (a.source === 'hand') {
@@ -10601,8 +10601,8 @@ function execPlayFree(a: PlayFreeAction, ctxIn: ExecCtx): ExecResult {
   //   写経すると「UI では使えないのに効果からは使える」型の無言のズレになる）。
   if (!a.ignoreRestrictions) {
     const lrigNum = ctx.ownerState.field.lrig.at(-1);
-    const lrigClassPF = effectiveLrigClass(ctx.ownerState, ctx.cardMap.get(getCardNum(lrigNum ?? ''))?.CardClass);
-    cands = cands.filter(n => meetsRestriction(ctx.cardMap.get(getCardNum(n))?.Restriction ?? '', lrigClassPF));
+    const lrigClassPF = effectiveLrigClass(ctx.ownerState, cardOf(ctx.cardMap, lrigNum ?? '')?.CardClass);
+    cands = cands.filter(n => meetsRestriction(cardOf(ctx.cardMap, n)?.Restriction ?? '', lrigClassPF));
   }
   if (cands.length === 0) return done(addLog(ctx, 'PlayFree: 対象なし'));
 
@@ -10708,7 +10708,7 @@ function execPowerModifyPerField(a: PowerModifyPerFieldAction, ctx: ExecCtx): Ex
       ? lrigZoneTops(s.field).flatMap(n => n ? [{ cn: n, zi: -1 }] : []) : [];
     return [...signi, ...lrigs].filter(({ cn, zi }) => {
       if (a.excludeSelf && cn === ctx.sourceCardNum) return false;
-      if (!matchesFilter(ctx.cardMap.get(getCardNum(cn)), a.countFilter)) return false;
+      if (!matchesFilter(cardOf(ctx.cardMap, cn), a.countFilter)) return false;
       return zi < 0 || matchesStateFilter(s, zi, a.countFilter);
     }).length;
   };
@@ -10741,7 +10741,7 @@ function execPlaceUnderSigni(a: import('../types/effects').PlaceUnderSigniAction
     const cards = ctx.ownerState.deck.slice(0, count);
     const newOwner = placeUnderFieldSigni({ ...ctx.ownerState, deck: ctx.ownerState.deck.slice(count) }, sourceCardNum, cards);
     if (!newOwner) return done(ctx);
-    return done(addLog({ ...ctx, ownerState: newOwner }, `デッキの上から${count}枚を${ctx.cardMap.get(getCardNum(sourceCardNum))?.CardName ?? sourceCardNum}の下に置く`));
+    return done(addLog({ ...ctx, ownerState: newOwner }, `デッキの上から${count}枚を${cardOf(ctx.cardMap, sourceCardNum)?.CardName ?? sourceCardNum}の下に置く`));
   }
 
   // trash/hand/energy/field: SELECT_TARGET インタラクション
@@ -10783,7 +10783,7 @@ function execTakeFromUnderSigni(a: import('../types/effects').TakeFromUnderSigni
     if (zoneIdx !== -1) {
       const stack = stacksTFU[zoneIdx]!;
       // under-cards = all except the last (top) card
-      cands = stack.slice(0, -1).filter(cn => !a.filter || matchesFilter(ctx.cardMap.get(getCardNum(cn)), a.filter));
+      cands = stack.slice(0, -1).filter(cn => !a.filter || matchesFilter(cardOf(ctx.cardMap, cn), a.filter));
     } else {
       // ON_LEAVE_FIELD では発火元は既に場を離れ、直前の下カードはルール処理でトラッシュにある。
       // StackEntry→ExecCtx で運ばれた既存スナップショットとの積集合だけを候補にする。
@@ -10795,9 +10795,9 @@ function execTakeFromUnderSigni(a: import('../types/effects').TakeFromUnderSigni
   } else {
     stacksTFU.forEach(stack => {
       if (!stack || stack.length <= 1) return;
-      if (a.hostFilter && !matchesFilter(ctx.cardMap.get(getCardNum(stack.at(-1)!)), a.hostFilter)) return;
+      if (a.hostFilter && !matchesFilter(cardOf(ctx.cardMap, stack.at(-1)!), a.hostFilter)) return;
       stack.slice(0, -1).forEach(cn => {
-        if (!a.filter || matchesFilter(ctx.cardMap.get(getCardNum(cn)), a.filter)) cands.push(cn);
+        if (!a.filter || matchesFilter(cardOf(ctx.cardMap, cn), a.filter)) cands.push(cn);
       });
     });
   }
@@ -10965,10 +10965,10 @@ function execPowerModifyPerLrigLevel(a: PowerModifyPerLrigLevelAction, ctx: Exec
     ? (ctx.seqVars?.lastDownedLrigLevelSum ?? ctx.ownerState.last_lrig_down_level_sum ?? 0)
     : a.sumFieldLrigLevels
       ? lrigZoneTops(lrigState.field).reduce((sum, n) => {
-          const level = parseInt(ctx.cardMap.get(getCardNum(n ?? ''))?.Level ?? '0', 10);
+          const level = parseInt(cardOf(ctx.cardMap, n ?? '')?.Level ?? '0', 10);
           return sum + (Number.isFinite(level) ? level : 0);
         }, 0)
-      : parseInt(ctx.cardMap.get(getCardNum(lrigState.field.lrig.at(-1) ?? ''))?.Level ?? '0', 10);
+      : parseInt(cardOf(ctx.cardMap, lrigState.field.lrig.at(-1) ?? '')?.Level ?? '0', 10);
   if (isNaN(lv) || lv === 0) return done(ctx);
 
   const delta = a.deltaPerLevel * lv;
@@ -11192,7 +11192,7 @@ function execReturnAssistLrigToDeck(a: ReturnAssistLrigToDeckAction, ctx: ExecCt
 // 🆕2026-09-29＝ログが「対象の数」だけ（`1`）だった＝誰が能力を失ったか読めない（3か所）。
 function removeAbilitiesLog(nums: string[], a: RemoveAbilitiesAction, ctx: ExecCtx): string {
   if (nums.length === 0) return '能力を失うシグニがいない';
-  const names = nums.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・');
+  const names = nums.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・');
   return `${names}は${a.grantedOnly ? '効果によって得ている能力' : '能力'}を失う`;
 }
 
@@ -11280,7 +11280,7 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
       : fieldSigniStacks(state).some(s => s?.at(-1) === autoNum));
     if (autoNum && onRequestedField) {
       const newS = applyAbilitiesRemoval(a, state, [autoNum], nextOwnTurnEndSpan(ctx));
-      const nameRA = ctx.cardMap.get(getCardNum(autoNum))?.CardName ?? autoNum;
+      const nameRA = cardOf(ctx.cardMap, autoNum)?.CardName ?? autoNum;
       return done(addLog(setOwnerState(tgtOwner, newS, ctx),
         `${nameRA} は${a.grantedOnly ? '効果によって得ている能力' : '能力'}を失う`));
     }
@@ -11337,7 +11337,7 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
     : (a.target.extraZones ?? []);
   if (extraZoneList.length > 0) {
     const zoneCards = extraZoneList.flatMap(z => state[z])
-      .filter(n => matchesFilter(ctx.cardMap.get(getCardNum(n)), resolvedFilter));
+      .filter(n => matchesFilter(cardOf(ctx.cardMap, n), resolvedFilter));
     cands = [...new Set([...cands, ...zoneCards])];
   }
   if (frontRestrict !== null) cands = cands.filter(n => frontRestrict!.includes(n));
@@ -11418,7 +11418,7 @@ function execPowerModifyBySource(a: import('../types/effects').PowerModifyBySour
   if (!src) return done(ctx);
   let base: number;
   if (a.basis === 'level') {
-    base = parseInt(ctx.cardMap.get(getCardNum(src))?.Level ?? '0', 10);
+    base = parseInt(cardOf(ctx.cardMap, src)?.Level ?? '0', 10);
     const srcState = fieldSigniStacks(ctx.ownerState).some(stack => stack?.at(-1) === src)
       ? ctx.ownerState
       : fieldSigniStacks(ctx.otherState).some(stack => stack?.at(-1) === src) ? ctx.otherState : undefined;
@@ -11426,7 +11426,7 @@ function execPowerModifyBySource(a: import('../types/effects').PowerModifyBySour
       .filter(mod => mod.cardNum === src).reduce((sum, mod) => sum + mod.delta, 0));
   } else {
     base = ctx.effectivePowers?.get(src)
-      ?? parseInt(ctx.cardMap.get(getCardNum(src))?.Power ?? '0', 10);
+      ?? parseInt(cardOf(ctx.cardMap, src)?.Power ?? '0', 10);
   }
   if (isNaN(base)) base = 0;
   const delta = base * a.multiplier;
@@ -11514,7 +11514,7 @@ function execGainBond(a: import('../types/effects').GainBondAction, ctx: ExecCtx
   const pool = [...own.deck, ...own.hand, ...own.trash, ...own.energy, ...own.life_cloth, ...(own.lrig_deck ?? []), ...own.lrig_trash,
     ...own.field.lrig, ...(own.field.assist_lrig_l ?? []), ...(own.field.assist_lrig_r ?? []), ...fieldSigniStacks(own).flatMap(st => st ?? [])];
   const have = own.bonds ?? [];
-  const names = [...new Set(pool.map(n => ctx.cardMap.get(getCardNum(n))).filter(c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, ''))).map(c => c!.CardName))]
+  const names = [...new Set(pool.map(n => cardOf(ctx.cardMap, n)).filter(c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, ''))).map(c => c!.CardName))]
     .filter(n => !have.includes(n));
   if (names.length === 0) return done(addLog(ctx, '絆獲得: 絆を獲得できる生徒がいない'));
   return needsInteraction(addLog(ctx, '絆を獲得する生徒を選ぶ'), {
@@ -11579,7 +11579,7 @@ function execMill(a: MILLAction, ctx: ExecCtx): ExecResult {
     actual = 0;
     for (const cn of (a.fromBottom ? [...state.deck].reverse() : state.deck)) {
       actual++;
-      if (matchesFilter(ctx.cardMap.get(getCardNum(cn)), a.untilFilter)) matched++;
+      if (matchesFilter(cardOf(ctx.cardMap, cn), a.untilFilter)) matched++;
       if (matched >= need) break;
     }
   }
@@ -11645,7 +11645,7 @@ function execForceSigniAttack(a: ForceSigniAttackAction, ctx: ExecCtx): ExecResu
     }
     const picked = (ctx.lastProcessedCards ?? []).filter(n => cands.includes(n));
     const newS: PlayerState = { ...st, must_attack_signi_ids: [...(st.must_attack_signi_ids ?? []), ...picked] };
-    const names = picked.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・') || 'なし';
+    const names = picked.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・') || 'なし';
     return done(addLog(setOwnerState(a.targetOwner, newS, ctx), `このターン、${names}は可能ならばアタックしなければならない`));
   }
   const s = ownerState(a.targetOwner, ctx);
@@ -11993,7 +11993,7 @@ function execAttachAcce(a: AttachAcceAction, ctx: ExecCtx): ExecResult {
   //     片方だけだと「選ばせるのにカードが2枚に増える」（元の場所から抜けない）。
   if (a.fromLrigDeck) {
     const lrigDeckCands = (srcState.lrig_deck ?? []).filter(cn => {
-      const card = ctx.cardMap.get(getCardNum(cn));
+      const card = cardOf(ctx.cardMap, cn);
       return card && card.Type === 'シグニ' && (!a.signiFilter || matchesFilter(card, a.signiFilter));
     });
     if (lrigDeckCands.length === 0) return done(addLog(ctx, 'アクセ可能なルリグデッキのシグニなし'));
@@ -12398,7 +12398,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       // 🆕2026-12-04＝**打ち消すスペルが無ければ「何も起きなかった」**（`WX22-005`③をメインフェイズに選ぶと、
       //   「そうした場合」の後半＝相手のエナをトラッシュ・ライフクロス追加が起きていた）。処理したカードはスペルだけ残す。
       const counteredSpells = (ctx.lastProcessedCards ?? [])
-        .filter(n => ctx.cardMap.get(getCardNum(n))?.Type === 'スペル');
+        .filter(n => cardOf(ctx.cardMap, n)?.Type === 'スペル');
       if (counteredSpells.length > 0) return done({ ...ctx, lastProcessedCards: counteredSpells });
       // 🆕2026-12-04＝**選んだ肢の打ち消し**（`counterable_spell_this_turn`＝カットインで使ったときだけ相手側に置かれる）。
       //   旧＝カットインで使うと**どの肢を選んでも使った時点で打ち消していた**（`WD23-012-A` で①凍結を選んでもスペルが消えた）。
@@ -12413,7 +12413,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         const ownerAfter: PlayerState = csMark.place === 'responder_trash'
           ? { ...ctx.ownerState, trash: [...ctx.ownerState.trash, csMark.cardNum] } : ctx.ownerState;
         return done(addLog({ ...ctx, ownerState: ownerAfter, otherState: casterAfter, lastProcessedCards: [csMark.cardNum] },
-          `「${ctx.cardMap.get(getCardNum(csMark.cardNum))?.CardName ?? csMark.cardNum}」を打ち消した`));
+          `「${cardOf(ctx.cardMap, csMark.cardNum)?.CardName ?? csMark.cardNum}」を打ち消した`));
       }
       return doneFailed(addLog({ ...ctx, lastProcessedCards: [] }, '打ち消すスペルがない'));
     }
@@ -12692,7 +12692,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
             ? { banish_redirect_once_source_nums: [...new Set([...(ctx.ownerState.banish_redirect_once_source_nums ?? []), ctx.sourceCardNum])] }
             : {}),
         };
-        const srcNameBs = ctx.cardMap.get(getCardNum(ctx.sourceCardNum))?.CardName ?? ctx.sourceCardNum;
+        const srcNameBs = cardOf(ctx.cardMap, ctx.sourceCardNum)?.CardName ?? ctx.sourceCardNum;
         return done(addLog({ ...ctx, ownerState: newOwnerBs },
           brEffectOnly
             ? `${srcNameBs}の効果によるバニッシュ先を${brOnce ? '次の1回だけ' : ''}トラッシュへ変更`
@@ -12757,7 +12757,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       // 禁止対象プレイヤー＝targetSelf ? 効果オーナー : 対戦相手。
       const nb = action as import('../types/effects').NameBanAction;
       const names = [...new Set((ctx.lastProcessedCards ?? [])
-        .map(n => ctx.cardMap.get(getCardNum(n))?.CardName)
+        .map(n => cardOf(ctx.cardMap, n)?.CardName)
         .filter((s): s is string => !!s))];
       if (names.length === 0) return done(addLog(ctx, '同名禁止: 対象カードなし'));
       const tgtOwner: Owner = nb.targetSelf ? 'self' : 'opponent';
@@ -12786,7 +12786,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       // ⚠取れないときは ban を張らない（全シグニ禁止へ広げない＝過少側に倒す）。
       if (sab.levelFromLastProcessed) {
         const refLv = (ctx.lastProcessedCards ?? [])
-          .map(n => parseInt(ctx.cardMap.get(getCardNum(n))?.Level ?? '', 10))
+          .map(n => parseInt(cardOf(ctx.cardMap, n)?.Level ?? '', 10))
           .find(lv => Number.isFinite(lv));
         if (refLv === undefined) return done(addLog(ctx, 'アタック制限: 参照するカードのレベルが取れない'));
         ban.level = refLv;
@@ -12802,7 +12802,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         //   （`storedTargetCards` は resume を跨がない＝焼き込み前の木でだけ有効）。
         const stored = sab.fixedCardNums?.length ? sab.fixedCardNums : (ctx.storedTargetCards ?? []);
         if (stored.length === 0) return done(addLog(ctx, 'アタック制限: 対象が確定していない'));
-        const isLrigNum = (n: string) => (ctx.cardMap.get(getCardNum(n))?.Type ?? '').includes('ルリグ');
+        const isLrigNum = (n: string) => (cardOf(ctx.cardMap, n)?.Type ?? '').includes('ルリグ');
         const lrigNums = stored.filter(isLrigNum);
         const signiNums = stored.filter(n => !isLrigNum(n));
         if (lrigNums.length > 0) lrigBan = { ...ban, appliesTo: 'LRIG', cardNums: lrigNums };
@@ -12853,10 +12853,10 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         ban.powerDiffersFromPrinted ? '表記と異なるパワーの' : '',
         sab.targetsStored
           ? [...(ban.cardNums ?? []), ...(lrigBan?.cardNums ?? [])]
-              .map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・') + 'は'
+              .map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・') + 'は'
           : sab.exceptTargetsStored
             ? (ban.exceptCardNums?.length
-                ? ban.exceptCardNums.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・') + '以外のシグニでは'
+                ? ban.exceptCardNums.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・') + '以外のシグニでは'
                 : 'シグニでは')
             : 'シグニでは',
       ].join('');
@@ -12886,7 +12886,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
           ? (ctx.storedTargetCards ?? [])
           : (ctx.lastProcessedCards ?? []);
         const names = [...new Set(refs
-          .map(n => ctx.cardMap.get(getCardNum(n))?.CardName)
+          .map(n => cardOf(ctx.cardMap, n)?.CardName)
           .filter((s): s is string => !!s))];
         if (names.length === 0) return done(addLog(ctx, '配置制限: 対象が確定していない'));
         ban.cardNames = names;
@@ -13037,10 +13037,10 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const opTopRB = ctx.otherState.deck[0];
       if (!myTopRB || !opTopRB) return done(addLog(ctx, '両者公開：どちらかのデッキが空'));
       const hasBurstRB = (n: string) => {
-        const c = ctx.cardMap.get(getCardNum(n));
+        const c = cardOf(ctx.cardMap, n);
         return !!c?.BurstText && c.BurstText !== '-';
       };
-      const nameRB = (n: string) => ctx.cardMap.get(getCardNum(n))?.CardName ?? n;
+      const nameRB = (n: string) => cardOf(ctx.cardMap, n)?.CardName ?? n;
       const rotated: ExecCtx = {
         ...ctx,
         ownerState: { ...ctx.ownerState, deck: [...ctx.ownerState.deck.slice(1), myTopRB] },
@@ -13084,7 +13084,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         ? declarerSt.lrig_deck
         : [...targetSt.trash, ...targetSt.energy, ...targetSt.lrig_deck];
       const namesDCL = [...new Set(poolDCL
-        .map(cn => ctx.cardMap.get(getCardNum(cn)))
+        .map(cn => cardOf(ctx.cardMap, cn))
         .filter(c => (c?.Type ?? '').startsWith(dcl.cardType))
         .map(c => c!.CardName)
         .filter((n): n is string => !!n))];
@@ -13113,7 +13113,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const glt = action as import('../types/effects').GainLrigTypeAction;
       const gltOwner: Owner = glt.owner === 'opponent' ? 'opponent' : 'self';
       const srcLrigGLT = (gltOwner === 'self' ? ctx.otherState : ctx.ownerState).field.lrig.at(-1);
-      const gainedGLT = srcLrigGLT ? (ctx.cardMap.get(getCardNum(srcLrigGLT))?.CardClass ?? '') : '';
+      const gainedGLT = srcLrigGLT ? (cardOf(ctx.cardMap, srcLrigGLT)?.CardClass ?? '') : '';
       const typesGLT = gainedGLT.split(/[/／]/).map(s => s.trim()).filter(Boolean);
       if (typesGLT.length === 0) return done(addLog(ctx, 'ルリグタイプ追加：対戦相手のセンタールリグが無い'));
       const stGLT = ownerState(gltOwner, ctx);
@@ -13158,7 +13158,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         if (!top) return false;
         if (fsc.fixedCardNums) return fsc.fixedCardNums.includes(top);
         if (pickFSC) return pickFSC.has(top);
-        return !fsc.target?.filter || matchesFilter(ctx.cardMap.get(getCardNum(top)), fsc.target.filter);
+        return !fsc.target?.filter || matchesFilter(cardOf(ctx.cardMap, top), fsc.target.filter);
       });
       if (zonesFSC.length === 0) return done(addLog(ctx, 'チェックゾーンに置くシグニなし'));
       if (pickFSC && typeof fsc.target?.count === 'number') {
@@ -13197,7 +13197,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
           signi_replayed_this_turn: [...(newFSC.signi_replayed_this_turn ?? []), topFSC],
         };
       }
-      const namesFSC = topsFSC.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・');
+      const namesFSC = topsFSC.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・');
       return done({
         ...addLog(setOwnerState(fscOwner, newFSC, ctx),
           `${namesFSC}をチェックゾーンに置き、場に出し直す`),
@@ -13267,7 +13267,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
             facedown_lrig_zone_cards: undefined,
             trash: [...ctx.ownerState.trash, ...facedown],
           },
-        }, `${facedown.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・')}を表向きにしてトラッシュへ`),
+        }, `${facedown.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・')}を表向きにしてトラッシュへ`),
         lastProcessedCards: facedown,
       });
     }
@@ -13275,7 +13275,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const pnd = action as import('../types/effects').PreventNextDamageAction;
       const restricted = !!(pnd.damageSource || pnd.sourceLevelLtLastProcessed || pnd.millAtTurnEndPerPrevented);
       const refNum = ctx.lastProcessedCards?.[0];
-      const refLevel = refNum ? parseInt(ctx.cardMap.get(getCardNum(refNum))?.Level ?? '', 10) : NaN;
+      const refLevel = refNum ? parseInt(cardOf(ctx.cardMap, refNum)?.Level ?? '', 10) : NaN;
       const reservation = restricted ? {
         count: pnd.count ?? 1,
         ...(pnd.damageSource ? { damageSource: pnd.damageSource } : {}),
@@ -13469,11 +13469,11 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
  * ⚠近似＝相手の〈story〉のシグニにも広がる（原文は「あなたのいずれかの領域」）。
  */
 function applyClassEffectLevelAs(effect: CardEffect, ctx: ExecCtx): CardEffect {
-  const src = ctx.sourceCardNum ? ctx.cardMap.get(getCardNum(ctx.sourceCardNum)) : undefined;
+  const src = ctx.sourceCardNum ? cardOf(ctx.cardMap, ctx.sourceCardNum) : undefined;
   if (!src || !(src.Type ?? '').startsWith('シグニ')) return effect;
   const lrigTop = ctx.ownerState.field.lrig.at(-1);
   if (!lrigTop) return effect;
-  const spec = (ctx.cardMap.get(getCardNum(lrigTop))?.effects ?? []).map(e => {
+  const spec = (cardOf(ctx.cardMap, lrigTop)?.effects ?? []).map(e => {
     if (e.effectType !== 'CONTINUOUS' || e.action.type !== 'STUB') return null;
     const st = e.action as import('../types/effects').StubAction;
     if (st.id !== 'CLASS_EFFECT_LEVEL_AS' || !st.classEffectLevelAs) return null;
@@ -14020,7 +14020,7 @@ function resumeSearchImpl(
     const dropped = picked.filter(n => unplaceableRR.has(n));
     if (dropped.length > 0) {
       picked = picked.filter(n => !unplaceableRR.has(n));
-      cur = addLog(cur, `${dropped.map(n => cur.cardMap.get(getCardNum(n))?.CardName ?? n).join('・')}は場に出せない`);
+      cur = addLog(cur, `${dropped.map(n => cardOf(cur.cardMap, n)?.CardName ?? n).join('・')}は場に出せない`);
     }
   }
   if (pending.revealRemainder) {
@@ -14057,7 +14057,7 @@ function resumeSearchImpl(
       lastProcessedCards: picked,
     };
     if (pending.revealPicked) {
-      const names = picked.map(n => cur.cardMap.get(getCardNum(n))?.CardName ?? n).join('・');
+      const names = picked.map(n => cardOf(cur.cardMap, n)?.CardName ?? n).join('・');
       // 🆕`O-537`＝公開した札は以降のログで名前を出してよい（`logCardLabel` が読む）。
       cur = { ...addLog(cur, `${names}を公開`), publiclyRevealedCards: [...(cur.publiclyRevealedCards ?? []), ...picked] };
     }
@@ -14078,7 +14078,7 @@ function resumeSearchImpl(
     return executeAction(next, cur);
   }
   if (pending.revealPicked && picked.length > 0) {
-    const names = picked.map(n => cur.cardMap.get(getCardNum(n))?.CardName ?? n).join('・');
+    const names = picked.map(n => cardOf(cur.cardMap, n)?.CardName ?? n).join('・');
     cur = { ...addLog(cur, `${names}を公開`), publiclyRevealedCards: [...(cur.publiclyRevealedCards ?? []), ...picked] };
   }
   // handOrField: ピックしたシグニを「手札に加える or 場に出す」の対話選択で処理（「公開し手札に加えるか場に出し」）。
@@ -14099,7 +14099,7 @@ function resumeSearchImpl(
         action: { type: 'PLACE_SIGNI_ON_FIELD', owner: ownerHF, cardNums: [card],
           ...(pending.handOrFieldAsDown ? { asDown: true } : {}) } as EffectAction },
     ];
-    return needsInteraction(addLog(cur, `${cur.cardMap.get(getCardNum(card))?.CardName ?? card}を手札に加えるか場に出すか選択`), {
+    return needsInteraction(addLog(cur, `${cardOf(cur.cardMap, card)?.CardName ?? card}を手札に加えるか場に出すか選択`), {
       type: 'CHOOSE', options: optsHF, count: 1, ...(contHF ? { continuation: contHF } : {}),
     });
   }
@@ -14114,7 +14114,7 @@ function resumeSearchImpl(
     if (pending.continuation) contPartsHE.push(pending.continuation);
     const contHE: EffectAction | undefined = contPartsHE.length === 0 ? undefined
       : contPartsHE.length === 1 ? contPartsHE[0] : { type: 'SEQUENCE', steps: contPartsHE } as SequenceAction;
-    return needsInteraction(addLog(cur, `${cur.cardMap.get(getCardNum(card))?.CardName ?? card}を手札に加えるかエナゾーンに置くか選択`), {
+    return needsInteraction(addLog(cur, `${cardOf(cur.cardMap, card)?.CardName ?? card}を手札に加えるかエナゾーンに置くか選択`), {
       type: 'CHOOSE',
       count: 1,
       options: [
@@ -14359,7 +14359,7 @@ function resumeOptionalCostImpl(
   const newCoins = Math.max(0, (ctx.ownerState.coins ?? 0) - coinCost);
   // 🆕§5.3 `O-555`(i)（2026-12-01）＝任意コストで払ったエナの色も記録する（`COST_ENERGY_TRASHED_COLOR(_COUNT)` が読む）。
   //   旧＝`execTrash{asCost}` の2経路だけが書いていて、選択肢に付いたエナ支払い（ここ）は色を残さなかった。
-  const paidColorsOC = energyNums.flatMap(n => splitColors(ctx.cardMap.get(getCardNum(n))?.Color));
+  const paidColorsOC = energyNums.flatMap(n => splitColors(cardOf(ctx.cardMap, n)?.Color));
   const cur = addLog(
     { ...ctx, ownerState: { ...ctx.ownerState, energy: newEnergy, trash: newTrash, coins: newCoins,
       ...(paidColorsOC.length ? { last_cost_energy_trash_colors: [...(ctx.ownerState.last_cost_energy_trash_colors ?? []), ...paidColorsOC] } : {}) } },
@@ -14521,7 +14521,7 @@ function resumeLookAndReorderImpl(
     // 🆕2026-12-05（`WX05-010-E1`）＝ライフクロスを見る効果でも「デッキを並べ替え」と出ていた。
     // 🆕2026-12-06（`WX13-032-E2`）＝並べ替えない公開（`reorder:false`・公開）は「〜を公開」と出す（🔴旧＝「デッキを並べ替え」）。
     ...addLog(setOwnerState(destOwner, newS, ctx), pending.reorder === false && !pending.private && trashed.length === 0 && pending.destPosition === 'top'
-      ? `${pending.destLocation === 'life' ? 'ライフクロス' : 'デッキ'}の一番上を公開：${reordered.map(n => ctx.cardMap.get(getCardNum(n))?.CardName ?? n).join('・')}`
+      ? `${pending.destLocation === 'life' ? 'ライフクロス' : 'デッキ'}の一番上を公開：${reordered.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・')}`
       : `${pending.destLocation === 'life' ? 'ライフクロス' : 'デッキ'}を並べ替え${trashed.length > 0 ? `（${trashed.length}枚をトラッシュへ）` : ''}`),
     lastProcessedCards: pending.keepLastProcessed
       ? ctx.lastProcessedCards
@@ -14532,7 +14532,7 @@ function resumeLookAndReorderImpl(
     const revealState = ownerState(destOwner, cur);
     const revealed = revealState.deck.slice(0, 1);
     const levelSum = revealed.reduce((sum, num) => {
-      const card = ctx.cardMap.get(getCardNum(num));
+      const card = cardOf(ctx.cardMap, num);
       if (card?.Type !== 'シグニ') return sum;
       const level = parseInt(card.Level ?? '', 10);
       return sum + (Number.isNaN(level) ? 0 : level);
@@ -14662,7 +14662,7 @@ function continueRiseEffectPlacement(prog: RiseEffectProgress, ctx: ExecCtx): Ex
   const { p, zone } = prog;
   const req = riseRequirementOfCard(p.cardNum, ctx.cardMap);
   const state = ownerState(p.owner, ctx);
-  const name = ctx.cardMap.get(getCardNum(p.cardNum))?.CardName ?? p.cardNum;
+  const name = cardOf(ctx.cardMap, p.cardNum)?.CardName ?? p.cardNum;
   // 置けなくなった（選択の間に盤面は変わらないので通常は起きない）＝出すカードはトラッシュへ（消失させない）。
   const giveUp = (): ExecResult => {
     const cur = addLog(setOwnerState(p.owner, { ...state, trash: [...state.trash, p.cardNum] }, ctx), `ライズの条件を満たせないため${name}を場に出せない`);
@@ -14747,7 +14747,7 @@ function execRearrangeSigni(a: import('../types/effects').RearrangeSigniAction, 
     if (a.swapBetweenTargets) {
       const pairCandidates = state.field.signi
         .map(s => s?.at(-1))
-        .filter((n): n is string => !!n && matchesFilter(ctx.cardMap.get(getCardNum(n)), a.target.filter));
+        .filter((n): n is string => !!n && matchesFilter(cardOf(ctx.cardMap, n), a.target.filter));
       if (pairCandidates.length < 2) return done(addLog(ctx, '入れ替え対象が2体未満のためスキップ'));
       return needsInteraction(ctx, {
         type: 'REARRANGE_SIGNI', owner: tgtOwner, signiNums: pairCandidates,
@@ -14769,7 +14769,7 @@ function execRearrangeSigni(a: import('../types/effects').RearrangeSigniAction, 
       .filter(({ n, zi }) => !!n && n !== source
         && (!fixedFieldNum || n === fixedFieldNum)
         && (!resolvedTargetFilter?.isUp || !state.field.signi_down?.[zi])
-        && matchesFilter(ctx.cardMap.get(getCardNum(n!)), resolvedTargetFilter))
+        && matchesFilter(cardOf(ctx.cardMap, n!), resolvedTargetFilter))
       .map(({ n }) => n!);
     // 🆕**§5.3 `O-220` 第2バッチ（2026-09-02）＝任意コストの前に宣言した対象だけへ絞る。**
     if (a.targetsStored) candidates = candidates.filter(n => (ctx.storedTargetCards ?? []).includes(n));
@@ -14930,8 +14930,8 @@ function resumeRearrangeSigniImpl(
       const sourceIndex = sourceCards.indexOf(pending.swapSourceNum);
       if (sourceIndex < 0) return continueAfterSwap(addLog(ctx, '場外の交換元シグニが見つからないためスキップ'));
       if (pending.swapIfSameLevel) {
-        const sourceLevel = parseInt(ctx.cardMap.get(getCardNum(pending.swapSourceNum))?.Level ?? '', 10);
-        const targetLevel = parseInt(ctx.cardMap.get(getCardNum(selected))?.Level ?? '', 10);
+        const sourceLevel = parseInt(cardOf(ctx.cardMap, pending.swapSourceNum)?.Level ?? '', 10);
+        const targetLevel = parseInt(cardOf(ctx.cardMap, selected)?.Level ?? '', 10);
         if (!Number.isFinite(sourceLevel) || sourceLevel !== targetLevel) {
           return continueAfterSwap(addLog(ctx, '対象2枚のレベルが同じでないため入れ替えを行わなかった'));
         }
@@ -15084,7 +15084,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       };
       return done({
         ...addLog(setOwnerState(htcO, newHTC, ctx),
-          `${htcO === 'self' ? 'あなた' : '対戦相手'}は手札から${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をチェックゾーンへ`),
+          `${htcO === 'self' ? 'あなた' : '対戦相手'}は手札から${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をチェックゾーンへ`),
         lastProcessedCards: [cardNum],
       });
     }
@@ -15192,7 +15192,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
           const c = sub.ctx;      // ⚠(cxxx)＝置換不成立でも「決定の消費」は必ず反映する
           const s2 = ownerState(owner, c);
           const wasPuppet = (s2.field.puppet_signi ?? []).includes(cardNum);
-          const trashedLevel = parseInt(c.cardMap.get(getCardNum(cardNum))?.Level ?? '', 10);
+          const trashedLevel = parseInt(cardOf(c.cardMap, cardNum)?.Level ?? '', 10);
           const removed = removeFromField(cardNum, s2);
           const destination = trashAction.destination ?? 'trash';
           const newS: PlayerState = destination === 'lrig_trash'
@@ -15229,7 +15229,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
             const newEnergyXZ = [...s.energy]; newEnergyXZ.splice(ei, 1);
             const newSXZ: PlayerState = { ...s, energy: newEnergyXZ, trash: [...s.trash, cardNum] };
             return done(addLog(setOwnerState(owner, newSXZ, ctx),
-              `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をエナゾーンからトラッシュへ`));
+              `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をエナゾーンからトラッシュへ`));
           }
         }
         // 🆕**§5.3 `O-466`（2026-09-16）＝選ばれた札がシグニ本体ではなく【アクセ】だった場合。**
@@ -15246,7 +15246,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
                 ...sa, trash: [...sa.trash, cardNum], field: { ...sa.field, signi_acce: slots },
               };
               return done(addLog(setOwnerState(o, newSA, ctx),
-                `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}を【アクセ】からトラッシュへ`));
+                `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}を【アクセ】からトラッシュへ`));
             }
           }
         }
@@ -15263,7 +15263,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
           // V-83（2026-08-24）＝選択解決後の1枚ずつ経路（`SEARCH`→`then:TRASH{DECK_CARD}`／`LOOK_PICK_CHAIN` の
           // trash ステージ）も**同じ理由で発生源を記録する**（上の inline 経路と揃える）。
           const newS: PlayerState = { ...s, deck: newDeck, trash: [...s.trash, cardNum], last_effect_mill_source: ctx.sourceCardNum };
-          return done(addLog(setOwnerState(owner, newS, ctx), `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をトラッシュへ`));
+          return done(addLog(setOwnerState(owner, newS, ctx), `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をトラッシュへ`));
         }
         return done(ctx);
       }
@@ -15281,7 +15281,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
               return done({ ...addLog(ctx, 'エナ保護により効果なし'), lastProcessedCards: [], zoneMoveBlocked: true });
             }
             const newEnergy = [...s.energy]; newEnergy.splice(ei, 1);
-            const trashedLevel = parseInt(ctx.cardMap.get(getCardNum(cardNum))?.Level || '', 10);
+            const trashedLevel = parseInt(cardOf(ctx.cardMap, cardNum)?.Level || '', 10);
             const newS: PlayerState = {
               ...s,
               energy: newEnergy,
@@ -15292,7 +15292,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
                 // 🆕§5.3 `O-286`（2026-09-08）＝上の一括経路と対で色を記録する。
                 last_cost_energy_trash_colors: [
                   ...(s.last_cost_energy_trash_colors ?? []),
-                  ...splitColors(ctx.cardMap.get(getCardNum(cardNum))?.Color),
+                  ...splitColors(cardOf(ctx.cardMap, cardNum)?.Color),
                 ],
                 last_cost_energy_trash_level_sum:
                   (s.last_cost_energy_trash_level_sum || 0) + (Number.isFinite(trashedLevel) ? trashedLevel : 0),
@@ -15350,7 +15350,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
             const newEnergyHE = [...s.energy]; newEnergyHE.splice(ei, 1);
             const newSHE: PlayerState = { ...s, energy: newEnergyHE, trash: [...s.trash, cardNum] };
             return done(addLog(setOwnerState(owner, newSHE, ctx),
-              `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をエナゾーンからトラッシュへ`));
+              `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をエナゾーンからトラッシュへ`));
           }
         }
       }
@@ -15402,7 +15402,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
             }
             const newEnergy = [...s.energy]; newEnergy.splice(ei, 1);
             return done(addLog(setOwnerState(o, { ...s, energy: newEnergy, excluded: [...(s.excluded ?? []), cardNum] }, ctx),
-              `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をエナゾーンからゲームから除外`));
+              `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をエナゾーンからゲームから除外`));
           }
         }
       }
@@ -15417,7 +15417,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
             }
             const lrigDeck = [...s.lrig_deck]; lrigDeck.splice(i, 1);
             return done(addLog(setOwnerState(o, { ...s, lrig_deck: lrigDeck, excluded: [...(s.excluded ?? []), cardNum] }, ctx),
-              `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をルリグデッキからゲームから除外`));
+              `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をルリグデッキからゲームから除外`));
           }
         }
       }
@@ -15440,7 +15440,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
             if (oppZoneMoveBlocked('lrig_trash', o, ctx, 'exile')) return done(addLog(ctx, 'ルリグトラッシュ保護により効果なし'));
             const lt = [...s.lrig_trash]; lt.splice(li, 1);
             return done(addLog(setOwnerState(o, { ...s, lrig_trash: lt, excluded: [...(s.excluded ?? []), cardNum] }, ctx),
-              `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をルリグトラッシュからゲームから除外`));
+              `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をルリグトラッシュからゲームから除外`));
           }
         }
       }
@@ -15603,7 +15603,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
         : ctx;
       const placedFromHand = state.hand.includes(cardNum);
       if (placedFromHand) {
-        const printedPower = ctx.cardMap.get(getCardNum(cardNum))?.Power ?? '';
+        const printedPower = cardOf(ctx.cardMap, cardNum)?.Power ?? '';
         const power = printedPower === '∞' ? Infinity : parseInt(printedPower, 10);
         if (isHandSigniPlayBlockedByPower(state, power)) {
           return done(addLog(notPlacedCtx, `${logCardLabel(ctx, cardNum)}は手札から場に出せない`));
@@ -15757,7 +15757,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
           if (!stack || stack.length === 0) return [];
           const top = stack[stack.length - 1];
           if (!canAttachAcceToHost(tgtState, tgtOther, top, i, ctx, isTgtTurn)) return [];
-          if (acceAction.targetFilter && !matchesFilter(ctx.cardMap.get(getCardNum(top)), acceAction.targetFilter)) return [];
+          if (acceAction.targetFilter && !matchesFilter(cardOf(ctx.cardMap, top), acceAction.targetFilter)) return [];
           return [top];
         });
         if (hostCands.length === 0) return done(addLog(ctx, 'アクセ対象なし'));
@@ -15905,7 +15905,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
         const sDO = ownerState(ownerDO, ctx);
         if (cardNum !== attackingSigniOf(sDO)) return done(addLog(ctx, 'ダメージを与えない：アタック中のシグニではない'));
         return done(addLog(setOwnerState(ownerDO, { ...sDO, no_damage_current_signi_attack: true }, ctx),
-          `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}はこのアタックでダメージを与えない`));
+          `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}はこのアタックでダメージを与えない`));
       }
       // §6.4 O-10（続き510）＝「このターン、あなたの効果によってシグニのアタックは無効にならない」
       // （`WX24-P4-016-E3`）。⚠**シグニ対象だけ**（原文は「シグニのアタック」）＝ルリグのアタック無効化は通す。
@@ -15927,7 +15927,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       if (cardNum === attackingSigniOf(s)) {
         const cancelled: PlayerState = { ...s, cancel_current_signi_attack: true };
         return done(addLog(setOwnerState(tgtOwner, cancelled, ctx),
-          `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}のアタックを無効にした`));
+          `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}のアタックを無効にした`));
       }
       // 🆕**進行中のルリグアタック**（意味照合 段2・`WXDi-P09-036-E1`）＝同じ理由で事前登録では止まらない。
       //   🔴旧実装はここで `negated_attacks` に積むだけだったので、`ON_ATTACK_LRIG` から無効化する
@@ -15935,7 +15935,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       if (cardNum === attackingLrigOf(s)) {
         const cancelledLrig: PlayerState = { ...s, cancel_current_lrig_attack: true };
         return done(addLog(setOwnerState(tgtOwner, cancelledLrig, ctx),
-          `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}のアタックを無効にした`));
+          `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}のアタックを無効にした`));
       }
       const negated = [...(s.negated_attacks ?? []), cardNum];
       // escapeDiscard: アタック側が手札N枚捨てで回避可（G154 BURST）
@@ -16047,7 +16047,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
         if (downS.field.lrig_down) return done(ctx);
         return done(addLog(setOwnerState(downOwner,
           { ...downS, field: { ...downS.field, lrig_down: true } }, ctx),
-        `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をダウン`));
+        `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をダウン`));
       }
       // 🆕§5.3 `O-538` 段階5＝チアゾーンのシグニもダウンできる（`withSigniDown`）。
       const downedDA = withSigniDown(downS, cardNum, true);
@@ -16130,7 +16130,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
         lrig_deck: [...ctx.ownerState.lrig_deck, cardNum],
       };
       return done(addLog({ ...ctx, ownerState: newOwner, lastProcessedCards: [cardNum] },
-        `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をルリグデッキへ戻す（下のカードは場に残す）`));
+        `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をルリグデッキへ戻す（下のカードは場に残す）`));
     }
     case 'TAKE_FROM_UNDER_SIGNI': {
       const ta = action as import('../types/effects').TakeFromUnderSigniAction;
@@ -16188,8 +16188,8 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       // §3タスク6 E: 選んだ対象を lastProcessedCards に記録＝後続の「それのパワーを－Nする」
       //（POWER_MODIFY targetsLastProcessed）が**同じ対象**に載る（WX26-CP1-009-E1）。
       const label = (action as RemoveAbilitiesAction).keywords?.length
-        ? `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}は${(action as RemoveAbilitiesAction).keywords!.map(k => `【${k}】`).join('')}を失い、新たに得られない`
-        : `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}は能力を失う`;
+        ? `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}は${(action as RemoveAbilitiesAction).keywords!.map(k => `【${k}】`).join('')}を失い、新たに得られない`
+        : `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}は能力を失う`;
       return done(addLog({ ...setOwnerState(raOwner, raNew, ctx), lastProcessedCards: [cardNum] }, label));
     }
     case 'ADD_TO_LIFE': {
@@ -16221,7 +16221,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
         newEnergy.splice(ei, 1);
         const newAtlS: PlayerState = { ...atlS, energy: newEnergy, life_cloth: [...atlS.life_cloth, cardNum] };
         return done(addLog({ ...setOwnerState(atlOwner, newAtlS, ctx), lastProcessedCards: [cardNum] },
-          `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をエナゾーンからライフクロスに追加`));
+          `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をエナゾーンからライフクロスに追加`));
       }
       if (atlA.fromTrash && ti >= 0) {
         const newTrash = [...atlS.trash];
@@ -16260,7 +16260,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       else if (fieldSigniStacks(ecS).some(st => st?.at(-1) === cardNum)) ecNew = removeFromField(cardNum, ecNew);
       else return done(ctx);
       const ecAction = action as EnergyChargeAction;
-      const chargedLevel = parseInt(ctx.cardMap.get(getCardNum(cardNum))?.Level || '', 10);
+      const chargedLevel = parseInt(cardOf(ctx.cardMap, cardNum)?.Level || '', 10);
       ecNew = {
         ...ecNew,
         energy: [...ecNew.energy, cardNum],
@@ -16269,7 +16269,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
         } : {}),
       };
       return done(addLog(setOwnerState(ecOwner, ecNew, ctx),
-        `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}をエナゾーンへ`));
+        `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をエナゾーンへ`));
     }
     case 'TRANSFER_TO_DECK': {
       // 外部SELECT_TARGET経由で選ばれた単一カードをデッキへ戻す。
@@ -16324,7 +16324,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       const gpGrants = { ...(gpS[gpGkey] ?? {}) };
       gpGrants[cardNum] = [...new Set([...(gpGrants[cardNum] ?? []), gpKeyword])];
       return done(addLog(setOwnerState(gpOwner, { ...gpS, [gpGkey]: gpGrants }, ctx),
-        `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}に効果耐性（${(gpA.from ?? []).join('/')}）を付与`));
+        `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}に効果耐性（${(gpA.from ?? []).join('/')}）を付与`));
     }
     case 'POWER_SET': {
       // 外部SELECT_TARGET経由で選ばれた単一シグニのパワーを固定値に（delta = value - 表記パワー）。execPowerSet と同じ。
@@ -16335,7 +16335,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
         ? (fieldSigniStacks(ctx.ownerState).some(st => st?.at(-1) === cardNum) ? 'self' : 'opponent')
         : psA.target.owner as Owner;
       const psS = ownerState(psOwner, ctx);
-      const psBase = parseInt(ctx.cardMap.get(getCardNum(cardNum))?.Power ?? '0') || 0;
+      const psBase = parseInt(cardOf(ctx.cardMap, cardNum)?.Power ?? '0') || 0;
       // §5.3 `O-296`＝`duration` を読む（execPowerSet と同じ規約。落とすと相手ターンに効かない）。
       const psKeyD = psA.duration === 'UNTIL_OPP_TURN_END' ? 'power_mods_until_opp_turn' : 'temp_power_mods';
       // 🆕§5.3 `O-576`（2026-12-03・ユーザー判断）＝「基本パワーを N にする」は**基本パワーだけ**を置き換える＝
@@ -16343,7 +16343,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
       //   外すのは前の基本パワー変更（`baseSet`）だけ＝後から来た基本パワー変更が勝つ。
       const psMods = [...(psS[psKeyD] ?? []).filter(m => !(m.cardNum === cardNum && m.baseSet)), { cardNum, delta: psValue - psBase, baseSet: true }];
       return done(addLog(setOwnerState(psOwner, { ...psS, [psKeyD]: psMods }, ctx),
-        `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum}のパワーを${psValue}に`));
+        `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}のパワーを${psValue}に`));
     }
     case 'SET_BASE_LEVEL': {
       // 🆕§5.3 `O-296`＝外部 SELECT_TARGET 経由で選ばれたシグニの基本レベルを一時変更する（`SET_BASE_LEVEL` 本体と同じ）。

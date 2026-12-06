@@ -8,7 +8,7 @@ import { isImmovableArtsFromLrigDeck } from '../../engine/execUtils';
 import { payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, underSelfCostCandidates, type UnderAnySigniCandidate } from './underAnySigniCost';
 import { cardStrength } from './cpuCardStrength';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
-import { canSatisfyDiscardGroups, getCardNum, matchesFilter } from '../../engine/execUtils';
+import { canSatisfyDiscardGroups, getCardNum, cardOf, matchesFilter } from '../../engine/execUtils';
 import { cpuHandDiscardOrder, cpuLrigLevelOf } from './cpuHandLimit';
 import type { CpuPolicy } from './cpuPolicy';
 import { listActivatableSigniEffects } from './signiActivateGate';
@@ -408,12 +408,12 @@ export function pickCpuDiscardCostIndices(p: {
       for (const i of order) {
         if (need <= 0) break;
         if (picked.has(i)) continue;
-        if (g.filter && !matchesFilter(p.cardMap.get(getCardNum(p.hand[i])), g.filter)) continue;
+        if (g.filter && !matchesFilter(cardOf(p.cardMap, p.hand[i]), g.filter)) continue;
         picked.add(i); need--;
       }
       if (need > 0) return null;
     }
-    if (!canSatisfyDiscardGroups([...picked].map(i => p.cardMap.get(getCardNum(p.hand[i]))), groups)) return null;
+    if (!canSatisfyDiscardGroups([...picked].map(i => cardOf(p.cardMap, p.hand[i])), groups)) return null;
   }
   // 🆕**可変枚数の絞り込み**＝`discardVariable` はフィルタに合う札からしか払えない。
   const variableFilter = p.cost?.discardVariable?.filter;
@@ -430,7 +430,7 @@ export function pickCpuDiscardCostIndices(p: {
     for (const i of order) {
       if (picked.size >= need) break;
       if (picked.has(i)) continue;
-      if (filter && !matchesFilter(p.cardMap.get(getCardNum(p.hand[i])), filter)) continue;
+      if (filter && !matchesFilter(cardOf(p.cardMap, p.hand[i]), filter)) continue;
       picked.add(i);
     }
     if (picked.size < need) return null;
@@ -457,7 +457,7 @@ export function pickCpuTrashExileIndices(p: {
   const spec = p.cost?.trashExile;
   if (!spec || spec.self) return new Set();
   const strength = (id: string) =>
-    cardStrength(p.cardMap.get(getCardNum(id)), p.effectsOf?.(id) ?? [], 'deploy', undefined, p.policy);
+    cardStrength(cardOf(p.cardMap, id), p.effectsOf?.(id) ?? [], 'deploy', undefined, p.policy);
   const order = p.trash.map((_, i) => i).sort((a, b) => strength(p.trash[a]) - strength(p.trash[b]) || a - b);
   const chosen = new Set<number>();
   for (const i of order) {
@@ -486,9 +486,9 @@ export function pickCpuEnergyTrashIndices(p: {
   const spec = p.cost?.energyTrash;
   if (!spec) return new Set();
   const strength = (id: string) =>
-    cardStrength(p.cardMap.get(getCardNum(id)), p.effectsOf?.(id) ?? [], 'deploy', undefined, p.policy);
+    cardStrength(cardOf(p.cardMap, id), p.effectsOf?.(id) ?? [], 'deploy', undefined, p.policy);
   const order = p.energy.map((_, i) => i)
-    .filter(i => !spec.filter || matchesFilter(p.cardMap.get(getCardNum(p.energy[i])), spec.filter))
+    .filter(i => !spec.filter || matchesFilter(cardOf(p.cardMap, p.energy[i]), spec.filter))
     // 🆕2026-09-26＝作戦データの「エナの扱い」が先（温存する札は最後に落とす）。
     .sort((a, b) => (p.reserve?.payRank?.(p.energy[a]) ?? 0) - (p.reserve?.payRank?.(p.energy[b]) ?? 0)
       || strength(p.energy[a]) - strength(p.energy[b]) || a - b);
@@ -527,7 +527,7 @@ export function pickCpuTrashArtsNums(p: {
   const cands = trashArtsFromLrigDeckCandidates(p.actor, cost, p.cardMap, isImmovableArtsFromLrigDeck);
   if (cands.length < cost.count) return null;
   const strength = (num: string) =>
-    cardStrength(p.cardMap.get(getCardNum(num)), p.effectsOf?.(num) ?? [], 'deploy', undefined, p.policy);
+    cardStrength(cardOf(p.cardMap, num), p.effectsOf?.(num) ?? [], 'deploy', undefined, p.policy);
   return [...cands].sort((a, b) => strength(a) - strength(b)).slice(0, cost.count);
 }
 
@@ -613,7 +613,7 @@ export function pickCpuFieldTrashZones(p: {
   if (!ft) return new Set();
   const strength = (zi: number) => {
     const top = p.actor.field.signi[zi]?.at(-1) ?? '';
-    const card = p.cardMap.get(getCardNum(top));
+    const card = cardOf(p.cardMap, top);
     return [parseInt(card?.Level ?? '0', 10) || 0,
       cardStrength(card, p.effectsOf?.(top) ?? [], 'field', undefined, p.policy)] as const;
   };

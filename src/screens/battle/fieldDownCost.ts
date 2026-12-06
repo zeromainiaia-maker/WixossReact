@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { EffectCost } from '../../types/effects';
-import { getCardNum, matchesFilter } from '../../engine/effectExecutor';
+import { cardOf, matchesFilter } from '../../engine/effectExecutor';
 
 /**
  * **`cost.fieldDown`（アップ状態の該当シグニN体をダウンする）の支払い funnel。**
@@ -31,7 +31,7 @@ export function payFieldDownCost(
     const top = state.field.signi[zi]?.at(-1);
     if (!top || down[zi]) continue;
     if (cost.excludeSelf && sourceCardNum && top === sourceCardNum) continue;
-    if (!matchesFilter(cardMap.get(getCardNum(top)), cardFilter)) continue;
+    if (!matchesFilter(cardOf(cardMap, top), cardFilter)) continue;
     down[zi] = true;
     remaining--;
   }

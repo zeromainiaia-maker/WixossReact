@@ -6,7 +6,7 @@ import type {
   Condition, WholeEnergyCostSubstituteSpec,
 } from '../../types/effects';
 import { LRIG_ALL_NAMES_SENTINEL, checkActiveCondition, evalConditionForContinuous } from '../../engine/effectEngine';
-import { getCardNum } from '../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { canSatisfyDiscardGroups, fieldCandidates, matchesFilter, satisfiesSelectionConstraint, canAddToSelection, splitColors } from '../../engine/execUtils';
 import { toHalfWidth } from './battleUtils';
 
@@ -150,7 +150,7 @@ export function energyTrashGroupsSatisfied(
   const remaining = groups.map(g => g.count);
   const assign = (i: number): boolean => {
     if (i >= nums.length) return remaining.every(r => r === 0);
-    const card = cardMap.get(getCardNum(nums[i]));
+    const card = cardOf(cardMap, nums[i]);
     for (let gi = 0; gi < groups.length; gi++) {
       if (remaining[gi] <= 0) continue;
       if (groups[gi].filter && !matchesFilter(card, groups[gi].filter)) continue;
@@ -184,7 +184,7 @@ export function canAddEnergyTrashGroupIndex(
   const remaining = groups.map(g => g.count);
   const assign = (i: number): boolean => {
     if (i >= nums.length) return true;                        // 途中経過なので「残り0」までは求めない
-    const card = cardMap.get(getCardNum(nums[i]));
+    const card = cardOf(cardMap, nums[i]);
     for (let gi = 0; gi < groups.length; gi++) {
       if (remaining[gi] <= 0) continue;
       if (groups[gi].filter && !matchesFilter(card, groups[gi].filter)) continue;
@@ -207,7 +207,7 @@ export function energyTrashGroupsAffordable(
   const used = new Set<number>();
   // 候補の少ないグループから確保する（`fieldTrashGroupsAffordable` と同じ規約）。
   const order = groups
-    .map((g, gi) => ({ gi, g, cands: energy.map((_, i) => i).filter(i => !g.filter || matchesFilter(cardMap.get(getCardNum(energy[i])), g.filter)) }))
+    .map((g, gi) => ({ gi, g, cands: energy.map((_, i) => i).filter(i => !g.filter || matchesFilter(cardOf(cardMap, energy[i]), g.filter)) }))
     .sort((a, b) => a.cands.length - b.cands.length);
   for (const { g, cands } of order) {
     let take = g.count;
@@ -251,7 +251,7 @@ export function canAddHandDiscardSigniIndex(
   if (selected.size >= spec.count) return false;
   const num = hand[index];
   if (num === undefined) return false;
-  if (!matchesHandDiscardSigni(cardMap.get(getCardNum(num)), spec)) return false;
+  if (!matchesHandDiscardSigni(cardOf(cardMap, num), spec)) return false;
   const nums = [...selected].map(i => hand[i]).filter((n): n is string => n !== undefined);
   return canAddToSelection(nums, num, spec.selectionConstraint, cardMap);
 }
@@ -266,9 +266,9 @@ export function handDiscardSigniAffordable(
   cardMap: Map<string, CardData>,
 ): boolean {
   if (!spec) return true;
-  const cands = hand.filter(n => matchesHandDiscardSigni(cardMap.get(getCardNum(n)), spec));
+  const cands = hand.filter(n => matchesHandDiscardSigni(cardOf(cardMap, n), spec));
   if (spec.selectionConstraint?.distinct === 'name') {
-    const names = new Set(cands.map(n => cardMap.get(getCardNum(n))?.CardName).filter(Boolean));
+    const names = new Set(cands.map(n => cardOf(cardMap, n)?.CardName).filter(Boolean));
     return names.size >= spec.count;
   }
   return cands.length >= spec.count;
@@ -315,7 +315,7 @@ export function canAddTrashExileIndex(
   if (selected.size >= (spec.count ?? 1)) return false;
   const num = trash[index];
   if (num === undefined) return false;
-  if (spec.filter && !matchesFilter(cardMap.get(getCardNum(num)), spec.filter)) return false;
+  if (spec.filter && !matchesFilter(cardOf(cardMap, num), spec.filter)) return false;
   return canAddToSelection(trashExileSelectedNums(trash, selected), num, spec.selectionConstraint, cardMap);
 }
 
@@ -437,7 +437,7 @@ export function discardGroupsAffordable(
   if (!groups?.length) return true;
   const need = groups.reduce((sum, g) => sum + g.count, 0);
   if (hand.length < need) return false;
-  const cards = hand.map(n => cardMap.get(getCardNum(n)));
+  const cards = hand.map(n => cardOf(cardMap, n));
   const pick = (start: number, chosen: (CardData | undefined)[]): boolean => {
     if (chosen.length === need) return canSatisfyDiscardGroups(chosen, groups);
     for (let i = start; i < cards.length; i++) {
@@ -454,9 +454,9 @@ export function trashExileAffordable(
   cardMap: Map<string, CardData>,
 ): boolean {
   if (!spec || spec.self) return true;
-  const cands = trash.filter(n => !spec.filter || matchesFilter(cardMap.get(getCardNum(n)), spec.filter));
+  const cands = trash.filter(n => !spec.filter || matchesFilter(cardOf(cardMap, n), spec.filter));
   if (spec.selectionConstraint?.distinct === 'name') {
-    const names = new Set(cands.map(n => cardMap.get(getCardNum(n))?.CardName).filter(Boolean));
+    const names = new Set(cands.map(n => cardOf(cardMap, n)?.CardName).filter(Boolean));
     return names.size >= (spec.count ?? 1);
   }
   return cands.length >= (spec.count ?? 1);
@@ -996,7 +996,7 @@ export function matchesOptionalDiscardGroup(
   group: OptionalDiscardGroup,
   cardMap: Map<string, CardData>,
 ): boolean {
-  const c = cardMap.get(cardNum) ?? cardMap.get(getCardNum(cardNum));
+  const c = cardMap.get(cardNum) ?? cardOf(cardMap, cardNum);
   if (!c || c.Type !== 'シグニ') return false;
   return (c.Color ?? '').includes(group.color) && (c.CardClass ?? '').includes(group.story);
 }
@@ -1049,7 +1049,7 @@ function zoneCount(
 ): number | null {
   if (zone === 'lrig_trash_arts') {
     if (!cardMap || !Array.isArray(st.lrig_trash)) return null;
-    return st.lrig_trash.filter(cn => cardMap.get(getCardNum(cn))?.Type === 'アーツ').length;
+    return st.lrig_trash.filter(cn => cardOf(cardMap, cn)?.Type === 'アーツ').length;
   }
   return Array.isArray(st[zone]) ? st[zone]!.length : null;
 }
@@ -1106,7 +1106,7 @@ export function computeCostReplacement(
         const lrigLevelOf = (st?: { field?: PlayerState['field'] }): number | null => {
           const top = st?.field?.lrig?.at(-1);
           if (!top || !cardMap) return null;
-          const lv = parseInt((cardMap.get(top) ?? cardMap.get(getCardNum(top)))?.Level ?? '');
+          const lv = parseInt((cardMap.get(top) ?? cardOf(cardMap, top))?.Level ?? '');
           return Number.isFinite(lv) ? lv : null;
         };
         const cmpLevel = (lv: number | null, spec: { op: '以上' | '以下'; value: number }): boolean =>
@@ -1141,7 +1141,7 @@ export function computeCostReplacement(
         if (!myState.field || !cardMap) return false;
         const tops = (myState.field.signi ?? [])
           .map(stack => stack?.at(-1)).filter((n): n is string => !!n)
-          .map(n => cardMap.get(getCardNum(n)));
+          .map(n => cardOf(cardMap, n));
         return when.each.every(req => tops.some(c => !!c
           && (req.color === undefined || (c.Color ?? '').includes(req.color))
           && (req.story === undefined || (c.CardClass ?? '').includes(req.story))
@@ -1150,7 +1150,7 @@ export function computeCostReplacement(
       case 'selfLrigTrashHasArtsColor': {
         if (!myState.lrig_trash || !cardMap) return false;
         return myState.lrig_trash.some(cn => {
-          const c = cardMap.get(getCardNum(cn));
+          const c = cardOf(cardMap, cn);
           return c?.Type === 'アーツ' && (c.Color ?? '').includes(when.color);
         });
       }

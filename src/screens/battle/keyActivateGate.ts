@@ -1,6 +1,6 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { evalUseCondition, getCardNum } from '../../engine/effectExecutor';
+import { evalUseCondition, cardOf } from '../../engine/effectExecutor';
 import { keyActivatedTimingMatchesPhase } from './battleUtils';
 import { matchesTrashArtsFromLrigDeckCost } from './artsTrashCost';
 import { canPayAttachedOrUnderTrash } from './attachedOrUnderCost';
@@ -57,7 +57,7 @@ export function canActivateKeyEffect(eff: CardEffect, p: KeyActivateGateInput, k
   const exile = cost?.exileLrigFromLrigDeck;
   if (exile) {
     const n = my.lrig_deck.filter(num => {
-      const card = cardMap.get(getCardNum(num));
+      const card = cardOf(cardMap, num);
       if (!card) return false;
       if (!exile.story) return true;
       return (card.CardClass ?? '').split(/[/／]/).map(x => x.trim()).includes(exile.story);
@@ -66,7 +66,7 @@ export function canActivateKeyEffect(eff: CardEffect, p: KeyActivateGateInput, k
   }
   // ルリグデッキのアーツ徴収（§5.3 `O-68`②）。
   const arts = cost?.trashArtsFromLrigDeck;
-  if (arts && my.lrig_deck.filter(num => matchesTrashArtsFromLrigDeckCost(cardMap.get(getCardNum(num)), arts)).length < arts.count) return false;
+  if (arts && my.lrig_deck.filter(num => matchesTrashArtsFromLrigDeckCost(cardOf(cardMap, num), arts)).length < arts.count) return false;
   // 手札を捨てる。
   if ((cost?.discard ?? 0) > my.hand.length) return false;
   // 🆕2026-12-04＝「ライフクロス１枚をトラッシュに置く」（`PR-K085-E3`）。旧＝見ていなかった（ライフ0枚でも撃てた）。

@@ -2,7 +2,7 @@ import type { CardData, PlayerState } from '../../types';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { CardEffect, StubAction, TargetFilter } from '../../types/effects';
 import { checkActiveCondition, collectGrantedFromLayer } from '../../engine/effectEngine';
-import { getCardNum } from '../../engine/effectExecutor';
+import { cardOf } from '../../engine/effectExecutor';
 import { matchesFilter } from '../../engine/execUtils';
 
 /**
@@ -38,7 +38,7 @@ export function lifeBurstSuppressedByTurnFlag(
   let filter: TargetFilter = flag;
   if (filter.colorMatchesLrig || filter.colorNotMatchesLrig) {
     const lrigTop = crashedState.field.lrig.at(-1);
-    const lrigColor = lrigTop ? cardMap.get(getCardNum(lrigTop))?.Color : undefined;
+    const lrigColor = lrigTop ? cardOf(cardMap, lrigTop)?.Color : undefined;
     const wantsMatch = !!filter.colorMatchesLrig;
     const { colorMatchesLrig: _m, colorNotMatchesLrig: _n, ...rest } = filter;
     const colors = lrigColor ? [...lrigColor].filter(c => '白赤青緑黒'.includes(c)) : [];
@@ -46,7 +46,7 @@ export function lifeBurstSuppressedByTurnFlag(
     if (colors.length === 0) return false;
     filter = wantsMatch ? { ...rest, color: colors } : { ...rest, colorExclude: colors };
   }
-  return matchesFilter(cardMap.get(getCardNum(crashedCardNum)), filter);
+  return matchesFilter(cardOf(cardMap, crashedCardNum), filter);
 }
 
 /**

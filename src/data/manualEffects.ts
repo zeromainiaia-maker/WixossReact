@@ -9168,6 +9168,14 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 🔴旧は engine が汎用ハンドラの中で**カード全文**に `/以下の[５5]つから[１1]つを選ぶ/` を当てて
   //   このカードだけを識別しており、他の3カード（`PR-K076`／`WXDi-CP02-TK03A`／`WXK03-042`）は
   //   その門を通れず**黙って落ちて**いた（＝miss 3）。id で分ければ原文を読む必要が無い。
+  // ── WD21-012 ／ 原文【常】：あなたの能力か効果１つによって、あなたのデッキか手札かトラッシュにある＜宇宙＞のシグニのレベルを参照する場合、
+  //   １～４いずれかのレベル１つとして扱ってもよい。
+  // 🔴旧 live＝範囲（＜宇宙＞のシグニ）が無く、「このカードがデッキか手札かトラッシュにあるかぎり」（自身だけ）と同じ形だった
+  //   ＝場にいる《チドウ》が他の＜宇宙＞に何も効かず、デッキ等にある《チドウ》自身にだけ効いていた（§5.8 `WX19-024`）。
+  'WD21-012': [
+    {"effectId":"WD21-012-E1","effectType":"CONTINUOUS","action":{"type":"STUB","id":"LEVEL_REFERENCE_OVERRIDE","levelReferenceOverride":{"min":1,"max":4},"levelReferenceFilter":{"cardType":"シグニ","story":"宇宙"}},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
+  ],
+
   'WD21-007': [
     {
       effectId: 'WD21-007-E1',

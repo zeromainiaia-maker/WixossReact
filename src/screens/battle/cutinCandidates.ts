@@ -1,6 +1,6 @@
 import type { CardData, PendingSpell, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { getCardNum } from '../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { evalUseCondition } from '../../engine/effectExecutor';
 import { canUseArtsCondition } from './battleUtils';
 import { findCounterSpellMaxCost, parseGrowCost } from './costs';
@@ -51,7 +51,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   if (!p.pendingSpell || p.pendingSpell.caster_id === p.responderId) return [];
   // §6.4 O-10（続き518）＝ピース応答窓。スペル窓とは**候補の出所も打ち消しの意味も違う**ので早期に分岐する。
   if (p.pendingSpell.kind === 'piece') {
-    const usedPieceCard = p.cardMap.get(getCardNum(p.pendingSpell.card_num));
+    const usedPieceCard = cardOf(p.cardMap, p.pendingSpell.card_num);
     return collectPieceCutinCandidates({
       responder: p.my, caster: p.op, usedPieceCard,
       cardMap: p.cardMap, effectsMap: p.effectsMap, turnPhase: p.turnPhase ?? undefined,
@@ -149,7 +149,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   // 2. と同じガード（uncounterable / underSelfTrash / coin / maxCost / condition）を通す。
   if (!spellUncounterable) {
     const cutinLrigId = p.my.field.lrig.at(-1);
-    const cutinLrigCard = cutinLrigId ? p.cardMap.get(getCardNum(cutinLrigId)) : undefined;
+    const cutinLrigCard = cutinLrigId ? cardOf(p.cardMap, cutinLrigId) : undefined;
     if (cutinLrigId && cutinLrigCard) {
       // ⚠**収集は `lrigActivateGate.collectGrantedLrigEffects` 1本**（画面の `grantedMyLrigEffects` と同じ関数）＝
       //   ここで写経すると「人間には出るのに CPU には出ない」型の無言のズレになる。
@@ -199,7 +199,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   });
 
   for (const resona of getSpellCutinResonaCandidates(p.my, p.cardMap, p.effectsMap)) {
-    const card = p.cardMap.get(getCardNum(resona.cardNum));
+    const card = cardOf(p.cardMap, resona.cardNum);
     if (card) result.push({ kind: 'resona', card, instanceId: resona.cardNum, source: 'lrig_deck', resona });
   }
 

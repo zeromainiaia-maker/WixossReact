@@ -5,7 +5,7 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardEffect } from '../../../types/effects';
 import { C } from '../../../components/BoardComponents';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { energyCostToString, canAffordGrowCost, isMultiEna, canAddTrashExileIndex, oppVirusChoiceNeeded } from '../costs';
 import { OppVirusPicker } from './OppVirusPicker';
 import { applyActivateCostZero } from '../activateCostZero';
@@ -241,7 +241,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 160 }}>
                         {exceedPool.map((num, i) => {
-                          const card = battleCardMap.get(getCardNum(num));
+                          const card = cardOf(battleCardMap, num);
                           const isSel = selectedTrashActivatedExceed.has(i);
                           return (
                             <div key={i} data-testid={`trashact-exceed-${i}`} data-card-num={getCardNum(num)}
@@ -283,7 +283,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 160 }}>
                         {my.trash.map((num, i) => {
-                          const card = battleCardMap.get(getCardNum(num));
+                          const card = cardOf(battleCardMap, num);
                           const isSel = selectedTrashActivatedTrashExile.has(i);
                           const canPick = isSel || canAddTrashExileIndex(my.trash, selectedTrashActivatedTrashExile, i, trashExileCost, battleCardMap);
                           return (

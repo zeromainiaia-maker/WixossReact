@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, EffectAction, StubAction } from '../../types/effects';
-import { getCardNum } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
 
 /**
  * 🆕**対象宣言の「帰結のコスト」**（§5.7 `S-29`・2026-09-22）。
@@ -63,7 +63,7 @@ export function declarationScalingCost(effect: CardEffect | undefined): Declarat
 
 /** 候補1枚のレベル（読めなければ `0`＝コスト0扱い＝除外しない）。 */
 function levelOf(id: string, cardMap: Map<string, CardData>): number {
-  const lv = Number.parseInt(cardMap.get(getCardNum(id))?.Level ?? '', 10);
+  const lv = Number.parseInt(cardOf(cardMap, id)?.Level ?? '', 10);
   return Number.isFinite(lv) ? lv : 0;
 }
 

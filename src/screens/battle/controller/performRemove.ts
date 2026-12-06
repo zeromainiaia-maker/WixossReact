@@ -1,5 +1,5 @@
 import { collectTrashTriggers as pureCollectTrashTriggers, type TrigCtx } from '../../../engine/triggerCollect';
-import { getCardNum } from '../../../engine/execUtils';
+import { cardOf } from '../../../engine/execUtils';
 import type { CardData, PlayerState, StackEntry } from '../../../types';
 import { clearEndOfAttackEffects } from '../attackDuration';
 import { clearZoneOnSigniLeave } from '../leaveFieldZone';
@@ -75,6 +75,6 @@ export function performRemove(p: {
     if (usedOpp.length > 0) opAfter = { ...opAfter, actions_done: [...(opAfter.actions_done ?? []), ...usedOpp] };
   }
   // 🆕🔴**リムーブのログ**（2026-09-22 バグ報告 `5658e3f6`）＝ルール処理なので engine のログ経路を通らない＝ここで書く。
-  const logs = removedSigniNums.map(cn => `${p.cardMap.get(getCardNum(cn))?.CardName ?? cn}をリムーブ（場からトラッシュ）`);
+  const logs = removedSigniNums.map(cn => `${cardOf(p.cardMap, cn)?.CardName ?? cn}をリムーブ（場からトラッシュ）`);
   return { me: myAfter, opp: opAfter, oppChanged: opAfter !== op, entries, logs };
 }

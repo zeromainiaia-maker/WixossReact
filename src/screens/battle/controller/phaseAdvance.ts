@@ -2,7 +2,7 @@ import type {BattleStateRow, PlayerState, StackEntry, EffectStack, TurnPhase} fr
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import {calcContinuousBlockedActions, collectHandLimits, collectInfectedNoUpZones} from '../../../engine/effectEngine';
 import {drawPhaseDraw} from '../drawPhase';
-import {getCardNum} from '../../../engine/effectExecutor';
+import {cardOf} from '../../../engine/effectExecutor';
 import {resolvePendingExiles} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectDrawTriggers as pureCollectDrawTriggers, collectTurnTriggers as pureCollectTurnTriggers} from '../../../engine/triggerCollect';
@@ -199,8 +199,8 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
       // 既存マーカーを読み、永続フラグ（game_turn_end_trash_to_hand 等）の二重適用を防ぐ。
       const turnEndEffectsAlreadyResolved = !!my.end_turn_effects_resolved;
       const logFacedownEND = (who: string, flipped: string[], trashed: string[]) => {
-        if (flipped.length > 0) appendBattleLogs([`ターン終了時：${who}${flipped.map(n => battleCardMap.get(getCardNum(n))?.CardName ?? n).join('・')}を表向きにする`]);
-        if (trashed.length > 0) appendBattleLogs([`ターン終了時：${who}${trashed.map(n => battleCardMap.get(getCardNum(n))?.CardName ?? n).join('・')}をトラッシュへ`]);
+        if (flipped.length > 0) appendBattleLogs([`ターン終了時：${who}${flipped.map(n => cardOf(battleCardMap, n)?.CardName ?? n).join('・')}を表向きにする`]);
+        if (trashed.length > 0) appendBattleLogs([`ターン終了時：${who}${trashed.map(n => cardOf(battleCardMap, n)?.CardName ?? n).join('・')}をトラッシュへ`]);
       };
       logFacedownEND('', facedownMyEND.flipped, facedownMyEND.trashed);
       logFacedownEND('相手の', facedownOpEND.flipped, facedownOpEND.trashed);

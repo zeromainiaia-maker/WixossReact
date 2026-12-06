@@ -23,19 +23,20 @@ export function payLrigDownCost(
     const hash = id.indexOf('#');
     return hash > 0 ? id.slice(0, hash) : id;
   };
+  const cardOf = (m: Map<string, CardData>, id: string) => m.get(id) ?? m.get(getCardNum(id));
   let remaining = cost.count;
   const field = { ...state.field };
   const paidCards: string[] = [];
   const levelOk = (stack?: string[]) => cost.level === undefined
     // 🆕§5.3 `O-375`＝instance で先に引く（期間つきのレベル上書きは instance キー）。
-    || Number((cardMap.get(stack?.at(-1) ?? '') ?? cardMap.get(getCardNum(stack?.at(-1) ?? '')))?.Level) === cost.level;
+    || Number((cardMap.get(stack?.at(-1) ?? '') ?? cardOf(cardMap, stack?.at(-1) ?? ''))?.Level) === cost.level;
   // 🆕**色限定**（2026-09-05・§5.3 `O-257`＝【ハーモニー】「〈色〉のルリグN体をダウン」）。
   // ⚠**`includes` で見る**＝多色ルリグの `Color` は `白青` のように連結されるので完全一致だと外れる。
   const colorOk = (stack?: string[]) => cost.color === undefined
-    || (cardMap.get(getCardNum(stack?.at(-1) ?? ''))?.Color ?? '').includes(cost.color);
+    || (cardOf(cardMap, stack?.at(-1) ?? '')?.Color ?? '').includes(cost.color);
   // 「《レイラ＝デッドヒート》1体をダウン」＝名前で指定されたルリグだけ（WX26-P1-056）。
   const nameOk = (stack?: string[]) => cost.cardName === undefined
-    || cardMap.get(getCardNum(stack?.at(-1) ?? ''))?.CardName === cost.cardName;
+    || cardOf(cardMap, stack?.at(-1) ?? '')?.CardName === cost.cardName;
   const pay = (stack: string[] | undefined, down: boolean | undefined, markDown: () => void) => {
     const top = stack?.at(-1);
     if (remaining <= 0 || !top || down || !levelOk(stack) || !colorOk(stack) || !nameOk(stack)) return;
@@ -54,7 +55,7 @@ export function payLrigDownCost(
   // ⚠ 呼び出し側（engine の INTERNAL_PAY_LRIG_DOWN* / BattleScreen の各コスト支払い）で個別に書くと必ず
   //   書き忘れが出る＝実UIだけ参照不能になり、フィルタが空ヒット（＝完全 no-op）へ倒れる。
   const levelSum = paidCards.reduce((sum, id) => {
-    const lv = Number((cardMap.get(id) ?? cardMap.get(getCardNum(id)))?.Level);
+    const lv = Number((cardMap.get(id) ?? cardOf(cardMap, id))?.Level);
     return sum + (Number.isFinite(lv) ? lv : 0);
   }, 0);
   return {

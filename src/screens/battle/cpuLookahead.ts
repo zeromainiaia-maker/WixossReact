@@ -7,7 +7,7 @@ import {
   resumeSelectZone, type ExecCtx,
 } from '../../engine/effectExecutor';
 import type { ExecResult } from '../../engine/execUtils';
-import { getCardNum } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
 import { checkActiveCondition } from '../../engine/effectEngine';
 import { onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
@@ -149,7 +149,7 @@ const scoringPowerCap = 1e6;
 function scoringPowerOf(top: string, ctx: LookaheadCtx, powers?: Map<string, number>): number {
   const fromMap = powers?.get(top);
   if (fromMap !== undefined) return Number.isFinite(fromMap) ? fromMap : scoringPowerCap;
-  const raw = (ctx.cardMap.get(getCardNum(top)) ?? ctx.cardMap.get(top))?.Power ?? '';
+  const raw = (cardOf(ctx.cardMap, top) ?? ctx.cardMap.get(top))?.Power ?? '';
   return raw === '∞' ? scoringPowerCap : (parseInt(raw, 10) || 0);
 }
 
@@ -229,7 +229,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
    * ⚠**自分側だけ**＝相手の手札の中身は**非公開**（枚数しか見てよくない）＝相手側で数えるとカンニングになる。
    */
   const guardValue = (st: PlayerState) => {
-    const guards = st.hand.filter(id => (ctx.cardMap.get(getCardNum(id)) ?? ctx.cardMap.get(id))?.Guard === '1').length;
+    const guards = st.hand.filter(id => (cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id))?.Guard === '1').length;
     return Math.min(guards, ctx.policy?.keepGuards ?? DEFAULT_CPU_POLICY.keepGuards) * W.guardKept;
   };
   /**
@@ -242,14 +242,14 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const assistAsArts = (ctx.policy ?? DEFAULT_CPU_POLICY).assistGrowAsArts > 0;
   const artsValue = (st: PlayerState) =>
     st.lrig_deck.filter(id => {
-      const type = (ctx.cardMap.get(getCardNum(id)) ?? ctx.cardMap.get(id))?.Type;
+      const type = (cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id))?.Type;
       return type === 'アーツ' || (assistAsArts && type === 'アシストルリグ');
     }).length * (W.artsKept ?? 0);
   /** センタールリグのレベル（🆕§5.7 `S-18`＝グロウの価値）。 */
   const lrigLevelOf = (st: PlayerState) => {
     const top = st.field.lrig.at(-1);
     if (!top) return 0;
-    const c = ctx.cardMap.get(getCardNum(top)) ?? ctx.cardMap.get(top);
+    const c = cardOf(ctx.cardMap, top) ?? ctx.cardMap.get(top);
     return parseInt(c?.Level ?? '0', 10) || 0;
   };
   const openLanes = (me: PlayerState, them: PlayerState) =>

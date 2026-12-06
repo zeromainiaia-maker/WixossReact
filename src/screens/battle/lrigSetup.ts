@@ -1,5 +1,5 @@
 import type { CardData, PlayerState } from '../../types';
-import { getCardNum } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
 
 /**
  * ゲーム開始時のルリグ配置（§5.6 `C-5` 追補・§5.1 `V-247`・2026-09-17）。
@@ -25,7 +25,7 @@ export function buildLrigSetupState(p: {
 }): PlayerState {
   const used = new Set([p.centerId, p.assistLId, p.assistRId].filter((x): x is string => !!x));
   // ゲーム開始時、センタールリグのコイン欄（ナナシ其ノ零ノ禍等）分のコインを得る
-  const startCoins = Math.min(5, parseInt(p.cardMap.get(getCardNum(p.centerId))?.Coin ?? '0') || 0);
+  const startCoins = Math.min(5, parseInt(cardOf(p.cardMap, p.centerId)?.Coin ?? '0') || 0);
   return {
     life_cloth: [], hand: p.mainWithIds.slice(0, 5), deck: p.mainWithIds.slice(5),
     lrig_deck: p.lrigWithIds.filter(id => !used.has(id)),

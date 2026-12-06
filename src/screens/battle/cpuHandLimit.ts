@@ -1,5 +1,5 @@
 import type { CardData, PlayerState } from '../../types';
-import { getCardNum } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
 import type { CardEffect } from '../../types/effects';
 import { cardStrength } from './cpuCardStrength';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
@@ -18,15 +18,15 @@ import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
  *   - それ以外は**レベルの高い札から**手放す（序盤に出せない札）。同レベルは手札の後ろから。
  */
 const levelOf = (num: string, cardMap: Map<string, CardData>): number => {
-  const lv = parseInt(cardMap.get(getCardNum(num))?.Level ?? '');
+  const lv = parseInt(cardOf(cardMap, num)?.Level ?? '');
   return Number.isFinite(lv) ? lv : -1;
 };
-const isGuard = (num: string, cardMap: Map<string, CardData>): boolean => cardMap.get(getCardNum(num))?.Guard === '1';
+const isGuard = (num: string, cardMap: Map<string, CardData>): boolean => cardOf(cardMap, num)?.Guard === '1';
 
 /** いまのセンタールリグのレベル（ルリグが無ければ 0）。 */
 export function cpuLrigLevelOf(st: PlayerState, cardMap: Map<string, CardData>): number {
   const top = st.field.lrig.at(-1);
-  return top ? parseInt(cardMap.get(getCardNum(top))?.Level ?? '', 10) || 0 : 0;
+  return top ? parseInt(cardOf(cardMap, top)?.Level ?? '', 10) || 0 : 0;
 }
 
 /**
@@ -37,7 +37,7 @@ export function cpuLrigLevelOf(st: PlayerState, cardMap: Map<string, CardData>):
  */
 export function cpuLevelKeep(num: string, cardMap: Map<string, CardData>, lrigLevel: number | undefined, policy?: CpuPolicy): number {
   if (lrigLevel === undefined) return 0;
-  if (cardMap.get(getCardNum(num))?.Type !== 'シグニ') return 0;
+  if (cardOf(cardMap, num)?.Type !== 'シグニ') return 0;
   const base = Math.max(lrigLevel, 1);
   const lv = levelOf(num, cardMap);
   return lv === base || lv === base + 1 ? (policy ?? DEFAULT_CPU_POLICY).levelKeep : 0;
@@ -64,7 +64,7 @@ function discardOrder(
   policy?: CpuPolicy, lrigLevel?: number,
 ): number[] {
   const keep = (num: string) => cpuLevelKeep(num, cardMap, lrigLevel, policy);
-  const strength = (num: string) => cardStrength(cardMap.get(getCardNum(num)), effectsOf?.(num) ?? [], 'deploy', undefined, policy) + (keepBonus?.(num) ?? 0) + keep(num);
+  const strength = (num: string) => cardStrength(cardOf(cardMap, num), effectsOf?.(num) ?? [], 'deploy', undefined, policy) + (keepBonus?.(num) ?? 0) + keep(num);
   return hand.map((_, i) => i).sort((a, b) =>
     Number(isGuard(hand[a], cardMap)) - Number(isGuard(hand[b], cardMap))
     || (effectsOf ? strength(hand[a]) - strength(hand[b])
@@ -88,7 +88,7 @@ function discardOrder(
 export function pickCpuMulliganIndices(
   hand: string[], cardMap: Map<string, CardData>, keeps?: (id: string) => boolean, policy?: CpuPolicy,
 ): number[] {
-  const isSigni = (num: string) => cardMap.get(getCardNum(num))?.Type === 'シグニ';
+  const isSigni = (num: string) => cardOf(cardMap, num)?.Type === 'シグニ';
   const target = policy?.mulliganLv1Target ?? DEFAULT_CPU_POLICY.mulliganLv1Target;
   // 🔑**「足りているか」は引き直す前の手札で測る**（引いた後は分からない＝掘る判断が消える）。
   const lv1InHand = hand.filter(num => isSigni(num) && levelOf(num, cardMap) === 1).length;
@@ -154,7 +154,7 @@ export function pickCpuEnergyChargeIndex(
 ): number {
   if (hand.length === 0) return -1;
   const W = policy ?? DEFAULT_CPU_POLICY;
-  const isSigni = (num: string) => cardMap.get(getCardNum(num))?.Type === 'シグニ';
+  const isSigni = (num: string) => cardOf(cardMap, num)?.Type === 'シグニ';
   /** いま出せるシグニ（レベル ≦ ルリグレベル）。⚠**リミットは見ない**（見るならコストの判定ごと要る＝ここでは枚数の目安）。 */
   const playableNow = (num: string) => isSigni(num) && levelOf(num, cardMap) <= lrigLevel;
   const playableCount = hand.filter(playableNow).length;
@@ -163,7 +163,7 @@ export function pickCpuEnergyChargeIndex(
   const scarce = charge?.emptyZones !== undefined && playableCount <= charge.emptyZones;
   const needColors = new Set(charge?.needColors ?? []);
   const keepValue = (num: string) => {
-    const card = cardMap.get(getCardNum(num));
+    const card = cardOf(cardMap, num);
     const base = cardStrength(card, effectsOf(num), 'deploy', undefined, policy);
     // ① 当分出せない札は割り引く（エナへ回しやすくする）。
     let v = isSigni(num) && levelOf(num, cardMap) >= lrigLevel + 2 ? base * W.chargeFarLevelScale : base;

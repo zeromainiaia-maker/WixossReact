@@ -86,6 +86,12 @@ export type TurnPhase =
   | 'END';
 
 export interface CardData {
+  /**
+   * 🆕2026-12-06（§5.8 `WX19-024`）＝**レベル参照の別名**（「レベル４として扱ってもよい」）。解決する側（効果の持ち主）の
+   *   cardMap にだけ、その持ち主のデッキ・手札・トラッシュのカードへ載せる（`applyLevelReferenceAliases`）。
+   *   `matchesFilter` のレベルと「それぞれレベルの異なる」がこれも見る。
+   */
+  levelAliases?: number[];
   CardNum: string;
   CardName: string;
   ImgURL: string;

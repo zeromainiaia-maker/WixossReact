@@ -3,7 +3,7 @@ import { liveEffectsOf } from '../../../engine/triggerCollect';
 import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import {collectNaturalTrapTrigger} from '../../../engine/naturalTrap';
 import {calcFieldPowers, checkActiveCondition, collectGrantedFromLayer} from '../../../engine/effectEngine';
-import {getCardNum} from '../../../engine/effectExecutor';
+import {getCardNum, cardOf} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {type TrigCtx, collectAttackerSelfTriggers as pureCollectAttackerSelfTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectSigniAttackDelayedTriggers as pureCollectSigniAttackDelayedTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectTrashTriggers as pureCollectTrashTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectAttackerSelfDelayedTriggers as pureCollectAttackerSelfDelayedTriggers, attackerSelfUsedIds} from '../../../engine/triggerCollect';
 import {type PlayerState, type StackEntry} from '../../../types';
@@ -379,7 +379,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
             playerId: defenderId,
             cardNum: defLrigTop,
             effectId: de.effectId,
-            label: `${ctx.cardMap.get(getCardNum(defLrigTop))?.CardName ?? defLrigTop} の【自】効果（正面が空のアタックを無効化）`,
+            label: `${cardOf(ctx.cardMap, defLrigTop)?.CardName ?? defLrigTop} の【自】効果（正面が空のアタックを無効化）`,
             effect: de,
           } satisfies StackEntry);
         }
@@ -396,7 +396,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
         playerId: defenderId,
         cardNum,
         effectId: effect.effectId,
-        label: `${ctx.cardMap.get(getCardNum(cardNum))?.CardName ?? cardNum} の【起】効果（相手シグニのアタックに応答）`,
+        label: `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum} の【起】効果（相手シグニのアタックに応答）`,
         effect,
         triggeringCardNum: myTopNum, // 「アタックしているシグニ」＝アタッカー
       } satisfies StackEntry)));

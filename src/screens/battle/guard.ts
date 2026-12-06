@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
-import { getCardNum } from '../../engine/execUtils';
+import { getCardNum, cardOf } from '../../engine/execUtils';
 import { collectOppExtraGuardFromHand, collectOppGuardExtraColorlessCost } from '../../engine/effectEngine';
 
 /** 現在の所有者盤面で、手札のカードを【ガード】として使用できるかを判定する。 */
@@ -25,7 +25,7 @@ export function canCardGuard(
 
   const centerLrigNum = ownerState.field.lrig.at(-1);
   const centerLrigClass = centerLrigNum
-    ? cardMap.get(getCardNum(centerLrigNum))?.CardClass ?? ''
+    ? cardOf(cardMap, centerLrigNum)?.CardClass ?? ''
     : '';
   return centerLrigClass.includes(requiredClass);
 }
@@ -35,7 +35,7 @@ export function guardAlternativeClassCandidates(
   ownerState: PlayerState, signiClass: string, cardMap: Map<string, CardData>,
 ): { handIndices: number[]; energyNums: string[] } {
   const matches = (num: string): boolean => {
-    const card = cardMap.get(getCardNum(num));
+    const card = cardOf(cardMap, num);
     return card?.Type === 'シグニ' && (card.CardClass ?? '').includes(signiClass);
   };
   return {
@@ -117,7 +117,7 @@ export function guardableHandIndices(p: GuardableHandInput): number[] {
   const declaredRestrictLvs = op.declared_guard_restrict_levels ?? [];
   const out: number[] = [];
   my.hand.forEach((num, i) => {
-    const card = cardMap.get(getCardNum(num));
+    const card = cardOf(cardMap, num);
     if (!my.optional_discard_guard_enabled) {
       const classGuardable = p.handGuardClasses.length > 0 && card?.Type === 'シグニ'
         && p.handGuardClasses.some(cls => card?.CardClass?.includes(cls));

@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { getCardNum } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
 import { activatedEnergyCostStr, selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
 import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from './cpuHandLimit';
 import { evaluateBoard, simulateEffect, type LookaheadCtx } from './cpuLookahead';
@@ -76,7 +76,7 @@ function selectOffFieldCost(
   // 手札を捨てるコスト＝強さの低い札から（`pickCpuHandLimitDiscards` と同じ並び）。
   const hd = trashActivateHandDiscard(effect.cost);
   if (hd) {
-    const matching = actor.hand.map((id, i) => ({ id, i })).filter(({ id }) => hd.matches(p.cardMap.get(id) ?? p.cardMap.get(getCardNum(id))));
+    const matching = actor.hand.map((id, i) => ({ id, i })).filter(({ id }) => hd.matches(p.cardMap.get(id) ?? cardOf(p.cardMap, id)));
     if (matching.length < hd.count) return null;
     const picked = pickCpuHandLimitDiscards(matching.map(m => m.id), hd.count, p.cardMap, p.effectsOf, undefined, p.policy, cpuLrigLevelOf(actor, p.cardMap));
     sel.handDiscard = new Set(picked.map(k => matching[k].i));
@@ -110,7 +110,7 @@ export function pickCpuHandActivateFieldTrash(
   if (!ft) return new Set();
   const strength = (zi: number) => {
     const top = actor.field.signi[zi]!.at(-1)!;
-    const c = cardMap.get(getCardNum(top));
+    const c = cardOf(cardMap, top);
     return [parseInt(c?.Level ?? '0', 10) || 0, effectivePowers?.get(top) ?? (parseInt(c?.Power ?? '0', 10) || 0)] as const;
   };
   const zones = handActivateFieldTrashZones(effect, actor, cardMap)

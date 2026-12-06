@@ -1,7 +1,7 @@
 import { consumeDelayedOnceByKey } from '../delayedTrigger';
 import { findSigniAutoPayGate, isSigniAutoAbility, wrapSigniAutoPayGate } from '../../../engine/blockAction';
 import { collectForcedTargets } from '../../../engine/effectEngine';
-import { type ExecCtx, applyRefreshOnDone, executeEffect, getCardNum } from '../../../engine/effectExecutor';
+import { type ExecCtx, applyRefreshOnDone, executeEffect, cardOf } from '../../../engine/effectExecutor';
 import { initStack, isReadyToResolve, isStackDone, pushToStack, shiftQueue } from '../../../engine/effectStack';
 import { pendingRespondsOpponent, resolvePendingExiles } from '../../../engine/execUtils';
 import { type TrigCtx, collectAbilityActivatedTriggers as pureCollectAbilityActivatedTriggers, collectTargetedTriggers as pureCollectTargetedTriggers, collectTrapActivateTriggers as pureCollectTrapActivateTriggers, collectTrapSetTriggers as pureCollectTrapSetTriggers } from '../../../engine/triggerCollect';
@@ -183,7 +183,7 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
 
   // FORCE_TARGET_SELF: opp_field SELECT_TARGETで強制対象シグニが候補にある場合、候補を絞る
   if (!result.done && result.pending.type === 'SELECT_TARGET' && result.pending.targetScope === 'opp_field') {
-    const effectSourceCardType = deps.cardMap.get(getCardNum(entry.cardNum))?.Type;
+    const effectSourceCardType = cardOf(deps.cardMap, entry.cardNum)?.Type;
     const forcedNums = collectForcedTargets(otherState, ownerStateForCtx, deps.cardMap, deps.effectsMap, !isOwnerTurn, effectSourceCardType);
     const forcedInCands = forcedNums.filter(n => result.done === false && result.pending.type === 'SELECT_TARGET' && result.pending.candidates.includes(n));
     if (forcedInCands.length > 0 && result.done === false && result.pending.type === 'SELECT_TARGET' && forcedInCands.length < result.pending.candidates.length) {

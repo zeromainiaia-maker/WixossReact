@@ -1,6 +1,6 @@
 import { isKizunaActive } from '../../../engine/effectEngine';
 import { liveEffectsOf } from '../../../engine/triggerCollect';
-import { evalUseCondition, getCardNum, matchesFilter } from '../../../engine/effectExecutor';
+import { evalUseCondition, cardOf, matchesFilter } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectLifeBurstActivatedTriggers, collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
@@ -261,7 +261,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     //   ⚠発生源が不明（`crash_source_card_num` 無し）なら**限定付きのカウンターは発火しない**
     //     （fail-closed）。限定の無いカウンター（`WXDi-P12-030-E1`）は従来どおり常に発火する。
     const crasherType: 'lrig' | 'signi' | undefined = crashSourceCardNum
-      ? (ctx.cardMap.get(getCardNum(crashSourceCardNum))?.Type === 'ルリグ' ? 'lrig' : 'signi')
+      ? (cardOf(ctx.cardMap, crashSourceCardNum)?.Type === 'ルリグ' ? 'lrig' : 'signi')
       : undefined;
     const counterHits = (byEffect ? [] : (my.life_crash_counters ?? []))
       .map((c, i) => ({ c, i }))

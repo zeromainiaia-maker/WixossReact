@@ -3,7 +3,7 @@ import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import { signiStackAt, isZoneDown } from '../../engine/cheerZone';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { calcContinuousBlockedActions, calcFieldPowers, checkActiveCondition, collectInfectedActivateBlockedSigni, isKizunaActive } from '../../engine/effectEngine';
-import { analyzeBeatSigniCost, beatSigniCostCount, evalUseCondition, getCardNum, matchesFilter, isHandGainBlockedForCost } from '../../engine/effectExecutor';
+import { analyzeBeatSigniCost, beatSigniCostCount, evalUseCondition, getCardNum, cardOf, matchesFilter, isHandGainBlockedForCost } from '../../engine/effectExecutor';
 import { countAcce } from '../../utils/acce';
 import { fieldTrashGroupsAffordable, fieldTrashSelectableZones } from './fieldLimit';
 import { payLrigDownCost } from './lrigDownCost';
@@ -58,7 +58,7 @@ function canPayExileLrigFromLrigDeck(eff: CardEffect, my: PlayerState, cardMap: 
   const c = eff.cost?.exileLrigFromLrigDeck;
   if (!c) return true;
   const n = my.lrig_deck.filter(num => {
-    const card = cardMap.get(getCardNum(num));
+    const card = cardOf(cardMap, num);
     if (!card) return false;
     if (!c.story) return true;
     return (card.CardClass ?? '').split(/[/／]/).map(x => x.trim()).includes(c.story);
@@ -126,7 +126,7 @@ function energyTrashAffordableFor(e: CardEffect, my: PlayerState, cardMap: Map<s
   if (!spec) return true;
   const idx = my.energy
     .map((num, i) => ({ num, i }))
-    .filter(x => matchesFilter(cardMap.get(getCardNum(x.num)), spec.filter))
+    .filter(x => matchesFilter(cardOf(cardMap, x.num), spec.filter))
     .slice(0, spec.count)
     .map(x => x.i);
   return energyTrashCostSatisfied(my.energy, new Set(idx), spec, cardMap);
@@ -251,7 +251,7 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
     !(e.cost?.discardGroups && !discardGroupsAffordable(my.hand, e.cost.discardGroups, cardMap)) &&
     // 🆕**discardVariable**（「＜宇宙＞のシグニを1枚以上捨てる」）＝最低枚数を満たす手札が要る。
     !(e.cost?.discardVariable && my.hand.filter(n =>
-      !e.cost!.discardVariable!.filter || matchesFilter(cardMap.get(getCardNum(n)), e.cost!.discardVariable!.filter),
+      !e.cost!.discardVariable!.filter || matchesFilter(cardOf(cardMap, n), e.cost!.discardVariable!.filter),
     ).length < (e.cost.discardVariable.min ?? 1)) &&
     // 🆕**charmTrashVariable**（「チャームを1枚以上トラッシュ」）＝最低枚数のチャームが要る。
     !(e.cost?.charmTrashVariable
@@ -284,7 +284,7 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
       const ftTop = my.field.signi[zi]?.at(-1);
       if (!ftTop) return false;
       if (e.cost!.fieldTrash!.excludeSelf && zi === zoneIndex) return false;
-      return !e.cost!.fieldTrash!.filter || matchesFilter(cardMap.get(getCardNum(ftTop)), e.cost!.fieldTrash!.filter);
+      return !e.cost!.fieldTrash!.filter || matchesFilter(cardOf(cardMap, ftTop), e.cost!.fieldTrash!.filter);
     }).length < e.cost.fieldTrash.count) &&
     // fieldBanish: バニッシュできるシグニ（excludeSelf=自身を除く）が必要数いないと支払えない（§5.3 `O-67`）。
     // ⚠行き先はエナゾーンだが**可否の軸は fieldTrash と同じ**（候補が必要数いるか）。

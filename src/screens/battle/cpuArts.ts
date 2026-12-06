@@ -1,7 +1,7 @@
 import { isZoneFrozen } from '../../engine/cheerZoneView';
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect, EffectAction } from '../../types/effects';
-import { getCardNum } from '../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { matchesFilter } from '../../engine/execUtils';
 import { type ArtsPayerCtx, type ArtsUseCheck, listUsableArts } from './artsUseGate';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
@@ -149,7 +149,7 @@ export function removalTargetExists(
       const target = obj.target as { filter?: Parameters<typeof matchesFilter>[1] };
       const delta = obj.delta as number;
       if (tops.some(id => {
-        const card = cardMap.get(getCardNum(id));
+        const card = cardOf(cardMap, id);
         const power = powers?.get(id) ?? (parseInt(card?.Power ?? '', 10) || 0);
         return power + delta <= 0 && matchesFilter(card, target.filter, powers?.get(id));
       })) { found = true; return; }
@@ -157,7 +157,7 @@ export function removalTargetExists(
     if (type && REMOVAL_TYPES.has(type)) {
       const target = obj.target as { type?: string; owner?: string; filter?: Parameters<typeof matchesFilter>[1] } | undefined;
       if (target?.owner === 'opponent' && target?.type === 'SIGNI'
-        && tops.some(id => matchesFilter(cardMap.get(getCardNum(id)), target.filter, powers?.get(id)))) { found = true; return; }
+        && tops.some(id => matchesFilter(cardOf(cardMap, id), target.filter, powers?.get(id)))) { found = true; return; }
     }
     for (const v of Object.values(obj)) walk(v);
   };

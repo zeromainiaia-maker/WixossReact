@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { EffectCost } from '../../types/effects';
-import { getCardNum } from '../../engine/effectExecutor';
+import { cardOf } from '../../engine/effectExecutor';
 import { matchesFilter } from '../../engine/execUtils';
 
 type Spec = NonNullable<EffectCost['multiZoneExile']>;
@@ -8,7 +8,7 @@ type Spec = NonNullable<EffectCost['multiZoneExile']>;
 /** その領域にある、コスト条件に合う札（instanceId／CardNum のまま返す）。 */
 function matchesIn(state: PlayerState, zone: Spec['zones'][number], spec: Spec, cardMap: Map<string, CardData>): string[] {
   const pool = zone === 'hand' ? state.hand : zone === 'energy' ? state.energy : state.trash;
-  return pool.filter(n => !spec.filter || matchesFilter(cardMap.get(getCardNum(n)), spec.filter));
+  return pool.filter(n => !spec.filter || matchesFilter(cardOf(cardMap, n), spec.filter));
 }
 
 /**

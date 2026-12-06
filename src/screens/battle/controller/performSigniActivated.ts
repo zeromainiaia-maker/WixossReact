@@ -1,5 +1,5 @@
 import { coinLedger } from '../../../engine/coinAbilityNegation';
-import { beatSigniCostCount, getCardNum, payBeatSigniCost, removeFromField } from '../../../engine/effectExecutor';
+import { beatSigniCostCount, cardOf, payBeatSigniCost, removeFromField } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
@@ -106,7 +106,7 @@ export const performSigniActivated = async (
       return s + lv;
     }, 0);
     const fixedDiscardLevelSum = discardedCards.reduce((s, cn) => {
-      const lv = parseInt((ctx.cardMap.get(cn) ?? ctx.cardMap.get(getCardNum(cn)))?.Level ?? '0', 10) || 0;
+      const lv = parseInt((ctx.cardMap.get(cn) ?? cardOf(ctx.cardMap, cn))?.Level ?? '0', 10) || 0;
       return s + lv;
     }, 0);
     // 🔴2026-10-24＝**`handBottomDeck` の選択はここで手札から抜かない**（抜くのは下の `payHandBottomDeckCost`）。
@@ -252,7 +252,7 @@ export const performSigniActivated = async (
     }
     // trash_self: このシグニを場からトラッシュに置く（起動コスト）
     if (effect.cost?.trash_self) {
-      const selfLevel = parseInt((ctx.cardMap.get(cardNum) ?? ctx.cardMap.get(getCardNum(cardNum)))?.Level ?? '', 10);
+      const selfLevel = parseInt((ctx.cardMap.get(cardNum) ?? cardOf(ctx.cardMap, cardNum))?.Level ?? '', 10);
       const afterRemove = removeFromField(cardNum, paid);
       paid = {
         ...afterRemove,

@@ -1,7 +1,7 @@
 // 効果インタラクション モーダル（SELECT_TARGET/SEARCH/CHOOSE/LOOK_AND_REORDER/整列/ゾーン選択等の pending_effect 解決UI）。BattleScreen.tsx から Stage 1 で抽出。
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
-import { getCardNum } from '../../../engine/effectExecutor';
+import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { costSlotIsAny, formatCostSlot, energyMatchesCostSlot, canAddToSelection, satisfiesSelectionConstraint, maxConstrainedSelectionSize } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
 import { buildOptionalCostPayload, optionalCostOptions } from '../optionalCostUi';
@@ -1066,7 +1066,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {inter.targets.map(n => (
                     <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between' }}>
-                      <span style={{ color: C.text, fontSize: 13 }}>{battleCardMap.get(getCardNum(n))?.CardName ?? n}</span>
+                      <span style={{ color: C.text, fontSize: 13 }}>{cardOf(battleCardMap, n)?.CardName ?? n}</span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <button data-testid={`alloc-minus-${n}`} onClick={() => bump(n, -1)} disabled={loading || (allocDraft[n] ?? 0) === 0}
                           style={{ padding: '4px 10px', borderRadius: 6, border: C.borderUI, backgroundColor: C.bgButton, color: C.text, cursor: 'pointer' }}>−</button>
@@ -1118,7 +1118,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   </p>
                   <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                     {inter.signiNums.map(n => {
-                      const c = battleCardMap.get(getCardNum(n));
+                      const c = cardOf(battleCardMap, n);
                       const selected = selectedPair.includes(n);
                       return (
                         <button key={n} onClick={() => togglePair(n)} disabled={loading}
@@ -1150,7 +1150,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
             );
           }
           if (inter.mode === 'swap') {
-            const sourceCardRS = inter.swapSourceNum ? battleCardMap.get(getCardNum(inter.swapSourceNum)) : undefined;
+            const sourceCardRS = inter.swapSourceNum ? cardOf(battleCardMap, inter.swapSourceNum) : undefined;
             return createPortal(
               <div style={{ position: 'fixed', inset: 0, zIndex: 4000, backgroundColor: 'rgba(0,0,0,0.92)',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
@@ -1162,7 +1162,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   </p>
                   <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
                     {inter.signiNums.map(n => {
-                      const c = battleCardMap.get(getCardNum(n));
+                      const c = cardOf(battleCardMap, n);
                       return (
                         <button key={n} onClick={() => handleRearrangeSigniConfirm([n])} disabled={loading}
                           style={{ border: C.borderCard, borderRadius: 7, background: C.bgButton, padding: 6, color: C.text, cursor: 'pointer' }}>
@@ -1211,7 +1211,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
                   {([0, 1, 2] as const).map(zi => {
                     const occ = rearrangeSlots[zi];
-                    const c = occ ? battleCardMap.get(getCardNum(occ)) : undefined;
+                    const c = occ ? cardOf(battleCardMap, occ) : undefined;
                     return (
                       <div key={zi} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
                         <div style={{ width: 52, height: 73, borderRadius: 4, border: C.borderCard,
@@ -1227,7 +1227,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 {/* 各シグニのゾーン割り当て */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {inter.signiNums.map(n => {
-                    const c = battleCardMap.get(getCardNum(n));
+                    const c = cardOf(battleCardMap, n);
                     const curZone = rearrangeSlots.indexOf(n);
                     return (
                       <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
