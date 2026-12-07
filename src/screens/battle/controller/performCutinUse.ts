@@ -412,6 +412,8 @@ export const performCutinUse = async (
         ...(cutinBeginNextTurn ? { beginNextTurn: cutinBeginNextTurn } : {}),
         // 🆕発動中の効果欄＝盤面の `pending_spell` は相手のスペル＝発動元はこのカットイン。
         lingeringSource: { playerId: p.actorId, cardNum: cutinInstanceId, effectId: cutinEff.effectId },
+        // 🆕2026-12-08（バグ報告 `8c33e3e3`）＝スペルを使った側に「相手が何を使ったか」を見せる。
+        cutinUsed: { card_num: cutinInstanceId, by: p.actorId },
       }));
     } finally {
       ctx.io.setLoading(false);

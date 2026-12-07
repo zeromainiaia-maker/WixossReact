@@ -14,7 +14,7 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
-import { BUG_TAGS, buildBugReport, type BugReportRow, type BugTagId } from '../bugReport';
+import { BUG_TAGS, buildBugReport, type BugReportRow, type BugTagId, type CpuReportDeck } from '../bugReport';
 import { supabase } from '../../../supabaseClient';
 import { BUILD_ID } from '../../../version';
 import type { BattleModalCtx } from './types';
@@ -26,6 +26,8 @@ interface EndConfirmModalProps {
   handleEnd: () => void;
   /** 🆕「手を戻す」（2026-09-23）。SQL 未適用の環境では `undefined`＝ボタンごと出ない。 */
   rewind?: RewindEntry;
+  /** 🆕2026-12-07＝CPU 対戦なら CPU の山と作戦データ（報告に載せる＝あとで CPU の判断を考え直せるように）。 */
+  cpuDeck?: CpuReportDeck;
 }
 
 export function EndConfirmModal(p: EndConfirmModalProps) {
@@ -36,7 +38,7 @@ export function EndConfirmModal(p: EndConfirmModalProps) {
       onClose={() => p.setShowEndConfirm(false)}
       onEnd={p.handleEnd}
       loading={loading}
-      buildReport={(tag, comment) => buildBugReport({ bs, myUserId: user.id, tag, comment, appVersion: BUILD_ID })}
+      buildReport={(tag, comment) => buildBugReport({ bs, myUserId: user.id, tag, comment, appVersion: BUILD_ID, cpuDeck: p.cpuDeck })}
       sentNote={`ターン${bs.turn_count} / ${bs.turn_phase} の盤面を保存しました`}
       rewind={p.rewind}
     />

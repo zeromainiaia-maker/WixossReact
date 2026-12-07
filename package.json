@@ -1,7 +1,7 @@
 {
   "name": "wixossreact",
   "private": true,
-  "version": "0.839",
+  "version": "0.840",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -47,7 +47,8 @@
     "census:traceinv": "node --max-old-space-size=8192 scripts/censusTraceInvariants.mjs",
     "census:srcecho": "node scripts/censusSrcEcho.mjs",
     "census:play": "tsx scripts/censusPlay.ts",
-    "replay:spectate": "tsx scripts/replaySpectateReport.ts"
+    "replay:spectate": "tsx scripts/replaySpectateReport.ts",
+    "replay:cpu": "tsx scripts/replayCpuReport.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.99.0",

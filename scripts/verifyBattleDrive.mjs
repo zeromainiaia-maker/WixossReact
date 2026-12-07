@@ -2652,9 +2652,22 @@ const scenarios = {
       const after = await H.queryState();
       if (after?.error || !after) return { pass: false, detail: '🔴報告後に対戦が消えている（ルームが無い）' };
       await page.screenshot({ path: `${SHOT}/bugreport-3-back.png`, fullPage: true });
+      // ⑥ 🆕2026-12-07＝**CPU 対戦の報告には CPU の山と作戦データが載る**（`scripts/replayCpuReport.ts` が読む）。
+      //   🔑盤面（`row`）には作戦データが無い＝載っていないと、報告のあとに作戦を直したら同じ判断を考え直せない。
+      const saved = await page.evaluate(async ({ SUPA_URL, ANON }) => {
+        const key = Object.keys(localStorage).find((k) => /^sb-.*-auth-token$/.test(k));
+        const sess = JSON.parse(localStorage.getItem(key)); const h = { apikey: ANON, Authorization: `Bearer ${sess.access_token}` };
+        const r = await fetch(`${SUPA_URL}/rest/v1/bug_reports?comment=eq.${encodeURIComponent('V-238 自動テストの報告')}&select=snapshot,created_at&order=created_at.desc&limit=1`, { headers: h });
+        const row = (await r.json())?.[0];
+        const d = row?.snapshot?.cpu?.deck;
+        return row ? { hasCpu: !!d, name: d?.name ?? null, main: d?.mainDeck?.length ?? 0, lrig: d?.lrigDeck?.length ?? 0, hasPlan: !!d?.plan, center: d?.roles?.centerLrig ?? null } : null;
+      }, { SUPA_URL, ANON });
+      if (!saved) return { pass: false, detail: '🔴送った報告が読めない（RLS か送信の失敗）' };
+      if (!saved.hasCpu || saved.main === 0 || !saved.hasPlan) return { pass: false, detail: `🔴報告に CPU の山と作戦データが載っていない（${JSON.stringify(saved)}）` };
       return {
         pass: true,
-        detail: `報告を送信→対戦に戻れた（タグ未選択で送信不可=${disabledBeforeTag}／戻ったあとも phase=${after.turnPhase ?? '-'} turn=${after.turnCount ?? '-'} で継続）`,
+        detail: `報告を送信→対戦に戻れた（タグ未選択で送信不可=${disabledBeforeTag}／戻ったあとも phase=${after.turnPhase ?? '-'} turn=${after.turnCount ?? '-'} で継続）`
+          + `／CPU の山「${saved.name}」メイン${saved.main}枚・ルリグ${saved.lrig}枚・センター${saved.center}・作戦データあり`,
       };
     },
   },
@@ -18160,7 +18173,11 @@ async function injectScenario(page, spec, auth = null) {
             queue: (top.effectStack.queue ?? []).map(e => (e && e.playerId === null ? { ...e, playerId: uid } : e)),
           }
         : null,
-      pending_effect: null, pending_spell: top.pendingSpell ?? null,
+      // 🆕2026-12-08＝`caster_id: null`／`cutins_used[].by: null` は実 uid で埋める（自分が使ったスペルの窓を作る）。
+      // 🆕2026-12-08＝`top.pendingEffect`（`respondPlayerId: null` は実 uid）＝相手の効果が自分の答えを待つ局面を作る。
+      pending_effect: top.pendingEffect ? { ...top.pendingEffect, respondPlayerId: top.pendingEffect.respondPlayerId ?? uid } : null, pending_spell: top.pendingSpell
+        ? { ...top.pendingSpell, caster_id: top.pendingSpell.caster_id ?? uid }
+        : null,
       // ログもシナリオごとに白紙化する。前シナリオのログ行（「アーツ使用: …」等）が盤面テキストに残ると
       // clickTextOrBtn の部分一致テキストクリックがログ行を掴み続けて本来のUI操作に到達しない
       // （バッチ実行時のみ lrigundermoved が txt:使用 を空クリックし続けて FAIL した真因）。findLog の偽陽性も防ぐ。
@@ -54834,6 +54851,66 @@ scenarios.o283CounterSpellPlayFreeCarriesCardNum = {
   },
 };
 order.push('o283CounterSpellPlayFreeCarriesCardNum');
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 2026-12-08 バグ報告 `8c33e3e3`＝**スペルを使った側に、相手が使ったカットインを見せる**。
+//   旧＝「〇〇 発動中／相手のカットイン応答を待っています...」が出続けるだけで、相手が何を使ったか分からなかった。
+// 🔑観測点＝`data-testid="spell-cutin-used"`（`SpellCutinOverlays.tsx`）。`pending_spell.cutins_used` を注入して窓を作る。
+// ⚠反転＝`cutins_used` が無い窓では出ない（「常に何か出ている」と区別する）。
+// ⚠CPU が応答（パス）すると窓が閉じる＝注入の直後から数回だけ見る。
+// ═════════════════════════════════════════════════════════════════════════════
+function mkSpellCutinUsedShown(withCutin) {
+  return {
+    title: `バグ報告 8c33e3e3：スペルを使った側に相手のカットインを表示する（${withCutin ? '使われた' : '反転＝使われていない'}）`,
+    spec: {
+      hostSet: {
+        'field.signi': [null, null, null],
+        'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+        'field.free_zone': [], 'field.beat_zone': [],
+        hand: [], energy: [], trash: [], lrig_deck: [], lrig_trash: [],
+      },
+      guestSet: {
+        'field.signi': [null, null, null],
+        'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+        'field.free_zone': [], 'field.beat_zone': [],
+        hand: [], energy: [], trash: [], lrig_deck: [],
+      },
+      top: {
+        active: 'host', turn_phase: 'MAIN', turn_count: 2,
+        // ⚠CPU は窓が開くとすぐパスする＝相手（CPU）のカットインの効果が**こちらの答えを待っている**局面にして窓を保つ。
+        pendingEffect: {
+          sourcePlayerId: CPU_PLAYER_ID, sourceCardNum: 'WD01-008#7998', effectId: 'WD01-008-E1', respondPlayerId: null,
+          interaction: { type: 'CHOOSE', count: 1, options: [{ id: 'a', label: '確認', available: true, action: { type: 'DRAW', owner: 'self', count: 0 } }] },
+        },
+        pendingSpell: {
+          caster_id: null, card_num: 'WD01-018#7999',
+          ...(withCutin ? { cutins_used: [{ card_num: 'WD01-008#7998', by: CPU_PLAYER_ID }] } : {}),
+        },
+      },
+    },
+    async drive(page, H) {
+      let seenOverlay = false, seenCutin = false, text = '';
+      for (let s = 0; s < 150; s++) {
+        await page.waitForTimeout(20);
+        if (!seenOverlay) seenOverlay = await page.getByText('発動中', { exact: false }).first().isVisible().catch(() => false);
+        const el = page.getByTestId('spell-cutin-used').first();
+        if (await el.count() && await el.isVisible().catch(() => false)) { seenCutin = true; text = (await el.textContent().catch(() => '')) ?? ''; break; }
+      }
+      H.log(`  overlay=${seenOverlay} cutin=${seenCutin} text=${text}`);
+      if (!seenOverlay) return { pass: false, detail: '前提崩れ＝「発動中」の表示が出ていない' };
+      if (withCutin) {
+        return seenCutin && text.includes('バロック・ディフェンス')
+          ? { pass: true, detail: `相手のカットインを表示（${text}）` }
+          : { pass: false, detail: `🔴相手のカットインが表示されない（${text || 'なし'}）` };
+      }
+      return !seenCutin ? { pass: true, detail: '使われていない窓では出ない（反転）' } : { pass: false, detail: `🔴使われていないのに表示（${text}）` };
+    },
+  };
+}
+scenarios.bugSpellCutinUsedShown = mkSpellCutinUsedShown(true);
+order.push('bugSpellCutinUsedShown');
+scenarios.bugSpellCutinUsedShownNone = mkSpellCutinUsedShown(false);
+order.push('bugSpellCutinUsedShownNone');
 
 scenarios.o266GuardAltEnergyGuardCard = mkO266GuardAltEnergyGuardCard(true);
 order.push('o266GuardAltEnergyGuardCard');

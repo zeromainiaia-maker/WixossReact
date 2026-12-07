@@ -14,6 +14,7 @@ import { effectProtectionMaterials, effectProtectionCtxFields } from '../src/scr
 import { performKeyActivated } from '../src/screens/battle/controller/performKeyActivated';
 import { canActivateKeyEffect, listActivatableKeyEffects } from '../src/screens/battle/keyActivateGate';
 import { pickCpuKeyActivated } from '../src/screens/battle/cpuKeyActivate';
+import { onlyDeniesOppAttackThisTurn } from '../src/screens/battle/cpuActivate';
 import fs from 'fs';
 import { join, sep } from 'path';
 import { execFileSync } from 'child_process';
@@ -91914,6 +91915,12 @@ test('§5.6 C-0: バグ報告のペイロード（再現に要るものが欠け
     '対話が無いときは null（false と混ぜない）');
 
   // ⑥ スタック残数は `verifyBattleDrive.mjs` の queryState と同じ数え方
+  // ⑦ 🆕2026-12-07＝CPU 対戦の報告は CPU の山と作戦データを載せる（`scripts/replayCpuReport.ts` が読む）／人どうしは載せない。
+  const cpuDeck = { name: 'CPU山', lrigDeck: ['L1'], mainDeck: ['M1', 'M2'], roles: { centerLrig: 'L1', assistLrigL: null, assistLrigR: null },
+    plan: { combos: [{ steps: [{ num: 'M1', use: 'deploy' }, { num: 'M2', use: 'deploy' }] }] } } as never;
+  const rCpu = buildBugReport({ bs: mkRow(), myUserId: HOST, tag: 'other', comment: '', appVersion: 'v', cpuDeck });
+  eq(JSON.stringify(rCpu.snapshot.cpu?.deck), JSON.stringify(cpuDeck), '🔴CPU の山と作戦データが報告に載っていない＝あとで同じ判断を考え直せない');
+  eq('cpu' in rHost.snapshot, false, '人どうしの対戦の報告に CPU の山の欄が出ている');
   eq(stackLenOf(null), 0, 'スタック無しは 0');
   eq(stackLenOf({ orderTurnDone: true, orderOppDone: true, queue: [1, 2] } as never), 2, '整列後は queue 長');
   eq(stackLenOf({ orderTurnDone: false, orderOppDone: false, pendingTurn: [1], pendingOpp: [2, 3] } as never), 3,
@@ -92998,6 +93005,13 @@ test('§5.7 S-16 前半の探索：幅0で無効・扱えない手は選ばな�
   eq(JSON.stringify([actor, opponent]), snapshot, '🔴探索が渡した盤面を書き換えた');
   // ⑥ 展開の上限（安全弁）＝`nodeCap` を超えて広げない
   eq(searchCpuMove(ctx, 'MAIN', { width: 4, depth: 4, pendingSpell: false, nodeCap: 1 }).nodes <= 1, true, '🔴展開の上限を超えて探索した');
+  // ⑦ 🆕2026-12-07＝根の候補ごとの最善（`scripts/replayCpuReport.ts` が「なぜその手を打たなかったか」を読む口）
+  //   ＝候補の数だけ並び、選んだ手の行の点数は最善の手順の点数と一致し、どの行も最善を超えない。
+  eq(r.roots.length, r.candidates, '🔴根の候補ごとの最善が候補の数だけ並んでいない');
+  const chosenRoot = r.roots.find(x => describeCpuMove(x.move) === describeCpuMove(r.move!));
+  eq(chosenRoot?.score, r.score, '🔴選んだ手の行の点数が最善の手順の点数と違う');
+  ok(r.roots.every(x => x.score === null || x.score <= r.actionScore), '🔴最善を超える候補の行がある');
+  ok(r.roots.every(x => describeCpuMove(x.line[0]) === describeCpuMove(x.move)), '🔴候補の行の手順がその候補から始まっていない');
 }));
 
 test('2026-09-25 探索でも【ガード】を1枚残す（ほかに出せるシグニがあるときだけ）', () => withSavedCursor(() => {
@@ -101392,6 +101406,63 @@ test('2026-10-22 バグ報告 212005fc：「アタックできない」を付与
   eq(JSON.stringify(assistLrigAttackableSlots(assist, cardMap as Map<string, CardData>)), JSON.stringify(['assist_l']), '前提: アシストはアタックできる');
   eq(JSON.stringify(assistLrigAttackableSlots({ ...assist, keyword_grants: { [lv]: ['アタックできない'] } } as PlayerState, cardMap as Map<string, CardData>)), '[]', '🔴アシストの判定が付与された「アタックできない」を見ていない');
   ok(screenWithCardActions().includes("lrigBlockALK === 'GRANTED_CANNOT_ATTACK'"), '🔴ボタンが「アタック不可」を示していない');
+}));
+
+test('2026-12-08 バグ報告 dee89fb4：効果で場に出したキー（WDK11-001-E3 → WDK11-009）の【出】が誘発する', () => withSavedCursor(() => {
+  // 🔴旧＝`PLACE_KEY_FROM_LRIG_DECK` はキー自身の【出】を発動させない近似＝《ＧＦ　ノーマン＆レイ》の【出】（相手のシグニを２体まで手札へ）が起きなかった。
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const em = new InstanceMap<CardEffect[]>(effectsMap);
+  const side = () => { const st = mkState({ hand: 0, trash: 0, energy: 0, life: 0 }); st.deck = []; return st; };
+  const host = { ...side(), lrig_deck: ['WDK11-009'], field: { ...side().field, lrig: ['WDK11-001'] } } as PlayerState;
+  const before = {
+    room_id: 'room-1', host_id: HOST, guest_id: GUEST, active_user_id: HOST, turn_phase: 'GROW', turn_count: 8,
+    host_state: host, guest_state: side(),
+    effect_stack: null, pending_effect: null, pending_spell: null, game_logs: [],
+  } as unknown as BattleStateRow;
+  const collect = makeBoardDiffCollector({
+    bs: before, cardMap: cm as Map<string, CardData>, effectsMap: em, isHost: true, userId: HOST,
+    trigCtx: () => ({ hostId: HOST, guestId: GUEST, meId: HOST, activeUserId: HOST, turnPhase: 'GROW',
+      effectsMap: em, cardMap: cm, effectivePowers: new Map<string, number>(), genId: () => `gen-${Math.random()}`,
+      suppressedSigniTriggerNums: new Set<string>() }) as never,
+  });
+  const e3 = (effectsMap.get('WDK11-001') ?? []).find(e => e.effectId === 'WDK11-001-E3')!;
+  const r = executeAction(e3.action, { ownerState: host, otherState: side(), cardMap: cm as Map<string, CardData>, logs: [] } as ExecCtx);
+  eq(r.ownerState.field.key_piece, 'WDK11-009', '前提: キーが場に出る');
+  const placed = collect(r.ownerState, before.guest_state, { causeOwnerId: HOST, causeSourceCardNum: 'WDK11-001', collectPlacedSelfOnPlay: true });
+  ok(placed.entries.some(e => e.effectId === 'WDK11-009-E3'), `🔴効果で出したキーの【出】が誘発しない: ${JSON.stringify(placed.entries.map(e => e.effectId))}`);
+  // 効果解決ではない差分（通常のキー使用＝`performKeyPiece` が自分で積む）では積まない＝二重にしない。
+  const plain = collect(r.ownerState, before.guest_state, { causeOwnerId: HOST, causeSourceCardNum: 'WDK11-001' });
+  ok(!plain.entries.some(e => e.effectId === 'WDK11-009-E3'), '🔴効果解決でない差分でもキーの【出】を積んだ（通常のキー使用で二重になる）');
+}));
+
+test('2026-12-08 バグ報告 65db3568：「ターン終了時まで相手はアタックできない」だけの【起】を CPU は自分のターンに撃たない', () => withSavedCursor(() => {
+  const g = (effectsMap.get('WDK11-009') ?? [])[0];
+  const granted = ((g.action as { abilities?: CardEffect[] }).abilities ?? [])[0];
+  ok(onlyDeniesOppAttackThisTurn(granted), '🔴《ＧＦ　ノーマン＆レイ》が付ける【起】をアタックを止めるだけの効果と見ていない');
+  for (const id of ['WD01-008', 'WX21-005']) {
+    const e = (effectsMap.get(id) ?? []).find(x => JSON.stringify(x.action).includes('アタックできない'))!;
+    ok(onlyDeniesOppAttackThisTurn(e), `🔴${id} をアタックを止めるだけの効果と見ていない`);
+  }
+  // 他の処理が混ざる効果（WDK16-05S-E3＝バニッシュ＋アタックできない）は除かない。
+  const mixed = (effectsMap.get('WDK16-05S') ?? []).find(x => x.effectId === 'WDK16-05S-E3')!;
+  ok(!onlyDeniesOppAttackThisTurn(mixed), 'バニッシュが混ざる効果まで撃たなくなっている');
+  const src = (f: string) => fs.readFileSync(join(root, f), 'utf8');
+  ok(src('src/screens/battle/cpuLrigActivate.ts').includes('if (p.isMyTurn !== false && onlyDeniesOppAttackThisTurn(effect)) continue;'), '🔴ルリグの【起】で自分のターンに撃つ');
+  ok(src('src/screens/battle/cpuActivate.ts').includes('if (p.isMyTurn !== false && onlyDeniesOppAttackThisTurn(effect)) continue;'), '🔴シグニの【起】で自分のターンに撃つ');
+  ok(src('src/screens/battle/cpuKeyActivate.ts').includes("if (p.turnPhase !== 'ATTACK_ARTS_OP' && onlyDeniesOppAttackThisTurn(effect)) continue;"), '🔴キーの【起】で自分のターンに撃つ');
+}));
+
+test('2026-12-08 バグ報告 8c33e3e3：打ち消さないカットインは pending_spell.cutins_used に残り、スペルを使った側に表示する', () => withSavedCursor(() => {
+  const hs = {} as PlayerState;
+  const spell = { caster_id: 'u1', card_num: 'WX01-050' };
+  const bs0 = { pending_spell: spell, effect_stack: null } as unknown as BattleStateRow;
+  const p1 = reduceBattle(bs0, { type: 'RESOLVE_EFFECT_STEP', hostState: hs, guestState: hs, pending: null, cutinUsed: { card_num: 'WD01-008', by: 'u2' } });
+  eq(JSON.stringify(p1.pending_spell?.cutins_used), JSON.stringify([{ card_num: 'WD01-008', by: 'u2' }]), '🔴使われたカットインが記録されない');
+  const p2 = reduceBattle(bs0, { type: 'RESOLVE_EFFECT_STEP', hostState: hs, guestState: hs, pending: null, clearPendingSpell: true, cutinUsed: { card_num: 'WD01-008', by: 'u2' } });
+  eq(p2.pending_spell, null, '打ち消したら窓は閉じる（記録で上書きしない）');
+  ok(fs.readFileSync(join(root, 'src/screens/battle/controller/performCutinUse.ts'), 'utf8').includes('cutinUsed: { card_num: cutinInstanceId, by: p.actorId }'), '🔴カットインの経路が記録していない');
+  ok(fs.readFileSync(join(root, 'src/screens/battle/modals/SpellCutinOverlays.tsx'), 'utf8').includes('cutins_used'), '🔴発動中の表示が相手のカットインを出していない');
 }));
 
 test('2026-10-22 バグ報告 bb60942b：「このターン、シグニアタックフェイズをスキップする」はターンプレイヤーのアタックを飛ばす／CPU は自分のターンに撃たない', () => withSavedCursor(() => {

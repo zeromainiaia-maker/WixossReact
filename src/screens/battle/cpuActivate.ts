@@ -621,6 +621,40 @@ export function pickCpuFieldTrashZones(p: {
 }
 
 /**
+ * 🆕2026-12-08（バグ報告 `65db3568`）＝**「このターン、相手のシグニはアタックできない」だけの効果**か。
+ *   《ＧＦ　ノーマン＆レイ》がセンタールリグに付ける【起】（エクシード２）ほか live 約20効果＝相手のアタックを止める守りの札＝
+ *   **自分のターンに撃っても相手は元々アタックしない**＝コストを捨てるだけ。旧＝CPU が自分のアーツステップで撃っていた。
+ * ⚠他の処理（バニッシュ・手札へ戻す・パワー修正 …）が1つでも混ざる効果は除かない（そちらに意味がある）。
+ */
+const THIS_TURN_DURATIONS = new Set(['UNTIL_END_OF_TURN', 'END_OF_TURN']);
+export function onlyDeniesOppAttackThisTurn(effect: CardEffect): boolean {
+  const leaves: Record<string, unknown>[] = [];
+  const walk = (a: unknown): void => {
+    if (!a || typeof a !== 'object') return;
+    if (Array.isArray(a)) { a.forEach(walk); return; }
+    const o = a as { type?: string; steps?: unknown; then?: unknown; else?: unknown; id?: string };
+    if (o.type === 'SEQUENCE') { walk(o.steps); return; }
+    if (o.type === 'CONDITIONAL') { walk(o.then); walk(o.else); return; }
+    if (o.type === 'STUB' && (o.id === 'OPTIONAL_COST' || o.id === 'OPTIONAL_ACTIVATE')) return;
+    leaves.push(o as Record<string, unknown>);
+  };
+  walk(effect.action);
+  if (leaves.length === 0) return false;
+  return leaves.every(l => {
+    const target = l.target as { owner?: string } | undefined;
+    if (target?.owner !== 'opponent') return false;
+    if (l.type === 'GRANT_KEYWORD') {
+      return /アタックできない/.test(String(l.keyword ?? ''))
+        && THIS_TURN_DURATIONS.has(String(l.duration ?? effect.duration ?? ''));
+    }
+    if (l.type === 'BLOCK_ACTION') {
+      return /ATTACK/.test(String(l.actionId ?? '')) && l.until === 'END_OF_TURN';
+    }
+    return false;
+  });
+}
+
+/**
  * 🆕§5.7 `S-15`＝CPU が**いま撃てる**場のシグニ【起】を**全部**、ゾーン順→効果定義順で列挙する（遅延評価）。
  * `pickCpuSigniActivated` はこの先頭を取るだけ＝「列挙」と「選ぶ」を割った（探索 `S-16` が全候補を要る）。
  */
@@ -640,6 +674,8 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
     });
     for (const effect of usable) {
       if (p.alreadyActivated.includes(effect.effectId)) continue;
+      // 🆕2026-12-08（バグ報告 `65db3568`）＝相手のアタックを止めるだけの効果は自分のターンに撃たない。
+      if (p.isMyTurn !== false && onlyDeniesOppAttackThisTurn(effect)) continue;
       if (!cpuCanAutoPayActivatedCost(effect, actor, cardNum)) continue;
       const costIndices = selectEnergyIndicesForCost({
         // 🆕§5.6 `C-0`＝《黒×0》（`ACTIVATE_COST_ZERO_BLACK`）をエナにも効かせる。

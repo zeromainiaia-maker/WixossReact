@@ -192,6 +192,8 @@ export type BattleAction =
       beginNextTurn?: { activeUserId: string };
       /** 🆕発動中の効果欄の発動元（解決した効果。盤面から読めない経路＝スタック解決・カットイン）。 */
       lingeringSource?: LingeringSource;
+      /** 🆕2026-12-08＝スペルの窓が開いたまま残るなら、使われたカットインを `pending_spell.cutins_used` へ記録する。 */
+      cutinUsed?: { card_num: string; by: string };
     }
   /**
    * 決着：勝者を確定しゲームを終了する（global_phase='FINISHED'＋winner_id）。
@@ -465,6 +467,9 @@ function reduceBattleRaw(bs: BattleStateRow, action: BattleAction): Partial<Batt
           const cleared = consumeCounterableSpellThisTurn(caster);
           if (casterIsHost) patch.host_state = cleared; else patch.guest_state = cleared;
         }
+      }
+      if (action.cutinUsed && bs.pending_spell && patch.pending_spell === undefined) {
+        patch.pending_spell = { ...bs.pending_spell, cutins_used: [...(bs.pending_spell.cutins_used ?? []), action.cutinUsed] };
       }
       patch.pending_effect = action.pending;
       // 完了時のみ settle：スタックが解決済みなら併せてクリアする（未解決なら次エントリ処理へ残す）。

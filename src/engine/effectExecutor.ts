@@ -8958,8 +8958,7 @@ function printedKeyCost(cost: string | undefined): { coins: number; colors: stri
  * 🆕**カード名を書かない形**（§5.3 `O-200`・`WXK02-004-E3` / `WXK03-014-E3`）＝ルリグデッキのキーから選ばせる。
  * 🆕**`payPrintedCost`**（`WXK03-014-E3`「**コストを支払って**キー1枚を場に出す」）＝
  *   選んだキーの印刷コスト（コイン＋エナ）を徴収し、**払えないキーは候補に出さない**（踏み倒しを作らない）。
- * ⚠**キーの【出】能力は発動させない**＝この経路は BattleScreen のキー使用フローを通らないので、
- *   発動させると「誰も支払っていないコストで【出】が走る」ことになる。過剰実行を作らない側へ倒した近似。
+ * 🔑**キー自身の【出】は盤面差分が積む**（`boardDiffTriggers` の `collectKeyPlacedSelfOnPlayTriggers`・2026-12-08 バグ報告 `dee89fb4`）。
  */
 function execPlaceKeyFromLrigDeck(
   a: import('../types/effects').PlaceKeyFromLrigDeckAction, ctx: ExecCtx,

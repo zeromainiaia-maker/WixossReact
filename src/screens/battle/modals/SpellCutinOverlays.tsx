@@ -11,7 +11,7 @@ interface SpellCutinOverlaysProps {
 }
 
 export function SpellCutinOverlays(p: SpellCutinOverlaysProps) {
-  const { bs, user, battleCardMap } = p.ctx;
+  const { bs, user, battleCardMap, setExpandedPickImgUrl } = p.ctx;
   const { cutinSpellZoomed, setCutinSpellZoomed } = p;
   return (
     <>
@@ -54,8 +54,26 @@ export function SpellCutinOverlays(p: SpellCutinOverlaysProps) {
                   <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
                     {spellCard?.CardName ?? 'スペル'} 発動中
                   </p>
+                  {/* 🆕2026-12-08（バグ報告 `8c33e3e3`）＝相手が使ったカットイン（打ち消さずに解決したもの）。
+                      旧＝自分のスペルが出続けるだけで、相手が何を使ったか分からなかった。 */}
+                  {(bs.pending_spell.cutins_used ?? []).filter(u => u.by !== user.id).map((u, i) => {
+                    const c = battleCardMap.get(u.card_num);
+                    return (
+                      <div key={`${u.card_num}-${i}`} data-testid="spell-cutin-used"
+                        style={{ display: 'flex', alignItems: 'center', gap: 8, backgroundColor: C.bgButton,
+                          borderRadius: 6, padding: '6px 8px', textAlign: 'left' }}>
+                        <img src={c?.ImgURL} alt={c?.CardName} draggable={false}
+                          onClick={() => setExpandedPickImgUrl(c?.ImgURL ?? null)}
+                          style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0, cursor: 'pointer' }}
+                          onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                        <span style={{ color: C.textSub, fontSize: 12 }}>相手のカットイン：{c?.CardName ?? u.card_num}</span>
+                      </div>
+                    );
+                  })}
                   <p style={{ color: C.textDim, fontSize: 12, margin: 0 }}>
-                    相手のカットイン応答を待っています...
+                    {bs.pending_effect && (bs.pending_effect.respondPlayerId ?? bs.pending_effect.sourcePlayerId) !== user.id
+                      ? '相手がカットインの効果を処理しています...'
+                      : '相手のカットイン応答を待っています...'}
                   </p>
                 </>
               );

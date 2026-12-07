@@ -70,7 +70,7 @@ import {pickCpuLrigActivated, type CpuLrigActivatedChoice} from '../cpuLrigActiv
 import {type CpuArtsChoice, type CpuArtsPickInput, defensiveKindOf, pickCpuOffensiveArts, pickCpuResponseArts} from '../cpuArts';
 import {pickCpuKeyPiece} from '../cpuKeyPiece';
 import {pickCpuMainSpell, type CpuSpellChoice} from '../cpuSpell';
-import {searchCpuMove} from '../cpuSearch';
+import {searchCpuMove, type CpuSearchResult} from '../cpuSearch';
 import {pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow} from '../cpuAssistGrow';
 import {type CpuMove, type CpuMoveCtx, cpuArtsInput, cpuDeployBudget, cpuHandSigniLevel, cpuDeployPlaceable, cpuDeployZoneOpen, cpuFieldSigniCap, cpuHandSignis, cpuKeyPieceInput, cpuLrigActivatedInput, cpuCutinInput, cpuOffFieldInput, cpuPlanDeployRoom, cpuPlanMoveStep, cpuPaySigniCostEnergy, cpuSigniActivatedInput, cpuSpellInput, cpuSummonBudget, listCpuGrows, listCpuMoves, listCpuResonas, listCpuRises} from '../cpuMoves';
 import {assistLrigAttackableSlots} from '../assistLrigAttack';
@@ -148,6 +148,11 @@ export interface CpuTurnDeps {
    * 実際に打って解決し終わった盤面を突き合わせる。⚠**画面は渡さない**。
    */
   observeSearch?: (e: { phase: TurnPhase; move: CpuMove; ctx: CpuMoveCtx }) => void;
+  /**
+   * 🆕2026-12-07＝**探索の結果をまるごと**（打たないと決めた回も・計測専用＝`scripts/replayCpuReport.ts`）。
+   * 🔑バグ報告の盤面で「なぜその手を打たなかったか」を候補ごとの点数（`result.roots`）で読むための口。⚠**画面は渡さない**。
+   */
+  observeSearchResult?: (e: { phase: TurnPhase; result: CpuSearchResult; ctx: CpuMoveCtx }) => void;
   /**
    * 🆕🔴§5.6 `C-12`（2026-09-22）＝**最新の盤面行を取り直す**（画面の `persist.fetchState`／ヘッドレスの `row()`）。
    *
@@ -1245,6 +1250,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
           }), cpuPolicy, step.effectId);
         },
       });
+      d.observeSearchResult?.({ phase: 'MAIN', result: searched, ctx: cpuMoveCtx(cpuSt) });
       if (searched.move) d.observeSearch?.({ phase: 'MAIN', move: searched.move, ctx: cpuMoveCtx(cpuSt) });
       /**
        * 🆕2026-12-02（バグ報告 44bbae0e「無意味にリムーブ」）＝**リムーブは、そのあと出す札がいま手札にあるときだけ先に打つ**。
@@ -1617,6 +1623,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         actionBias: cpuPolicy.actionBias,
       })
       : null;
+    if (searchedAttack) d.observeSearchResult?.({ phase: 'ATTACK_SIGNI', result: searchedAttack, ctx: cpuMoveCtx(cpuSt) });
     if (searchedAttack?.move) d.observeSearch?.({ phase: 'ATTACK_SIGNI', move: searchedAttack.move, ctx: cpuMoveCtx(cpuSt) });
     const searchedZone = searchedAttack?.move?.kind === 'signiAttack' ? searchedAttack.move.zone : null;
     /**

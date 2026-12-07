@@ -1,5 +1,21 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-08 バグ報告3件（効果で出したキーの【出】・CPU の「アタックできない」の撃ちどき・カットインの表示）
+
+- **`dee89fb4`（観戦）効果で場に出したキーの【出】が起きない**＝《エマ　レベル４》（`WDK11-001-E3`）の【出】で出した《ＧＦ　ノーマン＆レイ》の【出】（相手のシグニを２体まで手札へ）が一度も誘発しなかった。真因＝`PLACE_KEY_FROM_LRIG_DECK` が「キー使用の画面を通らないので【出】を発動させない」近似だった。⇒ 盤面差分（`boardDiffTriggers`）が効果解決で新しく場に出たキーを見つけ、キー自身の【出】（`collectKeyPlacedSelfOnPlayTriggers`・コストつきは支払いを問う包み）と「《キー名》が場に出たとき」（`collectKeyPlacedTriggers`）を積む。通常のキー使用（`performKeyPiece`）は自分で積むので二重にならない（`collectPlacedSelfOnPlay` の効果解決だけ）。影響＝`PLACE_KEY_FROM_LRIG_DECK` の全経路（`WDK11-001`・`WDK03-001`・`WXK02-004`・`WXK03-014` ほか）。
+- **`65db3568`（観戦）CPU が自分のターンに「ターン終了時まで、相手の〜はアタックできない」だけの【起】を撃つ**（ノーマン＆レイが付ける【起】でエクシード２を払っていた）。⇒ `onlyDeniesOppAttackThisTurn`（`cpuActivate.ts`）＝処理が全部「相手へのアタック禁止（このターン）」の効果は、ルリグ・シグニ・キーの【起】とも自分のターンには撃たない（live 21効果。他の処理が混ざる効果は除かない）。
+- **`8c33e3e3` スペルにカットインされたとき、スペルを使った側に相手が何を使ったか出ない**（「〇〇 発動中／相手のカットイン応答を待っています...」のまま）。⇒ 打ち消さずに解決したカットインを `pending_spell.cutins_used` に記録し（`RESOLVE_EFFECT_STEP` の `cutinUsed`・JSON 列の中なので DB 変更なし）、`SpellCutinOverlays` に画像と名前を出す（タップで拡大）。相手がカットインの効果を処理中ならその旨を出す。
+- `c7cefc4c`（V-238 自動テストの報告）はハーネスが送ったもの＝対応不要。
+- 検証＝golden `2026-12-08 バグ報告 dee89fb4`／`65db3568`／`8c33e3e3`（dee89fb4 は配線を外して FAIL を確認）・全件 4837 PASS・`npm run gates` 全緑・`replay:spectate` で2件の観戦報告を計算し直し（ノーマン＆レイの【出】でサーバントＴが手札へ／自分のアーツステップで撃たない）・実機 `bugSpellCutinUsedShown`／`bugSpellCutinUsedShownNone` PASS（反転あり）。実機を回した理由＝`src/screens/` を触った回。
+
+## 2026-12-07 CPU 対戦のバグ報告に CPU の山と作戦データを載せる・報告の盤面で CPU に考え直させる道具（`replay:cpu`）
+
+- **CPU 対戦の報告に CPU の作戦データ（`cpu_plan`）が残っていなかった**＝盤面（`battle_states` の行）には作戦が無いので、報告のあとに作戦を直すと同じ判断か確かめられなかった。⇒ `buildBugReport` に `cpuDeck`（山・ルリグの役割・CPU が実際に使っている作戦）を足し `snapshot.cpu.deck` に保存（`BattleScreen` → `EndConfirmModal`。デッキ名のため `DECK_DATA_COLUMNS` に `name`）。
+- **CPU の判断を報告の盤面で考え直す道具が無かった**（観戦は `replay:spectate`、効果は `replayReport.mjs` だけ）。⇒ `scripts/replayCpuReport.ts`（`npm run replay:cpu`）＝報告の盤面からヘッドレスで進め、探索の候補ごとの点数・何もしない場合の点数・選んだ手順を出す。CPU観戦の報告にも使える。
+  - そのため探索の結果に**根の候補ごとの最善**（`CpuSearchResult.roots`）を足し、`cpuTurn` に計測専用の口 `observeSearchResult`（打たないと決めた回も出す）を足した。挙動は不変。
+- 検証＝golden `§5.6 C-0: バグ報告のペイロード`⑦・`§5.7 S-16 前半の探索`⑦／`npm run gates` 全緑／実機 `verifyBattleDrive.mjs bugreport` PASS（送った報告に「VERIFY_DECK」メイン40枚・ルリグ5枚・作戦データが載ることを REST で確認）。
+- 実機を回した理由＝`src/screens/` を触った回。
+
 ## 2026-12-07 アンコールはセンタールリグの下からだけ・置くカードを選ぶ／「グロウフェイズをスキップする」はフェイズごと飛ばす／SP38-006 のアタックフェイズはこのターン（レガシーの確認漏れ 14枚）
 
 - **アンコール「あなたのセンタールリグの下からカードN枚をルリグトラッシュに置く」**（`WDA-F02-08`・`SP27-010`・`SP27-016`）＝エクシードの支払い（`exceedPoolOf`＝センター＋アシストの下・古い順に自動）を流用＝アシストの下からも払え、置くカードを選べなかった ⇒ `centerLrigUnderPoolOf`／`payCenterLrigUnder`（costs.ts）・`ArtsModal` に選択欄（`arts-encore-under-*`）・`performArts` の `sel.encoreUnderIndices`。CPU はアンコールしない（従来どおり）。

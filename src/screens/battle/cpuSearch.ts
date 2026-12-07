@@ -69,6 +69,13 @@ export interface CpuSearchResult {
    *   ⇒ **判断を第3段のせいにしてよいのは `actionRisk > 0` のときだけ。**
    */
   actionRisk: number;
+  /**
+   * 🆕2026-12-07（ユーザー要望＝バグ報告の盤面で CPU の判断を考え直す `scripts/replayCpuReport.ts`）＝
+   * **根の候補ごとの最善**（その手から始まる手順のうち一番良い終端の点数）。`score: null`＝盤面の写しの上で解けなかった。
+   * 🔑「なぜそのスペルを撃たなかったか」は**選ばれた手との点差**で読む（`baseline` を下回れば「打たないほうが良い」と見た）。
+   * ⚠ビームで落ちた枝は伸ばさない＝**深い手順は上位 `width` 本に残った枝の分だけ**（途中で落ちた候補は浅い点数のまま）。
+   */
+  roots: { move: CpuMove; score: number | null; line: CpuMove[] }[];
 }
 
 export interface CpuSearchOpts {
@@ -109,7 +116,7 @@ export interface CpuSearchOpts {
  * 🔑**点数（`score`）はすでに `risk` を引いた後の値**＝ビームの並べ替えも「何もしない」との比較も
  *   全部この1つの数で行う（引く場所を2か所に書かない）。
  */
-interface Node { board: CpuSimBoard; line: CpuMove[]; score: number; risk: number; bonus: number }
+interface Node { board: CpuSimBoard; line: CpuMove[]; score: number; risk: number; bonus: number; root: number }
 
 /**
  * この盤面で**いま打つ1手**を探索で決める。
@@ -118,11 +125,13 @@ interface Node { board: CpuSimBoard; line: CpuMove[]; score: number; risk: numbe
  */
 export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearchOpts): CpuSearchResult {
   const baseline = evaluateBoard(ctx.actor, ctx.opponent, ctx.lookahead);
-  const empty: CpuSearchResult = { move: null, line: [], score: baseline, baseline, nodes: 0, candidates: 0, applied: 0, actionScore: baseline, actionRisk: 0 };
+  const empty: CpuSearchResult = { move: null, line: [], score: baseline, baseline, nodes: 0, candidates: 0, applied: 0, actionScore: baseline, actionRisk: 0, roots: [] };
   if (opts.width <= 0 || opts.depth <= 0) return empty;
   const nodeCap = opts.nodeCap ?? 400;
   let nodes = 0;
-  let beam: Node[] = [{ board: { cpu: ctx.actor, opp: ctx.opponent }, line: [], score: baseline, risk: 0, bonus: 0 }];
+  let beam: Node[] = [{ board: { cpu: ctx.actor, opp: ctx.opponent }, line: [], score: baseline, risk: 0, bonus: 0, root: -1 }];
+  // 🆕2026-12-07＝根の候補ごとの最善（`CpuSearchResult.roots`）。
+  const roots: { move: CpuMove; score: number | null; line: CpuMove[] }[] = [];
   // 🆕§5.7 `S-21`＝**「何もしない」を除いた最善**を別に持つ（`best` は baseline と競合したあとの最善）。
   let bestAction: Node | null = null;
   // 🆕§5.7 `S-21`＝**根の盤面で探索が扱える候補の数**（`move === null` の意味を割る計器）。
@@ -149,6 +158,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         if (nodes >= nodeCap) break;
         const after = applyCpuMoveSim(nodeCtx, move);
         nodes++;
+        if (d === 0) roots.push({ move, score: null, line: [move] });
         if (!after) continue;
         if (d === 0) rootApplied++;
         // 🆕§5.7 `S-17` 第3段＝**期待損は手順に沿って累積する**（2回ライフを割れば2回ぶん背負う）。
@@ -156,8 +166,11 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         // 🆕§5.7 `S-14`＝作戦データの加点は**打つ前の盤面**（`node.board`）で測る（手札・場の条件を見るため）。
         const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0);
         const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus;
-        const child: Node = { board: after, line: [...node.line, move], score, risk, bonus };
+        const root = d === 0 ? roots.length - 1 : node.root;
+        const child: Node = { board: after, line: [...node.line, move], score, risk, bonus, root };
         next.push(child);
+        const r = roots[root];
+        if (r.score === null || score > r.score) { r.score = score; r.line = child.line; }
         // ⚠**深いほうが良いとは限らない**＝途中の盤面も含めて最善を採る。
         if (!bestAction || score > bestAction.score) bestAction = child;
       }
@@ -169,7 +182,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
     beam = next.slice(0, opts.width);
   }
   const actionScore = bestAction ? bestAction.score : baseline;
-  const stats = { baseline, nodes, candidates: rootCandidates, applied: rootApplied, actionScore, actionRisk: bestAction?.risk ?? 0 };
+  const stats = { baseline, nodes, candidates: rootCandidates, applied: rootApplied, actionScore, actionRisk: bestAction?.risk ?? 0, roots };
   // 🆕§5.7 `S-21`＝**行動する側に下駄を足してから**「何もしない」と比べる（既定 0＝従来どおり）。
   if (!bestAction || bestAction.score + (opts.actionBias ?? 0) <= baseline) return { ...empty, ...stats };
   return { move: bestAction.line[0], line: bestAction.line, score: bestAction.score, ...stats };

@@ -5263,6 +5263,49 @@ export function collectKeyPlacedTriggers(
   return { entries, usedIds };
 }
 
+/**
+ * 🆕2026-12-08（バグ報告 `dee89fb4`・`WDK11-001-E3`）＝**効果でキーを場に出したとき、そのキー自身の【出】**。
+ * 🔴旧＝`PLACE_KEY_FROM_LRIG_DECK` は「キー使用の画面を通らないので【出】を発動させない」近似だった＝
+ *   《エマ　レベル４》の【出】で出した《ＧＦ　ノーマン＆レイ》の【出】（相手のシグニを２体まで手札へ）が一度も起きなかった。
+ *   【出】は場に出た方法を問わず誘発する（効果で出したシグニの【出】と同じ）。
+ * ⚠コストつきの【出】は支払いを問う包み（`wrapOptionalOnPlay`）で積む＝包めないコストは積まない（踏み倒しを作らない）。
+ */
+export function collectKeyPlacedSelfOnPlayTriggers(
+  ctx: TrigCtx, keyNum: string, myState: PlayerState, opState: PlayerState, ownerId: string,
+): { entries: StackEntry[]; usedIds: string[] } {
+  const entries: StackEntry[] = [];
+  const usedIds: string[] = [];
+  const limitOk = mkLimitOk(myState.actions_done, usedIds);
+  const keyCard = cardOf(ctx.cardMap, keyNum);
+  if (!keyCard) return { entries, usedIds };
+  const isOwnerTurn = ownerId === ctx.activeUserId;
+  for (const eff of effsOf(ctx, keyNum)) {
+    if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_PLAY')) continue;
+    if ((eff.triggerScope ?? 'self') !== 'self') continue;
+    let wrapped: CardEffect | null = null;
+    if (eff.mandatory === false || eff.cost) {
+      wrapped = wrapOptionalOnPlay(eff, {
+        my: myState, op: opState, cardMap: ctx.cardMap,
+        sourceCardNum: keyNum, turnPhase: ctx.turnPhase, effectivePowers: ctx.effectivePowers,
+      });
+      if (!wrapped) continue;
+    }
+    if (eff.activeCondition && !checkActiveCondition(
+      eff.activeCondition, myState, opState, isOwnerTurn, ctx.cardMap, keyNum,
+    )) continue;
+    if (eff.condition && !evalUseCondition(
+      eff.condition, myState, opState, ctx.cardMap, keyNum, ctx.turnPhase, ctx.effectivePowers,
+    )) continue;
+    if (!limitOk(eff)) continue;
+    entries.push({
+      id: ctx.genId(), playerId: ownerId, cardNum: keyNum, effectId: eff.effectId,
+      label: `${keyCard.CardName} の【出】効果${wrapped ? '（任意）' : ''}`,
+      effect: wrapped ?? eff,
+    });
+  }
+  return { entries, usedIds };
+}
+
 export function collectFieldTriggers(
   ctx: TrigCtx,
   event: 'ON_PLAY' | 'ON_BANISH' | 'ON_ATTACK_SIGNI' | 'ON_BLOOM',

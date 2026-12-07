@@ -2292,6 +2292,11 @@ export interface PendingSpell {
    *   - `exile`＝使用後にゲームから除外する（`exileAfterUse`）。
    */
   effect_use?: { owner: 'caster' | 'other'; exile?: boolean };
+  /**
+   * 🆕2026-12-08（バグ報告 `8c33e3e3`）＝**打ち消さずに解決したカットイン**（使った順）。
+   *   スペルを使った側の「発動中」表示に出す＝旧は自分のスペルが出続けるだけで、相手が何を使ったか分からなかった。
+   */
+  cutins_used?: { card_num: string; by: string }[];
 }
 
 // ===== 効果エンジン インタラクション定義 =====

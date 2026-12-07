@@ -1,6 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, EffectCost } from '../../types/effects';
-import { activatedEnergyCostStr, pickCpuDiscardCostIndices, pickCpuEnergyTrashIndices, pickCpuFieldTrashZones, pickCpuTrashArtsNums, pickCpuTrashExileIndices, selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
+import { activatedEnergyCostStr, onlyDeniesOppAttackThisTurn, pickCpuDiscardCostIndices, pickCpuEnergyTrashIndices, pickCpuFieldTrashZones, pickCpuTrashArtsNums, pickCpuTrashExileIndices, selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
 import { getCardNum } from '../../engine/execUtils';
 import type { CpuPolicy } from './cpuPolicy';
 import { applyNextLrigActCostReduction, type WholeEnergyCostSubstituteOption } from './costs';
@@ -8,6 +8,7 @@ import {
   collectGrantedLrigEffects, listActivatableGrantedLrigEffects,
   listActivatableInheritedLrigEffects, listActivatableAssistLrigEffects, listActivatableLrigEffects,
 } from './lrigActivateGate';
+export { onlyDeniesOppAttackThisTurn };
 import { cpuUseWindowOf, planAllowsUseIn, type CpuDeckPlan } from './cpuDeckPlan';
 import { cpuLrigLevelOf } from './cpuHandLimit';
 
@@ -222,6 +223,7 @@ export function* iterCpuLrigActivated(p: CpuLrigActivatedPickInput): Generator<C
   for (const { effect, sourceCardNum } of usable) {
     if (p.alreadyActivated.includes(effect.effectId)) continue;
     if (p.isMyTurn !== false && skipsOwnAttackThisTurn(effect)) continue;   // 自分のアタックを飛ばすだけ＝相手のターンに撃つ
+    if (p.isMyTurn !== false && onlyDeniesOppAttackThisTurn(effect)) continue;   // 相手は自分のターンにアタックしない＝撃つだけ損
     if (!cpuCanAutoPayLrigCost(effect)) continue;
     const costIndices = selectEnergyIndicesForCost({
       poolNums: p.energyPoolNums, cards: p.cards,

@@ -798,6 +798,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
 
   // §5.7 `S-2`＝CPU デッキの作戦データ（キーカード・優先して出す札・コンボ）。CPU の選択で強さに足し引きする。
   const cpuPlan = useMemo(() => normalizeCpuDeckPlan(cpuDeckData?.cpu_plan), [cpuDeckData]);
+  // 🆕2026-12-07＝バグ報告に載せる CPU の山と作戦データ（CPU が実際に使っている `cpuPlan` をそのまま＝あとで同じ判断を考え直せる）。
+  const cpuReportDeck = useMemo(() => (isCpuBattle && cpuDeckData ? {
+    name: cpuDeckData.name, lrigDeck: cpuDeckData.lrig_deck, mainDeck: cpuDeckData.main_deck,
+    roles: lrigRolesOfRow(cpuDeckData), plan: cpuPlan,
+  } : undefined), [isCpuBattle, cpuDeckData, cpuPlan]);
 
   // §5.7 `S-1`＝`effectsMap`（強さの採点に使う）を参照するので、その定義より後ろに置く（前に置くと React Compiler がメモ化を保てず lint error）。
   // CPU対戦：CPU が respondPlayer として応答すべき pending_effect を自動解決
@@ -4126,6 +4131,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
 
       {/* 終了確認モーダル */}
       <EndConfirmModal ctx={modalCtx} showEndConfirm={showEndConfirm} setShowEndConfirm={setShowEndConfirm} handleEnd={handleEnd}
+        cpuDeck={cpuReportDeck}
         rewind={rewindAvailable ? {
           logCount: rewindLogCount(bs?.game_logs ?? []),
           resolve: (input) => resolveRewindTarget(bs?.game_logs ?? [], input),

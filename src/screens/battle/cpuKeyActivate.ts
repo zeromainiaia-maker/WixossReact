@@ -1,7 +1,7 @@
 import type { CardEffect } from '../../types/effects';
 import { getCardNum } from '../../engine/execUtils';
 import { activatedEnergyCostStr, pickCpuDiscardCostIndices, pickCpuTrashArtsNums, selectEnergyIndicesForCost } from './cpuActivate';
-import type { CpuLrigActivatedPickInput } from './cpuLrigActivate';
+import { onlyDeniesOppAttackThisTurn, type CpuLrigActivatedPickInput } from './cpuLrigActivate';
 import { listActivatableKeyEffects } from './keyActivateGate';
 import { cpuLrigLevelOf } from './cpuHandLimit';
 
@@ -33,6 +33,8 @@ export function pickCpuKeyActivated(
   const useTrashKey = (p.policy?.keyTrashAbility ?? 0) > 0;
   for (const { keyNum, effect } of cands) {
     if (p.alreadyActivated.includes(effect.effectId)) continue;
+    // 🆕2026-12-08（バグ報告 `65db3568`）＝相手のアタックを止めるだけの効果は自分のターンに撃たない。
+    if (p.turnPhase !== 'ATTACK_ARTS_OP' && onlyDeniesOppAttackThisTurn(effect)) continue;
     if (effect.cost?.trash_key && !useTrashKey) continue;
     // 全捨て（エナ／手札をすべて）は失うものが大きすぎる＝撃たない（キーを失う【起】と同じ理由）。
     if ((effect.cost?.energyTrashAll || effect.cost?.discardAll) && !useTrashKey) continue;

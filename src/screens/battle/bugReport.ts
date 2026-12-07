@@ -8,6 +8,7 @@
 //   `injectScenario` が**この形をそのまま流し込める**ので、**報告がそのまま実機シナリオになる**。
 //   ⇒ キーを間引いたり別名にしたりしない（`host_state` を `my` に直す等をやると変換が1枚挟まる）。
 import type { BattleStateRow, GameLog } from '../../types';
+import type { HeadlessDeck } from './controller/headlessSetup';
 
 /** 報告のタグ（スマホで1タップできるよう固定の5択）。 */
 export const BUG_TAGS = [
@@ -64,8 +65,18 @@ export interface BugReportRow {
      * ⚠観戦の `row` は DB に無い行＝`host_id` は `spectate-host`、`room_id` は観戦ごとの uuid。
      */
     spectate?: { deckA: string; deckB: string; frame: number; totalFrames: number; seed: number; firstMode?: 'random' | 'A' | 'B' };
+    /**
+     * 🆕2026-12-07（ユーザー要望）＝**CPU 対戦の報告は CPU の山と作戦データも載せる**。
+     * 🔑**なぜ要るか**＝盤面（`row`）は報告した瞬間の写しだが、**CPU の判断を決める作戦データ（`cpu_plan`）は盤面に無い**。
+     *   報告のあとにデッキや作戦を直すと、同じ盤面で CPU に考え直させても**報告したときの判断かどうか確かめられない**。
+     *   ⇒ `scripts/replayCpuReport.ts` はこれを読む（無い古い報告は作戦なしで考え直す）。
+     */
+    cpu?: { deck: CpuReportDeck };
   };
 }
+
+/** 報告に載せる CPU の山（`HeadlessDeck`＝ヘッドレス対戦にそのまま渡せる形＋名前）。 */
+export type CpuReportDeck = HeadlessDeck & { name?: string };
 
 /**
  * 🆕2026-12-05（ユーザー要望「スタートページにバグ報告ボタン」）＝**盤面の無い画面からの報告**。
@@ -123,6 +134,8 @@ export function buildBugReport(args: {
   comment: string;
   appVersion: string;
   now?: Date;
+  /** 🆕2026-12-07＝CPU 対戦のときの CPU の山と作戦データ（人どうしの対戦では渡さない）。 */
+  cpuDeck?: CpuReportDeck;
 }): BugReportRow {
   const { bs, myUserId, tag, comment, appVersion } = args;
   const logs: GameLog[] = bs.game_logs ?? [];
@@ -154,6 +167,7 @@ export function buildBugReport(args: {
         life: { me: me?.life_cloth?.length ?? 0, opp: opp?.life_cloth?.length ?? 0 },
       },
       reportedAt: (args.now ?? new Date()).toISOString(),
+      ...(args.cpuDeck ? { cpu: { deck: args.cpuDeck } } : {}),
     },
   };
 }
