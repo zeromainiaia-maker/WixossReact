@@ -143,13 +143,16 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     let result = executeEffect(spellEff, ctx);
     // 宣言は解決のあいだだけ（使われなかった宣言を盤面に残さない）。⚠対話で止まった場合は最初の `CHOOSE` で使い切っている。
     result = { ...result, ownerState: { ...result.ownerState, declared_modes: undefined } };
+    // 🔴2026-12-08（リフレッシュの確認）＝**スペルをトラッシュに置いてからリフレッシュ**（公式FAQ＝「デッキ0枚のまま可能な限り
+    //   解決し、スペルをトラッシュに置いてからリフレッシュ」＝スペルとコストは新しいデッキに入る）。旧＝リフレッシュの後に置いていた
+    //   （スペルだけ新しいデッキに入らずトラッシュに残る・トラッシュ0枚のときは保留になる）。
+    if (result.done) result = { ...result, ownerState: finalizeUsedCardPlacement(result.ownerState, card_num, spellPlacement) };
     result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
     if (result.logs.length > 0) appendBattleLogs(result.logs);
     // ON_SPELL_USE: スペル使用時トリガー（自分ターンのみ）。
     // ルリグ（WX25-P2-034 APEX2「あなたがスペルを使用したとき」）に加え、場のシグニ（WX01-033 幻獣神オサキ
     // 「あなたが緑のスペルを使用したとき」）も走査する。triggerFilter.color があれば使用スペルの色で絞る。
     let casterAfter = result.ownerState;
-    if (result.done) casterAfter = finalizeUsedCardPlacement(casterAfter, card_num, spellPlacement);
     const spellUseEntries: StackEntry[] = [];
     // 🆕§5.3 `O-582`＝**効果で使ったスペル**は自分のターンに限らず、使用者側（あなたが〜）・相手側（対戦相手が〜）を
     //   `collectEffectSpellUseTriggers` で集める（「対戦相手のスペルを」限定は持ち主で判定）。下の2ブロックは手札から使った通常のスペル用。

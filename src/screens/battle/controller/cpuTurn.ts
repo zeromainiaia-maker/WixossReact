@@ -1,3 +1,4 @@
+import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
 import { canSigniAttack } from '../signiAttackGate';
 import { CHEER_ZONE, cheerCardOf } from '../../../engine/cheerZone';
 import { pickCheerAttackTarget } from '../cheerAttack';
@@ -1039,9 +1040,21 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         cpuAfterUp = { ...cpuAfterUp, actions_done: [...(cpuAfterUp.actions_done ?? []), ...dtCpu.usedOncePerTurnIds] };
       }
     }
+    // 🆕2026-12-08＝ドローフェイズのリフレッシュでも「リフレッシュしたとき」を集める（人間と同じ `drawPhaseRefresh.ts`）。
+    let humanAfterUp = tsCpu.humanState;
+    {
+      const huBase = humanAfterUp ?? huSt;
+      const rf = collectDrawPhaseRefreshTriggers(mkTrigCtx(), bs.active_user_id ?? CPU_PLAYER_ID, bs.host_id,
+        cpuAfterUp, huBase, (newCpuSt.refresh_count_this_turn ?? 0) > 0);
+      if (rf.entries.length > 0) {
+        upEntries.push(...rf.entries);
+        cpuAfterUp = rf.turnState;
+        if (rf.oppState !== huBase) humanAfterUp = rf.oppState;
+      }
+    }
     await persist.commit(reduceBattle(bs, {
       type: 'ADVANCE_TURN_WITH_STATE', playerKey: 'guest_state', playerState: cpuAfterUp, phase: 'DRAW',
-      opp: tsCpu.humanState ? { key: 'host_state', state: tsCpu.humanState } : undefined,
+      opp: humanAfterUp ? { key: 'host_state', state: humanAfterUp } : undefined,
       effectStack: upEntries.length > 0
         ? (bs.effect_stack ? pushToStack(bs.effect_stack, upEntries) : initStack(bs.active_user_id ?? CPU_PLAYER_ID, upEntries))
         : undefined,

@@ -64,6 +64,7 @@ export function applyRefreshState(state: PlayerState, preventLifeToTrash = false
       lrig_trash: lrigCard ? [...state.lrig_trash, lrigCard] : state.lrig_trash,
       next_refresh_replaced: false,
       refresh_count_this_turn: (state.refresh_count_this_turn ?? 0) + 1,
+      refresh_count_game: (state.refresh_count_game ?? 0) + 1,
     };
   }
   const topLife = (!preventLifeToTrash && state.life_cloth.length > 0)
@@ -78,5 +79,6 @@ export function applyRefreshState(state: PlayerState, preventLifeToTrash = false
     trash: (!preventLifeToTrash && topLife) ? [topLife] : [],
     life_cloth: (!preventLifeToTrash && topLife) ? state.life_cloth.slice(0, -1) : state.life_cloth,
     refresh_count_this_turn: (state.refresh_count_this_turn ?? 0) + 1,
+    refresh_count_game: (state.refresh_count_game ?? 0) + 1,
   };
 }

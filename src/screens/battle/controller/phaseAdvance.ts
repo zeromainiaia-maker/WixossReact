@@ -6,6 +6,7 @@ import {cardOf} from '../../../engine/effectExecutor';
 import {resolvePendingExiles} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectDrawTriggers as pureCollectDrawTriggers, collectTurnTriggers as pureCollectTurnTriggers} from '../../../engine/triggerCollect';
+import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
 import {resolveTurnEndStepOne} from '../turnEndStepOne';
 import {applyUpPhaseToField, upPhaseRecipient} from '../upPhase';
 import {generateUUID, drawCards} from '../battleUtils';
@@ -148,6 +149,17 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
         startEntries.push(...dt.entries);
         if (dt.usedOncePerTurnIds.length > 0) {
           newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...dt.usedOncePerTurnIds] };
+        }
+      }
+      // 🆕2026-12-08＝ドローフェイズのリフレッシュでも「リフレッシュしたとき」を集める（`drawPhaseRefresh.ts`）。
+      {
+        const opBase = oppWrite?.state ?? op;
+        const rf = collectDrawPhaseRefreshTriggers(mkTrigCtx(), bs.active_user_id ?? user.id, isHost ? bs.guest_id as string : bs.host_id,
+          newMyState, opBase, (newMyState.refresh_count_this_turn ?? 0) > (turnStartState.refresh_count_this_turn ?? 0));
+        if (rf.entries.length > 0) {
+          startEntries.push(...rf.entries);
+          newMyState = rf.turnState;
+          if (rf.oppState !== opBase) oppWrite = { key: isHost ? 'guest_state' : 'host_state', state: rf.oppState };
         }
       }
       if (startEntries.length > 0) {

@@ -105,6 +105,9 @@
 | R-79 | **能力の喪失と付与の順番**＝後から適用された効果が前の効果を上書きする（公式FAQ⑫）。「能力を失う」だけなら**失った後に得た能力は有効**（FAQ⑪）／「新たに得られない」付きは後から得る能力も止める。適用の時点＝1回きりの効果は解決した時点・【常】はその【常】を持つカードが場に出た時点（2026-12-06・`WX05-019`・ユーザー決定） | `engine/abilityStamps.ts`（時計・`stampAbilityRecords`＝`executeAction`／`gateResume` の後で新しい喪失・付与に時点を刻む・`survivingEffects`／`grantSurvives`）・印 `noNewGain`（`sourceTextPayloads.stampNoNewGain`） | golden `§5.8 WX05-019 能力の喪失と付与の順番`・`ルーブル：【常】で能力を失った後に得た能力` |
 | R-80 | **【自】【出】の「〜場合、」は誘発時ではなく効果を処理するときに確かめる**＝誘発は条件に関わらず起き、満たさなければ何も起きない（それでも《ターン１回》は使う）（公式FAQ `WX17-067`・`WX13-096`・`WX25-P2-034`・2026-12-07） | `resolveCondition`／`resolveActiveCondition`（`sourceTextPayloads.stampConditionAtResolution` が原文から移す）を `executeEffect` が解決時に評価。⚠ターンの窓と効果元自身の状態は誘発時のまま | golden「§5.8 レベル1 【自】【出】の「〜場合、」は解決時に確かめる」 |
 | R-81 | **フェイズのスキップ**＝スキップされるフェイズの開始時の自動能力・そのフェイズの使用タイミングの能力は**どちらのプレイヤーも**行えない（公式FAQ `SP38-006`）。「グロウフェイズをスキップする」はグロウを封じるのではなくフェイズごと飛ばす。`SP38-006`「あなたの次のアタックフェイズとグロウフェイズをスキップする」＝メインフェイズに使えば**このターンのアタックフェイズ**と**追加ターンのグロウフェイズ**（同FAQ）（2026-12-07） | `attackStepPhase.PHASE_SKIP_BLOCK_IDS`（`GROW_PHASE`）・`resolveNextPhaseWithSkips`（人間）・`cpuTurn` の ENERGY→GROW（CPU・`canGrowNow`）・parser `parseSentencePart1`（ATTACK_PHASE は `END_OF_TURN`・GROW_PHASE は `NEXT_TURN`） | golden `§6.4 O-3 SP38-006-E4`・`§5.8 「【常】：あなたのグロウフェイズをスキップする」（8効果）` |
+| R-82 | スペルの解決中にデッキが0枚になったら、**スペルをトラッシュに置いてから**リフレッシュ（スペルとコストは新しいデッキに入る）（公式FAQ／電源ケン「『リフレッシュ』について」） | `cutinPass.ts`・`effectInteraction.ts`（6経路）＝`finalizeUsedCardPlacement` → `applyRefreshOnDone` の順 | 🔴→✅（**2026-12-08**＝リフレッシュの後に置いていた） |
+| R-83 | ドローフェイズのリフレッシュも「リフレッシュしたとき」を誘発させる（リフレッシュは経路を問わない） | `drawPhaseRefresh.ts`（人間 `phaseAdvance`／CPU `cpuTurn`） | 🔴→✅（**2026-12-08**＝ドローフェイズだけ集めていなかった） |
+| R-84 | アタックの誘発で**ターンプレイヤーの2回目**のリフレッシュが起きたら、そのアタックのバトル・ダメージは行わずターン終了（1回目なら続ける） | スタック解決の強制終了（`stackResolve.ts`）＋`applyForcedTurnEnd` | ✅（2026-12-08 ヘッドレスで確認＝ルリグ・シグニのアタックとも。1回目は続く） |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

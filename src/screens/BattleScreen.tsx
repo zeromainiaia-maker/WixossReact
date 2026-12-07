@@ -170,6 +170,8 @@ import {handDiscardHistoryRecord} from './battle/costs';
 import {crashSourceSuppressesLifeBurst} from './battle/lifeBurstSuppress';
 import {splitLogsByVisibility} from '../engine/hiddenInfo';
 import {canShowPrivateLog} from './battle/privateLogVisibility';
+import {refreshNoticeOf, type RefreshNoticeKind} from './battle/refreshNotice';
+import {RefreshNoticeModal} from './battle/modals/RefreshNoticeModal';
 
 // ─── メインコンポーネント ────────────────────────────────────────────
 export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: Props) {
@@ -349,6 +351,19 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
   // 🏁2026-10-22＝「相手の効果が始まった」の上部告知（`EffectAnnounceToast`）は撤去した（ユーザー要望＝邪魔）。
   //   代わりにログのカード名を色付き・タップで拡大にした（下のバトルログ）。
   const [logZoomCard, setLogZoomCard] = useState<CardData | null>(null);
+
+  // 🆕2026-12-08（ユーザー要望）＝**自分がリフレッシュしたらお知らせ**（ターンプレイヤーの2回目は「エンドフェイズに移行します」）。
+  //   判定は純関数 `refreshNoticeOf`（前に見た盤面と比べる）。最初に読み込んだ盤面では出さない。
+  const [refreshNotice, setRefreshNotice] = useState<RefreshNoticeKind | null>(null);
+  const prevRefreshViewRef = useRef<{ state: PlayerState; activeUserId: string | null } | null>(null);
+  useEffect(() => {
+    if (!bs || !user || bs.global_phase !== 'PLAYING') return;
+    const mine = bs.host_id === user.id ? bs.host_state : bs.guest_id === user.id ? bs.guest_state : null;
+    if (!mine) return;
+    const kind = refreshNoticeOf(prevRefreshViewRef.current, mine, user.id);
+    prevRefreshViewRef.current = { state: mine, activeUserId: bs.active_user_id ?? null };
+    if (kind) setRefreshNotice(cur => (cur === 'secondTurnEnd' ? cur : kind));
+  }, [bs?.host_state, bs?.guest_state, bs?.active_user_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const appendBattleLogs = useCallback((entries: string[], opts?: { defer?: boolean }) => {
     if (entries.length === 0 || !user) return;
@@ -4422,6 +4437,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
       <EffectInteractionModal ctx={modalCtx} effectSelectedNums={effectSelectedNums} setEffectSelectedNums={setEffectSelectedNums} selectedOptCost={selectedOptCost} setSelectedOptCost={setSelectedOptCost} selectedMultiChoiceIds={selectedMultiChoiceIds} setSelectedMultiChoiceIds={setSelectedMultiChoiceIds} lookReorderOrder={lookReorderOrder} setLookReorderOrder={setLookReorderOrder} lookReorderTrash={lookReorderTrash} setLookReorderTrash={setLookReorderTrash} lookReorderBottom={lookReorderBottom} setLookReorderBottom={setLookReorderBottom} rearrangeSlots={rearrangeSlots} setRearrangeSlots={setRearrangeSlots} handleEffectInteraction={handleEffectInteraction} handleSelectZoneForEffect={handleSelectZoneForEffect} handleSelectSigniZoneForEffect={handleSelectSigniZoneForEffect} handleSelectVirusZoneForEffect={handleSelectVirusZoneForEffect} handleRearrangeSigniConfirm={handleRearrangeSigniConfirm} handleAllocatePowerConfirm={handleAllocatePowerConfirm} />
 
       {/* ===== 観戦表示＋長押し拡大＋終了ボタン ===== */}
+      <RefreshNoticeModal kind={refreshNotice} onClose={() => setRefreshNotice(null)} />
       <SystemOverlays ctx={modalCtx} expandedPickImgUrl={expandedPickImgUrl} setShowEndConfirm={setShowEndConfirm} />
       {/* 🆕2026-12-01＝選択画面を一時的に閉じて盤面を見る（閉じている間は他の操作を止める） */}
       <ChoicePeek />

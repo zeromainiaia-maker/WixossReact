@@ -15,6 +15,8 @@ import { performKeyActivated } from '../src/screens/battle/controller/performKey
 import { canActivateKeyEffect, listActivatableKeyEffects } from '../src/screens/battle/keyActivateGate';
 import { pickCpuKeyActivated } from '../src/screens/battle/cpuKeyActivate';
 import { onlyDeniesOppAttackThisTurn } from '../src/screens/battle/cpuActivate';
+import { collectDrawPhaseRefreshTriggers } from '../src/screens/battle/drawPhaseRefresh';
+import { refreshNoticeOf, REFRESH_NOTICE_TEXT } from '../src/screens/battle/refreshNotice';
 import fs from 'fs';
 import { join, sep } from 'path';
 import { execFileSync } from 'child_process';
@@ -101406,6 +101408,46 @@ test('2026-10-22 バグ報告 212005fc：「アタックできない」を付与
   eq(JSON.stringify(assistLrigAttackableSlots(assist, cardMap as Map<string, CardData>)), JSON.stringify(['assist_l']), '前提: アシストはアタックできる');
   eq(JSON.stringify(assistLrigAttackableSlots({ ...assist, keyword_grants: { [lv]: ['アタックできない'] } } as PlayerState, cardMap as Map<string, CardData>)), '[]', '🔴アシストの判定が付与された「アタックできない」を見ていない');
   ok(screenWithCardActions().includes("lrigBlockALK === 'GRANTED_CANNOT_ATTACK'"), '🔴ボタンが「アタック不可」を示していない');
+}));
+
+test('2026-12-08 リフレッシュ：スペルはトラッシュに置いてからリフレッシュ（公式FAQ）・ドローフェイズでも ON_REFRESH・お知らせの判定', () => withSavedCursor(() => {
+  // ① スペル＝「デッキ0枚のまま可能な限り解決し、スペルをトラッシュに置いてからリフレッシュ」＝スペルとコストは新しいデッキに入る。
+  const cp = fs.readFileSync(join(root, 'src/screens/battle/controller/cutinPass.ts'), 'utf8');
+  const iPlace = cp.indexOf('if (result.done) result = { ...result, ownerState: finalizeUsedCardPlacement(result.ownerState, card_num, spellPlacement) };');
+  const iRefresh = cp.indexOf('result = applyRefreshOnDone(result, battleCardMap);');
+  ok(iPlace > 0 && iPlace < iRefresh, '🔴スペル解決でリフレッシュの後にスペルをトラッシュへ置いている（スペルが新しいデッキに入らない）');
+  ok(!/finalizeUsedCardPlacement\(casterAfter, card_num, spellPlacement\)/.test(cp), '🔴リフレッシュの後にもう一度置いている（二重）');
+  const ei = fs.readFileSync(join(root, 'src/screens/battle/controller/effectInteraction.ts'), 'utf8');
+  ok(!/applyRefreshOnDone\(result, battleCardMap\);[^\n]*\r?\n\s*result = finalizePendingSpellPlacement/.test(ei), '🔴選択を挟んだスペルの再開でリフレッシュの後に置いている');
+  eq((ei.match(/result = finalizePendingSpellPlacement\(result, pe\);\r?\n\s*result = applyRefreshOnDone/g) ?? []).length, 6, '置いてからリフレッシュする再開経路が6本ない');
+  // 置いてからリフレッシュ＝スペルが新しいデッキに入る（盤面で確かめる）。
+  const spell = findCard(c => c.Type === 'スペル');
+  const placed = finalizeUsedCardPlacement({ ...mkState(), deck: [], trash: [] } as PlayerState, spell, 'trash');
+  const done = applyRefreshOnDone({ done: true, ownerState: placed, otherState: mkState(), logs: [] } as unknown as ExecResult, cardMap as Map<string, CardData>);
+  ok(done.ownerState.deck.includes(spell), '🔴トラッシュ0枚でもスペルを置けばリフレッシュしてデッキに入る');
+  // ② ドローフェイズのリフレッシュでも「リフレッシュしたとき」（WXDi-P04-043-E1）。
+  const host = mkState({ signi: ['WXDi-P04-043', null, null] }); const guest = mkState({});
+  const rf = collectDrawPhaseRefreshTriggers(trigCtx(HOST, HOST), HOST, 'user-guest', host, guest, true);
+  ok(rf.entries.some(e => e.effectId === 'WXDi-P04-043-E1'), '🔴ドローフェイズのリフレッシュで ON_REFRESH が誘発しない');
+  eq(collectDrawPhaseRefreshTriggers(trigCtx(HOST, HOST), HOST, 'user-guest', host, guest, false).entries.length, 0, 'リフレッシュしていないのに誘発');
+  for (const f of ['src/screens/battle/controller/phaseAdvance.ts', 'src/screens/battle/controller/cpuTurn.ts']) {
+    ok(fs.readFileSync(join(root, f), 'utf8').includes('collectDrawPhaseRefreshTriggers('), `🔴${f} がドローフェイズのリフレッシュの誘発を集めていない`);
+  }
+  // ③ お知らせ＝ゲーム全体の回数が増えたら。ターンプレイヤーの2回目は「エンドフェイズに移行します」。
+  const base = { deck: [], trash: [SIGNI], life_cloth: [SIGNI_L1], hand: [], energy: [] } as unknown as PlayerState;
+  const r1 = applyRefreshState(base);
+  eq(r1.refresh_count_game, 1, '🔴ゲーム全体の回数を数えていない');
+  const r2 = applyRefreshState({ ...r1, deck: [], trash: [SIGNI_L2] } as PlayerState);
+  eq(refreshNoticeOf({ state: base, activeUserId: 'me' }, r1, 'me'), 'refresh', '1回目のお知らせが出ない');
+  eq(refreshNoticeOf({ state: r1, activeUserId: 'me' }, r2, 'me'), 'secondTurnEnd', '🔴ターンプレイヤーの2回目で「エンドフェイズに移行」が出ない');
+  eq(refreshNoticeOf({ state: r1, activeUserId: 'opp' }, r2, 'me'), 'refresh', '非ターンプレイヤーの2回目でターン終了の文言が出た');
+  eq(refreshNoticeOf(null, r1, 'me'), null, '読み込んだ直後の盤面で出た');
+  eq(refreshNoticeOf({ state: r1, activeUserId: 'me' }, r1, 'me'), null, '増えていないのに出た');
+  // ドローフェイズ＝ターンの回数は 0 に戻ってから +1（前のターンの2より小さい）でも出る。
+  const drawPhase = applyRefreshState({ ...activateTurnStartScopedState(r2), deck: [], trash: [SIGNI] } as PlayerState);
+  eq(refreshNoticeOf({ state: r2, activeUserId: 'opp' }, drawPhase, 'me'), 'refresh', '🔴ドローフェイズのリフレッシュでお知らせが出ない');
+  eq(REFRESH_NOTICE_TEXT.secondTurnEnd, '２回目のリフレッシュが起きました。エンドフェイズに移行します', '文言');
+  ok(battleScreenSource().includes('<RefreshNoticeModal kind={refreshNotice}'), '🔴お知らせを画面に置いていない');
 }));
 
 test('2026-12-08 バグ報告 dee89fb4：効果で場に出したキー（WDK11-001-E3 → WDK11-009）の【出】が誘発する', () => withSavedCursor(() => {

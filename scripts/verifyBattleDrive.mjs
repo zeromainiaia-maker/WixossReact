@@ -54912,6 +54912,58 @@ order.push('bugSpellCutinUsedShown');
 scenarios.bugSpellCutinUsedShownNone = mkSpellCutinUsedShown(false);
 order.push('bugSpellCutinUsedShownNone');
 
+// ═════════════════════════════════════════════════════════════════════════════
+// 2026-12-08（ユーザー要望）＝**リフレッシュのお知らせ**（`RefreshNoticeModal`・判定は `refreshNotice.ts`）。
+//   自分のデッキ0枚・トラッシュありで渡す＝ルール処理（`checkDeferredRefreshRule`）がリフレッシュする。
+//   ①1回目＝「リフレッシュが起きました」②このターン2回目（ターンプレイヤー）＝「２回目のリフレッシュが起きました。エンドフェイズに移行します」
+//   ⚠OK を押したら閉じることも見る。2回目はターンが相手へ移ることも見る。
+// ═════════════════════════════════════════════════════════════════════════════
+function mkRefreshNotice(second) {
+  return {
+    title: `リフレッシュのお知らせ（${second ? 'ターンプレイヤーの2回目＝エンドフェイズへ' : '1回目'}）`,
+    spec: {
+      hostSet: {
+        'field.signi': [null, null, null],
+        'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+        'field.free_zone': [], 'field.beat_zone': [],
+        deck: [], trash: ['WD01-013#8801', 'WD01-013#8802', 'WD01-013#8803'],
+        hand: [], energy: [],
+        life_cloth: ['WD01-013#8804', 'WD01-013#8805'],
+        refresh_count_this_turn: second ? 1 : 0,
+        prevent_refresh_until_opp_turn: false, next_refresh_replaced: false,
+      },
+      guestSet: {
+        'field.signi': [null, null, null],
+        'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+        'field.free_zone': [], 'field.beat_zone': [],
+      },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) {
+      const want = second ? '２回目のリフレッシュが起きました。エンドフェイズに移行します' : 'リフレッシュが起きました';
+      let text = '';
+      for (let s = 0; s < 40; s++) {
+        await page.waitForTimeout(250);
+        const el = page.getByTestId('refresh-notice').first();
+        if (await el.count() && await el.isVisible().catch(() => false)) { text = ((await el.textContent().catch(() => '')) ?? '').trim(); break; }
+      }
+      const st = await H.queryState();
+      H.log(`  notice=${text || 'なし'} hostDeck=${st?.host?.deck} active=${st?.activeUser?.slice(0, 8)} phase=${st?.turnPhase}`);
+      if (!text) return { pass: false, detail: `🔴お知らせが出ない（hostDeck=${st?.host?.deck}）` };
+      if (!text.includes(want) || (!second && text.includes('２回目'))) return { pass: false, detail: `🔴文言が違う（${text}）` };
+      await H.clickTestId('refresh-notice-ok');
+      await page.waitForTimeout(500);
+      const still = await page.getByTestId('refresh-notice').first().isVisible().catch(() => false);
+      if (still) return { pass: false, detail: '🔴OK を押しても閉じない' };
+      return { pass: true, detail: `「${text.replace(/OK$/, '')}」→ OK で閉じた（active=${st?.activeUser?.slice(0, 8)} phase=${st?.turnPhase}）` };
+    },
+  };
+}
+scenarios.refreshNoticeFirst = mkRefreshNotice(false);
+order.push('refreshNoticeFirst');
+scenarios.refreshNoticeSecond = mkRefreshNotice(true);
+order.push('refreshNoticeSecond');
+
 scenarios.o266GuardAltEnergyGuardCard = mkO266GuardAltEnergyGuardCard(true);
 order.push('o266GuardAltEnergyGuardCard');
 scenarios.o266GuardAltNoEnergy = mkO266GuardAltEnergyGuardCard(false);
