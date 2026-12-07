@@ -1,5 +1,14 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-07 アンコールはセンタールリグの下からだけ・置くカードを選ぶ／「グロウフェイズをスキップする」はフェイズごと飛ばす／SP38-006 のアタックフェイズはこのターン（レガシーの確認漏れ 14枚）
+
+- **アンコール「あなたのセンタールリグの下からカードN枚をルリグトラッシュに置く」**（`WDA-F02-08`・`SP27-010`・`SP27-016`）＝エクシードの支払い（`exceedPoolOf`＝センター＋アシストの下・古い順に自動）を流用＝アシストの下からも払え、置くカードを選べなかった ⇒ `centerLrigUnderPoolOf`／`payCenterLrigUnder`（costs.ts）・`ArtsModal` に選択欄（`arts-encore-under-*`）・`performArts` の `sel.encoreUnderIndices`。CPU はアンコールしない（従来どおり）。
+- **「グロウフェイズをスキップする」**（8効果）＝「グロウできない」（`GROW`）で近似＝グロウフェイズ開始時の【自】が両者とも起きていた ⇒ `GROW_PHASE` を `PHASE_SKIP_BLOCK_IDS` へ（人間は `resolveNextPhaseWithSkips`、CPU は `cpuTurn` の ENERGY→GROW で開始時の収集を止める・`canGrowNow` も見る）。公式FAQ `SP38-006`＝スキップされるフェイズの開始時の自動能力はどちらも発動しない。
+- **`SP38-006-E4`「あなたの次のアタックフェイズとグロウフェイズをスキップする」**＝公式FAQ＝アタックフェイズは使ったターン・グロウフェイズは追加ターン ⇒ 旧は両方とも追加ターン（使ったターンにアタックできた）。
+- 逆翻訳：`levelMultisetFromLastProcessed`（`WDA-F02-07`「捨てたシグニと同じレベル」）・`GROW_PHASE`。
+- 影響＝アンコール3枚／グロウフェイズのスキップ 8効果。
+- 検証＝golden `§5.8 レガシー残り`（WDA-F02-07・WDA-F01-09・アンコール）・`§6.4 O-3 SP38-006-E4`・`resolveNextPhaseWithSkips` の `GROW_PHASE`。`src/screens/` を触った＝実機 `verifyFullMatch.mjs cpu`。
+
 ## 2026-12-07 【自】【出】の「〜場合」は解決時に確かめる・「〜してもよい」の【自】は問う・選択の再開で「それ」を持ち越す・「他のシグニがない」（レガシーのレベル1・レゾナ 371枚）
 
 - **【自】【出】の「〜場合、」を誘発時にしか確かめていなかった**（公式FAQ `WX17-067`・`WX13-096`・`WX25-P2-034`＝誘発は条件に関わらず起き、処理するときに確かめる・何も起きなくても《ターン１回》は使う）。🔴**通常召喚の【出】は top-level の `condition` をどこでも確かめていなかった**＝`SP27-011` はレゾナが無くても4択が出た。真因＝条件の置き場が「誘発時に見るもの」（`condition`/`activeCondition`）しか無かった。⇒ `stampConditionAtResolution`（`src/data/sourceTextPayloads.ts`）が原文「（〜とき、）〜場合、」の【自】【出】の条件を `resolveCondition`/`resolveActiveCondition` へ移し、`executeEffect` が解決時に確かめる（live 109効果）。ターンの窓・効果元自身の状態（パワー・場所・アップ）は誘発時のまま。manual が勝つときも印を写す（`mergeManualEffects`）。召喚時に支払いを問う【出】は支払いの前にも見る。

@@ -5,7 +5,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { matchesFilter, cardOf } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
-import { ignoreArtsCostColors, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, canPayExceed, isMultiEna, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor, applyCostScalingTerms, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
+import { centerLrigUnderPoolOf, ignoreArtsCostColors, colorlessPayableColorsOf, computeCostReplacement, costReplacementOf, isEnergyPaymentSelectionValid, parseGrowCost, betOptionsOf, boostCostOf, encoreCostOf, isMultiEna, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor, applyCostScalingTerms, declaredChooseScalingOf, declaredChooseMaxOf } from '../costs';
 import { resolveUseTimeCost, useTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid } from '../useTimeCost';
 import { UseCostPaymentPanel } from './UseCostPaymentPanel';
 import { energyPayEntryLabel } from '../energyPaySource';
@@ -27,6 +27,9 @@ interface ArtsModalProps {
   setSelectedArtsDiscard: Dispatch<SetStateAction<Set<number>>>;
   selectedArtsUseCostPay: Set<string>;
   setSelectedArtsUseCostPay: Dispatch<SetStateAction<Set<string>>>;
+  /** 🆕2026-12-07＝アンコールで「センタールリグの下から」置くカード（`centerLrigUnderPoolOf` の添字）。 */
+  selectedArtsEncoreUnder: Set<number>;
+  setSelectedArtsEncoreUnder: Dispatch<SetStateAction<Set<number>>>;
   /** 🆕§5.3 `O-251`＝「以下のNつから」いくつ選ぶかの宣言（使用コストがこれに比例して増える）。 */
   declaredArtsChooseCount: number;
   setDeclaredArtsChooseCount: Dispatch<SetStateAction<number>>;
@@ -38,14 +41,14 @@ interface ArtsModalProps {
   setIsEncore: Dispatch<SetStateAction<boolean>>;
   keySubstituteEnabled: boolean;
   setKeySubstituteEnabled: Dispatch<SetStateAction<boolean>>;
-  executeArts: (card: CardData, costIndices: Set<number>, betCoins?: number, encore?: boolean, discardIndices?: Set<number>, useKeySub?: boolean, boosting?: boolean, useCostPayKeys?: Set<string>, declaredChooseCount?: number) => void;
+  executeArts: (card: CardData, costIndices: Set<number>, betCoins?: number, encore?: boolean, discardIndices?: Set<number>, useKeySub?: boolean, boosting?: boolean, useCostPayKeys?: Set<string>, declaredChooseCount?: number, encoreUnderIndices?: Set<number>) => void;
   toggleArtsCostCard: (idx: number) => void;
 }
 
 export function ArtsModal(p: ArtsModalProps) {
   const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes, activeCostMods, specificCardCostReductions, isActionBlocked, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
   const { pendingArtsFromOppLrigTrash } = p;
-  const { showArtsModal, setShowArtsModal, pendingArtsCard, setPendingArtsCard, pendingArtsEffectiveCost, setPendingArtsEffectiveCost, selectedArtsCost, setSelectedArtsCost, selectedArtsDiscard, setSelectedArtsDiscard, selectedArtsUseCostPay, setSelectedArtsUseCostPay, declaredArtsChooseCount, setDeclaredArtsChooseCount, betAmount, setBetAmount, isBoosting, setIsBoosting, isEncore, setIsEncore, keySubstituteEnabled, setKeySubstituteEnabled, executeArts, toggleArtsCostCard } = p;
+  const { showArtsModal, setShowArtsModal, pendingArtsCard, setPendingArtsCard, pendingArtsEffectiveCost, setPendingArtsEffectiveCost, selectedArtsCost, setSelectedArtsCost, selectedArtsDiscard, setSelectedArtsDiscard, selectedArtsUseCostPay, setSelectedArtsUseCostPay, selectedArtsEncoreUnder, setSelectedArtsEncoreUnder, declaredArtsChooseCount, setDeclaredArtsChooseCount, betAmount, setBetAmount, isBoosting, setIsBoosting, isEncore, setIsEncore, keySubstituteEnabled, setKeySubstituteEnabled, executeArts, toggleArtsCostCard } = p;
   return (
     <>
       {showArtsModal && pendingArtsCard && createPortal(
@@ -142,7 +145,9 @@ export function ArtsModal(p: ArtsModalProps) {
               };
               const encoreHandCandCount = encoreHandDiscard ? my.hand.filter(encoreHandOk).length : 0;
               // 支払える形かどうか（払えない札でアンコールを選ばせない＝踏み倒しも空振りも作らない）
-              const encoreTextPayable = (encoreExceed === 0 || canPayExceed(my, encoreExceed))
+              // 🆕2026-12-07＝原文は「あなたの**センタールリグの**下から」＝センターの下だけ（アシストの下は含めない）。
+              const encoreUnderPool = centerLrigUnderPoolOf(my);
+              const encoreTextPayable = (encoreExceed === 0 || encoreUnderPool.length >= encoreExceed)
                 && (!encoreTrashKey || !!my.field.key_piece)
                 && (!encoreHandDiscard || encoreHandCandCount >= encoreHandDiscard.count);
               const artsDiscardCost = (effectsMap.get(pendingArtsCard.CardNum) ?? [])
@@ -172,7 +177,8 @@ export function ArtsModal(p: ArtsModalProps) {
               // 🆕アンコールのテキスト形手札捨ては**条件つき**＝選んだ札が条件を満たすことまで見る。
               const encoreDiscardOk = encoreDiscardNeed === 0
                 || [...selectedArtsDiscard].filter(i => encoreHandOk(my.hand[i])).length >= encoreDiscardNeed;
-              const isValid = energyValid && selectedArtsDiscard.size >= artsDiscardCost && encoreDiscardOk;
+              const encoreUnderOk = !isEncore || encoreExceed === 0 || selectedArtsEncoreUnder.size === encoreExceed;
+              const isValid = energyValid && selectedArtsDiscard.size >= artsDiscardCost && encoreDiscardOk && encoreUnderOk;
               const betSpec = betOptionsOf(pendingArtsCard.CardNum, effectsMap);
               // ベット宣言でコストが変わる札は、宣言を切り替えたら選択済みエナを白紙に戻す（枚数要件が変わるため）
               const betReplacesCost = computeCostReplacement(pendingArtsCard, my, battleCardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
@@ -379,6 +385,43 @@ export function ArtsModal(p: ArtsModalProps) {
                       );
                     })}
                   </div>
+                  {isEncore && encoreExceed > 0 && (
+                    <>
+                      <p style={{ color: encoreUnderOk ? C.text : C.warn, fontSize: 12, margin: 0 }}>
+                        アンコール：センタールリグの下からルリグトラッシュに置くカードを選択: {selectedArtsEncoreUnder.size} / {encoreExceed}枚
+                      </p>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {encoreUnderPool.map((num, i) => {
+                          const c = battleCardMap.get(num);
+                          const isSel = selectedArtsEncoreUnder.has(i);
+                          return (
+                            <div key={i} data-testid={`arts-encore-under-${i}`}
+                              onClick={() => setSelectedArtsEncoreUnder(prev => {
+                                const next = new Set(prev);
+                                if (next.has(i)) { next.delete(i); return next; }
+                                if (next.size >= encoreExceed) return prev;
+                                next.add(i); return next;
+                              })}
+                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
+                                border: isSel ? '2px solid #88ddff' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
+                              {c ? (
+                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
+                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              ) : (
+                                <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
+                              )}
+                              {isSel && (
+                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,100,180,0.4)',
+                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
                   {artsDiscardCost > 0 && (
                     <>
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>
@@ -424,7 +467,7 @@ export function ArtsModal(p: ArtsModalProps) {
                       </div>
                     </>
                   )}
-                  <button onClick={() => executeArts(pendingArtsCard, selectedArtsCost, betAmount, isEncore, selectedArtsDiscard, keySubstituteEnabled, isBoosting, useCostIncomplete ? new Set() : selectedArtsUseCostPay, declaredChooseTerms ? declaredArtsChooseCountClamped : undefined)}
+                  <button onClick={() => executeArts(pendingArtsCard, selectedArtsCost, betAmount, isEncore, selectedArtsDiscard, keySubstituteEnabled, isBoosting, useCostIncomplete ? new Set() : selectedArtsUseCostPay, declaredChooseTerms ? declaredArtsChooseCountClamped : undefined, isEncore && encoreExceed > 0 ? selectedArtsEncoreUnder : undefined)}
                     disabled={loading || !isValid}
                     style={{ padding: '11px 0', borderRadius: 8, border: 'none',
                       backgroundColor: isValid ? (isEncore ? '#3377bb' : C.coin) : C.disabled,

@@ -1112,7 +1112,13 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       await new Promise(r => setTimeout(r, CPU_ACTION_DELAY));
     }
     // CPU側も人間側の ENERGY→GROW と同じ pure collector を使用する。
-    const gpsCpu = pureCollectTurnTriggers({ ...mkTrigCtx(), meId: CPU_PLAYER_ID }, 'ON_GROW_PHASE_START', cpuAtGrowStart, huSt);
+    // 🆕2026-12-07＝グロウフェイズをスキップしている（`GROW_PHASE`）なら開始時の【自】は集めない（どちらのプレイヤーのものも）。
+    //   GROW へは進むが、そこでグロウもしない（`canGrowNow`）＝人間側の「遷移先で判定する」と同じ結果。
+    const cpuGrowSkipped = isPhaseSkipped('GROW', cpuAtGrowStart, cpuContBlockedSelf);
+    if (cpuGrowSkipped) appendBattleLogs(['[CPU] グロウフェイズをスキップする']);
+    const gpsCpu = cpuGrowSkipped
+      ? { entries: [] as StackEntry[], usedHostIds: [] as string[], usedGuestIds: [] as string[] }
+      : pureCollectTurnTriggers({ ...mkTrigCtx(), meId: CPU_PLAYER_ID }, 'ON_GROW_PHASE_START', cpuAtGrowStart, huSt);
     const cpuAfterGps: PlayerState = gpsCpu.usedGuestIds.length > 0
       ? { ...cpuAtGrowStart, actions_done: [...(cpuAtGrowStart.actions_done ?? []), ...gpsCpu.usedGuestIds] }
       : cpuAtGrowStart;

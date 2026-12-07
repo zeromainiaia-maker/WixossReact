@@ -13,7 +13,7 @@
 |---:|---:|---|---|---|
 | 4605 | 4574 | battle/growLogic.ts:385 | listGrowCandidates | `/かつ\|と/` |
 | 75 | 74 | battle/growLogic.ts:383 | listGrowCandidates | `/カード名に《([^》]+)》を含む/` |
-| 28 | 28 | battle/costs.ts:1430 | isMultiEna | `'：【マルチエナ】'` |
+| 28 | 28 | battle/costs.ts:1452 | isMultiEna | `'：【マルチエナ】'` |
 | 26 | 26 | battle/lrigActivateGate.ts:200 | canActivateLrigEffect | `'【歌のカケラ】'` |
 | 11 | 11 | battle/pieceCutin.ts:23 | isTeamConditionPiece | `'【使用条件】【チーム】'` |
 | 5 | 5 | battle/growLogic.ts:348 | listGrowCandidates | `/このルリグは(.+?)の?ルリグにしかグロウできない/` |

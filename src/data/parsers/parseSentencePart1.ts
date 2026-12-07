@@ -1660,19 +1660,26 @@ export function parseSentencePart1(t: string, cardNum?: string): EffectAction | 
   // ⚠🔴従来は「グロウフェイズをスキップ」の一般規則に落ちて **①アタックフェイズ側が丸ごと脱落**
   //   **②グロウ側も `END_OF_TURN`＝使ったターン（＝スキップ対象ではないターン）を封じていた**。
   // ⚠アタック側は `ATTACK_PHASE`＝**ステップ単位ではなくフェイズ丸ごと**（`PHASE_SKIP_BLOCK_IDS`）。
+  // 🆕2026-12-07（§5.8・公式FAQ `SP38-006`）＝「メインフェイズに使った場合は、その直後のアタックフェイズがスキップされる。
+  //   追加で得たターンのアタックフェイズではない。グロウフェイズは、追加で得たターンのグロウフェイズ」＝
+  //   **アタックフェイズはこのターン**（`END_OF_TURN`）・**グロウフェイズは次のターン**（`NEXT_TURN`）。
+  //   🔴旧＝両方とも次のターン（追加ターン）＝使ったターンのアタックフェイズを行えた。
+  //   ⚠グロウ側は `GROW_PHASE`＝**フェイズごと飛ばす**（グロウフェイズ開始時の【自】も起きない）。
   if (/^あなたの次の(?:アタックフェイズとグロウフェイズ|グロウフェイズとアタックフェイズ)をスキップする$/.test(t)) {
     return {
       type: 'SEQUENCE',
       steps: [
-        { type: 'BLOCK_ACTION', target: { type: 'PLAYER', owner: 'self', count: 1 }, actionId: 'ATTACK_PHASE', until: 'NEXT_TURN' },
-        { type: 'BLOCK_ACTION', target: { type: 'PLAYER', owner: 'self', count: 1 }, actionId: 'GROW', until: 'NEXT_TURN' },
+        { type: 'BLOCK_ACTION', target: { type: 'PLAYER', owner: 'self', count: 1 }, actionId: 'ATTACK_PHASE', until: 'END_OF_TURN' },
+        { type: 'BLOCK_ACTION', target: { type: 'PLAYER', owner: 'self', count: 1 }, actionId: 'GROW_PHASE', until: 'NEXT_TURN' },
       ],
     };
   }
 
   // ---- グロウフェイズスキップ ----
+  // 🆕2026-12-07＝`GROW_PHASE`＝**フェイズごと飛ばす**（`PHASE_SKIP_BLOCK_IDS`）。旧＝`GROW`（グロウという行動の封じ）で
+  //   近似していた＝グロウフェイズ開始時の【自】（自分の・相手の「対戦相手のグロウフェイズ開始時」）が起きていた。
   if (t.includes('グロウフェイズをスキップする')) {
-    return { type: 'BLOCK_ACTION', target: { type: 'PLAYER', owner: 'self', count: 1 }, actionId: 'GROW', until: 'END_OF_TURN' };
+    return { type: 'BLOCK_ACTION', target: { type: 'PLAYER', owner: 'self', count: 1 }, actionId: 'GROW_PHASE', until: 'END_OF_TURN' };
   }
 
   // ---- スペル/アーツ打ち消し ----

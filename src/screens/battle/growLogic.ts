@@ -394,5 +394,7 @@ export function canGrowNow(my: PlayerState, blockedSelf: Set<string>): boolean {
   if (my.actions_done?.includes('GROW')) return false;
   if (my.blocked_actions?.includes('GROW')) return false;
   if (blockedSelf.has('GROW')) return false;
+  // 🆕2026-12-07＝グロウフェイズをスキップしている（`GROW_PHASE`）なら、そのフェイズのグロウも無い。
+  if (my.blocked_actions?.includes('GROW_PHASE') || blockedSelf.has('GROW_PHASE')) return false;
   return !my.no_grow;
 }

@@ -642,6 +642,9 @@ function targetJa(t?: any, unit = 'シグニ', exSelf = false): string {
     //   「共通するレベルを持つ2体」が**ただの2体**に見えて原文照合で気付けなかった（`WXK11-042-E2`）。
     //   ⚠`distinct` の**逆**なので訳語を取り違えないこと。
     : t.selectionConstraint?.same ? sameConstraintJa(t.selectionConstraint.same)
+    // 🆕2026-12-07（§5.8 `WDA-F02-07`）＝「この方法で捨てたシグニ１枚につきそれと同じレベルを持つ」＝描いていなかった
+    //   （逆翻訳が「処理した枚数と同じ数だけ」に見え、レベルの一致が原文照合で見えなかった）。
+    : t.selectionConstraint?.levelMultisetFromLastProcessed ? 'この方法で処理したカード１枚につきそれと同じレベルを持つ'
     : '';
   // 🆕§5.3 `O-312`（2026-09-12）＝`distinct` と `same` は**併記されうる**（`WXK05-029-E3`
   //   「それぞれレベルの異なる、**能力が同じ**シグニ４枚」）。🔴上の三項は排他なので、
@@ -2181,6 +2184,7 @@ function actionJa(a?: Action, effectType?: string): string {
         ENERGY_PHASE: 'エナフェイズをスキップする',
         MAIN_PHASE: 'メインフェイズをスキップする',
         ATTACK_PHASE: 'アタックフェイズをスキップする',
+        GROW_PHASE: 'グロウフェイズをスキップする',
       };
       // §6.4 O-41: レベル限定つきガード禁止は id が可変（`GUARD_MAX_LV<n>` ＝n以下／`GUARD_LV<n>[_<m>…]` ＝
       // そのレベルちょうど・列挙）なので predMap では表せない。⚠**表を増やす方式に戻さないこと**＝

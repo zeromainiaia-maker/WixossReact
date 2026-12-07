@@ -64,7 +64,7 @@ live JSON の STUB id 種類 : 610（総ノード 3967 件）
         消費: src\screens\battle\guard.ts:19
      3件   3枚  STRIP_OPP_ENA_MULTI_ENA
         カード: WX19-002, WXK03-002, WXK11-020
-        消費: src\engine\execUtils.ts:2757 / src\screens\battle\costs.ts:1389
+        消費: src\engine\execUtils.ts:2757 / src\screens\battle\costs.ts:1411
      2件   2枚  EFFECT_LEAVE_PREVENT_LOSE_LRIG_ABILITY
         カード: SPDi44-08, WX25-P1-018
         消費: src\engine\effectExecutor.ts:850

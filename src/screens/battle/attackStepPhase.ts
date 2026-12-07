@@ -13,12 +13,14 @@ import { PHASE_NEXT } from './uiConstants';
  * （`SIGNI_ATTACK_PHASE`・`WX16-001-E3`）は同じもの。parser 側でも正規化するが、
  * 過去 JSON の手パッチが残るのでここでも両方を受ける。
  *
- * ⚠**`GROW` はここに載せない**＝「グロウフェイズをスキップする」（8効果）は従来どおり
- * 「グロウという行動を封じる」近似で表す（`ON_GROW_PHASE_START` は従来どおり走る）。
- * フェイズ自体を飛ばす形へ寄せると 8効果のトリガー発火が同時に変わるので別件で扱う。
+ * 🆕2026-12-07＝「グロウフェイズをスキップする」（8効果）は `GROW_PHASE`＝**フェイズごと飛ばす**
+ *   （公式FAQ `SP38-006`＝スキップされるフェイズの開始時の自動能力はどちらのプレイヤーも発動しない）。
+ *   旧＝「グロウという行動を封じる」（`GROW`）近似で、`ON_GROW_PHASE_START` が走っていた。
+ *   ⚠`GROW`（「グロウできない」）はフェイズを飛ばさない＝ここには載せない。
  */
 const PHASE_SKIP_BLOCK_IDS: Partial<Record<TurnPhase, readonly string[]>> = {
   ENERGY:         ['ENERGY_PHASE'],
+  GROW:           ['GROW_PHASE'],
   MAIN:           ['MAIN_PHASE'],
   ATTACK_ARTS:    ['ATTACK_PHASE'],
   ATTACK_ARTS_OP: ['ATTACK_PHASE'],

@@ -205,7 +205,7 @@ import { applyInnocence } from '../src/engine/innocence';
 import { leavesOf as leavesOfO572 } from '../src/screens/battle/lingeringEffects';
 import { resolveStackStep } from '../src/screens/battle/controller/stackResolve';
 import { makeEffectInteractionHandlers } from '../src/screens/battle/controller/effectInteraction';
-import { computeArtsEffectiveCost, activatedDiscardCostRecord, activatedDiscardPaidCount, activatedEnergyTrashPaidCount, canAffordGrowCost, canAffordWithExtraCost, canAffordEnergyCostWithSubstitutes, canPayExceed, costColorMatches, exceedPoolOf, isEnaMultiStripped, isMultiEna, boostCostOf, encoreCostOf, paySelectedExceed, isEnergyPaymentSelectionValid } from '../src/screens/battle/costs';
+import { computeArtsEffectiveCost, activatedDiscardCostRecord, activatedDiscardPaidCount, activatedEnergyTrashPaidCount, canAffordGrowCost, canAffordWithExtraCost, canAffordEnergyCostWithSubstitutes, canPayExceed, costColorMatches, exceedPoolOf, centerLrigUnderPoolOf, payCenterLrigUnder, isEnaMultiStripped, isMultiEna, boostCostOf, encoreCostOf, paySelectedExceed, isEnergyPaymentSelectionValid } from '../src/screens/battle/costs';
 import { handDiscardHistoryRecord } from '../src/screens/battle/costs';
 import { canCardGuard, guardableHandIndices, makeGuardLevelBlocker } from '../src/screens/battle/guard';
 import { pickCpuGuardHandIndex } from '../src/screens/battle/cpuGuard';
@@ -44442,8 +44442,11 @@ test('§6.4 O-3: エナ/メイン/アタックフェイズのスキップを遷�
   eq(resolveNextPhaseWithSkips('GROW', { blocked_actions: ['MAIN_PHASE', 'ATTACK_PHASE'] }), 'END', 'メイン＋アタックの複合');
   // 「シグニアタックフェイズ」は「シグニアタックステップ」の別綴り（`WX16-001-E3`）。
   eq(resolveNextPhaseWithSkips('ATTACK_ARTS_OP', { blocked_actions: ['SIGNI_ATTACK_PHASE'] }), 'ATTACK_LRIG', '別綴りも同じ機構で飛ばす');
-  // ⚠GROW はこの表に載せない（8効果の `ON_GROW_PHASE_START` を巻き込まないため＝従来の行動封じ近似のまま）。
-  eq(resolveNextPhaseWithSkips('ENERGY', { blocked_actions: ['GROW'] }), 'GROW', 'グロウは行動封じ近似のまま（フェイズは飛ばさない）');
+  // 🆕2026-12-07＝「グロウフェイズをスキップする」は `GROW_PHASE`＝フェイズごと飛ばす（公式FAQ SP38-006）。
+  //   ⚠`GROW`（「グロウできない」）はフェイズを飛ばさない。
+  eq(resolveNextPhaseWithSkips('ENERGY', { blocked_actions: ['GROW'] }), 'GROW', '「グロウできない」はフェイズを飛ばさない');
+  eq(resolveNextPhaseWithSkips('ENERGY', none, new Set(['GROW_PHASE'])), 'MAIN', '【常】グロウフェイズをスキップ（CONTINUOUS 由来）');
+  eq(resolveNextPhaseWithSkips('ENERGY', { blocked_actions: ['GROW_PHASE'] }), 'MAIN', 'グロウフェイズをスキップ（blocked_actions 由来）');
 });
 
 test('§6.4 O-3: `WX05-018-E1`（【常】相手のエナフェイズをスキップ）が CONTINUOUS 経路で届く', () => {
@@ -44458,6 +44461,22 @@ test('§6.4 O-3: `WX05-018-E1`（【常】相手のエナフェイズをスキ�
   const none = calcContinuousBlockedActions(me, mkState({}), true, effectsMap, cardMap as Map<string, CardData>);
   eq(resolveNextPhaseWithSkips('DRAW', me, none.forSelf), 'ENERGY', '対照: 居なければ飛ばさない');
 });
+
+test('2026-12-07 §5.8 「【常】：あなたのグロウフェイズをスキップする」（8効果）はグロウフェイズごと飛ばす（`GROW_PHASE`）', () => withSavedCursor(() => {
+  // 🔴旧＝「グロウできない」（`GROW`）近似＝グロウフェイズ開始時の【自】が両者とも起きていた（公式FAQ SP38-006＝スキップされるフェイズの開始時の自動能力はどちらも発動しない）。
+  for (const cn of ['WX01-004', 'WX04-005', 'WX04-016', 'WX10-009', 'WX21-002', 'WXK07-006', 'SP38-008']) {
+    const me = mkState({}); me.field.lrig = [cn];
+    const r = calcContinuousBlockedActions(me, mkState({}), true, effectsMap, cardMap as Map<string, CardData>);
+    ok(r.forSelf.has('GROW_PHASE'), `${cn}: グロウフェイズのスキップが立つ`);
+    eq(resolveNextPhaseWithSkips('ENERGY', me, r.forSelf), 'MAIN', `${cn}: エナ→（グロウを飛ばして）メイン`);
+    eq(canGrowNow(me, r.forSelf), false, `${cn}: グロウもしない（CPU の経路）`);
+  }
+  const plain = mkState({});
+  eq(resolveNextPhaseWithSkips('ENERGY', plain, calcContinuousBlockedActions(plain, mkState({}), true, effectsMap, cardMap as Map<string, CardData>).forSelf), 'GROW', '対照: 居なければ飛ばさない');
+  // CPU のエナ→グロウで開始時の【自】を集めない
+  const cpuSrc = fs.readFileSync(join(process.cwd(), 'src/screens/battle/controller/cpuTurn.ts'), 'utf8');
+  ok(cpuSrc.includes('const gpsCpu = cpuGrowSkipped'),'cpuTurn はグロウフェイズのスキップ中に ON_GROW_PHASE_START を集めない');
+}));
 
 // ══════════════ §5d-0 (i) 第21バッチ＝対象名詞句フィルタの取りこぼし（続き571）══════════════
 test('§5d-0(i) 第21バッチ: 対象名詞句の色／クラス／パワーが落ちていた3効果に filter が載る', () => {
@@ -44782,17 +44801,24 @@ test('§6.4 O-3: `WXEX2-19-E3` は次の相手ターンのメインフェイズ�
   eq(resolveNextPhaseWithSkips('GROW', activateTurnStartScopedState(r.otherState as PlayerState)), 'ATTACK_ARTS', 'ターン開始で有効化されて飛ぶ');
 });
 
-test('§6.4 O-3: `SP38-006-E4` は追加ターンのアタック/グロウフェイズを予約でスキップする', () => {
+test('§6.4 O-3: `SP38-006-E4` はこのターンのアタックフェイズと追加ターンのグロウフェイズをスキップする（公式FAQ）', () => {
   const eff = effectsMap.get('SP38-006')!.find(e => e.effectId === 'SP38-006-E4')!;
   const ctx = mkCtx({}, {}, 'SP38-006');
   const r = finish(executeEffect(eff, ctx), ctx);
   eq((r.ownerState as PlayerState).extra_turn, true, '追加ターンを得る');
   const blocked = r.ownerState.blocked_actions ?? [];
-  // 🔴従来は①アタックフェイズ側が丸ごと脱落し ②グロウ側も END_OF_TURN＝**スキップ対象でないターン**を封じていた。
-  ok(blocked.includes('ATTACK_PHASE:NEXT_TURN'), 'アタックフェイズを次ターンぶんで予約する');
-  ok(blocked.includes('GROW:NEXT_TURN'), 'グロウも次ターンぶんで予約する');
-  const nextTurn = activateTurnStartScopedState(r.ownerState as PlayerState);
-  eq(resolveNextPhaseWithSkips('MAIN', nextTurn), 'END', '追加ターンではアタックフェイズを飛ばす');
+  // 🆕2026-12-07（公式FAQ SP38-006）＝「メインフェイズに使った場合は、その直後のアタックフェイズがスキップされる。
+  //   追加で得たターンのアタックフェイズではない。グロウフェイズは、追加で得たターンのグロウフェイズ」。
+  //   🔴旧＝両方とも次ターン予約（使ったターンのアタックフェイズを行えた）。
+  ok(blocked.includes('ATTACK_PHASE'), 'アタックフェイズはこのターン');
+  ok(!blocked.includes('ATTACK_PHASE:NEXT_TURN'), '🔴アタックフェイズを追加ターンへ予約した（旧）');
+  ok(blocked.includes('GROW_PHASE:NEXT_TURN'), 'グロウフェイズは追加ターン');
+  eq(resolveNextPhaseWithSkips('MAIN', r.ownerState), 'END', '使ったターンのアタックフェイズを飛ばす');
+  eq(resolveNextPhaseWithSkips('ENERGY', r.ownerState), 'GROW', '使ったターンのグロウフェイズは飛ばさない（終わっている）');
+  // 追加ターン＝ターン終了の片付け → ターン開始の昇格。
+  const nextTurn = activateTurnStartScopedState(clearTurnEndScopedState(r.ownerState as PlayerState));
+  eq(resolveNextPhaseWithSkips('ENERGY', nextTurn), 'MAIN', '追加ターンではグロウフェイズを飛ばす');
+  eq(resolveNextPhaseWithSkips('MAIN', nextTurn), 'ATTACK_ARTS', '追加ターンのアタックフェイズは行う');
 });
 
 // ⚠`findCard` はカーソルを進める＝`withSavedCursor` で包まないと後続テストの引く札がずれる（第367バッチで踏んだ）。
@@ -60959,9 +60985,9 @@ test('段2 第40バッチ 偽陽性／据置契約: 常時グロウスキップ�
     const local = new Map(effectsMap);
     local.set(cardNum, [effect]);
     const field = mkState({ lrig: [cardNum] });
-    ok(calcContinuousBlockedActions(field, mkState({}), true, local, cardMap).forSelf.has('GROW'), `${effectId}: 成立方向・場にある間はグロウを封じる`);
-    ok(calcContinuousBlockedActions(clearTurnEndScopedState(field), mkState({}), true, local, cardMap).forSelf.has('GROW'), `${effectId}: 成立方向・ターン末後も再収集される`);
-    ok(!calcContinuousBlockedActions(mkState({}), mkState({}), true, local, cardMap).forSelf.has('GROW'), `${effectId}: 不成立方向・場を離れれば封じない`);
+    ok(calcContinuousBlockedActions(field, mkState({}), true, local, cardMap).forSelf.has('GROW_PHASE'), `${effectId}: 成立方向・場にある間はグロウフェイズを飛ばす`);
+    ok(calcContinuousBlockedActions(clearTurnEndScopedState(field), mkState({}), true, local, cardMap).forSelf.has('GROW_PHASE'), `${effectId}: 成立方向・ターン末後も再収集される`);
+    ok(!calcContinuousBlockedActions(mkState({}), mkState({}), true, local, cardMap).forSelf.has('GROW_PHASE'), `${effectId}: 不成立方向・場を離れれば封じない`);
   }
   // 🔄**据置を解除**（2026-08-30 §5.2 再照合後バッチ）＝第40バッチが「duration では直せない・主因は対象束縛」と
   //   据え置いた当のもの（`targetsLastProcessed`）を、`場に出す。それのパワーを±N` 規則で実装した。
@@ -74008,6 +74034,71 @@ test('2026-12-07 §5.8 レベル1 【自】【出】の「〜場合、」は解�
   eq(selfPower.length, 0, 'SELF_POWER_GTE は解決時へ移さない');
 }));
 
+test('2026-12-07 §5.8 レガシー残り WDA-F02-07 イコール・プライズ：捨てたシグニと同じレベルの相手シグニだけをバニッシュ', () => withSavedCursor(() => {
+  const lv = (n: string) => findCard(c => isSigni(c) && c.Level === n);
+  const [h1, h2, h4] = ['1', '2', '4'].map(lv);
+  const [o1, o3, o4] = [lv('1'), lv('3'), lv('4')];
+  const eff = effectsMap.get('WDA-F02-07')![0];
+  const ctx = mkCtx({}, {}, 'WDA-F02-07');
+  ctx.ownerState.hand = [h1, h2, h4];
+  ctx.otherState.field.signi = [[o1], [o3], [o4]];
+  const r1 = executeEffect(eff, ctx);
+  const p1 = (r1 as unknown as { pending?: { candidates?: string[] } }).pending!;
+  ok(!!p1, '手札から捨てるシグニを選ぶ');
+  const c1 = { ...ctx, ownerState: r1.ownerState, otherState: r1.otherState, logs: r1.logs } as ExecCtx;
+  const r2 = resumeSelectTarget([h1, h2, h4], p1 as never, c1);
+  const p2 = (r2 as unknown as { pending?: { candidates?: string[] } }).pending!;
+  ok(!!p2, '捨てたあとバニッシュ先を選ぶ');
+  // レベル1・2・4を捨てた＝相手のレベル3は選べない（公式FAQ Q2：捨てたレベルのシグニだけ）。選択の制約（levelMultiset）で絞る。
+  const sc = (p2 as unknown as { selectionConstraint?: Parameters<typeof satisfiesSelectionConstraint>[1] }).selectionConstraint;
+  eq(JSON.stringify((sc as { levelMultiset?: number[] } | undefined)?.levelMultiset), JSON.stringify([1, 2, 4]), '捨てたレベルの組 [1,2,4]');
+  ok(!satisfiesSelectionConstraint([o3], sc, cardMap), '🔴捨てていないレベル（3）のシグニを選べた');
+  ok(satisfiesSelectionConstraint([o1, o4], sc, cardMap), '捨てたレベル（1・4）は選べる');
+  const c2 = { ...ctx, ownerState: r2.ownerState, otherState: r2.otherState, logs: r2.logs, lastProcessedCards: r2.lastProcessedCards } as ExecCtx;
+  const r3 = resumeSelectTarget([o1, o4], p2 as never, c2);
+  const onField = (n: string) => r3.otherState.field.signi.some(z => (z ?? []).includes(n));
+  ok(!onField(o1) && !onField(o4) && r3.otherState.energy.includes(o1) && r3.otherState.energy.includes(o4), 'レベル1と4をバニッシュ（エナへ）');
+  ok(r3.otherState.field.signi.some(z => (z ?? []).includes(o3)), 'レベル3は場に残る');
+}));
+
+test('2026-12-07 §5.8 レガシー残り WDA-F01-09：ベットしていれば相手のシグニすべて・していなければ1体が能力を失う', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WDA-F01-09')![0];
+  const a = findCard(isSigni), b = findCard(c => isSigni(c) && c.CardNum !== a);
+  const lost = (st: PlayerState, other: PlayerState, n: string) => (st.abilities_removed ?? []).includes(n) || fieldGrantRemovesAbilities(st, other, n, cardMap);
+  const bet = mkCtx({}, { signi: [a, b, null] }, 'WDA-F01-09');
+  (bet.ownerState as unknown as { is_betting_this_effect?: boolean }).is_betting_this_effect = true;
+  const rb = finish(executeEffect(eff, bet), bet);
+  ok(lost(rb.otherState as PlayerState, rb.ownerState as PlayerState, a) && lost(rb.otherState as PlayerState, rb.ownerState as PlayerState, b), 'ベット＝2体とも');
+  const nob = mkCtx({}, { signi: [a, b, null] }, 'WDA-F01-09');
+  const r0 = executeEffect(eff, nob);
+  const p0 = (r0 as unknown as { pending?: unknown }).pending;
+  ok(!!p0, 'ベットなし＝1体を選ぶ');
+  const rn = resumeSelectTarget([a], p0 as never, { ...nob, ownerState: r0.ownerState, otherState: r0.otherState, logs: r0.logs } as ExecCtx);
+  ok(lost(rn.otherState as PlayerState, rn.ownerState as PlayerState, a), '選んだ1体は失う');
+  ok(!lost(rn.otherState as PlayerState, rn.ownerState as PlayerState, b), '🔴ベットしていないのにもう1体も失った');
+}));
+
+test('2026-12-07 §5.8 レガシー残り アンコールの「センタールリグの下から」はセンターの下だけ・選んだカードを置く（WDA-F02-08・SP27-010・SP27-016）', () => withSavedCursor(() => {
+  const st = mkState();
+  st.field.lrig = ['U1', 'U2', 'U3', 'TOP'];
+  st.field.assist_lrig_l = ['A1', 'ATOP'];
+  eq(JSON.stringify(centerLrigUnderPoolOf(st)), JSON.stringify(['U1', 'U2', 'U3']), 'センターの下だけ（アシストの下は含まない）');
+  ok(exceedPoolOf(st).includes('A1'), '（比較）エクシードはアシストの下も使える');
+  const paid = payCenterLrigUnder(st, 2, new Set([0, 2]))!;
+  eq(JSON.stringify(paid.field.lrig), JSON.stringify(['U2', 'TOP']), '選んだ2枚を下から外す');
+  ok(paid.lrig_trash.includes('U1') && paid.lrig_trash.includes('U3') && !paid.lrig_trash.includes('A1'), '選んだカードがルリグトラッシュへ');
+  eq(payCenterLrigUnder(st, 2, new Set([0])), null, '枚数が足りない選択は払えない');
+  const short = mkState(); short.field.lrig = ['U1', 'TOP']; short.field.assist_lrig_l = ['A1', 'A2', 'ATOP'];
+  eq(payCenterLrigUnder(short, 2, new Set([0, 1])), null, '🔴センターの下が1枚ならアシストの下で埋めて払えない');
+  for (const [cn, ex] of [['WDA-F02-08', 3], ['SP27-010', 2], ['SP27-016', 2]] as const) {
+    const ec = encoreCostOf(cn, effectsMap);
+    eq(ec?.exceed ?? 0, ex, `${cn} のアンコールはエクシード${ex}相当`);
+  }
+  const src = (f: string) => fs.readFileSync(join(process.cwd(), f), 'utf8');
+  ok(src('src/screens/battle/modals/ArtsModal.tsx').includes('centerLrigUnderPoolOf(my)'), 'ArtsModal は払えるかをセンターの下で判定');
+  ok(src('src/screens/battle/modals/ArtsModal.tsx').includes('arts-encore-under-'), 'ArtsModal は置くカードを選ばせる');
+  ok(src('src/screens/battle/controller/performArts.ts').includes('payCenterLrigUnder('), 'performArts はセンターの下から払う');
+}));
 test('2026-12-07 §5.8 レベル1 WX10-024 クマムス：チャームを付けた相手シグニは《無》×3 を払わないかぎりアタックできない（付け先を選ぶ形）', () => withSavedCursor(() => {
   const eff = effectsMap.get('WX10-024')!.find(e => e.effectId === 'WX10-024-E2')!;
   const a = findCard(c => c.Type === 'シグニ' && Number(c.Level) <= 2);
@@ -103191,4 +103282,3 @@ if (onlyFilters.length) {
 if (fails.length) { console.log('\n--- FAIL ---'); fails.forEach(f => console.log('  ✗ ' + f)); process.exit(1); }
 else console.log(onlyFilters.length ? `✓ 絞り込み ${ranCount} 本 通過（全件ではない）` : '✓ 全構文ゴールデン通過');
 })();
-

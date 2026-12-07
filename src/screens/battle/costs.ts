@@ -480,6 +480,28 @@ export function exceedColorsSatisfied(
   });
 }
 
+/**
+ * 🆕2026-12-07（§5.8 `WDA-F02-08`・`SP27-010`・`SP27-016`）＝アンコールの「あなたの**センタールリグの**下からカードN枚を
+ *   ルリグトラッシュに置く」の支払い元＝センタールリグの下だけ（エクシードはアシストルリグの下も含む＝`exceedPoolOf`）。
+ *   🔴旧＝エクシードと同じプールから先頭を自動で払っていた＝センターの下が足りないとアシストの下で払え、どれを置くかも選べなかった。
+ */
+export function centerLrigUnderPoolOf(state: PlayerState): string[] {
+  return state.field.lrig.slice(0, -1);
+}
+
+/** センタールリグの下から選んだ `count` 枚（`selectedIndices`＝`centerLrigUnderPoolOf` の添字）をルリグトラッシュへ。払えなければ null。 */
+export function payCenterLrigUnder(state: PlayerState, count: number, selectedIndices: Set<number>): PlayerState | null {
+  if (count <= 0) return state;
+  const pool = centerLrigUnderPoolOf(state);
+  if (selectedIndices.size !== count || [...selectedIndices].some(i => i < 0 || i >= pool.length)) return null;
+  const selected = new Set([...selectedIndices].map(i => pool[i]));
+  return {
+    ...state,
+    lrig_trash: [...state.lrig_trash, ...pool.filter(id => selected.has(id))],
+    field: { ...state.field, lrig: state.field.lrig.filter(id => !selected.has(id)) },
+  };
+}
+
 export function canPayExceed(
   state: PlayerState, count: number, colors?: string[], cardMap?: Map<string, CardData>,
 ): boolean {

@@ -1,5 +1,6 @@
 import { collectOppTurnArtsCostReductions, keySlotCardNums } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
+import { cardOf } from '../../../engine/execUtils';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectMaterialUsedByPlayerTriggers as pureCollectMaterialUsedByPlayerTriggers } from '../../../engine/triggerCollect';
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
 import { isArtsUseBlockedFor, listBorrowedArts } from '../artsUseGate';
@@ -7,7 +8,7 @@ import { canUseArtsCondition } from '../battleUtils';
 import { cardNameUseBlocked } from '../cardNameUseBlock';
 import { reduceBattle } from '../controller/battleController';
 import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
-import { encoreCostOf, exceedPoolOf, paidEnergyColorsOf, paySelectedExceed, handDiscardHistoryRecord } from '../costs';
+import { encoreCostOf, centerLrigUnderPoolOf, payCenterLrigUnder, paidEnergyColorsOf, handDiscardHistoryRecord } from '../costs';
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
 import { removeKeyToLrigTrash } from '../keyZone';
 import { payUseTimeCost, resolveUseTimeCost } from '../useTimeCost';
@@ -45,6 +46,8 @@ export const performArts = async (
      * ⚠**未指定（CPU 経路）は従来どおり**＝増額もせず選択数も固定しない近似。
      */
     declaredChooseCount?: number;
+    /** 🆕2026-12-07＝アンコールの「センタールリグの下から」で選んだカード（`centerLrigUnderPoolOf` の添字）。未指定は古い側から。 */
+    encoreUnderIndices?: Set<number>;
     /**
      * 🆕§5.3 `O-586`＝**借りた相手のアーツ**（`PR-433`「あなたのルリグデッキにあるかのように」）の個体番号。
      * 人間の画面は相手のルリグトラッシュから開いたときに渡す。⚠未指定でも、ルリグデッキに無く許可があれば借りたものとみなす（CPU）。
@@ -222,14 +225,15 @@ export const performArts = async (
     if (encore) {
       const encSpec = encoreCostOf(card.CardNum, ctx.effectsMap);
       if (encSpec?.exceed) {
-        // ルリグの下から N 枚。⚠**選択UIは出さない近似**＝プールの先頭（グロウ順の古い側）から取る
-        //   （`TRASH_UNDER_LRIG_CARD` と同じ規約。下は非公開領域で盤面上の区別が無い）。
-        const poolEnc = exceedPoolOf(paidWithUseCost);
-        const idxEnc = new Set(Array.from({ length: Math.min(encSpec.exceed, poolEnc.length) }, (_, i) => i));
-        const afterEnc = paySelectedExceed(paidWithUseCost, encSpec.exceed, idxEnc);
+        // 🆕2026-12-07＝原文は「あなたの**センタールリグの**下から」（live 3枚とも）＝センターの下だけ・人間は画面で選ぶ
+        //   （`sel.encoreUnderIndices`）。未指定（CPU）は古い側から。旧＝エクシードと同じプール（アシストの下も）の先頭を自動で払っていた。
+        const poolEnc = centerLrigUnderPoolOf(paidWithUseCost);
+        const idxEnc = sel.encoreUnderIndices
+          ?? new Set(Array.from({ length: Math.min(encSpec.exceed, poolEnc.length) }, (_, i) => i));
+        const afterEnc = payCenterLrigUnder(paidWithUseCost, encSpec.exceed, idxEnc);
         if (!afterEnc) return;   // 支払い不能（UI 側でも無効化済み・`finally` が loading を戻す）
         paidWithUseCost = afterEnc;
-        ctx.io.appendLogs([`アンコール：ルリグの下から${encSpec.exceed}枚をルリグトラッシュに置いた`]);
+        ctx.io.appendLogs([`アンコール：センタールリグの下から${encSpec.exceed}枚（${[...idxEnc].map(i => cardOf(ctx.cardMap, poolEnc[i])?.CardName ?? poolEnc[i]).join('・')}）をルリグトラッシュに置いた`]);
       }
       if (encSpec?.trashOwnKey) {
         // 🔴§5.6 `C-9` `R-46`＝増設枠しか無い盤面でも払える（旧はメイン枠決め打ちで「場にキーが無い」と止まっていた）。

@@ -1191,7 +1191,7 @@ export interface BetCostSpec {
 export interface EncoreCostSpec {
   energy: EnergyCost[];
   coins: number;
-  /** ルリグの下からN枚をルリグトラッシュ（エクシードと同じ支払い＝`paySelectedExceed`）。 */
+  /** センタールリグの下からN枚をルリグトラッシュ（`payCenterLrigUnder`＝アシストの下は使えない・2026-12-07）。 */
   exceed?: number;
   /** 場のキー1枚をルリグトラッシュ。 */
   trashOwnKey?: boolean;

@@ -58,7 +58,7 @@ export interface CpuEnergyChargeInput {
 export function mainPhaseLrigLevel(actor: PlayerState, cardMap: Map<string, CardData>): number {
   const levelOf = (id: string | undefined) => (id ? parseInt(cardOf(cardMap, id)?.Level ?? '', 10) || 0 : 0);
   const cur = levelOf(actor.field.lrig.at(-1));
-  if (actor.blocked_actions?.includes('GROW')) return cur;
+  if (actor.blocked_actions?.includes('GROW') || actor.blocked_actions?.includes('GROW_PHASE')) return cur;
   const canGrow = actor.lrig_deck.some(id => cardOf(cardMap, id)?.Type === 'ルリグ' && levelOf(id) === cur + 1);
   return canGrow ? cur + 1 : cur;
 }
