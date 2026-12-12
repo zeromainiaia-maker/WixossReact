@@ -522,6 +522,13 @@ export interface PlayerState {
   // LEVEL_MODIFY: シグニのレベルを±する一時修正（UNTIL_END_OF_TURN）。fieldCandidates が実効レベルとして
   //   temp_power_mods と同様に適用（レベルフィルタ判定用）。ターン境界で temp_power_mods と共にクリア。
   temp_level_mods?: Array<{ cardNum: string; delta: number }>;
+  /**
+   * 🆕2026-12-12（`WXK03-018`・`WXK03-006`）＝**効果で場を離れたシグニの、離れる直前のパワーとレベル**（最後に知られた情報）。
+   * 「この方法でバニッシュしたシグニのパワーと同じだけ」「そのシグニと同じレベル」は場にいたときの値を読む＝印刷値ではない。
+   * 書き手＝`effectExecutor.recordLeftFieldAttrs`（`executeAction` と再開の出口）。読み手＝`lastProcessedUnits`（`power_sum`）・`levelEqLastProcessed`。
+   * ⚠直近の数件だけ持つ（キー＝インスタンス id）。
+   */
+  left_field_attrs?: Record<string, { power?: number; level?: number }>;
   // 次の対戦相手のターン終了時までの一時パワー修正（temp_power_modsの長期版。UNTIL_OPP_TURN_END）
   // ⚠`srcCardNum` は `execPowerModify` が既に書いている（型宣言だけ欠けていた）＝§5.3 `O-247` の
   //   「対戦相手の効果によって減少しない」保護は発生元の支配者で判定するので、ここに無いと長期版だけ素通しになる。

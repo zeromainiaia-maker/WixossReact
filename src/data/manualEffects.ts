@@ -8144,11 +8144,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     //   ⚠現在の parser 出力（`STUB:CONDITIONAL_ARTS_COST`）も別の意味で誤りなので、どちらを採っても直らない。
     // 🔑**「それら」＝対象にした2枚**（`WD20-006-E1`「対戦相手のシグニ２体と、エナゾーンにあるカード２枚を
     //   対象とし、**それらを**トラッシュに置く。**その後**、対戦相手は手札を２枚捨てる。」と同じ構文）。
-    // ⚠**原文の読みを1点だけ判断した**＝CSV の「手札を１枚捨て**それら**をトラッシュに置く」は
-    //   助詞も読点も無く日本語として崩れており、**「捨てる。それらを〜」の転記落ち**と判断した。
-    //   ⇒ **対象2枚のトラッシュは無条件**／**手札1枚捨ては「ライフ２枚以下」のときだけ**の上乗せ、と解釈している。
-    //   （もう一方の読み＝「条件を満たさないと何も起きない」を採ると、対象を取る意味が無くなるうえ
-    //     `WD20-006-E1` の同型構文とも食い違う。）
+    // 🆕🔴2026-12-12（ユーザー指摘）＝**読みを改めた**。旧＝「対象2枚のトラッシュは無条件・手札1枚捨てだけ条件つき」（索引H `O-444` 読みA）は誤り。
+    //   正＝「あなたのライフクロスが２枚以下の場合、対戦相手は、手札を１枚捨て（、）それらをトラッシュに置く」＝
+    //   **手札1枚捨ても対象2枚のトラッシュも、ライフ２枚以下のときだけ**。ライフが３枚以上なら何も起きない。
     {
       effectId: 'WDK17-009-E2',
       effectType: 'ACTIVATED',
@@ -8157,25 +8155,25 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
       action: {
         type: 'SEQUENCE',
         steps: [
-          // 「対戦相手は自分の場からシグニ１体（…）を対象とする」＝相手が自分のシグニを選ぶ
-          {
-            type: 'TRASH',
-            target: { type: 'SIGNI', owner: 'opponent', count: 1, filter: { cardType: 'シグニ' }, upToCount: false },
-            opponentSelects: true,
-            bestEffort: true,             // 3つの処理は互いに独立＝対象が無くても後続を止めない
-          },
-          // 「（…と）自分のエナゾーンからカード１枚を対象とする」
-          {
-            type: 'TRASH',
-            target: { type: 'ENERGY_CARD', owner: 'opponent', count: 1 },
-            opponentSelects: true,
-            bestEffort: true,
-          },
-          // 「あなたのライフクロスが２枚以下の場合、対戦相手は、手札を１枚捨て（る）」
           {
             type: 'CONDITIONAL',
             condition: { type: 'LIFE_COUNT', owner: 'self', operator: 'lte', value: 2 },
-            then: { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: 1 }, bestEffort: true },
+            then: {
+              type: 'SEQUENCE',
+              steps: [
+                // 「対戦相手は、手札を１枚捨て」（手札は既定で相手が選ぶ）
+                { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: 1 }, bestEffort: true },
+                // 「それら（相手が自分の場から選んだシグニ１体）をトラッシュに置く」
+                {
+                  type: 'TRASH',
+                  target: { type: 'SIGNI', owner: 'opponent', count: 1, filter: { cardType: 'シグニ' }, upToCount: false },
+                  opponentSelects: true,
+                  bestEffort: true,       // 処理は互いに独立＝対象が無くても後続を止めない
+                },
+                // 「（…と）自分のエナゾーンから選んだカード１枚」
+                { type: 'TRASH', target: { type: 'ENERGY_CARD', owner: 'opponent', count: 1 }, opponentSelects: true, bestEffort: true },
+              ],
+            } as SequenceAction,
           },
         ],
       } as SequenceAction,

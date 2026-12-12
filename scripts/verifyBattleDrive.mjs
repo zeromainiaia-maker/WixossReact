@@ -39413,7 +39413,7 @@ const b65KeyDrive = (tag, lifeCount, expectHandDiscard) => async function drive(
       || (last?.host?.lrigTrash ?? 0) > (before?.host?.lrigTrash ?? 0);
     H.log(`  ${tag}[${s}] -> ${did ?? 'なし'} | life=${last?.host?.life} lrigTrash=${last?.host?.lrigTrash} keyUsed=${inTrash} gField=${JSON.stringify(last?.guest?.fieldSigni)} gEnergy=${last?.guest?.energy} gHand=${last?.guest?.hand} pEff=${last?.pendingEffect ?? '-'} stack=${last?.stackLen ?? '-'}`);
     if (inTrash && last?.pendingEffect == null && (last?.stackLen ?? 0) === 0
-        && (last?.guest?.energy ?? 0) < gEnergyBefore) break;
+        && ((last?.guest?.energy ?? 0) < gEnergyBefore || (!expectHandDiscard && s >= 4))) break;
   }
   await page.screenshot({ path: `${SHOT}/${tag}.png`, fullPage: true });
   // 前提＝キーが実際にルリグトラッシュへ移った（＝【起】が撃てた）
@@ -39426,8 +39426,10 @@ const b65KeyDrive = (tag, lifeCount, expectHandDiscard) => async function drive(
   if (lifeAfter !== lifeBefore) {
     return { pass: false, detail: `【O-65 回帰】${detail}＝自分のライフが減った（「２枚以下の場合」を LIFE_CRASH と読む誤パースの再発）` };
   }
-  if (gSigniAfter !== gSigniBefore - 1) return { pass: false, detail: `${detail}＝相手のシグニが1体トラッシュされていない` };
-  if ((last?.guest?.energy ?? 0) !== gEnergyBefore - 1) return { pass: false, detail: `${detail}＝相手のエナが1枚トラッシュされていない` };
+  // 🆕2026-12-12（ユーザー指摘で読みを改めた）＝シグニ・エナのトラッシュも「ライフ２枚以下」のときだけ。
+  const drop = expectHandDiscard ? 1 : 0;
+  if (gSigniAfter !== gSigniBefore - drop) return { pass: false, detail: `${detail}＝相手のシグニが${drop ? '1体トラッシュされていない' : 'ライフ3枚以上なのにトラッシュされた'}` };
+  if ((last?.guest?.energy ?? 0) !== gEnergyBefore - drop) return { pass: false, detail: `${detail}＝相手のエナが${drop ? '1枚トラッシュされていない' : 'ライフ3枚以上なのにトラッシュされた'}` };
   const handDropped = (last?.guest?.hand ?? 0) === gHandBefore - 1;
   if (handDropped !== expectHandDiscard) {
     return { pass: false, detail: `${detail}＝手札捨ての条件（あなたのライフが2枚以下）が${expectHandDiscard ? '成立するのに起きていない' : '不成立なのに起きた'}` };
@@ -39435,12 +39437,12 @@ const b65KeyDrive = (tag, lifeCount, expectHandDiscard) => async function drive(
   return { pass: true, detail: `${detail}＝期待どおり（自ライフ不変・手札捨て${expectHandDiscard ? 'あり' : 'なし'}）` };
 };
 scenarios.b65KeyTrashHighLife = {
-  title: 'WDK17-009-E2（ライフ7）＝相手のシグニ／エナを1枚ずつトラッシュ。自分のライフは減らない【旧: 自ライフ2枚クラッシュ】',
+  title: 'WDK17-009-E2（ライフ7）＝条件を満たさない＝何も起きない（2026-12-12 読みを改めた）。自分のライフは減らない【旧: 自ライフ2枚クラッシュ】',
   spec: b65KeySpec(7),
   drive: b65KeyDrive('b65KeyHighLife', 7, false),
 };
 scenarios.b65KeyTrashLowLife = {
-  title: 'WDK17-009-E2（ライフ2）＝上に加えて相手が手札を1枚捨てる【対照＝ライフ枚数1点だけ違う】',
+  title: 'WDK17-009-E2（ライフ2）＝相手が手札を1枚捨て、選んだシグニ／エナを1枚ずつトラッシュ【対照＝ライフ枚数1点だけ違う】',
   spec: b65KeySpec(2),
   drive: b65KeyDrive('b65KeyLowLife', 2, true),
 };

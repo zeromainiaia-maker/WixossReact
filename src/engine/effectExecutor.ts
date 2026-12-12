@@ -3017,7 +3017,9 @@ function lastProcessedUnits(spec: PowerModifyAction['perLastProcessed'], ctx: Ex
     //     パターン5 と同じ順（実効→印刷値）で読む＝この文型で唯一動いていた経路を退化させない。
     : spec?.unit === 'power_sum'
       ? matched.reduce((sum, cn) =>
-          sum + (ctx.effectivePowers?.get(cn)
+          // 🆕2026-12-12＝場を離れたシグニは「離れる直前の」パワー（`left_field_attrs`・`WXK03-018`）。
+          sum + (leftFieldAttr(cn, ctx.ownerState, ctx.otherState)?.power
+            ?? ctx.effectivePowers?.get(cn)
             ?? (Number.parseInt(cardOf(ctx.cardMap, cn)?.Power ?? '', 10) || 0)), 0)
     : matched.length;
   return Math.floor(raw / Math.max(1, spec?.divisor ?? 1));
@@ -4475,7 +4477,9 @@ function resolveDynamicFilter(
     const processed = lastProcessedCards ?? [];
     if (levelEq || nameEq) {
       const ref = processed[0] ? cardOf(cardMap, processed[0]) : undefined;
-      const level = ref ? parseInt(ref.Level ?? '', 10) : NaN;
+      // 🆕2026-12-12＝場を離れたシグニは「離れる直前の」レベル（`left_field_attrs`・`WXK03-006`）。場にいれば実効レベル。
+      const level = !processed[0] ? NaN
+        : (leftFieldAttr(processed[0], ownerSt, otherSt)?.level ?? fieldLevelOf(processed[0], ownerSt, otherSt, cardMap));
       // `cardName` は既存語彙上「名前を含む」（matchesFilter が includes）なので、
       // 「同じカード名」をそこへ落とすと短い名前を含む別カードまで通る。完全一致の cardNames を使う。
       result = nameEq
@@ -4490,7 +4494,7 @@ function resolveDynamicFilter(
         ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: count } }
         : processed.length > 0 ? { ...rest, level: count } : noMatch(rest);
     } else if (levelSum) {
-      const levels = processed.map(n => parseInt(cardOf(cardMap, n)?.Level ?? '', 10));
+      const levels = processed.map(n => leftFieldAttr(n, ownerSt, otherSt)?.level ?? fieldLevelOf(n, ownerSt, otherSt, cardMap));
       result = levels.length > 0 && levels.every(Number.isFinite)
         ? { ...rest, level: levels.reduce((a, b) => a + b, 0) }
         : noMatch(rest);
@@ -4759,7 +4763,9 @@ function resolveDynamicFilter(
   if (result.levelEqLastProcessed) {
     const { levelEqLastProcessed: _le, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const lvl = ref ? parseInt(cardOf(cardMap, ref)?.Level ?? '', 10) : NaN;
+    // 🆕2026-12-12＝場を離れたシグニは「離れる直前の」レベル（`left_field_attrs`・`WXK03-006`）。場にいれば実効レベル。
+    const leftLv = ref ? leftFieldAttr(ref, ownerSt, otherSt)?.level : undefined;
+    const lvl = leftLv ?? (ref ? fieldLevelOf(ref, ownerSt, otherSt, cardMap) : NaN);
     // 同じレベル＝min/max を同値に。参照不能（NaN・非シグニ等）なら到達不能 level にして空ヒット
     result = !isNaN(lvl)
       ? { ...rest, level: { min: lvl, max: lvl } }
@@ -12382,9 +12388,55 @@ function exactTargetCountShortfall(action: EffectAction, ctx: ExecCtx): ExecResu
     `対象にできるカードが${need}枚に満たないため対象にできない`));
 }
 
+/**
+ * 🆕2026-12-12（`WXK03-018`・`WXK03-006`）＝効果で場を離れたシグニの「離れる直前の」パワー・レベルを盤面に残す。
+ *   前（`ctx`）に場の一番上にいて、後（`r`）に場にいないシグニが対象。パワーは実効パワー（`effectivePowers`）→
+ *   無ければ印刷値＋一時修正、レベルは印刷値＋`temp_level_mods`（候補の絞り込み `fieldCandidates` と同じ式）。
+ */
+function leftFieldAttrsOf(before: PlayerState, after: PlayerState, ctx: ExecCtx): Record<string, { power?: number; level?: number }> | null {
+  const onAfter = new Set(fieldSigniStacks(after).flatMap(st => st ?? []));
+  const out: Record<string, { power?: number; level?: number }> = {};
+  for (const st of fieldSigniStacks(before)) {
+    const top = st?.at(-1);
+    if (!top || onAfter.has(top)) continue;
+    const c = cardOf(ctx.cardMap, top);
+    const printedP = parseInt(c?.Power ?? '', 10);
+    const power = ctx.effectivePowers?.get(top)
+      ?? (Number.isFinite(printedP) ? printedP + (before.temp_power_mods ?? []).filter(m => m.cardNum === top && !m.baseSet).reduce((s, m) => s + m.delta, 0) : undefined);
+    const printedL = parseInt(c?.Level ?? '', 10);
+    const level = Number.isFinite(printedL)
+      ? Math.max(0, printedL + (before.temp_level_mods ?? []).filter(m => m.cardNum === top).reduce((s, m) => s + m.delta, 0))
+      : undefined;
+    out[top] = { power, level };
+  }
+  return Object.keys(out).length ? out : null;
+}
+function recordLeftFieldAttrs<T extends { ownerState: PlayerState; otherState: PlayerState }>(ctx: ExecCtx, r: T): T {
+  const put = (st: PlayerState, add: Record<string, { power?: number; level?: number }> | null): PlayerState => {
+    if (!add) return st;
+    const prev = Object.entries(st.left_field_attrs ?? {}).filter(([k]) => !(k in add)).slice(-12);
+    return { ...st, left_field_attrs: { ...Object.fromEntries(prev), ...add } };
+  };
+  const o = leftFieldAttrsOf(ctx.ownerState, r.ownerState, ctx);
+  const t = leftFieldAttrsOf(ctx.otherState, r.otherState, ctx);
+  if (!o && !t) return r;
+  return { ...r, ownerState: put(r.ownerState, o), otherState: put(r.otherState, t) };
+}
+/** シグニのレベル（印刷値＋そのシグニが居る側の `temp_level_mods`）。数値でなければ NaN。 */
+function fieldLevelOf(cardNum: string, a: PlayerState, b: PlayerState | undefined, cardMap: Map<string, import('../types').CardData>): number {
+  const base = parseInt(cardOf(cardMap, cardNum)?.Level ?? '', 10);
+  if (!Number.isFinite(base)) return NaN;
+  const side = [a, b].find(st => st && fieldSigniStacks(st).some(x => x?.at(-1) === cardNum));
+  return side ? Math.max(0, base + (side.temp_level_mods ?? []).filter(m => m.cardNum === cardNum).reduce((s, m) => s + m.delta, 0)) : base;
+}
+/** 場を離れたシグニの「最後に知られた」値（無ければ undefined＝呼び手が印刷値へ落とす）。 */
+export function leftFieldAttr(cardNum: string, a: PlayerState | undefined, b: PlayerState | undefined): { power?: number; level?: number } | undefined {
+  return a?.left_field_attrs?.[cardNum] ?? b?.left_field_attrs?.[cardNum];
+}
+
 export function executeAction(action: EffectAction, ctx: ExecCtx): ExecResult {
   // 🆕2026-12-06（§5.8 `WX05-019`）＝この呼び出しで増えた能力の喪失・付与に時点を刻む（`abilityStamps.ts`）。
-  return stampAbilityRecords(ctx, executeActionUnstamped(action, ctx));
+  return stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, executeActionUnstamped(action, ctx)));
 }
 
 function executeActionUnstamped(action: EffectAction, ctx: ExecCtx): ExecResult {
@@ -15146,7 +15198,11 @@ function directActionTargetsOther(action: EffectAction, cardNum: string, ctx: Ex
   return tgt.type === 'SIGNI' || tgt.type === 'LRIG';
 }
 
+// 🆕2026-12-12＝選んだ1体へ直接当てた結果にも「場を離れる直前の値」を残す（続きの「そのシグニと同じレベル」が読む）。
 function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx): ExecResult {
+  return recordLeftFieldAttrs(ctx, applyDirectActionImpl(action, cardNum, ctx));
+}
+function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecCtx): ExecResult {
   // 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ②③）＝効果を受けないシグニは、選ばれても（対戦相手が自分で選んだときも）何も起きない。
   if (isEffectImmuneTarget(action, cardNum, ctx)) {
     return done({ ...addLog(ctx, `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}は効果を受けない`), lastProcessedCards: [] });
@@ -16469,7 +16525,7 @@ const gateResume = <A extends unknown[]>(f: (...a: A) => ExecResult, opts: { isP
   const ctx = a.find(x => !!x && typeof x === 'object' && 'ownerState' in x && 'cardMap' in x) as ExecCtx | undefined;
   const r = f(...a);
   if (!ctx) return r;
-  return stampAbilityRecords(ctx, enforceHandGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforceTrashImmunity(ctx, r))));
+  return stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, enforceHandGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforceTrashImmunity(ctx, r)))));
 };
 export const resumeSelectVirusZone = gateResume(resumeSelectVirusZoneImpl);
 export const resumeSelectTarget = gateResume(resumeSelectTargetImpl);

@@ -32709,6 +32709,33 @@ test('2026-12-04: 打ち消しを持たないアーツをスペルカットイ�
   ok(/clearPendingSpell: shouldCounterSpell/.test(src), '🔴打ち消さないのにスペルを消している（どこにも置かれず消える）');
 }));
 
+test('2026-12-12 WXK03-018／WXK03-006＝「この方法でバニッシュした（トラッシュに置いた）シグニ」のパワー・レベルは場を離れる直前の値', () => withSavedCursor(() => {
+  // 🔴旧＝場を離れたあとに読むので印刷値へ落ちた（パワーの修正・レベルの修正が消える）。⇒ `left_field_attrs`（離れる直前の値）。
+  const cm = cardMap as Map<string, CardData>;
+  const g018 = findEffectDeep(effectsMap.get('WXK03-018') ?? [], 'WXK03-018-E1-G')!;
+  const mine = findCard(c => c.Type === 'シグニ' && /^\d+$/.test(c.Power ?? '') && Number(c.Power) >= 3000 && Number(c.Power) <= 8000);
+  const theirs = findCard(c => c.Type === 'シグニ' && /^\d+$/.test(c.Power ?? '') && Number(c.Power) >= 20000);
+  const P = Number(cm.get(mine)!.Power);
+  const c0 = mkCtx({ signi: [mine, null, null] }, { signi: [theirs, null, null] }, 'WXK03-018');
+  const ctx = { ...c0, effectivePowers: undefined,
+    ownerState: { ...c0.ownerState, temp_power_mods: [{ cardNum: mine, delta: 5000 }] } } as ExecCtx;
+  const r = finish(executeEffect({ ...g018, effectId: 't' } as CardEffect, ctx), ctx);
+  ok(r.ownerState.energy.includes(mine), '前提＝自分のシグニをバニッシュした（エナゾーンへ）');
+  const mod = (r.otherState.temp_power_mods ?? []).filter(m => m.cardNum === theirs).reduce((a, m) => a + m.delta, 0);
+  eq(mod, -(P + 5000), '🔴バニッシュしたシグニのパワー（＋5000 込み）だけ下がっていない');
+
+  const g006 = findEffectDeep(effectsMap.get('WXK03-006') ?? [], 'WXK03-006-E1-G')!;
+  const lv2 = findCard(c => c.Type === 'シグニ' && c.Level === '2');
+  const oLv1 = findCard(c => c.Type === 'シグニ' && c.Level === '1');
+  const oLv2 = findCard(c => c.Type === 'シグニ' && c.Level === '2' && c.CardNum !== lv2);
+  const d0 = mkCtx({ signi: [lv2, null, null] }, { signi: [oLv2, oLv1, null] }, 'WXK03-006');
+  const dctx = { ...d0, ownerState: { ...d0.ownerState, temp_level_mods: [{ cardNum: lv2, delta: -1 }] } } as ExecCtx;
+  const r2 = finish(executeEffect({ ...g006, effectId: 't' } as CardEffect, dctx), dctx);
+  ok(r2.ownerState.trash.includes(lv2), '前提＝自分のシグニをトラッシュに置いた');
+  ok(fieldSigniStacksG(r2.otherState).some(st => st?.at(-1) === oLv2), '🔴レベル2（印刷値）の相手シグニをバニッシュした＝場にいたときのレベル1を見ていない');
+  ok(!fieldSigniStacksG(r2.otherState).some(st => st?.at(-1) === oLv1), '🔴場にいたときと同じレベル1のシグニをバニッシュしていない');
+}));
+
 test('2026-12-12: WDK07-E09「レベル１につき引く。引いた枚数と同じ枚数のカードを捨てる」は選んで同じ枚数を捨てる', () => withSavedCursor(() => {
   // 🔴旧＝`STUB{TRASH}`＝引いた1枚目だけを選ばせずにトラッシュ（レベル3なら3枚引いて1枚しか捨てなかった）。
   const lv3 = findCard(c => c.Type === 'ルリグ' && c.Level === '3');
@@ -62802,23 +62829,29 @@ test('O-66 live: 6効果のペイロードが原文どおり（scope／maxPerTur
 });
 
 // ── §5.3 `O-65`：`WDK17-009-E2`（「あなたのライフクロスが２枚以下の**場合**」を**行動**として読んでいた）──
-test('O-65 live: WDK17-009-E2 が「相手が自分のシグニ／エナを選んでトラッシュ」になっている', () => {
+test('O-65 live: WDK17-009-E2 が「ライフ２枚以下なら、相手が手札1枚を捨て、自分で選んだシグニとエナをトラッシュ」になっている', () => withSavedCursor(() => {
+  // 🆕🔴2026-12-12（ユーザー指摘）＝読みを改めた＝**3つとも**「あなたのライフクロスが２枚以下の場合」だけ（旧＝対象2枚のトラッシュは無条件）。
   const e = b43Live('WDK17-009-E2');
   const steps = (e.action as { type: string; steps: Record<string, unknown>[] }).steps;
   eq((e.action as { type: string }).type, 'SEQUENCE', 'SEQUENCE 形');
-  eq(steps.length, 3, '3ステップ（シグニ／エナ／条件つき手札捨て）');
-  // 🔴**旧 live は `LIFE_CRASH{owner:'self', count:2}`＝この【起】を撃つと自分のライフが2枚割れた。**
+  eq(steps.length, 1, '🔴条件の外に処理がある（ライフが３枚以上でもトラッシュする）');
   ok(!JSON.stringify(e.action).includes('LIFE_CRASH'), '自分のライフをクラッシュしない（旧誤パースの再発検知）');
-  eq(steps[0].type, 'TRASH', '① シグニをトラッシュ');
-  eq((steps[0].target as Record<string, unknown>).type, 'SIGNI', '① 対象はシグニ');
-  eq((steps[0].target as Record<string, unknown>).owner, 'opponent', '① 対戦相手の自分のシグニ');
-  eq(steps[0].opponentSelects, true, '① 選ぶのは対戦相手');
-  eq((steps[1].target as Record<string, unknown>).type, 'ENERGY_CARD', '② 対象はエナのカード');
-  eq(steps[1].opponentSelects, true, '② 選ぶのは対戦相手');
-  eq(steps[2].type, 'CONDITIONAL', '③ 条件つき');
-  eq(JSON.stringify(steps[2].condition), '{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":2}',
-     '③ 条件＝あなたのライフクロスが2枚以下（＝**行動ではなく条件**）');
-});
+  eq(steps[0].type, 'CONDITIONAL', '条件つき');
+  eq(JSON.stringify(steps[0].condition), '{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":2}',
+     '条件＝あなたのライフクロスが2枚以下（＝**行動ではなく条件**）');
+  const inner = (steps[0].then as { steps: Record<string, unknown>[] }).steps;
+  eq(inner.map(x => (x.target as Record<string, unknown>).type).join(','), 'HAND_CARD,SIGNI,ENERGY_CARD', '手札1枚・シグニ・エナ');
+  eq(inner[1].opponentSelects, true, 'シグニを選ぶのは対戦相手');
+  eq(inner[2].opponentSelects, true, 'エナを選ぶのは対戦相手');
+  // 実行＝ライフ３枚では何も起きない。
+  const ctx3 = mkCtx({ life: 3 }, { signi: ['WD01-013', null, null], energy: 2, hand: 2 }, 'WDK17-009');
+  const r3 = executeAction(e.action, ctx3);
+  ok(r3.done, 'ライフ3枚で対話が出た');
+  eq(r3.otherState.trash.length, ctx3.otherState.trash.length, '🔴ライフ3枚なのに相手のカードがトラッシュへ');
+  const ctx2 = mkCtx({ life: 2 }, { signi: ['WD01-013', null, null], energy: 2, hand: 2 }, 'WDK17-009');
+  const r2 = executeAction(e.action, ctx2);
+  ok(!r2.done || r2.otherState.trash.length > ctx2.otherState.trash.length, '🔴ライフ2枚なのに何も起きない');
+}));
 
 // ── §5.3 `O-65`：原文フォールバックが JSON の条件つき保護を**恒久保護へ広げていた** ──────────────
 // 🔴`hasBanishResist` は effects.json 未登録カード用に **`EffectText` に「バニッシュされない」が含まれるか**で

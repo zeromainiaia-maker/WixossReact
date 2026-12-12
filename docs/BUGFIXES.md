@@ -1,5 +1,11 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-12 キーの照合の追記（ユーザー指示）＝場を離れたシグニの「最後に知られた」パワー・レベル／WDK17-009 の読み
+
+- **「この方法でバニッシュした（トラッシュに置いた）シグニのパワー／レベル」が印刷値だった**（`WXK03-018`「パワーと同じだけ－」・`WXK03-006`「そのシグニと同じレベル」）＝場を離れたあとに読むので、パワーの修正・レベルの修正が消えていた。⇒ 効果で場を離れたシグニの**離れる直前の値**を `PlayerState.left_field_attrs` に残す（`executeAction`・再開・`applyDirectAction` の出口＝`recordLeftFieldAttrs`）。読み手＝`lastProcessedUnits`（`power_sum`）・`resolveDynamicFilter` の `levelEqLastProcessed`／`levelEqLastProcessedLevelSum`。同じ読み手を通る他のカードにも効く。
+- **`WDK17-009-E2` の読みを改めた**（ユーザー指摘）＝「あなたのライフクロスが２枚以下の場合、対戦相手は、手札を１枚捨てそれらをトラッシュに置く」は**3つとも条件つき**。旧＝索引H `O-444` 読みA（対象2枚のトラッシュは無条件）。意味照合の読み方ルール（`semanticAuditExtract.mjs`）も改めた。
+- 検証＝golden `2026-12-12 WXK03-018／WXK03-006`（記録を止めると FAIL）・`O-65 live: WDK17-009-E2`（ライフ3枚で何も起きない／2枚で動く）・`npm run gates`・実機 `b65KeyTrashHighLife`／`b65KeyTrashLowLife`。
+
 ## 2026-12-12 キー 79枚を1枚ずつ照合（PLAN §5.8・CARD_REVIEW「キー」）
 
 - **スペルのカットインで使う【起】**（`performCutinUse`／`cutinCandidates`）＝①「このキーを場からルリグトラッシュに置く」を払わずキーが場に残った（`PR-K046-E2`）②《ターン２回》などの回数を数えも記録もしなかった（`WX22-008-E2`）③《コインアイコン》の【起】はコインがあっても候補に出なかった（`WXEX1-12-E3`）④USE_ACT／USE_LRIG_ACT の禁止を見ていなかった。⇒ `activatedUsageExhausted`／`recordActivatedUsage`・`effectiveCoinCost`・禁止の判定、窓でキーを外しコインを払う、`CutinModal` のコスト表示。
