@@ -1,5 +1,16 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-12 キー 79枚を1枚ずつ照合（PLAN §5.8・CARD_REVIEW「キー」）
+
+- **スペルのカットインで使う【起】**（`performCutinUse`／`cutinCandidates`）＝①「このキーを場からルリグトラッシュに置く」を払わずキーが場に残った（`PR-K046-E2`）②《ターン２回》などの回数を数えも記録もしなかった（`WX22-008-E2`）③《コインアイコン》の【起】はコインがあっても候補に出なかった（`WXEX1-12-E3`）④USE_ACT／USE_LRIG_ACT の禁止を見ていなかった。⇒ `activatedUsageExhausted`／`recordActivatedUsage`・`effectiveCoinCost`・禁止の判定、窓でキーを外しコインを払う、`CutinModal` のコスト表示。
+- **スペルのカットインだけの【起】がメイン・アタックフェイズにも出て、打ち消すスペルが無いのに払えた**（`keyActivatedTimingMatchesPhase` が SPELL_CUTIN を常に通していた・`WXK01-021-E4`・`WXK08-004-E2-G`）。⇒ カットインの窓だけで出す。
+- **キーがセンタールリグへ与える【自】「対戦相手のターン終了時」が誘発しなかった**（`WXK03-008-E3-G`）。⇒ `collectTurnTriggers` が付与された【自】も見る（`contGrantedLrigAutos`）。
+- **「すべてのプレイヤーはドローフェイズの間に１枚まで」が持ち主自身を絞らなかった**（`WXK06-004-E3`）。⇒ parser が `allPlayers` を立て、`collectDrawLimits` が両者の場を読む。枚数は原文の regex ではなく `drawLimit`。
+- **《レゾネーター》（`PR-K065A`）をリミット・体数・場に出せない効果を見ずに出していた**。⇒ `INTERNAL_RESONATOR_FINISH` が写したレベルで `resonaEffectDeployBlock` を通す（出せなければコストは払ったまま）。
+- **`WXK08-005` のレベル条件を、エクシード２の凍結の使用条件と読み違えていた**（公式FAQ＝「条件を満たしていればアタックフェイズに場に出せる」）。⇒ `STUB{KEY_GAINS_ATTACK_PHASE_ICON}`（E1）＋ `keyPieceUseGate.keyGainsAttackPhaseIcon`＝人間・CPU とも自分・相手のアタックフェイズに出せる。凍結は条件なし（旧 golden の誤読も直した）。
+- **`WDK07-E09-E2`「引いた枚数と同じ枚数のカードを捨てる」が1枚だけ・選ばせずに捨てていた**（`STUB{TRASH}`）。⇒ `DRAW_PER_LRIG_LEVEL.recordDrawn`＋`TRASH{HAND_CARD, count:last_processed_count}`。🔴途中で見つけた根＝`execSequence` が「自分の手札などを捨てる」段の直前に直前の記録を空にしていた（「そうした場合」の判定用）＝**枚数をその記録から読む段は必ず0枚**。同じ形の `WXDi-P03-061-E2`（「手札に加えたカード１枚につき手札を１枚捨てる」・対話を挟まない回）も直った。
+- 検証＝golden `2026-12-12` の7本（カットイン・付与【自】・ドロー制限・WXK08-005・WDK07-E09・O-550 のリミット・(li)）＝すべて修正を外すと FAIL（反転確認）・全件 PASS・`npm run gates` 全緑・実機 `keyAttackPhaseLow`／`keyAttackPhaseHigh`／`keyCutinTrashesKey`。実機を回した理由＝`src/screens/` を触った回。
+
 ## 2026-12-08 リフレッシュのお知らせ（ユーザー要望）＋記事「『リフレッシュ』について」との照合で2件
 
 - **お知らせ**＝自分がリフレッシュしたら「リフレッシュが起きました」＋OK、ターンプレイヤーのこのターン2回目は「２回目のリフレッシュが起きました。エンドフェイズに移行します」＋OK（`RefreshNoticeModal`・判定は純関数 `refreshNoticeOf`）。検出はゲーム全体の回数 `refresh_count_game`（`applyRefreshState` が数える）＝ドローフェイズのリフレッシュはターンの回数が 0 に戻ってから +1 なので、ターンの回数では見逃す。

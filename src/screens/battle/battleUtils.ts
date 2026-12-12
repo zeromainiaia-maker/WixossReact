@@ -101,8 +101,9 @@ export function parsePowerVal(s: string | undefined): number {
  * 出ていた。シグニ【起】(getMySigniZoneActions) と同型の照合に揃える：
  *  - MAIN フェイズ → timing に 'MAIN' を含む
  *  - アタックフェイズ各ステップ（ATTACK_ARTS / ATTACK_ARTS_OP / ATTACK_SIGNI / ATTACK_LRIG）→ timing に 'ATTACK_ARTS'（or 'ATTACK'）を含む
- * 例外：'SPELL_CUTIN' はカットイン専用 phase が engine に無く、現状は通常 phase 内で撃つしかないため、
- * timing に 'SPELL_CUTIN' を含む効果はどの phase でも surface する（従来アクセスを維持＝退化ゼロ）。
+ * 🆕2026-12-12＝'SPELL_CUTIN' だけの効果は**通常の phase では出さない**（スペルカットインの窓＝`collectCutinCandidates` が
+ *   キー・付与の【起】を拾う）。旧＝カットインの窓が無かった頃の permissive が残り、スペルが無いのにメインフェイズで
+ *   コストを払って空打ちできた（`WXK01-021-E4`・`WXK08-005-E2-G`）。
  * timing 未設定（キー ACTIVATED では実データ0件）は保守的に許容する。
  */
 export function keyActivatedTimingMatchesPhase(
@@ -110,7 +111,6 @@ export function keyActivatedTimingMatchesPhase(
   phase: string,
 ): boolean {
   if (!timing || timing.length === 0) return true;
-  if (timing.includes('SPELL_CUTIN')) return true;
   if (phase === 'MAIN') return timing.includes('MAIN');
   return timing.includes('ATTACK_ARTS') || timing.includes('ATTACK');
 }

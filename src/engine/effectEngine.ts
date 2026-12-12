@@ -4536,24 +4536,30 @@ export function collectDrawLimits(
   myState?: PlayerState,
 ): number | undefined {
   // opponentState のフィールドシグニ・ルリグを走査してCONT LIMIT_OPP_DRAW_COUNT を検出
-  const candidates: string[] = [
-    ...fieldSigniStacks(opponentState).flatMap(s => s?.at(-1) ? [s.at(-1)!] : []),
-    ...opponentState.field.lrig.slice(-1),
+  // 🆕2026-12-12＝「**すべてのプレイヤー**は…」（`allPlayers`・`WXK06-004-E3`）は引く側の自分の場の宣言も読む。
+  //   🔴旧＝相手の場しか見ず、持ち主は自分のドローフェイズに2枚引けた。⚠条件の評価は宣言の持ち主の視点
+  //   （ドローフェイズは引く側のターン＝相手の宣言なら持ち主のターンではない）。
+  const sideCands = (st: PlayerState): string[] => [
+    ...fieldSigniStacks(st).flatMap(s => s?.at(-1) ? [s.at(-1)!] : []),
+    ...st.field.lrig.slice(-1),
+    ...activeKeyAbilitySources(st),
   ];
-  candidates.push(...activeKeyAbilitySources(opponentState));
-  for (const cn of candidates) {
-    const effs = effectsMap.get(cn) ?? [];
-    for (const eff of effs) {
-      if (eff.effectType !== 'CONTINUOUS') continue;
-      const act = eff.action as import('../types/effects').StubAction;
-      if (act.type !== 'STUB' || (act.id !== 'LIMIT_OPP_DRAW_COUNT' && act.id !== 'OPP_DRAW_LIMIT_PER_TURN')) continue;
-      // activeCondition チェック (レベル≥3 等)
-      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, opponentState, myState ?? opponentState, isMyTurn, cardMap, cn)) continue;
-      // 引けるカード上限をテキストから解析
-      const txt = (cardMap.get(cn)?.EffectText ?? '') + ' ' + (cardMap.get(cn)?.BurstText ?? '');
-      const m = txt.match(/合計([０-９\d]+)枚まで/);
-      const toHW = (s: string) => s.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
-      return m ? parseInt(toHW(m[1])) : 1;
+  const sides: { owner: PlayerState; other: PlayerState; ownerTurn: boolean; own: boolean }[] = [
+    { owner: opponentState, other: myState ?? opponentState, ownerTurn: !isMyTurn, own: false },
+    ...(myState ? [{ owner: myState, other: opponentState, ownerTurn: isMyTurn, own: true }] : []),
+  ];
+  for (const side of sides) {
+    for (const cn of sideCands(side.owner)) {
+      for (const eff of effectsMap.get(cn) ?? []) {
+        if (eff.effectType !== 'CONTINUOUS') continue;
+        const act = eff.action as import('../types/effects').StubAction;
+        if (act.type !== 'STUB' || (act.id !== 'LIMIT_OPP_DRAW_COUNT' && act.id !== 'OPP_DRAW_LIMIT_PER_TURN')) continue;
+        if (side.own && !act.allPlayers) continue;
+        // activeCondition チェック (レベル≥3 等)
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, side.owner, side.other, side.ownerTurn, cardMap, cn)) continue;
+        // 引けるカード上限＝payload（`drawLimit`）。無い宣言（`OPP_DRAW_LIMIT_PER_TURN`）は原文どおり1枚。
+        return typeof act.drawLimit === 'number' ? act.drawLimit : 1;
+      }
     }
   }
   return undefined;

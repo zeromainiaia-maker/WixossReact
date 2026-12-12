@@ -11,6 +11,10 @@ import { applyForcedTurnEnd } from '../turnScopedState';
 import { paidEnergyColorsOf, parseGrowCost } from '../costs';
 import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
 import { payUnderSelfTrash } from '../underAnySigniCost';
+import { removeKeyToLrigTrash } from '../keyZone';
+import { recordActivatedUsage } from '../cutinCandidates';
+import { effectiveCoinCost } from '../lrigActivateGate';
+import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { completePieceCutinResponseAfterEffects } from '../pieceCutinCommit';
 import { canUseArtsCondition } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from './battleController';
@@ -232,6 +236,15 @@ export const performCutinUse = async (
             assist_lrig_r: p.actor.field.assist_lrig_r?.filter(id => !exceedCards.has(id)),
           },
         });
+        // 🆕2026-12-12＝「このキーを場からルリグトラッシュに置く」（`PR-K046-E2`・スペルカットイン）と《ターン１回／２回》《ゲーム１回》
+        //   （`WX22-008-E2`）。旧＝この窓だけどちらも払わず・記録せず＝キーが場に残って何度でも、ターン２回の打ち消しも無制限に使えた
+        //   （キーの【起】は `performKeyActivated`、ルリグの【起】は `performLrigActivated` が払っている）。
+        if (candidate.effect.cost?.trash_key) {
+          const keyRemoval = removeKeyToLrigTrash(cutinPaid.field, cutinPaid.lrig_trash, cutinInstanceId);
+          if (!keyRemoval.removed) return;
+          cutinPaid = { ...cutinPaid, field: keyRemoval.field, lrig_trash: keyRemoval.lrigTrash };
+        }
+        cutinPaid = recordActivatedUsage(cutinPaid, candidate.effect);
         if (source === 'signi_field' && candidate.effect.cost?.underSelfTrash) {
           const zoneIdx = candidate.zoneIdx ?? cutinPaid.field.signi.findIndex(stack => stack?.at(-1) === cutinInstanceId);
           const underPaid = payUnderSelfTrash(
@@ -260,6 +273,21 @@ export const performCutinUse = async (
       // UI 側でガード済みだが所持枚数を超えないよう丸め、is_betting_this_effect は
       // 非宣言時に明示クリアする（前回ベットの持ち越し防止＝executeArts / castSpell と同型）。
       const betCost = Math.min(Math.max(0, betCoins), p.actor.coins);
+      // 🆕2026-12-12＝【起】の《コインアイコン》（`WXEX1-12-E3`「《スペルカットインアイコン》《コインアイコン》：…打ち消す」）。
+      //   旧＝候補から外していた（一度も使えなかった）。支払いと台帳は `performLrigActivated` と同じ。
+      const abilityCoin = source === 'lrig_field' || source === 'signi_field' ? effectiveCoinCost(candidate.effect, p.actor) : 0;
+      if (abilityCoin > (cutinPaid.coins ?? 0)) return;
+      if (abilityCoin > 0) {
+        cutinPaid = {
+          ...cutinPaid,
+          coins: Math.max(0, (cutinPaid.coins ?? 0) - abilityCoin),
+          coins_paid_this_turn: (cutinPaid.coins_paid_this_turn ?? 0) + abilityCoin,
+          coin_abilities_used_this_turn: [...(cutinPaid.coin_abilities_used_this_turn ?? []), ...coinLedger(candidate.effect)],
+          actions_done: [...(cutinPaid.actions_done ?? []), 'COIN_SPENT'],
+          next_coin_ability_cost_reduction: undefined,
+        };
+        ctx.io.appendLogs([`コイン${abilityCoin}枚消費`]);
+      }
       cutinPaid = {
         ...cutinPaid,
         coins: Math.max(0, cutinPaid.coins - betCost),
@@ -270,7 +298,7 @@ export const performCutinUse = async (
       };
       if (betCost > 0) ctx.io.appendLogs([`ベット：コイン${betCost}枚消費`]);
       // ON_COIN_PAID（C1 配線・カットインのベット）: 支払い後の盤面で反応【自】を収集しスタックへ積む。
-      const cutinCoin = betCost > 0
+      const cutinCoin = betCost + abilityCoin > 0
         ? collectCoinPaidTriggersFor(ctx, p.actorId, cutinPaid, newCasterState)
         : { entries: [] as StackEntry[], usedIds: [] as string[] };
       cutinPaid = applyCoinPaidUsed(cutinPaid, cutinCoin); // 《ターン1回/2回》消化を永続化

@@ -54853,6 +54853,122 @@ scenarios.o283CounterSpellPlayFreeCarriesCardNum = {
 order.push('o283CounterSpellPlayFreeCarriesCardNum');
 
 // ═════════════════════════════════════════════════════════════════════════════
+// 2026-12-12 キーの照合（CARD_REVIEW「キー」）＝`WXK08-005` は「ルリグのレベルが相手より低いかぎり
+//   《アタックフェイズアイコン》を得る」＝アタックフェイズ（アーツステップ）にキーを出せる（公式FAQ）。
+// 🔑観測点＝ルリグデッキの WXK08-005 に「キーにセット」が出るか（出たら押してキーが場に出るまで）。
+// ⚠反転＝レベルが相手以上なら出ない。
+// ═════════════════════════════════════════════════════════════════════════════
+function mkKeyAttackPhase(low) {
+  return {
+    title: `WXK08-005：ルリグのレベルが相手より低ければアタックフェイズにキーを出せる（${low ? '低い' : '反転＝高い'}）`,
+    spec: {
+      hostSet: {
+        'field.lrig': [low ? 'WD01-004#9101' : 'WD01-002#9101'],
+        'field.signi': [null, null, null],
+        'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+        lrig_deck: ['WXK08-005#9102'], lrig_trash: [], coins: 2, hand: [], energy: [], trash: [],
+        actions_done: [], game_actions_done: [],
+      },
+      guestSet: {
+        'field.lrig': [low ? 'WD01-002#9190' : 'WD01-004#9190'],
+        'field.signi': [null, null, null],
+        'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+      },
+      top: { active: 'host', turn_phase: 'ATTACK_ARTS', turn_count: 3 },
+    },
+    async drive(page, H) {
+      let opened = false, sawAction = false, set = false;
+      for (let s = 0; s < 14; s++) {
+        await page.waitForTimeout(600);
+        let did = null;
+        if (!opened) { did = await H.clickTestId('my-lrig-dk'); if (did) opened = true; }
+        else if (!sawAction) {
+          await H.clickTestId('zone-card-0');
+          await page.waitForTimeout(400);
+          const use = page.locator('[data-testid^="card-action-"][data-action-label="キーにセット"]').first();
+          if (await use.count() && await use.isVisible().catch(() => false)) {
+            sawAction = true;
+            if (!low) break;
+            await use.click(); did = 'tid:card-action-*[キーにセット]';
+          } else if (s >= 6) break;
+        } else if (!set) {
+          did = await H.clickBtn('セット', { exact: true });
+          if (did) set = true;
+        }
+        const st = await H.queryState();
+        H.log(`  keyAtk[${s}] -> ${did ?? 'なし'} | phase=${st?.turnPhase} keyPiece=${st?.host?.keyPiece} coins=${st?.host?.coins} sawAction=${sawAction}`);
+        if (set && st?.host?.keyPiece) break;
+      }
+      const fin = await H.queryState();
+      if (!low) return sawAction
+        ? { pass: false, detail: '🔴レベルが相手以上なのにアタックフェイズに「キーにセット」が出た' }
+        : { pass: true, detail: `レベルが相手以上＝アタックフェイズに「キーにセット」は出ない（phase=${fin?.turnPhase}）` };
+      return String(fin?.host?.keyPiece ?? '').startsWith('WXK08-005')
+        ? { pass: true, detail: `アーツステップで WXK08-005 を場に出した（keyPiece=${fin.host.keyPiece} coins=${fin?.host?.coins}）` }
+        : { pass: false, detail: `🔴アタックフェイズにキーを出せない（sawAction=${sawAction} keyPiece=${fin?.host?.keyPiece} phase=${fin?.turnPhase}）` };
+    },
+  };
+}
+scenarios.keyAttackPhaseLow = mkKeyAttackPhase(true);
+scenarios.keyAttackPhaseHigh = mkKeyAttackPhase(false);
+order.push('keyAttackPhaseLow');
+order.push('keyAttackPhaseHigh');
+
+// ═════════════════════════════════════════════════════════════════════════════
+// 2026-12-12 キーの照合＝`PR-K046-E2`（《スペルカットインアイコン》このキーを場からルリグトラッシュに置く：相手のシグニ１体をバニッシュ…）。
+//   🔴旧＝カットインの窓ではコスト（キーを外す）を払わず、使ってもキーが場に残った。
+// 🔑観測点＝カットインで使ったあと host の keyPiece が空になり、PR-K046 がルリグトラッシュにある。
+// ═════════════════════════════════════════════════════════════════════════════
+scenarios.keyCutinTrashesKey = {
+  title: 'PR-K046：スペルのカットインで使った【起】のコスト「このキーを場からルリグトラッシュに置く」を払う',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-002#9201'],
+      'field.signi': [null, null, null],
+      'field.check': null, 'field.key_piece': 'PR-K046#9202', 'field.key_piece_extra': [],
+      lrig_deck: [], lrig_trash: [], hand: [], energy: [], trash: [], coins: 0,
+      actions_done: [], game_actions_done: [],
+    },
+    guestSet: {
+      'field.lrig': ['WD01-002#9290'],
+      'field.signi': [['WD01-013#9291'], null, null],
+      'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+      hand: [], energy: [], trash: ['WD01-014#9292'],
+    },
+    top: {
+      active: 'cpu', turn_phase: 'MAIN', turn_count: 2,
+      pendingSpell: { caster_id: CPU_PLAYER_ID, card_num: 'WD01-018#9299', kind: 'spell' },
+    },
+  },
+  async drive(page, H) {
+    let picked = false, used = false;
+    for (let s = 0; s < 22; s++) {
+      await page.waitForTimeout(700);
+      let did = null;
+      if (!picked) {
+        const btn = page.getByRole('button', { name: /ユーリア・シャルデット/ }).first();
+        if (await btn.count() && await btn.isVisible().catch(() => false)) { await btn.click().catch(() => {}); did = 'btn:候補選択'; picked = true; }
+      }
+      if (!did && picked && !used) {
+        const ub = page.getByRole('button', { name: 'カットイン使用', exact: true }).first();
+        if (await ub.count() && await ub.isVisible().catch(() => false)) { await ub.click().catch(() => {}); did = 'btn:カットイン使用'; used = true; }
+      }
+      if (!did) did = await H.stdStep();
+      const st = await H.queryState();
+      H.log(`  kcut[${s}] -> ${did ?? 'なし'} | keyPiece=${st?.host?.keyPiece} lrigTrash=${JSON.stringify(st?.host?.lrigTrashCards)} pSpell=${st?.pendingSpell ?? '-'}`);
+      if (used && (!st?.pendingSpell || st.pendingSpell === '-')) break;
+    }
+    const fin = await H.queryState();
+    const inTrash = (fin?.host?.lrigTrashCards ?? []).some(c => c.startsWith('PR-K046'));
+    if (!used) return { pass: false, detail: `前提崩れ＝カットインの候補に PR-K046 が出ない（keyPiece=${fin?.host?.keyPiece}）` };
+    return !fin?.host?.keyPiece && inTrash
+      ? { pass: true, detail: `カットインで使ったキーがルリグトラッシュへ（lrigTrash=${JSON.stringify(fin?.host?.lrigTrashCards)}）` }
+      : { pass: false, detail: `🔴キーが場に残った（keyPiece=${fin?.host?.keyPiece} lrigTrash=${JSON.stringify(fin?.host?.lrigTrashCards)}）` };
+  },
+};
+order.push('keyCutinTrashesKey');
+
+// ═════════════════════════════════════════════════════════════════════════════
 // 2026-12-08 バグ報告 `8c33e3e3`＝**スペルを使った側に、相手が使ったカットインを見せる**。
 //   旧＝「〇〇 発動中／相手のカットイン応答を待っています...」が出続けるだけで、相手が何を使ったか分からなかった。
 // 🔑観測点＝`data-testid="spell-cutin-used"`（`SpellCutinOverlays.tsx`）。`pending_spell.cutins_used` を注入して窓を作る。

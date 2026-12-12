@@ -10,7 +10,7 @@ import { calcContinuousBlockedActions } from '../../engine/effectEngine';
 import { cardNameUseBlocked } from './cardNameUseBlock';
 import { collectPieceCutinCandidates } from './pieceCutin';
 import { canPayUnderSelfTrash } from './underAnySigniCost';
-import { collectGrantedLrigEffects } from './lrigActivateGate';
+import { collectGrantedLrigEffects, effectiveCoinCost } from './lrigActivateGate';
 import { getSpellCutinResonaCandidates } from './resonaSummon';
 import type { CutinCandidate } from './modals/types';
 import { condAll } from '../../engine/effectConditions';
@@ -48,6 +48,26 @@ export interface CutinCandidateInput {
   lrigClass: string;
 }
 
+/**
+ * 🆕2026-12-12＝カットイン窓で使う【起】の《ターン１回／２回》《ゲーム１回》。
+ *   旧＝この窓は回数を見ず・記録もしなかった（`WX22-008-E2`《ターン２回》の打ち消しが無制限）。
+ *   判定と記録はキー／ルリグ／シグニの【起】の提示ゲートと同じ台帳（`actions_done`／`game_actions_done`）。
+ */
+export function activatedUsageExhausted(eff: CardEffect, my: PlayerState): boolean {
+  if (eff.usageLimit === 'once_per_turn') return (my.actions_done ?? []).includes(eff.effectId);
+  if (eff.usageLimit === 'twice_per_turn') return (my.actions_done ?? []).filter(id => id === eff.effectId).length >= 2;
+  if (eff.usageLimit === 'once_per_game') return (my.game_actions_done ?? []).includes(eff.effectId);
+  return false;
+}
+
+export function recordActivatedUsage(st: PlayerState, eff: CardEffect): PlayerState {
+  if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn')
+    return { ...st, actions_done: [...(st.actions_done ?? []), eff.effectId] };
+  if (eff.usageLimit === 'once_per_game')
+    return { ...st, game_actions_done: [...(st.game_actions_done ?? []), eff.effectId] };
+  return st;
+}
+
 export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[] {
   if (!p.pendingSpell || p.pendingSpell.caster_id === p.responderId) return [];
   // §6.4 O-10（続き518）＝ピース応答窓。スペル窓とは**候補の出所も打ち消しの意味も違う**ので早期に分岐する。
@@ -76,6 +96,11 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   // 🔴2026-12-04＝アーツの使用封じ（「アーツを使用できない」・1ターンに1回・色限定）とカード名の使用封じ。
   //   旧＝カットイン窓のアーツだけ `checkArtsUse` を通らず、封じられていても使えた（通常の使用と同じ判定を見る）。
   const artsBlockedSelf = calcContinuousBlockedActions(p.my, p.op, p.isMyTurn, p.effectsMap, p.cardMap, p.effectivePowers).forSelf;
+  // 🆕2026-12-12＝【起】の封じ（「【起】能力を使用できない」＝`USE_ACT`・「ルリグの【起】能力を…」＝`USE_LRIG_ACT`・
+  //   効果1つの封じ）。旧＝カットイン窓の【起】だけ見ていなかった（通常の提示ゲート `canActivateLrigEffect` 等と同じ判定）。
+  const actBlocked = (id: string) => (p.my.blocked_actions ?? []).includes(id) || artsBlockedSelf.has(id);
+  const activatedBlocked = (eff: CardEffect, lrigAct: boolean) =>
+    actBlocked('USE_ACT') || (lrigAct && actBlocked('USE_LRIG_ACT')) || (p.my.blocked_actions ?? []).includes(eff.effectId);
   // 1. lrig_deck: CSV Timing列に「スペルカットイン」を含むカード
   // 🆕§5.3 `O-586`＝`PR-433` で借りた相手のアーツも「ルリグデッキにあるかのように」候補にする（使用タイミング等は同じ判定）。
   const borrowedCutin = new Map(listBorrowedArts(p.my, p.op, p.cardMap).map(b => [b.instanceId, b.ignoreCostColors]));
@@ -135,8 +160,11 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     const effs = p.effectsMap.get(instanceId) ?? p.effectsMap.get(cardNum) ?? [];
     const eff = effs.find(e => e.effectType === 'ACTIVATED' && e.timing?.includes('SPELL_CUTIN'));
     if (!eff) return;
+    if (activatedUsageExhausted(eff, p.my)) return;
+    if (activatedBlocked(eff, card.Type === 'ルリグ')) return;
     if (eff.cost?.underSelfTrash) return;
-    if (eff.cost?.coin) return;
+    // 《コインアイコン》＝所持枚数で判定（`WXEX1-12-E3`）。旧＝コインのコストを持つだけで外していた＝一度も使えなかった。
+    if (effectiveCoinCost(eff, p.my) > (p.my.coins ?? 0)) return;
     const maxCost = findCounterSpellMaxCost(eff.action);
     if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
     // 使用条件（「あなたの場に＜凶蟲＞のシグニがある場合」等）を満たさないカットインは候補から除外
@@ -156,8 +184,10 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
       //   ここで写経すると「人間には出るのに CPU には出ない」型の無言のズレになる。
       for (const eff of collectGrantedLrigEffects(p.my, p.op, p.isMyTurn, p.effectsMap, p.cardMap)) {
         if (eff.effectType !== 'ACTIVATED' || !eff.timing?.includes('SPELL_CUTIN')) continue;
+        if (activatedUsageExhausted(eff, p.my)) continue;
+        if (activatedBlocked(eff, true)) continue;
         if (eff.cost?.underSelfTrash) continue;
-        if (eff.cost?.coin) continue;
+        if (effectiveCoinCost(eff, p.my) > (p.my.coins ?? 0)) continue;
         const maxCost = findCounterSpellMaxCost(eff.action);
         if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) continue;
         if (condAll(eff) && !evalUseCondition(condAll(eff)!, p.my, p.op, p.cardMap, cutinLrigId, p.turnPhase as TurnPhase, p.effectivePowers)) continue;
@@ -176,6 +206,9 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     const effs = p.effectsMap.get(topId) ?? p.effectsMap.get(cardNum) ?? [];
     const eff = effs.find(e => e.effectType === 'ACTIVATED' && e.timing?.includes('SPELL_CUTIN'));
     if (!eff) return;
+    if (activatedUsageExhausted(eff, p.my)) return;
+    if (activatedBlocked(eff, false)) return;
+    if (effectiveCoinCost(eff, p.my) > (p.my.coins ?? 0)) return;
     if (eff.cost?.underSelfTrash && !canPayUnderSelfTrash(
       p.my, zoneIdx, eff.cost.underSelfTrash.count, p.cardMap,
       eff.cost.underSelfTrash.filter, eff.cost.underSelfTrash.selectionConstraint,

@@ -1,7 +1,8 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { canSelfPlay } from '../../engine/effectEngine';
-import { getCardNum } from '../../engine/effectExecutor';
+import { evalUseCondition, getCardNum } from '../../engine/effectExecutor';
+import { condAll } from '../../engine/effectConditions';
 import type { ArtsPayerCtx } from './artsUseGate';
 import { canUseArtsCondition, isPieceCardType } from './battleUtils';
 import {
@@ -141,6 +142,16 @@ export function keyPieceCostOf(p: Pick<KeyPieceUseGateInput, 'card' | 'my' | 'op
   };
 }
 
+/** 「このキーは《アタックフェイズアイコン》を得る」（`STUB{KEY_GAINS_ATTACK_PHASE_ICON}`）が条件込みでいま立っているか。 */
+export function keyGainsAttackPhaseIcon(
+  cardNum: string, my: PlayerState, op: PlayerState, cardMap: Map<string, CardData>, effectsMap: Map<string, CardEffect[]>, phase: string,
+): boolean {
+  return (effectsMap.get(getCardNum(cardNum)) ?? []).some(e =>
+    e.effectType === 'CONTINUOUS' && (e.action as StubAction)?.type === 'STUB'
+    && (e.action as StubAction).id === 'KEY_GAINS_ATTACK_PHASE_ICON'
+    && (() => { const c = condAll(e); return !c || evalUseCondition(c, my, op, cardMap, cardNum, phase); })());
+}
+
 /** キー／ピースをいま使えるか（人間のカードアクションと CPU が同じ関数を見る）。 */
 export function checkKeyPieceUse(p: KeyPieceUseGateInput): KeyPieceUseCheck {
   const { card, my, op, isMyTurn, turnPhase: phase, cards, cardMap, effectsMap, payer } = p;
@@ -165,7 +176,11 @@ export function checkKeyPieceUse(p: KeyPieceUseGateInput): KeyPieceUseCheck {
     (isPiece && isMyTurn && timing.includes('アタックフェイズ')
       && (phase === 'ATTACK_SIGNI' || phase === 'ATTACK_LRIG' || phase === 'ATTACK_ARTS')) ||
     // 🆕2026-09-26（ルール＝ユーザー確認）＝使用タイミングにアタックフェイズがあるものは、相手ターンの相手のアーツステップでも使える。
-    (isPiece && !isMyTurn && timing.includes('アタックフェイズ') && phase === 'ATTACK_ARTS_OP');
+    (isPiece && !isMyTurn && timing.includes('アタックフェイズ') && phase === 'ATTACK_ARTS_OP') ||
+    // 🆕2026-12-12（公式FAQ `WXK08-005`）＝「アタックフェイズの間、〜かぎり、このキーは《アタックフェイズアイコン》を得る」
+    //   ＝アーツと同じタイミング（自分・相手のアタックフェイズ）で出せる。
+    (!isPiece && keyGainsAttackPhaseIcon(card.CardNum, my, op, cardMap, effectsMap, phase)
+      && (isMyTurn ? (phase === 'ATTACK_SIGNI' || phase === 'ATTACK_LRIG' || phase === 'ATTACK_ARTS') : phase === 'ATTACK_ARTS_OP'));
   const placeable = selfPlaceOk && phaseOk && pieceLrigCountOk(card, my, effectsMap);
   const affordable = my.coins >= cost.coinNeeded
     // §5.3 `O-245`＝キー／ピースは `coin_use_restriction` の対象（旧実装はモーダルだけが見ていた）。

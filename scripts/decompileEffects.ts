@@ -5390,6 +5390,7 @@ function actionJa(a?: Action, effectType?: string): string {
       //   ⚠**数値を描かないと「原文の数と違う」ことが原文照合で読めない**（§4.1 の教訓）。
       if (a.id === 'LIMIT_OPP_DRAW_COUNT') {
         if (a.drawLimit === undefined) return '[LIMIT_OPP_DRAW_COUNT: 上限なし（未指定・engine も何もしない）]';
+        if (a.allPlayers) return `すべてのプレイヤーはドローフェイズの間にカードを合計${a.drawLimit}枚までしか引けない`;
         return `対戦相手は次の自分のターン、カードを合計${a.drawLimit}枚までしか引けない`;
       }
       if (a.id === 'OPP_HAND_TO_DECK_TOP') {
@@ -5887,6 +5888,8 @@ function actionJa(a?: Action, effectType?: string): string {
       // その他の単発 STUB（engine実装/認識済み・action STUB は各1枚）の原文意味文。
       // activeCondition(TURN_OWNER/英知 等)を持つものは条件が別途前置描画されるため本体のみ。
       const miscStubMap: Record<string, string> = {
+        // 🆕2026-12-12（`WXK08-005-E1`・公式FAQ）＝キーを出すタイミング（読み手＝`keyPieceUseGate.checkKeyPieceUse`）。条件は `condition` が前に描く。
+        KEY_GAINS_ATTACK_PHASE_ICON: 'アタックフェイズの間、このキーは《アタックフェイズアイコン》を得る（アタックフェイズに場に出せる）',
         // 🆕2026-12-05（`WX19-077`）＝アップフェイズの「アップしない」（凍結ではない・読み手＝`collectInfectedNoUpZones` → `applyUpPhaseToField`）。
         INFECTED_NO_UP: '対戦相手の感染状態のシグニはアップフェイズにアップしない',
         // 🆕§5.3 `O-546`（2026-10-24・`WXK06-029-E1`）＝デッキにあるときだけ働く【常】（消費＝`effectExecutor.ts` の `execSearch`）。

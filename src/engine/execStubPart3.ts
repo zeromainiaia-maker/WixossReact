@@ -3535,6 +3535,15 @@ export function execStubPart3(
       `${cardRF(argRF.key)?.CardName ?? 'キー'}をルリグトラッシュに置き、${a.CardName}と${b.CardName}をゲームから除外する`);
     const emptyRF = paidRF.field.signi.map((z, zi) => ({ i: zi, empty: !z || z.length === 0 })).filter(x => x.empty);
     if (emptyRF.length === 0) return done(addLog(ctxRF, '空きシグニゾーンなし（《レゾネーター》を出せない）'));
+    // 🆕2026-12-12＝場に出すときもリミット・体数・配置禁止を見る（旧＝見ずに出した）。⚠レベルは写したあとの値
+    //   （基本レベル＝除外したシグニの最も大きい値）＝場に出た時点のレベルで数える。コストは払ったまま（出せないだけ）。
+    const resCardRF = cardRF(argRF.res);
+    const lvRF = Math.max(parseInt(a.Level ?? '', 10) || 0, parseInt(b.Level ?? '', 10) || 0);
+    const cmRF = resCardRF && flagsRF.copyLevelPower
+      ? new Map(ctx.cardMap).set(argRF.res, { ...resCardRF, Level: String(lvRF) })
+      : ctx.cardMap;
+    const blockRF = resonaEffectDeployBlock({ ...ctxRF, cardMap: cmRF }, argRF.res);
+    if (blockRF) return done(addLog(ctxRF, deployLimitLogMessage(blockRF, resCardRF?.CardName ?? 'レゾネーター')));
     if (emptyRF.length >= 2) {
       return needsInteraction(ctxRF, { type: 'SELECT_SIGNI_ZONE', cardNum: argRF.res, owner: 'self', fromNonHand: true });
     }

@@ -8305,7 +8305,10 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
     // 自分のHAND_CARD/SIGNI/ENERGY_CARDのTRASH実行前にlastProcessedCardsをリセット（対象なし判定のため）
     if (step.type === 'TRASH') {
       const tA = step as import('../types/effects').TrashAction;
-      if (tA.target.owner === 'self' &&
+      // 🆕2026-12-12（`WDK07-E09-E2`「この方法で引いた枚数と同じ枚数のカードを捨てる」）＝枚数を直前の記録から読む段
+      //   （`count:{$ref:'last_processed_count'}`）は空にしない＝空にすると枚数が必ず0になる。
+      const countFromLast = typeof tA.target.count === 'object' && (tA.target.count as { $ref?: string }).$ref === 'last_processed_count';
+      if (tA.target.owner === 'self' && !countFromLast &&
           (tA.target.type === 'HAND_CARD' || tA.target.type === 'SIGNI' || tA.target.type === 'ENERGY_CARD')) {
         cur = { ...cur, lastProcessedCards: [] };
       }
@@ -10961,10 +10964,16 @@ function execDrawPerLrigLevel(a: import('../types/effects').DrawPerLrigLevelActi
   const lrigState = ownerState(a.lrigOwner, ctx);
   const lrigNum = lrigState.field.lrig.at(-1);
   const lv = parseInt(ctx.cardMap.get(lrigNum ?? '')?.Level ?? '0', 10);
-  if (isNaN(lv) || lv <= 0) return done(ctx);
+  if (isNaN(lv) || lv <= 0) return a.recordDrawn ? done({ ...ctx, lastProcessedCards: [] }) : done(ctx);
   const drawCount = a.drawPerLevel * lv;
-  if (drawCount <= 0) return done(ctx);
-  return executeAction({ type: 'DRAW', owner: a.owner, count: drawCount }, ctx);
+  if (drawCount <= 0) return a.recordDrawn ? done({ ...ctx, lastProcessedCards: [] }) : done(ctx);
+  const drawn = executeAction({ type: 'DRAW', owner: a.owner, count: drawCount }, ctx);
+  // 🆕`recordDrawn`（2026-12-12・`WDK07-E09-E2`）＝実際に引いた札を後続へ（`execDrawPerFieldCount` と同じ・opt-in）。
+  if (!a.recordDrawn || !drawn.done) return drawn;
+  const before = ownerState(a.owner, ctx).hand.length;
+  const drawnCards = ownerState(a.owner, { ...ctx, ownerState: drawn.ownerState, otherState: drawn.otherState }).hand.slice(before);
+  // ⚠`lastProcessedCount` も揃える＝`{$ref:'last_processed_count'}` はこちらを優先して読む（前の段の値が残ると枚数がずれる）。
+  return { ...drawn, lastProcessedCards: drawnCards, lastProcessedCount: drawnCards.length };
 }
 
 function execEnergyChargePerLrigLevel(a: import('../types/effects').EnergyChargePerLrigLevelAction, ctx: ExecCtx): ExecResult {

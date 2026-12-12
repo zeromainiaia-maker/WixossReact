@@ -22,6 +22,13 @@ function cutinBetSpec(
 }
 
 // 実際に選べるコイン枚数（可変ベットは 1..min(5,所持)、固定/段階は原文の段階そのまま）。
+/** 🆕2026-12-12＝エナ以外のコスト（《コインアイコン》・「このキーを場からルリグトラッシュに置く」）の表示（支払いは `performCutinUse`）。 */
+function cutinExtraCostParts(c: { kind: string; source?: string; effect?: { cost?: { coin?: number; trash_key?: boolean } } }): string[] {
+  if (c.kind !== 'effect' || (c.source !== 'lrig_field' && c.source !== 'signi_field')) return [];
+  const coin = c.effect?.cost?.coin ?? 0;
+  return [coin > 0 ? `《コイン》×${coin}` : '', c.effect?.cost?.trash_key ? 'このキーをルリグトラッシュ' : ''].filter(Boolean);
+}
+
 function cutinBetOptions(spec: { options: number[]; variable: boolean }, coins: number): number[] {
   return spec.variable
     ? Array.from({ length: Math.max(0, Math.min(5, coins)) }, (_, i) => i + 1)
@@ -204,7 +211,7 @@ export function CutinModal(p: CutinModalProps) {
                             const canAfford = canAffordEnergy && canAffordExceedCand;
                             const exceedPart = exceedCostCand > 0 ? `エクシード${exceedCostCand}` : '';
                             const energyPart = isHandDiscard ? '手札から自分を捨てる' : costStr || '';
-                            const costLabel = [exceedPart, energyPart].filter(Boolean).join('・') || 'なし';
+                            const costLabel = [exceedPart, ...cutinExtraCostParts(candidate), energyPart].filter(Boolean).join('・') || 'なし';
                             return (
                               <button key={candidate.instanceId}
                                 onClick={() => { if (canAfford) { setPendingCutinCard(candidate); setSelectedCutinCost(new Set()); setSelectedCutinExceed(new Set()); setSelectedCutinUnderTrash(new Set()); setCutinBetAmount(0); } }}
@@ -268,7 +275,7 @@ export function CutinModal(p: CutinModalProps) {
                 pendingCutinCard.source);
               const exceedPartModal = exceedCostModal > 0 ? `エクシード${exceedCostModal}` : '';
               const energyPartModal = isHandDiscardModal ? '手札から自分を捨てる' : cutinCostStrModal || '';
-              const cutinCostLabelModal = [exceedPartModal, energyPartModal].filter(Boolean).join('・') || 'なし';
+              const cutinCostLabelModal = [exceedPartModal, ...cutinExtraCostParts(pendingCutinCard), energyPartModal].filter(Boolean).join('・') || 'なし';
               const costItems = isHandDiscardModal ? [] : parseGrowCost(cutinCostStrModal);
               const totalReq = costItems.reduce((s, c) => s + c.count, 0);
               const selectedNums = [...selectedCutinCost].map(i => myEnergyPayPool[i].cardNum);

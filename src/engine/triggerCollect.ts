@@ -13,7 +13,7 @@ import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
 import { evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
 import { normalizeKeywordName, keywordDisplayLabel } from '../utils/keywords';
-import { activeKeyAbilitySources, checkActiveCondition, isAllSigniAbilityGainBlocked, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
+import { activeKeyAbilitySources, checkActiveCondition, collectLrigGrantedEffects, isAllSigniAbilityGainBlocked, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
 import { acceCardsAt } from '../utils/acce';
 import { fieldSigniStacks, isZoneFrozen } from './cheerZoneView';
 import { grantedStoreWatchers } from './grantedStore';
@@ -5614,6 +5614,19 @@ export function collectBloomTriggers(
 }
 
 /**
+ * 場のシグニ／キーの【常】（`GRANT_LRIG_ABILITY`）でセンタールリグが得ている【自】のうち、`timing` で `scopes` のもの。
+ * ⚠ルリグの能力＝ルリグが能力を失っていれば持たない（`grantedStoreWatchers` と同じ規約）。
+ */
+function contGrantedLrigAutos(
+  ctx: TrigCtx, owner: PlayerState, other: PlayerState, isOwnerTurn: boolean,
+  timing: string, scopes: readonly TriggerScope[],
+): CardEffect[] {
+  if (!owner.field.lrig.at(-1) || owner.lrig_abilities_disabled) return [];
+  return collectLrigGrantedEffects(owner, other, isOwnerTurn, ctx.effectsMap, ctx.cardMap).filter(e =>
+    e.effectType === 'AUTO' && !!e.timing?.includes(timing as never) && scopes.includes(e.triggerScope ?? 'self'));
+}
+
+/**
  * ターン/フェイズ境界トリガー（ON_TURN_START/END・ON_ATTACK_PHASE_START・ON_MAIN_PHASE_START・ON_LRIG_ATTACK_STEP_START）を収集する（Stage2 抽出）。
  * myState=ターンプレイヤー（=視点 meId）の状態。自シグニ/キーワードトークン/自ルリグ/相手場 any_opp/ルリグトラッシュ自己回収/
  * 相手ルリグ付与AUTO/FUTURE SESSION③/PR-Di035 を保持。ctx.meId で my/op を確定。
@@ -5888,6 +5901,24 @@ export function collectTurnTriggers(
         label: `${cardName} の【自】効果（${labelSuffix}）`, effect: eff,
       });
     }
+  }
+
+  // 🆕2026-12-12＝場のキー・シグニの【常】「あなたのセンタールリグは以下の能力を得る。【自】：…」（`GRANT_LRIG_ABILITY`）の
+  //   フェイズ境界の【自】。🔴旧＝この【常】の【自】を拾うのはルリグのアタック時だけ＝`WXK03-008`「対戦相手のターン終了時、
+  //   対戦相手のシグニ１体を…凍結する」が一度も誘発しなかった。
+  for (const eff of contGrantedLrigAutos(ctx, myState, opState, true, timing, ['self'])) {
+    if (!limitOkMy(eff)) continue;
+    entries.push({
+      id: ctx.genId(), playerId: meId, cardNum: myLrigNum ?? '', effectId: eff.effectId,
+      label: `ルリグ付与効果（${labelSuffix}）`, effect: eff,
+    });
+  }
+  for (const eff of contGrantedLrigAutos(ctx, opState, myState, false, timing, ['any_opp', 'any'])) {
+    if (!limitOkOp(eff)) continue;
+    entries.push({
+      id: ctx.genId(), playerId: opId, cardNum: opState.field.lrig.at(-1) ?? '', effectId: eff.effectId,
+      label: `ルリグ付与効果（${labelSuffix}）`, effect: eff,
+    });
   }
 
   // 起動効果で自センタールリグへ付与されたフェイズ境界AUTO。

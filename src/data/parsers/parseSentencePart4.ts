@@ -2363,8 +2363,9 @@ export function parseSentencePart4(t: string): EffectAction | null {
 
   // ---- すべてのプレイヤーはドローフェイズにN枚までしか引けない ----
   const lodc4aM = t.match(/すべてのプレイヤーはドローフェイズの間にカードを合計([０-９\d]+)枚までしか引けない/);
+  // 🆕2026-12-12＝「すべてのプレイヤー」＝持ち主自身のドローフェイズも絞る（`allPlayers`・`WXK06-004-E3`）。
   if (lodc4aM)
-    return { type: 'STUB', id: 'LIMIT_OPP_DRAW_COUNT', drawLimit: parseNum(lodc4aM[1]) } as StubAction;
+    return { type: 'STUB', id: 'LIMIT_OPP_DRAW_COUNT', drawLimit: parseNum(lodc4aM[1]), allPlayers: true } as StubAction;
 
   // ---- 【マルチエナ】常時能力（このシグニ自身が持つキーワード。括弧の補足付きも許容） ----
   if (t.match(/^(?:【常】：)?【マルチエナ】(?:（[^）]*）)?。?$/))

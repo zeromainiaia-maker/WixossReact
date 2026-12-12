@@ -39,7 +39,7 @@ import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserU
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
 import { applyDeclaredZoneClassOverride, evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
-import { fieldEffectBanishRedirectToTrash } from '../src/engine/effectEngine';
+import { fieldEffectBanishRedirectToTrash, collectDrawLimits } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
 // 5.3 O-60 第3・第4バッチ＝payload 化した収集経路（旧実装は全部 EffectText を regex で読んでいた）。
 import { collectLrigNameAliases, collectCopiedLrigAutoEffects, collectCopiedLrigContinuousEffects, collectDeployCountLimit, collectGrantedFromUnderSigni } from '../src/engine/effectEngine';
@@ -298,7 +298,7 @@ import { payTrapToHandCost } from '../src/screens/battle/trapToHandCost';
 import { cheerCardOf, moveToCheerZone, CHEER_ZONE, fieldSigniStacks as fieldSigniStacksG, placeUnderZone, placeUnderFieldSigni } from '../src/engine/cheerZone';
 import { applyUpPhaseToField as applyUpPhaseToFieldCheer } from '../src/screens/battle/upPhase';
 import { canAffordDeclarationCost, declarationScalingCost } from '../src/screens/battle/cpuDeclarationCost';
-import { collectCutinCandidates, counterOnlyInChoice } from '../src/screens/battle/cutinCandidates';
+import { collectCutinCandidates, counterOnlyInChoice, recordActivatedUsage } from '../src/screens/battle/cutinCandidates';
 import { cpuCanAutoPayCutin, cutinCounterGain, pickCpuCutin } from '../src/screens/battle/cpuCutin';
 import { listOffFieldActivatableEffects } from '../src/screens/battle/offFieldActivateGate';
 import { emptyHandActivateSelections, payHandActivateCost } from '../src/screens/battle/handActivateCost';
@@ -4438,29 +4438,19 @@ test('LRIG_LEVEL_CMP_OPP: 自中央ルリグ vs 相手中央ルリグのレベ�
 // 無条件発火していた過剰効果を、condition:LRIG_LEVEL_CMP_OPP{lt} で是正（付与【起】経路が evalUseCondition で評価）。
 // ⚠タスク12(l) でこの能力は**センタールリグへの付与能力**として `-E2-G2` へ入れ子化された（旧 `-E4`）。
 // 入れ子化しないとキー経路の executeKeyActivated が cost.exceed を無視して踏み倒しになる。
-test('WXK08-005-E2-G2: エクシード2ダウン凍結が LRIG_LEVEL_CMP_OPP{lt} でゲート（自<相手→使用可/自≥相手→不可・タスク2）', () => {
+// 🆕2026-12-12（公式FAQ WXK08-005）＝レベル条件は**キーを出すタイミング**（《アタックフェイズアイコン》を得る）であって、
+//   エクシード２の凍結の使用条件ではない。旧 golden は条件を G2 に付けた誤読を固定していた。
+test('WXK08-005-E2-G2: エクシード2ダウン凍結（条件なし）・レベル条件は E1（キーを出すタイミング）へ', () => {
   const KEY = 'WXK08-005';
-  const effs = (cardMap.get(KEY) as { effects?: CardEffect[] })?.effects ?? [];
+  const effs = (cardMap.get(KEY) as { effects?: CardEffect[] })?.effects ?? effectsMap.get(KEY) ?? [];
   ok(!effs.some(e => e.effectId === 'WXK08-005-E4'), '旧トップレベル E4 は残っていない（二重発火しない）');
   const e4 = findEffectDeep(effs, 'WXK08-005-E2-G2');
   ok(!!e4, '付与能力 -E2-G2 が存在する');
   eq(e4!.cost?.exceed, 2, 'エクシード2 コストを保持');
-  eq(e4!.condition?.type, 'LRIG_LEVEL_CMP_OPP', '付与能力の condition が LRIG_LEVEL_CMP_OPP');
-  eq((e4!.condition as { operator?: string })?.operator, 'lt', 'operator=lt（より低い）');
-  const L2 = findCard(c => c.Type === 'ルリグ' && c.Level === '2');
-  const L4 = findCard(c => c.Type === 'ルリグ' && c.Level === '4');
-  // 自Lv2 < 相手Lv4 → 使用可
-  {
-    const my = mkState({}); const op = mkState({});
-    my.field.lrig = [L2]; op.field.lrig = [L4];
-    ok(evalUseCondition(e4!.condition!, my, op, cardMap as Map<string, CardData>, KEY, 'ATTACK_ARTS'), '自Lv2<相手Lv4→使用可');
-  }
-  // 自Lv4 ≥ 相手Lv2 → 使用不可（無条件発火の回帰ガード）
-  {
-    const my = mkState({}); const op = mkState({});
-    my.field.lrig = [L4]; op.field.lrig = [L2];
-    ok(!evalUseCondition(e4!.condition!, my, op, cardMap as Map<string, CardData>, KEY, 'ATTACK_ARTS'), '自Lv4≥相手Lv2→使用不可');
-  }
+  eq(e4!.condition, undefined, '🔴付与能力に使用条件が付いている（FAQ＝条件はキーの配置タイミング）');
+  const e1 = effs.find(e => e.effectId === 'WXK08-005-E1');
+  eq((e1?.action as StubAction | undefined)?.id, 'KEY_GAINS_ATTACK_PHASE_ICON', '🔴E1（アタックフェイズアイコンを得る）が無い');
+  eq(e1?.condition?.type, 'LRIG_LEVEL_CMP_OPP', 'E1 の条件＝ルリグのレベルが相手より低い');
 });
 // ── タスク12 (l): 「あなたの（レベルN以上の）センタールリグは以下の能力を得る。」の入れ子化 ──
 // キーは宣言文の**直後の別ブロック**として付与能力を並べる（原文に入れ子マーカーが無い）。従来は宣言文の
@@ -4575,9 +4565,11 @@ test('(li) keyActivatedTimingMatchesPhase: MAIN専用/ATTACK_ARTS専用/SPELL_CU
   // 両方 → どちらでも可
   ok(keyActivatedTimingMatchesPhase(['ATTACK_ARTS', 'MAIN'], 'MAIN'), '両timingはメインで可');
   ok(keyActivatedTimingMatchesPhase(['ATTACK_ARTS', 'MAIN'], 'ATTACK_SIGNI'), '両timingはアタックで可');
-  // SPELL_CUTIN → cut-in phase が無いため全 phase permissive（従来アクセス維持）
-  ok(keyActivatedTimingMatchesPhase(['SPELL_CUTIN'], 'MAIN'), 'SPELL_CUTINはメインでも可（permissive）');
-  for (const p of ATK) ok(keyActivatedTimingMatchesPhase(['SPELL_CUTIN'], p), `SPELL_CUTINは${p}でも可（permissive）`);
+  // 🆕2026-12-12＝SPELL_CUTIN だけの【起】は通常のフェイズでは出さない（スペルカットインの窓＝`collectCutinCandidates` が拾う）。
+  //   旧＝カットインの窓が無かった頃の permissive が残り、スペルが無いのにメインフェイズで払って空打ちできた（`WXK01-021-E4`・`WXK08-005-E2-G`）。
+  ok(!keyActivatedTimingMatchesPhase(['SPELL_CUTIN'], 'MAIN'), '🔴SPELL_CUTINだけの【起】がメインで出る');
+  for (const p of ATK) ok(!keyActivatedTimingMatchesPhase(['SPELL_CUTIN'], p), `🔴SPELL_CUTINだけの【起】が${p}で出る`);
+  ok(keyActivatedTimingMatchesPhase(['SPELL_CUTIN', 'MAIN'], 'MAIN'), 'SPELL_CUTIN＋MAIN はメインで出る（PR-K046-E2）');
   // timing 未設定 → 制限しない
   ok(keyActivatedTimingMatchesPhase(undefined, 'MAIN'), 'timing未設定は制限しない');
 });
@@ -4597,7 +4589,9 @@ test('(li) 全キー ACTIVATED 効果（付与入れ子を含む）は少なく�
       if (Array.isArray(abilities)) scan(abilities, true);
       if (e.effectType !== 'ACTIVATED') continue;
       if (granted) grantedActCount++; else keyActCount++;
-      const surfaces = PHASES.some(p => keyActivatedTimingMatchesPhase(e.timing as string[] | undefined, p));
+      // スペルカットインの【起】はカットインの窓（`collectCutinCandidates` の 2.／2b.）で出る。
+      const surfaces = PHASES.some(p => keyActivatedTimingMatchesPhase(e.timing as string[] | undefined, p))
+        || !!(e.timing as string[] | undefined)?.includes('SPELL_CUTIN');
       if (!surfaces) orphans.push(`${e.effectId} timing=${JSON.stringify(e.timing)}`);
     }
   };
@@ -11903,6 +11897,20 @@ const cttEntries = (
   timing: 'ON_TURN_START' | 'ON_TURN_END' | 'ON_ATTACK_PHASE_START' | 'ON_ATTACK_PHASE_END' | 'ON_GROW_PHASE_START' | 'ON_MAIN_PHASE_START' | 'ON_LRIG_ATTACK_STEP_START',
   my: PlayerState, op: PlayerState,
 ) => collectTurnTriggers(ctx, timing, my, op).entries;
+test('2026-12-12 キーがセンタールリグに与える【自】「対戦相手のターン終了時」が誘発する（WXK03-008）', () => withSavedCursor(() => {
+  const opp = mkState({});
+  const me0 = mkState({});
+  const me = { ...me0, field: { ...me0.field, lrig: ['WX01-001'], key_piece: 'WXK03-008' } } as PlayerState;
+  const signi = findCard(c => c.Type === 'シグニ');
+  const oppT = { ...opp, field: { ...opp.field, lrig: ['WX01-001'], signi: [[signi], null, null] } } as PlayerState;
+  // 相手（GUEST＝ターンプレイヤー）のターン終了時。キーの持ち主は HOST。
+  const es = cttEntries(trigCtx(GUEST, GUEST), 'ON_TURN_END', oppT, me);
+  ok(es.some(e => e.effectId === 'WXK03-008-E3-G' && e.playerId === HOST), `🔴キーが与えた「対戦相手のターン終了時」が誘発しない: ${es.map(e => e.effectId).join(',')}`);
+  // 自分のターン終了時には誘発しない。
+  const mine = cttEntries(trigCtx(HOST, HOST), 'ON_TURN_END', me, oppT);
+  ok(!mine.some(e => e.effectId === 'WXK03-008-E3-G'), '🔴自分のターン終了時にも誘発した');
+}));
+
 test('2026-12-05 WX21-003「このカードの下にあるルリグの【自】能力を持つ」はアタック時以外のタイミングでも誘発する', () => withSavedCursor(() => {
   // 🔴旧＝下のルリグの【自】を拾っていたのはルリグのアタック時（`collectLrigGrantedEffects`）だけ＝
   //   下の《みらくるあーや！Ⅳ》（WX15-002）の「メインフェイズ開始時」が一度も誘発しなかった。
@@ -32699,6 +32707,55 @@ test('2026-12-04: 打ち消しを持たないアーツをスペルカットイ�
   // 打ち消さないときはスペルを場（`pending_spell`）に残す＝応答側のパスで解決される（レゾナのカットインと同じ形）。
   const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performCutinUse.ts'), 'utf-8');
   ok(/clearPendingSpell: shouldCounterSpell/.test(src), '🔴打ち消さないのにスペルを消している（どこにも置かれず消える）');
+}));
+
+test('2026-12-12: WDK07-E09「レベル１につき引く。引いた枚数と同じ枚数のカードを捨てる」は選んで同じ枚数を捨てる', () => withSavedCursor(() => {
+  // 🔴旧＝`STUB{TRASH}`＝引いた1枚目だけを選ばせずにトラッシュ（レベル3なら3枚引いて1枚しか捨てなかった）。
+  const lv3 = findCard(c => c.Type === 'ルリグ' && c.Level === '3');
+  const eff = effectsMap.get('WDK07-E09')!.find(e => e.effectId === 'WDK07-E09-E2')!;
+  ok(!JSON.stringify(eff.action).includes('"id":"TRASH"'), '🔴live が STUB{TRASH} のまま');
+  ok(JSON.stringify(eff.action).includes('recordDrawn'), '🔴引いた札を後続へ渡していない（recordDrawn）');
+  const c0 = mkCtx({ hand: 2, deckTop: fill(6) }, {}, 'WDK07-E09');
+  const ctx = { ...c0, ownerState: { ...c0.ownerState, field: { ...c0.ownerState.field, lrig: [lv3] } } } as ExecCtx;
+  const r = executeAction(eff.action, ctx);
+  ok(!r.done, '🔴捨てるカードを選ばせない');
+  const p = r.pending as { type: string; count?: number; candidates?: string[] };
+  eq(p.count, 3, '🔴捨てる枚数が引いた枚数（3）でない');
+  eq(p.candidates?.length, 5, '候補＝手札全部（元の2枚＋引いた3枚）');
+}));
+
+test('2026-12-12: スペルカットインの【起】は《ターン２回》を数え、キーのコストはキーを場から外す（WX22-008・PR-K046）', () => withSavedCursor(() => {
+  // 🔴旧＝カットイン窓だけ回数を見ず記録もせず（ミルルン・モルの打ち消しが無制限）、
+  //   「このキーを場からルリグトラッシュに置く」も払わなかった（ユーリア・シャルデットが場に残り何度でも）。
+  const cm = cardMap as Map<string, CardData>;
+  const SPELL = findCard(c => c.Type === 'スペル' && /《無》×０|^-$|^$/.test(c.Cost ?? '') === false);
+  const cands = (me: PlayerState) => collectCutinCandidates({
+    my: me, op: mkState({}), responderId: 'ME',
+    pendingSpell: { card_num: SPELL, caster_id: 'THEM', kind: 'spell' } as never,
+    hostState: mkState({}), guestState: me, hostId: 'THEM',
+    turnPhase: 'MAIN', isMyTurn: false, cardMap: cm, effectsMap, lrigClass: 'ミルルン',
+  } as never).filter(c => c.kind === 'effect' && c.source === 'lrig_field');
+  const base = mkState({});
+  const moru = { ...base, energy: fill(5), field: { ...base.field, lrig: ['WX22-008'] } } as PlayerState;
+  const has = (st: PlayerState, id: string) => cands(st).some(c => c.kind === 'effect' && c.effect.effectId === id);
+  ok(has(moru, 'WX22-008-E2'), '前提崩れ＝ミルルン・モルの打ち消しが候補に出ない');
+  ok(has({ ...moru, actions_done: ['WX22-008-E2'] } as PlayerState, 'WX22-008-E2'), '1回使っただけで消えた');
+  ok(!has({ ...moru, actions_done: ['WX22-008-E2', 'WX22-008-E2'] } as PlayerState, 'WX22-008-E2'), '🔴《ターン２回》を使い切っても候補に出る');
+  const eff = effectsMap.get('WX22-008')!.find(e => e.effectId === 'WX22-008-E2')!;
+  eq((recordActivatedUsage(moru, eff).actions_done ?? []).filter(x => x === 'WX22-008-E2').length, 1, '使ったら記録する');
+  const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performCutinUse.ts'), 'utf-8');
+  ok(/cost\?\.trash_key[\s\S]{0,200}removeKeyToLrigTrash/.test(src), '🔴カットイン窓が「このキーを場からルリグトラッシュに置く」を払っていない');
+  ok(/recordActivatedUsage\(cutinPaid/.test(src), '🔴カットイン窓が回数を記録していない');
+  const yuria = { ...base, field: { ...base.field, lrig: ['WX22-008'], key_piece: 'PR-K046' } } as PlayerState;
+  ok(has(yuria, 'PR-K046-E2'), '前提崩れ＝ユーリアのキーの【起】がカットイン候補に出ない');
+  // 《コインアイコン》のカットイン（WXEX1-12-E3）＝コインがあれば候補・無ければ出ない（旧＝コインのコストを持つだけで外した）。
+  const amara = (coins: number) => ({ ...base, coins, field: { ...base.field, lrig: ['WXEX1-12'] } } as PlayerState);
+  ok(has(amara(1), 'WXEX1-12-E3'), '🔴《コインアイコン》の打ち消しがカットイン候補に出ない');
+  ok(!has(amara(0), 'WXEX1-12-E3'), 'コインが無ければ出ない');
+  ok(/abilityCoin[\s\S]{0,400}coins: Math\.max\(0, \(cutinPaid\.coins \?\? 0\) - abilityCoin\)/.test(src), '🔴カットインの《コインアイコン》を払っていない');
+  // 【起】の封じ（「対戦相手はルリグの【起】能力を使用できない」）はカットインの窓でも効く。
+  ok(!has({ ...moru, blocked_actions: ['USE_LRIG_ACT'] } as PlayerState, 'WX22-008-E2'), '🔴ルリグの【起】を封じられてもカットインで使えた');
+  ok(!has({ ...moru, blocked_actions: ['USE_ACT'] } as PlayerState, 'WX22-008-E2'), '🔴【起】を封じられてもカットインで使えた');
 }));
 
 test('2026-12-04: 無色は「共通する色」にならない・多色は1色ずつ比べる（WX06-015・R-66）', () => withSavedCursor(() => {
@@ -72636,8 +72693,9 @@ test('§5.3 O-60 第70: 引用付与 catch-all の消費地点が engine から�
   // 🏁同日第314バッチ＝2行を payload 化して消化したため 22 → 20。
   // 🆕🏁2026-09-14 `O-344`＝20 → 19。`collectAllColorSigni` の原文 regex を撤去し
   //   `activeCondition`（`TRASH_HAS_CARD`）から読むようにした＝**消化**であって較正ではない。
-  ok(/const BASELINE_SELF_TEXT = 19;/.test(census),
-    'BASELINE_SELF_TEXT が消化後の実測 19');
+  // 🆕🏁2026-12-12＝19 → 18。`collectDrawLimits` の枚数 regex を撤去し `drawLimit` から読む（`WXK06-004`）＝消化。
+  ok(/const BASELINE_SELF_TEXT = 18;/.test(census),
+    'BASELINE_SELF_TEXT が消化後の実測 18');
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -95189,9 +95247,11 @@ test('§5.6 C-9 R-46 キーが場を離れたらルリグトラッシュへ（�
   // 🔑**4→5 は較正（退化ではない）**＝2026-09-20・§5.7 `S-21` で `applyCpuMoveSim` が
   //   【起】の `trash_key` コストを**払うようになった**（旧はエナ以外を1つも払わずタダに見えていた）。
   //   ⚠**手書きを足したのではなく、新しい経路をこの関数へ通した**＝下の `key_piece: null` の数は 0 のまま。
+  // 🔑**5→6 は較正（退化ではない）**＝2026-12-12（`PR-K046-E2`）＝スペルのカットインの窓（`performCutinUse`）が
+  //   「このキーを場からルリグトラッシュに置く」を**払うようになった**（旧は払わずキーが場に残った）。
   const screen = battleScreenSource();
-  eq((screen.match(/removeKeyToLrigTrash\(/g) ?? []).length, 5,
-    '🔴キーを場から取り除く経路が5箇所とも keyZone.ts を通っていない');
+  eq((screen.match(/removeKeyToLrigTrash\(/g) ?? []).length, 6,
+    '🔴キーを場から取り除く経路が6箇所とも keyZone.ts を通っていない');
   eq((screen.match(/key_piece:\s*null/g) ?? []).length, 0,
     '🔴BattleScreen に `key_piece: null` の手書きが戻っている（枠を取り違える）');
 }));
@@ -95484,6 +95544,50 @@ test('§5.6 C-6 ライズ：置き方は planRiseSummon 1本（人間の「召�
   ok(/planRiseSummon\(\{\r?\n\s+my, req: handRiseReq,/.test(battle), '🔴人間の「召喚」ゲートが planRiseSummon を通っていない（CPU と判定が割れる）');
   ok(/await tryCpuRise\(newCpuSt\)/.test(battle), '🔴CPU のメインフェイズにライズが無い（O-147 の fail-closed のまま）');
   ok(/await performSummonSigni\(handIndex, zoneIndex, resona, riseSelection, \{\r?\n\s+actor: my,/.test(battle), '🔴人間の召喚が performSummonSigni を通っていない');
+}));
+
+test('2026-12-12 WXK08-005＝ルリグのレベルが相手より低ければアタックフェイズに出せる（公式FAQ）・エクシード２の凍結に条件は無い', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const lv1 = findCard(c => c.Type === 'ルリグ' && c.Level === '1');
+  const lv3 = findCard(c => c.Type === 'ルリグ' && c.Level === '3');
+  const check = (myLrig: string, opLrig: string, phase: string, myTurn: boolean) => {
+    const my = mkState({ lrig: [myLrig], coins: 2 }); const op = mkState({ lrig: [opLrig] });
+    return checkKeyPieceUse({
+      card: cm.get('WXK08-005')!, my, op, isMyTurn: myTurn, turnPhase: phase, cards: [...cm.values()], cardMap: cm, effectsMap,
+      payer: buildArtsPayerCtx({ actor: my, opponent: op, isActorTurn: myTurn, turnPhase: phase as TurnPhase, cardMap: cm, effectsMap }),
+    }).placeable;
+  };
+  ok(check(lv1, lv3, 'ATTACK_ARTS', true), '🔴レベルが低いのに自分のアーツステップで出せない');
+  ok(check(lv1, lv3, 'ATTACK_ARTS_OP', false), '🔴レベルが低いのに相手のアーツステップで出せない');
+  eq(check(lv3, lv1, 'ATTACK_ARTS', true), false, '🔴レベルが高いのにアタックフェイズに出せた');
+  eq(check(lv1, lv3, 'MAIN', false), false, '相手のメインフェイズに出せた');
+  ok(check(lv3, lv1, 'MAIN', true), 'メインフェイズに出せない');
+  // 他のキー（条件なし）はアタックフェイズに出せないまま。
+  const my = mkState({ lrig: [lv1], coins: 2 }); const op = mkState({ lrig: [lv3] });
+  eq(checkKeyPieceUse({ card: cm.get('WXK02-020')!, my, op, isMyTurn: true, turnPhase: 'ATTACK_ARTS', cards: [...cm.values()], cardMap: cm, effectsMap,
+    payer: buildArtsPayerCtx({ actor: my, opponent: op, isActorTurn: true, turnPhase: 'ATTACK_ARTS', cardMap: cm, effectsMap }) }).placeable, false, '🔴条件の無いキーまでアタックフェイズに出せた');
+  const g2 = JSON.stringify(effectsMap.get('WXK08-005'));
+  ok(!/"WXK08-005-E2-G2"[^}]*"condition"/.test(g2), '🔴エクシード２の凍結にまだレベル条件が付いている');
+}));
+
+test('2026-12-12 WXK06-004「すべてのプレイヤーはドローフェイズの間に1枚まで」は持ち主自身も絞る', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const lv3 = findCard(c => c.Type === 'ルリグ' && c.Level === '3');
+  const lv1 = findCard(c => c.Type === 'ルリグ' && c.Level === '1');
+  const withKey = mkState({ lrig: [lv3] }); withKey.field.key_piece = 'WXK06-004';
+  const plain = mkState({ lrig: [lv1] });
+  eq(collectDrawLimits(plain, effectsMap, cm, true, withKey), 1, '🔴持ち主自身のドローフェイズが絞られない');
+  eq(collectDrawLimits(withKey, effectsMap, cm, true, plain), 1, '相手のドローフェイズが絞られない');
+  const lowKey = mkState({ lrig: [lv1] }); lowKey.field.key_piece = 'WXK06-004';
+  eq(collectDrawLimits(plain, effectsMap, cm, true, lowKey), undefined, 'レベル3未満でも絞った');
+  // allPlayers の無い宣言は自分の場から読まない。
+  const opOnly = [...effectsMap.entries()].find(([, es]) => es.some(e => e.effectType === 'CONTINUOUS'
+    && (e.action as StubAction).id === 'LIMIT_OPP_DRAW_COUNT' && !(e.action as StubAction).allPlayers && !e.activeCondition
+    && (cm.get(es[0].effectId.split('-E')[0])?.Type === 'シグニ')));
+  if (opOnly) {
+    const mine = mkState({ lrig: [lv1], signi: [opOnly[0]] } as StateOpts);
+    eq(collectDrawLimits(plain, effectsMap, cm, true, mine), undefined, '🔴「対戦相手は」の宣言で自分のドローまで絞った');
+  }
 }));
 
 test('§5.6 C-7 キー・ピース：可否は checkKeyPieceUse 1本（提示・モーダル・実行・CPU）＋ピースの体数ルール', () => withSavedCursor(() => {
@@ -102552,6 +102656,19 @@ test('2026-11-30 O-550 Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ の【�
   const r3 = executeAction(p2.thenAction, { ...ctx, effectsMap: undefined, lastProcessedCards: [A] } as ExecCtx);
   const own = r3.ownerState;
   eq(own.field.signi[2]?.at(-1), 'PR-K065B#1', '🔴《レゾネーター》が場に出ない');
+  // 🆕2026-12-12＝リミットは写したあとのレベル（3）で数える＝場のレベル合計が リミット−3 を超えていれば出ない（コストは払ったまま）。
+  {
+    const lim = (lrigLimitSelf: number) => {
+      const st = { ...ctx.ownerState, field: { ...ctx.ownerState.field, lrig: ['WX01-001'] } } as PlayerState;  // レベル4のセンタールリグ
+      const c = { ...ctx, ownerState: st, effectsMap: undefined, lastProcessedCards: [A], lrigLimitSelf } as ExecCtx;
+      return executeAction(p2.thenAction, c).ownerState;
+    };
+    const used = ['WD01-016#z1', 'WD01-016#z2'].reduce((s, _n) => s + (parseInt(m.get('WD01-016')!.Level, 10) || 0), 0);
+    const blocked = lim(used + 2);
+    ok(!blocked.field.signi.some(z => z?.at(-1) === 'PR-K065B#1'), '🔴リミットを超えるのに《レゾネーター》が出た（写したレベルで数えていない）');
+    ok(blocked.lrig_trash.includes('PR-K065A#1') && (blocked.excluded ?? []).includes(A), 'コストは払ったまま');
+    eq(lim(used + 3).field.signi[2]?.at(-1), 'PR-K065B#1', 'リミットちょうどなら出る');
+  }
   ok(own.lrig_trash.includes('PR-K065A#1') && own.field.key_piece === null, '🔴キーがルリグトラッシュに行かない');
   ok((own.excluded ?? []).includes(A) && (own.excluded ?? []).includes(B) && !own.trash.includes(A), '🔴2枚が除外されない');
   eq(JSON.stringify(own.resonator_sources?.['PR-K065B#1']), JSON.stringify({ sources: [B, A], copyLevelPower: true, copyAbilities: true }), '写しの記録');

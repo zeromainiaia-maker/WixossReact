@@ -6298,6 +6298,11 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WXK04-042-E1","effectType":"CONTINUOUS","activeCondition":{"type":"IS_SELF_ARMORED"},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"delta":2000},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
     {"effectId":"WXK04-042-E1b","gainedByOwnContinuous":true,"effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self","condition":{"type":"THIS_CARD_IS_ARMORED"},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerLteSelf":true},"upToCount":false}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
+  // 🆕2026-12-12 WDK07-E09 イベリコーナII世　～鍵の章～ E2「レベル１につきカードを１枚引く。あなたはこの方法で引いた枚数と同じ枚数のカードを捨てる」。
+  //   旧＝`STUB{TRASH}`＝引いた1枚目だけを選ばせずトラッシュ。⇒ 手札から「この方法で引いた枚数」を選んで捨てる。
+  "WDK07-E09": [
+    {"effectId":"WDK07-E09-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"trash_key":true},"action":{"type":"SEQUENCE","steps":[{"type":"DRAW_PER_LRIG_LEVEL","drawPerLevel":1,"lrigOwner":"self","owner":"self","recordDrawn":true},{"type":"TRASH","target":{"type":"HAND_CARD","owner":"self","count":{"$ref":"last_processed_count"}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
   // WXK08-005 ぶりっつあーや！（キー・タスク2「動的比較」の最後の1枚）：
   //   原文「アタックフェイズの間、あなたのセンタールリグのレベルが対戦相手のセンタールリグより低いかぎり、このキーは
   //   《アタックフェイズアイコン》を得る。【常】：あなたのセンタールリグは以下の能力を得る。【起】《スペルカットイン》
@@ -6316,10 +6321,11 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //      executeKeyActivated は cost.exceed を無視する）＝踏み倒しになるため、入れ子が正しい。
   //      SPELL_CUTIN 側は付与ルリグ用のカットイン収集（BattleScreen「2b.」）から拾う。
   "WXK08-005": [
-    {"effectId":"WXK08-005-E2","effectType":"CONTINUOUS","action":{"type":"GRANT_LRIG_ABILITY","abilities":[
-      {"effectId":"WXK08-005-E2-G","effectType":"ACTIVATED","timing":["SPELL_CUTIN"],"cost":{"exceed":1},"action":{"type":"COUNTER_SPELL"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
-      {"effectId":"WXK08-005-E2-G2","effectType":"ACTIVATED","timing":["ATTACK_ARTS"],"cost":{"exceed":2},"condition":{"type":"LRIG_LEVEL_CMP_OPP","operator":"lt"},"action":{"type":"FREEZE","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"down":true},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
-    ],"rawText":"【起】《スペルカットインアイコン》エクシード１：スペル１つを対象とし、それの効果を打ち消す。【起】《アタックフェイズアイコン》エクシード２：対戦相手のシグニ１体を対象とし、それをダウンし凍結する。"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
+    // 🆕2026-12-12（公式FAQ WXK08-005「条件を満たしていた場合、アタックフェイズに場に出せる」）＝《アタックフェイズアイコン》を
+    //   得るのは**このキー自身**（場に出すタイミング）。🔴旧＝上の①で G2（エクシード２のダウン凍結）の条件に読み替えていた＝
+    //   キーはアタックフェイズに出せず、G2 はレベルが低いときしか使えなかった。読み手＝`keyPieceUseGate.checkKeyPieceUse`。
+    {"effectId":"WXK08-005-E1","effectType":"CONTINUOUS","condition":{"type":"LRIG_LEVEL_CMP_OPP","operator":"lt"},"action":{"type":"STUB","id":"KEY_GAINS_ATTACK_PHASE_ICON"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
+    // 🗑E2（センタールリグへ与える2つの【起】）の手書きは 2026-12-12 に撤去＝G2 の条件を外したら parser の出力と実体同一（§6.4 `O-42`）。
   ],
   // WXK04-044 紅蓮の使い魔 オズマ姫：E1【常】このシグニは血晶武装状態であるかぎり、「【自】正面のシグニ1体をバニッシュしたとき、このシグニをアップする」を得る。
   //   旧JSONは「CONTINUOUS UP（常時アップ）」に誤訳。→ AUTO ON_SIGNI_BANISH_OPPONENT＋banishedFrontOnly（正面をバニッシュ＝「バトルによって」が無いので効果でも誘発＝2026-12-05 `O-587`）＋ condition:THIS_CARD_IS_ARMORED で自身アップ。E2（手札1捨て→デッキトップ5見て紅蓮1枚手札）はJSON維持。

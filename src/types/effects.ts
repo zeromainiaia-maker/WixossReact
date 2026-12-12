@@ -2389,6 +2389,8 @@ export interface DrawPerLrigLevelAction {
   drawPerLevel: number;   // ルリグのレベル1につき引く枚数
   lrigOwner: Owner;       // どちらのセンタールリグのレベルを参照するか
   owner: Owner;           // 誰が引くか（通常 self）
+  /** 🆕2026-12-12（`WDK07-E09-E2`「この方法で引いた枚数と同じ枚数のカードを捨てる」）＝引いた札を `lastProcessedCards` に残す（`DrawPerFieldCountAction.recordDrawn` と同じ opt-in）。 */
+  recordDrawn?: boolean;
 }
 
 // センタールリグのレベル1につき M枚エナチャージ（「あなたのセンタールリグのレベル１につき【エナチャージ１】をする」WXK10-004 等）
@@ -5942,6 +5944,8 @@ export interface StubAction {
   drawDiscardPlus?: number;
   /** `LIMIT_OPP_DRAW_COUNT`＝「カードを合計**N**枚までしか引けない」の N。 */
   drawLimit?: number;
+  /** 🆕2026-12-12＝`LIMIT_OPP_DRAW_COUNT` の「**すべてのプレイヤー**は」（持ち主自身のドローフェイズも絞る・`WXK06-004-E3`）。 */
+  allPlayers?: boolean;
   /** `OPP_HAND_TO_DECK_TOP`＝「対戦相手は手札を**N**枚デッキの一番上に置く」の N。 */
   oppHandToDeckCount?: number;
   /** `OPP_CHOOSE_OWN_SIGNI_TO_ENERGY`＝「対戦相手は自分の**パワーN以上**のシグニ1体を選び」の N。 */

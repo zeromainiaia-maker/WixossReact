@@ -365,7 +365,7 @@ WD23-039-A-TRAP	full/accept	失敗ログ「空きシグニゾーンなし（カ�
 WDK06-C20-E1	base/both	失敗ログ「ライズの条件を満たすシグニがない（三日の天下　アケチ配置不可）」・差分: 自S対象0: 自シグニ0(上) → 自トラッシュ ; 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ
 WDK07-Y20-E1	base/both	失敗ログ「SEED_HAND_AND_BLOOM_FROM_DECK_TOP: シードなし」・差分: 自S対象1: 自シグニ1(上) → 自トラッシュ
 
-## I4（139効果）
+## I4（140効果）
 WX01-080-E1	empty/both	ドロー: ログ1枚／移動0件
 WX01-084-E1	empty/both	ドロー: ログ1枚／移動0件
 WX02-058-E1	empty/both	ドロー: ログ1枚／移動0件
@@ -501,6 +501,7 @@ WD20-004-E1	empty/both	ドロー: ログ1枚／移動0件
 WD21-004-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK05-R01-E2	empty/both	ドロー: ログ1枚／移動0件
 WDK05-R08-E1	empty/both	ドロー: ログ1枚／移動0件
+WDK07-E09-E2	empty/both	ドロー: ログ1枚／移動0件
 WDK07-E12-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK08-L17-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK12-001-E1	empty/both	エナチャージ: ログ1枚／移動0件
