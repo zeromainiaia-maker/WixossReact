@@ -1,7 +1,7 @@
 import type { CardData, PlayerState, SigniDeployBan } from '../types';
 import { fieldSigniStacks } from './cheerZoneView';
 import type { CardEffect } from '../types/effects';
-import { calcContinuousBlockedActions, collectDeployCountLimit } from './effectEngine';
+import { calcContinuousBlockedActions, collectDeployCountLimit, withPlacingCardLevelOverride } from './effectEngine';
 import { signiPlaceableByLevel } from './placeLevelGate';
 import { signiPlaceableByLimit } from './placeLimitGate';
 
@@ -221,6 +221,9 @@ function blockedByZoneLevelRestrict(p: DeployLimitInput): boolean {
 
 /** 配置できない理由。null なら配置可能。 */
 export function deployLimitBlockReason(p: DeployLimitInput): DeployBlockReason | null {
+  // 🆕2026-12-12＝「レベル１のシグニとして場に出す」（`WXK08-002-E1` ①）＝場に出す**前**に書いた基本レベルの上書きで数える。
+  //   🔴旧＝印刷レベルで数えた＝レベル5の札はセンタールリグのレベル・リミットに弾かれて出せなかった。
+  p = { ...p, cardMap: withPlacingCardLevelOverride(p.cardMap, p.placingState, p.cardNum) };
   // 🆕🔴**配置レベル制限**（`R-48`①・`O-534`・2026-09-18 バグ報告）＝**シグニのレベルはセンタールリグのレベル以下**。
   //   🔑**ここに置く理由**＝engine の配置は `applyDirectAction(ADD_TO_FIELD)`／`execAddToField` の即時配置／
   //     トークン生成のどれも**既にこの funnel を通っている**＝1か所足すだけで「選択が起きない経路」も CPU も塞がる。

@@ -1283,6 +1283,12 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   const lrig      = state.field.lrig ?? [];
   const assist_r  = state.field.assist_lrig_r ?? [];
   const key_piece = state.field.key_piece ?? null;
+  // 🆕2026-12-12＝増設枠のキー（`key_piece_extra`・`WXK02-004`／`WXK03-003` で2枚以上置ける）も描く。
+  //   🔴旧＝メイン枠の1枚だけ＝増設枠のキーは盤面のどこにも出ず、メイン枠が空になると押す場所も無かった。
+  const keyStack = [key_piece, ...(state.field.key_piece_extra ?? [])].filter((n): n is string => !!n);
+  const keySlot: Slot = keyStack.length > 1
+    ? { key: 'key', stack: keyStack, label: 'KEY', w: lowerW, h: lowerH }
+    : { key: 'key', cardNum: keyStack[0] ?? null, label: 'KEY', w: lowerW, h: lowerH };
 
   type Slot = { key: 'center' | 'assist-l' | 'assist-r' | 'key' | 'check'; label: string; w: number; h: number; cardNum?: string | null; stack?: string[] };
 
@@ -1304,10 +1310,10 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
         assistLSlot,
         { key: 'center', stack:   lrig,     label: 'LRIG',        w: lrigW,  h: lrigH  },
         { key: 'assist-r', stack:   assist_r, label: 'アシスト右',  w: lowerW, h: lowerH },
-        { key: 'key', cardNum: key_piece,label: 'KEY',         w: lowerW, h: lowerH },
+        keySlot,
       ]
     : [
-        { key: 'key', cardNum: key_piece,label: 'KEY',         w: lowerW, h: lowerH },
+        keySlot,
         { key: 'assist-r', stack:   assist_r, label: 'アシスト右',  w: lowerW, h: lowerH },
         { key: 'center', stack:   lrig,     label: 'LRIG',        w: lrigW,  h: lrigH  },
         assistLSlot,
@@ -1326,6 +1332,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
                 slot.label === 'LRIG'      && isMe && getLrigFieldActions ? getLrigFieldActions() :
                 slot.label === 'アシスト左' && isMe && getAssistLActions  ? getAssistLActions()  :
                 slot.label === 'アシスト右' && isMe && getAssistRActions  ? getAssistRActions()  :
+                slot.label === 'KEY'       && isMe && getKeyPieceActions ? getKeyPieceActions() :
                 undefined
               }
               isDown={slot.label === 'LRIG' ? lrig_down

@@ -190,6 +190,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   ability_gain_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'one-shot ability-gain lockout for the current turn (O-159)' },
   signi_bounce_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'WX13-029 ②: your signi do not return from field to hand this turn' },
   signi_down_by_opp_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: "WX13-029 ④: your signi are not downed by the opponent's effects this turn" },
+  lrig_signi_up_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'WXK10-012 ①: center lrig and signi do not up this turn' },
 } as const satisfies Record<ConventionTurnScopedField, TurnScopedSpec>;
 
 /** 命名規約外だがターン限定であることを型コメント・setter・readerから確認したフィールド。 */

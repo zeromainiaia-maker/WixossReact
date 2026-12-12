@@ -1,7 +1,7 @@
 import type { CardData, PlayerState } from '../../types';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { CardEffect } from '../../types/effects';
-import { checkActiveCondition, collectLrigColorAndLimitMods } from '../../engine/effectEngine';
+import { checkActiveCondition, collectLrigColorAndLimitMods, keySlotCardNums } from '../../engine/effectEngine';
 import { acAll } from '../../engine/effectConditions';
 
 const baseCardNum = (id: string): string => id.split('#')[0];
@@ -93,7 +93,7 @@ export function collectOppDeclaredLrigLimitDelta(
     ...(declarerState.field.lrig.at(-1) ? [declarerState.field.lrig.at(-1)!] : []),
     ...(declarerState.field.assist_lrig_l?.at(-1) ? [declarerState.field.assist_lrig_l.at(-1)!] : []),
     ...(declarerState.field.assist_lrig_r?.at(-1) ? [declarerState.field.assist_lrig_r.at(-1)!] : []),
-    ...(declarerState.field.key_piece ? [declarerState.field.key_piece] : []),
+    ...keySlotCardNums(declarerState),   // 🔴2026-12-12＝増設枠のキーも
   ];
   for (const num of sources) {
     for (const eff of (effectsMap.get(num) ?? effectsMap.get(baseCardNum(num)) ?? [])) {

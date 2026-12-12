@@ -1,4 +1,5 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
+import { keySlotCardNums } from '../../engine/effectEngine';
 import type { CardEffect, StubAction } from '../../types/effects';
 import {
   type ActiveCostMod,
@@ -156,7 +157,8 @@ export function hasIgnoreLrigRestriction(
   kind: IgnoreRestrictionKind,
   card?: CardData,
 ): boolean {
-  return [my.field.lrig.at(-1), my.field.key_piece].filter(Boolean).some(cn =>
+  // 🔴2026-12-12＝増設枠のキーも（旧＝メイン枠だけ）。
+  return [my.field.lrig.at(-1), ...keySlotCardNums(my)].filter(Boolean).some(cn =>
     (effectsMap.get(cn!) ?? []).some(e => {
       if (e.effectType !== 'CONTINUOUS' || e.action.type !== 'STUB') return false;
       const action = e.action as StubAction;

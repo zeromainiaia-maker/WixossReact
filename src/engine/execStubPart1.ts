@@ -21,7 +21,9 @@ import {
   resolveHandCardPick, handCardPickLabel, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
- addVirusJust} from './execUtils';
+ addVirusJust, doneFailed} from './execUtils';
+import { keySlotCardNums } from './effectEngine';
+import { removeKeyToLrigTrash } from '../screens/battle/keyZone';
 import { allAcceCards, cloneAcceSlots } from '../utils/acce';
 import { payLrigDownCost } from '../screens/battle/lrigDownCost';
 import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/artsTrashCost';
@@ -3462,7 +3464,8 @@ export function execStubPart1(
       const stL = leftTAK.state;
       const handAll = moveHand ? [...st.hand] : [];
       const energyAll = moveEnergy ? [...st.energy] : [];
-      const keyCard = specTAK.keys ? st.field.key_piece : null;
+      // 🔴2026-12-12＝「すべてのキー」＝増設枠も（旧＝メイン枠だけ）。
+      const keyCards = specTAK.keys ? keySlotCardNums(st) : [];
       // 🆕**§5.0（2026-09-08・`WX16-033-E1`）＝「シグニゾーンにある、**すべてのカード**」。**
       //   シグニ本体と下のカードは `signiAll` が既に拾うが、**同じゾーンに同居する
       //   【チャーム】／【アクセ】／【トラップ】**は別配列なので明示的に流す。
@@ -3479,7 +3482,7 @@ export function execStubPart1(
         ...(moveHand ? { hand: [] } : {}),
         ...(moveEnergy ? { energy: [] } : {}),
         trash: [...stL.trash, ...leftTAK.tops, ...attachTAK, ...handAll, ...energyAll],
-        lrig_trash: keyCard ? [...stL.lrig_trash, keyCard] : stL.lrig_trash,
+        lrig_trash: [...stL.lrig_trash, ...keyCards],
         field: {
           ...stL.field,
           ...(moveSigni && specTAK.zoneAttachments
@@ -3489,12 +3492,12 @@ export function execStubPart1(
               signi_traps: [null, null, null] as (string | null)[],
             }
             : {}),
-          ...(specTAK.keys ? { key_piece: null } : {}),
+          ...(specTAK.keys ? { key_piece: null, key_piece_extra: undefined } : {}),
         },
       };
       attachTotalTAK += attachTAK.length;
       signiTAK += signiAll.length; handTAK += handAll.length; energyTAK += energyAll.length;
-      if (keyCard) keysTAK++;
+      keysTAK += keyCards.length;
       ctxTAK = setOwnerState(target, newSt, ctxTAK);
     }
     const partsTAK = [
@@ -5129,33 +5132,37 @@ export function execStubPart1(
       ownerState: { ...ctx.ownerState, opp_guard_extra_colorless_this_turn: total },
     }, `このターン、対戦相手のガード追加コスト《無》×${count}`));
   }
-  // キー１枚を任意でルリグトラッシュに置く（追加効果条件）
+  // キー１枚を任意でルリグトラッシュに置く（追加効果条件）＝「あなたのキー１枚を場からルリグトラッシュに置いてもよい。そうした場合、…」
+  //   （`WXK08-010`／`015`／`016`／`017`／`022`）。
+  // 🔴2026-12-12＝旧は2つ壊れていた＝①**キーが無いと `done` で返した**＝後半の「そうした場合」（シグニをトラッシュ・バニッシュ等）が
+  //   キーを置かずに起きた ②**メイン枠（`key_piece`）だけを見た**＝増設枠（`key_piece_extra`）のキーは置けなかった。
+  //   ⇒ キーが無ければ `doneFailed`（「そうした場合」を消費する）・候補は全部の枠（`keySlotCardNums`）・外すのは `removeKeyToLrigTrash`。
+  // 表示: あなたのキー１枚を場からルリグトラッシュに置いてもよい（置いた場合だけ続きの「そうした場合」が起きる）
   if (stub.id === 'TRASH_OWN_KEY_OPTIONAL') {
-    const keyPiece = ctx.ownerState.field.key_piece;
-    if (!keyPiece) return done(addLog(ctx, 'キーなし（追加効果スキップ）'));
-    const keyName = ctx.cardMap.get(keyPiece)?.CardName ?? keyPiece;
-    const trashKeyStub: StubAction = { type: 'STUB', id: 'INTERNAL_TRASH_OWN_KEY' };
+    const keysTOK = keySlotCardNums(ctx.ownerState);
+    if (keysTOK.length === 0) return doneFailed(addLog(ctx, 'キーなし（「そうした場合」の効果は発生しない）'));
     const skipStub: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
     const pendingKey: PendingInteractionDef = {
       type: 'CHOOSE',
       options: [
-        { id: 'do', label: `${keyName}をルリグトラッシュへ（追加効果）`, action: trashKeyStub as EffectAction, available: true },
+        ...keysTOK.map((k, i) => ({
+          id: i === 0 ? 'do' : `do_${i}`,
+          label: `${ctx.cardMap.get(k)?.CardName ?? cardOf(ctx.cardMap, k)?.CardName ?? k}をルリグトラッシュへ（追加効果）`,
+          action: { type: 'STUB', id: 'INTERNAL_TRASH_OWN_KEY', value: k } as StubAction as EffectAction, available: true,
+        })),
         // 🔴§5.3 `O-391`(b)＝**辞退したら「そうした場合」ごと落とす**（`declines`）。
         { id: 'skip', label: 'スキップ', action: skipStub as EffectAction, available: true, declines: true },
       ],
       count: 1,
     };
-    return needsInteraction(addLog(ctx, `キー「${keyName}」をルリグトラッシュに置いてもよい`), pendingKey);
+    return needsInteraction(addLog(ctx, 'キー１枚をルリグトラッシュに置いてもよい'), pendingKey);
   }
   if (stub.id === 'INTERNAL_TRASH_OWN_KEY') {
-    const key = ctx.ownerState.field.key_piece;
-    if (!key) return done(addLog(ctx, 'キーなし'));
-    const newField = { ...ctx.ownerState.field, key_piece: null };
-    const newOwner = {
-      ...ctx.ownerState, field: newField,
-      lrig_trash: [...ctx.ownerState.lrig_trash, key],
-    };
-    return done(addLog({ ...ctx, ownerState: newOwner }, `${ctx.cardMap.get(key)?.CardName ?? key}をルリグトラッシュへ`));
+    const wantTOK = typeof stub.value === 'string' ? stub.value : keySlotCardNums(ctx.ownerState)[0];
+    const removedTOK = wantTOK ? removeKeyToLrigTrash(ctx.ownerState.field, ctx.ownerState.lrig_trash, wantTOK) : null;
+    if (!removedTOK?.removed) return doneFailed(addLog(ctx, 'キーなし'));
+    const newOwner = { ...ctx.ownerState, field: removedTOK.field, lrig_trash: removedTOK.lrigTrash };
+    return done(addLog({ ...ctx, ownerState: newOwner }, `${ctx.cardMap.get(removedTOK.removed)?.CardName ?? cardOf(ctx.cardMap, removedTOK.removed)?.CardName ?? removedTOK.removed}をルリグトラッシュへ`));
   }
   // 複合任意コスト：【トラップ】は field.signi_traps の別ゾーンなので、SIGNI の TRASH では払わない。
   // INTERNAL_TRASH_FIELD_TRAP_COST: 候補提示／INTERNAL_TRASH_SELECTED_FIELD_TRAP_COST: 選択済み1枚の移動。

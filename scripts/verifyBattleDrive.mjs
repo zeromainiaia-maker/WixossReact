@@ -39541,6 +39541,42 @@ scenarios.b65WallAttackPhaseNotProtected = {
 };
 order.push('b65KeyTrashHighLife', 'b65KeyTrashLowLife', 'b65WallOppMainProtected', 'b65WallAttackPhaseNotProtected');
 
+// ■ 2026-12-12＝増設枠のキー（`key_piece_extra`）も盤面の KEY 枠に出て、押すとその【起】が出る。
+//   🔴旧＝KEY 枠はメイン枠（`key_piece`）の1枚だけを描いた＝増設枠のキーは盤面のどこにも出ず押せなかった。
+//   メイン枠に WDK04-006・増設枠に PR-K085（【起】ライフクロス1枚トラッシュ）＝KEY 枠は「×2」で、押すと PR-K085 の【起】が出る。
+scenarios.keyExtraSlotShown = {
+  title: '増設枠のキーも KEY 枠に重なって出て（×2）、押すと増設枠のキーの【起】が出る',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-004#1'],
+      'field.key_piece': 'WDK04-006#2', 'field.key_piece_extra': ['PR-K085#1'],
+      'field.signi': [null, null, null],
+      'field.check': null,
+      'life_cloth': ['WD01-013#1', 'WD01-013#2', 'WD01-013#3'],
+      'actions_done': [],
+    },
+    guestSet: { 'field.signi': [['WD01-013#4'], null, null], 'field.check': null },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.closeModals(); await H.ensureMain();
+    await page.waitForTimeout(800);
+    const slotText = await page.getByTestId('my-lrig-slot-key').first().innerText().catch(() => '');
+    H.log(`  KEY 枠のテキスト: ${JSON.stringify(slotText)}`);
+    await H.clickTestId('my-lrig-slot-key');
+    await page.waitForTimeout(600);
+    const labels = await page.getByRole('button', { name: /^【起】/ }).allInnerTexts().catch(() => []);
+    H.log(`  【起】ラベル一覧: ${JSON.stringify(labels)}`);
+    await page.screenshot({ path: `${SHOT}/keyExtraSlotShown.png`, fullPage: true });
+    const stacked = /×2/.test(slotText);
+    const extraAct = labels.some(t => t.includes('ライフクロス'));
+    return stacked && extraAct
+      ? { pass: true, detail: `KEY 枠に2枚（${JSON.stringify(slotText)}）・増設枠のキーの【起】が出た` }
+      : { pass: false, detail: `KEY 枠=${JSON.stringify(slotText)} 【起】=${JSON.stringify(labels)}（増設枠のキーが${stacked ? '' : '枠に出ていない・'}${extraAct ? '' : '押しても【起】が出ない'}）` };
+  },
+};
+order.push('keyExtraSlotShown');
+
 // ── §5.3 O-66②（続き660）＝「シグニは〜されない」の主語は**両プレイヤーのシグニ** ──
 //
 // ■ 何を見るか

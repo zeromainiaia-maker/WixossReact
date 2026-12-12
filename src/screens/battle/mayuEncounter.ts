@@ -1,5 +1,7 @@
 import type { PlayerState } from '../../types';
 import { getCardNum } from '../../engine/effectExecutor';
+import { keySlotCardNums } from '../../engine/effectEngine';
+import { removeKeyToLrigTrash } from './keyZone';
 
 export const MAYU_ENCOUNTER_A = 'WXDi-P13-003A';
 export const MAYU_ENCOUNTER_B = 'WXDi-P13-003B';
@@ -15,8 +17,9 @@ export interface MayuEncounterPreparation {
 
 /** Resolve the non-interactive part of 未知の邂逅 without committing a partial board. */
 export function prepareMayuEncounter(state: PlayerState): MayuEncounterPreparation | null {
-  const instanceId = state.field.key_piece;
-  if (!instanceId || getCardNum(instanceId) !== MAYU_ENCOUNTER_A) return null;
+  // 🔴2026-12-12＝増設枠に置いた《未知の邂逅》も（旧＝メイン枠だけ）。
+  const instanceId = keySlotCardNums(state).find(k => getCardNum(k) === MAYU_ENCOUNTER_A);
+  if (!instanceId) return null;
 
   const movedFromHand = [...state.hand];
   const movedFromEnergy = [...state.energy];
@@ -29,7 +32,7 @@ export function prepareMayuEncounter(state: PlayerState): MayuEncounterPreparati
     trash: [...state.trash, ...movedFromHand, ...movedFromEnergy],
     ...(canGrow
       ? {
-          field: { ...state.field, key_piece: null },
+          field: removeKeyToLrigTrash(state.field, [], instanceId).field,
           card_identity_overrides: {
             ...(state.card_identity_overrides ?? {}),
             [instanceId]: MAYU_ENCOUNTER_B,

@@ -351,7 +351,7 @@ export type ActiveCondition =
   //   `WXDi-CP02-094-E1`「このターンにあなたのデッキから**＜ブルアカ＞の**カードが1枚以上トラッシュに置かれていた場合」）。
   //   省略時は従来どおり枚数カウンタ `deck_to_trash_count_this_turn` を見る。
   | { type: 'SELF_DECK_TO_TRASH_THIS_TURN'; owner: Owner; minCount?: number; filter?: TargetFilter }
-  | { type: 'THIS_CARD_HAS_UNDER'; filter?: TargetFilter; minCount?: number; subject?: 'signi' | 'lrig' } // このシグニの下にカードがN枚以上あるかぎり（省略=1。filter指定時は一致カードを数える）。subject:'lrig'＝**このルリグの下**（グロウで積んだ `field.lrig` スタック）
+  | { type: 'THIS_CARD_HAS_UNDER'; filter?: TargetFilter; minCount?: number; subject?: 'signi' | 'lrig' | 'center_lrig' } // このシグニの下にカードがN枚以上あるかぎり（省略=1。filter指定時は一致カードを数える）。subject:'lrig'＝**このルリグの下**（グロウで積んだ `field.lrig` スタック）
   | { type: 'SELF_HAS_KEYWORD'; keyword: string; subject?: 'self' | 'center_lrig' } // 自身またはセンタールリグが【keyword】を持っているかぎり
   | { type: 'HAS_BOND'; cardName?: string }                    // 絆アイコン：このカード名との絆を獲得している（cardName省略=このカード自身）
   | { type: 'SUBSCRIBER_COUNT'; operator: CompareOp; value: number }  // 登録者数条件（N万人以上等）
@@ -634,7 +634,7 @@ export type Condition =
    *   既定で書くと**常に false** になる（`WXDi-D05-004-E2`／`WXDi-P02-023-E2`／`WXDi-P03-023-E2` は
    *   条件ごと落ちて**多段閾値が両方とも無条件**に実行されていた）。
    */
-  | { type: 'THIS_CARD_HAS_UNDER'; filter?: TargetFilter; negate?: boolean; minCount?: number; subject?: 'signi' | 'lrig' }
+  | { type: 'THIS_CARD_HAS_UNDER'; filter?: TargetFilter; negate?: boolean; minCount?: number; subject?: 'signi' | 'lrig' | 'center_lrig' } // 🆕subject:'center_lrig'＝効果元によらず**あなたのセンタールリグの下**（`SPK06-05` の使用条件）
   | { type: 'LRIG_LEVEL_EQ_OPP' }                             // 自分のセンタールリグのレベルが対戦相手のセンタールリグと同じ場合
   | { type: 'LRIG_LEVEL_CMP_OPP'; operator: 'lt' | 'lte' | 'gt' | 'gte' } // 自分のセンタールリグのレベルが対戦相手のセンタールリグ より低い/以下/より高い/以上 の場合（WXK07-025/WXK10-068。EQ の不等号版）
   | { type: 'LRIG_NAME_CONTAINS'; owner: Owner; name: string } // センタールリグのカード名が name を含む場合
@@ -8028,7 +8028,7 @@ export interface CardEffect {
     movedSelf?: boolean; // ON_HAND_ADDED の変種弁別：true＝「このシグニが（あなたのエナゾーンから）手札に移動したとき」＝移動したカード自身が手札から発火（WD12-009-E2/WD12-010-E1）。省略＝場の watcher（自身が手札に移動しても発火しない）
     leftToZone?: 'hand' | Array<'hand' | 'trash'>; // ON_LEAVE_FIELD の行き先限定（「場から手札に戻ったとき」WXK02-041）。離れたカードが所有者の当該領域に在中する場合のみ発火。省略=行き先不問。配列は OR（「手札に戻る**か**トラッシュに置かれたとき」WXDi-CP02-068-E1＝['hand','trash']）。素の 'hand' は既存6効果の互換表記＝['hand'] と同義
     leftStateFilter?: TargetFilter; // ON_LEAVE_FIELD の離脱シグニ状態限定（「対戦相手の凍結状態のシグニが場を離れたとき」WXEX1-30/WXDi-P03-040 等）。離脱**直前**の盤面状態（matchesStateFilter＝isFrozen/infected/hasCharm 等）で判定。banishedFilter の ON_LEAVE_FIELD 版。バトル離脱（除去前 state 未渡し）では判定材料が無いため保守的に非発火
-    exceedCostPaidByPlayer?: boolean; // ON_EXCEED_COST の「あなたがエクシードのコストを支払ったとき」変種（場のシグニが反応。WXDi-P06-078）。省略時は既存の「このカードがエクシードのコストとして置かれたとき」（コストカード自身）。⚠ルリグ起動のエクシード支払い経路のみ検出（アーツ/スペルのカットイン exceed は未検出の近似）
+    exceedCostPaidByPlayer?: boolean; // ON_EXCEED_COST の「あなたがエクシードのコストを支払ったとき」変種（場のシグニが反応。WXDi-P06-078）。省略時は既存の「このカードがエクシードのコストとして置かれたとき」（コストカード自身）。エクシードを払う全入口で集める（`src/screens/battle/exceedCostTriggers.ts`・2026-12-12）
     // ON_CARD_MILLED_FROM_DECK の発生源限定「あなたの＜X＞のシグニの効果１つによって」（powerDecreaseSourceStory と同型）。
     // engine は last_effect_mill_source の CardClass で判定し、発生源不明のときは非発火（原因限定を保守側へ倒す）。
     milledSourceStory?: string;

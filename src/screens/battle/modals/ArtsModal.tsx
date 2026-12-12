@@ -1,4 +1,5 @@
 // アーツ使用モーダル（Phase1: アーツ選択 → Phase2: コスト支払い＋ベット/アンコール/キー代替）。BattleScreen.tsx から Stage 1 で抽出。
+import { keySlotCardNums } from '../../../engine/effectEngine';
 import { artsLikeCostKind } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
@@ -148,7 +149,7 @@ export function ArtsModal(p: ArtsModalProps) {
               // 🆕2026-12-07＝原文は「あなたの**センタールリグの**下から」＝センターの下だけ（アシストの下は含めない）。
               const encoreUnderPool = centerLrigUnderPoolOf(my);
               const encoreTextPayable = (encoreExceed === 0 || encoreUnderPool.length >= encoreExceed)
-                && (!encoreTrashKey || !!my.field.key_piece)
+                && (!encoreTrashKey || keySlotCardNums(my).length > 0)   // 🔴2026-12-12＝増設枠のキーも
                 && (!encoreHandDiscard || encoreHandCandCount >= encoreHandDiscard.count);
               const artsDiscardCost = (effectsMap.get(pendingArtsCard.CardNum) ?? [])
                 .filter(e => e.effectType === 'ACTIVATED')

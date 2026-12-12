@@ -2,6 +2,7 @@ import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { addVirusJust } from '../../../engine/execUtils';
 import { beatSigniCostCount, cardOf, payBeatSigniCost, removeFromField } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
+import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { payAttachedOrUnderTrash } from '../attachedOrUnderCost';
@@ -312,6 +313,7 @@ export const performSigniActivated = async (
     //   支払いが1行も無く**ルリグの下を1枚も失わずに撃てた**。
     //   ⚠支払いは**ルリグ【起】と同じ関数**（`paySelectedExceed`＝色指定もここで検算される）。
     //   ⚠**選択UIは作らない＝下から自動**（ルリグ【起】で `exceedIndices` を省いたときと同じ既定）。
+    let exceedPaidCardsAct: string[] = [];
     if (effect.cost?.exceed) {
       const exceedPaid = paySelectedExceed(
         paid, effect.cost.exceed,
@@ -319,6 +321,7 @@ export const performSigniActivated = async (
         effect.cost.exceedColors, ctx.cardMap,
       );
       if (!exceedPaid) { ctx.io.setLoading(false); return; }
+      exceedPaidCardsAct = exceedPaidCardsOf(paid, exceedPaid);
       paid = exceedPaid;
     }
     // 🆕**multiZoneExile**（§5.7 `S-31` ② 第5段・`WXDi-P13-089-E3`）＝「手札とエナゾーンとトラッシュにある
@@ -486,6 +489,11 @@ export const performSigniActivated = async (
       stackEntries.push(...actCoin.entries);
       paid = applyCoinPaidUsed(paid, actCoin); // 《ターン1回/2回》消化を永続化（続き106）
     }
+    // ON_EXCEED_COST＝エクシードのコストで誘発する【自】（`exceedCostTriggers.ts`＝全入口で同じ関数）。
+    const exceedTrigAct = collectExceedCostTriggers({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap },
+      p.actorId, p.actorId === ctx.bs.active_user_id, exceedPaidCardsAct, paid, op);
+    stackEntries.push(...exceedTrigAct.entries);
+    paid = applyExceedCostUsed(paid, exceedTrigAct);
     const turnPlayerId = ctx.bs.active_user_id ?? p.actorId;
     const existingStack = ctx.bs?.effect_stack ?? null;
     const newStack = existingStack

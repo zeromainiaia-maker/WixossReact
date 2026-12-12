@@ -105,6 +105,7 @@ import {useGameStartSetup, useSigniSummonFlow} from './battle/hooks/useSetupFlow
 import {useBattleSync} from './battle/hooks/useBattleSync';
 import {useCpuDriver} from './battle/hooks/useCpuDriver';
 import {payOnPlayCost} from './battle/onPlayCostPayment';
+import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from './battle/exceedCostTriggers';
 import {handCardActions, opTrashCardActions, opLrigTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/cardActions';
 import {makeBoardDiffCollector, type BoardDiffCollector} from './battle/controller/boardDiffTriggers';
 // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝盤面の材料（カード表・効果表・有効パワー）の本体。
@@ -4038,6 +4039,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
         allEntries.push(...opcCoin.entries);
         paid = applyCoinPaidUsed(paid, opcCoin); // 《ターン1回/2回》消化を永続化（続き106）
       }
+      // ON_EXCEED_COST＝【出】のコストで払ったエクシード（`exceedCostTriggers.ts`＝全入口で同じ関数）。
+      const opcExceed = collectExceedCostTriggers({ effectsMap, cardMap: battleCardMap }, user.id, bs.active_user_id === user.id,
+        exceedPaidCardsOf(placedState, paid), paid, user.id === bs.host_id ? bs.guest_state : bs.host_state);
+      allEntries.push(...opcExceed.entries);
+      paid = applyExceedCostUsed(paid, opcExceed);
       await finishOrChainSigniOnPlayCost(cardNum, paid, allEntries, remainingCostEffects, placedZone);
     } finally {
       setLoading(false);

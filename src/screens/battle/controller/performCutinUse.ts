@@ -2,6 +2,7 @@ import type { BattleStateRow, EffectStack, PendingEffect, PlayerState, StackEntr
 import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcFieldPowers, collectAllColorSigniForField, collectDeckTrashLevel1Nums, collectFieldSigniExtraColors, collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
 import { applyRefreshOnDone, executeEffect, getCardNum, cardOf, type ExecCtx } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
+import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
 import { collectAbilityActivatedTriggers as pureCollectAbilityActivatedTriggers, collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
 import { resolvePendingExiles, pendingRespondsOpponent } from '../../../engine/execUtils';
 import { collectResolvedEffectTriggers } from './stackResolve';
@@ -302,6 +303,12 @@ export const performCutinUse = async (
         ? collectCoinPaidTriggersFor(ctx, p.actorId, cutinPaid, newCasterState)
         : { entries: [] as StackEntry[], usedIds: [] as string[] };
       cutinPaid = applyCoinPaidUsed(cutinPaid, cutinCoin); // 《ターン1回/2回》消化を永続化
+      // 🆕2026-12-12＝エクシードのコストで誘発する【自】（`exceedCostTriggers.ts`）。旧＝この窓（アタックフェイズ・
+      //   対戦相手のターンに使うルリグ／シグニの【起】）で払ったエクシードは何も誘発しなかった（`WXK03-005-E2` ほか14効果）。
+      const cutinExceedTrig = collectExceedCostTriggers({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap },
+        p.actorId, ctx.bs.active_user_id === p.actorId, exceedPaidCardsOf(p.actor, cutinPaid), cutinPaid, newCasterState);
+      cutinPaid = applyExceedCostUsed(cutinPaid, cutinExceedTrig);
+      cutinCoin.entries.push(...cutinExceedTrig.entries);
       // カットイン効果は inline 解決＝スタックを経由しないため、コイン反応は別途スタックへ積む
       // （アーツ経路は ui.queueCardEffects の extraEntries が同じ役割を担う）。
       const cutinCoinStack = cutinCoin.entries.length > 0

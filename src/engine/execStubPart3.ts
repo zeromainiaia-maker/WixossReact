@@ -4861,11 +4861,13 @@ export function execStubPart3(
     return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, blocked_actions: blockedBSSP } },
       'このターン、自分の効果によってシグニを場に出せない'));
   }
-  // PREVENT_OPP_UPKEEP: 相手のアップキープ（アップ）を防ぐ
+  // PREVENT_OPP_UPKEEP: 「このターン、対戦相手のセンタールリグとシグニはアップしない」（`WXK10-012-E1`①）
+  // 表示: このターン、対戦相手のセンタールリグとシグニはアップしない
+  // 🆕2026-12-12＝旧は `blocked_actions` に 'UPKEEP' を足すだけで**読み手が1人もいなかった**（真 no-op）。
+  //   判定は `enforceTurnSigniLocks` ⑤（効果の出口で、ダウンからアップしたものをダウンへ戻す）。
   if (stub.id === 'PREVENT_OPP_UPKEEP') {
-    const newBlockedPOU = [...(ctx.otherState.blocked_actions ?? []), 'UPKEEP'];
-    return done(addLog({ ...ctx, otherState: { ...ctx.otherState, blocked_actions: newBlockedPOU } },
-      '相手はアップキープできない'));
+    return done(addLog({ ...ctx, otherState: { ...ctx.otherState, lrig_signi_up_blocked_this_turn: true } },
+      'このターン、対戦相手のセンタールリグとシグニはアップしない'));
   }
   // DRAW_IF_OPP_DISCARDED_HAND: 相手が手札を捨てたときドロー（トリガー系・ログのみ）
   if (stub.id === 'DRAW_IF_OPP_DISCARDED_HAND') {

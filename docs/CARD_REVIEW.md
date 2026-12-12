@@ -4183,3 +4183,156 @@
 | WDK16 | WDK16-05H 楓サポーター　凛＆美兎 | OK | 【常】【出】【起】を原文 → JSON → engine → 人間・CPU の経路で照合。 |
 | WDK16 | WDK16-05S 凛サポーター　美兎＆楓 | OK | 【常】×2【出】【起】を原文 → JSON → engine → 人間・CPU の経路で照合。 |
 | WDK17 | WDK17-009 愛憎の果てに　ハイティ・鍵 | 修正 | 2026-12-12 追記（ユーザー指摘）＝E2 の読みを改めた＝**手札1枚捨ても対象2枚のトラッシュも「ライフ２枚以下」のときだけ**（旧＝索引H `O-444` 読みA＝対象2枚は無条件）。golden・実機 `b65KeyTrash*`。E1 の③は解決時にライフを数える（公式FAQ）＝選ぶ時点で評価しており一致。 |
+
+## キーフォーマットのアーツ（2026-12-12・172枚・PLAN §5.8）
+
+### 確かめ方
+- キーフォーマットで使えるアーツ（`cardPoolsOf(...).key`＝再録も含む）172枚のうち、先にレガシーで確認済みの31枚を除く141枚。原文 → JSON → engine → 画面・CPU の経路（`ArtsModal` → `performArts`／アタックフェイズの `performCutinUse`）を1枚ずつ読んだ。
+
+### 横断で見つけたもの
+- **キーの増設枠（`key_piece_extra`）がほとんどの読み手から見えていなかった**（キーを2枚以上置ける `WXK02-004`／`WXK03-003`）＝盤面の KEY 枠・キーの【起】・「キーをトラッシュに置いてもよい」・「すべてのキー」・キーの条件（リミット・ダメージ・アーツ制限・ライフクラッシュ・全色）・マユの部屋・グロウの「キーを下に置く」が**メイン枠の1枚だけ**を見ていた → 全部 `keySlotCardNums`／`removeKeyToLrigTrash` を通す。golden に「`.field.key_piece` を直接読む箇所」のトリップワイヤを足した（実機 `keyExtraSlotShown`）。
+- **「エクシードのコストを支払ったとき」が【起】（ルリグ）でしか集まらなかった** → エクシードを払う入口5か所が `collectExceedCostTriggers` を通る。
+
+| パック | カード | 結果 | メモ |
+|---|---|---|---|
+| PR | PR-K056 メモリアル・ファイブ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| PR | PR-K072 パワー・オブ・ヒロインズ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-005 インサイダー・サルベージ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-011 一騎当閃 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-012 烈覇迅雷 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-013 焦身成仁 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-019 ドロー・フォー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-020 ベター・コンディション | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-025 小利大損 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-026 三令五申 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-032 トルネード・サルベージ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-033 ブラインド・パニッシュ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-034 ダーク・トゥインクル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-010 ゼノ・カインド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-027 デッド・ゲート | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-029 ビカム・ユー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-005 フラクタル・ケージ | 修正 | 「エクシードのコストを支払ったとき」の【自】が、エクシードを払う入口のうち**【起】（ルリグ）の1か所でしか集まらなかった**（シグニの【起】・カットイン・【出】のコスト・場の外の【起】では誘発しない）→入口5か所が同じ関数（`collectExceedCostTriggers`）で集める |
+| WXK04 | WXK04-010 アンコール・シード | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-014 血晶操作 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-019 ゼラチン・ボディ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-023 虎視眈眈 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-002 ブリーディング・フォース | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-003 血晶照射 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-004 ジャイアント・キリング | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-005 獣群邁進 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-015 ドント・ラッシュ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-018 先制結界 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-001 プロミス・フリーダム | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-002 アンシエント・グルーヴ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-003 リーサル・ブラック | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-010 ナンバー・バインド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-016 カウンター・アクセント | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-022 ウェアラブル・デッド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-001 炎真爛漫 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-002 千変万化 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-003 カオス・アウトブレイク | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-011 焼者必遂 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-012 波乱爆丈 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-018 自縄自縛 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-105 快刀乱炎 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-106 ハット・トリック | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-001 ドリーム・トライアングル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-002 歌舞熱曲 | 修正 | ①「トラッシュから赤のシグニを場に出す・レベル１として扱う」＝場に出せるか（ルリグのレベル制限）を**元のレベルで**判定していた→出す札にレベルの上書きを当ててから判定（`withPlacingCardLevelOverride`）。出したシグニがトラッシュにも残る二重存在も対象を保存して出す形で解消 |
+| WXK08 | WXK08-003 グリモワール・ブラスト | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-010 エース・スパイク | 修正 | 「あなたのキー１枚を場からルリグトラッシュに置いてもよい」＝**増設枠（`key_piece_extra`）のキーを選べなかった**・キーが無いときも続きの「そうした場合」が起きる道があった→全部の枠から選ぶ・無ければ「そうした場合」を消費（同型 015／016／017／022） |
+| WXK08 | WXK08-015 一矢報火 | 修正 | 同上（キーを置く追加効果＝増設枠） |
+| WXK08 | WXK08-016 オカルティック・サイン | 修正 | 同上（キーを置く追加効果＝増設枠） |
+| WXK08 | WXK08-017 奇跡世代 | 修正 | 同上（キーを置く追加効果＝増設枠） |
+| WXK08 | WXK08-022 ノンフィクション・コミック | 修正 | 同上（キーを置く追加効果＝増設枠） |
+| WXK09 | WXK09-002 ホーリー・グランドスラム | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-003 回廊回路 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-004 ストーリー・テラー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-014 タイタンズ・グローブ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-023 空走経路 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-001 サンフラワーファイヤー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-002 メンダコギロチン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-003 焼風水月 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-004 プロテクション・マッピング | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-005 紫幹翠葉 | 修正 | 「シグニゾーン１つを指定する。そこのシグニを＋10000」＝**自分のゾーンしか指定できなかった**→公式FAQ どおり相手のゾーンも指定でき、②「＋が－になる」で相手のシグニは－10000・後からそのゾーンに出たシグニにも効く |
+| WXK10 | WXK10-007 イレイザー・スマッシュ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-008 怒髪衝炎 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-009 フォーチュン・イマジン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-010 ドント・コール | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-011 弾丸雨注 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-012 停空飛翔 | 修正 | ①「このターン、対戦相手のセンタールリグとシグニはアップしない」＝**誰も読まない印を立てるだけの何も起きない効果**だった→効果の出口でダウンから起きたものを戻す（`enforceTurnSigniLocks` ⑤） |
+| WXK10 | WXK10-013 クリミナル・リタッチ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-014 ハイマット・レイ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-104 フェイタル・クラウン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-001 プリンセス・ディフェンス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-002 四炎楚歌 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-003 ロック・ユアハート | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-004 大器晩熟 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-005 オリジナル・サプライズ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-007 クトゥル・ヘイル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-008 龍滅熱鎖 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-009 アイスフレイム・ショット | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-010 水天二碧 | 修正 | ②「2体まで対象とし、《青》《青》《青》を支払ってもよい。そうした場合ダウン」＝並びが崩れていて、**払っても（対象を選ばないまま）何もダウンしなかった**→宣言→保存→支払い→ダウンの形に直した |
+| WXK11 | WXK11-011 フォーカラー・マイオーラ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK01 | WDK01-006 焚骨砕身 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK01 | WDK01-007 質実轟健 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK01 | WDK01-008 火旗相当 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK01 | WDK01-009 剣抜弩焼 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK01 | WDK01-010 ファントム・ガーデン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK02 | WDK02-007 スリー・ダスト | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK02 | WDK02-008 ドント・リブミー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK03 | WDK03-007 大願成就 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK03 | WDK03-009 青天白日 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK04 | WDK04-007 バッド・ボンバー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK05 | WDK05-T07 クリン・バウンダリー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK05 | WDK05-T10 ヴィクティム・ディフェンス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK05 | WDK05-R06 ドロー・パーフェクト | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK05 | WDK05-R08 ブルー・ジャミング | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK05 | WDK05-R09 フリーズ・サッド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK06 | WDK06-R07 火朝月夕 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK06 | WDK06-R08 火中取栗 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK06 | WDK06-C06 フェイト・ストラグル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK06 | WDK06-C07 バッド・エンド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK06 | WDK06-C08 タクティカル・パニッシュ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK07 | WDK07-E06 ドント・イート | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK07 | WDK07-E07 パワー・デコレート | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK07 | WDK07-E08 キャンディ・レイン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK07 | WDK07-Y06 ハーベスト・フォース | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK07 | WDK07-Y07 ホワイト・シーディング | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK07 | WDK07-Y08 イクエス・ディフェンス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK08 | WDK08-Y06 遮断装甲 | 修正 | 「場に出す。それのパワーを＋10000」の「それ」が**このアーツ自身**を指していて、出したシグニに乗らなかった→出したシグニを保存して当てる |
+| WDK08 | WDK08-Y07 真空斬撃 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK08 | WDK08-Y08 猛威継承 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK08 | WDK08-L06 血晶紅盾 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK08 | WDK08-L07 血晶拡充 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK08 | WDK08-L08 血晶魔杖 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK09 | WDK09-006 ブリリアント・エコー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK09 | WDK09-008 フォルテ・バレーノ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK09 | WDK09-010 レイズ・オブ・エッジ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK10 | WDK10-006 ブラッディ・ストライク | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK10 | WDK10-007 サーベイジ・イリュージョン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK10 | WDK10-008 ヴェイパー・コントロール | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK11 | WDK11-007 サドゥン・クエスチョン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK11 | WDK11-008 スタディ・ハード | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK12 | WDK12-007 難攻不落 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK12 | WDK12-008 化学分解 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK13 | WDK13-007 ハイドロ・サークル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK13 | WDK13-008 オリオンズ・バブル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK14 | WDK14-007 緩急火号 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK14 | WDK14-008 回心転火 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK15 | WDK15-007 フォトジェニック・バリアー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK15 | WDK15-008 ハイアングル・バズーカ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK15 | WDK15-009 スティング・スイング | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK16 | WDK16-09 マスト・ハイド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK16 | WDK16-10 ファイト・ゴースト | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK17 | WDK17-007 オクロック・ベル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK17 | WDK17-008 パンプキン・キャリッジ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| SPK01 | SPK01-07 獣爪一対 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| SPK01 | SPK01-13 セレクト・ハッピー５ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| SPK06 | SPK06-01 千差爆別 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| SPK06 | SPK06-02 グレイブ・ブルー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| SPK06 | SPK06-05 アーク・クロス・カウンター | 修正 | 「使用コストとして追加でセンタールリグの下から4枚」＝**払えるかを見ていなかった**＝下が4枚未満でも使え、払わずに相手のルリグとシグニを全部ダウンできた→使用条件（下に4枚以上）で止める |
+| SPK16 | SPK16-13B 決勝馬焼 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| SPK16 | SPK16-13E カウンター・ヴァンプ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-TK-01A 棘々迷路 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-TK-01B 落華流粋 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-TK-01A 改造素材 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |

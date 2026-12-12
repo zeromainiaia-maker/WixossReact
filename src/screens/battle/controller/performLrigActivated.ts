@@ -1,6 +1,4 @@
-import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { addVirusJust } from '../../../engine/execUtils';
-import { liveAutoEffectsOf } from '../../../engine/triggerCollect';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { cardOf } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
@@ -20,6 +18,7 @@ import { payFieldTrashCost } from '../fieldTrashCost';
 import { effectiveCoinCost } from '../lrigActivateGate';
 import { payLrigDownCost, payLrigDownSelfCost } from '../lrigDownCost';
 import type { PerformCtx } from './performCtx';
+import { applyExceedCostUsed, collectExceedCostTriggers } from '../exceedCostTriggers';
 
 /**
  * 🆕§5.7 `S-5c` 第2段（2026-09-18）＝`BattleScreen` から**逐語で移設**し、I/O（`commit`／`appendLogs`／`setLoading`）と
@@ -391,53 +390,13 @@ export const performLrigActivated = async (
       label: isOwnLrigEffect ? `${cardName} の【起】効果` : `${cardName} の【起】付与効果`,
       effect,
     };
-    // ON_EXCEED_COST: エクシードのコストとしてルリグトラッシュに置かれたカードのトリガー（WXK03-005）
+    // ON_EXCEED_COST＝エクシードのコストで誘発する【自】（置かれたカード自身／「あなたが支払ったとき」の場のカード）。
+    //   🔑エクシードを払う全入口で同じ関数（`exceedCostTriggers.ts`）。
     const entriesLG: import('../../../types').StackEntry[] = [entry];
-    for (const cn of exceedPaidCards) {
-      for (const eff of (ctx.effectsMap.get(cn) ?? [])) {
-        if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_EXCEED_COST')) continue;
-        if (eff.triggerCondition?.exceedCostPaidByPlayer) continue; // 「あなたが支払ったとき」変種は下の場シグニ走査で処理
-        entriesLG.push({
-          id: generateUUID(),
-          playerId: p.actorId,
-          cardNum: cn,
-          effectId: eff.effectId,
-          label: `${ctx.cardMap.get(cn)?.CardName ?? cn}【自】エクシードコスト時`,
-          effect: eff,
-        });
-      }
-    }
-    // ON_EXCEED_COST（場のシグニ）: 「あなたがエクシードのコストを支払ったとき」変種（exceedCostPaidByPlayer）。
-    // エクシードコストを支払った場合のみ、自分の場のシグニ/ルリグの該当【自】を発火（WXDi-P06-078）。
-    if (exceedCost > 0) {
-      const myTurnEC = p.actorId === ctx.bs.active_user_id;
-      const exceedUsedIds: string[] = [];
-      const ecSources: string[] = [
-        ...fieldSigniStacks(paid).flatMap(s => (s?.at(-1) ? [s.at(-1)!] : [])),
-        ...(paid.field.lrig.at(-1) ? [paid.field.lrig.at(-1)!] : []),
-      ];
-      for (const topEC of ecSources) {
-        for (const eff of liveAutoEffectsOf({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap }, topEC, paid, op, myTurnEC)) {
-          if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_EXCEED_COST')) continue;
-          if (!eff.triggerCondition?.exceedCostPaidByPlayer) continue;
-          const toEC = eff.triggerCondition?.turnOwner;
-          if (toEC === 'self' && !myTurnEC) continue;
-          if (toEC === 'opponent' && myTurnEC) continue;
-          if (eff.usageLimit === 'once_per_turn' &&
-              ((paid.actions_done?.includes(eff.effectId)) || exceedUsedIds.includes(eff.effectId))) continue;
-          if (eff.usageLimit === 'once_per_turn') exceedUsedIds.push(eff.effectId);
-          entriesLG.push({
-            id: generateUUID(),
-            playerId: p.actorId,
-            cardNum: topEC,
-            effectId: eff.effectId,
-            label: `${ctx.cardMap.get(topEC)?.CardName ?? topEC}【自】エクシードコスト支払い時`,
-            effect: eff,
-          });
-        }
-      }
-      if (exceedUsedIds.length > 0) paid = { ...paid, actions_done: [...(paid.actions_done ?? []), ...exceedUsedIds] };
-    }
+    const exceedTrig = collectExceedCostTriggers({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap },
+      p.actorId, p.actorId === ctx.bs.active_user_id, exceedPaidCards, paid, op);
+    entriesLG.push(...exceedTrig.entries);
+    paid = applyExceedCostUsed(paid, exceedTrig);
     // ON_COIN_PAID（C1 配線）＝シグニ【起】と同じく、コインを支払ったら反応【自】を積む。
     if (coinCostLg > 0) {
       const lgCoin = pureCollectCoinPaidTriggers(ctx.trigCtx(), p.actorId, paid, op);

@@ -1421,7 +1421,7 @@ function condJa(c?: any): string {
     case 'CENTER_LRIG_ATTACKED_THIS_TURN': return `このターン${c.owner === 'opponent' ? '対戦相手の' : 'あなたの'}センタールリグがアタックしてい${c.negate ? 'なかった' : 'た'}`;
     case 'THIS_CARD_HAS_UNDER': {
       const n = (c.minCount ?? 1) > 1 ? `${numJa(c.minCount!)}枚以上` : '';
-      const subj = c.subject === 'lrig' ? 'このルリグ' : 'このシグニ';
+      const subj = c.subject === 'center_lrig' ? 'あなたのセンタールリグ' : c.subject === 'lrig' ? 'このルリグ' : 'このシグニ';
       return c.filter
         ? `${subj}の下に${filterJa(c.filter)}${c.filter?.cardType === 'シグニ' ? 'シグニ' : 'カード'}が${n}${c.negate ? '無い' : 'ある'}`
         : `${subj}の下にカードが${n}${c.negate ? '無い' : 'ある'}`;

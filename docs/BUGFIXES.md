@@ -1,5 +1,18 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-12 キーフォーマットのアーツ 141枚を1枚ずつ照合（ユーザー指示・PLAN §5.8・CARD_REVIEW「キーフォーマットのアーツ」）
+
+- **キーの増設枠（`key_piece_extra`）が読み手の大半から見えていなかった**（キーを2枚以上置ける `WXK02-004-E3`／`WXK03-003A/B`）＝盤面の KEY 枠（増設枠のキーは描かれず押せない）・「キーをトラッシュに置いてもよい」（`TRASH_OWN_KEY_OPTIONAL`＝`WXK08-010`／`015`／`016`／`017`／`022`・アンコールの `trashOwnKey`）・「すべてのキー」（`TRASH_ALL_SIGNI_AND_KEY`）・キー由来の条件（リミット・ダメージ・アーツ制限の無視・ライフクラッシュ・全色）・キーの【起】のボタン・マユの部屋・グロウの「キーを下に置く」が**メイン枠の1枚だけ**を見ていた。⇒ `keySlotCardNums`／`removeKeyToLrigTrash` を通す。キーが無いときの「置いてもよい」は `doneFailed`（続きの「そうした場合」を消費）。golden に `.field.key_piece` を直接読む箇所のトリップワイヤ。
+- **「エクシードのコストを支払ったとき」（`ON_EXCEED_COST`・`WXK03-005`／`WX11-007`／`WXDi-P06-078`）が【起】（ルリグ）でしか集まらなかった**。⇒ `screens/battle/exceedCostTriggers.ts` を新設し、シグニの【起】・カットイン・【出】のコスト・場の外の【起】の5入口が同じ関数で集める。
+- **`WXK08-002-E1`①「トラッシュから赤のシグニを場に出す。それはレベル１として扱う」**＝場に出せるか（ルリグのレベル）を元のレベルで判定していた⇒ `withPlacingCardLevelOverride`（`deployLimit.ts`）。
+- **`WXK10-005`「シグニゾーン１つを指定する」が自分のゾーンだけ**だった⇒公式FAQどおり相手のゾーンも（②で－10000・後から出たシグニにも）。
+- **`WXK10-012-E1`①「このターン、対戦相手のセンタールリグとシグニはアップしない」が真 no-op**（`blocked_actions:'UPKEEP'` を読む者が0）⇒ `lrig_signi_up_blocked_this_turn`＋`enforceTurnSigniLocks` ⑤。
+- **`WXK11-010-E1`②「2体まで対象・《青》×3を払ってもよい・ダウン」が払ってもダウンしなかった**（並びが崩れ、先頭の任意コストの「支払う」が対象なしの DOWN へ進む）⇒宣言→保存→支払い→ゲート。この形は live で1件だけ。
+- **`WDK08-Y06`「場に出す。それのパワーを＋10000」の「それ」がアーツ自身**（`targetsTriggerSource`）⇒出したシグニを保存して当てる（同型は live 1件）。
+- **`SPK06-05`「使用コストとして追加でセンタールリグの下から4枚」が払えるかを見ていなかった**⇒ `THIS_CARD_HAS_UNDER{subject:'center_lrig'}` を使用条件に（型・`evalCondition`・`checkActiveCondition`・逆翻訳）。
+- 検証＝golden `2026-12-12` の新規8本（エクシード誘発・増設枠・WXK08-002・WXK10-005・WXK10-012・WXK11-010・WDK08-Y06・SPK06-05）＋`O-391(b)①` 拡張＝それぞれ修正を外すと FAIL（反転確認）・全件 PASS・`npm run gates` 全緑・実機 `keyExtraSlotShown`（盤面の変更を外すと FAIL）／`b65KeyTrashLowLife` PASS。実機を回した理由＝`src/components/`・`src/screens/` を触った回。
+- 見送り（記録のみ）＝`WXK07-001` の「このアタックフェイズにアーツを1回」がターン全体で数える／シグニの【起】のエクシードが選択なしで下から払う／`WXK07-003` の順番の対象化。
+
 ## 2026-12-12 キーの照合の追記（ユーザー指示）＝場を離れたシグニの「最後に知られた」パワー・レベル／WDK17-009 の読み
 
 - **「この方法でバニッシュした（トラッシュに置いた）シグニのパワー／レベル」が印刷値だった**（`WXK03-018`「パワーと同じだけ－」・`WXK03-006`「そのシグニと同じレベル」）＝場を離れたあとに読むので、パワーの修正・レベルの修正が消えていた。⇒ 効果で場を離れたシグニの**離れる直前の値**を `PlayerState.left_field_attrs` に残す（`executeAction`・再開・`applyDirectAction` の出口＝`recordLeftFieldAttrs`）。読み手＝`lastProcessedUnits`（`power_sum`）・`resolveDynamicFilter` の `levelEqLastProcessed`／`levelEqLastProcessedLevelSum`。同じ読み手を通る他のカードにも効く。

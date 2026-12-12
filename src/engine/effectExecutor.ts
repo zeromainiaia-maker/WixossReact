@@ -642,6 +642,29 @@ function enforceTurnSigniLocks(ctx: ExecCtx, result: ExecResult): ExecResult {
         out = { ...out, logs: [...out.logs, 'このターン、シグニは対戦相手の効果によってダウンしない'] };
       }
     }
+    // ⑤ このターン、センタールリグとシグニはアップしない（`WXK10-012-E1`①・誰の効果でも）
+    if (before.lrig_signi_up_blocked_this_turn && after().lrig_signi_up_blocked_this_turn) {
+      const a = after();
+      const downs = [...(a.field.signi_down ?? [false, false, false])];
+      let changed = false;
+      before.field.signi.forEach((stack, zi) => {
+        const x = stack?.at(-1);
+        if (!x || a.field.signi[zi]?.at(-1) !== x) return;
+        if (!(before.field.signi_down?.[zi] ?? false) || downs[zi]) return;
+        downs[zi] = true; changed = true;
+      });
+      let st: PlayerState = changed ? { ...a, field: { ...a.field, signi_down: downs } } : a;
+      if (before.field.cheer_down && !st.field.cheer_down && before.field.cheer === st.field.cheer) {
+        st = { ...st, field: { ...st.field, cheer_down: true } }; changed = true;
+      }
+      if (before.field.lrig_down && !st.field.lrig_down && before.field.lrig.at(-1) === st.field.lrig.at(-1)) {
+        st = { ...st, field: { ...st.field, lrig_down: true } }; changed = true;
+      }
+      if (changed) {
+        put(st);
+        out = { ...out, logs: [...out.logs, 'このターン、センタールリグとシグニはアップしない'] };
+      }
+    }
   }
   return out;
 }

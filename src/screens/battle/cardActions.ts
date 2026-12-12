@@ -36,7 +36,7 @@ import type { useAssistModals } from './hooks/useAssistModals';
 import type { useGuardResponses } from './hooks/useMiscBattleUI';
 import type { useKeyModals } from './hooks/useKeyModals';
 import type { useSigniActivated } from './hooks/useSigniActivated';
-import { calcContinuousBlockedActions, collectAltAttackFlipSigni } from '../../engine/effectEngine';
+import { calcContinuousBlockedActions, collectAltAttackFlipSigni, keySlotCardNums } from '../../engine/effectEngine';
 import {CHEER_ZONE, signiStackAt} from '../../engine/cheerZone';
 import { collectGrantedLrigEffects, listActivatableAssistLrigEffects, listActivatableLrigEffects, listActivatableGrantedLrigEffects, listActivatableInheritedLrigEffects } from './lrigActivateGate';
 import { assistLrigAttackableSlots, type LrigAttackSlot } from './assistLrigAttack';
@@ -794,9 +794,10 @@ export function lrigFieldActions(c: FieldActionCtx, h: FieldActionHandlers): Car
 export function keyPieceActions(c: FieldActionCtx, h: FieldActionHandlers): CardAction[] {
   const { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, contBlocked } = c;
   const { openKeyActivated } = h;
-  if (!isMyTurn || loading || !my.field.key_piece) return [];
+  // 🔴2026-12-12＝メイン枠が空でも増設枠にキーが残りうる（メイン枠のキーだけが場を離れたとき）＝旧はそこで【起】を1つも出さなかった。
+  const allKeyNums = keySlotCardNums(my);
+  if (!isMyTurn || loading || allKeyNums.length === 0) return [];
   const phase = bs.turn_phase;
-  const allKeyNums = [my.field.key_piece, ...(my.field.key_piece_extra ?? [])];
   const result: CardAction[] = [];
   for (const keyNum of allKeyNums) {
     // 🆕2026-10-21＝判定は `keyActivateGate.canActivateKeyEffect` の1本（CPU の候補も同じ関数）。

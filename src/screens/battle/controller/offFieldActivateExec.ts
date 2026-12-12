@@ -6,6 +6,7 @@ import { reduceBattle } from '../controller/battleController';
 import { type EnergyPayEntry } from '../energyPaySource';
 import { type HandActivateSelections, handActivateVerbLabel, payHandActivateCost } from '../handActivateCost';
 import { payTrashActivateCost, trashActivateVerbLabel } from '../trashActivateCost';
+import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
 import { applyActivateCostZero } from '../activateCostZero';
 import { consumeActivateCostZero } from '../turnScopedState';
 import type { PerformCtx } from './performCtx';
@@ -152,6 +153,11 @@ export interface OffFieldActor {
       stackEntries.push(...coinTrig.entries);
       paid = applyCoinPaidUsed(paid, coinTrig);
     }
+    // ON_EXCEED_COST＝エクシードのコストで誘発する【自】（`exceedCostTriggers.ts`＝全入口で同じ関数）。
+    const exceedTrig = collectExceedCostTriggers({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap },
+      actorId, ctx.bs.active_user_id === actorId, exceedPaidCardsOf(my, paid), paid, op);
+    stackEntries.push(...exceedTrig.entries);
+    paid = applyExceedCostUsed(paid, exceedTrig);
     const turnPlayerId = ctx.bs.active_user_id ?? actorId;
     const existingStack = ctx.bs?.effect_stack ?? null;
     const newStack = existingStack

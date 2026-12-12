@@ -1,4 +1,5 @@
 import { grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
+import { keySlotCardNums } from './effectEngine';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
 import type { PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
@@ -978,7 +979,8 @@ export function canAffordOptionalCostSpec(spec: OptionalCostSpec, ctx: ExecCtx):
     if (matching.length < spec.fieldToLrigTrash.count) return false;
   }
   // キーを場に持っていなければ払えない（＝「そうした場合」の帰結も起きない）
-  if (spec.trashOwnKey && !ctx.ownerState.field.key_piece) return false;
+  // 🔴2026-12-12＝増設枠（`key_piece_extra`）のキーでも払える（旧＝メイン枠だけ）。
+  if (spec.trashOwnKey && keySlotCardNums(ctx.ownerState).length === 0) return false;
   if (spec.fieldDown) {
     // アップ状態の自分シグニがN体そろっているか（`isUp` はフィルタ側で判定される）
     // 🆕`excludeSelf`＝「アップ状態の**他の**シグニ1体をダウンする」（2026-09-10・`SPDi43-06-E2`）。
@@ -3615,6 +3617,12 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       // subject:'lrig'＝**このルリグの下**＝グロウで積んだ `field.lrig` スタック（センター＋アシスト）。
       // ⚠既定（signi）は `field.signi` しか見ないので、ルリグ札で使うと常に false になる。
       const src = ctx.sourceCardNum;
+      // 🆕2026-12-12 subject:'center_lrig'＝効果元によらず**あなたのセンタールリグの下**（`SPK06-05`「使用コストとして追加で、センタールリグの下から4枚」の払えるか）。
+      if (cond.subject === 'center_lrig') {
+        const n = Math.max(0, ctx.ownerState.field.lrig.length - 1);
+        const ok = n >= (cond.minCount ?? 1);
+        return cond.negate ? !ok : ok;
+      }
       if (!src) return false;
       const stack = cond.subject === 'lrig'
         ? [ctx.ownerState.field.lrig, ctx.ownerState.field.assist_lrig_l, ctx.ownerState.field.assist_lrig_r]

@@ -753,6 +753,11 @@ export interface PlayerState {
    */
   signi_down_by_opp_blocked_this_turn?: boolean;
   /**
+   * 🆕2026-12-12（`WXK10-012-E1`①）＝「このターン、（対戦相手の）センタールリグとシグニはアップしない」。
+   *   誰の効果でもアップしない。判定は `enforceTurnSigniLocks`（効果の出口で、ダウン状態からアップしたセンタールリグ・シグニをダウンへ戻す）。
+   */
+  lrig_signi_up_blocked_this_turn?: boolean;
+  /**
    * §6.4 O-10（続き507）＝**「代わりに〜、ターン終了時まで、この能力を失う」で自壊した効果の effectId**。
    *
    * 🔑この語彙の能力は「置換を1回起こすこと」**だけ**が仕事なので、能力喪失を `abilities_removed`

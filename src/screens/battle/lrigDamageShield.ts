@@ -1,7 +1,7 @@
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
-import { checkActiveCondition } from '../../engine/effectEngine';
+import { checkActiveCondition, keySlotCardNums } from '../../engine/effectEngine';
 import { hasActivePreventDamageWindow } from './battleUtils';
 import { acAll } from '../../engine/effectConditions';
 
@@ -115,6 +115,6 @@ function shieldSources(state: PlayerState): string[] {
     ...(state.field.lrig.at(-1) ? [state.field.lrig.at(-1)!] : []),
     ...(state.field.assist_lrig_l?.at(-1) ? [state.field.assist_lrig_l.at(-1)!] : []),
     ...(state.field.assist_lrig_r?.at(-1) ? [state.field.assist_lrig_r.at(-1)!] : []),
-    ...(state.field.key_piece ? [state.field.key_piece] : []),
+    ...keySlotCardNums(state),   // 🔴2026-12-12＝増設枠のキーも
   ];
 }

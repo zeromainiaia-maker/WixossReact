@@ -4,6 +4,8 @@ import type { CardEffect, StubAction } from '../../types/effects';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { splitColors } from '../../engine/execUtils';
 import { toHalfWidth } from './battleUtils';
+import { keySlotCardNums } from '../../engine/effectEngine';
+import { removeKeyToLrigTrash } from './keyZone';
 
 
 // アクション木（SEQUENCE/CONDITIONAL等のネスト）から GROW_FREE を再帰探索する。
@@ -128,8 +130,8 @@ export function checkGrowCondition(
   m = cond.match(/あなたの場にあるカード名に《([^》]+)》か《([^》]+)》を含むキー/);
   if (m) {
     const name1 = m[1], name2 = m[2];
-    const keyCard = myState.field.key_piece ? cardMap.get(myState.field.key_piece) : null;
-    return !!(keyCard && (keyCard.CardName.includes(name1) || keyCard.CardName.includes(name2)));
+    // 🔴2026-12-12＝増設枠のキーも（旧＝メイン枠だけ）。
+    return keySlotCardNums(myState).some(k => { const kc = cardMap.get(k) ?? cardOf(cardMap, k); return !!kc && (kc.CardName.includes(name1) || kc.CardName.includes(name2)); });
   }
 
   // 認識できないパターン → 条件なし扱い（WXEX1-20の不正テキスト等）
@@ -192,13 +194,14 @@ export function applyGrowEffect(
   m = growCond.match(/あなたの場にあるカード名に《([^》]+)》か《([^》]+)》を含むキー１枚をあなたのセンタールリグの下に置く/);
   if (m) {
     const name1 = m[1], name2 = m[2];
-    const keyId = state.field.key_piece;
+    // 🔴2026-12-12＝増設枠のキーも（旧＝メイン枠だけ・名前の合わないメイン枠のキーがあると増設枠を見なかった）。
+    const keyId = keySlotCardNums(state).find(k => { const kc = cardMap.get(k) ?? cardOf(cardMap, k); return !!kc && (kc.CardName.includes(name1) || kc.CardName.includes(name2)); });
     if (!keyId) return { state, log: null };
-    const keyCard = cardMap.get(keyId);
-    if (!keyCard || (!keyCard.CardName.includes(name1) && !keyCard.CardName.includes(name2))) return { state, log: null };
+    const keyCard = cardMap.get(keyId) ?? cardOf(cardMap, keyId)!;
+    const offField = removeKeyToLrigTrash(state.field, [], keyId).field;
     const newLrig = [keyId, ...state.field.lrig];
     return {
-      state: { ...state, field: { ...state.field, lrig: newLrig, key_piece: null } },
+      state: { ...state, field: { ...offField, lrig: newLrig } },
       log: `グロウ効果：${keyCard.CardName}をセンタールリグの下に置いた`,
     };
   }

@@ -1,6 +1,6 @@
 import type { CardData, LifeCrashPreventionSpec, PlayerState } from '../types';
 import type { CardEffect, StubAction } from '../types/effects';
-import { checkActiveCondition } from './effectEngine';
+import { checkActiveCondition, keySlotCardNums } from './effectEngine';
 import { acAll } from './effectConditions';
 
 /**
@@ -157,6 +157,6 @@ function preventionSources(state: PlayerState): string[] {
     state.field.lrig.at(-1) ?? '',
     state.field.assist_lrig_l?.at(-1) ?? '',
     state.field.assist_lrig_r?.at(-1) ?? '',
-    state.field.key_piece ?? '',
+    ...keySlotCardNums(state),   // 🔴2026-12-12＝増設枠のキーも
   ].filter(Boolean);
 }

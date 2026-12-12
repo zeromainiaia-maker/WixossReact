@@ -646,6 +646,7 @@ export function checkActiveCondition(
     case 'THIS_CARD_HAS_UNDER': {
       // このシグニの下にカードがあるかぎり（filter 指定時は下カードのいずれかがフィルタ一致
       // ＝「下にレベルNのシグニがあるかぎり」等。WX24-P1-043）
+      if (cond.subject === 'center_lrig') return Math.max(0, ownerState.field.lrig.length - 1) >= (cond.minCount ?? 1);
       if (!sourceCardNum) return false;
       // subject:'lrig'＝**このルリグの下**＝グロウで積んだルリグスタック（`Condition` 側と同実装）。
       const stack = cond.subject === 'lrig'
@@ -4944,7 +4945,7 @@ export function collectEnergyTrashSubstituteInfo(
 
   // ENERGY_NON_COLORLESS_ALL_COLORS: 自フィールドシグニにこのSTUBが有効なら非無色エナをワイルド化
   // 🆕2026-12-05（レガシーのレゾナ確認・`WX14-017-E1`）＝チアゾーンのシグニも見る（`fieldSigniStacks`）・**能力を失った**ユグドラは効かない。
-  const hasNonColorlessAllColors = [...fieldSigniStacks(state), ...(state.field.key_piece ? [[state.field.key_piece]] : [])]
+  const hasNonColorlessAllColors = [...fieldSigniStacks(state), ...keySlotCardNums(state).map(k => [k])]   // 🔴2026-12-12＝増設枠のキーも
     .some(stack => {
       const top = Array.isArray(stack) ? stack.at(-1) : stack;
       if (!top) return false;
@@ -9299,6 +9300,16 @@ export function timedBaseLevelOverrideEntries(state: PlayerState): Array<{ cn: s
     if (entry && typeof entry.level === 'number') out.push({ cn, level: entry.level });
   }
   return out;
+}
+
+/**
+ * 🆕2026-12-12＝**これから場に出すカード1枚**の期間つき基本レベル上書きだけを cardMap へ写す
+ * （「それの基本レベルを１にする。それをレベル１のシグニとして場に出す」＝`WXK08-002-E1` ①）。
+ * ⚠配置の関所（`deployLimitBlockReason`）がセンタールリグのレベル・リミットを数える前に使う＝上書きが無ければ元の cardMap のまま。
+ */
+export function withPlacingCardLevelOverride(cardMap: Map<string, CardData>, placingState: PlayerState, cardNum: string): Map<string, CardData> {
+  const own = timedBaseLevelOverrideEntries(placingState).filter(e => e.cn === cardNum);
+  return own.length > 0 ? writeLevelOverrides(cardMap, own) : cardMap;
 }
 
 /**
