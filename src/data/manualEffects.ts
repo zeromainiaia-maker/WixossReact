@@ -7741,19 +7741,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
       duration: 'INSTANT', mandatory: false, parseStatus: 'MANUAL',
     },
   ],
-  'WX13-040': [
-    {
-      effectId: 'WX13-040-E1', effectType: 'AUTO',
-      timing: ['ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT'], triggerScope: 'self',
-      action: { type: 'SEQUENCE', steps: [
-        { type: 'STUB', id: 'OPTIONAL_COST', costColors: ['白'] },
-        { type: 'CONDITIONAL', condition: { type: 'PAID_ADDITIONAL_COST' }, then: { type: 'SEQUENCE', steps: [
-          { type: 'STUB', id: 'BANISH_FROM_GAME' },
-          { type: 'CONDITIONAL', condition: { type: 'SELF_OPTIONAL_EFFECT_TAKEN' }, then: { type: 'BOUNCE', target: { type: 'SIGNI', owner: 'opponent', count: 1, filter: { cardType: 'シグニ' }, upToCount: false } } },
-        ] } },
-      ] },
-      duration: 'INSTANT', mandatory: false, parseStatus: 'MANUAL',
-    },
+  // 🆕2026-12-14（PLAN §5.3 `O-589`）WX13-040＝「対戦相手のシグニ１体を対象とし、《白》を支払い、トラッシュにあるこのカードをゲームから除外してもよい。そうした場合、それを手札に戻す」
+  //   ＝対象を先に宣言し、《白》と除外を**1つの任意の支払い**で払う（旧＝《白》を払ったあとで除外をもう一度聞き、断ると《白》だけ失った・対象は支払いの後に選んでいた）。
+  "WX13-040": [
+    {"effectId":"WX13-040-E1","effectType":"AUTO","timing":["ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"OPTIONAL_COST","costColors":["白"],"selfExileFromTrash":true},{"type":"CONDITIONAL","condition":{"type":"SELF_OPTIONAL_EFFECT_TAKEN"},"then":{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
   ],
 
   // WX16-Re07 轟砲　ウルバン（相手ライフ2枚以上クラッシュで自身アップ）

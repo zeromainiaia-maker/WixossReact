@@ -75887,11 +75887,11 @@ test('§5.3 O-249 第153: 【常】の置換が STUB のままで一度も発動
   // ③ `WX13-040-E1`＝原文の《白》コストが live に無く**タダで撃てて**いた（`MANUAL_DRIFT_KNOWN` に載っていた乖離）。
   {
     const a = live('WX13-040', 'WX13-040-E1').action as Extract<EffectAction, { type: 'SEQUENCE' }>;
-    const pay = a.steps[0] as unknown as Record<string, unknown>;
-    eq(pay.id, 'OPTIONAL_COST', 'WX13-040-E1: 任意コストとして払う');
+    // 🆕2026-12-14（`O-589`）＝対象を先に宣言し、《白》と除外を1つの任意の支払いで払う形へ（実走は golden「2026-12-14 O-589 WX13-040-E1」）。
+    const pay = a.steps.find(st => (st as { id?: string }).id === 'OPTIONAL_COST') as unknown as Record<string, unknown>;
+    eq(pay?.id, 'OPTIONAL_COST', 'WX13-040-E1: 任意コストとして払う');
     eq(JSON.stringify(pay.costColors), '["白"]', 'WX13-040-E1: 《白》を支払う');
-    eq(((a.steps[1] as Extract<EffectAction, { type: 'CONDITIONAL' }>).condition).type, 'PAID_ADDITIONAL_COST',
-      'WX13-040-E1: 払ったときだけ手札に戻す');
+    eq(pay.selfExileFromTrash, true, 'WX13-040-E1: 除外も同じ支払い');
   }
 
   // ④ ⚠**`WXDi-P04-002` は据置**（採用しかけたが**続き389 のトリップワイヤに従って戻した**）。
@@ -104084,6 +104084,84 @@ test('2026-12-13 WXK11-017-E2: シグニゾーンにあるカードの数＝下�
   ctx.ownerState.field.signi_charms = [null, l2Vanilla('3')[0], null];
   const r = l2Drive(runEffect(l2Eff('WXK11-017-E2').action, ctx), ctx, p => p.type === 'CHOOSE' ? p.options[0].id : undefined);
   ok(r.otherState.trash.includes(hi), `🔴4枚＝レベル4をトラッシュへ: ${JSON.stringify(r.logs.slice(-3))}`);
+}));
+
+test('2026-12-14 O-589: 同じ id の STUB ハンドラを2つのファイルに書かない（後ろの定義は一度も届かない）', () => {
+  // 🔴`execStubPart1` → `2` → `3` の順に当てる＝条件の無い `if (stub.id === 'X') {` が2つのファイルにあると後ろは死んだコード。
+  //   `DISCARD_BY_POWER_MATCH` は先に当たる古い方が誤っていた（WXK10-026）。
+  const seen = new Map<string, string>();
+  const dup: string[] = [];
+  let total = 0;
+  for (const n of [1, 2, 3]) {
+    const src = fs.readFileSync(join(process.cwd(), `src/engine/execStubPart${n}.ts`), 'utf-8');
+    for (const m of src.matchAll(/^ {2}if \(stub\.id === '([A-Z0-9_]+)'\) \{/gm)) {
+      total++;
+      const prev = seen.get(m[1]);
+      if (prev && prev !== `P${n}`) dup.push(`${m[1]}（${prev} と P${n}）`);
+      if (!prev) seen.set(m[1], `P${n}`);
+    }
+  }
+  ok(total >= 300, `走査が空振りしている（total=${total}）`);
+  eq(dup.join(', '), '', '🔴同じ id のハンドラが2つのファイルにある');
+});
+
+test('2026-12-14 O-589 WX13-040-E1: 対象を先に宣言し、《白》とトラッシュのこのカードの除外を1つの任意の支払いで払う', () => withSavedCursor(() => {
+  const [a] = l2Vanilla('1');
+  const run = (ans: 'pay' | 'skip', inTrash = true) => {
+    const ctx = mkCtx({ signi: [null, null, null] }, { signi: [a, null, null] }, 'WX13-040');
+    ctx.ownerState.trash = inTrash ? ['WX13-040'] : [];
+    const kinds: string[] = [];
+    let payAvail: boolean | undefined; let payLabel = '';
+    const r = l2Drive(runEffect(l2Eff('WX13-040-E1').action, ctx), ctx, p => {
+      kinds.push(p.type);
+      if (p.type === 'CHOOSE') { const o = p.options.find(x => x.id === 'pay'); payAvail = o?.available; payLabel = o?.label ?? ''; return ans; }
+      return undefined;
+    });
+    return { r, kinds, payAvail, payLabel };
+  };
+  const pay = run('pay');
+  eq(pay.kinds.slice(0, 2).join(','), 'SELECT_TARGET,CHOOSE', '🔴対象を支払いより前に宣言する');
+  ok(pay.payLabel.includes('トラッシュにあるこのカードをゲームから除外'), `支払いに除外が入っている: ${pay.payLabel}`);
+  eq(pay.kinds.filter(k => k === 'CHOOSE').length, 1, '🔴除外をもう一度聞かない（旧＝《白》のあとに除外を別に聞いた）');
+  ok(pay.r.otherState.hand.includes(a), '払えば対象を手札に戻す');
+  ok((pay.r.ownerState.excluded ?? []).includes('WX13-040') && !pay.r.ownerState.trash.includes('WX13-040'), '払えばこのカードはゲームから除外');
+  const skip = run('skip');
+  eq(skip.r.otherState.field.signi[0]?.at(-1), a, '払わなければ戻さない');
+  ok(skip.r.ownerState.trash.includes('WX13-040'), '払わなければトラッシュに残る');
+  eq(run('pay', false).payAvail, false, '🔴このカードがトラッシュになければ払えない');
+  // 誘発元はトラッシュ（支払いの中の除外を目印に拾う）＝場から誘発しない。
+  const inTrash = mkState({ trash: 0 }); inTrash.trash = ['WX13-040'];
+  const trig = collectSelfEventTriggers(trigCtx(HOST), 'ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT', inTrash, mkState({}), 'シグニアタック無効時', HOST).entries;
+  ok(trig.some(e => e.effectId === 'WX13-040-E1'), '🔴トラッシュから誘発する');
+  const onField = mkState({ signi: ['WX13-040', null, null] });
+  ok(!collectSelfEventTriggers(trigCtx(HOST), 'ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT', onField, mkState({}), 'シグニアタック無効時', HOST).entries.some(e => e.effectId === 'WX13-040-E1'), '場からは誘発しない');
+}));
+
+test('2026-12-14 O-589 WXDi-P14-064-E1: このシグニのパワー以下の対戦相手のシグニを対象とし、それとこのシグニをエナゾーンに置いてもよい', () => withSavedCursor(() => {
+  const vs = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (!c.EffectText || c.EffectText.trim() === '-'));
+  const weak = vs.find(c => Number(c.Power) > 0 && Number(c.Power) <= 8000)!.CardNum;
+  const strong = vs.find(c => Number(c.Power) > 8000)!.CardNum;
+  const act = l2Eff('WXDi-P14-064-E1').action;
+  const run = (ans: 'c0' | 'skip', other: (string | null)[]) => {
+    const ctx = mkCtx({ signi: ['WXDi-P14-064', null, null] }, { signi: other }, 'WXDi-P14-064');
+    ctx.effectivePowers = new Map([['WXDi-P14-064', 8000], [weak, Number(cardMap.get(weak)!.Power)], [strong, Number(cardMap.get(strong)!.Power)]]);
+    const cands: string[][] = [];
+    const r = l2Drive(runEffect(act, ctx), ctx, p => {
+      if (p.type === 'SELECT_TARGET') { cands.push(p.candidates); return undefined; }
+      if (p.type === 'CHOOSE') return ans === 'c0' ? 'c0' : []; // 「してもよい」＝upTo の CHOOSE は何も選ばないのが「置かない」
+      return undefined;
+    });
+    return { r, cands };
+  };
+  const put = run('c0', [weak, strong, null]);
+  eq(JSON.stringify(put.cands[0]), JSON.stringify([weak]), '🔴このシグニのパワー以下だけを対象にできる（旧＝対象を選べなかった）');
+  ok(put.r.otherState.energy.includes(weak) && put.r.otherState.field.signi[0] === null, 'それをエナゾーンへ');
+  ok(put.r.ownerState.energy.includes('WXDi-P14-064') && put.r.ownerState.field.signi[0] === null, 'このシグニもエナゾーンへ');
+  const no = run('skip', [weak, null, null]);
+  eq(no.r.ownerState.field.signi[0]?.at(-1), 'WXDi-P14-064', '🔴置かないことを選べる（旧＝必ずこのシグニだけをエナへ）');
+  eq(no.r.otherState.field.signi[0]?.at(-1), weak, '置かなければ相手も残る');
+  const none = run('c0', [strong, null, null]);
+  eq(none.r.ownerState.field.signi[0]?.at(-1), 'WXDi-P14-064', '🔴対象がいなければこのシグニも置かない');
 }));
 
 test('2026-12-13 WXK03-021-E1 / WXK03-052-E1: バニッシュする対象とエナのカードを先に選ぶ・バニッシュしたシグニはトラッシュに置かない', () => withSavedCursor(() => {

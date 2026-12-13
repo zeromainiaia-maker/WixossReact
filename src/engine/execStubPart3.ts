@@ -4110,16 +4110,7 @@ export function execStubPart3(
     return done(addLog(setOwnerState(ownerIBTD, newSIBTD, ctx),
       `${ctx.cardMap.get(cnIBTD)?.CardName ?? cnIBTD}をデッキに混ぜた（シャッフル）`));
   }
-  // OPP_SIGNI_LEAVE_TO_TRASH: 相手シグニ退場→トラッシュ（エナではなく）
-  if (stub.id === 'OPP_SIGNI_LEAVE_TO_TRASH') {
-    const candidatesOSLT = (ctx.otherState.field.signi ?? []).flatMap(s => s && s.length > 0 ? [s[s.length - 1]] : []);
-    if (candidatesOSLT.length === 0) return done(addLog(ctx, '相手シグニなし'));
-    const thenOSLT: StubAction = { type: 'STUB', id: 'INTERNAL_LEAVE_TO_TRASH' };
-    return needsInteraction(ctx, {
-      type: 'SELECT_TARGET', candidates: candidatesOSLT, count: 1, optional: false,
-      targetScope: 'opp_field', thenAction: thenOSLT as EffectAction,
-    });
-  }
+  // 🏁2026-12-14（PLAN §5.3 `O-589`）＝ここにあった `OPP_SIGNI_LEAVE_TO_TRASH` は撤去した。`execStubPart2` の同名ハンドラ（期間つきの置換を立てる＝`WX24-P4-002-E1`③）が先に必ず `return` する。ここは相手のシグニを1体選んでトラッシュへ置く別の意味だった。【常】の `WXDi-P04-037-E1` は `effectEngine.ts` が読む。
   // INTERNAL_LEAVE_TO_TRASH: 選択シグニをトラッシュに置く
   if (stub.id === 'INTERNAL_LEAVE_TO_TRASH') {
     const cnILT = ctx.lastProcessedCards?.[0];
@@ -4132,36 +4123,9 @@ export function execStubPart3(
     return done(addLog(setOwnerState(ownerILT, newSILT, ctx),
       `${ctx.cardMap.get(cnILT)?.CardName ?? cnILT}をトラッシュへ退場`));
   }
-  // TRADE_SELF_AND_OPP_TO_ENERGY: 自シグニ+相手シグニ1体→両者エナ
-  if (stub.id === 'TRADE_SELF_AND_OPP_TO_ENERGY') {
-    const srcTSAOTE = ctx.sourceCardNum;
-    let ctxTSAOTE = ctx;
-    if (srcTSAOTE && fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === srcTSAOTE)) {
-      const removedTSAOTE = removeFromField(srcTSAOTE, ctx.ownerState);
-      const newOwnerTSAOTE: PlayerState = { ...removedTSAOTE, energy: [...removedTSAOTE.energy, srcTSAOTE] };
-      ctxTSAOTE = { ...ctxTSAOTE, ownerState: newOwnerTSAOTE };
-    }
-    const candsTSAOTE = (ctxTSAOTE.otherState.field.signi ?? []).flatMap(s => s && s.length > 0 ? [s[s.length - 1]] : []);
-    if (candsTSAOTE.length === 0) return done(addLog(ctxTSAOTE, '自シグニ→エナ（相手シグニなし）'));
-    const banishTSAOTE: BanishAction = { type: 'BANISH', target: { type: 'SIGNI', owner: 'any', count: 1 } };
-    return needsInteraction(addLog(ctxTSAOTE, '自シグニ→エナ、相手シグニ1体選択'), {
-      type: 'SELECT_TARGET', candidates: candsTSAOTE, count: 1, optional: false,
-      targetScope: 'opp_field', thenAction: banishTSAOTE as EffectAction,
-    });
-  }
+  // 🏁2026-12-14（PLAN §5.3 `O-589`）＝ここにあった `TRADE_SELF_AND_OPP_TO_ENERGY` は撤去した。`execStubPart2` の同名ハンドラが先に必ず `return` する。ここは相手のシグニをバニッシュしていた（原文はエナゾーン）。
   // === バッチ13: エナ操作・カウント・条件分岐系 ===
-  // ENERGY_TO_HAND_ON_DECK: エナゾーンの末尾→手札（デッキ経由を省略）
-  if (stub.id === 'ENERGY_TO_HAND_ON_DECK') {
-    const sETHOD = ctx.ownerState;
-    if (sETHOD.energy.length === 0) return done(addLog(ctx, 'エナゾーンなし'));
-    const lastEnaETHOD = sETHOD.energy.at(-1)!;
-    const newSETHOD: PlayerState = {
-      ...sETHOD,
-      energy: sETHOD.energy.slice(0, -1),
-      hand: [...sETHOD.hand, lastEnaETHOD],
-    };
-    return done(addLog({ ...ctx, ownerState: newSETHOD }, `${ctx.cardMap.get(lastEnaETHOD)?.CardName ?? lastEnaETHOD}をエナ→手札`));
-  }
+  // 🏁2026-12-14（PLAN §5.3 `O-589`）＝ここにあった `ENERGY_TO_HAND_ON_DECK` は撤去した。`execStubPart2` の同名ハンドラが先に必ず `return` する（live 0）。ここはエナの末尾を選ばずに手札へ加えていた。
   // DISCARD_OR_PENALTY: 特定カード1枚捨てるかペナルティ（N枚捨て）を選ぶ
   // 🆕**捨てる条件（`handCardPick`）とペナルティ枚数（`discardPenalty`）は payload**
   //   （§5.3 `O-60` 第51バッチ・2026-09-03）。
@@ -4602,18 +4566,7 @@ export function execStubPart3(
     };
     return done(addLog({ ...ctx, ownerState: newSRCCTE }, `レゾナコスト${cardsRCCTE.length}枚→エナゾーンへ`));
   }
-  // ENERGY_TO_TRASH: 自分のエナゾーンの末尾カード→トラッシュ
-  if (stub.id === 'ENERGY_TO_TRASH') {
-    const sETT = ctx.ownerState;
-    if (sETT.energy.length === 0) return done(addLog(ctx, 'エナゾーンなし'));
-    const lastEnaETT = sETT.energy.at(-1)!;
-    const newSETT: PlayerState = {
-      ...sETT,
-      energy: sETT.energy.slice(0, -1),
-      trash: [...sETT.trash, lastEnaETT],
-    };
-    return done(addLog({ ...ctx, ownerState: newSETT }, `${ctx.cardMap.get(lastEnaETT)?.CardName ?? lastEnaETT}をエナ→トラッシュ`));
-  }
+  // 🏁2026-12-14（PLAN §5.3 `O-589`）＝ここにあった `ENERGY_TO_TRASH` は撤去した。`execStubPart2` の同名ハンドラ（エナから選んでトラッシュ＝原文「選び」）が先に必ず `return` する。ここはエナの末尾を選ばずに置いていた。
   // PLACE_LIMIT_UPPER: 【リミットアッパー】トークンをルリグゾーンに置く（1つまで）
   // トークン効果（ルリグ1体かつレベル3以上でリミット+2）はBattleScreenのリミット計算側で適用
   if (stub.id === 'PLACE_LIMIT_UPPER') {

@@ -908,33 +908,32 @@ export function execStubPart2(
       continuation: contTZDFT as EffectAction,
     });
   }
-  // 自・相手を両方エナへ（ゾーン交換系）
+  // 表示: このシグニのパワー以下の対戦相手のシグニ1体を対象とし、それとこのシグニをエナゾーンに置いてもよい
+  // 🆕2026-12-14（PLAN §5.3 `O-589`・`WXDi-P14-064-E1`）＝原文どおりに組み直した。
+  //   🔴旧＝`lastProcessedCards[0]` を相手の対象として読んでいた＝アタックしたときには空なので、**対象を選べず・パワーの条件も無く・
+  //     「してもよい」も無く、このシグニだけを必ずエナゾーンへ置いていた**。
+  //   ⇒ 対象の宣言（このシグニのパワー以下・いなければ何もしない）→ 置くかどうかを選ぶ → それとこのシグニをエナゾーンへ。
   if (stub.id === 'TRADE_SELF_AND_OPP_TO_ENERGY') {
-    const selfCnTSAOTE = ctx.sourceCardNum;
-    const oppTargetTSAOTE = (ctx.lastProcessedCards ?? [])[0];
-    if (!selfCnTSAOTE) return done(addLog(ctx, '対象なし（TRADE_SELF_AND_OPP_TO_ENERGY）'));
-    let newOwnerTSAOTE = ctx.ownerState;
-    if (fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === selfCnTSAOTE)) {
-      const removedTSAOTE = removeFromField(selfCnTSAOTE, newOwnerTSAOTE);
-      newOwnerTSAOTE = { ...removedTSAOTE, energy: [...removedTSAOTE.energy, selfCnTSAOTE] };
-    }
-    let newOtherTSAOTE = ctx.otherState;
-    if (oppTargetTSAOTE && fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === oppTargetTSAOTE)) {
-      const removedOppTSAOTE = removeFromField(oppTargetTSAOTE, newOtherTSAOTE);
-      newOtherTSAOTE = { ...removedOppTSAOTE, energy: [...removedOppTSAOTE.energy, oppTargetTSAOTE] };
-    }
-    return done(addLog({ ...ctx, ownerState: newOwnerTSAOTE, otherState: newOtherTSAOTE },
-      `自・相手シグニをエナゾーンへ`));
+    const tradeTSAOTE = {
+      type: 'SEQUENCE', steps: [
+        { type: 'STUB', id: 'SELECT_TARGET_ONLY', abortIfNoCandidate: true,
+          selectTarget: { type: 'SIGNI', owner: 'opponent', count: 1, upToCount: false,
+            filter: { cardType: 'シグニ', powerLteSelf: true } } },
+        { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' },
+        { type: 'CHOOSE', choose_count: 1, from_count: 1, upTo: true, choices: [{
+          choiceId: 'c0', label: 'それとこのシグニをエナゾーンに置く',
+          action: { type: 'SEQUENCE', steps: [
+            { type: 'SEND_TO_ENERGY', targetsStored: true,
+              target: { type: 'SIGNI', owner: 'opponent', count: 1, upToCount: false, filter: { cardType: 'シグニ' } } },
+            { type: 'SEND_TO_ENERGY',
+              target: { type: 'SIGNI', owner: 'self', count: 1, upToCount: false, filter: { cardType: 'シグニ', thisCardOnly: true } } },
+          ] },
+        }] },
+      ],
+    } as unknown as EffectAction;
+    return exec(tradeTSAOTE, ctx);
   }
-  // 自シグニをデッキトップへ（フィールドから退場）
-  if (stub.id === 'SELF_TO_DECK_TOP') {
-    const selfCnSTDT = ctx.sourceCardNum;
-    if (!selfCnSTDT || !fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === selfCnSTDT))
-      return done(addLog(ctx, '対象がフィールドにいない（SELF_TO_DECK_TOP）'));
-    const removedSTDT = removeFromField(selfCnSTDT, ctx.ownerState);
-    return done(addLog({ ...ctx, ownerState: { ...removedSTDT, deck: [selfCnSTDT, ...removedSTDT.deck] } },
-      `${ctx.cardMap.get(selfCnSTDT)?.CardName ?? selfCnSTDT}をデッキトップへ`));
-  }
+  // 🏁2026-12-14（PLAN §5.3 `O-589`）＝ここにあった `SELF_TO_DECK_TOP` は撤去した。`execStubPart1` の同名ハンドラが先に必ず `return` する＝一度も届かない（処理も同じ）。
   // 相手シグニをゲートを通じてデッキへ（バウンス）
   // 🆕§5.3 `O-567`（2026-12-03）＝`WDK09-001-E3`「対戦相手は、【ゲート】がある自分のシグニゾーンにある**すべての**シグニを
   //   デッキに加えてシャッフルする」。🔴旧実装は `lastProcessedCards[0]` を1枚デッキ下へ送るだけで、単独で起動すると
@@ -1404,14 +1403,7 @@ export function execStubPart2(
       { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: centerLevelBDCL } },
     ] } as EffectAction, addLog(ctx, `両者センターレベル${centerLevelBDCL}枚ずつ捨て`));
   }
-  // TRASH_SIGNI_UNDER_FIELD_SIGNI: 自分フィールドシグニ下のカードをトラッシュへ
-  if (stub.id === 'TRASH_SIGNI_UNDER_FIELD_SIGNI') {
-    let sTSUFS = ctx.ownerState;
-    const underCardsTSUFS = fieldSigniStacks(sTSUFS).flatMap(stack => stack && stack.length > 1 ? stack.slice(0, -1) : []);
-    const newSigniTSUFS = sTSUFS.field.signi.map(stack => !stack || stack.length <= 1 ? stack : [stack.at(-1)!]) as (string[] | null)[];
-    sTSUFS = { ...sTSUFS, field: { ...sTSUFS.field, signi: newSigniTSUFS }, trash: [...sTSUFS.trash, ...underCardsTSUFS] };
-    return done(addLog({ ...ctx, ownerState: sTSUFS }, `シグニ下${underCardsTSUFS.length}枚をトラッシュへ`));
-  }
+  // 🏁2026-12-14（PLAN §5.3 `O-589`）＝ここにあった `TRASH_SIGNI_UNDER_FIELD_SIGNI` は撤去した。`execStubPart1` の同名ハンドラ（トラッシュのシグニを場のシグニの下に置く＝live 9効果の原文）が先に必ず `return` する。ここは「シグニの下のカードを全部トラッシュ」という別の意味で、一度も届かなかった。
   // UNDER_SIGNI_TO_ENERGY: シグニ下カードをエナゾーンへ
   // UNDER_SIGNI_TO_ENERGY_IF_NO_CLASS: ソースシグニの下のカードを対象とし、エナに同クラスがなければエナへ
   if (stub.id === 'UNDER_SIGNI_TO_ENERGY_IF_NO_CLASS') {
@@ -1983,18 +1975,7 @@ export function execStubPart2(
     }
     return done(addLog(ctx, `${ctx.cardMap.get(cnTRS)?.CardName ?? cnTRS}（TRASH STUB）`));
   }
-  // BANISH_FROM_GAME: ゲームから除外（🆕2026-10-20＝`excluded` へ。旧＝ルリグトラッシュで近似）
-  //   ⚠live の2効果は `execStubPart1` の同名分岐が先に受ける＝ここは到達しない安全網だが、行き先は揃えておく。
-  if (stub.id === 'BANISH_FROM_GAME') {
-    const cnBFG = ctx.lastProcessedCards?.[0] ?? ctx.sourceCardNum;
-    if (!cnBFG) return done(addLog(ctx, '除外対象なし'));
-    const foundOppBFG = fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === cnBFG);
-    const ownerBFG: 'self' | 'opponent' = foundOppBFG ? 'opponent' : 'self';
-    const stBFG = ownerState(ownerBFG, ctx);
-    const removedBFG = removeFromField(cnBFG, stBFG);
-    const newSBFG: PlayerState = { ...removedBFG, trash: removedBFG.trash.filter(c => c !== cnBFG), excluded: [...(removedBFG.excluded ?? []), cnBFG] };
-    return done(addLog(setOwnerState(ownerBFG, newSBFG, ctx), `${ctx.cardMap.get(cnBFG)?.CardName ?? cnBFG}をゲームから除外`));
-  }
+  // 🏁2026-12-14（PLAN §5.3 `O-589`）＝ここにあった `BANISH_FROM_GAME` は撤去した。`execStubPart1` の同名ハンドラ（トラッシュの効果元を除外するか問う）が先に必ず `return` する＝一度も届かない。
   // TRASH_ALL_OPP_CARDS: 対戦相手の指定ゾーンにあるカードをすべてトラッシュへ
   // 🆕**§5.3 `O-60` 第34バッチ（2026-09-03）＝対象ゾーンは payload（`trashAllOppZones`）で受け取る。**
   // 🔴旧実装は `EffectText + BurstText` に `/《X》を含むすべてのカードをトラッシュに置く/` を当てて

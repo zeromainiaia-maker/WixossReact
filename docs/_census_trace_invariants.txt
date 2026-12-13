@@ -3,7 +3,7 @@
 
 ## I1（0効果）
 
-## I2（293効果）
+## I2（292効果）
 WX01-028-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1]
 WX02-073-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX02-073:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WX04-015-E1	base/both	選択肢なし・差分: 相デッキの並びが変わった（残り12枚）
@@ -142,7 +142,6 @@ WXDi-P11-078-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッ�
 WXDi-P11-081-E2	base/both	選択肢なし・差分: 自手札対象: 自手札 → 自シグニ0(下)
 WXDi-P11-083-E1	base/both	選択肢なし・差分: 相S対象0: パワー-2000
 WXDi-P13-074-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 相手札1: 相手札 → 相トラッシュ ; 自S源: 状態[なし]→[ダウン]
-WXDi-P14-064-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自エナ ; 自状態 energy_placed_this_turn: なし → ["WXDi-P14-064:effect"] ; 自状態 left_field_attrs: なし → {"自S源":{"power":8000,"level":2}}
 WXDi-P15-067-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自手札
 WXDi-P15-075-E1	base/both	選択肢なし・差分: 相S対象0: パワー-2000
 WXDi-P15-084-E1	base/both	選択肢なし・差分: 自S源: 状態[なし]→[ダウン] ; 自制限: [なし]→[シグニ付与能力x1] ; 自状態 ability_clock: なし → 2

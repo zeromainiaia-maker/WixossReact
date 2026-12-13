@@ -4199,6 +4199,8 @@ export function collectSelfEventTriggers(
   const containsSelfTrashExile = (action: CardEffect['action']): boolean => {
     const a = action as unknown as Record<string, unknown>;
     if (a.type === 'STUB' && a.id === 'BANISH_FROM_GAME') return true;
+    // 🆕2026-12-14（PLAN §5.3 `O-589`・`WX13-040-E1`）＝《白》と一緒に払う「トラッシュにあるこのカードをゲームから除外」（任意の支払い）。
+    if (a.type === 'STUB' && a.id === 'OPTIONAL_COST' && a.selfExileFromTrash === true) return true;
     if (Array.isArray(a.steps)) return (a.steps as CardEffect['action'][]).some(containsSelfTrashExile);
     if (a.then && typeof a.then === 'object') return containsSelfTrashExile(a.then as CardEffect['action']);
     return false;

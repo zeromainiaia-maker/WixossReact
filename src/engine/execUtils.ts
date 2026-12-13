@@ -693,6 +693,8 @@ export interface OptionalCostSpec {
    *   （バニッシュで既にエナへ行った自分自身が対価なので、場に居たら**払えない**）。
    */
   selfEnergyToDeckBottom?: boolean;
+  /** 🆕2026-12-14（PLAN §5.3 `O-589`・`WX13-040-E1`）＝**トラッシュにある**効果元カード自身をゲームから除外する任意コスト（「《白》を支払い、トラッシュにあるこのカードをゲームから除外してもよい」）。⚠払う場所はトラッシュ（場ではない）。 */
+  selfExileFromTrash?: boolean;
   beat_signi?: BeatSigniCost;
   beat_signi_from_trash?: { count: number; filter?: TargetFilter };
   life_crash?: number;
@@ -780,7 +782,7 @@ export function resolveOptionalCostSpec(a: StubAction, ctx: ExecCtx): OptionalCo
     fieldToLrigTrash: a.fieldToLrigTrash, trashOwnKey: a.trashOwnKey, fieldDown: a.fieldDown,
     triggeringSigniTrash: a.triggeringSigniTrash,
     lrigDown: a.lrigDown, down_self: a.down_self, selfToEnergy: a.selfToEnergy, selfTrash: a.selfTrash,
-    selfEnergyToDeckBottom: a.selfEnergyToDeckBottom,
+    selfEnergyToDeckBottom: a.selfEnergyToDeckBottom, selfExileFromTrash: a.selfExileFromTrash,
     beat_signi: a.beat_signi, beat_signi_from_trash: a.beat_signi_from_trash,
     life_crash: a.life_crash, lifeTrash: a.lifeTrash, lifeToHand: a.lifeToHand,
     deckTrash: a.deckTrash, charmTrash: a.charmTrash, exceed: a.exceed,
@@ -1010,6 +1012,10 @@ export function canAffordOptionalCostSpec(spec: OptionalCostSpec, ctx: ExecCtx):
     if (!ctx.sourceCardNum) return false;
     if (!fieldSigniStacks(ctx.ownerState).some(stack => stack?.at(-1) === ctx.sourceCardNum)) return false;
   }
+  if (spec.selfExileFromTrash) {
+    // ⚠**トラッシュに居ることが条件**（`WX13-040-E1`＝トラッシュから誘発する【自】）。
+    if (!ctx.sourceCardNum || !ctx.ownerState.trash.includes(ctx.sourceCardNum)) return false;
+  }
   if (spec.selfEnergyToDeckBottom) {
     // ⚠**エナゾーンに居ることが条件**（場ではない）＝上の selfToEnergy 系と成立条件が逆。
     if (!ctx.sourceCardNum) return false;
@@ -1061,6 +1067,7 @@ export function optionalCostExtraLabels(spec: OptionalCostSpec): string[] {
     ...(spec.selfTrash ? ['このシグニをトラッシュ'] : []),
     ...(spec.selfToEnergy ? ['このシグニをエナゾーンへ'] : []),
     ...(spec.selfEnergyToDeckBottom ? ['このシグニをエナゾーンからデッキの一番下へ'] : []),
+    ...(spec.selfExileFromTrash ? ['トラッシュにあるこのカードをゲームから除外'] : []),
     ...(spec.trashExile ? [`${spec.trashExile.owner === 'any' ? 'いずれかの' : '自分の'}トラッシュから${spec.trashExile.count}枚を除外`] : []),
     ...(spec.fieldTrapTrash ? [`${spec.fieldTrapTrash.excludeSource ? '他の' : ''}【トラップ】${spec.fieldTrapTrash.count}枚をトラッシュ`] : []),
     ...(spec.trashToDeckBottom ? [`トラッシュから${spec.trashToDeckBottom.count}枚をデッキの一番下へ`] : []),
@@ -1223,6 +1230,8 @@ export function optionalCostPaySteps(spec: OptionalCostSpec): EffectAction[] {
       type: 'TRASH', asCost: true,
       target: { type: 'SIGNI', owner: 'self', count: 1, upToCount: false, filter: { cardType: 'シグニ', thisCardOnly: true } },
     } as EffectAction] : []),
+    // `INTERNAL_BANISH_FROM_GAME_DO`＝トラッシュの効果元を `excluded` へ（`BANISH_FROM_GAME` の「する」側と同じ部品）。
+    ...(spec.selfExileFromTrash ? [{ type: 'STUB', id: 'INTERNAL_BANISH_FROM_GAME_DO' } as EffectAction] : []),
     ...(spec.selfEnergyToDeckBottom ? [{
       type: 'TRANSFER_TO_DECK',
       source: { type: 'ENERGY_CARD', owner: 'self', count: 1, upToCount: false, filter: { thisCardOnly: true } },

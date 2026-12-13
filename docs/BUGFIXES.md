@@ -1,5 +1,14 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-14 O-589 同じ id の STUB ハンドラが2つのファイルにある7組を片づけた（ユーザー指示・PLAN §5.3 索引I・v0.853）
+
+- **真因**＝STUB は `execStubPart1` → `2` → `3` の順に当てるので、条件の無い同名ハンドラが2つのファイルにあると後ろは死んだコードになる。v0.851 で `DISCARD_BY_POWER_MATCH`（先に当たる古い方が誤り）を直したときに残り7組を見つけた。
+- **先に当たる方が原文どおりで、後ろを消しただけの5組**＝`SELF_TO_DECK_TOP`（同じ処理）・`TRASH_SIGNI_UNDER_FIELD_SIGNI`（後ろは「シグニの下のカードを全部トラッシュ」という別の意味）・`ENERGY_TO_TRASH`／`ENERGY_TO_HAND_ON_DECK`（後ろはエナの末尾を選ばずに動かしていた）・`OPP_SIGNI_LEAVE_TO_TRASH`（後ろは相手のシグニを1体選んでトラッシュへ置く別の意味）。
+- **`BANISH_FROM_GAME`**（後ろを消した）＝live の `WX13-040-E1` が別に壊れていた。「対戦相手のシグニ１体を対象とし、《白》を支払い、トラッシュにあるこのカードをゲームから除外してもよい」を、《白》の任意の支払い → 除外するかをもう一度聞く → 対象を選ぶ、の順で組んでいた（《白》を払ったあとで除外を断ると《白》だけ失う・対象を支払いの後に選ぶ）⇒ 対象を先に宣言し、《白》と除外を1つの任意の支払い（新しい `OPTIONAL_COST{selfExileFromTrash}`）で払う。トラッシュからの誘発の目印（`containsSelfTrashExile`）にも足した（足さないと誘発しなくなる）。
+- **`TRADE_SELF_AND_OPP_TO_ENERGY`**（先に当たる方を書き直し・後ろを消した）＝`WXDi-P14-064-E1`「このシグニのパワー以下の対戦相手のシグニ１体を対象とし、それとこのシグニをエナゾーンに置いてもよい」が、`lastProcessedCards[0]`（アタックしたときは空）を対象として読んでいた ⇒ **対象を選べず・パワーの条件も「してもよい」も無く、このシグニだけを必ずエナへ置いていた**。⇒ 対象の宣言（パワー以下・いなければ何もしない）→ 置くかを選ぶ → 両方をエナへ。
+- 同じファイルの中で同じ id が2回出る16組は全部読んだ＝外側の if の中で条件を足した if、または条件つきの分岐の後ろに既定の分岐、のどちらか（意図どおり）。
+- 検証＝golden `2026-12-14 O-589` 3本（2つのファイルに同じ id の条件なしのハンドラを書かない・WX13-040・WXDi-P14-064）＝src と live JSON を戻すと3本とも FAIL（反転確認済み・誘発の目印だけを戻しても WX13-040 が FAIL）・全件 4899/4899 PASS・`npm run gates` 全緑。旧形を見ていた golden 1本（`O-249 第153` の WX13-040）を新しい形へ。⑤実機＝`src/screens/` は触っていない＝不要。
+
 ## 2026-12-13 キーフォーマットのレベル4シグニ 210枚を1枚ずつ照合（ユーザー指示・PLAN §5.8・CARD_REVIEW「キーフォーマットのシグニ レベル4」・v0.851）
 
 - **対象フィルタの動的なキーが TRANSFER_TO_DECK・DOWN・FREEZE・UP・EXILE で解かれていなかった**＝`resolveDynamicFilter` を通すのは BANISH・TRASH などだけで、`colorMatchesUnderCards`／`levelLtSelf`／`levelEqLastProcessed` が `matchesFilter` に素通り（未知キー＝成立）⇒ `execTransferToDeck` で解き、DOWN／FREEZE／UP／EXILE は `withResolvedTargetFilter`。影響＝`WXK11-038-E1`・`WXK11-018-E2` ほか live 5効果。

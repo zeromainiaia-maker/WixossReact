@@ -4423,6 +4423,10 @@ function actionJa(a?: Action, effectType?: string): string {
         // 🆕§5.3 `O-348`（2026-09-13）＝**原文エコー（`costText`）より payload を優先する**。
         //   🔴`costText` は原文をそのまま持っているので逆翻訳がいつも正しく見える＝
         //   engine が実際に読む payload が壊れても原文照合で気づけない（`O-356` と同じ型）。
+        if (a.selfExileFromTrash) {
+          const costJaSXT = (a.costColors ?? []).map((c: string) => `《${c}》`).join('');
+          return `${costJaSXT ? `${costJaSXT}を支払い、` : ''}トラッシュにあるこのカードをゲームから除外してもよい`;
+        }
         if (a.selfEnergyToDeckBottom) {
           // ⚠成立条件は `selfToEnergy`／`selfTrash` と**逆**（場ではなくエナゾーンに居ること）。
           const costJaSEB = (a.costColors ?? []).map((c: string) => `《${c}》`).join('');
