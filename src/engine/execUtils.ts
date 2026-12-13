@@ -1,5 +1,5 @@
 import { grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
-import { keySlotCardNums } from './effectEngine';
+import { isCrossZone, keySlotCardNums } from './effectEngine';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
 import type { PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
@@ -2490,7 +2490,8 @@ export function fieldCandidates(
       if (filter.isAttacking !== attacking) return [];
     }
     if (filter?.crossState !== undefined) {
-      const isCross = state.field.cross_state?.[zoneIdx] ?? false;
+      // 🆕2026-12-14＝盤面から判定する（`field.cross_state` は対戦の流れで書かれない＝常に偽だった）。
+      const isCross = isCrossZone(state, zoneIdx, cardMap);
       if (filter.crossState !== isCross) return [];
     }
     if (filter?.isArmored !== undefined) {
@@ -3223,7 +3224,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
           //   🔴旧実装は crossState/isFrozen/isAwakened/isPuppet/hasCharm の5キーだけを手書きしており、
           //   `isDown`／`hasAcce`／`isDrive` などは**黙って素通り＝無条件成立**だった（live＝`PR-384-E2`
           //   「アクセされているシグニがある場合」／`WXK01-051-E1`・`WXK01-072-E1`「ドライブ状態のシグニがある場合」）。
-          if (!matchesStateFilter(fst, zoneIdx, cond.filter)) return false;
+          if (!matchesStateFilter(fst, zoneIdx, cond.filter, ctx.cardMap)) return false;
           // 🆕`adjacentToSelf`＝「このシグニの左か右に」（`WXDi-P11-060-E1/E2`）。効果元が同じ側の場に居なければ不成立（fail-closed）。
           if (cond.filter?.adjacentToSelf) {
             const srcZiAdj = srcNum ? fst.field.signi.findIndex(z => z?.at(-1) === srcNum) : -1;
@@ -3610,7 +3611,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       const frontNumFS = o.field.signi[frontZiFS]?.at(-1);
       if (!frontNumFS) return false; // 正面が空＝不成立
       if (cond.filter && (!matchesFilter(cardOf(ctx.cardMap, frontNumFS), cond.filter, ctx.effectivePowers?.get(frontNumFS))
-          || !matchesStateFilter(o, frontZiFS, cond.filter))) return false;
+          || !matchesStateFilter(o, frontZiFS, cond.filter, ctx.cardMap))) return false;
       if (cond.compareToSelf) {
         const valFS = (num: string): number => cond.compareToSelf!.key === 'level'
           ? (parseInt(cardOf(ctx.cardMap, num)?.Level ?? '', 10) || 0)
@@ -4227,7 +4228,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
           if (cond.filter?.noAbilities !== undefined
               && cond.filter.noAbilities !== hasNoAbility(cn, ctx.cardMap, loc.state,
                 ctx.effectsMap?.get(getCardNum(cn)))) return false;
-          if (!matchesStateFilter(loc.state, loc.zoneIdx, cardFilter)) return false;
+          if (!matchesStateFilter(loc.state, loc.zoneIdx, cardFilter, ctx.cardMap)) return false;
         }
         return true;
       });

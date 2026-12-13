@@ -33,7 +33,7 @@ import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
 import { resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { createHeadlessMatch } from '../src/screens/battle/controller/headlessMatch';
 import { buildHeadlessRow } from '../src/screens/battle/controller/headlessSetup';
-import { resolveSelfPlayDeck, listPlayableDeckNames, type SelfPlayDeck } from './selfPlayDecks';
+import { resolveSelfPlayDeck, listPlayableDeckNames, loadExportedDeckRows, type SelfPlayDeck } from './selfPlayDecks';
 import { cardCsvRelPaths } from './cardDataFiles.mjs';
 import { cardsForMatch } from '../src/screens/battle/matchCards';
 import { tCritical95 } from './selfPlayStats';
@@ -60,7 +60,11 @@ for (const f of cardCsvRelPaths()) {
   for (const r of data) if (r.CardNum?.trim()) allCards.push(r as unknown as CardData);
 }
 const allCardMap = new Map(allCards.map(c => [c.CardNum, c]));
-const names = listPlayableDeckNames(allCardMap, false).filter(n => !GREP || n.includes(GREP));
+// 🆕2026-12-14＝同じ名前のデッキが2つ以上あると `resolveSelfPlayDeck` が例外で止まる＝外して警告（どちらで測ったか分からない数字を出さない）。
+const exportedNames = loadExportedDeckRows().map(r => r.name ?? '');
+const ambiguous = new Set(exportedNames.filter((x, i) => exportedNames.indexOf(x) !== i));
+if (ambiguous.size > 0) console.log(`⚠同じ名前のデッキが複数あるので外す: ${[...ambiguous].join(' / ')}`);
+const names = listPlayableDeckNames(allCardMap, false).filter(n => (!GREP || n.includes(GREP)) && !ambiguous.has(n));
 const pairs: [string, string][] = names.map((n, k) => [n, names[(k * 7 + 3) % names.length]] as [string, string]).filter(([a, b]) => a !== b);
 const tasks = pairs.flatMap((_, i) => SEEDS.map(s => [i, s] as [number, number]));
 

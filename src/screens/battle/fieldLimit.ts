@@ -14,7 +14,7 @@ export function fieldTrashSelectableZones(
   return [0, 1, 2].filter(zi => {
     const top = state.field.signi[zi]?.at(-1);
     if (!top || (cost.excludeSelf && zi === sourceZone)) return false;
-    return matchesStateFilter(state, zi, cost.filter)
+    return matchesStateFilter(state, zi, cost.filter, cardMap)
       && (!cost.filter || matchesFilter(cardOf(cardMap, top), cost.filter));
   });
 }
@@ -28,7 +28,7 @@ export function fieldTrashGroupsSelectableZones(
   return [0, 1, 2].filter(zi => {
     const top = state.field.signi[zi]?.at(-1);
     if (!top) return false;
-    return groups.some(g => matchesStateFilter(state, zi, g.filter)
+    return groups.some(g => matchesStateFilter(state, zi, g.filter, cardMap)
       && (!g.filter || matchesFilter(cardOf(cardMap, top), g.filter)));
   });
 }

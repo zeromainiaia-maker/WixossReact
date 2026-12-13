@@ -1588,7 +1588,7 @@ export async function resolvePendingSigniBattleFor(
             if (eff.triggerCondition?.banishedFilter) {
               const bfBB = eff.triggerCondition.banishedFilter;
               if (!matchesFilter(cardOf(battleCardMap, banishedOpCardNum), bfBB)) continue;
-              if (banishedZoneIdxBB < 0 || !matchesStateFilter(opS, banishedZoneIdxBB, bfBB)) continue;
+              if (banishedZoneIdxBB < 0 || !matchesStateFilter(opS, banishedZoneIdxBB, bfBB, battleCardMap)) continue;
             }
             // banishedNotFront: 被バニッシュシグニがアタッカーの正面ゾーン（opZoneIndex＝本バトルの対象ゾーン。
             // 犠牲/リダイレクトで実際の対象ゾーンが変わった場合も同じ opZoneIndex を正面として扱う）と

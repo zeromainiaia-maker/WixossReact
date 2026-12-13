@@ -109,6 +109,8 @@ export interface CpuSearchOpts {
    *   作戦データは**自分の手の選び方**の話（相手側に同じ点を与えると意味が壊れる）。
    */
   moveBonus?: (move: CpuMove, board: CpuSimBoard) => number;
+  /** 🆕2026-12-14＝探索に入れる手の種類を絞る（アーツステップの【起】だけを比べる＝`attackArtsSearch`）。省略＝全部。 */
+  only?: (move: CpuMove) => boolean;
 }
 
 /**
@@ -153,6 +155,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
       const hasOtherDeploy = keepGuards > 0 && nodeMoves.some(m => m.kind === 'deploy' && !heldBack(m));
       for (const move of nodeMoves) {
         if (!CPU_SIM_APPLICABLE_KINDS.has(move.kind)) continue;
+        if (opts.only && !opts.only(move)) continue;
         if (hasOtherDeploy && heldBack(move)) continue;
         if (d === 0) rootCandidates++;
         if (nodes >= nodeCap) break;
@@ -164,7 +167,11 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         // 🆕§5.7 `S-17` 第3段＝**期待損は手順に沿って累積する**（2回ライフを割れば2回ぶん背負う）。
         const risk = node.risk + (after.risk ?? 0);
         // 🆕§5.7 `S-14`＝作戦データの加点は**打つ前の盤面**（`node.board`）で測る（手札・場の条件を見るため）。
-        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0);
+        // 🆕2026-12-14（バグ報告 a24fa2ba）＝**使っても手札が減らないスペル**（使った札の代わりに引いた）に `spellCycleBonus`。
+        //   🔴旧＝「1枚使って1枚引く」が差0＝同点で何もしないを選び、《噴流する知識》を最後まで使わなかった。
+        const cycle = move.kind === 'spell' && after.cpu.hand.length >= node.board.cpu.hand.length
+          ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).spellCycleBonus : 0;
+        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle;
         const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus;
         const root = d === 0 ? roots.length - 1 : node.root;
         const child: Node = { board: after, line: [...node.line, move], score, risk, bonus, root };

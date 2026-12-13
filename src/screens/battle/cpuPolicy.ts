@@ -397,6 +397,31 @@ export interface CpuPolicy {
   /** 🆕2026-10-26＝**任意のコストを、払った盤面と断った盤面で比べる**（1＝断るほうが高ければ断る／0＝従来＝払えるなら払う）。 */
   readonly optionalCostLookahead: number;
   /**
+   * 🆕2026-12-14（バグ報告 929d142b）＝**手番の側の手札は上限（`collectHandLimits`）までしか数えない**（1＝数えない／0＝従来＝全部数える）。
+   *   🔴旧＝ターン終了時に捨てる札まで手札1枚ぶんの値で数えた＝手札7枚でもリムーブして出し直す得が見えなかった。
+   */
+  readonly handLimitCap: number;
+  /**
+   * 🆕2026-12-14（バグ報告 a24fa2ba）＝**使っても手札が減らないスペル**（「カードを１枚引く」など・使った札の代わりに引いた）への加点（0＝従来）。
+   *   🔴旧＝手札は枚数でしか見ないので「1枚使って1枚引く」が差0＝同点で何もしないを選んだ（《噴流する知識》を最後まで使わない）。
+   *   🔑引いた札は使った札より手段が多い（使い終えたスペルが手札に残るより、山の1枚を見るほうが良い）＝同点を破る程度の小さな値。
+   */
+  readonly spellCycleBonus: number;
+  /**
+   * 🆕2026-12-14（バグ報告 96576c82／fcfe38b9）＝**自分のアーツステップの【起】（シグニ・ルリグ・場以外）を探索で比べる**（1＝比べる／0＝従来＝撃てるものから撃つ）。
+   *   🔑先読みで解けない【起】は従来どおり撃つ（探索が比べていない）。アーツ・ピース・キー・アシストグロウは対象外。
+   */
+  readonly attackArtsSearch: number;
+  /** 🆕2026-12-14（バグ報告 77503cdd／4b442442）＝**レゾナを探索の候補に入れる**（1＝入れる／0＝従来＝探索の外で貪欲に出す）。 */
+  readonly resonaSearch: number;
+  /** 🆕2026-12-14（バグ報告 c888a4a5）＝**ターン終了時にトラッシュする予定のシグニはパワーを数えない**（1＝数えない／0＝従来）。 */
+  readonly turnEndTrashValue: number;
+  /**
+   * 🆕2026-12-14（バグ報告 7d618cff／2b45d1af）＝**このターンに割れるライフが相手のライフを超える盤面への加点**（0＝従来）。
+   *   相手の手札が1枚以上ならガードを見て半分。あわせて【ランサー】で勝てるレーンを `turnDamage` に数える（0 のときは数えない）。
+   */
+  readonly lethalValue: number;
+  /**
    * 🆕2026-09-22＝**コイン1枚の値段**（【ベット】の判断・`cpuBet.ts`）。
    *   「ベットして使った盤面」と「ベットせずに使った盤面」の増分の差が **この値 × ベット枚数** 以上ならベットする。
    *   🔑値段が要る理由＝`evaluateBoard` はコインを数えない（0 にすると差が1点でもベットする）。
@@ -422,7 +447,7 @@ export const DEFAULT_CPU_POLICY: CpuPolicy = {
     // 🆕§5.7 `S-18`（2026-09-20）＝次のターンの制約。⚠**手で決めた初期値**＝`S-6`／A/B で調整する対象。
     growReady: 2500, handEmpty: -2000, guardKept: 800, lrigLevel: 2500,
     // 🆕§5.7 `S-21`（2026-09-20）＝**既定 0＝入れる前と同じ振る舞い**。値は A/B で決める（`search-damage` ほか）。
-    turnDamage: 0,
+    turnDamage: 3000,
     // 🆕2026-10-23＝次の相手ターンに殴られるレーン。既定 0＝入れる前と同じ。
     nextThreat: 0,
     // 🆕2026-10-25（ユーザー決定）＝既定 0.5。計器（`cpuTurnEval`）では差なし（28/473 ターンで分かれ 良2／悪3）＝人間らしい手のために入れた。旧挙動は `legacy-nextturnloss`。
@@ -530,6 +555,17 @@ export const DEFAULT_CPU_POLICY: CpuPolicy = {
   // 🆕2026-10-26 ユーザー決定＝既定にした（cpuTurnEval 3シード 11/3・+0.092 [0.019, 0.164] 有意）。旧挙動は `legacy-cheer`。
   cheerValue: 1,
   optionalCostLookahead: 1,
+  // 🆕2026-12-14（バグ報告 929d142b・a24fa2ba）。旧挙動は `legacy-handvalue`。
+  handLimitCap: 1,
+  spellCycleBonus: 200,
+  // 🆕2026-12-14（バグ報告 96576c82／fcfe38b9）。旧挙動は `legacy-attackartssearch`。
+  attackArtsSearch: 1,
+  // 🆕2026-12-14。旧挙動は `legacy-resonasearch`。
+  resonaSearch: 1,
+  // 🆕2026-12-14。旧挙動は `legacy-turnendtrash`。
+  turnEndTrashValue: 1,
+  // 🆕2026-12-14。旧挙動は `legacy-lethal`。
+  lethalValue: 20000,
   // 🆕2026-09-22＝ベットを判断する。旧挙動（一度もベットしない）は `legacy-bet`。
   betCoinValue: 1500,
 };
@@ -596,6 +632,11 @@ export const CPU_POLICIES: Record<string, CpuPolicy> = {
   'cheer-value': variant('cheer-value', { cheerValue: 1, optionalCostLookahead: 1 }),
   /** 🆕2026-10-26＝チアガールを場から消えた扱い・任意コストは払えるなら払う（既定にする前の CPU）。 */
   'legacy-cheer': variant('legacy-cheer', { cheerValue: 0, optionalCostLookahead: 0 }),
+  'legacy-handvalue': variant('legacy-handvalue', { handLimitCap: 0, spellCycleBonus: 0 }),
+  'legacy-attackartssearch': variant('legacy-attackartssearch', { attackArtsSearch: 0 }),
+  'legacy-resonasearch': variant('legacy-resonasearch', { resonaSearch: 0 }),
+  'legacy-turnendtrash': variant('legacy-turnendtrash', { turnEndTrashValue: 0 }),
+  'legacy-lethal': variant('legacy-lethal', { lethalValue: 0 }),
   /** 🆕2026-10-25＝次の相手ターンにバトルで落とされる見込みを割り引かない（既定にする前の CPU）。 */
   'legacy-nextturnloss': variant('legacy-nextturnloss', { boardWeights: { ...DEFAULT_CPU_POLICY.boardWeights, nextTurnLoss: 0 } }),
   'legacy-cutin': variant('legacy-cutin', { cutinGainMin: Number.NEGATIVE_INFINITY }),
@@ -773,13 +814,13 @@ export function patchCpuPolicy(base: CpuPolicy, spec: string): CpuPolicy {
       || key === 'lifeBurstCost' || key === 'guardDeckCount' || key === 'guardKeepValue'
       || key === 'chargeGrowColor' || key === 'chargeKeepPlayable' || key === 'chargeFarLevelScale'
       || key === 'chargeFieldBlocked' || key === 'chargeSpellKeep' || key === 'levelKeep' || key === 'chargeSkipSlack' || key === 'choiceLookahead' || key === 'assistGrowAsArts' || key === 'onPlayCostPay' || key === 'knowledgeArtsUse' || key === 'keyTrashAbility' || key === 'targetIntentByScope' || key === 'mulliganLv1Target'
-      || key === 'cutinGainMin' || key === 'betCoinValue' || key === 'removeMoves' || key === 'leaveTriggers' || key === 'targetLookahead' || key === 'defenseArtsLookahead' || key === 'multiChoiceLookahead' || key === 'targetTurnDamage' || key === 'zeroPowerEnergy' || key === 'simProtection' || key === 'deckSamples' || key === 'cheerValue' || key === 'optionalCostLookahead') {
+      || key === 'cutinGainMin' || key === 'betCoinValue' || key === 'removeMoves' || key === 'leaveTriggers' || key === 'targetLookahead' || key === 'defenseArtsLookahead' || key === 'multiChoiceLookahead' || key === 'targetTurnDamage' || key === 'zeroPowerEnergy' || key === 'simProtection' || key === 'deckSamples' || key === 'cheerValue' || key === 'optionalCostLookahead' || key === 'handLimitCap' || key === 'spellCycleBonus' || key === 'attackArtsSearch' || key === 'resonaSearch' || key === 'turnEndTrashValue' || key === 'lethalValue') {
       top[key] = num; continue;
     }
     if (key === 'searchAttacks' || key === 'attackOrderV2') { top[key] = num !== 0; continue; }
     throw new Error(`unknown CPU policy key: ${key}（重み＝${Object.keys(base.boardWeights).join(' / ')}`
       + ` ／ ポリシー＝searchWidth / searchDepth / spellGainMin / keepGuards / searchKeepGuards / actionBias / searchAttacks`
-      + ` / lifeBurstCost / guardDeckCount / guardKeepValue / chargeGrowColor / chargeKeepPlayable / chargeFarLevelScale / chargeFieldBlocked / chargeSpellKeep / levelKeep / chargeSkipSlack / choiceLookahead / assistGrowAsArts / onPlayCostPay / knowledgeArtsUse / keyTrashAbility / targetIntentByScope / mulliganLv1Target / cutinGainMin / betCoinValue / removeMoves / leaveTriggers / targetLookahead / defenseArtsLookahead / multiChoiceLookahead / targetTurnDamage / zeroPowerEnergy / simProtection / deckSamples / cheerValue / optionalCostLookahead`
+      + ` / lifeBurstCost / guardDeckCount / guardKeepValue / chargeGrowColor / chargeKeepPlayable / chargeFarLevelScale / chargeFieldBlocked / chargeSpellKeep / levelKeep / chargeSkipSlack / choiceLookahead / assistGrowAsArts / onPlayCostPay / knowledgeArtsUse / keyTrashAbility / targetIntentByScope / mulliganLv1Target / cutinGainMin / betCoinValue / removeMoves / leaveTriggers / targetLookahead / defenseArtsLookahead / multiChoiceLookahead / targetTurnDamage / zeroPowerEnergy / simProtection / deckSamples / cheerValue / optionalCostLookahead / handLimitCap / spellCycleBonus / attackArtsSearch / resonaSearch / turnEndTrashValue / lethalValue`
       + ` ／ 接頭辞つき＝strength.<${Object.keys(base.strengthWeights).join('|')}>`
       + ` / plan.<${Object.keys(base.planWeights).join('|')}> / keyword.<キーワード名>）`);
   }

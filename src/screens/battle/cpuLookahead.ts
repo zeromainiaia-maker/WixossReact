@@ -8,12 +8,13 @@ import {
 } from '../../engine/effectExecutor';
 import type { ExecResult } from '../../engine/execUtils';
 import { cardOf } from '../../engine/execUtils';
-import { checkActiveCondition } from '../../engine/effectEngine';
+import { checkActiveCondition, collectHandLimits } from '../../engine/effectEngine';
 import { onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
 import { effectValueOf } from './cpuCardStrength';
-import { cpuAttackValueOf } from './cpuBoardEval';
+import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
+import { getSigniAttackKeywordState } from './signiAttackKeywords';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import {
   isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
@@ -198,10 +199,17 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     return scoringPowerOf(top, ctx, powersNow) > 0 ? top : undefined;
   };
   /** 場の1体の点数＝**効果の点数は満額・生パワーは `fieldPowerScale` 倍**（`S-10`）。 */
+  // 🆕2026-12-14（バグ報告 c888a4a5）＝**ターン終了時にトラッシュする予定のシグニ**（`turn_end_field_trash_targets`）は
+  //   場に残らない＝パワーの分を数えず、効果の点数（このターンに使える【起】など）だけ（`turnEndTrashValue`）。
+  //   🔴旧＝《ドライ＝アリサエマ》の【出】で「トラッシュから出してターン終了時にトラッシュ」のシグニを選ぶとき、
+  //     パワーの大きいツヴァイ＝ラボナ（相手に対象がいない【出】）を選び、自分をトラッシュに置いて－する【起】の札を選ばなかった。
+  const turnEndTrashOn = (ctx.policy ?? DEFAULT_CPU_POLICY).turnEndTrashValue > 0;
   const signiValue = (st: PlayerState, zi: number) => {
     const top = topOf(st, zi);
     if (!top) return 0;
-    return scoringPowerOf(top, ctx, powers) * W.fieldPowerScale + effectValueOf(ctx.effectsOf(top), 'field', ctx.policy);
+    const effectPart = effectValueOf(ctx.effectsOf(top), 'field', ctx.policy);
+    if (turnEndTrashOn && (st.turn_end_field_trash_targets ?? []).includes(top)) return effectPart;
+    return scoringPowerOf(top, ctx, powers) * W.fieldPowerScale + effectPart;
   };
   // 🆕2026-10-26＝チアゾーンのシグニ（チアガール）は能力が働く＝効果の点数だけ数える（パワー・レーンは無い）。`cheerValue`。
   const cheerOn = (ctx.policy ?? DEFAULT_CPU_POLICY).cheerValue > 0;
@@ -280,6 +288,49 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     [0, 1, 2].filter(zi => topOf(me, zi) !== undefined && topOf(them, 2 - zi) === undefined
       && !me.field.signi_down?.[zi] && !isZoneFrozen(me, zi)).length;
   const attackerOpenLanes = (ctx.isCpuTurn ?? true) ? attackLanes(cpu, opp) : -attackLanes(opp, cpu);
+  /**
+   * 🆕2026-12-14（バグ報告 7d618cff／2b45d1af）＝**このターンに割れるライフの見積もり**（`lethalValue`）。
+   *   正面が空・【アサシン】・正面に勝てる【ランサー】で割る枚数（ダブル／トリプルクラッシュは2／3）＋ルリグのアタック1。
+   *   🔑**相手のライフの枚数を超えれば決着**（ライフ0のときに割れれば勝ち）＝`lethalValue`（相手の手札があればガードを見て半分）。
+   *   🔑【ランサー】で勝てるレーンは `turnDamage` にも数える（旧＝正面が空のレーンだけ＝《爆打》の【ランサー】が1点も入らなかった）。
+   *   🔴旧＝とどめを読まない＝《羅原姫　Ｎｅ》の【起】で殴り手2体をダウンして正面を除去し、残りのアタックではライフ0止まり。
+   *   ⚠手番の側（CPU のターン）の MAIN・アーツステップの判断だけ。ダウン・凍結しているシグニ・ルリグは数えない。
+   */
+  const lethalOn = (ctx.policy ?? DEFAULT_CPU_POLICY).lethalValue > 0 && (ctx.isCpuTurn ?? true)
+    && (ctx.turnPhase === undefined || ctx.turnPhase === 'MAIN' || ctx.turnPhase === 'ATTACK_ARTS');
+  const crashesThisTurn = (me: PlayerState, them: PlayerState): { lancerLanes: number; total: number } => {
+    let lancerLanes = 0, total = 0;
+    const pw = powersNow ?? new Map<string, number>();
+    for (const zi of [0, 1, 2]) {
+      const mine = topOf(me, zi);
+      if (!mine || me.field.signi_down?.[zi] || isZoneFrozen(me, zi)) continue;
+      const front = topOf(them, 2 - zi);
+      const kw = getSigniAttackKeywordState(mine, me, them, ctx.cardMap, pw, [], front ?? null,
+        ctx.effectsMap ? { effectsMap: ctx.effectsMap, isAttackerTurn: true } : undefined);
+      const n = kw.isTripleCrush ? 3 : kw.isDoubleCrush ? 2 : 1;
+      if (!front || kw.isAssassin) { total += n; continue; }
+      if ((kw.isLancer || kw.isSLancer) && scoringPowerOf(mine, ctx, powersNow) >= scoringPowerOf(front, ctx, powersNow)) {
+        lancerLanes++; total += n;
+      }
+    }
+    // 🆕《ヘブン》で【ランサー】が渡る＝クロスしていない・正面に勝てる・まだ割れないシグニ1体ぶん（報告 2b45d1af）。
+    const heaven = ctx.effectsMap ? heavenKeywordGrant(me, ctx.cardMap, ctx.effectsOf) : null;
+    if (heaven) {
+      const crossed = heaven.crossed;
+      const gains = [0, 1, 2].some(zi => {
+        const mine = topOf(me, zi), front = topOf(them, 2 - zi);
+        if (!mine || !front || crossed[zi] || me.field.signi_down?.[zi] || isZoneFrozen(me, zi)) return false;
+        const kw = getSigniAttackKeywordState(mine, me, them, ctx.cardMap, pw, [], front, { effectsMap: ctx.effectsMap!, isAttackerTurn: true });
+        return !kw.isLancer && !kw.isSLancer && !kw.isAssassin && scoringPowerOf(mine, ctx, powersNow) >= scoringPowerOf(front, ctx, powersNow);
+      });
+      if (gains) { lancerLanes++; total += 1; }
+    }
+    if (me.field.lrig.length > 0 && !me.field.lrig_down && !me.field.lrig_frozen) total += 1;
+    return { lancerLanes, total };
+  };
+  const crashNow = lethalOn ? crashesThisTurn(cpu, opp) : { lancerLanes: 0, total: 0 };
+  const lethal = lethalOn && crashNow.total > opp.life_cloth.length
+    ? (ctx.policy ?? DEFAULT_CPU_POLICY).lethalValue * (opp.hand.length > 0 ? 0.5 : 1) : 0;
   // 🆕2026-10-23＝**次の相手ターンに殴られるレーン**（`nextThreat`）＝手番でない側のうち、凍結していない・正面が空いているシグニ。
   const threatLanes = (me: PlayerState, them: PlayerState) =>
     [0, 1, 2].filter(zi => topOf(me, zi) !== undefined && topOf(them, 2 - zi) === undefined && !isZoneFrozen(me, zi)).length;
@@ -308,16 +359,25 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
         ? sum + signiValue(cpu, 2 - zi) : sum;
     }, 0)
     : 0;
+  // 🆕2026-12-14（バグ報告 929d142b）＝**手番の側の手札は上限まで**（`handLimitCap`）＝ターン終了時に捨てる札は値を持たない。
+  //   ⚠上限は実戦と同じ `collectHandLimits`（`effectsMap` が無い文脈では 6）。手番でない側は捨てないので数えるまま。
+  const capHand = (ctx.policy ?? DEFAULT_CPU_POLICY).handLimitCap > 0;
+  const handLimitOf = (me: PlayerState, them: PlayerState) =>
+    ctx.effectsMap ? collectHandLimits(me, them, ctx.cardMap, ctx.effectsMap) : 6;
+  const cpuTurnNow = ctx.isCpuTurn ?? true;
+  const handCount = (me: PlayerState, them: PlayerState, active: boolean) =>
+    capHand && active ? Math.min(me.hand.length, handLimitOf(me, them)) : me.hand.length;
   return fieldValue(cpu) - fieldValue(opp)
     + (openLanes(cpu, opp) - openLanes(opp, cpu)) * W.openLane
-    + attackerOpenLanes * W.turnDamage
+    + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
+    + lethal
     + nextThreatLanes * (W.nextThreat ?? 0)
     + nextTurnLoss
     + thisTurnBattle
     + (wonLanes(cpu, opp) - wonLanes(opp, cpu)) * W.laneWin
     + [0, 1, 2].filter(zi => topOf(opp, zi) !== undefined && isZoneFrozen(opp, zi)).length * W.oppFrozen
     + (cpu.life_cloth.length - opp.life_cloth.length) * W.life
-    + (cpu.hand.length - opp.hand.length) * W.hand
+    + (handCount(cpu, opp, cpuTurnNow) - handCount(opp, cpu, !cpuTurnNow)) * W.hand
     + (cpu.energy.length - opp.energy.length) * W.energy
     + zeroPowerEnergy
     // 🆕§5.7 `S-18`＝**ルリグのレベル差**（グロウの価値＝リミットと出せるシグニの上限）。

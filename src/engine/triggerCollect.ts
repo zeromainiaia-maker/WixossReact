@@ -200,7 +200,7 @@ export function oppLifeCrashSourceMatches(
   if (effect.triggerFilter?.excludeSelf && crashSourceCardNum === watcherNum) return false;
   if (effect.triggerFilter?.isDrive) {
     const zoneIdx = crasherState?.field.signi.findIndex(stack => stack?.at(-1) === crashSourceCardNum) ?? -1;
-    if (!crasherState || zoneIdx < 0 || !matchesStateFilter(crasherState, zoneIdx, effect.triggerFilter)) return false;
+    if (!crasherState || zoneIdx < 0 || !matchesStateFilter(crasherState, zoneIdx, effect.triggerFilter, cardMap)) return false;
   }
   return matchesFilter(cardOf(cardMap, crashSourceCardNum), effect.triggerFilter);
 }
@@ -1016,7 +1016,7 @@ export function collectTargetedTriggers(
             if (!needsZoneState) return true;
             const targetState = targetedOwnerId === ctx.hostId ? beforeHostState : beforeGuestState;
             const zoneIdx = targetState.field.signi.findIndex(s => s?.at(-1) === n);
-            return zoneIdx >= 0 && matchesStateFilter(targetState, zoneIdx, eff.triggerFilter);
+            return zoneIdx >= 0 && matchesStateFilter(targetState, zoneIdx, eff.triggerFilter, ctx.cardMap);
           })) continue;
         } else if (scope === 'any_opp') {
           if (targetedIsWatcherOwn) continue;
@@ -1026,7 +1026,7 @@ export function collectTargetedTriggers(
             if (!needsZoneState) return true;
             const targetState = targetedOwnerId === ctx.hostId ? beforeHostState : beforeGuestState;
             const zoneIdx = targetState.field.signi.findIndex(s => s?.at(-1) === n);
-            return zoneIdx >= 0 && matchesStateFilter(targetState, zoneIdx, eff.triggerFilter);
+            return zoneIdx >= 0 && matchesStateFilter(targetState, zoneIdx, eff.triggerFilter, ctx.cardMap);
           })) continue;
         } // 'any' は無条件
         const origins = eff.triggerCondition?.targetedOrigins;
@@ -2260,7 +2260,7 @@ export function collectLeaveFieldTriggers(
   const leftStateOk = (filter: TargetFilter | undefined): boolean => {
     if (!filter) return true;
     if (!leftBeforeState || leftZoneIdx === undefined) return false;
-    return matchesStateFilter(leftBeforeState, leftZoneIdx, filter);
+    return matchesStateFilter(leftBeforeState, leftZoneIdx, filter, ctx.cardMap);
   };
   const entries: StackEntry[] = [];
   const usedHostIds: string[] = [];
@@ -5227,7 +5227,7 @@ function triggerStateFilterOk(state: PlayerState, cardNum: string, filter: Targe
   if (!ZONE_STATE_KEYS.some(k => (filter as Record<string, unknown>)[k] !== undefined)) return true;
   const zi = state.field.signi.findIndex(stack => stack?.at(-1) === cardNum);
   if (zi < 0) return false;
-  return matchesStateFilter(state, zi, filter);
+  return matchesStateFilter(state, zi, filter, ctx?.cardMap);
 }
 
 /**
@@ -6302,7 +6302,7 @@ export function collectSigniBanishOppByEffectTriggers(
         const tc = eff.triggerCondition;
         if (tc?.banishedFilter) {
           if (!matchesFilter(cardOf(ctx.cardMap, banished), tc.banishedFilter)) continue;
-          if (zi < 0 || !matchesStateFilter(oppStateBefore, zi, tc.banishedFilter)) continue;
+          if (zi < 0 || !matchesStateFilter(oppStateBefore, zi, tc.banishedFilter, ctx.cardMap)) continue;
         }
         if (tc?.banishedFrontOnly && (zi < 0 || zi !== frontZone)) continue;
         if (tc?.banishedNotFront && zi === frontZone) continue;

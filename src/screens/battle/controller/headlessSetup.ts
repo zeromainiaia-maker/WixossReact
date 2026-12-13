@@ -28,18 +28,17 @@ export interface HeadlessDeck {
 /** 対戦開始時の1人ぶんの盤面（ルリグ配置 → マリガン）。マリガンのログも返す。 */
 export function buildHeadlessSide(
   guest: boolean, deck: HeadlessDeck, cardMap: Map<string, CardData>, policy?: CpuPolicy,
-): { state: PlayerState; logs: string[] } {
+): { state: PlayerState; logs: string[]; dealt: PlayerState } {
   const assign = guest ? assignGuestInstanceIds : assignInstanceIds;
   const lrigWithIds = assign(deck.lrigDeck);
   const mainWithIds = assign(shuffle([...deck.mainDeck]));
   const at = (n: string | null | undefined) => (n ? lrigWithIds[deck.lrigDeck.indexOf(n)] : null);
-  return performCpuMulligan({
-    state: buildLrigSetupState({
-      lrigWithIds, mainWithIds, centerId: at(deck.roles.centerLrig)!,
-      assistLId: at(deck.roles.assistLrigL), assistRId: at(deck.roles.assistLrigR), cardMap,
-    }),
-    cardMap, policy,
+  const dealt = buildLrigSetupState({
+    lrigWithIds, mainWithIds, centerId: at(deck.roles.centerLrig)!,
+    assistLId: at(deck.roles.assistLrigL), assistRId: at(deck.roles.assistLrigR), cardMap,
   });
+  // 🆕2026-12-14（§5.7 `S-38`）＝マリガン前の盤面も返す（CPU観戦が「配られた手札 → 1手目に引き直し」を見せる）。乱数の消費は変えない。
+  return { ...performCpuMulligan({ state: dealt, cardMap, policy }), dealt };
 }
 
 /**
@@ -59,6 +58,8 @@ export function buildHeadlessRow(p: {
   row: BattleStateRow; logs: string[];
   /** 🆕2026-09-22＝席ごとのログ（CPU観戦が `[A]`/`[B]` を付けるため・`logs` は host → guest の順に連結したもの）。 */
   seatLogs: { host: string[]; guest: string[] };
+  /** 🆕2026-12-14（§5.7 `S-38`）＝マリガン前の盤面（最初に配られた手札）。`row` と同じ形。 */
+  dealtRow: BattleStateRow;
 } {
   const { seats, hostId, firstPlayerId, cardMap, policy } = p;
   const host = buildHeadlessSide(false, seats.host, cardMap, policy?.host);
@@ -73,5 +74,6 @@ export function buildHeadlessRow(p: {
     first_player_id: firstPlayerId, pending_spell: null, pending_effect: null, effect_stack: null,
     winner_id: null, host_end_ack: false, guest_end_ack: false,
   } as unknown as BattleStateRow;
-  return { row, logs: [...host.logs, ...guest.logs], seatLogs: { host: host.logs, guest: guest.logs } };
+  const dealtRow = { ...row, host_state: host.dealt, guest_state: guest.dealt } as BattleStateRow;
+  return { row, logs: [...host.logs, ...guest.logs], seatLogs: { host: host.logs, guest: guest.logs }, dealtRow };
 }

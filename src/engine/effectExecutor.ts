@@ -28,7 +28,7 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain } from './coinGain';
-import { isAllSigniAbilityGainBlocked, NON_ABILITY_GRANT_KEYWORDS_ENGINE, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { isCrossZone, isAllSigniAbilityGainBlocked, NON_ABILITY_GRANT_KEYWORDS_ENGINE, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -872,7 +872,8 @@ export function applyEffectLeaveLrigAbilitySubstitute(
       return effect.effectType === 'CONTINUOUS'
         && action.type === 'STUB'
         && action.id === 'EFFECT_LEAVE_PREVENT_LOSE_LRIG_ABILITY'
-        && (filter?.crossState === undefined || (state.field.cross_state?.[victimZone] ?? false) === filter.crossState)
+        // 🆕2026-12-14＝クロス状態は盤面から（`field.cross_state` は対戦の流れで書かれない）。
+        && (filter?.crossState === undefined || isCrossZone(state, victimZone, ctx.cardMap) === filter.crossState)
         && matchesFilter(victim, cardFilter);
     });
     if (index < 0) continue;
@@ -979,7 +980,7 @@ export function applyEffectLeavePayLoseSelfAbilitySubstitute(
       if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, declarer)) continue;
       // ⚠victim 条件は**盤面状態込み**で見る（`matchesStateFilter`＝凍結/ダウン等）＝他軸と同じ規約。
       if (spec.victimFilter
-        && (!matchesFilter(victimCard, spec.victimFilter) || !matchesStateFilter(state, victimZone, spec.victimFilter))) continue;
+        && (!matchesFilter(victimCard, spec.victimFilter) || !matchesStateFilter(state, victimZone, spec.victimFilter, ctx.cardMap))) continue;
       // ── 支払い（払えないなら成立しない＝タダで置換しない）──
       let paidState = state;
       const paidLabels: string[] = [];
@@ -1873,7 +1874,7 @@ export function applyEffectLeaveDownProtectorSubstitute(
       if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, declarer)) continue;
       // ⚠victim 条件は**盤面状態込み**で見る（他軸と同じ規約）。
       if (spec.victimFilter
-        && (!matchesFilter(victimCard, spec.victimFilter) || !matchesStateFilter(state, victimZone, spec.victimFilter))) continue;
+        && (!matchesFilter(victimCard, spec.victimFilter) || !matchesStateFilter(state, victimZone, spec.victimFilter, ctx.cardMap))) continue;
       const newDown = [...(state.field.signi_down ?? [false, false, false])];
       newDown[zi] = true;
       const nextState: PlayerState = { ...state, field: { ...state.field, signi_down: newDown } };
@@ -10855,7 +10856,7 @@ function execPowerModifyPerField(a: PowerModifyPerFieldAction, ctx: ExecCtx): Ex
     return [...signi, ...lrigs].filter(({ cn, zi }) => {
       if (a.excludeSelf && cn === ctx.sourceCardNum) return false;
       if (!matchesFilter(cardOf(ctx.cardMap, cn), a.countFilter)) return false;
-      return zi < 0 || matchesStateFilter(s, zi, a.countFilter);
+      return zi < 0 || matchesStateFilter(s, zi, a.countFilter, ctx.cardMap);
     }).length;
   };
 
@@ -11052,7 +11053,7 @@ function execDrawPerFieldCount(a: import('../types/effects').DrawPerFieldCountAc
     const card = ctx.cardMap.get(stack[stack.length - 1]);
     // カード属性フィルタ（クラス/色/レベル等）に加えて、盤面ステート（凍結/ダウン等）も評価する
     if (!matchesFilter(card, a.countFilter)) continue;
-    if (!matchesStateFilter(countState, zi, a.countFilter)) continue;
+    if (!matchesStateFilter(countState, zi, a.countFilter, ctx.cardMap)) continue;
     fieldCount++;
   }
   if (fieldCount === 0) return a.recordDrawn ? done({ ...ctx, lastProcessedCards: [] }) : done(ctx);
@@ -11103,7 +11104,7 @@ function execEnergyChargeFromDeckPerFieldCount(a: import('../types/effects').Ene
     if (a.countFilter.excludeSelf && top === ctx.sourceCardNum) continue;
     const card = ctx.cardMap.get(top);
     if (!matchesFilter(card, a.countFilter)) continue;
-    if (!matchesStateFilter(countState, zi, a.countFilter)) continue;
+    if (!matchesStateFilter(countState, zi, a.countFilter, ctx.cardMap)) continue;
     fieldCount++;
   }
   if (fieldCount === 0) return done(ctx);

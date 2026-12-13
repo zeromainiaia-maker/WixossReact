@@ -109,7 +109,7 @@ export function checkActiveCondition(
       if (!frontNum) return false; // 正面が空＝条件不成立（no-op）
       const baseF = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
       const frontCard = cardMap.get(baseF(frontNum));
-      if (cond.filter && (!matchesFilter(frontCard, cond.filter) || !matchesStateFilter(otherState, frontZi, cond.filter))) return false;
+      if (cond.filter && (!matchesFilter(frontCard, cond.filter) || !matchesStateFilter(otherState, frontZi, cond.filter, cardMap))) return false;
       if (cond.compareToSelf) {
         const selfCard = cardMap.get(baseF(sourceCardNum));
         const valOf = (num: string, card: CardData | undefined): number => cond.compareToSelf!.key === 'level'
@@ -221,7 +221,7 @@ export function checkActiveCondition(
           if (cond.excludeSelf && sourceCardNum && top === sourceCardNum) return;
           const c = cardMap.get(top);
           if (!matchesFilter(c, cond.filter)) return;
-          if (!matchesStateFilter(state, zi, cond.filter)) return;
+          if (!matchesStateFilter(state, zi, cond.filter, cardMap)) return;
           // 🆕§5.3 `O-308`②＝`adjacentToSelf`（「このシグニの左か右に」）。`evalCondition` 側と同じ式＝効果元が同じ側の場に居なければ不成立。
           if (cond.filter?.adjacentToSelf) {
             const srcZiAdj = sourceCardNum ? state.field.signi.findIndex(z => z?.at(-1) === sourceCardNum) : -1;
@@ -1192,7 +1192,15 @@ function countCenterLrigTypes(state: PlayerState, cardMap: Map<string, CardData>
 
 // ===== ゾーン状態フィルタ判定（zoneIdx ベース） =====
 
-export function matchesStateFilter(state: PlayerState, zoneIdx: number, filter: TargetFilter | undefined): boolean {
+export function matchesStateFilter(
+  state: PlayerState, zoneIdx: number, filter: TargetFilter | undefined,
+  /**
+   * 🆕2026-12-14（CPU観戦の報告 2b45d1af）＝クロス状態（`crossState`）を盤面から判定する材料（`collectCrossStates`）。
+   *   🔴旧＝`field.cross_state` を読んでいたが、**対戦の流れでこのキーを書く場所が無い**＝「クロス状態のシグニ」は常に偽
+   *   （《爆打》の【ランサー】ほか live 30効果が恒久に不成立）。⚠省略＝従来どおり `field.cross_state`。
+   */
+  cardMap?: Map<string, CardData>,
+): boolean {
   if (!filter) return true;
   if (filter.isArmored !== undefined) {
     const v = state.field.signi_armor?.[zoneIdx] ?? false;
@@ -1203,7 +1211,7 @@ export function matchesStateFilter(state: PlayerState, zoneIdx: number, filter: 
   //   ⚠`execUtils` の候補列挙側（:1422）には既にあったが、この状態フィルタ評価器には無く、
   //     **キーを書いても素通り＝無条件成立**していた（過剰発火）。
   if (filter.crossState !== undefined) {
-    const v = state.field.cross_state?.[zoneIdx] ?? false;
+    const v = isCrossZone(state, zoneIdx, cardMap);
     if (filter.crossState !== v) return false;
   }
   // 🆕「**アタックしている**シグニ」＝いま宣言中のアタッカー（`pending_signi_battle` のゾーン）。
@@ -1336,7 +1344,7 @@ export function activeFieldGrantsForSigni(
   return normalizeFieldGrants(ownerState.field_grants_active, ownerState.field_keyword_grants_active)
     .filter(grant => {
       if (grant.zone !== undefined && grant.zone !== zoneIdx) return false;
-      if (!matchesFilter(card, grant.filter) || !matchesStateFilter(ownerState, zoneIdx, grant.filter)) return false;
+      if (!matchesFilter(card, grant.filter) || !matchesStateFilter(ownerState, zoneIdx, grant.filter, cardMap)) return false;
       if (grant.condition?.type === 'FRONT_SIGNI_HAS_CHARM') {
         const frontZone = 2 - zoneIdx;
         if (!otherState.field.signi[frontZone]?.at(-1)) return false;
@@ -1460,7 +1468,7 @@ export function calcContinuousSigniMutations(
           if (!stack?.length) continue;
           const num = stack[stack.length - 1];
           if (!matchesFilter(cardMap.get(num), target.filter)) continue;
-          if (!matchesStateFilter(tgtState, zi, target.filter)) continue;
+          if (!matchesStateFilter(tgtState, zi, target.filter, cardMap)) continue;
           if (act.type === 'FREEZE' && (isZoneFrozen(tgtState, zi))) continue;
           if (act.type === 'DOWN'   && (tgtState.field.signi_down?.[zi] ?? false)) continue;
           candidates.push(num);
@@ -1668,7 +1676,7 @@ export function evalConditionForContinuous(
           if (!stack?.length) return false;
           const top = stack[stack.length - 1];
           if (cond.excludeSelf && sourceCardNum && top === sourceCardNum) return false;
-          if (!matchesFilter(cardMap.get(top), cond.filter) || !matchesStateFilter(hcifState, zi, cond.filter)) return false;
+          if (!matchesFilter(cardMap.get(top), cond.filter) || !matchesStateFilter(hcifState, zi, cond.filter, cardMap)) return false;
           // 🆕§5.3 `O-308`②＝`adjacentToSelf`（他の2評価器と同じ式）。
           if (cond.filter?.adjacentToSelf) {
             const srcZiAdj = sourceCardNum ? hcifState.field.signi.findIndex(z => z?.at(-1) === sourceCardNum) : -1;
@@ -2444,7 +2452,7 @@ function calcFieldPowersInner(
         const top = fieldSigniStacks(state)[zi]?.at(-1);
         if (!top || (only && top !== only)) continue;
         if (exclude && top === exclude) continue;
-        if (!matchesStateFilter(state, zi, filter)) continue;
+        if (!matchesStateFilter(state, zi, filter, cardMap)) continue;
         if (!matchesFilter(cardMap.get(top.includes('#') ? top.slice(0, top.indexOf('#')) : top), filter)) continue;
         set.add(top);
       }
@@ -2775,7 +2783,7 @@ function calcFieldPowersInner(
                 const num = stack[stack.length - 1];
                 if (!powers.has(num)) continue;
                 if (!matchesFilter(cardMap.get(num), s.target.filter)) continue;
-                if (!matchesStateFilter(ownerState, zi, s.target.filter)) continue;
+                if (!matchesStateFilter(ownerState, zi, s.target.filter, cardMap)) continue;
                 powers.set(num, value);
               }
             }
@@ -2786,7 +2794,7 @@ function calcFieldPowersInner(
                 const num = stack[stack.length - 1];
                 if (!powers.has(num)) continue;
                 if (!matchesFilter(cardMap.get(num), s.target.filter)) continue;
-                if (!matchesStateFilter(otherState, zi, s.target.filter)) continue;
+                if (!matchesStateFilter(otherState, zi, s.target.filter, cardMap)) continue;
                 powers.set(num, value);
               }
             }
@@ -2965,7 +2973,7 @@ function calcFieldPowersInner(
               if (!countNum || (mod.excludeSelf && countNum === topNum)) continue;
               // 🆕ゾーン状態フィルタ（`hasUnderCards` 等）は `matchesFilter` を素通りする＝別評価する
               //   （`execPowerModifyPerField` と**同じ式**＝片方だけ直すと経路で挙動が割れる）。
-              if (!matchesStateFilter(countState, zi, mod.countFilter)) continue;
+              if (!matchesStateFilter(countState, zi, mod.countFilter, cardMap)) continue;
               if (matchesFilter(cardMap.get(countNum), mod.countFilter)) count++;
             }
             if (countsLrig) {
@@ -3551,7 +3559,7 @@ function applyDeltaToState(
     if (effectiveDelta < 0 && protection?.minus?.has(topNum)) continue;
     if (effectiveDelta > 0 && protection?.plus?.has(topNum)) continue;
     // ゾーン状態フィルタ（isArmored / hasCharm / hasAcce / infected / isDown / isFrozen / isUp）
-    if (!matchesStateFilter(state, zoneIdx, filter)) continue;
+    if (!matchesStateFilter(state, zoneIdx, filter, cardMap)) continue;
     const card = cardMap.get(topNum);
     if (!matchesFilter(card, filter)) continue;
     const scaled = perTargetLevel ? effectiveDelta * effectiveSigniLevel(state, topNum, cardMap) : effectiveDelta;
@@ -3599,7 +3607,7 @@ function countZoneUnitsForContinuous(
       if (!top) continue;
       const base = top.includes('#') ? top.slice(0, top.indexOf('#')) : top;
       if (!matchesFilter(cardMap.get(base), spec.filter)) continue;
-      if (!matchesStateFilter(st, zi, spec.filter)) continue;
+      if (!matchesStateFilter(st, zi, spec.filter, cardMap)) continue;
       n += 1;
     }
   } else if (spec.zone === 'center_lrig_types') {
@@ -5504,6 +5512,17 @@ export function getCrossConditionText(card: CardData | undefined): string | null
   return m ? m[1].trim() : null;
 }
 
+/**
+ * 🆕2026-12-14（CPU観戦の報告 2b45d1af）＝**そのゾーンのシグニがクロス状態か**（「クロス状態のシグニ」の判定の1本）。
+ *   盤面から判定する（`collectCrossStates`）。`field.cross_state` は**対戦の流れで書かれない**（リセットだけ）＝
+ *   旧はこれだけを読んで「クロス状態のシグニ」が常に偽だった（live 30効果）。⚠`cross_state` は明示の印として OR で残す
+ *   （盤面を組まずにクロス状態を表す golden がある）。`cardMap` 省略＝印だけ。
+ */
+export function isCrossZone(state: PlayerState, zoneIdx: number, cardMap?: Map<string, CardData>): boolean {
+  if (state.field.cross_state?.[zoneIdx]) return true;
+  return cardMap ? (collectCrossStates(state, cardMap)[zoneIdx] ?? false) : false;
+}
+
 export function collectCrossStates(playerState: PlayerState, cardMap: Map<string, CardData>): boolean[] {
   const result = [false, false, false];
   for (let z = 0; z < 3; z++) {
@@ -5635,7 +5654,7 @@ export function collectContinuousGrantedKeywords(
           if (!grantSurvives(lossOfRemoved(abilitiesRemoved, num), eff.grantedAt ?? enteredAt(ownerState, srcNum))) continue;
           if (gk.target.filter && !matchesFilter(cardMap.get(num), gk.target.filter)) continue;
           // isDrive 等のゾーン状態語は cardData だけでは判定できないため、POWER_MODIFY と同じ funnel を通す。
-          if (!matchesStateFilter(ownerState, zoneIdx, gk.target.filter)) continue;
+          if (!matchesStateFilter(ownerState, zoneIdx, gk.target.filter, cardMap)) continue;
           // count:1（「このシグニ」想定）は発生源シグニ自身のみ。count:ALL は条件一致の全シグニ。
           if (!targetsAll && !(signiSet.has(srcNum) && num === srcNum)) continue;
           add(num, gk.keyword);
@@ -7138,7 +7157,7 @@ export function collectEffectImmuneSigni(
             const subjPower = gp.subjectFilter?.powerRange ? (subjState === state ? powersOf() : calcFieldPowers(subjState, state, !isOwnerTurn, effectsMap, cardMap)).get(top2) : undefined;
             const subjCard = cardMap.get(top2);
             const subjCardP = subjCard && subjPower !== undefined ? { ...subjCard, Power: subjPower === Infinity ? "∞" : String(subjPower) } : subjCard;
-            if (matchesFilter(subjCardP, gp.subjectFilter) && matchesStateFilter(subjState, zi2, gp.subjectFilter)) immune.add(top2);
+            if (matchesFilter(subjCardP, gp.subjectFilter) && matchesStateFilter(subjState, zi2, gp.subjectFilter, cardMap)) immune.add(top2);
           });
         } else if (gp.target) {
           // target ベース（一時付与でない CONT は稀）: self/any count:1 → このシグニ自身
@@ -7516,7 +7535,7 @@ export function collectContinuousAbilitiesRemovedSigni(
           const top = s?.at(-1);
           if (!top) continue;
           if (act.target.filter && (!matchesFilter(cardMap.get(top), act.target.filter)
-            || !matchesStateFilter(state, targetZi, act.target.filter))) continue;
+            || !matchesStateFilter(state, targetZi, act.target.filter, cardMap))) continue;
           if (!immuneTo(top, sourceNum)) addLoss(removed, top, { t: enteredAt(otherState, sourceNum), ng: !!act.noNewGain });
         }
       }
@@ -7540,7 +7559,7 @@ export function collectContinuousAbilitiesRemovedSigni(
         const top = state.field.signi[targetZi]?.at(-1);
         if (!top) continue;
         if (act.target.filter && (!matchesFilter(cardMap.get(top), act.target.filter)
-          || !matchesStateFilter(state, targetZi, act.target.filter))) continue;
+          || !matchesStateFilter(state, targetZi, act.target.filter, cardMap))) continue;
         if (!immuneTo(top, otherLrigTop)) addLoss(removed, top, { t: enteredAt(otherState, otherLrigTop), ng: !!act.noNewGain });
       }
     }
@@ -8165,7 +8184,7 @@ export function collectGrantedFromLayer(
       for (const { g, src, fromPlayer } of grants) {
         if (g.thisCardOnly && top !== src) continue;
         if (g.filter && !matchesFilter(card, g.filter)) continue;
-        if (fromPlayer && g.filter && !matchesStateFilter(tgtState, zi, g.filter)) continue;
+        if (fromPlayer && g.filter && !matchesStateFilter(tgtState, zi, g.filter, cardMap)) continue;
         // 🆕2026-12-06（§5.8 `WX05-019`）＝【常】の付与の時点＝付与元が場に出た時点（能力を失った後に出た付与元の付与は残る）。
         const t = fromPlayer ? undefined : enteredAt(src && fieldSigniStacks(ownerState).some(s => s?.at(-1) === src) ? ownerState : otherState, src);
         result.set(top, [...(result.get(top) ?? []), ...(t === undefined ? g.abilities : g.abilities.map(a => ({ ...a, grantedAt: t })))]);

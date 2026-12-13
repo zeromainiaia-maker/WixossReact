@@ -13,9 +13,9 @@ import {cardOf, evalUseCondition} from '../../../engine/effectExecutor';
 import {resolvePendingExiles} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {performRemove} from './performRemove';
-import {collectRuleHandDiscardTriggers as pureCollectRuleHandDiscardTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectTurnTriggers as pureCollectTurnTriggers, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, wrapOptionalOnPlay} from '../../../engine/triggerCollect';
+import {collectRuleHandDiscardTriggers as pureCollectRuleHandDiscardTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectTurnTriggers as pureCollectTurnTriggers, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, liveEffectsOf, onPlayOriginMatches, wrapOptionalOnPlay} from '../../../engine/triggerCollect';
 import {type HandActivateSelections} from '../handActivateCost';
-import {cpuOffFieldLedgerKey, pickCpuOffFieldActivated, type CpuOffFieldChoice} from '../cpuOffFieldActivate';
+import {cpuOffFieldLedgerKey, listCpuOffFieldActivated, pickCpuOffFieldActivated, type CpuOffFieldChoice} from '../cpuOffFieldActivate';
 import {cutinCardName, pickCpuCutin} from '../cpuCutin';
 import {performCutinUse} from './performCutinUse';
 import {queueCardEffects as queueCardEffectsImpl} from './queueCardEffects';
@@ -65,16 +65,16 @@ import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
 import {resolveSigniZonePlacement, activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
 import {clearAttackFieldTrashCosts} from '../attackFieldTrashCost';
-import {cpuAttackProfiles, deferSpeculativeRemove, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
+import {cpuAttackProfiles, deferSpeculativeRemove, heavenKeywordGrant, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
 import {getSigniAttackKeywordState} from '../signiAttackKeywords';
-import {pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
-import {pickCpuLrigActivated, type CpuLrigActivatedChoice} from '../cpuLrigActivate';
+import {listCpuSigniActivated, pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
+import {listCpuLrigActivated, pickCpuLrigActivated, type CpuLrigActivatedChoice} from '../cpuLrigActivate';
 import {type CpuArtsChoice, type CpuArtsPickInput, defensiveKindOf, pickCpuOffensiveArts, pickCpuResponseArts} from '../cpuArts';
 import {pickCpuKeyPiece} from '../cpuKeyPiece';
 import {pickCpuMainSpell, type CpuSpellChoice} from '../cpuSpell';
 import {searchCpuMove, type CpuSearchResult} from '../cpuSearch';
 import {pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow} from '../cpuAssistGrow';
-import {type CpuMove, type CpuMoveCtx, cpuArtsInput, cpuDeployBudget, cpuHandSigniLevel, cpuDeployPlaceable, cpuDeployZoneOpen, cpuFieldSigniCap, cpuHandSignis, cpuKeyPieceInput, cpuLrigActivatedInput, cpuCutinInput, cpuOffFieldInput, cpuPlanDeployRoom, cpuPlanMoveStep, cpuPaySigniCostEnergy, cpuSigniActivatedInput, cpuSpellInput, cpuSummonBudget, listCpuGrows, listCpuMoves, listCpuResonas, listCpuRises} from '../cpuMoves';
+import {type CpuMove, type CpuMoveCtx, cpuMoveUnsearchable, cpuArtsInput, cpuDeployBudget, cpuHandSigniLevel, cpuDeployPlaceable, cpuDeployZoneOpen, cpuFieldSigniCap, cpuHandSignis, cpuKeyPieceInput, cpuLrigActivatedInput, cpuCutinInput, cpuOffFieldInput, cpuPlanDeployRoom, cpuPlanMoveStep, cpuPaySigniCostEnergy, cpuSigniActivatedInput, cpuSpellInput, cpuSummonBudget, listCpuGrows, listCpuMoves, listCpuResonas, listCpuRises} from '../cpuMoves';
 import {assistLrigAttackableSlots} from '../assistLrigAttack';
 import {drawPhaseDraw} from '../drawPhase';
 import {collectOnAcceTriggers} from './acceTriggers';
@@ -326,9 +326,17 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     });
     return true;
   };
-  const tryCpuResona = async (actorState: PlayerState): Promise<boolean> => {
+  const tryCpuResona = async (
+    actorState: PlayerState,
+    /** 🆕2026-12-14＝探索が選んだレゾナ（`resonaSearch`）。 */
+    preset?: Extract<CpuMove, { kind: 'resona' }>,
+    /** 🆕2026-12-14＝探索が比べた後＝先読みで解けないレゾナだけを従来どおり出す。 */
+    unsearchableOnly = false,
+  ): Promise<boolean> => {
     if (bs.pending_spell) return false;
-    const m = listCpuResonas(cpuMoveCtx(actorState))[0];
+    const m = preset ?? (unsearchableOnly
+      ? listCpuResonas(cpuMoveCtx(actorState)).find(r => cpuUnsearchable(actorState, r))
+      : listCpuResonas(cpuMoveCtx(actorState))[0]);
     if (!m) return false;
     d.observeChoice?.(m);
     const sc = cpuSummonCtx(actorState);
@@ -345,18 +353,25 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     await performSummonSigni(m.handIndex, m.zone, undefined, m.selection, { ...sc, actor: await cpuMarkUsed(actorState, m.card.CardNum) });
     return true;
   };
+  /** 🆕2026-12-14＝その手を探索の盤面の写しで解けないか（解けない手は探索が比べていない＝従来どおり撃ってよい）。 */
+  // 🆕2026-12-14＝探索が比べた後の貪欲な経路は「先読みで解けない手」だけを使う（判定は `cpuMoveUnsearchable`＝実行には使わない）。
+  const cpuUnsearchable = (actorState: PlayerState, mv: CpuMove): boolean => cpuMoveUnsearchable(cpuMoveCtx(actorState), mv);
   const tryCpuSigniActivated = async (
     actorState: PlayerState,
     /** 🆕2026-09-26＝`ATTACK_ARTS_OP`＝相手ターンの相手のアーツステップ（《アタックフェイズアイコン》【起】）。 */
     phase: 'MAIN' | 'ATTACK_ARTS' | 'ATTACK_ARTS_OP',
     /** 🆕§5.7 `S-16`＝探索が選んだ手（渡されたらここでは選ばない）。 */
     preset?: CpuActivatedChoice,
+    /** 🆕2026-12-14＝探索が比べた後＝**先読みで解けない【起】だけ**を従来どおり撃つ（解ける手は探索が「打たない」と判断した）。 */
+    unsearchableOnly = false,
   ): Promise<boolean> => {
     const oppStep = phase === 'ATTACK_ARTS_OP';
     const gatePhase = oppStep ? 'ATTACK_ARTS' : phase;
     const input = cpuSigniActivatedInput(cpuMoveCtx(actorState), gatePhase, !oppStep);
     const pool = input.pool;
-    const choice = preset ?? pickCpuSigniActivated(input);
+    const choice = preset ?? (unsearchableOnly && !oppStep
+      ? listCpuSigniActivated(input).find(c => cpuUnsearchable(actorState, { kind: 'activate', choice: c, pool, phase: gatePhase as 'MAIN' | 'ATTACK_ARTS' })) ?? null
+      : pickCpuSigniActivated(input));
     if (!choice) return false;
     // ⚠観測フック（探索の候補列挙との突き合わせ）は自分のターンの手だけ。
     if (!oppStep) d.observeChoice?.({ kind: 'activate', choice, pool, phase: gatePhase });
@@ -401,12 +416,16 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     /** 🆕2026-09-26＝`ATTACK_ARTS_OP`＝相手ターンの相手のアーツステップ（《アタックフェイズアイコン》【起】）。 */
     phase: 'MAIN' | 'ATTACK_ARTS' | 'ATTACK_ARTS_OP',
     preset?: CpuLrigActivatedChoice,
+    /** 🆕2026-12-14＝先読みで解けない【起】だけを撃つ（`tryCpuSigniActivated` と同じ）。 */
+    unsearchableOnly = false,
   ): Promise<boolean> => {
     const oppStep = phase === 'ATTACK_ARTS_OP';
     const gatePhase = oppStep ? 'ATTACK_ARTS' : phase;
     const input = cpuLrigActivatedInput(cpuMoveCtx(actorState), gatePhase, !oppStep);
     const pool = input.pool;
-    const choice = preset ?? pickCpuLrigActivated(input);
+    const choice = preset ?? (unsearchableOnly && !oppStep
+      ? listCpuLrigActivated(input).find(c => cpuUnsearchable(actorState, { kind: 'lrigActivate', choice: c, pool, phase: gatePhase })) ?? null
+      : pickCpuLrigActivated(input));
     if (!choice) return false;
     if (!oppStep) d.observeChoice?.({ kind: 'lrigActivate', choice, pool, phase: gatePhase });
     // 🆕2026-09-28＝アシストルリグの【起】は発生源（`choice.sourceCardNum`）の名前で出す。
@@ -504,11 +523,15 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
   const tryCpuOffFieldActivated = async (
     actorState: PlayerState, phase: 'MAIN' | 'ATTACK_ARTS' | 'ATTACK_ARTS_OP',
     preset?: CpuOffFieldChoice,
+    /** 🆕2026-12-14＝先読みで解けない【起】だけを撃つ（`tryCpuSigniActivated` と同じ）。 */
+    unsearchableOnly = false,
   ): Promise<boolean> => {
     // 🆕`ATTACK_ARTS_OP`＝人間のターンのアーツステップ（CPU は非ターンプレイヤー）＝手札の《アタックフェイズアイコン》【起】で応答する。
     const input = cpuOffFieldInput(cpuMoveCtx(actorState), phase);
     const pool = input.pool;
-    const choice = preset ?? pickCpuOffFieldActivated(input);
+    const choice = preset ?? (unsearchableOnly && phase !== 'ATTACK_ARTS_OP'
+      ? listCpuOffFieldActivated(input).find(c => cpuUnsearchable(actorState, { kind: 'offFieldActivate', choice: c, pool, phase })) ?? null
+      : pickCpuOffFieldActivated(input));
     if (!choice) return false;
     if (phase !== 'ATTACK_ARTS_OP') d.observeChoice?.({ kind: 'offFieldActivate', choice, pool, phase });
     const zoneJa = choice.zone === 'trash' ? 'トラッシュ' : choice.zone === 'hand' ? '手札' : 'エナゾーン';
@@ -743,6 +766,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         { card: move.choice.card, check: move.choice.check, kind: move.choice.kinds[0] ?? 'removal', costIndices: move.choice.costIndices, betCoins: move.choice.betCoins });
       case 'spell': return tryCpuMainSpell(actorState, move.choice);
       case 'assistGrow': return tryCpuAssistGrow(actorState, phase, move);
+      case 'resona': return phase === 'MAIN' ? tryCpuResona(actorState, move) : false;
       case 'remove': {
         // 🆕2026-10-25＝リムーブ（人間と同じ `performRemove`）。再入した探索が空いたゾーン／リミットへ出す札を選ぶ。
         if (phase !== 'MAIN') return false;
@@ -1477,7 +1501,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     // 🆕2026-09-28＝アシストグロウは**アーツと同じ**＝探索が有効なら探索が選ぶ（ここでは打たない＝二重に打たない）。
     //   ⚠旧挙動（`legacy-assistgrow`）は探索に入らない＝探索の有無に関わらずここで打つ。
     if ((!cpuSearchOn || cpuPolicy.assistGrowAsArts <= 0) && !cpuMainSkipped && cpuHuSt === huSt && await tryCpuAssistGrow(newCpuSt)) return;
-    if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuResona(newCpuSt)) return;
+    if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuResona(newCpuSt, undefined, cpuSearchOn && cpuPolicy.resonaSearch > 0)) return;
     if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuRise(newCpuSt)) return;
     // 🆕§5.6 `C-7`＝キー → ピース（1回ごとに state が動く＝再実行で次へ進む）。
     if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuKeyPiece(newCpuSt, 'MAIN')) return;
@@ -1585,6 +1609,19 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
   if (phase === 'ATTACK_ARTS') {
     // §8／§6.4 O-1 (b)。⚠《アタックフェイズアイコン》付きの札はここでしか使えない
     //   （MAIN 窓は CSV Timing に「メインフェイズ」がある札だけを通す＝gate 側で切れる）。
+    // 🆕2026-12-14（バグ報告 96576c82／fcfe38b9）＝**アーツステップの【起】も探索で比べる**（`attackArtsSearch`）。
+    //   🔴旧＝シグニ・ルリグ・場以外の【起】を、撃てるものから貪欲に撃っていた（場が埋まっているのにハナレの
+    //     エクシード３「公開して＜毒牙＞を場に出す」を撃ち、3枚トラッシュへ）。探索が解ける【起】は点数で決め、
+    //     「打たない」なら撃たない。⚠解けない【起】・アーツ・ピース・キー・アシストグロウは従来の順のまま。
+    const aaSearchOn = cpuPolicy.attackArtsSearch > 0 && cpuPolicy.searchWidth > 0 && cpuPolicy.searchDepth > 0;
+    if (aaSearchOn) {
+      const aaMoves = (m: CpuMove) => m.kind === 'activate' || m.kind === 'lrigActivate' || m.kind === 'offFieldActivate';
+      const searchedAA = searchCpuMove(cpuMoveCtx(cpuSt), 'ATTACK_ARTS', {
+        width: cpuPolicy.searchWidth, depth: cpuPolicy.searchDepth, pendingSpell: false, only: aaMoves,
+      });
+      d.observeSearchResult?.({ phase: 'ATTACK_ARTS', result: searchedAA, ctx: cpuMoveCtx(cpuSt) });
+      if (searchedAA.move && await doCpuSearchedMove(cpuSt, searchedAA.move, 'ATTACK_ARTS')) return;
+    }
     if (await tryCpuUseArts(cpuSt, 'ATTACK_ARTS', pickCpuOffensiveArts)) return;
     // 🆕§5.6 `C-7`＝Timing が「アタックフェイズ」のピース（MAIN で使えなかった札）。
     if (await tryCpuKeyPiece(cpuSt, 'ATTACK_ARTS')) return;
@@ -1593,10 +1630,10 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     if (await tryCpuAssistGrow(cpuSt, 'ATTACK_ARTS')) return;
     // §8／§6.4 O-1 (c)＝《アタックフェイズアイコン》付きシグニ【起】（`timing:['ATTACK_ARTS']`）。
     // ⚠**MAIN 窓では出ない**（`signiActivateGate` が timing で切る）＝この窓を足すまで恒久 no-op だった。
-    if (await tryCpuSigniActivated(cpuSt, 'ATTACK_ARTS')) return;
-    if (await tryCpuLrigActivated(cpuSt, 'ATTACK_ARTS')) return;
+    if (await tryCpuSigniActivated(cpuSt, 'ATTACK_ARTS', undefined, aaSearchOn)) return;
+    if (await tryCpuLrigActivated(cpuSt, 'ATTACK_ARTS', undefined, aaSearchOn)) return;
     // 🆕§5.7 `S-7`＝《アタックフェイズアイコン》付きのトラッシュ／手札の【起】。
-    if (await tryCpuOffFieldActivated(cpuSt, 'ATTACK_ARTS')) return;
+    if (await tryCpuOffFieldActivated(cpuSt, 'ATTACK_ARTS', undefined, aaSearchOn)) return;
     await persist.commit(reduceBattle(bs, { type: 'SET_TURN_PHASE', phase: cpuNextPhase('ATTACK_ARTS') }));
     return;
   }
@@ -1699,6 +1736,10 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         fillsHand: (zi: number) => attackProfiles.get(zi)?.fillsHand ?? false,
         drawsOnAttack: (zi: number) => attackProfiles.get(zi)?.drawsCards ?? false,
         oppLife: huSt.life_cloth.length,
+        // 🆕2026-12-14（報告 2b45d1af）＝《ヘブン》で【ランサー】が渡るなら、クロスしているシグニを先に殴る。
+        ...(cpuPolicy.lethalValue > 0 ? {
+          heavenCrossed: heavenKeywordGrant(cpuSt, battleCardMap, id => liveEffectsOf(effectsMap, id, cpuSt, huSt))?.crossed,
+        } : {}),
       } : {}),
     }) ?? -1;
 

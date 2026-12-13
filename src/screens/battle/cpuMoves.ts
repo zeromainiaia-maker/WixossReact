@@ -20,7 +20,7 @@ import { payDeckTrashCost } from './deckTrashCost';
 import { payUnderSelfTrash } from './underAnySigniCost';
 import {
   applyGrowCostReduction, colorlessPayableColorsOf, isEnergyPaymentSelectionValid,
-  parseCoinCost, parseGrowCost,
+  autoExceedIndices, parseCoinCost, parseGrowCost, paySelectedExceed,
 } from './costs';
 import { withCpuBet } from './cpuBet';
 import { listCpuSigniActivated, selectEnergyIndicesForCost, type CpuActivatedChoice, type CpuEnergyReserve, type CpuSigniActivatedPickInput } from './cpuActivate';
@@ -41,7 +41,7 @@ import { payLrigDownCost, payLrigDownSelfCost } from './lrigDownCost';
 import { removeKeyToLrigTrash } from './keyZone';
 import { canGrowNow, declaredSigniOverride, effectiveLrigClass, listGrowCandidates, meetsRestriction } from './growLogic';
 import { computeEffectiveLrigLimit } from './lrigLimit';
-import { getResonaSummonCandidate, type ResonaPaymentSelection, type ResonaSummonCandidate } from './resonaSummon';
+import { getResonaSummonCandidate, payResonaAppearanceAndPlace, type ResonaPaymentSelection, type ResonaSummonCandidate } from './resonaSummon';
 import { planRiseSummon } from './riseSummon';
 import { resolveSigniZonePlacement } from './signiZoneBlock';
 import { clearZoneOnSigniLeave } from './leaveFieldZone';
@@ -824,7 +824,15 @@ export interface CpuSimBoard {
  *   **denylist にしない**＝してしまうと新しいコスト語彙が増えたときに**黙って踏み倒す**側へ倒れる。
  * ⚠ここは**探索の近似のみ**＝本番の支払いは `perform*`（そちらが正）。離場の誘発は解かない。
  */
-const CPU_SIM_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set([
+/**
+ * 🆕2026-12-14＝**この手は探索の先読みで解けない**（`applyCpuMoveSim` が null）。探索が比べたあと、貪欲な経路が
+ *   「探索の外の手」だけを使うための判定（実行は人間と同じ `perform*`＝この関数の盤面は捨てる）。
+ */
+export function cpuMoveUnsearchable(ctx: CpuMoveCtx, move: CpuMove): boolean {
+  return applyCpuMoveSim(ctx, move) === null;
+}
+
+export const CPU_SIM_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set([
   // エナ側＝呼び出し元が `payEnergy` で既に払っている（ここでは何もしない）。
   'energy', 'none', 'costScaling', 'costReplacement',
   // 盤面側＝下の `payCpuSelfCostSim` が写す。
@@ -848,10 +856,14 @@ const CPU_SIM_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set([
   //   ⚠**`handBottomDeck` は行き先がデッキの一番下**だが、探索の採点は「手札から減った」ことだけを見るので
   //     同じ扱いで足りる（デッキの順序は近似の外）。
   'discardGroups', 'discardVariable', 'discardUpTo', 'handBottomDeck',
+  // 🆕2026-12-14（バグ報告 96576c82／fcfe38b9）＝エクシード（ルリグの下のカードをルリグトラッシュへ）。
+  //   🔴旧＝載せていなかったので `WX13-002`（ハナレ）の【起】が探索の外＝場が埋まっていても貪欲に撃っていた。
+  //   支払いはシグニの【起】の CPU 経路と同じ `autoExceedIndices`（色指定 → 下から）＋`paySelectedExceed`。
+  'exceed', 'exceedColors',
   // ⚠**`trashExile`／`fieldTrashGroups`／`beat_signi`／`charmTrashVariable`／`trapToHand` は載せない**＝
   //   トラッシュ・【ビート】ゾーン・チャーム・トラップの近似をこの盤面模型が持っていない ⇒ その手は探索の外。
   // 🆕§5.7 `S-31` ② 第5段＝`fieldDown` は既に写している（上の行）。
-  //   ⚠**`exceed`／`underAnySigniTrash`／`multiZoneExile`／`life_crash`／`costSubstitute` は載せない**＝
+  //   ⚠**`underAnySigniTrash`／`multiZoneExile`／`life_crash`／`costSubstitute` は載せない**＝
   //     ルリグの下・下敷き・複数ゾーン・ライフの近似をこの盤面模型が持っていない ⇒ `null`＝その手は探索の外。
 ]);
 
@@ -894,6 +906,13 @@ function payCpuSelfCostSim(
       hand: out.hand.filter((_, i) => !drop.has(i)),
       trash: [...out.trash, ...idx.map(i => out.hand[i]).filter((n): n is string => !!n)],
     };
+  }
+  // 🆕2026-12-14＝エクシード（色指定 → 下から＝本番の CPU 経路と同じ選び方）。
+  if (cost.exceed !== undefined && cost.exceed > 0) {
+    const idx = autoExceedIndices(out, cost.exceed, cost.exceedColors, cardMap);
+    const exPaid = idx ? paySelectedExceed(out, cost.exceed, idx, cost.exceedColors, cardMap) : null;
+    if (!exPaid) return null;
+    out = exPaid;
   }
   // 🆕§5.7 `S-31` ② 第2段＝エナから落とすコスト（**本番が選んだ index をそのまま払う**）。
   if (cost.energyTrash !== undefined) {
@@ -1317,8 +1336,25 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
     // 🆕2026-09-28＝アシストグロウはアーツと同じく探索に入る（`simAssistGrow`）。
     //   ⚠旧挙動（`legacy-assistgrow`）は探索に入れない＝`null`（従来の経路が先頭を必ず使う）。
     case 'assistGrow': return policyOf(ctx).assistGrowAsArts <= 0 ? null : simAssistGrow(ctx, move, ctx.lookahead.turnPhase ?? 'MAIN');
+    // 🆕2026-12-14（バグ報告 77503cdd／4b442442）＝レゾナも探索に入る（`resonaSearch`）。
+    //   🔑支払いと配置は本番（`performSummonSigni`）と同じ `payResonaAppearanceAndPlace`＝写経しない。【出】は召喚と同じ絞り込み。
+    //   🔴旧＝探索の外＝スペル・リムーブを先に打ってから貪欲にレゾナを出していた（リムーブしなくても出せた）。
+    case 'resona': {
+      if (policyOf(ctx).resonaSearch <= 0) return null;
+      const paidR = payResonaAppearanceAndPlace(actor, move.candidate.cardNum, move.candidate.payment, move.selection, move.zone, ctx.cardMap);
+      if (!paidR) return null;
+      let cpu: PlayerState = { ...paidR.state, cpu_used_card_nums_this_turn: [...(paidR.state.cpu_used_card_nums_this_turn ?? []), move.card.CardNum] };
+      let opp = opponent;
+      const placed = move.candidate.cardNum;
+      for (const e of cpuOnPlayEffectsOf(placed, cpu, opp, ctx.lookahead)) {
+        const after = simulateEffect(e, placed, cpu, opp, lctxOf('MAIN'));
+        if (!after) continue;
+        cpu = after.cpu; opp = after.opp;
+      }
+      return { cpu, opp };
+    }
     // 🔴engine だけでは写せない（実行関数の盤面操作を写経しない＝§5.6.3）。探索はこの手を扱わない。
-    case 'resona': case 'rise': case 'piece': return null;
+    case 'rise': case 'piece': return null;
     // 🆕§5.7 `S-17` 第2段＝**アタックの近似適用**（下の `simAttack` が本体・限界もそこに書いてある）。
     case 'signiAttack': return simAttack(ctx, move.zone, move.id);
     case 'lrigAttack': return simLrigAttack(ctx);
@@ -1327,7 +1363,7 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
 
 /** 探索用の適用ができる手の種類（できないものは従来の優先順に委ねる＝上の `applyCpuMoveSim`）。 */
 export const CPU_SIM_APPLICABLE_KINDS: ReadonlySet<CpuMoveKind> =
-  new Set<CpuMoveKind>(['energy', 'grow', 'deploy', 'remove', 'assistGrow', 'activate', 'lrigActivate', 'offFieldActivate', 'arts', 'spell', 'signiAttack', 'lrigAttack']);
+  new Set<CpuMoveKind>(['energy', 'grow', 'deploy', 'remove', 'assistGrow', 'resona', 'activate', 'lrigActivate', 'offFieldActivate', 'arts', 'spell', 'signiAttack', 'lrigAttack']);
 
 /**
  * 🆕**その手が作戦データ（`S-2`）のどの「手」に当たるか**（§5.7 `S-14`・2026-09-21）。

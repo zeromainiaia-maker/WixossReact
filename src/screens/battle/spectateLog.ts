@@ -21,6 +21,22 @@ export function spectateLogLabel(line: string, cpuSeat: 'host' | 'guest' | null)
 }
 
 /**
+ * 🆕2026-12-14（§5.7 `S-38`・報告 `7ee7f04d`）＝**CPU観戦の最初の2手**＝①最初に配られた手札 ②マリガン（引き直し）。
+ *   🔑観戦画面と観戦の報告の再現（`scripts/replaySpectateReport.ts`）が**同じこの1本**で作る＝手数がずれない。
+ *   ⚠旧（〜v0.856）は①が無く、1手目から引き直した後の手札だった＝それより前の版の報告とは手数が1つずれる。
+ */
+export function spectateOpeningFrames(
+  setup: { dealtRow: BattleStateRow; seatLogs: { host: string[]; guest: string[] } }, afterMulliganRow: BattleStateRow,
+): { row: BattleStateRow; newLogs: string[] }[] {
+  const dealtLogs = ['[A] 最初の手札（5枚）', '[B] 最初の手札（5枚）'];
+  const mulliganLogs = [
+    ...setup.seatLogs.host.map(l => spectateLogLabel(l, 'host')),
+    ...setup.seatLogs.guest.map(l => spectateLogLabel(l, 'guest')),
+  ];
+  return [{ row: setup.dealtRow, newLogs: dealtLogs }, { row: afterMulliganRow, newLogs: mulliganLogs }];
+}
+
+/**
  * 🆕**フェイズ移行の行**（2026-12-06 ユーザー要望＝「CPU観戦にもフェイズ移行などのログを出す・オンライン戦と同じログに」）。
  * 🔑**対戦画面（`BattleScreen` のフェイズ監視）と観戦の両方がこの1本で書く**＝文言が割れない。
  * `who` は行頭の名乗り（対戦＝`あなた`／`CPU`・観戦＝`A`／`B`）。

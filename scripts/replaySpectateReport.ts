@@ -27,7 +27,7 @@ import { mulberry32, random, setRng } from '../src/engine/rng';
 import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
 import { createHeadlessMatch } from '../src/screens/battle/controller/headlessMatch';
 import { buildHeadlessRow } from '../src/screens/battle/controller/headlessSetup';
-import { createSpectateLogStream, spectateLogLabel } from '../src/screens/battle/spectateLog';
+import { createSpectateLogStream, spectateOpeningFrames } from '../src/screens/battle/spectateLog';
 import { resolveSelfPlayDeck, type SelfPlayDeck } from './selfPlayDecks';
 import { cardCsvRelPaths } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 
@@ -87,8 +87,9 @@ const setup = buildHeadlessRow({ seats: { host: a, guest: b }, hostId: HOST, fir
 const m = createHeadlessMatch(setup.row, { cards, initialLogs: setup.logs, cpuPlans: { host: a.plan, guest: b.plan } });
 
 interface Frame { newLogs: string[]; row: BattleStateRow }
-const logs = [...setup.seatLogs.host.map(l => spectateLogLabel(l, 'host')), ...setup.seatLogs.guest.map(l => spectateLogLabel(l, 'guest'))];
-const frames: Frame[] = [{ newLogs: [...logs], row: m.row() }];
+// 🆕2026-12-14（§5.7 `S-38`）＝観戦画面と同じ最初の2手（配られた手札 → 引き直し）。
+const frames: Frame[] = spectateOpeningFrames(setup, m.row());
+const logs = frames.flatMap(f => f.newLogs);
 const stream = createSpectateLogStream(m);   // 観戦画面と同じ区切り（フェイズ・増減の行を含む）
 for (let i = 0; i < 4000; i++) {
   const kind = await m.step();

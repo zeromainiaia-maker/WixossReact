@@ -395,7 +395,12 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
     const rankGood = (a: string, b: string) => (sideTarget.upFirst ? up(b) - up(a) : 0) || rankByMode(a, b);
     // 🆕2026-12-01（バグ報告 e309bd6b）＝「ダウンする」は**既にダウンしている札を後ろへ**（選んでも何も起きない）。
     //   🔴旧＝《アークゲイン》のバーストで、アップのセンタールリグではなくアタック済み（ダウン）のシグニをダウンした。
-    const wasted = (id: string) => Number(action?.type === 'DOWN' && targetIsAlreadyDown(id, ctx.cpuState, ctx.oppState));
+    //   🆕2026-12-14（CPU観戦の報告 2b45d1af）＝攻撃のキーワード（【ランサー】ほか）を**自分の**ダウンしている（アタック済みの）シグニへ渡しても
+    //     このターンはもう使えない＝後ろへ。🔴旧＝《ヘブン》の【ランサー】をアタック済みの《幻獣　ウサ》に渡していた。
+    const attackKw = action?.type === 'GRANT_KEYWORD'
+      && /ランサー|アサシン|クラッシュ/.test(String((action as { keyword?: unknown }).keyword ?? ''));
+    const wasted = (id: string) => Number((action?.type === 'DOWN' || (attackKw && isCpuOwned(id, cpuState)))
+      && targetIsAlreadyDown(id, ctx.cpuState, ctx.oppState));
     const good = candidates.filter(favorable).sort((a, b) => (wasted(a) - wasted(b)) || rankGood(a, b));
     const bad = candidates.filter(id => !favorable(id)).sort((a, b) => value(a) - value(b));
     ordered = inter.optional ? good : [...good, ...bad];

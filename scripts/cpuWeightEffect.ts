@@ -55,6 +55,8 @@ export interface WeightEffectRow {
  */
 export function isLiveSearchPhase(phase: string, searchAttacks: boolean): boolean {
   if (phase === 'MAIN') return true;
+  // 🆕2026-12-14＝自分のアーツステップの【起】も探索で比べる（`attackArtsSearch`・既定1）。
+  if (phase === 'ATTACK_ARTS') return true;
   return phase === 'ATTACK_SIGNI' && searchAttacks;
 }
 

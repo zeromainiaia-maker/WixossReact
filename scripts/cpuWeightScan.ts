@@ -144,6 +144,13 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'deckSamples', base: 1, values: [4] },
   { key: 'cheerValue', base: 0, values: [1] },
   { key: 'optionalCostLookahead', base: 0, values: [1] },
+  // ── 🆕2026-12-14＝手番の側の手札を上限で切る／使っても手札が減らないスペルの加点。
+  { key: 'handLimitCap', base: 1, values: [0] },
+  { key: 'spellCycleBonus', base: 200, values: [0, 1000] },
+  { key: 'attackArtsSearch', base: 1, values: [0] },
+  { key: 'resonaSearch', base: 1, values: [0] },
+  { key: 'turnEndTrashValue', base: 1, values: [0] },
+  { key: 'lethalValue', base: 20000, values: [0, 40000] },
 ];
 
 /**

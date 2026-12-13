@@ -24,7 +24,7 @@ import {
   SPECTATE_ACTIVE_KEY, SPECTATE_FRAME_KEY, clearSpectateRecording, loadSpectateRecording, saveSpectateRecording,
 } from '../utils/spectateStore';
 import { BUILD_ID } from '../version';
-import { createSpectateLogStream, spectateLogLabel } from './battle/spectateLog';
+import { createSpectateLogStream, spectateOpeningFrames } from './battle/spectateLog';
 import { cardsForMatch } from './battle/matchCards';
 
 /**
@@ -198,11 +198,12 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
         cpuPlans: { host: toHeadlessDeck(a).plan, guest: toHeadlessDeck(b).plan },
       });
       // 🆕2026-09-22＝**表示用のログは [A]/[B] 付き**（`spectateLog.ts`＝両席とも `[CPU]` で出るので誰の行動か読めなかった）。
-      logs = [
-        ...setup.seatLogs.host.map(l => spectateLogLabel(l, 'host')),
-        ...setup.seatLogs.guest.map(l => spectateLogLabel(l, 'guest')),
-      ];
-      frames = [{ row: m.row(), logCount: logs.length, newLogs: [...logs] }];
+      // 🆕2026-12-14（§5.7 `S-38`）＝最初に配られた手札 → 1手目に引き直し（`spectateOpeningFrames`＝再現ツールと共有）。
+      logs = [];
+      frames = spectateOpeningFrames(setup, m.row()).map(f => {
+        logs.push(...f.newLogs);
+        return { row: f.row, logCount: logs.length, newLogs: f.newLogs };
+      });
       // 🆕2026-12-06＝フェイズ移行・手札/ライフ/コインの増減の行も出す（対戦画面と同じ＝`createSpectateLogStream`）。
       const stream = createSpectateLogStream(m);
       for (let i = 0; i < MAX_STEPS; i++) {

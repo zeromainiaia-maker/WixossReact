@@ -6,6 +6,26 @@ import { evalCondition } from '../../engine/execUtils';
 import type { ExecCtx } from '../../engine/effectExecutor';
 import { liveEffectsOf } from '../../engine/triggerCollect';
 import { condAll } from '../../engine/effectConditions';
+import { collectCrossStates } from '../../engine/effectEngine';
+
+/**
+ * 🆕2026-12-14（CPU観戦の報告 2b45d1af）＝**このターンの《ヘブン》で攻撃のキーワード（【ランサー】ほか）が渡る見込み**。
+ *   クロス状態のシグニが2体以上・そのうち1体以上がアップ・味方の場（ルリグ・シグニ）に「《ヘブン》したとき」に
+ *   キーワードを与える【自】がある。🔑渡る先は**まだアタックしていないシグニ**＝クロスしていないシグニを後に殴らせる
+ *   （《四結獣娘　緑姫》＝「あなたのシグニが《ヘブン》したとき、あなたのシグニ１体を対象とし、それは【ランサー】を得る」）。
+ *   ⚠近似（条件・ターン1回は見ない）＝アタックの順番と勝ち筋の見積もりだけに使う。
+ */
+export function heavenKeywordGrant(
+  st: PlayerState, cardMap: Map<string, CardData>, effectsOf: (id: string) => readonly CardEffect[],
+): { crossed: boolean[] } | null {
+  const crossed = collectCrossStates(st, cardMap);
+  const zones = [0, 1, 2].filter(z => crossed[z]);
+  if (zones.length < 2 || zones.every(z => st.field.signi_down?.[z])) return null;
+  const sources = [st.field.lrig.at(-1), ...[0, 1, 2].map(z => st.field.signi[z]?.at(-1))].filter((n): n is string => !!n);
+  const grants = sources.some(id => effectsOf(id).some(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_HEAVEN')
+    && ((j: string) => j.includes('"type":"GRANT_KEYWORD"') && /"keyword":"(ランサー|Ｓランサー|Sランサー|アサシン|ダブルクラッシュ)"/.test(j))(JSON.stringify(e.action))));
+  return grants ? { crossed } : null;
+}
 
 /**
  * CPU の**選択の精緻化**（§8／§6.4 `O-1` (g)）＝「どれを出すか／どれで殴るか」を盤面から決める純関数。
@@ -193,6 +213,11 @@ export function pickCpuAttackZone(p: {
   fillsHand?: (zone: number) => boolean;
   /** アタック時の【自】でカードを（枚数で）引く。`fillsHand` と組で使う。 */
   drawsOnAttack?: (zone: number) => boolean;
+  /**
+   * 🆕2026-12-14（報告 2b45d1af）＝《ヘブン》で攻撃のキーワードが渡るときのクロス状態（`heavenKeywordGrant`）。
+   *   🔑**クロスしているシグニを先に**殴らせる＝ヘブンで渡るキーワードを、まだアタックしていないシグニが受け取れる。
+   */
+  heavenCrossed?: readonly boolean[];
 }): number | null {
   const attackable = [...p.attackable].sort((a, b) => a - b);
   if (attackable.length === 0) return null;
@@ -211,6 +236,7 @@ export function pickCpuAttackZone(p: {
     if (!v2) return r.v === 'life' ? 0 : r.v === 'winBattle' ? 1 : 2;
     if (r.crashes > 0 && p.oppLife === 0) return 1;
     if (fillFirst(r.z)) return 1.5;
+    if (p.heavenCrossed?.[r.z] && rows.some(o => !p.heavenCrossed![o.z])) return 1.8;
     if (r.opens && blockedAlly(r.z)) return 2;
     if (r.crashes > 0) return 5;
     if (r.v === 'winBattle') return 3;

@@ -39,7 +39,7 @@ import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserU
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
 import { applyDeclaredZoneClassOverride, evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
-import { fieldEffectBanishRedirectToTrash, collectDrawLimits } from '../src/engine/effectEngine';
+import { fieldEffectBanishRedirectToTrash, collectDrawLimits, collectCrossStates } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
 // 5.3 O-60 第3・第4バッチ＝payload 化した収集経路（旧実装は全部 EffectText を regex で読んでいた）。
 import { collectLrigNameAliases, collectCopiedLrigAutoEffects, collectCopiedLrigContinuousEffects, collectDeployCountLimit, collectGrantedFromUnderSigni } from '../src/engine/effectEngine';
@@ -224,7 +224,7 @@ import { performCpuMulligan } from '../src/screens/battle/controller/performMull
 import { decideCpuInteractionResponse } from '../src/screens/battle/cpuInteractionRespond';
 import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
 import { listCpuRemoves, removeSigniSim } from '../src/screens/battle/cpuMoves';
-import { listCpuGrows, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
+import { listCpuGrows, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
 import { assistGrowKindsOf, pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow } from '../src/screens/battle/cpuAssistGrow';
 import { searchCpuMove } from '../src/screens/battle/cpuSearch';
 import { buildCpuGrowReserve, cpuChargeNeedOf, withEnaPayRank } from '../src/screens/battle/cpuGrowReserve';
@@ -320,9 +320,9 @@ import { signiClauseColorFilter, hasAllSubject, stripRuleParens } from '../src/d
 import { checkKeyPieceUse, keyPieceCostOf, lrigsOnFieldOf, pieceIgnoresLrigCountRule } from '../src/screens/battle/keyPieceUseGate';
 import { cpuCanHandleKeyPiece, pickCpuKeyPiece } from '../src/screens/battle/cpuKeyPiece';
 import { CPU_ARTS_DECLINABLE_COST_KEYS, CPU_ARTS_PAYABLE_COST_KEYS, CPU_UNSUPPORTED_ACTION_TYPES, cpuCanPayArtsWithEnergyOnly, defensiveKindOf, listCpuArts, hasBlockedAttacker, hasCpuUnsupportedAction, hasIncomingThreat, pickCpuOffensiveArts, pickCpuResponseArts, removalTargetExists, responseArtsAllowedKinds } from '../src/screens/battle/cpuArts';
-import { spectateLogLabel, spectateDerivedLogs, phaseChangeLogLine } from '../src/screens/battle/spectateLog';
+import { spectateLogLabel, spectateDerivedLogs, phaseChangeLogLine, spectateOpeningFrames } from '../src/screens/battle/spectateLog';
 import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
-import { cpuAttackValueOf, deferSpeculativeRemove, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
+import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
 import { BOARD_WEIGHTS, evaluateBoard, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
@@ -34582,6 +34582,94 @@ test('batch5c2 colorMatchesCostTrashed: コスト記録色の正負候補／記�
 // 2026-12-14（バグ報告 574def52）＝任意コストで手札を捨てた札が `last_cost_trashed_cards` に載らず、
 //   `WX12-030`「捨てたスペルと共通する色を持つスペルを探す」が CPU・効果で出たときに必ず空振りした。
 //   即時適用（候補が枚数ちょうど）と選択（候補が多い）の2経路とも記録することを確かめる。
+test('2026-12-14 S-38 CPU観戦：最初に配られた手札 → 1手目に引き直し（観戦画面と再現ツールが同じ1本）', () => {
+  const dealt = { host_state: { hand: ['D1', 'D2'] }, guest_state: { hand: ['G1'] } } as unknown as BattleStateRow;
+  const after = { host_state: { hand: ['N1', 'N2'] }, guest_state: { hand: ['G1'] } } as unknown as BattleStateRow;
+  const fr = spectateOpeningFrames({ dealtRow: dealt, seatLogs: { host: ['[CPU] 引き直し: 2枚'], guest: ['[CPU] 引き直さない'] } }, after);
+  eq(fr.length, 2, '🔴観戦の最初が2手（配られた手札・引き直し）になっていない');
+  ok(fr[0].row === dealt && fr[1].row === after, '🔴0手目が配られた手札・1手目が引き直し後になっていない');
+  eq(fr[1].newLogs.join('/'), '[A] 引き直し: 2枚/[B] 引き直さない', '🔴引き直しのログが1手目に出ない／席の表記が違う');
+  ok(!fr[0].newLogs.some(l => l.includes('引き直')), '🔴配られた手札の手に引き直しのログが出た');
+  const setupSrc = fs.readFileSync(join(root, 'src/screens/battle/controller/headlessSetup.ts'), 'utf-8');
+  ok(/performCpuMulligan\(\{ state: dealt, cardMap, policy \}\)/.test(setupSrc) && /host_state: host\.dealt, guest_state: guest\.dealt/.test(setupSrc),
+    '🔴配られた手札の盤面がマリガンに渡した盤面と別物');
+  for (const f of ['src/screens/SpectateScreen.tsx', 'scripts/replaySpectateReport.ts']) {
+    ok(/spectateOpeningFrames\(setup, m\.row\(\)\)/.test(fs.readFileSync(join(root, f), 'utf-8')), `🔴${f} が最初の2手を共有の関数で作っていない（手数がずれる）`);
+  }
+});
+
+test('2026-12-14 S-37 クロス状態は盤面から判定する（field.cross_state は対戦の流れで書かれない）／《爆打》の【ランサー】', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  // 《幻獣　アクティルフ》｜《幻獣　ウサ》｜《幻獣　カメ》＝ウサとカメがクロス（報告 2b45d1af の盤面）。
+  const ACT = 'WX11-046#1', USA = 'WX07-029#1', KAME = 'WX07-043#1';
+  const st = mkState({ signi: [ACT, USA, KAME], lrig: ['WX07-004#1'] });
+  eq(JSON.stringify(collectCrossStates(st, cm as Map<string, CardData>)), JSON.stringify([false, true, true]), '前提崩れ＝ウサとカメがクロスしていない');
+  ok(st.field.cross_state === undefined, '前提崩れ＝テストの盤面に cross_state がある');
+  ok(matchesStateFilter(st, 1, { crossState: true }, cm as Map<string, CardData>), '🔴クロスしているシグニを「クロス状態」と判定しない');
+  ok(!matchesStateFilter(st, 0, { crossState: true }, cm as Map<string, CardData>), '🔴クロスしていないシグニを「クロス状態」と判定した');
+  // 《爆打》＝「あなたの場にクロス状態のシグニがある場合、それは追加で【ランサー】を得る」。旧＝常に条件不成立。
+  const eff = effectsMap.get('WX07-072')!.find(e => e.effectId === 'WX07-072-E1')!;
+  const ctx = { ...mkCtx({}, {}, 'WX07-072#9'), cardMap: cm as Map<string, CardData> } as ExecCtx;
+  ctx.ownerState = st;
+  let r = executeEffect(eff, ctx);
+  for (let i = 0; i < 4 && !r.done; i++) {
+    const pending = r.pending as { type: string };
+    if (pending.type !== 'SELECT_TARGET') break;
+    r = resumeSelectTarget([USA], pending as never, { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs,
+      lastProcessedCards: r.lastProcessedCards, storedTargetCards: r.storedTargetCards ?? ctx.storedTargetCards } as ExecCtx);
+  }
+  ok(r.done, '爆打が解決しきらない');
+  ok((r.ownerState.keyword_grants?.[USA] ?? []).includes('ランサー'), '🔴クロス状態のシグニがあるのに《爆打》で【ランサー】を得ない');
+}));
+
+test('2026-12-14 S-37 CPU：ヘブンの【ランサー】を見込んだ順番・渡す先・とどめの見積もり', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const ACT = 'WX11-046#1', USA = 'WX07-029#1', KAME = 'WX07-043#1';
+  const effectsOf = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  const me = mkState({ signi: [ACT, USA, KAME], lrig: ['WX07-004#1'] });
+  const heaven = heavenKeywordGrant(me, cm as Map<string, CardData>, effectsOf);
+  ok(!!heaven, '🔴《四結獣娘　緑姫》（ヘブンしたとき【ランサー】）がいるのにヘブンの見込みが無い');
+  ok(!heavenKeywordGrant(mkState({ signi: [ACT, USA, KAME] }), cm as Map<string, CardData>, effectsOf), '🔴キーワードを渡す札がいないのにヘブンの見込みがある');
+  // 順番＝クロスしているシグニを先に（アクティルフは後でヘブンの【ランサー】を受け取る）。
+  const zone = pickCpuAttackZone({ attackable: [0, 1, 2], attackerPower: () => 10000, facingPower: () => 2000,
+    crashes: () => 0, benefit: () => true, heavenCrossed: heaven!.crossed });
+  ok(zone === 1 || zone === 2, `🔴ヘブンの【ランサー】が渡るのにクロスしていないシグニから殴る（${zone}）`);
+  eq(pickCpuAttackZone({ attackable: [0, 1, 2], attackerPower: () => 10000, facingPower: () => 2000, crashes: () => 0, benefit: () => true }), 0,
+    'ヘブンを渡さない呼び出しはゾーン番号順のまま');
+  // 渡す先＝アタック済み（ダウン）のシグニへ攻撃のキーワードを渡さない。
+  const down = mkState({ signi: [ACT, USA, KAME], down: [false, true, true] });
+  const pick = pickCpuTargets({ type: 'SELECT_TARGET', candidates: [USA, ACT], count: 1, optional: false, targetScope: 'self_field',
+    thenAction: { type: 'GRANT_KEYWORD', keyword: 'ランサー' } } as never, { cpuState: down, oppState: mkState({}), cardMap: cm });
+  eq(JSON.stringify(pick), JSON.stringify([ACT]), '🔴【ランサー】をアタック済みのシグニに渡した');
+  // とどめ＝割れる枚数が相手のライフを超える盤面に加点（相手の手札0）。
+  const opp = mkState({ signi: ['WD01-013#g1', 'WD01-013#g2', 'WD01-017#g1'], life: 2, hand: 0 });
+  const lctx = { cardMap: cm as Map<string, CardData>, effectsOf, effectsMap: effectsMap as never, turnPhase: 'MAIN' as const, isCpuTurn: true };
+  const lancer = { ...me, keyword_grants: { [USA]: ['ランサー'] } } as PlayerState;
+  const gain = (pol: typeof DEFAULT_CPU_POLICY) => evaluateBoard(lancer, opp, { ...lctx, policy: pol }) - evaluateBoard(me, opp, { ...lctx, policy: pol });
+  const off = patchCpuPolicy(DEFAULT_CPU_POLICY, 'lethalValue=0');
+  ok(gain(DEFAULT_CPU_POLICY) - gain(off) >= DEFAULT_CPU_POLICY.lethalValue, `🔴【ランサー】で決着できる盤面を加点しない（${gain(DEFAULT_CPU_POLICY)} / ${gain(off)}）`);
+}));
+
+test('2026-12-14 S-37 CPU：手札は上限までしか数えない（手番の側）・ターン終了時にトラッシュする予定のシグニ・レゾナとエクシードを探索する', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const effectsOf = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  const lctx = { cardMap: cm as Map<string, CardData>, effectsOf, effectsMap: effectsMap as never, turnPhase: 'MAIN' as const, isCpuTurn: true };
+  const opp = mkState({ hand: 3 });
+  const h = (n: number) => evaluateBoard(mkState({ hand: n }), opp, lctx);
+  eq(h(9), h(6), '🔴手番の側の手札を上限（6）より多く数えた＝ターン終了時に捨てる札を得と見ている');
+  ok(h(6) > h(5), '上限までの手札は数える');
+  const legacy = patchCpuPolicy(DEFAULT_CPU_POLICY, 'handLimitCap=0');
+  ok(evaluateBoard(mkState({ hand: 9 }), opp, { ...lctx, policy: legacy }) > evaluateBoard(mkState({ hand: 6 }), opp, { ...lctx, policy: legacy }), '旧挙動（handLimitCap=0）は枚数どおり');
+  // ターン終了時にトラッシュする予定のシグニはパワーを数えない（報告 c888a4a5）。
+  const SIG = 'WX22-047#1';
+  const base = mkState({ signi: [SIG, null, null] });
+  const doomed = { ...base, turn_end_field_trash_targets: [SIG] } as PlayerState;
+  ok(evaluateBoard(doomed, opp, lctx) < evaluateBoard(base, opp, lctx), '🔴ターン終了時にトラッシュするシグニを残るシグニと同じに数えた');
+  // 探索の対象＝レゾナ（報告 77503cdd／4b442442）・エクシードのコスト（ハナレ）。
+  ok(CPU_SIM_APPLICABLE_KINDS.has('resona'), '🔴レゾナが探索の外');
+  ok(CPU_SIM_PAYABLE_COST_KEYS.has('exceed'), '🔴エクシードのコストを先読みで払えない');
+}));
+
 test('2026-12-14 WX12-030: 任意コストで手札から捨てたスペルの色で探せる（即時適用・選択の両経路）', () => withSavedCursor(() => {
   const eff = [...effectsMap.values()].flat().find(e => e.effectId === 'WX12-030-E1');
   ok(!!eff, 'WX12-030-E1 live effect');
@@ -93137,7 +93225,10 @@ test('§5.7 S-16 探索の配線：既定は幅0（挙動不変）・実行は�
   }
   // ④ 探索が扱えない手は**従来の優先順のまま**（`cpuSearchOn` で止めない）＝止めると CPU がレゾナもライズも出さなくなる
   //   🆕2026-09-28＝アシストグロウは探索に入った（アーツと同じ）＝ここから外し、下の⑤で「探索が有効なら打たない」を見る。
-  for (const call of ['tryCpuResona(newCpuSt)', 'tryCpuRise(newCpuSt)', "tryCpuKeyPiece(newCpuSt, 'MAIN')"]) {
+  //   🆕2026-12-14（報告 77503cdd）＝レゾナも探索に入った＝探索が有効なら「先読みで解けないレゾナ」だけを貪欲に出す。
+  ok(/await tryCpuResona\(newCpuSt, undefined, cpuSearchOn && cpuPolicy\.resonaSearch > 0\)/.test(battle),
+    '🔴探索が有効なのにレゾナを探索の外で先に出す（スペル・リムーブとの順番を比べない）');
+  for (const call of ['tryCpuRise(newCpuSt)', "tryCpuKeyPiece(newCpuSt, 'MAIN')"]) {
     const line = battle.split('\n').find(l => l.includes(call) && l.includes('await'));
     ok(!!line && !line.includes('cpuSearchOn'), `🔴探索の外に置いた手（${call}）まで探索の有無で止めている`);
   }
@@ -93194,7 +93285,8 @@ test('§5.7 S-35: 「実機が探索するフェイズ」の判定が実機と�
   ok(isLiveSearchPhase('MAIN', false), 'MAIN は実機でも探索する');
   eq(isLiveSearchPhase('ATTACK_SIGNI', false), false, '🔴`searchAttacks` が無いのにアタックを数えている');
   ok(isLiveSearchPhase('ATTACK_SIGNI', true), '`searchAttacks` のときはアタックも実機の判断');
-  for (const p of ['ENERGY', 'GROW', 'ATTACK_ARTS', 'ATTACK_LRIG', 'UP']) {
+  ok(isLiveSearchPhase('ATTACK_ARTS', false), '🆕2026-12-14＝自分のアーツステップの【起】も実機で探索する（`attackArtsSearch`）');
+  for (const p of ['ENERGY', 'GROW', 'ATTACK_LRIG', 'UP']) {
     eq(isLiveSearchPhase(p, true), false, `🔴${p} を実機の探索フェイズと判定している`);
   }
   // 🔑**実機側の条件とズレたら落とす**＝`BattleScreen` が探索を呼ぶのは MAIN（`cpuSearchOn`）。
@@ -93354,7 +93446,8 @@ test('§5.7 S-16 探索用の1手適用：支払い・使用済みの印を写�
   eq(listCpuMoves({ ...ctx, actor: afterEnergy!.cpu }, 'ENERGY', { pendingSpell: false }).length, 0,
     '🔴エナチャージ後も候補が残る（1ターン1回の印を刻んでいない）');
   // ⑤ 🔴**まだ適用できない手は `null`**（実行関数の盤面操作を写経しない＝§5.6.3）＝「弱い手」として0点で並べない
-  for (const kind of ['resona', 'rise', 'piece'] as const) {
+  // 🆕2026-12-14（報告 77503cdd）＝レゾナは探索に入った（支払いは本番と同じ `payResonaAppearanceAndPlace`）。
+  for (const kind of ['rise', 'piece'] as const) {
     eq(CPU_SIM_APPLICABLE_KINDS.has(kind), false, `🔴${kind} を「適用できる」と宣言しているのに実装が無い`);
   }
   // 🆕2026-09-28＝アシストグロウは適用できる（`simAssistGrow`＝アーツと同じく探索に入る）。
@@ -93558,7 +93651,7 @@ test('§5.7 S-7 場以外の【起】：提示の判定は人間と CPU で1本�
     '🔴人間のターンのアーツステップに CPU の手札【起】が配線されていない');
   // 画面の配線＝MAIN とアタックフェイズの両方・実行は人間と同じ関数
   ok(/tryCpuOffFieldActivated\(newCpuSt, 'MAIN'\)/.test(battle), '🔴CPU のメインフェイズに場以外の【起】が配線されていない');
-  ok(/tryCpuOffFieldActivated\(cpuSt, 'ATTACK_ARTS'\)/.test(battle), '🔴CPU のアタックフェイズに場以外の【起】が配線されていない');
+  ok(/tryCpuOffFieldActivated\(cpuSt, 'ATTACK_ARTS'[,)]/.test(battle), '🔴CPU のアタックフェイズに場以外の【起】が配線されていない');
   ok(/await executeTrashActivated\(choice\.cardNum, choice\.effect, sel\.energy, sel\.handDiscard, sel\.exceed, sel\.trashExile, actorCtx\)/.test(battle)
     && /await executeHandActivated\(choice\.cardNum, choice\.handIndex, choice\.effect, \{ energy: choice\.selections\.energy, fieldTrash: choice\.fieldTrash \}, actorCtx\)/.test(battle),
     '🔴CPU の場以外の【起】が人間と同じ実行関数を通っていない');
@@ -94376,7 +94469,8 @@ test('2026-12-01 CPU の除去の対象：ダウンしたシグニの正面で�
   const chosen = (pickCpuTargetsByLookahead(res.pending, after, lctx, heuristic) ?? heuristic).map(getCardNumG).join();
   eq(chosen, PANDAN, `🔴アップしているシグニの正面（パンダン）ではなく ${chosen} を除去した（ライフに通らない）`);
   // 反転確認＝旧挙動（`legacy-targetturndamage`）では報告どおりヒャッコを選ぶ（A/B の口）。
-  const legacy = { ...lctx, policy: CPU_POLICIES['legacy-targetturndamage'] };
+  // ⚠2026-12-14＝`turnDamage` の既定が 3000 になったので、旧挙動は両方を 0 にして測る。
+  const legacy = { ...lctx, policy: patchCpuPolicy(CPU_POLICIES['legacy-targetturndamage'], 'turnDamage=0') };
   eq((pickCpuTargetsByLookahead(res.pending, after, legacy, heuristic) ?? heuristic).map(getCardNumG).join(), HYAKKO,
     '前提崩れ＝旧挙動でも報告の手（ヒャッコ）にならない');
 }));
@@ -94690,7 +94784,8 @@ test('§5.7 S-21 探索の目的関数：「打たない」を割る計器／行
   //   ⚠**この3つを混ぜて「探索は打たないを選ぶ」と読まない**（実測では 58 のうち 12 が①だった）。
   // 🔑軸は2本とも**数値**（分岐 flag ではない＝`cpuPolicy.ts` の規律）で、**既定 0＝挙動不変**。
   eq(DEFAULT_CPU_POLICY.actionBias, 0, '🔴既定で「行動への下駄」が効いている（実機の挙動が変わる）');
-  eq(DEFAULT_CPU_POLICY.boardWeights.turnDamage, 0, '🔴既定で `turnDamage` が効いている（実機の挙動が変わる）');
+  // 🆕2026-12-14（報告 929d142b）＝既定を 3000 にした（ダウンしたシグニを退かしてアップのシグニを出し直す手が見える）。
+  eq(DEFAULT_CPU_POLICY.boardWeights.turnDamage, 3000, '🔴`turnDamage` の既定が変わった（S-37）');
   for (const n of ['search-damage', 'search-act', 'search-act-mild', 'search-damage-act', 'damage-only']) {
     ok(!!CPU_POLICIES[n], `🔴S-21 の A/B プリセット \`${n}\` が消えている＝目的関数の判断が再現できない`);
   }
@@ -94719,10 +94814,10 @@ test('§5.7 S-21 探索の目的関数：「打たない」を割る計器／行
   const oppTurn = evaluateBoard(lane0(), lane0(), dmgLctx(false));
   eq(myTurn - oppTurn, 2 * T,
     `🔴「このターンに通るダメージ」が手番で入れ替わっていない（${myTurn} / ${oppTurn}）＝左右対称のままだ`);
-  // ⚠**既定（`turnDamage: 0`）では手番で差が出ない**＝入れる前と同じ振る舞い。
+  // 🆕2026-12-14（S-37・報告 929d142b）＝既定を `turnDamage: 3000` にした＝手番で差が出るのが正しい。
   const plain = (isCpuTurn: boolean) => evaluateBoard(lane0(), lane0(),
     { cardMap: cm as Map<string, CardData>, effectsOf: () => [], powersOf: () => new Map<string, number>(), isCpuTurn });
-  eq(plain(true) - plain(false), 0, '🔴既定の重みなのに手番で盤面の点数が変わる（挙動不変でない）');
+  eq(plain(true) - plain(false), 2 * DEFAULT_CPU_POLICY.boardWeights.turnDamage, '🔴既定の `turnDamage` が手番で効いていない');
   // 🔴**ダウンしているシグニは「このターン殴れる」に数えない**＝
   //   これが【起】の《ダウン》コストの値段（`evaluateBoard` は `signi_down` を他のどの項でも見ていない）。
   const downed = lane0();
@@ -95705,7 +95800,7 @@ test('§5.6 C-5 アシストグロウ・レゾナ：候補は人間と同じ関�
   // ③🔴配線の固定＝候補・実行を人間専用のクロージャに戻さない
   const battle = battleScreenSource();
   ok(/listAssistGrowCandidates\(\{ state: my,/.test(battle), '🔴人間のアシストグロウ候補が listAssistGrowCandidates を通っていない');
-  ok(/await tryCpuAssistGrow\(newCpuSt\)/.test(battle) && /await tryCpuResona\(newCpuSt\)/.test(battle), '🔴CPU のメインフェイズにアシストグロウ／レゾナが無い');
+  ok(/await tryCpuAssistGrow\(newCpuSt\)/.test(battle) && /await tryCpuResona\(newCpuSt[,)]/.test(battle), '🔴CPU のメインフェイズにアシストグロウ／レゾナが無い');
   ok(/await performAssistGrow\(card, side, costIndices, \{\r?\n\s+owner: my/.test(battle), '🔴人間のアシストグロウが performAssistGrow を通っていない');
   ok(!/const executeAssistGrow = async[^\n]*\n\s+[^\n]*\n\s+[^\n]*\n\s+if \(!isMyTurn/.test(battle),
     '🔴アシストグロウの実行が再び「自分のターンだけ」に戻った（相手のアタックフェイズの候補が押しても無反応になる）');

@@ -2,6 +2,7 @@ import { perCardLossOf } from '../../engine/abilityStamps';
 import type { CardData, PlayerState } from '../../types';
 import { countBarrierTokens, getCardNum, cardOf, LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD } from '../../engine/execUtils';
 import { hasKeyword } from '../../utils/keywords';
+import { isCrossZone } from '../../engine/effectEngine';
 
 /**
  * 🆕**作戦データの「使うタイミング」で数える特殊状態の一覧**（2026-09-26 ユーザー要望・一覧はユーザー確認済み）。
@@ -163,7 +164,8 @@ export function countCardsInState(
     case 'infected': return withSigni(z => (f.signi_virus?.[z] ?? 0) > 0);
     case 'awakened': return withSigni((_, id) => (st.awakened_signi ?? []).includes(id));
     case 'drive': return withSigni((_, id) => (st.lrig_riding_signi ?? []).includes(id));
-    case 'cross': return withSigni(z => !!f.cross_state?.[z]);
+    // 🆕2026-12-14＝盤面から判定する（`field.cross_state` は対戦の流れで書かれない）。
+    case 'cross': return withSigni(z => isCrossZone(st, z, cardMap));
     case 'armor': return withSigni(z => !!f.signi_armor?.[z]);
     case 'puppet': return withSigni((_, id) => (f.puppet_signi ?? []).includes(id));
     case 'heaven': return withSigni(z => !!f.heaven_state?.[z]);
