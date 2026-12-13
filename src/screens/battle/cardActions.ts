@@ -539,6 +539,8 @@ export function signiZoneActions(c: FieldActionCtx, h: FieldActionHandlers, rawZ
             //   出さないと ①プレイヤーに「自分は払わない」ことが見えない ②同名の【起】を撃ち分けられない（§4.4-8m）。
             eff.cost.fieldDown ? `場の${eff.cost.fieldDown.excludeSelf ? '他の' : ''}シグニ${eff.cost.fieldDown.count}体ダウン` : null,
             eff.cost.lrigDown ? fmtLrigDownCostLabel(eff.cost.lrigDown) : null,
+            // 🆕2026-12-13＝エクシード（`WXDi-P07-050-E3`「【起】エクシード４」）。旧＝ラベルに出ず「コストなし」に見えた（§4.4-8m）。
+            eff.cost.exceed ? `エクシード${eff.cost.exceed}` : null,
           ].filter(Boolean).join('・') || 'コストなし'
         : 'コストなし';
       return {

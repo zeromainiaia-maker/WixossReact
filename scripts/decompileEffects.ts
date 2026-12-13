@@ -2165,6 +2165,7 @@ function actionJa(a?: Action, effectType?: string): string {
         DRAW_OR_ADD_OUTSIDE_GROW_DRAW_PHASE_OWN_TURN: '自分のターンの間、グロウフェイズとドローフェイズ以外でカードを引いたりカードを手札に加えることができない',
         DRAW_OR_ADD_TO_HAND_BY_EFFECT: '自分の効果によって、カードを引いたりカードを手札に加えることができない',
         ARTS_LIMIT_1: '各ターンに一度しかアーツを使用できない',
+        ARTS_LIMIT_1_FROM_NOW: 'このアタックフェイズの間、一度しかアーツを使用できない',
         USE_SPELL_COST_0: 'コストの合計が０のスペルを使用できない',
         PLAY_SIGNI_POWER_12000_OR_MORE: '手札からパワー12000以上のシグニを場に出せない',
         PLAY_SIGNI_NOT_FROM_HAND: '自身の効果によって手札以外からシグニを場に出せない',

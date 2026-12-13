@@ -39577,6 +39577,62 @@ scenarios.keyExtraSlotShown = {
 };
 order.push('keyExtraSlotShown');
 
+// 🆕2026-12-13＝シグニの【起】のエクシードで、置くカードを画面で選べる（旧＝常に下から自動）。
+//   `WXDi-P07-050`「【起】エクシード４」・ルリグの下5枚のうち下から2〜5枚目を選ぶ ⇒ 一番下（WD01-001#1）が残る。
+scenarios.signiActExceedPick = {
+  title: 'シグニの【起】のエクシードで選んだカードがルリグトラッシュへ行き、選ばなかった一番下が残る',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-001#1', 'WD01-002#1', 'WD01-003#1', 'WD01-001#2', 'WD01-002#2', 'WD01-001#3'],
+      'lrig_trash': [],
+      'field.signi': [['WXDi-P07-050#1'], null, null],
+      'field.signi_down': [false, false, false],
+      'field.check': null,
+      'actions_done': [],
+    },
+    guestSet: { 'field.signi': [null, null, null], 'field.check': null },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.closeModals(); await H.ensureMain();
+    await page.waitForTimeout(600);
+    if (!(await H.clickTestId('my-signi-zone-0'))) return { pass: false, detail: 'my-signi-zone-0 が押せない' };
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${SHOT}/signiActExceedPick-open.png`, fullPage: true });
+    const labelsX = await page.locator('[data-action-label]').allInnerTexts().catch(() => []);
+    H.log(`  行動ラベル: ${JSON.stringify(labelsX)}`);
+    const lbl = page.locator('[data-action-label]').filter({ hasText: /エクシード４|エクシード4/ }).first();
+    if (!(await lbl.count())) return { pass: false, detail: `エクシードの【起】が出ない（${JSON.stringify(labelsX)}）` };
+    await lbl.click({ timeout: 1500 }).catch(() => {});
+    await page.waitForTimeout(500);
+    let picked = 0;
+    for (const i of [1, 2, 3, 4]) {
+      const b = page.getByTestId(`signiact-exceed-${i}`).first();
+      if (await b.count() && await b.isVisible().catch(() => false)) { await b.click({ timeout: 1200 }).catch(() => {}); picked++; await page.waitForTimeout(150); }
+    }
+    await page.screenshot({ path: `${SHOT}/signiActExceedPick.png`, fullPage: true });
+    if (picked !== 4) return { pass: false, detail: `エクシードの選択UIが出ない／押せない（押せた=${picked}）` };
+    const fire = page.getByTestId('signiact-fire').first();
+    if (!(await fire.isEnabled().catch(() => false))) return { pass: false, detail: '4枚選んでも「発動」が押せない' };
+    await fire.click({ timeout: 1500 }).catch(() => {});
+    let st = null;
+    for (let k = 0; k < 20; k++) {
+      await page.waitForTimeout(400);
+      st = await H.queryState();
+      if ((st?.host?.lrigTrashCards ?? []).length >= 4) break;
+      await H.stdStep();
+    }
+    const trash = st?.host?.lrigTrashCards ?? [];
+    H.log(`  lrigTrash=${JSON.stringify(trash)} lrigUnder=${st?.host?.lrigUnder}`);
+    const want = ['WD01-002#1', 'WD01-003#1', 'WD01-001#2', 'WD01-002#2'];
+    const ok = want.every(c => trash.includes(c)) && !trash.includes('WD01-001#1') && st?.host?.lrigUnder === 1;
+    return ok
+      ? { pass: true, detail: `選んだ4枚がルリグトラッシュへ・一番下が残った（${JSON.stringify(trash)}）` }
+      : { pass: false, detail: `lrigTrash=${JSON.stringify(trash)} lrigUnder=${st?.host?.lrigUnder}（旧＝下から4枚＝WD01-001#1 が置かれる）` };
+  },
+};
+order.push('signiActExceedPick');
+
 // ── §5.3 O-66②（続き660）＝「シグニは〜されない」の主語は**両プレイヤーのシグニ** ──
 //
 // ■ 何を見るか

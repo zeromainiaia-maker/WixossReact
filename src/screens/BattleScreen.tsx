@@ -3801,13 +3801,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
 
 
   /** 人間UI（`SigniActivatedModal`）から呼ぶ薄いラッパー。判定・実行の本体は `performSigniActivated`。 */
-  const executeSigniActivated = async (cardNum: string, effect: import('../types/effects').CardEffect, costIndices: Set<number>, discardCostIndices: Set<number>, useKeySub = false, discardVarIndices?: Set<number>, energyTrashIndices: Set<number> = new Set(), trashExileIndices: Set<number> = new Set(), fieldTrashZones: Set<number> = new Set(), beatZones: Set<number> = new Set(), underTrashKeys: Set<string> = new Set(), virusZones: number[] = [], charmPicks?: string[], accePicks?: string[]) => {
+  const executeSigniActivated = async (cardNum: string, effect: import('../types/effects').CardEffect, costIndices: Set<number>, discardCostIndices: Set<number>, useKeySub = false, discardVarIndices?: Set<number>, energyTrashIndices: Set<number> = new Set(), trashExileIndices: Set<number> = new Set(), fieldTrashZones: Set<number> = new Set(), beatZones: Set<number> = new Set(), underTrashKeys: Set<string> = new Set(), virusZones: number[] = [], charmPicks?: string[], accePicks?: string[], exceedPicks?: string[]) => {
     if (loading) return;
     closeSigniActivated();
     setKeySubstituteEnabled(false);
     await performSigniActivated(cardNum, effect, {
       costIndices, discardCostIndices, useKeySub, discardVarIndices, energyTrashIndices,
-      trashExileIndices, fieldTrashZones, beatZones, underTrashKeys, virusZones, charmPicks, accePicks,
+      trashExileIndices, fieldTrashZones, beatZones, underTrashKeys, virusZones, charmPicks, accePicks, exceedPicks,
       charmTrashVarCount: signiActCharmTrashVar,
     }, {
       actor: my, opponent: op,

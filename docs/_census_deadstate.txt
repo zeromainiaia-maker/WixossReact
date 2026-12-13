@@ -14,8 +14,8 @@ PlayerState のキー: 432
    276 読 /  34 書  lrig_deck
     63 読 /  33 書  temp_power_mods
    239 読 /  30 書  lrig_trash
-   352 読 /  20 書  actions_done
-   114 読 /  19 書  blocked_actions
+   353 読 /  20 書  actions_done
+   116 読 /  19 書  blocked_actions
    196 読 /  17 書  life_cloth
    140 読 /  17 書  keyword_grants
    131 読 /  14 書  coins

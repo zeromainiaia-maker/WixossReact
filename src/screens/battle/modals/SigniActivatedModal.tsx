@@ -15,7 +15,7 @@ import { payLrigDownCost, fmtLrigDownCostLabel } from '../lrigDownCost';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import { OppVirusPicker } from './OppVirusPicker';
-import { oppVirusChoiceNeeded, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded } from '../costs';
+import { oppVirusChoiceNeeded, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded, exceedPoolOf, exceedColorsSatisfied } from '../costs';
 import { CostCardPicker } from './CostCardPicker';
 
 interface SigniActivatedModalProps {
@@ -42,7 +42,7 @@ interface SigniActivatedModalProps {
   setSigniActCharmTrashVar: Dispatch<SetStateAction<number>>;
   keySubstituteEnabled: boolean;
   setKeySubstituteEnabled: Dispatch<SetStateAction<boolean>>;
-  executeSigniActivated: (cardNum: string, effect: CardEffect, costIndices: Set<number>, discardCostIndices: Set<number>, useKeySub?: boolean, discardVarIndices?: Set<number>, energyTrashIndices?: Set<number>, trashExileIndices?: Set<number>, fieldTrashZones?: Set<number>, beatZones?: Set<number>, underTrashKeys?: Set<string>, virusZones?: number[], charmPicks?: string[], accePicks?: string[]) => void;
+  executeSigniActivated: (cardNum: string, effect: CardEffect, costIndices: Set<number>, discardCostIndices: Set<number>, useKeySub?: boolean, discardVarIndices?: Set<number>, energyTrashIndices?: Set<number>, trashExileIndices?: Set<number>, fieldTrashZones?: Set<number>, beatZones?: Set<number>, underTrashKeys?: Set<string>, virusZones?: number[], charmPicks?: string[], accePicks?: string[], exceedPicks?: string[]) => void;
 }
 
 export function SigniActivatedModal(p: SigniActivatedModalProps) {
@@ -50,6 +50,8 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
   const [virusPick, setVirusPick] = useState<{ key: string; zones: number[] }>({ key: '', zones: [] });
   // 🆕2026-09-29＝コストで置く【チャーム】／【アクセ】（カード＋効果ごと）
   const [cardPick, setCardPick] = useState<{ key: string; charm: string[]; acce: string[] }>({ key: '', charm: [], acce: [] });
+  // 🆕2026-12-13＝エクシードで置くルリグの下のカード（選ばなければ色指定を満たして下から）。
+  const [exceedPick, setExceedPick] = useState<{ key: string; picks: string[] }>({ key: '', picks: [] });
   const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
   const { pendingSigniActivated, setPendingSigniActivated, selectedSigniActivatedCost, setSelectedSigniActivatedCost, selectedSigniActivatedDiscard, setSelectedSigniActivatedDiscard, selectedSigniActivatedDiscardVar, setSelectedSigniActivatedDiscardVar, selectedSigniActivatedFieldTrash, setSelectedSigniActivatedFieldTrash, selectedSigniActivatedUnderTrash, setSelectedSigniActivatedUnderTrash, selectedSigniActivatedEnergyTrash, setSelectedSigniActivatedEnergyTrash, selectedSigniActivatedTrashExile, setSelectedSigniActivatedTrashExile, selectedSigniActivatedBeat, setSelectedSigniActivatedBeat, signiActCharmTrashVar, setSigniActCharmTrashVar, keySubstituteEnabled, setKeySubstituteEnabled, executeSigniActivated } = p;
   return (
@@ -147,6 +149,12 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
               const actCardSelectOk = (!actCharmNeedSelect || actCardPick.charm.length === actCharmNeed)
                 && (!actAcceNeedSelect || actCardPick.acce.length === actAcceNeed)
                 && actAcceCands.length >= actAcceNeed;
+              const actExceedNeed = eff.cost?.exceed ?? 0;
+              const actExceedPool = actExceedNeed > 0 ? exceedPoolOf(my) : [];
+              const actExceedNeedSelect = actExceedNeed > 0 && actExceedPool.length > actExceedNeed;
+              const actExceedPicks = exceedPick.key === actVirusKey ? exceedPick.picks : [];
+              const actExceedOk = actExceedPicks.length === 0
+                || (actExceedPicks.length === actExceedNeed && exceedColorsSatisfied(actExceedPicks, eff.cost?.exceedColors, battleCardMap));
               const virusOkAct = virusNeededAct === 0 || (op.field.signi_virus ?? []).reduce((s, v) => s + v, 0) >= virusNeededAct;
               const charmTrashNActM = eff.cost?.charmTrash ?? 0;
               const charmOkAct = charmTrashNActM === 0 || (my.field.signi_charms ?? []).filter(Boolean).length >= charmTrashNActM;
@@ -233,7 +241,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
               // 支払い関数に判定させる（centerOnly / level の条件を UI 側で写経しない）。タスク12(cviii)
               const actLrigDownCost = eff.cost?.lrigDown;
               const actLrigDownOk = !actLrigDownCost || payLrigDownCost(my, actLrigDownCost, battleCardMap) !== null;
-              const canAfford = energyOk && discardOk && coinOkAct && virusOkAct && charmOkAct && charmVarActOk && actEnergyTrashOk && actTrashExileOk && actFieldTrashOk && actUnderTrashOk && actAttachedOk && actBeatSelectOk && actLrigDownOk && actVirusSelectOk && actCardSelectOk;
+              const canAfford = energyOk && discardOk && coinOkAct && virusOkAct && charmOkAct && charmVarActOk && actEnergyTrashOk && actTrashExileOk && actFieldTrashOk && actUnderTrashOk && actAttachedOk && actBeatSelectOk && actLrigDownOk && actVirusSelectOk && actCardSelectOk && actExceedOk;
 
               return (
                 <>
@@ -756,6 +764,12 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                     <OppVirusPicker op={op} count={virusNeededAct} cardMap={battleCardMap}
                       value={actVirusZones} onChange={zones => setVirusPick({ key: actVirusKey, zones })} />
                   )}
+                  {actExceedNeedSelect && (
+                    <CostCardPicker label={`エクシード${actExceedNeed}：ルリグの下から置くカードを選択${eff.cost?.exceedColors?.length ? `（${eff.cost.exceedColors.join('と')}のカードが要る）` : ''}${actExceedPicks.length === 0 ? '（選ばなければ自動で下から）' : ''}`}
+                      candidates={actExceedPool} count={actExceedNeed}
+                      cardMap={battleCardMap} testIdPrefix="signiact-exceed" value={actExceedPicks}
+                      onChange={picks => setExceedPick({ key: actVirusKey, picks })} />
+                  )}
                   {actCharmNeedSelect && (
                     <CostCardPicker label="トラッシュに置く【チャーム】を選択" candidates={actCharmCands} count={actCharmNeed}
                       cardMap={battleCardMap} testIdPrefix="signiact-charm" value={actCardPick.charm}
@@ -822,7 +836,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                     </button>
                     <button
                       data-testid="signiact-fire"
-                      onClick={() => executeSigniActivated(pendingSigniActivated.cardNum, eff, selectedSigniActivatedCost, selectedSigniActivatedDiscard, keySubstituteEnabled, selectedSigniActivatedDiscardVar, selectedSigniActivatedEnergyTrash, selectedSigniActivatedTrashExile, selectedSigniActivatedFieldTrash, selectedSigniActivatedBeat, selectedSigniActivatedUnderTrash, actVirusZones, actCardPick.charm, actCardPick.acce)}
+                      onClick={() => executeSigniActivated(pendingSigniActivated.cardNum, eff, selectedSigniActivatedCost, selectedSigniActivatedDiscard, keySubstituteEnabled, selectedSigniActivatedDiscardVar, selectedSigniActivatedEnergyTrash, selectedSigniActivatedTrashExile, selectedSigniActivatedFieldTrash, selectedSigniActivatedBeat, selectedSigniActivatedUnderTrash, actVirusZones, actCardPick.charm, actCardPick.acce, actExceedPicks)}
                       disabled={loading || !canAfford}
                       style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
                         backgroundColor: (loading || !canAfford) ? C.disabled : C.success,

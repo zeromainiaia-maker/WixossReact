@@ -10,7 +10,7 @@ import { activateCostZeroApplies } from '../activateCostZero';
 import { consumeActivateCostZero } from '../turnScopedState';
 import { generateUUID } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
-import { activatedEnergyTrashPaidCount, activatedDiscardCostRecord, handDiscardHistoryRecord, paySelectedExceed, payRemoveOppVirus, payCharmTrash, payAcceTrash } from '../costs';
+import { activatedEnergyTrashPaidCount, activatedDiscardCostRecord, handDiscardHistoryRecord, paySelectedExceed, autoExceedIndices, exceedIndicesOfPicks, payRemoveOppVirus, payCharmTrash, payAcceTrash } from '../costs';
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
 import { payFieldBanishCost } from '../fieldBanishCost';
 import { payFieldToDeckTopCost } from '../fieldToDeckTopCost';
@@ -61,6 +61,8 @@ export const performSigniActivated = async (
     /** 🆕`charmTrash`／`acceTrash` で置く札（人間が選んだ cardNum・CPU は省略＝左から）。 */
     charmPicks?: string[];
     accePicks?: string[];
+    /** 🆕2026-12-13＝エクシードで置くルリグの下のカード（人間が選んだ cardNum・省略＝色指定を満たして下から）。 */
+    exceedPicks?: string[];
   },
   p: {
     actor: PlayerState; opponent: PlayerState;
@@ -312,12 +314,16 @@ export const performSigniActivated = async (
     //   🔴**シグニの【起】にもエクシードのコストが在る**（ルリグ専用ではない）のに、この経路には
     //   支払いが1行も無く**ルリグの下を1枚も失わずに撃てた**。
     //   ⚠支払いは**ルリグ【起】と同じ関数**（`paySelectedExceed`＝色指定もここで検算される）。
-    //   ⚠**選択UIは作らない＝下から自動**（ルリグ【起】で `exceedIndices` を省いたときと同じ既定）。
+    //   🆕2026-12-13＝**画面で選んだカードを置く**（`SigniActivatedModal`）。選ばなかったとき・CPU は
+    //   色指定を満たして下から（`autoExceedIndices`＝ルリグ【起】の既定と同じ）。
+    //   🔴旧＝選択UIが無く常に下から n 枚＝**色指定があると下の色が合わないだけで黙って撃てなかった**。
     let exceedPaidCardsAct: string[] = [];
     if (effect.cost?.exceed) {
       const exceedPaid = paySelectedExceed(
         paid, effect.cost.exceed,
-        new Set(Array.from({ length: effect.cost.exceed }, (_, i) => i)),
+        exceedIndicesOfPicks(paid, sel.exceedPicks, effect.cost.exceed)
+          ?? autoExceedIndices(paid, effect.cost.exceed, effect.cost.exceedColors, ctx.cardMap)
+          ?? new Set<number>(),
         effect.cost.exceedColors, ctx.cardMap,
       );
       if (!exceedPaid) { ctx.io.setLoading(false); return; }

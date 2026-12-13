@@ -311,8 +311,16 @@ export function isArtsUseBlockedFor(
   my: PlayerState, blockedSelf: Set<string>, card?: { Color?: string },
 ): boolean {
   const isActionBlocked = (id: string) => (my.blocked_actions?.some(a => a === id) ?? false) || blockedSelf.has(id);
+  const artsUsed = (my.actions_done ?? []).filter(a => a === 'USE_ARTS').length;
   return isActionBlocked('USE_ARTS')
-    || (isActionBlocked('ARTS_LIMIT_1') && (my.actions_done ?? []).filter(a => a === 'USE_ARTS').length >= 1)
+    || (isActionBlocked('ARTS_LIMIT_1') && artsUsed >= 1)
+    // 🆕2026-12-13（`WXK07-001`）＝「このアタックフェイズの間、一度しかアーツを使用できない」＝
+    //   **制限がかかった時点より後**の使用だけを数える（`ARTS_LIMIT_1_SINCE:<その時点の使用数>`）。
+    //   🔴旧＝`ARTS_LIMIT_1` に倒しており、メインフェイズのカットインで使ったアーツまで数えていた。
+    || (my.blocked_actions ?? []).some(a => {
+      const m = /^ARTS_LIMIT_1_SINCE:(\d+)$/.exec(a);
+      return !!m && artsUsed - parseInt(m[1], 10) >= 1;
+    })
     || (!!card && isColorQualifiedUseBlocked('arts', my, isActionBlocked, card));
 }
 

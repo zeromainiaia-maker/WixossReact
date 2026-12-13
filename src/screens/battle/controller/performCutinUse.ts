@@ -17,7 +17,7 @@ import { recordActivatedUsage } from '../cutinCandidates';
 import { effectiveCoinCost } from '../lrigActivateGate';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { completePieceCutinResponseAfterEffects } from '../pieceCutinCommit';
-import { canUseArtsCondition } from '../battleUtils';
+import { canUseArtsCondition, isPieceCardType } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from './battleController';
 import { makeFillDeployCaps, makeTrigCtx } from './execCtxDeps';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './effectProtectionCtx';
@@ -191,18 +191,26 @@ export const performCutinUse = async (
           lrig_trash: borrowedCutin ? p.actor.lrig_trash : [...p.actor.lrig_trash, actualId],
           ...(borrowedCutin ? { opp_lrig_arts_usable_this_turn: (p.actor.opp_lrig_arts_usable_this_turn ?? []).filter(e => e.cardNum !== cutinInstanceId) } : {}),
           trash: [...p.actor.trash, ...paidNums],
-          turn_arts_used: true,
-          turn_arts_used_names: [...(p.actor.turn_arts_used_names ?? []), cutinCard.CardName],
-          turn_arts_used_colors: [...(p.actor.turn_arts_used_colors ?? []), ...((cutinCard.Color || '').match(/白|赤|青|緑|黒|無色/g) ?? [])],
-          // 🔴2026-12-04＝通常のアーツ使用（`performArts`）と同じ記録。旧＝カットイン窓だけ書いていなかった＝
-          //   ①「1ターンに1回」（`ARTS_LIMIT_1`）・「このターンにアーツを使用していた場合」が数えない
-          //   ②支払ったエナの色で選ぶ効果（`colorMatchesCostTrashed`）が前の別の支払いを読む
-          //   ③相手ターンの軽減（`WXK03-071-E1`「〜減り、この能力を失う」）がカットイン画面のコストに入るのに失効しない＝何度でも軽減。
-          actions_done: [...(p.actor.actions_done ?? []), 'USE_ARTS'],
-          // 🆕2026-12-04＝【チェイン】の予約は次に使うアーツで消費する（カットインで使ったアーツも「次のアーツ」・公式FAQ WX14-005）。
-          next_arts_cost_reduction: undefined,
+          // 🆕2026-12-13＝**ピース（`WXDi-P02-006`）はアーツではない**＝アーツの使用記録（回数・名前・色・【チェイン】の消費）を積まない。
+          //   🔴旧＝スペルカットインで使ったピースを「アーツを使用した」と数えていた（`WXK07-001` の「一度しかアーツを使用できない」や
+          //   「このターンにアーツを使用していた場合」に入る）。ピースの記録は `performKeyPiece` と同じ `turn_pieces_used_names`。
+          ...(isPieceCardType(cutinCard.Type)
+            ? { turn_pieces_used_names: [...(p.actor.turn_pieces_used_names ?? []), cutinCard.CardName] }
+            : {
+              turn_arts_used: true,
+              turn_arts_used_names: [...(p.actor.turn_arts_used_names ?? []), cutinCard.CardName],
+              turn_arts_used_colors: [...(p.actor.turn_arts_used_colors ?? []), ...((cutinCard.Color || '').match(/白|赤|青|緑|黒|無色/g) ?? [])],
+              // 🔴2026-12-04＝通常のアーツ使用（`performArts`）と同じ記録。旧＝カットイン窓だけ書いていなかった＝
+              //   ①「1ターンに1回」（`ARTS_LIMIT_1`）・「このターンにアーツを使用していた場合」が数えない
+              //   ②支払ったエナの色で選ぶ効果（`colorMatchesCostTrashed`）が前の別の支払いを読む
+              //   ③相手ターンの軽減（`WXK03-071-E1`「〜減り、この能力を失う」）がカットイン画面のコストに入るのに失効しない＝何度でも軽減。
+              actions_done: [...(p.actor.actions_done ?? []), 'USE_ARTS'],
+              // 🆕2026-12-04＝【チェイン】の予約は次に使うアーツで消費する（カットインで使ったアーツも「次のアーツ」・公式FAQ WX14-005）。
+              next_arts_cost_reduction: undefined,
+              // 「対戦相手のターンにアーツを使用する場合…この能力を失う」もアーツを使ったときだけ。
+              ...cutinOppTurnArtsReductionLost(p.actor, casterState, ctx.bs.active_user_id === p.actorId, ctx.cardMap, ctx.effectsMap),
+            }),
           last_cost_trashed_cards: [...paidNums],
-          ...cutinOppTurnArtsReductionLost(p.actor, casterState, ctx.bs.active_user_id === p.actorId, ctx.cardMap, ctx.effectsMap),
         });
       } else if (source === 'hand') {
         // 手札から自分を捨てる（discardSelfFromHand）

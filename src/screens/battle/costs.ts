@@ -513,6 +513,38 @@ export function canPayExceed(
 }
 
 /** UI で選んだプール index のカードをルリグトラッシュへ移す。選択不正時は null。 */
+/**
+ * 🆕2026-12-13＝エクシードで置くカードを**選ばなかったとき**の既定（`exceedPoolOf` の添字）。
+ * 色指定（`exceedColors`）があればまずその色を1枚ずつ取り、残りを下から埋める＝ルリグ【起】の既定と同じ。
+ * 払えなければ null。
+ */
+export function autoExceedIndices(
+  state: PlayerState, count: number, colors?: string[], cardMap?: Map<string, CardData>,
+): Set<number> | null {
+  const pool = exceedPoolOf(state);
+  if (count <= 0) return new Set();
+  if (pool.length < count) return null;
+  const picked: number[] = [];
+  for (const col of colors ?? []) {
+    const i = pool.findIndex((cn, k) => !picked.includes(k) && (cardMap?.get(cn)?.Color ?? '').includes(col));
+    if (i < 0) return null;
+    picked.push(i);
+  }
+  for (let i = 0; i < pool.length && picked.length < count; i++) if (!picked.includes(i)) picked.push(i);
+  return picked.length === count ? new Set(picked) : null;
+}
+
+/**
+ * 🆕2026-12-13＝画面で選んだエクシードのカード（cardNum）を `exceedPoolOf` の添字へ。
+ * 選んでいない／枚数が違うときは null（呼び手は `autoExceedIndices` へ倒す）。
+ */
+export function exceedIndicesOfPicks(state: PlayerState, picks: string[] | undefined, count: number): Set<number> | null {
+  if (!picks || picks.length !== count) return null;
+  const pool = exceedPoolOf(state);
+  const idx = picks.map(cn => pool.indexOf(cn));
+  return idx.every(i => i >= 0) && new Set(idx).size === count ? new Set(idx) : null;
+}
+
 export function paySelectedExceed(
   state: PlayerState, count: number, selectedIndices: Set<number>,
   colors?: string[], cardMap?: Map<string, CardData>,

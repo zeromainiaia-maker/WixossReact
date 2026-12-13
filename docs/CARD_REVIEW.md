@@ -4228,9 +4228,9 @@
 | WXK06 | WXK06-010 ナンバー・バインド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
 | WXK06 | WXK06-016 カウンター・アクセント | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
 | WXK06 | WXK06-022 ウェアラブル・デッド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
-| WXK07 | WXK07-001 炎真爛漫 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-001 炎真爛漫 | 修正 | 2026-12-13＝「このアタックフェイズの間、一度しかアーツを使用できない」がターン全体で数えていた⇒制限より後の使用だけ（`ARTS_LIMIT_1_FROM_NOW`）。ピースはアーツとして数えない。 |
 | WXK07 | WXK07-002 千変万化 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
-| WXK07 | WXK07-003 カオス・アウトブレイク | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-003 カオス・アウトブレイク | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。2026-12-13＝対象を順に選ぶ点は結果が変わらない（公式FAQに記載なし）・3文目は FAQ Q3〜Q5 と一致。 |
 | WXK07 | WXK07-011 焼者必遂 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
 | WXK07 | WXK07-012 波乱爆丈 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
 | WXK07 | WXK07-018 自縄自縛 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |

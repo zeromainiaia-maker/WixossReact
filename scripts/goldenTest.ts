@@ -291,7 +291,7 @@ import { expandCostSubstituteVariants } from '../src/screens/battle/costSubstitu
 import { attachedOrUnderCostCandidates, payAttachedOrUnderTrash } from '../src/screens/battle/attachedOrUnderCost';
 import { multiZoneExileAffordable, payMultiZoneExileCost } from '../src/screens/battle/multiZoneExileCost';
 import { CPU_AUTO_PAYABLE_COST_KEYS, activatedEnergyCostStr, cpuCanAutoPayActivatedCost, listCpuSigniActivated, pickCpuDiscardCostIndices, pickCpuEnergyTrashIndices, pickCpuFieldTrashZones, pickCpuSigniActivated, pickCpuTrashArtsNums, pickCpuTrashExileIndices, pickCpuUnderSelfTrashKeys, selectEnergyIndicesForCost } from '../src/screens/battle/cpuActivate';
-import { charmTrashAffordable, removeOppVirusAffordable, paySelectedExceed } from '../src/screens/battle/costs';
+import { charmTrashAffordable, removeOppVirusAffordable, paySelectedExceed, autoExceedIndices, exceedIndicesOfPicks } from '../src/screens/battle/costs';
 import { payFieldDownCost } from '../src/screens/battle/fieldDownCost';
 import { discardGroupsAffordable } from '../src/screens/battle/costs';
 import { payHandBottomDeckCost } from '../src/screens/battle/handBottomDeckCost';
@@ -18026,7 +18026,7 @@ test('§6.3 E-2 WXK07-001-E1: 自ルリグへ恒久付与し、APS collectorへ�
     const inner = JSON.stringify(granted[0].action);
     ok(inner.includes('"id":"DECLARE_NUMBER"'), '①数字を宣言する（→ declared_guard_restrict_level）');
     ok(inner.includes('"id":"BLOCK_COLORLESS_ENERGY_PAY"'), '②無色のカードでエナコストを支払えない');
-    ok(inner.includes('"actionId":"ARTS_LIMIT_1"'), '③一度しかアーツを使用できない');
+    ok(inner.includes('"actionId":"ARTS_LIMIT_1_FROM_NOW"'), '③このアタックフェイズの間、一度しかアーツを使用できない（制限より前の使用は数えない）');
     ok(inner.includes('"type":"LRIG_LEVEL"') && inner.includes('"owner":"opponent"') && inner.includes('"value":4'),
        '🔴③は「**自身の**センタールリグがレベル４以上の場合」限定＝落とすと常時1回制限になる');
     ok(!inner.includes('DEFERRED_'), 'defer は残っていない');
@@ -103692,6 +103692,64 @@ test('カード一覧の並び順（listOrder.txt）: 全カードが1回ずつ�
   const cs = ['A', 'B', 'C', 'D'].map(CardNum => ({ CardNum }));
   eq(sortByListOrder(cs, ['C', 'A']).map(c => c.CardNum).join(''), 'CABD', '載っていないカードは元の順で後ろ');
 });
+
+test('2026-12-13 WXK07-001: 「このアタックフェイズの間、一度しかアーツを使用できない」は制限より後の使用だけを数える', () => {
+  const block = { type: 'BLOCK_ACTION', target: { type: 'PLAYER', owner: 'opponent', count: 1 }, actionId: 'ARTS_LIMIT_1_FROM_NOW', until: 'END_OF_TURN' } as unknown as EffectAction;
+  const ctx = mkCtx({}, {});
+  // 相手はメインフェイズのカットインでアーツを1枚使っていた。
+  ctx.otherState = { ...ctx.otherState, actions_done: ['USE_ARTS'] } as PlayerState;
+  const r = run(block, ctx);
+  const op = r.otherState;
+  ok((op.blocked_actions ?? []).includes('ARTS_LIMIT_1_SINCE:1'), 'この時点の使用数を刻む');
+  ok(!isArtsUseBlockedFor(op, new Set()), '🔴制限より前に使った1枚は数えない＝アタックフェイズの1枚目は使える');
+  ok(isArtsUseBlockedFor({ ...op, actions_done: ['USE_ARTS', 'USE_ARTS'] } as PlayerState, new Set()), 'アタックフェイズに1枚使ったら2枚目は使えない');
+  // 反転＝旧形（ターン全体で数える ARTS_LIMIT_1）なら1枚目から封じられていた。
+  ok(isArtsUseBlockedFor({ ...op, blocked_actions: ['ARTS_LIMIT_1'] } as PlayerState, new Set()), '対照: ARTS_LIMIT_1 はターン全体で数える');
+  const live = JSON.stringify(MANUAL_EFFECTS['WXK07-001']);
+  ok(live.includes('"ARTS_LIMIT_1_FROM_NOW"') && !live.includes('"ARTS_LIMIT_1"'), 'WXK07-001 は FROM_NOW を使う');
+});
+
+test('2026-12-13 シグニの【起】のエクシードは選んだカードを置く／選ばなければ色指定を満たして下から', () => {
+  const cm = cardMap as Map<string, CardData>;
+  const lrigOf = (col: string) => [...cm.values()].find(c => c.Type === 'ルリグ' && c.Color === col)!.CardNum;
+  const W = lrigOf('白'), R = lrigOf('赤'), B = lrigOf('青');
+  const st = mkState({ lrig: [R, B, W, 'TOP'] });   // 下から 赤・青・白
+  eq([...autoExceedIndices(st, 2)!].join(','), '0,1', '色指定なし＝下から');
+  eq([...autoExceedIndices(st, 1, ['白'], cm)!].join(','), '2', '🔴色指定＝白のカードを取る（旧＝下の赤で失敗して撃てなかった）');
+  eq(autoExceedIndices(st, 4), null, '足りなければ null');
+  eq([...exceedIndicesOfPicks(st, [W, R], 2)!].sort().join(','), '0,2', '選んだカードの添字');
+  eq(exceedIndicesOfPicks(st, [W], 2), null, '枚数が違えば選択なし扱い');
+  const paid = paySelectedExceed(st, 2, exceedIndicesOfPicks(st, [W, B], 2)!)!;
+  ok(paid.lrig_trash.includes(W) && paid.lrig_trash.includes(B) && !paid.lrig_trash.includes(R), '選んだ2枚だけがルリグトラッシュへ');
+  const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performSigniActivated.ts'), 'utf8');
+  ok(/exceedIndicesOfPicks\(paid, sel\.exceedPicks/.test(src) && /autoExceedIndices\(paid/.test(src), '実行関数が選択→既定の順に読む');
+  ok(!/Array\.from\(\{ length: effect\.cost\.exceed \}/.test(src), '旧＝常に下から n 枚の形が残っていない');
+  const modal = fs.readFileSync(join(root, 'src/screens/battle/modals/SigniActivatedModal.tsx'), 'utf8');
+  ok(/testIdPrefix="signiact-exceed"/.test(modal) && /actExceedPicks\)\}/.test(modal), '画面に選択UIがあり実行へ渡す');
+});
+
+test('2026-12-13 スペルカットインのピース（WXDi-P02-006）はアーツとして数えない・アーツの封じを受けない', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const SPELL = findCard(c => c.Type === 'スペル');
+  const LR = findCard(c => c.Type === 'ルリグ');
+  const cands = (patch: Partial<PlayerState>, three = true) => {
+    const base = mkState(three ? { lrig: [LR], assistL: [LR], assistR: [LR] } : { lrig: [LR] });
+    const me = { ...base, lrig_deck: ['WXDi-P02-006'], energy: fill(10), ...patch } as PlayerState;
+    const them = mkState({});
+    return collectCutinCandidates({
+      my: me, op: them, responderId: 'ME',
+      pendingSpell: { card_num: SPELL, caster_id: 'THEM', kind: 'spell' } as never,
+      hostState: them, guestState: me, hostId: 'THEM',
+      turnPhase: 'MAIN', isMyTurn: false, cardMap: cm, effectsMap, lrigClass: 'ピルルク',
+    } as never).filter(c => c.instanceId === 'WXDi-P02-006');
+  };
+  eq(cands({}).length, 1, '前提＝ルリグ3体ならカットイン候補に出る');
+  eq(cands({}, false).length, 0, 'ピースの使用条件（ルリグ3体）を見る');
+  eq(cands({ blocked_actions: ['ARTS_LIMIT_1_SINCE:0'], actions_done: ['USE_ARTS'] }).length, 1, '🔴「一度しかアーツを使用できない」はピースを止めない');
+  eq(cands({ blocked_actions: ['USE_ARTS'] }).length, 1, '🔴「アーツを使用できない」はピースを止めない');
+  const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performCutinUse.ts'), 'utf-8');
+  ok(/isPieceCardType\(cutinCard\.Type\)\s*\n\s*\? \{ turn_pieces_used_names:/.test(src), '🔴ピースのカットインは turn_pieces_used_names に記録し USE_ARTS を積まない');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

@@ -2,7 +2,8 @@ import type { CardData, PendingSpell, PlayerState, TurnPhase } from '../../types
 import type { CardEffect } from '../../types/effects';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { evalUseCondition } from '../../engine/effectExecutor';
-import { canUseArtsCondition } from './battleUtils';
+import { canUseArtsCondition, isPieceCardType } from './battleUtils';
+import { pieceLrigCountOk } from './keyPieceUseGate';
 import { findCounterSpellMaxCost, parseGrowCost } from './costs';
 import { meetsRestriction } from './growLogic';
 import { hasIgnoreLrigRestriction, isArtsUseBlockedFor, listBorrowedArts } from './artsUseGate';
@@ -111,7 +112,11 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
       const cardNum = getCardNum(instanceId);
       const card = p.cardMap.get(cardNum);
       if (!card || !card.Timing.includes('スペルカットイン')) return;
-      if (isArtsUseBlockedFor(p.my, artsBlockedSelf, card) || cardNameUseBlocked(p.my, card.CardName, card.Type)) return;
+      // 🆕2026-12-13＝**ピース（`WXDi-P02-006`）はアーツの封じを受けない**（「アーツを使用できない」「一度しかアーツを使用できない」）。
+      //   代わりにピースの使用条件（場にルリグが3体）を見る＝通常の使用（`keyPieceUseGate`）と同じ関数。
+      const isPieceCut = isPieceCardType(card.Type);
+      if (isPieceCut ? !pieceLrigCountOk(card, p.my, p.effectsMap) : isArtsUseBlockedFor(p.my, artsBlockedSelf, card)) return;
+      if (cardNameUseBlocked(p.my, card.CardName, card.Type)) return;
       if (!meetsRestriction(card.Restriction, p.lrigClass,
         hasIgnoreLrigRestriction(p.my, p.effectsMap, 'arts', card))) return;
       const effs = p.effectsMap.get(instanceId) ?? p.effectsMap.get(cardNum) ?? [];

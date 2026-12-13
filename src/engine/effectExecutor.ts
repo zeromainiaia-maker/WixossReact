@@ -6286,6 +6286,7 @@ const BLOCK_ACTION_LABELS: Record<string, string> = {
   USE_ARTS_UNLESS_COLOR_DECLARED: '宣言色・無色以外のアーツ使用封じ',
   USE_SPELL_UNLESS_COLOR_DECLARED: '宣言色・無色以外のスペル使用封じ',
   ARTS_LIMIT_1: 'アーツ使用1回制限',
+  ARTS_LIMIT_1_FROM_NOW: 'このアタックフェイズの間アーツ使用1回制限',
   GROW: 'グロウ封じ',
   SELF_SIGNI_TRASH: '自シグニトラッシュ封じ',
   ATTACK_SIGNI_SELF: 'シグニアタック封じ（自）',
@@ -6403,6 +6404,15 @@ function execBlockAction(a: BlockActionAction, ctx: ExecCtx): ExecResult {
     return done(addLog(setOwnerState(a.target.owner, newS, ctx), `${who}のシグニの【出】能力はこのターン発動しない`));
   }
   // NEXT_TURN  ':NEXT_TURN'（封じられる側の次のターン開始時に有効）／FOLLOWING_TURN ':FOLLOWING_TURN'（次のターン境界で有効＝直後のターン）
+  // 🆕2026-12-13（`WXK07-001`）＝「このアタックフェイズの間、一度しかアーツを使用できない」は
+  //   **この時点の使用数**を id に刻む（`artsUseGate.ts` がそれより後の使用だけを数える）。
+  if (a.actionId === 'ARTS_LIMIT_1_FROM_NOW') {
+    const used = (state.actions_done ?? []).filter(x => x === 'USE_ARTS').length;
+    const who = a.target.owner === 'self' ? '自分' : '相手';
+    return done(addLog(setOwnerState(a.target.owner,
+      { ...state, blocked_actions: [...(state.blocked_actions ?? []), `ARTS_LIMIT_1_SINCE:${used}`] }, ctx),
+      `${who}はこのアタックフェイズの間、一度しかアーツを使用できない`));
+  }
   const id = a.until === 'NEXT_TURN' ? `${a.actionId}:NEXT_TURN` : a.until === 'FOLLOWING_TURN' ? `${a.actionId}:FOLLOWING_TURN` : a.actionId;
   const blocked = [...(state.blocked_actions ?? []), id];
   const newS: PlayerState = { ...state, blocked_actions: blocked };
