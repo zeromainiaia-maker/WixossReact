@@ -1740,6 +1740,8 @@ export interface TargetFilter {
   powerDiffersFromPrinted?: boolean;
   superlative?: { key: 'power' | 'level'; dir: 'max' | 'min' }; // 候補集合のうち最大/最小のパワー/レベルを持つもののみ（「対戦相手のシグニのうち最も大きいパワーを持つシグニ」WXDi-P08-009 等）。fieldCandidates が集合単位でポストフィルタ（同値は全て残す＝「すべて」対応）
   frontOfGateZone?: boolean; // THE DOOR【ゲート】がある自分のシグニゾーンの正面にある対戦相手のシグニ（own_gate_zones の各 zi に対し相手ゾーン 2-zi。execTransferToDeck が解決）
+  /** 🆕2026-12-13（§5.8 キーフォーマットのレベル4・`WDK09-011-E2`）＝「【ゲート】があるシグニゾーンにある」＝そのシグニの持ち主の `signi_gate_zones` にゾーンが含まれる（ウムルが相手のゾーンに置くゲート）。 */
+  inPlacedGateZone?: boolean;
   inGateZone?: boolean;      // このシグニと同じシグニゾーンに THE DOOR【ゲート】がある（own_gate_zones にゾーンが含まれる。状態ベース＝fieldCandidates/matchesStateFilter で判定）
   centerZoneOnly?: boolean;  // 中央のシグニゾーン（zone index 1）にあるシグニのみ（状態ベース＝fieldCandidates/matchesStateFilter で判定）
   // 左／右のシグニゾーンにあるシグニのみ（`centerZoneOnly` の兄弟。状態ベース＝fieldCandidates/matchesStateFilter で判定）。
@@ -3676,6 +3678,8 @@ export interface GrantProtectionAction {
   bySourceLevel?: number | { min?: number; max?: number }; // 発生源カードの表記レベル。number=ちょうどN、範囲=min/max（CardData.Levelを整数化して判定）
   sourceCostMin?: number; // 保護元カード（アーツ/スペル）の使用コスト合計がN以上の効果のみ保護する（「対戦相手のコストの合計が５以上の、アーツとスペルの効果を受けない」WX15-031）。collectEffectImmuneSigni が解決中ソースカードの Cost 合計で判定
   sourceFilter?: TargetFilter; // 保護元カードの属性で耐性を絞る（sourceCostMin の一般化）。collectEffectImmuneSigni が解決中ソースカードの CardData を matchesFilter で判定し、非マッチなら保護しない（WXEX2-36「ライズアイコンを持たない対戦相手のシグニの効果を受けない」／WXK11-021「ライフバーストではない…」）
+  /** 🆕2026-12-13（§5.8 キーフォーマットのレベル4・`WXK11-021-E1`／`WX20-036-CB-E1`）＝「**ライフバーストではない**対戦相手のシグニの効果」＝解決中の効果がライフバーストなら保護しない。 */
+  sourceEffectTypeNot?: 'LIFE_BURST';
   sourceEffectType?: 'LIFE_BURST'; // 発生源カードの属性ではなく、現在解決中の効果種別を限定する（WX11-027「対戦相手のライフバーストの効果」）
   /**
    * 🆕**対戦相手のターンの間だけ**有効な耐性（2026-08-31 続き759・`WX16-Re09-E1`
@@ -5453,6 +5457,8 @@ export interface StubAction {
   pickFromProcessed?: boolean;
   /** 🆕2026-12-13＝`INTERNAL_KIYOHIME_CHOOSE`（`WDK08-L14`）で選び終えた番号（'1,3' など）。`kiyDone`＝選ぶのをやめた。 */
   kiyPicks?: string;
+  /** 🆕2026-12-13＝`MOVE_ACCE_TO_SIGNI`（`WXK05-064-E2`）の付け先を選び終えた。 */
+  acceHostChosen?: boolean;
   kiyDone?: boolean;
   /** 🆕2026-12-04＝`INTERNAL_DISCARD_CLASS_OR_PENALTY` の「〈これ〉を1枚捨てないかぎり」の〈これ〉（既定＝`value` の＜クラス＞のシグニ）と表示名（`WX22-021-BURST`＝無色のカード）。 */
   discardFilter?: TargetFilter;
@@ -7212,6 +7218,8 @@ export interface StubAction {
    */
   abortIfNoCandidate?: boolean;
   /** 🆕2026-12-04＝`STORE_LAST_PROCESSED_TARGETS` で、宣言済みの対象に足す（上書きしない）。 */
+  /** 🆕2026-12-13＝`STORE_LAST_PROCESSED_TARGETS` で、いま処理したカードを宣言済みの対象から外す（`WXK03-021-E1`）。 */
+  storeRemove?: boolean;
   storeAppend?: boolean;
   /** 🆕2026-12-04＝`SELECT_TARGET_ONLY` で、宣言済みの対象（`storedTargetCards`）を候補から外す（2つ目の対象＝`WX15-021`・`WX17-023`）。 */
   excludeStored?: boolean;
@@ -8065,6 +8073,8 @@ export interface CardEffect {
     milledSourceStory?: string;
     /** ON_CARD_MILLED_FROM_DECK の発生源カードを一般 TargetFilter で限定する。発生源不明は非発火。 */
     milledSourceFilter?: TargetFilter;
+    /** 🆕2026-12-13＝`milledCardFilter` に合うカード**1枚ごとに**誘発する（「〜のシグニ１枚がトラッシュに置かれたとき」・`WXK10-052-E1`）。 */
+    milledPerCard?: boolean;
     milledMinCount?: number;                        // ON_CARD_MILLED_FROM_DECK の発火に必要な、その効果解決で対象デッキからトラッシュに置かれた最低枚数（省略=1）。「合計N枚」型はこの解決単位での近似（cf. TODO §3.5）
     movedToDeckOwner?: 'self' | 'opponent' | 'any';  // ON_CARD_MOVED_TO_DECK の宛先デッキ（トリガー所有者から見た self/opponent/any）。省略=any
     movedToDeckMinCount?: number;                     // ON_CARD_MOVED_TO_DECK の発火に必要な、その効果解決で対象デッキに加わった最低枚数（省略=1）。「N枚以上」型はこの解決単位での近似（cf. TODO §3.5）

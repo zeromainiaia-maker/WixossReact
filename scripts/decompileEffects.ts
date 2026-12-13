@@ -215,7 +215,7 @@ function sameConstraintJa(same: string): string {
 }
 
 function countFromZoneJa(spec: any): string {
-  const zone = ({ field: '場', lrig_field: 'ルリグ場', hand: '手札', energy: 'エナゾーン', trash: 'トラッシュ', lrig_trash: 'ルリグトラッシュ', deck: 'デッキ', acce: '【アクセ】', charm: '場の【チャーム】', trap: '【トラップ】', under: 'このシグニの下', check: 'チェックゾーン' } as Record<string, string>)[spec?.zone] ?? spec?.zone;
+  const zone = ({ field: '場', lrig_field: 'ルリグ場', hand: '手札', energy: 'エナゾーン', trash: 'トラッシュ', lrig_trash: 'ルリグトラッシュ', deck: 'デッキ', acce: '【アクセ】', charm: '場の【チャーム】', trap: '【トラップ】', under: 'このシグニの下', check: 'チェックゾーン', signi_zone_all: 'シグニゾーン' } as Record<string, string>)[spec?.zone] ?? spec?.zone;
   const noun = spec?.filter
     ? `${filterJa(spec.filter)}${([] as string[]).concat(spec.filter.cardType ?? []).join('か') || (spec?.zone === 'lrig_field' ? 'ルリグ' : 'カード')}`
     : 'カード';
@@ -316,6 +316,7 @@ function filterJa(f?: any): string {
   if (f.adjacentToSelf) parts.push('このシグニの隣にある');
   if (f.frontOfGateZone) parts.push('【ゲート】の正面の');
   if (f.inGateZone) parts.push('同じゾーンに【ゲート】がある');
+  if (f.inPlacedGateZone) parts.push('【ゲート】があるシグニゾーンにある');
   if (f.centerZoneOnly) parts.push('中央ゾーンの');
   if (f.zoneSide) parts.push(f.zoneSide === 'left' ? '左ゾーンの' : '右ゾーンの');
   if (f.isFrozen) parts.push('凍結状態の');
@@ -1915,6 +1916,8 @@ function actionJa(a?: Action, effectType?: string): string {
       }
       if (a.deltaFromSourcePower) {
         const dv = a.deltaFromSourcePower.divisor;
+        // 🆕2026-12-13（`WXK02-038-E2`）＝divisor 1 は「このシグニのパワーと同じだけ」。
+        if (dv === 1) return `${pmSubj}のパワーをこのシグニのパワーと同じだけ${a.delta >= 0 ? '＋' : '－'}する${pmDuration}`;
         const frac = dv === 2 ? '半分' : `${dv}分の1`;
         return `${pmSubj}のパワーをこのシグニのパワーの${frac}だけ${a.delta >= 0 ? '＋' : '－'}する${pmDuration}`;
       }
@@ -1948,6 +1951,8 @@ function actionJa(a?: Action, effectType?: string): string {
           : z.zone === 'check' ? 'チェックゾーンにある'
           // 🆕§5.3 `O-60` 第38バッチ＝レゾナの出現条件で支払ったカード。所有者は払った側で決まるので owner を出さない。
           : z.zone === 'appearance_cost' ? 'このレゾナの出現条件でトラッシュに置いた'
+          // 🆕2026-12-13（§5.8 レベル4・`WXK08-032-E2`）＝生の ID が出ていた。
+          : z.zone === 'signi_zone_all' ? 'シグニゾーンにある'
           : `${z.zone}にある`;
         const ownerPrefix = (z.zone === 'under' || z.zone === 'appearance_cost') ? '' : ownerJa(z.owner);
         const cap = z.maxCount === undefined ? '' : `（この効果は${z.maxCount}枚までしか適用されない）`;
@@ -2771,6 +2776,8 @@ function actionJa(a?: Action, effectType?: string): string {
         : srcPw?.max !== undefined ? `パワー${srcPw.max}以下の` : '';
       // ソース種別（ルリグ/シグニ等）の効果耐性 →「対戦相手の、ルリグとシグニの効果を受けない」
       if (srcTokens.length > 0) {
+        // 🆕2026-12-13＝「ライフバーストではない対戦相手のシグニの効果」（`WXK11-021-E1`・`sourceEffectTypeNot`）。
+        if (a.sourceEffectTypeNot === 'LIFE_BURST') return timedProtection(`${subject}はライフバーストではない${ownerJa(a.sourceOwner)}${srcTokens.join('と')}の効果を受けない`);
         if (costMaxJa) return timedProtection(`${subject}は${costMaxJa}${ownerJa(a.sourceOwner)}${srcTokens.join('と')}の効果を受けない`);
         if (sharedColorJa) return timedProtection(`${subject}は${sharedColorJa}${ownerJa(a.sourceOwner)}${srcTokens.join('と')}の効果を受けない`);
         if (srcPwJa) return timedProtection(`${subject}は${ownerJa(a.sourceOwner)}${srcPwJa}${srcTokens.join('と')}の効果を受けない`);
@@ -3169,6 +3176,8 @@ function actionJa(a?: Action, effectType?: string): string {
           ? (rem.position === 'split_top_bottom' ? '、好きな枚数を好きな順番でデッキの一番下に置き、残りを好きな順番でデッキの一番上に戻す'
              : rem.position === 'bottom' ? `、残りを${remShuf}${rem.reorder ? '好きな順番で' : ''}デッキの一番下に置く`
              : `、残りを${remShuf}${rem.reorder ? '好きな順番で' : ''}デッキの${rem.reorder ? '一番上に戻す' : '上に戻す'}`)
+          // 🆕2026-12-13（§5.8 レベル4・`WXK04-034-E2`）＝エナゾーンへ（旧＝「残りを戻す」と描いていた）。
+          : rem.location === 'energy' ? '、残りをエナゾーンに置く'
           : '、残りを戻す';
       const recordRevealedJa = a.recordRevealed
         ? '（以降の「この方法で処理したカード」は公開した全カードを指す）'
@@ -4400,7 +4409,8 @@ function actionJa(a?: Action, effectType?: string): string {
       }
       // SELECT_TARGET_ONLY: 盤面を変えない対象宣言（タスク12(liii)「〜１体を対象とし、」）
       if (a.id === 'SELECT_TARGET_ONLY') {
-        return `${a.selectTarget ? targetJa(a.selectTarget) : '対象'}を対象とする`;
+        // 🆕2026-12-13（`WXK03-021-E1`）＝`opponentSelects`＝持ち主（対戦相手）が対象を選ぶ。
+        return `${a.selectTarget ? targetJa(a.selectTarget) : '対象'}を対象とする${a.opponentSelects ? '（対戦相手が選ぶ）' : ''}`;
       }
       if (a.id === 'INTERNAL_ASK_ACCE_HOST') {
         // 🆕`acceHostOptional`＝「〜の【アクセ】にしてもよい」（`WD18-009-BURST`）。
@@ -4419,7 +4429,8 @@ function actionJa(a?: Action, effectType?: string): string {
           return `${costJaSEB ? `${costJaSEB}を支払い、` : ''}エナゾーンにあるこのシグニをデッキの一番下に置いてもよい`;
         }
         // costText（エナ色以外の任意コスト句）が明示されていれば原文どおり描画（A3）
-        if (a.costText) return a.costText;
+        // 🆕2026-12-13（§5.8 レベル4・`WXK03-048-E1`）＝色のコストも描く（旧＝`costText` だけで《白》《白》《無》《無》が消えていた）。
+        if (a.costText) { const cjCT = (a.costColors ?? []).map((c: string) => `《${c}》`).join(''); return cjCT && !a.costText.includes('《') ? `${cjCT}を支払い、${a.costText}` : a.costText; }
         // 🆕§5.3 `O-59`（2026-09-02）＝排他的な支払い枝（`additionalCostChoices`）を描く。
         //   🔴旧はここへ落ちて「**コストを支払ってもよい**」に潰れており、**何を払うと何が起きるかが
         //   1文字も出ていなかった**（`WX21-025-TRAP` の「＜トリック＞2枚捨てるか《青》《青》」）。
@@ -5697,6 +5708,8 @@ function actionJa(a?: Action, effectType?: string): string {
         return 'ターン終了時まで、このシグニのパワーをこの方法でダウンしたシグニのパワーと同じだけ＋する';
       }
       // トラッシュからアクセ付与（ACCE_FROM_TRASH）＝「あなたのトラッシュから…を対象とし、それをこのシグニの【アクセ】にする」を原文抽出。
+      // 🆕2026-12-13（§5.8 レベル4・`WDK17-011-E1`）＝名前つき（payload）はトラッシュの《X》をこのシグニのアクセに。
+      if (a.id === 'NAMED_SIGNI_ACCE_FROM_TRASH' && typeof a.value === 'string') return `あなたのトラッシュから《${a.value}》1枚を対象とし、それをこのシグニの【アクセ】にする`;
       if (a.id === 'ACCE_FROM_TRASH' || a.id === 'NAMED_SIGNI_ACCE_FROM_TRASH') {
         // 🆕§5.3 `O-356`＝原文を貼らず engine の挙動を描く（アクセにするのは**トラッシュにある効果元自身**＝
         //   `WDK07-E11-E2`「トラッシュから＜調理＞のシグニ１枚を対象とし、それをこのシグニの【アクセ】にする」とは食い違う＝§5.3 `O-360`）。
@@ -6945,6 +6958,9 @@ function effJa(e: Eff): string {
     //   持っているのに timingJa に訳が無く、逆翻訳に**生の英語 ID と空の条件**が出ていた（枚数が原文照合から消える）。
     if (t === 'ON_LIFE_CLOTH_MOVED' && typeof e.triggerCondition?.lifeCountReached === 'number') {
       s = `あなたのライフクロスが${e.triggerCondition.lifeCountReached}枚になったとき`;
+    } else if (t === 'ON_LIFE_CLOTH_MOVED') {
+      // 🆕2026-12-13（§5.8 レベル4・`WXK08-028-E1`）＝条件の無い形は生の ID が出ていた。
+      s = 'あなたのライフクロスが他の領域に移動したとき';
     }
     // 🆕2026-12-13（§5.8 レベル3）＝血晶武装は既定が「このシグニが」（`triggerScope` 無し＝`collectBloodCrystalArmorTriggers` の self）。
     if (t === 'ON_BLOOD_CRYSTAL_ARMOR' && (e.triggerScope ?? 'self') === 'self') s = 'このシグニが血晶武装状態になったとき';
@@ -7445,7 +7461,9 @@ function effJa(e: Eff): string {
         : e.triggerCondition?.byEffect ? '効果によって' : '';
       const milled = e.triggerCondition?.milledCardFilter;
       const noun = milled?.cardClass ? `＜${milled.cardClass}＞のシグニ` : milled?.cardType === 'シグニ' ? 'シグニ' : 'カード';
-      s = `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;
+      s = e.triggerCondition?.milledPerCard
+        ? `${source}${who}デッキから${noun}${mc}枚がトラッシュに置かれたとき（1枚ごとに）`
+        : `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;
     }
     if (t === 'ON_REVEALED_FROM_HAND' && e.triggerCondition?.revealSourceStory) {
       s = `このカードがあなたの＜${e.triggerCondition.revealSourceStory}＞のシグニの効果によって手札から公開されたとき`;

@@ -57,16 +57,19 @@ export function execStubPart3(
     const zoneIdx = ctx.ownerState.field.signi.findIndex(stack => stack?.at(-1) === host);
     if (zoneIdx < 0) return done(addLog(ctx, '効果元シグニが場にいないためアクセ化できない'));
     if (!canAttachSelf(host, zoneIdx)) return done(addLog(ctx, '効果元シグニのアクセ上限に達している'));
-    const deckIdx = ctx.ownerState.deck.indexOf(picked);
-    if (deckIdx < 0) return done(addLog(ctx, '公開カードがデッキにないためアクセ化できない'));
+    // 🆕2026-12-13（`WDK17-011-E1`）＝トラッシュから選んだカードも付ける（`stub.value === 'trash'`）。
+    const fromTrashAPS = stub.value === 'trash';
+    const zoneAPS = fromTrashAPS ? ctx.ownerState.trash : ctx.ownerState.deck;
+    const deckIdx = zoneAPS.indexOf(picked);
+    if (deckIdx < 0) return done(addLog(ctx, fromTrashAPS ? '選んだカードがトラッシュにないためアクセ化できない' : '公開カードがデッキにないためアクセ化できない'));
 
-    const deck = [...ctx.ownerState.deck];
+    const deck = [...zoneAPS];
     deck.splice(deckIdx, 1);
     const signiAcce = cloneAcceSlots(ctx.ownerState.field);
     signiAcce[zoneIdx] = [...acceCardsAt(ctx.ownerState.field, zoneIdx), picked];
     const ownerState = {
       ...ctx.ownerState,
-      deck,
+      ...(fromTrashAPS ? { trash: deck } : { deck }),
       field: { ...ctx.ownerState.field, signi_acce: signiAcce },
       acce_just_done: host,
     };
@@ -2516,9 +2519,9 @@ export function execStubPart3(
     if (matchingDBPM.length === 0) {
       return done(addLog(ctx, `相手手札にパワー${targetPowerDBPM}のシグニなし（DISCARD_BY_POWER_MATCH）`));
     }
-    // 相手の手札を公開して選ばせる（opponentResponds: true）
+    // 🆕2026-12-13＝「対戦相手の手札を見て、〜１枚を選び、捨てさせる」＝**選ぶのは効果の使用者**（旧＝対戦相手が選んでいた）。
     const internalDBPM: StubAction = { type: 'STUB', id: 'INTERNAL_DBPM_DISCARD' };
-    return selectOrInteract(matchingDBPM, 1, false, 'opp_hand', internalDBPM as EffectAction, undefined, ctx, true);
+    return selectOrInteract(matchingDBPM, 1, false, 'opp_hand', internalDBPM as EffectAction, undefined, ctx, false);
   }
   if (stub.id === 'INTERNAL_DBPM_DISCARD') {
     const targetDBPM = ctx.lastProcessedCards?.[0];
@@ -3990,25 +3993,51 @@ export function execStubPart3(
     return done(addLog({ ...ctx, ownerState: newSAGSA },
       `${ctx.cardMap.get(targetSigniAGSA)?.CardName ?? targetSigniAGSA}に【${kwAGSA}】付与`));
   }
-  // MOVE_ACCE_TO_SIGNI: アクセを別のシグニに付け替え
+  // MOVE_ACCE_TO_SIGNI: 「対象のあなたの【アクセ】１枚を対象のあなたの＜調理＞のシグニ１体に付けてもよい」（`WXK05-064-E2`）。
+  // 表示: あなたの【アクセ】1枚をあなたの＜調理＞のシグニ1体に付け替えてもよい
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）＝**付け替えるアクセを選ぶ → 付ける＜調理＞を選ぶ**の2段。
+  //   🔴旧＝効果元（場に出たこのシグニ）を「アクセ」とみなして探し、場のシグニなので必ず「見つからない」で何もしなかった。
+  //   アクセは CHOOSE（名前で選ぶ）・付け先は SELECT_TARGET。そのアクセが付いているシグニを選んだら何も起きない（原文の注記）。
+  //   付け先の枚数上限（`MULTI_ACCE_LIMIT`）は `canAttachSelf` で見る。
   if (stub.id === 'MOVE_ACCE_TO_SIGNI') {
-    const srcAcceMATS = ctx.sourceCardNum;
-    const acceMATS = cloneAcceSlots(ctx.ownerState.field);
-    const srcZoneMATS = findAcceZone(ctx.ownerState.field, srcAcceMATS);
-    if (srcZoneMATS < 0) return done(addLog(ctx, 'アクセ中のシグニが見つからない'));
-    // アクセがついていないゾーンを探す
-    const dstZoneMATS = acceMATS.findIndex((_cards, i) => {
-      const host = ctx.ownerState.field.signi[i]?.at(-1);
-      return i !== srcZoneMATS && !!host && canAttachSelf(host, i);
+    const fMATS = ctx.ownerState.field;
+    const picked = typeof stub.value === 'string' ? stub.value : null;
+    if (!picked) {
+      const accesMATS = [0, 1, 2].flatMap(zi => acceCardsAt(fMATS, zi));
+      if (accesMATS.length === 0) return done(addLog(ctx, 'あなたの【アクセ】がない'));
+      return needsInteraction(addLog(ctx, '付け替える【アクセ】を選ぶ（しなくてもよい）'), {
+        type: 'CHOOSE', count: 1, options: [
+          ...accesMATS.map((cn, i) => ({ id: `acce${i}`, label: `${ctx.cardMap.get(cn)?.CardName ?? cn}（${ctx.cardMap.get(fMATS.signi[findAcceZone(fMATS, cn)]?.at(-1) ?? '')?.CardName ?? ''}に付いている）`,
+            action: { type: 'STUB', id: 'MOVE_ACCE_TO_SIGNI', value: cn } as StubAction as EffectAction, available: true })),
+          { id: 'skip', label: '付け替えない', action: { type: 'STUB', id: 'INTERNAL_SKIP_OPTIONAL_ACTION' } as StubAction as EffectAction, available: true },
+        ],
+      });
+    }
+    const srcZoneMATS = findAcceZone(fMATS, picked);
+    if (srcZoneMATS < 0) return done(addLog(ctx, 'その【アクセ】はもう場にない'));
+    const hostsMATS = [0, 1, 2].flatMap(zi => {
+      const host = fMATS.signi[zi]?.at(-1);
+      if (!host || !matchesFilter(cardOf(ctx.cardMap, host), { cardType: 'シグニ', story: '調理' })) return [];
+      return zi === srcZoneMATS || canAttachSelf(host, zi) ? [host] : [];
     });
-    if (dstZoneMATS < 0) return done(addLog(ctx, '移動先のシグニゾーンなし'));
-    const srcRemainingMATS = acceCardsAt(ctx.ownerState.field, srcZoneMATS).filter(cn => cn !== srcAcceMATS);
-    acceMATS[srcZoneMATS] = srcRemainingMATS.length > 0 ? srcRemainingMATS : null;
-    acceMATS[dstZoneMATS] = [...acceCardsAt(ctx.ownerState.field, dstZoneMATS), srcAcceMATS!];
-    const newSMATS: PlayerState = { ...ctx.ownerState, field: { ...ctx.ownerState.field, signi_acce: acceMATS } };
-    const dstSigniName = ctx.cardMap.get(ctx.ownerState.field.signi[dstZoneMATS]?.at(-1) ?? '')?.CardName ?? 'シグニ';
-    return done(addLog({ ...ctx, ownerState: newSMATS },
-      `${ctx.cardMap.get(srcAcceMATS ?? '')?.CardName ?? 'アクセ'}を${dstSigniName}へ移動`));
+    if (hostsMATS.length === 0) return done(addLog(ctx, '付け替え先の＜調理＞のシグニがない'));
+    const hostChosen = (ctx.lastProcessedCards ?? []).find(cn => hostsMATS.includes(cn));
+    if (!stub.acceHostChosen) {
+      return needsInteraction(addLog(ctx, `${ctx.cardMap.get(picked)?.CardName ?? picked}を付ける＜調理＞のシグニを選ぶ`), {
+        type: 'SELECT_TARGET', candidates: hostsMATS, count: 1, optional: false, targetScope: 'self_field',
+        thenAction: { type: 'STUB', id: 'RULE_REMINDER_TEXT' } as StubAction as EffectAction,
+        continuation: { type: 'STUB', id: 'MOVE_ACCE_TO_SIGNI', value: picked, acceHostChosen: true } as StubAction as EffectAction,
+      });
+    }
+    if (!hostChosen) return done(addLog(ctx, '付け替え先が選ばれていない'));
+    const dstZoneMATS = fMATS.signi.findIndex(z => z?.at(-1) === hostChosen);
+    if (dstZoneMATS === srcZoneMATS) return done(addLog(ctx, 'その【アクセ】が付いているシグニを選んだ（何も起きない）'));
+    const acceMATS = cloneAcceSlots(fMATS);
+    const restMATS = acceCardsAt(fMATS, srcZoneMATS).filter(cn => cn !== picked);
+    acceMATS[srcZoneMATS] = restMATS.length > 0 ? restMATS : null;
+    acceMATS[dstZoneMATS] = [...acceCardsAt(fMATS, dstZoneMATS), picked];
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, field: { ...fMATS, signi_acce: acceMATS }, acce_just_done: hostChosen } },
+      `${ctx.cardMap.get(picked)?.CardName ?? picked}を${ctx.cardMap.get(hostChosen)?.CardName ?? hostChosen}に付け替えた`));
   }
   // PEEP_HAND: 相手の手札を覗き見（ログに枚数と名前を表示）
   if (stub.id === 'PEEP_HAND') {
@@ -4237,6 +4266,17 @@ export function execStubPart3(
       type: 'SELECT_TARGET', candidates: candidatesAFH, count: 1, optional: false,
       targetScope: 'self_field', thenAction: attachAFH as EffectAction,
     });
+  }
+  // NAMED_SIGNI_ACCE_FROM_TRASH: 「【出】：あなたのトラッシュから《X》１枚を対象とし、それをこのシグニの【アクセ】にする」（`WDK17-011-E1`）。
+  // 表示: あなたのトラッシュから指定の名前のカード1枚をこのシグニの【アクセ】にする
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）＝名前は payload（`stub.value`）。🔴旧＝下の `ACCE_FROM_TRASH` に落ち、
+  //   **効果元（場に出たこのシグニ）**をトラッシュに探して必ず「トラッシュにない」で何もしなかった。
+  if (stub.id === 'NAMED_SIGNI_ACCE_FROM_TRASH' && typeof stub.value === 'string') {
+    const nameNSAFT = stub.value;
+    const candsNSAFT = ctx.ownerState.trash.filter(cn => ctx.cardMap.get(cn)?.CardName === nameNSAFT);
+    if (candsNSAFT.length === 0) return done(addLog(ctx, `トラッシュに《${nameNSAFT}》がない`));
+    return selectOrInteract(candsNSAFT, 1, false, 'self_trash',
+      { type: 'STUB', id: 'INTERNAL_ACCE_PICKED_TO_SELF', value: 'trash' } as StubAction as EffectAction, undefined, ctx);
   }
   // ACCE_FROM_TRASH: トラッシュのアクセカードを自分のシグニに付ける
   if (stub.id === 'ACCE_FROM_TRASH' || stub.id === 'NAMED_SIGNI_ACCE_FROM_TRASH') {

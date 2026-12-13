@@ -1,5 +1,20 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-13 キーフォーマットのレベル4シグニ 210枚を1枚ずつ照合（ユーザー指示・PLAN §5.8・CARD_REVIEW「キーフォーマットのシグニ レベル4」・v0.851）
+
+- **対象フィルタの動的なキーが TRANSFER_TO_DECK・DOWN・FREEZE・UP・EXILE で解かれていなかった**＝`resolveDynamicFilter` を通すのは BANISH・TRASH などだけで、`colorMatchesUnderCards`／`levelLtSelf`／`levelEqLastProcessed` が `matchesFilter` に素通り（未知キー＝成立）⇒ `execTransferToDeck` で解き、DOWN／FREEZE／UP／EXILE は `withResolvedTargetFilter`。影響＝`WXK11-038-E1`・`WXK11-018-E2` ほか live 5効果。
+- **`DISCARD_BY_POWER_MATCH` が2つあり、先に当たる `execStubPart2` の古い方がコストのほかにもう1枚捨てさせ、相手の手札も自動で選んでいた**（`WXK10-026-E2`）⇒ 撤去・選ぶのは効果の使用者。同じ id のハンドラが2つある組は9組（ほかの8組は先に当たる方だけが使われ、後ろの定義には届かない＝今回はレベル4に関わる1組だけを直した）。
+- **`MOVE_ACCE_TO_SIGNI` が効果元をアクセとして探し、必ず何もしなかった**（`WXK05-064-E2`）⇒ アクセと付け先の＜調理＞を選ぶ2段。
+- **`OPP_HAND_TO_DECK_BOTTOM_IF_LESS_HAND` が手札の差の枚数を置かせていた**（`WXK10-025-E2`・原文は1枚）／**`WXK10-025-E1` がドローフェイズの通常ドローでも誘発**（`outsideDrawPhase`）。
+- **アクセ自身の強制の置換（`ACCE_BANISH_SELF_TRASH`）が効果によるバニッシュに無かった**（`WXK04-031-E2`）⇒ 場離れの置換の軸 `acceSelfTrash`。
+- **「＜龍獣＞のシグニ１枚がトラッシュに置かれたとき」が効果1つにつき1回**（`WXK10-052-E1`）⇒ `milledPerCard`＝1枚ごと。
+- **「ライフバーストではない対戦相手のシグニの効果」をカードの属性（`hasLifeBurst:false`）で見ていた**（`WXK11-021-E1`・`WX20-036-CB-E1`）⇒ 解決中の効果の種類（`sourceEffectTypeNot`）。
+- **「シグニゾーンにあるカードの数」が場のシグニの体数だった**（`WXK11-017-E2`）⇒ `signiZoneCards`（公式FAQ＝下のカード・アクセ・チャーム・トラップ・シード。ウィルスとゲートは数えない）。`countFromZone`／`FIELD_ATTACHED_COUNT` の `signi_zone_all` も同じ数え方へ。
+- **対象を先に宣言する2枚**（`WXK03-021-E1`・`WXK03-052-E1`・公式FAQ）＝エナのカードをバニッシュの後で選び、バニッシュしたシグニまで候補にしていた ⇒ 宣言 → バニッシュ → そうした場合だけ（`STORE_LAST_PROCESSED_TARGETS{storeRemove}`・相手のエナの宣言は `SELECT_TARGET_ONLY{opponentSelects}`）。
+- 手書き＝`WDK09-011-E2`（【ゲート】があるゾーン＝`inPlacedGateZone`）・`WDK09-012-E1`・`WDK17-011-E1`（トラッシュのグラシュ）・`WXK02-038-E2`／`WDK15-011-E3`（`deltaFromSourcePower`）・`WXK04-076-E1`（`COND_STUB`→`THIS_CARD_IS_ACCED`）・`WXK06-067-E1`（相手のシグニがいなければ終わる・公式FAQ）。
+- 逆翻訳＝残りをエナゾーンへ・任意コストの色・`ON_LIFE_CLOTH_MOVED`／`signi_zone_all` の生の ID。
+- 検証＝golden `2026-12-13` 新規11本＝修正（src と live JSON）を HEAD に戻すと11本とも FAIL（反転確認済み）・全件 4896/4896 PASS・`npm run gates` 全緑。旧形を見ていた golden 5本を新しい形へ（WXK11-021 の LB 源・WX20-036-CB の parser 一致・WXK06-067 の外側の条件・O-327 の配線済みの形・第188 の targetsStored）。`C-10 第2段` は POOL カーソル次第で手札にカットインの札が入って化けた＝CPU の手札を空にした。⑤実機＝`src/screens/` は触っていない＝不要。
+
 ## 2026-12-13 キーフォーマットのレベル3シグニ 221枚を1枚ずつ照合（ユーザー指示・PLAN §5.8・CARD_REVIEW「キーフォーマットのシグニ レベル3」・v0.850）
 
 - **「このシグニのレベルを－１」「このシグニの基本レベルは４になる」があなたのシグニを選ばせていた**＝真因は対象が `owner:self count:1` だけで `thisCardOnly` が無いこと（【常】は効果元に当たるが【起】は選ぶ）。`WXK10-084-E3`・`WX10-056-E2`・`WX10-058-E2`（manual）。

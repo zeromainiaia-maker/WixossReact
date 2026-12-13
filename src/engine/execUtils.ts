@@ -27,7 +27,7 @@ import { computeEffectiveLrigLimit } from '../screens/battle/lrigLimit';
 import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/artsTrashCost';
 import { fieldTrashGroupsAffordable } from '../screens/battle/fieldLimit';
 import { underAnySigniCostCandidates } from '../screens/battle/underAnySigniCost';
-import { acceCardsAt, cloneAcceSlots, hasAcceAt } from '../utils/acce';
+import { acceCardsAt, cloneAcceSlots, hasAcceAt, signiZoneCards } from '../utils/acce';
 import { countEnergyPlacedThisTurn } from './energyPlacement';
 import { signiPlaceableByLevel } from './placeLevelGate';
 import { signiPlaceableByLimit } from './placeLimitGate';
@@ -377,7 +377,7 @@ export function zoneCardsOf(
     //   §5.3 `O-60` 第50バッチ＝原文「あなたのシグニゾーンにあるカード１枚につき」。
     //   ⚠`field` と取り違えない（あちらは最上面＋センタールリグ）。
     : fromZone.zone === 'signi_zone_all'
-    ? fieldSigniStacks(state).flatMap(stack => stack ?? [])
+    ? signiZoneCards(state.field)
     : fromZone.zone === 'hand' ? state.hand
     : fromZone.zone === 'energy' ? state.energy
     : fromZone.zone === 'trash' ? state.trash
@@ -506,7 +506,7 @@ export function pluckSigniZoneNonSigniCard(state: PlayerState, cardNum: string):
 const ZONE_STATE_FILTER_KEYS = [
   'isFrozen', 'isDown', 'isUp', 'crossState', 'isArmored', 'isAttacking', 'attackedThisTurn',
   'hasCharm', 'hasAcce', 'hasSoul', 'hasUnderCards', 'hasAttachedOrUnder',
-  'isPuppet', 'isDrive', 'inGateZone', 'centerZoneOnly', 'zoneSide', 'noAbilities',
+  'isPuppet', 'isDrive', 'inGateZone', 'inPlacedGateZone', 'centerZoneOnly', 'zoneSide', 'noAbilities',
 ] as const satisfies readonly (keyof TargetFilter)[];
 
 export function countFromZone(
@@ -2492,6 +2492,9 @@ export function fieldCandidates(
       const inGate = (state.own_gate_zones ?? []).includes(zoneIdx);
       if (filter.inGateZone !== inGate) return [];
     }
+    if (filter?.inPlacedGateZone !== undefined) {
+      if (filter.inPlacedGateZone !== (state.signi_gate_zones ?? []).includes(zoneIdx)) return [];
+    }
     if (filter?.centerZoneOnly !== undefined) {
       if (filter.centerZoneOnly !== (zoneIdx === 1)) return [];
     }
@@ -3735,6 +3738,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       const kind = cond.include ?? 'both';
       const countIn = (ps: typeof s): number => {
         const f = ps.field;
+        if (kind === 'zone' && !cond.filter) return signiZoneCards(f).length;   // 🆕2026-12-13 公式FAQ `WXK11-017`
         let n = 0;
         for (let zi = 0; zi < 3; zi++) {
           // 🆕§5.3 `O-105`（2026-09-02）＝`filter` があるゾーンだけ数える（ホスト側の絞り）。
@@ -4167,7 +4171,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       // ゾーン状態フィルタ（hasCharm/isFrozen/infected 等）が指定された場合は、直前に処理したカードを
       // 場から探してゾーン状態も照合する（「それに【チャーム】が付いている場合」WX25-P2-102/107/109。
       // matchesFilter は CardData のみで hasCharm 等を黙って無視するため、この補助照合が要る）。
-      const ZONE_STATE_KEYS = ['hasCharm', 'hasAcce', 'hasSoul', 'hasUnderCards', 'hasAttachedOrUnder', 'infected', 'isDown', 'isFrozen', 'isAwakened', 'isUp', 'isArmored', 'inGateZone', 'centerZoneOnly', 'zoneSide', 'noAbilities'] as const;
+      const ZONE_STATE_KEYS = ['hasCharm', 'hasAcce', 'hasSoul', 'hasUnderCards', 'hasAttachedOrUnder', 'infected', 'isDown', 'isFrozen', 'isAwakened', 'isUp', 'isArmored', 'inGateZone', 'inPlacedGateZone', 'centerZoneOnly', 'zoneSide', 'noAbilities'] as const;
       const needsZoneState = !!cond.filter && ZONE_STATE_KEYS.some(k => (cond.filter as Record<string, unknown>)[k] !== undefined);
       // 🔴🆕**§5.0（2026-09-08・`WX13-048-E1`）＝`nameEqDeclaredName` は `matchesFilter` が読まないキー。**
       //   契約は「`resolveDynamicFilter` が `cardNames`（完全一致）へ解決してから使う」（`effectExecutor.ts:3021`）で、

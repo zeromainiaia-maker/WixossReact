@@ -4,7 +4,7 @@
 走査対象: scripts/decompileEffects.ts
   🔴A ECHO  （原文が戻り値に乗る＝本命の worklist）: 0行 / 0id / live 0ノード / 0カード
     うち原文を返してよいと登録済み（ALLOWED）     : 10行 / 2id
-  B READ/GUARD（原文を読むが戻り値には乗らない）  : 10行
+  B READ/GUARD（原文を読むが戻り値には乗らない）  : 11行
   C COMMENT （コメント）                          : 34行
 
 ⚠候補出しであって判定ではない＝1件ずつ「payload から同じ意味を組み立てられるか」で判定する。
@@ -18,11 +18,12 @@
 ── B群（原文を読むが戻り値には乗らない＝照合は生きている）──
   scripts/decompileEffects.ts:126  [(非STUB＝汎用ヘルパー)]  const scope = currentEffectText || currentCardText;
   scripts/decompileEffects.ts:127  [(非STUB＝汎用ヘルパー)]  for (const sent of scope.split(/[。\n]/)) {
-  scripts/decompileEffects.ts:2439  [SEARCH]  if (a.maxCount?.$ref === 'last_processed_count' && /捨てたカード[１1]枚につき/.test(currentCardText)) {
-  scripts/decompileEffects.ts:4135  [GRANT_QUOTED_AUTO_ABILITY]  if (gm && /【(?:自|常|起|出)/.test(gm[3])) {
-  scripts/decompileEffects.ts:4143  [GRANT_QUOTED_AUTO_ABILITY]  if (gm2 && /【(?:自|常|起|出)/.test(gm2[2])) {
-  scripts/decompileEffects.ts:5722  [GRANT_QUOTED_ACTIVATE_ABILITY]  ?? currentCardText.match(/[^。：]*?は「[\s\S]+?」を得る(?:。（[^）]*）)?/);
-  scripts/decompileEffects.ts:6955  [SELF_PLACE_COIN_COST]  const noun = /このルリグが[^。]{0,100}ライフ(?:クロス)?/.test(currentEffectText) ? 'ルリグ' : 'シグニ';
-  scripts/decompileEffects.ts:6956  [SELF_PLACE_COIN_COST]  s = `この${noun}が対戦相手のライフクロス1枚をクラッシュしたとき`;
-  scripts/decompileEffects.ts:7447  [SELF_PLACE_COIN_COST]  const noun = milled?.cardClass ? `＜${milled.cardClass}＞のシグニ` : milled?.cardType === 'シグニ' ? 'シグニ' : 'カード';
-  scripts/decompileEffects.ts:7448  [SELF_PLACE_COIN_COST]  s = `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;
+  scripts/decompileEffects.ts:2444  [SEARCH]  if (a.maxCount?.$ref === 'last_processed_count' && /捨てたカード[１1]枚につき/.test(currentCardText)) {
+  scripts/decompileEffects.ts:4144  [GRANT_QUOTED_AUTO_ABILITY]  if (gm && /【(?:自|常|起|出)/.test(gm[3])) {
+  scripts/decompileEffects.ts:4152  [GRANT_QUOTED_AUTO_ABILITY]  if (gm2 && /【(?:自|常|起|出)/.test(gm2[2])) {
+  scripts/decompileEffects.ts:5735  [GRANT_QUOTED_ACTIVATE_ABILITY]  ?? currentCardText.match(/[^。：]*?は「[\s\S]+?」を得る(?:。（[^）]*）)?/);
+  scripts/decompileEffects.ts:6971  [SELF_PLACE_COIN_COST]  const noun = /このルリグが[^。]{0,100}ライフ(?:クロス)?/.test(currentEffectText) ? 'ルリグ' : 'シグニ';
+  scripts/decompileEffects.ts:6972  [SELF_PLACE_COIN_COST]  s = `この${noun}が対戦相手のライフクロス1枚をクラッシュしたとき`;
+  scripts/decompileEffects.ts:7463  [SELF_PLACE_COIN_COST]  const noun = milled?.cardClass ? `＜${milled.cardClass}＞のシグニ` : milled?.cardType === 'シグニ' ? 'シグニ' : 'カード';
+  scripts/decompileEffects.ts:7465  [SELF_PLACE_COIN_COST]  ? `${source}${who}デッキから${noun}${mc}枚がトラッシュに置かれたとき（1枚ごとに）`
+  scripts/decompileEffects.ts:7466  [SELF_PLACE_COIN_COST]  : `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;

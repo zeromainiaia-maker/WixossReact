@@ -103,7 +103,7 @@ export function collectEffectSpellUseTriggers(
   return { entries, usedIds, otherUsedIds };
 }
 
-const TARGET_ZONE_STATE_KEYS = ['hasCharm', 'hasAcce', 'infected', 'isDown', 'isFrozen', 'isAwakened', 'isUp', 'isArmored', 'inGateZone', 'centerZoneOnly', 'zoneSide'] as const;
+const TARGET_ZONE_STATE_KEYS = ['hasCharm', 'hasAcce', 'infected', 'isDown', 'isFrozen', 'isAwakened', 'isUp', 'isArmored', 'inGateZone', 'inPlacedGateZone', 'centerZoneOnly', 'zoneSide'] as const;
 
 /** トリガー収集の依存（BattleScreen の bs/effectsMap/battleCardMap 等を注入）。 */
 export interface TrigCtx {
@@ -2642,6 +2642,16 @@ export function collectMillTriggers(
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOk(eff)) continue;
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
+      // 🆕2026-12-13（§5.8 キーフォーマットのレベル4・`WXK10-052-E1`）＝「＜龍獣＞のシグニ**１枚が**トラッシュに置かれたとき」
+      //   ＝**1枚ごとに**誘発する（旧＝効果1つで何枚置かれても1回だった）。回数制限のある効果は `limitOk` が1回で止める。
+      if (eff.triggerCondition?.milledPerCard && matchedMill && matchedMill.length > 1) {
+        for (const mn of matchedMill.slice(1)) {
+          entries.push({
+            id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
+            label: `${cardName} の【自】効果（デッキトラッシュ時）`, effect: eff, triggeringCardNum: mn,
+          });
+        }
+      }
       entries.push({
         id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardName} の【自】効果（デッキトラッシュ時）`, effect: eff,
@@ -5211,7 +5221,7 @@ function triggerStateFilterOk(state: PlayerState, cardNum: string, filter: Targe
     if (filter.hasOnPlayAbility !== has) return false;
   }
   const ZONE_STATE_KEYS = ['hasCharm', 'hasAcce', 'hasSoul', 'hasUnderCards', 'hasAttachedOrUnder', 'infected', 'isDown', 'isUp', 'isFrozen',
-    'isAwakened', 'isArmored', 'isPuppet', 'crossState', 'inGateZone', 'centerZoneOnly', 'zoneSide'] as const;
+    'isAwakened', 'isArmored', 'isPuppet', 'crossState', 'inGateZone', 'inPlacedGateZone', 'centerZoneOnly', 'zoneSide'] as const;
   if (!ZONE_STATE_KEYS.some(k => (filter as Record<string, unknown>)[k] !== undefined)) return true;
   const zi = state.field.signi.findIndex(stack => stack?.at(-1) === cardNum);
   if (zi < 0) return false;

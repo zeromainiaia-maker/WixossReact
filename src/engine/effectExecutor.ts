@@ -1564,6 +1564,39 @@ export function applyEffectLeaveSelfDownSubstitute(
  * ⚠原文に「してもよい」が無いので **`mandatory`**。
  * ⚠**場は離れる**（除外される）ので、場に残れる軸より後ろへ並べる。
  */
+/**
+ * 🆕2026-12-13（§5.8 キーフォーマットのレベル4・`WXK04-031-E2`）＝「【常】：これにアクセされているシグニが
+ * バニッシュされる場合、代わりにこのカードをトラッシュに置く。」＝**アクセ自身**が持つ強制の置換（原因を限定しない）。
+ * 🔴旧＝バトルでバニッシュされる場合（`resolveSigniBattle`・`attackerBanishSubstitute`）にしか無く、
+ *   **効果によるバニッシュではそのままバニッシュされていた**。
+ */
+export function applyEffectLeaveAcceSelfTrashSubstitute(
+  victimNum: string,
+  victimOwner: Owner,
+  ctx: ExecCtx,
+): { ctx: ExecCtx; replaced: boolean } {
+  const state = ownerState(victimOwner, ctx);
+  const zone = state.field.signi.findIndex(stack => stack?.at(-1) === victimNum);
+  if (zone < 0) return { ctx, replaced: false };
+  const otherSt = ownerState(victimOwner === 'self' ? 'opponent' : 'self', ctx);
+  const victimOwnerTurn = victimOwner === 'self' ? (ctx.isOwnerTurn ?? true) : !(ctx.isOwnerTurn ?? true);
+  const slot = acceCardsAt(state.field, zone);
+  const acceNum = slot.find(n => (ctx.effectsMap?.get(n) ?? ctx.effectsMap?.get(getCardNum(n)) ?? []).some(eff =>
+    eff.effectType === 'CONTINUOUS' && eff.action.type === 'STUB'
+    && (eff.action as import('../types/effects').StubAction).id === 'ACCE_BANISH_SELF_TRASH'
+    && checkActiveCondition(acAll(eff)!, state, otherSt, victimOwnerTurn, ctx.cardMap, n)));
+  if (!acceNum) return { ctx, replaced: false };
+  const slots = cloneAcceSlots(state.field);
+  const rest = slot.filter(n => n !== acceNum);
+  slots[zone] = rest.length > 0 ? rest : null;
+  const nextState: PlayerState = { ...state, trash: [...state.trash, acceNum], field: { ...state.field, signi_acce: slots } };
+  return {
+    ctx: addLog(setOwnerState(victimOwner, nextState, ctx),
+      `${cardOf(ctx.cardMap, victimNum)?.CardName ?? victimNum}はバニッシュされる代わりに${cardOf(ctx.cardMap, acceNum)?.CardName ?? acceNum}をトラッシュに置く`),
+    replaced: true,
+  };
+}
+
 export function applyEffectLeaveSelfExileSubstitute(
   victimNum: string,
   victimOwner: Owner,
@@ -1776,7 +1809,9 @@ export type LeaveSubstituteAxisId =
   //   バニッシュ限定だったアクセ対価を全離場へ広げた1軸。
   | 'acceExile' | 'frozenLeaveToTrash' | 'oppLeaveToTrash'
   // 🆕§5.3 `O-299`（2026-09-11 第262バッチ）＝離場を「裏向き」で置換し、次の次の自メイン開始時に戻す。
-  | 'selfFacedown';
+  | 'selfFacedown'
+  // 🆕2026-12-13＝アクセ自身の「代わりにこのカードをトラッシュに置く」（`WXK04-031-E2`・強制・原因を限定しない）。
+  | 'acceSelfTrash';
 
 export interface LeaveSubstituteOption {
   axis: LeaveSubstituteAxisId;
@@ -1891,13 +1926,16 @@ export function collectLeaveSubstituteOptions(
   const out: LeaveSubstituteOption[] = [];
   // 🆕§5.3 `O-558`＝原因を限定しない置換（原文「〜が場を離れる場合」）の軸だけ。
   //   ほかの軸（ルリグ／能力を失う・身代わり・ダウン・レゾナの守り）は原文が「対戦相手の効果によって」と限定している。
-  const ANY_CAUSE_AXES = new Set<string>(['underCardsTrash', 'selfFacedown', 'acceExile', 'selfDeckBottom', 'selfExile',
+  const ANY_CAUSE_AXES = new Set<string>(['acceSelfTrash', 'underCardsTrash', 'selfFacedown', 'acceExile', 'selfDeckBottom', 'selfExile',
     'frozenLeaveToTrash', 'oppLeaveToTrash', 'noAbilityDeckBottom']);
   const push = (
     axis: LeaveSubstituteAxisId, kind: 'mandatory' | 'optional', label: string,
     r: { ctx: ExecCtx; replaced: boolean },
   ) => { if (r.replaced && (!opts?.anyCause || ANY_CAUSE_AXES.has(axis))) out.push({ axis, key: axis, kind, label, autoEligible: true, resultCtx: r.ctx }); };
 
+  // 🆕2026-12-13＝アクセ自身の強制の置換（`WXK04-031-E2`）。バニッシュのときだけ。
+  if (opts?.isBanish) push('acceSelfTrash', 'mandatory', '代わりに付いている【アクセ】をトラッシュに置く',
+    applyEffectLeaveAcceSelfTrashSubstitute(victimNum, victimOwner, ctx));
   push('lrigAbility', 'mandatory', '代わりにルリグがこの能力を失う',
     applyEffectLeaveLrigAbilitySubstitute(victimNum, victimOwner, ctx));
   // §6.4 O-10（続き507）＝シグニ自身の「代わりにこの能力を失う」。原文に「してもよい」が無いので
@@ -2777,6 +2815,7 @@ function execTrashRevealed(a: import('../types/effects').TrashRevealedAction, ct
 // EXILE: カードをゲームから除外し、専用 excluded ゾーンへ記録する。
 // 選択カードを lastProcessedCards に記録（後続の LAST_PROCESSED_SHARE_COLOR 等の参照用。WDK10-008）。
 function execExile(a: import('../types/effects').ExileAction, ctx: ExecCtx): ExecResult {
+  a = withResolvedTargetFilter(a, ctx);
   const tgt = a.target;
   if (tgt.type === 'LRIG_DECK_CARD') {
     const state = ownerState(tgt.owner, ctx);
@@ -5794,6 +5833,7 @@ function applyFreezeToFieldCard(a: FreezeAction, cardNum: string, own: Owner, ct
 }
 
 function execFreeze(a: FreezeAction, ctx: ExecCtx): ExecResult {
+  a = withResolvedTargetFilter(a, ctx);
   if (a.assistLrigOnly) {
     const tgtOwner = a.target.owner === 'any' ? 'opponent' : a.target.owner as Owner;
     const state = ownerState(tgtOwner, ctx);
@@ -5905,7 +5945,20 @@ function execFreeze(a: FreezeAction, ctx: ExecCtx): ExecResult {
   return selectOrInteract(cands, count, a.target.upToCount ?? false, scope, a, undefined, ctx, false, { selectionConstraint: a.target.selectionConstraint, notTargeted: triggerRestrictFZ !== null });
 }
 
+/**
+ * 🆕2026-12-13（§5.8 キーフォーマットのレベル4・`WXK11-018-E2`）＝対象フィルタの**動的なキーを解く**（`execBanish`／`execTrash` と同じ）。
+ * 🔴`execDown`／`execFreeze`／`execUp`／`execExile` はこれを通しておらず、`levelLtSelf`（このシグニより低いレベル）や
+ *   `levelEqLastProcessed` などが `matchesFilter` に素通り（未知キー＝成立）していた＝**絞り込みが効かず、どのシグニでも選べた**。
+ */
+function withResolvedTargetFilter<T extends { target: import('../types/effects').EffectTarget }>(a: T, ctx: ExecCtx): T {
+  if (!a.target?.filter) return a;
+  const f = resolveDynamicFilter(a.target.filter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards,
+    ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
+  return f === a.target.filter ? a : { ...a, target: { ...a.target, filter: f } };
+}
+
 function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
+  a = withResolvedTargetFilter(a, ctx);
   // 「対戦相手のルリグとシグニを合計N体まで」。GRANT_KEYWORD と同じ複合対象型を
   // DOWN でも消費する。従来は SIGNI 候補だけへ落ち、ルリグを選べない silent no-op だった。
   if (a.target.type === 'CENTER_LRIG_OR_SIGNI') {
@@ -6172,6 +6225,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
 }
 
 function execUp(a: UpAction, ctx: ExecCtx): ExecResult {
+  a = withResolvedTargetFilter(a, ctx);
   if (a.target.type === 'LRIG') {
     if (a.targetsTriggerSource) {
       const autoNum = ctx.triggeringCardNum ?? ctx.sourceCardNum;
@@ -9468,6 +9522,11 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
     //   **自分のシグニを対象に宣言しても候補に無く、支払いのあとで黙って空振り**する（無言の過少実行）。
     //   同じ非対称は `SELECT_TARGET_ONLY`（`execStubPart1.ts:275`＝§6.4 `O-34(a)`）・`BANISH`・`BOUNCE` で
     //   既に埋めてあり、`TRANSFER_TO_DECK` だけが取り残されていた。
+    // 🆕2026-12-13（§5.8 キーフォーマットのレベル4・`WXK11-038-E1`）＝**動的なフィルタを解く**（`execTrash`／`execBanish` と同じ）。
+    //   🔴旧＝この経路だけ `resolveDynamicFilter` を通さず、`colorMatchesUnderCards`（このシグニの下のカードと共通する色）などの
+    //   動的なキーが `matchesFilter` に素通り（未知キー＝成立）して、**条件を問わずどの相手シグニでもデッキへ戻せた**。
+    srcFilter = resolveDynamicFilter(srcFilter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards,
+      ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
     const anyTTD = src.owner === 'any' ? fieldCandidatesByOwner('any', srcFilter, ctx) : null;
     let cands = anyTTD ? anyTTD.cands : fieldCandidates(state, srcFilter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(state, ctx));
     cands = cands.filter(n => !isEffectImmuneTarget(a, n, ctx));
@@ -9598,13 +9657,14 @@ function protectionKeyword(a: GrantProtectionAction): string {
   // AUTO/ACTIVATED の期間付与でも、解決中ソースカードの属性制約を失わない。
   // CONTINUOUS は collectEffectImmuneSigni が action を直接読むが、こちらは keyword store が消費地点。
   // 🆕`duringOppTurn` もここへ載せる（素の `PROTECTION:` 形は条件を持てない）。
-  if (a.sourceFilter || a.sourceCostMin !== undefined || a.sourceEffectType || a.duringOppTurn) {
+  if (a.sourceFilter || a.sourceCostMin !== undefined || a.sourceEffectType || a.sourceEffectTypeNot || a.duringOppTurn) {
     return `PROTECTION_FILTERED:${JSON.stringify({
       from: a.from ?? [],
       sourceOwner: a.sourceOwner,
       sourceFilter: a.sourceFilter,
       sourceCostMin: a.sourceCostMin,
       sourceEffectType: a.sourceEffectType,
+      ...(a.sourceEffectTypeNot ? { sourceEffectTypeNot: a.sourceEffectTypeNot } : {}),
       ...(a.duringOppTurn ? { duringOppTurn: true } : {}),
     })}`;
   }

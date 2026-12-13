@@ -40,7 +40,7 @@ import type {
   PowerFlipAction,
 } from '../types/effects';
 import { hasKeyword, isKeywordAbilityRemoved } from '../utils/keywords';
-import { acceCardsAt, allAcceCards, hasAcceAt } from '../utils/acce';
+import { acceCardsAt, allAcceCards, hasAcceAt, signiZoneCards } from '../utils/acce';
 import { normalizeFieldGrants } from '../utils/fieldGrants';
 import { abilityBlockTextOf } from '../data/effectParser';
 // ルリグタイプの「印刷＋追加で得た分」は growLogic 側に funnel がある（グロウ互換／使用制限と同じ1本）。
@@ -1274,6 +1274,9 @@ export function matchesStateFilter(state: PlayerState, zoneIdx: number, filter: 
     const v = (state.own_gate_zones ?? []).includes(zoneIdx);
     if (filter.inGateZone !== v) return false;
   }
+  if (filter.inPlacedGateZone !== undefined) {
+    if (filter.inPlacedGateZone !== (state.signi_gate_zones ?? []).includes(zoneIdx)) return false;
+  }
   if (filter.centerZoneOnly !== undefined) {
     if (filter.centerZoneOnly !== (zoneIdx === 1)) return false;
   }
@@ -1304,7 +1307,7 @@ export function matchesLrigStateFilter(state: PlayerState, lrigIdx: number, filt
   if (filter.crossState !== undefined || filter.isAwakened !== undefined || filter.isPuppet !== undefined
     || filter.isArmored !== undefined || filter.hasCharm !== undefined || filter.hasAcce !== undefined
     || filter.hasSoul !== undefined || filter.hasUnderCards !== undefined || filter.hasAttachedOrUnder !== undefined
-    || filter.infected !== undefined || filter.isDrive !== undefined || filter.inGateZone !== undefined
+    || filter.infected !== undefined || filter.isDrive !== undefined || filter.inGateZone !== undefined || filter.inPlacedGateZone !== undefined
     || filter.isAttacking !== undefined || filter.adjacentToSelf !== undefined
     || filter.centerZoneOnly !== undefined || filter.zoneSide !== undefined) return false;
   const frozen = lrigIdx === 0 ? (state.field.lrig_frozen ?? false)
@@ -1547,6 +1550,7 @@ export function evalConditionForContinuous(
       const kindFAC = cond.include ?? 'both';
       const countInFAC = (ps: PlayerState): number => {
         const f = ps.field;
+        if (kindFAC === 'zone' && !cond.filter) return signiZoneCards(f).length;   // 🆕2026-12-13 公式FAQ `WXK11-017`
         let n = 0;
         for (let zi = 0; zi < 3; zi++) {
           if (kindFAC === 'soul') { n += f.signi_soul?.[zi] ? 1 : 0; continue; }
@@ -3614,7 +3618,7 @@ function countZoneUnitsForContinuous(
       : spec.zone === 'lrig_trash' ? (st.lrig_trash ?? [])
       : spec.zone === 'acce' ? (st.field.signi_acce ?? []).flatMap(slot => slot ?? [])
       // 🆕`signi_zone_all`＝スタックの**全カード**（下段も含む・ルリグは含まない）。`field` と取り違えない。
-      : spec.zone === 'signi_zone_all' ? fieldSigniStacks(st).flatMap(stack => stack ?? [])
+      : spec.zone === 'signi_zone_all' ? signiZoneCards(st.field)
       : [];
     n = zoneCards.filter(cn => matchesFilter(cardMap.get(cn) ?? cardMap.get(cn.split('#')[0]), spec.filter)).length;
   }
@@ -7047,7 +7051,7 @@ export function collectEffectImmuneSigni(
       const isOtherSigniNonLbProtection = gp.subjectOwner === 'self'
         && gp.subjectFilter?.excludeSelf === true
         && (gp.sourceOwner === 'opponent' || gp.sourceOwner === 'any')
-        && gp.sourceFilter?.hasLifeBurst === false
+        && (gp.sourceFilter?.hasLifeBurst === false || gp.sourceEffectTypeNot === 'LIFE_BURST')
         && gp.from?.length === 1 && gp.from[0] === 'シグニ';
       // 「このシグニのパワーは＋Nされ、このシグニは相手シグニの効果を受けない」のような
       // 自身対象の直下 leaf も同じく分岐を持たない。同型だけを許可し、他の11効果へ一般化しない。
@@ -7104,6 +7108,7 @@ export function collectEffectImmuneSigni(
         // sourceFilter: 解決中ソースカードの属性が指定フィルタに非マッチなら保護しない（WXEX2-36 ライズアイコン非所持／WXK11-021 LB非所持）
         if (gp.sourceFilter && !matchesFilter(srcCard, gp.sourceFilter)) continue;
         if (gp.sourceEffectType && gp.sourceEffectType !== sourceEffectType) continue;
+        if (gp.sourceEffectTypeNot && gp.sourceEffectTypeNot === sourceEffectType) continue;
 
         // 🆕`sourceSharedColorWithSelf`＝「**自身と共通する色を持つ**対戦相手のシグニの効果を受けない」
         //   （`WX11-032`・2026-08-27 Sheet1 B13）。無いと**全相手シグニからの無条件保護**になる。
@@ -7166,6 +7171,7 @@ export function collectEffectImmuneSigni(
           sourceFilter?: import('../types/effects').TargetFilter;
           sourceCostMin?: number;
           sourceEffectType?: import('../types/effects').CardEffect['effectType'];
+          sourceEffectTypeNot?: import('../types/effects').CardEffect['effectType'];
           duringOppTurn?: boolean;
         };
         // 🆕「対戦相手のターンの間」限定の耐性（`WX16-Re09-E1`）＝自分のターンでは効かない。
@@ -7176,6 +7182,7 @@ export function collectEffectImmuneSigni(
         if (spec.sourceFilter && !matchesFilter(srcCard, spec.sourceFilter)) return false;
         if (spec.sourceCostMin !== undefined && !matchesFilter(srcCard, { costMin: spec.sourceCostMin })) return false;
         if (spec.sourceEffectType && spec.sourceEffectType !== sourceEffectType) return false;
+        if (spec.sourceEffectTypeNot && spec.sourceEffectTypeNot === sourceEffectType) return false;
         return true;
       } catch {
         return false;

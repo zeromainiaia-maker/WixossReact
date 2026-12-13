@@ -243,6 +243,9 @@ export function execStubPart1(
     // 🆕2026-12-04＝`storeAppend`＝前に宣言した対象に**足す**（「対象の〜１体をバニッシュする。追加で対象の〜１体をバニッシュする」の
     //   2つの対象を同時に選ぶ＝公式FAQ `WX15-021`）。
     if (stub.storeAppend) return done({ ...ctx, storedTargetCards: [...(ctx.storedTargetCards ?? []), ...(ctx.lastProcessedCards ?? [])] });
+    // 🆕2026-12-13（§5.8 キーフォーマットのレベル4・`WXK03-021-E1`／`WXK03-052-E1`）＝`storeRemove`＝いま処理したカードを宣言済みの対象から**外す**
+    //   （バニッシュしたシグニはエナゾーンへ行くので、続く「対象のエナのカードをトラッシュ」がそれを拾わないように）。
+    if (stub.storeRemove) { const rm = new Set(ctx.lastProcessedCards ?? []); return done({ ...ctx, storedTargetCards: (ctx.storedTargetCards ?? []).filter(c => !rm.has(c)) }); }
     return done({ ...ctx, storedTargetCards: [...(ctx.lastProcessedCards ?? [])] });
   }
   // SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。
@@ -299,7 +302,8 @@ export function execStubPart1(
       return selectOrInteract(cands, count, tgt.upToCount ?? false,
         ownerEN === 'self' ? 'self_energy' : 'opp_energy',
         { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction, undefined, ctx,
-        false);
+        // 🆕2026-12-13（§5.8 キーフォーマットのレベル4・`WXK03-021-E1`）＝「対戦相手は自分のエナゾーンから対象のカード１枚を〜」＝**エナの持ち主が選ぶ**。
+        stub.opponentSelects === true && ownerEN === 'opponent');
     }
     // 🆕**§5.3 `O-220` 第5バッチ（2026-09-02）＝ルリグトラッシュの対象宣言**
     //   （「あなたのルリグトラッシュから〈修飾〉１枚を**対象とし**、〈任意コスト〉して**もよい**。

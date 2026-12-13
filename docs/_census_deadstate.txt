@@ -6,11 +6,11 @@ PlayerState のキー: 434
 
 
 ## 参考：書き込みの多い順（上位40）
-  1967 読 / 117 書  energy
+  1969 読 / 117 書  energy
   1645 読 /  83 書  deck
-  2321 読 /  73 書  hand
-  1989 読 /  71 書  trash
-  4444 読 /  71 書  field
+  2316 読 /  73 書  hand
+  4449 読 /  73 書  field
+  1993 読 /  72 書  trash
    276 読 /  34 書  lrig_deck
     63 読 /  33 書  temp_power_mods
    239 読 /  30 書  lrig_trash
@@ -26,12 +26,12 @@ PlayerState のキー: 434
     23 読 /  10 書  pending_crashed_cards
      9 読 /  10 書  crash_source_card_num
     11 読 /   9 書  card_class_overrides
+     3 読 /   9 書  acce_just_done
      6 読 /   9 書  is_betting_this_effect
      1 読 /   9 書  cancel_current_signi_attack
      9 読 /   8 書  pending_crash_causes
      1 読 /   8 書  draw_limit
      5 読 /   8 書  signi_color_overrides
-     3 読 /   8 書  acce_just_done
      2 読 /   8 書  turn_end_energy_trash_targets
     18 読 /   8 書  last_cost_trashed_cards
     14 読 /   7 書  story_overrides

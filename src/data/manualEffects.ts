@@ -2230,14 +2230,6 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WX25-CP1-085-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"INSTALL_DELAYED_TRIGGER","duration":"THIS_TURN","trigger":{"timing":"ON_ATTACK_SIGNI","attackerOwner":"self","attackerFilter":{"cardType":"シグニ","color":"黒","story":"ブルアカ"}},"effect":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true,"delta":-1000,"duration":"UNTIL_END_OF_TURN"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
 
-  // WDK09-011 ／ 原文【出】《青》：**【ゲート】があるシグニゾーンにある**対戦相手のシグニ１体を対象とし、
-  //   それを**デッキの上から三番目**に置く。
-  // 🔴旧 live＝**まったく別のカード**になっていた（自分のシグニに【ゲート】キーワードを恒久付与するだけ）。
-  // 🔑ゾーン限定は既存の `frontOfGateZone`（`execTransferToDeck` が own_gate_zones から解決）。
-  'WDK09-011': [
-    {"effectId":"WDK09-011-E2","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"cost":{"energy":[{"color":"青","count":1}]},"action":{"type":"TRANSFER_TO_DECK","source":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ","frontOfGateZone":true}},"shuffle":false,"position":"third"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
-  ],
-
   // WX18-075 ／ 原文【常】：このシグニはあなたのシグニに付いている**【アクセ】が合計２枚以上ある場合にしか**
   //   新たに場に出すことができない。
   // 🔴旧 live＝`SELF_PLAY_RESTRICT` に `condition` が無く**評価されない＝制限そのものが無い**（型のコメントが
@@ -5336,7 +5328,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WXK10-051-E1","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"TRANSFER_TO_DECK","source":{"type":"TRASH_CARD","owner":"self","count":4,"filter":{"cardType":"シグニ","color":"黒"},"selectionConstraint":{"distinct":"level"}},"shuffle":true,"optional":true},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","color":"黒"},"minCount":4},"then":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-1,"deltaFromSourcePower":{"divisor":2},"targetsStored":true}}]},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
   ],
   "WXK10-052": [
-    {"effectId":"WXK10-052-E1","effectType":"AUTO","timing":["ON_CARD_MILLED_FROM_DECK"],"triggerCondition":{"byOwnEffect":true,"milledDeckOwner":"self","milledMinCount":1,"milledCardFilter":{"cardType":"シグニ","cardClass":"龍獣"}},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-2000},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"WXK10-052-E1","effectType":"AUTO","timing":["ON_CARD_MILLED_FROM_DECK"],"triggerCondition":{"byOwnEffect":true,"milledDeckOwner":"self","milledMinCount":1,"milledCardFilter":{"cardType":"シグニ","cardClass":"龍獣"},"milledPerCard":true},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-2000},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL"},
   ],
   "WXK10-074": [
     {"effectId":"WXK10-074-E2","effectType":"CONTINUOUS","action":{"type":"GRANT_ACCE_HOST_ABILITY","abilities":[{"effectId":"WXK10-074-E2-G","effectType":"AUTO","action":{"type":"TRASH","target":{"type":"HAND_CARD","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerLtSelf":true},"actingPlayerSelects":true,"upToCount":false}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self"}]},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
@@ -6316,7 +6308,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // WXEX2-36-E1 太陽の射手 カルルナ：相手ターン中、ライズ持ちの自シグニを、ライズを持たない相手シグニの効果から保護。
   "WXEX2-36": [{"effectId":"WXEX2-36-E1","effectType":"CONTINUOUS","activeCondition":{"type":"TURN_OWNER","owner":"opponent"},"action":{"type":"GRANT_PROTECTION","subjectFilter":{"cardType":"シグニ","hasRiseIcon":true},"sourceOwner":"opponent","from":["シグニ"],"sourceFilter":{"noRiseIcon":true},"duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
   // WXK11-021-E1 炎魔の先駆 アークゲイン：自ターン中、自シグニすべてを、LBを持たない相手シグニの効果から保護。
-  "WXK11-021": [{"effectId":"WXK11-021-E1","effectType":"CONTINUOUS","activeCondition":{"type":"TURN_OWNER","owner":"self"},"action":{"type":"GRANT_PROTECTION","subjectFilter":{"cardType":"シグニ"},"sourceOwner":"opponent","from":["シグニ"],"sourceFilter":{"hasLifeBurst":false},"duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
+  // 🆕2026-12-13＝「ライフバーストではない対戦相手のシグニの効果」＝解決中の効果がライフバーストかどうか（旧＝ライフバーストを持たないカードの効果）。
+  "WXK11-021": [{"effectId":"WXK11-021-E1","effectType":"CONTINUOUS","activeCondition":{"type":"TURN_OWNER","owner":"self"},"action":{"type":"GRANT_PROTECTION","subjectFilter":{"cardType":"シグニ"},"sourceOwner":"opponent","from":["シグニ"],"sourceEffectTypeNot":"LIFE_BURST","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
 
 
   // ===== 血晶武装：逆翻訳乖離の修正（「血晶武装状態であるかぎり/の場合」の条件欠落） =====
@@ -11676,8 +11669,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WXK01-104": [
     {"effectId":"WXK01-104-E1","effectType":"AUTO","timing":["ON_TRASH"],"action":{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"TRASH_CARD","owner":"self","count":1,"filter":{"thisCardOnly":true}},"optional":true},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","triggerCondition":{"fromZones":["deck"],"duringMainPhase":true}},
   ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）＝バニッシュするシグニとエナのカードを先に選ぶ（原文の注記・公式FAQ）。
   "WXK03-052": [
-    {"effectId":"WXK03-052-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"cost":{"handDiscardSigni":{"count":2,"story":"アーム"}},"action":{"type":"SEQUENCE","steps":[{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"TRASH","target":{"type":"ENERGY_CARD","owner":"opponent","count":1,"filter":{"keyword":"マルチエナ"}}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WXK03-052-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"cost":{"handDiscardSigni":{"count":2,"story":"アーム"}},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"ENERGY_CARD","owner":"opponent","count":1,"filter":{"keyword":"マルチエナ"}}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS","storeAppend":true},{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"targetsStored":true},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS","storeRemove":true},{"type":"TRASH","target":{"type":"ENERGY_CARD","owner":"opponent","count":1,"filter":{"keyword":"マルチエナ"}},"targetsStored":true}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
   "WXK07-053": [
     {"effectId":"WXK07-053-E2","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"LEVEL_MODIFY","target":{"type":"SIGNI","owner":"any","count":1,"filter":{"cardType":"シグニ","level":{"min":2},"excludeSelf":true}},"delta":-1,"until":"UNTIL_END_OF_TURN"},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL"},
@@ -13799,6 +13793,51 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   🔴旧＝2つの条件を別々に処理＝両方満たすと**2回場に出す**（2回目は公開していない次のカード）。⇒ どちらかを満たせば1回だけ出してもよい。
   "WDK16-13": [
     {"effectId":"WDK16-13-E1","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"REVEAL_DECK_TOP","owner":"self","count":1},{"type":"CONDITIONAL","condition":{"type":"OR","conditions":[{"type":"LAST_PROCESSED_MATCHES","filter":{"story":"電機","level":{"max":2},"cardType":"シグニ"},"minCount":1},{"type":"AND","conditions":[{"type":"SUBSCRIBER_COUNT","operator":"gte","value":100},{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ"},"minCount":1}]}]},"then":{"type":"ADD_TO_FIELD","owner":"self","optional":true}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","onPlayIcon":true},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）WXK10-025＝「効果１つによってあなたがカードを１枚以上引いたとき」。🔴旧＝ドローフェイズの通常ドローでも誘発していた。
+  "WXK10-025": [
+    {"effectId":"WXK10-025-E1","effectType":"AUTO","timing":["ON_DRAW"],"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-4000},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","usageLimit":"twice_per_turn","triggerCondition":{"outsideDrawPhase":true}},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）WDK09-011＝「【出】《青》：【ゲート】があるシグニゾーンにある対戦相手のシグニ１体を対象とし、それをデッキの上から三番目に置く」。🔴旧（`frontOfGateZone`）＝あなたの THE DOOR の【ゲート】の正面のシグニを見ていた＝ウムルが相手のゾーンに置いた【ゲート】を一度も見ていなかった。
+  "WDK09-011": [
+    {"effectId":"WDK09-011-E2","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"cost":{"energy":[{"color":"青","count":1}]},"action":{"type":"TRANSFER_TO_DECK","source":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ","inPlacedGateZone":true}},"shuffle":false,"position":"third"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）WDK09-012＝「対戦相手のシグニ１体を対象とし、それをデッキの上から三番目に置く」。旧（`STUB OPP_SIGNI_TO_DECK_NTH`）を `TRANSFER_TO_DECK{position:third}`（WDK09-011 と同じ受け皿）へ。
+  "WDK09-012": [
+    {"effectId":"WDK09-012-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"青","count":1},{"color":"青","count":1}],"down_self":true},"action":{"type":"TRANSFER_TO_DECK","source":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}},"shuffle":false,"position":"third"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）WDK17-011＝「【出】：あなたのトラッシュから《舞踏の童話　グラシュ》１枚を対象とし、それをこのシグニの【アクセ】にする」。🔴旧＝効果元（このシグニ）をトラッシュに探して必ず何もしなかった。
+  "WDK17-011": [
+    {"effectId":"WDK17-011-E1","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"STUB","id":"NAMED_SIGNI_ACCE_FROM_TRASH","value":"舞踏の童話　グラシュ"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","onPlayIcon":true},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）WXK11-017＝「あなたのシグニゾーンにあるカードの数以下のレベルを持つ」＝シグニ・下のカード・アクセ・チャーム・トラップ・シードを数える（公式FAQ・ウィルスとゲートは数えない）。🔴旧＝場のシグニの体数だけを数えていた。
+  "WXK11-017": [
+    {"effectId":"WXK11-017-E2","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","levelLteZoneCount":{"zone":"signi_zone_all","owner":"self"}}},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"OPTIONAL_COST","handDiscard":{"count":1}},{"type":"CONDITIONAL","condition":{"type":"PAID_ADDITIONAL_COST"},"then":{"type":"TRASH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","levelLteZoneCount":{"zone":"signi_zone_all","owner":"self"}}},"targetsStored":true}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）WXK02-038＝「それのパワーをこのシグニのパワーと同じだけ－する」。旧（`STUB POWER_EQUAL_TO_SELF_POWER`）を `deltaFromSourcePower`（WXK10-051-E1 と同じ受け皿）へ。
+  "WXK02-038": [
+    {"effectId":"WXK02-038-E2","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST","costColors":["黒","黒"]},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"delta":-1,"deltaFromSourcePower":{"divisor":1}}}]},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）WDK15-011＝「対戦相手のすべてのシグニのパワーをこのシグニのパワーの半分だけ－する」。旧（`STUB ALL_OPP_SIGNI_POWER_DOWN_HALF`）を `deltaFromSourcePower{divisor:2}` へ。
+  "WDK15-011": [
+    {"effectId":"WDK15-011-E3","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":"ALL","filter":{"cardType":"シグニ"}},"delta":-1,"deltaFromSourcePower":{"divisor":2}},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）WXK04-076＝「この能力はこのシグニに【アクセ】が付いている場合にしか使用できない」。🔴旧（`COND_STUB`）＝無条件に成立していた（いつでも使えた）。
+  "WXK04-076": [
+    {"effectId":"WXK04-076-E1","effectType":"ACTIVATED","timing":["MAIN"],"condition":{"type":"THIS_CARD_IS_ACCED"},"cost":{"down_self":true},"action":{"type":"TRANSFER_TO_DECK","source":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"shuffle":false,"position":"top"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）WXK06-067＝対戦相手の場にシグニがいない場合は効果が終わる（公式FAQ）。🔴旧＝シグニがいなくても対戦相手に手札・エナをデッキの上へ置かせていた。
+  "WXK06-067": [
+    {"effectId":"WXK06-067-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"青","count":1}],"trash_self":true},"action":{"type":"CONDITIONAL","condition":{"type":"FIELD_COUNT","owner":"opponent","cardType":"シグニ","operator":"gte","value":1},"then":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPPONENT_PAY_OPTIONAL","opponentHandOrEnergyToDeckTop":2},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"TRANSFER_TO_DECK","source":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"shuffle":false,"position":"top","opponentSelects":true}}]}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4）WXK03-021＝「対象の対戦相手のシグニ１体をバニッシュする。そうした場合、対戦相手は自分のエナゾーンから対象のカード１枚をトラッシュに置く」＝**両方を先に宣言**（公式FAQ）・エナは対戦相手が選ぶ。
+  //   🔴旧＝条件を満たさなくても、バニッシュしなくても、エナをトラッシュさせていた。
+  "WXK03-021": [
+    {"effectId":"WXK03-021-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"action":{"type":"CONDITIONAL","condition":{"type":"TURN_HAND_DISCARD_GTE","value":3},"then":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"ENERGY_CARD","owner":"opponent","count":1},"opponentSelects":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS","storeAppend":true},{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"targetsStored":true},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS","storeRemove":true},{"type":"TRASH","target":{"type":"ENERGY_CARD","owner":"opponent","count":1},"targetsStored":true}]}}]}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル4・WXK11-021 と同じ形）WX20-036-CB＝「ライフバーストではない対戦相手のシグニの効果を受けず」。🔴旧＝ライフバーストを持たないカードの効果だけを受けなかった（ライフバーストを持つシグニの【出】などは受けていた）。
+  "WX20-036-CB": [
+    {"effectId":"WX20-036-CB-E1","effectType":"CONTINUOUS","activeCondition":{"type":"IS_SELF_IN_CENTER_ZONE"},"action":{"type":"GRANT_FIELD_SIGNI_ABILITY","thisCardOnly":true,"abilities":[{"effectId":"WX20-036-CB-E1-G","effectType":"CONTINUOUS","action":{"type":"SEQUENCE","steps":[{"type":"GRANT_PROTECTION","subjectOwner":"self","subjectFilter":{"cardType":"シグニ","excludeSelf":true},"from":["シグニ"],"sourceOwner":"opponent","duration":"PERMANENT","sourceEffectTypeNot":"LIFE_BURST"},{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":"ALL","filter":{"cardType":"シグニ","excludeSelf":true}},"delta":3000}]},"duration":"PERMANENT","mandatory":true,"parseStatus":"AUTO"}]},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
   ],
 };
 

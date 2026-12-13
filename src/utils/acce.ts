@@ -25,6 +25,26 @@ export function acceCardsAt(field: Field, zoneIdx: number): string[] {
   return normalizeAcceSlot(field.signi_acce?.[zoneIdx]) ?? [];
 }
 
+/**
+ * 🆕2026-12-13（§5.8 キーフォーマットのレベル4・公式FAQ `WXK11-017`）＝**「あなたのシグニゾーンにあるカード」**の全部。
+ * 場のシグニとその下のカード、付いている【アクセ】【チャーム】【ソウル】と裏向きのカード、シグニゾーンに置かれた【トラップ】【シード】。
+ * 【ウィルス】と【ゲート】はカードではないので数えない。
+ * 🔴旧＝スタックだけ数えていた（`signi_zone_all`）／【トラップ】【シード】を数えていなかった（`FIELD_ATTACHED_COUNT` の `zone`）。
+ */
+export function signiZoneCards(field: Field): string[] {
+  const out: string[] = [];
+  for (let zi = 0; zi < 3; zi++) {
+    out.push(...(field.signi[zi] ?? []));
+    const charm = field.signi_charms?.[zi]; if (charm) out.push(charm);
+    out.push(...acceCardsAt(field, zi));
+    const soul = field.signi_soul?.[zi]; if (soul) out.push(soul);
+    out.push(...(field.signi_facedown_attached?.[zi] ?? []));
+    const trap = field.signi_traps?.[zi]; if (trap) out.push(trap);
+    const seed = field.signi_seeds?.[zi]; if (seed) out.push(seed);
+  }
+  return out;
+}
+
 export function hasAcceAt(field: Field, zoneIdx: number): boolean {
   return acceCardsAt(field, zoneIdx).length > 0;
 }

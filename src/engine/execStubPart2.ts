@@ -853,22 +853,18 @@ export function execStubPart2(
     return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, banish_redirect: true } },
       '相手シグニのバニッシュ先→トラッシュに変更'));
   }
-  // 相手より手札が少ない場合、相手の手札をデッキ下へ
+  // 表示: あなたの手札が対戦相手より少ない場合、対戦相手は手札を1枚デッキの一番下に置く
   if (stub.id === 'OPP_HAND_TO_DECK_BOTTOM_IF_LESS_HAND') {
     const selfHandCntOHTDB = ctx.ownerState.hand.length;
     const oppHandCntOHTDB = ctx.otherState.hand.length;
     const excessOHTDB = oppHandCntOHTDB - selfHandCntOHTDB;
     if (excessOHTDB <= 0) return done(addLog(ctx, `相手手札${oppHandCntOHTDB}枚≤自手札${selfHandCntOHTDB}枚（条件未達）`));
-    // 相手は超過枚数分を選択してデッキ下へ（1枚なら自動）
-    if (excessOHTDB >= oppHandCntOHTDB) {
-      // 全手札→デッキ下（超過が手札枚数以上の場合）
-      const newOtherOHTDB = { ...ctx.otherState, hand: [], deck: [...ctx.otherState.deck, ...ctx.otherState.hand] };
-      return done(addLog({ ...ctx, otherState: newOtherOHTDB }, `相手手札全${oppHandCntOHTDB}枚→デッキ下`));
-    }
-    return needsInteraction(addLog(ctx, `相手は手札を${excessOHTDB}枚選んでデッキ下に置く`), {
+    // 🆕2026-12-13（§5.8 キーフォーマットのレベル4・`WXK10-025-E2`）＝「対戦相手は手札を**１枚**デッキの一番下に置く」。
+    //   🔴旧＝手札の差の枚数（差が手札の枚数以上なら手札全部）を置かせていた。
+    return needsInteraction(addLog(ctx, '相手は手札を1枚選んでデッキ下に置く'), {
       type: 'SELECT_TARGET',
       candidates: ctx.otherState.hand,
-      count: excessOHTDB,
+      count: 1,
       optional: false,
       targetScope: 'opp_hand',
       opponentResponds: true,
@@ -2156,47 +2152,9 @@ export function execStubPart2(
   // PICK_FROM_TRASHED_CARDS の後半 / CONDITIONAL_ALTERNATE_EFFECT: 代替効果（スキップ）
   // TRASH_SPELL_FREE_USE_LIMIT: トラッシュスペル無料使用制限（log）
   // OPP_DECLARE_COLOR: 相手が色を宣言（log）
-  // DISCARD_BY_POWER_MATCH: 手札の青シグニを捨て→相手手札の同パワーシグニを捨てさせる
-  if (stub.id === 'DISCARD_BY_POWER_MATCH') {
-    const toHWDBPM = (s: string) => s.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
-    const discardedDBPM = (ctx.lastProcessedCards ?? []).find(cn => ctx.ownerState.hand.includes(cn));
-    if (!discardedDBPM) {
-      // Phase 1: SELECT_TARGET 手札の青シグニ（コスト）
-      const blueHandDBPM = ctx.ownerState.hand.filter(cn => {
-        const c = ctx.cardMap.get(cn);
-        return c?.Type === 'シグニ' && (c.Color ?? '').includes('青');
-      });
-      if (blueHandDBPM.length === 0) return done(addLog(ctx, '手札に青シグニなし（DISCARD_BY_POWER_MATCH）'));
-      const noop: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
-      const cont: StubAction = { type: 'STUB', id: 'DISCARD_BY_POWER_MATCH' };
-      return needsInteraction(addLog(ctx, '手札から青シグニを選択（捨てる）'), {
-        type: 'SELECT_TARGET', candidates: blueHandDBPM, count: 1, optional: false,
-        targetScope: 'self_hand', thenAction: noop as EffectAction, continuation: cont as EffectAction,
-      });
-    }
-    // Phase 2: 選択シグニを捨て、同パワーの相手手札シグニを捨てさせる
-    const discardedPwDBPM = parseInt(toHWDBPM(ctx.cardMap.get(discardedDBPM)?.Power ?? '0')) || 0;
-    const newOwnerDBPM: PlayerState = {
-      ...ctx.ownerState,
-      hand: ctx.ownerState.hand.filter(cn => cn !== discardedDBPM),
-      trash: [...ctx.ownerState.trash, discardedDBPM],
-    };
-    const matchingOppDBPM = ctx.otherState.hand.find(cn => {
-      const c = ctx.cardMap.get(cn);
-      return c?.Type === 'シグニ' && (parseInt(toHWDBPM(c.Power ?? '0')) || 0) === discardedPwDBPM;
-    });
-    if (matchingOppDBPM) {
-      const newOtherDBPM: PlayerState = {
-        ...ctx.otherState,
-        hand: ctx.otherState.hand.filter(cn => cn !== matchingOppDBPM),
-        trash: [...ctx.otherState.trash, matchingOppDBPM],
-      };
-      return done(addLog({ ...ctx, ownerState: newOwnerDBPM, otherState: newOtherDBPM },
-        `${ctx.cardMap.get(discardedDBPM)?.CardName ?? discardedDBPM}を捨て、相手の${ctx.cardMap.get(matchingOppDBPM)?.CardName ?? matchingOppDBPM}（パワー${discardedPwDBPM}）を捨てさせる`));
-    }
-    return done(addLog({ ...ctx, ownerState: newOwnerDBPM },
-      `${ctx.cardMap.get(discardedDBPM)?.CardName ?? discardedDBPM}を捨て（相手手札にパワー${discardedPwDBPM}のシグニなし）`));
-  }
+  // 🏁2026-12-13（§5.8 キーフォーマットのレベル4・`WXK10-026-E2`）＝ここにあった `DISCARD_BY_POWER_MATCH` は撤去した。
+  //   🔴`execStubPart3` の同名ハンドラより先に当たり、**コストで青のシグニを捨てたあとにもう1枚捨てさせ**、相手の手札から
+  //   同じパワーのシグニを**自動で**1枚選んでいた。正しい処理は `execStubPart3`（コストで捨てたシグニのパワーを読む）。
   // === バッチ9: ルリグ・条件サーチ・選択系 ===
   // CRAFT_TO_LRIG_DECK / ADD_CRAFT_TO_LRIG_DECK: クラフトをルリグデッキへ
   // 原文の《クラフト名》を解決し、既存インスタンスが無ければゲーム外から生成して加える。
