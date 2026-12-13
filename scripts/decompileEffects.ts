@@ -425,6 +425,8 @@ function filterJa(f?: any): string {
     : 'と同じ';
   if (f.levelEqLrig === 'self') parts.push(`あなたのセンタールリグ${lrigLvOff}レベルの`);
   if (f.levelEqLrig === 'opponent') parts.push(`対戦相手のセンタールリグ${lrigLvOff}レベルの`);
+  // 🆕2026-12-13（§5.8 `WXK10-037-E2`）＝「あなたのセンタールリグのレベル以下の」が逆翻訳から落ちていた。
+  if (f.levelLteLrig) parts.push(`${f.levelLteLrig === 'opponent' ? '対戦相手' : 'あなた'}のセンタールリグのレベル以下の`);
   if (f.levelLteDiscardSigni) parts.push('この方法で捨てたシグニのレベル以下の');
   if (f.levelLtDiscardSigni) parts.push('この方法で捨てたシグニより低いレベルを持つ');
   if (f.levelEqDiscardSigniOffset !== undefined) parts.push(`この方法で捨てたシグニよりレベルが${f.levelEqDiscardSigniOffset}つ高い`);
@@ -3742,7 +3744,8 @@ function actionJa(a?: Action, effectType?: string): string {
     }
     case 'POWER_MODIFY_PER_TRASHED_LEVEL': {
       const dTr = a.deltaPerLevel ?? 0;
-      return `${targetJa(a.target)}のパワーをこの方法でトラッシュに置いたシグニのレベル1につき${dTr >= 0 ? '＋' : '－'}${Math.abs(dTr)}する`;
+      const srcTr = a.fromTriggerSource ? 'トラッシュに置かれたそのシグニ' : 'この方法でトラッシュに置いたシグニ';   // 🆕2026-12-13 `WXK10-056-E1`
+      return `${targetJa(a.target)}のパワーを${srcTr}のレベル1につき${dTr >= 0 ? '＋' : '－'}${Math.abs(dTr)}する`;
     }
     case 'PLACE_UNDER_SIGNI': {
       // source は文字列の領域指定（deck_top/trash/energy/hand/field）＋ count ＋ 任意 filter

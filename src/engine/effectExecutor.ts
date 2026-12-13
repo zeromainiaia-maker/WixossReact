@@ -169,7 +169,8 @@ const exceedPoolCountOf = (state: PlayerState): number =>
 //   🔴宣言が `CHOOSE` の枝の中にあると、枝を選ぶ対話の resume で `storedTargetCards` が消える＝
 //     縛りが外れて**トラッシュ全体から選べる**（原文より広い過剰実行）。⇒ 焼き込みで個体IDへ固定する。
 //   ⚠消費は `execStubPart1` の `SELECT_TARGET_ONLY`（`TRASH_CARD` 分岐）に同じ巡で足してある。
-const O220_FREEZABLE_STUB_IDS = ['COPY_CARD', 'TRAP_OPERATION', 'SET_OPP_SIGNI_AS_TRAP', 'SELECT_TARGET_ONLY'];
+// 🆕2026-12-13＝`CLASS_CHANGE`（宣言した対象のクラスを変える＝`WX25-P1-058-E1`・`fixedCardNums` を読む）。
+const O220_FREEZABLE_STUB_IDS = ['COPY_CARD', 'TRAP_OPERATION', 'SET_OPP_SIGNI_AS_TRAP', 'SELECT_TARGET_ONLY', 'CLASS_CHANGE'];
 
 // 任意コストの pay/skip 分岐に埋め込む本体アクションの対象を、いま固定されている storedTargetCards へ
 // 焼き込む。storedTargetCards はインタラクションの resume を跨いで生存しないため、targetsStored のまま
@@ -11538,7 +11539,8 @@ function execPowerModifyBySource(a: import('../types/effects').PowerModifyBySour
 }
 
 function execPowerModifyPerTrashedLevel(a: import('../types/effects').PowerModifyPerTrashedLevelAction, ctx: ExecCtx): ExecResult {
-  const processed = ctx.lastProcessedCards ?? [];
+  // 🆕2026-12-13（§5.8 `WXK10-056-E1`）＝誘発した【自】の「トラッシュに置かれたそのシグニ」は誘発したシグニ（直前に処理したカードは空）。
+  const processed = a.fromTriggerSource ? (ctx.triggeringCardNum ? [ctx.triggeringCardNum] : []) : (ctx.lastProcessedCards ?? []);
   const totalLevel = processed.reduce((acc, cn) => {
     const lv = parseInt(ctx.cardMap.get(cn)?.Level ?? '0', 10);
     return acc + (isNaN(lv) ? 0 : lv);

@@ -25099,7 +25099,9 @@ test('SIGNI_DEPLOY_BAN / BLOCK_ACTION: 5カードの live 形（§6.4 O-3 続き
     const steps = ((e?.action as { steps?: Record<string, unknown>[] })?.steps ?? []);
     return (steps.find(st => st.type === type) ?? {}) as Record<string, unknown>;
   };
-  eq(stepOfType('WX25-P3-001', 'WX25-P3-001-E1', 'SIGNI_DEPLOY_BAN').namesFromTargets, true, 'WX25-P3-001 の同名配置禁止');
+  // 🆕2026-12-13＝WX25-P3-001 の禁止は「そうした場合」の中（払ったときだけ）＝ゲートの then の SEQUENCE にある。
+  const wx25p3001 = ((stepOfType('WX25-P3-001', 'WX25-P3-001-E1', 'CONDITIONAL').then as { steps?: Record<string, unknown>[] })?.steps ?? []).find(st => st.type === 'SIGNI_DEPLOY_BAN');
+  eq(wx25p3001?.namesFromTargets, true, 'WX25-P3-001 の同名配置禁止');
   eq(step('WX25-P3-009', 'WX25-P3-009-E1', ['steps', 4]).bySource, 'signi_or_spell_effect', 'WX25-P3-009 の出自限定配置禁止');
   // 🆕**2026-09-02（索引 B 第2巡・§5.3 `O-78`）**＝期間の書き方が `次の対戦相手のターン終了時まで` の同型。
   //   旧 live は `STUB{DEPLOY_RESTRICT}`（payload 無し）＝engine には**ログしか無い真 no-op** だった。
@@ -103788,6 +103790,110 @@ test('2026-12-13 WXK08-030-E2: すべての＜ウェポン＞の下に、それ�
   eq(r.ownerState.field.signi[1]?.length, 1, '＜ウェポン＞でないシグニには置かない');
   eq(r.ownerState.trash.length, 1, 'トラッシュから2枚');
 });
+
+// 🆕2026-12-13（§5.8 キーフォーマットのレベル2）＝見つけたバグと同じ形。
+const l2Eff = (id: string) => findEffectDeep(effectsMap.get(id.replace(/-E\w+$/, ''))!, id)!;
+/** 対話を `pick` の答えで進める（CHOOSE は option id／それ以外は先頭の候補）。 */
+function l2Drive(r0: ExecResult, ctx: ExecCtx, pick: (p: PendingInteractionDef) => string | string[] | undefined): ExecResult {
+  let r = r0;
+  for (let n = 0; !r.done; n++) {
+    if (n > 20) throw new Error('l2Drive hang');
+    const p = r.pending;
+    const c: ExecCtx = { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs,
+      lastProcessedCards: r.lastProcessedCards, storedTargetCards: r.storedTargetCards ?? ctx.storedTargetCards };
+    const a = pick(p);
+    if (p.type === 'CHOOSE') r = resumeChoose((a as string) ?? p.options.find(o => o.available !== false)!.id, p, c);
+    else if (p.type === 'SELECT_TARGET') r = resumeSelectTarget((a as string[]) ?? p.candidates.slice(0, p.count), p, c);
+    else return finish(r, c);
+  }
+  return r;
+}
+const l2Vanilla = (lv: string) => [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Level === lv && (!c.EffectText || c.EffectText.trim() === '-')).map(c => c.CardNum);
+
+test('2026-12-13 WXK08-037: 《白》を払わなければ「追加で【エナチャージ１】」もしない（旧＝払わなくても登録者数だけで）', () => withSavedCursor(() => {
+  const [o1] = l2Vanilla('1');
+  const run = (ans: 'pay' | 'skip') => {
+    const ctx = mkCtx({ signi: ['WXK08-037', null, null] }, { signi: [o1, null, null] }, 'WXK08-037');
+    ctx.ownerState.subscriber_count = 80;
+    return l2Drive(runEffect(l2Eff('WXK08-037-E1').action, ctx), ctx, p => p.type === 'CHOOSE' ? ans : undefined);
+  };
+  const skip = run('skip');
+  eq(skip.ownerState.energy.length, 5, '🔴払わなければエナチャージしない');
+  ok(skip.otherState.field.signi[0] !== null, '払わなければ手札に戻さない');
+  const pay = run('pay');
+  eq(pay.otherState.field.signi[0], null, '払えば手札に戻す');
+  eq(pay.ownerState.energy.length, 6, '払えば登録者数70万で追加の【エナチャージ１】');
+}));
+
+test('2026-12-13 WXK06-050: 「このシグニが…クラッシュしたとき」は自分のクラッシュだけで誘発する', () => withSavedCursor(() => {
+  const [s1] = l2Vanilla('1');
+  const me = mkState({ signi: ['WXK06-050', s1, null] });
+  const hit = (src: string) => collectOppLifeCrashedTriggers(trigCtx(HOST, HOST), me, HOST, src).entries.some(e => e.effectId === 'WXK06-050-E1');
+  eq(hit('WXK06-050'), true, 'このシグニのクラッシュで誘発');
+  eq(hit(s1), false, '🔴他のシグニのクラッシュでは誘発しない');
+}));
+
+test('2026-12-13 WXK09-084: 《改造素材》が使用された「そのシグニ」が【ランサー】を得る（選び直さない）', () => withSavedCursor(() => {
+  const [s1, s2] = l2Vanilla('2');
+  const ctx = mkCtx({ signi: ['WXK09-084', s1, s2] }, {}, 'WXK09-084');
+  ctx.triggeringCardNum = s2;
+  const r = runEffect(l2Eff('WXK09-084-E1').action, ctx);
+  ok(r.done, '🔴選ぶ対話を立てない');
+  const kw = JSON.stringify(r.ownerState.keyword_grants ?? {});
+  ok(kw.includes(s2) && !kw.includes(s1), `使用されたシグニだけ: ${kw}`);
+}));
+
+test('2026-12-13 WXK10-043: 各プレイヤーが1枚引き、手札1枚をデッキの一番下に置く（旧＝相手は引くだけ）', () => withSavedCursor(() => {
+  const ctx = mkCtx({ signi: ['WXK10-043', null, null] }, {}, 'WXK10-043');
+  const oppHand0 = ctx.otherState.hand.length, oppDeck0 = ctx.otherState.deck.length;
+  const seen: PendingInteractionDef[] = [];
+  const r = l2Drive(runEffect(l2Eff('WXK10-043-E1').action, ctx), ctx, p => { seen.push(p); return undefined; });
+  eq(r.otherState.hand.length, oppHand0, '🔴相手の手札は増えない（1枚引いて1枚置く）');
+  eq(r.otherState.deck.length, oppDeck0, '相手のデッキの枚数も同じ');
+  eq(r.ownerState.hand.length, 5, '自分も同じ');
+  ok(seen.some(p => p.type === 'SELECT_TARGET' && (p as { opponentSelects?: boolean; opponentResponds?: boolean }).opponentResponds), '相手の手札は相手が選ぶ');
+}));
+
+test('2026-12-13 WX26-CP1-006: 「２枚引き、手札を１枚デッキの一番下」で相手は引かず、自分は2枚だけ引く', () => withSavedCursor(() => {
+  const seq = l2Eff('WX26-CP1-006-E1').action as { steps: EffectAction[] };
+  const s = JSON.stringify(seq);
+  ok(!s.includes('DRAW_AND_PUT_HAND_TO_DECK_BOTTOM'), '🔴各プレイヤーが引く部品を使わない');
+  ok(/"DRAW","owner":"self","count":2\}.*"TRANSFER_TO_DECK","source":\{"type":"HAND_CARD","owner":"self","count":1\}/.test(s), '2枚引いて手札1枚をデッキの下');
+}));
+
+test('2026-12-13 WXK10-056-E1: 「トラッシュに置かれたそのシグニのレベル１につき－1000」は誘発したシグニのレベル', () => withSavedCursor(() => {
+  const [o1] = l2Vanilla('1');
+  const l3 = l2Vanilla('3')[0];
+  const ctx = mkCtx({ signi: ['WXK10-056', null, null] }, { signi: [o1, null, null] }, 'WXK10-056');
+  ctx.triggeringCardNum = l3;
+  const r = finish(runEffect(l2Eff('WXK10-056-E1').action, ctx), ctx);
+  ok((r.otherState.temp_power_mods ?? []).some(m => m.cardNum === o1 && m.delta === -3000), `🔴レベル3＝－3000: ${JSON.stringify(r.otherState.temp_power_mods)}`);
+}));
+
+test('2026-12-13 WDK17-015: アクセとして付いたシグニのパワー＋2000（旧＝付与した能力の中にあって入らなかった）', () => withSavedCursor(() => {
+  const [h] = l2Vanilla('1');
+  const me = mkState({ signi: [h, null, null] });
+  (me.field as { signi_acce?: unknown }).signi_acce = [['WDK17-015'], null, null];
+  const p = calcFieldPowers(me, mkState({}), true, effectsMap, cardMap as Map<string, CardData>);
+  eq(p.get(h), Number(cardMap.get(h)!.Power) + 2000, '🔴ホストに＋2000');
+}));
+
+test('2026-12-13 WX25-P1-058: 払わなければクラスを変えず、払えば宣言した対象のクラスを変える', () => withSavedCursor(() => {
+  const [o1, o2] = l2Vanilla('1');
+  const run = (ans: 'pay' | 'skip') => {
+    const ctx = mkCtx({ signi: ['WX25-P1-058', null, null] }, { signi: [o1, o2, null] }, 'WX25-P1-058');
+    ctx.ownerState.declared_class = '天使';
+    return l2Drive(runEffect(l2Eff('WX25-P1-058-E1').action, ctx), ctx, p => p.type === 'CHOOSE' ? (p.options.some(o => o.id === ans) ? ans : undefined) : p.type === 'SELECT_TARGET' ? [o2] : undefined);
+  };
+  eq(JSON.stringify(run('skip').otherState.card_class_overrides ?? {}), '{}', '🔴払わなければ前に宣言したクラスで変えない');
+  const ov = run('pay').otherState.card_class_overrides ?? {};
+  ok(!!ov[o2] && ov[o2] !== '天使' && !ov[o1], `宣言した対象（o2）だけ・いま宣言したクラス: ${JSON.stringify(ov)}`);
+}));
+
+test('2026-12-13 WX25-P3-001: 「それと同じ名前のシグニを出せない」は払ったときだけ（支払いの中）', () => withSavedCursor(() => {
+  const s = JSON.stringify(l2Eff('WX25-P3-001-E1').action);
+  ok(/"condition":\{"type":"IS_MY_TURN"\},"then":\{"type":"SEQUENCE","steps":\[\{"type":"BOUNCE".*"SIGNI_DEPLOY_BAN"/.test(s), '🔴出せない制限は「そうした場合」の中');
+}));
 
 asyncTest('2026-12-13 WXK10-082: 【起】の「【チャーム】を好きな枚数トラッシュ」は選んだ【チャーム】を置く（旧＝左のゾーンから）', async () => {
   const HOST = 'user-host', GUEST = 'user-guest';

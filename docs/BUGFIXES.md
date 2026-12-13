@@ -1,5 +1,15 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-13 キーフォーマットのレベル2シグニ 194枚を1枚ずつ照合（ユーザー指示・PLAN §5.8・CARD_REVIEW「キーフォーマットのシグニ レベル2」・v0.849）
+
+- **「〜を支払ってもよい。そうした場合、…」の後半が任意コストのゲートの外に並んでいた**＝真因はゲート（`OPTIONAL_COST` → `CONDITIONAL`）の後ろの手順が払う・断るの両方で実行されること。`WXK08-037`（追加の【エナチャージ１】）・`WX25-P3-001`（同名シグニを出せない）・`WX25-P1-058`（クラスの変更＝しかも対象を宣言せず両方の場から選び直し）⇒ manual でゲートの中へ。`CLASS_CHANGE` は宣言した対象（`targetsStored`／焼いた `fixedCardNums`）を読む・`O220_FREEZABLE_STUB_IDS` に追加。同じ形の走査＝10件中3件（キーフォーマットの外2件）。
+- **`WXK10-043`「各プレイヤーは、カードを１枚引き手札を１枚デッキの一番下」で相手が手札を置かなかった**／**`WX26-CP1-006` が「2枚引き、手札を1枚デッキの下」で3枚目と相手の1枚を引いていた**（同じ `STUB DRAW_AND_PUT_HAND_TO_DECK_BOTTOM`）⇒ どちらも基本の部品（`DRAW`＋`TRANSFER_TO_DECK`・相手は `opponentSelects`）で書いた。
+- **`WXK06-050`「このシグニが…クラッシュしたとき」が他のシグニのクラッシュでも誘発**（`thisCardOnly` 無し）／**`WXK09-084` が《改造素材》を使用されたシグニでなく選び直し**（`targetsTriggerSource`）。
+- **`WXK10-056-E1` のパワー減が常に0**＝誘発した【自】では `lastProcessedCards` が空 ⇒ `POWER_MODIFY_PER_TRASHED_LEVEL.fromTriggerSource`（誘発したシグニのレベル）。
+- **`WDK17-015` のアクセ＋2000 が入らなかった**＝付与する能力の中の `acceHost` は読まれない ⇒ アクセ側の【常】`WDK17-015-E2b`。
+- 逆翻訳の表示＝`levelLteLrig`・`fromTriggerSource`。
+- 検証＝golden `2026-12-13` 新規9本＝修正（live JSON と engine）を HEAD に戻すと9本とも FAIL（反転確認済み）・全件 4878/4878 PASS・`npm run gates` 全緑。旧形を見ていた golden 1本（`SIGNI_DEPLOY_BAN` の live 形）を新しい形へ／`O-352` ラチェット（候補0なら支払いを提示せず降りる）に合わせて `WXK08-037` の宣言に `abortIfNoCandidate`。実機＝`src/screens/` を触っていないので不要（`src/data/` `src/engine/` `public/data/` だけ）。
+
 ## 2026-12-13 キーフォーマットのレベル1シグニ 236枚を1枚ずつ照合（ユーザー指示・PLAN §5.8・CARD_REVIEW「キーフォーマットのシグニ レベル1」・v0.848）
 
 - **【起】の「【チャーム】を１枚以上トラッシュに置く」（可変枚数・`WXK10-082`）が置く【チャーム】を選べず左のゾーンから置いていた**＝真因は `SigniActivatedModal` の選ぶ欄の枚数が固定枚数（`charmTrash`）しか見ず、`performSigniActivated` が左から手書きのループで置いていた（【出】の経路は `payCharmTrash` で選べていた）⇒ 選ぶ欄に可変枚数も入れ、支払いは `payCharmTrash(paid, n, sel.charmPicks)`。CPU は省略＝左から（従来どおり）。

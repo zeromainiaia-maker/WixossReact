@@ -4970,6 +4970,8 @@ export interface PowerModifyPerTrashedLevelAction {
   type: 'POWER_MODIFY_PER_TRASHED_LEVEL';
   target: EffectTarget;
   deltaPerLevel: number;
+  /** 🆕2026-12-13＝「トラッシュに置かれた**そのシグニの**レベル」＝誘発したシグニ（`triggeringCardNum`）のレベル（`WXK10-056-E1`）。既定＝直前に処理したカード（この方法でトラッシュに置いたシグニ）。 */
+  fromTriggerSource?: boolean;
   until: EffectDuration;
 }
 

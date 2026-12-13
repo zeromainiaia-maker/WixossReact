@@ -197,8 +197,15 @@ export function execStubPart3(
         : { ...ctx, ownerState: nextOwnerCC };
       return done(addLog(ctxAllCC, `${targets.length}体のシグニのクラスを＜${newClass}＞に変更`));
     }
+    // 🆕2026-12-13（`WX25-P1-058-E1`）＝宣言した対象（`targetsStored`＝支払いを跨ぐと `fixedCardNums` に焼かれる）。
+    //   宣言した対象がもう場にいなければ何もしない（選び直さない）。
+    const declaredCC = stub.fixedCardNums ?? (stub.targetsStored ? ctx.storedTargetCards : undefined);
+    if (declaredCC) {
+      const onFieldCC = declaredCC.find(cn => fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === cn) || fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cn));
+      if (!onFieldCC) return done(addLog(ctx, 'クラス変更：宣言した対象が場にいない'));
+    }
     // lastProcessedCards に対象シグニがある場合（SEQUENCE内のターゲット選択後）
-    const targetFromContext = (ctx.lastProcessedCards ?? []).find(cn =>
+    const targetFromContext = (declaredCC ?? ctx.lastProcessedCards ?? []).find(cn =>
       fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === cn) ||
       fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cn)
     );
