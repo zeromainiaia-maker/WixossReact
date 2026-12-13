@@ -8,6 +8,8 @@ import { paidEnergyColorsOf, parseGrowCost, handDiscardHistoryRecord } from '../
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
 import { isSpellUseBlockedFor } from '../spellUseGate';
 import { payUseTimeCost, resolveUseTimeCost } from '../useTimeCost';
+import { additionalUseCostOf, additionalUseCostPayable, payAdditionalUseCost } from '../additionalUseCost';
+import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
 import type { PerformCtx } from './performCtx';
 
 /**
@@ -42,6 +44,8 @@ export const performSpell = async (
     useCostPayKeys?: Set<string>;
     /** 🆕2026-12-05 §5.3 `O-581`＝使用宣言時に選んだモード（`declareModeChoice` の選択肢 id）。 */
     declaredModes?: string[];
+    /** 🆕2026-12-13＝使用時の追加コスト（`EffectCost.additionalUseCost`）に選んだカード（instanceId）。空・省略＝払わない。 */
+    additionalUseCostPicks?: string[];
   },
   p: {
     actor: PlayerState; opponent: PlayerState;
@@ -85,6 +89,15 @@ export const performSpell = async (
       return;
     }
   }
+  // 🆕2026-12-13＝使用時の追加コスト。「〜てもよい」でない札（`WX21-Re18`）は払えなければ使えない。
+  const addUseSpec = !fromLrigDeck ? additionalUseCostOf(card.CardNum, ctx.effectsMap) : null;
+  const addUsePicks = sel.additionalUseCostPicks ?? [];
+  if (addUseSpec?.mandatory && (!additionalUseCostPayable(addUseSpec, my, handIdx) || addUsePicks.length === 0)) {
+    ctx.io.appendLogs(['使用時の追加コストを払えないため使用できない']);
+    return;
+  }
+  if (addUseSpec && addUseSpec.kind !== 'oppVirusRemove'
+      && !payAdditionalUseCost(my, addUseSpec, addUsePicks, handIdx, ctx.cardMap)) return;
   ctx.io.setLoading(true);
   try {
     const spellPay = planEnergyPayment(my, p.energyPayPool, costIndices);
@@ -98,12 +111,15 @@ export const performSpell = async (
     const useCostSpec = resolveUseTimeCost(card.CardNum, ctx.effectsMap);
     const useCostHandIdx = useCostSpec?.source === 'hand'
       ? [...useCostPayKeys].filter(k => k.startsWith('h:')).map(k => parseInt(k.slice(2))) : [];
-    const discardIdxAll = [...new Set([...discardIndices, ...useCostHandIdx])].filter(i => i !== handIdx);
+    // 🆕2026-12-13＝使用時の追加コストの「手札を捨てる」も同じ捨て札の経路（手札の位置・捨てた記録を1本に）。
+    const addUseHandIdx = addUseSpec?.kind === 'handDiscard' ? addUsePicks.map(n => my.hand.indexOf(n)).filter(i => i >= 0) : [];
+    const discardIdxAll = [...new Set([...discardIndices, ...useCostHandIdx, ...addUseHandIdx])].filter(i => i !== handIdx);
     const discardNums = discardIdxAll.map(i => my.hand[i]).filter(Boolean);
     const discardSet = new Set(discardIdxAll);
     // ベット：UIで選んだコイン枚数を支払う（所持を超えない）。is_betting_this_effect は handleCutinPass の効果解決まで持続
     const betCost = Math.min(Math.max(0, betCoins), my.coins);
-    const isMeltFact = card.CardNum === 'WX15-067';
+    // 🆕2026-12-13＝`WX16-048`（追加コストとして【ウィルス】を好きな数取り除く）も同じ使用時のゾーン別の選択。
+    const isMeltFact = card.CardNum === 'WX15-067' || addUseSpec?.kind === 'oppVirusRemove';
     const currentOppVirus = op.field.signi_virus ?? [0, 0, 0];
     const requestedVirus = isMeltFact ? (virusRemovalByZone ?? [0, 0, 0]) : [0, 0, 0];
     const validVirusSelection = requestedVirus.every((n, i) =>
@@ -179,6 +195,21 @@ export const performSpell = async (
     // 監視フラグを立てる（既存のウィルス除去サイト＝execStubPart1 の6箇所と同じ規約。
     // 立てないと WD19-009 / WX21-045 / WX21-068 / WX21-030 のトリガーが落ちる）。
     if (removedVirusCount > 0) newMyState = { ...newMyState, opp_virus_removed_just: addVirusJust(newMyState.opp_virus_removed_just, removedVirusCount) };
+    // 🆕2026-12-13＝使用時の追加コスト（手札以外）＝最終状態へ重ね、解決時に「払っていた場合」を読む記録を書く。
+    const beforeAddUse = newMyState;
+    if (addUseSpec) {
+      let addCount = 0;
+      if (addUseSpec.kind === 'oppVirusRemove') addCount = removedVirusCount;
+      else {
+        const paidAdd = payAdditionalUseCost(newMyState, addUseSpec, addUsePicks, -1, ctx.cardMap);
+        if (paidAdd && addUseSpec.kind !== 'handDiscard') newMyState = paidAdd.state;
+        if (paidAdd?.log) ctx.io.appendLogs([paidAdd.log]);
+        addCount = paidAdd ? addUsePicks.length : 0;
+      }
+      newMyState = { ...newMyState, spell_pre_use_cost: { cardNum: spellInstanceId, paid: addCount > 0, count: addCount, cards: [...addUsePicks] } };
+    } else if (newMyState.spell_pre_use_cost) {
+      newMyState = { ...newMyState, spell_pre_use_cost: undefined };
+    }
     // 使用時の任意支払い（軽減）＝手札以外の支払い元は手札 index と衝突しないので最終状態へ重ねる。
     let useCostTrashedSigni: string[] = [];
     if (useCostSpec && useCostSpec.source !== 'hand' && useCostPayKeys.size > 0) {
@@ -223,6 +254,13 @@ export const performSpell = async (
     // ⚠pending_spell 待ちの間にスタックが載るが、カットイン応答の継続もCPU行動も
     //   `if (ctx.bs.effect_stack …) return;` で待つので「支払い→トリガー解決→カットイン→スペル解決」の順になる。
     const spellUseCostEntries: StackEntry[] = [...spellCoin.entries];
+    // 🆕2026-12-13＝追加コストのエクシードも「エクシードのコストを支払ったとき」を誘発する（ほかのエクシードの入口と同じ関数）。
+    if (addUseSpec?.kind === 'exceed') {
+      const exTrig = collectExceedCostTriggers({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap },
+        p.actorId, p.isActorTurn, exceedPaidCardsOf(beforeAddUse, newMyState), newMyState, newOpState);
+      newMyState = applyExceedCostUsed(newMyState, exTrig);
+      spellUseCostEntries.push(...exTrig.entries);
+    }
     if (useCostTrashedSigni.length > 0) {
       const afterHostSp = actorIsHost ? newMyState : newOpState;
       const afterGuestSp = actorIsHost ? newOpState : newMyState;

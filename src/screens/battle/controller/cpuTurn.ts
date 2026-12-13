@@ -1,4 +1,5 @@
 import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
+import { additionalUseCostOf, cpuAdditionalUseCostPicks } from '../additionalUseCost';
 import { canSigniAttack } from '../signiAttackGate';
 import { CHEER_ZONE, cheerCardOf } from '../../../engine/cheerZone';
 import { pickCheerAttackTarget } from '../cheerAttack';
@@ -483,10 +484,13 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     if (isActorTurn) d.observeChoice?.({ kind: 'piece', choice, pool: payer.energyPayPool });
     // ⚠文言は `census:play` の契約（anchor は `[CPU] ピース:` / `[CPU] キー:` をそのまま含むこと）。
     appendBattleLogs([choice.check.isPiece ? `[CPU] ピース: ${choice.card.CardName}` : `[CPU] キー: ${choice.card.CardName}`]);
+    // 🆕2026-12-13＝ピースの使用時の追加コスト（エクシード４）＝払えるなら払う（`cpuAdditionalUseCostPicks`）。
+    const addSpecKP = choice.check.isPiece ? additionalUseCostOf(choice.card.CardNum, effectsMap) : null;
     await performKeyPiece(choice.card, choice.costIndices, {
       actor: await cpuMarkUsed(actorState, choice.card.CardNum), opponent: huSt,
       actorId: CPU_PLAYER_ID, actorKey: 'guest_state', isActorTurn,
       energyPayPool: payer.energyPayPool, coinNeeded: choice.check.coinNeeded,
+      ...(addSpecKP ? { additionalUseCostPicks: cpuAdditionalUseCostPicks(addSpecKP, actorState, -1, battleCardMap) } : {}),
     });
     return true;
   };
@@ -703,8 +707,14 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         if (resM.logs.length > 0) appendBattleLogs(resM.logs);
       }
     }
+    // 🆕2026-12-13＝使用時の追加コスト（払えるなら払う＝`cpuAdditionalUseCostPicks`）。
+    const addSpecCpu = additionalUseCostOf(choice.card.CardNum, effectsMap);
+    const addPicksCpu = addSpecCpu ? cpuAdditionalUseCostPicks(addSpecCpu, spellActor, choice.handIndex, battleCardMap) : [];
     await performSpell(choice.card, {
       costIndices: choice.costIndices, handIdx: choice.handIndex, betCoins: choice.betCoins,
+      ...(addSpecCpu ? { additionalUseCostPicks: addPicksCpu } : {}),
+      // 【ウィルス】を取り除く追加コスト（`WX16-048`）＝全部取り除く（取り除いた数＋1つ選べる）。
+      ...(addSpecCpu?.kind === 'oppVirusRemove' ? { virusRemovalByZone: [...(huSt.field.signi_virus ?? [0, 0, 0])] } : {}),
       ...(declaredModesCpu ? { declaredModes: declaredModesCpu } : {}),
     }, {
       actor: spellActor, opponent: huSt,

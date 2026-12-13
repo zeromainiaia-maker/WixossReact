@@ -3949,6 +3949,10 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
     case 'COND_STUB':             return true;
     case 'OPPONENT_NOT_PAID':            return ctx.ownerState.opponent_paid_optional_cost !== true;
     case 'SELF_OPTIONAL_EFFECT_TAKEN':  return ctx.ownerState.self_optional_effect_taken === true;
+    case 'PRE_USE_COST_PAID': {
+      const pu = ctx.ownerState.spell_pre_use_cost;
+      return !!pu && pu.paid && pu.cardNum === ctx.sourceCardNum && pu.count >= (cond.minCount ?? 1);
+    }
     case 'HAS_BOND': {
       const name = cond.cardName ?? (ctx.sourceCardNum ? ctx.cardMap.get(ctx.sourceCardNum)?.CardName : undefined);
       if (!name) return false;

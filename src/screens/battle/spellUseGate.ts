@@ -12,6 +12,7 @@ import {
 import { energyPoolCardNums } from './energyPaySource';
 import { meetsRestriction } from './growLogic';
 import { condAll } from '../../engine/effectConditions';
+import { additionalUseCostOf, additionalUseCostPayable } from './additionalUseCost';
 
 /**
  * 手札スペルが**いま発動できるか**（提示の可否＋請求される実効コスト）を1か所で判定する純関数群
@@ -165,7 +166,9 @@ export function checkSpellUse(p: {
     !dissonaBlocked && !lowCostBlocked &&
     meetsRestriction(card.Restriction, payer.lrigClass, hasIgnoreLrigRestriction(my, effectsMap, 'spell', card)) &&
     !cardNameUseBlocked(my, card.CardName, card.Type) &&
-    (!eff?.condition || evalUseCondition(condAll(eff)!, my, op, cardMap, cardNum, p.turnPhase, p.effectivePowers));
+    (!eff?.condition || evalUseCondition(condAll(eff)!, my, op, cardMap, cardNum, p.turnPhase, p.effectivePowers)) &&
+    // 🆕2026-12-13＝「〜てもよい」でない使用時の追加コスト（`WX21-Re18`「エナゾーンから２枚以上トラッシュに置く」）は払えなければ使えない。
+    !((addSpec) => !!addSpec?.mandatory && !additionalUseCostPayable(addSpec, my, -1))(additionalUseCostOf(cardNum, effectsMap));
 
   return { usable, affordable, effectiveCost, extraCosts };
 }

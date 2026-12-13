@@ -270,6 +270,9 @@ export const CPU_ARTS_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set([
  */
 export const CPU_ARTS_DECLINABLE_COST_KEYS: ReadonlySet<string> = new Set([
   'boostCost', 'betOptions', 'encoreCost', 'useTimeCost', 'optionalDiscardCost',
+  // 🆕2026-12-13＝スペルの使用時の追加コスト＝CPU のスペルの経路（`cpuTurn`）が `cpuAdditionalUseCostPicks` で払う。
+  //   必須の形（`WX21-Re18`）は払えなければ `checkSpellUse` が使えない側へ倒す。
+  'additionalUseCost',
 ]);
 
 export function cpuCanPayArtsWithEnergyOnly(effects: readonly CardEffect[]): boolean {

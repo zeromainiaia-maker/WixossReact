@@ -293,6 +293,145 @@ async function driveB19(page, H, expectTax) {
 }
 
 /**
+ * 🆕2026-12-13＝「このスペルを使用する際、使用コストとして追加で〜」は**使用時（カットインの前）**に払う。
+ * `WXK03-023`（聖炎の輪舞）＝シグニの下から4枚までをトラッシュ。4枚払えば解決時に相手シグニをバニッシュ。
+ * 観測点＝①スペル使用モーダルに追加コストの欄（`spell-addcost-*`）が出る ②**解決より前**（カットイン待ちの間）に
+ *   シグニの下がトラッシュにある ③解決後、払った枚数で相手のシグニがバニッシュされる（払わなければ残る）。
+ */
+async function driveAddUseCost(page, H, payN) {
+  const tag = `addusecost${payN}`;
+  await H.ensureMain();
+  const st0 = await H.queryState();
+  H.log(`開始 hand=${JSON.stringify(st0?.host?.handCards)} field=${JSON.stringify(st0?.host?.fieldSigni)} guest=${JSON.stringify(st0?.guest?.fieldSigni)}`);
+  const clickExact = async (name) => {
+    const b = page.getByRole('button', { name, exact: true }).first();
+    if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) {
+      await b.click().catch(() => {}); return 'btn:' + name;
+    }
+    return null;
+  };
+  let opened = false, panelSeen = false, cast = false, paidBeforeResolve = null;
+  const picked = new Set();
+  const UNDER = ['WD01-013#11', 'WD01-013#12', 'WD01-013#13', 'WD01-013#14'];
+  for (let s = 0; s < 30; s++) {
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${SHOT}/${tag}-${s}.png`, fullPage: true });
+    let did = null;
+    if (!opened) { const o = await H.clickTestId('my-hand-card-0'); if (o) { did = o; opened = true; } }
+    if (!did && !cast) did = await clickExact('発動');
+    if (!did && !cast) {
+      const panel = page.getByTestId('spell-addcost').first();
+      if (await panel.count() && await panel.isVisible().catch(() => false)) {
+        panelSeen = true;
+        for (let i = 0; i < 6 && !did && picked.size < payN; i++) {
+          if (picked.has(i)) continue;
+          const c = page.getByTestId(`spell-addcost-${i}`).first();
+          if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `spell-addcost-${i}`; }
+        }
+        if (!did && picked.size >= payN) { did = await clickExact('発動する'); if (did) cast = true; }
+      }
+    }
+    const st = await H.queryState();
+    if (cast && st?.pendingSpell && paidBeforeResolve === null) {
+      paidBeforeResolve = UNDER.filter(u => (st?.host?.trashCards ?? []).includes(u)).length;
+    }
+    if (!did && cast) {
+      // 解決中の対話＝手札1枚を捨てる・バニッシュの対象＝最初の候補を選んで決定。
+      // ⚠**押せる「決定」を先に押す**（候補を押し直すとトグルで外れる＝選択→解除を繰り返して止まった）。
+      const dec = page.getByRole('button', { name: /^決定/ }).first();
+      if (await dec.count() && await dec.isVisible().catch(() => false) && await dec.isEnabled().catch(() => false)) {
+        await dec.click().catch(() => {}); did = 'btn:決定';
+      }
+      for (let i = 0; i < 3 && !did; i++) {
+        const pk = page.getByTestId(`pick-${i}`).first();
+        if (await pk.count() && await pk.isVisible().catch(() => false)) { await pk.click().catch(() => {}); did = `pick-${i}`; }
+      }
+      if (!did) did = await H.clickTextOrBtn(['決定', 'OK', 'はい', 'パス（カットインしない）']);
+      if (!did) { const z = await H.clickTestId('op-signi-zone-0'); if (z) did = z; }
+    }
+    const resolved = (st?.host?.trashCards ?? []).some(n => String(n).startsWith('WXK03-023#1')) && !st?.pendingSpell && !st?.pendingEffect && !(st?.stackLen > 0);
+    H.log(`  ${tag}[${s}] -> ${did ?? 'なし'} | panel=${panelSeen} 選択=${[...picked]} pSpell=${st?.pendingSpell ?? '-'} 先払い=${paidBeforeResolve ?? '-'} pre=${JSON.stringify(st?.host?.preUseCost)} guest=${JSON.stringify(st?.guest?.fieldSigni?.[0])}`);
+    if (resolved) {
+      const banished = !(st?.guest?.fieldSigni?.[0] ?? []).length;
+      const underLeft = (st?.host?.fieldSigni?.[0] ?? []).length - 1;
+      if (!panelSeen) return { pass: false, detail: '🔴スペル使用モーダルに追加コストの欄が出ない' };
+      if (payN === 4) {
+        return paidBeforeResolve === 4 && banished && underLeft === 0
+          ? { pass: true, detail: `使用時に下4枚をトラッシュ（カットイン待ちの間に4枚）→解決で相手シグニをバニッシュ` }
+          : { pass: false, detail: `🔴先払い=${paidBeforeResolve} バニッシュ=${banished} 下の残り=${underLeft}` };
+      }
+      return !banished && underLeft === 4 && st?.host?.preUseCost?.paid === false
+        ? { pass: true, detail: '対照＝払わなければ下は残り、相手シグニもバニッシュされない' }
+        : { pass: false, detail: `対照が崩れた（バニッシュ=${banished} 下の残り=${underLeft} pre=${JSON.stringify(st?.host?.preUseCost)}）` };
+    }
+  }
+  const fin = await H.queryState();
+  return { pass: false, detail: `スペルが解決しなかった（panel=${panelSeen} cast=${cast} pSpell=${fin?.pendingSpell} pEff=${fin?.pendingEffect}）` };
+}
+
+/**
+ * 🆕2026-12-13＝ピースの「このピースを使用する際、使用コストとして追加でエクシード４を支払ってもよい」も**使用時**に払う。
+ * `WXDi-D08-012`＝払っていれば対象を除外、払っていなければバニッシュ。観測点＝①ピースの使用モーダル（`KeyUseModal`）に
+ *   追加コストの欄が出る ②ルリグの下4枚がルリグトラッシュへ ③相手のシグニの行き先（除外／エナ）。
+ */
+async function drivePieceAddUseCost(page, H, pay) {
+  const tag = pay ? 'pieceaddcost4' : 'pieceaddcost0';
+  await H.ensureMain();
+  const st0 = await H.queryState();
+  H.log(`開始 lrigUnder=${st0?.host?.lrigUnder} lrigDeck=${JSON.stringify(st0?.host?.lrigDeckCards)} guest=${JSON.stringify(st0?.guest?.fieldSigni)}`);
+  H.log('ルリグDK:', await H.clickTestId('my-lrig-dk') ?? '見つからず');
+  await page.waitForTimeout(700);
+  H.log('ピース(zone-card-0):', await H.clickTestId('zone-card-0') ?? '見つからず');
+  let panelSeen = false, used = false, energyPicked = false;
+  const picked = new Set();
+  for (let s = 0; s < 25; s++) {
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${SHOT}/${tag}-${s}.png`, fullPage: true });
+    let did = null;
+    if (!used) {
+      const use = page.locator('[data-testid^="card-action-"][data-action-label="ピースを使用"]').first();
+      if (await use.count() && await use.isVisible().catch(() => false) && await use.isEnabled().catch(() => false)) {
+        await use.click({ timeout: 2000 }).catch(() => {}); did = 'action:ピースを使用';
+      }
+      const panel = page.getByTestId('spell-addcost').first();
+      if (!did && await panel.count() && await panel.isVisible().catch(() => false)) {
+        panelSeen = true;
+        if (!energyPicked) { const e = await H.clickTestId('keycost-energy-0'); if (e) { did = e; energyPicked = true; } }
+        for (let i = 0; i < 6 && !did && pay && picked.size < 4; i++) {
+          if (picked.has(i)) continue;
+          const c = page.getByTestId(`spell-addcost-${i}`).first();
+          if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `spell-addcost-${i}`; }
+        }
+        if (!did) { did = await H.clickBtn('使用', { exact: true }); if (did) used = true; }
+      }
+    } else {
+      const dec = page.getByRole('button', { name: /^決定/ }).first();
+      if (await dec.count() && await dec.isVisible().catch(() => false) && await dec.isEnabled().catch(() => false)) {
+        await dec.click().catch(() => {}); did = 'btn:決定';
+      }
+      // ⚠盤面のシグニを押すと拡大表示が開いて選択欄が隠れる＝選択欄の候補（`pick-0`）を押す。
+      if (!did) { const pk = page.getByTestId('pick-0').first(); if (await pk.count() && await pk.isVisible().catch(() => false)) { await pk.click().catch(() => {}); did = 'pick-0'; } }
+      if (!did) did = await H.stdStep();
+    }
+    const st = await H.queryState();
+    const gone = !(st?.guest?.fieldSigni?.[0] ?? []).length;
+    const exiled = (st?.guest?.excludedCards ?? []).includes('WD01-013#21');
+    H.log(`  ${tag}[${s}] -> ${did ?? 'なし'} | panel=${panelSeen} 選択=${[...picked]} lrigUnder=${st?.host?.lrigUnder} pre=${JSON.stringify(st?.host?.preUseCost)} guest=${JSON.stringify(st?.guest?.fieldSigni?.[0])} 除外=${exiled} pEff=${st?.pendingEffect ?? '-'}`);
+    if (used && gone && !st?.pendingEffect && !(st?.stackLen > 0)) {
+      if (!panelSeen) return { pass: false, detail: '🔴ピースの使用モーダルに追加コストの欄が出ない' };
+      if (pay) return exiled && st?.host?.lrigUnder === 0
+        ? { pass: true, detail: '使用時にエクシード４（ルリグの下4枚）を払い、解決で対象をゲームから除外' }
+        : { pass: false, detail: `🔴除外=${exiled} ルリグの下=${st?.host?.lrigUnder}` };
+      return !exiled && st?.host?.lrigUnder === 4
+        ? { pass: true, detail: '対照＝払わなければルリグの下は残り、対象はバニッシュ（除外されない）' }
+        : { pass: false, detail: `対照が崩れた（除外=${exiled} ルリグの下=${st?.host?.lrigUnder}）` };
+    }
+  }
+  const fin = await H.queryState();
+  return { pass: false, detail: `解決しなかった（panel=${panelSeen} used=${used} pEff=${fin?.pendingEffect} guest=${JSON.stringify(fin?.guest?.fieldSigni?.[0])}）` };
+}
+
+/**
  * §5.3 `O-108` の実機ドライバ（positive / negative で共有）。
  * シグニの【起】を開き、手札の＜精元＞4枚を選んで確定できるかを見る。
  * 観測点は **相手の白シグニが場から消えるか**（本体＝無色ではないすべてのシグニをトラッシュ）。
@@ -5294,6 +5433,74 @@ const scenarios = {
       top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
     },
     async drive(page, H) { return driveB19(page, H, true); },
+  },
+
+  pieceaddcost4: {
+    title: 'WXDi-D08-012（ピースの追加エクシード４を使用時に払う＝対象を除外／positive）',
+    spec: {
+      hostSet: {
+        'field.lrig': ['WD01-001#5', 'WD01-001#6', 'WD01-002#5', 'WD01-002#6', 'WD01-003#1'],
+        'field.assist_lrig_l': ['WXDi-P16-018#1'], 'field.assist_lrig_r': ['WXDi-P16-021#1'],
+        'field.signi': [null, null, null],
+        'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+        'lrig_deck': ['WXDi-D08-012#1'], 'lrig_trash': [],
+        'hand': [], 'energy': ['WD01-013#4'], 'trash': [],
+        'actions_done': [], 'game_actions_done': [],
+      },
+      guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WD01-013#21'], null, null], 'lrig_deck': [], 'excluded': [], 'energy': [] },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) { return drivePieceAddUseCost(page, H, true); },
+  },
+
+  pieceaddcost0: {
+    title: 'WXDi-D08-012（対照＝払わなければルリグの下は残り、対象はバニッシュ／negative）',
+    spec: {
+      hostSet: {
+        'field.lrig': ['WD01-001#5', 'WD01-001#6', 'WD01-002#5', 'WD01-002#6', 'WD01-003#1'],
+        'field.assist_lrig_l': ['WXDi-P16-018#1'], 'field.assist_lrig_r': ['WXDi-P16-021#1'],
+        'field.signi': [null, null, null],
+        'field.check': null, 'field.key_piece': null, 'field.key_piece_extra': [],
+        'lrig_deck': ['WXDi-D08-012#1'], 'lrig_trash': [],
+        'hand': [], 'energy': ['WD01-013#4'], 'trash': [],
+        'actions_done': [], 'game_actions_done': [],
+      },
+      guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WD01-013#21'], null, null], 'lrig_deck': [], 'excluded': [], 'energy': [] },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) { return drivePieceAddUseCost(page, H, false); },
+  },
+
+  addusecost4: {
+    title: 'WXK03-023 聖炎の輪舞（シグニの下4枚を使用時に払う＝カットインの前にトラッシュ→解決でバニッシュ／positive）',
+    spec: {
+      hostSet: {
+        'field.lrig': ['WXK03-010#1'],
+        'field.signi': [['WD01-013#11', 'WD01-013#12', 'WD01-013#13', 'WD01-013#14', 'WD01-013#1'], null, null],
+        'hand': ['WXK03-023#1', 'WD01-013#5'],
+        'energy': ['WD01-013#2'],
+        'actions_done': [],
+      },
+      guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WD01-013#21'], null, null] },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) { return driveAddUseCost(page, H, 4); },
+  },
+
+  addusecost0: {
+    title: 'WXK03-023 聖炎の輪舞（対照＝追加コストを払わなければ下は残りバニッシュしない／negative）',
+    spec: {
+      hostSet: {
+        'field.lrig': ['WXK03-010#1'],
+        'field.signi': [['WD01-013#11', 'WD01-013#12', 'WD01-013#13', 'WD01-013#14', 'WD01-013#1'], null, null],
+        'hand': ['WXK03-023#1', 'WD01-013#5'],
+        'energy': ['WD01-013#2'],
+        'actions_done': [],
+      },
+      guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WD01-013#21'], null, null] },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) { return driveAddUseCost(page, H, 0); },
   },
 
   b19costupnone: {
@@ -70738,6 +70945,8 @@ try {
         trash: (s.trash ?? []).length,
         trashCards: s.trash ?? [],
         // 🆕§5.3 `O-542`＝チアゾーンのシグニとその下のカード（DRIVE_TRAPS 128＝見たい state は queryState に足す）。
+        // 🆕2026-12-13＝スペル・ピースを使用する際に払った追加コストの記録（`PRE_USE_COST_PAID` が読む）。
+        preUseCost: s.spell_pre_use_cost ?? null,
         cheer: s.field?.cheer ?? null,
         cheerUnder: s.field?.cheer_under ?? [],
         // 🆕§5.3 `O-543`＝フリーゾーンのトークン（【ホログラフ】）と「代わりにこの能力を失う」のガード代替。

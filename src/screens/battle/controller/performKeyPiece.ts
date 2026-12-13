@@ -10,6 +10,8 @@ import { keyCapacityOf, keysOnFieldOf } from '../keyPieceUseGate';
 import { MAYU_ENCOUNTER_A, MAYU_ENCOUNTER_B, prepareMayuEncounter } from '../mayuEncounter';
 import { collectPieceCutinCandidates } from '../pieceCutin';
 import type { PerformCtx } from './performCtx';
+import { additionalUseCostOf, payAdditionalUseCost } from '../additionalUseCost';
+import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from '../exceedCostTriggers';
 
 /**
  * 🆕§5.7 `S-5c` 第2段（2026-09-18）＝`BattleScreen` から**逐語で移設**し、I/O と材料（`PerformCtx`）を注入にした。
@@ -54,6 +56,8 @@ export const performKeyPiece = async (
     /** 請求するコイン（`keyPieceCostOf`＝提示・モーダルと同じ式）。 */
     coinNeeded: number;
     effectivePowers?: Map<string, number>;
+    /** 🆕2026-12-13＝ピースの使用時の追加コスト（`EffectCost.additionalUseCost`＝エクシード４）に選んだカード。空・省略＝払わない。 */
+    additionalUseCostPicks?: string[];
   },
   ctx: PerformCtx,
 ) => {
@@ -208,9 +212,28 @@ export const performKeyPiece = async (
     // 🆕2026-12-05＝キーが場に出たとき、名前でそのキーを指す味方の【自】（`PR-466-E2`）。
     const keyPlaced = !isPiece ? collectKeyPlacedTriggers(ctx.trigCtx(), instanceId, paid, p.actorId) : { entries: [] as StackEntry[], usedIds: [] as string[] };
     const keyCoinPaidEntries = [...keyCoin.entries, ...keyPlaced.entries];
-    const paidWithCoin = applyCoinPaidUsed(
+    let paidWithCoin = applyCoinPaidUsed(
       keyPlaced.usedIds.length > 0 ? { ...paid, actions_done: [...(paid.actions_done ?? []), ...keyPlaced.usedIds] } : paid,
       keyCoin); // 《ターン1回/2回》消化を永続化（続き106）
+    // 🆕2026-12-13＝「このピースを使用する際、使用コストとして追加でエクシード４を支払ってもよい」＝**使用時**（応答窓の前）に払う。
+    //   旧＝効果の解決中に `STUB{OPTIONAL_COST}` で払っていた＝相手の打ち消しを見てから払うかを決められた。
+    //   解決は `PRE_USE_COST_PAID`（`spell_pre_use_cost` の記録）を読む。
+    const addUseSpecKP = isPiece ? additionalUseCostOf(card.CardNum, ctx.effectsMap) : null;
+    if (addUseSpecKP) {
+      const picksKP = p.additionalUseCostPicks ?? [];
+      const paidAddKP = payAdditionalUseCost(paidWithCoin, addUseSpecKP, picksKP, -1, ctx.cardMap);
+      const okKP = !!paidAddKP && picksKP.length > 0;
+      if (paidAddKP && okKP) {
+        const exTrigKP = addUseSpecKP.kind === 'exceed'
+          ? collectExceedCostTriggers({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap }, p.actorId, p.isActorTurn,
+              exceedPaidCardsOf(paidWithCoin, paidAddKP.state), paidAddKP.state, op)
+          : null;
+        paidWithCoin = exTrigKP ? applyExceedCostUsed(paidAddKP.state, exTrigKP) : paidAddKP.state;
+        if (exTrigKP) keyCoinPaidEntries.push(...exTrigKP.entries);
+        if (paidAddKP.log) ctx.io.appendLogs([paidAddKP.log]);
+      }
+      paidWithCoin = { ...paidWithCoin, spell_pre_use_cost: { cardNum: instanceId, paid: okKP, count: okKP ? picksKP.length : 0, cards: okKP ? [...picksKP] : [] } };
+    }
     // ⚠**ピースは `ACTIVATED` も積む**＝118枚の本体がここに入っている。`queueCardEffects` は
     //   `effect.cost` を**徴収しない**（コスト徴収は UI 経路の担当）ので、印刷 Cost の1回払いだけになる。
     // §6.4 O-10（続き518）＝ピース使用への**カットイン応答窓**。

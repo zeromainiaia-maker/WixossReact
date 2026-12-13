@@ -1,6 +1,6 @@
 // キーピース 使用モーダル（キーにセット・コイン＋エナコスト支払い）。BattleScreen.tsx から Stage 1 で抽出。
 import { createPortal } from 'react-dom';
-import type { Dispatch, SetStateAction } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { C } from '../../../components/BoardComponents';
 import { parseGrowCost, isEnergyPaymentSelectionValid, isMultiEna, colorlessPayableColorsOf, coinPayableFor } from '../costs';
@@ -8,6 +8,8 @@ import { keyPieceCostOf } from '../keyPieceUseGate';
 import { energyPayEntryLabel } from '../energyPaySource';
 import { isPieceCardType } from '../battleUtils';
 import type { BattleModalCtx } from './types';
+import { AdditionalUseCostPanel } from './AdditionalUseCostPanel';
+import { additionalUseCostOf, additionalUseCostCandidates, additionalUseCostSelectionValid } from '../additionalUseCost';
 
 interface KeyUseModalProps {
   ctx: BattleModalCtx;
@@ -17,12 +19,15 @@ interface KeyUseModalProps {
   setPendingKeyCard: Dispatch<SetStateAction<CardData | null>>;
   selectedKeyCost: Set<number>;
   setSelectedKeyCost: Dispatch<SetStateAction<Set<number>>>;
-  executeKeyPiece: (card: CardData, costIndices: Set<number>) => void;
+  executeKeyPiece: (card: CardData, costIndices: Set<number>, additionalUseCostPicks?: string[]) => void;
 }
 
 export function KeyUseModal(p: KeyUseModalProps) {
   const { my, op, loading, battleCards, battleCardMap, effectsMap, myLrigNameAliases, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, specificCardCostReductions, activeCostMods, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { showKeyModal, setShowKeyModal, pendingKeyCard, setPendingKeyCard, selectedKeyCost, setSelectedKeyCost, executeKeyPiece } = p;
+  // 🆕2026-12-13＝ピースの「使用する際、使用コストとして追加でエクシード４」（`additionalUseCost.ts`）に選んだカード。
+  const [addCostPicks, setAddCostPicks] = useState<string[]>([]);
+  useEffect(() => { setAddCostPicks([]); }, [pendingKeyCard?.CardNum]);
   return (
     <>
       {showKeyModal && pendingKeyCard && createPortal(
@@ -52,7 +57,10 @@ export function KeyUseModal(p: KeyUseModalProps) {
                 requiredSelectionCount: energyTotal,
               });
               // 🆕§5.3 `O-245`（2026-09-04）＝キー／ピースは `coin_use_restriction` の対象。
-              const canAfford = energyOk && my.coins >= coinNeeded && (coinNeeded === 0 || coinPayableFor(my, 'key'));
+              const addSpec = isPieceCardType(card.Type) ? additionalUseCostOf(card.CardNum, effectsMap) : null;
+              const addCands = addSpec ? additionalUseCostCandidates(addSpec, my, -1) : [];
+              const addOk = !addSpec || additionalUseCostSelectionValid(addSpec, addCostPicks, addCands);
+              const canAfford = energyOk && addOk && my.coins >= coinNeeded && (coinNeeded === 0 || coinPayableFor(my, 'key'));
               return (
                 <>
                   {/* ピースは「セット」ではなく**使用**（1回払って即解決→ルリグトラッシュ。§3 (cxxiii)・続き475g）。 */}
@@ -97,12 +105,16 @@ export function KeyUseModal(p: KeyUseModalProps) {
                       </div>
                     </>
                   )}
+                  {addSpec && (
+                    <AdditionalUseCostPanel spec={addSpec} candidates={addCands} cardMap={battleCardMap}
+                      value={addCostPicks} onChange={setAddCostPicks} valid={addOk} />
+                  )}
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button onClick={() => { setShowKeyModal(false); setPendingKeyCard(null); setSelectedKeyCost(new Set()); }} disabled={loading}
                       style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
                       キャンセル
                     </button>
-                    <button onClick={() => executeKeyPiece(card, selectedKeyCost)} disabled={loading || !canAfford}
+                    <button onClick={() => executeKeyPiece(card, selectedKeyCost, addSpec ? addCostPicks : undefined)} disabled={loading || !canAfford}
                       style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
                         backgroundColor: (loading || !canAfford) ? C.disabled : '#cc8800',
                         color: C.text, fontSize: 14, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>

@@ -235,6 +235,9 @@ import { isEnergyAcceActivated } from '../src/screens/battle/offFieldActivateGat
 import { drawPhaseDraw } from '../src/screens/battle/drawPhase';
 import { processSeatJustFlags } from '../src/screens/battle/controller/justFlags';
 import { makeTrigCtx } from '../src/screens/battle/controller/execCtxDeps';
+import { performSpell as performSpellForGolden } from '../src/screens/battle/controller/performSpell';
+import { performKeyPiece as performKeyPieceForGolden } from '../src/screens/battle/controller/performKeyPiece';
+import { additionalUseCostOf, additionalUseCostCandidates, payAdditionalUseCost, additionalUseCostSelectionValid, additionalUseCostPayable, cpuAdditionalUseCostPicks } from '../src/screens/battle/additionalUseCost';
 import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from '../src/screens/battle/controller/artsUseTriggers';
 import { collectEnergyPowerTriggers } from '../src/screens/battle/controller/energyPowerWatch';
 import { collectOnAcceTriggers } from '../src/screens/battle/controller/acceTriggers';
@@ -915,14 +918,10 @@ test('task12(lxxxii) wave4: FISHING optional discard changes 1/2 choices and bot
   const open = (pay: boolean) => {
     const base = mkCtx({}, {}, SOURCE);
     base.ownerState = { ...base.ownerState, hand: [costCard], trash: [SOURCE, burstTrash], deck: [burstDeck] };
-    const first = executeEffect(effect, base);
-    ok(!first.done && first.pending.type === 'CHOOSE', 'スペルの任意追加コスト（支払う/スキップ）が最初に提示される');
-    if (first.done || first.pending.type !== 'CHOOSE') throw new Error('optional cost pending missing');
-    const paidStep = resumeChoose(pay ? 'pay' : 'skip', first.pending, execCtxFrom(first, base));
-    // 「支払う」を選ぶと手札の対象選択（コスト）が挟まる。
-    const discarded = !paidStep.done && paidStep.pending.type === 'SELECT_TARGET'
-      ? resumeSelectTarget([costCard], paidStep.pending, execCtxFrom(paidStep, base))
-      : paidStep;
+    // 🆕2026-12-13＝追加コスト（手札を捨てる）は使用時に払う（`performSpell`）＝解決は使用時の記録（`spell_pre_use_cost`）を読む。
+    void costCard;
+    base.ownerState.spell_pre_use_cost = { cardNum: SOURCE, paid: pay, count: pay ? 1 : 0, cards: [] };
+    const discarded = executeEffect(effect, base);
     ok(!discarded.done && discarded.pending.type === 'CHOOSE', '①②の選択肢が提示される');
     if (discarded.done || discarded.pending.type !== 'CHOOSE') throw new Error('choice pending missing');
     return { base, result: discarded, pending: discarded.pending };
@@ -1025,10 +1024,9 @@ test('task12(lxxxii) wave5: PR-Di013 manual and live JSON grant 3 attack abiliti
     const base = mkCtx({ deckTop: fill(4), hand: 0, lrig: fill(5) }, { signi: [SIGNI, null, null] }, SOURCE);
     // スペルの実戦発生源ゾーン（使用中カード）は check。
     base.ownerState = { ...base.ownerState, field: { ...base.ownerState.field, check: SOURCE } };
-    const offered = executeEffect(effect, base);
-    ok(!offered.done && offered.pending.type === 'CHOOSE', 'エクシード4のpay/skip提示');
-    if (offered.done || offered.pending.type !== 'CHOOSE') throw new Error('optional exceed missing');
-    const afterCost = resumeChoose(pay ? 'pay' : 'skip', offered.pending, execCtxFrom(offered, base));
+    // 🆕2026-12-13＝エクシード4は使用時に払う（`performSpell`）＝解決は使用時の記録を読む。
+    base.ownerState.spell_pre_use_cost = { cardNum: SOURCE, paid: pay, count: pay ? 4 : 0, cards: [] };
+    const afterCost = executeEffect(effect, base);
     ok(!afterCost.done && afterCost.pending.type === 'CHOOSE', '能力3択を提示');
     if (afterCost.done || afterCost.pending.type !== 'CHOOSE') throw new Error('ability choice missing');
     eq(afterCost.pending.options.length, 3, '①②③の3候補');
@@ -1060,7 +1058,6 @@ test('task12(lxxxii) wave5: PR-Di013 manual and live JSON grant 3 attack abiliti
   ok(both.done, '複数選択した2枝を両方実行');
   const ids = (both.ownerState.lrig_granted_auto_effects ?? []).map(e => e.effectId);
   ok(ids.includes('PR-Di013-E1-G-ENERGY') && ids.includes('PR-Di013-E1-G-TRASH'), '②③を両方付与');
-  eq(both.ownerState.self_optional_effect_taken, false, '支払い結果フラグを選択数反映後に消費');
   };
   verify(manualEffect(SOURCE, 'PR-Di013-E1'));
   verify(liveEffect!);
@@ -7948,14 +7945,13 @@ test('§6.4 O-11: 「追加でエクシードNを支払ってもよい」が実�
   const under = (s: PlayerState) =>
     [s.field.lrig, s.field.assist_lrig_l, s.field.assist_lrig_r]
       .reduce((n, z) => n + Math.max(0, (z?.length ?? 0) - 1), 0);
+  // 🆕2026-12-13＝追加のエクシードは使用時に払う（`payAdditionalUseCost`＝`performSpell` と CPU が通る1本）。
   const open = (pay: boolean) => {
-    const base = mkCtx({ deckTop: fill(4), hand: 0, lrig: fill(5) }, { signi: [findCard(c => c.Type === 'シグニ'), null, null] }, SRC);
-    base.ownerState = { ...base.ownerState, field: { ...base.ownerState.field, check: SRC } };
-    const offered = executeEffect(effect!, base);
-    ok(!offered.done && offered.pending.type === 'CHOOSE', 'エクシードの pay/skip 提示');
-    if (offered.done || offered.pending.type !== 'CHOOSE') throw new Error('optional exceed missing');
-    const before = { under: under(offered.ownerState), trash: offered.ownerState.lrig_trash.length };
-    const after = resumeChoose(pay ? 'pay' : 'skip', offered.pending, execCtxFrom(offered, base));
+    const me = mkState({ hand: 0, lrig: fill(5) });
+    const spec = additionalUseCostOf(SRC, effectsMap)!;
+    const picks = pay ? additionalUseCostCandidates(spec, me, -1).slice(0, spec.count) : [];
+    const before = { under: under(me), trash: me.lrig_trash.length };
+    const after = { ownerState: payAdditionalUseCost(me, spec, picks, -1, cardMap as Map<string, CardData>)!.state };
     return { before, after };
   };
   const paid = open(true);
@@ -7973,17 +7969,8 @@ test('§6.4 O-11: 「使用する際、」前置きつきの追加エクシー�
   ] as const) {
     const e = effectsMap.get(cardNum)?.find(x => x.effectId === effectId);
     ok(!!e, `${effectId} が live に存在`);
-    const stubs: Record<string, unknown>[] = [];
-    const walk = (a: unknown): void => {
-      if (Array.isArray(a)) { a.forEach(walk); return; }
-      if (!a || typeof a !== 'object') return;
-      const o = a as Record<string, unknown>;
-      if (o.type === 'STUB' && o.id === 'OPTIONAL_COST') stubs.push(o);
-      Object.values(o).forEach(walk);
-    };
-    walk(e!.action);
-    eq(stubs.length, 1, `${effectId}: OPTIONAL_COST は1つ`);
-    eq(stubs[0].exceed, n, `${effectId}: エクシード${n}が payload に載る（bare にしない）`);
+    // 🆕2026-12-13＝使用時の追加コスト（`cost.additionalUseCost`）へ移した（解決中の `OPTIONAL_COST` は持たない）。
+    eq(JSON.stringify(e!.cost?.additionalUseCost), JSON.stringify({ kind: 'exceed', count: n }), `${effectId}: エクシード${n}が payload に載る（bare にしない）`);
   }
 });
 test('§6.4 O-11: デッキサーチの行き先「【トラップ】設置」「【アクセ】付け」が落ちない', () => {
@@ -8418,14 +8405,16 @@ test('WXDi-P03-005: エクシード置換で pay=2枚・skip=1枚を手札へ（
   const noG1 = findCard(c => isSigni(c) && c.Guard !== '1');
   const noG2 = findCard(c => isSigni(c) && c.Guard !== '1' && c.CardNum !== noG1);
   // デッキトップにガード無しシグニを5枚（noGuard filter が全部通る）
-  const mkP03 = () => {
+  // 🆕2026-12-13＝追加のエクシード４は**使用時**に払う（`performKeyPiece`）＝解決は使用時の記録（`spell_pre_use_cost`）で分岐する。
+  const mkP03 = (paidUse = false) => {
     const ctx = mkCtx({ deckTop: [noG1, noG2, noG1, noG2, noG1] }, {}, 'WXDi-P03-005');
     ctx.ownerState.field = { ...ctx.ownerState.field, lrig: [...fill(4), fresh()], check: 'WXDi-P03-005' };
+    ctx.ownerState.spell_pre_use_cost = { cardNum: 'WXDi-P03-005', paid: paidUse, count: paidUse ? 4 : 0, cards: [] };
     return ctx;
   };
-  // pay 経路：autopilot は最初の available（=追加コスト支払う）を選ぶ → 2枚版
+  // pay 経路 → 2枚版
   {
-    const ctx = mkP03();
+    const ctx = mkP03(true);
     const h0 = ctx.ownerState.hand.length;
     const r = run(eff.action as EffectAction, ctx);
     eq(r.ownerState.hand.length, h0 + 2, 'pay（エクシード払う）で2枚手札へ');
@@ -33882,7 +33871,8 @@ test('§6.3 M4: 正面以外／非アタックフェイズでは watcher が発�
 test('§6.3 cost-game wave 2: MANUAL定義が支払い・保存対象・多段閾値を保持', () => {
   const d08 = JSON.stringify(mergeManualEffects('WXDi-D08-012', effectsMap.get('WXDi-D08-012') ?? [])
     .find(e => e.effectId === 'WXDi-D08-012-E1'));
-  ok(d08.includes('"exceed":4') && d08.includes('"targetsStored":true') && d08.includes('"type":"EXILE"') && d08.includes('"type":"BANISH"'),
+  // 🆕2026-12-13＝エクシード４は使用時に払う（`additionalUseCost`）＝対象は解決時に1回だけ選ぶ（先行対象の保存は要らない）。
+  ok(d08.includes('"additionalUseCost":{"kind":"exceed","count":4}') && d08.includes('"PRE_USE_COST_PAID"') && d08.includes('"type":"EXILE"') && d08.includes('"type":"BANISH"'),
     'WXDi-D08-012: exceed4支払いで同じ対象をEXILE、未払いでBANISH');
   const p15 = JSON.stringify(mergeManualEffects('WXDi-D09-P15', effectsMap.get('WXDi-D09-P15') ?? [])
     .find(e => e.effectId === 'WXDi-D09-P15-E1'));
@@ -33899,50 +33889,24 @@ test('§6.3 cost-game wave 2: MANUAL定義が支払い・保存対象・多段�
     'WXDi-D01-016: 20000段を先に評価し15000段へelse分岐');
 });
 
-test('WXDi-D08-012 挙動: 支払い→EXILE／スキップ→BANISH が同一の先行対象へ（skip側凍結の検証是正）', () => {
-  // resume 後の ctx には storedTargetCards が生存しない（BattleScreen は永続化しない）＝
-  // pay/skip 両オプションとも interaction 生成時に fixedCardNums へ凍結されていなければならない。
+test('WXDi-D08-012 挙動: 支払い→EXILE／スキップ→BANISH が同じ対象へ（追加コストは使用時）', () => {
+  // 🆕2026-12-13＝エクシード４は使用時に払う（`performKeyPiece`）＝解決は使用時の記録で分岐し、対象は1回だけ選ぶ。
   const eff = mergeManualEffects('WXDi-D08-012', effectsMap.get('WXDi-D08-012') ?? []).find(e => e.effectId === 'WXDi-D08-012-E1');
   ok(!!eff, 'E1'); if (!eff) return;
   const target = SIGNI_P12000;
-  const mk = () => {
+  const runD08 = (paid: boolean) => {
     const c = mkCtx({}, { signi: [target, null, null] }, 'WXDi-D08-012');
-    // エクシード4の原資＝センタールリグ下4枚（最上段はルリグ本体）
     c.ownerState.field.lrig = ['U1', 'U2', 'U3', 'U4', 'LRIG-TOP'];
-    return c;
+    c.ownerState.spell_pre_use_cost = { cardNum: 'WXDi-D08-012', paid, count: paid ? 4 : 0, cards: [] };
+    return finish(executeEffect(eff, c), c);
   };
-  // 素の executeEffect で段階制御（run() は完走してしまう）：recorder SELECT_TARGET → 任意コスト CHOOSE
-  const stepToChoose = (c: ExecCtx) => {
-    let r = executeEffect({ effectId: 't', effectType: 'AUTO', action: eff.action, duration: 'INSTANT', mandatory: true } as CardEffect, c);
-    ok(!r.done && (r as { pending: { type: string } }).pending.type === 'SELECT_TARGET', 'recorder が対象選択を出す');
-    if (r.done) throw new Error('unreachable');
-    r = resumeSelectTarget([target], r.pending as never, { ...c, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs } as ExecCtx);
-    ok(!r.done && (r as { pending: { type: string } }).pending.type === 'CHOOSE', '任意コスト CHOOSE');
-    return r;
-  };
-  // 支払い経路：EXILE が先行対象へ・ルリグ下4枚がルリグトラッシュへ
-  // ⚠resume ctx に storedTargetCards を渡さない＝BattleScreen の pause 跨ぎ実挙動（凍結が効いているかの検証）
-  const finishSelect = (r: ExecResult, base: ExecCtx): ExecResult => {
-    // EXILE/BANISH の対象選択（候補1でも SELECT_TARGET を出す慣例）を解決。
-    // fixedCardNums 凍結の検証のため storedTargetCards は引き継がない。
-    if (!r.done && (r as { pending: { type: string } }).pending.type === 'SELECT_TARGET') {
-      return resumeSelectTarget([target], (r as { pending: unknown }).pending as never, { ...base, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs } as ExecCtx);
-    }
-    return r;
-  };
-  const c1 = mk();
-  const r1 = stepToChoose(c1);
-  const pay = finishSelect(resumeChoose('pay', (r1 as { pending: unknown }).pending as never, { ...c1, ownerState: r1.ownerState, otherState: r1.otherState, logs: r1.logs } as ExecCtx), c1);
+  const pay = runD08(true);
   eq(pay.otherState.field.signi[0], null, '支払い時は対象が場を離れる');
   ok((pay.otherState.excluded ?? []).includes(target), '支払い時は excluded へ');
-  eq(pay.ownerState.lrig_trash.length, 4, 'エクシード4を実支払い');
-  // スキップ経路：BANISH が同じ先行対象へ（＝エナへ。空振りしない）
-  const c2 = mk();
-  const r2 = stepToChoose(c2);
-  const skip = finishSelect(resumeChoose('skip', (r2 as { pending: unknown }).pending as never, { ...c2, ownerState: r2.ownerState, otherState: r2.otherState, logs: r2.logs } as ExecCtx), c2);
+  eq(pay.ownerState.lrig_trash.length, 0, '🔴解決中にエクシードを払わない（使用時に払い済み）');
+  const skip = runD08(false);
   eq(skip.otherState.field.signi[0], null, '未払い時も対象が場を離れる（空振りしない）');
   ok(skip.otherState.energy.includes(target), '未払い時はバニッシュ＝エナへ');
-  eq(skip.ownerState.lrig_trash.length, 0, '未払い時はエクシード消費なし');
 });
 
 test('WX16-033-BURST 挙動: 自シグニ選択の pause を跨いで先行対象へ TRASH（storedTargetCards 永続化の契約）', () => {
@@ -35705,31 +35669,25 @@ test('置換else本体: WXDi-P03-063 は追加エクシード4の支払い有無
     const under = fill(4);
     const effect = manualEffect(source, 'WXDi-P03-063-E1');
 
-    const makeCtx = () => {
+    // 🆕2026-12-13＝エクシード4は使用時に払う（`performSpell`）＝解決は使用時の記録（`spell_pre_use_cost`）で分岐し、解決中には払わない。
+    const makeCtx = (paidUse: boolean) => {
       const ctx = mkCtx({}, { signi: [high, low, null] }, source);
       ctx.ownerState.field = { ...ctx.ownerState.field, lrig: [...under, fresh()], check: source };
+      ctx.ownerState.spell_pre_use_cost = { cardNum: source, paid: paidUse, count: paidUse ? 4 : 0, cards: [] };
       return ctx;
     };
 
-    const payCtx = makeCtx();
+    const payCtx = makeCtx(true);
     const paid = finish(executeEffect(effect, payCtx), payCtx);
     ok(!paid.otherState.field.signi[0], '支払い時はパワー制限なし枝で高パワーをバニッシュ');
     eq(paid.otherState.field.signi[1]?.at(-1), low, '支払い時は基本枝を重ねず低パワー側を残す');
-    eq(paid.ownerState.field.lrig.length, 1, '支払い時はルリグ下4枚を実際に消費');
-    eq(paid.ownerState.lrig_trash.length, payCtx.ownerState.lrig_trash.length + 4, 'エクシード4をルリグトラッシュへ移す');
+    eq(paid.ownerState.field.lrig.length, 5, '🔴解決中にルリグの下を払わない（使用時に払い済み）');
 
-    const skipCtx = makeCtx();
-    const offered = executeEffect(effect, skipCtx);
-    ok(!offered.done && offered.pending.type === 'CHOOSE', '追加エクシードのpay/skipを提示');
-    if (offered.done || offered.pending.type !== 'CHOOSE') return;
-    const skipped0 = resumeChoose('skip', offered.pending, {
-      ...skipCtx, ownerState: offered.ownerState, otherState: offered.otherState, logs: offered.logs,
-    });
-    const skipped = finish(skipped0, skipCtx);
+    const skipCtx = makeCtx(false);
+    const skipped = finish(executeEffect(effect, skipCtx), skipCtx);
     eq(skipped.otherState.field.signi[0]?.at(-1), high, '未払い時は高パワーを対象にできない');
     ok(!skipped.otherState.field.signi[1], '未払い時は8000以下の基本枝だけを実行');
     eq(skipped.ownerState.field.lrig.length, 5, '未払い時はルリグ下を消費しない');
-    eq(skipped.ownerState.lrig_trash.length, skipCtx.ownerState.lrig_trash.length, '未払い時はルリグトラッシュも不変');
   } finally {
     cursor = savedCursor;
   }
@@ -35738,56 +35696,25 @@ test('置換else本体: WXDi-P03-063 は追加エクシード4の支払い有無
 test('additional exceed curated: pay/skip and insufficient pool', () => {
   const savedCursor = cursor;
   try {
-    for (const [source, effectId, exceed] of [
-      ['WXDi-CP01-001', 'WXDi-CP01-001-E1', 4],
-      ['WXDi-P11-083', 'WXDi-P11-083-E1', 7],
-    ] as const) {
+    // 🆕2026-12-13＝「このピースを使用する際、使用コストとして追加でエクシード４」は**使用時**に払う（`additionalUseCost`）＝
+    //   支払いは `payAdditionalUseCost`（`performKeyPiece`・CPU が通る1本）。解決中には払わない。
+    for (const [source, effectId, exceed] of [['WXDi-CP01-001', 'WXDi-CP01-001-E1', 4]] as const) {
       const effect = (effectsMap.get(source) ?? []).find(e => e.effectId === effectId)!;
-      const makeCtx = (underCount: number) => {
-        const ctx = mkCtx({}, { signi: [SIGNI_P12000, null, null] }, source);
-        // CSV Type is relay-piece/spell; a currently used card belongs in the check zone.
-        ctx.ownerState.field = {
-          ...ctx.ownerState.field,
-          lrig: [...fill(underCount), fresh()],
-          check: source,
-        };
-        return ctx;
+      ok(!JSON.stringify(effect).includes('OPTIONAL_COST'), `${effectId}: 解決中に払わない`);
+      const spec = additionalUseCostOf(source, effectsMap)!;
+      eq(JSON.stringify(spec), JSON.stringify({ kind: 'exceed', count: exceed }), `${effectId}: 使用時のエクシード${exceed}`);
+      const me = (underCount: number) => {
+        const st = mkState({});
+        st.field = { ...st.field, lrig: [...fill(underCount), fresh()] };
+        return st;
       };
-
-      const payCtx = makeCtx(exceed);
-      const offered = executeEffect(effect, payCtx);
-      ok(!offered.done && offered.pending.type === 'CHOOSE', `${effectId}: offers pay/skip`);
-      if (offered.done || offered.pending.type !== 'CHOOSE') continue;
-      ok(offered.pending.options.find(o => o.id === 'pay')?.available !== false,
-        `${effectId}: pay is available with ${exceed} cards`);
-      const paid0 = resumeChoose('pay', offered.pending, {
-        ...payCtx, ownerState: offered.ownerState, otherState: offered.otherState, logs: offered.logs,
-      });
-      const paid = finish(paid0, payCtx);
-      eq(paid.ownerState.field.lrig.length, 1, `${effectId}: consumes ${exceed} lrig-under cards`);
-      eq(paid.ownerState.lrig_trash.length, payCtx.ownerState.lrig_trash.length + exceed,
-        `${effectId}: adds ${exceed} cards to lrig trash`);
-
-      const skipCtx = makeCtx(exceed);
-      const skipOffered = executeEffect(effect, skipCtx);
-      ok(!skipOffered.done && skipOffered.pending.type === 'CHOOSE', `${effectId}: offers skip`);
-      if (!skipOffered.done && skipOffered.pending.type === 'CHOOSE') {
-        const skipped0 = resumeChoose('skip', skipOffered.pending, {
-          ...skipCtx, ownerState: skipOffered.ownerState, otherState: skipOffered.otherState, logs: skipOffered.logs,
-        });
-        const skipped = finish(skipped0, skipCtx);
-        eq(skipped.ownerState.field.lrig.length, exceed + 1, `${effectId}: skip preserves lrig-under`);
-        eq(skipped.ownerState.lrig_trash.length, skipCtx.ownerState.lrig_trash.length,
-          `${effectId}: skip preserves lrig trash`);
-      }
-
-      const shortCtx = makeCtx(exceed - 1);
-      const shortOffered = executeEffect(effect, shortCtx);
-      ok(!shortOffered.done && shortOffered.pending.type === 'CHOOSE', `${effectId}: insufficient pool offers skip`);
-      if (!shortOffered.done && shortOffered.pending.type === 'CHOOSE') {
-        ok(shortOffered.pending.options.find(o => o.id === 'pay')?.available === false,
-          `${effectId}: insufficient pool makes pay unavailable`);
-      }
+      const full = me(exceed);
+      const paid = payAdditionalUseCost(full, spec, additionalUseCostCandidates(spec, full, -1).slice(0, exceed), -1, cardMap as Map<string, CardData>)!;
+      eq(paid.state.field.lrig.length, 1, `${effectId}: consumes ${exceed} lrig-under cards`);
+      eq(paid.state.lrig_trash.length, full.lrig_trash.length + exceed, `${effectId}: adds ${exceed} cards to lrig trash`);
+      const skipped = payAdditionalUseCost(full, spec, [], -1, cardMap as Map<string, CardData>)!;
+      eq(skipped.state.field.lrig.length, exceed + 1, `${effectId}: skip preserves lrig-under`);
+      ok(!additionalUseCostPayable(spec, me(exceed - 1), -1), `${effectId}: insufficient pool makes pay unavailable`);
     }
 
     // ⚠**fixture を差し替えた（§6.4 O-10・続き507）**＝旧 fixture の `WXDi-CP02-056-E1` は
@@ -72058,7 +71985,9 @@ test('§5.3 O-60 第54: EXTRA_COST_REMOVE_VIRUS の取り除ける上限は payl
   eq((w48.action as unknown as Record<string, unknown>).virusCount, 'any', '原文「【ウィルス】を好きな数取り除いてもよい」');
   // 🔑manual 影武者を外して parser 生成へ戻したので、live の刻印は AUTO（§6.4 O-42 tripwire と対）。
   eq(w23.parseStatus, 'AUTO', 'manual 解除後の live 刻印');
-  eq(w48.parseStatus, 'AUTO', 'manual 解除後の live 刻印');
+  // 🆕2026-12-13＝`WX16-048`（スペル）は「使用する際」の追加コストを使用時に払う形へ手書きした（`additionalUseCost`）。
+  eq(w48.parseStatus, 'MANUAL', '使用時の追加コストへ移した手書き');
+  eq(w48.cost?.additionalUseCost?.kind, 'oppVirusRemove', '使用時に取り除く');
   // 実挙動＝提示される「取り除く数」の選択肢は 0〜min(payload, 場のウィルス総数)。
   const mk = () => {
     const ctx = mkCtx({}, {}, 'WX16-023');
@@ -75173,11 +75102,11 @@ test('§5.3 O-60 第60: モーダル選択 family は engine の全文 regex で
   // ④ 追加コストの支払い＝`additionalCostChoose`（盤面条件では表せない）。
   const ac = (effectsMap.get('WD23-044-EA') ?? []).find(e => e.effectId === 'WD23-044-EA-E1');
   ok(!!ac, 'WD23-044-EA-E1 が live にある'); if (!ac) return;
-  const acSteps = (ac.action as SequenceAction).steps;
-  eq((acSteps[0] as unknown as { id?: string }).id, 'OPTIONAL_COST',
-    '任意の追加手札捨ては OPTIONAL_COST（typed TRASH だと支払い記録が残らず昇格しない）');
-  const acCh = acSteps[1] as unknown as import('../src/types/effects').ChooseAction;
-  eq(acCh.additionalCostChoose?.thenChooseCount, 2, '支払っていたら2つ選ぶ');
+  // 🆕2026-12-13＝追加の手札捨ては使用時に払う（`cost.additionalUseCost`）＝昇格は使用時の記録（`PRE_USE_COST_PAID`）を読む。
+  eq(ac.cost?.additionalUseCost?.kind, 'handDiscard', '任意の追加手札捨ては使用時の追加コスト');
+  const acCh = ac.action as unknown as import('../src/types/effects').ChooseAction;
+  eq(JSON.stringify(acCh.conditionChoose?.condition), JSON.stringify({ type: 'PRE_USE_COST_PAID' }), '支払っていた場合＝使用時の記録');
+  eq(acCh.conditionChoose?.thenChooseCount, 2, '支払っていたら2つ選ぶ');
   eq(JSON.stringify((acCh.choices[0].action as unknown as { source?: { filter?: unknown } }).source?.filter),
     JSON.stringify({ hasLifeBurst: true }),
     '《ライフバースト》を持つカードは hasLifeBurst（旧は cardName に落ちて恒久 no-match）');
@@ -79876,8 +79805,10 @@ test('§5.3 O-286: WX21-Re18-E1 は追加コストで払った色の枝だけを
   //   原文は言い切り（「〜てもよい」が無い）＝コーパスの34効果でこの1件だけ。
   //   上限なし（`count:'ALL'`＋`upToCount`）＋下限 2（`selectionConstraint.minCount`）で「２枚以上」を表す。
   ok(!act.includes('"id":"OPTIONAL_COST"'), '🔴追加コストを辞退できない（任意コストではない）');
-  ok(act.includes('"minCount":2'), '🔴追加コストは「2枚以上」（固定2枚でも 0 枚でもない）');
-  ok(act.includes('"count":"ALL"') && act.includes('"upToCount":true'), '上限は無い（エナ全部まで払える）');
+  // 🆕2026-12-13＝追加コストは**使用時**に払う（`cost.additionalUseCost`＝必須・2枚以上・上限なし）。
+  eq(JSON.stringify(eff.cost?.additionalUseCost), JSON.stringify({ kind: 'energyTrash', count: 2, atLeast: true, mandatory: true }),
+    '🔴追加コストは「2枚以上」の必須（固定2枚でも 0 枚でもない）');
+  ok(!act.includes('"asCost":true'), '🔴解決中にエナを払わない（使用時に払い済み）');
   // ⚠旧 live は赤/緑の色指定を**対象シグニ側**へ載せていた（原文に無い過少実行）。
   ok(!/"powerRange":\{"max":12000\},"color"/.test(act), '🔴赤の色指定を対象フィルタへ誤着させていない');
   ok(!/"powerRange":\{"min":12000\},"color"/.test(act), '🔴緑の色指定を対象フィルタへ誤着させていない');
@@ -79920,7 +79851,10 @@ test('§5.3 O-286: WX21-Re18-E1 は追加コストで払った色の枝だけを
   const blue = findCard(c => c.Color === '青' && isSigni(c));
   const opp = findCard(c => isSigni(c) && parseInt(c.Power, 10) <= 8000);
   const live = mkCtx({ signi: [] }, { signi: [opp, null, null] });
-  live.ownerState = { ...live.ownerState, energy: [white, blue] };
+  // 🆕2026-12-13＝使用時の支払い（`payAdditionalUseCost`＝`performSpell` が呼ぶ）でエナ2枚をトラッシュし、色を記録する。
+  const paidUse = payAdditionalUseCost({ ...live.ownerState, energy: [white, blue] }, eff.cost!.additionalUseCost!, [white, blue], -1, cardMap as Map<string, CardData>);
+  ok(!!paidUse, '使用時に2枚払える'); if (!paidUse) return;
+  live.ownerState = paidUse.state;
   const before = live.otherState.hand.length;
   const res = run(eff.action, live);
   eq(res.ownerState.energy.length, 0, '🔴選んだエナ2枚がトラッシュへ行く');
@@ -81052,7 +80986,8 @@ const batch239Effect = (cardNum: string, effectId: string, fresh: boolean): Card
 for (const [cardNum, effectId, must, mustNot] of [
   ['WXDi-D09-P04', 'WXDi-D09-P04-E1', ['"operator":"gte","value":6', '"else":', '"owner":"opponent"'], ['"owner":"any"']],
   ['WXDi-P02-040', 'WXDi-P02-040-BURST', ['"type":"TRANSFER_TO_HAND"', '"level":2', '"type":"ADD_TO_FIELD"', '"level":1'], []],
-  ['WXDi-P03-005', 'WXDi-P03-005-E1', ['"type":"PAID_ADDITIONAL_COST"', '"else":', '"pickCount":2', '"pickCount":1'], []],
+  // 🆕2026-12-13＝live は使用時の追加コスト（`PRE_USE_COST_PAID`＝手書き）へ移した＝fresh/live に共通の形だけを見る。
+  ['WXDi-P03-005', 'WXDi-P03-005-E1', ['"else":', '"pickCount":2', '"pickCount":1'], []],
   ['WXDi-P04-002', 'WXDi-P04-002-E1', ['"type":"GRANT_PLAYER_ABILITY"', '"type":"TRIGGER_SOURCE_MATCHES"', '"usageLimit":"once_per_turn"'], ['"keyword":"使用条件"']],
   ['WXDi-P04-006', 'WXDi-P04-006-E1', ['"type":"FIELD_LRIG_COLOR_COUNT"', '"minLrigs":3', '"type":"GRANT_PLAYER_ABILITY"', '"timing":["ON_TURN_END"]', '"permanent":true'], ['"id":"GAIN_ABILITY_THIS_GAME"']],
   ['WXDi-P08-040', 'WXDi-P08-040-E2', ['"type":"ENERGY_CARD","owner":"self","count":"ALL"', '"type":"LIFE_CLOTH_CARD","owner":"self","count":"ALL"'], []],
@@ -81239,7 +81174,8 @@ for (const [cardNum, effectId, must, mustNot] of [
   ['WXDi-P01-059', 'WXDi-P01-059-E1', ['"powerRange":{"max":8000}', '"targetsStored":true'], []],
   ['WXDi-P04-059', 'WXDi-P04-059-E1', ['"id":"SELECT_TARGET_ONLY"', '"powerRange":{"max":5000}', '"id":"STORE_LAST_PROCESSED_TARGETS"', '"targetsStored":true'], []],
   ['WXDi-P07-044', 'WXDi-P07-044-E1', ['"targetsTriggerSource":true'], []],
-  ['WXDi-P11-076', 'WXDi-P11-076-E1', ['"steps":[{"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPTIONAL_COST"', '"colorMatchesLrig":true', '"condition":{"type":"PAID_ADDITIONAL_COST"}', '"hasGuard":false'], []],
+  // 🆕2026-12-13＝追加エクシード7は使用時に払う（`additionalUseCost`）＝解決中の `OPTIONAL_COST` は持たない。
+  ['WXDi-P11-076', 'WXDi-P11-076-E1', ['"additionalUseCost":{"kind":"exceed","count":7}', '"colorMatchesLrig":true', '"condition":{"type":"PRE_USE_COST_PAID"}', '"hasGuard":false'], ['"OPTIONAL_COST"']],
   ['WXDi-P09-050', 'WXDi-P09-050-E1', ['"position":"first_top_rest_bottom"'], ['"position":"bottom"']],
   ['WXDi-P10-047', 'WXDi-P10-047-E2', ['"position":"first_top_rest_bottom"'], ['"position":"bottom"']],
   ['WXDi-P13-003A', 'WXDi-P13-003A-E1', ['"type":"CENTER_LRIG_NOT_GROWN_THIS_TURN"', '"type":"FIELD_LRIGS_HAVE_COLORS","owner":"self","colors":["白"]', '"type":"FIELD_LRIGS_HAVE_COLORS","owner":"self","colors":["黒"]'], []],
@@ -81316,10 +81252,9 @@ test('第242 engine WXDi-P11-076-E1: 追加エクシードを断っても無条�
   ctx.ownerState.energy = [];
   ctx.ownerState.hand = [];
   ctx.ownerState.lrig_trash = [];
-  const offered = executeEffect(batch242Effect('WXDi-P11-076', 'WXDi-P11-076-E1', false), ctx);
-  ok(!offered.done && offered.pending.type === 'CHOOSE', '追加エクシード7の任意支払いを提示する');
-  const skipped = resumeOptionalCost('skip', [], offered.pending as never, execCtxFrom(offered, ctx));
-  const result = finish(skipped, ctx);
+  // 🆕2026-12-13＝追加エクシードは使用時に払う＝ここは「使用時に払わなかった」記録で解決する。
+  ctx.ownerState.spell_pre_use_cost = { cardNum: 'WXDi-P11-076', paid: false, count: 0, cards: [] };
+  const result = finish(executeEffect(batch242Effect('WXDi-P11-076', 'WXDi-P11-076-E1', false), ctx), ctx);
   ok(result.ownerState.energy.includes(signi), '🔴skip が外側SEQUENCEまで捨て、無条件のエナ移動が消えている');
   ok(!result.ownerState.trash.includes(signi), 'エナへ置いたシグニがトラッシュに残っている');
   eq(result.ownerState.hand.length, 0, '追加エクシード未払いなのにエナから手札へ加えている');
@@ -85702,11 +85637,12 @@ function runO345Wxk03023(paidCount: 0 | 1 | 2 | 4): {
   ctx.ownerState.field.signi = paidCount > 0 ? [[...under, host], null, null] : [[host], null, null];
   ctx.otherState.field.signi = [[victim], null, null];
   ctx.otherState.energy = [];
+  // 🆕2026-12-13＝シグニの下は**使用時**に払う（`payAdditionalUseCost`＝`performSpell` が呼ぶ1本）。記録は `performSpell` と同じ形。
+  const paidUse = payAdditionalUseCost(ctx.ownerState, effect.cost!.additionalUseCost!, under, -1, cardMap as Map<string, CardData>)!;
+  ctx.ownerState = { ...paidUse.state, spell_pre_use_cost: { cardNum: 'WXK03-023', paid: paidCount > 0, count: paidCount, cards: [...under] } };
   const seen: PendingInteractionDef[] = [];
   const result = finishSeen(executeEffect(effect, ctx), ctx, seen, pending => {
-    if (pending.type === 'CHOOSE' && pending.options.some(option => option.id === 'pay')) return 'pay';
     if (pending.type !== 'SELECT_TARGET') return undefined;
-    if (pending.thenAction.type === 'TAKE_FROM_UNDER_SIGNI') return under.slice(0, paidCount);
     if (pending.targetScope === 'self_hand') return pending.candidates.slice(0, 1);
     if (pending.targetScope === 'opp_field') return [victim];
     return undefined;
@@ -85717,16 +85653,16 @@ function runO345Wxk03023(paidCount: 0 | 1 | 2 | 4): {
 test('O-345 WXK03-023-E1 E2E: 下カード0枚でも使用でき、1枚だけ引いてBANISHしない', () => withSavedCursor(() => {
   const effect = effectsMap.get('WXK03-023')!.find(e => e.effectId === 'WXK03-023-E1')!;
   const json = JSON.stringify(effect);
-  ok(json.includes('"underAnySigniTrash":{"count":4,"upTo":true}'), '0〜4枚の構造化payload');
+  // 🆕2026-12-13＝使用時の追加コスト（`additionalUseCost`）へ移した＝解決中に払う形は持たない。
+  ok(json.includes('"additionalUseCost":{"kind":"underSigniTrash","count":4,"upTo":true}'), '0〜4枚の構造化payload');
+  ok(!json.includes('OPTIONAL_COST'), '🔴解決中に払わない');
   ok(!json.includes('costText'), '🔴engine が読まない原文エコー costText を残さない');
   eq(effect.parseStatus, 'MANUAL', 'manual-fields 契約を維持');
   const { result, victim, seen } = runO345Wxk03023(0);
-  const pay = seen.find(p => p.type === 'CHOOSE' && p.options.some(option => option.id === 'pay'));
-  ok(!!pay && pay.type === 'CHOOSE' && pay.options.find(option => option.id === 'pay')?.available !== false,
-    '下カード0枚でも「発動する」を選べる');
+  ok(!seen.some(p => p.type === 'CHOOSE'), '解決中に払うかを聞かない');
   eq(result.ownerState.cards_drawn_by_effect_this_turn, 1, '0枚払いは常時分の1枚だけ引く');
   eq(result.ownerState.hand.length, 1, '手札1枚を捨てて1枚引く');
-  eq(result.ownerState.last_cost_trashed_cards?.length ?? 0, 0, '0枚払いをコスト札として水増ししない');
+  eq(result.ownerState.spell_pre_use_cost?.paid, false, '0枚払いは「払っていない」');
   ok(fieldTops(result.otherState).includes(victim), '0枚払いでは相手シグニをBANISHしない');
 
   // §5-17′：既存の固定枚数カードは upToCount:false のまま。
@@ -85740,20 +85676,20 @@ test('O-345 WXK03-023-E1 E2E: 下カード0枚でも使用でき、1枚だけ引
 test('O-345 WXK03-023-E1 E2E: 2枚払いだけ追加DRAW、1枚払いとの対照では追加なし', () => withSavedCursor(() => {
   const two = runO345Wxk03023(2);
   eq(two.result.ownerState.cards_drawn_by_effect_this_turn, 2, '2枚払いは合計2枚引く');
-  eq(two.result.ownerState.last_cost_trashed_cards?.length, 2, '下カード2枚をコスト台帳へ記録');
+  eq(two.result.ownerState.spell_pre_use_cost?.count, 2, '下カード2枚を使用時の記録へ');
   ok(two.under.every(cardNum => two.result.ownerState.trash.includes(cardNum)), '選んだ下カード2枚を実際にトラッシュへ置く');
   ok(fieldTops(two.result.otherState).includes(two.victim), '2枚払いではBANISHしない');
 
   const one = runO345Wxk03023(1);
   eq(one.result.ownerState.cards_drawn_by_effect_this_turn, 1, '🔴対照：1枚払いでは2回目のDRAWを行わない');
-  eq(one.result.ownerState.last_cost_trashed_cards?.length, 1, '1枚だけ記録する');
+  eq(one.result.ownerState.spell_pre_use_cost?.count, 1, '1枚だけ記録する');
   ok(fieldTops(one.result.otherState).includes(one.victim), '1枚払いでもBANISHしない');
 }));
 
 test('O-345 WXK03-023-E1 E2E: 4枚払いで追加DRAWと相手シグニ1体BANISH', () => withSavedCursor(() => {
   const four = runO345Wxk03023(4);
   eq(four.result.ownerState.cards_drawn_by_effect_this_turn, 2, '4枚払いでもドローは合計2枚');
-  eq(four.result.ownerState.last_cost_trashed_cards?.length, 4, '下カード4枚をコスト台帳へ記録');
+  eq(four.result.ownerState.spell_pre_use_cost?.count, 4, '下カード4枚を使用時の記録へ');
   ok(four.under.every(cardNum => four.result.ownerState.trash.includes(cardNum)), '選んだ下カード4枚を実際にトラッシュへ置く');
   ok(!fieldTops(four.result.otherState).includes(four.victim), '4枚払いなら相手シグニをBANISH');
   ok(four.result.otherState.energy.includes(four.victim), 'BANISHしたシグニはエナゾーンへ移る');
@@ -89993,7 +89929,8 @@ test('§5.3 索引G 第365: 修正した効果の live の形', () => {
   eq((c065[3] as StubAction)?.id, 'OPTIONAL_COST', 'O-403: 付与のあとに任意コスト');
   for (const id of ['WXK09-067-E1', 'WX20-079-E1']) ok(s(id).includes('"shuffle":true'), `🔴O-405 ${id}: 「シャッフルして一番下」の無作為化が無い`);
   eq((g365Get('WX19-059-BURST').action as SequenceAction).steps[0]?.type, 'DRAW', '🔴O-406: 先頭の OPTIONAL_ACTIVATE が必須のドローまで任意化');
-  eq(((g365Get('WXK03-023-E1').action as SequenceAction).steps[1] as ConditionalAction)?.condition?.type, 'PAID_ADDITIONAL_COST',
+  // 🆕2026-12-13＝追加コストは使用時に払う＝本体の先頭は無条件の手札捨て（任意性が後続を巻き込む形がそもそも無い）。
+  eq(((g365Get('WXK03-023-E1').action as SequenceAction).steps[0])?.type, 'TRASH',
     '🔴O-406: 追加コストの任意性が後続（手札1枚捨て・1枚引く）まで巻き込む');
   eq((s('WX11-030-E2').match(/"owner":"any"/g) ?? []).length, 2, '🔴O-407: アップ／ダウンの対象を自分のシグニに限定している');
   ok(s('WXDi-P16-001A-E1').includes('CENTER_LRIG_NOT_GROWN_THIS_TURN'), '🔴O-426: 「このターンにグロウしていない」使用条件が無い');
@@ -90028,28 +89965,20 @@ test('§5.3 O-406: 任意なのはトラップ設置／追加コストだけ＝�
   eq(rb.ownerState.hand.length, 3, '🔴最初の問いより前に1枚引いている（ドローは強制）');
   ok(!rb.done && rb.pending.type === 'SELECT_TARGET' && rb.pending.optional === true, 'トラップ設置は任意');
 
+  // 🆕2026-12-13＝追加コストは使用時に払う（`additionalUseCost`）＝ここは「使用時に払わなかった」で解決する。
   const w023 = g365Get('WXK03-023-E1');
-  const runSkip = (e: CardEffect) => {
-    const c = mkCtx({ hand: 2 }, {}, 'WXK03-023');
-    const r = executeEffect(e, c);
-    if (r.done || r.pending.type !== 'CHOOSE') return null;
-    return { c, out: finish(resumeChoose('skip', r.pending, { ...c, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs }), c) };
-  };
-  const now = runSkip(w023);
-  ok(!!now, '追加コストの二択が出る'); if (!now) return;
-  eq(now.out.ownerState.deck.length, now.c.ownerState.deck.length - 1, '🔴追加コストを払わなくても1枚引く');
-  const oldAct = { ...(w023.action as SequenceAction), steps: (w023.action as SequenceAction).steps.filter((_, i) => i !== 1) } as EffectAction;
-  const old = runSkip({ ...w023, effectId: 't-o406-old', action: oldAct });
-  ok(!!old, '旧形でも二択は出る'); if (!old) return;
-  eq(old.out.ownerState.deck.length, old.c.ownerState.deck.length, '旧形は辞退すると引かない（＝直した壊れ方）');
+  const c = mkCtx({ hand: 2 }, {}, 'WXK03-023');
+  c.ownerState.spell_pre_use_cost = { cardNum: 'WXK03-023', paid: false, count: 0, cards: [] };
+  const out = finish(executeEffect(w023, c), c);
+  eq(out.ownerState.deck.length, c.ownerState.deck.length - 1, '🔴追加コストを払わなくても1枚引く');
 }));
 
 test('§5.3 O-402: 追加エクシードを払わなければ1枚まで（旧は1枚拾ったあと追加で2枚）', () => withSavedCursor(() => {
   const eff = g365Get('WXDi-P03-054-E1');
+  // 🆕2026-12-13＝追加エクシードは使用時に払う＝ここは「使用時に払わなかった」で解決する（解決中に二択を出さない）。
   const c = mkCtx({}, {}, 'WXDi-P03-054');
-  const r = executeEffect(eff, c);
-  ok(!r.done && r.pending.type === 'CHOOSE', '追加コストの二択が先'); if (r.done || r.pending.type !== 'CHOOSE') return;
-  const r2 = resumeChoose('skip', r.pending, { ...c, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs });
+  c.ownerState.spell_pre_use_cost = { cardNum: 'WXDi-P03-054', paid: false, count: 0, cards: [] };
+  const r2 = executeEffect(eff, c);
   ok(!r2.done && r2.pending.type === 'SEARCH', '払わなければ5枚から選ぶ'); if (r2.done || r2.pending.type !== 'SEARCH') return;
   eq(r2.pending.maxPick, 1, '🔴払っていないのに2枚以上拾える');
   const f2 = finish(r2, c);
@@ -103815,6 +103744,183 @@ test('2026-12-13 WXK04-053: 宣言した＜調理＞は場にあるかぎりア�
   eq(lim(r.ownerState), Infinity, '🔴好きな枚数（旧＝ログだけで上限は1のまま）');
   eq(lim({ ...r.ownerState, entered_at: { [cook]: 5 } } as PlayerState), undefined, '得た後に場に出直した札には効かない');
   eq(lim({ ...r.ownerState, abilities_removed: [cook], abilities_removed_info: { [cook]: { t: 4 } } } as PlayerState), undefined, '得た後に能力を失うと効かない');
+});
+
+// 🆕2026-12-13＝「このスペルを使用する際、使用コストとして追加で〜（してもよい）」は**使用時（カットインの前）に払う**（20枚）。
+//   🔴旧＝効果の解決中に `STUB{OPTIONAL_COST}` で払っていた＝相手のカットインを見てから払うかを決められ、打ち消されれば払わずに済んだ
+//   （エクシード4・7の11枚／`WXK03-023` シグニの下／`WD23-044-EA` 手札／`WX16-048` ウィルス／`WX21-Re18` エナ2枚以上は必須）。
+const ADD_USE_COST_CARDS: [string, string][] = [
+  ['PR-Di013', 'exceed'], ['WXDi-D09-H29', 'exceed'], ['WXDi-D09-P25', 'exceed'], ['WXDi-P03-054', 'exceed'], ['WXDi-P03-063', 'exceed'],
+  ['WXDi-P03-072', 'exceed'], ['WXDi-P03-080', 'exceed'], ['WXDi-P03-089', 'exceed'], ['WXDi-P11-070', 'exceed'], ['WXDi-P11-076', 'exceed'],
+  ['WXDi-P11-083', 'exceed'], ['WD23-044-EA', 'handDiscard'], ['WX16-048', 'oppVirusRemove'], ['WX21-Re18', 'energyTrash'], ['WXK03-023', 'underSigniTrash'],
+  // ピース（応答窓の前に払う＝`performKeyPiece`）。
+  ['WXDi-CP01-001', 'exceed'], ['WXDi-CP01-003', 'exceed'], ['WXDi-D08-012', 'exceed'], ['WXDi-P03-005', 'exceed'], ['WXDi-P15-002', 'exceed'],
+];
+test('2026-12-13 スペルの使用時の追加コスト: 15枚は使用時に払う形で、解決中に払う OPTIONAL_COST が残っていない', () => withSavedCursor(() => {
+  for (const [num, kind] of ADD_USE_COST_CARDS) {
+    const spec = additionalUseCostOf(num, effectsMap);
+    eq(spec?.kind, kind, `${num}: 追加コストの種類`);
+    // ⚠ライフバーストの任意コスト（`WXDi-P11-070-BURST` の手札を捨てる）は使用時ではないので対象外。
+    const s = JSON.stringify((effectsMap.get(num) ?? []).filter(e => e.effectType === 'ACTIVATED'));
+    ok(!/"OPTIONAL_COST"|PAID_ADDITIONAL_COST|additionalCostChoose|"asCost":true/.test(s), `🔴${num}: 解決中に払う形が残っている`);
+  }
+  // ベットの5枚は前から使用時（`betOptions`）。
+  for (const num of ['WXDi-D09-P26', 'WXDi-P07-068', 'WXDi-P09-076', 'WXDi-P09-083', 'WXDi-P15-075'])
+    ok(!!(effectsMap.get(num) ?? []).some(e => e.cost?.betOptions), `${num}: ベットは使用時`);
+}));
+
+test('2026-12-13 使用時の追加コスト: 選び方の枚数（まで／以上／必須）と CPU の選び方', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const upTo = { kind: 'underSigniTrash' as const, count: 4, upTo: true };
+  const cands = ['a', 'b', 'c', 'd', 'e'];
+  ok(additionalUseCostSelectionValid(upTo, [], cands), '「まで」は0枚＝払わない');
+  ok(additionalUseCostSelectionValid(upTo, ['a', 'b'], cands), '「まで」は2枚でもよい');
+  ok(!additionalUseCostSelectionValid(upTo, ['a', 'b', 'c', 'd', 'e'], cands), '「4枚まで」に5枚は選べない');
+  const ex = { kind: 'exceed' as const, count: 4 };
+  ok(!additionalUseCostSelectionValid(ex, ['a', 'b'], cands), 'エクシード4に2枚は足りない');
+  ok(additionalUseCostSelectionValid(ex, ['a', 'b', 'c', 'd'], cands), 'エクシード4はちょうど4枚');
+  const re = { kind: 'energyTrash' as const, count: 2, atLeast: true, mandatory: true };
+  ok(!additionalUseCostSelectionValid(re, [], cands), '🔴必須の追加コストは0枚（払わない）を認めない');
+  ok(!additionalUseCostSelectionValid(re, ['a'], cands), '「２枚以上」に1枚は足りない');
+  ok(additionalUseCostSelectionValid(re, ['a', 'b', 'c'], cands), '「２枚以上」は3枚でもよい');
+  // CPU＝色の違うエナを1枚ずつ取る（色ごとに効果が増える）。
+  const colorOf = (col: string) => [...cm.values()].find(c => c.Type === 'シグニ' && c.Color === col)!.CardNum;
+  const me = { ...mkState({}), energy: [colorOf('白'), colorOf('白'), colorOf('赤'), colorOf('青')] } as PlayerState;
+  const pk = cpuAdditionalUseCostPicks(re, me, -1, cm);
+  eq(pk.length, 3, 'CPU はエナを色ごとに1枚ずつ（白・赤・青）');
+  ok(!additionalUseCostPayable(re, { ...me, energy: [colorOf('白')] }, -1), 'エナ1枚では払えない');
+}));
+
+test('2026-12-13 WX21-Re18: 「エナゾーンからカードを２枚以上トラッシュに置く」は払えなければ使えない', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const card = cm.get('WX21-Re18')!;
+  const run = (energyN: number) => {
+    const me = { ...mkState({ energy: energyN }), hand: ['WX21-Re18'] } as PlayerState;
+    const op = mkState({});
+    const payer = buildArtsPayerCtx({ actor: me, opponent: op, isActorTurn: true, turnPhase: 'MAIN', cardMap: cm, effectsMap });
+    return checkSpellUse({ card, my: me, op, isMyTurn: true, turnPhase: 'MAIN', pendingSpell: false,
+      cards: [...cm.values()], cardMap: cm, effectsMap, payer }).usable;
+  };
+  eq(run(1), false, '🔴エナ1枚で使えてしまう');
+  eq(run(2), true, 'エナ2枚なら使える');
+}));
+
+asyncTest('2026-12-13 WXK03-023: シグニの下を使用時にトラッシュへ置き、解決時に枚数で強化される（反転＝払わなければ強化なし）', async () => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const S = [...cardMap.values()].filter(c => c.Type === 'シグニ').slice(0, 1)[0].CardNum;
+  const pay = async (picksN: number) => {
+    const me = mkState({ signi: [S, null, null] }) as PlayerState;
+    const unders = fill(4);
+    me.field.signi[0] = [...unders, S];
+    me.hand = ['WXK03-023', ...me.hand];
+    const them = mkState({});
+    const row = {
+      room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+      turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3, host_state: me, guest_state: them,
+      game_logs: [], updated_at: '2026-12-13T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+      host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+      first_player_id: HOST, pending_spell: null, pending_effect: null, effect_stack: null,
+      winner_id: null, host_end_ack: false, guest_end_ack: false,
+    } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row);
+    const { io } = createHeadlessIo(persist);
+    const ctx = { bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST, isHost: true,
+      effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+      collectBoardDiff: ((h: PlayerState, g: PlayerState) => ({ entries: [], hostState: h, guestState: g })) as never, io } as never;
+    await performSpellForGolden(cm.get('WXK03-023')!, { costIndices: new Set<number>(), handIdx: 0, additionalUseCostPicks: unders.slice(0, picksN) }, {
+      actor: me, opponent: them, actorId: HOST, actorKey: 'host_state', isActorTurn: true, energyPayPool: me.energy,
+      blockedSelf: new Set(), enaAllMulti: new Set(), enaMultiStripped: new Set(),
+    } as never, ctx);
+    return { after: persist.current()!, unders };
+  };
+  const { after, unders } = await pay(4);
+  ok(!!after.pending_spell, '前提＝スペルがカットイン待ちになる');
+  ok(unders.every(u => after.host_state.trash.includes(u)), '🔴カットインの前にシグニの下がトラッシュへ置かれていない');
+  eq(after.host_state.field.signi[0]?.length, 1, 'シグニの下は空');
+  eq(after.host_state.spell_pre_use_cost?.count, 4, '払った枚数の記録');
+  // 解決時の強化＝払った枚数で決まる（2枚以上でドロー＋1・4枚でバニッシュ）。
+  const eff = effectsMap.get('WXK03-023')!.find(e => e.effectId === 'WXK03-023-E1')!;
+  const resolve = (count: number) => {
+    const c = mkCtx({ hand: 3 }, { signi: [S, null, null] }, 'WXK03-023');
+    c.ownerState.spell_pre_use_cost = { cardNum: 'WXK03-023', paid: count > 0, count, cards: [] };
+    return finish(runEffect(eff.action, c), c);
+  };
+  eq(resolve(4).otherState.field.signi[0], null, '4枚払えば対戦相手のシグニをバニッシュ');
+  ok(resolve(3).otherState.field.signi[0] !== null, '3枚ではバニッシュしない');
+  const h = (n: number) => resolve(n).ownerState.hand.length;
+  eq(h(2) - h(0), 1, '2枚以上払えばもう1枚引く');
+  const { after: after0 } = await pay(0);
+  eq(after0.host_state.spell_pre_use_cost?.paid, false, '払わなければ記録は「払っていない」');
+  eq(after0.host_state.field.signi[0]?.length, 5, '払わなければシグニの下は残る');
+});
+
+test('2026-12-13 使用時の追加コスト: 「払っていた場合」は使用時の記録で決まり、解決中に払わせない（エクシード・手札・ウィルス）', () => withSavedCursor(() => {
+  const S = [...cardMap.values()].filter(c => c.Type === 'シグニ' && Number(c.Power) <= 8000 && Number(c.Power) > 2000).slice(0, 1)[0].CardNum;
+  // WXDi-D09-H29＝払っていれば12000以下、払っていなければ2000以下をバニッシュ。
+  const eff = effectsMap.get('WXDi-D09-H29')!.find(e => e.effectId === 'WXDi-D09-H29-E1')!;
+  const run = (paid: boolean, src = 'WXDi-D09-H29') => {
+    const c = mkCtx({}, { signi: [S, null, null] }, 'WXDi-D09-H29');
+    c.ownerState.spell_pre_use_cost = { cardNum: src, paid, count: paid ? 7 : 0, cards: [] };
+    return finish(runEffect(eff.action, c), c);
+  };
+  eq(run(true).otherState.field.signi[0], null, '払っていれば12000以下をバニッシュ');
+  ok(run(false).otherState.field.signi[0] !== null, '払っていなければ2000以下だけ');
+  ok(run(true, 'OTHER').otherState.field.signi[0] !== null, '🔴別のスペルの記録を読まない');
+  // WD23-044-EA＝払っていれば2つ選ぶ（`conditionChoose`）。
+  const ea = effectsMap.get('WD23-044-EA')!.find(e => e.effectId === 'WD23-044-EA-E1')!;
+  const chooseCount = (paid: boolean) => {
+    const c = mkCtx({}, {}, 'WD23-044-EA');
+    c.ownerState.spell_pre_use_cost = { cardNum: 'WD23-044-EA', paid, count: paid ? 1 : 0, cards: [] };
+    const r = runEffect(ea.action, c);
+    return r.done ? -1 : ((r.pending as { count?: number }).count ?? 1);
+  };
+  eq(chooseCount(true), 2, '🔴手札を捨てていれば2つ選ぶ');
+  eq(chooseCount(false), 1, '捨てていなければ1つ');
+  // WX16-048＝使用時に取り除いた個数＋1つ選ぶ。解決中にウィルスを取り除く対話を出さない。
+  const vx = effectsMap.get('WX16-048')!.find(e => e.effectId === 'WX16-048-E1')!;
+  const c = mkCtx({}, {}, 'WX16-048');
+  c.ownerState.spell_pre_use_cost = { cardNum: 'WX16-048', paid: true, count: 2, cards: [] };
+  const r = runEffect(vx.action, c);
+  ok(!r.done && r.pending?.type === 'CHOOSE', '選択肢を選ぶ対話が立つ');
+  eq((r.pending as { count?: number }).count, 3, '🔴取り除いた2個＋1＝3つ選ぶ');
+}));
+
+asyncTest('2026-12-13 ピースの「使用する際、追加でエクシード４」も使用時に払う（WXDi-P03-005・反転＝払わなければ減らない）', async () => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const run = async (pay: boolean) => {
+    const me = mkState({}) as PlayerState;
+    const under = fill(4);
+    me.field = { ...me.field, lrig: [...under, fresh()] };
+    me.lrig_deck = ['WXDi-P03-005'];
+    const them = mkState({});
+    const row = {
+      room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+      turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3, host_state: me, guest_state: them,
+      game_logs: [], updated_at: '2026-12-13T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+      host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+      first_player_id: HOST, pending_spell: null, pending_effect: null, effect_stack: null,
+      winner_id: null, host_end_ack: false, guest_end_ack: false,
+    } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row);
+    const { io } = createHeadlessIo(persist);
+    const ctx = { bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST, isHost: true,
+      effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+      collectBoardDiff: ((h: PlayerState, g: PlayerState) => ({ entries: [], hostState: h, guestState: g })) as never, io } as never;
+    await performKeyPieceForGolden(cm.get('WXDi-P03-005')!, new Set<number>(), {
+      actor: me, opponent: them, actorId: HOST, actorKey: 'host_state', isActorTurn: true, energyPayPool: [], coinNeeded: 0,
+      additionalUseCostPicks: pay ? under : [],
+    }, ctx);
+    return { after: persist.current()!, under };
+  };
+  const { after, under } = await run(true);
+  ok(under.every(u => after.host_state.lrig_trash.includes(u)), '🔴使用時にルリグの下4枚がルリグトラッシュへ置かれていない');
+  eq(after.host_state.spell_pre_use_cost?.paid, true, '払った記録');
+  eq(after.host_state.field.lrig.length, 1, 'ルリグの下は空');
+  const { after: a0 } = await run(false);
+  eq(a0.host_state.field.lrig.length, 5, '払わなければルリグの下は残る');
+  eq(a0.host_state.spell_pre_use_cost?.paid, false, '払わなかった記録');
 });
 
 void (async () => {

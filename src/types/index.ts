@@ -585,6 +585,10 @@ export interface PlayerState {
   // 🆕2026-12-13（`WXK04-053`）＝「それは場にあるかぎり『【常】：このシグニには好きな枚数の【アクセ】を付けることができる』を得る」。
   //   instanceId → 得た時点（`ability_clock`＋0.5）。場を離れて戻った札・その後に能力を失った札には効かない（`collectMultiAcceLimits`）。
   multi_acce_unlimited_while_on_field?: Record<string, number>;
+  // 🆕2026-12-13＝スペルを使用する際に払った追加コスト（`EffectCost.additionalUseCost`）＝`PRE_USE_COST_PAID` が読む。
+  //   `cardNum`＝使ったスペルの instanceId（解決時の `sourceCardNum` と突き合わせる）。`count`＝払った枚数（ウィルスは個数）。
+  //   ⚠スペルを使うたびに書き直す（追加コストの無いスペルでは消す）。
+  spell_pre_use_cost?: { cardNum: string; paid: boolean; count: number; cards: string[] };
   // このターンに自分のライフクロスがクラッシュされた枚数（LIFE_CRASHED_THIS_TURN 条件用。ターン開始時にリセット）
   life_crashed_this_turn?: number;
   /**

@@ -812,6 +812,9 @@ export type Condition =
   | { type: 'ENERGY_TRASH_COLOR_COUNT_GTE'; value: number }   // 直前コスト(energyTrashColorAll)でトラッシュした指定色カードがvalue枚以上（WX04-002-E2「この方法で赤が3枚以上」）
   | { type: 'OPPONENT_NOT_PAID' }                             // 相手が任意コストを支払わなかった場合
   | { type: 'SELF_OPTIONAL_EFFECT_TAKEN' }                    // 自分が任意効果（自バニッシュ等）を実行した場合
+  /** 🆕2026-12-13＝「このスペルを使用する際、使用コストとして追加で〜していた場合」（`EffectCost.additionalUseCost`）。
+   *  使用時に払った記録（`PlayerState.spell_pre_use_cost`）を読む。`minCount`＝払った枚数（ウィルスは個数）の下限（既定1）。 */
+  | { type: 'PRE_USE_COST_PAID'; minCount?: number }
   | { type: 'HAS_BOND'; cardName?: string }                   // 絆アイコン：このカード名との絆を獲得している
   | { type: 'ACTIVATED_DISCARD_COUNT_GTE'; value: number }    // 直前の【起】コストで捨てた合計枚数（手札+エナ）≥ N
   | { type: 'OPP_LIFE_CRASH_EVENT_GTE'; value: number }       // 今回の相手ライフクラッシュイベントで同時にN枚以上クラッシュされた場合（ダブルクラッシュ判定。ON_OPP_LIFE_CRASHED収集時に専用評価）
@@ -905,7 +908,7 @@ export const CONDITION_TYPES: Record<Condition['type'], true> = {
   BEAT_CONDITION: true, COND_STUB: true, LAST_PROCESSED_COUNT_GTE: true, REFRESH_COUNT_THIS_TURN: true,
   LAST_PROCESSED_SIGNI_LEVEL_PARITY_DIFFERS_FROM_DECLARED: true, LAST_PROCESSED_LEVEL_SUM: true,
   TRASHED_DISTINCT_LEVELS_GTE: true, TRASHED_STORY_COUNT_GTE: true, LAST_PROCESSED_POWER_GTE: true, LAST_PROCESSED_POWER_LTE: true, POWER_MULTIPLE_OF: true,
-  ENERGY_TRASH_COLOR_COUNT_GTE: true, OPPONENT_NOT_PAID: true, SELF_OPTIONAL_EFFECT_TAKEN: true,
+  ENERGY_TRASH_COLOR_COUNT_GTE: true, OPPONENT_NOT_PAID: true, SELF_OPTIONAL_EFFECT_TAKEN: true, PRE_USE_COST_PAID: true,
   HAS_BOND: true, ACTIVATED_DISCARD_COUNT_GTE: true, OPP_LIFE_CRASH_EVENT_GTE: true, SAME_ZONE_HAS_GATE: true, SAME_ZONE_HAS_SEED: true, SAME_ZONE_HAS_TRAP: true, SAME_ZONE_HAS_MAGIC_BOX: true, FRONT_SIGNI: true, LRIG_TYPE_COUNT: true,
   FIELD_HAS_GATE: true, NOT_PLAYED_NON_DISSONA_SPELL_THIS_TURN: true, DECK_TOP_SHARES_COLOR_WITH_LRIG: true,
   FIELD_SIGNI_ALL_DISTINCT_CLASS: true, FIELD_SIGNI_SHARE_CLASS: true, LAST_PROCESSED_HAS_BURST: true, LAST_PROCESSED_HAS_TYPE: true,
@@ -1201,7 +1204,26 @@ export interface EncoreCostSpec {
   handDiscardSigni?: { count: number; story?: string };
 }
 
+/**
+ * 🆕2026-12-13＝「このスペルを使用する際、使用コストとして追加で〜（してもよい）」＝**使用時（カットインの前）に払う**追加コスト。
+ * 🔴旧＝効果の解決中に `STUB{OPTIONAL_COST}` で払っていた＝相手のカットインを見てから払えた・打ち消されても払わずに済んだ。
+ * 支払いは `screens/battle/additionalUseCost.ts`（人間・CPU 共通）。解決は `PRE_USE_COST_PAID` で「払っていた場合」を読む。
+ */
+export interface AdditionalUseCostSpec {
+  /** exceed＝ルリグの下（エクシード）／handDiscard＝手札を捨てる／underSigniTrash＝シグニの下をトラッシュ／
+   *  energyTrash＝エナをトラッシュ／oppVirusRemove＝相手の場の【ウィルス】を取り除く（個数は使用UIのゾーン別の選択）。 */
+  kind: 'exceed' | 'handDiscard' | 'underSigniTrash' | 'energyTrash' | 'oppVirusRemove';
+  /** 枚数＝既定はちょうど。`upTo`＝まで（0〜count）／`atLeast`＝以上（count〜全部）。oppVirusRemove は使わない（好きな数）。 */
+  count: number;
+  upTo?: boolean;
+  atLeast?: boolean;
+  /** 原文が「〜てもよい」ではない＝払わないと使えない（`WX21-Re18`「２枚以上トラッシュに置く」）。 */
+  mandatory?: boolean;
+}
+
 export interface EffectCost {
+  /** 🆕2026-12-13＝使用時に払う追加コスト（スペル）。 */
+  additionalUseCost?: AdditionalUseCostSpec;
   energy?: EnergyCost[];
   /** カード自身の使用コストを、盤面の枚数／レベル等に比例して増減する項（各項は順に累積）。 */
   costScaling?: CostScalingTerm[];

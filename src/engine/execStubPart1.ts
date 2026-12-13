@@ -2391,6 +2391,13 @@ export function execStubPart1(
   // ⚠**payload が無ければ 0 個**（fail-closed）＝原文は「取り除いて**もよい**」なので
   //   0 は必ず正当な選択肢。旧既定（場のウィルス全部）へ倒すと過剰実行になりうる。
   if (stub.id === 'EXTRA_COST_REMOVE_VIRUS') {
+    // 🆕2026-12-13＝**使用する際に取り除いた**（`spell_pre_use_cost`＝`performSpell` が使用時に払った記録）なら、その個数で選ぶ＝
+    //   解決中にもう一度取り除かせない（旧＝解決中に取り除いていた＝カットインを見てから決められた）。
+    const preECRV = ctx.ownerState.spell_pre_use_cost;
+    if (preECRV && preECRV.cardNum === ctx.sourceCardNum) {
+      return exec(({ type: 'STUB', id: 'INTERNAL_ECRV_APPLY', value: preECRV.paid ? preECRV.count : 0, afterVirusRemoved: true,
+        extraCostChoose: stub.extraCostChoose } as StubAction) as EffectAction, { ...ctx, lastProcessedCount: preECRV.paid ? preECRV.count : 0 });
+    }
     const virusArrECRV = ctx.otherState.field.signi_virus ?? [0, 0, 0];
     const totalVirusECRV = virusArrECRV.reduce((s, v) => s + v, 0);
     const specECRV = stub.virusCount;

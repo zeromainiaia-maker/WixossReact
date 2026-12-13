@@ -2816,7 +2816,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
 
 
   /** 人間UI（`KeyUseModal`）から呼ぶ薄いラッパー。本体は `performKeyPiece`。 */
-  const executeKeyPiece = async (card: CardData, costIndices: Set<number>) => {
+  const executeKeyPiece = async (card: CardData, costIndices: Set<number>, additionalUseCostPicks?: string[]) => {
     if (loading || !myArtsPayerCtx) return;
     if (card.CardNum !== MAYU_ENCOUNTER_A) closeKeyModal();
     await performKeyPiece(card, costIndices, {
@@ -2826,6 +2826,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
       energyPayPool: myEnergyPayPool,
       coinNeeded: keyPieceCostOf({ card, my, op, cardMap: battleCardMap, effectsMap, payer: myArtsPayerCtx }).coinNeeded,
       effectivePowers,
+      additionalUseCostPicks,
     });
   };
 
@@ -2893,11 +2894,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
 
 
   /** 人間UI（`SpellCastModal`）から呼ぶ薄いラッパー。本体は `performSpell`。 */
-  const castSpell = async (card: CardData, costIndices: Set<number>, handIdx: number, fromLrigDeck?: boolean, betCoins: number = 0, virusRemovalByZone?: number[], discardIndices: Set<number> = new Set(), useCostPayKeys: Set<string> = new Set(), declaredModes?: string[]) => {
+  const castSpell = async (card: CardData, costIndices: Set<number>, handIdx: number, fromLrigDeck?: boolean, betCoins: number = 0, virusRemovalByZone?: number[], discardIndices: Set<number> = new Set(), useCostPayKeys: Set<string> = new Set(), declaredModes?: string[], additionalUseCostPicks?: string[]) => {
     if (loading) return;
     closeSpellCast();
     setBetAmount(0);
-    await performSpell(card, { costIndices, handIdx, fromLrigDeck, betCoins, virusRemovalByZone, discardIndices, useCostPayKeys, declaredModes }, {
+    await performSpell(card, { costIndices, handIdx, fromLrigDeck, betCoins, virusRemovalByZone, discardIndices, useCostPayKeys, declaredModes, additionalUseCostPicks }, {
       actor: my, opponent: op,
       actorId: user.id, actorKey: isHost ? 'host_state' : 'guest_state',
       isActorTurn: isMyTurn,

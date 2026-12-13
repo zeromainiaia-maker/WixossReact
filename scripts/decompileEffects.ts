@@ -1065,6 +1065,15 @@ function costJa(c?: any): string {
   }
   if (c.boostCost) parts.push(`ブースト（${c.boostCost.map((e: any) => `《${e.color}×${e.count}》`).join('')}）`);
   if (c.useTimeCost) parts.push(useTimeCostJa(c.useTimeCost));
+  // 🆕2026-12-13＝使用時に払う追加コスト（`additionalUseCost`）。
+  if (c.additionalUseCost) {
+    const a = c.additionalUseCost as { kind: string; count: number; upTo?: boolean; atLeast?: boolean; mandatory?: boolean };
+    const n = a.upTo ? `${a.count}枚まで` : a.atLeast ? `${a.count}枚以上` : `${a.count}枚`;
+    const what = a.kind === 'exceed' ? `エクシード${a.count}` : a.kind === 'handDiscard' ? `手札を${n}捨てる`
+      : a.kind === 'underSigniTrash' ? `シグニの下からカードを${n}トラッシュに置く` : a.kind === 'energyTrash' ? `エナゾーンからカードを${n}トラッシュに置く`
+      : '対戦相手の場にある【ウィルス】を好きな数取り除く';
+    parts.push(`使用する際、追加で${what}${a.mandatory ? '' : '（任意）'}`);
+  }
   if (c.optionalDiscardCost) {
     const groups = (c.optionalDiscardCost.groups ?? [])
       .map((g: any) => `${g.color ? `《${g.color}》の` : ''}${g.story ? `＜${g.story}＞の` : ''}シグニ${g.count}枚`).join('と');
@@ -1502,6 +1511,7 @@ function condJa(c?: any): string {
     case 'HAS_BOND': return `${c.cardName ? '「' + c.cardName + '」' : 'このカード'}との絆を獲得している`;
     case 'OPPONENT_NOT_PAID': return '対戦相手が任意コストを支払わなかった';
     case 'SELF_OPTIONAL_EFFECT_TAKEN': return '自分が任意効果を実行した';
+    case 'PRE_USE_COST_PAID': return (c as { minCount?: number }).minCount && (c as { minCount?: number }).minCount! > 1 ? `使用する際に追加コストを${(c as { minCount?: number }).minCount}以上支払っていた` : '使用する際に追加コストを支払っていた';
     case 'NOT_PLAYED_NON_DISSONA_SPELL_THIS_TURN': return 'このターン《ディソナ》以外のスペルを使用していない';
     case 'LAST_PROCESSED_LEVEL_SUM': return `直前に処理したシグニのレベル合計が${numJa(c.value)}${opJa(c.operator)}`;
     case 'TRASHED_DISTINCT_LEVELS_GTE': return c.allSameLevel

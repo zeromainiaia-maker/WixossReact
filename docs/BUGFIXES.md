@@ -1,5 +1,12 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-13 「このスペル（ピース）を使用する際、使用コストとして追加で〜」を使用時に払う（ユーザー指示「20枚の機構も直して」・v0.847）
+
+- **真因**＝追加コストを効果の**解決中**に `STUB{OPTIONAL_COST}` で払っていた＝相手のカットイン（ピースは打ち消しの応答窓）を見てから払うかを決められ、打ち消されれば払わずに済んだ。`WX21-Re18`（エナ2枚以上・必須）は払えなくても使えた。
+- **機構**＝`EffectCost.additionalUseCost {kind: exceed|handDiscard|underSigniTrash|energyTrash|oppVirusRemove, count, upTo|atLeast, mandatory}`。候補・選び方・支払い・CPU の選び方は純関数 `screens/battle/additionalUseCost.ts` の1本（`SpellCastModal`／`KeyUseModal` の欄 `AdditionalUseCostPanel`・`performSpell`／`performKeyPiece`・`cpuTurn` が共有）。払った記録は `PlayerState.spell_pre_use_cost`（使ったカードの instanceId つき）＝新しい条件 `PRE_USE_COST_PAID {minCount}` が読む（6か所＝型・`CONDITION_TYPES`・`evalCondition`・逆翻訳 `condJa`・golden・手書き）。エクシードは「エクシードのコストを支払ったとき」を集める（`collectExceedCostTriggers`）。手札を捨てる形は既存の捨て札の経路（記録を二重にしない）。【ウィルス】は `WX15-067` と同じゾーン別の選択（`WX16-048` は取り除いた個数＋1つ選ぶ＝`EXTRA_COST_REMOVE_VIRUS` が使用時の個数を読む）。必須の形は `checkSpellUse` が払えなければ使えない側へ。
+- **影響**＝スペル15枚（エクシード11＝`PR-Di013`・`WXDi-D09-H29`・`WXDi-D09-P25`・`WXDi-P03-054/063/072/080/089`・`WXDi-P11-070/076/083`／`WD23-044-EA` 手札／`WX16-048` ウィルス／`WX21-Re18` エナ2枚以上（必須）／`WXK03-023` シグニの下4枚まで）＋**同じ書き方のピース5枚**（`WXDi-CP01-001/003`・`WXDi-D08-012`・`WXDi-P03-005`・`WXDi-P15-002`＝応答窓が開くと同じ壊れ方）。ベットの5枚は前から使用時。アーツの同じ書き方は使用と解決の間に応答の窓が無い＝結果が同じなので触らない。
+- **検証**＝golden 新規6本（15＋5枚の形・選び方の枚数・`WX21-Re18` の使用可否・`WXK03-023` を `performSpell` で使用時に払う・解決の分岐（別のスペルの記録を読まない）・ピースを `performKeyPiece` で使用時に払う）＝支払いの行／ウィルスの分岐／ピースの支払いを外すとそれぞれ FAIL を確認・古い形を前提にしたテスト22件を新しい形へ書き直し・全件 4865 PASS・`npm run gates` 全緑。**実機**（`src/screens/` を触った・新しい型）＝`addusecost4`（カットイン待ちの間に下4枚がトラッシュ→解決でバニッシュ）／`addusecost0`（対照）／`pieceaddcost4`（ピースのエクシード４→除外）／`pieceaddcost0`（対照）＝4本 PASS。
+
 ## 2026-12-13 キーフォーマットのスペル 68枚を1枚ずつ照合（ユーザー指示・PLAN §5.8・CARD_REVIEW「キーフォーマットのスペル」）
 
 - **「①対象の〈A〉を場からトラッシュに置く。そうした場合、あなたのトラッシュから対象の〈B〉を手札に加える」の2つの対象を順番に選んでいた**（`WDK04-020`／`WDK09-022`／`WDK10-022`／`WDK15-022`／`WDK17-022`）＝公式FAQ `WDK04-020` Q3「トラッシュに置いた＜トリック＞を手札に加えることはできない」（対象は使用時に同時に選ぶ）なのに、置いたばかりのシグニをそのまま回収できた。⇒ parser の最終段に規則1本（`hoistDeclaredTrashRecoverTarget`）＝回収先を先に宣言（`SELECT_TARGET_ONLY`→`STORE`）して、回収は宣言した札だけ。影響5枚（同型は全数）。

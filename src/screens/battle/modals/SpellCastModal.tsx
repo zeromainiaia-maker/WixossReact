@@ -9,6 +9,8 @@ import { parseGrowCost, canAffordWithOneWildCostSlot, isEnergyPaymentSelectionVa
 import { resolveUseTimeCost, useTimeCostCandidates as getTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid as isTimeCostSelectionValid } from '../useTimeCost';
 import { computeSpellEffectiveCost, spellExtraCosts } from '../spellUseGate';
 import { UseCostPaymentPanel } from './UseCostPaymentPanel';
+import { AdditionalUseCostPanel } from './AdditionalUseCostPanel';
+import { additionalUseCostOf, additionalUseCostCandidates, additionalUseCostSelectionValid } from '../additionalUseCost';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import type { PendingSpellCast } from '../hooks/useSpellCast';
@@ -26,7 +28,7 @@ interface SpellCastModalProps {
   betAmount: number;
   setBetAmount: Dispatch<SetStateAction<number>>;
   toggleSpellCostCard: (idx: number) => void;
-  castSpell: (card: CardData, costIndices: Set<number>, handIdx: number, fromLrigDeck?: boolean, betCoins?: number, virusRemovalByZone?: number[], discardIndices?: Set<number>, useCostPayKeys?: Set<string>, declaredModes?: string[]) => void;
+  castSpell: (card: CardData, costIndices: Set<number>, handIdx: number, fromLrigDeck?: boolean, betCoins?: number, virusRemovalByZone?: number[], discardIndices?: Set<number>, useCostPayKeys?: Set<string>, declaredModes?: string[], additionalUseCostPicks?: string[]) => void;
 }
 
 export function SpellCastModal(p: SpellCastModalProps) {
@@ -35,6 +37,9 @@ export function SpellCastModal(p: SpellCastModalProps) {
   // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝「以下のNつから選ぶ」のモードは**使用宣言時**に選ぶ。
   const [declaredModeIds, setDeclaredModeIds] = useState<string[]>([]);
   useEffect(() => { setDeclaredModeIds([]); }, [pendingSpellCast?.cardNum]);
+  // 🆕2026-12-13＝使用時の追加コスト（`additionalUseCost.ts`）に選んだカード。
+  const [addCostPicks, setAddCostPicks] = useState<string[]>([]);
+  useEffect(() => { setAddCostPicks([]); }, [pendingSpellCast?.cardNum]);
   return (
     <>
       {pendingSpellCast && createPortal(
@@ -57,6 +62,10 @@ export function SpellCastModal(p: SpellCastModalProps) {
                 effectivePowers: calcFieldPowers(my, op, p.ctx.isMyTurn, effectsMap, battleCardMap, p.ctx.bs.turn_phase),
               });
               const modesOk = !modeChoice || declaredModesValid(modeChoice, declaredModeIds);
+              const addSpec = pendingSpellCast.fromLrigDeck ? null : additionalUseCostOf(spellCard.CardNum, effectsMap);
+              const addCands = addSpec ? additionalUseCostCandidates(addSpec, my, pendingSpellCast.handIndex) : [];
+              const addOk = !addSpec || addSpec.kind === 'oppVirusRemove' || additionalUseCostSelectionValid(addSpec, addCostPicks, addCands);
+              const virusPreUse = pendingSpellCast.cardNum.startsWith('WX15-067') || addSpec?.kind === 'oppVirusRemove';
               // 使用時の任意支払い（「手札から青と黒の＜電機＞を1枚ずつ捨ててもよい」＝WX21-035/WX21-071）。
               // 支払いが揃ってはじめてコスト置換が成立する＝選択に追従して再計算する（タスク12(lxxxi)）。
               const optDiscardSpec = optionalDiscardCostOf(spellCard.CardNum, effectsMap);
@@ -75,7 +84,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                     virusRemovalByZone: pendingSpellCast.virusRemovalByZone,
                   })
                 : spellCard.Cost;
-              const meltFactVirusCount = pendingSpellCast.cardNum.startsWith('WX15-067')
+              const meltFactVirusCount = virusPreUse
                 ? (pendingSpellCast.virusRemovalByZone ?? []).reduce((sum, n) => sum + n, 0)
                 : 0;
               // 使用時の任意支払いによるコスト**軽減**（タスク12(lxxxv)）＝選択枚数に追従して差し引く。
@@ -122,7 +131,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                       スペル発動
                     </p>
                   </div>
-                  {pendingSpellCast.cardNum.startsWith('WX15-067') && (
+                  {virusPreUse && (
                     <div style={{ padding: '8px 10px', borderRadius: 8, border: C.borderUI, display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>
                         相手の場の【ウィルス】を取り除く（任意）: {meltFactVirusCount}個
@@ -218,6 +227,10 @@ export function SpellCastModal(p: SpellCastModalProps) {
                         <p style={{ color: C.warn, fontSize: 10, margin: 0 }}>組が揃っていません（支払わずに発動もできます）</p>
                       )}
                     </div>
+                  )}
+                  {addSpec && addSpec.kind !== 'oppVirusRemove' && (
+                    <AdditionalUseCostPanel spec={addSpec} candidates={addCands} cardMap={battleCardMap}
+                      value={addCostPicks} onChange={setAddCostPicks} valid={addOk} />
                   )}
                   {useCostSpec && (
                     <UseCostPaymentPanel spec={useCostSpec} candidates={useCostCands}
@@ -345,12 +358,12 @@ export function SpellCastModal(p: SpellCastModalProps) {
                     );
                   })()}
                   {/* ⚠支払いが揃っていない選択は**捨てない**（コストも置換されていない）＝半端な支払いで手札を失わせない */}
-                  <button onClick={() => castSpell(spellCard, selectedSpellCost, pendingSpellCast.handIndex, pendingSpellCast.fromLrigDeck, betAmount, pendingSpellCast.virusRemovalByZone, optDiscardPaid ? selectedSpellDiscard : new Set(), useCostIncomplete ? new Set() : selectedSpellUseCostPay, modeChoice ? declaredModeIds : undefined)}
-                    disabled={loading || !isValid || !modesOk}
+                  <button onClick={() => castSpell(spellCard, selectedSpellCost, pendingSpellCast.handIndex, pendingSpellCast.fromLrigDeck, betAmount, pendingSpellCast.virusRemovalByZone, optDiscardPaid ? selectedSpellDiscard : new Set(), useCostIncomplete ? new Set() : selectedSpellUseCostPay, modeChoice ? declaredModeIds : undefined, addSpec ? addCostPicks : undefined)}
+                    disabled={loading || !isValid || !modesOk || !addOk}
                     style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: isValid && modesOk ? C.accent : C.disabled,
+                      backgroundColor: isValid && modesOk && addOk ? C.accent : C.disabled,
                       color: C.text, fontSize: 14, fontWeight: 'bold',
-                      cursor: (loading || !isValid || !modesOk) ? 'default' : 'pointer' }}>
+                      cursor: (loading || !isValid || !modesOk || !addOk) ? 'default' : 'pointer' }}>
                     {betAmount > 0 ? `発動する（ベット${betAmount}枚）` : '発動する'}
                   </button>
                 </>
