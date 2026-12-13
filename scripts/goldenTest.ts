@@ -34579,6 +34579,36 @@ test('batch5c2 colorMatchesCostTrashed: コスト記録色の正負候補／記�
   ok(none.done && none.ownerState.pending_effect==null,'記録無しは空ヒット');
 });
 
+// 2026-12-14（バグ報告 574def52）＝任意コストで手札を捨てた札が `last_cost_trashed_cards` に載らず、
+//   `WX12-030`「捨てたスペルと共通する色を持つスペルを探す」が CPU・効果で出たときに必ず空振りした。
+//   即時適用（候補が枚数ちょうど）と選択（候補が多い）の2経路とも記録することを確かめる。
+test('2026-12-14 WX12-030: 任意コストで手札から捨てたスペルの色で探せる（即時適用・選択の両経路）', () => withSavedCursor(() => {
+  const eff = [...effectsMap.values()].flat().find(e => e.effectId === 'WX12-030-E1');
+  ok(!!eff, 'WX12-030-E1 live effect');
+  const isSpell = (c: CardData) => c.Type === 'スペル';
+  const blueA = findCard(c => isSpell(c) && c.Color === '青');
+  const blueB = findCard(c => isSpell(c) && c.Color === '青' && c.CardNum !== getCardNumG(blueA));
+  const red = findCard(c => isSpell(c) && c.Color === '赤');
+  const cost = { type: 'TRASH', asCost: true, target: { type: 'HAND_CARD', owner: 'self', count: 1, filter: { cardType: 'スペル' } } } as EffectAction;
+  const seq = { type: 'SEQUENCE', steps: [cost, eff!.action] } as EffectAction;
+  for (const hand of [[blueA], [blueA, red]]) {
+    const ctx = mkCtx({ signi: [fresh(), null, null] }, {}, undefined);
+    ctx.ownerState.hand = [...hand];
+    ctx.ownerState.deck = [red, blueB, ...fill(6)];
+    ctx.ownerState.last_cost_trashed_cards = [];
+    const after = run(seq, ctx);
+    ok(after.ownerState.trash.includes(blueA), `手札${hand.length}枚: 青のスペルを捨てた`);
+    ok((after.ownerState.last_cost_trashed_cards ?? []).includes(getCardNumG(blueA)), `手札${hand.length}枚: 捨てた札がコストの記録に載る`);
+    ok(after.ownerState.hand.includes(blueB), `手札${hand.length}枚: ⚠共通する色（青）のスペルを探せる（旧＝必ず空振り）`);
+    ok(after.ownerState.deck.includes(red), `手札${hand.length}枚: 赤のスペルはデッキに残る`);
+  }
+  // 効果としての「手札を捨てる」（コストでない）は記録しない。
+  const ctx2 = mkCtx({}, {}, undefined);
+  ctx2.ownerState.hand = [blueA]; ctx2.ownerState.last_cost_trashed_cards = [];
+  const plain = run({ type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1 } } as EffectAction, ctx2);
+  eq((plain.ownerState.last_cost_trashed_cards ?? []).length, 0, 'コストでない手札捨ては記録しない');
+}));
+
 test('NEGATE_NTH_ATTACK: WX10-018 はシグニ/ルリグ共有2回を設定', () => {
   const effect = (cardMap.get('WX10-018')?.effects ?? []).find(e => e.effectId === 'WX10-018-E1');
   ok(!!effect, 'WX10-018-E1が必要');

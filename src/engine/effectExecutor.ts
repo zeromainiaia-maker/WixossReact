@@ -3752,6 +3752,12 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
         // ＝その相手から見れば「対戦相手の効果で捨てられた」。ターン境界で 0 にリセットされる。
         hand_trashed_by_opp_this_turn: tgt.owner === 'opponent' && toTrash.length > 0
           ? (s.hand_trashed_by_opp_this_turn ?? 0) + toTrash.length : s.hand_trashed_by_opp_this_turn,
+        // 🆕2026-12-14（バグ報告 574def52）＝任意コストで手札を捨てた札も「コストでトラッシュに置いた札」に載せる。
+        //   旧＝場・エナ・ライフからの `asCost` だけが書いていて、手札は書かなかった＝`WX12-030`
+        //   「捨てたスペルと共通する色を持つスペルを探す」が CPU・効果で出たときに必ず空振りした
+        //   （人間の通常召喚は `onPlayCostPayment.ts` が書くので出なかった）。直接適用側（`applyDirectAction`）と対。
+        ...(a.asCost && toTrash.length > 0
+          ? { last_cost_trashed_cards: [...(s.last_cost_trashed_cards ?? []), ...toTrash.map(getCardNum)] } : {}),
       };
       return addLog(setOwnerState(tgt.owner, newS, c),
         `${handAlsoEnergy ? '手札／エナゾーン' : '手札'}から${[...fromHand, ...fromEnergy].map(n => c.cardMap.get(n)?.CardName ?? n).join('・')}をトラッシュへ`);
@@ -15579,6 +15585,9 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
             // owner==='opponent' ＝ 実行者から見た相手の手札を捨てさせた＝その相手から見れば「対戦相手の効果で捨てられた」
             hand_trashed_by_opp_this_turn: owner === 'opponent'
               ? (s.hand_trashed_by_opp_this_turn ?? 0) + 1 : s.hand_trashed_by_opp_this_turn,
+            // 🆕2026-12-14（バグ報告 574def52）＝即時適用パス（`applyTrashHand`）と対＝コストで捨てた札を記録する。
+            ...(trashAction.asCost
+              ? { last_cost_trashed_cards: [...(s.last_cost_trashed_cards ?? []), getCardNum(cardNum)] } : {}),
           };
           return done(addLog(setOwnerState(owner, newS, ctx), `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}をトラッシュへ`));
         }
