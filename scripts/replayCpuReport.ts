@@ -92,11 +92,15 @@ console.log(`盤面: ターン${row.turn_count} ${row.turn_phase}／手番 ${row
   + `${row.pending_effect ? `／対話待ち ${row.pending_effect.interaction?.type ?? ''}` : ''}${row.pending_spell ? '／スペル解決待ち' : ''}\n`);
 
 // ── 盤面の要約（CPU 側）──
-const cpuSt = row.guest_state;
+// 🆕2026-12-14＝観戦の報告は両席とも CPU＝**手番の側**を出す（旧＝常に guest（B）を出していた）。
+//   ⚠エナのキーは `energy`（旧＝`energy_zone` を読んで常に 0枚と出ていた）。
+const hostActs = !!sp && row.active_user_id !== CPU_PLAYER_ID;
+const cpuSt = hostActs ? row.host_state : row.guest_state;
+const side = sp ? (hostActs ? '［A（下）］' : '［B（上）］') : '';
 const list = (ids: readonly string[] | undefined) => (ids ?? []).map(nameOf).join('、') || '（なし）';
-console.log(`CPU の手札 ${cpuSt.hand.length}枚: ${list(cpuSt.hand)}`);
-console.log(`CPU のエナ ${cpuSt.energy_zone?.length ?? 0}枚／ライフ ${cpuSt.life_cloth?.length ?? 0}／センター ${nameOf(cpuSt.field.lrig.at(-1) ?? '')}`);
-console.log(`CPU の場: ${cpuSt.field.signi.map(s => (s && s.length ? nameOf(s.at(-1)!) : '－')).join(' | ')}\n`);
+console.log(`CPU${side} の手札 ${cpuSt.hand.length}枚: ${list(cpuSt.hand)}`);
+console.log(`CPU${side} のエナ ${cpuSt.energy?.length ?? 0}枚／ライフ ${cpuSt.life_cloth?.length ?? 0}／センター ${nameOf(cpuSt.field.lrig.at(-1) ?? '')}`);
+console.log(`CPU${side} の場: ${cpuSt.field.signi.map(s => (s && s.length ? nameOf(s.at(-1)!) : '－')).join(' | ')}\n`);
 
 // ── 手の表示（カード名つき）──
 function moveJa(m: CpuMove): string {
