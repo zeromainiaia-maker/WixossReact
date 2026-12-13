@@ -2466,27 +2466,35 @@ export function execStubPart2(
   }
   // VIEW_AND_DISCARD_SPELL (STUB版): 手札か場のカードを見てスペルを捨てる → 手札からスペルを1枚捨てる
   // (already implemented by batch 5 VIEW_AND_DISCARD_SPELL)
-  // OPP_TRASH_TO_OPP_SIGNI_UNDER: 相手トラッシュ最上段を相手シグニ下にカードを置く
+  // 表示: 対戦相手のトラッシュから選んだカード1枚を、下にカードがない対戦相手のシグニ1体の下に置く
+  // OPP_TRASH_TO_OPP_SIGNI_UNDER（`WXK11-069-E2`「対戦相手のトラッシュから対象のカード１枚を、下にカードがない対象の対戦相手のシグニ１体の下に置く」）。
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル3）＝🔴旧＝置くカードを選べず**トラッシュの一番上**に固定・置き先に
+  //   「下にカードがない」の条件が無かった。⇒ ①トラッシュのカードを選ぶ（`stub.value` が無いとき）→ ②下にカードがないシグニを選ぶ。
+  // 🔴R6-0（2026-09-16）＝置くカードは選択肢の action に焼き込み（`value`）、トラッシュから抜くのはゾーン確定後
+  //   （対話をまたぐと `lastProcessedCards` は引き継がれない）。`INTERNAL_PICK_TO_TRAP` と同じ規約。
   if (stub.id === 'OPP_TRASH_TO_OPP_SIGNI_UNDER') {
     const sOTTOSU = ctx.otherState;
-    if (sOTTOSU.trash.length === 0) return done(addLog(ctx, '相手トラッシュなし'));
-    const topTrashOTTOSU = sOTTOSU.trash.at(-1)!;
-    const oppZonesOTTOSU = [0, 1, 2].filter(zi => sOTTOSU.field.signi[zi]?.at(-1));
-    if (oppZonesOTTOSU.length === 0) return done(addLog(ctx, '相手フィールドにシグニなし'));
-    // 🔴R6-0（2026-09-16）＝**置くカードは選択肢の action に焼き込み（`value`）、トラッシュから抜くのはゾーン確定後**。
-    //   旧実装は先にトラッシュから抜いて `lastProcessedCards` で運んでいたが、対話（CHOOSE）をまたぐと
-    //   `BattleScreen` は `lastProcessedCards` を引き継がない＝相手のシグニが2体以上いるとカードが消えていた（`WXK11-069-E2`）。
-    //   `INTERNAL_PICK_TO_TRAP` と同じ規約（`value`＝カード／`count`＝ゾーン）。
-    const placeAt = (zi: number) => ({ type: 'STUB', id: 'INTERNAL_OPP_TRASH_UNDER_SIGNI_ZONE', value: topTrashOTTOSU, count: zi } as StubAction as EffectAction);
+    const oppZonesOTTOSU = [0, 1, 2].filter(zi => (sOTTOSU.field.signi[zi]?.length ?? 0) === 1);
+    if (oppZonesOTTOSU.length === 0) return done(addLog(ctx, '下にカードがない対戦相手のシグニがない'));
+    const picked = typeof stub.value === 'string' ? stub.value : (stub.pickFromProcessed ? ctx.lastProcessedCards?.[0] : undefined);
+    if (!picked) {
+      if (sOTTOSU.trash.length === 0) return done(addLog(ctx, '相手トラッシュなし'));
+      return needsInteraction(addLog(ctx, '対戦相手のトラッシュから下に置くカードを選ぶ'), {
+        type: 'SELECT_TARGET', candidates: [...sOTTOSU.trash], count: 1, optional: false, targetScope: 'opp_trash',
+        thenAction: { type: 'STUB', id: 'RULE_REMINDER_TEXT' } as StubAction as EffectAction,
+        continuation: { type: 'STUB', id: 'OPP_TRASH_TO_OPP_SIGNI_UNDER', pickFromProcessed: true } as StubAction as EffectAction,
+      });
+    }
+    if (!sOTTOSU.trash.includes(picked)) return done(addLog(ctx, '相手トラッシュに置くカードがない'));
+    const placeAt = (zi: number) => ({ type: 'STUB', id: 'INTERNAL_OPP_TRASH_UNDER_SIGNI_ZONE', value: picked, count: zi } as StubAction as EffectAction);
     if (oppZonesOTTOSU.length === 1) return exec(placeAt(oppZonesOTTOSU[0]), ctx);
-    // 複数シグニ → ゾーン選択（オーナー側が選ぶ）
     const zoneOptsOTTOSU = oppZonesOTTOSU.map(zi => ({
       id: `ottbsu_zone_${zi}`,
-      label: `ゾーン${zi + 1}のシグニの下に置く`,
+      label: `${ctx.cardMap.get(sOTTOSU.field.signi[zi]!.at(-1)!)?.CardName ?? ''}（ゾーン${zi + 1}）の下に置く`,
       action: placeAt(zi),
       available: true,
     }));
-    return needsInteraction(addLog(ctx, `${ctx.cardMap.get(topTrashOTTOSU)?.CardName ?? topTrashOTTOSU}：どのシグニの下に置く？`), {
+    return needsInteraction(addLog(ctx, `${ctx.cardMap.get(picked)?.CardName ?? picked}：どのシグニの下に置く？`), {
       type: 'CHOOSE', options: zoneOptsOTTOSU, count: 1,
     });
   }

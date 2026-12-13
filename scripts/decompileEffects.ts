@@ -319,6 +319,7 @@ function filterJa(f?: any): string {
   if (f.centerZoneOnly) parts.push('中央ゾーンの');
   if (f.zoneSide) parts.push(f.zoneSide === 'left' ? '左ゾーンの' : '右ゾーンの');
   if (f.isFrozen) parts.push('凍結状態の');
+  if (f.isArmored) parts.push('血晶武装状態の');   // 🆕2026-12-13 `WDK08-L13-E1`
   if (f.isPuppet) parts.push('傀儡状態の');
   if (f.attackedThisTurn) parts.push('このターンにアタックした');
   if (f.placedThisTurn) parts.push('このターンに場に出た');
@@ -6945,6 +6946,8 @@ function effJa(e: Eff): string {
     if (t === 'ON_LIFE_CLOTH_MOVED' && typeof e.triggerCondition?.lifeCountReached === 'number') {
       s = `あなたのライフクロスが${e.triggerCondition.lifeCountReached}枚になったとき`;
     }
+    // 🆕2026-12-13（§5.8 レベル3）＝血晶武装は既定が「このシグニが」（`triggerScope` 無し＝`collectBloodCrystalArmorTriggers` の self）。
+    if (t === 'ON_BLOOD_CRYSTAL_ARMOR' && (e.triggerScope ?? 'self') === 'self') s = 'このシグニが血晶武装状態になったとき';
     if (e.handActivated && (t === 'MAIN' || t === 'ATTACK' || t === 'ATTACK_ARTS' || t === 'SPELL_CUTIN')) {
       s = `${s}（手札から起動）`;
     }

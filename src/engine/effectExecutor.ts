@@ -13946,6 +13946,11 @@ function resumeSelectTargetImpl(
   const perCardAction: EffectAction = batchShuffleTransfer
     ? { ...(pending.thenAction as TransferToDeckAction), shuffle: false }
     : pending.thenAction;
+  // 🆕2026-12-13（§5.8 `WXK09-067-E1`・`WX20-079-E1`）＝「それらをシャッフルして**デッキの一番下に**置く」は
+  //   置いたカードだけを混ぜて一番下（旧＝一番下に置いたあとデッキ全体をシャッフルしていた）。
+  const batchShuffleBottom = batchShuffleTransfer && (pending.thenAction as TransferToDeckAction).position === 'bottom';
+  const shuffleBottomOwner = batchShuffleBottom ? ((pending.thenAction as TransferToDeckAction).source.owner === 'opponent' ? 'opponent' : 'self') as Owner : null;
+  const deckLenBeforeShuffleBottom = shuffleBottomOwner ? ownerState(shuffleBottomOwner, cur).deck.length : 0;
   // 🆕🔴2026-09-19＝保護で動かなかった札は「処理した札」に数えない（「そうした場合」を成立させない・実機 `v34`）。
   const moveBlockedCards: string[] = [];
   for (const cardNum of selected) {
@@ -13974,7 +13979,11 @@ function resumeSelectTargetImpl(
     //   付け先を選んだ回（相手のシグニが2体以上）は後段が「対象が確定していない」で空振りしていた。
     cur = { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards };
   }
-  if (batchShuffleTransfer && selected.length > 0) {
+  if (shuffleBottomOwner && selected.length > 0) {
+    const stSB = ownerState(shuffleBottomOwner, cur);
+    const deckSB = [...stSB.deck.slice(0, deckLenBeforeShuffleBottom), ...shuffle(stSB.deck.slice(deckLenBeforeShuffleBottom))];
+    cur = setOwnerState(shuffleBottomOwner, { ...stSB, deck: deckSB }, cur);
+  } else if (batchShuffleTransfer && selected.length > 0) {
     const shuffled = execShuffleDeck({ type: 'SHUFFLE_DECK', owner: (pending.thenAction as TransferToDeckAction).source.owner as Owner }, cur);
     cur = { ...cur, ownerState: shuffled.ownerState, otherState: shuffled.otherState, logs: shuffled.logs };
   }

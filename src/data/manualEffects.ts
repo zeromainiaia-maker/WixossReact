@@ -13774,6 +13774,32 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WX25-P3-001": [
     {"effectId":"WX25-P3-001-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"白","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"REVEAL_AND_PICK","owner":"self","revealCount":5,"pickCount":1,"pickUpTo":true,"then":{"type":"ADD_TO_HAND","owner":"self"},"remainder":{"location":"deck","position":"bottom","reorder":true},"lookOnly":true},{"type":"STUB","id":"GAIN_LRIG_BARRIER"},{"type":"RECOLLECT_GATE","minArts":4},{"type":"STUB","id":"OPTIONAL_COST","costText":"追加でエクシード３を支払ってもよい","exceed":3},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"SEQUENCE","steps":[{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}},"optional":false},{"type":"SIGNI_DEPLOY_BAN","owner":"opponent","turns":2,"namesFromTargets":true}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル3）WXK10-084＝「【起】《ターン１回》《黒×0》：ターン終了時まで、このシグニのレベルを－１する」。🔴旧＝あなたのシグニを選ばせていた（他のシグニのレベルも下げられた）。
+  "WXK10-084": [
+    {"effectId":"WXK10-084-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"黒","count":0}]},"action":{"type":"LEVEL_MODIFY","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"delta":-1,"until":"UNTIL_END_OF_TURN"},"duration":"UNTIL_END_OF_TURN","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_turn"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル3）WX10-056＝「【起】《白×0》：ターン終了時まで、このシグニの基本レベルは４になる」。🔴旧＝あなたのシグニを選ばせていた（§5.8 キーフォーマットのレベル3で見つけた同じ形）。
+  "WX10-056": [
+    {"effectId":"WX10-056-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"白","count":0}]},"action":{"type":"SET_BASE_LEVEL","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"value":4,"until":"END_OF_TURN"},"duration":"UNTIL_END_OF_TURN","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル3）WX10-058＝「【起】《白×0》：ターン終了時まで、このシグニの基本レベルは３になる」。🔴旧＝あなたのシグニを選ばせていた（同じ形）。
+  "WX10-058": [
+    {"effectId":"WX10-058-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"白","count":0}]},"action":{"type":"SET_BASE_LEVEL","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"value":3,"until":"END_OF_TURN"},"duration":"UNTIL_END_OF_TURN","mandatory":false,"parseStatus":"MANUAL"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル3）WXK11-037＝「【出】：あなたの手札から＜調理＞のシグニを１枚までこのシグニの【アクセ】にする」。🔴旧（`STUB MULTI_ACCE_FROM_HAND`）＝**このカード自身**を手札かエナから付ける処理＝場に出たこのシグニでは一度も起きなかった。
+  "WXK11-037": [
+    {"effectId":"WXK11-037-E3","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"ATTACH_ACCE","targetSigniOwner":"self","sourceOwner":"self","fromHand":true,"optional":true,"signiFilter":{"cardType":"シグニ","story":"調理"},"targetFilter":{"thisCardOnly":true}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","onPlayIcon":true},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル3）WXK08-033＝「この方法でレベル２以下の〜が公開された場合、それを場に出してもよい。あなたの登録者数が１００万人を達成していて、この方法でシグニが公開された場合、それを場に出してもよい」。
+  //   🔴旧＝2つの条件を別々に処理＝両方満たすと**2回場に出す**（2回目は公開していない次のカード）。⇒ どちらかを満たせば1回だけ出してもよい。
+  "WXK08-033": [
+    {"effectId":"WXK08-033-E1","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"SEQUENCE","steps":[{"type":"REVEAL_DECK_TOP","owner":"self","count":1},{"type":"CONDITIONAL","condition":{"type":"OR","conditions":[{"type":"LAST_PROCESSED_MATCHES","filter":{"level":{"max":2},"cardType":"シグニ"},"minCount":1},{"type":"AND","conditions":[{"type":"SUBSCRIBER_COUNT","operator":"gte","value":100},{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ"},"minCount":1}]}]},"then":{"type":"ADD_TO_FIELD","owner":"self","optional":true}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
+  ],
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル3）WDK16-13＝「この方法でレベル２以下の〜が公開された場合、それを場に出してもよい。あなたの登録者数が１００万人を達成していて、この方法でシグニが公開された場合、それを場に出してもよい」。
+  //   🔴旧＝2つの条件を別々に処理＝両方満たすと**2回場に出す**（2回目は公開していない次のカード）。⇒ どちらかを満たせば1回だけ出してもよい。
+  "WDK16-13": [
+    {"effectId":"WDK16-13-E1","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"REVEAL_DECK_TOP","owner":"self","count":1},{"type":"CONDITIONAL","condition":{"type":"OR","conditions":[{"type":"LAST_PROCESSED_MATCHES","filter":{"story":"電機","level":{"max":2},"cardType":"シグニ"},"minCount":1},{"type":"AND","conditions":[{"type":"SUBSCRIBER_COUNT","operator":"gte","value":100},{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ"},"minCount":1}]}]},"then":{"type":"ADD_TO_FIELD","owner":"self","optional":true}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","onPlayIcon":true},
+  ],
 };
 
 

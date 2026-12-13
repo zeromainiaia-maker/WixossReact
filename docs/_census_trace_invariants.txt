@@ -510,7 +510,7 @@ WD03-014-E1	empty/both	ドロー: ログ1枚／移動0件
 WD06-009-BURST	empty/both	ドロー: ログ1枚／移動0件
 WD12-018-BURST	empty/both	エナチャージ: ログ1枚／移動0件
 WD20-004-E1	empty/both	ドロー: ログ1枚／移動0件
-WD21-004-E1	empty/both	ドロー: ログ1枚／移動0件
+WD21-004-E1	base/both	ドロー: ログ2枚／移動1件
 WDK05-R01-E2	empty/both	ドロー: ログ1枚／移動0件
 WDK05-R08-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK07-E09-E2	empty/both	ドロー: ログ1枚／移動0件

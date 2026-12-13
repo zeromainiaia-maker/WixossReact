@@ -75239,7 +75239,9 @@ test('§5.3 held 第141: 条件節ガードは「対象指定より前のクラ�
   const wdk = (effectsMap.get('WDK16-13') ?? []).find(e => e.effectId === 'WDK16-13-E1');
   ok(!!wdk, 'WDK16-13-E1 が live にある'); if (!wdk) return;
   const wdkStep = ((wdk.action as SequenceAction).steps[1] as unknown as Record<string, unknown>);
-  const wdkCond = wdkStep.condition as unknown as Record<string, unknown>;
+  // 🆕2026-12-13＝2つの「場に出してもよい」を1つの OR にまとめた（両方満たすと2回出していた）＝1つ目の条件を読む。
+  const wdkCond0 = wdkStep.condition as unknown as Record<string, unknown>;
+  const wdkCond = (wdkCond0.type === 'OR' ? (wdkCond0.conditions as Record<string, unknown>[])[0] : wdkCond0);
   eq(wdkCond.type, 'LAST_PROCESSED_MATCHES', 'WDK16-13: 「この方法で…公開された場合」は LAST_PROCESSED_MATCHES');
   eq((wdkCond.filter as Record<string, unknown>).story, '電機', '🔴 条件節のクラス＜電機＞が残っている');
 
@@ -91163,6 +91165,7 @@ function finishLikeBattleScreen(initial: ExecResult, ctx: ExecCtx): ExecResult {
       storedTargetCards: result.storedTargetCards ?? ctx.storedTargetCards };
     if (pending.type === 'CHOOSE') result = resumeChoose((pending.options as { id: string }[])[0].id, pending as never, c);
     else if (pending.type === 'SEARCH') result = resumeSearch(((pending.visibleCards as string[]) ?? []).slice(0, 1), pending as never, c);
+    else if (pending.type === 'SELECT_TARGET') result = resumeSelectTarget(((pending.candidates as string[]) ?? []).slice(0, (pending.count as number) ?? 1), pending as never, c);
     else throw new Error(`unhandled ${pending.type}`);
   }
   return result;
@@ -91476,7 +91479,8 @@ test('§5.3 O-537 トリップワイヤ: 手札行きの `REVEAL` を無条件�
 test('R6-0: 相手トラッシュのカードを相手シグニの下に置く（シグニ2体＝ゾーン選択をまたいでも消えない）', () => withSavedCursor(() => {
   // 🔴旧実装は先にトラッシュから抜いて `lastProcessedCards` で運び、CHOOSE をまたぐと実画面では失われていた（`WXK11-069-E2`）。
   const ctx = mkCtx({}, { signi: [SIGNI, SIGNI_P3000, null] });
-  const top = ctx.otherState.trash.at(-1)!;
+  // 🆕2026-12-13（§5.8 レベル3）＝置くカードは選ぶ（旧＝一番上に固定）＝ここでは最初の候補を選ぶ。
+  const top = ctx.otherState.trash[0];
   const trashLen = ctx.otherState.trash.length;
   const r = finishLikeBattleScreen(executeEffect({ effectId: 't', effectType: 'AUTO', duration: 'INSTANT', mandatory: true,
     action: { type: 'STUB', id: 'OPP_TRASH_TO_OPP_SIGNI_UNDER' } } as unknown as CardEffect, ctx), ctx);
@@ -103894,6 +103898,102 @@ test('2026-12-13 WX25-P3-001: 「それと同じ名前のシグニを出せな�
   const s = JSON.stringify(l2Eff('WX25-P3-001-E1').action);
   ok(/"condition":\{"type":"IS_MY_TURN"\},"then":\{"type":"SEQUENCE","steps":\[\{"type":"BOUNCE".*"SIGNI_DEPLOY_BAN"/.test(s), '🔴出せない制限は「そうした場合」の中');
 }));
+
+// 🆕2026-12-13（§5.8 キーフォーマットのレベル3）。部品は上のレベル2の `l2Eff`／`l2Drive`／`l2Vanilla` を使う。
+test('2026-12-13 WXK10-084-E3: 「このシグニのレベルを－１」は選ばせない（同じ形の WX10-056-E2 の基本レベルも）', () => withSavedCursor(() => {
+  const [a] = l2Vanilla('1');
+  for (const [num, id] of [['WXK10-084', 'WXK10-084-E3'], ['WX10-056', 'WX10-056-E2']] as const) {
+    const ctx = mkCtx({ signi: [num, a, null] }, {}, num);
+    const seen: PendingInteractionDef[] = [];
+    const r = l2Drive(runEffect(l2Eff(id).action, ctx), ctx, p => { seen.push(p); return p.type === 'SELECT_TARGET' ? [a] : undefined; });
+    eq(seen.length, 0, `🔴${id} 選ぶ対話を立てない`);
+    const s = JSON.stringify([r.ownerState.temp_level_mods ?? [], (r.ownerState as { attack_phase_level_overrides?: unknown }).attack_phase_level_overrides ?? {}]);
+    ok(s.includes(num) && !s.includes(a), `${id} このシグニだけ: ${s}`);
+  }
+}));
+
+test('2026-12-13 WXK11-037-E3: 【出】で手札の＜調理＞のシグニ1枚をこのシグニの【アクセ】にできる（旧＝このカード自身を付けようとして何も起きない）', () => withSavedCursor(() => {
+  const cook = [...cardMap.values()].find(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('調理') && c.CardNum !== 'WXK11-037')!.CardNum;
+  const ctx = mkCtx({ signi: ['WXK11-037', null, null] }, {}, 'WXK11-037');
+  ctx.ownerState.hand = [cook, ...ctx.ownerState.hand];
+  (ctx as { effectsMap?: unknown }).effectsMap = effectsMap;
+  const r = l2Drive(runEffect(l2Eff('WXK11-037-E3').action, ctx), ctx, p => p.type === 'SELECT_TARGET' && p.candidates.includes(cook) ? [cook] : undefined);
+  ok(JSON.stringify(r.ownerState.field.signi_acce ?? []).includes(cook), `🔴手札の＜調理＞がアクセになる: ${JSON.stringify(r.ownerState.field.signi_acce)}`);
+  ok(!r.ownerState.hand.includes(cook), '手札から抜ける');
+}));
+
+test('2026-12-13 WXK08-033 / WDK16-13: 2つの条件を両方満たしても場に出すのは公開した1枚だけ（旧＝次のカードも出した）', () => withSavedCursor(() => {
+  const elec = [...cardMap.values()].find(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('電機') && c.Level === '1' && (!c.EffectText || c.EffectText === '-'))!.CardNum;
+  const [next] = l2Vanilla('2');
+  for (const [num, id] of [['WXK08-033', 'WXK08-033-E1'], ['WDK16-13', 'WDK16-13-E1']] as const) {
+    const ctx = mkCtx({ signi: [num, null, null], deckTop: [elec, next] }, {}, num);
+    ctx.ownerState.subscriber_count = 150;
+    let places = 0;
+    // ゾーンは空いているところを選ぶ（旧形は2回目に公開していない次のカードを空きゾーンへ出した）。
+    let r = runEffect(l2Eff(id).action, ctx);
+    for (let k = 0; !r.done && k < 10; k++) {
+      const p = r.pending;
+      const c: ExecCtx = { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, lastProcessedCards: r.lastProcessedCards };
+      if (p.type === 'CHOOSE') { if (p.options.some(o => o.id === 'place')) places++; r = resumeChoose(p.options.some(o => o.id === 'place') ? 'place' : p.options[0].id, p, c); }
+      else if (p.type === 'SELECT_ZONE') r = resumeSelectZone(r.ownerState.field.signi.findIndex(z => !z), p, c);
+      else r = finish(r, c);
+    }
+    eq(places, 1, `🔴${id} 出すかどうかを聞くのは1回`);
+    const field = JSON.stringify(r.ownerState.field.signi);
+    ok(field.includes(elec) && !field.includes(next), `${id} 公開したカードだけ: ${field}`);
+  }
+}));
+
+test('2026-12-13 WXK09-067-E1: 「それらをシャッフルしてデッキの一番下に置く」はデッキ全体を混ぜない', () => withSavedCursor(() => {
+  const ang = [1, 2, 3, 4].map(l => [...cardMap.values()].find(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('天使') && c.Level === String(l))!.CardNum);
+  const ctx = mkCtx({ signi: ['WXK09-067', null, null] }, {}, 'WXK09-067');
+  ctx.ownerState.trash = [...ang];
+  const deck0 = [...ctx.ownerState.deck];
+  const r = l2Drive(runEffect(l2Eff('WXK09-067-E1').action, ctx), ctx, p => p.type === 'SELECT_TARGET' ? p.candidates.slice(0, 4) : undefined);
+  eq(JSON.stringify(r.ownerState.deck.slice(0, deck0.length)), JSON.stringify(deck0), '🔴元のデッキの並びはそのまま');
+  eq(JSON.stringify([...r.ownerState.deck.slice(deck0.length)].sort()), JSON.stringify([...ang].sort()), '選んだ4枚が一番下');
+}));
+
+test('2026-12-13 WXK08-049-E2: 「パワーが－される場合、代わりに２倍」は【常】の－も2倍（旧＝一時的な修正だけ）', () => withSavedCursor(() => {
+  const [src, tgt] = l2Vanilla('1');
+  const em = new Map(effectsMap);
+  em.set(src, [{ effectId: `${src}-T`, effectType: 'CONTINUOUS', action: { type: 'POWER_MODIFY', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } }, delta: -1000 }, duration: 'PERMANENT', mandatory: true } as unknown as CardEffect]);
+  const me = mkState({ signi: [src, null, null] });
+  const op = mkState({ signi: [tgt, null, null] });
+  const base = Number(cardMap.get(tgt)!.Power);
+  eq(calcFieldPowers(me, op, true, em, cardMap as Map<string, CardData>).get(tgt), base - 1000, '倍の指定なし＝－1000');
+  op.double_power_minus_targets_this_turn = [tgt];
+  eq(calcFieldPowers(me, op, true, em, cardMap as Map<string, CardData>).get(tgt), base - 2000, '🔴得たシグニ＝－2000');
+}));
+
+test('2026-12-13 WXK11-069-E2: 置くカードを相手のトラッシュから選び、下にカードがないシグニの下に置く', () => withSavedCursor(() => {
+  const [o1, o2] = l2Vanilla('1');
+  const ctx = mkCtx({ signi: ['WXK11-069', null, null] }, { signi: [o1, o2, null] }, 'WXK11-069');
+  const [t1, t2] = ctx.otherState.trash;
+  ctx.otherState.field.signi[1] = [t2, o2];   // ゾーン2には下にカードがある
+  const seen: PendingInteractionDef[] = [];
+  const r = l2Drive(runEffect(l2Eff('WXK11-069-E2').action, ctx), ctx, p => { seen.push(p); return p.type === 'SELECT_TARGET' ? [t1] : undefined; });
+  ok(seen.some(p => p.type === 'SELECT_TARGET' && p.candidates.length >= 2), '🔴相手のトラッシュから選ぶ');
+  eq(JSON.stringify(r.otherState.field.signi[0]), JSON.stringify([t1, o1]), '選んだカードが下にカードのないシグニの下へ');
+  eq((r.otherState.field.signi[1] ?? []).length, 2, '下にカードがあるシグニには置かない');
+}));
+
+test('2026-12-13 WDK08-L14: 血晶武装なら3つまで選び、途中でやめられ、記載の順に処理する', () => withSavedCursor(() => {
+  const [o1] = l2Vanilla('1');
+  const ctx = mkCtx({ signi: ['WDK08-L14', null, null] }, { signi: [o1, null, null] }, 'WDK08-L14');
+  ctx.ownerState.field.signi_armor = [true, false, false];
+  const picks = ['kiy3', 'kiy1', 'kiy_end'];
+  const seenOpts: string[][] = [];
+  const r = l2Drive(runEffect(l2Eff('WDK08-L14-E1').action, ctx), ctx, p => {
+    if (p.type !== 'CHOOSE' || !p.options.some(o => o.id.startsWith('kiy'))) return undefined;
+    seenOpts.push(p.options.map(o => o.id)); return picks.shift();
+  });
+  ok(!seenOpts[0].includes('kiy_end') && seenOpts[1].includes('kiy_end'), `🔴1つ選んだら「やめる」が出る: ${JSON.stringify(seenOpts)}`);
+  eq(seenOpts.length, 3, '2つ選んでやめた');
+  const iMinus = r.logs.findIndex(l => l.includes('パワー-1000')), iDraw = r.logs.findIndex(l => /ドロー|引/.test(l) && !l.includes('清姫'));
+  ok(iMinus >= 0 && iDraw > iMinus, `🔴③を先に選んでも①から処理: ${r.logs.slice(-6).join(' / ')}`);
+}));
+
 
 asyncTest('2026-12-13 WXK10-082: 【起】の「【チャーム】を好きな枚数トラッシュ」は選んだ【チャーム】を置く（旧＝左のゾーンから）', async () => {
   const HOST = 'user-host', GUEST = 'user-guest';

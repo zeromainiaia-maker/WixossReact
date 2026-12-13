@@ -3857,31 +3857,34 @@ export function execStubPart3(
       const ziKIY = ctx.ownerState.field.signi.findIndex(s => s?.at(-1) === srcKIY);
       return ziKIY >= 0 ? (ctx.ownerState.field.signi_armor?.[ziKIY] ?? false) : false;
     })();
+    // 🆕2026-12-13（§5.8 キーフォーマットのレベル3）＝「３つまで選ぶ」は**選び終えてから記載の順（①→②→③）に**処理し、
+    //   1つか2つでやめてもよい。🔴旧＝1つ選ぶたびにその場で処理（選んだ順）・3つ選ぶまでやめられなかった。
+    //   選んだものは `kiyPicks`（'1,3,1' のような番号の列）に貯め、最後に番号順に並べて実行する。
+    const picksKIY = (stub.kiyPicks ?? '').split(',').filter(Boolean).map(Number);
     const remainingKIY = typeof stub.value === 'number' ? stub.value : (isArmoredKIY ? 3 : 1);
-    if (remainingKIY <= 0) return done(addLog(ctx, '清姫：選択完了'));
+    const actsKIY: Record<number, EffectAction> = {
+      1: { type: 'POWER_MODIFY', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } }, delta: -1000, duration: 'UNTIL_END_OF_TURN' } as EffectAction,
+      2: { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1, filter: { cardType: 'シグニ', powerRange: { max: 4000 } }, upToCount: false } } as EffectAction,
+      3: { type: 'SEQUENCE', steps: [
+        { type: 'DRAW', owner: 'self', count: 2 },
+        { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 2 } },
+      ] } as EffectAction,
+    };
+    if (remainingKIY <= 0 || stub.kiyDone) {
+      const orderedKIY = [...picksKIY].sort((a, b) => a - b).map(n => actsKIY[n]).filter(Boolean);
+      if (orderedKIY.length === 0) return done(addLog(ctx, '清姫：選択なし'));
+      return exec((orderedKIY.length === 1 ? orderedKIY[0] : { type: 'SEQUENCE', steps: orderedKIY }) as EffectAction,
+        addLog(ctx, `清姫：${[...picksKIY].sort((a, b) => a - b).map(n => '①②③'[n - 1]).join('')}を処理`));
+    }
+    const nextKIY = (n: number): EffectAction => ({ type: 'STUB', id: 'INTERNAL_KIYOHIME_CHOOSE', value: remainingKIY - 1, kiyPicks: [...picksKIY, n].join(',') } as StubAction as EffectAction);
     const optsKIY = [
-      {
-        id: 'kiy1', label: '①対戦相手のすべてのシグニのパワーを-1000（ターン終了時まで）',
-        action: { type: 'POWER_MODIFY', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } }, delta: -1000, duration: 'UNTIL_END_OF_TURN' } as EffectAction,
-        available: true,
-      },
-      {
-        id: 'kiy2', label: '②対戦相手のシグニ1体（パワー4000以下）をバニッシュ',
-        action: { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1, filter: { cardType: 'シグニ', powerRange: { max: 4000 } }, upToCount: false } } as EffectAction,
-        available: fieldSigniStacks(ctx.otherState).some(s => s && s.length > 0),
-      },
-      {
-        id: 'kiy3', label: '③カードを2枚引き、手札を2枚捨てる',
-        action: { type: 'SEQUENCE', steps: [
-          { type: 'DRAW', owner: 'self', count: 2 },
-          { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 2 } },
-        ] } as EffectAction,
-        available: true,
-      },
+      { id: 'kiy1', label: '①対戦相手のすべてのシグニのパワーを-1000（ターン終了時まで）', action: nextKIY(1), available: true },
+      { id: 'kiy2', label: '②対戦相手のシグニ1体（パワー4000以下）をバニッシュ', action: nextKIY(2), available: true },
+      { id: 'kiy3', label: '③カードを2枚引き、手札を2枚捨てる', action: nextKIY(3), available: true },
+      ...(picksKIY.length > 0 ? [{ id: 'kiy_end', label: '選ぶのをやめる', action: { type: 'STUB', id: 'INTERNAL_KIYOHIME_CHOOSE', value: 0, kiyPicks: picksKIY.join(',') } as StubAction as EffectAction, available: true }] : []),
     ];
-    const contKIY: StubAction = { type: 'STUB', id: 'INTERNAL_KIYOHIME_CHOOSE', value: remainingKIY - 1 };
     return needsInteraction(addLog(ctx, `清姫：選択（残り${remainingKIY}回、同一選択肢可）`), {
-      type: 'CHOOSE', options: optsKIY, count: 1, ...(remainingKIY > 1 ? { continuation: contKIY as EffectAction } : {}),
+      type: 'CHOOSE', options: optsKIY, count: 1,
     });
   }
   // 🏁**`CHOOSE_SAME_OPTION_TWICE` / `CHOOSE_SAME_OPTION_MULTIPLE` は撤去した**（2026-09-05 §5.3 `O-60` 第74バッチ）＝

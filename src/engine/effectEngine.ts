@@ -2704,8 +2704,13 @@ function calcFieldPowersInner(
       const srcIsSigniDbl = srcTypeDbl.includes('シグニ') || srcTypeDbl.includes('レゾナ');
       const dblOtherBase = ((hasDoublePowerMinus && srcIsSigniDbl) || hasDoublePowerMinusAny) ? 2 : 1;
       // 🆕§5.3 `O-543`＝「感染状態のシグニ」だけの2倍（発生源は絞らない）＝ゾーンごとに倍率が変わる。
-      const dblOtherMult: NegMultiplier = ownerState.double_power_minus_infected_this_turn === true
-        ? (zi: number) => Math.max(dblOtherBase, (otherState.field.signi_virus?.[zi] ?? 0) > 0 ? 2 : 1)
+      // 🆕2026-12-13（§5.8 `WXK08-049-E2`）＝「このシグニのパワーが－される場合、代わりに２倍－される」を得たシグニは
+      //   【常】の－も2倍（旧＝一時的な修正だけ2倍＝【常】の－は1倍のままだった）。
+      const dblTargetsOther = otherState.double_power_minus_targets_this_turn ?? [];
+      const dblOtherMult: NegMultiplier = ownerState.double_power_minus_infected_this_turn === true || dblTargetsOther.length > 0
+        ? (zi: number) => Math.max(dblOtherBase,
+          ownerState.double_power_minus_infected_this_turn === true && (otherState.field.signi_virus?.[zi] ?? 0) > 0 ? 2 : 1,
+          dblTargetsOther.includes(otherState.field.signi[zi]?.at(-1) ?? '') ? 2 : 1)
         : dblOtherBase;
 
       // クロス状態を一度だけ計算（crossOnly効果の判定用）
