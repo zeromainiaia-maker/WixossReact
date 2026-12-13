@@ -696,23 +696,42 @@ export function execStubPart3(
     return done(addLog({ ...ctx, ownerState: newOwnerSUWI },
       `${ctx.cardMap.get(srcSUWI)?.CardName ?? srcSUWI}を${ctx.cardMap.get(weaponSUWI)?.CardName ?? weaponSUWI}の下に配置`));
   }
-  // PLACE_DECK_TOP_UNDER_WEAPON_SIGNI: ウェポンシグニの下にデッキ上を置く
-  if (stub.id === 'PLACE_DECK_TOP_UNDER_WEAPON_SIGNI') {
+  // PLACE_DECK_TOP_UNDER_WEAPON_SIGNI: 「あなたの＜ウェポン＞のシグニ１体を対象とし、あなたのデッキの一番上のカードをそれの下に置く」（`WXK08-088-E1`）。
+  // 表示: あなたの＜ウェポン＞のシグニ1体を対象とし、デッキの一番上のカードをそれの下に置く
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル1シグニ）＝**置き先を選ばせる**。旧は最初に見つかった＜ウェポン＞の下へ黙って置いていた
+  //   （＜ウェポン＞が2体以上いても選べない）。候補が1体ならそのまま置く。
+  if (stub.id === 'PLACE_DECK_TOP_UNDER_WEAPON_SIGNI' || stub.id === 'INTERNAL_PDTUW_PLACE') {
     if (ctx.ownerState.deck.length === 0) return done(addLog(ctx, 'デッキなし'));
-    const topCardPDTUW = ctx.ownerState.deck[0];
-    // ウェポンシグニのゾーンを探す（🆕§5.3 `O-542`(b)＝チアゾーン（添字3）のシグニも置き先）
-    const weaponZonePDTUW = fieldSigniStacks(ctx.ownerState).findIndex(stack => {
-      const topNum = stack?.at(-1);
+    const stacksPDTUW = fieldSigniStacks(ctx.ownerState);
+    const weaponZonesPDTUW = stacksPDTUW.map((_, zi) => zi).filter(zi => {
+      const topNum = stacksPDTUW[zi]?.at(-1);
       const card = topNum ? cardOf(ctx.cardMap, topNum) : undefined;
-      return !!(card?.CardClass?.includes('ウェポン') || card?.CardClass?.includes('武器'));
+      return !!card?.CardClass?.includes('ウェポン');
     });
-    if (weaponZonePDTUW < 0) return done(addLog(ctx, 'ウェポンシグニなし'));
-    // デッキ上をスタック底に追加
-    const newOwnerPDTUW = placeUnderZone({ ...ctx.ownerState, deck: ctx.ownerState.deck.slice(1) }, weaponZonePDTUW, [topCardPDTUW]);
+    if (weaponZonesPDTUW.length === 0) return done(addLog(ctx, 'ウェポンシグニなし'));
+    const pickedPDTUW = stub.id === 'INTERNAL_PDTUW_PLACE' && typeof stub.value === 'number' ? stub.value : undefined;
+    if (pickedPDTUW === undefined && weaponZonesPDTUW.length > 1) {
+      return needsInteraction(addLog(ctx, 'デッキの一番上のカードをどの＜ウェポン＞の下に置く？'), {
+        type: 'CHOOSE', count: 1,
+        options: weaponZonesPDTUW.map(zi => ({
+          id: `zone_${zi}`,
+          label: `${cardOf(ctx.cardMap, stacksPDTUW[zi]!.at(-1)!)?.CardName ?? ''}の下（${zi === 3 ? 'チアゾーン' : `ゾーン${zi + 1}`}）`,
+          action: { type: 'STUB', id: 'INTERNAL_PDTUW_PLACE', value: zi } as StubAction as EffectAction,
+          available: true,
+        })),
+      });
+    }
+    const zonePDTUW = pickedPDTUW ?? weaponZonesPDTUW[0];
+    if (!weaponZonesPDTUW.includes(zonePDTUW)) return done(addLog(ctx, '置き先の＜ウェポン＞が場にいない'));
+    const topCardPDTUW = ctx.ownerState.deck[0];
+    const newOwnerPDTUW = placeUnderZone({ ...ctx.ownerState, deck: ctx.ownerState.deck.slice(1) }, zonePDTUW, [topCardPDTUW]);
     if (!newOwnerPDTUW) return done(addLog(ctx, 'ウェポンシグニなし'));
     return done(addLog({ ...ctx, ownerState: newOwnerPDTUW }, `ウェポン下にデッキ上配置: ${ctx.cardMap.get(topCardPDTUW)?.CardName ?? topCardPDTUW}`));
   }
-  // PLACE_TRASH_SIGNI_UNDER_ALL_WEAPON: 全ウェポンシグニの下にトラッシュからシグニを1枚ずつ置く
+  // PLACE_TRASH_SIGNI_UNDER_ALL_WEAPON: 「あなたのすべての＜ウェポン＞のシグニの下に、それぞれあなたのトラッシュからシグニを１枚ずつ選び置く」（`WXK08-030-E2`）。
+  // 表示: あなたのすべての＜ウェポン＞のシグニの下に、それぞれトラッシュからシグニを1枚ずつ選んで置く
+  // 🆕2026-12-13（§5.8）＝**＜ウェポン＞ごとに1枚ずつ**。旧は1体目の＜ウェポン＞にしか置かなかった。
+  //   ⚠置き先の一覧は解決の始めに決める（`INTERNAL_PTSUAW_PLACE` の value＝"置き先,残りの置き先…"）。
   if (stub.id === 'PLACE_TRASH_SIGNI_UNDER_ALL_WEAPON') {
     if (isOwnTrashMoveLocked('self', ctx)) return done(addLog(ctx, 'トラッシュのカードは自分の効果で移動できない'));
     const weaponZonesPTSUAW: number[] = [];
@@ -721,32 +740,27 @@ export function execStubPart3(
       const top = stacksPTSUAW[zi]?.at(-1);
       if (!top) continue;
       const c = cardOf(ctx.cardMap, top);
-      if (c?.CardClass?.includes('ウェポン') || c?.CardClass?.includes('武器')) weaponZonesPTSUAW.push(zi);
+      if (c?.CardClass?.includes('ウェポン')) weaponZonesPTSUAW.push(zi);
     }
     if (weaponZonesPTSUAW.length === 0) return done(addLog(ctx, 'ウェポンシグニなし'));
-    const trashSigniPTSUAW = ctx.ownerState.trash.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
-    if (trashSigniPTSUAW.length === 0) return done(addLog(ctx, 'トラッシュにシグニなし'));
-    // 1つ目のウェポンゾーンに1枚選択して配置
-    const tgtZonePTSUAW = weaponZonesPTSUAW[0];
-    return needsInteraction(addLog(ctx, `ウェポン（${tgtZonePTSUAW === 3 ? 'チアゾーン' : `ゾーン${tgtZonePTSUAW + 1}`}）下にトラッシュシグニを置く`), {
-      type: 'SELECT_TARGET',
-      candidates: trashSigniPTSUAW,
-      count: 1,
-      optional: false,
-      targetScope: 'self_trash',
-      thenAction: ({ type: 'STUB', id: 'INTERNAL_PTSUAW_PLACE', value: tgtZonePTSUAW } as StubAction) as EffectAction,
-    });
+    return askPtsuawPlace(ctx, weaponZonesPTSUAW);
   }
-  // INTERNAL_PTSUAW_PLACE: ウェポン下シグニ配置の実行
+  // INTERNAL_PTSUAW_PLACE: ウェポン下シグニ配置の実行（value＝"置き先,残りの置き先…"＝残りがあれば次の＜ウェポン＞へ）
   if (stub.id === 'INTERNAL_PTSUAW_PLACE') {
-    const zoneIdxIPTSUAW = typeof stub.value === 'number' ? stub.value : 0;
+    const zonesIPTSUAW = String(stub.value ?? '0').split(',').map(Number).filter(n => !Number.isNaN(n));
+    const [zoneIdxIPTSUAW, ...restIPTSUAW] = zonesIPTSUAW;
     const cardIPTSUAW = ctx.lastProcessedCards?.[0];
-    if (!cardIPTSUAW) return done(addLog(ctx, 'INTERNAL_PTSUAW_PLACE: カードなし'));
-    const newTrashIPTSUAW = ctx.ownerState.trash.filter(c => c !== cardIPTSUAW);
-    // 🆕§5.3 `O-542`(b)＝ゾーン3はチアゾーン。
-    const newOwnerIPTSUAW = placeUnderZone({ ...ctx.ownerState, trash: newTrashIPTSUAW }, zoneIdxIPTSUAW, [cardIPTSUAW]);
-    if (!newOwnerIPTSUAW) return done(addLog(ctx, 'INTERNAL_PTSUAW_PLACE: 置き先のシグニが場にいない'));
-    return done(addLog({ ...ctx, ownerState: newOwnerIPTSUAW }, `ウェポン下に配置: ${ctx.cardMap.get(cardIPTSUAW)?.CardName ?? cardIPTSUAW}`));
+    let curIPTSUAW = ctx;
+    if (cardIPTSUAW && ctx.ownerState.trash.includes(cardIPTSUAW)) {
+      const newTrashIPTSUAW = ctx.ownerState.trash.filter(c => c !== cardIPTSUAW);
+      // 🆕§5.3 `O-542`(b)＝ゾーン3はチアゾーン。
+      const newOwnerIPTSUAW = placeUnderZone({ ...ctx.ownerState, trash: newTrashIPTSUAW }, zoneIdxIPTSUAW, [cardIPTSUAW]);
+      curIPTSUAW = newOwnerIPTSUAW
+        ? addLog({ ...ctx, ownerState: newOwnerIPTSUAW }, `ウェポン下に配置: ${ctx.cardMap.get(cardIPTSUAW)?.CardName ?? cardIPTSUAW}`)
+        : addLog(ctx, 'INTERNAL_PTSUAW_PLACE: 置き先のシグニが場にいない');
+    }
+    if (restIPTSUAW.length === 0) return done(curIPTSUAW);
+    return askPtsuawPlace(curIPTSUAW, restIPTSUAW);
   }
   // CONDITIONAL_TRASH_UNDER_SIGNI: 相手エナN枚以上の場合、シグニ下カードを任意でトラッシュ
   // 🆕**しきい値は payload（`oppEnergyThreshold`）**（§5.3 `O-60` 第52バッチ・2026-09-03）。
@@ -7050,4 +7064,19 @@ export function execStubPart3(
   }
 
   return null;
+}
+
+/** `PLACE_TRASH_SIGNI_UNDER_ALL_WEAPON` の1体ぶん＝`zones[0]` の＜ウェポン＞の下に置くトラッシュのシグニを選ばせる（残りは value で持ち越す）。 */
+function askPtsuawPlace(ctx: ExecCtx, zones: number[]): ExecResult {
+  const trashSigni = ctx.ownerState.trash.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
+  if (trashSigni.length === 0) return done(addLog(ctx, 'トラッシュにシグニなし'));
+  const [zone] = zones;
+  return needsInteraction(addLog(ctx, `ウェポン（${zone === 3 ? 'チアゾーン' : `ゾーン${zone + 1}`}）下にトラッシュシグニを置く`), {
+    type: 'SELECT_TARGET',
+    candidates: trashSigni,
+    count: 1,
+    optional: false,
+    targetScope: 'self_trash',
+    thenAction: ({ type: 'STUB', id: 'INTERNAL_PTSUAW_PLACE', value: zones.join(',') } as StubAction) as EffectAction,
+  });
 }

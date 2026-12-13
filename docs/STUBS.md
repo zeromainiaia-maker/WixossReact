@@ -14,8 +14,8 @@ effects JSON 内の `{ type: 'STUB', id: '...' }` ノードの全一覧と実装
 | JSON で使用中の STUB id 種類 | 611 |
 | 　└ ハンドラ実装あり | 561 |
 | 　└ フォールバック（execStub 未処理） | 50 |
-| 総 STUB ノード件数 | 3969 |
-| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 389 |
+| 総 STUB ノード件数 | 3965 |
+| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 390 |
 
 - 「説明」列は `execStubPart*.ts` の各 `stub.id ===` 直前コメントから自動抽出（空欄＝コメント無し、要補完）。説明を充実させたい場合は該当ハンドラの直前にコメントを書いて再生成する。
 - **STUB_LOG（ゲーム効果なしのログのみ）は 0 件達成済み**（v0.284）。現在残る STUB は何らかの実処理を持つ。
@@ -89,9 +89,9 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | STUB ID | 件数 | カード数 | 代表カード | 説明 |
 |---|---:|---:|---|---|
 | `STORE_LAST_PROCESSED_TARGETS` | 750 | 711 | WD12-009, PR-205, PR-238 |  |
-| `SELECT_TARGET_ONLY` | 734 | 695 | WD12-009, PR-205, PR-305 | SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。 「それのレベル１につき〈コスト〉を支払ってもよい」族は、コスト量が対象のレベルで決まるため **対象を… |
-| `OPTIONAL_COST` | 703 | 649 | WD12-009, PR-204, PR-305 | 任意コスト（effectExecutorのSEQUENCEインターセプト対象外のエッジケース） |
-| `TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST` | 112 | 109 | WD06-001, PR-K076, WD15-001 | 他の任意コスト系（SEQUENCEパターン外のフォールバック） |
+| `SELECT_TARGET_ONLY` | 735 | 696 | WD12-009, PR-205, PR-305 | SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。 「それのレベル１につき〈コスト〉を支払ってもよい」族は、コスト量が対象のレベルで決まるため **対象を… |
+| `OPTIONAL_COST` | 699 | 645 | WD12-009, PR-204, PR-305 | 任意コスト（effectExecutorのSEQUENCEインターセプト対象外のエッジケース） |
+| `TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST` | 111 | 108 | WD06-001, PR-K076, WD15-001 | 他の任意コスト系（SEQUENCEパターン外のフォールバック） |
 | `OPPONENT_PAY_OPTIONAL` | 84 | 76 | WDK10-001, SPDi43-01, SPDi43-02 | 対戦相手任意コスト（相手にCHOOSEを提示し、支払うとフラグを立てる） |
 | `ARTS_COST_REDUCTION_BY_EFFECT` | 61 | 60 | WD12-006, PR-460, WD10-006 | アーツコスト軽減／置換マーカー（コストはBattleScreen使用時に算出済み）。 「減る/増える」は `computeArtsEffectiveCost` の軽減規則、「《X》に**なる**」＝条件つき置換は 同ファイルの `comp… |
 | `OPTIONAL_TRASH_ENERGY_CLASS` | 35 | 35 | WX24-P2-091, WX24-P3-062, WX24-P3-076 | 他の任意コスト系（SEQUENCEパターン外のフォールバック） |
@@ -610,9 +610,9 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `OPTIONAL_SELF_MILL_TOP` | 1 | 1 | WX24-P4-085 | あなたのデッキの一番上のカードをトラッシュに置いてもよい |
 | `PIECE_FLIP_SELF_TO_FIELD` | 1 | 1 | WXDi-P13-004A | このカードを裏返して、裏面を場に出す |
 | `PLACE_CHOKKIN` | 1 | 1 | WX17-034 | このシグニがあるシグニゾーンに【貯菌】カウンターを1つ置く |
-| `PLACE_DECK_TOP_UNDER_WEAPON_SIGNI` | 1 | 1 | WXK08-088 | ウェポンシグニの下にデッキ上を置く |
+| `PLACE_DECK_TOP_UNDER_WEAPON_SIGNI` | 1 | 1 | WXK08-088 | あなたの＜ウェポン＞のシグニ1体を対象とし、デッキの一番上のカードをそれの下に置く |
 | `PLACE_LOOKED_CARD_UNDER_SIGNI` | 1 | 1 | WXK08-084 | あなたの対象のシグニ1体を選び、デッキの上から2枚のうち1枚をその下に置き、残りをデッキの一番下に置く |
-| `PLACE_TRASH_SIGNI_UNDER_ALL_WEAPON` | 1 | 1 | WXK08-030 | 全ウェポンシグニの下にトラッシュからシグニを1枚ずつ置く |
+| `PLACE_TRASH_SIGNI_UNDER_ALL_WEAPON` | 1 | 1 | WXK08-030 | あなたのすべての＜ウェポン＞のシグニの下に、それぞれトラッシュからシグニを1枚ずつ選んで置く |
 | `PRDI035_PARADISE_COLOR` | 1 | 1 | PR-Di035 | 次のアタックフェイズ開始時判定フラグをセット。 |
 | `PREVENT_LIFE_REFRESH_TRASH` | 1 | 1 | WXDi-P00-041 |  |
 | `PREVENT_OPP_UPKEEP` | 1 | 1 | WXK10-012 | このターン、対戦相手のセンタールリグとシグニはアップしない |
@@ -663,7 +663,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 ---
 
-## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 389 種）
+## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 390 種）
 
 他の STUB やパーサーが実行時に動的生成する `INTERNAL_*` 系などが大半。JSON には静的には現れない。
 
@@ -869,6 +869,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_PAY_LRIG_DOWN_VARIABLE` | 0 | 0 |  |  |
 | `INTERNAL_PAY_REMOVE_OPP_VIRUS` | 0 | 0 |  |  |
 | `INTERNAL_PAY_TRASH_ARTS_FROM_LRIG_DECK` | 0 | 0 |  |  |
+| `INTERNAL_PDTUW_PLACE` | 0 | 0 |  | あなたの＜ウェポン＞のシグニ1体を対象とし、デッキの一番上のカードをそれの下に置く |
 | `INTERNAL_PICK_TO_ENERGY` | 0 | 0 |  | 公開中のカード（stub.value）をデッキ/トラッシュからエナゾーンへ（handOrEnergy のエナ分岐）。 |
 | `INTERNAL_PICK_TO_HAND` | 0 | 0 |  | 公開中のカード（stub.value）をデッキ/トラッシュ/エナから手札へ（handOrField の手札分岐）。 |
 | `INTERNAL_PICK_TO_TRAP` | 0 | 0 |  |  |
@@ -883,7 +884,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_POWER_MOD_ALL_OPP` | 0 | 0 |  | 全相手シグニへのパワー修正 |
 | `INTERNAL_POWER_MOD_OPP_ONE` | 0 | 0 |  | 相手の1体にパワー修正 |
 | `INTERNAL_PTFR_CHOOSE_ZONE` | 0 | 0 |  | PLACE_TRAP_FROM_REVEALED用のゾーン選択 |
-| `INTERNAL_PTSUAW_PLACE` | 0 | 0 |  | ウェポン下シグニ配置の実行 |
+| `INTERNAL_PTSUAW_PLACE` | 0 | 0 |  | ウェポン下シグニ配置の実行（value＝"置き先,残りの置き先…"＝残りがあれば次の＜ウェポン＞へ） |
 | `INTERNAL_REMOVE_MIKOMIKO_GUARD_N` | 0 | 0 |  |  |
 | `INTERNAL_REMOVE_SIGNI_ZONE` | 0 | 0 |  | 選択したゾーンを削除してシグニをトラッシュへ |
 | `INTERNAL_REMOVE_VIRUS_AT_ZONE` | 0 | 0 |  |  |

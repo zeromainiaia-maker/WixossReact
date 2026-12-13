@@ -8865,6 +8865,59 @@ const scenarios = {
   // 🆕2026-09-29（報告 08499934 の同型）＝**コストで置く【チャーム】をプレイヤーが選ぶ**。
   //   `WXEX1-73-E2`【起】【チャーム】1枚をトラッシュ：相手シグニ1体のパワー－3000。自分のゾーン1と3にチャームを付け、
   //   **右（ゾーン3）のチャーム**を選ぶ。旧実装は左から自動＝ゾーン1のチャームが必ず外れた。
+  // 🆕2026-12-13（§5.8 キーフォーマットのレベル1・`WXK10-082`）＝【起】の**可変枚数**「【チャーム】を１枚以上トラッシュに置く」も
+  //   置く【チャーム】を選べる（旧＝【出】の画面だけ選べて、【起】は左のゾーンから自動）。ゾーン2と3にチャーム、枚数を1にして**ゾーン3**を選ぶ。
+  charmVarCostPick: {
+    title: '【起】の可変枚数で置く【チャーム】をゾーン3から選べる（WXK10-082）',
+    spec: {
+      hostSet: {
+        'field.lrig': ['WD03-002#1'],
+        'field.signi': [['WXK10-082#1'], ['WD01-013#h2'], ['WD01-014#h3']],   // ⚠リミット8に収める（§4.4-117）
+        'field.signi_down': [false, false, false],
+        'field.signi_charms': [null, 'WD01-013#c2', 'WD01-014#c3'],
+        'actions_done': [],
+      },
+      guestSet: {
+        'field.signi': [['WD01-013#g1'], null, null],
+      },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) {
+      await H.ensureMain();
+      await H.clickTestId('my-signi-zone-0');
+      await page.waitForTimeout(800);
+      const actBtn = page.getByRole('button', { name: /^【起】/ }).first();
+      if (!((await actBtn.count()) > 0 && await actBtn.isVisible().catch(() => false))) return { pass: false, detail: '前提崩れ＝【起】が提示されない' };
+      await actBtn.click().catch(() => {});
+      let plus = false, picked = false, fired = false;
+      for (let i = 0; i < 20; i++) {
+        await page.waitForTimeout(700);
+        await page.screenshot({ path: `${SHOT}/charmVarCostPick-${i}.png`, fullPage: true });
+        let did = null;
+        if (!plus) {
+          const b = page.getByRole('button', { name: '＋' }).first();
+          if (await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); plus = true; did = '＋'; }
+          else if (i > 3) return { pass: false, detail: '前提崩れ＝枚数のステッパーが出ない' };
+        } else if (!picked) {
+          const c = page.getByTestId('signiact-charm-1').first();   // 候補2番目＝ゾーン3のチャーム
+          if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked = true; did = 'charm-1'; }
+          else if (i > 6) return { pass: false, detail: '🔴置く【チャーム】の選択欄が出ない（左から自動のまま）' };
+        } else if (!fired) { did = await H.clickTestId('signiact-fire'); if (did) fired = true; }
+        if (!did && fired) did = await H.stdStep();
+        const st = await H.queryState();
+        const tr = (st?.host?.trashCards ?? []).map(String);
+        H.log(`  [${i}] -> ${did ?? 'なし'} | trash=${JSON.stringify(tr)} fired=${fired} stack=${st?.stackLen ?? '-'} pEff=${st?.pendingEffect ?? '-'}`);
+        if (fired && tr.some(n => n.includes('#c'))) {
+          return (tr.includes('WD01-014#c3') && !tr.includes('WD01-013#c2'))
+            ? { pass: true, detail: `選んだゾーン3のチャーム（ボーニャ）をトラッシュに置いた（trash=${JSON.stringify(tr)}）` }
+            : { pass: false, detail: `🔴選んだのと違うチャームを置いた（trash=${JSON.stringify(tr)}）` };
+        }
+      }
+      const fin = await H.queryState();
+      return { pass: false, detail: `決着しなかった（trash=${JSON.stringify(fin?.host?.trashCards)} fired=${fired}）` };
+    },
+  },
+
   charmCostPick: {
     title: 'コストで置く【チャーム】をゾーン3から選べる（左から自動にならない）',
     spec: {

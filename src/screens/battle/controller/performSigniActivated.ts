@@ -370,13 +370,11 @@ export const performSigniActivated = async (
       const n = charmTrashVarCount;
       if (n < charmVarActCost.min) return;
       if (n > 0) {
-        const newCharmsActV = [...(paid.field.signi_charms ?? [null, null, null])];
-        const movedActV: string[] = [];
-        for (let zi = 0; zi < newCharmsActV.length && movedActV.length < n; zi++) {
-          if (newCharmsActV[zi]) { movedActV.push(newCharmsActV[zi]!); newCharmsActV[zi] = null; }
-        }
-        if (movedActV.length < n) return;
-        paid = { ...paid, field: { ...paid.field, signi_charms: newCharmsActV }, trash: [...paid.trash, ...movedActV], last_charm_trash_count: n };
+        // 🆕2026-12-13（§5.8 `WXK10-082`）＝どれを置くかはプレイヤーの選択（`sel.charmPicks`・【出】の経路と同じ `payCharmTrash`）。
+        //   旧は左のゾーンから順に置いていた（どのシグニの【チャーム】を外すかを選べない）。
+        const charmPaidV = payCharmTrash(paid, n, sel.charmPicks);
+        if (!charmPaidV) return;
+        paid = { ...charmPaidV.state, last_charm_trash_count: n };
       } else {
         paid = { ...paid, last_charm_trash_count: 0 };
       }

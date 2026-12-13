@@ -139,7 +139,8 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
               const actVirusNeedSelect = oppVirusChoiceNeeded(op, virusNeededAct);
               const actVirusZones = virusPick.key === actVirusKey ? virusPick.zones : [];
               const actVirusSelectOk = !actVirusNeedSelect || actVirusZones.length === virusNeededAct;
-              const actCharmNeed = eff.cost?.charmTrash ?? 0;
+              // 🆕2026-12-13（§5.8 `WXK10-082`）＝可変枚数（`charmTrashVariable`）も選んだ枚数ぶん、置く【チャーム】を選ぶ（【出】の画面と同じ）。
+              const actCharmNeed = (eff.cost?.charmTrash ?? 0) || (eff.cost?.charmTrashVariable ? signiActCharmTrashVar : 0);
               const actAcceNeed = eff.cost?.acceTrash ?? 0;
               const actCharmCands = ownCharmCandidates(my);
               const actAcceCands = ownAcceCandidates(my);

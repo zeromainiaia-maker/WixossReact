@@ -4417,3 +4417,253 @@
 | WDK16 | WDK16-22 チャイルド・クッキー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
 | WDK17 | WDK17-022 アクター・ワードローブ | 修正 | WDK04-020 と同じ（回収先を使用時に宣言）。 |
 | SPK01 | SPK01-14 祝福の五光 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+
+## キーフォーマットのシグニ レベル1（2026-12-13・236枚・PLAN §5.8）
+
+### 確かめ方
+- キーフォーマットのパック（WXK01〜11・WDK01〜17・SPK01・PR）のレベル1シグニ236枚（うちバニラ24枚）。原文 → JSON → engine → 画面・CPU（【出】は `SigniOnPlayCostModal`／【起】は `SigniActivatedModal` → `performSigniActivated`／【自】は誘発の収集）の経路で照合。条件つきの効果は `behaviorAudit --force-cond` と盤面パッチで条件を満たして本体まで実行し、気になるものは engine 単体で受ける・断るの両側を実測した。【自】の誘発36種は収集関数を1つずつ読んだ（「能力を失う」は共通の入口 `effsOf` で効く）。
+
+### 横断で見つけたもの
+- **【起】の可変枚数「【チャーム】を１枚以上トラッシュ」で置く【チャーム】を選べなかった**（【出】の画面だけ選べた）⇒ 【起】の画面にも選ぶ欄・支払いは `payCharmTrash`（live 3効果のうち【起】は `WXK10-082`）。
+- **「＜ウェポン＞のシグニの下に置く」族が置き先を選べず／「すべての＜ウェポン＞」に1枚しか置かなかった**（`WXK08-088`・`WXK08-030-E2`）。
+- **「対戦相手のシグニ１体を対象とし、《黒》を支払ってもよい」の対象を支払いの後に選んでいた**（`WXK08-053`）。
+- 逆翻訳の表示だけの穴2つ＝デッキのシグニのレベルを変える効果（強制なのに「扱ってもよい」）・センタールリグのレベルの持ち主（「対戦相手の」が出ない）。
+
+| パック | カード | 結果 | メモ |
+|---|---|---|---|
+| PR | PR-K065B レゾネーター | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-049 コードライド　セグエイ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-050 コードライド　ショッピング | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-055 魔海の船員　ティーチ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-056 魔海の侯爵　フォルネウス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-061 幻怪　ヤマビコ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-062 幻怪　コダマ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-067 小罠　オレオレ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-068 小罠　カクヅケ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-078 コードライド　ポケバイ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-079 コードライド　タチスク | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-088 魔界の村襲い　アオオニ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-089 魔海の海蛇　レヴィアタン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-098 幻怪　ドライアド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-099 幻怪　トロルド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-108 小罠　アリジゴ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-109 小罠　ネズミコ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK01 | WXK01-122 サーバント　Ｏ４ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-043 偉智の遊　ユキアト | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-044 偉智の遊　ユビニン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-049 小装　ジッテ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-050 小装　イチヒト | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-055 箱英の発射　クウキホウ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-056 食英の係数　エンゲル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-061 円卓の妖魔　モルガン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-062 円卓の王妃　ギネヴィア | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-071 偉智の遊　サンポケ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-072 偉智の遊　モジアワセ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-081 小装　ファイアックス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-082 小装　ハナヤリ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-090 船英の速度　リュウスイ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-091 溜英の蛇口　スイソーザ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-099 処刑の執行　サンソン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK02 | WXK02-100 鳩の黒魔術　セミラミス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-038 魔界の鬼神　ヤクシニー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-040 紋英の採取　シモン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-043 幻怪　シルフ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-047 小罠　マーチヘア | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-051 偉智の遊　オシャブ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-057 小装　アスカロン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-061 コードライド　イチリンシャ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-065 魔界の破片　カガミ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-069 鏡英の拡大　ルーペ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-073 幻怪　モモイヌ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-077 棟梁の替玉　カゲムシャ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK03 | WXK03-081 小罠　ネムリネズミ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-039 羅植　アジサイ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-040 羅植　ボタン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-045 紅蓮の使い魔　モルモー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-046 紅蓮の使い魔　ミリア | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-051 コードイート　ネバアイス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-052 コードイート　モチアイス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-057 幻水　タイガーサラマン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-058 幻水　オタマ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-066 羅植　オバナ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-067 羅植　キヌガサ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-074 紅蓮の使い魔　スノーホワイト | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-075 紅蓮の使い魔　キマ | OK | 次の【出】のコストを《赤×1》減らす（`reduce_next_on_play_cost`・【出】の支払い画面で1回だけ引く）。 |
+| WXK04 | WXK04-082 コードイート　ブルーワイハ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-083 コードイート　ミズヨーカン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK04 | WXK04-090 幻水　コケケロ | OK | 手札に＜水獣＞のシグニが無ければトラッシュに置くしかない（選択肢の条件）。 |
+| WXK04 | WXK04-091 幻水　ウパルパ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-038 紅蓮の使い魔　マールト | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-041 コードイート　ミント | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-045 幻水　ヤドクケロ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-049 偉智の遊　アヒルタイチョー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-053 羅植　ゼフィラン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-054 羅植　サクララン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-055 コードライド　ドリカー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-056 小装　スレイヴ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-060 紅蓮の使い魔　グレモリー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-061 紅蓮の使い魔　ムムメメ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-062 魔海の赤将　ウルージ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-063 円英の流体　ハーゲン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-067 コードイート　ミズマン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-068 コートイート　バケプリ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-069 幻怪　タンコロ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-073 幻水　ミドカメ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-074 幻水　ネコケロ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-075 小罠　マックスジャック | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-076 魏軍の王佐　ジュンイク | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-037 ＧＦ　マスターキー | OK | 「このターン一度目」はシグニとルリグのアタックを合わせて数える（`ATTACK_ORDINAL_THIS_TURN`）。 |
+| WXK06 | WXK06-038 ＧＦ　ハンガー | OK | 「このターン三度目」＝同上。 |
+| WXK06 | WXK06-039 ＧＦ　機械工学と人類の歩み | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-044 コードメイズ　マリタイ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-045 コ－ドメイズ　サンドリア | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-046 コードメイズ　サマバ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-052 幻竜　ガルグ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-053 幻竜　エキドーナ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-054 幻竜　ナーガ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-064 ＧＦ　リュック | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-065 ＧＦ　スケッチブック | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-066 ＧＦ　レイノミガワリ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-075 コードメイズ　ブラノ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-076 コードメイズ　ブルーモ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-077 コードメイズ　ママプラ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-086 幻竜　チビドラ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-087 幻竜　ベビドラ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK06 | WXK06-088 幻竜　ボラゴ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-038 羅原　Tnt | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-039 羅原　Hxg | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-040 羅原　Sk | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-041 羅原　Lox | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-047 羅菌　カロテン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-048 羅菌　カリム | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-049 羅菌　シシツ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-055-CB 羅星　人生さんR | OK | 《羅星　人生さんB》の名前は全角・半角をそろえて比べる（NFKC）。 |
+| WXK07 | WXK07-056 羅星　サンレツ | OK | engine は「レベルは４になる」（強制）で正しい。逆翻訳が「レベル4として扱ってもよい」と表示していたのを直した。 |
+| WXK07 | WXK07-057 羅星　オリオネ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-063 羅原　Pbx | OK | 効果なし（バニラ）。 |
+| WXK07 | WXK07-064 羅原　Fg | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-065 羅原　Rsg | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-066 羅原　Ka | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-067 羅原　Otg | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-068 羅原　Pab | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-078 羅菌　ビタミンK | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-079 羅菌　パント | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-080 羅菌　ナイアン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-089 羅星　フレイネ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-090 羅星　ダンベラ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK07 | WXK07-091 羅星　ラグーネ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-038 コードＶＬ　家長むぎ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-039 コードＶＬ　鷹宮リオン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-045 炎魔の赤釜　ウコバク | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-046 炎魔の走牛　アグニ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-047 炎魔の赤豹　フラウロス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-053 小書　サーティ | 修正 | 「対戦相手のシグニ１体を対象とし、《黒》を支払ってもよい」の**対象を支払いの後で選んでいた**（断ると対象にもならない）⇒ 宣言 → 任意の《黒》→ 払ったら下にカードがあれば－3000・なければ－1000（manual・同じ形は live でこの1枚）。 |
+| WXK08 | WXK08-054 小書　ソウゾ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-064 コードＶＬ　雨森小夜 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-065 コードＶＬ　遠北千南 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-066 コードＶＬ　夕陽リリ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-075 炎魔の史実　リエル | OK | 「次のあなたのターンまで」＝次の相手ターン終了時まで（同じ期間）。 |
+| WXK08 | WXK08-076 炎魔の怪火　タウゴウ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-077 炎魔の嫉妬　ヘレ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-086 小書　アルベル | OK | 下に置かれたときだけ上の＜ウェポン＞に＋2000（`calcFieldPowers` の aboveSelf）。 |
+| WXK08 | WXK08-087 小書　ゴエティア | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK08 | WXK08-088 小書　キンウギ | 修正 | 「あなたの＜ウェポン＞のシグニ１体を対象とし」＝**置き先を選べず最初の＜ウェポン＞の下へ置いていた**⇒ ＜ウェポン＞が2体以上なら選ぶ（`PLACE_DECK_TOP_UNDER_WEAPON_SIGNI`）。同じハンドラ族の `WXK08-030-E2`（すべての＜ウェポン＞に1枚ずつ）も直した。 |
+| WXK09 | WXK09-043 切願の蒼天　アルペイオス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-044 濯義の蒼天　スサノオ | OK | トラッシュに＜天使＞3枚未満なら支払いを提示せず何もしない／3枚以上で払えば－2000・断れば何もしない（両側を実測）。 |
+| WXK09 | WXK09-045 膨潮の蒼天　ハルワタート | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-052 コードアート　Ｕ・Ｓ・Ｓ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-053 コードアート　Ｓ・Ｃ・Ｍ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-054 コードアート　Ｓ・Ｓ・Ｌ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-060 楽隊の童話　コケコブ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-061 塔上の童話　ラプンツ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-062 菓子の童話　レープクーヘン　 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-072 水源の蒼天　アナーヒター | OK | 効果なし（バニラ）。 |
+| WXK09 | WXK09-073 湖童の蒼天　アパーム | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-074 虹の蒼天　イシュチェル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-075 大蛇の蒼天　ヴァースキ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-085 コードアート　Ａ・Ｅ・Ｃ | OK | 効果なし（バニラ）。 |
+| WXK09 | WXK09-086 コードアート　Ｖ・Ｂ・Ｒ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-087 コードアート　Ｂ・Ｒ・Ｂ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-088 コードアート　Ｌ・Ｅ・Ｄ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-098 菓子の童話　ヘンゼル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-099 塔上の童話　フリン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK09 | WXK09-100 楽隊の童話　キャットレ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-034 コードＶＬ　戌亥とこ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-058 偉智の遊　ペパクラ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-060 羅植　ユキヤナギ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-061 密英の暗号　スキュタレー | OK | 戻さなければ手札から出さない／戻せばそのゾーンにレベル2の＜英知＞を出し【出】は発動しない（engine 単体で実測）。 |
+| WXK10 | WXK10-063 コードライド　ウンパン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-065 小装　クワナゴウ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-067 コードアンチ　モンデス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-068 羅原　Ｃ３H８ | OK | ①は対戦相手のセンタールリグのレベル（`lrigOwner:opponent`）。逆翻訳に「対戦相手の」が出ていなかったのを直した。 |
+| WXK10 | WXK10-069 炎魔の赤眼　アロケン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-071 魔海の金管　ベレト | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-073 技英の特異　シンギュラ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-075 コードイート　ラムネ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-076 コードメイズ　テトラポ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-077 水壺の蒼天　エウロス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-079 幻怪　モクダルマ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-081 幻水　ライムラス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-082 羅菌　オレイン | 修正 | 【起】の「【チャーム】を１枚以上トラッシュ」（可変枚数）＝**どの【チャーム】を置くかを選べず左のゾーンから置いていた**（【出】の画面だけ選べた）⇒ `SigniActivatedModal` に選ぶ欄・`performSigniActivated` は `payCharmTrash`（実機 `charmVarCostPick`）。バニッシュはトラッシュした枚数と同じレベル（`last_charm_trash_count`）。 |
+| WXK10 | WXK10-083 コードアート　Ｔ・Ｍ・Ｂ　 | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-085 小罠　トカゲビル | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-087 魏軍の果断　ガクシン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-088 幻竜　ボティス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-089 羅星　カニセー | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-090 小書　ガルドラ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK10 | WXK10-091 蛙王の童話　ハインリヒ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-027 舞踏の小悪　サユラギ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-032 小装　エナジェ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-045 羅星　ルシファスター | OK | 対戦相手のセンタールリグのレベル1につき－1000。逆翻訳の持ち主の表示を直した。 |
+| WXK11 | WXK11-049 羅植　ハルザクラ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-056 羅原　Ｇｔ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-061 コードイート　タパサキ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-063 希望の蒼天　マツユキ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-066 幻水　オタガメ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-067 羅菌　バオバブーン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-072 堕落の砲女　メツマ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK11 | WXK11-076 鳥王の童話　ベイア | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK01 | WDK01-016 コードライド　フツージ | OK | 効果なし（バニラ）。 |
+| WDK01 | WDK01-017 コードライド　ゴーカート | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK02 | WDK02-016 魔界の粘形　スライム | OK | 効果なし（バニラ）。 |
+| WDK02 | WDK02-017 魔海の不良　マノミン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK03 | WDK03-016 幻怪　ゴブリン | OK | 効果なし（バニラ）。 |
+| WDK03 | WDK03-017 幻怪　キュウソ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK04 | WDK04-016 小罠　クラウン・キャノン | OK | 効果なし（バニラ）。 |
+| WDK04 | WDK04-017 小罠　チェシャ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK05 | WDK05-T16 偉智の遊　イトデンワ | OK | 効果なし（バニラ）。 |
+| WDK05 | WDK05-T17 偉智の遊　ユキソリ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK05 | WDK05-R16 費英の購買　ショウヒゼ | OK | 効果なし（バニラ）。 |
+| WDK05 | WDK05-R17 国英の変動　エンダカ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK06 | WDK06-R16 小装　ククリ | OK | 効果なし（バニラ）。 |
+| WDK06 | WDK06-R17 小装　ヌンチャ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK06 | WDK06-C16 魏軍の議郎　ソウジン | OK | 効果なし（バニラ）。 |
+| WDK06 | WDK06-C17 魏軍の両斧　チョウリョウ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK07 | WDK07-E16 コードイート　グレゼリー | OK | 効果なし（バニラ）。 |
+| WDK07 | WDK07-E17 コードイート　スイカアイス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK07 | WDK07-Y16 羅植　パンジー | OK | 効果なし（バニラ）。 |
+| WDK07 | WDK07-Y17 羅植　マーガレット | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK08 | WDK08-Y16 幻水　スイギュ | OK | 効果なし（バニラ）。 |
+| WDK08 | WDK08-Y17 幻水　ケロモドキ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK08 | WDK08-L16 紅蓮の使い魔　アマデウス | OK | 効果なし（バニラ）。 |
+| WDK08 | WDK08-L17 紅蓮の使い魔　セルディッド | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK09 | WDK09-016 コードメイズ　カイユー | OK | 効果なし（バニラ）。 |
+| WDK09 | WDK09-017 コードメイズ　マリナカ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK10 | WDK10-016 幻竜　インプ | OK | 効果なし（バニラ）。 |
+| WDK10 | WDK10-017 幻竜　スクブス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK11 | WDK11-016 ＧＦ　コニー | OK | 効果なし（バニラ）。 |
+| WDK11 | WDK11-017 ＧＦ　ナイラ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK12 | WDK12-016 羅菌　コレステ | OK | 効果なし（バニラ）。 |
+| WDK12 | WDK12-017 羅菌　センイ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK13 | WDK13-016 羅星　カリフォルネ | OK | 効果なし（バニラ）。 |
+| WDK13 | WDK13-017 羅星　モンキーネ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK14 | WDK14-016 炎魔の迷光　イルリヒト | OK | 効果なし（バニラ）。 |
+| WDK14 | WDK14-017 炎魔の幸運　カウカス | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK15 | WDK15-016 小書　トンコウ | OK | 効果なし（バニラ）。 |
+| WDK15 | WDK15-017 小書　インペ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK16 | WDK16-16 コードＶＬ　文野環 | OK | 効果なし（バニラ）。 |
+| WDK16 | WDK16-17 コードＶＬ　黒井しば | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WDK17 | WDK17-016 舞踏の童話　アシェンプテル | OK | 効果なし（バニラ）。 |
+| WDK17 | WDK17-017 舞踏の童話　タウベズ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| SPK01 | SPK01-02 魔界の詩文　ダンテ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| SPK01 | SPK01-08 衆英の出資　クラファン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |

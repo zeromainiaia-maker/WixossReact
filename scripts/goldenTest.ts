@@ -237,6 +237,7 @@ import { processSeatJustFlags } from '../src/screens/battle/controller/justFlags
 import { makeTrigCtx } from '../src/screens/battle/controller/execCtxDeps';
 import { performSpell as performSpellForGolden } from '../src/screens/battle/controller/performSpell';
 import { performKeyPiece as performKeyPieceForGolden } from '../src/screens/battle/controller/performKeyPiece';
+import { performSigniActivated as performSigniActivatedForGolden } from '../src/screens/battle/controller/performSigniActivated';
 import { additionalUseCostOf, additionalUseCostCandidates, payAdditionalUseCost, additionalUseCostSelectionValid, additionalUseCostPayable, cpuAdditionalUseCostPicks } from '../src/screens/battle/additionalUseCost';
 import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from '../src/screens/battle/controller/artsUseTriggers';
 import { collectEnergyPowerTriggers } from '../src/screens/battle/controller/energyPowerWatch';
@@ -31612,12 +31613,15 @@ test('WXDi-P10-034: 次の自メインフェイズ開始時に表向き分岐ト
   test('(B7) 群A E2E: 下カード条件の成立/不成立で -3000/-1000 が排他になり自分のアタッカーは無傷', () => {
     const action = effectsMap.get('WXK08-053')!.find(e => e.effectId === 'WXK08-053-E1')!.action as
       { type: string; steps: EffectAction[] };
-    const replacement = action.steps[1];
+    // 🆕2026-12-13＝対象の宣言を支払いより前へ（`SELECT_TARGET_ONLY`→`STORE`→`OPTIONAL_COST`→`PAID_ADDITIONAL_COST`{置換の2枝}）。
+    //   置換の2枝は `PAID_ADDITIONAL_COST` の then＝宣言した対象（`storedTargetCards`）に効く。
+    const replacement = (action.steps[3] as { then: EffectAction }).then;
     const source = 'WXK08-053';
     const target = SIGNI_P3000;
     const under = SIGNI_L1;
     const resolve = (hasUnder: boolean) => {
       const ctx = mkCtx({ signi: [source, null, null] }, { signi: [target, null, null] }, source);
+      ctx.storedTargetCards = [target];
       if (hasUnder) ctx.ownerState.field.signi[0] = [under, source];
       return run(replacement, ctx);
     };
@@ -48833,7 +48837,8 @@ test('O-545: WXDi-P13-035-E2「対戦相手のシグニ１体を対象とし、�
   const eff = (effectsMap.get('WXDi-P13-035') ?? []).find(e => e.effectId === 'WXDi-P13-035-E2');
   ok(!!eff, 'WXDi-P13-035-E2: live effect exists');
   if (!eff) return;
-  const o1 = fresh(), o2 = fresh(), o3 = fresh();
+  // ⚠プールの札（`fresh()`）は【シャドウ】等で対象にならない札を引くことがある（2026-12-13 に `WXDi-D08-023` を引いて落ちた）＝能力の無いシグニを使う。
+  const [o1, o2, o3] = [...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'シグニ' && (!c.EffectText || c.EffectText.trim() === '-')).slice(0, 3).map(c => c.CardNum);
   const ctx = mkCtx({}, { signi: [o1, o2, o3] }, 'WXDi-P13-035');
   const r1 = runEffect(eff.action, ctx);
   ok(!r1.done, '対象を選ぶ対話が立つ');
@@ -103744,6 +103749,76 @@ test('2026-12-13 WXK04-053: 宣言した＜調理＞は場にあるかぎりア�
   eq(lim(r.ownerState), Infinity, '🔴好きな枚数（旧＝ログだけで上限は1のまま）');
   eq(lim({ ...r.ownerState, entered_at: { [cook]: 5 } } as PlayerState), undefined, '得た後に場に出直した札には効かない');
   eq(lim({ ...r.ownerState, abilities_removed: [cook], abilities_removed_info: { [cook]: { t: 4 } } } as PlayerState), undefined, '得た後に能力を失うと効かない');
+});
+
+test('2026-12-13 WXK08-053: 「対象とし、《黒》を支払ってもよい」は対象を先に宣言し、払ったら下の有無で −3000／−1000', () => {
+  const e = (effectsMap.get('WXK08-053') ?? []).find(x => x.effectId === 'WXK08-053-E1')!;
+  const steps = (e.action as SequenceAction).steps as (EffectAction & { id?: string; condition?: Condition; then?: EffectAction & { condition?: Condition; then?: { delta?: number; targetsStored?: boolean }; else?: { delta?: number; targetsStored?: boolean } } })[];
+  eq(steps[0]?.id, 'SELECT_TARGET_ONLY', '🔴対象の宣言が支払いより前（旧＝払ってから選んでいた）');
+  eq(steps[2]?.id, 'OPTIONAL_COST', '任意の《黒》');
+  eq(steps[3]?.condition?.type, 'PAID_ADDITIONAL_COST', '払ったときだけ');
+  eq(steps[3]?.then?.condition?.type, 'THIS_CARD_HAS_UNDER', '下にカードがあれば代わりに');
+  eq(steps[3]?.then?.then?.delta, -3000, '下あり＝−3000');
+  eq(steps[3]?.then?.else?.delta, -1000, '下なし＝−1000');
+  ok(steps[3]?.then?.then?.targetsStored === true && steps[3]?.then?.else?.targetsStored === true, '宣言した対象に');
+});
+
+test('2026-12-13 WXK08-088: デッキの一番上を置く＜ウェポン＞を選ぶ（旧＝最初の＜ウェポン＞に黙って置いた）', () => {
+  const ws = [...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('ウェポン')).slice(0, 3).map(c => c.CardNum);
+  const c = mkCtx({ signi: [ws[0], ws[1], ws[2]] }, {}, ws[0]);
+  const top = c.ownerState.deck[0];
+  const r0 = executeEffect({ effectId: 't', effectType: 'AUTO', action: { type: 'STUB', id: 'PLACE_DECK_TOP_UNDER_WEAPON_SIGNI' } as StubAction, duration: 'INSTANT', mandatory: true } as CardEffect, c);
+  ok(!r0.done && (r0 as { pending: { type: string } }).pending.type === 'CHOOSE', '🔴＜ウェポン＞が複数なら置き先を選ばせる');
+  const r = resumeChoose('zone_2', (r0 as { pending: never }).pending, { ...c, ownerState: r0.ownerState, otherState: r0.otherState, logs: r0.logs } as ExecCtx);
+  eq(JSON.stringify(r.ownerState.field.signi[2]), JSON.stringify([top, ws[2]]), '選んだ＜ウェポン＞の下に置く');
+  eq(r.ownerState.field.signi[0]?.length, 1, 'ほかの＜ウェポン＞には置かない');
+  const one = run({ type: 'STUB', id: 'PLACE_DECK_TOP_UNDER_WEAPON_SIGNI' } as StubAction, mkCtx({ signi: [ws[0], null, null] }, {}, ws[0]));
+  eq(one.ownerState.field.signi[0]?.length, 2, '＜ウェポン＞が1体ならそのまま置く');
+});
+
+test('2026-12-13 WXK08-030-E2: すべての＜ウェポン＞の下に、それぞれトラッシュのシグニを1枚ずつ置く（旧＝1体目にだけ）', () => {
+  const ws = [...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('ウェポン')).slice(0, 2).map(c => c.CardNum);
+  const other = [...(cardMap as Map<string, CardData>).values()].find(c => c.Type === 'シグニ' && !(c.CardClass ?? '').includes('ウェポン'))!.CardNum;
+  const c = mkCtx({ signi: [ws[0], other, ws[1]] }, {}, ws[0]);
+  const trashSigni = [...(cardMap as Map<string, CardData>).values()].filter(x => x.Type === 'シグニ').slice(10, 13).map(x => x.CardNum);
+  c.ownerState = { ...c.ownerState, trash: trashSigni } as PlayerState;
+  const r = run((effectsMap.get('WXK08-030') ?? []).find(x => x.effectId === 'WXK08-030-E2')!.action, c);
+  eq(r.ownerState.field.signi[0]?.length, 2, '1体目の＜ウェポン＞の下に1枚');
+  eq(r.ownerState.field.signi[2]?.length, 2, '🔴2体目の＜ウェポン＞の下にも1枚');
+  eq(r.ownerState.field.signi[1]?.length, 1, '＜ウェポン＞でないシグニには置かない');
+  eq(r.ownerState.trash.length, 1, 'トラッシュから2枚');
+});
+
+asyncTest('2026-12-13 WXK10-082: 【起】の「【チャーム】を好きな枚数トラッシュ」は選んだ【チャーム】を置く（旧＝左のゾーンから）', async () => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const [S1, S2] = [...cardMap.values()].filter(c => c.Type === 'シグニ').slice(0, 2).map(c => c.CardNum);
+  const me = mkState({ signi: ['WXK10-082', S1, S2] }) as PlayerState;
+  const [c1, c2] = fill(2);
+  me.field.signi_charms = [null, c1, c2];
+  const them = mkState({});
+  const row = {
+    room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+    turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3, host_state: me, guest_state: them,
+    game_logs: [], updated_at: '2026-12-13T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+    host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+    first_player_id: HOST, pending_spell: null, pending_effect: null, effect_stack: null,
+    winner_id: null, host_end_ack: false, guest_end_ack: false,
+  } as unknown as BattleStateRow;
+  const persist = createMemoryPersist(row);
+  const { io } = createHeadlessIo(persist);
+  const ctx = { bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST, isHost: true,
+    effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+    collectBoardDiff: ((h: PlayerState, g: PlayerState) => ({ entries: [], hostState: h, guestState: g })) as never, io } as never;
+  const eff = effectsMap.get('WXK10-082')!.find(e => e.effectId === 'WXK10-082-E1')!;
+  await performSigniActivatedForGolden('WXK10-082', eff, { costIndices: new Set<number>(), discardCostIndices: new Set<number>(), charmTrashVarCount: 1, charmPicks: [c2] }, {
+    actor: me, opponent: them, actorId: HOST, opponentId: GUEST, actorKey: 'host_state', energyPayPool: [],
+    energyTrashSubInfo: { wildcardInstIds: new Set(), colorOverrideMap: new Map(), keySubInstId: null },
+  } as never, ctx);
+  const after = persist.current()!.host_state;
+  ok(after.trash.includes(c2) && !after.trash.includes(c1), `🔴選んだ【チャーム】をトラッシュへ（旧＝左のゾーンの【チャーム】）: ${JSON.stringify(after.field.signi_charms)}`);
+  eq(after.field.signi_charms?.[1], c1, '選ばなかった【チャーム】は残る');
+  eq(after.last_charm_trash_count, 1, '置いた枚数の記録（同じレベルのシグニを対象に）');
 });
 
 // 🆕2026-12-13＝「このスペルを使用する際、使用コストとして追加で〜（してもよい）」は**使用時（カットインの前）に払う**（20枚）。

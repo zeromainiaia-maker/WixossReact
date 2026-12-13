@@ -3460,6 +3460,8 @@ function actionJa(a?: Action, effectType?: string): string {
           ? 'この方法でダウンしたルリグのレベルの合計'
         : (a.type === 'POWER_MODIFY_PER_LRIG_LEVEL' && a.sumFieldLrigLevels)
           ? '場にいるルリグのレベルの合計'
+        : a.type === 'POWER_MODIFY_PER_LRIG_LEVEL'
+          ? `${ownerJa(a.lrigOwner)}センタールリグのレベル`
         : (perJaMap[a.type] ?? a.type.replace('POWER_MODIFY_PER_', '') + '数');
       const d = a.deltaPerUnit ?? a.deltaPerLevel ?? a.deltaPerLife ?? a.deltaPerCharm ?? a.deltaPerCard ?? a.deltaPerVirus ?? a.delta ?? a.deltaPerColor ?? 0;
       // count!=='ALL' かつ self/any =「このシグニ」（常時自己強化）
@@ -4700,7 +4702,7 @@ function actionJa(a?: Action, effectType?: string): string {
       }
       if (a.id === 'DECK_SIGNI_LEVEL_OVERRIDE') {
         if (!a.deckSigniLevelOverride) return '[DECK_SIGNI_LEVEL_OVERRIDE: クラス／レベルなし（未指定・engine も何もしない）]';
-        return `このターン、あなたのデッキにある＜${a.deckSigniLevelOverride.story}＞のシグニのレベルを参照する場合、レベル${a.deckSigniLevelOverride.level}として扱ってもよい`;
+        return `このターン、あなたのデッキにある＜${a.deckSigniLevelOverride.story}＞のシグニのレベルは${a.deckSigniLevelOverride.level}になる`;
       }
       if (a.id === 'ALL_CENTER_LRIG_GAIN_TYPE_GAME_WIDE') {
         if (!a.gainedLrigType) return '[ALL_CENTER_LRIG_GAIN_TYPE_GAME_WIDE: タイプ名なし（未指定・engine も何もしない）]';

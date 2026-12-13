@@ -1,5 +1,14 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-13 キーフォーマットのレベル1シグニ 236枚を1枚ずつ照合（ユーザー指示・PLAN §5.8・CARD_REVIEW「キーフォーマットのシグニ レベル1」・v0.848）
+
+- **【起】の「【チャーム】を１枚以上トラッシュに置く」（可変枚数・`WXK10-082`）が置く【チャーム】を選べず左のゾーンから置いていた**＝真因は `SigniActivatedModal` の選ぶ欄の枚数が固定枚数（`charmTrash`）しか見ず、`performSigniActivated` が左から手書きのループで置いていた（【出】の経路は `payCharmTrash` で選べていた）⇒ 選ぶ欄に可変枚数も入れ、支払いは `payCharmTrash(paid, n, sel.charmPicks)`。CPU は省略＝左から（従来どおり）。
+- **`WXK08-088`「あなたの＜ウェポン＞のシグニ１体を対象とし、デッキの一番上をその下に置く」が置き先を選べなかった**／**`WXK08-030-E2`「すべての＜ウェポン＞の下にトラッシュのシグニを１枚ずつ」が1体にしか置かなかった**⇒ `PLACE_DECK_TOP_UNDER_WEAPON_SIGNI`（2体以上なら選ぶ・`INTERNAL_PDTUW_PLACE`）・`PLACE_TRASH_SIGNI_UNDER_ALL_WEAPON`（ゾーンごとにトラッシュのシグニを選ぶ・`INTERNAL_PTSUAW_PLACE`）。
+- **`WXK08-053`「対戦相手のシグニ１体を対象とし、《黒》を支払ってもよい」が支払いの後で対象を選んでいた**⇒ manual（宣言 → 任意の《黒》→ 下にカードがあれば－3000・なければ－1000）。同じ形（`TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST` の後ろが置換）は live でこの1枚。
+- 逆翻訳の表示＝`DECK_SIGNI_LEVEL_OVERRIDE`（強制）・`POWER_MODIFY_PER_LRIG_LEVEL` の持ち主。
+- ついでに直した golden の脆さ＝`O-545` の標本がプールの【シャドウ】持ちを引いて落ちた（能力の無いシグニに固定）。
+- 検証＝golden `2026-12-13` 新規4本（WXK08-053／WXK08-088／WXK08-030-E2／WXK10-082 を `performSigniActivated` で）＝それぞれ修正を外すと FAIL・全件 4869/4869 PASS・`npm run gates` 全緑・実機 `charmVarCostPick` PASS（修正を外すと「選ぶ欄が出ない」で FAIL）。`src/screens/` を触ったので実機必須。
+
 ## 2026-12-13 「このスペル（ピース）を使用する際、使用コストとして追加で〜」を使用時に払う（ユーザー指示「20枚の機構も直して」・v0.847）
 
 - **真因**＝追加コストを効果の**解決中**に `STUB{OPTIONAL_COST}` で払っていた＝相手のカットイン（ピースは打ち消しの応答窓）を見てから払うかを決められ、打ち消されれば払わずに済んだ。`WX21-Re18`（エナ2枚以上・必須）は払えなくても使えた。
