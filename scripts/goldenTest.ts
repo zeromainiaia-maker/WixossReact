@@ -334,7 +334,7 @@ import { buildDoubleFacedIndex, withTokenBackFaces } from '../src/utils/doubleFa
 import { formatAbReport, formatMarginLine, meanInterval, splitSeeds, summarizeAb, tCritical95, wilsonInterval, type AbGameResult } from './selfPlayStats';
 import { deckActionTypes, formatDeckCoverage, MECH_DECK, resolveSelfPlayDeck } from './selfPlayDecks';
 import { buildScanSpecs, firstDivergence, formatDivergeReport, SCAN_KNOBS, screenSpeedup, summarizeDiverge, type DivergeRun } from './cpuWeightScan';
-import { checkSpellUse, isSpellUseBlockedFor, spellExtraCosts } from '../src/screens/battle/spellUseGate';
+import { checkSpellUse, computeSpellEffectiveCost, isSpellUseBlockedFor, spellExtraCosts } from '../src/screens/battle/spellUseGate';
 import { allZoneBurstGrantMatches, resolveAllZoneBurstGrant } from '../src/screens/battle/allZoneBurst';
 import { clearTurnEndScopedState } from '../src/screens/battle/turnScopedState';
 import { pickCpuMainSpell } from '../src/screens/battle/cpuSpell';
@@ -103750,6 +103750,72 @@ test('2026-12-13 スペルカットインのピース（WXDi-P02-006）はアー
   const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performCutinUse.ts'), 'utf-8');
   ok(/isPieceCardType\(cutinCard\.Type\)\s*\n\s*\? \{ turn_pieces_used_names:/.test(src), '🔴ピースのカットインは turn_pieces_used_names に記録し USE_ARTS を積まない');
 }));
+
+// ── 2026-12-13 キーフォーマットのスペル照合 ──
+test('2026-12-13 WXK01-041-E2: 相手のターン終了時、手札0枚ならトラッシュから誘発する（手札があれば誘発しない）', () => {
+  const guest0 = { ...mkState({ hand: 0 }), trash: ['WXK01-041'] } as PlayerState;
+  const ids0 = collectTurnTriggers(trigCtx(HOST, HOST), 'ON_TURN_END', mkState({}), guest0).entries.map(e => e.effectId);
+  ok(ids0.includes('WXK01-041-E2'), `🔴手札0枚＝トラッシュのこのカードが誘発する（旧＝一度も誘発しなかった）: ${ids0}`);
+  // 「あなたの手札が０枚の場合」は解決時に確かめる（`resolveCondition`）＝旧は支払いだけを縛り、手札があっても戻れた。
+  const e2 = (effectsMap.get('WXK01-041') ?? []).find(e => e.effectId === 'WXK01-041-E2')!;
+  eq(JSON.stringify((e2 as { resolveCondition?: unknown }).resolveCondition), JSON.stringify({ type: 'HAND_COUNT', owner: 'self', operator: 'eq', value: 0 }),
+    '手札0枚は解決時の条件');
+  ok(!JSON.stringify(e2.action).includes('HAND_COUNT'), '支払いだけを縛る形は残っていない');
+  const own = collectTurnTriggers(trigCtx(HOST, HOST), 'ON_TURN_END', { ...mkState({ hand: 0 }), trash: ['WXK01-041'] } as PlayerState, mkState({})).entries.map(e => e.effectId);
+  ok(!own.includes('WXK01-041-E2'), `自分のターン終了時には誘発しない: ${own}`);
+});
+
+test('2026-12-13 WDK04-020 族: 回収先は使用時に宣言＝トラッシュに置いたシグニは回収できない（公式FAQ Q3）', () => {
+  for (const [num, story] of [['WDK04-020', 'トリック'], ['WDK09-022', '迷宮'], ['WDK10-022', '龍獣'], ['WDK15-022', 'ウェポン'], ['WDK17-022', '美巧']] as const) {
+    const signi = [...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes(story)).map(c => c.CardNum);
+    const act = ((effectsMap.get(num) ?? [])[0].action as import('../src/types/effects').ChooseAction).choices[0].action;
+    // ① トラッシュに＜X＞が無い＝場の1体をトラッシュに置いても、それは戻らない。
+    const c1 = mkCtx({ signi: [signi[0], null, null] }, {});
+    const r1 = run(act, c1);
+    ok(r1.ownerState.trash.includes(signi[0]), `${num}: 場の＜${story}＞はトラッシュに置かれる`);
+    ok(!r1.ownerState.hand.includes(signi[0]), `🔴${num}: トラッシュに置いたシグニは回収先に選べない（旧＝そのまま手札へ戻った）`);
+    // ② トラッシュに＜X＞がある＝宣言した札が手札に加わる。
+    const c2 = mkCtx({ signi: [signi[0], null, null] }, {});
+    c2.ownerState = { ...c2.ownerState, trash: [signi[1]] } as PlayerState;
+    const first = executeEffect({ effectId: 't', effectType: 'AUTO', action: act, duration: 'INSTANT', mandatory: true } as CardEffect, c2);
+    ok(!first.done && first.pending.type === 'SELECT_TARGET' && JSON.stringify(first.pending.candidates) === JSON.stringify([signi[1]]),
+      `${num}: 先に回収先（トラッシュの＜${story}＞）を宣言する`);
+    const r2 = finish(first, c2);
+    ok(r2.ownerState.hand.includes(signi[1]) && r2.ownerState.trash.includes(signi[0]), `${num}: 宣言した札が手札に加わる`);
+  }
+});
+
+test('2026-12-13 WDK07-Y20: 【シード】が無くてもデッキの一番上を【シード】として出す（公式FAQ Q3）', () => {
+  const c = mkCtx({}, {});
+  const top = c.ownerState.deck[0];
+  c.ownerState = { ...c.ownerState, field: { ...c.ownerState.field, signi_seeds: [null, null, null] } } as PlayerState;
+  const r = run({ type: 'STUB', id: 'SEED_HAND_AND_BLOOM_FROM_DECK_TOP' } as StubAction, c);
+  ok((r.ownerState.field.signi_seeds ?? []).includes(top), `🔴シードが無くてもデッキの一番上がシードになる（旧＝何もしなかった）: ${JSON.stringify(r.ownerState.field.signi_seeds)}`);
+});
+
+test('2026-12-13 WXK05-048: 使用コストの合計は０以下にならない（ほかの軽減と重ねても《無》1つは残る）', () => {
+  const card = cardMap.get('WXK05-048')!;
+  const lv5 = [...(cardMap as Map<string, CardData>).values()].find(c => c.Type === 'ルリグ' && c.Level === '5')!.CardNum;
+  const cost = (extra: Partial<PlayerState>) => {
+    const my = { ...mkState({ lrig: [lv5] }), ...extra } as PlayerState;
+    const op = mkState({});
+    const payer = buildArtsPayerCtx({ actor: my, opponent: op, isActorTurn: true, turnPhase: 'MAIN', cardMap: cardMap as Map<string, CardData>, effectsMap });
+    return computeSpellEffectiveCost({ card, my, op, cardMap: cardMap as Map<string, CardData>, effectsMap, payer });
+  };
+  eq(cost({}), '《無》×1', 'レベル5＝《無×6》から5減って《無×1》');
+  eq(cost({ next_spell_cost_reduction: [{ color: '無', count: 1 }] }), '《無》×1', '🔴ほかの軽減を重ねても合計は0にならない');
+});
+
+test('2026-12-13 WXK04-053: 宣言した＜調理＞は場にあるかぎりアクセを何枚でも付けられる（離れて戻ったら・能力を失ったら効かない）', () => {
+  const cook = [...(cardMap as Map<string, CardData>).values()].find(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('調理'))!.CardNum;
+  const c = mkCtx({ signi: [cook, null, null] }, {});
+  c.ownerState = { ...c.ownerState, entered_at: { [cook]: 0 }, ability_clock: 3 } as PlayerState;
+  const r = run((effectsMap.get('WXK04-053') ?? [])[0].action, c);
+  const lim = (st: PlayerState) => collectMultiAcceLimits(st, effectsMap, cardMap as Map<string, CardData>, c.otherState, true).get(cook);
+  eq(lim(r.ownerState), Infinity, '🔴好きな枚数（旧＝ログだけで上限は1のまま）');
+  eq(lim({ ...r.ownerState, entered_at: { [cook]: 5 } } as PlayerState), undefined, '得た後に場に出直した札には効かない');
+  eq(lim({ ...r.ownerState, abilities_removed: [cook], abilities_removed_info: { [cook]: { t: 4 } } } as PlayerState), undefined, '得た後に能力を失うと効かない');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

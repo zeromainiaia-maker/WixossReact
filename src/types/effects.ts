@@ -1012,6 +1012,8 @@ export interface CostScalingTerm {
    * 宣言 UI（`ArtsModal`）の選択肢は **0〜ベット枚数**になる（`CHOOSE.from_count` ではない）。
    */
   declaredMaxFromBet?: boolean;
+  /** 🆕2026-12-13（`WXK05-048`）＝「使用コストの合計は０以下にならない」＝ほかの軽減も含めた合計の下限（`computeSpellEffectiveCost`）。 */
+  floorTotal?: number;
 }
 
 /**

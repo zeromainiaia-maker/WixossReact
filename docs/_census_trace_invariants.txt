@@ -284,7 +284,7 @@ SPDi43-05-E2	base/both	選択肢なし・差分: 自制限: [なし]→[シグ�
 SPDi43-26-E1	base/both	選択肢なし・差分: WX24-P1-TK2A#1: (不在) → 自フリー ; 自エナ対象: 自エナ → 自デッキ[0]
 SPDi44-12-E2	base/both	選択肢なし・差分: 自状態 lrig_granted_auto_effects_until_opp_turn: なし → [{"effectId":"SPDi44-12-sub-E1","duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL","effectType":"CONTINUOUS","action":{"type":"STUB","id":"DAMAGE_REPLACE_BY_COST","damageReplaceByCost":{"options":[{"handDiscard":1},{"en…
 
-## I3（78効果）
+## I3（77効果）
 WX02-026-E1	base/both	失敗ログ「空きシグニゾーンなし（カード１枚配置不可）」・差分: 自デッキの並びが変わった（残り13枚） ; 自S対象1: 自シグニ1(上) → 自トラッシュ ; 自デッキ上対象2: 自デッキ[0] → 自シグニ1(上)
 WX11-025-E2	nofield/both	失敗ログ「並び替え対象が1体以下のためスキップ」・差分: 自S源: 状態[なし]→[ダウン]
 WX14-012-E1	base/both	失敗ログ「空きシグニゾーンなし（カード１枚配置不可）」・差分: 自デッキの並びが変わった（残り14枚） ; 自手札1: 自手札 → 自トラッシュ ; 自手札2: 自手札 → 自トラッシュ
@@ -362,7 +362,6 @@ WD20-018-E1	empty/both	失敗ログ「デッキの上から1枚を見る（該�
 WD22-036-G-E1	empty/both	失敗ログ「デッキの上から1枚を公開：甲冑　ローメイル（該当なし）」・差分: 自S対象0: 自シグニ0(上) → 自エナ ; 自状態 left_field_attrs: なし → {"自S対象0":{"power":12000,"level":4}}
 WD23-039-A-TRAP	full/accept	失敗ログ「空きシグニゾーンなし（カード１枚配置不可）」・差分: 自デッキの並びが変わった（残り13枚） ; 自状態 deck_shuffled_count: なし → 1
 WDK06-C20-E1	base/both	失敗ログ「ライズの条件を満たすシグニがない（三日の天下　アケチ配置不可）」・差分: 自S対象0: 自シグニ0(上) → 自トラッシュ ; 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ
-WDK07-Y20-E1	base/both	失敗ログ「SEED_HAND_AND_BLOOM_FROM_DECK_TOP: シードなし」・差分: 自S対象1: 自シグニ1(上) → 自トラッシュ ; 自状態 left_field_attrs: なし → {"自S対象1":{"power":3000,"level":2}}
 
 ## I4（140効果）
 WX01-080-E1	empty/both	ドロー: ログ1枚／移動0件

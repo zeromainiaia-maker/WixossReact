@@ -7,7 +7,7 @@ import { hasIgnoreLrigRestriction, type ArtsPayerCtx } from './artsUseGate';
 import { cardNameUseBlocked } from './cardNameUseBlock';
 import {
   applyContinuousCostDecreases, applyMeltFactPreUseCost, applySpecificCardCostReduction,
-  canAffordEnergyCostWithSubstitutes, canAffordWithOneWildCostSlot, computeArtsEffectiveCost, costReplacementOf, costScalingOf, parseGrowCost, removeNColorFromCost,
+  canAffordEnergyCostWithSubstitutes, canAffordWithOneWildCostSlot, addNColorToCost, computeArtsEffectiveCost, costReplacementOf, costScalingOf, parseGrowCost, removeNColorFromCost,
 } from './costs';
 import { energyPoolCardNums } from './energyPaySource';
 import { meetsRestriction } from './growLogic';
@@ -74,7 +74,14 @@ export function computeSpellEffectiveCost(p: {
   for (const r of my.next_spell_cost_reduction ?? []) cost = removeNColorFromCost(cost, r.color, r.count);
   // SPECIFIC_CARD_COST_REDUCE（タスク12(xci)）＝「《カード名》の使用コストは《無×N》減る」
   cost = applySpecificCardCostReduction(cost, card.CardName, payer.specificCardCostReductions);
-  return applyMeltFactPreUseCost(card.CardNum, cost, p.virusRemovalByZone);
+  cost = applyMeltFactPreUseCost(card.CardNum, cost, p.virusRemovalByZone);
+  // 🆕2026-12-13（`WXK05-048`）＝「このスペルの使用コストの合計は０以下にならない」＝全部の軽減のあとで下限まで《無》を戻す。
+  const floorTotal = Math.max(0, ...(costScalingOf(card.CardNum, p.effectsMap) ?? []).map(t => t.floorTotal ?? 0));
+  if (floorTotal > 0) {
+    const total = parseGrowCost(cost).reduce((sum, part) => sum + part.count, 0);
+    if (total < floorTotal) cost = addNColorToCost(cost, '無', floorTotal - total);
+  }
+  return cost;
 }
 
 /**

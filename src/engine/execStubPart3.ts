@@ -2981,6 +2981,18 @@ export function execStubPart3(
     };
     return done({ ...addLog({ ...ctx, ownerState: nextState }, `効果元シグニのアクセ${trashed.length}枚をトラッシュへ`), lastProcessedCards: trashed });
   }
+  // 表示: 宣言したシグニは場にあるかぎり、好きな枚数の【アクセ】を付けることができる
+  // GRANT_MULTI_ACCE_WHILE_ON_FIELD（`WXK04-053`）＝読み手は `collectMultiAcceLimits`。
+  if (stub.id === 'GRANT_MULTI_ACCE_WHILE_ON_FIELD') {
+    const targetsGM = stub.fixedCardNums ?? (stub.targetsStored ? (ctx.storedTargetCards ?? []) : []);
+    const onFieldGM = targetsGM.filter(n => fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === n));
+    if (onFieldGM.length === 0) return done(addLog(ctx, '対象のシグニがいない'));
+    const tGM = (ctx.ownerState.ability_clock ?? 0) + 0.5;
+    const mapGM = { ...(ctx.ownerState.multi_acce_unlimited_while_on_field ?? {}) };
+    for (const n of onFieldGM) mapGM[n] = tGM;
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, multi_acce_unlimited_while_on_field: mapGM } },
+      `${onFieldGM.map(n => ctx.cardMap.get(n.split('#')[0])?.CardName ?? n).join('・')}は場にあるかぎり、好きな枚数の【アクセ】を付けられる`));
+  }
   // MULTI_ACCE_LIMIT: アクセを特定枚数に制限（ログのみ）
   if (stub.id === 'MULTI_ACCE_LIMIT') {
     const acceCountMAL = countAcce(ctx.ownerState.field);

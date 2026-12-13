@@ -5107,6 +5107,8 @@ function actionRevivesSelfFromTrash(action: CardEffect['action']): boolean {
   const a = action as unknown as Record<string, unknown>;
   const src = a.source as { type?: string; owner?: string; filter?: { thisCardOnly?: boolean } } | undefined;
   if (a.type === 'ADD_TO_FIELD' && src?.type === 'TRASH_CARD' && src.owner === 'self' && src.filter?.thisCardOnly) return true;
+  // 2026-12-13＝「このカードをトラッシュから手札に加える」も同じ（`WXK01-041-E2`＝相手のターン終了時に一度も誘発していなかった）。
+  if (a.type === 'TRANSFER_TO_HAND' && src?.type === 'TRASH_CARD' && src.owner === 'self' && src.filter?.thisCardOnly) return true;
   if (Array.isArray(a.steps) && (a.steps as CardEffect['action'][]).some(actionRevivesSelfFromTrash)) return true;
   if (a.then && typeof a.then === 'object' && actionRevivesSelfFromTrash(a.then as CardEffect['action'])) return true;
   return false;

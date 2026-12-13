@@ -1391,6 +1391,8 @@ function parseCostScaling(text: string): CostScalingTerm[] | undefined {
     if (!parsed) return undefined;
     terms.push(...parsed);
   }
+  // 🆕2026-12-13（`WXK05-048`）＝「このスペルの使用コストの合計は０以下にならない」＝軽減のあとも合計1以上。
+  if (matched && terms.length > 0 && /使用コストの合計は[０0]以下にならない/.test(text)) terms[terms.length - 1] = { ...terms[terms.length - 1], floorTotal: 1 };
   return matched && terms.length > 0 ? terms : undefined;
 }
 
@@ -13630,6 +13632,35 @@ function replaceFirstLegacyReveal(action: EffectAction, replacement: RevealUntil
  * ⚠**立っているときだけ倒す**＝`upToCount` の書き方は live に2通りある（明示 `false` とキー無し）。
  *   どちらかへ機械的に寄せると**意味の変わらない差分が 36〜139効果**出て A/B 差分が読めなくなる（両方とも実測した）。
  */
+// 🆕2026-12-13（キーのスペル照合・公式FAQ `WDK04-020` Q3）＝「①対象の〈A〉を場からトラッシュに置く。そうした場合、
+//   あなたのトラッシュから対象の〈B〉を手札に加える」は**2つの対象を使用時に同時に選ぶ**＝トラッシュに置いたシグニは
+//   回収先に選べない。旧＝トラッシュに置いてから回収先を選んでいた（置いたばかりのシグニを戻せた）。
+//   ⇒ 回収先を先に宣言（`SELECT_TARGET_ONLY` → `STORE`）し、回収は宣言した札だけ（`targetsStored`）。
+function hoistDeclaredTrashRecoverTarget(action: EffectAction): void {
+  const visit = (a: EffectAction | undefined): void => {
+    if (!a || typeof a !== 'object') return;
+    if (a.type === 'CHOOSE') { for (const c of a.choices) visit(c.action); return; }
+    if (a.type === 'CONDITIONAL') { visit(a.then); visit(a.else); return; }
+    if (a.type !== 'SEQUENCE') return;
+    for (let i = 0; i + 1 < a.steps.length; i++) {
+      const tr = a.steps[i];
+      const cd = a.steps[i + 1];
+      if (tr.type !== 'TRASH' || tr.target?.type !== 'SIGNI' || tr.target.owner !== 'self') continue;
+      if (cd.type !== 'CONDITIONAL' || cd.condition.type !== 'IS_MY_TURN') continue;
+      const th = cd.then;
+      if (th.type !== 'TRANSFER_TO_HAND' || th.source.type !== 'TRASH_CARD' || th.source.owner !== 'self' || th.targetsStored) continue;
+      a.steps.splice(i, 2,
+        { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: { ...th.source } } as StubAction,
+        { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' } as StubAction,
+        tr,
+        { ...cd, then: { ...th, targetsStored: true } } as EffectAction);
+      return;
+    }
+    for (const st of a.steps) visit(st);
+  };
+  visit(action);
+}
+
 function normalizeStoredTargetUpToCount(action: EffectAction): void {
   // 宣言 → STORE のあとに続く「固定済みの帰結」から `upToCount` を落とす。
   const dropOnStored = (node: unknown): void => {
@@ -32996,6 +33027,11 @@ export function parseCardEffects(card: CardData): CardEffect[] {
   for (let i = 0; i < effects.length; i++) {
     const srcB = currentSourceTexts.get(effects[i].effectId);
     if (srcB) effects[i] = applyBanishBattleTiming(srcB, effects[i]);
+  }
+  for (const effect of effects) {
+    if (/対象の[^。]*を場からトラッシュに置く。そうした場合、[^。]*トラッシュから対象の/.test(currentSourceTexts.get(effect.effectId) ?? '')) {
+      hoistDeclaredTrashRecoverTarget(effect.action);
+    }
   }
   for (const effect of effects) normalizeCardNamesDeep(effect as unknown as Record<string, unknown>);
   _currentParseSourceTextStack.length = sourceTextDepth - 1;

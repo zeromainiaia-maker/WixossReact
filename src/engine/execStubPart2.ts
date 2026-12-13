@@ -3496,7 +3496,12 @@ export function execStubPart2(
   if (stub.id === 'SEED_HAND_AND_BLOOM_FROM_DECK_TOP') {
     const seedsSHAB = ctx.ownerState.field.signi_seeds ?? [null, null, null];
     const availSHAB = [0, 1, 2].filter(zi => seedsSHAB[zi] !== null);
-    if (availSHAB.length === 0) return done(addLog(ctx, 'SEED_HAND_AND_BLOOM_FROM_DECK_TOP: シードなし'));
+    // 🆕2026-12-13（公式FAQ `WDK07-Y20` Q3）＝【シード】が無くても、デッキの一番上は【シード】として出す
+    //   （旧＝シードが無いとここで降り、デッキの一番上を出さなかった）。
+    if (availSHAB.length === 0) {
+      return exec(({ type: 'STUB', id: 'INTERNAL_SEED_FROM_DECK_TOP_PLACE' } as StubAction) as EffectAction,
+        addLog(ctx, '手札に加える【シード】がない'));
+    }
     const optsSHAB = availSHAB.map(zi => {
       const seedName = ctx.cardMap.get(seedsSHAB[zi]!)?.CardName ?? seedsSHAB[zi]!;
       return {

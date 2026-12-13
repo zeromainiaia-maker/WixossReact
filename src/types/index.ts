@@ -582,6 +582,9 @@ export interface PlayerState {
   granted_effects?: Record<string, import('./effects').CardEffect[]>; // instanceId → 付与された CardEffect[]
   // 次の対戦相手のターン終了時までの付与効果（granted_effectsの長期版。UNTIL_OPP_TURN_END）
   granted_effects_until_opp_turn?: Record<string, import('./effects').CardEffect[]>;
+  // 🆕2026-12-13（`WXK04-053`）＝「それは場にあるかぎり『【常】：このシグニには好きな枚数の【アクセ】を付けることができる』を得る」。
+  //   instanceId → 得た時点（`ability_clock`＋0.5）。場を離れて戻った札・その後に能力を失った札には効かない（`collectMultiAcceLimits`）。
+  multi_acce_unlimited_while_on_field?: Record<string, number>;
   // このターンに自分のライフクロスがクラッシュされた枚数（LIFE_CRASHED_THIS_TURN 条件用。ターン開始時にリセット）
   life_crashed_this_turn?: number;
   /**

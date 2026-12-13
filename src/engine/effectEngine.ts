@@ -6220,6 +6220,12 @@ export function collectMultiAcceLimits(
         result.set(topNum, Math.max(result.get(topNum) ?? 1, limit));
       }
     }
+    // 🆕2026-12-13（`WXK04-053`・公式FAQ）＝効果で得た「好きな枚数の【アクセ】」。場を離れて戻った札（得た後に場に出た）・
+    //   得た後に能力を失った札には効かない。
+    const grantT = state.multi_acce_unlimited_while_on_field?.[topNum];
+    if (grantT !== undefined && enteredAt(state, topNum) <= grantT && grantSurvives(perCardLossOf(state, topNum), grantT)) {
+      result.set(topNum, Infinity);
+    }
   }
   return result;
 }
