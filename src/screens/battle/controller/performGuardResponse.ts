@@ -3,6 +3,7 @@ import { collectOppExtraGuardFromHand, collectOppGuardExtraColorlessCost } from 
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { LRIG_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken } from '../../../engine/execUtils';
 import { allowedLifeCrashCount, collectLifeCrashPreventions } from '../../../engine/lifeCrashGate';
+import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectAttackEndTriggers as pureCollectAttackEndTriggers, collectRuleHandDiscardTriggers, collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { clearEndOfAttackEffects } from '../attackDuration';
@@ -78,7 +79,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
           ctx.io.appendLogs([`ガード（${guardCardName}）（追加ガードカードなし）`]);
         }
       } else if (needsOppHandOrColorless) {
-        ctx.io.appendLogs([`ガード（${guardCardName}）＋追加コスト（手札か《無》）消費`]);
+        ctx.io.appendLogs([`ガード（${guardCardName}）＋追加コスト（手札か《無》）消費：${quotedNames(extraTrash, ctx.cardMap)}`]);
       } else if (extraEnergyCount > 0 && energyAfterGuard.length < my.energy.length) {
         ctx.io.appendLogs([`ガード（${guardCardName}）＋追加コスト《無》×${extraEnergyCount}消費`]);
       } else {
@@ -200,7 +201,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
         // ライフクラッシュ置換（ルリグアタック側の消費地点）＝ funnel で crashOneLife と同じ規則を通す。
         // ⚠「シグニによって」限定の宣言はここで**選ばれない**（従来は限定を見ずに消費していた）。
         const appliedL = applyMillReplacement(my, lrigCrashPicked.index, lrigCrashPicked.repl.count);
-        ctx.io.appendLogs([`ルリグアタック：${lifeCrashReplaceLog(lrigCrashPicked.repl)}`]);
+        ctx.io.appendLogs([`ルリグアタック：${lifeCrashReplaceLog(lrigCrashPicked.repl)}${appliedL.milled.length > 0 ? `：${quotedNames(appliedL.milled, ctx.cardMap)}` : ''}`]);
         newMyState = { ...appliedL.state, field: { ...my.field, lrig_attacked: false } };
       } else if (my.prevent_lrig_damage) {
         // 1回消費型の残り（「対戦相手の効果によってダメージを受けない」等・`PREVENT_DAMAGE_FROM_OPP_EFFECTS`）。

@@ -1,3 +1,4 @@
+import { quotedNames } from '../../../engine/movedNamesLog';
 import {collectOppSigniAttackResponses} from '../attackResponse';
 import { liveEffectsOf, liveAutoEffectsOf } from '../../../engine/triggerCollect';
 import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
@@ -144,7 +145,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
         const discardSet = new Set(idxSA);
         const discardedSA = my.hand.filter((_, i) => discardSet.has(i));
         my = { ...my, hand: my.hand.filter((_, i) => !discardSet.has(i)), trash: [...my.trash, ...discardedSA] };
-        ctx.io.appendLogs([`手札${discardedSA.length}枚を捨ててアタック制限を解除`]);
+        ctx.io.appendLogs([`手札${discardedSA.length}枚を捨ててアタック制限を解除：${quotedNames(discardedSA, ctx.cardMap)}`]);
       }
     }
 

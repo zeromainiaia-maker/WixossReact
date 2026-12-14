@@ -1,6 +1,7 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { coinPayableFor } from './costs';
+import { cardUseEffects } from './cardUseEffects';
 import { removalTargetExists } from './cpuArts';
 import { scoreCardUseGain, type LookaheadCtx } from './cpuLookahead';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
@@ -19,13 +20,13 @@ import { DEFAULT_CPU_POLICY } from './cpuPolicy';
  *   ②**先読みが無い／解けない**ときは構造だけで決める＝**ベットしないと除去の対象がいないが、ベットすれば対象がいる**ときだけ。
  *
  * ■ v1 の限界（honest defer）
- *   - **枚数を選べるベット（`variable`・live 1効果）は宣言しない**。固定枚数は選択肢の最小を使う。
+ *   - **枚数を選べるベット（`variable`・live 1効果＝`WX22-016`）はここでは扱わない**（数の宣言と一緒に `cpuArtsDeclare.ts` が組む）。固定枚数は選択肢の最小を使う。
  *   - アーツで**ベットによってコストが置き換わる札**（`check.betCost`）は、呼び出し側が置き換え後の額で支払いを組む。
  */
 
 /** ベットの宣言に必要な枚数（宣言できない形なら `null`）。 */
 export function cpuBetCoinsNeeded(effects: readonly CardEffect[]): number | null {
-  const spec = effects.find(e => e.effectType === 'ACTIVATED' && e.cost?.betOptions)?.cost?.betOptions;
+  const spec = cardUseEffects(effects).find(e => e.cost?.betOptions)?.cost?.betOptions;
   if (!spec || spec.variable || spec.options.length === 0) return null;
   const n = Math.min(...spec.options);
   return Number.isFinite(n) && n > 0 ? n : null;
@@ -73,7 +74,7 @@ export interface CpuBetInput {
 export function cpuBetCoinsFor(p: CpuBetInput): number {
   const n = cpuBetCoinsNeeded(p.effects);
   if (n === null || !cpuCanDeclareBet(p.actor, p.blockedSelf, p.kind, n)) return 0;
-  const acts = p.effects.filter(e => e.effectType === 'ACTIVATED');
+  const acts = cardUseEffects(p.effects);
   if (p.lookahead) {
     const plain = scoreCardUseGain(p.cardId, p.costCount, p.actor, p.opponent, p.lookahead, p.from);
     const bet = scoreCardUseGain(p.cardId, p.betCostCount, withCpuBet(p.actor, n), p.opponent, p.lookahead, p.from);

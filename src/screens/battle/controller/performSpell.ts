@@ -1,3 +1,4 @@
+import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectBlockLowCostSpellCount } from '../../../engine/effectEngine';
 import { addVirusJust } from '../../../engine/execUtils';
 import { initStack, pushToStack } from '../../../engine/effectStack';
@@ -223,7 +224,7 @@ export const performSpell = async (
       newMyState = paidUse.state;
       if (paidUse.label) ctx.io.appendLogs([paidUse.label]);
     } else if (useCostSpec && useCostHandIdx.length > 0) {
-      ctx.io.appendLogs([`使用時の任意支払い：手札${useCostHandIdx.length}枚を捨てて使用コストを軽減`]);
+      ctx.io.appendLogs([`使用時の任意支払い：手札${useCostHandIdx.length}枚を捨てて使用コストを軽減：${quotedNames(useCostHandIdx.map(i => my.hand[i]), ctx.cardMap)}`]);
     }
     if (betCost > 0) ctx.io.appendLogs([`ベット：コイン${betCost}枚消費`]);
     if (discardNums.length > 0) {

@@ -3,7 +3,10 @@ import type { CardEffect } from '../../types/effects';
 import { cardOf } from '../../engine/execUtils';
 import { collectCutinCandidates, type CutinCandidateInput } from './cutinCandidates';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
-import { energyCostToString, ignoreArtsCostColors, parseGrowCost } from './costs';
+import { encoreCostOf, energyCostToString, ignoreArtsCostColors, parseGrowCost } from './costs';
+import { encorePayable, payEncoreZones } from './encoreCost';
+import { cardUseEffects } from './cardUseEffects';
+import { CPU_ARTS_DECLINABLE_COST_KEYS, CPU_ARTS_PAYABLE_COST_KEYS } from './cpuArts';
 import { evaluateBoard, simulateEffect, type LookaheadCtx } from './cpuLookahead';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { paidFieldLevels, pickCpuResonaSelection, pickCpuResonaZone } from './cpuSummon';
@@ -84,6 +87,8 @@ export interface CpuCutinChoice {
   candidate: CutinCandidate;
   /** `performCutinUse` に渡すエナ pool index（レゾナでは空）。 */
   costIndices: Set<number>;
+  /** 🆕2026-12-15＝【アンコール】を宣言する（`costIndices` はそのエナを含む）。 */
+  encore?: boolean;
   /**
    * 🆕§5.6 `C-13`＝レゾナのカットインのときだけ（出現条件の支払いと配置先）。
    * ⚠実行は `performCutinUse` ではなく**人間と同じ `performSummonSigni`**（`tryCpuResona` と同じ形）。
@@ -97,11 +102,14 @@ const CPU_CUTIN_AUTO_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /** このカットインのコストを CPU が自動で払いきれるか。 */
-export function cpuCanAutoPayCutin(effect: CardEffect | undefined): boolean {
+export function cpuCanAutoPayCutin(effect: CardEffect | undefined, source?: EffectCutinCandidate['source']): boolean {
   const cost = effect?.cost;
   if (!cost) return true;
   return Object.entries(cost).every(([k, v]) =>
-    (Array.isArray(v) ? v.length === 0 : !v) || CPU_CUTIN_AUTO_PAYABLE_COST_KEYS.has(k));
+    (Array.isArray(v) ? v.length === 0 : !v) || CPU_CUTIN_AUTO_PAYABLE_COST_KEYS.has(k)
+    // 🆕2026-12-15＝ルリグデッキのアーツ＝実効コスト（`artsCostOf`）に入っている項と、宣言しなければ払わないもの（アンコール・ベット等）は妨げない。
+    //   🔴旧＝アンコール持ち8枚・ベット持ちのカットインのアーツを CPU が一度も使わなかった。
+    || (source === 'lrig_deck' && (CPU_ARTS_PAYABLE_COST_KEYS.has(k) || CPU_ARTS_DECLINABLE_COST_KEYS.has(k))));
 }
 
 /**
@@ -139,7 +147,7 @@ export interface CutinCounterScore {
 function scoreAfterOpponentCard(
   spellCardNum: string, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx,
 ): number | null {
-  const acts = lctx.effectsOf(spellCardNum).filter(e => e.effectType === 'ACTIVATED');
+  const acts = cardUseEffects(lctx.effectsOf(spellCardNum));
   if (acts.length === 0) return null;
   let owner = opp, other = cpu;
   for (const e of acts) {
@@ -222,6 +230,30 @@ function planResonaCutin(
 }
 
 /**
+ * 🆕2026-12-15（`O-592`）＝カットインで使うアーツに【アンコール】を宣言するか。
+ * 効果は宣言してもしなくても同じ＝**払うもの（エナ・コイン・キー）と手元に残るアーツの値段**だけを比べる。宣言しないなら `null`。
+ */
+function planCutinEncore(p: CpuCutinPickInput, candidate: EffectCutinCandidate, plainCost: Set<number>): CpuCutinChoice | null {
+  const policy = p.policy ?? DEFAULT_CPU_POLICY;
+  if (policy.artsDeclare <= 0 || !p.lookahead || candidate.source !== 'lrig_deck' || candidate.borrowedFromOppLrigTrash) return null;
+  const spec = encoreCostOf(candidate.card.CardNum, p.effectsMap);
+  if (!spec || p.my.blocked_actions?.includes('ENCORE') || !encorePayable(p.my, spec, p.cardMap)) return null;
+  const costIndices = selectEnergyIndicesForCost({
+    poolNums: p.energyPoolNums, cards: p.cards, costStr: cutinCostStr(candidate, p.artsCostOf) + energyCostToString(spec.energy),
+    isAffordable: (selectedNums, costStr) => p.isAffordable(selectedNums, costStr, candidate.card), reserve: p.energyReserve,
+  });
+  const zones = payEncoreZones(p.my, spec, p.cardMap);
+  if (!costIndices || !zones) return null;
+  const board = (st: PlayerState, energy: number, keep: boolean) => evaluateBoard({
+    ...st, energy: st.energy.slice(0, Math.max(0, st.energy.length - energy)),
+    lrig_deck: keep ? st.lrig_deck : st.lrig_deck.filter(id => id !== candidate.instanceId),
+  }, p.op, p.lookahead!);
+  const coinCost = spec.coins > 0 ? spec.coins * policy.betCoinValue : 0;
+  return board(zones.state, costIndices.size, true) - coinCost > board(p.my, plainCost.size, false)
+    ? { candidate, costIndices, encore: true } : null;
+}
+
+/**
  * CPU が**いま使うカットイン**を1つ選ぶ（使わないなら `null`＝呼び出し元はパスする）。
  * ⚠**1回の呼び出しで1つだけ**（窓は1回で閉じる）。
  */
@@ -232,7 +264,7 @@ export function pickCpuCutin(p: CpuCutinPickInput): CpuCutinChoice | null {
   const all = collectCutinCandidates({ ...p, responderId: p.cpuId });
   const candidates = all
     .filter((c): c is EffectCutinCandidate => c.kind === 'effect')
-    .filter(c => cpuCanAutoPayCutin(c.effect));
+    .filter(c => cpuCanAutoPayCutin(c.effect, c.source));
   const gainMin = (p.policy ?? DEFAULT_CPU_POLICY).cutinGainMin;
   const spellCardNum = p.pendingSpell?.card_num;
   /** その候補を撃つと決めたときの手（払えなければ `null`）。 */
@@ -263,7 +295,7 @@ export function pickCpuCutin(p: CpuCutinPickInput): CpuCutinChoice | null {
       || ((b.score?.gain ?? 0) - (a.score?.gain ?? 0))
       || (cutinCostTotal(a.candidate, p.artsCostOf) - cutinCostTotal(b.candidate, p.artsCostOf)));
     const best = ordered[0];
-    return { candidate: best.candidate, costIndices: best.costIndices };
+    return planCutinEncore(p, best.candidate, best.costIndices) ?? { candidate: best.candidate, costIndices: best.costIndices };
   }
   // ── 🆕§5.6 `C-13`＝レゾナのカットイン（出す先の選択が要るのでここで組む）──
   if (p.resonaBudget) for (const candidate of all) {

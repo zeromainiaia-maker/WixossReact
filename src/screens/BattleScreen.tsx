@@ -5,6 +5,7 @@ import type {User} from '@supabase/supabase-js';
 import type {BattleStateRow, PlayerState, CardData, StackEntry, EffectStack} from '../types';
 import {calcActiveCostMods, calcContinuousBlockedActions, collectColorlessOverrides, collectEnergyColorSubs, collectEnergyTrashSubstituteInfo, collectEnergyCostSubstitutes, collectEichiStubEffects, collectSpecificCardCostReductions, collectLrigNameAliases, collectArtsThresholdCostReductions, collectOppTurnArtsCostReductions, collectOppLrigAttackExtraCost, collectHandGuardIconClasses, collectGuardAlternativeCost, collectGuardTrashSelfSigni, collectContinuousGrantedKeywords, resolveForcedSigniAttack, collectGrowCostReductions} from '../engine/effectEngine';
 import {getCardNum, isHandGainBlockedForCost} from '../engine/effectExecutor';
+import {costLogLines, quotedNames} from '../engine/movedNamesLog';
 import {LRIG_BARRIER_CARD, countBarrierTokens, addBarrierTokens, virusJustCount} from '../engine/execUtils';
 import {repeatPerVirus} from './battle/controller/justFlags';
 import {initStack, pushToStack, confirmTurnOrder, confirmOppOrder, isReadyToResolve} from '../engine/effectStack';
@@ -2926,7 +2927,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
   // 🆕§5.6 `C-10` 第2段（2026-09-22）＝**本体は `controller/performCutinUse.ts`**（242行を逐語で移設し
   //   応答者をパラメータ化）。🔴**旧はこの式が画面の「自分」で閉じており、CPU はカットイン窓で常にパスするしかなかった。**
   //   ここは材料（応答者・エナ支払い元・画面だけが持つ口）を渡すだけ。
-  const handleCutinUse = async (candidate: CutinCandidate, costIndices: Set<number>, underTrashKeys: Set<string> = new Set(), betCoins = 0) =>
+  const handleCutinUse = async (candidate: CutinCandidate, costIndices: Set<number>, underTrashKeys: Set<string> = new Set(), betCoins = 0, encore = false) =>
     performCutinUse(candidate, costIndices, underTrashKeys, betCoins, selectedCutinExceed, {
       actor: my, opponent: op, actorId: user.id, actorIsHost: isHost, isActorTurn: isMyTurn,
       energyPayPool: myEnergyPayPool, enaAllMulti: myEnaAllMulti, enaMultiStripped: myEnaMultiStripped,
@@ -2939,7 +2940,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
         const { data, error } = await persist.fetchState();
         return { data: data ?? null, error: error ? { message: error.message } : null };
       },
-    });
+    }, encore);
 
   // フェイズ別・手札カードアクションを返す
   // カードを押したときの操作一覧（手札・トラッシュ・エナ・ルリグデッキ）＝本体は `battle/cardActions.ts`（純関数）。
@@ -3239,7 +3240,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     if (!negateEscape || selectedNegateEscape.size !== negateEscape.count || loading) return;
     const { zoneIndex, targetOpZone, cardNum, attackFieldTrashAlreadyPaid, attackHandDiscardAlreadyPaid } = negateEscape;
     const escaped = resolveNegateEscapeChoice(my, op, 'discard', cardNum, zoneIndex, selectedNegateEscape);
-    appendBattleLogs([`手札${negateEscape.count}枚を捨ててアタックを通した`]);
+    appendBattleLogs([`手札${negateEscape.count}枚を捨ててアタックを通した：${quotedNames([...selectedNegateEscape].map(i => my.hand[i]), battleCardMap)}`]);
     closeNegateEscape();
     // 無効化を解除した状態でアタックを再実行。zoneIndex=-1 はルリグアタック。
     if (zoneIndex < 0) {
@@ -4015,7 +4016,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
         const oppKey = isHost ? 'guest_state' : 'host_state';
         await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: oppKey, myState: pay.opState }));
       }
-      if (payLogs.length > 0) appendBattleLogs(payLogs);
+      const namedPayLogs = costLogLines(placedState, pay.paid, payLogs, battleCardMap);
+      if (namedPayLogs.length > 0) appendBattleLogs(namedPayLogs);
       const cName = battleCardMap.get(cardNum)?.CardName ?? cardNum;
       const costEntry: StackEntry = {
         id: generateUUID(),
@@ -4204,7 +4206,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
       <SpellCutinOverlays ctx={modalCtx} cutinSpellZoomed={cutinSpellZoomed} setCutinSpellZoomed={setCutinSpellZoomed} />
 
       {/* スペルカットインポップアップ（相手のスペル発動中に表示） */}
-      <CutinModal ctx={modalCtx} pendingCutinCard={pendingCutinCard} setPendingCutinCard={setPendingCutinCard} selectedCutinCost={selectedCutinCost} setSelectedCutinCost={setSelectedCutinCost} selectedCutinExceed={selectedCutinExceed} setSelectedCutinExceed={setSelectedCutinExceed} selectedCutinUnderTrash={selectedCutinUnderTrash} setSelectedCutinUnderTrash={setSelectedCutinUnderTrash} cutinBetAmount={cutinBetAmount} setCutinBetAmount={setCutinBetAmount} setCutinSpellZoomed={setCutinSpellZoomed} cutinCandidates={cutinCandidates} handleCutinPass={handleCutinPass} handleCutinUse={handleCutinUse} handleResonaCutinSelect={candidate => {
+      <CutinModal ctx={modalCtx} isEncore={isEncore} setIsEncore={setIsEncore} pendingCutinCard={pendingCutinCard} setPendingCutinCard={setPendingCutinCard} selectedCutinCost={selectedCutinCost} setSelectedCutinCost={setSelectedCutinCost} selectedCutinExceed={selectedCutinExceed} setSelectedCutinExceed={setSelectedCutinExceed} selectedCutinUnderTrash={selectedCutinUnderTrash} setSelectedCutinUnderTrash={setSelectedCutinUnderTrash} cutinBetAmount={cutinBetAmount} setCutinBetAmount={setCutinBetAmount} setCutinSpellZoomed={setCutinSpellZoomed} cutinCandidates={cutinCandidates} handleCutinPass={handleCutinPass} handleCutinUse={handleCutinUse} handleResonaCutinSelect={candidate => {
         if (candidate.kind !== 'resona') return;
         setPendingCutinCard(null);
         setSelectedResonaPayment([]);

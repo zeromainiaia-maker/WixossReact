@@ -23833,6 +23833,58 @@ scenarios.v319BorrowedArts = {
   },
 };
 
+// ── 2026-12-15（`V-337`）＝スペルカットインの支払い画面で【アンコール】を宣言できる ──────────
+// 🔴**実機が要る理由**＝切替ボタンと「宣言したら必要なエナが増える」表示は `CutinModal` だけが持つ。
+// 🔑観測点＝ON＝《アンダー・ワン》がルリグデッキに残りエナ2枚が減る／反転（OFF）＝ルリグトラッシュへ行きエナは減らない。
+const v337 = encore => ({
+  title: `V-337 カットインのアンコール（WX13-015・${encore ? '宣言する' : '宣言しない'}）`,
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD03-002#1'], 'field.signi': [null, null, null], 'field.signi_down': [false, false, false],
+      'lrig_deck': ['WX13-015#1'], 'lrig_trash': [], 'energy': ['WD03-010#401', 'WD03-010#402', 'WD03-010#403'], 'hand': [], 'trash': [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'trash': [], 'hand': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null,
+      pendingSpell: { caster_id: CPU_PLAYER_ID, card_num: 'WD01-018#900' } },
+  },
+  async drive(page, H) {
+    const st0 = await H.queryState();
+    if (!st0?.pendingSpell) return { pass: false, detail: '前提崩れ＝カットイン窓が開いていない' };
+    let opened = false, toggled = !encore, used = false;
+    const picked = new Set();
+    for (let s = 0; s < 25; s++) {
+      await page.waitForTimeout(800);
+      let did = null;
+      if (!opened) { did = await H.clickTextOrBtn(['アンダー・ワン']); if (did) opened = true; }
+      else if (!toggled) {
+        const b = page.getByTestId('cutin-encore-toggle').first();
+        if (await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); toggled = true; did = 'encore'; }
+      } else if (!used) {
+        for (let i = 0; encore && i < 2 && !did; i++) {
+          if (picked.has(i)) continue;
+          const c = page.getByTestId(`cutincost-energy-${i}`).first();
+          if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `energy-${i}`; }
+        }
+        if (!did) { await page.screenshot({ path: `${SHOT}/v337-${encore ? 'on' : 'off'}.png` }).catch(() => {}); did = await H.clickTextOrBtn(['カットイン使用']); if (did) used = true; }
+      }
+      const st = await H.queryState();
+      H.log(`  v337[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} logs=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+      if (used && !st?.pendingSpell && !st?.pendingEffect) {
+        const raw = await H.queryState();
+        const logs = (raw?.logTail ?? []).map(String);
+        const back = logs.some(l => l.includes('アンコール：アンダー・ワンをルリグデッキに戻す'));
+        const ena = raw?.host?.energy;
+        const n = Array.isArray(ena) ? ena.length : ena;
+        const ok = back === encore && n === (encore ? 1 : 3);
+        return { pass: ok, detail: `${ok ? '' : '🔴'}戻した=${back} 残りエナ=${n}（logs=${JSON.stringify(logs.slice(-5))}）` };
+      }
+    }
+    return { pass: false, detail: `決着せず（opened=${opened} toggled=${toggled} used=${used}）` };
+  },
+});
+scenarios.v337CutinEncore = v337(true);
+scenarios.v337CutinEncoreOff = v337(false);
+
 // ── 2026-12-05（§5.3 `O-579`・`V-320`）＝スペルカットインで使ったアーツの解決後に【自】が積まれる ──────────
 // 🔴**実機が要る理由**＝カットインの解決は画面の `performCutinUse`（スタックを通さない）。
 // 🔑観測点＝《アンチ・スペル》で打ち消した後、場の《幻怪電　ライジュウ》の「アーツを使用したとき」が誘発し、パワーが＋2000される。
@@ -70770,6 +70822,7 @@ scenarios.zoomOfficialPage = {
   },
 };
 order.push('zoomOfficialPage');
+order.push('v337CutinEncore', 'v337CutinEncoreOff');
 order.push('v320CutinArtsTrigger', 'v321SpellModeDeclare', 'v322EffectComplexRise', 'v323CoinActLabel');
 order.push('v324SpellVsProtected', 'v325LookOnlyLog', 'v326FollowingTurnBlock');   // 2026-12-05 レガシースペル監査
 order.push('v327BanishByEffectTrigger');

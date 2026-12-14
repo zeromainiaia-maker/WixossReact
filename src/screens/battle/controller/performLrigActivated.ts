@@ -1,3 +1,4 @@
+import { costLogLines } from '../../../engine/movedNamesLog';
 import { addVirusJust } from '../../../engine/execUtils';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { cardOf } from '../../../engine/effectExecutor';
@@ -84,6 +85,7 @@ export const performLrigActivated = async (
   const fieldBanishZones = sel.fieldBanishZones ?? new Set<number>();
   ctx.io.setLoading(true);
   try {
+    const costLogs: string[] = [];
     // エクシードコスト：センター → 左アシスト → 右アシストの順で下からN枚をルリグトラッシュへ
     const exceedCost = effect.cost?.exceed ?? 0;
     const newLrig     = [...my.field.lrig];
@@ -257,7 +259,7 @@ export const performLrigActivated = async (
         lrig_deck: paid.lrig_deck.filter(n => !exSet.has(n)),
         excluded: [...(paid.excluded ?? []), ...pickedExLrig],
       };
-      ctx.io.appendLogs([`ルリグデッキの${exileLrigCost.story ? `＜${exileLrigCost.story}＞の` : ''}ルリグ${pickedExLrig.length}枚をゲームから除外（コスト）`]);
+      costLogs.push(`ルリグデッキの${exileLrigCost.story ? `＜${exileLrigCost.story}＞の` : ''}ルリグ${pickedExLrig.length}枚をゲームから除外（コスト）`);
     }
     // charmTrash: 自分の場のチャームN枚をトラッシュ（ルリグ起動コスト）
     const charmTrashNLrig = effect.cost?.charmTrash ?? 0;
@@ -275,7 +277,7 @@ export const performLrigActivated = async (
       const beatPaidLg = payBeatSigniCost(paid, p.sourceCardNum ?? my.field.lrig.at(-1) ?? '', ctx.cardMap, effect.cost!.beat_signi!, sel.beatZones);
       if (!beatPaidLg.ok) { ctx.io.setLoading(false); return; }
       paid = beatPaidLg.state;
-      if (beatPaidLg.log) ctx.io.appendLogs([beatPaidLg.log]);
+      if (beatPaidLg.log) costLogs.push(beatPaidLg.log);
     }
     // 🆕**trapToHand**（§5.7 `S-31` ② 第6段・`WX21-003-E1`「あなたの【トラップ】１つを手札に加える：」）＝
     //   🔴**支払いも検算も無く、トラップを設置したまま撃てた**。
@@ -283,7 +285,7 @@ export const performLrigActivated = async (
       const trapPaid = payTrapToHandCost(paid, effect.cost.trapToHand, sel.trapPicks);
       if (!trapPaid) { ctx.io.setLoading(false); return; }
       paid = trapPaid.state;
-      ctx.io.appendLogs([`【トラップ】${trapPaid.moved.length}つを手札に加えた（コスト）`]);
+      costLogs.push(`【トラップ】${trapPaid.moved.length}つを手札に加えた（コスト）`);
     }
     // 🆕**fieldDown**（§5.7 `S-31` ② 第5段・`WXDi-P15-010-E2`「アップ状態の＜防衛派＞のシグニ１体をダウンする：」）＝
     //   🔴**この経路には支払いが1行も無く、シグニを1体もダウンさせずに撃てた**。
@@ -300,7 +302,7 @@ export const performLrigActivated = async (
       const lifePaidLg = payLifeOnPlayCost(paid, { life_crash: effect.cost.life_crash });
       if (!lifePaidLg) { ctx.io.setLoading(false); return; }
       paid = lifePaidLg.state;
-      if (lifePaidLg.logs.length > 0) ctx.io.appendLogs(lifePaidLg.logs);
+      if (lifePaidLg.logs.length > 0) costLogs.push(...lifePaidLg.logs);
     }
     // 🆕**trashArtsFromLrigDeck**（§5.7 `S-31` ② 第4段・live 5効果＝`WDK14-001-E3` ほか）＝
     //   「ルリグデッキから赤のアーツ1枚をルリグトラッシュに置く：」。
@@ -315,14 +317,14 @@ export const performLrigActivated = async (
         lrig_deck: paid.lrig_deck.filter(n => !artsNums.includes(n)),
         lrig_trash: [...paid.lrig_trash, ...artsNums],
       };
-      ctx.io.appendLogs([`ルリグデッキのアーツ${artsNums.length}枚をルリグトラッシュに置いた（コスト）`]);
+      costLogs.push(`ルリグデッキのアーツ${artsNums.length}枚をルリグトラッシュに置いた（コスト）`);
     }
     // 🆕**deckTrash**（§5.7 `S-31` ② 第3段）＝**この経路にも支払いが1行も無かった**。
     //   ⚠支払いは `payDeckTrashCost` 1本（場のシグニ【起】と同じ関数＝写経しない）。
     if (effect.cost?.deckTrash) {
       const dtPaidLg = payDeckTrashCost(paid, effect.cost.deckTrash);
       paid = dtPaidLg.state;
-      if (dtPaidLg.log) ctx.io.appendLogs([dtPaidLg.log]);
+      if (dtPaidLg.log) costLogs.push(dtPaidLg.log);
     }
     // removeOppVirus: 相手の場のウィルスN個を取り除く（ルリグ起動コスト）
     const removeVirusNLrig = effect.cost?.removeOppVirus ?? 0;
@@ -376,7 +378,7 @@ export const performLrigActivated = async (
         state: paid, zones: fieldBanishZones, cost: effect.cost, cardMap: ctx.cardMap,
       });
       paid = ftPaidLg.state;
-      if (ftPaidLg.log) ctx.io.appendLogs([ftPaidLg.log]);
+      if (ftPaidLg.log) costLogs.push(ftPaidLg.log);
     }
     const lrigTop = p.sourceCardNum ?? my.field.lrig.at(-1);
     const cardName = ctx.cardMap.get(lrigTop ?? '')?.CardName ?? 'ルリグ';
@@ -410,6 +412,9 @@ export const performLrigActivated = async (
       : initStack(turnPlayerId, entriesLG);
     const stateKey = p.actorKey;
     const oppStateKeyLrig: PlayerStateKey = p.actorKey === 'host_state' ? 'guest_state' : 'host_state';
+    // 🆕2026-12-15＝コストでトラッシュに置いた札の名前もログに出す。
+    const namedCostLogs = costLogLines(my, paid, costLogs, ctx.cardMap);
+    if (namedCostLogs.length > 0) ctx.io.appendLogs(namedCostLogs);
     await ctx.io.commit(reduceBattle(ctx.bs, {
       type: 'WRITE_STATE', myKey: stateKey, myState: paid, effectStack: newStack, clearPending: true,
       opp: newOpVirusStateLrig ? { key: oppStateKeyLrig, state: newOpVirusStateLrig } : undefined,

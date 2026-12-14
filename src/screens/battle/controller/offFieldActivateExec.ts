@@ -1,3 +1,4 @@
+import { costLogLines } from '../../../engine/movedNamesLog';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
@@ -55,7 +56,8 @@ export interface OffFieldActor {
       game_actions_done: isGameOnce ? [...(my.game_actions_done ?? []), effect.effectId] : my.game_actions_done,
     };
     const newOpVirusState = payment.op;
-    if (payment.logs.length > 0) ctx.io.appendLogs(payment.logs);
+    const namedHandCost = costLogLines(my, payment.my, payment.logs, ctx.cardMap);
+    if (namedHandCost.length > 0) ctx.io.appendLogs(namedHandCost);
     const cardName = ctx.cardMap.get(cardNum)?.CardName ?? cardNum;
     const entry: StackEntry = {
       id: generateUUID(),
@@ -121,6 +123,8 @@ export interface OffFieldActor {
       ctx.cardMap, energyPayPool, cardNum,
     );
     if (!payment) return; // 支払い不能（UI側でも無効化済み）
+    const namedCost = costLogLines(my, payment.my, [], ctx.cardMap);
+    if (namedCost.length > 0) ctx.io.appendLogs(namedCost);
     const isGameOnce = effect.usageLimit === 'once_per_game';
     // 🆕§5.6 `C-0`＝「**次に**それの【起】能力を使用する場合」＝一発なので使ったら落とす
     //   （場のシグニ【起】側の `performSigniActivated` と同じ funnel）。

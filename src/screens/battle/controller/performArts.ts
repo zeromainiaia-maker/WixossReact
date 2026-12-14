@@ -1,6 +1,7 @@
-import { collectOppTurnArtsCostReductions, keySlotCardNums } from '../../../engine/effectEngine';
+import { payEncoreZones } from '../encoreCost';
+import { quotedNames } from '../../../engine/movedNamesLog';
+import { collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
-import { cardOf } from '../../../engine/execUtils';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectMaterialUsedByPlayerTriggers as pureCollectMaterialUsedByPlayerTriggers } from '../../../engine/triggerCollect';
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
 import { isArtsUseBlockedFor, listBorrowedArts } from '../artsUseGate';
@@ -8,7 +9,7 @@ import { canUseArtsCondition } from '../battleUtils';
 import { cardNameUseBlocked } from '../cardNameUseBlock';
 import { reduceBattle } from '../controller/battleController';
 import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
-import { encoreCostOf, centerLrigUnderPoolOf, payCenterLrigUnder, paidEnergyColorsOf, handDiscardHistoryRecord } from '../costs';
+import { encoreCostOf, paidEnergyColorsOf, handDiscardHistoryRecord } from '../costs';
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
 import { removeKeyToLrigTrash } from '../keyZone';
 import { payUseTimeCost, resolveUseTimeCost } from '../useTimeCost';
@@ -188,8 +189,10 @@ export const performArts = async (
     });
     if (betCost > 0) ctx.io.appendLogs([`ベット：コイン${betCost}枚消費`]);
     if (boosting) ctx.io.appendLogs([`ブースト：追加エナコストを支払い`]);
+    const otherDiscardNums = [...discardIndices].map(i => my.hand[i]).filter(Boolean);
+    if (otherDiscardNums.length > 0) ctx.io.appendLogs([`コストで手札を捨てた：${quotedNames(otherDiscardNums, ctx.cardMap)}`]);
     if (useCostHandIdx.length > 0) {
-      ctx.io.appendLogs([`使用時の任意支払い：手札${useCostHandIdx.length}枚を捨てて使用コストを軽減`]);
+      ctx.io.appendLogs([`使用時の任意支払い：手札${useCostHandIdx.length}枚を捨てて使用コストを軽減：${quotedNames(useCostHandIdx.map(i => my.hand[i]), ctx.cardMap)}`]);
     }
     // 手札以外の支払い元（場のシグニをダウン/トラッシュ／ルリグデッキのアーツ／ライフクロス／キー）は
     // 手札 index と衝突しないので支払い済み状態へ重ねる。
@@ -224,28 +227,12 @@ export const performArts = async (
     // ⚠手札捨て（`handDiscardSigni`）は上の `discardIndices` 経路で既に払われている＝ここでは扱わない。
     if (encore) {
       const encSpec = encoreCostOf(card.CardNum, ctx.effectsMap);
-      if (encSpec?.exceed) {
-        // 🆕2026-12-07＝原文は「あなたの**センタールリグの**下から」（live 3枚とも）＝センターの下だけ・人間は画面で選ぶ
-        //   （`sel.encoreUnderIndices`）。未指定（CPU）は古い側から。旧＝エクシードと同じプール（アシストの下も）の先頭を自動で払っていた。
-        const poolEnc = centerLrigUnderPoolOf(paidWithUseCost);
-        const idxEnc = sel.encoreUnderIndices
-          ?? new Set(Array.from({ length: Math.min(encSpec.exceed, poolEnc.length) }, (_, i) => i));
-        const afterEnc = payCenterLrigUnder(paidWithUseCost, encSpec.exceed, idxEnc);
-        if (!afterEnc) return;   // 支払い不能（UI 側でも無効化済み・`finally` が loading を戻す）
-        paidWithUseCost = afterEnc;
-        ctx.io.appendLogs([`アンコール：センタールリグの下から${encSpec.exceed}枚（${[...idxEnc].map(i => cardOf(ctx.cardMap, poolEnc[i])?.CardName ?? poolEnc[i]).join('・')}）をルリグトラッシュに置いた`]);
-      }
-      if (encSpec?.trashOwnKey) {
-        // 🔴§5.6 `C-9` `R-46`＝増設枠しか無い盤面でも払える（旧はメイン枠決め打ちで「場にキーが無い」と止まっていた）。
-        const keyEnc = keySlotCardNums(paidWithUseCost)[0];
-        if (!keyEnc) return;     // 場にキーが無い（UI 側でも無効化済み）
-        const encRemoval = removeKeyToLrigTrash(paidWithUseCost.field, paidWithUseCost.lrig_trash, keyEnc);
-        paidWithUseCost = {
-          ...paidWithUseCost,
-          lrig_trash: encRemoval.lrigTrash,
-          field: encRemoval.field,
-        };
-        ctx.io.appendLogs(['アンコール：キー1枚を場からルリグトラッシュに置いた']);
+      if (encSpec) {
+        // ⚠原文は「あなたの**センタールリグの**下から」＝アシストの下は使えない。人間は画面で選ぶ（`sel.encoreUnderIndices`）・CPU は古い側から。
+        const encPaid = payEncoreZones(paidWithUseCost, encSpec, ctx.cardMap, sel.encoreUnderIndices);
+        if (!encPaid) return;   // 支払い不能（UI 側でも無効化済み・`finally` が loading を戻す）
+        paidWithUseCost = encPaid.state;
+        if (encPaid.logs.length > 0) ctx.io.appendLogs(encPaid.logs);
       }
     }
     if (encore) ctx.io.appendLogs([`アンコール：${card.CardName}を${borrowedInst ? '持ち主の' : ''}ルリグデッキに戻す`]);

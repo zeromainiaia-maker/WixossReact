@@ -1,3 +1,4 @@
+import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
 import { additionalUseCostOf, cpuAdditionalUseCostPicks } from '../additionalUseCost';
 import { canSigniAttack } from '../signiAttackGate';
@@ -617,7 +618,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
           undefined, 1, [], { id: CPU_PLAYER_ID, key: 'guest_state' }, c);
       },
       fetchLatest: async () => ({ data: (await d.fetchLatest?.()) ?? null, error: null }),
-    });
+    }, choice.encore);
     return true;
   };
 
@@ -667,7 +668,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     const payer = input.payer;
     const choice = preset ?? pick(input);
     if (!choice) return false;
-    if (isActorTurn) d.observeChoice?.({ kind: 'arts', choice: { card: choice.card, check: choice.check, kinds: choice.kind === 'plan' || choice.kind === 'attack' ? [] : [choice.kind], costIndices: choice.costIndices, betCoins: choice.betCoins ?? 0, borrowedInst: choice.borrowedInst, useCostPayKeys: choice.useCostPayKeys }, pool: payer.energyPayPool, turnPhase });
+    if (isActorTurn) d.observeChoice?.({ kind: 'arts', choice: { card: choice.card, check: choice.check, kinds: choice.kind === 'plan' || choice.kind === 'attack' ? [] : [choice.kind], costIndices: choice.costIndices, betCoins: choice.betCoins ?? 0, borrowedInst: choice.borrowedInst, useCostPayKeys: choice.useCostPayKeys, declare: choice.declare }, pool: payer.energyPayPool, turnPhase });
     appendBattleLogs([`[CPU] アーツを使用: ${choice.card.CardName}`]);
     // ⚠**安全弁＝実行より先に「使った」履歴を確定させる**。`performArts` は使用不能を検出すると
     //   **何も書かずに return** するので、履歴を実行の成否に委ねると CPU が同じ札を選び直して
@@ -678,7 +679,10 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     };
     await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: artsActor }));
     // 🆕2026-09-22＝ベットは人間と同じ口（`betCoins`）で宣言する（判断は `cpuBet.ts`）。
-    await performArts(choice.card, { costIndices: choice.costIndices, betCoins: choice.betCoins, fromOppLrigTrash: choice.borrowedInst, useCostPayKeys: choice.useCostPayKeys }, {
+    await performArts(choice.card, { costIndices: choice.costIndices, betCoins: choice.betCoins, fromOppLrigTrash: choice.borrowedInst, useCostPayKeys: choice.useCostPayKeys,
+      // 🆕2026-12-15＝アンコール・ブースト・選ぶ数の宣言（`cpuArtsDeclare.ts`）。
+      encore: choice.declare?.encore, discardIndices: choice.declare?.encoreDiscard, boosting: choice.declare?.boosting,
+      declaredChooseCount: choice.declare?.declaredChooseCount }, {
       actor: artsActor, opponent: huSt,
       actorId: CPU_PLAYER_ID, actorKey: 'guest_state',
       isActorTurn,
@@ -768,7 +772,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       case 'offFieldActivate': return tryCpuOffFieldActivated(actorState, phase, move.choice);
       case 'arts': return tryCpuUseArts(actorState, phase, pickCpuOffensiveArts,
         { card: move.choice.card, check: move.choice.check, kind: move.choice.kinds[0] ?? 'removal', costIndices: move.choice.costIndices, betCoins: move.choice.betCoins,
-          borrowedInst: move.choice.borrowedInst, useCostPayKeys: move.choice.useCostPayKeys });
+          borrowedInst: move.choice.borrowedInst, useCostPayKeys: move.choice.useCostPayKeys, declare: move.choice.declare });
       case 'spell': return tryCpuMainSpell(actorState, move.choice);
       case 'assistGrow': return tryCpuAssistGrow(actorState, phase, move);
       case 'resona': return phase === 'MAIN' ? tryCpuResona(actorState, move) : false;
@@ -1059,7 +1063,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         const discardedCpu = newCpuSt.hand.slice(0, 1);
         newCpuSt = { ...newCpuSt, hand: newCpuSt.hand.slice(1), trash: [...newCpuSt.trash, ...discardedCpu],
           lrig_upkeep_condition: undefined, field: { ...newCpuSt.field, lrig_down: false } };
-        appendBattleLogs(['[CPU] センタールリグのアップ条件：手札を1枚捨ててアップ']);
+        appendBattleLogs([`[CPU] センタールリグのアップ条件：手札を1枚捨ててアップ：${quotedNames(discardedCpu, battleCardMap)}`]);
       } else {
         newCpuSt = { ...newCpuSt, lrig_upkeep_condition: undefined };
         appendBattleLogs(['[CPU] センタールリグのアップ条件（未払い）→ダウン状態でターン開始']);

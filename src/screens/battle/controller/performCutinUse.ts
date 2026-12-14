@@ -9,7 +9,8 @@ import { collectResolvedEffectTriggers } from './stackResolve';
 import { makeBoardDiffCollector } from './boardDiffTriggers';
 import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { applyForcedTurnEnd } from '../turnScopedState';
-import { paidEnergyColorsOf, parseGrowCost } from '../costs';
+import { encoreCostOf, paidEnergyColorsOf, parseGrowCost } from '../costs';
+import { encorePayable, payEncoreZones } from '../encoreCost';
 import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
 import { payUnderSelfTrash } from '../underAnySigniCost';
 import { removeKeyToLrigTrash } from '../keyZone';
@@ -83,6 +84,8 @@ export const performCutinUse = async (
   p: PerformCutinUseActor = null as never,
   ctx: PerformCtx = null as never,
   ui: PerformCutinUseUi = null as never,
+  /** 🆕2026-12-15＝【アンコール】を宣言したか（ルリグデッキのアーツだけ）。エナは `costIndices` に含めて選ぶ。 */
+  encore = false,
 ) => {
   const fillDeployCaps = makeFillDeployCaps({ cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
     if (!ctx.bs.pending_spell || ui.loading) return;
@@ -176,8 +179,14 @@ export const performCutinUse = async (
       // 🆕§5.3 `O-586`（2026-12-04）＝`PR-433` で借りた**相手のルリグトラッシュのアーツ**。持ち主は相手（＝スペルを使った側）
       //   ＝使ったら相手のルリグトラッシュの一番上へ（公式FAQ①）・自分のルリグデッキ／ルリグトラッシュは動かさない・許可は消す。
       const borrowedCutin = candidate.borrowedFromOppLrigTrash === true && newCasterState.lrig_trash.includes(cutinInstanceId);
+      // 🆕2026-12-15＝この窓でも【アンコール】を宣言できる（`performArts` と同じ支払い＝`encoreCost.ts`）。
+      //   🔴旧＝宣言する口が無く、スペルカットインで使うアンコール持ち（`WX13-015` ほか8枚）は必ずルリグトラッシュへ行っていた。
+      const encSpecC = encore && source === 'lrig_deck' ? encoreCostOf(cutinCard.CardNum, ctx.effectsMap) : null;
+      if (encSpecC && !encorePayable(p.actor, encSpecC, ctx.cardMap, betCoins)) return;
+      const encCoinC = encSpecC?.coins ?? 0;
       if (borrowedCutin) {
-        newCasterState = { ...newCasterState, lrig_trash: [...newCasterState.lrig_trash.filter(id => id !== cutinInstanceId), cutinInstanceId] };
+        newCasterState = { ...newCasterState, lrig_trash: [...newCasterState.lrig_trash.filter(id => id !== cutinInstanceId), ...(encSpecC ? [] : [cutinInstanceId])],
+          ...(encSpecC ? { lrig_deck: [cutinInstanceId, ...newCasterState.lrig_deck] } : {}) };
       }
       if (source === 'lrig_deck') {
         // ルリグデッキから使用: デッキから取り出してルリグトラッシュへ
@@ -187,8 +196,8 @@ export const performCutinUse = async (
           : [...p.actor.lrig_deck.slice(0, lrigIdx), ...p.actor.lrig_deck.slice(lrigIdx + 1)];
         cutinPaid = cutinPay.applyTo({
           ...p.actor,
-          lrig_deck: newLrigDeck,
-          lrig_trash: borrowedCutin ? p.actor.lrig_trash : [...p.actor.lrig_trash, actualId],
+          lrig_deck: encSpecC && !borrowedCutin ? [actualId, ...newLrigDeck] : newLrigDeck,
+          lrig_trash: borrowedCutin || encSpecC ? p.actor.lrig_trash : [...p.actor.lrig_trash, actualId],
           ...(borrowedCutin ? { opp_lrig_arts_usable_this_turn: (p.actor.opp_lrig_arts_usable_this_turn ?? []).filter(e => e.cardNum !== cutinInstanceId) } : {}),
           trash: [...p.actor.trash, ...paidNums],
           // 🆕2026-12-13＝**ピース（`WXDi-P02-006`）はアーツではない**＝アーツの使用記録（回数・名前・色・【チェイン】の消費）を積まない。
@@ -267,6 +276,13 @@ export const performCutinUse = async (
           };
         }
       }
+      if (encSpecC) {
+        const encPaid = payEncoreZones(cutinPaid, encSpecC, ctx.cardMap);
+        if (!encPaid) return;
+        cutinPaid = encPaid.state;
+        if (encPaid.logs.length > 0) ctx.io.appendLogs(encPaid.logs);
+        ctx.io.appendLogs([`アンコール：${cutinCard.CardName}を${borrowedCutin ? '持ち主の' : ''}ルリグデッキに戻す`]);
+      }
       // §5.3 `O-117`＝**カットイン窓の支払いもエナの色を記録する**。
       // 🔴**実機（`b21end5colors`）で捕まえた片肺**＝`performArts`（通常のアーツ使用）にだけ記録を足したところ、
       //   カットイン窓は**別の支払いサイト**なので `WX05-016` が 5色払っても条件不成立のままだった。
@@ -299,15 +315,15 @@ export const performCutinUse = async (
       }
       cutinPaid = {
         ...cutinPaid,
-        coins: Math.max(0, cutinPaid.coins - betCost),
-        coins_paid_this_turn: (cutinPaid.coins_paid_this_turn ?? 0) + betCost, // COINS_PAID_THIS_TURN
-        ...(betCost > 0 ? { actions_done: [...(cutinPaid.actions_done ?? []), 'COIN_SPENT'] } : {}),
+        coins: Math.max(0, cutinPaid.coins - betCost - encCoinC),
+        coins_paid_this_turn: (cutinPaid.coins_paid_this_turn ?? 0) + betCost + encCoinC, // COINS_PAID_THIS_TURN
+        ...(betCost + encCoinC > 0 ? { actions_done: [...(cutinPaid.actions_done ?? []), 'COIN_SPENT'] } : {}),
         is_betting_this_effect: betCost > 0 ? true : undefined,
         bet_coins_paid: betCost > 0 ? betCost : undefined,
       };
       if (betCost > 0) ctx.io.appendLogs([`ベット：コイン${betCost}枚消費`]);
       // ON_COIN_PAID（C1 配線・カットインのベット）: 支払い後の盤面で反応【自】を収集しスタックへ積む。
-      const cutinCoin = betCost + abilityCoin > 0
+      const cutinCoin = betCost + abilityCoin + encCoinC > 0
         ? collectCoinPaidTriggersFor(ctx, p.actorId, cutinPaid, newCasterState)
         : { entries: [] as StackEntry[], usedIds: [] as string[] };
       cutinPaid = applyCoinPaidUsed(cutinPaid, cutinCoin); // 《ターン1回/2回》消化を永続化

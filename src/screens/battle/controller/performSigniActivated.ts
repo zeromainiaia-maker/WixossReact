@@ -1,3 +1,4 @@
+import { costLogLines } from '../../../engine/movedNamesLog';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { addVirusJust } from '../../../engine/execUtils';
 import { beatSigniCostCount, cardOf, payBeatSigniCost, removeFromField } from '../../../engine/effectExecutor';
@@ -93,6 +94,7 @@ export const performSigniActivated = async (
   }
   ctx.io.setLoading(true);
   try {
+    const costLogs: string[] = [];
     // エナコストを支払う（色コスト + energyTrash指定コスト）＝支払い元は funnel 1本（§6.4）。
     // ⚠energyTrash 系は**エナゾーン専用**のコストなので pool ではなく my.energy の index を渡す。
     const signiActPay = planEnergyPayment(my, p.energyPayPool, costIndices, energyTrashIndices);
@@ -296,7 +298,7 @@ export const performSigniActivated = async (
       const hbPaid = payHandBottomDeckCost(paid, discardCostIndices, effect.cost.handBottomDeck);
       if (!hbPaid) { ctx.io.setLoading(false); return; }
       paid = hbPaid.state;
-      ctx.io.appendLogs([`手札${hbPaid.moved.length}枚をデッキの一番下に置いた（コスト）`]);
+      costLogs.push(`手札${hbPaid.moved.length}枚をデッキの一番下に置いた（コスト）`);
     }
     // 🆕**underAnySigniTrash**（§5.7 `S-31` ② 第5段・`WXEX1-61-E2`／`WXK10-054-E2`）＝
     //   「**あなたのシグニの下から**カードN枚をトラッシュに置く：」。🔴**支払いも提示の検算も無かった**
@@ -362,7 +364,7 @@ export const performSigniActivated = async (
     if (effect.cost?.deckTrash) {
       const dtPaid = payDeckTrashCost(paid, effect.cost.deckTrash);
       paid = dtPaid.state;
-      if (dtPaid.log) ctx.io.appendLogs([dtPaid.log]);
+      if (dtPaid.log) costLogs.push(dtPaid.log);
     }
     // charmTrashVariable: チャームを可変枚数トラッシュ（プレイヤーが選択した枚数）
     const charmVarActCost = effect.cost?.charmTrashVariable;
@@ -409,7 +411,7 @@ export const performSigniActivated = async (
       });
       if (!ftdPaidAct) { ctx.io.setLoading(false); return; } // 支払い不能（UI側でも無効化済み）
       paid = ftdPaidAct.state;
-      ctx.io.appendLogs(ftdPaidAct.logs);
+      costLogs.push(...ftdPaidAct.logs);
     }
     // fieldTrash: 場のシグニをコストでトラッシュ（チャーム/アクセも一緒に。WX03-035「他の＜古代兵器＞のシグニ1体を場からトラッシュ」等）
     // ⚠支払いは `payFieldTrashCost` 1本（§5.3 `O-271` で funnel 化）＝写経すると軸が割れる。
@@ -507,6 +509,9 @@ export const performSigniActivated = async (
     const oppStateKey: 'host_state' | 'guest_state' = p.actorKey === 'host_state' ? 'guest_state' : 'host_state';
     // ウィルス除去が起きた場合のみ自状態にマーカーを立てる（旧：payload を後から差し替えていた）
     if (newOpVirusState) paid = { ...paid, opp_virus_removed_just: addVirusJust(paid.opp_virus_removed_just, removeVirusNAct) };
+    // 🆕2026-12-15＝コストでトラッシュに置いた札の名前もログに出す。
+    const namedCostLogs = costLogLines(my, paid, costLogs, ctx.cardMap);
+    if (namedCostLogs.length > 0) ctx.io.appendLogs(namedCostLogs);
     await ctx.io.commit(reduceBattle(ctx.bs, {
       type: 'WRITE_STATE', myKey: stateKey, myState: paid, effectStack: newStack, clearPending: true,
       opp: newOpVirusState ? { key: oppStateKey, state: newOpVirusState } : undefined,

@@ -22,6 +22,7 @@ import {
   type CpuInteractionCtx,
 } from './cpuInteraction';
 import { declarationScalingCost, type DeclarationScalingCost } from './cpuDeclarationCost';
+import { cardUseEffects } from './cardUseEffects';
 import { clearTurnEndScopedState } from './turnScopedState';
 import { acAll } from '../../engine/effectConditions';
 
@@ -1029,16 +1030,18 @@ export function scoreCardUseGain(
   cardId: string, costCount: number, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx, from: 'hand' | 'lrig_deck',
   /** 🆕2026-12-14＝使用時の任意支払い（手札を捨てる・シグニをダウンするなど）を盤面へ写す（`withCpuUseTimePay`）。 */
   payExtra?: (st: PlayerState) => PlayerState,
+  /** 🆕2026-12-15＝【アンコール】を宣言した＝使ったアーツはルリグデッキに残る。 */
+  encore = false,
 ): number | null {
   const before = evaluateBoard(cpu, opp, lctx);
   const paid = payExtra ? payExtra(cpu) : cpu;
   let actor: PlayerState = {
     ...paid,
     energy: paid.energy.slice(0, Math.max(0, paid.energy.length - costCount)),
-    ...(from === 'hand' ? { hand: paid.hand.filter(h => h !== cardId) } : { lrig_deck: paid.lrig_deck.filter(h => h !== cardId) }),
+    ...(from === 'hand' ? { hand: paid.hand.filter(h => h !== cardId) } : encore ? {} : { lrig_deck: paid.lrig_deck.filter(h => h !== cardId) }),
   };
   let other = opp;
-  const acts = lctx.effectsOf(cardId).filter(e => e.effectType === 'ACTIVATED');
+  const acts = cardUseEffects(lctx.effectsOf(cardId));
   if (acts.length === 0) return null;
   for (const e of acts) {
     const after = simulateEffect(e, cardId, actor, other, lctx);

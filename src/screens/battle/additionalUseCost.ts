@@ -70,7 +70,7 @@ export function payAdditionalUseCost(
       return paid ? { state: paid, paidCards: [...picks], handDiscardPicks: [], log: `使用時の追加コスト：エクシード${spec.count}（${names}）` } : null;
     }
     case 'handDiscard':
-      return { state: my, paidCards: [...picks], handDiscardPicks: [...picks], log: `使用時の追加コスト：手札を${picks.length}枚捨てる` };
+      return { state: my, paidCards: [...picks], handDiscardPicks: [...picks], log: `使用時の追加コスト：手札を${picks.length}枚捨てる（${names}）` };
     case 'underSigniTrash': {
       const set = new Set(picks);
       const signi = my.field.signi.map(s => (s ? [...s.slice(0, -1).filter(n => !set.has(n)), s[s.length - 1]] : s)) as (string[] | null)[];

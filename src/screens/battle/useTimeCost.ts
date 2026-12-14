@@ -249,7 +249,7 @@ export function payUseTimeCost(
           trash: [...my.trash, ...moved],
         },
         paidCount: moved.length,
-        label: `ライフクロス${moved.length}枚をトラッシュに置いて使用コストを軽減`,
+        label: `ライフクロス${moved.length}枚（${moved.map(nameOf).join('・')}）をトラッシュに置いて使用コストを軽減`,
       };
     }
     case 'key': {

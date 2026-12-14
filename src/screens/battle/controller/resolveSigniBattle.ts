@@ -1,6 +1,7 @@
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝シグニアタックのバトル解決（`resolvePendingSigniBattleFor`・1,588行）を
 //   `BattleScreen` から**逐語で移設**し、材料と I/O を `PerformCtx` で注入にした（人間・CPU 共用）。
 // ⚠可否の判定はここに書かない。⚠`loading` の確認は画面のラッパ。
+import { quotedNames } from '../../../engine/movedNamesLog';
 import { isResonaType } from '../../../utils/cardType';
 import { isDefeatPrevented } from '../../../engine/defeatPrevention';
 import { liveAutoEffectsOf, triggerGateOk } from '../../../engine/triggerCollect';
@@ -231,7 +232,7 @@ export async function resolvePendingSigniBattleFor(
       }
       if (picked && picked.repl.kind === 'mill') {
         const applied = applyMillReplacement(state, picked.index, picked.repl.count);
-        appendBattleLogs([lifeCrashReplaceLog(picked.repl)]);
+        appendBattleLogs([`${lifeCrashReplaceLog(picked.repl)}${applied.milled.length > 0 ? `：${quotedNames(applied.milled, battleCardMap)}` : ''}`]);
         return { newState: applied.state, crashed: null, prevented: true };
       }
       if (picked && picked.repl.kind === 'crash_opponent') {
@@ -690,7 +691,7 @@ export async function resolvePendingSigniBattleFor(
               const restHand: string[] = [];
               for (const h of opS.hand) { if (picked.length < pc.amount && isSpellCard(h)) picked.push(h); else restHand.push(h); }
               newOpState = { ...opS, hand: restHand, trash: [...opS.trash, ...picked], banish_substitute_choice: undefined, pending_banish_substitute: undefined };
-              appendBattleLogs([`身代わり：手札からスペル${picked.length}枚を捨てて${opCardName}のバニッシュを回避`]);
+              appendBattleLogs([`身代わり：手札からスペル${picked.length}枚（${quotedNames(picked, battleCardMap)}）を捨てて${opCardName}のバニッシュを回避`]);
             } else {
               // このシグニ（sourceNum）の下からスペルを amount 枚トラッシュへ。トップと残りは維持。
               const srcZone = opS.field.signi.findIndex(s => s?.at(-1) === pc.sourceNum);
@@ -703,7 +704,7 @@ export async function resolvePendingSigniBattleFor(
               const f3Signi = [...opS.field.signi] as (string[] | null)[];
               if (srcZone >= 0 && top) f3Signi[srcZone] = [...keptUnder, top];
               newOpState = { ...opS, trash: [...opS.trash, ...trashed], field: { ...opS.field, signi: f3Signi }, banish_substitute_choice: undefined, pending_banish_substitute: undefined };
-              appendBattleLogs([`身代わり：${battleCardMap.get(pc.sourceNum)?.CardName ?? pc.sourceNum}の下からスペル${trashed.length}枚をトラッシュして${opCardName}のバニッシュを回避`]);
+              appendBattleLogs([`身代わり：${battleCardMap.get(pc.sourceNum)?.CardName ?? pc.sourceNum}の下からスペル${trashed.length}枚（${quotedNames(trashed, battleCardMap)}）をトラッシュして${opCardName}のバニッシュを回避`]);
             }
           } else if (leaveReplaceDown) {
             newOpDown[opZoneIndex] = true;
@@ -726,7 +727,7 @@ export async function resolvePendingSigniBattleFor(
               trash: [...opS.trash, trashedUnderTUE, trashedEnergyTUE],
               field: { ...opS.field, signi: newOpSigniTUE, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce },
             };
-            appendBattleLogs([`${opCardName}（バニッシュ代替）ダウン＋下1枚＋エナ1枚をトラッシュしてバニッシュ回避`]);
+            appendBattleLogs([`${opCardName}（バニッシュ代替）ダウン＋下1枚＋エナ1枚（${quotedNames([trashedUnderTUE, trashedEnergyTUE].filter(Boolean), battleCardMap)}）をトラッシュしてバニッシュ回避`]);
           } else if (opTopCardNum && banishPreventLoseAbilitySrc) {
             // §3タスク6 D: BATTLE_BANISH_PREVENT_LOSE_ABILITY（WX13-031/WX16-001/WXK04-068）
             // ＝victim はバニッシュされず場に残り、source（＝守った能力の持ち主）はターン終了時までこの能力を失う。
@@ -919,7 +920,7 @@ export async function resolvePendingSigniBattleFor(
               trash: [...opS.trash, ...bottomCards],
               field: { ...opS.field, signi: newOpSigniRiseSub, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce },
             };
-            appendBattleLogs([`${opCardName}（ライズ代替）スタック下${bottomCards.length}枚をトラッシュしてバニッシュ回避`]);
+            appendBattleLogs([`${opCardName}（ライズ代替）スタック下${bottomCards.length}枚（${quotedNames(bottomCards, battleCardMap)}）をトラッシュしてバニッシュ回避`]);
           } else {
           defenderResolution = 'banished';
           // 🔴**§5.6 `C-9` `R-45`（2026-09-17）＝レゾナの行き先はルール処理**（`resonaZone.ts` が唯一の権威）。
@@ -1158,7 +1159,7 @@ export async function resolvePendingSigniBattleFor(
               trash: [...newMyState.trash, ...trashedUnder],
               field: { ...newMyState.field, signi: newMySigniRiseSub },
             };
-            appendBattleLogs([`${myCardName}（ライズ代替）下のカード${trashedUnder.length}枚をトラッシュしてバニッシュ回避`]);
+            appendBattleLogs([`${myCardName}（ライズ代替）下のカード${trashedUnder.length}枚（${quotedNames(trashedUnder, battleCardMap)}）をトラッシュしてバニッシュ回避`]);
           } else {
           // 🆕§5.3 `O-58` 段2＝「身代わりしない」を選んだ回も決定フラグを消す（再入で問い直さない）。
           if (newMyState.banish_substitute_choice || newMyState.pending_banish_substitute) {

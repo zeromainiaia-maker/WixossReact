@@ -1,3 +1,4 @@
+import { quotedNames } from '../../engine/movedNamesLog';
 import type { CardData, PlayerState } from '../../types';
 import { cardOf } from '../../engine/effectExecutor';
 import { removeFromField, resolvePendingExiles } from '../../engine/execUtils';
@@ -30,7 +31,7 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
   let trash = endState.trash;
   if (beat.length > 0) {
     trash = [...trash, ...beat];
-    logs.push(`ビートゾーン（${beat.length}枚）をトラッシュへ`);
+    logs.push(`ビートゾーン（${beat.length}枚）をトラッシュへ：${quotedNames(beat, cardMap)}`);
     beat = [];
   }
   let hand = endState.hand;
@@ -43,7 +44,7 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
   if (!resolved && (endState.turn_end_mill_count ?? 0) > 0) {
     const r = resolveTurnEndPreventionMill({ ...endState, deck, trash });
     deck = r.state.deck; trash = r.state.trash;
-    logs.push(`ターン終了時：デウスシールドの能力でデッキの上から${r.milled.length}枚をトラッシュへ`);
+    logs.push(`ターン終了時：デウスシールドの能力でデッキの上から${r.milled.length}枚をトラッシュへ${r.milled.length > 0 ? `：${quotedNames(r.milled, cardMap)}` : ''}`);
   }
   // DRAW_AT_TURN_END: このターン終了時に引く（このシグニが場を離れていても引く）
   if (!resolved && (endState.turn_end_draw_count ?? 0) > 0) {

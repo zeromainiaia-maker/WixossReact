@@ -1,3 +1,4 @@
+import { quotedNames } from '../../../engine/movedNamesLog';
 import type {BattleStateRow, PlayerState, StackEntry, EffectStack, TurnPhase} from '../../../types';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import {calcContinuousBlockedActions, collectHandLimits, collectInfectedNoUpZones} from '../../../engine/effectEngine';
@@ -123,7 +124,7 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
             const discarded = newMyState.hand.slice(0, 1);
             newMyState = { ...newMyState, hand: newMyState.hand.slice(1), trash: [...newMyState.trash, ...discarded],
               lrig_upkeep_condition: undefined, field: { ...newMyState.field, lrig_down: false } };
-            appendBattleLogs(['センタールリグのアップ条件：手札を1枚捨ててアップ']);
+            appendBattleLogs([`センタールリグのアップ条件：手札を1枚捨ててアップ：${quotedNames(discarded, battleCardMap)}`]);
           }
         } else {
           newMyState = { ...newMyState, lrig_upkeep_condition: undefined };

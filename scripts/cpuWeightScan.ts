@@ -156,6 +156,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'crashKeywordValue', base: 1, values: [0] },
   { key: 'useTimePay', base: 1, values: [0] },
   { key: 'costWaitValue', base: 500, values: [0, 1000] },
+  { key: 'artsDeclare', base: 1, values: [0] },
 ];
 
 /**

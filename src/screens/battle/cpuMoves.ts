@@ -23,6 +23,8 @@ import {
   autoExceedIndices, parseCoinCost, parseGrowCost, paySelectedExceed,
 } from './costs';
 import { withCpuBet } from './cpuBet';
+import { cardUseEffects } from './cardUseEffects';
+import { withCpuArtsDeclare, type CpuArtsDeclare } from './cpuArtsDeclare';
 import { withCpuUseTimePay } from './cpuUseTimeCost';
 import { listCpuSigniActivated, selectEnergyIndicesForCost, type CpuActivatedChoice, type CpuEnergyReserve, type CpuSigniActivatedPickInput } from './cpuActivate';
 import { listCpuArts, type CpuArtsCandidate, type CpuArtsPickInput } from './cpuArts';
@@ -1214,7 +1216,7 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
   const lctxOf = (turnPhase: TurnPhase): LookaheadCtx => ({ ...ctx.lookahead, turnPhase });
   /** カードの `ACTIVATED` を順に解決する（1つでも解けなければ null＝先読みで判断しない）。 */
   const resolveActivated = (id: string, cpu: PlayerState, opp: PlayerState, turnPhase: TurnPhase): CpuSimBoard | null => {
-    const acts = ctx.lookahead.effectsOf(id).filter(e => e.effectType === 'ACTIVATED');
+    const acts = cardUseEffects(ctx.lookahead.effectsOf(id));
     if (acts.length === 0) return null;
     let a = cpu, b = opp;
     for (const e of acts) {
@@ -1313,12 +1315,14 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
       const borrowed = move.choice.borrowedInst;
       const inst = borrowed ?? actor.lrig_deck.find(id => getCardNum(id) === move.choice.card.CardNum) ?? move.choice.card.CardNum;
       // 🆕ベットする手は「ベットした盤面」で解く（`withCpuBet`＝`performArts` と同じ3キー）。
-      const paid = withCpuUseTimePay(
+      const paid = withCpuArtsDeclare(withCpuUseTimePay(
         withCpuBet(markUsed(payEnergy(actor, move.pool, move.choice.costIndices), move.choice.card.CardNum), move.choice.betCoins),
-        move.choice.card.CardNum, move.choice.useCostPayKeys, ctx.cardMap, ctx.effectsMap);
+        move.choice.card.CardNum, move.choice.useCostPayKeys, ctx.cardMap, ctx.effectsMap),
+        move.choice.card.CardNum, move.choice.declare, ctx.cardMap, ctx.effectsMap);
       const used: PlayerState = borrowed
         ? { ...paid, opp_lrig_arts_usable_this_turn: (paid.opp_lrig_arts_usable_this_turn ?? []).filter(e => e.cardNum !== borrowed) }
-        : { ...paid, lrig_deck: paid.lrig_deck.filter(id => id !== inst) };
+        // アンコールを宣言したアーツはルリグデッキに残る（`performArts` と同じ）。
+        : move.choice.declare?.encore ? paid : { ...paid, lrig_deck: paid.lrig_deck.filter(id => id !== inst) };
       const oppUsed: PlayerState = borrowed
         ? { ...opponent, lrig_trash: [...opponent.lrig_trash.filter(id => id !== borrowed), borrowed] }
         : opponent;
@@ -1398,6 +1402,10 @@ export function cpuPlanMoveStep(m: CpuMove, st: PlayerState): { num: string; use
 /** 使用時の任意支払いをした枚数（払わない手は空＝従来の文言のまま）。 */
 const payLabel = (paid: ReadonlySet<unknown> | undefined): string => paid?.size ? `+pay${paid.size}` : '';
 
+/** 使用時の宣言（アンコール・ブースト・選ぶ数）。 */
+const declareLabel = (d: CpuArtsDeclare | undefined): string => !d ? ''
+  : `${d.encore ? '+encore' : ''}${d.boosting ? '+boost' : ''}${d.declaredChooseCount !== undefined ? `+choose${d.declaredChooseCount}` : ''}`;
+
 /** 手の短い表示（ログ・計測用）。 */
 export function describeCpuMove(m: CpuMove): string {
   switch (m.kind) {
@@ -1413,7 +1421,7 @@ export function describeCpuMove(m: CpuMove): string {
     case 'activate': return `activate:${m.choice.effect.effectId}@${m.choice.zoneIndex}`;
     case 'lrigActivate': return `lrigActivate:${m.choice.effect.effectId}`;
     case 'offFieldActivate': return `offFieldActivate:${m.choice.effect.effectId}@${m.choice.zone}`;
-    case 'arts': return `arts:${m.choice.card.CardNum}${payLabel(m.choice.useCostPayKeys)}`;
+    case 'arts': return `arts:${m.choice.card.CardNum}${payLabel(m.choice.useCostPayKeys)}${declareLabel(m.choice.declare)}`;
     case 'spell': return `spell:${m.choice.card.CardNum}${payLabel(m.choice.useCostPayKeys ?? m.choice.discardIndices)}`;
     case 'signiAttack': return `signiAttack:${m.id}@${m.zone}${m.forced ? '!' : ''}`;
     case 'lrigAttack': return 'lrigAttack';

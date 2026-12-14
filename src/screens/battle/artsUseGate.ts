@@ -14,6 +14,7 @@ import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { canUseArtsCondition } from './battleUtils';
 import { cardNameUseBlocked } from './cardNameUseBlock';
 import {
+  applyCostScalingTerms, declaredChooseScalingOf,
   applyContinuousCostDecreases, applyNextArtsCostReduction, applySpecificCardCostReduction,
   canAffordEnergyCostWithSubstitutes, colorlessPayableColorsOf, computeArtsEffectiveCost, computeCostReplacement, costReplacementOf, costScalingOf,
   energyCostToString, isEnaMultiStripped, betOptionsOf, coinPayableFor, ignoreArtsCostColors,
@@ -416,8 +417,14 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
     ? applyUseTimeCostReduction(reducedCost, useTimeSpec,
         Math.min(useTimeSpec.max, getTimeCostCandidates(useTimeSpec, my, cardMap, undefined, cardNum).length))
     : reducedCost;
-  const affordableWithUseTimePay =
-    !affordable && useTimeBestCost !== reducedCost && affordWith(useTimeBestCost);
+  // 🆕2026-12-15＝**宣言した数だけ安くなる札**（`WX22-016`「ベットした１枚につき…①このアーツの使用コストは《黒×3》減る」）は、
+  //   いま持っているコインを全部ベットして減らした額でも見る。🔴旧＝満額（《黒》×6）を払えないと一覧に出ず、安くする宣言ができなかった。
+  const declaredTerms = altCostStr === null ? declaredChooseScalingOf(cardNum, effectsMap)?.filter(t => t.declaredMaxFromBet && t.direction === 'reduce') : undefined;
+  const declaredBestCost = declaredTerms?.length && !isActionBlocked('BET') && coinPayableFor(my, 'arts')
+    ? applyCostScalingTerms(reducedCost, declaredTerms, { ...my, declared_choose_count: Math.min(5, my.coins) }, op, cardMap) ?? reducedCost
+    : reducedCost;
+  const affordableWithUseTimePay = !affordable
+    && ((useTimeBestCost !== reducedCost && affordWith(useTimeBestCost)) || (declaredBestCost !== reducedCost && affordWith(declaredBestCost)));
 
   // 🆕**盤面条件で使用タイミングを1つ足す**（§5.3 `O-84`・`WX16-Re20-E1`
   //   「あなたのライフクロスが２枚以下の場合、このアーツは追加で《アタックフェイズアイコン》を持つ」）。

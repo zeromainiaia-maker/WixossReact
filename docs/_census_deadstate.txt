@@ -6,19 +6,19 @@ PlayerState のキー: 436
 
 
 ## 参考：書き込みの多い順（上位40）
-  1978 読 / 117 書  energy
+  1993 読 / 118 書  energy
   1644 読 /  83 書  deck
-  2348 読 /  74 書  hand
-  4477 読 /  73 書  field
-  1994 読 /  72 書  trash
-   278 読 /  35 書  lrig_deck
+  2358 読 /  74 書  hand
+  4478 読 /  73 書  field
+  2001 読 /  72 書  trash
+   287 読 /  35 書  lrig_deck
     63 読 /  33 書  temp_power_mods
-   240 読 /  30 書  lrig_trash
+   241 読 /  30 書  lrig_trash
+   145 読 /  21 書  coins
    355 読 /  20 書  actions_done
-   116 読 /  19 書  blocked_actions
+   118 読 /  19 書  blocked_actions
    200 読 /  17 書  life_cloth
    143 読 /  17 書  keyword_grants
-   131 読 /  14 書  coins
      9 読 /  14 書  pending_banish_substitute
      2 読 /  12 書  self_optional_effect_taken
      4 読 /  12 書  banish_substitute_choice
@@ -40,9 +40,9 @@ PlayerState のキー: 436
      2 読 /   7 書  turn_end_return_to_lrig_deck
      3 読 /   7 書  last_summoned_resonas
      2 読 /   7 書  crash_to_trash_instead
+     5 読 /   7 書  declared_choose_count
     18 読 /   7 書  pending_signi_battle
     20 読 /   7 書  lrig_upkeep_condition
      1 読 /   7 書  no_damage_current_signi_attack
      2 読 /   6 書  banish_redirect_battle_target_nums
      2 読 /   6 書  banish_redirect_power0_target_nums
-    31 読 /   6 書  declared_number

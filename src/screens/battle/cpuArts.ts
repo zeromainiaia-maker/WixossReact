@@ -6,9 +6,11 @@ import { matchesFilter } from '../../engine/execUtils';
 import { type ArtsPayerCtx, type ArtsUseCheck, listUsableArts } from './artsUseGate';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
 import { energyPoolCardNums } from './energyPaySource';
-import { crashCtxOf, scoreCardUseGain, type LookaheadCtx } from './cpuLookahead';
+import { crashCtxOf, evaluateBoard, scoreCardUseGain, type LookaheadCtx } from './cpuLookahead';
 import { crashesAreLethal, crashLanesOf, lrigCrashCount, zoneCanStillAttack } from './crashLanes';
 import { cpuUseTimePays, withCpuUseTimePay } from './cpuUseTimeCost';
+import { cardUseEffects } from './cardUseEffects';
+import { cpuDeclaredCountForms, cpuOptionalDeclareForms, withCpuArtsDeclare, type CpuArtsDeclare, type CpuArtsForm } from './cpuArtsDeclare';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { planArtsMarkedFor, planCardUse, type CpuDeckPlan } from './cpuDeckPlan';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, cpuCanDeclareBet, withCpuBet } from './cpuBet';
@@ -28,7 +30,7 @@ import { cpuBetCoinsFor, cpuBetCoinsNeeded, cpuCanDeclareBet, withCpuBet } from 
  * ■ v1 の意図的な限界（honest defer・広げるときは §7 の実機検証とセットで）
  *   - **分類できた札だけ**（下の `defensiveKindOf`）。強化・展開・ドロー・サーチは盤面評価が要るので使わない。
  *   - **効果側コスト（手札を捨てる等）があるアーツは使わない**＝内訳に盤面評価が要る。
- *     エナ（CSV `Cost`）だけで払える札に限る。**アンコール／ブーストは宣言しない**（🆕ベットは `cpuBet.ts` が判断する）。
+ *     エナ（CSV `Cost`）だけで払える札に限る。🆕ベットは `cpuBet.ts`、アンコール・ブースト・数の宣言は `cpuArtsDeclare.ts` が形を作る。
  *   - **意味があるときだけ使う**＝応答は `hasIncomingThreat`、攻めは `hasBlockedAttacker`。
  *     ⚠これは「強い AI」ではなく「一方的に殴られない／一方的に止められない」ための最小線。
  *   - 優先度は**分類（無効化→除去→軽減）→ルリグデッキ順**の決定論（盤面評価はしない）。
@@ -129,8 +131,10 @@ export function defensiveKindOf(action: EffectAction | undefined): CpuDefensiveK
  */
 export function removalTargetExists(
   action: EffectAction | undefined, opponent: PlayerState, cardMap: Map<string, CardData>, powers?: Map<string, number>,
-  /** 🆕この使用で CPU がベットを宣言するか（`cpuBet.ts`）＝`IS_BETTING` の分岐のどちらを歩くか。ブーストは CPU が宣言しない。 */
+  /** 🆕この使用で CPU がベットを宣言するか（`cpuBet.ts`）＝`IS_BETTING` の分岐のどちらを歩くか。 */
   betting = false,
+  /** 🆕2026-12-15＝【ブースト】を宣言するか（`cpuArtsDeclare.ts`）。 */
+  boosting = false,
 ): boolean {
   const tops = opponent.field.signi.map(z => z?.at(-1)).filter((x): x is string => !!x);
   let found = false;
@@ -142,7 +146,7 @@ export function removalTargetExists(
     if (type === 'CONDITIONAL') {
       const cond = obj.condition as { type?: string; negate?: boolean } | undefined;
       if (cond?.type === 'IS_BETTING' || cond?.type === 'IS_BOOSTING') {
-        const declared = cond.type === 'IS_BETTING' && betting;
+        const declared = cond.type === 'IS_BETTING' ? betting : boosting;
         walk(declared !== !!cond.negate ? obj.then : obj.else);
         return;
       }
@@ -287,8 +291,7 @@ export const CPU_ARTS_DECLINABLE_COST_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 export function cpuCanPayArtsWithEnergyOnly(effects: readonly CardEffect[]): boolean {
-  return effects
-    .filter(e => e.effectType === 'ACTIVATED')
+  return cardUseEffects(effects)
     .every(e => Object.entries(e.cost ?? {})
       .every(([k, v]) => v === undefined || CPU_ARTS_PAYABLE_COST_KEYS.has(k) || CPU_ARTS_DECLINABLE_COST_KEYS.has(k)));
 }
@@ -306,6 +309,8 @@ export interface CpuArtsChoice {
   borrowedInst?: string;
   /** 🆕2026-12-14＝使用時の任意支払い（`cpuUseTimeCost.ts`・`performArts` の `useCostPayKeys`）。 */
   useCostPayKeys?: Set<string>;
+  /** 🆕2026-12-15＝アンコール・ブースト・選ぶ数の宣言（`cpuArtsDeclare.ts`）。 */
+  declare?: CpuArtsDeclare;
 }
 
 export interface CpuArtsPickInput {
@@ -359,6 +364,8 @@ export interface CpuArtsCandidate {
   borrowedInst?: string;
   /** 🆕2026-12-14＝使用時の任意支払い（`cpuUseTimeCost.ts`）。`costIndices` は払ったあとのコストに合わせてある。 */
   useCostPayKeys?: Set<string>;
+  /** 🆕2026-12-15＝アンコール・ブースト・選ぶ数の宣言。`costIndices` は宣言ぶんのエナを含む。 */
+  declare?: CpuArtsDeclare;
 }
 
 /** 自分のシグニに攻撃のキーワードを渡すアクションがあるか（`pickCpuOffensiveArts` の入口）。 */
@@ -400,7 +407,7 @@ export function listCpuArts(p: CpuArtsPickInput, isMyTurn: boolean): CpuArtsCand
     if ((use === 'defense' && isMyTurn) || (use === 'offense' && !isMyTurn)) continue;
     const effects = effectsMap.get(card.CardNum) ?? [];
     if (!cpuCanPayArtsWithEnergyOnly(effects)) continue;
-    const acts = effects.filter(e => e.effectType === 'ACTIVATED');
+    const acts = cardUseEffects(effects);
     if (acts.some(e => hasCpuUnsupportedAction(e.action))) continue;
     const selectFor = (costStr: string) => selectEnergyIndicesForCost({
       poolNums, cards, costStr,
@@ -426,14 +433,38 @@ export function listCpuArts(p: CpuArtsPickInput, isMyTurn: boolean): CpuArtsCand
         : (cpuCanDeclareBet(actor, payer.blockedSelf, 'arts', betNeed) ? betNeed : 0);
     }
     const costIndices = betCoins > 0 ? betIndices : plainIndices;
-    const kinds = [...new Set(acts
+    const kindsOf = (betting: boolean, boosting = false) => [...new Set(acts
       .map(e => defensiveKindOf(e.action))
       .filter((k): k is CpuDefensiveKind => k !== null))]
       // 🆕2026-09-22＝**除去は対象がいるときだけ除去として数える**（バグ報告 `4d79fdf9`＝対象のいない《付和雷同》）。
-      .filter(k => k !== 'removal' || acts.some(e => removalTargetExists(e.action, opponent, cardMap, p.effectivePowers, betCoins > 0)))
+      .filter(k => k !== 'removal' || acts.some(e => removalTargetExists(e.action, opponent, cardMap, p.effectivePowers, betting, boosting)))
       .sort((a, b) => KIND_PRIORITY[a] - KIND_PRIORITY[b]);
+    const kinds = kindsOf(betCoins > 0);
     const borrowed = borrowedInst ? { borrowedInst } : {};
-    if (costIndices) candidates.push({ card, check, kinds, costIndices, betCoins, ...borrowed });
+    // 🆕2026-12-15（`O-592`／`O-593`）＝アンコール・ブースト・選ぶ数の宣言。形ごとに先読みで比べ、得な形を候補にする。
+    const formInput = {
+      card, my: actor, opponent, cardMap, effectsMap, baseCost: check.effectiveCost, blockedSelf: payer.blockedSelf,
+      borrowed: !!borrowedInst, keepBonus: (p.lookahead ?? p.defenseLookahead)?.planBonus,
+    };
+    const toCandidate = (f: CpuArtsForm, idx: Set<number>): CpuArtsCandidate =>
+      ({ card, check, kinds: kindsOf(f.betCoins > 0, !!f.declare.boosting), costIndices: idx, betCoins: f.betCoins, ...borrowed, declare: f.declare });
+    const payableForms = (forms: CpuArtsForm[]) => forms.map(f => ({ f, idx: selectFor(f.cost) }))
+      .filter((x): x is { f: CpuArtsForm; idx: Set<number> } => x.idx !== null).map(x => ({ c: toCandidate(x.f, x.idx), coins: x.f.coins }));
+    const declareOn = ((p.lookahead ?? p.defenseLookahead)?.policy ?? DEFAULT_CPU_POLICY).artsDeclare > 0;
+    const counted = cpuDeclaredCountForms(formInput);
+    if (counted) {
+      // 選んだ数でコストが変わる札＝数は必ず宣言する（人間と同じ）。先読みが無ければ一番小さい形。
+      const forms = payableForms(counted);
+      const best = declareOn ? bestArtsForm(p, forms) : null;
+      const pick = best?.c ?? forms[0]?.c;
+      if (pick) candidates.push(pick);
+      continue;
+    }
+    const plain: CpuArtsCandidate | null = costIndices ? { card, check, kinds, costIndices, betCoins, ...borrowed } : null;
+    const declared = plain && declareOn ? bestDeclaredOver(p, plain, payableForms(cpuOptionalDeclareForms(formInput))) : null;
+    // 宣言してもエナが増えないなら、宣言する形だけを出す（増えるなら両方＝探索がエナの使い道を比べる）。
+    if (plain && !(declared && declared.costIndices.size <= plain.costIndices.size)) candidates.push(plain);
+    if (declared) candidates.push(declared);
     // 🆕2026-12-14（ユーザー指摘）＝「このアーツを使用する際〜してもよい。そうした場合コストが減る」を払う形も候補にする。
     //   🔑払うか・何枚払うかは先読みが比べる（ここは払える形を出すだけ）。
     const look = p.lookahead ?? p.defenseLookahead;
@@ -451,9 +482,59 @@ export function listCpuArts(p: CpuArtsPickInput, isMyTurn: boolean): CpuArtsCand
   return candidates;
 }
 
-/** 使用時の任意支払いを先読みの盤面へ写す（無ければ `undefined`）。 */
-const payExtraOf = (p: CpuArtsPickInput, c: { card: CardData; useCostPayKeys?: Set<string> }) => c.useCostPayKeys
-  ? (st: PlayerState) => withCpuUseTimePay(st, c.card.CardNum, c.useCostPayKeys, p.cardMap, p.effectsMap) : undefined;
+/** 使用時の任意支払い・宣言を先読みの盤面へ写す（無ければ `undefined`）。 */
+const payExtraOf = (p: CpuArtsPickInput, c: { card: CardData; useCostPayKeys?: Set<string>; declare?: CpuArtsDeclare }) => c.useCostPayKeys || c.declare
+  ? (st: PlayerState) => withCpuArtsDeclare(
+      withCpuUseTimePay(st, c.card.CardNum, c.useCostPayKeys, p.cardMap, p.effectsMap), c.card.CardNum, c.declare, p.cardMap, p.effectsMap)
+  : undefined;
+
+const lrigInstOf = (p: CpuArtsPickInput, num: string) => p.actor.lrig_deck.find(id => getCardNum(id) === num) ?? num;
+
+/** この形で使ったときの点数の増分（解けなければ `null`）。 */
+const gainOfForm = (p: CpuArtsPickInput, c: CpuArtsCandidate, look: LookaheadCtx): number | null =>
+  scoreCardUseGain(lrigInstOf(p, c.card.CardNum), c.costIndices.size, withCpuBet(p.actor, c.betCoins), p.opponent, look, 'lrig_deck', payExtraOf(p, c), !!c.declare?.encore);
+
+/** 宣言の形のうち一番得なもの（コインの値段を引く）。1つも解けなければ `null`。 */
+function bestArtsForm(p: CpuArtsPickInput, forms: { c: CpuArtsCandidate; coins: number }[]): { c: CpuArtsCandidate; value: number } | null {
+  const look = p.lookahead ?? p.defenseLookahead;
+  if (!look) return null;
+  const coinValue = (look.policy ?? DEFAULT_CPU_POLICY).betCoinValue;
+  let best: { c: CpuArtsCandidate; value: number } | null = null;
+  for (const { c, coins } of forms) {
+    const gain = gainOfForm(p, c, look);
+    if (gain === null) continue;
+    const value = gain - (coins > 0 ? coins * coinValue : 0);
+    if (!best || value > best.value) best = { c, value };
+  }
+  return best;
+}
+
+/**
+ * 宣言しない形（`plain`）より得な宣言の形（無ければ `null`）。
+ * ⚠効果を先読みで解けない札＝**アンコールは支払いだけの盤面で比べる**（効果は同じで、違うのは払うものと手元に残るアーツだけ）。
+ *   ブーストは効果そのものが変わるので、**宣言しないと除去の対象がいないが、すればいる**ときだけ。
+ */
+function bestDeclaredOver(p: CpuArtsPickInput, plain: CpuArtsCandidate, forms: { c: CpuArtsCandidate; coins: number }[]): CpuArtsCandidate | null {
+  const look = p.lookahead ?? p.defenseLookahead;
+  if (forms.length === 0 || !look) return null;
+  const base = gainOfForm(p, plain, look);
+  if (base !== null) {
+    const best = bestArtsForm(p, forms);
+    return best && best.value > base ? best.c : null;
+  }
+  const coinValue = (look.policy ?? DEFAULT_CPU_POLICY).betCoinValue;
+  const inst = lrigInstOf(p, plain.card.CardNum);
+  const paidOnly = (c: CpuArtsCandidate, coins: number) => {
+    const st = payExtraOf(p, c)?.(p.actor) ?? p.actor;
+    return evaluateBoard({
+      ...st, energy: st.energy.slice(0, Math.max(0, st.energy.length - c.costIndices.size)),
+      lrig_deck: c.declare?.encore ? st.lrig_deck : st.lrig_deck.filter(id => id !== inst),
+    }, p.opponent, look) - (coins > 0 ? coins * coinValue : 0);
+  };
+  return forms.find(({ c, coins }) => c.declare?.encore
+    ? paidOnly(c, coins) > paidOnly(plain, 0)
+    : c.kinds.includes('removal') && !plain.kinds.includes('removal'))?.c ?? null;
+}
 
 /** 攻めの窓で「攻撃のキーワードを渡すアーツ」を候補に入れるか（先読みがあるときだけ＝得かどうかを採点で決める）。 */
 const attackKeywordArtsOpen = (p: CpuArtsPickInput, window: 'defense' | 'offense'): boolean =>
@@ -465,18 +546,18 @@ function pickCpuArtsBy(
 ): CpuArtsChoice | null {
   const { actor, opponent } = p;
   const candidates: CpuArtsChoice[] = [];
-  for (const { card, check, kinds, costIndices, betCoins, borrowedInst, useCostPayKeys } of listCpuArts(p, opts.isMyTurn)) {
+  for (const { card, check, kinds, costIndices, betCoins, borrowedInst, useCostPayKeys, declare } of listCpuArts(p, opts.isMyTurn)) {
     // 🆕§5.7 `S-31` ③＝**作戦データがこの窓に指名した札は、分類を通らなくても候補になる**。
     //   🔴これが③の本体＝実測でユーザー作21デッキのアーツ76種のうち52種が「分類できない」（ドロー・サーチ・強化・展開）。
     if (planArtsMarkedFor(p.plan, card.CardNum, opts.window)) {
-      candidates.push({ card, check, kind: 'plan', costIndices, betCoins, borrowedInst, useCostPayKeys });
+      candidates.push({ card, check, kind: 'plan', costIndices, betCoins, borrowedInst, useCostPayKeys, declare });
       continue;
     }
     const kind: CpuArtsPickKind | undefined = kinds.find(k => opts.allowKinds.has(k))
       // 🆕2026-12-14＝攻撃のキーワードを渡す札は、先読みで得と出れば使う（正面が塞がれているかは採点が見る）。
-      ?? (attackKeywordArtsOpen(p, opts.window) && (p.effectsMap.get(card.CardNum) ?? []).some(e => e.effectType === 'ACTIVATED' && grantsAttackKeyword(e.action)) ? 'attack' : undefined);
+      ?? (attackKeywordArtsOpen(p, opts.window) && cardUseEffects(p.effectsMap.get(card.CardNum) ?? []).some(e => grantsAttackKeyword(e.action)) ? 'attack' : undefined);
     if (!kind) continue;
-    candidates.push({ card, check, kind, costIndices, betCoins, borrowedInst, useCostPayKeys });
+    candidates.push({ card, check, kind, costIndices, betCoins, borrowedInst, useCostPayKeys, declare });
   }
   // 🆕2026-10-26＝**相手ターンの応答窓は、使える全アーツを先読みで比べる**（`defenseArtsLookahead`）。
   const defense = opts.isMyTurn ? null : pickDefenseArtsByLookahead(p);
@@ -490,7 +571,7 @@ function pickCpuArtsBy(
     const lrigIdOf = (num: string) => actor.lrig_deck.find(id => getCardNum(id) === num) ?? num;
     const scored = candidates
       // 🆕ベットする札は「ベットした盤面」で採点する（`withCpuBet`）。
-      .map(c => ({ c, gain: scoreCardUseGain(lrigIdOf(c.card.CardNum), c.costIndices.size, withCpuBet(actor, c.betCoins ?? 0), opponent, p.lookahead!, 'lrig_deck', payExtraOf(p, c)) }))
+      .map(c => ({ c, gain: scoreCardUseGain(lrigIdOf(c.card.CardNum), c.costIndices.size, withCpuBet(actor, c.betCoins ?? 0), opponent, p.lookahead!, 'lrig_deck', payExtraOf(p, c), !!c.declare?.encore) }))
       // ⚠**指名された札は増分0でも残す**＝作り手が「攻めで使う」と書いた札は、盤面の点数に出ない見返り
       //   （ドロー・サーチ）でも撃つ。🔴**解決できなかった（`null`）札は指名でも落とす**＝実行できないため。
       .filter((x): x is { c: CpuArtsChoice; gain: number } => x.gain !== null && (x.gain > 0 || x.c.kind === 'plan'))
@@ -531,14 +612,14 @@ function pickDefenseArtsByLookahead(p: CpuArtsPickInput): { choice: CpuArtsChoic
   let best: { choice: CpuArtsChoice; gain: number } | null = null;
   const worthwhile = new Set<string>();
   for (const cand of listCpuArts(p, false)) {
-    const { card, check, kinds, costIndices, betCoins, borrowedInst, useCostPayKeys } = cand;
-    const gain = scoreCardUseGain(lrigIdOf(card.CardNum), costIndices.size, withCpuBet(p.actor, betCoins ?? 0), p.opponent, lctx, 'lrig_deck', payExtraOf(p, cand));
+    const { card, check, kinds, costIndices, betCoins, borrowedInst, useCostPayKeys, declare } = cand;
+    const gain = scoreCardUseGain(lrigIdOf(card.CardNum), costIndices.size, withCpuBet(p.actor, betCoins ?? 0), p.opponent, lctx, 'lrig_deck', payExtraOf(p, cand), !!declare?.encore);
     if (gain === null) continue;
     if (gain <= 0) { if (!worthwhile.has(card.CardNum)) rejected.add(card.CardNum); continue; }
     worthwhile.add(card.CardNum);
     rejected.delete(card.CardNum);
     const kind: CpuArtsPickKind = planArtsMarkedFor(p.plan, card.CardNum, 'defense') ? 'plan' : (kinds[0] ?? 'plan');
-    if (!best || gain > best.gain) best = { choice: { card, check, kind, costIndices, betCoins, borrowedInst, useCostPayKeys }, gain };
+    if (!best || gain > best.gain) best = { choice: { card, check, kind, costIndices, betCoins, borrowedInst, useCostPayKeys, declare }, gain };
   }
   return { choice: best?.choice ?? null, rejected };
 }

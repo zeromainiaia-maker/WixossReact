@@ -1,3 +1,4 @@
+import { quotedNames } from '../../../engine/movedNamesLog';
 import type {PlayerState} from '../../../types';
 import {cardOf} from '../../../engine/effectExecutor';
 import {resolvePendingExiles, removeFromField} from '../../../engine/execUtils';
@@ -61,7 +62,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
     let myTrashBeat = myEndState.trash;
     if (myBeatEND.length > 0) {
       myTrashBeat = [...myEndState.trash, ...myBeatEND];
-      appendBattleLogs([`ビートゾーン（${myBeatEND.length}枚）をトラッシュへ`]);
+      appendBattleLogs([`ビートゾーン（${myBeatEND.length}枚）をトラッシュへ：${quotedNames(myBeatEND, battleCardMap)}`]);
     }
 
     // 選択されたカードを捨てる

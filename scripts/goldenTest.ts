@@ -347,6 +347,10 @@ import { allZoneBurstGrantMatches, resolveAllZoneBurstGrant } from '../src/scree
 import { clearTurnEndScopedState } from '../src/screens/battle/turnScopedState';
 import { paySpellExtras, pickCpuMainSpell } from '../src/screens/battle/cpuSpell';
 import { crashesAreLethal, crashLanesOf } from '../src/screens/battle/crashLanes';
+import { cpuDeclaredCountForms, cpuOptionalDeclareForms, withCpuArtsDeclare } from '../src/screens/battle/cpuArtsDeclare';
+import { cardUseEffects } from '../src/screens/battle/cardUseEffects';
+import { encorePayable } from '../src/screens/battle/encoreCost';
+import { costLogLines } from '../src/engine/movedNamesLog';
 import { cpuOptionalDiscard, cpuUseTimePays, withCpuUseTimePay } from '../src/screens/battle/cpuUseTimeCost';
 import { displayLogLines, stripInternalIds } from '../src/screens/battle/logText';
 import { canActivateLrigEffect, collectGrantedLrigEffects, exceedPayableCount, listActivatableAssistLrigEffects, listActivatableGrantedLrigEffects, listActivatableInheritedLrigEffects, listActivatableLrigEffects } from '../src/screens/battle/lrigActivateGate';
@@ -74653,7 +74657,7 @@ test('2026-12-07 §5.8 レガシー残り アンコールの「センタール�
   const src = (f: string) => fs.readFileSync(join(process.cwd(), f), 'utf8');
   ok(src('src/screens/battle/modals/ArtsModal.tsx').includes('centerLrigUnderPoolOf(my)'), 'ArtsModal は払えるかをセンターの下で判定');
   ok(src('src/screens/battle/modals/ArtsModal.tsx').includes('arts-encore-under-'), 'ArtsModal は置くカードを選ばせる');
-  ok(src('src/screens/battle/controller/performArts.ts').includes('payCenterLrigUnder('), 'performArts はセンターの下から払う');
+  ok(src('src/screens/battle/controller/performArts.ts').includes('payEncoreZones(') && src('src/screens/battle/encoreCost.ts').includes('payCenterLrigUnder('), 'performArts はセンターの下から払う');
 }));
 test('2026-12-07 §5.8 レベル1 WX10-024 クマムス：チャームを付けた相手シグニは《無》×3 を払わないかぎりアタックできない（付け先を選ぶ形）', () => withSavedCursor(() => {
   const eff = effectsMap.get('WX10-024')!.find(e => e.effectId === 'WX10-024-E2')!;
@@ -95780,7 +95784,8 @@ test('§5.6 C-9 R-46 キーが場を離れたらルリグトラッシュへ（�
   //   ⚠**手書きを足したのではなく、新しい経路をこの関数へ通した**＝下の `key_piece: null` の数は 0 のまま。
   // 🔑**5→6 は較正（退化ではない）**＝2026-12-12（`PR-K046-E2`）＝スペルのカットインの窓（`performCutinUse`）が
   //   「このキーを場からルリグトラッシュに置く」を**払うようになった**（旧は払わずキーが場に残った）。
-  const screen = battleScreenSource();
+  // 🔑2026-12-15＝アンコールのキーは `encoreCost.ts`（通常の使用・カットイン・CPU が共有）へ移した＝そこも足して数える。
+  const screen = battleScreenSource() + fs.readFileSync(join(root, 'src/screens/battle/encoreCost.ts'), 'utf8');
   eq((screen.match(/removeKeyToLrigTrash\(/g) ?? []).length, 6,
     '🔴キーを場から取り除く経路が6箇所とも keyZone.ts を通っていない');
   eq((screen.match(/key_piece:\s*null/g) ?? []).length, 0,
@@ -105294,6 +105299,145 @@ test('2026-12-14 再発防止: 誘発の収集関数は本番から呼ばれて�
   const direct = files.filter(([p]) => /[\\/]engine[\\/]/.test(p) && !p.endsWith('resonaZone.ts'))
     .flatMap(([p, t]) => [...t.matchAll(/^(?!\s*(?:\*|\/\/)).*\.Type *[!=]== *'(?:シグニ|レゾナ)'.*$/gm)].map(m => `${p.split(/[\\/]/).at(-1)}: ${m[0].trim().slice(0, 90)}`));
   eq(direct.length, 0, `🔴カード種別の直書き: ${direct.slice(0, 5).join(' ／ ')}`);
+});
+
+// ── 2026-12-15＝トラッシュへ送られた札の名前／CPU のアンコール・ブースト・選ぶ数／カットインのアンコール ──────────
+test('2026-12-15 ログ：効果・コストでトラッシュへ送られた札の名前が出る（WD15-001-E2 ほか）', () => withSavedCursor(() => {
+  const nm = (n: string) => cardMap.get(n)!.CardName;
+  const [A, B, C1, D1] = [...cardMap.values()].filter(c => c.Type === 'シグニ' && !(c.CardClass ?? '').includes('龍獣') && c.CardName.length > 3).slice(0, 4).map(c => c.CardNum);
+  const run = (action: EffectAction, o: PlayerState, t: PlayerState) => {
+    const ctx = { ...mkCtx({}, {}), ownerState: o, otherState: t, logs: [] } as ExecCtx;
+    return runEffect(action, ctx).logs;
+  };
+  const e2 = effectsMap.get('WD15-001')!.find(e => e.effectId === 'WD15-001-E2')!;
+  const mill = ((e2.action as { steps: EffectAction[] }).steps).find(s => s.type === 'TRASH')!;
+  const l1 = run(mill, { ...mkState({}), deck: [A, B, C1] } as PlayerState, mkState({}));
+  ok(l1.some(l => l.includes(`《${nm(A)}》・《${nm(B)}》`)) && !l1.some(l => l.includes(nm(C1))), `🔴デッキから落ちた2枚の名前が出ない: ${l1.join(' / ')}`);
+  // 両側が同時に動いても取り違えない。
+  const both = { type: 'SEQUENCE', steps: [mill, { type: 'TRASH', target: { type: 'DECK_CARD', owner: 'opponent', count: 1 } }] } as EffectAction;
+  const l2 = run(both, { ...mkState({}), deck: [A, B] } as PlayerState, { ...mkState({}), deck: [D1, C1] } as PlayerState);
+  ok(l2.some(l => l.includes(nm(A)) && !l.includes(nm(D1))) && l2.some(l => l.includes(nm(D1)) && !l.includes(nm(A))), `🔴両側の札が混ざる: ${l2.join(' / ')}`);
+  eq(l2.filter(l => l.includes(nm(A))).length, 1, '🔴同じ札の名前を2回書く');
+  // 山が足りないときは実際に落ちた枚数を書く（旧＝「2枚」と書いて名前は1枚）。
+  const l3 = run(mill, { ...mkState({}), deck: [A] } as PlayerState, mkState({}));
+  ok(l3.some(l => l.includes('デッキトップ1枚') && l.includes(nm(A))), `🔴足りない枚数をそのまま書く: ${l3.join(' / ')}`);
+  // コスト＝エナの支払いは書かない・他の札は書く。
+  const bf = { ...mkState({ energy: 0 }), hand: [A], energy: [B], trash: [] } as PlayerState;
+  const cl = costLogLines(bf, { ...bf, hand: [], energy: [], trash: [A, B] } as PlayerState, ['手札を1枚捨てた'], cardMap as Map<string, CardData>);
+  eq(cl.join('|'), `手札を1枚捨てた：《${nm(A)}》`, '🔴コストで捨てた札の名前');
+}));
+
+const declareList = (o: { num: string; my: PlayerState; op: PlayerState; turnPhase: TurnPhase; mine: boolean; policy?: typeof DEFAULT_CPU_POLICY }) => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const allCards = [...cardMap.values()];
+  const payer = buildArtsPayerCtx({ actor: o.my, opponent: o.op, isActorTurn: o.mine, turnPhase: o.turnPhase, cardMap: cm, effectsMap });
+  const look = { cardMap: cm, effectsMap, effectsOf: (id: string) => effectsMap.get(id.split('#')[0]) ?? [], turnPhase: o.turnPhase, isCpuTurn: o.mine, policy: o.policy ?? DEFAULT_CPU_POLICY };
+  return listCpuArts({
+    actor: o.my, opponent: o.op, cards: allCards, cardMap: cm, effectsMap, payer, turnPhase: o.turnPhase, alreadyUsedNums: [],
+    isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+    lookahead: look, defenseLookahead: look,
+  }, o.mine);
+};
+const colorSigni = (color: string) => [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Color === color && c.Guard !== '1' && Number(c.Level) === 1)!.CardNum;
+
+test('2026-12-15 CPU（O-592）：【アンコール】【ブースト】を宣言した形を先読みで選ぶ', () => withSavedCursor(() => {
+  const G = colorSigni('緑'), K = colorSigni('黒');
+  const st = (o: Partial<PlayerState>, signi: (string | null)[] = [SIGNI, null, null]) => ({ ...mkState({ energy: 0, signi }), hand: [], ...o } as PlayerState);
+  // WX13-018＝《緑》《無》でアンコール。
+  const my = st({ lrig_deck: ['WX13-018'], energy: [G, G, G, G] });
+  const enc = declareList({ num: 'WX13-018', my, op: st({}), turnPhase: 'MAIN', mine: true });
+  ok(enc.some(c => c.declare?.encore && c.costIndices.size === 2), `🔴アンコールの形が候補に出ない: ${JSON.stringify(enc.map(c => c.declare))}`);
+  ok(!declareList({ num: 'WX13-018', my, op: st({}), turnPhase: 'MAIN', mine: true, policy: CPU_POLICIES['legacy-artsdeclare'] }).some(c => c.declare), '旧挙動は宣言しない');
+  ok(!declareList({ num: 'WX13-018', my: { ...my, blocked_actions: ['ENCORE'] }, op: st({}), turnPhase: 'MAIN', mine: true }).some(c => c.declare?.encore), '🔴「アンコールコストを支払えない」を無視する');
+  ok(!declareList({ num: 'WX13-018', my: st({ lrig_deck: ['WX13-018'], energy: [G] }), op: st({}), turnPhase: 'MAIN', mine: true }).some(c => c.declare?.encore), '🔴払えないのに宣言する');
+  // 盤面の写し＝コイン・キーを払う／ブーストの印。
+  const cm = cardMap as Map<string, CardData>;
+  eq(withCpuArtsDeclare(st({ coins: 3 }), 'WXK10-007', { encore: true }, cm, effectsMap).coins, 1, 'コイン2枚を払う');
+  ok(withCpuArtsDeclare(st({}), 'WX25-P1-010', { boosting: true }, cm, effectsMap).is_boosting_this_effect === true, 'ブーストの印');
+  ok(!encorePayable(st({ coins: 2 }), encoreCostOf('WXK10-007', effectsMap)!, cm, 1), '🔴ベットに使うコインを二重に数える');
+  // WX25-P1-010＝《黒》《無》でブースト。
+  const b = declareList({ num: 'WX25-P1-010', my: st({ lrig_deck: ['WX25-P1-010'], energy: [K, K, K] }), op: st({}), turnPhase: 'ATTACK_ARTS_OP', mine: false });
+  ok(b.length > 0 && b.every(c => !c.declare?.boosting || c.costIndices.size === 2), `ブーストの形はコストを払う: ${JSON.stringify(b.map(c => [c.declare, c.costIndices.size]))}`);
+  const bl = cpuOptionalDeclareForms({ card: cm.get('WX25-P1-010')!, my: st({}), opponent: st({}), cardMap: cm, effectsMap, baseCost: '《黒》×0', blockedSelf: new Set(), borrowed: false });
+  eq(bl.map(f => `${f.declare.boosting}:${f.cost}`).join(), 'true:《黒》×0《黒》×1《無》×1', 'ブーストの形');
+}));
+
+test('2026-12-15 CPU（O-593）：選んだ数でコストが変わるアーツは宣言した数ぶん払う', () => withSavedCursor(() => {
+  const st = (o: Partial<PlayerState>, signi: (string | null)[] = [SIGNI, null, null]) => ({ ...mkState({ energy: 0, signi }), hand: [], ...o } as PlayerState);
+  const cm = cardMap as Map<string, CardData>;
+  const forms = (num: string, my: PlayerState, baseCost = cm.get(num)!.Cost) =>
+    (cpuDeclaredCountForms({ card: cm.get(num)!, my, opponent: st({}), cardMap: cm, effectsMap, baseCost, blockedSelf: new Set(), borrowed: false }) ?? [])
+      .map(f => `${f.declare.declaredChooseCount}/${f.betCoins}=${parseGrowCost(f.cost).reduce((s, c) => s + c.count, 0)}`).join(' ');
+  eq(forms('WX20-Re20', st({})), '1/0=1 2/0=3', '2つ選ぶと《無×2》増える');
+  eq(forms('WX13-003', st({})), '1/0=3 2/0=3 3/0=5 4/0=7', '3つ目から《無×2》ずつ');
+  eq(forms('WX22-016', st({ coins: 2 })), '0/0=6 0/1=6 1/1=3 0/2=6 1/2=3 2/2=0', 'ベットした枚数までを軽減に回せる');
+  eq(forms('WX13-018', st({})), '', '数の宣言が無い札は対象外');
+  // 使用可否＝コインで安くすれば払えるなら使える（人間の一覧も同じ関数）。
+  const K = colorSigni('黒');
+  const lrig = [...cardMap.values()].find(c => c.Type === 'ルリグ' && (c.CardClass ?? '').includes('グズ子'))!.CardNum;
+  const gate = (coins: number, energy: string[]) => {
+    const my = { ...st({ lrig_deck: ['WX22-016'], energy, coins }), field: { ...mkState({ signi: [null, null, null] }).field, lrig: [lrig] } } as PlayerState;
+    const payer = buildArtsPayerCtx({ actor: my, opponent: st({}), isActorTurn: true, turnPhase: 'MAIN', cardMap: cm, effectsMap });
+    return { my, r: checkArtsUse({ card: cm.get('WX22-016')!, my, op: st({}), isMyTurn: true, turnPhase: 'MAIN', cards: [...cardMap.values()], cardMap: cm, effectsMap, payer }) };
+  };
+  ok(gate(1, [K, K, K]).r.usable, '🔴コイン1枚で《黒×3》に下がるのに使えない');
+  ok(!gate(0, [K, K, K]).r.usable, 'コインが無ければ使えない');
+  const picked = declareList({ num: 'WX22-016', my: gate(1, [K, K, K]).my, op: st({}), turnPhase: 'MAIN', mine: true });
+  eq(picked.map(c => `${c.declare?.declaredChooseCount}/${c.betCoins}/${c.costIndices.size}`).join(), '1/1/3', '🔴CPU がコインを軽減に回さない');
+}));
+
+test('2026-12-15 CPU（O-593）：スペルを唱えるとき、トラッシュ／エナから使う【起】を一緒に数えない（WX10-096・WX17-044・WXDi-P06-077）', () => {
+  for (const n of ['WX10-096', 'WX17-044', 'WXDi-P06-077']) {
+    const effs = effectsMap.get(n)!;
+    ok(effs.filter(e => e.effectType === 'ACTIVATED').length >= 2, `前提＝${n} は【起】を別に持つ`);
+    eq(cardUseEffects(effs).map(e => e.effectId).join(), `${n}-E1`, `🔴${n} の本体だけを解決する`);
+    ok(cpuCanPayArtsWithEnergyOnly(effs), `🔴${n} を CPU が一度も唱えない（別の【起】のコストを数えている）`);
+  }
+  // 同じ書き方が CPU 側に戻らないように数える。
+  for (const f of ['cpuArts', 'cpuSpell', 'cpuBet', 'cpuCutin', 'cpuLookahead', 'cpuMoves'])
+    ok(!/filter\(e => e\.effectType === 'ACTIVATED'\)/.test(fs.readFileSync(join(root, `src/screens/battle/${f}.ts`), 'utf8')), `🔴${f}.ts が「使用したときの効果」を effectType だけで選んでいる`);
+});
+
+asyncTest('2026-12-15 スペルカットインで使うアーツも【アンコール】を宣言できる（WX13-015・コイン WXK10-007）／CPU も宣言する', async () => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const SPELL = [...cardMap.values()].find(c => c.Type === 'スペル' && parseGrowCost(c.Cost ?? '').reduce((s2, x) => s2 + x.count, 0) === 1)!.CardNum;
+  const BLUE = colorSigni('青');
+  const me0 = { ...mkState({ energy: 0 }), hand: [], lrig_deck: ['WX13-015'], lrig_trash: [], energy: [BLUE, BLUE, BLUE] } as PlayerState;
+  const them = mkState({});
+  const run = async (encore: boolean) => {
+    const row = {
+      room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+      turn_phase: 'MAIN', active_user_id: GUEST, turn_count: 3, host_state: me0, guest_state: them,
+      game_logs: [], updated_at: '2026-12-15T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+      host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+      first_player_id: HOST, pending_spell: { card_num: SPELL, caster_id: GUEST, kind: 'spell' }, pending_effect: null, effect_stack: null,
+      winner_id: null, host_end_ack: false, guest_end_ack: false,
+    } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row);
+    const { io } = createHeadlessIo(persist);
+    const ctx = { bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST, isHost: true,
+      effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+      collectBoardDiff: (() => ({ entries: [] })) as never, io } as never;
+    const input = { my: me0, op: them, pendingSpell: row.pending_spell as never, hostState: me0, guestState: them, hostId: HOST,
+      turnPhase: 'MAIN', isMyTurn: false, cardMap: cm, effectsMap, lrigClass: 'ピルルク' };
+    const cand = collectCutinCandidates({ ...input, responderId: HOST } as never).find(c => c.kind === 'effect' && c.instanceId === 'WX13-015');
+    ok(!!cand, '前提崩れ＝《アンダー・ワン》が候補に出ない');
+    const choice = pickCpuCutin({ ...input, cpuId: HOST, cards: [...cardMap.values()], energyPoolNums: me0.energy,
+      isAffordable: (nums: string[], costStr: string) => canAffordWithExtraCost(nums, [...cardMap.values()], costStr, []),
+      lookahead: { cardMap: cm, effectsMap, effectsOf: (id: string) => effectsMap.get(id.split('#')[0]) ?? [], turnPhase: 'MAIN', isCpuTurn: false, policy: DEFAULT_CPU_POLICY },
+      policy: { ...DEFAULT_CPU_POLICY, cutinGainMin: -1e9 } } as never);
+    await performCutinUseForO579(cand!, encore ? new Set([0, 1]) : new Set(), new Set(), 0, new Set(), {
+      actor: me0, opponent: them, actorId: HOST, actorIsHost: true, isActorTurn: false,
+      energyPayPool: me0.energy.map((cardNum, energyIndex) => ({ origin: 'energy' as const, cardNum, energyIndex })) as never,
+      enaAllMulti: false, enaMultiStripped: false,
+    }, ctx, { closeCutin: () => {}, loading: false, queueCardEffects: async () => {}, fetchLatest: async () => ({ data: null, error: null }) }, encore);
+    return { st: persist.current()!.host_state, choice };
+  };
+  const on = await run(true), off = await run(false);
+  eq(`${on.st.lrig_deck.join()}|${on.st.lrig_trash.join()}|${on.st.energy.length}`, 'WX13-015||1', '🔴アンコールしてもルリグデッキに戻らない');
+  eq(`${off.st.lrig_deck.join()}|${off.st.lrig_trash.join()}|${off.st.energy.length}`, '|WX13-015|3', '宣言しなければルリグトラッシュへ');
+  ok(on.choice?.encore === true && on.choice.costIndices.size === 2, `🔴CPU がカットインでアンコールを宣言しない: ${JSON.stringify(on.choice?.encore)}`);
 });
 
 void (async () => {

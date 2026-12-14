@@ -2,6 +2,7 @@ import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import type { ArtsPayerCtx } from './artsUseGate';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
+import { cardUseEffects } from './cardUseEffects';
 import { cpuCanPayArtsWithEnergyOnly, defensiveKindOf, hasBlockedAttacker, hasCpuUnsupportedAction } from './cpuArts';
 import { energyPoolCardNums } from './energyPaySource';
 import { planForbidsUse, type CpuDeckPlan } from './cpuDeckPlan';
@@ -96,7 +97,7 @@ export function listCpuMainSpells(p: CpuMainSpellPickInput): CpuSpellChoice[] {
     if (p.alreadyUsedNums.includes(card.CardNum)) continue;
     // 🆕§5.7 `S-31` ③＝作戦データが「使わない」と書いた札は列挙にも出さない。
     if (planForbidsUse(p.plan, card.CardNum)) continue;
-    const acts = (effectsMap.get(card.CardNum) ?? []).filter(e => e.effectType === 'ACTIVATED');
+    const acts = cardUseEffects(effectsMap.get(card.CardNum) ?? []);
     // ⚠アーツと同じ保険＝**`performSpell` はエナ以外の宣言コストを払わない**（手札捨てコストは
     //   支払いUI の任意支払いとは別物）。実測では live のスペル427枚すべて `cost` が `energy` のみ
     //   だが、増えたときに**宣言だけして踏み倒す**側へ倒れないようにここで切る。
@@ -145,7 +146,7 @@ export function pickCpuMainSpell(p: CpuMainSpellPickInput): CpuSpellChoice | nul
   const { actor, opponent, effectsMap } = p;
   if (!p.lookahead && !hasBlockedAttacker(actor, opponent)) return null;
   const candidates = listCpuMainSpells(p).filter(c => p.lookahead
-    || (effectsMap.get(c.card.CardNum) ?? []).some(e => e.effectType === 'ACTIVATED' && defensiveKindOf(e.action) === 'removal'));
+    || cardUseEffects(effectsMap.get(c.card.CardNum) ?? []).some(e => defensiveKindOf(e.action) === 'removal'));
   if (candidates.length === 0) return null;
   if (p.lookahead) {
     // §5.7 `S-4c`＝結果の盤面で比べる（増分が下限に届かないスペルは使わない＝撃ち損をしない）。

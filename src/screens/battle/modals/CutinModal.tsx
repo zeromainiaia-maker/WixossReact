@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
-import { ignoreArtsCostColors, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, computeArtsEffectiveCost, costReplacementOf, costScalingOf, applyContinuousCostDecreases, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor } from '../costs';
+import { ignoreArtsCostColors, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, colorlessPayableColorsOf, parseGrowCost, isMultiEna, effectEnergyCostStr, betOptionsOf, computeCostReplacement, computeArtsEffectiveCost, costReplacementOf, costScalingOf, applyContinuousCostDecreases, applySpecificCardCostReduction, applyNextArtsCostReduction, coinPayableFor, encoreCostOf, energyCostToString } from '../costs';
+import { encorePayable } from '../encoreCost';
 import type { CardData } from '../../../types';
 import type { BattleModalCtx, CutinCandidate, EffectCutinCandidate } from './types';
 import { payUnderSelfTrash, underSelfCostCandidates } from '../underAnySigniCost';
@@ -50,14 +51,17 @@ interface CutinModalProps {
   setCutinSpellZoomed: Dispatch<SetStateAction<boolean>>;
   cutinCandidates: CutinCandidate[];
   handleCutinPass: () => void;
-  handleCutinUse: (candidate: CutinCandidate, costIndices: Set<number>, underTrashKeys?: Set<string>, betCoins?: number) => void;
+  handleCutinUse: (candidate: CutinCandidate, costIndices: Set<number>, underTrashKeys?: Set<string>, betCoins?: number, encore?: boolean) => void;
+  /** 🆕2026-12-15＝【アンコール】の宣言（`ArtsModal` と同じ state）。 */
+  isEncore: boolean;
+  setIsEncore: Dispatch<SetStateAction<boolean>>;
   handleResonaCutinSelect: (candidate: CutinCandidate) => void;
   toggleCutinCostCard: (idx: number) => void;
 }
 
 export function CutinModal(p: CutinModalProps) {
   const { bs, user, my, op, isMyTurn, effectsMap, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, activeCostMods, specificCardCostReductions, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
-  const { pendingCutinCard, setPendingCutinCard, selectedCutinCost, setSelectedCutinCost, selectedCutinExceed, setSelectedCutinExceed, selectedCutinUnderTrash, setSelectedCutinUnderTrash, cutinBetAmount, setCutinBetAmount, setCutinSpellZoomed, cutinCandidates, handleCutinPass, handleCutinUse, handleResonaCutinSelect, toggleCutinCostCard } = p;
+  const { pendingCutinCard, setPendingCutinCard, selectedCutinCost, setSelectedCutinCost, selectedCutinExceed, setSelectedCutinExceed, selectedCutinUnderTrash, setSelectedCutinUnderTrash, cutinBetAmount, setCutinBetAmount, setCutinSpellZoomed, cutinCandidates, handleCutinPass, handleCutinUse, handleResonaCutinSelect, toggleCutinCostCard, isEncore, setIsEncore } = p;
   // ベット宣言でコストが置換される札（WX17-019《青×0》/ WD20-007《緑×0》）の置換後コスト。
   const betReplacedCostOf = (card: { CardNum: string; CardName?: string; Cost: string }): string | null =>
     computeCostReplacement(card, my, battleCardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
@@ -214,7 +218,7 @@ export function CutinModal(p: CutinModalProps) {
                             const costLabel = [exceedPart, ...cutinExtraCostParts(candidate), energyPart].filter(Boolean).join('・') || 'なし';
                             return (
                               <button key={candidate.instanceId}
-                                onClick={() => { if (canAfford) { setPendingCutinCard(candidate); setSelectedCutinCost(new Set()); setSelectedCutinExceed(new Set()); setSelectedCutinUnderTrash(new Set()); setCutinBetAmount(0); } }}
+                                onClick={() => { if (canAfford) { setPendingCutinCard(candidate); setSelectedCutinCost(new Set()); setSelectedCutinExceed(new Set()); setSelectedCutinUnderTrash(new Set()); setCutinBetAmount(0); setIsEncore(false); } }}
                                 disabled={loading || !canAfford}
                                 style={{ display: 'flex', alignItems: 'center', gap: 10,
                                   padding: '8px 12px', borderRadius: 8, border: C.borderUI,
@@ -270,8 +274,12 @@ export function CutinModal(p: CutinModalProps) {
               const cutinBaseCostStrModal = betReplacedCostModal ?? (pendingCutinCard.source === 'lrig_deck'
                 ? colorsFor(pendingCutinCard, artsBaseCost(pendingCutinCard.card))
                 : effectEnergyCostStr(pendingCutinCard.effect.cost?.energy));
+              // 🆕2026-12-15＝【アンコール】（エナは使用コストに足して一緒に選ぶ・コインとキーは自動で払う）。
+              const encoreSpecModal = pendingCutinCard.source === 'lrig_deck' ? encoreCostOf(pendingCutinCard.card.CardNum, effectsMap) : null;
+              const canEncoreModal = !!encoreSpecModal && !isActionBlocked('ENCORE') && encorePayable(my, encoreSpecModal, battleCardMap, cutinBetAmount);
+              const encoreOnModal = isEncore && canEncoreModal;
               const cutinCostStrModal = withActCostExtra(
-                `${cutinBaseCostStrModal}${pendingCutinCard.additionalColorlessCost ? `《無》×${pendingCutinCard.additionalColorlessCost}` : ''}`,
+                `${cutinBaseCostStrModal}${pendingCutinCard.additionalColorlessCost ? `《無》×${pendingCutinCard.additionalColorlessCost}` : ''}${encoreOnModal ? energyCostToString(encoreSpecModal.energy) : ''}`,
                 pendingCutinCard.source);
               const exceedPartModal = exceedCostModal > 0 ? `エクシード${exceedCostModal}` : '';
               const energyPartModal = isHandDiscardModal ? '手札から自分を捨てる' : cutinCostStrModal || '';
@@ -306,7 +314,7 @@ export function CutinModal(p: CutinModalProps) {
               return (
                 <>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <button onClick={() => { setPendingCutinCard(null); setSelectedCutinCost(new Set()); setSelectedCutinExceed(new Set()); setCutinBetAmount(0); }}
+                    <button onClick={() => { setPendingCutinCard(null); setSelectedCutinCost(new Set()); setSelectedCutinExceed(new Set()); setCutinBetAmount(0); setIsEncore(false); }}
                       style={{ padding: '4px 10px', borderRadius: 6, border: C.borderUI,
                         backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 12 }}>
                       ← 戻る
@@ -387,6 +395,21 @@ export function CutinModal(p: CutinModalProps) {
                       </div>
                     );
                   })()}
+                  {encoreSpecModal && (
+                    <button data-testid="cutin-encore-toggle" onClick={() => { if (canEncoreModal || isEncore) { setIsEncore(b => !b); setSelectedCutinCost(new Set()); } }}
+                      disabled={!canEncoreModal && !isEncore}
+                      style={{ padding: '8px 12px', borderRadius: 8, border: encoreOnModal ? '2px solid #88ddff' : C.borderUI,
+                        backgroundColor: encoreOnModal ? 'rgba(0,100,180,0.15)' : C.bgButton,
+                        color: encoreOnModal ? '#88ddff' : (canEncoreModal ? C.text : C.textFaint), fontSize: 13,
+                        cursor: (canEncoreModal || isEncore) ? 'pointer' : 'default', display: 'flex', justifyContent: 'space-between' }}>
+                      <span>アンコール（{[
+                        ...encoreSpecModal.energy.map(e => `《${e.color}》×${e.count}`),
+                        ...(encoreSpecModal.coins > 0 ? [`コイン${encoreSpecModal.coins}枚`] : []),
+                        ...(encoreSpecModal.trashOwnKey ? ['場のキー１枚をルリグトラッシュへ'] : []),
+                      ].join('・')}：使用後このアーツをルリグデッキに戻す）</span>
+                      <span>{encoreOnModal ? 'ON' : 'OFF'}</span>
+                    </button>
+                  )}
                   {totalReq > 0 && (
                     <>
                       <p style={{ color: isValid ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
@@ -480,7 +503,7 @@ export function CutinModal(p: CutinModalProps) {
                       </div>
                     </>
                   )}
-                  <button onClick={() => handleCutinUse(pendingCutinCard, selectedCutinCost, selectedCutinUnderTrash, cutinBetAmount)}
+                  <button onClick={() => handleCutinUse(pendingCutinCard, selectedCutinCost, selectedCutinUnderTrash, cutinBetAmount, encoreOnModal)}
                     disabled={loading || !isValid}
                     style={{ padding: '11px 0', borderRadius: 8, border: 'none',
                       backgroundColor: isValid ? C.danger : C.disabled,

@@ -44,6 +44,7 @@ import { resolveLrigDamageShield } from '../screens/battle/lrigDamageShield';
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
 import { collectReturnableAssistLrigTops } from './assistLrig';
 import { acceCardsAt, allAcceCards, cloneAcceSlots, normalizeAcceSlot } from '../utils/acce';
+import { withMovedCardNames } from './movedNamesLog';
 import { diffEnergyPlacements, recordEnergyPlacements } from './energyPlacement';
 import { acAll } from './effectConditions';
 
@@ -3686,7 +3687,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
         hand_trashed_by_opp_this_turn: tgt.owner === 'opponent' && picked.length > 0
           ? (state.hand_trashed_by_opp_this_turn ?? 0) + picked.length : state.hand_trashed_by_opp_this_turn,
       };
-      return done({ ...addLog(setOwnerState(tgt.owner, newS, ctx), `手札からランダム${count}枚をトラッシュへ`), lastProcessedCards: picked });
+      return done({ ...addLog(setOwnerState(tgt.owner, newS, ctx), `手札からランダム${picked.length}枚をトラッシュへ`), lastProcessedCards: picked });
     }
     // HAND_CARD も SIGNI / ENERGY_CARD と同じ動的フィルタを通す。
     // 宣言者は常に効果の owner なので、相手手札を絞る場合も declaredRefSt は ctx.ownerState。
@@ -3928,7 +3929,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
       //   `milledDeckOwner` で選ぶ state と一致させる（`triggerCollect.ts` の `collectMillTriggers`）。
       last_effect_mill_source: ctx.sourceCardNum,
     };
-    return done({ ...addLog(setOwnerState(tgt.owner, newS, ctx), `${tgt.owner === 'opponent' ? '相手の' : '自分の'}デッキトップ${count}枚をトラッシュへ`), lastProcessedCards: took });
+    return done({ ...addLog(setOwnerState(tgt.owner, newS, ctx), `${tgt.owner === 'opponent' ? '相手の' : '自分の'}デッキトップ${took.length}枚をトラッシュへ`), lastProcessedCards: took });
   }
 
   return done(ctx);
@@ -5827,7 +5828,7 @@ function execAddToLife(a: AddToLifeAction, ctx: ExecCtx): ExecResult {
     deck: state.deck.slice(count),
     life_cloth: [...state.life_cloth, ...took],
   };
-  return done(addLog(setOwnerState(a.owner, newS, ctx), `デッキトップ${count}枚をライフクロスに追加`));
+  return done(addLog(setOwnerState(a.owner, newS, ctx), `デッキトップ${took.length}枚をライフクロスに追加`));
 }
 
 function applyFreezeToFieldCard(a: FreezeAction, cardNum: string, own: Owner, ctx: ExecCtx): ExecCtx {
@@ -12564,7 +12565,7 @@ export function leftFieldAttr(cardNum: string, a: PlayerState | undefined, b: Pl
 
 export function executeAction(action: EffectAction, ctx: ExecCtx): ExecResult {
   // 🆕2026-12-06（§5.8 `WX05-019`）＝この呼び出しで増えた能力の喪失・付与に時点を刻む（`abilityStamps.ts`）。
-  return stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, executeActionUnstamped(action, ctx)));
+  return withMovedCardNames(ctx, stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, executeActionUnstamped(action, ctx))));
 }
 
 function executeActionUnstamped(action: EffectAction, ctx: ExecCtx): ExecResult {
@@ -15344,7 +15345,7 @@ function directActionTargetsOther(action: EffectAction, cardNum: string, ctx: Ex
 
 // 🆕2026-12-12＝選んだ1体へ直接当てた結果にも「場を離れる直前の値」を残す（続きの「そのシグニと同じレベル」が読む）。
 function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx): ExecResult {
-  return recordLeftFieldAttrs(ctx, applyDirectActionImpl(action, cardNum, ctx));
+  return withMovedCardNames(ctx, recordLeftFieldAttrs(ctx, applyDirectActionImpl(action, cardNum, ctx)));
 }
 function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecCtx): ExecResult {
   // 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ②③）＝効果を受けないシグニは、選ばれても（対戦相手が自分で選んだときも）何も起きない。
@@ -16672,7 +16673,7 @@ const gateResume = <A extends unknown[]>(f: (...a: A) => ExecResult, opts: { isP
   const ctx = a.find(x => !!x && typeof x === 'object' && 'ownerState' in x && 'cardMap' in x) as ExecCtx | undefined;
   const r = f(...a);
   if (!ctx) return r;
-  return stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, enforceHandGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforceTrashImmunity(ctx, r)))));
+  return withMovedCardNames(ctx, stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, enforceHandGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforceTrashImmunity(ctx, r))))));
 };
 export const resumeSelectVirusZone = gateResume(resumeSelectVirusZoneImpl);
 export const resumeSelectTarget = gateResume(resumeSelectTargetImpl);
