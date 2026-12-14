@@ -334,7 +334,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 |---|---|---|---|
 | `O-591` | CPU のクロスの判断が「ウサ軸」で得になっていない疑い | 1山 | S |
 
-**`O-591`**＝v0.861 の `S-39` を測った自己対戦で見つけた。「ウサ軸」は default 対 `legacy-cross` が組 10-29-9（差があるとは言えない）で、残ライフ差だけ -0.54 [-1.07, -0.02]。影響する値＝`crossPairKeep`（`cpuHandLimit.ts` の `cpuCrossKeep`）・`crossAwareEval`（`cpuLookahead.ts`・`cpuBoardEval.ts`）。**まだ確かめていないこと**＝偶然か（2山を検定している）・どちらの値が原因か。**取り方**＝シードを変えて 96戦を足し、マイナスが続くなら片方ずつ 0 にして測る（`--b-set "crossPairKeep=0"` 等）。
+**`O-591`**＝v0.861 の `S-39` を測った自己対戦で見つけた。「ウサ軸」は default 対 `legacy-cross` が組 10-29-9（差があるとは言えない）で、残ライフ差だけ -0.54 [-1.07, -0.02]。影響する値＝`crossPairKeep`（`cpuHandLimit.ts` の `cpuCrossKeep`）・`crossAwareEval`（`cpuLookahead.ts`・`cpuBoardEval.ts`）。**まだ確かめていないこと**＝偶然か（2山を検定している）・どちらの値が原因か。**取り方**＝長い計測はユーザーの指示があるときだけ（2026-12-14）。ふだんは「ウサ軸」の報告・試合でクロスの札を抱えて手が遅れる場面を見つけたら、その盤面で片方ずつ 0 にして比べる（`--b-set "crossPairKeep=0"` 等）。
 
 **残1**。クローズ済み＝`O-589`（2026-12-14・v0.853・同じ id の STUB ハンドラが2つのファイルにある7組＝[BUGFIXES](./BUGFIXES.md)「O-589」）。
 
