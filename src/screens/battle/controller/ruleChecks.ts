@@ -593,7 +593,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       if (lastRefreshTurnEndKeyRef.current === discardKey) return;
       lastRefreshTurnEndKeyRef.current = discardKey;
       await confirmRefreshEndDiscard(pickCpuHandLimitDiscards(
-        activeState.hand, discardCount, battleCardMap, id => effectsMap.get(id) ?? [], undefined, undefined, cpuLrigLevelOf(activeState, battleCardMap)));
+        activeState.hand, discardCount, battleCardMap, id => effectsMap.get(id) ?? [], undefined, undefined, cpuLrigLevelOf(activeState, battleCardMap), activeState.field));
       return;
     }
     lastRefreshTurnEndKeyRef.current = fingerprint;

@@ -1,5 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import { cardOf } from '../../engine/execUtils';
+import { cardHasCrossIcon, namesAsCrossPartner } from '../../engine/effectEngine';
 import type { CardEffect } from '../../types/effects';
 import { cardStrength } from './cpuCardStrength';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
@@ -44,6 +45,32 @@ export function cpuLevelKeep(num: string, cardMap: Map<string, CardData>, lrigLe
 }
 
 /**
+ * 🆕2026-12-14（CPU観戦の報告 014a8307／5af7b64c）＝**クロスの相方が手札か場にあるシグニを手元に残す加点**（`crossPairKeep`）。
+ *   手札どうし＝相方と**両方が次のターンまでに出せる**（レベル ≦ ルリグレベル+1）ときだけ。場の相方＝自分のシグニゾーンの一番上。
+ *   🔑同じ名前の札が余っているときは、相方の枚数ぶんだけ残す（手札の前から）＝余りは手放してよい。
+ * 🔑`cpuLevelKeep` と同じく、エナチャージ・手札上限・【起】のコスト・効果で選ぶ捨て札の全部がこの1本を通る。
+ */
+export function cpuCrossKeep(
+  num: string, hand: readonly string[], cardMap: Map<string, CardData>, lrigLevel: number | undefined,
+  policy?: CpuPolicy, field?: PlayerState['field'],
+): number {
+  const bonus = (policy ?? DEFAULT_CPU_POLICY).crossPairKeep;
+  const me = cardOf(cardMap, num);
+  if (bonus <= 0 || lrigLevel === undefined || !cardHasCrossIcon(me)) return 0;
+  const soon = (id: string) => levelOf(id, cardMap) <= lrigLevel + 1;
+  if (!soon(num)) return 0;
+  const isPartner = (id: string) => {
+    const c = cardOf(cardMap, id);
+    return namesAsCrossPartner(me, c) || namesAsCrossPartner(c, me);
+  };
+  const partners = hand.filter(id => id !== num && soon(id) && isPartner(id)).length
+    + (field?.signi ?? []).filter(z => { const top = z?.at(-1); return !!top && isPartner(top); }).length;
+  if (partners === 0) return 0;
+  const sameNameBefore = hand.slice(0, Math.max(0, hand.indexOf(num))).filter(id => cardOf(cardMap, id)?.CardName === me?.CardName).length;
+  return sameNameBefore < partners ? bonus : 0;
+}
+
+/**
  * 手放す優先順（先頭ほど手放す）の添字列。
  * 🆕§5.7 `S-1`＝効果の一覧（`effectsOf`）があれば**強さ（パワー＋効果の点数）の低い札から**手放す。無ければ旧挙動（レベルの高い札から）。
  * 【ガード】は常に最後まで残す。
@@ -54,16 +81,16 @@ export function cpuLevelKeep(num: string, cardMap: Map<string, CardData>, lrigLe
  */
 export function cpuHandDiscardOrder(
   hand: string[], cardMap: Map<string, CardData>, effectsOf?: (id: string) => readonly CardEffect[],
-  keepBonus?: (id: string) => number, policy?: CpuPolicy, lrigLevel?: number,
+  keepBonus?: (id: string) => number, policy?: CpuPolicy, lrigLevel?: number, field?: PlayerState['field'],
 ): number[] {
-  return discardOrder(hand, cardMap, effectsOf, keepBonus, policy, lrigLevel);
+  return discardOrder(hand, cardMap, effectsOf, keepBonus, policy, lrigLevel, field);
 }
 
 function discardOrder(
   hand: string[], cardMap: Map<string, CardData>, effectsOf?: (id: string) => readonly CardEffect[], keepBonus?: (id: string) => number,
-  policy?: CpuPolicy, lrigLevel?: number,
+  policy?: CpuPolicy, lrigLevel?: number, field?: PlayerState['field'],
 ): number[] {
-  const keep = (num: string) => cpuLevelKeep(num, cardMap, lrigLevel, policy);
+  const keep = (num: string) => cpuLevelKeep(num, cardMap, lrigLevel, policy) + cpuCrossKeep(num, hand, cardMap, lrigLevel, policy, field);
   const strength = (num: string) => cardStrength(cardOf(cardMap, num), effectsOf?.(num) ?? [], 'deploy', undefined, policy) + (keepBonus?.(num) ?? 0) + keep(num);
   return hand.map((_, i) => i).sort((a, b) =>
     Number(isGuard(hand[a], cardMap)) - Number(isGuard(hand[b], cardMap))
@@ -102,10 +129,10 @@ export function pickCpuMulliganIndices(
 /** 手札上限で捨てる手札の添字（ちょうど `count` 枚。`count` が手札を超えるなら全部）。 */
 export function pickCpuHandLimitDiscards(
   hand: string[], count: number, cardMap: Map<string, CardData>, effectsOf?: (id: string) => readonly CardEffect[],
-  keepBonus?: (id: string) => number, policy?: CpuPolicy, lrigLevel?: number,
+  keepBonus?: (id: string) => number, policy?: CpuPolicy, lrigLevel?: number, field?: PlayerState['field'],
 ): number[] {
   if (count <= 0) return [];
-  return discardOrder(hand, cardMap, effectsOf, keepBonus, policy, lrigLevel).slice(0, count).sort((a, b) => a - b);
+  return discardOrder(hand, cardMap, effectsOf, keepBonus, policy, lrigLevel, field).slice(0, count).sort((a, b) => a - b);
 }
 
 /**
@@ -124,6 +151,8 @@ export interface CpuChargeCtx {
    * **MAIN で空きゾーンがあるのに出せる札が手札に無い盤面が 22/98（22%）**（ケトッシー軸）。
    */
   emptyZones?: number;
+  /** 🆕2026-12-14＝自分の場（クロスの相方が場にいる札を残す＝`cpuCrossKeep`）。 */
+  field?: PlayerState['field'];
 }
 
 /**
@@ -175,6 +204,8 @@ export function pickCpuEnergyChargeIndex(
     v += spellChargeKeep(card, policy);
     // ⑤ 🆕2026-12-06（要望 26dfee4e）＝いまのルリグレベルと次のレベルのシグニは残す（`levelKeep`）。
     v += cpuLevelKeep(num, cardMap, lrigLevel, policy);
+    // ⑥ 🆕2026-12-14（報告 014a8307）＝クロスの相方が手札か場にあるシグニは残す（`crossPairKeep`）。
+    v += cpuCrossKeep(num, hand, cardMap, lrigLevel, policy, charge?.field);
     // §5.7 `S-2`＝作戦データのキーカード・コンボのパーツは残す（加点）。
     return v + (keepBonus?.(num) ?? 0);
   };

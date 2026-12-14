@@ -11,7 +11,7 @@ import { declareNameCandidates } from './declareNameCandidates';
 import type { CpuEnergyReserve } from './cpuActivate';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
 import { canAffordDeclarationCost, type DeclarationScalingCost } from './cpuDeclarationCost';
-import { cpuLevelKeep, cpuLrigLevelOf } from './cpuHandLimit';
+import { cpuCrossKeep, cpuLevelKeep, cpuLrigLevelOf } from './cpuHandLimit';
 
 /**
  * 🆕2026-09-26＝**作戦データの「エナの扱い」で並べ替えたエナ**を持つ盤面（`selectOptionalCostEnergy` は先頭から払う）。
@@ -216,6 +216,8 @@ function cardValue(
     + (inCpuHand && card?.Guard === '1' ? (ctx.policy?.guardKeepValue ?? CPU_GUARD_KEEP_VALUE) : 0)
     // 🆕2026-12-06（要望 26dfee4e）＝手札の、いまのルリグレベルと次のレベルのシグニは残す（効果で捨てる・エナへ置く札を選ぶとき）。
     + (inCpuHand ? cpuLevelKeep(id, ctx.cardMap, cpuLrigLevelOf(ctx.cpuState, ctx.cardMap), ctx.policy) : 0)
+    // 🆕2026-12-14（報告 5af7b64c）＝クロスの相方が手札か場にあるシグニも残す。
+    + (inCpuHand ? cpuCrossKeep(id, ctx.cpuState.hand, ctx.cardMap, cpuLrigLevelOf(ctx.cpuState, ctx.cardMap), ctx.policy, ctx.cpuState.field) : 0)
     + extraStrength;
   return strength * 100 + (parseInt(card?.Level ?? '', 10) || 0);
 }

@@ -1,5 +1,5 @@
 import { grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
-import { isCrossZone, keySlotCardNums } from './effectEngine';
+import { cardHasAbilityIcon, isCrossZone, keySlotCardNums } from './effectEngine';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
 import type { PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
@@ -1812,20 +1812,7 @@ export function matchesFilter(
     if (filter.levelParity === 'odd' && lvP % 2 !== 1) return false;
     if (filter.levelParity === 'even' && lvP % 2 !== 0) return false;
   }
-  if (filter.hasIcon !== undefined) {
-    // 《Xアイコン》持ちの判定: カード自身のテキストにキーワード能力があるかの近似
-    const txt = card.EffectText ?? '';
-    const iconOk =
-      filter.hasIcon === 'クロス'   ? txt.includes('【クロス') :
-      filter.hasIcon === 'ライズ'   ? txt.includes('【ライズ】') :
-      // 🆕2026-12-05＝CSV の表記は**2通り**（`《トラップアイコン》：` は WX16 の6枚だけ・残り21枚は `【トラップアイコン】：`）。
-      //   旧は前者しか見ず、WX17 以降の《トラップアイコン》持ちを「持たない」と判定していた（`WX16-028-E1` ほか10効果）。
-      filter.hasIcon === 'トラップ' ? (txt.includes('《トラップアイコン》：') || txt.includes('【トラップアイコン】：')) :
-      filter.hasIcon === 'アクセ'   ? txt.includes('【アクセ】') :
-      filter.hasIcon === 'レイヤー' ? txt.includes('【レイヤー】') :
-      false;
-    if (!iconOk) return false;
-  }
+  if (filter.hasIcon !== undefined && !cardHasAbilityIcon(card, filter.hasIcon)) return false;
   if (filter.hasLifeBurst !== undefined) {
     const hasLB = !!card.BurstText && card.BurstText !== '-';
     if (filter.hasLifeBurst !== hasLB) return false;

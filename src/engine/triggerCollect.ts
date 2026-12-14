@@ -13,7 +13,7 @@ import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
 import { evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
 import { normalizeKeywordName, keywordDisplayLabel } from '../utils/keywords';
-import { activeKeyAbilitySources, checkActiveCondition, collectLrigGrantedEffects, isAllSigniAbilityGainBlocked, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
+import { activeKeyAbilitySources, checkActiveCondition, filterIconGated, collectLrigGrantedEffects, isAllSigniAbilityGainBlocked, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
 import { acceCardsAt } from '../utils/acce';
 import { fieldSigniStacks, isZoneFrozen } from './cheerZoneView';
 import { grantedStoreWatchers } from './grantedStore';
@@ -875,7 +875,8 @@ export function collectPlacedSelfOnPlayTriggers(
     controllerState, otherState, isOwnerTurn, ctx.effectsMap, ctx.cardMap, '出',
   ).has(placedInstanceId);
 
-  for (const eff of effsOf(ctx, placedInstanceId)) {
+  // 🔴2026-12-14＝【クロス出】【絆出】は条件を満たすときだけ（`filterIconGated`）。
+  for (const eff of filterIconGated(effsOf(ctx, placedInstanceId), controllerState, placedInstanceId, ctx.cardMap)) {
     if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_PLAY')) continue;
     if (onPlayIconBlocked && eff.onPlayIcon) continue;
     const scope = eff.triggerScope ?? 'self';

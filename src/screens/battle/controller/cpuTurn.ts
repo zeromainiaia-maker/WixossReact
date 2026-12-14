@@ -8,7 +8,7 @@ import {declareModeChoice, declaredModesValid, spellResolveEffect} from '../decl
 import {decideCpuInteractionResponse} from '../cpuInteractionRespond';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import type {CardEffect, TriggerOriginZone} from '../../../types/effects';
-import {calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectInfectedNoUpZones, collectEnergyTrashSubstituteInfo, collectHandLimits, collectHandGuardIconClasses} from '../../../engine/effectEngine';
+import {calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectInfectedNoUpZones, collectEnergyTrashSubstituteInfo, collectHandLimits, collectHandGuardIconClasses, filterIconGated} from '../../../engine/effectEngine';
 import {cardOf, evalUseCondition} from '../../../engine/effectExecutor';
 import {resolvePendingExiles} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -1411,7 +1411,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         candidate.id, newCpuSt, huSt, true, effectsMap, battleCardMap,
       );
       // 🔴2026-12-06（§5.8 `WX14-023-E1`・公式FAQ①）＝抑止は【出】（`onPlayIcon`）だけ。「場に出たとき」の【自】は発動する。
-      const ownOnPlayCpu = (effectsMap.get(candidate.id) ?? []).filter(e =>
+      // 🔴2026-12-14（CPU観戦の報告の試合）＝【クロス出】【絆出】は条件を満たすときだけ（`filterIconGated`＝人間の召喚と同じ）。
+      const ownEffectsCpu = filterIconGated(effectsMap.get(candidate.id) ?? [], newCpuSt, candidate.id, battleCardMap);
+      const ownOnPlayCpu = ownEffectsCpu.filter(e =>
         !(cpuOwnOnPlayBlocked && e.onPlayIcon) &&
         e.effectType === 'AUTO' &&
         e.timing?.includes('ON_PLAY') &&
@@ -1438,7 +1440,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       //   （COLLAB で起きた「mandatory 判定なしで全 ON_PLAY を無条件に積む」過剰実行の再発を避ける）。
       //   engine の `OPTIONAL_ACTIVATE` は「発動する／発動しない」の CHOOSE を出し、CPU 自動応答は先頭
       //   （＝発動する）を選ぶ＝「**CPU は無コストの任意【出】を必ず発動する**」という明示方針になる。
-      const optionalNoCostCpu = (effectsMap.get(candidate.id) ?? []).filter(e => !(cpuOwnOnPlayBlocked && e.onPlayIcon) &&
+      const optionalNoCostCpu = ownEffectsCpu.filter(e => !(cpuOwnOnPlayBlocked && e.onPlayIcon) &&
         // 🆕2026-10-20＝**コスト付きも使う**（`onPlayCostPay`）＝`wrapOptionalOnPlay` が「払いますか？」の選択に包み、
         //   払うかどうかはその選択で CPU が決める（支払いは `resumeOptionalCost`＝人間の任意コストと同じ経路）。
         isOptionalOwnOnPlayForNormalSummon(e) && (!e.cost || cpuPolicy.onPlayCostPay > 0) &&
@@ -1712,7 +1714,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     }
     // アタック時の【自】の見立て（味方の場の他の札＝ルリグ・アシスト・他のシグニの「あなたのシグニがアタックしたとき」も見る）。
     // 🆕2026-12-06＝見立ては `cpuAttackProfiles`（【自】の条件をいまの盤面で確かめる＝報告 `be8c0ede`）。
-    const attackProfiles = cpuAttackProfiles(attackMoves.map(m => m.zone), cpuSt, huSt, effectsMap, battleCardMap, cpuAttackPowers);
+    const attackProfiles = cpuAttackProfiles(attackMoves.map(m => m.zone), cpuSt, huSt, effectsMap, battleCardMap, cpuAttackPowers, cpuPolicy.crossAwareEval > 0);
     const firstUp = declinedAttack ? -1 : searchedZone ?? pickCpuAttackZone({
       attackable: attackMoves.map(m => m.zone),
       // ⚠**強制は列挙が刻んだ印から読む**（`collectForcedAttackZones` をここでもう一度回さない＝二重実装）。
@@ -1926,7 +1928,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     let cpuTrashEND = stepOneCpu.state.trash;
     const cpuHandLimit = collectHandLimits(stepOneCpu.state, huEndState, battleCardMap, effectsMap);
     if (cpuHandEND.length > cpuHandLimit) {
-      const discardIdx = pickCpuHandLimitDiscards(cpuHandEND, cpuHandEND.length - cpuHandLimit, battleCardMap, id => effectsMap.get(id) ?? [], undefined, cpuPolicy, cpuLrigLevelOf(cpuSt, battleCardMap));
+      const discardIdx = pickCpuHandLimitDiscards(cpuHandEND, cpuHandEND.length - cpuHandLimit, battleCardMap, id => effectsMap.get(id) ?? [], undefined, cpuPolicy, cpuLrigLevelOf(cpuSt, battleCardMap), stepOneCpu.state.field);
       const discardNums = discardIdx.map(i => cpuHandEND[i]);
       appendBattleLogs([`[CPU] 手札上限: ${cpuHandEND.length}枚→${cpuHandEND.length - discardNums.length}枚（${discardNums.map(n => battleCardMap.get(n)?.CardName ?? n).join('・')}を捨て）`]);
       cpuHandEND = cpuHandEND.filter((_, i) => !discardIdx.includes(i));

@@ -36,6 +36,18 @@ export function isKeywordAbilityRemoved(
 }
 
 /**
+ * 🔴2026-12-14＝印刷の【常】の `GRANT_KEYWORD` を**そのカード自身の所持**と数えてよいか。
+ *   盤面しだいの条件（アーマー・左右のゾーン・実効パワー・キーワード所持）つきの**全体付与**（`count:'ALL'`）は自分も条件を満たすとは限らない
+ *   ＝`collectContinuousGrantedKeywords`（盤面で判定）に任せる。旧＝《ヅチグモ》（`WXK10-027`）が条件なしで【Ｓランサー】を持っていた
+ *   （同型＝`WDK08-L13-E1`・`WXK10-078-E2`）。
+ */
+export function isSelfOwnedKeywordGrant(action: { target?: { count?: unknown; filter?: object } }): boolean {
+  if (action.target?.count !== 'ALL' || !action.target.filter) return true;
+  const f = action.target.filter as Record<string, unknown>;
+  return !['isArmored', 'zoneSide', 'powerRange', 'keyword'].some(k => f[k] !== undefined);
+}
+
+/**
  * シグニがキーワード能力を持つかチェックする。
  * - card.effects の CONTINUOUS GRANT_KEYWORD（先天的 / 恒久付与）
  * - keywordGrants[cardNum]（ターン内の動的付与）
@@ -83,6 +95,7 @@ export function hasKeyword(
     if (e.effectType !== 'CONTINUOUS') return false;
     if (e.action.type !== 'GRANT_KEYWORD') return false;
     if (!matches((e.action as { keyword: string }).keyword)) return false;
+    if (!isSelfOwnedKeywordGrant(e.action as { target?: { count?: unknown; filter?: object } })) return false;
     if (e.activeCondition) return false; // 条件付き付与は呼び出し元で checkActiveCondition により動的評価
     if (e.kizunaIcon) {
       if (!bonds) return false;

@@ -1,7 +1,7 @@
 import { grantSurvives, keywordGrantAt, lossOfRemoved, mergeLoss, perCardLossOf } from '../../engine/abilityStamps';
 import type { CardData, PlayerState } from '../../types';
 import type { GrantKeywordAction } from '../../types/effects';
-import { hasApplicableAssassin, hasKeyword, isKeywordAbilityRemoved } from '../../utils/keywords';
+import { hasApplicableAssassin, hasKeyword, isKeywordAbilityRemoved, isSelfOwnedKeywordGrant } from '../../utils/keywords';
 import { activeFieldGrantKeywordsForSigni, collectContinuousAbilitiesRemovedSigni } from '../../engine/effectEngine';
 import type { CardEffect } from '../../types/effects';
 import { acAll } from '../../engine/effectConditions';
@@ -65,7 +65,8 @@ export function getSigniAttackKeywordState(
     ...activeFieldKeywords,
     ...continuous,
     ...((lostAll ? [] : cardMap.get(cardNum)?.effects ?? [])
-      .filter(effect => effect.effectType === 'CONTINUOUS' && effect.action.type === 'GRANT_KEYWORD' && !acAll(effect))
+      .filter(effect => effect.effectType === 'CONTINUOUS' && effect.action.type === 'GRANT_KEYWORD' && !acAll(effect)
+        && isSelfOwnedKeywordGrant(effect.action as GrantKeywordAction))
       .map(effect => (effect.action as GrantKeywordAction).keyword)),
   ].filter(keyword => !isKeywordAbilityRemoved(cardNum, keyword, attacker.keyword_abilities_removed)));
 

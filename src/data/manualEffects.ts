@@ -13064,7 +13064,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   原文（`WX25-CP1-035`）＝「…残りを好きな順番でデッキの一番下に置く。**好きな生徒１人との絆を獲得する。**
   //   （カード名１つを宣言する。宣言されたカード名のカードの【絆】能力が有効になる）」。
   //   🔑受け皿は**既にある**＝`GAIN_BOND{source:'declared'}`（デッキから1枚選び、その名前を `bonds` へ積む。
-  //     消費は `isKizunaActive`／`filterKizunaGated`＝【絆】アイコン能力のゲート）。
+  //     消費は `isKizunaActive`／`filterIconGated`＝【絆】アイコン能力のゲート）。
   //     原文に「絆を獲得」と書く10効果のうち**この1件だけ**が未配線だった（`census:population` 実測 OK 9 / MISS 1）。
   //   ⚠このピースの役目は【絆】能力の有効化そのもの＝落ちていると**デッキを掘るだけ**のカードになる。
   'WX25-CP1-035': [

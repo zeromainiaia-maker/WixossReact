@@ -40,7 +40,7 @@ import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
 import { collectOppExtraGuardFromHand } from '../src/engine/effectEngine';
 import { applyDeclaredZoneClassOverride, evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
-import { fieldEffectBanishRedirectToTrash, collectDrawLimits, collectCrossStates, divertRestrictedEnergyPlacements } from '../src/engine/effectEngine';
+import { fieldEffectBanishRedirectToTrash, collectDrawLimits, collectCrossStates, filterIconGated, divertRestrictedEnergyPlacements } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
 // 5.3 O-60 第3・第4バッチ＝payload 化した収集経路（旧実装は全部 EffectText を regex で読んでいた）。
 import { collectLrigNameAliases, collectCopiedLrigAutoEffects, collectCopiedLrigContinuousEffects, collectDeployCountLimit, collectGrantedFromUnderSigni } from '../src/engine/effectEngine';
@@ -200,6 +200,7 @@ import { createHeadlessIo } from '../src/screens/battle/controller/battleIo';
 import { collectGainBlockedSigniNums, liveAutoEffectsOf } from '../src/engine/triggerCollect';
 import { GAINED_BY_OWN_CONTINUOUS_RE } from '../src/data/sourceTextPayloads';
 import { createHeadlessBattle } from '../src/screens/battle/controller/headlessBattle';
+import { performSummonSigni } from '../src/screens/battle/controller/performSummonSigni';
 import { performAssistGrow } from '../src/screens/battle/controller/performAssistGrow';
 import { createMemoryPersist } from '../src/screens/battle/controller/memoryPersist';
 import { makeRuleChecks } from '../src/screens/battle/controller/ruleChecks';
@@ -215,7 +216,7 @@ import { handDiscardHistoryRecord } from '../src/screens/battle/costs';
 import { canCardGuard, guardableHandIndices, makeGuardLevelBlocker } from '../src/screens/battle/guard';
 import { pickCpuGuardHandIndex } from '../src/screens/battle/cpuGuard';
 import { CPU_WATCHDOG_IDLE_MS, cpuBattleKey, lastCommitArrived, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu, SETUP_RESYNC_IDLE_MS, setupResyncDue, ownCommitResyncDue, fetchedRowIsNewer, incomingRowIsStale } from '../src/screens/battle/cpuDriver';
-import { cpuLevelKeep, pickCpuEnergyChargeIndex, pickCpuHandLimitDiscards, pickCpuMulliganIndices, spellChargeKeep } from '../src/screens/battle/cpuHandLimit';
+import { cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, pickCpuHandLimitDiscards, pickCpuMulliganIndices, spellChargeKeep } from '../src/screens/battle/cpuHandLimit';
 import { cpuShouldChargeEnergy, fieldChargeAllowed, mainPhaseLrigLevel, pickCpuEnergyCharge } from '../src/screens/battle/cpuEnergyCharge';
 import { cardFeatures, cardStrength, effectValueOf, KEYWORD_VALUE, WEIGHTS as STRENGTH_WEIGHTS } from '../src/screens/battle/cpuCardStrength';
 import { calcFieldPowers, getCrossConditionText } from '../src/engine/effectEngine';
@@ -34603,6 +34604,107 @@ test('2026-12-14 S-38 CPU観戦：最初に配られた手札 → 1手目に引�
   }
 });
 
+test('2026-12-14 報告 426b013c：《クロスアイコン》を持つシグニだけ＋1000（WX08-012）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const me = mkState({ signi: ['WX08-064#1', 'WX08-065#1', null], lrig: ['WX08-012#1'] });
+  const pw = calcFieldPowers(me, mkState({}), true, em, cm);
+  eq(pw.get('WX08-064#1'), 2000, '🔴《クロスアイコン》を持たない《Ｗ・Ｓ》まで＋1000されている');
+  eq(pw.get('WX08-065#1'), 3000, '🔴《クロスアイコン》を持つ《Ｄ・Ｐ》が＋1000されていない');
+}));
+
+test('2026-12-14 【クロス出】【絆出】は条件を満たすときだけ発動する（召喚・効果で場に出す・CPU の先読み）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const DY = 'WX08-040#1', HI = 'WX08-027#1', WS = 'WX08-064#1';
+  const alone = mkState({ signi: [WS, DY, null] }), crossed = mkState({ signi: [null, DY, HI] }), op = mkState({ hand: 3 });
+  const tctx = { hostId: 'H', guestId: 'G', meId: 'H', activeUserId: 'H', turnPhase: 'MAIN', effectsMap: em, cardMap: cm, genId: () => 'x' } as never;
+  const placed = (st: PlayerState, id = DY) => collectPlacedSelfOnPlayTriggers(tctx, id, st, op, 'H', { placedByEffect: true, sourceIsSigni: false }).entries.length;
+  eq(placed(alone), 0, '🔴相方がいないのに《Ｄ・Ｙ》の【クロス出】が発動する（効果で場に出した）');
+  eq(placed(crossed), 1, '🔴クロスしているのに《Ｄ・Ｙ》の【クロス出】が発動しない');
+  const lctx = { cardMap: cm, effectsOf: (id: string) => em.get(id) ?? [] } as never;
+  eq(cpuOnPlayEffectsOf(DY, alone, op, lctx).length, 0, '🔴CPU の先読みがクロスしていない【クロス出】を数える');
+  eq(cpuOnPlayEffectsOf(DY, crossed, op, lctx).length, 1, '🔴CPU の先読みがクロスした【クロス出】を数えない');
+  // 【絆出】＝絆を獲得していなければ発動しない。
+  const KZ = 'WX25-CP1-038#1';
+  const nm = cardMap.get('WX25-CP1-038')!.CardName;
+  const base = mkState({ signi: [KZ, null, null] });
+  const kz = (st: PlayerState) => filterIconGated(em.get(KZ) ?? [], st, KZ, cm).filter(e => e.kizunaIcon).length;
+  eq(kz(base), 0, '🔴絆が無いのに【絆出】が残る');
+  eq(kz({ ...base, bonds: [nm] }), 1, '🔴絆があるのに【絆出】が落ちる');
+  // 人間の召喚＝`performSummonSigni` を実際に呼び、スタックに積まれた【クロス出】を見る。
+  const summonStack = (signi: (string | null)[]): string[] => {
+    const me = { ...mkState({ signi, lrig: ['WX08-002#1'] }), hand: [DY] };
+    const row = { id: 'r', host_id: 'H', guest_id: 'G', active_user_id: 'H', turn_phase: 'MAIN', turn_count: 5,
+      host_state: me, guest_state: op, effect_stack: null, pending_spell: null } as unknown as BattleStateRow;
+    let committed: unknown = null;
+    void performSummonSigni(0, 1, undefined, undefined, {
+      actor: me, opponent: op, actorId: 'H', actorKey: 'host_state', isActorTurn: true, costOnPlay: 'skip', lrigLimit: 11, lrigLevel: 4,
+    } as never, {
+      bs: row, cardMap: cm, effectsMap: em, baseEffectsMap: em, cards: [...cardMap.values()], userId: 'H', isHost: true,
+      effectivePowers: new Map(), trigCtx: () => tctx, collectBoardDiff: () => null,
+      io: { commit: async (u: unknown) => { committed = u; return { error: null }; }, setLoading: () => {}, appendLogs: () => {} },
+    } as never);
+    ok(committed !== null, '前提崩れ＝召喚が確定していない');
+    return [...JSON.stringify(committed).matchAll(/"effectId":"(WX08-040-E1)"/g)].map(m => m[1]);
+  };
+  eq(summonStack([WS, null, null]).length, 0, '🔴人間の召喚＝相方がいないのに【クロス出】が積まれる');
+  ok(summonStack([null, null, HI]).length > 0, '🔴人間の召喚＝クロスしているのに【クロス出】が積まれない');
+  // 召喚の2経路（人間・CPU）も同じ関数を通す。
+  for (const f of ['performSummonSigni.ts', 'cpuTurn.ts', 'queueCardEffects.ts']) {
+    ok(/filterIconGated\(/.test(fs.readFileSync(join(root, 'src/screens/battle/controller', f), 'utf-8')), `🔴${f} がアイコンの条件（filterIconGated）を通していない`);
+  }
+}));
+
+test('2026-12-14 WXK10-027：【ランサー】を持つ実効パワー15000以上の緑のシグニだけ【Ｓランサー】', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const Z = 'WXK10-027#1', op = mkState({});
+  const kws = (st: PlayerState) => collectContinuousGrantedKeywords(st, op, true, em, cm)[Z] ?? [];
+  const plus = [{ cardNum: Z, delta: 3000 }];
+  const base = mkState({ signi: [Z, null, null] });
+  ok(!kws(base).includes('Sランサー'), '🔴条件なしで【Ｓランサー】を得る');
+  ok(!kws({ ...base, temp_power_mods: plus }).includes('Sランサー'), '🔴【ランサー】を持たないのに【Ｓランサー】を得る');
+  ok(!kws({ ...base, keyword_grants: { [Z]: ['ランサー'] } }).includes('Sランサー'), '🔴パワー12000なのに【Ｓランサー】を得る');
+  const both = { ...base, temp_power_mods: plus, keyword_grants: { [Z]: ['ランサー'] } };
+  ok(kws(both).includes('Sランサー'), '🔴【ランサー】を持つ15000のシグニが【Ｓランサー】を得ない');
+  eq(hasKeyword(Z, 'Sランサー', cm), false, '🔴印刷だけで《ヅチグモ》自身が【Ｓランサー】を持つと数える');
+}));
+
+test('2026-12-14 報告 014a8307／5af7b64c：CPU はクロスの相方をエナへ置かない・クロスを採点とアタックに入れる', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const eo = (id: string) => em.get(id) ?? [];
+  const FM = 'WX08-041#1', DP = 'WX08-065#1', RFR = 'WD03-014#1', GUARD = 'WD01-017#1', DY = 'WX08-040#1', HI = 'WX08-027#1';
+  const old = CPU_POLICIES['legacy-cross'];
+  // 35手目の手札＝ルリグ Lv2・空きゾーン2。
+  const h1 = [FM, DP, GUARD, RFR];
+  const pick = (h: string[], lv: number, policy?: CpuPolicy) => h[pickCpuEnergyChargeIndex(h, cm, eo, lv, undefined, policy, { emptyZones: 2 })];
+  eq(pick(h1, 2, old), DP, '前提崩れ＝旧の判断で《Ｄ・Ｐ》をエナへ置かない');
+  eq(pick(h1, 2), RFR, '🔴クロスのペアが手札に揃っているのに片方をエナへ置く');
+  // 192手目の手札＝《Ｄ・Ｙ》と《Ｈ・Ｉ》。
+  const h2 = ['WX07-066#1', DY, HI, 'WX02-078#1', GUARD];
+  eq(pick(h2, 4, old), DY, '前提崩れ＝旧の判断で《Ｄ・Ｙ》をエナへ置かない');
+  ok(![DY, HI].includes(pick(h2, 4)), '🔴《Ｈ・Ｉ》の相方《Ｄ・Ｙ》をエナへ置く');
+  // 余り・相方なし・当分出せない相方には加点しない／場の相方は数える。
+  eq(cpuCrossKeep('WX08-041#2', [FM, 'WX08-041#2', DP], cm, 2), 0, '🔴相方1枚に対して2枚目の《Ｆ・Ｍ》まで残す');
+  eq(cpuCrossKeep(DP, [DP, RFR], cm, 2), 0, '🔴相方がいないのに残す');
+  eq(cpuCrossKeep(DY, [DY, HI], cm, 2), 0, '🔴当分出せない相方のために残す');
+  ok(cpuCrossKeep(DY, [DY], cm, 4, undefined, mkState({ signi: [null, HI, null] }).field) > 0, '🔴相方が場にいるのに残さない');
+  // 採点＝クロスしていない【クロス〜】は数えない（パワーは同じにそろえて効果の点だけを見る）。
+  const lctx = (policy?: CpuPolicy) => ({ cardMap: cm, effectsOf: eo, policy }) as never;
+  const op = mkState({});
+  const diff = (p?: CpuPolicy) => evaluateBoard(mkState({ signi: [null, FM, DP] }), op, lctx(p)) - evaluateBoard(mkState({ signi: [FM, null, DP] }), op, lctx(p));
+  eq(diff(old), 0, '前提崩れ＝旧の採点がクロスを区別している');
+  ok(diff() > 0, '🔴クロスして並べた盤面の点が、離して置いた盤面より高くない');
+  // アタック＝《ヘブン》で引ける《Ｆ・Ｍ》は、格上の正面へもアタックする得がある。
+  const me = mkState({ signi: [null, FM, DP] });
+  const ben = (zones: number[], aware: boolean) => cpuAttackProfiles(zones, me, op, em, cm, new Map(), aware).get(2)!.benefit;
+  eq(ben([1, 2], true), true, '🔴《ヘブン》が起こせるのにアタックの得が無いと見る');
+  eq(ben([2], true), false, '🔴もう片方がアタックできないのに《ヘブン》を見込む');
+  eq(ben([1, 2], false), false, '旧挙動（crossAwareEval=0）で得があると見た');
+}));
+
 test('2026-12-14 S-37 クロス状態は盤面から判定する（field.cross_state は対戦の流れで書かれない）／《爆打》の【ランサー】', () => withSavedCursor(() => {
   const cm = new InstanceMap<CardData>(cardMap);
   // 《幻獣　アクティルフ》｜《幻獣　ウサ》｜《幻獣　カメ》＝ウサとカメがクロス（報告 2b45d1af の盤面）。
@@ -39828,7 +39930,8 @@ test('task12(lv) 通常アシスト配置: 旧mandatory:false母集団160件の�
     let collectedCount = 0;
     const deferred: string[] = [];
     for (const { cardNum, effect } of formerlyOptional) {
-      const state = mkState({ assistL: [cardNum], assistR: [] });
+      // 🔴2026-12-14＝【絆出】4件（`WXDi-CP02-033`〜`036`）は絆を獲得しているときだけ集まる＝絆を持たせて数える。
+      const state = { ...mkState({ assistL: [cardNum], assistR: [] }), bonds: [cardMap.get(cardNum)!.CardName] };
       const result = collectAssistOnPlayTriggers(trigCtx(), cardNum, state, mkState(), 'host');
       if (result.entries.some(e => e.effectId === effect.effectId)) collectedCount++;
       else deferred.push(effect.effectId);
@@ -94588,7 +94691,7 @@ test('2026-12-06 CPU はルリグレベルとその次のレベルのシグニ�
   eq(cpuLevelKeep(hand[0], cardMap, undefined), 0, 'ルリグレベル無しで加点した');
   // 呼び出し側が渡している（手札上限・リフレッシュ時の捨て札・【起】のコスト・効果で選ぶ捨て札）。
   const src = (f: string) => fs.readFileSync(join(root, f), 'utf8');
-  ok(src('src/screens/battle/controller/cpuTurn.ts').includes('cpuPolicy, cpuLrigLevelOf(cpuSt, battleCardMap))'), '🔴手札上限の捨て札にルリグレベルを渡していない');
+  ok(src('src/screens/battle/controller/cpuTurn.ts').includes('cpuPolicy, cpuLrigLevelOf(cpuSt, battleCardMap), stepOneCpu.state.field)'), '🔴手札上限の捨て札にルリグレベルを渡していない');
   ok(src('src/screens/battle/controller/ruleChecks.ts').includes('cpuLrigLevelOf(activeState, battleCardMap)'), '🔴リフレッシュ時の捨て札にルリグレベルを渡していない');
   for (const f of ['cpuActivate', 'cpuKeyActivate', 'cpuLrigActivate', 'cpuOffFieldActivate', 'cpuInteraction']) {
     ok(src(`src/screens/battle/${f}.ts`).includes('cpuLrigLevelOf('), `🔴${f} がルリグレベルを渡していない`);

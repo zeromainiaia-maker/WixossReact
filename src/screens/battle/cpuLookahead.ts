@@ -8,7 +8,7 @@ import {
 } from '../../engine/effectExecutor';
 import type { ExecResult } from '../../engine/execUtils';
 import { cardOf } from '../../engine/execUtils';
-import { checkActiveCondition, collectHandLimits } from '../../engine/effectEngine';
+import { checkActiveCondition, collectCrossStates, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
 import { onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
@@ -204,10 +204,16 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   //   🔴旧＝《ドライ＝アリサエマ》の【出】で「トラッシュから出してターン終了時にトラッシュ」のシグニを選ぶとき、
   //     パワーの大きいツヴァイ＝ラボナ（相手に対象がいない【出】）を選び、自分をトラッシュに置いて－する【起】の札を選ばなかった。
   const turnEndTrashOn = (ctx.policy ?? DEFAULT_CPU_POLICY).turnEndTrashValue > 0;
+  // 🆕2026-12-14（バグ報告 5af7b64c）＝クロスしていないシグニの【クロス〜】は働かない＝点数に数えない（`crossAwareEval`）。
+  //   🔴旧＝常に数えた＝クロスして並べても並べなくても同じ点＝並べる得が見えなかった。
+  const crossAware = (ctx.policy ?? DEFAULT_CPU_POLICY).crossAwareEval > 0;
   const signiValue = (st: PlayerState, zi: number) => {
     const top = topOf(st, zi);
     if (!top) return 0;
-    const effectPart = effectValueOf(ctx.effectsOf(top), 'field', ctx.policy);
+    const effs = ctx.effectsOf(top);
+    const working = crossAware && effs.some(e => e.crossOnly) && !collectCrossStates(st, ctx.cardMap)[zi]
+      ? effs.filter(e => !e.crossOnly) : effs;
+    const effectPart = effectValueOf(working, 'field', ctx.policy);
     if (turnEndTrashOn && (st.turn_end_field_trash_targets ?? []).includes(top)) return effectPart;
     return scoringPowerOf(top, ctx, powers) * W.fieldPowerScale + effectPart;
   };
@@ -931,7 +937,7 @@ export function cpuAttackTriggerEffectsOf(
   id: string, timing: 'ON_ATTACK_SIGNI' | 'ON_ATTACK_LRIG',
   cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx,
 ): CardEffect[] {
-  return lctx.effectsOf(id).filter(e =>
+  return filterIconGated(lctx.effectsOf(id), cpu, id, lctx.cardMap).filter(e =>
     e.effectType === 'AUTO'
     && (e.timing?.includes(timing) ?? false)
     && (e.triggerScope === undefined || e.triggerScope === 'self')
@@ -941,7 +947,7 @@ export function cpuAttackTriggerEffectsOf(
 }
 
 export function cpuOnPlayEffectsOf(id: string, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx): CardEffect[] {
-  return lctx.effectsOf(id).filter(e =>
+  return filterIconGated(lctx.effectsOf(id), cpu, id, lctx.cardMap).filter(e =>
     e.effectType === 'AUTO'
     && (e.timing?.includes('ON_PLAY') ?? false)
     && (e.triggerScope === undefined || e.triggerScope === 'self' || e.triggerScope === 'any')

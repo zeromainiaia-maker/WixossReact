@@ -1,5 +1,5 @@
 import { deployLimitBlockReason } from '../../../engine/deployLimit';
-import { canSelfPlay, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, collectForcePlaceFrontZones } from '../../../engine/effectEngine';
+import { canSelfPlay, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, collectForcePlaceFrontZones, filterIconGated } from '../../../engine/effectEngine';
 import { evalUseCondition, getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../../../engine/execUtils';
@@ -291,7 +291,8 @@ export const performSummonSigni = async (
     const opKeySummon = actorIsHost ? 'guest_state' : 'host_state';
 
     // 召喚したカード自身の ON_PLAY 効果
-    const ownEffects = ctx.effectsMap.get(cardNum) ?? [];
+    // 🔴2026-12-14＝【クロス出】【絆出】は条件を満たすときだけ（`filterIconGated`）。旧＝クロスしていなくても発動した。
+    const ownEffects = filterIconGated(ctx.effectsMap.get(cardNum) ?? [], placed, cardNum, ctx.cardMap);
     // §6.3「正面」サブ機構(b): 相手の CONT「このシグニの正面のシグニの【出】能力は発動しない」（WXK11-029-E1）で
     // 【出】を封じられている場合、召喚したシグニ自身の ON_PLAY を一切積まない（正面は engine 共通規約の 2-zi）。
     const frontOnPlayBlocked = collectContinuousAbilitiesRemovedSigni(placed, op, true, ctx.effectsMap, ctx.cardMap, '出').has(cardNum);

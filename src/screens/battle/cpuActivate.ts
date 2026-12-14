@@ -387,6 +387,8 @@ export function pickCpuDiscardCostIndices(p: {
   policy?: CpuPolicy;
   /** 🆕2026-12-06（要望 26dfee4e）＝いまのルリグレベル（そのレベルと次のレベルのシグニを払わない＝`cpuLevelKeep`）。 */
   lrigLevel?: number;
+  /** 🆕2026-12-14＝自分の場（クロスの相方が場にいる札を払わない＝`cpuCrossKeep`）。 */
+  field?: PlayerState['field'];
 }): Set<number> | null {
   const spec = p.cost?.handDiscardSigni;
   // 🆕§5.7 `S-31` ② 第6段＝**手札から払う残り4キー**も同じ並び（弱い札から）で決める。
@@ -400,7 +402,7 @@ export function pickCpuDiscardCostIndices(p: {
   const groups = p.cost?.discardGroups;
   const picked = new Set<number>();
   if (!spec && plain <= 0 && !groups) return picked;
-  const order = cpuHandDiscardOrder(p.hand, p.cardMap, p.effectsOf, p.keepBonus, p.policy, p.lrigLevel);
+  const order = cpuHandDiscardOrder(p.hand, p.cardMap, p.effectsOf, p.keepBonus, p.policy, p.lrigLevel, p.field);
   // 🆕**グループ指定**＝各グループの枠を、弱い札から順に埋める（`canSatisfyDiscardGroups` で最後に検算）。
   if (groups) {
     for (const g of groups) {
@@ -689,7 +691,7 @@ export function* iterCpuSigniActivated(p: CpuSigniActivatedPickInput): Generator
       // 🆕§5.7 `S-31` ②＝手札を捨てるコストの index（払えないなら候補から外す）。
       const discardIndices = pickCpuDiscardCostIndices({
         hand: actor.hand, cost: effect.cost, cardMap,
-        effectsOf: id => effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, lrigLevel: cpuLrigLevelOf(actor, cardMap),
+        effectsOf: id => effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, lrigLevel: cpuLrigLevelOf(actor, cardMap), field: actor.field,
       });
       if (!discardIndices) continue;
       // 🆕§5.7 `S-31` ② 第2段＝エナ・場から払うコスト（払えないなら候補から外す）。

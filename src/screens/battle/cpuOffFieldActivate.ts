@@ -78,7 +78,7 @@ function selectOffFieldCost(
   if (hd) {
     const matching = actor.hand.map((id, i) => ({ id, i })).filter(({ id }) => hd.matches(p.cardMap.get(id) ?? cardOf(p.cardMap, id)));
     if (matching.length < hd.count) return null;
-    const picked = pickCpuHandLimitDiscards(matching.map(m => m.id), hd.count, p.cardMap, p.effectsOf, undefined, p.policy, cpuLrigLevelOf(actor, p.cardMap));
+    const picked = pickCpuHandLimitDiscards(matching.map(m => m.id), hd.count, p.cardMap, p.effectsOf, undefined, p.policy, cpuLrigLevelOf(actor, p.cardMap), actor.field);
     sel.handDiscard = new Set(picked.map(k => matching[k].i));
   }
   // トラッシュの札を除外するコスト＝効果元自身は最後に回す（場に出す【起】が自分を見失わない）。

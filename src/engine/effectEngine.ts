@@ -1153,6 +1153,9 @@ function matchesFilter(cardData: CardData | undefined, filter: TargetFilter | un
   if (filter.noRiseIcon && (cardData.EffectText?.includes('【ライズ】'))) return false;
   // 🆕《リコレクトアイコン》を持たない（`noRiseIcon` と同じ印字判定の近似）。
   if (filter.noRecollectIcon && (cardData.EffectText?.includes('《リコレクトアイコン》'))) return false;
+  // 🔴2026-12-14（CPU観戦の報告 426b013c）＝`hasIcon` をここだけ読んでおらず、「《クロスアイコン》を持つシグニのパワーを＋1000」
+  //   （`WX08-012` ほか【常】7効果）が全部のシグニに乗っていた。判定は execUtils 版と同じ `cardHasAbilityIcon`。
+  if (filter.hasIcon !== undefined && !cardHasAbilityIcon(cardData, filter.hasIcon)) return false;
   if (filter.hasLifeBurst !== undefined) {
     const hasLB = cardData.LifeBurst === '1';
     if (filter.hasLifeBurst !== hasLB) return false;
@@ -5582,6 +5585,34 @@ export function cardHasCrossIcon(card: CardData | undefined): boolean {
   return !!card?.EffectText?.startsWith('《クロスアイコン》');
 }
 
+/**
+ * 《Xアイコン》を持つカードか（`TargetFilter.hasIcon`）。カード自身のテキストにキーワード能力があるかの近似。
+ * ⚠`matchesFilter` は effectEngine 版（【常】）と execUtils 版（解決時）の2つがある＝**両方ともここを読む**。
+ */
+export function cardHasAbilityIcon(card: CardData, icon: NonNullable<TargetFilter['hasIcon']>): boolean {
+  const txt = card.EffectText ?? '';
+  switch (icon) {
+    case 'クロス': return txt.includes('【クロス');
+    case 'ライズ': return txt.includes('【ライズ】');
+    // 🆕2026-12-05＝CSV の表記は**2通り**（`《トラップアイコン》：` は WX16 の6枚だけ・残り21枚は `【トラップアイコン】：`）。
+    case 'トラップ': return txt.includes('《トラップアイコン》：') || txt.includes('【トラップアイコン】：');
+    case 'アクセ': return txt.includes('【アクセ】');
+    case 'レイヤー': return txt.includes('【レイヤー】');
+    default: return false;
+  }
+}
+
+/**
+ * 🆕2026-12-14（CPU観戦の報告 5af7b64c）＝**そのカードがクロスする相手になりうるか**（場の位置は見ない・名前だけ）。
+ *   `card` のクロス条件文（「《X》の左」ほか）が `partner` の名前を指しているか。CPU が手札に相方を残す判断に使う。
+ */
+export function namesAsCrossPartner(card: CardData | undefined, partner: CardData | undefined): boolean {
+  const text = getCrossConditionText(card);
+  if (!text || !partner) return false;
+  const name = normalizeCrossName(partner.CardName);
+  return [...text.matchAll(/《([^》]+)》/g)].some(m => normalizeCrossName(m[1]) === name);
+}
+
 /** 《クロスアイコン》直後のクロス条件文（「《X》の左」等）。クロスシグニでなければ null。 */
 export function getCrossConditionText(card: CardData | undefined): string | null {
   const m = card?.EffectText?.match(/^《クロスアイコン》([^【]+)/);
@@ -5637,16 +5668,19 @@ export function isKizunaActive(playerState: PlayerState, cardNum: string, cardMa
   return !!name && !!playerState.bonds?.includes(name);
 }
 
-/** 効果配列から「絆未獲得で無効な kizunaIcon 効果」を落とす（crossOnly ゲートと同型のヘルパー）。 */
-export function filterKizunaGated(
-  effects: CardEffect[],
-  playerState: PlayerState,
-  cardNum: string,
-  cardMap: Map<string, CardData>,
-): CardEffect[] {
-  if (!effects.some(e => e.kizunaIcon)) return effects;
-  const ok = isKizunaActive(playerState, cardNum, cardMap);
-  return effects.filter(e => !e.kizunaIcon || ok);
+/**
+ * 🔴2026-12-14（CPU観戦の報告 426b013c の試合）＝**【クロス出】【絆出】ほか、アイコンつき能力の条件を満たすものだけ**を残す
+ *   （クロス状態でなければ `crossOnly`・絆を獲得していなければ `kizunaIcon` を落とす）。
+ *   旧＝このゲートは `queueCardEffects` とアタック時の収集にしか無く、**手札からの召喚（人間・CPU）・効果で場に出す・アシストグロウの
+ *   4経路**で【クロス出】14効果・【絆出】31効果が条件なしに発動していた。⇒ 場に出たときの収集は必ずここを通す。
+ */
+export function filterIconGated<T extends CardEffect>(
+  effects: readonly T[], playerState: PlayerState, cardNum: string, cardMap: Map<string, CardData>,
+): T[] {
+  if (!effects.some(e => e.crossOnly || e.kizunaIcon)) return [...effects];
+  const crossOk = isCrossZoneActive(playerState, cardNum, cardMap);
+  const kizunaOk = isKizunaActive(playerState, cardNum, cardMap);
+  return effects.filter(e => (!e.crossOnly || crossOk) && (!e.kizunaIcon || kizunaOk));
 }
 
 /**
@@ -5694,6 +5728,9 @@ export function collectContinuousGrantedKeywords(
   }
   const lrigTop = ownerState.field.lrig.at(-1);
   if (lrigTop) sources.push(lrigTop);
+  // 🔴2026-12-14＝「【ランサー】を持つあなたの〜シグニは【Ｓランサー】を得る」（`WXK10-027-E1`）＝`filter.keyword` は
+  //   ほかの付与が全部そろってから見る（この収集器の `matchesFilter` は `keyword` を読まない＝旧は条件なしで付いた）。
+  const deferredByKeyword: { num: string; wanted: string[]; keyword: string }[] = [];
   for (const srcNum of sources) {
     // 能力喪失シグニはキーワードを付与しない（🆕2026-12-06＝失った後に得た【常】は付与する）。
     // 実行時 GRANT_EFFECT の CONTINUOUS も同じ収集器で読む。短期／次の相手ターン終了時までの
@@ -5728,15 +5765,31 @@ export function collectContinuousGrantedKeywords(
           if (!num) continue;
           // 能力喪失シグニは、失う前から在った【常】のキーワードを得ない（🆕2026-12-06＝【常】の時点＝付与元が場に出た時点か、その【常】を得た時点）。
           if (!grantSurvives(lossOfRemoved(abilitiesRemoved, num), eff.grantedAt ?? enteredAt(ownerState, srcNum))) continue;
-          if (gk.target.filter && !matchesFilter(cardMap.get(num), gk.target.filter)) continue;
+          // 🔴2026-12-14＝「パワーN以上の」は表記ではなく実効パワーで見る（`WXK10-027-E1`）。
+          const cardForFilter = cardMap.get(num);
+          if (gk.target.filter && !matchesFilter(
+            cardForFilter && gk.target.filter.powerRange
+              ? { ...cardForFilter, Power: ((p: number | undefined) => p === undefined ? cardForFilter.Power : p === Infinity ? '∞' : String(p))(powersOf().get(num)) }
+              : cardForFilter, gk.target.filter)) continue;
           // isDrive 等のゾーン状態語は cardData だけでは判定できないため、POWER_MODIFY と同じ funnel を通す。
           if (!matchesStateFilter(ownerState, zoneIdx, gk.target.filter, cardMap)) continue;
           // count:1（「このシグニ」想定）は発生源シグニ自身のみ。count:ALL は条件一致の全シグニ。
           if (!targetsAll && !(signiSet.has(srcNum) && num === srcNum)) continue;
+          if (gk.target.filter?.keyword) {
+            deferredByKeyword.push({ num, wanted: [gk.target.filter.keyword].flat(), keyword: gk.keyword });
+            continue;
+          }
           add(num, gk.keyword);
         }
       }
     }
+  }
+  for (const d of deferredByKeyword) {
+    const loss = lossOfRemoved(abilitiesRemoved, d.num);
+    const owned = d.wanted.some(kw => hasKeyword(d.num, kw, cardMap, ownerState.keyword_grants, ownerState.bonds,
+      ownerState.keyword_grants_until_opp_turn, result[d.num], loss ? [d.num] : ownerState.abilities_removed,
+      ownerState.keyword_abilities_removed, { state: ownerState, loss }));
+    if (owned) add(d.num, d.keyword);
   }
   return result;
 }

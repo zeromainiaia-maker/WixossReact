@@ -45,7 +45,7 @@ export function pickCpuKeyActivated(
     if (!costIndices) continue;
     const discardIndices = pickCpuDiscardCostIndices({
       hand: p.actor.hand, cost: effect.cost, cardMap: p.cardMap,
-      effectsOf: id => p.effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, lrigLevel: cpuLrigLevelOf(p.actor, p.cardMap),
+      effectsOf: id => p.effectsMap.get(getCardNum(id)) ?? [], policy: p.policy, lrigLevel: cpuLrigLevelOf(p.actor, p.cardMap), field: p.actor.field,
     });
     if (!discardIndices) continue;
     const artsNums = pickCpuTrashArtsNums({

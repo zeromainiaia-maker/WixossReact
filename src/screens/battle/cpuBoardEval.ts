@@ -6,7 +6,7 @@ import { evalCondition } from '../../engine/execUtils';
 import type { ExecCtx } from '../../engine/effectExecutor';
 import { liveEffectsOf } from '../../engine/triggerCollect';
 import { condAll } from '../../engine/effectConditions';
-import { collectCrossStates } from '../../engine/effectEngine';
+import { collectCrossStates, filterIconGated } from '../../engine/effectEngine';
 
 /**
  * 🆕2026-12-14（CPU観戦の報告 2b45d1af）＝**このターンの《ヘブン》で攻撃のキーワード（【ランサー】ほか）が渡る見込み**。
@@ -282,7 +282,18 @@ export function attackTriggerProfile(selfEffects: readonly CardEffect[], allyEff
 export function cpuAttackProfiles(
   zones: readonly number[], cpuSt: PlayerState, huSt: PlayerState,
   effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>, powers: Map<string, number>,
+  /**
+   * 🆕2026-12-14（バグ報告 5af7b64c）＝**《ヘブン》で誘発する能力が残っているクロスのシグニは、アタックに得がある**（`crossAwareEval`）。
+   *   《ヘブン》＝クロス状態のシグニが全部ダウンしたとき＝どれか1体でも「格上の正面だから撃たない」と残すと起きない。
+   */
+  crossAware = false,
 ): Map<number, ReturnType<typeof attackTriggerProfile>> {
+  const crossed = collectCrossStates(cpuSt, cardMap);
+  const crossZones = [0, 1, 2].filter(z => crossed[z]);
+  const heavenReachable = crossAware && crossZones.length >= 2
+    && crossZones.every(z => cpuSt.field.signi_down?.[z] || zones.includes(z))
+    && [...crossZones.map(z => cpuSt.field.signi[z]?.at(-1)), cpuSt.field.lrig.at(-1)].some(id => !!id
+      && liveEffectsOf(effectsMap, id, cpuSt, huSt).some(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_HEAVEN')));
   return new Map(zones.map(zone => {
     const top = (cpuSt.field.signi[zone] ?? []).at(-1) ?? '';
     const allies = [
@@ -293,10 +304,12 @@ export function cpuAttackProfiles(
       ownerState: cpuSt, otherState: huSt, cardMap, effectsMap, effectivePowers: powers,
       sourceCardNum: src, triggeringCardNum: top, currentPhase: 'ATTACK_SIGNI', isOwnerTurn: true, logs: [],
     } as ExecCtx);
-    return [zone, attackTriggerProfile(
-      liveEffectsOf(effectsMap, top, cpuSt, huSt).filter(condOk(top)),
-      allies.flatMap(n => liveEffectsOf(effectsMap, n, cpuSt, huSt).filter(condOk(n))),
-    )] as const;
+    const profile = attackTriggerProfile(
+      // 🔴2026-12-14＝クロスしていないシグニの【クロス自】は誘発しない（実戦の収集 `collectAttackerSelfTriggers` と同じ）。
+      filterIconGated(liveEffectsOf(effectsMap, top, cpuSt, huSt), cpuSt, top, cardMap).filter(condOk(top)),
+      allies.flatMap(n => filterIconGated(liveEffectsOf(effectsMap, n, cpuSt, huSt), cpuSt, n, cardMap).filter(condOk(n))),
+    );
+    return [zone, heavenReachable && crossed[zone] ? { ...profile, benefit: true } : profile] as const;
   }));
 }
 

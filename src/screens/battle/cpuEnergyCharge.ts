@@ -3,7 +3,7 @@ import type { CardEffect } from '../../types/effects';
 import { cardOf } from '../../engine/execUtils';
 import { cardStrength } from './cpuCardStrength';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
-import { cpuLevelKeep, pickCpuEnergyChargeIndex, spellChargeKeep, type CpuChargeCtx } from './cpuHandLimit';
+import { cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, spellChargeKeep, type CpuChargeCtx } from './cpuHandLimit';
 import type { EnergyChargeSource } from './controller/performEnergyCharge';
 
 /**
@@ -137,7 +137,8 @@ export function fieldChargeAllowed(p: CpuEnergyChargeInput, zone: number): boole
  */
 export function pickCpuEnergyCharge(p: CpuEnergyChargeInput): EnergyChargeSource | null {
   const W = p.policy ?? DEFAULT_CPU_POLICY;
-  const handIndex = pickCpuEnergyChargeIndex(p.actor.hand, p.cardMap, id => p.effectsOf(id), p.lrigLevel, p.keepBonus, p.policy, p.charge);
+  const handIndex = pickCpuEnergyChargeIndex(p.actor.hand, p.cardMap, id => p.effectsOf(id), p.lrigLevel, p.keepBonus, p.policy,
+    { ...p.charge, field: p.actor.field });
   const handPick: EnergyChargeSource | null = handIndex >= 0 ? { from: 'hand', handIndex } : null;
   if (W.chargeFieldBlocked <= 0) return handPick;
   const handValue = handIndex >= 0
@@ -147,6 +148,8 @@ export function pickCpuEnergyCharge(p: CpuEnergyChargeInput): EnergyChargeSource
       + spellChargeKeep(cardOf(p.cardMap, p.actor.hand[handIndex]), p.policy)
       // 🆕2026-12-06（要望 26dfee4e）＝手札どうしの比較と同じ加点（`cpuLevelKeep`）。
       + cpuLevelKeep(p.actor.hand[handIndex], p.cardMap, p.lrigLevel, p.policy)
+      // 🆕2026-12-14（報告 014a8307）＝同上（`cpuCrossKeep`）。
+      + cpuCrossKeep(p.actor.hand[handIndex], p.actor.hand, p.cardMap, p.lrigLevel, p.policy, p.actor.field)
     : Number.POSITIVE_INFINITY;
   let best: { zone: number; value: number } | null = null;
   for (let zone = 0; zone < p.actor.field.signi.length; zone++) {
