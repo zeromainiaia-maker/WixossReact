@@ -104809,6 +104809,19 @@ test('2026-12-14 WX05-022-BURST: 対戦相手のセンタールリグをダウ�
   ok(r.otherState.field.lrig_frozen === true, '凍結する');
 }));
 
+test('2026-12-14 RULES R-85: 「手札をすべて捨てる」は手札0枚でも払える＝WX05-022-E2 は起動でき、0枚なのでバニッシュしない（O-590 ユーザー裁定）', () => withSavedCursor(() => {
+  const my = mkState({ signi: ['WX05-022', null, null] }), op = mkState({ signi: [SIGNI_L2, null, null] });
+  my.hand = [];
+  const offered = listActivatableSigniEffects({ my, op, zoneIndex: 0, phase: 'MAIN', isMyTurn: true,
+    effectsMap, cardMap: cardMap as Map<string, CardData> }).map(e => e.effectId);
+  ok(offered.includes('WX05-022-E2'), '手札0枚でも【起】が提示される');
+  let ctx = mkCtx({ hand: 0 }, { signi: [SIGNI_L2, null, null] }, 'WX05-022');
+  ctx = wave3PayDiscardAll(ctx, []);
+  const r = runEffect(l2Eff('WX05-022-E2').action, ctx);
+  const r2 = r.done ? r : resumeSelectTarget([SIGNI_L2], r.pending as never, ctx);
+  eq(r2.otherState.field.signi[0]?.at(-1), SIGNI_L2, '0枚捨て＝バニッシュしない');
+}));
+
 test('2026-12-14 RIDE_ON: すでに乗っていても別の＜乗機＞へ乗り換えられる・前の処理の残りへ聞かずに乗らない（WXK03-022-E2）', () => withSavedCursor(() => {
   const rides = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('乗機')).slice(0, 2).map(c => c.CardNum);
   const ctx = mkCtx({ signi: [rides[0], rides[1], null] }, {}, rides[0]);
