@@ -38,8 +38,9 @@ import { buildEffectsMap, parseCardEffects, abilityBlockTextOf, DISTINCT_BATCH5C
 import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserUtils';
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
+import { collectOppExtraGuardFromHand } from '../src/engine/effectEngine';
 import { applyDeclaredZoneClassOverride, evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
-import { fieldEffectBanishRedirectToTrash, collectDrawLimits, collectCrossStates } from '../src/engine/effectEngine';
+import { fieldEffectBanishRedirectToTrash, collectDrawLimits, collectCrossStates, divertRestrictedEnergyPlacements } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
 // 5.3 O-60 第3・第4バッチ＝payload 化した収集経路（旧実装は全部 EffectText を regex で読んでいた）。
 import { collectLrigNameAliases, collectCopiedLrigAutoEffects, collectCopiedLrigContinuousEffects, collectDeployCountLimit, collectGrantedFromUnderSigni } from '../src/engine/effectEngine';
@@ -174,7 +175,7 @@ import { collectEffectSpellUseTriggers } from '../src/engine/triggerCollect';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
 import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, lrigColorClash, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
-import { grantedEffectsOf } from '../src/engine/grantedStore';
+import { dropUnboundLrigGrants, grantedEffectsOf } from '../src/engine/grantedStore';
 import { collectForcedTargets, collectGrantedFromAcce, collectGrantedFromSoul, collectGrantedFromUnderSigni, collectConvertEnergyColors, collectOppTurnArtsCostReductions } from '../src/engine/effectEngine';
 import { isEnergyImmuneByOpponent, isTrashImmuneByOpponent, movableTrashCandidates, trapIconEffectOf, oppZoneMoveBlocked } from '../src/engine/execUtils';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../src/engine/execUtils';
@@ -6389,7 +6390,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 39 → 40（2026-08-27 B8 で signi_placed_origin_this_turn を追加＝ON_PLAY の**由来ゾーン限定**の解決用。
   //   `execAddToField` がゾーン選択インタラクションの前に元の領域からカードを取り除くため、
   //   盤面差分だけでは resume 後に由来が復元できない＝配置時に記録するしかない）
-  eq(convention.length, 79, 'PlayerState の命名規約由来フィールド数（🆕79＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn を追加。78＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn を追加。77＝2026-12-06 §5.8 `WX13-029` で signi_bounce_blocked_this_turn・signi_down_by_opp_blocked_this_turn を追加。75＝2026-12-04 §5.3 `O-586` で opp_lrig_arts_usable_this_turn を追加。74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
+  eq(convention.length, 80, 'PlayerState の命名規約由来フィールド数（🆕80＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn を追加。79＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn を追加。78＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn を追加。77＝2026-12-06 §5.8 `WX13-029` で signi_bounce_blocked_this_turn・signi_down_by_opp_blocked_this_turn を追加。75＝2026-12-04 §5.3 `O-586` で opp_lrig_arts_usable_this_turn を追加。74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
   eq(missingConvention.join('|'), '', '命名規約由来フィールドはすべて funnel に登録');
   // 8 → 10（§6.4 O-3 で abilities_removed / keyword_abilities_removed を登録）
   // 11 → 12（§6.4 O-3 で pending_extra_attack_phase_start_effects を追加）
@@ -6404,7 +6405,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   eq(irregular.length, 47, '命名規約外のターン限定フィールド数（🆕 47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 126, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 127, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -18087,7 +18088,7 @@ test('§6.3 E-2 WXK03-001-E3: 相手ルリグへ2能力を恒久付与し、引�
 
   eq(applyLrigDrawPhaseReplacement({ ...afterTurn, lrig_granted_auto_effects: [] }, 1), 1, '付与なしで通常1ドローが変化した');
   eq(applyLrigDrawPhaseReplacement(afterTurn, 1), 2, '通常1ドローが2ドローへ置換されない');
-  eq(applyLrigDrawPhaseReplacement(afterTurn, 2), 2, '通常2ドローまで過剰増加した');
+  eq(applyLrigDrawPhaseReplacement(afterTurn, 2), 4, '🔴通常2ドローは1枚ずつ2回＝4枚（2026-12-14 WXK03-001 公式 FAQ）');
 
   const turnEnd = collectTurnTriggers(trigCtx(GUEST, GUEST), 'ON_TURN_END', afterTurn, installed.ownerState).entries;
   const entry = turnEnd.find(e => e.effectId === 'WXK03-001-E3-GRANT-END');
@@ -23104,7 +23105,7 @@ test('型網羅 DRAW_PHASE_REPLACEMENT: 付与された「1枚引く場合は代
   ok(!!repl, '付与能力に DRAW_PHASE_REPLACEMENT が含まれる');
   const st: PlayerState = { ...mkState({}), lrig_granted_auto_effects: [repl!] };
   eq(applyLrigDrawPhaseReplacement(st, 1), 2, '1枚→2枚に置換');
-  eq(applyLrigDrawPhaseReplacement(st, 2), 2, 'fromCount 以外は置換しない');
+  eq(applyLrigDrawPhaseReplacement(st, 2), 4, '🔴2枚ドローは1枚ずつ2回＝4枚（2026-12-14 公式 FAQ）');
   eq(applyLrigDrawPhaseReplacement(mkState({}), 1), 1, '付与が無ければ据え置き');
 }));
 test('型網羅 GRANT_FIELD_SHADOW: 同ゾーンに【ゲート】がある自シグニがシャドウ（スペル）を得る（WXDi-P15-058-E1）', () => withSavedCursor(() => {
@@ -25390,7 +25391,8 @@ test('§5.3 O-261: 「宣言した色ではない色を持つすべてのカー�
   const undeclared = finish(executeAction(trash, base), base);
   eq(undeclared.otherState.energy.length, 2, '🔴未宣言なのに相手エナが減った（fail-closed が効いていない）');
   // 宣言後＝宣言色（青）以外だけが落ちる。
-  const declaredCtx = { ...base, otherState: { ...base.otherState, declared_color: '青' } as PlayerState };
+  // 🔴2026-12-14＝宣言は効果元ごと（宣言させた側の `opp_declared_color_by_source`）。
+  const declaredCtx = { ...base, ownerState: { ...base.ownerState, opp_declared_color_by_source: { 'WXEX1-07': '青' } } as PlayerState };
   const done2 = finish(executeAction(trash, declaredCtx), declaredCtx);
   eq(JSON.stringify(done2.otherState.energy), JSON.stringify([BLUE]), '宣言色（青）以外だけが落ちていない');
   ok(done2.otherState.trash.includes(WHITE), '白が相手トラッシュへ行っていない');
@@ -25404,11 +25406,14 @@ test('§5.3 O-60 第41バッチ: 相手エナの色制限は「宣言された�
   eq(collectOppEnergyColorRestriction(restrictSide, plain, effectsMap), null,
     '色を宣言していないのに制限が張られた');
   // 宣言後はその色を返す（カード原文には色名が1文字も無い＝旧 regex では常に null だった）。
-  const declared = { ...plain, declared_color: '青' } as unknown as PlayerState;
-  eq(collectOppEnergyColorRestriction(restrictSide, declared, effectsMap), '青',
+  // 🔴2026-12-14＝宣言はこのシグニごと（持ち主の `opp_declared_color_by_source`）。相手の共通の `declared_color` は読まない。
+  const declaredSide = { ...restrictSide, opp_declared_color_by_source: { 'WXK09-037': '青' } } as PlayerState;
+  eq(collectOppEnergyColorRestriction(declaredSide, plain, effectsMap), '青',
     '宣言された色が読めていない');
+  eq(collectOppEnergyColorRestriction(restrictSide, { ...plain, declared_color: '赤' } as PlayerState, effectsMap), null,
+    '🔴相手が自分の効果で宣言した色を、このシグニの宣言色として読んだ');
   // 反転確認＝制限効果を持つカードが場に居なければ null。
-  eq(collectOppEnergyColorRestriction(plain, declared, effectsMap), null,
+  eq(collectOppEnergyColorRestriction({ ...plain, opp_declared_color_by_source: { 'WXK09-037': '青' } } as PlayerState, plain, effectsMap), null,
     '制限効果が場に無いのに制限が張られた');
 }));
 test('§5.3 O-60 第39バッチ: ON_RISE の「そのシグニ」＝上に置かれた【ライズ】シグニ（下敷き自身ではない）', () => {
@@ -29169,7 +29174,7 @@ test('parse は形：手札捨てかエナトラッシュの二者択一回避 �
   eq(seq.steps[0]?.opponentHandDiscard, 2, '手札2枚で回避');
   eq(seq.steps[0]?.opponentEnergyTrash, 3, 'エナ3枚トラッシュでも回避');
   eq(seq.steps[1]?.then?.target?.owner, 'opponent', '相手のシグニ');
-  eq(seq.steps[1]?.then?.opponentSelects, undefined, '「対象の」＝効果側が対象を取る（opponentSelects は付けない）');
+  eq(seq.steps[1]?.then?.opponentSelects, true, '🆕2026-12-14 FAQ（WXK05-001・WX15-033）＝「対戦相手は…対象の自分のシグニ」は対戦相手が選ぶ');
 });
 test('parse は形：「すべて」回避と全シグニトラッシュ（WX24-P4-023＝従来は自分の手札を全部捨てていた）', () => {
   const e = parseCardEffects({ CardNum: 'TEST-WA-ALL', Type: 'ルリグ', EffectText: '【起】《ゲーム１回》デザイア　シグニ１体を場からトラッシュに置く：対戦相手は、手札をすべて捨てるか、自分のエナゾーンにあるすべてのカードをトラッシュに置かないかぎり、自分のすべてのシグニをトラッシュに置く。' } as unknown as CardData)[0];
@@ -45637,7 +45642,7 @@ test('§6.4 O-3: `WXK01-002-E2`（次のあなたのメインフェイズまで�
   eq(s.lrig_base_limit_override, 12, '基本リミットを12に置き換える');
   eq(JSON.stringify(s.draw_phase_replacement), JSON.stringify({ fromCount: 1, toCount: 2 }), 'ドローフェイズ置換を予約する');
   eq(applyLrigDrawPhaseReplacement(s, 1), 2, '1枚引く場合は2枚になる');
-  eq(applyLrigDrawPhaseReplacement(s, 2), 2, '2枚引く場合は変えない（fromCount 一致のみ）');
+  eq(applyLrigDrawPhaseReplacement(s, 2), 4, '🔴2枚引く場合も1枚ずつ置換＝4枚（2026-12-14 公式 FAQ）');
   eq(hasActivePreventDamageWindow(s, 'LRIG'), true, 'ルリグダメージ無効が即座に有効');
   // 🔑期間は**ターン境界を跨ぐ**（相手のターンを丸ごと含む）＝turn-end で消してはいけない。
   const afterTurnEnd = clearTurnEndScopedState(s);
@@ -84371,9 +84376,9 @@ test('§5.3 O-314 SigniDeployBan.fromNextTurn / bySource:"normal_summon"：追�
   const j = JSON.stringify(liveEff('WXK05-001', 'WXK05-001-E2').action);
   ok(j.includes('"type":"SIGNI_DEPLOY_BAN"'), '🔴代償（配置禁止）が live に無い＝追加ターンが純粋な得に戻っている');
   ok(j.includes('"fromNextTurn":true'), '🔴「次のターンから」が無い＝いまのターンから召喚できなくなる逆向きの過剰実行');
-  ok(j.includes('"bySource":"normal_summon"'), '🔴「手札から」の限定が無い＝効果配置まで止まる');
+  ok(j.includes('"bySource":"from_hand"'), '🔴「手札から」の限定が無い（2026-12-14〜 from_hand＝効果による手札からの配置も止める・公式 FAQ）');
   const someSigni = findCard(c => isSigni(c));
-  const banned = { turnsRemaining: 2, fromNextTurn: true, bySource: 'normal_summon' as const };
+  const banned = { turnsRemaining: 2, fromNextTurn: true, bySource: 'from_hand' as const };
   const mkIn = (bans: unknown[], source: 'normal_summon' | 'other_effect' = 'normal_summon') => ({
     placingState: { ...mkState({}), signi_deploy_bans: bans } as unknown as PlayerState,
     opponentState: mkState({}), cardNum: someSigni, cardMap: cardMap as Map<string, CardData>,
@@ -84386,7 +84391,7 @@ test('§5.3 O-314 SigniDeployBan.fromNextTurn / bySource:"normal_summon"：追�
   eq(deployLimitBlockReason(mkIn([advanced.signi_deploy_bans![0]])), 'SOURCE_BAN',
     '🔴次のターン（＝追加ターン）は手札からの通常召喚が止まる');
   eq(deployLimitBlockReason(mkIn([advanced.signi_deploy_bans![0]], 'other_effect')), null,
-    '反転確認: 通常召喚以外（効果配置）は止めない（近似・過少側）');
+    '反転確認: 手札に無いカード（デッキ・エナ・トラッシュから）の効果配置は止めない');
 }));
 
 test('§5.3 O-317 PREVENT_DAMAGE.sourcePowerGte：パワー12000以上のシグニのダメージだけ止まる', () => withSavedCursor(() => {
@@ -85715,13 +85720,15 @@ test('O-349 判定: 無色だけが使える（無色ではないアーツ／ス
 }));
 
 test('O-349 判定: 宣言色つきは「宣言色 か 無色」だけが使える（未宣言なら無制限）', () => withSavedCursor(() => {
-  const blockedArts = new Set(['USE_ARTS_UNLESS_COLOR_DECLARED']);
-  const blockedSpell = new Set(['USE_SPELL_UNLESS_COLOR_DECLARED']);
+  // 🔴2026-12-14＝宣言色は封じを掛けたシグニごと＝`<actionId>:<色>`（未宣言なら収集が id を出さない）。
+  const blockedArts = new Set(['USE_ARTS_UNLESS_COLOR_DECLARED:白']);
+  const blockedSpell = new Set(['USE_SPELL_UNLESS_COLOR_DECLARED:白']);
   // 🔴**未宣言＝制限なし**（fail-closed）＝ここを落とすと「相手はアーツもスペルも一切使えない」になる。
   const undeclared = mkState({});
-  ok(!isArtsUseBlockedFor(undeclared, blockedArts, { Color: '赤' }), '🔴未宣言なら封じない（全面封じにしない）');
-  ok(!isSpellUseBlockedFor(undeclared, blockedSpell, { Color: '赤' }), '🔴未宣言ならスペルも封じない');
-  const declared = { ...mkState({}), declared_color: '白' } as PlayerState;
+  ok(!isArtsUseBlockedFor(undeclared, new Set(['USE_ARTS_UNLESS_COLOR_DECLARED']), { Color: '赤' }), '🔴未宣言なら封じない（全面封じにしない）');
+  ok(!isSpellUseBlockedFor(undeclared, new Set(['USE_SPELL_UNLESS_COLOR_DECLARED']), { Color: '赤' }), '🔴未宣言ならスペルも封じない');
+  ok(!isArtsUseBlockedFor({ ...mkState({}), declared_color: '黒' } as PlayerState, blockedArts, { Color: '白' }), '🔴使う側が自分の効果で宣言した色に化けない');
+  const declared = mkState({});
   ok(!isArtsUseBlockedFor(declared, blockedArts, { Color: '白' }), '成立方向: 宣言色（白）は使える');
   ok(!isArtsUseBlockedFor(declared, blockedArts, { Color: '白/黒' }), '多色でも宣言色を含めば使える');
   ok(!isArtsUseBlockedFor(declared, blockedArts, { Color: '無' }), '成立方向: 無色は使える');
@@ -85732,12 +85739,14 @@ test('O-349 判定: 宣言色つきは「宣言色 か 無色」だけが使え�
 }));
 
 test('O-349 配線: WXK09-037 が場にあると相手側の封じ集合へ入る（CONTINUOUS 収集）', () => withSavedCursor(() => {
-  const me = mkState({ signi: ['WXK09-037', null, null] });
+  const me = { ...mkState({ signi: ['WXK09-037', null, null] }), opp_declared_color_by_source: { 'WXK09-037': '赤' } } as PlayerState;
   const op = mkState({});
   const r = calcContinuousBlockedActions(me, op, true, effectsMap, cardMap as Map<string, CardData>);
-  ok(r.forOther.has('USE_ARTS_UNLESS_COLOR_DECLARED'), '🔴相手のアーツ封じが収集されていない');
-  ok(r.forOther.has('USE_SPELL_UNLESS_COLOR_DECLARED'), '🔴相手のスペル封じが収集されていない');
-  ok(!r.forSelf.has('USE_ARTS_UNLESS_COLOR_DECLARED'), '自分側には掛からない（向きの取り違えなし）');
+  ok(r.forOther.has('USE_ARTS_UNLESS_COLOR_DECLARED:赤'), '🔴相手のアーツ封じ（このシグニの宣言色）が収集されていない');
+  ok(r.forOther.has('USE_SPELL_UNLESS_COLOR_DECLARED:赤'), '🔴相手のスペル封じが収集されていない');
+  ok(!r.forSelf.has('USE_ARTS_UNLESS_COLOR_DECLARED:赤'), '自分側には掛からない（向きの取り違えなし）');
+  ok(![...calcContinuousBlockedActions(mkState({ signi: ['WXK09-037', null, null] }), op, true, effectsMap, cardMap as Map<string, CardData>).forOther].some(x => x.startsWith('USE_ARTS_UNLESS_COLOR_DECLARED')),
+    '🔴宣言前は封じない');
   // 反転確認＝場に居なければ何も収集されない。
   const empty = calcContinuousBlockedActions(mkState({}), op, true, effectsMap, cardMap as Map<string, CardData>);
   ok(!empty.forOther.has('USE_ARTS_UNLESS_COLOR_DECLARED'), '反転確認: 場に無ければ封じない');
@@ -97593,7 +97602,7 @@ test('§5.7 S-28 場のシグニをエナチャージ：実行は人間と同じ
     '🔴CPU が共通の実行関数を通っていない＝色制限を無視する第3の写経に戻っている');
   // 🔴**色制限は CPU にも効く**（旧バグ＝CPU だけ素通しだった）。
   const perf = fs.readFileSync(join(root, 'src/screens/battle/controller/performEnergyCharge.ts'), 'utf-8');
-  ok(/collectOppEnergyColorRestriction\(opponent, actor, effectsMap\)/.test(perf), '🔴共通の実行関数が色制限を読んでいない');
+  ok(/collectOppEnergyColorRestrictions\(opponent, effectsMap\)/.test(perf), '🔴共通の実行関数が色制限を読んでいない（2026-12-14〜 効果元ごとの宣言色の配列）');
   ok(/actions_done: done/.test(perf), '🔴1ターン1回の台帳（`actions_done`）を積んでいない');
 
   // ── ⑥ 計器（`census:play` の `enaChargeField`）＝文言は literal で書く ──
@@ -104563,6 +104572,234 @@ test('2026-12-14 WXK05-024-E3: 手札が0枚のときだけ場に出し、出し
     eq(r.otherState.trash.includes(o1), handN === 0, `🔴hand=${handN}: 対象をトラッシュへ`);
   }
 }));
+
+test('2026-12-14 WXK09-037: 対戦相手が宣言した色はこのシグニごと／エナへ置く経路すべてで「代わりにトラッシュ」（旧＝共通の declared_color・エナフェイズのチャージだけ）', () => withSavedCursor(() => {
+  const RED = findCard(c => (c.Color ?? '') === '赤' && isSigni(c));
+  const BLUE = findCard(c => (c.Color ?? '') === '青' && isSigni(c));
+  const NOCOL = findCard(c => (c.Color ?? '') === '無' && isSigni(c));
+  // ① 宣言は効果元の持ち主の側へ・相手の declared_color は書き換えない
+  const ctx = mkCtx({ signi: ['WXK09-037', null, null] }, {}, 'WXK09-037');
+  ctx.otherState = { ...ctx.otherState, declared_color: '黒' } as PlayerState;
+  const r = executeAction({ type: 'STUB', id: 'INTERNAL_SET_OPP_DECLARED_COLOR', value: '赤' } as unknown as EffectAction, ctx);
+  eq(r.ownerState.opp_declared_color_by_source?.['WXK09-037'], '赤', '🔴このシグニの宣言色として記録');
+  eq(r.otherState.declared_color, '黒', '🔴相手が自分の効果で宣言した色を上書きしない');
+  // ② 新しくエナへ入った宣言外の色だけをトラッシュへ（前からあった札・宣言色・無色は残す）
+  const holder = { ...mkState({ signi: ['WXK09-037', null, null] }), opp_declared_color_by_source: { 'WXK09-037': '赤' } } as PlayerState;
+  const before = { ...mkState({}), energy: [BLUE] } as PlayerState;
+  const after = { ...before, energy: [BLUE, RED, NOCOL, `${BLUE}#9`] } as PlayerState;
+  const dv = divertRestrictedEnergyPlacements(before, after, holder, effectsMap, cardMap as Map<string, CardData>);
+  eq(JSON.stringify(dv.state.energy), JSON.stringify([BLUE, RED, NOCOL]), '🔴新しく置かれた青だけが代わりにトラッシュ');
+  ok(dv.state.trash.includes(`${BLUE}#9`), 'トラッシュへ');
+  eq(divertRestrictedEnergyPlacements(before, after, mkState({ signi: ['WXK09-037', null, null] }), effectsMap, cardMap as Map<string, CardData>).diverted.length, 0, '宣言前は何もしない');
+  // ③ 場を離れたら宣言色は消える
+  eq(removeFromField('WXK09-037', holder).opp_declared_color_by_source, undefined, '🔴場を離れたら宣言色を消す');
+  // ④ 経路＝盤面差分の収集器・バトル（両側）・ルール処理・エナフェイズ・グロウ
+  const src = (f: string) => fs.readFileSync(join(root, f), 'utf8');
+  ok(src('src/screens/battle/controller/boardDiffTriggers.ts').includes('divertRestrictedEnergyPlacements(beforeHost, h, g'), '🔴効果の解決の出口');
+  const rsb = src('src/screens/battle/controller/resolveSigniBattle.ts');
+  ok(rsb.includes('banishedOpColorToTrash = !anyRedirectBeforeColor') && rsb.includes('const banishMyColorToTrash = !anyMyRedirectBeforeColor'), '🔴バトルのバニッシュ（両側）');
+  ok((src('src/screens/battle/controller/ruleChecks.ts').match(/divertRestrictedEnergyPlacements\(removed/g) ?? []).length === 2, '🔴ルール処理（パワー0・【常】のバニッシュ）');
+  ok(src('src/screens/battle/phaseEntry.ts').includes('divertRestrictedEnergyPlacements(beforeCharge'), '🔴エナフェイズ開始のエナチャージ');
+  ok(src('src/screens/battle/controller/performGrow.ts').includes('divertRestrictedEnergyPlacements(beforeFirstGrowCharge'), '🔴グロウ時のエナチャージ');
+}));
+
+test('2026-12-14 WXK11-047-E3: 対戦相手のすべてのシグニは場を離れる共通の処理でトラッシュへ（旧＝ゾーンを null にして【チャーム】・ダウンの印が残り、チアゾーンのシグニは残った）', () => withSavedCursor(() => {
+  const [o1, o2, charm] = l2Vanilla('1');
+  const ctx = mkCtx({ signi: ['WXK11-047', null, null] }, { signi: [o1, null, null], down: [true, false, false] }, 'WXK11-047');
+  ctx.otherState = { ...ctx.otherState, field: { ...ctx.otherState.field, signi_charms: [charm, null, null], cheer: o2 } } as PlayerState;
+  const r = l2Drive(runEffect(l2Eff('WXK11-047-E3').action, ctx), ctx, () => undefined);
+  eq(r.otherState.field.signi[0], null, 'シグニがいない');
+  ok(r.otherState.trash.includes(o1) && r.otherState.trash.includes(charm), '🔴シグニと【チャーム】がトラッシュへ');
+  eq(r.otherState.field.signi_charms?.[0] ?? null, null, '🔴【チャーム】が浮いて残らない');
+  eq(r.otherState.field.signi_down?.[0] ?? false, false, '🔴ダウンの印が残らない');
+  eq(r.otherState.field.cheer ?? null, null, '🔴チアゾーンのシグニもトラッシュへ');
+  ok(r.otherState.trash.includes(o2), 'チアゾーンのシグニがトラッシュへ');
+  eq(r.otherState.hand.length + r.otherState.energy.length, 0, '手札とエナもすべてトラッシュへ');
+}));
+
+test('2026-12-14 WX21-028-E2（CROSS_ZONE_TRIPLE）: 場の対象は場を離れる共通の処理で離す（旧＝ゾーンを null にして下のカードが消えた）', () => withSavedCursor(() => {
+  const [o1, under, e1, t1] = l2Vanilla('1');
+  const ctx = mkCtx({ signi: ['WX21-028', null, null] }, {}, 'WX21-028');
+  const reds = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('天使'));
+  const pay = ['赤', '青', '緑'].map(col => reds.find(c => (c.Color ?? '').includes(col))!.CardNum);
+  ctx.ownerState = { ...ctx.ownerState, energy: pay };
+  ctx.otherState = { ...ctx.otherState, energy: [e1], trash: [t1], field: { ...ctx.otherState.field, signi: [[under, o1], null, null] } } as PlayerState;
+  const stub = { type: 'STUB', id: 'CROSS_ZONE_TRIPLE_TARGET_TO_DECK_BOTTOM', crossZoneTriple: { colors: ['赤', '青', '緑'], story: '天使' }, value: 3, value2: [o1, e1, t1].join(',') } as unknown as EffectAction;
+  const r = runEffect(stub, ctx);
+  eq(r.otherState.field.signi[0], null, 'シグニが場を離れた');
+  ok(r.otherState.trash.includes(under), '🔴下にあったカードはトラッシュへ（旧＝消えた）');
+  ok([o1, e1, t1].every(n => r.otherState.deck.includes(n)), '対象3枚がデッキへ');
+}));
+
+test('2026-12-14 WXK01-004-E1: デッキの一番上を公開してレベルが奇数のシグニなら2枚引く（公開したカードはデッキの一番上に残る）', () => withSavedCursor(() => {
+  const odd = l2Vanilla('1')[0], even = l2Vanilla('2')[0];
+  for (const [top, drawn] of [[odd, 2], [even, 0]] as const) {
+    const ctx = mkCtx({ lrig: ['WXK01-004'] }, {}, 'WXK01-004');
+    ctx.ownerState = { ...ctx.ownerState, deck: [top, ...ctx.ownerState.deck] };
+    const n0 = ctx.ownerState.hand.length, d0 = ctx.ownerState.deck.length;
+    const r = l2Drive(runEffect(l2Eff('WXK01-004-E1').action, ctx), ctx, () => undefined);
+    eq(r.ownerState.hand.length - n0, drawn, `${top}: 引いた枚数`);
+    eq(r.ownerState.deck.length + (r.ownerState.hand.length - n0), d0, `🔴${top}: 公開したカードが消えない`);
+  }
+}));
+
+test('2026-12-14 WXK02-001-E2: 《白》を支払わなければ公開しない・支払えばシグニを手札か場に', () => withSavedCursor(() => {
+  const sig = l2Vanilla('1')[0];
+  const white = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Color === '白')!.CardNum;
+  const mk = () => { const ctx = mkCtx({ lrig: ['WXK02-001'] }, {}, 'WXK02-001'); ctx.ownerState = { ...ctx.ownerState, deck: [sig, ...ctx.ownerState.deck], energy: [white] }; return ctx; };
+  const seen: string[] = [];
+  const c1 = mk();
+  const r1 = l2Drive(runEffect(l2Eff('WXK02-001-E2').action, c1), c1, p => { seen.push(p.type + ':' + (p.type === 'CHOOSE' ? p.options.map(o => o.id).join('/') : '')); return p.type === 'CHOOSE' ? p.options.find(o => /skip|no|decline|しない/.test(o.id + o.label))?.id : undefined; });
+  const c2 = mk();
+  const r2 = l2Drive(runEffect(l2Eff('WXK02-001-E2').action, c2), c2, p => p.type === 'CHOOSE' ? (p.options.find(o => o.id === 'pay') ?? p.options[0]).id : undefined);
+  ok(r2.ownerState.hand.includes(sig) || r2.ownerState.field.signi.some(s => s?.at(-1) === sig), `支払えばシグニを手札か場に: ${r2.logs.slice(-3).join(' / ')}`);
+  // ⚠支払い（`costColors`）は画面側が選んだ選択肢から払う規約＝engine 単体ではエナは減らない。
+  eq(r1.ownerState.deck[0], sig, '🔴支払わなければ公開したカードは動かない');
+  eq(r1.ownerState.energy.length, 1, '支払っていない');
+}));
+
+test('2026-12-14 【ライド】そのものはドライブ状態なら使えない（注記「このルリグがドライブ状態でない場合に使用できる」）・誘発の「乗ってもよい」は乗り換える', () => withSavedCursor(() => {
+  const rides = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('乗機')).slice(0, 2).map(c => c.CardNum);
+  const ctx = mkCtx({ lrig: ['WXK01-008'], signi: [rides[0], rides[1], null] }, {}, 'WXK01-008');
+  const list = () => collectCenterLrigActivatedEffects(ctx.ownerState, effectsMap, 'MAIN').map(e => e.effectId);
+  ok(list().includes('WXK01-008-RIDE'), '乗っていなければ【ライド】を使える');
+  ctx.ownerState.lrig_riding_signi = [rides[0]];
+  ok(!list().includes('WXK01-008-RIDE'), '🔴乗っていたら【ライド】は出ない');
+  const r = runEffect(effectsMap.get('WXK01-008')!.find(e => e.effectId === 'WXK01-008-RIDE')!.action, ctx);
+  ok(r.done && JSON.stringify(r.ownerState.lrig_riding_signi) === JSON.stringify([rides[0]]), '🔴乗っていたら【ライド】の本体は何もしない');
+  eq((l2Eff('WXK03-022-E2').action as { value?: string }).value, 'switch', '誘発の「乗ってもよい」は乗り換えの印');
+}));
+
+test('2026-12-14 WXK03-001-E1: 「ルリグによってダメージを受けない」はルリグの能力によるダメージも防ぐ・自分のルリグからのダメージも（公式 FAQ）', () => withSavedCursor(() => {
+  const lifes = l2Vanilla('1').slice(0, 3);
+  const crash = (owner: 'self' | 'opponent') => ({ type: 'LIFE_CRASH', owner, count: 1, triggerBurst: true, asDamage: true }) as EffectAction;
+  const withLife = (st: PlayerState) => ({ ...st, hand: [], life_cloth: [...lifes] }) as PlayerState;
+  // ① 自分のルリグの能力が自分にダメージ（カタルシスで得た【自】）＝TELOS は防ぐ・「対戦相手の」盾は防がない
+  for (const [lrig, prevented] of [['WXK03-001', true], ['WXK01-002', false]] as const) {
+    const ctx = mkCtx({ lrig: [lrig] }, {}, lrig);
+    ctx.ownerState = withLife(ctx.ownerState); ctx.effectsMap = effectsMap;
+    const r = runEffect(crash('self'), ctx);
+    eq(r.ownerState.life_cloth.length, prevented ? 3 : 2, `🔴${lrig}: 自分のルリグからのダメージ`);
+  }
+  // ② 対戦相手のルリグの能力によるダメージ＝どちらの盾も防ぐ（WXK01-002 はそのターン能力を失う）
+  for (const lrig of ['WXK03-001', 'WXK01-002']) {
+    const ctx = mkCtx({ lrig: ['WXK03-002'] }, { lrig: [lrig] }, 'WXK03-002');
+    ctx.otherState = withLife(ctx.otherState); ctx.effectsMap = effectsMap;
+    const r = runEffect(crash('opponent'), ctx);
+    eq(r.otherState.life_cloth.length, 3, `🔴${lrig}: 対戦相手のルリグの能力によるダメージを防ぐ`);
+    if (lrig === 'WXK01-002') ok((r.otherState.lost_ability_effect_ids_this_turn ?? []).includes('WXK01-002-E1'), '1回防いだらこのターン能力を失う');
+  }
+  // ③ シグニの効果のダメージは防がない
+  const sig = l2Vanilla('2')[0];
+  const c3 = mkCtx({ signi: [sig, null, null] }, { lrig: ['WXK03-001'] }, sig);
+  c3.otherState = withLife(c3.otherState); c3.effectsMap = effectsMap;
+  eq(runEffect(crash('opponent'), c3).otherState.life_cloth.length, 2, 'シグニの効果のダメージは通る');
+}));
+
+test('2026-12-14 WXK03-001-E3: カタルシスを受けたドローフェイズは4枚・2回受けたら8枚（2枚＝1枚ずつ2回・公式 FAQ）', () => {
+  const grant = l2Eff('WXK03-001-E3').action as { abilities: CardEffect[] };
+  const rep = grant.abilities.find(e => e.effectId === 'WXK03-001-E3-GRANT-DRAW')!;
+  const one = { ...mkState({}), lrig_granted_auto_effects: [rep] } as PlayerState;
+  eq(applyLrigDrawPhaseReplacement(one, 2), 4, '🔴1回＝4枚（旧＝2枚のまま）');
+  eq(applyLrigDrawPhaseReplacement(one, 1), 2, '先攻1ターン目の1枚＝2枚');
+  eq(applyLrigDrawPhaseReplacement({ ...one, lrig_granted_auto_effects: [rep, rep] } as PlayerState, 2), 8, '🔴2回＝8枚');
+});
+
+test('2026-12-14 WXK03-001-E3: カタルシスの能力は対象のルリグに紐づき、グロウしたら失う・効果を受けないルリグは得ない（公式 FAQ）', () => withSavedCursor(() => {
+  const ctx = mkCtx({ lrig: ['WXK03-001'] }, { lrig: ['WXK02-002'] }, 'WXK03-001');
+  const r = l2Drive(runEffect(l2Eff('WXK03-001-E3').action, ctx), ctx, () => undefined);
+  const got = r.otherState.lrig_granted_auto_effects ?? [];
+  eq(got.length, 2, '対戦相手のルリグが2つの能力を得る');
+  ok(got.every(e => e.boundLrig === 'WXK02-002'), '🔴対象のルリグに紐づく');
+  eq(dropUnboundLrigGrants(r.otherState), r.otherState, 'ルリグが変わらなければそのまま');
+  const grown = dropUnboundLrigGrants({ ...r.otherState, field: { ...r.otherState.field, lrig: ['WXK02-002', 'WXK02-014'] } } as PlayerState);
+  eq((grown.lrig_granted_auto_effects ?? []).length, 0, '🔴グロウしたら失う');
+  const im = mkCtx({ lrig: ['WXK03-001'] }, { lrig: ['WXK02-002'] }, 'WXK03-001');
+  im.otherEffectImmuneNums = new Set(['WXK02-002']);
+  const r2 = l2Drive(runEffect(l2Eff('WXK03-001-E3').action, im), im, () => undefined);
+  eq((r2.otherState.lrig_granted_auto_effects ?? []).length, 0, '🔴対戦相手の効果を受けないルリグは能力を得ない');
+}));
+
+test('2026-12-14 WXK04-004-E3: バーニングはそのターン中、＜水獣＞を公開するたびに誘発する（同時に2枚なら1回・公式 FAQ）', () => {
+  const ctx0 = mkCtx({ lrig: ['WXK04-004'] }, {}, 'WXK04-004');
+  ctx0.ownerState = { ...ctx0.ownerState, coins: 1 };
+  const r = runEffect(l2Eff('WXK04-004-E3').action, ctx0);
+  const dts = r.ownerState.delayed_triggers ?? [];
+  eq(dts.length, 1, '遅延の誘発を設置');
+  ok(!dts[0].once, '🔴1回で消えない（旧＝once）');
+  const fish = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('水獣')).slice(0, 2).map(c => c.CardNum);
+  const owner = { ...r.ownerState, hand: [...fish] } as PlayerState;
+  const ent = collectRevealedFromHandTriggers(trigCtx(HOST), fish, owner, HOST, 'WXK04-004');
+  eq(ent.filter(e => e.effectId === 'DELAYED_TRIGGER').length, 1, '同時に2枚公開しても1回');
+});
+
+test('2026-12-14 WXK05-001: 「対象の自分のシグニ」は対戦相手が選ぶ（E1・WX15-033 も）／追加ターンは効果でも手札からシグニを出せない（E2・公式 FAQ）', () => {
+  for (const [cn, id] of [['WXK05-001', 'WXK05-001-E1'], ['WX15-033', 'WX15-033-BURST']]) {
+    ok(JSON.stringify(liveEff(cn, id).action).includes('"opponentSelects":true'), `🔴${id}: 対戦相手が選ぶ`);
+  }
+  const sig = l2Vanilla('1')[0];
+  const ban = { turnsRemaining: 1, bySource: 'from_hand' } as NonNullable<PlayerState['signi_deploy_bans']>[number];
+  const mk = (hand: boolean) => ({ ...mkState({}), hand: hand ? [sig] : [], signi_deploy_bans: [ban] }) as unknown as PlayerState;
+  const why = (st: PlayerState, src: 'normal_summon' | 'other_effect', phase?: string) =>
+    deployLimitBlockReason({ placingState: st, opponentState: mkState({}), cardNum: sig, cardMap, placementSource: src, currentPhase: phase });
+  ok(why(mk(true), 'normal_summon') !== null, '通常召喚は出せない');
+  ok(why(mk(true), 'other_effect', 'MAIN') !== null, '🔴効果で手札から出すのも出せない（旧＝出せた）');
+  eq(why(mk(false), 'other_effect', 'MAIN'), null, 'デッキ・エナ・トラッシュからは出せる');
+  eq(why(mk(true), 'other_effect', 'ATTACK_SIGNI'), null, 'メインフェイズ以外は止めない');
+  eq((l2Eff('WXK05-001-E2').action as { steps: Array<{ bySource?: string }> }).steps[1].bySource, 'from_hand', 'E2 は from_hand');
+});
+
+test('2026-12-14 WDK04-001-E1: 《いっしょにあーや！》（キー）がいて《黒》《黒》を払えば、このターン相手は追加でガードカードを捨てないとガードできない（旧＝ログだけ）', () => withSavedCursor(() => {
+  const black = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Color === '黒').slice(0, 2).map(c => c.CardNum);
+  const run = (key: boolean, pay: boolean) => {
+    const ctx = mkCtx({ lrig: ['WDK04-001'] }, {}, 'WDK04-001');
+    ctx.ownerState = { ...ctx.ownerState, energy: [...black], field: { ...ctx.ownerState.field, key_piece: key ? 'WDK04-006' : null } } as PlayerState;
+    const seen: string[] = [];
+    const r = l2Drive(runEffect(l2Eff('WDK04-001-E1').action, ctx), ctx, p => { seen.push(p.type); return p.type === 'CHOOSE' ? (pay ? 'pay' : 'skip') : undefined; });
+    return { flag: !!r.ownerState.opp_extra_guard_from_hand_this_turn, asked: seen.includes('CHOOSE') };
+  };
+  const paid = run(true, true);
+  ok(paid.asked && paid.flag, '🔴あーやがいて払えば、このターン相手のガードに追加の捨てが要る（旧＝何も起きない）');
+  ok(collectOppExtraGuardFromHand({ ...mkState({}), opp_extra_guard_from_hand_this_turn: true } as PlayerState, cardMap as Map<string, CardData>, effectsMap), 'ガードの判定が印を読む');
+  eq(run(true, false).flag, false, '払わなければ起きない');
+  const nokey = run(false, true);
+  ok(!nokey.asked && !nokey.flag, '🔴あーやがいなければ聞かれず起きない');
+}));
+
+test('2026-12-14 WDK08-Y01-E1: 手札から＜水獣＞4枚（レベルがすべて異なる）を公開したら1枚引き、追加で対象をエナへ', () => withSavedCursor(() => {
+  const fish = (lv: string) => [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Level === lv && (c.CardClass ?? '').includes('水獣'))!.CardNum;
+  const hand = ['1', '2', '3', '4'].map(fish);
+  const opp = l2Vanilla('2')[0];
+  const ctx = mkCtx({ lrig: ['WDK08-Y01'] }, { signi: [opp, null, null] }, 'WDK08-Y01');
+  ctx.ownerState = { ...ctx.ownerState, hand: [...hand] };
+  const r = l2Drive(runEffect(l2Eff('WDK08-Y01-E1').action, ctx), ctx, p => p.type === 'SELECT_TARGET' ? (p.candidates as string[]).slice(0, p.count ?? 1) : undefined);
+  eq(r.ownerState.hand.length, 5, `1枚引いた: ${r.logs.join(' / ')}`);
+  ok(r.otherState.energy.includes(opp) && !r.otherState.field.signi.some(s => s?.includes(opp)), `🔴レベルがすべて異なる4枚＝対象をエナへ: ${r.logs.join(' / ')}`);
+  const fish1 = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Level === '1' && (c.CardClass ?? '').includes('水獣')).slice(0, 2).map(c => c.CardNum);
+  const c2 = mkCtx({ lrig: ['WDK08-Y01'] }, { signi: [opp, null, null] }, 'WDK08-Y01');
+  c2.ownerState = { ...c2.ownerState, hand: [fish1[0], fish1[1], hand[2], hand[3]] };
+  const r2 = l2Drive(runEffect(l2Eff('WDK08-Y01-E1').action, c2), c2, p => p.type === 'SELECT_TARGET' ? (p.candidates as string[]).slice(0, p.count ?? 1) : undefined);
+  eq(r2.ownerState.hand.length, 5, '4枚公開したので引く');
+  ok(r2.otherState.field.signi.some(s => s?.includes(opp)), '反転: 同じレベルがあればエナへ置かない');
+}));
+
+test('2026-12-14 WDK09-001-E3: 【ゲート】のゾーンのシグニをデッキへ・対戦相手の効果を受けないシグニは残る', () => withSavedCursor(() => {
+  const [a, c] = l2Vanilla('1');
+  const ctx = mkCtx({ lrig: ['WDK09-001'] }, { signi: [a, c, null] }, 'WDK09-001');
+  ctx.otherState = { ...ctx.otherState, signi_gate_zones: [0, 1] } as PlayerState;
+  ctx.otherEffectImmuneNums = new Set([c]);
+  const r = runEffect(l2Eff('WDK09-001-E3').action, ctx);
+  ok(r.otherState.deck.includes(a) && !r.otherState.field.signi.some(s => s?.includes(a)), 'ゲートのシグニはデッキへ');
+  ok(r.otherState.field.signi[1]?.includes(c), '🔴効果を受けないシグニは残る（旧＝デッキへ）');
+}));
+
+test('2026-12-14 「各アタックフェイズ開始時」（triggerScope:any）は自分のアタックフェイズでも誘発する（WXK09-037-E4 ほか）', () => {
+  const me = mkState({ signi: ['WXK09-037', null, null] }), op = mkState({});
+  const own = cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', me, op);
+  ok(own.some(e => e.effectId === 'WXK09-037-E4'), '🔴自分のアタックフェイズ開始時');
+  const opp = cttEntries(trigCtx(GUEST, GUEST), 'ON_ATTACK_PHASE_START', op, me);
+  ok(opp.some(e => e.effectId === 'WXK09-037-E4'), '対戦相手のアタックフェイズ開始時');
+});
 
 test('2026-12-14 RIDE_ON: すでに乗っていても別の＜乗機＞へ乗り換えられる・前の処理の残りへ聞かずに乗らない（WXK03-022-E2）', () => withSavedCursor(() => {
   const rides = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('乗機')).slice(0, 2).map(c => c.CardNum);

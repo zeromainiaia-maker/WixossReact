@@ -5640,6 +5640,12 @@ function contGrantedLrigAutos(
     e.effectType === 'AUTO' && !!e.timing?.includes(timing as never) && scopes.includes(e.triggerScope ?? 'self'));
 }
 
+/** 🆕2026-12-14＝ターンの節目の【自】を**ターンプレイヤー側**で拾う範囲（`'self'` と各ターンの `'any'`）。 */
+function isOwnTurnScope(scope: string | undefined): boolean {
+  const sc = scope ?? 'self';
+  return sc === 'self' || sc === 'any';
+}
+
 /**
  * ターン/フェイズ境界トリガー（ON_TURN_START/END・ON_ATTACK_PHASE_START・ON_MAIN_PHASE_START・ON_LRIG_ATTACK_STEP_START）を収集する（Stage2 抽出）。
  * myState=ターンプレイヤー（=視点 meId）の状態。自シグニ/キーワードトークン/自ルリグ/相手場 any_opp/ルリグトラッシュ自己回収/
@@ -5829,7 +5835,8 @@ export function collectTurnTriggers(
     if (ownAutoBlockedTurn) continue;
     for (const eff of survivingEffects(myAbilitiesRemovedTurn, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
-      if ((eff.triggerScope ?? 'self') !== 'self') continue;
+      // 🆕2026-12-14＝`'any'`（「各アタックフェイズ開始時」32効果）は自分のターンにも誘発する（旧＝相手のターンだけ）。
+      if (!isOwnTurnScope(eff.triggerScope)) continue;
       if (!kizunaOk(ctx, eff, myState, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, myState, opState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOkMy(eff)) continue;
@@ -5846,7 +5853,8 @@ export function collectTurnTriggers(
   for (const topNum of activeKeyAbilitySources(myState)) {
     for (const eff of effsOf(ctx, topNum)) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
-      if ((eff.triggerScope ?? 'self') !== 'self') continue;
+      // 🆕2026-12-14＝`'any'`（「各アタックフェイズ開始時」32効果）は自分のターンにも誘発する（旧＝相手のターンだけ）。
+      if (!isOwnTurnScope(eff.triggerScope)) continue;
       if (!kizunaOk(ctx, eff, myState, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, myState, opState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!limitOkMy(eff)) continue;
@@ -5920,7 +5928,7 @@ export function collectTurnTriggers(
   // 🆕2026-12-12＝場のキー・シグニの【常】「あなたのセンタールリグは以下の能力を得る。【自】：…」（`GRANT_LRIG_ABILITY`）の
   //   フェイズ境界の【自】。🔴旧＝この【常】の【自】を拾うのはルリグのアタック時だけ＝`WXK03-008`「対戦相手のターン終了時、
   //   対戦相手のシグニ１体を…凍結する」が一度も誘発しなかった。
-  for (const eff of contGrantedLrigAutos(ctx, myState, opState, true, timing, ['self'])) {
+  for (const eff of contGrantedLrigAutos(ctx, myState, opState, true, timing, ['self', 'any'])) {
     if (!limitOkMy(eff)) continue;
     entries.push({
       id: ctx.genId(), playerId: meId, cardNum: myLrigNum ?? '', effectId: eff.effectId,
@@ -5938,7 +5946,7 @@ export function collectTurnTriggers(
   // 起動効果で自センタールリグへ付与されたフェイズ境界AUTO。
   // effectsMap には存在せず PlayerState の専用ストアにだけ入るため、印刷能力とは別に走査する
   // （3ストア横断は `grantedStore.ts` の共通経路。旧実装は base ストア1本しか見ていなかった）。
-  for (const eff of grantedStoreWatchers(myState, timing, ['self']).map(w => w.effect)) {
+  for (const eff of grantedStoreWatchers(myState, timing, ['self', 'any']).map(w => w.effect)) {
     if (!limitOkMy(eff)) continue;
     entries.push({
       id: ctx.genId(), playerId: meId, cardNum: myLrigNum ?? '', effectId: eff.effectId,

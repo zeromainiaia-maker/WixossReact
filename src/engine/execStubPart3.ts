@@ -1474,8 +1474,12 @@ export function execStubPart3(
   }
   if (stub.id === 'INTERNAL_SET_OPP_DECLARED_COLOR') {
     const colorSODC = typeof stub.value === 'string' ? stub.value : String(stub.value ?? '');
-    const newOtherSODC = { ...ctx.otherState, declared_color: colorSODC };
-    return done(addLog({ ...ctx, otherState: newOtherSODC }, `対戦相手が色「${colorSODC}」を宣言`));
+    // 🔴2026-12-14＝宣言させた効果元ごとに、効果元の持ち主の側へ置く（旧＝相手の共通の `declared_color` へ書いた＝
+    //   相手が自分の効果で色を宣言すると上書きされ、相手の「あなたが宣言した色」の効果まで書き換えた）。
+    const srcSODC = ctx.sourceCardNum ?? '';
+    const newOwnerSODC = { ...ctx.ownerState,
+      opp_declared_color_by_source: { ...(ctx.ownerState.opp_declared_color_by_source ?? {}), [srcSODC]: colorSODC } };
+    return done(addLog({ ...ctx, ownerState: newOwnerSODC }, `対戦相手が色「${colorSODC}」を宣言`));
   }
   // COLLAB: コラボ効果（「コラボライバーN人を呼ぶ」）
   // 🆕🔴**§5.3 `O-60` 第58バッチ（2026-09-03）＝原文 regex を撤去して payload で人数を決める。**
@@ -2831,16 +2835,15 @@ export function execStubPart3(
       deck: shuffle([...ctx.ownerState.deck, ...payCZ]),
     };
     // 対象は**それぞれの持ち主のデッキ**の一番下へ（原文「それらをシャッフルしてデッキの一番下に置く」）。
+    // 🔴2026-12-14（§5.8 キーフォーマットの残り・同じ形の全数）＝場のシグニは**場を離れる共通の1本**（`removeFromField`）で離す。
+    //   旧＝ゾーンを `null` にしていた＝下に重なっていたカードが消え、【チャーム】【アクセ】・印が残り、チアゾーンのシグニは場に残ったままデッキにも入った。
+    const fieldTargetsCZ = targetsCZ.filter(cn => fieldSigniStacks(ctx.otherState).some(st2 => st2?.at(-1) === cn));
+    const leftCZ = fieldTargetsCZ.reduce((st, cn) => removeFromField(cn, st), ctx.otherState);
     const otherAfterCZ: PlayerState = {
-      ...ctx.otherState,
-      field: { ...ctx.otherState.field,
-        signi: ctx.otherState.field.signi.map(st2 => {
-          if (!st2 || st2.length === 0) return st2;
-          return targetsCZ.includes(st2[st2.length - 1]) ? null : st2;
-        }) },
-      energy: ctx.otherState.energy.filter(cn => !targetsCZ.includes(cn)),
-      trash: ctx.otherState.trash.filter(cn => !targetsCZ.includes(cn)),
-      deck: [...ctx.otherState.deck, ...shuffle([...targetsCZ])],
+      ...leftCZ,
+      energy: leftCZ.energy.filter(cn => !targetsCZ.includes(cn)),
+      trash: leftCZ.trash.filter(cn => !targetsCZ.includes(cn)),
+      deck: [...leftCZ.deck, ...shuffle([...targetsCZ])],
     };
     return done(addLog({ ...ctx, ownerState: ownerAfterCZ, otherState: otherAfterCZ, lastProcessedCards: targetsCZ },
       `エナから${payCZ.length}枚をデッキへ加えてシャッフルし、対象${targetsCZ.length}枚を対戦相手のデッキの一番下へ`));

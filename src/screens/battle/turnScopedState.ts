@@ -83,6 +83,8 @@ const CONVENTION_TURN_SCOPED_STATE = {
   double_power_minus_targets_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'target-scoped power-minus multiplier granted for the current turn' },
   // ホログラフ公開置換は、付与されたターンだけ有効。
   holograph_reveal_replace_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'holograph reveal replacement for the current turn' },
+  // 🆕2026-12-14（`WDK04-001-E1`）＝「このターン、対戦相手は…追加で１枚捨てないかぎり【ガード】ができない」。
+  opp_extra_guard_from_hand_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'extra guard-card discard imposed on the opponent for the current turn' },
   // 「代わりに〜、ターン終了時まで、この能力を失う」で自壊した効果（§6.4 O-10）は当該ターンだけ無効。
   lost_ability_effect_ids_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'self-disabled replacement abilities, restored at the turn boundary' },
   // 🆕§5.3 `O-306`＝「このターン、宣言されたカード名のカードは《サーバント　ＺＥＲＯ》になる」の規則（変身する側に載る）。

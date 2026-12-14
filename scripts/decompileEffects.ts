@@ -116,6 +116,8 @@ let currentEffectHasCostReplacement = false;
  * `optionalDiscardCost` も無い」＝**コスト句が本当に未実装**。⇒ そのときだけ `【※コスト未構造化】` を付ける。
  */
 let currentEffectHasCostPayload = false;
+/** 🆕2026-12-14＝いま描いている効果が【常】か（`BLOCK_ACTION` の `until` は【常】では期間ではない＝「このターン、」を付けない）。 */
+let currentEffectIsContinuous = false;
 
 // §5b Opusタスク(A)：付与系 action の action内 duration が curated JSON で落ちている（PERMANENT/未設定）場合に、
 // 原文の該当付与文へ期間句（ターン終了時まで／次の相手のターン終了時まで）があれば注記を復元する。
@@ -1792,7 +1794,7 @@ function actionJa(a?: Action, effectType?: string): string {
     case 'BLOOD_CRYSTAL_ARMOR': {
       const zoneJaBCA: Record<string, string> = { hand: '手札', trash: 'トラッシュ', deck: 'デッキ', energy: 'エナゾーン' };
       const srcBCA = (Array.isArray(a.source) ? a.source : [a.source]).map((s: string) => zoneJaBCA[s] ?? s).filter(Boolean).join('／') || '手札';
-      const tgtBCA = a.target ? targetJa(a.target, 'シグニ') : 'あなたのシグニ1体';
+      const tgtBCA = a.target ? targetJa(a.target, 'シグニ') : a.targetFilter ? `あなたの${filterJa(a.targetFilter)}シグニ1体` : 'あなたのシグニ1体';
       return `${tgtBCA}を血晶武装［${srcBCA}］する（${srcBCA}からそれと同名のカード${a.count ?? 1}枚をそのシグニの下に置き、血晶武装状態にする）`;
     }
     case 'TRASH': {
@@ -2148,7 +2150,9 @@ function actionJa(a?: Action, effectType?: string): string {
       // 🆕bothPlayers＝ターンの持ち主を問わず「そのステップ自体を飛ばす」（`WXDi-P09-031-E1`）。
       const ownerWord = a.bothPlayers ? '両プレイヤー'
         : a.target?.owner === 'opponent' ? '対戦相手' : a.target?.owner === 'self' ? 'あなた' : '';
-      const untilPre = a.until === 'END_OF_TURN' ? 'このターン、'
+      // 🆕2026-12-14＝【常】の「グロウフェイズをスキップする」（`WXK07-006-E1` ほか）に「このターン、」を付けていた。
+      const untilPre = currentEffectIsContinuous ? ''
+        : a.until === 'END_OF_TURN' ? 'このターン、'
         : a.until === 'NEXT_TURN' ? `次の${a.target?.owner === 'opponent' ? '対戦相手の' : 'あなたの'}ターンの間、`
         : a.until === 'FOLLOWING_TURN' ? '次のターンの間、'
         : a.until === 'END_OF_ATTACK' ? 'そのアタックの間、' : '';
@@ -4932,7 +4936,7 @@ function actionJa(a?: Action, effectType?: string): string {
         // 🆕§5.3 `O-348`（2026-09-13）＝「使ったらこの能力を失う」は payload（`loseAbilityAfterUse`）が持つ。
         //   🔴固定文だと**そのターンは1度しか効かない**こと（`lrigDamageShield.ts` が使用済みを落とす）が
         //   逆翻訳から消え、恒久の無敵に読めていた（`WXK01-002-E1`）。
-        PREVENT_LRIG_DAMAGE: 'あなたは対戦相手のルリグによってダメージを受けない'
+        PREVENT_LRIG_DAMAGE: (a.value === 'any' ? 'あなたはルリグ（自分のルリグを含む）によってダメージを受けない' : 'あなたは対戦相手のルリグによってダメージを受けない')
           + (a.loseAbilityAfterUse ? '。そうした場合、ターン終了時まで、この能力を失う' : ''),
         PREVENT_LRIG_DAMAGE_THIS_TURN: 'このターン、あなたは対戦相手のルリグによってダメージを受けない',
         PREVENT_LRIG_DAMAGE_UNTIL_NEXT_TURN: '次のターンの間、あなたは対戦相手のルリグによってダメージを受けない',
@@ -6916,6 +6920,7 @@ const timingJa: Record<string, string> = {
   ON_LRIG_ATTACK_STEP_START: 'あなたのルリグアタックステップ開始時',
   ON_OPP_ARTS_USE: 'あなたのシグニが対戦相手のアーツの効果を受けたとき',
   ON_LRIG_GROW: 'あなたのルリグがグロウしたとき',
+  ON_LRIG_FLIP: 'このルリグが反対の面になったとき',
   ON_COIN_PAID: 'あなたが《コイン》を１枚以上支払ったとき',
   ON_MATERIAL_USED: 'このシグニに《改造素材》が使用されたとき',
   ON_SIGNI_BANISH_OPPONENT_BY_EFFECT: 'このシグニが効果によって対戦相手のシグニ１体をバニッシュしたとき',
@@ -7791,11 +7796,13 @@ function renderCards(ids: string[]): string {
       currentEffectHasCostReplacement = !!(eCost.costReplacement as unknown[] | undefined)?.length;
       currentEffectHasCostPayload = ['costScaling', 'costReplacement', 'useTimeCost', 'optionalDiscardCost']
         .some(k => { const v = eCost[k]; return Array.isArray(v) ? v.length > 0 : v !== undefined; });
+      currentEffectIsContinuous = e.effectType === 'CONTINUOUS';
       out.push(`  ${e.effectId}: ${effJa(e)}`);
     }
     currentEffectText = '';
     currentEffectHasCostReplacement = false;
     currentEffectHasCostPayload = false;
+    currentEffectIsContinuous = false;
     currentCardName = '';
   }
   out.push('\n' + '='.repeat(78));

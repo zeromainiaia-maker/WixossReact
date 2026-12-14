@@ -981,7 +981,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
   // ⚠CPU のフェイズ遷移は書き込み地点が多いので、**そのフェイズを初めて処理するとき**に1回だけ当てる（印は `actions_done`＝ターンごとに消える）。
   if ((phase === 'GROW' || phase === 'MAIN' || phase === 'ENERGY') && !bs.effect_stack && !bs.pending_effect
     && !(cpuSt.actions_done ?? []).includes(`__ENTER_${phase}__`)) {
-    const entry = applyPhaseEntryState(cpuSt, phase);
+    const entry = applyPhaseEntryState(cpuSt, phase, { opponent: bs.host_state, effectsMap, cardMap: battleCardMap });
     // メインフェイズ開始時の裏向き復帰（人間と同じ `resolveMainEntryFacedown`・表向きになった分だけ相手が手札を捨てる）。
     const fd = phase === 'MAIN' ? resolveMainEntryFacedown(entry.state, CPU_PLAYER_ID) : { state: entry.state, logs: [] as string[], entries: [] as StackEntry[] };
     const entryLogs = [...entry.logs, ...fd.logs];

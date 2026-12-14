@@ -5573,3 +5573,230 @@
 | WDK17 | WDK17-011 舞踏の童話　シンデレラ | OK | E1 【出】＝NAMED_SIGNI_ACCE_FROM_TRASH／E2 【出】＝BANISH／BURST LIFE_BURST＝POWER_MODIFY |
 | WDK17 | WDK17-012 舞踏の童話　ディンゴン | OK | E1 【自】(ON_ATTACK_PHASE_START)＝GRANT_EFFECT・BANISH／E2 【起】＝STEAL_OPP_TRASH_PUPPET |
 
+## キーフォーマットの残り（ルリグ206枚＋レベル0・5のシグニ3枚＋トークンのルリグ1枚・2026-12-14・210枚・PLAN §5.8）
+
+### 確かめ方
+- 原文 → JSON（逆翻訳と live JSON の両方）→ engine のハンドラ・誘発の収集 → 画面・CPU の使用経路の順に1枚ずつ読んだ。ルールの読みが割れるもの（誰が選ぶか・何回誘発するか・ドローの置換）は**公式カード詳細ページの FAQ**で確かめた（WXK03-001・WXK04-001/003/004・WXK05-001・WX15-033・WXK02-004）。
+- 見つけた形は全カードで同じ言い回し・同じ書き方を洗った（「対戦相手は…対象の自分のシグニ」・`triggerScope:'any'` の各アタックフェイズ・シグニゾーンを `null` で上書きする一掃・【自】でだけ起きるガードの追加コスト）。
+
+### 横断で見つけたもの
+- 🔴**「各アタックフェイズ開始時」（`triggerScope:'any'`・live 32効果）が自分のアタックフェイズで誘発しなかった**＝ターンの節目の収集（`collectTurnTriggers`）の自分側が `'self'` だけを拾っていた。
+- 🔴**「ルリグによってダメージを受けない」がルリグの能力によるダメージを防いでいなかった**＝判定はガードの応答（ルリグのアタック）だけ。効果のダメージ（`LIFE_CRASH asDamage`）の判定点にも入れた。`WXK03-001` だけは「対戦相手の」が無い＝自分のルリグからのダメージも防ぐ（`value:'any'`・FAQ）。
+- 🔴**ドローフェイズの「1枚引く場合、代わりに2枚」が通常の2枚ドローに効かなかった**＝FAQ「2枚引く＝1枚引くことを2回」で4枚（2回受けたら8枚）。`WXK01-002-E2` の予約も同じ規則。
+- 🔴**「対戦相手は…対象の自分のシグニ１体を場からトラッシュに置く」を効果側が選んでいた**（parser の規則・`WXK05-001-E1`・`WX15-033-BURST`）＝FAQ は対戦相手が選ぶ。
+- 🔴**シグニゾーンを `null` で上書きする一掃**（`TRASH_ALL_OPP_CARDS`・`CROSS_ZONE_TRIPLE_TARGET_TO_DECK_BOTTOM`）＝付いていた札・ダウンの印が残り、下のカードが消え、チアゾーンが残った。
+- 表示だけ＝`BLOOD_CRYSTAL_ARMOR` の対象の絞り込み・`ON_LRIG_FLIP`・【常】の `BLOCK_ACTION` に付いた「このターン、」。
+- 確かめて正しかったもの（抜き出し）＝【デコレ】・血晶武装・【シード】・登録者数・コイン技の大半・`OPPONENT_PAY_OPTIONAL` の後ろの「そうした場合」（支払いが聞かれないときも通らない＝`WDK04-001` の golden）・`LIFE_CRASH triggerBurst:false` はトラッシュへ（`WXK09-001-E2`）。
+
+| パック | カード | 結果 | メモ |
+|---|---|---|---|
+| WXK01 | WXK01-001 レイラ＝デッドエンド | OK | E1 【常】＝SEQUENCE／E2 【起】＝SEQUENCE／RIDE 【起】＝RIDE_ON |
+| WXK01 | WXK01-002 アロス・ピルルク　ＴＥＴＲＡ | OK | E1 【常】＝PREVENT_LRIG_DAMAGE／E2 【起】＝SEQUENCE |
+| WXK01 | WXK01-003 四型金娘　翠子 | OK | E1 【常】＝POWER_MODIFY／E2 【自】(ON_PLAY)＝TRANSFER_TO_DECK／E3 【起】＝DELAY_TO_NEXT_OPP_ATTACK_PHASE |
+| WXK01 | WXK01-004 応援の駄姫　グズ子 | 確認 | E1 公開して奇数レベルのシグニなら2枚引く・公開したカードはデッキに残る（golden） |
+| WXK01 | WXK01-008 レイラ＝ドリフト | 確認 | 【ライド】は乗っている間は使えない（注記）＝入口で出さない・本体も何もしない（旧＝出ていた）。誘発の「乗ってもよい」（WXK03-022）は乗り換えの印 `switch` |
+| WXK01 | WXK01-009 レイラ＝カーブ | OK | RIDE 【起】＝RIDE_ON |
+| WXK01 | WXK01-010 レイラ＝アクセル | OK | E1 【自】(ON_PLAY)＝DRAW／RIDE 【起】＝RIDE_ON |
+| WXK01 | WXK01-017 アロス・ピルルク　Ａ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK01 | WXK01-022 三ノ娘　翠子 | OK | 効果なし |
+| WXK01 | WXK01-023 二ノ娘　翠子 | OK | 効果なし |
+| WXK01 | WXK01-024 一型舞闘娘　翠子 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK01 | WXK01-029 泡沫の駄姫　グズ子 | OK | 効果なし |
+| WXK01 | WXK01-030 逢魔の駄姫　グズ子 | OK | 効果なし |
+| WXK01 | WXK01-031 秘密の駄姫　グズ子 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK02 | WXK02-001 白滅の巫女　タマヨリヒメ | 確認 | E2 《白》を払わなければ公開しない（golden）・E3 イノセンスは O-572 で実装済み |
+| WXK02 | WXK02-002 真情の記憶　リル | OK | E1 【自】(ON_PLAY)＝TRANSFER_TO_HAND／E2 【起】＝GRANT_KEYWORD／E3 【起】＝SEQUENCE |
+| WXK02 | WXK02-003 来夢の巫女　リメンバ・ミッドナイト | OK | E1 【自】(ON_ATTACK_PHASE_START)＝LOOK_AND_REORDER／E2 【自】(ON_PLAY)＝SEQUENCE／E3 【起】＝SEQUENCE |
+| WXK02 | WXK02-004 カーニバル　†Q† | OK | E1 【自】(ON_ATTACK_LRIG)＝CONDITIONAL／E2 【自】(ON_PLAY)＝SEQUENCE／E3 【起】＝SEQUENCE |
+| WXK02 | WXK02-009 繊月の巫女　タマヨリヒメ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK02 | WXK02-014 再訪の記憶　リル | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK02 | WXK02-016 来夢の巫女　リメンバ・ドウン | OK | 効果なし |
+| WXK02 | WXK02-017 来夢の巫女　リメンバ・ヌーン | OK | 効果なし |
+| WXK02 | WXK02-018 来夢の巫女　リメンバ・モーニ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK02 | WXK02-024 カーニバル　†Ｔ† | OK | 効果なし |
+| WXK02 | WXK02-025 カーニバル　†Ｓ† | OK | 効果なし |
+| WXK02 | WXK02-026 カーニバル　†Ｐ† | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK03 | WXK03-001 ピルルク　ＴＥＬＯＳ | 修正 | 🔴E1「ルリグによってダメージを受けない」がルリグの能力によるダメージ・自分のルリグからのダメージを防いでいなかった（FAQ）／🔴E3 カタルシス後のドローフェイズが2枚のまま（FAQ＝4枚・2回で8枚）／🔴E3 グロウしても能力が残った・効果を受けないルリグにも付与した（FAQ） |
+| WXK03 | WXK03-002 カーニバル　†ＭＡＩＳ† | OK | E1 【常】＝STRIP_OPP_ENA_MULTI_ENA／E2 【自】(ON_PLAY)＝SEQUENCE／E3 【起】＝SEQUENCE |
+| WXK03 | WXK03-003A 夢限　-Ｐ- | OK | E2 【起】＝SEQUENCE／E1 【常】＝UNLIMITED_KEYS／E3 【常】＝LRIG_DECK_ARTS_LIMIT |
+| WXK03 | WXK03-007 黄昏月の巫女　タマヨリヒメ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK03 | WXK03-009 レイラ＝グリップ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK03 | WXK03-010 安堵の記憶　リル | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK03 | WXK03-012 アロス・ピルルク　Γ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK03 | WXK03-013 来夢の巫女　リメンバ・ローミ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK03 | WXK03-015 三型雌々娘　翠子 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK03 | WXK03-016 迷妄の駄姫　グズ子 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK03 | WXK03-017 カーニバル　†ＴＮ† | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK03 | WXK03-019 夢限 | OK | 効果なし |
+| WXK04 | WXK04-001 満開の巫女　ユキ | OK | E1 【起】＝SEED_BLOOM／E2 【起】＝REMOVE_ABILITIES／E3 【起】＝SEED_BLOOM |
+| WXK04 | WXK04-002 英血の器　優羽莉　Ｌｖ４’ | 確認 | E2 血晶武装の逆翻訳が＜紅蓮＞を落としていた（表示） |
+| WXK04 | WXK04-003 エルドラ　オーバークロック | OK | E1 【自】(ON_ACCE_ATTACH)＝CHOOSE／E2 【起】＝LOOK_PICK_CHAIN／DECORE 【起】＝ATTACH_ACCE |
+| WXK04 | WXK04-004 爪牙　遊月・肆戒 | 修正 | 🔴E3 バーニングが1回で消えた（FAQ＝そのターン中は公開するたびに誘発・同時に2枚なら1回） |
+| WXK04 | WXK04-007 花明の巫女　ユキ | OK | E1 【自】(ON_PLAY)＝LOOK_PICK_CHAIN |
+| WXK04 | WXK04-008 花霞の巫女　ユキ | OK | E1 【自】(ON_PLAY)＝LOOK_PICK_CHAIN |
+| WXK04 | WXK04-009 花風の巫女　ユキ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝LOOK_PICK_CHAIN |
+| WXK04 | WXK04-011 英血の器　優羽莉　Ｌｖ３’ | OK | E1 【起】＝BLOOD_CRYSTAL_ARMOR |
+| WXK04 | WXK04-012 英血の器　優羽莉　Ｌｖ２’ | OK | E1 【起】＝BLOOD_CRYSTAL_ARMOR |
+| WXK04 | WXK04-013 英血の器　優羽莉　Ｌｖ１’ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【起】＝BLOOD_CRYSTAL_ARMOR |
+| WXK04 | WXK04-016 エルドラ　ＴＹＰＥ×Ⅲ／ | OK | DECORE 【起】＝ATTACH_ACCE |
+| WXK04 | WXK04-017 エルドラ　ＴＹＰＥ×Ⅱ／ | OK | DECORE 【起】＝ATTACH_ACCE |
+| WXK04 | WXK04-018 エルドラ　ＴＹＰＥ×Ⅰ／ | OK | E1 【自】(ON_PLAY)＝DRAW／DECORE 【起】＝ATTACH_ACCE |
+| WXK04 | WXK04-020 爪牙　遊月・参戒 | OK | 効果なし |
+| WXK04 | WXK04-021 爪牙　遊月・弐戒 | OK | 効果なし |
+| WXK04 | WXK04-022 爪牙　遊月・壱戒 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK05 | WXK05-001 再会の巫女　マユ | 修正 | 🔴E1「対象の自分のシグニ」を効果側が選んでいた（FAQ＝対戦相手が選ぶ・WX15-033-BURST も）／🔴E2 追加ターンに効果で手札から出せた（FAQ＝出せない・デッキ/エナ/トラッシュからは出せる） |
+| WXK05 | WXK05-007 花信の巫女　ユキ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN／E3 【自】(ON_PLAY)＝LOOK_PICK_CHAIN |
+| WXK05 | WXK05-011 英血の器　優羽莉　Ｌｖ３” | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【起】＝BLOOD_CRYSTAL_ARMOR |
+| WXK05 | WXK05-014 エルドラ　ＴＹＰＥ×Ⅲ／／ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN／DECORE 【起】＝ATTACH_ACCE |
+| WXK05 | WXK05-017 爪牙　遊月・参成 | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK06 | WXK06-006 エマ　レベル３’ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK06 | WXK06-007 エマ　レベル３” | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK06 | WXK06-008 エマ　レベル２’ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK06 | WXK06-009 エマ　レベル１’ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK06 | WXK06-012 弾奏の鍵主　ウムル＝トレ | OK | 効果なし |
+| WXK06 | WXK06-013 詠唱の鍵主　ウムル＝トレ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK06 | WXK06-014 弾奏の鍵主　ウムル＝トヴォ | OK | 効果なし |
+| WXK06 | WXK06-015 弾奏の鍵主　ウムル＝エット | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK06 | WXK06-019 散侮の閻魔　ウリス | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK06 | WXK06-021 炸絶の閻魔　ウリス | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK07 | WXK07-006 華代・爾彩焔 | 確認 | E1【常】の逆翻訳に「このターン、」が付いていた（表示） |
+| WXK07 | WXK07-007 華代・壱炙 | OK | E1 【自】(ON_PLAY)＝TRASH |
+| WXK07 | WXK07-008 華代・壱炒 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK07 | WXK07-009 華代・壱焼 | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK07 | WXK07-015 メル＝ベリーニ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK07 | WXK07-017 メル＝シャンディ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK07 | WXK07-020 ミュウ＝イマジ | OK | 効果なし |
+| WXK07 | WXK07-021 ミュウ＝ストローク | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK07 | WXK07-022 ミュウ＝プーパ | OK | 効果なし |
+| WXK07 | WXK07-023 ミュウ＝ダイブ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK08 | WXK08-006 月ノ美兎　レベル３´ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT／E2 【自】(ON_PLAY)＝ENERGY_CHARGE_FROM_DECK |
+| WXK08 | WXK08-007 月ノ美兎　レベル３´´ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT／E2 【自】(ON_PLAY)＝DRAW |
+| WXK08 | WXK08-008 月ノ美兎　レベル２´ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT／E2 【自】(ON_PLAY)＝CONDITIONAL |
+| WXK08 | WXK08-009 月ノ美兎　レベル１´ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT／E2 【自】(ON_PLAY)＝ENERGY_CHARGE_FROM_DECK |
+| WXK08 | WXK08-011 刻みし者　タウィル＝トレ | OK | 効果なし |
+| WXK08 | WXK08-012 響かせし者　タウィル＝トレ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK08 | WXK08-013 刻みし者　タウィル＝トヴォ | OK | 効果なし |
+| WXK08 | WXK08-014 刻みし者　タウィル＝エット | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK08 | WXK08-019 ナナシ　其ノ参ノ聞 | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK08 | WXK08-021 ナナシ　其ノ壱ノ聞 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK09 | WXK09-001 糾う者 | 確認 | E2 ④ライフクロスをトラッシュ＝LIFE_CRASH triggerBurst:false（トラッシュへの規約）で正しい |
+| WXK09 | WXK09-006 天色の巫女　タマヨリヒメ | OK | E1 【自】(ON_ATTACK_PHASE_START)＝CHOOSE／E2 【起】＝ADD_TO_FIELD |
+| WXK09 | WXK09-007 青藍の巫女　タマヨリヒメ | OK | 効果なし |
+| WXK09 | WXK09-008 空色の巫女　タマヨリヒメ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK09 | WXK09-009 青鈍の巫女　タマヨリヒメ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK09 | WXK09-010 紺碧の巫女　タマヨリヒメ | OK | 効果なし |
+| WXK09 | WXK09-011 群青の巫女　タマヨリヒメ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK09 | WXK09-012 浅縹の巫女　タマヨリヒメ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK09 | WXK09-013 水縹の巫女　タマヨリヒメ | OK | 効果なし |
+| WXK09 | WXK09-015 コード・ピルルク　Ｗ | OK | E1 【自】(ON_MAIN_PHASE_START)＝ADD_CRAFT_TO_LRIG_DECK／E2 【自】(ON_PLAY)＝SEQUENCE／E3 【起】＝SEQUENCE |
+| WXK09 | WXK09-016 コード・ピルルク　Ｖ | OK | E1 【自】(ON_PLAY)＝ADD_CRAFT_TO_LRIG_DECK |
+| WXK09 | WXK09-017 コード・ピルルク　ｋＶ | OK | E1 【自】(ON_PLAY)＝ADD_CRAFT_TO_LRIG_DECK／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK09 | WXK09-018 コード・ピルルク　ｍＶ | OK | E1 【自】(ON_PLAY)＝ADD_CRAFT_TO_LRIG_DECK／E2 【自】(ON_PLAY)＝DRAW |
+| WXK09 | WXK09-019 コード・ピルルク　ｍＡ | OK | E1 【自】(ON_PLAY)＝ADD_CRAFT_TO_LRIG_DECK |
+| WXK09 | WXK09-020 コード・ピルルク　μＡ | OK | E1 【自】(ON_PLAY)＝ADD_CRAFT_TO_LRIG_DECK／E2 【自】(ON_PLAY)＝DRAW |
+| WXK09 | WXK09-021 コード・ピルルク　Ｆ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK09 | WXK09-022 コード・ピルルク　GND | OK | 効果なし |
+| WXK09 | WXK09-024 御幕の舞姫　アルフォウ | OK | 効果なし |
+| WXK09 | WXK09-025 黒衣の舞姫　アルフォウ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK09 | WXK09-026 陰回の舞姫　アルフォウ | OK | 効果なし |
+| WXK09 | WXK09-027 陰打の舞姫　アルフォウ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WXK10 | WXK10-120 月ノ美兎 | OK | 効果なし |
+| WXK10 | WXK10-121 樋口楓 | OK | 効果なし |
+| WXK10 | WXK10-122 静凛 | OK | 効果なし |
+| WDK01 | WDK01-001 レイラ＝フルスロットル | OK | E1 【自】(ON_PLAY)＝BANISH／E2 【起】＝SEARCH／RIDE 【起】＝RIDE_ON |
+| WDK01 | WDK01-002 レイラ＝ブレーキ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN／RIDE 【起】＝RIDE_ON |
+| WDK01 | WDK01-003 レイラ＝コーナー | OK | E1 【自】(ON_PLAY)＝DRAW／RIDE 【起】＝RIDE_ON |
+| WDK01 | WDK01-004 レイラ＝クラッチ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN／RIDE 【起】＝RIDE_ON |
+| WDK01 | WDK01-005 レイラ＝ニュートラル | OK | 効果なし |
+| WDK02 | WDK02-001 アロス・ピルルク　ＴＥＴ | OK | E1 【自】(ON_ATTACK_LRIG)＝SEQUENCE／E2 【自】(ON_PLAY)＝TRASH |
+| WDK02 | WDK02-003 アロス・ピルルク　ＤＩ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK03 | WDK03-001 四型絆娘　翠子 | OK | E1 【起】＝PLACE_KEY_FROM_LRIG_DECK／E2 【起】＝ENERGY_CHARGE_FROM_DECK |
+| WDK03 | WDK03-002 三型金闘娘　翠子 | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK03 | WDK03-003 二型金娘　翠子 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK03 | WDK03-004 一型金娘　翠子 | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK04 | WDK04-001 再来の駄姫　グズ子 | 修正 | 🔴E1「このターン、追加でガードカードを捨てないかぎりガードできない」がログだけ（【常】版しか読まれていなかった） |
+| WDK04 | WDK04-003 蒙昧の駄姫　グズ子 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK05 | WDK05-T01 夜明の巫女　タマヨリヒメ | OK | E1 【常】＝GRANT_KEYWORD／E2 【自】(ON_PLAY)＝SEQUENCE／E3 【起】＝LOOK_AND_REORDER |
+| WDK05 | WDK05-T03 若月の巫女　タマヨリヒメ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK05 | WDK05-R01 来夢の巫女　リメンバ・ナイト | OK | E1 【自】(ON_PLAY)＝FREEZE／E2 【起】＝SEQUENCE |
+| WDK05 | WDK05-R02 来夢の巫女　リメンバ・ダスク | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK05 | WDK05-R03 来夢の巫女　リメンバ・アフタ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK05 | WDK05-R04 来夢の巫女　リメンバ・アリモ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK05 | WDK05-R05 来夢の巫女　リメンバ | OK | 効果なし |
+| WDK06 | WDK06-R01 凛武の記憶　リル | OK | E1 【常】＝POWER_MODIFY／E2 【自】(ON_PLAY)＝SEQUENCE／E3 【自】(ON_PLAY)＝CONDITIONAL |
+| WDK06 | WDK06-R03 切先の記憶　リル | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK06 | WDK06-C01 カーニバル　†ＱＡ† | OK | E1 【自】(ON_PLAY)＝SEQUENCE／E2 【起】＝POWER_MODIFY |
+| WDK06 | WDK06-C02 カーニバル　†ＴＡ† | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK06 | WDK06-C03 カーニバル　†ＳＡ† | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK06 | WDK06-C04 カーニバル　†ＰＡ† | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK06 | WDK06-C05 カーニバル　†０† | OK | 効果なし |
+| WDK07 | WDK07-E01 エルドラ　ＴＹＰＥ×Ⅳ | OK | E1 【自】(ON_PLAY)＝SEQUENCE／E2 【起】＝SEQUENCE／DECORE 【起】＝ATTACH_ACCE |
+| WDK07 | WDK07-E02 エルドラ　ＴＹＰＥ×Ⅲ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN／DECORE 【起】＝ATTACH_ACCE |
+| WDK07 | WDK07-E03 エルドラ　ＴＹＰＥ×Ⅱ | OK | E1 【自】(ON_PLAY)＝DRAW／DECORE 【起】＝ATTACH_ACCE |
+| WDK07 | WDK07-E04 エルドラ　ＴＹＰＥ×Ⅰ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN／DECORE 【起】＝ATTACH_ACCE |
+| WDK07 | WDK07-Y01 花軍の巫女　ユキ | OK | E1 【自】(ON_PLAY)＝SEED_BLOOM／E2 【起】＝ENERGY_CHARGE_FROM_DECK |
+| WDK07 | WDK07-Y02 花候の巫女　ユキ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN／E2 【自】(ON_PLAY)＝LOOK_PICK_CHAIN |
+| WDK07 | WDK07-Y03 花園の巫女　ユキ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【自】(ON_PLAY)＝LOOK_PICK_CHAIN |
+| WDK07 | WDK07-Y04 花影の巫女　ユキ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN／E2 【自】(ON_PLAY)＝LOOK_PICK_CHAIN |
+| WDK07 | WDK07-Y05 花蕾の巫女　ユキ | OK | 効果なし |
+| WDK08 | WDK08-Y01 爪牙　遊月・肆 | 確認 | E1 レベルがすべて異なる4枚を公開したときだけエナへ（golden で両方向） |
+| WDK08 | WDK08-Y02 爪牙　遊月・参 | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK08 | WDK08-Y03 爪牙　遊月・弐 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK08 | WDK08-Y05 爪牙　遊月・零 | OK | 効果なし |
+| WDK08 | WDK08-L01 英血の器　優羽莉　Ｌｖ４ | OK | E1 【自】(ON_BLOOD_CRYSTAL_ARMOR)＝DRAW／E2 【自】(ON_PLAY)＝REVEAL_AND_PICK／E3 【起】＝BLOOD_CRYSTAL_ARMOR |
+| WDK08 | WDK08-L02 英血の器　優羽莉　Ｌｖ３ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN／E2 【起】＝BLOOD_CRYSTAL_ARMOR |
+| WDK08 | WDK08-L03 英血の器　優羽莉　Ｌｖ２ | OK | E1 【自】(ON_PLAY)＝DRAW／E2 【起】＝BLOOD_CRYSTAL_ARMOR |
+| WDK08 | WDK08-L04 英血の器　優羽莉　Ｌｖ１ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN／E2 【起】＝BLOOD_CRYSTAL_ARMOR |
+| WDK08 | WDK08-L05 英血の器　優羽莉　Ｌｖ０ | OK | 効果なし |
+| WDK09 | WDK09-001 奏世の鍵主　ウムル＝フィーラ | 修正 | 🔴E3 プライマルが対戦相手の効果を受けないシグニもデッキへ戻していた |
+| WDK09 | WDK09-002 奏世の鍵主　ウムル＝トレ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK09 | WDK09-003 奏世の鍵主　ウムル＝トヴォ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK09 | WDK09-004 奏世の鍵主　ウムル＝エット | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK09 | WDK09-005 奏世の鍵主　ウムル＝ノル | OK | 効果なし |
+| WDK10 | WDK10-001 爆掃の閻魔　ウリス | OK | E1 【自】(ON_PLAY)＝TRANSFER_TO_HAND／E2 【起】＝SEQUENCE／E3 【起】＝CONDITIONAL |
+| WDK10 | WDK10-003 砕悩の閻魔　ウリス | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK10 | WDK10-004 奇虐の閻魔　ウリス | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK11 | WDK11-001 エマ　レベル４ | OK | E1 【自】(ON_ATTACK_LRIG)＝CONDITIONAL／E2 【自】(ON_ATTACK_LRIG)＝CONDITIONAL／E3 【自】(ON_PLAY)＝PLACE_KEY_FROM_LRIG_DECK |
+| WDK11 | WDK11-002 エマ　レベル３ | OK | 効果なし |
+| WDK11 | WDK11-003 エマ　レベル２ | OK | 効果なし |
+| WDK11 | WDK11-004 エマ　レベル１ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK11 | WDK11-005 エマ　レベル０ | OK | 効果なし |
+| WDK12 | WDK12-001 メル＝ヴェスパー | OK | E1 【自】(ON_PLAY)＝SEQUENCE／E2 【起】＝ATTACH_CHARM／E3 【起】＝GRANT_LRIG_ABILITY |
+| WDK12 | WDK12-002 メル＝カーディナル | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK12 | WDK12-003 メル＝バラライカソニック | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK13 | WDK13-001 ミュウ＝バタフライ | OK | E1 【自】(ON_PLAY)＝TRANSFER_TO_HAND／E2 【起】＝CHOOSE／E3 【起】＝TRASH |
+| WDK13 | WDK13-003 ミュウ＝バック | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK13 | WDK13-004 ミュウ＝プル | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK14 | WDK14-001 奏でし者　タウィル＝フィーラ | OK | E1 【自】(ON_ATTACK_PHASE_START)＝CHOOSE／E2 【起】＝DRAW／E3 【起】＝ADD_TO_FIELD |
+| WDK14 | WDK14-002 奏でし者　タウィル＝トレ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK14 | WDK14-003 奏でし者　タウィル＝トヴォ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK14 | WDK14-004 奏でし者　タウィル＝エット | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK14 | WDK14-005 奏でし者　タウィル＝ノル | OK | 効果なし |
+| WDK15 | WDK15-001 ナナシ　其ノ四ノ報 | OK | E1 【自】(ON_PLAY)＝BLACK_RISE_PLAY_STACK_FROM_TRASH／E2 【自】(ON_PLAY)＝TRANSFER_TO_HAND／E3 【起】＝SEQUENCE |
+| WDK15 | WDK15-002 ナナシ　其ノ参ノ報 | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK15 | WDK15-003 ナナシ　其ノ爾ノ報 | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK16 | WDK16-01T 月ノ美兎　レベル４ | OK | E1 【常】＝ENERGY_COLOR_SUBSTITUTE_赤_OR_青_TO_白／E2 【自】(ON_ATTACK_LRIG)＝GAIN_SUBSCRIBER_COUNT／E3 【自】(ON_PLAY)＝SEARCH／E4 【起】＝SEQUENCE |
+| WDK16 | WDK16-02T 月ノ美兎　レベル３ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT |
+| WDK16 | WDK16-03T 月ノ美兎　レベル２ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT |
+| WDK16 | WDK16-04T 月ノ美兎　レベル１ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT／E2 【自】(ON_PLAY)＝DRAW |
+| WDK16 | WDK16-01H 樋口楓　レベル４ | OK | E1 【自】(ON_TURN_END)＝CONDITIONAL／E2 【自】(ON_PLAY)＝BANISH／E3 【起】＝CONDITIONAL |
+| WDK16 | WDK16-02H 樋口楓　レベル３ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT |
+| WDK16 | WDK16-03H 樋口楓　レベル２ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT |
+| WDK16 | WDK16-04H 樋口楓　レベル１ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT／E2 【自】(ON_PLAY)＝DRAW |
+| WDK16 | WDK16-01S 静凛　レベル４ | OK | E1 【自】(ON_TURN_END)＝CONDITIONAL／E2 【自】(ON_PLAY)＝DRAW／E3 【起】＝CONDITIONAL |
+| WDK16 | WDK16-02S 静凛　レベル３ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT |
+| WDK16 | WDK16-03S 静凛　レベル２ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT |
+| WDK16 | WDK16-04S 静凛　レベル１ | OK | E1 【自】(ON_PLAY)＝GAIN_SUBSCRIBER_COUNT／E2 【自】(ON_PLAY)＝DRAW |
+| WDK17 | WDK17-001 黒幕の舞姫　アルフォウ | OK | E1 【自】(ON_PLAY)＝CHOOSE／E2 【起】＝SEQUENCE |
+| WDK17 | WDK17-002 幕間の舞姫　アルフォウ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WDK17 | WDK17-003 暗転の舞姫　アルフォウ | OK | E1 【自】(ON_PLAY)＝DRAW |
+| WDK17 | WDK17-004 幕開の舞姫　アルフォウ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| SPK | SPK25-01 金製の均整　アン＝ファースト | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| SPK | SPK25-02 ミルルン・オング | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| SPK | SPK25-03 金愛の使者　サシェ・クロワス | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| SPK | SPK25-04 アイヤイ★チップ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| SPK | SPK25-05 黒金の冥者　ハナレ | OK | E1 【自】(ON_PLAY)＝GAIN_COIN |
+| WXK05 | WXK05-047 ムゲン | OK | E1 【常】＝BLOCK_ACTION |
+| WXK09 | WXK09-037 紡槍　アークエナジェ | 修正 | 🔴E3 宣言色を相手の共通の欄に書いて上書きされ・エナフェイズのチャージしか止めていなかった（効果元ごと・エナへ置く全経路）／🔴E4「各アタックフェイズ開始時」が自分のアタックフェイズで誘発しなかった（triggerScope:any の32効果すべて） |
+| WXK11 | WXK11-047 サーバント　ＺＺ | 修正 | 🔴E3 場のシグニをゾーンの上書きで消していた（【チャーム】・ダウンの印が残る・チアゾーンが残る）＝標準の TRASH（全体）へ。同じ形の WX21-028-E2 も |
+| WXK03 | WXK03-003B 夢限　-Ｅ- | 確認 | E2 の逆翻訳が生の timing（ON_LRIG_FLIP）＝表示を直した |

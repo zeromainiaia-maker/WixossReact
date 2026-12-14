@@ -7,7 +7,7 @@ import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
 import type {CardEffect} from '../../../types/effects';
-import {isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
+import {collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
 import {removeFromField, cardOf, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
 import {SIGNI_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken, sweepPuppets, sweepFacedownAttached} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -363,6 +363,12 @@ export async function resolvePendingSigniBattleFor(
       let banishedMyUnderCards: string[] = [];
       // O-49: 実際の行き先計算で一度だけ決め、ON_TRASH も同じ値を読む。
       let banishedMyWentToTrash = false;
+      // 🆕2026-12-14（`WXK09-037-E3`）＝相手の場の宣言色の制限で、バニッシュされてエナへ行く代わりにトラッシュへ行ったか（守る側）。
+      let banishedOpColorToTrash = false;
+      // 宣言色の制限（守る側のエナを縛るのはアタック側の場・アタック側のエナを縛るのは守る側の場）。
+      const opEnergyColorLimits = collectOppEnergyColorRestrictions(myS, effectsMap);
+      const myEnergyColorLimits = collectOppEnergyColorRestrictions(opS, effectsMap);
+      const colorOfBR = (n: string | undefined) => (battleCardMap.get((n ?? '').split('#')[0]) ?? battleCardMap.get(n ?? ''))?.Color;
       // O-58: アタッカー自身のバニッシュを置換してトラッシュへ移ったカード。
       // victim の ON_BANISH / ON_LEAVE_FIELD funnel とは分離し、代替カード側のトリガーだけを後段で収集する。
       const attackerSubstituteTrashedAcce: string[] = [];
@@ -653,14 +659,14 @@ export async function resolvePendingSigniBattleFor(
               if (newOpAcce[sacZone])   { f3Extra.push(...newOpAcce[sacZone]!); newOpAcce[sacZone] = null; }
             }
             // 🆕§5.3 `O-321` 第275＝身代わりバニッシュもエナへ置かれる（`cause:'rule'`＝バトル由来）。
-            newOpState = recordEnergyPlacements({
+            newOpState = divertRestrictedEnergyPlacements(opS, recordEnergyPlacements({
               ...opS,
               energy: [...opS.energy, ...sacStack],
               trash: f3Extra.length > 0 ? [...opS.trash, ...f3Extra] : opS.trash,
               lrig_trash: f3SoulToLrigTrash.length > 0 ? [...opS.lrig_trash, ...f3SoulToLrigTrash] : opS.lrig_trash,
               field: { ...opS.field, signi: f3Signi, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce, ...(f3Soul ? { signi_soul: f3Soul } : {}) },
               banish_substitute_choice: undefined, pending_banish_substitute: undefined,
-            }, sacStack, 'rule');
+            }, sacStack, 'rule'), myS, effectsMap, battleCardMap).state;
             appendBattleLogs([`身代わり：${opCardName}の代わりに${battleCardMap.get(f3SacrificeNum)?.CardName ?? f3SacrificeNum}をバニッシュ`]);
           } else if (f3SubstituteApplied && f3PayCost) {
             // コスト払い型: victim は場に残り、誰もバニッシュされない（コストを支払う）
@@ -936,7 +942,10 @@ export async function resolvePendingSigniBattleFor(
             (eff.action as import('../../../types/effects').StubAction).id === 'BATTLE_LEAVE_REPLACE_WITH_EXILE' &&
             checkActiveCondition(acAll(eff)!, opS, myS, false, battleCardMap, opTopCardNum ?? ''),
           );
-          const anyRedirect = redirectBanish || redirectBanishToHand || redirectBanishToExile || frozenToDeckBottom || frozenToTrash || banishBySelftToTrash || banishToLrigTrash || banishToLrigDeck || banishToExileCraft || energyToDeckBottom || defenderLeaveExile;
+          const anyRedirectBeforeColor = redirectBanish || redirectBanishToHand || redirectBanishToExile || frozenToDeckBottom || frozenToTrash || banishBySelftToTrash || banishToLrigTrash || banishToLrigDeck || banishToExileCraft || energyToDeckBottom || defenderLeaveExile;
+          // 🆕2026-12-14（`WXK09-037-E3`）＝エナへ置かれる場合、宣言色を持たず無色ではないなら代わりにトラッシュ。
+          banishedOpColorToTrash = !anyRedirectBeforeColor && energyColorRestrictionBlocks(opEnergyColorLimits, colorOfBR(opTopCardNum));
+          const anyRedirect = anyRedirectBeforeColor || banishedOpColorToTrash;
           // 🔴**§5.3 O-48（2026-08-24 V-86(b) で発見・実機で確認）＝バニッシュの行き先はトップ1枚だけ**。
           //   ルール＝「ライズのシグニが場を離れるとき、**下にあったカードはトラッシュ**に置かれる」。
           //   従来は `...opStack`（スタック全部）をエナ／手札／デッキ／ルリグトラッシュへ送っており、
@@ -965,7 +974,7 @@ export async function resolvePendingSigniBattleFor(
             lrig_trash: [...(banishToLrigTrash ? [...opS.lrig_trash, ...opTopOnly] : opS.lrig_trash), ...opSoulToLrigTrash],
             trash: [
               ...opS.trash,
-              ...((redirectBanish || frozenToTrash || banishBySelftToTrash) && !defenderLeaveExile && !resonaDest ? opTopOnly : []),
+              ...((redirectBanish || frozenToTrash || banishBySelftToTrash || banishedOpColorToTrash) && !defenderLeaveExile && !resonaDest ? opTopOnly : []),
               ...opUnderToTrash,
               ...banishExtraTrash,
             ],
@@ -1213,10 +1222,13 @@ export async function resolvePendingSigniBattleFor(
             (eff.action as import('../../../types/effects').StubAction).id === 'BATTLE_LEAVE_REPLACE_WITH_EXILE' &&
             checkActiveCondition(acAll(eff)!, myS, opS, true, battleCardMap, myTopNum),
           );
-          const anyMyRedirect = redirectMyBanish || redirectMyBanishToHand || redirectMyBanishToExile ||
+          const anyMyRedirectBeforeColor = redirectMyBanish || redirectMyBanishToHand || redirectMyBanishToExile ||
             frozenMyToDeckBottom || frozenMyToTrash || banishMyByOpponentToTrash || banishMyToLrigTrash || banishMyToLrigDeck || banishMyToExileCraft || attackerLeaveExile;
+          // 🆕2026-12-14（`WXK09-037-E3`）＝守る側の場の宣言色の制限＝エナの代わりにトラッシュ。
+          const banishMyColorToTrash = !anyMyRedirectBeforeColor && energyColorRestrictionBlocks(myEnergyColorLimits, colorOfBR(myTopNum));
+          const anyMyRedirect = anyMyRedirectBeforeColor || banishMyColorToTrash;
           banishedMyWentToTrash = !resonaMyDest && !attackerLeaveExile
-            && (redirectMyBanish || frozenMyToTrash || banishMyByOpponentToTrash);
+            && (redirectMyBanish || frozenMyToTrash || banishMyByOpponentToTrash || banishMyColorToTrash);
           newMyState = {
             ...newMyState,
             hand: (redirectMyBanishToHand && !resonaMyDest) ? [...newMyState.hand, myTopNum] : newMyState.hand,
@@ -1358,7 +1370,8 @@ export async function resolvePendingSigniBattleFor(
               // 🔴2026-10-21＝場を離れる処理は共通の1本（`removeFromField`）＝下のカード・【チャーム】【アクセ】はトラッシュ、エナへ行くのはバニッシュされたシグニだけ。
               //   旧＝重なり全体をエナへ置き、付いていた札は浮いて残った。
               const leftMZA = removeFromField(oppTopMZA, newOpState);
-              newOpState = recordEnergyPlacements({ ...leftMZA, energy: [...leftMZA.energy, oppTopMZA] }, [oppTopMZA], 'rule');
+              newOpState = divertRestrictedEnergyPlacements(leftMZA,
+                recordEnergyPlacements({ ...leftMZA, energy: [...leftMZA.energy, oppTopMZA] }, [oppTopMZA], 'rule'), newMyState, effectsMap, battleCardMap).state;
               appendBattleLogs([`${myCardName}が${battleCardMap.get(oppTopMZA)?.CardName ?? oppTopMZA}をバニッシュ（追加ゾーン・ダメージなし）`]);
             } else {
               appendBattleLogs([`${myCardName}（${myPowerMZA}）vs ${battleCardMap.get(oppTopMZA)?.CardName ?? oppTopMZA}（${oppPowerMZA}）：追加ゾーンバトル負け`]);
@@ -1395,7 +1408,8 @@ export async function resolvePendingSigniBattleFor(
           // 🆕§5.3 `O-321` 第275＝バトルバニッシュ（隣ゾーン追加バトル）＝`cause:'rule'`。
           // 🔴2026-10-21＝追加ゾーンのバトルと同じく共通の1本（`removeFromField`）＝下のカード・付いていた札はトラッシュ、エナへはシグニだけ。
           const leftAZA = removeFromField(oppTopAZA, newOpState);
-          newOpState = recordEnergyPlacements({ ...leftAZA, energy: [...leftAZA.energy, oppTopAZA] }, [oppTopAZA], 'rule');
+          newOpState = divertRestrictedEnergyPlacements(leftAZA,
+            recordEnergyPlacements({ ...leftAZA, energy: [...leftAZA.energy, oppTopAZA] }, [oppTopAZA], 'rule'), newMyState, effectsMap, battleCardMap).state;
           appendBattleLogs([`${myCardName}が${battleCardMap.get(oppTopAZA)?.CardName ?? oppTopAZA}をバニッシュ（英知=10隣ゾーン追加バトル）`]);
         }
       }
@@ -1644,7 +1658,7 @@ export async function resolvePendingSigniBattleFor(
             checkActiveCondition(acAll(e)!, myS, opS, true, battleCardMap, n, effectivePowers),
           );
         });
-      if (banishedOpCardNum && redirectBanishForTrigger) {
+      if (banishedOpCardNum && (redirectBanishForTrigger || banishedOpColorToTrash)) {
         // バトルでのバニッシュ→トラッシュはコスト/効果起因ではない（fromFieldByCostOrEffect/byEffect は発火しない。G204）
         const ttSA = collectTrashTriggers(banishedOpCardNum, defenderId, newHostState, newGuestState, false, false, false);
         trashEntriesSA.push(...ttSA.entries);

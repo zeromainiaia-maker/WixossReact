@@ -39,6 +39,7 @@ import { parseEnergyCosts } from '../data/parserUtils';
 import { execStub } from './execStub';
 import { hasBanishResist, decodeShadowKeyword, encodeShadowKeyword, isKeywordAbilityRemoved, keywordDisplayLabel } from '../utils/keywords';
 import { payLrigDownCost } from '../screens/battle/lrigDownCost';
+import { resolveLrigDamageShield } from '../screens/battle/lrigDamageShield';
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
 import { collectReturnableAssistLrigTops } from './assistLrig';
 import { acceCardsAt, allAcceCards, cloneAcceSlots, normalizeAcceSlot } from '../utils/acce';
@@ -4108,6 +4109,25 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
       ],
     });
   }
+  // 🆕2026-12-14（§5.8 キーフォーマットの残り・`WXK03-001` の公式 FAQ）＝「ルリグによってダメージを受けない」は
+  //   **ルリグの能力によるダメージ**も防ぐ（旧＝ルリグのアタックのダメージ＝ガードの応答でしか見ていなかった）。
+  //   ダメージを与えたのが受ける側自身のルリグなら、「対戦相手の」と書かない盾だけが防ぐ（`fromOwnLrig`）。
+  if (a.asDamage && ctx.sourceCardNum && /ルリグ/.test(cardOf(ctx.cardMap, ctx.sourceCardNum)?.Type ?? '')) {
+    const victimIsOpp = a.owner === 'opponent';
+    const shieldLD = resolveLrigDamageShield({
+      defender: victimIsOpp ? ctx.otherState : ctx.ownerState,
+      attacker: victimIsOpp ? ctx.ownerState : ctx.otherState,
+      cardMap: ctx.cardMap, effectsMap: ctx.effectsMap ?? new Map(),
+      attackingLrigNum: ctx.sourceCardNum, fromOwnLrig: !victimIsOpp,
+    });
+    if (shieldLD.prevented) {
+      const victimLD = ownerState(a.owner, ctx);
+      const lostLD = shieldLD.loseEffectId
+        ? { ...victimLD, lost_ability_effect_ids_this_turn: [...(victimLD.lost_ability_effect_ids_this_turn ?? []), shieldLD.loseEffectId] }
+        : victimLD;
+      return done(addLog(setOwnerState(a.owner, lostLD, ctx), 'ルリグによってダメージを受けないため効果なし'));
+    }
+  }
   const state = ownerState(a.owner, ctx);
   // 🆕§5.3 `O-552`（2026-12-01）＝「〈プレイヤー〉にダメージを与える」でライフクロスが0枚なら**敗北**（RULES.md `R-05`）。
   //   旧＝クラッシュするものが無いので何も起きず、**効果のダメージでは勝てなかった**。
@@ -4488,7 +4508,11 @@ function resolveDynamicFilter(
   //   **相手のエナを全部飛ばす過剰実行**になる（この2効果が `count:1` で据え置かれていた理由そのもの）。
   if (result.colorNotDeclaredColor) {
     const { colorNotDeclaredColor: _cnd, ...rest } = result;
-    const declared = declarationState.declared_color;
+    // 🔴2026-12-14＝「対戦相手は色１つを宣言する」の宣言は効果元ごと（`opp_declared_color_by_source`・宣言させた側の state）。
+    const bySrc = sourceCardNum
+      ? (ownerSt.opp_declared_color_by_source?.[sourceCardNum] ?? otherSt?.opp_declared_color_by_source?.[sourceCardNum])
+      : undefined;
+    const declared = bySrc ?? declarationState.declared_color;
     result = declared ? { ...rest, colorExclude: declared } : noMatch(rest);
   }
   if (result.colorMatchesLrigIndex != null) {
@@ -5359,6 +5383,7 @@ function deployLimitBlockedFor(
     placementSource: effectPlacementSource(ctx.sourceCardNum, ctx.cardMap),
       placementSourceCardNum: ctx.sourceCardNum,
     placedByOwnEffect: placingIsSelf,
+    currentPhase: ctx.currentPhase,
   });
 }
 
@@ -12722,12 +12747,19 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         const targetsOpponent = ga.targetOwner === 'opponent';
         const targetState = targetsOpponent ? ctx.otherState : ctx.ownerState;
         const existing = targetState[storeKey] ?? [];
+        // 🆕2026-12-14（`WXK03-001-E3` の公式 FAQ）＝対象のセンタールリグが**対戦相手の効果を受けない**なら能力を得ない
+        //   （能力を得るのはカードの情報の変化）。得た能力はそのルリグに紐づける（グロウしたら失う＝`dropUnboundLrigGrants`）。
+        const targetLrigGLA = targetState.field.lrig.at(-1);
+        if (targetsOpponent && targetLrigGLA && ctx.otherEffectImmuneNums?.has(targetLrigGLA)) {
+          return done(addLog(ctx, '対象のルリグは対戦相手の効果を受けない（能力を得ない）'));
+        }
+        const bindGLA = (ab: CardEffect): CardEffect => (ga.targetedCenter && targetLrigGLA ? { ...ab, boundLrig: targetLrigGLA } : ab);
         // permanent（「このゲームの間」）は各能力に permanentGrant を刻み、ターン境界リセットで残す
-        const granted = ga.permanent
+        const granted = (ga.permanent
           ? ga.abilities.map(ab => ({ ...ab, permanentGrant: true }))
           : ga.duration === 'UNTIL_OWN_ENERGY_PHASE_END'
             ? ga.abilities.map(ab => ({ ...ab, untilOwnEnergyPhaseEndGrant: true }))
-            : ga.abilities;
+            : ga.abilities).map(bindGLA);
         const guardAlt = ga.abilities
           .map(ab => ab.action)
           .find((act): act is import('../types/effects').StubAction =>

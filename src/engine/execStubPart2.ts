@@ -23,7 +23,7 @@ import {
   trapIconEffectOf,
   lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets,
- addVirusJust} from './execUtils';
+ addVirusJust, isEffectImmuneTarget} from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { applyCoinGain } from './coinGain';
 import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedState';
@@ -943,7 +943,9 @@ export function execStubPart2(
     const gatesOSTDBG = ctx.otherState.signi_gate_zones ?? [];
     const targetsOSTDBG = gatesOSTDBG
       .map(zi => ctx.otherState.field.signi[zi]?.at(-1))
-      .filter((n): n is string => !!n);
+      .filter((n): n is string => !!n)
+      // 🆕2026-12-14（§5.8 キーフォーマットの残り・`WDK09-001-E3`）＝「対戦相手の効果を受けない」シグニは動かない（旧＝デッキへ戻していた）。
+      .filter(n => !isEffectImmuneTarget({ type: 'TRANSFER_TO_DECK' }, n, ctx));
     if (targetsOSTDBG.length === 0) return done(addLog(ctx, '【ゲート】があるシグニゾーンにシグニがない'));
     let otherOSTDBG = ctx.otherState;
     for (const cn of targetsOSTDBG) otherOSTDBG = removeFromField(cn, otherOSTDBG);
@@ -1987,18 +1989,19 @@ export function execStubPart2(
     if (!zonesTAOC?.length) return done(addLog(ctx, '相手カードの一掃：対象ゾーンが無いため何もしない'));
     let sOppTAOC = ctx.otherState;
     const toTrashTAOC: string[] = [];
-    if (zonesTAOC.includes('field')) {
-      const newSigniTAOC = sOppTAOC.field.signi.map(stack => {
-        if (stack && stack.length > 0) { toTrashTAOC.push(...stack); return null; }
-        return stack;
-      }) as (string[] | null)[];
-      sOppTAOC = { ...sOppTAOC, field: { ...sOppTAOC.field, signi: newSigniTAOC } };
-    }
     if (zonesTAOC.includes('hand')) { toTrashTAOC.push(...sOppTAOC.hand); sOppTAOC = { ...sOppTAOC, hand: [] }; }
     if (zonesTAOC.includes('energy')) { toTrashTAOC.push(...sOppTAOC.energy); sOppTAOC = { ...sOppTAOC, energy: [] }; }
     sOppTAOC = { ...sOppTAOC, trash: [...sOppTAOC.trash, ...toTrashTAOC] };
-    return done(addLog({ ...ctx, otherState: sOppTAOC },
-      `対戦相手の${zonesTAOC.join('・')}から${toTrashTAOC.length}枚をトラッシュへ`));
+    const handEnergyCtxTAOC = addLog({ ...ctx, otherState: sOppTAOC },
+      `対戦相手の${zonesTAOC.filter(z => z !== 'field').join('・')}から${toTrashTAOC.length}枚をトラッシュへ`);
+    // 🔴2026-12-14（§5.8 キーフォーマットの残り・`WXK11-047-E3`）＝場のシグニは**標準の TRASH（全体）**へ任せる。
+    //   旧＝シグニゾーンを `null` で上書きしていた＝①付いていた【チャーム】【アクセ】【ソウル】・ダウン／凍結の印が残る
+    //   ②チアゾーンのシグニを見ない ③「対戦相手の効果によって場を離れない」などの保護を無視、の3つが原文どおりでなかった。
+    if (zonesTAOC.includes('field')) {
+      return exec({ type: 'TRASH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } } } as EffectAction,
+        handEnergyCtxTAOC);
+    }
+    return done(handEnergyCtxTAOC);
   }
   // ABILITY_CHECK_ELSE_TRASH: 「それを手札に戻す。**それ**が能力を持たない場合、代わりにそれをトラッシュに置く」
   // （`WX25-P3-038`／`WX25-P3-069`／`WX25-P3-072`／`WX25-P3-073` の4カード＝いずれも直前ステップが BOUNCE）。
@@ -4809,7 +4812,13 @@ export function execStubPart2(
   // 表示: EXTRA_GUARD_COST_FROM_HAND: 対戦相手は、手札から《ガードアイコン》を持つカードを追加で1枚捨てないかぎり【ガード】ができない
   // 表示: GUARD_ALTERNATIVE_COST: あなたが【ガード】する際、《ガードアイコン》を持つカードを1枚捨てる代わりに、指定されたコストを支払ってもよい
   // 表示: OPTIONAL_TRADE_GUARD_SIGNI: 手札のシグニ1枚を捨てることで【ガード】の代わりにしてもよい
-  if (stub.id === 'GUARD_ALTERNATIVE_COST' || stub.id === 'EXTRA_GUARD_COST_FROM_HAND' || stub.id === 'OPTIONAL_TRADE_GUARD_SIGNI') {
+  // 🆕2026-12-14（§5.8 キーフォーマットの残り）＝【自】の解決（`WDK04-001-E1`「このターン、対戦相手は…」）は効果を使った側へ印を立てる。
+  //   旧＝ログだけ＝**何も起きなかった**（読み手の `collectOppExtraGuardFromHand` は【常】の宣言しか見ていなかった）。
+  if (stub.id === 'EXTRA_GUARD_COST_FROM_HAND') {
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, opp_extra_guard_from_hand_this_turn: true } },
+      'このターン、対戦相手は手札から《ガードアイコン》を持つカードを追加で1枚捨てないかぎり【ガード】ができない'));
+  }
+  if (stub.id === 'GUARD_ALTERNATIVE_COST' || stub.id === 'OPTIONAL_TRADE_GUARD_SIGNI') {
     return done(addLog(ctx, `[ガードコスト: ${stub.id}]`));
   }
   // 選んだキーワード/保護能力付与（シグニ対象・SELECT_TARGET→CHOOSEインタラクション）
@@ -5067,12 +5076,17 @@ export function execStubPart2(
   }
   // RIDE_ON: ルリグが乗機シグニ1体に任意でライド（【ライド】・`WXK03-022-E2/E3`「〜に乗ってもよい」）。
   // 🔴2026-12-14（§5.8 キーのレベル4 2巡目）＝旧は2つ外していた。
-  //   ①**すでに乗っていたら何もしなかった**＝原文の注記「（ルリグがすでに他のシグニに乗っている場合は乗り換える）」に反する
-  //     ⇒ 乗っていないほかの＜乗機＞へ乗り換えられる（いま乗っているシグニは候補から外す＝乗り換えにならない）。
+  //   ①**すでに乗っていたら何もしなかった**＝`WXK03-022` の注記「（ルリグがすでに他のシグニに乗っている場合は乗り換える）」に反する
+  //     ⇒ `value:'switch'`（parser が「乗ってもよい」の文に付ける）なら、乗っていないほかの＜乗機＞へ乗り換えられる。
+  //     ⚠【ライド】そのもの（値なし）は注記「このルリグがドライブ状態でない場合に使用できる」＝乗っていたら何もしない
+  //       （使用の入口でも出さない＝`collectCenterLrigActivatedEffects`）。
   //   ②入口で `lastProcessedCards` に場のシグニがあると**聞かずにそれへ乗っていた**（誘発の前の処理の残り）
   //     ⇒ 選んだあとの再入だけを `value:'apply'` で見分ける。
   if (stub.id === 'RIDE_ON') {
     const ridingRO = ctx.ownerState.lrig_riding_signi ?? [];
+    if (stub.value !== 'apply' && stub.value !== 'switch' && ridingRO.length > 0) {
+      return done(addLog(ctx, 'ルリグはすでにドライブ状態（【ライド】は使えない）'));
+    }
     if (stub.value === 'apply') {
       const selectedRO = (ctx.lastProcessedCards ?? []).find(cn =>
         fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cn));

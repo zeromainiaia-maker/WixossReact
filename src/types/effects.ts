@@ -4638,7 +4638,7 @@ export interface SigniDeployBanAction {
    * 配置の出自で限定する（「自分の、シグニとスペルの効果によって」）。
    * 🆕`'normal_summon'`＝**手札からの通常召喚**（§5.3 `O-314`・`WXK05-001-E2`）。
    */
-  bySource?: 'signi_or_spell_effect' | 'normal_summon';
+  bySource?: 'signi_or_spell_effect' | 'normal_summon' | 'from_hand';
   /**
    * 🆕**次のターンから効く**（§5.3 `O-314`・`WXK05-001-E2`「この方法で追加されたターンのメインフェイズの間、
    * あなたは手札からシグニを場に出せない」）＝`turns:2` と併せて「張ったターンは無効・次のターンだけ有効」。
@@ -8282,6 +8282,11 @@ export interface CardEffect {
   energyActivated?: boolean;
   // GRANT_LRIG_ABILITY permanent:true で付与された能力（lrig_granted_auto_effects 内で「このゲームの間」持続＝ターン境界リセットで残す）
   permanentGrant?: boolean;
+  /**
+   * 🆕2026-12-14＝「センタールリグ１体を対象とし、〜を得る」で得た能力の**持ち主のルリグ**（instance）。
+   * そのルリグがグロウなどで場のセンタールリグでなくなったら失う（`WXK03-001` の公式 FAQ）。⚠プレイヤーが得る能力には付けない。
+   */
+  boundLrig?: string;
   /** GRANT_LRIG_ABILITY が次の自分のエナフェイズ終了まで保持する能力へ刻む期限印。 */
   untilOwnEnergyPhaseEndGrant?: boolean;
 }

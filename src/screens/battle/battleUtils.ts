@@ -180,8 +180,11 @@ export function collectCenterLrigActivatedEffects(
   if (!centerLrig) return [];
   // 【ライド】の使用タイミング拡張（`WXK03-059-E1`）＝ATTACK_ARTS 窓のときだけ追加で許す。
   const rideInAttack = timing === 'ATTACK_ARTS' && rideUsableInAttackPhase(state, effectsMap);
+  // 🆕2026-12-14＝【ライド】は「このルリグがドライブ状態でない場合に使用できる」（注記）＝乗っている間は出さない。
+  const driving = (state.lrig_riding_signi?.length ?? 0) > 0;
   return (effectsMap.get(centerLrig) ?? []).filter(effect =>
     effect.effectType === 'ACTIVATED'
+    && !(driving && isRideAbility(effect))
     && (effect.timing?.includes(timing) || (rideInAttack && isRideAbility(effect))),
   );
 }

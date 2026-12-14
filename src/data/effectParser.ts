@@ -5431,12 +5431,13 @@ function parseOpponentWaUnlessCost(phrase: string, targetPrefix: string):
 // ⚠ここで拾わない帰結は**据置**＝ゲートだけ足して誤った帰結を温存するより、無配線のまま計器に残す。
 function parseOpponentWaExplicitConsequent(targetPrefix: string, thenText: string): EffectAction | undefined {
   const th = thenText.replace(/。$/, '');
-  // 相手が自分のシグニをトラッシュ。「選び」＝相手が選ぶ（opponentSelects）／「対象の」＝効果側が対象を取る。
+  // 相手が自分のシグニをトラッシュ。「選び」も「対象の」も**相手が選ぶ**（opponentSelects）。
+  // 🔴2026-12-14（`WXK05-001`・`WX15-033` の公式 FAQ「対戦相手は…自分のシグニ１体を対象とし」）＝旧＝「対象の」は効果側が対象を取る、としていた。
   const sgM = th.match(/^(対象の)?自分の(すべての)?シグニ(?:([０-９\d一二三四五六七八九十]+)体)?を(選び|場から)?トラッシュに置く$/);
   if (sgM) {
     const all = !!sgM[2];
     const count: number | 'ALL' = all ? 'ALL' : (sgM[3] ? parseNum(sgM[3]) : 1);
-    const opponentSelects = sgM[4] === '選び';
+    const opponentSelects = sgM[4] === '選び' || !!sgM[1];
     return { type: 'TRASH',
       target: { type: 'SIGNI', owner: 'opponent', count, ...(all ? { filter: { cardType: 'シグニ' } } : {}) },
       ...(opponentSelects ? { opponentSelects: true } : {}) } as EffectAction;

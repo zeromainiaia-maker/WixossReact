@@ -1,6 +1,6 @@
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { applyCoinGain } from '../../../engine/coinGain';
-import { checkActiveCondition, collectCopiedLrigAutoEffects, collectGrowCostSubstitute, collectGrowPayOptions, growPayCandidateHandIndices, collectGrowCostReductions } from '../../../engine/effectEngine';
+import { checkActiveCondition, collectCopiedLrigAutoEffects, collectGrowCostSubstitute, collectGrowPayOptions, growPayCandidateHandIndices, collectGrowCostReductions, divertRestrictedEnergyPlacements } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { recordEnergyPlacements } from '../../../engine/energyPlacement';
@@ -17,6 +17,7 @@ import { applyGrowEffect, extractGrowCondition } from '../growLogic';
 import { consumeFreeGrowThisTurn } from '../turnScopedState';
 import type { PerformCtx } from './performCtx';
 import { acAll } from '../../../engine/effectConditions';
+import { dropUnboundLrigGrants } from '../../../engine/grantedStore';
 
 /**
  * 🆕§5.7 `S-5c` 第2段（2026-09-18）＝`BattleScreen` から**逐語で移設**し、I/O と材料（`PerformCtx`）を注入にした。
@@ -190,6 +191,8 @@ export const performGrow = async (
       coins_gained_this_game: growCoinsAfter.coins_gained_this_game,
       coins_paid_this_turn: (growBase.coins_paid_this_turn ?? 0) + growCoinCost, // COINS_PAID_THIS_TURN（支払いのみ・coinGain は数えない）
     }));
+    // 🆕2026-12-14（`WXK03-001` の公式 FAQ）＝グロウしたら、前のルリグが「対象のセンタールリグは〜を得る」で得ていた能力を失う。
+    newMyState = dropUnboundLrigGrants(newMyState);
     // 代替シグニ（GROW_COST_SUBSTITUTE_TRASH_SIGNI）はカード番号で除く＝funnel の index 控除のあとに当てる
     if (growSubSigniPaid) {
       newMyState = { ...newMyState, energy: newMyState.energy.filter(cn => cn !== growSubSigniPaid) };
@@ -240,7 +243,10 @@ export const performGrow = async (
     if (firstGrowEnaN > 0 && (newMyState.lrig_grow_count_this_turn ?? 0) === 1 && newMyState.deck.length > 0) {
       const charged = newMyState.deck.slice(0, firstGrowEnaN);
       // 🆕§5.3 `O-321` 第275＝台帳へ（`cause:'rule'`）。
+      const beforeFirstGrowCharge = newMyState;
       newMyState = recordEnergyPlacements({ ...newMyState, deck: newMyState.deck.slice(charged.length), energy: [...newMyState.energy, ...charged] }, charged, 'rule');
+      // 🆕2026-12-14（`WXK09-037-E3`）＝相手の場の宣言色の制限で「代わりにトラッシュ」。
+      newMyState = divertRestrictedEnergyPlacements(beforeFirstGrowCharge, newMyState, op, ctx.effectsMap, ctx.cardMap).state;
       logs.push(`このターン最初のグロウ：【エナチャージ${charged.length}】（このゲーム）`);
     }
     ctx.io.appendLogs(logs);

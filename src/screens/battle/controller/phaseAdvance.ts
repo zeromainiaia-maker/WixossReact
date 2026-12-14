@@ -459,7 +459,7 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
       // →GROW／MAIN／ENERGY に入るときの「このゲームの間」の処理（リミット＋・リミット修正の予約・開始時ドロー・開始時エナチャージ）。
       // 🆕2026-10-21＝**CPU と同じ1本**（`phaseEntry.ts`）へ出した（旧＝ここにだけ書かれ、CPU のターンでは一度も起きなかった）。
       if (nextPhase) {
-        const entry = applyPhaseEntryState(newMyState, nextPhase);
+        const entry = applyPhaseEntryState(newMyState, nextPhase, { opponent: op, effectsMap, cardMap: battleCardMap });
         newMyState = entry.state;
         if (entry.logs.length > 0) appendBattleLogs(entry.logs);
       }

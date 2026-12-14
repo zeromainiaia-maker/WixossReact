@@ -1636,8 +1636,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // WXK04-004 ／ 原文【起】《ゲーム１回》バーニング《コインアイコン》：**このターン、あなたが自分の効果によって
   //   手札から＜水獣＞のシグニを１枚以上公開したとき**、対戦相手のシグニ１体を対象とし、それをエナゾーンに置く。
   // 🔴旧 live＝遅延が丸ごと落ちて**撃った瞬間に相手シグニ1体をエナ送り**（条件を満たさなくても必ず通る）。
+  // 🔴2026-12-14（公式 FAQ）＝このターン中は**公開するたびに**誘発する（同時に2枚公開しても1回）＝`once` を外した（旧＝1回で消えた）。
   'WXK04-004': [
-    {"effectId":"WXK04-004-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"coin":1},"action":{"type":"INSTALL_DELAYED_TRIGGER","duration":"THIS_TURN","once":true,"trigger":{"timing":"ON_REVEALED_FROM_HAND","triggerFilter":{"cardType":"シグニ","cardClass":"水獣"}},"effect":{"type":"SEND_TO_ENERGY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}}}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
+    {"effectId":"WXK04-004-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"coin":1},"action":{"type":"INSTALL_DELAYED_TRIGGER","duration":"THIS_TURN","trigger":{"timing":"ON_REVEALED_FROM_HAND","triggerFilter":{"cardType":"シグニ","cardClass":"水獣"}},"effect":{"type":"SEND_TO_ENERGY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}}}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
   ],
 
   // WX14-018 ／ 原文【起】エクシード２：**次のターンの間**、対戦相手のシグニ１体がアタックしたとき、
@@ -12643,9 +12644,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 🔴旧 live＝`SEQUENCE[GAIN_EXTRA_TURN, RULE_REMINDER_TEXT]`＝**代償が丸ごと無い**（追加ターンが純粋な得）。
   // 🔑`SIGNI_DEPLOY_BAN{turns:2, fromNextTurn:true, bySource:'normal_summon'}`＝
   //   `fromNextTurn` が無いと**追加ターンを得たこのターンから**召喚できなくなる（逆向きの過剰実行）。
-  // ⚠近似＝`DeployPlacementSource` は「手札から」を運ばないので**効果による手札からの配置は止まらない**（過少側）。
+  // 🆕2026-12-14（公式 FAQ）＝`bySource:'from_hand'`＝効果による手札からの配置も止める（デッキ・エナ・トラッシュからは出せる・メインフェイズの間だけ）。
   "WXK05-001": [
-    {"effectId":"WXK05-001-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"exceed":4,"coin":1},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"GAIN_EXTRA_TURN"},{"type":"SIGNI_DEPLOY_BAN","owner":"self","turns":2,"fromNextTurn":true,"bySource":"normal_summon"}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
+    {"effectId":"WXK05-001-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"exceed":4,"coin":1},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"GAIN_EXTRA_TURN"},{"type":"SIGNI_DEPLOY_BAN","owner":"self","turns":2,"fromNextTurn":true,"bySource":"from_hand"}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
   ],
 
   // `WXK04-033-E1`：あなたの**トラッシュから**対象の＜調理＞のシグニを３枚まで、対象のあなたの＜調理＞のシグニ

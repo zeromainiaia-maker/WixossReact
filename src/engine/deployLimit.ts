@@ -91,6 +91,8 @@ export interface DeployLimitInput {
    * 省略＝自身の効果として扱う（効果で場に出すのはほぼ自分の場）。相手の場へ出す効果は `false` を渡す。
    */
   placedByOwnEffect?: boolean;
+  /** 🆕2026-12-14＝いまのフェイズ（`bySource:'from_hand'` の「メインフェイズの間」だけに使う・省略＝メイン扱い）。 */
+  currentPhase?: string;
 }
 
 /** 出そうとしているシグニの表記パワー（∞は Infinity）。 */
@@ -110,7 +112,11 @@ function matchedDeployBan(p: DeployLimitInput): SigniDeployBan | null {
     // 🆕§5.3 `O-314`＝「次のターンから」の予約はこのターンは効かない（`advanceSigniDeployBans` が落とす）。
     if (ban.fromNextTurn) return false;
     if (ban.cardNames && !(name && ban.cardNames.includes(name))) return false;
-    if (ban.bySource && p.placementSource !== ban.bySource) return false;
+    // 🆕2026-12-14＝`from_hand`＝手札から（通常召喚か、いま手札にあるカードを効果で出す）・メインフェイズの間だけ（`WXK05-001-E2`）。
+    if (ban.bySource === 'from_hand') {
+      if (p.currentPhase && p.currentPhase !== 'MAIN') return false;
+      if (p.placementSource !== 'normal_summon' && !p.placingState.hand.includes(p.cardNum)) return false;
+    } else if (ban.bySource && p.placementSource !== ban.bySource) return false;
     if (ban.powerGte !== undefined && deployPower(p) < ban.powerGte) return false;
     return true;
   }) ?? null;

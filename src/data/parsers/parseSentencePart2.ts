@@ -756,8 +756,10 @@ export function parseSentencePart2(t: string): EffectAction | null {
   }
 
   // ---- ライドオン（乗機）----
+  // 🆕2026-12-14＝`value:'switch'`＝「（ルリグがすでに他のシグニに乗っている場合は乗り換える）」（`WXK03-022`）。
+  //   ⚠【ライド】そのもの（値なし）は「ドライブ状態でない場合に使用できる」＝乗っていたら何もしない。
   if (t.match(/センタールリグ.*＜乗機＞のシグニ.*乗ってもよい/)) {
-    return { type: 'STUB', id: 'RIDE_ON' } as StubAction;
+    return { type: 'STUB', id: 'RIDE_ON', value: 'switch' } as StubAction;
   }
 
   // ---- シードを開花する ----
@@ -1315,8 +1317,9 @@ export function parseSentencePart2(t: string): EffectAction | null {
   // ⚠**期間つき（下の2規則）とは別の層**＝【常】は場にあるかぎり有効なので予約ではなく宣言で表す。
   //   判定は `isLrigDamagePrevented`（`screens/battle/lrigDamageShield.ts`）＝シグニ／ルリグ／
   //   アシスト／キーを走査する（§6.4 O-3 続き492 で走査軸を広げた）。
+  // 🆕2026-12-14＝`value:'any'`＝「対戦相手の」が無い＝**自分のルリグからのダメージも防ぐ**（`WXK03-001` の公式 FAQ）。
   if (t.match(/あなたはルリグによってダメージを受けない/)) {
-    return { type: 'STUB', id: 'PREVENT_LRIG_DAMAGE' } as StubAction;
+    return { type: 'STUB', id: 'PREVENT_LRIG_DAMAGE', value: 'any' } as StubAction;
   }
 
   // ---- 期間つき「対戦相手のルリグによってダメージを受けない」（§6.4 O-3 続き492）----

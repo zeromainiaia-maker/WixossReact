@@ -1,5 +1,23 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-14 キーフォーマットの残り210枚（ルリグ206・レベル0/5のシグニ3・トークンのルリグ1・ユーザー指示・PLAN §5.8・CARD_REVIEW「キーフォーマットの残り」・v0.858）
+
+- 🔴**`WXK09-037-E3`（宣言色以外はエナへ置かれず代わりにトラッシュ）**＝宣言色を相手の共通の `declared_color` に書いていた（相手の宣言で上書き・別の効果の宣言でも効く）・止めていたのはエナフェイズのチャージだけ ⇒ 効果元ごとの `opp_declared_color_by_source`・エナへ置く全経路（盤面差分の収集器・バトル・ルール処理・エナフェイズ・グロウ）の出口で `divertRestrictedEnergyPlacements`。アーツ／スペルの使用制限も色つきの id（`USE_*_UNLESS_COLOR_DECLARED:<色>`）。
+- 🔴**`triggerScope:'any'` の「各アタックフェイズ開始時」（live 32効果）が自分のアタックフェイズで誘発しなかった**（`collectTurnTriggers` の自分側が `'self'` だけ）⇒ `isOwnTurnScope`。
+- 🔴**「ルリグによってダメージを受けない」**がルリグの能力によるダメージ（`LIFE_CRASH asDamage`）を防いでいなかった ⇒ `execLifeCrash` で `resolveLrigDamageShield`。`WXK03-001-E1` は自分のルリグからのダメージも（`value:'any'`・FAQ）。
+- 🔴**ドローフェイズの「1枚引く場合、代わりに2枚」**が通常の2枚ドローに効かなかった（FAQ＝4枚・2回で8枚）⇒ `applyLrigDrawPhaseReplacement`（`WXK03-001`・`WXK01-002`）。
+- 🔴**カタルシス（`WXK03-001-E3`）の付与能力**がグロウで消えない・効果を受けないルリグにも付いた（FAQ）⇒ `boundLrig`＋`dropUnboundLrigGrants`（グロウ・盤面差分の収集器）。
+- 🔴**`WXK04-004-E3` バーニングが1回で消えた**（`once`・FAQ＝公開するたびに誘発）。
+- 🔴**「対戦相手は…対象の自分のシグニ」を効果側が選んでいた**（parser・`WXK05-001-E1`・`WX15-033-BURST`・FAQ）⇒ `opponentSelects`。
+- 🔴**`WXK05-001-E2` リスタートの追加ターン**に効果で手札からシグニを出せた（FAQ）⇒ `bySource:'from_hand'`（メインフェイズの間だけ・デッキ/エナ/トラッシュからは出せる）。
+- 🔴**`WDK04-001-E1`「このターン、追加でガードカードを捨てないかぎりガードできない」がログだけ**（読み手は【常】版しか見ていなかった）⇒ `opp_extra_guard_from_hand_this_turn`。
+- 🔴**`WDK09-001-E3` プライマル**が効果を受けないシグニもデッキへ戻していた。
+- 🔴**シグニゾーンを `null` で上書きする一掃**＝`WXK11-047-E3`（`TRASH_ALL_OPP_CARDS`）は標準の TRASH（全体）へ・`WX21-028-E2`（`CROSS_ZONE_TRIPLE_TARGET_TO_DECK_BOTTOM`）は `removeFromField`。付いていた札・ダウンの印・下のカード・チアゾーンが正しく片づく。
+- 🔴**【ライド】そのもの**（値なしの `RIDE_ON`）はドライブ状態なら使えない（注記）⇒ 入口（`collectCenterLrigActivatedEffects`）で出さない・本体も何もしない。誘発の「乗ってもよい」（`WXK03-022`）は `value:'switch'` で乗り換える。
+- 表示だけ＝`BLOOD_CRYSTAL_ARMOR` の絞り込み・`ON_LRIG_FLIP`・【常】の `BLOCK_ACTION` の「このターン、」・`PREVENT_LRIG_DAMAGE value:any`。
+- 検証＝golden `2026-12-14` の新規16本（各修正）＋既存の期待値の更新（ドローの置換3本・`O-314`・`S-28`・宣言色の4本）・engine を戻すと新規の engine 系テストが FAIL（反転確認済み）・`npm run gates` 全緑。
+- ⑤実機＝`src/screens/` を触った（`battleUtils`・`boardDiffTriggers`・`resolveSigniBattle`・`ruleChecks`・`performGrow`・`performEnergyCharge`・`phaseEntry`・`cpuTurn`・`phaseAdvance`・`lrigDamageShield`）が、どれも純関数・コントローラ側の関数で golden から直接呼んで固定した（画面の部品は触っていない）＝実機は省略。
+
 ## 2026-12-14 キーフォーマットのレベル4シグニ 2巡目（214枚・ユーザー指示・PLAN §5.8・CARD_REVIEW「レベル4 2巡目」・v0.857）
 
 - 🔴**「ゲームから除外」がバトルの経路だけトラッシュで近似**＝`resolveSigniBattle.ts` の `BATTLE_LEAVE_REPLACE_WITH_EXILE`（`WXK05-024-E2`《アナスタシア》）がバトルでバニッシュされるとトラッシュへ行き、E3「トラッシュから場に出す」が使えた ⇒ 守る側・アタック側とも `excluded` へ・トラッシュには置かない。

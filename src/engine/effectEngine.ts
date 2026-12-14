@@ -4117,9 +4117,17 @@ export function calcContinuousBlockedActions(
                || (b.actionId === 'ATTACK' && b.target.type === 'SIGNI' && b.target.owner === 'self')) && isMe) {
             cannotAttackSigni.add(topNum);
           } else if (b.target.owner === 'opponent') {
+            // 🆕2026-12-14（`WXK09-037-E2`）＝「このシグニの【出】能力で宣言された色を持たず無色ではない、アーツとスペル」＝
+            //   宣言色はこのシグニごと（`opp_declared_color_by_source`）＝`<actionId>:<色>` で渡す（未宣言なら封じない）。
+            //   🔴旧＝封じる側の共通の `declared_color` を読んでいた（相手が自分の効果で宣言すると色が変わった）。
+            const declaredOf = b.actionId === 'USE_ARTS_UNLESS_COLOR_DECLARED' || b.actionId === 'USE_SPELL_UNLESS_COLOR_DECLARED';
+            const id = declaredOf
+              ? (() => { const c = fieldOwner.opp_declared_color_by_source?.[topNum] ?? fieldOwner.opp_declared_color_by_source?.[topNum.split('#')[0]]; return c ? `${b.actionId}:${c}` : undefined; })()
+              : b.actionId;
+            if (!id) continue;
             // この効果が ME のフィールドカードなら相手(forOther)を、相手フィールドなら自分(forSelf)をブロック
-            if (isMe) forOther.add(b.actionId);
-            else forSelf.add(b.actionId);
+            if (isMe) forOther.add(id);
+            else forSelf.add(id);
           }
         }
       }
@@ -4501,21 +4509,27 @@ export function collectEichiStubEffects(
 
 /**
  * センタールリグへ実行時付与されたCONTINUOUSのドローフェイズ置換を適用する。
- * 「1枚引く場合、代わりに2枚」なので、通常2枚のターンには影響しない。
+ * 🔴2026-12-14（`WXK03-001` の公式 FAQ）＝**「カードを2枚引く」は1枚引くことを2回行う**＝「1枚引く場合、代わりに2枚」は
+ *   通常の2枚ドローにも1枚ずつ効く（2枚→4枚・カタルシスを2回なら8枚）。旧＝「通常2枚のターンには影響しない」としていた。
+ *   ⚠1枚以外の置換（`fromCount` が2以上）は枚数の一致で読む（いまは live に無い）。
  */
 export function applyLrigDrawPhaseReplacement(state: PlayerState, drawCount: number): number {
   let result = drawCount;
+  const apply = (fromCount: number, toCount: number) => {
+    if (fromCount === 1) result = result * toCount;
+    else if (result === fromCount) result = toCount;
+  };
   // 「あなたが次のあなたのドローフェイズにカードを N 枚引く場合、代わりに M 枚引く」（`WXK01-002-E2`）＝
   // 付与された【常】能力ではなく**自己予約**の形（§6.4 O-3 続き492）。読みはこの1関数に集約する。
   const reserved = state.draw_phase_replacement;
-  if (reserved && result === reserved.fromCount) result = reserved.toCount;
+  if (reserved) apply(reserved.fromCount, reserved.toCount);
   for (const eff of [
     ...(state.lrig_granted_auto_effects ?? []),
     ...(state.lrig_granted_auto_effects_until_opp_turn ?? []),
   ]) {
     if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'DRAW_PHASE_REPLACEMENT') continue;
     const rep = eff.action as import('../types/effects').DrawPhaseReplacementAction;
-    if (result === rep.fromCount) result = rep.toCount;
+    apply(rep.fromCount, rep.toCount);
   }
   return result;
 }
@@ -5114,25 +5128,85 @@ export function collectOppGuardExtraColorlessCost(
  */
 export function collectOppEnergyColorRestriction(
   restrictOwnerState: PlayerState,
-  chargingPlayerState: PlayerState,
+  _chargingPlayerState: PlayerState,
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
 ): string | null {
-  const declared = chargingPlayerState.declared_color;
-  if (!declared) return null;
-  const candidates: string[] = [];
+  return collectOppEnergyColorRestrictions(restrictOwnerState, effectsMap)[0] ?? null;
+}
+
+/**
+ * 🆕2026-12-14（§5.8 キーフォーマットの残り・`WXK09-037-E3`）＝**効果元ごとの宣言色**を全部返す。
+ * 🔴旧＝相手の state の共通の `declared_color` を読んでいた＝①相手が**自分の効果で**色を宣言すると上書きされた
+ *   （`DECLARE_COLOR` ほか3経路が同じ欄へ書く）②原文「**このシグニの【出】能力で**宣言された色」なのに、
+ *   別の効果の宣言でも効いた。⇒ 宣言はこのシグニの持ち主の `opp_declared_color_by_source`（効果元のカードごと）へ書く。
+ * ⚠**能力を失ったシグニ・【常】の条件**は見る（`AbilityAwareEffects` を通した effectsMap を渡すのは呼び手）。
+ * ⚠2体いれば2色＝**どちらの制限も**掛かる（宣言色を両方持つか無色でなければトラッシュ）。
+ */
+export function collectOppEnergyColorRestrictions(
+  restrictOwnerState: PlayerState,
+  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
+): string[] {
+  const byStack = restrictOwnerState.opp_declared_color_by_source ?? {};
+  const colors: string[] = [];
   for (const stack of fieldSigniStacks(restrictOwnerState)) {
     const top = stack?.at(-1);
-    if (top) candidates.push(top);
-  }
-  if (restrictOwnerState.field.lrig.length > 0) candidates.push(restrictOwnerState.field.lrig.at(-1)!);
-  for (const cn of candidates) {
-    for (const eff of effectsMap.get(cn) ?? effectsMap.get(cn.split('#')[0]) ?? []) {
+    if (!top) continue;
+    const declared = byStack[top] ?? byStack[top.split('#')[0]];
+    if (!declared) continue;
+    if ((restrictOwnerState.abilities_removed ?? []).some(n => n === top || n === top.split('#')[0])) continue;
+    for (const eff of effectsMap.get(top) ?? effectsMap.get(top.split('#')[0]) ?? []) {
       if (eff.effectType !== 'CONTINUOUS') continue;
       const act = eff.action as import('../types/effects').StubAction;
-      if (act.type === 'STUB' && act.id === 'OPP_ENERGY_COLOR_CONDITION_TRASH') return declared;
+      if (act.type === 'STUB' && act.id === 'OPP_ENERGY_COLOR_CONDITION_TRASH') { colors.push(declared); break; }
     }
   }
-  return null;
+  return colors;
+}
+
+/** 無色か（`blockAction.ts` の `isColorlessCard` と同じ判定）。 */
+function isColorlessForEnergyRestrict(color: string | undefined): boolean {
+  const col = color ?? '';
+  return col === '' || col === '無' || col === '無色';
+}
+
+/** このカードは宣言色の制限で「代わりにトラッシュ」になるか（色の制限が1つでも外れれば true）。 */
+export function energyColorRestrictionBlocks(colors: readonly string[], cardColor: string | undefined): boolean {
+  if (colors.length === 0 || isColorlessForEnergyRestrict(cardColor)) return false;
+  return colors.some(c => !(cardColor ?? '').includes(c));
+}
+
+/**
+ * 🆕2026-12-14（`WXK09-037-E3`）＝「対戦相手のエナゾーンに〈宣言された色を持たず無色ではない〉カードが置かれる場合、
+ * 代わりにトラッシュに置かれる」を、**エナへ置く経路の出口**で掛ける（`before` に無く `after` のエナに在るカード）。
+ * 🔴旧＝エナフェイズのチャージ（`performEnergyCharge`）だけ＝バニッシュ・効果・グロウ・コストでエナへ行く札は素通りしていた。
+ * 呼ぶ場所＝盤面差分の収集器（効果の解決すべて）・バトル・ルール処理・エナフェイズ・グロウ・コストの支払い。
+ * ⚠**変化が無ければ同じ参照**を返す。エナの台帳（`energy_placed_this_turn`）からも外す（置かれていない）。
+ */
+export function divertRestrictedEnergyPlacements(
+  before: PlayerState,
+  after: PlayerState,
+  restrictOwnerState: PlayerState,
+  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
+  cardMap: Map<string, CardData>,
+): { state: PlayerState; diverted: string[] } {
+  if (before.energy === after.energy) return { state: after, diverted: [] };
+  const colors = collectOppEnergyColorRestrictions(restrictOwnerState, effectsMap);
+  if (colors.length === 0) return { state: after, diverted: [] };
+  const had = new Set(before.energy);
+  const diverted = after.energy.filter(n => !had.has(n)
+    && energyColorRestrictionBlocks(colors, (cardMap.get(n.split('#')[0]) ?? cardMap.get(n))?.Color));
+  if (diverted.length === 0) return { state: after, diverted: [] };
+  const gone = new Set(diverted);
+  const ledger = after.energy_placed_this_turn;
+  return {
+    state: {
+      ...after,
+      energy: after.energy.filter(n => !gone.has(n)),
+      trash: [...after.trash, ...diverted],
+      ...(ledger ? { energy_placed_this_turn: ledger.filter(e => !gone.has(e.slice(0, e.lastIndexOf(':')))) } : {}),
+    },
+    diverted,
+  };
 }
 
 /**
@@ -5144,6 +5218,8 @@ export function collectOppExtraGuardFromHand(
   cardMap: Map<string, CardData>,
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
 ): boolean {
+  // 🆕2026-12-14＝【自】で「このターン、」課した形（`WDK04-001-E1`）。旧＝STUB がログだけで何も起きなかった。
+  if (ownerState.opp_extra_guard_from_hand_this_turn) return true;
   const candidates: string[] = [];
   for (const stack of fieldSigniStacks(ownerState)) {
     const top = stack?.at(-1);

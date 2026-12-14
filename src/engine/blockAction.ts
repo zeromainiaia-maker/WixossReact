@@ -133,7 +133,7 @@ export function wrapSigniAutoPayGate(effect: CardEffect, costColors: string[]): 
  *   （白以外のスペル封じ）は `isSpellUseBlockedFor` が**カードを受け取って**判定している。
  *   ⇒ 新機構は要らず、**actionId を増やして同じ経路へ載せる**だけで足りる。
  *
- * ⚠**②は宣言前なら制限を課さない**（fail-closed）＝`declared_color` は相手（＝使用する側）自身の
+ * ⚠**②は宣言前なら制限を課さない**（fail-closed）＝🔴2026-12-14 から宣言色は封じを掛けたシグニごと（`opp_declared_color_by_source`→`<actionId>:<色>`）。旧＝`declared_color` は相手（＝使用する側）自身の
  *   state に入る（`INTERNAL_SET_OPP_DECLARED_COLOR` が `ctx.otherState` へ刻む）。
  *   同じ読み方の先例＝`collectOppEnergyColorRestriction`（`E3` 側・宣言前は `null`）。
  * ⚠**①と②を1つの actionId にまとめない**＝まとめると「未宣言のとき①に化けて無色以外を全部封じる」
@@ -161,7 +161,7 @@ function isColorlessCard(color: string | undefined): boolean {
  * 色限定つきの使用封じに該当するか（`true` なら**そのカードは使えない**）。
  *
  * @param kind      アーツかスペルか（actionId が別＝原文は「アーツとスペル」で2本に割る規約）
- * @param user      使用しようとしているプレイヤー（`declared_color` はこちらに入る）
+ * @param user      使用しようとしているプレイヤー（いまは読まない＝宣言色は `isBlocked` の id に載る）
  * @param isBlocked `blocked_actions`（`:NEXT_TURN` 解除済み）＋ CONTINUOUS 収集ぶんの合併判定
  * @param card      使おうとしているカード（`Color` だけ見る）
  */
@@ -173,10 +173,13 @@ export function isColorQualifiedUseBlocked(
 ): boolean {
   const colorless = isColorlessCard(card?.Color);
   if (isBlocked(USE_BLOCK_UNLESS_COLORLESS[kind]) && !colorless) return true;
-  if (isBlocked(USE_BLOCK_UNLESS_DECLARED_COLOR[kind])) {
-    const declared = user.declared_color;
-    // ⚠未宣言＝制限なし（fail-closed）。宣言済みなら「宣言色を持つ」か「無色」だけが通る。
-    if (declared && !colorless && !(card?.Color ?? '').includes(declared)) return true;
+  // 🔴2026-12-14＝宣言色は封じを掛けたシグニごと＝`<actionId>:<色>`（`calcContinuousBlockedActions` が付ける）。
+  //   旧＝使う側の共通の `declared_color` を読んでいた（自分の別の効果で宣言した色に化けた）。⚠未宣言なら id が来ない＝制限なし。
+  void user;
+  if (!colorless) {
+    for (const c of ['白', '赤', '青', '緑', '黒']) {
+      if (isBlocked(`${USE_BLOCK_UNLESS_DECLARED_COLOR[kind]}:${c}`) && !(card?.Color ?? '').includes(c)) return true;
+    }
   }
   return false;
 }

@@ -2,7 +2,7 @@ import { CHEER_ZONE, cheerCardOf } from '../../../engine/cheerZone';
 import { removeFromField } from '../../../engine/execUtils';
 import type { CardData, PlayerState } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
-import { collectOppEnergyColorRestriction } from '../../../engine/effectEngine';
+import { collectOppEnergyColorRestrictions, energyColorRestrictionBlocks } from '../../../engine/effectEngine';
 import { recordEnergyPlacements } from '../../../engine/energyPlacement';
 
 /**
@@ -30,13 +30,6 @@ export interface EnergyChargeResult {
   /** 色制限でトラッシュへ行ったか。 */
   toTrash: boolean;
   logs: string[];
-}
-
-/** 色制限に当たるか（原文＝「宣言された色を持たず**無色ではない**カード」）。 */
-function blockedByColorRestriction(colorRestrict: string | null | undefined, color: string): boolean {
-  if (!colorRestrict) return false;
-  const colorless = color === '' || color === '無' || color === '無色';
-  return !colorless && !color.includes(colorRestrict);
 }
 
 /**
@@ -73,10 +66,12 @@ export function performEnergyCharge(
   if (!taken) return { state: actor, charged: null, toTrash: false, logs: [] };
   const { charged, base } = taken;
   const name = cardMap.get(charged.split('#')[0])?.CardName ?? cardMap.get(charged)?.CardName ?? charged;
-  const colorRestrict = collectOppEnergyColorRestriction(opponent, actor, effectsMap);
+  // 🔴2026-12-14＝宣言色はこのシグニごと（2体いれば両方の制限）＝`collectOppEnergyColorRestrictions`。
+  const colorRestricts = collectOppEnergyColorRestrictions(opponent, effectsMap);
+  const colorRestrict = colorRestricts.join('・');
   const color = cardMap.get(charged.split('#')[0])?.Color ?? cardMap.get(charged)?.Color ?? '';
   const done = [...(actor.actions_done ?? []), 'ENERGY'];
-  if (blockedByColorRestriction(colorRestrict, color)) {
+  if (energyColorRestrictionBlocks(colorRestricts, color)) {
     return {
       state: { ...base, trash: [...base.trash, charged], actions_done: done },
       charged, toTrash: true,

@@ -43,11 +43,16 @@ export function resolveLrigDamageShield(args: {
   effectsMap: Map<string, CardEffect[]>;
   /** 実際にアタックしたルリグ（アシストを含む）。レベル限定の判定に使う。 */
   attackingLrigNum?: string;
+  /**
+   * 🆕2026-12-14＝ダメージを与えるのが**防御側自身のルリグ**（効果のダメージ＝`WXK03-001-E3` が与える【自】）。
+   * 防げるのは「対戦相手の」と書かない盾（`value:'any'`＝`WXK03-001-E1`）だけ。
+   */
+  fromOwnLrig?: boolean;
 }): { prevented: boolean; loseEffectId?: string } {
-  const { defender, attacker, cardMap, effectsMap, attackingLrigNum } = args;
+  const { defender, attacker, cardMap, effectsMap, attackingLrigNum, fromOwnLrig } = args;
   // 期間つきウィンドウ（`PREVENT_DAMAGE{scope:'LRIG'}`）＝「このターン」「次のターンの間」
-  // 「次のあなたのメインフェイズまで」を1本で表す。
-  if (hasActivePreventDamageWindow(defender, 'LRIG')) return { prevented: true };
+  // 「次のあなたのメインフェイズまで」を1本で表す（どれも「対戦相手のルリグ」）。
+  if (!fromOwnLrig && hasActivePreventDamageWindow(defender, 'LRIG')) return { prevented: true };
   const lostThisTurn = defender.lost_ability_effect_ids_this_turn ?? [];
 
   const attackerLevel = attackingLrigNum
@@ -61,6 +66,7 @@ export function resolveLrigDamageShield(args: {
       if (eff.action.type !== 'STUB') continue;
       const id = (eff.action as StubAction).id;
       if (id !== 'PREVENT_LRIG_DAMAGE' && id !== 'PREVENT_LOW_LEVEL_LRIG_DAMAGE') continue;
+      if (fromOwnLrig && (eff.action as StubAction).value !== 'any') continue;
       // §6.4 O-10: 「1回防いだらこの能力を失う」宣言は、そのターン既に使っていたら**もう防がない**。
       if ((eff.action as StubAction).loseAbilityAfterUse && lostThisTurn.includes(eff.effectId)) continue;
       // ⚠防御側は常に非ターンプレイヤー（ルリグアタックは相手のターン中）＝`isOwnerTurn=false`。

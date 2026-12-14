@@ -3,6 +3,22 @@ import type { PlayerState } from '../types';
 import type { CardEffect, TriggerScope, EffectTiming } from '../types/effects';
 
 /**
+ * 🆕2026-12-14（`WXK03-001` の公式 FAQ）＝「対象のセンタールリグは〜を得る」で得た能力（`boundLrig`）は、
+ * そのルリグがセンタールリグでなくなったら（グロウなど）失う。変わらなければ同じ state を返す。
+ */
+export function dropUnboundLrigGrants(state: PlayerState): PlayerState {
+  const top = state.field.lrig.at(-1);
+  const keep = (e: CardEffect) => !e.boundLrig || e.boundLrig === top;
+  const a = state.lrig_granted_auto_effects, b = state.lrig_granted_auto_effects_until_opp_turn;
+  if ((a ?? []).every(keep) && (b ?? []).every(keep)) return state;
+  return {
+    ...state,
+    ...(a ? { lrig_granted_auto_effects: a.filter(keep) } : {}),
+    ...(b ? { lrig_granted_auto_effects_until_opp_turn: b.filter(keep) } : {}),
+  };
+}
+
+/**
  * 付与ストア（＝実行時に「あなたのセンタールリグは『【自】…』を得る」で積まれた能力）の共通走査。
  *
  * ⚠**付与された能力は effectsMap に載らない**。印刷能力は `ctx.effectsMap.get(cardNum)` で

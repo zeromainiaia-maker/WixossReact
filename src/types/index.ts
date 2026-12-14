@@ -227,10 +227,10 @@ export interface SigniDeployBan {
    * この出自の配置だけを禁止する。'signi_or_spell_effect'＝「自分の、シグニとスペルの効果によって」。
    * 🆕`'normal_summon'`＝**手札からの通常召喚**（2026-09-12・§5.3 `O-314`・`WXK05-001-E2`
    * 「この方法で追加されたターンのメインフェイズの間、あなたは手札からシグニを場に出せない」）。
-   * ⚠**近似**＝`DeployPlacementSource` は「手札から」を運ばないので、**効果による手札からの配置は止まらない**
-   *   （原文はそれも禁じる）。過少側の近似で、過剰実行にはならない。
+   * 🆕2026-12-14＝`'from_hand'`＝**手札から**（通常召喚＋効果による手札からの配置）・**メインフェイズの間だけ**
+   *   （`WXK05-001-E2` の公式 FAQ「効果によっても手札からシグニを場に出せない／デッキ・エナ・トラッシュからは出せる」）。
    */
-  bySource?: 'signi_or_spell_effect' | 'normal_summon';
+  bySource?: 'signi_or_spell_effect' | 'normal_summon' | 'from_hand';
   /**
    * 🆕**この ban は「次のターン」から効く**（2026-09-12・§5.3 `O-314`・`WXK05-001-E2`）＝
    * 追加ターンだけを縛るので、**張ったターンには掛けてはいけない**。
@@ -1289,6 +1289,10 @@ export interface PlayerState {
   activate_cost_zero_signi?: string;
   // DECLARE_COLOR: 宣言された色（白/赤/青/緑/黒）
   declared_color?: string;
+  /** 🆕2026-12-14（`WXK09-037`・`WXEX1-07`）＝「**対戦相手は**色１つを宣言する」で宣言された色を、**宣言させた効果元のカードごと**に
+   *  効果元の持ち主の state へ置く（`OPP_DECLARE_COLOR`）。🔴旧＝相手の `declared_color` へ書いた＝相手が自分の効果で宣言すると上書きされた。
+   *  場を離れたら消す（`removeFromField`）。 */
+  opp_declared_color_by_source?: Record<string, string>;
   // OPPONENT_PAY_OPTIONAL: 相手が任意コストを支払ったかどうか（true=支払い済み）
   opponent_paid_optional_cost?: boolean;
   // UNKNOWN_NESTED / BANISH_FROM_GAME: 任意効果（自トラッシュ・除外）を実行したかどうか
@@ -2090,6 +2094,11 @@ export interface PlayerState {
   bet_coins_paid?: number;
   // WX16-004: ターン終了時まで、ホログラフによる自分のデッキトップ公開を3枚並べ替え後の公開へ置換
   holograph_reveal_replace_this_turn?: boolean;
+  /**
+   * 🆕2026-12-14＝「このターン、対戦相手は手札から《ガードアイコン》を持つカードを追加で１枚捨てないかぎり【ガード】ができない」
+   * （`WDK04-001-E1`＝【自】）。**効果を使った側**に立つ（【常】版 `EXTRA_GUARD_COST_FROM_HAND` と同じく `collectOppExtraGuardFromHand` が読む）。
+   */
+  opp_extra_guard_from_hand_this_turn?: boolean;
   // 解決中の効果単位マーカー。カード単位ではなく effectId から立て、完了解決時にクリアする
   is_holograph_this_effect?: boolean;
   // FUTURE SESSION③: 次のアタックフェイズ開始時にプリオケシグニへアタック時トラッシュ能力を付与

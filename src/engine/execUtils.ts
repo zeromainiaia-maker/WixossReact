@@ -4441,6 +4441,8 @@ export function clearOnFieldAcquiredState(state: PlayerState, cardNum: string, o
     keyword_grants: dropKey(state.keyword_grants),
     keyword_grants_until_opp_turn: dropKey(state.keyword_grants_until_opp_turn),
     keyword_abilities_removed: dropKey(state.keyword_abilities_removed),
+    // 🆕2026-12-14＝「このシグニの【出】能力で（対戦相手が）宣言された色」は場を離れたら消える（`WXK09-037`）。
+    opp_declared_color_by_source: dropKey(state.opp_declared_color_by_source),
     // ⚠`keepAbilityLoss`＝能力喪失は場以外の置き場にも掛かる（「手札と場とエナゾーンとトラッシュにあるシグニは能力を失う」
     //   → 続けてシグニを手札に戻す＝`SPDi47-01-E2`）＝場を離れただけでは落とさない。
     ...(opts?.keepAbilityLoss ? {} : {

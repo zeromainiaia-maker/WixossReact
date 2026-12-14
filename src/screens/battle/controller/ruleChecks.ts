@@ -1,6 +1,6 @@
 import { perCardLossOf } from '../../../engine/abilityStamps';
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
-import { collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition } from '../../../engine/effectEngine';
+import { collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
 import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
 import { acceCardsAt } from '../../../utils/acce';
 import { initStack, pushToStack } from '../../../engine/effectStack';
@@ -353,7 +353,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
                 ? { ...removed, deck: [...removed.deck, topNum] }
                 // 🆕§5.3 `O-321` 第275＝エナへ行った分だけ台帳へ（`cause:'rule'`＝ルール処理のバニッシュ）。
                 //   ⚠**置き換え先が別ゾーンの分岐（トラッシュ／手札／除外／デッキ下）では記録しない**。
-                : recordEnergyPlacements({ ...removed, energy: [...removed.energy, topNum] }, [topNum], 'rule');
+                // 🆕2026-12-14（`WXK09-037-E3`）＝相手の場の宣言色の制限で「代わりにトラッシュ」。
+                : divertRestrictedEnergyPlacements(removed, recordEnergyPlacements({ ...removed, energy: [...removed.energy, topNum] }, [topNum], 'rule'), opState, effectsMap, battleCardMap).state;
         if (ownerIsHost) hostState = withBanished; else guestState = withBanished;
         const banishedName = battleCardMap.get(topNum)?.CardName ?? topNum;
         appendBattleLogs([`${banishedName}はパワー0以下のためバニッシュ${resonaDestP0 === 'lrig_deck' ? '（レゾナ→ルリグデッキへ）' : resonaDestP0 === 'exile' ? '（クラフト→ゲームから除外）' : resonaDestP0 === 'lrig_trash' ? '（ルリグトラッシュへ）' : redirectBanishP0 ? '（トラッシュへ）' : redirectBanishToHandP0 ? '（手札へ）' : redirectBanishToExileP0 ? '（ゲームから除外）' : energyToBottomP0 ? '（エナ代替→デッキ下）' : ''}`]);
@@ -438,7 +439,9 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           // 🆕§5.3 `O-321` 第275＝【常】効果によるバニッシュ＝`cause:'effect'`。
           const withBanished: import('../../../types').PlayerState = removed.opp_signi_energy_to_deck_bottom === true
             ? { ...removed, deck: [...removed.deck, num] }
-            : recordEnergyPlacements({ ...removed, energy: [...removed.energy, num] }, [num], 'effect');
+            // 🆕2026-12-14（`WXK09-037-E3`）＝相手の場の宣言色の制限で「代わりにトラッシュ」。
+            : divertRestrictedEnergyPlacements(removed, recordEnergyPlacements({ ...removed, energy: [...removed.energy, num] }, [num], 'effect'),
+                mut.targetIsHost ? guestState : hostState, effectsMap, battleCardMap).state;
           if (mut.targetIsHost) hostState = withBanished; else guestState = withBanished;
           appendBattleLogs([`${cardName}をバニッシュ（常時効果）`]);
           const ownerId = mut.targetIsHost ? bs.host_id : bs.guest_id;

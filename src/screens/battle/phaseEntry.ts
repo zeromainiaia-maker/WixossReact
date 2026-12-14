@@ -1,4 +1,5 @@
-import type { PlayerState, TurnPhase } from '../../types';
+import type { CardData, PlayerState, TurnPhase } from '../../types';
+import { divertRestrictedEnergyPlacements } from '../../engine/effectEngine';
 import { recordEnergyPlacements } from '../../engine/energyPlacement';
 import { resolveSecondMainFacedownReturns } from '../../engine/facedownSigni';
 import type { CardEffect } from '../../types/effects';
@@ -14,7 +15,9 @@ import { generateUUID } from './battleUtils';
  * ⚠判定は**遷移先**のフェイズ（§6.4 O-3＝飛ばされたフェイズの開始時処理は走らない）。
  * ⚠ログの文言は旧 `phaseAdvance` と同じ。
  */
-export function applyPhaseEntryState(state: PlayerState, entering: TurnPhase): { state: PlayerState; logs: string[] } {
+/** エナへ置く処理の「代わりにトラッシュ」（`WXK09-037-E3`）を掛けるための相手の盤面。 */
+export interface PhaseEntryRestrict { opponent: PlayerState; effectsMap: Map<string, CardEffect[]>; cardMap: Map<string, CardData> }
+export function applyPhaseEntryState(state: PlayerState, entering: TurnPhase, restrict?: PhaseEntryRestrict): { state: PlayerState; logs: string[] } {
   let s = state;
   const logs: string[] = [];
   // →GROW（グロウフェイズ開始時）: game_grow_phase_limit_plus で game_lrig_limit_bonus を累積
@@ -42,7 +45,9 @@ export function applyPhaseEntryState(state: PlayerState, entering: TurnPhase): {
   const enaChargeN = s.game_energy_phase_charge ?? 0;
   if (entering === 'ENERGY' && enaChargeN > 0 && s.deck.length > 0) {
     const charged = s.deck.slice(0, enaChargeN);
+    const beforeCharge = s;
     s = recordEnergyPlacements({ ...s, deck: s.deck.slice(charged.length), energy: [...s.energy, ...charged] }, charged, 'rule');
+    if (restrict) s = divertRestrictedEnergyPlacements(beforeCharge, s, restrict.opponent, restrict.effectsMap, restrict.cardMap).state;
     logs.push(`エナフェイズ開始【エナチャージ${charged.length}】（このゲーム）`);
   }
   return { state: s, logs };
