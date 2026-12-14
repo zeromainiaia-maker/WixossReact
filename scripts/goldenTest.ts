@@ -345,7 +345,10 @@ import { buildScanSpecs, firstDivergence, formatDivergeReport, SCAN_KNOBS, scree
 import { checkSpellUse, computeSpellEffectiveCost, isSpellUseBlockedFor, spellExtraCosts } from '../src/screens/battle/spellUseGate';
 import { allZoneBurstGrantMatches, resolveAllZoneBurstGrant } from '../src/screens/battle/allZoneBurst';
 import { clearTurnEndScopedState } from '../src/screens/battle/turnScopedState';
-import { pickCpuMainSpell } from '../src/screens/battle/cpuSpell';
+import { paySpellExtras, pickCpuMainSpell } from '../src/screens/battle/cpuSpell';
+import { crashesAreLethal, crashLanesOf } from '../src/screens/battle/crashLanes';
+import { cpuOptionalDiscard, cpuUseTimePays, withCpuUseTimePay } from '../src/screens/battle/cpuUseTimeCost';
+import { displayLogLines, stripInternalIds } from '../src/screens/battle/logText';
 import { canActivateLrigEffect, collectGrantedLrigEffects, exceedPayableCount, listActivatableAssistLrigEffects, listActivatableGrantedLrigEffects, listActivatableInheritedLrigEffects, listActivatableLrigEffects } from '../src/screens/battle/lrigActivateGate';
 import { blockedByNoEmptySigniZone } from '../src/screens/battle/emptyZoneGate';
 import { applyActivateCostZero } from '../src/screens/battle/activateCostZero';
@@ -55683,7 +55686,7 @@ test('O-123 artsUseGate: 使用時の任意支払いで払えるなら提示す�
   ok(poor.check.affordableWithUseTimePay, '🔴《ガードアイコン》2枚を捨てれば払える');
   ok(poor.check.usable, '🔴だから提示する（従来はここで消えていた）');
   eq(poor.check.effectiveCostForModal, null, '支払いUIへは印刷コストのまま渡す（軽減は選択枚数に追従して引く）');
-  eq(JSON.stringify(poor.cpu), '[]', 'CPU は任意支払いをしないので候補に出さない');
+  eq(JSON.stringify(poor.cpu), JSON.stringify(['WX24-P3-002']), '🆕2026-12-14＝CPU も任意支払いをするので候補に出す');
   // 候補が足りなければ提示しない（＝盤面を見ずに一律で通してはいない）。
   const none = gate([NOGUARD, NOGUARD], [WHITE]);
   ok(!none.check.affordableWithUseTimePay, '《ガードアイコン》が手札に無ければ軽減できない');
@@ -55844,6 +55847,134 @@ test('O-1 cpuArts: 自ターンは除去だけを使う（無効化・軽減は�
   eq(pickOff({ card: { Timing: 'アタックフェイズ' }, turnPhase: 'ATTACK_ARTS' })?.card.CardNum, 'T-ARTS-1',
     '同じ札がアタック窓では使える');
 }));
+
+// ── 2026-12-14 ユーザー指摘「CPU が【アサシン】【ダブルクラッシュ】の有用性を理解していない／状況でコストが変わる札を考えていない」──────
+test('2026-12-14 CPU：割る枚数（正面が空・アサシン・勝てるランサー・ダブルクラッシュ・【常】の付与）と採点', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const V = fresh().split('#')[0];
+  const board = (over: object, o: Parameters<typeof mkState>[0] = {}) => ({ ...mkState({ signi: [`${V}#a`, null, null], ...o }), ...over }) as PlayerState;
+  const blockedOpp = mkState({ signi: [null, null, `${V}#b`], life: 5, hand: 0 });
+  const openOpp = mkState({ signi: [null, null, null], life: 5, hand: 0 });
+  const cctx = { cardMap: cm as Map<string, CardData>, effectsMap: effectsMap as never, powerOf: () => 5000 };
+  const lane = (me: PlayerState, opp: PlayerState) => { const l = crashLanesOf(me, opp, cctx)[0]; return `${l.count}${l.via ?? '-'}`; };
+  const kw = (k: string) => ({ keyword_grants: { [`${V}#a`]: [k] } });
+  eq(lane(board({}), blockedOpp), '0-', '正面が埋まっていれば割れない');
+  eq(lane(board({}), openOpp), '1open', '正面が空なら1枚');
+  eq(lane(board(kw('アサシン')), blockedOpp), '1assassin', '🔴【アサシン】は正面を無視する');
+  eq(lane(board(kw('ランサー')), blockedOpp), '1lancer', '勝てる【ランサー】は割る');
+  eq(lane(board(kw('ダブルクラッシュ')), openOpp), '2open', '🔴【ダブルクラッシュ】は2枚');
+  eq(lane(board(kw('ダブルクラッシュ')), blockedOpp), '0-', '塞がれた【ダブルクラッシュ】は割れない');
+  // 採点＝渡した側の盤面が良くなる（アタック済みなら変わらない）。相手側にも対称。
+  const lctx = { cardMap: cm as Map<string, CardData>, effectsOf: (id: string) => effectsMap.get(id.split('#')[0]) ?? [], effectsMap: effectsMap as never, turnPhase: 'MAIN' as const, isCpuTurn: true };
+  const legacy = CPU_POLICIES['legacy-crashkeyword'];
+  const gain = (k: string, opp: PlayerState, pol = DEFAULT_CPU_POLICY, down = false) => {
+    const o = down ? { down: [true, false, false] } : {};
+    return evaluateBoard(board(kw(k), o), opp, { ...lctx, policy: pol }) - evaluateBoard(board({}, o), opp, { ...lctx, policy: pol });
+  };
+  ok(gain('アサシン', blockedOpp) >= 6000, `🔴塞がれたシグニの【アサシン】を得と見ない（${gain('アサシン', blockedOpp)}）`);
+  ok(gain('ダブルクラッシュ', openOpp) >= 6000, `🔴通るシグニの【ダブルクラッシュ】を得と見ない（${gain('ダブルクラッシュ', openOpp)}）`);
+  eq(gain('アサシン', openOpp), 0, '正面が空いているなら【アサシン】は得にならない');
+  eq(gain('ダブルクラッシュ', blockedOpp), 0, '塞がれているなら【ダブルクラッシュ】は得にならない');
+  eq(gain('アサシン', blockedOpp, DEFAULT_CPU_POLICY, true), 0, 'アタック済みのシグニに渡しても得にならない');
+  eq(gain('アサシン', blockedOpp, legacy), 0, '旧挙動（legacy-crashkeyword）では0点だった');
+  ok(evaluateBoard(openOpp, board(kw('ダブルクラッシュ')), lctx) < evaluateBoard(openOpp, board({}), lctx), '🔴相手の【ダブルクラッシュ】を脅威と見ない');
+  // とどめ＝ライフを超えるダメージはあるだけ割るだけ（RULES R-06）。
+  ok(!crashesAreLethal([2], 1), '🔴ライフ1枚に【ダブルクラッシュ】1回で勝てると見た');
+  ok(crashesAreLethal([2, 1], 2), 'ライフ2枚は【ダブルクラッシュ】＋もう1回で勝てる');
+  ok(!crashesAreLethal([], 0), 'アタックが無ければ勝てない');
+  // 脅威＝正面が埋まっていても【アサシン】は通る。
+  const defender = mkState({ signi: [null, null, `${V}#b`], life: 5 });
+  ok(!hasIncomingThreat(defender, board({}), lctx), '正面が埋まっていれば脅威なし');
+  ok(hasIncomingThreat(defender, board(kw('アサシン')), lctx), '🔴相手の【アサシン】を脅威と見ない');
+}));
+
+test('2026-12-14 CPU：キーワードの渡し先＝アサシンは塞がれたシグニ・ダブルクラッシュは通るシグニ', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const V = fresh().split('#')[0];
+  const me = mkState({ signi: [`${V}#1`, `${V}#2`, null] });
+  const opp = mkState({ signi: [null, `${V}#9`, null] });   // ゾーン1の正面だけ埋まっている
+  const pick = (keyword: string) => pickCpuTargets({ type: 'SELECT_TARGET', candidates: [`${V}#1`, `${V}#2`], count: 1, optional: false, targetScope: 'self_field',
+    thenAction: { type: 'GRANT_KEYWORD', keyword } } as never, { cpuState: me, oppState: opp, cardMap: cm })[0];
+  eq(pick('アサシン'), `${V}#2`, '🔴【アサシン】を元から通るシグニに渡した');
+  eq(pick('ダブルクラッシュ'), `${V}#1`, '🔴【ダブルクラッシュ】を塞がれたシグニに渡した');
+}));
+
+test('2026-12-14 CPU：自分のアタックフェイズに攻撃キーワードのアーツを先読みで使う', () => withSavedCursor(() => {
+  const allCards = [...cardMap.values()];
+  const grant = [mkArtsEff({ type: 'GRANT_KEYWORD', target: { type: 'SIGNI', owner: 'self', count: 1 }, keyword: 'アサシン', duration: 'UNTIL_END_OF_TURN' })];
+  const run1 = (opponent: PlayerState, policy = DEFAULT_CPU_POLICY) => {
+    const f = artsFixture({ effs: grant, turnPhase: 'ATTACK_ARTS', isActorTurn: true, opponent,
+      actor: { ...mkState({ energy: 0, signi: [SIGNI, null, null] }), lrig_deck: ['T-ARTS-1'], energy: [ART_RED] } as PlayerState });
+    const lookahead = { cardMap: f.cm, effectsMap: f.em, effectsOf: (id: string) => f.em.get(id.split('#')[0]) ?? [], turnPhase: 'ATTACK_ARTS' as const, isCpuTurn: true, policy };
+    return pickCpuOffensiveArts({
+      actor: f.actor, opponent: f.opponent, cards: allCards, cardMap: f.cm, effectsMap: f.em, payer: f.payer, turnPhase: 'ATTACK_ARTS', alreadyUsedNums: [],
+      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra), lookahead,
+    });
+  };
+  eq(run1(mkState({ signi: [null, null, SIGNI], life: 5 }))?.kind, 'attack', '🔴塞がれたシグニに【アサシン】を渡すアーツを使わない');
+  eq(run1(mkState({ signi: [null, null, null], life: 5 })), null, '正面が空なら使わない');
+  eq(run1(mkState({ signi: [null, null, SIGNI], life: 5 }), CPU_POLICIES['legacy-crashkeyword']), null, '旧挙動では使わなかった');
+}));
+
+test('2026-12-14 CPU：使用時の任意支払いで安くなるアーツ・スペルの払い方を作る', () => withSavedCursor(() => {
+  const allCards = [...cardMap.values()];
+  const cm = cardMap as Map<string, CardData>;
+  const pays = (num: string, my: PlayerState, extra: object = {}) =>
+    cpuUseTimePays({ card: cardMap.get(num)!, my, cardMap: cm, effectsMap, baseCost: cardMap.get(num)!.Cost, ...extra });
+  const WHITE = findCard(c => isSigni(c) && (c.Color ?? '') === '白' && c.Guard !== '1');
+  const GUARD = findCard(c => isSigni(c) && c.Guard === '1');
+  // 手札から《ガードアイコン》を捨てる（1枚につき《白×2》減る・`WX24-P3-002`）。
+  const my = { ...mkState({ energy: 0 }), lrig_deck: ['WX24-P3-002'], hand: [GUARD, WHITE, GUARD], energy: [WHITE] } as PlayerState;
+  const hp = pays('WX24-P3-002', my);
+  eq(hp.map(x => `${x.keys.size}:${x.cost}`).join(' '), '1:《白》×3 2:《白》×1', '枚数ごとに安くなる');
+  ok([...hp[1].keys].every(k => k === 'h:0' || k === 'h:2'), '《ガードアイコン》だけを払う');
+  const payer = buildArtsPayerCtx({ actor: my, opponent: mkState({}), isActorTurn: false, turnPhase: 'ATTACK_ARTS_OP', cardMap: cm, effectsMap });
+  const list = (policy = DEFAULT_CPU_POLICY) => listCpuArts({
+    actor: my, opponent: mkState({ signi: [SIGNI, null, null] }), cards: allCards, cardMap: cm, effectsMap, payer, turnPhase: 'ATTACK_ARTS_OP', alreadyUsedNums: [],
+    isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+    defenseLookahead: { cardMap: cm, effectsMap, effectsOf: id => effectsMap.get(id) ?? [], policy },
+  }, false);
+  eq(list().map(c => `${c.useCostPayKeys?.size ?? 0}/${c.costIndices.size}`).join(' '), '2/1', '🔴エナ1枚＋手札2枚で使えるアーツが CPU の候補に出ない');
+  eq(list(CPU_POLICIES['legacy-usetimepay']).length, 0, '旧挙動（宣言しない）では候補に出なかった');
+  // ルリグデッキのアーツを置く形＝使うアーツ自身は選べない・添字がずれても選んだアーツが動く（`WX24-P2-002`）。
+  const W2 = [...cardMap.values()].find(c => c.Type === 'アーツ' && c.Color === '白' && c.CardNum !== 'WX24-P2-002')!.CardNum;
+  const deckMy = { ...mkState({}), lrig_deck: ['WX24-P2-002#1', `${W2}#2`, `${W2}#3`] } as PlayerState;
+  const dm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const spec = resolveUseTimeCost('WX24-P2-002', effectsMap)!;
+  const cands = useTimeCostCandidates(spec, deckMy, dm, undefined, 'WX24-P2-002');
+  eq(cands.map(c => c.cardNum).join(' '), `${W2}#2 ${W2}#3`, '🔴使うアーツ自身を支払いに選べる');
+  const afterUse = { ...deckMy, lrig_deck: deckMy.lrig_deck.slice(1) };   // 使うアーツは先に抜ける（`performArts`）
+  eq(payUseTimeCost(afterUse, spec, new Set([cands[0].key]), dm).state.lrig_trash.at(-1), `${W2}#2`, '🔴選んだのと別のアーツがルリグトラッシュへ行く');
+  // 先読み用の写し＝同じ支払い。
+  eq(withCpuUseTimePay(my, 'WX24-P3-002', hp[1].keys, cm, effectsMap).hand.join(), WHITE, '払った手札が減る');
+  // `WX21-035`＝赤と緑の＜龍獣＞を1枚ずつ。
+  const RED = findCard(c => isSigni(c) && c.Color === '赤' && (c.CardClass ?? '').includes('龍獣'));
+  const GREEN = findCard(c => isSigni(c) && c.Color === '緑' && (c.CardClass ?? '').includes('龍獣'));
+  const opt = (hand: string[]) => cpuOptionalDiscard({ card: cardMap.get('WX21-035')!, my: { ...mkState({}), hand } as PlayerState, cardMap: cm, effectsMap, selfHandIdx: 0 });
+  eq([...opt(['WX21-035', RED, WHITE, GREEN]) ?? []].sort().join(), '1,3', '赤と緑が揃えば捨てる');
+  eq(opt(['WX21-035', RED, RED]), null, '揃わなければ宣言しない');
+}));
+
+test('2026-12-14 CPU：シグニをダウンして安くなるスペル（WX07-024）が候補に出て、盤面の写しも同じ支払いをする', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const SPACE = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('宇宙'));
+  const my = { ...mkState({ signi: [`${SPACE}#1`, `${SPACE}#2`, null] }), hand: ['WX07-024#9'] } as PlayerState;
+  const ps = cpuUseTimePays({ card: cardMap.get('WX07-024')!, my, cardMap: cm, effectsMap, baseCost: '《白》×8', selfHandIdx: 0 });
+  eq(ps.map(x => x.cost).join(' '), '《白》×6 《白》×4', '1体につき《白×2》');
+  const after = paySpellExtras(my, { card: cardMap.get('WX07-024')!, handIndex: 0, check: {} as never, costIndices: new Set(), useCostPayKeys: ps[1].keys }, cm, effectsMap);
+  eq(after.field.signi_down?.slice(0, 2).join(), 'true,true', 'ダウンが盤面に写る＝このターンのアタックが減る点が付く');
+}));
+
+test('2026-12-14 ログ：画面に出す行から処理名の ID を落とす（報告 12756459）', () => {
+  eq(stripInternalIds('[A] 任意コストの対象なし（TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST）'), '[A] 任意コストの対象なし', '🔴ID が残る');
+  eq(stripInternalIds('[自分] 対象なし（REVEAL_PICK）のため終了'), '[自分] 対象なしのため終了', '文中の括弧');
+  eq(stripInternalIds('[未処理: TRASH_ALL_SIGNI_AND_KEY] X'), '[未処理] X', '角括弧');
+  for (const l of ['[A] 《WX01-001》を使用', '【LB】を発動（ライフバースト）', '[B] パワー+3000（8000）', '── T3 Aのターン開始 ──', '  字下げ']) eq(stripInternalIds(l), l, '普通の行は変えない');
+  eq(displayLogLines(['[A] DRAW_TWO_CARDS', '[A] 1枚引いた']).join('|'), '[A] 1枚引いた', 'ID だけの行は出さない');
+  const bs = fs.readFileSync('src/screens/BattleScreen.tsx', 'utf8');
+  ok(/const newLogs = displayLogLines\(shared\)/.test(bs) && /displayLogLines\(own\)/.test(bs), '🔴対戦画面のログが ID を落とす口を通っていない');
+  ok(/return displayLogLines\(added\)/.test(fs.readFileSync('src/screens/battle/spectateLog.ts', 'utf8')), '🔴観戦のログが ID を落とす口を通っていない');
+});
 
 // ── §8／§6.4 `O-1` (b)：CPU の自ターンのスペル ───────────────────────────────
 const mkSpell = (o: Partial<CardData> = {}): CardData => ({
@@ -91634,7 +91765,7 @@ test('§5.1 V-286 トリップワイヤ: 自分だけの行を DB（相手）へ
     '`appendBattleLogs` が可視性で割っていない');
   // ⚠2026-09-23＝行に `move_no`（何手目に戻る用の盤面番号）を刻むようになったので末尾は可変。
   //   **固定したいのは「`shared` から作る」ことだけ**なので、そこまでを見る。
-  ok(/const newLogs = shared\.map\(action => \(\{ timestamp: now, user_id: user\.id, action[,}]/.test(src),
+  ok(/const newLogs = displayLogLines\(shared\)\.map\(action => \(\{ timestamp: now, user_id: user\.id, action[,}]/.test(src),
     '🔴DB へ渡す行を `shared` 以外から作っている（自分だけの行が相手へ届く）');
   ok(/setPrivateLogs\(prev => \[\.\.\.prev, \.\.\.ownLogs\]/.test(src), '自分だけの行をローカルに積んでいない');
   ok(/canShowPrivateLog\(\{ isCpuBattle: isCpuBattleRef\.current, cpuIsActing \}\)/.test(src),
@@ -98195,7 +98326,7 @@ test('2026-09-27 CPU のエナチャージ：エナが足りていれば置か�
   const me = { ...mkState({ lrig: ['WD19-004#l1'] }), lrig_deck: ['WX15-024#l2', 'WX15-026#a1', 'WD19-008#a2'],
     hand: ['WX15-118#h1', 'WX16-032#h2'], energy: ['WD04-017#e1', 'WD04-017#e2', 'WD04-017#e3'] } as PlayerState;
   // ⚠本番と同じ `InstanceMap`（今のルリグを instance ID のまま引く＝素の Map だとグロウ先が0件になる）。
-  const need = cpuChargeNeedOf({ actor: me, opponent: mkState(), cardMap: new InstanceMap<CardData>(cardMap), effectsMap } as never, 6, 0);
+  const need = cpuChargeNeedOf({ actor: me, opponent: mkState(), cardMap: new InstanceMap<CardData>(cardMap), effectsMap, battleCards: [...cardMap.values()] } as never, 6, 0);
   eq(JSON.stringify(need), JSON.stringify({ energy: 3, growNow: 1, spendMax: 3, hand: 2, handLimit: 6, needColors: 0 }),
     '🔴エナチャージの材料（グロウの一番安いコスト・一番重い支払い）の読み方が違う');
 
@@ -99837,7 +99968,7 @@ test('§5.7 S-31 ① 「N体並べる」条件：見返りは実効パワー経�
   ok(evaluateBoard(three, oppL, noPowers) < evaluateBoard(rival, oppL, noPowers),
     '前提崩れ＝実効パワーを渡さなくても同じ結果になる（この検査に判別力が無い）');
   // ④ 配線＝本番が `powersOf` を渡している（外すと「並べる」も「パワー修正」も全部見えなくなる）
-  ok(/powersOf: \(c, o\) => calcFieldPowers\(c, o, true, effectsMap, battleCardMap, 'MAIN'\)/
+  ok(/powersOf: \(c, o\) => isCpuTurnNow\s+\? calcFieldPowers\(c, o, true, effectsMap, battleCardMap, 'MAIN'\)\s+: calcFieldPowers\(c, o, false,/
     .test(fs.readFileSync(join(root, 'src/screens/battle/controller/cpuTurn.ts'), 'utf-8')),
   '🔴盤面の採点に実効パワーを渡していない＝並べる条件もパワー修正も見えない');
 }));

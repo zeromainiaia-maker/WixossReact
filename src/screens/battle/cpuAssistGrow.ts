@@ -97,7 +97,7 @@ export function pickCpuOffensiveAssistGrow(ctx: CpuMoveCtx, phase: 'MAIN' | 'ATT
 /** 相手のアーツステップ（`ATTACK_ARTS_OP`）＝守りのアーツと同じ線（`pickCpuResponseArts`）。 */
 export function pickCpuResponseAssistGrow(ctx: CpuMoveCtx): CpuAssistGrowChoice | null {
   // 🔴実害の見込みは指名された札にも効かせる（アーツと同じ非対称）。
-  if (!hasIncomingThreat(ctx.actor, ctx.opponent)) return null;
+  if (!hasIncomingThreat(ctx.actor, ctx.opponent, ctx.lookahead)) return null;
   if (legacyOf(ctx)) return legacyPick(ctx, 'ATTACK_ARTS_OP');
   return pickBy(ctx, 'ATTACK_ARTS_OP', { allowKinds: responseArtsAllowedKinds(ctx.actor), window: 'defense' });
 }

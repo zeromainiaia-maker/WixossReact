@@ -23,6 +23,7 @@ import {
   autoExceedIndices, parseCoinCost, parseGrowCost, paySelectedExceed,
 } from './costs';
 import { withCpuBet } from './cpuBet';
+import { withCpuUseTimePay } from './cpuUseTimeCost';
 import { listCpuSigniActivated, selectEnergyIndicesForCost, type CpuActivatedChoice, type CpuEnergyReserve, type CpuSigniActivatedPickInput } from './cpuActivate';
 import { listCpuArts, type CpuArtsCandidate, type CpuArtsPickInput } from './cpuArts';
 import type { CpuResonaBudget } from './cpuCutin';
@@ -33,7 +34,7 @@ import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { planCardUse, planEnaPayRank, planHasEnaUse, type CpuComboUse, type CpuDeckPlan, type CpuPlanDeployRoom } from './cpuDeckPlan';
 import { listCpuLrigActivated, type CpuLrigActivatedChoice, type CpuLrigActivatedPickInput } from './cpuLrigActivate';
 import { cpuOffFieldLedgerKey, listCpuOffFieldActivated, paidBoard, type CpuOffFieldChoice, type CpuOffFieldPickInput } from './cpuOffFieldActivate';
-import { listCpuMainSpells, type CpuMainSpellPickInput, type CpuSpellChoice } from './cpuSpell';
+import { listCpuMainSpells, paySpellExtras, type CpuMainSpellPickInput, type CpuSpellChoice } from './cpuSpell';
 import { paidFieldLevels, pickCpuResonaSelection, pickCpuResonaZone } from './cpuSummon';
 import { buildEnergyPayPool, energyPoolCardNums, planEnergyPayment, type EnergyPayEntry } from './energyPaySource';
 import { computeFieldSigniLimit } from './fieldLimit';
@@ -1312,7 +1313,9 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
       const borrowed = move.choice.borrowedInst;
       const inst = borrowed ?? actor.lrig_deck.find(id => getCardNum(id) === move.choice.card.CardNum) ?? move.choice.card.CardNum;
       // 🆕ベットする手は「ベットした盤面」で解く（`withCpuBet`＝`performArts` と同じ3キー）。
-      const paid = withCpuBet(markUsed(payEnergy(actor, move.pool, move.choice.costIndices), move.choice.card.CardNum), move.choice.betCoins);
+      const paid = withCpuUseTimePay(
+        withCpuBet(markUsed(payEnergy(actor, move.pool, move.choice.costIndices), move.choice.card.CardNum), move.choice.betCoins),
+        move.choice.card.CardNum, move.choice.useCostPayKeys, ctx.cardMap, ctx.effectsMap);
       const used: PlayerState = borrowed
         ? { ...paid, opp_lrig_arts_usable_this_turn: (paid.opp_lrig_arts_usable_this_turn ?? []).filter(e => e.cardNum !== borrowed) }
         : { ...paid, lrig_deck: paid.lrig_deck.filter(id => id !== inst) };
@@ -1324,11 +1327,13 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
     case 'spell': {
       const inst = actor.hand[move.choice.handIndex];
       if (!inst) return null;
-      const paid = withCpuBet(markUsed(payEnergy(actor, move.pool, move.choice.costIndices), move.choice.card.CardNum), move.choice.betCoins ?? 0);
+      const paid = paySpellExtras(
+        withCpuBet(markUsed(payEnergy(actor, move.pool, move.choice.costIndices), move.choice.card.CardNum), move.choice.betCoins ?? 0),
+        move.choice, ctx.cardMap, ctx.effectsMap);
       // ⚠近似＝スペルは解決後にトラッシュへ置かれる（カットイン窓・置換は解かない）。
       const used: PlayerState = {
         ...paid,
-        hand: paid.hand.filter((_, i) => i !== move.choice.handIndex),
+        hand: paid.hand.filter(id => id !== inst),
         trash: [...paid.trash, inst],
       };
       return resolveActivated(inst, used, opponent, 'MAIN');
@@ -1390,6 +1395,9 @@ export function cpuPlanMoveStep(m: CpuMove, st: PlayerState): { num: string; use
   }
 }
 
+/** 使用時の任意支払いをした枚数（払わない手は空＝従来の文言のまま）。 */
+const payLabel = (paid: ReadonlySet<unknown> | undefined): string => paid?.size ? `+pay${paid.size}` : '';
+
 /** 手の短い表示（ログ・計測用）。 */
 export function describeCpuMove(m: CpuMove): string {
   switch (m.kind) {
@@ -1405,8 +1413,8 @@ export function describeCpuMove(m: CpuMove): string {
     case 'activate': return `activate:${m.choice.effect.effectId}@${m.choice.zoneIndex}`;
     case 'lrigActivate': return `lrigActivate:${m.choice.effect.effectId}`;
     case 'offFieldActivate': return `offFieldActivate:${m.choice.effect.effectId}@${m.choice.zone}`;
-    case 'arts': return `arts:${m.choice.card.CardNum}`;
-    case 'spell': return `spell:${m.choice.card.CardNum}`;
+    case 'arts': return `arts:${m.choice.card.CardNum}${payLabel(m.choice.useCostPayKeys)}`;
+    case 'spell': return `spell:${m.choice.card.CardNum}${payLabel(m.choice.useCostPayKeys ?? m.choice.discardIndices)}`;
     case 'signiAttack': return `signiAttack:${m.id}@${m.zone}${m.forced ? '!' : ''}`;
     case 'lrigAttack': return 'lrigAttack';
   }

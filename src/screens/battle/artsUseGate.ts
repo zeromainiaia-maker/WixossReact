@@ -282,8 +282,7 @@ export interface ArtsUseCheck {
   /** CONTINUOUS のアーツコスト**増加**ぶん。 */
   extraCosts: { color: string; count: number }[];
   /**
-   * エナで払えるか（ベット宣言での成立を含む）。**使用時の任意支払いは含めない**＝
-   * CPU はその支払いをしないので、CPU の請求額はこちらが正（`listUsableArts` が見るのもこちら）。
+   * エナで払えるか（ベット宣言での成立を含む）。**使用時の任意支払いは含めない**（含める側＝`affordableWithUseTimePay`）。
    */
   affordable: boolean;
   /**
@@ -296,6 +295,8 @@ export interface ArtsUseCheck {
    * **印刷コストを払えるプレイヤーにしか支払いパネルが出せない**（実測24枚のアーツが該当）。
    */
   affordableWithUseTimePay: boolean;
+  /** 🆕2026-12-14＝使用時の任意支払いを宣言できる窓か（代替コストで使うときは宣言できない）。CPU の支払い候補が読む。 */
+  useTimePayOpen?: boolean;
 }
 
 /**
@@ -413,7 +414,7 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   const useTimeSpec = altCostStr === null ? resolveUseTimeCost(cardNum, effectsMap) : null;
   const useTimeBestCost = useTimeSpec
     ? applyUseTimeCostReduction(reducedCost, useTimeSpec,
-        Math.min(useTimeSpec.max, getTimeCostCandidates(useTimeSpec, my, cardMap).length))
+        Math.min(useTimeSpec.max, getTimeCostCandidates(useTimeSpec, my, cardMap, undefined, cardNum).length))
     : reducedCost;
   const affordableWithUseTimePay =
     !affordable && useTimeBestCost !== reducedCost && affordWith(useTimeBestCost);
@@ -446,6 +447,7 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
     extraCosts,
     affordable,
     affordableWithUseTimePay,
+    useTimePayOpen: useTimeSpec !== null,
   };
 }
 
@@ -484,9 +486,9 @@ export function listUsableArts(p: Omit<ArtsUseGateInput, 'card'>): { card: CardD
     const card = p.cardMap.get(cardNum);
     if (!card || (card.Type !== 'アーツ' && card.Type !== 'アーツ/クラフト')) continue;
     const check = checkArtsUse({ ...p, card });
-    // ⚠**CPU は `affordable` も要求する**（§5.3 `O-123`）＝`usable` は使用時の任意支払いで払える
-    //   ケースも通すようになったが、CPU はその支払いをしない＝請求額は `affordable` 側が正。
-    if (check.usable && check.affordable) out.push({ card, check });
+    // 🆕2026-12-14＝使用時の任意支払いで払える札も出す（CPU も宣言する＝`cpuUseTimePays`）。
+    //   ⚠基本コストで払えるかは `check.affordable`＝支払いを組む側（`listCpuArts`）が見る。
+    if (check.usable) out.push({ card, check });
   }
   return out;
 }

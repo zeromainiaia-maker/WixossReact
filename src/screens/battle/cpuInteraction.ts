@@ -403,7 +403,16 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
       && /ランサー|アサシン|クラッシュ/.test(String((action as { keyword?: unknown }).keyword ?? ''));
     const wasted = (id: string) => Number((action?.type === 'DOWN' || (attackKw && isCpuOwned(id, cpuState)))
       && targetIsAlreadyDown(id, ctx.cpuState, ctx.oppState));
-    const good = candidates.filter(favorable).sort((a, b) => (wasted(a) - wasted(b)) || rankGood(a, b));
+    // 🆕2026-12-14（ユーザー指摘）＝【アサシン】【ランサー】は**正面が埋まっている**シグニへ（空いていれば元から通る）・
+    //   【ダブル／トリプルクラッシュ】は**正面が空いている**シグニへ渡すと割る枚数が増える。
+    const laneMisfit = (id: string) => {
+      if (!attackKw || !isCpuOwned(id, cpuState)) return 0;
+      const zi = cpuState.field.signi.findIndex(z => z?.at(-1) === id);
+      if (zi < 0) return 0;
+      const blocked = !!ctx.oppState.field.signi[2 - zi]?.length;
+      return Number(/クラッシュ/.test(String((action as { keyword?: unknown }).keyword)) ? blocked : !blocked);
+    };
+    const good = candidates.filter(favorable).sort((a, b) => (wasted(a) - wasted(b)) || (laneMisfit(a) - laneMisfit(b)) || rankGood(a, b));
     const bad = candidates.filter(id => !favorable(id)).sort((a, b) => value(a) - value(b));
     ordered = inter.optional ? good : [...good, ...bad];
   }

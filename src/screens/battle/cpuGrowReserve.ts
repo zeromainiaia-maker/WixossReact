@@ -1,9 +1,10 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { collectGrowCostReductions } from '../../engine/effectEngine';
-import { buildArtsPayerCtx, payerAffordFields, payerExtraColorOf } from './artsUseGate';
+import { buildArtsPayerCtx, checkArtsUse, payerAffordFields, payerExtraColorOf } from './artsUseGate';
 import { applyGrowCostReduction, isEnergyPaymentSelectionValid, parseGrowCost } from './costs';
 import { listGrowCandidates } from './growLogic';
+import { computeSpellEffectiveCost } from './spellUseGate';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
 import { applyCpuMoveSim, listCpuGrows, type CpuMoveCtx } from './cpuMoves';
 import { planEnaPayRank, planHasEnaUse, type CpuDeckPlan } from './cpuDeckPlan';
@@ -125,10 +126,18 @@ export function cpuChargeNeedOf(ctx: CpuMoveCtx, handLimit: number, needColors: 
   const grows = listGrowCandidates({ my: s, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap })
     .map(card => total(applyGrowCostReduction(card.GrowCost, collectGrowCostReductions(s, ctx.opponent, true, ctx.effectsMap, ctx.cardMap, card.CardNum))));
   const cardOf = (id: string) => ctx.cardMap.get(id.split('#')[0]);
+  // 🆕2026-12-14（ユーザー指摘「状況によってコストが変化するアーツやスペルを考えていない」）＝**いまの盤面での使用コスト**で数える。
+  //   🔴旧＝印刷コスト＝場の枚数などで安くなっている札のために余分にエナを溜めていた。
+  const artsPayer = buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn: true, turnPhase: 'MAIN', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
+  const costNow = (c: CardData): string => {
+    const base = { card: c, my: s, op: ctx.opponent, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, payer: artsPayer };
+    if (c.Type === 'スペル') return computeSpellEffectiveCost(base);
+    return c.Type === 'アーツ' ? checkArtsUse({ ...base, isMyTurn: true, turnPhase: 'MAIN', cards: ctx.battleCards }).effectiveCost : c.Cost;
+  };
   const spends = [
     ...s.lrig_deck.map(cardOf).filter(c => c?.Type === 'アーツ'),
     ...s.hand.map(cardOf).filter(c => c?.Type === 'スペル' || c?.Type === 'シグニ'),
-  ].map(c => total(c?.Cost));
+  ].map(c => total(c && costNow(c)));
   return {
     energy: s.energy.length,
     growNow: grows.length > 0 ? Math.min(...grows) : 0,

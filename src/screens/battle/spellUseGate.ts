@@ -111,7 +111,7 @@ export interface SpellUseCheck {
    * ⚠**`affordable` は含めない**（`checkArtsUse.usable` とはここが違う）。スペルの軽減は
    * **支払いUI の選択次第で下がる**（任意手札捨てによるコスト置換／使用時の任意支払い）ので、
    * 基本コストの支払い可否で提示を切ると**払える札を隠す**（＝人間の既存挙動も変わる）。
-   * **CPU 側は `usable && affordable` を見る**（CPU は任意支払いをしないため基本コストが請求額）。
+   * CPU は支払いを組む側（`listCpuMainSpells`）が、基本コストと任意支払いの両方の払い方を試す。
    */
   usable: boolean;
   /** 基本コスト（任意支払いなし）をエナで払えるか。 */
@@ -174,7 +174,8 @@ export function checkSpellUse(p: {
 }
 
 /**
- * 手札の中で**いま発動できて、しかもエナで払えるスペル**の一覧（CPU 用・重複カード番号は1件）。
+ * 手札の中で**いま発動できるスペル**の一覧（CPU 用・重複カード番号は1件）。
+ * ⚠2026-12-14＝払えるか（`check.affordable`）は絞らない＝使用時の任意支払いで払える札があるため（支払いを組む側が見る）。
  * `handIndex` は `castSpell`／`performSpell` にそのまま渡す。
  */
 export function listCastableSpells(p: Omit<Parameters<typeof checkSpellUse>[0], 'card'>): {
@@ -189,7 +190,7 @@ export function listCastableSpells(p: Omit<Parameters<typeof checkSpellUse>[0], 
     if (!card || card.Type !== 'スペル') return;
     seen.add(cardNum);
     const check = checkSpellUse({ ...p, card });
-    if (check.usable && check.affordable) out.push({ card, handIndex, check });
+    if (check.usable) out.push({ card, handIndex, check });
   });
   return out;
 }

@@ -83,6 +83,11 @@ export function useTimeCostCandidates(
   my: PlayerState,
   cardMap: Map<string, CardData>,
   selfHandIdx?: number,
+  /**
+   * 🆕2026-12-14＝使う**アーツ**のカード番号＝ルリグデッキから払う形（「ルリグデッキから白のアーツ１枚をルリグトラッシュに置いてもよい」）で
+   * 使うアーツ自身を1枚だけ除く（同じアーツの2枚目は払ってよい）。
+   */
+  selfCardNum?: string,
 ): UseCostCandidate[] {
   switch (spec.source) {
     case 'hand':
@@ -106,10 +111,14 @@ export function useTimeCostCandidates(
         if (!matchesUseCostFilter(top, spec.filter, cardMap)) return [];
         return [{ key: `z:${zi}`, cardNum: top }];
       });
-    case 'lrig_deck_arts':
+    case 'lrig_deck_arts': {
+      // 🔴2026-12-14＝キーは**カードの個体番号**（添字にしない）＝支払うときには使うアーツがルリグデッキから抜けていて
+      //   添字が1つずれる（旧＝選んだのと別のアーツを置く／使うアーツ自身を選べた）。
+      const selfAt = selfCardNum ? my.lrig_deck.findIndex(id => getCardNum(id) === selfCardNum) : -1;
       return my.lrig_deck
-        .map((cn, i) => ({ key: `l:${i}`, cardNum: cn }))
-        .filter(c => matchesUseCostFilter(c.cardNum, spec.filter, cardMap));
+        .filter((cn, i) => i !== selfAt && matchesUseCostFilter(cn, spec.filter, cardMap))
+        .map(cn => ({ key: `l:${cn}`, cardNum: cn }));
+    }
     case 'life_cloth':
       // ライフクロスは裏向き＝どれを選んでも同じ。UI では枚数だけを問う。
       return my.life_cloth.map((cn, i) => ({ key: `c:${i}`, cardNum: cn }));
@@ -213,12 +222,17 @@ export function payUseTimeCost(
       };
     }
     case 'lrig_deck_arts': {
-      const idx = new Set(idxOf('l:'));
-      const moved = my.lrig_deck.filter((_, i) => idx.has(i));
+      const want = new Set([...selected].filter(k => k.startsWith('l:')).map(k => k.slice(2)));
+      const moved: string[] = [];
+      const rest = my.lrig_deck.filter(id => {
+        if (!want.delete(id)) return true;
+        moved.push(id);
+        return false;
+      });
       return {
         state: {
           ...my,
-          lrig_deck: my.lrig_deck.filter((_, i) => !idx.has(i)),
+          lrig_deck: rest,
           lrig_trash: [...my.lrig_trash, ...moved],
         },
         paidCount: moved.length,

@@ -113,7 +113,7 @@ export function ArtsModal(p: ArtsModalProps) {
                     { ...my, declared_choose_count: declaredArtsChooseCountClamped }, op, battleCardMap) ?? effectiveCost)
                 : effectiveCost;
               const useCostSpec = resolveUseTimeCost(pendingArtsCard.CardNum, effectsMap);
-              const useCostCands = useCostSpec ? useTimeCostCandidates(useCostSpec, my, battleCardMap) : [];
+              const useCostCands = useCostSpec ? useTimeCostCandidates(useCostSpec, my, battleCardMap, undefined, pendingArtsCard.CardNum) : [];
               const useCostBefore = costAfterDeclared;
               const useCostIncomplete = !!useCostSpec && selectedArtsUseCostPay.size > 0
                 && !useTimeCostSelectionValid(useCostSpec, selectedArtsUseCostPay, useCostCands.length);

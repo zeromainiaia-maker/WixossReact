@@ -66,7 +66,7 @@ import {resolveSigniZonePlacement, activateNextTurnSigniZoneBlocks} from '../sig
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
 import {clearAttackFieldTrashCosts} from '../attackFieldTrashCost';
 import {cpuAttackProfiles, deferSpeculativeRemove, heavenKeywordGrant, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
-import {getSigniAttackKeywordState} from '../signiAttackKeywords';
+import {crashLanesOf} from '../crashLanes';
 import {listCpuSigniActivated, pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
 import {listCpuLrigActivated, pickCpuLrigActivated, type CpuLrigActivatedChoice} from '../cpuLrigActivate';
 import {type CpuArtsChoice, type CpuArtsPickInput, defensiveKindOf, pickCpuOffensiveArts, pickCpuResponseArts} from '../cpuArts';
@@ -639,7 +639,10 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     cardMap: battleCardMap,
     effectsOf: id => effectsMap.get(id) ?? [],
     effectsMap,
-    powersOf: (c, o) => calcFieldPowers(c, o, true, effectsMap, battleCardMap, 'MAIN'),
+    // 🔴2026-12-14＝相手ターンの応答窓でも「CPU のターン」として計算していた（「あなたのターンの間」の修正が逆の側に乗る）。
+    powersOf: (c, o) => isCpuTurnNow
+      ? calcFieldPowers(c, o, true, effectsMap, battleCardMap, 'MAIN')
+      : calcFieldPowers(c, o, false, effectsMap, battleCardMap, bs.turn_phase ?? 'ATTACK_ARTS_OP'),
     turnPhase: 'MAIN',
     policy: cpuPolicy,
     // 🆕§5.7 `S-18`＝**次のグロウのコストをいま払えるか**（判定は人間の支払いと同じ `cpuGrowReserve`）。
@@ -664,7 +667,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     const payer = input.payer;
     const choice = preset ?? pick(input);
     if (!choice) return false;
-    if (isActorTurn) d.observeChoice?.({ kind: 'arts', choice: { card: choice.card, check: choice.check, kinds: choice.kind === 'plan' ? [] : [choice.kind], costIndices: choice.costIndices, betCoins: choice.betCoins ?? 0 }, pool: payer.energyPayPool, turnPhase });
+    if (isActorTurn) d.observeChoice?.({ kind: 'arts', choice: { card: choice.card, check: choice.check, kinds: choice.kind === 'plan' || choice.kind === 'attack' ? [] : [choice.kind], costIndices: choice.costIndices, betCoins: choice.betCoins ?? 0, borrowedInst: choice.borrowedInst, useCostPayKeys: choice.useCostPayKeys }, pool: payer.energyPayPool, turnPhase });
     appendBattleLogs([`[CPU] アーツを使用: ${choice.card.CardName}`]);
     // ⚠**安全弁＝実行より先に「使った」履歴を確定させる**。`performArts` は使用不能を検出すると
     //   **何も書かずに return** するので、履歴を実行の成否に委ねると CPU が同じ札を選び直して
@@ -675,7 +678,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     };
     await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: artsActor }));
     // 🆕2026-09-22＝ベットは人間と同じ口（`betCoins`）で宣言する（判断は `cpuBet.ts`）。
-    await performArts(choice.card, { costIndices: choice.costIndices, betCoins: choice.betCoins, fromOppLrigTrash: choice.borrowedInst }, {
+    await performArts(choice.card, { costIndices: choice.costIndices, betCoins: choice.betCoins, fromOppLrigTrash: choice.borrowedInst, useCostPayKeys: choice.useCostPayKeys }, {
       actor: artsActor, opponent: huSt,
       actorId: CPU_PLAYER_ID, actorKey: 'guest_state',
       isActorTurn,
@@ -735,6 +738,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     const addPicksCpu = addSpecCpu ? cpuAdditionalUseCostPicks(addSpecCpu, spellActor, choice.handIndex, battleCardMap) : [];
     await performSpell(choice.card, {
       costIndices: choice.costIndices, handIdx: choice.handIndex, betCoins: choice.betCoins,
+      useCostPayKeys: choice.useCostPayKeys, discardIndices: choice.discardIndices,
       ...(addSpecCpu ? { additionalUseCostPicks: addPicksCpu } : {}),
       // 【ウィルス】を取り除く追加コスト（`WX16-048`）＝全部取り除く（取り除いた数＋1つ選べる）。
       ...(addSpecCpu?.kind === 'oppVirusRemove' ? { virusRemovalByZone: [...(huSt.field.signi_virus ?? [0, 0, 0])] } : {}),
@@ -763,7 +767,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       case 'lrigActivate': return tryCpuLrigActivated(actorState, phase, move.choice);
       case 'offFieldActivate': return tryCpuOffFieldActivated(actorState, phase, move.choice);
       case 'arts': return tryCpuUseArts(actorState, phase, pickCpuOffensiveArts,
-        { card: move.choice.card, check: move.choice.check, kind: move.choice.kinds[0] ?? 'removal', costIndices: move.choice.costIndices, betCoins: move.choice.betCoins });
+        { card: move.choice.card, check: move.choice.check, kind: move.choice.kinds[0] ?? 'removal', costIndices: move.choice.costIndices, betCoins: move.choice.betCoins,
+          borrowedInst: move.choice.borrowedInst, useCostPayKeys: move.choice.useCostPayKeys });
       case 'spell': return tryCpuMainSpell(actorState, move.choice);
       case 'assistGrow': return tryCpuAssistGrow(actorState, phase, move);
       case 'resona': return phase === 'MAIN' ? tryCpuResona(actorState, move) : false;
@@ -1715,6 +1720,12 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     // アタック時の【自】の見立て（味方の場の他の札＝ルリグ・アシスト・他のシグニの「あなたのシグニがアタックしたとき」も見る）。
     // 🆕2026-12-06＝見立ては `cpuAttackProfiles`（【自】の条件をいまの盤面で確かめる＝報告 `be8c0ede`）。
     const attackProfiles = cpuAttackProfiles(attackMoves.map(m => m.zone), cpuSt, huSt, effectsMap, battleCardMap, cpuAttackPowers, cpuPolicy.crossAwareEval > 0);
+    // 🔴2026-12-14＝割る枚数は採点と同じ `crashLanesOf`（旧＝味方の【常】などで渡っている【アサシン】【ダブルクラッシュ】を見ていなかった）。
+    const cpuFieldTops = new Set(cpuSt.field.signi.map(z => z?.at(-1)));
+    const cpuAttackCrashes = crashLanesOf(cpuSt, huSt, {
+      cardMap: battleCardMap, effectsMap, powers: cpuAttackPowers,
+      powerOf: id => effectivePowerOf(id, cpuFieldTops.has(id) ? cpuAttackPowers : cpuDefenderPowers, battleCardMap),
+    });
     const firstUp = declinedAttack ? -1 : searchedZone ?? pickCpuAttackZone({
       attackable: attackMoves.map(m => m.zone),
       // ⚠**強制は列挙が刻んだ印から読む**（`collectForcedAttackZones` をここでもう一度回さない＝二重実装）。
@@ -1725,12 +1736,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       crashes: !cpuPolicy.attackOrderV2 ? undefined : zi => {
         const top = (cpuSt.field.signi[zi] ?? []).at(-1);
         if (!top) return 0;
-        const front = huSt.field.signi[2 - zi]?.at(-1) ?? null;
-        const kw = getSigniAttackKeywordState(top, cpuSt, huSt, battleCardMap, cpuAttackPowers, [], front, { effectsMap, isAttackerTurn: true });
-        const n = kw.isTripleCrush ? 3 : kw.isDoubleCrush ? 2 : 1;
-        if (!front || kw.isAssassin) return n;
-        const wins = effectivePowerOf(top, cpuAttackPowers, battleCardMap) >= effectivePowerOf(front, cpuDefenderPowers, battleCardMap);
-        return wins && (kw.isLancer || kw.isSLancer) ? n : 0;
+        return cpuAttackCrashes[zi].count;
       },
       ...(cpuPolicy.attackOrderV2 ? {
         benefit: (zi: number) => attackProfiles.get(zi)?.benefit ?? true,

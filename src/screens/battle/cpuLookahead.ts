@@ -15,6 +15,7 @@ import { effectProtectionCtxFields, effectProtectionMaterials } from './controll
 import { effectValueOf } from './cpuCardStrength';
 import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
+import { crashesAreLethal, crashLanesOf, lrigCrashCount, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import {
   isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
@@ -155,6 +156,14 @@ function scoringPowerOf(top: string, ctx: LookaheadCtx, powers?: Map<string, num
   return raw === '∞' ? scoringPowerCap : (parseInt(raw, 10) || 0);
 }
 
+/** 割る枚数の見積もり（`crashLanesOf`）の材料を先読みの文脈から作る。 */
+export function crashCtxOf(ctx: LookaheadCtx, powers: Map<string, number> | undefined): CrashLaneCtx {
+  return {
+    cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, effectsOf: ctx.effectsOf, powers,
+    powerOf: id => scoringPowerOf(id, ctx, powers),
+  };
+}
+
 /**
  * 盤面の採点＝**CPU から見た有利さ**（パワー換算）。
  * 場のシグニの強さ（効果の点数＋パワーの一部）の差＋ライフ・手札・エナの枚数差
@@ -293,7 +302,26 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const attackLanes = (me: PlayerState, them: PlayerState) =>
     [0, 1, 2].filter(zi => topOf(me, zi) !== undefined && topOf(them, 2 - zi) === undefined
       && !me.field.signi_down?.[zi] && !isZoneFrozen(me, zi)).length;
-  const attackerOpenLanes = (ctx.isCpuTurn ?? true) ? attackLanes(cpu, opp) : -attackLanes(opp, cpu);
+  // 🆕2026-12-14（ユーザー指摘「【アサシン】や【ダブルクラッシュ】の有用性を理解していない」）＝**割る枚数を数える**（`crashLanesOf`）。
+  //   🔴旧＝「正面が空いているレーン」を1つ1枚で数えるだけ＝【アサシン】は塞がれているのと同じ0点・【ダブルクラッシュ】は1枚ぶん。
+  //   ⇒ ①このターンの分（`turnDamage`）は割る枚数をそのまま ②レーンの価値（`openLane`）には**キーワードで増える枚数**を足す。
+  //   ⚠手番の側はまだアタックできるシグニだけ（アタック済みのシグニに渡しても0点）・手番でない側は次のターンのぶん（凍結だけ除く）。
+  //   相手側にも同じに数える＝相手の【アサシン】持ちを除去する価値が上がる。
+  const crashKw = (ctx.policy ?? DEFAULT_CPU_POLICY).crashKeywordValue;
+  const cctx = crashCtxOf(ctx, powersNow);
+  const cpuLanes = crashKw > 0 ? crashLanesOf(cpu, opp, cctx) : null;
+  const oppLanes = crashKw > 0 ? crashLanesOf(opp, cpu, cctx) : null;
+  const crashesNow = (lanes: CrashLane[], st: PlayerState) => lanes.reduce((n, l, zi) => zoneCanStillAttack(st, zi) ? n + l.count : n, 0);
+  const keywordCrashes = (lanes: CrashLane[], me: PlayerState, them: PlayerState, active: boolean) =>
+    lanes.reduce((n, l, zi) => (active ? zoneCanStillAttack(me, zi) : !isZoneFrozen(me, zi)) ? n + l.count - (l.via === 'open' ? 1 : 0) : n, 0)
+    // ルリグのアタックは【ガード】されうる＝増える枚数の半分。
+    + Math.max(0, lrigCrashCount(me, them, cctx, !active) - 1) * 0.5;
+  const cpuActive = ctx.isCpuTurn ?? true;
+  const keywordLanes = cpuLanes && oppLanes
+    ? (keywordCrashes(cpuLanes, cpu, opp, cpuActive) - keywordCrashes(oppLanes, opp, cpu, !cpuActive)) * crashKw : 0;
+  const attackerOpenLanes = cpuLanes && oppLanes
+    ? (cpuActive ? crashesNow(cpuLanes, cpu) : -crashesNow(oppLanes, opp))
+    : cpuActive ? attackLanes(cpu, opp) : -attackLanes(opp, cpu);
   /**
    * 🆕2026-12-14（バグ報告 7d618cff／2b45d1af）＝**このターンに割れるライフの見積もり**（`lethalValue`）。
    *   正面が空・【アサシン】・正面に勝てる【ランサー】で割る枚数（ダブル／トリプルクラッシュは2／3）＋ルリグのアタック1。
@@ -304,10 +332,14 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
    */
   const lethalOn = (ctx.policy ?? DEFAULT_CPU_POLICY).lethalValue > 0 && (ctx.isCpuTurn ?? true)
     && (ctx.turnPhase === undefined || ctx.turnPhase === 'MAIN' || ctx.turnPhase === 'ATTACK_ARTS');
-  const crashesThisTurn = (me: PlayerState, them: PlayerState): { lancerLanes: number; total: number } => {
+  const crashesThisTurn = (me: PlayerState, them: PlayerState): { lancerLanes: number; total: number; crashes: number[] } => {
     let lancerLanes = 0, total = 0;
+    const crashes: number[] = [];
     const pw = powersNow ?? new Map<string, number>();
-    for (const zi of [0, 1, 2]) {
+    if (cpuLanes) {
+      // ⚠【ランサー】のレーンは `attackerOpenLanes` がもう数えている（ここの `lancerLanes` は《ヘブン》で渡る分だけ）。
+      for (const zi of [0, 1, 2]) if (zoneCanStillAttack(me, zi) && cpuLanes[zi].count > 0) crashes.push(cpuLanes[zi].count);
+    } else for (const zi of [0, 1, 2]) {
       const mine = topOf(me, zi);
       if (!mine || me.field.signi_down?.[zi] || isZoneFrozen(me, zi)) continue;
       const front = topOf(them, 2 - zi);
@@ -329,13 +361,15 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
         const kw = getSigniAttackKeywordState(mine, me, them, ctx.cardMap, pw, [], front, { effectsMap: ctx.effectsMap!, isAttackerTurn: true });
         return !kw.isLancer && !kw.isSLancer && !kw.isAssassin && scoringPowerOf(mine, ctx, powersNow) >= scoringPowerOf(front, ctx, powersNow);
       });
-      if (gains) { lancerLanes++; total += 1; }
+      if (gains) { lancerLanes++; total += 1; crashes.push(1); }
     }
-    if (me.field.lrig.length > 0 && !me.field.lrig_down && !me.field.lrig_frozen) total += 1;
-    return { lancerLanes, total };
+    if (me.field.lrig.length > 0 && !me.field.lrig_down && !me.field.lrig_frozen) { total += 1; crashes.push(cpuLanes ? lrigCrashCount(me, them, cctx) : 1); }
+    return { lancerLanes, total, crashes };
   };
-  const crashNow = lethalOn ? crashesThisTurn(cpu, opp) : { lancerLanes: 0, total: 0 };
-  const lethal = lethalOn && crashNow.total > opp.life_cloth.length
+  const crashNow = lethalOn ? crashesThisTurn(cpu, opp) : { lancerLanes: 0, total: 0, crashes: [] };
+  // 🔴2026-12-14＝ライフを超えるダメージはあるだけ割るだけ（RULES `R-06`）＝ライフ1枚に【ダブルクラッシュ】1回では勝てない（`crashesAreLethal`）。
+  const reachesLethal = cpuLanes ? crashesAreLethal(crashNow.crashes, opp.life_cloth.length) : crashNow.total > opp.life_cloth.length;
+  const lethal = lethalOn && reachesLethal
     ? (ctx.policy ?? DEFAULT_CPU_POLICY).lethalValue * (opp.hand.length > 0 ? 0.5 : 1) : 0;
   // 🆕2026-10-23＝**次の相手ターンに殴られるレーン**（`nextThreat`）＝手番でない側のうち、凍結していない・正面が空いているシグニ。
   const threatLanes = (me: PlayerState, them: PlayerState) =>
@@ -361,6 +395,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     ? -[0, 1, 2].reduce((sum, zi) => {
       const attacker = topOf(opp, zi), blocker = topOf(cpu, 2 - zi);
       if (!attacker || !blocker || opp.field.signi_down?.[zi] || isZoneFrozen(opp, zi)) return sum;
+      if (oppLanes?.[zi].via === 'assassin') return sum;   // 【アサシン】は正面とバトルしない
       return cpuAttackValueOf(scoringPowerOf(attacker, ctx, powersNow), scoringPowerOf(blocker, ctx, powersNow)) === 'winBattle'
         ? sum + signiValue(cpu, 2 - zi) : sum;
     }, 0)
@@ -374,7 +409,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const handCount = (me: PlayerState, them: PlayerState, active: boolean) =>
     capHand && active ? Math.min(me.hand.length, handLimitOf(me, them)) : me.hand.length;
   return fieldValue(cpu) - fieldValue(opp)
-    + (openLanes(cpu, opp) - openLanes(opp, cpu)) * W.openLane
+    + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
     + lethal
     + nextThreatLanes * (W.nextThreat ?? 0)
@@ -992,12 +1027,15 @@ export function scoreEffectGain(effect: CardEffect, sourceId: string, cpu: Playe
  */
 export function scoreCardUseGain(
   cardId: string, costCount: number, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx, from: 'hand' | 'lrig_deck',
+  /** 🆕2026-12-14＝使用時の任意支払い（手札を捨てる・シグニをダウンするなど）を盤面へ写す（`withCpuUseTimePay`）。 */
+  payExtra?: (st: PlayerState) => PlayerState,
 ): number | null {
   const before = evaluateBoard(cpu, opp, lctx);
+  const paid = payExtra ? payExtra(cpu) : cpu;
   let actor: PlayerState = {
-    ...cpu,
-    energy: cpu.energy.slice(0, Math.max(0, cpu.energy.length - costCount)),
-    ...(from === 'hand' ? { hand: cpu.hand.filter(h => h !== cardId) } : { lrig_deck: cpu.lrig_deck.filter(h => h !== cardId) }),
+    ...paid,
+    energy: paid.energy.slice(0, Math.max(0, paid.energy.length - costCount)),
+    ...(from === 'hand' ? { hand: paid.hand.filter(h => h !== cardId) } : { lrig_deck: paid.lrig_deck.filter(h => h !== cardId) }),
   };
   let other = opp;
   const acts = lctx.effectsOf(cardId).filter(e => e.effectType === 'ACTIVATED');

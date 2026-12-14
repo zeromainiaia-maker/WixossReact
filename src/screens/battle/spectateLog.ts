@@ -1,6 +1,7 @@
 import type { BattleStateRow } from '../../types';
 import type { HeadlessMatch } from './controller/headlessMatch';
 import { PHASE_LABEL } from './uiConstants';
+import { displayLogLines } from './logText';
 import { handCountLogLines, lifeCountLogLines, coinCountLogLines } from './handCountLog';
 /**
  * 🆕**CPU観戦のログ表記**（2026-09-22・バグ報告 `c8b44086`）＝ログの行頭を **`[A]`／`[B]`**（観戦画面の下／上）へ書き換える。
@@ -91,7 +92,7 @@ export function createSpectateLogStream(m: Pick<HeadlessMatch, 'logs' | 'row' | 
       const r = m.row();
       added.push(...spectateDerivedLogs(prevRow, r));
       prevRow = r;
-      return added;
+      return displayLogLines(added);
     },
   };
 }

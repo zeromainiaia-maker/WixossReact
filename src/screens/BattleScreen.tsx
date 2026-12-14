@@ -26,6 +26,7 @@ import {buildLogCardMatcher} from './battle/logCardLinks';
 import {handCountLogLines, lifeCountLogLines, coinCountLogLines} from './battle/handCountLog';
 import {foldCountLogs, logDisplayGroups} from './battle/logFold';
 import {phaseChangeLogLine} from './battle/spectateLog';
+import {displayLogLines} from './battle/logText';
 import {BattleLogPanel} from './battle/BattleLogPanel';
 import {resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending} from './battle/rewind';
 import {RewindConsentDialog, RewindWaitDialog} from './battle/modals/RewindDialogs';
@@ -380,7 +381,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
         || bsRef.current?.active_user_id === CPU_PLAYER_ID
         || bsRef.current?.pending_effect?.respondPlayerId === CPU_PLAYER_ID;
       if (canShowPrivateLog({ isCpuBattle: isCpuBattleRef.current, cpuIsActing })) {
-        const ownLogs = own.map(action => ({ timestamp: now, user_id: user.id, action }));
+        const ownLogs = displayLogLines(own).map(action => ({ timestamp: now, user_id: user.id, action }));
         setPrivateLogs(prev => [...prev, ...ownLogs]);
       }
     }
@@ -389,7 +390,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     //   画面の「何手目」はログの行番号だが、**戻す先は盤面のスナップショット**なので対応を行に持たせる。
     //   ⚠列が無い環境（SQL 未適用）では `undefined`＝その行は戻し先にできないだけで対戦は動く。
     const moveNo = bsRef.current?.move_no;
-    const newLogs = shared.map(action => ({ timestamp: now, user_id: user.id, action, ...(typeof moveNo === 'number' ? { move_no: moveNo } : {}) }));
+    // 🆕2026-12-14（報告 12756459）＝処理名の ID を落として書く（`logText.ts`）。
+    const newLogs = displayLogLines(shared).map(action => ({ timestamp: now, user_id: user.id, action, ...(typeof moveNo === 'number' ? { move_no: moveNo } : {}) }));
     // ローカルに即時反映
     setBattleLogs(prev => {
       const next = [...prev, ...newLogs];
