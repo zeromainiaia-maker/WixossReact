@@ -1,3 +1,4 @@
+import { isSigniCard } from '../utils/cardType';
 import type { CardData, PlayerState } from '../types';
 import type { CardEffect, StubAction } from '../types/effects';
 import { signiClassesOf } from './cardClasses';
@@ -102,7 +103,7 @@ export function resonatorCopiedEffects(
 
 /** トラッシュのシグニ2枚の組で「レベルの合計が `maxLevelSum` 以下・共通する色とクラスを持つ」ものか。 */
 export function isResonatorPair(a: CardData, b: CardData, maxLevelSum = 6): boolean {
-  if (a.Type !== 'シグニ' || b.Type !== 'シグニ') return false;
+  if (!isSigniCard(a) || !isSigniCard(b)) return false;
   const lv = (c: CardData) => parseInt(c.Level ?? '', 10) || 0;
   if (lv(a) + lv(b) > maxLevelSum) return false;
   const colorsA = [...(a.Color ?? '')].filter(ch => '白赤青緑黒'.includes(ch));
@@ -117,7 +118,7 @@ export function resonatorPairCandidates(
 ): string[] {
   const card = (id: string) => cardMap.get(id) ?? cardMap.get(baseNum(id));
   const out: string[] = [];
-  const pool = trash.filter(id => card(id)?.Type === 'シグニ');
+  const pool = trash.filter(id => isSigniCard(card(id)));
   for (const id of pool) {
     if (id === first) continue;
     const partners = first ? [first] : pool.filter(o => o !== id);

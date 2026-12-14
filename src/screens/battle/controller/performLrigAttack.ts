@@ -244,7 +244,7 @@ export const performLrigAttack = async (p: {
     // アタック側の**味方カード**（場のシグニ／アシストルリグ）が持つ「あなたのルリグがアタックしたとき」
     // ＝§3 (cxxviii)・続き475d で新設。上の4本はいずれも「ルリグ自身の能力」しか見ないので、
     // この経路が無いと 18効果（17枚がシグニ）が丸ごと拾われない。
-    const allyRes = pureCollectAllyLrigAttackTriggers(ctx.trigCtx(), newMyState, attackerId, lrigNum);
+    const allyRes = pureCollectAllyLrigAttackTriggers(ctx.trigCtx(), newMyState, attackerId, lrigNum, op);
     if (allyRes.usedIds.length > 0) {
       newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...allyRes.usedIds] };
     }

@@ -518,7 +518,7 @@ WDK08-L17-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK12-001-E1	empty/both	エナチャージ: ログ1枚／移動0件
 WDK14-017-E1	empty/both	ドロー: ログ1枚／移動0件
 
-## I5（240効果）
+## I5（239効果）
 WX01-024-E1	nofield/both	相S対象0: パワー+5000
 WX01-029-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX02-022-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -729,7 +729,6 @@ WXK07-026-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered
 WXK07-053-E2	nofield/both	相S対象0: レベル-1
 WXK07-077-E1	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXK08-026-E2	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
-WXK08-045-E1	base/accept	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXK09-084-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXK10-018-E1	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXK10-020-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}

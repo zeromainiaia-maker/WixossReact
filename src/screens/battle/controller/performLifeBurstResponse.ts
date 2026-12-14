@@ -1,14 +1,11 @@
-import { isKizunaActive } from '../../../engine/effectEngine';
-import { liveAutoEffectsOf } from '../../../engine/triggerCollect';
 import { evalUseCondition, cardOf, matchesFilter } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
-import { collectLifeBurstActivatedTriggers, collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
+import { collectLifeBurstActivatedTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { grantedAllZoneBurstAction, resolveAllZoneBurstGrant, shouldAddGrantedAllZoneBurst } from '../allZoneBurst';
 import { generateUUID } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from '../controller/battleController';
 import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
-import { battleOppLifeCrashSourceMatches } from '../lifeCrashTriggers';
 import { consumeDamagedJust, consumeLifeBurstDouble } from '../turnScopedState';
 import { effectCheckDestination } from '../checkByEffect';
 import type { PerformCtx } from './performCtx';
@@ -120,43 +117,13 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       oppUsedIds.push(eff.effectId);
       return true;
     };
-    // シグニ＋ルリグ／アシストルリグ／キー（付与能力含む。WXDi-P16-039 のアシストルリグ自己付与等）を走査
-    const oppCrashSources = [
-      ...op.field.signi.map(s => s?.at(-1)),
-      op.field.lrig.at(-1),
-      op.field.assist_lrig_l?.at(-1),
-      op.field.assist_lrig_r?.at(-1),
-      op.field.key_piece,
-      ...(op.field.key_piece_extra ?? []),
-    ].filter((n): n is string => !!n);
-    for (const topNum of byEffect ? [] : oppCrashSources) {
-      for (const eff of liveAutoEffectsOf({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap }, topNum, op, my, ctx.bs.active_user_id === crasherId)) {
-        if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_OPP_LIFE_CRASHED')) continue;
-        if (!battleOppLifeCrashSourceMatches(eff, topNum, crashSourceCardNum, ctx.cardMap, op)) continue;
-        // §5.3 O-120: 「【ランサー】によってクラッシュしたとき」＝原因キーワード限定（fail-closed）。
-        if (!crashCauseMatches(eff, crashCause)) continue;
-        if (eff.kizunaIcon && !isKizunaActive(op, topNum, ctx.cardMap)) continue; // 【絆自】は絆獲得時のみ
-        if (eff.condition?.type === 'OPP_LIFE_CRASH_EVENT_GTE' && oppCrashEventSize < eff.condition.value) continue;
-        // 🆕§5.3 `O-400`（2026-09-16）＝**`condition` を `oppLimitOk` の手前で評価する**。
-        //   🔴旧実装は `OPP_LIFE_CRASH_EVENT_GTE` しか見ておらず、それ以外の条件を持つ効果を
-        //     **条件不成立のまま積んで**いた＝`WX25-P2-009-E1`（《ゲーム1回》）は
-        //     クラッシュのたびに発火し、**0枚になる前の空振りで使い切る**。
-        //   ⚠**順番が本体**＝`oppLimitOk` は呼ぶだけで《ターン1回》／《ゲーム1回》を**消費する**ので、
-        //     条件判定を後ろに置くと不成立の回にも回数が減る。
-        //   ⚠主語は効果の持ち主（`op`＝クラッシュした側）＝「対戦相手のライフクロス」は `my`。
-        if (condAll(eff)
-          && !evalUseCondition(condAll(eff)!, op, my, ctx.cardMap, topNum, ctx.bs.turn_phase, ctx.effectivePowers)) continue;
-        if (!oppLimitOk(eff)) continue;
-        const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
-        oppCrashTriggers.push({
-          id: generateUUID(),
-          playerId: crasherId,
-          cardNum: topNum,
-          effectId: eff.effectId,
-          label: `${cardName} の【自】効果（相手ライフクラッシュ時）`,
-          effect: eff,
-        });
-      }
+    // 場の【自】（シグニ・ルリグ・アシストルリグ・キー・ルリグへの付与能力）は engine の1本で集める。
+    // 🔴2026-12-14＝旧＝ここに同じ走査を手で書いていた＝ルリグへの付与（`WXDi-CP02-050`）が一度も発動せず、
+    //   英知（`WX16-030-E2`）・ドライブ（`WXK05-022-E2`）の条件も見ていなかった。
+    if (!byEffect) {
+      const fieldCrash = collectOppLifeCrashedTriggers(ctx.trigCtx(), op, crasherId, crashSourceCardNum, crashCause, my, oppCrashEventSize);
+      oppCrashTriggers.push(...fieldCrash.entries);
+      oppUsedIds.push(...fieldCrash.usedLimitIds);
     }
     for (const eff of byEffect ? [] : (op.game_granted_auto_effects ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_OPP_LIFE_CRASHED')) continue;

@@ -1,3 +1,4 @@
+import { isSigniCard } from './cardType';
 import { grantSurvives, keywordGrantAt, type LossStamp } from '../engine/abilityStamps';
 import { isZoneFrozen } from '../engine/cheerZoneView';
 import type { CardData, PlayerState } from '../types';
@@ -44,7 +45,7 @@ export function isKeywordAbilityRemoved(
 export function isSelfOwnedKeywordGrant(action: { target?: { count?: unknown; filter?: object } }): boolean {
   if (action.target?.count !== 'ALL' || !action.target.filter) return true;
   const f = action.target.filter as Record<string, unknown>;
-  return !['isArmored', 'zoneSide', 'powerRange', 'keyword'].some(k => f[k] !== undefined);
+  return !['excludeSelf', 'isArmored', 'zoneSide', 'powerRange', 'keyword'].some(k => f[k] !== undefined);
 }
 
 /**
@@ -356,7 +357,7 @@ export function underSigniPrintedPowers(state: PlayerState, topNum: string, card
   if (!stack) return [];
   return stack.slice(0, -1).flatMap(n => {
     const card = cardMap.get(n) ?? cardMap.get(base(n));
-    if (card?.Type !== 'シグニ') return [];
+    if (!isSigniCard(card)) return [];
     const p = parseInt(card.Power ?? '', 10);
     return Number.isFinite(p) ? [p] : [];
   });

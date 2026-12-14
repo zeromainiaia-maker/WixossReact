@@ -1,3 +1,4 @@
+import { isSigniCard } from '../../../utils/cardType';
 import { dropUnboundLrigGrants } from '../../../engine/grantedStore';
 import { countAcceToTrash, countCharmsToTrash, countCoinsGained, countEnergyLeftZone, countEnergyToTrash, countLrigUnderMoved, countMagicBoxesFlipped, countMilledFromDeck, countMovedToDeck, countMovedToDeckFromField, countRefresh, detectBanishedSigni, detectBloomedSigni, detectCardAttached, detectDeckShuffled, detectDeckTrashed, detectEnergyAdded, detectEnergyAddedWithSource, detectEnergyFromTrash, detectEnergyTrashed, detectFacedownFlipped, detectHandAdded, detectHandTrashed, detectKeywordGained, detectLeftFieldSigni, detectLeftFieldSigniToTrash, detectLifeClothAdded, detectLifeClothMoved, detectMilledFromDeck, detectNewlyArmored, detectNewlyDowned, detectNewlyFrozen, detectNewlyUpped, detectPlacedFromEnergy, detectPlacedFromZone, detectPlacedSigni, detectPowerDecrease, detectPowerDecreaseSources, detectSoulAttached, detectTrashAdded, detectTrashedSigni, detectUnderSigniTrashed } from '../../../engine/boardDiff';
 import { liveEffectsOf } from '../../../engine/triggerCollect';
@@ -1004,7 +1005,7 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       // ON_PLAY（自身＋any_ally/any・効果配置）＋ON_BLOOM。自身【出】は呼び出し側の明示 opt-in 時だけ収集するため、
       // 同じ diff を通る通常召喚の支払い差分では二重発火しない。
       // 場出しした効果元（causeSourceCardNum）がシグニかで bySigniEffect 発火可否を判定。開花は「場に出た」扱いでないため ON_PLAY 除外。
-      const placeSourceIsSigni = battleCardMap.get(causeSourceCardNum)?.Type === 'シグニ';
+      const placeSourceIsSigni = isSigniCard(battleCardMap.get(causeSourceCardNum));
       const hostBloomedSE  = detectBloomedSigni(beforeHost, h);
       const guestBloomedSE = detectBloomedSigni(beforeGuest, g);
       // 裏向き→表向き（WXDi-P10-034）も開花と同じく「場に出た」扱いではないため ON_PLAY から除外する。

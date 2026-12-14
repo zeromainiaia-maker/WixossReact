@@ -5,7 +5,7 @@ import {executeEffect, applyRefreshOnDone, evalUseCondition, type ExecCtx} from 
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {pendingRespondsOpponent} from '../../../engine/execUtils';
 import {generateUUID} from '../battleUtils';
-import {spellUseTriggerMatches, collectEffectSpellUseTriggers} from '../../../engine/triggerCollect';
+import {spellUseTriggerMatches, triggerGateOk, collectEffectSpellUseTriggers} from '../../../engine/triggerCollect';
 import {parseGrowCost} from '../costs';
 import {findGrowFreeAction} from '../growLogic';
 import {makeFillDeployCaps} from './execCtxDeps';
@@ -181,6 +181,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
         for (const eff of srcEffsSU) {
           if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SPELL_USE')) continue;
           if (!spellUseTriggerMatches(eff, usedSpell)) continue;
+          if (!triggerGateOk(c.trigCtx(), eff, casterAfter, result.otherState, caster_id, srcNum)) continue;
           if (eff.usageLimit === 'once_per_turn' &&
               ((casterAfter.actions_done?.includes(eff.effectId)) || usedIdsSU.includes(eff.effectId))) continue;
           if (condAll(eff) && !evalUseCondition(condAll(eff)!, casterAfter, result.otherState, battleCardMap, srcNum, bs.turn_phase, spellPowers)) continue;
@@ -220,6 +221,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
           const scopeSU = eff.triggerScope ?? 'self';
           if (scopeSU !== 'any_opp' && scopeSU !== 'any') continue; // self は使用者側でのみ発火（上のブロック）
           if (!spellUseTriggerMatches(eff, usedSpellOpp)) continue;
+          if (!triggerGateOk(c.trigCtx(), eff, result.otherState, casterAfter, oppOfCasterId, srcNum)) continue;
           if (eff.usageLimit === 'once_per_turn' &&
               ((result.otherState.actions_done?.includes(eff.effectId)) || usedIdsSUOpp.includes(eff.effectId))) continue;
           if (condAll(eff) && !evalUseCondition(condAll(eff)!, result.otherState, casterAfter, battleCardMap, srcNum, bs.turn_phase, spellPowers)) continue;

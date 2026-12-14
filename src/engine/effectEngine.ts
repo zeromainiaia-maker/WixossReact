@@ -1,3 +1,4 @@
+import { cardTypeMatches, isSigniCard, isSigniType } from '../utils/cardType';
 import { addLoss, enteredAt, grantSurvives, keywordGrantAt, lossOfRemoved, mergeLoss, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, TurnPhase, FieldGrant } from '../types';
 import { signiClassesOf } from './cardClasses';
@@ -1073,8 +1074,8 @@ function matchesFilter(cardData: CardData | undefined, filter: TargetFilter | un
   if (filter.cardNames && !filter.cardNames.some(n => n.normalize('NFKC') === (cardData.CardName ?? '').normalize('NFKC'))) return false;
   if (filter.cardNum  && cardData.CardNum  !== filter.cardNum)  return false;
   if (filter.cardType) {
-    const types = Array.isArray(filter.cardType) ? filter.cardType : [filter.cardType];
-    if (!types.includes(cardData.Type as typeof types[number])) return false;
+    // 🔴2026-12-14＝種別は execUtils 版と同じ `cardTypeMatches`（旧＝完全一致＝レゾナとクラフトが「シグニ」に入らず、【常】の＋も条件も効かなかった）。
+    if (!cardTypeMatches(cardData.Type, filter.cardType)) return false;
   }
   if (filter.color) {
     const colors = Array.isArray(filter.color) ? filter.color : [filter.color];
@@ -4972,7 +4973,7 @@ export function collectEnergyTrashSubstituteInfo(
     }
 
     // ENERGY_SUBSTITUTE_WHITE_TRASH_SIGNI: 美巧シグニ→白
-    if (hasWhiteSubTrashSigni && card.Type === 'シグニ' && (card.CardClass ?? '').includes('美巧')) {
+    if (hasWhiteSubTrashSigni && isSigniCard(card) && (card.CardClass ?? '').includes('美巧')) {
       colorOverrideMap.set(instId, '白');
     }
   }
@@ -5773,6 +5774,8 @@ export function collectContinuousGrantedKeywords(
               : cardForFilter, gk.target.filter)) continue;
           // isDrive 等のゾーン状態語は cardData だけでは判定できないため、POWER_MODIFY と同じ funnel を通す。
           if (!matchesStateFilter(ownerState, zoneIdx, gk.target.filter, cardMap)) continue;
+          // 🔴2026-12-14＝「あなたの**他の**シグニは【X】を得る」（`WXDi-P11-TK02-E1`）＝付与元は得ない（旧＝`excludeSelf` を読まず自分にも付いた）。
+          if (gk.target.filter?.excludeSelf && num === srcNum) continue;
           // count:1（「このシグニ」想定）は発生源シグニ自身のみ。count:ALL は条件一致の全シグニ。
           if (!targetsAll && !(signiSet.has(srcNum) && num === srcNum)) continue;
           if (gk.target.filter?.keyword) {
@@ -6044,7 +6047,7 @@ export function collectFieldEnergySigniColorGains(
       for (const instId of ownerState.energy) {
         const baseNum = instId.includes('#') ? instId.slice(0, instId.indexOf('#')) : instId;
         const signiCard = cardMap.get(baseNum);
-        if (signiCard?.Type !== 'シグニ') continue;
+        if (!isSigniCard(signiCard)) continue;
         if (isDisonaFilter && (signiCard.Story ?? '') !== 'Dissona') continue;
         instIds.push(instId);
       }
@@ -8495,6 +8498,33 @@ export function collectGrantedFromUnderSigni(
 }
 
 /**
+ * 「このシグニはこのカードの下にある〜のシグニの…能力と、**限定条件を得る**」（`WX21-024-E2`・`underAbilityGrant.grantRestriction`）で
+ * 得ている限定条件（`Restriction` 列の文字列）。公式FAQ＝＜タウィル＞のルリグで「タマ限定」の《アークゲイン》を下に置くと、
+ * 得た限定条件を満たさないのでルール処理でトラッシュに置かれる（`limitExcess.planRestrictionLoss` が読む）。
+ */
+export function gainedRestrictionsFromUnder(
+  stack: readonly string[] | null | undefined,
+  effectsMap: Map<string, CardEffect[]>,
+  cardMap: Map<string, CardData>,
+): string[] {
+  if (!stack || stack.length < 2) return [];
+  const base = (n: string) => (n.includes('#') ? n.slice(0, n.indexOf('#')) : n);
+  const top = stack[stack.length - 1];
+  const out: string[] = [];
+  for (const eff of (effectsMap.get(top) ?? effectsMap.get(base(top)) ?? [])) {
+    if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'STUB') continue;
+    const spec = (eff.action as import('../types/effects').StubAction).underAbilityGrant;
+    if (!spec?.grantRestriction) continue;
+    for (const un of stack.slice(0, -1)) {
+      const card = cardMap.get(un) ?? cardMap.get(base(un));
+      if (!card || (spec.filter && !matchesFilter(card, spec.filter))) continue;
+      if (card.Restriction && card.Restriction !== '-') out.push(card.Restriction);
+    }
+  }
+  return out;
+}
+
+/**
  * ALL_CARDS_COLOR_CHANGE_BLACK: フィールド上のシグニが ALL_CARDS_COLOR_CHANGE_BLACK CONTINUOUS 効果を
  * 持ちアクティブであれば true を返す。そのプレイヤーのすべてのカードは黒でもある。
  */
@@ -9307,7 +9337,7 @@ export function applyDeclaredZoneClassOverride(
       }
       for (const cn of pool) {
         const t = cardMap.get(cn)?.Type;
-        if (t === 'シグニ' || t === 'レゾナ') affectedNums.add(cn);
+        if (isSigniType(t)) affectedNums.add(cn);
       }
     }
   };
@@ -9416,7 +9446,7 @@ export function applyLevelReferenceAliases(
   const aliasOf = new Map<string, number[]>();
   for (const n of zones) {
     const card = cardMap.get(n);
-    if (!card || card.Type !== 'シグニ') continue;
+    if (!card || !isSigniCard(card)) continue;
     const lv: number[] = [];
     const add = (min: number, max: number) => { for (let v = min; v <= max; v++) lv.push(v); };
     for (const eff of effsOf(n)) { const sp = specOf(eff); if (sp && !sp.filter) add(sp.min, sp.max); }

@@ -1,8 +1,9 @@
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝シグニアタックのバトル解決（`resolvePendingSigniBattleFor`・1,588行）を
 //   `BattleScreen` から**逐語で移設**し、材料と I/O を `PerformCtx` で注入にした（人間・CPU 共用）。
 // ⚠可否の判定はここに書かない。⚠`loading` の確認は画面のラッパ。
+import { isResonaType } from '../../../utils/cardType';
 import { isDefeatPrevented } from '../../../engine/defeatPrevention';
-import { liveAutoEffectsOf } from '../../../engine/triggerCollect';
+import { liveAutoEffectsOf, triggerGateOk } from '../../../engine/triggerCollect';
 import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
@@ -801,7 +802,7 @@ export async function resolvePendingSigniBattleFor(
           } else {
             // RESONANCE_LEAVE_SELF_TRASH_SUBSTITUTE: 宇宙レゾナ場離れを代替シグニのトラッシュで回避
             const opTopCardData = opTopCardNum ? battleCardMap.get(opTopCardNum) : null;
-            const resonaSubCardNum = (opTopCardData?.Type === 'レゾナ' && (opTopCardData?.CardClass ?? '').includes('宇宙'))
+            const resonaSubCardNum = (isResonaType(opTopCardData?.Type) && (opTopCardData?.CardClass ?? '').includes('宇宙'))
               ? (() => {
                   for (const stack of fieldSigniStacks(opS)) {
                     const top = stack?.at(-1);
@@ -1417,6 +1418,16 @@ export async function resolvePendingSigniBattleFor(
       // ヘブンヘブン判定: アタッカーダウン後に全クロスシグニがダウン状態か確認
       // Phase 2では my はすでにシグニダウン済みのため my をそのまま使用
       const heavenEntries: StackEntry[] = [];
+      // 🔴2026-12-14＝《ターン１回》の消費。旧＝ヘブンの収集だけ回数を見ておらず、アップして再びヘブンすると8効果が何度でも発動した。
+      const heavenUsed: string[] = [];
+      const heavenGateOk = (e: import('../../../types/effects').CardEffect, num: string): boolean => {
+        if (!triggerGateOk(mkTrigCtx(), e, myS, newOpState, attackerId, num)) return false;
+        const max = e.usageLimit === 'once_per_turn' ? 1 : e.usageLimit === 'twice_per_turn' ? 2 : Infinity;
+        if (max === Infinity) return true;
+        if ([...(newMyState.actions_done ?? []), ...heavenUsed].filter(id => id === e.effectId).length >= max) return false;
+        heavenUsed.push(e.effectId);
+        return true;
+      };
       const attackerCard = battleCardMap.get(myTopNum);
       if (cardHasCrossIcon(attackerCard)) {
         const stateAfterDown: PlayerState = myS;
@@ -1435,6 +1446,7 @@ export async function resolvePendingSigniBattleFor(
                 // 自己スコープ（「**このシグニ**が《ヘブン》したとき」）だけをここで拾う。
                 // 味方監視（`any_ally`）は下の watcher ループが担当＝ここで拾うと二重発火する。
                 if ((e.triggerScope ?? 'self') !== 'self') continue;
+                if (!heavenGateOk(e, cardNum)) continue;
                 heavenEntries.push({
                   id: generateUUID(),
                   playerId: attackerId,
@@ -1471,6 +1483,7 @@ export async function resolvePendingSigniBattleFor(
                     if (Object.keys(restFilterH).length > 0
                       && !heavenCards.some(c => matchesFilter(c, restFilterH))) continue;
                   }
+                  if (!heavenGateOk(e, watcherNum)) continue;
                   heavenEntries.push({
                     id: generateUUID(),
                     playerId: attackerId,
@@ -1482,6 +1495,7 @@ export async function resolvePendingSigniBattleFor(
                 }
               }
             }
+            if (heavenUsed.length > 0) newMyState.actions_done = [...(newMyState.actions_done ?? []), ...heavenUsed];
             if (heavenEntries.length > 0 || crossZones.length >= 2) {
               appendBattleLogs([`ヘブンヘブン！ ${heavenZoneNums.map(n => battleCardMap.get(n)?.CardName ?? n).join(' & ')}`]);
               // heaven_state を更新
@@ -1609,6 +1623,8 @@ export async function resolvePendingSigniBattleFor(
             // 犠牲/リダイレクトで実際の対象ゾーンが変わった場合も同じ opZoneIndex を正面として扱う）と
             // 一致する場合は発火しない（WX17-032「正面以外のシグニをバニッシュしたとき」）。
             if (eff.triggerCondition?.banishedNotFront && banishedZoneIdxBB === opZoneIndex) continue;
+            // 🔴2026-12-14＝ターン・【絆自】（`WX25-CP1-040-E3`）・英知（`WX17-046-E2`）・発動条件。旧＝発動条件しか見ていなかった。
+            if (!triggerGateOk(mkTrigCtx(), eff, newMyState, newOpState, attackerId, topNumBB)) continue;
             // condition を持つAUTOは条件を満たす場合のみ収集（例: WXK04-044 血晶武装中のみアップ）
             if (condAll(eff) && !evalUseCondition(condAll(eff)!, newMyState, newOpState, battleCardMap, topNumBB, bs.turn_phase, effectivePowers)) continue;
             if (eff.usageLimit === 'once_per_turn') usedIdsBB.push(eff.effectId);
@@ -1748,6 +1764,7 @@ export async function resolvePendingSigniBattleFor(
             // triggerFilter: バトル相手のシグニのレベル/パワー条件（WX04-099=レベル2以下／WX05-047=レベル4／WXDi-P14-062=パワー10000以上）
             if (eff.triggerFilter && !matchesFilter(battleCardMap.get(battleOpponentNum), eff.triggerFilter, effectivePowers.get(battleOpponentNum))) continue;
             // 「あなたのターンの間」(IS_MY_TURN) / 「対戦相手のターンの間」(IS_OPPONENT_TURN) のターン判定
+            if (!triggerGateOk(mkTrigCtx(), eff, ownerSt, otherSt, playerId, cardNum)) continue;
             if (condHasBattle(eff.condition, 'IS_MY_TURN') && !isControllerTurnPlayer) continue;
             if (condHasBattle(eff.condition, 'IS_OPPONENT_TURN') && isControllerTurnPlayer) continue;
             // condition を持つAUTOは発動条件を満たす場合のみ収集（「このターンに手札を2枚以上捨てていたかぎり…を得る」等の付与AUTO）

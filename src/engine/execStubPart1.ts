@@ -1,3 +1,4 @@
+import { isSigniCard } from '../utils/cardType';
 import { fieldSigniStacks, placeUnderFieldSigni, placeUnderZone } from './cheerZoneView';
 import { signiClassesOf } from './cardClasses';
 import type { Owner, PlayerState, PendingInteractionDef, TargetScope } from '../types';
@@ -406,7 +407,7 @@ export function execStubPart1(
         : undefined;
       const levels = [...new Set((host?.slice(0, -1) ?? [])
         .map(cn => cardOf(ctx.cardMap, cn))
-        .filter(card => card?.Type === 'シグニ')
+        .filter(card => isSigniCard(card))
         .map(card => parseInt(card?.Level ?? '', 10))
         .filter(Number.isFinite))];
       selectFilter = levels.length > 0
@@ -505,7 +506,7 @@ export function execStubPart1(
     }
     const trashPowerOk = (n: string): number | null => {
       const c = cardOf(ctx.cardMap, n);
-      if (!c || c.Type !== 'シグニ') return null;
+      if (!c || !isSigniCard(c)) return null;
       if (clsPFSP && !(c.CardClass ?? '').includes(clsPFSP)) return null;
       const p = Number.parseInt(c.Power ?? '', 10);
       return Number.isFinite(p) ? p : null;
@@ -1362,7 +1363,7 @@ export function execStubPart1(
     const oppHandTD = ctx.otherState.hand;
     const discardTD = oppHandTD.filter(cn => {
       const c = cardOf(ctx.cardMap, cn);
-      if (c?.Type !== 'シグニ' || parseInt(c?.Level ?? '0', 10) !== lvlTD) return false;
+      if (!isSigniCard(c) || parseInt(c?.Level ?? '0', 10) !== lvlTD) return false;
       // 🆕§5.3 `O-312`＝「**《ガードアイコン》を持たず**〜すべてのシグニ」（`declareDiscardFilter:{noGuard:true}`）。
       return !stub.declareDiscardFilter || matchesFilter(c, stub.declareDiscardFilter);
     });
@@ -1917,7 +1918,7 @@ export function execStubPart1(
     if (specUC.op === 'energy_signi_to_deck_top') {
       const candUC = ctx.ownerState.energy.filter(cn => {
         const card = cardOf(ctx.cardMap, cn);
-        if (card?.Type !== 'シグニ') return false;
+        if (!isSigniCard(card)) return false;
         return !specUC.filter || matchesFilter(card, specUC.filter);
       });
       if (candUC.length === 0) return done(addLog(ctx, 'エナゾーンに該当するシグニなし'));
@@ -2376,7 +2377,7 @@ export function execStubPart1(
     // トラッシュから黒のシグニをN枚選択して手札へ（SELECT_TARGETで選ばせる）
     const blackTrashCands = newCtx.ownerState.trash.filter(cn => {
       const c = newCtx.cardMap.get(cn);
-      return c?.Type === 'シグニ' && (c.Color ?? '').includes('黒');
+      return isSigniCard(c) && (c.Color ?? '').includes('黒');
     });
     if (blackTrashCands.length === 0) return done(addLog(newCtx, 'トラッシュに黒シグニなし'));
     const pickN = Math.min(removed, blackTrashCands.length);
@@ -2463,7 +2464,7 @@ export function execStubPart1(
   if (stub.id === 'SUMMON_FROM_TRASH_TO_HAND_BLACK') {
     const blackSigni = ctx.ownerState.trash.filter(cn => {
       const c = ctx.cardMap.get(cn);
-      return c?.Type === 'シグニ' && (c.Color ?? '').includes('黒');
+      return isSigniCard(c) && (c.Color ?? '').includes('黒');
     });
     if (blackSigni.length === 0) return done(addLog(ctx, 'トラッシュに黒シグニなし'));
     const addHAct: AddToHandAction = { type: 'ADD_TO_HAND', owner: 'self' };
@@ -2537,7 +2538,7 @@ export function execStubPart1(
   // ベット時は2枚、非ベットは1枚。空きゾーン数・候補数で上限。選択した各カードを INTERNAL_PLACE_PUPPET で配置。
   if (stub.id === 'STEAL_OPP_TRASH_PUPPET') {
     const pp = stub.puppetParams;
-    let oppTrashSPP = ctx.otherState.trash.filter(cn => cardOf(ctx.cardMap, cn)?.Type === 'シグニ');
+    let oppTrashSPP = ctx.otherState.trash.filter(cn => isSigniCard(cardOf(ctx.cardMap, cn)));
     // filter: 原文の静的な絞り込み（「レベル３以下の」「＜美巧＞ではない」）。2026-08-18・§5d-0 (i)
     if (pp?.filter) oppTrashSPP = oppTrashSPP.filter(cn => matchesFilter(cardOf(ctx.cardMap, cn), pp.filter));
     // levelLteTrigger: トリガー元シグニ（バニッシュしたシグニ）のレベル以下に候補を限定
@@ -3545,7 +3546,7 @@ export function execStubPart1(
       revealedRU.push(cn);
       const card = ctx.cardMap.get(cn);
       let stop = false;
-      if (specRU.until === 'signi' && card?.Type === 'シグニ') {
+      if (specRU.until === 'signi' && isSigniCard(card)) {
         if (!specRU.signiClass || card?.CardClass?.includes(specRU.signiClass)) {
           if (specRU.signiLevel === undefined || parseInt(card?.Level ?? '0') === specRU.signiLevel) {
             hitCountRU++;
@@ -4006,7 +4007,7 @@ export function execStubPart1(
       const tallyDFL = new Map<string, number>();
       for (const cn of ctx.lastProcessedCards ?? []) {
         const c = cardOf(ctx.cardMap, cn);
-        if (c?.Type !== 'シグニ' || !c.CardClass) continue;
+        if (!isSigniCard(c) || !c.CardClass) continue;
         // 🆕2026-10-23＝宣言の候補も下位のクラス（`cardClasses.ts`）。
         for (const t of signiClassesOf(c.CardClass)) tallyDFL.set(t, (tallyDFL.get(t) ?? 0) + 1);
       }
@@ -4031,7 +4032,7 @@ export function execStubPart1(
     const classSetDCLS = new Set<string>();
     const addClassesDCLS = (cn: string) => {
       const c = ctx.cardMap.get(cn);
-      if (c?.Type !== 'シグニ' || !c.CardClass) return;
+      if (!isSigniCard(c) || !c.CardClass) return;
       signiClassesOf(c.CardClass).forEach(t => classSetDCLS.add(t));
     };
     [...ctx.ownerState.trash, ...ctx.ownerState.hand].forEach(addClassesDCLS);
@@ -4121,7 +4122,7 @@ export function execStubPart1(
     if (!cls) return done(addLog(ctx, 'クラス未宣言（スキップ）'));
     const matchTR = (cn: string, lv: number) => {
       const c = ctx.cardMap.get(cn);
-      if (!c || c.Type !== 'シグニ') return false;
+      if (!c || !isSigniCard(c)) return false;
       if (!c.CardClass?.includes(cls)) return false;
       // Guard列は '1'/'0' 形式（GuardIconというフィールドは存在せず、ガード除外が無効だった）
       if (c.Guard === '1') return false;
@@ -4152,7 +4153,7 @@ export function execStubPart1(
     const restDP = ctx.ownerState.deck.slice(3);
     const matchDP = top3DP.filter(cn => {
       const c = ctx.cardMap.get(cn);
-      return c?.Type === 'シグニ' && c.CardClass?.includes(clsDP);
+      return isSigniCard(c) && c.CardClass?.includes(clsDP);
     });
     const nonMatchDP = top3DP.filter(cn => !matchDP.includes(cn));
     if (matchDP.length === 0) {

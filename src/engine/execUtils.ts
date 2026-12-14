@@ -1,3 +1,4 @@
+import { cardTypeMatches, isSigniCard } from '../utils/cardType';
 import { grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
 import { cardHasAbilityIcon, isCrossZone, keySlotCardNums } from './effectEngine';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
@@ -1705,13 +1706,8 @@ export function matchesFilter(
     if (!filter.anyOf.some(sub => matchesFilter(card, sub, effectivePower, classOverride, allZoneClassOverrides, effectiveLevel))) return false;
   }
   if (filter.cardType) {
-    const types = Array.isArray(filter.cardType) ? filter.cardType : [filter.cardType];
-    // レゾナは「シグニの一種」＝場のレゾナは cardType:'シグニ' フィルタの対象に含む
-    // （「あなたの＜宇宙＞のシグニ」等がレゾナも選べる。WX25-P2-068/070「それがレゾナの場合、代わりに」）。
-    // 逆（cardType:'レゾナ' フィルタ）はレゾナのみ＝非対称。この向きだけ緩める。
-    const typeMatch = types.includes(card.Type as (typeof types)[number])
-      || (card.Type === 'レゾナ' && types.includes('シグニ' as (typeof types)[number]));
-    if (!typeMatch) return false;
+    // レゾナ・クラフトは「シグニの一種」（「レゾナ」はレゾナだけ＝非対称）。判定は `cardTypeMatches` の1本。
+    if (!cardTypeMatches(card.Type, filter.cardType)) return false;
   }
   if (filter.excludeResona && card.Type?.includes('レゾナ')) return false;
   if (filter.color) {
@@ -2139,7 +2135,7 @@ export function beatSigniFromTrashCandidates(
   const eff = filter ?? { cardType: 'シグニ' };
   return state.trash.flatMap((n, i) => {
     const c = cardOf(cardMap, n);
-    return c && c.Type === 'シグニ' && matchesFilter(c, eff) ? [i] : [];
+    return c && isSigniCard(c) && matchesFilter(c, eff) ? [i] : [];
   });
 }
 
@@ -2259,7 +2255,7 @@ export function addBarrierTokens(freeZone: string[] | undefined, base: string, c
  */
 export function deckSigniOverrideLevel(state: PlayerState, card: CardData | undefined): number | undefined {
   const ov = state.deck_signi_level_override;
-  if (!ov || !card || card.Type !== 'シグニ') return undefined;
+  if (!ov || !card || !isSigniCard(card)) return undefined;
   if (ov.class !== '*' && !(card.CardClass ?? '').includes(ov.class)) return undefined;
   return ov.level;
 }
@@ -3859,7 +3855,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       if (!srcCardPBC) return false;
       if (cond.sourceCardTypes && !cond.sourceCardTypes.includes(srcCardPBC.Type)) return false;
       if (!cond.cardClass) return true;
-      if (srcCardPBC.Type !== 'シグニ') return false;
+      if (!isSigniCard(srcCardPBC)) return false;
       const wantedClass = cond.cardClass;
       return (srcCardPBC.CardClass ?? '').split(/[/／]/).map(s => s.trim()).some(c => c.includes(wantedClass));
     }
@@ -4069,7 +4065,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
     case 'LAST_PROCESSED_SIGNI_LEVEL_PARITY_DIFFERS_FROM_DECLARED': {
       const signi = (ctx.lastProcessedCards ?? [])
         .map(cn => ctx.cardMap.get(cn))
-        .find(card => card?.Type === 'シグニ');
+        .find(card => isSigniCard(card));
       const declared = ctx.ownerState.declared_number;
       if (!signi || (declared !== 0 && declared !== 1)) return false;
       const level = parseInt(signi.Level ?? '', 10);
@@ -4082,7 +4078,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
         : (ctx.lastProcessedCards ?? []);
       const sum = processed.reduce((acc, cn) => {
         const c = cardOf(ctx.cardMap, cn);
-        if (c?.Type !== 'シグニ') return acc;
+        if (!isSigniCard(c)) return acc;
         return acc + (parseInt(c.Level ?? '0', 10) || 0);
       }, 0);
       return cmp(sum, cond.operator, cond.value);
@@ -4093,15 +4089,15 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       const levels = new Set<number>();
       for (const cn of processedTDL) {
         const c = ctx.cardMap.get(cn);
-        if (c?.Type !== 'シグニ') continue;
+        if (!isSigniCard(c)) continue;
         levels.add(parseInt(c.Level ?? '0', 10) || 0);
       }
       if (cond.allSameLevel) {
-        const signiCount = processedTDL.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ').length;
+        const signiCount = processedTDL.filter(cn => isSigniCard(ctx.cardMap.get(cn))).length;
         return signiCount > 0 && levels.size === 1;
       }
       if (cond.allSigniDistinct) {
-        const signiCount = processedTDL.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ').length;
+        const signiCount = processedTDL.filter(cn => isSigniCard(ctx.cardMap.get(cn))).length;
         return levels.size === signiCount;
       }
       return levels.size >= cond.count;
@@ -4112,7 +4108,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       let nTS = 0;
       for (const cn of processedTS) {
         const c = ctx.cardMap.get(cn);
-        if (c?.Type !== 'シグニ') continue;
+        if (!isSigniCard(c)) continue;
         if (c.CardClass?.includes(cond.story)) nTS++;
       }
       return nTS >= cond.count;
@@ -4206,7 +4202,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
           : cond.filter;
         if (!matchesFilter(card, cardFilter)) return false;
         if (cond.levelLteCenterLrig) {
-          if (centerLevel === undefined || card?.Type !== 'シグニ') return false;
+          if (centerLevel === undefined || !isSigniCard(card)) return false;
           const level = parseInt(card.Level ?? '', 10);
           if (!Number.isFinite(level) || level > centerLevel) return false;
         }

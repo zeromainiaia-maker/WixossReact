@@ -1,3 +1,4 @@
+import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import type { PlayerState, TargetScope, SigniZoneBlock, CardData } from '../types';
 import { fieldSigniStacks, isZoneFrozen, placeUnderFieldSigni } from './cheerZoneView';
 import { addSigniZoneBlock } from '../screens/battle/signiZoneBlock';
@@ -184,7 +185,7 @@ export function execStubPart2(
     const topCard = ctx.ownerState.deck[0];
     const topData = ctx.cardMap.get(topCard);
     const topLv = parseInt(topData?.Level ?? '-1');
-    if (declaredLv !== undefined && topData?.Type === 'シグニ' && topLv === declaredLv) {
+    if (declaredLv !== undefined && isSigniCard(topData) && topLv === declaredLv) {
       const newDeck = ctx.ownerState.deck.slice(1);
       // 宣言数字はこのデッキトップ判定で消費する。⚠**§6.4 O-41 で宣言値の保存先は `declared_number` へ分離済み**
       //   ＝この consume は旧保存先（`declared_guard_restrict_level`）に残った値を掃除する後方互換の1本。
@@ -204,7 +205,7 @@ export function execStubPart2(
     const oppHandLOD = ctx.otherState.hand;
     const candsLOD = oppHandLOD.filter(cn => {
       const c = ctx.cardMap.get(cn);
-      if (c?.Type !== 'シグニ') return false;
+      if (!isSigniCard(c)) return false;
       if (declaredLvLOD !== undefined) {
         return parseInt(c.Level ?? '-1') === declaredLvLOD;
       }
@@ -225,7 +226,7 @@ export function execStubPart2(
     const topDataDTE = ctx.cardMap.get(topCardDTE);
     const topLvDTE = parseInt(topDataDTE?.Level ?? '-1');
     const topNameDTE = topDataDTE?.CardName ?? topCardDTE;
-    if (topDataDTE?.Type === 'シグニ' && declaredLvDTE !== undefined && topLvDTE === declaredLvDTE) {
+    if (isSigniCard(topDataDTE) && declaredLvDTE !== undefined && topLvDTE === declaredLvDTE) {
       const newDeckDTE = ctx.ownerState.deck.slice(1);
       const newOwnerDTE = { ...ctx.ownerState, deck: newDeckDTE, energy: [...ctx.ownerState.energy, topCardDTE] };
       return done(addLog({ ...ctx, ownerState: newOwnerDTE },
@@ -786,8 +787,8 @@ export function execStubPart2(
   if (stub.id === 'REVEALED_SIGNI_TO_FIELD_REST_TRASH') {
     const revealedRSTF = ctx.lastProcessedCards ?? [];
     if (revealedRSTF.length === 0) return done(addLog(ctx, '公開カードなし（REVEALED_SIGNI_TO_FIELD_REST_TRASH）'));
-    const signiRSTF = revealedRSTF.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
-    const nonSigniRSTF = revealedRSTF.filter(cn => ctx.cardMap.get(cn)?.Type !== 'シグニ');
+    const signiRSTF = revealedRSTF.filter(cn => isSigniCard(ctx.cardMap.get(cn)));
+    const nonSigniRSTF = revealedRSTF.filter(cn => !isSigniCard(ctx.cardMap.get(cn)));
     let newOwnerRSTF = ctx.ownerState;
     // シグニをフィールドへ（空きゾーンへ順番に配置）
     const fieldRSTF = [...newOwnerRSTF.field.signi] as (string[] | null)[];
@@ -958,7 +959,7 @@ export function execStubPart2(
   if (stub.id === 'LOOK_TOP_SIGNI_TO_FIELD') {
     const topNLTSTF = 3;
     const topCardsLTSTF = ctx.ownerState.deck.slice(0, topNLTSTF);
-    const firstSigniLTSTF = topCardsLTSTF.find(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
+    const firstSigniLTSTF = topCardsLTSTF.find(cn => isSigniCard(ctx.cardMap.get(cn)));
     if (!firstSigniLTSTF) return done(addLog(ctx, `デッキ上${topNLTSTF}枚にシグニなし`));
     const emptyZoneLTSTF = ctx.ownerState.field.signi.findIndex(z => !z || z.length === 0);
     if (emptyZoneLTSTF < 0) return done(addLog(ctx, '空きシグニゾーンなし'));
@@ -2246,19 +2247,19 @@ export function execStubPart2(
     const deckCSIF = ctx.ownerState.deck;
     if (deckCSIF.length === 0) return done(addLog(ctx, 'デッキなし'));
     const topCSIF = deckCSIF.slice(0, Math.min(3, deckCSIF.length));
-    const signiTopCSIF = topCSIF.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
+    const signiTopCSIF = topCSIF.filter(cn => isSigniCard(ctx.cardMap.get(cn)));
     if (signiTopCSIF.length === 0) return done(addLog(ctx, 'デッキ上3枚にシグニなし'));
     const newSCSIF: PlayerState = { ...ctx.ownerState, deck: deckCSIF.slice(topCSIF.length), hand: [...ctx.ownerState.hand, signiTopCSIF[0]] };
     return done(addLog({ ...ctx, ownerState: newSCSIF }, `フィールドあり→${ctx.cardMap.get(signiTopCSIF[0])?.CardName ?? signiTopCSIF[0]}を手札へ`));
   }
   // CONDITIONAL_SEARCH_IF_RESONA: フィールドにレゾナがある場合サーチ
   if (stub.id === 'CONDITIONAL_SEARCH_IF_RESONA') {
-    const hasResonaCSIR = fieldSigniStacks(ctx.ownerState).some(s => s && s.some(cn => ctx.cardMap.get(cn)?.Type === 'レゾナ'));
+    const hasResonaCSIR = fieldSigniStacks(ctx.ownerState).some(s => s && s.some(cn => isResonaType(ctx.cardMap.get(cn)?.Type)));
     if (!hasResonaCSIR) return done(addLog(ctx, 'レゾナなし（サーチなし）'));
     const deckCSIR = ctx.ownerState.deck;
     if (deckCSIR.length === 0) return done(addLog(ctx, 'デッキなし'));
     const topCSIR = deckCSIR.slice(0, Math.min(5, deckCSIR.length));
-    const signiCSIR = topCSIR.find(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
+    const signiCSIR = topCSIR.find(cn => isSigniCard(ctx.cardMap.get(cn)));
     if (!signiCSIR) return done(addLog(ctx, 'デッキ上5枚にシグニなし'));
     const restCSIR = topCSIR.filter(cn => cn !== signiCSIR);
     const newSCSIR: PlayerState = { ...ctx.ownerState, deck: [...restCSIR, ...deckCSIR.slice(topCSIR.length)], hand: [...ctx.ownerState.hand, signiCSIR] };
@@ -3410,7 +3411,7 @@ export function execStubPart2(
     }
     const seedCardDataIBS = ctxIBS.cardMap.get(seedCardIBS);
     // シグニ以外はトラッシュへ
-    if (!seedCardDataIBS || seedCardDataIBS.Type !== 'シグニ') {
+    if (!seedCardDataIBS || !isSigniCard(seedCardDataIBS)) {
       const newOwnerIBS = { ...ctxIBS.ownerState, trash: [...ctxIBS.ownerState.trash, seedCardIBS], field: { ...ctxIBS.ownerState.field, signi_seeds: newSeedsIBS } };
       return done(addLog({ ...ctxIBS, ownerState: newOwnerIBS }, `開花：シグニでないためトラッシュへ`));
     }
@@ -4308,7 +4309,7 @@ export function execStubPart2(
       return resPF;
     }
     // シグニは場に出す
-    if (cardPF.Type === 'シグニ') {
+    if (isSigniType(cardPF.Type)) {
       const addPF: AddToFieldAction = { type: 'ADD_TO_FIELD', owner: 'self' };
       return exec(addPF, { ...ctx, lastProcessedCards: [cnPF] });
     }

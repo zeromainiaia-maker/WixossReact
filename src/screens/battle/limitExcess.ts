@@ -2,7 +2,7 @@ import { acceCardsAt, cloneAcceSlots } from '../../utils/acce';
 import { CHEER_ZONE, cheerCardOf } from '../../engine/cheerZone';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { applyTimedBaseLevelOverrides, calcContinuousBlockedActions, calcSigniLevels } from '../../engine/effectEngine';
+import { applyTimedBaseLevelOverrides, calcContinuousBlockedActions, calcSigniLevels, gainedRestrictionsFromUnder } from '../../engine/effectEngine';
 import { resonaLeaveDestination } from '../../engine/resonaZone';
 import { computeEffectiveLrigLimit } from './lrigLimit';
 import { declaredSigniOverride, effectiveLrigClass, meetsRestriction } from './growLogic';
@@ -283,17 +283,22 @@ export function planRestrictionLoss(
   if (!center) return { zones: [], now };
   const lrigClass = effectiveLrigClass(owner, (cardMap.get(center) ?? cardMap.get(baseNum(center)))?.CardClass);
   const zones: number[] = [];
-  const judge = (top: string, zone: number) => {
+  const judge = (stack: readonly string[], zone: number) => {
+    const top = stack[stack.length - 1];
     const card = cardMap.get(top) ?? cardMap.get(baseNum(top));
     if (!card) return;
     const ignore = hasIgnoreLrigRestriction(owner, effectsMap, 'signi', card)
       || declaredSigniOverride(owner, card.CardName).ignoreRestriction;
-    const ok = meetsRestriction(card.Restriction, lrigClass, ignore);
+    const ownOk = meetsRestriction(card.Restriction, lrigClass, ignore);
+    // 🔴2026-12-14＝下のカードの限定条件を得るシグニ（`WX21-024`・公式FAQ）。得たのは必ず場に出た後＝「変動」なので、
+    //   前回値が無くても（場に出す処理と下に置く処理が1回の書き込みにまとまっても）落とす。
+    const gainedOk = gainedRestrictionsFromUnder(stack, effectsMap, cardMap).every(r => meetsRestriction(r, lrigClass, ignore));
+    const ok = ownOk && gainedOk;
     now.set(top, ok);
-    if (!ok && prev?.get(top) === true) zones.push(zone);
+    if (!ok && (prev?.get(top) === true || (ownOk && !gainedOk))) zones.push(zone);
   };
-  owner.field.signi.forEach((stack, zi) => { const top = stack?.at(-1); if (top) judge(top, zi); });
+  owner.field.signi.forEach((stack, zi) => { if (stack?.length) judge(stack, zi); });
   const cheer = cheerCardOf(owner);
-  if (cheer) judge(cheer, CHEER_ZONE);
+  if (cheer) judge([cheer], CHEER_ZONE);
   return { zones, now };
 }

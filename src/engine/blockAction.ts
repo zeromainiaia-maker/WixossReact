@@ -1,3 +1,4 @@
+import { isSigniType } from '../utils/cardType';
 import type { CardData, PlayerState } from '../types';
 import type { CardEffect, ConditionalAction, SequenceAction, StubAction } from '../types/effects';
 
@@ -95,7 +96,7 @@ export function isSigniAutoAbility(
   //   解決するので、先に `#` を落とすと差し替え前のカードを見てしまう。素の Map 用に base も試す。
   const base = hostCardNum.includes('#') ? hostCardNum.slice(0, hostCardNum.indexOf('#')) : hostCardNum;
   const type = (cardMap.get(hostCardNum) ?? cardMap.get(base))?.Type;
-  return type === 'シグニ' || type === 'レゾナ';
+  return isSigniType(type);
 }
 
 /**

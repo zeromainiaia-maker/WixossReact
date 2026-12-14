@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
+import { isResonaType } from '../../../utils/cardType';
 
 interface RemoveZoneModalProps {
   ctx: BattleModalCtx;
@@ -37,7 +38,7 @@ export function RemoveZoneModal(p: RemoveZoneModalProps) {
                 const topCardNum = stack[stack.length - 1] ?? null;
                 const topCard = topCardNum ? battleCardMap.get(topCardNum) : null;
                 const isEmpty = stack.length === 0;
-                const isResona = topCard?.Type === 'レゾナ';
+                const isResona = isResonaType(topCard?.Type); // レゾナクラフトも含む
                 const isDisabled = isEmpty || isResona;
                 const isSel = selectedRemoveZones.has(zi);
                 return (

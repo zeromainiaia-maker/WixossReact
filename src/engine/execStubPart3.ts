@@ -1,3 +1,4 @@
+import { isResonaType, isSigniCard } from '../utils/cardType';
 import { isDefeatPrevented } from './defeatPrevention';
 import { fieldSigniStacks, placeUnderFieldSigni, placeUnderZone } from './cheerZoneView';
 import type { PlayerState, TargetScope, Owner } from '../types';
@@ -311,7 +312,7 @@ export function execStubPart3(
     const fieldSigniCS = fieldSigniStacks(ctx.ownerState)
       .map(stack => stack?.at(-1))
       .filter((cn): cn is string => !!cn);
-    const trashSigniCS = ctx.ownerState.trash.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
+    const trashSigniCS = ctx.ownerState.trash.filter(cn => isSigniCard(ctx.cardMap.get(cn)));
     // Phase 1: lastProcessedCards にフィールドシグニがなければ選択
     const fieldTargetCS = (ctx.lastProcessedCards ?? []).find(cn => fieldSigniCS.includes(cn));
     if (!fieldTargetCS) {
@@ -652,7 +653,7 @@ export function execStubPart3(
     const wxk08029TSTB = stub.value === 'WXK08-029';
     const candsTSTB = ctx.ownerState.trash.filter(cn => {
       const c = ctx.cardMap.get(cn);
-      return c?.Type === 'シグニ' && (!wxk08029TSTB || (c.CardClass ?? '').includes('悪魔'));
+      return isSigniCard(c) && (!wxk08029TSTB || (c.CardClass ?? '').includes('悪魔'));
     });
     if (candsTSTB.length === 0) return done({ ...addLog(ctx, 'トラッシュにシグニなし（TRASH_SIGNI_TO_BEAT）'), lastProcessedCards: [] });
     const noopTSTB: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
@@ -2432,7 +2433,7 @@ export function execStubPart3(
     // Phase 1: 天使シグニを抽出し、非天使は即トラッシュ、天使はSEARCHで選択
     const isAngelSNC = (cn: string) => {
       const c = ctx.cardMap.get(cn);
-      return c?.Type === 'シグニ' && !!(c.CardClass?.includes('天使'));
+      return isSigniCard(c) && !!(c.CardClass?.includes('天使'));
     };
     const angelSNC   = revealedSNC.filter(isAngelSNC);
     const nonAngelSNC = revealedSNC.filter(cn => !isAngelSNC(cn));
@@ -2484,7 +2485,7 @@ export function execStubPart3(
     const revSNC = ctx.lastProcessedCards ?? [];
     const selectedSNC = revSNC.filter(cn => {
       const c = ctx.cardMap.get(cn);
-      return c?.Type === 'シグニ' && c.CardClass?.includes('天使') && deckSNC.includes(cn);
+      return isSigniCard(c) && c.CardClass?.includes('天使') && deckSNC.includes(cn);
     });
     if (selectedSNC.length === 0) return done(addLog(ctx, '天使シグニ選択なし'));
     // Phase 2 へ: カードを1枚ずつ手札 or エナへ
@@ -2520,7 +2521,7 @@ export function execStubPart3(
     const oppHandDBPM = ctx.otherState.hand;
     const matchingDBPM = oppHandDBPM.filter(cn => {
       const c = ctx.cardMap.get(cn);
-      return c?.Type === 'シグニ' && parseInt(c.Power ?? '0', 10) === targetPowerDBPM;
+      return isSigniCard(c) && parseInt(c.Power ?? '0', 10) === targetPowerDBPM;
     });
     if (matchingDBPM.length === 0) {
       return done(addLog(ctx, `相手手札にパワー${targetPowerDBPM}のシグニなし（DISCARD_BY_POWER_MATCH）`));
@@ -2623,7 +2624,7 @@ export function execStubPart3(
   // ACTIVATE_COST_ZERO_BLACK: トラッシュのシグニを選択→次の起動コストを《黒×0》に
   if (stub.id === 'ACTIVATE_COST_ZERO_BLACK') {
     if (!ctx.lastProcessedCards?.length) {
-      const trashSigniACZB = ctx.ownerState.trash.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
+      const trashSigniACZB = ctx.ownerState.trash.filter(cn => isSigniCard(ctx.cardMap.get(cn)));
       if (trashSigniACZB.length === 0) return done(addLog(ctx, 'トラッシュにシグニなし（ACTIVATE_COST_ZERO_BLACK）'));
       const contACZB: StubAction = { type: 'STUB', id: 'ACTIVATE_COST_ZERO_BLACK' };
       return needsInteraction(addLog(ctx, 'コスト0にするシグニを選択（トラッシュから）'), {
@@ -2681,7 +2682,7 @@ export function execStubPart3(
     if (!topRR) return done(addLog(ctx, 'デッキにカードがない'));
     const cardRR = cardOf(ctx.cardMap, topRR);
     const ctxRR = addLog(ctx, `デッキの一番上を公開：${cardRR?.CardName ?? topRR}`);
-    if (cardRR?.Type !== 'シグニ') return done(ctxRR);
+    if (!isSigniCard(cardRR)) return done(ctxRR);
     const lvRR = Number.parseInt(cardRR.Level ?? '', 10);
     const hitRR = tableRR.find(t => t.level === lvRR);
     if (!hitRR) return done(ctxRR);
@@ -2819,7 +2820,7 @@ export function execStubPart3(
       const hit = ctx.ownerState.energy.find(cn => {
         if (usedCZ.has(cn)) return false;
         const c = cardOf(ctx.cardMap, cn);
-        return c?.Type === 'シグニ' && (c.Color ?? '').includes(color) && (c.CardClass ?? '').includes(specCZ.story);
+        return isSigniCard(c) && (c.Color ?? '').includes(color) && (c.CardClass ?? '').includes(specCZ.story);
       });
       if (!hit) break;
       usedCZ.add(hit); payCZ.push(hit);
@@ -2875,7 +2876,7 @@ export function execStubPart3(
       //   旧＝表向きにしたカードでゾーンを**上書き**し、居たシグニがゲームから消えた（自己対戦の VANISH・《ちより　第三章》）。
       if (ctx.ownerState.field.signi[zone]?.length) return [];
       const cardData = cardOf(ctx.cardMap, mbCard);
-      return cardData?.Type === 'シグニ' && matchesFilter(cardData, stub.magicBoxReveal!.filter)
+      return isSigniCard(cardData) && matchesFilter(cardData, stub.magicBoxReveal!.filter)
         ? [zone] : [];
     });
     if (eligibleZones.length === 0) {
@@ -2928,7 +2929,7 @@ export function execStubPart3(
       const cardData = cardOf(ctx.cardMap, mbCard);
       // 中身がシグニでない、またはpayloadのクラス等を満たさないMBは裏向きのまま残す。
       // 不明なカードも場へ出さない（旧実装は cardMap miss を通す fail-open だった）。
-      if (!cardData || cardData.Type !== 'シグニ'
+      if (!cardData || !isSigniCard(cardData)
           || (stub.magicBoxReveal?.filter && !matchesFilter(cardData, stub.magicBoxReveal.filter))) continue;
       newSigniReveal[i] = [mbCard];
       newMBsReveal[i] = null;
@@ -3350,7 +3351,7 @@ export function execStubPart3(
   }
   // INTERNAL_TRASH_SIGNI_TO_HAND: トラッシュからシグニ1枚を手札へ（CONDITIONAL_MULTI_CHOOSE系）
   if (stub.id === 'INTERNAL_TRASH_SIGNI_TO_HAND') {
-    const signiTrashTSTH = ctx.ownerState.trash.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
+    const signiTrashTSTH = ctx.ownerState.trash.filter(cn => isSigniCard(ctx.cardMap.get(cn)));
     if (signiTrashTSTH.length === 0) return done(addLog(ctx, 'トラッシュにシグニなし'));
     const addHandTSTH: AddToHandAction = { type: 'ADD_TO_HAND', owner: 'self' };
     return needsInteraction(addLog(ctx, 'トラッシュからシグニを手札に加える'), {
@@ -3424,7 +3425,7 @@ export function execStubPart3(
     const topRTLR = ctx.ownerState.deck[0];
     if (!topRTLR) return done(addLog(ctx, 'デッキが空（公開不可）'));
     const cardRTLR = ctx.cardMap.get(topRTLR);
-    const isSigniRTLR = cardRTLR?.Type === 'シグニ';
+    const isSigniRTLR = isSigniCard(cardRTLR);
     const lvRTLR = isSigniRTLR ? (parseInt(cardRTLR?.Level ?? '0') || 0) : 0;
     const curRTLR = addLog(ctx, `デッキトップ公開: ${cardRTLR?.CardName ?? topRTLR}（${isSigniRTLR ? `レベル${lvRTLR}` : 'シグニ以外'}）`);
     if (!isSigniRTLR) return done(curRTLR);
@@ -3473,7 +3474,7 @@ export function execStubPart3(
     const specSRLD = stub.resonaSummon;
     const candsSRLD = (ctx.ownerState.lrig_deck ?? []).filter(cn => {
       const c = cardOf(ctx.cardMap, cn);
-      if (!c || c.Type !== 'レゾナ') return false;
+      if (!c || !isResonaType(c?.Type)) return false;
       if (pairedFaceBlocksSummon(ctx.ownerState, cn)) return false;   // 両面レゾナのもう片方が出ている
       if (specSRLD?.filter && !matchesFilter(c, specSRLD.filter)) return false;
       // 🆕2026-12-05（レガシーのレゾナ確認）＝無視するのは**出現条件だけ**＝レベル・リミット・体数・配置禁止は効く（`R-48`）。
@@ -3673,7 +3674,7 @@ export function execStubPart3(
     const maxLvSFE = stub.summonFromEnergy?.maxLevel;
     const signiInEnaSFE = ctx.ownerState.energy.filter(cn => {
       const c = ctx.cardMap.get(cn);
-      if (!c || c.Type !== 'シグニ') return false;
+      if (!c || !isSigniCard(c)) return false;
       return maxLvSFE === undefined || parseInt(c.Level ?? '0') <= maxLvSFE;
     });
     if (signiInEnaSFE.length === 0) return done(addLog(ctx, 'エナゾーンにシグニなし'));
@@ -3703,7 +3704,7 @@ export function execStubPart3(
     const card = ctx.cardMap.get(bottom);
     const newOwner = { ...ctx.ownerState, deck: newDeck, trash: [...ctx.ownerState.trash, bottom] };
     const ctxIDBSM = addLog({ ...ctx, ownerState: newOwner }, `デッキ下(${card?.CardName ?? bottom})をトラッシュへ`);
-    if (card?.Type === 'シグニ') {
+    if (isSigniCard(card)) {
       const addField: AddToFieldAction = { type: 'ADD_TO_FIELD', owner: 'self' };
       return exec(addField as EffectAction, { ...ctxIDBSM, lastProcessedCards: [bottom] });
     }
@@ -3718,7 +3719,7 @@ export function execStubPart3(
     const newDeckIDBLD = deckIDBLD.slice(0, -1);
     const newOwnerIDBLD = { ...ctx.ownerState, deck: newDeckIDBLD, trash: [...ctx.ownerState.trash, bottomIDBLD] };
     let ctxIDBLD = addLog({ ...ctx, ownerState: newOwnerIDBLD }, `デッキ下(${bottomCard?.CardName ?? bottomIDBLD})をトラッシュへ`);
-    if (bottomCard?.Type === 'シグニ') {
+    if (isSigniCard(bottomCard)) {
       const lv = parseInt(bottomCard.Level ?? '0');
       const targets = [0,1,2].map(zi => ctxIDBLD.otherState.field.signi[zi]?.at(-1))
         .filter((cn): cn is string => {
@@ -5212,7 +5213,7 @@ export function execStubPart3(
   if (stub.id === 'RETURN_ANGEL_SIGNI_TO_DECK') {
     const angelCards = ctx.ownerState.trash.filter(cn => {
       const c = ctx.cardMap.get(cn);
-      return c?.Type === 'シグニ' && (c?.CardClass?.includes('天使') || c?.Story?.includes('天使'));
+      return isSigniCard(c) && (c?.CardClass?.includes('天使') || c?.Story?.includes('天使'));
     });
     if (angelCards.length < 7) {
       return done(addLog(ctx, `トラッシュの天使シグニが${angelCards.length}枚（7枚必要）→スキップ`));
@@ -5228,7 +5229,7 @@ export function execStubPart3(
   if (stub.id === 'RETURN_UNIQUE_ANGEL_SIGNI_TO_DECK') {
     const angelCardsUA = ctx.ownerState.trash.filter(cn => {
       const c = ctx.cardMap.get(cn);
-      return c?.Type === 'シグニ' && (c?.CardClass?.includes('天使') || c?.Story?.includes('天使'));
+      return isSigniCard(c) && (c?.CardClass?.includes('天使') || c?.Story?.includes('天使'));
     });
     const seenNamesUA = new Set<string>();
     const uniqueUA = angelCardsUA.filter(cn => {
@@ -6077,7 +6078,7 @@ export function execStubPart3(
     const nameLT = cdLT?.CardName ?? topLT;
     const lookedLT = addPrivateLog(addLog(ctx, 'ライフクロスの一番上を見た'), `ライフクロスの一番上：${nameLT}`);
     const skipLT = { type: 'SEQUENCE', steps: [] } as unknown as EffectAction;
-    if (cdLT?.Type === 'シグニ' && ctx.ownerState.field.signi.some(z => !z || z.length === 0)) {
+    if (isSigniCard(cdLT) && ctx.ownerState.field.signi.some(z => !z || z.length === 0)) {
       return needsInteraction(lookedLT, { type: 'CHOOSE', count: 1, options: [
         { id: 'place', label: `${nameLT}を場に出す`, action: { type: 'STUB', id: 'INTERNAL_LIFE_TOP_TO_FIELD' } as StubAction as EffectAction, available: true },
         { id: 'skip', label: '場に出さない', action: skipLT, available: true },
@@ -6471,7 +6472,7 @@ export function execStubPart3(
     const costColorsODN = stub.costColors ?? ['緑', '無'];
     const hasBikoODN = ctx.ownerState.hand.some(n => {
       const c = ctx.cardMap.get(n);
-      return c?.Type === 'シグニ' && (c.CardClass ?? '').includes('美巧');
+      return isSigniCard(c) && (c.CardClass ?? '').includes('美巧');
     });
     if (!canPayOptionalCost(costColorsODN, ctx.ownerState, ctx.cardMap) || !hasBikoODN) {
       return done(ctx); // コスト不能：何もしない（アタックはそのまま通る）
@@ -7078,7 +7079,7 @@ export function execStubPart3(
 
 /** `PLACE_TRASH_SIGNI_UNDER_ALL_WEAPON` の1体ぶん＝`zones[0]` の＜ウェポン＞の下に置くトラッシュのシグニを選ばせる（残りは value で持ち越す）。 */
 function askPtsuawPlace(ctx: ExecCtx, zones: number[]): ExecResult {
-  const trashSigni = ctx.ownerState.trash.filter(cn => ctx.cardMap.get(cn)?.Type === 'シグニ');
+  const trashSigni = ctx.ownerState.trash.filter(cn => isSigniCard(ctx.cardMap.get(cn)));
   if (trashSigni.length === 0) return done(addLog(ctx, 'トラッシュにシグニなし'));
   const [zone] = zones;
   return needsInteraction(addLog(ctx, `ウェポン（${zone === 3 ? 'チアゾーン' : `ゾーン${zone + 1}`}）下にトラッシュシグニを置く`), {

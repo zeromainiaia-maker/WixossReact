@@ -1,3 +1,4 @@
+import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import { stampAbilityRecords } from './abilityStamps';
 import { isDefeatPrevented } from './defeatPrevention';
 import { autoRiseMaterialPick, autoRisePlan, isSimpleRise, placeRiseComplex, riseDestZonesForEffect, riseFieldSetsWith, riseMaterialCandidates, riseMaterialPickValid, riseRequirementOfCard } from './riseEffectPlace';
@@ -596,7 +597,7 @@ function enforceTurnSigniLocks(ctx: ExecCtx, result: ExecResult): ExecResult {
         if (!x) return;
         const a = after();
         if (a.field.signi.some(z => z?.includes(x))) return;
-        const isResona = cardOf(ctx.cardMap, x)?.Type === 'レゾナ';
+        const isResona = isResonaType(cardOf(ctx.cardMap, x)?.Type);
         const wentHand = a.hand.includes(x) && !before.hand.includes(x);
         const wentLrigDeck = isResona && (a.lrig_deck ?? []).includes(x) && !(before.lrig_deck ?? []).includes(x);
         if (!wentHand && !wentLrigDeck) return;
@@ -687,7 +688,7 @@ function enforceAbilityGainBlock(action: EffectAction, ctx: ExecCtx, result: Exe
   let out = result;
   const isSigniKey = (k: string) => {
     const t = cardOf(ctx.cardMap, k)?.Type;
-    return t === 'シグニ' || t === 'レゾナ';
+    return isSigniType(t);
   };
   for (const side of ['self', 'opponent'] as const) {
     const holderB = side === 'self' ? ctx.ownerState : ctx.otherState;
@@ -1657,7 +1658,7 @@ export function applyEffectLeaveResonaSelfTrashSubstitute(
       if (act.id !== 'RESONANCE_LEAVE_SELF_TRASH_SUBSTITUTE') continue;
       if (!checkActiveCondition(acAll(eff)!, state, attackerState, victimOwnerTurn, ctx.cardMap, declarer)) continue;
       // 🔴**victim はレゾナ限定**＝落とすと「＜宇宙＞でない普通のシグニ」まで守る過剰実行になる。
-      if (victimCard?.Type !== 'レゾナ') continue;
+      if (!isResonaType(victimCard?.Type)) continue;
       if (!(victimCard?.CardClass ?? '').includes('宇宙')) continue;
       const removed = removeFromField(declarer, state);
       const nextState: PlayerState = { ...removed, trash: [...removed.trash, declarer] };
@@ -2755,7 +2756,7 @@ function execRevealDeckTop(a: import('../types/effects').RevealDeckTopAction, ct
   const revealed = state.deck.slice(0, Math.min(n, state.deck.length));
   const levelSum = revealed.reduce((s, num) => {
     const card = cardOf(ctx.cardMap, num);
-    if (card?.Type !== 'シグニ') return s;
+    if (!isSigniCard(card)) return s;
     const lv = parseInt(card?.Level ?? '', 10);
     return s + (isNaN(lv) ? 0 : lv);
   }, 0);
@@ -4446,7 +4447,7 @@ function resolveDynamicFilter(
       : undefined;
     const levels = [...new Set((host?.slice(0, -1) ?? [])
       .map(cn => cardOf(cardMap, cn))
-      .filter(card => card?.Type === 'シグニ')
+      .filter(card => isSigniCard(card))
       .map(card => parseInt(card?.Level ?? '', 10))
       .filter(Number.isFinite))];
     result = levels.length > 0
@@ -5450,7 +5451,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
   // BLOCK_OPP_SIGNI_FIELD_PLACE_BY_SIGNI_EFFECT: シグニ効果による自フィールドへのシグニ配置をブロック
   if (tgtOwner === 'self' && ctx.signiFieldPlaceByEffectBlocked) {
     const srcCard = ctx.sourceCardNum ? ctx.cardMap.get(ctx.sourceCardNum) : undefined;
-    if (srcCard?.Type === 'シグニ') {
+    if (isSigniCard(srcCard)) {
       return done(addLog(ctx, 'シグニ効果によるシグニ配置がブロックされた（CONT効果）'));
     }
   }
@@ -10436,7 +10437,7 @@ function execRevealUntilBanishSameLevel(
   let foundIdx = -1;
   for (let i = 0; i < state.deck.length; i++) {
     const card = ctx.cardMap.get(state.deck[i]);
-    if (card?.Type === 'シグニ' && (card.CardClass ?? '').includes(a.revealClass)) { foundIdx = i; break; }
+    if (isSigniCard(card) && (card.CardClass ?? '').includes(a.revealClass)) { foundIdx = i; break; }
   }
   if (foundIdx < 0) {
     // 見つからない：デッキ全体を見たがいない（実質シャッフルのみ）
@@ -10487,7 +10488,7 @@ function revealUntilStopIndex(
       }
       continue;
     }
-    if (card?.Type !== 'シグニ' || !filterOk) continue;
+    if (!isSigniCard(card) || !filterOk) continue;
     if (stop.kind === 'signiCount') {
       matchingCount++;
       if (matchingCount >= stop.count) return { endIndex: i, matched: true };
@@ -10660,7 +10661,7 @@ function execRevealUntilToField(a: import('../types/effects').RevealUntilToField
   let foundIdx = -1;
   for (let i = 0; i < state.deck.length; i++) {
     const card = ctx.cardMap.get(state.deck[i]);
-    if (card?.Type === 'シグニ' && (!a.revealClass || (card.CardClass ?? '').includes(a.revealClass))) { foundIdx = i; break; }
+    if (isSigniCard(card) && (!a.revealClass || (card.CardClass ?? '').includes(a.revealClass))) { foundIdx = i; break; }
   }
   // 該当シグニなし：公開した全カード（=デッキ全体）をトラッシュ。残りデッキが尽きるので繰り返し終了。
   if (foundIdx < 0) {
@@ -12140,7 +12141,7 @@ function execAttachAcce(a: AttachAcceAction, ctx: ExecCtx): ExecResult {
    if (a.fromHand) {
     const handCands = srcState.hand.filter(cn => {
       const card = ctx.cardMap.get(cn);
-      return card && card.Type === 'シグニ' && (!a.signiFilter || matchesFilter(card, a.signiFilter));
+      return card && isSigniCard(card) && (!a.signiFilter || matchesFilter(card, a.signiFilter));
     });
     if (handCands.length === 0) return done(addLog(ctx, 'アクセ可能な手札シグニなし'));
     // ステップ1: 手札からアクセカードを選択（cardNum=選ばれたアクセカード） → ステップ2: ホストシグニ選択へ
@@ -12164,7 +12165,7 @@ function execAttachAcce(a: AttachAcceAction, ctx: ExecCtx): ExecResult {
   if (a.fromEnergy) {
     const enaCands = srcState.energy.filter(cn => {
       const card = ctx.cardMap.get(cn);
-      return card && card.Type === 'シグニ' && (!a.signiFilter || matchesFilter(card, a.signiFilter));
+      return card && isSigniCard(card) && (!a.signiFilter || matchesFilter(card, a.signiFilter));
     });
     if (enaCands.length === 0) return done(addLog(ctx, 'アクセ可能なエナのシグニなし'));
     const pickFromEna: AttachAcceAction = { ...a, fromEnergy: false, _selectingAcceFromHand: true };
@@ -12187,7 +12188,7 @@ function execAttachAcce(a: AttachAcceAction, ctx: ExecCtx): ExecResult {
   if (a.fromLrigDeck) {
     const lrigDeckCands = (srcState.lrig_deck ?? []).filter(cn => {
       const card = cardOf(ctx.cardMap, cn);
-      return card && card.Type === 'シグニ' && (!a.signiFilter || matchesFilter(card, a.signiFilter));
+      return card && isSigniCard(card) && (!a.signiFilter || matchesFilter(card, a.signiFilter));
     });
     if (lrigDeckCands.length === 0) return done(addLog(ctx, 'アクセ可能なルリグデッキのシグニなし'));
     const pickFromLrigDeck: AttachAcceAction = { ...a, fromLrigDeck: false, _selectingAcceFromHand: true };
@@ -14813,7 +14814,7 @@ function resumeLookAndReorderImpl(
     const revealed = revealState.deck.slice(0, 1);
     const levelSum = revealed.reduce((sum, num) => {
       const card = cardOf(ctx.cardMap, num);
-      if (card?.Type !== 'シグニ') return sum;
+      if (!isSigniCard(card)) return sum;
       const level = parseInt(card.Level ?? '', 10);
       return sum + (Number.isNaN(level) ? 0 : level);
     }, 0);

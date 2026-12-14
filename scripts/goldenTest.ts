@@ -11,6 +11,8 @@
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
 import { effectProtectionMaterials, effectProtectionCtxFields } from '../src/screens/battle/controller/effectProtectionCtx';
+import { cardTypeMatches } from '../src/utils/cardType';
+import { performLifeBurstResponse as performLifeBurstResponseForGolden } from '../src/screens/battle/controller/performLifeBurstResponse';
 import { performKeyActivated } from '../src/screens/battle/controller/performKeyActivated';
 import { canActivateKeyEffect, listActivatableKeyEffects } from '../src/screens/battle/keyActivateGate';
 import { pickCpuKeyActivated } from '../src/screens/battle/cpuKeyActivate';
@@ -219,7 +221,7 @@ import { CPU_WATCHDOG_IDLE_MS, cpuBattleKey, lastCommitArrived, cpuShouldAct, cp
 import { cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, pickCpuHandLimitDiscards, pickCpuMulliganIndices, spellChargeKeep } from '../src/screens/battle/cpuHandLimit';
 import { cpuShouldChargeEnergy, fieldChargeAllowed, mainPhaseLrigLevel, pickCpuEnergyCharge } from '../src/screens/battle/cpuEnergyCharge';
 import { cardFeatures, cardStrength, effectValueOf, KEYWORD_VALUE, WEIGHTS as STRENGTH_WEIGHTS } from '../src/screens/battle/cpuCardStrength';
-import { calcFieldPowers, getCrossConditionText } from '../src/engine/effectEngine';
+import { calcFieldPowers, getCrossConditionText, isCrossZoneActive } from '../src/engine/effectEngine';
 import { CPU_STATE_DEFS, countCardsInState, statePlacesFor } from '../src/screens/battle/cpuPlanStates';
 import { cpuPlanBoardCtx, cpuPlanDeploysFit, planAllowsUseIn, cpuTargetCondHolds, cpuTargetCondsLabel, isEmptyCpuDeckPlan, normalizeCpuDeckPlan, planEffectPick, planDeployBonus, planTargetBonus, planUseBonus, pruneCpuDeckPlan, resolveCpuTargetMode, resolveCpuTargetSpec, PLAN_WEIGHTS, CPU_CARD_USES, CPU_COMBO_USES, withKnowledgeArtsUse } from '../src/screens/battle/cpuDeckPlan';
 import { performCpuMulligan } from '../src/screens/battle/controller/performMulligan';
@@ -12308,7 +12310,7 @@ test('collectAllyLrigAttackTriggers: アタック側の味方カードを any_al
        field: { ...mkState({}).field, lrig: [LRIG], signi: [[S1], null, null] } } as unknown as PlayerState);
   const runWith = (effs: CardEffect[], actionsDone: string[] = []) => {
     const em = new Map<string, CardEffect[]>([[S1, effs]]);
-    return collectAllyLrigAttackTriggers({ ...trigCtx(HOST), effectsMap: em }, mkAtk(actionsDone), HOST, LRIG);
+    return collectAllyLrigAttackTriggers({ ...trigCtx(HOST), effectsMap: em }, mkAtk(actionsDone), HOST, LRIG, mkState({}));
   };
   eq(runWith([mkEff('a1', 'any_ally')]).entries.length, 1, 'any_ally は拾う（これが本体の是正）');
   eq(runWith([mkEff('a1', 'any')]).entries.length, 1, 'any は拾う');
@@ -12324,7 +12326,7 @@ test('collectAllyLrigAttackTriggers: アタック側の味方カードを any_al
     const em = new Map<string, CardEffect[]>([[LRIG, [mkEff('a1', 'any_ally')]]]);
     const st = ({ ...mkState({}), field: { ...mkState({}).field, lrig: [LRIG], signi: [null, null, null],
       assist_lrig_l: [LRIG] } } as unknown as PlayerState);
-    eq(collectAllyLrigAttackTriggers({ ...trigCtx(HOST), effectsMap: em }, st, HOST, LRIG).entries.length, 0,
+    eq(collectAllyLrigAttackTriggers({ ...trigCtx(HOST), effectsMap: em }, st, HOST, LRIG, mkState({})).entries.length, 0,
        '🔴アタックしたルリグ自身は除外（二重発火の防止）');
   }
   // 🔴主語の修飾（「あなたの**白の**ルリグ」）＝`triggerFilter` を**アタックしたルリグ**へ照合する（続き475e）。
@@ -12336,9 +12338,9 @@ test('collectAllyLrigAttackTriggers: アタック側の味方カードを any_al
     const em = new Map<string, CardEffect[]>([[S1, [filtered]]]);
     const stFor = (lrigNum: string) => ({ ...mkState({}),
       field: { ...mkState({}).field, lrig: [lrigNum], signi: [[S1], null, null] } } as unknown as PlayerState);
-    eq(collectAllyLrigAttackTriggers({ ...trigCtx(HOST), effectsMap: em }, stFor(whiteLrig), HOST, whiteLrig).entries.length, 1,
+    eq(collectAllyLrigAttackTriggers({ ...trigCtx(HOST), effectsMap: em }, stFor(whiteLrig), HOST, whiteLrig, mkState({})).entries.length, 1,
        '白のルリグがアタックしたときは発火する');
-    eq(collectAllyLrigAttackTriggers({ ...trigCtx(HOST), effectsMap: em }, stFor(nonWhiteLrig), HOST, nonWhiteLrig).entries.length, 0,
+    eq(collectAllyLrigAttackTriggers({ ...trigCtx(HOST), effectsMap: em }, stFor(nonWhiteLrig), HOST, nonWhiteLrig, mkState({})).entries.length, 0,
        '🔴白でないルリグのアタックでは発火しない（triggerFilter を見ないと過剰発火）');
   }
   } finally { cursor = savedCursor; }
@@ -23590,8 +23592,9 @@ test('段2 第37バッチ 二重経路契約: engine collectorとBattleScreenは
   // ⚠§5.7 `S-5c` 第2段＝該当ループは `controller/` へ移設した（`battleScreenSource()` が両方を読む）。
   const battleSource = battleScreenSource();
   // ⚠§5.7 `S-5c` 第2段＝移設でカードマップの引数名が `ctx.cardMap` になった（**地点は1つのまま**＝較正）。
-  ok(/battleOppLifeCrashSourceMatches\(eff, topNum, crashSourceCardNum, (?:battleCardMap|ctx\.cardMap), op\)/.test(battleSource),
-    '実機のoppCrashSourcesループが検証済みのBattleScreen predicateを呼ぶ');
+  // 🔴2026-12-14＝本番も同じ collector を呼ぶ（旧＝本番だけ別の走査を手で書いていて、ルリグへの付与能力・英知・ドライブが食い違っていた）。
+  ok(/collectOppLifeCrashedTriggers\(ctx\.trigCtx\(\), op, crasherId, crashSourceCardNum, crashCause, my, oppCrashEventSize\)/.test(battleSource),
+    '本番のライフクラッシュが engine の collector を呼ぶ');
   // 🆕**第241バッチ（2026-09-09）＝`triggerFilter.isDrive` も二重経路で一致させる。**
   //   🔴この軸は**クラッシュ側の `PlayerState` が要る**（`matchesStateFilter` がゾーン番号を引く）ため、
   //   `crasherState` を渡し忘れると **fail-closed で永久に発火しない**（無言の過少実行）。
@@ -44724,6 +44727,7 @@ test('lxxxiii wave 4: live target handoff keeps the chosen other SIGNI and exclu
 }));
 
 test('task12(lxx) Batch F: any_opp watcher は watcher 所有者の効果による手札捨てだけで発火', () => {
+  const team = (t: string) => [...cardMap.values()].filter(c => c.Type === 'アシストルリグ' && (c.Team ?? '').includes(t)).map(c => c.CardNum);
   const savedCursor = cursor;
   try {
     for (const [cardNum, effectId, zone] of [
@@ -44737,7 +44741,7 @@ test('task12(lxx) Batch F: any_opp watcher は watcher 所有者の効果によ�
         eq(effect.action.type, 'CHOOSE', 'lxx 最終残：DRAW/ENERGY_CHARGE の二択も live へ採用');
       }
       const watcher = zone === 'lrig'
-        ? mkState({ lrig: [cardNum] })
+        ? (cardNum === 'WXDi-P02-030' ? mkState({ lrig: [cardNum], assistL: [team('DIAGRAM')[0]], assistR: [team('DIAGRAM')[1]] }) : mkState({ lrig: [cardNum] })) // 【チーム自】＝3人揃っていること
         : mkState({ signi: [cardNum, null, null] });
       const hit = (asCost: boolean, causeOwnerId?: string) => fired(
         collectHandDiscardTriggers(
@@ -68958,7 +68962,7 @@ test('centerLrigOnly: アシストルリグのアタックでは誘発しない�
   } as unknown as CardEffect;
   const em = new Map<string, CardEffect[]>([[WATCH, [eff]]]);
   const st: PlayerState = { ...mkState({}), field: { ...mkState({}).field, lrig: [CENTER], assist_lrig_l: [ASSIST], signi: [[WATCH], null, null] } } as unknown as PlayerState;
-  const call = (attacker: string) => collectAllyLrigAttackTriggers({ ...trigCtx(HOST), effectsMap: em }, st, HOST, attacker);
+  const call = (attacker: string) => collectAllyLrigAttackTriggers({ ...trigCtx(HOST), effectsMap: em }, st, HOST, attacker, mkState({}));
   eq(call(CENTER).entries.length, 1, 'センタールリグのアタックでは誘発する');
   eq(call(ASSIST).entries.length, 0, '🔴アシストルリグのアタックでは誘発しない（旧バグ）');
   eq((effectsMap.get('WX19-031') ?? []).find(x => x.effectId === 'WX19-031-E1')?.triggerCondition?.centerLrigOnly,
@@ -73311,8 +73315,7 @@ test('§5.3 O-192: 場のルリグ条件はアシストルリグを数える（c
   eq(bad.length, 0, `場のルリグ条件がアシストを数え落としている: ${[...new Set(bad)].slice(0, 5).join(', ')}`);
   ok(withAssist >= 50, `配列形の実物が十分ある（現在 ${withAssist}）＝この test が空振りしていない`);
   // engine の非対称そのものも凍結する（緩めるなら意図的に、この注記ごと更新すること）。
-  const eu = fs.readFileSync(join(root, 'src/engine/execUtils.ts'), 'utf8');
-  ok(eu.includes("(card.Type === 'レゾナ' && types.includes('シグニ'"),
+  ok(cardTypeMatches('レゾナ', 'シグニ') && !cardTypeMatches('シグニ', 'レゾナ') && !cardTypeMatches('アシストルリグ', 'ルリグ'),
     'cardType の緩和はレゾナ→シグニの一方向だけ（アシストルリグは緩めていない）');
 });
 
@@ -83637,7 +83640,7 @@ test('O-570: WXEX1-11-E2 は相手のライフ上2枚から1枚を選んでチ�
   eq(effectCheckDestination({ ...fin.ownerState, check_by_effect: { cardNum: chk, cardOwner: 'self' } }, chk), 'energy', '自分の札ならエナ（WX13-032-E2）');
   eq(effectCheckDestination({ ...fin.ownerState, check_by_effect: undefined }, chk), null, '対照: 印が無ければライフクラッシュ');
   const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performLifeBurstResponse.ts'), 'utf8');
-  ok(src.includes("byEffect ? { entries: [] as StackEntry[]") && src.includes('for (const topNum of byEffect ? [] : oppCrashSources)')
+  ok(src.includes("byEffect ? { entries: [] as StackEntry[]") && /if \(!byEffect\) \{\r?\n\s*const fieldCrash = collectOppLifeCrashedTriggers\(/.test(src)
     && src.includes("effectCheckDest === 'owner_trash'") && src.includes('check_by_effect: undefined'),
     '🔴ライフバーストの処理側が印を見ていない（クラッシュ時の【自】が動く／自分のエナへ入る）');
 }));
@@ -104981,6 +104984,185 @@ asyncTest('2026-12-13 ピースの「使用する際、追加でエクシード�
   const { after: a0 } = await run(false);
   eq(a0.host_state.field.lrig.length, 5, '払わなければルリグの下は残る');
   eq(a0.host_state.spell_pre_use_cost?.paid, false, '払わなかった記録');
+});
+
+// ── 2026-12-14＝見逃し調査（クロスの＋1000 と同じ形＝「片方の処理だけ条件を見ない」を全カードで洗った） ─────────
+test('2026-12-14 レゾナ・クラフトのシグニは「シグニ」として扱う（対象・【常】・「場にあるかぎり」）', () => {
+  const T = (a: string, b: string | string[]) => cardTypeMatches(a, b as never);
+  ok(T('シグニ/クラフト', 'シグニ') && T('シグニ／クラフト', 'シグニ') && T('シグニ/レゾナクラフト', 'シグニ') && T('シグニ/レゾナクラフト', 'レゾナ'), 'クラフトのシグニ');
+  ok(T('アーツ/クラフト', 'アーツ') && T('スペル/クラフト', 'スペル') && !T('アーツ/クラフト', 'シグニ') && !T('シグニ/クラフト', 'レゾナ'), '種別は混ざらない');
+  const crafts = [...cardMap.values()].filter(c => /シグニ.*クラフト/.test(c.Type ?? ''));
+  const resonas = [...cardMap.values()].filter(c => c.Type === 'レゾナ');
+  ok(crafts.length >= 20 && resonas.length >= 40, `空振りでない（${crafts.length}/${resonas.length}）`);
+  for (const c of [...crafts, ...resonas]) {
+    ok(matchesFilter(c, { cardType: 'シグニ' }), `🔴${c.CardNum} ${c.CardName}（${c.Type}）が「シグニ」に入らない`);
+  }
+});
+test('2026-12-14 「あなたの他のシグニは【シャドウ】を得る」は自分に付かない（WXDi-P11-TK02-E1）', () => {
+  const other = findCard(c => isSigni(c) && c.CardNum !== 'WXDi-P11-TK02');
+  const kw = collectContinuousGrantedKeywords(mkState({ signi: ['WXDi-P11-TK02', other, null] }), mkState({}), false, effectsMap, cardMap as Map<string, CardData>);
+  const has1 = (n: string) => JSON.stringify(kw[n] ?? []).includes('シャドウ');
+  ok(has1(other), '他のシグニに付く');
+  ok(!has1('WXDi-P11-TK02'), '🔴自分にも付いている');
+});
+test('2026-12-14 アタックしたときの【自】は英知・ドライブの条件を見る（WD20-009-E1・WXK01-048-E1）', () => {
+  const fire = (signi: (string | null)[], n: string, id: string, extra: Partial<PlayerState['field']> = {}) => {
+    const st = mkState({ signi });
+    return collectAttackerSelfTriggers(trigCtx(HOST), { ...st, field: { ...st.field, ...extra } } as PlayerState, mkState({}), n, HOST).some(e => e.effectId === id);
+  };
+  const lv = (n: string) => parseInt(cardMap.get(n)?.Level ?? '0', 10) || 0;
+  const need = 7 - lv('WD20-009');
+  const eichiSigni = (l: number) => findCard(c => isSigni(c) && lv(c.CardNum) === l && (c.CardClass ?? '').includes('英知'));
+  const filler = need <= 4 ? [eichiSigni(need), null] : [eichiSigni(need - 1), eichiSigni(1)];
+  ok(fire(['WD20-009', ...filler], 'WD20-009', 'WD20-009-E1'), '英知＝７なら誘発');
+  ok(!fire(['WD20-009', null, null], 'WD20-009', 'WD20-009-E1'), '🔴英知が揃っていないのに誘発した');
+  ok(!fire(['WXK01-048', null, null], 'WXK01-048', 'WXK01-048-E1'), '🔴ドライブ状態でないのに誘発した');
+  // 条件を持つ効果の全数＝素の盤面（1体だけ）で、条件が成立していないものは1つも誘発しない。
+  let n = 0;
+  for (const [num, effs] of effectsMap) for (const e of effs) {
+    if (e.effectType !== 'AUTO' || !e.timing?.includes('ON_ATTACK_SIGNI') || (e.triggerScope ?? 'self') !== 'self' || !e.activeCondition) continue;
+    n++;
+    const st = mkState({ signi: [num, null, null] });
+    const okCond = checkActiveCondition(e.activeCondition, st, mkState({}), true, cardMap as Map<string, CardData>, num);
+    if (!okCond) ok(!fire([num, null, null], num, e.effectId), `🔴${e.effectId} が条件なしで誘発`);
+  }
+  ok(n >= 10, `空振りでない（${n}）`);
+});
+test('2026-12-14 【絆自】【チーム自】・「ダウン状態の場合」を収集時に見る（手札捨て・ゾーン移動・ルリグのアタック・場の監視）', () => {
+  const has2 = (es: { effectId: string }[], id: string) => es.some(e => e.effectId === id);
+  const team = (t: string) => [...cardMap.values()].filter(c => (c.Type === 'ルリグ' || c.Type === 'アシストルリグ') && (c.Team ?? '').includes(t));
+  const withTeam = (st: PlayerState, t: string): PlayerState => {
+    const l = team(t); const a = l.filter(c => c.Type === 'アシストルリグ'), c0 = l.find(c => c.Type === 'ルリグ')!;
+    return { ...st, field: { ...st.field, lrig: st.field.lrig.length ? st.field.lrig : [c0.CardNum], assist_lrig_l: [(a[0] ?? l[1]).CardNum], assist_lrig_r: [(a[1] ?? l[2]).CardNum] } } as PlayerState;
+  };
+  // 【絆自】手札捨て（相手のターン）
+  const b = mkState({ signi: ['WXDi-CP02-082', null, null] });
+  const bond = { ...b, bonds: [cardMap.get('WXDi-CP02-082')!.CardName] } as PlayerState;
+  const disc = (st: PlayerState) => collectHandDiscardTriggers(trigCtx(GUEST), ['WXDi-CP02-082'], st, HOST, false, mkState({}), GUEST).entries;
+  ok(has2(disc(bond), 'WXDi-CP02-082-E2'), '絆があれば誘発');
+  ok(!has2(disc(b), 'WXDi-CP02-082-E2'), '🔴絆が無いのに【絆自】が誘発した');
+  // 【チーム自】手札捨て
+  const p2 = mkState({ lrig: ['WXDi-P02-030'] });
+  const oppDisc = (st: PlayerState) => collectHandDiscardTriggers(trigCtx(HOST), [SIGNI], mkState({}), GUEST, false, st, HOST, undefined, true, HOST).entries;
+  ok(has2(oppDisc(withTeam(p2, 'DIAGRAM')), 'WXDi-P02-030-E1'), 'チーム3人なら誘発');
+  ok(!has2(oppDisc(p2), 'WXDi-P02-030-E1'), '🔴チームが揃っていないのに誘発（手札捨て）');
+  // 【チーム自】ゾーン移動
+  const p0 = mkState({ signi: ['WXDi-P00-037', null, null] });
+  const moved = (st: PlayerState) => collectZoneMovedTriggers(trigCtx(HOST), 'WXDi-P00-037', st, mkState({}), HOST, GUEST).entries;
+  ok(has2(moved(withTeam(p0, 'アンシエント・サプライズ')), 'WXDi-P00-037-E1'), 'チーム3人なら誘発（移動）');
+  ok(!has2(moved(p0), 'WXDi-P00-037-E1'), '🔴チームが揃っていないのに誘発（移動）');
+  // 【チーム自】味方ルリグのアタック
+  const p16 = mkState({ signi: ['WXDi-P16-088', null, null] });
+  const atk = (st: PlayerState) => collectAllyLrigAttackTriggers(trigCtx(HOST), st, HOST, st.field.lrig.at(-1) ?? 'WX01-001', mkState({})).entries;
+  ok(has2(atk(withTeam(p16, '夢限少女')), 'WXDi-P16-088-E1'), 'チーム3人なら誘発（アタック）');
+  ok(!has2(atk(p16), 'WXDi-P16-088-E1'), '🔴チームが揃っていないのに誘発（アタック）');
+  // 「このシグニがダウン状態の場合にしか発動しない」
+  const beast = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('空獣') && c.CardNum !== 'WX18-052');
+  const play = (down: boolean) => collectFieldTriggers(trigCtx(HOST), 'ON_PLAY', beast,
+    mkState({ signi: ['WX18-052', beast, null], down: [down, false, false] }), mkState({}), HOST).entries;
+  ok(has2(play(true), 'WX18-052-E1'), 'ダウンなら誘発');
+  ok(!has2(play(false), 'WX18-052-E1'), '🔴アップ状態なのに誘発した');
+});
+test('2026-12-14 「〜の場合」は解決時に見る（WXK08-045・PR-204・PR-238）', () => {
+  const beat = effectsMap.get('WXK08-045')!.find(e => e.effectId === 'WXK08-045-E1')!;
+  eq(beat.resolveCondition?.type, 'BEAT_CONDITION', 'ビート3枚は解決時');
+  for (const n of ['PR-204', 'PR-238']) {
+    const j = JSON.stringify(effectsMap.get(n)!.find(e => e.effectId === `${n}-E1`));
+    ok(j.includes('"resolveCondition":{"type":"NO_OTHER_ARTS_USED_THIS_TURN"'), `🔴${n}: 「他のアーツを使用していない場合」がどこからも読まれない形に戻っている`);
+  }
+  const sub = (effectsMap.get('PR-204')!.find(e => e.effectId === 'PR-204-E1')!.action as unknown as { abilities: CardEffect[] }).abilities[0];
+  const r = executeEffect(sub, { ...mkCtx({}, {}, 'WX01-001'), ownerState: { ...mkState({ lrig: ['WX01-001'] }), turn_arts_used_names: ['ほかのアーツ'] } as PlayerState });
+  ok(r.done && r.logs.some(l => l.includes('条件を満たしていない')), '🔴他のアーツを使ったのに「置いてもよい」が出た');
+});
+const runBattle1214 = async (me: PlayerState, them: PlayerState, act: (ctx: never) => Promise<unknown>) => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const row = { room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+    turn_phase: 'ATTACK_SIGNI', active_user_id: HOST, turn_count: 3, host_state: me, guest_state: them, game_logs: [],
+    pending_spell: null, pending_effect: null, effect_stack: null, winner_id: null } as unknown as BattleStateRow;
+  const persist = createMemoryPersist(row);
+  const { io } = createHeadlessIo(persist);
+  await act({ bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST, isHost: true,
+    effectivePowers: calcFieldPowers(me, them, true, effectsMap, cm), trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+    collectBoardDiff: (h: PlayerState, g: PlayerState) => ({ entries: [], hostState: h, guestState: g }), io } as never);
+  const st = persist.current()!;
+  return { st, ids: [...(st.effect_stack?.queue ?? []), ...(st.effect_stack?.pendingTurn ?? [])] };
+};
+asyncTest('2026-12-14 ライフをクラッシュしたときの【自】＝ルリグへの付与（WXDi-CP02-050）は発動し、英知・ドライブは条件を見る', async () => {
+  const atk = findCard(c => isSigni(c));
+  const crash = async (signi: (string | null)[], src: string, granted: CardEffect[] = []) => {
+    const me = { ...mkState({ signi, lrig: ['WXDi-CP02-050'] }), lrig_granted_auto_effects: granted } as unknown as PlayerState;
+    const t0 = mkState({});
+    const them = { ...t0, field: { ...t0.field, check: fresh() }, crash_source_card_num: src } as PlayerState;
+    return (await runBattle1214(me, them, ctx => performLifeBurstResponseForGolden(false, undefined, { owner: them, opponent: me, ownerId: GUEST, ownerKey: 'guest_state' }, ctx))).ids;
+  };
+  const inner = (effectsMap.get('WXDi-CP02-050')!.find(e => e.effectId === 'WXDi-CP02-050-E1')!.action as unknown as { abilities: CardEffect[] }).abilities[0];
+  const g = (await crash([atk, null, null], atk, [inner])).find(e => e.effectId === inner.effectId);
+  ok(!!g, '🔴ルリグに付与した「シグニがクラッシュしたとき」が本番で発動しない');
+  eq(g?.triggeringCardNum, atk, '「そのシグニ」＝クラッシュしたシグニ');
+  ok(!(await crash([atk, null, null], atk)).some(e => e.effectId === inner.effectId), '付与が無ければ出ない');
+  ok(!(await crash(['WX16-030', null, null], 'WX16-030')).some(e => e.effectId === 'WX16-030-E2'), '🔴英知＝11でないのに発動');
+  ok(!(await crash(['WXK05-022', null, null], 'WXK05-022')).some(e => e.effectId === 'WXK05-022-E2'), '🔴ドライブ状態でないのに発動');
+});
+asyncTest('2026-12-14 《ヘブン》したときの《ターン１回》は2回目のヘブンで発動しない（WX25-P1-072／073）', async () => {
+  const L = 'WX25-P1-072', R = 'WX25-P1-073';
+  const pair = isCrossZoneActive(mkState({ signi: [L, R, null] }), L, cardMap as Map<string, CardData>) ? [L, R, null] : [R, L, null];
+  const heaven = async (done: string[]) => {
+    const me = { ...mkState({ signi: pair, down: [true, true, false] }), actions_done: done, pending_signi_battle: { zoneIndex: 0 } } as unknown as PlayerState;
+    const r = await runBattle1214(me, mkState({}), ctx => resolvePendingSigniBattleFor(me, r0, 'host_state', HOST, GUEST, ctx));
+    return r;
+  };
+  const r0 = mkState({});
+  const first = await heaven([]);
+  ok(first.ids.some(e => e.effectId === `${L}-E1`) && first.ids.some(e => e.effectId === `${R}-E1`), '1回目は両方発動');
+  ok((first.st.host_state.actions_done ?? []).includes(`${L}-E1`), '🔴《ターン１回》の消費が書かれていない');
+  const second = await heaven([`${L}-E1`, `${R}-E1`]);
+  ok(!second.ids.some(e => e.effectId === `${L}-E1` || e.effectId === `${R}-E1`), '🔴2回目のヘブンでも発動した');
+});
+asyncTest('2026-12-14 バトルでバニッシュしたときの【自】は【絆自】・英知を見る（WX25-CP1-040-E3・WX17-046-E2）', async () => {
+  const weak = findCard(c => isSigni(c) && parseInt(c.Power || '0', 10) === 1000);
+  const win = async (n: string, bonds: string[]) => {
+    const me = { ...mkState({ signi: [n, null, null], down: [true, false, false] }), bonds, pending_signi_battle: { zoneIndex: 0 } } as unknown as PlayerState;
+    const them = mkState({ signi: [null, null, weak] });
+    return (await runBattle1214(me, them, ctx => resolvePendingSigniBattleFor(me, them, 'host_state', HOST, GUEST, ctx))).ids.map(e => e.effectId);
+  };
+  const name = cardMap.get('WX25-CP1-040')!.CardName;
+  ok((await win('WX25-CP1-040', [name])).includes('WX25-CP1-040-E3'), '絆があれば発動');
+  ok(!(await win('WX25-CP1-040', [])).includes('WX25-CP1-040-E3'), '🔴絆が無いのに発動');
+  ok(!(await win('WX17-046', [])).includes('WX17-046-E2'), '🔴英知＝7でないのに発動');
+});
+
+test('2026-12-14 《§ポセイドナ§》は下のシグニの限定条件を得る＝合わなければルール処理でトラッシュ（WX21-024-E2・公式FAQ）', () => {
+  const cm = cardMap as Map<string, CardData>;
+  const lrigOf = (cls: string) => findCard(c => c.Type === 'ルリグ' && c.CardClass === cls);
+  const angel = (r: string) => findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('天使') && c.Restriction === r && c.CardNum !== 'WX21-024');
+  const zones = (under: string[], cls = 'タウィル') => {
+    const st = mkState({ lrig: [lrigOf(cls)] });
+    return planRestrictionLoss({ ...st, field: { ...st.field, signi: [[...under, 'WX21-024#7'], null, null] } } as PlayerState, cm, effectsMap).zones;
+  };
+  eq(zones([angel('タマ限定')]).join(), '0', '🔴「タマ限定」を得たのに場に残る');
+  eq(zones([angel('タウィル限定')]).length, 0, '「タウィル限定」を得ても残る');
+  eq(zones([angel('-')]).length, 0, '限定条件なしなら残る');
+  eq(zones([]).length, 0, '下が空なら残る');
+});
+test('2026-12-14 再発防止: 誘発の収集関数は本番から呼ばれている・engine はカード種別を直書きで比べない', () => {
+  const files: [string, string][] = [];
+  const walk = (d: string) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) {
+    const p = join(d, f.name);
+    if (f.isDirectory()) walk(p); else if (/\.tsx?$/.test(f.name) && !f.name.startsWith('tmp_')) files.push([p, fs.readFileSync(p, 'utf8')]);
+  } };
+  walk(join(root, 'src/engine')); walk(join(root, 'src/screens'));
+  // 🔴golden だけが呼ぶ収集関数は、本番が別の走査をしていても緑になる（`collectOppLifeCrashedTriggers` がそうだった）。
+  const tc = files.find(([p]) => p.endsWith('triggerCollect.ts'))![1];
+  const names = [...tc.matchAll(/^export function (collect\w+)/gm)].map(m => m[1]);
+  ok(names.length >= 50, `空振りでない（${names.length}）`);
+  const code = files.map(([, t]) => t.replace(/^\s*(?:\*|\/\/).*$/gm, '')).join('\n');
+  // 宣言そのものを除いて1回でも呼ばれて（または import されて）いればよい。
+  const dead = names.filter(n => (code.match(new RegExp('\\b' + n + '\\b', 'g')) ?? []).length < 2);
+  eq(dead.join(','), '', '🔴本番から呼ばれていない収集関数');
+  // 🔴`Type === 'シグニ'` はレゾナ・クラフトのシグニを落とす（89か所あった）＝`src/utils/cardType.ts` を使う。
+  const direct = files.filter(([p]) => /[\\/]engine[\\/]/.test(p) && !p.endsWith('resonaZone.ts'))
+    .flatMap(([p, t]) => [...t.matchAll(/^(?!\s*(?:\*|\/\/)).*\.Type *[!=]== *'(?:シグニ|レゾナ)'.*$/gm)].map(m => `${p.split(/[\\/]/).at(-1)}: ${m[0].trim().slice(0, 90)}`));
+  eq(direct.length, 0, `🔴カード種別の直書き: ${direct.slice(0, 5).join(' ／ ')}`);
 });
 
 void (async () => {
