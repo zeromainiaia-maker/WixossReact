@@ -104801,6 +104801,14 @@ test('2026-12-14 「各アタックフェイズ開始時」（triggerScope:any�
   ok(opp.some(e => e.effectId === 'WXK09-037-E4'), '対戦相手のアタックフェイズ開始時');
 });
 
+test('2026-12-14 WX05-022-BURST: 対戦相手のセンタールリグをダウンし凍結する＝次のアップフェイズでアップしない', () => withSavedCursor(() => {
+  const ctx = mkCtx({}, { lrig: ['WX01-001'] }, 'WX05-022');
+  const eff = (effectsMap.get('WX05-022') ?? []).find(e => e.effectId === 'WX05-022-BURST')!;
+  const r = runEffect(eff.action, ctx);
+  ok(r.otherState.field.lrig_down === true, 'ダウンする');
+  ok(r.otherState.field.lrig_frozen === true, '凍結する');
+}));
+
 test('2026-12-14 RIDE_ON: すでに乗っていても別の＜乗機＞へ乗り換えられる・前の処理の残りへ聞かずに乗らない（WXK03-022-E2）', () => withSavedCursor(() => {
   const rides = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('乗機')).slice(0, 2).map(c => c.CardNum);
   const ctx = mkCtx({ signi: [rides[0], rides[1], null] }, {}, rides[0]);
