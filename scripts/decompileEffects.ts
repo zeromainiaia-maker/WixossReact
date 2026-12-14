@@ -4184,6 +4184,12 @@ function actionJa(a?: Action, effectType?: string): string {
       }
       if (a.id === 'BANISH_TO_LRIG_TRASH_INSTEAD') return 'このカードがバニッシュされる場合、代わりにルリグトラッシュに置く';
       if (a.id === 'DECLARE_COLOR') return '色（白/赤/青/緑/黒）を1つ宣言する';
+      // 🆕2026-12-14＝`DECLARE_COLORS` は候補と数を payload に持つ（旧＝ハンドラのコメント「複数色を同時宣言」がそのまま出て、1つの宣言でも複数に読めた）。
+      if (a.id === 'DECLARE_COLORS') {
+        const dcOpts = Array.isArray(a.declareOptions) ? (a.declareOptions as string[]).join('/') : '';
+        const dcN = typeof a.count === 'number' ? a.count : 1;
+        return `色（${dcOpts}）を${dcN === 1 ? '1つ' : `${dcN}つ（重複なし）`}宣言する`;
+      }
       if (a.id === 'REPLACE_NEXT_OPP_REFRESH_MILL_LRIG') return '次に対戦相手が行うリフレッシュを「トラッシュをすべてデッキに加えてシャッフルし、ルリグデッキからカード1枚をルリグトラッシュに置く」に置き換える';
       // 🆕§5.3 `O-197`（2026-09-04）＝`selectionConstraint` を描く（旧文言は「それぞれレベルの異なる」と
       //   「2枚まで」を1文字も表していなかった＝逆翻訳を読んでも制約の有無が分からなかった）。

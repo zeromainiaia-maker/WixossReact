@@ -1335,9 +1335,10 @@ export function banishDestination(
   if (opponent.banish_redirect_to_hand === true) {
     return { state: { ...removed, hand: [...removed.hand, num] }, log: 'をバニッシュ（手札へ）' };
   }
-  // BANISH_REDIRECT redirectTo:'exile'（SPDi47-05）: エナの代わりにゲームから除外＝どのゾーンにも置かない
+  // BANISH_REDIRECT redirectTo:'exile'（SPDi47-05）: エナの代わりにゲームから除外＝除外の置き場へ
+  // 🔴2026-12-14＝旧は「どのゾーンにも置かない」＝カードが消えていた（効果・バトル・パワー0の3経路とも）。
   if (opponent.banish_redirect_to_exile === true) {
-    return { state: removed, log: 'をバニッシュ（ゲームから除外）' };
+    return { state: { ...removed, excluded: [...(removed.excluded ?? []), num] }, log: 'をバニッシュ（ゲームから除外）' };
   }
   // 効果経路の 【常】 BANISH_REDIRECT（redirectTo:'trash'）走査（タスク12(xliv)(a2)）。
   // ターン内フラグに載らない常在置換をここで拾う。redirectBanish はデッキ下より優先（バトル経路と同順）。

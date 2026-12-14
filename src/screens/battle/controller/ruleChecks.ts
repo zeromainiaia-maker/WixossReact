@@ -333,7 +333,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
             );
           });
         const redirectBanishToHandP0 = opState.banish_redirect_to_hand === true;
-        // BANISH_REDIRECT redirectTo:'exile'（SPDi47-05）: エナの代わりにゲームから除外（どのゾーンにも置かない）
+        // BANISH_REDIRECT redirectTo:'exile'（SPDi47-05）: エナの代わりにゲームから除外（除外の置き場へ）
         const redirectBanishToExileP0 = !redirectBanishP0 && !redirectBanishToHandP0 && opState.banish_redirect_to_exile === true;
         // OPP_SIGNI_ENERGY_TO_DECK_BOTTOM (WX25-CP1-003): エナの代わりにデッキの一番下へ
         const energyToBottomP0 = !redirectBanishP0 && !redirectBanishToHandP0 && !redirectBanishToExileP0 && removed.opp_signi_energy_to_deck_bottom === true;
@@ -348,7 +348,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           : redirectBanishToHandP0
             ? { ...removed, hand: [...removed.hand, topNum] }
             : redirectBanishToExileP0
-              ? removed
+              ? { ...removed, excluded: [...(removed.excluded ?? []), topNum] }   // 🔴2026-12-14＝旧はどこにも置かず消えていた
               : energyToBottomP0
                 ? { ...removed, deck: [...removed.deck, topNum] }
                 // 🆕§5.3 `O-321` 第275＝エナへ行った分だけ台帳へ（`cause:'rule'`＝ルール処理のバニッシュ）。

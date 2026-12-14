@@ -3664,25 +3664,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
 
 
 
-  // WXDi-CP02-TK02A ／ 🔴**効果 id が1つずつズレていた**（旧 live＝E1 に E2 の内容・E2 に E3 の内容）。
-  //   原文 E1「【常】：【ランサー】。」／E2「【自】：このシグニがバトルによってシグニ１体をバニッシュしたとき、
-  //   対戦相手のパワー10000以下のシグニ１体をバニッシュする。」／E3「【自】：対戦相手のターン終了時、このシグニをゲームから除外する。」
-  //   ⚠旧 `manualEffects` は E1 だけを定義して**E2 の中身を入れていた**ので、【ランサー】が恒久 no-op・E3 も1つずつ後ろへずれていた。
-  'WXDi-CP02-TK02A': [
-    {
-      effectId: 'WXDi-CP02-TK02A-E2',
-      effectType: 'AUTO',
-      timing: ['ON_SIGNI_BATTLE'],
-      triggerScope: 'self',
-      action: {
-        type: 'BANISH',
-        target: { type: 'SIGNI', owner: 'opponent', count: 1, upToCount: false, filter: { cardType: 'シグニ', powerRange: { max: 10000 } } },
-      },
-      duration: 'INSTANT',
-      mandatory: true,
-      parseStatus: 'MANUAL',
-    },
-  ],
+  // WXDi-CP02-TK02A ／ 🆕2026-12-14＝E2 も parser 出力（`ON_SIGNI_BANISH_BATTLE`）と実体同一になったので手書きを外した（旧＝id ズレの是正で E2 だけを置き、`ON_SIGNI_BATTLE` で近似していた）。
 
   // WX20-040 ／ 原文【自】：このシグニがアタックしたとき、**あなたの場に【トラップ】が３枚以上ある場合**、デッキの一番上をエナゾーンへ。
   // 🔴旧 live＝条件が落ちて**毎アタック無条件にエナ加速**。
@@ -5626,6 +5608,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     // 旧 live は `triggerScope` 無し（＝既定 self）で**このシグニ自身のアタックでも発動**していた（finding）。
     // ⚠原文は所有者を言わない＝どちらのシグニでもよい `any`。「他の」は `triggerFilter.excludeSelf` で表す。
     {"effectId":"WXK11-022-E1","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"any","triggerFilter":{"excludeSelf":true},"action":{"type":"REARRANGE_SIGNI","target":{"type":"SIGNI","owner":"self","count":"ALL"}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","usageLimit":"once_per_turn"},
+    // 🆕2026-12-14（§5.8 キーのレベル4 2巡目）＝「このシグニが対戦相手のシグニとバトルしたとき、**その**対戦相手のシグニをデッキの一番下に置く。カードを１枚引く。」
+    //   🔴旧＝`targetsTriggerSource` が無く、バトルしていない相手のシグニも選べた。`ON_SIGNI_BATTLE` の誘発元＝バトル相手（PR-305-E1 と同じ受け皿）。
+    {"effectId":"WXK11-022-E2","effectType":"AUTO","timing":["ON_SIGNI_BATTLE"],"action":{"type":"SEQUENCE","steps":[{"type":"TRANSFER_TO_DECK","source":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"targetsTriggerSource":true,"shuffle":false,"position":"bottom"},{"type":"DRAW","owner":"self","count":1}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
   "WXK11-023": [
     // 原文（LB）＝「あなたのトラッシュから**同じレベルの**シグニ２枚を対象とし、それらを手札に加える。」
@@ -10311,16 +10296,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
       mandatory: true,
       parseStatus: 'MANUAL',
     },
-    {
-      effectId: 'WXDi-P09-058-E2',
-      effectType: 'AUTO',
-      timing: ['ON_SIGNI_BATTLE'],
-      triggerScope: 'self',
-      action: { type: 'AWAKEN_SIGNI' },
-      duration: 'INSTANT',
-      mandatory: true,
-      parseStatus: 'MANUAL',
-    },
+    // 🆕2026-12-14＝E2（バトルによってバニッシュしたとき覚醒）は parser 出力と実体同一＝手書きを外した（旧＝`ON_SIGNI_BATTLE` で近似）。
   ],
 
   // WXDi-P15-060 幻竜　遊月//THE DOOR
@@ -10361,15 +10337,14 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 【常】このターンに手札を２枚以上捨てていたかぎり、このシグニは
   //   「【自】このシグニがバトルによって対戦相手のシグニをバニッシュしたとき、対戦相手の手札を１枚見ないで選び、捨てさせる。」を得る。
   // 旧 E2 パース＝CONTINUOUS TRASH HAND opponent blind（no-op）。
-  // condition 付き AUTO ON_SIGNI_BATTLE に修正（ON_SIGNI_BATTLE 収集に condition 評価を追加済み）。
-  // 「バトルによってバニッシュした」勝利限定はバッチ2の P09-058 と同じくバトル成立時で近似。
+  // condition 付き AUTO。🔴2026-12-14＝`ON_SIGNI_BATTLE`（バトル成立で近似）→ `ON_SIGNI_BANISH_BATTLE`（バトルでバニッシュしたときだけ）。
   // E1（このターンに手札1枚以上捨てた→+3000）はパーサー生成を維持（条件欠落は別の軽微な未対応）。
   'WXDi-P02-068': [
     {
       effectId: 'WXDi-P02-068-E2',
       gainedByOwnContinuous: true,
       effectType: 'AUTO',
-      timing: ['ON_SIGNI_BATTLE'],
+      timing: ['ON_SIGNI_BANISH_BATTLE'],
       triggerScope: 'self',
       condition: { type: 'TURN_HAND_DISCARD_GTE', value: 2 },
       action: { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: 1, blind: true } },

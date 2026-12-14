@@ -21,9 +21,9 @@
   scripts/decompileEffects.ts:2444  [SEARCH]  if (a.maxCount?.$ref === 'last_processed_count' && /捨てたカード[１1]枚につき/.test(currentCardText)) {
   scripts/decompileEffects.ts:4144  [GRANT_QUOTED_AUTO_ABILITY]  if (gm && /【(?:自|常|起|出)/.test(gm[3])) {
   scripts/decompileEffects.ts:4152  [GRANT_QUOTED_AUTO_ABILITY]  if (gm2 && /【(?:自|常|起|出)/.test(gm2[2])) {
-  scripts/decompileEffects.ts:5739  [GRANT_QUOTED_ACTIVATE_ABILITY]  ?? currentCardText.match(/[^。：]*?は「[\s\S]+?」を得る(?:。（[^）]*）)?/);
-  scripts/decompileEffects.ts:6975  [SELF_PLACE_COIN_COST]  const noun = /このルリグが[^。]{0,100}ライフ(?:クロス)?/.test(currentEffectText) ? 'ルリグ' : 'シグニ';
-  scripts/decompileEffects.ts:6976  [SELF_PLACE_COIN_COST]  s = `この${noun}が対戦相手のライフクロス1枚をクラッシュしたとき`;
-  scripts/decompileEffects.ts:7467  [SELF_PLACE_COIN_COST]  const noun = milled?.cardClass ? `＜${milled.cardClass}＞のシグニ` : milled?.cardType === 'シグニ' ? 'シグニ' : 'カード';
-  scripts/decompileEffects.ts:7469  [SELF_PLACE_COIN_COST]  ? `${source}${who}デッキから${noun}${mc}枚がトラッシュに置かれたとき（1枚ごとに）`
-  scripts/decompileEffects.ts:7470  [SELF_PLACE_COIN_COST]  : `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;
+  scripts/decompileEffects.ts:5745  [GRANT_QUOTED_ACTIVATE_ABILITY]  ?? currentCardText.match(/[^。：]*?は「[\s\S]+?」を得る(?:。（[^）]*）)?/);
+  scripts/decompileEffects.ts:6981  [SELF_PLACE_COIN_COST]  const noun = /このルリグが[^。]{0,100}ライフ(?:クロス)?/.test(currentEffectText) ? 'ルリグ' : 'シグニ';
+  scripts/decompileEffects.ts:6982  [SELF_PLACE_COIN_COST]  s = `この${noun}が対戦相手のライフクロス1枚をクラッシュしたとき`;
+  scripts/decompileEffects.ts:7473  [SELF_PLACE_COIN_COST]  const noun = milled?.cardClass ? `＜${milled.cardClass}＞のシグニ` : milled?.cardType === 'シグニ' ? 'シグニ' : 'カード';
+  scripts/decompileEffects.ts:7475  [SELF_PLACE_COIN_COST]  ? `${source}${who}デッキから${noun}${mc}枚がトラッシュに置かれたとき（1枚ごとに）`
+  scripts/decompileEffects.ts:7476  [SELF_PLACE_COIN_COST]  : `${source}${who}デッキから${noun}が${mc}枚以上トラッシュに置かれたとき`;

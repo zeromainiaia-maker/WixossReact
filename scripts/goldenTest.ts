@@ -68037,7 +68037,7 @@ test('census 149: 手書き是正36件のトップレベル形を固定する（
   // ⑲🔴 `WXDi-CP02-TK02A` の id ズレ（旧 live＝**E1 に E2 の内容**・E2 に E3 の内容・**E3 は live に不在**）。
   //   ⚠manual に残すのは **E2 だけ**＝E1/E3 は parser 出力と実体同一で、コピーを置くと `O-42` tripwire が発火する。
   eq(act('WXDi-CP02-TK02A', 'WXDi-CP02-TK02A-E1').keyword, 'ランサー', 'E1 は【常】【ランサー】');
-  eq(j(manualEffect('WXDi-CP02-TK02A', 'WXDi-CP02-TK02A-E2').timing), j(['ON_SIGNI_BATTLE']));
+  eq(j((effectsMap.get('WXDi-CP02-TK02A') ?? []).find(e => e.effectId === 'WXDi-CP02-TK02A-E2')?.timing), j(['ON_SIGNI_BANISH_BATTLE']), '2026-12-14＝バトルによってバニッシュしたとき（parser 出力・manual から外した）');
   eq(act('WXDi-CP02-TK02A', 'WXDi-CP02-TK02A-E3').type, 'EXILE', 'E3 は相手ターン終了時の自己除外');
 
   // ⑳🔴 `LOOK_PICK_CHAIN{then:'under'}`（2026-08-31 新設・**live 初出**）＝
@@ -104517,6 +104517,73 @@ test('2026-12-13 使用時の追加コスト: 「払っていた場合」は使�
   ok(!r.done && r.pending?.type === 'CHOOSE', '選択肢を選ぶ対話が立つ');
   eq((r.pending as { count?: number }).count, 3, '🔴取り除いた2個＋1＝3つ選ぶ');
 }));
+
+
+// 🆕2026-12-14（§5.8 キーフォーマットのレベル4 2巡目）。部品は上のレベル2の `l2Eff`／`l2Drive`／`l2Vanilla` を使う。
+test('2026-12-14 ゲームから除外する置換・バニッシュの行き先の除外は excluded へ入れる（旧＝バトルではトラッシュで近似・行き先の除外はどこにも入れず消えた）', () => withSavedCursor(() => {
+  const banished = mkState({});
+  const banisher = { ...mkState({}), banish_redirect_to_exile: true } as PlayerState;
+  const { state: after } = banishDestination(banished, banisher, 'TEST-CARD');
+  ok((after.excluded ?? []).includes('TEST-CARD'), '🔴「ゲームから除外」の置き場に入る（旧＝どこにも入らず消えた）');
+  const rsb = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
+  ok(rsb.includes('(defenderLeaveExile || redirectBanishToExile) && !resonaDest'), '🔴守る側：場を離れる代わりに除外（WXK05-024-E2）は excluded へ');
+  ok(rsb.includes('(attackerLeaveExile || redirectMyBanishToExile) && !resonaMyDest'), '🔴アタック側も同じ');
+  ok(rsb.includes('&& !defenderLeaveExile && !resonaDest'), '🔴守る側：除外したシグニをトラッシュにも置かない');
+  ok(rsb.includes('banishedMyWentToTrash = !resonaMyDest && !attackerLeaveExile'), '🔴アタック側：除外したシグニをトラッシュにも置かない');
+  const rc = fs.readFileSync(join(root, 'src/screens/battle/controller/ruleChecks.ts'), 'utf8');
+  ok(rc.includes('excluded: [...(removed.excluded ?? []), topNum]'), '🔴パワー0のルール処理の行き先の除外も excluded へ');
+}));
+
+test('2026-12-14 WXK11-022-E2: バトルした対戦相手のシグニだけをデッキの一番下に置き、1枚引く（旧＝効果なし）', () => withSavedCursor(() => {
+  const [o1, o2] = l2Vanilla('1');
+  const ctx = mkCtx({ signi: ['WXK11-022', null, null] }, { signi: [o1, o2, null] }, 'WXK11-022');
+  ctx.triggeringCardNum = o2;
+  const hand0 = ctx.ownerState.hand.length;
+  const r = l2Drive(runEffect(l2Eff('WXK11-022-E2').action, ctx), ctx, () => undefined);
+  eq(r.otherState.deck.at(-1), o2, '🔴バトル相手がデッキの一番下へ');
+  eq(r.otherState.field.signi[0]?.at(-1), o1, 'バトルしていないシグニは残る');
+  eq(r.ownerState.hand.length, hand0 + 1, '1枚引く');
+}));
+
+test('2026-12-14 「バトルによって〜バニッシュしたとき」はバトルでバニッシュしたときだけ（WXDi-CP02-TK02A-E2・WXDi-P09-058-E2・WXDi-P02-068-E2・旧＝バトルしただけで誘発）', () => {
+  for (const id of ['WXDi-CP02-TK02A-E2', 'WXDi-P09-058-E2', 'WXDi-P02-068-E2']) {
+    const e = l2Eff(id);
+    eq(JSON.stringify(e.timing), '["ON_SIGNI_BANISH_BATTLE"]', `🔴${id}`);
+  }
+});
+
+test('2026-12-14 WXK05-024-E3: 手札が0枚のときだけ場に出し、出した場合だけ対象をトラッシュに置く', () => withSavedCursor(() => {
+  const [o1] = l2Vanilla('1');
+  for (const handN of [0, 2]) {
+    const ctx = mkCtx({ hand: handN }, { signi: [o1, null, null] }, 'WXK05-024');
+    ctx.ownerState.trash = ['WXK05-024', ...ctx.ownerState.trash];
+    const r = l2Drive(runEffect(l2Eff('WXK05-024-E3').action, ctx), ctx, p => p.type === 'SELECT_TARGET' && JSON.stringify(p.candidates).includes(o1) ? [o1] : undefined);
+    const onField = r.ownerState.field.signi.some(s => s?.at(-1) === 'WXK05-024');
+    eq(onField, handN === 0, `hand=${handN}: 場に出る`);
+    eq(r.otherState.trash.includes(o1), handN === 0, `🔴hand=${handN}: 対象をトラッシュへ`);
+  }
+}));
+
+test('2026-12-14 RIDE_ON: すでに乗っていても別の＜乗機＞へ乗り換えられる・前の処理の残りへ聞かずに乗らない（WXK03-022-E2）', () => withSavedCursor(() => {
+  const rides = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('乗機')).slice(0, 2).map(c => c.CardNum);
+  const ctx = mkCtx({ signi: [rides[0], rides[1], null] }, {}, rides[0]);
+  ctx.ownerState.lrig_riding_signi = [rides[0]];
+  const seen: PendingInteractionDef[] = [];
+  const r = l2Drive(runEffect(l2Eff('WXK03-022-E2').action, ctx), ctx, p => {
+    seen.push(p);
+    if (p.type === 'CHOOSE') return 'ride';
+    if (p.type === 'SELECT_TARGET') return [p.candidates.map(c => (typeof c === 'string' ? c : (c as { cardNum: string }).cardNum))[0]];
+    return undefined;
+  });
+  const sel = seen.find(p => p.type === 'SELECT_TARGET') as { candidates: unknown[] } | undefined;
+  ok(!!sel && !JSON.stringify(sel.candidates).includes(`"${rides[0]}"`), '🔴いま乗っているシグニは乗り換え先に出ない');
+  eq(JSON.stringify(r.ownerState.lrig_riding_signi), JSON.stringify([rides[1]]), '🔴乗り換えた（旧＝乗っていたら何もしない）');
+  const c2 = mkCtx({ signi: [rides[0], null, null] }, {}, rides[0]);
+  c2.lastProcessedCards = [rides[0]];
+  const r2 = runEffect(l2Eff('WXK03-022-E2').action, c2);
+  ok(!r2.done && r2.pending.type === 'CHOOSE', '🔴前の処理の残りがあっても「乗るか」を聞く');
+}));
+
 
 asyncTest('2026-12-13 ピースの「使用する際、追加でエクシード４」も使用時に払う（WXDi-P03-005・反転＝払わなければ減らない）', async () => {
   const HOST = 'user-host', GUEST = 'user-guest';

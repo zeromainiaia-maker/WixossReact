@@ -1,7 +1,7 @@
 {
   "name": "wixossreact",
   "private": true,
-  "version": "0.856",
+  "version": "0.857",
   "type": "module",
   "scripts": {
     "dev": "vite",

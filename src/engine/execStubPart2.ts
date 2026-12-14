@@ -5065,22 +5065,26 @@ export function execStubPart2(
     }
     return done(addLog(ctx, `${targetCardILCA?.CardName ?? targetILCA}のレイヤー能力をコピー（ログのみ）`));
   }
-  // RIDE_ON: ルリグが乗機シグニ1体に任意でライド（ドライブ状態でない場合のみ可）
+  // RIDE_ON: ルリグが乗機シグニ1体に任意でライド（【ライド】・`WXK03-022-E2/E3`「〜に乗ってもよい」）。
+  // 🔴2026-12-14（§5.8 キーのレベル4 2巡目）＝旧は2つ外していた。
+  //   ①**すでに乗っていたら何もしなかった**＝原文の注記「（ルリグがすでに他のシグニに乗っている場合は乗り換える）」に反する
+  //     ⇒ 乗っていないほかの＜乗機＞へ乗り換えられる（いま乗っているシグニは候補から外す＝乗り換えにならない）。
+  //   ②入口で `lastProcessedCards` に場のシグニがあると**聞かずにそれへ乗っていた**（誘発の前の処理の残り）
+  //     ⇒ 選んだあとの再入だけを `value:'apply'` で見分ける。
   if (stub.id === 'RIDE_ON') {
-    if ((ctx.ownerState.lrig_riding_signi?.length ?? 0) > 0) {
-      return done(addLog(ctx, 'ルリグ既にドライブ状態（RIDE_ON スキップ）'));
-    }
-    const selectedRO = (ctx.lastProcessedCards ?? []).find(cn =>
-      fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cn));
-    if (selectedRO) {
+    const ridingRO = ctx.ownerState.lrig_riding_signi ?? [];
+    if (stub.value === 'apply') {
+      const selectedRO = (ctx.lastProcessedCards ?? []).find(cn =>
+        fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cn));
+      if (!selectedRO) return done(addLog(ctx, '乗る＜乗機＞のシグニが選ばれていない'));
       const newOwnerRO = { ...ctx.ownerState, lrig_riding_signi: [selectedRO],
         drive_became_just: [...(ctx.ownerState.drive_became_just ?? []), selectedRO] };
       const namRO = ctx.cardMap.get(selectedRO)?.CardName ?? selectedRO;
-      return done(addLog({ ...ctx, ownerState: newOwnerRO }, `ルリグが${namRO}に乗る（ドライブ状態）`));
+      return done(addLog({ ...ctx, ownerState: newOwnerRO }, `ルリグが${namRO}に${ridingRO.length > 0 ? '乗り換える' : '乗る'}（ドライブ状態）`));
     }
     const rideCandRO = [0, 1, 2].flatMap(zi => {
       const top = ctx.ownerState.field.signi[zi]?.at(-1);
-      if (!top) return [];
+      if (!top || ridingRO.includes(top)) return [];
       return ctx.cardMap.get(top)?.CardClass?.includes('乗機') ? [top] : [];
     });
     if (rideCandRO.length === 0) return done(addLog(ctx, '乗機シグニなし（RIDE_ON）'));

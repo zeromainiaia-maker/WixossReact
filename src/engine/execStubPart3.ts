@@ -134,13 +134,15 @@ export function execStubPart3(
       `${cardOf(ctx.cardMap, acceATH)?.CardName ?? acceATH}を${cardOf(ctx.cardMap, hostATH)?.CardName ?? hostATH}の【アクセ】にした`));
   }
   if (stub.id === 'INTERNAL_RIDE_ON_APPLY') {
+    // ⚠いま乗っているシグニは候補から外す（`RIDE_ON` と同じ＝乗り換え先だけ）。
+    const ridingIROA = ctx.ownerState.lrig_riding_signi ?? [];
     const rideCandIROA = [0, 1, 2].flatMap(zi => {
       const top = ctx.ownerState.field.signi[zi]?.at(-1);
-      if (!top) return [];
+      if (!top || ridingIROA.includes(top)) return [];
       return ctx.cardMap.get(top)?.CardClass?.includes('乗機') ? [top] : [];
     });
     if (rideCandIROA.length === 0) return done(addLog(ctx, '乗機シグニなし（INTERNAL_RIDE_ON_APPLY）'));
-    const contIROA: StubAction = { type: 'STUB', id: 'RIDE_ON' };
+    const contIROA: StubAction = { type: 'STUB', id: 'RIDE_ON', value: 'apply' };
     const noopIROA: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
     return selectOrInteract(rideCandIROA, 1, false, 'self_field', noopIROA as EffectAction, contIROA as EffectAction, ctx);
   }
@@ -4944,6 +4946,8 @@ export function execStubPart3(
   //   `collectLeaveSubstituteOptions` の `selfExile` 軸が読む（原文に「してもよい」が無いので強制）。
   //   🔴従来はバトル経路にしか無く、しかも**除外をトラッシュで近似**していた
   //   （トラッシュとの差は実害がある＝回収・蘇生が効くかどうか）。`selfExile` 軸は `excluded` へ入れる。
+  //   🔴2026-12-14＝バトルでのバニッシュも `excluded` へ（旧＝トラッシュで近似のまま残っていた）。
+  // 表示: このシグニが場を離れる場合、代わりにこのシグニをゲームから除外する
   if (stub.id === 'BATTLE_LEAVE_REPLACE_WITH_EXILE') {
     return done(addLog(ctx, '場離れ代替除外（【常】宣言・判定は selfExile 軸／バトル経路は BattleScreen）'));
   }

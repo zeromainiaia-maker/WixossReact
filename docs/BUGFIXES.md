@@ -1,5 +1,15 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-14 キーフォーマットのレベル4シグニ 2巡目（214枚・ユーザー指示・PLAN §5.8・CARD_REVIEW「レベル4 2巡目」・v0.857）
+
+- 🔴**「ゲームから除外」がバトルの経路だけトラッシュで近似**＝`resolveSigniBattle.ts` の `BATTLE_LEAVE_REPLACE_WITH_EXILE`（`WXK05-024-E2`《アナスタシア》）がバトルでバニッシュされるとトラッシュへ行き、E3「トラッシュから場に出す」が使えた ⇒ 守る側・アタック側とも `excluded` へ・トラッシュには置かない。
+- 🔴**バニッシュの行き先の除外（`banish_redirect_to_exile`）がどこにも入らずカードが消えていた**＝効果（`execUtils.banishDestination`）・バトル・パワー0（`ruleChecks.ts`）の3経路 ⇒ `excluded` へ（live＝`SPDi47-05` ほか）。
+- 🔴**「バトルによって〜バニッシュしたとき」が `ON_SIGNI_BATTLE`（バトルしただけ）**＝負けても誘発（`WXDi-CP02-TK02A-E2`・`WXDi-P09-058-E2`・`WXDi-P02-068-E2`＝同じ言い回しの全数3件・manual に「近似」と書いてあった）⇒ `ON_SIGNI_BANISH_BATTLE`。parser は既に正しい誘発を出していたので、`WXDi-CP02-TK02A-E2`・`WXDi-P09-058-E2` は手書きを外して parser に任せた（`census:orphanmanual --unfreeze A`）・`WXDi-P02-068-E2`（【常】で得る能力）は manual のまま直した。
+- 🔴**`RIDE_ON` が乗っていると何もしなかった**（注記「乗り換える」に反する）・入口で `lastProcessedCards` の場のシグニへ聞かずに乗っていた ⇒ 乗っていないほかの＜乗機＞を選んで乗り換える・選んだあとの再入だけ `value:'apply'`（`WXK03-022-E2/E3`・【ライド】9枚）。
+- **`WXK11-022-E2` が JSON に無かった**（バトルしたとき、その相手のシグニをデッキの一番下・1枚引く）⇒ manual（`targetsTriggerSource`）。
+- 表示だけ＝`DECLARE_COLORS` の逆翻訳（「複数色を同時宣言」→ 候補と数）・`BATTLE_LEAVE_REPLACE_WITH_EXILE` のラベル。
+- 検証＝golden `2026-12-14` 5本（除外の置き場・WXK11-022・バトルでバニッシュ・RIDE_ON・WXK05-024-E3）＝engine を戻すと除外と RIDE_ON の2本が FAIL・データの3本は同期前に FAIL（反転確認済み）。⑤実機＝`src/screens/battle/controller/` を触ったが純関数の行き先だけ＝golden で固定（ブラウザ固有の経路は変えていない）。
+
 ## 2026-12-14 S-37 CPU観戦の報告9件の判断を直した／S-38 観戦でマリガンを見せる／「クロス状態のシグニ」が常に偽（engine・v0.856）
 
 - 🔴**engine**＝「クロス状態のシグニ」（`crossState`）は `field.cross_state` を読んでいたが、**対戦の流れでこのキーを書く場所が無い**（リセットだけ）＝live 30効果が恒久に不成立（《爆打》の【ランサー】ほか・`HAS_CARD_IN_FIELD`・対象フィルタ・場離れの置換）。⇒ 判定は `isCrossZone`（盤面から `collectCrossStates`・`cross_state` は明示の印として OR）の1本に集め、`matchesStateFilter` にカード表を渡す（34箇所）。

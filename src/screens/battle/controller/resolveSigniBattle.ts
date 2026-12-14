@@ -853,7 +853,7 @@ export async function resolvePendingSigniBattleFor(
               );
             });
           const redirectBanishToHand = myS.banish_redirect_to_hand === true;
-          // BANISH_REDIRECT redirectTo:'exile'（SPDi47-05）: エナの代わりにゲームから除外（どのゾーンにも置かない）
+          // BANISH_REDIRECT redirectTo:'exile'（SPDi47-05）: エナの代わりにゲームから除外（除外の置き場へ）
           const redirectBanishToExile = !redirectBanish && !redirectBanishToHand && myS.banish_redirect_to_exile === true;
           // BANISH_BY_SELF_GOES_TO_TRASH: この攻撃シグニが banish_to_trash_by_self を持つ場合、バニッシュ先はトラッシュ
           // 状態フラグ（ACTIVATEDで設定済み）またはCONTINUOUS STUB効果（activeCondition評価込み）
@@ -928,8 +928,8 @@ export async function resolvePendingSigniBattleFor(
           // OPP_SIGNI_ENERGY_TO_DECK_BOTTOM (WX25-CP1-003): エナゾーンに置かれる代わりにデッキの一番下へ
           const energyToDeckBottom = !resonaDest && !redirectBanish && !redirectBanishToHand && !frozenToDeckBottom && !frozenToTrash && !banishBySelftToTrash &&
             (opS.opp_signi_energy_to_deck_bottom === true);
-          // BATTLE_LEAVE_REPLACE_WITH_EXILE (WXK05-024): 場を離れる代わりにゲームから除外（本実装はトラッシュで近似）。
-          // エナに置かれる代わりにトラッシュへ送る。
+          // BATTLE_LEAVE_REPLACE_WITH_EXILE (WXK05-024): 場を離れる代わりにゲームから除外。
+          // 🔴2026-12-14＝旧はトラッシュで近似していた＝トラッシュから自分を場に出す【起】（WXK05-024-E3）が使えてしまった。除外の置き場へ入れる。
           const defenderLeaveExile = (effectsMap.get(opTopCardNum ?? '') ?? []).some(eff =>
             eff.effectType === 'CONTINUOUS' &&
             (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
@@ -960,11 +960,12 @@ export async function resolvePendingSigniBattleFor(
             energy: anyRedirect ? opS.energy : [...opS.energy, ...opTopOnly],
             // 🔴`R-45`＝規則は他の置換に**勝つ**ので、ここだけは `resonaDest` を見て排他にする。
             lrig_deck: banishToLrigDeck ? [...opS.lrig_deck, ...opTopOnly] : opS.lrig_deck,
-            excluded: banishToExileCraft ? [...(opS.excluded ?? []), ...opTopOnly] : opS.excluded,
+            // 🔴2026-12-14＝`redirectBanishToExile`（SPDi47-05）も除外の置き場へ。旧はどこにも置かずカードが消えていた。
+            excluded: (banishToExileCraft || ((defenderLeaveExile || redirectBanishToExile) && !resonaDest)) ? [...(opS.excluded ?? []), ...opTopOnly] : opS.excluded,
             lrig_trash: [...(banishToLrigTrash ? [...opS.lrig_trash, ...opTopOnly] : opS.lrig_trash), ...opSoulToLrigTrash],
             trash: [
               ...opS.trash,
-              ...((redirectBanish || frozenToTrash || banishBySelftToTrash || defenderLeaveExile) && !resonaDest ? opTopOnly : []),
+              ...((redirectBanish || frozenToTrash || banishBySelftToTrash) && !defenderLeaveExile && !resonaDest ? opTopOnly : []),
               ...opUnderToTrash,
               ...banishExtraTrash,
             ],
@@ -978,7 +979,7 @@ export async function resolvePendingSigniBattleFor(
               ...(newOpSoul ? { signi_soul: newOpSoul } : {}),
             },
           };
-          appendBattleLogs([`${myCardName}が${opCardName}をバニッシュ${banishToLrigDeck ? '（レゾナ→ルリグデッキへ）' : banishToExileCraft ? '（クラフト→ゲームから除外）' : banishToLrigTrash ? '（ルリグトラッシュへ）' : redirectBanish ? '（トラッシュへ）' : redirectBanishToHand ? '（手札へ）' : redirectBanishToExile ? '（ゲームから除外）' : frozenToDeckBottom ? '（凍結→デッキ下）' : frozenToTrash ? '（凍結→トラッシュ）' : energyToDeckBottom ? '（エナ代替→デッキ下）' : defenderLeaveExile ? '（除外＝トラッシュへ）' : ''}`]);
+          appendBattleLogs([`${myCardName}が${opCardName}をバニッシュ${banishToLrigDeck ? '（レゾナ→ルリグデッキへ）' : banishToExileCraft ? '（クラフト→ゲームから除外）' : banishToLrigTrash ? '（ルリグトラッシュへ）' : redirectBanish ? '（トラッシュへ）' : redirectBanishToHand ? '（手札へ）' : redirectBanishToExile ? '（ゲームから除外）' : frozenToDeckBottom ? '（凍結→デッキ下）' : frozenToTrash ? '（凍結→トラッシュ）' : energyToDeckBottom ? '（エナ代替→デッキ下）' : defenderLeaveExile ? '（ゲームから除外）' : ''}`]);
           }
           } // end resonaSubCardNum else
           } // end cookingBanishSub/acceBanishSub/resonaSub else
@@ -1214,15 +1215,15 @@ export async function resolvePendingSigniBattleFor(
           );
           const anyMyRedirect = redirectMyBanish || redirectMyBanishToHand || redirectMyBanishToExile ||
             frozenMyToDeckBottom || frozenMyToTrash || banishMyByOpponentToTrash || banishMyToLrigTrash || banishMyToLrigDeck || banishMyToExileCraft || attackerLeaveExile;
-          banishedMyWentToTrash = !resonaMyDest
-            && (redirectMyBanish || frozenMyToTrash || banishMyByOpponentToTrash || attackerLeaveExile);
+          banishedMyWentToTrash = !resonaMyDest && !attackerLeaveExile
+            && (redirectMyBanish || frozenMyToTrash || banishMyByOpponentToTrash);
           newMyState = {
             ...newMyState,
             hand: (redirectMyBanishToHand && !resonaMyDest) ? [...newMyState.hand, myTopNum] : newMyState.hand,
             deck: (frozenMyToDeckBottom && !resonaMyDest) ? [...newMyState.deck, myTopNum] : newMyState.deck,
             energy: anyMyRedirect ? newMyState.energy : [...newMyState.energy, myTopNum],
             lrig_deck: banishMyToLrigDeck ? [...newMyState.lrig_deck, myTopNum] : newMyState.lrig_deck,
-            excluded: banishMyToExileCraft ? [...(newMyState.excluded ?? []), myTopNum] : newMyState.excluded,
+            excluded: (banishMyToExileCraft || ((attackerLeaveExile || redirectMyBanishToExile) && !resonaMyDest)) ? [...(newMyState.excluded ?? []), myTopNum] : newMyState.excluded,
             lrig_trash: banishMyToLrigTrash ? [...newMyState.lrig_trash, myTopNum] : newMyState.lrig_trash,
             trash: [
               ...newMyState.trash,
@@ -1240,7 +1241,7 @@ export async function resolvePendingSigniBattleFor(
             },
           };
           // ⚠**「相打ち」はルールに無い**（`O-47` の撤回で到達しなくなった）＝文言も残さない。
-          appendBattleLogs([`${myCardName}がバニッシュされた${banishMyToLrigDeck ? '（レゾナ→ルリグデッキへ）' : banishMyToExileCraft ? '（クラフト→ゲームから除外）' : banishMyToLrigTrash ? '（ルリグトラッシュへ）' : redirectMyBanish ? '（トラッシュへ）' : redirectMyBanishToHand ? '（手札へ）' : redirectMyBanishToExile ? '（ゲームから除外）' : frozenMyToDeckBottom ? '（凍結→デッキ下）' : frozenMyToTrash ? '（凍結→トラッシュ）' : attackerLeaveExile ? '（除外＝トラッシュへ）' : ''}`]);
+          appendBattleLogs([`${myCardName}がバニッシュされた${banishMyToLrigDeck ? '（レゾナ→ルリグデッキへ）' : banishMyToExileCraft ? '（クラフト→ゲームから除外）' : banishMyToLrigTrash ? '（ルリグトラッシュへ）' : redirectMyBanish ? '（トラッシュへ）' : redirectMyBanishToHand ? '（手札へ）' : redirectMyBanishToExile ? '（ゲームから除外）' : frozenMyToDeckBottom ? '（凍結→デッキ下）' : frozenMyToTrash ? '（凍結→トラッシュ）' : attackerLeaveExile ? '（ゲームから除外）' : ''}`]);
           }
         }
       } else if (isSideAttack && (isCheerAttack || !sideAttackEmptyZoneDealsDamage(myS, myTopNum, battleCardMap))) {
