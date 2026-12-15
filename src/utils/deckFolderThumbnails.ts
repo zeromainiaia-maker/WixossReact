@@ -89,6 +89,6 @@ export const DEFAULT_FOLDER_THUMBNAILS: Readonly<Record<string, string>> = {
   'ミーティア': 'WX26-CP1-037',
   'ヴィオラ': 'WX26-CP1-041',
   // 2026-12-15 追加＝レベル3のルリグ。
-  'ハイティ': 'PR-Di094',
-  'ふたせ': 'PR-Di098',
+  'ハイティ': 'PR-Di091',
+  'ふたせ': 'PR-Di095',
 };
