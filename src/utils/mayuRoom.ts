@@ -1,6 +1,7 @@
 import type { CardData } from '../types';
 import notImplementedCards from '../data/notImplementedCards.json';
 import deferredLowResCards from '../data/deferredLowResCards.json';
+import erratumArtCards from '../data/erratumArtCards.json';
 
 /**
  * 🆕2026-11-30（ユーザー指示）＝**「繭の部屋」**＝WIXOSS の禁止・制限カードの一覧。
@@ -66,6 +67,14 @@ export const MAYU_ROOM_NOT_IMPLEMENTED: readonly { num: string; name: string; ty
  * 正本は `src/data/deferredLowResCards.json`。
  */
 export const MAYU_ROOM_DEFERRED_LOW_RES: readonly { num: string; name: string; type: string }[] = deferredLowResCards;
+
+/**
+ * 🆕2026-12-16（ユーザー決定）＝**エラッタカード**＝テキストが変更される前に印刷された絵柄。
+ * 同じカードの別の印刷（`replacedBy`）を本体にし、この番号はカードデータから外した（絵柄違いとしても選べない）。
+ * 繭の部屋では「実装しないカード」の上に画像だけ並べる。保存済みのデッキにこの番号があれば、読み込むときに
+ * `replacedBy` へ付け替える（`mergedCardNums.ts`）。正本は `src/data/erratumArtCards.json`。
+ */
+export const MAYU_ROOM_ERRATUM_ART: readonly { num: string; name: string; type: string; replacedBy: string }[] = erratumArtCards;
 
 /** 規則に出てくる全カード番号（golden の実在確認・一覧画面の画像の読み込みに使う）。 */
 export const MAYU_ROOM_ALL_NUMS: readonly string[] = [...new Set([

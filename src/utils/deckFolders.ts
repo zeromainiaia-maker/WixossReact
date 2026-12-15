@@ -5,9 +5,10 @@ import { DECK_FOLDER_ORDER } from './deckFolderOrder';
 import { DEFAULT_FOLDER_THUMBNAILS } from './deckFolderThumbnails';
 import notImplementedCards from '../data/notImplementedCards.json';
 import deferredLowResCards from '../data/deferredLowResCards.json';
+import erratumArtCards from '../data/erratumArtCards.json';
 
-// カードデータに無い番号（実装しないカード・画像の大きさで見送ったカード）＝表紙に選ばれていても使わない
-const UNAVAILABLE_NUMS = new Set([...notImplementedCards, ...deferredLowResCards].map(c => c.num));
+// カードデータに無い番号（実装しないカード・画像の大きさで見送ったカード・エラッタカード）＝表紙に選ばれていても使わない
+const UNAVAILABLE_NUMS = new Set([...notImplementedCards, ...deferredLowResCards, ...erratumArtCards].map(c => c.num));
 
 /**
  * 🆕**デッキのフォルダ分け（センタールリグのルリグタイプ別）とデッキの種類**（2026-09-17 ユーザー決定）。

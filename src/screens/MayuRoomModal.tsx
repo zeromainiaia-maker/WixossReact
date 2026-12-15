@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CardData } from '../types';
-import { MAYU_ROOM_BANNED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_EXCLUSIVE, MAYU_ROOM_LIMITED, MAYU_ROOM_NOT_IMPLEMENTED } from '../utils/mayuRoom';
+import { MAYU_ROOM_BANNED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ERRATUM_ART, MAYU_ROOM_EXCLUSIVE, MAYU_ROOM_LIMITED, MAYU_ROOM_NOT_IMPLEMENTED } from '../utils/mayuRoom';
 import { cardImageUrl } from '../utils/cardImageUrl';
 import { OfficialPageCorner } from '../components/ExpandedCardFooter';
 import { artChoicesOf, buildArtVariantIndex, shownCardNum } from '../utils/cardArtVariants';
@@ -77,7 +77,7 @@ export function MayuRoomModal({ cards, variantCards = [], onClose }: Props) {
   const artChoices = zoom ? artChoicesOf(zoom, artVariantIndex) : [];
   const artCard = (zoomArtNum ? artChoices.find(c => c.CardNum === zoomArtNum) : undefined) ?? zoom;
   // 実装しないカードはカードデータに無い＝番号・名前と画像の場所だけで並べる（画像の置き場は App.tsx と同じ）。
-  const notImplementedMap = useMemo(() => new Map([...MAYU_ROOM_NOT_IMPLEMENTED, ...MAYU_ROOM_DEFERRED_LOW_RES].map(c => [c.num, {
+  const notImplementedMap = useMemo(() => new Map([...MAYU_ROOM_ERRATUM_ART, ...MAYU_ROOM_NOT_IMPLEMENTED, ...MAYU_ROOM_DEFERRED_LOW_RES].map(c => [c.num, {
     CardNum: c.num, CardName: c.name, Type: c.type, ImgURL: cardImageUrl(import.meta.env.VITE_CARD_IMAGE_BASE, c.num),
   } as CardData] as const)), []);
 
@@ -129,6 +129,13 @@ export function MayuRoomModal({ cards, variantCards = [], onClose }: Props) {
               )}
             </div>
           ))}
+        </div>
+
+        {/* 🆕2026-12-16（ユーザー決定）＝エラッタカード（`src/data/erratumArtCards.json`）＝実装しないカードの上。 */}
+        <h3 style={sectionTitle}>エラッタカード</h3>
+        <p style={sectionNote}>テキストが変更される前に印刷されたカードです。この絵柄は使用できません。同じカードの別の印刷を使ってください。</p>
+        <div data-testid="mayu-room-erratum">
+          <Row>{MAYU_ROOM_ERRATUM_ART.map(c => <Tile key={c.num} cardMap={notImplementedMap} onZoom={setZoom} num={c.num} badge="エラッタ" badgeColor="#7a2e8a" />)}</Row>
         </div>
 
         {/* 🆕2026-11-30（ユーザー決定）＝実装しないカード（`src/data/notImplementedCards.json`）。 */}

@@ -260,7 +260,7 @@ import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuCho
 import { assignLrigRole, autoAssignLrigRoles, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
-import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
+import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ERRATUM_ART, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
 import { formatChecksLrigColor, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
@@ -34121,7 +34121,7 @@ test('task16 wave3: movedSelf 3効果の成立/不成立と既存8効果の非�
   eq(collect('WXDi-P12-079', 'deck', 'MAIN', HOST, SIGNI).some(e => e.effectId === 'WXDi-P12-079-E2'), true, 'アト成立');
   eq(collect('WXDi-P12-079', 'hand', 'MAIN', HOST, SIGNI).some(e => e.effectId === 'WXDi-P12-079-E2'), false, 'アト移動元不成立');
   eq(effectsMap.get('WXDi-P12-079')!.find(e => e.effectId === 'WXDi-P12-079-E2')!.mandatory, false, 'アト任意AUTO');
-  const existingIds = ['WX03-032-E1', 'WX25-CP1-046-E1', 'WXDi-P11-073-E1', 'WXDi-CP02-085-E1',
+  const existingIds = ['WX15-Re09-E1', 'WX25-CP1-046-E1', 'WXDi-P11-073-E1', 'WXDi-CP02-085-E1',
     'WXK04-028-E2', 'WXK04-037-E2', 'WXK11-039-E2'];
   for (const id of existingIds) {
     const [cardNum, es] = [...effectsMap.entries()].find(([, xs]) => xs.some(e => e.effectId === id))!;
@@ -62752,7 +62752,7 @@ test('O-63 engine: initStack の turnGateOk が turnOwner を両方向で弾く'
 // live 側＝原文のトリガー句と `triggerCondition.turnOwner` が一致していること（採用27効果の代表）。
 test('O-63 live: 「〈あなた/対戦相手〉のターンの間／に」の【自】に turnOwner が載る', () => {
   const want: Array<[string, 'self' | 'opponent']> = [
-    ['PR-305-E1', 'self'], ['WX03-032-E1', 'self'], ['WXK01-042-E1', 'self'],
+    ['PR-305-E1', 'self'], ['WX15-Re09-E1', 'self'], ['WXK01-042-E1', 'self'],
     ['WXEX2-35-E1', 'self'], ['WXDi-P04-042-E1', 'self'], ['WXDi-P15-055-E1', 'self'],
     ['WXDi-P14-007-E1', 'self'], ['WXDi-CP02-077-E1', 'self'], ['WXDi-CP02-085-E1', 'self'],
     ['WXDi-P12-048-E1', 'self'],   // ⚠PRESERVE（MANUAL）＝parser では届かず live を外科パッチした分
@@ -74499,7 +74499,7 @@ test('2026-10-21 ヘッドレス（自己対戦・CPU観戦）も画面と同じ
   ok(collectEnergyPowerTriggers({ bs: bs1, prev: first.current, effectsMap, cardMap: cardMap as Map<string, CardData> }).entries.some(e => e.effectId === 'WXDi-P11-073-E1'), '🔴エナが1枚増えたのに【自】が集まらない');
 }));
 
-test('2026-12-06 §5.8 レベル2 WX03-032 「エナゾーンにカード１枚が置かれたとき」は置かれた枚数ぶん誘発（公式FAQ WXDi-P11-073）', () => withSavedCursor(() => {
+test('2026-12-06 §5.8 レベル2 WX15-Re09 「エナゾーンにカード１枚が置かれたとき」は置かれた枚数ぶん誘発（公式FAQ WXDi-P11-073）', () => withSavedCursor(() => {
   const run = (signi: string, add: string[], extra: Partial<PlayerState> = {}) => {
     const base = { ...mkState({ signi: [signi, null, null] }), ...extra } as PlayerState;
     const bs0 = { host_id: 'H', guest_id: 'G', active_user_id: 'H', turn_phase: 'MAIN', host_state: base, guest_state: mkState() } as unknown as BattleStateRow;
@@ -74508,8 +74508,8 @@ test('2026-12-06 §5.8 レベル2 WX03-032 「エナゾーンにカード１枚�
     return collectEnergyPowerTriggers({ bs: bs1, prev: first.current, effectsMap, cardMap: cardMap as Map<string, CardData> }).entries;
   };
   // 🔴旧＝「ちょうど1枚増えたときだけ」＝エナチャージ２で1回も誘発しなかった。
-  eq(run('WX03-032', ['WD01-012#71', 'WD01-012#72']).filter(e => e.effectId === 'WX03-032-E1').length, 2, '🔴カーノ: 2枚置かれたら2回');
-  eq(run('WX03-032', ['WD01-012#71']).filter(e => e.effectId === 'WX03-032-E1').length, 1, 'カーノ: 1枚なら1回');
+  eq(run('WX15-Re09', ['WD01-012#71', 'WD01-012#72']).filter(e => e.effectId === 'WX15-Re09-E1').length, 2, '🔴カーノ: 2枚置かれたら2回');
+  eq(run('WX15-Re09', ['WD01-012#71']).filter(e => e.effectId === 'WX15-Re09-E1').length, 1, 'カーノ: 1枚なら1回');
   eq(run('WXDi-P11-073', ['WD01-012#71', 'WD01-012#72', 'WD01-012#73']).filter(e => e.effectId === 'WXDi-P11-073-E1').length, 2, 'マリトッツォ《ターン２回》: 3枚でも2回');
   eq(run('WXDi-CP02-085', ['WD01-012#71', 'WD01-012#72']).filter(e => e.effectId === 'WXDi-CP02-085-E1').length, 1, 'フィーナ《ターン１回》: 1回');
   // 原因限定（「あなたの効果によってカード１枚が」＝WXK10-047）も枚数ぶん。
@@ -93067,6 +93067,18 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
     ok(!cardMap.has(c.num), `🔴実装しないカード ${c.num}《${c.name}》がカードデータに入っている（取り込みで再登録された？）`);
     ok(!!c.name && !!c.type, `${c.num} の名前・種類が空`);
   }
+  // 🆕2026-12-16（ユーザー決定）＝エラッタカード（テキスト変更前の印刷）＝カードデータにも絵柄違いにも無い・本体は別の印刷。
+  eq(MAYU_ROOM_ERRATUM_ART.map(c => c.num).join(","), "WX03-032", "エラッタカードの一覧が変わった（変えたらここも更新）");
+  const erratumVariantText = fs.readFileSync(variantsCsvPath(), "utf-8");
+  for (const c of MAYU_ROOM_ERRATUM_ART) {
+    ok(!cardMap.has(c.num), `🔴エラッタカード ${c.num} がカードデータに入っている`);
+    eq(cardMap.get(c.replacedBy)?.CardName, c.name, `🔴エラッタカード ${c.num} の本体 ${c.replacedBy} が無い／名前が違う`);
+    ok(!erratumVariantText.includes(`\n${c.num},`), `🔴エラッタカード ${c.num} が絵柄違いに残っている（選べてしまう）`);
+    ok(!MAYU_ROOM_NOT_IMPLEMENTED.some(n => n.num === c.num), `${c.num} が実装しないカードにも載っている`);
+    const dk = deckFromRow({ id: "e", name: "e", main_deck: [c.num, c.num], lrig_deck: [], thumbnail_card_num: c.num });
+    eq(dk.mainDeck.join(","), `${c.replacedBy},${c.replacedBy}`, `🔴保存済みデッキの ${c.num} が本体へ付け替わらない`);
+    eq(dk.artOverrides?.[c.replacedBy], undefined, `🔴エラッタカード ${c.num} の絵柄が残っている（使用できない絵柄）`);
+  }
   // 既存デッキの警告
   eq(mayuRoomViolations(['WX01-034', 'WX24-P2-052', 'WX24-P2-052', 'WX24-P2-052', 'WX06-030', 'WX16-Re03'], cardMap).length, 3, '🔴既に入っている違反（禁止・枚数超過・同時使用）を数えていない');
   eq(mayuRoomViolations(['WX24-P2-052', 'WX24-P2-052', 'WX06-030'], cardMap).length, 0, '違反の無いデッキに警告が出る');
@@ -94583,7 +94595,7 @@ test('2026-10-23 《サーバント　#》の全角「＃」表記を半角へ�
   for (const [from, to] of Object.entries(MERGED_CARD_NUMS)) {
     ok(!cardMap.has(from) && cardMap.has(to), `🔴付け替え表 ${from}→${to} が本体の在否と食い違う`);
     // 2026-12-02＝画質の悪い印刷（公式の元画像が 250px）は実装しないカードにした＝絵柄違いから外してある
-    if ([...MAYU_ROOM_NOT_IMPLEMENTED, ...MAYU_ROOM_DEFERRED_LOW_RES].some(c => c.num === from)) { ok(!vRows.some(r => r.CardNum === from), `🔴実装しないカード ${from} が絵柄違いに残っている`); continue; }
+    if ([...MAYU_ROOM_NOT_IMPLEMENTED, ...MAYU_ROOM_DEFERRED_LOW_RES, ...MAYU_ROOM_ERRATUM_ART].some(c => c.num === from)) { ok(!vRows.some(r => r.CardNum === from), `🔴実装しないカード ${from} が絵柄違いに残っている`); continue; }
     ok(vRows.some(r => r.CardNum === from && r.CardName === cardMap.get(to)?.CardName), `🔴${from} が ${to} の絵柄違いに無い`);
   }
   // 保存済みデッキ＝番号を本体へ付け替え、元の番号は絵柄として残す

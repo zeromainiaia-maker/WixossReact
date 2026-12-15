@@ -1,8 +1,16 @@
 import notImplementedCards from '../data/notImplementedCards.json';
 import deferredLowResCards from '../data/deferredLowResCards.json';
+import erratumArtCards from '../data/erratumArtCards.json';
 
-// カードデータに入っていない番号（実装しないカード・画像の大きさで見送ったカード）
-const NOT_IMPLEMENTED_NUMS = new Set([...notImplementedCards, ...deferredLowResCards].map(c => c.num));
+// カードデータに入っていない番号（実装しないカード・画像の大きさで見送ったカード・エラッタカード）＝絵柄としても残さない
+const NOT_IMPLEMENTED_NUMS = new Set([...notImplementedCards, ...deferredLowResCards, ...erratumArtCards].map(c => c.num));
+
+/**
+ * 🆕2026-12-16（ユーザー決定）＝**エラッタカード**（テキスト変更前の印刷）を外し、同じカードの別の印刷を本体にした。
+ * 例＝`WX03-032`《羅植　カーノ》→ `WX15-Re09`。保存済みのデッキはその本体へ付け替える（絵柄としては残さない）。
+ */
+const MERGED_ERRATUM_ART: Readonly<Record<string, string>> =
+  Object.fromEntries(erratumArtCards.map(c => [c.num, c.replacedBy]));
 
 /**
  * **本体から絵柄違い（`_Variants.csv`）へ移したカード番号**（2026-10-23 ユーザー要望）。
@@ -179,7 +187,7 @@ const flattenMerged = (m: Record<string, string>): Record<string, string> =>
   }));
 
 export const MERGED_CARD_NUMS: Readonly<Record<string, string>> =
-  flattenMerged({ ...MERGED_CARD_NUMS_SQL_2026_10_23, ...MERGED_LV0_LRIGS });
+  flattenMerged({ ...MERGED_CARD_NUMS_SQL_2026_10_23, ...MERGED_LV0_LRIGS, ...MERGED_ERRATUM_ART });
 
 type DeckLike = {
   main_deck?: string[] | null;

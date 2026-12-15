@@ -24396,14 +24396,14 @@ scenarios.v335bNoInfectedHolder = {
   drive: v335Drive(false),
 };
 
-// ── 2026-12-06（レガシー Lv2 確認・`V-336`）＝WX03-032《羅植　カーノ》「エナゾーンにカード１枚が置かれたとき」は置かれた枚数ぶん ──
+// ── 2026-12-06（レガシー Lv2 確認・`V-336`）＝WX15-Re09《羅植　カーノ》「エナゾーンにカード１枚が置かれたとき」は置かれた枚数ぶん ──
 // 🔴**実機が要る理由**＝画面の見張り（`BattleScreen` の ON_ENERGY_CHARGE useEffect）の前回スナップショットに【エナチャージ】の回数を足した＝画面の配線。
 // 🔑観測点＝《芽生》（デッキの上から2枚をエナへ）でカーノのパワー修正が2回（+3000×2）積まれる・その間に選択UIが出ない（「このシグニ」は対象を取らない）。旧＝ちょうど1枚のときだけ＝0回（公式FAQ `WXDi-P11-073`）。
 scenarios.v336KarnoTwoCards = {
-  title: 'WX03-032 カーノ：2枚同時にエナに置かれたら【自】が2回（+3000×2）',
+  title: 'WX15-Re09 カーノ：2枚同時にエナに置かれたら【自】が2回（+3000×2）',
   spec: {
     hostSet: {
-      'field.lrig': ['WD04-001#6301'], 'field.signi': [['WX03-032#6302'], null, null], 'field.check': null,
+      'field.lrig': ['WD04-001#6301'], 'field.signi': [['WX15-Re09#6302'], null, null], 'field.check': null,
       'hand': ['WX01-098#6303'], 'energy': ['WX01-090#6304'], 'temp_power_mods': [], 'actions_done': [],
     },
     guestSet: { 'field.lrig': ['WD01-001#6308'], 'field.signi': [null, null, null], 'field.check': null },
@@ -24433,7 +24433,7 @@ scenarios.v336KarnoTwoCards = {
       if (!did) did = await H.stdStep(['発動順序を確定', '確定', '決定', 'OK', 'はい']);
       const st = await H.queryState();
       last = st;
-      const mods = (st?.host?.powerMods ?? []).filter(m => m.startsWith('WX03-032#6302:'));
+      const mods = (st?.host?.powerMods ?? []).filter(m => m.startsWith('WX15-Re09#6302:'));
       // 「このシグニのパワーを＋3000」は対象を取らない＝選択UIが出たら誤り（2026-12-06 同時に直した）
       if (st?.pendingEffect === 'SELECT_TARGET') return { pass: false, detail: `🔴「このシグニ」なのに選択UIが出た（mods=${JSON.stringify(mods)}）` };
       H.log(`  v336[${s}] -> ${did ?? 'なし'} | energy=${st?.host?.energy} mods=${JSON.stringify(st?.host?.powerMods)} pEff=${st?.pendingEffect ?? '-'} stack=${st?.stackLen ?? '-'}`);
