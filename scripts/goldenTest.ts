@@ -9,7 +9,7 @@
  * テストの足し方: test('名前', () => { ... assert ... }) を追加するだけ。
  */
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
-import { applyDebugAction, debugCandidates, debugInstanceId, DEBUG_ACTIONS } from '../src/screens/battle/debugActions';
+import { applyDebugAction, debugCandidates, debugDeclarePool, debugInstanceId, DEBUG_ACTIONS } from '../src/screens/battle/debugActions';
 import { parseDebugFrameParams, debugFrameUrl, DEBUG_GUEST_ID } from '../src/utils/debugBattle';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
 import { effectProtectionMaterials, effectProtectionCtxFields } from '../src/screens/battle/controller/effectProtectionCtx';
@@ -93442,7 +93442,11 @@ test('デッキのフォルダ（センターのルリグタイプ別）・種�
   const umr = groupDecksByFormat(folders.find(f => f.name === 'ウムル')!.decks, d => fmtOf[d.id]);
   eq(umr.map(g => `${g.format}:${g.decks.map(d => d.id).join('')}`).join(','), 'diva:d,legacy:a', '🔴フォルダの中のフォーマット分け（並び・中身）が違う');
   eq(groupDecksByFormat(decksIn, d => fmtOf[d.id]).reduce((n, g) => n + g.decks.length, 0), decksIn.length, '🔴フォーマットで分けたらデッキが増えた／消えた');
-  for (const f of ['DeckListScreen.tsx', 'MatchmakingScreen.tsx', 'deck/CpuDeckPicker.tsx']) {
+  // 🆕2026-12-15＝自分のデッキの選択は `deck/PlayerDeckPicker.tsx` に切り出した（オンライン対戦とデバッグ対戦で共有）。
+  for (const f of ['MatchmakingScreen.tsx', 'DebugBattleScreen.tsx']) {
+    ok(fs.readFileSync(join(root, 'src/screens', f), 'utf8').includes('<PlayerDeckPicker'), `🔴${f}: 自分のデッキの選択が共有部品（PlayerDeckPicker）でない`);
+  }
+  for (const f of ['DeckListScreen.tsx', 'deck/PlayerDeckPicker.tsx', 'deck/CpuDeckPicker.tsx']) {
     const src = fs.readFileSync(join(root, 'src/screens', f), 'utf8');
     ok(src.includes('<DeckFormatGroups'), `🔴${f}: フォルダの中でフォーマットを分けていない`);
   }
@@ -105797,7 +105801,15 @@ test('2026-12-15 デバッグ対戦：デバッグ用の盤面操作（debugActi
     if (!r) throw new Error(`${id} が null`);
     return r.state;
   };
-  ok(DEBUG_ACTIONS.length === 15, `操作の数: ${DEBUG_ACTIONS.length}`);
+  ok(DEBUG_ACTIONS.length === 16, `操作の数: ${DEBUG_ACTIONS.length}`);
+  // 宣言の範囲＝手札の差し替えはシグニ・スペルだけ／ルリグデッキへ加えるのはそれ以外
+  const pool = [{ CardNum: 'A', Type: 'シグニ' }, { CardNum: 'B', Type: 'スペル' }, { CardNum: 'C', Type: 'ルリグ' }, { CardNum: 'D', Type: 'アーツ' },
+    { CardNum: 'E', Type: 'レゾナ' }, { CardNum: 'F', Type: 'キー' }, { CardNum: 'A', Type: 'シグニ' }] as unknown as CardData[];
+  eq(debugDeclarePool(pool, 'main').map(c => c.CardNum).join(), 'A,B', '手札の差し替えの候補がシグニ・スペルだけでない（同じ番号は1回）');
+  eq(debugDeclarePool(pool, 'lrig').map(c => c.CardNum).join(), 'C,D,E,F', 'ルリグデッキへ加える候補にシグニ・スペルが混ざる／ルリグデッキのカードが欠ける');
+  const lid = debugInstanceId('WX01-002', true, 7);
+  eq(run('DECLARE_TO_LRIG_DECK', undefined, { declaredCardNum: 'WX01-002', newInstanceId: lid }).lrig_deck.join(), `L2#1,${lid}`, '宣言したカードがルリグデッキに加わらない');
+  ok(applyDebugAction(base(), 'DECLARE_TO_LRIG_DECK') === null, '宣言なしでルリグデッキに加わった');
   eq(run('DECK_TO_HAND', 'D2#1').hand.join(), 'H1#1,H2#1,D2#1', 'デッキの好きなカードが手札へ来ない');
   eq(run('DECK_TO_HAND', 'D2#1').deck.join(), 'D1#1,D3#1', 'デッキから抜けていない');
   eq(run('DRAW').hand.at(-1), 'D1#1', 'ドローがデッキの一番上（先頭）でない');

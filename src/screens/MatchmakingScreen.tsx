@@ -5,12 +5,11 @@ import { supabase } from '../supabaseClient';
 import type { User } from '@supabase/supabase-js';
 import type { CardData, Deck, Room } from '../types';
 import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
-import { deckKindOf, folderThumbnailOf, groupDecksByFolder } from '../utils/deckFolders';
-import { effectiveDeckFormat } from '../utils/deckFormat';
+import { deckKindOf } from '../utils/deckFolders';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
 import { buildVariantNumIndex } from '../utils/cardSearch';
-import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
-import { CpuDeckPickerBody, CpuDeckPickerTabs, DeckTile, useCpuDeckPicker } from './deck/CpuDeckPicker';
+import { CpuDeckPickerBody, CpuDeckPickerTabs, useCpuDeckPicker } from './deck/CpuDeckPicker';
+import { PlayerDeckPicker } from './deck/PlayerDeckPicker';
 
 interface Props {
   user: User;
@@ -59,9 +58,6 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   const isPlayable = (deck: Deck) => deck.mainDeck.length === 40 && deckLrigSetupProblem(deck, cardMap) === null;
   // 🆕2026-09-17＝**自分が使うのは `player` のデッキだけ**（CPU デッキと混ぜない）。
   const validDecks = useMemo(() => decks.filter(d => deckKindOf(d) === 'player' && isPlayable(d)), [decks, cardMap]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 🆕2026-11-29＝ルリグタイプ別フォルダ1段（フォーマットはフォルダの中で分ける＝`DeckFormatGroups`）。
-  const playerFolders = useMemo(() => groupDecksByFolder(validDecks, cardMap), [validDecks, cardMap]);
-  const deckFormatOf = (d: Deck) => effectiveDeckFormat(d, cardMap, variantNumIndex);
   // 🆕CPU が使うのは `cpu` のデッキだけ。**`user_id` で絞らずに引く**＝いまは行ポリシーで自分の行だけが返り、
   //   リリース時に公開ポリシーを足すと他人（管理者）の CPU デッキも自動で並ぶ。
   const [cpuDecks, setCpuDecks] = useState<Deck[]>([]);
@@ -70,8 +66,6 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
       .then(({ data }) => { if (data) setCpuDecks((data as DeckRow[]).map(deckFromRow)); });
   }, []);
   const validCpuDecks = useMemo(() => cpuDecks.filter(isPlayable), [cpuDecks, cardMap]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [playerOpenFolder, setPlayerOpenFolder] = useState<string | null>(null);
-  const playerLastOpened = useLastOpenedFolder(playerOpenFolder);
   // 🆕2026-09-22＝CPU デッキの選び方は共有部品（CPU観戦と同じ画面＝`deck/CpuDeckPicker.tsx`）。
   const cpuPicker = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);
 
@@ -220,36 +214,9 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
       <div style={{ padding: '20px 20px 12px', borderBottom: '1px solid #222' }}>
         <h2 style={{ color: '#fff', margin: 0 }}>使用デッキを選択</h2>
       </div>
-      {validDecks.length === 0 ? (
-        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <p style={{ color: '#888', textAlign: 'center', maxWidth: 280, lineHeight: 1.6 }}>
-            使用可能なデッキがありません。<br />
-            メインデッキ40枚で、デッキ編成の「ルリグ」タブでセンタールリグを指定したデッキを作成してください。
-          </p>
-        </div>
-      ) : (
-        <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
-          {(() => {
-            // 🆕2026-09-17＝センタールリグのルリグタイプ別フォルダ（`utils/deckFolders.ts`）。
-            const open = playerFolders.find(f => f.name === playerOpenFolder);
-            if (!open) {
-              const selectedName = playerFolders.find(f => f.decks.some(d => d.id === selectedDeckId))?.name ?? null;
-              return <DeckFolderGrid folders={playerFolders} cardMap={cardMap} accent="#007bff" onOpen={setPlayerOpenFolder} formatOf={deckFormatOf}
-                variantMap={variantMap} thumbnailOf={name => folderThumbnailOf(folderThumbnails, 'player', name)} selectedName={selectedName} focusName={playerLastOpened} />;
-            }
-            return (
-              <>
-                <DeckFolderHeader name={open.name} count={open.decks.length} accent="#007bff" onBack={() => setPlayerOpenFolder(null)} />
-                <DeckFormatGroups decks={open.decks} formatOf={deckFormatOf} accent="#007bff" renderGroup={(_, groupDecks) => (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
-                    {groupDecks.map(deck => <DeckTile key={deck.id} deck={deck} isSelected={selectedDeckId === deck.id} color="#007bff" onClick={() => setSelectedDeckId(deck.id)} cardMap={cardMap} myUserId={user.id} />)}
-                  </div>
-                )} />
-              </>
-            );
-          })()}
-        </div>
-      )}
+      {/* 🆕2026-12-15＝デバッグ対戦と共有（`deck/PlayerDeckPicker.tsx`）。 */}
+      <PlayerDeckPicker decks={validDecks} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
+        folderThumbnails={folderThumbnails} selectedId={selectedDeckId} onSelect={setSelectedDeckId} myUserId={user.id} />
       <div style={{ padding: '12px 16px', borderTop: '1px solid #222', display: 'flex', gap: 10 }}>
         <button style={{ ...ghostBtn, flex: 1, maxWidth: 'none' }} onClick={onBack}>戻る</button>
         <button

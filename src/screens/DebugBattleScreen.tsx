@@ -5,8 +5,9 @@ import { supabase } from '../supabaseClient';
 import type { User } from '@supabase/supabase-js';
 import type { CardData, Deck } from '../types';
 import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
-import { deckKindOf, DECK_KIND_JA } from '../utils/deckFolders';
-import { DeckTile } from './deck/CpuDeckPicker';
+import { deckKindOf } from '../utils/deckFolders';
+import { buildVariantNumIndex } from '../utils/cardSearch';
+import { PlayerDeckPicker } from './deck/PlayerDeckPicker';
 import { DEBUG_GUEST_ID, DEBUG_FRAME_EXIT_MESSAGE, debugFrameUrl } from '../utils/debugBattle';
 import { screenBottomPad } from '../utils/screenPadding';
 
@@ -16,6 +17,8 @@ interface Props {
   user: User;
   decks: Deck[];
   cards: CardData[];
+  variantCards: CardData[];
+  folderThumbnails: Record<string, string>;
   /** リロードで戻ってきたとき＝進行中のデバッグ対戦。 */
   resumeRoom?: DebugRoom | null;
   onBack: () => void;
@@ -33,9 +36,12 @@ const btn = (primary: boolean, disabled = false): React.CSSProperties => ({
   color: primary ? '#fff' : '#aaa', cursor: disabled ? 'default' : 'pointer',
 });
 
-export default function DebugBattleScreen({ user, decks, cards, resumeRoom, onBack }: Props) {
+export default function DebugBattleScreen({ user, decks, cards, variantCards, folderThumbnails, resumeRoom, onBack }: Props) {
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c])), [cards]);
-  const playable = useMemo(() => decks.filter(d => d.mainDeck.length === 40 && deckLrigSetupProblem(d, cardMap) === null), [decks, cardMap]);
+  const variantNumIndex = useMemo(() => buildVariantNumIndex(variantCards), [variantCards]);
+  const variantMap = useMemo(() => new Map(variantCards.map(c => [c.CardNum, c] as const)), [variantCards]);
+  // オンライン対戦と同じ＝自分のデッキ（`player`）のうち対戦に出せるもの（`MatchmakingScreen` と同じ判定）。
+  const playable = useMemo(() => decks.filter(d => deckKindOf(d) === 'player' && d.mainDeck.length === 40 && deckLrigSetupProblem(d, cardMap) === null), [decks, cardMap]);
   const [step, setStep] = useState<'P1' | 'P2' | 'BATTLE'>(resumeRoom ? 'BATTLE' : 'P1');
   const [p1, setP1] = useState<string | null>(null);
   const [p2, setP2] = useState<string | null>(null);
@@ -94,29 +100,17 @@ export default function DebugBattleScreen({ user, decks, cards, resumeRoom, onBa
 
   const selected = step === 'P1' ? p1 : p2;
   const setSelected = step === 'P1' ? setP1 : setP2;
-  const groups = (['player', 'cpu'] as const).map(kind => ({ kind, list: playable.filter(d => deckKindOf(d) === kind) })).filter(g => g.list.length > 0);
   const color = step === 'P1' ? '#4fa3ff' : '#ff8a65';
 
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
       <div style={{ padding: '20px 20px 12px', borderBottom: '1px solid #222' }}>
-        <h2 style={{ color: '#fff', margin: 0 }}>デバッグ対戦：{step === 'P1' ? '1P' : '2P'}のデッキを選択</h2>
+        <h2 style={{ color: '#fff', margin: 0 }}>デバッグ対戦：<span style={{ color }}>{step === 'P1' ? '1P' : '2P'}</span>の使用デッキを選択</h2>
       </div>
-      <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
-        {groups.length === 0 && <p style={{ color: '#888' }}>使用可能なデッキがありません（メインデッキ40枚・センタールリグ指定済みのデッキ）。</p>}
-        {groups.map(g => (
-          <div key={g.kind} style={{ marginBottom: 16 }}>
-            <p style={{ margin: '0 0 8px', fontSize: 13, color: '#888' }}>{DECK_KIND_JA[g.kind]}</p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 10 }}>
-              {g.list.map(d => (
-                <DeckTile key={d.id} deck={d} isSelected={selected === d.id} color={color} onClick={() => setSelected(d.id)}
-                  cardMap={cardMap} myUserId={user.id} testId={`debug-deck-${d.name}`} />
-              ))}
-            </div>
-          </div>
-        ))}
-        {error && <p style={{ color: '#f66' }}>{error}</p>}
-      </div>
+      {/* オンライン対戦と同じデッキ選択（`deck/PlayerDeckPicker.tsx`）。1P と 2P で開いているフォルダは持ち越さない（key）。 */}
+      <PlayerDeckPicker key={step} decks={playable} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
+        folderThumbnails={folderThumbnails} selectedId={selected ?? ''} onSelect={setSelected} myUserId={user.id} accent={color} />
+      {error && <p style={{ color: '#f66', margin: '0 16px' }}>{error}</p>}
       <div style={{ display: 'flex', gap: 10, padding: 16, borderTop: '1px solid #222' }}>
         <button onClick={() => (step === 'P1' ? onBack() : setStep('P1'))} style={btn(false)}>戻る</button>
         {step === 'P1'

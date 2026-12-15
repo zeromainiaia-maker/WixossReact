@@ -1,19 +1,22 @@
 // 🆕2026-12-15（ユーザー要望）＝デバッグ対戦の「デバッグ用」ボタンから使う盤面操作（純関数＝golden から直接呼べる）。
 //   ⚠ルール処理（パワー0のバニッシュ等）はここではしない＝書き込んだあとの盤面に画面側のルール処理がいつもどおり走る。
 //   ⚠トリガー（「手札から捨てられたとき」等）は起こさない＝デバッグ操作はゲームの外からの書き換え。
-import type { PlayerState } from '../../types';
+import type { CardData, PlayerState } from '../../types';
 import { getCardNum, removeFromField } from '../../engine/execUtils';
 import { applyCoinGain } from '../../engine/coinGain';
 
 export type DebugActionId =
   | 'DECK_TO_HAND' | 'DRAW' | 'HAND_TO_TRASH' | 'HAND_TO_LIFE' | 'LIFE_TO_HAND' | 'HAND_TO_DECK_TOP'
   | 'TRASH_TO_HAND' | 'SIGNI_TO_HAND' | 'HAND_TO_ENERGY' | 'ENERGY_TO_HAND' | 'SIGNI_TO_ENERGY' | 'SIGNI_TO_TRASH'
-  | 'LRIG_TRASH_TO_LRIG_DECK' | 'GAIN_COIN' | 'DECLARE_NAME';
+  | 'LRIG_TRASH_TO_LRIG_DECK' | 'GAIN_COIN' | 'DECLARE_NAME' | 'DECLARE_TO_LRIG_DECK';
 
 /** カードを選ぶ置き場（null＝選ばずに実行）。 */
 export type DebugPickSource = 'deck' | 'hand' | 'life' | 'trash' | 'energy' | 'signi' | 'lrig_trash' | null;
 
-export const DEBUG_ACTIONS: { id: DebugActionId; label: string; source: DebugPickSource }[] = [
+/** 宣言するカードの範囲＝`main`（シグニ・スペル）／`lrig`（それ以外＝ルリグデッキに入るカード）。 */
+export type DebugDeclareKind = 'main' | 'lrig';
+
+export const DEBUG_ACTIONS: { id: DebugActionId; label: string; source: DebugPickSource; declare?: DebugDeclareKind }[] = [
   { id: 'DECK_TO_HAND', label: '好きなカードをデッキから手札に加える', source: 'deck' },
   { id: 'DRAW', label: 'カードを１枚引く', source: null },
   { id: 'HAND_TO_TRASH', label: '手札のカード１枚を捨てる', source: 'hand' },
@@ -28,8 +31,23 @@ export const DEBUG_ACTIONS: { id: DebugActionId; label: string; source: DebugPic
   { id: 'SIGNI_TO_TRASH', label: '自分の場のシグニ１体をトラッシュに置く', source: 'signi' },
   { id: 'LRIG_TRASH_TO_LRIG_DECK', label: 'ルリグトラッシュからカード１枚をルリグデッキに戻す', source: 'lrig_trash' },
   { id: 'GAIN_COIN', label: 'コインを１枚得る', source: null },
-  { id: 'DECLARE_NAME', label: '手札の１枚を好きなカード名のカードにする', source: 'hand' },
+  { id: 'DECLARE_NAME', label: '手札の１枚を好きなカード名のカードにする', source: 'hand', declare: 'main' },
+  { id: 'DECLARE_TO_LRIG_DECK', label: '好きなカード名を宣言し、そのカードをルリグデッキに加える', source: null, declare: 'lrig' },
 ];
+
+/**
+ * 宣言できるカード＝`main` はシグニ・スペル、`lrig` はそれ以外（ルリグ・アシストルリグ・アーツ・キー・ピース・レゾナ ほか）。
+ * ⚠`pool` にトークンを入れない（呼び手がパックのカードだけを渡す）。同じ番号は1回だけ。
+ */
+export function debugDeclarePool(pool: readonly CardData[], kind: DebugDeclareKind): CardData[] {
+  const isMain = (c: CardData) => c.Type === 'シグニ' || c.Type === 'スペル';
+  const seen = new Set<string>();
+  return pool.filter(c => {
+    if (!c.CardNum || seen.has(c.CardNum) || (kind === 'main') !== isMain(c)) return false;
+    seen.add(c.CardNum);
+    return true;
+  });
+}
 
 /** 選べるカード（個体番号つき）。シグニは各シグニゾーンの一番上。 */
 export function debugCandidates(state: PlayerState, source: DebugPickSource): string[] {
@@ -116,10 +134,15 @@ export function applyDebugAction(
       hand[i] = newInstanceId;
       return { state: { ...state, hand }, log: `手札の《${name(pick)}》を《${name(newInstanceId)}》にした` };
     }
+    case 'DECLARE_TO_LRIG_DECK': {
+      const { declaredCardNum, newInstanceId } = opts;
+      if (!declaredCardNum || !newInstanceId) return null;
+      return { state: { ...state, lrig_deck: [...state.lrig_deck, newInstanceId] }, log: `《${name(newInstanceId)}》をルリグデッキに加えた` };
+    }
   }
 }
 
-/** `DECLARE_NAME` で付け直す個体番号（同じ番号の既存カード `#1`… `#g1`… と被らない）。 */
+/** `DECLARE_NAME`・`DECLARE_TO_LRIG_DECK` で付け直す個体番号（同じ番号の既存カード `#1`… `#g1`… と被らない）。 */
 export function debugInstanceId(cardNum: string, isHost: boolean, seed: number): string {
   return `${cardNum}#${isHost ? 'd' : 'gd'}${seed.toString(36)}`;
 }

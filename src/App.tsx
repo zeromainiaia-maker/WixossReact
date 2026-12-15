@@ -387,7 +387,7 @@ export default function App() {
             カードデータを読み込み中…
           </div>
         ) : (
-          <DebugBattleScreen user={user} decks={decks} cards={allCards} resumeRoom={debugRoom}
+          <DebugBattleScreen user={user} decks={decks} cards={cards} variantCards={variantCards} folderThumbnails={folderThumbnails} resumeRoom={debugRoom}
             onBack={() => { setDebugRoom(null); setViewMode('START'); }} />
         )
       )}
@@ -407,6 +407,7 @@ export default function App() {
             myDeckId={battleDeckId}
             cards={battleCards}
             debugMode={!!debugFrame}
+            debugPoolCards={debugFrame ? cards : undefined}
             onBack={() => {
               if (debugFrame) { window.parent.postMessage(DEBUG_FRAME_EXIT_MESSAGE, window.location.origin); return; }
               setBattleRoomId(null); setBattleDeckId(null); setViewMode('START');

@@ -1,19 +1,19 @@
 // 🆕2026-12-15（ユーザー要望）＝デバッグ対戦の「デバッグ用」ボタンで開く操作パネル。
 //   操作の一覧 → （要るなら）カードを選ぶ → （名前の宣言なら）宣言するカードを検索して選ぶ、の3段。
 //   盤面の書き換え本体は `battle/debugActions.ts`（純関数）。
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { CardData, PlayerState } from '../../../types';
 import { PEEK_UI_ATTR } from '../ChoicePeek';
-import { DEBUG_ACTIONS, debugCandidates, type DebugActionId } from '../debugActions';
+import { DEBUG_ACTIONS, debugCandidates, debugDeclarePool, type DebugActionId } from '../debugActions';
 
 interface Props {
   open: boolean;
   onClose: () => void;
   my: PlayerState;
   cardMap: Map<string, CardData>;
-  /** 名前の宣言の候補（全カード）。 */
+  /** 名前の宣言の候補（パックのカード＝トークンを除く）。範囲は操作ごとに `debugDeclarePool` で絞る。 */
   allCards: CardData[];
   busy: boolean;
   onApply: (id: DebugActionId, pick?: string, declaredCardNum?: string) => void;
@@ -53,23 +53,14 @@ export function DebugActionsModal({ open, onClose, my, cardMap, allCards, busy, 
   const [query, setQuery] = useState('');
   const action = DEBUG_ACTIONS.find(a => a.id === actionId) ?? null;
 
-  const nameHits = useMemo(() => {
-    const q = query.trim();
-    if (!q) return [];
-    const seen = new Set<string>();
-    const out: CardData[] = [];
-    for (const c of allCards) {
-      if (!c.CardName?.includes(q) || seen.has(c.CardNum)) continue;
-      seen.add(c.CardNum);
-      out.push(c);
-      if (out.length >= 80) break;
-    }
-    return out;
-  }, [allCards, query]);
+  const declareKind = action?.declare;
+  // 検索のたびに数千枚を絞るだけ＝メモ化しない。
+  const q = query.trim();
+  const nameHits = q && declareKind ? debugDeclarePool(allCards, declareKind).filter(c => c.CardName?.includes(q)).slice(0, 80) : [];
 
   if (!open) return null;
   const close = () => { setActionId(null); setDeclarePick(null); setQuery(''); onClose(); };
-  const back = () => { if (declarePick) { setDeclarePick(null); setQuery(''); } else setActionId(null); };
+  const back = () => { setQuery(''); if (declarePick) setDeclarePick(null); else setActionId(null); };
   const run = (id: DebugActionId, pick?: string, declared?: string) => { onApply(id, pick, declared); close(); };
 
   let body: React.ReactNode;
@@ -79,21 +70,24 @@ export function DebugActionsModal({ open, onClose, my, cardMap, allCards, busy, 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 6, overflowY: 'auto' }}>
         {DEBUG_ACTIONS.map(a => (
           <button key={a.id} data-testid={`debug-action-${a.id}`} disabled={busy} style={btn()}
-            onClick={() => { if (a.source === null) run(a.id); else setActionId(a.id); }}>
+            onClick={() => { if (a.source === null && !a.declare) run(a.id); else setActionId(a.id); }}>
             {a.label}
           </button>
         ))}
       </div>
     );
-  } else if (action.id === 'DECLARE_NAME' && declarePick) {
-    title = `《${cardMap.get(declarePick)?.CardName ?? declarePick}》を何にする？`;
+  } else if (action.declare && (declarePick || action.source === null)) {
+    title = declarePick ? `《${cardMap.get(declarePick)?.CardName ?? declarePick}》を何にする？` : action.label;
     body = (
       <>
+        <p style={{ margin: 0, color: C.textDim, fontSize: 12, textAlign: 'center' }}>
+          {action.declare === 'main' ? 'シグニ・スペルから選びます' : 'シグニ・スペル以外（ルリグ・アシストルリグ・アーツ・キー・ピース・レゾナ など）から選びます'}
+        </p>
         <input data-testid="debug-declare-query" autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder="カード名で検索"
           style={{ padding: '8px 10px', borderRadius: 6, border: C.borderUIMid, backgroundColor: '#000', color: C.text, fontSize: 14 }} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4, overflowY: 'auto' }}>
           {nameHits.map(c => (
-            <button key={c.CardNum} data-testid="debug-declare-hit" style={btn(C.bgButtonDark)} onClick={() => run('DECLARE_NAME', declarePick, c.CardNum)}>
+            <button key={c.CardNum} data-testid="debug-declare-hit" style={btn(C.bgButtonDark)} onClick={() => run(action.id, declarePick ?? undefined, c.CardNum)}>
               {c.CardName}<span style={{ color: C.textDimmer, fontSize: 11, marginLeft: 6 }}>{c.CardNum}・{c.Type}</span>
             </button>
           ))}

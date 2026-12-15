@@ -40,6 +40,8 @@ interface Props {
   onBack: () => void;
   /** 🆕2026-12-15＝デバッグ対戦（右上に「デバッグ用」ボタン＝`battle/debugActions.ts`）。 */
   debugMode?: boolean;
+  /** デバッグ対戦の名前の宣言の候補＝パックのカード（トークンを除く）。省略時は `cards`。 */
+  debugPoolCards?: CardData[];
 }
 
 import {randomInt} from '../engine/rng';
@@ -182,7 +184,7 @@ import {applyDebugAction, debugInstanceId, type DebugActionId} from './battle/de
 import {DebugActionsModal} from './battle/modals/DebugActionsModal';
 
 // ─── メインコンポーネント ────────────────────────────────────────────
-export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, debugMode = false }: Props) {
+export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, debugMode = false, debugPoolCards }: Props) {
   const leavingRef = useRef(false);
   const [showDebug, setShowDebug] = useState(false);
   // 盤面の同期（state・書き込みの記録・Realtime・取りこぼしの見張り）＝`battle/hooks/useBattleSync.ts`
@@ -4479,7 +4481,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       <SystemOverlays ctx={modalCtx} expandedPickImgUrl={expandedPickImgUrl} setShowEndConfirm={setShowEndConfirm}
         onDebug={debugMode ? () => setShowDebug(true) : undefined} />
       {debugMode && <DebugActionsModal open={showDebug} onClose={() => setShowDebug(false)} my={my} cardMap={battleCardMap}
-        allCards={cards} busy={loading} onApply={(id, pick, declared) => { void handleDebugAction(id, pick, declared); }} />}
+        allCards={debugPoolCards ?? cards} busy={loading} onApply={(id, pick, declared) => { void handleDebugAction(id, pick, declared); }} />}
       {/* 🆕2026-12-01＝選択画面を一時的に閉じて盤面を見る（閉じている間は他の操作を止める） */}
       <ChoicePeek right={debugMode ? 180 : 104} />
       {logZoomCard && <CardModal card={logZoomCard} onClose={() => setLogZoomCard(null)} />}
