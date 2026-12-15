@@ -49,11 +49,15 @@ function normalizeForSearch(s: string): string {
  * 対象＝効果テキスト（`EffectText`）とライフバースト（`BurstText`）。全角・半角の違いは無視する。
  * 空白区切りで複数語を入れたら**すべて含む**カードだけ（「エナ 凍結」）。
  */
+const VANILLA_WORDS = new Set([normalizeForSearch('バニラ'), normalizeForSearch('ばにら')]);
+
 export function cardMatchesEffectSearch(card: CardData, query: string): boolean {
   const words = normalizeForSearch(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const text = normalizeForSearch(`${card.EffectText ?? ''} ${card.BurstText ?? ''}`);
-  return words.every(w => text.includes(w));
+  // 🆕2026-12-15（ユーザー要望）＝「バニラ」＝効果テキストもライフバーストも無いカード（CSV の空欄・「-」）。
+  const vanilla = [card.EffectText, card.BurstText].every(t => !t || t.trim() === '' || t.trim() === '-');
+  return words.every(w => text.includes(w) || (vanilla && VANILLA_WORDS.has(w)));
 }
 
 /** 検索結果のページ分け（1ページ `size` 件）。ページ番号は範囲内へ丸める。 */

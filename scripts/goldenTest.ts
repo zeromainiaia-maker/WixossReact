@@ -101557,6 +101557,14 @@ test('2026-10-01 デッキ編成の検索＝カード効果で絞り込む（部
   ok(cardMatchesEffectSearch(enza, 'ウィルス　取り除く'), '全角空白区切りの複数語（すべて含む）');
   ok(!cardMatchesEffectSearch(enza, 'ウィルス 凍結'), '反転: 含まない語があれば当たらない（AND）');
   ok(cardMatchesEffectSearch(enza, ''), '空なら全部');
+  // 🆕2026-12-15＝「バニラ」は効果テキストもライフバーストも無いカード（空欄・「-」）。
+  const vanilla = [...cardMap.values()].find(c => c.Type === 'シグニ' && [c.EffectText, c.BurstText].every(t => !t || t.trim() === '-'))!;
+  ok(!!vanilla, '前提崩れ＝効果の無いシグニが無い');
+  ok(cardMatchesEffectSearch(vanilla, 'バニラ'), `🔴「バニラ」で効果の無いカード（${vanilla.CardNum}）が出ない`);
+  ok(cardMatchesEffectSearch(vanilla, 'ばにら'), 'ひらがなでも当たる');
+  ok(!cardMatchesEffectSearch(enza, 'バニラ'), '反転: 効果のあるカードは「バニラ」で出ない');
+  const lbOnly = [...cardMap.values()].find(c => (!c.EffectText || c.EffectText.trim() === '-') && c.BurstText && c.BurstText.trim() !== '-');
+  if (lbOnly) ok(!cardMatchesEffectSearch(lbOnly, 'バニラ'), `ライフバーストだけのカード（${lbOnly.CardNum}）はバニラではない`);
   ok(!cardMatchesEffectSearch(enza, '羅菌'), '反転: カード名は効果検索の対象ではない（名前は名前の欄）');
   const lb = [...cardMap.values()].find(c => (c.BurstText ?? '').includes('エナチャージ') && !(c.EffectText ?? '').includes('エナチャージ'));
   if (lb) ok(cardMatchesEffectSearch(lb, 'エナチャージ'), '🔴ライフバーストの文に当たらない');
