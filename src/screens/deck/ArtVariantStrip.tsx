@@ -1,5 +1,6 @@
 import type { CardData } from '../../types';
 import { getThumbUrl } from './cardListStyles';
+import { MisprintBadge } from '../../components/Misprint';
 
 /**
  * 🆕2026-12-02（ユーザー要望）＝**カードを拡大表示したときの絵柄の切り替え**（カード一覧・カード追加・デッキ内容で共用）。
@@ -35,8 +36,9 @@ export function ArtVariantStrip({ choices, selectedNum, onSelect, label }: {
                 style={{ width: '40px', height: '56px', objectFit: 'cover', borderRadius: '2px', display: 'block' }}
                 onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
               />
+              <MisprintBadge card={v} size={12} />
               {selected && (
-                <span style={{ position: 'absolute', top: 1, right: 1, backgroundColor: '#7755dd', borderRadius: '50%', width: 12, height: 12, fontSize: 8, color: '#fff', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>✓</span>
+                <span style={{ position: 'absolute', top: 1, left: 1, backgroundColor: '#7755dd', borderRadius: '50%', width: 12, height: 12, fontSize: 8, color: '#fff', fontWeight: 'bold', display: 'flex', alignItems: 'center', justifyContent: 'center', lineHeight: 1 }}>✓</span>
               )}
             </button>
           );

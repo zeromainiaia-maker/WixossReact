@@ -1,0 +1,38 @@
+[
+  {
+    "num": "WX25-P2-009",
+    "name": "シザー・ハンズ",
+    "notice": "2025-10-17",
+    "fixes": [{ "field": "EffectText", "context": "あなたか対戦相手のデッキからカードが", "highlight": "デッキから", "printed": "デッキの上から" }]
+  },
+  {
+    "num": "WXDi-P05-069",
+    "name": "翠将　リトルジョン",
+    "notice": "2021-08-27",
+    "fixes": [
+      { "field": "EffectText", "context": "「【常】：このシグニがアタックする場合、代わりにあなたのシグニ", "highlight": "【常】：このシグニがアタックする場合、代わりに", "printed": "【自】：このシグニがアタックしたとき、" },
+      { "field": "EffectText", "context": "２体まで裏向きにしてアタックし、", "highlight": "裏向きにしてアタックし、", "printed": "対象とし、それらを裏向きにしてもよい。" },
+      { "field": "EffectText", "context": "これによって裏向きにしたシグニ", "highlight": "これによって", "printed": "この方法で" }
+    ]
+  },
+  {
+    "num": "WXDi-P00-026",
+    "name": "【アシスト】リゼ　レベル２’’",
+    "notice": "2020-11-27",
+    "fixes": [{ "field": "EffectText", "context": "あなたの＜さんばか＞のルリグ", "highlight": "＜さんばか＞の", "printed": "" }]
+  },
+  {
+    "num": "WXDi-P00-067",
+    "name": "翠魔　スカンダ",
+    "notice": "2020-11-27",
+    "fixes": [{ "field": "EffectText", "context": "【出】《緑》《緑》《無》", "highlight": "【出】", "printed": "【起】" }]
+  },
+  { "num": "WX14-032", "name": "サーバント　∞", "fixes": [] },
+  { "num": "WXEX2-78", "name": "ツヴァイ＝フミン", "fixes": [] },
+  { "num": "WDK08-Y20", "name": "斬衝", "fixes": [] },
+  { "num": "WXEX1-15", "name": "再調の彩蝶　アン＝フォース", "fixes": [] },
+  { "num": "WXK03-002", "name": "カーニバル　†ＭＡＩＳ†", "fixes": [] },
+  { "num": "WXK05-005", "name": "獣群邁進", "fixes": [] },
+  { "num": "WD09-001", "name": "悠久の使者　サシェ・プレンヌ", "fixes": [] },
+  { "num": "PR-074", "name": "デス・バイ・デス", "notice": "2015-05-01", "fixes": [] }
+]

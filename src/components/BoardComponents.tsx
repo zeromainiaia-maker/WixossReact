@@ -1,3 +1,4 @@
+import { MisprintBadge } from './Misprint';
 import { shownCardNum } from '../utils/cardArtVariants';
 import { isZoneFrozen } from '../engine/cheerZoneView';
 import { useState, useEffect, useRef } from 'react';
@@ -11,6 +12,9 @@ import { tokensUsedBy } from '../utils/cardTokens';
 import { OfficialPageCorner } from './ExpandedCardFooter';
 import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
 import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
+
+/** 盤面のカードの幅に合わせた「誤」の印の大きさ。 */
+const misprintBadgeSize = (w: number) => Math.max(10, Math.round(w * 0.22));
 
 // ── テーマカラー ──────────────────────────────────────────────────────
 export const C = {
@@ -100,11 +104,14 @@ export function CardModal({ card, onClose, actions: actionsIn }: { card: CardDat
         alignItems: 'center', justifyContent: 'center', padding: 20,
       }}
     >
-      <img
-        src={card.ImgURL} alt={card.CardName}
-        style={{ maxWidth: '90vw', maxHeight: '62vh', objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
-        onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-      />
+      <div style={{ position: 'relative', lineHeight: 0 }}>
+        <img
+          src={card.ImgURL} alt={card.CardName}
+          style={{ maxWidth: '90vw', maxHeight: '62vh', objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
+          onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+        />
+        <MisprintBadge card={card} size={32} />
+      </div>
       <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', marginTop: 14, textAlign: 'center' }}>{card.CardName}</p>
       <p style={{ color: C.textFaint, fontSize: 11, margin: '4px 0 0', textAlign: 'center' }}>
         {shownCardNum(card.CardNum)} / {card.Type}{card.Level ? ` Lv.${card.Level}` : ''} / {card.Color}
@@ -215,12 +222,15 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
         {hasStack && <span style={{ color: C.textVeryFaint, marginLeft: 8 }}>{idx + 1} / {stack.length}</span>}
       </div>
       {card ? (
+        <div style={{ position: 'relative', lineHeight: 0 }}>
+        <MisprintBadge card={card} size={32} />
         <img
           src={card.ImgURL} alt={card.CardName}
           onClick={e => e.stopPropagation()}
           style={{ maxWidth: '86vw', maxHeight: '66vh', objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
           onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
         />
+        </div>
       ) : (
         <div style={{ width: 200, height: 280, backgroundColor: C.bgButtonDark, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           onClick={e => e.stopPropagation()}>
@@ -294,7 +304,7 @@ export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceD
       <div
         data-testid={testId}
         style={{
-          width, height, flexShrink: 0, borderRadius: 4, overflow: 'hidden',
+          position: 'relative', width, height, flexShrink: 0, borderRadius: 4, overflow: 'hidden',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           border: cardNum ? C.borderCard : C.borderEmpty,
           backgroundColor: cardNum ? C.bgCard : C.bgCardEmpty,
@@ -310,10 +320,13 @@ export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceD
           <img src="/Card_Black.jpg" alt="card back" draggable={false}
             style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block' }} />
         ) : card ? (
-          <img src={card.ImgURL} alt={card.CardName} draggable={false}
-            style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block' }}
-            onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-          />
+          <>
+            <img src={card.ImgURL} alt={card.CardName} draggable={false}
+              style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block' }}
+              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+            />
+            <MisprintBadge card={card} size={misprintBadgeSize(width)} />
+          </>
         ) : (
           <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>
         )}
@@ -362,7 +375,7 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
       <div data-testid={testId} style={{ position: 'relative', width, flexShrink: 0 }}>
         <div
           style={{
-            width, height, borderRadius: 4, overflow: 'hidden',
+            position: 'relative', width, height, borderRadius: 4, overflow: 'hidden',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             border: topCard ? C.borderCard : C.borderEmpty,
             backgroundColor: topCard ? C.bgCard : C.bgCardEmpty,
@@ -378,11 +391,14 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
             <img src="/Card_Black.jpg" alt="card back" draggable={false}
               style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block' }} />
           ) : card ? (
-            <img src={card.ImgURL} alt={card.CardName} draggable={false}
-              style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block',
-                ...(isDown ? { transform: 'rotate(90deg)' } : {}) }}
-              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-            />
+            <>
+              <img src={card.ImgURL} alt={card.CardName} draggable={false}
+                style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block',
+                  ...(isDown ? { transform: 'rotate(90deg)' } : {}) }}
+                onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+              />
+              <MisprintBadge card={card} size={misprintBadgeSize(width)} />
+            </>
           ) : (
             <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>
           )}
@@ -667,11 +683,14 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
               border: C.borderCard, backgroundColor: C.bgCard,
             }}>
               {card ? (
-                <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                  style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block',
-                    ...(imgTransform ? { transform: imgTransform } : {}) }}
-                  onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-                />
+                <>
+                  <img src={card.ImgURL} alt={card.CardName} draggable={false}
+                    style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block',
+                      ...(imgTransform ? { transform: imgTransform } : {}) }}
+                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+                  />
+                  <MisprintBadge card={card} size={misprintBadgeSize(width)} />
+                </>
               ) : (
                 <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <span style={{ fontSize: 8, color: C.textVeryFaint }}>{cardNum}</span>

@@ -260,6 +260,7 @@ import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuCho
 import { assignLrigRole, autoAssignLrigRoles, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
+import { MISPRINT_CARDS, misprintOfCard, misprintOfImgUrl, misprintOfNum, misprintSegments } from '../src/utils/misprint';
 import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ERRATUM_ART, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
 import { formatChecksLrigColor, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
@@ -93082,6 +93083,35 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
   // 既存デッキの警告
   eq(mayuRoomViolations(['WX01-034', 'WX24-P2-052', 'WX24-P2-052', 'WX24-P2-052', 'WX06-030', 'WX16-Re03'], cardMap).length, 3, '🔴既に入っている違反（禁止・枚数超過・同時使用）を数えていない');
   eq(mayuRoomViolations(['WX24-P2-052', 'WX24-P2-052', 'WX06-030'], cardMap).length, 0, '違反の無いデッキに警告が出る');
+}));
+
+test('2026-12-16 誤表記カード：12枚が実在・訂正の手がかりが本文にある・表示している絵柄で判定（ユーザー決定）', () => withSavedCursor(() => {
+  eq(MISPRINT_CARDS.length, 12, "誤表記カードの数が変わった（変えたらここも更新）");
+  const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), "utf-8").replace(/^\uFEFF/, ""), { header: true, skipEmptyLines: true }).data;
+  for (const m of MISPRINT_CARDS) {
+    const body = cardMap.get(m.num);
+    const variant = vRows.find(r => r.CardNum === m.num);
+    ok(!!body || !!variant, `🔴誤表記カード ${m.num} がカードデータにも絵柄違いにも無い`);
+    eq(body?.CardName ?? variant?.CardName, m.name, `🔴誤表記カード ${m.num} の名前が違う`);
+    const textCard = body ?? [...cardMap.values()].find(c => c.CardName === m.name);
+    for (const f of m.fixes) {
+      const text = (f.field === "EffectText" ? textCard?.EffectText : textCard?.BurstText) ?? "";
+      ok(text.includes(f.context), `🔴${m.num} の訂正の手がかり「${f.context}」が本文に無い（赤字が出ない）`);
+      ok(f.context.includes(f.highlight), `${m.num} の赤字「${f.highlight}」が手がかりの中に無い`);
+      ok(!text.includes(f.context.replace(f.highlight, f.printed)) || f.printed === "", `🔴${m.num} の本文が誤った表記のまま`);
+    }
+  }
+  const ik = "https://ik.imagekit.io/x";
+  eq(misprintOfImgUrl(`${ik}/tr:w-192,h-268,q-70/WD09-001.webp`)?.num, "WD09-001", "変換つきの URL から判定できない");
+  eq(misprintOfImgUrl(`${ik}/WX20-Re04.webp`), undefined, "🔴正しい印刷（本体）に「誤」が出る");
+  eq(misprintOfCard({ CardNum: "WD09-001", ImgURL: `${ik}/WX20-Re04.webp` }), undefined, "🔴絵柄で判定していない（番号で判定している）");
+  const skandaText = cardMap.get("WXDi-P00-067")!.EffectText;
+  const segs = misprintSegments(skandaText, misprintOfNum("WXDi-P00-067"), "EffectText");
+  eq(segs.filter(x => x.fixed).map(x => x.text).join("|"), "【出】", "スカンダの赤字は【出】だけ");
+  eq(segs.map(x => x.text).join(""), skandaText, "🔴赤字にすると本文が変わる");
+  eq(misprintSegments(skandaText, undefined, "EffectText").length, 1, "誤表記でなければそのまま");
+  const lj = misprintSegments(cardMap.get("WXDi-P05-069")!.EffectText, misprintOfNum("WXDi-P05-069"), "EffectText");
+  eq(lj.filter(x => x.fixed).length, 3, "リトルジョンの赤字は3か所");
 }));
 
 test('ディーバ：色の異なるルリグの同時使用制限（Lv0 と同タイプで共通する色が無いルリグ／無色 Lv0 と色を持つ同タイプ）', () => withSavedCursor(() => {

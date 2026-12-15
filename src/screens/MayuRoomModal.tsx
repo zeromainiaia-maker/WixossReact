@@ -5,6 +5,8 @@ import { cardImageUrl } from '../utils/cardImageUrl';
 import { OfficialPageCorner } from '../components/ExpandedCardFooter';
 import { artChoicesOf, buildArtVariantIndex, shownCardNum } from '../utils/cardArtVariants';
 import { ArtVariantStrip } from './deck/ArtVariantStrip';
+import { MisprintBadge } from '../components/Misprint';
+import { MISPRINT_CARDS, misprintOfCard } from '../utils/misprint';
 
 /**
  * 🆕2026-11-30（ユーザー指示）＝**「繭の部屋」（禁止・制限カード）の一覧**。メインページ右下のボタンから開く。
@@ -46,6 +48,7 @@ function Tile({ num, badge, badgeColor, cardMap, onZoom }: { num: string; badge?
             onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
           />
         )}
+        <MisprintBadge card={card} size={18} />
         {badge && (
           <span style={{ position: 'absolute', top: 4, left: 4, fontSize: '10px', fontWeight: 'bold', color: '#fff', backgroundColor: badgeColor ?? '#c33', borderRadius: '3px', padding: '1px 5px' }}>
             {badge}
@@ -80,6 +83,17 @@ export function MayuRoomModal({ cards, variantCards = [], onClose }: Props) {
   const notImplementedMap = useMemo(() => new Map([...MAYU_ROOM_ERRATUM_ART, ...MAYU_ROOM_NOT_IMPLEMENTED, ...MAYU_ROOM_DEFERRED_LOW_RES].map(c => [c.num, {
     CardNum: c.num, CardName: c.name, Type: c.type, ImgURL: cardImageUrl(import.meta.env.VITE_CARD_IMAGE_BASE, c.num),
   } as CardData] as const)), []);
+
+  // 🆕2026-12-16＝誤表記カードは印刷の番号で並べる（絵柄違いの番号のこともある＝本体の一覧には無い）。
+  const misprintMap = useMemo(() => {
+    const m = new Map<string, CardData>();
+    for (const c of MISPRINT_CARDS) {
+      const found = variantCards.find(v => v.CardNum === c.num) ?? cardMap.get(c.num);
+      if (found) m.set(c.num, found);
+    }
+    return m;
+  }, [variantCards, cardMap]);
+  const zoomMisprint = misprintOfCard(artCard ?? zoom);
 
   return (
     <div
@@ -138,6 +152,13 @@ export function MayuRoomModal({ cards, variantCards = [], onClose }: Props) {
           <Row>{MAYU_ROOM_ERRATUM_ART.map(c => <Tile key={c.num} cardMap={notImplementedMap} onZoom={setZoom} num={c.num} badge="エラッタ" badgeColor="#7a2e8a" />)}</Row>
         </div>
 
+        {/* 🆕2026-12-16（ユーザー決定）＝誤表記カード（`src/data/misprintCards.json`）＝エラッタカードの下。 */}
+        <h3 style={sectionTitle}>誤表記カード</h3>
+        <p style={sectionNote}>公式に表記の誤りが告知されている印刷です。デッキに入れて使えます（正しい表記として扱います）。カード一覧・デッキ編集・対戦では右上に「誤」の印が出て、カードの本文の訂正された箇所は赤字になります。</p>
+        <div data-testid="mayu-room-misprint">
+          <Row>{MISPRINT_CARDS.map(c => <Tile key={c.num} cardMap={misprintMap} onZoom={setZoom} num={c.num} badge="誤表記" badgeColor="#b23a3a" />)}</Row>
+        </div>
+
         {/* 🆕2026-11-30（ユーザー決定）＝実装しないカード（`src/data/notImplementedCards.json`）。 */}
         <h3 style={sectionTitle}>実装しないカード</h3>
         <p style={sectionNote}>このアプリでは実装していないため、デッキに入れることができません。</p>
@@ -160,8 +181,21 @@ export function MayuRoomModal({ cards, variantCards = [], onClose }: Props) {
           style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.85)', zIndex: 1001, display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', cursor: 'zoom-out', padding: '16px' }}
         >
           <OfficialPageCorner cardNum={shownCardNum(zoom.CardNum)} testId="mayu-room-official-page" />
-          <img src={artCard?.ImgURL ?? zoom.ImgURL} alt={zoom.CardName} style={{ maxWidth: 'min(420px, 90vw)', maxHeight: '70vh', borderRadius: '10px' }} />
+          <div style={{ position: 'relative', lineHeight: 0 }}>
+            <img src={artCard?.ImgURL ?? zoom.ImgURL} alt={zoom.CardName} style={{ maxWidth: 'min(420px, 90vw)', maxHeight: '70vh', borderRadius: '10px' }} />
+            <MisprintBadge card={artCard ?? zoom} size={32} />
+          </div>
           <div style={{ color: '#fff', marginTop: '10px', fontSize: '14px' }}>{zoom.CardName}（{artCard && artCard.CardNum !== zoom.CardNum ? `${artCard.CardNum}・本体 ${zoom.CardNum}` : zoom.CardNum}）</div>
+          {zoomMisprint && (
+            <div data-testid="mayu-room-misprint-fixes" style={{ width: 'min(420px, 90vw)', marginTop: '8px', fontSize: '12px', color: '#ddd', lineHeight: 1.6 }}>
+              {zoomMisprint.fixes.length > 0
+                ? zoomMisprint.fixes.map((f, i) => (
+                  <div key={i}>印刷「{f.printed || '（なし）'}」→ 正しくは「<span style={{ color: '#ff5252', fontWeight: 'bold' }}>{f.highlight}</span>」</div>
+                ))
+                : <div>訂正の内容は公式サイトの「カード誤表記」を参照してください。</div>}
+              {zoomMisprint.notice && <div style={{ color: '#9a93b0', fontSize: '11px' }}>公式の告知：{zoomMisprint.notice}</div>}
+            </div>
+          )}
           {artChoices.length > 1 && (
             <div onClick={e => e.stopPropagation()} style={{ width: 'min(360px, 90vw)', marginTop: '8px', cursor: 'default' }}>
               <ArtVariantStrip choices={artChoices} selectedNum={artCard?.CardNum ?? zoom.CardNum} onSelect={setZoomArtNum} label="絵柄を見る" />

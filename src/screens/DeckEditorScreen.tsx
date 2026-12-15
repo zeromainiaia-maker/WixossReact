@@ -1,3 +1,4 @@
+import { MisprintBadge, MisprintText } from '../components/Misprint';
 import { screenBottomPad } from '../utils/screenPadding';
 import { shownCardNum } from '../utils/cardArtVariants';
 import { ExpandedCardFooter, closeOnBlank } from '../components/ExpandedCardFooter';
@@ -214,12 +215,15 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
       >
         <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '3px', width: '44px' }}>
           {displayCard && (
-            <img
-              src={getThumbUrl(displayCard.ImgURL)}
-              alt={displayCard.CardName}
-              style={{ width: '44px', height: '62px', objectFit: 'cover', borderRadius: '4px', display: 'block' }}
-              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-            />
+            <div style={{ position: 'relative', lineHeight: 0 }}>
+              <img
+                src={getThumbUrl(displayCard.ImgURL)}
+                alt={displayCard.CardName}
+                style={{ width: '44px', height: '62px', objectFit: 'cover', borderRadius: '4px', display: 'block' }}
+                onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+              />
+              <MisprintBadge card={displayCard} size={13} />
+            </div>
           )}
           {hasVariants && (
             <button
@@ -264,10 +268,10 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             </div>
           )}
           {card?.EffectText && card.EffectText !== '-' && (
-            <p style={effectTextStyle}><span style={effectLabelStyle}>通常</span>{card.EffectText}</p>
+            <p style={effectTextStyle}><span style={effectLabelStyle}>通常</span><MisprintText text={card.EffectText} card={displayCard} field="EffectText" /></p>
           )}
           {hasLB && card?.BurstText && card.BurstText !== '-' && (
-            <p style={{ ...effectTextStyle, borderLeft: '2px solid #e05c00' }}><span style={{ ...effectLabelStyle, backgroundColor: '#e05c00' }}>LB</span>{card.BurstText}</p>
+            <p style={{ ...effectTextStyle, borderLeft: '2px solid #e05c00' }}><span style={{ ...effectLabelStyle, backgroundColor: '#e05c00' }}>LB</span><MisprintText text={card.BurstText} card={displayCard} field="BurstText" /></p>
           )}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', flexShrink: 0 }}>
@@ -296,15 +300,18 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     return (
       <div key={cardNum} data-testid={`deck-tile-${cardNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', minWidth: 0 }}>
         {displayCard && (
-          <img
-            src={getGridImgUrl(displayCard.ImgURL, cardLayout.gridSize)}
-            alt={displayCard.CardName}
-            title={`${displayCard.CardName}（${cardNum}）`}
-            loading="lazy"
-            onClick={() => setExpandedCardNum(cardNum)}
-            style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
-            onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-          />
+          <div style={{ position: 'relative', width: '100%' }}>
+            <img
+              src={getGridImgUrl(displayCard.ImgURL, cardLayout.gridSize)}
+              alt={displayCard.CardName}
+              title={`${displayCard.CardName}（${cardNum}）`}
+              loading="lazy"
+              onClick={() => setExpandedCardNum(cardNum)}
+              style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
+              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+            />
+            <MisprintBadge card={displayCard} size={16} />
+          </div>
         )}
         {/* 🆕段を揃える＝「絵柄」と「センター／左／右」は、無いカードでも同じ高さの空きを置く（− ×枚数 ＋ の高さが揃う）。 */}
         <div style={{ height: '18px', display: 'flex', alignItems: 'center' }}>
@@ -746,8 +753,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                         style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', display: 'block' }}
                         onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
                       />
+                      <MisprintBadge card={v} size={12} />
                       {isSelected && (
-                        <div style={{ position: 'absolute', top: 2, right: 2, backgroundColor: '#7755dd', borderRadius: '50%', width: 12, height: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: '#fff', fontWeight: 'bold' }}>✓</div>
+                        <div style={{ position: 'absolute', top: 2, left: 2, backgroundColor: '#7755dd', borderRadius: '50%', width: 12, height: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, color: '#fff', fontWeight: 'bold' }}>✓</div>
                       )}
                     </div>
                   );
@@ -773,12 +781,15 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'flex-start', justifyContent: 'center', zIndex: 200, cursor: 'pointer', overflowY: 'auto', padding: '56px 0 16px' }}
           >
             <div onClick={closeOnBlank(() => setExpandedCardNum(null))} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px', padding: '16px', width: 'min(90vw, 360px)' }}>
-              <img
-                src={expandedDisplayImgUrl ?? card.ImgURL}
-                alt={card.CardName}
-                style={{ maxWidth: '80vw', maxHeight: '55vh', objectFit: 'contain', borderRadius: '8px' }}
-                onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-              />
+              <div style={{ position: 'relative', lineHeight: 0 }}>
+                <img
+                  src={expandedDisplayImgUrl ?? card.ImgURL}
+                  alt={card.CardName}
+                  style={{ maxWidth: '80vw', maxHeight: '55vh', objectFit: 'contain', borderRadius: '8px' }}
+                  onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+                />
+                <MisprintBadge card={{ ImgURL: expandedDisplayImgUrl ?? card.ImgURL }} size={30} />
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <p style={{ fontSize: '14px', fontWeight: 'bold', textAlign: 'center', color: '#fff', margin: 0 }}>{card.CardName}</p>
                 {hasLB && <span style={{ fontSize: '10px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '4px', padding: '2px 6px', fontWeight: 'bold' }}>LB</span>}
@@ -797,13 +808,13 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               {card.EffectText && card.EffectText !== '-' && (
                 <div style={{ width: '100%', backgroundColor: 'rgba(255,255,255,0.07)', borderRadius: '6px', padding: '8px 10px', borderLeft: '3px solid #7755dd' }}>
                   <p style={{ fontSize: '10px', color: '#bb99ff', fontWeight: 'bold', margin: '0 0 4px' }}>通常効果</p>
-                  <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{card.EffectText}</p>
+                  <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}><MisprintText text={card.EffectText} card={{ ImgURL: expandedDisplayImgUrl ?? card.ImgURL }} field="EffectText" /></p>
                 </div>
               )}
               {hasLB && card.BurstText && card.BurstText !== '-' && (
                 <div style={{ width: '100%', backgroundColor: 'rgba(255,200,100,0.07)', borderRadius: '6px', padding: '8px 10px', borderLeft: '3px solid #e05c00' }}>
                   <p style={{ fontSize: '10px', color: '#ff9955', fontWeight: 'bold', margin: '0 0 4px' }}>ライフバースト効果</p>
-                  <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{card.BurstText}</p>
+                  <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}><MisprintText text={card.BurstText} card={{ ImgURL: expandedDisplayImgUrl ?? card.ImgURL }} field="BurstText" /></p>
                 </div>
               )}
               <ExpandedCardFooter cardNum={shownCardNum(card.CardNum)} onClose={() => setExpandedCardNum(null)} />

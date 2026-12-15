@@ -3,6 +3,7 @@ import { useState, useRef } from 'react';
 import type { CardData } from '../../types';
 import { getCardNum } from '../../engine/effectExecutor';
 import { C, CardModal } from '../../components/BoardComponents';
+import { MisprintBadge } from '../../components/Misprint';
 
 // ─── MulliganCard: マリガン用（タップで選択、長押しで拡大） ────────
 export function MulliganCard({ cardNum, cards, selected, onToggle }: {
@@ -59,6 +60,7 @@ export function MulliganCard({ cardNum, cards, selected, onToggle }: {
             <span style={{ fontSize: 9, color: C.textFaint, textAlign: 'center', padding: 4 }}>{cardNum}</span>
           </div>
         )}
+        <MisprintBadge card={card} size={18} />
         {selected && (
           <div style={{
             position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.4)',

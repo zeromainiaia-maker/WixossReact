@@ -1,3 +1,4 @@
+import { MisprintBadge, MisprintText } from '../../components/Misprint';
 import { shownCardNum } from '../../utils/cardArtVariants';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CardData } from '../../types';
@@ -344,15 +345,18 @@ export function CardSearchPanel({
           <div data-testid="search-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${gridSize}px, 1fr))`, gap: '10px 8px' }}>
             {filteredCards.slice(pageInfo.start, pageInfo.end).map(card => (
               <div key={card.CardNum} data-testid={`search-tile-${card.CardNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}>
-                <img
-                  src={getGridImgUrl(card.ImgURL, gridSize)}
-                  alt={card.CardName}
-                  title={`${card.CardName}（${shownCardNum(card.CardNum)}）`}
-                  loading="lazy"
-                  onClick={() => onCardClick(card)}
-                  style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
-                  onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-                />
+                <div style={{ position: 'relative', width: '100%' }}>
+                  <img
+                    src={getGridImgUrl(card.ImgURL, gridSize)}
+                    alt={card.CardName}
+                    title={`${card.CardName}（${shownCardNum(card.CardNum)}）`}
+                    loading="lazy"
+                    onClick={() => onCardClick(card)}
+                    style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
+                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+                  />
+                  <MisprintBadge card={card} size={16} />
+                </div>
                 {/* 🆕2026-12-03（ユーザー要望）＝画像の並びでもカード番号が分かるように、画像の下に小さく */}
                 <div data-testid="search-tile-num" style={{ fontSize: shownCardNum(card.CardNum).length > 10 ? '9px' : '10px', color: '#888', marginTop: '2px', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shownCardNum(card.CardNum)}</div>
                 {/* 🆕2026-12-04（ユーザー要望）＝画像の並びには★／♡を出さない（付け外しは拡大表示・行の並びで） */}
@@ -373,12 +377,15 @@ export function CardSearchPanel({
               onClick={() => onCardClick(card)}
               style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '8px 10px', borderBottom: '1px solid rgba(0,0,0,0.07)', cursor: 'pointer', backgroundColor: bg, borderRadius: '6px', marginBottom: '3px' }}
             >
-              <img
-                src={getThumbUrl(card.ImgURL)}
-                alt={card.CardName}
-                style={{ width: '44px', height: '62px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0 }}
-                onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
-              />
+              <div style={{ position: 'relative', flexShrink: 0, lineHeight: 0 }}>
+                <img
+                  src={getThumbUrl(card.ImgURL)}
+                  alt={card.CardName}
+                  style={{ width: '44px', height: '62px', objectFit: 'cover', borderRadius: '4px', flexShrink: 0 }}
+                  onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
+                />
+                <MisprintBadge card={card} size={13} />
+              </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
                   <p style={{ fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#111', fontWeight: '500', margin: 0 }}>{card.CardName}</p>
@@ -394,10 +401,10 @@ export function CardSearchPanel({
                 )}
                 {card.CardClass && <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px' }}>{card.CardClass}</p>}
                 {card.EffectText && card.EffectText !== '-' && (
-                  <p style={effectTextStyle}><span style={effectLabelStyle}>通常</span>{card.EffectText}</p>
+                  <p style={effectTextStyle}><span style={effectLabelStyle}>通常</span><MisprintText text={card.EffectText} card={card} field="EffectText" /></p>
                 )}
                 {hasLB && card.BurstText && card.BurstText !== '-' && (
-                  <p style={{ ...effectTextStyle, borderLeft: '2px solid #e05c00' }}><span style={{ ...effectLabelStyle, backgroundColor: '#e05c00' }}>LB</span>{card.BurstText}</p>
+                  <p style={{ ...effectTextStyle, borderLeft: '2px solid #e05c00' }}><span style={{ ...effectLabelStyle, backgroundColor: '#e05c00' }}>LB</span><MisprintText text={card.BurstText} card={card} field="BurstText" /></p>
                 )}
               </div>
               {renderRowActions?.(card)}
