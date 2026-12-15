@@ -93069,7 +93069,7 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
     ok(!!c.name && !!c.type, `${c.num} の名前・種類が空`);
   }
   // 🆕2026-12-16（ユーザー決定）＝エラッタカード（テキスト変更前の印刷）＝カードデータにも絵柄違いにも無い・本体は別の印刷。
-  eq(MAYU_ROOM_ERRATUM_ART.map(c => c.num).join(","), "WX03-032,PR-093,PR-097", "エラッタカードの一覧が変わった（変えたらここも更新）");
+  eq(MAYU_ROOM_ERRATUM_ART.map(c => c.num).join(","), "WX03-032,PR-093,PR-097,WXDi-CP02-103", "エラッタカードの一覧が変わった（変えたらここも更新）");
   const erratumVariantText = fs.readFileSync(variantsCsvPath(), "utf-8");
   for (const c of MAYU_ROOM_ERRATUM_ART) {
     ok(!cardMap.has(c.num), `🔴エラッタカード ${c.num} がカードデータに入っている`);
@@ -93081,6 +93081,10 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
     // 絵柄として選んで保存したデッキも本体の絵柄で出す（PR-093・PR-097＝もとは絵柄違い）。
     const body = cardMap.get(c.replacedBy)!;
     eq(withArt(body, c.num).ImgURL, body.ImgURL, `🔴保存済みの絵柄の指定 ${c.num} がまだ使われる`);
+    // 🆕2026-12-16（ユーザー要望）＝エラッタカードの番号で検索すると本体が出る（結果の行に別番号として出る）。
+    const errIdx = buildVariantNumIndex([]);
+    ok(cardMatchesSearch(body, c.num, errIdx), `🔴「${c.num}」で検索しても本体 ${c.replacedBy} が出ない`);
+    ok(matchedVariantNums(body, c.num, errIdx).includes(c.num), `🔴「${c.num}」で検索した行に別番号が出ない`);
     eq(dk.artOverrides?.[c.replacedBy], undefined, `🔴エラッタカード ${c.num} の絵柄が残っている（使用できない絵柄）`);
   }
   // 既存デッキの警告

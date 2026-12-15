@@ -75,7 +75,7 @@ live JSON の STUB id 種類 : 606（総ノード 3980 件）
         カード: WX24-P3-068, WXDi-P14-083
         消費: src\engine\effectExecutor.ts:7904
      2件   2枚  TREAT_AS_CLASS_ALL_ZONES
-        カード: WX26-CP1-100, WXDi-CP02-103
+        カード: WX25-CP1-094, WX26-CP1-100
         消費: src\data\sourceTextPayloads.ts:28 / src\data\sourceTextPayloads.ts:60 / src\engine\effectEngine.ts:9306
      1件   1枚  ATTACK_WHILE_DOWN
         カード: WX22-022

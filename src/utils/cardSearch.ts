@@ -1,4 +1,5 @@
 import type { CardData } from '../types';
+import erratumArtCards from '../data/erratumArtCards.json';
 
 // 🆕カード番号検索は「避難先（`CardData_Variants.csv`）の番号」にも当てる（2026-09-20 ユーザー要望）。
 //   🔴経緯＝同名の再録・別絵柄はカード番号だけを持つ3列の variant へ退避してあり、
@@ -16,6 +17,13 @@ export function buildVariantNumIndex(variantCards: CardData[]): Map<string, stri
     const nums = index.get(v.CardName);
     if (nums) nums.push(v.CardNum);
     else index.set(v.CardName, [v.CardNum]);
+  }
+  // 🆕2026-12-16（ユーザー要望）＝エラッタカード（使えない印刷・`erratumArtCards.json`）の番号でも本体が引ける
+  //   （例＝「WX03-032」で《羅植　カーノ》の本体 WX15-Re09 が出る・結果の行には別番号として出る）。
+  for (const e of erratumArtCards) {
+    const nums = index.get(e.name);
+    if (nums) { if (!nums.includes(e.num)) nums.push(e.num); }
+    else index.set(e.name, [e.num]);
   }
   return index;
 }

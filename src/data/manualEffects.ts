@@ -11356,7 +11356,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WXDi-P03-016": [
     {"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","effectId":"WXDi-P03-016-E2","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":"ALL","filter":{"cardType":"シグニ"}},"delta":5000}}
   ],
-  "WXDi-CP02-103": [{"effectId":"WXDi-CP02-103-E2","effectType":"CONTINUOUS","action":{"type":"STUB","id":"TREAT_AS_CLASS_ALL_ZONES","treatAsClass":"ブルアカ"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
+  "WX25-CP1-094": [{"effectId":"WX25-CP1-094-E2","effectType":"CONTINUOUS","action":{"type":"STUB","id":"TREAT_AS_CLASS_ALL_ZONES","treatAsClass":"ブルアカ"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
   // 🔑E1（【常】：【シュート】）は **`-E1b`→`-E2` の改名で原文ブロックの割り当てが直り、parser が正しい
   //   `GRANT_KEYWORD{thisCardOnly,'シュート'}` を出すようになった**ので manual には置かない（`O-42` tripwire）。
   //   旧 live は**パワー＋5000**という無関係な効果だった＝E2 の内容が E1 の枠へ漏れていた。
