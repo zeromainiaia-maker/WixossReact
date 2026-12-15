@@ -112,7 +112,7 @@ import {useBattleSync} from './battle/hooks/useBattleSync';
 import {useCpuDriver} from './battle/hooks/useCpuDriver';
 import {payOnPlayCost} from './battle/onPlayCostPayment';
 import { applyExceedCostUsed, collectExceedCostTriggers, exceedPaidCardsOf } from './battle/exceedCostTriggers';
-import {handCardActions, opTrashCardActions, opLrigTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/cardActions';
+import {effectResolving, handCardActions, opTrashCardActions, opLrigTrashCardActions, trashCardActions, energyCardActions, lrigDeckCardActions, signiZoneActions, lrigFieldActions, keyPieceActions, assistActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers} from './battle/cardActions';
 import {makeBoardDiffCollector, type BoardDiffCollector} from './battle/controller/boardDiffTriggers';
 // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝盤面の材料（カード表・効果表・有効パワー）の本体。
 import {buildBattleCardMap, buildBaseEffectsMap, buildAugmentedEffectsMap, buildEffectivePowers} from './battle/controller/battleMaterials';
@@ -4307,7 +4307,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
         </span>
 
         {/* GROWフェイズのグロウボタン */}
-        {isMyTurn && bs.turn_phase === 'GROW' && (() => {
+        {isMyTurn && bs.turn_phase === 'GROW' && !effectResolving(bs) && (() => {
           const used    = my.actions_done?.includes('GROW') ?? false;
           const blocked = isActionBlocked('GROW') || (my.no_grow ?? false);
           if (used || blocked || growCandidates.length === 0) return null;
@@ -4345,7 +4345,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
         )}
 
         {/* MAINフェイズのリムーブボタン */}
-        {isMyTurn && bs.turn_phase === 'MAIN' && !(my.actions_done?.includes('REMOVE') ?? false) && (
+        {isMyTurn && bs.turn_phase === 'MAIN' && !effectResolving(bs) && !(my.actions_done?.includes('REMOVE') ?? false) && (
           <button onClick={() => {
               // SELF_SIGNI_TRASH 封じ（WX04-046-E1等）: リムーブ不可。警告を表示
               if (isActionBlocked('SELF_SIGNI_TRASH')) { setShowRemoveBlockedWarn(true); return; }
@@ -4359,7 +4359,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
         )}
 
         {/* MAINフェイズ: エナゾーンのアクセカード発動ボタン */}
-        {isMyTurn && bs.turn_phase === 'MAIN' && !loading && (() => {
+        {/* 🆕2026-12-16＝効果の解決中（相手の応答待ちを含む）は出さない（`cardActions.ts` の `effectResolving`）。 */}
+        {isMyTurn && bs.turn_phase === 'MAIN' && !loading && !effectResolving(bs) && (() => {
           // 🆕§5.7 `S-33`＝使えるかは CPU と同じ `listOffFieldActivatableEffects`（付け先の有無・回数制限・能力喪失）で決める。
           //   🔴旧は `actions_done` に effectId があるだけで押せなくなり、**同名のアクセ2枚目をそのターンに付けられなかった**
           //     （原文に《ターン１回》は無い）＝トラッシュ【起】で 2026-09-17 に直したのと同じ形。

@@ -63120,15 +63120,18 @@ scenarios.effectSourceHeader = {
     // ② 人間の効果を CPU が選んでいる間の帯（CPU はすぐ応答するので出ている間に拾う）
     await H.repatchTop({ pending_effect: { sourcePlayerId: hostId, respondPlayerId: CPU_PLAYER_ID, sourceCardNum: 'WD20-008', effectId: 'WD20-008-E1',
       interaction: { ...choose, options: choose.options.map(o => ({ ...o, id: o.id.replace('opponent', 'self') })) } } });
-    let banner = null;
+    let banner = null, bannerAll = null;
     for (let s = 0; s < 40 && !banner; s++) {
       await page.waitForTimeout(100);
-      banner = await page.getByTestId('effect-waiting-banner').first().textContent({ timeout: 100 }).catch(() => null);
+      // 🆕2026-12-16＝帯は2行（1行目＝誰が何を選択中・2行目＝「操作できません」）＝1行目は `effect-waiting-line`。
+      banner = await page.getByTestId('effect-waiting-line').first().textContent({ timeout: 100 }).catch(() => null);
+      bannerAll = await page.getByTestId('effect-waiting-banner').first().textContent({ timeout: 100 }).catch(() => null);
     }
     await page.screenshot({ path: `${SHOT}/effect-source-02-waiting.png`, fullPage: true });
     H.log(`② banner=${banner}`);
     await H.repatchTop({ pending_effect: null });
     if (banner !== '相手があなたの《母性本能》の効果で選択中…') return { pass: false, detail: `🔴待機の帯が出ない／文言が違う（${banner}）` };
+    if (!bannerAll?.includes('選択が終わるまで操作できません')) return { pass: false, detail: `🔴帯に「操作できません」が出ない（${bannerAll}）` };
     return { pass: true, detail: `①「${heading}」「${note}」能力文あり ②「${banner}」` };
   },
 };

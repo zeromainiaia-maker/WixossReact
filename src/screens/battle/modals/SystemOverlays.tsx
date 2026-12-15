@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { effectWaitingLine } from '../effectSourceInfo';
+import { PEEK_UI_ATTR } from '../ChoicePeek';
 
 interface SystemOverlaysProps {
   ctx: BattleModalCtx;
@@ -19,18 +20,28 @@ export function SystemOverlays(p: SystemOverlaysProps) {
   return (
     <>
       {/* 🆕2026-10-01＝**相手が効果の選択肢を選んでいる間の帯**（画面は塞がない）。
-          旧＝並べ替え（LOOK_AND_REORDER・下の専用表示）以外は何も出ず、相手が何を処理中か分からなかった。 */}
+          旧＝並べ替え（LOOK_AND_REORDER・下の専用表示）以外は何も出ず、相手が何を処理中か分からなかった。
+          🆕2026-12-16（ユーザー要望）＝赤い枠で強調し「操作できない」ことも書く＋画面の縁を赤く光らせる
+          （相手の選択が終わるまで盤面の操作は出ない＝`cardActions.ts` の `effectResolving`）。
+          ⚠縁の枠は `PEEK_UI_ATTR` を付け z を `OVERLAY_MIN_Z` 未満にする＝「盤面を見る」の選択画面に数えない。 */}
       {bs.pending_effect &&
        (bs.pending_effect.respondPlayerId ?? bs.pending_effect.sourcePlayerId) !== user.id &&
        bs.pending_effect.interaction.type !== 'LOOK_AND_REORDER' &&
        createPortal(
-        <div data-testid="effect-waiting-banner"
-          style={{ position: 'fixed', top: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 4700,
-            maxWidth: 'calc(100vw - 32px)', padding: '6px 12px', borderRadius: 8, pointerEvents: 'none',
-            backgroundColor: 'rgba(0,0,0,0.82)', border: C.borderUI, color: C.textSub, fontSize: 12,
-            whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {effectWaitingLine(bs.pending_effect, user.id, battleCardMap)}
-        </div>,
+        <>
+          <style>{`@keyframes oppChoicePulse { 0%,100% { box-shadow: inset 0 0 0 3px rgba(255,60,60,0.9); } 50% { box-shadow: inset 0 0 0 3px rgba(255,60,60,0.35); } }`}</style>
+          <div {...{ [PEEK_UI_ATTR]: '' }} data-testid="effect-waiting-frame"
+            style={{ position: 'fixed', inset: 0, zIndex: 3100, pointerEvents: 'none', animation: 'oppChoicePulse 1.6s ease-in-out infinite' }} />
+          <div data-testid="effect-waiting-banner"
+            style={{ position: 'fixed', top: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 4700,
+              maxWidth: 'calc(100vw - 32px)', padding: '6px 14px', borderRadius: 8, pointerEvents: 'none',
+              backgroundColor: 'rgba(70,0,0,0.92)', border: '2px solid #ff4d4d', color: '#fff', fontSize: 12,
+              boxShadow: '0 0 12px rgba(255,60,60,0.6)', textAlign: 'center',
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            <div data-testid="effect-waiting-line" style={{ fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis' }}>{effectWaitingLine(bs.pending_effect, user.id, battleCardMap)}</div>
+            <div style={{ color: '#ffb3b3', fontSize: 11, marginTop: 1 }}>⛔ 選択が終わるまで操作できません</div>
+          </div>
+        </>,
         document.body,
       )}
       {/* ===== 相手のLOOK_AND_REORDER 観戦表示（公開する=両者表示 / 見る=待機のみ） ===== */}

@@ -117,7 +117,7 @@ import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, resolveSigniZoneP
 // 2026-09-23（ユーザー要望＋バグ報告 `5658e3f6`／`1f6f080a`）＝ログの視点・手札枚数・「何手目に戻る」。
 import { flipLogPerspective, logTextFor } from '../src/screens/battle/logPerspective';
 import { handCountLogLines, lifeCountLogLines, coinCountLogLines } from '../src/screens/battle/handCountLog';
-import { lrigActivatedCostLabel } from '../src/screens/battle/cardActions';
+import { effectResolving, lrigActivatedCostLabel } from '../src/screens/battle/cardActions';
 import { countLogNote, foldCountLogs, logDisplayGroups } from '../src/screens/battle/logFold';
 import { banishRedirectHolders } from '../src/engine/effectEngine';
 import { abilityTextOf, effectSourceInfo, effectWaitingLine, sourceCardCaption } from '../src/screens/battle/effectSourceInfo';
@@ -102621,6 +102621,17 @@ test('2026-10-24 場のシグニの操作一覧（cardActions.ts の signiZoneAc
   eq(labels(ctx({ my: mk({ actionsDone: ['ENERGY'] }) })), '[]', '🔴エナチャージ済みなのにもう一度出る');
   eq(labels(ctx({ isMyTurn: false })), '[]', '🔴相手のエナフェイズにボタンが出る');
   eq(labels(ctx({ loading: true })), '[]', '🔴処理中にボタンが出る（二度押し）');
+  // 🆕2026-12-16（バグ報告 ee818148）＝効果の解決中（相手が対象を選んでいる・効果スタックが残っている）は操作を出さない。
+  //   実例＝2P のシグニが《小砲　ワニセン》をバニッシュ → 1P が【バニッシュ時】の対象を選んでいる間に 2P がアタックできた。
+  const pendingBs = (extra: object) => ({ turn_phase: 'ENERGY', pending_spell: null, ...extra }) as unknown as BattleStateRow;
+  eq(labels(ctx({ bs: pendingBs({ pending_effect: { sourcePlayerId: 'opp', interaction: { type: 'SELECT_TARGET' } } }) })), '[]', '🔴相手が効果の対象を選んでいる間に盤面の操作が出る');
+  eq(labels(ctx({ bs: pendingBs({ effect_stack: { entries: [] } }) })), '[]', '🔴効果スタックが残っている間に盤面の操作が出る');
+  ok(!effectResolving({ pending_effect: null, effect_stack: null }), '反転: 何も解決していなければ操作を止めない');
+  // 🔴全部の操作一覧が入口で止める（1本でも抜けると、相手の応答待ちの間にそこから操作できる）。
+  const actSrc = fs.readFileSync(join(root, 'src/screens/battle/cardActions.ts'), 'utf8');
+  for (const fn of ['handCardActions', 'opTrashCardActions', 'opLrigTrashCardActions', 'trashCardActions', 'energyCardActions', 'lrigDeckCardActions', 'signiZoneActions', 'lrigFieldActions', 'keyPieceActions', 'assistActions']) {
+    ok(new RegExp(`export function ${fn}\\([^\\n]*\\{\\n  if \\(effectResolving\\(c\\.bs\\)\\) return \\[\\];`).test(actSrc), `🔴${fn} が効果の解決中に操作を止めていない`);
+  }
 }));
 
 test('2026-10-24 【出】コストの支払い（onPlayCostPayment.ts）を盤面から直接計算する＝コイン・手札を捨てる・手札をエナへ', () => withSavedCursor(() => {
