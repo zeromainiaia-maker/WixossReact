@@ -149,7 +149,7 @@ import { resolveLeaveFieldDynamicFilters } from '../src/engine/triggerCollect';
 import { applyUpPhaseToField, upPhaseRecipient } from '../src/screens/battle/upPhase';
 import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
-import { declareNameCandidates } from '../src/screens/battle/declareNameCandidates';
+import { declareNameCandidates, declareNameCards, normalizeCardNameQuery } from '../src/screens/battle/declareNameCandidates';
 import { payLifeOnPlayCost } from '../src/screens/battle/lifeCost';
 import { payLrigDownCost, payLrigDownSelfCost } from '../src/screens/battle/lrigDownCost';
 import { payFieldBanishCost } from '../src/screens/battle/fieldBanishCost';
@@ -86115,7 +86115,7 @@ test('O-353 WX18-028-E1 E2E: デッキにしかないシグニ名を宣言して
   eq(done.ownerState.deck[0], untouched, '宣言名で公開を停止し後続カードをデッキに残す');
 }));
 
-test('O-353 対照: declareNamePool なしは手札名の先頭4件だけを候補にする', () => withSavedCursor(() => {
+test('O-353 対照: declareNamePool なしは手札の名前を全部候補にする（2026-12-15 に先頭4件の打ち切りを外した）', () => withSavedCursor(() => {
   const deckOnly = findCard(c => isSigni(c) && !!c.CardName);
   const deckName = cardMap.get(deckOnly)!.CardName;
   const handCards: string[] = [];
@@ -86137,7 +86137,7 @@ test('O-353 対照: declareNamePool なしは手札名の先頭4件だけを候�
   } as CardEffect, ctx);
   ok(!opened.done && opened.pending.type === 'CHOOSE', '既定枝も CHOOSE を開く');
   if (opened.done || opened.pending.type !== 'CHOOSE') return;
-  eq(opened.pending.options.length, 4, '既定枝の .slice(0, 4) を維持');
+  eq(opened.pending.options.length, 5, '手札の名前5つが全部出ない（旧 .slice(0, 4)）');
   ok(!opened.pending.options.some(o => o.label === deckName), '🔴プール指定なしではデッキだけの名前を宣言できない');
 }));
 
@@ -86253,6 +86253,72 @@ test('O-353 Part B 候補純関数: 空 query でも先頭 limit 件を返す', 
   eq(JSON.stringify(declareNameCandidates(cards, { source: 'all_cards' }, '', 1)),
     '["あ"]', '検索入力前も候補を表示する');
 });
+
+// 🆕2026-12-15＝カード名の宣言を「検索欄つきのカード画像の一覧」にした回の固定。
+test('カード名の宣言: 検索はひらがな・全角半角・空白の違いを無視する', () => {
+  const cards = new Map<string, CardData>([
+    ['a', o353Card('a', '満月の巫女　タマヨリヒメ', 'ルリグ')],
+    ['b', o353Card('b', 'ＷＩＸＯＳＳ　テスト', 'シグニ')],
+  ]);
+  eq(JSON.stringify(declareNameCandidates(cards, { source: 'all_cards' }, 'たまより', 10)), '["満月の巫女　タマヨリヒメ"]', 'ひらがなでカタカナの名前に当たらない');
+  eq(JSON.stringify(declareNameCandidates(cards, { source: 'all_cards' }, '巫女タマ', 10)), '["満月の巫女　タマヨリヒメ"]', '名前の中の全角スペースを詰めた検索で当たらない');
+  eq(JSON.stringify(declareNameCandidates(cards, { source: 'all_cards' }, 'wixoss', 10)), '["ＷＩＸＯＳＳ　テスト"]', '半角小文字で全角英字の名前に当たらない');
+  eq(normalizeCardNameQuery('ｶｰﾄﾞ　あ・い'), 'カードアイ', '正規化の形');
+});
+
+test('カード名の宣言: 見えているカードの名前を先に並べ、画像用のカード番号を返す', () => {
+  const cards = new Map<string, CardData>([
+    ['a', o353Card('a', 'あ', 'シグニ')],
+    ['b', o353Card('b', 'い', 'シグニ')],
+    ['c', o353Card('c', 'う', 'シグニ')],
+  ]);
+  const r = declareNameCards(cards, { source: 'all_cards' }, '', 10, new Set(['う']));
+  eq(JSON.stringify(r.cards), '[{"name":"う","cardNum":"c"},{"name":"あ","cardNum":"a"},{"name":"い","cardNum":"b"}]', '見えている名前が先頭に来ない');
+  eq(r.total, 3, '一致した総数');
+  eq(declareNameCards(cards, { source: 'all_cards' }, '', 2).total, 3, '打ち切っても総数は全件');
+});
+
+test('DECLARE_CARD_NAME_LOCK: 名前が9種以上あっても全部宣言できる（旧＝先頭8つで打ち切り）', () => withSavedCursor(() => {
+  const spellNums: string[] = [];
+  const seenSpell = new Set<string>();
+  for (const c of cardMap.values()) {
+    if (c.Type !== 'スペル' || !c.CardName || seenSpell.has(c.CardName)) continue;
+    seenSpell.add(c.CardName); spellNums.push(c.CardNum);
+    if (spellNums.length === 10) break;
+  }
+  const ctx = mkCtx({}, {}, spellNums[0]);
+  const r = executeEffect({ effectId: 't', effectType: 'AUTO', duration: 'INSTANT', mandatory: true,
+    action: { type: 'DECLARE_CARD_NAME_LOCK', declarer: 'self', lockedPlayer: 'opponent',
+      cardType: 'スペル', mode: 'blacklist', until: 'NEXT_TURN' } as unknown as EffectAction } as CardEffect,
+    { ...ctx, otherState: { ...ctx.otherState, trash: [...spellNums] } } as ExecCtx);
+  ok(!r.done && r.pending.type === 'CHOOSE', '宣言の CHOOSE が開かない');
+  if (r.done || r.pending.type !== 'CHOOSE') return;
+  eq(r.pending.options.length, 10, '10種の名前が全部選択肢に出ない');
+  eq(r.pending.nameDeclare, true, '名前の宣言の画面（画像の一覧）に乗らない');
+  ok(r.pending.options.every(o => !!o.cardNum && cardMap.get(o.cardNum)?.CardName === o.label), '選択肢の画像のカード番号が名前と一致しない');
+}));
+
+test('WX16-Re02-E1: 「０から５までの数字」で 0 を宣言できる（旧＝1〜5固定）', () => withSavedCursor(() => {
+  const effect = effectsMap.get('WX16-Re02')!.find(e => e.effectId === 'WX16-Re02-E1')!;
+  const opened = executeEffect(effect, mkCtx({ signi: ['WX16-Re02', null, null] }, {}, 'WX16-Re02'));
+  ok(!opened.done && opened.pending.type === 'CHOOSE', '数字の宣言が開かない');
+  if (opened.done || opened.pending.type !== 'CHOOSE') return;
+  eq(JSON.stringify(opened.pending.options.map(o => o.label)),
+    JSON.stringify(['0を宣言', '1を宣言', '2を宣言', '3を宣言', '4を宣言', '5を宣言']), '0〜5 の6択になっていない');
+}));
+
+test('GAIN_BOND declared: 生徒の宣言は画像の一覧で出る（nameDeclare・cardNum）', () => withSavedCursor(() => {
+  const ctx = mkCtx({}, {}, 'WXDi-CP02-006');
+  ctx.ownerState.deck = ['WXDi-CP02-071', 'WX25-CP1-040', 'WXDi-CP02-071', ...ctx.ownerState.deck];
+  const r = executeEffect({ effectId: 't', effectType: 'AUTO', duration: 'INSTANT', mandatory: true,
+    action: { type: 'GAIN_BOND', source: 'declared' } as unknown as EffectAction } as CardEffect, ctx);
+  ok(!r.done && r.pending.type === 'CHOOSE', '絆の宣言が開かない');
+  if (r.done || r.pending.type !== 'CHOOSE') return;
+  eq(r.pending.nameDeclare, true, '名前の宣言の画面に乗らない');
+  const hasumi = r.pending.options.filter(o => o.label.startsWith('羽川ハスミ'));
+  eq(JSON.stringify(hasumi.map(o => [o.label, o.cardNum])),
+    JSON.stringify([['羽川ハスミ', 'WXDi-CP02-071'], ['羽川ハスミ(体操服)', 'WX25-CP1-040']]), '別名の生徒が1件ずつ・画像の番号つきで出ない');
+}));
 
 test('O-353 Part B pending: WX19-026-E1 は options 空の namePool CHOOSE を返す', () => withSavedCursor(() => {
   const named = findCard(c => !!c.CardName && c.CardNum !== 'WX19-026');

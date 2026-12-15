@@ -61685,7 +61685,11 @@ const driveO306 = (declare) => async function (page, H) {
       } else if (!fired) {
         did = await H.clickBtn('発動', { exact: true }); if (did) fired = true;
       } else {
-        did = await H.clickBtn('小剣　ククリ', { exact: true });
+        // 2026-12-15＝宣言の画面は「カード画像を選んで決定」（`DeclareNamePicker`）。
+        if (await H.clickTestId('declare-name-opt-小剣　ククリ')) {
+          await page.waitForTimeout(200);
+          did = await H.clickTestId('declare-name-confirm');
+        }
       }
       const st = await H.queryState();
       H.log(`  o306decl[${s}] -> ${did ?? 'なし'} | act=${activated} fired=${fired} rules=${JSON.stringify(st?.guest?.nameIdentityRulesThisTurn)} pEff=${st?.pendingEffect ?? '-'} opts=${JSON.stringify(st?.pendingOptions)}`);
@@ -66771,6 +66775,8 @@ async function driveV365Declare(page, H, declaredName, expectHit, tag) {
         return { pass: false, detail: `${tag}: 検索「${declaredName}」の候補ボタンが出ない（全カードプールが UI に届いていない）` };
       }
       await option.click({ timeout: 2000 }).catch(() => {});
+      // 2026-12-15＝宣言の画面は「カード画像を選んで決定」になった（選ぶだけでは宣言しない）。
+      await page.getByTestId('declare-name-confirm').first().click({ timeout: 2000 }).catch(() => {});
       declared = true;
       did = `declare:${declaredName}`;
     }

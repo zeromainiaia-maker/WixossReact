@@ -1,6 +1,7 @@
 import { isSigniCard } from '../utils/cardType';
 import { fieldSigniStacks, placeUnderFieldSigni, placeUnderZone } from './cheerZoneView';
 import { signiClassesOf } from './cardClasses';
+import { declareNamePoolOf } from './declareNamePool';
 import type { Owner, PlayerState, PendingInteractionDef, TargetScope } from '../types';
 import { keywordDisplayLabel } from '../utils/keywords';
 import { parseCardEffects } from '../data/effectParser';
@@ -1402,21 +1403,17 @@ export function execStubPart1(
     //   ⚠候補0なら**前回の宣言を消す**＝後続の変身規則が古い名前で立たない。
     if (stub.declareNamePool === 'opp_public_signi') {
       const oppDCN = ctx.otherState;
-      const namesPoolDCN = [...new Set(
-        [...fieldSigniStacks(oppDCN).flatMap(s => s ?? []), ...oppDCN.energy, ...oppDCN.trash]
-          .map(cn => cardOf(ctx.cardMap, cn))
-          .filter(c => (c?.Type ?? '').startsWith('シグニ'))
-          .map(c => c!.CardName)
-          .filter((n): n is string => !!n),
-      )];
+      const namesPoolDCN = declareNamePoolOf(ctx.cardMap,
+        [...fieldSigniStacks(oppDCN).flatMap(s => s ?? []), ...oppDCN.energy, ...oppDCN.trash],
+        c => (c?.Type ?? '').startsWith('シグニ'));
       if (namesPoolDCN.length === 0) {
         return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, declared_card_name: undefined } },
           '宣言できるシグニのカード名が無い（対戦相手の場・エナ・トラッシュ）'));
       }
       return needsInteraction(addLog(ctx, 'シグニのカード名を宣言'), {
-        type: 'CHOOSE', count: 1,
-        options: namesPoolDCN.map(name => ({
-          id: 'name_' + name, label: name, available: true,
+        type: 'CHOOSE', count: 1, nameDeclare: true,
+        options: namesPoolDCN.map(({ name, cardNum }) => ({
+          id: 'name_' + name, label: name, available: true, cardNum,
           action: ({ type: 'STUB', id: 'INTERNAL_DECLARE_CARD_NAME', value: name } as StubAction) as EffectAction,
         })),
       });
@@ -1433,40 +1430,34 @@ export function execStubPart1(
         if (zone === 'hand') return ctx.ownerState.hand;
         return fieldSigniStacks(ctx.ownerState).flatMap(stack => stack?.at(-1) ? [stack.at(-1)!] : []);
       });
-      const namesPoolDCN = [...new Set(
-        cardsDCN
-          .map(cn => cardOf(ctx.cardMap, cn))
-          .filter(card => matchesFilter(card, stub.declareNameFilter))
-          .map(card => card!.CardName)
-          .filter((name): name is string => !!name),
-      )];
+      const namesPoolDCN = declareNamePoolOf(ctx.cardMap, cardsDCN, card => matchesFilter(card, stub.declareNameFilter));
       const zoneLabelDCN = zonesDCN.map(zone => zone === 'deck' ? 'デッキ' : zone === 'hand' ? '手札' : '場').join('・');
       if (namesPoolDCN.length === 0) {
         return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, declared_card_name: undefined } },
           `宣言できるカード名が無い（自分の${zoneLabelDCN}）`));
       }
       return needsInteraction(addLog(ctx, `カード名を宣言（自分の${zoneLabelDCN}から選択）`), {
-        type: 'CHOOSE', count: 1,
-        options: namesPoolDCN.map(name => ({
-          id: 'name_' + name, label: name, available: true,
+        type: 'CHOOSE', count: 1, nameDeclare: true,
+        options: namesPoolDCN.map(({ name, cardNum }) => ({
+          id: 'name_' + name, label: name, available: true, cardNum,
           action: ({ type: 'STUB', id: 'INTERNAL_DECLARE_CARD_NAME', value: name } as StubAction) as EffectAction,
         })),
       });
     }
-    const handNames = [...new Set(
-      ctx.ownerState.hand.map(cn => ctx.cardMap.get(cn)?.CardName).filter(Boolean) as string[]
-    )];
+    // 🆕2026-12-15＝旧は手札の名前の**先頭4つ**だけを出していた（5つ目以降が宣言できない）＝全部出す。
+    const handNames = declareNamePoolOf(ctx.cardMap, ctx.ownerState.hand, () => true);
     if (handNames.length === 0) {
       const newOwnerDCN = { ...ctx.ownerState, declared_card_name: 'シグニ' };
       return done(addLog({ ...ctx, ownerState: newOwnerDCN }, '「シグニ」を宣言（手札なし）'));
     }
-    const optsDCN = handNames.slice(0, 4).map(name => ({
+    const optsDCN = handNames.map(({ name, cardNum }) => ({
       id: 'name_' + name,
       label: name,
+      cardNum,
       action: ({ type: 'STUB', id: 'INTERNAL_DECLARE_CARD_NAME', value: name } as StubAction) as EffectAction,
       available: true,
     }));
-    const pendingDCN: PendingInteractionDef = { type: 'CHOOSE', options: optsDCN, count: 1 };
+    const pendingDCN: PendingInteractionDef = { type: 'CHOOSE', options: optsDCN, count: 1, nameDeclare: true };
     return needsInteraction(addLog(ctx, 'カード名を宣言（手札のカード名から選択）'), pendingDCN);
   }
   // INTERNAL_DECLARE_DECK_TOP_ICON: 宣言後にデッキの一番上を公開し、外れていたら帰結を実行する（§6.4 O-4）。

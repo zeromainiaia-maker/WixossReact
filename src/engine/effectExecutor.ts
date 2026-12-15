@@ -1,4 +1,5 @@
 import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
+import { declareNamePoolOf } from './declareNamePool';
 import { stampAbilityRecords } from './abilityStamps';
 import { isDefeatPrevented } from './defeatPrevention';
 import { autoRiseMaterialPick, autoRisePlan, isSimpleRise, placeRiseComplex, riseDestZonesForEffect, riseFieldSetsWith, riseMaterialCandidates, riseMaterialPickValid, riseRequirementOfCard } from './riseEffectPlace';
@@ -11707,13 +11708,13 @@ function execGainBond(a: import('../types/effects').GainBondAction, ctx: ExecCtx
   const pool = [...own.deck, ...own.hand, ...own.trash, ...own.energy, ...own.life_cloth, ...(own.lrig_deck ?? []), ...own.lrig_trash,
     ...own.field.lrig, ...(own.field.assist_lrig_l ?? []), ...(own.field.assist_lrig_r ?? []), ...fieldSigniStacks(own).flatMap(st => st ?? [])];
   const have = own.bonds ?? [];
-  const names = [...new Set(pool.map(n => cardOf(ctx.cardMap, n)).filter(c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, ''))).map(c => c!.CardName))]
-    .filter(n => !have.includes(n));
+  const names = declareNamePoolOf(ctx.cardMap, pool, c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, '')))
+    .filter(({ name }) => !have.includes(name));
   if (names.length === 0) return done(addLog(ctx, '絆獲得: 絆を獲得できる生徒がいない'));
   return needsInteraction(addLog(ctx, '絆を獲得する生徒を選ぶ'), {
-    type: 'CHOOSE', count: 1,
-    options: names.map(name => ({
-      id: 'bond_' + name, label: name, available: true,
+    type: 'CHOOSE', count: 1, nameDeclare: true,
+    options: names.map(({ name, cardNum }) => ({
+      id: 'bond_' + name, label: name, available: true, cardNum,
       action: { type: 'GAIN_BOND', source: 'name', cardName: name } as import('../types/effects').GainBondAction,
     })),
   });
@@ -13341,19 +13342,17 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const poolDCL = dcl.mode === 'whitelist'
         ? declarerSt.lrig_deck
         : [...targetSt.trash, ...targetSt.energy, ...targetSt.lrig_deck];
-      const namesDCL = [...new Set(poolDCL
-        .map(cn => cardOf(ctx.cardMap, cn))
-        .filter(c => (c?.Type ?? '').startsWith(dcl.cardType))
-        .map(c => c!.CardName)
-        .filter((n): n is string => !!n))];
+      const namesDCL = declareNamePoolOf(ctx.cardMap, poolDCL, c => (c?.Type ?? '').startsWith(dcl.cardType));
       if (namesDCL.length === 0) {
         return done(addLog(ctx, `宣言できる${dcl.cardType}のカード名が無い`));
       }
       const applyDCL: EffectAction = { type: 'STUB', id: 'INTERNAL_APPLY_CARD_NAME_LOCK',
         cardNameLock: { lockedPlayer: dcl.lockedPlayer, mode: dcl.mode, until: dcl.until } } as unknown as EffectAction;
-      const optsDCL = namesDCL.slice(0, 8).map(name => ({
+      // 🆕2026-12-15＝旧は**先頭8つ**で打ち切っていた（9種目以降の名前が宣言できない）＝全部出す。
+      const optsDCL = namesDCL.map(({ name, cardNum }) => ({
         id: `dcl_${name}`,
         label: name,
+        cardNum,
         action: { ...(applyDCL as StubAction), value: name } as unknown as EffectAction,
         available: true,
       }));
@@ -13362,7 +13361,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const oppDeclares = dcl.declarer === 'opponent';
       return needsInteraction(
         addLog(ctx, `${oppDeclares ? '対戦相手が' : ''}${dcl.cardType}のカード名を宣言`),
-        { type: 'CHOOSE', options: optsDCL, count: 1,
+        { type: 'CHOOSE', options: optsDCL, count: 1, nameDeclare: true,
           ...(oppDeclares ? { opponentResponds: true, costlessOpponentChoice: true } : {}) });
     }
     case 'GAIN_LRIG_TYPE': {

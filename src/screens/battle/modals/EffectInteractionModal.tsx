@@ -7,7 +7,8 @@ import { C } from '../../../components/BoardComponents';
 import { buildOptionalCostPayload, optionalCostOptions } from '../optionalCostUi';
 import { energyPayEntryLabel } from '../energyPaySource';
 import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, selectTargetSkipAllowed } from '../effectInteractionSelection';
-import { declareNameCandidates } from '../declareNameCandidates';
+import { declareNameCards, filterNameOptions, visibleCardNames } from '../declareNameCandidates';
+import { DeclareNamePicker } from './DeclareNamePicker';
 import { choiceLabelFromText } from '../choiceLabels';
 import type { BattleModalCtx } from './types';
 import { EffectSourceHeader } from './EffectSourceHeader';
@@ -45,7 +46,6 @@ interface EffectInteractionModalProps {
 
 export function EffectInteractionModal(p: EffectInteractionModalProps) {
   const [selectedOptionalCostChoiceId, setSelectedOptionalCostChoiceId] = useState<string | null>(null);
-  const [declareNameQuery, setDeclareNameQuery] = useState('');
   /**
    * 「同じ選択肢を２回以上選んでもよい」（§6.4 O-29）専用の**回数**マップ。
    * ⚠共有の `selectedMultiChoiceIds` は `Set<string>`＝**同じ選択肢を1回しか持てない**ので、
@@ -479,49 +479,34 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
           );
         }
 
-        // 全カードプールからのカード名宣言。候補は pending に積まず、表示時だけ純関数で組み立てる。
-        if (inter.type === 'CHOOSE' && inter.namePool) {
-          const candidates = declareNameCandidates(battleCardMap, inter.namePool, declareNameQuery, 100);
-          return createPortal(
-            <div style={{ position: 'fixed', inset: 0, zIndex: 4000,
-              backgroundColor: 'rgba(0,0,0,0.92)',
-              display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-              <div onClick={e => e.stopPropagation()}
-                style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-                  padding: '16px', width: 'min(94vw, 460px)', maxHeight: '82vh',
-                  display: 'flex', flexDirection: 'column', gap: 10 }}>
-                {sourceHeader()}
-                <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>カード名１つを宣言してください</p>
-                <input
-                  data-testid="declare-name-search"
-                  value={declareNameQuery}
-                  onChange={e => setDeclareNameQuery(e.target.value)}
-                  placeholder="カード名を検索"
-                  autoFocus
-                  style={{ padding: '10px 12px', borderRadius: 8, border: C.borderUI,
-                    backgroundColor: C.bgApp, color: C.text, fontSize: 14 }}
-                />
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6, overflowY: 'auto', minHeight: 60 }}>
-                  {candidates.length === 0
-                    ? <p style={{ color: C.textFaint, fontSize: 12, textAlign: 'center' }}>一致するカード名がありません</p>
-                    : candidates.map(name => (
-                      <button key={name}
-                        data-testid={`declare-name-opt-${name}`}
-                        disabled={loading}
-                        onClick={() => {
-                          handleEffectInteraction([name]);
-                          setDeclareNameQuery('');
-                        }}
-                        style={{ padding: '10px 8px', borderRadius: 8, border: 'none',
-                          backgroundColor: C.bgButton, color: C.text, fontSize: 13, fontWeight: 'bold',
-                          cursor: loading ? 'default' : 'pointer' }}>
-                        {name}
-                      </button>
-                    ))}
-                </div>
-              </div>
-            </div>,
-            document.body,
+        // カード名の宣言（2026-12-15）＝検索欄つきのカード画像の一覧（`DeclareNamePicker`）。
+        //   全カードから（`namePool`＝候補は表示時に純関数で組む）と、engine が候補を作った宣言（`nameDeclare`）の両方。
+        //   見えているカード（自分の手札・場・トラッシュ、相手の場・トラッシュなど）の名前を先に並べる。
+        if (inter.type === 'CHOOSE' && (inter.namePool || inter.nameDeclare)) {
+          const visibleNames = visibleCardNames(battleCardMap, my, op);
+          const namePool = inter.namePool;
+          const search = namePool
+            ? (q: string) => {
+                const r = declareNameCards(battleCardMap, namePool, q, 120, visibleNames);
+                return { total: r.total, items: r.cards.map(c => ({ submitId: c.name, name: c.name, cardNum: c.cardNum, visible: visibleNames.has(c.name) })) };
+              }
+            : (q: string) => {
+                const opts = filterNameOptions(inter.options.filter(o => o.available), q, visibleNames);
+                return { total: opts.length, items: opts.map(o => ({ submitId: o.id, name: o.label, cardNum: o.cardNum, visible: visibleNames.has(o.label) })) };
+              };
+          const title = inter.options.some(o => o.id.startsWith('bond_')) ? '絆を獲得する生徒を選んでください' : 'カード名１つを宣言してください';
+          return (
+            <DeclareNamePicker
+              key={pe.sourceCardNum + ':' + (pe.effectId ?? '')}
+              header={sourceHeader()}
+              title={title}
+              search={search}
+              cardMap={battleCardMap}
+              loading={loading}
+              onConfirm={id => handleEffectInteraction([id])}
+              pickLongPressTimer={pickLongPressTimer}
+              setExpandedPickImgUrl={setExpandedPickImgUrl}
+            />
           );
         }
 

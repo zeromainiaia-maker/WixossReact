@@ -2441,10 +2441,16 @@ export type PendingInteractionDef =
        * 🔴**任意コストの skip 枝には付けない**＝あちらは `execSequence` の
        *   「任意コストパターン」が pay 枝にだけ帰結を畳む形で既にゲート済み（二重に剥がすと過小実行）。
        */
-      options: Array<{ id: string; label: string; action: EffectAction; available: boolean; costColors?: string[]; coinCost?: number; declines?: boolean }>;
+      /** `cardNum`＝名前の宣言（`nameDeclare`）で、その名前の画像に使うカード番号（2026-12-15）。 */
+      options: Array<{ id: string; label: string; action: EffectAction; available: boolean; costColors?: string[]; coinCost?: number; declines?: boolean; cardNum?: string }>;
       count: number;
       /** 🆕候補を UI 側が `battleCardMap` から組む宣言（`options` は空）。§5.3 `O-353` Part B。 */
       namePool?: { source: 'all_cards'; filter?: TargetFilter };
+      /**
+       * 🆕2026-12-15＝**カード名の宣言**（選択肢の `label` がカード名・`cardNum` が画像）。
+       * 画面はボタンではなく検索欄つきのカード画像の一覧で出す（`namePool` と同じ画面）。
+       */
+      nameDeclare?: boolean;
       continuation?: EffectAction;
       opponentResponds?: boolean; // true = 対戦相手が選択するインタラクション（例:「対戦相手は支払ってもよい」）
       /**
