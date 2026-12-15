@@ -265,7 +265,7 @@ import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolde
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
 import { deckThumbnailCards, deckThumbnailChoices, THUMB_SUB_NONE } from '../src/screens/deck/DeckThumbnail';
 import { buildScreenBugReport, SCREEN_REPORT_TAGS, BUG_TAGS as BUG_TAGS_ALL } from '../src/screens/battle/bugReport';
-import { deckFromRow } from '../src/utils/deckRow';
+import { deckFromRow, normalizeDeckFormat } from '../src/utils/deckRow';
 import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23 } from '../src/utils/mergedCardNums';
 import { artChoicesOf, buildArtVariantIndex, defaultArtNum, withArt } from '../src/utils/cardArtVariants';
 import artRepresentatives from '../src/data/artRepresentatives.json';
@@ -96866,10 +96866,23 @@ test('デッキフォーマット: キー＝WXK・WDK・PR-K・SPK と WX22-006 
   // 自動判定＝全カードが使えるプールの共通部分が1つならそれ。
   eq(detectDeckFormat(['WXK01-001'], cardMap, vIdx), 'key', 'キー専用の札だけのデッキがキーにならない');
   eq(detectDeckFormat(['WXK01-001', 'WD01-002'], cardMap, vIdx), 'key', 'キー専用＋両方に居る札はキー');
-  eq(detectDeckFormat(['WXK01-001', 'WX01-001'], cardMap, vIdx), 'allstar', '🔴キーとレガシーの専用札が混ざったデッキがオールスターにならない');
+  eq(detectDeckFormat(['WXK01-001', 'WX01-001'], cardMap, vIdx), 'keylegacy', '🔴キーとレガシーの専用札が混ざったデッキがキー＋レガシーにならない'); // allstar→keylegacy（2026-12-15 キー＋レガシーを新設）
   eq(detectDeckFormat(['WD01-002'], cardMap, vIdx), 'allstar', '両方に居る札だけのデッキは決め手なし');
   eq(detectDeckFormat(['WX01-001'], cardMap, vIdx), 'legacy', 'レガシー専用の札だけのデッキがレガシーにならない');
   ok(DECK_FORMATS.includes('key') && DECK_FORMAT_JA.key === 'キー', 'フォーマットの一覧にキーが無い');
+  // 🆕2026-12-15（ユーザー決定）＝2つのプールの和のフォーマット＝キー＋レガシー／ディーバ＋キー。
+  ok(DECK_FORMAT_JA.keylegacy === 'キー＋レガシー' && DECK_FORMAT_JA.divakey === 'ディーバ＋キー'
+    && DECK_FORMATS.includes('keylegacy') && DECK_FORMATS.includes('divakey'), 'フォーマットの一覧にキー＋レガシー／ディーバ＋キーが無い');
+  const divaOnly2 = c('WXDi-P00-006'), legacyOnly = c('WX01-001');
+  ok(cardAllowedInFormat(keyOnly, 'keylegacy', vIdx) && cardAllowedInFormat(legacyOnly, 'keylegacy', vIdx) && !cardAllowedInFormat(divaOnly2, 'keylegacy', vIdx),
+    '🔴キー＋レガシーにキー／レガシーの札が入らない、またはディーバ専用の札が入る');
+  ok(cardAllowedInFormat(keyOnly, 'divakey', vIdx) && cardAllowedInFormat(divaOnly2, 'divakey', vIdx) && !cardAllowedInFormat(legacyOnly, 'divakey', vIdx),
+    '🔴ディーバ＋キーにディーバ／キーの札が入らない、またはレガシー専用の札が入る');
+  eq(detectDeckFormat(['WXK01-001', 'WXDi-P00-006'], cardMap, vIdx), 'divakey', '🔴キーとディーバの専用札が混ざったデッキがディーバ＋キーにならない');
+  eq(detectDeckFormat(['WXK01-001', 'WXDi-P00-006', 'WX01-001'], cardMap, vIdx), 'allstar', '🔴3つのプールの専用札が混ざったデッキがオールスターにならない');
+  eq(detectDeckFormat(['WXDi-P00-006', 'WX01-001'], cardMap, vIdx), 'allstar', '🔴ディーバとレガシーの専用札が混ざったデッキがオールスターにならない');
+  eq(outOfFormatCardNums({ mainDeck: ['WXK01-001', 'WX01-001', 'WXDi-P00-006'], lrigDeck: [], format: 'keylegacy' }, cardMap, vIdx).join(','), 'WXDi-P00-006', 'キー＋レガシーのフォーマット外を数えられていない');
+  ok(normalizeDeckFormat('keylegacy') === 'keylegacy' && normalizeDeckFormat('divakey') === 'divakey', '🔴DB の値（keylegacy／divakey）を読み込みで捨てる');
   // 🆕WDA はキーとレガシーが混ざる（公式のフォーマット表示＝キーのアイコン／ディーヴァのアイコン／なし）。
   ok(isKeyCardNum('WDA-F01-05') && !isDivaCardNum('WDA-F01-05'), '🔴WDA-F01-05（公式＝キー）がキーでない');
   ok(!isKeyCardNum('WDA-F01-08') && !isDivaCardNum('WDA-F01-08'), '🔴WDA-F01-08（公式＝表示なし＝レガシー）をキー／ディーバに数えた');

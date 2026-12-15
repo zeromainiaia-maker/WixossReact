@@ -17,6 +17,8 @@ const DESC: Record<DeckFormat, string> = {
   diva: 'WXDi / PR-Di / SPDi と WX24 以降',
   legacy: 'ディーバとキー以外のすべて',
   key: 'WXK / WDK / PR-K / SPK と WX22-006',
+  keylegacy: 'キーかレガシーで使えるカード（ディーバ専用は入らない）',
+  divakey: 'ディーバかキーで使えるカード（レガシー専用は入らない）',
   allstar: '制限なし（すべてのカード）',
 };
 

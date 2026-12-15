@@ -2,7 +2,7 @@ import { shownCardNum } from '../../utils/cardArtVariants';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CardData } from '../../types';
 import { cardMatchesSearch, cardMatchesEffectSearch, matchedVariantNums, searchPage } from '../../utils/cardSearch';
-import { DECK_FORMAT_JA, cardAllowedInFormat } from '../../utils/deckFormat';
+import { DECK_FORMAT_JA, cardAllowedInFormat, type DeckFormat } from '../../utils/deckFormat';
 import { DISONA_CLASS_FILTER, cardLrigTypes, knownPrefixedClasses, matchesRestrictionAndLrigType, matchesSigniClassFilter, signiClassOptions, splitCardTypes } from '../../utils/cardFilterValues';
 import {
   FAVORITE_MARKS, FAVORITE_MARK_COLOR, FAVORITE_MARK_OFF, FAVORITE_MARK_ON, hasFavorite, matchesFavoriteFilter,
@@ -136,7 +136,7 @@ export function CardSearchPanel({
   const [filterLrigType, setFilterLrigType] = useState('');
   const [filterClass, setFilterClass] = useState('');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ／キー）で絞る。判定はデッキの適合チェックと同じ `cardAllowedInFormat`（再録も見る）。
-  const [filterFormat, setFilterFormat] = useState<'' | 'legacy' | 'diva' | 'key'>('');
+  const [filterFormat, setFilterFormat] = useState<'' | DeckFormat>('');
   // 🆕2026-11-30＝★／♡で絞る（選んだマークのどれかが付いているカード）。
   const [filterFavs, setFilterFavs] = useState<ReadonlySet<FavoriteMark>>(new Set());
 
@@ -312,11 +312,13 @@ export function CardSearchPanel({
             {classOptions.categories.map(cl => <option key={cl} value={cl}>{cl}</option>)}
           </optgroup>
         </select>
-        <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | 'legacy' | 'diva' | 'key')} style={selectStyle}>
+        <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | DeckFormat)} style={selectStyle}>
           <option value="">フォーマット：すべて</option>
           <option value="legacy">{DECK_FORMAT_JA.legacy}</option>
           <option value="key">{DECK_FORMAT_JA.key}</option>
           <option value="diva">{DECK_FORMAT_JA.diva}</option>
+          <option value="keylegacy">{DECK_FORMAT_JA.keylegacy}</option>
+          <option value="divakey">{DECK_FORMAT_JA.divakey}</option>
         </select>
         {FAVORITE_MARKS.map(m => (
           <button key={m} data-testid={`search-fav-${m}`} aria-pressed={filterFavs.has(m)} onClick={() => toggleFavFilter(m)}
