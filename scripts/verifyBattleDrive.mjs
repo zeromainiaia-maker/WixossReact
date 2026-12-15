@@ -63204,6 +63204,47 @@ scenarios.logCardLink = {
 };
 order.push('logCardLink');
 
+// ── 🆕2026-12-15（ユーザー要望）＝**ログの長い行は枠の端で折り返す**（旧＝1行で切って「…」＝はみ出た部分が読めなかった）──
+// 観測点＝とても長い行をログ追記 RPC で流す → 枠を広げて、その行が ①横にはみ出していない（scrollWidth ≤ clientWidth）②2行以上の高さ ③末尾の語が見えている
+scenarios.logLongLineWraps = {
+  title: 'ログの長い行が枠の端で折り返す',
+  spec: { top: { active: 'host', turn_phase: 'MAIN', turn_count: 3 } },
+  async drive(page, H) {
+    await injectScenario(page, scenarios.logLongLineWraps.spec);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(2500);
+    const tail = '末尾まで読める';
+    const line = 'とても長いログの行です。'.repeat(40) + tail;
+    const st = await page.evaluate(async ({ SUPA_URL, ANON, line }) => {
+      const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k));
+      const sess = JSON.parse(localStorage.getItem(key));
+      const h = { apikey: ANON, Authorization: `Bearer ${sess.access_token}`, 'Content-Type': 'application/json' };
+      const roomId = (await (await fetch(`${SUPA_URL}/rest/v1/rooms?host_id=eq.${sess.user.id}&status=eq.PLAYING&select=id`, { headers: h })).json())?.[0]?.id;
+      const r = await fetch(`${SUPA_URL}/rest/v1/rpc/append_battle_logs`, { method: 'POST', headers: h,
+        body: JSON.stringify({ p_room_id: roomId, p_logs: [{ timestamp: new Date().toISOString(), user_id: sess.user.id, action: line }] }) });
+      return r.status;
+    }, { SUPA_URL, ANON, line });
+    const panel = page.getByTestId('battle-log').first();
+    const rowLoc = panel.locator('div', { hasText: tail }).last();
+    let seen = false;
+    for (let s = 0; s < 20 && !seen; s++) { await page.waitForTimeout(250); seen = (await rowLoc.count()) > 0; }
+    if (!seen) return { pass: false, detail: `🔴長い行がログに出ない（append=${st}）` };
+    await panel.click();
+    await page.waitForTimeout(500);
+    const m = await rowLoc.evaluate(el => {
+      const r = el.getBoundingClientRect(); const pr = el.parentElement.getBoundingClientRect();
+      return { sw: el.scrollWidth, cw: el.clientWidth, h: r.height, right: r.right, panelRight: pr.right, lh: parseFloat(getComputedStyle(el).lineHeight) || 16 };
+    });
+    await page.screenshot({ path: `${SHOT}/log-long-line-01.png`, fullPage: true });
+    H.log(`append=${st} ${JSON.stringify(m)}`);
+    if (m.sw > m.cw + 1) return { pass: false, detail: `🔴長い行が横にはみ出している（scrollWidth ${m.sw} > clientWidth ${m.cw}）` };
+    if (m.h < m.lh * 1.9) return { pass: false, detail: `🔴長い行が折り返していない（高さ ${m.h}px）` };
+    if (m.right > m.panelRight + 1) return { pass: false, detail: '🔴行が枠の外へ出ている' };
+    return { pass: true, detail: `長い行が ${Math.round(m.h / m.lh)} 行に折り返し・はみ出しなし（${m.sw}/${m.cw}px）` };
+  },
+};
+order.push('logLongLineWraps');
+
 // ── 🆕2026-10-01（バグ報告 89430a18）＝**ルリグの【常】BANISH_REDIRECT がパワー0のバニッシュで効く**（WX21-005 ナナシ　其ノ後）──
 // 観測点＝相手の場に元のパワー0の `WX09-019`（エナ0枚ならパワー0）を置き、ルール処理でバニッシュさせる。
 //   ①感染状態 → **相手のトラッシュ**へ（エナへ行かない）  ②感染していない（反転）→ 従来どおり相手のエナへ
