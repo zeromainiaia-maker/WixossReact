@@ -187,7 +187,10 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   };
 
   const saveName = () => {
-    const updated = { ...current, name: nameInput };
+    // 🆕2026-12-15（ユーザー報告）＝空白だけの名前で保存すると見出しが幅0になり、押して直せなくなった＝空白なら「未設定」。
+    const name = nameInput.trim() === '' ? '未設定' : nameInput;
+    const updated = { ...current, name };
+    setNameInput(name);
     setCurrent(updated);
     onUpdate(updated);
     setEditingName(false);
@@ -376,7 +379,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             autoFocus
           />
         ) : (
-          <h2 onClick={() => setEditingName(true)} style={{ fontSize: '16px', cursor: 'pointer', borderBottom: '1px dashed #999', margin: 0, color: '#333' }}>{current.name}</h2>
+          <h2 onClick={() => setEditingName(true)} style={{ fontSize: '16px', cursor: 'pointer', borderBottom: '1px dashed #999', margin: 0, color: '#333' }}>{current.name.trim() === '' ? '未設定' : current.name}</h2>
         )}
         <button onClick={() => setShowDeckSettingsMenu(true)} style={{ ...iconButtonStyle, marginLeft: 'auto' }}>⚙ デッキ設定</button>
         <button onClick={() => { if (confirm('このデッキを削除しますか？')) onDelete(current.id); }} style={{ ...iconButtonStyle, color: '#cc2222' }}>削除</button>
