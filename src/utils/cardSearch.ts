@@ -51,12 +51,24 @@ function normalizeForSearch(s: string): string {
  */
 const VANILLA_WORDS = new Set([normalizeForSearch('バニラ'), normalizeForSearch('ばにら')]);
 
+/**
+ * 能力の文が無い＝空欄・「-」、または括弧（全角・半角・入れ子も）のルール説明だけ。
+ * ⚠【ランサー】（…）のように括弧の外に能力名が残るものは能力あり。
+ */
+export function isRuleNoteOnly(text: string | undefined): boolean {
+  let t = text ?? '';
+  for (let prev = ''; prev !== t;) { prev = t; t = t.replace(/（[^（）]*）|\([^()]*\)/g, ''); }
+  t = t.trim();
+  return t === '' || t === '-';
+}
+
 export function cardMatchesEffectSearch(card: CardData, query: string): boolean {
   const words = normalizeForSearch(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const text = normalizeForSearch(`${card.EffectText ?? ''} ${card.BurstText ?? ''}`);
   // 🆕2026-12-15（ユーザー要望）＝「バニラ」＝効果テキストもライフバーストも無いカード（CSV の空欄・「-」）。
-  const vanilla = [card.EffectText, card.BurstText].every(t => !t || t.trim() === '' || t.trim() === '-');
+  //   括弧のルール説明だけのカード（多色の「エナコストを支払う際、このカードは青か緑１つとして支払える」など）もバニラ。
+  const vanilla = [card.EffectText, card.BurstText].every(isRuleNoteOnly);
   return words.every(w => text.includes(w) || (vanilla && VANILLA_WORDS.has(w)));
 }
 

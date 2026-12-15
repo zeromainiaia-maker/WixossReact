@@ -375,7 +375,7 @@ import { oppVirusChoiceNeeded, payRemoveOppVirus, payCharmTrash, payAcceTrash, o
 import { payTrapToHandCost } from '../src/screens/battle/trapToHandCost';
 import { cardCsvRelPaths, cardCsvPaths, variantsCsvPath, cardDataIndex, packOf, CARD_DATA_DIR } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 import { shouldGoToStartOnSignIn } from '../src/utils/authNav';
-import { cardMatchesEffectSearch, searchPage } from '../src/utils/cardSearch';
+import { cardMatchesEffectSearch, isRuleNoteOnly, searchPage } from '../src/utils/cardSearch';
 import { isResumeEvent } from '../src/utils/resumeSync';
 import { signiPlaceableByLimit } from '../src/engine/placeLimitGate';
 import { signiStackView, getSigniStatusKeywords } from '../src/components/BoardComponents';
@@ -101569,6 +101569,11 @@ test('2026-10-01 デッキ編成の検索＝カード効果で絞り込む（部
   ok(cardMatchesEffectSearch(vanilla, 'バニラ'), `🔴「バニラ」で効果の無いカード（${vanilla.CardNum}）が出ない`);
   ok(cardMatchesEffectSearch(vanilla, 'ばにら'), 'ひらがなでも当たる');
   ok(!cardMatchesEffectSearch(enza, 'バニラ'), '反転: 効果のあるカードは「バニラ」で出ない');
+  // 括弧のルール説明だけのカード（多色・ユーザー報告 WXDi-D01-018）もバニラ。能力名が括弧の外にあればバニラではない。
+  const multi = cardMap.get('WXDi-D01-018')!;
+  ok(cardMatchesEffectSearch(multi, 'バニラ'), '🔴括弧のルール説明だけのカード（WXDi-D01-018）が「バニラ」で出ない');
+  ok(isRuleNoteOnly('（エナコストを支払う際、このカードは青か緑１つとして支払える）') && isRuleNoteOnly('(a(b))') && isRuleNoteOnly('-'), '括弧だけ（入れ子・半角も）');
+  ok(!isRuleNoteOnly('【ランサー】（このシグニがバトルでシグニをバニッシュしたとき、対戦相手のライフクロスを１枚クラッシュする）'), '反転: 括弧の外に能力名があればバニラではない');
   const lbOnly = [...cardMap.values()].find(c => (!c.EffectText || c.EffectText.trim() === '-') && c.BurstText && c.BurstText.trim() !== '-');
   if (lbOnly) ok(!cardMatchesEffectSearch(lbOnly, 'バニラ'), `ライフバーストだけのカード（${lbOnly.CardNum}）はバニラではない`);
   ok(!cardMatchesEffectSearch(enza, '羅菌'), '反転: カード名は効果検索の対象ではない（名前は名前の欄）');
