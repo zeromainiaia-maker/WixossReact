@@ -8,6 +8,7 @@ import { canAddToSelection, findValidConstrainedSelection, cardOf, selectOptiona
 import { shuffle as rngShuffle } from '../../engine/rng';
 import { isZoneFrozen } from '../../engine/cheerZoneView';
 import { declareNameCandidates } from './declareNameCandidates';
+import { isNameDeclareChoose, pickCpuDeclaredName } from './cpuDeclareName';
 import type { CpuEnergyReserve } from './cpuActivate';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
 import { canAffordDeclarationCost, type DeclarationScalingCost } from './cpuDeclarationCost';
@@ -445,12 +446,17 @@ export function isDeclineOption(o: { id: string; label: string; declines?: boole
 /**
  * 選択肢の選び方。戻り値は `handleEffectInteraction` へそのまま渡す形
  * （支払いのある肢は `[肢ID, ...支払うエナの instanceId]`）。
- * - カード名の宣言（`namePool`）＝名前順の先頭（旧実装と同じ）。
+ * - カード名の宣言（`namePool`・`nameDeclare`）＝🆕2026-12-15 効果の狙いで選ぶ（`cpuDeclareName.ts`）。
+ *   読めない・点数が付かないときは従来どおり（全カードからは名前順の先頭・選択肢は乱数）。旧挙動＝`legacy-declarename`。
  * - 複数選択＝押せる肢から**乱数で** `count` 個（`allowRepeat` は巡回して埋める）。
  * - 断る肢（`isDeclineOption`）がある＝**する側**を選ぶ。支払いがあれば払えるときだけ（払えなければ断る）。
  * - それ以外（「AかB」）＝押せる肢から**乱数**。
  */
 export function pickCpuChoice(inter: Inter<'CHOOSE'>, ctx: CpuInteractionCtx): string[] {
+  if (isNameDeclareChoose(inter) && (ctx.policy ?? DEFAULT_CPU_POLICY).declareNameSmart > 0) {
+    const named = pickCpuDeclaredName(inter, ctx);
+    if (named) return [named];
+  }
   if (inter.namePool) return declareNameCandidates(ctx.cardMap, inter.namePool, '', 1);
   const avail = inter.options.filter(o => o.available);
   if (inter.multiSelect) {

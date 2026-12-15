@@ -150,6 +150,7 @@ import { applyUpPhaseToField, upPhaseRecipient } from '../src/screens/battle/upP
 import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates, declareNameCards, normalizeCardNameQuery } from '../src/screens/battle/declareNameCandidates';
+import { declareNameIntentOf, pickCpuDeclaredName } from '../src/screens/battle/cpuDeclareName';
 import { payLifeOnPlayCost } from '../src/screens/battle/lifeCost';
 import { payLrigDownCost, payLrigDownSelfCost } from '../src/screens/battle/lrigDownCost';
 import { payFieldBanishCost } from '../src/screens/battle/fieldBanishCost';
@@ -86305,6 +86306,108 @@ test('WX16-Re02-E1: 「０から５までの数字」で 0 を宣言できる（
   if (opened.done || opened.pending.type !== 'CHOOSE') return;
   eq(JSON.stringify(opened.pending.options.map(o => o.label)),
     JSON.stringify(['0を宣言', '1を宣言', '2を宣言', '3を宣言', '4を宣言', '5を宣言']), '0〜5 の6択になっていない');
+}));
+
+// 🆕2026-12-15＝CPU のカード名の宣言（`cpuDeclareName.ts`）。狙いは宣言の後に続くステップから読む。
+test('CPU の宣言: live の全カード名宣言の狙いが読める（unknown が無い）', () => {
+  type N = Record<string, unknown>;
+  const found: Record<string, string> = {};
+  const visit = (o: unknown, effectId: string) => {
+    if (!o || typeof o !== 'object') return;
+    if (Array.isArray(o)) { o.forEach(x => visit(x, effectId)); return; }
+    const n = o as N;
+    if (n.type === 'SEQUENCE' && Array.isArray(n.steps)) {
+      const steps = n.steps as N[];
+      const i = steps.findIndex(st => st?.type === 'STUB' && st.id === 'DECLARE_CARD_NAME');
+      if (i >= 0) {
+        const inter = { type: 'CHOOSE', count: 1, options: [], namePool: { source: 'all_cards' },
+          continuation: { type: 'SEQUENCE', steps: steps.slice(i + 1) } } as unknown as Extract<PendingInteractionDef, { type: 'CHOOSE' }>;
+        found[effectId] = declareNameIntentOf(inter).intent;
+      }
+    }
+    for (const v of Object.values(n)) visit(v, effectId);
+  };
+  for (const effects of effectsMap.values()) for (const e of effects) visit(e.action, e.effectId);
+  eq(Object.keys(found).length, 20, 'カード名の宣言の効果数（live）');
+  eq(JSON.stringify(Object.entries(found).filter(([, v]) => v === 'unknown').map(([k]) => k)), '[]', '狙いが読めない宣言がある');
+  const want: Record<string, string> = {
+    'WX19-026-E1': 'opp_deck', 'WX13-048-E1': 'opp_deck', 'PR-257-E1': 'opp_hand', 'WXK09-039-E1': 'opp_hand',
+    'WX26-P2-015-E2': 'opp_field', 'WXK03-002-E2': 'opp_field', 'WX26-P2-067-E1': 'opp_field', 'WXEX2-10-E2': 'opp_field',
+    'WX26-P2-092-E1': 'opp_use', 'WX18-028-E1': 'self_deck', 'WX11-037-E1': 'self_deck', 'WXK09-001-E3': 'self_deck',
+  };
+  for (const [id, intent] of Object.entries(want)) eq(found[id], intent, `${id} の狙い`);
+});
+
+test('CPU の宣言: 実際の対話（WX19-026-E1）にも後続のステップが載り、狙いが読める', () => withSavedCursor(() => {
+  const ctx = mkCtx({ signi: ['WX19-026', null, null], hand: 0 }, { hand: 0 }, 'WX19-026');
+  const effect = effectsMap.get('WX19-026')!.find(e => e.effectId === 'WX19-026-E1')!;
+  const opened = executeEffect(effect, ctx);
+  ok(!opened.done && opened.pending.type === 'CHOOSE', '宣言の CHOOSE が開かない');
+  if (opened.done || opened.pending.type !== 'CHOOSE') return;
+  eq(declareNameIntentOf(opened.pending).intent, 'opp_deck', '相手のデッキの一番上を当てる宣言と読めない');
+}));
+
+/** 実カードを1枚も混ぜない空の盤面（`mkState` は手札・エナ・トラッシュを実カードで埋める）。 */
+const declBlank = (o: StateOpts = {}): PlayerState => ({ ...mkState({ hand: 0, trash: 0, energy: 0, life: 0, ...o }), deck: [] } as PlayerState);
+const declCard = (num: string, name: string, type = 'シグニ', level = '1', power = '1000'): CardData =>
+  ({ CardNum: num, CardName: name, Type: type, Level: level, Power: power } as CardData);
+const declInter = (steps: unknown[], extra: Record<string, unknown> = {}) =>
+  ({ type: 'CHOOSE', count: 1, options: [], namePool: { source: 'all_cards' },
+    continuation: { type: 'SEQUENCE', steps }, ...extra }) as unknown as Extract<PendingInteractionDef, { type: 'CHOOSE' }>;
+const OPP_TOP_STEP = { type: 'REVEAL_AND_PICK', owner: 'opponent', revealCount: 1, filter: { nameEqDeclaredName: true } };
+
+test('CPU の宣言: 相手のデッキの一番上＝公開領域に見えた残りが多い名前（デッキの中は見ない）', () => withSavedCursor(() => {
+  const cm = new Map<string, CardData>([
+    ['a1', declCard('a1', 'エー')], ['a2', declCard('a2', 'エー')], ['b1', declCard('b1', 'ビー')],
+    ['top', declCard('top', 'デッキトップ')], ['l1', declCard('l1', 'ルリグ', 'ルリグ')],
+  ]);
+  const me = declBlank({});
+  const opp = { ...declBlank({}), trash: ['a1', 'a2', 'b1', 'l1'], deck: ['top', 'top', 'top'] } as PlayerState;
+  eq(pickCpuDeclaredName(declInter([OPP_TOP_STEP]), { cpuState: me, oppState: opp, cardMap: cm }), 'ビー',
+    '残り3枚の見込みの名前を選ばない（エーは残り2・ルリグはデッキに入らない）');
+  const blind = { ...opp, trash: [] } as PlayerState;
+  eq(pickCpuDeclaredName(declInter([OPP_TOP_STEP]), { cpuState: me, oppState: blind, cardMap: cm }), null,
+    '🔴何も見えていないのにデッキの中の名前を当てた（相手のデッキを覗いている）');
+}));
+
+test('CPU の宣言: 相手の場に効く宣言＝場の一番強いシグニ', () => withSavedCursor(() => {
+  const cm = new Map<string, CardData>([
+    ['w', declCard('w', 'よわい', 'シグニ', '1', '1000')], ['s', declCard('s', 'つよい', 'シグニ', '3', '12000')],
+  ]);
+  const opp = declBlank({ signi: ['w', 's', null] });
+  eq(pickCpuDeclaredName(declInter([{ type: 'REMOVE_ABILITIES', target: { type: 'SIGNI', owner: 'opponent' } }]),
+    { cpuState: declBlank({}), oppState: opp, cardMap: cm }), 'つよい', '場の強いシグニを宣言しない');
+}));
+
+test('CPU の宣言: 自分のデッキから場に出す＝デッキにあってセンタールリグのレベル以下の強い札だけ', () => withSavedCursor(() => {
+  const cm = new Map<string, CardData>([
+    ['lv', declCard('lv', 'センター', 'ルリグ', '2')],
+    ['lo', declCard('lo', 'でられる', 'シグニ', '2', '5000')], ['hi', declCard('hi', 'でられない', 'シグニ', '4', '15000')],
+    ['out', declCard('out', 'デッキにない', 'シグニ', '1', '20000')],
+  ]);
+  const me = { ...declBlank({ lrig: ['lv'] }), deck: ['lo', 'hi', 'hi'] } as PlayerState;
+  const step = { type: 'REVEAL_UNTIL', owner: 'self', hit: { destination: 'field' } };
+  eq(pickCpuDeclaredName(declInter([step]), { cpuState: me, oppState: declBlank({}), cardMap: cm }), 'でられる',
+    'レベルで出せない札・デッキに無い札を宣言した（めくれるまで公開＝デッキが全部トラッシュへ）');
+}));
+
+test('CPU の宣言: 旧挙動（legacy-declarename）は名前順の先頭', () => withSavedCursor(() => {
+  const cm = new Map<string, CardData>([['a', declCard('a', 'あ')], ['z', declCard('z', 'ん')]]);
+  const opp = { ...declBlank({}), trash: ['z'] } as PlayerState;
+  const inter = declInter([OPP_TOP_STEP]);
+  const base = { cpuState: declBlank({}), oppState: opp, cardMap: cm } as unknown as Parameters<typeof pickCpuChoice>[1];
+  eq(JSON.stringify(pickCpuChoice(inter, base)), '["ん"]', '既定は見えた名前を宣言する');
+  eq(JSON.stringify(pickCpuChoice(inter, { ...base, policy: CPU_POLICIES['legacy-declarename'] })), '["あ"]', '旧挙動に戻らない');
+}));
+
+test('CPU の宣言: 生徒との絆＝自分の場・手札にいる生徒を選ぶ', () => withSavedCursor(() => {
+  const cm = new Map<string, CardData>([['f', declCard('f', '場の生徒')], ['d', declCard('d', 'デッキの生徒')]]);
+  const me = { ...declBlank({ signi: ['f', null, null] }), deck: ['d', 'd'] } as PlayerState;
+  const inter = { type: 'CHOOSE', count: 1, nameDeclare: true, options: [
+    { id: 'bond_デッキの生徒', label: 'デッキの生徒', available: true, action: { type: 'STUB', id: 'X' } },
+    { id: 'bond_場の生徒', label: '場の生徒', available: true, action: { type: 'STUB', id: 'X' } },
+  ] } as unknown as Extract<PendingInteractionDef, { type: 'CHOOSE' }>;
+  eq(pickCpuDeclaredName(inter, { cpuState: me, oppState: declBlank({}), cardMap: cm }), 'bond_場の生徒', '場にいる生徒を選ばない');
 }));
 
 test('GAIN_BOND declared: 生徒の宣言は画像の一覧で出る（nameDeclare・cardNum）', () => withSavedCursor(() => {
