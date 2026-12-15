@@ -93092,6 +93092,7 @@ test('2026-12-16 誤表記カード：12枚が実在・訂正の手がかりが�
     const body = cardMap.get(m.num);
     const variant = vRows.find(r => r.CardNum === m.num);
     ok(!!body || !!variant, `🔴誤表記カード ${m.num} がカードデータにも絵柄違いにも無い`);
+    ok(m.fixes.length > 0, `🔴誤表記カード ${m.num} の訂正箇所が登録されていない（赤字が出ない）`);
     eq(body?.CardName ?? variant?.CardName, m.name, `🔴誤表記カード ${m.num} の名前が違う`);
     const textCard = body ?? [...cardMap.values()].find(c => c.CardName === m.name);
     for (const f of m.fixes) {

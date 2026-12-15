@@ -1,4 +1,5 @@
-import { MisprintBadge } from './Misprint';
+import { MisprintBadge, MisprintEffectPanel } from './Misprint';
+import { misprintOfCard } from '../utils/misprint';
 import { shownCardNum } from '../utils/cardArtVariants';
 import { isZoneFrozen } from '../engine/cheerZoneView';
 import { useState, useEffect, useRef } from 'react';
@@ -101,13 +102,13 @@ export function CardModal({ card, onClose, actions: actionsIn }: { card: CardDat
         position: 'fixed', inset: 0, zIndex: 3000,
         backgroundColor: 'rgba(0,0,0,0.95)',
         display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center', padding: 20,
+        alignItems: 'center', justifyContent: misprintOfCard(card) ? 'flex-start' : 'center', padding: 20, overflowY: 'auto',
       }}
     >
       <div style={{ position: 'relative', lineHeight: 0 }}>
         <img
           src={card.ImgURL} alt={card.CardName}
-          style={{ maxWidth: '90vw', maxHeight: '62vh', objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
+          style={{ maxWidth: '90vw', maxHeight: misprintOfCard(card) ? '44vh' : '62vh', objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
           onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
         />
         <MisprintBadge card={card} size={32} />
@@ -118,6 +119,8 @@ export function CardModal({ card, onClose, actions: actionsIn }: { card: CardDat
       </p>
       {/* 🆕2026-12-02＝そのカードが使うトークン（押すと大きく出る） */}
       <div style={{ width: 'min(90vw, 360px)', marginTop: 10 }}><TokenStrip tokens={tokensUsedBy(card)} /></div>
+      {/* 🆕2026-12-16（ユーザー要望）＝誤表記カードは正しい本文も出す（印刷の表記が誤っているため） */}
+      <MisprintEffectPanel card={card} />
       {actions && actions.length > 0 && (
         <div
           onClick={e => e.stopPropagation()}
@@ -197,8 +200,8 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
         position: 'fixed', inset: 0, zIndex: 3000,
         backgroundColor: 'rgba(0,0,0,0.95)',
         display: 'flex', flexDirection: 'column',
-        alignItems: 'center', justifyContent: 'center',
-        padding: 20, userSelect: 'none',
+        alignItems: 'center', justifyContent: misprintOfCard(card) ? 'flex-start' : 'center',
+        padding: 20, userSelect: 'none', overflowY: 'auto',
       }}
     >
       {hasStack && (
@@ -227,7 +230,7 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
         <img
           src={card.ImgURL} alt={card.CardName}
           onClick={e => e.stopPropagation()}
-          style={{ maxWidth: '86vw', maxHeight: '66vh', objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
+          style={{ maxWidth: '86vw', maxHeight: misprintOfCard(card) ? '44vh' : '66vh', objectFit: 'contain', borderRadius: 10, boxShadow: '0 0 40px #007bff44' }}
           onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
         />
         </div>
@@ -243,6 +246,8 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
       <p style={{ color: C.textFaint, fontSize: 11, margin: '4px 0 0', textAlign: 'center' }}>
         {card ? shownCardNum(card.CardNum) : ''} / {card?.Type}{card?.Level ? ` Lv.${card.Level}` : ''} / {card?.Color}
       </p>
+      {/* 🆕2026-12-16（ユーザー要望）＝誤表記カードは正しい本文も出す */}
+      <MisprintEffectPanel card={card} />
       {actions && actions.length > 0 && (
         <div
           onClick={e => e.stopPropagation()}
