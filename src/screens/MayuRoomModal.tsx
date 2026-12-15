@@ -106,9 +106,10 @@ export function MayuRoomModal({ cards, variantCards = [], onClose }: Props) {
         onClick={e => e.stopPropagation()}
         style={{ width: 'min(920px, 100%)', maxHeight: '100%', overflowY: 'auto', backgroundColor: '#14121c', border: '1px solid #3a3450', borderRadius: '10px', padding: '18px 20px 24px', boxSizing: 'border-box' }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        {/* 🆕2026-12-16（ユーザー要望）＝見出しと閉じるボタンはスクロールしても上に残す（枠の上の余白18pxぶん上へずらして貼り付ける）。 */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: '-18px', zIndex: 5, backgroundColor: '#14121c', margin: '-18px -20px 0', padding: '14px 20px 10px' }}>
           <h2 style={{ margin: 0, fontSize: '20px', color: '#fff', letterSpacing: '2px' }}>繭の部屋</h2>
-          <button onClick={onClose} style={{ padding: '6px 14px', fontSize: '12px', background: 'transparent', color: '#aaa', border: '1px solid #444', borderRadius: '4px', cursor: 'pointer' }}>閉じる</button>
+          <button data-testid="mayu-room-close" onClick={onClose} style={{ padding: '6px 14px', fontSize: '12px', background: 'transparent', color: '#aaa', border: '1px solid #444', borderRadius: '4px', cursor: 'pointer' }}>閉じる</button>
         </div>
         <p style={{ ...sectionNote, marginTop: '6px' }}>WIXOSS の禁止・制限カードと、このアプリで実装していないカードの一覧です。デッキ編成でもこの制限が掛かります。カードを押すと拡大します。</p>
 
@@ -201,11 +202,9 @@ export function MayuRoomModal({ cards, variantCards = [], onClose }: Props) {
                   <>
                     {row('修正前（カードに印刷されている表記）', '#9a93b0', d.before, { color: '#ffb74d', fontWeight: 'bold', textDecoration: 'line-through' }, 'mayu-room-misprint-before')}
                     {row('修正後（正しい表記）', '#ff5252', d.after, { color: '#ff5252', fontWeight: 'bold' }, 'mayu-room-misprint-after')}
-                    <div style={{ fontSize: '11px', color: '#9a93b0', marginTop: '4px' }}>色の付いた部分が変わったところです（修正前＝取り消し線、修正後＝赤字）。</div>
                   </>
                 );
               })()}
-              {zoomMisprint.notice && <div style={{ color: '#9a93b0', fontSize: '11px' }}>公式の告知：{zoomMisprint.notice}</div>}
             </div>
           )}
           {artChoices.length > 1 && (
