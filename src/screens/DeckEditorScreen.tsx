@@ -8,7 +8,7 @@ import {
   MAIN_MAX, LRIG_MAX, LRIG_EXTRA_MAX,
 } from '../utils/deckBuildLimits';
 import {
-  assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, pruneLrigRoles,
+  assignLrigRole, autoAssignLrigRoles, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, pruneLrigRoles,
   DECK_LRIG_SETUP_PROBLEM_JA, LRIG_ROLE_BLOCK_JA, LRIG_ROLE_JA, type LrigRole,
 } from '../utils/deckLrigSetup';
 import { buildVariantNumIndex } from '../utils/cardSearch';
@@ -138,7 +138,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
       ? (/A$/.test(card.CardNum) ? [card.CardNum, pairedNum] : [pairedNum, card.CardNum])
       : [card.CardNum];
     const updated = goesToLrigDeck(card)
-      ? { ...current, lrigDeck: [...current.lrigDeck, ...lrigNums] }
+      // 🆕2026-12-15＝レベル0のルリグは空いている役（センター→アシスト右→アシスト左）へ自動で就ける。
+      ? autoAssignLrigRoles({ ...current, lrigDeck: [...current.lrigDeck, ...lrigNums] }, lrigNums, cardMap)
       : { ...current, mainDeck: [...current.mainDeck, card.CardNum] };
     setCurrent(updated);
     onUpdate(updated);
@@ -364,10 +365,16 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
       <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 16px', borderBottom: '1px solid #e0e0e0', backgroundColor: '#ffffff', flexShrink: 0 }}>
         <button onClick={onBack} style={iconButtonStyle}>← 戻る</button>
         {editingName ? (
-          <>
-            <input value={nameInput} onChange={e => setNameInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && saveName()} style={{ ...inputStyle, width: '200px' }} autoFocus />
-            <button onClick={saveName} style={smallButtonStyle}>保存</button>
-          </>
+          // 🆕2026-12-15（ユーザー決定）＝保存ボタンは置かない。Enter（変換の確定は除く）か欄の外を押すと保存する。
+          <input
+            data-testid="deck-name-input"
+            value={nameInput}
+            onChange={e => setNameInput(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
+            onBlur={saveName}
+            style={{ ...inputStyle, width: '200px' }}
+            autoFocus
+          />
         ) : (
           <h2 onClick={() => setEditingName(true)} style={{ fontSize: '16px', cursor: 'pointer', borderBottom: '1px dashed #999', margin: 0, color: '#333' }}>{current.name}</h2>
         )}
@@ -870,10 +877,6 @@ const screenTabStyle = (active: boolean): React.CSSProperties => ({
 const iconButtonStyle: React.CSSProperties = {
   padding: '6px 12px', borderRadius: '6px', border: '1px solid #c8bce8',
   backgroundColor: 'transparent', color: '#555', fontSize: '13px',
-};
-const smallButtonStyle: React.CSSProperties = {
-  padding: '6px 12px', borderRadius: '6px', border: 'none',
-  backgroundColor: '#7755dd', color: '#fff', fontSize: '13px',
 };
 
 const cardBtnStyle = (variant: 'add' | 'remove' | 'disabled'): React.CSSProperties => ({

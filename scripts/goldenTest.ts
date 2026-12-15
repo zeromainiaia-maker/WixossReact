@@ -254,7 +254,7 @@ import { applyMulligan } from '../src/screens/battle/mulligan';
 import { buildLrigSetupState } from '../src/screens/battle/lrigSetup';
 import { resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase';
 import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuSearch, pickCpuVirusZone, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
-import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
+import { assignLrigRole, autoAssignLrigRoles, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
 import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
@@ -92821,6 +92821,35 @@ test('ディーバ：色の異なるルリグの同時使用制限（Lv0 と同�
   eq(deckAddBlockReason(umr0, diva([RIWATO0, tawilW.CardNum]), cardMap, vni), null, '既存の食い違いのせいで無関係な札まで弾いている');
 }));
 
+test('デッキ編成のルリグ指定：レベル0のルリグを入れたらセンター→アシスト右→アシスト左へ自動で就く（2026-12-15）', () => withSavedCursor(() => {
+  const PIRULUK0 = 'WD03-005', UMR0 = 'WDK09-005', TAWIL0 = 'WDK14-005', PIRULUK3 = 'WD03-002';
+  const add = (d: { lrigDeck: string[]; centerLrig?: string | null; assistLrigL?: string | null; assistLrigR?: string | null }, num: string) =>
+    autoAssignLrigRoles({ ...d, lrigDeck: [...d.lrigDeck, num] }, [num], cardMap);
+  let d: { lrigDeck: string[]; centerLrig?: string | null; assistLrigL?: string | null; assistLrigR?: string | null } = { lrigDeck: [] };
+  d = add(d, PIRULUK3);
+  ok(!d.centerLrig, '🔴レベル3のルリグをセンターに就けた');
+  d = add(d, PIRULUK0);
+  eq(d.centerLrig, PIRULUK0, '🔴1枚目のレベル0がセンターにならない');
+  d = add(d, UMR0);
+  eq(d.assistLrigR, UMR0, '🔴2枚目のレベル0がアシスト右にならない');
+  d = add(d, TAWIL0);
+  eq(d.assistLrigL, TAWIL0, '🔴3枚目のレベル0がアシスト左にならない');
+  eq(deckLrigSetupProblem(d, cardMap), null, '自動で就けた形が対戦に出せない');
+  // 埋まっていれば何もしない・手で外した役は次に入れた札で埋まる。
+  const other0 = [...cardMap.values()].find(c => isStartingLrig(c) && ![PIRULUK0, UMR0, TAWIL0].includes(c.CardNum))!;
+  const full = add(d, other0.CardNum);
+  ok(lrigRoleOf(full, other0.CardNum) === null, '役が埋まっているのに付け替えた');
+  // センターとタイプが重なる札はアシストに就けない（R-47）＝飛ばす。
+  const sameType0 = [...cardMap.values()].find(c => isStartingLrig(c) && c.CardNum !== PIRULUK0 && lrigRoleBlockReason({ lrigDeck: [PIRULUK0, c.CardNum], centerLrig: PIRULUK0 }, c.CardNum, 'assist_r', cardMap) === 'LRIG_TYPE_CLASH');
+  ok(!!sameType0, '標本が見つからない：センターとタイプが重なるレベル0');
+  const clash = add({ lrigDeck: [PIRULUK0], centerLrig: PIRULUK0 }, sameType0!.CardNum);
+  ok(!clash.assistLrigR && !clash.assistLrigL, '🔴センターとタイプが重なるレベル0をアシストに就けた');
+  const editor = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf-8');
+  ok(editor.includes('autoAssignLrigRoles('), '🔴デッキ編集がカードを入れたときに自動で役を就けていない');
+  // 🆕2026-12-15＝デッキ名は保存ボタンではなく Enter（変換の確定は除く）／欄の外で保存。
+  ok(editor.includes('onBlur={saveName}') && editor.includes("e.key === 'Enter' && !e.nativeEvent.isComposing"), '🔴デッキ名が Enter／欄の外で保存されない');
+}));
+
 test('デッキ編成のルリグ指定：センター必須・アシストは左右そろえて0か2・抜いたら外れる・対戦開始の添字', () => withSavedCursor(() => {
   // 🆕2026-09-17（ユーザー決定）＝対戦開始時のルリグ選択画面を廃止し、**デッキ編成でセンター／アシスト左／右を指定する**。
   const PIRULUK0 = 'WD03-005', UMR0 = 'WDK09-005', TAWIL0 = 'WDK14-005', PIRULUK3 = 'WD03-002';
@@ -103065,7 +103094,7 @@ test('2026-11-30 両面レゾナ：表と裏をまとめて入れ、2枚で10枠
   eq(reason('WX13-005B', ['WX13-005A']), 'COPY_MAX', '表が入っていれば裏は入れられない');
   eq(reason('WX13-005A', ['WX13-005B']), 'COPY_MAX', '裏が入っていれば表は入れられない');
   const src = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf8');
-  ok(/const pairedNum = pairedFaceOf\(card\.CardNum\);[\s\S]{0,300}lrigDeck: \[\.\.\.current\.lrigDeck, \.\.\.lrigNums\]/.test(src), '🔴addCard が組の両方を入れていない');
+  ok(/const pairedNum = pairedFaceOf\(card\.CardNum\);[\s\S]{0,500}lrigDeck: \[\.\.\.current\.lrigDeck, \.\.\.lrigNums\]/.test(src), '🔴addCard が組の両方を入れていない');
   ok(/pairedFaceOf\(cardNum\)[\s\S]{0,200}next\.splice\(pairedIdx, 1\)/.test(src), '🔴removeCard が組のもう片方を外していない');
   // 🆕2026-11-30＝`PR-K065A`《Ｓｔｉｒｒｅｄ　Ｈｅｒｏｉｎｅｓ》（キー）の裏《レゾネーター》は種類がシグニでもルリグデッキへ入る（ユーザー確認＝両面カード）。
   ok(goesToLrigDeck(m.get('PR-K065B')!), '🔴《レゾネーター》（両面の裏・シグニ）がルリグデッキ行きになっていない');

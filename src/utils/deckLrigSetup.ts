@@ -82,6 +82,27 @@ export function lrigTypeClashWithCenter(
   return assistSide.some(c => sharesLrigType(c, center));
 }
 
+/**
+ * 🆕2026-12-15（ユーザー決定）＝**デッキ編成でレベル0のルリグを入れたら、空いている役へ自動で就ける**。
+ *   1枚目＝センター、2枚目＝アシスト右、3枚目＝アシスト左（空いている順に埋める）。
+ *   ⚠就けられない（`lrigRoleBlockReason`＝センターとタイプが重なる等）ときは、その役を飛ばして次の空きを見る。
+ *   ⚠既に役に就いているカード・役が全部埋まっているときは何もしない。
+ */
+const AUTO_ROLE_ORDER: readonly LrigRole[] = ['center', 'assist_r', 'assist_l'];
+export function autoAssignLrigRoles<T extends DeckLrigRoles & { lrigDeck: string[] }>(
+  deck: T,
+  addedNums: string[],
+  cardMap: Map<string, CardData>,
+): T {
+  let next = deck;
+  for (const num of addedNums) {
+    if (!isStartingLrig(cardMap.get(num)) || lrigRoleOf(next, num) !== null) continue;
+    const role = AUTO_ROLE_ORDER.find(r => !next[ROLE_KEY[r]] && lrigRoleBlockReason(next, num, r, cardMap) === null);
+    if (role) next = assignLrigRole(next, num, role);
+  }
+  return next;
+}
+
 export type LrigRoleBlockReason = 'NOT_IN_DECK' | 'NOT_LV0' | 'LRIG_TYPE_CLASH';
 
 export const LRIG_ROLE_BLOCK_JA: Record<LrigRoleBlockReason, string> = {
