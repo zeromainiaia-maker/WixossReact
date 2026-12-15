@@ -260,7 +260,7 @@ import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuCho
 import { assignLrigRole, autoAssignLrigRoles, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
-import { MISPRINT_CARDS, misprintOfCard, misprintOfImgUrl, misprintOfNum, misprintSegments } from '../src/utils/misprint';
+import { MISPRINT_CARDS, misprintDiff, misprintOfCard, misprintOfImgUrl, misprintOfNum, misprintSegments } from '../src/utils/misprint';
 import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ERRATUM_ART, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
 import { formatChecksLrigColor, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
@@ -93093,6 +93093,11 @@ test('2026-12-16 誤表記カード：12枚が実在・訂正の手がかりが�
     const variant = vRows.find(r => r.CardNum === m.num);
     ok(!!body || !!variant, `🔴誤表記カード ${m.num} がカードデータにも絵柄違いにも無い`);
     ok(m.fixes.length > 0, `🔴誤表記カード ${m.num} の訂正箇所が登録されていない（赤字が出ない）`);
+    // 繭の部屋＝修正前と修正後の全文を並べ、変わった部分に色を付ける（2026-12-16 ユーザー指摘＝「（なし）」ではどこか分からない）。
+    ok(!!m.before && !!m.after && m.before !== m.after, `🔴誤表記カード ${m.num} の修正前・修正後の全文が無い／同じ`);
+    const md = misprintDiff(m.before, m.after);
+    eq(md.before.map(x => x.text).join("") + "|" + md.after.map(x => x.text).join(""), `${m.before}|${m.after}`, `🔴${m.num} の比較で全文が変わった`);
+    ok(md.before.some(x => x.changed) || md.after.some(x => x.changed), `🔴${m.num} の変わった部分が出ない`);
     eq(body?.CardName ?? variant?.CardName, m.name, `🔴誤表記カード ${m.num} の名前が違う`);
     const textCard = body ?? [...cardMap.values()].find(c => c.CardName === m.name);
     for (const f of m.fixes) {

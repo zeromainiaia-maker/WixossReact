@@ -19,7 +19,12 @@ export interface MisprintFix {
   /** 印刷されている（誤った）表記。 */
   printed: string;
 }
-export interface MisprintCard { num: string; name: string; notice?: string; fixes: MisprintFix[] }
+export interface MisprintCard {
+  num: string; name: string; notice?: string;
+  /** 公式の「修正前」（印刷されている表記）と「修正後」の全文（訂正された文1つ分）。繭の部屋で並べて見せる。 */
+  before: string; after: string;
+  fixes: MisprintFix[];
+}
 
 export const MISPRINT_CARDS: readonly MisprintCard[] = misprintCards as MisprintCard[];
 
@@ -67,4 +72,46 @@ export function misprintSegments(text: string, misprint: MisprintCard | undefine
   }
   if (pos < text.length) out.push({ text: text.slice(pos), fixed: false });
   return out;
+}
+
+export type DiffSeg = { text: string; changed: boolean };
+
+/**
+ * 修正前と修正後の全文を文字単位で比べ、それぞれの「変わった部分」を印付きで返す（最長共通部分列）。
+ * 繭の部屋で「どこが変わったか」を色で見せるためのもの（本文の赤字は `fixes` の位置で付ける）。
+ */
+export function misprintDiff(before: string, after: string): { before: DiffSeg[]; after: DiffSeg[] } {
+  const a = [...before], b = [...after];
+  const n = a.length, m = b.length;
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const ka: boolean[] = new Array(n).fill(false), kb: boolean[] = new Array(m).fill(false);
+  let i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) { ka[i] = kb[j] = true; i++; j++; }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+  const group = (chars: string[], kept: boolean[]): DiffSeg[] => {
+    const out: DiffSeg[] = [];
+    chars.forEach((ch, k) => {
+      const changed = !kept[k];
+      const last = out[out.length - 1];
+      if (last && last.changed === changed) last.text += ch; else out.push({ text: ch, changed });
+    });
+    return out;
+  };
+  // 変わった部分に挟まれた1〜2文字の一致は、たまたま同じ字が合っただけのことが多い＝読みやすさのため変わった部分にまとめる。
+  const tidy = (segs: DiffSeg[]): DiffSeg[] => {
+    const out: DiffSeg[] = [];
+    segs.forEach((seg, k) => {
+      const between = !seg.changed && [...seg.text].length <= 2 && !!segs[k - 1]?.changed && !!segs[k + 1]?.changed;
+      const s2 = between ? { text: seg.text, changed: true } : { ...seg };
+      const last = out[out.length - 1];
+      if (last && last.changed === s2.changed) last.text += s2.text; else out.push(s2);
+    });
+    return out;
+  };
+  return { before: tidy(group(a, ka)), after: tidy(group(b, kb)) };
 }

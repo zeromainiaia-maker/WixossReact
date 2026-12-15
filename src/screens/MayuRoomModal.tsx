@@ -6,7 +6,8 @@ import { OfficialPageCorner } from '../components/ExpandedCardFooter';
 import { artChoicesOf, buildArtVariantIndex, shownCardNum } from '../utils/cardArtVariants';
 import { ArtVariantStrip } from './deck/ArtVariantStrip';
 import { MisprintBadge } from '../components/Misprint';
-import { MISPRINT_CARDS, misprintOfCard } from '../utils/misprint';
+import { MISPRINT_CARDS, misprintDiff, misprintOfCard, type DiffSeg } from '../utils/misprint';
+import type { CSSProperties } from 'react';
 
 /**
  * 🆕2026-11-30（ユーザー指示）＝**「繭の部屋」（禁止・制限カード）の一覧**。メインページ右下のボタンから開く。
@@ -188,11 +189,22 @@ export function MayuRoomModal({ cards, variantCards = [], onClose }: Props) {
           <div style={{ color: '#fff', marginTop: '10px', fontSize: '14px' }}>{zoom.CardName}（{artCard && artCard.CardNum !== zoom.CardNum ? `${artCard.CardNum}・本体 ${zoom.CardNum}` : zoom.CardNum}）</div>
           {zoomMisprint && (
             <div data-testid="mayu-room-misprint-fixes" style={{ width: 'min(420px, 90vw)', marginTop: '8px', fontSize: '12px', color: '#ddd', lineHeight: 1.6 }}>
-              {zoomMisprint.fixes.length > 0
-                ? zoomMisprint.fixes.map((f, i) => (
-                  <div key={i}>印刷「{f.printed || '（なし）'}」→ 正しくは「<span style={{ color: '#ff5252', fontWeight: 'bold' }}>{f.highlight}</span>」</div>
-                ))
-                : <div>訂正の内容は公式サイトの「カード誤表記」を参照してください。</div>}
+              {(() => {
+                const d = misprintDiff(zoomMisprint.before, zoomMisprint.after);
+                const row = (label: string, color: string, segs: DiffSeg[], mark: CSSProperties, testId: string) => (
+                  <div data-testid={testId} style={{ backgroundColor: 'rgba(255,255,255,0.06)', borderLeft: `3px solid ${color}`, borderRadius: '6px', padding: '6px 10px', marginTop: '6px' }}>
+                    <div style={{ fontSize: '11px', fontWeight: 'bold', color, marginBottom: '2px' }}>{label}</div>
+                    <div style={{ whiteSpace: 'pre-wrap' }}>{segs.map((sg, k) => sg.changed ? <span key={k} data-testid={`${testId}-changed`} style={mark}>{sg.text}</span> : <span key={k}>{sg.text}</span>)}</div>
+                  </div>
+                );
+                return (
+                  <>
+                    {row('修正前（カードに印刷されている表記）', '#9a93b0', d.before, { color: '#ffb74d', fontWeight: 'bold', textDecoration: 'line-through' }, 'mayu-room-misprint-before')}
+                    {row('修正後（正しい表記）', '#ff5252', d.after, { color: '#ff5252', fontWeight: 'bold' }, 'mayu-room-misprint-after')}
+                    <div style={{ fontSize: '11px', color: '#9a93b0', marginTop: '4px' }}>色の付いた部分が変わったところです（修正前＝取り消し線、修正後＝赤字）。</div>
+                  </>
+                );
+              })()}
               {zoomMisprint.notice && <div style={{ color: '#9a93b0', fontSize: '11px' }}>公式の告知：{zoomMisprint.notice}</div>}
             </div>
           )}
