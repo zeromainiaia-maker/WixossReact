@@ -202,7 +202,10 @@ export interface Variable {
  * 🆕`times`（2026-11-27）＝参照値に掛ける倍率（「この方法で宣言した数字×1000」＝`{ $ref:'declared_number', times:1000 }`）。
  *   ⚠いまは `POWER_MODIFY.delta` の `declared_number` だけが読む。
  */
-export type NumberOrRef = number | { $ref: string; filter?: TargetFilter; times?: number };
+/**
+ * 🆕`per`（2026-12-15・`PR-Di098-E2`「この方法で捨てたカード**３枚につき**シグニ１体」）＝参照値を N で割って切り捨てる。
+ */
+export type NumberOrRef = number | { $ref: string; filter?: TargetFilter; times?: number; per?: number };
 
 export interface CountFromZone {
   /**

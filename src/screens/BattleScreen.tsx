@@ -175,6 +175,7 @@ import {splitLogsByVisibility} from '../engine/hiddenInfo';
 import {canShowPrivateLog} from './battle/privateLogVisibility';
 import {refreshNoticeOf, type RefreshNoticeKind} from './battle/refreshNotice';
 import {RefreshNoticeModal} from './battle/modals/RefreshNoticeModal';
+import {freeZoneTokenNums, withLiverArtVariants} from './battle/freeZoneTokens';
 
 // ─── メインコンポーネント ────────────────────────────────────────────
 export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: Props) {
@@ -753,8 +754,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
     if (bs?.pending_spell?.card_num) nums.add(getCardNum(bs.pending_spell.card_num));
     if (bs?.pending_effect?.sourceCardNum) nums.add(getCardNum(bs.pending_effect.sourceCardNum));
     for (const n of pendingEffectCardNums(bs?.pending_effect)) nums.add(n);
+    // 🆕2026-12-15＝絆・コラボライバーのトークン（フリーゾーンに見せるだけ＝`battle/freeZoneTokens.ts`）の絵も載せる。
+    if (bs) for (const s of [bs.host_state, bs.guest_state]) for (const n of freeZoneTokenNums(s, cards)) nums.add(n);
     return nums;
-  }, [myDeckData, cpuDeckData, bs]);
+  }, [myDeckData, cpuDeckData, bs, cards]);
 
   const battleCardMap = useMemo(() => {
     // namePool の候補検索と resume 時の妥当性検証に限り、全カードデータを同じ ctx 経路へ載せる。
@@ -797,9 +800,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
 
   // サブコンポーネントや既存ヘルパーに渡す配列（最大〜100枚）。宣言UI用に全カードを載せた間も
   // effectsMap の構築対象は従来どおり対戦に関係するカードだけに保つ。
-  const battleCards = useMemo(() => [...battleCardMap.entries()]
+  // 🆕2026-12-15＝コラボライバーのトークンの絵柄違い（TK02〜06）も足す＝フリーゾーンでライバーごとに別の絵を出す。
+  const battleCards = useMemo(() => withLiverArtVariants([...battleCardMap.entries()]
     .filter(([key]) => battleCardNums.has(getCardNum(key)))
-    .map(([, card]) => card), [battleCardMap, battleCardNums]);
+    .map(([, card]) => card)), [battleCardMap, battleCardNums]);
   // ログのカード名（色付き・タップで拡大）の照合器＝対戦のカードの名前だけから当てる（`battle/logCardLinks.ts`）。
   const logCardMatcher = useMemo(() => buildLogCardMatcher(battleCards), [battleCards]);
 

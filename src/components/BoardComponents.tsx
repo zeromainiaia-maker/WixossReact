@@ -10,6 +10,7 @@ import { TokenStrip } from '../screens/deck/TokenStrip';
 import { tokensUsedBy } from '../utils/cardTokens';
 import { OfficialPageCorner } from './ExpandedCardFooter';
 import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
+import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
 
 // ── テーマカラー ──────────────────────────────────────────────────────
 export const C = {
@@ -1148,8 +1149,10 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   const cheerAcceCount = cheerNum ? (normalizeAcceSlot(state.field.signi_acce?.[3])?.length ?? 0) : 0;
   // 🆕§5.3 `O-542`(b)＝チアゾーンのシグニの下のカード（公開＝シグニゾーンの重なりと同じ）。
   const cheerUnderCards = cheerNum ? (state.field.cheer_under ?? []) : [];
+  // 🆕2026-12-15＝絆・コラボライバーのトークン（見せるだけ・操作は無い＝`battle/freeZoneTokens.ts`）。
+  const tokenCards = freeZoneTokenNums(state, cards);
   // フリーゾーンとビートゾーンを合算して表示
-  const allFreeCards = [...(cheerNum ? [cheerNum] : []), ...freeZoneCards, ...beatZoneCards];
+  const allFreeCards = [...(cheerNum ? [cheerNum] : []), ...freeZoneCards, ...beatZoneCards, ...tokenCards];
   const hasBeat = beatZoneCards.length > 0;
   const freeZoneW = 52, freeZoneH = signiH;
 
@@ -1157,6 +1160,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
     <div
       data-testid={`${isMe ? 'my' : 'op'}-cheer-zone`}
       data-cheer={cheerNum ?? ''}
+      data-free-tokens={tokenCards.join(',')}
       data-cheer-down={cheerDown ? '1' : '0'}
       data-cheer-frozen={cheerFrozen ? '1' : '0'}
       onClick={() => allFreeCards.length > 0 && setZoneModal({ title: 'フリーゾーン/ビート', cardNums: [...allFreeCards, ...(cheerNum ? (normalizeAcceSlot(state.field.signi_acce?.[3]) ?? []) : []), ...cheerUnderCards], isFreeZone: isMe })}

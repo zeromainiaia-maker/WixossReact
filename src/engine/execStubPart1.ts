@@ -470,9 +470,12 @@ export function execStubPart1(
       cands = frontNum ? cands.filter(n => n === frontNum) : [];
     }
     // `count:'ALL'`＋`upToCount`＝「好きな数」（0体〜全体）＝候補数を上限にする（§6.4 O-3）。
+    // 🆕2026-12-15＝参照（`{ $ref, per }`＝「捨てたカード３枚につき１体」）も解く（旧＝参照は一律1体）。
     const count = typeof tgt.count === 'number' ? tgt.count
       : tgt.count === 'ALL' ? cands.length
-      : 1;
+      : resolveCountRef(tgt.count, ctx, tgt.countFromZone);
+    // 0体＝選ぶものが無い＝何も宣言しない（選択の画面を出さない）。
+    if (count <= 0) return done({ ...ctx, lastProcessedCards: [] });
     const scope: TargetScope = anySTO ? anySTO.scope : tgt.owner === 'self' ? 'self_field' : 'opp_field';
     // ⚠「**対戦相手は**自分のシグニを〜選ぶ」＝選ぶのは相手＝`opponentResponds`
     //   （落とすと効果の使用者が相手の代わりに選ぶ＝有利な取り違えになる）。

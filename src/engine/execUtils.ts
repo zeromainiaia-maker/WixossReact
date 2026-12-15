@@ -220,6 +220,11 @@ export function sourceAbilityText(ctx: ExecCtx): string {
 }
 
 export function resolveCountRef(n: NumberOrRef, ctx: ExecCtx, fromZone?: CountFromZone): number {
+  // 🆕2026-12-15＝「〜N枚につき」＝参照値を N で割って切り捨てる（`per`）。
+  if (typeof n === 'object' && n.per && n.per > 0) {
+    const { per, ...whole } = n;
+    return Math.floor(resolveCountRef(whole, ctx, fromZone) / per);
+  }
   if (fromZone) {
     return countFromZone(fromZone, ctx.ownerState, ctx.otherState, ctx.cardMap, ctx.sourceCardNum);
   }

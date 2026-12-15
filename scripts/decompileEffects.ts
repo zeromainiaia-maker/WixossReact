@@ -666,6 +666,8 @@ function targetJa(t?: any, unit = 'シグニ', exSelf = false): string {
   }
   // 動的数：直前にトラッシュした枚数（「トラッシュに置いたシグニ1体につき」）
   if (typeof t.count === 'object' && t.count?.$ref === 'last_processed_count') {
+    // 🆕2026-12-15＝`per`＝「この方法で処理したカード３枚につき１体」（`PR-Di098-E2`）。
+    if (t.count.per) return `${own}${filterJa(t.filter)}${u}をこの方法で処理したカード${t.count.per}枚につき1${counter}`.trim();
     return `${own}${filterJa(t.filter)}${u}をこの方法で処理した枚数と同じ数だけ`.trim();
   }
   // 🆕§5.3 `O-271`＝コスト支払いで場からトラッシュした体数（`last_processed_count` とは読み元が別）。

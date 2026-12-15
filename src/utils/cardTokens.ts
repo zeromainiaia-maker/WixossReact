@@ -39,6 +39,10 @@ export function buildTokenIndex(packCards: readonly CardData[], tokenCards: read
     tokens.push({ card: t, patterns });
   }
   const byNum = new Map(tokenCards.map(t => [t.CardNum, t]));
+  // 🆕2026-12-15＝絆のトークン（生徒の名前＝ルリグは副題「[…]」を外す）とコラボライバーのトークン。
+  //   原文はトークンの名前を《》で書かない（「〈生徒〉との絆を獲得」「コラボライバーN人を呼ぶ」）＝名前で直接結ぶ。
+  const tokenByName = new Map<string, CardData>();
+  for (const t of tokenCards) if (!tokenBackNums.has(t.CardNum) && !tokenByName.has(norm(t.CardName))) tokenByName.set(norm(t.CardName), t);
   const cache = new Map<string, CardData[]>();
   const tokensOf = (card: CardData): CardData[] => {
     const hit = cache.get(card.CardNum);
@@ -52,6 +56,8 @@ export function buildTokenIndex(packCards: readonly CardData[], tokenCards: read
       if (t.patterns.some(p => text.includes(p))) add(t.card);
     }
     for (const s of TOKEN_SETS) if (text.includes(s.keyword)) s.nums.forEach(n => add(byNum.get(n)));
+    if (text.includes('【絆') && card.Type !== 'トークン') add(tokenByName.get(norm(card.CardName.replace(/\[[^\]]*\]\s*$/, '').trim())));
+    if (text.includes('コラボライバー')) add(tokenByName.get(norm('コラボライバー')));
     cache.set(card.CardNum, out);
     return out;
   };

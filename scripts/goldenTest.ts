@@ -263,6 +263,7 @@ import { formatChecksLrigColor, cardAllowedInFormat, cardPoolsOf, detectDeckForm
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
+import { freeZoneTokenNums, withLiverArtVariants } from '../src/screens/battle/freeZoneTokens';
 import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
 import { deckThumbnailCards, deckThumbnailChoices, THUMB_SUB_NONE } from '../src/screens/deck/DeckThumbnail';
 import { buildScreenBugReport, SCREEN_REPORT_TAGS, BUG_TAGS as BUG_TAGS_ALL } from '../src/screens/battle/bugReport';
@@ -17391,8 +17392,8 @@ test('task12(lxvii): CPU ターンで不発だった live 母数を固定', () =
   //   `GRANT_LRIG_ABILITY` の中の【自】へ入れ子にしたので、トップレベルの ON_TURN_END が1件減った
   //   （挙動は消えていない＝センタールリグが得る能力として発火する。§5.2 意味照合）。
   // 第233バッチで PR-319-E2 の「あなたのターン終了時」を CONTINUOUS から AUTO へ修復し、186→187。
-  eq(count('ON_TURN_END').eff, 194, 'ON_TURN_END（CPU 経路に収集が無かった）'); // 187→188（2026-10-03 WX26-P1 追加で+1）→194（2026-11-27 WX26-P2 追加で+6＝067/070/085/088/092/097）
-  eq(count('ON_MAIN_PHASE_START').eff, 31, 'ON_MAIN_PHASE_START（同上）');
+  eq(count('ON_TURN_END').eff, 195, 'ON_TURN_END（CPU 経路に収集が無かった）'); // →195（2026-12-15 PR-Di098-E1）／187→188（2026-10-03 WX26-P1 追加で+1）→194（2026-11-27 WX26-P2 追加で+6＝067/070/085/088/092/097）
+  eq(count('ON_MAIN_PHASE_START').eff, 32, 'ON_MAIN_PHASE_START（同上）'); // →32（2026-12-15 PR-Di094-E1）
   eq(count('ON_TURN_START').eff, 3, 'ON_TURN_START（同上）');
   eq(count('ON_LRIG_ATTACK_STEP_START').eff, 1, 'ON_LRIG_ATTACK_STEP_START（同上）');
   // 57→58＝§6.4 O-10（続き508）で `WXDi-P16-062-E1` の defer を解体し、同族18効果と同じ
@@ -52675,8 +52676,15 @@ test('V-35 targetsStored: 「N体まで対象とし…それら」の帰結 coun
     }
   };
   const bad: string[] = [];
+  // 🆕2026-12-15＝「以下の２つから１つを選ぶ」は選択肢ごとに宣言と帰結を突き合わせる
+  //   （`PR-Di094-E1`＝①は1体を宣言して1体・②は2体まで＝効果全体で見ると①を誤って拾う）。
+  const unitsOf = (a: unknown): unknown[] => {
+    const n = a as { type?: string; choices?: { action?: unknown }[] } | undefined;
+    return n?.type === 'CHOOSE' && Array.isArray(n.choices) ? n.choices.flatMap(c => unitsOf(c.action)) : [a];
+  };
   for (const [, effs] of effectsMap) {
-    for (const e of effs) {
+    for (const e0 of effs) for (const unit of unitsOf(e0.action)) {
+      const e = { effectId: e0.effectId, action: unit };
       let declared: number | null = null;
       walk(e.action, n => {
         if (n.type === 'STUB' && n.id === 'SELECT_TARGET_ONLY' && n.selectTarget) {
@@ -86410,6 +86418,87 @@ test('CPU の宣言: 生徒との絆＝自分の場・手札にいる生徒を�
   eq(pickCpuDeclaredName(inter, { cpuState: me, oppState: declBlank({}), cardMap: cm }), 'bond_場の生徒', '場にいる生徒を選ばない');
 }));
 
+test('フリーゾーンのトークン: 絆は生徒のトークン（ルリグは副題を外す・無ければカード自身）・ライバーは数だけ', () => {
+  const all = [...cardMap.values()];
+  const nameOf = (n: string) => cardMap.get(n)?.CardName;
+  const got = freeZoneTokenNums({ bonds: ['羽川ハスミ(体操服)', '白洲アズサ[intulit mortem]', '砂狼シロコ(水着)'], liver_tokens: 3 }, all);
+  eq(got.length, 6, '絆3つ＋ライバー3人＝6枚にならない');
+  eq(nameOf(got[0]), '羽川ハスミ(体操服)', '絆の名前と同じトークンが出ない');
+  eq(cardMap.get(got[0])?.Type, 'トークン', '絆の絵がトークンでない');
+  eq(nameOf(got[1]), '白洲アズサ', '🔴ルリグの生徒（副題つき）のトークンが引けない');
+  eq(cardMap.get(got[1])?.Type, 'トークン', 'ルリグの生徒の絵がトークンでない');
+  eq(nameOf(got[2]), '砂狼シロコ(水着)', 'トークンの無い生徒はカード自身を出す');
+  ok(got.slice(3).every(n => nameOf(n) === 'コラボライバー' && cardMap.get(n)?.Type === 'トークン'), 'ライバーの絵がコラボライバーのトークンでない');
+  eq(freeZoneTokenNums({ bonds: [], liver_tokens: 0 }, all).length, 0, '絆もライバーも無いのにトークンが出た');
+  // ライバーの絵柄違い（TK02〜06）＝対戦のカード一覧に写しを足すと、ライバーごとに別の絵になる。
+  const withArts = withLiverArtVariants(all.filter(c => c.CardNum === 'WXDi-CP01-TK01')
+    .map(c => ({ ...c, ImgURL: 'https://img.example/WXDi-CP01-TK01.webp' }))); // アプリは読み込み時に webp の URL へ置き換える
+  eq(freeZoneTokenNums({ liver_tokens: 7 }, withArts).join(','),
+    'WXDi-CP01-TK01,WXDi-CP01-TK02,WXDi-CP01-TK03,WXDi-CP01-TK04,WXDi-CP01-TK05,WXDi-CP01-TK06,WXDi-CP01-TK01', 'ライバーの絵が順に使われない');
+  ok(withArts.find(c => c.CardNum === 'WXDi-CP01-TK03')?.ImgURL.includes('WXDi-CP01-TK03') ?? false, '絵柄違いの画像が本体のまま');
+  // 🔴完全一致＝「羽川ハスミ」の絆で「羽川ハスミ(体操服)」のトークンを出さない。
+  ok(freeZoneTokenNums({ bonds: ['羽川ハスミ'] }, all).every(n => nameOf(n) === '羽川ハスミ'), '別の生徒のトークンが出た');
+});
+
+// 🆕2026-12-15 新ルリグ（PR-Di091〜098）の効果。
+/** 対話を最後まで進める（CHOOSE は `pick` の答え・支払いは断るか払うか・対象は先頭から必要数）。 */
+function driveNewLrig(opened: ExecResult, ctx: ExecCtx, opts: { pick?: string; decline?: boolean }): ExecResult {
+  let r = opened;
+  for (let i = 0; i < 20 && !r.done; i++) {
+    const pend = r.pending;
+    const c = execCtxFrom(r, ctx);
+    if (pend.type === 'CHOOSE') {
+      const avail = pend.options.filter(o => o.available);
+      const chosen = (opts.pick && avail.find(o => o.id === opts.pick))
+        ?? (opts.decline ? avail.find(o => isDeclineOption(o)) : avail.find(o => !isDeclineOption(o)))
+        ?? avail[0];
+      if (opts.pick && chosen.id === opts.pick) opts = { ...opts, pick: undefined };
+      r = resumeChoose(chosen.id, pend, c);
+    } else if (pend.type === 'SELECT_TARGET') {
+      r = resumeSelectTarget(pend.candidates.slice(0, pend.count), pend, c);
+    } else throw new Error(`想定外の対話 ${pend.type}`);
+  }
+  return r;
+}
+
+test('PR-Di094-E1②: ライフクロス1枚をトラッシュに置いたら相手のシグニ2体までをトラッシュ・断れば何もしない', () => withSavedCursor(() => {
+  const effect = effectsMap.get('PR-Di094')!.find(e => e.effectId === 'PR-Di094-E1')!;
+  const run2 = (decline: boolean) => {
+    const ctx = mkCtx({ lrig: ['PR-Di094'] }, { signi: [SIGNI, SIGNI_P3000, null] }, 'PR-Di094');
+    return { ctx, r: driveNewLrig(executeEffect(effect, ctx), ctx, { pick: 'c1', decline }) };
+  };
+  const paid = run2(false);
+  ok(paid.r.done, '最後まで進まない');
+  eq(paid.r.ownerState.life_cloth.length, paid.ctx.ownerState.life_cloth.length - 1, 'ライフクロスが1枚減らない');
+  eq(paid.r.otherState.field.signi.filter(s => s?.length).length, 0, '相手のシグニ2体がトラッシュへ行かない');
+  ok(!paid.r.ownerState.hand.some(n => !paid.ctx.ownerState.hand.includes(n)) && paid.r.ownerState.hand.length === paid.ctx.ownerState.hand.length,
+    '🔴手札が動いた（旧＝手札を捨てる STUB）');
+  const declined = run2(true);
+  eq(declined.r.ownerState.life_cloth.length, declined.ctx.ownerState.life_cloth.length, '断ったのにライフクロスが減った');
+  eq(declined.r.otherState.field.signi.filter(s => s?.length).length, 2, '断ったのに相手のシグニがトラッシュへ行った');
+}));
+
+test('PR-Di098-E2: 5枚引き、アタックフェイズ開始時に捨てた3枚につき1体が【アサシン】', () => withSavedCursor(() => {
+  const effect = effectsMap.get('PR-Di098')!.find(e => e.effectId === 'PR-Di098-E2')!;
+  const third = findCard(c => isSigni(c) && c.CardNum !== SIGNI && c.CardNum !== SIGNI_P3000);
+  const ctx = mkCtx({ lrig: ['PR-Di098'], signi: [SIGNI, SIGNI_P3000, third], hand: 2 }, {}, 'PR-Di098');
+  const r = driveNewLrig(executeEffect(effect, ctx), ctx, {});
+  ok(r.done, '起動が最後まで進まない');
+  eq(r.ownerState.hand.length, ctx.ownerState.hand.length + 5, '5枚引いていない');
+  const delayed = r.ownerState.delayed_triggers ?? [];
+  eq(delayed.length, 1, 'アタックフェイズ開始時の遅延誘発が設置されない');
+  eq(delayed[0]?.trigger?.timing, 'ON_ATTACK_PHASE_START', '遅延誘発の時点がアタックフェイズ開始時でない');
+  // 遅延誘発の中身＝手札7枚を全部捨てる → 7÷3＝2体に【アサシン】。
+  const ctx2 = { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: [] } as ExecCtx;
+  const inner = { effectId: 't', effectType: 'AUTO', action: delayed[0].effect, duration: 'INSTANT', mandatory: true } as CardEffect;
+  const r2 = driveNewLrig(executeEffect(inner, ctx2), ctx2, {});
+  ok(r2.done, '遅延誘発が最後まで進まない');
+  eq(r2.ownerState.hand.length, 0, '好きな枚数（ここでは全部）捨てていない');
+  const assassins = r2.ownerState.field.signi.flatMap(s => s?.length ? [s[s.length - 1]] : [])
+    .filter(n => (r2.ownerState.keyword_grants?.[n] ?? []).includes('アサシン'));
+  eq(assassins.length, 2, '捨てた7枚＝【アサシン】2体になっていない');
+}));
+
 test('GAIN_BOND declared: 生徒の宣言は画像の一覧で出る（nameDeclare・cardNum）', () => withSavedCursor(() => {
   const ctx = mkCtx({}, {}, 'WXDi-CP02-006');
   ctx.ownerState.deck = ['WXDi-CP02-071', 'WX25-CP1-040', 'WXDi-CP02-071', ...ctx.ownerState.deck];
@@ -97004,7 +97093,7 @@ test('デッキフォーマット: 再録を含めた全印刷で判定し、フ
     ).data as unknown as CardData[];
     for (const r of rows) if (r.CardNum) sheet.push(r);
   }
-  eq(sheet.length, 6723, '🔴シートのカード枚数が変わった（以下の錨を測り直す）'); // →6723（2026-12-02 ディソナのレベル０ルリグ9枚を絵柄違いから本体へ戻した）／→6714（2026-12-02 画質の悪い SP01・SP02 の本体6枚を実装しないカードへ）／→6720（2026-12-02 レベル０ルリグ173枚を名前違いの絵柄違いへ統合）／→6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード・ユーザー決定）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 WXDi-D03-020《サーバント　＃》を絵柄違いへ統合で-1）→6745（同日 表記ゆれの本体17枚を統合）
+  eq(sheet.length, 6731, '🔴シートのカード枚数が変わった（以下の錨を測り直す）'); // →6731（2026-12-15 新ルリグ ハイティ・ふたせ8枚）／→6723（2026-12-02 ディソナのレベル０ルリグ9枚を絵柄違いから本体へ戻した）／→6714（2026-12-02 画質の悪い SP01・SP02 の本体6枚を実装しないカードへ）／→6720（2026-12-02 レベル０ルリグ173枚を名前違いの絵柄違いへ統合）／→6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード・ユーザー決定）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 WXDi-D03-020《サーバント　＃》を絵柄違いへ統合で-1）→6745（同日 表記ゆれの本体17枚を統合）
   let dOnly = 0, lOnly = 0, both = 0, keyCount = 0;
   for (const c of sheet) {
     const p = cardPoolsOf(c, vIdx);
@@ -97012,7 +97101,7 @@ test('デッキフォーマット: 再録を含めた全印刷で判定し、フ
     if (p.key) keyCount++;
   }
   eq(both, 72, '🔴再録で両プールに居る札の数が変わった（判定の前提が動いた＝測り直す）'); // 74→72（2026-12-04 SP を公式のフォーマット表示で判定）／76→74（2026-12-04 キーを新設＝ディーバとキーにだけ居る2枚がレガシーから外れた＝較正）／93→76（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体の数が減った。各本体の使えるプールは統合元の和集合）／91→93（2026-11-27 WX26-P2 の再録で+2）
-  eq(dOnly + both, 2982, 'ディーバで使えるカード数が変わった'); // →2982（2026-12-04 SP を公式のフォーマット表示で判定＝SP38-007・SP38-008 の本体に公式のディーヴァのアイコン）／→2980（2026-12-02 ディソナのレベル０ルリグ9枚を本体へ戻した）／→2971（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ。どの組も統合元のプールの和集合を保つことを確認済み）／→3047（2026-11-30 追加カード＝PR-Di023/036/037）／ →3044（2026-11-27 WX26-P2 追加で+104・再録+2）／ →2938（同日 表記ゆれ17枚を統合）／ 2847→2944（2026-10-03 WX26-P1 追加で+97）→2943（2026-10-23 サーバント統合で-1）
+  eq(dOnly + both, 2990, 'ディーバで使えるカード数が変わった'); // →2990（2026-12-15 新ルリグ8枚）／→2982（2026-12-04 SP を公式のフォーマット表示で判定＝SP38-007・SP38-008 の本体に公式のディーヴァのアイコン）／→2980（2026-12-02 ディソナのレベル０ルリグ9枚を本体へ戻した）／→2971（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ。どの組も統合元のプールの和集合を保つことを確認済み）／→3047（2026-11-30 追加カード＝PR-Di023/036/037）／ →3044（2026-11-27 WX26-P2 追加で+104・再録+2）／ →2938（同日 表記ゆれ17枚を統合）／ 2847→2944（2026-10-03 WX26-P1 追加で+97）→2943（2026-10-23 サーバント統合で-1）
   eq(keyCount, 1485, 'キーで使えるカード数が変わった'); // 1487→1485（2026-12-04 ユーザー指定＝SP38-007・SP38-008 はディーバだけ）／1451→1487（2026-12-04 SP を公式のフォーマット表示で判定）／1449→1451（2026-12-04 WDA を公式のフォーマット表示で判定）／2026-12-04 キー新設（キー専用 1265・レガシーにも再録 182・ディーバにも再録 26）
   eq(lOnly + both, 2462, 'レガシーで使えるカード数が変わった'); // 2458→2462（2026-12-06 SP26-004・SP23-010・SP24-009・SP27-013 をレガシーでも＝ユーザー決定）／2470→2458（2026-12-04 SP を公式のフォーマット表示で判定）／2544→2470（2026-12-04 WDK-F の番号をキーに数えた＝レガシーの番号が WDK-F だけだった74枚がレガシーから外れた）／2552→2544（2026-12-04 WDA を公式のフォーマット表示で判定＝キーの札8枚がレガシーから外れた）／→2552（2026-12-04 キーを新設＝キーにしか無い 1,267枚がレガシーから外れた＝ユーザー決定）／→3819（2026-12-02 SP01・SP02 の本体6枚を実装しないカードへ）／→3825（2026-12-02 レベル０ルリグ173枚を絵柄違いへ統合＝本体が減っただけ）／→3939（2026-11-30 追加カード＝SPK 37枚・PR-K の4枚・PR-477）／ →3897（2026-11-30 PR-164 を削除）／3910→3898（2026-10-23 表記ゆれの本体17枚を統合＝ディーバ-5・レガシー-12）
 
@@ -101410,7 +101499,7 @@ test('2026-10-01 カード CSV（パック別）＝index とフォルダが一�
       seen.add(r.CardNum);
     }
   }
-  eq(rows, 6723, '🔴パック CSV の総枚数が変わった（カードを足したならこの錨を測り直す）'); // →6723（2026-12-02 ディソナのレベル０ルリグ9枚を絵柄違いから本体へ戻した）／→6714（2026-12-02 画質の悪い SP01・SP02 の本体6枚を実装しないカードへ）／→6720（2026-12-02 レベル０ルリグ173枚を名前違いの絵柄違いへ統合）／→6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 サーバント統合で-1）→6745（同日 表記ゆれ17枚を統合）
+  eq(rows, 6731, '🔴パック CSV の総枚数が変わった（カードを足したならこの錨を測り直す）'); // →6731（2026-12-15 新ルリグ ハイティ・ふたせ8枚）／→6723（2026-12-02 ディソナのレベル０ルリグ9枚を絵柄違いから本体へ戻した）／→6714（2026-12-02 画質の悪い SP01・SP02 の本体6枚を実装しないカードへ）／→6720（2026-12-02 レベル０ルリグ173枚を名前違いの絵柄違いへ統合）／→6893（2026-11-30 追加カード45枚）／→6848（2026-11-30 PR-164 を削除＝実装しないカード）／→6849（2026-11-27 WX26-P2 追加で+104）／ 6666→6763（2026-10-03 WX26-P1 追加で+97）→6762（2026-10-23 サーバント統合で-1）→6745（同日 表記ゆれ17枚を統合）
   eq(packOf('SP01-001') + '/' + packOf('SPDi43-21') + '/' + packOf('SPK01-14'), 'SP/SPDi/SPK', '🔴SP・SPDi・SPK はそれぞれ1ファイル（ユーザー指定）');
   eq(packOf('WXDi-P11-010A') + '/' + packOf('WX24-P1-044') + '/' + packOf('WX22-035'), 'WXDi-P11/WX24-P1/WX22', 'パック番号の規則');
   ok(!fs.readdirSync(join(root, 'public/data')).some(f => /^CardData_.*\.csv$/.test(f)), '🔴旧 CardData_*.csv が残っている（どちらを読むか割れる）');

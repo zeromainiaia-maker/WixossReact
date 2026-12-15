@@ -86,6 +86,9 @@ export const DECK_FOLDER_ORDER: readonly string[] = [
   'リップル',
   'ミーティア',
   'ヴィオラ',
+  // 2026-12-15 追加（PR-Di091〜098）。
+  'ハイティ',
+  'ふたせ',
   '未設定',
 ];
 

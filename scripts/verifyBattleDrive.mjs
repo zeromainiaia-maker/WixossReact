@@ -62089,6 +62089,57 @@ scenarios.o292CollabCostBlocked = {
 order.push('o292CollabCostPaid');
 order.push('o292CollabCostBlocked');
 
+// 2026-12-15（ユーザー要望）＝**絆とコラボライバーをフリーゾーンのトークンとして見せる**（`battle/freeZoneTokens.ts`）。
+// 🔑画面だけの層＝①対戦のカード集合（`battleCardNums`）にトークンが載る ②フリーゾーンの枠に枚数と絵が出る、を実機で見る。
+// ⚠ルリグの生徒は副題つきで絆に入る（「白洲アズサ[intulit mortem]」）＝副題を外した名前のトークン（`WXDi-CP02-TKR01`）が出ること。
+scenarios.freeZoneBondLiverTokens = {
+  title: '2026-12-15 フリーゾーン: 絆2つ（ルリグの生徒を含む）とコラボライバー2人がトークン4枚として出る',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WXDi-CP01-007#34001'], 'field.lrig_down': false,
+      'field.signi': [null, null, null], 'field.signi_down': [false, false, false],
+      'field.free_zone': [], 'field.beat_zone': [], 'field.cheer': null,
+      'bonds': ['白洲アズサ[intulit mortem]', '羽川ハスミ(体操服)'], 'liver_tokens': 2,
+      'actions_done': [], 'game_actions_done': [],
+    },
+    guestSet: {
+      'field.lrig': ['WD03-001#34006'], 'field.lrig_down': false,
+      'field.signi': [null, null, null], 'field.signi_down': [false, false, false],
+      'actions_done': [], 'game_actions_done': [],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  drive: async function (page, H) {
+    await H.ensureMain();
+    const zone = page.getByTestId('my-cheer-zone');
+    let toks = '';
+    for (let i = 0; i < 20 && toks.split(',').filter(Boolean).length < 4; i++) {
+      toks = (await zone.getAttribute('data-free-tokens').catch(() => '')) ?? '';
+      if (toks.split(',').filter(Boolean).length < 4) await page.waitForTimeout(300);
+    }
+    const list = toks.split(',').filter(Boolean);
+    H.log('トークン:', toks);
+    const want = ['WXDi-CP02-TKR01', 'WX25-CP1-TKR07', 'WXDi-CP01-TK01', 'WXDi-CP01-TK02'];
+    const src = (await zone.locator('img').first().getAttribute('src').catch(() => '')) ?? '';
+    const count = ((await zone.innerText().catch(() => '')) ?? '').trim();
+    H.log('枠:', JSON.stringify({ src, count }));
+    if (list.length !== 4) return { pass: false, detail: '🔴トークンが4枚にならない: ' + toks };
+    if (list[0] !== want[0]) return { pass: false, detail: '🔴ルリグの生徒（副題つき）のトークンが出ない: ' + toks };
+    if (list[1] !== want[1]) return { pass: false, detail: '🔴羽川ハスミ(体操服)のトークンが出ない: ' + toks };
+    if (!list.slice(2).every(n => /^WXDi-CP01-TK0[1-6]$/.test(n))) return { pass: false, detail: '🔴ライバーのトークンが出ない: ' + toks };
+    if (!src || !src.includes('WXDi-CP01-TK0')) return { pass: false, detail: '🔴枠の絵がトークンでない（対戦のカード集合に載っていない？） src=' + src };
+    if (!count.includes('4')) return { pass: false, detail: '🔴枠の枚数が4でない: ' + count };
+    // 一覧を開いて4枚並ぶ（操作は付かない）。
+    await zone.click();
+    await page.waitForTimeout(500);
+    const shown = await page.locator('img[src*="WXDi-CP02-TKR01"], img[src*="WX25-CP1-TKR07"]').count();
+    await H.clickTextOrBtn(['閉じる']);
+    if (shown < 2) return { pass: false, detail: '🔴一覧に絆のトークンが並ばない（' + shown + '枚）' };
+    return { pass: true, detail: 'トークン4枚（' + toks + '）・枠の絵・一覧を確認' };
+  },
+};
+order.push('freeZoneBondLiverTokens');
+
 // §5.1 `V-201`（§5.3 `O-310`・2026-09-12）＝**「エナゾーンにあるカード１枚を対象とし」は両者のエナが1つの候補**（`WXEX2-08-E4`）。
 // 🔴旧 live＝`owner:'self'`＝自分のエナしか選べなかった。🔑新スコープ `both_energy` は **UI（候補の描画）が golden で守れない層**。
 // ⚠同名の【起】「エクシード1」が2つ並ぶ（E3／E4）＝E3 を `actions_done` に入れて**E4 だけを出す**（§4.4-8m）。
