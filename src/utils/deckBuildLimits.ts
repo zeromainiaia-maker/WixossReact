@@ -1,7 +1,7 @@
 import type { CardData } from '../types';
 import { isLrigCard } from '../types';
 import type { StubAction } from '../types/effects';
-import { cardAllowedInFormat, effectiveDeckFormat, type DeckFormat } from './deckFormat';
+import { cardAllowedInFormat, effectiveDeckFormat, formatChecksLrigColor, type DeckFormat } from './deckFormat';
 import { mayuRoomBlock } from './mayuRoom';
 
 /** 構築ルールの枚数上限（表示にも使うので `DeckEditorScreen` から import する）。 */
@@ -219,7 +219,8 @@ export function deckAddBlockReason(
     }
     // 🆕ディーバ＝色の異なるルリグの同時使用制限。⚠入れる前から食い違っているデッキ（フォーマットを後から
     //   ディーバにした等）で無関係の札まで止めないよう、**この札が絡む食い違い**だけを見る。
-    if (format === 'diva' && lrigColorClash([...deck.lrigDeck, card.CardNum], cardMap, card.CardNum)) return 'LRIG_COLOR_CLASH';
+    // 2026-12-15＝ディーバ＋キー・オールスターにも掛ける（`formatChecksLrigColor`）。
+    if (formatChecksLrigColor(format) && lrigColorClash([...deck.lrigDeck, card.CardNum], cardMap, card.CardNum)) return 'LRIG_COLOR_CLASH';
     const extraCount = deck.lrigDeck.filter(n => { const c = cardMap.get(n); return c && isExtraLrigCard(c); }).length;
     if (isExtraLrigCard(card)) {
       if (extraCount >= LRIG_EXTRA_MAX) return 'LRIG_EXTRA_MAX';

@@ -258,7 +258,7 @@ import { assignLrigRole, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReas
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
 import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
-import { cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
+import { formatChecksLrigColor, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
@@ -92808,7 +92808,14 @@ test('ディーバ：色の異なるルリグの同時使用制限（Lv0 と同�
   ok(!lrigColorClash([tawil0W.CardNum, 'WXDi-P16-001A'], cardMap), '🔴ピース《NEXT GATE》をルリグとして色判定している');
   // ⑥ 追加の判定＝ディーバのデッキでは止まる・オールスターでは止まらない。
   eq(deckAddBlockReason(tawilW, diva([RIWATO0]), cardMap, vni), 'LRIG_COLOR_CLASH', '🔴ディーバのデッキに無色 Lv0 と同タイプの色付きルリグを入れられる');
-  eq(deckAddBlockReason(tawilW, { format: 'allstar', mainDeck: [], lrigDeck: [RIWATO0] }, cardMap, vni), null, 'オールスターでも色の制限が掛かっている');
+  // 🆕2026-12-15（ユーザー決定）＝ディーバ＋キー・オールスターにも掛ける／キー・キー＋レガシー・レガシーには掛けない。
+  for (const format of ['allstar', 'divakey'] as const) {
+    eq(deckAddBlockReason(tawilW, { format, mainDeck: [], lrigDeck: [RIWATO0] }, cardMap, vni), 'LRIG_COLOR_CLASH', `🔴${format} で色の制限が掛からない`);
+  }
+  for (const format of ['key', 'keylegacy', 'legacy'] as const) {
+    ok(!formatChecksLrigColor(format), `🔴${format} に色の制限が掛かっている`);
+  }
+  ok(fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf-8').includes('formatChecksLrigColor(deckFormat)'), '🔴デッキ編集の警告がフォーマットの判定（formatChecksLrigColor）を使っていない');
   // ⑦ 既に食い違いがあるデッキでも、無関係な札（別タイプ）は止めない。
   const umr0 = find(c => c.Type === 'ルリグ' && c.Level === '0' && c.CardClass === 'ウムル' && c.Color === '黒' && cardAllowedInFormat(c, 'diva', vni), '黒ウムル Lv0（ディーバ）');
   eq(deckAddBlockReason(umr0, diva([RIWATO0, tawilW.CardNum]), cardMap, vni), null, '既存の食い違いのせいで無関係な札まで弾いている');

@@ -25,8 +25,8 @@ export type DeckFormat = 'diva' | 'legacy' | 'key' | 'keylegacy' | 'divakey' | '
 type CardPool = 'diva' | 'key' | 'legacy';
 
 // 並び＝デッキ一覧の見出し・フォーマット設定・CPU デッキの選び方の順（2026-12-04 ユーザー指定＝ディーバ・キー・レガシー・オールスター。
-//   2026-12-15 に2つのプールの和のフォーマットをオールスターの手前へ）。
-export const DECK_FORMATS: readonly DeckFormat[] = ['diva', 'key', 'legacy', 'divakey', 'keylegacy', 'allstar'] as const;
+//   2026-12-15 ユーザー指定＝ディーバ・ディーバ＋キー・キー・キー＋レガシー・レガシー・オールスター）。
+export const DECK_FORMATS: readonly DeckFormat[] = ['diva', 'divakey', 'key', 'keylegacy', 'legacy', 'allstar'] as const;
 
 export const DECK_FORMAT_JA: Record<DeckFormat, string> = {
   diva: 'ディーバ',
@@ -36,6 +36,14 @@ export const DECK_FORMAT_JA: Record<DeckFormat, string> = {
   divakey: 'ディーバ＋キー',
   allstar: 'オールスター',
 };
+
+/**
+ * ルリグの色の同時使用制限（`lrigColorClash`）を掛けるフォーマット。
+ * 2026-12-15（ユーザー決定）＝ディーバに加えてディーバ＋キー・オールスターにも掛ける（キー・キー＋レガシー・レガシーには掛けない）。
+ */
+export function formatChecksLrigColor(format: DeckFormat): boolean {
+  return format === 'diva' || format === 'divakey' || format === 'allstar';
+}
 
 /** フォーマットが入れてよいプール（オールスターは全部）。 */
 export const FORMAT_POOLS: Record<DeckFormat, readonly CardPool[]> = {

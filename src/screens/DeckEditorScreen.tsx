@@ -18,7 +18,7 @@ import { CardLayoutControls } from './deck/CardLayoutControls';
 import { useCardLayout } from '../hooks/useCardLayout';
 import { getCardBg, getGridImgUrl, getThumbUrl, inputStyle, effectTextStyle, effectLabelStyle } from './deck/cardListStyles';
 import { mayuRoomBlock, mayuRoomViolations } from '../utils/mayuRoom';
-import { DECK_FORMAT_JA, effectiveDeckFormat, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
+import { DECK_FORMAT_JA, effectiveDeckFormat, formatChecksLrigColor, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { deckThumbnailChoices } from './deck/DeckThumbnail';
 import { deckSummary, mainDeckSections, sortLrigEntries } from './deck/deckDisplayOrder';
@@ -113,7 +113,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   //   既に入っているデッキ（フォーマットを後からディーバにした等）はフォーマット外と同じく警告だけ出す。
   // 🆕繭の部屋（禁止・制限・同時使用不可）＝入れる操作は止め、既に入っている分は警告だけ出す。
   const mayuViolations = useMemo(() => mayuRoomViolations([...current.mainDeck, ...current.lrigDeck], cardMap), [current.mainDeck, current.lrigDeck, cardMap]);
-  const colorClash = useMemo(() => (deckFormat === 'diva' ? lrigColorClash(current.lrigDeck, cardMap) : null), [deckFormat, current.lrigDeck, cardMap]);
+  const colorClash = useMemo(() => (formatChecksLrigColor(deckFormat) ? lrigColorClash(current.lrigDeck, cardMap) : null), [deckFormat, current.lrigDeck, cardMap]);
 
   const countInMainByName = (cardName: string) =>
     current.mainDeck.filter(n => cardMap.get(n)?.CardName === cardName).length;
@@ -412,7 +412,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           )}
           {colorClash && (
             <div data-testid="deck-lrig-color-warning" style={{ flexShrink: 0, padding: '6px 10px', backgroundColor: '#5a2020', color: '#ffcccc', fontSize: '11px' }}>
-              ⚠ ディーバでは《{colorClash[0].CardName}》と《{colorClash[1].CardName}》を同時に使えません（同じルリグタイプで共通する色が無い）
+              ⚠ {DECK_FORMAT_JA[deckFormat]}では《{colorClash[0].CardName}》と《{colorClash[1].CardName}》を同時に使えません（同じルリグタイプで共通する色が無い）
             </div>
           )}
           <div style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
@@ -470,7 +470,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               })()}
               {blockReason === 'LRIG_COLOR_CLASH' && (
                 <p data-testid={`search-color-clash-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
-                  ✕ ディーバ：同じルリグタイプで共通する色が無いルリグが入っている
+                  ✕ 色の制限：同じルリグタイプで共通する色が無いルリグが入っている
                 </p>
               )}
             </>

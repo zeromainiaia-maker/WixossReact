@@ -314,11 +314,11 @@ export function CardSearchPanel({
         </select>
         <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | DeckFormat)} style={selectStyle}>
           <option value="">フォーマット：すべて</option>
-          <option value="legacy">{DECK_FORMAT_JA.legacy}</option>
-          <option value="key">{DECK_FORMAT_JA.key}</option>
           <option value="diva">{DECK_FORMAT_JA.diva}</option>
-          <option value="keylegacy">{DECK_FORMAT_JA.keylegacy}</option>
           <option value="divakey">{DECK_FORMAT_JA.divakey}</option>
+          <option value="key">{DECK_FORMAT_JA.key}</option>
+          <option value="keylegacy">{DECK_FORMAT_JA.keylegacy}</option>
+          <option value="legacy">{DECK_FORMAT_JA.legacy}</option>
         </select>
         {FAVORITE_MARKS.map(m => (
           <button key={m} data-testid={`search-fav-${m}`} aria-pressed={filterFavs.has(m)} onClick={() => toggleFavFilter(m)}
