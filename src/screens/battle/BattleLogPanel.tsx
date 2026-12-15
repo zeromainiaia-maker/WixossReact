@@ -2,6 +2,11 @@ import type { RefObject } from 'react';
 import type { CardData } from '../../types';
 import { splitLogByCardNames, type LogCardMatcher } from './logCardLinks';
 import { foldCountLogs, logDisplayGroups } from './logFold';
+import { splitLogTag } from './logPerspective';
+
+/** 行頭の [自分]／[相手] の色（2026-12-16 ユーザー要望＝自分は暗い緑・相手は暗い赤）。 */
+export const LOG_SELF_TAG_COLOR = '#3f9a5c';
+export const LOG_OPP_TAG_COLOR = '#b5413f';
 
 /**
  * 🆕**対戦ログの枠**（2026-12-06 ユーザー要望＝「CPU観戦のログ枠を普通の対戦のと合わせて」）。
@@ -67,11 +72,17 @@ export function BattleLogPanel({ rows, expanded, onToggle, matcher, onZoom, scro
           style={{ fontSize: 10, color: own ? '#d0bd6a' : i === 0 ? '#b8d4d4' : '#7a9a9a', lineHeight: '1.6', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
           {no !== null && <span style={{ color: '#5a6f6f', marginRight: 4 }}>{no}.</span>}
           {own && '🔒 '}
-          {splitLogByCardNames(text, matcher).map((seg, j) => seg.card
+          {(({ tag, rest: text }) => {
+            // 🆕2026-12-16（ユーザー要望）＝行頭の [自分]／[相手] だけ色を変える（自分＝暗い緑・相手＝暗い赤）。残り（`text`）はカード名を区切って描く。
+            return <>
+              {tag && <span data-testid="log-actor-tag" style={{ color: tag === '[自分]' ? LOG_SELF_TAG_COLOR : LOG_OPP_TAG_COLOR, fontWeight: 700 }}>{tag}</span>}
+              {splitLogByCardNames(text, matcher).map((seg, j) => seg.card
             ? <span key={j} data-testid="log-card-link"
                 onClick={e => { e.stopPropagation(); onZoom(seg.card!); }}
                 style={{ color: '#ffd27a', textDecoration: 'underline dotted', cursor: 'zoom-in' }}>{seg.text}</span>
             : seg.text)}
+            </>;
+          })(splitLogTag(text))}
           {notes.length > 0 && <span data-testid="log-count-note" style={{ color: '#56706f', marginLeft: 6, fontSize: 9 }}>{notes.join('　')}</span>}
         </div>
       ))}

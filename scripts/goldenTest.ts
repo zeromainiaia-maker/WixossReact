@@ -115,9 +115,9 @@ import { pendingEffectCardNums } from '../src/screens/battle/pendingEffectCards'
 import { activateNextTurnDeployCountLimit } from '../src/screens/battle/deployCountLimit';
 import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, resolveSigniZonePlacement } from '../src/screens/battle/signiZoneBlock';
 // 2026-09-23（ユーザー要望＋バグ報告 `5658e3f6`／`1f6f080a`）＝ログの視点・手札枚数・「何手目に戻る」。
-import { flipLogPerspective, logTextFor } from '../src/screens/battle/logPerspective';
+import { flipLogPerspective, logTextFor, splitLogActor, splitLogTag, tagLogText, withLogActor } from '../src/screens/battle/logPerspective';
 import { handCountLogLines, lifeCountLogLines, coinCountLogLines } from '../src/screens/battle/handCountLog';
-import { effectResolving, lrigActivatedCostLabel } from '../src/screens/battle/cardActions';
+import { awaitingOppGuard, effectResolving, lrigActivatedCostLabel } from '../src/screens/battle/cardActions';
 import { countLogNote, foldCountLogs, logDisplayGroups } from '../src/screens/battle/logFold';
 import { banishRedirectHolders } from '../src/engine/effectEngine';
 import { abilityTextOf, effectSourceInfo, effectWaitingLine, sourceCardCaption } from '../src/screens/battle/effectSourceInfo';
@@ -102630,9 +102630,36 @@ test('2026-10-24 場のシグニの操作一覧（cardActions.ts の signiZoneAc
   // 🔴全部の操作一覧が入口で止める（1本でも抜けると、相手の応答待ちの間にそこから操作できる）。
   const actSrc = fs.readFileSync(join(root, 'src/screens/battle/cardActions.ts'), 'utf8');
   for (const fn of ['handCardActions', 'opTrashCardActions', 'opLrigTrashCardActions', 'trashCardActions', 'energyCardActions', 'lrigDeckCardActions', 'signiZoneActions', 'lrigFieldActions', 'keyPieceActions', 'assistActions']) {
-    ok(new RegExp(`export function ${fn}\\([^\\n]*\\{\\n  if \\(effectResolving\\(c\\.bs\\)\\) return \\[\\];`).test(actSrc), `🔴${fn} が効果の解決中に操作を止めていない`);
+    ok(new RegExp(`export function ${fn}\\([^\\n]*\\{\\n  if \\(effectResolving\\(c\\.bs\\) \\|\\| awaitingOppGuard\\(c\\.op\\)\\) return \\[\\];`).test(actSrc), `🔴${fn} が効果の解決中・ガード応答待ちに操作を止めていない`);
   }
+  // 🆕2026-12-16（ユーザー要望）＝相手のガード応答待ちの間も攻撃側の盤面の操作を出さない（赤い帯で「操作できません」と出す）。
+  const guarding = mkState(); guarding.field = { ...guarding.field, lrig_attacked: true };
+  eq(labels(ctx({ op: guarding })), '[]', '🔴相手のガード応答待ちの間に盤面の操作が出る');
+  ok(awaitingOppGuard(guarding) && !awaitingOppGuard(mkState()), '反転: ガードの応答待ちでなければ止めない');
+  const overlays = fs.readFileSync(join(root, 'src/screens/battle/modals/SystemOverlays.tsx'), 'utf8');
+  ok(overlays.includes('testId="guard-waiting"') && overlays.includes('testId="effect-waiting"'), '🔴相手の応答待ちの赤い帯（効果の選択・ガード）が配線されていない');
 }));
+
+test('2026-12-16 ログの全行に [自分]／[相手]（logPerspective.ts の tagLogText・行の行為者で決める）', () => {
+  const me = 'me', opp = 'opp';
+  eq(tagLogText('エナチャージ1', { user_id: me }, me), '[自分] エナチャージ1', '🔴自分の行に [自分] が付かない');
+  eq(tagLogText('エナチャージ1', { user_id: opp }, me), '[相手] エナチャージ1', '🔴相手の行に [相手] が付かない');
+  eq(tagLogText('カードを公開', { user_id: me, actor: opp }, me), '[相手] カードを公開', '🔴行為者（相手の効果を自分が解決した行）が書いた人で決まる');
+  eq(tagLogText('[あなた] メインフェイズ', { user_id: me }, me), '[自分] メインフェイズ', '🔴[あなた] が [自分] に揃わない');
+  eq(tagLogText('[CPU] 手札上限: X', { user_id: me, actor: '00000000-0000-0000-0000-000000000001' }, me), '[相手] 手札上限: X', '🔴[CPU] が [相手] に揃わない');
+  eq(tagLogText('[相手] 付和雷同 の【起】効果', { user_id: opp }, me), '[相手] 付和雷同 の【起】効果', '🔴印が二重に付く');
+  eq(tagLogText('── T3 あなたのターン開始 ──', { user_id: me }, me), '── T3 あなたのターン開始 ──', '🔴ターンの区切りに印が付く');
+  // 行頭の持ち主の印（ルール処理＝書く側とは別の人の行）。
+  eq(JSON.stringify(splitLogActor(withLogActor('Xはパワー0以下のためバニッシュ', 'guest'))), JSON.stringify({ side: 'guest', text: 'Xはパワー0以下のためバニッシュ' }), '🔴持ち主の印が外れない');
+  eq(splitLogActor('ふつうの行').side, null, '反転: 印の無い行に持ち主が付く');
+  const { io, logs } = createHeadlessIo({ commit: async () => ({ error: null }) } as never);
+  io.appendLogs([withLogActor('Y', 'host')]);
+  eq(logs.at(-1), 'Y', '🔴ヘッドレスのログに持ち主の印が残る（文言を読む計器が壊れる）');
+  eq(JSON.stringify(splitLogTag('[相手] Z')), JSON.stringify({ tag: '[相手]', rest: ' Z' }), '🔴印の色分けで行頭の印が取れない');
+  const screen = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
+  ok(screen.includes('tagLogText(text, l, user.id)'), '🔴対戦画面のログが [自分]／[相手] を付けていない');
+  ok(screen.includes('actor: stack.queue[0].playerId'), '🔴効果スタックの解決の行が効果の持ち主を行為者にしていない');
+});
 
 test('2026-10-24 【出】コストの支払い（onPlayCostPayment.ts）を盤面から直接計算する＝コイン・手札を捨てる・手札をエナへ', () => withSavedCursor(() => {
   // 画面の `executeSigniOnPlayCost` の計算部分を純関数へ出した＝「捨てた札の台帳」「捨てたシグニのレベル・クラス」の記録を直接固定する。

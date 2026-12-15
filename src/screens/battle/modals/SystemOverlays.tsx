@@ -28,22 +28,20 @@ export function SystemOverlays(p: SystemOverlaysProps) {
        (bs.pending_effect.respondPlayerId ?? bs.pending_effect.sourcePlayerId) !== user.id &&
        bs.pending_effect.interaction.type !== 'LOOK_AND_REORDER' &&
        createPortal(
-        <>
-          <style>{`@keyframes oppChoicePulse { 0%,100% { box-shadow: inset 0 0 0 3px rgba(255,60,60,0.9); } 50% { box-shadow: inset 0 0 0 3px rgba(255,60,60,0.35); } }`}</style>
-          <div {...{ [PEEK_UI_ATTR]: '' }} data-testid="effect-waiting-frame"
-            style={{ position: 'fixed', inset: 0, zIndex: 3100, pointerEvents: 'none', animation: 'oppChoicePulse 1.6s ease-in-out infinite' }} />
-          <div data-testid="effect-waiting-banner"
-            style={{ position: 'fixed', top: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 4700,
-              maxWidth: 'calc(100vw - 32px)', padding: '6px 14px', borderRadius: 8, pointerEvents: 'none',
-              backgroundColor: 'rgba(70,0,0,0.92)', border: '2px solid #ff4d4d', color: '#fff', fontSize: 12,
-              boxShadow: '0 0 12px rgba(255,60,60,0.6)', textAlign: 'center',
-              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            <div data-testid="effect-waiting-line" style={{ fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis' }}>{effectWaitingLine(bs.pending_effect, user.id, battleCardMap)}</div>
-            <div style={{ color: '#ffb3b3', fontSize: 11, marginTop: 1 }}>⛔ 選択が終わるまで操作できません</div>
-          </div>
-        </>,
+        <OppWaitingBanner testId="effect-waiting" line={effectWaitingLine(bs.pending_effect, user.id, battleCardMap)}
+          sub="⛔ 選択が終わるまで操作できません" />,
         document.body,
       )}
+      {/* 🆕2026-12-16（ユーザー要望）＝**相手のガード応答待ち**も同じ赤い帯（攻撃側の盤面の操作は `awaitingOppGuard` で止めている）。
+          守る側の条件は `GuardResponseDialog` と同じ（ライフバーストのチェック中・クラッシュの置き換え中は出さない）。 */}
+      {!bs.pending_effect && (() => {
+        const opSt = bs.host_id === user.id ? bs.guest_state : bs.guest_id === user.id ? bs.host_state : null;
+        if (!opSt?.field?.lrig_attacked || opSt.field.check || opSt.pending_life_crash_replace) return null;
+        return createPortal(
+          <OppWaitingBanner testId="guard-waiting" line="相手がガードするかを選択中…" sub="⛔ 応答が終わるまで操作できません" />,
+          document.body,
+        );
+      })()}
       {/* ===== 相手のLOOK_AND_REORDER 観戦表示（公開する=両者表示 / 見る=待機のみ） ===== */}
       {bs.pending_effect &&
        (bs.pending_effect.respondPlayerId ?? bs.pending_effect.sourcePlayerId) !== user.id &&
@@ -154,6 +152,29 @@ export function SystemOverlays(p: SystemOverlaysProps) {
         </div>,
         document.body,
       )}
+    </>
+  );
+}
+
+/**
+ * 🆕2026-12-16（ユーザー要望）＝**相手の応答待ちの赤い帯**（効果の選択中・ガード応答待ち）＋画面の縁の赤い点滅。
+ * ⚠縁の枠は `PEEK_UI_ATTR` を付け z を `OVERLAY_MIN_Z` 未満にする＝「盤面を見る」の選択画面に数えない。
+ */
+function OppWaitingBanner({ testId, line, sub }: { testId: string; line: string; sub: string }) {
+  return (
+    <>
+      <style>{`@keyframes oppChoicePulse { 0%,100% { box-shadow: inset 0 0 0 3px rgba(255,60,60,0.9); } 50% { box-shadow: inset 0 0 0 3px rgba(255,60,60,0.35); } }`}</style>
+      <div {...{ [PEEK_UI_ATTR]: '' }} data-testid={`${testId}-frame`}
+        style={{ position: 'fixed', inset: 0, zIndex: 3100, pointerEvents: 'none', animation: 'oppChoicePulse 1.6s ease-in-out infinite' }} />
+      <div data-testid={`${testId}-banner`}
+        style={{ position: 'fixed', top: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 4700,
+          maxWidth: 'calc(100vw - 32px)', padding: '6px 14px', borderRadius: 8, pointerEvents: 'none',
+          backgroundColor: 'rgba(70,0,0,0.92)', border: '2px solid #ff4d4d', color: '#fff', fontSize: 12,
+          boxShadow: '0 0 12px rgba(255,60,60,0.6)', textAlign: 'center',
+          whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <div data-testid={`${testId}-line`} style={{ fontWeight: 'bold', overflow: 'hidden', textOverflow: 'ellipsis' }}>{line}</div>
+        <div style={{ color: '#ffb3b3', fontSize: 11, marginTop: 1 }}>{sub}</div>
+      </div>
     </>
   );
 }

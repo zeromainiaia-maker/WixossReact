@@ -87,6 +87,14 @@ export interface CardActionHandlers {
 }
 
 /**
+ * 🆕2026-12-16（ユーザー要望＝ガード応答待ちも赤い帯で強調）＝**相手がガードするかを選んでいる間**。
+ * 攻撃側の盤面の操作は出さない（守る側は `GuardResponseDialog` で答える＝`op` が守る側のときだけ真）。
+ */
+export function awaitingOppGuard(op: { field?: { lrig_attacked?: boolean } } | null | undefined): boolean {
+  return !!op?.field?.lrig_attacked;
+}
+
+/**
  * 🆕2026-12-16（バグ報告 ee818148）＝**効果の解決中（対話の応答待ち・効果スタックが残っている）はカードの操作を出さない**。
  * 🔴なぜ要るか＝自分が選ぶ対話は全画面の選択画面が盤面を塞ぐが、**相手が選んでいる間は上部の帯だけ**＝盤面のボタンが押せた。
  *   実例＝2P のシグニが相手の《小砲　ワニセン》をバニッシュし、1P が【バニッシュ時】の対象を選んでいる間に、
@@ -98,7 +106,7 @@ export function effectResolving(bs: { pending_effect?: unknown; effect_stack?: u
 }
 
 export function handCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string, handIndex: number): CardAction[] {
-  if (effectResolving(c.bs)) return [];
+  if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, effectivePowers, myArtsPayerCtx, lrigClass, currentLrigLevel, fieldSigniTotal, lrigLimit, fieldSigniCountLimit } = c;
   const { handleEnergyChargeFromHand, setPendingSigniSummon, openSpellCast, setBetAmount, openHandActivated } = h;
   if (loading) return [];
@@ -199,7 +207,7 @@ export function handCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum
 }
 
 export function opTrashCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string): CardAction[] {
-  if (effectResolving(c.bs)) return [];
+  if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my } = c;
   const { castGrantedTrashSpell } = h;
   if (loading || !isMyTurn) return [];
@@ -221,7 +229,7 @@ export function opTrashCardActions(c: CardActionCtx, h: CardActionHandlers, card
  * ⚠`cardNum` は表示の個体番号（ルリグトラッシュの中身そのもの）。
  */
 export function opLrigTrashCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string): CardAction[] {
-  if (effectResolving(c.bs)) return [];
+  if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, myArtsPayerCtx, effectivePowers } = c;
   if (loading || !myArtsPayerCtx) return [];
   const borrowed = listBorrowedArts(my, op, battleCardMap).find(b => b.instanceId === cardNum);
@@ -241,7 +249,7 @@ export function opLrigTrashCardActions(c: CardActionCtx, h: CardActionHandlers, 
 }
 
 export function trashCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string): CardAction[] {
-  if (effectResolving(c.bs)) return [];
+  if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, myEnergyPayPool } = c;
   const { castGrantedTrashSpell, openTrashActivated } = h;
   if (loading) return [];
@@ -287,7 +295,7 @@ export function trashCardActions(c: CardActionCtx, h: CardActionHandlers, cardNu
 }
 
 export function energyCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string): CardAction[] {
-  if (effectResolving(c.bs)) return [];
+  if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, myEnergyPayPool } = c;
   const { openTrashActivated } = h;
   if (loading) return [];
@@ -314,7 +322,7 @@ export function energyCardActions(c: CardActionCtx, h: CardActionHandlers, cardN
 }
 
 export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string): CardAction[] {
-  if (effectResolving(c.bs)) return [];
+  if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, baseEffectsMap, effectivePowers, myArtsPayerCtx, myEnergyPayPool, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, lrigClass, currentLrigLevel, fieldSigniTotal, lrigLimit, isSpellUseBlocked } = c;
   const { setSelectedResonaPayment, setPendingResonaSummon, openSpellCast, setBetAmount, openArtsModal, openKeyModal } = h;
   if (loading) return [];
@@ -472,7 +480,7 @@ export interface FieldActionHandlers {
 }
 
 export function signiZoneActions(c: FieldActionCtx, h: FieldActionHandlers, rawZoneIdx: number): CardAction[] {
-  if (effectResolving(c.bs)) return [];
+  if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, myEnergyPayPool, contBlocked, dynamicKeywords } = c;
   const { handleEnergyChargeFromSigni, handleFlipAttack, handleSigniAttack, handleSigniSideAttack, openSigniActivated } = h;
   // 🆕2026-09-26（ルール＝ユーザー確認）＝**使用タイミングにアタックフェイズがある【起】は、相手ターンの相手のアーツステップでも起動できる**
@@ -643,7 +651,7 @@ export function signiZoneActions(c: FieldActionCtx, h: FieldActionHandlers, rawZ
 }
 
 export function lrigFieldActions(c: FieldActionCtx, h: FieldActionHandlers): CardAction[] {
-  if (effectResolving(c.bs)) return [];
+  if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, contBlocked, grantedMyLrigEffects, isActionBlocked, lrigAttackCostInfo } = c;
   const { handleLrigAttack, openGuardBarrierAct, openLrigGranted } = h;
   // 🆕2026-09-26＝《アタックフェイズアイコン》の【起】は相手ターンの相手のアーツステップでも起動できる（シグニと同じ）。
@@ -813,7 +821,7 @@ export function lrigFieldActions(c: FieldActionCtx, h: FieldActionHandlers): Car
 }
 
 export function keyPieceActions(c: FieldActionCtx, h: FieldActionHandlers): CardAction[] {
-  if (effectResolving(c.bs)) return [];
+  if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, contBlocked } = c;
   const { openKeyActivated } = h;
   // 🔴2026-12-12＝メイン枠が空でも増設枠にキーが残りうる（メイン枠のキーだけが場を離れたとき）＝旧はそこで【起】を1つも出さなかった。
@@ -884,7 +892,7 @@ export function lrigActivatedCostLabel(eff: import('../../types/effects').CardEf
 }
 
 export function assistActions(c: FieldActionCtx, h: FieldActionHandlers, side: 'l' | 'r'): CardAction[] {
-  if (effectResolving(c.bs)) return [];
+  if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
   const { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, contBlocked, getAssistGrowCandidates } = c;
   const { handleLrigAttack, openAssistActivated, openAssistGrow } = h;
   const stack = (side === 'l' ? my.field.assist_lrig_l : my.field.assist_lrig_r) ?? [];

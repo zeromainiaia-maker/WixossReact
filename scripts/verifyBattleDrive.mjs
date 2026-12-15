@@ -63137,6 +63137,62 @@ scenarios.effectSourceHeader = {
 };
 order.push('effectSourceHeader');
 
+// ── 🆕2026-12-16（ユーザー要望）＝**相手のガード応答待ちの赤い帯**＋**ログの全行の [自分]／[相手]**（色＝自分は暗い緑・相手は暗い赤）──
+scenarios.guardWaitingAndLogTags = {
+  title: 'ガード応答待ちの赤い帯／ログの [自分]・[相手]',
+  spec: {
+    hostSet: { 'actions_done': [] },
+    top: { active: 'host', turn_phase: 'ATTACK_LRIG', turn_count: 4 },
+  },
+  async drive(page, H) {
+    await injectScenario(page, scenarios.guardWaitingAndLogTags.spec);
+    // 注入はログを空にする＝画面と同じ RPC で行を書く（自分の行・行為者が CPU の行・[CPU] の行・ターンの区切り）。
+    await page.evaluate(async ({ SUPA_URL, ANON, CPU_PLAYER_ID }) => {
+      const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k));
+      const sess = JSON.parse(localStorage.getItem(key)); const token = sess.access_token, uid = sess.user?.id;
+      const h = { apikey: ANON, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+      const roomId = (await (await fetch(`${SUPA_URL}/rest/v1/rooms?host_id=eq.${uid}&status=eq.PLAYING&select=id`, { headers: h })).json())?.[0]?.id;
+      const t = (k) => new Date(Date.now() + k).toISOString();
+      await fetch(`${SUPA_URL}/rest/v1/rpc/append_battle_logs`, { method: 'POST', headers: h, body: JSON.stringify({ p_room_id: roomId, p_logs: [
+        { timestamp: t(0), user_id: uid, action: '── T4 あなたのターン開始 ──' },
+        { timestamp: t(1), user_id: uid, action: 'エナチャージ1' },
+        { timestamp: t(2), user_id: uid, actor: CPU_PLAYER_ID, action: 'カードを公開' },
+        { timestamp: t(3), user_id: uid, action: '[CPU] 手札上限: テスト' },
+      ] }) });
+    }, { SUPA_URL, ANON, CPU_PLAYER_ID });
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(2500);
+    // ① ログの印（盤面を入れ直したあとの行にも、印の無い行が残らない）
+    await page.getByTestId('battle-log').first().click().catch(() => {});
+    await page.waitForTimeout(400);
+    const rows = await page.getByTestId('battle-log').first().locator(':scope > div').allTextContents();
+    const lines = rows.map(t => t.replace(/^\d+\.\s*/, '').replace(/^🔒\s*/, '')).filter(t => t && t !== '▼');
+    const untagged = lines.filter(t => !/^\[(自分|相手)\]/.test(t) && !/^(──|━━)/.test(t));
+    const colors = await page.getByTestId('log-actor-tag').evaluateAll(els => [...new Set(els.map(e => `${e.textContent}=${getComputedStyle(e).color}`))]);
+    H.log(`① lines=${lines.length} untagged=${JSON.stringify(untagged.slice(0, 5))} colors=${JSON.stringify(colors)}`);
+    // ② CPU（guest）がガードするかを選んでいる間の帯（CPU はすぐ応答するので出ている間に拾う）
+    await H.patchPlayerState('guest', { 'field.lrig_attacked': true });
+    let banner = null, bannerAll = null, frame = 0;
+    for (let s = 0; s < 40 && !banner; s++) {
+      await page.waitForTimeout(100);
+      banner = await page.getByTestId('guard-waiting-line').first().textContent({ timeout: 100 }).catch(() => null);
+      bannerAll = await page.getByTestId('guard-waiting-banner').first().textContent({ timeout: 100 }).catch(() => null);
+      frame = await page.getByTestId('guard-waiting-frame').count();
+    }
+    await page.screenshot({ path: `${SHOT}/guard-waiting-banner.png`, fullPage: true });
+    H.log(`② banner=${banner} frame=${frame}`);
+    if (lines.length === 0) return { pass: false, detail: '🔴ログの行が読めない' };
+    if (untagged.length > 0) return { pass: false, detail: `🔴[自分]／[相手] の無い行がある（${untagged.slice(0, 3).join(' / ')}）` };
+    const want = ['[自分] エナチャージ1', '[相手] カードを公開', '[相手] 手札上限: テスト'];
+    for (const w of want) if (!lines.some(t => t.startsWith(w))) return { pass: false, detail: `🔴「${w}」の行が無い（${lines.join(' / ')}）` };
+    if (!colors.includes('[自分]=rgb(63, 154, 92)') || !colors.includes('[相手]=rgb(181, 65, 63)')) return { pass: false, detail: `🔴印の色が違う（${colors.join(' ')}）` };
+    if (banner !== '相手がガードするかを選択中…') return { pass: false, detail: `🔴ガード応答待ちの帯が出ない／文言が違う（${banner}）` };
+    if (!bannerAll?.includes('応答が終わるまで操作できません') || frame < 1) return { pass: false, detail: `🔴帯の2行目か縁の枠が出ない（${bannerAll} frame=${frame}）` };
+    return { pass: true, detail: `①ログ${lines.length}行すべてに印（${colors.join(' ')}） ②「${banner}」＋縁の枠` };
+  },
+};
+order.push('guardWaitingAndLogTags');
+
 // ── 🆕2026-10-01（続き）＝**相手の効果の告知**（段4）と**身代わりバニッシュの選択肢の出所**（段5）──
 // 観測点＝① CPU の効果開始の行（`[CPU] アーツを使用: 母性本能`）を実際のログ追記 RPC で流す → 告知の帯に「相手：アーツを使用: 母性本能」
 //   ② 自分の行（`[自分] … の【起】効果`）では告知が出ない（反転）

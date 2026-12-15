@@ -2282,6 +2282,11 @@ export interface GameLog {
    * ⚠**この機能より前に書かれた行には無い**＝無い行は戻し先にできない（`resolveRewindTarget`）。
    */
   move_no?: number;
+  /**
+   * 🆕2026-12-16＝**この行の行為者**（ユーザー ID・CPU は `CPU_PLAYER_ID`）。無ければ書いた人（`user_id`）。
+   * 表示の [自分]／[相手] はこれで決める（`battle/logPerspective.ts` の `tagLogText`）。⚠この機能より前の行には無い。
+   */
+  actor?: string;
 }
 
 export interface PendingSpell {

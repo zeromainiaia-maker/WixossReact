@@ -22,10 +22,10 @@ import {consumeGuardAltLoseAbility} from './battle/turnScopedState';
 import {collectCutinCandidates} from './battle/cutinCandidates';
 import {performCutinUse} from './battle/controller/performCutinUse';
 import {buildEnergyPayPool, energyPoolCardNums, isEnergyPayBlocked, planEnergyPayment, type EnergyPayEntry} from './battle/energyPaySource';
-import {logTextFor} from './battle/logPerspective';
+import {logTextFor, splitLogActor, tagLogText} from './battle/logPerspective';
 import {buildLogCardMatcher} from './battle/logCardLinks';
 import {handCountLogLines, lifeCountLogLines, coinCountLogLines} from './battle/handCountLog';
-import {foldCountLogs, logDisplayGroups} from './battle/logFold';
+import {countLogNote, foldCountLogs, logDisplayGroups} from './battle/logFold';
 import {phaseChangeLogLine} from './battle/spectateLog';
 import {displayLogLines} from './battle/logText';
 import {BattleLogPanel} from './battle/BattleLogPanel';
@@ -376,9 +376,24 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
     if (kind) setRefreshNotice(cur => (cur === 'secondTurnEnd' ? cur : kind));
   }, [bs?.host_state, bs?.guest_state, bs?.active_user_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const appendBattleLogs = useCallback((entries: string[], opts?: { defer?: boolean }) => {
-    if (entries.length === 0 || !user) return;
+  const appendBattleLogs = useCallback((rawEntries: string[], opts?: { defer?: boolean; actor?: string }) => {
+    if (rawEntries.length === 0 || !user) return;
     const now = new Date().toISOString();
+    // 🆕2026-12-16＝**行の行為者**（表示の [自分]／[相手]＝`logPerspective.ts` の `tagLogText`）。
+    //   優先＝行の印（ルール処理＝持ち主）> 呼び手の明示（スタックの解決＝先頭の持ち主）> 解決中の対話の効果の持ち主
+    //   > CPU の処理中 > 書いた本人。⚠本文は変えない（印は外して書く）。
+    const cur = bsRef.current;
+    const defaultActor = opts?.actor ?? cur?.pending_effect?.sourcePlayerId
+      ?? (cpuRunningRef.current ? CPU_PLAYER_ID : user.id);
+    const actorById = new Map<string, string>();
+    const entries = rawEntries.map(l => {
+      const { side, text } = splitLogActor(l);
+      const sideId = side === 'host' ? cur?.host_id : side === 'guest' ? cur?.guest_id : undefined;
+      // 画面に出す本文（`displayLogLines` が処理名の ID を落とした行）でも引けるようにする。
+      for (const k of [text, ...displayLogLines([text])]) actorById.set(k, sideId ?? defaultActor);
+      return text;
+    });
+    const actorOf = (line: string) => actorById.get(line) ?? defaultActor;
     // 🆕🔴**§5.1 `V-286`＝「自分だけに見える行」をここで割る**（印は `hiddenInfo.ts`）。
     //   `game_logs` は部屋で1本＝**RPC へ渡した瞬間に相手の画面に出る**ので、
     //   「デッキの一番上を見る」のように**見た本人しか知らないはずの札**は
@@ -390,7 +405,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
         || bsRef.current?.active_user_id === CPU_PLAYER_ID
         || bsRef.current?.pending_effect?.respondPlayerId === CPU_PLAYER_ID;
       if (canShowPrivateLog({ isCpuBattle: isCpuBattleRef.current, cpuIsActing })) {
-        const ownLogs = displayLogLines(own).map(action => ({ timestamp: now, user_id: user.id, action }));
+        const ownLogs = displayLogLines(own).map(action => ({ timestamp: now, user_id: user.id, action, actor: actorOf(action) }));
         setPrivateLogs(prev => [...prev, ...ownLogs]);
       }
     }
@@ -400,7 +415,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
     //   ⚠列が無い環境（SQL 未適用）では `undefined`＝その行は戻し先にできないだけで対戦は動く。
     const moveNo = bsRef.current?.move_no;
     // 🆕2026-12-14（報告 12756459）＝処理名の ID を落として書く（`logText.ts`）。
-    const newLogs = displayLogLines(shared).map(action => ({ timestamp: now, user_id: user.id, action, ...(typeof moveNo === 'number' ? { move_no: moveNo } : {}) }));
+    const newLogs = displayLogLines(shared).map(action => ({ timestamp: now, user_id: user.id, action, actor: actorOf(action), ...(typeof moveNo === 'number' ? { move_no: moveNo } : {}) }));
     // ローカルに即時反映
     setBattleLogs(prev => {
       const next = [...prev, ...newLogs];
@@ -2505,7 +2520,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       const step = resolveStackStep(bs, stackResolveDeps());
       if (!step) return;
       if (step.entryId) lastResolvedEntryIdRef.current = step.entryId;
-      if (step.logs.length > 0) appendBattleLogs(step.logs, { defer: true });
+      // 🆕2026-12-16＝行の行為者＝解決するスタックの先頭の持ち主（表示の [自分]／[相手]）。
+      if (step.logs.length > 0) appendBattleLogs(step.logs, { defer: true, actor: stack.queue[0].playerId });
       await persist.commit(reduceBattle(bs, step.action));
       // main update が確定してから flush（先に RPC が届いて stale な effect_stack で再実行されるのを防ぐ）
       await flushBattleLogs();
@@ -4422,7 +4438,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
           .map(e => ({ item: e, text: logTextFor(e.l, user.id) }));
           // 🆕2026-11-29＝手札・ライフの増減ログは直前の行の末尾へ薄く畳む（表示だけ＝DB の行は不変・`logFold.ts`）。
           // 🆕2026-12-06＝枠は観戦と共有（`BattleLogPanel`）。
-          const rows = foldCountLogs(ordered, it => !it.own).map(({ item: { own, no }, text, notes }) => ({ text, no, own, notes }));
+          // 🆕2026-12-16＝全行に [自分]／[相手]（行の行為者で決める＝`tagLogText`）。⚠畳んだ後に付ける（増減ログの判定は本文の頭で見る）。
+          const rows = foldCountLogs(ordered, it => !it.own).map(({ item: { l, own, no }, text, notes }) => ({
+            text: countLogNote(text) !== null ? text : tagLogText(text, l, user.id), no, own, notes }));
           return (
             <BattleLogPanel rows={rows} expanded={logExpanded} onToggle={() => setLogExpanded(v => !v)}
               matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logScrollRef} />

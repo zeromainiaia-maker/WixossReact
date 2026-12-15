@@ -21,6 +21,7 @@ import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle, type PlayerStateKey } from './battleController';
 import type { PerformCtx } from './performCtx';
 import { acAll } from '../../../engine/effectConditions';
+import { withLogActor } from '../logPerspective';
 
 /**
  * 🆕**盤面が動くたびに回る「ルール処理」8本**（§5.7 `S-5d` 第3段・2026-09-19）。
@@ -273,7 +274,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           if (shieldP0) {
             const shielded = consumeBanishPreventShield(currentOwner, shieldP0);
             if (ownerIsHost) hostState = shielded; else guestState = shielded;
-            appendBattleLogs([`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だがバニッシュされず、${battleCardMap.get(shieldP0.src)?.CardName ?? shieldP0.src}はこの能力を失う`]);
+            appendBattleLogs([withLogActor(`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だがバニッシュされず、${battleCardMap.get(shieldP0.src)?.CardName ?? shieldP0.src}はこの能力を失う`, ownerIsHost ? 'host' : 'guest')]);
             continue;
           }
         }
@@ -289,7 +290,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           if (subP0.replaced) {
             if (ownerIsHost) { hostState = subP0.victimState; guestState = subP0.victimOppState; }
             else { guestState = subP0.victimState; hostState = subP0.victimOppState; }
-            appendBattleLogs(subP0.logs.length ? subP0.logs : [`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だが、場を離れる代わりの処理を行った`]);
+            appendBattleLogs((subP0.logs.length ? subP0.logs : [`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だが、場を離れる代わりの処理を行った`]).map(l => withLogActor(l, ownerIsHost ? 'host' : 'guest')));
             continue;
           }
         }
@@ -357,7 +358,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
                 : divertRestrictedEnergyPlacements(removed, recordEnergyPlacements({ ...removed, energy: [...removed.energy, topNum] }, [topNum], 'rule'), opState, effectsMap, battleCardMap).state;
         if (ownerIsHost) hostState = withBanished; else guestState = withBanished;
         const banishedName = battleCardMap.get(topNum)?.CardName ?? topNum;
-        appendBattleLogs([`${banishedName}はパワー0以下のためバニッシュ${resonaDestP0 === 'lrig_deck' ? '（レゾナ→ルリグデッキへ）' : resonaDestP0 === 'exile' ? '（クラフト→ゲームから除外）' : resonaDestP0 === 'lrig_trash' ? '（ルリグトラッシュへ）' : redirectBanishP0 ? '（トラッシュへ）' : redirectBanishToHandP0 ? '（手札へ）' : redirectBanishToExileP0 ? '（ゲームから除外）' : energyToBottomP0 ? '（エナ代替→デッキ下）' : ''}`]);
+        appendBattleLogs([withLogActor(`${banishedName}はパワー0以下のためバニッシュ${resonaDestP0 === 'lrig_deck' ? '（レゾナ→ルリグデッキへ）' : resonaDestP0 === 'exile' ? '（クラフト→ゲームから除外）' : resonaDestP0 === 'lrig_trash' ? '（ルリグトラッシュへ）' : redirectBanishP0 ? '（トラッシュへ）' : redirectBanishToHandP0 ? '（手札へ）' : redirectBanishToExileP0 ? '（ゲームから除外）' : energyToBottomP0 ? '（エナ代替→デッキ下）' : ''}`, ownerIsHost ? 'host' : 'guest')]);
 
         leftP0.push({ num: topNum, ownerId, ownerIsHost, prev: currentOwner, zoneIdx: dieZoneP0, under: (currentOwner.field.signi[dieZoneP0] ?? []).slice(0, -1) });
       }
@@ -430,7 +431,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           if (shieldCM) {
             const shielded = consumeBanishPreventShield(targetState, shieldCM);
             if (mut.targetIsHost) hostState = shielded; else guestState = shielded;
-            appendBattleLogs([`${cardName}はバニッシュされず、${battleCardMap.get(shieldCM.src)?.CardName ?? shieldCM.src}はこの能力を失う`]);
+            appendBattleLogs([withLogActor(`${cardName}はバニッシュされず、${battleCardMap.get(shieldCM.src)?.CardName ?? shieldCM.src}はこの能力を失う`, mut.sourceIsHost ? 'host' : 'guest')]);
             continue;
           }
           const zoneCM = targetState.field.signi.findIndex(s => s?.at(-1) === num);
@@ -443,7 +444,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
             : divertRestrictedEnergyPlacements(removed, recordEnergyPlacements({ ...removed, energy: [...removed.energy, num] }, [num], 'effect'),
                 mut.targetIsHost ? guestState : hostState, effectsMap, battleCardMap).state;
           if (mut.targetIsHost) hostState = withBanished; else guestState = withBanished;
-          appendBattleLogs([`${cardName}をバニッシュ（常時効果）`]);
+          appendBattleLogs([withLogActor(`${cardName}をバニッシュ（常時効果）`, mut.sourceIsHost ? 'host' : 'guest')]);
           const ownerId = mut.targetIsHost ? bs.host_id : bs.guest_id;
           // cause＝CONT効果の発生源（「あなたの効果によって…バニッシュされたとき」banishedByOwnEffect/banishedSourceStory の CONT 経路。G072群C の保守的非発火を解消）
           // 誘発は全部を離してから集める（同時に離れた見張り役も誘発する）＝下のループ。
@@ -458,7 +459,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           newDown[zoneIdx]   = true;
           const updated: import('../../../types').PlayerState = { ...targetState, field: { ...targetState.field, signi_frozen: newFrozen, signi_down: newDown } };
           if (mut.targetIsHost) hostState = updated; else guestState = updated;
-          appendBattleLogs([`${cardName}をフリーズ（常時効果）`]);
+          appendBattleLogs([withLogActor(`${cardName}をフリーズ（常時効果）`, mut.sourceIsHost ? 'host' : 'guest')]);
         } else if (mut.type === 'DOWN') {
           const zoneIdx = targetState.field.signi.findIndex(s => s?.at(-1) === num);
           if (zoneIdx < 0) continue;
@@ -466,7 +467,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           newDown[zoneIdx] = true;
           const updated: import('../../../types').PlayerState = { ...targetState, field: { ...targetState.field, signi_down: newDown } };
           if (mut.targetIsHost) hostState = updated; else guestState = updated;
-          appendBattleLogs([`${cardName}をダウン（常時効果）`]);
+          appendBattleLogs([withLogActor(`${cardName}をダウン（常時効果）`, mut.sourceIsHost ? 'host' : 'guest')]);
         }
       }
     }
@@ -539,8 +540,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     try {
       const who = (id: string) => isCpuBattle && id === CPU_PLAYER_ID ? '[CPU] ' : id === user.id ? '' : '相手';
       appendBattleLogs([
-        ...(r.aRefreshed ? [`${who(bs.host_id)}リフレッシュ（デッキを再構築）`] : []),
-        ...(r.bRefreshed ? [`${who(bs.guest_id as string)}リフレッシュ（デッキを再構築）`] : []),
+        ...(r.aRefreshed ? [withLogActor(`${who(bs.host_id)}リフレッシュ（デッキを再構築）`, 'host')] : []),
+        ...(r.bRefreshed ? [withLogActor(`${who(bs.guest_id as string)}リフレッシュ（デッキを再構築）`, 'guest')] : []),
       ]);
       let h = r.a, g = r.b;
       const refreshHost = r.aRefreshed ? 1 : 0, refreshGuest = r.bRefreshed ? 1 : 0;
@@ -676,7 +677,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     try {
       const { state: after, trashedTops } = applyLimitExcessTrash(owner, zones, battleCardMap, effectsMap);
       appendBattleLogs(trashedTops.map(n =>
-        `${reason}：${battleCardMap.get(n)?.CardName ?? n}をトラッシュに置く（ルール処理）`));
+        withLogActor(`${reason}：${battleCardMap.get(n)?.CardName ?? n}をトラッシュに置く（ルール処理）`, ownerKey === 'host_state' ? 'host' : 'guest')));
       const ownerIsHost = ownerKey === 'host_state';
       let hostAfter = ownerIsHost ? after : bs.host_state;
       let guestAfter = ownerIsHost ? bs.guest_state : after;

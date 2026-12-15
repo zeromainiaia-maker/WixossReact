@@ -1,5 +1,6 @@
 import type { BattleStateRow } from '../../../types';
 import type { BattlePersist } from './persist';
+import { splitLogActor } from '../logPerspective';
 
 /**
  * 🆕**実行関数の I/O 口**（§5.7 `S-5c` 第2段・2026-09-18）。
@@ -18,7 +19,8 @@ export interface BattleIo {
   /** 盤面のパッチを書く（`reduceBattle` の出力をそのまま渡す）。 */
   commit: BattlePersist['commit'];
   /** 対戦ログを積む。 */
-  appendLogs: (lines: string[], opts?: { defer?: boolean }) => void;
+  /** `opts.actor`＝行の行為者（既定は画面側が決める＝`BattleScreen` の `appendBattleLogs`）。 */
+  appendLogs: (lines: string[], opts?: { defer?: boolean; actor?: string }) => void;
   /**
    * `appendLogs({defer:true})` で溜めた分を書き出す。
    * 🔑**`appendLogs` の `defer` と対の口**なので別々に数えない（口は「ログ」で1つ）。
@@ -38,7 +40,8 @@ export function createHeadlessIo(persist: BattlePersist, initialLogs: readonly s
     logs,
     io: {
       commit: (patch: Partial<BattleStateRow>) => persist.commit(patch),
-      appendLogs: (lines) => { logs.push(...lines); },
+      // 🆕2026-12-16＝行の持ち主の印（`withLogActor`）は外して積む（ヘッドレスのログは本文だけ）。
+      appendLogs: (lines) => { logs.push(...lines.map(l => splitLogActor(l).text)); },
       flushLogs: async () => {},
       setLoading: () => {},
     },
