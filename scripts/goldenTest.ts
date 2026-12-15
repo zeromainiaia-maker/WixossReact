@@ -34769,6 +34769,24 @@ test('2026-12-14 S-37 CPU：ヘブンの【ランサー】を見込んだ順番�
   ok(gain(DEFAULT_CPU_POLICY) - gain(off) >= DEFAULT_CPU_POLICY.lethalValue, `🔴【ランサー】で決着できる盤面を加点しない（${gain(DEFAULT_CPU_POLICY)} / ${gain(off)}）`);
 }));
 
+test('2026-12-15 バグ報告 4d68a928 CPU：アタックで倒せる相手のシグニを、エナとダウンを払って効果で先に除かない', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const effectsOf = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  const lctx = { cardMap: cm as Map<string, CardData>, effectsOf, effectsMap: effectsMap as never, turnPhase: 'MAIN' as const, isCpuTurn: true };
+  // 自分＝《弩砲　カノン》（10000）を左と右に。相手＝ライフ1・手札0・自分の左の正面に《小盾　ラウンド》（2000）。
+  const K1 = 'WX01-039#1', K2 = 'WX01-039#2', ROUND = 'WX01-060#g1';
+  const idle = { me: mkState({ signi: [K1, null, K2], energy: 5 }), opp: mkState({ signi: [null, null, ROUND], life: 1, hand: 0, energy: 2 }) };
+  // 【起】《赤》《ダウン》でラウンドをバニッシュした盤面＝エナ-1・右のカノンがダウン・ラウンドは相手のエナへ。
+  const used = { me: mkState({ signi: [K1, null, K2], energy: 4, down: [false, false, true] }), opp: mkState({ life: 1, hand: 0, energy: 3 }) };
+  const ev = (b: typeof idle, pol = DEFAULT_CPU_POLICY) => evaluateBoard(b.me, b.opp, { ...lctx, policy: pol });
+  ok(ev(idle) > ev(used), `🔴アタックで倒せるシグニを【起】で先に除く盤面のほうが高い（何もしない ${ev(idle)} / 【起】 ${ev(used)}）`);
+  const legacy = patchCpuPolicy(DEFAULT_CPU_POLICY, 'battleDoomedOpp=0');
+  ok(ev(used, legacy) > ev(idle, legacy), '反転確認＝旧挙動（battleDoomedOpp=0）では【起】の盤面が高い');
+  // 相手の手番の評価には効かない（このターンに殴るのは相手）。
+  const oppTurn = { ...lctx, isCpuTurn: false };
+  eq(evaluateBoard(idle.me, idle.opp, oppTurn), evaluateBoard(idle.me, idle.opp, { ...oppTurn, policy: legacy }), '相手の手番の評価が変わった');
+}));
+
 test('2026-12-14 S-37 CPU：手札は上限までしか数えない（手番の側）・ターン終了時にトラッシュする予定のシグニ・レゾナとエクシードを探索する', () => withSavedCursor(() => {
   const cm = new InstanceMap<CardData>(cardMap);
   const effectsOf = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
@@ -55880,6 +55898,9 @@ test('2026-12-14 CPU：割る枚数（正面が空・アサシン・勝てるラ
   // 採点＝渡した側の盤面が良くなる（アタック済みなら変わらない）。相手側にも対称。
   const lctx = { cardMap: cm as Map<string, CardData>, effectsOf: (id: string) => effectsMap.get(id.split('#')[0]) ?? [], effectsMap: effectsMap as never, turnPhase: 'MAIN' as const, isCpuTurn: true };
   const legacy = CPU_POLICIES['legacy-crashkeyword'];
+  // ⚠同じパワーの正面はアタックで落とせる（`battleDoomedOpp`＝2026-12-15）＝【アサシン】は「落とす代わりに割る」になる。
+  //   ここで見たいのは割る枚数の採点だけ＝その項を外して比べる。
+  const DEFAULT_CPU_POLICY = patchCpuPolicy(CPU_POLICIES.default, 'battleDoomedOpp=0');
   const gain = (k: string, opp: PlayerState, pol = DEFAULT_CPU_POLICY, down = false) => {
     const o = down ? { down: [true, false, false] } : {};
     return evaluateBoard(board(kw(k), o), opp, { ...lctx, policy: pol }) - evaluateBoard(board({}, o), opp, { ...lctx, policy: pol });

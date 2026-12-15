@@ -148,6 +148,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'optionalCostLookahead', base: 0, values: [1] },
   // ── 🆕2026-12-14＝手番の側の手札を上限で切る／使っても手札が減らないスペルの加点。
   { key: 'handLimitCap', base: 1, values: [0] },
+  { key: 'battleDoomedOpp', base: 1, values: [0] },
   { key: 'spellCycleBonus', base: 200, values: [0, 1000] },
   { key: 'attackArtsSearch', base: 1, values: [0] },
   { key: 'resonaSearch', base: 1, values: [0] },

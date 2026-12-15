@@ -401,6 +401,25 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
         ? sum + signiValue(cpu, 2 - zi) : sum;
     }, 0)
     : 0;
+  // 🆕2026-12-15（バグ報告 4d68a928）＝**このターンのバトルで落とせる相手のシグニ**（`battleDoomedOpp`）＝CPU の手番の MAIN・アーツステップ。
+  //   正面の自分のシグニ（まだ殴れる・【アサシン】でない）のパワーが「以上」なら、アタックで落ちる＝場の価値を数えない
+  //   （相手の手札が残っていれば【ガード】で残りうる＝半分）。`thisTurnBattle`（相手の手番）と対になる。
+  //   🔴旧＝バトルで落とせるシグニも残る価値で数えた＝《弩砲　カノン》の【起】（《赤》《ダウン》）でアタックでも倒せる
+  //   《小盾　ラウンド》を除き、エナ1枚とカノンのアタックを無駄にした。
+  //   ⚠場面を明示した評価だけ（探索は必ず `turnPhase` を渡す）＝場面なしの静的な採点（左右対称が前提）は変えない。
+  const doomedOn = (ctx.policy ?? DEFAULT_CPU_POLICY).battleDoomedOpp > 0 && (ctx.isCpuTurn ?? true)
+    && (ctx.turnPhase === 'MAIN' || ctx.turnPhase === 'ATTACK_ARTS');
+  const battleDoomedOpp = doomedOn
+    ? [0, 1, 2].reduce((sum, zi) => {
+      const mine = topOf(cpu, zi), theirs = topOf(opp, 2 - zi);
+      if (!mine || !theirs || !zoneCanStillAttack(cpu, zi)) return sum;
+      if (cpuLanes?.[zi].via === 'assassin') return sum;   // 【アサシン】は正面とバトルしない
+      return cpuAttackValueOf(scoringPowerOf(mine, ctx, powersNow), scoringPowerOf(theirs, ctx, powersNow)) === 'winBattle'
+        // 落ちたあとの形で数える＝場の価値なし・そのレーンは空く（`openLane`）・勝っているレーンの加点は消える（`laneWin`）・
+        //   バニッシュされた札は相手のエナへ（`energy`）。⇒ 効果で先に除いた盤面と、何もせずに殴る盤面が同じ点になる。
+        ? sum + signiValue(opp, 2 - zi) + W.openLane - W.laneWin - W.energy : sum;
+    }, 0) * (opp.hand.length > 0 ? 0.5 : 1) * (ctx.policy ?? DEFAULT_CPU_POLICY).battleDoomedOpp
+    : 0;
   // 🆕2026-12-14（バグ報告 929d142b）＝**手番の側の手札は上限まで**（`handLimitCap`）＝ターン終了時に捨てる札は値を持たない。
   //   ⚠上限は実戦と同じ `collectHandLimits`（`effectsMap` が無い文脈では 6）。手番でない側は捨てないので数えるまま。
   const capHand = (ctx.policy ?? DEFAULT_CPU_POLICY).handLimitCap > 0;
@@ -416,6 +435,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     + nextThreatLanes * (W.nextThreat ?? 0)
     + nextTurnLoss
     + thisTurnBattle
+    + battleDoomedOpp
     + (wonLanes(cpu, opp) - wonLanes(opp, cpu)) * W.laneWin
     + [0, 1, 2].filter(zi => topOf(opp, zi) !== undefined && isZoneFrozen(opp, zi)).length * W.oppFrozen
     + (cpu.life_cloth.length - opp.life_cloth.length) * W.life
