@@ -15,16 +15,26 @@ import type { PlayerState } from '../types';
 /** 《コイン》の保持上限。 */
 export const MAX_COINS = 5;
 
+/** 🆕2026-12-16（ユーザー要望）＝上限5枚で得られなかったコインがあったときのログ。 */
+export const COIN_CAP_LOG = '上限のためコインを取得できませんでした';
+
 /**
  * `count` 枚の《コイン》獲得を適用する。
- * @returns 適用後の state と、実際に増えた枚数（禁止・上限で0になることがある）
+ * @returns 適用後の state と、実際に増えた枚数（禁止・上限で0になることがある）と、
+ *   **上限のせいで得られなかった枚数**（`capped`＝獲得禁止のときは 0）
  */
-export function applyCoinGain(state: PlayerState, count: number): { state: PlayerState; gained: number } {
-  if (!Number.isFinite(count) || count <= 0) return { state, gained: 0 };
+export function applyCoinGain(state: PlayerState, count: number): { state: PlayerState; gained: number; capped: number } {
+  if (!Number.isFinite(count) || count <= 0) return { state, gained: 0, capped: 0 };
   // 「このゲーム、あなたは《コイン》を得られない」＝どの獲得地点でも止める。
-  if (state.game_no_coin_gain) return { state, gained: 0 };
+  if (state.game_no_coin_gain) return { state, gained: 0, capped: 0 };
   const cur = state.coins ?? 0;
   const gained = Math.max(0, Math.min(count, MAX_COINS - cur));
-  if (gained === 0) return { state, gained: 0 };
-  return { state: { ...state, coins: cur + gained, coins_gained_this_game: true }, gained };
+  const capped = count - gained;
+  if (gained === 0) return { state, gained: 0, capped };
+  return { state: { ...state, coins: cur + gained, coins_gained_this_game: true }, gained, capped };
+}
+
+/** 上限で得られなかったコインがあれば {@link COIN_CAP_LOG}（無ければ null）。 */
+export function coinCapLogOf(r: { capped: number }): string | null {
+  return r.capped > 0 ? COIN_CAP_LOG : null;
 }

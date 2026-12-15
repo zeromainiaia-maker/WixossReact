@@ -29,7 +29,7 @@ import {
 export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
-import { applyCoinGain } from './coinGain';
+import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
 import { isCrossZone, isAllSigniAbilityGainBlocked, NON_ABILITY_GRANT_KEYWORDS_ENGINE, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
@@ -11566,11 +11566,13 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
 function execGainCoin(a: GainCoinAction, ctx: ExecCtx): ExecResult {
   // 🆕§5.3 `O-318`（2026-09-12）＝獲得は `applyCoinGain` の1本に寄せた（禁止判定と「得た」記録を同時に持つ）。
   const s = ownerState(a.owner, ctx);
-  const { state: newS, gained } = applyCoinGain(s, a.count);
+  const gain = applyCoinGain(s, a.count);
+  const { state: newS, gained } = gain;
   if (gained === 0) {
-    return done(addLog(ctx, s.game_no_coin_gain ? 'コイン獲得禁止（このゲーム）' : 'コインは上限（これ以上得られない）'));
+    return done(addLog(ctx, s.game_no_coin_gain ? 'コイン獲得禁止（このゲーム）' : COIN_CAP_LOG));
   }
-  return done(addLog(setOwnerState(a.owner, newS, ctx), `コイン${gained}枚獲得（計${newS.coins}枚）`));
+  const gainedCtx = addLog(setOwnerState(a.owner, newS, ctx), `コイン${gained}枚獲得（計${newS.coins}枚）`);
+  return done(gain.capped > 0 ? addLog(gainedCtx, COIN_CAP_LOG) : gainedCtx);
 }
 
 function execEnergyChargeByFieldCount(a: import('../types/effects').EnergyChargeByFieldCountAction, ctx: ExecCtx): ExecResult {

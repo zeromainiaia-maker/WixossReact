@@ -1,4 +1,4 @@
-import { applyCoinGain } from '../../../engine/coinGain';
+import { applyCoinGain, coinCapLogOf } from '../../../engine/coinGain';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectAssistOnPlayTriggers as pureCollectAssistOnPlayTriggers, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, type TrigCtx } from '../../../engine/triggerCollect';
@@ -38,7 +38,11 @@ const { bs, io } = ctx;
     const currentStack = (side === 'l' ? my.field.assist_lrig_l : my.field.assist_lrig_r) ?? [];
     const assistCoinGain = parseInt(card.Coin) || 0;
     // 🆕**§5.3 `O-318`＝アシストルリグの印刷コインも `applyCoinGain` を通す**（同上）。
-    const assistCoinsAfter = applyCoinGain(my, assistCoinGain).state;
+    const assistCoinResult = applyCoinGain(my, assistCoinGain);
+    const assistCoinsAfter = assistCoinResult.state;
+    // 🆕2026-12-16（ユーザー要望）＝上限5枚で得られなかったコインがあればログに出す。
+    const assistCoinCapLog = coinCapLogOf(assistCoinResult);
+    if (assistCoinCapLog) io.appendLogs([assistCoinCapLog]);
     const newMyState: PlayerState = assistGrowPay.applyTo({
       ...my,
       lrig_deck: newLrigDeck,

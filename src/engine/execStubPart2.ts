@@ -26,7 +26,7 @@ import {
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets,
  addVirusJust, isEffectImmuneTarget} from './execUtils';
 import { allAcceCards } from '../utils/acce';
-import { applyCoinGain } from './coinGain';
+import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
 import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedState';
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
 // 🆕§5.3 `O-350`＝`USE_OWN_LRIG_ABILITY_FREE` の候補に**付与されたエクシード能力**を含めるための funnel。
@@ -705,7 +705,8 @@ export function execStubPart2(
     // コイン付与（🆕§5.3 `O-318`＝獲得は `applyCoinGain` の1本＝「このゲーム得られない」も「得た」記録もここで効く。
     //   🔴旧はここで直に `coins` を足しており、**上限5枚も獲得禁止も無視**していた）。
     const gainGCAD = applyCoinGain(ctx.ownerState, coinCountGCAD);
-    const ctxCoinGCAD = addLog({ ...ctx, ownerState: gainGCAD.state }, `コイン+${gainGCAD.gained}`);
+    const ctxCoinGCAD0 = addLog({ ...ctx, ownerState: gainGCAD.state }, `コイン+${gainGCAD.gained}`);
+    const ctxCoinGCAD = gainGCAD.capped > 0 ? addLog(ctxCoinGCAD0, COIN_CAP_LOG) : ctxCoinGCAD0;
     // 手札がなければそのまま終了
     if (ctxCoinGCAD.ownerState.hand.length === 0) return done(ctxCoinGCAD);
     // インタラクティブ捨て（SELECT_TARGET）

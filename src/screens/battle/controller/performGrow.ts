@@ -1,5 +1,5 @@
 import { coinLedger } from '../../../engine/coinAbilityNegation';
-import { applyCoinGain } from '../../../engine/coinGain';
+import { applyCoinGain, coinCapLogOf } from '../../../engine/coinGain';
 import { checkActiveCondition, collectCopiedLrigAutoEffects, collectGrowCostSubstitute, collectGrowPayOptions, growPayCandidateHandIndices, collectGrowCostReductions, divertRestrictedEnergyPlacements } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
@@ -166,8 +166,9 @@ export const performGrow = async (
     // 🆕**§5.3 `O-318`（2026-09-12）＝グロウで得るコインも `applyCoinGain` を通す。**
     // 🔴旧はここで直に足しており、**「このゲーム、あなたは《コイン》を得られない」が素通り**していた
     //   （禁止は engine の `GAIN_COIN` の1箇所でしか効いていなかった）。⚠支払いを先に引いてから獲得を当てる。
-    const growCoinsAfter = applyCoinGain(
-      { ...growBase, coins: Math.max(0, growBase.coins - growCoinCost) }, coinGain).state;
+    const growCoinResult = applyCoinGain(
+      { ...growBase, coins: Math.max(0, growBase.coins - growCoinCost) }, coinGain);
+    const growCoinsAfter = growCoinResult.state;
     let newMyState: PlayerState = consumeFreeGrowThisTurn(growPay.applyTo({
       ...growBase,
       lrig_deck: newLrigDeck,
@@ -226,8 +227,11 @@ export const performGrow = async (
       mkLimitEntry(opponentId, growOp.field.signi.filter(s => (s ?? []).length > 0).length);
     }
     const cardName = card.CardName;
-    const coinLog = coinGain > 0 ? `（コイン+${coinGain}）` : '';
+    // 🆕2026-12-16＝実際に増えた枚数を出す（旧＝印刷値をそのまま出しており、上限で得られなくても「コイン+N」と出ていた）。
+    const coinLog = growCoinResult.gained > 0 ? `（コイン+${growCoinResult.gained}）` : '';
     const logs = [`${cardName}にグロウ${coinLog}`];
+    const growCoinCapLog = coinCapLogOf(growCoinResult);
+    if (growCoinCapLog) logs.push(growCoinCapLog);
     if (growEffectLog) logs.push(growEffectLog);
     // game_grow_draw: グロウ時ドロー（GAIN_ABILITY_THIS_GAME）
     if (newMyState.game_grow_draw && newMyState.deck.length > 0) {

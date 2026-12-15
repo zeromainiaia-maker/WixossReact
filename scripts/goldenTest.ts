@@ -61,7 +61,7 @@ import { collectForcedAttackZones } from '../src/screens/battle/signiAttackGate'
 import { centerLrigAttackBlock } from '../src/screens/battle/lrigAttackGate';
 import { declaredSigniOverride } from '../src/screens/battle/growLogic';
 import { trashActivateVerbLabel } from '../src/screens/battle/trashActivateCost';
-import { applyCoinGain } from '../src/engine/coinGain';
+import { applyCoinGain, COIN_CAP_LOG, coinCapLogOf } from '../src/engine/coinGain';
 import { coinLedger, collectCoinNegationRemovals, isCoinAbility, negateCoinAbility } from '../src/engine/coinAbilityNegation';
 import { clearTurnEndScopedState } from '../src/screens/battle/turnScopedState';
 import { matchesTrashArtsFromLrigDeckCost } from '../src/screens/battle/artsTrashCost';
@@ -11916,6 +11916,21 @@ test('GAIN_COIN 自分1: coins+1', () => {
   const r = run({ type: 'GAIN_COIN', owner: 'self', count: 1 } as EffectAction, ctx);
   eq(r.ownerState.coins, 4, 'coins');
 });
+test('2026-12-16 コインの上限で得られなかったらログ「上限のためコインを取得できませんでした」（ユーザー要望）', () => withSavedCursor(() => {
+  const gain = (coins: number, count: number, extra: Partial<PlayerState> = {}) => run({ type: 'GAIN_COIN', owner: 'self', count } as EffectAction,
+    { ...mkCtx({}, {}), ownerState: { ...mkState({ coins }), ...extra } } as ExecCtx);
+  const full = gain(5, 1);
+  eq(full.ownerState.coins, 5, '5枚から増えている');
+  ok(full.logs.includes(COIN_CAP_LOG), `🔴5枚のとき上限のログが出ない（${JSON.stringify(full.logs)}）`);
+  const part = gain(4, 2);
+  eq(part.ownerState.coins, 5, '上限まで増えていない');
+  ok(part.logs.some(l => l.includes('コイン1枚獲得')) && part.logs.includes(COIN_CAP_LOG), `🔴一部だけ得たとき（${JSON.stringify(part.logs)}）`);
+  ok(!gain(3, 2).logs.includes(COIN_CAP_LOG), '🔴上限に届かないのに上限のログが出る');
+  ok(!gain(0, 1, { game_no_coin_gain: true }).logs.includes(COIN_CAP_LOG), '🔴獲得禁止を上限と書いている');
+  eq(applyCoinGain(mkState({ coins: 4 }), 3).capped, 2, 'capped＝上限で得られなかった枚数');
+  eq(coinCapLogOf(applyCoinGain(mkState({ coins: 5 }), 1)), COIN_CAP_LOG, 'グロウ・アシストグロウが使う判定');
+  eq(coinCapLogOf(applyCoinGain(mkState({ coins: 0, game_no_coin_gain: true }), 1)), null, '禁止は上限ではない');
+}));
 test('GRANT_KEYWORD 自シグニ アサシン: keyword_grants', () => {
   const src = SIGNI;
   const ctx = mkCtx({ signi: [src, null, null] }, {}, src);
