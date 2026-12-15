@@ -9,11 +9,13 @@ interface SystemOverlaysProps {
   ctx: BattleModalCtx;
   expandedPickImgUrl: string | null;
   setShowEndConfirm: Dispatch<SetStateAction<boolean>>;
+  /** 🆕2026-12-15＝デバッグ対戦だけ＝↺ の左に「デバッグ用」ボタンを出す。 */
+  onDebug?: () => void;
 }
 
 export function SystemOverlays(p: SystemOverlaysProps) {
   const { bs, user, battleCardMap, setExpandedPickImgUrl } = p.ctx;
-  const { expandedPickImgUrl, setShowEndConfirm } = p;
+  const { expandedPickImgUrl, setShowEndConfirm, onDebug } = p;
   return (
     <>
       {/* 🆕2026-10-01＝**相手が効果の選択肢を選んでいる間の帯**（画面は塞がない）。
@@ -105,6 +107,17 @@ export function SystemOverlays(p: SystemOverlaysProps) {
       {/* 終了ボタン（常に最前面に固定 — エラーで画面が固まっても操作できる） */}
       {createPortal(
         <div data-choice-peek-allow="" style={{ position: 'fixed', top: 6, right: 8, zIndex: 9998, display: 'flex', gap: 6 }}>
+          {onDebug && (
+            <button data-testid="debug-open" onClick={onDebug}
+              style={{
+                padding: '4px 10px', borderRadius: 4,
+                border: '1px solid #7a5a1a', backgroundColor: 'rgba(60,40,0,0.75)',
+                color: '#ffcf6b', cursor: 'pointer', fontSize: 11,
+              }}
+            >
+              デバッグ用
+            </button>
+          )}
           <button
             onClick={() => window.location.reload()}
             style={{

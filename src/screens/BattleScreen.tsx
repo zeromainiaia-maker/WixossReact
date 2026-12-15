@@ -38,6 +38,8 @@ interface Props {
   myDeckId: string;
   cards: CardData[];
   onBack: () => void;
+  /** 🆕2026-12-15＝デバッグ対戦（右上に「デバッグ用」ボタン＝`battle/debugActions.ts`）。 */
+  debugMode?: boolean;
 }
 
 import {randomInt} from '../engine/rng';
@@ -176,10 +178,13 @@ import {canShowPrivateLog} from './battle/privateLogVisibility';
 import {refreshNoticeOf, type RefreshNoticeKind} from './battle/refreshNotice';
 import {RefreshNoticeModal} from './battle/modals/RefreshNoticeModal';
 import {freeZoneTokenNums, withLiverArtVariants} from './battle/freeZoneTokens';
+import {applyDebugAction, debugInstanceId, type DebugActionId} from './battle/debugActions';
+import {DebugActionsModal} from './battle/modals/DebugActionsModal';
 
 // ─── メインコンポーネント ────────────────────────────────────────────
-export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: Props) {
+export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, debugMode = false }: Props) {
   const leavingRef = useRef(false);
+  const [showDebug, setShowDebug] = useState(false);
   // 盤面の同期（state・書き込みの記録・Realtime・取りこぼしの見張り）＝`battle/hooks/useBattleSync.ts`
   const { bs, setBs, bsRef, persist, pendingCommitsRef, lastCommitUpdatedAtRef, ownCommitsArrived } = useBattleSync({
     roomId,
@@ -4151,6 +4156,24 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
   };
 
 
+  // 🆕2026-12-15＝デバッグ対戦の盤面操作（自分の状態だけを書き換える）。
+  const handleDebugAction = async (id: DebugActionId, pick?: string, declaredCardNum?: string) => {
+    if (!bs || loading) return;
+    const r = applyDebugAction(my, id, {
+      pick, declaredCardNum,
+      newInstanceId: declaredCardNum ? debugInstanceId(declaredCardNum, isHost, Date.now()) : undefined,
+      nameOf: c => battleCardMap.get(c)?.CardName ?? cards.find(x => x.CardNum === getCardNum(c))?.CardName ?? getCardNum(c),
+    });
+    if (!r) return;
+    setLoading(true);
+    try {
+      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: isHost ? 'host_state' : 'guest_state', myState: r.state }));
+      appendBattleLogs([`[デバッグ] ${r.log}`]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const modalCtx: BattleModalCtx = { bs, user, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, pickLongPressTimer, setExpandedPickImgUrl, activeCostMods, myEnergyExtraColors, myEnergyPayPool, myEnergyTrashSubInfo, myWholeEnergySubstitutes, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked, specificCardCostReductions, myArtsPayerCtx };
 
   return (
@@ -4453,9 +4476,12 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack }: 
 
       {/* ===== 観戦表示＋長押し拡大＋終了ボタン ===== */}
       <RefreshNoticeModal kind={refreshNotice} onClose={() => setRefreshNotice(null)} />
-      <SystemOverlays ctx={modalCtx} expandedPickImgUrl={expandedPickImgUrl} setShowEndConfirm={setShowEndConfirm} />
+      <SystemOverlays ctx={modalCtx} expandedPickImgUrl={expandedPickImgUrl} setShowEndConfirm={setShowEndConfirm}
+        onDebug={debugMode ? () => setShowDebug(true) : undefined} />
+      {debugMode && <DebugActionsModal open={showDebug} onClose={() => setShowDebug(false)} my={my} cardMap={battleCardMap}
+        allCards={cards} busy={loading} onApply={(id, pick, declared) => { void handleDebugAction(id, pick, declared); }} />}
       {/* 🆕2026-12-01＝選択画面を一時的に閉じて盤面を見る（閉じている間は他の操作を止める） */}
-      <ChoicePeek />
+      <ChoicePeek right={debugMode ? 180 : 104} />
       {logZoomCard && <CardModal card={logZoomCard} onClose={() => setLogZoomCard(null)} />}
 
     </div>

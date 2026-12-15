@@ -11,6 +11,8 @@ interface Props {
   user: User;
   setViewMode: (mode: ViewMode) => void;
   onCpuBattle: () => void;
+  /** 🆕2026-12-15＝デバッグ対戦（1P・2P を1人で操作）。 */
+  onDebugBattle: () => void;
   /** 🆕「繭の部屋」の一覧に画像と名前を出すためのカード（読み込み中は空）。 */
   cards: CardData[];
   /** 繭の部屋の拡大表示で絵柄違いを出す（`_Variants.csv`）。 */
@@ -25,7 +27,7 @@ const confirmBtn = (bg: string, color: string): React.CSSProperties => ({
   flex: 1, padding: '10px 0', borderRadius: 8, fontSize: 14, cursor: 'pointer', backgroundColor: bg, color, border: '1px solid #333',
 });
 
-export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle, cards, variantCards }: Props) {
+export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle, onDebugBattle, cards, variantCards }: Props) {
   const [showMayuRoom, setShowMayuRoom] = useState(false);
   const [showBugReport, setShowBugReport] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
@@ -100,6 +102,9 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
             {/* 🆕2026-12-05（ユーザー要望）＝スタート画面からの報告（盤面の無い報告＝`ScreenBugReportDialog`）。2026-12-06＝要望も受け付ける。 */}
             <button data-testid="start-bug-report" onClick={() => { setShowMenu(false); setShowBugReport(true); }} style={menuItem('#ff9b9b')}>
               バグ報告・要望
+            </button>
+            <button data-testid="start-debug-battle" onClick={() => { setShowMenu(false); onDebugBattle(); }} style={menuItem('#ffcf6b')}>
+              デバッグ対戦
             </button>
             <button data-testid="start-logout" onClick={() => { setShowMenu(false); setShowLogoutConfirm(true); }} style={{ ...menuItem('#aaa'), borderBottom: 'none' }}>
               ログアウト

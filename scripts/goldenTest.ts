@@ -9,6 +9,8 @@
  * テストの足し方: test('名前', () => { ... assert ... }) を追加するだけ。
  */
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
+import { applyDebugAction, debugCandidates, debugInstanceId, DEBUG_ACTIONS } from '../src/screens/battle/debugActions';
+import { parseDebugFrameParams, debugFrameUrl, DEBUG_GUEST_ID } from '../src/utils/debugBattle';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
 import { effectProtectionMaterials, effectProtectionCtxFields } from '../src/screens/battle/controller/effectProtectionCtx';
 import { cardTypeMatches } from '../src/utils/cardType';
@@ -94995,7 +94997,7 @@ test('2026-12-01 選択画面を閉じて盤面を見る（ChoicePeek）：Battl
   // 🔴なぜ要るか（ユーザー要望）＝選択画面が出ている間は盤面が見えなかった。閉じられる／閉じている間は他の操作をできない／閉じていると分かる。
   //   ⚠DOM が要るので挙動は実機（scripts/archive/verifyChoicePeek.mjs）で確かめた。ここは配線だけを守る。
   const battle = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf-8');
-  ok(/<ChoicePeek \/>/.test(battle), '🔴BattleScreen が ChoicePeek を描いていない');
+  ok(/<ChoicePeek[^>]*\/>/.test(battle), '🔴BattleScreen が ChoicePeek を描いていない');
   const peek = fs.readFileSync(join(root, 'src/screens/battle/ChoicePeek.tsx'), 'utf-8');
   ok(/addEventListener\(t, block, true\)/.test(peek), '🔴閉じている間の操作の遮断（capture 段）が無い');
   ok(peek.includes('選択の途中です') && peek.includes('選択に戻る'), '🔴閉じていることを示す帯が無い');
@@ -105778,6 +105780,56 @@ asyncTest('2026-12-15 スペルカットインで使うアーツも【アンコ�
   eq(`${on.st.lrig_deck.join()}|${on.st.lrig_trash.join()}|${on.st.energy.length}`, 'WX13-015||1', '🔴アンコールしてもルリグデッキに戻らない');
   eq(`${off.st.lrig_deck.join()}|${off.st.lrig_trash.join()}|${off.st.energy.length}`, '|WX13-015|3', '宣言しなければルリグトラッシュへ');
   ok(on.choice?.encore === true && on.choice.costIndices.size === 2, `🔴CPU がカットインでアンコールを宣言しない: ${JSON.stringify(on.choice?.encore)}`);
+});
+
+test('2026-12-15 デバッグ対戦：デバッグ用の盤面操作（debugActions.ts）が置き場を正しく動かす', () => {
+  const base = (): PlayerState => ({
+    deck: ['D1#1', 'D2#1', 'D3#1'], lrig_deck: ['L2#1'], hand: ['H1#1', 'H2#1'], life_cloth: ['F1#1', 'F2#1'],
+    trash: ['T1#1'], lrig_trash: ['LT#1'], energy: ['E1#1'], coins: 4, bonds: [],
+    field: {
+      lrig: ['L0#1'], signi: [['U#1', 'S1#1'], null, ['S3#1']], signi_down: [true, false, false], signi_frozen: [false, false, false],
+      signi_charms: ['C#1', null, null],
+      assist_lrig_l: [], assist_lrig_r: [], check: null, key_piece: null, free_zone: [],
+    },
+  } as unknown as PlayerState);
+  const run = (id: Parameters<typeof applyDebugAction>[1], pick?: string, extra: Partial<Parameters<typeof applyDebugAction>[2]> = {}) => {
+    const r = applyDebugAction(base(), id, { pick, ...extra });
+    if (!r) throw new Error(`${id} が null`);
+    return r.state;
+  };
+  ok(DEBUG_ACTIONS.length === 15, `操作の数: ${DEBUG_ACTIONS.length}`);
+  eq(run('DECK_TO_HAND', 'D2#1').hand.join(), 'H1#1,H2#1,D2#1', 'デッキの好きなカードが手札へ来ない');
+  eq(run('DECK_TO_HAND', 'D2#1').deck.join(), 'D1#1,D3#1', 'デッキから抜けていない');
+  eq(run('DRAW').hand.at(-1), 'D1#1', 'ドローがデッキの一番上（先頭）でない');
+  eq(run('HAND_TO_TRASH', 'H1#1').trash.join(), 'T1#1,H1#1', '捨てたカードがトラッシュへ行かない');
+  eq(run('HAND_TO_LIFE', 'H1#1').life_cloth.at(-1), 'H1#1', 'ライフクロスの一番上（末尾）に加わらない');
+  eq(run('LIFE_TO_HAND', 'F1#1').life_cloth.join(), 'F2#1', 'ライフクロスから抜けていない');
+  eq(run('HAND_TO_DECK_TOP', 'H2#1').deck[0], 'H2#1', 'デッキの一番上（先頭）に戻らない');
+  eq(run('TRASH_TO_HAND', 'T1#1').trash.length, 0, 'トラッシュから抜けていない');
+  eq(run('HAND_TO_ENERGY', 'H1#1').energy.join(), 'E1#1,H1#1', 'エナゾーンに置かれない');
+  eq(run('ENERGY_TO_HAND', 'E1#1').energy.length, 0, 'エナから抜けていない');
+  eq(run('LRIG_TRASH_TO_LRIG_DECK', 'LT#1').lrig_deck.join(), 'L2#1,LT#1', 'ルリグデッキに戻らない');
+  eq(run('GAIN_COIN').coins, 5, 'コインが増えない');
+  ok(applyDebugAction({ ...base(), coins: 5 }, 'GAIN_COIN') === null, '上限（5枚）を超えてコインが増えた');
+  // シグニ＝場から外す funnel（`removeFromField`）を通る＝下のカード・チャームはトラッシュ、ダウン状態は消える
+  const bounced = run('SIGNI_TO_HAND', 'S1#1');
+  eq(bounced.hand.at(-1), 'S1#1', 'シグニが手札に戻らない');
+  ok(bounced.field.signi[0] === null && bounced.trash.includes('U#1') && bounced.trash.includes('C#1'), `下のカード・チャームの後始末: ${JSON.stringify(bounced.field.signi)} / ${bounced.trash.join()}`);
+  ok(bounced.field.signi_down?.[0] === false, 'ゾーンのダウン状態が残った');
+  eq(run('SIGNI_TO_ENERGY', 'S3#1').energy.join(), 'E1#1,S3#1', 'シグニがエナに置かれない');
+  eq(run('SIGNI_TO_TRASH', 'S3#1').field.signi[2], null, 'シグニが場から消えない');
+  eq(debugCandidates(base(), 'signi').join(), 'S1#1,S3#1', 'シグニの候補が各ゾーンの一番上でない');
+  ok(applyDebugAction(base(), 'HAND_TO_TRASH', { pick: 'NOPE#1' }) === null, '置き場に無いカードで操作が通った');
+  // 名前の宣言＝カードそのもの（個体番号ごと）を差し替える・手札の位置は保つ
+  const newId = debugInstanceId('WX01-001', false, 123);
+  ok(newId.startsWith('WX01-001#gd'), `個体番号: ${newId}`);
+  eq(run('DECLARE_NAME', 'H1#1', { declaredCardNum: 'WX01-001', newInstanceId: newId }).hand.join(), `${newId},H2#1`, '宣言したカードに差し替わらない');
+  // フレームの URL（1P／2P）
+  const url = debugFrameUrl('/', { roomId: 'r1', deckId: 'd1', side: 'guest' });
+  const back = parseDebugFrameParams(url.slice(url.indexOf('?')));
+  eq(JSON.stringify(back), JSON.stringify({ roomId: 'r1', deckId: 'd1', side: 'guest' }), 'フレームの URL を読み戻せない');
+  ok(parseDebugFrameParams('?room=r1') === null, 'フレームでない URL をフレームと読んだ');
+  ok(DEBUG_GUEST_ID !== '00000000-0000-0000-0000-000000000001', '🔴デバッグの 2P が CPU と同じ ID（CPU が動き出す）');
 });
 
 void (async () => {

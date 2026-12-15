@@ -21,6 +21,11 @@ import { shouldGoToStartOnSignIn } from './utils/authNav';
 import { cardImageUrl } from './utils/cardImageUrl';
 import { defaultArtNum, withArt } from './utils/cardArtVariants';
 import { setTokenCatalog } from './utils/cardTokens';
+import DebugBattleScreen, { type DebugRoom } from './screens/DebugBattleScreen';
+import { DEBUG_GUEST_ID, DEBUG_FRAME_EXIT_MESSAGE, parseDebugFrameParams } from './utils/debugBattle';
+
+/** 🆕2026-12-15＝デバッグ対戦のフレーム（iframe）の中で開かれたか（`utils/debugBattle.ts`）。 */
+const debugFrame = parseDebugFrameParams(window.location.search);
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -38,6 +43,7 @@ export default function App() {
   const [battleRoomId, setBattleRoomId] = useState<string | null>(null);
   const [battleDeckId, setBattleDeckId] = useState<string | null>(null);
   const [battleOppArtOverrides, setBattleOppArtOverrides] = useState<Record<string, string>>({});
+  const [debugRoom, setDebugRoom] = useState<DebugRoom | null>(null);
   // 🆕2026-11-30＝カードのお気に入り（★／♡）＝「カード一覧」とデッキ編成で共有（`card_favorites`）。
   const { favorites, toggleFavorite } = useCardFavorites(user);
 
@@ -54,6 +60,14 @@ export default function App() {
       signedInUserId = u?.id ?? null;
       setUser(u);
 
+      // 🆕2026-12-15＝デバッグ対戦のフレームは、URL の部屋・デッキ・席でそのまま対戦画面を開く（復帰・画面遷移はしない）。
+      if (u && debugFrame) {
+        setBattleRoomId(debugFrame.roomId);
+        setBattleDeckId(debugFrame.deckId);
+        setViewMode('BATTLE');
+        setLoading(false);
+        return;
+      }
       if (u) {
         // 🆕2026-09-22＝**CPU観戦中のリロードは観戦へ戻す**（記録は IndexedDB＝`utils/spectateStore.ts`）。
         //   🔑**対戦中ルームへの復帰より先に見る**＝この印は観戦画面に入ったときにだけ立つ（＝いちばん最近の行き先）。
@@ -72,6 +86,13 @@ export default function App() {
           .limit(1);
 
         const room = (data as { id: string; host_id: string; guest_id: string | null; host_deck_id: string | null; guest_deck_id: string | null }[] | null)?.[0];
+        // 🆕2026-12-15＝デバッグ対戦の部屋（ゲストが架空の ID）はデバッグ対戦の画面（2つのフレーム）へ戻す。
+        if (room && room.guest_id === DEBUG_GUEST_ID && room.host_deck_id && room.guest_deck_id) {
+          setDebugRoom({ roomId: room.id, hostDeckId: room.host_deck_id, guestDeckId: room.guest_deck_id });
+          setViewMode('DEBUG_BATTLE');
+          setLoading(false);
+          return;
+        }
         if (room) {
           const deckId = (room.host_id === u.id ? room.host_deck_id : room.guest_deck_id) ?? null;
           if (deckId) {
@@ -103,7 +124,7 @@ export default function App() {
       setUser(u);
       if (!u) {
         setViewMode('LOGIN');
-      } else if (goStart) {
+      } else if (goStart && !debugFrame) {
         // 新規ログイン時だけスタート画面へ（リロード復元は init() が担当）。
         // ⚠タブが前面に戻ったときの `SIGNED_IN`（同じユーザー）では動かさない＝対戦・デッキ編集を閉じない。
         setViewMode('START');
@@ -295,7 +316,7 @@ export default function App() {
   return (
     <>
       {viewMode === 'LOGIN' && <LoginScreen />}
-      {viewMode === 'START' && user && <StartScreen user={user} setViewMode={setViewMode} onCpuBattle={() => setViewMode('MATCHMAKING')} cards={cards} variantCards={variantCards} />}
+      {viewMode === 'START' && user && <StartScreen user={user} setViewMode={setViewMode} onCpuBattle={() => setViewMode('MATCHMAKING')} onDebugBattle={() => { setDebugRoom(null); setViewMode('DEBUG_BATTLE'); }} cards={cards} variantCards={variantCards} />}
       {viewMode === 'DECK_LIST' && user && (
         <DeckListScreen
           decks={decks}
@@ -360,6 +381,16 @@ export default function App() {
           <SpectateScreen decks={decks} cards={allCards} variantCards={variantCards} folderThumbnails={folderThumbnails} myUserId={user.id} onBack={() => setViewMode('START')} />
         )
       )}
+      {viewMode === 'DEBUG_BATTLE' && user && (
+        allCards.length === 0 ? (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', color: '#fff' }}>
+            カードデータを読み込み中…
+          </div>
+        ) : (
+          <DebugBattleScreen user={user} decks={decks} cards={allCards} resumeRoom={debugRoom}
+            onBack={() => { setDebugRoom(null); setViewMode('START'); }} />
+        )
+      )}
       {viewMode === 'BATTLE' && user && battleRoomId && battleDeckId && (
         // カードマスタ（CSV/effects）の非同期fetchが未完了のままBattleScreenをマウントすると、
         // battleCardMap が空→全シグニのパワーが0と誤判定され盤面が誤バニッシュされる。
@@ -370,11 +401,16 @@ export default function App() {
           </div>
         ) : (
           <BattleScreen
-            user={user}
+            // 🆕2026-12-15＝デバッグ対戦の 2P のフレームは ID だけ架空のゲストに差し替える（認証は自分のまま＝ホストの権限で書ける）。
+            user={debugFrame?.side === 'guest' ? { ...user, id: DEBUG_GUEST_ID } : user}
             roomId={battleRoomId}
             myDeckId={battleDeckId}
             cards={battleCards}
-            onBack={() => { setBattleRoomId(null); setBattleDeckId(null); setViewMode('START'); }}
+            debugMode={!!debugFrame}
+            onBack={() => {
+              if (debugFrame) { window.parent.postMessage(DEBUG_FRAME_EXIT_MESSAGE, window.location.origin); return; }
+              setBattleRoomId(null); setBattleDeckId(null); setViewMode('START');
+            }}
           />
         )
       )}

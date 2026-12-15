@@ -19,6 +19,8 @@ import { PEEK_VIEW_ATTR, setPeekViewOnly } from './peekViewOnly';
 export const OVERLAY_MIN_Z = 3200;
 const HIDDEN_ATTR = 'data-choice-peek-hidden';
 const UI_ATTR = 'data-choice-peek-ui';
+/** 🆕2026-12-15＝選択画面として数えない全画面の要素に付ける印（デバッグ用の操作パネル）。 */
+export const PEEK_UI_ATTR = UI_ATTR;
 const BLOCKED_EVENTS = ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'touchstart', 'touchend', 'contextmenu'] as const;
 
 /** 選択画面（全画面のオーバーレイ）の要素。純関数ではないが DOM だけを読む。 */
@@ -58,7 +60,8 @@ function isAllowedWhilePeeking(t: Element): boolean {
   return !!zoom && !zoom.querySelector('[data-testid^="card-action-"]');
 }
 
-export function ChoicePeek() {
+/** @param right 「盤面を見る」の右端の位置（右上のボタン群が増えたら左へずらす＝デバッグ対戦）。 */
+export function ChoicePeek({ right = 104 }: { right?: number } = {}) {
   const [hasOverlay, setHasOverlay] = useState(false);
   const [peeking, setPeeking] = useState(false);
   const peekingRef = useRef(false);
@@ -120,7 +123,7 @@ export function ChoicePeek() {
         <button {...{ [UI_ATTR]: '' }} data-testid="choice-peek-open" type="button"
           onClick={() => setPeeking(true)}
           // ⚠右上の ↺・終了（`SystemOverlays`・top 6 / right 8）と被らないよう、その左に置く。
-          style={{ position: 'fixed', top: 6, right: 104, zIndex: 10001, padding: '4px 10px', borderRadius: 4,
+          style={{ position: 'fixed', top: 6, right, zIndex: 10001, padding: '4px 10px', borderRadius: 4,
             border: '1px solid rgba(255,255,255,0.5)', backgroundColor: 'rgba(30,30,40,0.92)', color: '#fff',
             fontSize: 11, fontWeight: 'bold', cursor: 'pointer' }}>
           盤面を見る
