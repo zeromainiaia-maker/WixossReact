@@ -105591,9 +105591,18 @@ test('2026-12-14 【絆自】【チーム自】・「ダウン状態の場合」
 test('2026-12-14 「〜の場合」は解決時に見る（WXK08-045・PR-204・PR-238）', () => {
   const beat = effectsMap.get('WXK08-045')!.find(e => e.effectId === 'WXK08-045-E1')!;
   eq(beat.resolveCondition?.type, 'BEAT_CONDITION', 'ビート3枚は解決時');
-  for (const n of ['PR-204', 'PR-238']) {
-    const j = JSON.stringify(effectsMap.get(n)!.find(e => e.effectId === `${n}-E1`));
-    ok(j.includes('"resolveCondition":{"type":"NO_OTHER_ARTS_USED_THIS_TURN"'), `🔴${n}: 「他のアーツを使用していない場合」がどこからも読まれない形に戻っている`);
+  {
+    const j = JSON.stringify(effectsMap.get('PR-204')!.find(e => e.effectId === 'PR-204-E1'));
+    ok(j.includes('"resolveCondition":{"type":"NO_OTHER_ARTS_USED_THIS_TURN"'), '🔴PR-204: 「他のアーツを使用していない場合」がどこからも読まれない形に戻っている');
+  }
+  {
+    // 2026-12-16＝PR-238 は条件が「ルリグトラッシュに置く」までにかかり、「その後、デッキが0枚ならアップ」は無条件（原文）。
+    //   能力全体の resolveCondition だと、他のアーツを使ったターンにアップまで止まっていた。
+    const sub238 = (effectsMap.get('PR-238')!.find(e => e.effectId === 'PR-238-E1')!.action as unknown as { abilities: CardEffect[] }).abilities[0];
+    ok(!sub238.resolveCondition, '🔴PR-238: 条件が能力全体にかかっている（デッキ0枚のアップまで止まる）');
+    const steps = (sub238.action as unknown as { steps: Array<{ type: string; condition?: { type: string }; then?: { type: string } }> }).steps;
+    eq(steps[0]?.type === 'CONDITIONAL' ? steps[0].condition?.type : undefined, 'NO_OTHER_ARTS_USED_THIS_TURN', 'PR-238: 他のアーツの条件は解決時に CONDITIONAL で見る');
+    eq(steps[steps.length - 1]?.then?.type, 'UP', 'PR-238: デッキ0枚のアップは条件の外');
   }
   const sub = (effectsMap.get('PR-204')!.find(e => e.effectId === 'PR-204-E1')!.action as unknown as { abilities: CardEffect[] }).abilities[0];
   const r = executeEffect(sub, { ...mkCtx({}, {}, 'WX01-001'), ownerState: { ...mkState({ lrig: ['WX01-001'] }), turn_arts_used_names: ['ほかのアーツ'] } as PlayerState });
