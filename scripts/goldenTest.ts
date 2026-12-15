@@ -93069,7 +93069,7 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
     ok(!!c.name && !!c.type, `${c.num} の名前・種類が空`);
   }
   // 🆕2026-12-16（ユーザー決定）＝エラッタカード（テキスト変更前の印刷）＝カードデータにも絵柄違いにも無い・本体は別の印刷。
-  eq(MAYU_ROOM_ERRATUM_ART.map(c => c.num).join(","), "WX03-032", "エラッタカードの一覧が変わった（変えたらここも更新）");
+  eq(MAYU_ROOM_ERRATUM_ART.map(c => c.num).join(","), "WX03-032,PR-093,PR-097", "エラッタカードの一覧が変わった（変えたらここも更新）");
   const erratumVariantText = fs.readFileSync(variantsCsvPath(), "utf-8");
   for (const c of MAYU_ROOM_ERRATUM_ART) {
     ok(!cardMap.has(c.num), `🔴エラッタカード ${c.num} がカードデータに入っている`);
@@ -93078,6 +93078,9 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
     ok(!MAYU_ROOM_NOT_IMPLEMENTED.some(n => n.num === c.num), `${c.num} が実装しないカードにも載っている`);
     const dk = deckFromRow({ id: "e", name: "e", main_deck: [c.num, c.num], lrig_deck: [], thumbnail_card_num: c.num });
     eq(dk.mainDeck.join(","), `${c.replacedBy},${c.replacedBy}`, `🔴保存済みデッキの ${c.num} が本体へ付け替わらない`);
+    // 絵柄として選んで保存したデッキも本体の絵柄で出す（PR-093・PR-097＝もとは絵柄違い）。
+    const body = cardMap.get(c.replacedBy)!;
+    eq(withArt(body, c.num).ImgURL, body.ImgURL, `🔴保存済みの絵柄の指定 ${c.num} がまだ使われる`);
     eq(dk.artOverrides?.[c.replacedBy], undefined, `🔴エラッタカード ${c.num} の絵柄が残っている（使用できない絵柄）`);
   }
   // 既存デッキの警告
@@ -93086,7 +93089,7 @@ test('繭の部屋：禁止・制限・同時使用不可がデッキ編成に�
 }));
 
 test('2026-12-16 誤表記カード：12枚が実在・訂正の手がかりが本文にある・表示している絵柄で判定（ユーザー決定）', () => withSavedCursor(() => {
-  eq(MISPRINT_CARDS.length, 12, "誤表記カードの数が変わった（変えたらここも更新）");
+  eq(MISPRINT_CARDS.length, 14, "誤表記カードの数が変わった（変えたらここも更新）");
   const vRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), "utf-8").replace(/^\uFEFF/, ""), { header: true, skipEmptyLines: true }).data;
   for (const m of MISPRINT_CARDS) {
     const body = cardMap.get(m.num);

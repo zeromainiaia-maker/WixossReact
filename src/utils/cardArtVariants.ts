@@ -1,6 +1,10 @@
 import type { CardData } from '../types';
 import artRepresentatives from '../data/artRepresentatives.json';
 import { cardImageFileName } from './cardImageUrl';
+import erratumArtCards from '../data/erratumArtCards.json';
+
+/** 🆕2026-12-16（ユーザー決定）＝使えない絵柄（エラッタ前の印刷）。保存済みのデッキが選んでいても本体の絵柄で出す。 */
+const UNUSABLE_ART_NUMS = new Set(erratumArtCards.map(c => c.num));
 
 /**
  * 🆕2026-12-02（ユーザー要望）＝**拡大表示で絵柄を切り替える**ための絵柄の一覧。
@@ -39,7 +43,7 @@ export function artImageUrl(anyImgUrl: string, artNum: string): string {
 
 /** デッキで選んだ絵柄（`art_overrides`）を反映したカード。選んでいなければそのまま（＝代表絵柄）。 */
 export function withArt(card: CardData, artNum: string | undefined): CardData {
-  if (!artNum || artNum === defaultArtNum(card.CardNum)) return card;
+  if (!artNum || artNum === defaultArtNum(card.CardNum) || UNUSABLE_ART_NUMS.has(artNum)) return card;
   return { ...card, ImgURL: artImageUrl(card.ImgURL, artNum) };
 }
 
