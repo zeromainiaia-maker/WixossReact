@@ -456,7 +456,7 @@ export const SIGNI_STACK_OFFSET = 4;
 // シグニの状態キーワードを盤面バッジで表示する定義（感染「V」と同様の視認性向上）。
 // 表示順は配列順（上から）。label は省スペースのため短縮表記。
 const KEYWORD_BADGES: { keyword: string; label: string; fg: string; bg: string }[] = [
-  { keyword: 'アサシン', label: '刺', fg: '#fff', bg: 'rgba(150,0,90,0.9)' },
+  { keyword: 'アサシン', label: '殺', fg: '#fff', bg: 'rgba(150,0,90,0.9)' },
   { keyword: 'Sランサー', label: 'S槍', fg: '#fff', bg: 'rgba(170,30,30,0.9)' },
   { keyword: 'ランサー', label: '槍', fg: '#fff', bg: 'rgba(170,30,30,0.9)' },
   { keyword: 'トリプルクラッシュ', label: '3C', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },

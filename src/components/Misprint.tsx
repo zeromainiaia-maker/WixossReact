@@ -15,7 +15,8 @@ export function MisprintBadge({ card, size = 18, style }: {
       data-testid={`misprint-badge-${m.num}`}
       title="誤表記カード（公式の誤表記の告知があります）"
       style={{
-        position: 'absolute', top: Math.max(1, Math.round(size / 6)), right: Math.max(1, Math.round(size / 6)), zIndex: 2,
+        // 🆕2026-12-16（ユーザー要望）＝印の半分の高さぶん下げる。
+        position: 'absolute', top: Math.max(1, Math.round(size / 6)) + Math.round(size / 2), right: Math.max(1, Math.round(size / 6)), zIndex: 2,
         width: size, height: size, borderRadius: '50%', backgroundColor: '#d32f2f', color: '#fff',
         border: '1px solid #fff', boxShadow: '0 1px 3px rgba(0,0,0,0.6)',
         fontSize: Math.round(size * 0.62), fontWeight: 'bold', lineHeight: `${size}px`, textAlign: 'center',
