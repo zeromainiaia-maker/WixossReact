@@ -314,7 +314,7 @@ import { cheerCardOf, moveToCheerZone, CHEER_ZONE, fieldSigniStacks as fieldSign
 import { applyUpPhaseToField as applyUpPhaseToFieldCheer } from '../src/screens/battle/upPhase';
 import { canAffordDeclarationCost, declarationScalingCost } from '../src/screens/battle/cpuDeclarationCost';
 import { collectCutinCandidates, counterOnlyInChoice, recordActivatedUsage } from '../src/screens/battle/cutinCandidates';
-import { cpuCanAutoPayCutin, cutinCounterGain, pickCpuCutin } from '../src/screens/battle/cpuCutin';
+import { cpuCanAutoPayCutin, cutinCounterGain, cutinEffectGain, pickCpuCutin } from '../src/screens/battle/cpuCutin';
 import { listOffFieldActivatableEffects } from '../src/screens/battle/offFieldActivateGate';
 import { emptyHandActivateSelections, payHandActivateCost } from '../src/screens/battle/handActivateCost';
 import { emptyTrashActivateSelections, payTrashActivateCost } from '../src/screens/battle/trashActivateCost';
@@ -98481,7 +98481,7 @@ test('§5.7 S-24 マリガン：自己対戦も引き直す／レベル1を優�
     '🔴自己対戦が `applyMulligan` を直に呼ぶ経路に戻っている（＝戻す札が空の固定に戻せる）');
   ok(/initialLogs: setup\.logs/.test(harness),
     '🔴マリガンのログを対戦ログへ渡していない＝`census:play` の `mulligan` が自己対戦で0件になる');
-  ok(/createHeadlessIo\(persist, d\.initialLogs \?\? \[\]\)/.test(
+  ok(/createHeadlessIo\(persist, d\.initialLogs \?\? \[\](, initial\.host_id)?\)/.test(
     fs.readFileSync(join(root, 'src/screens/battle/controller/headlessMatch.ts'), 'utf-8')),
   '🔴ヘッドレスのログが対戦開始前の分を引き継いでいない');
 }));
@@ -99977,6 +99977,47 @@ test('§5.6 C-11 カットインの判断が「相手のスペルの危険度」
   eq(CPU_POLICIES['legacy-cutin'].cutinGainMin, Number.NEGATIVE_INFINITY, '🔴`legacy-cutin` が「常に打ち消す」になっていない');
   const turnSrcC11 = fs.readFileSync(join(root, 'src/screens/battle/controller/cpuTurn.ts'), 'utf-8');
   ok(/lookahead: \{ \.\.\.cpuLookahead/.test(turnSrcC11), '🔴CPU がカットイン窓へ先読みを渡していない＝`C-11` の判断が死んでいる');
+}));
+
+test('2026-12-16 CPU は打ち消さないカットインも得になるときだけ使う（CPU観戦の報告 d89c5d5b＝《奇奇怪怪》で相手のシグニを＋5000）', () => withSavedCursor(() => {
+  // `WX01-024`《奇奇怪怪》「シグニ１体を対象とし、ターン終了時まで、それのパワーを＋5000する。」（スペルカットイン・打ち消しなし）
+  const cm = cardMap as Map<string, CardData>;
+  const ARTS = 'WX01-024';
+  const SPELL = 'WD01-018'; // 《噴流する知識》＝カードを１枚引く
+  const eff = (effectsMap.get(ARTS) ?? []).find(e => e.effectType === 'ACTIVATED')!;
+  ok(!!eff && !JSON.stringify(eff.action).includes('COUNTER_SPELL'), '前提崩れ＝奇奇怪怪に打ち消しがある');
+  const lctx: LookaheadCtx = { cardMap: cm, effectsOf: id => effectsMap.get(id) ?? [], turnPhase: 'MAIN', isCpuTurn: false };
+  const pick = (cpuSigni: (string | null)[], withLookahead = true) => {
+    const cpu = { ...mkState({ signi: cpuSigni }), lrig_deck: [ARTS], energy: fill(10) } as PlayerState;
+    const human = mkState({ signi: [SIGNI_P12000, null, null] });
+    return pickCpuCutin({
+      my: cpu, op: human, cpuId: 'CPU',
+      pendingSpell: { card_num: SPELL, caster_id: 'HUMAN', kind: 'spell' } as never,
+      hostState: human, guestState: cpu, hostId: 'HUMAN',
+      turnPhase: 'MAIN', isMyTurn: false, cardMap: cm, effectsMap,
+      cards: [...cm.values()], energyPoolNums: cpu.energy, isAffordable: () => true, lrigClass: '',
+      ...(withLookahead ? { lookahead: lctx } : {}),
+    } as never);
+  };
+  // 🔴報告そのもの＝自分の場が空（上げるシグニが相手のしかない）のに使った。
+  eq(pick([null, null, null]), null, '🔴自分の場が空なのに打ち消さないカットインを使った（相手のシグニを上げる）');
+  // 得の計算＝使った盤面 − 使わない盤面（＋アーツの値段の足し戻し）が閾値に届かない。
+  const cand = { kind: 'effect' as const, card: cm.get(ARTS)!, instanceId: ARTS, source: 'lrig_deck' as const, effect: eff, countersSpell: false };
+  const g = cutinEffectGain({ candidate: cand, costCount: 1, cpu: { ...mkState({}), lrig_deck: [ARTS], energy: fill(10) } as PlayerState, opp: mkState({ signi: [SIGNI_P12000, null, null] }), lookahead: lctx });
+  ok(g.gain < DEFAULT_CPU_POLICY.cutinGainMin, `🔴場が空のときの＋5000 を得と見ている（${g.gain}）`);
+  // 反転確認＝先読みを渡さない（旧挙動の経路）は従来どおり使う。
+  ok(!!pick([null, null, null], false), '反転確認: 先読みが無いときの従来の経路が変わった');
+}));
+
+test('2026-12-16 CPU観戦のログ：行為者の分かる行は host（A）から見た [自分]／[相手]・鏡の席の書き込みは席を戻す（報告 d89c5d5b）', () => withSavedCursor(() => {
+  const { io, logs } = createHeadlessIo({ commit: async () => ({ error: null }), fetchState: async () => ({ data: null, error: null }), remove: async () => ({ error: null }) } as never, [], 'HOST');
+  io.appendLogs(['[自分] 噴流する知識を使用'], { actor: 'GUEST' });
+  io.appendLogs(['[相手] 奇奇怪怪を使用'], { actor: 'HOST' });
+  io.appendLogs(['[自分] 行為者なし']);
+  eq(logs.join(' / '), '[相手] 噴流する知識を使用 / [自分] 奇奇怪怪を使用 / [自分] 行為者なし', '🔴行為者の席で [自分]／[相手] を揃えていない（B のスペルが [A] と出る）');
+  const src = fs.readFileSync(join(root, 'src/screens/battle/controller/headlessMatch.ts'), 'utf-8');
+  ok(src.includes('createHeadlessIo(persist, d.initialLogs ?? [], initial.host_id)'), '🔴ヘッドレスの I/O に host の ID を渡していない');
+  ok(/const mirrorIo = \{[\s\S]*?appendLogs:/.test(src), '🔴鏡の席の書き込みがログの席を戻していない');
 }));
 
 test('§5.6 C-12 ピース応答窓で CPU が応答する（窓を閉じる口が無いなら応答しない）', () => withSavedCursor(() => {

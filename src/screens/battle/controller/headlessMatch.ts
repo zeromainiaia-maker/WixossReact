@@ -169,7 +169,7 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     throw new Error(`createHeadlessMatch: guest_id は CPU_PLAYER_ID である必要がある（${initial.guest_id}）`);
   }
   const persist = createMemoryPersist(initial);
-  const { io, logs } = createHeadlessIo(persist, d.initialLogs ?? []);
+  const { io, logs } = createHeadlessIo(persist, d.initialLogs ?? [], initial.host_id);
   const row = () => persist.current()!;
   const cpuPlan = d.cpuPlan ?? normalizeCpuDeckPlan(undefined);
   /** 🆕§5.7 `S-23`＝その席の作戦データ（`cpuPlans` が無ければ従来どおり1つを共有）。 */
@@ -370,6 +370,11 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     const mirrorIo = {
       ...io,
       commit: (patch: Partial<BattleStateRow>) => persist.commit(mirrorSeats(patch, hostId, guestId)),
+      // 🆕2026-12-16（CPU観戦の報告 `d89c5d5b`）＝**ログも鏡から戻す**＝鏡の中の [自分]／[相手] と行為者の ID は席が入れ替わっている
+      //   （旧＝B が使ったスペルが「[A] 噴流する知識を使用」と出た）。
+      appendLogs: (lines: string[], opts?: { defer?: boolean; actor?: string; perspective?: boolean }) => io.appendLogs(
+        opts?.actor ? lines : lines.map(l => (l.startsWith('[自分]') ? `[相手]${l.slice(4)}` : l.startsWith('[相手]') ? `[自分]${l.slice(4)}` : l)),
+        opts?.actor ? { ...opts, actor: opts.actor === hostId ? guestId! : opts.actor === guestId ? hostId : opts.actor } : opts),
     };
     const mirroredCtx = () => ctxOf(mirrored(), hostId, mirrorIo);
     actor = 'host';

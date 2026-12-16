@@ -33,7 +33,7 @@ export interface BattleIo {
 }
 
 /** ヘッドレス用の I/O（メモリ上の `BattlePersist` ＋ 配列ロガー ＋ no-op ロック）。 */
-export function createHeadlessIo(persist: BattlePersist, initialLogs: readonly string[] = []): { io: BattleIo; logs: string[] } {
+export function createHeadlessIo(persist: BattlePersist, initialLogs: readonly string[] = [], hostId?: string): { io: BattleIo; logs: string[] } {
   // 🆕§5.7 `S-24`＝**対戦開始前に積まれたログ（マリガン）を引き継ぐ**＝
   //   ハーネスは対戦開始の段を `createHeadlessMatch` の外で組むので、その行の `game_logs` が続きの起点になる。
   const logs: string[] = [...initialLogs];
@@ -42,7 +42,14 @@ export function createHeadlessIo(persist: BattlePersist, initialLogs: readonly s
     io: {
       commit: (patch: Partial<BattleStateRow>) => persist.commit(patch),
       // 🆕2026-12-16＝行の持ち主の印（`withLogActor`）は外して積む（ヘッドレスのログは本文だけ）。
-      appendLogs: (lines) => { logs.push(...lines.map(l => splitLogActor(l).text)); },
+      // 🆕2026-12-16（CPU観戦の報告 `d89c5d5b`＝B のスペルが「[A] 噴流する知識を使用」と出た）＝行頭の [自分]／[相手] は
+      //   **書いた席から見た表記**（ヘッドレスでは CPU の相手の席＝席ごとに変わる）。観戦は [自分]＝A（host）と読むので、
+      //   行為者（`opts.actor`）が分かる行は host から見た表記に揃える。⚠本文は触らない（不変条件の検査が読む）。
+      appendLogs: (lines, opts) => { logs.push(...lines.map(l => {
+        const text = splitLogActor(l).text;
+        if (!hostId || !opts?.actor || !/^\[(自分|相手)\]/.test(text)) return text;
+        return `${opts.actor === hostId ? '[自分]' : '[相手]'}${text.slice('[自分]'.length)}`;
+      })); },
       flushLogs: async () => {},
       setLoading: () => {},
     },

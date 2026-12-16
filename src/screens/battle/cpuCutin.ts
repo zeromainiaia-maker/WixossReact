@@ -212,6 +212,24 @@ export function cutinCounterGain(p: {
 }
 
 /**
+ * 🆕2026-12-16（バグ報告 `d89c5d5b`＝「CPU が無闇にスペルカットインをしている・相手のパワーを上げている」）＝
+ *   **打ち消さないカットインの得**＝使った盤面 − 使わない盤面（スペルはどちらでも解決されるので差に出ない）。
+ * 🔴旧＝打ち消さない候補は点数を付けず**必ず使っていた**（2026-12-04 に打ち消しを持たないアーツが「打ち消さない候補」に
+ *   分かれてから、相手がスペルを使うたびに《奇奇怪怪》（シグニ１体のパワー＋5000）などを撃ち、自分の場が空なら相手のシグニを上げていた）。
+ * 閾値は打ち消しと同じ `cutinGainMin`（使い切りの札1枚の値段込み）＝アーツの値段は足し戻す（`cutinCounterGain` と同じ）。
+ */
+export function cutinEffectGain(p: {
+  candidate: EffectCutinCandidate; costCount: number; cpu: PlayerState; opp: PlayerState; lookahead: LookaheadCtx;
+}): CutinCounterScore {
+  const resolve = evaluateBoard(p.cpu, p.opp, p.lookahead);
+  const counter = scoreAfterCutin(p.candidate, p.costCount, p.cpu, p.opp, p.lookahead);
+  const artsRefund = p.candidate.source === 'lrig_deck' && p.candidate.card.Type === 'アーツ'
+    ? (p.lookahead.policy?.boardWeights ?? DEFAULT_CPU_POLICY.boardWeights).artsKept ?? 0
+    : 0;
+  return { resolve, counter, gain: counter - resolve + artsRefund };
+}
+
+/**
  * 🆕§5.6 `C-13`＝レゾナのカットイン候補に、支払いと配置先を組んで返す（組めなければ `null`）。
  * ⚠**リミットの式は人間のモーダル（`ResonaSummonModal`）と同じ**＝`fieldSigniTotal - 払って空く枠 + Lv > lrigLimit` なら出せない。
  *   🔑材料（`budget`）は `cpuSummonBudget` の1本＝**ここで写経しない**（`listCpuResonas` と同じ数字を使う）。
@@ -286,6 +304,9 @@ export function pickCpuCutin(p: CpuCutinPickInput): CpuCutinChoice | null {
         candidate: x.candidate, costCount: x.costIndices.size,
         cpu: p.my, opp: p.op, spellCardNum, lookahead: p.lookahead,
       })
+      // 🆕2026-12-16＝打ち消さない候補も**使う得**を測る（旧＝点数なし＝必ず使っていた）。⚠ピース窓は従来どおり（窓の意味が違う）。
+      : (p.lookahead && !isPieceWindow)
+      ? cutinEffectGain({ candidate: x.candidate, costCount: x.costIndices.size, cpu: p.my, opp: p.op, lookahead: p.lookahead })
       : null,
   })).filter(x => x.score === null || x.score.gain >= gainMin);
   if (scored.length > 0) {
