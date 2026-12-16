@@ -1,5 +1,14 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-16 レベル以外の数の宣言を数字の入力にする（ユーザー指示・`O-595`・v0.899）
+
+- 新しい対話の形＝`CHOOSE{numberInput:{min,max,action}}`＝画面はボタンではなく入力欄（`modals/DeclareNumberInput.tsx`・読み取りは純関数 `declareNumberInput.ts`＝全角可・範囲外は決定できない）。画面は `numin_<数>` を送り、`resumeChoose` が `action`（`value` を持つ STUB）の `value` を入力した数にして実行する（範囲外は丸める）。`options` は CPU と自動回答の代表値として残した（画面には出さない）。
+- `WX06-014-E1`（デッキの上から宣言した枚数をトラッシュ）＝0〜99・`clampToDeck`＝デッキの残り枚数以上なら残り枚数（`SET_DECLARED_NUMBER`）。0 を宣言したときのログを「デッキなし」から「0枚」に。
+- `SPDi43-27-E2`（シャドウのパワー）＝0〜99999（`execSequence` の横取りが出す）。宣言値は `declared_number` に入れ、続きの付与（`declaredNumberPowerEq`）がそれを読む（旧＝選択肢ごとにパワーを焼き込んだ付与を持っていた）。
+- `WXK02-002-E3`（相手が使ったアーツの回数を相手が宣言）＝0〜99。🔴相手が答える宣言にコストの無い応答の印（`costlessOpponentChoice`）が無く、相手の画面の答えが支払いの経路（`resumeOpponentPayOptional`）へ流れていた＝付けた。
+- データ＝`manualEffects.ts`（WX06-014-E1 を MANUAL で追加・WXK02-002-E3 に `numberInput`）→ `syncManualLive.ts`。逆翻訳に入力の範囲を描いた。
+- 検証＝golden（入力の読み取り・3枚それぞれ・範囲外の丸め・相手の応答の経路）・`npm run gates` 全緑。🔴実機（入力欄の画面）は未確認。
+
 ## 2026-12-16 数字の宣言で 0 を選べない（WD03-006 の報告・v0.898）
 
 - 真因＝「数字１つを宣言する」の選択肢を 1〜5 で作っていた（Lv0 のシグニ WXK05-047《ムゲン》がいる）。同じ形が4つ＝`TK3_DECLARE_DISCARD`（WD03-006 ほか3効果）・`DECLARE_NUMBER`（27カード）・`DECLARE_NUMBER_PLAIN`（6カード）・`DECLARE_TWO_GUARD_LEVELS`（WD21-009）。「対戦相手のセンタールリグのレベル以下の数字」の下限も 1 だった（0 も「以下」）。parser の「N以外の数字」も 0 を落としていた（live の該当なし）。

@@ -6578,7 +6578,8 @@ function resolveDynamicShadowKeyword(kw: string, ctx: ExecCtx): string {
     return level !== undefined && !isNaN(level) ? encodeShadowKeyword({ levelEq: level }) : '';
   }
   if (scope.declaredNumberPowerEq) {
-    const pw = ctx.seqVars?.declaredNumber;
+    // 🆕2026-12-16＝数字の入力は `SET_DECLARED_NUMBER`（`declared_number`）に入る（`SPDi43-27-E2`）。
+    const pw = ctx.seqVars?.declaredNumber ?? ctx.ownerState.declared_number;
     return pw !== undefined && !isNaN(pw) ? encodeShadowKeyword({ powerEq: pw }) : '';
   }
   // 🆕2026-11-27（WX26-P2-067/070/074）＝【シャドウ（この方法で宣言したカード名のシグニ）】。
@@ -7563,20 +7564,15 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
         && i + 1 < a.steps.length && a.steps[i + 1]?.type === 'GRANT_KEYWORD') {
       const grantDN = a.steps[i + 1] as GrantKeywordAction;
       const remaining = a.steps.slice(i + 2);
-      const cont: EffectAction | undefined = remaining.length > 0
-        ? (remaining.length === 1 ? remaining[0] : { type: 'SEQUENCE', steps: remaining } as SequenceAction)
-        : undefined;
-      const powerValues = [1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 12000, 15000, 20000];
-      const optsDN = powerValues.map(pw => ({
-        id: String(pw),
-        label: String(pw),
-        available: true,
-        action: (cont
-          ? { type: 'SEQUENCE', steps: [{ ...grantDN, keyword: encodeShadowKeyword({ powerEq: pw }) } as EffectAction, cont] } as SequenceAction
-          : { ...grantDN, keyword: encodeShadowKeyword({ powerEq: pw }) }) as EffectAction,
-      }));
-      return needsInteraction(addLog(cur, '数字を宣言してください（シャドウが適用されるパワー）'), {
+      // 🆕2026-12-16（ユーザー指示）＝**数字の入力**（0〜99999）。選択肢は CPU と自動回答の代表値（画面には出さない）。
+      //   宣言した数は `SET_DECLARED_NUMBER` で `declared_number` へ＝続き（`continuation`）の付与（`declaredNumberPowerEq`）がそれを読む。
+      const powerValues = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 12000, 15000, 20000];
+      const setPower = (pw: number) => ({ type: 'STUB', id: 'SET_DECLARED_NUMBER', value: pw } as import('../types/effects').StubAction) as EffectAction;
+      const optsDN = powerValues.map(pw => ({ id: String(pw), label: String(pw), available: true, action: setPower(pw) }));
+      return needsInteraction(addLog(cur, '数字を入力してください（0〜99999・シャドウが適用されるパワー）'), {
         type: 'CHOOSE', options: optsDN, count: 1,
+        numberInput: { min: 0, max: 99999, action: setPower(0) },
+        continuation: { type: 'SEQUENCE', steps: [grantDN, ...remaining] } as SequenceAction,
       });
     }
     // 任意コストパターン: STUB(各種任意コスト) → CONDITIONAL(IS_MY_TURN|PAID_ADDITIONAL_COST)
@@ -14553,6 +14549,16 @@ function resumeChooseImpl(
         id: declaredName, label: declaredName, available: true,
         action: { type: 'STUB', id: 'INTERNAL_DECLARE_CARD_NAME', value: declaredName } as import('../types/effects').StubAction,
       }],
+    }, ctx);
+  }
+  // 🆕2026-12-16＝数字の入力（`numberInput`）＝画面は `numin_<数>` を送る。`action`（`value` を持つ STUB）の `value` を入力した数にする。
+  //   🔴範囲外・数字でないものは範囲へ丸める（入力欄の外から来た値で宣言を壊さない）。
+  if (pending.numberInput && ids.length === 1 && /^numin_-?\d+$/.test(ids[0])) {
+    const ni = pending.numberInput;
+    const n = Math.max(ni.min, Math.min(ni.max, parseInt(ids[0].slice('numin_'.length), 10)));
+    return resumeChoose(ids[0], {
+      ...pending, numberInput: undefined,
+      options: [{ id: ids[0], label: `${n}を宣言`, available: true, action: { ...(ni.action as import('../types/effects').StubAction), value: n } as EffectAction }],
     }, ctx);
   }
   const opts = ids.map(id => pending.options.find(o => o.id === id)).filter((o): o is NonNullable<typeof o> => !!o);

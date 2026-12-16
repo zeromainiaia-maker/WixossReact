@@ -9,6 +9,7 @@ import { energyPayEntryLabel } from '../energyPaySource';
 import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, selectTargetSkipAllowed } from '../effectInteractionSelection';
 import { declareNameCards, filterNameOptions, visibleCardNames } from '../declareNameCandidates';
 import { DeclareNamePicker } from './DeclareNamePicker';
+import { DeclareNumberInput } from './DeclareNumberInput';
 import { choiceLabelFromText } from '../choiceLabels';
 import type { BattleModalCtx } from './types';
 import { EffectSourceHeader } from './EffectSourceHeader';
@@ -476,6 +477,20 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               </div>
             </div>,
             document.body,
+          );
+        }
+
+        // 🆕2026-12-16＝数字の入力（`numberInput`）＝レベル以外の数（パワー・枚数・回数）は入力欄で宣言する。
+        if (inter.type === 'CHOOSE' && inter.numberInput) {
+          return (
+            <DeclareNumberInput
+              key={pe.sourceCardNum + ':' + (pe.effectId ?? '')}
+              header={sourceHeader()}
+              min={inter.numberInput.min}
+              max={inter.numberInput.max}
+              loading={loading}
+              onConfirm={id => handleEffectInteraction([id])}
+            />
           );
         }
 

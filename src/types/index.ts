@@ -2456,6 +2456,12 @@ export type PendingInteractionDef =
        * 画面はボタンではなく検索欄つきのカード画像の一覧で出す（`namePool` と同じ画面）。
        */
       nameDeclare?: boolean;
+      /**
+       * 🆕2026-12-16＝**数字の入力**（ボタンではなく入力欄・`min`〜`max`）。画面は `numin_<数>` を送る＝`resumeChoose` が
+       *   `action`（`value` を持つ STUB）の `value` を入力した数にして実行する。
+       *   `options` は CPU と自動回答のための代表値（画面には出さない）。
+       */
+      numberInput?: { min: number; max: number; action: EffectAction };
       continuation?: EffectAction;
       opponentResponds?: boolean; // true = 対戦相手が選択するインタラクション（例:「対戦相手は支払ってもよい」）
       /**

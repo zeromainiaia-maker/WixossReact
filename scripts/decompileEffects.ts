@@ -4781,7 +4781,8 @@ function actionJa(a?: Action, effectType?: string): string {
       }
       // DECLARE_NUMBER: 数字宣言（CHOOSE UIで1〜5を選択。declared_guard_restrict_level に保存＝実装済み）
       if (a.id === 'DRAW_AT_TURN_END') return `このターン終了時、あなたのカードを${a.value ?? 1}枚引く（このシグニが場になくても引く）`;
-      if (a.id === 'DECLARE_NUMBER') return '数字1つを宣言する';
+      // 🆕2026-12-16＝数字の入力（`numberInput`）の範囲とデッキの残り枚数で切る（`clampToDeck`）を描く。
+      if (a.id === 'DECLARE_NUMBER') return `数字1つを宣言する${a.numberInput ? `（入力：${a.numberInput.min}〜${a.numberInput.max}${a.clampToDeck ? '・デッキの残り枚数を超えたら残り枚数' : ''}）` : ''}`;
       // 🆕§5.3 `O-312`/`O-314`（2026-09-12）＝宣言の上限（`numberChoicesFrom`）と宣言者（`declaredBy`）を描く。
       //   🔴描かないと「上限なしの数字宣言」「宣言するのは効果の持ち主」に見え、意味が反転して読める。
       if (a.id === 'TK3_DECLARE_DISCARD') {
@@ -4793,7 +4794,7 @@ function actionJa(a?: Action, effectType?: string): string {
       if (a.id === 'DECLARE_NUMBER_PLAIN' && (a.numberChoicesFrom || a.declaredBy)) {
         const capJa2 = a.numberChoicesFrom === 'opp_center_lrig_level' ? '対戦相手のセンタールリグのレベル以下の'
           : a.numberChoicesFrom === 'self_center_lrig_level' ? 'あなたのセンタールリグのレベル以下の' : '';
-        return `${a.declaredBy === 'opponent' ? '対戦相手は' : ''}${capJa2}数字1つを宣言する`;
+        return `${a.declaredBy === 'opponent' ? '対戦相手は' : ''}${capJa2}数字1つを宣言する${a.numberInput ? `（入力：${a.numberInput.min}〜${a.numberInput.max}）` : ''}`;
       }
       // DECLARE_NUMBER_PLAIN: ガード制限を伴わない汎用の数字宣言（タスク12(xlvi)(c)）
       if (a.id === 'DECLARE_NUMBER_PLAIN') return a.numberChoices?.length

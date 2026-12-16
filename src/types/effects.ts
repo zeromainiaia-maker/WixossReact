@@ -6370,6 +6370,18 @@ export interface StubAction {
    */
   numberChoicesFrom?: 'self_center_lrig_level' | 'opp_center_lrig_level';
   /**
+   * 🆕2026-12-16（ユーザー指示「レベル以外の数の宣言は数字の入力の形式にする」）＝**数字を入力して宣言する**
+   *   （`DECLARE_NUMBER` / `DECLARE_NUMBER_PLAIN`）。画面はボタンではなく入力欄（`min`〜`max`）。
+   *   `WX06-014-E1`（トラッシュに置く枚数）・`WXK02-002-E3`（アーツを使った回数）＝0〜99。
+   *   ⚠シャドウのパワー（`SPDi43-27-E2`＝0〜99999）は `execSequence` の横取りが自前で出す（payload なし）。
+   */
+  numberInput?: { min: number; max: number };
+  /**
+   * 🆕2026-12-16＝`SET_DECLARED_NUMBER` が宣言値を**デッキの残り枚数で切る**（`WX06-014-E1`＝「宣言した数字に等しい枚数トラッシュに置く」
+   *   ＝ユーザー指示「残りのデッキの枚数以上の入力の場合は残りのデッキの数にする」）。
+   */
+  clampToDeck?: boolean;
+  /**
    * 🆕§5.3 `O-356`（2026-09-13）＝**engine が実行時に原文 regex で決めていた値を payload へ移した**。
    * 刻むのは `scripts/fillSourceTextPayloads.ts`（build:effects の後段）＝**engine が読んでいた原文と同じ文へ同じ regex**を当てる
    * （挙動は変えない）。旧は逆翻訳も原文を貼っていたので、原文照合がこれらの STUB で効いていなかった。

@@ -1263,14 +1263,17 @@ export function execStubPart1(
   if (stub.id === 'DECLARE_NUMBER') {
     // 宣言した数字をPlayerStateに保存するSETアクションを各選択肢に
     const setAction = (n: number): StubAction => ({
-      type: 'STUB', id: 'SET_DECLARED_NUMBER', value: n,
+      type: 'STUB', id: 'SET_DECLARED_NUMBER', value: n, ...(stub.clampToDeck ? { clampToDeck: true } : {}),
     });
     // 🆕2026-12-16（ユーザー報告「WD03-006 でレベル０を宣言できない」）＝**0 も宣言できる**（Lv0 のシグニ《ムゲン》がいる）。
-    const options = DECLARABLE_NUMBERS.map(n => ({
+    // 🆕同日＝`numberInput`＝レベル以外の数は**入力欄**で宣言する（選択肢は CPU と自動回答の代表値＝画面には出さない）。
+    const ni = stub.numberInput;
+    const options = (ni ? DECLARABLE_NUMBERS.filter(n => n >= ni.min && n <= ni.max) : DECLARABLE_NUMBERS).map(n => ({
       id: `num_${n}`, label: `${n}を宣言`, action: setAction(n) as EffectAction, available: true,
     }));
-    const pending: PendingInteractionDef = { type: 'CHOOSE', options, count: 1 };
-    return needsInteraction(addLog(ctx, '数字を宣言してください（0〜5）'), pending);
+    const pending: PendingInteractionDef = { type: 'CHOOSE', options, count: 1,
+      ...(ni ? { numberInput: { min: ni.min, max: ni.max, action: setAction(ni.min) as EffectAction } } : {}) };
+    return needsInteraction(addLog(ctx, ni ? `数字を入力してください（${ni.min}〜${ni.max}）` : '数字を宣言してください（0〜5）'), pending);
   }
   // DECLARE_TWO_GUARD_LEVELS: 異なるレベルを2つ宣言する（対戦相手はそのレベルのシグニで【ガード】できない）
   if (stub.id === 'DECLARE_TWO_GUARD_LEVELS') {
@@ -1313,8 +1316,15 @@ export function execStubPart1(
       available: true,
     }));
     // 🆕§5.3 `O-314`＝`declaredBy:'opponent'`（「**対戦相手は**数字1つを宣言する」）＝クリックするのは相手。
-    return needsInteraction(addLog(ctx, `${stub.declaredBy === 'opponent' ? '対戦相手が' : ''}数字を宣言してください（${choices.join('/')}）`),
-      { type: 'CHOOSE', options, count: 1, ...(stub.declaredBy === 'opponent' ? { opponentResponds: true } : {}) });
+    const niP = stub.numberInput;
+    const setPlain = (n: number) => ({ type: 'STUB', id: 'SET_DECLARED_NUMBER_PLAIN', value: n } as StubAction) as EffectAction;
+    // 🆕2026-12-16＝数字の入力（`numberInput`）＝`WXK02-002-E3`（アーツを使った回数）。⚠相手が答える宣言は**コストの無い応答**
+    //   （`costlessOpponentChoice`）＝旧は印が無く、相手の画面の答えが支払いの経路（`resumeOpponentPayOptional`）へ流れていた。
+    const optionsP = niP ? options.filter(o => { const n = Number(o.id.slice('numplain_'.length)); return n >= niP.min && n <= niP.max; }) : options;
+    return needsInteraction(addLog(ctx, `${stub.declaredBy === 'opponent' ? '対戦相手が' : ''}${niP ? `数字を入力してください（${niP.min}〜${niP.max}）` : `数字を宣言してください（${choices.join('/')}）`}`),
+      { type: 'CHOOSE', options: optionsP, count: 1,
+        ...(niP ? { numberInput: { min: niP.min, max: niP.max, action: setPlain(niP.min) } } : {}),
+        ...(stub.declaredBy === 'opponent' ? { opponentResponds: true, costlessOpponentChoice: true } : {}) });
   }
   if (stub.id === 'SET_DECLARED_NUMBER_PLAIN') {
     const valP = typeof stub.value === 'number' ? stub.value : parseInt(String(stub.value ?? '0'));
@@ -1328,9 +1338,11 @@ export function execStubPart1(
   // ⚠**宣言値は `declared_number`／ガード制限は `declared_guard_restrict_level(s)` と役割を分ける**。
   //   ガード制限が要る2枚は原文の該当文が `BLOCK_ACTION{GUARD_LV_DECLARED}` を別に立てる。
   if (stub.id === 'SET_DECLARED_NUMBER') {
-    const val = typeof stub.value === 'number' ? stub.value : parseInt(String(stub.value ?? '0'));
+    const raw = typeof stub.value === 'number' ? stub.value : parseInt(String(stub.value ?? '0'));
+    // 🆕2026-12-16＝`clampToDeck`＝デッキの残り枚数以上を宣言したら残り枚数にする（`WX06-014-E1`・ユーザー指示）。
+    const val = stub.clampToDeck ? Math.min(raw, ctx.ownerState.deck.length) : raw;
     const newOwner = { ...ctx.ownerState, declared_number: val };
-    return done(addLog({ ...ctx, ownerState: newOwner }, `数字「${val}」を宣言`));
+    return done(addLog({ ...ctx, ownerState: newOwner }, val !== raw ? `数字「${raw}」を宣言（デッキの残り${val}枚に合わせる）` : `数字「${val}」を宣言`));
   }
   // TK3_DECLARE_DISCARD: 数字を宣言し、対戦相手の手札から宣言レベルのシグニをすべて捨てさせる
   // （WX25-P1-TK3 ダーク・アナライズ：「数字1つを宣言する。対戦相手の手札を見て、宣言した数字と同じレベルを持つすべてのシグニを捨てさせる」）

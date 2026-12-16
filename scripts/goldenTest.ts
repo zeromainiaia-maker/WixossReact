@@ -229,6 +229,7 @@ import { CPU_STATE_DEFS, countCardsInState, statePlacesFor } from '../src/screen
 import { cpuPlanBoardCtx, cpuPlanDeploysFit, planAllowsUseIn, cpuTargetCondHolds, cpuTargetCondsLabel, isEmptyCpuDeckPlan, normalizeCpuDeckPlan, planEffectPick, planDeployBonus, planTargetBonus, planUseBonus, pruneCpuDeckPlan, resolveCpuTargetMode, resolveCpuTargetSpec, PLAN_WEIGHTS, CPU_CARD_USES, CPU_COMBO_USES, withKnowledgeArtsUse } from '../src/screens/battle/cpuDeckPlan';
 import { performCpuMulligan } from '../src/screens/battle/controller/performMulligan';
 import { decideCpuInteractionResponse } from '../src/screens/battle/cpuInteractionRespond';
+import { numberInputChoiceId, parseDeclaredNumberInput } from '../src/screens/battle/declareNumberInput';
 import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
 import { listCpuRemoves, removeSigniSim } from '../src/screens/battle/cpuMoves';
 import { listCpuGrows, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
@@ -84870,6 +84871,50 @@ test('2026-12-16 数字の宣言は 0 も選べる（WD03-006 の報告）', () 
   eq(ids({ type: 'STUB', id: 'DECLARE_NUMBER' } as unknown as EffectAction), 'num_0', '🔴DECLARE_NUMBER が 0 を出さない');
   eq(ids({ type: 'STUB', id: 'DECLARE_TWO_GUARD_LEVELS' } as unknown as EffectAction), 'guard_lv_0', '🔴DECLARE_TWO_GUARD_LEVELS が 0 を出さない');
   eq(ids({ type: 'STUB', id: 'DECLARE_NUMBER_PLAIN' } as unknown as EffectAction), 'numplain_0', '🔴DECLARE_NUMBER_PLAIN が 0 を出さない');
+}));
+
+test('2026-12-16 レベル以外の数の宣言は数字の入力（WX06-014 / SPDi43-27 / WXK02-002・ユーザー指示）', () => withSavedCursor(() => {
+  const numberInputOf = (p: PendingInteractionDef | undefined) => (p?.type === 'CHOOSE' ? p.numberInput : undefined);
+  // ① 画面の読み取り＝全角も可・範囲外と数字以外は決定できない。
+  eq(JSON.stringify(parseDeclaredNumberInput('１２', 0, 99)), '{"value":12}', '全角数字が読めない');
+  ok('error' in parseDeclaredNumberInput('100', 0, 99), '🔴範囲外を決定できる');
+  ok('error' in parseDeclaredNumberInput('-1', 0, 99) && 'error' in parseDeclaredNumberInput('1.5', 0, 99), '🔴整数以外を決定できる');
+  eq(numberInputChoiceId(7), 'numin_7', '送る id の形');
+  // ② WX06-014-E1＝0〜99 の入力・デッキの残り枚数以上なら残り枚数。
+  const wx06 = liveEff('WX06-014', 'WX06-014-E1');
+  const run06 = (deckN: number, input: string) => {
+    const c = mkCtx({}); c.ownerState.deck = c.ownerState.deck.slice(0, deckN);
+    const seen: PendingInteractionDef[] = [];
+    const r = finishSeen(executeEffect(wx06, c), c, seen, p => (p.type === 'CHOOSE' ? input : undefined));
+    return { r, c, ni: numberInputOf(seen.find(p => p.type === 'CHOOSE')) };
+  };
+  const a = run06(10, 'numin_4');
+  eq(`${a.ni?.min}-${a.ni?.max}`, '0-99', '🔴WX06-014 が数字の入力になっていない');
+  eq(a.r.ownerState.trash.length - a.c.ownerState.trash.length, 4, '入力した4枚をトラッシュに置く');
+  const b = run06(3, 'numin_50');
+  eq(b.r.ownerState.declared_number, 3, '🔴デッキの残り（3枚）以上を入れたのに残り枚数にならない');
+  eq(b.r.ownerState.deck.length, 0, 'デッキの残り3枚をトラッシュへ');
+  eq(run06(10, 'numin_0').r.ownerState.deck.length, 10, '0 を宣言したら何も置かない');
+  // ③ SPDi43-27-E2＝0〜99999 の入力・宣言したパワーのシャドウを付ける。
+  const sp = liveEff('SPDi43-27', 'SPDi43-27-E2');
+  const mine = findCard(c => isSigni(c) && c.Level === '1');
+  const c3 = mkCtx({ signi: [mine, null, null] });
+  const seen3: PendingInteractionDef[] = [];
+  const r3 = finishSeen(executeEffect(sp, c3), c3, seen3, p => (p.type === 'CHOOSE' && p.numberInput ? 'numin_12345' : undefined));
+  const ni3 = numberInputOf(seen3.find(p => p.type === 'CHOOSE' && !!p.numberInput));
+  eq(`${ni3?.min}-${ni3?.max}`, '0-99999', '🔴SPDi43-27 が 0〜99999 の入力になっていない');
+  ok(JSON.stringify(r3.ownerState).includes('12345'), '🔴入力したパワー（12345）のシャドウが付いていない');
+  // ④ WXK02-002-E3＝相手が 0〜99 を入力する（コストの無い応答＝支払いの経路へ流さない）。
+  const k2 = liveEff('WXK02-002', 'WXK02-002-E3');
+  const c4 = mkCtx({ coins: 1 } as never);
+  const r4 = executeEffect(k2, c4);
+  const p4 = !r4.done ? r4.pending : undefined;
+  eq(`${numberInputOf(p4)?.min}-${numberInputOf(p4)?.max}`, '0-99', '🔴WXK02-002 が数字の入力になっていない');
+  ok(p4?.type === 'CHOOSE' && !!p4.opponentResponds && !!p4.costlessOpponentChoice, '🔴相手の宣言がコストの無い応答になっていない（支払いの経路へ流れる）');
+  const r4b = finishSeen(r4, c4, [], p => (p.type === 'CHOOSE' ? 'numin_12' : undefined));
+  eq(r4b.ownerState.declared_number, 12, '🔴入力した 12 が宣言値にならない');
+  // ⑤ 範囲外の id が来ても範囲へ丸める（入力欄の外から来た値で壊さない）。
+  eq(run06(10, 'numin_500').r.ownerState.declared_number, 10, '範囲外（500）を 99 に丸めてからデッキの残りで切る');
 }));
 
 test('§5.3 O-312 SET_BASE_LEVEL.valueRef：宣言した数字を基本レベルにする（未宣言なら何もしない）', () => withSavedCursor(() => {

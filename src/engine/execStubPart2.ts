@@ -585,6 +585,8 @@ export function execStubPart2(
   if (stub.id === 'DECK_TOP_DECLARED_NUM_TRASH') {
     const declaredNumDTDT = ctx.ownerState.declared_number ?? ctx.ownerState.declared_guard_restrict_level ?? 1;
     const topCardsDTDT = ctx.ownerState.deck.slice(0, declaredNumDTDT);
+    // 🆕2026-12-16＝0 を宣言できるようになった（数字の入力）＝0枚は「デッキなし」ではない。
+    if (declaredNumDTDT <= 0) return done(addLog(ctx, 'デッキの上から0枚トラッシュに置く（宣言数0）'));
     if (topCardsDTDT.length === 0) return done(addLog(ctx, 'デッキなし（DECK_TOP_DECLARED_NUM_TRASH）'));
     const newOwnerDTDT = {
       ...ctx.ownerState,
