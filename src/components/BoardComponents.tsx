@@ -419,11 +419,12 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
           </div>
         )}
         {isFrozen && (
-          <div style={{
-            position: 'absolute', bottom: 2, left: 0, right: 0,
-            backgroundColor: 'rgba(100,180,255,0.88)', color: '#003366',
-            fontSize: 8, fontWeight: 'bold', textAlign: 'center',
-            pointerEvents: 'none', lineHeight: '13px',
+          // 🆕2026-12-16（ユーザー要望）＝シグニと同じく左上（旧＝下端の帯で右下の ×N と重なった）。
+          <div title="凍結" style={{
+            position: 'absolute', top: 2, left: 2,
+            backgroundColor: 'rgba(100,180,255,0.92)', color: '#003366',
+            fontSize: 8, fontWeight: 'bold', borderRadius: 3,
+            padding: '1px 3px', lineHeight: 1, pointerEvents: 'none',
           }}>
             凍結
           </div>
@@ -459,7 +460,7 @@ const KEYWORD_BADGES: { keyword: string; label: string; fg: string; bg: string }
   { keyword: 'アサシン', label: '殺', fg: '#fff', bg: 'rgba(150,0,90,0.9)' },
   { keyword: 'Sランサー', label: 'S槍', fg: '#fff', bg: 'rgba(170,30,30,0.9)' },
   { keyword: 'ランサー', label: '槍', fg: '#fff', bg: 'rgba(170,30,30,0.9)' },
-  { keyword: 'トリプルクラッシュ', label: '3C', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
+  { keyword: 'トリプルクラッシュ', label: 'T', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
   { keyword: 'ダブルクラッシュ', label: 'W', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
   { keyword: 'シャドウ', label: '影', fg: '#ddd', bg: 'rgba(40,40,60,0.92)' },
 ];
@@ -586,55 +587,41 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             else if (trapPeek.canPeek) setShowTrapPeek(true);
           }}
         >
-          {trapCardNum ? (
-            // 🔴**名前も画像も描かない**（相手にも同じものが見える）＝自分のぶんは下の覗きで開く。
-            <div data-testid={trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker'}
-              style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              <span style={{ fontSize: 14, lineHeight: 1 }}>🪤</span>
-              <span style={{ fontSize: 7, color: '#ffd700', fontWeight: 'bold', lineHeight: 1 }}>TRAP</span>
-            </div>
-          ) : magicBoxCardNum ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              <span style={{ fontSize: 14, lineHeight: 1 }}>📦</span>
-              <span style={{ fontSize: 7, color: '#bb88ff', fontWeight: 'bold', lineHeight: 1 }}>M.BOX</span>
-            </div>
-          ) : seedCardNum ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              <span style={{ fontSize: 14, lineHeight: 1 }}>🌱</span>
-              <span style={{ fontSize: 7, color: '#44ff88', fontWeight: 'bold', lineHeight: 1 }}>SEED</span>
-            </div>
-          ) : faceDownCardNum ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              <span style={{ fontSize: 14, lineHeight: 1 }}>🂠</span>
-              <span style={{ fontSize: 7, color: '#aaccee', fontWeight: 'bold', lineHeight: 1 }}>裏向き</span>
-            </div>
-          ) : virusCount > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-              <span style={{ fontSize: 14, lineHeight: 1 }}>🦠</span>
-              <span style={{ fontSize: 7, color: '#ff8888', fontWeight: 'bold', lineHeight: 1 }}>VIRUS</span>
-            </div>
-          ) : (
-            <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>
-          )}
-          {virusCount > 0 && (trapCardNum || magicBoxCardNum || seedCardNum) && (
-            <div style={{
-              position: 'absolute', top: 2, right: 2,
-              backgroundColor: 'rgba(180,0,0,0.88)', color: '#fff',
-              fontSize: 8, fontWeight: 'bold', borderRadius: 3,
-              padding: '1px 3px', lineHeight: 1, pointerEvents: 'none',
-            }}>
-              V
-            </div>
-          )}
-          {hasGate && (
-            <div title="THE DOOR【ゲート】" style={{
-              position: 'absolute', top: 2, left: '50%', transform: 'translateX(-50%)',
-              backgroundColor: 'rgba(20,40,90,0.92)', color: '#9fd0ff',
-              fontSize: 7, fontWeight: 'bold', borderRadius: 3,
-              padding: '1px 3px', lineHeight: 1, pointerEvents: 'none',
-              whiteSpace: 'nowrap',
-            }}>🚪GATE</div>
-          )}
+          {(() => {
+            // 🆕2026-12-16（ユーザー要望）＝空のゾーンに置かれたものは**全部を横に並べる**（旧＝1つだけ出して他は隠れた・GATE と V は上に重ねた）。
+            //   🔴トラップは**名前も画像も描かない**（相手にも同じものが見える）＝自分のぶんは押すと覗ける。
+            const marks: { key: string; icon: string; text: string; color: string; title?: string; testId?: string; onTap?: () => void }[] = [];
+            if (trapCardNum) marks.push({ key: 'trap', icon: '🪤', text: 'TRAP', color: '#ffd700', testId: trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker', onTap: trapPeek.canPeek ? () => setShowTrapPeek(true) : undefined });
+            if (magicBoxCardNum) marks.push({ key: 'mb', icon: '📦', text: 'M.BOX', color: '#bb88ff', onTap: isMe ? () => setShowMBPeek(true) : undefined });
+            if (seedCardNum) marks.push({ key: 'seed', icon: '🌱', text: 'SEED', color: '#44ff88' });
+            if (faceDownCardNum) marks.push({ key: 'fd', icon: '🂠', text: '裏向き', color: '#aaccee' });
+            if (virusCount > 0) marks.push({ key: 'virus', icon: '🦠', text: 'VIRUS', color: '#ff8888' });
+            if (hasGate) marks.push({ key: 'gate', icon: '🚪', text: 'GATE', color: '#9fd0ff', title: 'THE DOOR【ゲート】' });
+            if (!marks.length) return <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>;
+            // 数が多いほど小さく描く＝枠からはみ出さない（枠の幅を個数で割った幅に収める）。
+            const perRow = marks.length <= 3 ? marks.length : Math.ceil(marks.length / 2);
+            const cellW = Math.floor((width - 4 - (perRow - 1) * 2) / perRow);
+            const iconSize = Math.max(8, Math.min(14, Math.floor(cellW * 0.6)));
+            const textSize = Math.max(5, Math.min(7, Math.floor(cellW / 4.2)));
+            return (
+              <div style={{
+                display: 'flex', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center',
+                gap: 2, width: '100%', height: '100%', padding: 2, boxSizing: 'border-box', overflow: 'hidden',
+              }}>
+                {marks.map(m => (
+                  <div key={m.key} data-testid={m.testId} title={m.title}
+                    onClick={m.onTap ? e => { e.stopPropagation(); m.onTap!(); } : undefined}
+                    style={{
+                      width: cellW, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1, overflow: 'hidden',
+                      cursor: m.onTap ? 'pointer' : undefined,
+                    }}>
+                    <span style={{ fontSize: iconSize, lineHeight: 1 }}>{m.icon}</span>
+                    <span style={{ fontSize: textSize, color: m.color, fontWeight: 'bold', lineHeight: 1, whiteSpace: 'nowrap' }}>{m.text}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
         </div>
         {charmCardNum && (
           <CharmPeek width={width} onTap={() => setShowCharmModal(true)} />
@@ -694,7 +681,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                       ...(imgTransform ? { transform: imgTransform } : {}) }}
                     onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
                   />
-                  <MisprintBadge card={card} size={misprintBadgeSize(width)} />
+                  {/* 誤表記の印は右上の印の列に出す（下の重ねたカードには出さない）。 */}
                 </>
               ) : (
                 <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -738,147 +725,86 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             </div>
           );
         })()}
-        {n > 1 && (
-          <div style={{
-            position: 'absolute', top: extraH + 2, right: 2,
-            backgroundColor: C.accent, color: C.text,
-            fontSize: 8, fontWeight: 'bold', borderRadius: 3,
-            padding: '1px 3px', lineHeight: 1, pointerEvents: 'none',
-            zIndex: n + 2,
-          }}>
-            ×{n}
-          </div>
-        )}
-        {isArmored && (
-          <div style={{
-            position: 'absolute', top: extraH + 2, left: 2,
-            backgroundColor: 'rgba(180,0,0,0.90)', color: '#ffe0e0',
-            fontSize: 7, fontWeight: 'bold', borderRadius: 3,
-            padding: '1px 3px', lineHeight: 1, pointerEvents: 'none', zIndex: n + 3,
-          }}>
-            血晶
-          </div>
-        )}
-        {isAbilityRemoved && (
-          <div style={{
-            position: 'absolute', top: extraH + 2, left: 0, right: 0,
-            backgroundColor: 'rgba(80,0,80,0.82)', color: '#ffaaff',
-            fontSize: 7, fontWeight: 'bold', textAlign: 'center',
-            pointerEvents: 'none', zIndex: n + 2, lineHeight: '13px',
-          }}>
-            能力消去
-          </div>
-        )}
-        {virusCount > 0 && (
-          <div style={{
-            position: 'absolute', top: extraH + 2, right: 2,
-            backgroundColor: 'rgba(180,0,0,0.88)', color: '#fff',
-            fontSize: 8, fontWeight: 'bold', borderRadius: 3,
-            padding: '1px 3px', lineHeight: 1, pointerEvents: 'none', zIndex: n + 3,
-          }}>
-            V
-          </div>
-        )}
-        {hasGate && (
-          <div title="THE DOOR【ゲート】" style={{
-            position: 'absolute', top: extraH + 2, left: '50%', transform: 'translateX(-50%)',
-            display: 'flex', alignItems: 'center', gap: 1,
-            backgroundColor: 'rgba(20,40,90,0.92)', color: '#9fd0ff',
-            fontSize: 7, fontWeight: 'bold', borderRadius: 3,
-            padding: '1px 3px', lineHeight: 1, pointerEvents: 'none', zIndex: n + 5,
-            whiteSpace: 'nowrap',
-          }}>🚪GATE</div>
-        )}
-        {(isFrozen || statusKeywords.length > 0) && (
-          <div style={{
-            // 左上に横並び。血晶バッジがある場合は右にずらし、右上の V と被らないよう折り返す
-            position: 'absolute', top: extraH + 2, left: isArmored ? 26 : 2,
-            display: 'flex', flexDirection: 'row', flexWrap: 'wrap', gap: 1,
-            maxWidth: width - (isArmored ? 28 : 4) - 14,
-            pointerEvents: 'none', zIndex: n + 4,
-          }}>
-            {isFrozen && (
-              <div title="凍結" style={{
-                backgroundColor: 'rgba(100,180,255,0.92)', color: '#003366',
-                fontSize: 7, fontWeight: 'bold', borderRadius: 2,
-                padding: '1px 2px', lineHeight: 1, minWidth: 8, textAlign: 'center',
-              }}>凍</div>
-            )}
-            {statusKeywords.map(kw => {
-              const b = KEYWORD_BADGES.find(x => x.keyword === kw);
-              if (!b) return null;
-              return (
-                <div key={kw} title={kw} style={{
-                  backgroundColor: b.bg, color: b.fg,
-                  fontSize: 7, fontWeight: 'bold', borderRadius: 2,
-                  padding: '1px 2px', lineHeight: 1, minWidth: 8, textAlign: 'center',
-                }}>{b.label}</div>
-              );
-            })}
-          </div>
-        )}
-        {chokkinCount > 0 && (
-          <div style={{
-            position: 'absolute', bottom: extraH + 18, left: '50%', transform: 'translateX(-50%)',
-            backgroundColor: 'rgba(0,120,30,0.90)', color: '#fff',
-            fontSize: 8, fontWeight: 'bold', borderRadius: 3,
-            padding: '1px 4px', lineHeight: 1, pointerEvents: 'none', zIndex: n + 3,
-            whiteSpace: 'nowrap',
-          }}>
-            菌×{chokkinCount}
-          </div>
-        )}
-        {!!acceCardNums?.length && (
-          <div style={{
-            position: 'absolute', bottom: extraH + 2, right: 2,
-            backgroundColor: 'rgba(0,120,60,0.9)', color: '#fff',
-            fontSize: 7, fontWeight: 'bold', borderRadius: 3,
-            padding: '1px 3px', lineHeight: 1, pointerEvents: 'none', zIndex: n + 3,
-          }}>
-            ACE{acceCardNums.length > 1 ? `×${acceCardNums.length}` : ''}
-          </div>
-        )}
-        {trapCardNum && (
-          // 🔑シグニが居るゾーンの【トラップ】は札の上のバッジ＝**自分のぶんだけ押して中身を見られる**。
-          //   ⚠押せるようにするので `stopPropagation`（親はシグニのカード詳細を開く）。
-          <div
-            data-testid={trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker'}
-            onClick={e => { if (trapPeek.canPeek) { e.stopPropagation(); setShowTrapPeek(true); } }}
-            style={{
-              position: 'absolute', bottom: extraH + 2, left: 2,
-              backgroundColor: 'rgba(80,60,0,0.9)', color: '#ffd700',
-              fontSize: 7, fontWeight: 'bold', borderRadius: 3,
-              padding: '1px 3px', lineHeight: 1, zIndex: n + 3,
-              pointerEvents: trapPeek.canPeek ? 'auto' : 'none',
-              cursor: trapPeek.canPeek ? 'pointer' : undefined,
-            }}>
-            TRAP
-          </div>
-        )}
-        {seedCardNum && (
-          <div style={{
-            position: 'absolute', bottom: extraH + 2, left: trapCardNum ? 36 : 2,
-            backgroundColor: 'rgba(0,60,20,0.9)', color: '#44ff88',
-            fontSize: 7, fontWeight: 'bold', borderRadius: 3,
-            padding: '1px 3px', lineHeight: 1, pointerEvents: 'none', zIndex: n + 3,
-          }}>
-            SEED
-          </div>
-        )}
-        {magicBoxCardNum && (
-          <div
-            style={{
-              position: 'absolute', top: 2, right: 2,
-              backgroundColor: 'rgba(60,0,120,0.9)', color: '#bb88ff',
-              fontSize: 7, fontWeight: 'bold', borderRadius: 3,
-              padding: '1px 3px', lineHeight: 1, zIndex: n + 3,
-              cursor: isMe ? 'pointer' : 'default',
-            }}
-            onClick={(e) => { if (isMe) { e.stopPropagation(); setShowMBPeek(true); } }}
-          >
-            MB
-          </div>
-        )}
+        {(() => {
+          // 🆕2026-12-16（ユーザー要望）＝**キーワード能力と凍結は左上に縦に並べ、それ以外の印は右上に縦に並べる**
+          //   （旧＝右上の V・×N・MB が同じ位置で重なり、TRAP・SEED・ACE・菌は下に散っていた）。
+          //   列が枠の高さを超えたら内側へ次の列を作る（パワーの数字の上で止める）。
+          const badge = (bg: string, fg: string, fontSize = 7): React.CSSProperties => ({
+            backgroundColor: bg, color: fg, fontSize, fontWeight: 'bold', borderRadius: 3,
+            padding: '1px 3px', lineHeight: 1, whiteSpace: 'nowrap',
+          });
+          const colMax = Math.max(16, height - 20);
+          const topCard = cards.find(c => c.CardNum === getCardNum(stack![n - 1]));
+          const hasLeft = isFrozen || statusKeywords.length > 0;
+          return (
+            <>
+              {hasLeft && (
+                <div style={{
+                  position: 'absolute', top: extraH + 2, left: 2, maxHeight: colMax,
+                  display: 'flex', flexDirection: 'column', flexWrap: 'wrap', alignItems: 'flex-start', alignContent: 'flex-start', gap: 1,
+                  pointerEvents: 'none', zIndex: n + 4,
+                }}>
+                  {isFrozen && (
+                    <div title="凍結" style={{
+                      backgroundColor: 'rgba(100,180,255,0.92)', color: '#003366',
+                      fontSize: 7, fontWeight: 'bold', borderRadius: 2,
+                      padding: '1px 2px', lineHeight: 1, minWidth: 8, textAlign: 'center',
+                    }}>凍</div>
+                  )}
+                  {statusKeywords.map(kw => {
+                    const b = KEYWORD_BADGES.find(x => x.keyword === kw);
+                    if (!b) return null;
+                    return (
+                      <div key={kw} title={kw} style={{
+                        backgroundColor: b.bg, color: b.fg,
+                        fontSize: 7, fontWeight: 'bold', borderRadius: 2,
+                        padding: '1px 2px', lineHeight: 1, minWidth: 8, textAlign: 'center',
+                      }}>{b.label}</div>
+                    );
+                  })}
+                </div>
+              )}
+              <div style={{
+                position: 'absolute', top: extraH + 2, right: 2, maxHeight: colMax,
+                display: 'flex', flexDirection: 'column', flexWrap: 'wrap-reverse', alignItems: 'flex-end', alignContent: 'flex-start', gap: 1,
+                pointerEvents: 'none', zIndex: n + 5,
+              }}>
+                {/* 誤表記の印は一番上（印の半分の高さぶん下げた位置から並べ始める）。 */}
+                {topCard && <MisprintBadge card={topCard} size={misprintBadgeSize(width)}
+                  style={{ position: 'static', marginTop: Math.round(misprintBadgeSize(width) / 2) }} />}
+                {n > 1 && <div style={badge(C.accent, C.text, 8)}>×{n}</div>}
+                {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff', 8)}>V</div>}
+                {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>🚪GATE</div>}
+                {isAbilityRemoved && <div style={badge('rgba(80,0,80,0.88)', '#ffaaff')}>能力消去</div>}
+                {isArmored && <div style={badge('rgba(180,0,0,0.90)', '#ffe0e0')}>血晶</div>}
+                {chokkinCount > 0 && <div style={badge('rgba(0,120,30,0.90)', '#fff', 8)}>菌×{chokkinCount}</div>}
+                {!!acceCardNums?.length && (
+                  <div style={badge('rgba(0,120,60,0.9)', '#fff')}>ACE{acceCardNums.length > 1 ? `×${acceCardNums.length}` : ''}</div>
+                )}
+                {trapCardNum && (
+                  // 🔑シグニが居るゾーンの【トラップ】は札の上のバッジ＝**自分のぶんだけ押して中身を見られる**。
+                  //   ⚠押せるようにするので `stopPropagation`（親はシグニのカード詳細を開く）。
+                  <div
+                    data-testid={trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker'}
+                    onClick={e => { if (trapPeek.canPeek) { e.stopPropagation(); setShowTrapPeek(true); } }}
+                    style={{ ...badge('rgba(80,60,0,0.9)', '#ffd700'),
+                      pointerEvents: trapPeek.canPeek ? 'auto' : 'none', cursor: trapPeek.canPeek ? 'pointer' : undefined }}>
+                    TRAP
+                  </div>
+                )}
+                {seedCardNum && <div style={badge('rgba(0,60,20,0.9)', '#44ff88')}>SEED</div>}
+                {magicBoxCardNum && (
+                  <div
+                    style={{ ...badge('rgba(60,0,120,0.9)', '#bb88ff'), pointerEvents: 'auto', cursor: isMe ? 'pointer' : 'default' }}
+                    onClick={(e) => { if (isMe) { e.stopPropagation(); setShowMBPeek(true); } }}
+                  >
+                    MB
+                  </div>
+                )}
+              </div>
+            </>
+          );
+        })()}
       </div>
       {charmCardNum && (
         <CharmPeek width={width}
