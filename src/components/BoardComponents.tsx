@@ -17,6 +17,12 @@ import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
 /** 盤面のカードの幅に合わせた「誤」の印の大きさ。 */
 const misprintBadgeSize = (w: number) => Math.max(10, Math.round(w * 0.22));
 
+// 🆕2026-12-16（ユーザー要望）＝盤面の状態の印（誤表記の印を除く）は**すべてこの形**＝文字の大きさ・角の丸み・余白をそろえる。
+const markStyle = (bg: string, fg: string): React.CSSProperties => ({
+  backgroundColor: bg, color: fg, fontSize: 7, fontWeight: 'bold', borderRadius: 3,
+  padding: '1px 3px', lineHeight: 1, minWidth: 8, textAlign: 'center', whiteSpace: 'nowrap', boxSizing: 'content-box',
+});
+
 // ── テーマカラー ──────────────────────────────────────────────────────
 export const C = {
   bgApp:        '#050508',
@@ -410,10 +416,8 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
         </div>
         {stack.length > 1 && (
           <div style={{
-            position: 'absolute', bottom: 2, right: 2,
-            backgroundColor: C.accent, color: C.text,
-            fontSize: 8, fontWeight: 'bold', borderRadius: 3,
-            padding: '1px 3px', lineHeight: 1, pointerEvents: 'none',
+            position: 'absolute', bottom: 2, right: 2, pointerEvents: 'none',
+            ...markStyle(C.accent, C.text),
           }}>
             ×{stack.length}
           </div>
@@ -421,10 +425,8 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
         {isFrozen && (
           // 🆕2026-12-16（ユーザー要望）＝シグニと同じく左上（旧＝下端の帯で右下の ×N と重なった）。
           <div title="凍結" style={{
-            position: 'absolute', top: 2, left: 2,
-            backgroundColor: 'rgba(100,180,255,0.92)', color: '#003366',
-            fontSize: 8, fontWeight: 'bold', borderRadius: 3,
-            padding: '1px 3px', lineHeight: 1, pointerEvents: 'none',
+            position: 'absolute', top: 2, left: 2, pointerEvents: 'none',
+            ...markStyle('rgba(100,180,255,0.92)', '#003366'),
           }}>
             凍
           </div>
@@ -731,10 +733,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           // 🆕2026-12-16（ユーザー要望）＝**キーワード能力と凍結は左上に縦に並べ、それ以外の印は右上に縦に並べる**
           //   （旧＝右上の V・×N・MB が同じ位置で重なり、TRAP・SEED・ACE・菌は下に散っていた）。
           //   列が枠の高さを超えたら内側へ次の列を作る（パワーの数字の上で止める）。
-          const badge = (bg: string, fg: string): React.CSSProperties => ({
-            backgroundColor: bg, color: fg, fontSize: 7, fontWeight: 'bold', borderRadius: 3,
-            padding: '1px 3px', lineHeight: 1, whiteSpace: 'nowrap',
-          });
+          const badge = markStyle;
           const colMax = Math.max(16, height - 20);
           const topCard = cards.find(c => c.CardNum === getCardNum(stack![n - 1]));
           const hasLeft = isFrozen || statusKeywords.length > 0;
@@ -747,21 +746,13 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                   pointerEvents: 'none', zIndex: n + 4,
                 }}>
                   {isFrozen && (
-                    <div title="凍結" style={{
-                      backgroundColor: 'rgba(100,180,255,0.92)', color: '#003366',
-                      fontSize: 7, fontWeight: 'bold', borderRadius: 2,
-                      padding: '1px 2px', lineHeight: 1, minWidth: 8, textAlign: 'center',
-                    }}>凍</div>
+                    <div title="凍結" style={markStyle('rgba(100,180,255,0.92)', '#003366')}>凍</div>
                   )}
                   {statusKeywords.map(kw => {
                     const b = KEYWORD_BADGES.find(x => x.keyword === kw);
                     if (!b) return null;
                     return (
-                      <div key={kw} title={kw} style={{
-                        backgroundColor: b.bg, color: b.fg,
-                        fontSize: 7, fontWeight: 'bold', borderRadius: 2,
-                        padding: '1px 2px', lineHeight: 1, minWidth: 8, textAlign: 'center',
-                      }}>{b.label}</div>
+                      <div key={kw} title={kw} style={markStyle(b.bg, b.fg)}>{b.label}</div>
                     );
                   })}
                 </div>
