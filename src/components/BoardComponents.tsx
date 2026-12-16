@@ -426,7 +426,7 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
             fontSize: 8, fontWeight: 'bold', borderRadius: 3,
             padding: '1px 3px', lineHeight: 1, pointerEvents: 'none',
           }}>
-            凍結
+            凍
           </div>
         )}
       </div>
@@ -574,12 +574,14 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
               : magicBoxCardNum ? '1px dashed #bb88ff'
               : seedCardNum ? '1px dashed #44ff88'
               : faceDownCardNum ? '1px dashed #88aacc'
-              : virusCount > 0 ? '1px dashed #ff5555' : C.borderEmpty,
+              : virusCount > 0 ? '1px dashed #ff5555'
+              : hasGate ? '1px dashed #9fd0ff' : C.borderEmpty,
             backgroundColor: trapCardNum ? 'rgba(40,30,0,0.6)'
               : magicBoxCardNum ? 'rgba(40,0,80,0.6)'
               : seedCardNum ? 'rgba(0,40,20,0.6)'
               : faceDownCardNum ? 'rgba(20,30,50,0.7)'
-              : virusCount > 0 ? 'rgba(60,0,0,0.55)' : C.bgCardEmpty,
+              : virusCount > 0 ? 'rgba(60,0,0,0.55)'
+              : hasGate ? 'rgba(20,40,90,0.6)' : C.bgCardEmpty,
             cursor: (magicBoxCardNum && isMe) || trapPeek.canPeek ? 'pointer' : undefined,
           }}
           onClick={() => {
@@ -773,13 +775,13 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 {topCard && <MisprintBadge card={topCard} size={misprintBadgeSize(width)}
                   style={{ position: 'static', marginTop: Math.round(misprintBadgeSize(width) / 2) }} />}
                 {n > 1 && <div style={badge(C.accent, C.text, 8)}>×{n}</div>}
-                {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff', 8)}>V</div>}
-                {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>🚪GATE</div>}
+                {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff', 8)}>感染</div>}
+                {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>門</div>}
                 {isAbilityRemoved && <div style={badge('rgba(80,0,80,0.88)', '#ffaaff')}>能力消去</div>}
                 {isArmored && <div style={badge('rgba(180,0,0,0.90)', '#ffe0e0')}>血晶</div>}
                 {chokkinCount > 0 && <div style={badge('rgba(0,120,30,0.90)', '#fff', 8)}>菌×{chokkinCount}</div>}
                 {!!acceCardNums?.length && (
-                  <div style={badge('rgba(0,120,60,0.9)', '#fff')}>ACE{acceCardNums.length > 1 ? `×${acceCardNums.length}` : ''}</div>
+                  <div style={badge('rgba(0,120,60,0.9)', '#fff')}>アクセ{acceCardNums.length > 1 ? `×${acceCardNums.length}` : ''}</div>
                 )}
                 {trapCardNum && (
                   // 🔑シグニが居るゾーンの【トラップ】は札の上のバッジ＝**自分のぶんだけ押して中身を見られる**。
@@ -789,10 +791,10 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                     onClick={e => { if (trapPeek.canPeek) { e.stopPropagation(); setShowTrapPeek(true); } }}
                     style={{ ...badge('rgba(80,60,0,0.9)', '#ffd700'),
                       pointerEvents: trapPeek.canPeek ? 'auto' : 'none', cursor: trapPeek.canPeek ? 'pointer' : undefined }}>
-                    TRAP
+                    罠
                   </div>
                 )}
-                {seedCardNum && <div style={badge('rgba(0,60,20,0.9)', '#44ff88')}>SEED</div>}
+                {seedCardNum && <div style={badge('rgba(0,60,20,0.9)', '#44ff88')}>種</div>}
                 {magicBoxCardNum && (
                   <div
                     style={{ ...badge('rgba(60,0,120,0.9)', '#bb88ff'), pointerEvents: 'auto', cursor: isMe ? 'pointer' : 'default' }}
