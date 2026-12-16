@@ -731,8 +731,8 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           // 🆕2026-12-16（ユーザー要望）＝**キーワード能力と凍結は左上に縦に並べ、それ以外の印は右上に縦に並べる**
           //   （旧＝右上の V・×N・MB が同じ位置で重なり、TRAP・SEED・ACE・菌は下に散っていた）。
           //   列が枠の高さを超えたら内側へ次の列を作る（パワーの数字の上で止める）。
-          const badge = (bg: string, fg: string, fontSize = 7): React.CSSProperties => ({
-            backgroundColor: bg, color: fg, fontSize, fontWeight: 'bold', borderRadius: 3,
+          const badge = (bg: string, fg: string): React.CSSProperties => ({
+            backgroundColor: bg, color: fg, fontSize: 7, fontWeight: 'bold', borderRadius: 3,
             padding: '1px 3px', lineHeight: 1, whiteSpace: 'nowrap',
           });
           const colMax = Math.max(16, height - 20);
@@ -774,12 +774,12 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 {/* 誤表記の印は一番上（印の半分の高さぶん下げた位置から並べ始める）。 */}
                 {topCard && <MisprintBadge card={topCard} size={misprintBadgeSize(width)}
                   style={{ position: 'static', marginTop: Math.round(misprintBadgeSize(width) / 2) }} />}
-                {n > 1 && <div style={badge(C.accent, C.text, 8)}>×{n}</div>}
-                {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff', 8)}>感染</div>}
+                {n > 1 && <div style={badge(C.accent, C.text)}>×{n}</div>}
+                {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff')}>感染</div>}
                 {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>門</div>}
                 {isAbilityRemoved && <div style={badge('rgba(80,0,80,0.88)', '#ffaaff')}>能力消去</div>}
                 {isArmored && <div style={badge('rgba(180,0,0,0.90)', '#ffe0e0')}>血晶</div>}
-                {chokkinCount > 0 && <div style={badge('rgba(0,120,30,0.90)', '#fff', 8)}>菌×{chokkinCount}</div>}
+                {chokkinCount > 0 && <div style={badge('rgba(0,120,30,0.90)', '#fff')}>菌×{chokkinCount}</div>}
                 {!!acceCardNums?.length && (
                   <div style={badge('rgba(0,120,60,0.9)', '#fff')}>アクセ{acceCardNums.length > 1 ? `×${acceCardNums.length}` : ''}</div>
                 )}
