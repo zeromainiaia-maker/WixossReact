@@ -115,7 +115,7 @@ import { pendingEffectCardNums } from '../src/screens/battle/pendingEffectCards'
 import { activateNextTurnDeployCountLimit } from '../src/screens/battle/deployCountLimit';
 import { activateNextTurnSigniZoneBlocks, canPlaceInSigniZone, resolveSigniZonePlacement } from '../src/screens/battle/signiZoneBlock';
 // 2026-09-23（ユーザー要望＋バグ報告 `5658e3f6`／`1f6f080a`）＝ログの視点・手札枚数・「何手目に戻る」。
-import { flipLogPerspective, logTextFor, splitLogActor, splitLogTag, tagLogText, withLogActor } from '../src/screens/battle/logPerspective';
+import { flipLogPerspective, logTextFor, splitLogActor, splitLogTag, tagLogText, toWriterPerspective, withLogActor } from '../src/screens/battle/logPerspective';
 import { handCountLogLines, lifeCountLogLines, coinCountLogLines } from '../src/screens/battle/handCountLog';
 import { awaitingOppGuard, effectResolving, lrigActivatedCostLabel } from '../src/screens/battle/cardActions';
 import { countLogNote, foldCountLogs, logDisplayGroups } from '../src/screens/battle/logFold';
@@ -100391,13 +100391,17 @@ test('2026-09-23 ログの視点：相手が書いた行は「自分」も入れ
   eq(flipLogPerspective('[自分] 付和雷同 の【起】効果'), '[相手] 付和雷同 の【起】効果',
      '🔴相手が撃ったアーツが相手の画面で「自分」のまま出る（ユーザー報告そのもの）');
   eq(flipLogPerspective('[あなた] メインフェイズ'), '[相手] メインフェイズ', 'あなた→相手が壊れた');
-  eq(flipLogPerspective('[相手] 逆出を使用'), '[あなた] 逆出を使用', '相手→あなたが壊れた');
+  eq(flipLogPerspective('[相手] 逆出を使用'), '[自分] 逆出を使用', '相手→自分が壊れた');
   // ② 本文中の一人称も入れ替わる（`effectExecutor.ts` の「自分のエナを…」型）。
   eq(flipLogPerspective('自分のエナを3枚に調整（2枚トラッシュ）'), '相手のエナを3枚に調整（2枚トラッシュ）', '本文の「自分」が残っている');
   // ③ 🔴長い語から当てる＝「対戦相手」を「対戦あなた」にしない。
-  eq(flipLogPerspective('対戦相手のシグニをバニッシュ'), 'あなたのシグニをバニッシュ', '「対戦相手」が壊れている');
+  eq(flipLogPerspective('対戦相手のシグニをバニッシュ'), '自分のシグニをバニッシュ', '「対戦相手」が壊れている');
   // ④ 1回の走査＝入れ替えたものを二度入れ替えない。
-  eq(flipLogPerspective('あなたの手札を相手が見る'), '相手の手札をあなたが見る', '置換を重ねて元に戻っている');
+  eq(flipLogPerspective('あなたの手札を相手が見る'), '相手の手札を自分が見る', '置換を重ねて元に戻っている');
+  // 🆕2026-12-16 表示は「自分」に統一・《カード名》は触らない。
+  eq(logTextFor({ user_id: 'u1', action: 'あなたの手札 +1枚（2枚→3枚）' }, 'u1'), '自分の手札 +1枚（2枚→3枚）', '🔴書き手本人の「あなた」が「自分」に揃っていない');
+  eq(countLogNote('自分の手札 +1枚（2枚→3枚）'), '自分の手札+1（2→3）', '🔴「自分」に揃えた増減ログが畳めない');
+  eq(flipLogPerspective('《相手ルリグ全員タマに憧れてる説》を使用'), '《相手ルリグ全員タマに憧れてる説》を使用', '🔴カード名の中まで入れ替えている');
   // ⑤ 書き手本人の画面はそのまま。
   eq(logTextFor({ user_id: 'u1', action: '[自分] X の【起】効果' }, 'u1'), '[自分] X の【起】効果', '自分の行まで入れ替えている');
   eq(logTextFor({ user_id: 'u2', action: '[自分] X の【起】効果' }, 'u1'), '[相手] X の【起】効果', '他人の行を入れ替えていない');
@@ -100405,6 +100409,23 @@ test('2026-09-23 ログの視点：相手が書いた行は「自分」も入れ
   const battle = battleScreenSource();
   ok(battle.includes('logTextFor(e.l, user.id)'), '🔴ログ描画が logTextFor を通っていない');
   ok(!battle.includes("replace(/あなた/g, '\x00')"), '🔴旧インライン置換が残っている＝「自分」がまた入れ替わらなくなる');
+}));
+
+test('2026-12-16 ログの視点：engine の本文は持ち主の視点＝書き手と違えば保存前に入れ替える（WX03-030 の報告）', () => withSavedCursor(() => {
+  // ① 持ち主＝書き手ならそのまま。違えば入れ替える。`[` で始まる行（書き手の視点で組んだ行）は触らない。
+  eq(toWriterPerspective('自分のトラッシュへ：《A》', 'u1', 'u1'), '自分のトラッシュへ：《A》', '書き手本人の行まで入れ替えている');
+  eq(toWriterPerspective('自分のトラッシュへ：《A》', 'cpu', 'u1'), '相手のトラッシュへ：《A》', '🔴CPU の効果の「自分」が人間の行として保存される（報告そのもの）');
+  eq(toWriterPerspective('[自分] 使用', 'cpu', 'u1'), '[自分] 使用', '書き手の視点で組んだ行を入れ替えている');
+  // ② 通しで＝CPU（持ち主）の行を人間（u1）が書き、u1 が読む → 「相手」／CPU 側の人が読めば「自分」。
+  const stored = toWriterPerspective('自分のトラッシュへ：《A》', 'cpu', 'u1');
+  eq(logTextFor({ user_id: 'u1', action: stored }, 'u1'), '相手のトラッシュへ：《A》', '読み手（人間）から見て逆');
+  eq(logTextFor({ user_id: 'u1', action: stored }, 'cpu'), '自分のトラッシュへ：《A》', '持ち主から見て逆');
+  // ③ 配線＝engine の解決結果を積む口が perspective を付けている。
+  const src = (f: string) => fs.readFileSync(join(root, f), 'utf-8');
+  ok(src('src/screens/battle/controller/cutinPass.ts').includes('appendBattleLogs(result.logs, { actor: caster_id, perspective: true })'), '🔴スペルの解決ログが使用者の視点のまま保存される');
+  ok(src('src/screens/battle/controller/effectInteraction.ts').split('actor: pe.sourcePlayerId, perspective: true').length - 1 === 6, '🔴対話の再開のログが持ち主の視点のまま保存される');
+  ok(battleScreenSource().includes('actor: stack.queue[0].playerId, perspective: true'), '🔴スタック解決のログが持ち主の視点のまま保存される');
+  ok(battleScreenSource().includes('toWriterPerspective(text, defaultActor, user.id)'), '🔴appendBattleLogs が視点を合わせていない');
 }));
 
 test('2026-09-23 手札枚数のログ：増減を前後の枚数つきで出す（ユーザー要望）', () => withSavedCursor(() => {

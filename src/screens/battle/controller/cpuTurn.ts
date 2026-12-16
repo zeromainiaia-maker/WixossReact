@@ -781,7 +781,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         if (phase !== 'MAIN') return false;
         const rm = performRemove({ me: actorState, opp: huSt, meId: CPU_PLAYER_ID, meIsHost: false, zones: [move.zone], cardMap: battleCardMap, trigCtx: mkTrigCtx() });
         d.observeChoice?.(move);
-        appendBattleLogs([`[CPU] リムーブ: ${cardOf(battleCardMap, move.id)?.CardName ?? move.id}（ゾーン${move.zone + 1}）`, ...rm.logs]);
+        appendBattleLogs([`[CPU] リムーブ: ${cardOf(battleCardMap, move.id)?.CardName ?? move.id}（ゾーン${move.zone + 1}）`, ...rm.logs], { actor: CPU_PLAYER_ID, perspective: true });
         const opp = rm.oppChanged ? { key: 'host_state' as const, state: rm.opp } : undefined;
         if (rm.entries.length > 0) {
           const stack = bs.effect_stack ? pushToStack(bs.effect_stack, rm.entries) : initStack(CPU_PLAYER_ID, rm.entries);

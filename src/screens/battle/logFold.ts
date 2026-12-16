@@ -8,7 +8,8 @@
  * 純関数＝golden から直接呼べる。
  */
 
-const COUNT_LINE = /^(あなた|相手)の(手札|ライフクロス|コイン) ([+-])(\d+)枚（(\d+)枚→(\d+)枚）$/;
+// 🆕2026-12-16＝表示は「あなた」を「自分」に揃える（`logPerspective.ts`）＝どちらも増減ログ。
+const COUNT_LINE = /^(あなた|自分|相手)の(手札|ライフクロス|コイン) ([+-])(\d+)枚（(\d+)枚→(\d+)枚）$/;
 
 /** 増減ログなら短い注記（例「相手の手札+1（3→4）」）、そうでなければ null。 */
 export function countLogNote(text: string): string | null {

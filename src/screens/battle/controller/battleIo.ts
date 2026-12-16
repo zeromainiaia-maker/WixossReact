@@ -20,7 +20,8 @@ export interface BattleIo {
   commit: BattlePersist['commit'];
   /** 対戦ログを積む。 */
   /** `opts.actor`＝行の行為者（既定は画面側が決める＝`BattleScreen` の `appendBattleLogs`）。 */
-  appendLogs: (lines: string[], opts?: { defer?: boolean; actor?: string }) => void;
+  /** 🆕`opts.perspective`＝この行の本文は**行為者の視点**で書かれている（engine の解決結果）＝書き手と違えば保存前に入れ替える（`toWriterPerspective`）。 */
+  appendLogs: (lines: string[], opts?: { defer?: boolean; actor?: string; perspective?: boolean }) => void;
   /**
    * `appendLogs({defer:true})` で溜めた分を書き出す。
    * 🔑**`appendLogs` の `defer` と対の口**なので別々に数えない（口は「ログ」で1つ）。

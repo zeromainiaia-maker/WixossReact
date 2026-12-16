@@ -121,7 +121,8 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
 
     const spellWho = caster_id === user.id ? '自分' : '相手';
     const spellName = battleCardMap.get(card_num)?.CardName ?? card_num;
-    appendBattleLogs([`[${spellWho}] ${spellName}を使用`]);
+    // 🆕2026-12-16（WX03-030 の報告）＝行為者はスペルの使用者（CPU が見送ると旧＝CPU の行になっていた）。
+    appendBattleLogs([`[${spellWho}] ${spellName}を使用`], { actor: caster_id });
     const spellPowers = calcFieldPowers(resolved, nonCasterState, bs.active_user_id === caster_id, effectsMap, battleCardMap, bs.turn_phase);
     const spellIsOwnerTurn = bs.active_user_id === caster_id;
     const spellAllColorSigniNums = new Set([...collectAllColorSigniForField(resolved, battleCardMap, effectsMap, nonCasterState, spellIsOwnerTurn), ...collectAllColorSigniForField(nonCasterState, battleCardMap, effectsMap, resolved, !spellIsOwnerTurn)]);
@@ -148,7 +149,8 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     //   （スペルだけ新しいデッキに入らずトラッシュに残る・トラッシュ0枚のときは保留になる）。
     if (result.done) result = { ...result, ownerState: finalizeUsedCardPlacement(result.ownerState, card_num, spellPlacement) };
     result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
-    if (result.logs.length > 0) appendBattleLogs(result.logs);
+    // 🔴engine の本文は使用者の視点＝見送った側（相手・CPU を動かす人間）が書くときは入れ替えて保存する（`toWriterPerspective`）。
+    if (result.logs.length > 0) appendBattleLogs(result.logs, { actor: caster_id, perspective: true });
     // ON_SPELL_USE: スペル使用時トリガー（自分ターンのみ）。
     // ルリグ（WX25-P2-034 APEX2「あなたがスペルを使用したとき」）に加え、場のシグニ（WX01-033 幻獣神オサキ
     // 「あなたが緑のスペルを使用したとき」）も走査する。triggerFilter.color があれば使用スペルの色で絞る。

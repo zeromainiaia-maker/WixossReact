@@ -257,7 +257,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
       result = finalizePendingSpellPlacement(result, pe);
       result = applyRefreshOnDone(result, battleCardMap);
-      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true });
+      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
 
       const hostState  = resolvePendingExiles(ownerIsHost ? result.ownerState : result.otherState);
       const guestState = resolvePendingExiles(ownerIsHost ? result.otherState : result.ownerState);
@@ -477,7 +477,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
       result = finalizePendingSpellPlacement(result, pe);
       result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
-      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true });
+      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
 
       const hostState  = ownerIsHost ? result.ownerState : result.otherState;
       const guestState = ownerIsHost ? result.otherState : result.ownerState;
@@ -536,7 +536,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
       result = finalizePendingSpellPlacement(result, pe);
       result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
-      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true });
+      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
 
       const hostState  = ownerIsHost ? result.ownerState : result.otherState;
       const guestState = ownerIsHost ? result.otherState : result.ownerState;
@@ -590,7 +590,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
       result = finalizePendingSpellPlacement(result, pe);
       result = applyRefreshOnDone(result, battleCardMap);
-      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true });
+      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
       let hostState = ownerIsHost ? result.ownerState : result.otherState;
       let guestState = ownerIsHost ? result.otherState : result.ownerState;
       // 割り振りはパワー修正だけなので中央 diff（`ON_OPP_POWER_DECREASED` 等）を通す。
@@ -640,7 +640,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
       result = finalizePendingSpellPlacement(result, pe);
       result = applyRefreshOnDone(result, battleCardMap);
-      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true });
+      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
       let hostState  = ownerIsHost ? result.ownerState : result.otherState;
       let guestState = ownerIsHost ? result.otherState : result.ownerState;
       const { respondPlayerId: _dropR, ...peBaseR } = pe;
@@ -708,7 +708,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
       result = finalizePendingSpellPlacement(result, pe);
       result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
-      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true });
+      if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
 
       const { respondPlayerId: _dropV, ...peBaseV } = pe;
       // 🆕2026-12-06（§5.8）＝この経路だけ盤面差分の誘発を1つも集めていなかった（ウィルスを置いたあとの続き＝「その後、〜」の結果も）。

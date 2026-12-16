@@ -22,7 +22,7 @@ import {consumeGuardAltLoseAbility} from './battle/turnScopedState';
 import {collectCutinCandidates} from './battle/cutinCandidates';
 import {performCutinUse} from './battle/controller/performCutinUse';
 import {buildEnergyPayPool, energyPoolCardNums, isEnergyPayBlocked, planEnergyPayment, type EnergyPayEntry} from './battle/energyPaySource';
-import {logTextFor, splitLogActor, tagLogText} from './battle/logPerspective';
+import {logTextFor, splitLogActor, tagLogText, toWriterPerspective} from './battle/logPerspective';
 import {buildLogCardMatcher} from './battle/logCardLinks';
 import {handCountLogLines, lifeCountLogLines, coinCountLogLines} from './battle/handCountLog';
 import {countLogNote, foldCountLogs, logDisplayGroups} from './battle/logFold';
@@ -376,7 +376,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
     if (kind) setRefreshNotice(cur => (cur === 'secondTurnEnd' ? cur : kind));
   }, [bs?.host_state, bs?.guest_state, bs?.active_user_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const appendBattleLogs = useCallback((rawEntries: string[], opts?: { defer?: boolean; actor?: string }) => {
+  const appendBattleLogs = useCallback((rawEntries: string[], opts?: { defer?: boolean; actor?: string; perspective?: boolean }) => {
     if (rawEntries.length === 0 || !user) return;
     const now = new Date().toISOString();
     // 🆕2026-12-16＝**行の行為者**（表示の [自分]／[相手]＝`logPerspective.ts` の `tagLogText`）。
@@ -387,8 +387,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       ?? (cpuRunningRef.current ? CPU_PLAYER_ID : user.id);
     const actorById = new Map<string, string>();
     const entries = rawEntries.map(l => {
-      const { side, text } = splitLogActor(l);
+      const { side, text: rawText } = splitLogActor(l);
+      let text = rawText;
       const sideId = side === 'host' ? cur?.host_id : side === 'guest' ? cur?.guest_id : undefined;
+      // 🆕2026-12-16（WX03-030 の報告）＝engine の本文は持ち主の視点＝書き手（このブラウザ）と違えば書き手の視点へ入れ替えて保存する。
+      if (opts?.perspective && side === null) text = toWriterPerspective(text, defaultActor, user.id);
       // 画面に出す本文（`displayLogLines` が処理名の ID を落とした行）でも引けるようにする。
       for (const k of [text, ...displayLogLines([text])]) actorById.set(k, sideId ?? defaultActor);
       return text;
@@ -2521,7 +2524,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       if (!step) return;
       if (step.entryId) lastResolvedEntryIdRef.current = step.entryId;
       // 🆕2026-12-16＝行の行為者＝解決するスタックの先頭の持ち主（表示の [自分]／[相手]）。
-      if (step.logs.length > 0) appendBattleLogs(step.logs, { defer: true, actor: stack.queue[0].playerId });
+      if (step.logs.length > 0) appendBattleLogs(step.logs, { defer: true, actor: stack.queue[0].playerId, perspective: true });
       await persist.commit(reduceBattle(bs, step.action));
       // main update が確定してから flush（先に RPC が届いて stale な effect_stack で再実行されるのを防ぐ）
       await flushBattleLogs();

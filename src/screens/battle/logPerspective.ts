@@ -13,20 +13,44 @@
  * ⚠**長い語から並べる**＝`対戦相手` を `相手` より先に置かないと「対戦あなた」になる。
  */
 const FLIP: Record<string, string> = {
-  対戦相手: 'あなた',
+  対戦相手: '自分',
   あなた: '相手',
   自分: '相手',
-  相手: 'あなた',
+  相手: '自分',
 };
+
+/**
+ * 🆕2026-12-16（ユーザー要望「ログに自分とあなたが混ざっているので自分に統一して」）＝
+ *   **表示は一人称を「自分」に揃える**（入れ替えた先も「自分」・書き手本人の行の「あなた」も「自分」）。
+ * 🔑**《カード名》の中は触らない**（《相手ルリグ全員タマに憧れてる説》が「自分ルリグ…」に化ける）。
+ */
+const VIEW_WORD = /《[^》]*》|対戦相手|あなた|自分|相手/g;
 
 /** 書き手以外が読むときのログ本文（一人称と二人称を入れ替える）。 */
 export function flipLogPerspective(text: string): string {
-  return text.replace(/対戦相手|あなた|自分|相手/g, (m) => FLIP[m] ?? m);
+  return text.replace(VIEW_WORD, (m) => FLIP[m] ?? m);
 }
 
-/** そのログ行を `viewerId` の視点で読むときの本文（書き手本人ならそのまま）。 */
+/** 書き手本人が読むときの本文（「あなた」を「自分」へ揃えるだけ）。 */
+export function unifySelfWord(text: string): string {
+  return text.replace(VIEW_WORD, (m) => (m === 'あなた' ? '自分' : m));
+}
+
+/** そのログ行を `viewerId` の視点で読むときの本文（書き手本人なら「あなた」→「自分」だけ）。 */
 export function logTextFor(log: { user_id: string; action: string }, viewerId: string): string {
-  return log.user_id === viewerId ? log.action : flipLogPerspective(log.action);
+  return log.user_id === viewerId ? unifySelfWord(log.action) : flipLogPerspective(log.action);
+}
+
+/**
+ * 🆕2026-12-16（ユーザー報告「WX03-030 を使ったときのログの自分と相手が逆」）＝**保存する前に本文を書き手の視点へ合わせる**。
+ * 🔴`game_logs` の本文は**書き手の視点**で読まれる（`logTextFor`）が、engine の本文は**効果の持ち主の視点**で書かれる
+ *   （「自分のトラッシュへ」「相手のデッキトップ…」）。持ち主と書き手が違う＝CPU 戦で CPU の効果を人間のブラウザが解決する／
+ *   相手のスペルをカットインを見送った側が解決する、ときは**自分と相手が逆に出ていた**。
+ * ⚠`[自分]`／`[相手]`／`[CPU]` のように `[` で始まる行は**呼び手が書き手の視点で組んだ行**なので入れ替えない。
+ */
+export function toWriterPerspective(text: string, ownerId: string, writerId: string): string {
+  if (ownerId === writerId || text.startsWith('[')) return text;
+  return flipLogPerspective(text);
 }
 
 // ──────────────────────────────────────────────────────────────────────────────
