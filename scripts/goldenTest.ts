@@ -10,7 +10,7 @@
  */
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
 import { applyDebugAction, debugCandidates, debugDeclarePool, debugInstanceId, DEBUG_ACTIONS } from '../src/screens/battle/debugActions';
-import { parseDebugFrameParams, debugFrameUrl, DEBUG_GUEST_ID, debugFrameFit, debugFrameSlot, initialDebugLayout, DEBUG_FRAME_MIN_WIDTH } from '../src/utils/debugBattle';
+import { parseDebugFrameParams, debugFrameUrl, DEBUG_GUEST_ID, debugFrameFit, debugFrameSlot, initialDebugLayout, DEBUG_FRAME_MIN_WIDTH, DEBUG_SIDE_TOP_PAD } from '../src/utils/debugBattle';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
 import { effectProtectionMaterials, effectProtectionCtxFields } from '../src/screens/battle/controller/effectProtectionCtx';
 import { cardTypeMatches } from '../src/utils/cardType';
@@ -106123,7 +106123,8 @@ test('2026-12-16 デバッグ対戦：1P・2P の並べ方（縦／横）と手�
   eq(initialDebugLayout(null, 390, 844), 'stack', '縦向きの既定が縦でない');
   eq(initialDebugLayout('stack', 844, 390), 'stack', '保存した並べ方を使わない');
   // 枠＝左右なら半分の幅（区切り線を引く）
-  eq(JSON.stringify(debugFrameSlot('side', 844, 390)), JSON.stringify({ w: 420, h: 390 }), '左右の枠');
+  // 🆕左右のときは上端に余白（上端のタッチが効かない）＝枠の高さから引く（全体は見切れない）
+  eq(JSON.stringify(debugFrameSlot('side', 844, 390)), JSON.stringify({ w: 420, h: 390 - DEBUG_SIDE_TOP_PAD }), '左右の枠（上の余白を引く）');
   eq(JSON.stringify(debugFrameSlot('stack', 390, 844)), JSON.stringify({ w: 390, h: 841 }), '縦の枠');
   // 縮小＝中の画面は手札まで描ける高さ以上・枠の縦横比のまま（縮小後に枠ぴったり）・拡大しない・最小幅を割らない
   const fit = debugFrameFit(420, 390, 800);

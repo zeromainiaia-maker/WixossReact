@@ -45,10 +45,16 @@ export function initialDebugLayout(stored: string | null, width: number, height:
   return width > height ? 'side' : 'stack';
 }
 
-/** 1画面の枠（並べ方と画面の大きさから）。⚠区切り線のぶん（`gap`）を引く。 */
+/**
+ * 🆕2026-12-16（ユーザー要望）＝左右に並べたときの上の余白。スマホの横向きは画面の上端のタッチが効かない
+ *   （端末側がつかむ）ので、盤面の上端のボタン（フェイズを進める・終了）を少し下げる。⚠枠の高さから引く＝全体は見切れない。
+ */
+export const DEBUG_SIDE_TOP_PAD = 14;
+
+/** 1画面の枠（並べ方と画面の大きさから）。⚠区切り線のぶん（`gap`）と左右のときの上の余白を引く。 */
 export function debugFrameSlot(layout: DebugLayout, width: number, height: number, gap = 3): { w: number; h: number } {
   return layout === 'side'
-    ? { w: Math.max(1, Math.floor((width - gap) / 2)), h: Math.max(1, height) }
+    ? { w: Math.max(1, Math.floor((width - gap) / 2)), h: Math.max(1, height - DEBUG_SIDE_TOP_PAD) }
     : { w: Math.max(1, width), h: Math.max(1, height - gap) };
 }
 

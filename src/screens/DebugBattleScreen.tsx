@@ -13,7 +13,7 @@ import { buildVariantNumIndex } from '../utils/cardSearch';
 import { PlayerDeckPicker } from './deck/PlayerDeckPicker';
 import {
   DEBUG_GUEST_ID, DEBUG_FRAME_EXIT_MESSAGE, DEBUG_FRAME_LAYOUT_MESSAGE, DEBUG_LAYOUT_STORAGE_KEY, debugFrameUrl,
-  debugFrameFit, debugFrameSlot, initialDebugLayout, measureBattleContentHeight, type DebugLayout,
+  debugFrameFit, debugFrameSlot, initialDebugLayout, DEBUG_SIDE_TOP_PAD, measureBattleContentHeight, type DebugLayout,
 } from '../utils/debugBattle';
 import { screenBottomPad } from '../utils/screenPadding';
 
@@ -165,7 +165,7 @@ export default function DebugBattleScreen({ user, decks, cards, variantCards, fo
     return (
       <div data-testid={`debug-layout-${layout}`} style={{
         backgroundColor: '#000', display: 'flex', flexDirection: layout === 'side' ? 'row' : 'column',
-        ...(layout === 'side' ? { height: '100vh', overflow: 'hidden' } : { minHeight: '100vh' }),
+        ...(layout === 'side' ? { height: '100vh', overflow: 'hidden', paddingTop: DEBUG_SIDE_TOP_PAD, boxSizing: 'border-box' } : { minHeight: '100vh' }),
       }}>
         {frame('host', room.hostDeckId, '1P')}
         {divider}
