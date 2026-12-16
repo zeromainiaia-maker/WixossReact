@@ -84,8 +84,10 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
       countersSpell: false,
     }));
   }
-  // GRANT_NEXT_SPELL_UNCOUNTERABLE（WX04-008）は打ち消す従来候補だけを抑止する。
-  // SPELL_CUTINレゾナはスペルを打ち消さず先にON_PLAYを解決するため、この窓自体は残す。
+  // GRANT_NEXT_SPELL_UNCOUNTERABLE（WX04-008「対戦相手の効果によって打ち消されない」）。
+  // 🔴2026-12-16（ユーザー報告）＝**スペルカットインはできる・打ち消しだけが効かない**。旧＝候補を5か所で丸ごと消していた
+  //   ＝打ち消しを持たないアーツ（パワー修正など）までカットインで使えなかった。⇒ 候補は残し、最後に全部「打ち消さない」にする
+  //   （`performCutinUse` は `countersSpell:false` ならスペルを残す＝パスで解決される）。
   const cutinCasterState = p.pendingSpell.caster_id === p.hostId ? p.hostState : p.guestState;
   const spellUncounterable = !!cutinCasterState.next_spell_uncounterable;
   const pendingSpellCard = p.cardMap.get(p.pendingSpell.card_num);
@@ -107,7 +109,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   const borrowedCutin = new Map(listBorrowedArts(p.my, p.op, p.cardMap).map(b => [b.instanceId, b.ignoreCostColors]));
   const borrowMark = (id: string) => (borrowedCutin.has(id)
     ? { borrowedFromOppLrigTrash: true, ...(borrowedCutin.get(id) ? { borrowedIgnoreCostColors: true } : {}) } : {});
-  if (!spellUncounterable) [...p.my.lrig_deck.filter((id, i, arr) => arr.indexOf(id) === i), ...borrowedCutin.keys()]
+  [...p.my.lrig_deck.filter((id, i, arr) => arr.indexOf(id) === i), ...borrowedCutin.keys()]
     .forEach(instanceId => {
       const cardNum = getCardNum(instanceId);
       const card = p.cardMap.get(cardNum);
@@ -158,7 +160,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     ...(p.my.field.key_piece ? [p.my.field.key_piece] : []),
     ...(p.my.field.key_piece_extra ?? []),
   ];
-  if (!spellUncounterable) lrigAndKeyIds.forEach(instanceId => {
+  lrigAndKeyIds.forEach(instanceId => {
     const cardNum = getCardNum(instanceId);
     const card = p.cardMap.get(cardNum);
     if (!card) return;
@@ -180,8 +182,8 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   // 2b. センタールリグへ**付与**された SPELL_CUTIN の【起】（タスク12(l)）。
   // キーの「あなたのセンタールリグは以下の能力を得る。【起】《スペルカットインアイコン》エクシード１：…」を
   // GRANT_LRIG_ABILITY.abilities へ入れ子にしたため、キーカード自身の effects を走査する 2. では拾えない。
-  // 2. と同じガード（uncounterable / underSelfTrash / coin / maxCost / condition）を通す。
-  if (!spellUncounterable) {
+  // 2. と同じガード（underSelfTrash / coin / maxCost / condition）を通す。
+  {
     const cutinLrigId = p.my.field.lrig.at(-1);
     const cutinLrigCard = cutinLrigId ? cardOf(p.cardMap, cutinLrigId) : undefined;
     if (cutinLrigId && cutinLrigCard) {
@@ -202,7 +204,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   }
 
   // 3. signi_field: ACTIVATED効果にSPELL_CUTINタイミングを持つシグニ
-  if (!spellUncounterable) p.my.field.signi.forEach((zone, zoneIdx) => {
+  p.my.field.signi.forEach((zone, zoneIdx) => {
     const topId = zone?.at(-1);
     if (!topId) return;
     const cardNum = getCardNum(topId);
@@ -225,7 +227,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   });
 
   // 4. hand: ACTIVATED効果にSPELL_CUTINタイミングを持つ手札カード
-  if (!spellUncounterable) p.my.hand.forEach((cardNum, handIdx) => {
+  p.my.hand.forEach((cardNum, handIdx) => {
     const card = p.cardMap.get(cardNum);
     if (!card) return;
     const effs = p.effectsMap.get(cardNum) ?? [];
@@ -250,6 +252,7 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   //   🆕同日＝**選択肢の中にだけ打ち消しがあるもの（`WD23-012-A`・`WX11-017` ほか7効果）も使った時点では打ち消さない**＝
   //     打ち消すのは打ち消しの肢を選んだときだけ（`COUNTER_SPELL` が `counterable_spell_this_turn` を見て打ち消す）。
   //     旧＝「打ち消す」扱いで、①（凍結など）を選んでもスペルが消えていた。上限コストを超えるスペルでも他の肢は使える。
+  if (spellUncounterable) return result.map(c => (c.kind === 'effect' ? { ...c, countersSpell: false, counterInChoice: false } : c));
   return result.map(c => c.kind === 'effect' && c.countersSpell === undefined && counterOnlyInChoice(c.effect.action)
     ? { ...c, countersSpell: false, counterInChoice: true }
     : c.kind === 'effect' && c.countersSpell === undefined && !actionCountersSpell(c.effect.action)

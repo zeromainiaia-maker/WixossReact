@@ -102,7 +102,8 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
 
     // 保護スペル（next_spell_uncounterable）はこの解決で消費＝フラグをクリア
     // 🆕2026-12-05 §5.3 `O-581`＝使用宣言時に選んだモードを解決へ渡す（最初の `CHOOSE` が使い切る）。
-    const resolved: PlayerState = { ...casterState, next_spell_uncounterable: undefined,
+    // 🆕2026-12-16＝打ち消されなかった打ち消しの印（`NEGATE_SPELL`）もここで使い切る（残すと次のスペルが打ち消される）。
+    const resolved: PlayerState = { ...(casterState.spell_negated_this_turn ? consumeSpellNegationThisTurn(casterState) : casterState), next_spell_uncounterable: undefined,
       declared_modes: bs.pending_spell.declared_modes ? [...bs.pending_spell.declared_modes] : undefined };
 
     // スペル効果を発火（casterがowner）

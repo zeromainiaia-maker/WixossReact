@@ -144,7 +144,10 @@ export const performCutinUse = async (
       const casterIsHost = caster_id === ctx.bs.host_id;
       const casterState = casterIsHost ? ctx.bs.host_state : ctx.bs.guest_state;
       // スペルを処理（打ち消し）: フェゾーネマジック等はゲームから除外＝lrig_trashへ近似、通常スペルはトラッシュへ
-      const shouldCounterSpell = candidate.countersSpell ?? true;
+      // 🔴2026-12-16＝「対戦相手の効果によって打ち消されない」（WX04-008＝`next_spell_uncounterable`）なら打ち消さない
+      //   （候補側 `collectCutinCandidates` も `countersSpell:false` にしているが、CPU・古い候補の経路でも必ず効くようにここでも見る）。
+      const spellUncounterable = !!casterState.next_spell_uncounterable;
+      const shouldCounterSpell = !spellUncounterable && (candidate.countersSpell ?? true);
       // 🆕§5.3 `O-582`＝効果で使ったスペルを打ち消したら**持ち主の置き場**へ（公式FAQ `WX07-014`＝最初に使用した側のトラッシュ）。
       //   持ち主が応答者（＝相手のスペルを使っていた）ならこの下の `cutinPaid` 側へ置く（`effectUseCounteredToResponder`）。
       const putEffectUse = (st: PlayerState): PlayerState => effect_use?.exile
@@ -160,7 +163,7 @@ export const performCutinUse = async (
         : casterState;
       // 🆕2026-12-04＝打ち消しが選択肢の中にだけある効果＝**打ち消しの肢を選んだときだけ**打ち消す。
       //   スペルを使った側に「打ち消せるスペル」の印を置き、`COUNTER_SPELL` がそれを見て置き場へ移す（`cutinPass` は解決しない）。
-      if (candidate.kind === 'effect' && candidate.counterInChoice && !shouldCounterSpell) {
+      if (candidate.kind === 'effect' && candidate.counterInChoice && !shouldCounterSpell && !spellUncounterable) {
         const csCard = cardOf(ctx.cardMap, card_num);
         newCasterState = { ...newCasterState, counterable_spell_this_turn: {
           cardNum: card_num,

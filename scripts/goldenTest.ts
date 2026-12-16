@@ -7762,7 +7762,7 @@ test('§6.4 turn-scoped T6: 4ターン終了経路＋2開始経路＋2アタッ�
   eq((battleSource.match(/resolveTurnHandover\(/g) ?? []).length, 3,
     'PvP通常・手札調整確定後・CPU の3経路すべてが交代判定funnelを通る');
   eq((battleSource.match(/consumeFreeGrowThisTurn\(/g) ?? []).length, 1, 'free grow消費をfunnelへ');
-  eq((battleSource.match(/consumeSpellNegationThisTurn\(/g) ?? []).length, 1, 'spell negate消費をfunnelへ');
+  eq((battleSource.match(/consumeSpellNegationThisTurn\(/g) ?? []).length, 2, 'spell negate消費をfunnelへ（2026-12-16＝打ち消した経路＋「打ち消されない」で解決した経路）');
 
   const attack = clearAttackPhaseScopedState({ ...mkState(), signi_left_field_this_attack_phase: ['old'] });
   eq(JSON.stringify(attack.signi_left_field_this_attack_phase), '[]', 'attack-phase履歴は開始時にclear');
@@ -74575,9 +74575,12 @@ test('2026-12-07 §5.8 レベル1 WX01-036/057/059「あなたの場に他のシ
   // 🔴旧＝FIELD_COUNT eq 1（効果元を含めて1体）＝効果元が解決前に場を離れる（0体）と出せなかった。
   const low = findCard(c => c.Type === 'シグニ' && c.Level === '1');
   const other = findCard(c => c.Type === 'シグニ' && c.CardNum !== low);
+  const LRIG_CENTER_0816 = findCard(c => c.Type === 'ルリグ' && c.Level === '0');
   for (const num of ['WX01-036', 'WX01-057', 'WX01-059']) {
     const eff = effectsMap.get(num)!.find(e => e.effectId === `${num}-E1`)!;
-    const mk = (signi: (string | null)[]) => mkCtx({ signi, deckTop: [low] }, {}, num);
+    // 🔴2026-12-16（ユーザー報告）＝**センタールリグのいる盤面で**確かめる。旧テストはルリグの無い盤面で、条件の `filter:{}` が
+    //   ルリグ（とキー）まで数えて実戦では常に不成立になっていたのを見逃した。
+    const mk = (signi: (string | null)[]) => mkCtx({ signi, deckTop: [low], lrig: [LRIG_CENTER_0816] }, {}, num);
     // 見る（LOOK）の確認を通り越して、「場に出すか」の選択が出るかで判定する。
     const asksPlace = (signi: (string | null)[]): boolean => {
       const base = mk(signi);
@@ -74588,6 +74591,7 @@ test('2026-12-07 §5.8 レベル1 WX01-036/057/059「あなたの場に他のシ
     eq(asksPlace([num, null, null]), true, `${num}: 他のシグニが無ければ出すか選ぶ`);
     eq(asksPlace([null, null, null]), true, `🔴${num}: 効果元が場を離れていても他のシグニが無ければ出すか選ぶ`);
     eq(asksPlace([num, other, null]), false, `${num}: 他のシグニがあれば出せない`);
+    ok(JSON.stringify(eff.action).includes('"filter":{"cardType":"シグニ"},"excludeSelf":true'), `🔴${num}: 「他のシグニ」の条件がシグニに限られていない（ルリグを数える）`);
   }
 }));
 
@@ -99823,13 +99827,22 @@ test('§5.6 C-10 カットイン候補の列挙は1本（応答者をパラメ�
   eq(collectCutinCandidates({ ...mkCutinInput([HAND_CUTIN, ...fill(4)]), pendingSpell: null } as never).length, 0,
     '🔴カットイン窓が開いていないのに候補を出した');
 
-  // ── ④ **打ち消されないスペル**（`next_spell_uncounterable`）には候補を出さない ──
+  // ── ④ **打ち消されないスペル**（`next_spell_uncounterable`＝WX04-008）にも**カットインはできる・打ち消しだけ効かない** ──
+  //   🔴2026-12-16（ユーザー報告）＝旧は候補を出さなかった（＝スペルカットインそのものができなかった）。
   const uncounterable = collectCutinCandidates({
     ...mkCutinInput([HAND_CUTIN, ...fill(4)]),
     hostState: { ...mkState({}), next_spell_uncounterable: true } as PlayerState,
   } as never);
-  eq(uncounterable.filter(c => c.source === 'hand').length, 0,
-    '🔴「打ち消されない」スペルにカットイン候補を出した');
+  eq(uncounterable.filter(c => c.source === 'hand').length, 1,
+    '🔴「打ち消されない」スペルにカットインできない（WX04-008 の報告そのもの）');
+  ok(uncounterable.every(c => c.kind !== 'effect' || (c.countersSpell === false && !c.counterInChoice)),
+    '🔴「打ち消されない」スペルを打ち消す候補がある');
+  const pcuSrc = fs.readFileSync(join(root, 'src/screens/battle/controller/performCutinUse.ts'), 'utf-8');
+  ok(pcuSrc.includes('const shouldCounterSpell = !spellUncounterable && (candidate.countersSpell ?? true);'),
+    '🔴カットインの実行側が「打ち消されない」を見ていない（CPU・古い候補の経路で打ち消せる）');
+  ok(fs.readFileSync(join(root, 'src/screens/battle/controller/cutinPass.ts'), 'utf-8')
+    .includes('casterState.spell_negated_this_turn ? consumeSpellNegationThisTurn(casterState) : casterState'),
+    '🔴打ち消されなかった打ち消しの印が残る＝次のスペルが打ち消される');
 }));
 
 test('§5.6 C-10 第2段 CPU がカットイン窓で応答する（打ち消せるなら打ち消す・払えないなら撃たない）', () => withSavedCursor(() => {

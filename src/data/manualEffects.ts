@@ -7365,7 +7365,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
           condition: { type: 'AND', conditions: [
             { type: 'DECK_TOP_MATCHES', owner: 'self', filter: { cardType: 'シグニ', level: { max: 2 } } },
             // 🆕2026-12-07（§5.8 レベル1）＝「あなたの場に**他の**シグニがない」＝効果元を除いて0体。🔴旧 FIELD_COUNT eq 1＝効果元が解決前に場を離れると（0体）出せなかった。
-            { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: {}, excludeSelf: true, negate: true },
+            { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ' }, excludeSelf: true, negate: true },
           ] },
           then: { type: 'CHOOSE', choose_count: 1, from_count: 2, choices: [
             { choiceId: 'yes', label: 'デッキトップを場に出す', action: { type: 'ADD_TO_FIELD', owner: 'self' } },
@@ -7439,7 +7439,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
           condition: { type: 'AND', conditions: [
             { type: 'DECK_TOP_MATCHES', owner: 'self', filter: { cardType: 'シグニ', level: 1 } },
             // 🆕2026-12-07（§5.8 レベル1）＝「あなたの場に**他の**シグニがない」＝効果元を除いて0体。🔴旧 FIELD_COUNT eq 1＝効果元が解決前に場を離れると（0体）出せなかった。
-            { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: {}, excludeSelf: true, negate: true },
+            { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ' }, excludeSelf: true, negate: true },
           ] },
           then: { type: 'CHOOSE', choose_count: 1, from_count: 2, choices: [
             { choiceId: 'yes', label: 'デッキトップを場に出す', action: { type: 'ADD_TO_FIELD', owner: 'self' } },
@@ -8490,7 +8490,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
               conditions: [
                 { type: 'DECK_TOP_MATCHES', owner: 'self', filter: { cardType: 'シグニ', level: { max: 2 } } },
                 // 🆕2026-12-07（§5.8 レベル1）＝「あなたの場に**他の**シグニがない」＝効果元を除いて0体。🔴旧 FIELD_COUNT eq 1＝効果元が解決前に場を離れると（0体）出せなかった。
-                { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: {}, excludeSelf: true, negate: true },
+                { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ' }, excludeSelf: true, negate: true },
               ],
             },
             then: {
