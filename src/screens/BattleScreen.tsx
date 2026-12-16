@@ -90,6 +90,7 @@ import {AttackFieldTrashCostModal} from './battle/modals/AttackFieldTrashCostMod
 import {AttackHandDiscardCostModal} from './battle/modals/AttackHandDiscardCostModal';
 import {SpellCutinOverlays} from './battle/modals/SpellCutinOverlays';
 import {EndConfirmModal} from './battle/modals/EndConfirmModal';
+import { BATTLE_BOARD_AREA_ATTR, DEBUG_FRAME_LAYOUT_MESSAGE } from '../utils/debugBattle';
 import {FinishedPopup} from './battle/modals/FinishedPopup';
 import {SystemOverlays} from './battle/modals/SystemOverlays';
 import {ChoicePeek} from './battle/ChoicePeek';
@@ -185,6 +186,8 @@ import {DebugActionsModal} from './battle/modals/DebugActionsModal';
 
 // ─── メインコンポーネント ────────────────────────────────────────────
 export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, debugMode = false, debugPoolCards }: Props) {
+  /** 🆕2026-12-16＝デバッグ対戦の並べ方（縦／横）の切り替え＝並べているのは親の画面（`DebugBattleScreen`）なので合図を送るだけ。 */
+  const debugLayoutToggle = () => window.parent.postMessage(DEBUG_FRAME_LAYOUT_MESSAGE, window.location.origin);
   const leavingRef = useRef(false);
   const [showDebug, setShowDebug] = useState(false);
   // 盤面の同期（state・書き込みの記録・Realtime・取りこぼしの見張り）＝`battle/hooks/useBattleSync.ts`
@@ -2200,7 +2203,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
   // セットアップ画面（じゃんけん・ルリグ配置・マリガン）＝`battle/SetupPhaseView.tsx`。
   //   ⚠3つの段階のどれでもなければ従来どおり下の対戦画面へ進む（旧実装の if の外へ落ちる形を保つ）。
   if (bs.global_phase === 'SETUP' && (bs.setup_phase === 'JAN_KEN' || bs.setup_phase === 'LRIG_SELECT' || bs.setup_phase === 'MULLIGAN')) {
-    return <SetupPhaseView bs={bs} isHost={isHost} user={user} loading={loading} setLoading={setLoading} persist={persist} roomId={roomId} transitioningRef={transitioningRef} jankenResolveRef={jankenResolveRef} myDeckData={myDeckData} battleCardMap={battleCardMap} battleCards={battleCards} mulliganSelected={mulliganSelected} setMulliganSelected={setMulliganSelected} showSetupLeaveConfirm={showSetupLeaveConfirm} setShowSetupLeaveConfirm={setShowSetupLeaveConfirm} handleSetupLeave={handleSetupLeave} />;
+    return <SetupPhaseView bs={bs} isHost={isHost} user={user} loading={loading} setLoading={setLoading} persist={persist} roomId={roomId} transitioningRef={transitioningRef} jankenResolveRef={jankenResolveRef} myDeckData={myDeckData} battleCardMap={battleCardMap} battleCards={battleCards} mulliganSelected={mulliganSelected} setMulliganSelected={setMulliganSelected} showSetupLeaveConfirm={showSetupLeaveConfirm} setShowSetupLeaveConfirm={setShowSetupLeaveConfirm} handleSetupLeave={handleSetupLeave}
+      layoutToggle={debugMode ? debugLayoutToggle : undefined} />;
   }
 
   // ══════════════════════════════════════════
@@ -4205,6 +4209,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
 
       {/* 終了確認モーダル */}
       <EndConfirmModal ctx={modalCtx} showEndConfirm={showEndConfirm} setShowEndConfirm={setShowEndConfirm} handleEnd={handleEnd}
+        // 🆕2026-12-16＝デバッグ対戦は「終了」から 1P・2P の並べ方（縦／横）を切り替える（並べているのは親の画面）。
+        layoutToggle={debugMode ? () => { setShowEndConfirm(false); debugLayoutToggle(); } : undefined}
         cpuDeck={cpuReportDeck}
         rewind={rewindAvailable ? {
           logCount: rewindLogCount(bs?.game_logs ?? []),
@@ -4418,7 +4424,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       </div>
 
       {/* 盤面エリア */}
-      <div style={{ flex: 1, overflow: 'hidden', padding: 4, display: 'flex', flexDirection: 'column', gap: 3, boxSizing: 'border-box' }}>
+      <div {...{ [BATTLE_BOARD_AREA_ATTR]: '' }} style={{ flex: 1, overflow: 'hidden', padding: 4, display: 'flex', flexDirection: 'column', gap: 3, boxSizing: 'border-box' }}>
 
         {/* バトルログ */}
         {battleLogs.length > 0 && (() => {

@@ -28,6 +28,8 @@ interface EndConfirmModalProps {
   rewind?: RewindEntry;
   /** 🆕2026-12-07＝CPU 対戦なら CPU の山と作戦データ（報告に載せる＝あとで CPU の判断を考え直せるように）。 */
   cpuDeck?: CpuReportDeck;
+  /** 🆕2026-12-16＝デバッグ対戦だけ＝1P・2P の並べ方（縦／横）を切り替える。 */
+  layoutToggle?: () => void;
 }
 
 export function EndConfirmModal(p: EndConfirmModalProps) {
@@ -41,6 +43,7 @@ export function EndConfirmModal(p: EndConfirmModalProps) {
       buildReport={(tag, comment) => buildBugReport({ bs, myUserId: user.id, tag, comment, appVersion: BUILD_ID, cpuDeck: p.cpuDeck })}
       sentNote={`ターン${bs.turn_count} / ${bs.turn_phase} の盤面を保存しました`}
       rewind={p.rewind}
+      layoutToggle={p.layoutToggle}
     />
   );
 }
@@ -78,6 +81,8 @@ export function EndReportDialog(p: {
   continueLabel?: string;
   /** 🆕「手を戻す」（対戦画面だけ。観戦・SQL 未適用では `undefined`）。 */
   rewind?: RewindEntry;
+  /** 🆕デバッグ対戦の並べ方の切り替え（省略時はボタンを出さない）。 */
+  layoutToggle?: () => void;
 }) {
   const { open, loading = false } = p;
   const [view, setView] = useState<View>('confirm');
@@ -161,6 +166,13 @@ export function EndReportDialog(p: {
                 style={{ ...btn({ width: '100%', marginBottom: 18, borderColor: '#8a6d3b', color: '#e3c078' }) }}
               >
                 手を戻す（{continueLabel}は続きます）
+              </button>}
+              {p.layoutToggle && <button
+                data-testid="debug-layout-toggle"
+                onClick={() => { close(); p.layoutToggle!(); }}
+                style={{ ...btn({ width: '100%', marginBottom: 18, borderColor: '#7a5a1a', color: '#ffcf6b' }) }}
+              >
+                1P・2P の並べ方を切り替える（縦⇔横）
               </button>}
               <div style={{ display: 'flex', gap: 10 }}>
                 <button onClick={close} style={btn({ flex: 1 })}>キャンセル</button>

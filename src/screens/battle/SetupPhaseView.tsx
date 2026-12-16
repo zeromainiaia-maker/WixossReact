@@ -34,9 +34,11 @@ export interface SetupPhaseViewProps {
   showSetupLeaveConfirm: boolean;
   setShowSetupLeaveConfirm: (v: boolean) => void;
   handleSetupLeave: () => Promise<void>;
+  /** 🆕2026-12-16＝デバッグ対戦だけ＝1P・2P の並べ方（縦／横）を切り替える（省略時はボタンを出さない）。 */
+  layoutToggle?: () => void;
 }
 
-export function SetupPhaseView({ bs, isHost, user, loading, setLoading, persist, roomId, transitioningRef, jankenResolveRef, myDeckData, battleCardMap, battleCards, mulliganSelected, setMulliganSelected, showSetupLeaveConfirm, setShowSetupLeaveConfirm, handleSetupLeave }: SetupPhaseViewProps) {
+export function SetupPhaseView({ bs, isHost, user, loading, setLoading, persist, roomId, transitioningRef, jankenResolveRef, myDeckData, battleCardMap, battleCards, mulliganSelected, setMulliganSelected, showSetupLeaveConfirm, setShowSetupLeaveConfirm, handleSetupLeave, layoutToggle }: SetupPhaseViewProps) {
 const setupLeaveBtn = (
   <div style={{ position: 'absolute', top: 14, right: 14, display: 'flex', gap: 6 }}>
     <button
@@ -70,6 +72,12 @@ const setupLeaveConfirmModal = showSetupLeaveConfirm && (
       padding: '28px 32px', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 16,
     }}>
       <p style={{ color: '#ccc', margin: 0, fontSize: 15 }}>ルームを削除して終了しますか？</p>
+      {layoutToggle && (
+        <button data-testid="debug-layout-toggle" onClick={() => { setShowSetupLeaveConfirm(false); layoutToggle(); }}
+          style={{ padding: '8px 12px', borderRadius: 6, border: '1px solid #7a5a1a', backgroundColor: 'transparent', color: '#ffcf6b', fontSize: 13, cursor: 'pointer' }}>
+          1P・2P の並べ方を切り替える（縦⇔横）
+        </button>
+      )}
       <div style={{ display: 'flex', gap: 12, justifyContent: 'center' }}>
         <button onClick={handleSetupLeave}
           style={{ padding: '8px 28px', borderRadius: 6, border: 'none', backgroundColor: '#c0392b', color: '#fff', fontSize: 14, cursor: 'pointer', fontWeight: 'bold' }}>

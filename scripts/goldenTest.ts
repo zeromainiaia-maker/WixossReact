@@ -10,7 +10,7 @@
  */
 import { cheerAttackTargets, pickCheerAttackTarget } from '../src/screens/battle/cheerAttack';
 import { applyDebugAction, debugCandidates, debugDeclarePool, debugInstanceId, DEBUG_ACTIONS } from '../src/screens/battle/debugActions';
-import { parseDebugFrameParams, debugFrameUrl, DEBUG_GUEST_ID } from '../src/utils/debugBattle';
+import { parseDebugFrameParams, debugFrameUrl, DEBUG_GUEST_ID, debugFrameFit, debugFrameSlot, initialDebugLayout, DEBUG_FRAME_MIN_WIDTH } from '../src/utils/debugBattle';
 import { performEnergyCharge } from '../src/screens/battle/controller/performEnergyCharge';
 import { effectProtectionMaterials, effectProtectionCtxFields } from '../src/screens/battle/controller/effectProtectionCtx';
 import { cardTypeMatches } from '../src/utils/cardType';
@@ -106115,6 +106115,28 @@ test('2026-12-15 デバッグ対戦：デバッグ用の盤面操作（debugActi
   eq(JSON.stringify(back), JSON.stringify({ roomId: 'r1', deckId: 'd1', side: 'guest' }), 'フレームの URL を読み戻せない');
   ok(parseDebugFrameParams('?room=r1') === null, 'フレームでない URL をフレームと読んだ');
   ok(DEBUG_GUEST_ID !== '00000000-0000-0000-0000-000000000001', '🔴デバッグの 2P が CPU と同じ ID（CPU が動き出す）');
+});
+
+test('2026-12-16 デバッグ対戦：1P・2P の並べ方（縦／横）と手札まで収める縮小・CPU デッキのタブ', () => {
+  // 並べ方の既定＝保存があればそれ・無ければ横長の画面は左右
+  eq(initialDebugLayout(null, 844, 390), 'side', '横向きの既定が左右でない');
+  eq(initialDebugLayout(null, 390, 844), 'stack', '縦向きの既定が縦でない');
+  eq(initialDebugLayout('stack', 844, 390), 'stack', '保存した並べ方を使わない');
+  // 枠＝左右なら半分の幅（区切り線を引く）
+  eq(JSON.stringify(debugFrameSlot('side', 844, 390)), JSON.stringify({ w: 420, h: 390 }), '左右の枠');
+  eq(JSON.stringify(debugFrameSlot('stack', 390, 844)), JSON.stringify({ w: 390, h: 841 }), '縦の枠');
+  // 縮小＝中の画面は手札まで描ける高さ以上・枠の縦横比のまま（縮小後に枠ぴったり）・拡大しない・最小幅を割らない
+  const fit = debugFrameFit(420, 390, 800);
+  ok(fit.height >= 800, `🔴中の画面が手札まで描く高さに足りない（${fit.height}）`);
+  ok(Math.abs(fit.width * fit.scale - 420) <= 1 && Math.abs(fit.height * fit.scale - 390) <= 1, `縮小後が枠に合わない（${JSON.stringify(fit)}）`);
+  eq(debugFrameFit(390, 1000, 800).scale, 1, '収まるのに縮小した／拡大した');
+  ok(debugFrameFit(200, 2000, 800).width >= DEBUG_FRAME_MIN_WIDTH, '中の画面の幅が最小を割った');
+  // 配線＝盤面の印・終了ダイアログの切り替え・CPU デッキのタブ
+  const bsSrc = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf-8');
+  ok(bsSrc.includes('[BATTLE_BOARD_AREA_ATTR]'), '🔴盤面エリアに印が無い（高さを測れない）');
+  ok((bsSrc.match(/layoutToggle=\{debugMode \?/g) ?? []).length === 2, '🔴デバッグ対戦の終了ダイアログ（セットアップ中・対戦中）に並べ方の切り替えが無い');
+  const dbSrc = fs.readFileSync(join(root, 'src/screens/DebugBattleScreen.tsx'), 'utf-8');
+  ok(dbSrc.includes("eq('deck_kind', 'cpu')") && dbSrc.includes('debug-deck-kind-'), '🔴デバッグ対戦で CPU デッキを選べない');
 });
 
 void (async () => {
