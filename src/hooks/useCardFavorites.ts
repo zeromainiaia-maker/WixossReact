@@ -21,11 +21,21 @@ export function useCardFavorites(user: User | null) {
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    supabase.from('card_favorites').select('card_num, mark').then(({ data, error }) => {
-      if (cancelled) return;
-      if (error) { console.error('お気に入りの読み込みに失敗:', error.message); return; }
-      setState({ userId, favs: favoritesFromRows(data ?? []) });
-    });
+    // 🔴1回の読み込みはサーバーの上限（1,000行）で黙って切れる＝ページに分けて全部読む
+    //   （2026-12-16＝★6,208個のうち1,000個しか画面に出ていなかった）。
+    (async () => {
+      const PAGE = 1000;
+      const rows: { card_num: string; mark: string }[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error } = await supabase.from('card_favorites').select('card_num, mark')
+          .order('card_num').order('mark').range(from, from + PAGE - 1);
+        if (cancelled) return;
+        if (error) { console.error('お気に入りの読み込みに失敗:', error.message); return; }
+        rows.push(...(data ?? []));
+        if (!data || data.length < PAGE) break;
+      }
+      setState({ userId, favs: favoritesFromRows(rows) });
+    })();
     return () => { cancelled = true; };
   }, [userId]);
 
