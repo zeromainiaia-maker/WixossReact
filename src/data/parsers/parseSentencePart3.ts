@@ -3506,7 +3506,7 @@ export function parseSentencePart3(t: string): EffectAction | null {
       const denied = parseNum(excluded[1]);
       return {
         type: 'STUB', id: 'DECLARE_NUMBER_PLAIN',
-        numberChoices: [1, 2, 3, 4, 5].filter(n => n !== denied),
+        numberChoices: [0, 1, 2, 3, 4, 5].filter(n => n !== denied),
       } as StubAction;
     }
   }

@@ -6140,14 +6140,14 @@ test('§6.4 E2E WXDi-P11-043-E1: 宣言数字一致のトップだけ手札、�
   const mismatch = findCard(c => isSigni(c) && c.Level !== '1');
   const hit = mkCtx({ deckTop: [match, mismatch] }, {}, 'WXDi-P11-043');
   const hitHand = hit.ownerState.hand.length;
-  const hitResult = run(effect.action as EffectAction, hit);
+  const hitResult = declareOneRun(effect.action as EffectAction, hit);
   eq(hitResult.ownerState.hand.length, hitHand + 1, '宣言1と一致するトップだけ手札へ');
   ok(hitResult.ownerState.hand.includes(match), '一致札を手札へ加える');
   ok(!hitResult.ownerState.hand.includes(mismatch), 'デッキ全体の別シグニを万能サーチしない');
 
   const miss = mkCtx({ deckTop: [mismatch, match] }, {}, 'WXDi-P11-043');
   const missHand = miss.ownerState.hand.length;
-  const missResult = run(effect.action as EffectAction, miss);
+  const missResult = declareOneRun(effect.action as EffectAction, miss);
   eq(missResult.ownerState.hand.length, missHand, '不一致なら手札は増えない');
   eq(missResult.ownerState.deck[0], mismatch, '公開した不一致札はデッキトップに残る');
   eq(missResult.ownerState.declared_guard_restrict_level, undefined, '原文に無いガード制限を立てない');
@@ -9618,16 +9618,16 @@ test('(xlvi)(c) DECLARE_NUMBER_PLAIN / DECLARE_NUMBER はどちらも declared_n
       ok(!r0.done, `${id}: 宣言 CHOOSE で停止`);
       const pending = r0.pending as unknown as { type: string; options: { id: string }[] };
       eq(pending.type, 'CHOOSE', `${id}: CHOOSE`);
-      eq(pending.options.length, 5, `${id}: 1〜5 の5択`);
+      eq(pending.options.length, 6, `${id}: 0〜5 の6択（2026-12-16＝0 も宣言できる）`);
       const c: ExecCtx = { ...ctx, ownerState: r0.ownerState, otherState: r0.otherState, logs: r0.logs };
       return finish(resumeChoose(pending.options[optionIdx].id, pending as never, c), c);
     };
-    const plain = step('DECLARE_NUMBER_PLAIN', 2); // 3を宣言
+    const plain = step('DECLARE_NUMBER_PLAIN', 3); // 3を宣言
     eq((plain.ownerState as { declared_number?: number }).declared_number, 3, 'declared_number に格納');
     eq((plain.ownerState as { declared_guard_restrict_level?: number }).declared_guard_restrict_level, undefined,
       '🔴ガード制限フィールドは立てない（原文に無い制限を付けない）');
     // 対照：DECLARE_NUMBER も同じ保存先（§6.4 O-41）＝残る違いは PLAIN が選択肢を絞れる点だけ。
-    const guard = step('DECLARE_NUMBER', 2);
+    const guard = step('DECLARE_NUMBER', 3);
     eq((guard.ownerState as { declared_number?: number }).declared_number, 3, 'DECLARE_NUMBER も declared_number');
     eq((guard.ownerState as { declared_guard_restrict_level?: number }).declared_guard_restrict_level, undefined,
       '🔴宣言しただけでガード制限は立たない');
@@ -61865,7 +61865,8 @@ test('O-57 engine両方向: A群4件は一致時だけ場に出し、不一致�
   for (const spec of cases) {
     const effect = o57Fresh(spec.cardNum, spec.effectId);
     const hitCtx = spec.make(spec.hit);
-    const hit = finish(executeEffect(effect, hitCtx), hitCtx);
+    // PR-372 は「数字１つを宣言する」＝1 を宣言させる（2026-12-16＝自動回答の最初の選択肢は 0）。
+    const hit = spec.cardNum === 'PR-372' ? finishSeen(executeEffect(effect, hitCtx), hitCtx, [], pickDeclareOne) : finish(executeEffect(effect, hitCtx), hitCtx);
     ok(hit.done, `${spec.effectId}: full effect 完了`);
     ok(tops(hit.ownerState).includes(spec.hit), `${spec.effectId}: 条件一致トップが場に出る`);
     ok(!hit.ownerState.deck.includes(spec.hit), `${spec.effectId}: 場に出た札をデッキに複製しない`);
@@ -80830,7 +80831,7 @@ test('WXK07-001-E1 live: 宣言値と同じレベルのガード制限を立て�
   const inner = grant.abilities[0].action;
   const before = mkCtx({ lrig: ['WXK07-001'] }, {});
   eq(before.ownerState.declared_guard_restrict_levels, undefined, '発動前は制限なし');
-  const after = run(inner, before);
+  const after = declareOneRun(inner, before);
   eq((after.ownerState.declared_guard_restrict_levels ?? []).join(','), '1',
     'autopilot が宣言した1と同レベルのガードを制限');
   ok(JSON.stringify(inner).includes('GUARD_LV_DECLARED'), 'live の付与AUTOが既存受け皿を使う');
@@ -83687,7 +83688,7 @@ test('O-565: WX17-002-E4 は宣言レベルの無色ではないシグニだけ�
   const lv2 = findCard(c => c.Type === 'シグニ' && c.Level === '2' && c.Color !== '無');
   const ctx = mkCtx({}, {});
   ctx.otherState.hand = [lv1, lv1b, lv1None, lv2];
-  const r = run(eff.action, ctx); // autopilot は最初の選択肢（＝1）を宣言する
+  const r = declareOneRun(eff.action, ctx); // 1 を宣言する
   eq(r.ownerState.declared_number, 1, '数字1を宣言した');
   ok(!r.otherState.hand.includes(lv1) && !r.otherState.hand.includes(lv1b), 'レベル1の色つきシグニは全部捨てさせる');
   ok(r.otherState.hand.includes(lv1None), '無色のシグニは残る');
@@ -84239,6 +84240,14 @@ test('O-300 GRANT_LRIG_ABILITY: Dream Team 3件は既存条件を保ち、Lv3条
 // §5.3 `O-296` / `O-309` / `O-310` / `O-311`（2026-09-12・第282バッチ）
 // ══════════════════════════════════════════════════════════════════════════════
 /** `finish` と同じ既定の選択で最後まで進めつつ、途中の pending を `seen` に積む（`pick` で個別に選択を上書きできる）。 */
+/** 🆕2026-12-16＝数字の宣言で「1」を選ぶ（宣言の最初の選択肢が 0 になったので、自動回答に任せると 0 を宣言する）。 */
+function declareOneRun(action: EffectAction, ctx: ExecCtx): ExecResult {
+  return finishSeen(executeEffect({ effectId: 't', effectType: 'AUTO', action, duration: 'INSTANT', mandatory: true } as CardEffect, ctx), ctx, [], pickDeclareOne);
+}
+function pickDeclareOne(p: PendingInteractionDef): string | undefined {
+  if (p.type !== 'CHOOSE') return undefined;
+  return (p as { options: { id: string }[] }).options.find(o => /^(num|numplain|tk3|guard_lv)_1$/.test(o.id))?.id;
+}
 function finishSeen(initial: ExecResult, ctx: ExecCtx, seen: PendingInteractionDef[],
   pick?: (p: PendingInteractionDef) => string[] | string | undefined): ExecResult {
   let result = initial;
@@ -84835,10 +84844,32 @@ test('§5.3 O-312 numberChoicesFrom / declareDiscardFilter：宣言の上限と�
   const r = finishSeen(executeEffect(liveEff('WXDi-D09-P04', 'WXDi-D09-P04-E3'), ctx), ctx, seen,
     p => (p.type === 'CHOOSE' ? 'tk3_2' : undefined));
   const choose = seen.find(p => p.type === 'CHOOSE') as { options: { id: string }[] } | undefined;
-  eq(choose?.options.map(o => o.id).join(','), 'tk3_1,tk3_2', '🔴相手センタールリグがレベル2なら 1〜2 しか宣言できない');
+  eq(choose?.options.map(o => o.id).join(','), 'tk3_0,tk3_1,tk3_2', '🔴相手センタールリグがレベル2なら 0〜2 しか宣言できない（0 も「以下の数字」）');
   ok(!r.otherState.hand.includes(plain), '🔴宣言レベルでガードを持たないシグニは捨てられる');
   ok(r.otherState.hand.includes(guard), '反転確認: 《ガードアイコン》持ちは残る');
   ok(r.otherState.hand.includes(lv3), '反転確認: 別レベルのシグニは残る');
+}));
+
+test('2026-12-16 数字の宣言は 0 も選べる（WD03-006 の報告）', () => withSavedCursor(() => {
+  // `WD03-006`「数字１つを宣言する。その後、対戦相手の手札を見て、宣言した数字と同じレベルのシグニをすべて捨てさせる。」
+  const lv0 = 'WXK05-047'; // 《ムゲン》＝Lv0 のシグニ
+  eq(cardMap.get(lv0)?.Level, '0', '前提崩れ＝Lv0 のシグニではない');
+  const lv1 = findCard(c => isSigni(c) && c.Level === '1');
+  const ctx = mkCtx({ energy: 3 });
+  ctx.otherState.hand = [lv0, lv1];
+  const seen: PendingInteractionDef[] = [];
+  const r = finishSeen(executeEffect(liveEff('WD03-006', 'WD03-006-E1'), ctx), ctx, seen,
+    p => (p.type === 'CHOOSE' ? 'tk3_0' : undefined));
+  const choose = seen.find(p => p.type === 'CHOOSE') as { options: { id: string }[] } | undefined;
+  eq(choose?.options.map(o => o.id).join(','), 'tk3_0,tk3_1,tk3_2,tk3_3,tk3_4,tk3_5', '🔴0 を宣言できない（報告そのもの）');
+  ok(!r.otherState.hand.includes(lv0), '🔴0 を宣言して Lv0 のシグニが捨てられていない');
+  ok(r.otherState.hand.includes(lv1), '反転確認: 別レベルのシグニは残る');
+  // 同じ形＝裸の DECLARE_NUMBER・ガード制限の2つ宣言・DECLARE_NUMBER_PLAIN も 0 から。
+  const ids = (a: EffectAction) => { const rr = executeEffect({ effectId: 't', effectType: 'AUTO', action: a, duration: 'INSTANT', mandatory: true } as CardEffect, mkCtx({}));
+    return !rr.done && rr.pending.type === 'CHOOSE' ? rr.pending.options.map(o => o.id)[0] : `(対話なし)`; };
+  eq(ids({ type: 'STUB', id: 'DECLARE_NUMBER' } as unknown as EffectAction), 'num_0', '🔴DECLARE_NUMBER が 0 を出さない');
+  eq(ids({ type: 'STUB', id: 'DECLARE_TWO_GUARD_LEVELS' } as unknown as EffectAction), 'guard_lv_0', '🔴DECLARE_TWO_GUARD_LEVELS が 0 を出さない');
+  eq(ids({ type: 'STUB', id: 'DECLARE_NUMBER_PLAIN' } as unknown as EffectAction), 'numplain_0', '🔴DECLARE_NUMBER_PLAIN が 0 を出さない');
 }));
 
 test('§5.3 O-312 SET_BASE_LEVEL.valueRef：宣言した数字を基本レベルにする（未宣言なら何もしない）', () => withSavedCursor(() => {

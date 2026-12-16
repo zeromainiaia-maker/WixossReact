@@ -30,6 +30,9 @@ import { allAcceCards, cloneAcceSlots } from '../utils/acce';
 import { payLrigDownCost } from '../screens/battle/lrigDownCost';
 import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/artsTrashCost';
 
+/** 「数字１つを宣言する」で選べる数（🆕2026-12-16＝0 を含む。シグニのレベルは 0〜5）。 */
+const DECLARABLE_NUMBERS = [0, 1, 2, 3, 4, 5];
+
 /**
  * カード1枚の **【歌のカケラ】能力（`SONG_ICON`）** を返す（無ければ `undefined`）。
  *
@@ -1262,15 +1265,16 @@ export function execStubPart1(
     const setAction = (n: number): StubAction => ({
       type: 'STUB', id: 'SET_DECLARED_NUMBER', value: n,
     });
-    const options = [1, 2, 3, 4, 5].map(n => ({
+    // 🆕2026-12-16（ユーザー報告「WD03-006 でレベル０を宣言できない」）＝**0 も宣言できる**（Lv0 のシグニ《ムゲン》がいる）。
+    const options = DECLARABLE_NUMBERS.map(n => ({
       id: `num_${n}`, label: `${n}を宣言`, action: setAction(n) as EffectAction, available: true,
     }));
     const pending: PendingInteractionDef = { type: 'CHOOSE', options, count: 1 };
-    return needsInteraction(addLog(ctx, '数字を宣言してください（1〜5）'), pending);
+    return needsInteraction(addLog(ctx, '数字を宣言してください（0〜5）'), pending);
   }
   // DECLARE_TWO_GUARD_LEVELS: 異なるレベルを2つ宣言する（対戦相手はそのレベルのシグニで【ガード】できない）
   if (stub.id === 'DECLARE_TWO_GUARD_LEVELS') {
-    const options = [1, 2, 3, 4, 5].map(n => ({
+    const options = DECLARABLE_NUMBERS.map(n => ({
       id: `guard_lv_${n}`, label: `${n}を宣言`,
       action: ({ type: 'STUB', id: 'ADD_DECLARED_GUARD_LEVEL', value: n } as StubAction) as EffectAction,
       available: true,
@@ -1292,7 +1296,7 @@ export function execStubPart1(
     // 🆕§5.3 `O-312`（2026-09-12）＝`numberChoicesFrom`＝上限を盤面から決める
     //   （原文「**対戦相手のセンタールリグのレベル以下の**数字１つを宣言する」）。
     //   🔴静的な `numberChoices` では書けない（上限が実行時に動く）。
-    //   ⚠参照ルリグのレベルが読めなければ `[1]` だけを提示（fail-closed＝最小値へ倒す）。
+    //   ⚠参照ルリグのレベルが読めなければ `[0]` だけを提示（fail-closed＝最小値へ倒す）。
     const declLimitState = stub.numberChoicesFrom === 'opp_center_lrig_level' ? ctx.otherState
       : stub.numberChoicesFrom === 'self_center_lrig_level' ? ctx.ownerState
       : null;
@@ -1300,8 +1304,8 @@ export function execStubPart1(
     const declLimitLv = declLimitLrig
       ? parseInt(cardOf(ctx.cardMap, declLimitLrig)?.Level ?? '', 10) : NaN;
     const declMax = declLimitState === null ? 5
-      : Number.isFinite(declLimitLv) ? Math.max(1, Math.min(5, declLimitLv)) : 1;
-    const base = stub.numberChoices?.length ? [...new Set(stub.numberChoices)] : [1, 2, 3, 4, 5];
+      : Number.isFinite(declLimitLv) ? Math.max(0, Math.min(5, declLimitLv)) : 0;
+    const base = stub.numberChoices?.length ? [...new Set(stub.numberChoices)] : DECLARABLE_NUMBERS;
     const choices = base.filter(n => n <= declMax);
     const options = choices.map(n => ({
       id: `numplain_${n}`, label: `${n}を宣言`,
@@ -1333,7 +1337,7 @@ export function execStubPart1(
   if (stub.id === 'TK3_DECLARE_DISCARD') {
     if (stub.value === undefined || stub.value === null) {
       // 🆕§5.3 `O-312`（2026-09-12）＝`numberChoicesFrom`＝「**対戦相手のセンタールリグのレベル以下の**
-      //   数字１つを宣言する」（`WXDi-D09-P04-E3`）。⚠読めなければ `[1]`（fail-closed）。
+      //   数字１つを宣言する」（`WXDi-D09-P04-E3`）。⚠読めなければ `[0]`（fail-closed）。
       const tk3LimitState = stub.numberChoicesFrom === 'opp_center_lrig_level' ? ctx.otherState
         : stub.numberChoicesFrom === 'self_center_lrig_level' ? ctx.ownerState
         : null;
@@ -1341,13 +1345,13 @@ export function execStubPart1(
       const tk3LimitLv = tk3LimitLrig
         ? parseInt(cardOf(ctx.cardMap, tk3LimitLrig)?.Level ?? '', 10) : NaN;
       const tk3Max = tk3LimitState === null ? 5
-        : Number.isFinite(tk3LimitLv) ? Math.max(1, Math.min(5, tk3LimitLv)) : 1;
-      const options = [1, 2, 3, 4, 5].filter(n => n <= tk3Max).map(n => ({
+        : Number.isFinite(tk3LimitLv) ? Math.max(0, Math.min(5, tk3LimitLv)) : 0;
+      const options = DECLARABLE_NUMBERS.filter(n => n <= tk3Max).map(n => ({
         id: `tk3_${n}`, label: `${n}を宣言`,
         action: ({ ...stub, value: n } as StubAction) as EffectAction,
         available: true,
       }));
-      return needsInteraction(addLog(ctx, `数字を宣言してください（1〜${tk3Max}）`), { type: 'CHOOSE', options, count: 1 });
+      return needsInteraction(addLog(ctx, `数字を宣言してください（0〜${tk3Max}）`), { type: 'CHOOSE', options, count: 1 });
     }
     const lvlTK3 = typeof stub.value === 'number' ? stub.value : parseInt(String(stub.value));
     // 「対戦相手の手札を見て」: 手札全体を閲覧専用モーダルで公開し、確認後に捨てさせる（TK3_DISCARD_BY_LEVEL）。
