@@ -11,8 +11,9 @@ import officialFormatIcons from '../data/officialFormatIcons.json';
 // - **レガシー**＝ディーバとキー以外（2026-12-04 にキーを外した）。
 // - 🆕**キー＋レガシー**／**ディーバ＋キー**（2026-12-15 ユーザー決定）＝2つのプールの和＝どちらかで使える札なら入る。
 // - **オールスター**＝すべて（制限なし）。
-// - 🆕**本体の番号が `WXEX` の札**（2026-12-18 ユーザー決定）＝**キー＋レガシー**（とオールスター）だけ＝キーにもレガシーにも入らない
-//   （専用のプール `keylegacy`。再録の番号は見ない＝本体の番号で決まる）。
+// - 🆕**`WXEX` の番号の札**（2026-12-18 ユーザー決定）＝**キー＋レガシー**（とオールスター）だけ＝キーにもレガシーにも入らない
+//   （専用のプール `keylegacy`）。🔴**ほかのパックの再録があればそのプールでも使える**（2026-12-18 ユーザー指摘＝
+//   《真名の巫女　マユ》は本体 `WXEX2-84`・再録 `WD13-001`＝レガシーに入る。初版は本体が WXEX なら再録を見ず、レガシーに入らなかった）。
 //
 // 🔴🔑**判定は「本体の番号」だけでは足りない**（2026-09-20 実測）＝再録・別絵柄は
 //   `CardData_Variants.csv` へ退避してあり、本体は**最初に収録されたパックの番号しか持たない**。
@@ -122,8 +123,6 @@ export function cardPoolsOf(
   card: Pick<CardData, 'CardNum' | 'CardName'>,
   variantNumIndex: Map<string, string[]>,
 ): { diva: boolean; legacy: boolean; key: boolean; keylegacy: boolean } {
-  // 🆕2026-12-18（ユーザー決定）＝本体が `WXEX` ならキー＋レガシー専用（再録の番号で広げない）。
-  if (isKeyLegacyOnlyCardNum(card.CardNum)) return { diva: false, legacy: false, key: false, keylegacy: true };
   // 🔑再録・別絵柄があれば、そのどれかの番号のプールで使える（例＝キーの札がレガシー期にも再録されていれば両方）。
   const pools = [card.CardNum, ...(variantNumIndex.get(card.CardName) ?? [])].flatMap(poolsOfCardNum);
   return { diva: pools.includes('diva'), legacy: pools.includes('legacy'), key: pools.includes('key'), keylegacy: pools.includes('keylegacy') };
