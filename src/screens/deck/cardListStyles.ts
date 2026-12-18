@@ -7,8 +7,10 @@ export const getThumbUrl = (imgUrl: string) =>
 
 // 🆕2026-11-30＝画像だけ並べる表示用。表示幅の約2倍（高精細の画面でもぼやけない）を2段階で取り分ける。
 export const getGridImgUrl = (imgUrl: string, displayWidth = 104) => {
+  // 🆕2026-12-18（ユーザー要望）＝横長の画像（キー・ピース）は左端から縦のカード分を切り取る（`fo-left`）。
+  //   ImageKit は w と h を両方指定すると**サーバー側で中央から切り取る**＝画面側の object-position では直らない。
   const [w, h] = displayWidth > 112 ? [420, 588] : [240, 336];
-  return imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, `$1tr:w-${w},h-${h},q-60/`);
+  return imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, `$1tr:w-${w},h-${h},fo-left,q-60/`);
 };
 
 const COLOR_BG: Record<string, string> = {
