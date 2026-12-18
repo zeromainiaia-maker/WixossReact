@@ -352,7 +352,7 @@ export function CardSearchPanel({
                     title={`${card.CardName}（${shownCardNum(card.CardNum)}）`}
                     loading="lazy"
                     onClick={() => onCardClick(card)}
-                    style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
+                    style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', objectPosition: 'left center', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
                     onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
                   />
                   <MisprintBadge card={card} size={16} />
