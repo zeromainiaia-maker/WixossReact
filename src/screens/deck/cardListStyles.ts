@@ -1,4 +1,6 @@
 // 🆕2026-11-30＝カードの検索一覧（`CardSearchPanel`）とデッキ編成が共有する見た目の定義。
+import landscapeCards from '../../data/landscapeCards.json';
+import { cardImageFileName } from '../../utils/cardImageUrl';
 
 // ImageKit URLにサムネイル変換パラメータを挿入する
 // 例: https://ik.imagekit.io/xxxx/WX01-001.webp → https://ik.imagekit.io/xxxx/tr:w-72,h-100,q-40/WX01-001.webp
@@ -17,11 +19,16 @@ export const getGridImgUrl = (imgUrl: string, displayWidth = 104, landscape = fa
 };
 
 /**
- * 🆕2026-12-19（ユーザー要望）＝画像が横長（7:5）のカード＝キー・ピース・リレーピース（「／クラフト」も）。
- * 画像の並びではこのカードだけ2枠分（`gridColumn: 'span 2'`）の幅で全体を出す。
+ * 🆕2026-12-19（ユーザー要望）＝画像が横長（7:5）のカード。画像の並びではこのカードだけ2枠分（`gridColumn: 'span 2'`）の幅で全体を出す。
+ * 🔑Type では決められない（キー・ピースのほか、トークン135枚・アーツ47枚も横長）＝**画像を実測した一覧**
+ *   （`src/data/landscapeCards.json`＝`node scripts/genLandscapeCards.mjs` が作る・画像ファイル名で引く）。
+ *   見ているのは**表示している画像**（`ImgURL` のファイル名）＝デッキで絵柄を変えていればその絵柄。
  */
-const LANDSCAPE_TYPES = new Set(['キー', 'ピース', 'リレーピース']);
-export const isLandscapeCard = (card: { Type?: string }) => LANDSCAPE_TYPES.has((card.Type ?? '').split(/[/／]/)[0]);
+const LANDSCAPE_IMAGES: ReadonlySet<string> = new Set(landscapeCards as string[]);
+export const isLandscapeCard = (card: { CardNum: string; ImgURL?: string }) => {
+  const file = card.ImgURL?.split('/').pop()?.replace(/\.webp(\?.*)?$/, '');
+  return LANDSCAPE_IMAGES.has(file ? decodeURIComponent(file) : cardImageFileName(card.CardNum).replace(/\.webp$/, ''));
+};
 
 const COLOR_BG: Record<string, string> = {
   '赤': '#ffcccc',

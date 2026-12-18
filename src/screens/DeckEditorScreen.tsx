@@ -298,7 +298,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     const displayCard = card ? withArt(card, current.artOverrides?.[cardNum]) : undefined;
     const tileBtn = (variant: 'add' | 'remove' | 'disabled'): React.CSSProperties => ({ ...cardBtnStyle(variant), width: '30px', height: '28px', fontSize: '16px' });
     return (
-      <div key={cardNum} data-testid={`deck-tile-${cardNum}`} style={{ gridColumn: card && isLandscapeCard(card) ? 'span 2' : undefined, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', minWidth: 0 }}>
+      <div key={cardNum} data-testid={`deck-tile-${cardNum}`} style={{ gridColumn: displayCard && isLandscapeCard(displayCard) ? 'span 2' : undefined, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', minWidth: 0 }}>
         {displayCard && (
           <div style={{ position: 'relative', width: '100%' }}>
             <img
