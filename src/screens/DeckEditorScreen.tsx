@@ -240,6 +240,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '2px' }}>
             <p style={{ fontSize: '13px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#111', fontWeight: '500', margin: 0 }}>{card?.CardName ?? cardNum}</p>
             {hasLB && <span style={{ fontSize: '9px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '3px', padding: '1px 4px', flexShrink: 0, fontWeight: 'bold' }}>LB</span>}
+            {/* 🆕2026-12-18（ユーザー要望）＝行の並びでは★／♡を出す（カード追加の行と同じ） */}
+            {card && <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} />}
           </div>
           <p style={{ fontSize: '10px', color: '#555', margin: 0 }}>{card ? shownCardNum(card.CardNum) : ''} / {card?.Type}{card?.Level ? ` / Lv.${card.Level}` : ''} / {card?.Color}</p>
           {card?.CardClass && <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px' }}>{card.CardClass}</p>}
