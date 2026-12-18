@@ -288,13 +288,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   };
 
   // 🆕2026-11-30（ユーザー要望）＝デッキ内容も画像だけで並べられる。並べ方と大きさは**カード追加の操作と共用**
-  //   （`cardLayout`＝`deckAddLayout`／`cardGridSize`）。画像の下に 絵柄・最初に出すルリグの指定・− ×枚数 ＋ を置く。
+  //   （`cardLayout`＝`deckAddLayout`／`cardGridSize`）。画像の下に カード番号・最初に出すルリグの指定・− ×枚数 ＋ を置く。
   //   ⚠data-testid は行の表示と同じ（`lrig-role-*`）＝実機シナリオはどちらの並べ方でも押せる。
   const renderDeckTile = (cardNum: string, count: number, from: 'main' | 'lrig') => {
     const card = cardMap.get(cardNum);
     const canAdd = card != null && addBlockReason(card) === null;
-    const variants = card ? (variantMap.get(card.CardName) ?? []) : [];
-    const hasOverride = !!current.artOverrides?.[cardNum];
     const displayCard = card ? withArt(card, current.artOverrides?.[cardNum]) : undefined;
     const tileBtn = (variant: 'add' | 'remove' | 'disabled'): React.CSSProperties => ({ ...cardBtnStyle(variant), width: '30px', height: '28px', fontSize: '16px' });
     return (
@@ -313,14 +311,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             <MisprintBadge card={displayCard} size={16} />
           </div>
         )}
-        {/* 🆕段を揃える＝「絵柄」と「センター／左／右」は、無いカードでも同じ高さの空きを置く（− ×枚数 ＋ の高さが揃う）。 */}
-        <div style={{ height: '18px', display: 'flex', alignItems: 'center' }}>
-          {variants.length > 1 && (
-            <button onClick={() => setVariantPickerFor({ cardNum, from })}
-              style={{ border: 'none', borderRadius: '3px', backgroundColor: hasOverride ? '#2266cc' : '#5533aa', color: '#fff', fontSize: '10px', padding: '2px 8px', cursor: 'pointer', fontWeight: 'bold', lineHeight: 1.2 }}
-            >{hasOverride ? '絵柄★' : '絵柄'}</button>
-          )}
-        </div>
+        {/* 🆕2026-12-18（ユーザー要望）＝「絵柄」ボタンの代わりにカード番号（カード追加の画像の並びと同じ表示）。
+             絵柄の切り替えは拡大表示の絵柄の並びから行う。 */}
+        {card && (
+          <div data-testid="deck-tile-num" style={{ fontSize: shownCardNum(card.CardNum).length > 10 ? '9px' : '10px', color: '#888', lineHeight: 1.2, maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{shownCardNum(card.CardNum)}</div>
+        )}
         {from === 'lrig' && (
           <div style={{ height: '20px', display: 'flex', gap: '2px', alignItems: 'center', justifyContent: 'center' }}>
             {isStartingLrig(card) && (['center', 'assist_l', 'assist_r'] as const).map(role => {
