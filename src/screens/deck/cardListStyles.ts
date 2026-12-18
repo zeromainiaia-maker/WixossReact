@@ -6,12 +6,22 @@ export const getThumbUrl = (imgUrl: string) =>
   imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, '$1tr:w-72,h-100,q-40/');
 
 // 🆕2026-11-30＝画像だけ並べる表示用。表示幅の約2倍（高精細の画面でもぼやけない）を2段階で取り分ける。
-export const getGridImgUrl = (imgUrl: string, displayWidth = 104) => {
+export const getGridImgUrl = (imgUrl: string, displayWidth = 104, landscape = false) => {
   // 🆕2026-12-18（ユーザー要望）＝横長の画像（キー・ピース）は左端から縦のカード分を切り取る（`fo-left`）。
   //   ImageKit は w と h を両方指定すると**サーバー側で中央から切り取る**＝画面側の object-position では直らない。
-  const [w, h] = displayWidth > 112 ? [420, 588] : [240, 336];
+  // 🆕2026-12-19（ユーザー要望）＝横長のカードは2枠分の幅で全体を出す（`landscape`＝7:5 の画像をそのまま取る）。
+  const [w, h] = displayWidth > 112
+    ? (landscape ? [840, 600] : [420, 588])
+    : (landscape ? [480, 343] : [240, 336]);
   return imgUrl.replace(/(https:\/\/ik\.imagekit\.io\/[^/]+\/)/, `$1tr:w-${w},h-${h},fo-left,q-60/`);
 };
+
+/**
+ * 🆕2026-12-19（ユーザー要望）＝画像が横長（7:5）のカード＝キー・ピース・リレーピース（「／クラフト」も）。
+ * 画像の並びではこのカードだけ2枠分（`gridColumn: 'span 2'`）の幅で全体を出す。
+ */
+const LANDSCAPE_TYPES = new Set(['キー', 'ピース', 'リレーピース']);
+export const isLandscapeCard = (card: { Type?: string }) => LANDSCAPE_TYPES.has((card.Type ?? '').split(/[/／]/)[0]);
 
 const COLOR_BG: Record<string, string> = {
   '赤': '#ffcccc',

@@ -17,7 +17,7 @@ import type { CardFavorites, FavoriteMark } from '../utils/cardFavorites';
 import { CardSearchPanel, FavoriteToggles } from './deck/CardSearchPanel';
 import { CardLayoutControls } from './deck/CardLayoutControls';
 import { useCardLayout } from '../hooks/useCardLayout';
-import { getCardBg, getGridImgUrl, getThumbUrl, inputStyle, effectTextStyle, effectLabelStyle } from './deck/cardListStyles';
+import { getCardBg, getGridImgUrl, getThumbUrl, isLandscapeCard, inputStyle, effectTextStyle, effectLabelStyle } from './deck/cardListStyles';
 import { mayuRoomBlock, mayuRoomViolations } from '../utils/mayuRoom';
 import { DECK_FORMAT_JA, effectiveDeckFormat, formatChecksLrigColor, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
@@ -298,16 +298,16 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     const displayCard = card ? withArt(card, current.artOverrides?.[cardNum]) : undefined;
     const tileBtn = (variant: 'add' | 'remove' | 'disabled'): React.CSSProperties => ({ ...cardBtnStyle(variant), width: '30px', height: '28px', fontSize: '16px' });
     return (
-      <div key={cardNum} data-testid={`deck-tile-${cardNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', minWidth: 0 }}>
+      <div key={cardNum} data-testid={`deck-tile-${cardNum}`} style={{ gridColumn: card && isLandscapeCard(card) ? 'span 2' : undefined, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', minWidth: 0 }}>
         {displayCard && (
           <div style={{ position: 'relative', width: '100%' }}>
             <img
-              src={getGridImgUrl(displayCard.ImgURL, cardLayout.gridSize)}
+              src={getGridImgUrl(displayCard.ImgURL, cardLayout.gridSize, isLandscapeCard(displayCard))}
               alt={displayCard.CardName}
               title={`${displayCard.CardName}（${cardNum}）`}
               loading="lazy"
               onClick={() => setExpandedCardNum(cardNum)}
-              style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', objectPosition: 'left center', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
+              style={{ width: '100%', aspectRatio: isLandscapeCard(displayCard) ? '7 / 5' : '5 / 7', objectFit: 'cover', objectPosition: 'left center', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
               onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
             />
             <MisprintBadge card={displayCard} size={16} />

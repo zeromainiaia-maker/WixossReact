@@ -12,7 +12,7 @@ import {
 import type { CardLayout } from '../../hooks/useCardLayout';
 import { COST_FILTER_VALUES, cardCostTotal, costFilterLabel, matchesCostFilter } from '../../utils/cardCostTotal';
 import { compareDeckFolders } from '../../utils/deckFolders';
-import { chevronStyle, effectLabelStyle, effectTextStyle, getCardBg, getGridImgUrl, getThumbUrl, inputStyle, selectStyle } from './cardListStyles';
+import { chevronStyle, effectLabelStyle, effectTextStyle, getCardBg, getGridImgUrl, getThumbUrl, isLandscapeCard, inputStyle, selectStyle } from './cardListStyles';
 
 /**
  * 🆕2026-11-30＝**カードの検索・絞り込み・一覧**（デッキ編成の「カード追加」と、メインページの「カード一覧」で共有）。
@@ -361,15 +361,15 @@ export function CardSearchPanel({
           // 🆕2026-11-30（ユーザー要望）＝カード画像だけを並べる表示。押すと拡大（行と同じ onCardClick）。★／♡は出さない（2026-12-04）。
           <div data-testid="search-grid" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${gridSize}px, 1fr))`, gap: '10px 8px' }}>
             {filteredCards.slice(pageInfo.start, pageInfo.end).map(card => (
-              <div key={card.CardNum} data-testid={`search-tile-${card.CardNum}`} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}>
+              <div key={card.CardNum} data-testid={`search-tile-${card.CardNum}`} style={{ gridColumn: isLandscapeCard(card) ? 'span 2' : undefined, display: 'flex', flexDirection: 'column', alignItems: 'center', minWidth: 0 }}>
                 <div style={{ position: 'relative', width: '100%' }}>
                   <img
-                    src={getGridImgUrl(card.ImgURL, gridSize)}
+                    src={getGridImgUrl(card.ImgURL, gridSize, isLandscapeCard(card))}
                     alt={card.CardName}
                     title={`${card.CardName}（${shownCardNum(card.CardNum)}）`}
                     loading="lazy"
                     onClick={() => onCardClick(card)}
-                    style={{ width: '100%', aspectRatio: '5 / 7', objectFit: 'cover', objectPosition: 'left center', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
+                    style={{ width: '100%', aspectRatio: isLandscapeCard(card) ? '7 / 5' : '5 / 7', objectFit: 'cover', objectPosition: 'left center', borderRadius: '6px', cursor: 'pointer', backgroundColor: '#22202c', display: 'block' }}
                     onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
                   />
                   <MisprintBadge card={card} size={16} />
