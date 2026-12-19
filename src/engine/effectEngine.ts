@@ -1,3 +1,4 @@
+import { hasAcceIcon } from '../utils/acceIcon';
 import { hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard, isSigniType } from '../utils/cardType';
@@ -5580,7 +5581,8 @@ function evaluateCrossCondition(state: PlayerState, zoneIndex: number, condText:
  * フラグに依存せず EffectText から直接導出する（App.tsx は effects を JSON から付与する）。
  */
 export function cardHasCrossIcon(card: CardData | undefined): boolean {
-  return !!card?.EffectText?.startsWith('《クロスアイコン》');
+  // 🆕2026-12-20＝スペル《クロス・バウンス》は「《クロスアイコン》を持つ対戦相手のシグニ…」で始まる＝持っているのではない。
+  return /^《クロスアイコン》(?!を持つ)/.test(card?.EffectText ?? '');
 }
 
 /**
@@ -5594,8 +5596,9 @@ export function cardHasAbilityIcon(card: CardData, icon: NonNullable<TargetFilte
     case 'ライズ': return hasRiseIcon(card);
     // 🆕2026-12-05＝CSV の表記は**2通り**（`《トラップアイコン》：` は WX16 の6枚だけ・残り21枚は `【トラップアイコン】：`）。
     case 'トラップ': return txt.includes('《トラップアイコン》：') || txt.includes('【トラップアイコン】：');
-    case 'アクセ': return txt.includes('【アクセ】');
-    case 'レイヤー': return txt.includes('【レイヤー】');
+    case 'アクセ': return hasAcceIcon(card);
+    // 🆕2026-12-20＝「【レイヤー】を持つシグニを探す」と書いてあるだけのカード（`WX18-060`）は数えない。
+    case 'レイヤー': return /【レイヤー】(?!を持つ)/.test(txt);
     default: return false;
   }
 }

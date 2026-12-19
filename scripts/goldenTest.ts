@@ -42,7 +42,8 @@ import { buildEffectsMap, parseCardEffects, abilityBlockTextOf, DISTINCT_BATCH5C
 import { parseRevealPickDescriptor, parseStoryFilter } from '../src/data/parserUtils';
 import { PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions } from '../src/engine/lifeCrashGate';
-import { collectOppExtraGuardFromHand } from '../src/engine/effectEngine';
+import { cardHasAbilityIcon, cardHasCrossIcon, collectOppExtraGuardFromHand } from '../src/engine/effectEngine';
+import { hasAcceIcon } from '../src/utils/acceIcon';
 import { applyDeclaredZoneClassOverride, evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
 import { fieldEffectBanishRedirectToTrash, collectDrawLimits, collectCrossStates, filterIconGated, divertRestrictedEnergyPlacements } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
@@ -8153,7 +8154,7 @@ test('WX17-033-E1: 手札を経由せず、このシグニの【アクセ】に�
   // E2E＝デッキ3枚のうちアクセ札だけがホスト（効果元）へ付き、手札は1枚も増えない。
   const host = 'WX17-033';
   // ⚠`hasIcon:'アクセ'` は `EffectText` に **`【アクセ】`** を含むかで判定する（`execUtils.matchesFilter`）。
-  const acceCard = findCard(c => c.Type === 'シグニ' && (c.EffectText ?? '').includes('【アクセ】'));
+  const acceCard = findCard(c => c.Type === 'シグニ' && hasAcceIcon(c));
   const filler = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.CardNum !== acceCard).slice(0, 2).map(c => c.CardNum);
   const ctx = exactDeckCtx([acceCard, ...filler], host);
   ctx.ownerState.field.signi = [[host], null, null];
@@ -24266,8 +24267,8 @@ test('O-60 第33〜36バッチ: パワー上限／一掃／公開→エナ／N�
     { ...mkState({}), energy: [SIGNI] } as Partial<PlayerState>).done, 'payload なしでも落ちない');
   // ── 第35 REVEAL_PICK_CLASS_TO_ENERGY: 絞り込みと残りの行き先が payload どおり
   // ⚠`hasIcon:'アクセ'` の判定は `matchesFilter` の「本文に【アクセ】を含むか」（execUtils）。
-  const ACC = findCard(c => isSigni(c) && (c.EffectText ?? '').includes('【アクセ】'));
-  const PLAIN = findCard(c => isSigni(c) && !(c.EffectText ?? '').includes('【アクセ】'));
+  const ACC = findCard(c => isSigni(c) && hasAcceIcon(c));
+  const PLAIN = findCard(c => isSigni(c) && !hasAcceIcon(c));
   const picked = runStub({ id: 'REVEAL_PICK_CLASS_TO_ENERGY',
     revealPickToEnergy: { pickFilter: { cardType: 'シグニ', hasIcon: 'アクセ' }, remainderTo: 'trash' } },
     { deck: [ACC, PLAIN], energy: [], trash: [] } as unknown as Partial<PlayerState>);
@@ -30300,7 +30301,7 @@ test('タスク12(xxii) 第3バッチ10効果: condition成立/不成立の両�
   const weapon2 = put('LP3-WEAPON2', { CardName: '武器B', CardClass: '精武：ウェポン' });
   const ore = put('LP3-ORE', { CardName: '鉱石A', CardClass: '精羅：鉱石' });
   const gem = put('LP3-GEM', { CardName: '宝石A', CardClass: '精羅：宝石' });
-  const acce = put('LP3-ACCE', { CardName: 'アクセ持ち', EffectText: '【アクセ】' });
+  const acce = put('LP3-ACCE', { CardName: 'アクセ持ち', EffectText: '【常】：これにアクセされているシグニのパワーを＋1000する。' });
   const atom = [0, 1, 2, 3].map(i => put(`LP3-ATOM${i}`, { CardName: `原子${i}`, CardClass: '精羅：原子' }));
   const plant = [0, 1, 2].map(i => put(`LP3-PLANT${i}`, { CardName: `植物${i}`, CardClass: '精生：植物' }));
   const common = Array.from({ length: 7 }, (_, i) => put(`LP3-COMMON${i}`, { CardName: `共通${i}`, CardClass: '精像：美巧' }));
@@ -36624,7 +36625,7 @@ test('§6.3 C WX22-043 hand ACCE SIGNI to energy exact-two draw', () => {
   const savedCursor = cursor;
   try {
     const localMap = new InstanceMap(cardMap);
-    const bases = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.EffectText ?? '').includes('【アクセ】')).slice(0, 2);
+    const bases = [...cardMap.values()].filter(c => c.Type === 'シグニ' && hasAcceIcon(c)).slice(0, 2);
     eq(bases.length, 2);
     const acce = bases.map((c, i) => `${c.CardNum}#acce${i}`);
     acce.forEach((inst, i) => localMap.set(inst, bases[i]));
@@ -37190,8 +37191,8 @@ test('task12(xxii) WX22-043-E1 E2E: アクセが1枚しかなければ引かな�
   const savedCursor = cursor;
   try {
     const localMap = new InstanceMap(cardMap);
-    const acceBase = findCard(c => isSigni(c) && (c.EffectText ?? '').includes('【アクセ】'));
-    const plainBase = findCard(c => isSigni(c) && !(c.EffectText ?? '').includes('【アクセ】'));
+    const acceBase = findCard(c => isSigni(c) && hasAcceIcon(c));
+    const plainBase = findCard(c => isSigni(c) && !hasAcceIcon(c));
     const acce = `${acceBase}#acce`, plain = `${plainBase}#plain`, draw = `${SIGNI_L1}#draw`;
     localMap.set(acce, cardMap.get(acceBase)!);
     localMap.set(plain, cardMap.get(plainBase)!);
@@ -52833,7 +52834,7 @@ test('§6.4 O-15 WXEX1-44-E2: 手札から2枚までエナへ置き、置いた�
   // ⚠`hasIcon:'アクセ'` の判定は**カード自身のテキストに「【アクセ】」があるか**（`matchesFilter`）＝
   //   「《アクセアイコン》」という綴りで拾うと候補0件になる（このテストが最初にそれで落ちた）。
   const acce = [...cardMap.values()]
-    .filter(c => c.Type === 'シグニ' && (c.EffectText ?? '').includes('【アクセ】')).slice(0, 2).map(c => c.CardNum);
+    .filter(c => c.Type === 'シグニ' && hasAcceIcon(c)).slice(0, 2).map(c => c.CardNum);
   const cook = [...cardMap.values()]
     .filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('調理') && !acce.includes(c.CardNum))
     .slice(0, 3).map(c => c.CardNum);
@@ -66852,8 +66853,8 @@ test('S2B3 ① WX15-057-E1: エナに置いたのが《アクセ》シグニの�
 
   // ⚠`hasIcon:'アクセ'` の判定は `execUtils.ts:1018` ＝**カード自身のテキストに `【アクセ】` があるか**の近似。
   //   「アクセ」を含むだけのカードでは一致しない（fixture をここで間違えて1回赤くした）。
-  const acce = findCard(c => isSigni(c) && (c.EffectText ?? '').includes('【アクセ】'));
-  const plain = findCard(c => isSigni(c) && !(c.EffectText ?? '').includes('【アクセ】'));
+  const acce = findCard(c => isSigni(c) && hasAcceIcon(c));
+  const plain = findCard(c => isSigni(c) && !hasAcceIcon(c));
   const hit = run(effect.action, mkCtx({ deckTop: [acce], hand: 0 }, {}, 'WX15-057'));
   eq(hit.ownerState.hand.length, 1, '《アクセ》シグニなら追加で1枚引く');
   const miss = run(effect.action, mkCtx({ deckTop: [plain], hand: 0 }, {}, 'WX15-057'));
@@ -79202,7 +79203,7 @@ test('O-D 一点物 B3 WX16-031-BURST: transferGroups 既存経路は各群を0�
   }
   const cook = 'WX15-038';
   const acce = 'WX15-058';
-  const ordinary = findCard(c => c.Type === 'シグニ' && !(c.CardClass ?? '').includes('調理') && !(c.EffectText ?? '').includes('【アクセ】'));
+  const ordinary = findCard(c => c.Type === 'シグニ' && !(c.CardClass ?? '').includes('調理') && !hasAcceIcon(c));
   const base = mkCtx({}, {});
   const ctx = { ...base, ownerState: { ...base.ownerState, trash: [cook, acce, ordinary] } } as ExecCtx;
   const first = executeEffect(odEffect('WX16-031', 'WX16-031-BURST'), ctx);
@@ -106482,6 +106483,24 @@ test('2026-12-20 S-41 残り3件＝蘇生する2体の組を比べる・出し�
   eq(left(DEFAULT_CPU_POLICY), 2, '🔴効果を受けない＜天使＞を手札に戻せる前提で読む');
   eq(left(CPU_POLICIES['legacy-simprotection']), 0, '反転: 旧設定は戻せると読む');
 }));
+
+test('2026-12-20 《アクセアイコン》を持つカード＝ユーザー提供の一覧37枚とちょうど一致する（判定・検索）', () => {
+  const LIST = `WD18-013 WD18-015 WX15-058 WX15-102 WX15-105 WX16-045 WX16-074 WX17-033 WX17-075 WX17-076 WX17-077 WX18-076 SP27-015 WX20-045 WX20-072 WX21-041 WX22-043 WXEX1-70 WXEX2-69 SPK01-11 WDK07-E14 WXK04-031 WXK04-048 WXK04-050 WXK04-080 WXK04-082 WXK05-040 WXK05-041 WDK17-015 WXK10-074 WXK10-075 WXDi-P09-TK01A WXDi-P09-TK02A WXDi-P09-TK03A WX26-P1-TK01A WX26-P1-TK02A WX26-P1-TK03A`.split(' ');
+  const listed = new Set(LIST);
+  const got = [...cardMap.values()].filter(c => !c.CardNum.startsWith('LP3-') && cardHasAbilityIcon(c, 'アクセ')).map(c => c.CardNum); // LP3-＝別のテストの架空カード
+  // 新しいパックで増えたら、カードのアイコンを確かめてから一覧に足す。
+  eq(got.filter(n => !listed.has(n)).join(), '', '🔴一覧に無いカードをアクセアイコン持ちと数える');
+  eq(LIST.filter(n => cardMap.has(n) && !got.includes(n)).join(), '', '🔴一覧のカードを落とした');
+  ok(got.length >= 31, `前提崩れ＝カードを読めていない（${got.length}）`);
+  // 【アクセ】に触れているだけのルリグ／アクセされる側のシグニ／語を書いていないアクセ。
+  eq(matchesFilter(cardMap.get('WX20-002')!, { hasIcon: 'アクセ' }), false, '🔴《メル＝スピリタス》');
+  eq(matchesFilter(cardMap.get('WX16-031')!, { hasIcon: 'アクセ' }), false, '🔴《コードオーダー　ウェディング》');
+  eq(matchesFilter(cardMap.get('WDK07-E14')!, { hasIcon: 'アクセ' }), true, '🔴《コードイート　ラムレーズン》');
+  // 同じ形＝探す効果に書いてあるだけのカードは持っていない（《幻怪　イシナゲンジョ》・《クロス・バウンス》）。
+  eq(cardHasAbilityIcon(cardMap.get('WX18-060')!, 'レイヤー'), false, '🔴【レイヤー】を探すだけのシグニを【レイヤー】持ちと数える');
+  eq(cardHasCrossIcon(cardMap.get('WX10-060')), false, '🔴《クロス・バウンス》をクロスアイコン持ちと数える');
+  eq([...cardMap.values()].filter(c => isSigni(c) && /(^|】|。)《?【レイヤー】(?!を持つ)/.test(c.EffectText ?? '')).every(c => cardHasAbilityIcon(c, 'レイヤー')), true, '【レイヤー】持ちを落とした');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {
