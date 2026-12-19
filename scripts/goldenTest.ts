@@ -46,6 +46,7 @@ import { cardHasAbilityIcon, cardHasCrossIcon, collectOppExtraGuardFromHand } fr
 import { hasAcceIcon } from '../src/utils/acceIcon';
 import { applyDeclaredZoneClassOverride, evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
 import { crossSlotScore } from '../src/screens/battle/cpuCrossSlot';
+import { hasRiseIcon } from '../src/utils/riseIcon';
 import { paidFieldLevels } from '../src/screens/battle/cpuSummon';
 import { cardLimitCost, fieldLimitCost, printedLimitCost, zoneLimitCost } from '../src/engine/signiLimitCost';
 import { crossPartnerSlots } from '../src/engine/effectEngine';
@@ -66510,7 +66511,7 @@ test('rise: getRiseRequirement が【ライズ】カードの配置条件を取�
   const RISE_CARD_GATED = 43; // 41→42（2026-10-03 WX26-P1 追加で+1＝`WX26-P1-055`）→43（2026-11-27 `WX26-P2-057`）      // 旧28 → 32（family B の4枚）→ 🏁**41**（2026-09-05・family A の9枚で全数）
   const RISE_CARD_MATERIAL = 4;    // うち「下に重ねる材料」を要求する枚数（family B）
   const RISE_CARD_MULTI_FIELD = 9; // うち場のシグニを2体以上消費する枚数（family A）
-  const riseCards = [...cardMap.values()].filter(c => /^【ライズ】/.test(c.EffectText ?? ''));
+  const riseCards = [...cardMap.values()].filter(c => hasRiseIcon(c as CardData));
   const reqs = riseCards.map(c => getRiseRequirement(c.EffectText ?? ''));
   eq(riseCards.length, RISE_CARD_TOTAL, '【ライズ】カード総数');
   eq(reqs.filter(r => r !== null).length, RISE_CARD_GATED, 'ライズ条件が立つカード数（減ったら退化・増えたら基準を上げる）');
@@ -74576,7 +74577,7 @@ test('2026-12-06 §5.8 レベル2 WX15-Re09 「エナゾーンにカード１枚
 
 test('2026-12-07 §5.8 レベル1 WX17-037-E2「トラッシュから《ライズアイコン》を持つシグニ３枚をデッキに加え…そうした場合、１枚引く」＝３枚に満たなければ引かない', () => withSavedCursor(() => {
   const eff = effectsMap.get('WX17-037')!.find(e => e.effectId === 'WX17-037-E2')!;
-  const rise = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.EffectText ?? '').startsWith('【ライズ】')).map(c => c.CardNum);
+  const rise = [...cardMap.values()].filter(c => c.Type === 'シグニ' && hasRiseIcon(c as CardData)).map(c => c.CardNum);
   const mk = (n: number) => { const c = mkCtx({ signi: ['WX17-037', null, null] }, {}, 'WX17-037'); c.ownerState.trash = rise.slice(0, n); return c; };
   const c3 = mk(3); const r3 = executeEffect(eff, c3);
   eq(r3.ownerState.hand.length, c3.ownerState.hand.length + 1, '3枚あれば戻して1枚引く');
@@ -95971,8 +95972,10 @@ test('2026-12-05 WX04-003「対戦相手の手札を見て」は相手の手札�
 }));
 test('2026-12-20 WXEX1-33：「このシグニのリミットは３消費する」＝レベルではなく書いてある数で数える（6枚）', () => withSavedCursor(() => {
   const RH = 'WXEX1-33', im = new InstanceMap<CardData>(cardMap) as Map<string, CardData>, em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
-  ok(cardMap.get(RH)!.EffectText!.startsWith('（このシグニのリミットは３消費する）【常】'), '🔴効果テキストに注記が無い');
   const want: Record<string, number> = { 'WXEX1-33': 3, 'WXEX1-49': 3, 'WXK09-060': 4, 'SPK01-09': 5, 'WX22-025': 10, 'WXDi-P07-050': 7 };
+  const noted = [...cardMap.values()].filter(c => /このシグニのリミットは/.test(c.EffectText ?? '')).map(c => [c.CardNum, parseInt((c.EffectText!.match(/^（このシグニのリミットは([０-９]+)消費する）【/)?.[1] ?? '').normalize('NFKC'), 10)]);
+  eq(JSON.stringify(Object.fromEntries(noted.sort())), JSON.stringify(Object.fromEntries(Object.entries(want).sort())), '🔴効果テキスト先頭の注記とリミット欄が食い違う');
+  ok(hasRiseIcon(cardMap.get('WXK09-060') as CardData), '🔴先頭の注記のせいでコケコブをライズ持ちと見なさない');
   const got = [...cardMap.values()].map(c => [c.CardNum, printedLimitCost(c as CardData)] as const).filter(([, v]) => v !== undefined);
   eq(JSON.stringify(Object.fromEntries([...got].sort())), JSON.stringify(Object.fromEntries(Object.entries(want).sort())), '🔴リミット消費の注記を持つシグニの一覧が変わった（公式の「リミット」欄と照合する）');
   const st0 = mkState({});
