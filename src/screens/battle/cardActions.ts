@@ -45,7 +45,6 @@ import { canActivateKeyEffect } from './keyActivateGate';
 import { canCardGuard } from './guard';
 import { canSigniAttack, signiAttackColorlessCost } from './signiAttackGate';
 import { centerLrigAttackBlock } from './lrigAttackGate';
-import { cheerAttackTargets } from './cheerAttack';
 import { fmtDiscardFilterLabel, fmtHandDiscardSigniLabel } from './costs';
 import { fmtLrigDownCostLabel } from './lrigDownCost';
 import { listActivatableSeedEffects, listActivatableSigniEffects } from './signiActivateGate';
@@ -471,6 +470,8 @@ export interface FieldActionHandlers {
   handleLrigAttack: (slot?: LrigAttackSlot) => Promise<void>;
   handleSigniAttack: (zoneIndex: number) => Promise<void>;
   handleSigniSideAttack: (zoneIndex: number, targetOpZone: number) => Promise<void>;
+  /** チアゾーンのシグニのアタック先を選ぶ画面を開く。 */
+  openCheerAttackTarget: () => void;
   openAssistActivated: ReturnType<typeof useAssistModals>['openAssistActivated'];
   openAssistGrow: ReturnType<typeof useAssistModals>['openAssistGrow'];
   openGuardBarrierAct: ReturnType<typeof useGuardResponses>['openGuardBarrierAct'];
@@ -611,11 +612,8 @@ export function signiZoneActions(c: FieldActionCtx, h: FieldActionHandlers, rawZ
     // 🆕§5.3 `O-538` 段階4＝**チアゾーンのシグニは相手のシグニゾーンを1つ選んでアタック**（正面が無い・空きゾーンは何も起きない）。
     //   攻撃先の列挙は CPU と同じ `cheerAttackTargets`。実行は【側面アタック】と同じ「指定ゾーン」の経路。
     if (isCheer) {
-      return cheerAttackTargets(op, battleCardMap).map(t => ({
-        label: atkCosts.length > 0 ? `${t.label}（${atkCosts.join('・')}）` : t.label,
-        color: C.danger,
-        onClick: () => handleSigniSideAttack(CHEER_ZONE, t.zone),
-      }));
+      // 🆕2026-12-19（報告 236446d7）＝ゾーンごとのボタンをやめ、カード画像つきの選択画面（`CheerAttackTargetModal`）で選ぶ。
+      return [{ label: `${atkLabel}：攻撃先を選ぶ`, color: C.danger, onClick: () => h.openCheerAttackTarget() }];
     }
     const actions: CardAction[] = [{ label: atkLabel, color: C.danger, onClick: () => handleSigniAttack(rawZoneIdx) }];
     // 【側面アタック】（G077等）: 正面の1つ隣の相手シグニゾーンにアタックできる。

@@ -7370,7 +7370,11 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
           then: { type: 'CHOOSE', choose_count: 1, from_count: 2, choices: [
             { choiceId: 'yes', label: 'デッキトップを場に出す', action: { type: 'ADD_TO_FIELD', owner: 'self' } },
             { choiceId: 'no', label: '場に出さない', action: { type: 'SEQUENCE', steps: [] } },
-          ] } },
+          ] },
+          // 🔴2026-12-19（報告 6f6bda6d）＝出せない札でも「場に出さない」を押させる＝選択が続くかどうかで、見た札の中身が相手に分かっていた。
+          else: { type: 'CONDITIONAL',
+            condition: { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ' }, excludeSelf: true, negate: true },
+            then: { type: 'CHOOSE', choose_count: 1, from_count: 1, choices: [{ choiceId: 'no', label: '場に出さない', action: { type: 'SEQUENCE', steps: [] } }] } } },
       ] },
       duration: 'INSTANT',
       mandatory: true,
@@ -7444,7 +7448,11 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
           then: { type: 'CHOOSE', choose_count: 1, from_count: 2, choices: [
             { choiceId: 'yes', label: 'デッキトップを場に出す', action: { type: 'ADD_TO_FIELD', owner: 'self' } },
             { choiceId: 'no', label: '場に出さない', action: { type: 'SEQUENCE', steps: [] } },
-          ] } },
+          ] },
+          // 🔴2026-12-19（報告 6f6bda6d）＝出せない札でも「場に出さない」を押させる＝選択が続くかどうかで、見た札の中身が相手に分かっていた。
+          else: { type: 'CONDITIONAL',
+            condition: { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ' }, excludeSelf: true, negate: true },
+            then: { type: 'CHOOSE', choose_count: 1, from_count: 1, choices: [{ choiceId: 'no', label: '場に出さない', action: { type: 'SEQUENCE', steps: [] } }] } } },
       ] },
       duration: 'INSTANT',
       mandatory: true,
@@ -8509,6 +8517,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
                 },
               ],
             } as ChooseAction,
+            // 🔴2026-12-19（報告 6f6bda6d）＝出せない札でも「場に出さない」を押させる＝選択が続くかどうかで、見た札の中身が相手に分かっていた。
+            else: { type: 'CONDITIONAL',
+            condition: { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ' }, excludeSelf: true, negate: true },
+            then: { type: 'CHOOSE', choose_count: 1, from_count: 1, choices: [{ choiceId: 'no', label: '場に出さない', action: { type: 'SEQUENCE', steps: [] } }] } },
           },
         ],
       } as SequenceAction,

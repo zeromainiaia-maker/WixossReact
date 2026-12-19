@@ -88,6 +88,8 @@ import {TrashActivatedModal} from './battle/modals/TrashActivatedModal';
 import {GuardBarrierActModal} from './battle/modals/GuardBarrierActModal';
 import {NegateEscapeModal} from './battle/modals/NegateEscapeModal';
 import {AttackFieldTrashCostModal} from './battle/modals/AttackFieldTrashCostModal';
+import { CheerAttackTargetModal } from './battle/modals/CheerAttackTargetModal';
+import { cheerAttackTargets } from './battle/cheerAttack';
 import {AttackHandDiscardCostModal} from './battle/modals/AttackHandDiscardCostModal';
 import {SpellCutinOverlays} from './battle/modals/SpellCutinOverlays';
 import {EndConfirmModal} from './battle/modals/EndConfirmModal';
@@ -257,6 +259,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
     attackFieldTrashPayment, selectedAttackFieldTrashZones, setSelectedAttackFieldTrashZones,
     attackHandDiscardPayment, selectedAttackHandDiscard, setSelectedAttackHandDiscard,
     openGuardBarrierAct, closeGuardBarrierAct, openNegateEscape, closeNegateEscape,
+    cheerAttackPicking, setCheerAttackPicking,
     openAttackFieldTrashPayment, closeAttackFieldTrashPayment,
     openAttackHandDiscardPayment, closeAttackHandDiscardPayment,
   } = useGuardResponses();
@@ -4140,7 +4143,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
   // シグニゾーンのカードアクション（エナチャージ / 起動 / アタック）
   // 場のシグニ・ルリグ・キー・アシストの操作一覧＝本体は `battle/cardActions.ts`（純関数）。
   const fieldActionCtx: FieldActionCtx = { loading, isMyTurn, bs, my, op, battleCardMap, effectsMap, effectivePowers, myEnergyPayPool, contBlocked, dynamicKeywords, grantedMyLrigEffects, isActionBlocked, lrigAttackCostInfo, getAssistGrowCandidates };
-  const fieldActionHandlers: FieldActionHandlers = { handleEnergyChargeFromSigni, handleFlipAttack, handleLrigAttack, handleSigniAttack, handleSigniSideAttack, openAssistActivated, openAssistGrow, openGuardBarrierAct, openKeyActivated, openLrigGranted, openSigniActivated };
+  const fieldActionHandlers: FieldActionHandlers = { handleEnergyChargeFromSigni, handleFlipAttack, handleLrigAttack, handleSigniAttack, handleSigniSideAttack, openCheerAttackTarget: () => setCheerAttackPicking(true), openAssistActivated, openAssistGrow, openGuardBarrierAct, openKeyActivated, openLrigGranted, openSigniActivated };
   const getMySigniZoneActions = (rawZoneIdx: number): CardAction[] => signiZoneActions(fieldActionCtx, fieldActionHandlers, rawZoneIdx);
 
   // ルリグゾーンのカードアクション（ルリグアタック）
@@ -4259,6 +4262,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
 
       {/* G154 BURST: アタック無効化の「手札N枚捨て」回避モーダル */}
       <NegateEscapeModal ctx={modalCtx} negateEscape={negateEscape} selectedNegateEscape={selectedNegateEscape} setSelectedNegateEscape={setSelectedNegateEscape} resolveNegateEscapeDiscard={resolveNegateEscapeDiscard} resolveNegateEscapeAccept={resolveNegateEscapeAccept} />
+
+      {/* チアゾーンのシグニのアタック先（相手のシグニゾーンを1つ選ぶ） */}
+      {cheerAttackPicking && isMyTurn && bs.turn_phase === 'ATTACK_SIGNI' && my.field.cheer && (
+        <CheerAttackTargetModal attacker={my.field.cheer} targets={cheerAttackTargets(op, battleCardMap)} cardMap={battleCardMap}
+          powers={effectivePowers} loading={loading} onCancel={() => setCheerAttackPicking(false)}
+          onAttack={zone => { setCheerAttackPicking(false); void handleSigniSideAttack(CHEER_ZONE, zone); }} />
+      )}
 
       {/* 解除コストつきアタック制限：「他のシグニ」を選んで場からトラッシュ */}
       <AttackFieldTrashCostModal ctx={modalCtx} payment={attackFieldTrashPayment}

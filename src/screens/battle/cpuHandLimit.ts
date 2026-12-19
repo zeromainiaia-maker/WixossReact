@@ -2,6 +2,7 @@ import type { CardData, PlayerState } from '../../types';
 import { cardOf } from '../../engine/execUtils';
 import { cardHasCrossIcon, namesAsCrossPartner } from '../../engine/effectEngine';
 import type { CardEffect } from '../../types/effects';
+import { isMultiEna } from './costs';
 import { cardStrength } from './cpuCardStrength';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 
@@ -165,6 +166,14 @@ export function spellChargeKeep(card: CardData | undefined, policy?: CpuPolicy):
 }
 
 /**
+ * 🆕2026-12-19（CPU観戦の報告 `bccce011`）＝**無色で【マルチエナ】を持たない札をエナへ置かない加点**（`chargeColorlessKeep`）。
+ * エナに置いても《無》しか払えない＝色のコストが払えなくなる。手札どうしと、手札 vs 場のシグニの比較で同じ1本を使う。
+ */
+export function colorlessChargeKeep(card: CardData | undefined, policy?: CpuPolicy): number {
+  return card?.Color === '無' && !isMultiEna(card.CardNum, [card]) ? (policy ?? DEFAULT_CPU_POLICY).chargeColorlessKeep : 0;
+}
+
+/**
  * 🆕§5.7 `S-1`／`S-26`＝**エナチャージする手札**の添字（【ガード】は最後）。
  *
  * ■ キープ値＝**強さ（パワー＋効果の点数）**に、**ターンをまたいだ3つの補正**を足したもの。低いものからエナへ置く。
@@ -202,6 +211,8 @@ export function pickCpuEnergyChargeIndex(
     if (card?.Color && needColors.has(card.Color)) v -= W.chargeGrowColor;
     // ④ スペルは手札に残す（`chargeSpellKeep`）。
     v += spellChargeKeep(card, policy);
+    // ④' 無色で【マルチエナ】を持たない札は残す（`chargeColorlessKeep`）。
+    v += colorlessChargeKeep(card, policy);
     // ⑤ 🆕2026-12-06（要望 26dfee4e）＝いまのルリグレベルと次のレベルのシグニは残す（`levelKeep`）。
     v += cpuLevelKeep(num, cardMap, lrigLevel, policy);
     // ⑥ 🆕2026-12-14（報告 014a8307）＝クロスの相方が手札か場にあるシグニは残す（`crossPairKeep`）。

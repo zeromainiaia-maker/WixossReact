@@ -63448,8 +63448,12 @@ scenarios.cheerZoneAttack = {
     let opened = false;
     for (let s = 0; s < 12 && !clicked; s++) {
       if (!opened) { opened = !!(await H.clickTestId('my-cheer-zone')); await page.waitForTimeout(600); continue; }
-      const b = page.getByText(/^アタック→《小剣　ククリ》/).first();   // ⚠カードのアクションは <button> ではない＝文言で探す
-      if (await b.count() && await b.isVisible().catch(() => false)) { clicked = await b.textContent(); await b.click().catch(() => {}); break; }
+      const b = page.getByText(/^アタック：攻撃先を選ぶ/).first();   // ⚠カードのアクションは <button> ではない＝文言で探す
+      if (await b.count() && await b.isVisible().catch(() => false)) { clicked = await b.textContent(); await b.click().catch(() => {});
+        await page.waitForTimeout(600);
+        await page.screenshot({ path: `${SHOT}/cheerZoneAttack-00-pick.png` });
+        if (!(await H.clickTestId('cheer-attack-zone-0'))) return { pass: false, detail: '🔴攻撃先の選択画面が出ない' };
+        await page.waitForTimeout(300); await H.clickTestId('cheer-attack-confirm'); break; }
       await H.clickTestId('zone-card-0');
       await page.waitForTimeout(600);
     }
@@ -63483,7 +63487,7 @@ scenarios.cheerZoneAttack = {
     await page.waitForTimeout(700);
     await H.clickTestId('zone-card-0');
     await page.waitForTimeout(700);
-    const again = await page.getByText(/^アタック→/).count();
+    const again = await page.getByText(/^アタック：攻撃先を選ぶ/).count();
     await page.screenshot({ path: `${SHOT}/cheerZoneAttack-02-after.png`, fullPage: true });
     if (JSON.stringify(st?.guest?.fieldSigni ?? []).includes('WD01-013#g1')) return { pass: false, detail: '🔴アタック先のククリがバニッシュされない（バトルが起きていない）' };
     if (!((st?.guest?.hand ?? 99) < hand0)) return { pass: false, detail: `🔴Ｓｃのアタック時【自】（相手の手札を1枚捨てる）が発動しない（${hand0}→${st?.guest?.hand}）` };

@@ -3,7 +3,7 @@ import type { CardEffect } from '../../types/effects';
 import { cardOf } from '../../engine/execUtils';
 import { cardStrength } from './cpuCardStrength';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
-import { cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, spellChargeKeep, type CpuChargeCtx } from './cpuHandLimit';
+import { colorlessChargeKeep, cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, spellChargeKeep, type CpuChargeCtx } from './cpuHandLimit';
 import type { EnergyChargeSource } from './controller/performEnergyCharge';
 
 /**
@@ -146,6 +146,7 @@ export function pickCpuEnergyCharge(p: CpuEnergyChargeInput): EnergyChargeSource
       + (p.keepBonus?.(p.actor.hand[handIndex]) ?? 0)
       // 🆕2026-09-26＝スペルは手札に残す（手札どうしの比較と同じ加点）。
       + spellChargeKeep(cardOf(p.cardMap, p.actor.hand[handIndex]), p.policy)
+      + colorlessChargeKeep(cardOf(p.cardMap, p.actor.hand[handIndex]), p.policy)
       // 🆕2026-12-06（要望 26dfee4e）＝手札どうしの比較と同じ加点（`cpuLevelKeep`）。
       + cpuLevelKeep(p.actor.hand[handIndex], p.cardMap, p.lrigLevel, p.policy)
       // 🆕2026-12-14（報告 014a8307）＝同上（`cpuCrossKeep`）。
@@ -156,7 +157,7 @@ export function pickCpuEnergyCharge(p: CpuEnergyChargeInput): EnergyChargeSource
     if (!fieldChargeAllowed(p, zone)) continue;
     const id = p.actor.field.signi[zone]!.at(-1)!;
     const value = cardStrength(cardOf(p.cardMap, id), p.effectsOf(id), 'field', powerOf(id, p.cardMap, p.powers), p.policy)
-      - W.chargeFieldBlocked;
+      - W.chargeFieldBlocked + colorlessChargeKeep(cardOf(p.cardMap, id), p.policy);
     if (!best || value < best.value) best = { zone, value };
   }
   // ⚠**厳密に安いときだけ場から置く**（同点は手札＝従来の挙動）。

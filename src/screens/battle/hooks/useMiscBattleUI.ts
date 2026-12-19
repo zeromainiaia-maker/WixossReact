@@ -37,6 +37,8 @@ export interface GuardResponsesState {
   // ⚠`negateEscape`（1回きりの無効化回避）とは**別機構**＝こちらはアタックするごとに払う。
   attackHandDiscardPayment: { zoneIndex: number; targetOpZone?: number; cardNum: string; count: number } | null;
   selectedAttackHandDiscard: Set<number>;
+  /** チアゾーンのシグニのアタック先を選んでいる（§5.3 `O-597`）。 */
+  cheerAttackPicking: boolean;
 }
 
 export function useGuardResponses() {
@@ -49,6 +51,7 @@ export function useGuardResponses() {
     selectedAttackFieldTrashZones: new Set(),
     attackHandDiscardPayment: null,
     selectedAttackHandDiscard: new Set(),
+    cheerAttackPicking: false,
   });
   return {
     ...state,
@@ -76,6 +79,8 @@ export function useGuardResponses() {
     /** 解除コスト（手札N枚捨て）支払いUIを開く（捨て札選択は白紙化） */
     openAttackHandDiscardPayment: (v: NonNullable<GuardResponsesState['attackHandDiscardPayment']>) =>
       patch({ attackHandDiscardPayment: v, selectedAttackHandDiscard: new Set() }),
+    /** チアゾーンのシグニのアタック先の選択を開く・閉じる */
+    setCheerAttackPicking: set.cheerAttackPicking,
     /** 同・閉じる */
     closeAttackHandDiscardPayment: () => patch({ attackHandDiscardPayment: null, selectedAttackHandDiscard: new Set() }),
   };

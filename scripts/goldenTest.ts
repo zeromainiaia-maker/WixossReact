@@ -106255,6 +106255,48 @@ test('2026-12-19 レベル・リミットの変動の印（報告 8ecac206）', 
   eq(JSON.stringify(ch.limit), JSON.stringify({ now: 8, up: true }), '🔴リミット');
 });
 
+test('2026-12-19 デッキの一番上を見る3枚＝出せない札でも「場に出さない」を押す（相手に中身が分からない・報告 6f6bda6d）', () => withSavedCursor(() => {
+  const low = findCard(c => c.Type === 'シグニ' && c.Level === '1');
+  const spell = findCard(c => c.Type === 'スペル');
+  const other = findCard(c => c.Type === 'シグニ' && c.CardNum !== low);
+  for (const num of ['WX01-036', 'WX01-057', 'WX01-059']) {
+    const eff = effectsMap.get(num)!.find(e => e.effectId === `${num}-E1`)!;
+    const ask = (top: string, signi: (string | null)[]) => {
+      const base = mkCtx({ signi, deckTop: [top] }, {}, num);
+      let r = executeEffect(eff, base);
+      if (!r.done && r.pending.type === 'LOOK_AND_REORDER') r = resumeLookAndReorder(r.pending.cards, [], r.pending, wave2Ctx(base, r));
+      return r.done || r.pending.type !== 'CHOOSE' ? '' : r.pending.options.map(o => o.label).join('/');
+    };
+    eq(ask(low, [num, null, null]), 'デッキトップを場に出す/場に出さない', `${num}: 出せる札`);
+    eq(ask(spell, [num, null, null]), '場に出さない', `🔴${num}: 出せない札だと選択が出ない＝中身が相手に分かる`);
+    eq(ask(spell, [num, other, null]), '', `${num}: 他のシグニがいれば（公開情報）聞かない`);
+  }
+}));
+
+test('2026-12-19 チアゾーンのシグニのアタックは「攻撃先を選ぶ」の1つ＝選択画面を開く（報告 236446d7）', () => {
+  let opened = 0;
+  const h = { openCheerAttackTarget: () => { opened++; } } as unknown as FieldActionHandlers;
+  const my = mkState({}); my.field.cheer = 'WXEX2-65'; my.field.cheer_down = false;
+  const c = { loading: false, isMyTurn: true, bs: { turn_phase: 'ATTACK_SIGNI', pending_spell: null }, my, op: mkState(), battleCardMap: cardMap,
+    effectsMap: new Map(), effectivePowers: new Map(), myEnergyPayPool: [],
+    contBlocked: { forSelf: new Set(), forOther: new Set(), cannotAttackSigni: new Set(), cannotAttackSigniUnlessPayColorless: new Map() },
+    dynamicKeywords: { my: {}, op: {} }, grantedMyLrigEffects: [], isActionBlocked: () => false,
+    lrigAttackCostInfo: () => ({ blocked: false, colorless: 0, fieldTrash: 0 }), getAssistGrowCandidates: () => [] } as unknown as FieldActionCtx;
+  const acts = signiZoneActions(c, h, CHEER_ZONE);
+  eq(JSON.stringify(acts.map(a => a.label)), JSON.stringify(['アタック：攻撃先を選ぶ']), 'ボタン');
+  acts[0].onClick();
+  eq(opened, 1, '🔴選択画面を開かない');
+});
+
+test('2026-12-19 CPU＝無色で【マルチエナ】を持たない札はエナへ置かない（報告 bccce011）', () => {
+  const card = (n: string, color: string, text = '') => ({ ...cardMap.get('WD01-013')!, CardNum: n, Color: color, Level: '1', Power: n === 'R' ? '3000' : '2000', EffectText: text, effects: [] }) as unknown as CardData;
+  const m = new Map([['N', card('N', '無')], ['R', card('R', '赤')], ['M', card('M', '無', '【常】：【マルチエナ】')]]);
+  const pick = (hand: string[], pol: CpuPolicy) => hand[pickCpuEnergyChargeIndex(hand, m, () => [], 1, undefined, pol)];
+  eq(pick(['N', 'R'], DEFAULT_CPU_POLICY), 'R', '🔴色のある札があるのに無色の札をエナへ置く');
+  eq(pick(['N', 'R'], CPU_POLICIES['legacy-colorlesscharge']), 'N', '反転: 加点なしなら弱い無色の札を置く');
+  eq(pick(['M', 'R'], DEFAULT_CPU_POLICY), 'M', '【マルチエナ】を持つ無色の札は対象外');
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }
