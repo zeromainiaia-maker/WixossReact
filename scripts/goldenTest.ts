@@ -106381,6 +106381,65 @@ test('2026-12-19 S-41 CPU観戦の報告＝エナチャージ・サーチ・ア�
   eq(spell(['T-SPELL-1#1', 'T-SPELL-1#2']), undefined, '使った札そのものは選び直さない');
 }));
 
+test('2026-12-20 「コストを支払わずに使用」でもカード自身の増える使用コストは払う（《羅石　ニジメノウ》→《至宝の欠片》・公式FAQ）', () => withSavedCursor(() => {
+  const iCm = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+  const eff = effectsMap.get('WX20-059')!.find(e => e.effectId === 'WX20-059-E2')!;
+  const run = (life: number, energy: number) => {
+    const base = { ...mkCtx({ signi: ['WX20-059#1', null, null], life, energy: 0, lrig: ['WX01-006#L'] }, {}, 'WX20-059#1'), cardMap: iCm } as ExecCtx;
+    const hana = [...cardMap.values()].find(c => c.Type === 'ルリグ' && c.CardClass === '花代')!.CardNum;
+    base.ownerState = { ...base.ownerState, hand: ['WX05-034#s'], energy: fill(energy), field: { ...base.ownerState.field, lrig: [`${hana}#L`] } };
+    let r = executeEffect(eff, base);
+    ok(!r.done && r.pending.type === 'SELECT_TARGET', '前提崩れ＝使うスペルを選ばない');
+    if (!r.done) r = resumeSelectTarget(['WX05-034#s'], r.pending as never, wave2Ctx(base, r));
+    return { r, base };
+  };
+  const a = run(3, 5);
+  ok(!a.r.done && a.r.pending.type === 'CHOOSE', '🔴ライフクロス3枚なのに《無》×3を請求しない');
+  if (a.r.done || a.r.pending.type !== 'CHOOSE') return;
+  eq(JSON.stringify(a.r.pending.options[0].costColors), JSON.stringify(['無', '無', '無']), '請求額＝ライフクロスの枚数（《赤》×1は払わない）');
+  const after = wave2Ctx(a.base, a.r);
+  const skip = resumeChoose('skip', a.r.pending, after);
+  ok(skip.ownerState.hand.includes('WX05-034#s'), '🔴使用しないのに手札から離れた');
+  const pay = resumeOptionalCost('pay', after.ownerState.energy.slice(0, 3), a.r.pending, after);
+  eq(pay.ownerState.energy.length, 2, '🔴3枚ちょうどを払っていない');
+  ok(pay.ownerState.trash.includes('WX05-034#s'), '使ったスペルはトラッシュへ');
+  const b = run(3, 2);
+  eq(!b.r.done && b.r.pending.type === 'CHOOSE' ? b.r.pending.options[0].available : null, false, '🔴2枚しか無いのに払える');
+  ok(run(0, 0).r.ownerState.trash.includes('WX05-034#s'), 'ライフクロス0枚なら請求なしで使える');
+}));
+
+test('2026-12-20 S-41 CPU観戦の報告＝凍結していないシグニを先に落とす・正面トリガーは壁に置く・外れても損のない【起】・無駄な《ドーピング》', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const effectsOf = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  const lctx: LookaheadCtx = { cardMap: cm, effectsOf, effectsMap: effectsMap as never, turnPhase: 'MAIN', isCpuTurn: true, policy: DEFAULT_CPU_POLICY };
+  // ① 左右どちらも同じシグニ・左だけ凍結＝自分のシグニは凍結していないほうの正面に出すほうが高い（ed96b0ea）。
+  const R = 'WX01-060', K = 'WX01-039#1';
+  const opp = mkState({ signi: [`${R}#a`, null, `${R}#b`], hand: 0 });
+  opp.field.signi_frozen = [true, false, false];
+  const me = mkState({ signi: [K, null, null] });
+  const at = (signi: (string | null)[]) => evaluateBoard({ ...me, field: { ...me.field, signi: signi.map(s => (s ? [s] : null)) } } as PlayerState, opp, lctx);
+  ok(at([K, null, null]) > at([null, null, K]), `🔴凍結しているシグニの正面を選ぶ（${at([K, null, null])} / ${at([null, null, K])}）`);
+  // ② 《コードアート　Ｓ・Ｍ・Ｌ》（正面のシグニがアタックしたとき凍結）と同パワーの《Ｂ・Ｅ・Ｃ》＝Ｓ・Ｍ・Ｌを壁に（03e1dc29）。
+  const o2 = mkState({ signi: [`${R}#a`, null, null], hand: 2 });
+  const two = (a: string, b: string, policy: CpuPolicy) => evaluateBoard({ ...me, field: { ...me.field, signi: [[a], null, [b]] } } as PlayerState, o2, { ...lctx, policy });
+  const SML = 'WX04-082#1', BEC = 'WX13-076#1';
+  const wall = (p: CpuPolicy) => two(BEC, SML, p) - two(SML, BEC, p);
+  ok(wall(DEFAULT_CPU_POLICY) > 0, `🔴正面トリガーのシグニを正面の空いた場所に置く（${wall(DEFAULT_CPU_POLICY)}）`);
+  ok(wall(CPU_POLICIES['legacy-s41']) <= 0, '反転: legacy-s41 は区別しない');
+  // ③ 先攻1ターン目の《コードアート　Ｇ・Ｒ・Ｂ》の【起】《ダウン》＝当たりうるなら使う（4b0d49cb）。
+  const grb = mkState({ signi: ['WX02-036#1', null, null], hand: 2 });
+  grb.deck = Array.from({ length: 20 }, (_, i) => `${i % 2 ? 'WX02-036' : 'WX14-079'}#d${i}`);
+  const used = simulateEffect(effectsOf('WX02-036')[0], 'WX02-036#1', grb, o2, { ...lctx, noAttackPhase: true });
+  eq(used?.cpu.hand.length, 3, '🔴外れても損のない【起】を外れの1通りだけで読む');
+  // ④ 《ドーピング》＝上げたシグニがそのスペルでバニッシュされるなら得が閾値に届かない（e734dffb）。
+  const bBoard = mkState({ signi: [null, 'WX01-060#x', null], hand: 1, energy: 3 });
+  const aBoard = mkState({ signi: ['WX01-039#1', 'WX01-039#2', null], hand: 2 });
+  bBoard.lrig_deck = ['WX04-027#L'];
+  const cand = { kind: 'effect', source: 'lrig_deck', instanceId: 'WX04-027#L', card: cardMap.get('WX04-027')!, effect: effectsOf('WX04-027')[0], countersSpell: false } as never;
+  const g = cutinEffectGain({ candidate: cand, costCount: 1, cpu: bBoard, opp: aBoard, lookahead: { ...lctx, isCpuTurn: false }, spellCardNum: 'WX14-079' });
+  ok(g.gain <= 0, `🔴バニッシュされるシグニのパワーを上げるのを得と数える（${g.gain}）`);
+}));
+
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

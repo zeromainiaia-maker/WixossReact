@@ -295,7 +295,10 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
         || checkActiveCondition(acAll(e)!, st, them, true, ctx.cardMap, top, powersNow)
         || checkActiveCondition(acAll(e)!, st, them, false, ctx.cardMap, top, powersNow))
       : noStack;
-    const effectPart = effectValueOf(working, 'field', ctx.policy);
+    // 🆕2026-12-20（CPU観戦の報告 03e1dc29）＝「正面のシグニがアタックしたとき」は正面にシグニがいなければ働かない（壁に置く得）。
+    const facing = !condAware || topOf(them, 2 - zi) !== undefined ? working
+      : working.filter(e => !(e.effectType === 'AUTO' && e.timing?.length && e.timing.every(t => t === 'ON_FRONT_SIGNI_ATTACK')));
+    const effectPart = effectValueOf(facing, 'field', ctx.policy);
     if (turnEndTrashOn && (st.turn_end_field_trash_targets ?? []).includes(top)) return effectPart;
     return scoringPowerOf(top, ctx, powers) * W.fieldPowerScale + effectPart;
   };
@@ -501,7 +504,9 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
         // 🔴2026-12-19（報告 9c0010f5）＝`laneWin` は「自分だけ勝っている」レーンの加点だけを消す。同値は両者とも勝ち＝差し引き0で、
         //   もともと加点が無い（旧＝無い加点まで引き、同値の正面へ出すのを損と数えた）。
         ? sum + signiValue(opp, 2 - zi) + W.openLane - W.energy
-          - (scoringPowerOf(theirs, ctx, powers) >= scoringPowerOf(mine, ctx, powers) ? 0 : W.laneWin) : sum;
+          - (scoringPowerOf(theirs, ctx, powers) >= scoringPowerOf(mine, ctx, powers) ? 0 : W.laneWin)
+          // 🆕2026-12-20（CPU観戦の報告 ed96b0ea）＝凍結の得（`oppFrozen`）も一緒に消える＝凍結していないシグニを落とすほうが得。
+          - (isZoneFrozen(opp, 2 - zi) ? W.oppFrozen : 0) : sum;
     }, 0) * (opp.hand.length > 0 ? 0.5 : 1) * (ctx.policy ?? DEFAULT_CPU_POLICY).battleDoomedOpp
     : 0;
   // 🆕2026-12-14（バグ報告 929d142b）＝**手番の側の手札は上限まで**（`handLimitCap`）＝ターン終了時に捨てる札は値を持たない。
@@ -1001,7 +1006,10 @@ export function simulateEffect(
    *   🔑「一番上を公開する」は山の枚数が変わらない（外れたら戻るだけ）ので、枚数だけでは見落とす＝効果の中身でも判定する。
    * ⚠決定論は保つ＝2通り目以降の seed も盤面から決める。
    */
-  const n = Math.max(1, Math.floor((lctx.policy ?? DEFAULT_CPU_POLICY).deckSamples));
+  // 🆕2026-12-20（CPU観戦の報告 4b0d49cb）＝**アタックフェイズの無いターンに《ダウン》だけで使える【起】**は外れても失うものが無い
+  //   ⇒ 山の並びを何通りか試し、**一番良い結果**で読む（旧＝1通りの伏せた山で外れると +0 になり「デッキの一番上を公開」を使わなかった）。
+  const free = lctx.noAttackPhase === true && (lctx.policy ?? DEFAULT_CPU_POLICY).condAwareEval > 0 && isDownOnlyActivated(effect);
+  const n = free ? 6 : Math.max(1, Math.floor((lctx.policy ?? DEFAULT_CPU_POLICY).deckSamples));
   if (!first || n <= 1 || lctx.inLeaveTrigger) return first;
   const touched = deckDependent(effect)
     || first.cpu.deck.length !== cpu.deck.length || first.opp.deck.length !== opp.deck.length || first.opp.hand.length !== opp.hand.length;
@@ -1012,8 +1020,15 @@ export function simulateEffect(
     if (r) samples.push(r);
   }
   const scored = samples.map(r => ({ r, v: evaluateBoard(r.cpu, r.opp, lctx) })).sort((x, y) => x.v - y.v);
+  if (free) return scored[scored.length - 1].r;
   // 偶数なら下側の真ん中（楽観しない）。
   return scored[Math.floor((scored.length - 1) / 2)].r;
+}
+
+/** 払うものが《ダウン》だけの【起】か。 */
+function isDownOnlyActivated(e: CardEffect): boolean {
+  const keys = Object.entries(e.cost ?? {}).filter(([, v]) => v !== undefined && v !== false && !(Array.isArray(v) && v.length === 0)).map(([k]) => k);
+  return e.effectType === 'ACTIVATED' && keys.length === 1 && keys[0] === 'down_self';
 }
 
 /** 🆕2026-10-26＝山札の並び・乱数に結果が依る効果か（効果の中身の語で判定・効果ごとに覚える）。 */

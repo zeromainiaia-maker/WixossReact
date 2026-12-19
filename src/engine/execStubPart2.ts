@@ -29,6 +29,7 @@ import { allAcceCards } from '../utils/acce';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
 import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedState';
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
+import { applyCostScalingTerms, costScalingOf, parseGrowCost } from '../screens/battle/costs';
 // 🆕§5.3 `O-350`＝`USE_OWN_LRIG_ABILITY_FREE` の候補に**付与されたエクシード能力**を含めるための funnel。
 import { collectGrantedLrigEffects } from '../screens/battle/lrigActivateGate';
 import { calcActiveCostMods, collectIncreaseActCost, lrigActCostIncreaseOf } from './effectEngine';
@@ -86,6 +87,15 @@ function applyTrapToHand(selected: string[], ctx: ExecCtx): ExecCtx & { lastProc
 function trapIconSuppressed(ctx: ExecCtx): boolean {
   return ctx.ownerState.signi_trigger_abilities_suppressed_this_turn === true;
 }
+
+/** カード自身の「使用コストは…につき増える／減る」（`costScaling`）を足し引きした後のコスト文字列（項が無い・読めなければ `base` のまま）。 */
+function selfScaledCost(base: string, cardNum: string, ctx: ExecCtx): string {
+  const terms = costScalingOf(cardNum, new Map([[getCardNum(cardNum), liveEffectsOf(ctx, cardNum)]]));
+  return terms ? applyCostScalingTerms(base, terms, ctx.ownerState, ctx.otherState, ctx.cardMap) ?? base : base;
+}
+
+/** コスト文字列 → 1枚ずつの色の配列。 */
+const colorSlotsOf = (cost: string): string[] => parseGrowCost(cost).flatMap(p => Array<string>(p.count).fill(p.color));
 
 export function execStubPart2(
   stub: StubAction,
@@ -3979,8 +3989,9 @@ export function execStubPart2(
       }, `${cardUS.CardName}をこのターン、ルリグデッキにあるかのように使用できる${stub.useIgnoreCostColors ? '（コストの色を無視して支払える）' : ''}`));
     }
     // 印刷コスト「《白》×１《赤》×２」を色の配列へ展開する（×N は 《》の**外**にある表記）。
+    // 🆕2026-12-20＝カード自身の「使用コストは…につき増える／減る」も足し引きする（`selfScaledCost`）。
     const colorsUS: string[] = [];
-    for (const m of (cardUS.Cost ?? '').matchAll(/《([^》]+)》×([０-９\d]+)/g)) {
+    for (const m of selfScaledCost(cardUS.Cost ?? '', cnUS, ctx).matchAll(/《([^》]+)》×([０-９\d]+)/g)) {
       if (m[1] === 'コイン') continue;                       // コインはエナではない
       const nUS = parseInt(m[2].replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)), 10);
       for (let i = 0; i < nUS; i++) colorsUS.push(m[1]);
@@ -4016,13 +4027,14 @@ export function execStubPart2(
         && !ctx.ownerState.lrig_trash.includes(cnUS) && ctx.otherState.lrig_trash.includes(cnUS));
     // ⚠**`exileAfterUse` は本体へ引き継ぐ**（除外は「配置する瞬間」に効くので本体側で処理する）。
     const exileUS = stub.exileAfterUse ? { exileAfterUse: true } : {};
+    const paidUS = stub.useSpellIgnoreCost ? {} : { ownCostIncreasePaid: true };
     const bodyUS: StubAction = fromOppUS
-      ? { type: 'STUB', id: 'CAST_FROM_OPP_TRASH', carriedCardNum: cnUS, ...exileUS }
+      ? { type: 'STUB', id: 'CAST_FROM_OPP_TRASH', carriedCardNum: cnUS, ...exileUS, ...paidUS }
       : stub.value2 === 'hand'
         // ⚠手札発は `PLAY_SPELL_FROM_HAND`（手札→トラッシュへ動かして主効果を実行する分岐）へ委譲する。
         //   支払いはこの手前で済ませているので「コストなしで使用」と記録されても二重請求にはならない。
-        ? { type: 'STUB', id: 'PLAY_SPELL_FROM_HAND', carriedCardNum: cnUS, ...exileUS }
-        : { type: 'STUB', id: 'USE_SPELL_FROM_TRASH', carriedCardNum: cnUS, ...exileUS };
+        ? { type: 'STUB', id: 'PLAY_SPELL_FROM_HAND', carriedCardNum: cnUS, ...exileUS, ...paidUS }
+        : { type: 'STUB', id: 'USE_SPELL_FROM_TRASH', carriedCardNum: cnUS, ...exileUS, ...paidUS };
     // 🆕`useSpellIgnoreCost`＝「コストを支払わずに使用してもよい」＝選択だけ同じ経路を通し支払いを飛ばす。
     if (stub.useSpellIgnoreCost || colorsPayUS.length === 0) return exec(bodyUS as EffectAction, ctx);   // 《無》×０ 等＝支払い不要
     // 🔴🔑**支払いは `resumeOptionalCost` の1箇所だけ**（2026-09-05・`V-159` の実機で発覚）＝
@@ -4222,6 +4234,22 @@ export function execStubPart2(
       return false;
     };
     if (mainEffPF && !_containsStub(mainEffPF.action, stub.id)) {
+      // 🔴2026-12-20（CPU観戦の報告 870bec62・公式FAQ `WX20-059`）＝**「コストを支払わずに使用」しても、カード自身の
+      //   「使用コストは…につき増える」ぶんは支払う**（《至宝の欠片》＝ライフクロス1枚につき《無》×1）。旧＝0で使えた。
+      //   払わない／払えないなら使用しない（カードは動かさない）。live＝WX05-034・WD16-023・WX08-026。
+      if (!stub.ownCostIncreasePaid) {
+        const extraPF = colorSlotsOf(selfScaledCost('なし', cnPF, ctx));
+        if (extraPF.length > 0) {
+          return needsInteraction(addLog(ctx, `${cardPF.CardName}の増えた使用コストを支払いますか？`), {
+            type: 'CHOOSE', count: 1, options: [
+              { id: 'pay', label: `使用する（${extraPF.map(c => `《${c}》`).join('')}）`, costColors: extraPF,
+                action: ({ ...stub, carriedCardNum: cnPF, ownCostIncreasePaid: true } as StubAction) as EffectAction,
+                available: canPayOptionalCost(extraPF, ctx.ownerState, ctx.cardMap) },
+              { id: 'skip', label: '使用しない', action: ({ type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction) as EffectAction, available: true },
+            ],
+          });
+        }
+      }
       // 🆕§5.3 `O-582`＝実戦の経路ではスペルをカットイン窓へ回す（相手が【スペルカットイン】できる）。
       {
         const oppOwnedQ = ['hand', 'trash', 'lrig_trash', 'life_cloth'].some(k =>

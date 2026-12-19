@@ -166,6 +166,8 @@ function scoreAfterOpponentCard(
  */
 function scoreAfterCutin(
   candidate: EffectCutinCandidate, costCount: number, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx,
+  /** 🆕2026-12-20＝打ち消さないカットイン＝このあと相手のスペルも解決した盤面で採点する。 */
+  thenSpell?: string,
 ): number {
   const handIdx = candidate.source === 'hand'
     ? (candidate.handIdx ?? cpu.hand.indexOf(candidate.instanceId)) : -1;
@@ -180,7 +182,8 @@ function scoreAfterCutin(
   let other = opp;
   const after = simulateEffect(candidate.effect, candidate.instanceId, actor, other, lctx);
   if (after) { actor = after.cpu; other = after.opp; }
-  return evaluateBoard(actor, other, lctx);
+  const afterSpell = thenSpell ? scoreAfterOpponentCard(thenSpell, actor, other, lctx) : null;
+  return afterSpell ?? evaluateBoard(actor, other, lctx);
 }
 
 /**
@@ -216,13 +219,17 @@ export function cutinCounterGain(p: {
  *   **打ち消さないカットインの得**＝使った盤面 − 使わない盤面（スペルはどちらでも解決されるので差に出ない）。
  * 🔴旧＝打ち消さない候補は点数を付けず**必ず使っていた**（2026-12-04 に打ち消しを持たないアーツが「打ち消さない候補」に
  *   分かれてから、相手がスペルを使うたびに《奇奇怪怪》（シグニ１体のパワー＋5000）などを撃ち、自分の場が空なら相手のシグニを上げていた）。
+ * 🔴2026-12-20（CPU観戦の報告 e734dffb）＝「スペルはどちらでも解決されるので差に出ない」は誤り＝《ドーピング》で上げた自分のシグニが
+ *   そのスペルでバニッシュされる。⇒ どちらも**スペルを解決した後**の盤面で比べる（`spellCardNum`・先読みで解けなければ従来どおり）。
  * 閾値は打ち消しと同じ `cutinGainMin`（使い切りの札1枚の値段込み）＝アーツの値段は足し戻す（`cutinCounterGain` と同じ）。
  */
 export function cutinEffectGain(p: {
   candidate: EffectCutinCandidate; costCount: number; cpu: PlayerState; opp: PlayerState; lookahead: LookaheadCtx;
+  spellCardNum?: string;
 }): CutinCounterScore {
-  const resolve = evaluateBoard(p.cpu, p.opp, p.lookahead);
-  const counter = scoreAfterCutin(p.candidate, p.costCount, p.cpu, p.opp, p.lookahead);
+  const spellFirst = p.spellCardNum ? scoreAfterOpponentCard(p.spellCardNum, p.cpu, p.opp, p.lookahead) : null;
+  const resolve = spellFirst ?? evaluateBoard(p.cpu, p.opp, p.lookahead);
+  const counter = scoreAfterCutin(p.candidate, p.costCount, p.cpu, p.opp, p.lookahead, spellFirst !== null ? p.spellCardNum : undefined);
   const artsRefund = p.candidate.source === 'lrig_deck' && p.candidate.card.Type === 'アーツ'
     ? (p.lookahead.policy?.boardWeights ?? DEFAULT_CPU_POLICY.boardWeights).artsKept ?? 0
     : 0;
@@ -306,7 +313,7 @@ export function pickCpuCutin(p: CpuCutinPickInput): CpuCutinChoice | null {
       })
       // 🆕2026-12-16＝打ち消さない候補も**使う得**を測る（旧＝点数なし＝必ず使っていた）。⚠ピース窓は従来どおり（窓の意味が違う）。
       : (p.lookahead && !isPieceWindow)
-      ? cutinEffectGain({ candidate: x.candidate, costCount: x.costIndices.size, cpu: p.my, opp: p.op, lookahead: p.lookahead })
+      ? cutinEffectGain({ candidate: x.candidate, costCount: x.costIndices.size, cpu: p.my, opp: p.op, lookahead: p.lookahead, spellCardNum })
       : null,
   })).filter(x => x.score === null || x.score.gain >= gainMin);
   if (scored.length > 0) {
