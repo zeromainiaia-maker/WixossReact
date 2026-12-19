@@ -1,6 +1,8 @@
 import { deployLimitBlockReason } from '../../../engine/deployLimit';
 import { canSelfPlay, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, collectForcePlaceFrontZones, filterIconGated } from '../../../engine/effectEngine';
 import { evalUseCondition, getCardNum, cardOf } from '../../../engine/effectExecutor';
+import { signiLimitCost } from '../../../engine/signiLimitCost';
+import { paidFieldLevels } from '../cpuSummon';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../../../engine/execUtils';
 import { applyAbilityCostReduction, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, wrapOptionalOnPlay, collectFieldTriggers as pureCollectFieldTriggers } from '../../../engine/triggerCollect';
@@ -151,16 +153,9 @@ export const performSummonSigni = async (
     const timing = resonaSpellCutin ? 'SPELL_CUTIN' : ctx.bs.turn_phase === 'MAIN' ? 'MAIN' : 'ATTACK';
     const current = getResonaSummonCandidate(summonCardNum, my, ctx.cardMap, ctx.effectsMap, timing);
     if (!current) return;
-    const paidFieldLevels = (resona.selection.items ?? [])
-      .filter(i => i.zone === 'field')
-      .reduce((sum, item) => {
-        // ⚠チアゾーンのシグニはリミットを消費しない（`O-538` 段階5）＝添字3は 0 になるのが正。
-        const paidNum = getCardNum(my.field.signi[item.index]?.at(-1) ?? '');
-        return sum + (parseInt(ctx.cardMap.get(paidNum)?.Level ?? '0', 10) || 0);
-      }, 0);
     const resonaLevel = parseInt(summonCardData?.Level ?? '0', 10) || 0;
     if (resonaLevel > sc.lrigLevel) return;
-    if (sc.fieldSigniTotal - paidFieldLevels + resonaLevel > sc.lrigLimit) return;
+    if (sc.fieldSigniTotal - paidFieldLevels(my, resona.selection, ctx.cardMap) + signiLimitCost(summonCardData, resonaLevel) > sc.lrigLimit) return;
   }
   ctx.io.setLoading(true);
   sc.closeSummonModals?.();

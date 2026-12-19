@@ -15,9 +15,10 @@ import type { useActivatedModals } from './hooks/useActivatedModals';
 import type { useSigniSummonFlow } from './hooks/useSetupFlow';
 import type { buildEffectivePowers } from './controller/battleMaterials';
 import type { ResonaPaymentItem, ResonaSummonCandidate } from './resonaSummon';
-import { cardOf, evalUseCondition } from '../../engine/effectExecutor';
+import { evalUseCondition } from '../../engine/effectExecutor';
 import { getRiseRequirement, isTrashImmuneByOpponent } from '../../engine/execUtils';
 import { isHandSigniPlayBlockedByPower } from '../../engine/blockAction';
+import { cardLimitCost, signiLimitCost, zoneLimitCost } from '../../engine/signiLimitCost';
 import { declaredSigniOverride, meetsRestriction, type effectiveLrigClass } from './growLogic';
 import { planRiseSummon } from './riseSummon';
 import { hasIgnoreLrigRestriction, checkArtsUse, listBorrowedArts } from './artsUseGate';
@@ -134,6 +135,7 @@ export function handCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum
       const signiLevel = declaredOverride.levelZero ? 0 : (parseInt(cardData.Level) || 0);
       // レベル制限: シグニLv ≤ ルリグLv
       const levelOk = signiLevel <= currentLrigLevel;
+      const limitCost = cardLimitCost(my, cardData);
       // リミット制限: 空きゾーンに召喚後の合計レベルがリミット以内であること
       // ＋ LIMIT_ALL_FIELD_N: 場のシグニ体数が上限未満であること（WX04-005-E3「1体しか場に出せない」）
       const myCurrentSigniCount = my.field.signi.filter(stk => (stk ?? []).length > 0).length;
@@ -148,11 +150,11 @@ export function handCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum
       // 🆕§5.6 `C-6`＝【ライズ】の置き方の可否は `planRiseSummon`（`riseSummon.ts`）の1本＝CPU も同じ関数で置き方を決める。
       const canFitSomewhere = handRiseReq
         ? planRiseSummon({
-          my, req: handRiseReq, signiLevel, fieldSigniTotal, lrigLimit, fieldSigniCountLimit, cardMap: battleCardMap,
+          my, req: handRiseReq, limitCost, fieldSigniTotal, lrigLimit, fieldSigniCountLimit, cardMap: battleCardMap,
         }) !== null
         : myCurrentSigniCount < fieldSigniCountLimit && [0, 1, 2].some(zi => {
           const isEmpty = (my.field.signi[zi] ?? []).length === 0;
-          return isEmpty && (fieldSigniTotal + signiLevel) <= lrigLimit;
+          return isEmpty && (fieldSigniTotal + limitCost) <= lrigLimit;
         });
       // Restriction チェック
       const restrictionOk = meetsRestriction(cardData.Restriction, lrigClass,
@@ -355,12 +357,12 @@ export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, car
       ?? candidate?.payment.groups.filter(g => g.zone === 'field').reduce((n, g) => n + g.count, 0)
       ?? 0;
     const maxPaidFieldLevels = fieldItems
-        .map(i => parseInt((battleCardMap.get(my.field.signi[i.index]?.at(-1) ?? '') ?? cardOf(battleCardMap, my.field.signi[i.index]?.at(-1) ?? ''))?.Level ?? '0', 10) || 0)
+        .map(i => zoneLimitCost(my, i.index, battleCardMap))
         .sort((a, b) => b - a)
         .slice(0, fieldPayCount)
         .reduce((sum, lv) => sum + lv, 0)
       ;
-    const canFitLimit = fieldSigniTotal - maxPaidFieldLevels + resonaLevel <= lrigLimit;
+    const canFitLimit = fieldSigniTotal - maxPaidFieldLevels + signiLimitCost(cardData, resonaLevel) <= lrigLimit;
     if (candidate && resonaLevel <= currentLrigLevel && canFitLimit) {
       actions.push({
         label: '【出現条件】で召喚',

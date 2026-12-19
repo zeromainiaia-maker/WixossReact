@@ -859,6 +859,8 @@ export interface CpuPlanDeployRoom {
   zonesLeft: number;
   /** カード番号 → レベル。 */
   levelOf: (num: string) => number;
+  /** 🆕2026-12-20＝カード番号 → リミット消費（省略＝レベルと同じ・`signiLimitCost`）。 */
+  limitCostOf?: (num: string) => number;
 }
 
 /** 🆕2026-09-27＝**この札をまとめてこのターンに出せるか**（レベル・リミットの残り・体数）。 */
@@ -868,7 +870,7 @@ export function cpuPlanDeploysFit(room: CpuPlanDeployRoom, nums: readonly string
   for (const n of nums) {
     const lv = room.levelOf(n);
     if (lv > room.lrigLevel) return false;
-    sum += lv;
+    sum += room.limitCostOf?.(n) ?? lv;
   }
   return sum <= room.limitLeft;
 }

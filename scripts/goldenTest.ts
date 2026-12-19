@@ -46,6 +46,8 @@ import { cardHasAbilityIcon, cardHasCrossIcon, collectOppExtraGuardFromHand } fr
 import { hasAcceIcon } from '../src/utils/acceIcon';
 import { applyDeclaredZoneClassOverride, evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
 import { crossSlotScore } from '../src/screens/battle/cpuCrossSlot';
+import { paidFieldLevels } from '../src/screens/battle/cpuSummon';
+import { cardLimitCost, fieldLimitCost, printedLimitCost, zoneLimitCost } from '../src/engine/signiLimitCost';
 import { crossPartnerSlots } from '../src/engine/effectEngine';
 import { fieldEffectBanishRedirectToTrash, collectDrawLimits, collectCrossStates, filterIconGated, divertRestrictedEnergyPlacements } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
@@ -74189,14 +74191,23 @@ test('§5.3 O-226: 「宣言したシグニ」の2宣言が名前と突き合わ
   ok(bs.includes("hasIgnoreLrigRestriction(my, effectsMap, 'signi', cardData) || declaredOverride.ignoreRestriction"),
     '限定条件を無視できる（宣言軸は scope 判定と OR のまま）');
   // 場のリミット計算にも効く（原文「メインデッキと手札と**場**にある」）
-  ok(bs.includes('if (declaredSigniOverride(my, top?.CardName).levelZero) return 0;'), '場のレベル合計にも効く');
+  // 2026-12-20＝場の合計は `fieldLimitCost`（signiLimitCost.ts）の1本になったので、書き方ではなく値で見る。
+  ok(bs.includes('const fieldSigniTotal = fieldLimitCost(my, battleCardMap);'), '画面が場の合計を共通の関数で数えている');
+  {
+    const on = { ...mkState({ signi: [SIGNI_L2, null, null] }), declared_card_name: cardMap.get(SIGNI_L2)!.CardName } as PlayerState;
+    eq(fieldLimitCost(on, cardMap as Map<string, CardData>), 2, '宣言だけ（レベル0の効果なし）なら2のまま');
+    eq(fieldLimitCost({ ...on, game_declared_signi_level_zero: true } as PlayerState, cardMap as Map<string, CardData>), 0, '場のレベル合計にも効く');
+  }
   // 🆕🔴**2026-09-04（`V-148` の実機で発覚）＝読み手は3箇所要る。**
   //   手札の「召喚」ゲートと場のレベル合計だけでは足りず、**召喚先ゾーンのモーダル**が
   //   印字レベル（4）でリミットを見ていたため `afterTotal 4 > リミット2` で**3ゾーンとも disabled**＝
   //   **「召喚」は押せるのに1体も置けない**（提示だけ通って配置できない）状態だった。
   //   🔑**「ゲートを通した」と「実際に置けた」は別の観測面**＝ラベルの有無だけを見る実機シナリオでは緑に見える。
   const zone = fs.readFileSync(join(root, 'src/screens/battle/modals/SigniSummonZoneModal.tsx'), 'utf8');
-  eq((zone.match(/declaredSigniOverride\(my, summonCard\?\.CardName\)\.levelZero/g) ?? []).length, 2,
+  // 2026-12-20＝ゾーン判定は `cardLimitCost`（宣言でレベル0も見る）になった。
+  const onH = { ...mkState({}), declared_card_name: cardMap.get(SIGNI_L2)!.CardName, game_declared_signi_level_zero: true } as PlayerState;
+  eq(cardLimitCost(onH, cardMap.get(SIGNI_L2) as CardData), 0, '宣言したシグニを出すときの消費が0でない');
+  ok(/declaredSigniOverride\(my, summonCard\?\.CardName\)\.levelZero/.test(zone) && /fieldSigniTotal - consumedLimit \+ cardLimitCost\(my, summonCard\)/.test(zone),
     '召喚先ゾーンのモーダルも表示行とゾーン判定の**両方**で読む（片方だけだと表示と可否が食い違う）');
 });
 
@@ -95958,6 +95969,57 @@ test('2026-12-05 WX04-003「対戦相手の手札を見て」は相手の手札�
   ok(withNames.length === 1, `相手の手札の名前の行が1行でない: ${JSON.stringify(logs)}`);
   ok(withNames.every(isPrivateLogLine), `🔴相手の手札の名前が共有ログに出ている: ${JSON.stringify(withNames)}`);
 }));
+test('2026-12-20 WXEX1-33：「このシグニのリミットは３消費する」＝レベルではなく書いてある数で数える（6枚）', () => withSavedCursor(() => {
+  const RH = 'WXEX1-33', im = new InstanceMap<CardData>(cardMap) as Map<string, CardData>, em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  ok(cardMap.get(RH)!.EffectText!.startsWith('（このシグニのリミットは３消費する）【常】'), '🔴効果テキストに注記が無い');
+  const want: Record<string, number> = { 'WXEX1-33': 3, 'WXEX1-49': 3, 'WXK09-060': 4, 'SPK01-09': 5, 'WX22-025': 10, 'WXDi-P07-050': 7 };
+  const got = [...cardMap.values()].map(c => [c.CardNum, printedLimitCost(c as CardData)] as const).filter(([, v]) => v !== undefined);
+  eq(JSON.stringify(Object.fromEntries([...got].sort())), JSON.stringify(Object.fromEntries(Object.entries(want).sort())), '🔴リミット消費の注記を持つシグニの一覧が変わった（公式の「リミット」欄と照合する）');
+  const st0 = mkState({});
+  eq(cardLimitCost(st0, cardMap.get(RH) as CardData), 3, '🔴ロードナイトの消費が3でない');
+  eq(cardLimitCost(st0, cardMap.get(SIGNI_L2) as CardData), 2, '🔴注記の無いシグニはレベルと同じ');
+  // 場＝ロードナイト2体（6）・リミット5のルリグ（Lv2）＝1超過。レベルで数えると 4 で収まってしまう。
+  const lrig = [...cardMap.values()].find(c => c.Type === 'ルリグ' && c.Level === '2' && c.Limit === '5' && c.CardClass === '花代')!.CardNum;
+  const opp = mkState({ lrig: ['WX02-001'] });
+  const two = mkState({ lrig: [lrig], signi: [`${RH}#1`, `${RH}#2`, null] });
+  const over = planLimitExcess({ owner: two, opponent: opp, cardMap: im, effectsMap: em, isOwnerTurn: true });
+  eq(`${over.total}/${over.limit}/${over.excess}`, '6/5/1', '🔴ルール処理がレベルで数えている');
+  eq(over.levelOverZones.length, 0, '🔴レベルまで3として扱った');
+  eq(pickLimitExcessZone(planLimitExcess({ owner: mkState({ lrig: [lrig], signi: [SIGNI_L2, `${RH}#1`, SIGNI_L1] }), opponent: opp, cardMap: im, effectsMap: em, isOwnerTurn: true })), 1, '🔴消費の大きいほうを落とさない');
+  // 効果で出す関所（effectsMap あり／事前計算したリミットだけ）。
+  const one = mkState({ lrig: [lrig], signi: [`${RH}#1`, null, null] });
+  for (const how of [{ effectsMap: em }, { effectsMap: undefined, limit: 5 }]) {
+    ok(!signiPlaceableByLimit({ cardId: `${RH}#2`, placing: one, opponent: opp, cardMap: im, isPlacingOwnerTurn: true, ...how }), '🔴リミットを超えるロードナイトを出せる');
+    ok(signiPlaceableByLimit({ cardId: SIGNI_L2, placing: one, opponent: opp, cardMap: im, isPlacingOwnerTurn: true, ...how }), '🔴3＋2＝5 なのに出せない');
+  }
+  // 【ライズ】＝下敷きと入れ替わる：ロバン（Lv3）3体＝9・リミット10 に コケコブ（消費4）＝ 9-3+4＝10。
+  const roban = mkState({ lrig: [lrig], signi: ['WXK09-093#1', 'WXK09-093#2', 'WXK09-093#3'] });
+  const rise = (limit: number) => signiPlaceableByLimit({ cardId: 'WXK09-060#1', placing: roban, opponent: opp, cardMap: im, effectsMap: undefined, limit });
+  ok(rise(10), '🔴下敷きの分を引かずに断った'); ok(!rise(9), '🔴コケコブの消費4を見ていない');
+  // CPU の枠・人間の画面・レゾナの支払いが同じ関数を通る。
+  eq(zoneLimitCost(one, 0, im), 3, '🔴場のロードナイトの消費が3でない');
+  eq(paidFieldLevels(one, { items: [{ zone: 'field', index: 0 }] } as never, im), 3, '🔴場から払ったロードナイトの分を2しか空けない');
+  for (const f of ['src/screens/BattleScreen.tsx', 'src/screens/battle/cpuMoves.ts']) ok(/fieldLimitCost\(/.test(fs.readFileSync(join(root, f), 'utf8')), `🔴${f} が場の消費を別の式で数えている`);
+  for (const f of ['src/screens/battle/cardActions.ts', 'src/screens/battle/modals/SigniSummonZoneModal.tsx', 'src/screens/battle/controller/cpuTurn.ts']) ok(/cardLimitCost\(/.test(fs.readFileSync(join(root, f), 'utf8')), `🔴${f} が出す札の消費を見ていない`);
+  eq(pickCpuDeployCard({ candidates: [{ id: 'a', level: 2, limitCost: 3, power: 9999 }, { id: 'b', level: 2, power: 1 }], remainingLimit: 2, zonesRemaining: 1 }), 'b', '🔴CPU が消費3の札を残り2で出す');
+}));
+test('2026-12-20 WXEX1-33：パワーで得るキーワードはこのシグニだけ・赤のスペルで＋5000', () => withSavedCursor(() => {
+  const RH = 'WXEX1-33#1', OTHER = 'WXEX1-33#2', im = new InstanceMap<CardData>(cardMap) as Map<string, CardData>, em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const kw = (plus: number) => {
+    const st = { ...mkState({ signi: [RH, OTHER, null] }), temp_power_mods: plus ? [{ cardNum: RH, delta: plus }] : [] } as PlayerState;
+    const g = collectContinuousGrantedKeywords(st, mkState({}), true, em, im);
+    eq((g[OTHER] ?? []).length, 0, `🔴パワー5000の2体目まで得た（＋${plus}）`);
+    return [...(g[RH] ?? [])].sort().join(',');
+  };
+  eq(kw(0), '', '5000'); eq(kw(5000), 'アサシン', '🔴10000');
+  eq(kw(14999), 'アサシン', '19999'); eq(kw(15000), ['アサシン', 'ダブルクラッシュ'].sort().join(','), '🔴20000');
+  eq(kw(25000), ['アサシン', 'トリプルクラッシュ'].sort().join(','), '🔴30000＝代わりにトリプルクラッシュ');
+  const e3 = effectsMap.get('WXEX1-33')!.find(e => e.effectId === 'WXEX1-33-E3')!;
+  const base = mkCtx({}, {}, RH);
+  const r = executeEffect(e3, { ...base, cardMap: im, ownerState: { ...base.ownerState, field: { ...base.ownerState.field, signi: [[RH], [OTHER], null] } } } as ExecCtx);
+  ok(r.done, 'E3 が選択待ちになった');
+  eq(JSON.stringify((r.ownerState.temp_power_mods ?? []).map(m => [m.cardNum, m.delta])), JSON.stringify([[RH, 5000]]), '🔴このシグニだけ＋5000 にならない');
+}));
 test('2026-12-05 体数の上限（WX07-006《白羅星　サタン》ほか）を超えたら持ち主が1体ずつ選んでトラッシュ（ルール処理）', () => withSavedCursor(() => {
   // 🔑公式 FAQ（WX07-006）＝「すでに場に３体ある場合は２体になるように」→**対戦相手が選びます**／「シグニの効果を受けない」でも防げない。
   // 🔴旧＝【常】の体数上限は配置のときにしか見ておらず、効き始めた時点で場が3体でも何も起きなかった。
@@ -96584,13 +96646,13 @@ test('§5.6 C-6 ライズ：置き方は planRiseSummon 1本（人間の「召�
   const other = findCard(c => c.Type === 'シグニ' && !matchesRiseFilter(c.CardNum, baseFilter, cardMap));
   const my = mkState({ signi: [other, under, null] });
   const underLv = parseInt(cardMap.get(under)!.Level) || 0;
-  const plan = planRiseSummon({ my, req, signiLevel: 3, fieldSigniTotal: 10, lrigLimit: 99, fieldSigniCountLimit: 3, cardMap });
+  const plan = planRiseSummon({ my, req, limitCost: 3, fieldSigniTotal: 10, lrigLimit: 99, fieldSigniCountLimit: 3, cardMap });
   eq(plan?.zoneIndex, 1, '条件に合う場のシグニの上（ゾーン1）に置いていない');
-  eq(planRiseSummon({ my: mkState({ signi: [other, null, null] }), req, signiLevel: 3, fieldSigniTotal: 10, lrigLimit: 99, fieldSigniCountLimit: 3, cardMap }), null,
+  eq(planRiseSummon({ my: mkState({ signi: [other, null, null] }), req, limitCost: 3, fieldSigniTotal: 10, lrigLimit: 99, fieldSigniCountLimit: 3, cardMap }), null,
     '🔴下敷きが無いのに置き方を返した（下敷き無しでライズできてしまう）');
   // リミット＝下敷きのレベルと入れ替わる（合計 − 下敷き + 自身 ≤ リミット）
-  eq(planRiseSummon({ my, req, signiLevel: 3, fieldSigniTotal: 10, lrigLimit: 10 - underLv + 3 - 1, fieldSigniCountLimit: 3, cardMap }), null, 'リミット超過なのに置ける');
-  ok(planRiseSummon({ my, req, signiLevel: 3, fieldSigniTotal: 10, lrigLimit: 10 - underLv + 3, fieldSigniCountLimit: 3, cardMap }) !== null, 'リミットちょうどで置けない');
+  eq(planRiseSummon({ my, req, limitCost: 3, fieldSigniTotal: 10, lrigLimit: 10 - underLv + 3 - 1, fieldSigniCountLimit: 3, cardMap }), null, 'リミット超過なのに置ける');
+  ok(planRiseSummon({ my, req, limitCost: 3, fieldSigniTotal: 10, lrigLimit: 10 - underLv + 3, fieldSigniCountLimit: 3, cardMap }) !== null, 'リミットちょうどで置けない');
 
   const battle = battleScreenSource();
   ok(/planRiseSummon\(\{\r?\n\s+my, req: handRiseReq,/.test(battle), '🔴人間の「召喚」ゲートが planRiseSummon を通っていない（CPU と判定が割れる）');

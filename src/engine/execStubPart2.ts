@@ -1,6 +1,7 @@
 import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import type { PlayerState, TargetScope, SigniZoneBlock, CardData } from '../types';
 import { fieldSigniStacks, isZoneFrozen, placeUnderFieldSigni } from './cheerZoneView';
+import { cardLimitCost, zoneLimitCost } from './signiLimitCost';
 import { addSigniZoneBlock } from '../screens/battle/signiZoneBlock';
 import { parseCardEffects } from '../data/effectParser';
 import type {
@@ -3438,15 +3439,14 @@ export function execStubPart2(
       const newOwnerIBS = { ...ctxIBS.ownerState, trash: [...ctxIBS.ownerState.trash, seedCardIBS], field: { ...ctxIBS.ownerState.field, signi_seeds: newSeedsIBS } };
       return done(addLog({ ...ctxIBS, ownerState: newOwnerIBS }, `開花：${seedCardDataIBS.CardName}レベル${signiLevelIBS}超過でトラッシュへ`));
     }
-    // リミットチェック（他ゾーンのシグニレベル合計 + このシグニのレベル > ルリグのリミット）
+    // リミットチェック（他ゾーンのシグニのリミット消費 + このシグニの消費 > ルリグのリミット）
     const lrigLimitIBS = lrigCardIBS?.Limit === '∞' ? Infinity : (parseInt(lrigCardIBS?.Limit ?? '0', 10) || 0);
-    let usedLimitIBS = 0;
+    let usedLimitIBS = cardLimitCost(ctxIBS.ownerState, seedCardDataIBS);
     for (let zi = 0; zi < 3; zi++) {
       if (zi === zoneIdxIBS) continue;
-      const topInstZI = ctxIBS.ownerState.field.signi[zi]?.at(-1);
-      if (topInstZI) usedLimitIBS += parseInt(ctxIBS.cardMap.get(topInstZI)?.Level ?? '0', 10);
+      usedLimitIBS += zoneLimitCost(ctxIBS.ownerState, zi, ctxIBS.cardMap);
     }
-    if (usedLimitIBS + signiLevelIBS > lrigLimitIBS) {
+    if (usedLimitIBS > lrigLimitIBS) {
       const newOwnerIBS = { ...ctxIBS.ownerState, trash: [...ctxIBS.ownerState.trash, seedCardIBS], field: { ...ctxIBS.ownerState.field, signi_seeds: newSeedsIBS } };
       return done(addLog({ ...ctxIBS, ownerState: newOwnerIBS }, `開花：${seedCardDataIBS.CardName}リミット超過でトラッシュへ`));
     }

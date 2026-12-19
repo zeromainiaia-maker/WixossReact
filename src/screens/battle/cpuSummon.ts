@@ -1,5 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
-import { getCardNum, cardOf } from '../../engine/execUtils';
+import { cardOf } from '../../engine/execUtils';
+import { zoneLimitCost } from '../../engine/signiLimitCost';
 import {
   resonaCombinedOptions, resonaFieldCardAt, resonaPaymentOptions, validateResonaSelection, RESONA_CHEER_INDEX,
   type ResonaPaymentItem, type ResonaPaymentPlan, type ResonaPaymentSelection,
@@ -75,11 +76,9 @@ export function pickCpuResonaZone(state: PlayerState, selection: ResonaPaymentSe
   return empty ?? null;
 }
 
-/** 支払いで場から離れるシグニのレベル合計（リミットの再計算に使う＝`performSummonSigni` の確定時検証と同じ式）。 */
+/** 支払いで場から離れるシグニのリミット消費の合計（CPU・レゾナの画面・`performSummonSigni` の確定時検証が共用）。 */
 export function paidFieldLevels(state: PlayerState, selection: ResonaPaymentSelection, cardMap: Map<string, CardData>): number {
-  return (selection.items ?? []).filter(i => i.zone === 'field').reduce((sum, item) => {
-    // ⚠チアゾーンのシグニはリミットを消費しない（`O-538` 段階5）＝添字3は `field.signi[3]` が無く 0 になるのが正。
-    const num = getCardNum(state.field.signi[item.index]?.at(-1) ?? '');
-    return sum + (parseInt(cardMap.get(num)?.Level ?? '0', 10) || 0);
-  }, 0);
+  // ⚠チアゾーンのシグニはリミットを消費しない（`O-538` 段階5）＝添字3は `field.signi[3]` が無く 0 になるのが正。
+  return (selection.items ?? []).filter(i => i.zone === 'field')
+    .reduce((sum, item) => sum + zoneLimitCost(state, item.index, cardMap), 0);
 }

@@ -3,6 +3,8 @@ import { C } from '../../../components/BoardComponents';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import type { ResonaPaymentItem, ResonaSummonCandidate } from '../resonaSummon';
 import { resonaCombinedOptions, resonaFieldCardAt, resonaPaymentOptions, validateResonaSelection } from '../resonaSummon';
+import { signiLimitCost } from '../../../engine/signiLimitCost';
+import { paidFieldLevels } from '../cpuSummon';
 import type { BattleModalCtx } from './types';
 
 interface Props {
@@ -41,9 +43,9 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
       items: resonaPaymentOptions(my, g, battleCardMap).map(index => ({ zone: g.zone, index, group })),
     }));
   const selectionValid = validateResonaSelection(my, pending.payment, { items: selected }, battleCardMap);
-  const paidFieldLevels = selected.filter(i => i.zone === 'field').reduce((sum, item) =>
-    sum + (parseInt(battleCardMap.get(cardNum(item))?.Level ?? '0', 10) || 0), 0);
-  const resonaLevel = parseInt(cardOf(battleCardMap, pending.cardNum)?.Level ?? '0', 10) || 0;
+  const paidLimit = paidFieldLevels(my, { items: selected }, battleCardMap);
+  const resonaCard = cardOf(battleCardMap, pending.cardNum);
+  const resonaCost = signiLimitCost(resonaCard, parseInt(resonaCard?.Level ?? '0', 10) || 0);
 
   return createPortal(
     <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex, backgroundColor: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -72,7 +74,7 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
         <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
           {[0, 1, 2].map(zi => {
             const occupied = (my.field.signi[zi]?.length ?? 0) > 0 && !selected.some(i => i.zone === 'field' && i.index === zi);
-            const overLimit = fieldSigniTotal - paidFieldLevels + resonaLevel > lrigLimit;
+            const overLimit = fieldSigniTotal - paidLimit + resonaCost > lrigLimit;
             const disabled = loading || !selectionValid || occupied || overLimit;
             return <button key={zi} data-testid={`resona-zone-${zi}`} disabled={disabled} onClick={() => !disabled && execute(zi)}
               style={{ padding: '10px 15px', borderRadius: 8, border: C.borderUI, backgroundColor: disabled ? C.disabled : C.bgButton, color: disabled ? C.textFaint : C.text }}>

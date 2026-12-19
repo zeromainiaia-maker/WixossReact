@@ -28,7 +28,7 @@ export function LimitExcessModal(p: LimitExcessModalProps) {
         <p style={{ color: C.textDim, fontSize: 12, margin: 0 }}>
           {byCount
             ? <>シグニ {plan.levels.size}体 / 上限 {plan.countCap}体（あと{plan.countExcess}体）。トラッシュに置くシグニを1体選んでください。</>
-            : <>レベル合計 {plan.total} / リミット {plan.limit === Infinity ? '∞' : plan.limit}
+            : <>レベル合計（リミット消費） {plan.total} / リミット {plan.limit === Infinity ? '∞' : plan.limit}
           （あと{plan.excess}下げる）。トラッシュに置くシグニを1体選んでください。</>}
         </p>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
@@ -51,7 +51,7 @@ export function LimitExcessModal(p: LimitExcessModalProps) {
                   <div style={{ width: 44, height: 62, backgroundColor: C.bgCardEmpty, borderRadius: 4, border: C.borderEmpty }} />
                 )}
                 <span>ゾーン{zi + 1}</span>
-                <span style={{ fontSize: 10, color: C.textDim }}>Lv{plan.levels.get(zi) ?? 0}</span>
+                <span style={{ fontSize: 10, color: C.textDim }}>Lv{plan.levels.get(zi) ?? 0}{plan.costs.get(zi) !== plan.levels.get(zi) ? `（消費${plan.costs.get(zi)}）` : ''}</span>
               </button>
             );
           })}

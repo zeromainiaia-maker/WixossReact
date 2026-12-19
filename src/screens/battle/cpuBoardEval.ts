@@ -47,8 +47,10 @@ export function heavenKeywordGrant(
 export interface CpuDeployCandidate {
   /** 手札のインスタンスID（`performGrow` 等と同じ綴り）。 */
   id: string;
-  /** シグニのレベル（リミット消費量）。 */
+  /** シグニのレベル。 */
   level: number;
+  /** 🆕2026-12-20＝リミット消費（省略＝レベルと同じ・`cardLimitCost`）。 */
+  limitCost?: number;
   /** 実効パワー（`calcFieldPowers` の値。無ければ印刷パワー）。`∞` は `Infinity`。 */
   power: number;
   /** 🆕§5.7 `S-1`＝強さ（パワー＋効果の点数＝`cpuCardStrength.ts`）。あればパワーの代わりに比べる。 */
@@ -116,7 +118,8 @@ export function pickCpuDeployCard(p: {
   const candidates = p.handGuardCount !== undefined && p.handGuardCount <= keepGuards
     ? p.candidates.filter(c => !c.guard)
     : p.candidates;
-  const fits = candidates.filter(c => c.level <= remainingLimit);
+  const costOf = (c: CpuDeployCandidate) => c.limitCost ?? c.level;
+  const fits = candidates.filter(c => costOf(c) <= remainingLimit);
   if (fits.length === 0) return null;
   /** レベル昇順の貪欲＝この予算・枠数で置ける**最大体数**（最大体数問題は昇順貪欲が最適）。 */
   const maxCount = (levels: readonly number[], budget: number, slots: number): number => {
@@ -127,13 +130,13 @@ export function pickCpuDeployCard(p: {
     }
     return n;
   };
-  const bestCount = maxCount(candidates.map(c => c.level), remainingLimit, zonesRemaining);
+  const bestCount = maxCount(candidates.map(costOf), remainingLimit, zonesRemaining);
   const better = (a: CpuDeployCandidate, b: CpuDeployCandidate) =>
     ((b.value ?? b.power) - (a.value ?? a.power)) || (b.level - a.level) || (candidates.indexOf(a) - candidates.indexOf(b));
   // ①「置ける体数」を落とさない札の中で最強。
   const keepsBoardWide = fits.filter(c => {
-    const others = candidates.filter(o => o !== c).map(o => o.level);
-    return 1 + maxCount(others, remainingLimit - c.level, zonesRemaining - 1) >= bestCount;
+    const others = candidates.filter(o => o !== c).map(costOf);
+    return 1 + maxCount(others, remainingLimit - costOf(c), zonesRemaining - 1) >= bestCount;
   });
   if (keepsBoardWide.length > 0) return [...keepsBoardWide].sort(better)[0].id;
   // ②理屈上ここには来ない（体数最大を達成する札は必ず1枚はある）が、保険として最強を出す。

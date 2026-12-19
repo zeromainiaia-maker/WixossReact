@@ -62140,6 +62140,47 @@ scenarios.freeZoneBondLiverTokens = {
 };
 order.push('freeZoneBondLiverTokens');
 
+// 2026-12-20（ユーザー指摘）＝《ロードナイト》`WXEX1-33` はリミットを3消費する（レベルは2）。
+// 盤面＝花代 Lv2（リミット5）・場にロードナイト（3）・手札＝ロードナイト（3＝計6で出せない）とバニラの Lv2（計5で出せる）。
+scenarios.signiLimitCost3 = {
+  title: '2026-12-20 リミットを３消費するシグニ: 2体目は召喚できず、Lv2 のシグニは召喚できる',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD02-003#34301'], 'field.lrig_down': false, 'hand': ['WXEX1-33#34302', 'WD02-012#34303'],
+      'field.signi': [['WXEX1-33#34304'], null, null], 'field.signi_down': [false, false, false], 'actions_done': [], 'game_actions_done': [],
+    },
+    guestSet: {
+      'field.lrig': ['WD03-001#34305'], 'field.lrig_down': false, 'field.signi': [null, null, null], 'actions_done': [], 'game_actions_done': [],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  drive: async function (page, H) {
+    await H.ensureMain();
+    await page.waitForTimeout(1500);
+    const summonBtn = () => page.getByText('召喚', { exact: true });
+    const open = async num => {
+      await page.locator(`[data-testid^="my-hand-card-"][data-card-num="${num}"]`).first().click();
+      await page.waitForTimeout(700);
+      return summonBtn().count();
+    };
+    const second = await open('WXEX1-33');
+    await page.screenshot({ path: 'scratchpad-verify/signiLimitCost3-0.png' });
+    if (second) return { pass: false, detail: '🔴3＋3＝6 でリミット5を超えるのに召喚できる' };
+    await page.reload(); await page.waitForTimeout(6000);
+    if (!(await open('WD02-012'))) return { pass: false, detail: '🔴3＋2＝5 なのに Lv2 を召喚できない' };
+    await summonBtn().first().click(); await page.waitForTimeout(700);
+    const label = await page.getByText(/リミット: 3\/5/).count();
+    await page.screenshot({ path: 'scratchpad-verify/signiLimitCost3-1.png' });
+    await page.getByTestId('summon-zone-1').click(); await page.waitForTimeout(2500);
+    const st = await H.queryState();
+    const f = JSON.stringify(st?.host?.fieldSigni ?? st?.host?.field?.signi ?? null);
+    H.log('場:', f, 'ラベル:', label);
+    if (!label) return { pass: false, detail: '🔴召喚先の画面が「リミット: 3/5」でない' };
+    return f.includes('WD02-012') ? { pass: true, detail: f } : { pass: false, detail: '🔴召喚されない ' + f };
+  },
+};
+order.push('signiLimitCost3');
+
 // 2026-12-20（報告 9567c98f）＝相手の【チャーム】をタップすると中身が見える／相手の裏向きで付いたカードは見えないまま。
 scenarios.oppCharmVisible = {
   title: '2026-12-20 相手の【チャーム】の中身が見える・チアゾーンのチャームも一覧に出る・裏向きで付いたカードは非公開のまま',

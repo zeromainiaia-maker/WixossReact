@@ -49,7 +49,8 @@ import {randomInt} from '../engine/rng';
 import {CPU_PLAYER_ID, CPU_ACTION_DELAY, generateUUID, shuffle, assignInstanceIds, assignGuestInstanceIds, jankenWinner} from './battle/battleUtils';
 import {performEnergyCharge, type EnergyChargeSource} from './battle/controller/performEnergyCharge';
 import {isEnaMultiStripped, applyGrowCostReduction, parseCoinCost, canAffordEnergyCostWithSubstitutes} from './battle/costs';
-import {effectiveLrigClass, listGrowCandidates, declaredSigniOverride} from './battle/growLogic';
+import {effectiveLrigClass, listGrowCandidates} from './battle/growLogic';
+import {fieldLimitCost} from '../engine/signiLimitCost';
 import {computeFieldSigniLimit} from './battle/fieldLimit';
 import {MAYU_ENCOUNTER_A} from './battle/mayuEncounter';
 import {computeEffectiveLrigLimit} from './battle/lrigLimit';
@@ -2722,15 +2723,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
   const lrigClass = effectiveLrigClass(my, currentLrig?.CardClass);
   // シグニ召喚・表示と効果条件で共有する実効リミット。
   const lrigLimit = computeEffectiveLrigLimit(my, op, battleCardMap, effectsMap, isMyTurn);
-  const fieldSigniTopLevels: number[] = my.field.signi.map(stack => {
-    if (!stack || stack.length === 0) return 0;
-    const top = battleCardMap.get(stack[stack.length - 1]);
-    // 🆕§5.3 `O-226`（2026-09-04）＝「**場にある**宣言したシグニの基本レベルは0になる」＝
-    //   リミット計算にも効く（原文が「メインデッキと手札と場」と書いている側）。
-    if (declaredSigniOverride(my, top?.CardName).levelZero) return 0;
-    return parseInt(top?.Level ?? '0') || 0;
-  });
-  const fieldSigniTotal = fieldSigniTopLevels.reduce((s, l) => s + l, 0);
+  // 🆕2026-12-20＝場のシグニのリミット消費の合計（宣言でレベル0・「リミットは３消費する」の注記は `signiLimitCost.ts` の1本）。
+  const fieldSigniTotal = fieldLimitCost(my, battleCardMap);
   // 🆕§5.3 `O-532`＝リミット超過のルール処理の**表示側**（判定は `planLimitExcess` の1本）。
   const limitExcessPlan = planLimitExcess({ owner: my, opponent: op, cardMap: battleCardMap, effectsMap, isOwnerTurn: isMyTurn });
   const limitExcessAsk = bs.global_phase === 'PLAYING' && !bs.effect_stack && !bs.pending_effect && !bs.pending_spell

@@ -10,7 +10,8 @@
 //   という片肺になる）。
 import type { PlayerState, CardData } from '../../types';
 import type { RiseFieldGroup, RiseMaterialSpec, RiseRequirement } from '../../engine/execUtils';
-import { getCardNum, cardOf, matchesFilter, matchesRiseFilter, riseFieldTotal } from '../../engine/execUtils';
+import { zoneLimitCost } from '../../engine/signiLimitCost';
+import { getCardNum, matchesFilter, matchesRiseFilter, riseFieldTotal } from '../../engine/execUtils';
 
 /** 選んだ材料1枚（`group` は `RiseRequirement.materials` の添字）。 */
 export interface RiseMaterialItem { zone: 'trash' | 'energy'; index: number; group: number }
@@ -233,8 +234,8 @@ export interface RiseSummonPlan { zoneIndex: number; selection: RiseSelection }
 export function planRiseSummon(p: {
   my: PlayerState;
   req: RiseRequirement;
-  /** 出すシグニの（宣言による基本レベル0を反映した）レベル。 */
-  signiLevel: number;
+  /** 出すシグニのリミット消費（`cardLimitCost`）。 */
+  limitCost: number;
   fieldSigniTotal: number;
   lrigLimit: number;
   fieldSigniCountLimit: number;
@@ -262,28 +263,25 @@ export function planRiseSummon(p: {
     }
   }
   if (!validateRiseMaterials(my, req, materials, cardMap)) return null;
-  const underLevelOf = (zi: number): number => {
-    const top = (my.field.signi[zi] ?? []).at(-1);
-    return top ? (parseInt((cardMap.get(top) ?? cardOf(cardMap, top))?.Level ?? '0') || 0) : 0;
-  };
+  const underLevelOf = (zi: number): number => zoneLimitCost(my, zi, cardMap);
   if (req.base.kind === 'empty') {
     const count = my.field.signi.filter(stk => (stk ?? []).length > 0).length;
     const zi = [0, 1, 2].find(z => (my.field.signi[z] ?? []).length === 0);
-    if (zi === undefined || count >= p.fieldSigniCountLimit || p.fieldSigniTotal + p.signiLevel > p.lrigLimit) return null;
+    if (zi === undefined || count >= p.fieldSigniCountLimit || p.fieldSigniTotal + p.limitCost > p.lrigLimit) return null;
     return { zoneIndex: zi, selection: { materials, fieldZones: [] } };
   }
   if (riseFieldTotal(req.base) >= 2) {
     const assign = findRiseFieldAssignment(my, req, cardMap);
     if (!assign) return null;
     const under = assign.reduce((sum, a) => sum + underLevelOf(a.zoneIndex), 0);
-    if (p.fieldSigniTotal - under + p.signiLevel > p.lrigLimit) return null;
+    if (p.fieldSigniTotal - under + p.limitCost > p.lrigLimit) return null;
     return { zoneIndex: assign[0].zoneIndex, selection: { materials, fieldZones: assign } };
   }
   const filter = req.base.groups[0].filter;
   const zi = [0, 1, 2].find(z => {
     const top = (my.field.signi[z] ?? []).at(-1);
     return !!top && matchesRiseFilter(getCardNum(top), filter, cardMap)
-      && p.fieldSigniTotal - underLevelOf(z) + p.signiLevel <= p.lrigLimit;
+      && p.fieldSigniTotal - underLevelOf(z) + p.limitCost <= p.lrigLimit;
   });
   return zi === undefined ? null : { zoneIndex: zi, selection: { materials, fieldZones: [] } };
 }

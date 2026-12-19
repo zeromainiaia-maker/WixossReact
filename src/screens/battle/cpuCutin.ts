@@ -9,6 +9,7 @@ import { cardUseEffects } from './cardUseEffects';
 import { CPU_ARTS_DECLINABLE_COST_KEYS, CPU_ARTS_PAYABLE_COST_KEYS } from './cpuArts';
 import { evaluateBoard, simulateEffect, type LookaheadCtx } from './cpuLookahead';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
+import { signiLimitCost } from '../../engine/signiLimitCost';
 import { paidFieldLevels, pickCpuResonaSelection, pickCpuResonaZone } from './cpuSummon';
 import type { ResonaPaymentSelection } from './resonaSummon';
 import type { CutinCandidate, EffectCutinCandidate, ResonaCutinCandidate } from './modals/types';
@@ -248,7 +249,7 @@ function planResonaCutin(
   if (level > budget.lrigLevel) return null;
   const selection = pickCpuResonaSelection(cpu, candidate.resona.payment, cardMap);
   if (!selection) return null;
-  if (budget.fieldSigniTotal - paidFieldLevels(cpu, selection, cardMap) + level > budget.lrigLimit) return null;
+  if (budget.fieldSigniTotal - paidFieldLevels(cpu, selection, cardMap) + signiLimitCost(candidate.card, level) > budget.lrigLimit) return null;
   const zone = pickCpuResonaZone(cpu, selection);
   if (zone === null) return null;
   return { selection, zone };

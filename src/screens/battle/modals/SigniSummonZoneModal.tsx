@@ -1,13 +1,14 @@
 // シグニ召喚ゾーン選択モーダル。BattleScreen.tsx から Stage 1 で抽出。
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
-import { getCardNum, cardOf } from '../../../engine/effectExecutor';
+import { getCardNum } from '../../../engine/effectExecutor';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../../../engine/execUtils';
 import { collectForcePlaceFrontZones } from '../../../engine/effectEngine';
 import { deployLimitBlockReason } from '../../../engine/deployLimit';
 import { C } from '../../../components/BoardComponents';
 import { findSigniZoneBlock, resolveSigniZonePlacement } from '../signiZoneBlock';
 import { declaredSigniOverride } from '../growLogic';
+import { cardLimitCost, printedLimitCost, zoneLimitCost } from '../../../engine/signiLimitCost';
 import type { RiseFieldItem, RiseMaterialItem, RiseSelection } from '../riseSummon';
 import {
   canPayRiseField, canPayRiseMaterials, riseFieldOptions, riseMaterialOptions,
@@ -108,7 +109,7 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                 ? 0 : (parseInt(summonCard?.Level ?? '0') || 0);
               return (
                 <p style={{ color: C.textDim, fontSize: 12, margin: '0 0 14px' }}>
-                  Lv.{signiLevel}　リミット: {fieldSigniTotal}/{lrigLimit === Infinity ? '∞' : lrigLimit}
+                  Lv.{signiLevel}{printedLimitCost(summonCard) !== undefined ? `（リミット消費${printedLimitCost(summonCard)}）` : ''}　リミット: {fieldSigniTotal}/{lrigLimit === Infinity ? '∞' : lrigLimit}
                 </p>
               );
             })()}
@@ -195,9 +196,6 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
             })}
             <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
               {([0, 1, 2] as const).map(zi => {
-                // 🆕§5.3 `O-226`＝宣言したシグニは基本レベル0（上の表示行と同じ規則を必ず使う）。
-                const signiLevel = declaredSigniOverride(my, summonCard?.CardName).levelZero
-                  ? 0 : (parseInt(summonCard?.Level ?? '0') || 0);
                 const zoneStack = my.field.signi[zi] ?? [];
                 const isOccupied = zoneStack.length > 0;
                 // 🆕§5.3 `O-147`＝ライズの配置先は2種類（場のシグニの上／空きシグニゾーン）。
@@ -221,12 +219,8 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                 const consumedZones = riseOnField
                   ? (riseMultiField ? riseFieldZones.map(f => f.zoneIndex) : (isOccupied ? [zi] : []))
                   : [];
-                const existingTopLevel = consumedZones.reduce((sum, cz) => {
-                  const top = (my.field.signi[cz] ?? []).at(-1);
-                  // 🆕§5.3 `O-375`＝instance で先に引く（期間つきのレベル上書きは instance キー）。
-                  return sum + (top ? (parseInt((battleCardMap.get(top) ?? cardOf(battleCardMap, top))?.Level ?? '0') || 0) : 0);
-                }, 0);
-                const afterTotal = fieldSigniTotal - existingTopLevel + signiLevel;
+                const consumedLimit = consumedZones.reduce((sum, cz) => sum + zoneLimitCost(my, cz, battleCardMap), 0);
+                const afterTotal = fieldSigniTotal - consumedLimit + cardLimitCost(my, summonCard);
                 const overLimit = afterTotal > lrigLimit;
                 // DEPLOY_RESTRICT（配置パワー制限／配置数制限）は `engine/deployLimit.ts` に一本化
                 // （通常召喚UI・このモーダル・CPU召喚・engine の効果配置が同じ関数を呼ぶ＝続き405）。

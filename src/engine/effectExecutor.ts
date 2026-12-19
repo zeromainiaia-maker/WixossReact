@@ -2,6 +2,7 @@ import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import { declareNamePoolOf } from './declareNamePool';
 import { stampAbilityRecords } from './abilityStamps';
 import { isDefeatPrevented } from './defeatPrevention';
+import { signiPlaceableByLimit } from './placeLimitGate';
 import { autoRiseMaterialPick, autoRisePlan, isSimpleRise, placeRiseComplex, riseDestZonesForEffect, riseFieldSetsWith, riseMaterialCandidates, riseMaterialPickValid, riseRequirementOfCard } from './riseEffectPlace';
 import type { PlayerState, PendingInteractionDef, TargetScope, FieldGrant } from '../types';
 import { signiClassesOf } from './cardClasses';
@@ -5390,6 +5391,17 @@ function deployLimitBlockedFor(
   });
 }
 
+/** 🆕2026-12-20＝効果で【ライズ】する置き先のうち、下敷きと入れ替えてリミットに収まるゾーンだけ（`null`＝ライズでない）。 */
+function riseZonesWithinLimit(tgtOwner: Owner, cardNum: string, zones: number[] | null, ctx: ExecCtx): number[] | null {
+  if (!zones) return zones;
+  const self = tgtOwner === 'self';
+  return zones.filter(riseZone => signiPlaceableByLimit({
+    cardId: cardNum, placing: ownerState(tgtOwner, ctx), opponent: self ? ctx.otherState : ctx.ownerState, cardMap: ctx.cardMap,
+    effectsMap: ctx.effectsMap, isPlacingOwnerTurn: ctx.isOwnerTurn === undefined ? undefined : (self ? ctx.isOwnerTurn : !ctx.isOwnerTurn),
+    limit: self ? ctx.lrigLimitSelf : ctx.lrigLimitOpponent, riseZone,
+  }));
+}
+
 /**
  * **ゾーン（トラッシュ／エナ）から取る対象宣言**の候補集め。
  *
@@ -5616,7 +5628,7 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
       // 🆕§5.3 `O-94`②＝**そのゾーンに置けない**制限（「中央にレベルN以上は置けない」）を避けて空きを選ぶ。
       //   🔴旧は無条件に「最初の空き」へ置いていたので、効果配置だけがゾーン制限を素通りしていた。
       // 🆕2026-12-04＝【ライズ】は条件を満たすシグニの上（公式FAQ `WX15-005`）。
-      const riseZonesA = riseDestZonesForEffect(n, s, cur.cardMap);
+      const riseZonesA = riseZonesWithinLimit(tgtOwner, n, riseDestZonesForEffect(n, s, cur.cardMap), cur);
       const emptyZones = riseZonesA ?? s.field.signi
         .map((z, zi) => ((!z || z.length === 0) ? zi : -1)).filter(zi => zi >= 0);
       const placeZone = emptyZones.find(zi => !deployLimitBlockedFor(tgtOwner, n, cur, 0, zi));
@@ -15933,7 +15945,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
         }
       }
       // 🆕2026-12-04＝【ライズ】を持つシグニは**条件を満たすシグニの上**にしか出せない（公式FAQ `WX15-005`）。
-      const riseZonesD = riseDestZonesForEffect(cardNum, state, ctx.cardMap);
+      const riseZonesD = riseZonesWithinLimit(owner, cardNum, riseDestZonesForEffect(cardNum, state, ctx.cardMap), ctx);
       const riseReqD = riseZonesD ? riseRequirementOfCard(cardNum, ctx.cardMap) : 'none';
       const riseComplexD = !!riseReqD && riseReqD !== 'none' && !isSimpleRise(riseReqD);
       if (riseZonesD !== null) {

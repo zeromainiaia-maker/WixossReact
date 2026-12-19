@@ -42,6 +42,7 @@ import { buildEnergyPayPool, energyPoolCardNums, planEnergyPayment, type EnergyP
 import { computeFieldSigniLimit } from './fieldLimit';
 import { payLrigDownCost, payLrigDownSelfCost } from './lrigDownCost';
 import { removeKeyToLrigTrash } from './keyZone';
+import { cardLimitCost, fieldLimitCost, signiLimitCost } from '../../engine/signiLimitCost';
 import { canGrowNow, declaredSigniOverride, effectiveLrigClass, listGrowCandidates, meetsRestriction } from './growLogic';
 import { computeEffectiveLrigLimit } from './lrigLimit';
 import { getResonaSummonCandidate, payResonaAppearanceAndPlace, type ResonaPaymentSelection, type ResonaSummonCandidate } from './resonaSummon';
@@ -239,6 +240,7 @@ export function cpuPlanDeployRoom(ctx: CpuMoveCtx, s: PlayerState): CpuPlanDeplo
     limitLeft: limit - fieldTotal,
     zonesLeft: Math.max(0, Math.min(empty, cpuFieldSigniCap(ctx, s) - placed)),
     levelOf: num => parseInt(cardOf(ctx.cardMap, num)?.Level ?? '0') || 0,
+    limitCostOf: num => cardLimitCost(s, cardOf(ctx.cardMap, num)),
   };
 }
 
@@ -274,7 +276,7 @@ export function cpuDeployPlaceable(
   return handSignis.filter(({ id, card }) => {
     if (getRiseRequirement(card.EffectText ?? '')) return false;
     const lv = cpuHandSigniLevel(s, card);
-    if (lv > budget.lrigLevel || budget.fieldTotal + lv > budget.limit) return false;
+    if (lv > budget.lrigLevel || budget.fieldTotal + cardLimitCost(s, card) > budget.limit) return false;
     // 🔴2026-10-24＝**限定条件**（人間の「召喚」ボタンと同じ式）。旧実装は見ておらず、違うルリグでも「○○限定」を出せた。
     if (!meetsRestriction(card.Restriction, centerClass,
       hasIgnoreLrigRestriction(s, ctx.effectsMap, 'signi', card) || declaredSigniOverride(s, card.CardName).ignoreRestriction)) return false;
@@ -357,8 +359,8 @@ function deployRoomOf(ctx: CpuMoveCtx, s: PlayerState) {
   const c = { ...ctx, actor: s };
   const room = cpuPlanDeployRoom(c, s);
   const placeable = new Set(listCpuDeploys(c).map(m => m.id));
-  const levelOf = (id: string) => { const card = cardOf(ctx.cardMap, id); return card ? cpuHandSigniLevel(s, card) : 0; };
-  return { room, placeable, levelOf };
+  const costOf = (id: string) => { const card = cardOf(ctx.cardMap, id); return card ? cardLimitCost(s, card) : 0; };
+  return { room, placeable, costOf };
 }
 
 /**
@@ -373,9 +375,9 @@ export function cpuChargeDeployInfo(ctx: CpuMoveCtx, lrigLevel: number): { neede
   const next = lvOf(actor.field.lrig.at(-1)) < lrigLevel
     ? actor.lrig_deck.find(id => cardOf(ctx.cardMap, id)?.Type === 'ルリグ' && lvOf(id) === lrigLevel) : undefined;
   const s: PlayerState = next ? { ...actor, field: { ...actor.field, lrig: [...actor.field.lrig, next] } } : actor;
-  const { room, placeable, levelOf } = deployRoomOf(ctx, s);
+  const { room, placeable, costOf } = deployRoomOf(ctx, s);
   const ids = s.hand.filter(id => placeable.has(id));
-  const count = (list: string[]) => maxDeployCount(list.map(levelOf), room.limitLeft, room.zonesLeft);
+  const count = (list: string[]) => maxDeployCount(list.map(costOf), room.limitLeft, room.zonesLeft);
   const full = count(ids);
   const needed = new Set(ids.filter((_, i) => count(ids.filter((__, j) => j !== i)) < full));
   const centerClass = centerClassOf(ctx, s);
@@ -388,10 +390,10 @@ export function cpuChargeDeployInfo(ctx: CpuMoveCtx, lrigLevel: number): { neede
 export function cpuDeployGain(ctx: CpuMoveCtx, id: string): boolean {
   const { actor } = ctx;
   const s: PlayerState = { ...actor, hand: [...actor.hand.filter(h => h !== id), id] };
-  const { room, placeable, levelOf } = deployRoomOf(ctx, s);
+  const { room, placeable, costOf } = deployRoomOf(ctx, s);
   if (!placeable.has(id)) return false;
-  const others = s.hand.filter(h => h !== id && placeable.has(h)).map(levelOf);
-  return maxDeployCount([...others, levelOf(id)], room.limitLeft, room.zonesLeft) > maxDeployCount(others, room.limitLeft, room.zonesLeft);
+  const others = s.hand.filter(h => h !== id && placeable.has(h)).map(costOf);
+  return maxDeployCount([...others, costOf(id)], room.limitLeft, room.zonesLeft) > maxDeployCount(others, room.limitLeft, room.zonesLeft);
 }
 
 /**
@@ -477,12 +479,7 @@ export function listCpuAssistGrows(
 /** CPU の召喚文脈の材料（人間の `handleSummonSigni` が memo 値で渡すものを、CPU の盤面から同じ式で作る）。 */
 export function cpuSummonBudget(ctx: CpuMoveCtx, s: PlayerState) {
   const centerCard = cardOf(ctx.cardMap, s.field.lrig.at(-1) ?? '');
-  const fieldTotal = s.field.signi.reduce((sum, stack) => {
-    const top = stack?.at(-1);
-    if (!top) return sum;
-    const c = cardOf(ctx.cardMap, top);
-    return sum + (declaredSigniOverride(s, c?.CardName).levelZero ? 0 : (parseInt(c?.Level ?? '0') || 0));
-  }, 0);
+  const fieldTotal = fieldLimitCost(s, ctx.cardMap);
   const blockedSelf = calcContinuousBlockedActions(s, ctx.opponent, true, ctx.effectsMap, ctx.cardMap).forSelf;
   return {
     lrigLevel: parseInt(centerCard?.Level ?? '0') || 0,
@@ -509,7 +506,7 @@ export function listCpuResonas(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'reson
     if (level > sc.lrigLevel) continue;
     const selection = pickCpuResonaSelection(s, candidate.payment, ctx.cardMap);
     if (!selection) continue;
-    if (sc.fieldSigniTotal - paidFieldLevels(s, selection, ctx.cardMap) + level > sc.lrigLimit) continue;
+    if (sc.fieldSigniTotal - paidFieldLevels(s, selection, ctx.cardMap) + signiLimitCost(card, level) > sc.lrigLimit) continue;
     const zone = pickCpuResonaZone(s, selection);
     if (zone === null) continue;
     out.push({ kind: 'resona', card, candidate, selection, zone });
@@ -540,7 +537,7 @@ export function listCpuRises(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'rise' }
     const power = card.Power === '∞' ? Infinity : parseInt(card.Power ?? '', 10);
     if (isHandSigniPlayBlockedByPower(s, power)) continue;
     const plan = planRiseSummon({
-      my: s, req, signiLevel: level, fieldSigniTotal: sc.fieldSigniTotal,
+      my: s, req, limitCost: cardLimitCost(s, card), fieldSigniTotal: sc.fieldSigniTotal,
       lrigLimit: sc.lrigLimit, fieldSigniCountLimit: countLimit, cardMap: ctx.cardMap,
     });
     if (!plan) continue;

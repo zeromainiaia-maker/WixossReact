@@ -75,6 +75,7 @@ import {pickCpuKeyPiece} from '../cpuKeyPiece';
 import {pickCpuMainSpell, type CpuSpellChoice} from '../cpuSpell';
 import {plannedRemoveZone, searchCpuMove, type CpuSearchOpts, type CpuSearchResult} from '../cpuSearch';
 import {pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow} from '../cpuAssistGrow';
+import {cardLimitCost} from '../../../engine/signiLimitCost';
 import {type CpuMove, type CpuMoveCtx, cpuChargeDeployInfo, cpuMoveUnsearchable, cpuArtsInput, cpuDeployBudget, cpuHandSigniLevel, cpuDeployPlaceable, cpuDeployZoneOpen, cpuFieldSigniCap, cpuHandSignis, cpuKeyPieceInput, cpuLrigActivatedInput, cpuCutinInput, cpuOffFieldInput, cpuPlanDeployRoom, cpuPlanMoveStep, cpuPaySigniCostEnergy, cpuSigniActivatedInput, cpuSpellInput, cpuSummonBudget, listCpuGrows, listCpuMoves, listCpuResonas, listCpuRises} from '../cpuMoves';
 import {assistLrigAttackableSlots} from '../assistLrigAttack';
 import {drawPhaseDraw} from '../drawPhase';
@@ -1378,6 +1379,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         candidates: placeable.map(({ id, card }) => ({
           id,
           level: cpuHandSigniLevel(newCpuSt, card!),
+          limitCost: cardLimitCost(newCpuSt, card!),
           power: card!.Power === '∞' ? Infinity : (parseInt(card!.Power ?? '', 10) || 0),
           // §5.7 `S-1`＝パワーだけでなく効果の強さでも比べる（【出】の除去を持つ低パワーの札を後回しにしない）。
           // §5.7 `S-4b`＝このゾーンに出して【出】を解決した**結果の盤面の点数**（先読み）＋ `S-2` 作戦データの加点。
@@ -1428,8 +1430,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         hand: newCpuSt.hand.filter(id => id !== candidate.id),
         field: { ...newCpuSt.field, signi: newSigni },
       };
-      const lv = cpuHandSigniLevel(cpuSt, candidate.card!);   // 宣言でレベル0のシグニは0（枠と同じ数え方）
-      fieldTotal += lv;
+      fieldTotal += cardLimitCost(cpuSt, candidate.card!);   // 枠（`cpuDeployBudget`）と同じ数え方
       handSignis.splice(handSignis.indexOf(candidate), 1);
 
       // 【出】/ON_PLAYトリガー収集（コスト付き任意【出】はCPUは発動しない＝mandatory:falseを除外）
