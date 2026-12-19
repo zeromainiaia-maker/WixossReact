@@ -1,10 +1,11 @@
 import type { PlayerState, TurnPhase } from '../../types';
+import type { CardEffect } from '../../types/effects';
 import { evaluateBoard } from './cpuLookahead';
 import { isGuardDeployHeldBack } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { costWaitGap } from './cpuUseTimeCost';
 import {
-  applyCpuMoveSim, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, describeCpuMove,
+  applyCpuMoveSim, listCpuGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, describeCpuMove,
   type CpuMove, type CpuMoveCtx, type CpuSimBoard,
 } from './cpuMoves';
 
@@ -178,7 +179,10 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
           ? costWaitGap(move.choice.card, node.board.cpu, ctx.cardMap, ctx.effectsMap, move.choice.check.effectiveCost) * waitPol.costWaitValue : 0;
         // 🆕2026-12-19（報告 1fd650bb）＝リムーブは札を1枚失う＝わずかな点差の置き換えでは打たない（`removeCost`）。
         const removed = move.kind === 'remove' ? waitPol.removeCost : 0;
-        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed;
+        // 🆕2026-12-20（報告 4a9e71fa）＝「2枚まで場に出す」を、場を埋めてから撃って1枚しか出せない使い方の減点（`reviveShortCost`）。
+        const short = waitPol.reviveShortCost > 0 && (move.kind === 'arts' || move.kind === 'spell')
+          ? reviveShortfall(ctx.lookahead.effectsOf(move.choice.card.CardNum), node.board.cpu, after.cpu) * waitPol.reviveShortCost : 0;
+        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short;
         const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus;
         const root = d === 0 ? roots.length - 1 : node.root;
         const child: Node = { board: after, line: [...node.line, move], score, risk, bonus, root };
@@ -200,6 +204,48 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
   // 🆕§5.7 `S-21`＝**行動する側に下駄を足してから**「何もしない」と比べる（既定 0＝従来どおり）。
   if (!bestAction || bestAction.score + (opts.actionBias ?? 0) <= baseline) return { ...empty, ...stats };
   return { move: bestAction.line[0], line: bestAction.line, score: bestAction.score, ...stats };
+}
+
+/**
+ * 🆕2026-12-20（報告 4a9e71fa）＝「N枚まで場に出す」効果で**場に空きが無くて出せなかった枚数**。
+ * 1枚も出していない（別の選択肢を選んだ・外れた）なら 0。解決のあとも場に空きがあるなら、対象が足りないだけ＝0。
+ */
+export function reviveShortfall(effects: readonly CardEffect[], before: PlayerState, after: PlayerState): number {
+  let max = 0;
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (!v || typeof v !== 'object') return;
+    const o = v as { type?: string; owner?: string; source?: { count?: unknown } };
+    if (o.type === 'ADD_TO_FIELD' && o.owner === 'self' && typeof o.source?.count === 'number') max = Math.max(max, o.source.count);
+    Object.values(v).forEach(walk);
+  };
+  effects.filter(e => e.effectType === 'ACTIVATED').forEach(e => walk(e.action));
+  if (max < 2) return 0;
+  const tops = (s: PlayerState) => s.field.signi.map(z => z?.at(-1)).filter((x): x is string => !!x);
+  const had = new Set(tops(before));
+  const placed = tops(after).filter(id => !had.has(id)).length;
+  return placed > 0 && tops(after).length >= 3 ? Math.max(0, max - placed) : 0;
+}
+
+/**
+ * 🆕2026-12-20（報告 2acf608c「リムーブするくらいならエナチャージに使用する」）＝**このターンのメインでリムーブするつもりの場のシグニ**。
+ * エナフェイズで、グロウした後のメインフェイズを先に読み、読み筋がリムーブして手札の札を出し直すならそのゾーンを返す
+ * （＝トラッシュへ送る代わりにエナへ置ける）。🔑判断の規則は本番のメインと同じ `searchCpuMove`＝写経しない。
+ * ⚠そのシグニを先に使う（【起】）読み筋・出す札がまだ手札に無い読み筋（`deferSpeculativeRemove` と同じ理由）は `null`。
+ */
+export function plannedRemoveZone(ctx: CpuMoveCtx, opts: CpuSearchOpts): number | null {
+  if ((ctx.lookahead.policy ?? DEFAULT_CPU_POLICY).chargePlannedRemove <= 0) return null;
+  if (!ctx.actor.field.signi.some(z => z?.length) || ctx.actor.hand.length === 0) return null;
+  const grow = listCpuGrows(ctx)[0];
+  const actor = (grow && applyCpuMoveSim(ctx, grow)?.cpu) ?? ctx.actor;
+  const { line } = searchCpuMove({ ...ctx, actor }, 'MAIN', opts);
+  const at = line.findIndex(m => m.kind === 'remove');
+  const rm = line[at];
+  if (rm?.kind !== 'remove') return null;
+  if (line.slice(0, at).some(m => m.kind === 'activate' && m.choice.zoneIndex === rm.zone)) return null;
+  const next = line.slice(at + 1).find(m => m.kind === 'deploy');
+  if (next?.kind !== 'deploy' || !ctx.actor.hand.includes(next.id)) return null;
+  return ctx.actor.field.signi[rm.zone]?.at(-1) === rm.id ? rm.zone : null;
 }
 
 /** 探索が選んだ手順の表示（ログ・golden 用）。 */

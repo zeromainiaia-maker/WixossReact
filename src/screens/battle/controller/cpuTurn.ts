@@ -73,7 +73,7 @@ import {listCpuLrigActivated, pickCpuLrigActivated, type CpuLrigActivatedChoice}
 import {type CpuArtsChoice, type CpuArtsPickInput, defensiveKindOf, pickCpuOffensiveArts, pickCpuResponseArts} from '../cpuArts';
 import {pickCpuKeyPiece} from '../cpuKeyPiece';
 import {pickCpuMainSpell, type CpuSpellChoice} from '../cpuSpell';
-import {searchCpuMove, type CpuSearchResult} from '../cpuSearch';
+import {plannedRemoveZone, searchCpuMove, type CpuSearchOpts, type CpuSearchResult} from '../cpuSearch';
 import {pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow} from '../cpuAssistGrow';
 import {type CpuMove, type CpuMoveCtx, cpuChargeDeployInfo, cpuMoveUnsearchable, cpuArtsInput, cpuDeployBudget, cpuHandSigniLevel, cpuDeployPlaceable, cpuDeployZoneOpen, cpuFieldSigniCap, cpuHandSignis, cpuKeyPieceInput, cpuLrigActivatedInput, cpuCutinInput, cpuOffFieldInput, cpuPlanDeployRoom, cpuPlanMoveStep, cpuPaySigniCostEnergy, cpuSigniActivatedInput, cpuSpellInput, cpuSummonBudget, listCpuGrows, listCpuMoves, listCpuResonas, listCpuRises} from '../cpuMoves';
 import {assistLrigAttackableSlots} from '../assistLrigAttack';
@@ -1115,6 +1115,16 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     return;
   }
 
+  /** メインフェイズの探索に足す作戦データの加点（メイン本体と、エナフェイズの先読み `plannedRemoveZone` の共用）。 */
+  const cpuMainMoveBonus: NonNullable<CpuSearchOpts['moveBonus']> = (mv, board) => {
+    const step = cpuPlanMoveStep(mv, board.cpu);
+    if (!step) return 0;
+    // 🆕2026-09-27＝相手の盤面（コンボの始める条件）と召喚の残り枠（出す手どうしが同じターンに収まるか）。
+    return planUseBonus(cpuPlan, step.num, step.use, cpuPlanBoardCtx(board.cpu, undefined, {
+      opp: board.opp, cardMap: battleCardMap, deployRoom: cpuPlanDeployRoom(cpuMoveCtx(board.cpu), board.cpu),
+    }), cpuPolicy, step.effectId);
+  };
+
   // ─── ENERGYフェイズ：手札の先頭1枚をエナチャージ ───
   if (phase === 'ENERGY') {
     let cpuAtGrowStart = cpuSt;
@@ -1129,7 +1139,15 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     //   判定は純関数 `cpuShouldChargeEnergy`（材料は `cpuChargeNeedOf`）＝色が足りない／手札が上限を超えるなら置く。
     const chargeNeedColorsNow = !used && !blocked && cpuSt.hand.length > 0 ? chargeNeedColors(cpuMoveCtx(cpuSt), cards) : [];
     const chargeNeed = cpuChargeNeedOf(cpuMoveCtx(cpuSt), collectHandLimits(cpuSt, huSt, battleCardMap, effectsMap), chargeNeedColorsNow.length);
-    const wantCharge = cpuShouldChargeEnergy(chargeNeed, cpuPolicy);
+    // 🆕2026-12-20（報告 2acf608c）＝メインでリムーブするつもりの場のシグニがあれば、トラッシュへ送る代わりにエナへ置く
+    //   （手札は減らない＝「エナが足りているから置かない」より先に見る）。
+    const plannedRemoveRaw = !used && !blocked && cpuPolicy.searchWidth > 0 && cpuPolicy.searchDepth > 0
+      ? plannedRemoveZone(cpuMoveCtx(cpuSt), { width: cpuPolicy.searchWidth, depth: cpuPolicy.searchDepth, pendingSpell: false, actionBias: cpuPolicy.actionBias, moveBonus: cpuMainMoveBonus })
+      : null;
+    // ⚠次のグロウの色が足りないときは、その色を置くほうが先（グロウできないのは大きな損）。
+    const plannedRemoveColor = plannedRemoveRaw === null ? undefined : battleCardMap.get(cpuSt.field.signi[plannedRemoveRaw]?.at(-1) ?? '')?.Color;
+    const plannedRemove = chargeNeedColorsNow.length === 0 || (plannedRemoveColor && chargeNeedColorsNow.includes(plannedRemoveColor)) ? plannedRemoveRaw : null;
+    const wantCharge = plannedRemove !== null || cpuShouldChargeEnergy(chargeNeed, cpuPolicy);
     if (!used && !blocked && cpuSt.hand.length > 0 && !wantCharge) {
       appendBattleLogs([`[CPU] エナチャージしない（エナ${chargeNeed.energy}枚で足りる）`]);
     }
@@ -1152,7 +1170,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         ...(cpuPolicy.chargeDeployKeep > 0 ? { deploy: cpuChargeDeployInfo(cpuMoveCtx(cpuSt), cpuLrigLevelEna) } : {}),
       };
       // 🆕🔴§5.7 `S-28`（2026-09-21）＝**手札だけでなく場のシグニも候補にする**（人間は前から出来た）。
-      const chargeSource = pickCpuEnergyCharge({
+      const chargeSource = plannedRemove !== null ? { from: 'field' as const, zone: plannedRemove } : pickCpuEnergyCharge({
         actor: cpuSt, opponent: huSt, cardMap: battleCardMap, effectsOf: id => effectsMap.get(id) ?? [],
         lrigLevel: cpuLrigLevelEna, policy: cpuPolicy, charge: chargeCtx,
         powers: Object.fromEntries(calcFieldPowers(cpuSt, huSt, true, effectsMap, battleCardMap, 'ENERGY')),
@@ -1303,14 +1321,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         //   🆕**コンボの「使い方」（`S-14` 第2段）＝【起】・アーツ・スペルもここで加点する**
         //   （探索は既定なので、`activate` を含むコンボはこの口でしか効かない）。
         //   ⚠**加点の式は1本**＝ここも下の `pickCpuDeployCard` も同じ `planUseBonus`／`planDeployBonus` を呼ぶ。
-        moveBonus: (mv, board) => {
-          const step = cpuPlanMoveStep(mv, board.cpu);
-          if (!step) return 0;
-          // 🆕2026-09-27＝相手の盤面（コンボの始める条件）と召喚の残り枠（出す手どうしが同じターンに収まるか）。
-          return planUseBonus(cpuPlan, step.num, step.use, cpuPlanBoardCtx(board.cpu, undefined, {
-            opp: board.opp, cardMap: battleCardMap, deployRoom: cpuPlanDeployRoom(cpuMoveCtx(board.cpu), board.cpu),
-          }), cpuPolicy, step.effectId);
-        },
+        moveBonus: cpuMainMoveBonus,
       });
       d.observeSearchResult?.({ phase: 'MAIN', result: searched, ctx: cpuMoveCtx(cpuSt) });
       if (searched.move) d.observeSearch?.({ phase: 'MAIN', move: searched.move, ctx: cpuMoveCtx(cpuSt) });

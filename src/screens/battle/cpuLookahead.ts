@@ -576,7 +576,9 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
     case 'SELECT_TARGET': {
       const heuristic = pickCpuTargets(pending, ictx);
       // 🆕2026-10-26＝`targetLookahead >= 2`＝探索の中でも対象を候補ごとに解決して比べる（相手が選ぶ対話は従来どおり）。
-      const best = !opponentChooses && (lctx.policy ?? DEFAULT_CPU_POLICY).targetLookahead >= 2
+      // 🆕2026-12-20＝2体以上を場に出す形だけは既定でも比べる（どの組を出せるかで、先に撃つか後に撃つかの比較が変わる）。
+      const fieldSet = typeof pending.count === 'number' && pending.count >= 2 && pending.thenAction?.type === 'ADD_TO_FIELD';
+      const best = !opponentChooses && ((lctx.policy ?? DEFAULT_CPU_POLICY).targetLookahead >= 2 || fieldSet)
         ? bestTargetByLookahead(pending, ctx, lctx, heuristic, followUpCost, choiceDepth)
         : null;
       return resumeSelectTarget(best ?? heuristic, pending, ctx);
@@ -846,7 +848,8 @@ function bestTargetByLookahead(
 ): string[] | null {
   if (pending.type !== 'SELECT_TARGET' || choiceDepth >= CHOICE_DEPTH) return null;
   if (pending.totalPowerMax !== undefined || pending.selectionConstraint) return null;
-  if ((typeof pending.count === 'number' ? pending.count : 1) !== 1) return null;
+  const want = typeof pending.count === 'number' ? pending.count : 1;
+  if (want !== 1) return bestTargetSetByLookahead(pending, want, ctx, lctx, heuristic, followUpCost, choiceDepth);
   const unplaceable = new Set(pending.unplaceableCards ?? []);
   const options: string[][] = pending.candidates.filter(c => !unplaceable.has(c)).slice(0, TARGET_CANDIDATE_CAP).map(c => [c]);
   if (pending.optional) options.push([]);
@@ -864,6 +867,47 @@ function bestTargetByLookahead(
     if (v !== null && v > base && (!best || v > best.v)) best = { sel, v };
   }
   return best?.sel ?? null;
+}
+
+/**
+ * 🆕2026-12-20（報告 4a9e71fa）＝**2体以上を選ぶ対象**を、従来の選び方から**1体ずつ入れ替えて**比べる（`multiTargetLookahead`）。
+ * 🔴旧＝並び順（強い順）だけ＝《グレイブ・ガット》で蘇生する2体の組を、残りの場・リミットと合わせて見ていなかった。
+ * ■ 全部の組は調べない（候補10枚から2枚でも45通り）＝席ごとに一番良い札へ替えるだけ＝解決の回数は「枚数 × 候補の上限」まで。
+ * ■ 場以外の候補は同じカードの2枚目を別の候補として比べない（結果が同じ）。
+ */
+function bestTargetSetByLookahead(
+  pending: Extract<PendingInteractionDef, { type: 'SELECT_TARGET' }>, want: number, ctx: ExecCtx, lctx: LookaheadCtx,
+  heuristic: string[], followUpCost: DeclarationScalingCost | undefined, choiceDepth: number,
+): string[] | null {
+  if ((lctx.policy ?? DEFAULT_CPU_POLICY).multiTargetLookahead <= 0 || want < 2 || want > 3) return null;
+  const unplaceable = new Set(pending.unplaceableCards ?? []);
+  const usable = pending.candidates.filter(c => !unplaceable.has(c));
+  if (usable.length <= want && !pending.optional) return null;
+  const onField = new Set([...ctx.ownerState.field.signi, ...ctx.otherState.field.signi].flatMap(z => z ?? []));
+  const score = (sel: string[]): number | null => {
+    const end = runToDone(resumeSelectTarget(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
+    return end ? evaluateBoard(end.cpu, end.opp, lctx) : null;
+  };
+  const base = score(heuristic);
+  if (base === null) return null;
+  let cur = [...heuristic], curV = base;
+  for (let i = 0; i < want; i++) {
+    const seen = new Set<string>(cur[i] && !onField.has(cur[i]) ? [cur[i].split('#')[0]] : []);
+    const cands = usable.filter(c => {
+      if (cur.includes(c)) return false;
+      if (onField.has(c)) return true;
+      const num = c.split('#')[0];
+      return seen.has(num) ? false : !!seen.add(num);
+    }).slice(0, TARGET_CANDIDATE_CAP);
+    let best: { sel: string[]; v: number } | null = null;
+    for (const c of cands) {
+      const sel = i < cur.length ? cur.map((x, k) => (k === i ? c : x)) : [...cur, c];
+      const v = score(sel);
+      if (v !== null && v > curV && (!best || v > best.v)) best = { sel, v };
+    }
+    if (best) { cur = best.sel; curV = best.v; }
+  }
+  return curV > base ? cur : null;
 }
 
 /** 🆕2026-10-26＝対象の先読みで比べる候補の上限（1候補＝効果1つを最後まで解決する）。 */

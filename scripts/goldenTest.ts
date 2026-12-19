@@ -234,7 +234,7 @@ import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLooka
 import { listCpuRemoves, maxDeployCount, removeSigniSim } from '../src/screens/battle/cpuMoves';
 import { listCpuGrows, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
 import { assistGrowKindsOf, pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow } from '../src/screens/battle/cpuAssistGrow';
-import { searchCpuMove } from '../src/screens/battle/cpuSearch';
+import { plannedRemoveZone, reviveShortfall, searchCpuMove } from '../src/screens/battle/cpuSearch';
 import { buildCpuGrowReserve, cpuChargeNeedOf, withEnaPayRank } from '../src/screens/battle/cpuGrowReserve';
 import { listOffFieldActivatableEffects, offFieldActivateTiming } from '../src/screens/battle/offFieldActivateGate';
 import { canOfferHandActivate, payHandActivateCost, unsupportedHandActivateCostKeys } from '../src/screens/battle/handActivateCost';
@@ -95429,7 +95429,7 @@ test('2026-10-26 パワー0以下のシグニはルール処理でバニッシ�
 }));
 
 test('2026-10-26 先読みの3つの読み違い（cpuSimDrift の所見）：保護（simProtection）・山札の並び（deckSamples）・チアガールと任意コスト（cheerValue/optionalCostLookahead）・チアガールの組だけ既定オン', () => withSavedCursor(() => {
-  eq(DEFAULT_CPU_POLICY.simProtection, 0, '🔴既定の `simProtection` が 0 でない（cpuTurnEval で差なし＝既定にしない・ユーザー決定）');
+  eq(DEFAULT_CPU_POLICY.simProtection, 1, '🔴既定の `simProtection` が 1 でない（2026-12-20 報告 7647e05d＝効果を受けないシグニにアーツを撃っていた・ユーザー了承で既定オン）');
   eq(DEFAULT_CPU_POLICY.deckSamples, 1, '🔴既定の `deckSamples` が 1 でない（差なし・計器が5.4倍遅い＝既定にしない・ユーザー決定）');
   eq(DEFAULT_CPU_POLICY.cheerValue, 1, '🔴既定の `cheerValue` が 1 でない（2026-10-26 ユーザー決定＝既定オン）');
   eq(DEFAULT_CPU_POLICY.optionalCostLookahead, 2, '🔴既定の `optionalCostLookahead` が 2 でない（2026-10-26 ユーザー決定＝既定オン・2026-12-19 に手札を捨てる等の任意へ広げて 2）');
@@ -95449,8 +95449,8 @@ test('2026-10-26 先読みの3つの読み違い（cpuSimDrift の所見）：�
       const cpu = mkState({ signi: ['WXEX2-29#c1', null, null] });
       const opp = mkState({ signi: ['WX04-035#o1', null, null] });
       const top = (policy: CpuPolicy) => simulateEffect(e3, 'WXEX2-29#c1', cpu, opp, lctx(policy))?.opp.field.signi[0]?.at(-1);
-      eq(top(CPU_POLICIES['sim-protection']), 'WX04-035#o1', '🔴`simProtection` でも「対戦相手の効果を受けない」シグニを動かせる前提で読む');
-      ok(top(DEFAULT_CPU_POLICY) !== 'WX04-035#o1', '前提崩れ＝保護なしの先読みでも《コンテンポラ》が動かない（比べる意味が無い）');
+      eq(top(DEFAULT_CPU_POLICY), 'WX04-035#o1', '🔴`simProtection` でも「対戦相手の効果を受けない」シグニを動かせる前提で読む');
+      ok(top(CPU_POLICIES['legacy-simprotection']) !== 'WX04-035#o1', '前提崩れ＝保護なしの先読みでも《コンテンポラ》が動かない（比べる意味が無い）');
     }
   }
   // ② 山札の並び＝《羅石　ルリル》【出】「デッキの一番上が赤でなければこのシグニをトラッシュ」。山が赤1枚＋赤以外7枚なら、4通り試した真ん中は「トラッシュ」。
@@ -98845,7 +98845,7 @@ test('2026-09-27 CPU のエナチャージ：エナが足りていれば置か�
 
   // ── ⑤ 配線＝エナフェイズがこの判定を通る（チャージしないときはログを出してグロウへ進む）──
   const turnSrc = fs.readFileSync(join(root, 'src/screens/battle/controller/cpuTurn.ts'), 'utf-8');
-  ok(/const wantCharge = cpuShouldChargeEnergy\(chargeNeed, cpuPolicy\);/.test(turnSrc)
+  ok(/const wantCharge = plannedRemove !== null \|\| cpuShouldChargeEnergy\(chargeNeed, cpuPolicy\);/.test(turnSrc)
     && /cpuSt\.hand\.length > 0 && wantCharge\) \{/.test(turnSrc)
     && turnSrc.includes('[CPU] エナチャージしない（エナ'), '🔴エナフェイズが「置くか」の判定を通っていない');
   ok(SCAN_KNOBS.some(k => k.key === 'chargeSkipSlack'), '🔴走査表に `chargeSkipSlack` が無い（調整対象から静かに消える）');
@@ -106438,6 +106438,49 @@ test('2026-12-20 S-41 CPU観戦の報告＝凍結していないシグニを先�
   const cand = { kind: 'effect', source: 'lrig_deck', instanceId: 'WX04-027#L', card: cardMap.get('WX04-027')!, effect: effectsOf('WX04-027')[0], countersSpell: false } as never;
   const g = cutinEffectGain({ candidate: cand, costCount: 1, cpu: bBoard, opp: aBoard, lookahead: { ...lctx, isCpuTurn: false }, spellCardNum: 'WX14-079' });
   ok(g.gain <= 0, `🔴バニッシュされるシグニのパワーを上げるのを得と数える（${g.gain}）`);
+}));
+
+test('2026-12-20 S-41 残り3件＝蘇生する2体の組を比べる・出し切れない蘇生・リムーブするならエナへ・効果を受けないシグニにアーツを撃たない', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const allCards = [...cardMap.values()];
+  const ctxOf = (actor: PlayerState, opponent: PlayerState, policy: CpuPolicy = DEFAULT_CPU_POLICY): CpuMoveCtx => ({
+    actor, opponent, allCards, battleCards: allCards, cardMap: cm, effectsMap: em, policy, reserveFor: () => undefined,
+    lookahead: { cardMap: cm, effectsOf: id => em.get(id) ?? [], effectsMap: em, turnPhase: 'MAIN', isCpuTurn: true, policy },
+  });
+  const OLD = CPU_POLICIES['legacy-s41b'];
+  // ① 《グレイブ・ガット》②＝場に《バアル》（ゾーン3）がいる＝蘇生する2体は《モリガ》と《アルマ》の組が一番高い（4a9e71fa）。
+  const GUT = 'WD14-008', BAAL = 'WX02-044', ALMA = 'WX09-Re20', MORIGA = 'WX02-068';
+  const me = mkState({ signi: [null, null, `${BAAL}#f`], hand: 0, lrig: ['WX02-013#L'] });
+  me.trash = [`${MORIGA}#1`, `${BAAL}#1`, `${ALMA}#1`, `${ALMA}#2`, 'WX02-070#1', 'WD14-008#x', 'WD14-008#y'];
+  const foe = mkState({ signi: [null, 'WD01-013#o1', 'WD01-013#o2'], hand: 1 });
+  const revived = (policy: CpuPolicy) => simulateEffect(em.get(GUT)![0], `${GUT}#g`, me, foe, ctxOf(me, foe, policy).lookahead);
+  const val = (policy: CpuPolicy) => { const r = revived(policy)!; return evaluateBoard(r.cpu, r.opp, ctxOf(me, foe).lookahead); };
+  ok(val(DEFAULT_CPU_POLICY) > val(OLD), `🔴蘇生する2体の組を比べていない（${val(DEFAULT_CPU_POLICY)} / ${val(OLD)}）`);
+  // ② 場を2体で埋めてから撃つと1体しか出ない＝1枚ぶんの不足／空きが2つなら 0。
+  const tops = (signi: (string | null)[]) => mkState({ signi });
+  eq(reviveShortfall(em.get(GUT)!, tops(['a#1', null, 'b#1']), tops(['a#1', 'c#1', 'b#1'])), 1, '🔴出し切れなかった1枚を数えない');
+  eq(reviveShortfall(em.get(GUT)!, tops(['a#1', null, null]), tops(['a#1', 'c#1', 'd#1'])), 0, '2枚とも出せたのに不足と数える');
+  eq(reviveShortfall(em.get(GUT)!, tops([null, null, null]), tops(['c#1', null, null])), 0, '対象が1枚しか無いだけなら数えない');
+  eq(reviveShortfall(em.get(GUT)!, tops(['a#1', 'b#1', 'd#1']), tops(['a#1', 'b#1', 'd#1'])), 0, '手札に加えるほうを選んだなら数えない');
+  // ③ 場が Lv1 で埋まり手札に Lv4＝メインでリムーブして出し直すつもり → そのゾーンを先にエナへ（2acf608c）。
+  const full = mkState({ signi: ['WD01-013#1', 'WD01-013#2', 'WD01-013#3'], hand: 0, lrig: ['WD01-001#L'] });
+  full.hand = ['WD01-009#h']; full.lrig_deck = [];
+  const wall = mkState({ signi: ['WD01-010#o1', 'WD01-010#o2', 'WD01-010#o3'], hand: 1 });
+  const opts = { width: 4, depth: 4, pendingSpell: false };
+  const line = searchCpuMove(ctxOf(full, wall), 'MAIN', opts).line;
+  const rm = line.find(m => m.kind === 'remove');
+  ok(rm?.kind === 'remove', `前提崩れ＝メインの読み筋がリムーブしない（${line.map(m => m.kind).join()}）`);
+  eq(plannedRemoveZone(ctxOf(full, wall), opts), rm?.kind === 'remove' ? rm.zone : -1, '🔴リムーブするつもりのシグニをエナに回さない');
+  eq(plannedRemoveZone(ctxOf(full, wall, OLD), opts), null, '反転: legacy-s41b は従来どおり');
+  eq(plannedRemoveZone(ctxOf({ ...full, hand: [] }, wall), opts), null, '出し直す札が無ければ場を空けない');
+  // ④ 《先駆の大天使　アークゲイン》＝＜天使＞はルリグ以外の効果を受けない＝《ロココ・バウンダリー》は何もしない（7647e05d）。
+  const ROCOCO = 'WD01-006';
+  const angels = mkState({ signi: ['WX02-021#o1', 'WX02-021#o2', null], hand: 1 });
+  const caster = mkState({ signi: [null, null, null], hand: 1, lrig: ['WD01-001#L'] });
+  const left = (policy: CpuPolicy) => simulateEffect(em.get(ROCOCO)![0], `${ROCOCO}#r`, caster, angels, ctxOf(caster, angels, policy).lookahead)?.opp.field.signi.filter(z => z?.length).length;
+  eq(left(DEFAULT_CPU_POLICY), 2, '🔴効果を受けない＜天使＞を手札に戻せる前提で読む');
+  eq(left(CPU_POLICIES['legacy-simprotection']), 0, '反転: 旧設定は戻せると読む');
 }));
 
 void (async () => {
