@@ -62140,6 +62140,51 @@ scenarios.freeZoneBondLiverTokens = {
 };
 order.push('freeZoneBondLiverTokens');
 
+// 2026-12-20（報告 9567c98f）＝相手の【チャーム】をタップすると中身が見える／相手の裏向きで付いたカードは見えないまま。
+scenarios.oppCharmVisible = {
+  title: '2026-12-20 相手の【チャーム】の中身が見える・チアゾーンのチャームも一覧に出る・裏向きで付いたカードは非公開のまま',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD03-001#34201'], 'field.lrig_down': false,
+      'field.signi': [null, null, null], 'field.signi_down': [false, false, false], 'actions_done': [], 'game_actions_done': [],
+    },
+    guestSet: {
+      'field.lrig': ['WD03-001#34202'], 'field.lrig_down': false,
+      'field.signi': [['WD01-013#34203'], null, ['WD01-013#34204']], 'field.signi_down': [false, false, false],
+      'field.signi_charms': ['WD01-009#34205', null, null, 'WD01-010#34206'], 'field.signi_facedown_attached': [null, null, ['WD01-011#34207']],
+      'field.cheer': 'WD01-013#34208', 'actions_done': [], 'game_actions_done': [],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  drive: async function (page, H) {
+    await H.ensureMain();
+    await page.waitForTimeout(1500);
+    const shown = num => page.locator(`img[src*="${num}"]`).count();
+    const before = await shown('WD01-009');
+    await page.getByTestId('op-charm-peek').first().click();
+    await page.waitForTimeout(600);
+    const charm = await shown('WD01-009');
+    await page.screenshot({ path: 'scratchpad-verify/oppCharmVisible-0.png' });
+    await page.reload(); await page.waitForTimeout(6000);
+    await page.getByTestId('op-cheer-zone').click();
+    await page.waitForTimeout(600);
+    const cheer = await shown('WD01-010');
+    await page.screenshot({ path: 'scratchpad-verify/oppCharmVisible-1.png' });
+    await page.reload(); await page.waitForTimeout(6000);
+    await page.getByTestId('op-facedown-peek').first().click();
+    await page.waitForTimeout(600);
+    const secret = await shown('WD01-011');
+    if (!(await page.getByText('裏向きで付いたカード（非公開）').count())) return { pass: false, detail: '前提崩れ＝裏向きで付いたカードの小窓が開かない' };
+    H.log('チャーム:', JSON.stringify({ before, charm, cheer, secret }));
+    if (before !== 0) return { pass: false, detail: '前提崩れ＝タップ前からチャームの絵がある' };
+    if (!charm) return { pass: false, detail: '🔴相手のチャームの中身が見えない' };
+    if (!cheer) return { pass: false, detail: '🔴チアゾーンのチャームが一覧に出ない' };
+    if (secret) return { pass: false, detail: '🔴裏向きで付いたカードが見えた' };
+    return { pass: true, detail: JSON.stringify({ before, charm, cheer, secret }) };
+  },
+};
+order.push('oppCharmVisible');
+
 // 2026-12-19（報告 7540c16e・00783403・66cff1e3・8ecac206・9bb6f224・2fb99cb2）＝盤面の印：ドライブ・チャーム・傀儡・覚醒・レベル/リミットの変動。
 scenarios.boardStateMarks1219 = {
   title: '2026-12-19 盤面の印: 乗られていないエフワンに「殺」が出ない・ドライブ/チャーム/覚醒/傀儡/Lv/リミットが出る',
@@ -64573,7 +64618,7 @@ scenarios.v286HiddenInfoNotInSharedLog = {
     if (!logs.some(l => l.includes('チャームとして付与'))) {
       return { pass: false, detail: `前提崩れ＝【チャーム】付与のログが無い logTail=${JSON.stringify(logs.slice(-8))}` };
     }
-    // 画面のテキストにも中身が出ていないこと（相手側の描画は `CharmModal` が `isMe` で止める）
+    // 画面のテキストにも中身が出ていないこと（【チャーム】はタップすればお互いに見られる＝ここはタップ前）
     const onScreen = await page.evaluate(({ name }) => (document.body.innerText ?? '').includes(name), { name: SECRET });
     if (onScreen) {
       return { pass: false, detail: `🔴画面のテキストにデッキの一番上の札名が出ている` };

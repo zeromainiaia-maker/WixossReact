@@ -101944,6 +101944,15 @@ test('2026-10-01 報告 131184e7＝効果で場に出すときもリミットを
 }));
 
 // ── 2026-10-01 ユーザー要望：シグニに重なったアクセ・下のカードをルリグと同じスワイプ画面で見られる ──
+test('2026-12-20 報告 9567c98f：【チャーム】はお互いのプレイヤーが中身を見られる・裏向きで付いたカードは持ち主だけ', () => {
+  const src = fs.readFileSync(join(root, 'src/components/BoardComponents.tsx'), 'utf-8');
+  const uses = [...src.matchAll(/<CharmModal cardNum=\{(\w+)\} cards=\{cards\} (canView\S*)/g)].map(m => `${m[1]}:${m[2]}`);
+  eq(uses.filter(u => u === 'charmCardNum:canView').length, 2, '🔴相手の【チャーム】の中身が見られない');
+  eq(uses.filter(u => u === 'facedownTop:canView={!!isMe}').length, 2, '🔴裏向きで付いたカードが相手にも見える');
+  eq(uses.length, 4, 'CharmModal の使い方が増えた＝見せてよい相手を確かめる');
+  ok(/cardNums: \[\.\.\.allFreeCards.*cheerCharm \? \[cheerCharm\] : \[\]/.test(src), '🔴チアゾーンのシグニに付いた【チャーム】を見る手段が無い');
+});
+
 test('2026-10-01 シグニのスワイプ画面＝シグニ → アクセ → 下のカード の順に並ぶ', () => {
   const v = signiStackView(['U1', 'U2', 'TOP'], ['A1']);
   eq(JSON.stringify(v.stack), JSON.stringify(['U1', 'U2', 'A1', 'TOP']), '並び（先頭が一番下）＝下のカード → アクセ → シグニ');

@@ -657,16 +657,16 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           })()}
         </div>
         {charmCardNum && (
-          <CharmPeek width={width} onTap={() => setShowCharmModal(true)} />
+          <CharmPeek width={width} testId={`${isMe ? 'my' : 'op'}-charm-peek`} onTap={() => setShowCharmModal(true)} />
         )}
         {facedownTop && (
-          <CharmPeek width={width} onTap={() => setShowFacedownModal(true)} />
+          <CharmPeek width={width} testId={`${isMe ? 'my' : 'op'}-facedown-peek`} onTap={() => setShowFacedownModal(true)} />
         )}
         {showCharmModal && charmCardNum && (
-          <CharmModal cardNum={charmCardNum} cards={cards} isMe={!!isMe} onClose={() => setShowCharmModal(false)} />
+          <CharmModal cardNum={charmCardNum} cards={cards} canView onClose={() => setShowCharmModal(false)} />
         )}
         {showFacedownModal && facedownTop && (
-          <CharmModal cardNum={facedownTop} cards={cards} isMe={!!isMe} label="裏向きで付いたカード（非公開）"
+          <CharmModal cardNum={facedownTop} cards={cards} canView={!!isMe} label="裏向きで付いたカード（非公開）"
             onClose={() => setShowFacedownModal(false)} />
         )}
         {showMBPeek && magicBoxCardNum && isMe && (() => {
@@ -835,18 +835,18 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
         })()}
       </div>
       {charmCardNum && (
-        <CharmPeek width={width}
+        <CharmPeek width={width} testId={`${isMe ? 'my' : 'op'}-charm-peek`}
           onTap={() => setShowCharmModal(true)} />
       )}
       {facedownTop && (
-        <CharmPeek width={width}
+        <CharmPeek width={width} testId={`${isMe ? 'my' : 'op'}-facedown-peek`}
           onTap={() => setShowFacedownModal(true)} />
       )}
       </div>
       {showModal && stack && (() => {
         // 🆕2026-10-01（ユーザー要望「アクセなど重なったカードの下が見えない。ルリグと同じスワイプで」）＝
         //   **シグニ → アクセ → 下のカード** の順にスワイプで見られる（アクセは別の置き場なので、旧は「ACE」の印しか無かった）。
-        //   ⚠チャーム・裏向きで付いたカードは非公開＝ここには入れない（従来どおり別の小窓）。
+        //   ⚠チャーム（お互いに見られる）・裏向きで付いたカード（持ち主だけ）は下の小窓をタップして見る＝ここには入れない。
         const view = signiStackView(stack, acceCardNums);
         return <CardStackModal stack={view.stack} labels={view.labels} cards={cards} onClose={() => setShowModal(false)} actions={actions} />;
       })()}
@@ -855,10 +855,10 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
         return mbCard ? <CardModal card={mbCard} onClose={() => setShowMBPeek(false)} /> : null;
       })()}
       {showCharmModal && charmCardNum && (
-        <CharmModal cardNum={charmCardNum} cards={cards} isMe={!!isMe} onClose={() => setShowCharmModal(false)} />
+        <CharmModal cardNum={charmCardNum} cards={cards} canView onClose={() => setShowCharmModal(false)} />
       )}
       {showFacedownModal && facedownTop && (
-        <CharmModal cardNum={facedownTop} cards={cards} isMe={!!isMe} label="裏向きで付いたカード（非公開）"
+        <CharmModal cardNum={facedownTop} cards={cards} canView={!!isMe} label="裏向きで付いたカード（非公開）"
           onClose={() => setShowFacedownModal(false)} />
       )}
       {showTrapPeek && trapPeek.canPeek && (() => {
@@ -871,10 +871,11 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
 
 // ─── CharmPeek: チャームカードの覗き表示 ──────────────────────────
 const CHARM_PEEK_H = 20;
-export function CharmPeek({ width, onTap }: { width: number; onTap: () => void; }) {
+export function CharmPeek({ width, onTap, testId }: { width: number; onTap: () => void; testId?: string; }) {
   const touchPos = useRef<{ x: number; y: number } | null>(null);
   return (
     <div
+      data-testid={testId}
       style={{
         width, height: CHARM_PEEK_H, overflow: 'hidden', flexShrink: 0,
         cursor: 'pointer', borderRadius: '0 0 4px 4px',
@@ -904,12 +905,14 @@ export function CharmPeek({ width, onTap }: { width: number; onTap: () => void; 
   );
 }
 
-// ─── CharmModal: チャームタップ時モーダル ──────────────────────────
-export function CharmModal({ cardNum, cards, isMe, onClose, label = 'チャーム（非公開）' }: {
-  cardNum: string; cards: CardData[]; isMe: boolean; onClose: () => void; label?: string;
+// ─── CharmModal: チャーム・裏向きで付いたカードをタップしたとき ──────────────────────────
+// 🔴2026-12-20（報告 9567c98f・ユーザー確認）＝**【チャーム】は裏向きで付くが、お互いのプレイヤーが中身を確認できる**＝常に `canView`。
+//   裏向きで付けられたカード（`signi_facedown_attached`）は別物＝持ち主だけ。
+export function CharmModal({ cardNum, cards, canView, onClose, label = '裏向きのカード（非公開）' }: {
+  cardNum: string; cards: CardData[]; canView: boolean; onClose: () => void; label?: string;
 }) {
   const card = cards.find(c => c.CardNum === getCardNum(cardNum));
-  if (isMe && card) return <CardModal card={card} onClose={onClose} />;
+  if (canView && card) return <CardModal card={card} onClose={onClose} />;
   return createPortal(
     <div
       {...peekViewProps}
@@ -1143,7 +1146,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
       data-free-tokens={tokenCards.join(',')}
       data-cheer-down={cheerDown ? '1' : '0'}
       data-cheer-frozen={cheerFrozen ? '1' : '0'}
-      onClick={() => allFreeCards.length > 0 && setZoneModal({ title: 'フリーゾーン/ビート', cardNums: [...allFreeCards, ...(cheerNum ? (normalizeAcceSlot(state.field.signi_acce?.[3]) ?? []) : []), ...cheerUnderCards], isFreeZone: isMe })}
+      onClick={() => allFreeCards.length > 0 && setZoneModal({ title: 'フリーゾーン/ビート', cardNums: [...allFreeCards, ...(cheerNum ? (normalizeAcceSlot(state.field.signi_acce?.[3]) ?? []) : []), ...(cheerCharm ? [cheerCharm] : []), ...cheerUnderCards], isFreeZone: isMe })}
       style={{
         width: freeZoneW, height: freeZoneH, borderRadius: 6, flexShrink: 0,
         border: hasBeat ? '1px solid #ff8844' : (allFreeCards.length > 0 ? '1px solid #5599bb' : '1px dashed #334455'),
