@@ -106497,7 +106497,9 @@ test('2026-12-20 《アクセアイコン》を持つカード＝ユーザー提
   eq(matchesFilter(cardMap.get('WX16-031')!, { hasIcon: 'アクセ' }), false, '🔴《コードオーダー　ウェディング》');
   eq(matchesFilter(cardMap.get('WDK07-E14')!, { hasIcon: 'アクセ' }), true, '🔴《コードイート　ラムレーズン》');
   // 同じ形＝探す効果に書いてあるだけのカードは持っていない（《幻怪　イシナゲンジョ》・《クロス・バウンス》）。
-  eq(cardHasAbilityIcon(cardMap.get('WX18-060')!, 'レイヤー'), false, '🔴【レイヤー】を探すだけのシグニを【レイヤー】持ちと数える');
+  // 【レイヤー】に触れているだけの3枚（ユーザー確認 2026-12-20）＝《幻怪　イシナゲンジョ》・《ピース・サイン》・《ドーナ　ＦＯＵＲＴＨ＋＋》。
+  for (const n of ['WX18-060', 'SP26-005', 'WXEX1-05']) eq(cardHasAbilityIcon(cardMap.get(n)!, 'レイヤー'), false, `🔴${n} を【レイヤー】持ちと数える`);
+  eq([...cardMap.values()].filter(c => !c.CardNum.startsWith('LP3-') && cardHasAbilityIcon(c, 'レイヤー')).length, 18, '【レイヤー】持ちは18枚');
   eq(cardHasCrossIcon(cardMap.get('WX10-060')), false, '🔴《クロス・バウンス》をクロスアイコン持ちと数える');
   eq([...cardMap.values()].filter(c => isSigni(c) && /(^|】|。)《?【レイヤー】(?!を持つ)/.test(c.EffectText ?? '')).every(c => cardHasAbilityIcon(c, 'レイヤー')), true, '【レイヤー】持ちを落とした');
 });
