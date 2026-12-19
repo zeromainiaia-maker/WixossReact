@@ -874,7 +874,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       cpuPlayerId: CPU_PLAYER_ID, hostId: bs.host_id,
       hostState: bs.host_state, guestState: bs.guest_state,
       cards, cardMap: battleCardMap, effectsMap, cpuPlan,
-      activePlayerId: bs.active_user_id ?? undefined, turnPhase: bs.turn_phase,
+      activePlayerId: bs.active_user_id ?? undefined, turnPhase: bs.turn_phase, turnCount: bs.turn_count,
     });
     if (!res) return;
     const timer = setTimeout(() => {

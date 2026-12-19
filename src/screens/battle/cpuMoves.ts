@@ -341,6 +341,60 @@ export function listCpuDeploys(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'deplo
 }
 
 /**
+ * 🆕2026-12-19＝**レベル・リミットの残り・空きゾーンの中で出せるシグニの最大の数**（レベルの低い順に詰める＝数は最大になる）。
+ */
+export function maxDeployCount(levels: readonly number[], limitLeft: number, zonesLeft: number): number {
+  let left = limitLeft, n = 0;
+  for (const lv of [...levels].sort((a, b) => a - b)) {
+    if (n >= zonesLeft || lv > left) break;
+    left -= lv; n++;
+  }
+  return n;
+}
+
+/** その盤面で、手札のどれが場に出せるか（限定・レベル・リミット・配置制限は召喚と同じ `listCpuDeploys`）と、残りの枠。 */
+function deployRoomOf(ctx: CpuMoveCtx, s: PlayerState) {
+  const c = { ...ctx, actor: s };
+  const room = cpuPlanDeployRoom(c, s);
+  const placeable = new Set(listCpuDeploys(c).map(m => m.id));
+  const levelOf = (id: string) => { const card = cardOf(ctx.cardMap, id); return card ? cpuHandSigniLevel(s, card) : 0; };
+  return { room, placeable, levelOf };
+}
+
+/**
+ * 🆕2026-12-19（CPU観戦の報告 761c08af／6f8a8605）＝**エナチャージで残す札・先に置く札**。
+ * - `needed`＝エナに置くと**このターンに出せるシグニの数が減る**札（例＝リミット5・手札 Lv2,2,2,4,1 → Lv1 を置くと3体目が出せない）。
+ * - `useless`＝限定条件が合わず場に出せないシグニ。
+ * 🔑エナフェイズはグロウより前＝`lrigLevel`（`mainPhaseLrigLevel`）が今より高ければ、**グロウした後の盤面**で数える。
+ */
+export function cpuChargeDeployInfo(ctx: CpuMoveCtx, lrigLevel: number): { needed: Set<string>; useless: Set<string> } {
+  const { actor } = ctx;
+  const lvOf = (id: string | undefined) => parseInt(cardOf(ctx.cardMap, id ?? '')?.Level ?? '', 10) || 0;
+  const next = lvOf(actor.field.lrig.at(-1)) < lrigLevel
+    ? actor.lrig_deck.find(id => cardOf(ctx.cardMap, id)?.Type === 'ルリグ' && lvOf(id) === lrigLevel) : undefined;
+  const s: PlayerState = next ? { ...actor, field: { ...actor.field, lrig: [...actor.field.lrig, next] } } : actor;
+  const { room, placeable, levelOf } = deployRoomOf(ctx, s);
+  const ids = s.hand.filter(id => placeable.has(id));
+  const count = (list: string[]) => maxDeployCount(list.map(levelOf), room.limitLeft, room.zonesLeft);
+  const full = count(ids);
+  const needed = new Set(ids.filter((_, i) => count(ids.filter((__, j) => j !== i)) < full));
+  const centerClass = centerClassOf(ctx, s);
+  const useless = new Set(cpuHandSignis(ctx, s).filter(({ card }) => !meetsRestriction(card.Restriction, centerClass,
+    hasIgnoreLrigRestriction(s, ctx.effectsMap, 'signi', card) || declaredSigniOverride(s, card.CardName).ignoreRestriction)).map(h => h.id));
+  return { needed, useless };
+}
+
+/** 🆕2026-12-19（報告 3f2651cb）＝手札に加えると、いま出せるシグニの数が増えるか（サーチで選ぶ札の判断）。 */
+export function cpuDeployGain(ctx: CpuMoveCtx, id: string): boolean {
+  const { actor } = ctx;
+  const s: PlayerState = { ...actor, hand: [...actor.hand.filter(h => h !== id), id] };
+  const { room, placeable, levelOf } = deployRoomOf(ctx, s);
+  if (!placeable.has(id)) return false;
+  const others = s.hand.filter(h => h !== id && placeable.has(h)).map(levelOf);
+  return maxDeployCount([...others, levelOf(id)], room.limitLeft, room.zonesLeft) > maxDeployCount(others, room.limitLeft, room.zonesLeft);
+}
+
+/**
  * 🆕2026-10-25＝**リムーブの候補**（ユーザー要望「リムーブをしてさらに強い盤面にする判断」）。
  * ■ 候補に出すのは**リムーブすると新しく出せるシグニがある**ゾーンだけ（そのゾーンへ出せる／リミットが空いて別のゾーンへ出せる札が増える）＝
  *   探索の枝を無駄に増やさない。リムーブしてから何を出すかは探索（深さ4）が比べる。
@@ -1332,13 +1386,15 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
       const inst = actor.hand[move.choice.handIndex];
       if (!inst) return null;
       const paid = paySpellExtras(
-        withCpuBet(markUsed(payEnergy(actor, move.pool, move.choice.costIndices), move.choice.card.CardNum), move.choice.betCoins ?? 0),
+        withCpuBet(markUsed(payEnergy(actor, move.pool, move.choice.costIndices), inst), move.choice.betCoins ?? 0),
         move.choice, ctx.cardMap, ctx.effectsMap);
       // ⚠近似＝スペルは解決後にトラッシュへ置かれる（カットイン窓・置換は解かない）。
       const used: PlayerState = {
         ...paid,
         hand: paid.hand.filter(id => id !== inst),
         trash: [...paid.trash, inst],
+        // 🆕2026-12-19＝使用回数（「このターンにスペルを N 回以上」「次に使うスペル」）を本番と同じ印で数える（`performSpell`）。
+        actions_done: [...(paid.actions_done ?? []), 'USE_SPELL'],
       };
       return resolveActivated(inst, used, opponent, 'MAIN');
     }

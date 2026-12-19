@@ -6,6 +6,7 @@
 //   npm run reports -- --list       # 取り込まず一覧だけ（消化印も書かない）
 //   npm run reports -- --all        # TRIAGED も含めて取り込む
 //   npm run reports -- --done 694b6164,fe6499fc   # 直した報告だけに消化印
+//   npm run reports -- --reopen 694b6164,fe6499fc # 消化印を取り消して OPEN へ戻す（まだ直していない報告）
 //   npm run reports -- --keep-open  # 取り込むが消化印を書かない（下見）
 //   npm run reports -- --user claude1   # 別アカウントの報告を見る（既定は verify-accounts.json の先頭）
 //
@@ -28,6 +29,10 @@ import { allAccounts, findAccount, harnessAccounts } from './verifyAccounts.mjs'
 
 const OUT_DIR = 'scratchpad-reports';
 const args = process.argv.slice(2);
+// 🔴知らない引数では何もしない（2026-12-20＝`--help` を付けたら既定の取り込みが走り、29件に消化印が付いた）。
+const KNOWN = ['--list', '--all', '--keep-open', '--done', '--reopen', '--user'];
+const unknown = args.filter(a => a.startsWith('--') && !KNOWN.includes(a));
+if (unknown.length) { console.error(`知らない引数: ${unknown.join(' ')}（使えるのは ${KNOWN.join(' ')}）＝何もせず終了`); process.exit(1); }
 const argVal = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : undefined; };
 const LIST_ONLY = args.includes('--list');
 const INCLUDE_ALL = args.includes('--all');
@@ -69,6 +74,19 @@ const short = (s, n) => (s ?? '').length > n ? (s.slice(0, n) + '…') : (s ?? '
 
 (async () => {
   const h = await login();
+  const REOPEN = argVal('--reopen')?.split(',').filter(Boolean);
+  if (args.includes('--reopen')) {
+    if (!REOPEN?.length) { console.error('--reopen に id がありません'); process.exit(1); }
+    const q = await fetch(`${BASE}/rest/v1/bug_reports?select=id&status=eq.TRIAGED`, { headers: h });
+    const hit = (await q.json()).map(x => String(x.id)).filter(id => REOPEN.some(d => id.startsWith(d)));
+    if (hit.length !== REOPEN.length) { console.error(`--reopen の ${REOPEN.length}件のうち ${hit.length}件しか見つかりません`); process.exit(1); }
+    const up = await fetch(`${BASE}/rest/v1/bug_reports?id=in.${encodeURIComponent(`(${hit.map(id => `"${id}"`).join(',')})`)}`, {
+      method: 'PATCH', headers: { ...h, Prefer: 'return=representation' }, body: JSON.stringify({ status: 'OPEN' }),
+    });
+    if (!up.ok) { console.error('戻せませんでした:', up.status, (await up.text()).slice(0, 300)); process.exit(1); }
+    console.log(`${(await up.json()).length}件を TRIAGED → OPEN に戻しました。`);
+    return;
+  }
   const filter = INCLUDE_ALL ? '' : '&status=eq.OPEN';
   const r = await fetch(`${BASE}/rest/v1/bug_reports?select=*${filter}&order=created_at.asc`, { headers: h });
   if (!r.ok) { console.error('取得失敗:', r.status, (await r.text()).slice(0, 300)); process.exit(1); }

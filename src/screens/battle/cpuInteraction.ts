@@ -71,6 +71,8 @@ export interface CpuInteractionCtx {
   targetBonus?: (id: string, power?: number) => number;
   /** 🆕グロウ用エナの予約＝効果の任意コスト（エナ）を払うと次のグロウが払えなくなるなら払わない。 */
   energyReserve?: CpuEnergyReserve;
+  /** 🆕2026-12-19（報告 3f2651cb）＝手札に加えると、いま出せるシグニの数が増える札か（サーチ・自分のメインフェイズだけ渡る）。 */
+  deployGain?: (id: string) => boolean;
   /**
    * 🆕§5.7 `S-29`（2026-09-22）＝**この対象宣言の「帰結のコスト」**（「それのレベル１につき《無》を支払ってもよい」）。
    * 🔴**宣言の対話には後続ステップのコストが1文字も入っていない**ので、呼び出し元が効果の木から読んで渡す
@@ -505,7 +507,12 @@ export function pickCpuSearch(inter: Inter<'SEARCH'>, ctx: CpuInteractionCtx): s
   //   🔴旧＝`deckOwner === 'opponent'` は並べずに先頭＝live の2効果（`WXEX2-29`・`WXK10-091`）はどちらも
   //   「**対戦相手は自分のデッキから**シグニを探して場に出す」（`opponentResponds`）で、CPU が答えるときは **CPU 自身のデッキ**だった。
   //   CPU が相手のデッキから選んで害を与える形でも「相手の一番良い札」を取るのが正しい。
-  const ordered = [...visible].sort((a, b) => cardValue(b, ctx) - cardValue(a, ctx));
+  // 🆕2026-12-19（報告 3f2651cb）＝いま出せる札に加点する（`searchDeployNow`）。🔴旧＝空きゾーンがあるのに、レベル・リミットで出せない札を取った。
+  const nowBonus = (ctx.policy ?? DEFAULT_CPU_POLICY).searchDeployNow;
+  const bonusOf = new Map(nowBonus > 0 && ctx.deployGain
+    ? [...new Set(visible)].map(id => [id, ctx.deployGain!(id) ? nowBonus : 0] as const) : []);
+  const value = (id: string) => cardValue(id, ctx, undefined, bonusOf.get(id) ?? 0);
+  const ordered = [...visible].sort((a, b) => value(b) - value(a));
   if (inter.selectionConstraint?.totalLevelExact !== undefined) {
     const exact = findValidConstrainedSelection(ordered, inter.optional ? 0 : count, count, inter.selectionConstraint, ctx.cardMap);
     if (exact) return exact;

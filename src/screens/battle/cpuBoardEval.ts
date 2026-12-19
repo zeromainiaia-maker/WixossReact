@@ -218,6 +218,12 @@ export function pickCpuAttackZone(p: {
    *   🔑**クロスしているシグニを先に**殴らせる＝ヘブンで渡るキーワードを、まだアタックしていないシグニが受け取れる。
    */
   heavenCrossed?: readonly boolean[];
+  /**
+   * 🆕2026-12-19（CPU観戦の報告 c3ab7f1c）＝アタック時の【自】で**味方のシグニをアップする**。
+   *   🔑ほかにアタックできる味方がいれば最後に殴る＝先に殴ってダウンした味方をもう一度使える。
+   *   🔴旧＝《黒幻獣　コザクラ》が先に殴り、アップする相手がいなかった（24000 の【ランサー】がもう一度殴れば勝ちだった）。
+   */
+  upsAlly?: (zone: number) => boolean;
 }): number | null {
   const attackable = [...p.attackable].sort((a, b) => a - b);
   if (attackable.length === 0) return null;
@@ -235,6 +241,7 @@ export function pickCpuAttackZone(p: {
   const rank = (r: typeof rows[number]): number | null => {
     if (!v2) return r.v === 'life' ? 0 : r.v === 'winBattle' ? 1 : 2;
     if (r.crashes > 0 && p.oppLife === 0) return 1;
+    if (p.upsAlly?.(r.z) && (r.crashes > 0 || r.v === 'winBattle' || r.benefit) && rows.some(o => o.z !== r.z && !p.upsAlly!(o.z))) return 6;
     if (fillFirst(r.z)) return 1.5;
     if (p.heavenCrossed?.[r.z] && rows.some(o => !p.heavenCrossed![o.z])) return 1.8;
     if (r.opens && blockedAlly(r.z)) return 2;
@@ -258,7 +265,7 @@ const REMOVAL_ACTION_RE = /"type":"(BANISH|BOUNCE|EXILE|TRASH)"/;
  * - **opensLane**＝自身の `ON_ATTACK_SIGNI` の帰結に、対戦相手を指す除去（バニッシュ・バウンス・除外・トラッシュ）がある。
  * ⚠**近似**（条件・コスト・ターン1回は見ない）＝順番と「撃つかどうか」の見立てにだけ使う。
  */
-export function attackTriggerProfile(selfEffects: readonly CardEffect[], allyEffects: readonly CardEffect[]): { benefit: boolean; opensLane: boolean; fillsHand: boolean; drawsCards: boolean } {
+export function attackTriggerProfile(selfEffects: readonly CardEffect[], allyEffects: readonly CardEffect[]): { benefit: boolean; opensLane: boolean; fillsHand: boolean; drawsCards: boolean; upsAlly: boolean } {
   const onAttack = (e: CardEffect) => e.effectType === 'AUTO' && !!e.timing?.includes('ON_ATTACK_SIGNI');
   const own = selfEffects.filter(e => onAttack(e) && e.triggerScope !== 'any_opp');
   const ally = allyEffects.some(e => onAttack(e) && (e.triggerScope === 'any_ally' || e.triggerScope === 'any'));
@@ -270,7 +277,9 @@ export function attackTriggerProfile(selfEffects: readonly CardEffect[], allyEff
   const draws = own.map(e => JSON.stringify(e.action));
   const fillsHand = draws.some(j => /"type":"DRAW"[^}]*"untilHandCount":\d/.test(j));
   const drawsCards = draws.some(j => /"type":"DRAW"[^}]*"count":[1-9]/.test(j));
-  return { benefit: own.length > 0 || ally, opensLane, fillsHand, drawsCards };
+  // 🆕2026-12-19（報告 c3ab7f1c）＝味方のシグニをアップする（「このシグニをアップする」は除く）。
+  const upsAlly = draws.some(j => /"type":"UP","target":\{"type":"SIGNI","owner":"self"(?![^}]*"thisCardOnly":true)/.test(j));
+  return { benefit: own.length > 0 || ally, opensLane, fillsHand, drawsCards, upsAlly };
 }
 
 /**

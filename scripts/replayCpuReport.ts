@@ -128,8 +128,16 @@ const fmt = (n: number) => (n >= 0 ? '+' : '') + Math.round(n);
 type Ev = { kind: 'moves'; phase: TurnPhase; moves: CpuMove[] } | { kind: 'search'; phase: TurnPhase; result: CpuSearchResult } | { kind: 'choice'; move: CpuMove };
 let buf: Ev[] = [];
 setRng(mulberry32(1));
+// 🆕2026-12-19＝**この盤面に出てくる番号＋トークンだけ**を渡す（観戦の再計算 `replaySpectateReport.ts` と同じ）。
+//   🔴旧＝全カードを渡していたので、盤面が動くたびに全カードの材料を組み直し、1手に1分以上かかっていた。
+const usedNums = new Set<string>();
+const collectNums = (v: unknown): void => {
+  if (typeof v === 'string') { const n = v.split('#')[0]; if (allMap.has(n)) usedNums.add(n); } else if (Array.isArray(v)) v.forEach(collectNums);
+  else if (v && typeof v === 'object') Object.values(v).forEach(collectNums);
+};
+collectNums(row); collectNums(sp?.decks); collectNums(cpuDeck);
 const m = createHeadlessMatch(row, {
-  cards: all, cpuPlans: plans,
+  cards: all.filter(c => usedNums.has(c.CardNum) || /-TK/.test(c.CardNum)), cpuPlans: plans,
   observeMoves: e => { buf.push({ kind: 'moves', phase: e.phase, moves: e.moves }); },
   observeSearchResult: e => { buf.push({ kind: 'search', phase: e.phase, result: e.result }); },
   observeChoice: mv => { buf.push({ kind: 'choice', move: mv }); },

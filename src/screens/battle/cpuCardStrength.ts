@@ -41,6 +41,8 @@ export interface CardFeatures {
   /** 相手のライフクロスをクラッシュ */
   lifeCrash: number;
   coin: number;
+  /** 🆕2026-12-19＝バニッシュされる相手のシグニをエナ以外へ置く（`BANISH_REDIRECT`＝相手にエナを渡さない）。🔴旧＝どれにも当たらず 0 点。 */
+  banishRedirect: number;
   /** 攻撃系キーワード（ランサー・ダブルクラッシュ・アサシン・シャドウ …）の点数合計 */
   keyword: number;
   /** 上のどれにも当たらない効果（STUB 等）＝「何かある」ぶんの小点 */
@@ -49,7 +51,7 @@ export interface CardFeatures {
 
 const emptyFeatures = (): CardFeatures => ({
   removal: 0, powerDown: 0, powerUp: 0, draw: 0, energy: 0, search: 0, summon: 0,
-  disrupt: 0, handDisrupt: 0, protection: 0, lifeCrash: 0, coin: 0, keyword: 0, misc: 0,
+  disrupt: 0, handDisrupt: 0, protection: 0, lifeCrash: 0, coin: 0, banishRedirect: 0, keyword: 0, misc: 0,
 });
 
 /**
@@ -136,7 +138,8 @@ function walk(node: unknown, mult: number, f: CardFeatures, kw0: Readonly<Record
     const kw = String(n.keyword ?? '');
     if (self && kw0[kw]) f.keyword += kw0[kw] * mult;
     else if (opp && kw === 'アタックできない') f.disrupt += countOf(n) * mult;
-  } else if (type === 'STUB') f.misc += mult;
+  } else if (type === 'BANISH_REDIRECT' && opp) f.banishRedirect += mult;
+  else if (type === 'STUB') f.misc += mult;
 
   // 子をたどる。「そうした場合」（CONDITIONAL.then）と「以下から1つ」（CHOOSE の各肢）は割り引く。
   for (const [key, child] of Object.entries(n)) {

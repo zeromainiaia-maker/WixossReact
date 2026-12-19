@@ -154,6 +154,8 @@ export interface CpuChargeCtx {
   emptyZones?: number;
   /** 🆕2026-12-14＝自分の場（クロスの相方が場にいる札を残す＝`cpuCrossKeep`）。 */
   field?: PlayerState['field'];
+  /** 🆕2026-12-19＝エナに置くとこのターンに出せるシグニの数が減る札／限定で出せない札（`cpuMoves.cpuChargeDeployInfo`）。 */
+  deploy?: { needed: ReadonlySet<string>; useless: ReadonlySet<string> };
 }
 
 /**
@@ -203,10 +205,17 @@ export function pickCpuEnergyChargeIndex(
   const keepValue = (num: string) => {
     const card = cardOf(cardMap, num);
     const base = cardStrength(card, effectsOf(num), 'deploy', undefined, policy);
+    // 🆕2026-12-19（報告 6f8a8605）＝限定で場に出せないシグニは手元に残す理由がない（`chargeDeployKeep`）。
+    if (W.chargeDeployKeep > 0 && charge?.deploy?.useless.has(num)) {
+      return base * W.chargeFarLevelScale - (card?.Color && needColors.has(card.Color) ? W.chargeGrowColor : 0)
+        + colorlessChargeKeep(card, policy) + (keepBonus?.(num) ?? 0);
+    }
     // ① 当分出せない札は割り引く（エナへ回しやすくする）。
     let v = isSigni(num) && levelOf(num, cardMap) >= lrigLevel + 2 ? base * W.chargeFarLevelScale : base;
     // ② いま出せる札が足りないなら温存する。
     if (scarce && playableNow(num)) v += W.chargeKeepPlayable;
+    // ②' 🆕2026-12-19（報告 761c08af）＝置くとこのターンに出せるシグニの数が減る札は残す。
+    if (charge?.deploy?.needed.has(num)) v += W.chargeDeployKeep;
     // ③ 次のグロウに要る色なら置きに行く。⚠シグニ以外（スペル等）も色を持つので対象にする。
     if (card?.Color && needColors.has(card.Color)) v -= W.chargeGrowColor;
     // ④ スペルは手札に残す（`chargeSpellKeep`）。

@@ -93,8 +93,10 @@ export function listCpuMainSpells(p: CpuMainSpellPickInput): CpuSpellChoice[] {
   for (const { card, handIndex, check } of listCastableSpells({
     my: actor, op: opponent, isMyTurn: true, turnPhase: p.turnPhase, pendingSpell: p.pendingSpell,
     cards, cardMap, effectsMap, payer, effectivePowers: p.effectivePowers,
-  })) {
-    if (p.alreadyUsedNums.includes(card.CardNum)) continue;
+  }, id => p.alreadyUsedNums.includes(id))) {
+    // 🆕2026-12-19（報告 041e3b53／8af29e90）＝**スペルは1枚ごと**（手札の個体）に見る＝同じ名前の2枚目は使える。
+    //   🔴旧＝カード番号で見ていたので、《ＳＥＡＲＣＨＥＲ》で2枚目を持ってきても1ターンに1回しか使えず「スペル3回」に届かなかった。
+    //   ⚠安全弁の役目（実行側が黙って return した**その札**を選び直さない）は個体の印で足りる。
     // 🆕§5.7 `S-31` ③＝作戦データが「使わない」と書いた札は列挙にも出さない。
     if (planForbidsUse(p.plan, card.CardNum)) continue;
     const acts = cardUseEffects(effectsMap.get(card.CardNum) ?? []);

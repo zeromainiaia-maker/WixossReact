@@ -56,7 +56,7 @@ import {pickCpuGuardHandIndex} from '../cpuGuard';
 import {cpuLrigLevelOf, pickCpuHandLimitDiscards} from '../cpuHandLimit';
 import {cpuShouldChargeEnergy, mainPhaseLrigLevel, pickCpuEnergyCharge} from '../cpuEnergyCharge';
 import {performEnergyCharge} from './performEnergyCharge';
-import {scoreDeploy, type LookaheadCtx} from '../cpuLookahead';
+import {scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpuLookahead';
 import {buildCpuGrowReserve, chargeNeedColors, cpuChargeNeedOf, withEnaPayRank} from '../cpuGrowReserve';
 import {listGrowCandidates} from '../growLogic';
 import {cpuPlanBoardCtx, normalizeCpuDeckPlan, planDeployBonus, planUseBonus, withKnowledgeArtsUse} from '../cpuDeckPlan';
@@ -75,7 +75,7 @@ import {pickCpuKeyPiece} from '../cpuKeyPiece';
 import {pickCpuMainSpell, type CpuSpellChoice} from '../cpuSpell';
 import {searchCpuMove, type CpuSearchResult} from '../cpuSearch';
 import {pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow} from '../cpuAssistGrow';
-import {type CpuMove, type CpuMoveCtx, cpuMoveUnsearchable, cpuArtsInput, cpuDeployBudget, cpuHandSigniLevel, cpuDeployPlaceable, cpuDeployZoneOpen, cpuFieldSigniCap, cpuHandSignis, cpuKeyPieceInput, cpuLrigActivatedInput, cpuCutinInput, cpuOffFieldInput, cpuPlanDeployRoom, cpuPlanMoveStep, cpuPaySigniCostEnergy, cpuSigniActivatedInput, cpuSpellInput, cpuSummonBudget, listCpuGrows, listCpuMoves, listCpuResonas, listCpuRises} from '../cpuMoves';
+import {type CpuMove, type CpuMoveCtx, cpuChargeDeployInfo, cpuMoveUnsearchable, cpuArtsInput, cpuDeployBudget, cpuHandSigniLevel, cpuDeployPlaceable, cpuDeployZoneOpen, cpuFieldSigniCap, cpuHandSignis, cpuKeyPieceInput, cpuLrigActivatedInput, cpuCutinInput, cpuOffFieldInput, cpuPlanDeployRoom, cpuPlanMoveStep, cpuPaySigniCostEnergy, cpuSigniActivatedInput, cpuSpellInput, cpuSummonBudget, listCpuGrows, listCpuMoves, listCpuResonas, listCpuRises} from '../cpuMoves';
 import {assistLrigAttackableSlots} from '../assistLrigAttack';
 import {drawPhaseDraw} from '../drawPhase';
 import {collectOnAcceTriggers} from './acceTriggers';
@@ -646,6 +646,10 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       : calcFieldPowers(c, o, false, effectsMap, battleCardMap, bs.turn_phase ?? 'ATTACK_ARTS_OP'),
     turnPhase: 'MAIN',
     policy: cpuPolicy,
+    // 🆕2026-12-19（報告 383b8db0／b59458ce）＝このターンにアタックフェイズが無い（先攻の1ターン目など）。
+    noAttackPhase: isCpuTurnNow && !String(bs.turn_phase ?? '').startsWith('ATTACK')
+      && resolveNextPhaseAfterMain(bs.turn_count, cpuSt, calcContinuousBlockedActions(cpuSt, huSt, true, effectsMap, battleCardMap).forSelf) !== 'ATTACK_ARTS',
+    trashFuel: cpuPolicy.trashFuelValue > 0 ? trashFuelOf(cpuSt, id => effectsMap.get(id) ?? []) : 0,
     // 🆕§5.7 `S-18`＝**次のグロウのコストをいま払えるか**（判定は人間の支払いと同じ `cpuGrowReserve`）。
     //   ⚠グロウ先が1枚も無ければ `undefined`＝加点も減点もしない。
     canPayNextGrow: st => {
@@ -711,7 +715,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     //   CPU が同じ札を選び直して MAIN から先へ進まなくなる）。
     const spellActor: PlayerState = {
       ...actorState,
-      cpu_used_card_nums_this_turn: [...(actorState.cpu_used_card_nums_this_turn ?? []), choice.card.CardNum],
+      cpu_used_card_nums_this_turn: [...(actorState.cpu_used_card_nums_this_turn ?? []), actorState.hand[choice.handIndex] ?? choice.card.CardNum],
     };
     await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: spellActor }));
     // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝モードは**使用宣言時**に選ぶ（人間の `SpellCastModal` と同じ提示＝`declareModeChoice`）。
@@ -729,7 +733,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         effectId: spellResolveEffect(spellNumCpu, effectsMap)?.effectId ?? '', interaction: modeChoiceCpu,
       } as PendingEffect, {
         cpuPlayerId: CPU_PLAYER_ID, hostId: bs.host_id, hostState: huSt, guestState: spellActor,
-        cards: c.cards, cardMap: battleCardMap, effectsMap, cpuPlan, policy: d.policy,
+        cards: c.cards, cardMap: battleCardMap, effectsMap, cpuPlan, policy: d.policy, turnCount: bs.turn_count,
         activePlayerId: CPU_PLAYER_ID, turnPhase: bs.turn_phase ?? undefined,
       });
       if (resM?.kind === 'effect' && declaredModesValid(modeChoiceCpu, resM.selected)) {
@@ -1144,6 +1148,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       const chargeCtx = {
         needColors: chargeNeedColorsNow,
         emptyZones: cpuSt.field.signi.filter(stk => !(stk ?? []).length).length,
+        // 🆕2026-12-19（報告 761c08af／6f8a8605）＝出せる数が減る札は残し、限定で出せない札は先に置く。
+        ...(cpuPolicy.chargeDeployKeep > 0 ? { deploy: cpuChargeDeployInfo(cpuMoveCtx(cpuSt), cpuLrigLevelEna) } : {}),
       };
       // 🆕🔴§5.7 `S-28`（2026-09-21）＝**手札だけでなく場のシグニも候補にする**（人間は前から出来た）。
       const chargeSource = pickCpuEnergyCharge({
@@ -1747,6 +1753,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         opensLane: (zi: number) => attackProfiles.get(zi)?.opensLane ?? false,
         fillsHand: (zi: number) => attackProfiles.get(zi)?.fillsHand ?? false,
         drawsOnAttack: (zi: number) => attackProfiles.get(zi)?.drawsCards ?? false,
+        upsAlly: (zi: number) => attackProfiles.get(zi)?.upsAlly ?? false,
         oppLife: huSt.life_cloth.length,
         // 🆕2026-12-14（報告 2b45d1af）＝《ヘブン》で【ランサー】が渡るなら、クロスしているシグニを先に殴る。
         ...(cpuPolicy.lethalValue > 0 ? {

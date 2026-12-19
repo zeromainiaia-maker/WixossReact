@@ -231,7 +231,7 @@ import { performCpuMulligan } from '../src/screens/battle/controller/performMull
 import { decideCpuInteractionResponse } from '../src/screens/battle/cpuInteractionRespond';
 import { numberInputChoiceId, parseDeclaredNumberInput } from '../src/screens/battle/declareNumberInput';
 import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
-import { listCpuRemoves, removeSigniSim } from '../src/screens/battle/cpuMoves';
+import { listCpuRemoves, maxDeployCount, removeSigniSim } from '../src/screens/battle/cpuMoves';
 import { listCpuGrows, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
 import { assistGrowKindsOf, pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow } from '../src/screens/battle/cpuAssistGrow';
 import { searchCpuMove } from '../src/screens/battle/cpuSearch';
@@ -335,7 +335,7 @@ import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
-import { BOARD_WEIGHTS, evaluateBoard, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
+import { BOARD_WEIGHTS, evaluateBoard, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, withCpuBet } from '../src/screens/battle/cpuBet';
@@ -95432,7 +95432,7 @@ test('2026-10-26 先読みの3つの読み違い（cpuSimDrift の所見）：�
   eq(DEFAULT_CPU_POLICY.simProtection, 0, '🔴既定の `simProtection` が 0 でない（cpuTurnEval で差なし＝既定にしない・ユーザー決定）');
   eq(DEFAULT_CPU_POLICY.deckSamples, 1, '🔴既定の `deckSamples` が 1 でない（差なし・計器が5.4倍遅い＝既定にしない・ユーザー決定）');
   eq(DEFAULT_CPU_POLICY.cheerValue, 1, '🔴既定の `cheerValue` が 1 でない（2026-10-26 ユーザー決定＝既定オン）');
-  eq(DEFAULT_CPU_POLICY.optionalCostLookahead, 1, '🔴既定の `optionalCostLookahead` が 1 でない（2026-10-26 ユーザー決定＝既定オン）');
+  eq(DEFAULT_CPU_POLICY.optionalCostLookahead, 2, '🔴既定の `optionalCostLookahead` が 2 でない（2026-10-26 ユーザー決定＝既定オン・2026-12-19 に手札を捨てる等の任意へ広げて 2）');
   const LEGACY = CPU_POLICIES['legacy-cheer'];
   const cm = new InstanceMap<CardData>(cardMap);
   // 実戦の effectsMap は個体番号（`#…`）で引く＝保護の収集もそれで引くので、個体番号でも引ける Map を渡す。
@@ -106296,6 +106296,90 @@ test('2026-12-19 CPU＝無色で【マルチエナ】を持たない札はエナ
   eq(pick(['N', 'R'], CPU_POLICIES['legacy-colorlesscharge']), 'N', '反転: 加点なしなら弱い無色の札を置く');
   eq(pick(['M', 'R'], DEFAULT_CPU_POLICY), 'M', '【マルチエナ】を持つ無色の札は対象外');
 });
+
+test('2026-12-19 S-41 CPU観戦の報告＝採点（アタックフェイズなし・条件つき【常】・スペル回数・トラッシュ・2回殴るルリグ・ライド）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const effectsOf = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  const base: LookaheadCtx = { cardMap: cm, effectsOf, effectsMap: effectsMap as never, turnPhase: 'MAIN', isCpuTurn: true };
+  const OLD = CPU_POLICIES['legacy-s41'];
+  const ev = (c: PlayerState, o: PlayerState, x: Partial<LookaheadCtx> = {}) => evaluateBoard(c, o, { ...base, policy: DEFAULT_CPU_POLICY, ...x });
+  const opp = mkState({ signi: ['WX01-060#o', null, null], hand: 2 });
+  const K = 'WX01-039#1';
+  // ① アタックフェイズの無いターン＝ダウンの損が「殴れない」ぶんだけ小さくなる。
+  const up = mkState({ signi: [null, null, K] });
+  const down = { ...up, field: { ...up.field, signi_down: [false, false, true] } } as PlayerState;
+  const loss = (n: boolean) => ev(up, opp, { noAttackPhase: n }) - ev(down, opp, { noAttackPhase: n });
+  ok(loss(true) < loss(false), `🔴アタックできないターンにもダウンを「アタック1回ぶん」と数えている（${loss(true)} / ${loss(false)}）`);
+  // ② 《原槍　アークエナジェ》の「《原槍　エナジェ》があるかぎり」＝相方と並べる得が旧より大きく見える。
+  const pair = mkState({ signi: ['WX05-018#1', 'WX01-027#1', null] });
+  const single = { ...pair, field: { ...pair.field, signi: [['WX05-018#1'], ['WX05-018#2'], null] } } as PlayerState;
+  const gain = (policy: CpuPolicy) => ev(pair, opp, { policy }) - ev(single, opp, { policy });
+  ok(gain(DEFAULT_CPU_POLICY) > gain(OLD), `🔴働かない条件つき【常】を満額で数えている（${gain(DEFAULT_CPU_POLICY)} / ${gain(OLD)}）`);
+  // ③ 《コードハート　Ａ・Ｍ・Ｓ》＝スペルの使用回数が進むほど高い。
+  const ams = mkState({ signi: ['WX09-018#1', null, null] });
+  const used = (n: number, policy: CpuPolicy) => ev({ ...ams, actions_done: Array(n).fill('USE_SPELL') } as PlayerState, opp, { policy });
+  ok(used(1, DEFAULT_CPU_POLICY) > used(0, DEFAULT_CPU_POLICY) && used(3, DEFAULT_CPU_POLICY) > used(2, DEFAULT_CPU_POLICY), '🔴スペルの使用回数が進んでも点が動かない');
+  // ④ トラッシュを使うデッキだけ、トラッシュの枚数に点。
+  const t0 = mkState({ trash: 2 }), t1 = { ...t0, trash: [...t0.trash, ...t0.trash, ...t0.trash] } as PlayerState;
+  ok(ev(t1, opp, { trashFuel: 1 }) > ev(t0, opp, { trashFuel: 1 }), '🔴トラッシュを使うデッキで枚数を数えていない');
+  eq(ev(t1, opp, { trashFuel: 0 }), ev(t0, opp, { trashFuel: 0 }), 'トラッシュを使わないデッキは従来どおり');
+  eq(ev(t1, opp, { trashFuel: 1, policy: OLD }), ev(t0, opp, { trashFuel: 1, policy: OLD }), '反転: legacy-s41 は数えない');
+  const only = (ids: string[]) => ({ ...mkState({ signi: [null, null, null] }), deck: ids, hand: [], trash: [], energy: [], lrig_deck: [] }) as PlayerState;
+  ok(trashFuelOf(only(['WX13-025', 'WX13-025']), effectsOf) > 0, '🔴トラッシュから場に出すアーツを「トラッシュを使う札」と数えない');
+  eq(trashFuelOf(only(['WX01-060', 'WX01-060']), effectsOf), 0, '使わない札だけなら 0');
+  // ⑤ ライド＝《コードライド　シンカン》の「ドライブ状態になったとき、相手のシグニをバニッシュ」を先読みが解決する。
+  const rider = mkState({ signi: ['WDK01-014#1', null, null], lrig: ['WDK01-002#L'] });
+  const ride = effectsOf('WDK01-002').find(e => e.effectId === 'WDK01-002-RIDE')!;
+  const sim = (policy: CpuPolicy) => simulateEffect(ride, 'WDK01-002#L', rider, opp, { ...base, policy });
+  eq(sim(DEFAULT_CPU_POLICY)?.opp.field.signi[0] ?? null, null, '🔴ライドの先読みで【自】のバニッシュが起きない');
+  ok(!!sim(OLD)?.opp.field.signi[0], '反転: legacy-s41 は誘発を見ない');
+}));
+
+test('2026-12-19 S-41 CPU観戦の報告＝先読みも場に出す上限（リミット）を守る（2094113f《バニラ・スクランブル》）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const effectsOf = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  const policy = DEFAULT_CPU_POLICY;
+  // センター《弦月の巫女　タマヨリヒメ》（Lv3・リミット8）・場はレベル3が2体（合計6）＝もう1枚も出せない。
+  const st = { ...mkState({ signi: ['WD01-010#1', 'WD01-010#2', null], lrig: ['WD01-002#L'] }), hand: ['WD01-010#3', 'WD01-010#4'] } as PlayerState;
+  const e = effectsOf('WX20-Re20')[0];
+  const choice = (e.action as unknown as { steps: { choices: { action: EffectAction }[] }[] }).steps[0].choices[1].action;
+  const put = (withMap: boolean) => simulateEffect({ ...e, action: choice, cost: undefined } as CardEffect, 'WX20-Re20', st, mkState({}),
+    { cardMap: cm, effectsOf, turnPhase: 'MAIN', isCpuTurn: true, policy, ...(withMap ? { effectsMap: effectsMap as never } : {}) })?.cpu.field.signi.filter(z => z?.length).length;
+  eq(put(true), 2, '🔴先読みがリミットを超えて場に出している');
+}));
+
+test('2026-12-19 S-41 CPU観戦の報告＝エナチャージ・サーチ・アタック順・スペルの2枚目', () => withSavedCursor(() => {
+  eq(maxDeployCount([2, 2, 2, 4, 1], 5, 3), 3, 'リミット5で Lv1+2+2');
+  eq(maxDeployCount([2, 2, 2, 4], 5, 3), 2, 'Lv1 を失うと2体');
+  // エナチャージ＝出せる数が減る札は残し、場に出せない札を先に置く。
+  const plain = (n: string, p: string) => ({ ...cardMap.get('WD01-013')!, CardNum: n, Color: '赤', Level: '1', Power: p, EffectText: '' }) as unknown as CardData;
+  const m = new Map([['L', plain('L', '1000')], ['H', plain('H', '3000')]]);
+  const pick = (deploy: { needed: Set<string>; useless: Set<string> } | undefined, policy = DEFAULT_CPU_POLICY) =>
+    ['L', 'H'][pickCpuEnergyChargeIndex(['L', 'H'], m, () => [], 1, undefined, policy, { deploy } as never)];
+  eq(pick(undefined), 'L', '前提＝弱い札を置く');
+  eq(pick({ needed: new Set(['L']), useless: new Set() }), 'H', '🔴このターンの3体目に要る札をエナへ置く');
+  eq(pick({ needed: new Set(), useless: new Set(['H']) }), 'H', '🔴限定で出せない札を手札に残す');
+  eq(pick({ needed: new Set(['L']), useless: new Set() }, CPU_POLICIES['legacy-s41']), 'L', '反転: legacy-s41 は従来どおり');
+  // サーチ＝このターンに場に出せる札を優先。
+  const iCm = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+  const BIG = 'WX01-039#b', SMALL = 'WD01-012#s';
+  const search = (policy: CpuPolicy) => pickCpuSearch({ type: 'SEARCH', visibleCards: [SMALL, BIG], maxPick: 1, thenAction: { type: 'ADD_TO_HAND', owner: 'self' } } as never,
+    { cpuState: mkState({}), oppState: mkState({}), cardMap: iCm, effectsOf: () => [], policy, deployGain: (id: string) => id === SMALL } as never).join();
+  eq(search(DEFAULT_CPU_POLICY), SMALL, '🔴このターンに出せる札より強いだけの札を取る');
+  eq(search(CPU_POLICIES['legacy-s41']), BIG, '反転: legacy-s41 は強い札');
+  // アタック順＝味方をアップする【自】を持つシグニは最後。
+  const order = (ups: boolean) => pickCpuAttackZone({ attackable: [0, 1], attackerPower: () => 10000, facingPower: () => 2000, crashes: () => 0,
+    benefit: z => z === 0, ...(ups ? { upsAlly: (z: number) => z === 0 } : {}) });
+  eq(order(true), 1, '🔴アップする相手がまだ殴っていないのに先に殴る');
+  // スペル＝同じ名前の2枚目は使える（1枚ごとの印）。
+  const allCards = [...cardMap.values()];
+  const f = spellFixture({});
+  const f2cm = new InstanceMap<CardData>(f.cm) as Map<string, CardData>, f2em = new InstanceMap<CardEffect[]>(f.em) as Map<string, CardEffect[]>;
+  const spell = (already: string[]) => pickCpuMainSpell({ actor: { ...f.actor, hand: ['T-SPELL-1#1', 'T-SPELL-1#2'] }, opponent: f.opponent, cards: allCards, cardMap: f2cm, effectsMap: f2em,
+    payer: f.payer, turnPhase: 'MAIN', pendingSpell: false, alreadyUsedNums: already, isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra) })?.handIndex;
+  eq(spell(['T-SPELL-1#1']), 1, '🔴同じ名前の2枚目のスペルを使えない');
+  eq(spell(['T-SPELL-1#1', 'T-SPELL-1#2']), undefined, '使った札そのものは選び直さない');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

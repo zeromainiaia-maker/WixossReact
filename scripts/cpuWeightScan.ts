@@ -94,6 +94,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'strength.protection', base: 2000, values: [1000, 4000] },
   { key: 'strength.lifeCrash', base: 5000, values: [2500, 10000] },
   { key: 'strength.coin', base: 1000, values: [500, 2000] },
+  { key: 'strength.banishRedirect', base: 4000, values: [0, 8000] },
   { key: 'strength.keyword', base: 1, values: [0.5, 2] },
   { key: 'strength.misc', base: 500, values: [250, 1000] },
   // ── 🆕キーワード1つの点数（`keyword.`）──
@@ -146,7 +147,17 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'simProtection', base: 0, values: [1] },
   { key: 'deckSamples', base: 1, values: [4] },
   { key: 'cheerValue', base: 0, values: [1] },
-  { key: 'optionalCostLookahead', base: 0, values: [1] },
+  { key: 'optionalCostLookahead', base: 2, values: [0, 1] },
+  // ── 🆕2026-12-19＝CPU のバグ報告（`S-41`）で足した判断。
+  { key: 'optionalCostSearch', base: 1, values: [0] },
+  { key: 'condAwareEval', base: 1, values: [0] },
+  { key: 'driveTriggers', base: 1, values: [0] },
+  { key: 'spellCountValue', base: 6000, values: [0, 12000] },
+  { key: 'trashFuelValue', base: 400, values: [0, 800] },
+  { key: 'removeCost', base: 3000, values: [0, 6000] },
+  { key: 'chargeDeployKeep', base: 25000, values: [0, 50000] },
+  { key: 'searchDeployNow', base: 8000, values: [0, 16000] },
+  { key: 'lrigReattack', base: 1, values: [0] },
   // ── 🆕2026-12-14＝手番の側の手札を上限で切る／使っても手札が減らないスペルの加点。
   { key: 'handLimitCap', base: 1, values: [0] },
   { key: 'battleDoomedOpp', base: 1, values: [0] },

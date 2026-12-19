@@ -176,7 +176,9 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         const waitPol = ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY;
         const wait = waitPol.costWaitValue > 0 && (move.kind === 'arts' || move.kind === 'spell')
           ? costWaitGap(move.choice.card, node.board.cpu, ctx.cardMap, ctx.effectsMap, move.choice.check.effectiveCost) * waitPol.costWaitValue : 0;
-        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait;
+        // 🆕2026-12-19（報告 1fd650bb）＝リムーブは札を1枚失う＝わずかな点差の置き換えでは打たない（`removeCost`）。
+        const removed = move.kind === 'remove' ? waitPol.removeCost : 0;
+        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed;
         const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus;
         const root = d === 0 ? roots.length - 1 : node.root;
         const child: Node = { board: after, line: [...node.line, move], score, risk, bonus, root };

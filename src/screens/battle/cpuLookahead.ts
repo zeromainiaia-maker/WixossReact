@@ -12,6 +12,7 @@ import { checkActiveCondition, collectCrossStates, collectHandLimits, filterIcon
 import { onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
+import { makeFillDeployCaps } from './controller/execCtxDeps';
 import { effectValueOf } from './cpuCardStrength';
 import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
@@ -80,6 +81,65 @@ export interface LookaheadCtx {
    *   ⚠パワー0以下になったシグニ（ルール処理で場から消える）は**いまのパワー**で判定する＝マイナス修正の価値は残る。
    */
   expireTurnPowerMods?: boolean;
+  /**
+   * 🆕2026-12-19（CPU観戦の報告 383b8db0／b59458ce）＝**このターンはアタックフェイズが無い**（先攻の1ターン目・アタックフェイズのスキップ）。
+   *   立っていれば「このターンに殴れる」ことの点（`turnDamage`・`battleDoomedOpp`・`lethalValue`）を数えない。
+   *   🔴旧＝先攻1ターン目に《ダウン》の【起】を「アタック1回ぶんの損」と数えて使わなかった。
+   */
+  noAttackPhase?: boolean;
+  /** 🆕2026-12-19＝自分のカードのうちトラッシュを使う効果を持つ割合（0〜1・`trashFuelOf`）。`trashFuelValue` に掛ける。 */
+  trashFuel?: number;
+  /** 🆕2026-12-19（報告 9787360a）＝その盤面から浅く探索を続けたときの最善の点（`optionalCostSearch`）。渡さなければ直後の盤面だけで比べる。 */
+  extend?: (cpu: PlayerState, opp: PlayerState) => number;
+}
+
+/** トラッシュを使う効果（回収・蘇生・トラッシュの枚数を条件や量に使う）を持つか。 */
+const TRASH_FUEL_RE = /"TRASH_CARD"[^}]*"owner":"self"|"type":"TRASH_(?:HAS|COUNT|CARD)[A-Z_]*"[^}]*"owner":"self"|"location":"trash"[^}]*"owner":"self"/;
+/**
+ * 🆕2026-12-19（CPU観戦の報告 6e91cc5d＝《グレイブ・メイカー》を使わない）＝**自分のカードのうちトラッシュを使う札の割合**（0〜1）。
+ * 🔑見るのは自分のデッキの中身（集合）＝順序は見ない。4枚に1枚以上がトラッシュを使うなら 1。
+ */
+export function trashFuelOf(st: PlayerState, effectsOf: (id: string) => readonly CardEffect[]): number {
+  const ids = [...st.deck, ...st.hand, ...st.trash, ...st.energy, ...st.lrig_deck, ...st.field.lrig, ...st.field.signi.flatMap(z => z ?? [])];
+  if (ids.length === 0) return 0;
+  const memo = new Map<readonly CardEffect[], boolean>();
+  const uses = ids.filter(id => {
+    const effs = effectsOf(id);
+    let v = memo.get(effs);
+    if (v === undefined) { v = effs.some(e => e.effectType !== 'LIFE_BURST' && TRASH_FUEL_RE.test(JSON.stringify(e))); memo.set(effs, v); }
+    return v;
+  }).length;
+  return Math.min(1, (uses / ids.length) * 4);
+}
+
+/** 同じ【常】が2つ働いても結果が変わらないもの。 */
+const NON_STACKING = new Set<string>(['BLOCK_ACTION', 'BANISH_REDIRECT']);
+
+/** アタック時の【自】が要求する「このターンのスペル使用回数」（無ければ 0）。 */
+const spellCountMemo = new WeakMap<CardEffect, number>();
+function attackSpellCountOf(e: CardEffect): number {
+  let v = spellCountMemo.get(e);
+  if (v === undefined) {
+    v = 0;
+    if (e.effectType === 'AUTO' && e.timing?.includes('ON_ATTACK_SIGNI')) {
+      const m = JSON.stringify(e).match(/\{"type":"SPELL_USED_THIS_TURN"[^}]*\}/);
+      const c = m ? JSON.parse(m[0]) as { owner?: string; minCount?: number } : null;
+      if (c && c.owner === 'self') v = c.minCount ?? 1;
+    }
+    spellCountMemo.set(e, v);
+  }
+  return v;
+}
+
+/** センタールリグが「アタックしたとき、このルリグをアップする」（支払い・条件なし）を持つか。 */
+function lrigReattacks(st: PlayerState, effectsOf: (id: string) => readonly CardEffect[]): boolean {
+  const top = st.field.lrig.at(-1);
+  if (!top) return false;
+  const effs = [...effectsOf(top), ...(st.lrig_granted_auto_effects ?? []), ...(st.lrig_granted_auto_effects_until_opp_turn ?? [])];
+  return effs.some(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_ATTACK_LRIG') && !acAll(e)
+    && e.action.type === 'UP' && (e.action as { target?: { type?: string; owner?: string } }).target?.type === 'LRIG'
+    && (e.action as { target?: { owner?: string } }).target?.owner === 'self'
+    && !(st.actions_done ?? []).includes(e.effectId));
 }
 
 const STEP_CAP = 40;
@@ -217,12 +277,24 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   // 🆕2026-12-14（バグ報告 5af7b64c）＝クロスしていないシグニの【クロス〜】は働かない＝点数に数えない（`crossAwareEval`）。
   //   🔴旧＝常に数えた＝クロスして並べても並べなくても同じ点＝並べる得が見えなかった。
   const crossAware = (ctx.policy ?? DEFAULT_CPU_POLICY).crossAwareEval > 0;
+  const condAware = (ctx.policy ?? DEFAULT_CPU_POLICY).condAwareEval > 0;
   const signiValue = (st: PlayerState, zi: number) => {
     const top = topOf(st, zi);
     if (!top) return 0;
     const effs = ctx.effectsOf(top);
-    const working = crossAware && effs.some(e => e.crossOnly) && !collectCrossStates(st, ctx.cardMap)[zi]
+    const crossOk = crossAware && effs.some(e => e.crossOnly) && !collectCrossStates(st, ctx.cardMap)[zi]
       ? effs.filter(e => !e.crossOnly) : effs;
+    // 🆕2026-12-19（報告 a9e346bd）＝条件つきの【常】は、どちらのターンでも条件を満たさないなら働かない（`condAwareEval`）。
+    //   🔴旧＝「場に《原槍　エナジェ》があるかぎり」を相方がいなくても満額で数えた＝相方と並べる得が見えなかった。
+    const them = st === cpu ? opp : cpu;
+    // 🆕2026-12-19（報告 a9e346bd）＝「相手は〜できない」「バニッシュされる場合〜」の【常】は2体目の同じ札では増えない＝1体ぶんだけ数える。
+    const dup = condAware && [0, 1, 2].some(z => z < zi && topOf(st, z) !== undefined && ctx.effectsOf(topOf(st, z)!) === effs);
+    const noStack = dup ? crossOk.filter(e => e.effectType !== 'CONTINUOUS' || !NON_STACKING.has(e.action.type)) : crossOk;
+    const working = condAware && noStack.some(e => e.effectType === 'CONTINUOUS' && acAll(e))
+      ? noStack.filter(e => e.effectType !== 'CONTINUOUS' || !acAll(e)
+        || checkActiveCondition(acAll(e)!, st, them, true, ctx.cardMap, top, powersNow)
+        || checkActiveCondition(acAll(e)!, st, them, false, ctx.cardMap, top, powersNow))
+      : noStack;
     const effectPart = effectValueOf(working, 'field', ctx.policy);
     if (turnEndTrashOn && (st.turn_end_field_trash_targets ?? []).includes(top)) return effectPart;
     return scoringPowerOf(top, ctx, powers) * W.fieldPowerScale + effectPart;
@@ -320,7 +392,9 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const cpuActive = ctx.isCpuTurn ?? true;
   const keywordLanes = cpuLanes && oppLanes
     ? (keywordCrashes(cpuLanes, cpu, opp, cpuActive) - keywordCrashes(oppLanes, opp, cpu, !cpuActive)) * crashKw : 0;
-  const attackerOpenLanes = cpuLanes && oppLanes
+  // 🆕2026-12-19＝このターンにアタックフェイズが無いなら「このターンに殴れる」点は無い（`noAttackPhase`）。
+  const noAttack = cpuActive && ctx.noAttackPhase === true;
+  const attackerOpenLanes = noAttack ? 0 : cpuLanes && oppLanes
     ? (cpuActive ? crashesNow(cpuLanes, cpu) : -crashesNow(oppLanes, opp))
     : cpuActive ? attackLanes(cpu, opp) : -attackLanes(opp, cpu);
   /**
@@ -331,7 +405,8 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
    *   🔴旧＝とどめを読まない＝《羅原姫　Ｎｅ》の【起】で殴り手2体をダウンして正面を除去し、残りのアタックではライフ0止まり。
    *   ⚠手番の側（CPU のターン）の MAIN・アーツステップの判断だけ。ダウン・凍結しているシグニ・ルリグは数えない。
    */
-  const lethalOn = (ctx.policy ?? DEFAULT_CPU_POLICY).lethalValue > 0 && (ctx.isCpuTurn ?? true)
+  const riding = (st: PlayerState) => (st.lrig_riding_signi?.length ?? 0) > 0;
+  const lethalOn = (ctx.policy ?? DEFAULT_CPU_POLICY).lethalValue > 0 && (ctx.isCpuTurn ?? true) && !noAttack
     && (ctx.turnPhase === undefined || ctx.turnPhase === 'MAIN' || ctx.turnPhase === 'ATTACK_ARTS');
   const crashesThisTurn = (me: PlayerState, them: PlayerState): { lancerLanes: number; total: number; crashes: number[] } => {
     let lancerLanes = 0, total = 0;
@@ -364,7 +439,13 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
       });
       if (gains) { lancerLanes++; total += 1; crashes.push(1); }
     }
-    if (me.field.lrig.length > 0 && !me.field.lrig_down && !me.field.lrig_frozen) { total += 1; crashes.push(cpuLanes ? lrigCrashCount(me, them, cctx) : 1); }
+    // 🆕2026-12-19＝ドライブ状態のルリグはアタックできない（`performLrigAttack`）。
+    if (me.field.lrig.length > 0 && !me.field.lrig_down && !me.field.lrig_frozen && !riding(me)) {
+      const n = cpuLanes ? lrigCrashCount(me, them, cctx) : 1;
+      // 🆕2026-12-19（報告 e8e0792d）＝アタック時に自分をアップするルリグは2回殴れる（`lrigReattack`）。
+      const times = (ctx.policy ?? DEFAULT_CPU_POLICY).lrigReattack > 0 && lrigReattacks(me, ctx.effectsOf) ? 2 : 1;
+      for (let i = 0; i < times; i++) { total += 1; crashes.push(n); }
+    }
     return { lancerLanes, total, crashes };
   };
   const crashNow = lethalOn ? crashesThisTurn(cpu, opp) : { lancerLanes: 0, total: 0, crashes: [] };
@@ -407,7 +488,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   //   🔴旧＝バトルで落とせるシグニも残る価値で数えた＝《弩砲　カノン》の【起】（《赤》《ダウン》）でアタックでも倒せる
   //   《小盾　ラウンド》を除き、エナ1枚とカノンのアタックを無駄にした。
   //   ⚠場面を明示した評価だけ（探索は必ず `turnPhase` を渡す）＝場面なしの静的な採点（左右対称が前提）は変えない。
-  const doomedOn = (ctx.policy ?? DEFAULT_CPU_POLICY).battleDoomedOpp > 0 && (ctx.isCpuTurn ?? true)
+  const doomedOn = (ctx.policy ?? DEFAULT_CPU_POLICY).battleDoomedOpp > 0 && (ctx.isCpuTurn ?? true) && !noAttack
     && (ctx.turnPhase === 'MAIN' || ctx.turnPhase === 'ATTACK_ARTS');
   const battleDoomedOpp = doomedOn
     ? [0, 1, 2].reduce((sum, zi) => {
@@ -417,7 +498,10 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
       return cpuAttackValueOf(scoringPowerOf(mine, ctx, powersNow), scoringPowerOf(theirs, ctx, powersNow)) === 'winBattle'
         // 落ちたあとの形で数える＝場の価値なし・そのレーンは空く（`openLane`）・勝っているレーンの加点は消える（`laneWin`）・
         //   バニッシュされた札は相手のエナへ（`energy`）。⇒ 効果で先に除いた盤面と、何もせずに殴る盤面が同じ点になる。
-        ? sum + signiValue(opp, 2 - zi) + W.openLane - W.laneWin - W.energy : sum;
+        // 🔴2026-12-19（報告 9c0010f5）＝`laneWin` は「自分だけ勝っている」レーンの加点だけを消す。同値は両者とも勝ち＝差し引き0で、
+        //   もともと加点が無い（旧＝無い加点まで引き、同値の正面へ出すのを損と数えた）。
+        ? sum + signiValue(opp, 2 - zi) + W.openLane - W.energy
+          - (scoringPowerOf(theirs, ctx, powers) >= scoringPowerOf(mine, ctx, powers) ? 0 : W.laneWin) : sum;
     }, 0) * (opp.hand.length > 0 ? 0.5 : 1) * (ctx.policy ?? DEFAULT_CPU_POLICY).battleDoomedOpp
     : 0;
   // 🆕2026-12-14（バグ報告 929d142b）＝**手番の側の手札は上限まで**（`handLimitCap`）＝ターン終了時に捨てる札は値を持たない。
@@ -428,7 +512,27 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const cpuTurnNow = ctx.isCpuTurn ?? true;
   const handCount = (me: PlayerState, them: PlayerState, active: boolean) =>
     capHand && active ? Math.min(me.hand.length, handLimitOf(me, them)) : me.hand.length;
+  const pol = ctx.policy ?? DEFAULT_CPU_POLICY;
+  const guardedHalf = opp.hand.length > 0 ? 0.5 : 1;
+  // 🆕2026-12-19（報告 041e3b53／8af29e90）＝「このターンにスペルを N 回以上」のアタック時【自】を持つシグニが殴れるなら、回数の進みに点。
+  const preAttackNow = cpuActive && !noAttack && (ctx.turnPhase === 'MAIN' || ctx.turnPhase === 'ATTACK_ARTS');
+  const spellCount = pol.spellCountValue > 0 && preAttackNow && [0, 1, 2].some(zi => topOf(opp, zi) !== undefined)
+    ? [0, 1, 2].reduce((sum, zi) => {
+      const top = topOf(cpu, zi);
+      if (!top || !zoneCanStillAttack(cpu, zi)) return sum;
+      const need = Math.max(0, ...ctx.effectsOf(top).map(attackSpellCountOf));
+      if (need === 0) return sum;
+      const used = (cpu.actions_done ?? []).filter(a => a === 'USE_SPELL').length;
+      return sum + pol.spellCountValue * Math.min(1, used / need);
+    }, 0) : 0;
+  // 🆕2026-12-19（報告 6e91cc5d）＝トラッシュを使うデッキはトラッシュが増えるほど良い（25枚まで・山が残り少ないときは数えない）。
+  const trashFuel = pol.trashFuelValue > 0 && ctx.trashFuel && cpu.deck.length >= 8
+    ? Math.min(cpu.trash.length, 25) * pol.trashFuelValue * ctx.trashFuel : 0;
+  // 🆕2026-12-19（報告 cf92d815）＝ドライブ状態のルリグはアタックできない＝このターンのルリグのアタック1回ぶんを引く。
+  const rideLoss = pol.driveTriggers > 0 && preAttackNow && riding(cpu) && !cpu.field.lrig_down && !cpu.field.lrig_frozen
+    ? -W.turnDamage * guardedHalf : 0;
   return fieldValue(cpu) - fieldValue(opp)
+    + spellCount + trashFuel + rideLoss
     + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
     + lethal
@@ -485,6 +589,10 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       const opt = pending.options.find(o => o.id === id);
       if (pending.leaveSubstituteAsk || pending.costlessOpponentChoice) return resumeChoose(id, pending, ctx);
       if (pending.opponentResponds) return resumeOpponentPayOptional(id, picked.slice(1), pending, ctx);
+      // 🆕2026-12-19＝本番の応答が「しない」を選べるようになったので、先読みの中でも同じに比べる（`optionalCostLookahead` 2）。
+      const declined = opt && choiceDepth < CHOICE_DEPTH && (lctx.policy ?? DEFAULT_CPU_POLICY).optionalCostLookahead >= 2
+        ? declineIfBetter(pending, opt.id, picked, ctx, lctx, followUpCost, choiceDepth) : null;
+      if (declined) return resumeChoose(declined, pending, ctx);
       if (opt?.costColors?.length || opt?.coinCost) return resumeOptionalCost(id, picked.slice(1), pending, ctx);
       return resumeChoose(pending.multiSelect ? picked : id, pending, ctx);
     }
@@ -518,6 +626,23 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
   }
 }
 
+/** 🆕2026-12-19＝「してもよい」を、する／しないの両方を解決して比べ、しないほうが真に高いときだけ断る肢の id を返す（先読みの中用）。 */
+function declineIfBetter(
+  pending: PendingInteractionDef, optId: string, picked: string[], ctx: ExecCtx, lctx: LookaheadCtx,
+  followUpCost: DeclarationScalingCost | undefined, choiceDepth: number,
+): string | null {
+  if (pending.type !== 'CHOOSE' || pending.multiSelect || pending.namePool || pending.nameDeclare) return null;
+  const opt = pending.options.find(o => o.id === optId);
+  const decline = pending.options.find(o => o.available && isDeclineOption(o));
+  if (!opt || !decline || isDeclineOption(opt)) return null;
+  const first = opt.costColors?.length || opt.coinCost
+    ? resumeOptionalCost(optId, picked.slice(1), pending, ctx) : resumeChoose(optId, pending, ctx);
+  const pay = runToDone(first, ctx, lctx, followUpCost, choiceDepth + 1);
+  const dec = runToDone(resumeChoose(decline.id, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
+  if (!pay || !dec) return null;
+  return evaluateBoard(dec.cpu, dec.opp, lctx) > evaluateBoard(pay.cpu, pay.opp, lctx) ? decline.id : null;
+}
+
 /** 対話に答え続けて効果を最後まで解決する（CPU が効果の持ち主）。解決しきれなければ null。 */
 function runToDone(
   first: ExecResult, base: ExecCtx, lctx: LookaheadCtx, followUpCost: DeclarationScalingCost | undefined, choiceDepth: number,
@@ -530,7 +655,10 @@ function runToDone(
     if (!next) return null;
     result = next;
   }
-  return { cpu: result.ownerState, opp: result.otherState };
+  const end = { cpu: result.ownerState, opp: result.otherState };
+  // 🆕2026-12-19（報告 cf92d815）＝この効果でドライブ状態になったシグニの【自】も解決する（`driveTriggers`）。
+  return (lctx.policy ?? DEFAULT_CPU_POLICY).driveTriggers > 0 && !lctx.inLeaveTrigger && end.cpu.drive_became_just?.length
+    ? applyDriveTriggersSim(base.ownerState, end, lctx) : end;
 }
 
 /** 🆕2026-09-27＝選択肢の先読みの入れ子の上限（肢の中でまた「AかB」が出たら、そこから先は従来の選び方）。 */
@@ -650,10 +778,14 @@ function bestMultiChoiceByLookahead(
  * 断るほうが**真に高いとき**だけ断る肢の id を返す（それ以外は `null`＝従来どおり払う）。`picked` は従来の選び方（`[肢, 払うエナ…]`）。
  */
 export function pickCpuOptionalCostByLookahead(pending: PendingInteractionDef, picked: string[], ctx: ExecCtx, lctx: LookaheadCtx): string | null {
-  if ((lctx.policy ?? DEFAULT_CPU_POLICY).optionalCostLookahead <= 0) return null;
+  // 🆕2026-12-19（報告 b8ea5823／93ec9b78／29161d39）＝`optionalCostLookahead` 2＝**手札を捨てる・自分のシグニをトラッシュに置く**などの
+  //   エナ・コイン以外の任意のコスト（肢に支払いの欄が無い形）も比べる。🔴旧＝その形は必ず「する」を選んだ。
+  const level = (lctx.policy ?? DEFAULT_CPU_POLICY).optionalCostLookahead;
+  if (level <= 0) return null;
   if (pending.type !== 'CHOOSE' || pending.multiSelect || pending.opponentResponds || pending.leaveSubstituteAsk || pending.costlessOpponentChoice) return null;
   const opt = pending.options.find(o => o.id === picked[0]);
-  if (!opt || !(opt.costColors?.length || opt.coinCost)) return null;
+  const hasPay = !!(opt?.costColors?.length || opt?.coinCost);
+  if (!opt || isDeclineOption(opt) || (!hasPay && level < 2) || pending.namePool || pending.nameDeclare) return null;
   const decline = pending.options.find(o => o.available && isDeclineOption(o));
   if (!decline) return null;
   const prevRng = currentRng();
@@ -664,10 +796,12 @@ export function pickCpuOptionalCostByLookahead(pending: PendingInteractionDef, p
       ...ctx, logs: [],
       ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideDeckOrder(clone(ctx.otherState), seed ^ 0x9e3779b9),
     };
-    const pay = runToDone(resumeOptionalCost(opt.id, picked.slice(1), pending, hidden), hidden, lctx, undefined, 1);
+    const pay = runToDone(hasPay ? resumeOptionalCost(opt.id, picked.slice(1), pending, hidden) : resumeChoose(opt.id, pending, hidden), hidden, lctx, undefined, 1);
     const dec = runToDone(resumeChoose(decline.id, pending, hidden), hidden, lctx, undefined, 1);
     if (!pay || !dec) return null;
-    return evaluateBoard(dec.cpu, dec.opp, lctx) > evaluateBoard(pay.cpu, pay.opp, lctx) ? decline.id : null;
+    // 🆕2026-12-19（報告 9787360a）＝続きを浅く探索した点で比べる（`extend`・メインフェイズだけ渡る）。
+    const score = (b: { cpu: PlayerState; opp: PlayerState }) => lctx.extend?.(b.cpu, b.opp) ?? evaluateBoard(b.cpu, b.opp, lctx);
+    return score(dec) > score(pay) ? decline.id : null;
   } catch {
     return null;
   } finally {
@@ -913,6 +1047,12 @@ function simulateEffectOnce(
       })));
       base.effectsMap = lctx.effectsMap;
     }
+    // 🔴2026-12-19（報告 2094113f／b59458ce）＝**場に出すときの上限（リミット・体数）**を先読みにも渡す＝旧は渡しておらず、
+    //   リミットを超えて実戦では1枚も出せない「手札から好きな枚数場に出す」「トラッシュから場に出す」を得と読んで撃っていた。
+    if (lctx.effectsMap) {
+      makeFillDeployCaps({ cardMap: lctx.cardMap, effectsMap: lctx.effectsMap })(base);
+      base.deferEffectSpellUse = undefined;   // 効果で使うスペルは先読みではその場で解決する（従来どおり）
+    }
     // 🆕§5.7 `S-29`＝この効果の対象宣言に「レベル１につき」のコストが続くなら、対象選択に渡す。
     const followUpCost = declarationScalingCost(effect) ?? undefined;
     const res = runToDone(executeEffect(effect, base), base, lctx, followUpCost, 0);
@@ -923,6 +1063,27 @@ function simulateEffectOnce(
   } finally {
     setRng(prevRng);
   }
+}
+
+/**
+ * 🆕2026-12-19（CPU観戦の報告 cf92d815「ライド忘れ」）＝**自分のシグニがドライブ状態になったときの【自】を先読みに入れる**（自分の場の札だけ・1段まで）。
+ * 🔴旧＝ライドは盤面を1点も動かさない手に見え、「ドライブ状態になったとき、相手のシグニをバニッシュする」があっても使わなかった。
+ */
+function applyDriveTriggersSim(cpu0: PlayerState, after: { cpu: PlayerState; opp: PlayerState }, lctx: LookaheadCtx): { cpu: PlayerState; opp: PlayerState } {
+  let { cpu, opp } = after;
+  const became = (cpu.drive_became_just ?? []).slice((cpu0.drive_became_just ?? []).length);
+  for (const id of became) {
+    for (const src of cpu.field.signi.map(z => z?.at(-1)).filter((x): x is string => !!x)) {
+      for (const e of lctx.effectsOf(src)) {
+        if (e.effectType !== 'AUTO' || !e.timing?.includes('ON_SIGNI_BECOMES_DRIVE')) continue;
+        if ((e.triggerScope ?? 'self') === 'self' ? src !== id : e.triggerScope !== 'any_ally' && e.triggerScope !== 'any') continue;
+        if (acAll(e) && !checkActiveCondition(acAll(e)!, cpu, opp, lctx.isCpuTurn ?? true, lctx.cardMap, src)) continue;
+        const r = simulateEffect(e, src, cpu, opp, { ...lctx, inLeaveTrigger: true });
+        if (r) { cpu = r.cpu; opp = r.opp; }
+      }
+    }
+  }
+  return { cpu, opp };
 }
 
 /** 🆕2026-10-25＝`applyLeaveTriggersSim` が数える条件キー（これ以外の条件が付いた【自】は数えない＝安全側）。 */

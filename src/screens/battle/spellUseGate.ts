@@ -178,12 +178,14 @@ export function checkSpellUse(p: {
  * ⚠2026-12-14＝払えるか（`check.affordable`）は絞らない＝使用時の任意支払いで払える札があるため（支払いを組む側が見る）。
  * `handIndex` は `castSpell`／`performSpell` にそのまま渡す。
  */
-export function listCastableSpells(p: Omit<Parameters<typeof checkSpellUse>[0], 'card'>): {
+/** `skip`＝候補に出さない手札の個体（CPU がこのターン使った札）。同じ名前の別の1枚は候補に残る。 */
+export function listCastableSpells(p: Omit<Parameters<typeof checkSpellUse>[0], 'card'>, skip?: (instId: string) => boolean): {
   card: CardData; handIndex: number; check: SpellUseCheck;
 }[] {
   const seen = new Set<string>();
   const out: { card: CardData; handIndex: number; check: SpellUseCheck }[] = [];
   p.my.hand.forEach((instId, handIndex) => {
+    if (skip?.(instId)) return;
     const cardNum = getCardNum(instId);
     if (seen.has(cardNum)) return;
     const card = p.cardMap.get(cardNum);

@@ -5,7 +5,9 @@ import type { CardEffect } from '../../types/effects';
 import { buildCpuGrowReserve, withEnaPayRank } from './cpuGrowReserve';
 import { planEffectPick, planTargetBonus, resolveCpuTargetSpec, PLAN_WEIGHTS, type CpuDeckPlan } from './cpuDeckPlan';
 import { calcFieldPowers } from '../../engine/effectEngine';
-import type { CpuPolicy } from './cpuPolicy';
+import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
+import { cpuDeployGain, type CpuMoveCtx } from './cpuMoves';
+import { searchCpuMove, withBoard } from './cpuSearch';
 import {
   isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange,
   pickCpuSearch, pickCpuTargets, pickCpuVirusZone, targetIntentFor, type CpuInteractionCtx,
@@ -14,6 +16,7 @@ import { declarationScalingCost } from './cpuDeclarationCost';
 import { pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, type LookaheadCtx } from './cpuLookahead';
 import type { ExecCtx } from '../../engine/effectExecutor';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
+import { makeFillDeployCaps } from './controller/execCtxDeps';
 
 /**
  * 🆕**CPU の対話応答の「宛先」を決める純関数**（§5.7 `S-5d` 第2段・2026-09-19）。
@@ -59,6 +62,8 @@ export interface CpuInteractionRespondDeps {
   activePlayerId?: string;
   /** 🆕`S-36`＝いまのフェイズ（実効パワーの計算に要る）。 */
   turnPhase?: TurnPhase;
+  /** 🆕2026-12-19＝いまのターン数（1＝先攻の1ターン目＝アタックフェイズが無い）。 */
+  turnCount?: number;
 }
 
 export function decideCpuInteractionResponse(
@@ -168,10 +173,13 @@ export function decideCpuInteractionResponse(
   let selected: string[] = [];
   const logs: string[] = [];
   const cpuTurn = d.activePlayerId === d.cpuPlayerId;
+  // 🔴2026-12-19＝場に出すときの上限（リミット・体数）も渡す（`cpuLookahead.simulateEffect` と同じ）。
+  const withDeployCaps = (c: ExecCtx): ExecCtx =>
+    ({ ...makeFillDeployCaps({ cardMap: d.cardMap, effectsMap: d.effectsMap })(c), deferEffectSpellUse: undefined });
   // 🆕2026-10-26＝先読みに渡す盤面（CPU が効果の持ち主のときだけ使う）。
   // 🆕2026-12-06（報告 `731eaa1a`）＝先読みの解決にも実戦と同じ保護・耐性を渡す（対話のあとの続きと同じ材料）。
   //   旧＝耐性を持たない ctx で先読みし、「対戦相手のシグニの効果を受けない」シグニも対象にできる前提で答えていた。
-  const lookCtx = (): ExecCtx => Object.assign({
+  const lookCtx = (): ExecCtx => withDeployCaps(Object.assign({
     ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, cardMap: d.cardMap, logs: [],
     currentPhase: d.turnPhase ?? undefined, isOwnerTurn: cpuTurn,
     sourceCardNum: pe.sourceCardNum, sourceEffectId: pe.effectId, triggeringCardNum: pe.triggeringCardNum,
@@ -180,11 +188,20 @@ export function decideCpuInteractionResponse(
     ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, isOwnerTurn: cpuTurn, cardMap: d.cardMap, effectsMap: d.effectsMap,
     turnPhase: d.turnPhase ?? 'MAIN', sourceCardNum: pe.sourceCardNum ?? '',
     effectType: d.effectsMap.get(pe.sourceCardNum ?? '')?.find(e => e.effectId === pe.effectId)?.effectType ?? 'AUTO',
-  })));
+  }))));
   const lookLctx = (): LookaheadCtx => ({
     cardMap: d.cardMap, effectsOf: id => d.effectsMap.get(id) ?? [], effectsMap: d.effectsMap,
     powersOf: (c, o) => calcFieldPowers(c, o, cpuTurn, d.effectsMap, d.cardMap, d.turnPhase ?? 'MAIN'),
     turnPhase: d.turnPhase ?? 'MAIN', isCpuTurn: cpuTurn, policy: d.policy,
+    noAttackPhase: cpuTurn && d.turnCount === 1,
+  });
+  // 🆕2026-12-19＝自分のメインフェイズの続きを読むための材料（召喚・【起】などの列挙は本番と同じ `cpuMoves`）。
+  const inMyMain = cpuTurn && d.turnPhase === 'MAIN' && pe.sourcePlayerId === d.cpuPlayerId;
+  const moveCtx = (): CpuMoveCtx => ({
+    actor: cpuCtx.cpuState, opponent: cpuCtx.oppState, allCards: d.cards, battleCards: [...new Set(d.cardMap.values())],
+    cardMap: d.cardMap, effectsMap: d.effectsMap, lookahead: lookLctx(), policy: d.policy, plan: d.cpuPlan,
+    reserveFor: s => withEnaPayRank(
+      buildCpuGrowReserve({ actor: s, opponent: cpuCtx.oppState, cardMap: d.cardMap, effectsMap: d.effectsMap, cards: d.cards }), d.cpuPlan),
   });
   if (inter.type === 'SELECT_TARGET') {
     selected = pickCpuTargets(inter, cpuCtx);
@@ -217,7 +234,14 @@ export function decideCpuInteractionResponse(
     selected = looked ? [looked] : lookedMulti ?? pickCpuChoice(inter, cpuCtx);
     // 🆕2026-10-26＝任意のコストは払った盤面と断った盤面を比べ、断るほうが高ければ断る（`optionalCostLookahead`）。
     const declined = !looked && !lookedMulti && pe.sourcePlayerId === d.cpuPlayerId
-      ? pickCpuOptionalCostByLookahead(inter, selected, lookCtx(), lookLctx()) : null;
+      ? pickCpuOptionalCostByLookahead(inter, selected, lookCtx(), {
+        ...lookLctx(),
+        // 🆕2026-12-19（報告 9787360a）＝メインフェイズなら続きを浅く探索して比べる（`optionalCostSearch`）。
+        ...(inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).optionalCostSearch > 0 ? {
+          extend: (c: PlayerState, o: PlayerState) =>
+            searchCpuMove(withBoard(moveCtx(), c, o), 'MAIN', { width: 2, depth: 2, pendingSpell: false }).score,
+        } : {}),
+      }) : null;
     if (declined) selected = [declined];
     if (lookedMulti) logs.push(`[CPU] 選択: ${lookedMulti.map(id => inter.options.find(o => o.id === id)?.label ?? id).join('／')}`);
     const chosen = inter.options.find(o => o.id === selected[0]);
@@ -225,6 +249,7 @@ export function decideCpuInteractionResponse(
     // ⚠先読みで選んだかはログに出さない（2026-12-01 ユーザー指示）。
     if (chosen && !lookedMulti) logs.push(`[CPU] 選択: ${chosen.label}${isDeclineOption(chosen) ? '（断る）' : ''}`);
   } else if (inter.type === 'SEARCH') {
+    if (inMyMain && (d.policy ?? DEFAULT_CPU_POLICY).searchDeployNow > 0) cpuCtx.deployGain = id => cpuDeployGain(moveCtx(), id);
     selected = pickCpuSearch(inter, cpuCtx);
   } else if (inter.type === 'LOOK_AND_REORDER') {
     // 🆕2026-12-01＝見た順のまま戻すのをやめ、良い札を上へ・要らない札をトラッシュ／下へ（`pickCpuLookReorder`）。
