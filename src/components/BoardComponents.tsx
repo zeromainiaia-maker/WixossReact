@@ -12,6 +12,7 @@ import { TokenStrip } from '../screens/deck/TokenStrip';
 import { tokensUsedBy } from '../utils/cardTokens';
 import { OfficialPageCorner } from './ExpandedCardFooter';
 import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
+import type { FieldMarks } from '../screens/battle/fieldMarks';
 import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
 
 /** 盤面のカードの幅に合わせた「誤」の印の大きさ。 */
@@ -22,6 +23,9 @@ const markStyle = (bg: string, fg: string): React.CSSProperties => ({
   backgroundColor: bg, color: fg, fontSize: 7, fontWeight: 'bold', borderRadius: 3,
   padding: '1px 3px', lineHeight: 1, minWidth: 8, textAlign: 'center', whiteSpace: 'nowrap', boxSizing: 'content-box',
 });
+
+/** 印字から上がった（青）／下がった（赤）数値の印。パワーの色分けと同じ向き。 */
+const changeMarkStyle = (up: boolean): React.CSSProperties => markStyle(up ? 'rgba(0,80,220,0.92)' : 'rgba(210,30,0,0.92)', '#fff');
 
 // ── テーマカラー ──────────────────────────────────────────────────────
 export const C = {
@@ -359,9 +363,11 @@ export interface StackSlotProps {
   isDown?: boolean;
   isFrozen?: boolean;
   testId?: string;
+  /** 右上に縦に並べる印（up あり＝印字からの上下で色を分ける）。 */
+  marks?: { text: string; up?: boolean }[];
 }
 
-export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDown, actions, isDown = false, isFrozen = false, testId }: StackSlotProps) {
+export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDown, actions, isDown = false, isFrozen = false, marks, testId }: StackSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const touchPos = useRef<{ x: number; y: number } | null>(null);
 
@@ -422,6 +428,11 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
             ×{stack.length}
           </div>
         )}
+        {!!marks?.length && topCard && (
+          <div style={{ position: 'absolute', top: 2, right: 2, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1, pointerEvents: 'none' }}>
+            {marks.map(m => <div key={m.text} style={m.up === undefined ? markStyle('rgba(0,90,160,0.92)', '#fff') : changeMarkStyle(m.up)}>{m.text}</div>)}
+          </div>
+        )}
         {isFrozen && (
           // 🆕2026-12-16（ユーザー要望）＝シグニと同じく左上（旧＝下端の帯で右下の ×N と重なった）。
           <div title="凍結" style={{
@@ -467,6 +478,17 @@ const KEYWORD_BADGES: { keyword: string; label: string; fg: string; bg: string }
   { keyword: 'シャドウ', label: '影', fg: '#ddd', bg: 'rgba(40,40,60,0.92)' },
 ];
 
+/** 効果テキストに**無条件で**もともと書かれているキーワード（文頭か「【常】：」の直後に並ぶもの）。括弧の説明文と「」の中は見ない。 */
+function innateKeywordsOf(effectText: string | undefined): string[] {
+  const text = (effectText ?? '').replace(/（[^（）]*）|「[^「」]*」/g, '');
+  const out: string[] = [];
+  for (const m of text.matchAll(/(?:^|【常】：)((?:【(?![^】]*[常自出起]】)[^】]+】[と、。]?)+)(?=(.?))/g)) {
+    if (m[2] !== '' && !/[【《\s]/.test(m[2])) continue;   // 「【ランサー】を得る」「【出】：」など
+    for (const k of m[1].matchAll(/【([^】]+)】/g)) out.push(k[1].replace('Ｓ', 'S'));
+  }
+  return out;
+}
+
 // シグニのトップカードが現在表示すべき状態キーワード（固有＋付与）を算出する。
 // 能力消去中は何も表示しない。上位キーワード（Sランサー/トリプルクラッシュ）がある場合は
 // 下位（ランサー/ダブルクラッシュ）を重複表示しない。
@@ -483,7 +505,7 @@ export function getSigniStatusKeywords(
   const topNum = stack[stack.length - 1];
   if (abilitiesRemoved?.includes(topNum)) return [];
   const card = cards.find(c => c.CardNum === getCardNum(topNum));
-  const text = (card?.EffectText ?? '') + ' ' + (card?.BurstText ?? '');
+  const innate = innateKeywordsOf(card?.EffectText);
   const granted = keywordGrants?.[topNum] ?? [];
   // CONTINUOUS GRANT_KEYWORD（activeCondition 達成）で動的に付与中のキーワード（WD04-010 のパワー条件ランサー等）
   const dynamic = dynamicKeywords?.[topNum] ?? [];
@@ -498,8 +520,10 @@ export function getSigniStatusKeywords(
     // 🆕2026-12-06（CPU観戦の報告 `1ae8bbac`・`f1b9102d`＝条件を満たさないセイリュにランサーの印）＝
     //   「【ランサー】と「【自】：…」を得る」「【アサシン】と【ダブルクラッシュ】を得る」も**効果で得るもの**として除く
     //   （旧＝直後が「を得る」の形だけを除いたので、`WD04-009` ほか13枚で条件と無関係に印が出ていた）。
-    const stripped = text.replace(new RegExp(`【${kw}】(?:(?:と|、|や)(?:「[^」]*」|[^。「])*?)?(を得る|を得て|を得た|を持|を与え)`, 'g'), '');
-    return stripped.includes(`【${kw}】`);
+    // 🆕2026-12-19（報告 `2fb99cb2`＝ドライブ状態でないエフワンにアサシンの印）＝除く形を数えるのをやめ、**もともと持つ書き方だけ**を拾う
+    //   ＝文頭か「【常】：」の直後に並ぶキーワード。【ドライブ常】など条件つきは `dynamicKeywords` が条件を見て出す。
+    //   （旧＝「【ランサー】によってクラッシュしたとき」「【アサシン】か【ダブルクラッシュ】を得る」ほか12枚で常に印が出ていた）。
+    return innate.includes(kw);
   };
   const result = KEYWORD_BADGES.filter(b => has(b.keyword)).map(b => b.keyword);
   // 上位キーワードがあれば下位を除外
@@ -534,9 +558,14 @@ export interface StackedSigniSlotProps {
   magicBoxCardNum?: string | null;
   statusKeywords?: string[];
   hasGate?: boolean;
+  isDrive?: boolean;
+  isPuppet?: boolean;
+  isAwakened?: boolean;
+  /** 印字と違うレベルになっているとき、今のレベル。 */
+  levelMark?: { now: number; up: boolean };
 }
 
-export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, isAbilityRemoved = false, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, magicBoxCardNum, statusKeywords = [], hasGate = false }: StackedSigniSlotProps) {
+export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, isAbilityRemoved = false, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, magicBoxCardNum, statusKeywords = [], hasGate = false, isDrive = false, isPuppet = false, isAwakened = false, levelMark }: StackedSigniSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
@@ -768,6 +797,12 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 {n > 1 && <div style={badge(C.accent, C.text)}>×{n}</div>}
                 {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff')}>感染</div>}
                 {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>門</div>}
+                {/* 🆕2026-12-19（報告）＝レベルの変動・ドライブ・覚醒・傀儡・チャーム */}
+                {levelMark && <div title="レベルが変わっている" style={changeMarkStyle(levelMark.up)}>Lv{levelMark.now}</div>}
+                {isDrive && <div style={badge('rgba(0,90,160,0.92)', '#fff')}>ドライブ</div>}
+                {isAwakened && <div style={badge('rgba(190,130,0,0.92)', '#fff')}>覚醒</div>}
+                {isPuppet && <div style={badge('rgba(70,40,110,0.92)', '#e6d4ff')}>傀儡</div>}
+                {charmCardNum && <div style={badge('rgba(120,20,90,0.92)', '#ffd6f2')}>チャーム</div>}
                 {isAbilityRemoved && <div style={badge('rgba(80,0,80,0.88)', '#ffaaff')}>能力消去</div>}
                 {isArmored && <div style={badge('rgba(180,0,0,0.90)', '#ffe0e0')}>血晶</div>}
                 {chokkinCount > 0 && <div style={badge('rgba(0,120,30,0.90)', '#fff')}>菌×{chokkinCount}</div>}
@@ -1021,7 +1056,7 @@ export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions 
 }
 
 // ─── プレイヤー盤面 ──────────────────────────────────────────────────
-export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getLrigTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, revealLrigDeck }: {
+export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getLrigTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, fieldMarks, revealLrigDeck }: {
   state: PlayerState; cards: CardData[]; isMe: boolean;
   getSigniZoneActions?: (rawZoneIdx: number) => CardAction[];
   getLrigDeckCardActions?: (cardNum: string) => CardAction[];
@@ -1038,6 +1073,8 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   closeZoneSignal?: number;
   effectivePowers?: Map<string, number>;
   dynamicKeywords?: Record<string, string[]>;
+  /** 🆕2026-12-19＝レベル・リミットの変動の印（`battle/fieldMarks.ts`）。 */
+  fieldMarks?: FieldMarks;
   /** 🆕2026-12-02＝相手側でもルリグデッキを開ける（CPU観戦の上の席＝両者とも見てよい）。対戦では渡さない。 */
   revealLrigDeck?: boolean;
 }) {
@@ -1188,6 +1225,10 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             faceDownCardNum={state.field.facedown_signi?.[rawIdx] ?? null}
             magicBoxCardNum={state.field.signi_magic_boxes?.[rawIdx] ?? null}
             statusKeywords={getSigniStatusKeywords(s, cards, state.keyword_grants, state.abilities_removed, state.keyword_abilities_removed, dynamicKeywords, state.field_keyword_grants_active)}
+            isDrive={!!s?.length && (state.lrig_riding_signi ?? []).includes(s[s.length - 1])}
+            isPuppet={!!s?.length && (state.field.puppet_signi ?? []).includes(s[s.length - 1])}
+            isAwakened={!!s?.length && (state.awakened_signi ?? []).includes(s[s.length - 1])}
+            levelMark={s?.length ? fieldMarks?.levels[s[s.length - 1]] : undefined}
             hasGate={state.own_gate_zones?.includes(rawIdx) ?? false}
             isMe={isMe} />
           </div>
@@ -1285,6 +1326,11 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
               isDown={slot.label === 'LRIG' ? lrig_down
                 : slot.label === 'アシスト左' ? (state.field.assist_lrig_l_down ?? false)
                 : slot.label === 'アシスト右' ? (state.field.assist_lrig_r_down ?? false) : false}
+              marks={slot.label === 'LRIG' ? [
+                ...(fieldMarks?.lrigLevel ? [{ text: `Lv${fieldMarks.lrigLevel.now}`, up: fieldMarks.lrigLevel.up }] : []),
+                ...(fieldMarks?.limit ? [{ text: `リミット${fieldMarks.limit.now === Infinity ? '∞' : fieldMarks.limit.now}`, up: fieldMarks.limit.up }] : []),
+                ...((state.lrig_riding_signi?.length ?? 0) > 0 ? [{ text: 'ドライブ' }] : []),
+              ] : undefined}
               isFrozen={slot.label === 'LRIG' ? (state.field.lrig_frozen ?? false)
                 : slot.label === 'アシスト左' ? (state.field.assist_lrig_l_frozen ?? false)
                 : slot.label === 'アシスト右' ? (state.field.assist_lrig_r_frozen ?? false) : false}

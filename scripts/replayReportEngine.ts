@@ -147,8 +147,8 @@ function autopilot(first: ExecResult, base: ExecCtx): { status: string; result: 
 // ── ログ行 → 撃ち直す効果 ──
 type Hit = { line: string; mine: boolean; kind: 'OnPlay' | 'Act' | 'Auto' | 'Burst'; name: string; fromTrash: boolean; lrig: boolean };
 function parseLine(line: string): Hit | null {
-  const mine = line.startsWith('[あなた]');
-  const body = line.replace(/^\[(あなた|相手|CPU)\]\s*/, '');
+  const mine = /^\[(?:あなた|自分)\]/.test(line);
+  const body = line.replace(/^\[(あなた|自分|相手|CPU)\]\s*/, '');
   let m: RegExpMatchArray | null;
   if ((m = body.match(/^ルリグの【起】を発動:\s*(.+)$/))) return { line, mine, kind: 'Act', name: m[1].trim(), fromTrash: false, lrig: true };
   if ((m = body.match(/^トラッシュの【起】を発動:\s*(.+)$/))) return { line, mine, kind: 'Act', name: m[1].trim(), fromTrash: true, lrig: false };

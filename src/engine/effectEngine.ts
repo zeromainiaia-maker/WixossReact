@@ -1,3 +1,5 @@
+import { hasRiseIcon } from '../utils/riseIcon';
+import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard, isSigniType } from '../utils/cardType';
 import { addLoss, enteredAt, grantSurvives, keywordGrantAt, lossOfRemoved, mergeLoss, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, TurnPhase, FieldGrant } from '../types';
@@ -130,12 +132,7 @@ export function checkActiveCondition(
         .filter((cardNum): cardNum is string => !!cardNum);
       if (signi.length === 0) return false;
       if (cond.count !== undefined && signi.length !== cond.count) return false;
-      const colorSets = signi.map(cardNum => new Set(splitFieldColors(cardMap.get(cardNum)?.Color)));
-      const common = new Set(colorSets[0]);
-      for (const colors of colorSets.slice(1)) {
-        for (const color of common) if (!colors.has(color)) common.delete(color);
-      }
-      return common.size === 0;
+      return noPairSharesColor(signi.map(cardNum => splitFieldColors(cardMap.get(cardNum)?.Color)));
     }
     case 'FIELD_LRIGS_SHARE_COLOR':
       return fieldLrigsShareColor(cond.owner === 'opponent' ? otherState : ownerState, cond.minCount, cardMap);
@@ -1150,8 +1147,8 @@ function matchesFilter(cardData: CardData | undefined, filter: TargetFilter | un
   }
   // 《クロスアイコン》/《ライズアイコン》の有無（execUtils 版と同基準・GRANT_PROTECTION subjectFilter 等で使用）
   if (filter.hasCrossIcon && !(cardData.EffectText?.startsWith('《クロスアイコン》'))) return false;
-  if (filter.hasRiseIcon && !(cardData.EffectText?.includes('【ライズ】'))) return false;
-  if (filter.noRiseIcon && (cardData.EffectText?.includes('【ライズ】'))) return false;
+  if (filter.hasRiseIcon && !hasRiseIcon(cardData)) return false;
+  if (filter.noRiseIcon && hasRiseIcon(cardData)) return false;
   // 🆕《リコレクトアイコン》を持たない（`noRiseIcon` と同じ印字判定の近似）。
   if (filter.noRecollectIcon && (cardData.EffectText?.includes('《リコレクトアイコン》'))) return false;
   // 🔴2026-12-14（CPU観戦の報告 426b013c）＝`hasIcon` をここだけ読んでおらず、「《クロスアイコン》を持つシグニのパワーを＋1000」
@@ -2176,7 +2173,7 @@ export function fieldEffectBanishRedirectToTrash(
   effectSourceNum?: string,
 ): boolean {
   for (const { num: n, zi } of banishRedirectHolders(holder)) {
-    for (const e of (cardMap.get(n)?.effects ?? [])) {
+    for (const e of filterIconGated(cardMap.get(n)?.effects ?? [], holder, n, cardMap)) {
       if (e.effectType !== 'CONTINUOUS') continue;
       if (!banishRedirectAppliesFrom(e.action, n, null, banished, { excludeWhenPowerZero: true, effectSourceNum })) continue;
       // frontOnly は能力保持側の zi が必要なので、この場効果走査でだけ位置を突き合わせる。
@@ -5594,7 +5591,7 @@ export function cardHasAbilityIcon(card: CardData, icon: NonNullable<TargetFilte
   const txt = card.EffectText ?? '';
   switch (icon) {
     case 'クロス': return txt.includes('【クロス');
-    case 'ライズ': return txt.includes('【ライズ】');
+    case 'ライズ': return hasRiseIcon(card);
     // 🆕2026-12-05＝CSV の表記は**2通り**（`《トラップアイコン》：` は WX16 の6枚だけ・残り21枚は `【トラップアイコン】：`）。
     case 'トラップ': return txt.includes('《トラップアイコン》：') || txt.includes('【トラップアイコン】：');
     case 'アクセ': return txt.includes('【アクセ】');
@@ -5737,7 +5734,8 @@ export function collectContinuousGrantedKeywords(
     // 実行時 GRANT_EFFECT の CONTINUOUS も同じ収集器で読む。短期／次の相手ターン終了時までの
     // ストアを落とすと、JSON に能力を積んでも activeCondition を評価する経路がなく恒久 no-op になる。
     const sourceEffects = survivingEffects(abilitiesRemoved, srcNum, [
-      ...(effectsMap.get(srcNum) ?? []),
+      // 🔴2026-12-19（ユーザー指摘）＝【絆常】【クロス常】は条件を満たすときだけ（旧＝絆が無くてもシャドウの印が出ていた）。
+      ...filterIconGated(effectsMap.get(srcNum) ?? [], ownerState, srcNum, cardMap),
       ...grantedEffectsOf(ownerState, srcNum),
     ]);
     for (const eff of sourceEffects) {
@@ -7938,7 +7936,7 @@ export function collectRiseBanishSubstitutes(
   isOwnerTurn: boolean,
 ): RiseBanishSubstitute[] {
   const base = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
-  const hasRiseIcon = (n: string) => (cardMap.get(base(n))?.EffectText ?? '').includes('【ライズ】');
+  const riseHolder = (n: string) => hasRiseIcon(cardMap.get(base(n)));
   const lrigSources = [
     state.field.lrig.at(-1),
     ...(state.field.assist_lrig_l ?? []).slice(-1),
@@ -7985,7 +7983,7 @@ export function collectRiseBanishSubstitutes(
       }
     }
     // (b) ルリグの宣言（`RISE_BANISH_SUBSTITUTE`）＝《ライズアイコン》を持つ自分のシグニが対象。
-    if (!hasRiseIcon(topNum)) continue;
+    if (!riseHolder(topNum)) continue;
     for (const sourceNum of lrigSources) {
       for (const eff of (effectsMap.get(sourceNum) ?? effectsMap.get(base(sourceNum)) ?? [])) {
         if (eff.effectType !== 'CONTINUOUS') continue;
@@ -8072,7 +8070,7 @@ export function collectBanishSubstitutes(
     if (t) { tops.push(t); stackOf.set(t, stack!); }
   }
   const victimCard = cardMap.get(baseNum(victimNum));
-  const hasRiseIcon = (n: string) => (cardMap.get(baseNum(n))?.EffectText ?? '').includes('【ライズ】');
+  const riseHolder = (n: string) => hasRiseIcon(cardMap.get(baseNum(n)));
 
   for (const sourceNum of tops) {
     for (const eff of (effectsMap.get(sourceNum) ?? [])) {
@@ -8095,7 +8093,7 @@ export function collectBanishSubstitutes(
         } else if (bs.pattern === 'protect_other_sacrifice_self') {
           const excludeSourceFromVictims = bs.victimTarget?.filter?.excludeSelf ?? true;
           if (excludeSourceFromVictims && sourceNum === victimNum) continue;
-          if (bs.victimFilter === 'riseIcon' && !hasRiseIcon(victimNum)) continue;
+          if (bs.victimFilter === 'riseIcon' && !riseHolder(victimNum)) continue;
           // 🆕§5.3 `O-311`＝「このシグニの【出】能力で選んだシグニ」（`WXDi-P10-052-E2`）＝**選んだ1体だけ**を守る。
           //   🔴旧＝`otherAny`（他の味方シグニ全部）に近似しており、選んでいないシグニまで身代わりで守れた。
           //   ⚠記録が無い（【出】で選んでいない）なら誰も守らない（fail-closed）。

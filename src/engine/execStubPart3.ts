@@ -611,15 +611,15 @@ export function execStubPart3(
     return done(addLog({ ...ctx, ownerState: newOwnerTLB, otherState: newOtherTLB },
       `ライフバースト発動: ${dataTLB.CardName}`));
   }
-  // BATTLE_BANISH_LIFE_BURST: バトルバニッシュ後に相手側LBを発動
+  // BATTLE_BANISH_LIFE_BURST: バトルでバニッシュしたシグニの【ライフバースト】を、自分のチェックゾーンにあるかのように発動させてもよい
   if (stub.id === 'BATTLE_BANISH_LIFE_BURST') {
-    const cardBBLB = ctx.lastProcessedCards?.[0];
-    if (!cardBBLB) return done(addLog(ctx, 'BATTLE_BANISH_LIFE_BURST: カードなし'));
-    const dataBBLB = ctx.cardMap.get(cardBBLB);
-    if (!dataBBLB?.BurstText) return done(addLog(ctx, `${dataBBLB?.CardName ?? cardBBLB}: LBなし`));
-    const newOtherBBLB: PlayerState = { ...ctx.otherState, field: { ...ctx.otherState.field, check: cardBBLB } };
-    return done(addLog({ ...ctx, otherState: newOtherBBLB },
-      `バトルバニッシュLB: ${dataBBLB.CardName}`));
+    // 🔴2026-12-19（報告 `363907bb`）＝対象は誘発元（バニッシュされたシグニ）。旧は直前に処理したカードを見ていて常に空振りし、
+    //   見つかっても**相手の**チェックゾーンへ置いていた。カードは動かさず、ライフバーストの効果だけを自分が発動する。
+    const cardBBLB = ctx.triggeringCardNum;
+    if (!cardBBLB) return done(addLog(ctx, 'バニッシュしたシグニが無い'));
+    const dataBBLB = cardOf(ctx.cardMap, cardBBLB);
+    if (!dataBBLB?.BurstText || dataBBLB.BurstText === '-') return done(addLog(ctx, `${dataBBLB?.CardName ?? cardBBLB}: ライフバーストなし`));
+    return exec({ type: 'STUB', id: 'TRAP_OP', trapOp: 'burst_as_check', upToCount: true, trapBurstCard: cardBBLB } as StubAction, ctx);
   }
   // INTERNAL_MOVE_TO_BEAT: 選択シグニをビートゾーンへ移動（TRASH_SIGNI_TO_BEAT の後段）
   if (stub.id === 'INTERNAL_MOVE_TO_BEAT') {

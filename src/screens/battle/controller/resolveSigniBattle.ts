@@ -9,7 +9,7 @@ import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
 import type {CardEffect} from '../../../types/effects';
-import {collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
+import {collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, filterIconGated, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
 import {removeFromField, cardOf, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
 import {SIGNI_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken, sweepPuppets, sweepFacedownAttached} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -853,7 +853,7 @@ export async function resolvePendingSigniBattleFor(
               // ルリグの【常】も持ち主候補（banishRedirectHolders・2026-10-01）
               // bySource（「このシグニとのバトルによって」等）付きは、バトル当事者＝myTopNum のときだけ適用
               // 被バニッシュシグニ＝opTopCardNum。target.filter（レベル/凍結/感染/チャーム）で絞る（タスク12(xliv)(a)）。
-              return n && (effectsMap.get(n) ?? []).some(e =>
+              return n && filterIconGated(effectsMap.get(n) ?? [], myS, n, battleCardMap).some(e =>
                 e.effectType === 'CONTINUOUS' &&
                 banishRedirectAppliesFrom(e.action, n, myTopNum, banishedOpAttrsOf(opTopCardNum)) &&
                 banishRedirectFrontMatches(e.action, zi, banishedOpAttrsOf(opTopCardNum)) &&
@@ -1190,7 +1190,7 @@ export async function resolvePendingSigniBattleFor(
             (opS.banish_redirect_by_source_nums ?? []).includes(opTopCardNum) ||
             banishRedirectHolders(opS).some(({ num: n, zi }) => {
               // ルリグの【常】も持ち主候補（banishRedirectHolders・2026-10-01）
-              return n && (effectsMap.get(n) ?? []).some(e =>
+              return n && filterIconGated(effectsMap.get(n) ?? [], opS, n, battleCardMap).some(e =>
                 e.effectType === 'CONTINUOUS' &&
                 banishRedirectAppliesFrom(e.action, n, opTopCardNum, banishedMyAttrsOf(myTopNum)) &&
                 banishRedirectFrontMatches(e.action, zi, banishedMyAttrsOf(myTopNum)) &&
@@ -1668,7 +1668,7 @@ export async function resolvePendingSigniBattleFor(
           // ルリグの【常】も持ち主候補（banishRedirectHolders・2026-10-01）
           // 上の redirectBanish（実際の行き先判定）と同じ条件にする＝bySource 付きはバトル当事者のみ・
           // target.filter も同じ被バニッシュシグニ属性で評価する（トリガー発火可否を実際の行き先と一致させる）。
-          return n && (effectsMap.get(n) ?? []).some(e =>
+          return n && filterIconGated(effectsMap.get(n) ?? [], myS, n, battleCardMap).some(e =>
             e.effectType === 'CONTINUOUS' &&
             banishRedirectAppliesFrom(e.action, n, myTopNum, banishedOpAttrsOf(banishedOpCardNum)) &&
             banishRedirectFrontMatches(e.action, zi, banishedOpAttrsOf(banishedOpCardNum)) &&

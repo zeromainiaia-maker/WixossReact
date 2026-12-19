@@ -3164,7 +3164,8 @@ export function execStubPart2(
         });
       }
       const burstData = cardOf(ctx.cardMap, burstCard);
-      const burstEffects = burstData?.effects?.length ? burstData.effects : burstData ? parseCardEffects(burstData) : [];
+      const mappedBurst = ctx.effectsMap?.get(burstCard);   // 手書きの修正も効くよう、対戦の効果表を先に見る
+      const burstEffects = mappedBurst?.length ? mappedBurst : burstData?.effects?.length ? burstData.effects : burstData ? parseCardEffects(burstData) : [];
       const burstEffect = burstEffects.find(effect => effect.effectType === 'LIFE_BURST');
       if (!burstEffect) return done(addLog(ctx, `${burstData?.CardName ?? burstCard}: ライフバーストなし`));
       return exec(burstEffect.action, addLog({ ...ctx, sourceCardNum: burstCard },

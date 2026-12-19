@@ -62140,6 +62140,44 @@ scenarios.freeZoneBondLiverTokens = {
 };
 order.push('freeZoneBondLiverTokens');
 
+// 2026-12-19（報告 7540c16e・00783403・66cff1e3・8ecac206・9bb6f224・2fb99cb2）＝盤面の印：ドライブ・チャーム・傀儡・覚醒・レベル/リミットの変動。
+scenarios.boardStateMarks1219 = {
+  title: '2026-12-19 盤面の印: 乗られていないエフワンに「殺」が出ない・ドライブ/チャーム/覚醒/傀儡/Lv/リミットが出る',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD03-001#34101'], 'field.lrig_down': false,
+      'field.signi': [['WXK01-036#34102'], ['WXK01-036#34103'], ['WD01-013#34104']], 'field.signi_down': [false, false, false],
+      'field.signi_charms': [null, 'WD01-009#34105', null], 'field.puppet_signi': ['WD01-013#34104'],
+      'lrig_riding_signi': ['WXK01-036#34103'], 'awakened_signi': ['WD01-013#34104'],
+      'temp_level_mods': [{ cardNum: 'WXK01-036#34102', delta: -2 }], 'lrig_limit_mod': 9,
+      'actions_done': [], 'game_actions_done': [],
+    },
+    guestSet: {
+      'field.lrig': ['WD03-001#34106'], 'field.lrig_down': false,
+      'field.signi': [null, null, null], 'field.signi_down': [false, false, false],
+      'actions_done': [], 'game_actions_done': [],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  drive: async function (page, H) {
+    await H.ensureMain();
+    await page.waitForTimeout(1500);
+    const txt = async id => ((await page.getByTestId(id).innerText().catch(() => '')) ?? '').replace(/\s+/g, ' ');
+    const z = [await txt('my-signi-zone-0'), await txt('my-signi-zone-1'), await txt('my-signi-zone-2')];
+    const l = await txt('my-lrig-slot-center');
+    await page.screenshot({ path: 'scratchpad-verify/boardStateMarks1219.png' });
+    H.log('印:', JSON.stringify({ z, l }));
+    const bad = [];
+    if (z[0].includes('殺')) bad.push('乗られていないエフワンに「殺」');
+    if (!z[0].includes('Lv2')) bad.push('レベルの印なし');
+    for (const w of ['殺', 'ドライブ', 'チャーム']) if (!z[1].includes(w)) bad.push('中央に' + w + 'なし');
+    for (const w of ['傀儡', '覚醒']) if (!z[2].includes(w)) bad.push('右に' + w + 'なし');
+    for (const w of ['リミット', 'ドライブ']) if (!l.includes(w)) bad.push('ルリグに' + w + 'なし');
+    return bad.length ? { pass: false, detail: '🔴' + bad.join('／') } : { pass: true, detail: JSON.stringify({ z, l }) };
+  },
+};
+order.push('boardStateMarks1219');
+
 // §5.1 `V-201`（§5.3 `O-310`・2026-09-12）＝**「エナゾーンにあるカード１枚を対象とし」は両者のエナが1つの候補**（`WXEX2-08-E4`）。
 // 🔴旧 live＝`owner:'self'`＝自分のエナしか選べなかった。🔑新スコープ `both_energy` は **UI（候補の描画）が golden で守れない層**。
 // ⚠同名の【起】「エクシード1」が2つ並ぶ（E3／E4）＝E3 を `actions_done` に入れて**E4 だけを出す**（§4.4-8m）。

@@ -5,6 +5,7 @@
 //   npm run reports                 # OPEN を全部取り込む（既定）
 //   npm run reports -- --list       # 取り込まず一覧だけ（消化印も書かない）
 //   npm run reports -- --all        # TRIAGED も含めて取り込む
+//   npm run reports -- --done 694b6164,fe6499fc   # 直した報告だけに消化印
 //   npm run reports -- --keep-open  # 取り込むが消化印を書かない（下見）
 //   npm run reports -- --user claude1   # 別アカウントの報告を見る（既定は verify-accounts.json の先頭）
 //
@@ -31,6 +32,8 @@ const argVal = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] :
 const LIST_ONLY = args.includes('--list');
 const INCLUDE_ALL = args.includes('--all');
 const KEEP_OPEN = args.includes('--keep-open');
+/** 直した報告だけに消化印を書く（id の先頭8文字・カンマ区切り）。 */
+const DONE = argVal('--done')?.split(',').filter(Boolean);
 
 const env = readFileSync('.env.local', 'utf-8');
 const BASE = env.match(/VITE_SUPABASE_URL=(.+)/)?.[1]?.trim();
@@ -69,7 +72,9 @@ const short = (s, n) => (s ?? '').length > n ? (s.slice(0, n) + '…') : (s ?? '
   const filter = INCLUDE_ALL ? '' : '&status=eq.OPEN';
   const r = await fetch(`${BASE}/rest/v1/bug_reports?select=*${filter}&order=created_at.asc`, { headers: h });
   if (!r.ok) { console.error('取得失敗:', r.status, (await r.text()).slice(0, 300)); process.exit(1); }
-  const rows = await r.json();
+  const all = await r.json();
+  const rows = DONE ? all.filter(x => DONE.some(d => String(x.id).startsWith(d))) : all;
+  if (DONE && rows.length !== DONE.length) { console.error(`--done の ${DONE.length}件のうち ${rows.length}件しか見つかりません`); process.exit(1); }
 
   if (rows.length === 0) {
     console.log(`報告なし（${acc.username} / ${INCLUDE_ALL ? '全件' : 'OPEN のみ'}）`);

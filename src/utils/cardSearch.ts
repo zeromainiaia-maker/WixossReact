@@ -1,4 +1,5 @@
 import type { CardData } from '../types';
+import { hasRiseIcon } from './riseIcon';
 import erratumArtCards from '../data/erratumArtCards.json';
 
 // 🆕カード番号検索は「避難先（`CardData_Variants.csv`）の番号」にも当てる（2026-09-20 ユーザー要望）。
@@ -73,7 +74,8 @@ export function isRuleNoteOnly(text: string | undefined): boolean {
 export function cardMatchesEffectSearch(card: CardData, query: string): boolean {
   const words = normalizeForSearch(query).split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
-  const text = normalizeForSearch(`${card.EffectText ?? ''} ${card.BurstText ?? ''}`);
+  // 🆕2026-12-19（報告 `fe6499fc`）＝【ライズ】を持つ札は「ライズアイコン」でも出る（本文には【ライズ】としか書かれていない）。
+  const text = normalizeForSearch(`${card.EffectText ?? ''} ${card.BurstText ?? ''}${hasRiseIcon(card) ? ' 《ライズアイコン》' : ''}`);
   // 🆕2026-12-15（ユーザー要望）＝「バニラ」＝効果テキストもライフバーストも無いカード（CSV の空欄・「-」）。
   //   括弧のルール説明だけのカード（多色の「エナコストを支払う際、このカードは青か緑１つとして支払える」など）もバニラ。
   const vanilla = [card.EffectText, card.BurstText].every(isRuleNoteOnly);

@@ -16011,6 +16011,12 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
               ...(newS.signi_placed_origin_this_turn ?? []).filter(e => !e.startsWith(`${cardNum}:`)),
               `${cardNum}:${originZone}`,
             ],
+            // 🔴2026-12-19（報告 `93e06820`）＝候補から選んで場に出す経路だけ出自の印を付けていなかった
+            //   ＝「このシグニがトラッシュ（デッキ）から場に出た場合」が成立しなかった（`WX22-048` ほか）。
+            signi_played_from_trash: [...(newS.signi_played_from_trash ?? []).filter(x => x !== cardNum),
+              ...(originZone === 'trash' ? [cardNum] : [])],
+            signi_played_from_deck: [...(newS.signi_played_from_deck ?? []).filter(x => x !== cardNum),
+              ...(originZone === 'deck' ? [cardNum] : [])],
           };
         }
       }

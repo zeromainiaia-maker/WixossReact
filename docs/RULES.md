@@ -111,6 +111,7 @@
 | R-85 | コスト「**手札をすべて捨てる**」は**手札0枚でも払える**（0枚捨てたことになる）。「この方法で手札をN枚以上捨てた場合」の条件はその枚数で判定する | `signiActivateGate`／`lrigActivateGate` は `discardAll` で手札の枚数を見ない・`activatedDiscardCostRecord` が0枚を記録（`cost.discardAll` の8効果） | ✅（**2026-12-14 ユーザー裁定**＝索引H `O-590` を閉じた。golden `RULES R-85`） |
 | R-86 | **レゾナ・クラフトのシグニは「シグニ」**として扱う（「レゾナではない」「クラフトではない」と書く効果だけ除く）。逆（シグニ→レゾナ）・アシストルリグ→ルリグは緩めない | `src/utils/cardType.ts`（`cardTypeMatches`・`isSigniType`）＝2つの `matchesFilter` と engine 全体が使う | 🔴→✅（**2026-12-14**＝89か所が完全一致だった。golden「再発防止」が直書きを止める） |
 | R-87 | 「限定条件を得る」シグニは、得た限定条件を満たさないと**ルール処理でトラッシュ**（公式FAQ `WX21-024`） | `gainedRestrictionsFromUnder` → `planRestrictionLoss`（`R-48b` と同じ funnel） | 🔴→✅（**2026-12-14**） |
+| R-88 | 「**それぞれ共通する色を持たない**」は**2体（2枚）ずつ**見る＝同じ色の組が1つでもあれば不成立（緑・白・白は不成立）。無色は誰とも共通しない | `src/utils/pairwiseColors.ts` の `noPairSharesColor`（解決時・【常】の両方） | 🔴→✅（**2026-12-19**・報告 `01540850`＝3体全員に共通の色が無いかで見ていた） |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

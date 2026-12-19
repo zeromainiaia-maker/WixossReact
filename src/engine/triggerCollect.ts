@@ -8,6 +8,7 @@
  * 対象 timing: ON_TARGETED / ON_LRIG_GROW / ON_COIN_PAID（いずれも C1・2026-06-29 配線）
  *           / ON_SIGNI_POWER_ZERO_OR_LESS（R37・Stage2第2弾）/ ON_BLOOD_CRYSTAL_ARMOR（Stage2第3弾）。
  */
+import { hasRiseIcon } from '../utils/riseIcon';
 import { isSigniCard, isSigniType } from '../utils/cardType';
 import { addLoss, grantSurvives, keywordGrantAt, lossOfRemoved, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
@@ -2203,7 +2204,7 @@ export function resolveLeaveFieldDynamicFilters(
   const leftPower = parseInt((leftCard?.Power ?? '').replace(/[^\d]/g, ''), 10);
   const underNames = underCards
     .map(n => cardOf(cardMap, n))
-    .filter((c): c is CardData => !!c && !(c.EffectText ?? '').includes('【ライズ】'))
+    .filter((c): c is CardData => !!c && !hasRiseIcon(c))
     .map(c => c.CardName);
   const visit = (node: unknown): void => {
     if (!node || typeof node !== 'object') return;

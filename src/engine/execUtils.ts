@@ -1,6 +1,8 @@
+import { hasRiseIcon } from '../utils/riseIcon';
+import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard } from '../utils/cardType';
 import { grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
-import { cardHasAbilityIcon, isCrossZone, keySlotCardNums } from './effectEngine';
+import { cardHasAbilityIcon, filterIconGated, isCrossZone, keySlotCardNums } from './effectEngine';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
 import type { PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
@@ -1740,9 +1742,9 @@ export function matchesFilter(
   // 《クロスアイコン》を持つ（EffectText が《クロスアイコン》で始まる。cardHasCrossIcon と同基準・循環import回避のため inline）
   if (filter.hasCrossIcon && !(card.EffectText?.startsWith('《クロスアイコン》'))) return false;
   // 《ライズアイコン》を持つ（EffectText に【ライズ】を含む）
-  if (filter.hasRiseIcon && !(card.EffectText?.includes('【ライズ】'))) return false;
+  if (filter.hasRiseIcon && !hasRiseIcon(card)) return false;
   // 《ライズアイコン》を持たない（hasRiseIcon の否定）
-  if (filter.noRiseIcon && (card.EffectText?.includes('【ライズ】'))) return false;
+  if (filter.noRiseIcon && hasRiseIcon(card)) return false;
   // 🆕《リコレクトアイコン》を持たない（`noRiseIcon` と同じ印字判定の近似）。
   if (filter.noRecollectIcon && (card.EffectText?.includes('《リコレクトアイコン》'))) return false;
   // 出現条件アイコンを持たない（`WXDi-P07-041-E2`）＝【ライズ】／【ハーモニー】／【出現条件】のいずれも無い。
@@ -4349,10 +4351,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       if (nccSigni.length === 0) return false;
       if (cond.count !== undefined
           && (cond.filter ? nccSigni.length < cond.count : nccSigni.length !== cond.count)) return false;
-      const nccSets = nccSigni.map(n => new Set(splitColors(cardOf(ctx.cardMap, n)?.Color)));
-      const nccCommon = new Set(nccSets[0]);
-      for (const colors of nccSets.slice(1)) for (const c of nccCommon) if (!colors.has(c)) nccCommon.delete(c);
-      return nccCommon.size === 0;
+      return noPairSharesColor(nccSigni.map(n => splitColors(cardOf(ctx.cardMap, n)?.Color)));
     }
     // ⚠**汎用評価では素通りさせる（設計どおり）**＝「同時に何枚クラッシュされたイベントか」は
     // ExecCtx に無い情報で、実ゲートは収集時のインライン評価（`BattleScreen.tsx` の `oppCrashEventSize`）。
@@ -4700,7 +4699,8 @@ export function dropShadowedTargets(candidates: string[], scope: TargetScope, ct
       //   ⚠**この行を足さないと「常時シャドウ（過剰）」が「シャドウが一切効かない（過少）」へ裏返る**
       //     ＝条件を付けた瞬間に走査軸から外れる。印字能力とまったく同じ規則で評価する。
       const condShadowSources = [
-        ...(ctx.cardMap.get(n)?.effects ?? []),
+        // 🔴2026-12-19（ユーザー指摘）＝【絆常】《相手ターン》のシャドウ6枚が、絆を得ていなくても効いていた。
+        ...filterIconGated(ctx.cardMap.get(n)?.effects ?? [], ctx.otherState, n, ctx.cardMap),
         ...grantedEffectsOf(ctx.otherState, n),   // 🆕2026-10-24＝付与ぶんは `grantedEffectsOf` で読む（「能力を失う」「効果で得た能力を失う」を反映する唯一の入口）
       ];
       const hasCondShadow = condShadowSources.some(eff => {
@@ -5368,7 +5368,7 @@ export function matchesRiseFilter(
   if (!card) return false;
   // 《ライズアイコン》 → EffectText に【ライズ】があるか確認
   if ((filter as Record<string, unknown>).__requiresRiseIcon) {
-    return !!(card.EffectText?.includes('【ライズ】'));
+    return hasRiseIcon(card);
   }
   return matchesFilter(card, filter);
 }

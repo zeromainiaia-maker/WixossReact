@@ -55,7 +55,7 @@ WX15-036-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 
 WX15-039-E1	base/both	選択肢なし・差分: 相S対象0: パワー-4000
 WX16-003-E3	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4}}
 WX16-025-E1	base/both	選択肢なし・差分: 自手札対象: 自手札 → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX01-076:hand"]
-WX16-038-E1	base/both	選択肢なし・差分: 自デッキ上対象: 自デッキ[0] → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX15-032:deck"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自デッキ上対象"]
+WX16-038-E1	base/both	選択肢なし・差分: 自デッキ上対象: 自デッキ[0] → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX15-032:deck"] ; 自状態 signi_played_from_deck: なし → ["自デッキ上対象"]
 WX16-038-E2	nofield/both	選択肢なし・差分: 自デッキ上対象: 自デッキ[0] → 自シグニ1(上) ; 自状態 signi_placed_by_source: なし → {"自デッキ上対象":"自S源"} ; 自状態 signi_placed_origin_this_turn: なし → ["WX15-042:deck"]
 WX16-Re09-E1	base/both	選択肢なし・差分: 自S甲: パワー+3000 ; 自S甲: 付与[なし]→[PROTECTION_FILTERED:{"from":["any"],"sourceOwner":"opponent","duringOppTurn":true}] ; 自状態 ability_clock: なし → 4
 WX17-028-E2	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ ; 自デッキ上3: 自デッキ[2] → 自トラッシュ

@@ -1,3 +1,4 @@
+import { hasRiseIcon } from '../utils/riseIcon';
 import type { CardData, PlayerState } from '../types';
 import { cloneAcceSlots } from '../utils/acce';
 import { getCardNum, cardOf, getRiseRequirement, matchesRiseFilter, riseFieldTotal, type RiseRequirement } from './execUtils';
@@ -22,9 +23,9 @@ const withoutCard = (s: PlayerState, cardNum: string): PlayerState => ({
 });
 
 export function riseRequirementOfCard(cardNum: string, cardMap: Map<string, CardData>): RiseRequirement | null | 'none' {
-  const text = cardOf(cardMap, cardNum)?.EffectText ?? '';
-  if (!text.includes('【ライズ】')) return 'none';
-  return getRiseRequirement(text);
+  const card = cardOf(cardMap, cardNum);
+  if (!hasRiseIcon(card)) return 'none';
+  return getRiseRequirement(card?.EffectText ?? '');
 }
 
 /** 単体ライズ（場のシグニ1体の上に置くだけ）か。 */

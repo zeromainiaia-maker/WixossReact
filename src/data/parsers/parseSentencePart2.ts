@@ -679,7 +679,7 @@ export function parseSentencePart2(t: string): EffectAction | null {
   }
 
   // ---- 対戦相手のすべてのシグニを《サーバントＺＥＲＯ》にする ----
-  if (t.match(/対戦相手のすべてのシグニを《サーバントＺＥＲＯ》にする/)) {
+  if (t.match(/対戦相手のすべてのシグニを《サーバント　?ＺＥＲＯ》にする/)) {
     return { type: 'STUB', id: 'ALL_OPP_SIGNI_SERVANT_ZERO' } as StubAction;
   }
 

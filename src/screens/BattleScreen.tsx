@@ -1,3 +1,4 @@
+import { collectFieldMarks } from './battle/fieldMarks';
 import {useCallback, useEffect, useMemo, useState, useRef} from 'react';
 import { CHEER_ZONE, cheerCardOf, signiStackAt } from '../engine/cheerZone';
 import {supabase} from '../supabaseClient';
@@ -910,6 +911,19 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       op: collectContinuousGrantedKeywords(opS, myS, !myTurn, effectsMap, battleCardMap, effectivePowers),
     };
   }, [bs, effectsMap, battleCardMap, user.id, effectivePowers]);
+
+  // 🆕2026-12-19（報告 `8ecac206`）＝レベル・リミットが印字から変わっているときの印。
+  const fieldMarks = useMemo(() => {
+    if (!bs) return undefined;
+    const localIsHost = user.id === bs.host_id;
+    const [myS, opS] = localIsHost ? [bs.host_state, bs.guest_state] : [bs.guest_state, bs.host_state];
+    const myTurn = bs.active_user_id === user.id;
+    const printed = (num: string) => cards.find(c => c.CardNum === getCardNum(num));
+    return {
+      my: collectFieldMarks(myS, opS, myTurn, battleCardMap, effectsMap, printed),
+      op: collectFieldMarks(opS, myS, !myTurn, battleCardMap, effectsMap, printed),
+    };
+  }, [bs, effectsMap, battleCardMap, user.id, cards]);
 
   // CONTINUOUS コスト修正（CostIncreaseAction 効果を集計）＋ 遅延コスト増加（NEXT_OPP_TURN）
   const activeCostMods = useMemo(() => {
@@ -4462,7 +4476,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
         {/* 相手盤面 */}
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
           <HandCards cardNums={op.hand} cards={battleCards} faceDown />
-          <PlayerField state={op} cards={battleCards} isMe={false} getTrashCardActions={getOpTrashCardActions} getLrigTrashCardActions={getOpLrigTrashCardActions} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.op} />
+          <PlayerField state={op} cards={battleCards} isMe={false} getTrashCardActions={getOpTrashCardActions} getLrigTrashCardActions={getOpLrigTrashCardActions} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.op} fieldMarks={fieldMarks?.op} />
         </div>
 
         {/* 中央区切り */}
@@ -4470,7 +4484,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
 
         {/* 自分の盤面 */}
         <div style={{ border: C.borderSelf, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgSelf }}>
-          <PlayerField state={my} cards={battleCards} isMe={true} getSigniZoneActions={getMySigniZoneActions} getLrigDeckCardActions={getMyLrigDeckCardActions} getLrigFieldActions={getMyLrigFieldActions} getKeyPieceActions={getKeyPieceActions} getAssistLActions={() => getAssistActions('l')} getAssistRActions={() => getAssistActions('r')} getFreeZoneActions={getMyFreeZoneActions} getTrashCardActions={getMyTrashCardActions} getEnergyCardActions={getMyEnergyCardActions} closeZoneSignal={closeZoneSignal} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.my} />
+          <PlayerField state={my} cards={battleCards} isMe={true} getSigniZoneActions={getMySigniZoneActions} getLrigDeckCardActions={getMyLrigDeckCardActions} getLrigFieldActions={getMyLrigFieldActions} getKeyPieceActions={getKeyPieceActions} getAssistLActions={() => getAssistActions('l')} getAssistRActions={() => getAssistActions('r')} getFreeZoneActions={getMyFreeZoneActions} getTrashCardActions={getMyTrashCardActions} getEnergyCardActions={getMyEnergyCardActions} closeZoneSignal={closeZoneSignal} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.my} fieldMarks={fieldMarks?.my} />
           <HandCards cardNums={my.hand} cards={battleCards} getCardActions={getMyHandCardActions} />
         </div>
       </div>

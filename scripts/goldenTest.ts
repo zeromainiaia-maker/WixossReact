@@ -377,6 +377,8 @@ import { oppVirusChoiceNeeded, payRemoveOppVirus, payCharmTrash, payAcceTrash, o
 import { payTrapToHandCost } from '../src/screens/battle/trapToHandCost';
 import { cardCsvRelPaths, cardCsvPaths, variantsCsvPath, cardDataIndex, packOf, CARD_DATA_DIR } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 import { shouldGoToStartOnSignIn } from '../src/utils/authNav';
+import { collectFieldMarks } from '../src/screens/battle/fieldMarks';
+import { dropShadowedTargets as dropShadowedTargets1219 } from '../src/engine/execUtils';
 import { cardMatchesEffectSearch, isRuleNoteOnly, searchPage } from '../src/utils/cardSearch';
 import { isResumeEvent } from '../src/utils/resumeSync';
 import { signiPlaceableByLimit } from '../src/engine/placeLimitGate';
@@ -3895,7 +3897,9 @@ test('WX12-Re09: 場のシグニ3体の共通色がない間だけ基本15000＋
   };
 
   assertActive(mkState({ signi: ['WX12-Re09', colorless1, colorless2] }), '白/無色/無色');
-  assertActive(mkState({ signi: ['WX12-Re09', redGreen, white] }), '白/赤緑/白（多色を個別色へ分解）');
+  assertActive(mkState({ signi: ['WX12-Re09', redGreen, findSigniColor('黒')] }), '白/赤緑/黒（多色を個別色へ分解）');
+  // 🔴2026-12-19（報告 01540850）＝「それぞれ」は2体ずつ＝白が2体いれば成立しない（旧＝3体全員に共通の色が無ければ成立としていた）。
+  assertInactive(mkState({ signi: ['WX12-Re09', redGreen, white] }), '白/赤緑/白（2体が白で共通）');
   assertInactive(mkState({ signi: ['WX12-Re09', white, findSigniColor('白', ['WX12-Re09', white])] }), '3体に白が共通');
   assertInactive(mkState({ signi: ['WX12-Re09', whiteBlue, whiteGreen] }), '白/白青/白緑（多色にも白が共通）');
   assertInactive(mkState({ signi: ['WX12-Re09', colorless1, null] }), 'シグニ2体のみ');
@@ -50110,6 +50114,8 @@ test('続き392 WXDi-P09-002-E1: 使用条件を満たしたとき相手シグ�
   eq(JSON.stringify(result.otherState.deck.slice(victims.length)), JSON.stringify(originalDeck), '元のデッキ順は維持');
 }));
 
+// 効果を持たないシグニ2枚（札送りで【シャドウ】持ちに当たると対象にできず、無関係な変更で落ちる）。
+const vanillaPair1219 = () => POOL.filter(n => ['', '-'].includes(cardMap.get(n)?.EffectText ?? '')).slice(0, 2);
 test('続き392 WX24-D4-08-E1: ルリグ＋シグニ合計2体までの次回アタックを両方無効化', () => withSavedCursor(() => {
   const effect = parseCardEffects(cardMap.get('WX24-D4-08')!).find(e => e.effectId === 'WX24-D4-08-E1')!;
   eq(effect.action.type, 'NEGATE_ATTACK', 'NEGATE_ATTACK');
@@ -50125,7 +50131,7 @@ test('続き392 WX24-D4-08-E1: ルリグ＋シグニ合計2体までの次回ア
   ok((both.otherState.negated_attacks ?? []).includes(lrig), '相手ルリグの次回アタックを無効化');
   ok((both.otherState.negated_attacks ?? []).includes(signi), '相手シグニの次回アタックを無効化');
 
-  const signis = [fresh(), fresh()];
+  const signis = vanillaPair1219();
   const signiOnlyCtx = mkCtx({}, { signi: [signis[0], signis[1], null] }, 'WX24-D4-08');
   const signiOnly = run(effect.action, signiOnlyCtx);
   ok(signis.every(num => (signiOnly.otherState.negated_attacks ?? []).includes(num)), 'シグニだけの盤面でも2体とも解決');
@@ -50152,7 +50158,7 @@ test('続き392 WX24-P2-032-E1: ルリグ＋シグニ合計2体までが能力�
   ok((both.otherState.abilities_removed ?? []).includes(lrig), '相手ルリグが能力を失う');
   ok((both.otherState.abilities_removed ?? []).includes(signi), '相手シグニが能力を失う');
 
-  const signis = [fresh(), fresh()];
+  const signis = vanillaPair1219();
   const signiOnlyCtx = mkCtx({}, { signi: [signis[0], signis[1], null] }, 'WX24-P2-032');
   const signiOnly = run(remove, signiOnlyCtx);
   ok(signis.every(num => (signiOnly.otherState.abilities_removed ?? []).includes(num)), 'シグニだけの盤面でも2体とも解決');
@@ -94804,7 +94810,7 @@ test('2026-12-02 使うトークン（utils/cardTokens.ts）＝原文の名前�
   const nums = (n: string) => idx.tokensOf(packs.find(c => c.CardNum === n)!).map(t => t.CardNum).join(',');
   eq(nums('WX25-P1-034'), 'WX25-P1-TK6,WX25-P1-TK1,WX25-P1-TK2,WX25-P1-TK3,WX25-P1-TK4,WX25-P1-TK5', '🔴ヤミノ＝Ⅲ：ヤミノザンシと「ヤミノアーツのクラフト」5種');
   eq(nums('WX17-005'), 'WXDi-P07-TK01-A', '🔴全角の《サーバント　ＺＥＲＯ》で半角のトークン名を引けない');
-  eq(nums('WXK03-002'), 'WXK03-TK-01B', '🔴「クラフトの《落華流粋》」でトークンを引けない（同名のパックがある）');
+  eq(nums('WXK03-002'), 'WXK03-TK-01B,WXDi-P07-TK01-A', '🔴「クラフトの《落華流粋》」でトークンを引けない（同名のパックがある）');
   eq(nums('WX01-001'), '', 'トークンを使わないカードに出る');
   eq(nums('WXDi-P16-001A'), '', '🔴両面カードの裏面がトークンとして出る');
   // 全数＝両面の裏6枚以外のトークンは、どれかのカードから引ける
@@ -101823,7 +101829,7 @@ test('2026-10-01 デッキ編成の検索＝カード効果で絞り込む（部
   ok(src.includes('cardMatchesEffectSearch(c, effectSearch)') && src.includes('data-testid="search-effect"'), '🔴効果検索の欄が絞り込みに入っていない');
   ok(src.includes('data-testid="search-next-page"') && src.includes('data-testid="search-prev-page"') && !src.includes('filteredCards.slice(0, 200)'),
     '🔴検索結果が先頭200件で打ち切られている（ページ送りが無い）');
-  ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterTypes\(new Set\(\)\); setFilterColors\(new Set\(\)\); setFilterLevels\(new Set\(\)\); setFilterLrigType\(''\); setFilterClass\(''\);/.test(src)
+  ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterTypes\(new Set\(\)\); setFilterColors\(new Set\(\)\); setFilterLevels\(new Set\(\)\); setFilterCosts\(new Set\(\)\); setFilterLrigType\(''\); setFilterClass\(''\);/.test(src)
     && src.includes('data-testid="search-reset"'), '🔴絞込リセットがすべての条件を戻していない');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ）で絞る＝判定はデッキの適合チェックと同じ関数（再録も見る）。
   ok(src.includes('data-testid="search-format"') && src.includes('if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;'), '🔴フォーマットの絞り込みが無い／適合チェックと別の判定を使っている');
@@ -106152,6 +106158,101 @@ test('2026-12-16 デバッグ対戦：1P・2P の並べ方（縦／横）と手�
   ok((bsSrc.match(/layoutToggle=\{debugMode \?/g) ?? []).length === 2, '🔴デバッグ対戦の終了ダイアログ（セットアップ中・対戦中）に並べ方の切り替えが無い');
   const dbSrc = fs.readFileSync(join(root, 'src/screens/DebugBattleScreen.tsx'), 'utf-8');
   ok(dbSrc.includes("eq('deck_kind', 'cpu')") && dbSrc.includes('debug-deck-kind-'), '🔴デバッグ対戦で CPU デッキを選べない');
+});
+
+// ── 2026-12-19＝バグ報告のまとめ（v0.913）──────────
+test('2026-12-19 「それぞれ共通する色を持たない」は2体ずつ見る＝緑・白・白は不成立（報告 01540850）', () => {
+  const of = (c: string) => [...cardMap.values()].filter(x => x.Type === 'シグニ' && x.Color === c).map(x => x.CardNum);
+  const [g, w, r] = [of('緑'), of('白'), of('赤')];
+  const ev = (signi: string[]) => evalCondition({ type: 'NO_COMMON_COLOR_AMONG_FIELD_SIGNI', owner: 'self', count: 3 } as never, mkCtx({ signi } as never, {}));
+  eq(ev([g[0], w[0], w[1]]), false, '🔴緑・白・白で成立する');
+  eq(ev([g[0], w[0], r[0]]), true, '緑・白・赤は成立');
+  const ctx = mkCtx({ signi: [g[0], w[0], w[1]] } as never, {});
+  eq(checkActiveCondition({ type: 'NO_COMMON_COLOR_AMONG_FIELD_SIGNI', owner: 'self', count: 3 }, ctx.ownerState, ctx.otherState, true, cardMap), false, '🔴【常】側が緑・白・白で成立する');
+});
+
+test('2026-12-19 候補から選んでトラッシュから出したシグニの「トラッシュから場に出た場合」が成立する（報告 93e06820）', () => {
+  const ctx = { ...mkCtx({}, { signi: [SIGNI_P3000, null, null] }), cardMap: new InstanceMap<CardData>(cardMap) } as ExecCtx;
+  ctx.ownerState.trash = ['WX22-048#1', 'WX22-048#2'];
+  const eff = effectsMap.get('WX13-092')!.find(e => e.effectId === 'WX13-092-E1')!;
+  ctx.sourceCardNum = 'WX13-092'; ctx.triggeringCardNum = 'WX13-092';
+  let r = executeEffect(eff, ctx);
+  for (let i = 0; i < 5 && !r.done && r.pending; i++) {
+    const p = r.pending as { type: string };
+    const c = { ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs } as ExecCtx;
+    r = p.type === 'SELECT_SIGNI_ZONE' ? resumeSelectSigniZone(0, r.pending as never, c) : resumeSelectTarget(['WX22-048#1'], r.pending as never, c);
+  }
+  ok(r.ownerState.field.signi.some(s => s?.at(-1) === 'WX22-048#1'), '前提＝場に出た');
+  ok((r.ownerState.signi_played_from_trash ?? []).includes('WX22-048#1'), '🔴トラッシュから出た印が付かない');
+});
+
+test('2026-12-19 グピピ＝バトルでバニッシュしたシグニのライフバーストを自分が発動できる（報告 363907bb）', () => {
+  const eff = effectsMap.get('WXEX2-40')!.find(e => e.effectId === 'WXEX2-40-E1')!;
+  const burst = [...cardMap.values()].find(c => c.Type === 'シグニ' && /^：?カードを１枚引く。$/.test(c.BurstText ?? ''))!;
+  ok(!!burst, '前提＝1枚引くライフバースト');
+  const ctx = { ...mkCtx({}, {}), sourceCardNum: 'WXEX2-40', triggeringCardNum: burst.CardNum, effectsMap } as ExecCtx;
+  ctx.otherState.energy = [burst.CardNum];
+  const r = executeEffect(eff, ctx);
+  ok(!r.done && r.pending?.type === 'CHOOSE', '🔴発動するかを聞かない');
+  const before = r.ownerState.hand.length;
+  const yes = resumeChoose('activate', r.pending as never, { ...ctx, ownerState: r.ownerState, otherState: r.otherState });
+  eq(yes.ownerState.hand.length, before + 1, '🔴ライフバーストが発動しない');
+  ok(yes.otherState.energy.includes(burst.CardNum), 'カードは動かさない');
+  const no = resumeChoose('skip', r.pending as never, { ...ctx, ownerState: r.ownerState, otherState: r.otherState });
+  eq(no.ownerState.hand.length, before, '発動しないを選べる');
+});
+
+test('2026-12-19 《ライズアイコン》は【ライズ】で始まる札だけ・「ライズアイコン」で検索に出る（報告 fe6499fc）', () => {
+  for (const n of ['WXK02-051', 'WXK08-003', 'WXK03-033', 'WXDi-P07-041']) {
+    ok(!matchesFilter(cardMap.get(n)!, { hasRiseIcon: true }), `🔴${n} がライズ持ちになる`);
+    ok(matchesFilter(cardMap.get(n)!, { noRiseIcon: true }), `🔴${n} が「持たない」に入らない`);
+  }
+  ok(matchesFilter(cardMap.get('WX15-032')!, { hasRiseIcon: true }), 'オダノブはライズ持ち');
+  ok(cardMatchesEffectSearch(cardMap.get('WX15-032')!, 'ライズアイコン'), '🔴ライズ持ちが「ライズアイコン」で出ない');
+});
+
+test('2026-12-19 キーワードの印＝条件つき・本文で触れているだけの札には固定で出さない（報告 2fb99cb2）', () => {
+  const all = [...cardMap.values()];
+  const kw = (n: string) => getSigniStatusKeywords([n], all).join();
+  for (const n of ['WXK01-036', 'WXK01-074', 'WX07-042', 'WX19-028', 'WXDi-P04-035', 'WX26-P2-083', 'WXDi-CP02-060']) eq(kw(n), '', `🔴${n} に固定の印`);
+  eq(kw('WX13-030'), 'アサシン,ダブルクラッシュ', '【常】が2つ並ぶ札の印');
+  ok(kw('WX20-038').includes('アサシン'), '【ライズ】の後の【常】の印');
+  eq(kw('WXDi-P12-077'), 'シャドウ', '範囲つきの【シャドウ】の印');
+});
+
+test('2026-12-19 【絆常】は絆が無ければ印も効果も出ない（ユーザー指摘・キーワード14枚とバニッシュ先変更）', () => {
+  const ids = [...effectsMap.keys()].filter(n => !n.includes('#') && (effectsMap.get(n) ?? []).some(e => e.effectType === 'CONTINUOUS' && e.kizunaIcon && e.action.type === 'GRANT_KEYWORD'));
+  ok(ids.length >= 14, `前提＝【絆常】キーワードの札（${ids.length}）`);
+  const cm = new Map(cardMap);
+  for (const n of ids) cm.set(n, { ...cardMap.get(n)!, effects: effectsMap.get(n)! });
+  for (const n of ids) {
+    const st = (bonds: string[]) => ({ ...mkState({ signi: [n, null, null] }), bonds });
+    const name = cardMap.get(n)!.CardName; const op = mkState({ signi: [null, null, null] });
+    const kws = (bonds: string[]) => collectContinuousGrantedKeywords(st(bonds), op, false, effectsMap, cm)[n] ?? [];
+    ok(!kws([]).some(k => k.startsWith('シャドウ')), `🔴${n}：絆が無いのに印が出る`);
+    ok(kws([name]).some(k => k.startsWith('シャドウ')), `${n}：絆があるのに印が出ない`);
+  }
+  const n = 'WXDi-CP02-063';   // 【絆常】相手ターンの間【シャドウ（レベル２以下）】
+  const src = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Level === '1')!.CardNum;
+  const cand = (bonds: string[]) => dropShadowedTargets1219([n], 'opp_field', { ...mkCtx({}, { signi: [n, null, null] } as never), cardMap: cm, sourceCardNum: src,
+    otherState: { ...mkState({ signi: [n, null, null] }), bonds } } as ExecCtx).length;
+  eq(cand([]), 1, '🔴絆が無いのにシャドウで対象に取れない');
+  eq(cand([cardMap.get(n)!.CardName]), 0, '絆があればシャドウが効く');
+  const src2 = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
+  eq((src2.match(/filterIconGated\(effectsMap\.get\(n\)/g) ?? []).length, 3, '🔴バニッシュ先変更（WXDi-CP02-072）が絆を見ない経路がある');
+});
+
+test('2026-12-19 レベル・リミットの変動の印（報告 8ecac206）', () => {
+  const n = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Level === '2')!.CardNum;
+  const lrig = [...cardMap.values()].find(c => c.Type === 'ルリグ' && c.Limit === '6')!.CardNum;
+  const base = mkState({ signi: [n, null, null] });
+  const st = { ...base, field: { ...base.field, lrig: [lrig] } };
+  const op = mkState({ signi: [null, null, null] });
+  const marks = (s: PlayerState) => collectFieldMarks(s, op, true, cardMap, effectsMap, x => cardMap.get(x));
+  eq(JSON.stringify(marks(st)), JSON.stringify({ levels: {} }), '変わっていなければ何も出さない');
+  const ch = marks({ ...st, temp_level_mods: [{ cardNum: n, delta: -1 }], lrig_limit_mod: 2 } as PlayerState);
+  eq(JSON.stringify(ch.levels[n]), JSON.stringify({ now: 1, up: false }), '🔴レベル');
+  eq(JSON.stringify(ch.limit), JSON.stringify({ now: 8, up: true }), '🔴リミット');
 });
 
 void (async () => {
