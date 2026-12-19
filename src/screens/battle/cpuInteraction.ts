@@ -12,6 +12,7 @@ import { isNameDeclareChoose, pickCpuDeclaredName } from './cpuDeclareName';
 import type { CpuEnergyReserve } from './cpuActivate';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
 import { canAffordDeclarationCost, type DeclarationScalingCost } from './cpuDeclarationCost';
+import { bestCrossZones } from './cpuCrossSlot';
 import { cpuCrossKeep, cpuLevelKeep, cpuLrigLevelOf } from './cpuHandLimit';
 
 /**
@@ -622,9 +623,18 @@ export function pickCpuEmptySigniZone(
      */
     hostile?: boolean;
   },
+  /**
+   * 🆕2026-12-20（ユーザー指摘）＝自分の場へ出す札（クロスできるゾーンを選ぶ＝`bestCrossZones`）。
+   *   **相手のターン**は正面を塞ぐほうが先・クロスは同点のときだけ／それ以外はクロスが先。
+   */
+  placing?: { cardNum: string; cardMap: Map<string, CardData>; policy?: CpuPolicy },
 ): number | null {
-  const empties = [0, 1, 2].filter(zi => !(target.field.signi[zi]?.length));
-  if (empties.length === 0) return null;
+  const all = [0, 1, 2].filter(zi => !(target.field.signi[zi]?.length));
+  if (all.length === 0) return null;
+  const cross = placing && !facing?.hostile && (placing.policy ?? DEFAULT_CPU_POLICY).crossSlotValue > 0
+    ? bestCrossZones(all, placing.cardNum, target, placing.cardMap) : all;
+  // 並べ替えだけ（クロスできるゾーンを先頭へ）＝相手のターンは下の `find` が正面を塞ぐゾーンを優先する。
+  const empties = facing?.facingTurn ? [...cross, ...all.filter(z => !cross.includes(z))] : cross;
   if (facing) {
     // ⚠盤面は左右反転＝ゾーン zi の正面は相手の 2 - zi。
     const front = (zi: number) => facing.state.field.signi[2 - zi]?.length ? 2 - zi : -1;

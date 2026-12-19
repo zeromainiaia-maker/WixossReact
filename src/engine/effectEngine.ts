@@ -5631,6 +5631,26 @@ export function isCrossZone(state: PlayerState, zoneIdx: number, cardMap?: Map<s
   return cardMap ? (collectCrossStates(state, cardMap)[zoneIdx] ?? false) : false;
 }
 
+/**
+ * 🆕2026-12-20（ユーザー指摘「CPU が右側のシグニを左端のゾーンに置く」）＝**クロス条件文を位置の条件に読んだもの**。
+ *   外側＝どれか1つを満たせばよい／内側＝全部満たす。`offset`＝相方がいるゾーンの差（「の左」＝+1／「の右」＝-1）。
+ *   ⚠クロスしているかの判定は `collectCrossStates`＝こちらは「まだクロスできるか」を数える側（CPU の置き場所）だけが使う。
+ */
+export function crossPartnerSlots(card: CardData | undefined): { offset: 1 | -1; names: string[] }[][] {
+  const text = getCrossConditionText(card)?.replace(/（[^）]*）/g, '');
+  if (!text) return [];
+  const slots = [...text.matchAll(/((?:《[^》]+》か?)+)の([左右])/g)].map(m => ({
+    offset: (m[2] === '左' ? 1 : -1) as 1 | -1,
+    names: [...m[1].matchAll(/《([^》]+)》/g)].map(n => normalizeCrossName(n[1])),
+  }));
+  return text.includes('かつ') ? [slots] : slots.map(s => [s]);
+}
+
+/** カード名がクロス条件文の相方の名前のどれかか（表記揺れは `normalizeCrossName`）。 */
+export function matchesCrossPartnerName(card: CardData | undefined, names: readonly string[]): boolean {
+  return !!card && names.includes(normalizeCrossName(card.CardName));
+}
+
 export function collectCrossStates(playerState: PlayerState, cardMap: Map<string, CardData>): boolean[] {
   const result = [false, false, false];
   for (let z = 0; z < 3; z++) {

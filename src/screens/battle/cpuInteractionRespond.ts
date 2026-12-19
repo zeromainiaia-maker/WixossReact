@@ -161,7 +161,8 @@ export function decideCpuInteractionResponse(
     }
     const emptyZone = pickCpuEmptySigniZone(tgtState, tgtIsCpu
       ? { state: tgtIsHost ? d.guestState : d.hostState, facingTurn: d.activePlayerId !== undefined && !cpuTurnNow }
-      : { state: cpuSt, facingTurn: cpuTurnNow, hostile: true });
+      : { state: cpuSt, facingTurn: cpuTurnNow, hostile: true },
+    { cardNum: inter.cardNum, cardMap: d.cardMap, policy: cpuCtx.policy });
     // ⚠**空きが無ければ答えない**（従来も `return` して何もしなかった）。
     if (emptyZone === null) return null;
     return inter.type === 'SELECT_SIGNI_ZONE'

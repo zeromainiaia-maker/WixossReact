@@ -8,6 +8,7 @@ import {
 } from '../../engine/effectExecutor';
 import type { ExecResult } from '../../engine/execUtils';
 import { cardOf } from '../../engine/execUtils';
+import { crossSlotScore } from './cpuCrossSlot';
 import { checkActiveCondition, collectCrossStates, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
 import { onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
@@ -536,8 +537,11 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   // 🆕2026-12-19（報告 cf92d815）＝ドライブ状態のルリグはアタックできない＝このターンのルリグのアタック1回ぶんを引く。
   const rideLoss = pol.driveTriggers > 0 && preAttackNow && riding(cpu) && !cpu.field.lrig_down && !cpu.field.lrig_frozen
     ? -W.turnDamage * guardedHalf : 0;
+  // 🆕2026-12-20（ユーザー指摘）＝クロスのシグニをクロスできないゾーンに置かない（手札の相方を見るのは自分の側だけ）。
+  const crossSlot = pol.crossSlotValue > 0
+    ? (crossSlotScore(cpu, ctx.cardMap, cpu.hand) - crossSlotScore(opp, ctx.cardMap)) * pol.crossSlotValue : 0;
   return fieldValue(cpu) - fieldValue(opp)
-    + spellCount + trashFuel + rideLoss
+    + spellCount + trashFuel + rideLoss + crossSlot
     + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
     + lethal
@@ -609,7 +613,8 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       return resumeLookAndReorder(r.order, r.trash, pending, ctx, r.bottom);
     }
     case 'SELECT_ZONE': {
-      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true });
+      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true },
+        { cardNum: pending.cardNum, cardMap: ctx.cardMap, policy: lctx.policy });
       return z === null ? null : resumeSelectZone(z, pending, ctx);
     }
     case 'SELECT_SIGNI_ZONE': {
@@ -618,7 +623,8 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
           ? resumeSelectSigniZone(pickRiseOntoZone(pending.riseOnto, pending.owner === 'self' ? ctx.ownerState : ctx.otherState, ctx.cardMap), pending, ctx)
           : null;
       }
-      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true });
+      const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true },
+        { cardNum: pending.cardNum, cardMap: ctx.cardMap, policy: lctx.policy });
       return z === null ? null : resumeSelectSigniZone(z, pending, ctx);
     }
     case 'SELECT_VIRUS_ZONE':

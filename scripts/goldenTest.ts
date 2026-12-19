@@ -45,6 +45,8 @@ import { allowedLifeCrashCount, battleCrashCause, collectLifeCrashPreventions } 
 import { cardHasAbilityIcon, cardHasCrossIcon, collectOppExtraGuardFromHand } from '../src/engine/effectEngine';
 import { hasAcceIcon } from '../src/utils/acceIcon';
 import { applyDeclaredZoneClassOverride, evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
+import { crossSlotScore } from '../src/screens/battle/cpuCrossSlot';
+import { crossPartnerSlots } from '../src/engine/effectEngine';
 import { fieldEffectBanishRedirectToTrash, collectDrawLimits, collectCrossStates, filterIconGated, divertRestrictedEnergyPlacements } from '../src/engine/effectEngine';
 import { collectOppLrigAttackExtraCost, matchesStateFilter, collectOppEnergyColorRestriction, collectEnergyCostSubstitutes } from '../src/engine/effectEngine';
 // 5.3 O-60 第3・第4バッチ＝payload 化した収集経路（旧実装は全部 EffectText を regex で読んでいた）。
@@ -34739,6 +34741,38 @@ test('2026-12-14 報告 014a8307／5af7b64c：CPU はクロスの相方をエナ
   eq(ben([1, 2], true), true, '🔴《ヘブン》が起こせるのにアタックの得が無いと見る');
   eq(ben([2], true), false, '🔴もう片方がアタックできないのに《ヘブン》を見込む');
   eq(ben([1, 2], false), false, '旧挙動（crossAwareEval=0）で得があると見た');
+}));
+
+test('2026-12-20 CPU：クロスのシグニをクロスできないゾーンに置かない（右側のシグニを左端に置いていた）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  // 《Ｆ・Ｍ》＝左側・《Ｄ・Ｐ》＝右側（隣り合えばクロス）。
+  const FM = 'WX08-041#1', DP = 'WX08-065#1', X = 'WD01-013#1';
+  eq(crossPartnerSlots(cm.get(DP)).map(o => o.map(s => s.offset).join()).join('|'), '-1', '前提崩れ＝《Ｄ・Ｐ》は右側のシグニでない');
+  const score = (signi: (string | null)[], hand: string[] = []) => crossSlotScore(mkState({ signi }), cm, hand);
+  ok(score([DP, null, null]) < score([null, DP, null]), '🔴右側のシグニを左端に置いても減点しない');
+  ok(score([null, null, FM]) < score([FM, null, null]), '🔴左側のシグニを右端に置いても減点しない');
+  ok(score([DP, null, null], [FM]) < score([DP, null, null]), '🔴手札に相方がいるのに減点が大きくならない');
+  ok(score([X, DP, null], [FM]) < score([null, DP, X], [FM]), '🔴相方の場所を別のシグニで塞いでも減点しない');
+  ok(score([FM, DP, null]) > score([FM, null, DP]), '🔴クロスしている並びの点が高くない');
+  // 条件文の全数＝位置が1つも読めないクロスのシグニがいない・読んだ名前はクロス条件文と同じ判定になる。
+  for (const c of cardMap.values()) if (c.Type === 'シグニ' && cardHasCrossIcon(c as CardData)) {
+    const opts = crossPartnerSlots(c as CardData);
+    ok(opts.length > 0 && opts.every(o => o.every(s => s.names.length > 0)), `🔴クロスの位置が読めない: ${c.CardNum}`);
+  }
+  // 採点＝ほかの項を同じにそろえた盤面で、右側のシグニは左端が一番低い。旧挙動（0）は3ゾーン同点。
+  const lctx = (policy?: CpuPolicy) => ({ cardMap: cm, effectsOf: (id: string) => em.get(id) ?? [], policy }) as never;
+  // ⚠手札は `mkState` を呼ぶたびに変わる＝盤面は1つに固定して場だけ差し替える。
+  const me = mkState({}), op = mkState({});
+  const ev = (z: number, p?: CpuPolicy) => evaluateBoard({ ...me, field: { ...me.field, signi: [0, 1, 2].map(i => i === z ? [DP] : null) } } as PlayerState, op, lctx(p));
+  ok(ev(0) < ev(1) && ev(1) === ev(2), '🔴盤面の採点がクロスの置き場所を見ていない');
+  eq(ev(0, CPU_POLICIES['legacy-crossslot']), ev(1, CPU_POLICIES['legacy-crossslot']), '前提崩れ＝旧挙動がゾーンを区別している');
+  // 効果で場に出すゾーン。
+  const open = { state: mkState({}), facingTurn: false };
+  eq(pickCpuEmptySigniZone(mkState({}), open, { cardNum: DP, cardMap: cm }), 1, '🔴効果で出す右側のシグニを左端に置く');
+  eq(pickCpuEmptySigniZone(mkState({ signi: [null, FM, null] }), open, { cardNum: DP, cardMap: cm }), 2, '🔴場の相方の右に置かない');
+  // 相手のターンは、アタックできる相手の正面（自分のゾーン0）を塞ぐほうが先。
+  eq(pickCpuEmptySigniZone(mkState({}), { state: mkState({ signi: [null, null, X] }), facingTurn: true }, { cardNum: DP, cardMap: cm }), 0, '🔴相手のターンに正面を塞ぐほうを優先しない');
 }));
 
 test('2026-12-14 S-37 クロス状態は盤面から判定する（field.cross_state は対戦の流れで書かれない）／《爆打》の【ランサー】', () => withSavedCursor(() => {
