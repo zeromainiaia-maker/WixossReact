@@ -4506,7 +4506,7 @@
 | WXK05 | WXK05-062 魔海の赤将　ウルージ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
 | WXK05 | WXK05-063 円英の流体　ハーゲン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
 | WXK05 | WXK05-067 コードイート　ミズマン | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
-| WXK05 | WXK05-068 コートイート　バケプリ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
+| WXK05 | WXK05-068 コードイート　バケプリ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
 | WXK05 | WXK05-069 幻怪　タンコロ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
 | WXK05 | WXK05-073 幻水　ミドカメ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
 | WXK05 | WXK05-074 幻水　ネコケロ | OK | 原文 → JSON → engine → 画面・CPU の経路で照合。 |
