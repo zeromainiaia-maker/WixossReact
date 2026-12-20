@@ -59,7 +59,7 @@ import {MAYU_ENCOUNTER_A} from './battle/mayuEncounter';
 import {computeEffectiveLrigLimit} from './battle/lrigLimit';
 import {resolveNegateEscapeChoice} from './battle/attackNegation';
 import {moveFieldSigniFacedown, scheduleTurnEndFacedownReturns} from '../engine/facedownSigni';
-import {PHASE_LABEL, PHASE_BTN, NON_TURN_PLAYER_PHASES, WAITING_MSG} from './battle/uiConstants';
+import {PHASE_LABEL, NON_TURN_PLAYER_PHASES, WAITING_MSG} from './battle/uiConstants';
 import {SetupPhaseView} from './battle/SetupPhaseView';
 import type {BattleModalCtx, CutinCandidate} from './battle/modals/types';
 import {GrowModal} from './battle/modals/GrowModal';
@@ -106,6 +106,7 @@ import {useArtsModal} from './battle/hooks/useArtsModal';
 import {useSpellCast} from './battle/hooks/useSpellCast';
 import {useKeyModals} from './battle/hooks/useKeyModals';
 import {useAssistModals} from './battle/hooks/useAssistModals';
+import {phaseButtonLabel} from './battle/attackStepPhase';
 import {markMainPhaseAct, needsMainPhaseSkipConfirm} from './battle/mainPhaseAct';
 import {dropAssistRolesOfRow} from '../utils/deckAssistFormat';
 import {buildVariantNumIndex} from '../utils/cardSearch';
@@ -4398,7 +4399,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
               visibility: (bs.effect_stack || bs.pending_effect || loading || my.pending_signi_battle) ? 'hidden' : 'visible',
             }}
           >
-            {PHASE_BTN[bs.turn_phase]}
+            {phaseButtonLabel(bs.turn_phase, bs.turn_count)}
           </button>
           )
         ) : (

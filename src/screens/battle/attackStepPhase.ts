@@ -1,5 +1,5 @@
 import type { PlayerState, TurnPhase } from '../../types';
-import { PHASE_NEXT } from './uiConstants';
+import { PHASE_BTN, PHASE_NEXT } from './uiConstants';
 
 /**
  * 「〈X〉フェイズ／ステップをスキップする」の受け皿＝**フェイズごとの封じ id 表**（§6.4 O-3）。
@@ -84,6 +84,14 @@ export function resolveNextPhaseAfterMain(
   if (turnCount === 1) return 'END';
   return resolveNextPhaseWithSkips('MAIN', turnPlayer, contBlocked);
 }
+
+/** 先攻1ターン目のメインフェイズか（＝`R-23` で次がエンドフェイズになる）。 */
+export const skipsAttackPhaseOnFirstTurn = (phase: TurnPhase, turnCount: number): boolean =>
+  phase === 'MAIN' && resolveNextPhaseAfterMain(turnCount, {}) === 'END';
+
+/** フェイズ移動ボタンの文字（2026-12-21 ユーザー要望＝アタックフェイズが無い1ターン目は「エンドフェイズへ」）。 */
+export const phaseButtonLabel = (phase: TurnPhase, turnCount: number): string =>
+  skipsAttackPhaseOnFirstTurn(phase, turnCount) ? 'エンドフェイズへ' : PHASE_BTN[phase];
 
 /**
  * 「追加のアタックフェイズ」（`ADD_EXTRA_ATTACK_PHASE`・§6.4 O-3）を1件消化する。

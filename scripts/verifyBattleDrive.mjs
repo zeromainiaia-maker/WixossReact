@@ -62219,6 +62219,27 @@ scenarios.mainPhaseSkipConfirm = {
 };
 order.push('mainPhaseSkipConfirm');
 
+// 2026-12-21＝先攻1ターン目はアタックフェイズが無い＝ボタンと確認文が「エンドフェイズ」になり、押すと END へ進む。
+scenarios.firstTurnEndButton = {
+  title: '2026-12-21 1ターン目のメインフェイズのボタンは「エンドフェイズへ」',
+  spec: { ...scenarios.mainPhaseSkipConfirm.spec, top: { active: 'host', turn_phase: 'MAIN', turn_count: 1 } },
+  async drive(page, H) {
+    await page.waitForTimeout(2000);
+    await page.evaluate(() => { window.__keepMainSkip = true; });
+    const btn = name => page.getByRole('button', { name, exact: true });
+    if (await btn('アタックフェイズへ').count()) return { pass: false, detail: '🔴1ターン目に「アタックフェイズへ」が出ている' };
+    await page.screenshot({ path: 'scratchpad-verify/firstTurnEndButton-0.png' });
+    await btn('エンドフェイズへ').first().click(); await page.waitForTimeout(1200);
+    const dialog = page.getByTestId('main-skip-confirm');
+    const text = (await dialog.innerText().catch(() => '')).replace(/\s+/g, '');
+    if (!text.includes('このままエンドフェイズに入りますか？')) return { pass: false, detail: `🔴確認文が違う ${text}` };
+    await dialog.getByRole('button').last().click(); await page.waitForTimeout(2500);
+    const phase = (await H.queryState())?.turnPhase;
+    return { pass: phase === 'END', detail: `${phase === 'END' ? '' : '🔴'}ボタン「エンドフェイズへ」→ 確認 → ${phase}` };
+  },
+};
+order.push('firstTurnEndButton');
+
 // 2026-12-20（報告 d63134b1・5d25e03e・a3c15151）＝デッキ作成で名前→フォーマット→センタールリグ／絞り込みの初期設定／キーはアシスト左右なし。
 scenarios.deckCreateFormatCenter = {
   title: '2026-12-20 デッキ作成（フォーマット・センタールリグ）と編成の絞り込みの初期設定・アシスト左右のボタン',

@@ -265,7 +265,7 @@ import { applyPhaseEntryState } from '../src/screens/battle/phaseEntry';
 import { resolveTurnEndStepOne } from '../src/screens/battle/turnEndStepOne';
 import { applyMulligan } from '../src/screens/battle/mulligan';
 import { buildLrigSetupState } from '../src/screens/battle/lrigSetup';
-import { resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase';
+import { phaseButtonLabel, resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase';
 import { CPU_GUARD_KEEP_VALUE, isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickCpuLookReorder, pickCpuSearch, pickCpuVirusZone, pickCpuTargets, targetBeatsFrontBy, targetIntentFor, targetIntentOf, targetIsUp, targetKillableBy } from '../src/screens/battle/cpuInteraction';
 import { assignLrigRole, autoAssignLrigRoles, deckLrigSetupProblem, isStartingLrig, lrigRoleBlockReason, lrigRoleOf, lrigRolesOfRow, pruneLrigRoles, resolveDeckLrigSetup } from '../src/utils/deckLrigSetup';
 import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../src/utils/cardSearch';
@@ -93713,6 +93713,8 @@ test('§5.6 C-9 R-23 先攻1ターン目はアタックフェイズだけ飛ば�
   eq(resolveNextPhaseAfterMain(1, blank), 'END', '🔴先攻1ターン目にアタックフェイズへ進んだ');
   eq(resolveNextPhaseAfterMain(2, blank), 'ATTACK_ARTS', '2ターン目以降のアタックフェイズを飛ばした');
   eq(resolveNextPhaseAfterMain(3, blank), resolveNextPhaseWithSkips('MAIN', blank), '効果によるスキップの判定と食い違う');
+  // 2026-12-21＝ボタンの文字も行き先に合わせる（1ターン目のメインだけ「エンドフェイズへ」）
+  eq([phaseButtonLabel('MAIN', 1), phaseButtonLabel('MAIN', 2), phaseButtonLabel('GROW', 1)].join(), 'エンドフェイズへ,アタックフェイズへ,メインフェイズへ', '🔴フェイズ移動ボタンの文字');
   const battle = battleScreenSource();
   const cpuMain = battle.slice(battle.indexOf("// ─── MAINフェイズ：シグニを手札から召喚"), battle.indexOf("// ─── ATTACK_ARTSフェイズ："));
   ok(cpuMain.length > 0, '前提崩れ＝CPU のメインフェイズの区間が見つからない');

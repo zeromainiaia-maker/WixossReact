@@ -6,6 +6,7 @@ import { collectGrowCostReductions, resolveForcedSigniAttack } from '../../../en
 import { C } from '../../../components/BoardComponents';
 import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes } from '../costs';
 import { energyPoolCardNums } from '../energyPaySource';
+import { skipsAttackPhaseOnFirstTurn } from '../attackStepPhase';
 import type { BattleModalCtx } from './types';
 
 interface PhaseConfirmDialogsProps {
@@ -32,7 +33,7 @@ interface PhaseConfirmDialogsProps {
 }
 
 export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
-  const { my, op, isMyTurn, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
+  const { bs, my, op, isMyTurn, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { showEnergySkipConfirm, setShowEnergySkipConfirm, showGrowSkipConfirm, setShowGrowSkipConfirm,
     showMainSkipConfirm, setShowMainSkipConfirm, showUpkeepPayConfirm, showSigniAttackSkipConfirm, setShowSigniAttackSkipConfirm,
     showMustAttackWarning, setShowMustAttackWarning, showRemoveBlockedWarn, setShowRemoveBlockedWarn,
@@ -94,7 +95,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               メインフェイズに行動をしていません。
             </p>
             <p style={{ color: C.text, fontSize: 14, margin: '0 0 20px' }}>
-              このままアタックフェイズに入りますか？
+              このまま{skipsAttackPhaseOnFirstTurn(bs.turn_phase, bs.turn_count) ? 'エンドフェイズ' : 'アタックフェイズ'}に入りますか？
             </p>
             <div style={{ display: 'flex', gap: 10 }}>
               <button onClick={() => setShowMainSkipConfirm(false)}
