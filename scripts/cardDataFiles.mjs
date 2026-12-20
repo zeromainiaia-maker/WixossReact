@@ -5,6 +5,7 @@
 //     ・`<パック番号>.csv`（例 `WX01.csv` / `WXDi-P11.csv` / `WX24-P1.csv`）＝列はすべて同じ20列
 //     ・`_TK.csv`＝トークン・クラフト（デッキに入れない／対戦中は常時ロードする）
 //     ・`_Variants.csv`＝再録・別絵柄（CardNum/CardName/ImgURL の3列）
+//     ・`_Texts.csv`＝フリガナとフレーバーテキスト（全番号・カードではないので `cardCsvPaths` には入れない）
 //     ・`index.json`＝**並び順の正本**（全カードの並び＝packs の順に連結した順）。アプリ（`App.tsx`）も
 //       これを fetch してから各 CSV を取りに行く＝**パックの CSV を足したら index.json にも載せる**
 //       （`node scripts/cardDataIndex.mjs` が足す。golden が「フォルダと index の食い違い」を検出する）。
@@ -46,6 +47,8 @@ export function packCsvPaths() {
 }
 export function tokenCsvPath() { return join(CARD_DATA_DIR, cardDataIndex().tokens); }
 export function variantsCsvPath() { return join(CARD_DATA_DIR, cardDataIndex().variants); }
+/** フリガナとフレーバーテキスト（CardNum/Furigana/FlavorText）。取り込みは `importCardTexts.mjs`。 */
+export function textsCsvPath() { return join(CARD_DATA_DIR, cardDataIndex().texts); }
 
 /**
  * カード本体の CSV（パック全部＋既定でトークン）。旧 `CardData_Sheet1..N.csv` ＋ `CardData_TK.csv` の置き換え。

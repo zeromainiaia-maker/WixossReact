@@ -1,6 +1,7 @@
 import type { CardData } from '../types';
 import { hasRiseIcon } from './riseIcon';
 import { hasAcceIcon } from './acceIcon';
+import { cardNameMatchesQuery, furiganaOf, normalizeCardNameQuery } from './cardTexts';
 import erratumArtCards from '../data/erratumArtCards.json';
 
 // 🆕カード番号検索は「避難先（`CardData_Variants.csv`）の番号」にも当てる（2026-09-20 ユーザー要望）。
@@ -34,17 +35,23 @@ export function buildVariantNumIndex(variantCards: CardData[]): Map<string, stri
 export function matchedVariantNums(card: CardData, search: string, index: Map<string, string[]>): string[] {
   if (!search) return [];
   const q = search.toUpperCase();
-  return (index.get(card.CardName) ?? []).filter(n => n.toUpperCase().includes(q));
+  // 🆕2026-12-21＝別絵柄に印刷された別の名前の読み（例「フダヒキカモネ」＝PR-150）でも引ける。
+  //   本体の名前・読みに当たっているときは、別絵柄の番号を理由として出さない。
+  const kana = normalizeCardNameQuery(search);
+  const byReading = kana !== '' && !cardNameMatchesQuery(card.CardName, search, card.CardNum);
+  return (index.get(card.CardName) ?? []).filter(n => n.toUpperCase().includes(q)
+    || (byReading && normalizeCardNameQuery(furiganaOf(n)).includes(kana)));
 }
 
 /**
  * 検索語がこのカードに当たるか。
- * - カード名は従来どおり**そのまま**の部分一致（日本語なので大小の概念が無い）。
+ * - カード名とフリガナの部分一致（2026-12-21 ユーザー要望）。ひらがな／カタカナ・全角／半角・空白と中黒の違いは無視する。
  * - 番号は本体・避難先とも**大文字小文字を無視**する（`wx01` でも引けるようにする）。
  */
 export function cardMatchesSearch(card: CardData, search: string, index: Map<string, string[]>): boolean {
   if (!search) return true;
   if (card.CardName.includes(search)) return true;
+  if (normalizeCardNameQuery(search) !== '' && cardNameMatchesQuery(card.CardName, search, card.CardNum)) return true;
   if (card.CardNum.toUpperCase().includes(search.toUpperCase())) return true;
   return matchedVariantNums(card, search, index).length > 0;
 }

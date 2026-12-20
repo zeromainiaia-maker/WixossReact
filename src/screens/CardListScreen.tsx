@@ -1,4 +1,5 @@
 import { screenBottomPad } from '../utils/screenPadding';
+import { CardFurigana, CardFlavor } from '../components/CardTextParts';
 import { ExpandedCardFooter, closeOnBlank } from '../components/ExpandedCardFooter';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchListOrder, sortByListOrder } from '../data/listOrder';
@@ -105,7 +106,7 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
               <MisprintBadge card={artCard ?? card} size={30} />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <p style={{ fontSize: '14px', fontWeight: 'bold', textAlign: 'center', color: '#fff', margin: 0 }}>{card.CardName}</p>
+              <div><CardFurigana card={artCard ?? card} /><p style={{ fontSize: '14px', fontWeight: 'bold', textAlign: 'center', color: '#fff', margin: 0 }}>{card.CardName}</p></div>
               {hasLB && <span style={{ fontSize: '10px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '4px', padding: '2px 6px', fontWeight: 'bold' }}>LB</span>}
               <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={20} />
             </div>
@@ -130,6 +131,7 @@ export default function CardListScreen({ cards, variantCards, tkCards, favorites
                 <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}><MisprintText text={card.BurstText} card={artCard ?? card} field="BurstText" /></p>
               </div>
             )}
+            <CardFlavor card={artCard ?? card} />
             <ExpandedCardFooter cardNum={shownCardNum(card.CardNum)} onClose={() => setExpandedCardNum(null)} />
           </div>
         </div>

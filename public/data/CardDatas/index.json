@@ -627,5 +627,6 @@
   }
  ],
  "tokens": "_TK.csv",
- "variants": "_Variants.csv"
+ "variants": "_Variants.csv",
+ "texts": "_Texts.csv"
 }

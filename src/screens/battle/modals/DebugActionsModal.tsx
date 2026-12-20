@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { CardData, PlayerState } from '../../../types';
 import { PEEK_UI_ATTR } from '../ChoicePeek';
+import { cardNameMatchesQuery } from '../../../utils/cardTexts';
 import { DEBUG_ACTIONS, debugCandidates, debugDeclarePool, type DebugActionId } from '../debugActions';
 
 interface Props {
@@ -56,7 +57,7 @@ export function DebugActionsModal({ open, onClose, my, cardMap, allCards, busy, 
   const declareKind = action?.declare;
   // 検索のたびに数千枚を絞るだけ＝メモ化しない。
   const q = query.trim();
-  const nameHits = q && declareKind ? debugDeclarePool(allCards, declareKind).filter(c => c.CardName?.includes(q)).slice(0, 80) : [];
+  const nameHits = q && declareKind ? debugDeclarePool(allCards, declareKind).filter(c => cardNameMatchesQuery(c.CardName ?? '', q, c.CardNum)).slice(0, 80) : [];
 
   if (!open) return null;
   const close = () => { setActionId(null); setDeclarePick(null); setQuery(''); onClose(); };

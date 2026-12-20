@@ -24,6 +24,7 @@ import { shouldGoToStartOnSignIn } from './utils/authNav';
 import { cardImageUrl } from './utils/cardImageUrl';
 import { defaultArtNum, withArt } from './utils/cardArtVariants';
 import { setTokenCatalog } from './utils/cardTokens';
+import { setCardTexts } from './utils/cardTexts';
 import DebugBattleScreen, { type DebugRoom } from './screens/DebugBattleScreen';
 import { DEBUG_GUEST_ID, DEBUG_FRAME_EXIT_MESSAGE, parseDebugFrameParams } from './utils/debugBattle';
 
@@ -154,9 +155,10 @@ export default function App() {
       effectFiles.map(f => fetch(`/data/${f}`).then(r => r.json() as Promise<Record<string, CardEffect[]>>))
     ).then(parts => Object.assign({}, ...parts) as Record<string, CardEffect[]>);
     Promise.all([csvFetch, effectsFetch])
-      .then(([{ packs: csvResults, tokens: tkCsv, variants: variantsCsv }, effectsJson]) => {
+      .then(([{ packs: csvResults, tokens: tkCsv, variants: variantsCsv, texts: textsCsv }, effectsJson]) => {
         const parseRows = (csv: string) =>
           Papa.parse<Record<string, string>>(csv, { header: true, skipEmptyLines: true }).data;
+        if (textsCsv) setCardTexts(parseRows(textsCsv) as { CardNum: string }[]); // 検索と拡大表示が番号で引く＝カードより先に入れる
         const storageBase = import.meta.env.VITE_CARD_IMAGE_BASE;
         const toCardData = (r: Record<string, string>): CardData => ({
           CardNum:     r.CardNum,

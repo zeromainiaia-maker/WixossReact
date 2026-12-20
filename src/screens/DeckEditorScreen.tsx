@@ -1,6 +1,7 @@
 import { MisprintBadge, MisprintText } from '../components/Misprint';
 import { screenBottomPad } from '../utils/screenPadding';
 import { shownCardNum } from '../utils/cardArtVariants';
+import { CardFurigana, CardFlavor } from '../components/CardTextParts';
 import { ExpandedCardFooter, closeOnBlank } from '../components/ExpandedCardFooter';
 import { useState, useMemo, useEffect } from 'react';
 import type { CardData, Deck } from '../types';
@@ -812,7 +813,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                 <MisprintBadge card={{ ImgURL: expandedDisplayImgUrl ?? card.ImgURL }} size={30} />
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <p style={{ fontSize: '14px', fontWeight: 'bold', textAlign: 'center', color: '#fff', margin: 0 }}>{card.CardName}</p>
+                <div><CardFurigana card={{ CardNum: card.CardNum, ImgURL: expandedDisplayImgUrl ?? card.ImgURL }} /><p style={{ fontSize: '14px', fontWeight: 'bold', textAlign: 'center', color: '#fff', margin: 0 }}>{card.CardName}</p></div>
                 {hasLB && <span style={{ fontSize: '10px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '4px', padding: '2px 6px', fontWeight: 'bold' }}>LB</span>}
                 <FavoriteToggles cardNum={card.CardNum} favorites={favorites} onToggle={onToggleFavorite} size={20} />
               </div>
@@ -838,7 +839,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                   <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}><MisprintText text={card.BurstText} card={{ ImgURL: expandedDisplayImgUrl ?? card.ImgURL }} field="BurstText" /></p>
                 </div>
               )}
-              <ExpandedCardFooter cardNum={shownCardNum(card.CardNum)} onClose={() => setExpandedCardNum(null)} />
+              <CardFlavor card={{ CardNum: card.CardNum, ImgURL: expandedDisplayImgUrl ?? card.ImgURL }} />
+            <ExpandedCardFooter cardNum={shownCardNum(card.CardNum)} onClose={() => setExpandedCardNum(null)} />
             </div>
           </div>
         );
@@ -864,7 +866,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                 onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
               />
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <p style={{ fontSize: '14px', fontWeight: 'bold', textAlign: 'center', color: '#fff', margin: 0 }}>{card.CardName}</p>
+                <div><CardFurigana card={card} /><p style={{ fontSize: '14px', fontWeight: 'bold', textAlign: 'center', color: '#fff', margin: 0 }}>{card.CardName}</p></div>
                 {hasLB && <span style={{ fontSize: '10px', backgroundColor: '#e05c00', color: '#fff', borderRadius: '4px', padding: '2px 6px', fontWeight: 'bold' }}>LB</span>}
               </div>
               <p style={{ fontSize: '11px', color: '#aaa', textAlign: 'center', margin: 0 }}>{card.CardNum} / {card.Type} / {card.Color}{card.Level ? ` / Lv.${card.Level}` : ''}</p>
@@ -881,7 +883,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                   <p style={{ fontSize: '11px', color: '#ddd', margin: 0, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{card.BurstText}</p>
                 </div>
               )}
-              <ExpandedCardFooter cardNum={card.CardNum} onClose={() => setExpandedTokenCardNum(null)} />
+              <CardFlavor card={card} />
+            <ExpandedCardFooter cardNum={card.CardNum} onClose={() => setExpandedTokenCardNum(null)} />
             </div>
           </div>
         );

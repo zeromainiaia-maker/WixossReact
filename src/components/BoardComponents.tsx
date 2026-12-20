@@ -11,6 +11,7 @@ import { facedownPeek } from '../screens/battle/facedownPeek';
 import { TokenStrip } from '../screens/deck/TokenStrip';
 import { tokensUsedBy } from '../utils/cardTokens';
 import { OfficialPageCorner } from './ExpandedCardFooter';
+import { CardFurigana, CardFlavor } from './CardTextParts';
 import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
 import type { FieldMarks } from '../screens/battle/fieldMarks';
 import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
@@ -123,10 +124,12 @@ export function CardModal({ card, onClose, actions: actionsIn }: { card: CardDat
         />
         <MisprintBadge card={card} size={32} />
       </div>
-      <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', marginTop: 14, textAlign: 'center' }}>{card.CardName}</p>
+      <div style={{ marginTop: 12 }}><CardFurigana card={card} /></div>
+      <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: '2px 0 0', textAlign: 'center' }}>{card.CardName}</p>
       <p style={{ color: C.textFaint, fontSize: 11, margin: '4px 0 0', textAlign: 'center' }}>
         {shownCardNum(card.CardNum)} / {card.Type}{card.Level ? ` Lv.${card.Level}` : ''} / {card.Color}
       </p>
+      <CardFlavor card={card} />
       {/* 🆕2026-12-02＝そのカードが使うトークン（押すと大きく出る） */}
       <div style={{ width: 'min(90vw, 360px)', marginTop: 10 }}><TokenStrip tokens={tokensUsedBy(card)} /></div>
       {/* 🆕2026-12-16（ユーザー要望）＝誤表記カードは正しい本文も出す（印刷の表記が誤っているため） */}
@@ -250,12 +253,14 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
           <span style={{ color: C.textUiFaint, fontSize: 12 }}>{stack[idx]}</span>
         </div>
       )}
-      <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', marginTop: 12, textAlign: 'center' }}>
+      <div style={{ marginTop: 10 }}>{card && <CardFurigana card={card} />}</div>
+      <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: '2px 0 0', textAlign: 'center' }}>
         {card?.CardName ?? stack[idx]}
       </p>
       <p style={{ color: C.textFaint, fontSize: 11, margin: '4px 0 0', textAlign: 'center' }}>
         {card ? shownCardNum(card.CardNum) : ''} / {card?.Type}{card?.Level ? ` Lv.${card.Level}` : ''} / {card?.Color}
       </p>
+      {card && <CardFlavor card={card} />}
       {/* 🆕2026-12-16（ユーザー要望）＝誤表記カードは正しい本文も出す */}
       <MisprintEffectPanel card={card} />
       {actions && actions.length > 0 && (

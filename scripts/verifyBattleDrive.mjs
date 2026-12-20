@@ -62289,6 +62289,50 @@ scenarios.deckCreateFormatCenter = {
 };
 order.push('deckCreateFormatCenter');
 
+// 2026-12-21＝フリガナ検索（ひらがな・カタカナ）と、拡大表示のフリガナ・フレーバーテキスト。
+scenarios.cardFuriganaSearch = {
+  title: '2026-12-21 よみがなで検索できる・拡大表示にフリガナとフレーバーが出る',
+  spec: {
+    hostSet: { 'field.lrig': ['WD01-005#34501'], 'field.lrig_down': false, 'hand': ['WD01-009#34502'], 'field.signi': [null, null, null], 'actions_done': [], 'game_actions_done': [] },
+    guestSet: { 'field.lrig': ['WD03-001#34503'], 'field.lrig_down': false, 'field.signi': [['WD01-013#34504'], null, null], 'actions_done': [], 'game_actions_done': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    // 対戦中の拡大表示
+    await H.ensureMain(); await page.waitForTimeout(1500);
+    await page.locator('[data-testid^="my-hand-card-"][data-card-num="WD01-009"]').first().click(); await page.waitForTimeout(700);
+    const battle = [await page.getByTestId('card-furigana').first().textContent().catch(() => null), await page.getByTestId('card-flavor').first().textContent().catch(() => null)];
+    await page.screenshot({ path: 'scratchpad-verify/cardFuriganaSearch-0.png' });
+    H.log('対戦中:', JSON.stringify(battle));
+    if (battle[0] !== 'カッチュウローメイル' || !battle[1]?.includes('ここは、通さないわ')) return { pass: false, detail: `🔴対戦中の拡大表示に出ない ${JSON.stringify(battle)}` };
+    const rest = (method, path, body) => page.evaluate(async ({ SUPA_URL, ANON, method, path, body }) => {
+      const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k));
+      const sess = JSON.parse(localStorage.getItem(key));
+      const res = await fetch(`${SUPA_URL}/rest/v1/${path.replaceAll('$UID', sess.user.id)}`, { method,
+        headers: { apikey: ANON, Authorization: `Bearer ${sess.access_token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: body ? JSON.stringify(body) : undefined });
+      return res.json().catch(() => null);
+    }, { SUPA_URL, ANON, method, path, body });
+    const rooms = (await rest('GET', 'rooms?or=(host_id.eq.$UID,guest_id.eq.$UID)&status=eq.PLAYING&select=id')) ?? [];
+    try {
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'FINISHED' });
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(2500);
+      if (!await H.clickTextOrBtn(['カード一覧'])) return { pass: false, detail: '前提崩れ＝カード一覧へ行けない' };
+      await page.waitForTimeout(1500);
+      const search = async q => { await page.getByTestId('search-name').fill(q); await page.waitForTimeout(900); return page.locator('img[alt="満月の巫女　タマヨリヒメ"]').count(); };
+      const hits = { ひらがな: await search('まんげつのみこ'), カタカナ: await search('マンゲツノミコ'), 別の読み: await search('しんげつのみこ') };
+      H.log('検索:', JSON.stringify(hits));
+      if (!hits.ひらがな || !hits.カタカナ || hits.別の読み) return { pass: false, detail: `🔴検索の当たり方が違う ${JSON.stringify(hits)}` };
+      await search('まんげつのみこ');
+      await page.locator('img[alt="満月の巫女　タマヨリヒメ"]').first().click(); await page.waitForTimeout(900);
+      const kana = await page.getByTestId('card-furigana').first().textContent().catch(() => null);
+      const flavor = await page.getByTestId('card-flavor').count();
+      await page.screenshot({ path: 'scratchpad-verify/cardFuriganaSearch-1.png' });
+      return kana === 'マンゲツノミコタマヨリヒメ' ? { pass: true, detail: `${JSON.stringify(hits)} 拡大＝${kana}／フレーバー ${flavor}` } : { pass: false, detail: `🔴カード一覧の拡大表示に読みが出ない ${kana}` };
+    } finally { for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'PLAYING' }).catch(() => {}); }
+  },
+};
+order.push('cardFuriganaSearch');
+
 // 2026-12-20（報告 9567c98f）＝相手の【チャーム】をタップすると中身が見える／相手の裏向きで付いたカードは見えないまま。
 scenarios.oppCharmVisible = {
   title: '2026-12-20 相手の【チャーム】の中身が見える・チアゾーンのチャームも一覧に出る・裏向きで付いたカードは非公開のまま',

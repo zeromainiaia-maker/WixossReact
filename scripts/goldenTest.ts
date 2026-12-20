@@ -157,7 +157,8 @@ import { resolveLeaveFieldDynamicFilters } from '../src/engine/triggerCollect';
 import { applyUpPhaseToField, upPhaseRecipient } from '../src/screens/battle/upPhase';
 import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
-import { declareNameCandidates, declareNameCards, normalizeCardNameQuery } from '../src/screens/battle/declareNameCandidates';
+import { declareNameCandidates, declareNameCards } from '../src/screens/battle/declareNameCandidates';
+import { normalizeCardNameQuery, setCardTexts, shownCardText } from '../src/utils/cardTexts';
 import { declareNameIntentOf, pickCpuDeclaredName } from '../src/screens/battle/cpuDeclareName';
 import { payLifeOnPlayCost } from '../src/screens/battle/lifeCost';
 import { payLrigDownCost, payLrigDownSelfCost } from '../src/screens/battle/lrigDownCost';
@@ -101914,12 +101915,45 @@ test('2026-09-28 報告 f51afd57＝チアゾーンのカードを手動で手札
   ok(src.includes('cheerCardOf(my) === cardNum ? getMySigniZoneActions(CHEER_ZONE) : []'), '🔴チアゾーンのシグニに【起】のボタンが出ない（O-538 段階2）');
 });
 
+// ── 2026-12-21 フリガナとフレーバーテキスト（`_Texts.csv`）──
+test('2026-12-21 フリガナ検索＝ひらがな・カタカナのどちらでも当たる／別絵柄の読みでも本体が出る／データの整合', () => {
+  const csvRows = (f: string) => Papa.parse<Record<string, string>>(fs.readFileSync(join(CARD_DATA_DIR, f), 'utf-8').replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: true }).data;
+  const idx = cardDataIndex() as { packs: { file: string }[]; tokens: string; variants: string; texts: string };
+  const variants = csvRows(idx.variants);
+  eq(new Set(variants.map(v => v.CardNum)).size, variants.length, '🔴_Variants.csv に同じ番号の行が2つある');
+  const cards = [...idx.packs.map(p => p.file), idx.tokens].flatMap(csvRows);
+  const known = new Set([...cards, ...variants].map(c => c.CardNum));
+  const texts = csvRows(idx.texts) as { CardNum: string; Furigana: string; FlavorText: string }[];
+  eq(new Set(texts.map(t => t.CardNum)).size, texts.length, '🔴_Texts.csv に同じ番号の行が2つある');
+  eq(texts.filter(t => !known.has(t.CardNum)).map(t => t.CardNum).join(), '', '🔴_Texts.csv に知らない番号がある');
+  eq(texts.filter(t => !/^[ァ-ヶー]*$/.test(t.Furigana)).map(t => t.CardNum).join(), '', '🔴フリガナにカタカナ以外がある');
+  eq(texts.find(t => t.CardNum === 'WXDi-P07-080')?.Furigana, 'コードフードツナマヨ', '🔴ツナマヨの読み（ユーザー確認）');
+  const vIdx = buildVariantNumIndex(variants as unknown as CardData[]);
+  const body = cards.find(c => c.CardNum === 'WD01-001') as unknown as CardData;   // 満月の巫女　タマヨリヒメ
+  const newMoon = cards.find(c => c.CardNum === 'WD01-005') as unknown as CardData; // 新月の巫女　タマヨリヒメ
+  setCardTexts([]);
+  try {
+    ok(!cardMatchesSearch(body, 'まんげつ', vIdx), '前提崩れ＝フリガナ無しでも当たる');
+    setCardTexts(texts);
+    for (const q of ['まんげつ', 'マンゲツ', 'ﾏﾝｹﾞﾂ', 'まんげつのみこ　たま', '満月の巫女タマ']) ok(cardMatchesSearch(body, q, vIdx), `🔴「${q}」で出ない`);
+    ok(!cardMatchesSearch(body, 'しんげつ', vIdx), '🔴別の読みで当たる');
+    ok(!cardMatchesSearch(body, '・', vIdx), '🔴記号だけの検索で全部出る');
+    ok(cardMatchesSearch(newMoon, 'ふだひきかもね', vIdx), '🔴別絵柄（PR-150）の読みで本体が出ない');
+    ok(matchedVariantNums(newMoon, 'ふだひきかもね', vIdx).includes('PR-150'), '🔴どの絵柄で当たったかが出ない');
+    eq(matchedVariantNums(newMoon, 'しんげつ', vIdx).length, 0, '🔴本体の読みに当たったのに別絵柄の番号が並ぶ');
+    const declared = declareNameCandidates(new Map([[body.CardNum, body]]), { source: 'all_cards' }, 'まんげつ', 10);
+    eq(declared.length, 1, '🔴対戦中のカード名の宣言で読みが効かない');
+    eq(shownCardText({ CardNum: 'WD01-005', ImgURL: 'https://x/PR-150.webp' })?.furigana, 'フダヒキカモネ', '🔴表示中の絵柄の読みにならない');
+    eq(shownCardText({ CardNum: 'WD01-001', ImgURL: 'https://x/none.webp' })?.flavor, 'その槍は、願いの塊。', '🔴絵柄が引けないとき本体の文にならない');
+  } finally { setCardTexts([]); }
+});
+
 // ── 🆕2026-10-01 カード CSV をパック別へ再編（`public/data/CardDatas/`）＝配置の整合 ──
 // 🔑**並び順の正本は index.json**＝アプリは index に載った CSV しか読まない。パックの CSV を足して index を忘れると
 //   **そのパックのカードがアプリから黙って消える**（Node 側の道具も index を見るので golden・smoke では気づけない）。
 test('2026-10-01 カード CSV（パック別）＝index とフォルダが一致・各行が自分のパックのファイルにある・旧ファイルが無い', () => {
-  const idx = cardDataIndex() as { packs: { pack: string; file: string }[]; tokens: string; variants: string };
-  const onDisk = fs.readdirSync(CARD_DATA_DIR).filter(f => f.endsWith('.csv') && f !== idx.tokens && f !== idx.variants).sort();
+  const idx = cardDataIndex() as { packs: { pack: string; file: string }[]; tokens: string; variants: string; texts: string };
+  const onDisk = fs.readdirSync(CARD_DATA_DIR).filter(f => f.endsWith('.csv') && f !== idx.tokens && f !== idx.variants && f !== idx.texts).sort();
   eq(JSON.stringify(onDisk), JSON.stringify(idx.packs.map(p => p.file).sort()), '🔴index.json とフォルダのパック CSV が食い違う（node scripts/cardDataIndex.mjs）');
   const seen = new Set<string>();
   let rows = 0;

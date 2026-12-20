@@ -2,29 +2,10 @@ import type { CardData, PlayerState } from '../../types';
 import type { TargetFilter } from '../../types/effects';
 import { matchesFilter } from '../../engine/execUtils';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
+import { cardNameMatchesQuery } from '../../utils/cardTexts';
 
 /** カード名の宣言の候補1件＝名前と、その名前の画像を出すカード番号。 */
 export interface DeclareNameCard { name: string; cardNum: string }
-
-/**
- * カード名の検索に使う正規化（2026-12-15）。
- * - NFKC＝全角英数・半角カナ・全角スペースを揃える
- * - ひらがな → カタカナ（「たまよりひめ」で「タマヨリヒメ」に当たる）
- * - 空白と中黒を落とす（「甲冑　ローメイル」を「甲冑ローメイル」で探せる）
- * - 英字は小文字に揃える
- */
-export function normalizeCardNameQuery(s: string): string {
-  return s.normalize('NFKC')
-    .replace(/[ぁ-ゖ]/g, ch => String.fromCharCode(ch.charCodeAt(0) + 0x60))
-    .replace(/[\s・]/g, '')
-    .toLowerCase();
-}
-
-/** 正規化した名前に、正規化した query が含まれるか（空の query は全件に当たる）。 */
-export function cardNameMatchesQuery(name: string, query: string): boolean {
-  const q = normalizeCardNameQuery(query);
-  return q.length === 0 || normalizeCardNameQuery(name).includes(q);
-}
 
 /**
  * 宣言の画面で先頭に並べる名前＝**画面を見ている人に見えているカード**の名前。
@@ -80,7 +61,7 @@ export function declareNameCards(
   const byName = new Map<string, string>();
   for (const card of cardMap.values()) {
     if (!card.CardName || byName.has(card.CardName) || !matchesFilter(card, pool.filter)) continue;
-    if (!cardNameMatchesQuery(card.CardName, query)) continue;
+    if (!cardNameMatchesQuery(card.CardName, query, card.CardNum)) continue;
     byName.set(card.CardName, card.CardNum);
   }
   const all = byPriorityThenName([...byName].map(([name, cardNum]) => ({ name, cardNum })), c => c.name, priority);
@@ -101,10 +82,10 @@ export function declareNameCandidates(
  * engine が選択肢を作った名前の宣言（`CHOOSE{nameDeclare}`）を、検索と並べ替えに通す。
  * 選択肢の並びは見えている名前を先に、残りを名前順。
  */
-export function filterNameOptions<T extends { label: string }>(
+export function filterNameOptions<T extends { label: string; cardNum?: string }>(
   options: readonly T[],
   query: string,
   priority?: ReadonlySet<string>,
 ): T[] {
-  return byPriorityThenName(options.filter(o => cardNameMatchesQuery(o.label, query)), o => o.label, priority);
+  return byPriorityThenName(options.filter(o => cardNameMatchesQuery(o.label, query, o.cardNum)), o => o.label, priority);
 }

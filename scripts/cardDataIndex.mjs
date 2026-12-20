@@ -9,7 +9,7 @@ import { CARD_DATA_DIR, CARD_DATA_INDEX, cardDataIndex } from './cardDataFiles.m
 
 const check = process.argv.includes('--check');
 const idx = cardDataIndex();
-const special = new Set([idx.tokens, idx.variants]);
+const special = new Set([idx.tokens, idx.variants, idx.texts]);
 const onDisk = readdirSync(CARD_DATA_DIR).filter(f => f.endsWith('.csv') && !special.has(f));
 const listed = new Set(idx.packs.map(p => p.file));
 const added = onDisk.filter(f => !listed.has(f)).sort();

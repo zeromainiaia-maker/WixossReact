@@ -9,6 +9,8 @@ export interface CardDataIndex {
   packs: { pack: string; file: string; legacySheet: number | null }[];
   tokens: string;
   variants: string;
+  /** フリガナとフレーバーテキスト（`utils/cardTexts.ts`）。 */
+  texts: string;
 }
 
 export interface CardCsvTexts {
@@ -16,6 +18,7 @@ export interface CardCsvTexts {
   packs: (string | null)[];
   tokens: string | null;
   variants: string | null;
+  texts: string | null;
 }
 
 const BASE = '/data/CardDatas';
@@ -23,10 +26,11 @@ const getText = (file: string) => fetch(`${BASE}/${file}`).then(r => (r.ok ? r.t
 
 export async function fetchCardCsvTexts(): Promise<CardCsvTexts> {
   const index = await fetch(`${BASE}/index.json`).then(r => r.json() as Promise<CardDataIndex>);
-  const [packs, tokens, variants] = await Promise.all([
+  const [packs, tokens, variants, texts] = await Promise.all([
     Promise.all(index.packs.map(p => getText(p.file))),
     getText(index.tokens),
     getText(index.variants),
+    getText(index.texts),
   ]);
-  return { packs, tokens, variants };
+  return { packs, tokens, variants, texts };
 }
