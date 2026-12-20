@@ -6,6 +6,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardData, PlayerState } from '../types';
 import { getCardNum } from '../engine/effectExecutor';
+import { boardCardTransform } from '../utils/battleSettings';
 import { normalizeAcceSlot } from '../utils/acce';
 import { facedownPeek } from '../screens/battle/facedownPeek';
 import { TokenStrip } from '../screens/deck/TokenStrip';
@@ -299,9 +300,11 @@ export interface CardSlotProps {
   faceDown?: boolean;
   actions?: CardAction[];
   testId?: string;
+  /** 画像だけを180度回す（相手の盤面・対戦設定）。 */
+  flipped?: boolean;
 }
 
-export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceDown, actions, testId }: CardSlotProps) {
+export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceDown, actions, testId, flipped = false }: CardSlotProps) {
   const [enlarged, setEnlarged] = useState(false);
   const touchPos = useRef<{ x: number; y: number } | null>(null);
   const card = cardNum ? cards.find(c => c.CardNum === getCardNum(cardNum)) : null;
@@ -342,7 +345,7 @@ export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceD
         ) : card ? (
           <>
             <img src={card.ImgURL} alt={card.CardName} draggable={false}
-              style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block' }}
+              style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block', transform: boardCardTransform(false, flipped) }}
               onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
             />
             <MisprintBadge card={card} size={misprintBadgeSize(width)} />
@@ -370,9 +373,11 @@ export interface StackSlotProps {
   testId?: string;
   /** 右上に縦に並べる印（up あり＝印字からの上下で色を分ける）。 */
   marks?: { text: string; up?: boolean }[];
+  /** 画像だけを180度回す（相手の盤面・対戦設定）。 */
+  flipped?: boolean;
 }
 
-export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDown, actions, isDown = false, isFrozen = false, marks, testId }: StackSlotProps) {
+export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDown, actions, isDown = false, isFrozen = false, marks, testId, flipped = false }: StackSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const touchPos = useRef<{ x: number; y: number } | null>(null);
 
@@ -416,7 +421,7 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
             <>
               <img src={card.ImgURL} alt={card.CardName} draggable={false}
                 style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block',
-                  ...(isDown ? { transform: 'rotate(90deg)' } : {}) }}
+                  transform: boardCardTransform(isDown, flipped) }}
                 onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
               />
               <MisprintBadge card={card} size={misprintBadgeSize(width)} />
@@ -568,9 +573,11 @@ export interface StackedSigniSlotProps {
   isAwakened?: boolean;
   /** 印字と違うレベルになっているとき、今のレベル。 */
   levelMark?: { now: number; up: boolean };
+  /** 画像だけを180度回す（相手の盤面・対戦設定）。 */
+  flipped?: boolean;
 }
 
-export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, isAbilityRemoved = false, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, magicBoxCardNum, statusKeywords = [], hasGate = false, isDrive = false, isPuppet = false, isAwakened = false, levelMark }: StackedSigniSlotProps) {
+export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, isAbilityRemoved = false, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, magicBoxCardNum, statusKeywords = [], hasGate = false, isDrive = false, isPuppet = false, isAwakened = false, levelMark, flipped = false }: StackedSigniSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
@@ -662,10 +669,10 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           })()}
         </div>
         {charmCardNum && (
-          <CharmPeek width={width} testId={`${isMe ? 'my' : 'op'}-charm-peek`} onTap={() => setShowCharmModal(true)} />
+          <CharmPeek flipped={flipped} width={width} testId={`${isMe ? 'my' : 'op'}-charm-peek`} onTap={() => setShowCharmModal(true)} />
         )}
         {facedownTop && (
-          <CharmPeek width={width} testId={`${isMe ? 'my' : 'op'}-facedown-peek`} onTap={() => setShowFacedownModal(true)} />
+          <CharmPeek flipped={flipped} width={width} testId={`${isMe ? 'my' : 'op'}-facedown-peek`} onTap={() => setShowFacedownModal(true)} />
         )}
         {showCharmModal && charmCardNum && (
           <CharmModal cardNum={charmCardNum} cards={cards} canView onClose={() => setShowCharmModal(false)} />
@@ -704,7 +711,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           const card = cards.find(c => c.CardNum === getCardNum(cardNum));
           const top = (n - 1 - i) * SIGNI_STACK_OFFSET;
           const isTopCard = i === n - 1;
-          const imgTransform = isDown && isTopCard ? 'rotate(90deg)' : undefined;
+          const imgTransform = boardCardTransform(isDown && isTopCard, flipped);
           return (
             <div key={i} style={{
               position: 'absolute', top, left: 0,
@@ -716,7 +723,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 <>
                   <img src={card.ImgURL} alt={card.CardName} draggable={false}
                     style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block',
-                      ...(imgTransform ? { transform: imgTransform } : {}) }}
+                      transform: imgTransform }}
                     onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
                   />
                   {/* 誤表記の印は右上の印の列に出す（下の重ねたカードには出さない）。 */}
@@ -840,11 +847,11 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
         })()}
       </div>
       {charmCardNum && (
-        <CharmPeek width={width} testId={`${isMe ? 'my' : 'op'}-charm-peek`}
+        <CharmPeek flipped={flipped} width={width} testId={`${isMe ? 'my' : 'op'}-charm-peek`}
           onTap={() => setShowCharmModal(true)} />
       )}
       {facedownTop && (
-        <CharmPeek width={width} testId={`${isMe ? 'my' : 'op'}-facedown-peek`}
+        <CharmPeek flipped={flipped} width={width} testId={`${isMe ? 'my' : 'op'}-facedown-peek`}
           onTap={() => setShowFacedownModal(true)} />
       )}
       </div>
@@ -876,7 +883,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
 
 // ─── CharmPeek: チャームカードの覗き表示 ──────────────────────────
 const CHARM_PEEK_H = 20;
-export function CharmPeek({ width, onTap, testId }: { width: number; onTap: () => void; testId?: string; }) {
+export function CharmPeek({ width, onTap, testId, flipped = false }: { width: number; onTap: () => void; testId?: string; flipped?: boolean; }) {
   const touchPos = useRef<{ x: number; y: number } | null>(null);
   return (
     <div
@@ -904,7 +911,7 @@ export function CharmPeek({ width, onTap, testId }: { width: number; onTap: () =
         alt="charm"
         draggable={false}
         style={{ width: '100%', height: Math.round(width * 1.4), objectFit: 'cover', objectPosition: 'top',
-          display: 'block', pointerEvents: 'none' }}
+          display: 'block', pointerEvents: 'none', transform: boardCardTransform(false, flipped) }}
       />
     </div>
   );
@@ -1064,7 +1071,7 @@ export function ZoneCardModal({ title, cardNums, cards, onClose, getCardActions 
 }
 
 // ─── プレイヤー盤面 ──────────────────────────────────────────────────
-export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getLrigTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, fieldMarks, revealLrigDeck }: {
+export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDeckCardActions, getLrigFieldActions, getKeyPieceActions, getAssistLActions, getAssistRActions, getFreeZoneActions, getTrashCardActions, getLrigTrashCardActions, getEnergyCardActions, closeZoneSignal, effectivePowers, dynamicKeywords, fieldMarks, revealLrigDeck, flipped = false }: {
   state: PlayerState; cards: CardData[]; isMe: boolean;
   getSigniZoneActions?: (rawZoneIdx: number) => CardAction[];
   getLrigDeckCardActions?: (cardNum: string) => CardAction[];
@@ -1085,6 +1092,8 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   fieldMarks?: FieldMarks;
   /** 🆕2026-12-02＝相手側でもルリグデッキを開ける（CPU観戦の上の席＝両者とも見てよい）。対戦では渡さない。 */
   revealLrigDeck?: boolean;
+  /** 盤面のカードの画像だけを180度回す（対戦設定「相手のカードの反転表示」）。 */
+  flipped?: boolean;
 }) {
   const [zoneModal, setZoneModal] = useState<{
     title: string; cardNums: string[]; isLrigDeck?: boolean; isFreeZone?: boolean; isTrash?: boolean; isEnergy?: boolean; isLrigTrash?: boolean;
@@ -1165,7 +1174,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           <img
             src={cards.find(c => c.CardNum === getCardNum(cheerNum ?? allFreeCards[allFreeCards.length - 1]))?.ImgURL ?? ''}
             alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: cheerNum ? (cheerDown ? 0.5 : 0.9) : 0.6,
-              ...(cheerDown ? { transform: 'rotate(90deg) scale(0.7)' } : {}) }}
+              transform: [boardCardTransform(cheerDown, flipped), cheerDown ? 'scale(0.7)' : ''].filter(Boolean).join(' ') || undefined }}
             onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
           <div style={{ position: 'relative', zIndex: 1, textAlign: 'center' }}>
             {hasBeat && (
@@ -1215,7 +1224,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
         const rawIdx = isMe ? i : (rawSigni.length - 1 - i);
         return (
           <div key={i} data-testid={`${isMe ? 'my' : 'op'}-signi-zone-${rawIdx}`} style={{ display: 'flex' }}>
-          <StackedSigniSlot stack={s} cards={cards} width={signiW} height={signiH}
+          <StackedSigniSlot flipped={flipped} stack={s} cards={cards} width={signiW} height={signiH}
             label={`シグニ${rawIdx + 1}`}
             actions={getSigniZoneActions ? getSigniZoneActions(rawIdx) : undefined}
             isDown={state.field.signi_down?.[rawIdx] ?? false}
@@ -1323,7 +1332,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
       {lowerSlots.map((slot, i) =>
         slot.stack !== undefined
           ? <StackSlot
-              key={i} testId={`${isMe ? 'my' : 'op'}-lrig-slot-${slot.key}`} stack={slot.stack} cards={cards} width={slot.w} height={slot.h} label={slot.label}
+              key={i} flipped={flipped} testId={`${isMe ? 'my' : 'op'}-lrig-slot-${slot.key}`} stack={slot.stack} cards={cards} width={slot.w} height={slot.h} label={slot.label}
               actions={
                 slot.label === 'LRIG'      && isMe && getLrigFieldActions ? getLrigFieldActions() :
                 slot.label === 'アシスト左' && isMe && getAssistLActions  ? getAssistLActions()  :
@@ -1343,7 +1352,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
                 : slot.label === 'アシスト左' ? (state.field.assist_lrig_l_frozen ?? false)
                 : slot.label === 'アシスト右' ? (state.field.assist_lrig_r_frozen ?? false) : false}
             />
-          : <CardSlot key={i} testId={`${isMe ? 'my' : 'op'}-lrig-slot-${slot.key}`} cardNum={slot.cardNum ?? null} cards={cards} width={slot.w} height={slot.h} label={slot.label}
+          : <CardSlot key={i} flipped={flipped} testId={`${isMe ? 'my' : 'op'}-lrig-slot-${slot.key}`} cardNum={slot.cardNum ?? null} cards={cards} width={slot.w} height={slot.h} label={slot.label}
               actions={slot.label === 'KEY' && isMe && getKeyPieceActions ? getKeyPieceActions() : undefined} />
       )}
     </div>

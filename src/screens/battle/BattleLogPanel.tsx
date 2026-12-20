@@ -10,7 +10,7 @@ export const LOG_OPP_TAG_COLOR = '#b5413f';
 
 /**
  * 🆕**対戦ログの枠**（2026-12-06 ユーザー要望＝「CPU観戦のログ枠を普通の対戦のと合わせて」）。
- * 🔑**対戦画面と観戦画面が同じこの部品で描く**＝見た目（畳んだ2行／押すと広がる／行番号／増減の薄い注記／カード名の拡大）が割れない。
+ * 🔑**対戦画面と観戦画面が同じこの部品で描く**＝見た目（畳んだ行数／押すと広がる／行番号／増減の薄い注記／カード名の拡大）が割れない。
  * 行の組み立て（視点の入れ替え・自分だけに見える行の合流）は呼び出し側の仕事＝ここは**古い順の行**を受けて描くだけ。
  */
 export interface BattleLogPanelRow {
@@ -35,7 +35,7 @@ export function numberedLogRows(texts: readonly string[], noBase = 0): BattleLog
     .map(({ item, text, notes }) => ({ text, no: rowNo[item] ?? null, notes }));
 }
 
-export function BattleLogPanel({ rows, expanded, onToggle, matcher, onZoom, scrollRef, testId = 'battle-log' }: {
+export function BattleLogPanel({ rows, expanded, onToggle, matcher, onZoom, scrollRef, collapsedLines, testId = 'battle-log' }: {
   /** 古い順の表示行。 */
   rows: BattleLogPanelRow[];
   expanded: boolean;
@@ -43,6 +43,8 @@ export function BattleLogPanel({ rows, expanded, onToggle, matcher, onZoom, scro
   matcher: LogCardMatcher;
   onZoom: (card: CardData) => void;
   scrollRef?: RefObject<HTMLDivElement | null>;
+  /** 閉じているときの行数（対戦設定）。 */
+  collapsedLines: number;
   testId?: string;
 }) {
   return (
@@ -52,7 +54,8 @@ export function BattleLogPanel({ rows, expanded, onToggle, matcher, onZoom, scro
       data-choice-peek-allow=""
       onClick={onToggle}
       style={{
-        flexShrink: 0,
+        // 行を増やして画面に入りきらないときは、盤面ではなくこの枠が縮む（2行ぶんまで）。
+        ...(!expanded && collapsedLines > 2 && rows.length > 2 ? { flexShrink: 1, minHeight: 38 } : { flexShrink: 0 }),
         backgroundColor: 'rgba(0,0,0,0.6)',
         borderRadius: 5,
         // 🆕2026-12-15（ユーザー要望）＝長い行は枠の端で折り返す（旧＝1行で切って「…」）。右は ▼ のぶん空ける。
@@ -60,14 +63,14 @@ export function BattleLogPanel({ rows, expanded, onToggle, matcher, onZoom, scro
         padding: '3px 18px 3px 8px',
         cursor: 'pointer',
         overflow: 'hidden',
-        maxHeight: expanded ? 200 : 38,
+        maxHeight: expanded ? 200 : collapsedLines * 16 + 6,
         overflowY: expanded ? 'auto' : 'hidden',
         border: '1px solid rgba(255,255,255,0.09)',
         transition: 'max-height 0.2s ease',
         position: 'relative',
       }}
     >
-      {[...rows].reverse().slice(0, expanded ? undefined : 2).map(({ text, no, own, notes }, i) => (
+      {[...rows].reverse().slice(0, expanded ? undefined : collapsedLines).map(({ text, no, own, notes }, i) => (
         <div key={i} data-testid={own ? 'private-log-line' : undefined}
           style={{ fontSize: 10, color: own ? '#d0bd6a' : i === 0 ? '#b8d4d4' : '#7a9a9a', lineHeight: '1.6', whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
           {no !== null && <span style={{ color: '#5a6f6f', marginRight: 4 }}>{no}.</span>}

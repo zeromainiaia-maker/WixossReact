@@ -158,6 +158,7 @@ import { applyUpPhaseToField, upPhaseRecipient } from '../src/screens/battle/upP
 import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates, declareNameCards } from '../src/screens/battle/declareNameCandidates';
+import { boardCardTransform, parseBattleSettings } from '../src/utils/battleSettings';
 import { normalizeCardNameQuery, setCardTexts, shownCardText } from '../src/utils/cardTexts';
 import { declareNameIntentOf, pickCpuDeclaredName } from '../src/screens/battle/cpuDeclareName';
 import { payLifeOnPlayCost } from '../src/screens/battle/lifeCost';
@@ -101913,6 +101914,19 @@ test('2026-09-28 報告 f51afd57＝チアゾーンのカードを手動で手札
   const src = battleScreenSource();
   ok(!/getMyFreeZoneActions[\s\S]{0,300}label: '(手札に戻す|トラッシュへ)'/.test(src), '🔴フリーゾーンの手動操作が残っている');
   ok(src.includes('cheerCardOf(my) === cardNum ? getMySigniZoneActions(CHEER_ZONE) : []'), '🔴チアゾーンのシグニに【起】のボタンが出ない（O-538 段階2）');
+});
+
+// ── 2026-12-21 対戦設定（ログの行数・相手のカードの反転表示）──
+test('2026-12-21 対戦設定＝保存値の読み方（壊れた値・範囲外は既定）／画像の回転／反転は相手の盤面だけ', () => {
+  const s = (raw: string | null) => JSON.stringify(parseBattleSettings(raw));
+  const def = '{"logLines":2,"flipOpponentCards":false}';
+  for (const raw of [null, '', '壊れた', 'null', '[]', '{"logLines":0}', '{"logLines":11}', '{"logLines":"5"}', '{"logLines":2.5,"flipOpponentCards":1}']) eq(s(raw), def, `🔴${raw} で既定に戻らない`);
+  eq(s('{"logLines":10,"flipOpponentCards":true}'), '{"logLines":10,"flipOpponentCards":true}', '🔴保存した値が読めない');
+  eq(s('{"logLines":99,"flipOpponentCards":true}'), '{"logLines":2,"flipOpponentCards":true}', '🔴片方が壊れるともう片方まで消える');
+  eq([boardCardTransform(false, false), boardCardTransform(true, false), boardCardTransform(false, true), boardCardTransform(true, true)].join(), ',rotate(90deg),rotate(180deg),rotate(270deg)', '🔴画像の回転');
+  const battle = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
+  eq([...battle.matchAll(/<PlayerField [^\n]*flipped=/g)].length, 1, '🔴反転は1か所だけ');
+  ok(/<PlayerField state=\{op\}[^\n]*flipped=\{battleSettings\.flipOpponentCards\}/.test(battle), '🔴反転が相手の盤面に付いていない');
 });
 
 // ── 2026-12-21 フリガナとフレーバーテキスト（`_Texts.csv`）──

@@ -15,6 +15,7 @@ import { buildHeadlessRow, type HeadlessDeck } from './battle/controller/headles
 import { buildBaseEffectsMap, buildBattleMaterials } from './battle/controller/battleMaterials';
 import { buildBugReport } from './battle/bugReport';
 import { EndReportDialog } from './battle/modals/EndConfirmModal';
+import { readBattleSettings } from '../utils/battleSettings';
 import { BattleLogPanel, numberedLogRows } from './battle/BattleLogPanel';
 import { collectContinuousGrantedKeywords } from '../engine/effectEngine';
 import { CpuDeckPickerBody, CpuDeckPickerTabs, useCpuDeckPicker } from './deck/CpuDeckPicker';
@@ -424,6 +425,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
   const logCardMatcher = useMemo(() => buildLogCardMatcher(usedCards), [usedCards]);
   const [logZoomCard, setLogZoomCard] = useState<CardData | null>(null);
   const [logExpanded, setLogExpanded] = useState(false);
+  const [battleSettings] = useState(readBattleSettings);
 
   const nameOf = (id: string | null | undefined) =>
     id === bs.host_id ? `A「${rec.nameA}」` : id === bs.guest_id ? `B「${rec.nameB}」` : '-';
@@ -487,7 +489,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
         {frame.logCount > 0 && (
           <BattleLogPanel testId="spectate-log" rows={numberedLogRows(rec.logs.slice(0, frame.logCount))}
             expanded={logExpanded} onToggle={() => setLogExpanded(v => !v)}
-            matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logRef} />
+            collapsedLines={battleSettings.logLines} matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logRef} />
         )}
 
         {/* B（上） */}

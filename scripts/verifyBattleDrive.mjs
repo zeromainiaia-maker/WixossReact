@@ -62333,6 +62333,78 @@ scenarios.cardFuriganaSearch = {
 };
 order.push('cardFuriganaSearch');
 
+// 2026-12-21＝対戦設定（ログの行数・相手のカードの反転表示）。スタート画面で変える → 対戦画面に効く → 既定へ戻す。
+scenarios.battleSettings = {
+  title: '2026-12-21 対戦設定＝閉じたログの行数・相手の盤面の画像だけ180度回る',
+  spec: {
+    hostSet: { 'hand': ['WD01-011#34608', 'WD01-012#34609'], 'field.lrig': ['WD01-001#34601'], 'field.lrig_down': false, 'field.signi': [['WD01-009#34602'], null, ['WD01-010#34603']], 'field.signi_down': [true, false, false], 'actions_done': [], 'game_actions_done': [] },
+    guestSet: { 'hand': ['WD01-011#34610', 'WD01-012#34611'], 'field.lrig': ['WD03-001#34604'], 'field.lrig_down': true, 'field.signi': [['WD01-013#34605'], null, ['WD01-009#34606']], 'field.signi_down': [true, false, false],
+      'field.signi_frozen': [true, false, false], 'field.signi_charms': [null, null, 'WD01-010#34607'], 'field.free_zone': [], 'field.beat_zone': [], 'actions_done': [], 'game_actions_done': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3 },
+  },
+  async drive(page, H) {
+    const rest = (method, path, body) => page.evaluate(async ({ SUPA_URL, ANON, method, path, body }) => {
+      const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k));
+      const sess = JSON.parse(localStorage.getItem(key));
+      const res = await fetch(`${SUPA_URL}/rest/v1/${path.replaceAll('$UID', sess.user.id)}`, { method,
+        headers: { apikey: ANON, Authorization: `Bearer ${sess.access_token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: body ? JSON.stringify(body).replaceAll('$UID', sess.user.id) : undefined });
+      return res.json().catch(() => null);
+    }, { SUPA_URL, ANON, method, path, body });
+    const look = () => page.evaluate(() => {
+      const deg = el => { const t = getComputedStyle(el).transform; if (t === 'none') return 0; const [a, b] = t.slice(7).split(',').map(Number); return (Math.round(Math.atan2(b, a) * 180 / Math.PI) + 360) % 360; };
+      const imgs = sel => [...document.querySelectorAll(`${sel} img`)].map(deg).join();
+      const log = document.querySelector('[data-testid="battle-log"]');
+      const hand = document.querySelector('[data-testid="my-hand-card-0"]')?.getBoundingClientRect();
+      // 画像以外（印・パワー・枠）が回っていないこと
+      const others = [...document.querySelectorAll('[data-testid^="op-signi-zone-"] *, [data-testid^="op-lrig-slot-"] *')].filter(e => e.tagName !== 'IMG' && deg(e) !== 0).length;
+      return { op0: imgs('[data-testid="op-signi-zone-0"]'), op2: imgs('[data-testid="op-signi-zone-2"]'), opLrig: imgs('[data-testid="op-lrig-slot-center"]'), opHand: imgs('[data-testid="op-hand-card-0"]'),
+        my0: imgs('[data-testid="my-signi-zone-0"]'), my2: imgs('[data-testid="my-signi-zone-2"]'), others,
+        logRows: log ? log.children.length - 1 : 0, logH: log ? Math.round(log.getBoundingClientRect().height) : 0, handBottom: hand ? Math.round(hand.bottom) : 0, vh: innerHeight };
+    });
+    const rooms = (await rest('GET', 'rooms?or=(host_id.eq.$UID,guest_id.eq.$UID)&status=eq.PLAYING&select=id')) ?? [];
+    const size = page.viewportSize();
+    try {
+      await rest('POST', 'rpc/append_battle_logs', { p_room_id: rooms[0]?.id, p_logs: Array.from({ length: 12 }, (_, i) => ({ timestamp: new Date(Date.now() + i).toISOString(), user_id: '$UID', action: `設定の確認 ${i + 1}` })) });
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(3000);
+      const before = await look();
+      H.log('既定:', JSON.stringify(before));
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'FINISHED' });
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(2000);
+      await page.getByTestId('start-menu').click();
+      await page.getByTestId('start-battle-settings').click();
+      await page.getByTestId('setting-log-lines').fill('7');
+      await page.getByTestId('setting-flip-opponent').click();
+      await page.screenshot({ path: 'scratchpad-verify/battleSettings-0.png' });
+      const shown = await page.getByTestId('setting-log-lines-value').textContent();
+      await page.getByTestId('battle-settings-close').click();
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'PLAYING' });
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(3500);
+      const after = await look();
+      await page.screenshot({ path: 'scratchpad-verify/battleSettings-1.png' });
+      H.log('変更後:', JSON.stringify(after));
+      await page.setViewportSize({ width: 390, height: 700 }); await page.waitForTimeout(800);
+      const small = await look();
+      await page.screenshot({ path: 'scratchpad-verify/battleSettings-2.png' });
+      H.log('小さい画面:', JSON.stringify(small));
+      const ng = [];
+      if (before.op0 !== '90' || before.op2 !== '0,0' || before.logRows !== 2) ng.push('既定の表示が変わっている');
+      if (shown !== '7行') ng.push(`行数の表示 ${shown}`);
+      if (after.op0 !== '270' || after.op2 !== '180,180' || after.opLrig !== '270') ng.push('相手の盤面の回転');
+      if (after.my0 !== '90' || after.my2 !== '0' || after.opHand !== '0') ng.push('自分の盤面か相手の手札まで回っている');
+      if (after.others) ng.push(`画像以外が${after.others}個回っている`);
+      if (after.logRows !== 7 || after.logH !== 118) ng.push('ログの行数');
+      if (small.logH < 38 || small.logH > 118) ng.push('小さい画面のログの高さ');
+      return ng.length ? { pass: false, detail: '🔴' + ng.join('／') } : { pass: true, detail: `ログ 2→7行・相手 ${before.op0}/${before.op2} → ${after.op0}/${after.op2}・自分は不変・390x700 でログ ${small.logH}px 手札の下端 ${small.handBottom}/${small.vh}` };
+    } finally {
+      if (size) await page.setViewportSize(size);
+      await page.evaluate(() => localStorage.removeItem('battleSettings')).catch(() => {});
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'PLAYING' }).catch(() => {});
+    }
+  },
+};
+order.push('battleSettings');
+
 // 2026-12-20（報告 9567c98f）＝相手の【チャーム】をタップすると中身が見える／相手の裏向きで付いたカードは見えないまま。
 scenarios.oppCharmVisible = {
   title: '2026-12-20 相手の【チャーム】の中身が見える・チアゾーンのチャームも一覧に出る・裏向きで付いたカードは非公開のまま',

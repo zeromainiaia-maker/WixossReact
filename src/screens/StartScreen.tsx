@@ -4,6 +4,7 @@ import type { User } from '@supabase/supabase-js';
 import type { CardData, ViewMode } from '../types';
 import { APP_VERSION } from '../version';
 import { MayuRoomModal } from './MayuRoomModal';
+import { BattleSettingsModal } from './BattleSettingsModal';
 import { ScreenBugReportDialog } from './ScreenBugReportDialog';
 import { bottomOffset } from '../utils/screenPadding';
 
@@ -29,6 +30,7 @@ const confirmBtn = (bg: string, color: string): React.CSSProperties => ({
 
 export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle, onDebugBattle, cards, variantCards }: Props) {
   const [showMayuRoom, setShowMayuRoom] = useState(false);
+  const [showBattleSettings, setShowBattleSettings] = useState(false);
   const [showBugReport, setShowBugReport] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -99,6 +101,9 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
             <button data-testid="start-mayu-room" onClick={() => { setShowMenu(false); setShowMayuRoom(true); }} style={menuItem('#c9b8ff')}>
               繭の部屋（禁止・制限カード）
             </button>
+            <button data-testid="start-battle-settings" onClick={() => { setShowMenu(false); setShowBattleSettings(true); }} style={menuItem('#9fd0ff')}>
+              対戦設定
+            </button>
             {/* 🆕2026-12-05（ユーザー要望）＝スタート画面からの報告（盤面の無い報告＝`ScreenBugReportDialog`）。2026-12-06＝要望も受け付ける。 */}
             <button data-testid="start-bug-report" onClick={() => { setShowMenu(false); setShowBugReport(true); }} style={menuItem('#ff9b9b')}>
               バグ報告・要望
@@ -128,6 +133,7 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
         </div>
       )}
       {showBugReport && <ScreenBugReportDialog screen="START" onClose={() => setShowBugReport(false)} />}
+      {showBattleSettings && <BattleSettingsModal onClose={() => setShowBattleSettings(false)} />}
       {showMayuRoom && <MayuRoomModal cards={cards} variantCards={variantCards} onClose={() => setShowMayuRoom(false)} />}
 
       <p style={{ position: 'absolute', bottom: bottomOffset(36), right: 20, fontSize: 12, color: '#555', margin: 0 }}>

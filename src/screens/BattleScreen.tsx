@@ -30,6 +30,7 @@ import {countLogNote, foldCountLogs, logDisplayGroups} from './battle/logFold';
 import {phaseChangeLogLine} from './battle/spectateLog';
 import {displayLogLines} from './battle/logText';
 import {BattleLogPanel} from './battle/BattleLogPanel';
+import {readBattleSettings} from '../utils/battleSettings';
 import {resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending} from './battle/rewind';
 import {RewindConsentDialog, RewindWaitDialog} from './battle/modals/RewindDialogs';
 
@@ -338,6 +339,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   } = useEffectInteraction();
   const pickLongPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // バトルログUI（展開トグル・ログ配列・自動スクロール ref）
+  const [battleSettings] = useState(readBattleSettings);
   const { logExpanded, setLogExpanded, battleLogs, setBattleLogs, logScrollRef } = useBattleLog();
   const prevPhaseRef = useRef<string | null>(null);
   const prevTurnRef  = useRef<number | null>(null);
@@ -4488,7 +4490,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
             text: countLogNote(text) !== null ? text : tagLogText(text, l, user.id), no, own, notes }));
           return (
             <BattleLogPanel rows={rows} expanded={logExpanded} onToggle={() => setLogExpanded(v => !v)}
-              matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logScrollRef} />
+              collapsedLines={battleSettings.logLines} matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logScrollRef} />
           );
         })()}
 
@@ -4498,7 +4500,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         {/* 相手盤面 */}
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
           <HandCards cardNums={op.hand} cards={battleCards} faceDown />
-          <PlayerField state={op} cards={battleCards} isMe={false} getTrashCardActions={getOpTrashCardActions} getLrigTrashCardActions={getOpLrigTrashCardActions} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.op} fieldMarks={fieldMarks?.op} />
+          <PlayerField state={op} cards={battleCards} isMe={false} flipped={battleSettings.flipOpponentCards} getTrashCardActions={getOpTrashCardActions} getLrigTrashCardActions={getOpLrigTrashCardActions} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.op} fieldMarks={fieldMarks?.op} />
         </div>
 
         {/* 中央区切り */}
