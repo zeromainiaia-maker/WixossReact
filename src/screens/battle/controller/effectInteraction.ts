@@ -34,11 +34,11 @@ import type { PerformCtx } from './performCtx';
 import { fieldPlacementOnPlayOpts } from './stackResolve';
 
 // 🆕§5.7 `S-5d` 第1段＝画面のモジュール直下から逐語で移設（呼び出しは下の7本の中だけ）。
-function finalizePendingSpellPlacement(result: ExecResult, pe: PendingEffect): ExecResult {
+function finalizePendingSpellPlacement(result: ExecResult, pe: PendingEffect, cardMap?: Map<string, import('../../../types').CardData>): ExecResult {
   if (!result.done || !pe.spellPlacement) return result;
   return {
     ...result,
-    ownerState: finalizeUsedCardPlacement(result.ownerState, pe.sourceCardNum, pe.spellPlacement),
+    ownerState: finalizeUsedCardPlacement(result.ownerState, pe.sourceCardNum, pe.spellPlacement, cardMap),
   };
 }
 
@@ -255,7 +255,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       }
       // デッキ0枚→リフレッシュ（インタラクション解決後）。
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
-      result = finalizePendingSpellPlacement(result, pe);
+      result = finalizePendingSpellPlacement(result, pe, battleCardMap);
       result = applyRefreshOnDone(result, battleCardMap);
       if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
 
@@ -475,7 +475,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
       let result = resumeSelectZone(zoneIndex, inter, ctx);
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
-      result = finalizePendingSpellPlacement(result, pe);
+      result = finalizePendingSpellPlacement(result, pe, battleCardMap);
       result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
       if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
 
@@ -534,7 +534,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
       let result = resumeSelectSigniZone(zoneIndex, inter, ctx);
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
-      result = finalizePendingSpellPlacement(result, pe);
+      result = finalizePendingSpellPlacement(result, pe, battleCardMap);
       result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
       if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
 
@@ -586,9 +586,10 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMapAP, logs: [], currentPhase: bs.turn_phase ?? undefined, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners };
       Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
+      ctx.effectsMap = effectsMap;   // 🆕2026-12-21＝効果の表（この経路だけ `fillDeployCaps` を通らない）
       let result: ExecResult = resumeAllocatePower(alloc, inter, ctx);
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
-      result = finalizePendingSpellPlacement(result, pe);
+      result = finalizePendingSpellPlacement(result, pe, battleCardMap);
       result = applyRefreshOnDone(result, battleCardMap);
       if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
       let hostState = ownerIsHost ? result.ownerState : result.otherState;
@@ -638,7 +639,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
       let result: ExecResult = resumeRearrangeSigni(arrangement, inter, ctx);
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
-      result = finalizePendingSpellPlacement(result, pe);
+      result = finalizePendingSpellPlacement(result, pe, battleCardMap);
       result = applyRefreshOnDone(result, battleCardMap);
       if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
       let hostState  = ownerIsHost ? result.ownerState : result.otherState;
@@ -706,7 +707,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
       let result = resumeSelectVirusZone(zoneIndex, inter, ctx);
       // 🔑使ったスペルをトラッシュに置いてからリフレッシュ（公式FAQ＝スペルとコストは新しいデッキに入る）。
-      result = finalizePendingSpellPlacement(result, pe);
+      result = finalizePendingSpellPlacement(result, pe, battleCardMap);
       result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
       if (result.logs.length > 0) appendBattleLogs(result.logs, { defer: true, actor: pe.sourcePlayerId, perspective: true });
 

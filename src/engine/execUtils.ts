@@ -1,3 +1,4 @@
+import { clearSigniMarks } from './signiZoneMove';
 import { hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard } from '../utils/cardType';
@@ -6,12 +7,12 @@ import { cardHasAbilityIcon, filterIconGated, isCrossZone, keySlotCardNums } fro
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
 import type { PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
-import { signiClassesOf } from './cardClasses';
+import { cardClassMatches, signiClassesOf } from './cardClasses';
 import { fieldSigniStacks, cheerCardOf, isZoneFrozen } from './cheerZoneView';
 import { privateLine, isInPublicZone } from './hiddenInfo';
 import { hasShadowLrig, getShadowScopes, getFieldGrantedShadowScopes, evaluateShadowScope, decodeShadowKeyword, textHasKeyword, isKeywordAbilityRemoved, normalizeKeywordName } from '../utils/keywords';
-import { enforceResonaZoneRule, resonaLeaveDestination } from './resonaZone';
-import { collectContinuousGrantedKeywords, activeFieldGrantKeywordsForSigni, checkBeatCondition, checkActiveCondition, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, leaveToTrashWindowApplies, type BanishedCardAttrs } from './effectEngine';
+import { enforceResonaZoneRule, lrigDeckCardsOf, resonaLeaveDestination } from './resonaZone';
+import { collectContinuousGrantedKeywords, activeFieldGrantKeywordsForSigni, checkBeatCondition, checkActiveCondition, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, collectForcePlaceFrontZones, leaveToTrashWindowApplies, type BanishedCardAttrs } from './effectEngine';
 import type {
   CardEffect,
   EffectAction,
@@ -1445,10 +1446,7 @@ export function splitColors(col: string | undefined): string[] {
   return [...col].filter(c => '白赤青緑黒'.includes(c));
 }
 
-// 規則解釈：「精武：アーム」は上位・下位の両クラスを持つものとして2 tokenに数える。
-// 公式解釈が異なると判明した場合は、この1箇所を直せば全ゾーンのクラス種類数判定が変わる。
-// 🆕2026-10-23（ユーザー裁定＝「精武はクラスではなくその上位の分類」）＝下位のクラスだけを数える（`cardClasses.ts` の1本）。
-//   旧＝`：` で分けて上位も数えていた（`精武：アーム` が 精武・アーム の2つ）＋`/` を分けていなかった。
+// 「精武：アーム」で1つ（上位と下位の組）＝数え方は `cardClasses.ts` の1本。
 export function splitClasses(col: string | undefined): string[] {
   return signiClassesOf(col);
 }
@@ -1692,9 +1690,17 @@ function unplaceableCardsFor(pending: PendingInteractionDef, ctx: ExecCtx): stri
 
 export function needsInteraction(ctx: ExecCtx, pendingIn: PendingInteractionDef): ExecResult {
   const unplaceable = unplaceableCardsFor(pendingIn, ctx);
-  const pending: PendingInteractionDef = unplaceable.length > 0
+  let pending: PendingInteractionDef = unplaceable.length > 0
     ? { ...pendingIn, unplaceableCards: unplaceable } as PendingInteractionDef
     : pendingIn;
+  // 🆕2026-12-21（公式FAQ `WXDi-P03-043`）＝効果で場に出すゾーンの選択も、相手の《ギロッポン》の正面が空いていればそこだけ。
+  if ((pending.type === 'SELECT_ZONE' || (pending.type === 'SELECT_SIGNI_ZONE' && !pending.riseOnto)) && !pending.allowedZones && ctx.effectsMap) {
+    const placing = pending.owner === 'opponent' ? ctx.otherState : ctx.ownerState;
+    const facing = pending.owner === 'opponent' ? ctx.ownerState : ctx.otherState;
+    const placingTurn = pending.owner === 'opponent' ? !(ctx.isOwnerTurn ?? true) : (ctx.isOwnerTurn ?? true);
+    const forced = collectForcePlaceFrontZones(facing, placing, ctx.cardMap, ctx.effectsMap, !placingTurn);
+    if (forced.size > 0) pending = { ...pending, allowedZones: [...forced].sort() };
+  }
   return { done: false, ownerState: ctx.ownerState, otherState: ctx.otherState, logs: ctx.logs, pending, lastProcessedCards: ctx.lastProcessedCards, lastProcessedCount: ctx.lastProcessedCount, lastLookTrashedCards: ctx.lastLookTrashedCards, storedTargetCards: ctx.storedTargetCards, fieldTrashCostCards: ctx.fieldTrashCostCards, trapActivated: ctx.trapActivated, trapSetOwners: ctx.trapSetOwners };
 }
 
@@ -1753,12 +1759,12 @@ export function matchesFilter(
     const stories = Array.isArray(filter.story) ? filter.story : [filter.story];
     // card_class_overridesによるクラス上書き、次にTREAT_AS_CLASS_ALL_ZONESオーバーライドを考慮
     const effectiveClass = classOverride ?? allZoneClassOverrides?.[card.CardNum ?? ''] ?? card.CardClass ?? '';
-    if (!stories.some(s => effectiveClass.includes(s))) return false;
+    if (!stories.some(s => cardClassMatches(effectiveClass, s))) return false;
   }
   if (filter.cardClass) {
     const classes = Array.isArray(filter.cardClass) ? filter.cardClass : [filter.cardClass];
     const effectiveClass = classOverride ?? allZoneClassOverrides?.[card.CardNum ?? ''] ?? card.CardClass ?? '';
-    if (!classes.some(c => effectiveClass.includes(c))) return false;
+    if (!classes.some(c => cardClassMatches(effectiveClass, c))) return false;
   }
   if (filter.cardClassExclude) {
     const exClasses = Array.isArray(filter.cardClassExclude) ? filter.cardClassExclude : [filter.cardClassExclude];
@@ -3673,7 +3679,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       return ctx.cardMap.get(lrig)?.Color?.includes(cond.color) ?? false;
     }
     case 'LRIG_DECK_COUNT':
-      return cmp(st(cond.owner).lrig_deck.length, cond.operator, cond.value);
+      return cmp(lrigDeckCardsOf(st(cond.owner), ctx.cardMap).length, cond.operator, cond.value);   // クラフトは「カード」に数えない
     case 'LRIG_TRASH_COUNT': {
       // 【使用条件】「このゲームの間に〈ピース〉を使用している」にも流用する。
       // 使用済みピースは通常 lrig_trash に入る近似であり、ゲームから除外されたピースはここに残らず偽陰性になりうる。
@@ -4468,7 +4474,6 @@ export function removeFromField(cardNum: string, state: PlayerState, opts?: { ke
   const newCharms = [...(state.field.signi_charms  ?? [null, null, null])];
   const newAcce   = cloneAcceSlots(state.field);
   const newSoul   = [...(state.field.signi_soul    ?? [null, null, null])];
-  const newArmor  = [...(state.field.signi_armor   ?? [false, false, false])];
   // §5.3 `O-81`＝**裏向きで付けられたカード**（【チャーム】ではない）。ホストが場を離れると
   // 「公開し**手札に戻す**」＝トラッシュ行きの charm/acce とは行き先が違うので別配列で持つ。
   const newFacedown = state.field.signi_facedown_attached
@@ -4487,7 +4492,6 @@ export function removeFromField(cardNum: string, state: PlayerState, opts?: { ke
   if (zoneIdx >= 0) {
     newDown[zoneIdx]   = false;
     newFrozen[zoneIdx] = false;
-    newArmor[zoneIdx]  = false;
     if (newCharms[zoneIdx]) { extraTrash.push(newCharms[zoneIdx]!); newCharms[zoneIdx] = null; }
     if (newAcce[zoneIdx])   { extraTrash.push(...newAcce[zoneIdx]!); newAcce[zoneIdx] = null; }
     // ソウルはシグニが場を離れるとルリグトラッシュへ
@@ -4543,14 +4547,13 @@ export function removeFromField(cardNum: string, state: PlayerState, opts?: { ke
     trash: extraTrash.length > 0 ? [...state.trash, ...extraTrash] : state.trash,
     lrig_trash: extraLrigTrash.length > 0 ? [...state.lrig_trash, ...extraLrigTrash] : state.lrig_trash,
     field: {
-      ...state.field,
+      ...(zoneIdx >= 0 ? clearSigniMarks(state.field, zoneIdx) : state.field),
       signi: newSigni,
       signi_down:   newDown   as boolean[],
       signi_frozen: newFrozen as boolean[],
       signi_charms: newCharms,
       signi_acce:   newAcce,
       signi_soul:   newSoul   as (string | null)[],
-      signi_armor:  newArmor  as boolean[],
       ...(newFacedown ? { signi_facedown_attached: newFacedown } : {}),
       // 🆕§5.3 `O-538`＝チアゾーンのシグニも「場」＝場を離れる処理はここを通る。
       ...(state.field.cheer === cardNum ? { cheer: null, cheer_down: false, cheer_frozen: false, cheer_under: [] } : {}),
@@ -4675,7 +4678,21 @@ export function dropShadowedTargets(candidates: string[], scope: TargetScope, ct
     const sourceIsLrig = ctx.sourceCardNum
       ? ctx.cardMap.get(ctx.sourceCardNum)?.Type === 'ルリグ'
       : false;
-    const sourceCardForShadow = ctx.sourceCardNum ? ctx.cardMap.get(ctx.sourceCardNum) : undefined;
+    // 🆕2026-12-21（参考記事「シャドウ」・運営回答）＝効果元が**場のシグニ**なら、いまのパワー・レベルで条件を見る
+    //   （パワー8000のシグニが＋4000されて12000なら【シャドウ（パワー8000以下のシグニ）】を対象に取れる）。
+    //   場に居ない効果元（ライフバースト・使ったスペル等）は印刷値のまま。
+    const printedSource = ctx.sourceCardNum ? ctx.cardMap.get(ctx.sourceCardNum) : undefined;
+    const srcIsMyFieldSigni = !!ctx.sourceCardNum && fieldSigniStacks(ctx.ownerState).some(z => z?.at(-1) === ctx.sourceCardNum);
+    const sourceCardForShadow = printedSource && srcIsMyFieldSigni
+      ? {
+        ...printedSource,
+        Power: String(ctx.effectivePowers?.get(ctx.sourceCardNum!) ?? printedSource.Power),
+        // `calcSigniLevels` は【常】だけ＝「ターン終了時まで」の増減はここで足す。
+        Level: String(Math.max(0, (calcSigniLevels(ctx.ownerState, ctx.otherState, ctx.effectsMap ?? new Map(), ctx.cardMap).get(ctx.sourceCardNum!) ?? (parseInt(printedSource.Level ?? '', 10) || 0))
+          + (ctx.ownerState.temp_level_mods ?? []).filter(m => m.cardNum === ctx.sourceCardNum).reduce((n, m) => n + m.delta, 0))),
+      }
+      : printedSource;
+    const protectedPower = (n: string) => ctx.effectivePowers?.get(n);
     filteredCands = candidates.filter(n => {
       // both_field: 相手フィールドにあるシグニのみシャドウ判定（自分のシグニは常に選択可）
       // opp_field_energy: エナゾーンの札はシャドウの対象外（場にいないので対象に取れる）
@@ -4687,10 +4704,10 @@ export function dropShadowedTargets(candidates: string[], scope: TargetScope, ct
         ctx.otherState.keyword_grants_until_opp_turn,
         activeFieldGrantKeywordsForSigni(ctx.otherState, ctx.ownerState, n, ctx.cardMap),
       );
-      if (scopes.some(scope => evaluateShadowScope(scope, sourceCardForShadow, n, ctx.otherState, ctx.cardMap))) return false;
+      if (scopes.some(scope => evaluateShadowScope(scope, sourceCardForShadow, n, ctx.otherState, ctx.cardMap, protectedPower(n)))) return false;
       // 場全体への継続シャドウ付与（GRANT_FIELD_SHADOW・同ゾーンゲート等）も評価
       const fieldScopes = getFieldGrantedShadowScopes(n, ctx.otherState, ctx.cardMap);
-      if (fieldScopes.some(scope => evaluateShadowScope(scope, sourceCardForShadow, n, ctx.otherState, ctx.cardMap))) return false;
+      if (fieldScopes.some(scope => evaluateShadowScope(scope, sourceCardForShadow, n, ctx.otherState, ctx.cardMap, protectedPower(n)))) return false;
       // activeCondition 付きシャドウ（TURN_OWNER等）を評価:
       // n は ctx.otherState のシグニ。ownerState=otherState, isOwnerTurn=false（ctx.ownerState のターン中に効果実行）
       // 🆕**付与ストア（`granted_effects*`）も走査軸に入れる**（§6.4 O-25(d)・2026-08-17）＝
@@ -4709,7 +4726,7 @@ export function dropShadowedTargets(candidates: string[], scope: TargetScope, ct
         const scope = decodeShadowKeyword((eff.action as { keyword: string }).keyword);
         if (scope === null) return false;
         if (!checkActiveCondition(acAll(eff)!, ctx.otherState, ctx.ownerState, false, ctx.cardMap, n, ctx.effectivePowers)) return false;
-        return evaluateShadowScope(scope, sourceCardForShadow, n, ctx.otherState, ctx.cardMap);
+        return evaluateShadowScope(scope, sourceCardForShadow, n, ctx.otherState, ctx.cardMap, protectedPower(n));
       });
       if (hasCondShadow) return false;
       return true;
@@ -4825,7 +4842,6 @@ function costSumOf(cost: string | undefined): number | null {
 }
 
 function cardClasses(card: CardData | undefined): Set<string> {
-  // 🆕2026-10-23＝下位のクラスだけ（`cardClasses.ts`）。旧＝`：` でも分けて上位（精武）まで数えていた。
   return new Set(signiClassesOf(card?.CardClass));
 }
 
@@ -5018,6 +5034,12 @@ export function satisfiesSelectionConstraint(
     const sets = cards.map(cardClasses);
     for (let i = 0; i < sets.length; i++) for (let j = i + 1; j < sets.length; j++) {
       if ([...sets[i]].some(v => sets[j].has(v))) return false;
+    }
+  } else if (constraint.distinct === 'classDiffers') {
+    // 🆕2026-12-21＝「それぞれ**異なるクラスを持つ**」＝互いに、自分に無いクラスを相手が持っていればよい（一部の共有は可・公式FAQ `WXDi-D01-017`）。
+    const sets = cards.map(cardClasses);
+    for (let i = 0; i < sets.length; i++) for (let j = 0; j < sets.length; j++) {
+      if (i !== j && ![...sets[j]].some(v => !sets[i].has(v))) return false;
     }
   }
   // 🆕§5.3 `O-287`（2026-09-10）＝「共通するクラスを持つN枚」。
@@ -5350,7 +5372,7 @@ export function placeRiseOnto(state: PlayerState, zi: number, cardNum: string): 
   if (soul[zi]) { toLrigTrash.push(soul[zi]!); soul[zi] = null; }
   return {
     ...state,
-    field: { ...state.field, signi, signi_down: down, signi_frozen: frozen, signi_charms: charms, signi_acce: acce, signi_soul: soul },
+    field: { ...clearSigniMarks(state.field, zi), signi, signi_down: down, signi_frozen: frozen, signi_charms: charms, signi_acce: acce, signi_soul: soul },
     trash: toTrash.length ? [...state.trash, ...toTrash] : state.trash,
     lrig_trash: toLrigTrash.length ? [...(state.lrig_trash ?? []), ...toLrigTrash] : state.lrig_trash,
   };

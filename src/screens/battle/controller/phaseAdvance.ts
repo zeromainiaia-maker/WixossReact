@@ -383,6 +383,7 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
         //   `classMatchesDiscardSigni` を**別のクラスで**絞り込みうる状態だった。
         last_discarded_signi_class: undefined,
         cancel_current_signi_attack: undefined,     // NEGATE_ATTACK_ON_TRIGGER: ターン終了時にクリア
+        signi_attack_cancelled_by_own: undefined,
         no_damage_current_signi_attack: undefined,  // §5.3 `O-575`: 同上（「このアタックでダメージを与えない」）
         cancel_current_lrig_attack: undefined,      // 同上（ルリグアタック版・`WXDi-P09-036-E1`）
       }))));

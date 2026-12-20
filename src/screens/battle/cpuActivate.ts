@@ -78,7 +78,7 @@ export const CPU_AUTO_PAYABLE_COST_KEYS: ReadonlySet<keyof EffectCost> = new Set
   //     `underSelfTrash`＝gate が `canPayUnderSelfTrash`／index は `pickCpuUnderSelfTrashKeys` が決める。
   //     `fieldBanish`／`fieldToDeckTop`＝gate が `fieldTrashSelectableZones`／ゾーンは `pickCpuFieldTrashZones`。
   //     `charmTrash`／`removeOppVirus`＝**この回に `signiActivateGate` へ検算を足した**（`costs.ts` の2本）。
-  //     `selfPowerDown`＝自傷なので常に払える（`perform` が `temp_power_mods` に積む）。
+  //     `selfPowerDown`＝gate がいまのパワーで可否を決める（`perform` が `temp_power_mods` に積む）。
   //     `deckTrash`＝**この回に支払い（`payDeckTrashCost`）を新設した**（旧は誰も払っていなかった）。
   //   📏実測＝場のシグニの【起】697効果のうち `underSelfTrash` 13／`charmTrash` 5／`selfPowerDown` 3／
   //     `removeOppVirus` 3／`deckTrash` 4／`fieldBanish` 1／`fieldToDeckTop` 1。

@@ -1,3 +1,4 @@
+import { clearSigniMarks } from '../../engine/signiZoneMove';
 import { cardOf } from '../../engine/effectExecutor';
 import { matchesFilter } from '../../engine/execUtils';
 import { cheerCardOf } from '../../engine/cheerZoneView';
@@ -363,7 +364,7 @@ export function payResonaAppearanceAndPlace(
     //   ⚠`extras`（下のカード・チャーム・アクセ）は**支払いとして選んだカードではない**ので含めない。
     last_appearance_cost_cards: [...discardedCostCards, ...energyTrashed, ...fieldTrashed, ...lrigTrashed],
     field: {
-      ...state.field, signi: nextSigni, signi_down: nextDown, signi_frozen: nextFrozen,
+      ...clearSigniMarks(state.field, ...fieldSet), signi: nextSigni, signi_down: nextDown, signi_frozen: nextFrozen,
       signi_charms: nextCharms, signi_acce: nextAcce, signi_soul: nextSoul,
       ...cheerPatch,
       // ⚠`fieldTrashed` は instanceId になったので **id 同士で比べる**（`getCardNum` を噛ませると必ず外れる）。

@@ -642,6 +642,8 @@ function targetJa(t?: any, unit = 'シグニ', exSelf = false): string {
     : t.selectionConstraint?.sharedClass === 'all' ? '共通するクラスを持つ'
     : t.selectionConstraint?.sharedColor === 'all' ? 'それぞれ共通する色を持つ'
     : t.selectionConstraint?.sharedColor === 'none' ? 'それぞれ共通する色を持たない'
+    : t.selectionConstraint?.distinct === 'class' ? 'それぞれ共通するクラスを持たない'
+    : t.selectionConstraint?.distinct === 'classDiffers' ? 'それぞれ異なるクラスを持つ'
     : t.selectionConstraint?.distinct === 'costSum' ? 'それぞれコストの合計が異なる'
     : t.selectionConstraint?.distinct ? `それぞれ${t.selectionConstraint.distinct === 'level' ? 'レベル' : t.selectionConstraint.distinct === 'name' ? '名前' : 'クラス'}の異なる`
     // 🆕2026-08-30＝`same`（選択集合の**全カードで同一**の軸）を描いていなかった＝
@@ -737,6 +739,7 @@ function constraintJa(c?: import('../src/types/effects').SelectionConstraint): s
   //   もう片方が丸ごと消えて「どの4枚でもよい」に見える（サーチ範囲が桁で違う）。
   const sameJa = c?.same ? sameConstraintJa(c.same) : '';
   if (c?.distinct === 'class') return `共通するクラスを持たない${sameJa}`;
+  if (c?.distinct === 'classDiffers') return `それぞれ異なるクラスを持つ${sameJa}`;
   if (c?.distinct === 'level') return `それぞれレベルの異なる${sameJa}`;
   if (c?.distinct === 'name') return `それぞれ名前の異なる${sameJa}`;
   return sameJa;
@@ -2033,7 +2036,9 @@ function actionJa(a?: Action, effectType?: string): string {
       // 🆕2026-12-04（`O-585`）＝`onCrash`＝「クラッシュされる場合」（【ランサー】にも効く）／無印＝「ダメージを受ける場合」。
       const trigger = a.onCrash
         ? `あなたのライフクロスが${src}クラッシュされる場合` : `あなたが${src}ダメージを受ける場合`;
-      return `このターン、${a.once ? '次に' : ''}${trigger}、代わりに${what}`;
+      // 🆕2026-12-21＝`perCard`＝「ライフクロス**１枚が**クラッシュされる場合」＝1枚ずつ置き換える。
+      const triggerPC = a.perCard && a.onCrash ? trigger.replace('ライフクロスが', 'ライフクロス１枚が') : trigger;
+      return `このターン、${a.once ? '次に' : ''}${triggerPC}、代わりに${what}`;
     }
     case 'EXILE':
       if (a.target?.type === 'HAND_CARD' && a.target?.count !== 'ALL') {
@@ -2690,7 +2695,7 @@ function actionJa(a?: Action, effectType?: string): string {
       // allZones: 場だけでなく手札／エナ／トラッシュも対象（§6.4 O-17）。落とすと場限定と同じ文になり、
       // 領域を跨いだことが計器に映らない。
       if (a.target?.allZones) {
-        return `${ownerJa(a.target?.owner)}手札と場とエナゾーンとトラッシュにある${filterJa(a.target?.filter)}シグニは${lossRA}${durRA}`;
+        return `${ownerJa(a.target?.owner)}すべての領域にある${filterJa(a.target?.filter)}シグニは${lossRA}${durRA}`;
       }
       // 🆕extraZones: 足すゾーンを明示した形（「場とトラッシュにある」）。落とすと場限定に見える。
       if (a.target?.extraZones?.length) {
@@ -3353,7 +3358,18 @@ function actionJa(a?: Action, effectType?: string): string {
     // 🆕`attackingOnly` でも**対象の型を読む**（2026-09-07・意味照合 段2・`WXDi-P09-036-E1`）＝
     //   `CENTER_LRIG_OR_SIGNI` を「シグニ」と書くと **engine と逆翻訳が同じ嘘で一致**して計器が緑のままになる。
     // 🆕§5.3 `O-575`＝`damageOnly`＝アタックは無効にしない（バトルは行う）。
-    case 'NEGATE_ATTACK': if (a.damageOnly) return `${ownerJa(a.target?.owner)}アタックしているシグニ${numJa(a.target?.count ?? 1)}体を対象とし、それはこのアタックであなたにダメージを与えない（バトルは行う）`; return `${a.attackingOnly ? `${ownerJa(a.target?.owner)}アタックしている${a.target?.type === 'CENTER_LRIG_OR_SIGNI' ? 'ルリグかシグニ' : 'シグニ'}${numJa(a.target?.count ?? 1)}体を対象とし` : a.target?.type === 'CENTER_LRIG_OR_SIGNI' ? `${ownerJa(a.target.owner)}ルリグかシグニ${a.target.count}${a.target.upToCount ? '体まで' : '体'}を対象とし、このターン${typeof a.target.count === 'number' && a.target.count > 1 ? 'それらがそれぞれ次に' : 'それが'}アタックしたとき` : 'そのアタックがあったとき'}${a.escapeDiscard ? `、${a.target?.owner === 'opponent' ? '対戦相手' : 'あなた'}が手札を${a.escapeDiscard}枚捨てないかぎり` : ''}${a.attackingOnly ? '、それの' : 'その'}アタックを無効にする`;
+    case 'NEGATE_ATTACK':
+      if (a.damageOnly) return `${ownerJa(a.target?.owner)}アタックしているシグニ${numJa(a.target?.count ?? 1)}体を対象とし、それはこのアタックであなたにダメージを与えない（バトルは行う）`;
+      {
+      const noun = a.target?.type === 'CENTER_LRIG_OR_SIGNI' ? (a.target.includeAssistLrig ? 'ルリグかシグニ' : 'センタールリグかシグニ') : a.target?.type === 'LRIG' ? 'ルリグ' : 'シグニ';
+      const pw = a.target?.filter?.powerRange?.max !== undefined ? `パワー${a.target.filter.powerRange.max}以下の` : '';
+      const tgt = `${ownerJa(a.target?.owner)}${a.attackingOnly ? 'アタックしている' : ''}${pw}${noun}${numJa(a.target?.count ?? 1)}体${a.target?.upToCount ? 'まで' : ''}を対象とし`;
+      const esc = a.escapeDiscard ? `${a.target?.owner === 'opponent' ? '対戦相手' : 'あなた'}が手札を${a.escapeDiscard}枚捨てないかぎり、` : '';
+      if (a.attackingOnly) return `${tgt}、${esc}それのアタックを無効にする`;
+      const many = typeof a.target?.count === 'number' && a.target.count > 1;
+      // 「次に」が無い形（回避つき・`everyAttack`）はこのターンの毎回のアタックに掛かる。
+      return `${tgt}、このターン、${many ? 'それらがそれぞれ' : 'それが'}${a.escapeDiscard || a.everyAttack ? '' : '次に'}アタックしたとき、${esc}そのアタックを無効にする`;
+    }
     case 'COUNTER_SPELL': return `スペル${a.maxCost != null ? '（コスト' + a.maxCost + '以下）' : ''}の効果を打ち消す`;
     case 'SHUFFLE_DECK': return `${ownerJa(a.owner)}デッキをシャッフルする`;
     case 'EQUALIZE_ENERGY': return `${a.owner ? ownerJa(a.owner) : '各プレイヤーの'}エナゾーンのカードが${a.targetCount}枚になるようにトラッシュに置く`;
@@ -4129,8 +4145,10 @@ function actionJa(a?: Action, effectType?: string): string {
       if (a.id === 'NEGATE_NTH_ATTACK') {
         const spec = a.negateNthAttack;
         if (!spec) return '【※ペイロード欠落】無効にするアタックの回数・種別が未指定（engine は何もしない）';
-        const attackKind = spec.signi && spec.lrig ? 'シグニかセンタールリグ'
-          : spec.signi ? 'シグニ' : spec.lrig ? 'センタールリグ' : '【※対象種別なし】';
+        const attackKind = spec.signi && spec.lrig ? (spec.assist ? 'シグニかルリグ' : 'シグニかセンタールリグ')
+          : spec.signi ? 'シグニ' : spec.lrig ? (spec.assist ? 'ルリグ' : 'センタールリグ') : '【※対象種別なし】';
+        if (spec.count === 'ALL') return `このターン、対戦相手の${attackKind}がアタックするたび、そのアタックを無効にする`;
+        if (spec.next && !spec.anyPlayer) return `このターン、次に${spec.count > 1 ? `（${spec.count}回まで）` : ''}対戦相手の${attackKind}がアタックしたとき、そのアタックを無効にする`;
         const ordinals = ['一度目', '二度目', '三度目', '四度目', '五度目'];
         const through = Array.from({ length: spec.count }, (_, i) => ordinals[i] ?? `${i + 1}度目`).join('か');
         // 🆕2026-12-06 `anyPlayer`＝「対戦相手の」が無い（`WX05-025` LB＝自分のアタックも無効）。
@@ -5488,7 +5506,8 @@ function actionJa(a?: Action, effectType?: string): string {
           const dfpMin = a.declareFromLastProcessed.minCount;
           return `この方法で処理したカードのクラスから1つを宣言する${dfpMin ? `（${numJa(dfpMin)}枚以上ある場合）` : ''}`;
         }
-        return 'クラス1つを宣言する';
+        // 🆕2026-12-21＝`declareFullClass`＝「＜精像：天使＞」のように上位の分類まで宣言する（公式FAQ `WX25-P1-058`）。
+        return a.declareFullClass ? 'クラス1つ（上位の分類まで）を宣言する' : 'クラス1つを宣言する';
       }
       // ゲート設置（PLACE_OWN_GATE・engine実装済み）＝「あなたのシグニゾーンN つに【ゲート】M つを置く」。
       if (a.id === 'PLACE_OWN_GATE') {

@@ -323,6 +323,9 @@ export interface SigniAttackBan {
   label?: string;
 }
 
+/** このターン、アタックを無効にする窓（`NEGATE_NTH_ATTACK`）。`assist`＝アシストルリグのアタックも対象（原文が「ルリグ」）。 */
+export interface AttackNegationWindow { remaining: number | 'ALL'; signi: boolean; lrig: boolean; assist?: boolean; anyPlayer?: boolean }
+
 export interface PlayerState {
   /**
    * 🆕2026-10-23＝**発動中の効果欄**の記録（`screens/battle/lingeringEffects.ts`）。
@@ -937,16 +940,17 @@ export interface PlayerState {
   // 「このフラグを立てた側の対戦相手」のシグニが死ぬときだけ効く＝消滅側から見て opState 側に立っていれば適用。
   power0_banish_to_trash_opp_only?: boolean;
   // このターン、あなたのシグニの効果で対戦相手のシグニのパワーが－される場合2倍－される（WX04-038-E1）
-  double_power_minus_this_turn?: boolean;
+  // 🆕2026-12-21（公式FAQ `WX04-038`）＝**重複する**（2回使えば4倍）＝2回目以降は回数が入る（`true`＝1回）。下の any／infected も同じ。
+  double_power_minus_this_turn?: boolean | number;
   /** 🆕2026-12-06＝「このターン、**あなたの効果**によって〜２倍－」（発生源をシグニに絞らない＝`WX24-D5-05` ほか）。 */
-  double_power_minus_any_this_turn?: boolean;
+  double_power_minus_any_this_turn?: boolean | number;
   /**
    * 🆕§5.3 `O-543`（`WX26-P1-034-E1`）＝「このターン、あなたの効果によって対戦相手の**感染状態の**シグニのパワーが
    * －される場合、代わりに２倍－される」。上の `double_power_minus_this_turn` と違い**発生源を絞らず**
    * （あなたの効果＝シグニ・ルリグ・アーツ全部）、**修正を受けた時点で感染状態のシグニ**だけを倍にする
    * （`calcFieldPowers` が適用のたびにゾーンのウィルスを見る＝あとから感染したシグニにも掛かる）。
    */
-  double_power_minus_infected_this_turn?: boolean;
+  double_power_minus_infected_this_turn?: boolean | number;
   /**
    * 🆕§5.3 `O-543`（`WX26-P1-022-E2`「このターン、次にこのルリグがアタックしたとき、そのアタックは対戦相手の効果によって
    * 無効にならず」）＝**センタールリグのアタック**は対戦相手の効果で無効にならない。
@@ -996,9 +1000,12 @@ export interface PlayerState {
   // 🆕2026-12-04＝「ターン終了時まで、それを覚醒状態にする」で覚醒したシグニ（`awakened_signi` の部分集合）。
   //   ターン終了の後始末（`clearTurnEndScopedState`）が `awakened_signi` から外して空にする。
   awakened_until_turn_end?: string[];
-  // このターン次にアタックしたとき無効にされるシグニのCardNum一覧
+  // このターン「**次に**それがアタックしたとき、無効」のCardNum一覧（アタック1回で消費）
   negated_attacks?: string[];
-  // negated_attacks のうち「アタック側が手札をN枚捨てれば回避できる」もの（CardNum→必要捨て枚数。G154 BURST）
+  /** 🆕2026-12-21＝「このターン、それがアタックしたとき、無効」（「次に」が無い＝**毎回**無効・消費しない）のCardNum一覧。 */
+  negated_attacks_every?: string[];
+  // 「このターン、それがアタックしたとき、手札をN枚捨てないかぎり無効」（CardNum→必要捨て枚数。G154 BURST）。
+  // ⚠2026-12-21＝**毎回**問う（公式FAQ `SPDi43-24`）＝消費しない。`negated_attacks` には入れない（あちらは回避できない）。
   negated_attacks_escape?: Record<string, number>;
   /**
    * 🆕**「このターン、あなたのルリグが次にアシストルリグにグロウする場合」の一時修整**
@@ -1164,7 +1171,7 @@ export interface PlayerState {
    * 🔴**なぜ配列に積むのか**＝【出】の収集は `detectPlacedSigni`（**盤面差分**）で、往復は同じ
    *   instanceId が同じゾーンに戻るので**差分に1件も出ない**（＝原文の「その後、それらを場に出す」で
    *   【出】が一度も発火しなかった）。ここへ**追記**し、`detectPlacedSigni` が
-   *   「before の長さ以降の新規エントリ」だけを読む（`detectPowerDecrease` と同じ作法）。
+   *   「before の長さ以降の新規エントリ」だけを読む（`detectPowerDecreases` と同じ作法）。
    * ⚠**真偽フラグや上書き配列にしない**＝上書きだと「同じシグニを2回出し直す」が差分に出ず、
    *   持続フラグだと**後続の無関係な効果解決でもう一度【出】が発火する**（両方向に壊れる）。
    * ⚠**`_this_turn` 命名**＝`TURN_SCOPED_STATE_FIELDS` の規約抽出に載せてターン終了で捨てる。
@@ -1216,7 +1223,7 @@ export interface PlayerState {
   signi_attack_bans_this_turn?: SigniAttackBan[];
   // 裏向きシグニのCardNum一覧（SIGNI_FLIP_FACEDOWN / FACE_DOWN_OPP_SIGNI）
   face_down_signi?: string[];
-  // このターン、自分の効果による特定シグニへのパワー-を2倍にする（DOUBLE_OWN_POWER_MINUS）
+  // このターン、自分の効果による特定シグニへのパワー-を2倍にする（DOUBLE_OWN_POWER_MINUS）。同じシグニが2回入っていれば4倍
   double_power_minus_targets_this_turn?: string[];
   // このターン、指定した自シグニの効果による相手シグニへのパワー-を2倍にする。
   // double_power_minus_targets_this_turn は「修正を受ける側」の指定なので、発生源指定は別軸で保持する。
@@ -1227,7 +1234,7 @@ export interface PlayerState {
    * （`WX25-P2-103-E1` の選択肢②）を表せなかった＝倍率つきの上位互換。
    * ⚠**読み手は 2倍軸と同じ2箇所**（`applyTempMods` と `applyActiveFieldPowerGrants`）＝
    *   片方だけに足すと「場レベル付与のパワー－にだけ倍率が乗らない」無言のズレになる。
-   * ⚠倍率は 2倍軸と**併用時は大きい方**を採る（同じ－を二重に掛けない）。
+   * 🔴2026-12-21（公式FAQ `WX04-038`＝「重複します・4倍減ります」）＝2倍軸と**掛け合わせる**（旧＝大きい方だけ）。
    */
   power_minus_multipliers_this_turn?: Record<string, number>;
   // 基本レベルの一時変更（CardNum → 扱うレベル。SET_BASE_LEVEL/CHANGE_BASE_LEVEL 等が単一値で書く）
@@ -1434,7 +1441,9 @@ export interface PlayerState {
   // NEGATE_NTH_ATTACK: このターン、対戦相手のアタックを共有カウントで無効化する残り回数と対象種別。
   // signi と lrig は1つの remaining を共有し、対象種別のアタックを無効化するたびに1減る。
   /** 🆕2026-12-06 `anyPlayer`＝「対戦相手の」が無い（`WX05-025` LB＝次にアタックした**どちらの**プレイヤーのアタックも・公式FAQ④）。 */
-  negate_opp_attacks?: { remaining: number; signi: boolean; lrig: boolean; anyPlayer?: boolean };
+  /** 🆕2026-12-21＝**窓の配列**（別々の効果の窓を1つに混ぜない。該当する窓は1回のアタックで全部数える＝公式FAQ `WXDi-P04-031`「どちらの能力も発動してしまう」）。
+   *  `remaining:'ALL'`＝「対戦相手のシグニ１体がアタックしたとき」（回数の限定なし＝毎回・公式FAQ `WX24-P3-008`）。 */
+  negate_opp_attacks?: AttackNegationWindow[];
   // NEGATE_ALL_OPP_EFFECTS: このターン、自分のCONTINUOUS効果は何もしない（相手が効果無効化）
   all_cont_effects_negated?: boolean;
   /** 🆕§5.3 `O-572`＝イノセンスを受けた時点で公開領域にあった自分のカード（個体番号）。このターン、その【常】は何もしない（`engine/innocence.ts`）。 */
@@ -1791,7 +1800,11 @@ export interface PlayerState {
   lrig_opp_act_cost_plus_until_opp_turn?: number;  // 同：次の対戦相手ターン終了時まで
   lrig_attack_phase_power_down_per_signi?: number; // WX24-P2-030: アタックフェイズ中の相手パワーダウン
   lrig_attack_phase_power_down_per_signi_until_opp_turn?: number; // 同：次の対戦相手ターン終了時まで
-  lrig_limit_mod_until_own_energy_phase_end?: number; // WX24-P3-005/007: 次の自分のエナフェイズ終了時まで
+  /**
+   * 次の自分のエナフェイズ終了時まで（`WX24-P3-001`〜`009` ほか）。
+   * 🔴2026-12-21（公式FAQ `WX24-P3-001`）＝**効果を受けたセンタールリグに紐づける**＝グロウしたルリグのリミットは＋されない（旧＝枚数だけ持ち、グロウ後も残った）。
+   */
+  lrig_limit_mod_until_own_energy_phase_end?: { lrig: string; delta: number }[];
   /**
    * §5.3 `O-340`：次の自分のエナフェイズ終了時まで、発生源が場にある間だけ効くリミット修整。
    * キーは発生源の instanceId。場を離れた記録は期限まで残っても計算時に無視する。
@@ -2107,6 +2120,8 @@ export interface PlayerState {
   pending_pridi035_paradise?: boolean;
   // NEGATE_ATTACK_ON_TRIGGER: アタックを無効にする（WXDi-P11-055）
   cancel_current_signi_attack?: boolean;
+  /** 🆕2026-12-21＝上の無効化が**アタックした側自身の効果**によるもの（「あなたが対戦相手のシグニのアタックを無効にしたとき」を誘発させない）。バトル解決時に一緒に消す。 */
+  signi_attack_cancelled_by_own?: boolean;
   /** 🆕§5.3 `O-575`＝進行中のシグニアタックは**このアタックでダメージを与えない**（`NEGATE_ATTACK{damageOnly}`）。バトルは行う。失効＝バトル解決時＋ターン終了時。 */
   no_damage_current_signi_attack?: boolean;
   /**
@@ -2166,6 +2181,8 @@ export interface LifeCrashReplaceOptionState {
   index: number;
   /** `kind:'pay_cost'` のとき、`LifeCrashReplacement.payOptions` の添字（支払い方も被害側が選ぶ）。 */
   payIndex?: number;
+  /** 🆕2026-12-21＝「１枚が」の置換（`perCard`）を何枚ぶん使うか（省略＝1枚）。 */
+  times?: number;
   /** 対話UI／ログ用の一行説明（この置換を選ぶと何が起きるか）。 */
   label: string;
   /** 🆕2026-10-01＝置換を宣言したカード（表示だけ・照合には使わない）。 */
@@ -2223,6 +2240,11 @@ export interface LifeCrashPreventionSpec {
 }
 
 export interface LifeCrashReplacement {
+  /**
+   * 🆕2026-12-21（公式FAQ `WXDi-CP01-023`／`WX25-P3-004`）＝「ライフクロス**１枚が**」＝【ダブルクラッシュ】なら1枚ぶんだけ置き換わる。
+   * 無印（`WX24-P4-009`「ライフクロスが」）＝そのクラッシュ全部を1回で置き換える。
+   */
+  perCard?: boolean;
   /** 🆕2026-12-04＝原文が「ライフクロスが**クラッシュされる場合**」＝【ランサー】のクラッシュ（ダメージではない）にも効く。無印＝「ダメージを受ける場合」（`O-585`・RULES `R-71`）。 */
   onCrash?: boolean;
   /**
@@ -2530,6 +2552,8 @@ export type PendingInteractionDef =
       type: 'SELECT_ZONE';
       cardNum: string;          // 場に出すカードのCardNum（instance ID含む）
       owner: 'self' | 'opponent';
+      /** 🆕2026-12-21＝選べる空きゾーン（相手の《ギロッポン》の正面）。省略＝空きならどこでも。 */
+      allowedZones?: number[];
       /** `ADD_TO_FIELD.abilitiesRemoved` をゾーン選択後の配置へ引き継ぐ。 */
       abilitiesRemoved?: boolean;
       continuation?: EffectAction;
@@ -2540,6 +2564,8 @@ export type PendingInteractionDef =
       owner: 'self' | 'opponent';
       /** 🆕2026-12-04＝【ライズ】の置き先＝このゾーンのシグニの**上**にだけ置ける（空きゾーンは選べない）。 */
       riseOnto?: number[];
+      /** 🆕2026-12-21＝選べる空きゾーン（相手の《ギロッポン》の正面が空いていればそこだけ）。省略＝空きならどこでも。 */
+      allowedZones?: number[];
       asDown?: boolean;
       /** `ADD_TO_FIELD.abilitiesRemoved` をゾーン選択後の配置へ引き継ぐ。 */
       abilitiesRemoved?: boolean;

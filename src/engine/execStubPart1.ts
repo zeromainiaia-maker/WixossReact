@@ -1,6 +1,6 @@
 import { isSigniCard } from '../utils/cardType';
 import { fieldSigniStacks, placeUnderFieldSigni, placeUnderZone } from './cheerZoneView';
-import { signiClassesOf } from './cardClasses';
+import { signiClassNamesOf, signiClassesOf } from './cardClasses';
 import { declareNamePoolOf } from './declareNamePool';
 import type { Owner, PlayerState, PendingInteractionDef, TargetScope } from '../types';
 import { keywordDisplayLabel } from '../utils/keywords';
@@ -24,7 +24,9 @@ import {
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
  addVirusJust, doneFailed} from './execUtils';
-import { keySlotCardNums } from './effectEngine';
+import { keySlotCardNums, bumpStack } from './effectEngine';
+import { swapSigniZones } from './signiZoneMove';
+import { lrigDeckCardsOf } from './resonaZone';
 import { removeKeyToLrigTrash } from '../screens/battle/keyZone';
 import { allAcceCards, cloneAcceSlots } from '../utils/acce';
 import { payLrigDownCost } from '../screens/battle/lrigDownCost';
@@ -135,6 +137,9 @@ function removeOppVirusThen(ctx: ExecCtx, n: number, resumeStub: StubAction, aft
   const removed = r.lastProcessedCount ?? 0;
   return after({ ...ctx, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, lastProcessedCount: removed }, removed);
 }
+
+/** 🔴2026-12-21（公式FAQ `WXDi-D07-004`）＝【ソウル】は1体に1つ＝既に付いていれば何も起きず、付けようとしたルリグは元の場所に残る（旧＝前の【ソウル】を押し出していた）。 */
+const SOUL_ALREADY_ATTACHED = '既に【ソウル】が付いているシグニには付けられない';
 
 export function execStubPart1(
   stub: StubAction,
@@ -2090,7 +2095,7 @@ export function execStubPart1(
   if (stub.id === 'DOUBLE_POWER_MINUS' && (stub as StubAction & { targetsStored?: boolean }).targetsStored) {
     const sources = ctx.storedTargetCards ?? [];
     const current = ctx.ownerState.double_power_minus_sources ?? [];
-    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, double_power_minus_sources: [...new Set([...current, ...sources])] } },
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, double_power_minus_sources: [...current, ...sources] } },
       `選択したシグニ${sources.length}体の効果によるパワーマイナスを2倍`));
   }
   // DOUBLE_POWER_MINUS: 「対戦相手のシグニのパワーが－される場合、代わりに2倍－される」。
@@ -2111,13 +2116,13 @@ export function execStubPart1(
       return done(addLog(ctx, '【常】対戦相手のシグニへのパワーマイナスが2倍（常在・effectEngine処理）'));
     }
     if (specDPM.infectedOnly) {
-      return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, double_power_minus_infected_this_turn: true } },
+      return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, double_power_minus_infected_this_turn: bumpStack(ctx.ownerState.double_power_minus_infected_this_turn) } },
         'このターン、あなたの効果による相手の感染状態のシグニへのパワーマイナスが2倍'));
     }
     // 🆕2026-12-06＝「あなたの**シグニの**効果」（`sourceSigniOnly`）と「あなたの効果」（全部）を分ける。旧＝どちらもシグニ発生源だけ倍だった。
     const newOwnerDPM: PlayerState = specDPM.sourceSigniOnly
-      ? { ...ctx.ownerState, double_power_minus_this_turn: true }
-      : { ...ctx.ownerState, double_power_minus_any_this_turn: true };
+      ? { ...ctx.ownerState, double_power_minus_this_turn: bumpStack(ctx.ownerState.double_power_minus_this_turn) }
+      : { ...ctx.ownerState, double_power_minus_any_this_turn: bumpStack(ctx.ownerState.double_power_minus_any_this_turn) };
     return done(addLog({ ...ctx, ownerState: newOwnerDPM },
       `このターン、${specDPM.sourceSigniOnly ? 'あなたのシグニの効果' : 'あなたの効果'}による相手へのパワーマイナスが2倍`));
   }
@@ -3116,7 +3121,7 @@ export function execStubPart1(
     `対戦相手が公開：${namesORA.join('、') || 'なし'}（このターンと次のターン、これら以外のアーツとピースを使用できない）`));
   }
   if (stub.id === 'OPP_LRIG_DECK_TO_LRIG_TRASH') {
-    const candsOLD = ctx.otherState.lrig_deck ?? [];
+    const candsOLD = lrigDeckCardsOf(ctx.otherState, ctx.cardMap);   // クラフトは「カード」ではない＝選べない
     if (candsOLD.length === 0) {
       return done(addLog({ ...ctx, lastProcessedCards: [] }, '対戦相手のルリグデッキにカードがない'));
     }
@@ -4018,7 +4023,7 @@ export function execStubPart1(
       for (const cn of ctx.lastProcessedCards ?? []) {
         const c = cardOf(ctx.cardMap, cn);
         if (!isSigniCard(c) || !c.CardClass) continue;
-        // 🆕2026-10-23＝宣言の候補も下位のクラス（`cardClasses.ts`）。
+        // 「共通するクラス」の枚数＝上位まで含めて数える（`cardClasses.ts`）。
         for (const t of signiClassesOf(c.CardClass)) tallyDFL.set(t, (tallyDFL.get(t) ?? 0) + 1);
       }
       const optsDFL = [...tallyDFL.entries()].filter(([, n]) => n >= needDFL).map(([cls]) => cls).sort();
@@ -4043,7 +4048,7 @@ export function execStubPart1(
     const addClassesDCLS = (cn: string) => {
       const c = ctx.cardMap.get(cn);
       if (!isSigniCard(c) || !c.CardClass) return;
-      signiClassesOf(c.CardClass).forEach(t => classSetDCLS.add(t));
+      (stub.declareFullClass ? signiClassesOf : signiClassNamesOf)(c.CardClass).forEach(t => classSetDCLS.add(t));
     };
     [...ctx.ownerState.trash, ...ctx.ownerState.hand].forEach(addClassesDCLS);
     fieldSigniStacks(ctx.ownerState).forEach(s => s?.forEach(addClassesDCLS));
@@ -4589,7 +4594,7 @@ export function execStubPart1(
     const lrigDeck = ctx.ownerState.lrig_deck ?? [];
     const artsInDeck = lrigDeck.filter(cn => {
       const c = ctx.cardMap.get(cn);
-      if (c?.Type !== 'アーツ') return false;
+      if (!c?.Type?.includes('アーツ')) return false;
       // 🔴§5.3 `O-423`（2026-09-16）＝旧判定は「`CONTINUOUS` のトップレベル STUB」だけを見ており、
       //   live 5効果は全部 `ACTIVATED` の `SEQUENCE` の中＝**1枚も当たらない死んだ枝**だった。
       return !isImmovableArtsFromLrigDeck(cn, ctx.cardMap);
@@ -4759,9 +4764,12 @@ export function execStubPart1(
       return done(addLog({ ...ctx, ownerState: nextL },
         `リミット${specL.delta > 0 ? '+' : ''}${specL.delta}（${sourceL}が場にある間／エナフェイズ終了まで）`));
     }
-    const keyL = specL.untilOwnEnergyPhaseEnd
-      ? 'lrig_limit_mod_until_own_energy_phase_end' : 'lrig_limit_mod';
-    const nextL: PlayerState = { ...stL, [keyL]: (stL[keyL] ?? 0) + specL.delta };
+    const centerL = stL.field.lrig.at(-1);
+    const nextL: PlayerState = !specL.untilOwnEnergyPhaseEnd
+      ? { ...stL, lrig_limit_mod: (stL.lrig_limit_mod ?? 0) + specL.delta }
+      : centerL
+        ? { ...stL, lrig_limit_mod_until_own_energy_phase_end: [...(stL.lrig_limit_mod_until_own_energy_phase_end ?? []), { lrig: centerL, delta: specL.delta }] }
+        : stL;
     const ctxL = ownerL === 'opponent' ? { ...ctx, otherState: nextL } : { ...ctx, ownerState: nextL };
     return done(addLog(ctxL,
       `${ownerL === 'opponent' ? '対戦相手の' : ''}リミット${specL.delta > 0 ? '+' : ''}${specL.delta}（エナフェイズ終了まで）`));
@@ -5028,38 +5036,8 @@ export function execStubPart1(
     if (!srcZ) return done(addLog(ctx, 'ゾーン移動：ソースカードなし'));
     const curZone = ctx.ownerState.field.signi.findIndex(s => s?.at(-1) === srcZ);
     if (curZone < 0 || curZone === targetZoneNum) return done(addLog(ctx, 'ゾーン移動：ゾーン特定不可'));
-    const newSigniMov = [...ctx.ownerState.field.signi] as (string[] | null)[];
-    const movedStack = [...(newSigniMov[curZone] ?? [])];
-    // 🆕§5.3 `O-237`＝**入れ替え**（`allowSwap`）＝行き先に居るシグニを元のゾーンへ移す。
-    //   ⚠**マーカー（ダウン／凍結／チャーム…）も一緒に入れ替える**＝下の一括入れ替えがそれを担う
-    //   （既定の「移動」はマーカーを元ゾーンで消すので、そちらとは分岐する）。
-    const swapStack = stub.moveSelfZone?.allowSwap ? [...(newSigniMov[targetZoneNum] ?? [])] : [];
-    newSigniMov[curZone] = swapStack.length > 0 ? swapStack : null;
-    newSigniMov[targetZoneNum] = movedStack;
-    const copyArr = <T>(arr: T[] | undefined, def: T): T[] =>
-      arr ? [...arr] : [def, def, def];
-    const newDown   = copyArr(ctx.ownerState.field.signi_down, false);
-    const newFrozen = copyArr(ctx.ownerState.field.signi_frozen, false);
-    const newCharms = copyArr(ctx.ownerState.field.signi_charms as (null | string)[], null);
-    const newAcce   = copyArr(ctx.ownerState.field.signi_acce as (null | string[])[], null);
-    const newVirus   = copyArr(ctx.ownerState.field.signi_virus, 0);
-    const newChokkin = copyArr(ctx.ownerState.field.signi_chokkin, 0);
-    const prevAtTarget = [newDown[targetZoneNum], newFrozen[targetZoneNum], newCharms[targetZoneNum], newAcce[targetZoneNum], newVirus[targetZoneNum], newChokkin[targetZoneNum]] as const;
-    [newDown[targetZoneNum], newFrozen[targetZoneNum], newCharms[targetZoneNum], newAcce[targetZoneNum], newVirus[targetZoneNum], newChokkin[targetZoneNum]] =
-      [newDown[curZone], newFrozen[curZone], newCharms[curZone], newAcce[curZone], newVirus[curZone], newChokkin[curZone]];
-    if (swapStack.length > 0) {
-      // 入れ替え＝行き先のマーカーを元ゾーンへ運ぶ（消さない）。
-      [newDown[curZone], newFrozen[curZone], newCharms[curZone], newAcce[curZone], newVirus[curZone], newChokkin[curZone]] =
-        [prevAtTarget[0], prevAtTarget[1], prevAtTarget[2], prevAtTarget[3], prevAtTarget[4], prevAtTarget[5]];
-    } else {
-      newDown[curZone] = false; newFrozen[curZone] = false;
-      newCharms[curZone] = null; newAcce[curZone] = null; newVirus[curZone] = 0; newChokkin[curZone] = 0;
-    }
-    const newFieldMov = {
-      ...ctx.ownerState.field, signi: newSigniMov,
-      signi_down: newDown as boolean[], signi_frozen: newFrozen as boolean[],
-      signi_charms: newCharms, signi_acce: newAcce, signi_virus: newVirus, signi_chokkin: newChokkin,
-    };
+    // 行き先にシグニがいれば入れ替わる（占有ゾーンを候補に出すのは `allowSwap` のときだけ＝§5.3 `O-237`）。
+    const newFieldMov = swapSigniZones(ctx.ownerState.field, curZone, targetZoneNum);
     // ON_ZONE_MOVED トリガー検出用フラグ（BattleScreen が collectZoneMovedTriggers で発火・クリア）。
     // 旧実装はここで原文「移動したとき…パワー+N」を読んで即時適用していたが、ON_ZONE_MOVED 配線に一本化。
     const ctxMov = addLog({ ...ctx, ownerState: { ...ctx.ownerState, field: newFieldMov,
@@ -5077,14 +5055,11 @@ export function execStubPart1(
     // ルリグ直下から取り出す（スタックの2番目から末尾-1、一番下のカード）
     const lrigStackAS = ctx.ownerState.field.lrig;
     const newLrigAS = lrigStackAS.filter(cn => cn !== soulCardAS);
-    // ソウルとして設定
+    if (ctx.ownerState.field.signi_soul?.[zoneIdxAS]) return done(addLog(ctx, SOUL_ALREADY_ATTACHED));
     const newSoulAS = [...(ctx.ownerState.field.signi_soul ?? [null, null, null])];
-    // 既存ソウルがあればlrig_trashへ
-    const prevSoulAS = newSoulAS[zoneIdxAS];
     newSoulAS[zoneIdxAS] = soulCardAS;
     const newOwnerAS: PlayerState = {
       ...ctx.ownerState,
-      lrig_trash: prevSoulAS ? [...ctx.ownerState.lrig_trash, prevSoulAS] : ctx.ownerState.lrig_trash,
       field: { ...ctx.ownerState.field, lrig: newLrigAS, signi_soul: newSoulAS as (string | null)[] },
     };
     const signName = ctx.cardMap.get(targetSigniAS)?.CardName ?? targetSigniAS;
@@ -5124,13 +5099,11 @@ export function execStubPart1(
     if (zoneIdxSFLTR < 0) return done(addLog(ctx, 'ソウル付与：対象シグニが場にない'));
     const newLrigTrashSFLTR = ctx.ownerState.lrig_trash.filter(cn => cn !== soulCardSFLTR);
     const newSoulSFLTR = [...(ctx.ownerState.field.signi_soul ?? [null, null, null])];
-    const prevSoulSFLTR = newSoulSFLTR[zoneIdxSFLTR];
+    if (newSoulSFLTR[zoneIdxSFLTR]) return done(addLog(ctx, SOUL_ALREADY_ATTACHED));
     newSoulSFLTR[zoneIdxSFLTR] = soulCardSFLTR;
     const newOwnerSFLTR: PlayerState = {
       ...ctx.ownerState,
-      lrig_trash: prevSoulSFLTR
-        ? [...newLrigTrashSFLTR, prevSoulSFLTR]
-        : newLrigTrashSFLTR,
+      lrig_trash: newLrigTrashSFLTR,
       field: { ...ctx.ownerState.field, signi_soul: newSoulSFLTR as (string | null)[] },
     };
     const signNameSFLTR = ctx.cardMap.get(targetSigniSFLTR)?.CardName ?? targetSigniSFLTR;

@@ -1,3 +1,4 @@
+import { clearSigniMarks } from '../../engine/signiZoneMove';
 import type { PlayerState } from '../../types';
 import { cloneAcceSlots } from '../../utils/acce';
 
@@ -42,7 +43,7 @@ export function clearZoneOnSigniLeave(field: PlayerState['field'], zoneIndex: nu
   if (soul?.[zoneIndex]) { lrigTrash.push(soul[zoneIndex]!); soul[zoneIndex] = null; }
   return {
     field: {
-      ...field, signi_down: down, signi_frozen: frozen,
+      ...clearSigniMarks(field, zoneIndex), signi_down: down, signi_frozen: frozen,
       ...(charms ? { signi_charms: charms } : {}),
       ...(acce ? { signi_acce: acce } : {}),
       ...(soul ? { signi_soul: soul } : {}),

@@ -67,7 +67,7 @@ const EXTRA_LINGERING = new Set([
 ]);
 const EXTRA_NOT_LINGERING = new Set([
   'declared_number', 'declared_card_name', 'declared_class', 'declared_colors', 'declared_color',
-  'pending_lrig_limit_mod', 'trap_removed_zones', 'negated_attacks', 'negated_attacks_escape',
+  'pending_lrig_limit_mod', 'trap_removed_zones', 'negated_attacks', 'negated_attacks_every', 'negated_attacks_escape',
 ]);
 
 export function isLingeringKey(key: string): boolean {

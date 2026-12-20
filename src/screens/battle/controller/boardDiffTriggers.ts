@@ -1,10 +1,10 @@
 import { isSigniCard } from '../../../utils/cardType';
 import { dropUnboundLrigGrants } from '../../../engine/grantedStore';
-import { countAcceToTrash, countCharmsToTrash, countCoinsGained, countEnergyLeftZone, countEnergyToTrash, countLrigUnderMoved, countMagicBoxesFlipped, countMilledFromDeck, countMovedToDeck, countMovedToDeckFromField, countRefresh, detectBanishedSigni, detectBloomedSigni, detectCardAttached, detectDeckShuffled, detectDeckTrashed, detectEnergyAdded, detectEnergyAddedWithSource, detectEnergyFromTrash, detectEnergyTrashed, detectFacedownFlipped, detectHandAdded, detectHandTrashed, detectKeywordGained, detectLeftFieldSigni, detectLeftFieldSigniToTrash, detectLifeClothAdded, detectLifeClothMoved, detectMilledFromDeck, detectNewlyArmored, detectNewlyDowned, detectNewlyFrozen, detectNewlyUpped, detectPlacedFromEnergy, detectPlacedFromZone, detectPlacedSigni, detectPowerDecrease, detectPowerDecreaseSources, detectSoulAttached, detectTrashAdded, detectTrashedSigni, detectUnderSigniTrashed } from '../../../engine/boardDiff';
+import { countAcceToTrash, countCharmsToTrash, countCoinsGained, countEnergyLeftZone, countEnergyToTrash, countLrigUnderMoved, countMagicBoxesFlipped, countMilledFromDeck, countMovedToDeck, countMovedToDeckFromField, countRefresh, detectBanishedSigni, detectBloomedSigni, detectCardAttached, detectDeckShuffled, detectDeckTrashed, detectEnergyAdded, detectEnergyAddedWithSource, detectEnergyFromTrash, detectEnergyTrashed, detectFacedownFlipped, detectHandAdded, detectHandTrashed, detectKeywordGained, detectLeftFieldSigni, detectLeftFieldSigniToTrash, detectLifeClothAdded, detectLifeClothMoved, detectMilledFromDeck, detectNewlyArmored, detectNewlyDowned, detectNewlyFrozen, detectNewlyUpped, detectPlacedFromEnergy, detectPlacedFromZone, detectPlacedSigni, detectSoulAttached, detectTrashAdded, detectTrashedSigni, detectUnderSigniTrashed } from '../../../engine/boardDiff';
 import { liveEffectsOf } from '../../../engine/triggerCollect';
 import { divertRestrictedEnergyPlacements } from '../../../engine/effectEngine';
 import { sweepFacedownAttached } from '../../../engine/execUtils';
-import { type TrigCtx, collectAcceToTrashTriggers as pureCollectAcceToTrashTriggers, collectAllyPlayOrOppDiscardTriggers as pureCollectAllyPlayOrOppDiscardTriggers, collectArmorTriggers as pureCollectArmorTriggers, collectAttachedTriggers as pureCollectAttachedTriggers, collectBanishTriggers as pureCollectBanishTriggers, collectBloomTriggers as pureCollectBloomTriggers, collectCharmToTrashTriggers as pureCollectCharmToTrashTriggers, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectEnergyAddedSelfTriggers as pureCollectEnergyAddedSelfTriggers, collectEnergyToFieldTriggers as pureCollectEnergyToFieldTriggers, collectEnergyToTrashTriggers as pureCollectEnergyToTrashTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectHandAddedTriggers as pureCollectHandAddedTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectLifeClothAddedTriggers as pureCollectLifeClothAddedTriggers, collectLifeClothMovedTriggers as pureCollectLifeClothMovedTriggers, collectMagicBoxFlippedTriggers as pureCollectMagicBoxFlippedTriggers, collectMaterialUsedOnSigniTriggers as pureCollectMaterialUsedOnSigniTriggers, collectMillTriggers as pureCollectMillTriggers, collectMoveToDeckTriggers as pureCollectMoveToDeckTriggers, collectOppDrawTriggers as pureCollectOppDrawTriggers, collectOppEnergyAddedTriggers as pureCollectOppEnergyAddedTriggers, collectOppResourceLossTriggers as pureCollectOppResourceLossTriggers, collectPlacedSelfOnPlayTriggers as pureCollectPlacedSelfOnPlayTriggers, collectPowerDecreaseTriggers as pureCollectPowerDecreaseTriggers, collectRefreshTriggers as pureCollectRefreshTriggers, collectSigniCrashTotalTriggers as pureCollectSigniCrashTotalTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, collectTrashAddedTriggers as pureCollectTrashAddedTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, recordSigniDownedThisTurn, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers, collectDeckShuffledTriggers as pureCollectDeckShuffledTriggers, collectLrigFlipTriggers as pureCollectLrigFlipTriggers, collectBanishOppByEffectTriggers as pureCollectBanishOppByEffectTriggers, collectSigniBanishOppByEffectTriggers as pureCollectSigniBanishOppByEffectTriggers, collectDeckTrashSelfTriggers as pureCollectDeckTrashSelfTriggers, collectFreezeTriggers as pureCollectFreezeTriggers, collectKeywordGainedTriggers as pureCollectKeywordGainedTriggers, collectLrigUnderMovedTriggers as pureCollectLrigUnderMovedTriggers, collectKeyPlacedSelfOnPlayTriggers as pureCollectKeyPlacedSelfOnPlayTriggers, collectKeyPlacedTriggers as pureCollectKeyPlacedTriggers } from '../../../engine/triggerCollect';
+import { type TrigCtx, collectAcceToTrashTriggers as pureCollectAcceToTrashTriggers, collectAllyPlayOrOppDiscardTriggers as pureCollectAllyPlayOrOppDiscardTriggers, collectArmorTriggers as pureCollectArmorTriggers, collectAttachedTriggers as pureCollectAttachedTriggers, collectBanishTriggers as pureCollectBanishTriggers, collectBloomTriggers as pureCollectBloomTriggers, collectCharmToTrashTriggers as pureCollectCharmToTrashTriggers, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectEnergyAddedSelfTriggers as pureCollectEnergyAddedSelfTriggers, collectEnergyToFieldTriggers as pureCollectEnergyToFieldTriggers, collectEnergyToTrashTriggers as pureCollectEnergyToTrashTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectHandAddedTriggers as pureCollectHandAddedTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectLifeClothAddedTriggers as pureCollectLifeClothAddedTriggers, collectLifeClothMovedTriggers as pureCollectLifeClothMovedTriggers, collectMagicBoxFlippedTriggers as pureCollectMagicBoxFlippedTriggers, collectMaterialUsedOnSigniTriggers as pureCollectMaterialUsedOnSigniTriggers, collectMillTriggers as pureCollectMillTriggers, collectMoveToDeckTriggers as pureCollectMoveToDeckTriggers, collectOppDrawTriggers as pureCollectOppDrawTriggers, collectOppEnergyAddedTriggers as pureCollectOppEnergyAddedTriggers, collectOppResourceLossTriggers as pureCollectOppResourceLossTriggers, collectPlacedSelfOnPlayTriggers as pureCollectPlacedSelfOnPlayTriggers, collectPowerDecreaseTriggers as pureCollectPowerDecreaseTriggers, detectPowerDecreases, hasPowerDecreaseReactor, collectRefreshTriggers as pureCollectRefreshTriggers, collectSigniCrashTotalTriggers as pureCollectSigniCrashTotalTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, collectTrashAddedTriggers as pureCollectTrashAddedTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, recordSigniDownedThisTurn, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers, collectDeckShuffledTriggers as pureCollectDeckShuffledTriggers, collectLrigFlipTriggers as pureCollectLrigFlipTriggers, collectBanishOppByEffectTriggers as pureCollectBanishOppByEffectTriggers, collectSigniBanishOppByEffectTriggers as pureCollectSigniBanishOppByEffectTriggers, collectDeckTrashSelfTriggers as pureCollectDeckTrashSelfTriggers, collectFreezeTriggers as pureCollectFreezeTriggers, collectKeywordGainedTriggers as pureCollectKeywordGainedTriggers, collectLrigUnderMovedTriggers as pureCollectLrigUnderMovedTriggers, collectKeyPlacedSelfOnPlayTriggers as pureCollectKeyPlacedSelfOnPlayTriggers, collectKeyPlacedTriggers as pureCollectKeyPlacedTriggers } from '../../../engine/triggerCollect';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { type BattleStateRow, type CardData, type PlayerState, type StackEntry } from '../../../types';
 import { type CardEffect, type TriggerOriginZone } from '../../../types/effects';
@@ -390,16 +390,6 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       drawerState: PlayerState,
     ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } =>
       pureCollectOppDrawTriggers(mkTrigCtx(), reactorId, reactorState, drawerState);
-    // ON_OPP_POWER_DECREASED トリガー収集（Stage2 で pure 化＝triggerCollect.ts。ここは薄いラッパ）。
-    const collectPowerDecreaseTriggers = (
-      controllerId: string,
-      controllerState: PlayerState,
-      otherState: PlayerState,
-      decreaseOnOpp: number,
-      decreaseSources: string[] = [],
-      causeOwnerId?: string,
-    ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } =>
-      pureCollectPowerDecreaseTriggers(mkTrigCtx(), controllerId, controllerState, otherState, decreaseOnOpp, decreaseSources, causeOwnerId);
     // ON_SIGNI_DOWN / ON_SIGNI_BECOMES_UP のインライン収集（タスク16[C]機構①・collectFreezeInline と同型）。
     // before は bs.host_state/guest_state。byEffect＝効果起因か（中央diff＝true／アタックダウンは
     // performSigniAttack 側で byEffect:false のまま直接 pure collector を呼ぶ）。
@@ -810,18 +800,17 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       }
 
       // ON_OPP_POWER_DECREASED（毒牙）: シグニのパワーが減った場合、減らした側（controller）が反応
-      const decOnHost  = detectPowerDecrease(beforeHost, h);
-      const decOnGuest = detectPowerDecrease(beforeGuest, g);
-      if (decOnHost > 0 || decOnGuest > 0) {
-        // 発生源限定（「あなたの＜X＞のシグニの効果によって」）判定用に、減少を起こした効果元カードも渡す。
-        // 🆕§6.4 O-44＝**srcCardNum が刻まれない経路（POWER_MODIFY_PER_* / STUB 系）は
-        //   `causeSourceCardNum`（いま解決中の効果の発生源カード）へ寄せる**。減少はその効果の解決中に
-        //   起きているので発生源はそのカード。コレクタ側は fail-closed（不明なら発火しない）。
-        const decSrcOnHost  = detectPowerDecreaseSources(beforeHost, h, causeSourceCardNum);
-        const decSrcOnGuest = detectPowerDecreaseSources(beforeGuest, g, causeSourceCardNum);
-        const dpH = collectPowerDecreaseTriggers(bs.host_id, h, g, decOnGuest, decSrcOnGuest, causeOwnerId);
+      // 発生源が刻まれない修正は `causeSourceCardNum`（いま解決中の効果の発生源カード）へ寄せる（§6.4 O-44）。
+      const hostIsActive = bs.active_user_id === bs.host_id;
+      const powerCtx = mkTrigCtx();
+      if (hasPowerDecreaseReactor(powerCtx, h)) {
+        const dpH = pureCollectPowerDecreaseTriggers(powerCtx, bs.host_id, h, g,
+          detectPowerDecreases(powerCtx, beforeGuest, g, h, !hostIsActive, causeSourceCardNum), causeOwnerId);
         entries.push(...dpH.entries); useHost(dpH.usedOncePerTurnIds);
-        const dpG = collectPowerDecreaseTriggers(bs.guest_id, g, h, decOnHost, decSrcOnHost, causeOwnerId);
+      }
+      if (hasPowerDecreaseReactor(powerCtx, g)) {
+        const dpG = pureCollectPowerDecreaseTriggers(powerCtx, bs.guest_id, g, h,
+          detectPowerDecreases(powerCtx, beforeHost, h, g, hostIsActive, causeSourceCardNum), causeOwnerId);
         entries.push(...dpG.entries); useGuest(dpG.usedOncePerTurnIds);
       }
 

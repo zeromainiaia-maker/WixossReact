@@ -30,7 +30,7 @@ export function detectBanishedSigni(before: PlayerState, after: PlayerState): st
  * 🆕**§5.3 `O-330`（2026-09-12）＝チェックゾーンを経由して出し直したシグニも「場に出た」**。
  * 🔴**あれは盤面差分に1件も出ない**＝同じ instanceId が同じゾーンへ戻るので、
  *   原文「その後、それらを場に出す」の【出】が**一度も発火していなかった**。
- * ⚠**追記ログの差分で読む**（`detectPowerDecrease` と同じ作法）＝`before` の長さ以降の新規エントリだけ。
+ * ⚠**追記ログの差分で読む**（`detectPowerDecreases` と同じ作法）＝`before` の長さ以降の新規エントリだけ。
  *   持続フラグとして読むと、**後続の無関係な効果解決でもう一度【出】が発火する**（過剰へ裏返る）。
  */
 export function detectPlacedSigni(before: PlayerState, after: PlayerState): string[] {
@@ -560,44 +560,6 @@ export function countEnergyLeftZone(before: PlayerState, after: PlayerState): nu
 export function countRefresh(before: PlayerState, after: PlayerState): number {
   if (!before || !after) return 0;
   return Math.max(0, (after.refresh_count_this_turn ?? 0) - (before.refresh_count_this_turn ?? 0));
-}
-
-/**
- * シグニのパワー減少量（temp_power_mods の新規負 delta 合計の絶対値）を算出（ON_OPP_POWER_DECREASED）。
- * temp_power_mods は execPowerModify が末尾に append するため、before.length 以降の新規エントリの負 delta を合算。
- */
-export function detectPowerDecrease(before: PlayerState, after: PlayerState): number {
-  if (!before || !after) return 0;
-  const beforeMods = before.temp_power_mods ?? [];
-  const afterMods = after.temp_power_mods ?? [];
-  let dec = 0;
-  for (let i = beforeMods.length; i < afterMods.length; i++) {
-    if (afterMods[i].delta < 0) dec += -afterMods[i].delta;
-  }
-  return dec;
-}
-
-/**
- * パワー減少を起こした効果元カード（temp_power_mods の新規負 delta の srcCardNum）を返す（ON_OPP_POWER_DECREASED
- * の発生源限定「あなたの＜X＞のシグニの効果によって」判定用・§3 タスク12(xxiv)）。
- * ⚠srcCardNum は全書き込み経路では埋まらない（POWER_MODIFY 本体は刻むが POWER_MODIFY_PER_* / STUB 系は刻まない）。
- * そこで **`fallbackSrc`＝中央 diff の `causeSourceCardNum`（いま解決中の効果の発生源カード）** を渡してもらい、
- * 未記録の1件はそこへ寄せる（減少はその効果の解決中に起きたので発生源はそのカード）。
- * それでも不明な1件は **空文字＝発生源不明** として**要素は残す**（§6.4 O-44）。
- * ⚠**1件でも未設定なら空配列**を返す旧仕様は廃止した＝呼び出し側の fail-open（不明なら発火）と組で
- * 「他3語彙は fail-closed・ここだけ fail-open」という規約の混在を生んでいたため（原文
- * 「あなたの＜毒牙＞のシグニの**効果によって**」＝原因の特定が意味の一部なので fail-closed が忠実）。
- */
-export function detectPowerDecreaseSources(before: PlayerState, after: PlayerState, fallbackSrc?: string): string[] {
-  if (!before || !after) return [];
-  const beforeMods = before.temp_power_mods ?? [];
-  const afterMods = after.temp_power_mods ?? [];
-  const srcs: string[] = [];
-  for (let i = beforeMods.length; i < afterMods.length; i++) {
-    if (afterMods[i].delta >= 0) continue;
-    srcs.push(afterMods[i].srcCardNum ?? fallbackSrc ?? '');   // '' ＝発生源不明（限定付き効果は非発火）
-  }
-  return srcs;
 }
 
 /** デッキ→トラッシュ枚数（ミル枚数）を算出。before.deck かつ after.trash かつ not before.trash。 */

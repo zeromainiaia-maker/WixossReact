@@ -124,7 +124,7 @@ export function decideCpuInteractionResponse(
     if (pe.sourcePlayerId === d.cpuPlayerId) {
       const cpuTurnR = d.activePlayerId === d.cpuPlayerId;
       const looked = pickCpuRearrangeByLookahead(inter, {
-        ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, cardMap: d.cardMap, logs: [],
+        ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, cardMap: d.cardMap, effectsMap: d.effectsMap, logs: [],
         currentPhase: d.turnPhase ?? undefined, isOwnerTurn: cpuTurnR,
         sourceCardNum: pe.sourceCardNum, sourceEffectId: pe.effectId, triggeringCardNum: pe.triggeringCardNum,
         storedTargetCards: pe.storedTargetCards,
@@ -158,6 +158,11 @@ export function decideCpuInteractionResponse(
     // 🆕2026-12-04＝【ライズ】の置き先（`riseOnto`）＝候補の中で一番パワーの低いシグニの上（強い札を残す）。
     if (inter.type === 'SELECT_SIGNI_ZONE' && inter.riseOnto) {
       return inter.riseOnto.length ? { kind: 'signiZone', zone: pickRiseOntoZone(inter.riseOnto, tgtState, d.cardMap) } : null;
+    }
+    // 🆕2026-12-21＝選べるゾーンが絞られている（《ギロッポン》の正面）ならその中から。
+    if ((inter.type === 'SELECT_SIGNI_ZONE' || inter.type === 'SELECT_ZONE') && inter.allowedZones?.length) {
+      const z = inter.allowedZones.find(zi => !(tgtState.field.signi[zi]?.length));
+      return z === undefined ? null : inter.type === 'SELECT_SIGNI_ZONE' ? { kind: 'signiZone', zone: z } : { kind: 'zone', zone: z };
     }
     const emptyZone = pickCpuEmptySigniZone(tgtState, tgtIsCpu
       ? { state: tgtIsHost ? d.guestState : d.hostState, facingTurn: d.activePlayerId !== undefined && !cpuTurnNow }

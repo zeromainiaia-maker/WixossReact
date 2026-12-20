@@ -12,6 +12,8 @@ export function canCardGuard(
 ): boolean {
   const baseCardNum = getCardNum(cardNum);
   if (cardMap.get(baseCardNum)?.Guard !== '1') return false;
+  // 🆕2026-12-21（公式FAQ `SPDi47-01`・`WX24-P4-013`）＝能力を失った手札のシグニは【ガード】も失っている。
+  if ((ownerState.abilities_removed ?? []).includes(cardNum)) return false;
 
   const guardLoss = (effectsMap.get(baseCardNum) ?? []).find(effect =>
     effect.effectType === 'CONTINUOUS' &&

@@ -477,8 +477,21 @@ export function parseSentencePart2(t: string): EffectAction | null {
   }
 
   // ---- このターン、次に対戦相手のシグニがアタックしたとき、そのアタックを無効にする ----
-  if (t.match(/次に対戦相手のシグニがアタックしたとき.*アタックを無効にする/)) {
-    return { type: 'BLOCK_ACTION', target: { type: 'PLAYER', owner: 'opponent', count: 1 }, actionId: 'NEGATE_NEXT_SIGNI_ATTACK', until: 'END_OF_TURN' };
+  // 🔴2026-12-21＝旧は `BLOCK_ACTION{NEGATE_NEXT_SIGNI_ATTACK}` で、**読む場所がどこにも無く何も起きなかった**（`WXK01-028`）。
+  //   対象を取らない（公式FAQ）＝窓で表す。「対戦相手の」が無い「次にシグニがアタックしたとき」（`WXDi-P01-075`／`P02-079` LB）は
+  //   どちらのプレイヤーのアタックにも掛かる（`WX05-025` 公式FAQ④）。
+  {
+    const nextM = t.match(/次に(対戦相手の)?シグニがアタックしたとき.*アタックを無効にする/);
+    if (nextM) {
+      return { type: 'STUB', id: 'NEGATE_NTH_ATTACK', negateNthAttack: {
+        count: 1, signi: true, lrig: false, next: true, ...(nextM[1] ? {} : { anyPlayer: true }) } } as StubAction;
+    }
+    // 対象を取らず「次に」も無い＝このターンの毎回（公式FAQ `WX24-P3-008`・`WXK10-012`）。
+    const everyM = t.match(/対戦相手の(シグニ１体|センタールリグ)がアタックしたとき、そのアタックを無効にする/);
+    if (everyM && !/対象とし|次に/.test(t)) {
+      const isSigni = everyM[1] === 'シグニ１体';
+      return { type: 'STUB', id: 'NEGATE_NTH_ATTACK', negateNthAttack: { count: 'ALL', signi: isSigni, lrig: !isSigni } } as StubAction;
+    }
   }
 
   // ---- あなたのライフクロスの一番上を見る ----

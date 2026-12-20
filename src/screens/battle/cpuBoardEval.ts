@@ -6,7 +6,7 @@ import { evalCondition } from '../../engine/execUtils';
 import type { ExecCtx } from '../../engine/effectExecutor';
 import { liveEffectsOf } from '../../engine/triggerCollect';
 import { condAll } from '../../engine/effectConditions';
-import { collectCrossStates, filterIconGated } from '../../engine/effectEngine';
+import { collectCrossGroups, filterIconGated } from '../../engine/effectEngine';
 
 /**
  * 🆕2026-12-14（CPU観戦の報告 2b45d1af）＝**このターンの《ヘブン》で攻撃のキーワード（【ランサー】ほか）が渡る見込み**。
@@ -18,9 +18,10 @@ import { collectCrossStates, filterIconGated } from '../../engine/effectEngine';
 export function heavenKeywordGrant(
   st: PlayerState, cardMap: Map<string, CardData>, effectsOf: (id: string) => readonly CardEffect[],
 ): { crossed: boolean[] } | null {
-  const crossed = collectCrossStates(st, cardMap);
-  const zones = [0, 1, 2].filter(z => crossed[z]);
-  if (zones.length < 2 || zones.every(z => st.field.signi_down?.[z])) return null;
+  // 🆕2026-12-21＝《ヘブン》はクロスしている組ごと＝まだヘブンできる（1体以上アップの）組のシグニだけ。
+  const groups = collectCrossGroups(st, cardMap).filter(g => !g.every(z => st.field.signi_down?.[z]));
+  if (groups.length === 0) return null;
+  const crossed = [0, 1, 2].map(z => groups.some(g => g.includes(z)));
   const sources = [st.field.lrig.at(-1), ...[0, 1, 2].map(z => st.field.signi[z]?.at(-1))].filter((n): n is string => !!n);
   const grants = sources.some(id => effectsOf(id).some(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_HEAVEN')
     && ((j: string) => j.includes('"type":"GRANT_KEYWORD"') && /"keyword":"(ランサー|Ｓランサー|Sランサー|アサシン|ダブルクラッシュ)"/.test(j))(JSON.stringify(e.action))));
@@ -300,10 +301,9 @@ export function cpuAttackProfiles(
    */
   crossAware = false,
 ): Map<number, ReturnType<typeof attackTriggerProfile>> {
-  const crossed = collectCrossStates(cpuSt, cardMap);
-  const crossZones = [0, 1, 2].filter(z => crossed[z]);
-  const heavenReachable = crossAware && crossZones.length >= 2
-    && crossZones.every(z => cpuSt.field.signi_down?.[z] || zones.includes(z))
+  const reachable = crossAware ? collectCrossGroups(cpuSt, cardMap).filter(g => g.every(z => cpuSt.field.signi_down?.[z] || zones.includes(z))) : [];
+  const crossZones = [0, 1, 2].filter(z => reachable.some(g => g.includes(z)));
+  const heavenReachable = crossZones.length >= 2
     && [...crossZones.map(z => cpuSt.field.signi[z]?.at(-1)), cpuSt.field.lrig.at(-1)].some(id => !!id
       && liveEffectsOf(effectsMap, id, cpuSt, huSt).some(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_HEAVEN')));
   return new Map(zones.map(zone => {
@@ -321,7 +321,7 @@ export function cpuAttackProfiles(
       filterIconGated(liveEffectsOf(effectsMap, top, cpuSt, huSt), cpuSt, top, cardMap).filter(condOk(top)),
       allies.flatMap(n => filterIconGated(liveEffectsOf(effectsMap, n, cpuSt, huSt), cpuSt, n, cardMap).filter(condOk(n))),
     );
-    return [zone, heavenReachable && crossed[zone] ? { ...profile, benefit: true } : profile] as const;
+    return [zone, heavenReachable && crossZones.includes(zone) ? { ...profile, benefit: true } : profile] as const;
   }));
 }
 

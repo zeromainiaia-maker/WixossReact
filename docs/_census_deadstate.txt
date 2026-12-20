@@ -1,39 +1,40 @@
 # PlayerState の「書かれるだけで読まれない」キー（§5.3 `O-226` の一般化）
 # ⚠候補出しであって判定ではない＝動的アクセスは数えられない。1件ずつ grep で消費地点を確かめること。
 
-PlayerState のキー: 436
+PlayerState のキー: 438
 🔴 書きあり・読み 0: 0
 
 
 ## 参考：書き込みの多い順（上位40）
-  2007 読 / 119 書  energy
+  2011 読 / 119 書  energy
   1733 読 /  87 書  deck
-  2395 読 /  77 書  hand
-  4556 読 /  75 書  field
-  2027 読 /  73 書  trash
-   296 読 /  37 書  lrig_deck
-    63 読 /  33 書  temp_power_mods
-   248 読 /  32 書  lrig_trash
+  4574 読 /  78 書  field
+  2398 読 /  77 書  hand
+  2033 読 /  73 書  trash
+   289 読 /  37 書  lrig_deck
+    60 読 /  33 書  temp_power_mods
+   249 読 /  32 書  lrig_trash
    145 読 /  22 書  coins
-   361 読 /  20 書  actions_done
+   358 読 /  20 書  actions_done
    118 読 /  19 書  blocked_actions
-   204 読 /  18 書  life_cloth
+   217 読 /  18 書  life_cloth
    143 読 /  17 書  keyword_grants
      9 読 /  14 書  pending_banish_substitute
      2 読 /  12 書  self_optional_effect_taken
      4 読 /  12 書  banish_substitute_choice
     11 読 /  11 書  pending_crash_source_card_nums
+     3 読 /  11 書  cancel_current_signi_attack
     23 読 /  10 書  pending_crashed_cards
      9 読 /  10 書  crash_source_card_num
     11 読 /   9 書  card_class_overrides
      3 読 /   9 書  acce_just_done
      6 読 /   9 書  is_betting_this_effect
-     1 読 /   9 書  cancel_current_signi_attack
      9 読 /   8 書  pending_crash_causes
      1 読 /   8 書  draw_limit
      5 読 /   8 書  signi_color_overrides
      2 読 /   8 書  turn_end_energy_trash_targets
     20 読 /   8 書  last_cost_trashed_cards
+     1 読 /   8 書  signi_attack_cancelled_by_own
     14 読 /   7 書  story_overrides
      5 読 /   7 書  crash_cause
      4 読 /   7 書  turn_end_mill_count
@@ -44,5 +45,4 @@ PlayerState のキー: 436
     18 読 /   7 書  pending_signi_battle
     20 読 /   7 書  lrig_upkeep_condition
      1 読 /   7 書  no_damage_current_signi_attack
-     2 読 /   6 書  banish_redirect_battle_target_nums
-     2 読 /   6 書  banish_redirect_power0_target_nums
+     1 読 /   7 書  cancel_current_lrig_attack

@@ -1609,7 +1609,8 @@ export interface RevealPickDescriptor {
  *   （`sharedColor` の class 版が未実装）。無いものを近い語へ寄せると過小/過剰のどちらかに倒れる。
  */
 export function selectionConstraintFromPhrase(span: string): SelectionConstraint | undefined {
-  if (/それぞれ異なるクラスを持つ|共通するクラスを持たない|クラスの異なる/.test(span)) return { distinct: 'class' };
+  if (/異なるクラスを持つ|クラスの異なる/.test(span)) return { distinct: 'classDiffers' };
+  if (/共通するクラスを持たない/.test(span)) return { distinct: 'class' };
   if (/共通する色を持たない/.test(span)) return { sharedColor: 'none' };
   if (/レベルの異なる/.test(span)) return { distinct: 'level' };
   if (/名前の異なる/.test(span)) return { distinct: 'name' };
@@ -1669,7 +1670,7 @@ const REVEAL_PICK_DESC_RULES: { re: RegExp; apply: (m: RegExpMatchArray, acc: Re
   // 「センタールリグと共通する色を持たない」は `と` を含む別トークンで、先着優先の `.find` が拾う。
   { re: /^(?:それぞれ)?共通する色を持たない/, apply: (_m, a) => { a.selectionConstraint = { sharedColor: 'none' }; return true; } },
   { re: /^(?:それぞれ)?共通するクラスを持たない/, apply: (_m, a) => { a.selectionConstraint = { distinct: 'class' }; return true; } },
-  { re: /^(?:それぞれ)?異なるクラスを持つ/, apply: (_m, a) => { a.selectionConstraint = { distinct: 'class' }; return true; } },
+  { re: /^(?:それぞれ)?異なるクラスを持つ/, apply: (_m, a) => { a.selectionConstraint = { distinct: 'classDiffers' }; return true; } },
   { re: /^(?:それぞれ)?レベルの異なる/, apply: (_m, a) => { a.selectionConstraint = { distinct: 'level' }; return true; } },
   { re: /^(?:それぞれ)?名前の異なる/, apply: (_m, a) => { a.selectionConstraint = { distinct: 'name' }; return true; } },
   // 宣言参照（タスク12(xlvi)(c)）。⚠具体形（数字／クラス）を裸の「宣言した」より**前**に置く

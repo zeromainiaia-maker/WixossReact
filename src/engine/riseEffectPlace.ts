@@ -1,3 +1,4 @@
+import { clearSigniMarks } from './signiZoneMove';
 import { hasRiseIcon } from '../utils/riseIcon';
 import type { CardData, PlayerState } from '../types';
 import { cloneAcceSlots } from '../utils/acce';
@@ -165,7 +166,7 @@ export function placeRiseComplex(state: PlayerState, zone: number, cardNum: stri
   const mat = new Set(materials);
   return {
     ...state,
-    field: { ...state.field, signi, signi_down: down, signi_frozen: frozen, signi_charms: charms, signi_acce: acce, signi_soul: soul },
+    field: { ...clearSigniMarks(state.field, ...fold), signi, signi_down: down, signi_frozen: frozen, signi_charms: charms, signi_acce: acce, signi_soul: soul },
     trash: [...state.trash.filter(x => !mat.has(x)), ...toTrash],
     energy: state.energy.filter(x => !mat.has(x)),
     lrig_trash: toLrigTrash.length ? [...(state.lrig_trash ?? []), ...toLrigTrash] : state.lrig_trash,

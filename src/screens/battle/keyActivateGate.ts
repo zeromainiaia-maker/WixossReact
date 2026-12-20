@@ -2,7 +2,8 @@ import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { evalUseCondition, cardOf } from '../../engine/effectExecutor';
 import { keyActivatedTimingMatchesPhase } from './battleUtils';
-import { matchesTrashArtsFromLrigDeckCost } from './artsTrashCost';
+import { trashArtsFromLrigDeckCandidates } from './artsTrashCost';
+import { isImmovableArtsFromLrigDeck } from '../../engine/execUtils';
 import { canPayAttachedOrUnderTrash } from './attachedOrUnderCost';
 import { effectiveCoinCost } from './lrigActivateGate';
 import { condAll } from '../../engine/effectConditions';
@@ -67,7 +68,7 @@ export function canActivateKeyEffect(eff: CardEffect, p: KeyActivateGateInput, k
   }
   // ルリグデッキのアーツ徴収（§5.3 `O-68`②）。
   const arts = cost?.trashArtsFromLrigDeck;
-  if (arts && my.lrig_deck.filter(num => matchesTrashArtsFromLrigDeckCost(cardOf(cardMap, num), arts)).length < arts.count) return false;
+  if (arts && trashArtsFromLrigDeckCandidates(my, arts, cardMap, isImmovableArtsFromLrigDeck).length < arts.count) return false;
   // 手札を捨てる。
   if ((cost?.discard ?? 0) > my.hand.length) return false;
   // 🆕2026-12-04＝「ライフクロス１枚をトラッシュに置く」（`PR-K085-E3`）。旧＝見ていなかった（ライフ0枚でも撃てた）。

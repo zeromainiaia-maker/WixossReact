@@ -582,12 +582,14 @@ export function evaluateShadowScope(
   protectedCardNum: string,
   protectedOwnerState: PlayerState,
   cardMap: Map<string, CardData>,
+  /** 守られる側のシグニのいまのパワー（「このシグニのパワー以下」の比較用・省略時は印刷値）。 */
+  protectedPower?: number,
 ): boolean {
   const keys = Object.keys(scope) as (keyof ShadowScope)[];
   if (keys.length === 0) return true; // 無条件シャドウ
   if (!sourceCard) return false; // 発生源不明なら保護しない（安全側のフォールバック）
   const srcLevel = parseInt(sourceCard.Level ?? '', 10);
-  const srcPower = sourceCard.Power === '∞' ? Infinity : parseInt(sourceCard.Power ?? '', 10);
+  const srcPower = sourceCard.Power === '∞' || sourceCard.Power === 'Infinity' ? Infinity : parseInt(sourceCard.Power ?? '', 10);
 
   if (scope.cardType !== undefined && sourceCard.Type !== scope.cardType) return false;
   if (scope.levelLte !== undefined && !(srcLevel <= scope.levelLte)) return false;
@@ -608,12 +610,12 @@ export function evaluateShadowScope(
   }
   if (scope.selfPowerLte) {
     const protectedCard = cardMap.get(protectedCardNum);
-    const pp = protectedCard?.Power === '∞' ? Infinity : parseInt(protectedCard?.Power ?? '', 10);
+    const pp = protectedPower ?? (protectedCard?.Power === '∞' ? Infinity : parseInt(protectedCard?.Power ?? '', 10));
     if (isNaN(srcPower) || isNaN(pp) || !(srcPower <= pp)) return false;
   }
   if (scope.selfPowerHalfLte) {
     const protectedCard = cardMap.get(protectedCardNum);
-    const pp = protectedCard?.Power === '∞' ? Infinity : parseInt(protectedCard?.Power ?? '', 10);
+    const pp = protectedPower ?? (protectedCard?.Power === '∞' ? Infinity : parseInt(protectedCard?.Power ?? '', 10));
     if (isNaN(srcPower) || isNaN(pp) || !(srcPower <= pp / 2)) return false;
   }
   if (scope.underSigniLevelEq) {
@@ -627,8 +629,9 @@ export function evaluateShadowScope(
     const artsColors = (protectedOwnerState.lrig_trash ?? [])
       .map(n => cardMap.get(n))
       .filter(c => c?.Type === 'アーツ')
-      .flatMap(c => (c?.Color ?? '').split(''));
-    if (artsColors.length === 0 || !(sourceCard.Color?.split('').some(c => artsColors.includes(c)) ?? false)) return false;
+      .flatMap(c => [...(c?.Color ?? '')].filter(ch => '白赤青緑黒'.includes(ch)));
+    // 🆕2026-12-21（公式FAQ `WX24-P4-044`）＝無色は色ではない＝無色のアーツは「アーツが持つ色」にならない（無色の効果元も守られない）。
+    if (artsColors.length === 0 || !([...(sourceCard.Color ?? '')].some(c => artsColors.includes(c))) ) return false;
   }
   if (scope.artsCostLte !== undefined) {
     if (sourceCard.Type !== 'アーツ') return false;
@@ -679,7 +682,11 @@ export function hasBanishResist(
   //   `collectBanishEffectProtectedSigni`（BattleScreen 3箇所）か `ctx.*BanishProtectedNums`
   //   （`effectExecutor.ts:478/1153`）を**併用**しているので、過小実行にはならない。
   //   ⚠**`O-64` で `turnPhase` を配線したのが前提**（渡さないと `checkActiveCondition` が true を返す）。
-  if (card?.effects?.some(e => e.activeCondition && e.action.type === 'GRANT_PROTECTION')) return false;
+  // 🆕2026-12-21＝`SEQUENCE` の中の保護も見る（`WX12-037`「トラッシュに25枚以上あるかぎり、基本パワーは12000になり、バニッシュされない」）。
+  //   🔴旧＝一番外の型しか見ず、条件つきの保護が原文の一致で**いつでもバニッシュされない**になっていた（golden の POOL がこの札を引いて発覚）。
+  const hasProtect = (a: { type?: string; steps?: unknown[] } | undefined): boolean =>
+    !!a && (a.type === 'GRANT_PROTECTION' || (a.type === 'SEQUENCE' && (a.steps ?? []).some(st => hasProtect(st as { type?: string; steps?: unknown[] }))));
+  if (card?.effects?.some(e => e.activeCondition && hasProtect(e.action as { type?: string; steps?: unknown[] }))) return false;
   const text = (card?.EffectText ?? '').replace(/『[^』]*』|「[^」]*」/g, '');
   return text.includes('バニッシュされない');
 }

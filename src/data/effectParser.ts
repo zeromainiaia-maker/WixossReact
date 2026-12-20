@@ -533,7 +533,8 @@ function extractUseCondition(text: string): { cleaned: string; condition?: Condi
  */
 function energyTrashConstraintOf(phrase: string | undefined): { selectionConstraint: SelectionConstraint } | null {
   if (!phrase) return null;
-  if (/それぞれ異なるクラスを持つ|(?:それぞれ)?共通するクラスを持たない/.test(phrase)) return { selectionConstraint: { distinct: 'class' } };
+  if (/それぞれ異なるクラスを持つ/.test(phrase)) return { selectionConstraint: { distinct: 'classDiffers' } };   // 🆕2026-12-21＝一部の共有は可（公式FAQ `WXDi-D01-017`）
+  if (/共通するクラスを持たない/.test(phrase)) return { selectionConstraint: { distinct: 'class' } };
   // ⚠「持たない」を「持つ」より**先**に見る（部分文字列ではないが、追加時に順序を崩さないための明示）。
   if (/共通する色を持たない/.test(phrase)) return { selectionConstraint: { sharedColor: 'none' } };
   if (/共通する色を持つ/.test(phrase)) return { selectionConstraint: { sharedColor: 'all' } };
@@ -8611,14 +8612,15 @@ function applyLrigColorBatch5(effects: CardEffect[]): void {
 //   手書き値は smoke/golden/census のどれにも映らない（構造は正しく、意味だけ違う）ので、
 //   **原文から導いて表は「どの効果に載せるか」のオプトインだけ**にする。表の値は
 //   原文が取れないときのフォールバック兼ドキュメントとして残し、**golden が両者の一致を固定**する。
-export type DistinctKind = 'level' | 'name' | 'class' | 'color';
+export type DistinctKind = 'level' | 'name' | 'class' | 'classDiffers' | 'color';
 // ⚠**原文の言い回しは4系統**。`color` だけ `distinct` ではなく `sharedColor:'none'` に落ちる
 //   （「共通する色を持たない」＝複数色カードがあるので集合の重なりで判定する＝
 //    `satisfiesSelectionConstraint`（execUtils）が別枝で実装済み）。
 const DISTINCT_PHRASES: ReadonlyArray<readonly [DistinctKind, RegExp]> = [
   ['level', /(?:それぞれ)?レベルの異なる/],
   ['name',  /(?:それぞれ)?名前の異なる/],
-  ['class', /それぞれ異なるクラスを持つ|(?:それぞれ)?クラスの異なる|それぞれ共通するクラスを持たない/],
+  ['classDiffers', /それぞれ異なるクラスを持つ|(?:それぞれ)?クラスの異なる/],   // 一部の共有は可（公式FAQ `WXDi-D01-017`）
+  ['class', /それぞれ共通するクラスを持たない/],
   ['color', /それぞれ異なる色を持つ|それぞれ共通する色を持た(?:ない|ず)/],
 ];
 /**
@@ -8642,11 +8644,11 @@ export const DISTINCT_BATCH5C: Record<string, DistinctKind> = {
   'WX25-P2-063-E2':'level','WXK09-067-E1':'level',
   'WD07-006-E1':'level','WX06-025-E1':'level','WXEX1-39-E1':'level','WXK02-028-E3':'level',
   'WX14-030-E1':'level','WX17-025-E3':'level','WX19-080-E1':'level','WX21-026-E3':'name',
-  'WXDi-P00-023-E1':'class','WXDi-P07-090-E1':'level','WXEX1-03-E2':'name',
+  'WXDi-P00-023-E1':'classDiffers','WXDi-P07-090-E1':'level','WXEX1-03-E2':'name',
   'WXEX2-31-E3':'level','WXK09-090-E1':'name',
   'WXDi-CP01-008-E3':'name','WXDi-CP02-010-E2':'level','WXDi-P07-035-E1':'level',
   'WXDi-P14-036-E1':'level','WXEX2-25-E2':'level','WX20-002-E1':'name',
-  'WXEX2-41-E1':'name','WXDi-D01-004-E1':'class','WX12-Re02-E1':'name','WXDi-P14-027-E1':'name',
+  'WXEX2-41-E1':'name','WXDi-D01-004-E1':'classDiffers','WX12-Re02-E1':'name','WXDi-P14-027-E1':'name',
 };
 // 🆕**§5.3 `O-197`（2026-09-04）＝選択を STUB ハンドラ側で組む効果のオプトイン表**（上の表とは別枠）。
 //   ⚠値は `inferDistinctKind` が原文から導けなかったときのフォールバックのみ。
@@ -30213,7 +30215,7 @@ function repairSemanticBatch239(effects: CardEffect[]): void {
             { type: 'CONDITIONAL', condition: { type: 'IS_MY_TURN' }, then: { type: 'STUB', id: 'ARTS_COST_REDUCTION_BY_EFFECT' } },
             {
               type: 'LIFE_CRASH_REPLACE', replaceKind: 'pay_cost', count: 1,
-              optional: true, damageSource: 'signi', byAttack: true,
+              optional: true, damageSource: 'signi',
               payOptions: [{ handDiscard: 1 }],
             },
             { type: 'RECOLLECT_GATE', minArts: 4 },

@@ -225,8 +225,14 @@ export function buildAugmentedEffectsMap(p: {
       );
       return { 常: of('常'), 自: of('自'), 起: of('起'), 出: of('出') };
     })();
-    const hasLost = lostByType.常.size + lostByType.自.size + lostByType.起.size + lostByType.出.size > 0;
+    // 🆕2026-12-21（公式FAQ `WX24-P4-013`）＝「すべての領域にある」の能力喪失はシグニの**下に置かれたカード**にも掛かる（クラフトの《虎丸》ほか）。
+    const lostUnder = [myS, opS].flatMap(st => {
+      const lost = new Set(st.abilities_removed ?? []);
+      return lost.size === 0 ? [] : fieldSigniStacks(st).flatMap(z => (z ?? []).slice(0, -1).filter(n => lost.has(n)));
+    });
+    const hasLost = lostUnder.length > 0 || lostByType.常.size + lostByType.自.size + lostByType.起.size + lostByType.出.size > 0;
     const dropLostAbilities = (m: InstanceMap<CardEffect[]>) => {
+      for (const n of lostUnder) m.set(n, []);
       for (const st of [myS, opS]) for (const z of fieldSigniStacks(st)) {
         const t = z?.at(-1);
         if (!t || !(lostByType.常.has(t) || lostByType.自.has(t) || lostByType.起.has(t) || lostByType.出.has(t))) continue;

@@ -242,7 +242,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 : c.totalPowerMax !== undefined ? `パワーの合計が${c.totalPowerMax}以下になるように`
                 : c.distinct === 'level' ? 'それぞれレベルの異なる'
                 : c.distinct === 'name' ? 'それぞれ名前の異なる'
-                : c.distinct === 'class' ? 'それぞれクラスの異なる'
+                : c.distinct === 'class' ? 'それぞれ共通するクラスを持たない'
+                : c.distinct === 'classDiffers' ? 'それぞれ異なるクラスを持つ'
                 : c.sharedColor === 'all' ? '全てに共通する色を持つ'
                 : 'それぞれ共通する色を持たない';
               return `${from}${constraintJa}${actionDesc}カードを選んでください`;
@@ -1013,7 +1014,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 </p>
                 <div style={{ display: 'flex', gap: 8 }}>
                   {([0, 1, 2] as const).map(zi => {
-                    const isOccupied = (my.field.signi[zi] ?? []).length > 0;
+                    const isOccupied = (my.field.signi[zi] ?? []).length > 0 || (!!inter.allowedZones && !inter.allowedZones.includes(zi));   // 🆕2026-12-21＝《ギロッポン》の正面だけ
                     return (
                       <button key={zi}
                         onClick={() => !isOccupied && !loading && handleSelectZoneForEffect(zi)}
@@ -1298,7 +1299,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 </p>
                 <div style={{ display: 'flex', gap: 8 }}>
                   {([0, 1, 2] as const).map(zi => {
-                    const isOccupied = inter.riseOnto ? !inter.riseOnto.includes(zi) : (tgtStateSSZ.field.signi[zi] ?? []).length > 0;   // 🆕2026-12-04＝【ライズ】は `riseOnto` の上だけ
+                    const isOccupied = inter.riseOnto ? !inter.riseOnto.includes(zi) : (tgtStateSSZ.field.signi[zi] ?? []).length > 0
+                      || (!!inter.allowedZones && !inter.allowedZones.includes(zi));   // 🆕2026-12-21＝《ギロッポン》の正面だけ   // 🆕2026-12-04＝【ライズ】は `riseOnto` の上だけ
                     return (
                       <button key={zi}
                         onClick={() => !isOccupied && !loading && handleSelectSigniZoneForEffect(zi)}

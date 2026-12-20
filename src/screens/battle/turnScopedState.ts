@@ -10,7 +10,7 @@ import { resolveTurnHandover } from './turnHandover';
 import { resolvePendingExiles } from '../../engine/execUtils';
 
 // 'turn-end' ＝いま終わるグローバルターンの終了時に、**両プレイヤー**の値を失効させる。
-type TurnScopedBoundary = 'turn-end' | 'turn-start' | 'attack-phase-start' | 'main-phase-start' | 'consume';
+type TurnScopedBoundary = 'turn-end' | 'turn-start' | 'attack-phase-start' | 'energy-phase-end' | 'main-phase-start' | 'consume';
 type TurnScopedResetValue = undefined | 0 | readonly [];
 type TurnScopedSpec = {
   readonly boundaries: readonly TurnScopedBoundary[];
@@ -295,6 +295,7 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   //   消費は「そのカードがアタックしたとき」だけなので、**アタックしなければゲーム終了まで残る**＝
   //   `SPDi43-24-E2` のような防御札（相手は狙われたユニットでアタックしなければよい）で必ず踏む。
   negated_attacks: { boundaries: ['turn-end'], reset: undefined, reason: 'attack negations registered for the current turn; consumed on attack or expired here' },
+  negated_attacks_every: { boundaries: ['turn-end'], reset: undefined, reason: 'this-turn attack negation that applies to every attack of the target' },
   // 上の回避コスト（手札N枚捨て）は同じ寿命。
   negated_attacks_escape: { boundaries: ['turn-end'], reset: undefined, reason: 'escape cost of negated_attacks; same lifetime' },
   // 追加アタックフェイズ開始時の本文は、そのフェイズで消化する。未消化の残骸をターンを跨がせない。
@@ -314,8 +315,9 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   lrig_base_limit_override: { boundaries: ['main-phase-start'], reset: undefined, reason: 'base lrig limit override lasting until the owner next enters MAIN' },
   // 同じ期間のドローフェイズ置換（次のドローフェイズは次のメインフェイズより前なので必ず1回使える）。
   draw_phase_replacement: { boundaries: ['main-phase-start'], reset: undefined, reason: 'draw-phase replacement lasting until the owner next enters MAIN' },
-  lrig_limit_mod_until_own_energy_phase_end: { boundaries: ['main-phase-start'], reset: undefined, reason: 'lrig limit modifier lasting until the owner next leaves ENERGY for MAIN' },
-  lrig_limit_mod_until_own_energy_phase_end_by_source: { boundaries: ['main-phase-start'], reset: undefined, reason: 'source-bound lrig limit modifiers expire at the same energy-phase boundary' },
+  // 🔴2026-12-21＝失効は**エナフェイズ終了時**（グロウフェイズに入る前）。旧＝メインフェイズ開始で、超過のルール処理をグロウで避けられた。
+  lrig_limit_mod_until_own_energy_phase_end: { boundaries: ['energy-phase-end'], reset: undefined, reason: 'lrig limit modifier lasting until the owner next leaves ENERGY' },
+  lrig_limit_mod_until_own_energy_phase_end_by_source: { boundaries: ['energy-phase-end'], reset: undefined, reason: 'source-bound lrig limit modifiers expire at the same energy-phase boundary' },
   // 🆕2026-12-05「次の〈持ち主の〉メインフェイズ終了時まで」（`WXDi-P16-047-E2`）＝持ち主のアタックフェイズ開始で失効。
   //   ⚠`attack-phase-start` は**ターンプレイヤーの state だけ**に掛かる＝相手のターン中に積んだ分は持ち主のターンまで残る。
   //   ⚠持ち主のアタックフェイズが飛ばされた形は `clearEndingPlayerTurnState`（ターンを終える側だけ）が拾う。
@@ -600,6 +602,7 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     last_discarded_signi_level: undefined,
     last_discarded_signi_class: undefined,
     cancel_current_signi_attack: undefined,
+    signi_attack_cancelled_by_own: undefined,
     cancel_current_lrig_attack: undefined,
     no_damage_current_signi_attack: undefined,
   };
@@ -811,6 +814,18 @@ function clearAttackPhaseScopedStateRaw(state: PlayerState): PlayerState {
 }
 
 /**
+ * 「次のあなたのエナフェイズ終了時まで」を、そのプレイヤーが**エナフェイズを出る1点**（グロウフェイズ、飛ばされたならメインフェイズに入るとき）で失効させる。
+ * 呼ぶのは `applyPhaseEntryState`（人間と CPU が同じ1本）。
+ */
+export function clearEnergyPhaseEndScopedState(state: PlayerState): PlayerState {
+  const grants = state.lrig_granted_auto_effects;
+  if (!state.lrig_limit_mod_until_own_energy_phase_end && !state.lrig_limit_mod_until_own_energy_phase_end_by_source
+    && !grants?.some(e => e.untilOwnEnergyPhaseEndGrant)) return state;
+  const kept = grants?.filter(e => !e.untilOwnEnergyPhaseEndGrant);
+  return { ...resetBoundary(state, 'energy-phase-end'), lrig_granted_auto_effects: kept?.length ? kept : undefined };
+}
+
+/**
  * 「次のあなたのメインフェイズまで」（§6.4 O-3 続き492）の予約を、**そのプレイヤーがメインフェイズへ
  * 入る1点**で失効させる。`ON_MAIN_PHASE_START` の収集と同じ場所（人間 / CPU の2経路）で呼ぶ。
  *
@@ -821,8 +836,6 @@ function clearAttackPhaseScopedStateRaw(state: PlayerState): PlayerState {
 function clearMainPhaseScopedStateRaw(state: PlayerState): PlayerState {
   const reset = resetBoundary(state, 'main-phase-start');
   const windows = (state.prevent_damage_windows ?? []).filter(w => w.expires !== 'MY_NEXT_MAIN_PHASE');
-  const lrigGrants = (reset.lrig_granted_auto_effects ?? [])
-    .filter(e => !e.untilOwnEnergyPhaseEndGrant);
   // 🆕§5.3 `O-510`（2026-09-16）＝「次のターンの**メインフェイズの間**」の予約をここで**昇格**させる。
   //   🔑昇格と同時に `abilities_removed_until_attack_phase` へ印を残し、
   //     `clearAttackPhaseScopedState`（ATTACK_ARTS へ入る1点）でその分だけ抜く。
@@ -840,7 +853,6 @@ function clearMainPhaseScopedStateRaw(state: PlayerState): PlayerState {
   return {
     ...reset,
     prevent_damage_windows: windows.length > 0 ? windows : undefined,
-    lrig_granted_auto_effects: lrigGrants.length > 0 ? lrigGrants : undefined,
     ...promoted,
   };
 }

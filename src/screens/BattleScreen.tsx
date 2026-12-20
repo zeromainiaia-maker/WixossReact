@@ -57,7 +57,7 @@ import {fieldLimitCost} from '../engine/signiLimitCost';
 import {computeFieldSigniLimit} from './battle/fieldLimit';
 import {MAYU_ENCOUNTER_A} from './battle/mayuEncounter';
 import {computeEffectiveLrigLimit} from './battle/lrigLimit';
-import {resolveNegateEscapeChoice} from './battle/attackNegation';
+import {discardHandForAttack} from './battle/attackNegation';
 import {moveFieldSigniFacedown, scheduleTurnEndFacedownReturns} from '../engine/facedownSigni';
 import {PHASE_LABEL, NON_TURN_PLAYER_PHASES, WAITING_MSG} from './battle/uiConstants';
 import {SetupPhaseView} from './battle/SetupPhaseView';
@@ -2747,7 +2747,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // 🆕2026-12-20＝場のシグニのリミット消費の合計（宣言でレベル0・「リミットは３消費する」の注記は `signiLimitCost.ts` の1本）。
   const fieldSigniTotal = fieldLimitCost(my, battleCardMap);
   // 🆕§5.3 `O-532`＝リミット超過のルール処理の**表示側**（判定は `planLimitExcess` の1本）。
-  const limitExcessPlan = planLimitExcess({ owner: my, opponent: op, cardMap: battleCardMap, effectsMap, isOwnerTurn: isMyTurn });
+  const limitExcessPlan = planLimitExcess({ owner: my, opponent: op, cardMap: battleCardMap, effectsMap, isOwnerTurn: isMyTurn,
+    prevLevels: ruleMemoRef.current.settledLevelsRef.current[isHost ? 'host_state' : 'guest_state'] });
   const limitExcessAsk = bs.global_phase === 'PLAYING' && !bs.effect_stack && !bs.pending_effect && !bs.pending_spell
     && !my.field.check && !op.field.check
     // ⚠**レベル超過（自動）が残っているあいだは問わない**＝先に funnel が片付けてから測り直す。
@@ -3301,55 +3302,33 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     });
   };
 
-  // G154 BURST: アタック無効化を「手札N枚捨て」で回避してアタックを通す
-  const resolveNegateEscapeDiscard = async () => {
-    if (!negateEscape || selectedNegateEscape.size !== negateEscape.count || loading) return;
-    const { zoneIndex, targetOpZone, cardNum, attackFieldTrashAlreadyPaid, attackHandDiscardAlreadyPaid } = negateEscape;
-    const escaped = resolveNegateEscapeChoice(my, op, 'discard', cardNum, zoneIndex, selectedNegateEscape);
-    appendBattleLogs([`手札${negateEscape.count}枚を捨ててアタックを通した：${quotedNames([...selectedNegateEscape].map(i => my.hand[i]), battleCardMap)}`]);
+  // G154 BURST: アタック無効化を「手札N枚捨て」で回避する／受け入れる。どちらもアタックを宣言し直す（zoneIndex=-1 はルリグアタック）。
+  // 🆕2026-12-21＝受け入れたときもアタックは行われ、「アタックしたとき」の能力が発動してから無効になる（`resolveDeclaredAttackNegation`）。
+  const resolveNegateEscape = async (choice: 'accept' | 'discard') => {
+    if (!negateEscape || loading) return;
+    if (choice === 'discard' && selectedNegateEscape.size !== negateEscape.count) return;
+    const { zoneIndex, targetOpZone, attackFieldTrashAlreadyPaid, attackHandDiscardAlreadyPaid } = negateEscape;
+    const attacker = choice === 'discard' ? discardHandForAttack(my, selectedNegateEscape) : my;
+    if (choice === 'discard') {
+      appendBattleLogs([`手札${negateEscape.count}枚を捨ててアタックを通した：${quotedNames([...selectedNegateEscape].map(i => my.hand[i]), battleCardMap)}`]);
+    }
     closeNegateEscape();
-    // 無効化を解除した状態でアタックを再実行。zoneIndex=-1 はルリグアタック。
     if (zoneIndex < 0) {
       await performLrigAttack({
-        attacker: escaped.attacker, defender: escaped.defender,
+        attacker, defender: op, negateEscape: choice,
         attackerId: user.id, attackerKey: isHost ? 'host_state' : 'guest_state',
       });
     } else {
       await performSigniAttack(zoneIndex, {
-        attacker: escaped.attacker, defender: escaped.defender,
+        attacker, defender: op, negateEscape: choice,
         attackerId: user.id, defenderId: isHost ? bs.guest_id : bs.host_id,
         attackerKey: isHost ? 'host_state' : 'guest_state', targetOpZone,
         attackFieldTrashAlreadyPaid, attackHandDiscardAlreadyPaid,
       });
     }
   };
-
-  // G154 BURST: 手札を捨てず、アタック無効化を受け入れる
-  const resolveNegateEscapeAccept = async () => {
-    if (!negateEscape || loading) return;
-    setLoading(true);
-    try {
-      const { zoneIndex, cardNum } = negateEscape;
-      const accepted = resolveNegateEscapeChoice(my, op, 'accept', cardNum, zoneIndex);
-      const negatedTriggers = zoneIndex < 0
-        ? { entries: [], usedOncePerTurnIds: [] }
-        : collectSelfEventTriggers('ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT', accepted.defender, accepted.attacker, 'シグニアタック無効時', isHost ? bs.guest_id : bs.host_id);
-      const defenderAfterTrigger: PlayerState = negatedTriggers.usedOncePerTurnIds.length > 0
-        ? { ...accepted.defender, actions_done: [...(accepted.defender.actions_done ?? []), ...negatedTriggers.usedOncePerTurnIds] }
-        : accepted.defender;
-      const stack = negatedTriggers.entries.length > 0
-        ? (bs.effect_stack ? pushToStack(bs.effect_stack, negatedTriggers.entries) : initStack(bs.active_user_id ?? user.id, negatedTriggers.entries))
-        : undefined;
-      appendBattleLogs([`${battleCardMap.get(cardNum)?.CardName ?? cardNum}のアタックは無効化された`]);
-      closeNegateEscape();
-      const myKey = isHost ? 'host_state' : 'guest_state';
-      const opKey = isHost ? 'guest_state' : 'host_state';
-      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: myKey, myState: accepted.attacker, opp: { key: opKey, state: defenderAfterTrigger }, ...(stack ? { effectStack: stack } : {}) }));
-      await flushBattleLogs();
-    } finally {
-      setLoading(false);
-    }
-  };
+  const resolveNegateEscapeDiscard = () => resolveNegateEscape('discard');
+  const resolveNegateEscapeAccept = () => resolveNegateEscape('accept');
 
   /**
    * ルリグアタックの《無》前払いコストと可否を**1か所で**返す（§6.4 O-28）。

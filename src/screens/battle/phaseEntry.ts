@@ -5,6 +5,7 @@ import { resolveSecondMainFacedownReturns } from '../../engine/facedownSigni';
 import type { CardEffect } from '../../types/effects';
 import type { StackEntry } from '../../types';
 import { generateUUID } from './battleUtils';
+import { clearEnergyPhaseEndScopedState } from './turnScopedState';
 
 /**
  * 🆕2026-10-21＝**フェイズに入るときの「このゲームの間」の処理**（ターンプレイヤーの state だけを書く）。
@@ -18,7 +19,7 @@ import { generateUUID } from './battleUtils';
 /** エナへ置く処理の「代わりにトラッシュ」（`WXK09-037-E3`）を掛けるための相手の盤面。 */
 export interface PhaseEntryRestrict { opponent: PlayerState; effectsMap: Map<string, CardEffect[]>; cardMap: Map<string, CardData> }
 export function applyPhaseEntryState(state: PlayerState, entering: TurnPhase, restrict?: PhaseEntryRestrict): { state: PlayerState; logs: string[] } {
-  let s = state;
+  let s = entering === 'GROW' || entering === 'MAIN' ? clearEnergyPhaseEndScopedState(state) : state;
   const logs: string[] = [];
   // →GROW（グロウフェイズ開始時）: game_grow_phase_limit_plus で game_lrig_limit_bonus を累積
   if (entering === 'GROW' && (s.game_grow_phase_limit_plus ?? 0) > 0) {

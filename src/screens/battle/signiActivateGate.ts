@@ -226,6 +226,8 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
     !isInfectedBlocked &&
     !isCharmActivateBlocked &&
     !(e.cost?.down_self && isAlreadyDown) &&
+    // 🔴2026-12-21（公式FAQ `WX13-036`）＝パワーは0未満まで減らせない＝**いまのパワーが足りなければ払えない**（12000 で「20000減らす」は不可）。
+    !(e.cost?.selfPowerDown && (getPowers().get(topNum) ?? 0) < e.cost.selfPowerDown) &&
     !(e.cost?.discard && handCount < e.cost.discard) &&
     // 🆕`handDiscardSigni`＝**中身の条件つき**手札捨てコスト（§5.3 `O-46`）。枚数だけでなく
     //   **色／＜クラス＞／レベルに合致する札**が必要数なければ支払えない（`WX21-043-E2` の＜毒牙＞等）。

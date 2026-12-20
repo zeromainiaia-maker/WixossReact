@@ -5,7 +5,7 @@ import { attackingLrigPrintedEffects, collectAllyLrigAttackTriggers as pureColle
 import { type PlayerState, type StackEntry } from '../../../types';
 import { type LrigAttackSlot, assistLrigAttackableSlots, lrigSlotTop, markLrigSlotDown } from '../assistLrigAttack';
 import { canPayLrigAttackFieldTrashCost, deterministicLrigAttackFieldTrashZones, payLrigAttackFieldTrashCost } from '../attackFieldTrashCost';
-import { consumeNthAttackNegation, consumeOwnAnyPlayerAttackNegation, getTargetedAttackNegation, resolveNegateEscapeChoice } from '../attackNegation';
+import { type NegateEscapeChoice, resolveDeclaredAttackNegation } from '../attackNegation';
 import { generateUUID } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
 import { isEnergyPayBlocked } from '../energyPaySource';
@@ -66,8 +66,11 @@ export const performLrigAttack = async (p: {
    * ⚠**画面だけが渡す**＝CPU・ヘッドレスは渡さない（元々 `attackerId === userId` のときしか開かないので挙動は同じ）。
    */
   openNegateEscape?: (a: { zoneIndex: number; cardNum: string; count: number }) => void;
+  /** 上の選択の結果（再入時に渡す）。 */
+  negateEscape?: NegateEscapeChoice;
 }, ctx: PerformCtx): Promise<boolean> => {
-  const { attacker: my, defender: op, attackerId } = p;
+  const { attacker: declaredMy, defender: declaredOp, attackerId } = p;
+  let my = declaredMy;
   const slot: LrigAttackSlot = p.slot ?? 'center';
   const isCenterAttack = slot === 'center';
   // 🆕**§5.3 `O-366`（2026-09-14）＝センターのアタック可否は `centerLrigAttackBlock` の1本に寄せた。**
@@ -77,7 +80,7 @@ export const performLrigAttack = async (p: {
   //     片方だけ塞がっていたせいで「ボタンは出るが押しても無反応」（§6.4 `O-18`）になっていた。
   if (isCenterAttack && centerLrigAttackBlock(my) !== null) return false;
   if (!isCenterAttack && !assistLrigAttackableSlots(my, ctx.cardMap).includes(slot)) return false;
-  if (op.field.lrig_attacked) return false; // ガード応答待ち中
+  if (declaredOp.field.lrig_attacked) return false; // ガード応答待ち中
   const myLrigNumLA = lrigSlotTop(my, slot);
   const allowDriveAttack = !!(myLrigNumLA && (ctx.effectsMap.get(myLrigNumLA) ?? []).some(e =>
     e.effectType === 'CONTINUOUS' &&
@@ -88,34 +91,20 @@ export const performLrigAttack = async (p: {
   // keyword_grants で「アタックできない」が付与されている場合アタック不可
   if (myLrigNumLA && (my.keyword_grants?.[myLrigNumLA] ?? []).includes('アタックできない')) return false;
   // 《無》×N の前払い（§6.4 O-28）＝払えないならアタックそのものが成立しない。
-  const lrigCostLA = lrigAttackCostInfo(ctx)(my, op, myLrigNumLA);
+  const lrigCostLA = lrigAttackCostInfo(ctx)(my, declaredOp, myLrigNumLA);
   if (lrigCostLA.blocked) return false;
-  // NEGATE_ATTACK: ルリグもアタック宣言時に無効化。escapeDiscard があり手札を払える場合は既存回避UIへ。
-  // （旧 PREVENT_TARGET_LRIG_ATTACK_THIS_TURN の判定を統合＝同じ negated_attacks を見る）
+  // 🆕2026-12-21＝前もって登録された無効化は**宣言を止めない**＝アタック時の能力を発動させてから
+  //   `resolveLrigAttackContinuation` が止める（ガードステップもダメージも無い）。説明は `resolveDeclaredAttackNegation`。
   // ⚠回避モーダルを開けるのは自分のアタックのときだけ。CPU/リモート側のアタックは払わず無効化を受け入れる。
-  const targetedLrigNegation = getTargetedAttackNegation(my, myLrigNumLA);
-  if (targetedLrigNegation.negated) {
-    const escapeCount = targetedLrigNegation.escapeDiscard;
-    if (escapeCount && my.hand.length >= escapeCount && attackerId === ctx.userId && p.openNegateEscape) {
-      p.openNegateEscape({ zoneIndex: -1, cardNum: myLrigNumLA!, count: escapeCount });
-      return false;
-    }
-    ctx.io.setLoading(true);
-    try {
-      const accepted = resolveNegateEscapeChoice(my, op, 'accept', myLrigNumLA!, -1);
-      const defenderKey: 'host_state' | 'guest_state' = p.attackerKey === 'host_state' ? 'guest_state' : 'host_state';
-      ctx.io.appendLogs([`${ctx.cardMap.get(myLrigNumLA!)?.CardName ?? myLrigNumLA}のアタックは無効化された`]);
-      await ctx.io.commit(reduceBattle(ctx.bs, {
-        type: 'WRITE_STATE',
-        myKey: p.attackerKey,
-        myState: accepted.attacker,
-        opp: { key: defenderKey, state: accepted.defender },
-      }));
-    } finally {
-      ctx.io.setLoading(false);
-    }
-    return true;
+  const negation = resolveDeclaredAttackNegation(declaredMy, declaredOp, {
+    cardNum: myLrigNumLA ?? '', kind: isCenterAttack ? 'lrig' : 'assist', escape: p.negateEscape,
+  });
+  if (negation.escapeDiscard && declaredMy.hand.length >= negation.escapeDiscard && attackerId === ctx.userId && p.openNegateEscape) {
+    p.openNegateEscape({ zoneIndex: -1, cardNum: myLrigNumLA!, count: negation.escapeDiscard });
+    return false;
   }
+  my = negation.attacker;
+  const op = negation.defender;
   ctx.io.setLoading(true);
   try {
     const myKey = p.attackerKey;
@@ -159,36 +148,11 @@ export const performLrigAttack = async (p: {
     // 🆕§5.3 `O-555`(l)＝「次にこのルリグがアタックしたとき、そのアタックは無効にならず」＝予約をこのアタックの印へ移す
     //   （次の宣言で上書き＝1回だけ）。旧＝ターン中ずっと無効にならなかった。
     if (isCenterAttack) attackedMyState = moveLrigAttackNegateImmuneToAttack(attackedMyState);
-    const immuneThisLrigAttack = isCenterAttack && !!my.lrig_attack_negate_immune_this_turn;
-    // NEGATE_NTH_ATTACK は「アタックしたとき」に無効化するため、追加コスト支払い・ダウン・攻撃済み化は行う。
-    // ただし pending_lrig_attack を立てず、ON_ATTACK_LRIG収集とガード/ダメージ応答へは進めない。
-    // 🆕§5.3 `O-555`(l)＝無効にならないアタックには「N回目のアタックを無効にする」も効かない（旧＝耐性を見ていなかった）。
-    const lrigNegation = immuneThisLrigAttack
-      ? { negated: false, defender: op, remaining: op.negate_opp_attacks?.remaining ?? 0 }
-      : consumeNthAttackNegation(op, 'lrig');
-    // 🆕2026-12-06（`WX05-025` LB）＝持ち主自身の「次にアタックしたとき」の窓（`anyPlayer`）。
-    const ownLrigNegation = immuneThisLrigAttack || lrigNegation.negated
-      ? null : consumeOwnAnyPlayerAttackNegation(attackedMyState, 'lrig');
-    if (ownLrigNegation?.negated) {
-      ctx.io.appendLogs([`${lrigName}のアタックは無効化された（残り${ownLrigNegation.remaining}回）`]);
-      await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey, myState: ownLrigNegation.attacker }));
-      return true;
-    }
-    if (lrigNegation.negated) {
-      const defenderKey: 'host_state' | 'guest_state' = myKey === 'host_state' ? 'guest_state' : 'host_state';
-      ctx.io.appendLogs([`${lrigName}のアタックは無効化された（残り${lrigNegation.remaining}回）`]);
-      await ctx.io.commit(reduceBattle(ctx.bs, {
-        type: 'WRITE_STATE',
-        myKey,
-        myState: attackedMyState,
-        opp: { key: defenderKey, state: lrigNegation.defender },
-      }));
-      return true;
-    }
     // pending_lrig_attack: true でON_ATTACK_LRIG解決後にガード応答（lrig_attacked）をセット
     // ⚠攻撃元カードも一緒に運ぶ＝ダメージ解決（ダブル/トリプルクラッシュ判定）が
     //   「攻撃側＝センタールリグ」と決め打てなくなったため（アシストのアタック・続き427）。
-    let newMyState: PlayerState = { ...attackedMyState, pending_lrig_attack: true, pending_lrig_attack_num: lrigNum };
+    let newMyState: PlayerState = { ...attackedMyState, pending_lrig_attack: true, pending_lrig_attack_num: lrigNum,
+      ...(negation.negated ? { cancel_current_lrig_attack: true } : {}) };
     // lrig_attacked は ON_ATTACK_LRIG 解決後にセット（スタック解決後の useEffect で対応）
 
     // ON_ATTACK_LRIG AUTO トリガー収集（ルリグカード自身の効果 + スペル付与の能力 + COPY_LRIG_NAME_ABILITYコピー効果）
@@ -222,9 +186,10 @@ export const performLrigAttack = async (p: {
     const defenderId = attackerId === ctx.bs.host_id ? ctx.bs.guest_id : ctx.bs.host_id;
     const defRes = pureCollectLrigAttackDefenderTriggers(ctx.trigCtx(), op, defenderId,
       collectLrigGrantedEffects(op, my, false, ctx.effectsMap, ctx.cardMap), lrigNum);
+    // ⚠無効化の窓を数えた（`op !== declaredOp`）ときも防御側を書く。
     const defenderUsed = defRes.usedIds.length > 0
       ? { key: defenderKey, state: { ...op, actions_done: [...(op.actions_done ?? []), ...defRes.usedIds] } }
-      : undefined;
+      : op !== declaredOp ? { key: defenderKey, state: op } : undefined;
     const attackerEntries: StackEntry[] = [...lrigCardEffects.map(e => ({
       id: generateUUID(),
       playerId: attackerId,

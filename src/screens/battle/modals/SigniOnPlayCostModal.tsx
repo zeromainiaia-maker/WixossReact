@@ -10,7 +10,8 @@ import { cardOf, matchesFilter, analyzeBeatSigniCost, beatSigniCostCount, isHand
 import { beatSigniFromTrashCandidates, canSatisfyDiscardGroups } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
 import { isEnergyPaymentSelectionValid, canPayExceed, exceedPoolOf, fmtHandDiscardSigniLabel, isMultiEna, energyTrashCostSatisfied, canAddEnergyTrashIndex, energyTrashGroupsSatisfied, canAddEnergyTrashGroupIndex, matchesHandDiscardSigni, handDiscardSigniCostSatisfied, applyNextOnPlayCostReduction, oppVirusChoiceNeeded, ownCharmCandidates, ownCostChoiceNeeded } from '../costs';
-import { matchesTrashArtsFromLrigDeckCost } from '../artsTrashCost';
+import { trashArtsFromLrigDeckCandidates } from '../artsTrashCost';
+import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
 import { underAnySigniCostCandidates } from '../underAnySigniCost';
 import type { BattleModalCtx } from './types';
 import { abilityTextOf } from '../effectSourceInfo';
@@ -183,10 +184,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
               const charmVarOPOk = !charmVarOPCostM || signiOnPlayCharmTrashVar >= charmVarOPCostM.min;
               // trashArtsFromLrigDeck
               const artsTrashOPCostM = eff.cost?.trashArtsFromLrigDeck;
-              const artsFilteredCardsM = artsTrashOPCostM
-                ? pState.lrig_deck.filter(cn =>
-                    matchesTrashArtsFromLrigDeckCost(cardOf(battleCardMap, cn), artsTrashOPCostM))
-                : [];
+              const artsFilteredCardsM = trashArtsFromLrigDeckCandidates(pState, artsTrashOPCostM, battleCardMap, isImmovableArtsFromLrigDeck);
               const artsOkM = !artsTrashOPCostM || (artsFilteredCardsM.length >= artsTrashOPCostM.count && selectedSigniOnPlayArtsTrash !== null);
               // 🆕`trashToDeckBottom`＝「トラッシュから＜X＞のカードN枚をデッキの一番下に置く」（§5.3 `O-201`）。
               const t2dCost = eff.cost?.trashToDeckBottom;

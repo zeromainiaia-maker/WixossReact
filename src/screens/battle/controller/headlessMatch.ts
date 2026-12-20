@@ -430,7 +430,7 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     const ctx = clientCtx();
     const plan = planLimitExcess({
       owner: bs.host_state, opponent: bs.guest_state, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
-      isOwnerTurn: bs.active_user_id === bs.host_id,
+      isOwnerTurn: bs.active_user_id === bs.host_id, prevLevels: memo.settledLevelsRef.current.host_state,
     });
     if (!limitExcessNeedsChoice(plan)) return false;
     const pick = pickLimitExcessZone(plan);

@@ -270,6 +270,18 @@ export interface LifeCrashReplaceContext {
    * 立っていれば「ダメージを受ける場合、代わりに〜」は乗らず、「クラッシュされる場合」（`onCrash`）だけが乗る。
    */
   notDamage?: boolean;
+  /** 🆕2026-12-21＝効果のダメージ／クラッシュ（アタックではない）＝「アタックによって」（`byAttack`）の置換は乗らない。 */
+  byEffect?: boolean;
+  /** 🆕2026-12-21＝置換する側から見た対戦相手のライフ枚数。0なら「代わりに対戦相手のライフクロスをクラッシュ」は成立しない（公式FAQ `WX25-P3-004`）。 */
+  opponentLife?: number;
+  /** 🆕2026-12-21＝同時にクラッシュされる枚数（【ダブルクラッシュ】＝2）。「１枚が」の置換（`perCard`）を何枚ぶん使えるか。省略＝1。 */
+  crashCount?: number;
+}
+
+/** 「ライフクロス１枚がクラッシュされる場合」の置換を、このクラッシュで最大何枚ぶん使えるか（`perCard` 以外は1）。 */
+function maxReplaceTimes(state: PlayerState, r: LifeCrashReplacement, ctx: LifeCrashReplaceContext): number {
+  if (!r.perCard || r.once || r.kind !== 'mill') return 1;
+  return Math.max(1, Math.min(ctx.crashCount ?? 1, state.life_cloth.length, Math.floor(state.deck.length / r.count)));
 }
 
 /**
@@ -286,10 +298,13 @@ export function viableLifeCrashReplacements(
     const r = all[i];
     // 🆕`O-585`＝【ランサー】のクラッシュはダメージではない＝「クラッシュされる場合」の置換だけ。
     if (ctx.notDamage && !r.onCrash) continue;
+    // 🆕2026-12-21（公式FAQ `WX25-P3-004`）＝割られるライフが無ければ「クラッシュされる場合」は起きない／割る相手のライフが無ければ置き換えられない。
+    if (r.onCrash && state.life_cloth.length === 0) continue;
+    if (r.kind === 'crash_opponent' && ctx.opponentLife === 0) continue;
     // 「対戦相手の〈シグニ／ルリグ〉によって」限定
     if (r.damageSource && r.damageSource !== ctx.damageSource) continue;
     // 「〈シグニ〉の**アタック**によって」限定＝効果によるクラッシュには乗らない
-    if (r.byAttack && ctx.damageSource === undefined) continue;
+    if (r.byAttack && (ctx.damageSource === undefined || ctx.byEffect)) continue;
     // 「デッキがN-1枚以下の場合は置き換えられない」（原文の注記）
     if (r.kind === 'mill' && state.deck.length < r.count) continue;
     // 「代わりに〈コスト〉を支払ってもよい」＝払えないなら置換は成立しない（ダメージがそのまま通る）。
@@ -332,7 +347,14 @@ export function lifeCrashReplaceAskOptions(
         out.push({ index: e.index, payIndex, label: lifeCrashReplaceOptionLabel(e.repl, payIndex), ...(e.repl.sourceCardNum ? { sourceCardNum: e.repl.sourceCardNum } : {}) });
       }
     } else {
-      out.push({ index: e.index, label: lifeCrashReplaceOptionLabel(e.repl), ...(e.repl.sourceCardNum ? { sourceCardNum: e.repl.sourceCardNum } : {}) });
+      const src = e.repl.sourceCardNum ? { sourceCardNum: e.repl.sourceCardNum } : {};
+      const max = maxReplaceTimes(state, e.repl, ctx);
+      const cards = Math.min(ctx.crashCount ?? 1, state.life_cloth.length);
+      for (let times = max; times >= 1; times--) {
+        out.push({ index: e.index, ...src, ...(times > 1 ? { times } : {}),
+          label: cards > 1 && e.repl.perCard ? `クラッシュ${times}枚ぶん：${lifeCrashReplaceOptionLabel(times > 1 ? { ...e.repl, count: e.repl.count * times } : e.repl)}`
+            : lifeCrashReplaceOptionLabel(e.repl) });
+      }
     }
   }
   return out;
@@ -349,21 +371,21 @@ export function lifeCrashReplaceAskOptions(
 export function pickLifeCrashReplacement(
   state: PlayerState,
   ctx: LifeCrashReplaceContext,
-): { index: number; repl: LifeCrashReplacement; payIndex?: number; paidCards?: string[] } | null {
+): { index: number; repl: LifeCrashReplacement; payIndex?: number; paidCards?: string[]; times?: number } | null {
   const all = viableLifeCrashReplacements(state, ctx);
   if (ctx.decision !== undefined) {
     const chosen = ctx.decision.option;
     if (chosen) {
       const hit = all.find(e => e.index === chosen.index && (e.repl.optional || chosen.mandatory)
         && (chosen.payIndex === undefined || e.payIndices.includes(chosen.payIndex)));
-      if (hit) return { index: hit.index, repl: hit.repl, ...(chosen.payIndex !== undefined ? { payIndex: chosen.payIndex } : {}),
+      if (hit) return { index: hit.index, repl: hit.repl, times: Math.min(chosen.times ?? 1, maxReplaceTimes(state, hit.repl, ctx)), ...(chosen.payIndex !== undefined ? { payIndex: chosen.payIndex } : {}),
         ...(chosen.paidCards?.length ? { paidCards: chosen.paidCards } : {}) };
     }
     const mandatory = all.find(e => !e.repl.optional);
     return mandatory ? { index: mandatory.index, repl: mandatory.repl } : null;
   }
   const first = all[0];
-  return first ? { index: first.index, repl: first.repl } : null;
+  return first ? { index: first.index, repl: first.repl, times: maxReplaceTimes(state, first.repl, ctx) } : null;
 }
 
 /**

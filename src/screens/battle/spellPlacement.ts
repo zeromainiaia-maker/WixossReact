@@ -1,4 +1,5 @@
-import type { PlayerState } from '../../types';
+import type { CardData, PlayerState } from '../../types';
+import { isCraftNum } from '../../engine/resonaZone';
 
 export type UsedCardPlacement = 'trash' | 'lrig_trash';
 
@@ -7,6 +8,8 @@ export function finalizeUsedCardPlacement(
   state: PlayerState,
   sourceCardNum: string,
   placement: UsedCardPlacement | undefined,
+  /** 渡したときだけクラフトを見分ける（クラフトはトラッシュ・ルリグトラッシュの代わりに除外＝公式用語集「クラフト」・`R-45b`）。 */
+  cardMap?: Map<string, CardData>,
 ): PlayerState {
   const placedAsCharm = state.field.signi_charms?.includes(sourceCardNum) ?? false;
   // 🆕**解決中に手札へ戻された使用カードは既定ゾーンへ置かない**（2026-09-05・§5.3 `O-258`）＝
@@ -24,5 +27,7 @@ export function finalizeUsedCardPlacement(
       || state[placement].includes(sourceCardNum)) {
     return state;
   }
+  // 🆕2026-12-21＝使ったスペル・アーツのクラフトは除外（旧＝トラッシュ／ルリグトラッシュに残り、スペルは効果の終端の補正より後に置かれるので補正も効かなかった）。
+  if (cardMap && isCraftNum(sourceCardNum, cardMap)) return { ...state, excluded: [...(state.excluded ?? []), sourceCardNum] };
   return { ...state, [placement]: [...state[placement], sourceCardNum] };
 }

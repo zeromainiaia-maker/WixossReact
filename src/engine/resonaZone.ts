@@ -91,6 +91,18 @@ export function resonaLeaveDestination(
  */
 const RESONA_ILLEGAL_ZONES = ['hand', 'trash', 'deck', 'energy'] as const;
 
+/**
+ * クラフト（＝カードとして扱わないもの）か。「**カード**１枚を選ぶ」効果では選べず、「カードがN枚」にも数えない
+ * （公式Q&A《フェゾーネマジック・ホワイト》・公式用語集「クラフト」）。⚠「シグニ」「アーツ」を選ぶ効果では選べる。
+ */
+export function isCraftNum(num: string, cardMap: Map<string, CardData>): boolean {
+  const h = num.indexOf('#');
+  return ((cardMap.get(num) ?? cardMap.get(h > 0 ? num.slice(0, h) : num))?.Type ?? '').includes('クラフト');
+}
+/** ルリグデッキの中の「カード」（クラフトを除く）。 */
+export const lrigDeckCardsOf = (state: PlayerState, cardMap: Map<string, CardData>): string[] =>
+  (state.lrig_deck ?? []).filter(n => !isCraftNum(n, cardMap));
+
 export function enforceResonaZoneRule(
   state: PlayerState,
   cardMap: Map<string, CardData>,
@@ -114,12 +126,22 @@ export function enforceResonaZoneRule(
     }
     if (kept.length !== cards.length) next[zone] = kept;
   }
+  // 🔴2026-12-21（公式用語集「クラフト」）＝クラフトはルリグデッキとチェックゾーン（と場）にしか居られない＝**アーツ・ピース・スペルの
+  //   クラフトも、ルリグトラッシュほかへ置かれる代わりに除外**される（旧＝シグニだけ見ており、使ったあとのアーツ／クラフトがルリグトラッシュに残った）。
+  for (const zone of ['lrig_trash', ...RESONA_ILLEGAL_ZONES] as const) {
+    const cards = next[zone] ?? state[zone] ?? [];
+    const crafts = cards.filter(n => isCraftNum(n, cardMap));
+    if (!crafts.length) continue;
+    next[zone] = cards.filter(n => !crafts.includes(n));
+    toExcluded.push(...crafts);
+    moved = true;
+  }
   if (!moved) return state;
   return {
     ...state,
     ...next,
     lrig_deck: toLrigDeck.length ? [...state.lrig_deck, ...toLrigDeck] : state.lrig_deck,
-    lrig_trash: toLrigTrash.length ? [...state.lrig_trash, ...toLrigTrash] : state.lrig_trash,
+    lrig_trash: toLrigTrash.length ? [...(next.lrig_trash ?? state.lrig_trash), ...toLrigTrash] : (next.lrig_trash ?? state.lrig_trash),
     excluded: toExcluded.length ? [...(state.excluded ?? []), ...toExcluded] : state.excluded,
   };
 }

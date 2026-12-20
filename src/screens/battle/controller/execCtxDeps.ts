@@ -65,6 +65,10 @@ export function makeFillDeployCaps(p: {
     // 🆕§5.3 `O-582`（2026-12-04）＝実戦の経路（ここを通る8か所）だけ、効果で使うスペルをカットイン窓へ回す（`queueEffectSpellUse`）。
     //   ⚠golden・トレース計器・CPU の先読みはここを通らない＝従来どおりその場で解決する。
     c.deferEffectSpellUse = true;
+    // 🆕2026-12-21＝**効果の表も ctx に載せる**（対話のあとの続き6経路は ctx に `effectsMap` を入れていなかった）。
+    //   🔴`ctx.effectsMap` が無いと engine は空の表へ落ちる＝《ギロッポン》の正面の絞り込み（`needsInteraction`）が
+    //   実機でだけ効かなかった（golden は effectsMap を渡すので緑）。スタック解決は `stackResolve.ts` が自前で入れていた。
+    c.effectsMap ??= effectsMap;
     c.deployCountCapSelf = deployCountCap({
       placingState: c.ownerState, opponentState: c.otherState,
       cardMap: battleCardMap, effectsMap, isPlacingOwnerTurn: c.isOwnerTurn,

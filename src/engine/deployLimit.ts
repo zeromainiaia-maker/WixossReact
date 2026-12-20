@@ -1,7 +1,7 @@
 import type { CardData, PlayerState, SigniDeployBan } from '../types';
 import { fieldSigniStacks } from './cheerZoneView';
 import type { CardEffect } from '../types/effects';
-import { calcContinuousBlockedActions, collectDeployCountLimit, withPlacingCardLevelOverride } from './effectEngine';
+import { calcContinuousBlockedActions, collectDeployCountLimit, collectForcePlaceFrontZones, withPlacingCardLevelOverride } from './effectEngine';
 import { signiPlaceableByLevel } from './placeLevelGate';
 import { signiPlaceableByLimit } from './placeLimitGate';
 
@@ -30,6 +30,7 @@ export type DeployBlockReason =
   | 'LEVEL_OVER'   // 🆕**シグニのレベル > センタールリグのレベル**（`R-48`①・`O-534`）＝ルールの配置制限
   | 'NOT_FROM_HAND_BAN' // 🆕2026-12-06「対戦相手は、自身の効果によって手札以外からシグニを場に出せない」（`WX22-024-E1`＝`PLAY_SIGNI_NOT_FROM_HAND`）
   | 'COLORLESS_BAN' // 🆕2026-12-05「あなたは無色のシグニを場に出せず」（`WX14-017-E2`＝`PLAY_COLORLESS`）＝効果で出す場合も出せない
+  | 'FORCE_FRONT'  // 🆕2026-12-21「対戦相手がシグニを配置する場合、可能ならばこのシグニの正面に配置しなければならない」（`WXDi-P03-043`）
   | 'LIMIT_OVER';  // 🆕**場のレベル合計＋このシグニ > リミット**（`R-48`・2026-10-01 報告 131184e7）＝効果で出す場合も出せない
 
 /**
@@ -269,6 +270,13 @@ export function deployLimitBlockReason(p: DeployLimitInput): DeployBlockReason |
   if (blockedByOnlyByNamedEffect(p)) return 'ONLY_BY_NAMED_EFFECT';
   // ゾーン＋レベル指定の配置禁止（`O-94`②）。`zoneIndex` を渡した呼び出し元だけが受ける。
   if (blockedByZoneLevelRestrict(p)) return 'ZONE_LEVEL_RESTRICT';
+  // 🆕2026-12-21（公式FAQ `WXDi-P03-043`・参考記事）＝《コードラビリンス　ギロッポン》の正面が空いていれば、**効果で場に出すときも**そこへ置く。
+  //   🔴旧＝手札からの召喚（`performSummonSigni`・CPU の召喚・召喚のゾーン選択）だけが見ていた。⚠通常の召喚は従来どおり呼び出し側が見る。
+  //   ⚠ライズ（上乗せ）は「配置」ではない・ゾーン未確定（`zoneIndex` なし）は掛けない。
+  if (p.placementSource !== 'normal_summon' && !p.onExistingStack && p.zoneIndex !== undefined && p.effectsMap) {
+    const forced = collectForcePlaceFrontZones(p.opponentState, p.placingState, p.cardMap, p.effectsMap, !(p.isPlacingOwnerTurn ?? true));
+    if (forced.size > 0 && !forced.has(p.zoneIndex)) return 'FORCE_FRONT';
+  }
 
   // 名前／出自／パワーによる配置禁止（「このターンと次のターンの間、〜を新たに場に出せない」）。
   // ⚠**ライズ（上乗せ）も「場に出す」**なので対象にする（数制限だけが非対称）。
@@ -296,6 +304,7 @@ export function deployLimitLogMessage(reason: DeployBlockReason, cardLabel: stri
   if (reason === 'ALL_BAN') return `このターンは他のシグニを場に出せないため${cardLabel}を場に出せない`;
   if (reason === 'ONLY_BY_NAMED_EFFECT') return `特定のカードの効果によってしか場に出せないため${cardLabel}を場に出せない`;
   if (reason === 'ZONE_LEVEL_RESTRICT') return `そのシグニゾーンにはそのレベルのシグニを配置できないため${cardLabel}を場に出せない`;
+  if (reason === 'FORCE_FRONT') return `可能ならば《コードラビリンス　ギロッポン》の正面に配置しなければならないため${cardLabel}をそのゾーンに出せない`;
   if (reason === 'LEVEL_OVER') return `センタールリグのレベルを超えるため${cardLabel}を場に出せない`;
   if (reason === 'LIMIT_OVER') return `リミットを超えるため${cardLabel}を場に出せない`;
   if (reason === 'NOT_FROM_HAND_BAN') return `効果によって手札以外からシグニを場に出せないため${cardLabel}を場に出せない`;

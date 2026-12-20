@@ -2053,16 +2053,14 @@ export interface EffectTarget {
   /** 🆕§5.3 `O-455`＝`CENTER_LRIG_OR_SIGNI` で**アシストルリグも**候補にする（原文が「センタールリグ」でなく「ルリグ」）。 */
   includeAssistLrig?: boolean;
   /**
-   * 「対戦相手の**すべての領域にある**シグニ」「対戦相手の**手札と場とエナゾーンとトラッシュにある**シグニ」
-   * ＝場だけでなく手札・エナ・トラッシュも候補に含める（§6.4 O-17）。
-   * ⚠デッキ／ライフは含めない＝この engine には**デッキ/ライフのカードの能力を参照する経路が無い**ので、
-   *   含めても消費地点のない見せかけの実装になる。原文の「すべての領域」との差はここだけ。
+   * 「対戦相手の**すべての領域にある**シグニ」＝場・手札・エナ・トラッシュ・デッキ・ライフクロス・チェックゾーン・シグニの下・裏向き
+   * （§6.4 O-17・2026-12-21 に公式FAQ `WX24-P4-013` へ合わせた）。領域を並べた原文は `extraZones`。
    * ⚠現状の受け皿は `REMOVE_ABILITIES` だけ（`abilities_removed` は cardNum のリストでゾーン非依存）。
    */
   allZones?: boolean;
   /**
    * 🆕**足すゾーンを明示する**（2026-09-01 続き760・`WXEX2-03-E1`「対戦相手の**場とトラッシュにある**
-   * シグニは能力を失う」）。`allZones` は手札・エナ・トラッシュを**まとめて**足すので、
+   * シグニは能力を失う」）。`allZones` はすべての領域を足すので、
    * 原文が「場とトラッシュ」しか言っていない札に使うと**手札とエナまで巻き込む過剰実行**になる。
    * ⚠受け皿は `allZones` と同じ `REMOVE_ABILITIES` の候補プール拡張1点（`abilities_removed` は
    *   cardNum のリストでゾーン非依存）。⚠デッキ／ライフは足さない（消費地点が無い）。
@@ -2132,7 +2130,8 @@ export interface SelectionConstraint {
    * コストの合計＝カード左上のエナコストの数字の合計（`Cost` 列の `《色×N》` を足す。`《色》` は1）。
    * ⚠**コストが読めないカードは不成立**へ倒す（fail-closed）＝読めない札を混ぜて制約を素通りさせない。
    */
-  distinct?: 'level' | 'name' | 'class' | 'costSum';
+  /* 🆕2026-12-21＝`'class'`＝「共通するクラスを持たない」（1つでも共有したら不可）／`'classDiffers'`＝「それぞれ異なるクラスを持つ」（一部の共有は可・公式FAQ `WXDi-D01-017`）。 */
+  distinct?: 'level' | 'name' | 'class' | 'classDiffers' | 'costSum';
   /**
    * 選択集合の**全カードで同一**であることを要求する軸。
    * `'name'`＝「同じ名前の」／🆕`'level'`＝「**それぞれ同じレベルの**」（2026-08-27・Sheet1 B11・`WX06-016-BURST`
@@ -2485,6 +2484,8 @@ export interface NegateAttackAction {
   target: EffectTarget;
   // escapeDiscard: アタック側が手札をN枚捨てれば無効化を回避できる（「対戦相手が手札をN枚捨てないかぎり無効」。G154 BURST）
   escapeDiscard?: number;
+  // 🆕2026-12-21 everyAttack: 「このターン、それがアタックしたとき」（「次に」が無い）＝このターンの**毎回**のアタックを無効にする。
+  everyAttack?: boolean;
   // attackingOnly: 原文「対戦相手の**アタックしている**シグニ1体を対象とし」＝候補を**いま宣言中のアタッカー**に限定する
   //（`pending_signi_battle` のゾーン頂点）。無指定の NEGATE_ATTACK は「次にアタックしたとき無効」＝場の全シグニが候補。
   // 進行中のアタックは `negated_attacks`（宣言時に見る事前登録）では止まらないため、実行側は
@@ -2779,6 +2780,10 @@ export interface LifeCrashAction {
    */
   selfRefillInstead?: boolean;
   conditional?: boolean; // true=前ステップ（自ライフをトラッシュ等）が lastProcessedCards を残した場合のみ実行（「そうした場合」）
+  /** 🆕2026-12-21（実行時だけ）＝ダメージ置換の問いへの、受ける側の答え（`defendEffectCrash` が再入で読む）。 */
+  effectDamageDecision?: { option: import('./index').LifeCrashReplaceOptionState | null };
+  /** 🆕2026-12-21（実行時だけ）＝払うカードをもう選ばせた（再入で問い直さない）。 */
+  effectDamagePayAsked?: boolean;
 }
 
 export interface ShuffleDeckAction {
@@ -6957,6 +6962,8 @@ export interface StubAction {
    * 消費＝`screens/battle/lifeCrashReplace.ts` の funnel 1本（消費地点は crashOneLife と
    *   ルリグアタック応答の2つ）。**funnel を通さないと片方だけ効く不整合になる。**
    */
+  /** 🆕2026-12-21（実行時だけ）＝INTERNAL_EFFECT_DAMAGE_PAY が再入する `LIFE_CRASH`。 */
+  effectDamagePay?: LifeCrashAction;
   damageReplaceByCost?: {
     /** 支払い方（**原文の並び順**。funnel は先に成立したものを使う）。 */
     options: {
@@ -7362,7 +7369,9 @@ export interface StubAction {
   exceed?: number;
   // NEGATE_NTH_ATTACK: このターン、対戦相手のアタックを共有カウントで N 回目まで無効化。
   // signi/lrig は無効化対象に含める攻撃種別。count は「一度目か二度目」=2 / 「一度目」=1。
-  negateNthAttack?: { count: number; signi: boolean; lrig: boolean; anyPlayer?: boolean };
+  // 🆕2026-12-21 `count:'ALL'`＝回数の限定なし（「対戦相手のシグニ１体がアタックしたとき、無効」＝毎回）／
+  //   `next`＝「次に」（このターンに済んだアタックを数えない。無指定＝「このターンN度目の場合」＝済んだ分を引く）／`assist`＝「ルリグ」（アシストも）。
+  negateNthAttack?: { count: number | 'ALL'; signi: boolean; lrig: boolean; assist?: boolean; next?: boolean; anyPlayer?: boolean };
   // POWER_PLUS_BANISHED_POWER: バトルでバニッシュされたシグニの直前実効パワーを対象へ加算。
   powerPlusBanishedPower?: {
     target: { type: 'SIGNI'; owner: 'self'; count: 1; filter: TargetFilter };
@@ -7602,6 +7611,8 @@ export interface StubAction {
   // DECLARE_CLASS: 宣言できるクラスを原文が列挙している場合の候補（「＜精像＞か＜精武＞か…から１つを宣言する」PR-431）。
   // 省略時は従来どおり盤面/手札/トラッシュから動的収集する。列挙があるのに無制限に宣言させるのは過剰実行なので明示で絞る。
   declareOptions?: string[];
+  /** 🆕2026-12-21＝「上位：下位」まで宣言する（公式FAQ `WX25-P1-058`＝＜精像＞＜奏像＞の前部分も宣言する）。省略＝下位の名前だけ（`WXDi-P09-004`）。 */
+  declareFullClass?: boolean;
   /**
    * `DECLARE_CARD_NAME` の候補の出所。
    * - `opp_public_signi`＝対戦相手の場・エナ・トラッシュのシグニ名（§5.3 `O-306`）
@@ -7816,6 +7827,8 @@ export interface LifeCrashReplaceAction {
   onCrash?: boolean;
   /** 「シグニの**アタック**によって」限定（効果によるクラッシュには乗らない）。 */
   byAttack?: boolean;
+  /** 🆕2026-12-21＝原文が「ライフクロス**１枚が**クラッシュされる場合」＝1枚ずつ置き換える（無印＝そのクラッシュ全部を1回で）。 */
+  perCard?: boolean;
   /** 「**次に**」＝1回限り。 */
   once?: boolean;
   /** 原文「〜してもよい」。 */

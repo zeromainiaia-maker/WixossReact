@@ -613,6 +613,10 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       return resumeLookAndReorder(r.order, r.trash, pending, ctx, r.bottom);
     }
     case 'SELECT_ZONE': {
+      if (pending.allowedZones?.length) {   // 🆕2026-12-21＝《ギロッポン》の正面だけ
+        const zs = pending.allowedZones.find(zi => !((pending.owner === 'self' ? ctx.ownerState : ctx.otherState).field.signi[zi]?.length));
+        return zs === undefined ? null : resumeSelectZone(zs, pending, ctx);
+      }
       const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true },
         { cardNum: pending.cardNum, cardMap: ctx.cardMap, policy: lctx.policy });
       return z === null ? null : resumeSelectZone(z, pending, ctx);
@@ -622,6 +626,10 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
         return pending.riseOnto.length
           ? resumeSelectSigniZone(pickRiseOntoZone(pending.riseOnto, pending.owner === 'self' ? ctx.ownerState : ctx.otherState, ctx.cardMap), pending, ctx)
           : null;
+      }
+      if (pending.allowedZones?.length) {   // 🆕2026-12-21＝《ギロッポン》の正面だけ
+        const zs = pending.allowedZones.find(zi => !((pending.owner === 'self' ? ctx.ownerState : ctx.otherState).field.signi[zi]?.length));
+        return zs === undefined ? null : resumeSelectSigniZone(zs, pending, ctx);
       }
       const z = pickCpuEmptySigniZone(pending.owner === 'self' ? ctx.ownerState : ctx.otherState, pending.owner === 'self' ? { state: ctx.otherState, facingTurn: !(lctx.isCpuTurn ?? true) } : { state: ctx.ownerState, facingTurn: lctx.isCpuTurn ?? true, hostile: true },
         { cardNum: pending.cardNum, cardMap: ctx.cardMap, policy: lctx.policy });

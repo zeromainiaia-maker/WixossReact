@@ -113,7 +113,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
       await persist.commit(reduceBattle(bs, {
         type: 'FINISH_SPELL',
         casterKey: casterIsHost ? 'host_state' : 'guest_state',
-        casterState: finalizeUsedCardPlacement(resolved, card_num, spellPlacement),
+        casterState: finalizeUsedCardPlacement(resolved, card_num, spellPlacement, battleCardMap),
         // 🆕§5.3 `O-582`＝相手のスペルを使った場合、持ち主（相手）のトラッシュへ置いた盤面も書く。
         ...(effect_use?.owner === 'other' ? { other: { key: casterIsHost ? 'guest_state' as const : 'host_state' as const, state: nonCasterState } } : {}),
       }));
@@ -148,7 +148,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     // 🔴2026-12-08（リフレッシュの確認）＝**スペルをトラッシュに置いてからリフレッシュ**（公式FAQ＝「デッキ0枚のまま可能な限り
     //   解決し、スペルをトラッシュに置いてからリフレッシュ」＝スペルとコストは新しいデッキに入る）。旧＝リフレッシュの後に置いていた
     //   （スペルだけ新しいデッキに入らずトラッシュに残る・トラッシュ0枚のときは保留になる）。
-    if (result.done) result = { ...result, ownerState: finalizeUsedCardPlacement(result.ownerState, card_num, spellPlacement) };
+    if (result.done) result = { ...result, ownerState: finalizeUsedCardPlacement(result.ownerState, card_num, spellPlacement, battleCardMap) };
     result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
     // 🔴engine の本文は使用者の視点＝見送った側（相手・CPU を動かす人間）が書くときは入れ替えて保存する（`toWriterPerspective`）。
     if (result.logs.length > 0) appendBattleLogs(result.logs, { actor: caster_id, perspective: true });

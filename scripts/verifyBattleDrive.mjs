@@ -62240,6 +62240,47 @@ scenarios.firstTurnEndButton = {
 };
 order.push('firstTurnEndButton');
 
+// 2026-12-21（参考記事「配置と移動」・公式FAQ `WXDi-P03-043`）＝《コードラビリンス　ギロッポン》の正面への強制配置は効果で場に出すときも効く。
+//   相手の場の左と中央に《ギロッポン》＝自分のゾーン2・3が正面。ヘスチアを召喚でゾーン3へ出し、【出】で＜天使＞を出すゾーン選択では
+//   正面が空いているゾーン2だけが押せる（ゾーン1は押せない）。対照＝《ギロッポン》が居なければゾーン1も押せる（§4.4-3）。
+const girippon1221Drive = (withG) => async function (page, H) {
+  await H.ensureMain();
+  await page.waitForTimeout(1200);
+  await H.clickTestId('my-hand-card-0');
+  let summoned = false; let zoneShot = null; const picked = new Set();
+  for (let s = 0; s < 24 && !zoneShot; s++) {
+    await page.waitForTimeout(900);
+    const summonBtn = page.getByRole('button', { name: '召喚', exact: true }).first();
+    if (!summoned && await summonBtn.count() && await summonBtn.isVisible().catch(() => false)) { await summonBtn.click().catch(() => {}); summoned = true; continue; }
+    if (summoned && await page.getByTestId('summon-zone-2').count()) { await page.getByTestId('summon-zone-2').first().click().catch(() => {}); await page.waitForTimeout(1500); }
+    const z = n => page.getByRole('button', { name: new RegExp('^ゾーン' + n) });
+    if (await z(1).count() && await z(2).count()) {
+      zoneShot = { z1: await z(1).first().isEnabled(), z2: await z(2).first().isEnabled() };
+      await page.screenshot({ path: `scratchpad-verify/girippon1221-${withG ? 'g' : 'c'}.png` });
+      break;
+    }
+    for (const tid of ['pick-0', 'pick-1']) {
+      if (picked.has(tid)) continue;
+      const pk = page.getByTestId(tid).first();
+      if (await pk.count() && await pk.isVisible().catch(() => false)) { await pk.click().catch(() => {}); picked.add(tid); break; }
+    }
+    await H.clickTextOrBtn(['決定', '確定']);
+  }
+  const st = await H.queryState();
+  H.log('ゾーン選択:', JSON.stringify(zoneShot), '場:', JSON.stringify(st?.host?.fieldSigni), '相手の場:', JSON.stringify(st?.guest?.fieldSigni), 'pending:', JSON.stringify(st?.pendingInteraction ?? st?.pendingEffect)?.slice(0, 300));
+  if (!zoneShot) return { pass: false, detail: '前提崩れ＝配置先のゾーン選択が出ない' };
+  if (withG) return zoneShot.z2 && !zoneShot.z1 ? { pass: true, detail: '正面のゾーン2だけが押せる' } : { pass: false, detail: `🔴正面以外も押せる／正面が押せない ${JSON.stringify(zoneShot)}` };
+  return zoneShot.z1 && zoneShot.z2 ? { pass: true, detail: '対照＝ゾーン1・2とも押せる' } : { pass: false, detail: `🔴対照なのに押せないゾーンがある ${JSON.stringify(zoneShot)}` };
+};
+const girippon1221Spec = (withG) => ({
+  ...scenarios.b27hestia.spec,
+  hostSet: { ...scenarios.b27hestia.spec.hostSet, hand: [], energy: [], 'field.key_piece': null, 'field.signi_down': [false, false, false] },
+  guestSet: { ...scenarios.b27hestia.spec.guestSet, 'field.signi': withG ? [['WXDi-P03-043#9'], ['WXDi-P03-043#10'], null] : [null, null, null] },
+});
+scenarios.girippon1221 = { title: '2026-12-21 《ギロッポン》の正面への強制配置は効果で場に出すときも', spec: girippon1221Spec(true), drive: girippon1221Drive(true) };
+scenarios.girippon1221Control = { title: '2026-12-21 《ギロッポン》が居なければどのゾーンにも出せる（対照）', spec: girippon1221Spec(false), drive: girippon1221Drive(false) };
+order.push('girippon1221', 'girippon1221Control');
+
 // 2026-12-20（報告 d63134b1・5d25e03e・a3c15151）＝デッキ作成で名前→フォーマット→センタールリグ／絞り込みの初期設定／キーはアシスト左右なし。
 scenarios.deckCreateFormatCenter = {
   title: '2026-12-20 デッキ作成（フォーマット・センタールリグ）と編成の絞り込みの初期設定・アシスト左右のボタン',

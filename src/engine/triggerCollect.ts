@@ -15,7 +15,7 @@ import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
 import { evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
 import { normalizeKeywordName, keywordDisplayLabel } from '../utils/keywords';
-import { activeKeyAbilitySources, checkActiveCondition, filterIconGated, collectLrigGrantedEffects, isAllSigniAbilityGainBlocked, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
+import { calcFieldPowers, activeKeyAbilitySources, checkActiveCondition, filterIconGated, collectLrigGrantedEffects, isAllSigniAbilityGainBlocked, collectContinuousAbilitiesRemovedSigni, isCrossZoneActive, isKizunaActive, isSigniOnPlaySuppressedByContinuous, matchesStateFilter } from './effectEngine';
 import { acceCardsAt } from '../utils/acce';
 import { fieldSigniStacks, isZoneFrozen } from './cheerZoneView';
 import { grantedStoreWatchers } from './grantedStore';
@@ -3316,17 +3316,67 @@ export function collectRefreshTriggers(
   return { entries, usedOncePerTurnIds, firedOnceDelayed };
 }
 
+/** パワーの減少1件（1体のシグニが1つの修正で減った分）。`amount`＝実際に減った値（0未満には減らない）。 */
+export interface PowerDecrease { cardNum: string; amount: number; src: string }
+
+/** 場に ON_OPP_POWER_DECREASED を持つカードがあるか（無ければ `detectPowerDecreases` の計算をしない）。 */
+export function hasPowerDecreaseReactor(ctx: TrigCtx, state: PlayerState): boolean {
+  return ownFieldSources(state).some(n => (effsOf(ctx, n) ?? []).some(e => e.timing?.includes('ON_OPP_POWER_DECREASED')));
+}
+
+/**
+ * この解決で `victim` のシグニのパワーが**実際に減った値**を、修正1件・シグニ1体ごとに返す。
+ *
+ * 🔴2026-12-21（公式FAQ `WX13-036`／`WXEX2-52`／`WX25-P3-062`）＝**パワーは0未満に減らない**＝8000 のシグニに －12000 なら減った値は 8000。
+ *   旧＝修正に書かれた値（－12000）をそのまま足していた。**「代わりに２倍－される」「増減しない」も反映していなかった**ので、
+ *   新しい修正を1件ずつ積んだ盤面のパワーの差で測る（修正の合算はマイナスのまま続ける＝同FAQ）。
+ * 🔴公式FAQ `WX25-P3-032`＝複数のシグニが減ったら**その数だけ**トリガーする＝合算しない。
+ * 発生源の刻まれていない修正は `fallbackSrc`（いま解決中の効果の発生源）。それも無ければ ''＝不明（発生源を問う能力は発火しない）。
+ */
+export function detectPowerDecreases(
+  ctx: TrigCtx, before: PlayerState, after: PlayerState, attacker: PlayerState, victimIsActive: boolean, fallbackSrc?: string,
+): PowerDecrease[] {
+  const KEYS = ['temp_power_mods', 'power_mods_until_opp_turn', 'power_mods_until_next_own_turn', 'field_grants_active'] as const;
+  type Mod = { srcCardNum?: string };
+  const listOf = (st: PlayerState, k: typeof KEYS[number]) => (st[k] ?? []) as Mod[];
+  const added = KEYS.flatMap(k => listOf(after, k).slice(listOf(before, k).length).map(mod => ({ k, mod })))
+    .filter(({ k, mod }) => k !== 'field_grants_active' || (mod as { kind?: string }).kind === 'power');
+  if (added.length === 0) return [];
+  const onField = new Set(fieldSigniStacks(after).map(s => s?.at(-1)));
+  // 新しい修正の先頭 n 件だけを積んだ盤面のパワー。解決中に場を離れたシグニは、離れる前の場で測る。
+  const powersWith = (n: number) => {
+    const mods = Object.fromEntries(KEYS.map(k => [k, [
+      ...listOf(after, k).slice(0, listOf(before, k).length), ...added.slice(0, n).filter(a => a.k === k).map(a => a.mod)]]));
+    const at = (board: PlayerState) => calcFieldPowers({ ...board, ...mods } as PlayerState, attacker, victimIsActive,
+      ctx.effectsMap, ctx.cardMap, ctx.turnPhase as Parameters<typeof calcFieldPowers>[5]);
+    const now = at(after), then = at(before);
+    return (num: string) => Math.max(0, (onField.has(num) ? now : then).get(num) ?? 0);
+  };
+  const signi = [...new Set([...fieldSigniStacks(after), ...fieldSigniStacks(before)].flatMap(s => (s?.at(-1) ? [s.at(-1)!] : [])))];
+  const out: PowerDecrease[] = [];
+  let prev = powersWith(0);
+  added.forEach(({ mod }, i) => {
+    const next = powersWith(i + 1);
+    for (const num of signi) {
+      const amount = prev(num) - next(num);
+      if (amount > 0) out.push({ cardNum: num, amount, src: mod.srcCardNum ?? fallbackSrc ?? '' });
+    }
+    prev = next;
+  });
+  return out;
+}
+
 /**
  * 対戦相手のシグニのパワーが減ったとき（ON_OPP_POWER_DECREASED・毒牙）トリガーを収集する（Stage2 抽出）。
- * deltaFromOppPowerDecrease のとき delta を decreaseOnOpp で動的注入する。
+ * 減ったシグニ1体につき1回誘発する（公式FAQ `WX25-P3-032`）。`deltaFromOppPowerDecrease` の delta はその1体の減った値。
  */
 export function collectPowerDecreaseTriggers(
-  ctx: TrigCtx, controllerId: string, controllerState: PlayerState, otherState: PlayerState, decreaseOnOpp: number,
-  decreaseSources: string[] = [], causeOwnerId?: string,
+  ctx: TrigCtx, controllerId: string, controllerState: PlayerState, otherState: PlayerState, decreases: PowerDecrease[],
+  causeOwnerId?: string,
 ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } {
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
-  if (decreaseOnOpp <= 0) return { entries, usedOncePerTurnIds };
+  if (decreases.length === 0) return { entries, usedOncePerTurnIds };
   const isControllerTurn = controllerId === ctx.activeUserId;
   const limitOk = mkLimitOk(controllerState.actions_done, usedOncePerTurnIds);
   const removed = collectContinuousAbilitiesRemovedSigni(controllerState, otherState, isControllerTurn, ctx.effectsMap, ctx.cardMap, '自');
@@ -3343,33 +3393,26 @@ export function collectPowerDecreaseTriggers(
       //   trashSourceStory / banishedSourceStory / milledSourceStory と同じ倒し方に揃えた。
       // ⚠ここが唯一 fail-open（不明なら発火）だった＝「毒牙以外の効果でパワーが減っても発火」する
       //   過剰トリガーの温床。発生源が刻まれない経路（POWER_MODIFY_PER_* / STUB 系）は
-      //   `detectPowerDecreaseSources` が中央 diff の `causeSourceCardNum` へ寄せるので、
+      //   `detectPowerDecreases` が中央 diff の `causeSourceCardNum` へ寄せるので、
       //   ここへ来る '' （発生源不明）は実質「効果解決の外で減った」場合だけになる。
       const reqStory = eff.triggerCondition?.powerDecreaseSourceStory;
       const reqOther = eff.triggerCondition?.powerDecreaseExcludeSelf;
-      if (reqStory || reqOther) {
-        const ok = decreaseSources.some(src => {
-          if (reqOther && src === topNum) return false;             // 「他の」＝自分自身の効果は発生源にならない
-          if (!reqStory) return true;
-          // 発生源は「あなたの」＝controller 側のカード。CardClass に指定クラスを含むシグニのみ。
-          // src === '' （発生源不明）は CardClass も空＝ここで false になる＝fail-closed。
-          const cls = cardOf(ctx.cardMap, src)?.CardClass ?? '';
-          return cls.includes(reqStory);
+      for (const dec of decreases) {
+        if (reqOther && dec.src === topNum) continue;             // 「他の」＝自分自身の効果は発生源にならない
+        // 発生源は「あなたの」＝controller 側のカード。不明（''）は CardClass も空＝ここで落ちる＝fail-closed。
+        if ((reqStory || reqOther) && !(cardOf(ctx.cardMap, dec.src)?.CardClass ?? '').includes(reqStory ?? '')) continue;
+        if (!limitOk(eff)) break;
+        let resolvedEff = eff;
+        const act = eff.action as PowerModifyAction;
+        if (act?.type === 'POWER_MODIFY' && act.deltaFromOppPowerDecrease) {
+          resolvedEff = { ...eff, action: { ...act, delta: dec.amount, deltaFromOppPowerDecrease: undefined } };
+        }
+        const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
+        entries.push({
+          id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
+          label: `${cardName} の【自】効果（相手パワー減少時）`, effect: resolvedEff,
         });
-        if (!ok) continue;
       }
-      if (!limitOk(eff)) continue;
-      // deltaFromOppPowerDecrease: 「減った値と同じだけ＋」を decreaseOnOpp で動的注入
-      let resolvedEff = eff;
-      const act = eff.action as PowerModifyAction;
-      if (act?.type === 'POWER_MODIFY' && act.deltaFromOppPowerDecrease) {
-        resolvedEff = { ...eff, action: { ...act, delta: decreaseOnOpp, deltaFromOppPowerDecrease: undefined } };
-      }
-      const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
-      entries.push({
-        id: ctx.genId(), playerId: controllerId, cardNum: topNum, effectId: eff.effectId,
-        label: `${cardName} の【自】効果（相手パワー減少時）`, effect: resolvedEff,
-      });
     }
   }
   return { entries, usedOncePerTurnIds };

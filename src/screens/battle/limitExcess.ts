@@ -47,6 +47,14 @@ export interface LimitExcessPlan {
   forbiddenZones: number[];
 }
 
+/** ルール処理で落とすものが何も無い盤面か。 */
+export const isLimitSettled = (plan: LimitExcessPlan): boolean =>
+  plan.levelOverZones.length === 0 && plan.forbiddenZones.length === 0 && plan.excess <= 0 && plan.countExcess <= 0;
+
+/** 次のチェックの `prevLevels`＝この盤面のシグニ（instanceId）→ レベル。 */
+export const settledLevelsOf = (plan: LimitExcessPlan, owner: PlayerState): Map<string, number> =>
+  new Map([...plan.levels].map(([zi, lv]) => [owner.field.signi[zi]!.at(-1)!, lv]));
+
 /** 持ち主に選ばせる超過（リミット or 体数）が残っているか。 */
 /** 🆕2026-12-05＝落とす理由のログの言葉（リミット超過が先＝窓の見出しと同じ規則）。 */
 export function limitExcessReason(plan: LimitExcessPlan): string {
@@ -83,9 +91,9 @@ function forbiddenSigniZones(owner: PlayerState, opponent: PlayerState, cardMap:
  *   場は減らない**＝リミット超過の盤面がそのまま維持される。`fieldLimit.reduceFieldSigniToLimit` は
  *   別物（`LIMIT_ALL_FIELD_N`＝体数上限用）で、しかもどこからも呼ばれていなかった。
  *
- * ⚠**B（直前に変化したもの）は追跡していない**＝「どのシグニのレベルが直前に変わったか」「リミットを変えたのは
- *   どの効果か」を持つ state が無い。⇒ **持ち主に選ばせる**（推測で自動に落とすより安全側）。
- *   B を実装するなら「レベル変更・リミット変更の時刻印」を state に足すのが先。
+ * 🔑**B（直前のルール処理のチェック以降にレベルが変化したシグニ）が先**（2026-12-21・公式用語集「ルール処理」・公式Q&A《給食推進車両》）＝
+ *   `prevLevels`（超過していなかった最後のチェックのレベル＝`RuleCheckMemo.settledLevelsRef`）と比べ、変わったシグニがいればそれだけを候補にする。
+ *   ⚠前回値が無い（読み込み直し直後）ときは絞らず持ち主に選ばせる。
  *
  * 🔑**「シグニのレベル ≦ センタールリグのレベル」の読み（2026-09-17 ユーザー裁定・RULES.md `R-48`）**＝
  *   **①基本は「配置制限」**（＝置くときのゲート。`levelOk`／`SigniSummonZoneModal`）
@@ -108,6 +116,8 @@ export function planLimitExcess(p: {
   cardMap: Map<string, CardData>;
   effectsMap: Map<string, CardEffect[]>;
   isOwnerTurn: boolean;
+  /** 超過していなかった最後のチェックでの、シグニ（instanceId）→ レベル。 */
+  prevLevels?: ReadonlyMap<string, number>;
 }): LimitExcessPlan {
   const { owner, opponent, cardMap, effectsMap } = p;
   const centerInstance = owner.field.lrig.at(-1);
@@ -172,9 +182,13 @@ export function planLimitExcess(p: {
   // ⚠体数はシグニゾーンだけで数える（配置ゲート `deployLimitBlockReason` の COUNT_LIMIT と同じ式）。
   const countCap = deployCountCap({ placingState: owner, opponentState: opponent, cardMap, effectsMap, isPlacingOwnerTurn: p.isOwnerTurn });
   const countExcess = countCap === undefined ? 0 : Math.max(0, levels.size - countCap);
+  const changed = [...levels].filter(([zi, lv]) => {
+    const before = p.prevLevels?.get(owner.field.signi[zi]!.at(-1)!);
+    return before !== undefined && before !== lv;
+  }).map(([zi]) => zi);
   return {
     levelOverZones,
-    candidateZones: excess > 0 || countExcess > 0 ? [...levels.keys()] : [],
+    candidateZones: excess > 0 && changed.length > 0 ? changed : excess > 0 || countExcess > 0 ? [...levels.keys()] : [],
     limit, total, excess, levels, costs, countCap, countExcess,
     forbiddenZones: forbiddenSigniZones(owner, opponent, cardMap, effectsMap, p.isOwnerTurn),
   };

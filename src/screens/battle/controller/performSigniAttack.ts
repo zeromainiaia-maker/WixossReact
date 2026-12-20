@@ -3,13 +3,13 @@ import {collectOppSigniAttackResponses} from '../attackResponse';
 import { liveEffectsOf, liveAutoEffectsOf } from '../../../engine/triggerCollect';
 import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import {collectNaturalTrapTrigger} from '../../../engine/naturalTrap';
-import {calcFieldPowers, checkActiveCondition, collectGrantedFromLayer} from '../../../engine/effectEngine';
+import {calcFieldPowers, checkActiveCondition, collectAttackNegationProtectedSigni, collectGrantedFromLayer} from '../../../engine/effectEngine';
 import {getCardNum, cardOf} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
-import {type TrigCtx, collectAttackerSelfTriggers as pureCollectAttackerSelfTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectSigniAttackDelayedTriggers as pureCollectSigniAttackDelayedTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectTrashTriggers as pureCollectTrashTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectAttackerSelfDelayedTriggers as pureCollectAttackerSelfDelayedTriggers, attackerSelfUsedIds} from '../../../engine/triggerCollect';
+import {type TrigCtx, collectAttackerSelfTriggers as pureCollectAttackerSelfTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectSigniAttackDelayedTriggers as pureCollectSigniAttackDelayedTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectTrashTriggers as pureCollectTrashTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectAttackerSelfDelayedTriggers as pureCollectAttackerSelfDelayedTriggers, attackerSelfUsedIds} from '../../../engine/triggerCollect';
 import {type PlayerState, type StackEntry} from '../../../types';
 import {attackFieldTrashCost, deterministicAttackFieldTrashZones, payAttackFieldTrashCost} from '../attackFieldTrashCost';
-import { consumeNthAttackNegation, consumeOwnAnyPlayerAttackNegation } from '../attackNegation';
+import { type NegateEscapeChoice, discardHandForAttack, resolveDeclaredAttackNegation } from '../attackNegation';
 import {CPU_PLAYER_ID, InstanceMap, generateUUID} from '../battleUtils';
 import {reduceBattle} from '../controller/battleController';
 import {signiAttackBanHandDiscardCost} from '../signiAttackBan';
@@ -95,6 +95,8 @@ export const performSigniAttack = async (zoneIndex: number, p: {
   /** 🆕§5.7 `S-5c` 第2段＝無効化の回避UI（画面のみ。CPU・ヘッドレスは渡さない＝元の条件と同じ）。 */
   openNegateEscape?: (a: { zoneIndex: number; targetOpZone?: number; cardNum: string; count: number;
     attackFieldTrashAlreadyPaid?: boolean; attackHandDiscardAlreadyPaid?: boolean }) => void;
+  /** 上の選択の結果（再入時に渡す）。`discard`＝手札を捨てた（`attacker` は捨てた後の盤面）／`accept`＝無効を受け入れた。 */
+  negateEscape?: NegateEscapeChoice;
 }, ctx: PerformCtx) => {
   let my = p.attacker;
   let op = p.defender;
@@ -144,12 +146,11 @@ export const performSigniAttack = async (zoneIndex: number, p: {
         if (idxSA.length !== handTaxSA) return;
         const discardSet = new Set(idxSA);
         const discardedSA = my.hand.filter((_, i) => discardSet.has(i));
-        my = { ...my, hand: my.hand.filter((_, i) => !discardSet.has(i)), trash: [...my.trash, ...discardedSA] };
+        my = discardHandForAttack(my, discardSet);
         ctx.io.appendLogs([`手札${discardedSA.length}枚を捨ててアタック制限を解除：${quotedNames(discardedSA, ctx.cardMap)}`]);
       }
     }
 
-    const myCardName = ctx.cardMap.get(myTopNum)?.CardName ?? myTopNum;
     const isSideAttack = p.targetOpZone !== undefined; // 【側面アタック】
     let opZoneIndex = p.targetOpZone ?? (2 - zoneIndex); // 正面ゾーン（表示反転を考慮）／側面アタックは指定ゾーン
     let opStack = op.field.signi[opZoneIndex] ?? [];
@@ -197,79 +198,36 @@ export const performSigniAttack = async (zoneIndex: number, p: {
     // 🔴2026-10-20＝**払ったエナはトラッシュへ**。旧＝エナから削るだけで置き場に入れておらず、アタックのたびにカードが消えた
     //   （自己対戦の不変条件走査で発見・`signi_attack_cost`／「《無》を支払わないかぎりアタックできない」）。
     const paidEnergySA = signiAtkCostSA > 0 ? my.energy.slice(-signiAtkCostSA) : [];
+    // 🆕2026-12-21＝前もって登録された無効化（窓・対象指定・手札で回避）は**ここでは止めない**＝宣言を最後まで進め、
+    //   「アタックしたとき」の能力を発動させてから、バトル解決（`resolveSigniBattle.ts`）が止める（`resolveDeclaredAttackNegation` の説明）。
+    const negation = resolveDeclaredAttackNegation(my, op, {
+      cardNum: myTopNum, kind: 'signi', escape: p.negateEscape,
+      protectedFromOpponent: collectAttackNegationProtectedSigni(my, op, ctx.cardMap, ctx.effectsMap, true).has(myTopNum),
+    });
+    // escapeDiscard（G154 BURST）: アタック側が手札をN枚捨てれば無効化を回避できる。手札が足りればモーダルで選択させる。
+    // 🔴2026-10-20＝**回避を尋ねるのは自分（人間）のアタックだけ**＝CPU は回避しない（無効化へ進む）。ルリグアタックと同じ条件。
+    //   ⚠実機の画面ラッパーは CPU の呼び出しにも `openNegateEscape` を渡す＝口の有無だけでは CPU を見分けられない。
+    const escapeCount = negation.escapeDiscard;
+    if (escapeCount && my.hand.length >= escapeCount && attackerId === ctx.userId && p.openNegateEscape) {
+      // ⚠解除コストは**この時点で支払い済み**（上のブロック）＝再入時に二重請求しない。
+      p.openNegateEscape?.({ zoneIndex, targetOpZone: p.targetOpZone, cardNum: myTopNum, count: escapeCount, attackFieldTrashAlreadyPaid: true, attackHandDiscardAlreadyPaid: true });
+      const paymentStack = attackFieldTrashTriggerEntries.length > 0
+        ? (ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, attackFieldTrashTriggerEntries) : initStack(ctx.bs.active_user_id ?? attackerId, attackFieldTrashTriggerEntries))
+        : undefined;
+      await ctx.io.commit(reduceBattle(ctx.bs, {
+        type: 'WRITE_STATE', myKey, myState: my,
+        opp: { key: opKey, state: op }, ...(paymentStack ? { effectStack: paymentStack } : {}),
+      }));
+      return; // アタックを保留してプレイヤーの選択を待つ
+    }
     const newMyState: PlayerState = {
-      ...my,
+      ...negation.attacker,
       field: { ...my.field, signi_down: newSigniDown, ...(isCheerAttack ? { cheer_down: true } : {}) },
       attacked_signi_ids: newAttackedIds, energy: newEnergySA,
       ...(paidEnergySA.length > 0 ? { trash: [...my.trash, ...paidEnergySA] } : {}),
+      ...(negation.negated ? { cancel_current_signi_attack: true, signi_attack_cancelled_by_own: negation.byOwnEffectOnly || undefined } : {}),
     };
-    const newOpState = op;
-
-    // NEGATE_NTH_ATTACK: 防御側の共有カウンタがシグニを対象にする場合
-    const signiNegation = consumeNthAttackNegation(op, 'signi');
-    // 🆕2026-12-06（`WX05-025` LB）＝持ち主自身の「次にアタックしたとき」の窓（`anyPlayer`）＝自分のアタックも無効。
-    //   ⚠相手の「対戦相手のシグニのアタックを無効にしたとき」は誘発しない（無効にしたのは相手ではない）。
-    const ownSigniNegation = signiNegation.negated ? null : consumeOwnAnyPlayerAttackNegation(newMyState, 'signi');
-    if (ownSigniNegation?.negated) {
-      ctx.io.appendLogs([`${myCardName}のアタックは無効化された（残り${ownSigniNegation.remaining}回）`]);
-      const stackOwn = attackFieldTrashTriggerEntries.length > 0
-        ? (ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, attackFieldTrashTriggerEntries) : initStack(ctx.bs.active_user_id ?? attackerId, attackFieldTrashTriggerEntries))
-        : undefined;
-      await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: myKey, myState: ownSigniNegation.attacker, ...(stackOwn ? { effectStack: stackOwn } : {}) }));
-      return;
-    }
-    if (signiNegation.negated) {
-      const negatedTriggers = pureCollectSelfEventTriggers(ctx.trigCtx(), 'ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT', signiNegation.defender, newMyState, 'シグニアタック無効時', defenderId);
-      const defenderAfterTrigger: PlayerState = negatedTriggers.usedOncePerTurnIds.length > 0
-        ? { ...signiNegation.defender, actions_done: [...(signiNegation.defender.actions_done ?? []), ...negatedTriggers.usedOncePerTurnIds] }
-        : signiNegation.defender;
-      const allNegatedEntries = [...attackFieldTrashTriggerEntries, ...negatedTriggers.entries];
-      const stack = allNegatedEntries.length > 0
-        ? (ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, allNegatedEntries) : initStack(ctx.bs.active_user_id ?? attackerId, allNegatedEntries))
-        : undefined;
-      ctx.io.appendLogs([`${myCardName}のアタックは無効化された（残り${signiNegation.remaining}回）`]);
-      await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: myKey, myState: newMyState, opp: { key: opKey, state: defenderAfterTrigger }, ...(stack ? { effectStack: stack } : {}) }));
-      return;
-    }
-    // NEGATE_THAT_ATTACK: 対象側（アタッカー）の state に myTopNum が登録されていた場合、このアタックを無効化
-    if ((my.negated_attacks ?? []).includes(myTopNum)) {
-      // escapeDiscard（G154 BURST）: アタック側が手札をN枚捨てれば無効化を回避できる。手札が足りればモーダルで選択させる。
-      const escapeCount = my.negated_attacks_escape?.[myTopNum];
-      // 🔴2026-10-20＝**回避を尋ねるのは自分（人間）のアタックだけ**＝CPU は回避しない（無効化へ進む）。ルリグアタック（`performLrigAttack.ts`）と同じ条件。
-      //   旧＝CPU でもここで保留して return＝アタッカーがダウンせず、CPU が同じアタックを無限に繰り返した（自己対戦で発見）。
-      //   ⚠実機の画面ラッパーは CPU の呼び出しにも `openNegateEscape` を渡す＝口の有無だけでは CPU を見分けられない。
-      if (escapeCount && my.hand.length >= escapeCount && attackerId === ctx.userId && p.openNegateEscape) {
-        // ⚠解除コストは**この時点で支払い済み**（上のブロック）＝再入時に二重請求しない。
-        p.openNegateEscape?.({ zoneIndex, targetOpZone: p.targetOpZone, cardNum: myTopNum, count: escapeCount, attackFieldTrashAlreadyPaid: true, attackHandDiscardAlreadyPaid: true });
-        const paymentStack = attackFieldTrashTriggerEntries.length > 0
-          ? (ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, attackFieldTrashTriggerEntries) : initStack(ctx.bs.active_user_id ?? attackerId, attackFieldTrashTriggerEntries))
-          : undefined;
-        await ctx.io.commit(reduceBattle(ctx.bs, {
-          type: 'WRITE_STATE', myKey, myState: my,
-          opp: { key: opKey, state: op }, ...(paymentStack ? { effectStack: paymentStack } : {}),
-        }));
-        ctx.io.setLoading(false);
-        return; // アタックを保留してプレイヤーの選択を待つ
-      }
-      const clearedNA = (my.negated_attacks ?? []).filter(id => id !== myTopNum);
-      const escMap0 = { ...(my.negated_attacks_escape ?? {}) }; delete escMap0[myTopNum];
-      const newMyNA: PlayerState = {
-        ...newMyState,
-        negated_attacks: clearedNA.length ? clearedNA : undefined,
-        negated_attacks_escape: Object.keys(escMap0).length ? escMap0 : undefined,
-      };
-      const negatedTriggers = pureCollectSelfEventTriggers(ctx.trigCtx(), 'ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT', op, newMyNA, 'シグニアタック無効時', defenderId);
-      const defenderAfterTrigger: PlayerState = negatedTriggers.usedOncePerTurnIds.length > 0
-        ? { ...op, actions_done: [...(op.actions_done ?? []), ...negatedTriggers.usedOncePerTurnIds] }
-        : op;
-      const allNegatedEntries = [...attackFieldTrashTriggerEntries, ...negatedTriggers.entries];
-      const stack = allNegatedEntries.length > 0
-        ? (ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, allNegatedEntries) : initStack(ctx.bs.active_user_id ?? attackerId, allNegatedEntries))
-        : undefined;
-      ctx.io.appendLogs([`${myCardName}のアタックは無効化された`]);
-      await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: myKey, myState: newMyNA, opp: { key: opKey, state: defenderAfterTrigger }, ...(stack ? { effectStack: stack } : {}) }));
-      return;
-    }
+    const newOpState = negation.defender;
 
     // ON_ATTACK_SIGNIトリガー収集（Phase 1：バトル前に処理するトリガー）
     // condition を持つ AUTO は発動条件を満たす場合のみ収集（「〜であるかぎり『【自】アタック時…』を得る」系）

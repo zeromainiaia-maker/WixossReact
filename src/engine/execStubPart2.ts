@@ -27,6 +27,7 @@ import {
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets,
  addVirusJust, isEffectImmuneTarget} from './execUtils';
 import { allAcceCards } from '../utils/acce';
+import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
 import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedState';
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
@@ -476,7 +477,7 @@ export function execStubPart2(
     //   （＝そのプレイヤーのシグニに掛かる修正）にだけ適用する。従来は相手シグニを選んでおきながら
     //   **自分の state** へ積んでいたので、倍化が一度も効かなかった。
     const existingDOPM = ctx.otherState.double_power_minus_targets_this_turn ?? [];
-    const newOtherDOPM = { ...ctx.otherState, double_power_minus_targets_this_turn: [...new Set([...existingDOPM, targetDOPM])] };
+    const newOtherDOPM = { ...ctx.otherState, double_power_minus_targets_this_turn: [...existingDOPM, targetDOPM] };
     return done(addLog({ ...ctx, otherState: newOtherDOPM },
       `${ctx.cardMap.get(targetDOPM)?.CardName ?? targetDOPM}へのパワー-を2倍に設定`));
   }
@@ -514,7 +515,7 @@ export function execStubPart2(
         ...ctx.otherState,
         power_minus_multipliers_this_turn: {
           ...existingCPM,
-          [targetCPM]: Math.max(existingCPM[targetCPM] ?? 1, multiplier),
+          [targetCPM]: (existingCPM[targetCPM] ?? 1) * multiplier,
         },
       },
     }, `${nameCPM}へのパワー-を${multiplier}倍に設定`));
@@ -1230,8 +1231,9 @@ export function execStubPart2(
   // 表示: 対戦相手のルリグデッキからカードを1枚見ないで選び公開する。それがルリグでない場合、それをルリグトラッシュに置く
   if (stub.id === 'OPP_LRIG_DECK_BLIND_REVEAL') {
     const deckOBR = ctx.otherState.lrig_deck ?? [];
-    if (deckOBR.length === 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, '対戦相手のルリグデッキにカードがない'));
-    const pickedOBR = deckOBR[randomInt(deckOBR.length)];
+    const cardsOBR = lrigDeckCardsOf(ctx.otherState, ctx.cardMap);   // クラフトは「カード」ではない＝選べない
+    if (cardsOBR.length === 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, '対戦相手のルリグデッキにカードがない'));
+    const pickedOBR = cardsOBR[randomInt(cardsOBR.length)];
     const cardOBR = cardOf(ctx.cardMap, pickedOBR);
     const nameOBR = cardOBR?.CardName ?? pickedOBR;
     const isLrigOBR = (cardOBR?.Type ?? '').startsWith('ルリグ');

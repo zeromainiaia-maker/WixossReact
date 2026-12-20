@@ -62,11 +62,10 @@ export function computeEffectiveLrigLimit(
     + ((state.field.assist_lrig_l ?? []).length > 0 ? 1 : 0)
     + ((state.field.assist_lrig_r ?? []).length > 0 ? 1 : 0)
     + (state.lrig_limit_mod ?? 0)
-    + (state.lrig_limit_mod_until_own_energy_phase_end ?? 0)
     // 「次の〈このプレイヤーの〉メインフェイズの間」（`O-588`）＝メインフェイズに入ってから終わるまで。
     + (state.lrig_limit_mod_main_phase ?? 0)
-    // 「次の〈このプレイヤーの〉メインフェイズ終了時まで」＝発動時のセンタールリグにだけ効く（グロウしたら外れる・公式FAQ WXDi-P16-047）。
-    + (state.lrig_limit_mod_until_own_main_phase_end ?? [])
+    // 「次の〈このプレイヤーの〉エナフェイズ終了時まで」「〜メインフェイズ終了時まで」＝発動時のセンタールリグにだけ効く（グロウしたら外れる・公式FAQ WX24-P3-001／WXDi-P16-047）。
+    + [...(state.lrig_limit_mod_until_own_energy_phase_end ?? []), ...(state.lrig_limit_mod_until_own_main_phase_end ?? [])]
       .reduce((sum, m) => sum + (m.lrig === state.field.lrig.at(-1) ? m.delta : 0), 0)
     + sourceBoundDelta
     + (state.game_lrig_limit_bonus ?? 0)

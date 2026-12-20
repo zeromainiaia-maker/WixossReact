@@ -1,3 +1,4 @@
+import { clearSigniMarks } from '../../engine/signiZoneMove';
 import type { CardData, PlayerState } from '../../types';
 import type { EffectCost } from '../../types/effects';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
@@ -32,6 +33,8 @@ export function payFieldTrashCost(p: {
   const newFrozen = [...(st.field.signi_frozen ?? [false, false, false])];
   const newCharms = [...(st.field.signi_charms ?? [null, null, null])];
   const newAcce   = [...(st.field.signi_acce   ?? [null, null, null])];
+  const newSoul   = [...(st.field.signi_soul   ?? [null, null, null])];
+  const soulToLrigTrash: string[] = [];   // 2026-12-21＝旧は【ソウル】がゾーンに浮いて残った
   const toTrash: string[] = [];
   const toLrigTrash: string[] = [];
   const removedIids: string[] = []; // puppet_signi クリーンアップ用（instanceId）
@@ -56,6 +59,7 @@ export function payFieldTrashCost(p: {
     }
     if (newCharms[zi]) { toTrash.push(newCharms[zi]!); newCharms[zi] = null; }
     if (newAcce[zi])   { toTrash.push(...newAcce[zi]!); newAcce[zi] = null; }
+    if (newSoul[zi])   { soulToLrigTrash.push(newSoul[zi]!); newSoul[zi] = null; }
     newSigni[zi] = null;
     newDown[zi] = false;
     newFrozen[zi] = false;
@@ -63,11 +67,11 @@ export function payFieldTrashCost(p: {
   const destination = p.cost?.fieldToLrigTrash ? 'lrig_trash' : 'trash';
   const next: PlayerState = {
     ...st,
-    field: { ...st.field, signi: newSigni, signi_down: newDown, signi_frozen: newFrozen,
-      signi_charms: newCharms, signi_acce: newAcce,
+    field: { ...clearSigniMarks(st.field, ...zones), signi: newSigni, signi_down: newDown, signi_frozen: newFrozen,
+      signi_charms: newCharms, signi_acce: newAcce, signi_soul: newSoul,
       puppet_signi: (st.field.puppet_signi ?? []).filter(iid => !removedIids.includes(iid)) },
     trash: [...st.trash, ...toTrash],
-    lrig_trash: destination === 'lrig_trash' ? [...st.lrig_trash, ...toLrigTrash] : st.lrig_trash,
+    lrig_trash: [...st.lrig_trash, ...toLrigTrash, ...soulToLrigTrash],
     last_field_trash_level: trashedSigniLevel,
     last_cost_trashed_puppet: trashedPuppet,
     // ⚠**置き場へはインスタンス ID のまま**・記録だけカード番号（`effectExecutor` の TRASH コストと同じ形）。

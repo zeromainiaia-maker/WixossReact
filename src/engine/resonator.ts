@@ -75,8 +75,8 @@ export function resonatorCardOverride(state: PlayerState, inst: string, cardMap:
     // 色＝写し元の色を得る（色を得たカードは無色ではなくなる）。Color 列は連結形式（`赤緑`）。
     const colors = [...new Set(srcCards.flatMap(c => [...(c.Color ?? '')].filter(ch => '白赤青緑黒'.includes(ch))))];
     if (colors.length > 0) out.Color = colors.join('');
-    // クラス＝印刷のクラスに足す（`/` 区切り）。⚠`精武：アーム` の形はそのまま運ぶ（数え方は `signiClassesOf`）。
-    out.CardClass = joinUnique([self.CardClass ?? '', ...srcCards.map(c => c.CardClass ?? '')].flatMap(c => c.split(/[/／]/)), '/');
+    // クラス＝印刷のクラスに足す（`/` 区切り）。⚠「精武：アーム/ウェポン」の頭は補って運ぶ（分けたあと並べ替わると別の頭が付く）。
+    out.CardClass = joinUnique([self.CardClass ?? '', ...srcCards.map(c => c.CardClass ?? '')].flatMap(c => signiClassesOf(c)), '/');
     const restriction = joinUnique(srcCards.map(c => c.Restriction ?? ''), '');
     if (restriction) out.Restriction = restriction;
   }

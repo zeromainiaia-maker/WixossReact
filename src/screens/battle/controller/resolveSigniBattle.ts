@@ -1,6 +1,8 @@
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝シグニアタックのバトル解決（`resolvePendingSigniBattleFor`・1,588行）を
 //   `BattleScreen` から**逐語で移設**し、材料と I/O を `PerformCtx` で注入にした（人間・CPU 共用）。
 // ⚠可否の判定はここに書かない。⚠`loading` の確認は画面のラッパ。
+import { clearSigniMarks } from '../../../engine/signiZoneMove';
+import { damageDefenseAskOptions, oppEffectDamagePrevented, resolveDamageDefense } from '../effectDamage';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { isResonaType } from '../../../utils/cardType';
 import { isDefeatPrevented } from '../../../engine/defeatPrevention';
@@ -9,21 +11,21 @@ import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
 import type {CardEffect} from '../../../types/effects';
-import {collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossStates, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, filterIconGated, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
+import {collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossGroups, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, filterIconGated, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectContinuousAbilitiesRemovedSigni, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
 import {removeFromField, cardOf, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
-import {SIGNI_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken, sweepPuppets, sweepFacedownAttached} from '../../../engine/execUtils';
+import { sweepPuppets, sweepFacedownAttached } from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectBanishTriggers as pureCollectBanishTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectCharmToTrashTriggers as pureCollectCharmToTrashTriggers, collectAcceToTrashTriggers as pureCollectAcceToTrashTriggers, collectAttackEndTriggers as pureCollectAttackEndTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectSigniCrashTotalTriggers as pureCollectSigniCrashTotalTriggers, battleBanisherMatchesTrigger} from '../../../engine/triggerCollect';
 import {detectLeftFieldSigni, detectLeftFieldSigniToTrash, countCharmsToTrash} from '../../../engine/boardDiff';
 import {hasApplicableLancer, hasBanishResist, underSigniPrintedPowers} from '../../../utils/keywords';
 import {acceCardsAt, cloneAcceSlots, hasAcceAt} from '../../../utils/acce';
-import {consumeNextDamagePrevention, type DamageSourceContext} from '../damagePrevention';
-import {pickLifeCrashReplacement, applyMillReplacement, applyPayCostReplacement, consumeLifeCrashReplacement, consumeLifeCrashReplaceDecision, lifeCrashReplaceAskOptions, lifeCrashReplaceLog} from '../lifeCrashReplace';
+import { type DamageSourceContext } from '../damagePrevention';
+import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
 import {selectMandatoryAttackerBanishSubstitute} from '../attackerBanishSubstitute';
 
 
 import {battleOutcome, battleOutcomeLabel, lancerCrushTriggers, type DefenderBattleResolution} from '../battleOutcome';
-import {CPU_PLAYER_ID, generateUUID, parsePowerVal, isSelectedBanishRedirect, isSelectedBattleBanishRedirect, hasActivePreventDamageWindow} from '../battleUtils';
+import { CPU_PLAYER_ID, generateUUID, parsePowerVal, isSelectedBanishRedirect, isSelectedBattleBanishRedirect } from '../battleUtils';
 import {recordEnergyPlacements} from '../../../engine/energyPlacement';
 import {consumeBattleBanishDelayedTriggers} from '../delayedTrigger';
 import type {PerformCtx} from './performCtx';
@@ -156,7 +158,12 @@ export async function resolvePendingSigniBattleFor(
      *   （落とさないと**ダメージが起きなかった経路**に残骸が残り、次のアタックまで効いてしまう）。
      */
     replaceDecisionArg?: { option: import('../../../types').LifeCrashReplaceOptionState | null },
-  ): { newState: PlayerState; crashed: string | null; prevented?: boolean; crashOpponentInstead?: number } => {
+    /**
+     * 🆕2026-12-21（公式FAQ `WX25-P3-004`）。`crashOnly`＝ダメージではないクラッシュ（「代わりに対戦相手のライフクロスをクラッシュする」）＝
+     *   バリア・置換に当てず「ダメージを受けた」印も立てない／`skipDefense`＝防御を使い終えた残り／`crashCount`＝同時に割れる枚数。
+     */
+    opts: { crashOnly?: boolean; skipDefense?: boolean; crashCount?: number } = {},
+  ): { newState: PlayerState; crashed: string | null; prevented?: boolean; crashOpponentInstead?: number; replacedCards?: number } => {
     // 🆕§5.3 `O-414`（2026-09-16）＝被害側の決定は**このクラッシュ1回ぶん**。
     //   🔴**読んだら即消す**＝置換が成立しなかった経路（防止・バリア・ライフ0）でも消える形にしておかないと、
     //     次のアタックのダメージまで同じ決定で置換される。以降の `state` は決定を落とした後のもの。
@@ -178,7 +185,8 @@ export async function resolvePendingSigniBattleFor(
         state, victim.opponent, victim.isTurnPlayer, battleCardMap, effectsMap);
       // 🆕2026-12-04＝**【ランサー】のクラッシュはダメージではない**（公式FAQ `WD13-010`＝「ダメージ以外によってはクラッシュされない」で防げる）。
       //   🔴旧＝原因を問わず 'damage' で判定していた＝《バインド・ウェポンズ》①で【ランサー】のクラッシュを防げなかった。
-      if (allowedLifeCrashCount(state, victim.opponent, preventions, battleCrashCause(crashCause, state.life_cloth.length), 1) <= 0) {
+      // 🔴2026-12-21（公式FAQ `WX20-032`）＝**ライフクロスが0枚なら「クラッシュされない」は敗北を止めない**（ダメージは受ける）。
+      if (state.life_cloth.length > 0 && allowedLifeCrashCount(state, victim.opponent, preventions, opts.crashOnly ? 'effect' : battleCrashCause(crashCause, state.life_cloth.length), 1) <= 0) {
         appendBattleLogs([`ライフクロスはクラッシュされない（クラッシュ防止）`]);
         return { newState: state, crashed: null, prevented: true };
       }
@@ -191,61 +199,27 @@ export async function resolvePendingSigniBattleFor(
     //   《佐城トモエ》「ダメージを与えるわけではありません」）＝「ダメージを受けない」・【シグニバリア】・「次にダメージを受ける場合、代わりに」は効かない。
     //   🔴旧＝原因を問わず先に当てていた＝【ランサー】で【シグニバリア】が消費され、クラッシュも防がれていた。
     const notDamageCrash = battleCrashCause(crashCause, state.life_cloth.length) === 'effect';
-    if (!notDamageCrash && hasActivePreventDamageWindow(state, 'ALL', damageSource?.power, damageSource?.level)) {
-      appendBattleLogs([`ダメージ無効（このターンダメージを受けない）`]);
+    // 🆕2026-12-21（公式FAQ `WXK03-011`）＝【Ｓランサー】がライフクロス0枚の相手に与えるダメージは**効果によるダメージ**＝
+    //   「対戦相手の効果によってダメージを受けない」で防げる。
+    const byLancerDamage = !notDamageCrash && /ランサー$/.test(crashCause ?? '');
+    if (byLancerDamage && oppEffectDamagePrevented({ victim: state, attacker: victim.opponent, cardMap: battleCardMap, effectsMap, isVictimTurn: victim.isTurnPlayer })) {
+      appendBattleLogs([`対戦相手の効果によるダメージを受けない`]);
       return { newState: state, crashed: null, prevented: true };
     }
-    if (!notDamageCrash && countBarrierTokens(state.field.free_zone, SIGNI_BARRIER_CARD) > 0) {
-      const fz = removeOneBarrierToken(state.field.free_zone, SIGNI_BARRIER_CARD);
-      appendBattleLogs([`シグニバリア発動（残${countBarrierTokens(fz, SIGNI_BARRIER_CARD)}）ダメージ無効`]);
-      return {
-        newState: { ...state, field: { ...state.field, free_zone: fz } },
-        crashed: null,
-        prevented: true,
-      };
-    }
-    const preventedState = notDamageCrash ? null : consumeNextDamagePrevention(state, damageSource);
-    if (preventedState) {
-      return {
-        newState: preventedState,
-        crashed: null,
-        prevented: true,
-      };
-    }
-    // ライフクラッシュ置換（§6.4 funnel＝`screens/battle/lifeCrashReplace.ts`）。
-    // ⚠**限定（誰のどんな攻撃か）はここで見る**＝従来は `damageSource` を宣言していたのに捨てていて、
-    //   「シグニによって」限定の札がルリグアタックのダメージまで置換していた。
-    {
-      const picked = pickLifeCrashReplacement(state, {
-        damageSource: damageSource?.type, cardMap: battleCardMap, effectsMap,
-        ...(notDamageCrash ? { notDamage: true } : {}),
-        // 🆕§5.3 `O-414`＝被害側の決定があればそれを採る（無ければ従来の自動 policy）。
-        ...(replaceDecision !== undefined ? { decision: replaceDecision } : {}),
-      });
-      if (picked && picked.repl.kind === 'pay_cost') {
-        // §6.4 O-37(a)「代わりに〈コスト〉を支払ってもよい」＝払えるときだけ選ばれている（funnel 側で確認済み）。
-        const paid = applyPayCostReplacement(state, picked.index, picked.repl, battleCardMap, picked.payIndex, picked.paidCards);
-        if (paid) {
-          appendBattleLogs([lifeCrashReplaceLog(picked.repl, paid.paidJa)]);
-          return { newState: paid.state, crashed: null, prevented: true };
-        }
-      }
-      if (picked && picked.repl.kind === 'mill') {
-        const applied = applyMillReplacement(state, picked.index, picked.repl.count);
-        appendBattleLogs([`${lifeCrashReplaceLog(picked.repl)}${applied.milled.length > 0 ? `：${quotedNames(applied.milled, battleCardMap)}` : ''}`]);
-        return { newState: applied.state, crashed: null, prevented: true };
-      }
-      if (picked && picked.repl.kind === 'crash_opponent') {
-        // 「代わりに**対戦相手の**ライフクロスをクラッシュする」＝相手 state が要るので
-        // ここでは消費だけ行い、実際のクラッシュは呼び出し側（両者の state を持つ）が行う。
-        appendBattleLogs([lifeCrashReplaceLog(picked.repl)]);
-        return {
-          newState: consumeLifeCrashReplacement(state, picked.index),
-          crashed: null,
-          prevented: true,
-          crashOpponentInstead: picked.repl.count,
-        };
-      }
+    // 🆕2026-12-21（RULES `R-93`）＝防ぐ手段（期間つきの「受けない」・バリア・「次に受けない」・置換）は `resolveDamageDefense` 1本
+    //   （ルリグアタック・効果のダメージと同じ口）。⚠限定（誰のどんな攻撃か）は ctx の `damageSource` で見る。
+    const defended = opts.crashOnly || opts.skipDefense ? null : resolveDamageDefense({ victim: state, source: damageSource, ctx: {
+      damageSource: damageSource?.type, cardMap: battleCardMap, effectsMap,
+      opponentLife: victim.opponent.life_cloth.length, crashCount: opts.crashCount ?? 1,
+      ...(notDamageCrash ? { notDamage: true } : {}), ...(byLancerDamage ? { byEffect: true } : {}),
+      // 🆕§5.3 `O-414`＝被害側の決定があればそれを採る（無ければ従来の自動 policy）。
+      ...(replaceDecision !== undefined ? { decision: replaceDecision } : {}),
+    } });
+    if (defended) {
+      appendBattleLogs([defended.log]);
+      // 「代わりに**対戦相手の**ライフクロスをクラッシュする」＝実際のクラッシュは呼び出し側（両者の state を持つ）が行う。
+      return { newState: defended.state, crashed: null, prevented: true, ...(defended.crashOpponent ? { crashOpponentInstead: defended.crashOpponent } : {}),
+        ...(defended.replacedCards ? { replacedCards: defended.replacedCards } : {}) };
     }
     if (state.life_cloth.length === 0) return { newState: state, crashed: null };
     const crashed = state.life_cloth[state.life_cloth.length - 1];
@@ -263,7 +237,7 @@ export async function resolvePendingSigniBattleFor(
         // 🆕§5.3 `O-160`（2026-09-02）＝**ここはアタックのダメージ経路**なので発生印を立てる。
         //   🔴効果によるライフクラッシュ（`execLifeCrash`）では立てない＝あれはダメージではない。
         //   読み手はクラッシュ解決 funnel 1箇所（読んだら消す）。
-        damaged_just: true,
+        ...(opts.crashOnly ? {} : { damaged_just: true }),
       },
       crashed,
     };
@@ -287,7 +261,7 @@ export async function resolvePendingSigniBattleFor(
       const myTopNum = (signiStackAt(myS, zoneIndex) ?? []).at(-1);
       if (!myTopNum) {
         await persist.commit(reduceBattle(bs, {
-          type: 'WRITE_STATE', myKey, myState: { ...myS, pending_signi_battle: undefined, no_damage_current_signi_attack: undefined },
+          type: 'WRITE_STATE', myKey, myState: { ...myS, pending_signi_battle: undefined, cancel_current_signi_attack: undefined, signi_attack_cancelled_by_own: undefined, no_damage_current_signi_attack: undefined },
         }));
         return;
       }
@@ -295,8 +269,9 @@ export async function resolvePendingSigniBattleFor(
 
       // NEGATE_ATTACK_ON_TRIGGER: アタックキャンセルフラグがあればバトル/ダメージを全てスキップ
       if (myS.cancel_current_signi_attack) {
-        const clearedState: PlayerState = { ...myS, pending_signi_battle: undefined, cancel_current_signi_attack: undefined, no_damage_current_signi_attack: undefined };
-        const negatedTriggers = collectSelfEventTriggers('ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT', opS, clearedState, 'シグニアタック無効時', defenderId);
+        const clearedState: PlayerState = { ...myS, pending_signi_battle: undefined, cancel_current_signi_attack: undefined, signi_attack_cancelled_by_own: undefined, no_damage_current_signi_attack: undefined };
+        // ⚠アタックした側自身の効果で無効になったときは、「あなたが対戦相手のシグニのアタックを無効にしたとき」は誘発しない。
+        const negatedTriggers = myS.signi_attack_cancelled_by_own ? { entries: [] as StackEntry[], usedOncePerTurnIds: [] as string[] } : collectSelfEventTriggers('ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT', opS, clearedState, 'シグニアタック無効時', defenderId);
         const defenderAfterTrigger: PlayerState = negatedTriggers.usedOncePerTurnIds.length > 0
           ? { ...opS, actions_done: [...(opS.actions_done ?? []), ...negatedTriggers.usedOncePerTurnIds] }
           : opS;
@@ -480,7 +455,9 @@ export async function resolvePendingSigniBattleFor(
 
       // アサシン：正面シグニを無視してライフへ直接アタック
       // NO_BATTLE_DEFENDER: 防御シグニが「バトルしない」CONTINUOUS効果を持つ場合もライフへ直接アタック
-      const hasNoBattleDefender = opTopCardNum !== null && (effectsMap.get(opTopCardNum) ?? []).some(eff =>
+      // 🔴2026-12-21＝能力を失っていればバトルする（旧＝喪失を見ていなかった）。
+      const hasNoBattleDefender = opTopCardNum !== null && !(opS.abilities_removed ?? []).includes(opTopCardNum)
+        && !collectContinuousAbilitiesRemovedSigni(opS, myS, false, effectsMap, battleCardMap, '常').has(opTopCardNum) && (effectsMap.get(opTopCardNum) ?? []).some(eff =>
         eff.effectType === 'CONTINUOUS' &&
         eff.action.type === 'STUB' &&
         (eff.action as import('../../../types/effects').StubAction).id === 'NO_BATTLE_DEFENDER',
@@ -506,7 +483,10 @@ export async function resolvePendingSigniBattleFor(
         //   その commit が useEffect の依存（state オブジェクト）を動かして**無限ループ**になる。
         if (opS.pending_life_crash_replace) return;
         // 🆕`O-585`＝【ランサー】の形（正面とバトルする）は**ダメージではない**＝「クラッシュされる場合」の置換だけを問う。
-        const askOptions = lifeCrashReplaceAskOptions(opS, { damageSource: 'signi', cardMap: battleCardMap, effectsMap,
+        const askSource = { type: 'signi' as const, level: parseInt(battleCardMap.get(myTopNum)?.Level ?? '', 10) || undefined, power: effectivePowers.get(myTopNum) };
+        const askOptions = damageDefenseAskOptions(opS, askSource, { damageSource: 'signi', cardMap: battleCardMap, effectsMap,
+          opponentLife: newMyState.life_cloth.length, crashCount: effectivelyEmpty ? (isTripleCrush ? 3 : isDoubleCrush ? 2 : 1) : 1,
+          ...(!effectivelyEmpty ? { byEffect: true } : {}),
           ...(!effectivelyEmpty && battleCrashCause(isSLancer ? 'Ｓランサー' : 'ランサー', opS.life_cloth.length) === 'effect' ? { notDamage: true } : {}) });
         if (askOptions.length > 0) {
           await persist.commit(reduceBattle(bs, {
@@ -666,7 +646,7 @@ export async function resolvePendingSigniBattleFor(
               energy: [...opS.energy, ...sacStack],
               trash: f3Extra.length > 0 ? [...opS.trash, ...f3Extra] : opS.trash,
               lrig_trash: f3SoulToLrigTrash.length > 0 ? [...opS.lrig_trash, ...f3SoulToLrigTrash] : opS.lrig_trash,
-              field: { ...opS.field, signi: f3Signi, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce, ...(f3Soul ? { signi_soul: f3Soul } : {}) },
+              field: { ...clearSigniMarks(opS.field, sacZone), signi: f3Signi, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce, ...(f3Soul ? { signi_soul: f3Soul } : {}) },
               banish_substitute_choice: undefined, pending_banish_substitute: undefined,
             }, sacStack, 'rule'), myS, effectsMap, battleCardMap).state;
             appendBattleLogs([`身代わり：${opCardName}の代わりに${battleCardMap.get(f3SacrificeNum)?.CardName ?? f3SacrificeNum}をバニッシュ`]);
@@ -681,7 +661,7 @@ export async function resolvePendingSigniBattleFor(
               let afterCrash: PlayerState = { ...opS, banish_substitute_choice: undefined, pending_banish_substitute: undefined };
               for (let i = 0; i < pc.amount; i++) {
                 afterCrash = crashOneLife(afterCrash,
-                  { opponent: newMyState, isTurnPlayer: bs.active_user_id !== user.id }).newState;
+                  { opponent: newMyState, isTurnPlayer: bs.active_user_id !== user.id }, undefined, undefined, undefined, undefined, { crashOnly: true }).newState;
               }
               newOpState = afterCrash;
               appendBattleLogs([`身代わり：ライフクロス${pc.amount}枚をクラッシュして${opCardName}のバニッシュを回避`]);
@@ -981,7 +961,7 @@ export async function resolvePendingSigniBattleFor(
               ...banishExtraTrash,
             ],
             field: {
-              ...opS.field,
+              ...clearSigniMarks(opS.field, opZoneIndex),
               signi: newOpSigni,
               signi_down:   newOpDown,
               signi_frozen: newOpFrozen,
@@ -1018,7 +998,7 @@ export async function resolvePendingSigniBattleFor(
               // ライフクラッシュ置換「代わりに対戦相手のライフクロスをクラッシュする」＝
               // 置換した側（防御側）から見た「対戦相手」＝**アタックしている自分**のライフを割る。
               newOpState = afterCrash;
-              for (let i = 0; i < crashOpponentInstead; i++) newMyState = crashOneLife(newMyState, { opponent: newOpState, isTurnPlayer: bs.active_user_id === user.id }).newState;
+              for (let i = 0; i < crashOpponentInstead; i++) newMyState = crashOneLife(newMyState, { opponent: newOpState, isTurnPlayer: bs.active_user_id === user.id }, undefined, myTopNum, undefined, undefined, { crashOnly: true }).newState;
             } else if (prevented) {
               appendBattleLogs([`${label}：ダメージ無効`]);
               newOpState = afterCrash;
@@ -1285,13 +1265,21 @@ export async function resolvePendingSigniBattleFor(
         //   ⚠**1枚目と２枚目の両方に同じ原因を入れる**（片方だけだと同時クラッシュの添字がずれる）。
         const crushCauseSA = isTripleCrush ? 'トリプルクラッシュ' : isDoubleCrush ? 'ダブルクラッシュ' : undefined;
         // 1枚目クラッシュ
-        const { newState: afterFirst, crashed: firstCrashed, prevented: firstPrevented, crashOpponentInstead: firstCrashOpp } = crashOneLife(newOpState, { opponent: newMyState, isTurnPlayer: bs.active_user_id !== user.id }, { type: 'signi', level: parseInt(battleCardMap.get(myTopNum)?.Level ?? '', 10) || undefined, power: effectivePowers.get(myTopNum) }, myTopNum, crushCauseSA, lifeCrashDecision);
-        if (firstCrashOpp) {
-          // ライフクラッシュ置換「代わりに対戦相手のライフクロスをクラッシュする」（WX25-P3-004）。
-          // ⚠置換した側から見た「対戦相手」＝**アタックしている自分**なので、割れるのは自分のライフ。
-          newOpState = afterFirst;
-          for (let i = 0; i < firstCrashOpp; i++) newMyState = crashOneLife(newMyState, { opponent: newOpState, isTurnPlayer: bs.active_user_id === user.id }).newState;
-        } else if (firstPrevented) {
+        const attackSource = { type: 'signi' as const, level: parseInt(battleCardMap.get(myTopNum)?.Level ?? '', 10) || undefined, power: effectivePowers.get(myTopNum) };
+        const lifeBefore = newOpState.life_cloth.length;
+        const firstHit = crashOneLife(newOpState, { opponent: newMyState, isTurnPlayer: bs.active_user_id !== user.id }, attackSource, myTopNum, crushCauseSA, lifeCrashDecision, { crashCount });
+        // 🔴2026-12-21（公式FAQ `WXDi-P08-054`）＝**ダメージを防いだら【ダブルクラッシュ】の残りも割れない**（旧＝1枚目だけ防いで2枚目が割れた）。
+        //   「ライフクロス１枚が〜、代わりに」（`perCard`・公式FAQ `WX25-P3-004`／`WXDi-CP01-023`）だけは、置き換えた枚数を除いた残りが割れる。
+        let crashesLeft = firstHit.prevented ? (firstHit.replacedCards ? Math.min(crashCount, lifeBefore) - firstHit.replacedCards : 0) : crashCount;
+        if (firstHit.crashOpponentInstead) {
+          // 「代わりに対戦相手のライフクロスをクラッシュする」（WX25-P3-004）。⚠置換した側から見た「対戦相手」＝**アタックしている自分**。
+          for (let i = 0; i < firstHit.crashOpponentInstead; i++) newMyState = crashOneLife(newMyState, { opponent: newOpState, isTurnPlayer: bs.active_user_id === user.id }, undefined, myTopNum, undefined, undefined, { crashOnly: true }).newState;
+        }
+        const { newState: afterFirst, crashed: firstCrashed, prevented: firstPrevented } = firstHit.prevented && crashesLeft > 0
+          ? crashOneLife(firstHit.newState, { opponent: newMyState, isTurnPlayer: bs.active_user_id !== user.id }, attackSource, myTopNum, crushCauseSA, undefined, { skipDefense: true })
+          : firstHit;
+        if (firstPrevented) crashesLeft = 0;
+        if (firstPrevented) {
           appendBattleLogs([`${myCardName}がアタック：ダメージ無効`]);
           newOpState = afterFirst;
         } else if (!firstCrashed) {
@@ -1316,7 +1304,7 @@ export async function resolvePendingSigniBattleFor(
         //   ⚠**ルリグアタック側は元から正しかった**（`Math.min(opLrigHasTripleCrush ? 2 : 1, …)`）＝
         //     **同じ規則を2箇所に書いた**典型（§4.4 冒頭の「片方だけ機能を足す」）。
         //   ⚠ライフが足りなければあるだけ（枚数は実減少数で数える）。
-        const extraCrashCount = Math.min(crashCount - 1, newOpState.life_cloth.length);
+        const extraCrashCount = Math.min(Math.max(0, crashesLeft - 1), newOpState.life_cloth.length);
         if (extraCrashCount > 0) {
           // 公式ルール「同時クラッシュ」: 2枚目以降もライフから先に取り出す
           const extraCards = newOpState.life_cloth.slice(-extraCrashCount);
@@ -1416,7 +1404,7 @@ export async function resolvePendingSigniBattleFor(
         }
       }
 
-      // ヘブンヘブン判定: アタッカーダウン後に全クロスシグニがダウン状態か確認
+      // ヘブンヘブン判定: アタッカーダウン後にクロスしている組がダウン状態か確認
       // Phase 2では my はすでにシグニダウン済みのため my をそのまま使用
       const heavenEntries: StackEntry[] = [];
       // 🔴2026-12-14＝《ターン１回》の消費。旧＝ヘブンの収集だけ回数を見ておらず、アップして再びヘブンすると8効果が何度でも発動した。
@@ -1432,11 +1420,13 @@ export async function resolvePendingSigniBattleFor(
       const attackerCard = battleCardMap.get(myTopNum);
       if (cardHasCrossIcon(attackerCard)) {
         const stateAfterDown: PlayerState = myS;
-        const crossStates = collectCrossStates(stateAfterDown, battleCardMap);
-        if (crossStates[zoneIndex]) {
-          const crossZones = ([0, 1, 2] as const).filter(z => crossStates[z]);
-          const allDowned = crossZones.every(z => myS.field.signi_down?.[z] ?? false);
-          if (allDowned && crossZones.length >= 2) {
+        // 🔴2026-12-21（公式FAQ `WX25-P1-054`）＝《ヘブン》するのは**アタックしたシグニとクロスしている組**がダウンしたとき。
+        //   旧＝場のクロス状態のシグニ全部のダウンを求めていた＝《コック》《ヘッケラ》《セイデル》が並ぶと、2体目のアタックでヘブンしなかった。
+        const heavenGroups = collectCrossGroups(stateAfterDown, battleCardMap)
+          .filter(g => g.includes(zoneIndex) && g.every(z => myS.field.signi_down?.[z] ?? false));
+        {
+          const crossZones = [0, 1, 2].filter(z => heavenGroups.some(g => g.includes(z)));
+          if (crossZones.length >= 2) {
             // ヘブンヘブン成立: 各クロスシグニのON_HEAVENトリガーを収集
             const heavenZoneNums = crossZones
               .map(z => (stateAfterDown.field.signi[z] ?? []).at(-1))
@@ -1497,7 +1487,7 @@ export async function resolvePendingSigniBattleFor(
               }
             }
             if (heavenUsed.length > 0) newMyState.actions_done = [...(newMyState.actions_done ?? []), ...heavenUsed];
-            if (heavenEntries.length > 0 || crossZones.length >= 2) {
+            {
               appendBattleLogs([`ヘブンヘブン！ ${heavenZoneNums.map(n => battleCardMap.get(n)?.CardName ?? n).join(' & ')}`]);
               // heaven_state を更新
               const newHeavenState = [...(myS.field.heaven_state ?? [false, false, false])];

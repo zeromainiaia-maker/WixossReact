@@ -1,3 +1,4 @@
+import { clearSigniMarks } from '../../../engine/signiZoneMove';
 import { deployLimitBlockReason } from '../../../engine/deployLimit';
 import { canSelfPlay, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, collectForcePlaceFrontZones, filterIconGated } from '../../../engine/effectEngine';
 import { evalUseCondition, getCardNum, cardOf } from '../../../engine/effectExecutor';
@@ -222,7 +223,7 @@ export const performSummonSigni = async (
         signi_played_from_non_hand_this_turn: (my.signi_played_from_non_hand_this_turn ?? []).filter(n => n !== cardNum),
         hand: my.hand.filter((_, i) => i !== handIndex),
         field: {
-          ...my.field,
+          ...clearSigniMarks(my.field, ...riseFoldZones),
           signi: newSigni,
           signi_down:   newSigniDown,
           signi_frozen: newSigniFrozen,

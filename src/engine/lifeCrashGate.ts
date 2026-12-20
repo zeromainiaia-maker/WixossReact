@@ -40,9 +40,12 @@ export type LifeCrashCause = 'damage' | 'effect';
  * （公式FAQ `WD13-010`＝「ダメージ以外によってはクラッシュされない」で防げる）。キーワードが無ければアタックのダメージ。
  */
 export function battleCrashCause(crashCauseKeyword?: string, defenderLifeCount?: number): LifeCrashCause {
+  // 🔴2026-12-21＝**【ダブルクラッシュ】【トリプルクラッシュ】はアタックのダメージのまま**（割る枚数が変わるだけ・公式FAQ `WXDi-P08-054`）。
+  //   旧＝原因キーワードがあれば全部「ダメージではない」にしていた＝ダブルクラッシュのアタックに【シグニバリア】などが効かなかった。
+  if (!/^[SＳ]?ランサー$/.test(crashCauseKeyword ?? '')) return 'damage';
   // 【Ｓランサー】は対戦相手にライフクロスが無ければ**ダメージを与える**（用語集）＝そのときだけダメージ。
-  if (crashCauseKeyword === 'Ｓランサー' && defenderLifeCount === 0) return 'damage';
-  return crashCauseKeyword ? 'effect' : 'damage';
+  //   ⚠綴りは全角【Ｓランサー】と半角 `Sランサー` の両方が来る（旧＝全角だけを見ており、ライフ0のダメージに防御が効かなかった）。
+  return crashCauseKeyword !== 'ランサー' && defenderLifeCount === 0 ? 'damage' : 'effect';
 }
 
 /**

@@ -1,7 +1,7 @@
 import { isResonaType, isSigniCard } from '../utils/cardType';
 import { isDefeatPrevented } from './defeatPrevention';
 import { fieldSigniStacks, placeUnderFieldSigni, placeUnderZone } from './cheerZoneView';
-import type { PlayerState, TargetScope, Owner } from '../types';
+import type { AttackNegationWindow, PlayerState, TargetScope, Owner } from '../types';
 import type {
   EffectAction, StubAction, BanishAction, TrashAction, AddToFieldAction, SequenceAction, AddToHandAction, TransferToDeckAction, AttachAcceAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
@@ -19,9 +19,10 @@ import {
   signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard, removeAllFieldSigni, lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
 } from './execUtils';
-import { collectMultiAcceLimits } from './effectEngine';
+import { collectMultiAcceLimits, bumpStack } from './effectEngine';
+import { clearSigniMarks, swapSigniZones } from './signiZoneMove';
 import { negateCoinAbility } from './coinAbilityNegation';
-import { pairedFaceBlocksSummon } from './resonaZone';
+import { isCraftNum, lrigDeckCardsOf, pairedFaceBlocksSummon } from './resonaZone';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 
 /** 🆕2026-12-05＝「出現条件を無視して場に出す」レゾナの配置の関所（レベル・リミット・体数・配置禁止）。 */
@@ -986,11 +987,11 @@ export function execStubPart3(
   //   「各プレイヤーは自分の手札とシグニゾーンとエナゾーンとトラッシュにある、すべてのクラフトを
   //     ゲームから除外し、すべてのカードをデッキに加えてシャッフルし、カードをN枚引く」
   // ⚠**両プレイヤーに同じ処理をする**（従来は自分の DRAW 6 だけが残り、盤面リセットが丸ごと落ちていた）。
-  // ⚠除外ゾーンは未実装なので、クラフトは「どこにも置かず取り除く」＝既存 EXILE と同じ近似。
+  // 🔴2026-12-21＝クラフトは `excluded` へ（旧＝どこにも置かず消していた）・付いていた【ソウル】はルリグトラッシュへ（旧＝空のゾーンに残った）。
   // ⚠ライフクロス／ルリグ／ルリグトラッシュ／デッキは原文の対象外なので触らない。
   if (stub.id === 'EXILE_CRAFTS_RESET_ZONES_AND_DRAW') {
     const drawN = typeof stub.value === 'number' ? stub.value : parseInt(String(stub.value ?? '6'), 10);
-    const isCraft = (n: string) => /クラフト/.test(cardOf(ctx.cardMap, n)?.Type ?? '');
+    const isCraft = (n: string) => isCraftNum(n, ctx.cardMap);
     const resetOne = (s: PlayerState): { state: PlayerState; exiled: number } => {
       const fieldCards = fieldSigniStacks(s).flatMap(stack => stack ?? []);   // 🆕`O-540`＝チアゾーンも
       const charmCards = (s.field.signi_charms ?? []).filter((c): c is string => !!c);
@@ -1004,8 +1005,11 @@ export function execStubPart3(
           hand: shuffled.slice(0, drawN),
           deck: shuffled.slice(drawN),
           energy: [], trash: [],
+          excluded: [...(s.excluded ?? []), ...gathered.filter(isCraft)],
+          lrig_trash: [...s.lrig_trash, ...(s.field.signi_soul ?? []).filter((n): n is string => !!n)],
           field: {
-            ...s.field,
+            ...clearSigniMarks(s.field, 0, 1, 2),
+            signi_soul: [null, null, null],
             signi: [null, null, null],
             signi_down: [false, false, false],
             signi_frozen: [false, false, false],
@@ -1143,7 +1147,7 @@ export function execStubPart3(
   }
   // DOUBLE_POWER_MINUS_THIS_TURN: このターン、あなたのシグニの効果で対戦相手のシグニのパワーが－される場合2倍－される（WX04-038-E1）
   if (stub.id === 'DOUBLE_POWER_MINUS_THIS_TURN') {
-    const newOwnerDPM: PlayerState = { ...ctx.ownerState, double_power_minus_this_turn: true };
+    const newOwnerDPM: PlayerState = { ...ctx.ownerState, double_power_minus_this_turn: bumpStack(ctx.ownerState.double_power_minus_this_turn) };
     return done(addLog({ ...ctx, ownerState: newOwnerDPM }, 'このターン、あなたのシグニ効果による相手へのパワーマイナスが2倍'));
   }
   // OPP_RETURN_HAND_ON_SELF_BANISH: バニッシュされたとき、対戦相手は手札を1枚デッキの一番上に置く
@@ -1278,16 +1282,21 @@ export function execStubPart3(
     //   原文に無い無効化を配る側なので逆へ倒す。
     const params = stub.negateNthAttack;
     if (!params) return done(addLog(ctx, 'アタック無効化の窓が指定されていないため何もしない'));
-    const cur = ctx.ownerState.negate_opp_attacks;
-    const next = {
-      remaining: Math.max(cur?.remaining ?? 0, params.count),
-      signi: (cur?.signi ?? false) || params.signi,
-      lrig: (cur?.lrig ?? false) || params.lrig,
-      ...((cur?.anyPlayer || params.anyPlayer) ? { anyPlayer: true } : {}),
+    // 🆕2026-12-21＝「このターン一度目（か二度目）の場合」は**使う前に済んだアタックも数える**（公式FAQ `WX10-018`）。
+    //   「次に」（`next`）と回数の限定なし（`ALL`）は数えない。
+    const doneAttacks = params.count === 'ALL' || params.next || params.anyPlayer ? 0
+      : (params.signi ? ctx.otherState.attacked_signi_ids?.length ?? 0 : 0)
+        + (params.lrig && ctx.otherState.lrig_has_attacked ? 1 : 0);
+    const remaining = params.count === 'ALL' ? 'ALL' as const : params.count - doneAttacks;
+    if (remaining !== 'ALL' && remaining <= 0) return done(addLog(ctx, '対象の回数のアタックはすでに終わっている'));
+    const added: AttackNegationWindow = {
+      remaining, signi: params.signi, lrig: params.lrig,
+      ...(params.assist ? { assist: true } : {}), ...(params.anyPlayer ? { anyPlayer: true } : {}),
     };
-    const newOwner = { ...ctx.ownerState, negate_opp_attacks: next };
-    const targets = [next.signi ? 'シグニ' : '', next.lrig ? 'センタールリグ' : ''].filter(Boolean).join('・');
-    return done(addLog({ ...ctx, ownerState: newOwner }, `このターン、${next.anyPlayer ? '次に' : '相手の'}${targets}アタックを${next.remaining}回目まで自動無効化`));
+    const newOwner = { ...ctx.ownerState, negate_opp_attacks: [...(ctx.ownerState.negate_opp_attacks ?? []), added] };
+    const targets = [added.signi ? 'シグニ' : '', added.lrig ? (added.assist ? 'ルリグ' : 'センタールリグ') : ''].filter(Boolean).join('・');
+    return done(addLog({ ...ctx, ownerState: newOwner },
+      `このターン、${added.anyPlayer ? '次の' : '相手の'}${targets}のアタックを${remaining === 'ALL' ? 'すべて' : `${remaining}回`}無効にする`));
   }
   // NEGATE_COIN_ABILITY: このターンの前のターンに発動されたコイン技を無効にする
   // 🏁**§5.3 `O-333`（2026-09-12・第285バッチ）＝帰結まで実装した。**
@@ -4067,8 +4076,18 @@ export function execStubPart3(
   if (stub.id === 'OPP_REVEAL_HAND_AND_LRIG_DECK' || stub.id === 'OPP_REVEAL_LRIG_DECK' || stub.id === 'OPP_REVEAL_TOP_AND_HAND') {
     const handNames = ctx.otherState.hand.map(cn => ctx.cardMap.get(cn)?.CardName ?? cn).join('、');
     const lrigNames = ctx.otherState.lrig_deck.map(cn => ctx.cardMap.get(cn)?.CardName ?? cn).join('、');
+    // 「対戦相手は自分のルリグデッキからカードを１枚公開する」（`WXDi-P09-039-E3`）＝相手が1枚選んで公開する。
+    // 🔴2026-12-21＝旧実装はルリグデッキを**全部**公開していた。
     if (stub.id === 'OPP_REVEAL_LRIG_DECK') {
-      return done(addLog(ctx, `相手のルリグデッキ公開（${ctx.otherState.lrig_deck.length}枚）：${lrigNames || 'なし'}`));
+      const nameORL = (n: string) => cardOf(ctx.cardMap, n)?.CardName ?? n;
+      if (stub.value === 'selected') {
+        const pickedORL = (ctx.lastProcessedCards ?? []).filter(n => ctx.otherState.lrig_deck.includes(n));
+        return done(addLog({ ...ctx, lastProcessedCards: pickedORL }, `対戦相手はルリグデッキから公開：${pickedORL.map(nameORL).join('、') || 'なし'}`));
+      }
+      const candsORL = lrigDeckCardsOf(ctx.otherState, ctx.cardMap);
+      if (candsORL.length === 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, '対戦相手のルリグデッキにカードがない'));
+      return selectOrInteract(candsORL, 1, false, 'opp_lrig_deck', { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction,
+        { ...stub, value: 'selected' } as StubAction, addLog(ctx, '対戦相手はルリグデッキから公開するカードを1枚選ぶ'), true);
     }
     if (stub.id === 'OPP_REVEAL_TOP_AND_HAND') {
       const topName = ctx.cardMap.get(ctx.otherState.deck[0] ?? '')?.CardName ?? 'なし';
@@ -4083,7 +4102,7 @@ export function execStubPart3(
           `相手のルリグデッキから${selected.length}枚を公開：${names || 'なし'}`));
       }
       const revealedHand = addLog(ctx, `相手の手札を公開：${handNames || 'なし'}`);
-      const candidates = [...ctx.otherState.lrig_deck];
+      const candidates = lrigDeckCardsOf(ctx.otherState, ctx.cardMap);   // クラフトは「カード」ではない
       const count = Math.min(revealSpec.count, candidates.length);
       if (count === 0) return done({ ...addLog(revealedHand, '相手のルリグデッキにカードなし'), lastProcessedCards: [] });
       if (revealSpec.upToCount && candidates.length <= revealSpec.count) {
@@ -4419,14 +4438,11 @@ export function execStubPart3(
   if (stub.id === 'INTERNAL_REPOSITION_MOVE') {
     const cnIRM = ctx.lastProcessedCards?.[0];
     if (!cnIRM) return done(addLog(ctx, '対象なし'));
-    const signiIRM = [...(ctx.ownerState.field.signi ?? [])] as (string[] | null)[];
+    const signiIRM = ctx.ownerState.field.signi;
     const srcIdxIRM = signiIRM.findIndex(s => s?.at(-1) === cnIRM);
     const dstIdxIRM = signiIRM.findIndex(s => !s || s.length === 0);
     if (srcIdxIRM < 0 || dstIdxIRM < 0) return done(addLog(ctx, 'シグニ移動不可'));
-    const stack = signiIRM[srcIdxIRM]!;
-    signiIRM[srcIdxIRM] = stack.length > 1 ? stack.slice(0, -1) : null;
-    signiIRM[dstIdxIRM] = [cnIRM];
-    const newSIRM: PlayerState = { ...ctx.ownerState, field: { ...ctx.ownerState.field, signi: signiIRM },
+    const newSIRM: PlayerState = { ...ctx.ownerState, field: swapSigniZones(ctx.ownerState.field, srcIdxIRM, dstIdxIRM),
       zone_moved_just: [...(ctx.ownerState.zone_moved_just ?? []), cnIRM] };
     return done(addLog({ ...ctx, ownerState: newSIRM },
       `${ctx.cardMap.get(cnIRM)?.CardName ?? cnIRM}をゾーン${srcIdxIRM + 1}→${dstIdxIRM + 1}に移動`));
@@ -4439,25 +4455,12 @@ export function execStubPart3(
     const isOppIRTZ = isOppStrIRTZ === 'true';
     if (!cnIRTZ || isNaN(dstIdxIRTZ)) return done(addLog(ctx, '引数不正（INTERNAL_REPOSITION_TO_ZONE）'));
     const targetStateIRTZ = isOppIRTZ ? ctx.otherState : ctx.ownerState;
-    const signiIRTZ = [...targetStateIRTZ.field.signi] as (string[] | null)[];
-    const srcIdxIRTZ = signiIRTZ.findIndex(s => s?.at(-1) === cnIRTZ);
+    const srcIdxIRTZ = targetStateIRTZ.field.signi.findIndex(s => s?.at(-1) === cnIRTZ);
     if (srcIdxIRTZ < 0) return done(addLog(ctx, 'ゾーン特定不可（INTERNAL_REPOSITION_TO_ZONE）'));
-    // 移動先が空きなら移動、占有なら入れ替え
-    const stackSrcIRTZ = signiIRTZ[srcIdxIRTZ]!;
-    const stackDstIRTZ = signiIRTZ[dstIdxIRTZ];
-    const movedIRTZ: string[] = [cnIRTZ]; // ON_ZONE_MOVED 用：移動したシグニ（入れ替え時は両方）
-    if (!stackDstIRTZ || stackDstIRTZ.length === 0) {
-      signiIRTZ[srcIdxIRTZ] = stackSrcIRTZ.length > 1 ? stackSrcIRTZ.slice(0, -1) : null;
-      signiIRTZ[dstIdxIRTZ] = [cnIRTZ];
-    } else {
-      const topDstIRTZ = stackDstIRTZ[stackDstIRTZ.length - 1];
-      movedIRTZ.push(topDstIRTZ);
-      signiIRTZ[srcIdxIRTZ] = stackSrcIRTZ.length > 1
-        ? [...stackSrcIRTZ.slice(0, -1), topDstIRTZ] : [topDstIRTZ];
-      signiIRTZ[dstIdxIRTZ] = stackDstIRTZ.length > 1
-        ? [...stackDstIRTZ.slice(0, -1), cnIRTZ] : [cnIRTZ];
-    }
-    const newStateIRTZ = { ...targetStateIRTZ, field: { ...targetStateIRTZ.field, signi: signiIRTZ },
+    // 移動先が空きなら移動、占有なら入れ替え（下のカード・付いているカード・状態も一緒に動く＝`swapSigniZones`）。
+    const topDstIRTZ = targetStateIRTZ.field.signi[dstIdxIRTZ]?.at(-1);
+    const movedIRTZ = topDstIRTZ ? [cnIRTZ, topDstIRTZ] : [cnIRTZ]; // ON_ZONE_MOVED 用：移動したシグニ（入れ替え時は両方）
+    const newStateIRTZ = { ...targetStateIRTZ, field: swapSigniZones(targetStateIRTZ.field, srcIdxIRTZ, dstIdxIRTZ),
       zone_moved_just: [...(targetStateIRTZ.zone_moved_just ?? []), ...movedIRTZ] };
     const newCtxIRTZ = isOppIRTZ
       ? { ...ctx, otherState: newStateIRTZ }
@@ -6422,7 +6425,9 @@ export function execStubPart3(
     if (ctx.sourceCardNum && (ctx.ownerState.attack_not_negated_by_self_effect_this_turn ?? []).includes(ctx.sourceCardNum)) {
       return done(addLog(ctx, `${cardOf(ctx.cardMap, ctx.sourceCardNum)?.CardName ?? ctx.sourceCardNum}のアタックはこのシグニの効果によって無効にされない`));
     }
-    return done({ ...ctx, ownerState: { ...ctx.ownerState, cancel_current_signi_attack: true } });
+    return done({ ...ctx, ownerState: { ...ctx.ownerState, cancel_current_signi_attack: true,
+      // すでに相手の効果で無効になっていれば印を付けない（無効にしたのは相手）
+      ...(ctx.ownerState.cancel_current_signi_attack ? {} : { signi_attack_cancelled_by_own: true }) } });
   }
 
   // GRANT_ATTACK_NOT_NEGATED_BY_SELF: 対象のシグニ1体は、このターン、自分自身の効果ではアタックを無効にされない
@@ -6805,7 +6810,7 @@ export function execStubPart3(
   // ⚠既存の `OPP_LRIG_DECK_BLIND_REVEAL` とは**ルリグデッキの持ち主が逆**（あちらは相手のデッキ）。
   // 表示: 対戦相手があなたのルリグデッキからカードを1枚見ないで選び、あなたはそれを公開する
   if (stub.id === 'MY_LRIG_DECK_BLIND_REVEAL') {
-    const deckMLB = ctx.ownerState.lrig_deck ?? [];
+    const deckMLB = lrigDeckCardsOf(ctx.ownerState, ctx.cardMap);   // クラフトは「カード」ではない＝選べない
     if (deckMLB.length === 0) return done({ ...addLog(ctx, 'あなたのルリグデッキにカードがない'), lastProcessedCards: [] });
     const pickedMLB = deckMLB[randomInt(deckMLB.length)];
     return done({

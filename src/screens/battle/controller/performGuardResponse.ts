@@ -1,7 +1,7 @@
+import { damageDefenseAskOptions, resolveDamageDefense } from '../effectDamage';
 import { isDefeatPrevented } from '../../../engine/defeatPrevention';
 import { collectOppExtraGuardFromHand, collectOppGuardExtraColorlessCost } from '../../../engine/effectEngine';
 import { initStack, pushToStack } from '../../../engine/effectStack';
-import { LRIG_BARRIER_CARD, countBarrierTokens, removeOneBarrierToken } from '../../../engine/execUtils';
 import { allowedLifeCrashCount, collectLifeCrashPreventions } from '../../../engine/lifeCrashGate';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectAttackEndTriggers as pureCollectAttackEndTriggers, collectRuleHandDiscardTriggers, collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers } from '../../../engine/triggerCollect';
@@ -9,11 +9,10 @@ import { type PlayerState, type StackEntry } from '../../../types';
 import { clearEndOfAttackEffects } from '../attackDuration';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
-import { consumeNextDamagePrevention } from '../damagePrevention';
 import { canCardGuard } from '../guard';
-import { applyMillReplacement, applyPayCostReplacement, consumeLifeCrashReplaceDecision, lifeCrashReplaceAskOptions, lifeCrashReplaceLog, pickLifeCrashReplacement } from '../lifeCrashReplace';
+import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
 import { getLrigAttackCrashState } from '../lrigCrash';
-import { resolveLrigDamageShield } from '../lrigDamageShield';
+import { isLrigDamagePrevented, resolveLrigDamageShield } from '../lrigDamageShield';
 import type { PerformCtx } from './performCtx';
 
 /**
@@ -118,8 +117,10 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       //   片方だけだと「シグニには効くがルリグには効かない」型の無言の不整合になる（funnel の規約）。
       // 🔑ここは【ガードしない】を選んだ直後＝**ログをまだ1本も出していない**ので、
       //   中断して再入しても二重ログにならない。応答するのは被害側自身のクライアント。
-      if (responderId !== CPU_PLAYER_ID && my.life_crash_replace_choice === undefined) {
-        const askOptionsL = lifeCrashReplaceAskOptions(my, { damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
+      // 🆕2026-12-21＝「ルリグによってダメージを受けない」で防げるなら問わない（旧＝先に問うてコストを払わせえた）。
+      if (responderId !== CPU_PLAYER_ID && my.life_crash_replace_choice === undefined
+        && !isLrigDamagePrevented({ defender: my, attacker: op, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, attackingLrigNum: attackingLrigNum ?? undefined })) {
+        const askOptionsL = damageDefenseAskOptions(my, { type: 'lrig' }, { damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
         if (askOptionsL.length > 0) {
           await ctx.io.commit(reduceBattle(ctx.bs, {
             type: 'WRITE_STATE', myKey: stateKey,
@@ -135,10 +136,11 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       my = consumeLifeCrashReplaceDecision(my);
       // ⚠**funnel は1度だけ引く**＝従来は同じ問い合わせを4回書いており、`cardMap` を渡す／渡さないが
       //   枝ごとにズレていた（`mill` 枝だけコスト支払い型を見ないので、宣言順の意味が枝で変わっていた）。
-      const lrigCrashPicked = pickLifeCrashReplacement(my, {
-        damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
+      //   🆕2026-12-21＝バリア・「次に受けない」も含めて `resolveDamageDefense` 1本（シグニアタック・効果のダメージと同じ口）。
+      const lrigDefended = resolveDamageDefense({ victim: my, source: { type: 'lrig' }, ctx: {
+        damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, opponentLife: op.life_cloth.length,
         ...(lrigCrashDecision !== undefined ? { decision: lrigCrashDecision } : {}),
-      });
+      } });
       // 攻撃側ルリグのダブル／トリプルクラッシュ確認
       // ⚠**攻撃したルリグ**を見る（アシストがアタックしたのにセンターのキーワードで判定すると
       //   ダブルクラッシュが誤って乗る／乗らない。続き427）。未設定＝従来どおりセンター。
@@ -156,7 +158,8 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       // 🔴**この経路は `crashOneLife` を通らない**（インラインでライフを削る）＝ここへ書かないと
       //   「シグニアタックは防げるのにルリグアタックは素通り」という無言の不整合になる。
       // ⚠ルリグアタックは常に相手のターン中＝防御側 `my` は**ターンプレイヤーではない**。
-      const lifeCrashPrevented = allowedLifeCrashCount(
+      // 🔴2026-12-21（公式FAQ `WX20-032`）＝ライフクロスが0枚なら「クラッシュされない」は敗北を止めない（ダメージは受ける）。
+      const lifeCrashPrevented = my.life_cloth.length > 0 && allowedLifeCrashCount(
         my, op,
         collectLifeCrashPreventions(my, op, false, ctx.cardMap, ctx.effectsMap),
         'damage', 1,
@@ -179,30 +182,9 @@ export const performGuardResponse = async (handIndex: number | null, p: {
             : {}),
           field: { ...my.field, lrig_attacked: false },
         };
-      } else if (countBarrierTokens(my.field.free_zone, LRIG_BARRIER_CARD) > 0) {
-        const fzLB = removeOneBarrierToken(my.field.free_zone, LRIG_BARRIER_CARD);
-        ctx.io.appendLogs([`ルリグアタック：ルリグバリア発動（残${countBarrierTokens(fzLB, LRIG_BARRIER_CARD)}）`]);
-        newMyState = { ...my, field: { ...my.field, free_zone: fzLB, lrig_attacked: false } };
-      } else if (consumeNextDamagePrevention(my, { type: 'lrig' })) {
-        ctx.io.appendLogs([`ルリグアタック：ダメージ無効`]);
-        const consumed = consumeNextDamagePrevention(my, { type: 'lrig' })!;
-        newMyState = {
-          ...consumed,
-          field: { ...my.field, lrig_attacked: false },
-        };
-      } else if (lrigCrashPicked?.repl.kind === 'pay_cost') {
-        // §6.4 O-37(a) ダメージ置換（コスト支払い型）＝ルリグアタック側の消費地点。
-        // ⚠**シグニアタック側（crashOneLife）と同じ funnel を通す**＝片方だけだと
-        //   「シグニには効くがルリグには効かない」型の無言の不整合になる。
-        const paidC = applyPayCostReplacement(my, lrigCrashPicked.index, lrigCrashPicked.repl, ctx.cardMap, lrigCrashPicked.payIndex, lrigCrashPicked.paidCards);
-        ctx.io.appendLogs([`ルリグアタック：${lifeCrashReplaceLog(lrigCrashPicked.repl, paidC?.paidJa)}`]);
-        newMyState = { ...(paidC?.state ?? my), field: { ...my.field, lrig_attacked: false } };
-      } else if (lrigCrashPicked?.repl.kind === 'mill') {
-        // ライフクラッシュ置換（ルリグアタック側の消費地点）＝ funnel で crashOneLife と同じ規則を通す。
-        // ⚠「シグニによって」限定の宣言はここで**選ばれない**（従来は限定を見ずに消費していた）。
-        const appliedL = applyMillReplacement(my, lrigCrashPicked.index, lrigCrashPicked.repl.count);
-        ctx.io.appendLogs([`ルリグアタック：${lifeCrashReplaceLog(lrigCrashPicked.repl)}${appliedL.milled.length > 0 ? `：${quotedNames(appliedL.milled, ctx.cardMap)}` : ''}`]);
-        newMyState = { ...appliedL.state, field: { ...my.field, lrig_attacked: false } };
+      } else if (lrigDefended) {
+        ctx.io.appendLogs([`ルリグアタック：${lrigDefended.log}`]);
+        newMyState = { ...lrigDefended.state, field: { ...lrigDefended.state.field, lrig_attacked: false } };
       } else if (my.prevent_lrig_damage) {
         // 1回消費型の残り（「対戦相手の効果によってダメージを受けない」等・`PREVENT_DAMAGE_FROM_OPP_EFFECTS`）。
         // ⚠期間つきの「ルリグによってダメージを受けない」は上の funnel が先に拾う＝ここには落ちてこない。

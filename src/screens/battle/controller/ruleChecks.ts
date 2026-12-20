@@ -15,7 +15,7 @@ import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurn
 import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from '../cpuHandLimit';
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { isSelectedPowerZeroBanishRedirect } from '../battleUtils';
-import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason } from '../limitExcess';
+import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason, isLimitSettled, settledLevelsOf } from '../limitExcess';
 import { resolveLrigAttackContinuation } from '../attackNegation';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle, type PlayerStateKey } from './battleController';
@@ -50,6 +50,8 @@ export interface RuleCheckMemo {
    * 「変動したときだけ落とす」（`planRestrictionLoss`）の前回値。⚠DB には書かない＝読み込み直し・手を戻すと空＝落とさない側。
    */
   restrictionMatchedRef: { current: Partial<Record<string, Map<string, boolean>>> };
+  /** リミットを超えていなかった最後のチェックでのシグニのレベル（持ち主の state キーごと・`planLimitExcess` の `prevLevels`）。 */
+  settledLevelsRef: { current: Partial<Record<string, Map<string, number>>> };
 }
 
 /** ルール処理で場を離れた1体（誘発は全部を離してから集める）。 */
@@ -60,7 +62,7 @@ export function createRuleCheckMemo(): RuleCheckMemo {
     lastBanishedKeyRef: { current: '' }, lastContMutationKeyRef: { current: '' },
     lastRefreshTurnEndKeyRef: { current: '' }, lastDeferredRefreshKeyRef: { current: '' },
     lastLimitExcessKeyRef: { current: '' },
-    restrictionMatchedRef: { current: {} },
+    restrictionMatchedRef: { current: {} }, settledLevelsRef: { current: {} },
   };
 }
 
@@ -97,7 +99,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
   const op = isHost ? bs.guest_state : bs.host_state;
   const isMyTurn = bs.active_user_id === user.id;
   const { lastBanishedKeyRef, lastContMutationKeyRef, lastRefreshTurnEndKeyRef,
-    lastDeferredRefreshKeyRef, lastLimitExcessKeyRef, restrictionMatchedRef } = p.memo;
+    lastDeferredRefreshKeyRef, lastLimitExcessKeyRef, restrictionMatchedRef, settledLevelsRef } = p.memo;
   // ── 画面にあった薄いラッパ（逐語）──
   const collectTrashTriggers = (
     trashedCardNum: string,
@@ -721,12 +723,13 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     // ① **レベルが変動して超過したシグニ**は選択の余地なくトラッシュ（`R-48`・2026-09-17 ユーザー裁定）。
     //   ⚠印字レベルのまま超過している盤面は対象外＝そこは**配置制限**が止める（`planLimitExcess` の 🔑）。
     const myKey: PlayerStateKey = isHost ? 'host_state' : 'guest_state';
-    const myPlan = planLimitExcess({ owner: my, opponent: op, cardMap: battleCardMap, effectsMap, isOwnerTurn: isMyTurn });
+    const myPlan = planLimitExcess({ owner: my, opponent: op, cardMap: battleCardMap, effectsMap, isOwnerTurn: isMyTurn, prevLevels: settledLevelsRef.current[myKey] });
     // 🆕2026-10-23＝**超過が無い盤面を見たら指紋を消す**（`applyLimitExcessRule` の二重処理防止）。
     //   🔴旧＝指紋は消えなかった＝「落とした札を手札に戻して同じゾーンへ出し直す」と**前回と同じ盤面**になり、
     //   超過を二度と処理せず永久に止まった（自己対戦＝《舞踏の童話　タウベズ》が傀儡を出すたびに超過→《デス・ブロッサム》で回収→出し直し）。
     //   ⚠二重処理の防止は「書き込みが届く前の古い盤面（まだ超過あり）」に効けばよい＝合法な盤面で消しても失わない。
-    const settled = (pl: ReturnType<typeof planLimitExcess>) => pl.levelOverZones.length === 0 && pl.forbiddenZones.length === 0 && pl.excess <= 0 && pl.countExcess <= 0;
+    const settled = isLimitSettled;
+    if (settled(myPlan)) settledLevelsRef.current[myKey] = settledLevelsOf(myPlan, my);
     if (settled(myPlan) && !(isCpuBattle && isHost)) lastLimitExcessKeyRef.current = '';
     if (myPlan.levelOverZones.length > 0) {
       await applyLimitExcessRule(my, myKey, user.id, myPlan.levelOverZones, 'レベル超過');
@@ -749,8 +752,9 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       const cpuSt = bs.guest_state;
       const cpuPlan = planLimitExcess({
         owner: cpuSt, opponent: bs.host_state, cardMap: battleCardMap, effectsMap,
-        isOwnerTurn: bs.active_user_id === CPU_PLAYER_ID,
+        isOwnerTurn: bs.active_user_id === CPU_PLAYER_ID, prevLevels: settledLevelsRef.current.guest_state,
       });
+      if (settled(cpuPlan)) settledLevelsRef.current.guest_state = settledLevelsOf(cpuPlan, cpuSt);
       if (settled(myPlan) && settled(cpuPlan)) lastLimitExcessKeyRef.current = '';
       if (cpuPlan.levelOverZones.length > 0) {
         await applyLimitExcessRule(cpuSt, 'guest_state', CPU_PLAYER_ID, cpuPlan.levelOverZones, '[CPU] レベル超過');

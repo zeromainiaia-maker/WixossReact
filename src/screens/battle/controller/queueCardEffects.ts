@@ -32,7 +32,11 @@ export const queueCardEffects = async (
   ctx: PerformCtx,
 ): Promise<boolean> => {
   const ownerId = owner?.id ?? ctx.userId;
-  const effects = ctx.effectsMap.get(cardNum) ?? [];
+  // 🆕2026-12-21（公式FAQ `WX24-P4-013`）＝能力を失ったカードのライフバーストは「発動はできるが効果は何も起こらない」
+  //   ＝カード自身の効果だけ積まない（ほかのカードの「ライフバーストが発動したとき」は通常どおり誘発する）。
+  const burstTextLost = effectTypes.includes('LIFE_BURST') && (startMyState.abilities_removed ?? []).includes(cardNum);
+  if (burstTextLost) ctx.io.appendLogs([`《${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}》は能力を失っているため、ライフバーストの効果は何も起こらない`]);
+  const effects = burstTextLost ? [] : ctx.effectsMap.get(cardNum) ?? [];
   let targets = effects.filter(e =>
     (effectTypes as string[]).includes(e.effectType) &&
     (timings.length === 0 || e.timing?.some(t => timings.includes(t)))

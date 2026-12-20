@@ -6,7 +6,8 @@ import type { CardEffect } from '../../../types/effects';
 import { C } from '../../../components/BoardComponents';
 import { isEnergyPaymentSelectionValid, isMultiEna } from '../costs';
 import { energyPayEntryLabel } from '../energyPaySource';
-import { matchesTrashArtsFromLrigDeckCost } from '../artsTrashCost';
+import { trashArtsFromLrigDeckCandidates } from '../artsTrashCost';
+import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
 import { cardOf } from '../../../engine/execUtils';
 import { attachedOrUnderCostCandidates } from '../attachedOrUnderCost';
 import { effectiveCoinCost } from '../lrigActivateGate';
@@ -56,12 +57,10 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
                 colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                 wholeSubstitutes: myWholeEnergySubstitutes,
               });
-              // 🆕§5.3 `O-68`②＝ルリグデッキのアーツ徴収。候補は `matchesTrashArtsFromLrigDeckCost` 1本
+              // 🆕§5.3 `O-68`②＝ルリグデッキのアーツ徴収。候補は `trashArtsFromLrigDeckCandidates` 1本
               //   （engine の支払い可否と同じ関数＝UI と engine で候補がズレない）。
               const artsCost = eff.cost?.trashArtsFromLrigDeck;
-              const artsCands = artsCost
-                ? my.lrig_deck.filter(num => matchesTrashArtsFromLrigDeckCost(cardOf(battleCardMap, num), artsCost))
-                : [];
+              const artsCands = trashArtsFromLrigDeckCandidates(my, artsCost, battleCardMap, isImmovableArtsFromLrigDeck);
               const artsNeeded = artsCost?.count ?? 0;
               const attachedNeeded = eff.cost?.attachedOrUnderTrash?.count ?? 0;
               const attachedCands = attachedNeeded > 0 ? attachedOrUnderCostCandidates(my) : [];
