@@ -32,9 +32,3 @@ export function readBattleSettings(): BattleSettings {
 export function writeBattleSettings(next: BattleSettings): void {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* 保存できない端末では既定のまま */ }
 }
-
-/** 盤面のカード画像の回転（ダウン＝90度・相手側の反転＝180度。両方なら足す＝向かい合って見た向き）。 */
-export function boardCardTransform(down: boolean, flipped: boolean): string | undefined {
-  const deg = (down ? 90 : 0) + (flipped ? 180 : 0);
-  return deg ? `rotate(${deg}deg)` : undefined;
-}

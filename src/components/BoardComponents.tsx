@@ -6,7 +6,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardData, PlayerState } from '../types';
 import { getCardNum } from '../engine/effectExecutor';
-import { boardCardTransform } from '../utils/battleSettings';
+import { boardCardTransform } from '../utils/boardCardRotation';
 import { normalizeAcceSlot } from '../utils/acce';
 import { facedownPeek } from '../screens/battle/facedownPeek';
 import { TokenStrip } from '../screens/deck/TokenStrip';
@@ -345,7 +345,7 @@ export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceD
         ) : card ? (
           <>
             <img src={card.ImgURL} alt={card.CardName} draggable={false}
-              style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block', transform: boardCardTransform(false, flipped) }}
+              style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block', transform: boardCardTransform({ down: false, flipped }) }}
               onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
             />
             <MisprintBadge card={card} size={misprintBadgeSize(width)} />
@@ -421,7 +421,7 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
             <>
               <img src={card.ImgURL} alt={card.CardName} draggable={false}
                 style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block',
-                  transform: boardCardTransform(isDown, flipped) }}
+                  transform: boardCardTransform({ down: isDown, flipped, card }) }}
                 onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
               />
               <MisprintBadge card={card} size={misprintBadgeSize(width)} />
@@ -711,7 +711,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           const card = cards.find(c => c.CardNum === getCardNum(cardNum));
           const top = (n - 1 - i) * SIGNI_STACK_OFFSET;
           const isTopCard = i === n - 1;
-          const imgTransform = boardCardTransform(isDown && isTopCard, flipped);
+          const imgTransform = boardCardTransform({ down: isDown && isTopCard, flipped, card });
           return (
             <div key={i} style={{
               position: 'absolute', top, left: 0,
@@ -911,7 +911,7 @@ export function CharmPeek({ width, onTap, testId, flipped = false }: { width: nu
         alt="charm"
         draggable={false}
         style={{ width: '100%', height: Math.round(width * 1.4), objectFit: 'cover', objectPosition: 'top',
-          display: 'block', pointerEvents: 'none', transform: boardCardTransform(false, flipped) }}
+          display: 'block', pointerEvents: 'none', transform: boardCardTransform({ down: false, flipped }) }}
       />
     </div>
   );
@@ -1174,7 +1174,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           <img
             src={cards.find(c => c.CardNum === getCardNum(cheerNum ?? allFreeCards[allFreeCards.length - 1]))?.ImgURL ?? ''}
             alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: cheerNum ? (cheerDown ? 0.5 : 0.9) : 0.6,
-              transform: [boardCardTransform(cheerDown, flipped), cheerDown ? 'scale(0.7)' : ''].filter(Boolean).join(' ') || undefined }}
+              transform: [boardCardTransform({ down: cheerDown, flipped, card: cheerNum ? cards.find(c => c.CardNum === getCardNum(cheerNum)) : undefined }), cheerDown ? 'scale(0.7)' : ''].filter(Boolean).join(' ') || undefined }}
             onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
           <div style={{ position: 'relative', zIndex: 1, textAlign: 'center' }}>
             {hasBeat && (

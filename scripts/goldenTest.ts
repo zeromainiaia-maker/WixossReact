@@ -158,7 +158,8 @@ import { applyUpPhaseToField, upPhaseRecipient } from '../src/screens/battle/upP
 import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates, declareNameCards } from '../src/screens/battle/declareNameCandidates';
-import { boardCardTransform, parseBattleSettings } from '../src/utils/battleSettings';
+import { parseBattleSettings } from '../src/utils/battleSettings';
+import { boardCardTransform, downsToLeft } from '../src/utils/boardCardRotation';
 import { normalizeCardNameQuery, setCardTexts, shownCardText } from '../src/utils/cardTexts';
 import { declareNameIntentOf, pickCpuDeclaredName } from '../src/screens/battle/cpuDeclareName';
 import { payLifeOnPlayCost } from '../src/screens/battle/lifeCost';
@@ -101923,9 +101924,17 @@ test('2026-12-21 対戦設定＝保存値の読み方（壊れた値・範囲外
   for (const raw of [null, '', '壊れた', 'null', '[]', '{"logLines":0}', '{"logLines":11}', '{"logLines":"5"}', '{"logLines":2.5,"flipOpponentCards":1}']) eq(s(raw), def, `🔴${raw} で既定に戻らない`);
   eq(s('{"logLines":10,"flipOpponentCards":true}'), '{"logLines":10,"flipOpponentCards":true}', '🔴保存した値が読めない');
   eq(s('{"logLines":99,"flipOpponentCards":true}'), '{"logLines":2,"flipOpponentCards":true}', '🔴片方が壊れるともう片方まで消える');
-  eq([boardCardTransform(false, false), boardCardTransform(true, false), boardCardTransform(false, true), boardCardTransform(true, true)].join(), ',rotate(90deg),rotate(180deg),rotate(270deg)', '🔴画像の回転');
+  const turn = (down: boolean, flipped: boolean, num?: string) => boardCardTransform({ down, flipped, card: num ? cardMap.get(num) : undefined }) ?? '';
+  eq([turn(false, false), turn(true, false), turn(false, true), turn(true, true)].join(), ',rotate(90deg),rotate(180deg),rotate(270deg)', '🔴画像の回転');
+  // 「《X》の右」のクロスのシグニは左へ倒す（WX13-031・WX25-P1-054 だけは右）
+  eq([turn(false, false, 'WD10-009'), turn(true, false, 'WD10-009'), turn(true, true, 'WD10-009')].join(), ',rotate(-90deg),rotate(90deg)', '🔴「の右」のクロス');
+  eq([turn(true, false, 'WD10-011'), turn(true, false, 'WX13-031'), turn(true, false, 'WX13-046')].join(), 'rotate(90deg),rotate(90deg),rotate(-90deg)', '🔴「の左」・WX13-031・その相方');
+  eq([...cardMap.values()].filter(c => downsToLeft(c) && !/^《クロスアイコン》《/.test(c.EffectText ?? '')).map(c => c.CardNum).join(), '', '🔴クロスのシグニではない札が左へ倒れる');
+  eq([...cardMap.values()].filter(c => /^《クロスアイコン》《[^【（]*》の右/.test(c.EffectText ?? '') && !downsToLeft(c)).map(c => c.CardNum).sort().join(), 'WX13-031,WX25-P1-054', '🔴「の右」なのに左へ倒れない札');
   const battle = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
   eq([...battle.matchAll(/<PlayerField [^\n]*flipped=/g)].length, 1, '🔴反転は1か所だけ');
+  const spectate = fs.readFileSync(join(root, 'src/screens/SpectateScreen.tsx'), 'utf8');
+  ok(/<PlayerField state=\{bs\.guest_state\}[^\n]*flipped=\{battleSettings\.flipOpponentCards\}/.test(spectate), '🔴CPU観戦の上側に反転が付いていない');
   ok(/<PlayerField state=\{op\}[^\n]*flipped=\{battleSettings\.flipOpponentCards\}/.test(battle), '🔴反転が相手の盤面に付いていない');
 });
 

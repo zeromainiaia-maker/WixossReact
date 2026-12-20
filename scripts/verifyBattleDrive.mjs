@@ -62405,6 +62405,74 @@ scenarios.battleSettings = {
 };
 order.push('battleSettings');
 
+// 2026-12-21＝「《X》の右」のクロスのシグニは左へ90度ダウンする（WX13-031 だけは右）。相手側は反転なしなら同じ向き。
+const imgDegrees = (page, sel) => page.evaluate(sel => [...document.querySelectorAll(`${sel} img`)].map(el => {
+  const t = getComputedStyle(el).transform; if (t === 'none') return 0;
+  const [a, b] = t.slice(7).split(',').map(Number); return (Math.round(Math.atan2(b, a) * 180 / Math.PI) + 360) % 360;
+}).join(), sel);
+scenarios.crossDownLeft = {
+  title: '2026-12-21 「の右」のクロスのシグニは左へダウン・WX13-031 とほかは右へダウン',
+  spec: {
+    hostSet: { 'hand': [], 'field.lrig': ['WD01-001#34701'], 'field.lrig_down': false, 'field.signi': [['WD10-009#34702'], null, ['WX13-031#34703']], 'field.signi_down': [true, false, true], 'actions_done': [], 'game_actions_done': [] },
+    guestSet: { 'field.lrig': ['WD01-001#34704'], 'field.lrig_down': false, 'field.signi': [['WD10-011#34705'], null, ['WD10-009#34706']], 'field.signi_down': [true, false, true], 'actions_done': [], 'game_actions_done': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3 },
+  },
+  async drive(page) {
+    await page.waitForTimeout(2500);
+    const got = [];
+    for (const z of ['my-signi-zone-0', 'my-signi-zone-2', 'op-signi-zone-0', 'op-signi-zone-2']) got.push(await imgDegrees(page, `[data-testid="${z}"]`));
+    await page.screenshot({ path: 'scratchpad-verify/crossDownLeft-0.png' });
+    const ok = got.join('/') === '270/90/90/270';
+    return { pass: ok, detail: `${ok ? '' : '🔴'}自分 ヘッケラ ${got[0]}・グスタフト ${got[1]}／相手 コック ${got[2]}・ヘッケラ ${got[3]}` };
+  },
+};
+order.push('crossDownLeft');
+
+// 2026-12-21＝CPU観戦でも「相手のカードの反転表示」が効く（上側だけ）。
+scenarios.spectateFlip = {
+  title: '2026-12-21 CPU観戦の上側の盤面だけ反転する',
+  noInject: true,
+  async drive(page, H) {
+    const rest = (method, path, body) => page.evaluate(async ({ SUPA_URL, ANON, method, path, body }) => {
+      const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k));
+      const sess = JSON.parse(localStorage.getItem(key));
+      const res = await fetch(`${SUPA_URL}/rest/v1/${path.replaceAll('$UID', sess.user.id)}`, { method,
+        headers: { apikey: ANON, Authorization: `Bearer ${sess.access_token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: body ? JSON.stringify(body) : undefined });
+      return res.json().catch(() => null);
+    }, { SUPA_URL, ANON, method, path, body });
+    const rooms = (await rest('GET', 'rooms?or=(host_id.eq.$UID,guest_id.eq.$UID)&status=eq.PLAYING&select=id')) ?? [];
+    try {
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'FINISHED' });
+      await page.evaluate(() => localStorage.setItem('battleSettings', '{"logLines":2,"flipOpponentCards":true}'));
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(2000);
+      await page.getByTestId('start-spectate').click(); await page.waitForTimeout(2000);
+      for (const side of ['A', 'B']) {
+        const deck = page.locator('[data-testid^="match-deck-"]').first();
+        if (!(await deck.isVisible().catch(() => false))) { await page.locator('[data-testid^="deck-folder-"]').first().click(); await page.waitForTimeout(600); }
+        if (!(await deck.isVisible().catch(() => false))) return { pass: false, detail: `前提崩れ＝CPU ${side} のデッキが無い` };
+        await deck.click(); await page.waitForTimeout(400);
+        await page.getByTestId('spectate-next-step').click(); await page.waitForTimeout(800);
+      }
+      await page.getByTestId('spectate-start').click();
+      await page.getByTestId('spectate-next').waitFor({ timeout: 90000 });
+      const signi = side => imgDegrees(page, `[data-testid^="${side}-signi-zone-"]`);
+      let top = '', bottom = '';
+      for (let i = 0; i < 80 && !(top && bottom); i++) { await page.getByTestId('spectate-next').click(); await page.waitForTimeout(60); top = await signi('op'); bottom = await signi('my'); }
+      await page.screenshot({ path: 'scratchpad-verify/spectateFlip-0.png' });
+      const lrig = [await imgDegrees(page, '[data-testid="op-lrig-slot-center"]'), await imgDegrees(page, '[data-testid="my-lrig-slot-center"]')];
+      H.log(`上 ${top} / 下 ${bottom} / ルリグ ${lrig}`);
+      if (!top || !bottom) return { pass: false, detail: '前提崩れ＝両者のシグニが並ぶ手が無い' };
+      // アップ＝上180・下0。ダウンは90か270（左右の向きは crossDownLeft が見る）。
+      const ok = top.split(',').some(d => d === '180') && !top.split(',').includes('0') && !bottom.split(',').includes('180') && lrig[0] !== '0' && lrig[1] !== '180';
+      return { pass: ok, detail: `${ok ? '' : '🔴'}上 ${top}・下 ${bottom}・ルリグ 上${lrig[0]} 下${lrig[1]}` };
+    } finally {
+      await page.evaluate(() => localStorage.removeItem('battleSettings')).catch(() => {});
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'PLAYING' }).catch(() => {});
+    }
+  },
+};
+order.push('spectateFlip');
+
 // 2026-12-20（報告 9567c98f）＝相手の【チャーム】をタップすると中身が見える／相手の裏向きで付いたカードは見えないまま。
 scenarios.oppCharmVisible = {
   title: '2026-12-20 相手の【チャーム】の中身が見える・チアゾーンのチャームも一覧に出る・裏向きで付いたカードは非公開のまま',

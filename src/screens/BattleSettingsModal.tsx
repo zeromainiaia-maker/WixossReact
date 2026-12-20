@@ -43,7 +43,7 @@ export function BattleSettingsModal({ onClose }: { onClose: () => void }) {
               {flip ? 'ON' : 'OFF'}
             </button>
           </div>
-          <p style={note}>相手の盤面のカードの画像を180度回して、向かい合って遊ぶときと同じ向きにします。パワーやアイコンの向きは変わりません。</p>
+          <p style={note}>相手の盤面のカードの画像を180度回して、向かい合って遊ぶときと同じ向きにします。パワーやアイコンの向きは変わりません。CPU観戦では上側の盤面が回ります。</p>
         </div>
 
         <button data-testid="battle-settings-close" onClick={onClose} style={{ padding: '10px 0', borderRadius: 8, border: '1px solid #333', backgroundColor: 'transparent', color: '#ccc', fontSize: 14 }}>閉じる</button>

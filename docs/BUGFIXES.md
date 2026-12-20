@@ -1,5 +1,11 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-21 CPU観戦の反転表示・「の右」のクロスのシグニは左へダウン（v0.927）
+
+- **CPU観戦**＝対戦設定「相手のカードの反転表示」が上側（CPU B）の盤面にも効く。
+- **ダウンの向き**＝クロス条件が「《X》の右」のシグニは左へ90度（相方と向かい合う側）。左右どちらにもクロスする `WX13-031` と `WX25-P1-054` だけは従来どおり右（ユーザー指定）。条件は `getCrossConditionText`。回転の計算は `utils/boardCardRotation.ts` の1か所。相手側の反転はこの向きに180度を足す。
+- 検証＝golden（対戦設定の1件に追加）・実機 `crossDownLeft`・`spectateFlip`・`battleSettings` PASS・ゲート全緑。
+
 ## 2026-12-21 対戦設定（v0.926）
 
 - **入口**＝スタート画面の右上のメニュー「対戦設定」（`BattleSettingsModal.tsx`）。値は `utils/battleSettings.ts`＝この端末の localStorage だけ（DB に書かない＝相手の画面は変わらない）。項目を足すときはここに足す。

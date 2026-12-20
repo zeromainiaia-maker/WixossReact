@@ -497,7 +497,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>B「{rec.nameB}」</div>
         <HandCards cardNums={bs.guest_state.hand} cards={cards} />
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
-          <PlayerField state={bs.guest_state} cards={cards} isMe={false} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.guest} fieldMarks={fieldMarks?.guest} revealLrigDeck />
+          <PlayerField state={bs.guest_state} cards={cards} isMe={false} flipped={battleSettings.flipOpponentCards} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.guest} fieldMarks={fieldMarks?.guest} revealLrigDeck />
         </div>
         <div style={{ height: 2, background: 'linear-gradient(to right, transparent, #007bff33, transparent)' }} />
         {/* A（下） */}
