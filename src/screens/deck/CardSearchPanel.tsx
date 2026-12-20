@@ -114,11 +114,19 @@ interface Props {
   renderTileExtra?: (card: CardData) => ReactNode;
   /** 🆕絞り込み欄の中（絞込リセットの後ろ）に足すもの。 */
   filterBarExtra?: ReactNode;
+  /**
+   * 🆕2026-12-20（ユーザー要望 `5d25e03e`）＝**絞り込みの初期設定**（デッキ編成＝そのデッキのフォーマット・センタールリグのルリグタイプ・限定なし）。
+   * 開いたときに選ばれており、「絞込リセット」はこの設定へ戻す。省略＝何も選んでいない（カード一覧）。
+   */
+  defaultFilters?: CardFilterDefaults;
 }
+
+export interface CardFilterDefaults { format: '' | DeckFormat; lrigType: string; restriction: readonly ('yes' | 'no')[] }
+const NO_FILTER_DEFAULTS: CardFilterDefaults = { format: '', lrigType: '', restriction: [] };
 
 export function CardSearchPanel({
   listCards, optionCards, variantNumIndex, favorites, onToggleFavorite, onCardClick, renderRowNotes, renderRowActions, visible = true,
-  layout = 'list', gridSize = 96, renderTileExtra, filterBarExtra,
+  layout = 'list', gridSize = 96, renderTileExtra, filterBarExtra, defaultFilters = NO_FILTER_DEFAULTS,
 }: Props) {
   const [search, setSearch] = useState('');
   const [effectSearch, setEffectSearch] = useState('');
@@ -135,12 +143,12 @@ export function CardSearchPanel({
   const [filterCosts, setFilterCosts] = useState<ReadonlySet<string>>(new Set());
   const [filterBurst, setFilterBurst] = useState<ReadonlySet<'yes' | 'no'>>(new Set());
   // 🆕2026-12-02（ユーザー要望）＝限定（「ウリス限定」など）の有無で絞る（「あり」「なし」のボタン・両方選ぶと全部）。
-  const [filterRestriction, setFilterRestriction] = useState<ReadonlySet<'yes' | 'no'>>(new Set());
+  const [filterRestriction, setFilterRestriction] = useState<ReadonlySet<'yes' | 'no'>>(() => new Set(defaultFilters.restriction));
   // 🆕2026-12-02（ユーザー要望）＝クラスを「ルリグタイプ」（ルリグ・アシストルリグ）と「種族」（シグニ・レゾナ・クラフト）に分けて別々に絞る。
-  const [filterLrigType, setFilterLrigType] = useState('');
+  const [filterLrigType, setFilterLrigType] = useState(defaultFilters.lrigType);
   const [filterClass, setFilterClass] = useState('');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ／キー）で絞る。判定はデッキの適合チェックと同じ `cardAllowedInFormat`（再録も見る）。
-  const [filterFormat, setFilterFormat] = useState<'' | DeckFormat>('');
+  const [filterFormat, setFilterFormat] = useState<'' | DeckFormat>(defaultFilters.format);
   // 🆕2026-11-30＝★／♡で絞る（選んだマークのどれかが付いているカード）。
   const [filterFavs, setFilterFavs] = useState<ReadonlySet<FavoriteMark>>(new Set());
 
@@ -204,14 +212,16 @@ export function CardSearchPanel({
     setPageState({ key: filterKey, page: next });
     if (searchListRef.current) searchListRef.current.scrollTop = 0;
   };
-  // 🆕絞込リセット＝検索語・タイプ・色・レベル・クラス・フォーマット・★♡・ページを初期値へ。
+  // 🆕絞込リセット＝検索語・タイプ・色・レベル・クラス・フォーマット・★♡・ページを初期値へ（デッキ編成では `defaultFilters` へ）。
   const resetSearchFilters = () => {
-    setSearch(''); setEffectSearch(''); setFilterTypes(new Set()); setFilterColors(new Set()); setFilterLevels(new Set()); setFilterCosts(new Set()); setFilterLrigType(''); setFilterClass(''); setFilterFormat('');
-    setFilterFavs(new Set()); setFilterBurst(new Set()); setFilterRestriction(new Set());
+    setSearch(''); setEffectSearch(''); setFilterTypes(new Set()); setFilterColors(new Set()); setFilterLevels(new Set()); setFilterCosts(new Set()); setFilterLrigType(defaultFilters.lrigType); setFilterClass(''); setFilterFormat(defaultFilters.format);
+    setFilterFavs(new Set()); setFilterBurst(new Set()); setFilterRestriction(new Set(defaultFilters.restriction));
     setPageState({ key: '', page: 0 });
     if (searchListRef.current) searchListRef.current.scrollTop = 0;
   };
-  const filtersActive = !!(search || effectSearch || filterTypes.size || filterColors.size || filterLevels.size || filterCosts.size || filterBurst.size || filterRestriction.size || filterLrigType || filterClass || filterFormat || filterFavs.size);
+  const filtersActive = !!(search || effectSearch || filterTypes.size || filterColors.size || filterLevels.size || filterCosts.size || filterBurst.size || filterClass || filterFavs.size
+    || filterRestriction.size !== defaultFilters.restriction.length || defaultFilters.restriction.some(v => !filterRestriction.has(v))
+    || filterLrigType !== defaultFilters.lrigType || filterFormat !== defaultFilters.format);
   const toggleIn = (value: string) => (prev: ReadonlySet<string>) => {
     const next = new Set(prev);
     if (next.has(value)) next.delete(value); else next.add(value);

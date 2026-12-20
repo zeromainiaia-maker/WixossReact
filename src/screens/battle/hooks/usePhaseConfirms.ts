@@ -7,6 +7,8 @@ export interface PhaseConfirmsState {
   showSetupLeaveConfirm: boolean;
   showEnergySkipConfirm: boolean;
   showGrowSkipConfirm: boolean;
+  /** メインフェイズに行動をしていない（`battle/mainPhaseAct.ts`） */
+  showMainSkipConfirm: boolean;
   showSigniAttackSkipConfirm: boolean;
   showMustAttackWarning: boolean;
   showLrigAttackSkipConfirm: boolean;
@@ -20,6 +22,7 @@ const initialState: PhaseConfirmsState = {
   showSetupLeaveConfirm: false,
   showEnergySkipConfirm: false,
   showGrowSkipConfirm: false,
+  showMainSkipConfirm: false,
   showSigniAttackSkipConfirm: false,
   showMustAttackWarning: false,
   showLrigAttackSkipConfirm: false,
@@ -35,6 +38,7 @@ export function usePhaseConfirms() {
     setShowSetupLeaveConfirm: set.showSetupLeaveConfirm,
     setShowEnergySkipConfirm: set.showEnergySkipConfirm,
     setShowGrowSkipConfirm: set.showGrowSkipConfirm,
+    setShowMainSkipConfirm: set.showMainSkipConfirm,
     setShowSigniAttackSkipConfirm: set.showSigniAttackSkipConfirm,
     setShowMustAttackWarning: set.showMustAttackWarning,
     setShowLrigAttackSkipConfirm: set.showLrigAttackSkipConfirm,

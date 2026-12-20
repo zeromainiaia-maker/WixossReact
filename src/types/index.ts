@@ -149,7 +149,7 @@ export interface Deck {
   /**
    * 🆕デッキフォーマット（カードプール）。判定は `utils/deckFormat.ts`。
    * ⚠**`undefined` は「未設定」＝この機能より前に作られたデッキ**で、そのときは**中身から推定**する
-   *   （`effectiveDeckFormat`）。新しく作るデッキには `'allstar'` を明示で入れる。
+   *   （`effectiveDeckFormat`）。新しく作るデッキは作成時に選んだフォーマットを持つ（2026-12-20）。
    */
   format?: import('../utils/deckFormat').DeckFormat;
   /** 作成者（CPU デッキが他人の公開デッキかを見分ける）。 */

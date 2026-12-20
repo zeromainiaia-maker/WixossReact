@@ -19,6 +19,7 @@ import { BattleLogPanel, numberedLogRows } from './battle/BattleLogPanel';
 import { collectContinuousGrantedKeywords } from '../engine/effectEngine';
 import { CpuDeckPickerBody, CpuDeckPickerTabs, useCpuDeckPicker } from './deck/CpuDeckPicker';
 import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
+import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import {
@@ -129,8 +130,8 @@ export default function SpectateScreen({ decks, cards, variantCards = [], folder
   const validCpuDecks = useMemo(() => {
     const byId = new Map<string, Deck>();
     for (const d of [...decks.filter(x => x.kind === 'cpu'), ...fetchedCpuDecks]) byId.set(d.id, d);
-    return [...byId.values()].filter(d => isPlayable(d, cardMap));
-  }, [decks, fetchedCpuDecks, cardMap]);
+    return [...byId.values()].map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex)).filter(d => isPlayable(d, cardMap));
+  }, [decks, fetchedCpuDecks, cardMap, variantNumIndex]);
   const pickerA = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);
   const pickerB = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);
 

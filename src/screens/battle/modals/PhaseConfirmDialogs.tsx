@@ -14,6 +14,8 @@ interface PhaseConfirmDialogsProps {
   setShowEnergySkipConfirm: Dispatch<SetStateAction<boolean>>;
   showGrowSkipConfirm: boolean;
   setShowGrowSkipConfirm: Dispatch<SetStateAction<boolean>>;
+  showMainSkipConfirm: boolean;
+  setShowMainSkipConfirm: Dispatch<SetStateAction<boolean>>;
   showUpkeepPayConfirm: boolean;
   showSigniAttackSkipConfirm: boolean;
   setShowSigniAttackSkipConfirm: Dispatch<SetStateAction<boolean>>;
@@ -32,7 +34,7 @@ interface PhaseConfirmDialogsProps {
 export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
   const { my, op, isMyTurn, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { showEnergySkipConfirm, setShowEnergySkipConfirm, showGrowSkipConfirm, setShowGrowSkipConfirm,
-    showUpkeepPayConfirm, showSigniAttackSkipConfirm, setShowSigniAttackSkipConfirm,
+    showMainSkipConfirm, setShowMainSkipConfirm, showUpkeepPayConfirm, showSigniAttackSkipConfirm, setShowSigniAttackSkipConfirm,
     showMustAttackWarning, setShowMustAttackWarning, showRemoveBlockedWarn, setShowRemoveBlockedWarn,
     showLrigAttackSkipConfirm, setShowLrigAttackSkipConfirm,
     growCandidates, doPhaseAdvance, handleUpkeepPay, handleUpkeepDecline } = p;
@@ -66,6 +68,42 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
                 戻る
               </button>
               <button onClick={() => { setShowEnergySkipConfirm(false); doPhaseAdvance(); }}
+                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
+                  border: 'none', backgroundColor: C.accent,
+                  color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
+                このまま進む
+              </button>
+            </div>
+          </div>
+        </div>,
+        document.body,
+      )}
+
+      {/* 🆕2026-12-20（ユーザー要望 `03fb4933`）＝メインフェイズに行動をしていない確認 */}
+      {showMainSkipConfirm && createPortal(
+        <div data-testid="main-skip-confirm" style={{
+          position: 'fixed', inset: 0, zIndex: 4000,
+          backgroundColor: 'rgba(0,0,0,0.85)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+        }}>
+          <div style={{
+            backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+            padding: '24px 20px', width: 'min(88vw, 320px)', textAlign: 'center',
+          }}>
+            <p style={{ color: C.text, fontSize: 15, fontWeight: 'bold', margin: '0 0 8px' }}>
+              メインフェイズに行動をしていません。
+            </p>
+            <p style={{ color: C.text, fontSize: 14, margin: '0 0 20px' }}>
+              このままアタックフェイズに入りますか？
+            </p>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button onClick={() => setShowMainSkipConfirm(false)}
+                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
+                  border: C.borderUI, backgroundColor: 'transparent',
+                  color: C.textDim, fontSize: 14, cursor: 'pointer' }}>
+                戻る
+              </button>
+              <button onClick={() => { setShowMainSkipConfirm(false); doPhaseAdvance(); }}
                 style={{ flex: 1, padding: '10px 0', borderRadius: 8,
                   border: 'none', backgroundColor: C.accent,
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>

@@ -269,7 +269,9 @@ import { buildVariantNumIndex, cardMatchesSearch, matchedVariantNums } from '../
 import { emptyFavorites, favoritesFromRows, matchesFavoriteFilter, withFavorite } from '../src/utils/cardFavorites';
 import { MISPRINT_CARDS, misprintDiff, misprintOfCard, misprintOfImgUrl, misprintOfNum, misprintSegments } from '../src/utils/misprint';
 import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ERRATUM_ART, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
-import { formatChecksLrigColor, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
+import { dropAssistRolesByFormat, dropAssistRolesOfRow } from '../src/utils/deckAssistFormat';
+import { markMainPhaseAct, needsMainPhaseSkipConfirm, MAIN_PHASE_ACT_MARK } from '../src/screens/battle/mainPhaseAct';
+import { formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
@@ -92774,7 +92776,8 @@ test('§5.7 S-5c 第2段 I/O の注入：実行関数（アシストグロウ）
 
   // 画面側は薄いラッパ＝本体を写経していない。
   const battle = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
-  ok(/performAssistGrowImpl\(card, side, costIndices, p, \{ bs, trigCtx: mkTrigCtx, io: screenIo \}\)/.test(battle),
+  ok(/performAssistGrowImpl\(card, side, costIndices, p, \{ bs, trigCtx: mkTrigCtx, io: actIo \}\)/.test(battle)
+    && /const actIo: BattleIo = \{ \.\.\.screenIo, commit: patch => persist\.commit\(markMainPhaseAct\(/.test(battle),
     '🔴画面のアシストグロウが共通の実行関数を通っていない');
   ok(!battle.includes('const assistGrowPay = planEnergyPayment('), '🔴アシストグロウの本体が画面側に残っている');
   // 🔴I/O の口は3つのまま（増やすほど画面から出せなくなる）。
@@ -93296,11 +93299,10 @@ test('ディーバ：色の異なるルリグの同時使用制限（Lv0 と同�
   ok(!lrigColorClash([tawil0W.CardNum, 'WXDi-P16-001A'], cardMap), '🔴ピース《NEXT GATE》をルリグとして色判定している');
   // ⑥ 追加の判定＝ディーバのデッキでは止まる・オールスターでは止まらない。
   eq(deckAddBlockReason(tawilW, diva([RIWATO0]), cardMap, vni), 'LRIG_COLOR_CLASH', '🔴ディーバのデッキに無色 Lv0 と同タイプの色付きルリグを入れられる');
-  // 🆕2026-12-15（ユーザー決定）＝ディーバ＋キー・オールスターにも掛ける／キー・キー＋レガシー・レガシーには掛けない。
-  for (const format of ['allstar', 'divakey'] as const) {
-    eq(deckAddBlockReason(tawilW, { format, mainDeck: [], lrigDeck: [RIWATO0] }, cardMap, vni), 'LRIG_COLOR_CLASH', `🔴${format} で色の制限が掛からない`);
-  }
-  for (const format of ['key', 'keylegacy', 'legacy'] as const) {
+  // 🆕2026-12-20（ユーザー報告 a3c15151）＝掛けるのはディーバとディーバ＋キーだけ（2026-12-15 はオールスターにも掛けていた）。
+  eq(deckAddBlockReason(tawilW, { format: 'divakey', mainDeck: [], lrigDeck: [RIWATO0] }, cardMap, vni), 'LRIG_COLOR_CLASH', '🔴divakey で色の制限が掛からない');
+  eq(deckAddBlockReason(tawilW, { format: 'allstar', mainDeck: [], lrigDeck: [RIWATO0] }, cardMap, vni), null, '🔴オールスターに色の制限が掛かっている');
+  for (const format of ['key', 'keylegacy', 'legacy', 'allstar'] as const) {
     ok(!formatChecksLrigColor(format), `🔴${format} に色の制限が掛かっている`);
   }
   ok(fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf-8').includes('formatChecksLrigColor(deckFormat)'), '🔴デッキ編集の警告がフォーマットの判定（formatChecksLrigColor）を使っていない');
@@ -97505,8 +97507,8 @@ test('デッキフォーマット: 画面の配線（追加可否・保存・CPU
 
   const app = fs.readFileSync(join(root, 'src/App.tsx'), 'utf-8');
   ok(app.includes('deck_format: updated.format ?? null'), '🔴フォーマットが DB へ保存されていない');
-  // 🆕2026-11-30（ユーザー決定）＝新しいデッキのフォーマットは「自動」（null）＝手動で変えない限り中身から推定。
-  ok(/deck_kind: kind, deck_format: null \}/.test(app) && !app.includes("deck_format: 'allstar'"), '🔴新しいデッキのフォーマットが「自動」（null）になっていない');
+  // 🆕2026-12-20（ユーザー要望 d63134b1）＝新しいデッキは作るときに選んだフォーマットとセンタールリグを持つ（旧＝「自動」・空のルリグデッキ）。
+  ok(app.includes('lrig_deck: [centerLrig]') && app.includes('deck_format: format, center_lrig: centerLrig'), '🔴新しいデッキが選んだフォーマット・センタールリグを持たない');
   eq(effectiveDeckFormat({ mainDeck: [], lrigDeck: [] }, cardMap, new Map()), 'allstar', '空のデッキの自動推定はオールスター（何でも入る）');
 
   const mm = fs.readFileSync(join(root, 'src/screens/MatchmakingScreen.tsx'), 'utf-8');
@@ -97517,6 +97519,66 @@ test('デッキフォーマット: 画面の配線（追加可否・保存・CPU
   ok(picker.includes('withAllLrigFolder('), '🔴「全員のルリグ」タイルが消えた');
   ok(mm.includes('variantNumIndex'), '🔴マッチングがフォーマット判定に避難先索引を使っていない');
   ok(picker.includes('randomCandidates.length > 0'), '🔴候補0のフォルダで対戦開始できる（空 id で部屋だけ出来て止まる）');
+});
+
+test('2026-12-20 フォーマットとアシスト左右：キー／キー＋レガシー／レガシーはセンターだけ（報告 a3c15151）', () => withSavedCursor(() => {
+  const PIRULUK0 = 'WD03-005', UMR0 = 'WDK09-005', TAWIL0 = 'WDK14-005';
+  const idx = new Map<string, string[]>();
+  const base = { mainDeck: [], lrigDeck: [PIRULUK0, UMR0, TAWIL0], centerLrig: PIRULUK0, assistLrigL: UMR0, assistLrigR: TAWIL0 };
+  for (const format of DECK_FORMATS) {
+    const uses = format === 'diva' || format === 'divakey' || format === 'allstar';
+    eq(formatUsesAssistLrig(format), uses, `🔴${format} のアシスト左右の可否が違う`);
+    const d = dropAssistRolesByFormat({ ...base, format }, cardMap, idx);
+    eq(JSON.stringify([d.centerLrig, d.assistLrigL, d.assistLrigR]), JSON.stringify(uses ? [PIRULUK0, UMR0, TAWIL0] : [PIRULUK0, null, null]), `🔴${format} のデッキの役が違う`);
+    const row = dropAssistRolesOfRow({ main_deck: [], lrig_deck: base.lrigDeck, center_lrig: PIRULUK0, assist_lrig_l: UMR0, assist_lrig_r: TAWIL0, deck_format: format }, cardMap, idx);
+    eq(JSON.stringify(resolveDeckLrigSetup(row.lrig_deck, lrigRolesOfRow(row), cardMap)), JSON.stringify({ centerIdx: 0, assistIdx: uses ? [1, 2] : null }), `🔴${format} の対戦開始時の配置が違う`);
+  }
+  // 未設定（自動）は中身から推定したフォーマットで決まる。
+  const keyDeck = { ...base, lrigDeck: [UMR0, TAWIL0], centerLrig: UMR0, assistLrigL: TAWIL0, assistLrigR: TAWIL0 };
+  eq(effectiveDeckFormat(keyDeck, cardMap, idx), 'key', '標本の前提が崩れた：キーだけのデッキ');
+  eq(dropAssistRolesByFormat(keyDeck, cardMap, idx).assistLrigL, null, '🔴自動判定でキーのデッキにアシストが残る');
+  const read = (p: string) => fs.readFileSync(join(root, p), 'utf-8');
+  const editor = read('src/screens/DeckEditorScreen.tsx');
+  eq((editor.match(/lrigRoles\.map\(/g) ?? []).length, 2, '🔴役のボタンがフォーマットで絞られていない（行・画像の2か所）');
+  ok(!editor.includes("['center', 'assist_l', 'assist_r'] as const"), '🔴役のボタンが常に3つ出る書き方が残っている');
+  const battle = read('src/screens/BattleScreen.tsx');
+  ok(battle.includes('setMyDeckData(dropAssist(') && battle.includes('setCpuDeckData(dropAssist('), '🔴対戦の読み込みがアシストの指定を外していない（自分・CPU）');
+  ok(read('src/screens/battle/hooks/useBattleSession.ts').includes('deck_format,'), '🔴対戦がデッキのフォーマットを読んでいない');
+  for (const f of ['App', 'screens/MatchmakingScreen', 'screens/DebugBattleScreen', 'screens/SpectateScreen']) ok(read(`src/${f}.tsx`).includes('dropAssistRolesByFormat(d, cardMap'), `🔴${f} がアシストの指定を外していない`);
+}));
+
+test('2026-12-20 デッキ作成で名前・フォーマット・センタールリグを選ぶ／絞り込みの初期設定（報告 d63134b1・5d25e03e）', () => {
+  const read = (p: string) => fs.readFileSync(join(root, p), 'utf-8');
+  const modal = read('src/screens/deck/NewDeckModal.tsx');
+  ok(modal.indexOf('>デッキ名<') < modal.indexOf('>デッキフォーマット<') && modal.indexOf('>デッキフォーマット<') < modal.indexOf('>センタールリグ<'), '🔴作成の順番が 名前→フォーマット→センタールリグ でない');
+  ok(modal.includes("name.trim() !== '' && format !== null && !!center"), '🔴フォーマットかセンタールリグを選ばずに作れる');
+  ok(modal.includes('deckAddBlockReason(c, { format, mainDeck: [], lrigDeck: [] }, cardMap, variantNumIndex) === null'), '🔴候補がフォーマットで絞られていない');
+  const panel = read('src/screens/deck/CardSearchPanel.tsx');
+  for (const k of ['useState(defaultFilters.lrigType)', "useState<'' | DeckFormat>(defaultFilters.format)", 'new Set(defaultFilters.restriction))', 'filterLrigType !== defaultFilters.lrigType', 'filterFormat !== defaultFilters.format']) ok(panel.includes(k), `🔴絞り込みの初期設定が効いていない：${k}`);
+  ok(!/\|\| filterLrigType \|\||\|\| filterFormat \|\|/.test(panel), '🔴初期設定のままでもリセットが押せる');
+  const editor = read('src/screens/DeckEditorScreen.tsx');
+  ok(editor.includes('defaultFilters={searchDefaults}') && editor.includes("restriction: ['no']"), '🔴デッキ編成が初期設定を渡していない');
+  ok(!read('src/screens/CardListScreen.tsx').includes('defaultFilters'), 'カード一覧の初期値は変えない');
+});
+
+test('2026-12-20 メインフェイズに行動をしないままアタックフェイズへ進むと確認する（報告 03fb4933）', () => {
+  const st = (actions_done: string[]) => ({ actions_done }) as unknown as import('../src/types').PlayerState;
+  const bs = { turn_phase: 'MAIN', active_user_id: 'H', host_id: 'H' } as const;
+  ok(needsMainPhaseSkipConfirm('MAIN', []) && needsMainPhaseSkipConfirm('MAIN', ['ENERGY', 'GROW']), '🔴エナチャージとグロウだけの回に確認が出ない');
+  const r = markMainPhaseAct({ host_state: st(['GROW']) }, bs, 'H');
+  ok(!needsMainPhaseSkipConfirm('MAIN', r.host_state!.actions_done), '🔴行動した後も確認が出る');
+  eq(markMainPhaseAct(r, bs, 'H').host_state!.actions_done!.length, 2, '印が増え続ける');
+  const guest = markMainPhaseAct({ guest_state: st([]) }, { ...bs, active_user_id: 'G' }, 'G');
+  ok(guest.guest_state!.actions_done!.includes(MAIN_PHASE_ACT_MARK), '🔴ゲストの行動に印が付かない');
+  // 反転＝ほかのフェイズ・相手のターン・相手の盤面だけの更新には付けない。
+  eq(markMainPhaseAct({ host_state: st([]) }, { ...bs, turn_phase: 'ATTACK_ARTS' }, 'H').host_state!.actions_done!.length, 0, '別のフェイズで印が付いた');
+  eq(markMainPhaseAct({ host_state: st([]) }, { ...bs, active_user_id: 'G' }, 'H').host_state!.actions_done!.length, 0, '相手のターンで印が付いた');
+  eq(markMainPhaseAct({ guest_state: st([]) }, bs, 'H').guest_state!.actions_done!.length, 0, '相手の盤面に印が付いた');
+  for (const p of ['GROW', 'ENERGY', 'ATTACK_SIGNI', 'END']) ok(!needsMainPhaseSkipConfirm(p, []), `${p} で確認が出る`);
+  const battle = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf-8');
+  eq((battle.match(/actCtx\(\)/g) ?? []).length, 9, '🔴行動の実行関数のどれかが印を付けていない（召喚・アーツ・キー/ピース・キー【起】・スペル・シグニ【起】・手札/トラッシュ【起】・ルリグ【起】）');
+  ok(battle.includes('{ bs, trigCtx: mkTrigCtx, io: actIo }') && (battle.match(/actIo\.commit\(/g) ?? []).length === 7, '🔴アシストグロウ・リムーブ・場に出すときの支払いなどが印を付けていない');
+  ok(battle.includes('needsMainPhaseSkipConfirm(bs.turn_phase, my.actions_done)'), '🔴フェイズを進めるボタンが確認していない');
 });
 
 // ── 第421バッチ（2026-09-20）＝§5.7 `S-23`（本物のデッキで CPU を測る）────────────────
@@ -101929,11 +101991,11 @@ test('2026-10-01 デッキ編成の検索＝カード効果で絞り込む（部
   ok(src.includes('cardMatchesEffectSearch(c, effectSearch)') && src.includes('data-testid="search-effect"'), '🔴効果検索の欄が絞り込みに入っていない');
   ok(src.includes('data-testid="search-next-page"') && src.includes('data-testid="search-prev-page"') && !src.includes('filteredCards.slice(0, 200)'),
     '🔴検索結果が先頭200件で打ち切られている（ページ送りが無い）');
-  ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterTypes\(new Set\(\)\); setFilterColors\(new Set\(\)\); setFilterLevels\(new Set\(\)\); setFilterCosts\(new Set\(\)\); setFilterLrigType\(''\); setFilterClass\(''\);/.test(src)
+  ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterTypes\(new Set\(\)\); setFilterColors\(new Set\(\)\); setFilterLevels\(new Set\(\)\); setFilterCosts\(new Set\(\)\); setFilterLrigType\(defaultFilters\.lrigType\); setFilterClass\(''\);/.test(src)
     && src.includes('data-testid="search-reset"'), '🔴絞込リセットがすべての条件を戻していない');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ）で絞る＝判定はデッキの適合チェックと同じ関数（再録も見る）。
   ok(src.includes('data-testid="search-format"') && src.includes('if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;'), '🔴フォーマットの絞り込みが無い／適合チェックと別の判定を使っている');
-  ok(src.includes("setFilterClass(''); setFilterFormat('');") && /filterClass, filterFormat[,\]][^\n]*\.join/.test(src), '🔴フォーマットの絞り込みがリセット／ページ送りのキーに入っていない');
+  ok(src.includes("setFilterClass(''); setFilterFormat(defaultFilters.format);") && /filterClass, filterFormat[,\]][^\n]*\.join/.test(src), '🔴フォーマットの絞り込みがリセット／ページ送りのキーに入っていない');
   // 🆕同日＝絞り込み条件のエリアを折り畳める（畳んでも条件は保つ＝検索欄は消すが state は残す）
   ok(src.includes('data-testid="search-filters-collapse"') && src.includes('data-testid="search-filters-expand"') && src.includes('{filtersCollapsed ? ('),
     '🔴絞り込み条件の折り畳み／展開ボタンが無い');

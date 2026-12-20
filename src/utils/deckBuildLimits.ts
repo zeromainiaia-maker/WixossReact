@@ -219,7 +219,7 @@ export function deckAddBlockReason(
     }
     // 🆕ディーバ＝色の異なるルリグの同時使用制限。⚠入れる前から食い違っているデッキ（フォーマットを後から
     //   ディーバにした等）で無関係の札まで止めないよう、**この札が絡む食い違い**だけを見る。
-    // 2026-12-15＝ディーバ＋キー・オールスターにも掛ける（`formatChecksLrigColor`）。
+    // 掛けるのはディーバとディーバ＋キーだけ（`formatChecksLrigColor`）。
     if (formatChecksLrigColor(format) && lrigColorClash([...deck.lrigDeck, card.CardNum], cardMap, card.CardNum)) return 'LRIG_COLOR_CLASH';
     const extraCount = deck.lrigDeck.filter(n => { const c = cardMap.get(n); return c && isExtraLrigCard(c); }).length;
     if (isExtraLrigCard(card)) {

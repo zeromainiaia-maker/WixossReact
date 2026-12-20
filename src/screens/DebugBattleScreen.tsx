@@ -7,6 +7,7 @@ import { supabase } from '../supabaseClient';
 import type { User } from '@supabase/supabase-js';
 import type { CardData, Deck } from '../types';
 import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
+import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { DECK_KIND_JA, deckKindOf, type DeckKind } from '../utils/deckFolders';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
 import { buildVariantNumIndex } from '../utils/cardSearch';
@@ -59,8 +60,8 @@ export default function DebugBattleScreen({ user, decks, cards, variantCards, fo
   const playableCpu = useMemo(() => {
     const byId = new Map<string, Deck>();
     for (const d of [...decks.filter(x => deckKindOf(x) === 'cpu'), ...fetchedCpuDecks]) byId.set(d.id, d);
-    return [...byId.values()].filter(isPlayable);
-  }, [decks, fetchedCpuDecks, cardMap]); // eslint-disable-line react-hooks/exhaustive-deps
+    return [...byId.values()].map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex)).filter(isPlayable);
+  }, [decks, fetchedCpuDecks, cardMap, variantNumIndex]); // eslint-disable-line react-hooks/exhaustive-deps
   /** いま開いているタブ（左＝自分のデッキ／右＝CPUデッキ）。1P と 2P で別々に持つ。 */
   const [kindTab, setKindTab] = useState<Record<'P1' | 'P2', DeckKind>>({ P1: 'player', P2: 'player' });
   const [step, setStep] = useState<'P1' | 'P2' | 'BATTLE'>(resumeRoom ? 'BATTLE' : 'P1');

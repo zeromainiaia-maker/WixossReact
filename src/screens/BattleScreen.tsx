@@ -38,6 +38,8 @@ interface Props {
   roomId: string;
   myDeckId: string;
   cards: CardData[];
+  /** 🆕2026-12-20＝再録・別絵柄（デッキのフォーマットの推定に使う）。 */
+  variantCards: CardData[];
   onBack: () => void;
   /** 🆕2026-12-15＝デバッグ対戦（右上に「デバッグ用」ボタン＝`battle/debugActions.ts`）。 */
   debugMode?: boolean;
@@ -103,6 +105,9 @@ import {useArtsModal} from './battle/hooks/useArtsModal';
 import {useSpellCast} from './battle/hooks/useSpellCast';
 import {useKeyModals} from './battle/hooks/useKeyModals';
 import {useAssistModals} from './battle/hooks/useAssistModals';
+import {markMainPhaseAct, needsMainPhaseSkipConfirm} from './battle/mainPhaseAct';
+import {dropAssistRolesOfRow} from '../utils/deckAssistFormat';
+import {buildVariantNumIndex} from '../utils/cardSearch';
 import {usePhaseConfirms} from './battle/hooks/usePhaseConfirms';
 import {useSigniOnPlayCost} from './battle/hooks/useSigniOnPlayCost';
 import {useSigniActivated} from './battle/hooks/useSigniActivated';
@@ -189,7 +194,7 @@ import {applyDebugAction, debugInstanceId, type DebugActionId} from './battle/de
 import {DebugActionsModal} from './battle/modals/DebugActionsModal';
 
 // ─── メインコンポーネント ────────────────────────────────────────────
-export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, debugMode = false, debugPoolCards }: Props) {
+export default function BattleScreen({ user, roomId, myDeckId, cards, variantCards, onBack, debugMode = false, debugPoolCards }: Props) {
   /** 🆕2026-12-16＝デバッグ対戦の並べ方（縦／横）の切り替え＝並べているのは親の画面（`DebugBattleScreen`）なので合図を送るだけ。 */
   const debugLayoutToggle = () => window.parent.postMessage(DEBUG_FRAME_LAYOUT_MESSAGE, window.location.origin);
   const leavingRef = useRef(false);
@@ -215,6 +220,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
   const {
     showEndConfirm, setShowEndConfirm, showSetupLeaveConfirm, setShowSetupLeaveConfirm,
     showEnergySkipConfirm, setShowEnergySkipConfirm, showGrowSkipConfirm, setShowGrowSkipConfirm,
+    showMainSkipConfirm, setShowMainSkipConfirm,
     showSigniAttackSkipConfirm, setShowSigniAttackSkipConfirm, showMustAttackWarning, setShowMustAttackWarning,
     showLrigAttackSkipConfirm, setShowLrigAttackSkipConfirm, showUpkeepPayConfirm, setShowUpkeepPayConfirm,
     showRemoveBlockedWarn, setShowRemoveBlockedWarn,
@@ -528,6 +534,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
   }, [bs?.host_state?.hand?.length, bs?.guest_state?.hand?.length, bs?.host_state?.life_cloth?.length, bs?.guest_state?.life_cloth?.length, bs?.host_state?.coins, bs?.guest_state?.coins, bs?.global_phase, bs?.rewind_request?.status]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    // 🆕2026-12-20＝キー／キー＋レガシー／レガシーのデッキはアシスト左右を置かない（`utils/deckAssistFormat.ts`）。
+    const deckCardMap = new Map(cards.map(c => [c.CardNum, c] as const));
+    const variantIdx = buildVariantNumIndex(variantCards);
+    const dropAssist = <T extends NonNullable<typeof myDeckData>>(row: T): T => dropAssistRolesOfRow(row, deckCardMap, variantIdx);
     persist.fetchState()
       .then(({ data, error }) => {
         if (error) console.error('battle_states 取得エラー:', error.message);
@@ -540,7 +550,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
                 if (!rd?.guest_deck_id) return;
                 const { data: dd } = await supabase.from('decks')
                   .select(DECK_DATA_COLUMNS).eq('id', rd.guest_deck_id).single();
-                if (dd) setCpuDeckData(dd as unknown as NonNullable<typeof cpuDeckData>);
+                if (dd) setCpuDeckData(dropAssist(dd as unknown as NonNullable<typeof cpuDeckData>));
               });
           }
         }
@@ -548,9 +558,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
 
     supabase.from('decks').select(DECK_DATA_COLUMNS).eq('id', myDeckId).single()
       .then(({ data }) => {
-        if (data) setMyDeckData(data as unknown as NonNullable<typeof myDeckData>);
+        if (data) setMyDeckData(dropAssist(data as unknown as NonNullable<typeof myDeckData>));
       });
-  }, [roomId, myDeckId]);
+  }, [roomId, myDeckId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!bs) return;
@@ -2303,6 +2313,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
     bs, cardMap: battleCardMap, effectsMap, baseEffectsMap, cards: battleCards, userId: user.id, isHost, effectivePowers,
     trigCtx: mkTrigCtx, collectBoardDiff: collectBoardDiffTriggers, io: screenIo,
   });
+  /** 🆕2026-12-20＝**自分が始める行動**（召喚・アーツ・スペル・【起】…）用＝書く盤面に「メインフェイズに行動した」印を付ける（`battle/mainPhaseAct.ts`）。 */
+  const actIo: BattleIo = { ...screenIo, commit: patch => persist.commit(markMainPhaseAct(patch, bs, user.id)) };
+  const actCtx = (): PerformCtx => ({ ...performCtx(), io: actIo });
 
   /**
    * 🆕**フェイズ遷移先を基準にした `TrigCtx`**（2026-09-02・§5.3 `O-72`）。
@@ -2446,6 +2459,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
           return;
         }
       }
+    }
+    // 🆕2026-12-20（ユーザー要望 `03fb4933`）＝メインフェイズに何もしていなければ確認する。
+    if (needsMainPhaseSkipConfirm(bs.turn_phase, my.actions_done)) {
+      setShowMainSkipConfirm(true);
+      return;
     }
     if (bs.turn_phase === 'ATTACK_SIGNI') {
       const signiDown   = my.field.signi_down   ?? [false, false, false];
@@ -2689,7 +2707,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
     //   手札から追加で召喚できてしまった）。移設前はこの2つが `performSummonSigni` の本体にあった。
     closeSummonModals: () => { setPendingSigniSummon(null); setPendingResonaSummon(null); },
     openOnPlayCost: setPendingSigniOnPlayCost,
-  }, performCtx());
+  }, actCtx());
 
 
   const handleSummonSigni = async (
@@ -2818,9 +2836,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       if (rm.entries.length > 0) {
         const existing = bs?.effect_stack ?? null;
         const stack = existing ? pushToStack(existing, rm.entries) : initStack(user.id, rm.entries);
-        await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: rm.me, opp: oppUsage, effectStack: stack }));
+        await actIo.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: rm.me, opp: oppUsage, effectStack: stack }));
       } else {
-        await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: rm.me, opp: oppUsage }));
+        await actIo.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: rm.me, opp: oppUsage }));
       }
     } finally {
       setLoading(false);
@@ -2832,7 +2850,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
   const performArts = (
     a0: Parameters<typeof performArtsImpl>[0], a1: Parameters<typeof performArtsImpl>[1],
     a2: Parameters<typeof performArtsImpl>[2],
-  ) => performArtsImpl(a0, a1, { ...a2, closeZoneModal: () => setCloseZoneSignal(s => s + 1) }, performCtx());
+  ) => performArtsImpl(a0, a1, { ...a2, closeZoneModal: () => setCloseZoneSignal(s => s + 1) }, actCtx());
 
 
   /** 人間UI（`ArtsModal` / ルリグデッキのカード詳細）から呼ぶ薄いラッパー。本体は `performArts`。 */
@@ -2860,7 +2878,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
     a0: Parameters<typeof performKeyPieceImpl>[0], a1: Parameters<typeof performKeyPieceImpl>[1],
     a2: Parameters<typeof performKeyPieceImpl>[2],
   ) => performKeyPieceImpl(a0, a1,
-    { ...a2, closeZoneModal: () => setCloseZoneSignal(s => s + 1), closeKeyModal, growForMayu: executeGrow }, performCtx());
+    { ...a2, closeZoneModal: () => setCloseZoneSignal(s => s + 1), closeKeyModal, growForMayu: executeGrow }, actCtx());
 
 
   /** 人間UI（`KeyUseModal`）から呼ぶ薄いラッパー。本体は `performKeyPiece`。 */
@@ -2898,13 +2916,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       actor: my, opponent: op,
       actorId: user.id, actorKey: isHost ? 'host_state' : 'guest_state',
       energyPayPool: myEnergyPayPool,
-    }, performCtx());
+    }, actCtx());
   };
 
   // ── アシストルリグ グロウ ──
   // 🆕§5.7 `S-5c` 第2段＝本体は `controller/performAssistGrow.ts`（I/O 注入）。ここは材料を渡すだけ。
   const performAssistGrow = (card: CardData, side: 'l' | 'r', costIndices: Set<number>, p: Parameters<typeof performAssistGrowImpl>[3]) =>
-    performAssistGrowImpl(card, side, costIndices, p, { bs, trigCtx: mkTrigCtx, io: screenIo });
+    performAssistGrowImpl(card, side, costIndices, p, { bs, trigCtx: mkTrigCtx, io: actIo });
 
 
   const executeAssistGrow = async (card: CardData, side: 'l' | 'r', costIndices: Set<number>, useUnderSub?: boolean) => {
@@ -2938,7 +2956,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
     card: Parameters<typeof performSpellImpl>[0],
     sel: Parameters<typeof performSpellImpl>[1],
     p: Parameters<typeof performSpellImpl>[2],
-  ) => performSpellImpl(card, sel, p, performCtx());
+  ) => performSpellImpl(card, sel, p, actCtx());
 
 
   /** 人間UI（`SpellCastModal`）から呼ぶ薄いラッパー。本体は `performSpell`。 */
@@ -3033,7 +3051,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       };
       const existing = bs.effect_stack ?? null;
       const stack = existing ? pushToStack(existing, [entry]) : initStack(bs.active_user_id ?? user.id, [entry]);
-      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: nextMy, effectStack: stack }));
+      await actIo.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: nextMy, effectStack: stack }));
     } finally {
       setLoading(false);
     }
@@ -3846,7 +3864,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
   };
 
   // 🆕§5.7 `S-5c` 第2段＝本体は `controller/performSigniActivated.ts`（I/O 注入）。ここは材料を渡すだけ。
-  const performSigniActivated = (a0: Parameters<typeof performSigniActivatedImpl>[0], a1: Parameters<typeof performSigniActivatedImpl>[1], a2: Parameters<typeof performSigniActivatedImpl>[2], a3: Parameters<typeof performSigniActivatedImpl>[3]) => performSigniActivatedImpl(a0, a1, a2, a3, performCtx());
+  const performSigniActivated = (a0: Parameters<typeof performSigniActivatedImpl>[0], a1: Parameters<typeof performSigniActivatedImpl>[1], a2: Parameters<typeof performSigniActivatedImpl>[2], a3: Parameters<typeof performSigniActivatedImpl>[3]) => performSigniActivatedImpl(a0, a1, a2, a3, actCtx());
 
 
   /** 人間UI（`SigniActivatedModal`）から呼ぶ薄いラッパー。判定・実行の本体は `performSigniActivated`。 */
@@ -3901,7 +3919,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
         ? pushToStack(existingStack, [entry])
         : initStack(turnPlayerId, [entry]);
       const stateKey = isHost ? 'host_state' : 'guest_state';
-      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: paid, effectStack: newStack, clearPending: true }));
+      await actIo.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: paid, effectStack: newStack, clearPending: true }));
     } finally {
       setLoading(false);
     }
@@ -3923,7 +3941,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
   ) => {
     if (!actorCtx && loading) return;
     await executeHandActivatedImpl(cardNum, handIndex, effect, selections,
-      actorCtx ?? humanOffFieldActor(), performCtx(), actorCtx ? undefined : { close: closeHandActivated });
+      actorCtx ?? humanOffFieldActor(), actCtx(), actorCtx ? undefined : { close: closeHandActivated });
   };
 
 
@@ -3935,7 +3953,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
   ) => {
     if (!actorCtx && loading) return;
     await executeTrashActivatedImpl(cardNum, effect, costIndices, discardIndices, exceedIndices, trashExileIndices,
-      actorCtx ?? humanOffFieldActor(), performCtx(), actorCtx ? undefined : { close: closeTrashActivated, virusZones });
+      actorCtx ?? humanOffFieldActor(), actCtx(), actorCtx ? undefined : { close: closeTrashActivated, virusZones });
   };
 
 
@@ -3959,7 +3977,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       const cardName = battleCardMap.get(cardNum)?.CardName ?? cardNum;
       appendBattleLogs([`【起】ガードシグニ（${cardName}）を捨て→ルリグバリア+1（計${countBarrierTokens(fzGBA, LRIG_BARRIER_CARD)}）`]);
       const stateKey = isHost ? 'host_state' : 'guest_state';
-      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: paid }));
+      await actIo.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: paid }));
     } finally {
       setLoading(false);
     }
@@ -4011,7 +4029,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
     }
     const stateKey = isHost ? 'host_state' : 'guest_state';
     if (entries.length === 0) {
-      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: placedState }));
+      await actIo.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: placedState }));
       return;
     }
     const turnPlayerId = bs.active_user_id ?? user.id;
@@ -4019,7 +4037,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
     const newStack = existingStack
       ? pushToStack(existingStack, entries)
       : initStack(turnPlayerId, entries);
-    await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: placedState, effectStack: newStack, clearPending: true }));
+    await actIo.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: placedState, effectStack: newStack, clearPending: true }));
   };
 
   const executeSigniOnPlayCost = async (
@@ -4119,7 +4137,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
   };
 
   // 🆕§5.7 `S-5c` 第2段＝本体は `controller/performLrigActivated.ts`（I/O 注入）。ここは材料を渡すだけ。
-  const performLrigActivated = (a0: Parameters<typeof performLrigActivatedImpl>[0], a1: Parameters<typeof performLrigActivatedImpl>[1], a2: Parameters<typeof performLrigActivatedImpl>[2]) => performLrigActivatedImpl(a0, a1, a2, performCtx());
+  const performLrigActivated = (a0: Parameters<typeof performLrigActivatedImpl>[0], a1: Parameters<typeof performLrigActivatedImpl>[1], a2: Parameters<typeof performLrigActivatedImpl>[2]) => performLrigActivatedImpl(a0, a1, a2, actCtx());
 
 
   /** 人間UI（`LrigGrantedModal`）から呼ぶ薄いラッパー。本体は `performLrigActivated`。 */
@@ -4286,7 +4304,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, onBack, de
       }} toggleCutinCostCard={toggleCutinCost} />
 
       {/* フェイズ進行の小型確認ダイアログ群（エナチャージ/グロウ/UPKEEP/シグニアタック/強制攻撃警告/リムーブ封じ/ルリグアタック） */}
-      <PhaseConfirmDialogs ctx={modalCtx} showEnergySkipConfirm={showEnergySkipConfirm} setShowEnergySkipConfirm={setShowEnergySkipConfirm} showGrowSkipConfirm={showGrowSkipConfirm} setShowGrowSkipConfirm={setShowGrowSkipConfirm} showUpkeepPayConfirm={showUpkeepPayConfirm} showSigniAttackSkipConfirm={showSigniAttackSkipConfirm} setShowSigniAttackSkipConfirm={setShowSigniAttackSkipConfirm} showMustAttackWarning={showMustAttackWarning} setShowMustAttackWarning={setShowMustAttackWarning} showRemoveBlockedWarn={showRemoveBlockedWarn} setShowRemoveBlockedWarn={setShowRemoveBlockedWarn} showLrigAttackSkipConfirm={showLrigAttackSkipConfirm} setShowLrigAttackSkipConfirm={setShowLrigAttackSkipConfirm} growCandidates={growCandidates} doPhaseAdvance={doPhaseAdvance} handleUpkeepPay={handleUpkeepPay} handleUpkeepDecline={handleUpkeepDecline} />
+      <PhaseConfirmDialogs ctx={modalCtx} showEnergySkipConfirm={showEnergySkipConfirm} setShowEnergySkipConfirm={setShowEnergySkipConfirm} showGrowSkipConfirm={showGrowSkipConfirm} setShowGrowSkipConfirm={setShowGrowSkipConfirm} showMainSkipConfirm={showMainSkipConfirm} setShowMainSkipConfirm={setShowMainSkipConfirm} showUpkeepPayConfirm={showUpkeepPayConfirm} showSigniAttackSkipConfirm={showSigniAttackSkipConfirm} setShowSigniAttackSkipConfirm={setShowSigniAttackSkipConfirm} showMustAttackWarning={showMustAttackWarning} setShowMustAttackWarning={setShowMustAttackWarning} showRemoveBlockedWarn={showRemoveBlockedWarn} setShowRemoveBlockedWarn={setShowRemoveBlockedWarn} showLrigAttackSkipConfirm={showLrigAttackSkipConfirm} setShowLrigAttackSkipConfirm={setShowLrigAttackSkipConfirm} growCandidates={growCandidates} doPhaseAdvance={doPhaseAdvance} handleUpkeepPay={handleUpkeepPay} handleUpkeepDecline={handleUpkeepDecline} />
 
       {/* エンドフェイズ：手札上限超過時の捨て選択 */}
       <EndDiscardModal ctx={modalCtx} pendingEndDiscard={pendingEndDiscard} selectedEndDiscard={selectedEndDiscard} setSelectedEndDiscard={setSelectedEndDiscard} confirmEndDiscard={confirmEndDiscard} />

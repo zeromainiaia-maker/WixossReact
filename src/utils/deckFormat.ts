@@ -42,10 +42,18 @@ export const DECK_FORMAT_JA: Record<DeckFormat, string> = {
 
 /**
  * ルリグの色の同時使用制限（`lrigColorClash`）を掛けるフォーマット。
- * 2026-12-15（ユーザー決定）＝ディーバに加えてディーバ＋キー・オールスターにも掛ける（キー・キー＋レガシー・レガシーには掛けない）。
+ * 🆕2026-12-20（ユーザー報告 `a3c15151`）＝**ディーバとディーバ＋キーだけ**（2026-12-15 はオールスターにも掛けていた）。
  */
 export function formatChecksLrigColor(format: DeckFormat): boolean {
-  return format === 'diva' || format === 'divakey' || format === 'allstar';
+  return format === 'diva' || format === 'divakey';
+}
+
+/**
+ * 🆕2026-12-20（ユーザー報告 `a3c15151`）＝**アシスト左右のルリグを使えるフォーマットか**。
+ * キー・キー＋レガシー・レガシーでは場に出せない（センターだけ）＝編成で指定できない・ボタンも出さない。
+ */
+export function formatUsesAssistLrig(format: DeckFormat): boolean {
+  return format !== 'key' && format !== 'keylegacy' && format !== 'legacy';
 }
 
 /** フォーマットが入れてよいプール（オールスターは全部）。 */
@@ -175,7 +183,7 @@ export function detectDeckFormat(
 /**
  * **実効フォーマット**＝明示設定があればそれ、無ければ中身からの推定。
  * 🔑**`format` が無いのは「このフォーマット機能より前に作られたデッキ」**＝DB を書き戻さずに分類できるようにしてある
- *   （新しく作るデッキには `allstar` を明示で入れる＝空のデッキが推定で勝手に縛られないため）。
+ *   （新しく作るデッキは作成時に選んだフォーマットを持つ＝2026-12-20）。
  */
 export function effectiveDeckFormat(
   deck: Pick<Deck, 'format' | 'mainDeck' | 'lrigDeck'>,

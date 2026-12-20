@@ -17,11 +17,12 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import type { CardData, Deck } from '../types';
 import { applyFolderReorder, deckKindOf, folderLrigTypeCards, folderThumbnailOf, groupDecksByFolder, groupDecksByFormat, withEmptyLrigFolders, DECK_KIND_JA, type DeckKind } from '../utils/deckFolders';
-import { effectiveDeckFormat } from '../utils/deckFormat';
+import { effectiveDeckFormat, type DeckFormat } from '../utils/deckFormat';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { DeckFolderGrid, DeckFolderHeader, DeckFormatGroups, useLastOpenedFolder } from './deck/DeckFolderGrid';
 import { DeckThumbnail } from './deck/DeckThumbnail';
+import { NewDeckModal } from './deck/NewDeckModal';
 
 interface Props {
   /** 自分のデッキ全部（`player` と `cpu` の両方）。表示はタブの種類で絞る。 */
@@ -34,7 +35,7 @@ interface Props {
   /** 開いているフォルダ＝フォルダ名（ルリグタイプ）。 */
   openFolder: string | null;
   onChangeView: (kind: DeckKind, openFolder: string | null) => void;
-  onCreateDeck?: (name: string, kind: DeckKind) => void;
+  onCreateDeck?: (name: string, kind: DeckKind, format: DeckFormat, centerLrig: string) => void;
   onEditDeck?: (id: string) => void;
   onReorderDecks?: (reordered: Deck[]) => void;
   /** 🆕フォルダのサムネイル（キー＝`folderThumbKey(kind, name)` → カード番号）と、その保存。 */
@@ -92,7 +93,6 @@ function SortableDeckCard({ deck, cardMap, isCpuKind, isSortMode, onClick }: Sor
 export default function DeckListScreen({ decks, cards, variantCards, kind, openFolder, onChangeView, onCreateDeck, onEditDeck, onReorderDecks, folderThumbnails, onSetFolderThumbnail, onBack }: Props) {
   const [showFolderThumb, setShowFolderThumb] = useState(false);
   const [showModal, setShowModal] = useState(false);
-  const [nameInput, setNameInput] = useState('');
   const [isSortMode, setIsSortMode] = useState(false);
   const [localDecks, setLocalDecks] = useState<Deck[]>(decks);
 
@@ -129,14 +129,6 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
     onReorderDecks?.(reordered);
   };
 
-  const handleCreate = () => {
-    const trimmed = nameInput.trim();
-    if (!trimmed) return;
-    onCreateDeck?.(trimmed, kind);
-    setShowModal(false);
-    setNameInput('');
-  };
-
   // 親からdecksが更新されたら同期（新規作成・削除後）
   // ⚠**レンダー中に調整する形**にしてある（`useEffect` + `setLocalDecks` は
   //   eslint `react-hooks/set-state-in-effect` の error＝カスケードレンダーになる）。
@@ -165,7 +157,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
       <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '16px' }}>
         <button onClick={onBack} style={backButtonStyle}>← 戻る</button>
         <h2 style={{ fontSize: '20px', color: accent }}>デッキ一覧</h2>
-        <button onClick={() => { setNameInput(''); setShowModal(true); }} style={{ ...createButtonStyle, backgroundColor: accent }} disabled={isSortMode}>
+        <button onClick={() => { setShowModal(true); }} style={{ ...createButtonStyle, backgroundColor: accent }} disabled={isSortMode}>
           ＋ {isCpuKind ? 'CPUデッキを作成' : '新規作成'}
         </button>
         {current && current.decks.length > 1 && (
@@ -215,7 +207,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
           )}
           {current.decks.length === 0 && (
             <p data-testid="folder-empty" style={{ color: '#666', textAlign: 'center', marginTop: 40, fontSize: 13 }}>
-              このルリグのデッキはまだありません。「＋ {isCpuKind ? 'CPUデッキを作成' : '新規作成'}」で作り、デッキ編成の「ルリグ」タブでセンターにこのルリグを指定すると、ここに入ります。
+              このルリグのデッキはまだありません。「＋ {isCpuKind ? 'CPUデッキを作成' : '新規作成'}」で、センタールリグにこのルリグを選んで作ると、ここに入ります。
             </p>
           )}
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -240,27 +232,9 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
       )}
 
       {showModal && (
-        <div
-          onClick={() => setShowModal(false)}
-          style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}
-        >
-          <div onClick={e => e.stopPropagation()} style={{ backgroundColor: '#1a1a2e', borderRadius: '12px', padding: '24px', width: '300px', border: '1px solid #333' }}>
-            <h3 style={{ marginBottom: '16px', fontSize: '16px' }}>{isCpuKind ? 'CPUデッキ名を入力' : 'デッキ名を入力'}</h3>
-            <input
-              value={nameInput}
-              onChange={e => setNameInput(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && handleCreate()}
-              placeholder="デッキ名"
-              autoFocus
-              style={{ width: '100%', padding: '10px', borderRadius: '6px', border: '1px solid #444', backgroundColor: '#0a0a0f', color: '#fff', fontSize: '14px', boxSizing: 'border-box' }}
-            />
-            <p style={{ fontSize: 11, color: '#888', margin: '8px 0 0' }}>フォルダはデッキ編成の「ルリグ」タブで指定したセンタールリグのタイプで自動に決まります。</p>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '16px', justifyContent: 'flex-end' }}>
-              <button onClick={() => setShowModal(false)} style={cancelButtonStyle}>キャンセル</button>
-              <button onClick={handleCreate} disabled={!nameInput.trim()} style={{ ...confirmButtonStyle, backgroundColor: accent, opacity: nameInput.trim() ? 1 : 0.4 }}>作成</button>
-            </div>
-          </div>
-        </div>
+        <NewDeckModal isCpuKind={isCpuKind} accent={accent} cards={cards} variantNumIndex={variantNumIndex} initialLrigType={openFolder}
+          onCreate={(name, format, centerLrig) => { onCreateDeck?.(name, kind, format, centerLrig); setShowModal(false); }}
+          onClose={() => setShowModal(false)} />
       )}
     </div>
   );
@@ -279,14 +253,4 @@ const createButtonStyle: React.CSSProperties = {
 const deckCardStyle: React.CSSProperties = {
   backgroundColor: '#111', borderRadius: '8px', padding: '12px',
   border: '1px solid #222',
-};
-
-const cancelButtonStyle: React.CSSProperties = {
-  padding: '8px 16px', borderRadius: '6px', border: '1px solid #444',
-  backgroundColor: 'transparent', color: '#888', fontSize: '13px', cursor: 'pointer',
-};
-
-const confirmButtonStyle: React.CSSProperties = {
-  padding: '8px 16px', borderRadius: '6px', border: 'none',
-  backgroundColor: '#007bff', color: '#fff', fontSize: '13px', fontWeight: 'bold', cursor: 'pointer',
 };

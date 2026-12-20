@@ -5,6 +5,7 @@ import { supabase } from '../supabaseClient';
 import type { User } from '@supabase/supabase-js';
 import type { CardData, Deck, Room } from '../types';
 import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
+import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { deckKindOf } from '../utils/deckFolders';
 import { deckFromRow, type DeckRow } from '../utils/deckRow';
 import { buildVariantNumIndex } from '../utils/cardSearch';
@@ -65,7 +66,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
     supabase.from('decks').select('*').eq('deck_kind', 'cpu').order('sort_order', { ascending: true })
       .then(({ data }) => { if (data) setCpuDecks((data as DeckRow[]).map(deckFromRow)); });
   }, []);
-  const validCpuDecks = useMemo(() => cpuDecks.filter(isPlayable), [cpuDecks, cardMap]); // eslint-disable-line react-hooks/exhaustive-deps
+  const validCpuDecks = useMemo(() => cpuDecks.map(d => dropAssistRolesByFormat(d, cardMap, variantNumIndex)).filter(isPlayable), [cpuDecks, cardMap, variantNumIndex]); // eslint-disable-line react-hooks/exhaustive-deps
   // 🆕2026-09-22＝CPU デッキの選び方は共有部品（CPU観戦と同じ画面＝`deck/CpuDeckPicker.tsx`）。
   const cpuPicker = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);
 

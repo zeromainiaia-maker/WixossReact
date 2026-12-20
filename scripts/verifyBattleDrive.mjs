@@ -62181,6 +62181,114 @@ scenarios.signiLimitCost3 = {
 };
 order.push('signiLimitCost3');
 
+// 2026-12-20（報告 03fb4933）＝メインフェイズに行動をしないままアタックフェイズへ進むと確認が出る／行動した後は出ない。
+scenarios.mainPhaseSkipConfirm = {
+  title: '2026-12-20 メインフェイズに行動をしていないときだけ確認が出る',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD02-003#34401'], 'field.lrig_down': false, 'hand': ['WD02-012#34402'],
+      'field.signi': [null, null, null], 'field.signi_down': [false, false, false], 'actions_done': [], 'game_actions_done': [],
+    },
+    guestSet: {
+      'field.lrig': ['WD03-001#34403'], 'field.lrig_down': false, 'field.signi': [null, null, null], 'actions_done': [], 'game_actions_done': [],
+    },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  drive: async function (page, H) {
+    await H.ensureMain();
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.__keepMainSkip = true; });
+    const dialog = page.getByTestId('main-skip-confirm');
+    const advance = async () => { await page.getByRole('button', { name: 'アタックフェイズへ', exact: true }).first().click(); await page.waitForTimeout(1200); };
+    await advance();
+    await page.screenshot({ path: 'scratchpad-verify/mainPhaseSkipConfirm-0.png' });
+    if (!(await dialog.count())) return { pass: false, detail: '🔴何もしていないのに確認が出ない' };
+    const text = (await dialog.innerText()).replace(/\s+/g, '');
+    if (!text.includes('メインフェイズに行動をしていません。このままアタックフェイズに入りますか？')) return { pass: false, detail: `🔴文言が違う ${text}` };
+    await dialog.getByRole('button', { name: '戻る' }).click(); await page.waitForTimeout(600);
+    if ((await H.queryState())?.turnPhase !== 'MAIN') return { pass: false, detail: '🔴「戻る」でフェイズが進んだ' };
+    await page.locator('[data-testid^="my-hand-card-"][data-card-num="WD02-012"]').first().click(); await page.waitForTimeout(700);
+    await page.getByText('召喚', { exact: true }).first().click(); await page.waitForTimeout(700);
+    await page.getByTestId('summon-zone-1').click(); await page.waitForTimeout(3000);
+    await advance();
+    if (await dialog.count()) return { pass: false, detail: '🔴召喚した後なのに確認が出る' };
+    await page.waitForTimeout(1500);
+    const phase = (await H.queryState())?.turnPhase;
+    return phase !== 'MAIN' ? { pass: true, detail: `行動なし＝確認／戻る＝MAIN のまま／召喚後＝確認なしで ${phase}` } : { pass: false, detail: '🔴召喚後にアタックフェイズへ進めない' };
+  },
+};
+order.push('mainPhaseSkipConfirm');
+
+// 2026-12-20（報告 d63134b1・5d25e03e・a3c15151）＝デッキ作成で名前→フォーマット→センタールリグ／絞り込みの初期設定／キーはアシスト左右なし。
+scenarios.deckCreateFormatCenter = {
+  title: '2026-12-20 デッキ作成（フォーマット・センタールリグ）と編成の絞り込みの初期設定・アシスト左右のボタン',
+  noInject: true,
+  async drive(page, H) {
+    const NAME = `VERIFY_NEWDECK_${Date.now()}`;
+    const rest = (method, path, body) => page.evaluate(async ({ SUPA_URL, ANON, method, path, body }) => {
+      const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k));
+      const sess = JSON.parse(localStorage.getItem(key));
+      const res = await fetch(`${SUPA_URL}/rest/v1/${path.replaceAll('$UID', sess.user.id)}`, { method,
+        headers: { apikey: ANON, Authorization: `Bearer ${sess.access_token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: body ? JSON.stringify(body) : undefined });
+      return res.json().catch(() => null);
+    }, { SUPA_URL, ANON, method, path, body });
+    const rooms = (await rest('GET', 'rooms?or=(host_id.eq.$UID,guest_id.eq.$UID)&status=eq.PLAYING&select=id')) ?? [];
+    try {
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'FINISHED' });
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(2500);
+      if (!await H.clickTextOrBtn(['デッキ編成'])) return { pass: false, detail: '前提崩れ＝START 画面に到達していない' };
+      await page.waitForTimeout(1500);
+      await page.getByRole('button', { name: /新規作成/ }).first().click();
+      const create = page.getByTestId('new-deck-create');
+      await page.getByTestId('new-deck-name').fill(NAME);
+      const early = await create.isEnabled();
+      await page.getByTestId('new-deck-format-key').click();
+      const noCenter = await create.isEnabled();
+      const types = await page.getByTestId('new-deck-lrig-type').locator('option').allTextContents();
+      const type = types[1];
+      await page.getByTestId('new-deck-lrig-type').selectOption(type);
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: 'scratchpad-verify/deckCreateFormatCenter-0.png' });
+      await create.click(); await page.waitForTimeout(3000);
+      const row = (await rest('GET', `decks?name=eq.${NAME}&select=deck_format,center_lrig,lrig_deck`))?.[0];
+      H.log('作成した行:', JSON.stringify(row), '選んだタイプ:', type);
+      if (early || noCenter) return { pass: false, detail: '🔴フォーマット・センタールリグを選ばずに作成を押せる' };
+      if (row?.deck_format !== 'key' || !row.center_lrig || row.lrig_deck?.[0] !== row.center_lrig) return { pass: false, detail: `🔴選んだ内容で作られていない ${JSON.stringify(row)}` };
+      await page.getByRole('button', { name: 'カード追加' }).first().click(); await page.waitForTimeout(800);
+      const filters = async () => ({
+        format: await page.getByTestId('search-format').inputValue(), type: await page.getByTestId('search-lrig-type').inputValue(),
+        no: await page.getByTestId('search-restriction-no').getAttribute('aria-pressed'), yes: await page.getByTestId('search-restriction-yes').getAttribute('aria-pressed'),
+        reset: await page.getByTestId('search-reset').isEnabled(),
+      });
+      const want = JSON.stringify({ format: 'key', type, no: 'true', yes: 'false', reset: false });
+      const first = JSON.stringify(await filters());
+      await page.screenshot({ path: 'scratchpad-verify/deckCreateFormatCenter-1.png' });
+      if (first !== want) return { pass: false, detail: `🔴絞り込みの初期値が違う ${first}` };
+      await page.getByTestId('search-format').selectOption('');
+      await page.getByTestId('search-restriction-no').click();
+      const changed = await filters();
+      if (!changed.reset) return { pass: false, detail: '🔴条件を変えても絞込リセットを押せない' };
+      await page.getByTestId('search-reset').click(); await page.waitForTimeout(400);
+      const back = JSON.stringify(await filters());
+      if (back !== want) return { pass: false, detail: `🔴リセットで初期設定に戻らない ${back}` };
+      await page.getByRole('button', { name: /デッキ内容/ }).first().click();
+      await page.getByTestId('deck-subtab-lrig').click(); await page.waitForTimeout(600);
+      const roles = async () => [await page.locator('[data-testid^="lrig-role-center-"]').count(), await page.locator('[data-testid^="lrig-role-assist_"]').count()].join();
+      const keyRoles = await roles();
+      await page.screenshot({ path: 'scratchpad-verify/deckCreateFormatCenter-2.png' });
+      await page.getByRole('button', { name: /デッキ設定/ }).click(); await page.getByTestId('deck-format-open').click();
+      await page.getByTestId('deck-format-divakey').click(); await page.getByRole('button', { name: '閉じる' }).click(); await page.waitForTimeout(600);
+      const divaRoles = await roles();
+      return keyRoles === '1,0' && divaRoles === '1,2' ? { pass: true, detail: `${type}／キー＝センターのみ・ディーバ＋キー＝左右も出る` } : { pass: false, detail: `🔴役のボタンが違う キー=${keyRoles} ディーバ＋キー=${divaRoles}` };
+    } finally {
+      await rest('DELETE', `decks?name=eq.${NAME}`).catch(() => {});
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'PLAYING' }).catch(() => {});
+    }
+  },
+};
+order.push('deckCreateFormatCenter');
+
 // 2026-12-20（報告 9567c98f）＝相手の【チャーム】をタップすると中身が見える／相手の裏向きで付いたカードは見えないまま。
 scenarios.oppCharmVisible = {
   title: '2026-12-20 相手の【チャーム】の中身が見える・チアゾーンのチャームも一覧に出る・裏向きで付いたカードは非公開のまま',
@@ -62980,7 +63088,7 @@ scenarios.v265DeckFoldersAndCpuKind = {
   async drive(page, H) {
     const P_NAME = `VERIFY_V265_P_${Date.now()}`;
     const C_NAME = `VERIFY_V265_C_${Date.now()}`;
-    const THUMB = 'WD03-013';        // フォルダのサムネイルにするカード（表紙の既定＝センター WD03-005 と別のカード）
+    const THUMB = 'WD03-002';        // フォルダのサムネイルにするカード（候補はそのルリグタイプのルリグだけ＝2026-11-29。表紙の既定＝センター WD03-005 と別）
     const rest = (fn, args) => page.evaluate(async ({ SUPA_URL, ANON, fnSrc, args }) => {
       const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k));
       const sess = JSON.parse(localStorage.getItem(key));
@@ -71157,6 +71265,13 @@ try {
   const establish = async () => {
     const context = await browser.newContext({ viewport: { width: 1400, height: 950 } });
     const page = await context.newPage();
+    // 🆕2026-12-20＝「メインフェイズに行動をしていません」の確認は自動で進める（盤面を注入してすぐアタックフェイズへ進むシナリオが多数ある）。
+    //   確認そのものを見るシナリオは `window.__keepMainSkip = true` で止める。
+    await page.addInitScript(() => setInterval(() => {
+      if (window.__keepMainSkip) return;
+      const btns = document.querySelectorAll('[data-testid="main-skip-confirm"] button');
+      if (btns.length) btns[btns.length - 1].click();
+    }, 150));
   // SHOTS_ON=false のとき page.screenshot を no-op 化（シナリオ側の呼び出しは無改変でよい）
   if (!SHOTS_ON) { const raw = page.screenshot.bind(page); page.screenshot = (o) => (o?.path?.includes('-final') ? raw(o) : Promise.resolve(Buffer.alloc(0))); }
   const errors = [];

@@ -14,12 +14,14 @@ import {
 } from '../utils/deckLrigSetup';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import type { CardFavorites, FavoriteMark } from '../utils/cardFavorites';
-import { CardSearchPanel, FavoriteToggles } from './deck/CardSearchPanel';
+import { splitCardTypes } from '../utils/cardFilterValues';
+import { CardSearchPanel, FavoriteToggles, type CardFilterDefaults } from './deck/CardSearchPanel';
 import { CardLayoutControls } from './deck/CardLayoutControls';
 import { useCardLayout } from '../hooks/useCardLayout';
 import { getCardBg, getGridImgUrl, getThumbUrl, isLandscapeCard, inputStyle, effectTextStyle, effectLabelStyle } from './deck/cardListStyles';
 import { mayuRoomBlock, mayuRoomViolations } from '../utils/mayuRoom';
-import { DECK_FORMAT_JA, effectiveDeckFormat, formatChecksLrigColor, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
+import { DECK_FORMAT_JA, effectiveDeckFormat, formatChecksLrigColor, formatUsesAssistLrig, outOfFormatCardNums, type DeckFormat } from '../utils/deckFormat';
+import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { CardThumbnailPicker } from './deck/CardThumbnailPicker';
 import { deckThumbnailChoices } from './deck/DeckThumbnail';
 import { deckSummary, mainDeckSections, sortLrigEntries } from './deck/deckDisplayOrder';
@@ -109,12 +111,28 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
 
   // 🆕デッキフォーマット（`utils/deckFormat.ts`）＝明示設定が無ければ中身から推定した値。
   const deckFormat = useMemo(() => effectiveDeckFormat(current, cardMap, variantNumIndex), [current, cardMap, variantNumIndex]);
+  // 🆕2026-12-20（ユーザー報告 `a3c15151`）＝キー／キー＋レガシー／レガシーはアシスト左右を使わない＝ボタンも表示も出さない。
+  //   ⚠表示・判定は `roleDeck`（アシストの指定を除いた姿）で行い、保存してある指定は消さない＝フォーマットを戻せば元どおり。
+  const usesAssist = formatUsesAssistLrig(deckFormat);
+  const lrigRoles: readonly LrigRole[] = usesAssist ? ['center', 'assist_l', 'assist_r'] : ['center'];
+  const roleDeck = useMemo(() => dropAssistRolesByFormat(current, cardMap, variantNumIndex), [current, cardMap, variantNumIndex]);
   const outOfFormat = useMemo(() => outOfFormatCardNums(current, cardMap, variantNumIndex), [current, cardMap, variantNumIndex]);
   // 🆕ディーバ＝色の異なるルリグの同時使用制限（`lrigColorClash`）。入れる操作は止めるが、
   //   既に入っているデッキ（フォーマットを後からディーバにした等）はフォーマット外と同じく警告だけ出す。
   // 🆕繭の部屋（禁止・制限・同時使用不可）＝入れる操作は止め、既に入っている分は警告だけ出す。
   const mayuViolations = useMemo(() => mayuRoomViolations([...current.mainDeck, ...current.lrigDeck], cardMap), [current.mainDeck, current.lrigDeck, cardMap]);
   const colorClash = useMemo(() => (formatChecksLrigColor(deckFormat) ? lrigColorClash(current.lrigDeck, cardMap) : null), [deckFormat, current.lrigDeck, cardMap]);
+
+  // 🆕2026-12-20（ユーザー要望 `5d25e03e`）＝カード追加の絞り込みの初期設定＝このデッキのフォーマット・センタールリグのルリグタイプ・限定なし。
+  //   オールスターは制限なし＝「フォーマット：すべて」。センター未設定は「ルリグタイプ：すべて」。
+  const searchDefaults = useMemo((): CardFilterDefaults => {
+    const center = current.centerLrig ? cardMap.get(current.centerLrig) : undefined;
+    return {
+      format: deckFormat === 'allstar' ? '' : deckFormat,
+      lrigType: splitCardTypes(center?.CardClass)[0] ?? '',
+      restriction: ['no'],
+    };
+  }, [deckFormat, current.centerLrig, cardMap]);
 
   const countInMainByName = (cardName: string) =>
     current.mainDeck.filter(n => cardMap.get(n)?.CardName === cardName).length;
@@ -138,9 +156,13 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
     const lrigNums = pairedNum && cardMap.has(pairedNum)
       ? (/A$/.test(card.CardNum) ? [card.CardNum, pairedNum] : [pairedNum, card.CardNum])
       : [card.CardNum];
+    const added: Deck = { ...current, lrigDeck: [...current.lrigDeck, ...lrigNums] };
+    const assigned = autoAssignLrigRoles(added, lrigNums, cardMap);
     const updated = goesToLrigDeck(card)
       // 🆕2026-12-15＝レベル0のルリグは空いている役（センター→アシスト右→アシスト左）へ自動で就ける。
-      ? autoAssignLrigRoles({ ...current, lrigDeck: [...current.lrigDeck, ...lrigNums] }, lrigNums, cardMap)
+      //   アシストを使わないフォーマットではセンターだけ。
+      ? (formatUsesAssistLrig(effectiveDeckFormat(added, cardMap, variantNumIndex)) ? assigned
+        : { ...assigned, assistLrigL: current.assistLrigL, assistLrigR: current.assistLrigR })
       : { ...current, mainDeck: [...current.mainDeck, card.CardNum] };
     setCurrent(updated);
     onUpdate(updated);
@@ -167,13 +189,14 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
   // 🆕2026-09-17＝**最初に場に出すルリグ（センター／アシスト左／右）はデッキ編成で指定する**（対戦開始時の選択画面は廃止）。
   //   可否は `lrigRoleBlockReason` の1本（`R-47` のタイプ重複もここ）。同じ役を押すと外す。
   const toggleLrigRole = (cardNum: string, role: LrigRole) => {
-    const active = lrigRoleOf(current, cardNum) === role;
-    if (!active && lrigRoleBlockReason(current, cardNum, role, cardMap) !== null) return;
+    if (!lrigRoles.includes(role)) return;
+    const active = lrigRoleOf(roleDeck, cardNum) === role;
+    if (!active && lrigRoleBlockReason(roleDeck, cardNum, role, cardMap) !== null) return;
     const updated = assignLrigRole(current, cardNum, active ? null : role);
     setCurrent(updated);
     onUpdate(updated);
   };
-  const lrigSetupProblem = deckLrigSetupProblem(current, cardMap);
+  const lrigSetupProblem = deckLrigSetupProblem(roleDeck, cardMap);
 
   const switchVariant = (canonicalCardNum: string, variantCardNum: string) => {
     const overrides = { ...(current.artOverrides ?? {}) };
@@ -247,9 +270,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
           {card?.CardClass && <p style={{ fontSize: '10px', color: '#666', margin: '0 0 2px' }}>{card.CardClass}</p>}
           {from === 'lrig' && isStartingLrig(card) && (
             <div style={{ display: 'flex', gap: '4px', margin: '2px 0 4px' }}>
-              {(['center', 'assist_l', 'assist_r'] as const).map(role => {
-                const active = lrigRoleOf(current, cardNum) === role;
-                const block = active ? null : lrigRoleBlockReason(current, cardNum, role, cardMap);
+              {lrigRoles.map(role => {
+                const active = lrigRoleOf(roleDeck, cardNum) === role;
+                const block = active ? null : lrigRoleBlockReason(roleDeck, cardNum, role, cardMap);
                 return (
                   <button
                     key={role}
@@ -320,9 +343,9 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         )}
         {from === 'lrig' && (
           <div style={{ height: '20px', display: 'flex', gap: '2px', alignItems: 'center', justifyContent: 'center' }}>
-            {isStartingLrig(card) && (['center', 'assist_l', 'assist_r'] as const).map(role => {
-              const active = lrigRoleOf(current, cardNum) === role;
-              const block = active ? null : lrigRoleBlockReason(current, cardNum, role, cardMap);
+            {isStartingLrig(card) && lrigRoles.map(role => {
+              const active = lrigRoleOf(roleDeck, cardNum) === role;
+              const block = active ? null : lrigRoleBlockReason(roleDeck, cardNum, role, cardMap);
               return (
                 <button key={role} data-testid={`lrig-role-${role}-${cardNum}`} onClick={() => toggleLrigRole(cardNum, role)}
                   disabled={block !== null} title={block ? LRIG_ROLE_BLOCK_JA[block] : LRIG_ROLE_JA[role]}
@@ -441,8 +464,8 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
               <>
                 <div data-testid="lrig-setup-summary" style={sectionHeaderStyle(lrigSetupProblem ? '#ffe3e3' : '#e3f5e8', lrigSetupProblem ? '#992222' : '#1a5a2a')}>
                   最初に場に出すルリグ：センター {cardMap.get(current.centerLrig ?? '')?.CardName ?? '未設定'}
-                  ／左 {cardMap.get(current.assistLrigL ?? '')?.CardName ?? 'なし'}
-                  ／右 {cardMap.get(current.assistLrigR ?? '')?.CardName ?? 'なし'}
+                  {usesAssist && <>／左 {cardMap.get(current.assistLrigL ?? '')?.CardName ?? 'なし'}
+                  ／右 {cardMap.get(current.assistLrigR ?? '')?.CardName ?? 'なし'}</>}
                   {lrigSetupProblem && <div style={{ fontSize: '11px', fontWeight: 'normal', marginTop: '2px' }}>⚠ {DECK_LRIG_SETUP_PROBLEM_JA[lrigSetupProblem]}（対戦に出せません）</div>}
                 </div>
                 {renderDeckEntries(sortedLrigEntries, 'lrig')}
@@ -519,6 +542,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
         layout={cardLayout.layout}
         gridSize={cardLayout.gridSize}
         filterBarExtra={<CardLayoutControls state={cardLayout} />}
+        defaultFilters={searchDefaults}
         renderTileExtra={card => {
           // 🆕2026-11-30＝画像表示のときの −／×枚数／＋ と、入れられない理由（短く）。
           //   ⚠data-testid は行の表示と同じ＝実機シナリオはどちらの並べ方でも同じセレクタで押せる。
@@ -668,7 +692,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
       {showThumbnailModal && (() => {
         const subKey = thumbSlot === 'l' ? 'thumbnailSubL' : 'thumbnailSubR';
         const save = (patch: Partial<Deck>) => { const updated = { ...current, ...patch }; setCurrent(updated); onUpdate(updated); };
-        const [autoL, autoR] = autoAssistThumbs(current, cardMap);
+        const [autoL, autoR] = autoAssistThumbs(roleDeck, cardMap);
         const auto = thumbSlot === 'l' ? autoL : autoR;
         const subVal = thumbSlot === 'center' ? null : current[subKey];
         const slotBtn = (slot: 'center' | 'l' | 'r', label: string) => (
@@ -695,7 +719,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             onClose={() => { setShowThumbnailModal(false); setThumbSlot('center'); }}
             headerExtra={
               <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 12 }}>
-                <div style={{ width: 96, flexShrink: 0 }}><DeckThumbnail deck={current} cardMap={cardMap} marginBottom={0} /></div>
+                <div style={{ width: 96, flexShrink: 0 }}><DeckThumbnail deck={roleDeck} cardMap={cardMap} marginBottom={0} /></div>
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <div style={{ display: 'flex', gap: 6 }}>
                     {slotBtn('l', '左下')}{slotBtn('center', '中央')}{slotBtn('r', '右下')}

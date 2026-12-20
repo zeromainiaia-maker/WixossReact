@@ -16,6 +16,9 @@ import { useCardFavorites } from './hooks/useCardFavorites';
 import { SPECTATE_ACTIVE_KEY } from './utils/spectateStore';
 import { copyDeckName, deckFolderOf, deckKindOf, DECK_KIND_JA, folderThumbKey, type DeckKind } from './utils/deckFolders';
 import { deckFromRow } from './utils/deckRow';
+import { dropAssistRolesByFormat } from './utils/deckAssistFormat';
+import { buildVariantNumIndex } from './utils/cardSearch';
+import type { DeckFormat } from './utils/deckFormat';
 import { fetchCardCsvTexts } from './data/cardDataFetch';
 import { shouldGoToStartOnSignIn } from './utils/authNav';
 import { cardImageUrl } from './utils/cardImageUrl';
@@ -35,7 +38,15 @@ export default function App() {
   const [allCards, setAllCards] = useState<CardData[]>([]);   // バトル用（トークン含む）
   const [variantCards, setVariantCards] = useState<CardData[]>([]); // 絵柄違いカード
   const [tkCards, setTkCards] = useState<CardData[]>([]);     // トークンカード（デッキ設定用）
-  const [decks, setDecks] = useState<Deck[]>([]);
+  const [savedDecks, setDecks] = useState<Deck[]>([]);
+  // 🆕2026-12-20（ユーザー報告 `a3c15151`）＝キー／キー＋レガシー／レガシーのデッキはアシスト左右の指定を無いものとして扱う
+  //   （古いデッキに残っていても、一覧・編成・対戦のどこでも使わない＝`utils/deckAssistFormat.ts`）。
+  const decks = useMemo(() => {
+    if (cards.length === 0) return savedDecks;
+    const cardMap = new Map(cards.map(c => [c.CardNum, c] as const));
+    const idx = buildVariantNumIndex(variantCards);
+    return savedDecks.map(d => dropAssistRolesByFormat(d, cardMap, idx));
+  }, [savedDecks, cards, variantCards]);
   const [selectedDeckId, setSelectedDeckId] = useState<string | null>(null);
   // 🆕2026-09-17＝デッキ一覧のタブ（自分のデッキ／CPUデッキ）と開いているフォルダ。編集画面から戻っても保つ。
   const [deckListView, setDeckListView] = useState<{ kind: DeckKind; openFolder: string | null }>({ kind: 'player', openFolder: null });
@@ -198,19 +209,17 @@ export default function App() {
     });
   }, [user]);
 
-  const handleCreateDeck = async (name: string, kind: DeckKind) => {
+  // 🆕2026-12-20（ユーザー要望 `d63134b1`）＝作るときに**フォーマットとセンタールリグ**も決める（どちらも最初から設定済みで編成画面へ）。
+  //   旧＝フォーマットは「自動」（null）・ルリグデッキは空で作っていた。
+  const handleCreateDeck = async (name: string, kind: DeckKind, format: DeckFormat, centerLrig: string) => {
     if (!user) return;
     const nextOrder = decks.length;
     const { data, error } = await supabase
       .from('decks')
-      // 🆕2026-11-30（ユーザー決定）＝新しいデッキのフォーマットは**「自動」（未設定＝null）**。手動で変えない限り
-      //   中身から推定する（`utils/deckFormat.ts` の `effectiveDeckFormat`）。空のデッキの推定は「オールスター」＝何でも入る。
-      //   （旧＝`allstar` を明示で入れていた＝作った瞬間から「手動でオールスター」になり、自動に戻すには設定を開く必要があった）
-      .insert([{ user_id: user.id, name, main_deck: [], lrig_deck: [], sort_order: nextOrder, deck_kind: kind, deck_format: null }])
+      .insert([{ user_id: user.id, name, main_deck: [], lrig_deck: [centerLrig], sort_order: nextOrder, deck_kind: kind, deck_format: format, center_lrig: centerLrig }])
       .select().single();
     if (error || !data) { alert('デッキ作成エラー: ' + (error?.message ?? '不明')); return; }
-    const newDeck: Deck = { id: data.id, name: data.name, mainDeck: [], lrigDeck: [], sortOrder: nextOrder, kind };
-    setDecks(prev => [...prev, newDeck]);
+    setDecks(prev => [...prev, deckFromRow(data)]);
     setSelectedDeckId(data.id);
     setViewMode('DECK_EDITOR');
   };
@@ -333,7 +342,8 @@ export default function App() {
           onBack={() => setViewMode('START')}
         />
       )}
-      {viewMode === 'DECK_EDITOR' && currentDeck && (
+      {/* ⚠カードデータが揃ってから開く＝絞り込みの初期値（フォーマット・センタールリグ）を開いた時点で決めるため。 */}
+      {viewMode === 'DECK_EDITOR' && currentDeck && cards.length > 0 && (
         <DeckEditorScreen
           deck={currentDeck}
           cards={cards}
@@ -406,6 +416,7 @@ export default function App() {
             roomId={battleRoomId}
             myDeckId={battleDeckId}
             cards={battleCards}
+            variantCards={variantCards}
             debugMode={!!debugFrame}
             debugPoolCards={debugFrame ? cards : undefined}
             onBack={() => {
