@@ -107892,6 +107892,57 @@ test('O-603 追加の条件を満たすと2つ目の対象も先に選ぶ（WX16
   eq(out.slice(0, 5).join(' | '), 'o2→2 | o2o0→02 | o2o0→02+付与 | o2→2 | o2o0→02', 'WX16-004／WDK11-007');
   eq(out.slice(5).map(x => x.split('→')[1]).join(' | '), '2 | 02 | 02L', 'WDK16-09');
 }));
+
+// 2026-12-21 公式FAQ `WX15-005`（《サンゾウ》の上に《オダノブ》）＝効果でライズしても「ライズされたとき」が発動する（アーツの処理後）。
+test('FAQ WX15-005 効果で【ライズ】した下のシグニの「ライズされたとき」が処理のあとに発動し、バニッシュは＋3000後の15000以下', () => withSavedCursor(() => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>, em = new InstanceMap<CardEffect[]>(effectsMap);
+  const eff = effectsMap.get('WX15-005')!.find(e => e.effectId === 'WX15-005-E1')!;
+  const [o1, o2] = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Power === '15000' && !effectsMap.get(c.CardNum)?.length).map(c => c.CardNum);
+  const RISER = 'WX15-032#t';
+  const run = (base: string, riser = RISER, bet = false) => {
+    const c = mkCtx({}, { signi: [`${o1}#a`, `${o2}#b`, null] as never }, 'WX15-005');
+    c.cardMap = cm; c.effectsMap = em; c.isOwnerTurn = true;
+    c.ownerState = { ...c.ownerState, deck: [riser, 'WD01-013#d'], field: { ...c.ownerState.field, lrig: ['WX15-001#L'], signi: [[base], null, null] } };
+    // 相手の2体目は 15000 を超えさせる（＝バニッシュの上限が 15000 であること＝ライズされたときの＋3000 がまだ乗っていない）。
+    c.otherState = { ...c.otherState, temp_power_mods: bet ? [] : [{ cardNum: `${o2}#b`, delta: 1000 }] };
+    if (bet) c.ownerState = { ...c.ownerState, is_betting_this_effect: true, bet_coins_paid: 2 };
+    const before = { host: c.ownerState, guest: c.otherState };
+    let r = executeEffect(eff, c); let cands: string[] = [];
+    for (let i = 0; i < 6 && !r.done; i++) {
+      const next = { ...c, ownerState: r.ownerState, otherState: r.otherState } as ExecCtx;
+      if (r.pending.type === 'SEARCH') r = resumeSearch([riser], r.pending, next);
+      else if (r.pending.type === 'SELECT_TARGET') { cands = r.pending.candidates; r = resumeSelectTarget([cands[0]], r.pending, next); }
+      else throw new Error(`想定外の対話 ${r.pending.type}`);
+    }
+    const bs = { room_id: 'r', host_id: HOST, guest_id: GUEST, active_user_id: HOST, turn_phase: 'MAIN', turn_count: 3,
+      host_state: before.host, guest_state: before.guest, effect_stack: null, pending_effect: null, pending_spell: null, game_logs: [] } as unknown as BattleStateRow;
+    const got = makeBoardDiffCollector({ bs, cardMap: cm, effectsMap: em, isHost: true, userId: HOST,
+      trigCtx: () => ({ hostId: HOST, guestId: GUEST, meId: HOST, activeUserId: HOST, turnPhase: 'MAIN', effectsMap: em, cardMap: cm,
+        effectivePowers: new Map<string, number>(), genId: () => `g${Math.random()}`, suppressedSigniTriggerNums: new Set<string>() }) as never,
+    })(r.ownerState, r.otherState, { causeOwnerId: HOST, causeSourceCardNum: 'WX15-005#x', collectPlacedSelfOnPlay: true, suppressOnPlay: true });
+    return { r, cands, c, entries: got.entries, own: got.entries.filter(e => e.playerId === HOST) };
+  };
+  const a = run('WD17-011#u');
+  eq(JSON.stringify(a.r.ownerState.field.signi[0]), JSON.stringify(['WD17-011#u', RISER]), '《サンゾウ》の上に置く');
+  eq(a.r.otherState.field.signi[0], null, '15000 はバニッシュできる（リルの＋3000後）');
+  ok(!!a.r.otherState.field.signi[1], '🔴15000 を超えるシグニはバニッシュできない（サンゾウの＋3000 はアーツの処理後）');
+  const rise = a.entries.filter(e => e.effectId === 'WD17-011-E1');
+  eq(rise.length, 1, '🔴効果でライズしたとき《サンゾウ》の「ライズされたとき」が発動しない');
+  ok(!a.entries.some(e => e.effectId === 'WX15-032-E2'), '《オダノブ》の【出】は発動しない');
+  eq(rise[0].triggeringCardNum, RISER, '「そのシグニ」＝上に置かれたシグニ');
+  const c2 = { ...a.c, ownerState: a.r.ownerState, otherState: a.r.otherState, sourceCardNum: 'WD17-011#u', triggeringCardNum: rise[0].triggeringCardNum } as ExecCtx;
+  const done = executeEffect(rise[0].effect!, c2);
+  eq(calcFieldPowers(done.ownerState, done.otherState, true, em, cm).get(RISER), 18000, '処理のあと《オダノブ》は 18000');
+  // ベットしていたら、対象を選ばずにパワー以下のシグニをすべてバニッシュする。
+  const b = run('WD17-011#u', RISER, true);
+  eq(b.cands.length, 0, 'ベット時は対象を選ばない');
+  ok(!b.r.otherState.field.signi.some(z => z?.length), '🔴ベット時は 15000 以下をすべてバニッシュ');
+  // 名前の限定（`WX20-056-E2`＝《オダノブ》にライズされたとき）と、限定を持たない E1 の両方。
+  eq(run('WX20-056#u').entries.map(e => e.effectId).filter(x => x.startsWith('WX20-056')).join(','), 'WX20-056-E1,WX20-056-E2', '《オダノブ》を含むシグニにライズされた');
+  // 手札からのライズも同じ関数を通す（2か所に書かない）。
+  ok(/pureCollectRiseTriggers\(/.test(fs.readFileSync(join(root, 'src/screens/battle/controller/performSummonSigni.ts'), 'utf8')), '🔴手札からのライズが共通の収集を通っていない');
+}));
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

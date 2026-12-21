@@ -172,3 +172,17 @@ export function placeRiseComplex(state: PlayerState, zone: number, cardNum: stri
     lrig_trash: toLrigTrash.length ? [...(state.lrig_trash ?? []), ...toLrigTrash] : state.lrig_trash,
   };
 }
+
+/**
+ * 🆕2026-12-21（公式FAQ `WX15-005`＝《サンゾウ》の上に《オダノブ》を効果でライズする）＝
+ * **効果で場に出た【ライズ】のシグニ `riser` にライズされたシグニ**（下敷き）を盤面差分から取る。
+ * 単体ライズ＝すぐ下の1枚（同じ解決の中で出たばかりのシグニでもよい）／複合＝直前に場のシグニだったカード（トラッシュ・エナの材料は数えない）。
+ */
+export function risenBasesOf(before: PlayerState, after: PlayerState, riser: string, cardMap: Map<string, CardData>): string[] {
+  const req = riseRequirementOfCard(riser, cardMap);
+  if (!req || req === 'none') return [];
+  const under = after.field.signi.find(z => z?.at(-1) === riser)?.slice(0, -1) ?? [];
+  if (isSimpleRise(req)) return under.slice(-1);
+  const tops = new Set(before.field.signi.map(z => z?.at(-1)).filter((n): n is string => !!n));
+  return under.filter(n => tops.has(n));
+}

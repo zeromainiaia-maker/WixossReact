@@ -62696,6 +62696,53 @@ scenarios.freeZoneEmptyHidden = { title: '2026-12-21 カードの無いフリー
 scenarios.freeZoneBothSides = { title: '2026-12-21 フリーゾーン＝自分は左端・相手は右端', spec: freeZoneSpec(true), drive: freeZoneDrive(true) };
 order.push('freeZoneEmptyHidden', 'freeZoneBothSides');
 
+// 2026-12-21 公式FAQ `WX15-005`＝《火竜点睛》で《サンゾウ》の上に《オダノブ》を置く（ルリグ＝《真実の記憶 リル》＋3000）。
+//   ①15000 のシグニをバニッシュできる ②処理のあと《サンゾウ》の「ライズされたとき」で《オダノブ》に＋3000（旧＝効果でのライズでは発動しなかった）。
+scenarios.wx15005RiseByArts = {
+  title: 'FAQ WX15-005：アーツでライズしても《サンゾウ》の「ライズされたとき」が発動する',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-001#38001'], 'field.lrig_down': false, 'field.signi': [['WD17-011#38002'], null, null], 'field.signi_down': [false, false, false],
+      'field.key_piece': null, 'field.key_piece_extra': [], 'field.check': null, 'field.free_zone': [], 'field.beat_zone': [],
+      lrig_deck: ['WX15-005#38003'], energy: ['WX15-073#38004', 'WX15-073#38005'], deck: ['WX15-032#38006', 'WD01-013#38007', 'WD01-013#38008'],
+      hand: [], trash: [], lrig_trash: [], coins: 0, actions_done: [], temp_power_mods: [] },
+    guestSet: { 'field.lrig': ['WD01-001#38010'], 'field.signi': [['WX01-053#38011'], null, null], 'field.signi_down': [false, false, false], 'field.check': null, 'field.free_zone': [], 'field.beat_zone': [], hand: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    await H.clickTestId('my-lrig-dk'); await page.waitForTimeout(600);
+    await H.clickTestId('zone-card-0'); await page.waitForTimeout(600);
+    await H.clickTextOrBtn(['使用']); await page.waitForTimeout(700);
+    const use = page.getByRole('button', { name: 'アーツ使用', exact: false }).first();
+    if (!(await use.count())) return { pass: false, detail: '前提崩れ＝アーツ使用の画面が出ない' };
+    if (!(await use.isEnabled())) {
+      const imgs = page.locator('img[alt="' + (await page.evaluate(() => [...document.querySelectorAll('img')].map(i => i.alt).filter(Boolean).at(-1))) + '"]');
+      H.log(`  エナの絵 ${await imgs.count()}枚`);
+      for (let i = await imgs.count() - 1, n = 0; i >= 0 && n < 2; i--, n++) await imgs.nth(i).click({ timeout: 800 }).catch(() => {});
+      await page.waitForTimeout(400);
+    }
+    if (!(await use.isEnabled())) { await page.screenshot({ path: `${SHOT}/wx15005-pay.png` }); return { pass: false, detail: '前提崩れ＝コストを払えない' }; }
+    await use.click();
+    let st = null, settled = 0, i = 0;
+    for (; i < 40 && settled < 3; i++) {
+      await page.waitForTimeout(400);
+      const did = (await H.clickTestId('pick-0')) ? (await page.waitForTimeout(200), await H.stdStep(['決定', '確定', 'OK'])) ?? 'pick-0' : await H.stdStep(['決定', '確定', 'OK', 'はい']);
+      st = await H.queryState();
+      H.log(`  [${i}] ${did ?? 'なし'} field=${JSON.stringify(st?.host?.fieldSigni)} opp=${JSON.stringify(st?.guest?.fieldSigni)} pow=${JSON.stringify(st?.host?.powerMods)} pEff=${st?.pendingEffect ?? '-'} stack=${st?.stackLen}`);
+      settled = !st?.pendingEffect && !(st?.stackLen > 0) && (st?.host?.fieldSigni?.[0] ?? []).includes('WX15-032#38006') ? settled + 1 : 0;
+    }
+    await page.screenshot({ path: `${SHOT}/wx15005-final.png` });
+    const ng = [];
+    if ((st?.host?.fieldSigni?.[0] ?? []).join(',') !== 'WD17-011#38002,WX15-032#38006') ng.push('《サンゾウ》の上に置かれていない');
+    if ((st?.guest?.fieldSigni?.[0] ?? []).length) ng.push('15000 のシグニがバニッシュされていない');
+    if (!(st?.host?.powerMods ?? []).includes('WX15-032#38006:3000')) ng.push('「ライズされたとき」の＋3000 が無い');
+    const text = await page.locator('body').innerText();
+    if (!text.includes('18,000')) ng.push('盤面の《オダノブ》が 18,000 でない');
+    return ng.length ? { pass: false, detail: '🔴' + ng.join('／') } : { pass: true, detail: '15000 をバニッシュし、処理のあと《オダノブ》が 18,000 になった' };
+  },
+};
+order.push('wx15005RiseByArts');
+
 // ── 2026-12-21 公式FAQ `WX05-081`《リバイブ・フレア》＝②の対象は①より前に取る（①でトラッシュに置いたシグニは②で出せない） ──────────
 // 🔴**実機が要る理由**＝新しい機構（複数のモードの対象を処理の前に宣言する＝`declareTarget`・§5.3 `O-601`）が、画面の対話（使用時のモード選択 → 解決時の対象選択）を通っても順序どおりに出るか。
 // 🔑観測点＝①②の両方を選ぶ → 最初の対象選択は②（トラッシュは《WD05-009#t1》1枚だけ＝デッキはまだ8枚）→ 次が①（デッキから落ちた Lv2 以下）

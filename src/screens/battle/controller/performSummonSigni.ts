@@ -6,7 +6,7 @@ import { signiLimitCost } from '../../../engine/signiLimitCost';
 import { paidFieldLevels } from '../cpuSummon';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../../../engine/execUtils';
-import { applyAbilityCostReduction, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, wrapOptionalOnPlay, collectFieldTriggers as pureCollectFieldTriggers } from '../../../engine/triggerCollect';
+import { applyAbilityCostReduction, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, collectRiseTriggers as pureCollectRiseTriggers, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, wrapOptionalOnPlay, collectFieldTriggers as pureCollectFieldTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { type CardEffect, type TriggerOriginZone } from '../../../types/effects';
 import { cloneAcceSlots } from '../../../utils/acce';
@@ -371,28 +371,8 @@ export const performSummonSigni = async (
     // 🆕**下敷きは1体とは限らない**（§5.3 `O-147` 下位family A＝2〜3体を潰して1ゾーンへ積む）＝
     //   旧実装は配置先ゾーンのトップだけを見ていたので、**他ゾーンから潰されたシグニの `ON_RISE` が発火しなかった**。
     if (isRise) {
-      const risenName = ctx.cardMap.get(cardNum)?.CardName ?? '';
-      for (const z of riseFoldZones) {
-        const underTop = (my.field.signi[z] ?? []).at(-1);
-        const underNum = underTop ? getCardNum(underTop) : undefined;
-        const underEffects = underNum ? (ctx.effectsMap.get(underNum) ?? []) : [];
-        for (const eff of underEffects) {
-          if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_RISE')) continue;
-          if ((eff.triggerScope ?? 'self') !== 'self') continue;
-          const needName = eff.triggerCondition?.risenByNameContains;
-          if (needName && !risenName.includes(needName)) continue;
-          if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, placed, op, true, ctx.cardMap, underNum)) continue;
-          ownEntries.push({
-            id: generateUUID(),
-            playerId: sc.actorId,
-            cardNum: underNum!,
-            effectId: eff.effectId,
-            label: `${ctx.cardMap.get(underNum!)?.CardName ?? underNum} の【自】効果（ライズされたとき）`,
-            effect: eff,
-            triggeringCardNum: cardNum,
-          });
-        }
-      }
+      const risen = riseFoldZones.map(z => my.field.signi[z]?.at(-1)).filter((n): n is string => !!n);
+      ownEntries.push(...pureCollectRiseTriggers(ctx.trigCtx(), risen, cardNum, placed, op, sc.actorId));
     }
 
     // コスト付き【出】効果があればモーダルで確認（DBはモーダル確定後に保存。複数あれば1効果ずつ連鎖）

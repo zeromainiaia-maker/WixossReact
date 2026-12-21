@@ -918,6 +918,34 @@ export function collectPlacedSelfOnPlayTriggers(
   return { entries, usedHostIds, usedGuestIds };
 }
 
+/**
+ * 🆕2026-12-21＝**「このシグニがライズされたとき」（`ON_RISE`）の収集**＝手札からのライズと効果でのライズの共通の口。
+ * 🔴旧＝手札からの召喚（`performSummonSigni`）にしか無く、効果で上に置いたとき（`WX15-005` ほか）は1度も発動しなかった。
+ * ⚠「【出】能力は発動しない」はライズされた側の【自】を止めない（`suppressOnPlay` を見ない）。
+ * @param risen ライズされたシグニ（下敷き・複数あり）  @param riser 上に置かれたシグニ（帰結の「そのシグニ」）
+ */
+export function collectRiseTriggers(
+  ctx: TrigCtx, risen: readonly string[], riser: string, my: PlayerState, op: PlayerState, ownerId: string,
+): StackEntry[] {
+  const riserName = cardOf(ctx.cardMap, riser)?.CardName ?? '';
+  const entries: StackEntry[] = [];
+  for (const under of risen) {
+    for (const eff of effsOf(ctx, under)) {
+      if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_RISE')) continue;
+      if ((eff.triggerScope ?? 'self') !== 'self') continue;
+      const needName = eff.triggerCondition?.risenByNameContains;
+      if (needName && !riserName.includes(needName)) continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, my, op, ownerId === ctx.activeUserId, ctx.cardMap, under)) continue;
+      entries.push({
+        id: ctx.genId(), playerId: ownerId, cardNum: under, effectId: eff.effectId,
+        label: `${cardOf(ctx.cardMap, under)?.CardName ?? getCardNum(under)} の【自】効果（ライズされたとき）`,
+        effect: eff, triggeringCardNum: riser,
+      });
+    }
+  }
+  return entries;
+}
+
 /** 通常召喚・CPU召喚・効果配置の全経路で共有する、自身【出】のプレイヤー/【常】抑止判定。 */
 export function isSigniOwnOnPlaySuppressed(
   placedInstanceId: string,
