@@ -107,6 +107,15 @@ export function grantedStoreWatchers(
   return out;
 }
 
+/**
+ * 🆕2026-12-22＝1枚に付いた付与キーワードが「得ている能力」か（「能力取得」の印・「効果によって得ている能力を失う」）。
+ * ⚠下の `isAbilityKeywordGrant` と違い「アタックできない」「バニッシュされない」も数える＝実測で GRANT_KEYWORD の
+ *   139効果中138／13効果中10 が「それは「【常】：アタックできない。」を**得る**」。耐性（PROTECTION）は142中132が「受けない」だけ。
+ */
+export function isGainedAbilityKeyword(kw: string): boolean {
+  return !kw.startsWith('PROTECTION') && !kw.startsWith('__');
+}
+
 /** 能力ではない付与（制限・効果耐性・内部印）。「能力を得た」に数えない。 */
 export function isAbilityKeywordGrant(kw: string): boolean {
   if (kw === 'アタックできない' || kw === 'バニッシュされない') return false;

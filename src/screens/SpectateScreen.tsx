@@ -1,4 +1,4 @@
-import { collectFieldMarks } from './battle/fieldMarks';
+import { collectAbilityMarks, collectFieldMarks } from './battle/fieldMarks';
 import { screenBottomPad } from '../utils/screenPadding';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -387,23 +387,28 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
   const baseEffectsMap = useMemo(() => buildBaseEffectsMap(usedCards), [usedCards]);
   // 🆕2026-12-06＝条件つきで得ているキーワード（セイリュのランサー 等）の印も対戦画面と同じく出す（`collectContinuousGrantedKeywords`）。
   //   旧＝観戦は渡しておらず、条件を満たしても印が出なかった（報告 `1ae8bbac`・`f1b9102d` の調べで判明）。
-  const { effectivePowers, dynamicKeywords, fieldMarks } = useMemo(() => {
+  const { effectivePowers, dynamicKeywords, fieldMarks, abilityMarks } = useMemo(() => {
     try {
       const m = buildBattleMaterials({ bs, cards: usedCards, userId: bs.host_id, baseEffectsMap });
       const hostTurn = bs.active_user_id === bs.host_id;
       const printed = (num: string) => usedCards.find(c => c.CardNum === num.split('#')[0]);
+      const dynamicKeywords = {
+        host: collectContinuousGrantedKeywords(bs.host_state, bs.guest_state, hostTurn, m.effectsMap, m.cardMap, m.effectivePowers),
+        guest: collectContinuousGrantedKeywords(bs.guest_state, bs.host_state, !hostTurn, m.effectsMap, m.cardMap, m.effectivePowers),
+      };
       return {
         effectivePowers: m.effectivePowers,
         fieldMarks: {
           host: collectFieldMarks(bs.host_state, bs.guest_state, hostTurn, m.cardMap, m.effectsMap, printed),
           guest: collectFieldMarks(bs.guest_state, bs.host_state, !hostTurn, m.cardMap, m.effectsMap, printed),
         },
-        dynamicKeywords: {
-          host: collectContinuousGrantedKeywords(bs.host_state, bs.guest_state, hostTurn, m.effectsMap, m.cardMap, m.effectivePowers),
-          guest: collectContinuousGrantedKeywords(bs.guest_state, bs.host_state, !hostTurn, m.effectsMap, m.cardMap, m.effectivePowers),
+        dynamicKeywords,
+        abilityMarks: {
+          host: collectAbilityMarks(bs.host_state, bs.guest_state, hostTurn, m.cardMap, m.effectsMap, m.baseEffectsMap, dynamicKeywords.host),
+          guest: collectAbilityMarks(bs.guest_state, bs.host_state, !hostTurn, m.cardMap, m.effectsMap, m.baseEffectsMap, dynamicKeywords.guest),
         },
       };
-    } catch { return { effectivePowers: undefined, dynamicKeywords: undefined, fieldMarks: undefined }; }
+    } catch { return { effectivePowers: undefined, dynamicKeywords: undefined, fieldMarks: undefined, abilityMarks: undefined }; }
   }, [bs, usedCards, baseEffectsMap]);
 
   // キーボード（← → で1手・スペースで再生/停止）。ダイアログ中は効かせない（コメント入力の邪魔をしない）。
@@ -497,12 +502,12 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>B「{rec.nameB}」</div>
         <HandCards cardNums={bs.guest_state.hand} cards={cards} />
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
-          <PlayerField state={bs.guest_state} cards={cards} isMe={false} flipped={battleSettings.flipOpponentCards} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.guest} fieldMarks={fieldMarks?.guest} revealLrigDeck />
+          <PlayerField state={bs.guest_state} cards={cards} isMe={false} flipped={battleSettings.flipOpponentCards} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.guest} fieldMarks={fieldMarks?.guest} abilityMarks={abilityMarks?.guest} revealLrigDeck />
         </div>
         <div style={{ height: 2, background: 'linear-gradient(to right, transparent, #007bff33, transparent)' }} />
         {/* A（下） */}
         <div style={{ border: C.borderSelf, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgSelf }}>
-          <PlayerField state={bs.host_state} cards={cards} isMe={true} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.host} fieldMarks={fieldMarks?.host} />
+          <PlayerField state={bs.host_state} cards={cards} isMe={true} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.host} fieldMarks={fieldMarks?.host} abilityMarks={abilityMarks?.host} />
           <HandCards cardNums={bs.host_state.hand} cards={cards} />
         </div>
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>A「{rec.nameA}」</div>

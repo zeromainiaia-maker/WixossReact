@@ -557,6 +557,8 @@ export interface PlayerState {
     cardName?: string }>;
   keyword_grants?: Record<string, string[]>; // instanceId → ['ランサー', ...]
   keyword_grants_until_opp_turn?: Record<string, string[]>; // 次の対戦相手ターン終了時までの付与キーワード
+  /** 🆕2026-12-22＝「ターン終了時まで、効果によって得ている能力を失う」で止めた `keyword_grants_until_opp_turn` の控え（ターン終了時に戻す）。 */
+  keyword_grants_suspended_this_turn?: Record<string, string[]>;
   /** 次の対戦相手のターンの間だけ有効な全ゾーンLB付与（ディスペア）。
    * GRANT_ALL_ZONE_LIFEBURST 同型の StubAction を保持し、自分の次ターン開始時にクリアする。 */
   allzone_burst_grant_until_opp_turn?: import('./effects').StubAction;

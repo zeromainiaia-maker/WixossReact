@@ -137,7 +137,7 @@ miss = 各ソース行について、その行の門から来る live カード�
   effectEngine.ts:5540 <fn:cardHasCrossIcon> return /^《クロスアイコン》(?!を持つ)/.test(card?.EffectText ?? '');
   effectEngine.ts:5548 <fn:cardHasAbilityIcon> const txt = card.EffectText ?? '';
   effectEngine.ts:5574 <fn:getCrossConditionText> const m = card?.EffectText?.match(/^《クロスアイコン》([^【]+)/);
-  effectExecutor.ts:12044 <fn:execGainBond> const names = declareNamePoolOf(ctx.cardMap, pool, c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, '')))
+  effectExecutor.ts:12059 <fn:execGainBond> const names = declareNamePoolOf(ctx.cardMap, pool, c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, '')))
   execStubPart1.ts:1496 <INTERNAL_DECLARE_DECK_TOP_ICON> const actualDDT = (cardDDT?.EffectText ?? '').includes(`《${specDDT.icon}アイコン》：`);
   execStubPart2.ts:5089 <INTERNAL_LAYER_COPY_APPLY> const targetTxtILCA = (targetCardILCA?.EffectText ?? '') + ' ' + (targetCardILCA?.BurstText ?? '');
   execUtils.ts:576 <fn:countFromZone> sum + ((cardOf(cardMap, cardNum)?.EffectText ?? '').match(/《レイヤーアイコン》\s*【/g) ?? []).length, 0)
@@ -149,6 +149,6 @@ miss = 各ソース行について、その行の門から来る live カード�
   execUtils.ts:1858 <fn:matchesFilter> const txt = card.EffectText ?? '';
   execUtils.ts:2020 <fn:hasNoAbility> return blank(card.EffectText) && blank(card.BurstText);
   execUtils.ts:3337 <case:DECK_TOP_MATCHES> const txt = topCard?.EffectText ?? '';
-  execUtils.ts:5008 <fn:satisfiesSelectionConstraint> const parts = [c?.EffectText ?? '', c?.LifeBurst ?? '', c?.BurstText ?? '']
+  execUtils.ts:5009 <fn:satisfiesSelectionConstraint> const parts = [c?.EffectText ?? '', c?.LifeBurst ?? '', c?.BurstText ?? '']
   placeLimitGate.ts:65 <fn:riseUnderCost> const base = getRiseRequirement(card.EffectText ?? '')?.base;
   riseEffectPlace.ts:29 <fn:riseRequirementOfCard> return getRiseRequirement(card?.EffectText ?? '');

@@ -36,7 +36,7 @@ import { isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, NON_A
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
-import { grantedEffectsOf } from './grantedStore';
+import { grantedEffectsOf, isGainedAbilityKeyword } from './grantedStore';
 import { isHandSigniPlayBlockedByPower } from './blockAction';
 import { parseEnergyCosts } from '../data/parserUtils';
 // ⚠`gain_trap_ability` の候補判定（`hasTrapAbilityCard`）用＝`execStubPart2` と同じ経路。
@@ -11645,8 +11645,23 @@ function applyAbilitiesRemoval(
   // 読みは `grantedStore.grantedEffectsOf`（＋ BattleScreen の augmented effectsMap 合成）1本。
   // ⚠期間語彙は live 2効果とも「ターン終了時まで」だけ＝2スロット式は持たせない（出たら足す）。
   if (action.grantedOnly) {
+    // 🔴2026-12-22＝得た**キーワード**（`keyword_grants`）も失う（旧＝付与された効果だけを止め、【ランサー】などが残っていた）。
+    //   「このターン」の付与は消すだけでよい。「次の相手ターン終了時まで」の付与はこのターンだけ止める＝控えてターン終了時に戻す。
+    const own = { ...(state.keyword_grants ?? {}) };
+    const long = { ...(state.keyword_grants_until_opp_turn ?? {}) };
+    const suspended = { ...(state.keyword_grants_suspended_this_turn ?? {}) };
+    for (const num of cardNums) {
+      if (own[num]) own[num] = own[num].filter(kw => !isGainedAbilityKeyword(kw));
+      const lostLong = (long[num] ?? []).filter(isGainedAbilityKeyword);
+      if (lostLong.length === 0) continue;
+      suspended[num] = [...new Set([...(suspended[num] ?? []), ...lostLong])];
+      long[num] = long[num].filter(kw => !isGainedAbilityKeyword(kw));
+    }
     return {
       ...state,
+      ...(state.keyword_grants ? { keyword_grants: own } : {}),
+      ...(state.keyword_grants_until_opp_turn ? { keyword_grants_until_opp_turn: long } : {}),
+      ...(Object.keys(suspended).length > 0 ? { keyword_grants_suspended_this_turn: suspended } : {}),
       granted_abilities_removed: [...new Set([...(state.granted_abilities_removed ?? []), ...cardNums])],
     };
   }

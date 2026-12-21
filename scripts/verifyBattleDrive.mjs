@@ -62422,6 +62422,43 @@ scenarios.shootSoulBadges = {
 };
 order.push('shootSoulBadges');
 
+// 2026-12-22（ユーザー要望）＝「能力消去」「能力取得」の印はパワーのすぐ上・ルリグも同じ高さ。
+scenarios.abilityMarks = {
+  title: '2026-12-22 「能力消去」「能力取得」の印の位置（シグニ・ルリグ）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD05-001#36201'], 'field.lrig_down': false,
+      'field.signi': [['WD05-013#36202'], ['WD05-013#36203'], ['WD05-013#36204']], 'field.signi_down': [false, false, false],
+      'field.check': null, hand: [], 'actions_done': [],
+      keyword_grants: { 'WD05-013#36202': ['ランサー'], 'WD05-001#36201': ['ダブルクラッシュ'], 'WD05-013#36203': ['アサシン'] },
+      abilities_removed: ['WD05-013#36203'], abilities_removed_info: { 'WD05-013#36203': { t: 1 } },
+      ability_stamps: { 'kw:keyword_grants:WD05-013#36203:アサシン': 3 },
+    },
+    guestSet: { 'field.lrig': ['WD03-001#36206'], 'field.signi': [null, null, null], 'field.check': null, lrig_abilities_disabled: true },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: 'scratchpad-verify/abilityMarks.png' });
+    const read = async id => {
+      const slot = page.getByTestId(id), m = slot.getByTestId('ability-marks');
+      if (await m.count() === 0) return { t: '', up: null };
+      const [s, b] = [await slot.boundingBox(), await m.boundingBox()];
+      return { t: (await m.innerText()).replace(/\s+/g, ' '), up: Math.round(s.y + s.height - (b.y + b.height)) };
+    };
+    const got = {};
+    for (const id of ['my-signi-zone-0', 'my-signi-zone-1', 'my-signi-zone-2', 'my-lrig-slot-center', 'op-lrig-slot-center']) got[id] = await read(id);
+    H.log(JSON.stringify(got));
+    const want = { 'my-signi-zone-0': '能力取得', 'my-signi-zone-1': '能力消去 能力取得', 'my-signi-zone-2': '', 'my-lrig-slot-center': '能力取得', 'op-lrig-slot-center': '能力消去' };
+    for (const [id, t] of Object.entries(want)) {
+      if (got[id].t !== t) return { pass: false, detail: `🔴${id}＝「${got[id].t}」（期待「${t}」）` };
+      if (t && got[id].up !== got['my-signi-zone-0'].up) return { pass: false, detail: `🔴${id} の高さが違う ${got[id].up}` };
+    }
+    return { pass: true, detail: JSON.stringify(got) };
+  },
+};
+order.push('abilityMarks');
+
 // 2026-12-20（報告 d63134b1・5d25e03e・a3c15151）＝デッキ作成で名前→フォーマット→センタールリグ／絞り込みの初期設定／キーはアシスト左右なし。
 scenarios.deckCreateFormatCenter = {
   title: '2026-12-20 デッキ作成（フォーマット・センタールリグ）と編成の絞り込みの初期設定・アシスト左右のボタン',
@@ -62651,7 +62688,7 @@ scenarios.iconLabelsSetting = {
       if (/トラップ|マジックボックス|シード|ウィルス|ゲート/.test(after[1]) || after[0].includes('射')) ng.push('既定の文字が残っている');
       // フィールドの置き場の名前（2026-12-21）
       const body = await page.locator('body').innerText();
-      for (const w of ['フリー', 'キー', 'チェック']) if (!body.includes(w)) ng.push(`置き場の名前「${w}」が無い`);
+      for (const w of ['キー', 'チェック']) if (!body.includes(w)) ng.push(`置き場の名前「${w}」が無い`);
       if (/FREE|\bKEY\b|\bCHECK\b/.test(body)) ng.push('英語の置き場の名前が残っている');
       return ng.length ? { pass: false, detail: '🔴' + ng.join('／') } : { pass: true, detail: `既定 ${before.join(' | ')} → 設定 ${after.join(' | ')}` };
     } finally {

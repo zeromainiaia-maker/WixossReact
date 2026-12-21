@@ -4433,6 +4433,7 @@ export function clearOnFieldAcquiredState(state: PlayerState, cardNum: string, o
     power_mods_until_next_own_turn: dropMods(state.power_mods_until_next_own_turn),
     keyword_grants: dropKey(state.keyword_grants),
     keyword_grants_until_opp_turn: dropKey(state.keyword_grants_until_opp_turn),
+    ...(state.keyword_grants_suspended_this_turn ? { keyword_grants_suspended_this_turn: dropKey(state.keyword_grants_suspended_this_turn) } : {}),
     keyword_abilities_removed: dropKey(state.keyword_abilities_removed),
     // 🆕2026-12-14＝「このシグニの【出】能力で（対戦相手が）宣言された色」は場を離れたら消える（`WXK09-037`）。
     opp_declared_color_by_source: dropKey(state.opp_declared_color_by_source),

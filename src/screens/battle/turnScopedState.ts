@@ -193,6 +193,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   signi_bounce_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'WX13-029 ②: your signi do not return from field to hand this turn' },
   signi_down_by_opp_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: "WX13-029 ④: your signi are not downed by the opponent's effects this turn" },
   lrig_signi_up_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'WXK10-012 ①: center lrig and signi do not up this turn' },
+  keyword_grants_suspended_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'long keyword grants lost for this turn only; clearTurnEndScopedStateRaw merges them back' },
 } as const satisfies Record<ConventionTurnScopedField, TurnScopedSpec>;
 
 /** 命名規約外だがターン限定であることを型コメント・setter・readerから確認したフィールド。 */
@@ -654,6 +655,12 @@ function clearTurnEndScopedStateRaw(state: PlayerState): PlayerState {
       ...advanceUntilNextOwnTurn(state.abilities_removed_until_next_own_turn).survivors,
     ])],
     abilities_removed_until_next_own_turn: advanceUntilNextOwnTurn(state.abilities_removed_until_next_own_turn).next,
+    // 🆕2026-12-22＝「効果によって得ている能力を失う」で止めていた長い付与を戻す。
+    ...(state.keyword_grants_suspended_this_turn ? {
+      keyword_grants_until_opp_turn: Object.entries(state.keyword_grants_suspended_this_turn).reduce(
+        (m, [n, kws]) => ({ ...m, [n]: [...new Set([...(m[n] ?? []), ...kws])] }), state.keyword_grants_until_opp_turn ?? {}),
+      keyword_grants_suspended_this_turn: undefined,
+    } : {}),
     power_mods_until_next_own_turn: advancePowerModsUntilNextOwnTurn(state.power_mods_until_next_own_turn),
     // 🆕§5.3 `O-331`＝「次のあなたのターンのターン終了時まで」の基本レベル上書き。
     base_level_overrides_until_next_own_turn: advanceBaseLevelUntilNextOwnTurn(state.base_level_overrides_until_next_own_turn),

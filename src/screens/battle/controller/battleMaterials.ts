@@ -99,6 +99,20 @@ export function buildBaseEffectsMap(battleCards: CardData[]): InstanceMap<CardEf
   return new InstanceMap(buildEffectsMap(battleCards));
 }
 
+/**
+ * 【常】の能力喪失を数えるときの効果表＝一過性の喪失（`abilities_removed`）を受けたシグニの効果を空にしたもの。
+ * ⚠合成済みの効果表では数えられない（自分の能力を失う【常】が、失った結果として消えている）。
+ */
+export function continuousLossSourceMap(
+  baseEffectsMap: Map<string, CardEffect[]>, a: BattleStateRow['host_state'], b: BattleStateRow['host_state'],
+): Map<string, CardEffect[]> {
+  const transient = new Set([...(a.abilities_removed ?? []), ...(b.abilities_removed ?? [])]);
+  if (transient.size === 0) return baseEffectsMap;
+  const m = new InstanceMap<CardEffect[]>(baseEffectsMap);
+  for (const st of [a, b]) for (const z of fieldSigniStacks(st)) { const t = z?.at(-1); if (t && transient.has(t)) m.set(t, []); }
+  return m;
+}
+
 /** 画面の `effectsMap`（granted_effects ＋ 下カード付与 ＋ card_identity_overrides を加味した augmented 効果表）。 */
 export function buildAugmentedEffectsMap(p: {
   bs: BattleStateRow | null; baseEffectsMap: InstanceMap<CardEffect[]>;
@@ -213,12 +227,7 @@ export function buildAugmentedEffectsMap(p: {
     //   コスト軽減・バニッシュの置き換え・「〜できない」ほかが効き続けた。【起】も使えた。⇒ 読み口のここで外す（イノセンスと同じ置き場）。
     //   ⚠【常】の喪失は「一過性の喪失を外した表」で数える＝能力を失った《ルーブル》は正面の能力を奪わない。
     const lostByType = (() => {
-      const transient = new Set([...(myS.abilities_removed ?? []), ...(opS.abilities_removed ?? [])]);
-      const srcMap = transient.size === 0 ? baseEffectsMap : (() => {
-        const m = new InstanceMap<CardEffect[]>(baseEffectsMap);
-        for (const st of [myS, opS]) for (const z of fieldSigniStacks(st)) { const t = z?.at(-1); if (t && transient.has(t)) m.set(t, []); }
-        return m;
-      })();
+      const srcMap = continuousLossSourceMap(baseEffectsMap, myS, opS);
       const of = (kind: '常' | '自' | '起' | '出') => unionRemoved(
         collectContinuousAbilitiesRemovedSigni(myS, opS, myTurn, srcMap, battleCardMap, kind),
         collectContinuousAbilitiesRemovedSigni(opS, myS, !myTurn, srcMap, battleCardMap, kind),

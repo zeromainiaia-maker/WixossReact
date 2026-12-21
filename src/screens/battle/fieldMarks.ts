@@ -1,6 +1,10 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { calcSigniLevels } from '../../engine/effectEngine';
+import { calcSigniLevels, collectContinuousAbilitiesRemovedSigni } from '../../engine/effectEngine';
+import { grantSurvives, keywordGrantAt, lossOfRemoved, type LossStamp } from '../../engine/abilityStamps';
+import { isAbilityKeywordGrant, isGainedAbilityKeyword } from '../../engine/grantedStore';
+import { fieldSigniStacks } from '../../engine/cheerZoneView';
+import { continuousLossSourceMap } from './controller/battleMaterials';
 import { computeEffectiveLrigLimit } from './lrigLimit';
 
 /** 盤面のカードに重ねる「変動」の印の材料（印字と違うときだけ値が入る）。 */
@@ -10,6 +14,78 @@ export interface FieldMarks {
   /** センタールリグの今のレベル／リミットが印字と違うとき。 */
   lrigLevel?: { now: number; up: boolean };
   limit?: { now: number; up: boolean };
+}
+
+/** 能力の印（シグニ＝チアゾーンも／センタールリグ・アシストルリグの一番上の instance → 失っているか・得ているか）。 */
+export interface AbilityMark {
+  /** 能力消去＝能力を失っている。 */
+  lost: boolean;
+  /** 能力取得＝効果で得た能力を（失わずに）持っている。 */
+  gained: boolean;
+  /** 効果で得たキーワードのうち、能力を失った後も残っているもの（キーワードの印の材料）。 */
+  keywords: string[];
+}
+
+/**
+ * 効果テキストにもともと書かれているキーワード（文頭か「【常】：」の直後に並ぶもの）。括弧の説明文と「」の中は見ない。
+ * `conditional`＝【ドライブ常】【絆常】など条件つきの【常】に並ぶものも含める（どれも「得る」ではなく印刷の能力）。
+ */
+export function innateKeywordsOf(effectText: string | undefined, conditional = false): string[] {
+  const text = (effectText ?? '').replace(/（[^（）]*）|「[^「」]*」/g, '');
+  const out: string[] = [];
+  const re = conditional
+    ? /(?:^|常】：)((?:【(?![^】]*[常自出起]】)[^】]+】[と、。]?)+)(?=(.?))/g
+    : /(?:^|【常】：)((?:【(?![^】]*[常自出起]】)[^】]+】[と、。]?)+)(?=(.?))/g;
+  for (const m of text.matchAll(re)) {
+    if (m[2] !== '' && !/[【《\s]/.test(m[2])) continue;   // 「【ランサー】を得る」「【出】：」など
+    for (const k of m[1].matchAll(/【([^】]+)】/g)) out.push(k[1].replace('Ｓ', 'S'));
+  }
+  return out;
+}
+
+/**
+ * 🆕2026-12-22（ユーザー要望）＝「能力消去」「能力取得」の印。
+ * - 失っている＝一過性（`abilities_removed`）・ゾーンの喪失・【常】による喪失／ルリグは `lrig_abilities_disabled`。
+ * - 得ている＝付与キーワード・付与された効果・【常】による付与（レイヤー・アクセ・ソウル・下のカード＝合成済みの効果表と素の効果表の差）。
+ *   能力を失った後に得たものは数え、失う前に得たものは数えない（`abilityStamps.ts`）。
+ * ⚠効果への耐性（「効果を受けない」）は能力に数えない（`isGainedAbilityKeyword`）。【常】で条件つきに集計される「アタックできない」等も数えない。
+ */
+export function collectAbilityMarks(
+  owner: PlayerState, other: PlayerState, ownerTurn: boolean,
+  cardMap: Map<string, CardData>, effectsMap: Map<string, CardEffect[]>, baseEffectsMap: Map<string, CardEffect[]>,
+  dynamicKeywords: Record<string, string[]>,
+): Record<string, AbilityMark> {
+  const out: Record<string, AbilityMark> = {};
+  const mark = (num: string, loss: LossStamp | undefined, extraGained = false) => {
+    const kept = (store: 'keyword_grants' | 'keyword_grants_until_opp_turn') =>
+      (owner[store]?.[num] ?? []).filter(kw => grantSurvives(loss, keywordGrantAt(owner, store, num, kw)));
+    const keywords = [...new Set([...kept('keyword_grants'), ...kept('keyword_grants_until_opp_turn')])];
+    // もともと持つキーワードは【常】の付与としても集計されるので除く。差し替え（ZERO 化等）後の札は cardMap が返す。
+    const innate = new Set(innateKeywordsOf(cardMap.get(num)?.EffectText, true));
+    const dynamic = (dynamicKeywords[num] ?? []).filter(kw => isAbilityKeywordGrant(kw)
+      && kw !== '正面隣追加アタック'   // 「このシグニは正面の１つ隣にもアタックできる」＝得るのではなく印刷の【常】そのもの
+      && !innate.has(kw.split(':')[0]));
+    const printed = new Set([...(baseEffectsMap.get(num) ?? []), ...(baseEffectsMap.get(cardMap.get(num)?.CardNum ?? num) ?? [])]);
+    const gained = extraGained || keywords.some(isGainedAbilityKeyword) || dynamic.length > 0
+      || (effectsMap.get(num) ?? []).some(e => !printed.has(e));
+    if (loss || gained || keywords.length > 0) out[num] = { lost: !!loss, gained, keywords };
+  };
+  const lostSigni = collectContinuousAbilitiesRemovedSigni(
+    owner, other, ownerTurn, continuousLossSourceMap(baseEffectsMap, owner, other), cardMap);
+  for (const stack of fieldSigniStacks(owner)) {
+    const top = stack?.at(-1);
+    if (top) mark(top, lossOfRemoved(lostSigni, top));
+  }
+  const center = owner.field.lrig.at(-1);
+  if (center) {
+    // ルリグの喪失は付与も丸ごと止める（`grantedStoreWatchers` と同じ）。「この能力以外の能力を失う」も喪失として出す。
+    const lost = !!owner.lrig_abilities_disabled;
+    mark(center, lost ? { t: Infinity, ng: true } : undefined, !lost
+      && [...(owner.lrig_granted_auto_effects ?? []), ...(owner.lrig_granted_auto_effects_until_opp_turn ?? [])].length > 0);
+    if (lost) out[center].gained = false;
+  }
+  for (const top of [owner.field.assist_lrig_l?.at(-1), owner.field.assist_lrig_r?.at(-1)]) if (top) mark(top, undefined);
+  return out;
 }
 
 const numOf = (v: string | undefined): number => v === '∞' ? Infinity : parseInt(v ?? '', 10);
