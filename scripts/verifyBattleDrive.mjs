@@ -62281,6 +62281,80 @@ scenarios.girippon1221 = { title: '2026-12-21 《ギロッポン》の正面へ�
 scenarios.girippon1221Control = { title: '2026-12-21 《ギロッポン》が居なければどのゾーンにも出せる（対照）', spec: girippon1221Spec(false), drive: girippon1221Drive(false) };
 order.push('girippon1221', 'girippon1221Control');
 
+// 2026-12-21（PLAN `O-598`）＝「ライフクロスはクラッシュされない」で防いでもダメージは受けた＝《惨之遊姫　グズ子//メモリア》の
+//   「対戦相手がダメージを受けたとき」が誘発する。証拠＝《ターン１回》の記録（`actions_done` に E1）＋相手のライフが減らない。
+//   対照（§4.4-3）＝同じ盤面で相手の「クラッシュされない」を外すとクラッシュ → ライフバーストの確認の後に誘発（＝従来の経路）。
+const o598Drive = (prevented) => async function (page, H) {
+  await H.ensureMain().catch(() => {});
+  await page.waitForTimeout(1200);
+  const st0 = await H.queryState();
+  const life0 = st0?.guest?.life;
+  let attacked = false, opened = false, sawPrevent = false;
+  for (let s = 0; s < 24; s++) {
+    await page.waitForTimeout(900);
+    const st = await H.queryState();
+    if ((st?.logTail ?? []).some(l => /クラッシュされない/.test(String(l)))) sawPrevent = true;
+    const used = (st?.host?.actionsDone ?? []).includes('WXDi-P07-047-E1');
+    H.log(`  o598[${s}] attacked=${attacked} prevent=${sawPrevent} used=${used} life=${life0}→${st?.guest?.life} pEff=${st?.pendingEffect ?? '-'} stack=${st?.stackLen ?? '-'}`);
+    if (used) {
+      await page.screenshot({ path: `scratchpad-verify/o598-${prevented ? 'p' : 'c'}.png` });
+      if (prevented) return sawPrevent && st?.guest?.life === life0
+        ? { pass: true, detail: `クラッシュは防がれ（ライフ ${life0} のまま）、「ダメージを受けたとき」が誘発した` }
+        : { pass: false, detail: `🔴前提崩れ prevent=${sawPrevent} life=${life0}→${st?.guest?.life}` };
+      return { pass: true, detail: `対照＝クラッシュして誘発（ライフ ${life0}→${st?.guest?.life}）` };
+    }
+    let did = null;
+    if (!attacked) {
+      const atk = page.getByRole('button', { name: 'アタック', exact: true }).first();
+      if (await atk.count() && await atk.isVisible().catch(() => false)) { await atk.click().catch(() => {}); attacked = true; did = 'atk'; }
+      else if (!opened) { if (await H.clickTestId('my-signi-zone-0')) { opened = true; did = 'open'; } }
+    }
+    if (!did) await H.clickTextOrBtn(['発動順序を確定', 'ガードしない', 'ライフバーストを発動しない', '発動しない', 'OK', '確定', '決定']);
+  }
+  const fin = await H.queryState();
+  return { pass: false, detail: `🔴「ダメージを受けたとき」が誘発しない（prevent=${sawPrevent} life=${life0}→${fin?.guest?.life} logs=${JSON.stringify((fin?.logTail ?? []).slice(-5))}）` };
+};
+const o598Spec = (prevented) => ({
+  hostSet: {
+    'field.lrig': ['WD05-001#36001'], 'field.lrig_down': false, 'field.signi': [['WXDi-P07-047#36002'], null, null], 'field.signi_down': [false, false, false],
+    'field.signi_soul': [null, null, null], 'field.check': null, hand: [], energy: [], 'actions_done': [], 'game_actions_done': [],
+  },
+  guestSet: {
+    'field.lrig': ['WD03-001#36003'], 'field.lrig_down': false, 'field.signi': [null, null, null], 'field.check': null, hand: [],
+    'life_crash_preventions_this_turn': prevented ? [{ scope: 'ALL', protects: 'self' }] : [], 'actions_done': [],
+  },
+  top: { active: 'host', turn_phase: 'ATTACK_SIGNI', turn_count: 2 },
+});
+scenarios.o598DamagedNoCrash = { title: '2026-12-21 O-598 クラッシュを防がれても「対戦相手がダメージを受けたとき」が誘発する', spec: o598Spec(true), drive: o598Drive(true) };
+scenarios.o598DamagedControl = { title: '2026-12-21 O-598 対照＝クラッシュしたときも誘発する', spec: o598Spec(false), drive: o598Drive(false) };
+order.push('o598DamagedNoCrash', 'o598DamagedControl');
+
+// 2026-12-21（ユーザー要望）＝【シュート】の印「射」と【ソウル】の印。対照＝印の無いシグニ（ゾーン3）には出ない。
+scenarios.shootSoulBadges = {
+  title: '2026-12-21 場のシグニに【シュート】と【ソウル】の印',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD05-001#36101'], 'field.lrig_down': false,
+      'field.signi': [['WX24-P4-058#36102'], ['WD05-013#36103'], ['WD11-014#36104']], 'field.signi_down': [false, false, false],
+      'field.signi_soul': [null, ['WD05-013#36105'], null], 'field.check': null, hand: [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-001#36106'], 'field.signi': [null, null, null], 'field.check': null },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await page.waitForTimeout(3000);
+    const txt = async z => (await page.getByTestId(`my-signi-zone-${z}`).innerText().catch(() => '')).replace(/\s+/g, '');
+    const [a, b, c] = [await txt(0), await txt(1), await txt(2)];
+    await page.screenshot({ path: 'scratchpad-verify/shootSoulBadges.png' });
+    H.log('ゾーン1:', a, '／ゾーン2:', b, '／ゾーン3:', c);
+    if (!a.includes('射')) return { pass: false, detail: `🔴【シュート】の印が出ない ${a}` };
+    if (!b.includes('ソウル')) return { pass: false, detail: `🔴【ソウル】の印が出ない ${b}` };
+    if (c.includes('射') || c.includes('ソウル')) return { pass: false, detail: `🔴印の無いシグニに出た ${c}` };
+    return { pass: true, detail: `ゾーン1「射」・ゾーン2「ソウル」・ゾーン3 なし` };
+  },
+};
+order.push('shootSoulBadges');
+
 // 2026-12-20（報告 d63134b1・5d25e03e・a3c15151）＝デッキ作成で名前→フォーマット→センタールリグ／絞り込みの初期設定／キーはアシスト左右なし。
 scenarios.deckCreateFormatCenter = {
   title: '2026-12-20 デッキ作成（フォーマット・センタールリグ）と編成の絞り込みの初期設定・アシスト左右のボタン',

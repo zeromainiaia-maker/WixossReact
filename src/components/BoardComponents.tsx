@@ -486,6 +486,8 @@ const KEYWORD_BADGES: { keyword: string; label: string; fg: string; bg: string }
   { keyword: 'トリプルクラッシュ', label: 'T', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
   { keyword: 'ダブルクラッシュ', label: 'W', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
   { keyword: 'シャドウ', label: '影', fg: '#ddd', bg: 'rgba(40,40,60,0.92)' },
+  // 🆕2026-12-21（ユーザー要望）＝【シュート】（バトルでバニッシュした相手のシグニをエナの代わりにトラッシュへ）。
+  { keyword: 'シュート', label: '射', fg: '#fff', bg: 'rgba(0,120,90,0.9)' },
 ];
 
 /** 効果テキストに**無条件で**もともと書かれているキーワード（文頭か「【常】：」の直後に並ぶもの）。括弧の説明文と「」の中は見ない。 */
@@ -553,6 +555,8 @@ export interface StackedSigniSlotProps {
   isDown?: boolean;
   isFrozen?: boolean;
   isArmored?: boolean;
+  /** 🆕2026-12-21（ユーザー要望）＝このシグニに付いている【ソウル】のカード（無ければ null）。 */
+  soulCardNum?: string | null;
   isAbilityRemoved?: boolean;
   effectivePowers?: Map<string, number>;
   charmCardNum?: string | null;
@@ -577,7 +581,7 @@ export interface StackedSigniSlotProps {
   flipped?: boolean;
 }
 
-export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, isAbilityRemoved = false, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, magicBoxCardNum, statusKeywords = [], hasGate = false, isDrive = false, isPuppet = false, isAwakened = false, levelMark, flipped = false }: StackedSigniSlotProps) {
+export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, isAbilityRemoved = false, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, magicBoxCardNum, statusKeywords = [], hasGate = false, isDrive = false, isPuppet = false, isAwakened = false, levelMark, flipped = false }: StackedSigniSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
@@ -817,6 +821,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 {charmCardNum && <div style={badge('rgba(120,20,90,0.92)', '#ffd6f2')}>チャーム</div>}
                 {isAbilityRemoved && <div style={badge('rgba(80,0,80,0.88)', '#ffaaff')}>能力消去</div>}
                 {isArmored && <div style={badge('rgba(180,0,0,0.90)', '#ffe0e0')}>血晶</div>}
+                {soulCardNum && <div title={`【ソウル】${cards.find(c => c.CardNum === getCardNum(soulCardNum))?.CardName ?? ''}`} style={badge('rgba(170,60,0,0.92)', '#ffe6cc')}>ソウル</div>}
                 {chokkinCount > 0 && <div style={badge('rgba(0,120,30,0.90)', '#fff')}>菌×{chokkinCount}</div>}
                 {!!acceCardNums?.length && (
                   <div style={badge('rgba(0,120,60,0.9)', '#fff')}>アクセ{acceCardNums.length > 1 ? `×${acceCardNums.length}` : ''}</div>
@@ -1230,6 +1235,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             isDown={state.field.signi_down?.[rawIdx] ?? false}
             isFrozen={isZoneFrozen(state, rawIdx)}
             isArmored={state.field.signi_armor?.[rawIdx] ?? false}
+            soulCardNum={state.field.signi_soul?.[rawIdx] ?? null}
             isAbilityRemoved={s ? s.some(num => state.abilities_removed?.includes(num)) : false}
             effectivePowers={effectivePowers}
             charmCardNum={state.field.signi_charms?.[rawIdx] ?? null}

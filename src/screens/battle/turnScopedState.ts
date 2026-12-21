@@ -235,6 +235,7 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   // ダメージ（アタックによるライフクラッシュ）の発生印（§5.3 O-160）＝クラッシュ解決 funnel が読んで消す。
   //   残すと以後のクラッシュのたびに「対戦相手がダメージを受けたとき」が誤発火する。
   damaged_just: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'attack damage marker read by the crash-resolution funnel; expired here as a safety net' },
+  damaged_no_crash: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'effect damage whose crash was prevented; read by the central board diff, expired here as a safety net' },
   // 強制アタック active は現在ターンだけ。次ターン分は must_attack_signi_next_turn に予約する。
   must_attack_signi: { boundaries: ['turn-end'], reset: undefined, reason: 'active forced-signi-attack flag; next-turn value is reserved separately' },
   // 🆕§5.3 `O-545`＝効果で選んだ個体だけの強制（「このターン」）。
@@ -954,6 +955,11 @@ export function consumeLifeCrashReplaceDecision(state: PlayerState): PlayerState
  */
 export function consumeDamagedJust(state: PlayerState): PlayerState {
   return consumeField(state, 'damaged_just');
+}
+
+/** 「ダメージは受けたがクラッシュされなかった」印を消す（`O-598`）。効果解決の中央 diff が読んだ直後に呼ぶ。 */
+export function consumeDamagedNoCrash(state: PlayerState): PlayerState {
+  return consumeField(state, 'damaged_no_crash');
 }
 
 /**

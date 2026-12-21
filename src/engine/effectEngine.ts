@@ -50,6 +50,7 @@ import { normalizeFieldGrants } from '../utils/fieldGrants';
 import { abilityBlockTextOf } from '../data/effectParser';
 // ルリグタイプの「印刷＋追加で得た分」は growLogic 側に funnel がある（グロウ互換／使用制限と同じ1本）。
 import { activeGainedLrigTypes } from '../screens/battle/growLogic';
+import { findSigniZoneBlock } from '../screens/battle/signiZoneBlock';
 // 付与ストアの読みは1本に集約する（`granted_abilities_removed`＝「効果によって得ている能力を失う」の消費地点・§5.3 `O-130`）。
 import { hasGainedAbility, grantedEffectsOf } from './grantedStore';
 
@@ -8596,6 +8597,7 @@ export function collectForcePlaceFrontZones(
   isOpponentTurn: boolean,
 ): Set<number> {
   const zones = new Set<number>();
+  let freeFront = false;
   for (let j = 0; j < opponentState.field.signi.length; j++) {
     const cn = opponentState.field.signi[j]?.at(-1);
     if (!cn) continue;
@@ -8605,10 +8607,18 @@ export function collectForcePlaceFrontZones(
       if (act.type !== 'BLOCK_ACTION' || act.actionId !== 'FORCE_PLACE_FRONT') continue;
       if (!checkActiveCondition(eff.activeCondition, opponentState, myState, isOpponentTurn, cardMap, cn)) continue;
       const front = 2 - j; // 盤面ミラー：相手ゾーンjの正面は自分ゾーン2-j
-      if (!(myState.field.signi[front]?.length)) zones.add(front); // 正面が空きのときのみ強制
+      if (myState.field.signi[front]?.length) continue; // 正面が空きのときのみ強制
+      // 🆕2026-12-21（PLAN `O-599`・公式FAQ `WXDi-P03-043`）＝「可能ならば」＝**置けない正面は強制しない**。
+      //   《無》×N を払えば置ける正面（《ミュウ＝ブロッサム》）は「支払いは強制しない」＝払わずに別のゾーンを選べる。
+      //   🔴旧＝空きしか見ず、正面が「消された」ゾーンでも強制してどこにも置けなかった。
+      const block = findSigniZoneBlock(myState, front);
+      if (block && !(block.colorless && block.colorless > 0)) continue;   // 置けない（消されたゾーン等）
+      zones.add(front);
+      if (!block) freeFront = true;
     }
   }
-  return zones;
+  // 払わずに置ける正面が1つも無ければ強制しない。1つでもあれば、払えば置ける正面も選べる（2体なら「どちらかの正面」＝FAQ）。
+  return freeFront ? zones : new Set<number>();
 }
 
 /**

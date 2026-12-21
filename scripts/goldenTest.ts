@@ -15,7 +15,9 @@ import { performEnergyCharge } from '../src/screens/battle/controller/performEne
 import { effectProtectionMaterials, effectProtectionCtxFields } from '../src/screens/battle/controller/effectProtectionCtx';
 import { cardTypeMatches } from '../src/utils/cardType';
 import { deployLimitBlockReason as deployLimitBlockReason1221 } from '../src/engine/deployLimit';
+import { collectForcePlaceFrontZones as collectForcePlaceFrontZones1221 } from '../src/engine/effectEngine';
 import { makeFillDeployCaps as makeFillDeployCaps1221 } from '../src/screens/battle/controller/execCtxDeps';
+import { performGuardResponse as performGuardResponse1221 } from '../src/screens/battle/controller/performGuardResponse';
 import { evaluateShadowScope as evaluateShadowScope1221, hasBanishResist as hasBanishResist1221 } from '../src/utils/keywords';
 import { queueCardEffects as queueCardEffects1221 } from '../src/screens/battle/controller/queueCardEffects';
 import { performLifeBurstResponse as performLifeBurstResponseForGolden } from '../src/screens/battle/controller/performLifeBurstResponse';
@@ -6441,10 +6443,10 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 17→20（§6.4 O-10 続き509）＝`lrig_abilities_disabled`〔手書きクリアが**自分側の2経路だけ**で、
   //   `OPP_LRIG_LOSE_ABILITY` が書く**相手側**は一度も落ちず永続しうる穴だった〕／
   //   `turn_end_return_to_hand`〔新設〕／`attack_phase_level_overrides`〔失効地点が1つも無く永続していた〕。
-  eq(irregular.length, 48, '命名規約外のターン限定フィールド数（🆕 48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
+  eq(irregular.length, 49, '命名規約外のターン限定フィールド数（🆕 49＝2026-12-21 `O-598` で damaged_no_crash（効果のダメージでクラッシュを防がれた印）を登録。48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 128, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 129, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -107171,6 +107173,71 @@ test('対話のあとの続きの ctx にも効果の表が載る（《ギロッ
   ok(c.effectsMap === effectsMap, '🔴fillDeployCaps を通った ctx に effectsMap が無い＝engine が空の表へ落ちる');
   const ei = fs.readFileSync(join(root, 'src/screens/battle/controller/effectInteraction.ts'), 'utf8');
   ok(/ctx\.effectsMap = effectsMap;[^\n]*\r?\n\s*let result: ExecResult = resumeAllocatePower\(/.test(ei), '🔴割り振りの続き（fillDeployCaps を通らない）に effectsMap が無い');
+});
+
+asyncTest('O-598 「ライフクロスはクラッシュされない」で防いでもダメージは受けた＝「対戦相手がダメージを受けたとき」が誘発する', async () => {
+  const G = 'WXDi-P07-047';   // 【自】《ターン１回》：対戦相手がダメージを受けたとき、…
+  const ALL = [{ scope: 'ALL', protects: 'self' }] as PlayerState['life_crash_preventions_this_turn'];
+  const EXC = [{ scope: 'EXCEPT_DAMAGE', protects: 'self' }] as PlayerState['life_crash_preventions_this_turn'];
+  // ── シグニのアタック（正面が空）──
+  const signiAtk = async (prev: PlayerState['life_crash_preventions_this_turn']) => {
+    const me = { ...mkState({ signi: [G, null, null], down: [true, false, false] }), pending_signi_battle: { zoneIndex: 0 } } as unknown as PlayerState;
+    const them = { ...mkState({ signi: [null, null, null] }), ...(prev ? { life_crash_preventions_this_turn: prev } : {}) } as PlayerState;
+    const r = await runBattle1214(me, them, ctx => resolvePendingSigniBattleFor(me, them, 'host_state', HOST, GUEST, ctx));
+    return { fired: r.ids.some(e => e.effectId === `${G}-E1`), life: r.st.guest_state!.life_cloth.length, check: r.st.guest_state!.field.check, used: (r.st.host_state!.actions_done ?? []).includes(`${G}-E1`) };
+  };
+  const a1 = await signiAtk(ALL);
+  eq(a1.life, 7, '前提＝クラッシュは防がれた');
+  ok(a1.fired, '🔴シグニのアタックでクラッシュを防がれたら「ダメージを受けたとき」が誘発しない');
+  ok(a1.used, '🔴《ターン１回》を刻んでいない');
+  const a2 = await signiAtk(undefined);
+  ok(!a2.fired && !!a2.check, '対照＝クラッシュしたらライフバーストの処理（チェックゾーン）の後で誘発する＝ここでは積まない');
+  const a3 = await signiAtk(EXC);
+  ok(!a3.fired && a3.life === 6, '「ダメージ以外によってはクラッシュされない」はアタックのダメージを通す');
+  // ── ルリグのアタック（ガードしない）──
+  const lrigAtk = async (prev: PlayerState['life_crash_preventions_this_turn']) => {
+    const me = mkState({ signi: [G, null, null] });
+    const t0 = mkState({});
+    const them = { ...t0, ...(prev ? { life_crash_preventions_this_turn: prev } : {}), field: { ...t0.field, lrig_attacked: true } } as PlayerState;
+    const r = await runBattle1214(me, them, ctx => performGuardResponse1221(null, { responder: them, attacker: me, responderId: GUEST, attackerId: HOST, responderKey: 'guest_state' }, ctx));
+    return { fired: r.ids.some(e => e.effectId === `${G}-E1`), life: r.st.guest_state!.life_cloth.length };
+  };
+  const l1 = await lrigAtk(ALL);
+  ok(l1.life === 7 && l1.fired, `🔴ルリグのアタックでクラッシュを防がれたら誘発しない（life=${l1.life}）`);
+  ok(!(await lrigAtk(undefined)).fired, '対照＝クラッシュしたらここでは積まない');
+  // ── 効果のダメージ（engine は印を立て、効果解決の中央 diff が読む）──
+  const base = mkCtx({}, {}, 'WX18-002');
+  const dmgA = { type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: true, asDamage: true } as unknown as EffectAction;
+  const crashA = { type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: true } as unknown as EffectAction;
+  const prevented = { ...base, lifeCrashPreventionsOpponent: ALL } as ExecCtx;
+  eq(run(dmgA, prevented).otherState.damaged_no_crash, 'WX18-002', '🔴効果のダメージでクラッシュを防がれても「ダメージを受けた」印が立たない');
+  eq(run(crashA, prevented).otherState.damaged_no_crash, undefined, 'クラッシュする効果（ダメージではない）では立てない');
+  eq(run(dmgA, base).otherState.damaged_no_crash, undefined, 'クラッシュしたら立てない（`damaged_just` の側）');
+  const bd = fs.readFileSync(join(root, 'src/screens/battle/controller/boardDiffTriggers.ts'), 'utf8');
+  ok(/h\.damaged_no_crash !== undefined[\s\S]{0,300}pureCollectPlayerDamagedTriggers\(mkTrigCtx\(\), bs\.guest_id, g,[\s\S]{0,200}h = consumeDamagedNoCrash\(h\)/.test(bd), '🔴中央 diff が印を読んで誘発を集めていない／消していない');
+  ok(/g\.damaged_no_crash !== undefined[\s\S]{0,300}pureCollectPlayerDamagedTriggers\(mkTrigCtx\(\), bs\.host_id, h,[\s\S]{0,200}g = consumeDamagedNoCrash\(g\)/.test(bd), '🔴中央 diff（ゲスト側）');
+});
+
+test('O-599 《ギロッポン》の正面に置くのにコストが要るなら払わずに別のゾーンへ（公式FAQ WXDi-P03-043・《ミュウ＝ブロッサム》）', () => {
+  const g = 'WXDi-P03-043';
+  const f = (opSigni: (string | null)[], blocks?: PlayerState['signi_zone_blocks']) =>
+    [...collectForcePlaceFrontZones1221(mkState({ signi: opSigni }), { ...mkState({}), ...(blocks ? { signi_zone_blocks: blocks } : {}) } as PlayerState, cardMap as Map<string, CardData>, effectsMap, false)].sort().join(',');
+  eq(f([g, null, null]), '2', '前提＝正面（ゾーン3）を強制');
+  eq(f([g, null, null], [{ zone: 2, colorless: 5 }]), '', '🔴正面に置くのに《無》×5 が要るのに、払わずに別のゾーンへ置けない');
+  eq(f([g, null, null], [{ zone: 2 }]), '', '🔴正面が置けないゾーン（消された等）なのに強制してどこにも置けない');
+  eq(f([g, g, null], [{ zone: 2, colorless: 5 }]), '1,2', '2体なら払わずに置ける正面（ゾーン2）を強制・払えば置ける正面（ゾーン3）も選べる');
+  eq(f([g, g, null], [{ zone: 2 }]), '1', '置けない正面は外す');
+});
+
+test('2026-12-21 【シュート】の印・【ソウル】の印（ユーザー要望）', () => {
+  const all = [...cardMap.values()];
+  ok(getSigniStatusKeywords(['WX24-P4-058#1'], all).includes('シュート'), '🔴もともと【シュート】を持つシグニに印が出ない');
+  ok(!getSigniStatusKeywords(['WX24-P1-039#1'], all).includes('シュート'), '条件つきで得る【シュート】は条件を満たすまで出さない');
+  ok(getSigniStatusKeywords(['WX24-P1-039#1'], all, undefined, undefined, undefined, { 'WX24-P1-039#1': ['シュート'] }).includes('シュート'), '🔴条件を満たして得た【シュート】に印が出ない');
+  ok(getSigniStatusKeywords(['WX24-P1-039#1'], all, { 'WX24-P1-039#1': ['シュート'] }).includes('シュート'), '🔴効果で得た【シュート】に印が出ない');
+  const bc = fs.readFileSync(join(root, 'src/components/BoardComponents.tsx'), 'utf8');
+  ok(/soulCardNum=\{state\.field\.signi_soul\?\.\[rawIdx\] \?\? null\}/.test(bc), '🔴場のシグニに【ソウル】の有無を渡していない');
+  ok(/\{soulCardNum && <div[^\n]*>ソウル<\/div>\}/.test(bc), '🔴【ソウル】の印を描いていない');
 });
 
 void (async () => {

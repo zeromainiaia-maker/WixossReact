@@ -1,9 +1,10 @@
 import { isSigniCard } from '../../../utils/cardType';
 import { dropUnboundLrigGrants } from '../../../engine/grantedStore';
 import { countAcceToTrash, countCharmsToTrash, countCoinsGained, countEnergyLeftZone, countEnergyToTrash, countLrigUnderMoved, countMagicBoxesFlipped, countMilledFromDeck, countMovedToDeck, countMovedToDeckFromField, countRefresh, detectBanishedSigni, detectBloomedSigni, detectCardAttached, detectDeckShuffled, detectDeckTrashed, detectEnergyAdded, detectEnergyAddedWithSource, detectEnergyFromTrash, detectEnergyTrashed, detectFacedownFlipped, detectHandAdded, detectHandTrashed, detectKeywordGained, detectLeftFieldSigni, detectLeftFieldSigniToTrash, detectLifeClothAdded, detectLifeClothMoved, detectMilledFromDeck, detectNewlyArmored, detectNewlyDowned, detectNewlyFrozen, detectNewlyUpped, detectPlacedFromEnergy, detectPlacedFromZone, detectPlacedSigni, detectSoulAttached, detectTrashAdded, detectTrashedSigni, detectUnderSigniTrashed } from '../../../engine/boardDiff';
-import { liveEffectsOf } from '../../../engine/triggerCollect';
+import { liveEffectsOf, collectPlayerDamagedTriggers as pureCollectPlayerDamagedTriggers } from '../../../engine/triggerCollect';
 import { divertRestrictedEnergyPlacements } from '../../../engine/effectEngine';
 import { sweepFacedownAttached } from '../../../engine/execUtils';
+import { consumeDamagedNoCrash } from '../turnScopedState';
 import { type TrigCtx, collectAcceToTrashTriggers as pureCollectAcceToTrashTriggers, collectAllyPlayOrOppDiscardTriggers as pureCollectAllyPlayOrOppDiscardTriggers, collectArmorTriggers as pureCollectArmorTriggers, collectAttachedTriggers as pureCollectAttachedTriggers, collectBanishTriggers as pureCollectBanishTriggers, collectBloomTriggers as pureCollectBloomTriggers, collectCharmToTrashTriggers as pureCollectCharmToTrashTriggers, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectEnergyAddedSelfTriggers as pureCollectEnergyAddedSelfTriggers, collectEnergyToFieldTriggers as pureCollectEnergyToFieldTriggers, collectEnergyToTrashTriggers as pureCollectEnergyToTrashTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectHandAddedTriggers as pureCollectHandAddedTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectLifeClothAddedTriggers as pureCollectLifeClothAddedTriggers, collectLifeClothMovedTriggers as pureCollectLifeClothMovedTriggers, collectMagicBoxFlippedTriggers as pureCollectMagicBoxFlippedTriggers, collectMaterialUsedOnSigniTriggers as pureCollectMaterialUsedOnSigniTriggers, collectMillTriggers as pureCollectMillTriggers, collectMoveToDeckTriggers as pureCollectMoveToDeckTriggers, collectOppDrawTriggers as pureCollectOppDrawTriggers, collectOppEnergyAddedTriggers as pureCollectOppEnergyAddedTriggers, collectOppResourceLossTriggers as pureCollectOppResourceLossTriggers, collectPlacedSelfOnPlayTriggers as pureCollectPlacedSelfOnPlayTriggers, collectPowerDecreaseTriggers as pureCollectPowerDecreaseTriggers, detectPowerDecreases, hasPowerDecreaseReactor, collectRefreshTriggers as pureCollectRefreshTriggers, collectSigniCrashTotalTriggers as pureCollectSigniCrashTotalTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, collectTrashAddedTriggers as pureCollectTrashAddedTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, recordSigniDownedThisTurn, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers, collectDeckShuffledTriggers as pureCollectDeckShuffledTriggers, collectLrigFlipTriggers as pureCollectLrigFlipTriggers, collectBanishOppByEffectTriggers as pureCollectBanishOppByEffectTriggers, collectSigniBanishOppByEffectTriggers as pureCollectSigniBanishOppByEffectTriggers, collectDeckTrashSelfTriggers as pureCollectDeckTrashSelfTriggers, collectFreezeTriggers as pureCollectFreezeTriggers, collectKeywordGainedTriggers as pureCollectKeywordGainedTriggers, collectLrigUnderMovedTriggers as pureCollectLrigUnderMovedTriggers, collectKeyPlacedSelfOnPlayTriggers as pureCollectKeyPlacedSelfOnPlayTriggers, collectKeyPlacedTriggers as pureCollectKeyPlacedTriggers } from '../../../engine/triggerCollect';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { type BattleStateRow, type CardData, type PlayerState, type StackEntry } from '../../../types';
@@ -516,6 +517,19 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       }
       if (detectHandTrashed(beforeGuest, g).length > 0 && g.hand_discarded_just?.length) {
         g = { ...g, hand_discarded_just_cause_owner_id: causeOwnerId, hand_discarded_just_cause_card_num: causeSourceCardNum };
+      }
+
+      // 🆕2026-12-21（PLAN `O-598`）＝効果のダメージで「ライフクロスはクラッシュされない」に防がれた＝**ダメージは受けた**。
+      //   反応するのはダメージを与えた側（被害側の対戦相手）。印は読んだらすぐ消す（`consumeDamagedNoCrash`）。
+      if (h.damaged_no_crash !== undefined) {
+        const dmg = pureCollectPlayerDamagedTriggers(mkTrigCtx(), bs.guest_id, g, h.damaged_no_crash || null);
+        entries.push(...dmg.entries); useGuest(dmg.usedLimitIds);
+        h = consumeDamagedNoCrash(h);
+      }
+      if (g.damaged_no_crash !== undefined) {
+        const dmg = pureCollectPlayerDamagedTriggers(mkTrigCtx(), bs.host_id, h, g.damaged_no_crash || null);
+        entries.push(...dmg.entries); useHost(dmg.usedLimitIds);
+        g = consumeDamagedNoCrash(g);
       }
 
       entries.push(...pureCollectLrigFlipTriggers(mkTrigCtx(), beforeHost, h, bs.host_id));

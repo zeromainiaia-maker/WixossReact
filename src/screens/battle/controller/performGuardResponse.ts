@@ -4,7 +4,7 @@ import { collectOppExtraGuardFromHand, collectOppGuardExtraColorlessCost } from 
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { allowedLifeCrashCount, collectLifeCrashPreventions } from '../../../engine/lifeCrashGate';
 import { quotedNames } from '../../../engine/movedNamesLog';
-import { collectAttackEndTriggers as pureCollectAttackEndTriggers, collectRuleHandDiscardTriggers, collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers } from '../../../engine/triggerCollect';
+import { collectPlayerDamagedTriggers, collectAttackEndTriggers as pureCollectAttackEndTriggers, collectRuleHandDiscardTriggers, collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { clearEndOfAttackEffects } from '../attackDuration';
 import { CPU_PLAYER_ID } from '../battleUtils';
@@ -37,6 +37,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
     let guardTriggers: StackEntry[] = [];
     let attackGuardUsedIds: string[] = [];
     const attackingLrigNum = my.lrig_attacked_by_num ?? op.field.lrig.at(-1);
+    let lrigDamagedNoCrash = false;   // 🆕2026-12-21（PLAN `O-598`）
     if (handIndex !== null) {
       // ガードカードをトラッシュへ
       const cardNum = my.hand[handIndex];
@@ -170,6 +171,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       });
       if (lifeCrashPrevented) {
         ctx.io.appendLogs([`ルリグアタック：ライフクロスはクラッシュされない（クラッシュ防止）`]);
+        lrigDamagedNoCrash = true;
         newMyState = { ...my, field: { ...my.field, lrig_attacked: false } };
       } else if (lrigShield.prevented) {
         ctx.io.appendLogs([`ルリグアタック：ダメージ無効（ダメージを受けない効果）`]);
@@ -251,6 +253,13 @@ export const performGuardResponse = async (handIndex: number | null, p: {
     // 場の legacy ON_GUARD watcher はガード時に上で収集済み。collector はそれを二重に拾わず、
     // 実行時付与ストアと非ガードのダメージ無効だけを補完する。
     let newOpState: PlayerState = op;
+    // 🆕2026-12-21（PLAN `O-598`）＝「ライフクロスはクラッシュされない」で防いだ＝**ダメージは受けた**＝「対戦相手がダメージを受けたとき」。
+    //   チェックゾーンに置かれない＝ライフバーストの funnel（`damaged_just` の読み手）を通らないので、ここで集める。
+    if (lrigDamagedNoCrash) {
+      const dmg = collectPlayerDamagedTriggers(ctx.trigCtx(), attackerId, newOpState, attackingLrigNum ?? null);
+      guardTriggers.push(...dmg.entries);
+      if (dmg.usedLimitIds.length > 0) newOpState = { ...newOpState, actions_done: [...(newOpState.actions_done ?? []), ...dmg.usedLimitIds] };
+    }
     if (attackingLrigNum) {
       const dealtLrigDamage = my.life_cloth.length > newMyState.life_cloth.length;
       const attackEnd = pureCollectAttackEndTriggers(

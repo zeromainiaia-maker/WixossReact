@@ -4234,6 +4234,11 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
     ctx.currentPhase,
   );
   if (count <= 0) {
+    // 🆕2026-12-21（PLAN `O-598`）＝**ダメージは受けている**（ダメージ → クラッシュの順）＝「ダメージを受けたとき」は誘発する。
+    //   読み手は効果解決の中央 diff（`collectBoardDiffTriggers`）。クラッシュする効果（ダメージではない）では立てない。
+    if (a.asDamage) {
+      return done(addLog(setOwnerState(a.owner, { ...state, damaged_no_crash: ctx.sourceCardNum ?? '' }, ctx), `ライフクロスはクラッシュされない（クラッシュ防止）`));
+    }
     return done(addLog(ctx, `ライフクロスはクラッシュされない（クラッシュ防止）`));
   }
   const crashed: string[] = [];

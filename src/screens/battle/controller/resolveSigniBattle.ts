@@ -6,7 +6,7 @@ import { damageDefenseAskOptions, oppEffectDamagePrevented, resolveDamageDefense
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { isResonaType } from '../../../utils/cardType';
 import { isDefeatPrevented } from '../../../engine/defeatPrevention';
-import { liveAutoEffectsOf, triggerGateOk } from '../../../engine/triggerCollect';
+import { liveAutoEffectsOf, triggerGateOk, collectPlayerDamagedTriggers } from '../../../engine/triggerCollect';
 import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
@@ -163,7 +163,7 @@ export async function resolvePendingSigniBattleFor(
      *   バリア・置換に当てず「ダメージを受けた」印も立てない／`skipDefense`＝防御を使い終えた残り／`crashCount`＝同時に割れる枚数。
      */
     opts: { crashOnly?: boolean; skipDefense?: boolean; crashCount?: number } = {},
-  ): { newState: PlayerState; crashed: string | null; prevented?: boolean; crashOpponentInstead?: number; replacedCards?: number } => {
+  ): { newState: PlayerState; crashed: string | null; prevented?: boolean; crashOpponentInstead?: number; replacedCards?: number; damagedNoCrash?: boolean } => {
     // 🆕§5.3 `O-414`（2026-09-16）＝被害側の決定は**このクラッシュ1回ぶん**。
     //   🔴**読んだら即消す**＝置換が成立しなかった経路（防止・バリア・ライフ0）でも消える形にしておかないと、
     //     次のアタックのダメージまで同じ決定で置換される。以降の `state` は決定を落とした後のもの。
@@ -188,7 +188,10 @@ export async function resolvePendingSigniBattleFor(
       // 🔴2026-12-21（公式FAQ `WX20-032`）＝**ライフクロスが0枚なら「クラッシュされない」は敗北を止めない**（ダメージは受ける）。
       if (state.life_cloth.length > 0 && allowedLifeCrashCount(state, victim.opponent, preventions, opts.crashOnly ? 'effect' : battleCrashCause(crashCause, state.life_cloth.length), 1) <= 0) {
         appendBattleLogs([`ライフクロスはクラッシュされない（クラッシュ防止）`]);
-        return { newState: state, crashed: null, prevented: true };
+        // 🆕2026-12-21（PLAN `O-598`）＝ダメージ → クラッシュの順＝**ダメージは受けた**（「ダメージを受けたとき」は誘発する）。
+        //   ⚠ダメージではないクラッシュ（【ランサー】・「代わりに〜クラッシュ」）は除く。
+        const damaged = !opts.crashOnly && battleCrashCause(crashCause, state.life_cloth.length) === 'damage';
+        return { newState: state, crashed: null, prevented: true, ...(damaged ? { damagedNoCrash: true } : {}) };
       }
     }
     // PREVENT_DAMAGE の scope='ALL' ウィンドウ（「このターン、あなたはダメージを受けない」）＝期間内は回数無制限。
@@ -326,6 +329,8 @@ export async function resolvePendingSigniBattleFor(
       let newOpState: PlayerState = opS;
       // ON_SIGNI_DAMAGE: このアタックで実際に相手ライフをクラッシュ（ダメージを与えた）か
       let dealtSigniDamage = false;
+      // 🆕2026-12-21（PLAN `O-598`）＝ダメージは与えたがクラッシュは防がれた（「対戦相手がダメージを受けたとき」をここで集める）。
+      let damagedNoCrash = false;
       // 「このシグニは対戦相手にダメージを与えない」（§6.4 A群・WX25-CP1-074-E1 の付与）。
       // 攻撃側の盤面（付与前ではなく解決開始時点）で1度だけ判定し、下の2つのダメージ地点で共有する。
       const cannotDealDamageToOpp = signiCannotDealDamageToOpponent(myS, myTopNum, effectsMap);
@@ -1270,6 +1275,7 @@ export async function resolvePendingSigniBattleFor(
         const firstHit = crashOneLife(newOpState, { opponent: newMyState, isTurnPlayer: bs.active_user_id !== user.id }, attackSource, myTopNum, crushCauseSA, lifeCrashDecision, { crashCount });
         // 🔴2026-12-21（公式FAQ `WXDi-P08-054`）＝**ダメージを防いだら【ダブルクラッシュ】の残りも割れない**（旧＝1枚目だけ防いで2枚目が割れた）。
         //   「ライフクロス１枚が〜、代わりに」（`perCard`・公式FAQ `WX25-P3-004`／`WXDi-CP01-023`）だけは、置き換えた枚数を除いた残りが割れる。
+        if (firstHit.damagedNoCrash) { damagedNoCrash = true; dealtSigniDamage = true; }
         let crashesLeft = firstHit.prevented ? (firstHit.replacedCards ? Math.min(crashCount, lifeBefore) - firstHit.replacedCards : 0) : crashCount;
         if (firstHit.crashOpponentInstead) {
           // 「代わりに対戦相手のライフクロスをクラッシュする」（WX25-P3-004）。⚠置換した側から見た「対戦相手」＝**アタックしている自分**。
@@ -1782,6 +1788,12 @@ export async function resolvePendingSigniBattleFor(
       // ON_SIGNI_DAMAGE: このアタックで相手ライフをクラッシュ（ダメージを与えた）場合、攻撃側シグニ自身の
       // 「【自】このシグニが対戦相手にダメージを与えたとき…」を収集（WX21-054 等）。condition も評価する。
       const damageEntries: StackEntry[] = [];
+      if (damagedNoCrash) {
+        // チェックゾーンに置かれない＝ライフバーストの funnel（`damaged_just` の読み手）を通らないので、ここで集める。
+        const dmg = collectPlayerDamagedTriggers(mkTrigCtx(), attackerId, newMyState, myTopNum);
+        damageEntries.push(...dmg.entries);
+        if (dmg.usedLimitIds.length > 0) newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...dmg.usedLimitIds] };
+      }
       if (dealtSigniDamage) {
         for (const eff of liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, myTopNum, newMyState, newOpState, attackerIsActive)) {
           if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SIGNI_DAMAGE')) continue;
