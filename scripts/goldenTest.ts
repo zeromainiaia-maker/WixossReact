@@ -107859,6 +107859,39 @@ asyncTest('O-603 「あなたの＜悪魔＞のシグニは【アサシン】」
   eq(await lifeAfter(none('悪魔', false)), 4, '＜悪魔＞は【アサシン】＝正面を無視してダメージ');
   eq(await lifeAfter(none('悪魔', true)), 5, '🔴＜悪魔＞でないシグニまで【アサシン】になった');
 });
+
+// 2026-12-21 §5.3 `O-603`＝「追加で〜」の条件を満たしたときの2つ目（・3つ目）の対象も、処理の前に全部選ぶ（条件の成立・不成立の両方）。
+test('O-603 追加の条件を満たすと2つ目の対象も先に選ぶ（WX16-004 ベット／WDK11-007 相手のキー／WDK16-09 登録者数）', () => withSavedCursor(() => {
+  const all = [...(cardMap as Map<string, CardData>).values()];
+  const plains = all.filter(c => c.Type === 'シグニ' && !effectsMap.get(c.CardNum)?.length).slice(0, 3).map((c, i) => `${c.CardNum}#o${i}`);
+  const key = all.find(c => c.Type === 'キー')!.CardNum, lrig = all.find(c => c.Type === 'ルリグ')!.CardNum;
+  const go = (id: string, own: Partial<PlayerState>, opKey: boolean): string => {
+    const c = mkCtx({}, { signi: plains as never, down: [false, false, false] }, id);
+    c.cardMap = new InstanceMap<CardData>(cardMap as Map<string, CardData>); c.effectsMap = new InstanceMap<CardEffect[]>(effectsMap); c.isOwnerTurn = true;
+    c.ownerState = { ...c.ownerState, ...own, field: { ...c.ownerState.field, lrig: [`${lrig}#m`] } } as PlayerState;
+    c.otherState = { ...c.otherState, field: { ...c.otherState.field, lrig: [`${lrig}#L`], key_piece: opKey ? key : null } } as PlayerState;
+    const marks = (o: PlayerState) => [...plains.map((n, i) => (o.field.signi_down?.[i] || o.keyword_grants?.[n]?.includes('アタックできない')) ? String(i) : ''), o.keyword_grants?.[`${lrig}#L`]?.includes('アタックできない') ? 'L' : ''].join('');
+    let r = executeEffect(effectsMap.get(id)!.find(e => e.effectId === `${id}-E1`)!, c); const asked: string[] = [];
+    for (let i = 0; i < 8 && !r.done; i++) {
+      const pe = r.pending as { type: string; candidates: string[]; targetScope: string; declareSpellSig?: string };
+      eq(pe.type, 'SELECT_TARGET', `${id}: 対象の選択`);
+      ok(pe.declareSpellSig !== undefined, `🔴${id}: 処理の途中で対象を聞いた`);
+      eq(marks(r.otherState), '', `🔴${id}: 対象を選び終わる前に処理が進んだ`);
+      const pick = pe.candidates.includes(plains[0]) ? plains[asked.length === 0 ? 2 : 0] : pe.candidates[0];
+      asked.push(pick.split('#')[1]);
+      r = resumeSelectTarget([pick], r.pending as never, { ...c, ownerState: r.ownerState, otherState: r.otherState } as ExecCtx);
+    }
+    return `${asked.join('')}→${marks(r.otherState)}${r.ownerState.lrig_granted_effects?.length || JSON.stringify(r.ownerState).includes('HOLOGRAPH_REVEAL_REPLACE') ? '+付与' : ''}`;
+  };
+  const out = [
+    go('WX16-004', {}, false), go('WX16-004', { is_betting_this_effect: true, bet_coins_paid: 1 } as Partial<PlayerState>, false), go('WX16-004', { is_betting_this_effect: true, bet_coins_paid: 2 } as Partial<PlayerState>, false),
+    go('WDK11-007', {}, false), go('WDK11-007', {}, true),
+    go('WDK16-09', { subscriber_count: 60 } as Partial<PlayerState>, false), go('WDK16-09', { subscriber_count: 70 } as Partial<PlayerState>, false), go('WDK16-09', { subscriber_count: 100 } as Partial<PlayerState>, false),
+  ];
+  if (process.env.DBG603) console.log('条件つき:', out.join(' | '));
+  eq(out.slice(0, 5).join(' | '), 'o2→2 | o2o0→02 | o2o0→02+付与 | o2→2 | o2o0→02', 'WX16-004／WDK11-007');
+  eq(out.slice(5).map(x => x.split('→')[1]).join(' | '), '2 | 02 | 02L', 'WDK16-09');
+}));
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

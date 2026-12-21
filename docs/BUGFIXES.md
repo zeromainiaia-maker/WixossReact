@@ -10,7 +10,7 @@
   - バニッシュされない＝`WXEX2-07-E1` が効かない。「あなたの＜X＞のシグニは」の絞り込みも見ていなかった。
   - バトル＝場全体へのキーワード付与を条件・絞り込みなしで付けていた（「あなたの＜悪魔＞のシグニは【アサシン】」が全シグニに付く＝`WXEX1-46`・`WX10-047`・`WXEX1-71`・`WXK10-078`）。
 - 直し方＝読み手を画面の印と同じ `collectContinuousGrantedKeywords` に寄せた（入れ子の `SEQUENCE` も展開）。
-- 検証＝golden「O-603」5本（反転確認6通り）・`npm run gates`・実機 `o603TwoTargetsBeforeResolve`（`o602SpellTargetBeforeCutin`・`wx05081ReviveFlareTargetFirst` も再確認）。
+- 検証＝golden「O-603」6本（反転確認6通り・条件つきの `WX16-004`・`WDK11-007`・`WDK16-09` は条件の成立と不成立の両方）・`npm run gates`・実機 `o603TwoTargetsBeforeResolve`（`o602SpellTargetBeforeCutin`・`wx05081ReviveFlareTargetFirst` も再確認）。
 - 実機が要る理由＝`src/screens/` を触った・新しい機構。
 
 ## 2026-12-21 スペルの対象はスペルカットインの前に選ぶ・「スペルを使用したとき」は打ち消されても解決する（v0.939・§5.3 `O-602`）
