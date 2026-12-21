@@ -16,11 +16,11 @@ export function hasHarmonyIcon(card: Pick<CardData, 'EffectText'> | undefined): 
 }
 
 /**
- * `WXDi-P07-041` の「【　　】アイコンを持たないシグニ」の【　　】＝**ライズ・ハーモニー・レゾナ（トークンのレゾナも）**
- * （2026-12-22 ユーザー確認）。
- * 🔴旧は「【ライズ】【ハーモニー】【出現条件】の語を含む」で見ていた＝説明文で触れているだけの `WXK03-033` などを
- *   対象に選べず、【出現条件】を書いていないレゾナ `PR-470B` を選べていた。
+ * `WXDi-P07-041` の「【　　】アイコンを持たないシグニ」の【　　】＝**ライズ・ハーモニー・【出現条件】を持つレゾナ（トークンのレゾナも）**
+ * （2026-12-22 ユーザー確認）。レゾナのうち `PR-470B` だけは【出現条件】が無い＝アイコンを持たない＝選べる。
+ * 🔴旧は「【ライズ】【ハーモニー】の語を含む」で見ていた＝説明文で触れているだけの `WXK03-033` などを対象に選べなかった。
  */
 export function hasFrameIcon(card: Pick<CardData, 'EffectText' | 'Type'> | undefined): boolean {
-  return hasRiseIcon(card) || hasHarmonyIcon(card) || !!card?.Type?.includes('レゾナ');
+  return hasRiseIcon(card) || hasHarmonyIcon(card)
+    || (!!card?.Type?.includes('レゾナ') && (card.EffectText ?? '').includes('【出現条件】'));
 }

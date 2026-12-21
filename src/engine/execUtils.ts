@@ -1753,7 +1753,7 @@ export function matchesFilter(
   if (filter.noRiseIcon && hasRiseIcon(card)) return false;
   // 🆕《リコレクトアイコン》を持たない（`noRiseIcon` と同じ印字判定の近似）。
   if (filter.noRecollectIcon && (card.EffectText?.includes('《リコレクトアイコン》'))) return false;
-  // 【　　】アイコンを持たない（`WXDi-P07-041-E2`）＝ライズ・ハーモニー・レゾナのどれでもない。
+  // 【　　】アイコンを持たない（`WXDi-P07-041-E2`）＝ライズ・ハーモニー・レゾナのどれでもない（`PR-470B` は選べる）。
   if (filter.noDeployConditionIcon && hasFrameIcon(card)) return false;
   if (filter.story) {
     const stories = Array.isArray(filter.story) ? filter.story : [filter.story];

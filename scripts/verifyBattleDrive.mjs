@@ -62582,9 +62582,9 @@ scenarios.battleSettings = {
       const shown = await page.getByTestId('setting-log-lines-value').textContent();
       // 上の閉じるボタン＝一番下までスクロールしても見えていて、押すと閉じる。
       await page.getByTestId('battle-settings').evaluate(el => { el.scrollTop = el.scrollHeight; });
-      const topClose = await page.evaluate(() => { const b = document.querySelector('[data-testid="battle-settings-close-top"]')?.getBoundingClientRect(); return !!b && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.getAttribute('data-testid') === 'battle-settings-close-top'; });
+      const topClose = await page.evaluate(() => { const b = document.querySelector('[data-testid="battle-settings-close"]')?.getBoundingClientRect(); return !!b && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.getAttribute('data-testid') === 'battle-settings-close'; });
       await page.screenshot({ path: 'scratchpad-verify/battleSettings-close.png' });
-      await page.getByTestId('battle-settings-close-top').click();
+      await page.getByTestId('battle-settings-close').click();
       const closed = await page.getByTestId('battle-settings').count() === 0;
       for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'PLAYING' });
       await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(3500);

@@ -40,7 +40,7 @@ export function BattleSettingsModal({ onClose }: { onClose: () => void }) {
         {/* 🆕2026-12-22（ユーザー要望）＝見出しと閉じるボタンはスクロールしても上に残す（枠の上の余白20pxぶん上へずらして貼り付ける・繭の部屋と同じ）。 */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: -20, zIndex: 1, backgroundColor: '#13131c', margin: '-20px -18px -12px', padding: '14px 18px 10px' }}>
           <p style={{ margin: 0, color: '#fff', fontSize: 16, fontWeight: 'bold' }}>対戦設定</p>
-          <button data-testid="battle-settings-close-top" onClick={onClose} style={{ padding: '6px 14px', fontSize: 12, background: 'transparent', color: '#aaa', border: '1px solid #444', borderRadius: 4, cursor: 'pointer' }}>閉じる</button>
+          <button data-testid="battle-settings-close" onClick={onClose} style={{ padding: '6px 14px', fontSize: 12, background: 'transparent', color: '#aaa', border: '1px solid #444', borderRadius: 4, cursor: 'pointer' }}>閉じる</button>
         </div>
         <div>
           <p style={note}>この端末の表示だけが変わります。対戦相手の画面には影響しません。</p>
@@ -74,8 +74,6 @@ export function BattleSettingsModal({ onClose }: { onClose: () => void }) {
           <p style={{ ...note, marginTop: 6 }}>シグニがいないゾーンの印</p>
           {ICON_LABEL_KEYS.filter(k => ICON_LABEL_OPTIONS[k].group === 'zone').map(iconRow)}
         </div>
-
-        <button data-testid="battle-settings-close" onClick={onClose} style={{ padding: '10px 0', borderRadius: 8, border: '1px solid #333', backgroundColor: 'transparent', color: '#ccc', fontSize: 14 }}>閉じる</button>
       </div>
     </div>
   );

@@ -108060,9 +108060,10 @@ test('2026-12-22 ライズ・ハーモニーのアイコンを持つカード＝
   eq(held(hasRiseIcon), [...RISE].sort().join(), 'ライズ');
   eq(held(hasHarmonyIcon), [...HARMONY].sort().join(), 'ハーモニー');
   ok(cardMatchesEffectSearch(cardMap.get('WXDi-D09-P16')!, 'ハーモニーアイコン'), '🔴「ハーモニーアイコン」で検索できない');
-  // 【　　】＝ライズ・ハーモニー・レゾナ（トークンも）。
+  // 【　　】＝ライズ・ハーモニー・レゾナ（トークンも）。レゾナのうち【出現条件】の無い `PR-470B` だけは持たない（ユーザー確認）。
+  eq([...cardMap.values()].filter(c => c.Type?.includes('レゾナ') && !hasFrameIcon(c)).map(c => c.CardNum).join(), 'PR-470B', 'アイコンを持たないレゾナ');
   const filter = { cardType: 'シグニ', noDeployConditionIcon: true } as TargetFilter;
-  for (const [n, want] of [['WX15-032', false], ['WXDi-P02-035', false], ['PR-470B', false], ['WXDi-P11-TK01', false], ['WXK03-033', true], ['WXDi-P07-041', true], ['WD01-013', true]] as const) {
+  for (const [n, want] of [['WX15-032', false], ['WXDi-P02-035', false], ['PR-470B', true], ['WXDi-P11-TK01', false], ['WXK03-033', true], ['WXDi-P07-041', true], ['WD01-013', true]] as const) {
     eq(matchesFilter(cardMap.get(n)!, filter), want, `${n} ${cardMap.get(n)!.CardName} を選べるか（解決時）`);
     eq(!hasFrameIcon(cardMap.get(n)), want, `${n}（判定）`);
   }
@@ -108070,7 +108071,7 @@ test('2026-12-22 ライズ・ハーモニーのアイコンを持つカード＝
   const e2 = (effectsMap.get('WXDi-P07-041') ?? []).find(e => e.effectId === 'WXDi-P07-041-E2')!;
   const r = executeEffect(e2, { ...mkCtx({ signi: ['WXDi-P07-041#s', 'WX15-032#r', 'WXK03-033#g'] }, { signi: ['WXDi-P02-035#h', 'PR-470B#p', 'WD01-013#n'] }, 'WXDi-P07-041#s'), cardMap: new InstanceMap<CardData>(cardMap) as Map<string, CardData> });
   const cands = (r as { pending?: { candidates?: string[] } }).pending?.candidates ?? [];
-  eq([...cands].sort().join(), ['WD01-013#n', 'WXDi-P07-041#s', 'WXK03-033#g'].sort().join(), '🔴選べるシグニ');
+  eq([...cands].sort().join(), ['PR-470B#p', 'WD01-013#n', 'WXDi-P07-041#s', 'WXK03-033#g'].sort().join(), '🔴選べるシグニ');
   // CPU の作戦データの「〜を持つ」も同じ判定。
   const st = mkState({ signi: [null, null, null], hand: 0 });
   const inHand = (key: string, n: string) => countCardsInState({ ...st, hand: [n] }, key, 'hand', cardMap);
