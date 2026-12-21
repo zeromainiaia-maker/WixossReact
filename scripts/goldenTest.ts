@@ -107307,16 +107307,17 @@ test('2026-12-21 selfplay の --a-set/--b-set を従来の形で黙って捨て�
 
 test('2026-12-21 対戦設定＝カードに付くアイコンの文字（ユーザー要望）', () => {
   const opts = ICON_LABEL_OPTIONS1221;
-  // 指示どおりの選択肢（先頭が今までの文字＝既定）。⚠【シャドウ】は指示の「アサシン」を【アサシン】と重なるので「シャドウ」にした。
+  // 指示どおりの選択肢（先頭が既定＝ドライブは「乗」・空のゾーンはカタカナ＝2026-12-21 ユーザー指定）。⚠【シャドウ】は指示の「アサシン」を【アサシン】と重なるので「シャドウ」にした。
   const want: Record<string, string> = {
     frozen: '凍,凍結', assassin: '殺,アサシン', sLancer: 'S槍,Sランサー', lancer: '槍,ランサー', triple: 'T,３C,トリプル', double: 'W,２C,ダブル',
-    shadow: '影,シャドウ', shoot: '射,シュート', gate: '門,ゲート', trap: '罠,トラップ', seed: '種,シード', magicBox: 'MB,M.BOX,マジック,マジックボックス', drive: 'ドライブ,乗',
-    zoneTrap: 'TRAP,罠,トラップ', zoneMagicBox: 'M.BOX,MB,マジックボックス', zoneSeed: 'SEED,シード', zoneVirus: 'VIRUS,ウィルス', zoneGate: 'GATE,ゲート,門',
+    shadow: '影,シャドウ', shoot: '射,シュート', gate: '門,ゲート', trap: '罠,トラップ', seed: '種,シード', magicBox: 'MB,M.BOX,マジック,マジックボックス', drive: '乗,ドライブ',
+    zoneTrap: 'トラップ,TRAP,罠', zoneMagicBox: 'マジックボックス,M.BOX,MB', zoneSeed: 'シード,SEED', zoneVirus: 'ウィルス,VIRUS', zoneGate: 'ゲート,GATE,門',
   };
   eq(Object.keys(opts).join(), Object.keys(want).join(), '🔴項目の並びが違う');
   for (const [k, v] of Object.entries(want)) eq((opts as Record<string, { options: readonly string[] }>)[k].options.join(), v, `🔴${k} の選択肢`);
   const read = (raw: string | null) => parseBattleSettings(raw).iconLabels;
-  eq(Object.values(read(null)).join(), Object.values(want).map(v => v.split(',')[0]).join(), '🔴既定が今までの文字でない');
+  eq(Object.values(read(null)).join(), Object.values(want).map(v => v.split(',')[0]).join(), '🔴既定が先頭の文字でない');
+  eq([read(null).drive, read(null).zoneTrap, read(null).zoneMagicBox, read(null).zoneSeed, read(null).zoneVirus, read(null).zoneGate].join(), '乗,トラップ,マジックボックス,シード,ウィルス,ゲート', '🔴ユーザー指定の既定（乗・カタカナ）でない');
   const got = read('{"iconLabels":{"triple":"３C","zoneGate":"門","lancer":"なし","seed":5}}');
   eq([got.triple, got.zoneGate, got.lancer, got.seed].join(), '３C,門,槍,種', '🔴保存した文字が読めない／選択肢に無い値を既定に戻さない');
   eq(read('{"logLines":3}').frozen, '凍', '古い保存値（文字の設定が無い）は既定');
@@ -107328,6 +107329,9 @@ test('2026-12-21 対戦設定＝カードに付くアイコンの文字（ユー
   for (const lit of ['iconLabels.frozen', 'iconLabels.gate', 'iconLabels.trap', 'iconLabels.seed', 'iconLabels.magicBox', 'iconLabels.drive', 'iconLabels.zoneTrap', 'iconLabels.zoneMagicBox', 'iconLabels.zoneSeed', 'iconLabels.zoneVirus', 'iconLabels.zoneGate', 'iconLabels[b.iconKey]'])
     ok(bc.includes(lit), `🔴${lit} を描いていない`);
   const md = fs.readFileSync(join(root, 'src/screens/BattleSettingsModal.tsx'), 'utf8');
+  // フィールドの置き場の名前（2026-12-21 ユーザー要望）＝日本語。キーの置き場の判定は表示の文字でなくスロットの種類で。
+  ok(bc.includes('フリー<br/>ゾーン') && bc.includes("label: 'キー'") && bc.includes("label: 'チェック'"), '🔴フリーゾーン／キー／チェックが日本語でない');
+  ok(!bc.includes("slot.label === 'KEY'") && !bc.includes("label: 'KEY'") && !bc.includes("label: 'CHECK'") && !bc.includes('FREE<br/>ZONE'), '🔴英語の名前か、表示の文字での判定が残っている');
   ok(/ICON_LABEL_KEYS\.filter\(k => ICON_LABEL_OPTIONS\[k\]\.group === 'signi'\)/.test(md) && /group === 'zone'/.test(md), '🔴設定画面に文字の選択が無い');
 });
 

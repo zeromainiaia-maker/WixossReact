@@ -12,7 +12,7 @@ export interface BattleSettings {
 }
 
 /**
- * 🆕2026-12-21（ユーザー要望）＝**カードに付くアイコンの文字**の選択肢。先頭が既定。
+ * 🆕2026-12-21（ユーザー要望）＝**カードに付くアイコンの文字**の選択肢。先頭が既定（ドライブは「乗」・空のゾーンはカタカナ＝同日ユーザー指定）。
  * `group`＝`signi`（シグニ・ルリグに付く印）／`zone`（シグニのいないゾーンの印）。`name` は設定画面の見出し。
  */
 export const ICON_LABEL_OPTIONS = {
@@ -28,12 +28,12 @@ export const ICON_LABEL_OPTIONS = {
   trap: { group: 'signi', name: '【トラップ】', options: ['罠', 'トラップ'] },
   seed: { group: 'signi', name: '【シード】', options: ['種', 'シード'] },
   magicBox: { group: 'signi', name: '【マジックボックス】', options: ['MB', 'M.BOX', 'マジック', 'マジックボックス'] },
-  drive: { group: 'signi', name: 'ドライブ', options: ['ドライブ', '乗'] },
-  zoneTrap: { group: 'zone', name: '【トラップ】', options: ['TRAP', '罠', 'トラップ'] },
-  zoneMagicBox: { group: 'zone', name: '【マジックボックス】', options: ['M.BOX', 'MB', 'マジックボックス'] },
-  zoneSeed: { group: 'zone', name: '【シード】', options: ['SEED', 'シード'] },
-  zoneVirus: { group: 'zone', name: 'ウィルス', options: ['VIRUS', 'ウィルス'] },
-  zoneGate: { group: 'zone', name: '【ゲート】', options: ['GATE', 'ゲート', '門'] },
+  drive: { group: 'signi', name: 'ドライブ', options: ['乗', 'ドライブ'] },
+  zoneTrap: { group: 'zone', name: '【トラップ】', options: ['トラップ', 'TRAP', '罠'] },
+  zoneMagicBox: { group: 'zone', name: '【マジックボックス】', options: ['マジックボックス', 'M.BOX', 'MB'] },
+  zoneSeed: { group: 'zone', name: '【シード】', options: ['シード', 'SEED'] },
+  zoneVirus: { group: 'zone', name: 'ウィルス', options: ['ウィルス', 'VIRUS'] },
+  zoneGate: { group: 'zone', name: '【ゲート】', options: ['ゲート', 'GATE', '門'] },
 } as const satisfies Record<string, { group: 'signi' | 'zone'; name: string; options: readonly string[] }>;
 export type IconLabelKey = keyof typeof ICON_LABEL_OPTIONS;
 export type IconLabels = Record<IconLabelKey, string>;

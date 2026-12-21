@@ -62626,7 +62626,7 @@ scenarios.iconLabelsSetting = {
   async drive(page, H) {
     const text = async z => (await page.getByTestId(`my-signi-zone-${z}`).first().innerText().catch(() => '')).replace(/\s+/g, ' ');
     const labels = { frozen: '凍結', shoot: 'シュート', trap: 'トラップ', seed: 'シード', magicBox: 'マジックボックス', gate: 'ゲート',
-      zoneTrap: '罠', zoneMagicBox: 'MB', zoneSeed: 'シード', zoneVirus: 'ウィルス', zoneGate: '門' };
+      zoneTrap: '罠', zoneMagicBox: 'MB', zoneSeed: 'SEED', zoneVirus: 'VIRUS', zoneGate: '門' };
     try {
       await page.waitForTimeout(1500);
       const before = [await text(0), await text(1), await text(2)];
@@ -62638,11 +62638,15 @@ scenarios.iconLabelsSetting = {
       await page.screenshot({ path: 'scratchpad-verify/iconLabelsSetting.png' });
       const ng = [];
       const has = (t, ws) => ws.filter(w => !t.includes(w));
-      const b0 = has(before[0], ['凍', '射', '罠', '種', 'MB']), b1 = has(before[1], ['TRAP', 'M.BOX', 'SEED', 'VIRUS', 'GATE']), b2 = has(before[2], ['門']);
+      const b0 = has(before[0], ['凍', '射', '罠', '種', 'MB']), b1 = has(before[1], ['トラップ', 'マジックボックス', 'シード', 'ウィルス', 'ゲート']), b2 = has(before[2], ['門']);
       if (b0.length || b1.length || b2.length) ng.push(`既定の文字が無い ${[...b0, ...b1, ...b2].join(',')}`);
-      const a0 = has(after[0], ['凍結', 'シュート', 'トラップ', 'シード', 'マジックボックス']), a1 = has(after[1], ['罠', 'MB', 'シード', 'ウィルス', '門']), a2 = has(after[2], ['ゲート']);
+      const a0 = has(after[0], ['凍結', 'シュート', 'トラップ', 'シード', 'マジックボックス']), a1 = has(after[1], ['罠', 'MB', 'SEED', 'VIRUS', '門']), a2 = has(after[2], ['ゲート']);
       if (a0.length || a1.length || a2.length) ng.push(`設定の文字が出ない ${[...a0, ...a1, ...a2].join(',')}`);
-      if (/TRAP|SEED|VIRUS|GATE|M\.BOX/.test(after[1]) || after[0].includes('射')) ng.push('既定の文字が残っている');
+      if (/トラップ|マジックボックス|シード|ウィルス|ゲート/.test(after[1]) || after[0].includes('射')) ng.push('既定の文字が残っている');
+      // フィールドの置き場の名前（2026-12-21）
+      const body = await page.locator('body').innerText();
+      for (const w of ['フリー', 'キー', 'チェック']) if (!body.includes(w)) ng.push(`置き場の名前「${w}」が無い`);
+      if (/FREE|\bKEY\b|\bCHECK\b/.test(body)) ng.push('英語の置き場の名前が残っている');
       return ng.length ? { pass: false, detail: '🔴' + ng.join('／') } : { pass: true, detail: `既定 ${before.join(' | ')} → 設定 ${after.join(' | ')}` };
     } finally {
       await page.evaluate(() => localStorage.removeItem('battleSettings')).catch(() => {});

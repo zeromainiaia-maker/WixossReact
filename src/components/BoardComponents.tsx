@@ -1222,7 +1222,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           </div>
         </>
       ) : (
-        <span style={{ fontSize: 8, color: '#334455', textAlign: 'center', lineHeight: 1.3 }}>FREE<br/>ZONE</span>
+        <span style={{ fontSize: 8, color: '#334455', textAlign: 'center', lineHeight: 1.3 }}>フリー<br/>ゾーン</span>
       )}
     </div>
   );
@@ -1303,8 +1303,8 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   //   🔴旧＝メイン枠の1枚だけ＝増設枠のキーは盤面のどこにも出ず、メイン枠が空になると押す場所も無かった。
   const keyStack = [key_piece, ...(state.field.key_piece_extra ?? [])].filter((n): n is string => !!n);
   const keySlot: Slot = keyStack.length > 1
-    ? { key: 'key', stack: keyStack, label: 'KEY', w: lowerW, h: lowerH }
-    : { key: 'key', cardNum: keyStack[0] ?? null, label: 'KEY', w: lowerW, h: lowerH };
+    ? { key: 'key', stack: keyStack, label: 'キー', w: lowerW, h: lowerH }
+    : { key: 'key', cardNum: keyStack[0] ?? null, label: 'キー', w: lowerW, h: lowerH };
 
   type Slot = { key: 'center' | 'assist-l' | 'assist-r' | 'key' | 'check'; label: string; w: number; h: number; cardNum?: string | null; stack?: string[] };
 
@@ -1318,7 +1318,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   // 留まっているカードがあるときだけスタック表示（枚数が見える）。無ければ従来の1枚スロット。
   const checkSlot: Slot = checkRest.length > 0
     ? { key: 'check', stack: [...checkRest, ...(check ? [check] : [])], label: `CHECK(${checkRest.length + (check ? 1 : 0)})`, w: lowerW, h: lowerH }
-    : { key: 'check', cardNum: check, label: 'CHECK', w: lowerW, h: lowerH };
+    : { key: 'check', cardNum: check, label: 'チェック', w: lowerW, h: lowerH };
 
   const lowerSlots: Slot[] = isMe
     ? [
@@ -1348,7 +1348,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
                 slot.label === 'LRIG'      && isMe && getLrigFieldActions ? getLrigFieldActions() :
                 slot.label === 'アシスト左' && isMe && getAssistLActions  ? getAssistLActions()  :
                 slot.label === 'アシスト右' && isMe && getAssistRActions  ? getAssistRActions()  :
-                slot.label === 'KEY'       && isMe && getKeyPieceActions ? getKeyPieceActions() :
+                slot.key === 'key'         && isMe && getKeyPieceActions ? getKeyPieceActions() :
                 undefined
               }
               isDown={slot.label === 'LRIG' ? lrig_down
@@ -1364,7 +1364,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
                 : slot.label === 'アシスト右' ? (state.field.assist_lrig_r_frozen ?? false) : false}
             />
           : <CardSlot key={i} flipped={flipped} testId={`${isMe ? 'my' : 'op'}-lrig-slot-${slot.key}`} cardNum={slot.cardNum ?? null} cards={cards} width={slot.w} height={slot.h} label={slot.label}
-              actions={slot.label === 'KEY' && isMe && getKeyPieceActions ? getKeyPieceActions() : undefined} />
+              actions={slot.key === 'key' && isMe && getKeyPieceActions ? getKeyPieceActions() : undefined} />
       )}
     </div>
   );
