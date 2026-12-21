@@ -166,7 +166,7 @@ import { applyUpPhaseToField, upPhaseRecipient } from '../src/screens/battle/upP
 import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates, declareNameCards } from '../src/screens/battle/declareNameCandidates';
-import { parseBattleSettings } from '../src/utils/battleSettings';
+import { parseBattleSettings, ICON_LABEL_OPTIONS as ICON_LABEL_OPTIONS1221 } from '../src/utils/battleSettings';
 import { boardCardTransform, downsToLeft } from '../src/utils/boardCardRotation';
 import { normalizeCardNameQuery, setCardTexts, shownCardText } from '../src/utils/cardTexts';
 import { declareNameIntentOf, pickCpuDeclaredName } from '../src/screens/battle/cpuDeclareName';
@@ -102079,7 +102079,8 @@ test('2026-09-28 報告 f51afd57＝チアゾーンのカードを手動で手札
 
 // ── 2026-12-21 対戦設定（ログの行数・相手のカードの反転表示）──
 test('2026-12-21 対戦設定＝保存値の読み方（壊れた値・範囲外は既定）／画像の回転／反転は相手の盤面だけ', () => {
-  const s = (raw: string | null) => JSON.stringify(parseBattleSettings(raw));
+  // 🆕2026-12-21＝アイコンの文字（`iconLabels`）は別のテストで見る。
+  const s = (raw: string | null) => { const { logLines, flipOpponentCards } = parseBattleSettings(raw); return JSON.stringify({ logLines, flipOpponentCards }); };
   const def = '{"logLines":2,"flipOpponentCards":false}';
   for (const raw of [null, '', '壊れた', 'null', '[]', '{"logLines":0}', '{"logLines":11}', '{"logLines":"5"}', '{"logLines":2.5,"flipOpponentCards":1}']) eq(s(raw), def, `🔴${raw} で既定に戻らない`);
   eq(s('{"logLines":10,"flipOpponentCards":true}'), '{"logLines":10,"flipOpponentCards":true}', '🔴保存した値が読めない');
@@ -107302,6 +107303,32 @@ test('2026-12-21 selfplay の --a-set/--b-set を従来の形で黙って捨て�
   const i4 = src.indexOf('// ══ ④ 従来モード');
   ok(i4 > 0, '前提崩れ＝従来モードの見出しが無い');
   ok(/if \(A_SET \|\| B_SET\) \{[\s\S]{0,200}process\.exit\(2\)/.test(src.slice(i4, i4 + 900)), '🔴従来の形（--a/--b なし）で --a-set/--b-set を黙って捨てる＝既定のポリシーのまま回る');
+});
+
+test('2026-12-21 対戦設定＝カードに付くアイコンの文字（ユーザー要望）', () => {
+  const opts = ICON_LABEL_OPTIONS1221;
+  // 指示どおりの選択肢（先頭が今までの文字＝既定）。⚠【シャドウ】は指示の「アサシン」を【アサシン】と重なるので「シャドウ」にした。
+  const want: Record<string, string> = {
+    frozen: '凍,凍結', assassin: '殺,アサシン', sLancer: 'S槍,Sランサー', lancer: '槍,ランサー', triple: 'T,３C,トリプル', double: 'W,２C,ダブル',
+    shadow: '影,シャドウ', shoot: '射,シュート', gate: '門,ゲート', trap: '罠,トラップ', seed: '種,シード', magicBox: 'MB,M.BOX,マジック,マジックボックス', drive: 'ドライブ,乗',
+    zoneTrap: 'TRAP,罠,トラップ', zoneMagicBox: 'M.BOX,MB,マジックボックス', zoneSeed: 'SEED,シード', zoneVirus: 'VIRUS,ウィルス', zoneGate: 'GATE,ゲート,門',
+  };
+  eq(Object.keys(opts).join(), Object.keys(want).join(), '🔴項目の並びが違う');
+  for (const [k, v] of Object.entries(want)) eq((opts as Record<string, { options: readonly string[] }>)[k].options.join(), v, `🔴${k} の選択肢`);
+  const read = (raw: string | null) => parseBattleSettings(raw).iconLabels;
+  eq(Object.values(read(null)).join(), Object.values(want).map(v => v.split(',')[0]).join(), '🔴既定が今までの文字でない');
+  const got = read('{"iconLabels":{"triple":"３C","zoneGate":"門","lancer":"なし","seed":5}}');
+  eq([got.triple, got.zoneGate, got.lancer, got.seed].join(), '３C,門,槍,種', '🔴保存した文字が読めない／選択肢に無い値を既定に戻さない');
+  eq(read('{"logLines":3}').frozen, '凍', '古い保存値（文字の設定が無い）は既定');
+  // 画面＝文字を書き込みで描かず、設定の文字を描く（両方の部品）。
+  const bc = fs.readFileSync(join(root, 'src/components/BoardComponents.tsx'), 'utf8');
+  eq((bc.match(/useIconLabels\(\)/g) ?? []).length, 2, '🔴シグニとルリグの部品の両方で設定を読む');
+  for (const lit of ['>凍<', '>門<', '>種<', "text: 'TRAP'", "text: 'M.BOX'", "text: 'SEED'", "text: 'VIRUS'", "text: 'GATE'", "label: '殺'", "label: '射'", '>ドライブ<'])
+    ok(!bc.includes(lit), `🔴文字 ${lit} が書き込みのまま（設定が効かない）`);
+  for (const lit of ['iconLabels.frozen', 'iconLabels.gate', 'iconLabels.trap', 'iconLabels.seed', 'iconLabels.magicBox', 'iconLabels.drive', 'iconLabels.zoneTrap', 'iconLabels.zoneMagicBox', 'iconLabels.zoneSeed', 'iconLabels.zoneVirus', 'iconLabels.zoneGate', 'iconLabels[b.iconKey]'])
+    ok(bc.includes(lit), `🔴${lit} を描いていない`);
+  const md = fs.readFileSync(join(root, 'src/screens/BattleSettingsModal.tsx'), 'utf8');
+  ok(/ICON_LABEL_KEYS\.filter\(k => ICON_LABEL_OPTIONS\[k\]\.group === 'signi'\)/.test(md) && /group === 'zone'/.test(md), '🔴設定画面に文字の選択が無い');
 });
 
 void (async () => {

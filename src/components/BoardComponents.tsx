@@ -16,6 +16,8 @@ import { CardFurigana, CardFlavor } from './CardTextParts';
 import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
 import type { FieldMarks } from '../screens/battle/fieldMarks';
 import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
+import { useIconLabels } from './iconLabels';
+import type { IconLabelKey } from '../utils/battleSettings';
 
 /** 盤面のカードの幅に合わせた「誤」の印の大きさ。 */
 const misprintBadgeSize = (w: number) => Math.max(10, Math.round(w * 0.22));
@@ -379,6 +381,7 @@ export interface StackSlotProps {
 
 export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDown, actions, isDown = false, isFrozen = false, marks, testId, flipped = false }: StackSlotProps) {
   const [showModal, setShowModal] = useState(false);
+  const iconLabels = useIconLabels();
   const touchPos = useRef<{ x: number; y: number } | null>(null);
 
   const topCard = stack.length > 0 ? stack[stack.length - 1] : null;
@@ -440,7 +443,7 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
         )}
         {!!marks?.length && topCard && (
           <div style={{ position: 'absolute', top: 2, right: 2, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1, pointerEvents: 'none' }}>
-            {marks.map(m => <div key={m.text} style={m.up === undefined ? markStyle('rgba(0,90,160,0.92)', '#fff') : changeMarkStyle(m.up)}>{m.text}</div>)}
+            {marks.map(m => <div key={m.text} style={m.up === undefined ? markStyle('rgba(0,90,160,0.92)', '#fff') : changeMarkStyle(m.up)}>{m.text === 'ドライブ' ? iconLabels.drive : m.text}</div>)}
           </div>
         )}
         {isFrozen && (
@@ -449,7 +452,7 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
             position: 'absolute', top: 2, left: 2, pointerEvents: 'none',
             ...markStyle('rgba(100,180,255,0.92)', '#003366'),
           }}>
-            凍
+            {iconLabels.frozen}
           </div>
         )}
       </div>
@@ -479,15 +482,16 @@ export const SIGNI_STACK_OFFSET = 4;
 
 // シグニの状態キーワードを盤面バッジで表示する定義（感染「V」と同様の視認性向上）。
 // 表示順は配列順（上から）。label は省スペースのため短縮表記。
-const KEYWORD_BADGES: { keyword: string; label: string; fg: string; bg: string }[] = [
-  { keyword: 'アサシン', label: '殺', fg: '#fff', bg: 'rgba(150,0,90,0.9)' },
-  { keyword: 'Sランサー', label: 'S槍', fg: '#fff', bg: 'rgba(170,30,30,0.9)' },
-  { keyword: 'ランサー', label: '槍', fg: '#fff', bg: 'rgba(170,30,30,0.9)' },
-  { keyword: 'トリプルクラッシュ', label: 'T', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
-  { keyword: 'ダブルクラッシュ', label: 'W', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
-  { keyword: 'シャドウ', label: '影', fg: '#ddd', bg: 'rgba(40,40,60,0.92)' },
+// 🆕2026-12-21（ユーザー要望）＝文字は対戦設定で選ぶ（`iconKey`＝`ICON_LABEL_OPTIONS` のキー・既定は先頭の文字）。
+const KEYWORD_BADGES: { keyword: string; iconKey: IconLabelKey; fg: string; bg: string }[] = [
+  { keyword: 'アサシン', iconKey: 'assassin', fg: '#fff', bg: 'rgba(150,0,90,0.9)' },
+  { keyword: 'Sランサー', iconKey: 'sLancer', fg: '#fff', bg: 'rgba(170,30,30,0.9)' },
+  { keyword: 'ランサー', iconKey: 'lancer', fg: '#fff', bg: 'rgba(170,30,30,0.9)' },
+  { keyword: 'トリプルクラッシュ', iconKey: 'triple', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
+  { keyword: 'ダブルクラッシュ', iconKey: 'double', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
+  { keyword: 'シャドウ', iconKey: 'shadow', fg: '#ddd', bg: 'rgba(40,40,60,0.92)' },
   // 🆕2026-12-21（ユーザー要望）＝【シュート】（バトルでバニッシュした相手のシグニをエナの代わりにトラッシュへ）。
-  { keyword: 'シュート', label: '射', fg: '#fff', bg: 'rgba(0,120,90,0.9)' },
+  { keyword: 'シュート', iconKey: 'shoot', fg: '#fff', bg: 'rgba(0,120,90,0.9)' },
 ];
 
 /** 効果テキストに**無条件で**もともと書かれているキーワード（文頭か「【常】：」の直後に並ぶもの）。括弧の説明文と「」の中は見ない。 */
@@ -586,6 +590,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
   const [showMBPeek, setShowMBPeek] = useState(false);
+  const iconLabels = useIconLabels();
   // 🔑**自分の【トラップ】だけ中身を見られる**＝裏向きなのは「相手に」であって所有者ではない（`§5.1 V-285`）。
   //   判定は `facedownPeek` の1本（相手側では `cardNum` 自体が返らない）。
   const [showTrapPeek, setShowTrapPeek] = useState(false);
@@ -640,12 +645,12 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             // 🆕2026-12-16（ユーザー要望）＝空のゾーンに置かれたものは**全部を横に並べる**（旧＝1つだけ出して他は隠れた・GATE と V は上に重ねた）。
             //   🔴トラップは**名前も画像も描かない**（相手にも同じものが見える）＝自分のぶんは押すと覗ける。
             const marks: { key: string; icon: string; text: string; color: string; title?: string; testId?: string; onTap?: () => void }[] = [];
-            if (trapCardNum) marks.push({ key: 'trap', icon: '🪤', text: 'TRAP', color: '#ffd700', testId: trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker', onTap: trapPeek.canPeek ? () => setShowTrapPeek(true) : undefined });
-            if (magicBoxCardNum) marks.push({ key: 'mb', icon: '📦', text: 'M.BOX', color: '#bb88ff', onTap: isMe ? () => setShowMBPeek(true) : undefined });
-            if (seedCardNum) marks.push({ key: 'seed', icon: '🌱', text: 'SEED', color: '#44ff88' });
+            if (trapCardNum) marks.push({ key: 'trap', icon: '🪤', text: iconLabels.zoneTrap, color: '#ffd700', testId: trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker', onTap: trapPeek.canPeek ? () => setShowTrapPeek(true) : undefined });
+            if (magicBoxCardNum) marks.push({ key: 'mb', icon: '📦', text: iconLabels.zoneMagicBox, color: '#bb88ff', onTap: isMe ? () => setShowMBPeek(true) : undefined });
+            if (seedCardNum) marks.push({ key: 'seed', icon: '🌱', text: iconLabels.zoneSeed, color: '#44ff88' });
             if (faceDownCardNum) marks.push({ key: 'fd', icon: '🂠', text: '裏向き', color: '#aaccee' });
-            if (virusCount > 0) marks.push({ key: 'virus', icon: '🦠', text: 'VIRUS', color: '#ff8888' });
-            if (hasGate) marks.push({ key: 'gate', icon: '🚪', text: 'GATE', color: '#9fd0ff', title: 'THE DOOR【ゲート】' });
+            if (virusCount > 0) marks.push({ key: 'virus', icon: '🦠', text: iconLabels.zoneVirus, color: '#ff8888' });
+            if (hasGate) marks.push({ key: 'gate', icon: '🚪', text: iconLabels.zoneGate, color: '#9fd0ff', title: 'THE DOOR【ゲート】' });
             if (!marks.length) return <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>;
             // 数が多いほど小さく描く＝枠からはみ出さない（枠の幅を個数で割った幅に収める）。
             const perRow = marks.length <= 3 ? marks.length : Math.ceil(marks.length / 2);
@@ -791,13 +796,13 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                   pointerEvents: 'none', zIndex: n + 4,
                 }}>
                   {isFrozen && (
-                    <div title="凍結" style={markStyle('rgba(100,180,255,0.92)', '#003366')}>凍</div>
+                    <div title="凍結" style={markStyle('rgba(100,180,255,0.92)', '#003366')}>{iconLabels.frozen}</div>
                   )}
                   {statusKeywords.map(kw => {
                     const b = KEYWORD_BADGES.find(x => x.keyword === kw);
                     if (!b) return null;
                     return (
-                      <div key={kw} title={kw} style={markStyle(b.bg, b.fg)}>{b.label}</div>
+                      <div key={kw} title={kw} style={markStyle(b.bg, b.fg)}>{iconLabels[b.iconKey]}</div>
                     );
                   })}
                 </div>
@@ -812,10 +817,10 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                   style={{ position: 'static', marginTop: Math.round(misprintBadgeSize(width) / 2) }} />}
                 {n > 1 && <div style={badge(C.accent, C.text)}>×{n}</div>}
                 {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff')}>感染</div>}
-                {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>門</div>}
+                {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>{iconLabels.gate}</div>}
                 {/* 🆕2026-12-19（報告）＝レベルの変動・ドライブ・覚醒・傀儡・チャーム */}
                 {levelMark && <div title="レベルが変わっている" style={changeMarkStyle(levelMark.up)}>Lv{levelMark.now}</div>}
-                {isDrive && <div style={badge('rgba(0,90,160,0.92)', '#fff')}>ドライブ</div>}
+                {isDrive && <div style={badge('rgba(0,90,160,0.92)', '#fff')}>{iconLabels.drive}</div>}
                 {isAwakened && <div style={badge('rgba(190,130,0,0.92)', '#fff')}>覚醒</div>}
                 {isPuppet && <div style={badge('rgba(70,40,110,0.92)', '#e6d4ff')}>傀儡</div>}
                 {charmCardNum && <div style={badge('rgba(120,20,90,0.92)', '#ffd6f2')}>チャーム</div>}
@@ -834,16 +839,16 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                     onClick={e => { if (trapPeek.canPeek) { e.stopPropagation(); setShowTrapPeek(true); } }}
                     style={{ ...badge('rgba(80,60,0,0.9)', '#ffd700'),
                       pointerEvents: trapPeek.canPeek ? 'auto' : 'none', cursor: trapPeek.canPeek ? 'pointer' : undefined }}>
-                    罠
+                    {iconLabels.trap}
                   </div>
                 )}
-                {seedCardNum && <div style={badge('rgba(0,60,20,0.9)', '#44ff88')}>種</div>}
+                {seedCardNum && <div style={badge('rgba(0,60,20,0.9)', '#44ff88')}>{iconLabels.seed}</div>}
                 {magicBoxCardNum && (
                   <div
                     style={{ ...badge('rgba(60,0,120,0.9)', '#bb88ff'), pointerEvents: 'auto', cursor: isMe ? 'pointer' : 'default' }}
                     onClick={(e) => { if (isMe) { e.stopPropagation(); setShowMBPeek(true); } }}
                   >
-                    MB
+                    {iconLabels.magicBox}
                   </div>
                 )}
               </div>

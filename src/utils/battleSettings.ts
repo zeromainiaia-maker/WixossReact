@@ -7,11 +7,51 @@ export interface BattleSettings {
   logLines: number;
   /** 相手の盤面のカードの画像を180度回す。 */
   flipOpponentCards: boolean;
+  /** 🆕2026-12-21（ユーザー要望）＝カードに付くアイコンの文字（`ICON_LABEL_OPTIONS` のどれか）。 */
+  iconLabels: IconLabels;
+}
+
+/**
+ * 🆕2026-12-21（ユーザー要望）＝**カードに付くアイコンの文字**の選択肢。先頭が既定。
+ * `group`＝`signi`（シグニ・ルリグに付く印）／`zone`（シグニのいないゾーンの印）。`name` は設定画面の見出し。
+ */
+export const ICON_LABEL_OPTIONS = {
+  frozen: { group: 'signi', name: '凍結', options: ['凍', '凍結'] },
+  assassin: { group: 'signi', name: '【アサシン】', options: ['殺', 'アサシン'] },
+  sLancer: { group: 'signi', name: '【Sランサー】', options: ['S槍', 'Sランサー'] },
+  lancer: { group: 'signi', name: '【ランサー】', options: ['槍', 'ランサー'] },
+  triple: { group: 'signi', name: '【トリプルクラッシュ】', options: ['T', '３C', 'トリプル'] },
+  double: { group: 'signi', name: '【ダブルクラッシュ】', options: ['W', '２C', 'ダブル'] },
+  shadow: { group: 'signi', name: '【シャドウ】', options: ['影', 'シャドウ'] },
+  shoot: { group: 'signi', name: '【シュート】', options: ['射', 'シュート'] },
+  gate: { group: 'signi', name: '【ゲート】', options: ['門', 'ゲート'] },
+  trap: { group: 'signi', name: '【トラップ】', options: ['罠', 'トラップ'] },
+  seed: { group: 'signi', name: '【シード】', options: ['種', 'シード'] },
+  magicBox: { group: 'signi', name: '【マジックボックス】', options: ['MB', 'M.BOX', 'マジック', 'マジックボックス'] },
+  drive: { group: 'signi', name: 'ドライブ', options: ['ドライブ', '乗'] },
+  zoneTrap: { group: 'zone', name: '【トラップ】', options: ['TRAP', '罠', 'トラップ'] },
+  zoneMagicBox: { group: 'zone', name: '【マジックボックス】', options: ['M.BOX', 'MB', 'マジックボックス'] },
+  zoneSeed: { group: 'zone', name: '【シード】', options: ['SEED', 'シード'] },
+  zoneVirus: { group: 'zone', name: 'ウィルス', options: ['VIRUS', 'ウィルス'] },
+  zoneGate: { group: 'zone', name: '【ゲート】', options: ['GATE', 'ゲート', '門'] },
+} as const satisfies Record<string, { group: 'signi' | 'zone'; name: string; options: readonly string[] }>;
+export type IconLabelKey = keyof typeof ICON_LABEL_OPTIONS;
+export type IconLabels = Record<IconLabelKey, string>;
+export const ICON_LABEL_KEYS = Object.keys(ICON_LABEL_OPTIONS) as IconLabelKey[];
+export const DEFAULT_ICON_LABELS: IconLabels = Object.fromEntries(ICON_LABEL_KEYS.map(k => [k, ICON_LABEL_OPTIONS[k].options[0]])) as IconLabels;
+
+/** 保存値のアイコンの文字＝選択肢に無い値・無いキーは既定へ戻す。 */
+function parseIconLabels(v: unknown): IconLabels {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return Object.fromEntries(ICON_LABEL_KEYS.map(k => {
+    const x = o[k];
+    return [k, typeof x === 'string' && (ICON_LABEL_OPTIONS[k].options as readonly string[]).includes(x) ? x : DEFAULT_ICON_LABELS[k]];
+  })) as IconLabels;
 }
 
 export const LOG_LINES_MIN = 1;
 export const LOG_LINES_MAX = 10;
-export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false };
+export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS };
 const STORAGE_KEY = 'battleSettings';
 
 /** 保存値を読む。壊れた値・範囲外・知らない形は項目ごとに既定へ戻す。 */
@@ -22,6 +62,7 @@ export function parseBattleSettings(raw: string | null): BattleSettings {
   return {
     logLines: typeof n === 'number' && Number.isInteger(n) && n >= LOG_LINES_MIN && n <= LOG_LINES_MAX ? n : DEFAULT_BATTLE_SETTINGS.logLines,
     flipOpponentCards: typeof v?.flipOpponentCards === 'boolean' ? v.flipOpponentCards : DEFAULT_BATTLE_SETTINGS.flipOpponentCards,
+    iconLabels: parseIconLabels(v?.iconLabels),
   };
 }
 

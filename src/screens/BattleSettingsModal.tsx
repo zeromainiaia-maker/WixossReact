@@ -1,6 +1,6 @@
 // 🆕2026-12-21（ユーザー要望）＝スタート画面の右上のメニューから開く「対戦設定」。変えたらその場で保存する。
 import { useState } from 'react';
-import { LOG_LINES_MAX, LOG_LINES_MIN, readBattleSettings, writeBattleSettings, type BattleSettings } from '../utils/battleSettings';
+import { ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, LOG_LINES_MAX, LOG_LINES_MIN, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
 
 const note: React.CSSProperties = { margin: 0, fontSize: 11, color: '#888', lineHeight: 1.6 };
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, color: '#ddd', fontSize: 14 };
@@ -13,6 +13,23 @@ export function BattleSettingsModal({ onClose }: { onClose: () => void }) {
     writeBattleSettings(next);
   };
   const flip = settings.flipOpponentCards;
+  // 🆕2026-12-21（ユーザー要望）＝カードに付くアイコンの文字。
+  const iconRow = (k: IconLabelKey) => (
+    <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+      <span style={{ flex: '0 0 128px', color: '#ccc', fontSize: 12 }}>{ICON_LABEL_OPTIONS[k].name}</span>
+      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+        {ICON_LABEL_OPTIONS[k].options.map(o => {
+          const on = settings.iconLabels[k] === o;
+          return (
+            <button key={o} data-testid={`setting-icon-${k}-${o}`} aria-pressed={on} onClick={() => update({ iconLabels: { ...settings.iconLabels, [k]: o } })}
+              style={{ padding: '4px 8px', borderRadius: 6, border: on ? '1px solid #007bff' : '1px solid #444', backgroundColor: on ? '#007bff' : '#26262f', color: on ? '#fff' : '#aaa', fontSize: 12, fontWeight: 'bold' }}>
+              {o}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, zIndex: 400, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -44,6 +61,14 @@ export function BattleSettingsModal({ onClose }: { onClose: () => void }) {
             </button>
           </div>
           <p style={note}>相手の盤面のカードの画像を180度回して、向かい合って遊ぶときと同じ向きにします。パワーやアイコンの向きは変わりません。CPU観戦では上側の盤面が回ります。</p>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <span style={{ color: '#ddd', fontSize: 14 }}>カードに付くアイコンの文字</span>
+          <p style={note}>シグニ・ルリグに付く印</p>
+          {ICON_LABEL_KEYS.filter(k => ICON_LABEL_OPTIONS[k].group === 'signi').map(iconRow)}
+          <p style={{ ...note, marginTop: 6 }}>シグニがいないゾーンの印</p>
+          {ICON_LABEL_KEYS.filter(k => ICON_LABEL_OPTIONS[k].group === 'zone').map(iconRow)}
         </div>
 
         <button data-testid="battle-settings-close" onClick={onClose} style={{ padding: '10px 0', borderRadius: 8, border: '1px solid #333', backgroundColor: 'transparent', color: '#ccc', fontSize: 14 }}>閉じる</button>

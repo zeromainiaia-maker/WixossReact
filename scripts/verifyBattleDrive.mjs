@@ -62608,6 +62608,50 @@ scenarios.battleSettings = {
 };
 order.push('battleSettings');
 
+// 2026-12-21（ユーザー要望）＝対戦設定の「カードに付くアイコンの文字」。設定を localStorage に置いて読み込み直し、盤面の印の文字が変わる。
+//   ゾーン1＝シグニ（【シュート】・凍結・罠・種・MB）／ゾーン2＝シグニのいないゾーン（TRAP・M.BOX・SEED・VIRUS・GATE）／ゾーン3＝シグニ（門）。
+scenarios.iconLabelsSetting = {
+  title: '2026-12-21 対戦設定＝カードに付くアイコンの文字',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD05-001#36301'], 'field.lrig_down': false,
+      'field.signi': [['WX24-P4-058#36302'], null, ['WD11-014#36303']], 'field.signi_down': [false, false, false], 'field.signi_frozen': [true, false, false],
+      'field.signi_traps': ['WD05-013#36304', 'WD05-013#36305', null], 'field.signi_seeds': ['WD05-013#36306', 'WD05-013#36307', null],
+      'field.signi_magic_boxes': ['WD05-013#36308', 'WD05-013#36309', null], 'field.signi_virus': [0, 1, 0], 'own_gate_zones': [1, 2],
+      'field.signi_soul': [null, null, null], 'field.check': null, hand: [], energy: [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-001#36310'], 'field.signi': [null, null, null], hand: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const text = async z => (await page.getByTestId(`my-signi-zone-${z}`).first().innerText().catch(() => '')).replace(/\s+/g, ' ');
+    const labels = { frozen: '凍結', shoot: 'シュート', trap: 'トラップ', seed: 'シード', magicBox: 'マジックボックス', gate: 'ゲート',
+      zoneTrap: '罠', zoneMagicBox: 'MB', zoneSeed: 'シード', zoneVirus: 'ウィルス', zoneGate: '門' };
+    try {
+      await page.waitForTimeout(1500);
+      const before = [await text(0), await text(1), await text(2)];
+      H.log(`    既定: ${JSON.stringify(before)}`);
+      await page.evaluate(l => localStorage.setItem('battleSettings', JSON.stringify({ logLines: 2, flipOpponentCards: false, iconLabels: l })), labels);
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(3000);
+      const after = [await text(0), await text(1), await text(2)];
+      H.log(`    変更後: ${JSON.stringify(after)}`);
+      await page.screenshot({ path: 'scratchpad-verify/iconLabelsSetting.png' });
+      const ng = [];
+      const has = (t, ws) => ws.filter(w => !t.includes(w));
+      const b0 = has(before[0], ['凍', '射', '罠', '種', 'MB']), b1 = has(before[1], ['TRAP', 'M.BOX', 'SEED', 'VIRUS', 'GATE']), b2 = has(before[2], ['門']);
+      if (b0.length || b1.length || b2.length) ng.push(`既定の文字が無い ${[...b0, ...b1, ...b2].join(',')}`);
+      const a0 = has(after[0], ['凍結', 'シュート', 'トラップ', 'シード', 'マジックボックス']), a1 = has(after[1], ['罠', 'MB', 'シード', 'ウィルス', '門']), a2 = has(after[2], ['ゲート']);
+      if (a0.length || a1.length || a2.length) ng.push(`設定の文字が出ない ${[...a0, ...a1, ...a2].join(',')}`);
+      if (/TRAP|SEED|VIRUS|GATE|M\.BOX/.test(after[1]) || after[0].includes('射')) ng.push('既定の文字が残っている');
+      return ng.length ? { pass: false, detail: '🔴' + ng.join('／') } : { pass: true, detail: `既定 ${before.join(' | ')} → 設定 ${after.join(' | ')}` };
+    } finally {
+      await page.evaluate(() => localStorage.removeItem('battleSettings')).catch(() => {});
+    }
+  },
+};
+order.push('iconLabelsSetting');
+
+
 // 2026-12-21＝「《X》の右」のクロスのシグニは左へ90度ダウンする（WX13-031 だけは右）。相手側は反転なしなら同じ向き。
 const imgDegrees = (page, sel) => page.evaluate(sel => [...document.querySelectorAll(`${sel} img`)].map(el => {
   const t = getComputedStyle(el).transform; if (t === 'none') return 0;
