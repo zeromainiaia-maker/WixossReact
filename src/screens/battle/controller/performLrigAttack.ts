@@ -22,7 +22,7 @@ import type { PerformCtx } from './performCtx';
 const lrigAttackCostInfo = (ctx: PerformCtx) => (
   my: PlayerState, op: PlayerState, lrigNum: string | null | undefined,
 ): { blocked: boolean; colorless: number; fieldTrash: number } => {
-  const banCost = lrigAttackBanCost(my, lrigNum, ctx.cardMap);
+  const banCost = lrigAttackBanCost(my, lrigNum, ctx.cardMap, { defender: op, effectsMap: ctx.effectsMap });
   // 解除できない ban（「アタックできない」だけ）が掛かっている＝どれだけ払っても不可。
   if (banCost === null) return { blocked: true, colorless: 0, fieldTrash: 0 };
   const colorless = collectOppLrigAttackExtraCost(op, my, ctx.cardMap, ctx.effectsMap, false) + banCost.colorless;

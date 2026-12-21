@@ -2,7 +2,6 @@ import { quotedNames } from '../../engine/movedNamesLog';
 import type { CardData, PlayerState } from '../../types';
 import { cardOf } from '../../engine/effectExecutor';
 import { removeFromField, resolvePendingExiles } from '../../engine/execUtils';
-import { resolveTurnEndPreventionMill } from './damagePrevention';
 import { resolveTurnEndLrigDeckReturn } from './turnEndLrigDeckReturn';
 import { resolveTurnEndHandReturn } from './turnEndHandReturn';
 import { resolveTurnEndEnergyTrash } from './turnEndEnergyTrash';
@@ -41,11 +40,6 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
   let lrigDeckReturned: string[] = [];
   /** 場を離れたシグニの【ソウル】の行き先（ルリグトラッシュ）。 */
   let lrigTrashExtra: string[] | null = null;
-  if (!resolved && (endState.turn_end_mill_count ?? 0) > 0) {
-    const r = resolveTurnEndPreventionMill({ ...endState, deck, trash });
-    deck = r.state.deck; trash = r.state.trash;
-    logs.push(`ターン終了時：デウスシールドの能力でデッキの上から${r.milled.length}枚をトラッシュへ${r.milled.length > 0 ? `：${quotedNames(r.milled, cardMap)}` : ''}`);
-  }
   // DRAW_AT_TURN_END: このターン終了時に引く（このシグニが場を離れていても引く）
   if (!resolved && (endState.turn_end_draw_count ?? 0) > 0) {
     const n = endState.turn_end_draw_count!;
@@ -132,7 +126,7 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
         ? { lrig_deck: [...endState.lrig_deck, ...lrigDeckReturned], turn_end_return_to_lrig_deck: undefined, last_summoned_resonas: undefined }
         : {}),
       pending_exile_nums: undefined,
-      turn_end_draw_count: undefined, turn_end_mill_count: undefined,
+      turn_end_draw_count: undefined,
       coin_condition_signi_instances: undefined, turn_end_field_trash_targets: undefined, turn_end_energy_trash_targets: undefined,
       end_turn_effects_resolved: true,
     },

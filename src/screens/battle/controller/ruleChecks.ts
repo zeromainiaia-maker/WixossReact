@@ -1,6 +1,6 @@
 import { perCardLossOf } from '../../../engine/abilityStamps';
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
-import { aliveKeywordGrants, collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
+import { aliveKeywordGrants, gainsEnergyToDeckBottom, collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
 import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
 import { acceCardsAt } from '../../../utils/acce';
 import { initStack, pushToStack } from '../../../engine/effectStack';
@@ -337,7 +337,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         // BANISH_REDIRECT redirectTo:'exile'（SPDi47-05）: エナの代わりにゲームから除外（除外の置き場へ）
         const redirectBanishToExileP0 = !redirectBanishP0 && !redirectBanishToHandP0 && opState.banish_redirect_to_exile === true;
         // OPP_SIGNI_ENERGY_TO_DECK_BOTTOM (WX25-CP1-003): エナの代わりにデッキの一番下へ
-        const energyToBottomP0 = !redirectBanishP0 && !redirectBanishToHandP0 && !redirectBanishToExileP0 && removed.opp_signi_energy_to_deck_bottom === true;
+        const energyToBottomP0 = !redirectBanishP0 && !redirectBanishToHandP0 && !redirectBanishToExileP0
+          && gainsEnergyToDeckBottom(currentOwner, opState, !opIsOwnerTurnP0, topNum, battleCardMap, effectsMap);
         const withBanished: PlayerState = resonaDestP0 === 'lrig_deck'
           ? { ...removed, lrig_deck: [...removed.lrig_deck, topNum] }
           : resonaDestP0 === 'exile'
@@ -438,7 +439,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           const removed = removeFromField(num, targetState);
           // OPP_SIGNI_ENERGY_TO_DECK_BOTTOM (WX25-CP1-003): エナの代わりにデッキの一番下へ
           // 🆕§5.3 `O-321` 第275＝【常】効果によるバニッシュ＝`cause:'effect'`。
-          const withBanished: import('../../../types').PlayerState = removed.opp_signi_energy_to_deck_bottom === true
+          const withBanished: import('../../../types').PlayerState = gainsEnergyToDeckBottom(
+            targetState, mut.targetIsHost ? guestState : hostState, mut.targetIsHost === hostIsActive, num, battleCardMap, effectsMap)
             ? { ...removed, deck: [...removed.deck, num] }
             // 🆕2026-12-14（`WXK09-037-E3`）＝相手の場の宣言色の制限で「代わりにトラッシュ」。
             : divertRestrictedEnergyPlacements(removed, recordEnergyPlacements({ ...removed, energy: [...removed.energy, num] }, [num], 'effect'),

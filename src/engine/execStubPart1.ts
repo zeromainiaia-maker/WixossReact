@@ -7,9 +7,8 @@ import { keywordDisplayLabel } from '../utils/keywords';
 import { parseCardEffects } from '../data/effectParser';
 import { parseEnergyCosts } from '../data/parserUtils';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource } from './deployLimit';
-import { signiAutoPayGateMarkers } from './blockAction';
 import type {
-  EffectAction, EffectTarget, StubAction, BanishAction, TrashAction, SequenceAction, AddToHandAction, } from '../types/effects';
+  CardEffect, EffectAction, EffectTarget, StubAction, BanishAction, TrashAction, SequenceAction, AddToHandAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
 import {
   done, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState,
@@ -24,7 +23,8 @@ import {
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
  addVirusJust, doneFailed} from './execUtils';
-import { keySlotCardNums, bumpStack, collectForcePlaceFrontZones } from './effectEngine';
+import { withGrantedEffect } from './grantedStore';
+import { gainedStub, keySlotCardNums, bumpStack, collectForcePlaceFrontZones } from './effectEngine';
 import { swapSigniZones } from './signiZoneMove';
 import { lrigDeckCardsOf } from './resonaZone';
 import { removeKeyToLrigTrash } from '../screens/battle/keyZone';
@@ -1843,56 +1843,59 @@ export function execStubPart1(
   //   ⚠**状態書き込みは旧実装と1バイトも同じ**にしてある（この巡は経路の移設だけ）。
   //   ⚠**payload が無ければ何もしない**（fail-closed）。
 
+  // 🆕2026-12-22（§5.3 `O-605`）＝「次の対戦相手のターン終了時まで、**このルリグは**「【常】：…」を**得る**」4種。
+  //   旧＝それぞれプレイヤー単位の印（`blocked_actions`・`lrig_opp_act_cost_plus` ほか）＝ルリグが能力を失っても・グロウで場から外れても効き続けた。
+  //   ⇒ 効果元のルリグの付与の表へ【常】を積む（読み手は `gainedStubsOfLrigs` と合成済みの効果表）。
+  const lrigGains = (effect: CardEffect, log: string): ExecResult => {
+    const src = ctx.sourceCardNum;
+    if (!src || !lrigZoneTops(ctx.ownerState.field).includes(src)) return done(addLog(ctx, '能力を得るルリグが場にいない'));
+    return done(addLog({ ...ctx, ownerState: withGrantedEffect(ctx.ownerState, [src], effect, 'granted_effects_until_opp_turn') },
+      `${cardOf(ctx.cardMap, src)?.CardName ?? src}は「${log}」を得る（次の対戦相手のターン終了時まで）`));
+  };
+  const gainedId = `${ctx.sourceEffectId ?? ''}-GAINED`;
   // LRIG_GAIN_BLOCK_OPP_SIGNI_AUTO: 次の対戦相手のターン終了時まで、対戦相手のシグニの【自】能力は発動しない
-  //   （`WXDi-P16-044-E2`）
+  //   （`WXDi-P16-044-E2`・アイコン【自】の能力だけ＝公式FAQ）
   if (stub.id === 'LRIG_GAIN_BLOCK_OPP_SIGNI_AUTO') {
-    return done(addLog({
-      ...ctx,
-      ownerState: { ...ctx.ownerState, blocked_actions: [...(ctx.ownerState.blocked_actions ?? []), 'BLOCK_OPP_SIGNI_AUTO'] },
-      otherState: { ...ctx.otherState, blocked_actions: [...(ctx.otherState.blocked_actions ?? []), 'BLOCK_OWN_SIGNI_AUTO:NEXT_TURN'] },
-    }, '相手シグニ【自】能力ブロック（次ターンも）'));
+    return lrigGains(gainedStub(gainedId, { type: 'STUB', id: 'BLOCK_OPP_SIGNI_AUTO' }), '対戦相手のシグニの【自】能力は発動しない');
   }
   // LRIG_GAIN_OPP_SIGNI_AUTO_PAY_GATE: 対戦相手のシグニの【自】能力が発動する場合、対戦相手が指定コストを支払わないかぎりその能力は何もしない
   //   （`SPDi43-01-E2`）
-  // 🔴**「丸ごと止める」ではない**＝支払えば通るゲート（§6.4 O-38・続き544）。消費は `BattleScreen.resolveStackNext`。
+  // 🔴**「丸ごと止める」ではない**＝支払えば通るゲート（§6.4 O-38・続き544）。消費は `findSigniAutoPayGate`。
   if (stub.id === 'LRIG_GAIN_OPP_SIGNI_AUTO_PAY_GATE') {
     const gateColorsLG = stub.autoPayGateColors;
     if (!gateColorsLG || gateColorsLG.length === 0) return done(addLog(ctx, '[未実装] 相手【自】能力ゲート（payload なし）'));
-    const markersLG = signiAutoPayGateMarkers(gateColorsLG);
-    return done(addLog({
-      ...ctx,
-      ownerState: { ...ctx.ownerState, blocked_actions: [...(ctx.ownerState.blocked_actions ?? []), markersLG.declarer] },
-      otherState: { ...ctx.otherState, blocked_actions: [...(ctx.otherState.blocked_actions ?? []), markersLG.opponentNextTurn] },
-    }, `相手シグニ【自】能力は${gateColorsLG.map(c => `《${c}》`).join('')}を支払わないかぎり何もしない（次の対戦相手のターン終了時まで）`));
+    return lrigGains(gainedStub(gainedId, { type: 'STUB', id: 'OPP_SIGNI_AUTO_PAY_GATE', autoPayGateColors: gateColorsLG }),
+      `対戦相手のシグニの【自】能力は${gateColorsLG.map(c => `《${c}》`).join('')}を支払わないかぎり何もしない`);
   }
   // LRIG_GAIN_OPP_ACTIVATE_COST_UP: 対戦相手のカードの【起】能力の使用コストは《無×N》増える
   //   （`WXDi-P15-033-E2`）
   if (stub.id === 'LRIG_GAIN_OPP_ACTIVATE_COST_UP') {
     const nLG = stub.oppActivateCostPlus;
     if (!nLG) return done(addLog(ctx, '[未実装] 相手【起】能力コスト増加（payload なし）'));
-    const keyLG = stub.oppActivateCostUntilOppTurnEnd
-      ? 'lrig_opp_act_cost_plus_until_opp_turn' : 'lrig_opp_act_cost_plus';
-    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, [keyLG]: (ctx.ownerState[keyLG] ?? 0) + nLG } },
-      `相手起動能力コスト《無×${nLG}》増加`));
+    return lrigGains(gainedStub(gainedId, { type: 'STUB', id: 'INCREASE_ACT_ABILITY_COST', oppActivateCostPlus: nLG }),
+      `対戦相手のカードの【起】能力の使用コストは《無×${nLG}》増える`);
   }
   // LRIG_GAIN_ATTACK_PHASE_POWER_DOWN: アタックフェイズの間、対戦相手のシグニのパワーをあなたの場にあるシグニ1体につき－Nする
   //   （`WX24-P2-030-E2`）
   if (stub.id === 'LRIG_GAIN_ATTACK_PHASE_POWER_DOWN') {
     const specLG = stub.powerPerUnit;
     if (!specLG) return done(addLog(ctx, '[未実装] アタックフェイズ中のパワーダウン（payload なし）'));
-    // 消費側（`BattleScreen`）は「自シグニ1体につき N」で読むので、単価を1体あたりへ正規化する。
-    const perOneLG = Math.abs(specLG.delta) / (specLG.per || 1);
-    const keyLG = stub.attackPhasePowerDownUntilOppTurnEnd
-      ? 'lrig_attack_phase_power_down_per_signi_until_opp_turn'
-      : 'lrig_attack_phase_power_down_per_signi';
-    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, [keyLG]: perOneLG } },
-      `アタックフェイズ中：相手シグニパワー自シグニ×-${perOneLG}付与`));
+    return lrigGains({
+      effectId: gainedId, effectType: 'CONTINUOUS', activeCondition: { type: 'DURING_ATTACK_PHASE' },
+      action: { type: 'POWER_MODIFY_PER_FIELD', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } },
+        countOwner: 'self', countFilter: { cardType: 'シグニ' }, deltaPerUnit: specLG.delta / (specLG.per || 1) },
+      duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL',
+    } as CardEffect, `アタックフェイズの間、対戦相手のシグニのパワーをあなたの場にあるシグニ${specLG.per || 1}体につき${specLG.delta}する`);
   }
   // OPP_SIGNI_ENERGY_TO_DECK_BOTTOM: 対戦相手のシグニがエナゾーンに置かれる場合、代わりにデッキの一番下に置かれる
-  //   （`WX25-CP1-003-E1`）
+  //   （`WX25-CP1-003-E1`）🆕2026-12-22（§5.3 `O-605`）＝**いま場にいる**相手のシグニが得る（「それらのシグニは…を得る」）。
+  //   旧＝相手プレイヤーの印＝後から出たシグニも・能力を失ったシグニも置き換えていた。
   if (stub.id === 'OPP_SIGNI_ENERGY_TO_DECK_BOTTOM') {
-    return done(addLog({ ...ctx, otherState: { ...ctx.otherState, opp_signi_energy_to_deck_bottom: true } },
-      '相手シグニのエナゾーン配置→デッキ下に変更'));
+    const immuneED = new Set([...(ctx.otherEffectImmuneNums ?? []), ...(ctx.otherAbilityGainProtectedNums ?? [])]);
+    const numsED = fieldSigniStacks(ctx.otherState).map(st => st?.at(-1)).filter((n): n is string => !!n && !immuneED.has(n));
+    return done(addLog({ ...ctx, otherState: withGrantedEffect(ctx.otherState, numsED,
+      gainedStub(gainedId, { type: 'STUB', id: 'SELF_ENERGY_TO_DECK_BOTTOM' }, 2)) },
+      '対戦相手のシグニは「エナゾーンに置かれる場合、代わりにデッキの一番下に置かれる」を得る（次の対戦相手のターン終了時まで）'));
   }
 
   // 🏁**§5.3 `O-60` 第70バッチ（2026-09-04）＝引用付与 catch-all のハンドラを撤去した。**

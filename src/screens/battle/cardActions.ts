@@ -601,10 +601,10 @@ export function signiZoneActions(c: FieldActionCtx, h: FieldActionHandlers, rawZ
           attacker: my, defender: op, attackerNum: topNum, effectsMap, cardMap: battleCardMap,
           contBlocked, effectivePowers,
         }) ?? 0);
-    const fieldTrashAtkCost = attackFieldTrashCost(my, topNum);
+    const fieldTrashAtkCost = attackFieldTrashCost(my, topNum, battleCardMap, { defender: op, effectsMap });
     // 「手札をN枚捨てないかぎりアタックできない」（§6.4 O-3）＝ボタンにも解除コストを出す
     // （出さないと「押したら知らないモーダルが開く」になる）。
-    const handTaxAtkCost = signiAttackBanHandDiscardCost(my, topNum, battleCardMap, effectivePowers.get(topNum));
+    const handTaxAtkCost = signiAttackBanHandDiscardCost(my, topNum, battleCardMap, effectivePowers.get(topNum), { defender: op, effectsMap });
     const atkCosts = [
       ...(signiAtkCost > 0 ? [`《無》×${signiAtkCost}`] : []),
       ...(fieldTrashAtkCost > 0 ? [`他のシグニ${fieldTrashAtkCost}体トラッシュ`] : []),

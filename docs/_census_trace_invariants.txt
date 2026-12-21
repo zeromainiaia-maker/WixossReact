@@ -163,7 +163,7 @@ WX24-P2-004-E1	base/both	選択肢なし・差分: 相制限: [なし]→[シグ
 WX24-P2-006-E1	base/both	選択肢なし・差分: 相S対象0: 状態[なし]→[ダウン] ; 相S乙: 状態[なし]→[ダウン]
 WX24-P2-007-E1	base/both	選択肢なし・差分: 自制限: [なし]→[シグニ付与能力x3] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S対象1":1,"自S対象2":1,"WD01-001":1}
 WX24-P2-008-E1	base/both	選択肢なし・差分: 自状態 prevent_next_damage: なし → 2
-WX24-P2-010-E1	base/both	選択肢なし・差分: 相状態 signi_attack_field_trash_costs: なし → {"相S対象0":2,"相S乙":2}
+WX24-P2-010-E1	base/both	選択肢なし・差分: 相制限: [なし]→[シグニ付与能力x2] ; 自状態 ability_clock: なし → 4 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
 WX24-P2-052-E1	base/both	選択肢なし・差分: 自手札対象: 自手札 → 自シグニ0(上) ; 自手札対象: 状態[なし]→[ダウン] ; 自状態 signi_placed_origin_this_turn: なし → ["WX10-079:hand"]
 WX24-P2-055-E1	base/both	選択肢なし・差分: 自制限: [なし]→[シグニ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S源":1,"自S対象1":1,"自S丙":1,"WD01-001":1}
 WX24-P2-075-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自デッキ[11] ; 自デッキ上1: 自デッキ[0] → 自手札 ; 自手札対象: 自手札 → 自シグニ0(上)
@@ -327,9 +327,9 @@ WXDi-CP02-003-E1	base/decline	辞退・差分: 自デッキの並びが変わっ
 WX24-P1-004-E1	base/both	失敗ログ「リコレクト条件未達（アーツ0枚 / 必要4枚以上）」・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4}}
 WX24-P2-002-E1	base/both	失敗ログ「アタックできない：コードアート　Ｉ・Ｄ・Ｏ・Ｌ」・差分: 相S対象0: 付与[なし]→[アタックできない] ; WD01-001: 付与[なし]→[アタックできない] ; 自状態 ability_clock: なし → 4
 WX24-P2-007-E1	base/both	失敗ログ「空きシグニゾーンなし（犠牲の微笑　キュアエル配置不可）」・差分: 自制限: [なし]→[シグニ付与能力x3] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S対象1":1,"自S対象2":1,"WD01-001":1}
-WX24-P2-010-E1	base/both	失敗ログ「コードアート　Ｉ・Ｄ・Ｏ・Ｌは他のシグニ2体を場からトラッシュに置かなければアタックできない（ターン終了時まで）」・差分: 相状態 signi_attack_field_trash_costs: なし → {"相S対象0":2,"相S乙":2}
+WX24-P2-010-E1	base/both	失敗ログ「コードアート　Ｉ・Ｄ・Ｏ・Ｌは他のシグニ2体を場からトラッシュに置かなければアタックできない（ターン終了時まで）」・差分: 相制限: [なし]→[シグニ付与能力x2] ; 自状態 ability_clock: なし → 4 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
 WX24-P2-080-E1	base/decline	辞退・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自手札
-WX24-P3-049-E1	base/accept	失敗ログ「このターン、対戦相手はシグニではシグニを1体場からトラッシュに置かないかぎりアタックできない（アタックするごとに置く）」・差分: 相状態 signi_attack_bans_this_turn: なし → [{"appliesTo":"LRIG","cardNums":["WD01-001"],"unlessPayFieldTrash":1,"label":"シグニ1体トラッシュ"}]
+WX24-P3-049-E1	base/accept	失敗ログ「このターン、対戦相手はシグニではシグニを1体場からトラッシュに置かないかぎりアタックできない（アタックするごとに置く）」・差分: 相制限: [なし]→[シグニ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S源":1,"自S乙":1,"自S丙":1,"WD01-001":1}
 WX24-P3-090-E1	base/accept	失敗ログ「任意コストの条件を満たさない（スキップ）」・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ ; 自デッキ上3: 自デッキ[2] → 自トラッシュ
 WX24-P4-004-E1	base/decline	辞退・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自手札 ; 自デッキ上3: 自デッキ[2] → 自手札
 WX24-P4-005-E1	base/decline	失敗ログ「任意アクションをスキップ」・差分: 自デッキの並びが変わった（残り11枚） ; 自デッキ上2: 自デッキ[1] → 自ライフ ; 自状態 deck_shuffled_count: なし → 1
@@ -518,7 +518,7 @@ WDK08-L17-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK12-001-E1	empty/both	エナチャージ: ログ1枚／移動0件
 WDK14-017-E1	empty/both	ドロー: ログ1枚／移動0件
 
-## I5（238効果）
+## I5（239効果）
 WX01-024-E1	nofield/both	相S対象0: パワー+5000
 WX01-029-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX02-022-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -622,6 +622,7 @@ WXDi-P01-015-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 ente
 WXDi-P01-073-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P02-039-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S対象0":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P02-063-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WXDi-P03-016-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P03-027-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P03-034-E1	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P03-080-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}

@@ -289,10 +289,7 @@ export interface SigniAttackBan {
   /**
    * 🆕**場のシグニをN体トラッシュに置けばアタックできる**（§5.3 `O-222`・`WX24-P3-049-E1`）。
    * ⚠**アタックするたびに払う**（`unlessPayHandDiscard` と同じ＝ban は消費しない）。
-   * ⚠**支払いUI があるのはルリグアタック経路だけ**（`appliesTo:'LRIG'`）＝
-   *   シグニ側は `signi_attack_field_trash_costs`（`BLOCK_ACTION.attackCost.fieldTrash`）という
-   *   別の store を通る。**シグニ ban にこの軸が載ったら支払いようが無いので過少側（アタック不可）へ倒す**
-   *   （`signiAttackBanCost` が `null` を返す＝無言で無視しない）。
+   * ルリグ＝「あなたのシグニN体」／シグニ＝「あなたの**他の**シグニN体」（`attackFieldTrashCost.ts`）。
    */
   unlessPayFieldTrash?: number;
   /**
@@ -791,10 +788,10 @@ export interface PlayerState {
     count: number;
     damageSource?: 'lrig' | 'signi';
     sourceLevelLt?: number;
+    /** 防ぐたびに `sourceCardNum` のルリグが「【自】：ターン終了時、デッキの上からN枚トラッシュ」を得る。 */
     millAtTurnEndPerPrevented?: number;
+    sourceCardNum?: string;
   }>;
-  // デウスシールドで実際に防いだ回数ぶん得た、ターン終了時ミルの合計枚数。
-  turn_end_mill_count?: number;
   // 次のダメージを「代わりに自デッキ上N枚トラッシュ」で置き換えるキュー（REPLACE_NEXT_DAMAGE_WITH_MILL 効果。
   // 各要素=ミル枚数。デッキが枚数未満のエントリは置き換え不可＝原文注記どおりダメージ通過。ターン境界でリセット）
   /**
@@ -1018,19 +1015,6 @@ export interface PlayerState {
    * ⚠**アシストグロウ専用**（センターグロウは読まない＝原文どおり）。
    */
   next_assist_grow_mods?: { ignoreLrigType?: boolean; reduction?: { color: string; count: number }[] };
-  /**
-   * 🆕**「あなたの効果１つによってこのシグニを参照する場合、レゾナとしても扱う」**
-   * （2026-09-02・§5.3 `O-203`・`WX25-P2-052-E2`）。
-   *
-   * 🔑**「としても」＝シグニでもある**＝`matchesFilter` は `Type==='レゾナ'` を
-   *   `cardType:'シグニ'` フィルタにも一致させる（非対称の緩和が既に入っている）ので、
-   *   **参照時に `Type` を `'レゾナ'` へ差し替えるだけで「シグニかつレゾナ」になる。**
-   * ⚠**近似**＝`fieldCandidates` は「誰の効果が参照しているか」を知らないので、
-   *   原文の「**あなたの**効果1つによって」を絞れない（対戦相手の「レゾナを対象とし」も当たる／
-   *   `excludeResona` では逆に外れる）。**1効果のための近似**として受け入れ、golden に両方向を張る。
-   * ⚠**次の対戦相手のターン終了時まで**＝`clearUntilOppTurnEffects` が消す（キー名の `_until_opp_turn` が契約）。
-   */
-  treated_as_resona_until_opp_turn?: string[];
   // このターンまたは次のターン、グロウできない
   no_grow?: boolean;
   /**
@@ -1352,8 +1336,6 @@ export interface PlayerState {
   pending_lrig_limit_mod?: number;
   // OPP_SIGNI_ATTACK_COST: 自シグニのアタックに支払う無色コスト枚数（エナ消費）
   signi_attack_cost?: number;
-  // 対象シグニ別：「他のシグニN体を場からトラッシュ」によるアタック制限解除コスト
-  signi_attack_field_trash_costs?: Record<string, number>;
   // MULTI_DAMAGE_ON_LRIG_ATTACK: このターン残りN回ルリグアタックできる（1回目は通常アタック扱い）
   lrig_attack_remaining?: number;
   // このターン既にルリグがアタックした（ON_ATTACK_LRIG効果でアップされても再アタック不可）
@@ -1808,10 +1790,6 @@ export interface PlayerState {
   game_declared_signi_level_zero?: boolean;        // WXK09-001: 宣言シグニのレベルを0に
   game_declared_signi_ignore_restriction?: boolean; // WXK09-001: 宣言シグニの限定条件無視
   // GRANT_ABILITY_INNER_TEXT で付与されたルリグ能力（ターンリセット対象外の持続効果）
-  lrig_opp_act_cost_plus?: number;                 // WXDi-P15-033: 相手起動能力コスト増加
-  lrig_opp_act_cost_plus_until_opp_turn?: number;  // 同：次の対戦相手ターン終了時まで
-  lrig_attack_phase_power_down_per_signi?: number; // WX24-P2-030: アタックフェイズ中の相手パワーダウン
-  lrig_attack_phase_power_down_per_signi_until_opp_turn?: number; // 同：次の対戦相手ターン終了時まで
   /**
    * 次の自分のエナフェイズ終了時まで（`WX24-P3-001`〜`009` ほか）。
    * 🔴2026-12-21（公式FAQ `WX24-P3-001`）＝**効果を受けたセンタールリグに紐づける**＝グロウしたルリグのリミットは＋されない（旧＝枚数だけ持ち、グロウ後も残った）。
@@ -1834,7 +1812,6 @@ export interface PlayerState {
    * ⚠センタールリグには紐づけない（公式FAQ `WX16-Re19`・`WX25-P2-014`・`WXDi-P13-029`＝グロウしたあとのルリグにも効く）。
    */
   lrig_limit_mod_main_phase?: number;
-  opp_signi_energy_to_deck_bottom?: boolean;       // WX25-CP1-003: 相手シグニのエナ→デッキ下
   lrig_copy_opp_level_limit?: boolean;             // WXK03-003A: ルリグのレベル・リミットを相手センタールリグからコピー
   /**
    * 🆕上のコピーが効く**カード名**（原文の《》で名指しされた分。§5.3 `O-226`・2026-09-06）。

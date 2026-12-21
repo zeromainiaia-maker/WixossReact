@@ -23,7 +23,7 @@ import {
   evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
   canAddToSelection, findValidConstrainedSelection, satisfiesSelectionConstraint, fieldCandidatesByOwner, sideOfFieldCard,
   resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, optionalCostExtraLabels, selectOptionalCostEnergy, energyCandidatesForOwner,
-  movableTrashCandidates, oppZoneMoveBlocked, bumpLifeMovedByOppEffect, isOwnTrashMoveLocked, isImmovableArtsFromLrigDeck, hasNoAbility, lrigZoneTops, designatedZones, lrigLikeFilterOk, assistInclusiveLrigCandidates, storedAssistLrigOf,
+  movableTrashCandidates, oppZoneMoveBlocked, bumpLifeMovedByOppEffect, isOwnTrashMoveLocked, isImmovableArtsFromLrigDeck, fieldSigniHasNoAbility, leaveWindowEnv, lrigZoneTops, designatedZones, lrigLikeFilterOk, assistInclusiveLrigCandidates, storedAssistLrigOf,
   deckSigniOverrideLevel, countFromZone, checkZoneCards,
   resolveHandCardPick, handCardPickLabel,
   trapIconEffectOf, resolveFrontOfSelfCardNum, createTokenInstanceId, freshTokenInstanceId, finitePowerDelta,
@@ -32,11 +32,11 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
-import { isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { gainedStub, isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
-import { grantedEffectsOf, isAbilityGrant } from './grantedStore';
+import { grantedEffectsOf, isAbilityGrant, withGrantedEffect } from './grantedStore';
 import { isHandSigniPlayBlockedByPower } from './blockAction';
 import { parseEnergyCosts } from '../data/parserUtils';
 // ⚠`gain_trap_ability` の候補判定（`hasTrapAbilityCard`）用＝`execStubPart2` と同じ経路。
@@ -709,8 +709,12 @@ function enforceAbilityGainBlock(ctx: ExecCtx, result: ExecResult): ExecResult {
     const holderA = side === 'self' ? out.ownerState : out.otherState;
     const otherA = side === 'self' ? out.otherState : out.ownerState;
     const holderTurn = side === 'self' ? ownerTurn : !ownerTurn;
-    if (!isAllSigniAbilityGainBlocked(holderB, otherB, side === 'self', holderTurn, ctx.cardMap, em)) continue;
-    if (!isAllSigniAbilityGainBlocked(holderA, otherA, side === 'self', holderTurn, ctx.cardMap, em)) continue;
+    const allBlocked = isAllSigniAbilityGainBlocked(holderB, otherB, side === 'self', holderTurn, ctx.cardMap, em)
+      && isAllSigniAbilityGainBlocked(holderA, otherA, side === 'self', holderTurn, ctx.cardMap, em);
+    // 🆕2026-12-22（§5.3 `O-605`）＝「対戦相手の効果によって能力を得られない」シグニ（`WXEX2-49` ほか）も同じ出口で見る
+    //   （旧＝キーワードの付与だけが見ていて、効果文の付与 `GRANT_EFFECT` は素通りだった）。
+    const protectedNums = new Set(side === 'opponent' ? ctx.otherAbilityGainProtectedNums ?? [] : []);
+    if (!allBlocked && protectedNums.size === 0) continue;
     let st: PlayerState = holderA;
     let changed = false;
     for (const key of ['keyword_grants', 'keyword_grants_until_opp_turn', 'granted_effects', 'granted_effects_until_opp_turn'] as const) {
@@ -719,7 +723,7 @@ function enforceAbilityGainBlock(ctx: ExecCtx, result: ExecResult): ExecResult {
       const next: Record<string, unknown[]> = { ...a };
       let keyChanged = false;
       for (const k of Object.keys(a)) {
-        if (a[k] === b[k] || !isSigniKey(k)) continue;
+        if (a[k] === b[k] || !(allBlocked ? isSigniKey(k) : protectedNums.has(k))) continue;
         const had = new Set((b[k] ?? []).map(x => JSON.stringify(x)));
         const keep = a[k].filter(x => had.has(JSON.stringify(x)) || (typeof x === 'string'
           && !isAbilityGrant(holderA, key as 'keyword_grants' | 'keyword_grants_until_opp_turn', k, x)));
@@ -729,7 +733,7 @@ function enforceAbilityGainBlock(ctx: ExecCtx, result: ExecResult): ExecResult {
       }
       if (keyChanged) { st = { ...st, [key]: next } as PlayerState; changed = true; }
     }
-    for (const key of ['field_grants_active', 'field_grants_next_turn', 'field_grants_next_opp_turn', 'field_grants_after_next_turn'] as const) {
+    if (allBlocked) for (const key of ['field_grants_active', 'field_grants_next_turn', 'field_grants_next_opp_turn', 'field_grants_after_next_turn'] as const) {
       const hadF = new Set((holderB[key] ?? []).map(g => JSON.stringify(g)));
       const keepF = holderA[key]?.filter(g => g.kind !== 'keyword' || g.notAbility || hadF.has(JSON.stringify(g)));
       if (keepF && keepF.length !== holderA[key]!.length) { st = { ...st, [key]: keepF.length ? keepF : undefined } as PlayerState; changed = true; }
@@ -1111,7 +1115,7 @@ export function applyEffectLeaveNoAbilityDeckBottomSubstitute(
   if (!(ctx.currentPhase ?? '').startsWith('ATTACK')) return { ctx, replaced: false };
   const state = ownerState(victimOwner, ctx);
   if (!fieldSigniStacks(state).some(stack => stack?.at(-1) === victimNum)) return { ctx, replaced: false };
-  if (!hasNoAbility(victimNum, ctx.cardMap, state, ctx.effectsMap?.get(getCardNum(victimNum)))) return { ctx, replaced: false };
+  if (!fieldSigniHasNoAbility(victimNum, state, ctx)) return { ctx, replaced: false };
   const declarerState = ownerState(victimOwner === 'self' ? 'opponent' : 'self', ctx);
   const declared = fieldSigniStacks(declarerState).some(stack => {
     const top = stack?.at(-1);
@@ -1767,7 +1771,7 @@ export function applyEffectLeaveOppToTrashSubstitute(
   const eligible = collectOppSigniLeaveToTrash(
     declarer, victimState, ctx.isOwnerTurn ?? true, ctx.cardMap,
     ctx.effectsMap ?? new Map(), ctx.effectivePowers)
-    || leaveToTrashWindowApplies(declarer, victimState, victimNum, ctx.cardMap);
+    || leaveToTrashWindowApplies(declarer, victimState, victimNum, ctx.cardMap, leaveWindowEnv(victimState, ctx));
   return applyEffectLeaveToTrashRedirect(victimNum, victimOwner, ctx, eligible, '相手ターン中の行き先変更');
 }
 
@@ -6543,15 +6547,13 @@ function execBlockAction(a: BlockActionAction, ctx: ExecCtx): ExecResult {
         : '指定されたシグニゾーンがない'));
     }
     const untilLbl = a.until === 'END_OF_TURN' ? '（ターン終了時まで）' : a.until === 'NEXT_TURN' ? '（次の自分ターンまで）' : '';
-    // 解除コストつき制限は対象側 state の per-signi 予約へ格納する。
-    // keyword_grants の「アタックできない」は UI の継続判定しか見ないため、共通実行経路と CPU に届かない。
+    // 解除コストつき制限＝そのシグニが得る能力（§5.3 `O-605`・判定は `signiAttackBan.ts`）。
     const applyAttackCost = (targets: string[], c: ExecCtx): ExecResult => {
       const count = a.attackCost?.fieldTrash.count ?? 0;
       if (targets.length === 0 || count <= 0) return done(c);
-      const state = ownerState(tgtOwner, c);
-      const costs = { ...(state.signi_attack_field_trash_costs ?? {}) };
-      for (const cn of targets) costs[cn] = Math.max(costs[cn] ?? 0, count);
-      return done(addLog(setOwnerState(tgtOwner, { ...state, signi_attack_field_trash_costs: costs }, c),
+      const eff = gainedStub(`${c.sourceEffectId ?? ''}-GAINED`, { type: 'STUB', id: 'GAINED_ATTACK_BAN',
+        gainedBan: { unlessPayFieldTrash: count, label: `他のシグニ${count}体トラッシュ` } });
+      return done(addLog(setOwnerState(tgtOwner, withGrantedEffect(ownerState(tgtOwner, c), targets, eff), c),
         `${targets.map(cn => c.cardMap.get(cn)?.CardName ?? cn).join('・')}は他のシグニ${count}体を場からトラッシュに置かなければアタックできない${untilLbl}`));
     };
     // 無条件のアタック不可付与は効果元（ctx.ownerState）の keyword_grants にカード番号キーで格納する
@@ -7096,6 +7098,8 @@ function execGrantEffect(a: GrantEffectAction, ctx: ExecCtx): ExecResult {
     );
     cands = inSelfZone ? [src!] : [];
   }
+  // 🔴2026-12-22＝「あなたの**他の**シグニ」（`excludeSelf`）を付与だけ読んでおらず、効果元自身も選べた（live 9効果＝`WX25-P2-053-E2` ほか）。
+  if (tgt.filter?.excludeSelf && ctx.sourceCardNum) cands = cands.filter(n => n !== ctx.sourceCardNum);
   // 🆕**任意コストの前に宣言した対象だけへ付与**（§5.3 `O-96` 第12バッチ・2026-09-02）＝
   //   「あなたの他のシグニ１体を**対象とし**、《白》を支払って**もよい**。**そうした場合、それは**〜を得る」。
   if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
@@ -13486,10 +13490,22 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const banState = ownerState(banOwner, ctx);
       const addedBans = [ban, lrigBan]
         .filter((b): b is import('../types').SigniAttackBan => !!b && (b.cardNums?.length !== 0));
-      const newBanState: PlayerState = {
-        ...banState,
-        signi_attack_bans_this_turn: [...(banState.signi_attack_bans_this_turn ?? []), ...addedBans],
+      // 🆕2026-12-22（§5.3 `O-605`）＝「〜を**得る**」＝制限ではなく能力（付与の表へ）。
+      const gainedOf = (b: import('../types').SigniAttackBan, id: string, drop: ('cardNums' | 'appliesTo')[]) => {
+        const gainedBan = { ...b }; delete gainedBan.turnsRemaining; for (const k of drop) delete gainedBan[k];
+        return gainedStub(`${ctx.sourceEffectId ?? ''}-GAINED`, { type: 'STUB', id, gainedBan }, sab.turns);
       };
+      if (sab.gained === 'lrig') {
+        const src = ctx.sourceCardNum;
+        if (!src || !lrigZoneTops(ctx.ownerState.field).includes(src)) return done(addLog(ctx, 'アタック制限: 能力を得るルリグが場にいない'));
+        const got = addedBans.reduce((st, b) => withGrantedEffect(st, [src], gainedOf(b, 'GAINED_OPP_ATTACK_BAN', [])), ctx.ownerState);
+        return done(addLog({ ...ctx, ownerState: got }, `${ctx.cardMap.get(src)?.CardName ?? src}は「対戦相手は${
+          scopeLabel}${addedBans.map(b => (b.label === 'アタック不可' ? '' : `${b.label}を支払わないかぎり`)).join('')}アタックできない」を得る`));
+      }
+      const asCards = sab.gained === 'card' || !!sab.grantToFieldSigni;
+      const newBanState: PlayerState = asCards
+        ? addedBans.reduce((st, b) => withGrantedEffect(st, b.cardNums ?? [], gainedOf(b, 'GAINED_ATTACK_BAN', ['cardNums', 'appliesTo'])), banState)
+        : { ...banState, signi_attack_bans_this_turn: [...(banState.signi_attack_bans_this_turn ?? []), ...addedBans] };
       const costLabel = ban.unlessPayColorless ? `《無》×${ban.unlessPayColorless}を支払わないかぎりアタックできない`
         : ban.unlessPayHandDiscard ? `手札を${ban.unlessPayHandDiscard}枚捨てないかぎりアタックできない（アタックするごとに捨てる）`
         : ban.unlessPayFieldTrash ? `シグニを${ban.unlessPayFieldTrash}体場からトラッシュに置かないかぎりアタックできない（アタックするごとに置く）`
@@ -13900,7 +13916,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         count: pnd.count ?? 1,
         ...(pnd.damageSource ? { damageSource: pnd.damageSource } : {}),
         ...(pnd.sourceLevelLtLastProcessed && !isNaN(refLevel) ? { sourceLevelLt: refLevel } : {}),
-        ...(pnd.millAtTurnEndPerPrevented ? { millAtTurnEndPerPrevented: pnd.millAtTurnEndPerPrevented } : {}),
+        ...(pnd.millAtTurnEndPerPrevented ? { millAtTurnEndPerPrevented: pnd.millAtTurnEndPerPrevented, sourceCardNum: ctx.sourceCardNum } : {}),
       } : undefined;
       const newOwner = restricted
         ? { ...ctx.ownerState, prevent_next_damage_reservations: [...(ctx.ownerState.prevent_next_damage_reservations ?? []), reservation!] }

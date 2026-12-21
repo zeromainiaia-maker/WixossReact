@@ -4240,14 +4240,14 @@ export function parseSentencePart1(t: string, cardNum?: string): EffectAction | 
         } as GrantProtectionAction;
       }
       // ③「このシグニのパワーが－される場合、代わりに２倍－される」（`WXK08-049-E2`）
-      //   ＝既存 `double_power_minus_targets_this_turn`（`DOUBLE_OWN_POWER_MINUS`）。対象は相手シグニ。
+      //   ＝シグニが得る能力（`gained`・§5.3 `O-605`）。対象は相手シグニ。
       if (/^この(?:シグニ|カード)のパワーが[－-]される場合、代わりに[２2]倍[－-]される$/.test(inner)) {
         return {
           type: 'SEQUENCE',
           steps: [
             { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: parseSigniTarget(t, 'opponent') } as StubAction,
             { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' } as StubAction,
-            { type: 'STUB', id: 'DOUBLE_OWN_POWER_MINUS' } as StubAction,
+            { type: 'STUB', id: 'DOUBLE_OWN_POWER_MINUS', gained: true } as StubAction,
           ],
         } as SequenceAction;
       }

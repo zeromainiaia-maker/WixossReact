@@ -122,7 +122,7 @@ export function keyPieceCostOf(p: Pick<KeyPieceUseGateInput, 'card' | 'my' | 'op
   const effCost = computeArtsEffectiveCost(
     card, my, myLrig?.CardName, cardMap.get(op.field.lrig.at(-1) ?? '')?.Color ?? '',
     myLrig ? parseInt(myLrig.Level ?? '0') : 0, cardMap, payer.lrigNameAliases, undefined,
-    { oppState: op, cardCostReplacements: my.card_cost_replacements }, costScalingOf(card.CardNum, effectsMap),
+    { oppState: op, cardCostReplacements: my.card_cost_replacements, effectsMap }, costScalingOf(card.CardNum, effectsMap),
     costReplacementOf(card.CardNum, effectsMap),
   );
   // 🆕2026-12-02（`PR-K085-E2` ③）＝「対戦相手の…**ピース**…の使用コストは《無×1》増える」＝ピースの使用コスト修正（増加）を足す。

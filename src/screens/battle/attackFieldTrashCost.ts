@@ -1,4 +1,5 @@
 import type { CardData, PlayerState } from '../../types';
+import { type AttackBanEnv, signiAttackBanCost } from './signiAttackBan';
 import { fieldTrashSelectableZones, fieldTrashSelectionSatisfied } from './fieldLimit';
 
 export interface AttackFieldTrashPayment {
@@ -7,9 +8,12 @@ export interface AttackFieldTrashPayment {
   movedCards: string[];
 }
 
-/** 対象シグニに予約された「他のシグニを場からトラッシュ」アタックコスト。 */
-export function attackFieldTrashCost(state: PlayerState, attackerNum: string): number {
-  return state.signi_attack_field_trash_costs?.[attackerNum] ?? 0;
+/**
+ * そのシグニが得ている「【常】：あなたの他のシグニN体を場からトラッシュに置かないかぎりアタックできない。」の体数。
+ * 🆕2026-12-22（§5.3 `O-605`）＝専用の記録（`signi_attack_field_trash_costs`）をやめ、ほかのアタック制限と同じ1本（`signiAttackBan.ts`）で読む。
+ */
+export function attackFieldTrashCost(state: PlayerState, attackerNum: string, cardMap: Map<string, CardData>, env: AttackBanEnv | undefined): number {
+  return signiAttackBanCost(state, attackerNum, cardMap, undefined, env)?.fieldTrash ?? 0;
 }
 
 /** 支払い候補ゾーン。「他の」なのでアタッカー自身のゾーンは常に除外する。 */
@@ -17,8 +21,9 @@ export function attackFieldTrashSelectableZones(
   state: PlayerState,
   attackerNum: string,
   cardMap: Map<string, CardData>,
+  env: AttackBanEnv | undefined,
 ): number[] {
-  const count = attackFieldTrashCost(state, attackerNum);
+  const count = attackFieldTrashCost(state, attackerNum, cardMap, env);
   if (count <= 0) return [];
   const sourceZone = state.field.signi.findIndex(stack => stack?.at(-1) === attackerNum);
   if (sourceZone < 0) return [];
@@ -29,9 +34,10 @@ export function canPayAttackFieldTrashCost(
   state: PlayerState,
   attackerNum: string,
   cardMap: Map<string, CardData>,
+  env: AttackBanEnv | undefined,
 ): boolean {
-  const count = attackFieldTrashCost(state, attackerNum);
-  return count <= 0 || attackFieldTrashSelectableZones(state, attackerNum, cardMap).length >= count;
+  const count = attackFieldTrashCost(state, attackerNum, cardMap, env);
+  return count <= 0 || attackFieldTrashSelectableZones(state, attackerNum, cardMap, env).length >= count;
 }
 
 /** CPU用の決定論的支払い。盤面左から必要数を選ぶ。 */
@@ -39,9 +45,10 @@ export function deterministicAttackFieldTrashZones(
   state: PlayerState,
   attackerNum: string,
   cardMap: Map<string, CardData>,
+  env: AttackBanEnv | undefined,
 ): number[] {
-  return attackFieldTrashSelectableZones(state, attackerNum, cardMap)
-    .slice(0, attackFieldTrashCost(state, attackerNum));
+  return attackFieldTrashSelectableZones(state, attackerNum, cardMap, env)
+    .slice(0, attackFieldTrashCost(state, attackerNum, cardMap, env));
 }
 
 /**
@@ -53,8 +60,9 @@ export function payAttackFieldTrashCost(
   attackerNum: string,
   selectedZones: number[],
   cardMap: Map<string, CardData>,
+  env: AttackBanEnv | undefined,
 ): AttackFieldTrashPayment | null {
-  const count = attackFieldTrashCost(state, attackerNum);
+  const count = attackFieldTrashCost(state, attackerNum, cardMap, env);
   if (count <= 0) return { state, trashedSigniNums: [], movedCards: [] };
   const sourceZone = state.field.signi.findIndex(stack => stack?.at(-1) === attackerNum);
   if (sourceZone < 0) return null;
@@ -116,9 +124,7 @@ function trashSelectedZones(state: PlayerState, selectedZones: number[]): Attack
 /**
  * 🆕**ルリグアタックの「シグニN体を場からトラッシュに置く」解除コスト**（§5.3 `O-222`・`WX24-P3-049-E1`）。
  *
- * 🔴**シグニ版と store が違う**＝シグニ側は `signi_attack_field_trash_costs[attackerNum]`（`BLOCK_ACTION` の
- *   `attackCost.fieldTrash` が積む）だが、ルリグ側は `signi_attack_bans_this_turn` の
- *   `unlessPayFieldTrash`（`SIGNI_ATTACK_BAN`）に載る。⇒ **体数は呼び出し側が渡す**。
+ * 体数は呼び出し側が渡す（`lrigAttackBanCost` の `fieldTrash`）。
  * ⚠**自己除外はしない**＝原文は「あなたのシグニ１体」で「他の」が無く、ルリグにはシグニゾーンも無い
  *   （シグニ版の `excludeSelf` はアタッカー自身のゾーンを外すためのもの）。
  * ⚠**支払いは `payLrigAttackFieldTrashCost` の1本**＝シグニ版と同じ移動処理を共有する
@@ -166,8 +172,4 @@ export function payLrigAttackFieldTrashCost(
     { count, excludeSelf: false }, undefined, selectedZones, state, cardMap, undefined,
   )) return null;
   return trashSelectedZones(state, selectedZones);
-}
-
-export function clearAttackFieldTrashCosts(state: PlayerState): PlayerState {
-  return { ...state, signi_attack_field_trash_costs: undefined };
 }

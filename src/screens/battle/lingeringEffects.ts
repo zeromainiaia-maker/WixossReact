@@ -61,8 +61,8 @@ const EXTRA_LINGERING = new Set([
   'game_main_draw', 'game_grow_draw', 'game_first_grow_energy_charge', 'game_hand_size_bonus', 'game_energy_phase_draw',
   'game_energy_phase_charge', 'game_no_coin_gain', 'game_opp_extra_guard_hand_or_colorless', 'game_turn_end_trash_to_hand',
   'game_guard_barrier_act', 'coin_ability_extra_game_uses', 'extra_attack_phases_this_turn',
-  'pending_extra_attack_phase_start_effects', 'turn_end_mill_count', 'turn_end_draw_count',
-  'pending_opponent_attack_facedown_returns', 'pending_second_main_facedown_returns', 'opp_signi_energy_to_deck_bottom',
+  'pending_extra_attack_phase_start_effects', 'turn_end_draw_count',
+  'pending_opponent_attack_facedown_returns', 'pending_second_main_facedown_returns',
   'lrig_upkeep_condition',
 ]);
 const EXTRA_NOT_LINGERING = new Set([

@@ -1,6 +1,6 @@
-import { grantSurvives, lossOfRemoved, unionRemoved } from '../../../engine/abilityStamps';
+import { effectsSurvivingLoss, grantSurvives, lossOfRemoved, unionRemoved } from '../../../engine/abilityStamps';
 import { buildEffectsMap } from '../../../data/effectParser';
-import { collectContinuousAbilitiesRemovedSigni, calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides, applyDeclaredZoneClassOverride } from '../../../engine/effectEngine';
+import { collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides, applyDeclaredZoneClassOverride } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { effectiveIdentityOverrides } from '../../../engine/nameIdentityRules';
 import { resonatorCardOverride, resonatorCopiedEffects } from '../../../engine/resonator';
@@ -239,9 +239,18 @@ export function buildAugmentedEffectsMap(p: {
       const lost = new Set(st.abilities_removed ?? []);
       return lost.size === 0 ? [] : fieldSigniStacks(st).flatMap(z => (z ?? []).slice(0, -1).filter(n => lost.has(n)));
     });
-    const hasLost = lostUnder.length > 0 || lostByType.常.size + lostByType.自.size + lostByType.起.size + lostByType.出.size > 0;
+    // 🆕2026-12-22（§5.3 `O-605`・`WXEX2-03-E1`）＝相手のルリグが得た【常】で、センタールリグ・トラッシュのシグニも能力を失う。
+    const lostOutside = [[myS, opS, myTurn], [opS, myS, !myTurn]].map(([st, other, turn]) => ({
+      st: st as typeof myS, ...collectContinuousLossOutsideSigni(st as typeof myS, other as typeof myS, turn as boolean, baseEffectsMap, battleCardMap),
+    }));
+    const hasLost = lostOutside.some(l => l.lrig || l.trash.length > 0) || lostUnder.length > 0 || lostByType.常.size + lostByType.自.size + lostByType.起.size + lostByType.出.size > 0;
     const dropLostAbilities = (m: InstanceMap<CardEffect[]>) => {
       for (const n of lostUnder) m.set(n, []);
+      for (const l of lostOutside) {
+        for (const n of l.trash) m.set(n, []);
+        const center = l.st.field.lrig.at(-1);
+        if (l.lrig && center) m.set(center, effectsSurvivingLoss(m.get(center) ?? [], l.lrig));
+      }
       for (const st of [myS, opS]) for (const z of fieldSigniStacks(st)) {
         const t = z?.at(-1);
         if (!t || !(lostByType.常.has(t) || lostByType.自.has(t) || lostByType.起.has(t) || lostByType.出.has(t))) continue;
@@ -359,22 +368,7 @@ export function buildEffectivePowers(p: {
     const myS  = localIsHost ? bs.host_state  : bs.guest_state;
     const opS  = localIsHost ? bs.guest_state : bs.host_state;
     const myTurn = bs.active_user_id === user.id;
-    const base = calcFieldPowers(myS, opS, myTurn, effectsMap, battleCardMap, bs.turn_phase);
-    // lrig_attack_phase_power_down_per_signi: アタックフェイズ中に相手シグニのパワーを自シグニ数×N下げる
-    const isAttackPhase = ['ATTACK_ARTS', 'ATTACK_ARTS_OP', 'ATTACK_SIGNI', 'ATTACK_LRIG'].includes(bs.turn_phase);
-    const lrigAttackPhasePowerDown = (myS.lrig_attack_phase_power_down_per_signi ?? 0)
-      + (myS.lrig_attack_phase_power_down_per_signi_until_opp_turn ?? 0);
-    if (isAttackPhase && lrigAttackPhasePowerDown > 0) {
-      const friendlyCount = myS.field.signi.filter(s => s?.length).length;
-      const penalty = -(lrigAttackPhasePowerDown * friendlyCount);
-      const result = new Map(base);
-      for (const stack of opS.field.signi) {
-        const top = stack?.at(-1);
-        if (top) result.set(top, (result.get(top) ?? 0) + penalty);
-      }
-      return result;
-    }
-    return base;
+    return calcFieldPowers(myS, opS, myTurn, effectsMap, battleCardMap, bs.turn_phase);
 }
 
 /**

@@ -1,7 +1,7 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { calcSigniLevels, collectContinuousAbilitiesRemovedSigni, nonAbilityFieldKeywords } from '../../engine/effectEngine';
-import { grantSurvives, keywordGrantAt, lossOfRemoved, lrigLossOf, type LossStamp } from '../../engine/abilityStamps';
+import { calcSigniLevels, collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, nonAbilityFieldKeywords } from '../../engine/effectEngine';
+import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp } from '../../engine/abilityStamps';
 import { isAbilityGrant, isAbilityKeywordGrant } from '../../engine/grantedStore';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import { continuousLossSourceMap } from './controller/battleMaterials';
@@ -70,7 +70,7 @@ export function collectAbilityMarks(
     const printed = new Set([...(baseEffectsMap.get(num) ?? []), ...(baseEffectsMap.get(cardMap.get(num)?.CardNum ?? num) ?? [])]);
     const gained = extraGained || own.some(kw => isAbilityGrant(owner, 'keyword_grants', num, kw))
       || long.some(kw => isAbilityGrant(owner, 'keyword_grants_until_opp_turn', num, kw)) || dynamic.length > 0
-      || (effectsMap.get(num) ?? []).some(e => !printed.has(e));
+      || effectsSurvivingLoss(effectsMap.get(num) ?? [], loss).some(e => !printed.has(e));   // 合成表は能力を失ったルリグの付与も載せている（読み手が時点で絞る）
     if (loss || gained || keywords.length > 0) out[num] = { lost: !!loss, gained, keywords };
   };
   const lostSigni = collectContinuousAbilitiesRemovedSigni(
@@ -83,7 +83,10 @@ export function collectAbilityMarks(
   if (center) {
     // ルリグの喪失は付与も丸ごと止める（`grantedStoreWatchers` と同じ）。「この能力以外の能力を失う」も喪失として出す。
     const lost = !!owner.lrig_abilities_disabled;
-    mark(center, lrigLossOf(owner, center), !lost
+    // 相手のルリグの【常】による喪失（`WXEX2-03`「対戦相手のセンタールリグは能力を失う」）も含める。
+    const contLoss = collectContinuousLossOutsideSigni(owner, other, ownerTurn, baseEffectsMap, cardMap).lrig;
+    const direct = lrigLossOf(owner, center);
+    mark(center, contLoss ? mergeLoss(direct, contLoss) : direct, !lost && !contLoss
       && [...(owner.lrig_granted_auto_effects ?? []), ...(owner.lrig_granted_auto_effects_until_opp_turn ?? [])].length > 0);
   }
   for (const top of [owner.field.assist_lrig_l?.at(-1), owner.field.assist_lrig_r?.at(-1)]) if (top) mark(top, lrigLossOf(owner, top));

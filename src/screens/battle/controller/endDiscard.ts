@@ -18,7 +18,6 @@ import {clearTurnGrantedLrigAbilities} from '../grantedAuto';
 import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
 import {activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
-import {clearAttackFieldTrashCosts} from '../attackFieldTrashCost';
 import {clearEndingPlayerTurnState, clearTurnEndScopedState} from '../turnScopedState';
 
 /** 画面だけが持つ捨て札モーダルの状態。 */
@@ -192,7 +191,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
     // ターン終了時に効果（ドロー等）は doPhaseAdvance（ENDフェーズ①）で解決・永続化済み。
     // ここではフラグのクリアと最終クリーンアップのみ行う。
     // ターン内一時状態をクリアして newMyState を確定
-    let newMyState: typeof my = clearTurnEndScopedState(clearEndingPlayerTurnState(clearAttackFieldTrashCosts(clearEndOfTurnDelayedTriggers({
+    let newMyState: typeof my = clearTurnEndScopedState(clearEndingPlayerTurnState(clearEndOfTurnDelayedTriggers({
       ...myEndState,
       hand: myHandEND,
       trash: myTrashAfterCoinCheck,
@@ -211,7 +210,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       actions_done: [],
       last_effect_draw_source: undefined, // 効果ドローの原因カードをリセット（drawBySourceStory）
       pending_crashed_cards: [], pending_crash_source_card_nums: [], crash_source_card_num: undefined, pending_crash_causes: [], crash_cause: undefined,
-      prevent_next_damage: undefined, prevent_next_damage_reservations: undefined, turn_end_mill_count: undefined, damage_replace_mill: undefined, life_crash_replacements: undefined,
+      prevent_next_damage: undefined, prevent_next_damage_reservations: undefined, damage_replace_mill: undefined, life_crash_replacements: undefined,
       // LIFE_BURST_DOUBLE の2キーは clearTurnEndScopedState へ集約（CPU／強制終了も同じ funnel）。
       lrig_granted_auto_effects: clearTurnGrantedLrigAbilities(my).lrig_granted_auto_effects, banish_redirect: undefined,
       banish_redirect_target_nums: undefined,
@@ -245,7 +244,7 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       is_betting_this_effect: undefined, is_boosting_this_effect: undefined, last_discarded_signi_power: undefined, last_discarded_signi_level: undefined,
       last_discarded_signi_class: undefined,      // §5.3 `O-328`: レベルと同じ寿命へ揃える
       cancel_current_signi_attack: undefined, signi_attack_cancelled_by_own: undefined, cancel_current_lrig_attack: undefined, no_damage_current_signi_attack: undefined,
-    }))));
+    })));
     // 相手のアップ処理
     const opKey = isHost ? 'guest_state' : 'host_state';
     // 遅延自己除外は非ターンプレイヤー側にも適用（doPhaseAdvance 側と同じ。手札上限超過経由でも落とさない）

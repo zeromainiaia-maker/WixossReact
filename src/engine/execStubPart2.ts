@@ -35,7 +35,8 @@ import { applyCostScalingTerms, costScalingOf, parseGrowCost } from '../screens/
 // 🆕§5.3 `O-350`＝`USE_OWN_LRIG_ABILITY_FREE` の候補に**付与されたエクシード能力**を含めるための funnel。
 import { collectGrantedLrigEffects } from '../screens/battle/lrigActivateGate';
 import { withNonAbilityKeywords } from './abilityStamps';
-import { calcActiveCostMods, collectIncreaseActCost, lrigActCostIncreaseOf } from './effectEngine';
+import { withGrantedEffect } from './grantedStore';
+import { calcActiveCostMods, collectIncreaseActCost, gainedStub, lrigActCostIncreaseOf } from './effectEngine';
 import {
   markTurnEndFacedownTrashIfOccupied,
   moveFieldSigniFacedown,
@@ -94,7 +95,7 @@ function trapIconSuppressed(ctx: ExecCtx): boolean {
 /** カード自身の「使用コストは…につき増える／減る」（`costScaling`）を足し引きした後のコスト文字列（項が無い・読めなければ `base` のまま）。 */
 function selfScaledCost(base: string, cardNum: string, ctx: ExecCtx): string {
   const terms = costScalingOf(cardNum, new Map([[getCardNum(cardNum), liveEffectsOf(ctx, cardNum)]]));
-  return terms ? applyCostScalingTerms(base, terms, ctx.ownerState, ctx.otherState, ctx.cardMap) ?? base : base;
+  return terms ? applyCostScalingTerms(base, terms, ctx.ownerState, ctx.otherState, ctx.cardMap, ctx.effectsMap) ?? base : base;
 }
 
 /** コスト文字列 → 1枚ずつの色の配列。 */
@@ -466,7 +467,7 @@ export function execStubPart2(
         .filter((cn): cn is string => !!cn);
       if (oppSigniDOPM.length === 0) return done(addLog(ctx, '2倍パワー-：相手シグニなし'));
       const noopDOPM: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
-      const contDOPM: StubAction = { type: 'STUB', id: 'DOUBLE_OWN_POWER_MINUS' };
+      const contDOPM: StubAction = { type: 'STUB', id: 'DOUBLE_OWN_POWER_MINUS', ...(stub.gained ? { gained: true } : {}) };
       return needsInteraction(addLog(ctx, 'このターン自分効果でパワー-を2倍にするシグニを選択'), {
         type: 'SELECT_TARGET', candidates: oppSigniDOPM, count: 1, optional: false,
         targetScope: 'opp_field', thenAction: noopDOPM as EffectAction,
@@ -477,6 +478,13 @@ export function execStubPart2(
     //   `applyTempMods(state, …)` は **`state.double_power_minus_targets_this_turn`** を読み、`state.temp_power_mods`
     //   （＝そのプレイヤーのシグニに掛かる修正）にだけ適用する。従来は相手シグニを選んでおきながら
     //   **自分の state** へ積んでいたので、倍化が一度も効かなかった。
+    // 🆕2026-12-22（§5.3 `O-605`・`WXK08-049-E2`）＝「それは「【常】：このシグニのパワーが－される場合、代わりに２倍－される。」を**得る**」＝
+    //   シグニの能力（誰の効果のマイナスでも倍・能力を失えば消える）。読み手は `collectOuterMinusMultipliers`。
+    if (stub.gained) {
+      return done(addLog({ ...ctx, otherState: withGrantedEffect(ctx.otherState, [targetDOPM],
+        gainedStub(`${ctx.sourceEffectId ?? ''}-GAINED`, { type: 'STUB', id: 'SELF_POWER_MINUS_DOUBLED' })) },
+        `${cardOf(ctx.cardMap, targetDOPM)?.CardName ?? targetDOPM}は「このシグニのパワーが－される場合、代わりに２倍－される」を得る`));
+    }
     const existingDOPM = ctx.otherState.double_power_minus_targets_this_turn ?? [];
     const newOtherDOPM = { ...ctx.otherState, double_power_minus_targets_this_turn: [...existingDOPM, targetDOPM] };
     return done(addLog({ ...ctx, otherState: newOtherDOPM },

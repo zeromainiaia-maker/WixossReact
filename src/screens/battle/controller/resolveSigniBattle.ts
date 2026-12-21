@@ -11,7 +11,7 @@ import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
 import type {CardEffect} from '../../../types/effects';
-import {aliveKeywordGrants, collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossGroups, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, filterIconGated, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectContinuousAbilitiesRemovedSigni, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
+import {aliveKeywordGrants, gainsEnergyToDeckBottom, collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossGroups, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, filterIconGated, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectContinuousAbilitiesRemovedSigni, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
 import {removeFromField, cardOf, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
 import { sweepPuppets, sweepFacedownAttached } from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -805,7 +805,7 @@ export async function resolvePendingSigniBattleFor(
             //   🔑**述語は engine と共有する唯一の1本**（`leaveToTrashWindowApplies`）＝効果経路
             //   （`banishDestination` / `collectLeaveSubstituteOptions`）と同じ判定を通す。
             //   ⚠`banish_redirect`（無期限・無フィルタ）とは別物なので**両方を並べる**。
-            leaveToTrashWindowApplies(myS, opS, opTopCardNum, battleCardMap) ||
+            leaveToTrashWindowApplies(myS, opS, opTopCardNum, battleCardMap, { isOwnerTurn: !attackerIsActive, effectsMap, effectivePowers }) ||
             // ACTIVATED/AUTO で選んだ個体だけに適用する単体置換。
             isSelectedBanishRedirect(myS, opTopCardNum) ||
             isSelectedBattleBanishRedirect(myS, opTopCardNum) ||
@@ -897,7 +897,7 @@ export async function resolvePendingSigniBattleFor(
           const banishToExileCraft = resonaDest === 'exile';
           // OPP_SIGNI_ENERGY_TO_DECK_BOTTOM (WX25-CP1-003): エナゾーンに置かれる代わりにデッキの一番下へ
           const energyToDeckBottom = !resonaDest && !redirectBanish && !redirectBanishToHand && !frozenToDeckBottom && !frozenToTrash && !banishBySelftToTrash &&
-            (opS.opp_signi_energy_to_deck_bottom === true);
+            !!opTopCardNum && gainsEnergyToDeckBottom(opS, myS, false, opTopCardNum, battleCardMap, effectsMap);
           // BATTLE_LEAVE_REPLACE_WITH_EXILE (WXK05-024): 場を離れる代わりにゲームから除外。
           // 🔴2026-12-14＝旧はトラッシュで近似していた＝トラッシュから自分を場に出す【起】（WXK05-024-E3）が使えてしまった。除外の置き場へ入れる。
           const defenderLeaveExile = (effectsMap.get(opTopCardNum ?? '') ?? []).some(eff =>
@@ -1146,7 +1146,7 @@ export async function resolvePendingSigniBattleFor(
           const redirectMyBanish =
             opS.banish_redirect === true ||
             // 🆕§5.3 `O-299` 第262バッチ＝上の `redirectBanish` の myS↔opS ミラー（O-49 の規約どおり対で書く）。
-            leaveToTrashWindowApplies(opS, myS, myTopNum, battleCardMap) ||
+            leaveToTrashWindowApplies(opS, myS, myTopNum, battleCardMap, { isOwnerTurn: attackerIsActive, effectsMap, effectivePowers }) ||
             isSelectedBanishRedirect(opS, myTopNum) ||
             isSelectedBattleBanishRedirect(opS, myTopNum) ||
             (opS.banish_redirect_by_source_nums ?? []).includes(opTopCardNum) ||

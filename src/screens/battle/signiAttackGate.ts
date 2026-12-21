@@ -1,10 +1,10 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import { cheerCardOf } from '../../engine/cheerZoneView';
 import type { CardEffect } from '../../types/effects';
-import { calcContinuousBlockedActions, calcFieldPowers, checkActiveCondition, collectForcedFrontAttackZones, resolveForcedSigniAttack, type ContinuousBlockResult } from '../../engine/effectEngine';
-import { attackFieldTrashCost, canPayAttackFieldTrashCost } from './attackFieldTrashCost';
+import { calcContinuousBlockedActions, calcFieldPowers, checkActiveCondition, collectForcedFrontAttackZones, collectGainedForcedSigni, resolveForcedSigniAttack, type ContinuousBlockResult } from '../../engine/effectEngine';
+import { canPayAttackFieldTrashCost } from './attackFieldTrashCost';
 import { parsePowerVal } from './battleUtils';
-import { signiAttackBanCost, signiAttackBansNeedPower } from './signiAttackBan';
+import { type AttackBanEnv, signiAttackBanCost, signiAttackBansNeedPower } from './signiAttackBan';
 import { isEnergyPayBlocked } from './energyPaySource';
 import { acAll } from '../../engine/effectConditions';
 
@@ -47,7 +47,7 @@ export interface SigniAttackGateInput {
   turnPhase?: TurnPhase;
   /**
    * 「他のシグニN体トラッシュ」を**支払い済みで再入**した場合に true。
-   * ⚠支払い後も `signi_attack_field_trash_costs` の予約は残り、支払いで場が減っているため、
+   * ⚠支払い後も 制限（得た能力）は残り、支払いで場が減っているため、
    *   このフラグ無しだと再入時に「もう払えない」と誤判定してアタックが黙って消える
    *   （G154 BURST の無効化回避モーダルからの再実行が該当）。
    */
@@ -83,7 +83,8 @@ export function collectForcedAttackZones(p: ForcedAttackScanInput): number[] {
   const all = resolveForcedSigniAttack(attacker, defender, true, effectsMap, cardMap);
   // 🆕§5.3 `O-545`＝効果で選んだ個体だけの強制（`must_attack_signi_ids`）。
   const forcedIds = attacker.must_attack_signi_ids ?? [];
-  if (!all.forced && front.size === 0 && forcedIds.length === 0) return [];
+  const gainedForced = collectGainedForcedSigni(attacker, defender, true, effectsMap, cardMap);
+  if (!all.forced && front.size === 0 && forcedIds.length === 0 && gainedForced.length === 0) return [];
   const down = attacker.field.signi_down ?? [false, false, false];
   const virus = attacker.field.signi_virus ?? [0, 0, 0];
   const zones: number[] = [];
@@ -91,7 +92,7 @@ export function collectForcedAttackZones(p: ForcedAttackScanInput): number[] {
     const top = attacker.field.signi[i]?.at(-1);
     if (!top) continue;
     if (down[i]) continue;                                   // 既にアタック済み（ダウン）
-    const byFront = front.has(i) || forcedIds.includes(top);
+    const byFront = front.has(i) || forcedIds.includes(top) || gainedForced.includes(top);
     if (!all.forced && !byFront) continue;                   // 全体強制でなければ正面強制（と選ばれた個体）のゾーンだけ
     if (all.forced && all.infectedOnly && (virus[i] ?? 0) === 0 && !byFront) continue; // 感染限定
     if (signiAttackBlockReason({ ...p, attackerNum: top, skipForcedOrderRule: true }) !== null) continue;
@@ -185,12 +186,14 @@ export function signiAttackBlockReason(p: SigniAttackGateInput): SigniAttackBloc
   }
 
   // signi_attack_bans_this_turn: 「このターン、対戦相手は〈条件〉のシグニでアタックできない」（§6.4 O-3）
-  if ((attacker.signi_attack_bans_this_turn?.length ?? 0) > 0 || contPay > 0) {
+  // ＋得た能力としての制限（§5.3 `O-605`）。
+  const banEnv: AttackBanEnv = { defender, effectsMap };
+  {
     // 実効パワー参照の ban が無ければパワー計算そのものを省く（毎ゾーン呼ばれる関数なので）。
-    const banPower = signiAttackBansNeedPower(attacker)
+    const banPower = signiAttackBansNeedPower(attacker, cardMap, banEnv)
       ? (getPowers().get(attackerNum) ?? parsePowerVal(cardMap.get(attackerNum)?.Power))
       : undefined;
-    const banCost = signiAttackBanCost(attacker, attackerNum, cardMap, banPower);
+    const banCost = signiAttackBanCost(attacker, attackerNum, cardMap, banPower, banEnv);
     if (banCost === null) return 'ATTACK_BAN';
     const colorless = banCost.colorless + contPay;
     if (colorless > 0 && attacker.energy.length < colorless + (attacker.signi_attack_cost ?? 0)) return 'ATTACK_BAN_COST';
@@ -209,8 +212,7 @@ export function signiAttackBlockReason(p: SigniAttackGateInput): SigniAttackBloc
   if (totalAtkColorless > 0 && isEnergyPayBlocked(attacker, p.turnPhase ?? 'ATTACK_SIGNI')) return 'ENERGY_PAY_BLOCKED';
 
   if (!p.fieldTrashCostAlreadyPaid
-      && attackFieldTrashCost(attacker, attackerNum) > 0
-      && !canPayAttackFieldTrashCost(attacker, attackerNum, cardMap)) {
+      && !canPayAttackFieldTrashCost(attacker, attackerNum, cardMap, banEnv)) {
     return 'FIELD_TRASH_COST';
   }
 
@@ -244,7 +246,8 @@ export function canSigniAttack(p: SigniAttackGateInput): boolean {
 export function signiAttackColorlessCost(p: SigniAttackGateInput): number | null {
   const contBlocked = p.contBlocked
     ?? calcContinuousBlockedActions(p.attacker, p.defender, true, p.effectsMap, p.cardMap);
-  const ban = signiAttackBanCost(p.attacker, p.attackerNum, p.cardMap, p.effectivePowers?.get(p.attackerNum));
+  const ban = signiAttackBanCost(p.attacker, p.attackerNum, p.cardMap, p.effectivePowers?.get(p.attackerNum),
+    { defender: p.defender, effectsMap: p.effectsMap });
   if (ban === null) return null;
   return ban.colorless + (contBlocked.cannotAttackSigniUnlessPayColorless.get(p.attackerNum) ?? 0);
 }

@@ -65,7 +65,6 @@ import {clearTurnGrantedLrigAbilities} from '../grantedAuto';
 import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
 import {resolveSigniZonePlacement, activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
-import {clearAttackFieldTrashCosts} from '../attackFieldTrashCost';
 import {cpuAttackProfiles, deferSpeculativeRemove, heavenKeywordGrant, effectivePowerOf, facingSigniPower, pickCpuAttackZone, pickCpuDeployCard} from '../cpuBoardEval';
 import {crashLanesOf} from '../crashLanes';
 import {listCpuSigniActivated, pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
@@ -1990,14 +1989,14 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       }
     }
     // 🆕2026-10-21＝ターンを終える側の「このターン」の状態は人間の2経路と同じ1本（`clearEndingPlayerTurnState`）で消す（旧＝34個しか消しておらず、グロウ禁止・ダメージ無効などが CPU のターンを越えて残った）。
-    const cleanCpuSt: PlayerState = clearTurnEndScopedState(clearEndingPlayerTurnState(resolvePendingExiles(clearAttackFieldTrashCosts(clearEndOfTurnDelayedTriggers({
+    const cleanCpuSt: PlayerState = clearTurnEndScopedState(clearEndingPlayerTurnState(resolvePendingExiles(clearEndOfTurnDelayedTriggers({
       ...stepOneCpu.state,
       trash: cpuTrashEND,
       turn_end_energy_trash_targets: undefined,
       hand: cpuHandEND, deck: cpuDeckEND, turn_end_draw_count: undefined,
       actions_done: [],
       signi_zone_blocks: undefined, // ゾーン配置禁止をクリア。トラッシュ移動ロックは funnel（予約は別フィールド）
-      pending_crashed_cards: [], pending_crash_source_card_nums: [], crash_source_card_num: undefined, prevent_next_damage: undefined, prevent_next_damage_reservations: undefined, turn_end_mill_count: undefined,
+      pending_crashed_cards: [], pending_crash_source_card_nums: [], crash_source_card_num: undefined, prevent_next_damage: undefined, prevent_next_damage_reservations: undefined,
       damage_replace_mill: undefined, // ターン内ダメージ置換（REPLACE_NEXT_DAMAGE_WITH_MILL）をリセット
       life_crash_replacements: undefined,
       turn_end_return_to_lrig_deck: undefined, last_summoned_resonas: undefined,
@@ -2011,7 +2010,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       pending_signi_battle: undefined, // シグニバトル解決待ちフラグをリセット
       pending_lrig_attack: undefined,  // ルリグアタック解決待ちフラグをリセット
       turn_arts_used: undefined, turn_arts_used_names: undefined, turn_arts_used_colors: undefined, turn_pieces_used_names: undefined, // アーツ使用履歴をリセット
-    })), true)));
+    }), true)));
     // §6.4 O-3: CPU のターン終了も人間の2経路と**同じ `resolveTurnHandover`** を通す。
     // ⚠🔴従来ここは無条件で `activeUserId: user.id`＝**CPU が取った追加ターンも、人間が予約した
     //   「次の自分のターンをスキップ」（`WD20-006-E1`＝相手ターン中に撃つアーツ）も効かなかった**。

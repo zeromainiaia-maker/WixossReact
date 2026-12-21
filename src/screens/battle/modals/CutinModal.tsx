@@ -103,7 +103,7 @@ export function CutinModal(p: CutinModalProps) {
       computeArtsEffectiveCost(card, my, myLrigCardCM?.CardName, oppLrigColorCM,
         myLrigCardCM ? parseInt(myLrigCardCM.Level ?? '0') : 0, battleCardMap,
         myLrigNameAliases, myArtsThresholdReductions,
-        { oppState: op, cardCostReplacements: my.card_cost_replacements }, costScalingOf(card.CardNum, effectsMap),
+        { oppState: op, cardCostReplacements: my.card_cost_replacements, effectsMap }, costScalingOf(card.CardNum, effectsMap),
         costReplacementOf(card.CardNum, effectsMap)),
       artsLikeCostKind(card), card.Color, activeCostMods.forMy);
     // 🆕2026-12-04＝【チェイン】の予約（次に使うアーツ）も通常の使用と同じく入れる（`applyNextArtsCostReduction`）。

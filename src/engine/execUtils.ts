@@ -3,7 +3,7 @@ import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard } from '../utils/cardType';
 import { grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
-import { cardHasAbilityIcon, filterIconGated, isCrossZone, keySlotCardNums } from './effectEngine';
+import { cardHasAbilityIcon, filterIconGated, gainedStubsOf, gainsEnergyToDeckBottom, isCrossZone, keySlotCardNums } from './effectEngine';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
 import type { PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
@@ -12,7 +12,7 @@ import { fieldSigniStacks, cheerCardOf, isZoneFrozen } from './cheerZoneView';
 import { privateLine, isInPublicZone } from './hiddenInfo';
 import { hasShadowLrig, getShadowScopes, getFieldGrantedShadowScopes, evaluateShadowScope, decodeShadowKeyword, textHasKeyword, isKeywordAbilityRemoved, normalizeKeywordName } from '../utils/keywords';
 import { enforceResonaZoneRule, lrigDeckCardsOf, resonaLeaveDestination } from './resonaZone';
-import { collectContinuousGrantedKeywords, activeFieldGrantKeywordsForSigni, nonAbilityFieldKeywords, checkBeatCondition, checkActiveCondition, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, collectForcePlaceFrontZones, leaveToTrashWindowApplies, type BanishedCardAttrs } from './effectEngine';
+import { collectContinuousGrantedKeywords, activeFieldGrantKeywordsForSigni, nonAbilityFieldKeywords, checkBeatCondition, checkActiveCondition, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, collectForcePlaceFrontZones, leaveToTrashWindowApplies, gainsKeywordAbilityContinuously, type BanishedCardAttrs } from './effectEngine';
 import type {
   CardEffect,
   EffectAction,
@@ -1281,7 +1281,7 @@ export function optionalCostPaySteps(spec: OptionalCostSpec): EffectAction[] {
 // バニッシュされたシグニの行き先を決定する（BattleScreenのバトルバニッシュと同一の優先順）。
 // - 相手側の banish_redirect: エナの代わりにトラッシュへ
 // - 相手側の banish_redirect_to_hand: エナの代わりに手札へ
-// - 自身の opp_signi_energy_to_deck_bottom (WX25-CP1-003): エナの代わりにデッキの一番下へ
+// - そのシグニが得た「エナゾーンに置かれる場合、代わりにデッキの一番下」(WX25-CP1-003・`opts.energyToDeckBottom`)
 //
 // opts（タスク12(xliv)(a2)）＝効果経路の 【常】 BANISH_REDIRECT 走査用。cardMap を渡すと、ターン内フラグが
 // 立っていなくても opponent（＝置換能力の持ち主）の場にある CONTINUOUS BANISH_REDIRECT を on-the-fly で
@@ -1296,6 +1296,10 @@ export function banishDestination(
     turnPhase?: TurnPhase;
     effectivePowers?: Map<string, number>;
     effectSourceNum?: string;
+    /** そのシグニが「エナゾーンに置かれる場合、代わりにデッキの一番下に置かれる」を得ている（場を離れる前に調べた値）。 */
+    energyToDeckBottom?: boolean;
+    /** 期間つきの「場を離れる場合、代わりにトラッシュ」が掛かるか（場を離れる前に調べた値＝【常】で得た能力も見る）。 */
+    leaveToTrashWindow?: boolean;
   },
 ): { state: PlayerState; log: string; consumedOnceSource?: string } {
   // 🔴**§5.6 `C-9` `R-45`（2026-09-17）＝レゾナの行き先はルール処理**（JP-085／JP-094）＝
@@ -1338,7 +1342,7 @@ export function banishDestination(
   }
   // 🆕§5.3 `O-299` 第262バッチ（2026-09-11）＝**期間＋フィルタつきの行き先変更**（`WX24-P4-002-E1`③）。
   //   ⚠`banish_redirect`（無期限フラグ）とは別物＝**同じ述語をバトル経路も読む**（`leaveToTrashWindowApplies`）。
-  if (opts?.cardMap && leaveToTrashWindowApplies(opponent, removed, num, opts.cardMap)) {
+  if (opts?.leaveToTrashWindow ?? (opts?.cardMap && leaveToTrashWindowApplies(opponent, removed, num, opts.cardMap))) {
     return { state: { ...removed, trash: [...removed.trash, num] }, log: 'をバニッシュ（トラッシュへ）' };
   }
   if (opponent.banish_redirect_to_hand === true) {
@@ -1354,7 +1358,7 @@ export function banishDestination(
   if (opts?.cardMap && fieldEffectBanishRedirectToTrash(opponent, removed, opts.cardMap, opts.banished, opts.turnPhase, opts.effectivePowers, opts.effectSourceNum)) {
     return { state: { ...removed, trash: [...removed.trash, num] }, log: 'をバニッシュ（トラッシュへ）' };
   }
-  if (removed.opp_signi_energy_to_deck_bottom === true) {
+  if (opts?.energyToDeckBottom) {
     return { state: { ...removed, deck: [...removed.deck, num] }, log: '→デッキ下' };
   }
   return { state: { ...removed, energy: [...removed.energy, num] }, log: 'をバニッシュ' };
@@ -1364,6 +1368,23 @@ export function banishDestination(
  * banishDestination の効果経路 opts を ExecCtx から組み立てるヘルパー（タスク12(xliv)(a2)）。
  * `victimState` は removeFromField 適用**前**の被バニッシュ側の状態を渡すこと（属性取得のため）。
  */
+/** `leaveToTrashWindowApplies` に渡す材料（効果の解決中の盤面から）。 */
+export function leaveWindowEnv(victimState: PlayerState, ctx: ExecCtx) {
+  const kw = kwCtxFor(victimState, ctx);
+  return kw ? { isOwnerTurn: kw.isOwnerTurn, effectsMap: kw.effectsMap, effectivePowers: ctx.effectivePowers } : undefined;
+}
+
+/**
+ * 🆕2026-12-22（§5.3 `O-605`）＝**場にあるシグニ**が「能力を持たない」か＝`hasNoAbility`＋【常】で得ているキーワード能力。
+ *   場のシグニの「能力を持たない」は必ずこれか `fieldCandidates` を通す。
+ */
+export function fieldSigniHasNoAbility(num: string, holder: PlayerState, ctx: ExecCtx): boolean {
+  if (!hasNoAbility(num, ctx.cardMap, holder, ctx.effectsMap?.get(getCardNum(num)))) return false;
+  const kw = kwCtxFor(holder, ctx);
+  return !(kw && fieldSigniStacks(holder).some(s => s?.at(-1) === num)
+    && gainsKeywordAbilityContinuously(holder, kw.other, kw.isOwnerTurn, num, kw.effectsMap, ctx.cardMap, ctx.effectivePowers));
+}
+
 export function banishRedirectOpts(ctx: ExecCtx, victimState: PlayerState, num: string) {
   return {
     cardMap: ctx.cardMap,
@@ -1371,6 +1392,10 @@ export function banishRedirectOpts(ctx: ExecCtx, victimState: PlayerState, num: 
     turnPhase: ctx.currentPhase as TurnPhase | undefined,
     effectivePowers: ctx.effectivePowers,
     effectSourceNum: ctx.sourceCardNum,
+    energyToDeckBottom: gainsEnergyToDeckBottom(victimState, victimState === ctx.ownerState ? ctx.otherState : ctx.ownerState,
+      victimState === ctx.ownerState ? !!ctx.isOwnerTurn : !ctx.isOwnerTurn, num, ctx.cardMap, ctx.effectsMap),
+    leaveToTrashWindow: leaveToTrashWindowApplies(victimState === ctx.ownerState ? ctx.otherState : ctx.ownerState, victimState, num, ctx.cardMap,
+      leaveWindowEnv(victimState, ctx)),
   };
 }
 
@@ -2528,7 +2553,8 @@ export function fieldCandidates(
     //   ので、差し替えるだけで原文の「**としても**」＝シグニかつレゾナ、が成立する。
     // ⚠**近似**＝ここは「誰の効果が参照しているか」を知らないので、原文の「あなたの効果1つによって」は
     //   絞れない（相手の「レゾナ1体を対象とし」にも当たる）。1効果のための意図的な近似。
-    const asResona = state.treated_as_resona_until_opp_turn?.includes(cardNum);
+    // 🆕2026-12-22（§5.3 `O-605`）＝得た能力（付与の表）。【常】による喪失は `kwCtx` があるときだけ見える。
+    const asResona = gainedStubsOf(state, kwCtx?.other, kwCtx?.isOwnerTurn ?? true, cardNum, 'TREATED_AS_RESONA', cardMap, kwCtx?.effectsMap).length > 0;
     const viewCard = (n: string): CardData | undefined => {
       const c = cardMap.get(n);
       return (c && asResona && n === cardNum) ? { ...c, Type: 'レゾナ' } : c;
@@ -3050,7 +3076,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
       //   一度も見られない＝「代わりにトラッシュ」枝が永久に外れる。`LAST_PROCESSED_MATCHES`
       //   の `noAbilities` と同じく **カードが実際に居る場から holder を引く**（§6.4 O-6）。
       const holder = findFieldZoneState(last, ctx)?.state ?? ownerState('self', ctx);
-      return hasNoAbility(last, ctx.cardMap, holder, ctx.effectsMap?.get(getCardNum(last)));
+      return fieldSigniHasNoAbility(last, holder, ctx);
     }
     case 'ENERGY_HAS_COLOR': {
       const ez = st(cond.owner).energy;
@@ -4224,8 +4250,7 @@ export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
           const loc = findFieldZoneState(cn, ctx);
           if (!loc) return false;
           if (cond.filter?.noAbilities !== undefined
-              && cond.filter.noAbilities !== hasNoAbility(cn, ctx.cardMap, loc.state,
-                ctx.effectsMap?.get(getCardNum(cn)))) return false;
+              && cond.filter.noAbilities !== fieldSigniHasNoAbility(cn, loc.state, ctx)) return false;
           if (!matchesStateFilter(loc.state, loc.zoneIdx, cardFilter, ctx.cardMap)) return false;
         }
         return true;

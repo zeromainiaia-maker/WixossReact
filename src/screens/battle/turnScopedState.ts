@@ -526,7 +526,6 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     crash_cause: undefined,
     prevent_next_damage: undefined,
     prevent_next_damage_reservations: undefined,
-    turn_end_mill_count: undefined,
     damage_replace_mill: undefined,
     life_crash_replacements: undefined,
     turn_end_return_to_lrig_deck: undefined,
@@ -597,7 +596,6 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     turn_specific_cost_reductions: undefined,
     turn_trigger_3rd_plant_down: undefined,
     turn_plant_down_count: undefined,
-    opp_signi_energy_to_deck_bottom: undefined,
     is_betting_this_effect: undefined,
     is_boosting_this_effect: undefined,
     last_discarded_signi_power: undefined,
@@ -700,7 +698,19 @@ function clearTurnEndScopedStateRaw(state: PlayerState): PlayerState {
     // ⚠アタック禁止も**期間つきの分だけ**持ち越す（§6.4 O-4 続き499）。
     //   レジストリの一括リセットは「そのターンだけ」の分を消す役割なので、ここで復元する。
     signi_attack_bans_this_turn: advanceSigniAttackBans(state.signi_attack_bans_this_turn),
+    // 🆕2026-12-22（§5.3 `O-605`）＝得た能力も期間つきの分（`grantedTurns`）だけ持ち越す。
+    granted_effects: advanceGrantedEffects(state.granted_effects),
   };
+}
+
+/** 「次の対戦相手のターン終了時まで」得た能力（`CardEffect.grantedTurns`）を1ターン減らして残す。ほかは消える。 */
+function advanceGrantedEffects(granted: PlayerState['granted_effects']): PlayerState['granted_effects'] {
+  if (!granted || typeof granted !== 'object') return undefined;
+  const next = Object.entries(granted).flatMap(([num, effs]) => {
+    const kept = (Array.isArray(effs) ? effs : []).filter(e => (e.grantedTurns ?? 1) > 1).map(e => ({ ...e, grantedTurns: e.grantedTurns! - 1 }));
+    return kept.length > 0 ? [[num, kept] as const] : [];
+  });
+  return next.length > 0 ? Object.fromEntries(next) : undefined;
 }
 
 /**

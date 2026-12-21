@@ -3101,7 +3101,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     const attackerNum = my.field.signi[attackZone]?.at(-1);
     // 解除コストは「他のシグニ2体をトラッシュ」。3面制限下では支払い後にフリップ対象が残らないため、
     // この代替アタックは成立しない。UIでも非表示にし、直呼びもここで止める。
-    if (attackerNum && attackFieldTrashCost(my, attackerNum) > 0) return;
+    if (attackerNum && attackFieldTrashCost(my, attackerNum, battleCardMap, { defender: op, effectsMap }) > 0) return;
     setLoading(true);
     try {
       const stateKey = isHost ? 'host_state' : 'guest_state';
@@ -3217,14 +3217,14 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     if (!isMyTurn || loading || bs.turn_phase !== 'ATTACK_SIGNI') return;
     if (op.field.check) return; // 相手のライフバースト処理待ち中はアタック不可
     const cardNum = my.field.signi[zoneIndex]?.at(-1);
-    const fieldTrashCount = cardNum ? attackFieldTrashCost(my, cardNum) : 0;
+    const fieldTrashCount = cardNum ? attackFieldTrashCost(my, cardNum, battleCardMap, { defender: op, effectsMap }) : 0;
     if (cardNum && fieldTrashCount > 0) {
-      if (!canPayAttackFieldTrashCost(my, cardNum, battleCardMap)) return;
+      if (!canPayAttackFieldTrashCost(my, cardNum, battleCardMap, { defender: op, effectsMap })) return;
       openAttackFieldTrashPayment({ zoneIndex, cardNum, count: fieldTrashCount });
       return;
     }
     // 「手札をN枚捨てないかぎりアタックできない」（§6.4 O-3）＝どの手札を捨てるかを選ばせる。
-    const handTaxCount = cardNum ? signiAttackBanHandDiscardCost(my, cardNum, battleCardMap) : 0;
+    const handTaxCount = cardNum ? signiAttackBanHandDiscardCost(my, cardNum, battleCardMap, undefined, { defender: op, effectsMap }) : 0;
     if (cardNum && handTaxCount > 0) {
       if (my.hand.length < handTaxCount) return;
       openAttackHandDiscardPayment({ zoneIndex, cardNum, count: handTaxCount });
@@ -3245,13 +3245,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     if (op.field.check) return;
     // 🆕§5.3 `O-538` 段階4＝チアゾーン（`CHEER_ZONE`）からのアタックもここを通る。
     const cardNum = signiStackAt(my, zoneIndex)?.at(-1);
-    const fieldTrashCount = cardNum ? attackFieldTrashCost(my, cardNum) : 0;
+    const fieldTrashCount = cardNum ? attackFieldTrashCost(my, cardNum, battleCardMap, { defender: op, effectsMap }) : 0;
     if (cardNum && fieldTrashCount > 0) {
-      if (!canPayAttackFieldTrashCost(my, cardNum, battleCardMap)) return;
+      if (!canPayAttackFieldTrashCost(my, cardNum, battleCardMap, { defender: op, effectsMap })) return;
       openAttackFieldTrashPayment({ zoneIndex, targetOpZone, cardNum, count: fieldTrashCount });
       return;
     }
-    const handTaxCountSide = cardNum ? signiAttackBanHandDiscardCost(my, cardNum, battleCardMap) : 0;
+    const handTaxCountSide = cardNum ? signiAttackBanHandDiscardCost(my, cardNum, battleCardMap, undefined, { defender: op, effectsMap }) : 0;
     if (cardNum && handTaxCountSide > 0) {
       if (my.hand.length < handTaxCountSide) return;
       openAttackHandDiscardPayment({ zoneIndex, targetOpZone, cardNum, count: handTaxCountSide });
@@ -3355,7 +3355,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const lrigAttackCostInfo = (
     my: PlayerState, op: PlayerState, lrigNum: string | null | undefined,
   ): { blocked: boolean; colorless: number; fieldTrash: number } => {
-    const banCost = lrigAttackBanCost(my, lrigNum, battleCardMap);
+    const banCost = lrigAttackBanCost(my, lrigNum, battleCardMap, { defender: op, effectsMap });
     // 解除できない ban（「アタックできない」だけ）が掛かっている＝どれだけ払っても不可。
     if (banCost === null) return { blocked: true, colorless: 0, fieldTrash: 0 };
     const colorless = collectOppLrigAttackExtraCost(op, my, battleCardMap, effectsMap, false) + banCost.colorless;

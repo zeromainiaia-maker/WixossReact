@@ -807,6 +807,7 @@ function resolveCostScalingCount(
   myState: CostScalingState,
   oppState: CostScalingState | undefined,
   cardMap: Map<string, CardData> | undefined,
+  effectsMap?: Map<string, CardEffect[]>,
 ): number | null {
   // 手札の**差**だけは両者の state を要る＝所有者1人ぶんへ潰せない（`WD16-006`）。
   if (count.kind === 'handDiff') {
@@ -854,7 +855,11 @@ function resolveCostScalingCount(
   if (count.zone === 'field') {
     if (!state.field || !cardMap) return null;
     // hasAcce / isFrozen / noAbilities 等の盤面状態 filter も既存の唯一の候補評価器へ委ねる。
-    return fieldCandidates(state as PlayerState, count.filter, cardMap).length;
+    // 🆕2026-12-22（§5.3 `O-605`）＝【常】で得た能力も見る（`WX21-Re01`「能力を持たないシグニ１体につき」）。使用者のターンに使うスペル＝相手側は相手のターン。
+    const other = state === myState ? oppState : myState;
+    const kwCtx = effectsMap && other?.field
+      ? { other: other as PlayerState, isOwnerTurn: state === myState, effectsMap } : undefined;
+    return fieldCandidates(state as PlayerState, count.filter, cardMap, undefined, undefined, undefined, kwCtx).length;
   }
   const cards = state[count.zone];
   if (!Array.isArray(cards)) return null;
@@ -870,11 +875,12 @@ export function applyCostScalingTerms(
   myState: CostScalingState,
   oppState: CostScalingState | undefined,
   cardMap: Map<string, CardData> | undefined,
+  effectsMap?: Map<string, CardEffect[]>,
 ): string | null {
   let out = base;
   for (const term of terms) {
     if (!Number.isFinite(term.per) || term.per <= 0 || term.counts.length === 0 || term.amount.length === 0) return null;
-    const counts = term.counts.map(count => resolveCostScalingCount(count, myState, oppState, cardMap));
+    const counts = term.counts.map(count => resolveCostScalingCount(count, myState, oppState, cardMap, effectsMap));
     if (counts.some(count => count === null)) return null;
     const total = (counts as number[]).reduce((sum, count) => sum + count, 0);
     if (term.minCount !== undefined && total < term.minCount) continue;
@@ -969,6 +975,8 @@ function costPartsToStr(parts: { color: string; count: number }[]): string {
 //        呼び出し4経路（`ArtsModal`／`SpellCastModal`／`CutinModal`／`BattleScreen.getCardActions`）は
 //        いずれも既に `op`（相手 `PlayerState`）を丸ごと渡していたので、**受け口の型を広げるだけ**で届く。
 export interface CostReplaceCtx {
+  /** 「能力を持たない」を数える軽減で、【常】で得た能力を見る材料。 */
+  effectsMap?: Map<string, CardEffect[]>;
   isBetting?: boolean;
   oppState?: {
     turn_arts_used?: boolean;
@@ -1267,7 +1275,7 @@ export function computeArtsEffectiveCost(
   //   `scaled !== null` だけで返すと、**盤面が与えた軽減をカード自身の payload が黙って殺す**
   //   （`SP36-001` を payload 化したときに 240 セルの差として現れた）。
   if (costScaling?.length) {
-    const scaled = applyCostScalingTerms(base, costScaling, myState, replaceCtx?.oppState, cardMap);
+    const scaled = applyCostScalingTerms(base, costScaling, myState, replaceCtx?.oppState, cardMap, replaceCtx?.effectsMap);
     if (scaled !== null && scaled !== base) return scaled;
   }
 

@@ -351,7 +351,7 @@ export function artsEffectiveCostStr(
       cardMap.get(op.field.lrig.at(-1) ?? '')?.Color ?? '',
       myLrigCard ? parseInt(myLrigCard.Level ?? '0') : 0,
       cardMap, payer.lrigNameAliases, payer.artsThresholdReductions,
-      { oppState: op, cardCostReplacements: my.card_cost_replacements }, costScalingOf(card.CardNum, effectsMap),
+      { oppState: op, cardCostReplacements: my.card_cost_replacements, effectsMap }, costScalingOf(card.CardNum, effectsMap),
       costReplacementOf(card.CardNum, effectsMap)),
     artsLikeCostKind(card), card.Color, payer.costModsForMy), card.CardName, payer.specificCardCostReductions),
     my.next_arts_cost_reduction, card.Color);

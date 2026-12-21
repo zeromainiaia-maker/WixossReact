@@ -1,4 +1,5 @@
 import { isSigniType } from '../utils/cardType';
+import { gainedStubsOfLrigs } from './effectEngine';
 import type { CardData, PlayerState } from '../types';
 import type { CardEffect, ConditionalAction, SequenceAction, StubAction } from '../types/effects';
 
@@ -30,51 +31,20 @@ export function isHandSigniPlayBlockedByPower(state: PlayerState, printedPower: 
  *   - 副次的に**原文へ近づく**＝能力は「発動はする」ので `ON_ABILITY_ACTIVATED` の監視は素通りし、
  *     《ターン1回》も消費される（止めていた頃はどちらも起きなかった）。
  *
- * ⚠**2スロット（当ターン／`:NEXT_TURN` 予約）の持ち方は旧マーカーとまったく同じ**にしてある
- *   ＝`clearTurnEndScopedState`／`activateTurnStartScopedState` の寿命機構をそのまま借りる。
- *   変えたのは「止める」→「支払わせる」の一点だけ。
+ * 🆕2026-12-22（§5.3 `O-605`）＝宣言は**ルリグが得た能力**（付与の表の `OPP_SIGNI_AUTO_PAY_GATE`）を読む。
+ *   旧＝`blocked_actions` の印（両プレイヤーに積む2スロット）＝ルリグが能力を失っても・グロウで場から外れても残った。
  * ══════════════════════════════════════════════════════════════════════════════ */
-
-/** 宣言者の側に積む＝「**対戦相手の**シグニ【自】」を対象にするゲート。 */
-const PAY_GATE_OPP = 'PAY_GATE_OPP_SIGNI_AUTO';
-/** 能力の持ち主の側に積む＝「**自分の**シグニ【自】」が対象になるゲート（`:NEXT_TURN` 予約用）。 */
-const PAY_GATE_OWN = 'PAY_GATE_OWN_SIGNI_AUTO';
-const NEXT_TURN_SUFFIX = ':NEXT_TURN';
-
-/**
- * ゲート宣言の `blocked_actions` エントリを作る。
- * ⚠**旧 `BLOCK_OPP_SIGNI_AUTO` ペアと同じ置き方**（宣言者に当ターンぶん／相手に次ターン予約）＝
- *   「次の対戦相手のターン終了時まで」の寿命はこの2スロットで表す。
- */
-export function signiAutoPayGateMarkers(costColors: string[]): { declarer: string; opponentNextTurn: string } {
-  const cost = costColors.join(',');
-  return {
-    declarer: `${PAY_GATE_OPP}:${cost}`,
-    opponentNextTurn: `${PAY_GATE_OWN}:${cost}${NEXT_TURN_SUFFIX}`,
-  };
-}
-
-/** `blocked_actions` から**有効な**（＝`:NEXT_TURN` 予約ではない）ゲートのコスト色を1つ取る。 */
-function activeGateCost(state: PlayerState, prefix: string): string[] | null {
-  for (const actionId of state.blocked_actions ?? []) {
-    if (actionId.endsWith(NEXT_TURN_SUFFIX)) continue;   // 予約はまだ効かない
-    if (!actionId.startsWith(`${prefix}:`)) continue;
-    const cost = actionId.slice(prefix.length + 1).split(',').filter(Boolean);
-    if (cost.length > 0) return cost;
-  }
-  return null;
-}
 
 /**
  * いま解決しようとしている【自】能力にゲートが掛かっているかを判定し、支払うべきコスト色を返す。
  *
  * @param abilityOwner その【自】能力の持ち主（＝コストを払う側）の state
  * @param declarer     その相手（ゲートを宣言した可能性がある側）の state
- * ⚠**宣言者自身のシグニには掛からない**＝原文は「**対戦相手の**シグニの【自】能力」。
- *   （宣言者側の `PAY_GATE_OPP` は「相手の能力を解決するとき」にだけ読む＝この引数の向きで担保する。）
+ * ⚠**宣言者自身のシグニには掛からない**＝原文は「**対戦相手の**シグニの【自】能力」（この引数の向きで担保する）。
  */
-export function findSigniAutoPayGate(abilityOwner: PlayerState, declarer: PlayerState): string[] | null {
-  return activeGateCost(abilityOwner, PAY_GATE_OWN) ?? activeGateCost(declarer, PAY_GATE_OPP);
+export function findSigniAutoPayGate(abilityOwner: PlayerState, declarer: PlayerState, cardMap: Map<string, CardData>): string[] | null {
+  const colors = gainedStubsOfLrigs(declarer, abilityOwner, false, 'OPP_SIGNI_AUTO_PAY_GATE', cardMap)[0]?.autoPayGateColors;
+  return colors?.length ? colors : null;
 }
 
 /**

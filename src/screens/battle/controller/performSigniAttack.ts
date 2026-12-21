@@ -121,10 +121,11 @@ export const performSigniAttack = async (zoneIndex: number, p: {
 
     // 解除コストつきアタック制限：人間はモーダルで選んだゾーン、CPUは左から決定論的に選ぶ。
     let attackFieldTrashTriggerEntries: StackEntry[] = [];
-    if (!p.attackFieldTrashAlreadyPaid && attackFieldTrashCost(my, myTopNum) > 0) {
+    const banEnv = { defender: op, effectsMap: ctx.effectsMap };
+    if (!p.attackFieldTrashAlreadyPaid && attackFieldTrashCost(my, myTopNum, ctx.cardMap, banEnv) > 0) {
       const selectedZones = p.attackFieldTrashZones
-        ?? (attackerId === CPU_PLAYER_ID ? deterministicAttackFieldTrashZones(my, myTopNum, ctx.cardMap) : []);
-      const paid = payAttackFieldTrashCost(my, myTopNum, selectedZones, ctx.cardMap);
+        ?? (attackerId === CPU_PLAYER_ID ? deterministicAttackFieldTrashZones(my, myTopNum, ctx.cardMap, banEnv) : []);
+      const paid = payAttackFieldTrashCost(my, myTopNum, selectedZones, ctx.cardMap, banEnv);
       if (!paid) return;
       const collected = collectAttackFieldTrashCostTriggers(ctx)(
         my, paid.state, op, attackerId, attackerIsHost, paid.trashedSigniNums,
@@ -139,7 +140,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
     // ⚠払えるかどうかの判定は signiAttackGate 側（ATTACK_BAN_HAND_COST）。ここは引き落としだけ。
     // ⚠`newMyState` を組み立てる**前**に `my` を差し替える（後だと手札が減らないまま確定する）。
     if (!p.attackHandDiscardAlreadyPaid) {
-      const handTaxSA = signiAttackBanHandDiscardCost(my, myTopNum, ctx.cardMap);
+      const handTaxSA = signiAttackBanHandDiscardCost(my, myTopNum, ctx.cardMap, undefined, banEnv);
       if (handTaxSA > 0) {
         const idxSA = p.attackHandDiscardIndices
           ?? (attackerId === CPU_PLAYER_ID ? my.hand.map((_, i) => i).slice(0, handTaxSA) : []);

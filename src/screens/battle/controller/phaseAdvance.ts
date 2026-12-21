@@ -23,7 +23,6 @@ import {clearTurnGrantedLrigAbilities} from '../grantedAuto';
 import {activateNextTurnDeployCountLimit} from '../deployCountLimit';
 import {activateNextTurnSigniZoneBlocks} from '../signiZoneBlock';
 import {clearNextTurnPlayerState} from '../nextTurnPlayer';
-import {clearAttackFieldTrashCosts} from '../attackFieldTrashCost';
 import {clearEndingPlayerTurnState, activateTurnStartScopedState, clearAttackPhaseScopedState, clearMainPhaseScopedState, clearTurnEndScopedState} from '../turnScopedState';
 import type { PerformCtx } from './performCtx';
 import { makeTrigCtxForPhase } from './execCtxDeps';
@@ -254,9 +253,7 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
               : {}),
             excluded: myExcludedEND, pending_exile_nums: undefined,
             energy: myEnergyEND,
-            turn_end_draw_count: undefined,
-            turn_end_mill_count: undefined,
-            coin_condition_signi_instances: undefined,
+            turn_end_draw_count: undefined,            coin_condition_signi_instances: undefined,
             turn_end_field_trash_targets: undefined,
             turn_end_energy_trash_targets: undefined,
             end_turn_effects_resolved: true,
@@ -270,7 +267,7 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
 
       // 自分（ターン終了プレイヤー）のターン内一時状態をクリア
       // （ターン終了時に効果＝ドロー/コイン/場トラッシュ/トラッシュ→手札/フリップ復元 は上で解決済み）
-      newMyState = clearTurnEndScopedState(clearEndingPlayerTurnState(clearAttackFieldTrashCosts(clearEndOfTurnDelayedTriggers({
+      newMyState = clearTurnEndScopedState(clearEndingPlayerTurnState(clearEndOfTurnDelayedTriggers({
         ...myEndState,
         hand: myHandEND,
         deck: myDeckPreLimit,
@@ -291,9 +288,7 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
         pending_crashed_cards: [],  // ダブルクラッシュ残数をリセット
         pending_crash_source_card_nums: [], crash_source_card_num: undefined, pending_crash_causes: [], crash_cause: undefined,
         prevent_next_damage: undefined,  // ターン内ダメージ無効をリセット
-        prevent_next_damage_reservations: undefined,
-        turn_end_mill_count: undefined,
-        damage_replace_mill: undefined,  // ターン内ダメージ置換（REPLACE_NEXT_DAMAGE_WITH_MILL）をリセット
+        prevent_next_damage_reservations: undefined,        damage_replace_mill: undefined,  // ターン内ダメージ置換（REPLACE_NEXT_DAMAGE_WITH_MILL）をリセット
         life_crash_replacements: undefined, // §6.4 ライフクラッシュ置換の宣言をリセット（このターン限定）
         // 🔴**V-19（2026-08-24）＝ここに `lrig_deck` の戻し入れが無く、一時レゾナが「場から消えるが
         //   ルリグデッキにも戻らない」＝カードが消失していた**（実機で再現）。`myFieldAfterCoinCheck` は
@@ -371,9 +366,6 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
         turn_specific_cost_reductions: undefined,
         turn_trigger_3rd_plant_down: undefined,     // 植物3回目ダウントリガーをリセット
         turn_plant_down_count: undefined,           // 植物ダウン回数をリセット
-        // WX25-CP1-003「次の対戦相手のターン終了時まで」: フラグ保持者(=相手の効果を受けた側)が
-        // 自分のターンを終了するタイミングがちょうど期限にあたる
-        opp_signi_energy_to_deck_bottom: undefined,
         is_betting_this_effect: undefined,          // BET_CONDITION: ターン終了時にクリア
         is_boosting_this_effect: undefined,         // BOOST: ターン終了時の安全クリア
         last_discarded_signi_power: undefined,      // DISCARD_BY_POWER_MATCH: ターン終了時にクリア
@@ -386,7 +378,7 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
         signi_attack_cancelled_by_own: undefined,
         no_damage_current_signi_attack: undefined,  // §5.3 `O-575`: 同上（「このアタックでダメージを与えない」）
         cancel_current_lrig_attack: undefined,      // 同上（ルリグアタック版・`WXDi-P09-036-E1`）
-      }))));
+      })));
       // 次のターンプレイヤー（相手）のカードをアップフェイズ開始時点でアップ処理する。
       // 凍結中はアップせず凍結を解除。それ以外のダウンカードはアップ。
       const opKey = isHost ? 'guest_state' : 'host_state';

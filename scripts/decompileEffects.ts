@@ -3379,6 +3379,7 @@ function actionJa(a?: Action, effectType?: string): string {
     // ⚠所有者は `target.owner` ではなく `targetOwner`（型は ForceSigniAttackAction）。
     //   従来は `a.target?.owner` を見ていて常に空＝「誰のシグニが強制されるのか」が逆翻訳から落ちていた。
     case 'FORCE_SIGNI_ATTACK':
+      if (a.thisCardOnly) return 'このシグニは可能ならばアタックしなければならない';
       // 🆕§5.3 `O-545`＝選んだシグニだけを強制する形。
       if (a.select) {
         const n = a.select.count === 'ALL' ? (a.select.upTo ? '好きな数' : 'すべて') : `${a.select.count}体${a.select.upTo ? 'まで' : ''}`;
@@ -3628,6 +3629,17 @@ function actionJa(a?: Action, effectType?: string): string {
     case 'RESERVE_DRAW_PHASE_REPLACEMENT':
       return `${a.owner === 'opponent' ? '対戦相手' : 'あなた'}が次のドローフェイズにカードを${a.fromCount}枚引く場合、代わりに${a.toCount}枚引く`;
     case 'SIGNI_ATTACK_BAN': {
+      // 🆕2026-12-22（§5.3 `O-605`）＝制限を**能力として得る**形（付与の表）と、「このターン、〜できない」（能力ではない）を描き分ける。
+      if (a.gained) {
+        const payG = a.unlessPayColorless ? `《無》×${a.unlessPayColorless}を支払わないかぎり`
+          : a.unlessPayHandDiscard ? `手札を${a.unlessPayHandDiscard}枚捨てないかぎり`
+            : a.unlessPayFieldTrash ? `シグニ${a.unlessPayFieldTrash}体を場からトラッシュに置かないかぎり` : '';
+        const spanG = a.turns === 2 ? (a.gained === 'card' ? '次のターンの間、' : '次の対戦相手のターン終了時まで、') : 'ターン終了時まで、';
+        const zoneG = (a.zones ?? []).map(z => ['左', '中央', '右'][z]).join('と');
+        return a.gained === 'lrig'
+          ? `${spanG}このルリグは「【常】：対戦相手は${payG}${zoneG ? `${zoneG}のシグニゾーンにある` : ''}シグニでアタックできない」を得る`
+          : `${spanG}それは「【常】：${payG}アタックできない」を得る`;
+      }
       // 「このターン、対戦相手は〈条件〉のシグニでアタックできない」（§6.4 O-3）
       const whoAB = a.owner === 'opponent' ? '対戦相手' : 'あなた';
       const scopeAB = a.levelFromDeclaredNumber ? '宣言された数字と同じレベルの'
@@ -5366,6 +5378,9 @@ function actionJa(a?: Action, effectType?: string): string {
       // 🗑`EFFECT_LIMIT` の分岐は撤去（§5.3 `O-60` 第52バッチ・2026-09-03）＝上限は
       //   `POWER_MODIFY_PER_TRASH_COUNT.maxUnits` / `deltaFromZone.maxCount` へ畳まれ、live に0件。
       // 2倍マイナス（DOUBLE_OWN_POWER_MINUS・engine実装済み）＝「（対象とし、）このターン、あなたの効果によってそれのパワーが－（マイナス）される場合、代わりに２倍－（マイナス）される」。
+      if (a.id === 'DOUBLE_OWN_POWER_MINUS' && a.gained) {
+        return '対戦相手のシグニ1体を対象とし、ターン終了時まで、それは「効果によってこのシグニのパワーが－される場合、代わりに2倍－される」を得る';
+      }
       if (a.id === 'DOUBLE_OWN_POWER_MINUS') {
         return '対戦相手のシグニ1体を対象とし、このターン、あなたの効果によってそれのパワーが－される場合、代わりに2倍－される';
       }

@@ -1,5 +1,10 @@
 import type { CardData, PlayerState, SigniAttackBan } from '../../types';
+import type { CardEffect } from '../../types/effects';
+import { gainedStubsOf, gainedStubsOfLrigs } from '../../engine/effectEngine';
 import { parsePowerVal } from './battleUtils';
+
+/** 得た能力（下の2）を読むための材料。アタックするプレイヤーの対戦相手と、画面の合成済み効果表。 */
+export interface AttackBanEnv { defender: PlayerState; effectsMap: Map<string, CardEffect[]> }
 
 /**
  * 「このターン、対戦相手は〈条件〉のシグニでアタックできない」の判定（§6.4 O-3）。
@@ -7,6 +12,12 @@ import { parsePowerVal } from './battleUtils';
  * ⚠**禁止条件はアタッカー側の state に載る**（`signi_attack_bans_this_turn`）。
  *   課した側に載せると `signiAttackGate` が defender を引き回す羽目になり、
  *   さらに `_this_turn` の turn-end 失効レジストリ（`turnScopedState.ts`）にも乗らない。
+ *
+ * 🆕2026-12-22（§5.3 `O-605`）＝制限の出どころは3つ：
+ *   1. `signi_attack_bans_this_turn`＝「このターン、〜でアタックできない」（能力ではない）
+ *   2. アタックするカード自身が**得た**「【常】：…アタックできない。」（`GAINED_ATTACK_BAN`）
+ *   3. 対戦相手のルリグが**得た**「【常】：対戦相手は…アタックできない。」（`GAINED_OPP_ATTACK_BAN`）
+ *   2・3 は付与の表（`granted_effects*`）にある＝持ち主が能力を失えば消える。
  */
 
 /** ban 1件が、いまアタックしようとしているシグニに掛かるか。 */
@@ -44,20 +55,42 @@ function banMatches(
   return true;
 }
 
+const bansOf = (stubs: { gainedBan?: SigniAttackBan }[]): SigniAttackBan[] => stubs.flatMap(s => (s.gainedBan ? [s.gainedBan] : []));
+
+/** プレイヤー単位の制限（1・3）。 */
+function playerBans(attacker: PlayerState, cardMap: Map<string, CardData>, env: AttackBanEnv | undefined): SigniAttackBan[] {
+  return [
+    ...(attacker.signi_attack_bans_this_turn ?? []),
+    ...(env ? bansOf(gainedStubsOfLrigs(env.defender, attacker, false, 'GAINED_OPP_ATTACK_BAN', cardMap)) : []),
+  ];
+}
+
+/** 1〜3 のうち、いまアタックしようとしているカードに掛かっているもの。 */
+function matchedBans(
+  attacker: PlayerState, attackerNum: string, isLrig: boolean, cardMap: Map<string, CardData>,
+  effectivePower: number | undefined, env: AttackBanEnv | undefined,
+): SigniAttackBan[] {
+  return [
+    ...playerBans(attacker, cardMap, env)
+      .filter(ban => (ban.appliesTo === 'LRIG') === isLrig && banMatches(ban, attacker, attackerNum, cardMap, effectivePower)),
+    ...bansOf(gainedStubsOf(attacker, env?.defender, true, attackerNum, 'GAINED_ATTACK_BAN', cardMap, env?.effectsMap)),
+  ];
+}
+
 /** いまアタックしようとしているシグニに掛かっている ban をすべて返す。 */
 export function matchedSigniAttackBans(
   attacker: PlayerState,
   attackerNum: string,
   cardMap: Map<string, CardData>,
   effectivePower: number | undefined,
+  env?: AttackBanEnv,
 ): SigniAttackBan[] {
-  return (attacker.signi_attack_bans_this_turn ?? [])
-    .filter(ban => ban.appliesTo !== 'LRIG' && banMatches(ban, attacker, attackerNum, cardMap, effectivePower));
+  return matchedBans(attacker, attackerNum, false, cardMap, effectivePower, env);
 }
 
 /** ban の判定に実効パワーが要るか（要らないなら gate はパワー計算を省ける）。 */
-export function signiAttackBansNeedPower(attacker: PlayerState): boolean {
-  return (attacker.signi_attack_bans_this_turn ?? []).some(ban => ban.powerDiffersFromPrinted);
+export function signiAttackBansNeedPower(attacker: PlayerState, cardMap: Map<string, CardData>, env?: AttackBanEnv): boolean {
+  return playerBans(attacker, cardMap, env).some(ban => ban.powerDiffersFromPrinted);
 }
 
 /** ban 由来のアタック解除コスト。軸ごとに**合算**する（複数 ban が重なれば全部払う）。 */
@@ -66,12 +99,7 @@ export interface SigniAttackBanCost {
   colorless: number;
   /** 手札を捨てる枚数（「手札をN枚捨てないかぎり」＝**アタックするごとに**払う）。 */
   handDiscard: number;
-  /**
-   * 🆕**場のシグニを場からトラッシュに置く体数**（§5.3 `O-222`・`WX24-P3-049-E1`）。
-   * ⚠**支払いUI があるのはルリグアタック経路だけ**＝シグニ側は
-   *   `signi_attack_field_trash_costs`（`BLOCK_ACTION.attackCost.fieldTrash`）という別 store を通る。
-   *   シグニ ban にこの軸が載ったら `signiAttackBanCost` は `null`（アタック不可）へ倒す。
-   */
+  /** 🆕**場のシグニを場からトラッシュに置く体数**（§5.3 `O-222`・ルリグ＝`WX24-P3-049-E1`／シグニ＝「他のシグニ２体」`WX24-P2-010-E1`）。 */
   fieldTrash: number;
 }
 
@@ -91,18 +119,17 @@ export function signiAttackBanCost(
   attackerNum: string,
   cardMap: Map<string, CardData>,
   effectivePower?: number,
+  env?: AttackBanEnv,
 ): SigniAttackBanCost | null {
-  const bans = matchedSigniAttackBans(attacker, attackerNum, cardMap, effectivePower);
-  if (bans.length === 0) return { colorless: 0, handDiscard: 0, fieldTrash: 0 };
+  return sumBanCosts(matchedSigniAttackBans(attacker, attackerNum, cardMap, effectivePower, env));
+}
+
+function sumBanCosts(bans: SigniAttackBan[]): SigniAttackBanCost | null {
   if (bans.some(ban => !hasUnlockAxis(ban))) return null;
-  // 🔴**シグニ側に `unlessPayFieldTrash` の支払いUI は無い**（あちらは `signi_attack_field_trash_costs`
-  //   という別 store を `handleSigniAttack` が読む）＝**過少側（アタック不可）へ倒す**。
-  //   ⚠live 母集団は0（parser はルリグ対象のときだけこの軸を出す）＝**無言で無視しない**ためのガード。
-  if (bans.some(ban => ban.unlessPayFieldTrash)) return null;
   return {
     colorless: bans.reduce((sum, ban) => sum + (ban.unlessPayColorless ?? 0), 0),
     handDiscard: bans.reduce((sum, ban) => sum + (ban.unlessPayHandDiscard ?? 0), 0),
-    fieldTrash: 0,
+    fieldTrash: bans.reduce((sum, ban) => sum + (ban.unlessPayFieldTrash ?? 0), 0),
   };
 }
 
@@ -112,8 +139,9 @@ export function signiAttackBanColorlessCost(
   attackerNum: string,
   cardMap: Map<string, CardData>,
   effectivePower?: number,
+  env?: AttackBanEnv,
 ): number | null {
-  const cost = signiAttackBanCost(attacker, attackerNum, cardMap, effectivePower);
+  const cost = signiAttackBanCost(attacker, attackerNum, cardMap, effectivePower, env);
   return cost === null ? null : cost.colorless;
 }
 
@@ -123,8 +151,9 @@ export function signiAttackBanHandDiscardCost(
   attackerNum: string,
   cardMap: Map<string, CardData>,
   effectivePower?: number,
+  env?: AttackBanEnv,
 ): number {
-  return signiAttackBanCost(attacker, attackerNum, cardMap, effectivePower)?.handDiscard ?? 0;
+  return signiAttackBanCost(attacker, attackerNum, cardMap, effectivePower, env)?.handDiscard ?? 0;
 }
 
 /**
@@ -140,18 +169,10 @@ export function lrigAttackBanCost(
   attacker: PlayerState,
   lrigNum: string | null | undefined,
   cardMap: Map<string, CardData>,
+  env?: AttackBanEnv,
 ): SigniAttackBanCost | null {
   if (!lrigNum) return { colorless: 0, handDiscard: 0, fieldTrash: 0 };
-  const bans = (attacker.signi_attack_bans_this_turn ?? [])
-    .filter(ban => ban.appliesTo === 'LRIG' && banMatches(ban, attacker, lrigNum, cardMap, undefined));
-  if (bans.length === 0) return { colorless: 0, handDiscard: 0, fieldTrash: 0 };
-  if (bans.some(ban => !hasUnlockAxis(ban))) return null;
-  return {
-    colorless: bans.reduce((sum, ban) => sum + (ban.unlessPayColorless ?? 0), 0),
-    handDiscard: bans.reduce((sum, ban) => sum + (ban.unlessPayHandDiscard ?? 0), 0),
-    // 🆕§5.3 `O-222`（2026-09-02）＝「あなたのシグニN体を場からトラッシュに置かないかぎり」。
-    fieldTrash: bans.reduce((sum, ban) => sum + (ban.unlessPayFieldTrash ?? 0), 0),
-  };
+  return sumBanCosts(matchedBans(attacker, lrigNum, true, cardMap, undefined, env));
 }
 
 /** 掛かっている ban の表示ラベル（アタックボタンの注記用）。 */
@@ -160,8 +181,9 @@ export function signiAttackBanLabels(
   attackerNum: string,
   cardMap: Map<string, CardData>,
   effectivePower?: number,
+  env?: AttackBanEnv,
 ): string[] {
-  return matchedSigniAttackBans(attacker, attackerNum, cardMap, effectivePower)
+  return matchedSigniAttackBans(attacker, attackerNum, cardMap, effectivePower, env)
     .map(ban => ban.label)
     .filter((label): label is string => !!label);
 }

@@ -6049,6 +6049,25 @@ export function collectTurnTriggers(
     }
   }
 
+  // 🆕2026-12-22（§5.3 `O-605`・`WXDi-D07-007`）＝場のアシストルリグの【自】（印刷・得た能力とも）。旧＝この収集はセンターしか見ていなかった。
+  for (const [st, other, pid, own, limitOk] of [[myState, opState, meId, true, limitOkMy], [opState, myState, opId, false, limitOkOp]] as const) {
+    for (const num of [st.field.assist_lrig_l?.at(-1), st.field.assist_lrig_r?.at(-1)]) {
+      if (!num) continue;
+      for (const eff of effsOf(ctx, num) ?? []) {
+        if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
+        const scope = eff.triggerScope ?? 'self';
+        if (own ? !isOwnTurnScope(scope) : scope !== 'any_opp' && scope !== 'any' && !eff.triggerCondition?.anyTurn) continue;
+        if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, st, other, own, ctx.cardMap, num)) continue;
+        if (eff.condition && !evalUseCondition(eff.condition, st, other, ctx.cardMap, num, ctx.turnPhase, ctx.effectivePowers)) continue;
+        if (!limitOk(eff)) continue;
+        entries.push({
+          id: ctx.genId(), playerId: pid, cardNum: num, effectId: eff.effectId,
+          label: `${ctx.cardMap.get(num)?.CardName ?? num} の【自】効果（${labelSuffix}）`, effect: eff,
+        });
+      }
+    }
+  }
+
   // 🆕2026-12-12＝場のキー・シグニの【常】「あなたのセンタールリグは以下の能力を得る。【自】：…」（`GRANT_LRIG_ABILITY`）の
   //   フェイズ境界の【自】。🔴旧＝この【常】の【自】を拾うのはルリグのアタック時だけ＝`WXK03-008`「対戦相手のターン終了時、
   //   対戦相手のシグニ１体を…凍結する」が一度も誘発しなかった。

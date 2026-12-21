@@ -2,7 +2,7 @@ import { hasAcceIcon } from '../utils/acceIcon';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard, isSigniType } from '../utils/cardType';
-import { addLoss, aliveGrantedKeywords, enteredAt, grantSurvives, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
+import { addLoss, aliveGrantedKeywords, effectsSurvivingLoss, enteredAt, grantSurvives, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, TurnPhase, FieldGrant } from '../types';
 import { cardClassMatches, signiClassesOf } from './cardClasses';
 import { lrigDeckCardsOf } from './resonaZone';
@@ -1389,6 +1389,20 @@ export function nonAbilityFieldKeywords(ownerState: PlayerState, otherState: Pla
   return new Set(kws.filter(g => g.notAbility && !ability.has(g.keyword)).map(g => g.keyword));
 }
 
+/**
+ * 🆕2026-12-22（§5.3 `O-605`・公式FAQ `PR-289`）＝【常】（自身・味方・ルリグ・場への付与）で**キーワード能力**を得ているか。
+ *   「能力を持たない」の判定で `hasNoAbility`（印刷の能力＋個体に付いた付与）と必ず組にして使う。能力ではない制限（印つき）は数えない。
+ */
+export function gainsKeywordAbilityContinuously(
+  state: PlayerState, other: PlayerState, isOwnerTurn: boolean, num: string,
+  effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>, effectivePowers?: Map<string, number>,
+): boolean {
+  const kws = collectContinuousGrantedKeywords(state, other, isOwnerTurn, effectsMap, cardMap, effectivePowers)[num] ?? [];
+  if (kws.length === 0) return false;
+  const notAb = nonAbilityFieldKeywords(state, other, num, cardMap);
+  return kws.some(kw => !kw.startsWith('__') && !notAb.has(kw));
+}
+
 /** 個体の喪失＋場（ゾーン）の喪失。⚠【常】による喪失は見ない＝それを集める `collectContinuousAbilitiesRemovedSigni` の中からも呼ばれる経路用。 */
 function directLossOf(state: PlayerState, otherState: PlayerState, num: string, cardMap: Map<string, CardData>): LossStamp | undefined {
   let loss = lrigLossOf(state, num);
@@ -1414,6 +1428,45 @@ export function aliveKeywordGrants(
     if (alive.length > 0) grants[num] = alive;
   }
   return { grants, lost: num => !!lossOfRemoved(removed, num) };
+}
+
+/** 付与の表（`granted_effects*`）に積む【常】の宣言（STUB）。 */
+export function gainedStub(effectId: string, action: import('../types/effects').StubAction, turns?: number): CardEffect {
+  return { effectId, effectType: 'CONTINUOUS', action, duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL',
+    ...(turns && turns > 1 ? { grantedTurns: turns } : {}) };
+}
+
+/**
+ * 🆕2026-12-22（§5.3 `O-605`）＝そのカード（シグニ・ルリグ）が**効果で得て、いまも持っている**【常】の宣言（STUB）。
+ *   個体・ゾーン・【常】・ルリグの能力喪失で失ったものは返さない。`effectsMap` が無い呼び出しは【常】による喪失だけ見ない。
+ */
+export function gainedStubsOf(
+  state: PlayerState, otherState: PlayerState | undefined, isOwnerTurn: boolean, num: string, stubId: string,
+  cardMap: Map<string, CardData>, effectsMap?: Map<string, CardEffect[]>,
+): import('../types/effects').StubAction[] {
+  let effs = grantedEffectsOf(state, num).filter(e => e.effectType === 'CONTINUOUS' && e.action.type === 'STUB' && e.action.id === stubId);
+  if (effs.length === 0) return [];
+  let loss = otherState ? directLossOf(state, otherState, num, cardMap) : lrigLossOf(state, num);
+  if (otherState && effectsMap) {
+    loss = mergeLoss(loss, lossOfRemoved(collectContinuousAbilitiesRemovedSigni(state, otherState, isOwnerTurn, effectsMap, cardMap, '常'), num));
+  }
+  effs = effectsSurvivingLoss(effs, loss);
+  return effs.map(e => e.action as import('../types/effects').StubAction);
+}
+
+/** そのシグニが「【常】：このシグニがエナゾーンに置かれる場合、代わりにデッキの一番下に置かれる。」を得ているか（`WX25-CP1-003-E1`・場にいる間に調べる）。 */
+export function gainsEnergyToDeckBottom(
+  state: PlayerState, otherState: PlayerState, isOwnerTurn: boolean, num: string,
+  cardMap: Map<string, CardData>, effectsMap?: Map<string, CardEffect[]>,
+): boolean {
+  return gainedStubsOf(state, otherState, isOwnerTurn, num, 'SELF_ENERGY_TO_DECK_BOTTOM', cardMap, effectsMap).length > 0;
+}
+
+/** 場のルリグ（センター・アシスト）が得ている【常】の宣言（STUB）を全部集める。 */
+export function gainedStubsOfLrigs(
+  state: PlayerState, otherState: PlayerState | undefined, isOwnerTurn: boolean, stubId: string, cardMap: Map<string, CardData>,
+): import('../types/effects').StubAction[] {
+  return lrigZoneTops(state.field).flatMap(n => (n ? gainedStubsOf(state, otherState, isOwnerTurn, n, stubId, cardMap) : []));
 }
 
 /**
@@ -2420,7 +2473,16 @@ function collectOuterMinusMultipliers(
     }
     if (k === 0) continue;
     out ??= new Map();
-    for (const stack of fieldSigniStacks(other)) { const t = stack?.at(-1); if (t) out.set(t, 2 ** k); }
+    for (const stack of fieldSigniStacks(other)) { const t = stack?.at(-1); if (t) out.set(t, (out.get(t) ?? 1) * 2 ** k); }
+  }
+  // 🆕2026-12-22（§5.3 `O-605`・`WXK08-049-E2`）＝シグニ自身が得た「【常】：このシグニのパワーが－される場合、代わりに２倍－される。」
+  for (const [owner, other, ownerTurn] of [[myState, opState, isMyTurn], [opState, myState, !isMyTurn]] as const) {
+    if (owner.all_cont_effects_negated) continue;
+    for (const stack of fieldSigniStacks(owner)) {
+      const t = stack?.at(-1);
+      const n = t ? gainedStubsOf(owner, other, ownerTurn, t, 'SELF_POWER_MINUS_DOUBLED', cardMap, effectsMap).length : 0;
+      if (t && n > 0) { out ??= new Map(); out.set(t, (out.get(t) ?? 1) * 2 ** n); }
+    }
   }
   return out;
 }
@@ -2650,15 +2712,9 @@ function calcFieldPowersInner(
     for (const stack of fieldSigniStacks(ownerState)) {
       if (stack && stack.length > 0) candidates.push(stack[stack.length - 1]);
     }
-    // センタールリグ（最前面）※lrig_abilities_disabledがある場合はCONT効果をスキップ
-    if (ownerState.field.lrig.length > 0 && !ownerState.lrig_abilities_disabled) {
-      candidates.push(ownerState.field.lrig[ownerState.field.lrig.length - 1]);
-    }
-    // アシストルリグ（左右それぞれ最前面）
-    const al = ownerState.field.assist_lrig_l ?? [];
-    if (al.length > 0) candidates.push(al[al.length - 1]);
-    const ar = ownerState.field.assist_lrig_r ?? [];
-    if (ar.length > 0) candidates.push(ar[ar.length - 1]);
+    // センタールリグ・アシストルリグ（それぞれ最前面）。能力を失ったルリグは、失った後に得た【常】だけ（下の `effects` で絞る）。
+    const lrigTops = lrigZoneTops(ownerState.field).filter((n): n is string => !!n);
+    candidates.push(...lrigTops);
     // キーピース
     candidates.push(...activeKeyAbilitySources(ownerState));
 
@@ -2761,7 +2817,8 @@ function calcFieldPowersInner(
         const zi = ownerState.field.signi.findIndex(s => s?.at(-1) === topNum);
         if (zi >= 0 && (isZoneFrozen(ownerState, zi))) continue;
       }
-      const effects = effectsMap.get(topNum);
+      // 能力を失ったルリグは、失った後に得た能力だけ（シグニは合成表が外している）。
+      const effects = lrigTops.includes(topNum) ? effectsSurvivingLoss(effectsMap.get(topNum) ?? [], lrigLossOf(ownerState, topNum)) : effectsMap.get(topNum);
       if (!effects) continue;
       // 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ④）＝「対戦相手の〜の効果を受けない」は**数値の変化も受けない**＝
       //   この効果元に対して耐性を持つ相手のシグニは、ここで当てる増減を受けない（旧＝完全耐性を見ず、相手の【常】の±が効いた）。
@@ -4085,6 +4142,37 @@ export function extractBlockActions(action: EffectAction): BlockActionAction[] {
  * ownerState 視点：forSelf = 自分がブロックされるアクション、forOther = 相手がブロックされるアクション。
  */
 /**
+ * 「【常】：レベルが奇数の対戦相手のシグニは「【常】：アタックできない。」を**得る**」（`WXK03-028-E1`）で、いまその能力を得ている `state` のシグニ。
+ * 🆕2026-12-22（§5.3 `O-605`）＝能力として得る＝失った後に得た分（宣言したシグニが場に出た時点）だけ残り、「新たに得られない」シグニは得ない。
+ *   読み手＝アタックの封じ（`calcContinuousBlockedActions`）と、得ているキーワードの集計（「能力を持つ」・印）。
+ */
+export function collectOddLevelAttackBanned(
+  state: PlayerState, otherState: PlayerState, isOwnerTurn: boolean, effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): Set<string> {
+  const out = new Set<string>();
+  const sources = fieldSigniStacks(otherState).flatMap(stack => {
+    const top = stack?.at(-1);
+    return top && (effectsMap.get(top) ?? []).some(eff => eff.effectType === 'CONTINUOUS'
+      && eff.action.type === 'STUB' && eff.action.id === 'ODD_LEVEL_SIGNI_CANT_ATTACK'
+      && checkActiveCondition(eff.activeCondition, otherState, state, !isOwnerTurn, cardMap, top)) ? [top] : [];
+  });
+  if (sources.length === 0) return out;
+  if (isAllSigniAbilityGainBlocked(state, otherState, false, isOwnerTurn, cardMap, effectsMap)) return out;
+  const protectedNums = new Set(collectAbilityGainProtectedSigni(state, otherState, cardMap, effectsMap, isOwnerTurn));
+  const levels = buildLevelMods(state, otherState, effectsMap, cardMap);
+  const lost = collectContinuousAbilitiesRemovedSigni(state, otherState, isOwnerTurn, effectsMap, cardMap, '常');
+  const gainedAt = Math.max(...sources.map(n => enteredAt(otherState, n)));
+  for (const stack of fieldSigniStacks(state)) {
+    const top = stack?.at(-1);
+    if (!top || protectedNums.has(top)) continue;
+    const level = levels.get(top) ?? parseInt(cardMap.get(top)?.Level ?? '', 10);
+    if (Number.isNaN(level) || level % 2 !== 1) continue;
+    if (grantSurvives(lossOfRemoved(lost, top), gainedAt)) out.add(top);
+  }
+  return out;
+}
+
+/**
  * 🆕2026-12-05（レガシーのレゾナ確認・`WX14-017-E2`）＝**能力を失った個体**（`abilities_removed`）には効果を返さない効果表。
  * 🔴旧＝`calcContinuousBlockedActions` の走査（シグニ・ルリグ・各種 STUB）がどれも能力喪失を見ておらず、
  *   能力を失ったシグニの封じ（「対戦相手はアーツを使用できない」「無色のシグニを場に出せない」…）が効き続けていた。
@@ -4200,26 +4288,8 @@ export function calcContinuousBlockedActions(
     }
   }
 
-  // ODD_LEVEL_SIGNI_CANT_ATTACK: 相手フィールドにこの効果があれば自分の奇数レベルシグニはアタック不可
-  // 実効レベルを事前計算（LEVEL_MOD_PER_COUNT適用済み）
-  const ownerEffectiveLevels = buildLevelMods(ownerState, otherState, effectsMapIn, cardMap);
-  for (const stack of fieldSigniStacks(otherState)) {
-    if (!stack?.length) continue;
-    const topNum = stack[stack.length - 1];
-    const hasEffect = (effectsMap.get(topNum) ?? []).some(eff =>
-      eff.effectType === 'CONTINUOUS' &&
-      (eff.action as import('../types/effects').StubAction).type === 'STUB' &&
-      (eff.action as import('../types/effects').StubAction).id === 'ODD_LEVEL_SIGNI_CANT_ATTACK' &&
-      checkActiveCondition(eff.activeCondition, otherState, ownerState, !isOwnerTurn, cardMap),
-    );
-    if (!hasEffect) continue;
-    for (const myStack of fieldSigniStacks(ownerState)) {
-      if (!myStack?.length) continue;
-      const myTop = myStack[myStack.length - 1];
-      const level = ownerEffectiveLevels.has(myTop) ? ownerEffectiveLevels.get(myTop)! : parseInt(cardMap.get(myTop)?.Level ?? '', 10);
-      if (!isNaN(level) && level % 2 === 1) cannotAttackSigni.add(myTop);
-    }
-  }
+  // ODD_LEVEL_SIGNI_CANT_ATTACK（`WXK03-028-E1`）
+  for (const num of collectOddLevelAttackBanned(ownerState, otherState, isOwnerTurn, effectsMap, cardMap)) cannotAttackSigni.add(num);
 
   // BLOCK_FRONT_SIGNI_ATTACK: 相手フィールドにこの効果があれば、正面の自分のシグニはアタック不可
   for (let zi = 0; zi < otherState.field.signi.length; zi++) {
@@ -5221,6 +5291,18 @@ export function divertRestrictedEnergyPlacements(
   cardMap: Map<string, CardData>,
 ): { state: PlayerState; diverted: string[] } {
   if (before.energy === after.energy) return { state: after, diverted: [] };
+  // 🆕2026-12-22（§5.3 `O-605`・`WX25-CP1-003-E1`）＝場のシグニ自身が得た「エナゾーンに置かれる場合、代わりにデッキの一番下」。
+  //   ⚠`before` は**場を離れる前**の状態を渡すこと。ターンの向きは「【常】による喪失」の条件にしか使わない。
+  const toBottom = after.energy.filter(n => !before.energy.includes(n) && fieldSigniStacks(before).some(st => st?.at(-1) === n)
+    && gainsEnergyToDeckBottom(before, restrictOwnerState, true, n, cardMap, effectsMap));
+  if (toBottom.length > 0) {
+    const goneB = new Set(toBottom);
+    const rest = divertRestrictedEnergyPlacements(before, {
+      ...after, energy: after.energy.filter(n => !goneB.has(n)), deck: [...after.deck, ...toBottom],
+      ...(after.energy_placed_this_turn ? { energy_placed_this_turn: after.energy_placed_this_turn.filter(e => !goneB.has(e.slice(0, e.lastIndexOf(':')))) } : {}),
+    }, restrictOwnerState, effectsMap, cardMap);
+    return { state: rest.state, diverted: [...toBottom, ...rest.diverted] };
+  }
   const colors = collectOppEnergyColorRestrictions(restrictOwnerState, effectsMap);
   if (colors.length === 0) return { state: after, diverted: [] };
   const had = new Set(before.energy);
@@ -5754,8 +5836,10 @@ export function collectContinuousGrantedKeywords(
   for (const num of signiTops) {
     for (const keyword of activeFieldGrantKeywordsForSigni(ownerState, otherState, num, cardMap)) add(num, keyword);
   }
-  const lrigTop = ownerState.field.lrig.at(-1);
-  if (lrigTop) sources.push(lrigTop);
+  for (const num of collectOddLevelAttackBanned(ownerState, otherState, isOwnerTurn, effectsMap, cardMap)) add(num, 'アタックできない');
+  // 🔴2026-12-22（§5.3 `O-605`・`WXDi-P11-038-E2`）＝アシストルリグの【常】（得た能力も）も付与元（旧＝センターだけ＝【シャドウ】が付かなかった）。
+  const lrigTops = lrigZoneTops(ownerState.field).filter((n): n is string => !!n);
+  sources.push(...lrigTops);
   // 🔴2026-12-14＝「【ランサー】を持つあなたの〜シグニは【Ｓランサー】を得る」（`WXK10-027-E1`）＝`filter.keyword` は
   //   ほかの付与が全部そろってから見る（この収集器の `matchesFilter` は `keyword` を読まない＝旧は条件なしで付いた）。
   const deferredByKeyword: { num: string; wanted: string[]; keyword: string }[] = [];
@@ -5787,7 +5871,7 @@ export function collectContinuousGrantedKeywords(
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, isOwnerTurn, cardMap, srcNum, powersOf(), undefined, undefined, levelsOf())) continue;
         // 「このルリグは【X】を得る」型。発生源自身＝自分のセンタールリグへ動的付与する。
         if (gk.target.type === 'LRIG') {
-          if (lrigTop && srcNum === lrigTop) add(lrigTop, gk.keyword);
+          if (lrigTops.includes(srcNum)) add(srcNum, gk.keyword);
           continue;
         }
         const targetsAll = gk.target.count === 'ALL';
@@ -7059,6 +7143,7 @@ export function resolveForcedSigniAttack(
         if (eff.effectType !== 'CONTINUOUS') continue;
         const act = eff.action as import('../types/effects').ForceSigniAttackAction;
         if (act?.type !== 'FORCE_SIGNI_ATTACK') continue;
+        if (act.thisCardOnly) continue;   // そのシグニだけの強制＝`collectGainedForcedSigni`
         if ((act.targetOwner ?? 'opponent') !== wantOwner) continue;
         if (!checkActiveCondition(eff.activeCondition, holder, other, isHolderTurn, cardMap, hostNum)) continue;
         note(act.infectedOnly ?? false);
@@ -7088,6 +7173,19 @@ export function resolveForcedSigniAttack(
   scan(opponentState, viewerState, !isViewerTurn, false);
 
   return { forced, infectedOnly: forced && infectedOnly };
+}
+
+/** 🆕2026-12-22（§5.3 `O-605`・`WX16-047-E1`）＝「【常】：可能ならばアタックしなければならない。」を**得ている**シグニ（自分だけに掛かる強制）。 */
+export function collectGainedForcedSigni(
+  state: PlayerState, otherState: PlayerState, isOwnerTurn: boolean,
+  effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): string[] {
+  const removed = collectContinuousAbilitiesRemovedSigni(state, otherState, isOwnerTurn, effectsMap, cardMap, '常');
+  return fieldSigniStacks(state).flatMap(stack => {
+    const top = stack?.at(-1);
+    return top && survivingEffects(removed, top, grantedEffectsOf(state, top)).some(e => e.effectType === 'CONTINUOUS'
+      && e.action.type === 'FORCE_SIGNI_ATTACK' && !!e.action.thisCardOnly) ? [top] : [];
+  });
 }
 
 /**
@@ -7686,10 +7784,15 @@ export function collectContinuousAbilitiesRemovedSigni(
   // 相手フィールドのセンタールリグ由来 CONTINUOUS REMOVE_ABILITIES。
   // ルリグには facing を決めるシグニゾーン index が無いため count:'ALL' だけを扱う。
   // count:1 は既存の facing 規約の対象外とし、シグニ由来の走査だけに残す。
-  const otherLrigTop = otherState.field.lrig.at(-1);
+  // 🆕2026-12-22（§5.3 `O-605`・`WXDi-P16-044-E2`）＝相手のルリグが得ている「【常】：対戦相手のシグニの【自】能力は発動しない。」。
+  //   アイコン【自】の能力だけ（公式FAQ）＝種類を【自】に絞った問い合わせのときだけ答える（「能力を失った」ではない）。
+  if (abilityType === '自' && gainedStubsOfLrigs(otherState, state, !isOwnerTurn, 'BLOCK_OPP_SIGNI_AUTO', cardMap).length > 0) {
+    for (const stack of fieldSigniStacks(state)) { const t = stack?.at(-1); if (t) addLoss(removed, t, { t: Infinity, ng: true }); }
+  }
+
+  const otherLrigTop = otherState.lrig_abilities_disabled ? undefined : otherState.field.lrig.at(-1);
   if (otherLrigTop) {
-    for (const eff of (effectsMap.get(otherLrigTop) ?? [])) {
-      if (eff.effectType !== 'CONTINUOUS') continue;
+    for (const eff of lrigOwnContinuous(otherState, otherLrigTop, effectsMap)) {
       if ((eff.action as { type: string }).type !== RemoveAbilitiesType) continue;
       const act = eff.action as import('../types/effects').RemoveAbilitiesAction;
       if (act.keywords?.length) continue;
@@ -7701,12 +7804,44 @@ export function collectContinuousAbilitiesRemovedSigni(
         if (!top) continue;
         if (act.target.filter && (!matchesFilter(cardMap.get(top), act.target.filter)
           || !matchesStateFilter(state, targetZi, act.target.filter, cardMap))) continue;
-        if (!immuneTo(top, otherLrigTop)) addLoss(removed, top, { t: enteredAt(otherState, otherLrigTop), ng: !!act.noNewGain });
+        if (!immuneTo(top, otherLrigTop)) addLoss(removed, top, { t: eff.grantedAt ?? enteredAt(otherState, otherLrigTop), ng: !!act.noNewGain });
       }
     }
   }
 
   return removed;
+}
+
+/** ルリグの【常】＝効果表の分＋得た能力（`effectsMap` が合成前の表でも、付与の表から拾う）。 */
+function lrigOwnContinuous(state: PlayerState, num: string, effectsMap: Map<string, CardEffect[]>): CardEffect[] {
+  const base = effectsMap.get(num) ?? [];
+  const granted = grantedEffectsOf(state, num).filter(e => !base.includes(e));
+  return [...base, ...granted].filter(e => e.effectType === 'CONTINUOUS');
+}
+
+/**
+ * 🆕2026-12-22（§5.3 `O-605`・`WXEX2-03-E1`）＝相手のセンタールリグの【常】による能力の喪失のうち、場のシグニ以外：
+ *   `lrig`＝センタールリグ（「対戦相手のセンタールリグは能力を失う」）／`trash`＝トラッシュのシグニ（「場とトラッシュにあるシグニは能力を失う」）。
+ *   読み手は合成済みの効果表（`buildAugmentedEffectsMap`）と盤面の印。
+ */
+export function collectContinuousLossOutsideSigni(
+  state: PlayerState, otherState: PlayerState, isOwnerTurn: boolean, effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): { lrig?: LossStamp; trash: string[] } {
+  const out: { lrig?: LossStamp; trash: string[] } = { trash: [] };
+  const src = otherState.lrig_abilities_disabled ? undefined : otherState.field.lrig.at(-1);
+  if (!src) return out;
+  for (const eff of lrigOwnContinuous(otherState, src, effectsMap)) {
+    if (eff.action.type !== 'REMOVE_ABILITIES' || eff.action.keywords?.length || eff.action.target.owner !== 'opponent') continue;
+    const { target } = eff.action;
+    if (target.type !== 'LRIG' && !target.extraZones?.includes('trash')) continue;
+    if (!checkActiveCondition(eff.activeCondition, otherState, state, !isOwnerTurn, cardMap, src)) continue;
+    if (target.type === 'LRIG') {
+      out.lrig = mergeLoss(out.lrig, { t: eff.grantedAt ?? enteredAt(otherState, src), ng: !!eff.action.noNewGain });
+    } else {
+      out.trash = state.trash.filter(n => isSigniCard(cardMap.get(n)) && (!target.filter || matchesFilter(cardMap.get(n), target.filter)));
+    }
+  }
+  return out;
 }
 
 /**
@@ -8699,6 +8834,8 @@ export function leaveToTrashWindowApplies(
   victimState: PlayerState,
   victimNum: string,
   cardMap: Map<string, CardData>,
+  /** 🆕2026-12-22（§5.3 `O-605`）＝【常】で得ているキーワード能力を見る材料（`isOwnerTurn`＝場を離れるシグニの持ち主のターンか）。場を離れる**前**の盤面で渡す。 */
+  env?: { isOwnerTurn: boolean; effectsMap: Map<string, CardEffect[]>; effectivePowers?: Map<string, number> },
 ): boolean {
   const windows = declarer.leave_to_trash_windows ?? [];
   if (windows.length === 0) return false;
@@ -8712,7 +8849,8 @@ export function leaveToTrashWindowApplies(
   const lostAbilities = (victimState.abilities_removed ?? []).includes(victimNum)
     || (victimState.abilities_removed ?? []).includes(baseVictim);
   // 🔴2026-12-22（公式FAQ PR-289）＝印刷の能力が無いシグニでも、効果で能力を得ていれば「能力を持つ」（旧＝喪失した札でしか見ていなかった）。
-  const hasNoAbilities = (printedNoAbilities || lostAbilities) && !hasGainedAbility(victimNum, victimState);
+  const hasNoAbilities = (printedNoAbilities || lostAbilities) && !hasGainedAbility(victimNum, victimState)
+    && !(env && gainsKeywordAbilityContinuously(victimState, declarer, env.isOwnerTurn, victimNum, env.effectsMap, cardMap, env.effectivePowers));
   return windows.some(w => w.turnsRemaining > 0 && (!w.requiresNoAbilities || hasNoAbilities));
 }
 
@@ -8830,17 +8968,16 @@ export function collectIncreaseActCost(
   if (!isMyTurn) return 0; // カードの「相手ターン」条件 = 自分のターン中のみ
   const candidates: string[] = [
     ...fieldSigniStacks(opponentState).flatMap(s => s?.at(-1) ? [s.at(-1)!] : []),
-    ...(opponentState.field.lrig.at(-1) ? [opponentState.field.lrig.at(-1)!] : []),
+    // 🆕2026-12-22（§5.3 `O-605`・`WXDi-P15-033-E2`）＝アシストルリグが得た能力も数える。能力を失ったルリグは数えない。
+    ...lrigZoneTops(opponentState.field).filter((n): n is string => !!n && !lrigLossOf(opponentState, n)),
     ...activeKeyAbilitySources(opponentState),
   ];
-  // lrig_opp_act_cost_plus: GRANT_ABILITY_INNER_TEXT で付与されたコスト増加
-  let extra = (opponentState.lrig_opp_act_cost_plus ?? 0)
-    + (opponentState.lrig_opp_act_cost_plus_until_opp_turn ?? 0);
+  let extra = 0;
   for (const cn of candidates) {
     for (const eff of (effectsMap.get(cn) ?? [])) {
       if (eff.effectType !== 'CONTINUOUS') continue;
       const act = eff.action as import('../types/effects').StubAction;
-      if (act.type === 'STUB' && act.id === 'INCREASE_ACT_ABILITY_COST') extra += 1;
+      if (act.type === 'STUB' && act.id === 'INCREASE_ACT_ABILITY_COST') extra += act.oppActivateCostPlus ?? 1;
     }
   }
   return extra;

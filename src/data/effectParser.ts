@@ -32024,6 +32024,17 @@ function hoistTargetDeclarationBeforeOwnTurn(sourceText: string, action: EffectA
   return action;
 }
 
+/** `SIGNI_ATTACK_BAN.gained` を原文から刻む（§5.3 `O-605`）。 */
+function markGainedAttackBan(node: unknown, text: string): void {
+  if (!node || typeof node !== 'object') return;
+  const obj = node as Record<string, unknown>;
+  if (obj.type === 'SIGNI_ATTACK_BAN') {
+    if (obj.targetsStored && /それら?は「【常】：[^」]*アタックできない。?」を得る/.test(text)) obj.gained = 'card';
+    else if (!obj.targetsStored && /このルリグは「【常】：対戦相手は[^」]*アタックできない。?」を得る/.test(text)) obj.gained = 'lrig';
+  }
+  for (const v of Object.values(obj)) markGainedAttackBan(v, text);
+}
+
 export function parseCardEffects(card: CardData): CardEffect[] {
   // 🔑**印字キーワードコストは正規化前の原文で読む**（§5.3 `O-86`）＝UI（旧 regex）も
   //   `buildEffectsJson.ts` の重ねも `card.EffectText` そのものを見るので、ここだけ
@@ -32581,6 +32592,10 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     };
     for (const e of effects) suppressPartialTrashRecovery(e.action);
   }
+  // 🆕2026-12-22（§5.3 `O-605`）＝アタックの制限を**得る**形（「それは「【常】：…アタックできない。」を得る」）は能力＝付与の表へ。
+  //   「このターン、〜アタックできない」（能力ではない制限）と、プレイヤーが得る形（`WXDi-P11-005`）には刻まない。
+  const gainsBanText = /「【常】：[^」]*アタックできない。?」を得る/.test(card.EffectText ?? '');
+  if (gainsBanText) for (const e of effects) markGainedAttackBan(e.action, currentSourceText(e.effectId) ?? card.EffectText ?? '');
   for (const e of effects) {
     e.action = foldSuppressOnPlay(e.action);
     // §6.4 O-10: 離場置換「代わりにこの能力を失う。そうした場合、このシグニをダウンする。」を1宣言へ畳む。

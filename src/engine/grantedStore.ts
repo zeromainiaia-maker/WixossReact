@@ -6,7 +6,17 @@ import type { CardEffect, TriggerScope, EffectTiming } from '../types/effects';
  * 🆕2026-12-14（`WXK03-001` の公式 FAQ）＝「対象のセンタールリグは〜を得る」で得た能力（`boundLrig`）は、
  * そのルリグがセンタールリグでなくなったら（グロウなど）失う。変わらなければ同じ state を返す。
  */
-export function dropUnboundLrigGrants(state: PlayerState): PlayerState {
+export function dropUnboundLrigGrants(input: PlayerState): PlayerState {
+  // 🆕2026-12-22（§5.3 `O-605`）＝ルリグ自身に付いた能力（`granted_effects*`）も、そのルリグが一番上でなくなったら失う。
+  let state = input;
+  const tops = new Set([input.field.lrig.at(-1), input.field.assist_lrig_l?.at(-1), input.field.assist_lrig_r?.at(-1)]);
+  const below = new Set([...input.field.lrig, ...(input.field.assist_lrig_l ?? []), ...(input.field.assist_lrig_r ?? []), ...input.lrig_trash, ...input.lrig_deck]);
+  for (const store of ['granted_effects', 'granted_effects_until_opp_turn'] as const) {
+    const m = state[store];
+    const gone = Object.keys(m ?? {}).filter(n => below.has(n) && !tops.has(n));
+    if (gone.length === 0) continue;
+    state = { ...state, [store]: Object.fromEntries(Object.entries(m!).filter(([n]) => !gone.includes(n))) };
+  }
   const top = state.field.lrig.at(-1);
   const keep = (e: CardEffect) => !e.boundLrig || e.boundLrig === top;
   const a = state.lrig_granted_auto_effects, b = state.lrig_granted_auto_effects_until_opp_turn;
@@ -62,6 +72,16 @@ export function grantedEffectsOf(
   // 🆕2026-12-06（§5.8 `WX05-019`・公式FAQ⑪）＝**失った後に得た能力は残す**（「新たに得られない」付きは残さない）＝`abilityStamps.ts`。
   const pick = (map: Record<string, CardEffect[]> | undefined) => map?.[num] ?? (num === base ? undefined : map?.[base]) ?? [];
   return effectsSurvivingLoss([...pick(state.granted_effects), ...pick(state.granted_effects_until_opp_turn)], perCardLossOf(state, num));
+}
+
+/** 札（個体）に得た能力を積む（既定＝このターン）。時点は `stampAbilityRecords` が刻む。 */
+export function withGrantedEffect(
+  state: PlayerState, nums: string[], effect: CardEffect, store: 'granted_effects' | 'granted_effects_until_opp_turn' = 'granted_effects',
+): PlayerState {
+  if (nums.length === 0) return state;
+  const granted = { ...(state[store] ?? {}) };
+  for (const n of nums) granted[n] = [...(granted[n] ?? []), effect];
+  return { ...state, [store]: granted };
 }
 
 export interface GrantedStoreWatcher {

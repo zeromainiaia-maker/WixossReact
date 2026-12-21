@@ -140,7 +140,7 @@ import { resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewind
 import { applyRefreshState } from '../src/engine/refresh';
 import { clearUntilOppTurnEffects } from '../src/screens/battle/untilOppTurn';
 import { guardAlternativeClassCandidates } from '../src/screens/battle/guard';
-import { consumeNextDamagePrevention, resolveTurnEndPreventionMill } from '../src/screens/battle/damagePrevention';
+import { consumeNextDamagePrevention } from '../src/screens/battle/damagePrevention';
 import { buildOptionalCostPayload, optionalCostOptions } from '../src/screens/battle/optionalCostUi';
 import { buildRearrangeSigniArrangement } from '../src/screens/battle/rearrangeSigniUi';
 import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, selectTargetSkipAllowed } from '../src/screens/battle/effectInteractionSelection';
@@ -198,6 +198,9 @@ import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
 import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, lrigColorClash, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
 import { dropUnboundLrigGrants, grantedEffectsOf } from '../src/engine/grantedStore';
+import { gainedStub, gainedStubsOf, collectGainedForcedSigni } from '../src/engine/effectEngine';
+/** 「他のシグニ2体を場からトラッシュに置かないかぎりアタックできない」を得た状態（§5.3 `O-605`＝付与の表）。 */
+const gainedFieldTrashBan = (num: string) => ({ granted_effects: { [num]: [gainedStub('GOLDEN-BAN', { type: 'STUB', id: 'GAINED_ATTACK_BAN', gainedBan: { unlessPayFieldTrash: 2 } } as import('../src/types/effects').StubAction)] } });
 import { collectForcedTargets, collectGrantedFromAcce, collectGrantedFromSoul, collectGrantedFromUnderSigni, collectConvertEnergyColors, collectOppTurnArtsCostReductions } from '../src/engine/effectEngine';
 import { isEnergyImmuneByOpponent, isTrashImmuneByOpponent, movableTrashCandidates, trapIconEffectOf, oppZoneMoveBlocked } from '../src/engine/execUtils';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../src/engine/execUtils';
@@ -314,7 +317,7 @@ import { collectReturnableAssistLrigTops } from '../src/engine/assistLrig';
 import { getSigniAttackKeywordState } from '../src/screens/battle/signiAttackKeywords';
 import { perCardLossOf } from '../src/engine/abilityStamps';
 import { resolveTurnEndFacedownReturns, resolveSecondMainFacedownReturns, moveFieldSigniFacedown, scheduleTurnEndFacedownReturns } from '../src/engine/facedownSigni';
-import { attackFieldTrashCost, canPayAttackFieldTrashCost, clearAttackFieldTrashCosts, payAttackFieldTrashCost } from '../src/screens/battle/attackFieldTrashCost';
+import { attackFieldTrashCost, canPayAttackFieldTrashCost, payAttackFieldTrashCost } from '../src/screens/battle/attackFieldTrashCost';
 import { applyForcedTurnEnd, clearEndingPlayerTurnState, TURN_SCOPED_STATE_FIELDS, activateTurnStartScopedState, clearAttackPhaseScopedState, clearMainPhaseScopedState, clearTurnEndScopedState, closeSpellCheckZone, consumeFreeGrowThisTurn, consumeSpellNegationThisTurn, consumeGuardAltLoseAbility } from '../src/screens/battle/turnScopedState';
 import { consumeActivateCostZero } from '../src/screens/battle/turnScopedState';
 import { resolveTurnEndHandReturn } from '../src/screens/battle/turnEndHandReturn';
@@ -20721,6 +20724,107 @@ test('§5.8 WX13-034 マンモ：付与した【自】はアタックしたシ�
   const r = finish(run(e!.effect.action, { ...c, effectsMap }), c);
   ok(r.otherState.field.signi.some(z => z?.includes(high)) && !r.otherState.field.signi.some(z => z?.includes(low)), '🔴自身（5000）より低い3000だけをバニッシュ');
 }));
+// 🆕2026-12-22（§5.3 `O-605`）＝得た能力を**付与の表**に載せ、盤面の計算がそこから読む。
+//   旧＝`GRANT_LRIG_ABILITY`（プレイヤー単位の表）に入れた【常】をパワー・キーワード・能力の喪失の計算が読まず、使っても何も起きなかった。
+const liveO605 = (card: string, id: string) => effectsMap.get(card)!.find(e => e.effectId === id)!;
+test('§5.3 O-605：ルリグが得た【常】が盤面に効き、ルリグが能力を失う・場から外れると消える', () => withSavedCursor(() => {
+  const vanilla = 'WD01-013', oppV = 'WD01-013';
+  const cm = new InstanceMap(cardMap) as unknown as Map<string, CardData>;
+  const solve = (card: string, id: string, turn: boolean, assist: boolean, op: Partial<Parameters<typeof mkState>[0]> = {}) => {
+    const src = card + '#s';
+    const me = mkState({ signi: [vanilla + '#a', null, null], lrig: [assist ? 'WD01-001#c' : src] });
+    if (assist) me.field.assist_lrig_l = [src];
+    const ctx = { ...mkCtx({}, {}, src), ownerState: me, otherState: mkState({ signi: [oppV + '#b', null, null], lrig: ['WD01-001#o'], ...op }), cardMap: cm, isOwnerTurn: turn } as ExecCtx;
+    return finish(executeEffect(liveO605(card, id), ctx), ctx);
+  };
+  const board = (own: PlayerState, other: PlayerState, turn: boolean) => {
+    const bs = { host_id: 'h', guest_id: 'g', active_user_id: turn ? 'h' : 'g', turn_phase: 'ATTACK_SIGNI', host_state: own, guest_state: other } as unknown as BattleStateRow;
+    const em = buildAugmentedEffectsMapO550({ bs, baseEffectsMap: new InstanceMap(effectsMap), cardMap: cm, userId: 'h' });
+    return { em, power: (n: string) => calcFieldPowers(own, other, turn, em, cm, 'ATTACK_SIGNI').get(n), kw: (n: string) => collectContinuousGrantedKeywords(own, other, turn, em, cm)[n] ?? [] };
+  };
+  for (const [card, id, assist, delta] of [['WXDi-P11-038', 'WXDi-P11-038-E1', true, 10000], ['WXDi-CP02-026', 'WXDi-CP02-026-E1', true, 5000], ['WXDi-P03-016', 'WXDi-P03-016-E2', false, 5000]] as const) {
+    const r = solve(card, id, true, assist);
+    const base = parseInt(cardMap.get(vanilla)!.Power!, 10);
+    eq(board(r.ownerState, r.otherState, true).power(vanilla + '#a'), base + delta, `🔴${id}: 味方のシグニのパワー`);
+    const late = { ...r.ownerState, field: { ...r.ownerState.field, signi: [[vanilla + '#a'], [vanilla + '#late'], null] } } as PlayerState;
+    eq(board(late, r.otherState, true).power(vanilla + '#late'), base + delta, `🔴${id}: 後から場に出たシグニにも効く（公式FAQ WXDi-P03-016）`);
+    const src = card + '#s';
+    const gone = dropUnboundLrigGrants(assist ? { ...r.ownerState, field: { ...r.ownerState.field, assist_lrig_l: [src, 'WD01-001#n'] } } : { ...r.ownerState, field: { ...r.ownerState.field, lrig: [src, 'WD01-001#n'] } });
+    eq(board(gone, r.otherState, true).power(vanilla + '#a'), base, `🔴${id}: 得たルリグが一番上でなくなれば効かない`);
+  }
+  {
+    const r = solve('WXDi-P11-038', 'WXDi-P11-038-E2', false, true);
+    ok(board(r.ownerState, r.otherState, false).kw(vanilla + '#a').some(k => k.startsWith('シャドウ')), '🔴WXDi-P11-038-E2: 相手のターンに味方のシグニが【シャドウ】を得る');
+  }
+  { // WXEX2-03＝相手の場・トラッシュのシグニ、センタールリグが能力を失う（【常】＝後から場に出たシグニにも）
+    const abled = 'WD01-009', lrigAbled = findCard(c => c.Type === 'ルリグ' && (effectsMap.get(c.CardNum) ?? []).length > 0);
+    const r = solve('WXEX2-03', 'WXEX2-03-E1', true, false, { signi: [abled + '#b', null, null], lrig: [lrigAbled + '#o'] });
+    const opp = { ...r.otherState, trash: [abled + '#t'], hand: [abled + '#h'] } as PlayerState;
+    const none = board(r.ownerState, opp, true).em;   // 場に＜天使＞も＜古代兵器＞もない＝【常】の条件を満たさない
+    ok((none.get(lrigAbled + '#o') ?? []).length > 0 && (none.get(abled + '#t') ?? []).length > 0, '🔴条件を満たさないのに能力を失う');
+    const cls = (k: string) => findCard(c => isSigni(c) && (c.CardClass ?? '').includes(k));
+    r.ownerState = { ...r.ownerState, field: { ...r.ownerState.field, signi: [[cls('天使') + '#x'], [cls('古代兵器') + '#y'], null] } };
+    const { em } = board(r.ownerState, opp, true);
+    ok((effectsMap.get(abled) ?? []).length > 0, '前提：能力を持つシグニ');
+    eq((em.get(lrigAbled + '#o') ?? []).length, 0, '🔴相手のセンタールリグは能力を失う');
+    eq((em.get(abled + '#t') ?? []).length, 0, '🔴相手のトラッシュのシグニは能力を失う');
+    ok((em.get(abled + '#h') ?? []).length > 0, '手札のシグニは失わない');
+    ok(collectContinuousAbilitiesRemovedSigni(opp, r.ownerState, false, em, cm).has(abled + '#b'), '🔴相手の場のシグニは能力を失う');
+  }
+}));
+
+test('§5.3 O-605：得た「可能ならばアタックしなければならない」「アタックできない」は能力を失えば消える', () => withSavedCursor(() => {
+  const A = 'WD01-013#a', B = 'WD01-013#b';
+  const cm = new InstanceMap(cardMap) as unknown as Map<string, CardData>;
+  const ctx = { ...mkCtx({ signi: ['WX16-047', null, null] }, { signi: [A, B, null] }, 'WX16-047'), cardMap: cm } as ExecCtx;
+  ctx.otherState = { ...ctx.otherState, field: { ...ctx.otherState.field, signi_virus: [1, 0, 0] } } as PlayerState;
+  const r = finish(executeEffect(liveO605('WX16-047', 'WX16-047-E1'), ctx), ctx);
+  const forced = (s: PlayerState) => [...collectGainedForcedSigni(s, r.ownerState, true, effectsMap as Map<string, CardEffect[]>, cm)];
+  eq(forced(r.otherState).join(), A, '🔴感染状態のシグニだけが得る');
+  eq(forced({ ...r.otherState, abilities_removed: [A] }).length, 0, '🔴能力を失えば強制されない');
+  // 相手のルリグが得た「対戦相手は中央のシグニゾーンにあるシグニでアタックできない」
+  const lr = 'WX24-P1-038';
+  const c2 = mkCtx({ lrig: [lr] }, { signi: [null, SIGNI, SIGNI_L1] }, lr);
+  const b = finish(executeEffect(liveO605(lr, 'WX24-P1-038-E2'), c2), c2);
+  const banned = (def: PlayerState, n: string) => signiAttackBanCost(b.otherState, n, cardMap as Map<string, CardData>, undefined, { defender: def, effectsMap: effectsMap as Map<string, CardEffect[]> }) === null;
+  ok(banned(b.ownerState, SIGNI) && !banned(b.ownerState, SIGNI_L1), '🔴中央だけアタックできない');
+  ok(!banned({ ...b.ownerState, lrig_abilities_disabled: true }, SIGNI), '🔴ルリグが能力を失えば解ける');
+  ok(!!b.ownerState.granted_effects?.[lr] || !!b.ownerState.granted_effects_until_opp_turn?.[lr], 'ルリグが得た能力として載る（「能力取得」の印）');
+}));
+
+test('§5.3 O-605：アタック制限を「得る」と書く効果だけ能力として扱う（parser）', () => {
+  const kinds = (num: string) => [...JSON.stringify(parseCardEffects(cardMap.get(num)!)).matchAll(/"gained":"(card|lrig)"/g)].map(m => m[1]);
+  for (const n of ['WX24-P1-038', 'WXDi-P03-027', 'WXDi-P13-031', 'WXDi-P16-034']) ok(kinds(n).includes('lrig'), `🔴${n}: ルリグが得る`);
+  for (const n of ['WX11-012', 'WX24-P1-041', 'WX24-P2-047', 'WX24-P3-049', 'WX24-P4-001', 'WXDi-P03-036', 'WXDi-P05-022', 'WXDi-P05-033']) ok(kinds(n).includes('card'), `🔴${n}: 対象のカードが得る`);
+  for (const n of ['WDK09-001', 'SP38-003', 'WX10-024', 'WX24-P3-014', 'WX24-P4-039', 'WX25-P2-010', 'WX25-CP1-050', 'WXDi-P08-030', 'WXDi-P11-005', 'WXK10-011']) eq(kinds(n).length, 0, `🔴${n}: 能力ではない制限（またはプレイヤーが得る）`);
+});
+
+test('§5.3 O-605：「能力を持たない」は【常】で得たキーワード能力も見る（場を離れる場合の置換・使用コスト）', () => withSavedCursor(() => {
+  const plain = findCard(c => isSigni(c) && matchesFilter(c, { noAbilities: true }));
+  const giver = findCard(c => isSigni(c) && c.CardNum !== plain);
+  const em = new Map([[giver, [{ effectId: 'G', effectType: 'CONTINUOUS', duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL',
+    action: { type: 'GRANT_KEYWORD', target: { type: 'SIGNI', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ' } }, keyword: 'ランサー', duration: 'PERMANENT' } } as CardEffect]]]);
+  const cm = cardMap as Map<string, CardData>;
+  const declarer = { ...mkState({}), leave_to_trash_windows: [{ turnsRemaining: 1, requiresNoAbilities: true }] } as PlayerState;
+  const alone = mkState({ signi: [plain, null, null] }), given = mkState({ signi: [plain, giver, null] });
+  const env = { isOwnerTurn: false, effectsMap: em };
+  ok(leaveToTrashWindowApplies(declarer, alone, plain, cm, env), '前提：能力を持たないシグニには掛かる');
+  ok(!leaveToTrashWindowApplies(declarer, given, plain, cm, env), '🔴【常】で【ランサー】を得ているシグニに掛かっている');
+  const terms = effectsMap.get('WX21-Re01')!.flatMap(e => e.cost?.costScaling ?? []);
+  const cost = (op: PlayerState) => applyCostScalingTerms('《白》×２', terms, mkState({}), op, cm, em);
+  ok(cost(alone) !== '《白》×２', '前提：能力を持たないシグニ1体ぶん減る');
+  const two = (s: PlayerState) => ({ ...s, field: { ...s.field, signi: s.field.signi.map(z => z?.[0] === giver ? [giver] : z) } });
+  eq(cost(two(given)), '《白》×２', '🔴【常】で能力を得ているシグニを「能力を持たない」と数えている');
+}));
+
+test('§5.3 O-605：場のアシストルリグの印刷の【自】「あなたのアタックフェイズ開始時」が1回だけ誘発する', () => withSavedCursor(() => {
+  for (const n of ['WXDi-P05-030', 'WXDi-P07-026']) {
+    const me = mkState({}); me.field.assist_lrig_r = [n];
+    eq(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', me, mkState({})).filter(e => e.cardNum === n).length, 1, `🔴${n}`);
+    eq(cttEntries(trigCtx(GUEST, GUEST), 'ON_ATTACK_PHASE_START', mkState({}), me).filter(e => e.cardNum === n).length, 0, `${n}: 相手のアタックフェイズでは誘発しない`);
+  }
+}));
+
 test('§5.3 O-604：得た「【常】：アタックできない。」「【常】：バニッシュされない。」も能力＝「能力を持たない」に数えない・「新たに得られない」で止まる・能力を失えば消える／「このターン、〜できない」は能力ではない（公式FAQ PR-289・WX11-038）', () => withSavedCursor(() => {
   const em = effectsMap as Map<string, CardEffect[]>;
   const plain = findCard(c => c.Type === 'シグニ' && (c.EffectText ?? '').trim() === '-' && (c.BurstText ?? '').trim() === '-');
@@ -24353,7 +24457,7 @@ test('signiAttackGate: 場トラッシュコストは支払い済み再入で再
   // fieldTrashCostAlreadyPaid を渡さないと「もう払えない」でアタックが黙って消える。
   const attacker: PlayerState = {
     ...mkState({ signi: [SIGNI, null, null] }),
-    signi_attack_field_trash_costs: { [SIGNI]: 2 },
+    ...gainedFieldTrashBan(SIGNI),
   };
   const def = mkState({});
   const common = { attacker, defender: def, attackerNum: SIGNI, effectsMap, cardMap: cardMap as Map<string, CardData> };
@@ -24362,7 +24466,7 @@ test('signiAttackGate: 場トラッシュコストは支払い済み再入で再
   // 他のシグニ2体がいれば通常経路でも可
   const payable: PlayerState = {
     ...mkState({ signi: [SIGNI, SIGNI_P3000, SIGNI_P12000] }),
-    signi_attack_field_trash_costs: { [SIGNI]: 2 },
+    ...gainedFieldTrashBan(SIGNI),
   };
   eq(signiAttackBlockReason({ ...common, attacker: payable }), null, '他のシグニ2体を払えるならアタック可能');
 }));
@@ -36471,7 +36575,7 @@ test('§6.3 A群: WX24-P4-006 はダウンした相手ルリグ未満レベル�
 
 test('§6.3 A群: WXDi-D07-007 は防いだ回数だけターン終了時ミル能力を得る', () => {
   const assist = 'WXDi-D07-007#1';
-  const owner = mkState({}); owner.field.assist = [assist];
+  const owner = mkState({}); owner.field.assist_lrig_l = [assist];
   const eff = mergeManualEffects('WXDi-D07-007', effectsMap.get('WXDi-D07-007') ?? []).find(e => e.effectId === 'WXDi-D07-007-E1')!;
   const ctx = { ...mkCtx({}, {}, assist), ownerState: owner };
   const r = finish(executeEffect(eff, ctx), ctx);
@@ -36479,11 +36583,14 @@ test('§6.3 A群: WXDi-D07-007 は防いだ回数だけターン終了時ミル�
   if (!r.done) return;
   const once = consumeNextDamagePrevention(r.ownerState, { type: 'lrig' })!;
   const twice = consumeNextDamagePrevention(once, { type: 'signi', level: 1 })!;
-  eq(once.turn_end_mill_count, 5, '1回防御で5枚ミル能力を1つ得る');
-  eq(twice.turn_end_mill_count, 10, '2回防御で能力を2つ得る（合計10枚）');
-  const end = resolveTurnEndPreventionMill({ ...twice, deck: Array.from({ length: 12 }, (_, i) => `D#${i}`), trash: [] });
-  eq(end.milled.length, 10, 'ターン終了時に重複した2能力ぶん10枚を実際にミル');
-  eq(end.state.trash.length, 10, 'ミルした10枚がトラッシュへ移動');
+  // 🆕2026-12-22（§5.3 `O-605`）＝能力として**このルリグが得る**（公式FAQ＝2回防げば【自】2つ・順に発動）。旧＝合計枚数をターン終了処理で直接落としていた。
+  const mills = (s: PlayerState) => (s.granted_effects?.[assist] ?? []).map(e => (e.action as { type: string; count?: number }).type + (e.action as { count?: number }).count);
+  eq(mills(once).join(), 'MILL5', '1回防御で5枚ミル能力を1つ得る');
+  eq(mills(twice).join(), 'MILL5,MILL5', '2回防御で能力を2つ得る');
+  const endMills = collectTurnTriggers({ hostId: 'h', guestId: 'g', activeUserId: 'h', turnPhase: 'END', genId: () => 'tid',
+    cardMap: new Map(cardMap).set(assist, cardMap.get('WXDi-D07-007')!) as Map<string, CardData>,
+    effectsMap: new Map(effectsMap).set(assist, twice.granted_effects![assist]) }, 'ON_TURN_END', twice, mkState({})).entries.filter(e => e.effect?.effectId.includes('DAMAGE-MILL'));
+  eq(endMills.length, 2, 'アシストが得た【自】2つがターン終了時に誘発する');
   ok(!consumeNextDamagePrevention(twice, { type: 'signi', level: 1 }), '3回目は防がない');
 });
 
@@ -40688,7 +40795,7 @@ test('(l) 引用能力3件は rawText no-op ではなく内側能力を保持', 
   const p11j = JSON.stringify(p11);
   const cpj = JSON.stringify(cp);
   const p02j = JSON.stringify(p02);
-  ok(p11j.includes('"abilities":[{"effectId":"WXDi-P11-038-E2-GRANT"'), 'P11: 付与【常】がnest済み');
+  ok(p11j.includes('"effect":{"effectId":"WXDi-P11-038-E2-GRANT"'), 'P11: 付与【常】がnest済み');
   ok(p11j.includes('"keyword":"シャドウ"'), 'P11: 内側はシャドウ付与');
   ok(cpj.includes('"effectId":"WX26-CP1-005-E1-GRANT"'), 'CP1-005: 付与【自】がnest済み');
   ok(cpj.includes('"timing":["ON_ATTACK_SIGNI"]') && cpj.includes('"position":"bottom"'), 'CP1-005: アタック時デッキ下');
@@ -44953,8 +45060,15 @@ test('lxxxiii wave 4: live target handoff keeps the chosen other SIGNI and exclu
 
   const cp02 = run(live('WXDi-CP02-066', 'WXDi-CP02-066-E1').action,
     mkCtx({ signi: ['WXDi-CP02-066', ba[1], null] }, {}, 'WXDi-CP02-066'));
-  ok(cp02.ownerState.banish_redirect_by_source_nums?.includes(ba[1]), 'WXDi-CP02-066: other is redirect source');
-  ok(!cp02.ownerState.banish_redirect_by_source_nums?.includes('WXDi-CP02-066'), 'WXDi-CP02-066: source is not redirect source');
+  // 🆕2026-12-22（§5.3 `O-605`）＝選んだシグニが【常】を**得る**（付与の表）。
+  eq((cp02.ownerState.granted_effects?.[ba[1]] ?? []).map(e => e.action.type).join(), 'BANISH_REDIRECT', 'WXDi-CP02-066: other gains the redirect');
+  ok(!cp02.ownerState.granted_effects?.['WXDi-CP02-066'], 'WXDi-CP02-066: source does not gain it');
+  // 🔴2026-12-22＝GRANT_EFFECT だけ「他の」を読んでいなかった（候補に効果元が入る）。live の全効果で固定する。
+  for (const es of effectsMap.values()) for (const e of es) if (e.action.type === 'GRANT_EFFECT' && e.action.target?.filter?.excludeSelf && e.action.target.count === 1) {
+    const src = e.effectId.replace(/-E\d+$/, '');
+    const r = executeEffect({ ...e, condition: undefined, activeCondition: undefined }, mkCtx({ signi: [src, null, null] }, {}, src));
+    ok(r.done && !r.ownerState.granted_effects?.[src], `🔴${e.effectId}: 効果元自身に付与できてしまう`);
+  }
 
   const ancient = [...cardMap.values()].find(c => isSigni(c) && c.CardClass?.includes('古代兵器') && c.CardNum !== 'WXK10-067')!.CardNum;
   const k10 = run(live('WXK10-067', 'WXK10-067-E1').action,
@@ -47013,7 +47127,10 @@ test('アタック税（《無》×N）: live の action を通しで実行す�
     const e = (effectsMap.get(num) ?? []).find(x => x.effectId === effectId)!;
     const ctx = mkCtx({}, { signi: [SIGNI_P3000, null, null], lrig: [LRIG] }, SIGNI);
     const r = finish(executeEffect(e, ctx), ctx);
-    return ((r.otherState as PlayerState).signi_attack_bans_this_turn ?? []);
+    // 🆕2026-12-22（§5.3 `O-605`）＝制限は**対象のカードが得た能力**（付与の表）として載る。
+    ok(!(r.otherState as PlayerState).signi_attack_bans_this_turn, `${num}: 能力ではない制限の側へは載せない`);
+    return Object.entries((r.otherState as PlayerState).granted_effects ?? {}).flatMap(([n, effs]) => effs.map(x => ({
+      appliesTo: n === LRIG ? 'LRIG' as const : 'SIGNI' as const, cardNums: [n], unlessPayColorless: (x.action as StubAction).gainedBan?.unlessPayColorless })));
   };
   const cases: [string, string, number, 'LRIG' | 'SIGNI'][] = [
     ['WX11-012', 'WX11-012-E1', 3, 'SIGNI'],          // センタールリグが＜タマ＞でないので else 枝＝×3
@@ -51094,9 +51211,10 @@ test('§6.3 E WX24-P2-010-E1: 他のシグニ2体トラッシュで対象シグ�
   const [target, target2, untargeted] = [SIGNI_L1, SIGNI_L2, SIGNI_L3];
   const applyCtx = mkCtx({}, { signi: [target, target2, untargeted] }, 'WX24-P2-010');
   const applied = finish(executeEffect(effect!, applyCtx), applyCtx);
-  eq(attackFieldTrashCost(applied.otherState, target), 2, '対象1体目だけに解除コストを予約する');
-  eq(attackFieldTrashCost(applied.otherState, target2), 2, '対象2体目だけに解除コストを予約する');
-  eq(attackFieldTrashCost(applied.otherState, untargeted), 0, '対象外シグニは無条件でアタックできる');
+  const banEnv = { defender: applied.ownerState, effectsMap: effectsMap as Map<string, CardEffect[]> };
+  eq(attackFieldTrashCost(applied.otherState, target, cardMap, banEnv), 2, '対象1体目だけに解除コストを予約する');
+  eq(attackFieldTrashCost(applied.otherState, target2, cardMap, banEnv), 2, '対象2体目だけに解除コストを予約する');
+  eq(attackFieldTrashCost(applied.otherState, untargeted, cardMap, banEnv), 0, '対象外シグニは無条件でアタックできる');
 
   const payable: PlayerState = {
     ...applied.otherState,
@@ -51108,8 +51226,8 @@ test('§6.3 E WX24-P2-010-E1: 他のシグニ2体トラッシュで対象シグ�
     },
     trash: [],
   };
-  ok(canPayAttackFieldTrashCost(payable, target, cardMap), '他のシグニが2体なら支払ってアタックできる');
-  const paid = payAttackFieldTrashCost(payable, target, [1, 2], cardMap);
+  ok(canPayAttackFieldTrashCost(payable, target, cardMap, banEnv), '他のシグニが2体なら支払ってアタックできる');
+  const paid = payAttackFieldTrashCost(payable, target, [1, 2], cardMap, banEnv);
   ok(!!paid, '正しい2ゾーンの支払いが成立する');
   eq(paid?.state.field.signi[0]?.at(-1), target, 'アタッカー自身は「他の」支払いから除外する');
   eq(paid?.state.field.signi[1], null, '支払い1体目が場を離れる');
@@ -51123,11 +51241,11 @@ test('§6.3 E WX24-P2-010-E1: 他のシグニ2体トラッシュで対象シグ�
     ...payable,
     field: { ...payable.field, signi: [[target], [target2], null] },
   };
-  ok(!canPayAttackFieldTrashCost(shortState, target, cardMap), '他のシグニが1体以下なら支払えずアタックできない');
-  eq(payAttackFieldTrashCost(shortState, target, [1], cardMap), null, '不足支払いでは盤面を変更しない');
+  ok(!canPayAttackFieldTrashCost(shortState, target, cardMap, banEnv), '他のシグニが1体以下なら支払えずアタックできない');
+  eq(payAttackFieldTrashCost(shortState, target, [1], cardMap, banEnv), null, '不足支払いでは盤面を変更しない');
 
-  const cleared = clearAttackFieldTrashCosts(payable);
-  eq(attackFieldTrashCost(cleared, target), 0, 'ターン終了後は対象別制限が消える');
+  const cleared = clearTurnEndScopedState(payable);
+  eq(attackFieldTrashCost(cleared, target, cardMap, banEnv), 0, 'ターン終了後は対象別制限が消える');
 
   // 支払いは効果ではなくコスト。ON_TRASH は byCostOrEffect=true / byEffectCause=false、
   // ON_LEAVE_FIELD は causeOwnerId=undefined の正規 collector 経路で収集できることを固定する。
@@ -54926,10 +55044,16 @@ test('§6.4 O-31: 「対戦相手のシグニの【自】能力は発動しな�
   // ⚠こちらは**無条件で発動しない**原文＝ハードブロックが正（`SPDi43-01-E2` の支払い回避型とは別軸）。
   const e = (effectsMap.get('WXDi-P16-044') ?? []).find(x => x.effectId === 'WXDi-P16-044-E2')!;
   const r = run(e.action, mkCtx({ lrig: ['WXDi-P16-044'] }, {}, 'WXDi-P16-044'));
-  ok((r.ownerState.blocked_actions ?? []).includes('BLOCK_OPP_SIGNI_AUTO'),
-    '🔴相手シグニ【自】の停止が engine に届いていない');
-  ok((r.otherState.blocked_actions ?? []).includes('BLOCK_OWN_SIGNI_AUTO:NEXT_TURN'),
-    '次の相手ターンぶんの予約も積む');
+  const cm = cardMap as Map<string, CardData>;
+  // 🆕2026-12-22（§5.3 `O-605`）＝**ルリグが得た能力**として読む（旧＝両プレイヤーの `blocked_actions`＝ルリグが能力を失っても残った）。
+  const stopped = (own: PlayerState, turn: boolean) => {
+    const opp = mkState({ signi: [SIGNI, null, null] });
+    return collectContinuousAbilitiesRemovedSigni(opp, own, turn, effectsMap as Map<string, CardEffect[]>, cm, '自').has(SIGNI);
+  };
+  ok(stopped(r.ownerState, false), '🔴相手シグニ【自】の停止が engine に届いていない');
+  ok(stopped(clearTurnEndScopedState(r.ownerState), true), '次の相手ターンの間も続く');
+  ok(!stopped({ ...r.ownerState, lrig_abilities_disabled: true }, false), 'ルリグが能力を失えば止まらない');
+  ok(!stopped(dropUnboundLrigGrants({ ...r.ownerState, field: { ...r.ownerState.field, lrig: ['WXDi-P16-044', 'WD01-001'] } }), false), '別のルリグにグロウすれば止まらない');
 });
 
 // ── §6.4 O-38 続き544：相手シグニ【自】の「支払えば通る」回避 ─────────────────────────────
@@ -54941,30 +55065,23 @@ test('§6.4 O-38: SPDi43-01-E2 はハードブロックではなく支払いゲ�
     '🔴ハードブロックへ戻っている（原文より強い近似）');
   ok(!(r.otherState.blocked_actions ?? []).includes('BLOCK_OWN_SIGNI_AUTO:NEXT_TURN'),
     '🔴ハードブロックへ戻っている（次ターンぶん）');
-  // 宣言者に当ターンぶん／相手に次ターン予約＝旧マーカーとまったく同じ2スロットの持ち方
-  ok((r.ownerState.blocked_actions ?? []).includes('PAY_GATE_OPP_SIGNI_AUTO:無'),
-    '🔴支払いゲートが engine に届いていない');
-  ok((r.otherState.blocked_actions ?? []).includes('PAY_GATE_OWN_SIGNI_AUTO:無:NEXT_TURN'),
-    '次の相手ターンぶんの予約も積む（「次の対戦相手のターン終了時まで」）');
+  const cm = cardMap as Map<string, CardData>;
   // 宣言 → 消費の橋渡し（`resolveStackNext` の choke point が読むのと同じ関数で確かめる）
-  eq(findSigniAutoPayGate(r.otherState, r.ownerState)?.join(','), '無', '🔴宣言が choke point に届いていない');
-  eq(findSigniAutoPayGate(r.ownerState, r.otherState), null, '宣言者自身のシグニには掛からない');
+  eq(findSigniAutoPayGate(r.otherState, r.ownerState, cm)?.join(','), '無', '🔴宣言が choke point に届いていない');
+  eq(findSigniAutoPayGate(r.ownerState, r.otherState, cm), null, '宣言者自身のシグニには掛からない');
+  eq(findSigniAutoPayGate(r.otherState, clearTurnEndScopedState(r.ownerState), cm)?.join(','), '無', '次の対戦相手のターンの間も続く');
+  eq(findSigniAutoPayGate(r.otherState, { ...r.ownerState, lrig_abilities_disabled: true }, cm), null, 'ルリグが能力を失えば掛からない');
 });
 
 test('§6.4 O-38: 支払いゲートの向き＝宣言者自身のシグニ【自】には掛からない', () => {
   const cm = cardMap as Map<string, CardData>;
-  const markers = { declarer: 'PAY_GATE_OPP_SIGNI_AUTO:無', opponentNextTurn: 'PAY_GATE_OWN_SIGNI_AUTO:無:NEXT_TURN' };
-  const declarer: PlayerState = { ...mkState({}), blocked_actions: [markers.declarer] };
+  const gate = gainedStub('GOLDEN-GATE', { type: 'STUB', id: 'OPP_SIGNI_AUTO_PAY_GATE', autoPayGateColors: ['無'] } as import('../src/types/effects').StubAction);
+  const declarer: PlayerState = { ...mkState({ lrig: ['SPDi43-01'] }), granted_effects_until_opp_turn: { 'SPDi43-01': [gate] } };
   const victim: PlayerState = mkState({});
   // 相手（victim）の【自】を解決するとき＝掛かる
-  eq(findSigniAutoPayGate(victim, declarer)?.join(','), '無', '🔴宣言者の相手に掛かっていない');
+  eq(findSigniAutoPayGate(victim, declarer, cm)?.join(','), '無', '🔴宣言者の相手に掛かっていない');
   // 宣言者自身の【自】を解決するとき＝掛からない（原文は「**対戦相手の**シグニの【自】能力」）
-  eq(findSigniAutoPayGate(declarer, victim), null, '🔴宣言者自身のシグニまで止めている');
-  // `:NEXT_TURN` 予約は**まだ効かない**（相手のターン開始時に接尾辞が外れて有効になる）
-  const reserved: PlayerState = { ...mkState({}), blocked_actions: [markers.opponentNextTurn] };
-  eq(findSigniAutoPayGate(reserved, mkState({})), null, '🔴予約がその場で効いている（1ターン早い）');
-  eq(findSigniAutoPayGate({ ...reserved, blocked_actions: ['PAY_GATE_OWN_SIGNI_AUTO:無'] }, mkState({}))?.join(','), '無',
-    '接尾辞が外れたら有効');
+  eq(findSigniAutoPayGate(declarer, victim, cm), null, '🔴宣言者自身のシグニまで止めている');
   // 対象は**シグニ（レゾナ含む）の【自】**だけ＝ルリグ/【起】は素通り
   const auto: CardEffect = { effectId: 't', effectType: 'AUTO', timing: ['ON_PLAY'], action: { type: 'DRAW', owner: 'self', count: 1 } as EffectAction, duration: 'INSTANT', mandatory: true, parseStatus: 'AUTO' };
   const signiNum = [...cm.values()].find(c => c.Type === 'シグニ')!.CardNum;
@@ -55039,12 +55156,10 @@ test('§6.4 O-25: 引用付与が「引用内のコスト節」に化けてい�
   eq(JSON.stringify(sub.cost?.lrigDown), JSON.stringify({ count: 1, level: 2 }),
     '🔴コスト「アップ状態のレベル２のルリグ１体をダウン」がルリグ側に載っていない');
   eq((sub.action as Extract<EffectAction, { type: 'UP' }>).target.type, 'LRIG', '本体はこのルリグをアップ');
-  // ⚠同居の E2（MANUAL・旧 `-E1b`）は **期間つきの即時 POWER_MODIFY** で近似したまま＝`calcFieldPowers` が
-  //   付与ストアを読まないため（§6.4 O-25(d) の境界整理待ち）。構造化に倒すと +5000 が死ぬ。
-  //   🔴**2026-09-06 に実際に踏んだ**＝`O-93` で手書きを消して parser の `GRANT_LRIG_ABILITY` に任せたら
-  //     この golden が落ちて気づいた（**smoke も fuzz も census も緑のまま**）。⇒ id だけ揃えて中身は近似を維持。
+  // 🆕2026-12-22（§5.3 `O-605`）＝E2 は**このルリグが得る能力**（付与の表）＝後から出たシグニにも効く（公式FAQ）。
+  //   ⚠parser の `GRANT_LRIG_ABILITY`（プレイヤー単位の表）へ戻すと、パワー計算が読まないので +5000 が死ぬ。
   const e2 = (effectsMap.get('WXDi-P03-016') ?? []).find(x => x.effectId === 'WXDi-P03-016-E2')!;
-  eq(e2.action.type, 'POWER_MODIFY', 'E2 は近似のまま（構造化すると効かなくなる）');
+  eq(e2.action.type, 'GRANT_EFFECT', 'E2 はルリグが得る【常】');
 });
 
 test('§6.4 O-25(b): 全文再パースの受け皿から構造化済みの付与へ（WXDi-P15-055-E3）', () => {
@@ -62129,14 +62244,14 @@ test('O-49 バニッシュ先変更: 防御側の語彙がアタッカー側に�
   // 防御側に新語彙が足されてアタッカー側が追従しなければ、固定件数の更新ではなく集合差で落ちる。
   const vocabularyOf = (block: string): string[] => {
     const found = new Set<string>();
-    for (const m of block.matchAll(/(?<!\.)\.(?!\.)(banish[_A-Za-z0-9]*|opp_signi_energy_to_deck_bottom|frozenBanishToDeckBottom|frozenLeaveToTrash)\b/g)) found.add(m[1]);
+    for (const m of block.matchAll(/(?<!\.)\.(?!\.)(banish[_A-Za-z0-9]*|frozenBanishToDeckBottom|frozenLeaveToTrash)\b/g)) found.add(m[1]);
     for (const m of block.matchAll(/\b(isSelected[A-Za-z0-9]*BanishRedirect|banishRedirect[A-Za-z0-9]*|collectFrozenBanishOverrides)\s*\(/g)) found.add(m[1]);
     for (const m of block.matchAll(/'([A-Z][A-Z0-9_]*(?:BANISH|FROZEN|EXILE)[A-Z0-9_]*)'/g)) found.add(m[1]);
     if (/\bisShoot\b/.test(block)) found.add('isShoot');
     return [...found].sort();
   };
   const defenderVocabulary = vocabularyOf(defender)
-    .filter(v => v !== 'isShoot' && v !== 'opp_signi_energy_to_deck_bottom');
+    .filter(v => v !== 'isShoot');
   const attackerVocabulary = vocabularyOf(attacker);
   eq(attackerVocabulary.join(','), defenderVocabulary.join(','),
     `ミラー除外後の語彙集合が一致 attacker=${attackerVocabulary.join(',')} defender=${defenderVocabulary.join(',')}`);
@@ -62168,7 +62283,6 @@ test('O-49 バニッシュ先変更: 防御側の語彙がアタッカー側に�
   ok(attacker.includes('checkActiveCondition(acAll(eff)!, myS, opS, true'),
     '被バニッシュ自身の離場置換はisOwnerTurn=true');
   ok(!attacker.includes('isShoot'), '【シュート】はアタッカー側にミラーしない');
-  ok(!attacker.includes('opp_signi_energy_to_deck_bottom'), 'live 0のデッキ下フラグはミラーしない');
   ok(!attacker.includes('isSelectedPowerZeroBanishRedirect'), 'パワー0専用選択はバトル敗北に配線しない');
   ok(src.includes('banishedMyCardNum && banishedMyWentToTrash'), 'ON_TRASH は実際の行き先フラグを共有');
   ok(src.includes('energy: anyMyRedirect ? newMyState.energy : [...newMyState.energy, myTopNum]'),
@@ -67613,7 +67727,7 @@ test('段2 Sheet3① 契約: A5/C2/C3 は実装済み（据置解除・過剰側
   //   受け皿は `RemoveAbilitiesAction.target.extraZones`（`effectExecutor.ts` の候補プール拡張）。
   //   🔴**`allZones` へ流用しない**＝あれは手札・エナまで巻き込む過剰実行。
   const a5 = manualEffect('WXEX2-03', 'WXEX2-03-E1');
-  const a5g = (a5.action as Extract<EffectAction, { type: 'GRANT_LRIG_ABILITY' }>).abilities;
+  const a5g = (a5.action as SequenceAction).steps.map(s => (s as import('../src/types/effects').GrantEffectAction).effect!);
   eq(a5g.length, 2, 'A5: 引用能力2本が両方とも載る（旧＝1本目だけで2本目が丸ごと不発）');
   const a5second = a5g[1]!.action as Extract<EffectAction, { type: 'REMOVE_ABILITIES' }>;
   eq(a5second.target.allZones, undefined, '🔴A5: allZones へ流用しない（手札・エナまで能力を失う過剰実行になる）');
@@ -70804,7 +70918,7 @@ test('索引C 2026-09-02: O-203 「レゾナとしても扱う」は参照側で
   ok(json.includes('UNTIL_OPP_TURN_END'), 'パワー+10000 は次の相手ターン終了時まで');
   const self = findCard(c => isSigni(c));
   const base = mkState({ signi: [self, null, null] });
-  const marked: PlayerState = { ...base, treated_as_resona_until_opp_turn: [self] } as PlayerState;
+  const marked: PlayerState = { ...base, granted_effects_until_opp_turn: { [self]: [gainedStub('GOLDEN-RESONA', { type: 'STUB', id: 'TREATED_AS_RESONA' } as import('../src/types/effects').StubAction)] } } as PlayerState;
   const cm = cardMap as Map<string, CardData>;
   // 🔵レゾナ指定のフィルタに当たる
   eq(fieldCandidates(marked, { cardType: 'レゾナ' }, cm).length, 1, '🔵レゾナとして参照できる');
@@ -71269,7 +71383,7 @@ test('索引B 2026-09-02: O-222 engine＝ban が張られ、ルリグ側だけ�
   eq(bans3[0].appliesTo, 'LRIG', 'fixedCardNums 経路でも LRIG 側');
 }));
 
-test('索引B 2026-09-02: O-222 UI＝lrigAttackBanCost が fieldTrash を返し、シグニ側は過少へ倒す', () => withSavedCursor(() => {
+test('索引B 2026-09-02: O-222 UI＝ルリグ・シグニとも ban の fieldTrash を返す', () => withSavedCursor(() => {
   const cm = cardMap as Map<string, CardData>;
   const oppLrig = findCard(c => c.Type === 'ルリグ');
   const sig = SIGNI_L2;
@@ -71284,10 +71398,8 @@ test('索引B 2026-09-02: O-222 UI＝lrigAttackBanCost が fieldTrash を返し�
   eq(lrigCost?.fieldTrash, 1, 'ルリグ ban の fieldTrash が出る');
   eq(lrigCost?.colorless, 0, '《無》は0');
 
-  // 🔴シグニ側＝**支払いUI が無い軸なので `null`（アタック不可）へ倒す**（無言で無視しない）。
-  //   ⚠live 母集団は0（parser はルリグ対象のときだけこの軸を出す）＝再発防止のガード。
-  eq(signiAttackBanCost(withBan({ cardNums: [sig], unlessPayFieldTrash: 1 }), sig, cm), null,
-    'シグニ ban にこの軸が載ったら過少側（アタック不可）へ倒す');
+  // シグニ側＝🆕2026-12-22（§5.3 `O-605`）から同じ軸を返す（支払いは `attackFieldTrashCost.ts`＝`WX24-P2-010`「他のシグニ２体」）。
+  eq(signiAttackBanCost(withBan({ cardNums: [sig], unlessPayFieldTrash: 1 }), sig, cm)?.fieldTrash, 1, 'シグニ ban の fieldTrash も出る');
 
   // ban が無ければ全軸0（形は同じ＝呼び出し元は戻り値の形だけを見る規約）。
   const none = lrigAttackBanCost(mkState({ lrig: [oppLrig] }), oppLrig, cm);
@@ -82380,9 +82492,12 @@ test('第246 engine WXDi-P14-040-E2: センターを除く相手アシストル�
 
 test('第246 engine WXDi-P15-033-E2: 起動コスト増加は次の相手ターン終了境界でだけ消える', () => withSavedCursor(() => {
   const effect = findEffectDeep(effectsMap.get('WXDi-P15-033') ?? [], 'WXDi-P15-033-E2')!;
-  const armed = run(effect.action, mkCtx({}, {}, 'WXDi-P15-033')).ownerState;
-  eq(collectIncreaseActCost(armed, true, new Map()), 1, '期限内は《無×1》増加');
-  eq(collectIncreaseActCost(clearUntilOppTurnEffects(armed), true, new Map()), 0, '反転: 次の相手ターン終了で解除');
+  const armed = run(effect.action, mkCtx({ lrig: ['WXDi-P15-033'] }, {}, 'WXDi-P15-033')).ownerState;
+  // 画面の合成済み効果表＝付与の表（`granted_effects_until_opp_turn`）が載っている。
+  const armedMap = new Map(Object.entries(armed.granted_effects_until_opp_turn ?? {}));
+  eq(collectIncreaseActCost(armed, true, armedMap), 1, '期限内は《無×1》増加');
+  eq(collectIncreaseActCost({ ...armed, lrig_abilities_disabled: true }, true, armedMap), 0, 'ルリグが能力を失えば増えない（§5.3 `O-605`）');
+  eq(Object.keys(clearUntilOppTurnEffects(armed).granted_effects_until_opp_turn ?? {}).length, 0, '反転: 次の相手ターン終了で解除');
 }));
 
 test('第246 engine WXDi-P14-083-E1: 対象不在では捨てず、対象ありでは同じ対象だけをバニッシュ', () => withSavedCursor(() => {
@@ -87525,14 +87640,15 @@ test('O-362① E2E: 同一ターンは2倍、ターン境界後は素の－値�
     'ターン境界後の場レベルgrantは素の－1000');
 }));
 
-test('O-362① WXK08-049-E2 E2E: 付与型【常】も同じターン限定ストアを使い境界で失効', () => withSavedCursor(() => {
+test('O-362① WXK08-049-E2 E2E: 対象のシグニが得る【常】＝能力を失えば消え、境界でも失効', () => withSavedCursor(() => {
   const target = 'WD01-013#o362-grant';
   const ctx = mkCtx({ signi: ['WXK08-049', null, null] }, { signi: [target, null, null] }, 'WXK08-049');
   const result = run(liveEff('WXK08-049', 'WXK08-049-E2').action, ctx);
-  eq(JSON.stringify(result.otherState.double_power_minus_targets_this_turn), JSON.stringify([target]),
-    '付与型【常】の対象も同じストアへ載る');
-  eq(clearTurnEndScopedState(result.otherState).double_power_minus_targets_this_turn, undefined,
-    '「ターン終了時まで」の付与型も同じ境界で失効');
+  const has = (s: PlayerState) => gainedStubsOf(s, result.ownerState, false, target, 'SELF_POWER_MINUS_DOUBLED', cardMap as Map<string, CardData>).length;
+  eq(has(result.otherState), 1, '対象のシグニが能力として得る');
+  eq(result.otherState.double_power_minus_targets_this_turn, undefined, '「このターン、あなたの効果によって」の側へは載せない');
+  eq(has({ ...result.otherState, abilities_removed: [target] }), 0, '能力を失えば消える');
+  eq(has(clearTurnEndScopedState(result.otherState)), 0, '「ターン終了時まで」の付与型も同じ境界で失効');
 }));
 
 test('O-362② live/fresh: LIFE_BURST_DOUBLE 2効果は「次に」の有無をpayloadで区別する', () => {
@@ -89540,9 +89656,8 @@ test('WX22-Re20-E1・WXEX1-04-E2 live: 能力を得るのは場にいるシグ�
   const r = executeAction(choose.choices[1].action, c);
   ok(r.done, '終わる');
   if (r.done) {
-    const bans = r.otherState.signi_attack_bans_this_turn ?? [];
-    eq(bans.length, 1, '禁止が1つ');
-    eq((bans[0]?.cardNums ?? []).join(','), A, '🔴場にいて効果を受けるシグニだけ（後から出たシグニ・耐性のあるシグニは含まない）');
+    const got = Object.entries(r.otherState.granted_effects ?? {}).filter(([, es]) => es.some(e => (e.action as StubAction).id === 'GAINED_ATTACK_BAN')).map(([n]) => n);
+    eq(got.join(','), A, '🔴場にいて効果を受けるシグニだけ（後から出たシグニ・耐性のあるシグニは含まない）');
   }
   ok(JSON.stringify(effectsMap.get('WXEX1-04')!.find(e => e.effectId === 'WXEX1-04-E2')!.action).includes('"grantToFieldSigni":true'), 'WXEX1-04-E2 も同じ形');
 }));
@@ -91940,7 +92055,8 @@ test('§5.3 O-477: チェックゾーンは「手札以外の領域」の1つ（
   const signi = findCard(c => isSigni(c));
   const st0 = mkState({ signi: [null, null, null] });
   // ⚠`mkState` の既定デッキには全カードが入っているので、**チェックゾーンだけに居る**盤面を作る。
-  const st: PlayerState = { ...st0, deck: st0.deck.filter(n => n !== signi), hand: st0.hand.filter(n => n !== signi) };
+  const without = (z: string[]) => z.filter(n => n !== signi);
+  const st: PlayerState = { ...st0, deck: without(st0.deck), hand: without(st0.hand), trash: without(st0.trash), energy: without(st0.energy), life_cloth: without(st0.life_cloth) };
   const before: PlayerState = { ...st, field: { ...st.field, check: signi } };
   eq(detectPlacedFromZone(before, signi), 'check', '🔴チェックゾーンを field と誤判定している');
   const before2: PlayerState = { ...st, field: { ...st.field, check_rest: [signi] } };
@@ -97480,7 +97596,6 @@ test('§5.7 S-5d 第3段 画面に材料・ルール処理を書き戻さない�
   }
   ok(!battle.includes('const augMap = new InstanceMap'), '🔴augmented 効果表の本体が画面に書き戻されている');
   ok(materials.includes('const augMap = new InstanceMap'), '移設先に augmented 効果表の本体が無い');
-  ok(!battle.includes('lrig_attack_phase_power_down_per_signi'), '🔴有効パワーの本体が画面に書き戻されている');
   // ② ルール処理8本＝本体は移設先。画面に残るのは委譲の1行だけ（指紋は `RuleCheckMemo`）。
   for (const fn of ['const triggerPendingCrash = async', 'const checkAndBanishPowerZero = async',
     'const checkAndApplyContMutations = async', 'const checkDeferredRefreshRule = async',
@@ -100513,10 +100628,12 @@ test('§5.6 C-13 レゾナのカットインを CPU が使う（出す先・支�
   const LRIG_C13 = findCard(c => c.Type === 'ルリグ' && (parseInt(c.Limit ?? '0', 10) || 0) >= 5);
   const budgetC13 = { lrigLevel: 5, lrigLimit: 12, fieldSigniTotal: 0 };
 
+  // 手札・エナの埋め草は効果を持たないシグニに決め打ち（POOL の並びしだいで別のカットインを引くため・2026-12-22 に実際に引いた）。
+  const fillC13 = allCardsC13.filter(c => isSigni(c) && matchesFilter(c, { noAbilities: true }) && !(c.CardClass ?? '').includes('宇宙')).slice(0, 11).map(c => c.CardNum);
   const pickC13 = (o: { budget?: typeof budgetC13 | null; hand?: string[]; energy?: string[] } = {}) => {
     const cpu = {
-      ...mkState({ lrig: [LRIG_C13] }), lrig_deck: [RESONA.replace(/B$/, 'A'), RESONA], energy: o.energy ?? fill(8),   // 表もルリグデッキに（2026-11-30 両面レゾナ）
-      hand: o.hand ?? [uchu[0], uchu[1], ...fill(3)],
+      ...mkState({ lrig: [LRIG_C13] }), lrig_deck: [RESONA.replace(/B$/, 'A'), RESONA], energy: o.energy ?? fillC13.slice(0, 8),   // 表もルリグデッキに（2026-11-30 両面レゾナ）
+      hand: o.hand ?? [uchu[0], uchu[1], ...fillC13.slice(8, 11)],
     } as PlayerState;
     const human = mkState({});
     const budget = o.budget === undefined ? budgetC13 : o.budget;

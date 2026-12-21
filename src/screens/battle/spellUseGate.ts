@@ -68,7 +68,7 @@ export function computeSpellEffectiveCost(p: {
       cardMap.get(op.field.lrig.at(-1) ?? '')?.Color ?? '',
       myLrigCard ? parseInt(myLrigCard.Level ?? '0') : 0, cardMap,
       payer.lrigNameAliases, undefined,
-      { oppState: op, cardCostReplacements: my.card_cost_replacements, paidOptionalDiscard: p.paidOptionalDiscard },
+      { oppState: op, cardCostReplacements: my.card_cost_replacements, paidOptionalDiscard: p.paidOptionalDiscard, effectsMap: p.effectsMap },
       costScalingOf(card.CardNum, p.effectsMap), costReplacementOf(card.CardNum, p.effectsMap)),
     'スペル', card.Color, payer.costModsForMy);
   // 次スペルコスト軽減（`WX04-008`《白×2》減）を適用

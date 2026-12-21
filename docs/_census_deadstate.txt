@@ -1,22 +1,22 @@
 # PlayerState の「書かれるだけで読まれない」キー（§5.3 `O-226` の一般化）
 # ⚠候補出しであって判定ではない＝動的アクセスは数えられない。1件ずつ grep で消費地点を確かめること。
 
-PlayerState のキー: 443
+PlayerState のキー: 435
 🔴 書きあり・読み 0: 0
 
 
 ## 参考：書き込みの多い順（上位40）
-  2013 読 / 119 書  energy
-  1733 読 /  87 書  deck
-  4587 読 /  78 書  field
-  2403 読 /  77 書  hand
-  2034 読 /  73 書  trash
-   291 読 /  37 書  lrig_deck
+  2019 読 / 119 書  energy
+  1729 読 /  87 書  deck
+  4601 読 /  78 書  field
+  2400 読 /  77 書  hand
+  2037 読 /  75 書  trash
+   292 読 /  37 書  lrig_deck
     60 読 /  33 書  temp_power_mods
-   250 読 /  32 書  lrig_trash
+   251 読 /  32 書  lrig_trash
    145 読 /  22 書  coins
    361 読 /  20 書  actions_done
-   118 読 /  19 書  blocked_actions
+   113 読 /  19 書  blocked_actions
    218 読 /  18 書  life_cloth
      9 読 /  14 書  pending_banish_substitute
    139 読 /  13 書  keyword_grants
@@ -39,10 +39,10 @@ PlayerState のキー: 443
      1 読 /   8 書  signi_attack_cancelled_by_own
     14 読 /   7 書  story_overrides
      5 読 /   7 書  crash_cause
-     4 読 /   7 書  turn_end_mill_count
      2 読 /   7 書  turn_end_return_to_lrig_deck
      3 読 /   7 書  last_summoned_resonas
      2 読 /   7 書  crash_to_trash_instead
      5 読 /   7 書  declared_choose_count
      9 読 /   7 書  declared_spell_targets
     18 読 /   7 書  pending_signi_battle
+    20 読 /   7 書  lrig_upkeep_condition

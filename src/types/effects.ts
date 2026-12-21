@@ -4593,9 +4593,16 @@ export interface SigniAttackBanAction {
    *   （1体も選ばなければ全シグニがアタック不可＝原文どおり）。
    */
   exceptTargetsStored?: boolean;
-  /** 《無》×N を支払えばアタックできる（払えないときだけ禁止）。 */
+  /**
+   * 🆕2026-12-22（§5.3 `O-605`）＝アタックの制限を**能力として得る**形（「それは「【常】：…アタックできない。」を**得る**」）。
+   *   'card'＝対象のカードが得る／'lrig'＝効果元のルリグが得る（「このルリグは「【常】：対戦相手は…アタックできない。」を得る」）。
+   *   付与の表（`granted_effects`）に載せる＝能力の喪失で消え、「新たに得られない」で得られず、「能力を持つ」に数える。
+   *   無い＝「このターン、〜アタックできない」＝能力ではない制限（`signi_attack_bans_this_turn`）。
+   */
+  gained?: 'card' | 'lrig';
   /** 🆕2026-12-04＝「対戦相手のすべてのシグニは『…アタックできない。』を得る」＝使った時点で場にいるシグニだけ（効果を受けないシグニは除く・公式FAQ `WX22-Re20`）。 */
   grantToFieldSigni?: boolean;
+  /** 《無》×N を支払えばアタックできる（払えないときだけ禁止）。 */
   unlessPayColorless?: number;
   /**
    * 手札をN枚捨てればアタックできる（`SP38-003-E1`「（アタックするごとに捨てる）」）。
@@ -4605,9 +4612,7 @@ export interface SigniAttackBanAction {
   /**
    * 🆕**場のシグニをN体トラッシュに置けばアタックできる**（§5.3 `O-222`・`WX24-P3-049-E1`
    * 「【常】：あなたのシグニ１体を場からトラッシュに置かないかぎりアタックできない。」）。
-   * ⚠**`BlockActionAction.attackCost.fieldTrash` とは別軸**＝あちらは
-   *   `execBlockAction` の**シグニ分岐だけ**が消費する（`signi_attack_field_trash_costs`）。
-   *   こちらは ban 側に載るので `appliesTo:'LRIG'`（ルリグのアタック）でも効く。
+   * シグニが得る「**他の**シグニN体」は `BlockActionAction.attackCost.fieldTrash`（`execBlockAction`）＝積む先は同じ付与の表。
    * ⚠**アタックするごとに払う**（`unlessPayHandDiscard` と同じ＝ban は消費しない）。
    */
   unlessPayFieldTrash?: number;
@@ -5148,6 +5153,8 @@ export interface ForceSigniAttackAction {
   targetOwner: Owner;
   infectedOnly?: boolean; // 感染状態のシグニのみを強制対象とする（WX16-047等）
   duration?: 'NEXT_TURN'; // 省略時は即時（このターン）、NEXT_TURN は対象側 state へ予約
+  /** 🆕2026-12-22（§5.3 `O-605`）＝得た【常】の中身（`GRANT_EFFECT` の `effect`）＝その能力を持つシグニだけを強制する。 */
+  thisCardOnly?: boolean;
   /**
    * 🆕2026-10-21（§5.3 `O-545`）＝**選んだシグニだけ**を強制する（無い＝持ち主の全シグニ）。`WXDi-P13-035-E2`。
    * `count` 体を選ぶ（`'ALL'` かつ `upTo`＝好きな数）。`chooser:'opponent'`＝**対象の持ち主が選ぶ**。
@@ -6080,6 +6087,10 @@ export interface StubAction {
    * 🔴旧 `STUB{GRANT_ABILITY_INNER_TEXT}` は**引用文に4本の regex を当てて**どのフラグかを決めていた
    *   （`O-60` A群）。表に無い言い回しは**無言 no-op** になる静かな上限だった。
    */
+  /** `DOUBLE_OWN_POWER_MINUS`＝対象のシグニが能力として**得る**（`WXK08-049-E2`）。無い＝「このターン、あなたの効果によって〜」。 */
+  gained?: boolean;
+  /** `GAINED_ATTACK_BAN`／`GAINED_OPP_ATTACK_BAN`（得た能力・engine が付与の表に積む）＝制限の中身。 */
+  gainedBan?: import('./index').SigniAttackBan;
   /** `LRIG_GAIN_OPP_SIGNI_AUTO_PAY_GATE`＝相手シグニの【自】は指定コストを払わないかぎり何もしない。 */
   autoPayGateColors?: string[];
   /** `LRIG_GAIN_OPP_ACTIVATE_COST_UP`＝対戦相手のカードの【起】能力の使用コストが《無×N》増える。 */
@@ -7925,6 +7936,11 @@ export interface CardEffect {
   effectType: EffectType;
   /** 🆕2026-12-06（§5.8 `WX05-019`）＝効果で得た能力の、得た時点（`engine/abilityStamps.ts`）。印刷の能力には無い。 */
   grantedAt?: number;
+  /**
+   * 🆕2026-12-22（§5.3 `O-605`）＝`granted_effects`（ターン終了時に消える付与の表）に**あと何ターン残すか**（2＝「次の対戦相手のターン終了時まで」）。
+   *   対戦相手のカードが得た能力は `granted_effects_until_opp_turn`（持ち主の次のターン開始時に消える）では1ターン短い。減らすのは `clearTurnEndScopedState`。
+   */
+  grantedTurns?: number;
 
   // COPY_LRIG_NAME_ABILITY 等で他カードからコピーされた効果の場合、元カード番号を保持する。
   // テキスト駆動の STUB（GUARD_ALTERNATIVE_COST 等）が元カードの EffectText を解決するために使う。

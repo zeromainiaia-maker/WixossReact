@@ -168,7 +168,7 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
   //   全経路（人間/CPU・シグニの【自】）をここで包める。収集側（`triggerCollect` の42箇所に散った
   //   `BLOCK_OWN_SIGNI_AUTO` フィルタ）に支払い分岐は差し込めない。
   const autoPayGate = isSigniAutoAbility(entry.effect, entry.cardNum, deps.cardMap)
-    ? findSigniAutoPayGate(ownerState, otherState) : null;
+    ? findSigniAutoPayGate(ownerState, otherState, ctx.cardMap) : null;
   const effectToRun = autoPayGate ? wrapSigniAutoPayGate(entry.effect, autoPayGate) : entry.effect;
   let result = executeEffect(effectToRun, ctx);
   // デッキ0枚→リフレッシュ（効果解決後）。ターンプレイヤーの2回目リフレッシュならその後ターン終了。

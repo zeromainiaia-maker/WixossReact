@@ -26719,7 +26719,8 @@ async function v14QueryBattleState(page) {
       fieldAcce: s.field?.signi_acce ?? [null, null, null],
       signiDown: s.field?.signi_down ?? [false, false, false],
       turnEndFacedownReturns: s.turn_end_facedown_signi_returns ?? [],
-      attackFieldTrashCosts: s.signi_attack_field_trash_costs ?? {},
+      // 🆕2026-12-22（§5.3 `O-605`）＝制限は得た能力として付与の表にある。
+      attackFieldTrashCosts: Object.fromEntries(Object.entries(s.granted_effects ?? {}).map(([n, es]) => [n, es.find(e => e.action?.id === 'GAINED_ATTACK_BAN')?.action.gainedBan.unlessPayFieldTrash])),
       hand: s.hand ?? [], trash: s.trash ?? [], energy: s.energy ?? [], deck: s.deck ?? [], life: s.life_cloth ?? [],
       lrig: s.field?.lrig ?? [], lrigDeck: s.lrig_deck ?? [], lrigTrash: s.lrig_trash ?? [],
       actionsDone: s.actions_done ?? [], gameActionsDone: s.game_actions_done ?? [],
@@ -26924,10 +26925,12 @@ const V14_ATK = 'WX01-053#8101';
 const V14_ATK_PAY_A = 'WD01-013#8102';
 const V14_ATK_PAY_B = 'WX01-083#8103';
 const V14_ATK_DEFENDERS = ['WX01-053#8121', 'WX01-053#8122', 'WX01-053#8123'];
+const v14FieldTrashBan = num => ({ [num]: [{ effectId: 'WX24-P2-010-E1-GAINED', effectType: 'CONTINUOUS', duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL', grantedAt: 1,
+  action: { type: 'STUB', id: 'GAINED_ATTACK_BAN', gainedBan: { unlessPayFieldTrash: 2, label: '他のシグニ2体トラッシュ' } } }] });
 const V14_ATK_POS_SPEC = {
   hostSet: {
     'field.lrig': ['WD01-001#8100'], 'field.signi': [[V14_ATK], [V14_ATK_PAY_A], [V14_ATK_PAY_B]],
-    'field.signi_down': [false, false, false], 'field.check': null, 'signi_attack_field_trash_costs': { [V14_ATK]: 2 },
+    'field.signi_down': [false, false, false], 'field.check': null, 'granted_effects': v14FieldTrashBan(V14_ATK),
     'hand': [], 'energy': [], 'trash': [], 'life_cloth': v14Life(8110), 'actions_done': [],
   },
   guestSet: {
@@ -26996,16 +26999,16 @@ scenarios.v14AttackFieldTrashOneHidesAction = {
 const V14_CPU_ATK = 'WX01-053#8141';
 const V14_CPU_PAY_A = 'WD01-013#8142';
 const V14_CPU_PAY_B = 'WX01-083#8143';
-const V14_CPU_DEFENDERS = ['WX01-053#8151', 'WX01-053#8152', 'WX01-053#8153'];
+// アタッカーの正面（ゾーン2）は空ける＝CPU は正面に勝てない相手がいるアタックに解除コストを払わない（2026-12-22）。
+const V14_CPU_DEFENDERS = ['WX01-053#8151', 'WX01-053#8152'];
 const V14_CPU_ATK_SPEC = {
   hostSet: {
-    'field.lrig': ['WX03-006#8140'], 'field.signi': [['WX01-053#8151'], ['WX01-053#8152'], ['WX01-053#8153']],
-    'temp_power_mods': [{ cardNum: 'WX01-053#8153', delta: 20000 }], 'field.check': null,
+    'field.lrig': ['WX03-006#8140'], 'field.signi': [['WX01-053#8151'], ['WX01-053#8152'], null], 'field.check': null,
     'hand': [], 'energy': [], 'trash': [], 'life_cloth': v14Life(8160),
   },
   guestSet: {
     'field.lrig': ['WX03-008#8191'], 'field.signi': [[V14_CPU_ATK], [V14_CPU_PAY_A], [V14_CPU_PAY_B]],
-    'field.signi_down': [false, false, false], 'field.check': null, 'signi_attack_field_trash_costs': { [V14_CPU_ATK]: 2 },
+    'field.signi_down': [false, false, false], 'field.check': null, 'granted_effects': v14FieldTrashBan(V14_CPU_ATK),
     'hand': [], 'energy': [], 'trash': [], 'life_cloth': v14Life(8170), 'actions_done': [],
   },
   top: { active: 'cpu', turn_phase: 'ATTACK_SIGNI', turn_count: 3 },
@@ -30516,7 +30519,7 @@ order.push('v67LrigDownAbilityActuallyDownsAndBlocksSecondUse');
 // ── V-67 END ──
 
 // ── §7 V-65（続き544・O-38「相手シグニ【自】の支払えば通る回避」）──
-// `blocked_actions` へ `PAY_GATE_OPP_SIGNI_AUTO:無`（`blockAction.ts` の signiAutoPayGateMarkers）を
+// 相手のルリグが得た能力（付与の表の `OPP_SIGNI_AUTO_PAY_GATE`・`blockAction.ts` の findSigniAutoPayGate が読む）を
 // guest 側へ直接注入する（SPDi43-01 を実際に撃つ手順を省略＝ゲートが「宣言済みで有効」な状態を作る）。
 // host の WXK04-028（【自】《ターン１回》：エナチャージをしたとき、エナチャージ１）を
 // WX01-049（【起】《ダウン》：デッキ最上をエナへ）で発火させ、
@@ -30536,7 +30539,8 @@ const v65PayGateSpec = {
   },
   guestSet: {
     'field.lrig': ['WD01-001#9990'], 'field.signi': [null, null, null], 'field.check': null,
-    'blocked_actions': ['PAY_GATE_OPP_SIGNI_AUTO:無'],
+    'granted_effects_until_opp_turn': { 'WD01-001#9990': [{ effectId: 'SPDi43-01-E2-GAINED', effectType: 'CONTINUOUS', duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL', grantedAt: 1,
+      action: { type: 'STUB', id: 'OPP_SIGNI_AUTO_PAY_GATE', autoPayGateColors: ['無'] } }] },
     'hand': [], 'energy': [],
   },
   top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
@@ -62495,6 +62499,40 @@ scenarios.o604SigniLostAttackBan = {
     return { pass: !got[0] && got[1] && !got[2], detail };
   },
 };
+// 2026-12-22（`O-605`）＝ルリグが得た【常】が盤面に効く（味方のシグニのパワー＋5000・相手の中央のシグニはアタックできない）。能力を失えばどちらも消える。
+const o605Granted = (id, action) => [{ effectId: id, effectType: 'CONTINUOUS', duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL', grantedAt: 1, action }];
+const o605Spec = lost => ({
+  hostSet: {
+    'field.lrig': ['WD05-001#36401'], 'field.lrig_down': false, 'field.signi': [['WD05-013#36402'], ['WD05-013#36403'], null], 'field.signi_down': [false, false, false],
+    'field.check': null, hand: [], energy: [], 'actions_done': [], ...(lost ? { lrig_abilities_disabled: true, ability_stamps: { lrig_loss: 5 } } : {}),
+    granted_effects: { 'WD05-001#36401': o605Granted('WXDi-P03-016-E2-granted', { type: 'POWER_MODIFY', target: { type: 'SIGNI', owner: 'self', count: 'ALL', filter: { cardType: 'シグニ' } }, delta: 5000 }) },
+  },
+  guestSet: {
+    'field.lrig': ['WD03-001#36406'], 'field.signi': [null, null, null], 'field.check': null, hand: [], life_cloth: ['WD01-013#36407', 'WD01-013#36408'],
+    ...(lost ? { lrig_abilities_disabled: true, ability_stamps: { lrig_loss: 5 } } : {}),
+    granted_effects_until_opp_turn: { 'WD03-001#36406': o605Granted('WX24-P1-038-E2-GAINED', { type: 'STUB', id: 'GAINED_OPP_ATTACK_BAN', gainedBan: { zones: [1] } }) },
+  },
+  top: { active: 'host', turn_phase: 'ATTACK_SIGNI', turn_count: 2 },
+});
+for (const lost of [false, true]) {
+  const name = lost ? 'o605LrigGainedLost' : 'o605LrigGained';
+  scenarios[name] = {
+    title: `O-605 ルリグが得た【常】${lost ? '＝能力を失えば消える' : 'が盤面に効く'}（パワー・アタックのボタン・印）`,
+    spec: o605Spec(lost),
+    async drive(page, H) {
+      await page.waitForTimeout(2500);
+      await page.screenshot({ path: `scratchpad-verify/${name}.png` });
+      const text = async id => (await page.getByTestId(id).innerText()).replace(/\s+/g, ' ');
+      const [zone, my, op] = [await text('my-signi-zone-0'), await text('my-lrig-slot-center'), await text('op-lrig-slot-center')];
+      const left = await o604HasAttack(page, H, 'my-signi-zone-0'), center = await o604HasAttack(page, H, 'my-signi-zone-1');
+      const printed = 3000, power = lost ? printed : printed + 5000;
+      const mark = lost ? '能力消去' : '能力取得';
+      const detail = `パワー欄「${zone}」（期待${power}）／左のアタック:${left}（期待true）／中央:${center}（期待${lost}）／印 自「${my}」相手「${op}」（期待${mark}だけ）`;
+      const markOk = t => t.includes(mark) && !t.includes(lost ? '能力取得' : '能力消去');
+      return { pass: zone.replace(/,/g, '').includes(String(power)) && left && center === lost && markOk(my) && markOk(op), detail };
+    },
+  };
+}
 scenarios.o604LrigLostAttackBan = {
   title: 'O-604 能力を失ったルリグは得ていた「アタックできない」も失い、アタックできる',
   spec: o604Spec('ATTACK_LRIG', 3),
@@ -62518,6 +62556,7 @@ scenarios.o604LrigRestrictionStays = {
     return { pass: !v, detail: `ボタン=${v}（期待false）` };
   },
 };
+order.push('o605LrigGained', 'o605LrigGainedLost');
 order.push('o604SigniLostAttackBan', 'o604LrigLostAttackBan', 'o604LrigRestrictionStays');
 
 // 2026-12-20（報告 d63134b1・5d25e03e・a3c15151）＝デッキ作成で名前→フォーマット→センタールリグ／絞り込みの初期設定／キーはアシスト左右なし。
@@ -72441,8 +72480,6 @@ try {
         // 🆕§5.3 `O-180`（2026-09-02）＝「このターン、次にアシストルリグにグロウする場合」の一過性修整。
         //   ⚠**1回きり**なので「積まれたこと」と「グロウ後に消えたこと」の両方を見る。
         nextAssistGrowMods: s.next_assist_grow_mods ?? null,
-        // 🆕§5.3 `O-203`（2026-09-02）＝「レゾナとしても扱う」印。
-        treatedAsResonaUntilOppTurn: s.treated_as_resona_until_opp_turn ?? [],
         // 🆕§5.3 `O-210`（2026-09-02）＝バニッシュ先変更の**効果経路**配列と「次に1回だけ」の印。
         //   ⚠従来の `banish_redirect_by_source_nums`（バトル経路）と**別の配列**＝混ぜると向きを見誤る。
         banishRedirectByEffect: s.banish_redirect_by_source_effect_nums ?? [],

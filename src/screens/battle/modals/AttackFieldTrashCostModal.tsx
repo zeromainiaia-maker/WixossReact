@@ -15,15 +15,12 @@ interface AttackFieldTrashCostModalProps {
 }
 
 export function AttackFieldTrashCostModal(p: AttackFieldTrashCostModalProps) {
-  const { my, loading, battleCardMap } = p.ctx;
-  // 🆕**ルリグ版は体数から候補を出す**（2026-09-02 §5.3 `O-222`）＝シグニ版は
-  //   `signi_attack_field_trash_costs[cardNum]` を読むが、ルリグの解除コストは
-  //   `signi_attack_bans_this_turn.unlessPayFieldTrash` に載るので store が違う。
+  const { my, op, effectsMap, loading, battleCardMap } = p.ctx;
   // ⚠**ルリグ版は自己除外しない**＝原文は「あなたのシグニ１体」で「他の」が無い。
   const candidates = !p.payment ? []
     : p.payment.forLrig
       ? lrigAttackFieldTrashSelectableZones(my, p.payment.count, battleCardMap)
-      : attackFieldTrashSelectableZones(my, p.payment.cardNum, battleCardMap);
+      : attackFieldTrashSelectableZones(my, p.payment.cardNum, battleCardMap, { defender: op, effectsMap });
   return p.payment ? createPortal(
     <div style={{ position: 'fixed', inset: 0, zIndex: 3600, backgroundColor: 'rgba(0,0,0,0.92)',
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
