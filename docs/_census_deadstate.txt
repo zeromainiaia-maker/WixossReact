@@ -8,7 +8,7 @@ PlayerState のキー: 443
 ## 参考：書き込みの多い順（上位40）
   2013 読 / 119 書  energy
   1733 読 /  87 書  deck
-  4586 読 /  78 書  field
+  4587 読 /  78 書  field
   2403 読 /  77 書  hand
   2034 読 /  73 書  trash
    291 読 /  37 書  lrig_deck
@@ -18,8 +18,8 @@ PlayerState のキー: 443
    361 読 /  20 書  actions_done
    118 読 /  19 書  blocked_actions
    218 読 /  18 書  life_cloth
-   158 読 /  17 書  keyword_grants
      9 読 /  14 書  pending_banish_substitute
+   139 読 /  13 書  keyword_grants
      2 読 /  12 書  self_optional_effect_taken
      7 読 /  12 書  declared_modes
      4 読 /  12 書  banish_substitute_choice

@@ -17,6 +17,8 @@ export type FieldGrant = (
   | {
       kind: 'keyword';
       keyword: string;
+      /** 能力ではない制限（「このターン、あなたのシグニはバニッシュされない」）＝能力の喪失・「新たに得られない」と無関係。 */
+      notAbility?: boolean;
       filter?: import('./effects').TargetFilter;
       zone?: number;
       condition?: FieldGrantCondition;

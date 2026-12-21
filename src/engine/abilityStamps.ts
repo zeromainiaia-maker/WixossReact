@@ -35,9 +35,19 @@ export function mergeLoss(a: LossStamp | undefined, b: LossStamp | undefined): L
   return { t: Math.max(a.t, b.t), ng: a.ng || b.ng };
 }
 
+/**
+ * 🆕2026-12-22（ユーザー裁定・公式FAQ PR-289／WX11-038）＝**能力ではない付与**の印（付与の時点の代わりに刻む値）。
+ *   「それは『【常】：アタックできない。』を**得る**」＝能力を得た／「このターン、それは**アタックできない**」＝能力ではない制限。
+ *   読み手は同じ語（`keyword_grants`）を見るので、語は変えずに時点の側で区別する：
+ *   能力の喪失で消えない・「新たに得られない」で止まらない・「能力を得た」に数えない。
+ *   ⚠DB へ JSON で保存するので `Infinity` は使えない（実際の時点は 2 以上）。
+ */
+export const NON_ABILITY_STAMP = -1;
+
 /** その付与（時点 `grantT`）が喪失の後も残るか。喪失が無ければ残る。 */
 export function grantSurvives(loss: LossStamp | undefined, grantT: number | undefined): boolean {
   if (!loss) return true;
+  if (grantT === NON_ABILITY_STAMP) return true;
   if (loss.ng) return false;
   return (grantT ?? -Infinity) > loss.t;
 }
@@ -68,12 +78,65 @@ export function keywordGrantAt(state: Pick<PlayerState, 'ability_stamps'> | unde
   return state?.ability_stamps?.[`kw:${store}:${num}:${kw}`];
 }
 
+/** センタールリグの能力喪失の時点のキー（`ability_stamps`）。 */
+const LRIG_LOSS_KEY = 'lrig_loss';
+
+/** ルリグの喪失（センタールリグの `lrig_abilities_disabled`＋その札の `abilities_removed`）。 */
+export function lrigLossOf(
+  state: Pick<PlayerState, 'field' | 'lrig_abilities_disabled' | 'abilities_removed' | 'abilities_removed_info' | 'ability_stamps'>, num: string,
+): LossStamp | undefined {
+  const center = state.lrig_abilities_disabled && state.field.lrig.at(-1) === num
+    ? { t: state.ability_stamps?.[LRIG_LOSS_KEY] ?? Infinity, ng: false } : undefined;
+  return mergeLoss(center, perCardLossOf(state, num));
+}
+
+/** その札に付いている付与キーワードのうち、喪失の後も残るもの（両ストア）。 */
+export function aliveGrantedKeywords(
+  state: Pick<PlayerState, 'keyword_grants' | 'keyword_grants_until_opp_turn' | 'ability_stamps'>, num: string, loss: LossStamp | undefined,
+): string[] {
+  return KW_STORES.flatMap(store => (state[store]?.[num] ?? []).filter(kw => grantSurvives(loss, keywordGrantAt(state, store, num, kw))));
+}
+
+/** 能力ではない制限として付与キーワードを足す（`NON_ABILITY_STAMP`）。すでに同じ語を能力として得ていれば能力のまま。 */
+export function withNonAbilityKeywords(
+  state: PlayerState, num: string, kws: string[], store: 'keyword_grants' | 'keyword_grants_until_opp_turn' = 'keyword_grants',
+): PlayerState {
+  const cur = state[store]?.[num] ?? [];
+  const added = kws.filter(kw => !cur.includes(kw));
+  if (added.length === 0) return state;
+  return {
+    ...state,
+    [store]: { ...(state[store] ?? {}), [num]: [...cur, ...added] },
+    ability_stamps: { ...(state.ability_stamps ?? {}), ...Object.fromEntries(added.map(kw => [`kw:${store}:${num}:${kw}`, NON_ABILITY_STAMP])) },
+  };
+}
+
+/** `before` から増えた付与（個体のキーワード・場レベルのキーワード）を「能力ではない」と印す（`notAbility` のアクションの出口）。 */
+export function markNonAbilityGrants(before: PlayerState, after: PlayerState): PlayerState {
+  let st = after;
+  const stamps: Record<string, number> = { ...(st.ability_stamps ?? {}) };
+  let changed = false;
+  for (const store of KW_STORES) {
+    for (const [num, kws] of Object.entries(st[store] ?? {})) {
+      for (const kw of kws) if (!(before[store]?.[num] ?? []).includes(kw)) { stamps[`kw:${store}:${num}:${kw}`] = NON_ABILITY_STAMP; changed = true; }
+    }
+  }
+  if (changed) st = { ...st, ability_stamps: stamps };
+  for (const store of FIELD_GRANT_STORES) {
+    const old = new Set(before[store] ?? []);
+    if (!st[store]?.some(g => g.kind === 'keyword' && !old.has(g))) continue;
+    st = { ...st, [store]: st[store]!.map(g => (g.kind === 'keyword' && !old.has(g) ? { ...g, notAbility: true } : g)) };
+  }
+  return st;
+}
+
 const KW_STORES = ['keyword_grants', 'keyword_grants_until_opp_turn'] as const;
 const EFFECT_STORES = ['granted_effects', 'granted_effects_until_opp_turn'] as const;
 const FIELD_GRANT_STORES = ['field_grants_active', 'field_grants_next_turn', 'field_grants_next_opp_turn', 'field_grants_after_next_turn'] as const;
 
 /** 刻みが要る新しい記録があるか（1つでもあれば時計を進める）。 */
 function needsStamp(before: PlayerState, after: PlayerState): boolean {
+  if (after.lrig_abilities_disabled && (!before.lrig_abilities_disabled || after.ability_stamps?.[LRIG_LOSS_KEY] === undefined)) return true;
   for (const num of after.abilities_removed ?? []) {
     if (!(before.abilities_removed ?? []).includes(num) || after.abilities_removed_info?.[num]?.t === undefined) return true;
   }
@@ -125,10 +188,14 @@ function stampSide(before: PlayerState, after: PlayerState, t: number, enterT: n
     for (const [num, kws] of Object.entries(st[store] ?? {})) {
       for (const kw of kws) {
         const key = `kw:${store}:${num}:${kw}`;
-        if (!(before[store]?.[num] ?? []).includes(kw) || stamps[key] === undefined) stamps[key] = t;
+        const isNew = !(before[store]?.[num] ?? []).includes(kw);
+        // この呼び出しで「能力ではない」と印された付与はそのまま（前の付与の名残の印は `before` 側にもある＝上書きする）。
+        if (isNew && stamps[key] === NON_ABILITY_STAMP && before.ability_stamps?.[key] !== NON_ABILITY_STAMP) continue;
+        if (isNew || stamps[key] === undefined) stamps[key] = t;
       }
     }
   }
+  if (st.lrig_abilities_disabled && (!before.lrig_abilities_disabled || stamps[LRIG_LOSS_KEY] === undefined)) stamps[LRIG_LOSS_KEY] = t;
   st = { ...st, ability_stamps: stamps };
   // 付与された効果。
   for (const store of EFFECT_STORES) {
@@ -248,6 +315,9 @@ export function pruneAbilityStamps(before: PlayerState, after: PlayerState): Pla
         if (after.ability_stamps?.[key] !== undefined) stamps[key] = after.ability_stamps[key];
       }
     }
+  }
+  if (after.lrig_abilities_disabled) {
+    stamps[LRIG_LOSS_KEY] = (before.lrig_abilities_disabled ? after.ability_stamps?.[LRIG_LOSS_KEY] : undefined) ?? clock + 0.5;
   }
   const hasInfo = Object.keys(info).length > 0;
   const hasStamps = Object.keys(stamps).length > 0;

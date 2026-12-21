@@ -2501,6 +2501,8 @@ function actionJa(a?: Action, effectType?: string): string {
       if (a.target?.type === 'PLAYER') {
         return `${a.target.owner === 'opponent' ? '対戦相手' : 'あなた'}は【${kw}】1つを得る${durJa}`;
       }
+      // 🆕`notAbility`＝「〜されない」という制限（能力を得るのではない＝喪失・「新たに得られない」と無関係）。
+      if (a.notAbility) return `${a.targetsTriggerSource ? 'それ（トリガー元シグニ）' : targetJa(a.target)}は${kw}（能力の付与ではない）${durJa}`;
       // thisCardOnly: このシグニ自身が持つキーワード（「このシグニは【X】を持つ」）
       if (a.target?.filter?.thisCardOnly) return `このシグニは【${kw}】を持つ${durJa}`;
       // targetsLastProcessed:「それ」= 直前に選択/処理したシグニへ付与

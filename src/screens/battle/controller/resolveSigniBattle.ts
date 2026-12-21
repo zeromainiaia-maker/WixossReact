@@ -11,7 +11,7 @@ import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
 import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
 import type {CardEffect} from '../../../types/effects';
-import {collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossGroups, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, filterIconGated, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectContinuousAbilitiesRemovedSigni, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
+import {aliveKeywordGrants, collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossGroups, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, filterIconGated, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectContinuousAbilitiesRemovedSigni, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
 import {removeFromField, cardOf, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
 import { sweepPuppets, sweepFacedownAttached } from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -1911,8 +1911,7 @@ export function powerZeroBanishCandidates(
       const ownerState = ownerIsHost ? hostState : guestState;
       const opStateP0 = ownerIsHost ? guestState : hostState;
       const isOwnerTurnP0 = ownerIsHost ? isMyTurnLocal : !isMyTurnLocal;
-      const grants = ownerState.keyword_grants;
-      const grantsOppTurn = ownerState.keyword_grants_until_opp_turn;
+      const { grants, lost } = aliveKeywordGrants(ownerState, opStateP0, isOwnerTurnP0, effectsMap, battleCardMap);
       const banishProtected = collectBanishEffectProtectedSigni(ownerState, opStateP0, isOwnerTurnP0, effectsMap, battleCardMap, undefined, 'rule', bs.turn_phase);
       for (const stack of ownerState.field.signi) {
         if (!stack?.length) continue;
@@ -1921,7 +1920,7 @@ export function powerZeroBanishCandidates(
         const power = powers.get(topNum) ?? (rawPower === '∞' ? Infinity : parseInt(rawPower ?? '0', 10));
         if (isNaN(power) || power > 0) continue;
         if (banishProtected.has(topNum)) continue;
-        if (hasBanishResist(topNum, battleCardMap, grants, grantsOppTurn)) continue;
+        if (hasBanishResist(topNum, battleCardMap, grants, undefined, lost(topNum))) continue;
         candidates.push(topNum);
       }
     }

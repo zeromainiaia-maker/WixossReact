@@ -1,4 +1,4 @@
-import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
+import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
 import type { PlayerState } from '../types';
 import type { CardEffect, TriggerScope, EffectTiming } from '../types/effects';
 
@@ -108,19 +108,19 @@ export function grantedStoreWatchers(
 }
 
 /**
- * 🆕2026-12-22＝1枚に付いた付与キーワードが「得ている能力」か（「能力取得」の印・「効果によって得ている能力を失う」）。
- * ⚠下の `isAbilityKeywordGrant` と違い「アタックできない」「バニッシュされない」も数える＝実測で GRANT_KEYWORD の
- *   139効果中138／13効果中10 が「それは「【常】：アタックできない。」を**得る**」。耐性（PROTECTION）は142中132が「受けない」だけ。
+ * その付与キーワードが能力か（内部印 `__…` だけ違う）。
+ * 🔴2026-12-22（ユーザー裁定・公式FAQ PR-289／WX11-038・§5.3 `O-604`）＝旧は「アタックできない」「バニッシュされない」と耐性（PROTECTION）を
+ *   能力に数えていなかった。実測＝付与の大半が「それは『【常】：〜。』を**得る**」＝能力。「このターン、〜できない」（能力ではない制限）は
+ *   語ではなく付与ごとの印（`NON_ABILITY_STAMP`）で区別する＝個体の付与は `isAbilityGrant` を使う。
  */
-export function isGainedAbilityKeyword(kw: string): boolean {
-  return !kw.startsWith('PROTECTION') && !kw.startsWith('__');
-}
-
-/** 能力ではない付与（制限・効果耐性・内部印）。「能力を得た」に数えない。 */
 export function isAbilityKeywordGrant(kw: string): boolean {
-  if (kw === 'アタックできない' || kw === 'バニッシュされない') return false;
-  if (kw.startsWith('PROTECTION') || kw.startsWith('__')) return false;
-  return true;
+  return !kw.startsWith('__');
+}
+/** 個体に付いた付与キーワードが「得ている能力」か（能力ではない制限を除く）。 */
+export function isAbilityGrant(
+  state: Pick<PlayerState, 'ability_stamps'>, store: 'keyword_grants' | 'keyword_grants_until_opp_turn', num: string, kw: string,
+): boolean {
+  return isAbilityKeywordGrant(kw) && keywordGrantAt(state, store, num, kw) !== NON_ABILITY_STAMP;
 }
 /** 効果で得た能力が残っているか（解決済みの付与ストアだけ。【常】の付与は呼び出し側＝`fieldCandidates`）。 */
 export function hasGainedAbility(
@@ -131,7 +131,7 @@ export function hasGainedAbility(
   if (!holder) return false;
   // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っているなら、失った**後に**得たものだけを数える。
   const loss = perCardLossOf(holder, cardNum);
-  const kwOk = (store: string) => (kw: string) => isAbilityKeywordGrant(kw) && grantSurvives(loss, keywordGrantAt(holder, store, cardNum, kw));
+  const kwOk = (store: 'keyword_grants' | 'keyword_grants_until_opp_turn') => (kw: string) => isAbilityGrant(holder, store, cardNum, kw) && grantSurvives(loss, keywordGrantAt(holder, store, cardNum, kw));
   if ((holder.keyword_grants?.[cardNum] ?? []).some(kwOk('keyword_grants'))
     || (holder.keyword_grants_until_opp_turn?.[cardNum] ?? []).some(kwOk('keyword_grants_until_opp_turn'))) return true;
   return effectsSurvivingLoss([...(holder.granted_effects?.[cardNum] ?? []), ...(holder.granted_effects_until_opp_turn?.[cardNum] ?? [])], loss).length > 0;

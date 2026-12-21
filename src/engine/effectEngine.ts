@@ -2,7 +2,7 @@ import { hasAcceIcon } from '../utils/acceIcon';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard, isSigniType } from '../utils/cardType';
-import { addLoss, enteredAt, grantSurvives, keywordGrantAt, lossOfRemoved, mergeLoss, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
+import { addLoss, aliveGrantedKeywords, enteredAt, grantSurvives, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, TurnPhase, FieldGrant } from '../types';
 import { cardClassMatches, signiClassesOf } from './cardClasses';
 import { lrigDeckCardsOf } from './resonaZone';
@@ -1379,7 +1379,41 @@ export function activeFieldGrantKeywordsForSigni(
   const grants = activeFieldGrantsForSigni(ownerState, otherState, cardNum, cardMap);
   let loss = perCardLossOf(ownerState, cardNum);
   for (const g of grants) if (g.kind === 'abilityLoss') loss = mergeLoss(loss, { t: g.t ?? Infinity, ng: !!g.noNewGain });
-  return grants.flatMap(grant => grant.kind === 'keyword' && grantSurvives(loss, grant.t) ? [grant.keyword] : []);
+  return grants.flatMap(grant => grant.kind === 'keyword' && (grant.notAbility || grantSurvives(loss, grant.t)) ? [grant.keyword] : []);
+}
+
+/** 場レベルの付与のうち、能力ではない制限だけで付いている語（「能力を得た」に数えない）。 */
+export function nonAbilityFieldKeywords(ownerState: PlayerState, otherState: PlayerState, cardNum: string, cardMap: Map<string, CardData>): Set<string> {
+  const kws = activeFieldGrantsForSigni(ownerState, otherState, cardNum, cardMap).flatMap(g => g.kind === 'keyword' ? [g] : []);
+  const ability = new Set(kws.filter(g => !g.notAbility).map(g => g.keyword));
+  return new Set(kws.filter(g => g.notAbility && !ability.has(g.keyword)).map(g => g.keyword));
+}
+
+/** 個体の喪失＋場（ゾーン）の喪失。⚠【常】による喪失は見ない＝それを集める `collectContinuousAbilitiesRemovedSigni` の中からも呼ばれる経路用。 */
+function directLossOf(state: PlayerState, otherState: PlayerState, num: string, cardMap: Map<string, CardData>): LossStamp | undefined {
+  let loss = lrigLossOf(state, num);
+  for (const g of activeFieldGrantsForSigni(state, otherState, num, cardMap)) {
+    if (g.kind === 'abilityLoss') loss = mergeLoss(loss, { t: g.t ?? Infinity, ng: !!g.noNewGain });
+  }
+  return loss;
+}
+
+/**
+ * `state` の場のシグニに付いている付与キーワード（両ストア）のうち、能力を失った札では残るものだけ。
+ * `lost(num)`＝印刷の能力を失っているか（`hasBanishResist` に渡す）。
+ * 🔴2026-12-22（`O-604`）＝旧は読み手（バニッシュ・バウンス・ダウンの耐性、パワー0のルール処理）が付与の表をそのまま読み、
+ *   能力を失っても「【常】：バニッシュされない。」などが残っていた（公式FAQ WX11-038＝付与された能力も失う）。
+ */
+export function aliveKeywordGrants(
+  state: PlayerState, otherState: PlayerState, isOwnerTurn: boolean, effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): { grants: Record<string, string[]>; lost: (num: string) => boolean } {
+  const removed = collectContinuousAbilitiesRemovedSigni(state, otherState, isOwnerTurn, effectsMap, cardMap);
+  const grants: Record<string, string[]> = {};
+  for (const num of new Set([...Object.keys(state.keyword_grants ?? {}), ...Object.keys(state.keyword_grants_until_opp_turn ?? {})])) {
+    const alive = aliveGrantedKeywords(state, num, mergeLoss(lossOfRemoved(removed, num), lrigLossOf(state, num)));
+    if (alive.length > 0) grants[num] = alive;
+  }
+  return { grants, lost: num => !!lossOfRemoved(removed, num) };
 }
 
 /**
@@ -4337,14 +4371,16 @@ export function calcContinuousBlockedActions(
   // keyword_grants で付与された「アタックできない」のシグニをアタック不可に追加
   // ownerState（自分）と otherState（相手）の両方を確認する。
   // 相手が付与した「アタックできない」は相手側の keyword_grants に格納されるため。
+  // 🔴2026-12-22（`O-604`）＝能力を失ったシグニは、得ていた「【常】：アタックできない。」も失う（公式FAQ WX11-038）。旧＝残っていた。
+  //   能力ではない制限（「このターン、それはアタックできない」）は喪失の後も残る（`NON_ABILITY_STAMP`）。
+  let removedCA: RemovedSet | undefined;
   for (const stack of fieldSigniStacks(ownerState)) {
     if (!stack?.length) continue;
     const topNum = stack[stack.length - 1];
-    if ((ownerState.keyword_grants?.[topNum] ?? []).includes('アタックできない') ||
-        (ownerState.keyword_grants_until_opp_turn?.[topNum] ?? []).includes('アタックできない') ||
-        (otherState.keyword_grants?.[topNum] ?? []).includes('アタックできない') ||
-        (otherState.keyword_grants_until_opp_turn?.[topNum] ?? []).includes('アタックできない')) {
-      cannotAttackSigni.add(topNum);
+    if ([ownerState, otherState].some(st => aliveGrantedKeywords(st, topNum, undefined).includes('アタックできない'))) {
+      removedCA ??= collectContinuousAbilitiesRemovedSigni(ownerState, otherState, isOwnerTurn, effectsMapIn, cardMap);
+      const lossCA = lossOfRemoved(removedCA, topNum);
+      if ([ownerState, otherState].some(st => aliveGrantedKeywords(st, topNum, lossCA).includes('アタックできない'))) cannotAttackSigni.add(topNum);
     }
     // 場／ゾーンレベルのアタック禁止（§6.4 O-16）。**ゾーンに紐づく**ので、そのゾーンへ後から
     // 出たシグニも毎回ここで拾われる（per-signi 付与では表せない部分）。
@@ -5746,7 +5782,7 @@ export function collectContinuousGrantedKeywords(
         // 場全体付与は target.count === 'ALL' で表現されるため owner は self/any のみ対象（Owner型に 'all' は無い）。
         if (gk.target.owner !== 'self' && gk.target.owner !== 'any') continue;
         // 🆕2026-12-06（§5.8 `WX14-023-E2`・`WX13-029-E1`③）＝自分の効果でシグニが能力を得られない間は付けない（ルリグは対象外）
-        if (gk.target.type !== 'LRIG' && !NON_ABILITY_GRANT_KEYWORDS_ENGINE.has(gk.keyword)
+        if (gk.target.type !== 'LRIG' && !gk.notAbility
           && (signiGainBlocked ??= isAllSigniAbilityGainBlocked(ownerState, otherState, true, isOwnerTurn, cardMap, effectsMap))) continue;
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, isOwnerTurn, cardMap, srcNum, powersOf(), undefined, undefined, levelsOf())) continue;
         // 「このルリグは【X】を得る」型。発生源自身＝自分のセンタールリグへ動的付与する。
@@ -6626,7 +6662,7 @@ export function isBattleBanishImmune(
 ): boolean {
   // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っていても、失った後に得た「バニッシュされない」は効く。
   const lostDef = (defState.abilities_removed ?? []).includes(defNum);
-  const lossDef = perCardLossOf(defState, defNum);
+  const lossDef = directLossOf(defState, atkState, defNum, cardMap);
   const kwBlocks = (kw: string): boolean => {
     if (kw === 'バニッシュされない') return true;
     if (!kw.startsWith('PROTECTION:')) return false;
@@ -6634,11 +6670,7 @@ export function isBattleBanishImmune(
     const from = fromRaw.split(',').filter(Boolean);
     return (from.includes('BANISH') || from.includes('any')) && (owner === 'any' || owner === '');
   };
-  const stored = [
-    ...(defState.keyword_grants?.[defNum] ?? []).filter(kw => grantSurvives(lossDef, keywordGrantAt(defState, 'keyword_grants', defNum, kw))),
-    ...(defState.keyword_grants_until_opp_turn?.[defNum] ?? []).filter(kw => grantSurvives(lossDef, keywordGrantAt(defState, 'keyword_grants_until_opp_turn', defNum, kw))),
-  ];
-  if (stored.some(kwBlocks)) return true;
+  if (aliveGrantedKeywords(defState, defNum, lossDef).some(kwBlocks)) return true;
   if ((collectContinuousGrantedKeywords(defState, atkState, isDefTurn, effectsMap, cardMap)[defNum] ?? []).some(kwBlocks)) return true;
   if (lostDef) return false;
   return collectBanishEffectProtectedSigni(defState, atkState, isDefTurn, effectsMap, cardMap, undefined, 'battle', turnPhase).has(defNum);
@@ -6901,12 +6933,9 @@ export function collectBanishBySourceProtectedSigni(
       return false;
     }
   };
-  for (const store of [state.keyword_grants, state.keyword_grants_until_opp_turn]) {
-    if (!store) continue;
-    for (const stack of fieldSigniStacks(state)) {
-      const top = stack?.at(-1);
-      if (top && (store[top] ?? []).some(grantedMatches)) protected_.add(top);
-    }
+  for (const stack of fieldSigniStacks(state)) {
+    const top = stack?.at(-1);
+    if (top && aliveGrantedKeywords(state, top, directLossOf(state, otherState, top, cardMap)).some(grantedMatches)) protected_.add(top);
   }
   for (const stack of fieldSigniStacks(state)) {
     const top = stack?.at(-1);
@@ -7331,14 +7360,9 @@ export function collectEffectImmuneSigni(
     const fromList = (parts[1] ?? '').split(',').filter(Boolean);
     return fromList.includes('any') || sourceMatches(fromList);
   };
-  for (const store of [state.keyword_grants, state.keyword_grants_until_opp_turn]) {
-    if (!store) continue;
-    for (const stack of fieldSigniStacks(state)) {
-      const top = stack?.at(-1);
-      if (top && (store[top] ?? []).some(protMatches)) immune.add(top);
-    }
-    const lrigTop = state.field.lrig?.at(-1);
-    if (lrigTop && (store[lrigTop] ?? []).some(protMatches)) immune.add(lrigTop);
+  // 能力を失った札は、得ていた耐性も失う（`O-604`）。能力ではない耐性（「〜の間、効果を受けない」）は残る。
+  for (const top of [...fieldSigniStacks(state).map(stack => stack?.at(-1)), lrigTop]) {
+    if (top && aliveGrantedKeywords(state, top, directLossOf(state, opponentState, top, cardMap)).some(protMatches)) immune.add(top);
   }
   for (const stack of fieldSigniStacks(state)) {
     const top = stack?.at(-1);
@@ -7684,9 +7708,6 @@ export function collectContinuousAbilitiesRemovedSigni(
 
   return removed;
 }
-
-/** 「新たに能力を得られない」の対象外＝live の大半が「このターン、〜できない／されない」（能力ではない）の `GRANT_KEYWORD`。 */
-export const NON_ABILITY_GRANT_KEYWORDS_ENGINE: ReadonlySet<string> = new Set(['アタックできない', 'バニッシュされない']);
 
 /**
  * 🆕2026-12-06（§5.8 `WX14-023-E2`）＝「対戦相手のシグニは、対戦相手の効果によって新たに能力を得られない」（《コードキャッスル　ヴェルサ》）。
@@ -8688,9 +8709,10 @@ export function leaveToTrashWindowApplies(
   //   「解析済み効果が1件でもあれば能力あり」を落として基準がずれる。
   const printedNoAbilities = !!card && matchesFilter(card, { noAbilities: true });
   // 🆕2026-12-06（§5.8 `WX05-019`）＝失った後に能力を得ていれば「能力を持つ」。
-  const lostAbilities = ((victimState.abilities_removed ?? []).includes(victimNum)
-    || (victimState.abilities_removed ?? []).includes(baseVictim)) && !hasGainedAbility(victimNum, victimState);
-  const hasNoAbilities = printedNoAbilities || lostAbilities;
+  const lostAbilities = (victimState.abilities_removed ?? []).includes(victimNum)
+    || (victimState.abilities_removed ?? []).includes(baseVictim);
+  // 🔴2026-12-22（公式FAQ PR-289）＝印刷の能力が無いシグニでも、効果で能力を得ていれば「能力を持つ」（旧＝喪失した札でしか見ていなかった）。
+  const hasNoAbilities = (printedNoAbilities || lostAbilities) && !hasGainedAbility(victimNum, victimState);
   return windows.some(w => w.turnsRemaining > 0 && (!w.requiresNoAbilities || hasNoAbilities));
 }
 

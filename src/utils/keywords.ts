@@ -664,7 +664,10 @@ export function hasBanishResist(
   cardMap: Map<string, CardData>,
   keywordGrants?: Record<string, string[]>,
   extraGrants?: Record<string, string[]>,
+  /** 能力を失っている＝印刷の「バニッシュされない」は見ない（付与は呼び出し側が残るものだけ渡す＝`aliveKeywordGrants`）。 */
+  lostPrinted?: boolean,
 ): boolean {
+  if (lostPrinted) return [keywordGrants, extraGrants].some(g => g?.[cardNum]?.includes('バニッシュされない'));
   if (hasKeyword(cardNum, 'バニッシュされない', cardMap, keywordGrants, undefined, extraGrants)) return true;
   // effects.json 未登録カード用フォールバック（『』内の引用テキストは除外：条件付き付与の誤検知防止）
   const card = cardMap.get(cardNum);

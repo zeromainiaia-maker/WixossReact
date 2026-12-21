@@ -1,3 +1,4 @@
+import { aliveGrantedKeywords, lrigLossOf } from '../../engine/abilityStamps';
 import type { PlayerState } from '../../types';
 
 /**
@@ -33,6 +34,11 @@ export type CenterLrigAttackBlockReason =
   | 'ATTACK_LIMIT'   // 付与された「1ターンにアタックできる上限」に達した（§5.3 `O-236`）
   | 'GRANTED_CANNOT_ATTACK'; // 効果で「アタックできない」を付与されている（2026-10-22 バグ報告 212005fc）
 
+/** 効果で得た「アタックできない」が効いているか（能力を失ったルリグでは、得ていた能力も無い＝`O-604`）。ボタン・実行・アシストが読む1本。 */
+export function isLrigGrantedCannotAttack(state: PlayerState, num: string): boolean {
+  return aliveGrantedKeywords(state, num, lrigLossOf(state, num)).includes('アタックできない');
+}
+
 export function centerLrigAttackBlock(my: PlayerState): CenterLrigAttackBlockReason | null {
   // 🆕**§5.3 `O-236`＝「1ターンにこのルリグがアタックできる上限は N になる」**。
   //   ⚠上限が未設定のターンは**回数を数えていない**（`lrig_attack_count_this_turn` を書かない）ので
@@ -47,6 +53,6 @@ export function centerLrigAttackBlock(my: PlayerState): CenterLrigAttackBlockRea
   // 🆕2026-10-22（バグ報告 212005fc）＝**効果で付与された「アタックできない」**。旧＝実行（`performLrigAttack`）だけが見ていて、
   //   ここ（ボタンの生成・CPU の手の候補）は見ていなかった＝**ボタンは出るのに押しても何も起きない**（`O-366` と同じ型）。
   const top = my.field.lrig.at(-1);
-  if (top && (my.keyword_grants?.[top] ?? []).includes('アタックできない')) return 'GRANTED_CANNOT_ATTACK';
+  if (top && isLrigGrantedCannotAttack(my, top)) return 'GRANTED_CANNOT_ATTACK';
   return null;
 }

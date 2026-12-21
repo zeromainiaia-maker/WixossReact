@@ -1,6 +1,6 @@
 import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import { declareNamePoolOf } from './declareNamePool';
-import { stampAbilityRecords } from './abilityStamps';
+import { markNonAbilityGrants, stampAbilityRecords, withNonAbilityKeywords } from './abilityStamps';
 import { isDefeatPrevented } from './defeatPrevention';
 import { signiPlaceableByLimit } from './placeLimitGate';
 import { autoRiseMaterialPick, autoRisePlan, isSimpleRise, placeRiseComplex, riseDestZonesForEffect, riseFieldSetsWith, riseMaterialCandidates, riseMaterialPickValid, riseRequirementOfCard } from './riseEffectPlace';
@@ -32,11 +32,11 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
-import { isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, NON_ABILITY_GRANT_KEYWORDS_ENGINE, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
-import { grantedEffectsOf, isGainedAbilityKeyword } from './grantedStore';
+import { grantedEffectsOf, isAbilityGrant } from './grantedStore';
 import { isHandSigniPlayBlockedByPower } from './blockAction';
 import { parseEnergyCosts } from '../data/parserUtils';
 // ⚠`gain_trap_ability` の候補判定（`hasTrapAbilityCard`）用＝`execStubPart2` と同じ経路。
@@ -471,6 +471,14 @@ function restoreCardFromHand(x: string, before: PlayerState, after: PlayerState)
  *  ⚠封じは**処理の前後どちらでも掛かっているときだけ**＝「《Ｃ・Ｍ・Ｒ》を手札に戻す。カードを２枚引く」（公式 FAQ）は、
  *    手札に戻した段で封じが消えているので引ける（`SEQUENCE` の外側の関門は後の盤面で外れる）。
  */
+/** `side` の場の付与キーワードのうち、いま有効なもの（能力を失った札の分を除く＝`aliveKeywordGrants`）。 */
+function aliveGrantsIn(side: 'self' | 'opponent', ctx: ExecCtx): ReturnType<typeof aliveKeywordGrants> {
+  const ownerTurn = ctx.isOwnerTurn ?? true;
+  return side === 'self'
+    ? aliveKeywordGrants(ctx.ownerState, ctx.otherState, ownerTurn, ctx.effectsMap ?? new Map(), ctx.cardMap)
+    : aliveKeywordGrants(ctx.otherState, ctx.ownerState, !ownerTurn, ctx.effectsMap ?? new Map(), ctx.cardMap);
+}
+
 function enforceHandGainBlock(ctx: ExecCtx, result: ExecResult): ExecResult {
   let out = result;
   for (const side of ['self', 'opponent'] as const) {
@@ -679,16 +687,15 @@ function enforceTurnSigniLocks(ctx: ExecCtx, result: ExecResult): ExecResult {
 }
 
 /**
- * 🆕2026-12-06（§5.8 `WX14-023-E2`・`WX13-029-E1`③）＝「新たに能力を得られない」の関門（効果の出口・能力を与えるアクションだけ）。
+ * 🆕2026-12-06（§5.8 `WX14-023-E2`・`WX13-029-E1`③）＝「新たに能力を得られない」の関門（効果の出口・対話の答えの出口）。
  *   ③（`ability_gain_blocked_this_turn`）＝発生源を問わない／ヴェルサ＝そのシグニの持ち主自身の効果のとき（公式FAQ③）。
  *   🔴旧＝`GRANT_KEYWORD` の相手側の候補でしか見ておらず、`GRANT_EFFECT`・自分のシグニへの付与・場全体の付与は素通り、
  *     しかもヴェルサは向きが逆（ヴェルサを持つ側の効果を止めていた）。
- *   ⚠「アタックできない」「バニッシュされない」の `GRANT_KEYWORD` は外す＝live の大半が「このターン、〜できない／されない」（能力ではない）。
+ *   🔴2026-12-22（ユーザー裁定・公式FAQ WX11-038・`O-604`）＝「【常】：アタックできない。」「【常】：バニッシュされない。」・耐性を**得る**のも止める。
+ *     旧＝その2語と `GRANT_PROTECTION`・STUB での付与（`WD21-007` ほか）・対象を選んだ後の付与は素通り。
+ *     能力ではない制限（`NON_ABILITY_STAMP`／`notAbility`）と内部印は止めない。**増えた分だけ**を戻す＝消えた付与は戻さない。
  */
-function enforceAbilityGainBlock(action: EffectAction, ctx: ExecCtx, result: ExecResult): ExecResult {
-  const isGrant = action.type === 'GRANT_EFFECT'
-    || (action.type === 'GRANT_KEYWORD' && !NON_ABILITY_GRANT_KEYWORDS_ENGINE.has((action as { keyword?: string }).keyword ?? ''));
-  if (!isGrant) return result;
+function enforceAbilityGainBlock(ctx: ExecCtx, result: ExecResult): ExecResult {
   const em = ctx.effectsMap ?? new Map<string, CardEffect[]>();
   const ownerTurn = ctx.isOwnerTurn ?? true;
   let out = result;
@@ -710,18 +717,22 @@ function enforceAbilityGainBlock(action: EffectAction, ctx: ExecCtx, result: Exe
       const b = (holderB[key] ?? {}) as Record<string, unknown[]>;
       const a = (holderA[key] ?? {}) as Record<string, unknown[]>;
       const next: Record<string, unknown[]> = { ...a };
-      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-        if (!isSigniKey(k)) continue;
-        if (JSON.stringify(a[k] ?? []) === JSON.stringify(b[k] ?? [])) continue;
-        if (b[k] === undefined) delete next[k]; else next[k] = b[k];
-        changed = true;
+      let keyChanged = false;
+      for (const k of Object.keys(a)) {
+        if (a[k] === b[k] || !isSigniKey(k)) continue;
+        const had = new Set((b[k] ?? []).map(x => JSON.stringify(x)));
+        const keep = a[k].filter(x => had.has(JSON.stringify(x)) || (typeof x === 'string'
+          && !isAbilityGrant(holderA, key as 'keyword_grants' | 'keyword_grants_until_opp_turn', k, x)));
+        if (keep.length === a[k].length) continue;
+        if (keep.length === 0) delete next[k]; else next[k] = keep;
+        keyChanged = true;
       }
-      if (changed) st = { ...st, [key]: next } as PlayerState;
+      if (keyChanged) { st = { ...st, [key]: next } as PlayerState; changed = true; }
     }
     for (const key of ['field_grants_active', 'field_grants_next_turn', 'field_grants_next_opp_turn', 'field_grants_after_next_turn'] as const) {
-      if (JSON.stringify(holderA[key] ?? null) !== JSON.stringify(holderB[key] ?? null)) {
-        st = { ...st, [key]: holderB[key] } as PlayerState; changed = true;
-      }
+      const hadF = new Set((holderB[key] ?? []).map(g => JSON.stringify(g)));
+      const keepF = holderA[key]?.filter(g => g.kind !== 'keyword' || g.notAbility || hadF.has(JSON.stringify(g)));
+      if (keepF && keepF.length !== holderA[key]!.length) { st = { ...st, [key]: keepF.length ? keepF : undefined } as PlayerState; changed = true; }
     }
     if (!changed) continue;
     out = (side === 'self' ? { ...out, ownerState: st } : { ...out, otherState: st }) as ExecResult;
@@ -1052,7 +1063,8 @@ export function applyEffectLeaveReplaceBanishSubstitute(
   if (!victim) return { ctx, replaced: false };
   // バニッシュできない相手は置換しない（置換で耐性を踏み越えない）
   if (ctx.otherBanishProtectedNums?.has(victimNum)) return { ctx, replaced: false };
-  if (hasBanishResist(victimNum, ctx.cardMap, state.keyword_grants)) return { ctx, replaced: false };
+  const aliveV = aliveGrantsIn(victimOwner, ctx);
+  if (hasBanishResist(victimNum, ctx.cardMap, aliveV.grants, undefined, aliveV.lost(victimNum))) return { ctx, replaced: false };
   const declarer = fieldSigniStacks(state).some(stack => {
     const top = stack?.at(-1);
     if (!top) return false;
@@ -2470,7 +2482,7 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
     ...(tgt.owner !== 'opponent' ? ctx.ownBanishProtectedNums ?? [] : []),
   ]);
   if (tgt.owner !== 'self') {
-    const grants = ctx.otherState.keyword_grants ?? {};
+    const { grants } = aliveGrantsIn('opponent', ctx);
     for (const [cardNum, kws] of Object.entries(grants)) {
       if (kws.some(kw => kw.startsWith('PROTECTION:') && (kw.includes('BANISH') || kw.includes('any'))
         && (kw.endsWith(':opponent') || kw.endsWith(':any')))) {
@@ -2479,7 +2491,7 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
     }
   }
   if (tgt.owner !== 'opponent') {
-    const grants = ctx.ownerState.keyword_grants ?? {};
+    const { grants } = aliveGrantsIn('self', ctx);
     for (const [cardNum, kws] of Object.entries(grants)) {
       if (kws.some(kw => kw.startsWith('PROTECTION:') && (kw.includes('BANISH') || kw.includes('any')) && kw.endsWith(':any'))) {
         banishProtected.add(cardNum);
@@ -2534,10 +2546,10 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
   //   POWER_MODIFY（:809）・GRANT_KEYWORD（:2667）等は既に同じ形で実装済み。
   if (resolvedFilter?.excludeSelf && ctx.sourceCardNum) cands = cands.filter(n => n !== ctx.sourceCardNum);
   if (tgt.owner !== 'self') {
-    const grants = ctx.otherState.keyword_grants;
+    const { grants, lost } = aliveGrantsIn('opponent', ctx);
     // 'any' の場合は相手側の候補にだけバニッシュ耐性を効かせる（自分の場のシグニには相手の耐性は無関係）
     const oppSide = new Set(fieldSigniStacks(ctx.otherState).flatMap(st => st?.at(-1) ? [st.at(-1)!] : []));
-    cands = cands.filter(n => (tgt.owner === 'any' && !oppSide.has(n)) || !hasBanishResist(n, ctx.cardMap, grants));
+    cands = cands.filter(n => (tgt.owner === 'any' && !oppSide.has(n)) || !hasBanishResist(n, ctx.cardMap, grants, undefined, lost(n)));
   }
   const scope: TargetScope = banishScope;
 
@@ -2634,7 +2646,7 @@ function execBounce(a: BounceAction, ctx: ExecCtx): ExecResult {
   const tgt = a.target;
   const bounceProtected = tgt.owner !== 'self' ? new Set(ctx.otherBounceProtectedNums ?? []) : new Set<string>();
   if (tgt.owner !== 'self') {
-    const grants = ctx.otherState.keyword_grants ?? {};
+    const { grants } = aliveGrantsIn('opponent', ctx);
     for (const [cardNum, kws] of Object.entries(grants)) {
       if (kws.some(kw => kw.startsWith('PROTECTION:') && (kw.includes('BOUNCE') || kw.includes('any')) && kw.endsWith(':opponent'))) {
         bounceProtected.add(cardNum);
@@ -6105,7 +6117,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
     if (tgtOwner === 'opponent') {
       if (ctx.otherState.prevent_signi_down_by_opp) signis = [];
       const protectedNums = new Set(ctx.otherDownProtectedNums ?? []);
-      for (const [cardNum, kws] of Object.entries(ctx.otherState.keyword_grants ?? {})) {
+      for (const [cardNum, kws] of Object.entries(aliveGrantsIn('opponent', ctx).grants)) {
         if (kws.some(kw => kw.startsWith('PROTECTION:')
           && (kw.includes('DOWN') || kw.includes('any')) && kw.endsWith(':opponent'))) {
           protectedNums.add(cardNum);
@@ -6248,7 +6260,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
   const downProtected = a.target.owner !== 'self' ? new Set(ctx.otherDownProtectedNums ?? []) : new Set<string>();
   // keyword_grants  PROTECTION:DOWN:opponent
   if (a.target.owner !== 'self') {
-    const grants = ctx.otherState.keyword_grants ?? {};
+    const { grants } = aliveGrantsIn('opponent', ctx);
     for (const [cardNum, kws] of Object.entries(grants)) {
       if (kws.some(kw => kw.startsWith('PROTECTION:') && (kw.includes('DOWN') || kw.includes('any')) && kw.endsWith(':opponent'))) {
         downProtected.add(cardNum);
@@ -6548,9 +6560,8 @@ function execBlockAction(a: BlockActionAction, ctx: ExecCtx): ExecResult {
     const applyAttackBlock = (targets: string[], c: ExecCtx): ExecResult => {
       if (targets.length === 0) return done(c);
       if (a.attackCost?.fieldTrash) return applyAttackCost(targets, c);
-      const grants = { ...(c.ownerState.keyword_grants ?? {}) };
-      for (const cn of targets) grants[cn] = [...new Set([...(grants[cn] ?? []), 'アタックできない'])];
-      return done(addLog({ ...c, ownerState: { ...c.ownerState, keyword_grants: grants } },
+      // 「〜はアタックできない」という制限＝能力の付与ではない（`withNonAbilityKeywords`）。
+      return done(addLog({ ...c, ownerState: targets.reduce((s, cn) => withNonAbilityKeywords(s, cn, ['アタックできない']), c.ownerState) },
         `${targets.map(cn => c.cardMap.get(cn)?.CardName ?? cn).join('・')}はアタックできない${untilLbl}`));
     };
     // 前段ステップで対象確定済み（lastProcessedCards）＝選択解決後の再入含む。そのまま付与する。
@@ -11651,11 +11662,11 @@ function applyAbilitiesRemoval(
     const long = { ...(state.keyword_grants_until_opp_turn ?? {}) };
     const suspended = { ...(state.keyword_grants_suspended_this_turn ?? {}) };
     for (const num of cardNums) {
-      if (own[num]) own[num] = own[num].filter(kw => !isGainedAbilityKeyword(kw));
-      const lostLong = (long[num] ?? []).filter(isGainedAbilityKeyword);
+      if (own[num]) own[num] = own[num].filter(kw => !isAbilityGrant(state, 'keyword_grants', num, kw));
+      const lostLong = (long[num] ?? []).filter(kw => isAbilityGrant(state, 'keyword_grants_until_opp_turn', num, kw));
       if (lostLong.length === 0) continue;
       suspended[num] = [...new Set([...(suspended[num] ?? []), ...lostLong])];
-      long[num] = long[num].filter(kw => !isGainedAbilityKeyword(kw));
+      long[num] = long[num].filter(kw => !isAbilityGrant(state, 'keyword_grants_until_opp_turn', num, kw));
     }
     return {
       ...state,
@@ -12918,10 +12929,13 @@ export function executeAction(action: EffectAction, ctx: ExecCtx): ExecResult {
 }
 
 function executeActionUnstamped(action: EffectAction, ctx: ExecCtx): ExecResult {
-  const inner = o535AutoResolveDeclared(executeActionInner(action, ctx), ctx);
+  const raw = o535AutoResolveDeclared(executeActionInner(action, ctx), ctx);
+  const inner = (action as { notAbility?: boolean }).notAbility
+    ? { ...raw, ownerState: markNonAbilityGrants(ctx.ownerState, raw.ownerState), otherState: markNonAbilityGrants(ctx.otherState, raw.otherState) } as ExecResult
+    : raw;
   // コストの支払い（`OPTIONAL_COST`）は効果ではない＝トラッシュの免疫を掛けない（続きは別の executeAction で掛かる）。
   const isCostLeaf = action.type === 'STUB' && (action as { id?: string }).id === 'OPTIONAL_COST';
-  const result = enforceHandGainBlock(ctx, enforceAbilityGainBlock(action, ctx, enforceTurnSigniLocks(ctx, isCostLeaf ? inner : enforceTrashImmunity(ctx, inner))));
+  const result = enforceHandGainBlock(ctx, enforceAbilityGainBlock(ctx, enforceTurnSigniLocks(ctx, isCostLeaf ? inner : enforceTrashImmunity(ctx, inner))));
   const ownerPlaced = diffEnergyPlacements(ctx.ownerState, result.ownerState);
   const otherPlaced = diffEnergyPlacements(ctx.otherState, result.otherState);
   if (ownerPlaced.length === 0 && otherPlaced.length === 0) return result;
@@ -17072,7 +17086,7 @@ const gateResume = <A extends unknown[]>(f: (...a: A) => ExecResult, opts: { isP
   const ctx = a.find(x => !!x && typeof x === 'object' && 'ownerState' in x && 'cardMap' in x) as ExecCtx | undefined;
   const r = f(...a);
   if (!ctx) return r;
-  return withMovedCardNames(ctx, stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, enforceHandGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforceTrashImmunity(ctx, r))))));
+  return withMovedCardNames(ctx, stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, enforceHandGainBlock(ctx, enforceAbilityGainBlock(ctx, enforceTurnSigniLocks(ctx, opts.isPayment ? r : enforceTrashImmunity(ctx, r)))))));
 };
 export const resumeSelectVirusZone = gateResume(resumeSelectVirusZoneImpl);
 export const resumeSelectTarget = gateResume(resumeSelectTargetImpl);

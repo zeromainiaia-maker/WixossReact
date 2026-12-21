@@ -19,6 +19,7 @@ import {
   signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard, removeAllFieldSigni, lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
 } from './execUtils';
+import { withNonAbilityKeywords } from './abilityStamps';
 import { collectMultiAcceLimits, bumpStack, collectForcePlaceFrontZones } from './effectEngine';
 import { clearSigniMarks, swapSigniZones } from './signiZoneMove';
 import { negateCoinAbility } from './coinAbilityNegation';
@@ -1190,11 +1191,8 @@ export function execStubPart3(
       fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cn),
     );
     if (targetDSPD) {
-      const grantsDSPD = { ...(ctx.ownerState.keyword_grants ?? {}) };
-      const prevDSPD = grantsDSPD[targetDSPD] ?? [];
-      const protKey = 'PROTECTION:DOWN:opponent';
-      if (!prevDSPD.includes(protKey)) grantsDSPD[targetDSPD] = [...prevDSPD, protKey];
-      return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, keyword_grants: grantsDSPD } },
+      // 原文「ターン終了時まで、それは対戦相手の効果によってダウンしない」＝「〜を得る」ではない＝能力の付与ではない。
+      return done(addLog({ ...ctx, ownerState: withNonAbilityKeywords(ctx.ownerState, targetDSPD, ['PROTECTION:DOWN:opponent']) },
         `${ctx.cardMap.get(targetDSPD)?.CardName ?? targetDSPD}→ターン終了時まで対戦相手効果によるダウン不可`));
     }
     const driveCandsDSPD = fieldSigniStacks(ctx.ownerState).map(stack => stack?.at(-1))
@@ -3757,9 +3755,7 @@ export function execStubPart3(
   if (stub.id === 'INTERNAL_BLOCK_ATTACK_THIS_TURN') {
     const targetIBAC = ctx.lastProcessedCards?.[0];
     if (!targetIBAC) return done(addLog(ctx, '対象なし'));
-    const grantsIBAC = { ...(ctx.ownerState.keyword_grants ?? {}) };
-    grantsIBAC[targetIBAC] = [...new Set([...(grantsIBAC[targetIBAC] ?? []), 'アタックできない'])];
-    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, keyword_grants: grantsIBAC } },
+    return done(addLog({ ...ctx, ownerState: withNonAbilityKeywords(ctx.ownerState, targetIBAC, ['アタックできない']) },
       `${ctx.cardMap.get(targetIBAC)?.CardName ?? targetIBAC}はアタックできない`));
   }
   // MARK_MATERIAL_TARGET（改造素材機構 Step2/3b）: 直前に処理したシグニ（lastProcessedCards＝《改造素材》を

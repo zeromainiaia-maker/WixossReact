@@ -3243,6 +3243,8 @@ export interface LookAndReorderAction {
 // キーワード能力を付与する（【ランサー】【ダブルクラッシュ】など）
 export interface GrantKeywordAction {
   type: 'GRANT_KEYWORD';
+  /** 🆕2026-12-22＝原文が「〜を得る」ではなく「このターン、〜されない／できない」＝能力の付与ではない（`NON_ABILITY_STAMP`）。 */
+  notAbility?: boolean;
   target: EffectTarget;
   keyword: string;
   /**
@@ -3682,6 +3684,8 @@ export type ProtectionSourceType = 'シグニ' | 'ルリグ' | 'スペル' | '�
 // 効果耐性付与（「対戦相手の〜の効果を受けない」）
 export interface GrantProtectionAction {
   type: 'GRANT_PROTECTION';
+  /** 🆕2026-12-22＝原文が「〜を得る」ではなく「このターン、〜されない／できない」＝能力の付与ではない（`NON_ABILITY_STAMP`）。 */
+  notAbility?: boolean;
   target?: EffectTarget;          // 一時付与（AUTO/ACTIVATED）: 特定ターゲットに付与
   targetsLastProcessed?: boolean; // 「それ」= 直前の POWER_MODIFY 等で選んだ同一シグニへ無選択で付与
   targetsTriggerSource?: boolean; // 「そのレゾナ」等、トリガー元シグニ（ctx.triggeringCardNum）へ無選択で付与

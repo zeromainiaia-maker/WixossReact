@@ -34,6 +34,7 @@ import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogi
 import { applyCostScalingTerms, costScalingOf, parseGrowCost } from '../screens/battle/costs';
 // 🆕§5.3 `O-350`＝`USE_OWN_LRIG_ABILITY_FREE` の候補に**付与されたエクシード能力**を含めるための funnel。
 import { collectGrantedLrigEffects } from '../screens/battle/lrigActivateGate';
+import { withNonAbilityKeywords } from './abilityStamps';
 import { calcActiveCostMods, collectIncreaseActCost, lrigActCostIncreaseOf } from './effectEngine';
 import {
   markTurnEndFacedownTrashIfOccupied,
@@ -4717,9 +4718,8 @@ export function execStubPart2(
     //   （`keyword_grants`＝ターン終了で消える。`lrigAttackGate`／`performLrigAttack` が読む）。
     const tgtPTLAT = ctx.otherState.field.lrig.at(-1);
     if (!tgtPTLAT) return done(addLog(ctx, 'ルリグアタック防止: 対象なし'));
-    const kgPTLAT = { ...(ctx.otherState.keyword_grants ?? {}) };
-    kgPTLAT[tgtPTLAT] = [...new Set([...(kgPTLAT[tgtPTLAT] ?? []), 'アタックできない'])];
-    return done(addLog({ ...ctx, otherState: { ...ctx.otherState, keyword_grants: kgPTLAT } },
+    // 「プレイヤーはそれでアタックできない」＝ルリグが能力を得るのではない。
+    return done(addLog({ ...ctx, otherState: withNonAbilityKeywords(ctx.otherState, tgtPTLAT, ['アタックできない']) },
       `${ctx.cardMap.get(tgtPTLAT)?.CardName ?? tgtPTLAT}はこのターンアタックできない`));
   }
   // INTERNAL_GRANT_NO_ATTACK_LRIG: CHOOSE_SAME_OPTION_TWICEから呼ばれる内部ハンドラ

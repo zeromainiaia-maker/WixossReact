@@ -12,7 +12,7 @@ import { fieldSigniStacks, cheerCardOf, isZoneFrozen } from './cheerZoneView';
 import { privateLine, isInPublicZone } from './hiddenInfo';
 import { hasShadowLrig, getShadowScopes, getFieldGrantedShadowScopes, evaluateShadowScope, decodeShadowKeyword, textHasKeyword, isKeywordAbilityRemoved, normalizeKeywordName } from '../utils/keywords';
 import { enforceResonaZoneRule, lrigDeckCardsOf, resonaLeaveDestination } from './resonaZone';
-import { collectContinuousGrantedKeywords, activeFieldGrantKeywordsForSigni, checkBeatCondition, checkActiveCondition, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, collectForcePlaceFrontZones, leaveToTrashWindowApplies, type BanishedCardAttrs } from './effectEngine';
+import { collectContinuousGrantedKeywords, activeFieldGrantKeywordsForSigni, nonAbilityFieldKeywords, checkBeatCondition, checkActiveCondition, lrigTeamMatches, fieldEffectBanishRedirectToTrash, computeBanishedAttrs, matchesStateFilter, matchesLrigStateFilter, calcSigniLevels, collectForcePlaceFrontZones, leaveToTrashWindowApplies, type BanishedCardAttrs } from './effectEngine';
 import type {
   CardEffect,
   EffectAction,
@@ -2391,7 +2391,8 @@ export function fieldCandidates(
       // 🆕2026-12-06（§5.8 `WX05-019`）＝能力を失っていても、失った後に得た【常】のキーワードは数える（`collectContinuousGrantedKeywords` が時点で絞る）。
       if (noAb && kwCtx) {
         contKw ??= collectContinuousGrantedKeywords(state, kwCtx.other, kwCtx.isOwnerTurn, kwCtx.effectsMap, cardMap, effectivePowers);
-        if ((contKw[cardNum] ?? []).some(isAbilityKeywordGrant)) noAb = false;
+        const notAb = nonAbilityFieldKeywords(state, kwCtx.other, cardNum, cardMap);
+        if ((contKw[cardNum] ?? []).some(kw => isAbilityKeywordGrant(kw) && !notAb.has(kw))) noAb = false;
       }
       if (filter.noAbilities !== noAb) return [];
     }

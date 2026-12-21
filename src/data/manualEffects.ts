@@ -5966,7 +5966,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WXDi-D07-007": [{"effectId":"WXDi-D07-007-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"PREVENT_NEXT_DAMAGE","count":2,"millAtTurnEndPerPrevented":5},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},{"effectId":"WXDi-D07-007-E2","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"cost":{"energy":[{"color":"黒","count":1},{"color":"無","count":1},{"color":"無","count":1}]},"action":{"type":"PREVENT_NEXT_DAMAGE","count":1,"millAtTurnEndPerPrevented":5},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}],
   "WXEX1-58": [
     // 「そのレゾナ」＝出現条件で今場に出た＜宇宙＞レゾナ。全シグニ保護ではない。
-    {"effectId":"WXEX1-58-E1","effectType":"AUTO","timing":["ON_TRASH"],"action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1},"targetsTriggerSource":true,"from":["ルリグ"],"sourceOwner":"opponent","duration":"UNTIL_OPP_TURN_END"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerCondition":{"forResonaCondition":true,"resonaClass":"宇宙","fromZones":["field"]}}
+    {"effectId":"WXEX1-58-E1","effectType":"AUTO","timing":["ON_TRASH"],"action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1},"targetsTriggerSource":true,"notAbility":true,"from":["ルリグ"],"sourceOwner":"opponent","duration":"UNTIL_OPP_TURN_END"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerCondition":{"forResonaCondition":true,"resonaClass":"宇宙","fromZones":["field"]}}
   ],
   // 🆕§5.3 索引G `O-318`（2026-09-11）／ PR-305 ＝原文【自】：あなたのターンの間、このシグニがバトルしたとき、
   //   手札を１枚捨ててもよい。そうした場合、そのバトル終了時に**このシグニがバトルしたそのシグニ**を
@@ -5985,7 +5985,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
 
   "WXEX1-72": [
     // 「そのレゾナ」＝出現条件で今場に出た＜遊具＞レゾナ。対戦相手の効果だけでなくバトル/ルール処理のバニッシュも防ぐ。
-    {"effectId":"WXEX1-72-E1","effectType":"AUTO","timing":["ON_TRASH"],"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1},"targetsTriggerSource":true,"keyword":"バニッシュされない","duration":"UNTIL_OPP_TURN_END"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerCondition":{"forResonaCondition":true,"resonaClass":"遊具","fromZones":["field"]}},
+    {"effectId":"WXEX1-72-E1","effectType":"AUTO","timing":["ON_TRASH"],"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1},"targetsTriggerSource":true,"keyword":"バニッシュされない","notAbility":true,"duration":"UNTIL_OPP_TURN_END"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerCondition":{"forResonaCondition":true,"resonaClass":"遊具","fromZones":["field"]}},
     // 🆕§5.3 索引G `O-318`（2026-09-11）／ 原文【出】：このターン、**次にクラッシュされる**対戦相手の
     //   ライフクロスの一番上のカードの**ライフバーストは発動しない**。
     // 🔴旧 live＝`LIFE_CRASH{owner:'opponent',count:1,triggerBurst:true}`＝
@@ -6600,7 +6600,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //      collectEffectImmuneSigni が keyword_grants(_until_opp_turn) の PROTECTION:アーツ:opponent を読み、アーツ解決時に免疫へ反映。
   //  BURST: 次のターンの間、対戦相手はアーツを使用できない（BLOCK_ACTION USE_ARTS / NEXT_TURN）。actionId は 'ARTS' でなく 'USE_ARTS'（使用ゲートと一致）。
   "WX04-064": [
-    {"effectId":"WX04-064-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"白","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":"ALL"},"from":["アーツ"],"duration":"UNTIL_OPP_TURN_END"},{"type":"GRANT_PROTECTION","target":{"type":"LRIG","owner":"self","count":1},"from":["アーツ"],"duration":"UNTIL_OPP_TURN_END"}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WX04-064-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"白","count":1}]},"action":{"type":"SEQUENCE","steps":[{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":"ALL"},"notAbility":true,"from":["アーツ"],"duration":"UNTIL_OPP_TURN_END"},{"type":"GRANT_PROTECTION","target":{"type":"LRIG","owner":"self","count":1},"notAbility":true,"from":["アーツ"],"duration":"UNTIL_OPP_TURN_END"}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
     {"effectId":"WX04-064-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"BLOCK_ACTION","target":{"type":"PLAYER","owner":"opponent","count":1},"actionId":"USE_ARTS","until":"FOLLOWING_TURN"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
   ],
 
@@ -11416,7 +11416,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   🔑受け皿は既にあった＝`forResonaCondition`/`resonaClass`（`triggerCollect.ts:1193`・先例 `WX10-055`）と
   //     `targetsTriggerSource`（`effectExecutor.ts:6084`＝「そのレゾナ」へ直接付与する分岐）。
   "WX14-049": [
-    {"effectId":"WX14-049-E1","effectType":"AUTO","timing":["ON_TRASH"],"triggerCondition":{"forResonaCondition":true,"resonaClass":"宇宙","fromZones":["field"]},"action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1},"targetsTriggerSource":true,"from":["シグニ"],"sourceOwner":"opponent","duration":"UNTIL_OPP_TURN_END"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}
+    {"effectId":"WX14-049-E1","effectType":"AUTO","timing":["ON_TRASH"],"triggerCondition":{"forResonaCondition":true,"resonaClass":"宇宙","fromZones":["field"]},"action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1},"targetsTriggerSource":true,"notAbility":true,"from":["シグニ"],"sourceOwner":"opponent","duration":"UNTIL_OPP_TURN_END"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}
   ],
   // §5.2 Sheet2 バッチ1（2026-08-29）＝公開した＜英知＞を**手札に加える処理が丸ごと落ちていた**。
   //   原文「それが＜英知＞のシグニの場合、**それを手札に加え**、…エナゾーンに置く」／旧 live の `then` はエナチャージだけ。
@@ -12951,7 +12951,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     // 🔴2026-12-06（§5.8）＝4択とも「このターン、あなたのシグニは〜」＝あとから場に出たシグニにも効き、ノーザンセブンが場を離れても続く（公式FAQ）。
     //   旧＝①は解決時点のシグニへの個体付与（PERMANENT＝ターンを越えて残る）・②④はログを出すだけで何も起きなかった。
     //   ①＝場レベルの「バニッシュされない」（バトル・ルール処理も防ぐ）／②④＝このターンのフラグ（execStubPart2 → enforceTurnSigniLocks）。
-    {"effectId":"WX13-029-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","action":{"type":"CHOOSE","choose_count":1,"from_count":4,"choices":[{"choiceId":"c0","label":"①このターン、あなたのシグニはバニッシュされない","action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":"ALL"},"keyword":"バニッシュされない","duration":"UNTIL_END_OF_TURN","fieldWide":true}},{"choiceId":"c1","label":"②このターン、あなたのシグニは場から手札に戻らない","action":{"type":"STUB","id":"SIGNI_CANT_BOUNCE_FROM_FIELD"}},{"choiceId":"c2","label":"③このターン、あなたのシグニは新たに能力を得られない","action":{"type":"STUB","id":"SUPPRESS_GAIN_ABILITY"}},{"choiceId":"c3","label":"④このターン、あなたのシグニは対戦相手の効果によってダウンしない","action":{"type":"STUB","id":"PREVENT_SIGNI_DOWN_BY_OPP"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"WX13-029-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","action":{"type":"CHOOSE","choose_count":1,"from_count":4,"choices":[{"choiceId":"c0","label":"①このターン、あなたのシグニはバニッシュされない","action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":"ALL"},"keyword":"バニッシュされない","notAbility":true,"duration":"UNTIL_END_OF_TURN","fieldWide":true}},{"choiceId":"c1","label":"②このターン、あなたのシグニは場から手札に戻らない","action":{"type":"STUB","id":"SIGNI_CANT_BOUNCE_FROM_FIELD"}},{"choiceId":"c2","label":"③このターン、あなたのシグニは新たに能力を得られない","action":{"type":"STUB","id":"SUPPRESS_GAIN_ABILITY"}},{"choiceId":"c3","label":"④このターン、あなたのシグニは対戦相手の効果によってダウンしない","action":{"type":"STUB","id":"PREVENT_SIGNI_DOWN_BY_OPP"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
   // `O-462`＝「この下から**好きな枚数**のシグニ」（旧は最大9枚に固定）。
   "WX17-026": [

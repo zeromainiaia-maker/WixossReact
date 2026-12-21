@@ -1,5 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
+import { aliveGrantedKeywords, lrigLossOf } from '../../engine/abilityStamps';
 import { collectContinuousGrantedKeywords } from '../../engine/effectEngine';
 import { isKeywordAbilityRemoved } from '../../utils/keywords';
 
@@ -36,10 +37,11 @@ export function getLrigAttackCrashState(
   if (!attackingLrigNum) return { crashCount: 1 };
   // ⚠ルリグアタックは常に**攻撃側のターン**なので `isOwnerTurn` は true 固定（両方の呼び出し元と同じ）。
   const dynamic = collectContinuousGrantedKeywords(attacker, defender, true, effectsMap, cardMap);
+  const lossLA = lrigLossOf(attacker, attackingLrigNum);
   const keywords = [
-    ...(attacker.keyword_grants?.[attackingLrigNum] ?? []),
-    ...(attacker.keyword_grants_until_opp_turn?.[attackingLrigNum] ?? []),
-    ...(dynamic[attackingLrigNum] ?? []),
+    // 🔴2026-12-22＝能力を失ったルリグは得ていた【ダブルクラッシュ】も失う（失った後に得たものは残る）。
+    ...aliveGrantedKeywords(attacker, attackingLrigNum, lossLA),
+    ...(lossLA ? [] : dynamic[attackingLrigNum] ?? []),
   ].filter(keyword => !isKeywordAbilityRemoved(attackingLrigNum, keyword, attacker.keyword_abilities_removed));
   if (keywords.includes('トリプルクラッシュ')) return { crashCount: 3, cause: 'トリプルクラッシュ' };
   if (keywords.includes('ダブルクラッシュ')) return { crashCount: 2, cause: 'ダブルクラッシュ' };

@@ -20721,6 +20721,70 @@ test('§5.8 WX13-034 マンモ：付与した【自】はアタックしたシ�
   const r = finish(run(e!.effect.action, { ...c, effectsMap }), c);
   ok(r.otherState.field.signi.some(z => z?.includes(high)) && !r.otherState.field.signi.some(z => z?.includes(low)), '🔴自身（5000）より低い3000だけをバニッシュ');
 }));
+test('§5.3 O-604：得た「【常】：アタックできない。」「【常】：バニッシュされない。」も能力＝「能力を持たない」に数えない・「新たに得られない」で止まる・能力を失えば消える／「このターン、〜できない」は能力ではない（公式FAQ PR-289・WX11-038）', () => withSavedCursor(() => {
+  const em = effectsMap as Map<string, CardEffect[]>;
+  const plain = findCard(c => c.Type === 'シグニ' && (c.EffectText ?? '').trim() === '-' && (c.BurstText ?? '').trim() === '-');
+  const mk = (o: StateOpts, t: StateOpts = {}) => { const c = mkCtx(o, t); c.effectsMap = em; c.isOwnerTurn = true; return c; };
+  const act = (a: object) => a as unknown as EffectAction;
+  const onSelf = { type: 'SIGNI', owner: 'self', count: 'ALL' }, onOpp = { type: 'SIGNI', owner: 'opponent', count: 'ALL' };
+  const kw = (keyword: string, target: object = onSelf, more: object = {}) => act({ type: 'GRANT_KEYWORD', target, keyword, duration: 'UNTIL_END_OF_TURN', ...more });
+  const prot = (more: object = {}) => act({ type: 'GRANT_PROTECTION', target: onSelf, from: ['アーツ'], sourceOwner: 'opponent', duration: 'UNTIL_END_OF_TURN', ...more });
+  const play = (a: EffectAction, c: ExecCtx) => finish(run(a, c), c).ownerState;
+  const noAb = (st: PlayerState) => fieldCandidates(st, { noAbilities: true }, cardMap, undefined, undefined, undefined, { other: mkState(), isOwnerTurn: true, effectsMap: em }).includes(plain);
+  // ① 得たら「能力を持たない」ではない／② 新たに得られない間は得ない
+  for (const [name, a] of [['アタックできない', kw('アタックできない')], ['バニッシュされない', kw('バニッシュされない')], ['耐性', prot()]] as [string, EffectAction][]) {
+    const c = mk({ signi: [plain, null, null] });
+    ok(noAb(c.ownerState), '前提：バニラは「能力を持たない」');
+    ok(!noAb(play(a, c)), `🔴「${name}」を得たシグニを「能力を持たない」に数えた`);
+    const b = mk({ signi: [plain, null, null] }); b.ownerState = { ...b.ownerState, ability_gain_blocked_this_turn: true };
+    ok(!(play(a, b).keyword_grants?.[plain]?.length), `🔴「新たに得られない」のに「${name}」を得た`);
+  }
+  // STUB での付与（《WD21-007》「それは…を得る」）も止まる
+  const w = mk({ signi: [plain, null, null] }); w.ownerState = { ...w.ownerState, ability_gain_blocked_this_turn: true }; w.lastProcessedCards = [plain];
+  ok(!(play(act({ type: 'STUB', id: 'INTERNAL_WD007_APPLY', value: 'no_banish' }), w).keyword_grants?.[plain]?.length), '🔴STUB の付与が「新たに得られない」を素通りした');
+  // ③ 能力ではない制限は、数えない・止まらない・喪失しても残る
+  for (const a of [kw('バニッシュされない', onSelf, { notAbility: true }), prot({ notAbility: true }), kw('バニッシュされない', onSelf, { notAbility: true, fieldWide: true })]) {
+    const c = mk({ signi: [plain, null, null] }); c.ownerState = { ...c.ownerState, ability_gain_blocked_this_turn: true };
+    const st = play(a, c);
+    ok(!!st.keyword_grants?.[plain]?.length || !!st.field_grants_active?.length, '🔴能力ではない「〜されない」が「新たに得られない」で止まった');
+    ok(noAb(st), '🔴能力ではない「〜されない」を能力に数えた');
+  }
+  const lose = act({ type: 'REMOVE_ABILITIES', target: onSelf, until: 'END_OF_TURN' });
+  const immune = (st: PlayerState) => isBattleBanishImmune(plain, st, mkState(), true, em, cardMap);
+  const after = (a: EffectAction) => { const c = mk({ signi: [plain, null, null] }); const st = play(a, c); ok(immune(st), '前提：バニッシュされない'); return play(lose, { ...c, ownerState: st }); };
+  ok(!immune(after(kw('バニッシュされない'))), '🔴能力を失っても、得た「バニッシュされない」が残った');
+  ok(immune(after(kw('バニッシュされない', onSelf, { notAbility: true }))), '🔴能力ではない「バニッシュされない」が能力の喪失で消えた');
+  ok(immune(after(kw('バニッシュされない', onSelf, { notAbility: true, fieldWide: true }))), '🔴場全体の「バニッシュされない」が能力の喪失で消えた');
+  // 効果によるバニッシュも同じ（失えばバニッシュされる）
+  const banish = act({ type: 'BANISH', target: onOpp });
+  const hit = (st: PlayerState) => { const c = mk({}, {}); c.otherState = st; return !finish(run(banish, c), c).otherState.field.signi[0]?.length; };
+  ok(!hit(play(kw('バニッシュされない'), mk({ signi: [plain, null, null] }))), '前提：得ていれば効果でバニッシュされない');
+  ok(hit(after(kw('バニッシュされない'))), '🔴能力を失ったシグニが、得ていた「バニッシュされない」で効果のバニッシュを防いだ');
+  // ④ アタックできない＝失えばアタックできる。失った後に得たものは効く。
+  const blocked = (st: PlayerState, other: PlayerState = mkState()) => calcContinuousBlockedActions(st, other, true, em, cardMap as Map<string, CardData>).cannotAttackSigni.has(plain);
+  const gained = play(kw('アタックできない'), mk({ signi: [plain, null, null] }));
+  ok(blocked(gained), '前提：得ていればアタックできない');
+  const lostSt = play(lose, { ...mk({}), ownerState: gained });
+  ok(!blocked(lostSt), '🔴能力を失ったシグニに「【常】：アタックできない。」が残った');
+  ok(blocked(play(kw('アタックできない'), { ...mk({ signi: [plain, null, null] }), ownerState: play(lose, mk({ signi: [plain, null, null] })) })), '🔴失った後に得た「アタックできない」が効かない');
+  // 「それはアタックできない」という制限（使った側に記録）は、対象が能力を失っても残る
+  const bc = mk({}, { signi: [plain, null, null] }); bc.lastProcessedCards = [plain];
+  const br = finish(run(act({ type: 'STUB', id: 'INTERNAL_BLOCK_ATTACK_THIS_TURN' }), bc), bc);
+  ok(blocked(play(lose, { ...mk({}), ownerState: br.otherState, otherState: br.ownerState }), br.ownerState), '🔴能力ではない「アタックできない」が能力の喪失で消えた');
+  // ⑤ センタールリグも同じ＝得た「アタックできない」は喪失で消え、失った後に得たもの・制限は残る
+  const L = { lrig: ['WD05-001'] };
+  const lrig = { type: 'LRIG', owner: 'self', count: 1 };
+  const loseL = act({ type: 'STUB', id: 'SELF_LRIG_LOSE_ABILITY' });
+  const g1 = play(kw('アタックできない', lrig), mk(L, L));
+  eq(centerLrigAttackBlock(g1), 'GRANTED_CANNOT_ATTACK', '前提：ルリグがアタックできない');
+  eq(centerLrigAttackBlock(play(loseL, { ...mk(L, L), ownerState: g1 })), null, '🔴能力を失ったルリグに「アタックできない」が残った');
+  eq(centerLrigAttackBlock(play(kw('アタックできない', lrig), { ...mk(L, L), ownerState: play(loseL, mk(L, L)) })), 'GRANTED_CANNOT_ATTACK', '🔴失った後に得た「アタックできない」が効かない');
+  const pl = mk(L, L); const pr = finish(run(act({ type: 'STUB', id: 'PREVENT_TARGET_LRIG_ATTACK_THIS_TURN' }), pl), pl).otherState;
+  eq(centerLrigAttackBlock(play(loseL, { ...mk(L, L), ownerState: pr })), 'GRANTED_CANNOT_ATTACK', '🔴《WX09-Re03》の「それでアタックできない」が能力の喪失で消えた');
+  // ⑥ live＝能力ではない付与の札は全部 `notAbility` を持つ
+  for (const id of ['WXEX1-72', 'WX13-029', 'WXEX1-58', 'WX14-049', 'WX04-064']) ok(JSON.stringify(em.get(id)).includes('"notAbility":true'), `${id} に notAbility が無い`);
+}));
+
 test('§5.8 WX14-023 ヴェルサ：持ち主自身の効果での能力付与を止める（向き＝公式FAQ③）／【出】だけ止める（FAQ①）／得た能力も「能力を持つ」（FAQ⑤）', () => withSavedCursor(() => {
   const em = effectsMap as Map<string, CardEffect[]>;
   const plain = findCard(c => c.Type === 'シグニ' && (c.EffectText ?? '').trim() === '-' && (c.BurstText ?? '').trim() === '-');
@@ -108094,7 +108158,8 @@ test('2026-12-22 「能力消去」「能力取得」の印（ユーザー要望
     eq(at(marks({ ...st, [store]: { [num]: ['ダブルクラッシュ'] } }), num), '得', `🔴${store} ${num}`);
   }
   eq(at(marks({ ...st, keyword_grants: { [n]: ['アタックできない'] } }), n), '得', '「【常】：アタックできない。」を得る');
-  eq(at(marks({ ...st, keyword_grants: { [n]: ['PROTECTION:x'] } }), n), '', '「効果を受けない」は得た能力ではない');
+  eq(at(marks({ ...st, keyword_grants: { [n]: ['PROTECTION:x'] } }), n), '得', '「【常】：〜の効果を受けない。」を得る');
+  eq(at(marks({ ...st, keyword_grants: { [n]: ['PROTECTION:x'] }, ability_stamps: { [`kw:keyword_grants:${n}:PROTECTION:x`]: -1 } }), n), '', '🔴「このターン、効果を受けない」（能力ではない制限）は得た能力ではない');
   const extra = { ...(effectsMap.get('WX24-P4-058') ?? [])[0], effectId: 'X-G' } as CardEffect;
   const aug = new InstanceMap(effectsMap); aug.set(n, [...(effectsMap.get('WD01-013') ?? []), extra]);
   eq(at(marks(st, aug), n), '得', '🔴付与された効果（合成済みの効果表にだけある）');
@@ -108120,7 +108185,8 @@ test('2026-12-22 「能力消去」「能力取得」の印（ユーザー要望
 test('2026-12-22 「効果によって得ている能力を失う」は得たキーワードも失う（WXK11-019・SPK01-13⑤）', () => {
   const [a, b] = ['WD01-013#1', 'WD01-013#2'];
   const st = { ...mkState({ signi: [a, b, null] }),
-    keyword_grants: { [a]: ['ランサー', 'アタックできない', 'PROTECTION:x'] }, keyword_grants_until_opp_turn: { [a]: ['アサシン'] } } as PlayerState;
+    keyword_grants: { [a]: ['ランサー', 'アタックできない', 'PROTECTION:x'] }, keyword_grants_until_opp_turn: { [a]: ['アサシン'] },
+    ability_stamps: { [`kw:keyword_grants:${a}:PROTECTION:x`]: -1 } } as PlayerState;   // 耐性だけ「能力ではない制限」
   const act = { type: 'REMOVE_ABILITIES', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' }, until: 'END_OF_TURN', grantedOnly: true } as unknown as EffectAction;
   const r = executeAction(act, { ...mkCtx({}, {}), otherState: st, cardMap: new InstanceMap(cardMap) } as ExecCtx);
   eq(JSON.stringify(r.otherState.keyword_grants?.[a]), JSON.stringify(['PROTECTION:x']), '🔴このターンの付与が残る');

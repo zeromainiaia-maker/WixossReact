@@ -62459,6 +62459,67 @@ scenarios.abilityMarks = {
 };
 order.push('abilityMarks');
 
+// 2026-12-22（`O-604`・公式FAQ WX11-038）＝能力を失えば、得ていた「【常】：アタックできない。」も失う＝アタックのボタンが戻る。
+//   失っていない札（対照）・能力ではない制限（印 -1）の札には出ない。
+const o604Spec = (phase, lrigStamp) => ({
+  hostSet: {
+    'field.lrig': ['WD05-001#36301'], 'field.lrig_down': false,
+    'field.signi': [['WD05-013#36302'], ['WD05-013#36303'], ['WD05-013#36304']], 'field.signi_down': [false, false, false],
+    'field.check': null, hand: [], energy: [], 'actions_done': [],
+    keyword_grants: Object.fromEntries(['WD05-013#36302', 'WD05-013#36303', 'WD05-013#36304', 'WD05-001#36301'].map(n => [n, ['アタックできない']])),
+    abilities_removed: ['WD05-013#36303', 'WD05-013#36304'], abilities_removed_info: { 'WD05-013#36303': { t: 5 }, 'WD05-013#36304': { t: 5 } }, lrig_abilities_disabled: true,
+    ability_stamps: { 'kw:keyword_grants:WD05-013#36302:アタックできない': 3, 'kw:keyword_grants:WD05-013#36303:アタックできない': 3, 'kw:keyword_grants:WD05-013#36304:アタックできない': -1,
+      'kw:keyword_grants:WD05-001#36301:アタックできない': lrigStamp, lrig_loss: 5 },
+  },
+  guestSet: { 'field.lrig': ['WD03-001#36306'], 'field.signi': [null, null, null], 'field.check': null, hand: [], life_cloth: ['WD01-013#36307', 'WD01-013#36308'] },
+  top: { active: 'host', turn_phase: phase, turn_count: 2 },
+});
+const o604HasAttack = async (page, H, id) => {
+  await H.clickTestId(id);
+  await page.waitForTimeout(600);
+  const b = page.locator('[data-testid^="card-action-"][data-action-label="アタック"]').first();
+  const v = await b.count() > 0 && await b.isVisible().catch(() => false);
+  if (v) H.log('ボタン', await b.getAttribute('data-action-label'), await b.getAttribute('data-testid'));
+  await page.keyboard.press('Escape'); await page.mouse.click(5, 5); await page.waitForTimeout(400);
+  return v;
+};
+scenarios.o604SigniLostAttackBan = {
+  title: 'O-604 能力を失ったシグニは得ていた「アタックできない」も失う（ボタン）',
+  spec: o604Spec('ATTACK_SIGNI', 3),
+  async drive(page, H) {
+    await page.waitForTimeout(2500);
+    const got = [];
+    for (const i of [0, 1, 2]) got.push(await o604HasAttack(page, H, `my-signi-zone-${i}`));
+    await page.screenshot({ path: 'scratchpad-verify/o604Signi.png' });
+    const detail = `アタックのボタン＝失っていない:${got[0]}（期待false）／失った:${got[1]}（期待true）／能力ではない制限:${got[2]}（期待false）`;
+    return { pass: !got[0] && got[1] && !got[2], detail };
+  },
+};
+scenarios.o604LrigLostAttackBan = {
+  title: 'O-604 能力を失ったルリグは得ていた「アタックできない」も失い、アタックできる',
+  spec: o604Spec('ATTACK_LRIG', 3),
+  async drive(page, H) {
+    await page.waitForTimeout(2500);
+    await H.clickTestId('my-lrig-slot-center'); await page.waitForTimeout(600);
+    const b = page.locator('[data-testid^="card-action-"][data-action-label^="アタック"]').first();
+    const v = await b.count() > 0;
+    if (v) await b.click().catch(() => {});
+    let fin;
+    for (let i = 0; i < 12; i++) { await page.waitForTimeout(500); fin = await H.queryState(); if (fin?.host?.lrigDown) break; await H.stdStep(); }
+    return { pass: v && !!fin?.host?.lrigDown, detail: `ボタン=${v}（期待true）／lrigDown=${fin?.host?.lrigDown}（期待true＝アタック成立）` };
+  },
+};
+scenarios.o604LrigRestrictionStays = {
+  title: 'O-604 対照＝能力ではない「それでアタックできない」（WX09-Re03）は能力を失っても残る',
+  spec: o604Spec('ATTACK_LRIG', -1),
+  async drive(page, H) {
+    await page.waitForTimeout(2500);
+    const v = await o604HasAttack(page, H, 'my-lrig-slot-center');
+    return { pass: !v, detail: `ボタン=${v}（期待false）` };
+  },
+};
+order.push('o604SigniLostAttackBan', 'o604LrigLostAttackBan', 'o604LrigRestrictionStays');
+
 // 2026-12-20（報告 d63134b1・5d25e03e・a3c15151）＝デッキ作成で名前→フォーマット→センタールリグ／絞り込みの初期設定／キーはアシスト左右なし。
 scenarios.deckCreateFormatCenter = {
   title: '2026-12-20 デッキ作成（フォーマット・センタールリグ）と編成の絞り込みの初期設定・アシスト左右のボタン',

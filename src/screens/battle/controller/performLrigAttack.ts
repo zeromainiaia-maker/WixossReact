@@ -10,7 +10,7 @@ import { generateUUID } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
 import { isEnergyPayBlocked } from '../energyPaySource';
 import { collectAttackingLrigGrantedAutos, consumeTriggeredGrantedAutos } from '../grantedAuto';
-import { centerLrigAttackBlock } from '../lrigAttackGate';
+import { centerLrigAttackBlock, isLrigGrantedCannotAttack } from '../lrigAttackGate';
 import { lrigAttackBanCost } from '../signiAttackBan';
 import type { PerformCtx } from './performCtx';
 
@@ -89,7 +89,7 @@ export const performLrigAttack = async (p: {
   ));
   if (isCenterAttack && (my.lrig_riding_signi?.length ?? 0) > 0 && !allowDriveAttack) return false; // ドライブ状態：ルリグはアタックできない
   // keyword_grants で「アタックできない」が付与されている場合アタック不可
-  if (myLrigNumLA && (my.keyword_grants?.[myLrigNumLA] ?? []).includes('アタックできない')) return false;
+  if (myLrigNumLA && isLrigGrantedCannotAttack(my, myLrigNumLA)) return false;
   // 《無》×N の前払い（§6.4 O-28）＝払えないならアタックそのものが成立しない。
   const lrigCostLA = lrigAttackCostInfo(ctx)(my, declaredOp, myLrigNumLA);
   if (lrigCostLA.blocked) return false;

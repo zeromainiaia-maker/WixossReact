@@ -1,6 +1,6 @@
 import { perCardLossOf } from '../../../engine/abilityStamps';
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
-import { collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
+import { aliveKeywordGrants, collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
 import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
 import { acceCardsAt } from '../../../utils/acce';
 import { initStack, pushToStack } from '../../../engine/effectStack';
@@ -204,8 +204,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       const ownerState = ownerIsHost ? bs.host_state : bs.guest_state;
       const opStateP0 = ownerIsHost ? bs.guest_state : bs.host_state;
       const isOwnerTurnP0 = ownerIsHost ? isMyTurnLocal : !isMyTurnLocal;
-      const grants = ownerState.keyword_grants;
-      const grantsOppTurn = ownerState.keyword_grants_until_opp_turn;
+      const { grants, lost } = aliveKeywordGrants(ownerState, opStateP0, isOwnerTurnP0, effectsMap, battleCardMap);
       // CONTINUOUS GRANT_PROTECTION from=['BANISH'] による保護（activeCondition 評価込み）
       const banishProtected = collectBanishEffectProtectedSigni(ownerState, opStateP0, isOwnerTurnP0, effectsMap, battleCardMap, undefined, 'rule', bs.turn_phase);
       for (const stack of ownerState.field.signi) {
@@ -216,7 +215,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         // NaN（Power「-」等の非数値）はバニッシュ対象にしない
         if (isNaN(power) || power > 0) continue;
         if (banishProtected.has(topNum)) continue;
-        if (hasBanishResist(topNum, battleCardMap, grants, grantsOppTurn)) continue;
+        if (hasBanishResist(topNum, battleCardMap, grants, undefined, lost(topNum))) continue;
         candidates.push(topNum);
       }
     }
@@ -252,8 +251,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       const ownerState = ownerIsHost ? hostState : guestState;
       const opStateP02 = ownerIsHost ? guestState : hostState;
       const isOwnerTurnP02 = ownerIsHost ? isMyTurnLocal : !isMyTurnLocal;
-      const grants = ownerState.keyword_grants;
-      const grantsOppTurn2 = ownerState.keyword_grants_until_opp_turn;
+      const { grants, lost } = aliveKeywordGrants(ownerState, opStateP02, isOwnerTurnP02, effectsMap, battleCardMap);
       const banishProtected2 = collectBanishEffectProtectedSigni(ownerState, opStateP02, isOwnerTurnP02, effectsMap, battleCardMap, undefined, 'rule', bs.turn_phase);
 
       for (const stack of ownerState.field.signi) {
@@ -264,7 +262,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         // NaN（Power「-」等の非数値）はバニッシュ対象にしない
         if (isNaN(power) || power > 0) continue;
         if (banishProtected2.has(topNum)) continue;
-        if (hasBanishResist(topNum, battleCardMap, grants, grantsOppTurn2)) continue;
+        if (hasBanishResist(topNum, battleCardMap, grants, undefined, lost(topNum))) continue;
 
         const currentOwner = ownerIsHost ? hostState : guestState;
         // 🆕2026-12-04＝「（このシグニが）次に／バニッシュされる場合、代わりにバニッシュされない」はルール処理のバニッシュにも効く
