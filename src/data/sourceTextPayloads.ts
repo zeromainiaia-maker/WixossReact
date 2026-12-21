@@ -126,8 +126,32 @@ export function spellDeclareTargetCount(text: string): number {
   }
   return n;
 }
+/**
+ * 🆕2026-12-21 §5.3 `O-603`（RULES `R-104`）＝スペル以外で、**対戦相手の場のシグニを2回以上対象にする**効果（モードを選ぶものを除く）に対象の数を刻む。
+ *   それ以外の「対象が2つある効果」は、前の処理が後の対象の候補を変えない（場とトラッシュ・自分と相手）ので従来どおり順に選ぶ。
+ *   ⚠先に全部選ぶ形で書いてある効果（`excludeStored`）は対象外。
+ */
+export function effectDeclareTargetCount(block: string): number {
+  const t = block.replace(/（[^）]*）|\([^)]*\)/g, '').replace(/「[^」]*」|『[^』]*』/g, '');
+  if (new RegExp(MODE_HEAD_RE.source).test(t) || /どちらか.?つを選ぶ|以下の.つを行う/.test(t)) return 0;
+  if ((t.match(/【(?:起|自|出|常)】/g) ?? []).length > 1) return 0;   // 1つのブロックに能力が2つ以上（ルリグへ渡す能力の列挙）＝同時に選ぶ対象ではない
+  let opp = 0;
+  for (const sent of t.split('その後')[0].split('。')) {
+    if (/代わりに|【チャーム】に/.test(sent)) continue;
+    opp += (sent.match(/対戦相手の[^。、]*シグニ[^。、]*対象とし|対象の対戦相手の(?!トラッシュ|エナゾーン|場にある)[^。、]*シグニ/g) ?? []).length;
+  }
+  return opp >= 2 ? spellDeclareTargetCount(t) : 0;
+}
+function stampEffectTargetDeclare(card: CardData, e0: { effectId: string }, stats?: Record<string, number>): void {
+  const e = e0 as Record<string, unknown> & { effectId: string };
+  delete e.declareTargets;
+  const n = effectDeclareTargetCount(abilityBlockTextOf(card, e.effectId) ?? '');
+  if (n < 2 || JSON.stringify(e.action ?? null).includes('"excludeStored"')) return;
+  e.declareTargets = n;
+  if (stats) stats.effectTargetDeclare = (stats.effectTargetDeclare ?? 0) + 1;
+}
 export function stampSpellTargetDeclare(card: CardData, effects: readonly { effectId: string }[], stats?: Record<string, number>): void {
-  if (card.Type !== 'スペル') return;
+  if (card.Type !== 'スペル') { for (const x of effects) stampEffectTargetDeclare(card, x, stats); return; }
   const e = (effects as readonly (Record<string, unknown> & { effectId: string })[]).find(x => x.effectType === 'ACTIVATED');
   if (!e) return;
   delete e.declareTargets;

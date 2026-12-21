@@ -4693,6 +4693,14 @@ export function dropShadowedTargets(candidates: string[], scope: TargetScope, ct
       }
       : printedSource;
     const protectedPower = (n: string) => ctx.effectivePowers?.get(n);
+    // 🔴2026-12-21（§5.3 `O-603`）＝【常】で得ている【シャドウ】は、画面の印と同じ収集器で読む。
+    //   旧＝**そのシグニ自身の能力が `GRANT_KEYWORD` 1つだけのとき**しか見ていなかった＝①「パワーは＋Nされ、【シャドウ】を得る」・【シャドウ】2つ（9枚）が効かない
+    //   ②「あなたのシグニは【シャドウ】を得る」（`WXDi-P09-043` ほか）が**味方を守らない**。どちらも画面には印が出ていた。
+    //   ⚠持ち主のターンか＝効果オーナーの逆（旧＝常に「相手のターン」扱い）。
+    let contShadow: Record<string, string[]> | undefined;
+    const contShadowOf = (n: string): string[] => ctx.effectsMap
+      ? (contShadow ??= collectContinuousGrantedKeywords(ctx.otherState, ctx.ownerState, !(ctx.isOwnerTurn ?? true), ctx.effectsMap, ctx.cardMap, ctx.effectivePowers))[n] ?? []
+      : [];
     filteredCands = candidates.filter(n => {
       // both_field: 相手フィールドにあるシグニのみシャドウ判定（自分のシグニは常に選択可）
       // opp_field_energy: エナゾーンの札はシャドウの対象外（場にいないので対象に取れる）
@@ -4702,7 +4710,7 @@ export function dropShadowedTargets(candidates: string[], scope: TargetScope, ct
       const scopes = getShadowScopes(
         n, ctx.cardMap, ctx.otherState.keyword_grants, ctx.otherState.bonds,
         ctx.otherState.keyword_grants_until_opp_turn,
-        activeFieldGrantKeywordsForSigni(ctx.otherState, ctx.ownerState, n, ctx.cardMap),
+        [...activeFieldGrantKeywordsForSigni(ctx.otherState, ctx.ownerState, n, ctx.cardMap), ...contShadowOf(n)],
       );
       if (scopes.some(scope => evaluateShadowScope(scope, sourceCardForShadow, n, ctx.otherState, ctx.cardMap, protectedPower(n)))) return false;
       // 場全体への継続シャドウ付与（GRANT_FIELD_SHADOW・同ゾーンゲート等）も評価
@@ -4725,7 +4733,7 @@ export function dropShadowedTargets(candidates: string[], scope: TargetScope, ct
         if (eff.action.type !== 'GRANT_KEYWORD') return false;
         const scope = decodeShadowKeyword((eff.action as { keyword: string }).keyword);
         if (scope === null) return false;
-        if (!checkActiveCondition(acAll(eff)!, ctx.otherState, ctx.ownerState, false, ctx.cardMap, n, ctx.effectivePowers)) return false;
+        if (!checkActiveCondition(acAll(eff)!, ctx.otherState, ctx.ownerState, !(ctx.isOwnerTurn ?? true), ctx.cardMap, n, ctx.effectivePowers)) return false;
         return evaluateShadowScope(scope, sourceCardForShadow, n, ctx.otherState, ctx.cardMap, protectedPower(n));
       });
       if (hasCondShadow) return false;

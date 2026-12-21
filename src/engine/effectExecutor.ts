@@ -18,7 +18,7 @@ import { liveEffectsOf } from './execUtils';
 import {
   done, doneFailed, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
-  trashCandidates, evalCondition, selectOrInteract, isEffectImmuneTarget, canPayOptionalCost, isTrashImmuneByOpponent,
+  trashCandidates, evalCondition, selectOrInteract, dropShadowedTargets, isEffectImmuneTarget, canPayOptionalCost, isTrashImmuneByOpponent,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
   evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
   canAddToSelection, findValidConstrainedSelection, satisfiesSelectionConstraint, fieldCandidatesByOwner, sideOfFieldCard,
@@ -8907,12 +8907,29 @@ function execSpellTargetStub(stub: StubAction & { spellNum?: string; modes?: str
     }
     if (!isPublicPick(r)) return done(ctx);
     const after = ctxFromResult(r, base);
-    const cands = r.pending.candidates.filter(c => publicZoneOf(c, base) === publicZoneOf(c, after));
+    // 🔴`O-603`＝候補は試し解決**後**の盤面で出ている＝1つ目が離れて【シャドウ】が外れたシグニを、処理前の盤面でもう一度外す。
+    const stay = r.pending.candidates.filter(c => publicZoneOf(c, base) === publicZoneOf(c, after));
+    const cands = dropShadowedTargets(stay, r.pending.targetScope, base);
     if (cands.length === 0) return done(ctx);
     return needsInteraction(ctx, { ...r.pending, candidates: cands, continuation: stub, declareSpellSig: pickSig(r.pending), declarePreview: stub.inner });
   }
-  // INTERNAL_RESOLVE_SPELL_TARGETS
-  let answers = [...stub.answers];
+  if (stub.id === 'INTERNAL_DECLARE_THEN_RESOLVE') {
+    // 先頭の条件はここで確かめる（直前に落としたカードを見る条件は、対象を選ぶ対話をはさむと読めなくなる）。
+    let inner: EffectAction | undefined = stub.inner;
+    while (inner?.type === 'CONDITIONAL') inner = evalCondition((inner as ConditionalAction).condition, ctx) ? (inner as ConditionalAction).then : (inner as ConditionalAction).else;
+    if (!inner) return done(ctx);
+    // 使用中の自分のスペルの宣言が残っていれば退避する（本体を始めるときに戻す）。
+    const start: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: undefined, declared_spell_targets_outer: ctx.ownerState.declared_spell_targets } };
+    return executeAction({ type: 'SEQUENCE', steps: [
+      { type: 'STUB', id: 'INTERNAL_DECLARE_SPELL_TARGETS', inner, count: stub.count },
+      { type: 'STUB', id: 'INTERNAL_RESOLVE_SPELL_TARGETS', inner },
+    ] } as unknown as EffectAction, start);
+  }
+  // INTERNAL_RESOLVE_SPELL_TARGETS（`answers` が無い＝直前の宣言を state から取り出す）
+  let answers = [...(stub.answers ?? ctx.ownerState.declared_spell_targets ?? [])];
+  if (!stub.answers) {
+    ctx = { ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: ctx.ownerState.declared_spell_targets_outer, declared_spell_targets_outer: undefined } };
+  }
   let r: ExecResult;
   if (answers[0]?.none) {
     answers = answers.slice(1);
@@ -8935,6 +8952,20 @@ function execSpellTargetStub(stub: StubAction & { spellNum?: string; modes?: str
   if (r.done || answers.length === 0 || !r.pending.continuation) return r;
   // 途中で別の対話（手札を捨てる等）が挟まった＝残りの宣言はその続きで使う。
   return { ...r, pending: { ...r.pending, continuation: { type: 'STUB', id: 'INTERNAL_RESOLVE_SPELL_TARGETS', inner: r.pending.continuation, answers } as unknown as EffectAction } } as ExecResult;
+}
+
+/**
+ * 🆕2026-12-21 §5.3 `O-603`（RULES `R-104`）＝**スペル以外**の効果で、対象を処理の前に全部選んでから本体を処理する（印＝`CardEffect.declareTargets`）。
+ *   1つ目の対象への処理で2つ目の候補が変わる（守っていたシグニが離れて【シャドウ】・効果耐性が外れる）のを防ぐ。
+ *   ⚠効果の先頭のデッキ落とし（コストとして置く・その枚数やレベルを本体が見る）は先に済ませる。
+ */
+function declareTargetsFirst(action: EffectAction, count: number): EffectAction {
+  const run = (inner: EffectAction): EffectAction => ({ type: 'STUB', id: 'INTERNAL_DECLARE_THEN_RESOLVE', inner, count } as unknown as EffectAction);
+  if (action.type === 'SEQUENCE' && action.steps[0]?.type === 'MILL' && action.steps.length > 1) {
+    const rest = action.steps.slice(1);
+    return { ...action, steps: [action.steps[0], run(rest.length === 1 ? rest[0] : { ...action, steps: rest })] };
+  }
+  return run(action);
 }
 
 /** スペルの解決に、使用時に宣言した対象を渡す（`cutinPass`）。宣言が無ければ効果をそのまま返す。 */
@@ -13983,7 +14014,8 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       //     import できない＝循環参照になるため）。
       const stub = action as StubAction;
       // 🆕2026-12-21 §5.3 `O-601`（RULES `R-104`）＝複数のモードを選んだときの「対象の宣言」と、宣言した対象での本体。
-      if (stub.id === 'INTERNAL_DECLARE_SPELL' || stub.id === 'INTERNAL_DECLARE_SPELL_TARGETS' || stub.id === 'INTERNAL_RESOLVE_SPELL_TARGETS') {
+      if (stub.id === 'INTERNAL_DECLARE_SPELL' || stub.id === 'INTERNAL_DECLARE_SPELL_TARGETS' || stub.id === 'INTERNAL_RESOLVE_SPELL_TARGETS'
+        || stub.id === 'INTERNAL_DECLARE_THEN_RESOLVE') {
         return execSpellTargetStub(stub as never, ctx);
       }
       if (stub.id === 'INTERNAL_DECLARE_MODE_TARGET' || stub.id === 'INTERNAL_PREANSWERED_MODE_TARGET') {
@@ -14112,7 +14144,9 @@ export function executeEffect(effectIn: CardEffect, ctx: ExecCtx): ExecResult {
   const action = effect.usageLimit === 'once_per_turn_on_success'
     ? markSuccessUsageActions(effect.action, effect.effectId)
     : effect.action;
-  const result = executeAction(action, markedCtx);
+  // 🆕§5.3 `O-603`＝スペル以外で対象を2つ以上取る効果＝処理の前に全部選ぶ（スペルは使用時に宣言済み＝`performSpell`／`cutinPass`）。
+  const declares = !!effect.declareTargets && ctx.cardMap.get(ctx.sourceCardNum ?? '')?.Type !== 'スペル';
+  const result = executeAction(declares ? declareTargetsFirst(action, effect.declareTargets!) : action, markedCtx);
   if (!result.done || !holographEffect) return result;
   return { ...result, ownerState: { ...result.ownerState, is_holograph_this_effect: undefined } };
 }

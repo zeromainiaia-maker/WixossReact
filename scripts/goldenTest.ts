@@ -401,6 +401,7 @@ import { cardCsvRelPaths, cardCsvPaths, variantsCsvPath, cardDataIndex, packOf, 
 import { shouldGoToStartOnSignIn } from '../src/utils/authNav';
 import { collectFieldMarks } from '../src/screens/battle/fieldMarks';
 import { dropShadowedTargets as dropShadowedTargets1219 } from '../src/engine/execUtils';
+import { isBattleBanishImmune as isBattleBanishImmune603 } from '../src/engine/effectEngine';
 import { cardMatchesEffectSearch, isRuleNoteOnly, searchPage } from '../src/utils/cardSearch';
 import { isResumeEvent } from '../src/utils/resumeSync';
 import { signiPlaceableByLimit } from '../src/engine/placeLimitGate';
@@ -58353,8 +58354,10 @@ for (const effectId of batch21Ids) {
 
     // 条件・付与タイミングそのものは各既存goldenの担当。ここでは採用した実liveの保護leafを
     // CONTINUOUS宣言へ載せ、効果オーナー軸の両方向と rule 非拡張を同じleafで実行固定する。
-    const protectedNum = protection.subjectFilter
-      ? findCard(card => card.Type === 'シグニ' && matchesFilter(card, protection.subjectFilter))
+    // 🆕2026-12-21（`O-603`）＝「あなたの＜美巧＞のシグニは」（`target.filter`）も絞り込みに合うシグニで見る。
+    const subject = protection.subjectFilter ?? (protection.target?.count === 'ALL' ? protection.target.filter : undefined);
+    const protectedNum = subject
+      ? findCard(card => card.Type === 'シグニ' && matchesFilter(card, subject))
       : cardNum;
     const harness = new Map<string, CardEffect[]>([[protectedNum, [{
       effectId: `${effectId}-HARNESS`, effectType: 'CONTINUOUS', action: protection,
@@ -107687,7 +107690,7 @@ test('O-602 WX16-048 使用コストで取り除いた【ウィルス】の数�
   }
 }));
 test('O-602 対象の宣言の印は画面が使う効果表（buildEffectsMap）でも残る・スペルの解決は共通の ctx を使う', () => {
-  const rt = buildEffectsMap([...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'スペル').map(c => ({ ...c, effects: effectsMap.get(c.CardNum) }) as CardData));
+  const rt = buildEffectsMap([...(cardMap as Map<string, CardData>).values()].filter(c => effectsMap.get(c.CardNum)?.some(e => e.declareTargets)).map(c => ({ ...c, effects: effectsMap.get(c.CardNum) }) as CardData));
   const miss: string[] = []; let n = 0;
   for (const [cn, effs] of effectsMap) for (const e of effs) {
     if (!e.declareTargets) continue;
@@ -107707,6 +107710,155 @@ test('O-602 効果で使うスペル＝モード・対象の宣言の対話が�
   const end = reduceBattle({ ...bs, ...mid } as BattleStateRow, { type: 'RESOLVE_EFFECT_STEP', hostState: host, guestState: guest, pending: null } as never);
   eq(end.pending_spell?.card_num, 'WX01-073#q', '対話が済んだら窓が開く');
 }));
+
+// 2026-12-21 §5.3 `O-603`＝「対象とし」が2回ある効果で、1体目が場を離れて2体目の守り（「他の〜があるかぎり」）が外れても、2体目の対象にはできない（対象は処理の前に選ぶ）。
+asyncTest('O-603 1体目が離れて守りが外れたシグニを、同じ効果の2体目の対象にできない', async () => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const em = new InstanceMap<CardEffect[]>(effectsMap);
+  const pick = (f: (c: CardData) => boolean) => [...(cardMap as Map<string, CardData>).values()].find(c => c.Type === 'シグニ' && Number(c.Power) > 0 && !effectsMap.get(c.CardNum)?.length && f(c))!.CardNum;
+  const plain = pick(() => true);
+  // [使う効果, 効果元の置き場所, 守られるシグニ, その条件になる仲間]
+  const cases: [string, string, string, string][] = [
+    ['WXDi-D02-07LT', 'WXDi-D02-07LT-E1', 'WXDi-P13-058', [...(cardMap as Map<string, CardData>).values()].find(c => c.Type === 'シグニ' && c.Story === 'Dissona' && Number(c.Level) <= 2 && c.CardNum !== 'WXDi-P13-058')!.CardNum],
+    ['WXK03-070', 'WXK03-070-E1', 'SP27-002', pick(c => c.CardClass.includes('空獣'))],
+    ['WX04-040', 'WX04-040-BURST', 'SP27-002', pick(c => c.CardClass.includes('空獣'))],
+  ];
+  const out: string[] = [];
+  for (const [src, effId, guarded, buddy] of cases) {
+    const eff = effectsMap.get(src)!.find(e => e.effectId === effId)!;
+    const G = `${guarded}#g`, B = `${buddy}#b`, P = `${plain}#p`;
+    const isLrig = /ルリグ/.test(cardMap.get(src)!.Type);
+    const me = { ...mkState({ signi: isLrig ? [null, null, null] : [`${src}#s`, null, null] }) } as PlayerState;
+    if (isLrig) me.field.assist_lrig_l = [`${src}#s`];
+    me.hand = [pick(c => c.CardClass.includes('アーム')), pick(c => c.CardClass.includes('ウェポン'))];
+    const them = mkState({ signi: [G, B, P] });
+    let row = { room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+      turn_phase: 'MAIN', active_user_id: HOST, turn_count: 5, host_state: me, guest_state: them, game_logs: [], updated_at: '2026-12-21T00:00:00.000Z',
+      host_lrig_selected: null, guest_lrig_selected: null, host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+      first_player_id: HOST, pending_spell: null, pending_effect: null, winner_id: null, host_end_ack: false, guest_end_ack: false,
+      effect_stack: { turnPlayerId: HOST, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true, queue: [{ id: 'x', playerId: HOST, cardNum: `${src}#s`, effectId: effId, label: 'x', effect: eff }] },
+    } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row);
+    const { io } = createHeadlessIo(persist);
+    const asked: string[][] = [];
+    for (let i = 0; i < 12; i++) {
+      row = persist.current()!;
+      const pe = row.pending_effect;
+      const powers = calcFieldPowers(row.host_state, row.guest_state, true, em, cm, 'MAIN');
+      if (!pe) {
+        const step = resolveStackStep(row, { cardMap: cm as Map<string, CardData>, effectsMap: em as Map<string, CardEffect[]>, userId: HOST, isHost: true, effectivePowers: powers } as never);
+        if (!step) break;
+        persist.commit(reduceBattle(row, step.action)); continue;
+      }
+      const it = pe.interaction as { type: string; targetScope?: string; candidates?: string[]; count?: number; options?: { id: string }[] };
+      if (it.targetScope === 'opp_field') asked.push([...(it.candidates ?? [])]);
+      const ctx = { bs: row, cardMap: cm, effectsMap: em, baseEffectsMap: em, cards: [...cardMap.values()], userId: HOST, isHost: true, effectivePowers: powers,
+        trigCtx: () => makeTrigCtx({ bs: row, effectsMap: em, cardMap: cm, effectivePowers: powers, userId: HOST }),
+        collectBoardDiff: ((hostState: PlayerState, guestState: PlayerState) => ({ entries: [], hostState, guestState })) as never, io } as never;
+      const c = it.candidates ?? [];
+      await makeEffectInteractionHandlers(ctx, { loading: false }).handleEffectInteraction(it.options ? [it.options[0].id] : it.targetScope === 'opp_field' && asked.length === 1 ? [B] : c.slice(0, it.count ?? 1));
+    }
+    out.push(`${effId}: ${asked.map(a => a.map(x => x.split('#')[1]).join('')).join('→')}`);
+    ok(asked.length >= 1 && !asked[0].includes(G) && asked[0].includes(B), `前提＝最初は守られている（${out.at(-1)}）`);
+    ok(asked.length < 2 || !asked[1].includes(G), `🔴1体目が離れて守りが外れたシグニを2体目に選べる（${out.at(-1)}）`);
+  }
+  if (process.env.DBG603) console.log(out.join('\n'));
+  ok(out.length === cases.length && out.every(x => x.includes('→')), `2体目まで聞いている（${out.join(' / ')}）`);
+});
+
+// 2026-12-21 §5.3 `O-603`＝スペル以外で対象を2つ以上取る効果は、処理の前に全部選ぶ（処理の途中で聞き直さない）。印の付いた全効果を動かす。
+test('O-603 印の付いた全効果＝対象は処理の前に全部選び、途中で聞き直さない', () => withSavedCursor(() => {
+  const plains = [...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'シグニ' && Number(c.Power) >= 1000 && Number(c.Level) <= 2 && !effectsMap.get(c.CardNum)?.length);
+  const seen: string[] = [], notAsked: string[] = [];
+  for (const [cn, es] of effectsMap) {
+    if (cardMap.get(cn)?.Type === 'スペル') continue;
+    for (const eff of es) {
+      if (!eff.declareTargets) continue;
+      const mk = (): ExecCtx => {
+        const cls = ['アーム', 'ウェポン', '調理', '天使', 'バーチャル'];
+        const pools = cls.map(k => [...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'シグニ' && c.CardClass.includes(k)));
+        const c = mkCtx({ signi: ['白', '赤', '黒'].map((col, i) => pools[3].find(x => x.Color === col)!.CardNum + `#s${i}`) as never },
+          { signi: plains.slice(0, 3).map((x, i) => `${x.CardNum}#o${i}`) as never, down: [false, false, false] }, cn);
+        c.cardMap = new InstanceMap<CardData>(cardMap as Map<string, CardData>); c.effectsMap = new InstanceMap<CardEffect[]>(effectsMap); c.isOwnerTurn = true;
+        c.ownerState = { ...c.ownerState, hand: pools.map(q => q[0].CardNum), trash: pools.map(q => q[1].CardNum), is_betting: true, bet_coins: 2, lrig_trash: [...(cardMap as Map<string, CardData>).values()].filter(x => x.Type === 'アーツ').slice(0, 5).map(x => x.CardNum),
+          deck: [...c.ownerState.deck.slice(0, -4), ...[...(cardMap as Map<string, CardData>).values()].filter(x => x.Type === 'シグニ' && x.Level === '4').slice(0, 4).map(x => x.CardNum)],
+          field: { ...c.ownerState.field, lrig: [[...(cardMap as Map<string, CardData>).values()].find(x => x.Type === 'ルリグ' && x.CardClass.includes('リメンバ'))!.CardNum] } } as PlayerState;
+        c.otherState = { ...c.otherState, field: { ...c.otherState.field, signi_frozen: [true, true, true] } } as PlayerState;
+        return c;
+      };
+      const c0 = mk();
+      let r = executeEffect(eff, c0), declared = 0, late = 0;
+      for (let i = 0; i < 20 && !r.done; i++) {
+        const pe = r.pending as { type: string; candidates?: string[]; count?: number; targetScope?: string; declareSpellSig?: string; opponentResponds?: boolean; options?: { id: string; available?: boolean }[] };
+        const ctx2 = { ...c0, ownerState: r.ownerState, otherState: r.otherState } as ExecCtx;
+        if (pe.type === 'SELECT_TARGET') {
+          if (pe.declareSpellSig !== undefined) {
+            declared++;
+            eq(r.otherState.trash.length + r.otherState.hand.length + r.otherState.energy.length, c0.otherState.trash.length + c0.otherState.hand.length + c0.otherState.energy.length, `🔴${eff.effectId}: 対象を選び終わる前に処理が進んだ`);
+          } else if (pe.targetScope !== 'self_hand' && !pe.opponentResponds) late++;
+          const pick = pe.targetScope === 'opp_field' ? [pe.candidates![Math.min(declared - 1, pe.candidates!.length - 1)] ?? pe.candidates![0]] : pe.candidates!.slice(0, pe.count ?? 1);
+          r = resumeSelectTarget(pick, r.pending as never, ctx2);
+        } else if (pe.type === 'CHOOSE') r = resumeChoose([(pe.options!.find(o => o.available !== false) ?? pe.options![0]).id], r.pending as never, ctx2);
+        else break;
+      }
+      eq(late, 0, `🔴${eff.effectId}: 処理の途中で対象を聞き直した`);
+      ok(!r.ownerState.declared_spell_targets && !r.ownerState.declared_spell_targets_outer, `${eff.effectId}: 宣言の記録が残った`);
+      if (declared < 2) notAsked.push(`${eff.effectId}(${declared})`);
+      seen.push(eff.effectId);
+    }
+  }
+  if (process.env.DBG603) console.log(`印 ${seen.length}: ${seen.join(' ')}\n2つ聞かなかった: ${notAsked.join(' ')}`);
+  for (const id of ['WXDi-P04-001-E1', 'WXDi-D02-07LT-E1', 'WXK03-070-E1', 'WX04-040-BURST', 'WXK05-025-E2', 'WX22-002-E2']) { ok(seen.includes(id), `印がある: ${id}`); ok(!notAsked.some(x => x.startsWith(id + '(')), `2つ聞く: ${id}`); }
+}));
+// 2026-12-21 §5.3 `O-603`（調査で見つけた実バグ）＝【常】で得ている【シャドウ】・効果耐性・キーワードは、ほかの処理と並んでいても／ほかのシグニから渡されていても効く。
+test('O-603 【常】の【シャドウ】＝「パワー＋と【シャドウ】」「あなたのシグニは【シャドウ】」でも対象に取れない・自分のターンの条件は外れる', () => withSavedCursor(() => {
+  const all = [...(cardMap as Map<string, CardData>).values()];
+  const plain = all.find(c => c.Type === 'シグニ' && !effectsMap.get(c.CardNum)?.length && !c.CardClass.includes('バーチャル'))!.CardNum;
+  const src1 = all.find(c => c.Type === 'シグニ' && c.Level === '1' && c.CardNum !== 'WXDi-CP01-034')!.CardNum;
+  const src3 = all.find(c => c.Type === 'シグニ' && c.Level === '3')!.CardNum;
+  const virt = all.find(c => c.Type === 'シグニ' && c.CardClass.includes('バーチャル') && !effectsMap.get(c.CardNum)?.length)?.CardNum ?? 'WXDi-CP01-034';
+  const keep = (signi: string[], src: string, myTurn = true): string => {
+    const c = mkCtx({ signi: [`${src}#s`, null, null] }, { signi: signi.map((x, i) => `${x}#${i}`) as never }, `${src}#s`);
+    c.cardMap = new InstanceMap<CardData>(cardMap as Map<string, CardData>); c.effectsMap = new InstanceMap<CardEffect[]>(effectsMap); c.isOwnerTurn = myTurn;
+    return dropShadowedTargets1219(signi.map((x, i) => `${x}#${i}`), 'opp_field', c).map(x => x.split('#')[1]).join('');
+  };
+  eq(keep(['WXDi-CP01-034', virt, plain], src1), '12', '🔴「パワー＋2000と【シャドウ】」の【シャドウ】が効かない');
+  eq(keep(['WXDi-CP01-034', virt, plain], src3), '012', 'レベル3からは対象に取れる');
+  eq(keep(['WXDi-CP01-034', virt, plain], src1, false), '012', '🔴持ち主のターンなのに「対戦相手のターンの間」の【シャドウ】が効いた');
+  eq(keep(['WXDi-P09-043', plain, virt], src1), '', '🔴「あなたのシグニは【シャドウ】を得る」が味方を守らない');
+  eq(keep(['WXDi-P09-043', plain, virt], src3), '012', '範囲外のレベルは対象に取れる');
+  eq(keep(['WXDi-CP01-034', plain, plain], src1), '012', '条件（他のバーチャル）を満たさない');
+}));
+test('O-603 並びの中の効果耐性＝スペル・アーツ・ルリグの効果も受けない／「宝石」だけがバニッシュされない', () => withSavedCursor(() => {
+  const all = [...(cardMap as Map<string, CardData>).values()];
+  const cm = new InstanceMap<CardData>(cardMap as Map<string, CardData>), em = new InstanceMap<CardEffect[]>(effectsMap);
+  const cls = (k: string) => all.find(c => c.Type === 'シグニ' && c.CardClass.includes(k) && !effectsMap.get(c.CardNum)?.length)!.CardNum;
+  const immune = (signi: (string | null)[], type: string) => { const src = all.find(c => c.Type === type)!.CardNum; return [...collectEffectImmuneSigni(mkState({ signi: signi as never, energy: [], trash: [] } as never), mkState({}), cm, em, false, type, src)]; };
+  ok(immune(['SP27-002', cls('地獣'), null], 'スペル').includes('SP27-002'), '🔴スペルの効果を受けない（SP27-002）が効かない');
+  ok(!immune(['SP27-002', cls('地獣'), null], 'アーツ').includes('SP27-002'), 'アーツは受ける');
+  ok(!immune(['SP27-002', cls('空獣'), null], 'スペル').includes('SP27-002'), '条件が別（空獣）ならスペルは受ける');
+  const howa = all.find(c => c.CardName === '仁の遊　ホワイトパールホープ')!.CardNum;
+  ok(immune(['WXK03-041-CB', howa, null], 'アーツ').includes('WXK03-041-CB'), '🔴アーツの効果を受けない（WXK03-041-CB）が効かない');
+  ok(immune(['WXEX1-31', cls('天使'), cls('地獣')], 'ルリグ').length === 2, '🔴「あなたの＜天使＞はルリグの効果を受けない」（WXEX1-31）が効かない');
+  const gem = cls('宝石'), beast = cls('地獣');
+  const st = mkState({ signi: [gem, beast, null], lrig: ['WXEX2-07'] });
+  ok(isBattleBanishImmune603(gem, st, mkState({}), true, em, cm), '🔴【ダブルクラッシュ】と並んだ「バニッシュされない」（WXEX2-07）が効かない');
+  ok(!isBattleBanishImmune603(beast, st, mkState({}), true, em, cm), '🔴＜宝石＞でないシグニまでバニッシュされない');
+}));
+asyncTest('O-603 「あなたの＜悪魔＞のシグニは【アサシン】」は＜悪魔＞だけ（バトルの判定）', async () => {
+  const all = [...(cardMap as Map<string, CardData>).values()];
+  const none = (k: string, not: boolean) => all.find(c => c.Type === 'シグニ' && Number(c.Power) >= 5000 && c.CardClass.includes(k) !== not && !effectsMap.get(c.CardNum)?.length)!.CardNum;
+  const weak = all.find(c => c.Type === 'シグニ' && c.Power === '1000' && !effectsMap.get(c.CardNum)?.length)!.CardNum;
+  const lifeAfter = async (atk: string, extra: Partial<PlayerState> = {}) => {
+    const me = { ...mkState({ signi: [atk, 'WXEX1-46', null], down: [true, false, false] }), pending_signi_battle: { zoneIndex: 0 }, ...extra } as unknown as PlayerState;
+    const them = mkState({ signi: [null, null, weak], life: 5 });
+    const g = (await runBattle1214(me, them, ctx => resolvePendingSigniBattleFor(me, them, 'host_state', HOST, GUEST, ctx))).st.guest_state!;
+    return g.life_cloth.length;
+  };
+  eq(await lifeAfter(none('悪魔', false)), 4, '＜悪魔＞は【アサシン】＝正面を無視してダメージ');
+  eq(await lifeAfter(none('悪魔', true)), 5, '🔴＜悪魔＞でないシグニまで【アサシン】になった');
+});
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

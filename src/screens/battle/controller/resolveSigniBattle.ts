@@ -391,25 +391,9 @@ export async function resolvePendingSigniBattleFor(
       };
 
       // キーワード能力確認
-      const myArmoredNums = new Set(
-        myS.field.signi.flatMap((stack, i) =>
-          (myS.field.signi_armor?.[i] && stack?.at(-1)) ? [stack.at(-1)!] : [],
-        ),
-      );
-      const contGrantedKeywords = new Set<string>();
-      for (const stack of fieldSigniStacks(myS)) {
-        if (!stack?.length) continue;
-        const sourceNum = stack[stack.length - 1];
-        for (const eff of (effectsMap.get(sourceNum) ?? [])) {
-          if (eff.effectType !== 'CONTINUOUS') continue;
-          const gkAction = eff.action.type === 'GRANT_KEYWORD' ? eff.action : null;
-          if (!gkAction || (gkAction as import('../../../types/effects').GrantKeywordAction).target.count !== 'ALL') continue;
-          const gkA = gkAction as import('../../../types/effects').GrantKeywordAction;
-          if (gkA.target.filter?.isArmored && !myArmoredNums.has(myTopNum)) continue;
-          if (gkA.target.filter?.isArmored === false && myArmoredNums.has(myTopNum)) continue;
-          contGrantedKeywords.add(gkA.keyword);
-        }
-      }
+      // 🔴2026-12-21（§5.3 `O-603`）＝【常】で得ているキーワードは共通の収集器で読む（絞り込み・条件・並びの中の付与も見る）。
+      //   旧＝場全体への付与を**条件も絞り込みも見ずに**付けていた＝「あなたの＜悪魔＞のシグニは【アサシン】を得る」が全シグニに付く。
+      const contGrantedKeywords = new Set<string>(dynamicKeywords.my[myTopNum] ?? []);
       if (myS.lrig_riding_signi?.includes(myTopNum)) {
         const myLrigTopForDrive = myS.field.lrig.at(-1);
         if (myLrigTopForDrive) {
@@ -419,13 +403,6 @@ export async function resolvePendingSigniBattleFor(
             (eff.action as import('../../../types/effects').StubAction).id === 'DRIVE_SIGNI_POWER_DOUBLE_CRASH',
           );
           if (hasDriveDoubleCrash) contGrantedKeywords.add('ダブルクラッシュ');
-        }
-      }
-      for (const eff of (effectsMap.get(myTopNum) ?? [])) {
-        if (eff.effectType !== 'CONTINUOUS' || !acAll(eff)) continue;
-        if (eff.action.type !== 'GRANT_KEYWORD') continue;
-        if (checkActiveCondition(acAll(eff)!, myS, opS, true, battleCardMap, myTopNum, effectivePowers)) {
-          contGrantedKeywords.add((eff.action as import('../../../types/effects').GrantKeywordAction).keyword);
         }
       }
       const myZoneIdx = myS.field.signi.findIndex(s => s?.at(-1) === myTopNum);

@@ -5735,7 +5735,9 @@ export function collectContinuousGrantedKeywords(
       if (eff.effectType !== 'CONTINUOUS') continue;
       // 「パワーを＋Nし、それらは【K】を得る」の CONTINUOUS は SEQUENCE 直下に両 leaf を置く。
       // calcFieldPowers と同じく、分岐評価を要しない SEQUENCE だけを展開する。
-      const actions = eff.action.type === 'SEQUENCE' ? eff.action.steps : [eff.action];
+      // 🔴2026-12-21（§5.3 `O-603`）＝入れ子も展開する（「パワーは＋1000され、【ランサー】と【シャドウ】を得る」＝`WXDi-P05-041`＝旧は1段だけ）。
+      const flatten = (a: EffectAction): EffectAction[] => a.type === 'SEQUENCE' ? a.steps.flatMap(flatten) : [a];
+      const actions = flatten(eff.action);
       for (const action of actions) {
         if (action.type !== 'GRANT_KEYWORD') continue;
         const gk = action as import('../types/effects').GrantKeywordAction;
@@ -6686,9 +6688,9 @@ export function collectBanishEffectProtectedSigni(
       if (eff.effectType !== 'CONTINUOUS') continue;
       if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, sourceNum, powersOf(), undefined, turnPhase)) continue;
       // 「基本パワーはNになり、このシグニはバニッシュされない」は
-      // SEQUENCE[POWER_SET, GRANT_PROTECTION]。分岐を持たないこの正準形だけ leaf を読む。
+      // SEQUENCE[POWER_SET, GRANT_PROTECTION]。SEQUENCE は分岐を持たない＝各 step が同時に効いている。
+      // 🔴2026-12-21（§5.3 `O-603`）＝旧は `POWER_SET` を含む形だけ＝「【ダブルクラッシュ】と「バニッシュされない」を得る」（`WXEX2-07-E1`）が効いていなかった。
       const protectionActions = eff.action.type === 'SEQUENCE'
-        && eff.action.steps.some(step => step.type === 'POWER_SET')
         ? eff.action.steps.filter((step): step is GrantProtectionAction => step.type === 'GRANT_PROTECTION')
         : eff.action.type === 'GRANT_PROTECTION' ? [eff.action as GrantProtectionAction] : [];
       for (const gp of protectionActions) {
@@ -6717,7 +6719,8 @@ export function collectBanishEffectProtectedSigni(
       } else if (gp.target?.owner === 'self' && gp.target?.count === 'ALL') {
         for (const s2 of fieldSigniStacks(state)) {
           const top2 = s2?.at(-1);
-          if (top2) protected_.add(top2);
+          // 🔴2026-12-21＝「あなたの＜宝石＞のシグニは」の絞り込みも見る（`WXEX2-07-E1`）。
+          if (top2 && (!gp.target.filter || matchesFilter(cardMap.get(top2), gp.target.filter))) protected_.add(top2);
         }
       } else if (gp.target?.owner === 'any' && gp.target?.count === 'ALL') {
         // 🆕**§5.3 `O-66`②：「シグニは〜されない」＝両プレイヤーのシグニ**（`WXEX2-44-E1`）。
@@ -7184,25 +7187,15 @@ export function collectEffectImmuneSigni(
   // CONTINUOUS の SEQUENCE は各 step が同時に常在する。POWER_MODIFY 側は既に再帰抽出する一方、
   // 効果耐性だけ action 直下に限定されていたため、引用能力内の複合【常】で保護節が不発になっていた。
   // CONDITIONAL/CHOOSE は分岐条件の評価が必要なので、ここでは意味が自明な SEQUENCE だけを再帰する。
+  const EFFECT_SOURCE_TYPES: ReadonlySet<string> = new Set(['シグニ', 'スペル', 'アーツ', 'ルリグ', 'ピース', 'キー']);
   const extractGrantProtections = (action: EffectAction, insideSequence = false): GrantProtectionAction[] => {
     if (action.type === 'GRANT_PROTECTION') {
       const gp = action as GrantProtectionAction;
       if (!insideSequence) return [gp];
-      // 本バッチの引用内複合形だけを解禁する。既存 live には別意味の SEQUENCE 内
-      // GRANT_PROTECTION が11効果あり、無条件に一般化するとそれらまで挙動変更するため。
-      const isOtherSigniNonLbProtection = gp.subjectOwner === 'self'
-        && gp.subjectFilter?.excludeSelf === true
-        && (gp.sourceOwner === 'opponent' || gp.sourceOwner === 'any')
-        && (gp.sourceFilter?.hasLifeBurst === false || gp.sourceEffectTypeNot === 'LIFE_BURST')
-        && gp.from?.length === 1 && gp.from[0] === 'シグニ';
-      // 「このシグニのパワーは＋Nされ、このシグニは相手シグニの効果を受けない」のような
-      // 自身対象の直下 leaf も同じく分岐を持たない。同型だけを許可し、他の11効果へ一般化しない。
-      const isSelfSigniProtection = gp.target?.type === 'SIGNI'
-        && gp.target.owner === 'self' && gp.target.count === 1
-        && !gp.subjectFilter
-        && (gp.sourceOwner === 'opponent' || gp.sourceOwner === 'any')
-        && gp.from?.length === 1 && gp.from[0] === 'シグニ';
-      return isOtherSigniNonLbProtection || isSelfSigniProtection ? [gp] : [];
+      // 🔴2026-12-21（§5.3 `O-603`）＝「パワーは＋Nされ、対戦相手の**スペル／アーツ／ルリグ**の効果を受けない」も読む。
+      //   旧＝発生源が「シグニ」の2つの形だけを許していた＝`SP27-002-E2`・`WXK03-041-CB-E1`・`WXK05-035-E1`・`WXEX1-31-E1` の耐性が効いていなかった。
+      //   ⚠`BANISH`／`DOWN` など処理の種類を指す `from` はこの収集器の対象外（それぞれの保護の収集器が読む）。
+      return gp.from?.every(f => EFFECT_SOURCE_TYPES.has(f)) ? [gp] : [];
     }
     if (action.type === 'SEQUENCE') {
       return (action as import('../types/effects').SequenceAction).steps.flatMap(step => extractGrantProtections(step, true));

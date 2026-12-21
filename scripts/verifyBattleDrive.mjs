@@ -62766,6 +62766,50 @@ scenarios.wx05081ReviveFlareTargetFirst = {
 };
 order.push('wx05081ReviveFlareTargetFirst');
 
+// ── 2026-12-21（§5.3 `O-603`・公式ルール「対象」）＝対象を2つ取る効果は処理の前に全部選ぶ（《WXK03-070》＋守りを持つ《SP27-002》） ──
+// 🔴**実機が要る理由**＝新しい機構（スペル以外の対象の宣言）＝対話が2回続き、その間は盤面が動かない。効果は解決待ちに注入（コストの札3枚は確かめたいことではない）。
+// 🔑観測点＝①2回とも《SP27-002》（空獣がいるかぎりシグニの効果を受けない）が候補に出ない ②2回目を選ぶまで場は3体のまま ③1体目はエナ・2体目は手札・《SP27-002》は場に残る
+scenarios.o603TwoTargetsBeforeResolve = {
+  title: 'O-603 対象を2つ取る効果は処理の前に全部選ぶ（WXK03-070）',
+  spec: {
+    hostSet: { 'field.lrig': ['WX02-004#1'], 'field.signi': [['WXK03-070#s'], null, null], 'hand': [], 'energy': [], 'trash': [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['SP27-002#g'], ['WX01-090#b'], ['WD05-013#p']], 'field.signi_down': [false, false, false], 'hand': [], 'energy': [], 'trash': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2,
+      effectStack: { turnPlayerId: null, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true,
+        queue: [{ id: 'o603', playerId: null, cardNum: 'WXK03-070#s', effectId: 'WXK03-070-E1', label: 'WXK03-070【出】（注入）',
+          effect: {"effectId": "WXK03-070-E1", "onPlayIcon": true, "effectType": "AUTO", "timing": ["ON_PLAY"], "action": {"type": "SEQUENCE", "steps": [{"type": "SEND_TO_ENERGY", "target": {"type": "SIGNI", "owner": "opponent", "count": 1, "filter": {"cardType": "シグニ"}}}, {"type": "BOUNCE", "target": {"type": "SIGNI", "owner": "opponent", "count": 1, "upToCount": false, "filter": {"cardType": "シグニ"}}, "optional": false}]}, "duration": "INSTANT", "mandatory": false, "parseStatus": "MANUAL", "declareTargets": 2} }] } },
+  },
+  async drive(page, H) {
+    const prompts = []; let last = '';
+    for (let s = 0; s < 30; s++) {
+      await page.waitForTimeout(600);
+      const st0 = await H.queryState();
+      const cands = st0?.pendingCandidates ?? [];
+      let did = null;
+      if (cands.length && JSON.stringify(cands) !== last && prompts.length < 2) {
+        const want = prompts.length === 0 ? 'WX01-090#b' : 'WD05-013#p';
+        prompts.push({ cands: [...cands], field: (st0?.guest?.fieldSigni ?? []).filter(z => z && String(z).length > 2).length });
+        last = prompts.length === 1 ? JSON.stringify(cands) + '!' : JSON.stringify(cands);
+        did = await clickPendingInstance(page, H, want);
+        if (did) did = 'pick:' + want + '|' + (await H.clickTextOrBtn(['決定', '確定', 'OK']) ?? '');
+      }
+      if (!did) did = await H.clickTextOrBtn(['決定', 'OK', '発動する']);
+      const st = await H.queryState();
+      H.log(`  o603[${s}] -> ${did ?? 'なし'} | pEff=${st?.pendingEffect ?? '-'} cands=${JSON.stringify(st?.pendingCandidates ?? [])} guest=${JSON.stringify(st?.guest?.fieldSigni)} ena=${JSON.stringify(st?.guest?.energy ?? null)} hand=${JSON.stringify(st?.guest?.hand ?? null)}`);
+      if (prompts.length === 2 && !st?.pendingEffect && !/WX01-090/.test(JSON.stringify(st?.guest?.fieldSigni))) {
+        const f = JSON.stringify(st?.guest?.fieldSigni);
+        const ng = [];
+        if (prompts.some(p => p.cands.some(c => String(c).startsWith('SP27-002')))) ng.push('🔴守られているシグニが候補に出た');
+        if (prompts[1].field !== 3) ng.push(`🔴2体目を選ぶ前に処理が進んだ（場${prompts[1].field}体）`);
+        if (!/SP27-002/.test(f) || /WD05-013/.test(f)) ng.push(`場が違う（${f}）`);
+        return { pass: ng.length === 0, detail: ng.join('／') + ` prompts=${JSON.stringify(prompts)} guest=${f}` };
+      }
+    }
+    return { pass: false, detail: `決着せず prompts=${JSON.stringify(prompts)}` };
+  },
+};
+order.push('o603TwoTargetsBeforeResolve');
+
 // ── 2026-12-21（§5.3 `O-602`・公式FAQ 06_02／05_09）＝スペルの対象はスペルカットインの前に選ぶ（《WX01-073》＋「スペルを使用したとき」の《WXDi-P02-088》） ──
 // 🔴**実機が要る理由**＝対象の選択の間は「発動中」（カットイン待ち）の表示を出さない＝画面の重なり順は golden で見えない。
 // 🔑観測点＝①対象の選択が出ている間、スペルはまだ解決前で「発動中」の表示が無い ②選ぶのは1回だけ ③選んだ右のシグニだけがバニッシュ ④その後に【エナチャージ１】。

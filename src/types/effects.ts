@@ -8253,6 +8253,7 @@ export interface CardEffect {
   /**
    * 🆕2026-12-21 §5.3 `O-602`＝このスペルが**使用時に宣言する対象の数**（原文の「対象とし」のうち「その後」より前のもの）。
    * 刻むのは `stampSpellTargetDeclare`（`src/data/sourceTextPayloads.ts`）。モードを選ぶスペルは `ChoiceOption.declareTarget` の側。
+   * 🆕§5.3 `O-603`＝スペル以外は、対戦相手の場のシグニを2回以上対象にする効果だけに刻む（`executeEffect` が処理の前に全部選ばせる）。
    */
   declareTargets?: number;
   resolveActiveCondition?: ActiveCondition;
