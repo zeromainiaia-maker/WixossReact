@@ -54,7 +54,7 @@ import { cardHasAbilityIcon, cardHasCrossIcon, collectOppExtraGuardFromHand } fr
 import { hasAcceIcon } from '../src/utils/acceIcon';
 import { applyDeclaredZoneClassOverride, evalConditionForContinuous, drawPhaseLimitFromBlocked, fieldGrantRemovesAbilities, activeFieldGrantKeywordsForSigni, activeKeyAbilitySources, activeOppMoveImmunityZones, collectProtectedZones, applyLrigDrawPhaseReplacement, collectGrowCostReductions, calcFieldPowers, collectGrantedFromLayer, checkActiveCondition, calcActiveCostMods, lrigActCostIncreaseOf, isBattleBanishImmune, collectCharmShieldSigni, applyContinuousBaseLevelOverride, applyTimedBaseLevelOverrides, banishRedirectAppliesFrom, computeBanishedAttrs, calcContinuousBlockedActions, collectBanishSubstitutes, collectBanishPreventLoseAbility, collectFieldSigniExtraColors, collectLrigColorAndLimitMods, collectSelfTrashPreventNums, collectEnergyTrashSubstituteInfo, collectEffectImmuneSigni, collectBanishEffectProtectedSigni, collectBanishBySourceProtectedSigni, collectPowerProtectedSigni, canSelfPlay, calcContinuousSigniMutations, collectColorlessOverrides, collectAllColorSigni, collectContinuousAbilitiesRemovedSigni, collectContinuousGrantedKeywords, collectForcedFrontAttackZones, resolveForcedSigniAttack, collectIncreaseActCost, collectOppGuardExtraColorlessCost, collectAttackPhaseLevelOverrides, calcSigniLevels, collectFrozenBanishOverrides, leaveToTrashWindowApplies, collectBounceProtectedSigni, collectAltAttackFlipSigni, collectGrowPayOptions, growPayCandidateHandIndices } from '../src/engine/effectEngine';
 import { crossSlotScore } from '../src/screens/battle/cpuCrossSlot';
-import { hasRiseIcon } from '../src/utils/riseIcon';
+import { hasFrameIcon, hasHarmonyIcon, hasRiseIcon } from '../src/utils/riseIcon';
 import { paidFieldLevels } from '../src/screens/battle/cpuSummon';
 import { cardLimitCost, fieldLimitCost, printedLimitCost, zoneLimitCost } from '../src/engine/signiLimitCost';
 import { crossPartnerSlots } from '../src/engine/effectEngine';
@@ -108049,6 +108049,33 @@ test('2026-12-22 カードの文字に画像のファイル名・綴りの残り
   const e2 = parseCardEffects(cardMap.get('WXDi-P07-041')!).find(e => e.effectId === 'WXDi-P07-041-E2')!;
   ok(JSON.stringify(e2.action).includes('"noDeployConditionIcon":true'), 'WXDi-P07-041-E2 の対象の絞り込み');
   eq((parseCardEffects(cardMap.get('WX14-009')!).find(e => e.effectId === 'WX14-009-E3'))?.usageLimit, 'twice_per_turn', 'WX14-009-E3');
+});
+
+test('2026-12-22 ライズ・ハーモニーのアイコンを持つカード＝ユーザー提供の一覧とちょうど一致する／WXDi-P07-041 の【　　】', () => {
+  // 一覧の `WX16-072` は `WX16-027`（サナユキ）の打ち間違い（ユーザー確認済み）。
+  const RISE = 'WD17-009 WX15-032 WX15-041 WX15-073 WX16-027 WX16-038 WX16-059 WX17-026 WX17-055 WX18-061 WX20-037 WX20-038 WX21-Re05 WXEX1-35 WXEX2-61 WDK06-R11 WXK02-033 WXK03-021 WXK05-035 WDK15-011 WXK08-030 WXK08-031 WXK09-060 WXK10-054 WXK11-038 WXK11-053 WXDi-D06-017 WXDi-D09-H13 WXDi-P03-038 WXDi-P03-085 WXDi-P05-033 WXDi-P05-038 WXDi-P06-034 WXDi-P06-057 WXDi-P07-067 WXDi-P07-091 WXDi-P11-061 WXDi-P12-068 WXDi-P15-048 WXDi-P15-049 WX24-P1-043 WX26-P1-055 WX26-P2-057'.split(' ');
+  const HARMONY = 'WXDi-P02-035 WXDi-P02-038 WXDi-P02-042 WXDi-P02-043 WXDi-P02-046 WXDi-P03-035 WXDi-D09-P16 WXDi-P03-042 WXDi-P03-044 WXDi-P04-034 WXDi-P04-036 WXDi-P12-055'.split(' ');
+  // 一覧の番号のうち再録の3枚（PR-308／WXDi-P01-036／WXDi-P03-041）は本体の番号に直してある。
+  const held = (p: (c: CardData) => boolean) => [...cardMap.values()].filter(c => !c.CardNum.startsWith('LP3-') && p(c)).map(c => c.CardNum).sort().join();
+  eq(held(hasRiseIcon), [...RISE].sort().join(), 'ライズ');
+  eq(held(hasHarmonyIcon), [...HARMONY].sort().join(), 'ハーモニー');
+  ok(cardMatchesEffectSearch(cardMap.get('WXDi-D09-P16')!, 'ハーモニーアイコン'), '🔴「ハーモニーアイコン」で検索できない');
+  // 【　　】＝ライズ・ハーモニー・レゾナ（トークンも）。
+  const filter = { cardType: 'シグニ', noDeployConditionIcon: true } as TargetFilter;
+  for (const [n, want] of [['WX15-032', false], ['WXDi-P02-035', false], ['PR-470B', false], ['WXDi-P11-TK01', false], ['WXK03-033', true], ['WXDi-P07-041', true], ['WD01-013', true]] as const) {
+    eq(matchesFilter(cardMap.get(n)!, filter), want, `${n} ${cardMap.get(n)!.CardName} を選べるか（解決時）`);
+    eq(!hasFrameIcon(cardMap.get(n)), want, `${n}（判定）`);
+  }
+  // 【起】を実際に解決して、選べる相手を見る（自分の場＝発生源とライズ持ち／相手の場＝ハーモニー持ち・レゾナ・ふつう）。
+  const e2 = (effectsMap.get('WXDi-P07-041') ?? []).find(e => e.effectId === 'WXDi-P07-041-E2')!;
+  const r = executeEffect(e2, { ...mkCtx({ signi: ['WXDi-P07-041#s', 'WX15-032#r', 'WXK03-033#g'] }, { signi: ['WXDi-P02-035#h', 'PR-470B#p', 'WD01-013#n'] }, 'WXDi-P07-041#s'), cardMap: new InstanceMap<CardData>(cardMap) as Map<string, CardData> });
+  const cands = (r as { pending?: { candidates?: string[] } }).pending?.candidates ?? [];
+  eq([...cands].sort().join(), ['WD01-013#n', 'WXDi-P07-041#s', 'WXK03-033#g'].sort().join(), '🔴選べるシグニ');
+  // CPU の作戦データの「〜を持つ」も同じ判定。
+  const st = mkState({ signi: [null, null, null], hand: 0 });
+  const inHand = (key: string, n: string) => countCardsInState({ ...st, hand: [n] }, key, 'hand', cardMap);
+  eq(inHand('kwRise', 'WX15-032'), 1, 'ライズ持ち'); eq(inHand('kwRise', 'WXK03-033'), 0, '🔴ライズに触れているだけの札を数える');
+  eq(inHand('kwHarmony', 'WXDi-P02-035'), 1, 'ハーモニー持ち'); eq(inHand('kwHarmony', 'WXDi-P07-041'), 0, '🔴ハーモニーに触れているだけの札を数える');
 });
 
 void (async () => {

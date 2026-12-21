@@ -448,6 +448,7 @@ function filterJa(f?: any): string {
   if (f.noAbilities) parts.push('能力を持たない'); // §5d パターンA（描画が無いと原文照合で脱落に見える）
   if (f.hasRiseIcon) parts.push('《ライズアイコン》を持つ');
   if (f.noRiseIcon) parts.push('《ライズアイコン》を持たない');
+  if (f.noDeployConditionIcon) parts.push('【　　】アイコン（ライズ・ハーモニー・レゾナ）を持たない');
   if (f.hasCrossIcon) parts.push('《クロスアイコン》を持つ');
   if (f.nonColorless) parts.push('無色ではない');
   if (f.excludeResona) parts.push('レゾナではない');

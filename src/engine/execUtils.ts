@@ -1,5 +1,5 @@
 import { clearSigniMarks } from './signiZoneMove';
-import { hasRiseIcon } from '../utils/riseIcon';
+import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard } from '../utils/cardType';
 import { grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
@@ -1747,14 +1747,14 @@ export function matchesFilter(
   }
   // 《クロスアイコン》を持つ（EffectText が《クロスアイコン》で始まる。cardHasCrossIcon と同基準・循環import回避のため inline）
   if (filter.hasCrossIcon && !(card.EffectText?.startsWith('《クロスアイコン》'))) return false;
-  // 《ライズアイコン》を持つ（EffectText に【ライズ】を含む）
+  // 《ライズアイコン》を持つ（判定は `utils/riseIcon.ts`）
   if (filter.hasRiseIcon && !hasRiseIcon(card)) return false;
   // 《ライズアイコン》を持たない（hasRiseIcon の否定）
   if (filter.noRiseIcon && hasRiseIcon(card)) return false;
   // 🆕《リコレクトアイコン》を持たない（`noRiseIcon` と同じ印字判定の近似）。
   if (filter.noRecollectIcon && (card.EffectText?.includes('《リコレクトアイコン》'))) return false;
-  // 出現条件アイコンを持たない（`WXDi-P07-041-E2`）＝【ライズ】／【ハーモニー】／【出現条件】のいずれも無い。
-  if (filter.noDeployConditionIcon && /【(?:ライズ|ハーモニー|出現条件)】/.test(card.EffectText ?? '')) return false;
+  // 【　　】アイコンを持たない（`WXDi-P07-041-E2`）＝ライズ・ハーモニー・レゾナのどれでもない。
+  if (filter.noDeployConditionIcon && hasFrameIcon(card)) return false;
   if (filter.story) {
     const stories = Array.isArray(filter.story) ? filter.story : [filter.story];
     // card_class_overridesによるクラス上書き、次にTREAT_AS_CLASS_ALL_ZONESオーバーライドを考慮

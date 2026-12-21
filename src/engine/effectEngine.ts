@@ -1,5 +1,5 @@
 import { hasAcceIcon } from '../utils/acceIcon';
-import { hasRiseIcon } from '../utils/riseIcon';
+import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard, isSigniType } from '../utils/cardType';
 import { addLoss, enteredAt, grantSurvives, keywordGrantAt, lossOfRemoved, mergeLoss, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
@@ -1152,6 +1152,7 @@ function matchesFilter(cardData: CardData | undefined, filter: TargetFilter | un
   if (filter.hasCrossIcon && !(cardData.EffectText?.startsWith('《クロスアイコン》'))) return false;
   if (filter.hasRiseIcon && !hasRiseIcon(cardData)) return false;
   if (filter.noRiseIcon && hasRiseIcon(cardData)) return false;
+  if (filter.noDeployConditionIcon && hasFrameIcon(cardData)) return false;
   // 🆕《リコレクトアイコン》を持たない（`noRiseIcon` と同じ印字判定の近似）。
   if (filter.noRecollectIcon && (cardData.EffectText?.includes('《リコレクトアイコン》'))) return false;
   // 🔴2026-12-14（CPU観戦の報告 426b013c）＝`hasIcon` をここだけ読んでおらず、「《クロスアイコン》を持つシグニのパワーを＋1000」

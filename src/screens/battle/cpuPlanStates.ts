@@ -1,3 +1,5 @@
+import { hasAcceIcon } from '../../utils/acceIcon';
+import { hasHarmonyIcon, hasRiseIcon } from '../../utils/riseIcon';
 import { perCardLossOf } from '../../engine/abilityStamps';
 import type { CardData, PlayerState } from '../../types';
 import { countBarrierTokens, getCardNum, cardOf, LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD } from '../../engine/execUtils';
@@ -139,6 +141,10 @@ function printedHasKeyword(num: string, def: StateDef, cardMap: Map<string, Card
   if (!card || !def.keyword) return false;
   if (def.key === 'kwGuard') return card.Guard === '1';
   if (def.key === 'kwLifeBurst') return card.LifeBurst === '1';
+  // 🆕2026-12-22＝アイコンの有無は engine と同じ判定（旧は「語を含む」＝説明文で触れているだけの札も数えていた）。
+  if (def.key === 'kwRise') return hasRiseIcon(card);
+  if (def.key === 'kwHarmony') return hasHarmonyIcon(card);
+  if (def.key === 'kwAcce') return hasAcceIcon(card);
   if (hasKeyword(getCardNum(num), def.keyword, cardMap)) return true;
   const text = `${card.EffectText ?? ''}\n${card.BurstText ?? ''}`;
   return new RegExp(`【${def.keyword}[】（(＝]`).test(text);

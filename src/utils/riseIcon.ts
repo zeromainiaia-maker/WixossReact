@@ -9,3 +9,18 @@ import type { CardData } from '../types';
 export function hasRiseIcon(card: Pick<CardData, 'EffectText'> | undefined): boolean {
   return /^(?:（このシグニのリミットは[０-９\d]+消費する）)?【ライズ】/.test(card?.EffectText ?? '');
 }
+
+/** 《ハーモニーアイコン》を持つカードか＝**効果テキストが【ハーモニー】で始まる**シグニ（ユーザー提供の一覧12枚と golden で突き合わせる）。 */
+export function hasHarmonyIcon(card: Pick<CardData, 'EffectText'> | undefined): boolean {
+  return /^【ハーモニー】/.test(card?.EffectText ?? '');
+}
+
+/**
+ * `WXDi-P07-041` の「【　　】アイコンを持たないシグニ」の【　　】＝**ライズ・ハーモニー・レゾナ（トークンのレゾナも）**
+ * （2026-12-22 ユーザー確認）。
+ * 🔴旧は「【ライズ】【ハーモニー】【出現条件】の語を含む」で見ていた＝説明文で触れているだけの `WXK03-033` などを
+ *   対象に選べず、【出現条件】を書いていないレゾナ `PR-470B` を選べていた。
+ */
+export function hasFrameIcon(card: Pick<CardData, 'EffectText' | 'Type'> | undefined): boolean {
+  return hasRiseIcon(card) || hasHarmonyIcon(card) || !!card?.Type?.includes('レゾナ');
+}
