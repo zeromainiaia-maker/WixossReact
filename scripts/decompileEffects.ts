@@ -2828,6 +2828,8 @@ function actionJa(a?: Action, effectType?: string): string {
     case 'GRANT_SOUL_HOST_ABILITY': return `このカードが【ソウル】として付いている${filterJa(a.filter)}シグニは『${(a.abilities || []).map(effJa).join(' / ')}』を得る`;
     case 'SEQUENCE': {
       if (!a.steps || a.steps.length === 0) return '何もしない';
+      // 🆕2026-12-21（公式FAQ `WX05-081`）＝モードの先頭の「対象の宣言」は、複数のモードを選んだとき全モードの本体より先に行う。
+      if (a.declarePrefix) return `［対象の宣言（他のモードより先に行う）：${a.steps.slice(0, a.declarePrefix).map(st => actionJa(st)).join('→')}］→${actionJa({ ...a, declarePrefix: undefined, steps: a.steps.slice(a.declarePrefix) })}`;
       // §5.3 `O-357`＝チェックゾーンからの任意配置を辞退したら即時トラッシュへ置く形。
       // 先頭の trapCheckRest 単体は通常「ターン終了時にトラッシュ」だが、この並びでは後段が
       // 即時に回収するため、その旧寿命注記を描くと engine の修正後も欠落が隠れてしまう。

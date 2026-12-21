@@ -107338,6 +107338,63 @@ test('2026-12-21 対戦設定＝カードに付くアイコンの文字（ユー
   ok(/ICON_LABEL_KEYS\.filter\(k => ICON_LABEL_OPTIONS\[k\]\.group === 'signi'\)/.test(md) && /group === 'zone'/.test(md), '🔴設定画面に文字の選択が無い');
 });
 
+
+// 2026-12-21 公式FAQ `WX05-081`《リバイブ・フレア》＝①同じモードは2回選べない ②2つ目のモードの対象は使用時（1つ目のモードの前）に取る
+//   ＝1つ目のモードでトラッシュに置いた黒のシグニを2つ目のモードで場に出せない。旧＝②を①のあとに選ばせていた（①で落ちたカードを出せた）。
+test('WX05-081 リバイブ・フレア＝②の対象は①の前に取る（公式FAQ）', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const eff = effectsMap.get('WX05-081')!.find(e => e.effectType === 'ACTIVATED')!;
+  const pick = (f: (c: CardData) => boolean) => [...cm.values()].filter(c => isSigni(c) && c.Color === '黒' && !(c.EffectText ?? '').includes('【ライズ】') && f(c)).map(c => c.CardNum);
+  const hi = pick(c => Number(c.Level) >= 3), lo = pick(c => Number(c.Level) <= 2 && Number(c.Level) >= 1);
+  const choice = declareModeChoice({ cardNum: 'WX05-081', my: { ...mkState({}), trash: [hi[5]] } as PlayerState, op: mkState({}) as PlayerState, cardMap: cm, effectsMap, turnPhase: 'MAIN', isMyTurn: true, effectivePowers: new Map() });
+  ok(!!choice, 'モードの提示');
+  ok(!declaredModesValid(choice!, ['WX05-081-E1-c1', 'WX05-081-E1-c1']) && declaredModesValid(choice!, ['WX05-081-E1-c1', 'WX05-081-E1-c2']), '🔴同じモードを2回選べる（FAQ＝出来ない）');
+  const run = (trash: string[], modes: string[]) => {
+    const c = mkCtx({}, {}, 'WX05-081');
+    c.ownerState = { ...c.ownerState, field: { ...c.ownerState.field, lrig: ['WX02-004'], signi: [null, null, null] }, deck: [hi[0], hi[1], lo[0], ...fill(5)], trash, declared_modes: modes };
+    return { r: executeEffect(eff, c), c };
+  };
+  // 両方を選ぶ＋トラッシュは空＝②の対象を取るのは①の前＝候補なし。①でデッキから落ちた hi[0]/hi[1] は②で出せない。
+  const steps: string[] = [];
+  const drive = (r0: ReturnType<typeof executeEffect>, c0: ReturnType<typeof mkCtx>, pickCand: (cands: string[]) => string) => {
+    let r = r0, ctx = c0;
+    for (let i = 0; i < 10 && !r.done; i++) {
+      const pd = r.pending as { type: string; candidates?: string[]; zones?: number[] };
+      const nc = ctxAfter(r, ctx);
+      if (pd.type === 'SELECT_TARGET') { steps.push(JSON.stringify(pd.candidates)); r = resumeSelectTarget([pickCand(pd.candidates!)], r.pending as never, nc); }
+      else if (pd.type === 'SELECT_SIGNI_ZONE') { const st = nc.ownerState.field.signi; r = resumeSelectSigniZone(st.findIndex(z => !z || z.length === 0), r.pending as never, nc); }
+      else break;
+      ctx = nc;
+    }
+    return finish(r, ctx).ownerState;
+  };
+  {
+    const { r, c } = run([], ['WX05-081-E1-c1', 'WX05-081-E1-c2']);
+    const st = drive(r, c, cands => cands[0]);
+    eq(steps.join('|'), JSON.stringify([lo[0]]), '🔴①で落ちたシグニを②の対象にできる（FAQ＝できない）');
+    eq(JSON.stringify(st.field.signi.filter(Boolean)), JSON.stringify([[lo[0]]]), '①のシグニだけ出る');
+    ok(st.trash.includes(hi[0]) && st.trash.includes(hi[1]), '①で落ちたレベル3以上はトラッシュに残る');
+  }
+  // トラッシュに hi[5] がある＝②の対象は①より前に取る（候補は hi[5] だけ）→ ①のあとに出す。
+  {
+    steps.length = 0;
+    const { r, c } = run([hi[5]], ['WX05-081-E1-c1', 'WX05-081-E1-c2']);
+    const st = drive(r, c, cands => cands.includes(hi[5]) ? hi[5] : cands[0]);
+    eq(steps[0], JSON.stringify([hi[5]]), '🔴②の対象を①より前に取っていない（候補に①で落ちたシグニが入った）');
+    eq(steps[1], JSON.stringify([lo[0]]), '①の対象は①でトラッシュに置いたあと');
+    eq(JSON.stringify(st.field.signi.filter(Boolean)), JSON.stringify([[lo[0]], [hi[5]]]), '🔴①の後に②の対象が出ない');
+  }
+  // ②だけ＝今までどおり。センタールリグの条件を満たさなければ出ない。
+  {
+    const { r, c } = run([hi[5]], ['WX05-081-E1-c2']);
+    const st = drive(r, c, cands => cands[0]);
+    eq(JSON.stringify(st.field.signi.filter(Boolean)), JSON.stringify([[hi[5]]]), '②だけ');
+    const c2 = mkCtx({}, {}, 'WX05-081');
+    c2.ownerState = { ...c2.ownerState, field: { ...c2.ownerState.field, lrig: [], signi: [null, null, null] }, trash: [hi[5]], declared_modes: ['WX05-081-E1-c2'] };
+    const st2 = drive(executeEffect(eff, c2), c2, cands => cands[0]);
+    eq(st2.field.signi.filter(Boolean).length, 0, 'センタールリグの条件を満たさない＝出さない');
+  }
+}));
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

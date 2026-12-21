@@ -62686,6 +62686,87 @@ scenarios.freeZoneEmptyHidden = { title: '2026-12-21 カードの無いフリー
 scenarios.freeZoneBothSides = { title: '2026-12-21 フリーゾーン＝自分は左端・相手は右端', spec: freeZoneSpec(true), drive: freeZoneDrive(true) };
 order.push('freeZoneEmptyHidden', 'freeZoneBothSides');
 
+// ── 2026-12-21 公式FAQ `WX05-081`《リバイブ・フレア》＝②の対象は①より前に取る（①でトラッシュに置いたシグニは②で出せない） ──────────
+// 🔴**実機が要る理由**＝新しい機構（モードの先頭の「対象の宣言」＝`declarePrefix`）が、画面の対話（使用時のモード選択 → 解決時の対象選択）を通っても順序どおりに出るか。
+// 🔑観測点＝①②の両方を選ぶ → 最初の対象選択は②（トラッシュは《WD05-009#t1》1枚だけ＝デッキはまだ8枚）→ 次が①（デッキから落ちた Lv2 以下）
+//   → 場は①の《WD05-012》と②の《WD05-009#t1》・①で落ちた Lv3 の2枚はトラッシュに残る。
+scenarios.wx05081ReviveFlareTargetFirst = {
+  title: '2026-12-21 WX05-081 ②の対象は①より前に取る（公式FAQ）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WX02-004#1'], 'field.signi': [null, null, null],
+      'hand': ['WX05-081#1'], 'energy': ['WD05-013#401', 'WD05-013#402'], 'trash': ['WD05-009#t1'], 'actions_done': [],
+      'deck': ['WD05-009#d1', 'WD05-010#d2', 'WD05-012#d3', 'WD05-013#d4', 'WD05-013#d5', 'WD05-013#d6', 'WD05-013#d7', 'WD05-013#d8'],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'hand': [], 'trash': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const clickExact = async (name) => {
+      const b = page.getByRole('button', { name, exact: true }).first();
+      if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return 'btn:' + name; }
+      return null;
+    };
+    let opened = false; const moded = new Set(); const picked = new Set(); const prompts = [];
+    let lastCands = '', idle = 0;
+    for (let s = 0; s < 40 && idle < 8; s++) {
+      await page.waitForTimeout(700);
+      let did = null;
+      if (!opened) { did = await H.clickTestId('my-hand-card-0'); if (did) opened = true; }
+      if (!did) did = await clickExact('発動');
+      if (!did) {
+        for (let i = 0; i < 4 && !did && picked.size < 1; i++) {
+          if (picked.has(i)) continue;
+          const c = page.getByTestId(`spellcost-energy-${i}`).first();
+          if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `spellcost-energy-${i}`; }
+        }
+      }
+      if (!did && moded.size < 2) {
+        for (const id of ['WX05-081-E1-c1', 'WX05-081-E1-c2']) {
+          if (moded.has(id) || did) continue;
+          const m = page.getByTestId(`spellmode-${id}`).first();
+          if (await m.count() && await m.isVisible().catch(() => false)) { await m.click().catch(() => {}); moded.add(id); did = id; }
+        }
+      }
+      if (!did && moded.size === 2) did = await clickExact('発動する');
+      const st0 = await H.queryState();
+      const cands = st0?.pendingCandidates ?? [];
+      if (!did && cands.length && JSON.stringify(cands) !== lastCands) {
+        lastCands = JSON.stringify(cands);
+        prompts.push({ cands: [...cands], deck: st0?.host?.deck, trash: (st0?.host?.trashCards ?? []).length });
+        const want = cands.find(n => n === 'WD05-009#t1') ?? cands.find(n => String(n).startsWith('WD05-012')) ?? cands[0];
+        did = await clickPendingInstance(page, H, want);
+        if (did) did = 'pick:' + want + '|' + (await H.clickTextOrBtn(['決定', '確定', 'OK']) ?? '');
+      }
+      if (!did) did = await H.clickTextOrBtn(['パス（カットインしない）', 'シグニゾーン1', 'シグニゾーン2', 'シグニゾーン3', '決定', 'OK', 'はい']);
+      if (!did && st0?.pendingEffect === 'SELECT_SIGNI_ZONE') did = await H.clickZone();
+      idle = did ? 0 : idle + 1;
+      const st = await H.queryState();
+      const resolved = (st?.host?.trashCards ?? []).some(n => String(n).startsWith('WX05-081'));
+      H.log(`  wx05081[${s}] -> ${did ?? 'なし'} | moded=${[...moded]} pEff=${st?.pendingEffect ?? '-'} cands=${JSON.stringify(st?.pendingCandidates ?? [])} signi=${JSON.stringify(st?.host?.fieldSigni)} resolved=${resolved}`);
+      if (resolved && !st?.pendingSpell && !st?.pendingEffect) {
+        const signi = JSON.stringify(st?.host?.fieldSigni ?? '');
+        const trash = st?.host?.trashCards ?? [];
+        const ng = [];
+        if (prompts.length < 2) ng.push(`対象の選択が ${prompts.length} 回`);
+        else {
+          // ②の宣言＝①の前（デッキ8枚のまま）。候補は使用前からのトラッシュ（WD05-009#t1）とコストで払った黒シグニ（WD05-013#401）だけ。
+          if (prompts[0].deck !== 8 || prompts[0].cands.some(n => /#d\d/.test(String(n))) || !prompts[0].cands.includes('WD05-009#t1')) ng.push(`🔴最初の対象選択が②でない（${JSON.stringify(prompts[0])}）`);
+          if (prompts[1].cands.some(n => n === 'WD05-009#t1' || String(n).startsWith('WD05-009#d') || String(n).startsWith('WD05-010'))) ng.push(`①の候補に Lv3 が入った（${JSON.stringify(prompts[1].cands)}）`);
+        }
+        if (!/WD05-012/.test(signi) || !/WD05-009#t1/.test(signi)) ng.push(`場が違う（${signi}）`);
+        if (!trash.includes('WD05-009#d1') || !trash.includes('WD05-010#d2')) ng.push(`①で落ちた Lv3 がトラッシュに無い（${JSON.stringify(trash)}）`);
+        return ng.length ? { pass: false, detail: ng.join('／') + ` prompts=${JSON.stringify(prompts)}` } : { pass: true, detail: `対象の選択 ②${JSON.stringify(prompts[0].cands)}（トラッシュ${prompts[0].trash}枚）→ ①${JSON.stringify(prompts[1].cands)}・場 ${signi}` };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（moded=${[...moded]} prompts=${JSON.stringify(prompts)} pEff=${fin?.pendingEffect ?? '-'}）` };
+  },
+};
+order.push('wx05081ReviveFlareTargetFirst');
+
+
 
 
 // 2026-12-21＝「《X》の右」のクロスのシグニは左へ90度ダウンする（WX13-031 だけは右）。相手側は反転なしなら同じ向き。

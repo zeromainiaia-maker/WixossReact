@@ -3051,6 +3051,14 @@ export interface SequenceAction {
   steps: EffectAction[];
   /** Resolve all direct conditional gates from one incoming result snapshot. */
   snapshotLastProcessedForConditionals?: boolean;
+  /**
+   * 🆕2026-12-21（公式FAQ `WX05-081`《リバイブ・フレア》）＝**モードの選択肢の先頭 N ステップは「対象の宣言」**。
+   * 複数のモードを選んだとき、`resumeChoose` は**全モードの宣言を先に**行ってから本体を印刷順に行う
+   * （「2つ目のモードは【スペルカットイン】の使用を確認する前に対象とする」＝1つ目のモードで
+   * トラッシュに置いたカードは2つ目のモードの対象にならない）。宣言は `SELECT_TARGET_ONLY` → `STORE_LAST_PROCESSED_TARGETS`、
+   * 本体は `targetsStored` で受ける。1つだけ選んだときはそのまま順に行う（同じ結果）。
+   */
+  declarePrefix?: number;
 }
 
 /** 同じ action を count 回、インタラクションを含めて順番に解決する。 */

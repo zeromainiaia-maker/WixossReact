@@ -14690,9 +14690,15 @@ function resumeChooseImpl(
     return done(ctx);
   }
   // 複数選択時はSEQUENCEとして実行
+  // 🆕2026-12-21（公式FAQ `WX05-081`）＝モードの先頭の「対象の宣言」（`declarePrefix`）は全モードぶんを本体より先に行う。
+  const declareSplit = (act: EffectAction): [EffectAction[], EffectAction[]] => {
+    const sq = act as import('../types/effects').SequenceAction;
+    if (sq.type !== 'SEQUENCE' || !sq.declarePrefix) return [[], [act]];
+    return [sq.steps.slice(0, sq.declarePrefix), sq.steps.slice(sq.declarePrefix)];
+  };
   const combinedAction: import('../types/effects').EffectAction = opts.length === 1
     ? opts[0].action
-    : ({ type: 'SEQUENCE', steps: opts.map(o => o.action) } as import('../types/effects').SequenceAction);
+    : ({ type: 'SEQUENCE', steps: [...opts.flatMap(o => declareSplit(o.action)[0]), ...opts.flatMap(o => declareSplit(o.action)[1])] } as import('../types/effects').SequenceAction);
   const result = executeAction(combinedAction, ctx);
   if (!result.done) {
     // ネストしたインタラクション（SELECT_TARGET 等）の continuation に外側の continuation を合成
