@@ -379,8 +379,14 @@ export function cpuChargeDeployInfo(ctx: CpuMoveCtx, lrigLevel: number): { neede
   const { room, placeable, costOf } = deployRoomOf(ctx, s);
   const ids = s.hand.filter(id => placeable.has(id));
   const count = (list: string[]) => maxDeployCount(list.map(costOf), room.limitLeft, room.zonesLeft);
-  const full = count(ids);
-  const needed = new Set(ids.filter((_, i) => count(ids.filter((__, j) => j !== i)) < full));
+  const neededIn = (list: string[]) => {
+    const full = count(list);
+    return list.filter((_, i) => count(list.filter((__, j) => j !== i)) < full);
+  };
+  // 🆕2026-12-22（ユーザー指摘）＝【ガード】持ちは手札に残したい札＝それを出して埋める前提で「数は減らない」と数えない。
+  //   🔴旧＝ルリグ Lv1→2 のターンに Lv1 をエナへ置き、代わりにサーバントを場に出していた（`chargeGuardFree`）。
+  const noGuard = policyOf(ctx).chargeGuardFree > 0 ? ids.filter(id => cardOf(ctx.cardMap, id)?.Guard !== '1') : [];
+  const needed = new Set([...neededIn(ids), ...neededIn(noGuard)]);
   const centerClass = centerClassOf(ctx, s);
   const useless = new Set(cpuHandSignis(ctx, s).filter(({ card }) => !meetsRestriction(card.Restriction, centerClass,
     hasIgnoreLrigRestriction(s, ctx.effectsMap, 'signi', card) || declaredSigniOverride(s, card.CardName).ignoreRestriction)).map(h => h.id));

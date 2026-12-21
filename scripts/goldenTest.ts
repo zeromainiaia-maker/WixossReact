@@ -252,7 +252,7 @@ import { decideCpuInteractionResponse } from '../src/screens/battle/cpuInteracti
 import { numberInputChoiceId, parseDeclaredNumberInput } from '../src/screens/battle/declareNumberInput';
 import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
 import { listCpuRemoves, maxDeployCount, removeSigniSim } from '../src/screens/battle/cpuMoves';
-import { listCpuGrows, listCpuRises, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
+import { listCpuGrows, listCpuRises, cpuChargeDeployInfo, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
 import { assistGrowKindsOf, pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow } from '../src/screens/battle/cpuAssistGrow';
 import { plannedRemoveZone, reviveShortfall, searchCpuMove } from '../src/screens/battle/cpuSearch';
 import { buildCpuGrowReserve, cpuChargeNeedOf, withEnaPayRank } from '../src/screens/battle/cpuGrowReserve';
@@ -108018,6 +108018,27 @@ test('2026-12-21 CPU観戦の報告4件＝強化したシグニの上にライ�
   const short = { ...squid, hand: ['WD01-013#1'] };
   const hold = simulateEffect(effect, IKA, short, wall, lookOf(DEFAULT_CPU_POLICY, 'ATTACK_SIGNI'))!;
   eq(hold.cpu.hand.length, 1, '🔴倒せないのに手札を捨てる');
+}));
+
+test('2026-12-22 エナチャージ＝ルリグ Lv1→2 のターンに、サーバントを出して埋める前提で Lv1 をエナに置かない', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const allCards = [...cardMap.values()];
+  // 場に Lv1 が1体・空き2・グロウ後のリミット5＝手札の Lv1 と Lv2 で埋まる（サーバントは手札に残せる）。
+  const me = mkState({ signi: [null, 'WD01-013#f', null], hand: 0, energy: 0, lrig: ['WD01-004#L'] });
+  me.lrig_deck = ['WD01-003#n'];
+  const foe = mkState({ signi: [null, null, null] });
+  const G1 = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Guard === '1' && c.Level === '1' && c.Color === '無')!.CardNum;
+  const G2 = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Guard === '1' && c.Level === '2' && c.Color === '無')!.CardNum;
+  const info = (hand: string[], policy: CpuPolicy) => cpuChargeDeployInfo({
+    actor: { ...me, hand }, opponent: foe, allCards, battleCards: allCards, cardMap: cm, effectsMap: em, policy, reserveFor: () => undefined,
+    lookahead: { cardMap: cm, effectsOf: id => em.get(id) ?? [], effectsMap: em, turnPhase: 'MAIN', isCpuTurn: true, policy },
+  }, 2).needed;
+  const hand = [`${G2}#a`, `${G1}#b`, 'WD01-013#1'];
+  eq(info(hand, DEFAULT_CPU_POLICY).has('WD01-013#1'), true, '🔴サーバントで埋まるからと Lv1 をエナへ置いてよい札にする');
+  eq(info(hand, CPU_POLICIES['legacy-chargeguard']).has('WD01-013#1'), false, '反転: legacy-chargeguard は【ガード】持ちも数える');
+  // Lv1 が余っているなら1枚は置いてよい（状況による）。
+  eq(info(['WD01-013#1', 'WD01-013#2', 'WD01-013#3'], DEFAULT_CPU_POLICY).size, 0, 'Lv1 が余っているのに全部残す');
 }));
 
 void (async () => {
