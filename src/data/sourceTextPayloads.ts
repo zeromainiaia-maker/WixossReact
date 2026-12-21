@@ -106,6 +106,37 @@ export function fillSourceTextPayloads(card: CardData, effects: readonly { effec
     stampConditionAtResolution(e, card, stats);
     stampModeTargetDeclare(e, card, stats);
   }
+  stampSpellTargetDeclare(card, effects, stats);
+}
+
+/**
+ * 🆕2026-12-21 §5.3 `O-602`（RULES `R-104`・公式FAQ 06_02）＝スペルの本文から**使用時に宣言する対象の数**を数える（`CardEffect.declareTargets`）。
+ *   数えないもの＝「その後」より後ろ／「代わりに」の文（元の対象と同じ1つ）／「〜とき、」の遅れて起きる効果／対戦相手が選ぶもの／「」の中（得る能力）。
+ *   使用コスト・使用条件の文は読み飛ばす。旧い書き方の「対象の〜」も対象。
+ */
+export function spellDeclareTargetCount(text: string): number {
+  const t = text.replace(/（[^）]*）|\([^)]*\)/g, '').replace(/「[^」]*」/g, '');
+  let n = 0;
+  for (const sent of t.split('。')) {
+    if (/使用コスト(?:の合計)?は|このスペルを使用する際|使用できない$/.test(sent)) continue;
+    const [head, ...rest] = sent.split('その後');
+    const m = /対象(?:とし|とする|に|の)/.exec(head);
+    if (m && !/代わりに/.test(sent) && !/とき、|たび|対戦相手は、?自分の/.test(head.slice(0, m.index))) n += (head.match(/対象(?:とし|とする|に|の)/g) ?? []).length;
+    if (rest.length > 0) break;
+  }
+  return n;
+}
+export function stampSpellTargetDeclare(card: CardData, effects: readonly { effectId: string }[], stats?: Record<string, number>): void {
+  if (card.Type !== 'スペル') return;
+  const e = (effects as readonly (Record<string, unknown> & { effectId: string })[]).find(x => x.effectType === 'ACTIVATED');
+  if (!e) return;
+  delete e.declareTargets;
+  const block = abilityBlockTextOf(card, e.effectId) ?? '';
+  if (new RegExp(MODE_HEAD_RE.source).test(block.replace(/「[^」]*」/g, ''))) return;   // モードを選ぶスペルは肢ごと（`declareTarget`）
+  const n = spellDeclareTargetCount(block);
+  if (n === 0) return;
+  e.declareTargets = n;
+  if (stats) stats.spellTargetDeclare = (stats.spellTargetDeclare ?? 0) + 1;
 }
 
 /**
@@ -116,9 +147,9 @@ export function fillSourceTextPayloads(card: CardData, effects: readonly { effec
  *   それ以外は本体のなかで普通に選ぶ（先に処理があるモードの最初の対話は対象選択とは限らない）。
  *   ⚠判定は**アビリティブロック**。`CHOOSE` の k 番目＝ブロックの k 番目の「以下の〜選ぶ」・肢の数が合うときだけ。冪等。
  */
-export const MODE_HEAD_RE = /以下(?:の[２-９2-9]つ)?から[^。①]*?選ぶ。/g;
+export const MODE_HEAD_RE = /以下(?:の?[２-９2-9]つ)?から[^。①]*?選ぶ。/g;
 export function modeTargetDeclarable(modeText: string): boolean {
-  const m = /対象と?し|対象する/.exec(modeText);
+  const m = /対象と?し|対象する|対象の/.exec(modeText);
   if (!m) return false;
   return !/[、。]/.test(modeText.slice(0, m.index));
 }

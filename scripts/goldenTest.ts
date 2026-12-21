@@ -84,7 +84,7 @@ import { countFromZone, fieldCandidates, evalCondition, evalUseCondition, banish
 import {
   executeEffect, executeAction, getCardNum as getCardNumG, isHandGainBlockedForCost,
   applyRefreshOnDone, sweepOnDone, refreshPlayersIfDeckEmpty,
-  resumeSelectTarget, resumeSearch, resumeChoose,
+  resumeSelectTarget, withDeclaredSpellTargets, resumeSearch, resumeChoose,
   resumeOptionalCost, resumeOpponentPayOptional,
   resumeLookAndReorder, resumeRevealCards, resumeSelectZone, resumeSelectVirusZone, resumeSelectSigniZone, resumeRearrangeSigni, resumeAllocatePower,
   applyEffectLeaveLrigAbilitySubstitute, applyEffectLeaveReplaceBanishSubstitute,
@@ -233,6 +233,7 @@ import { powerZeroBanishCandidates, resolvePendingSigniBattleFor } from '../src/
 import { effectCheckDestination } from '../src/screens/battle/checkByEffect';
 import { applyInnocence } from '../src/engine/innocence';
 import { leavesOf as leavesOfO572 } from '../src/screens/battle/lingeringEffects';
+import { isSpellTargetDeclaration } from '../src/screens/battle/declaredModes';
 import { resolveStackStep } from '../src/screens/battle/controller/stackResolve';
 import { makeEffectInteractionHandlers } from '../src/screens/battle/controller/effectInteraction';
 import { computeArtsEffectiveCost, activatedDiscardCostRecord, activatedDiscardPaidCount, activatedEnergyTrashPaidCount, canAffordGrowCost, canAffordWithExtraCost, canAffordEnergyCostWithSubstitutes, canPayExceed, costColorMatches, exceedPoolOf, centerLrigUnderPoolOf, payCenterLrigUnder, isEnaMultiStripped, isMultiEna, boostCostOf, encoreCostOf, paySelectedExceed, isEnergyPaymentSelectionValid } from '../src/screens/battle/costs';
@@ -6375,7 +6376,7 @@ function exactDeckCtx(deck: string[], sourceCardNum: string): ExecCtx {
 
 /** 🆕2026-12-21 §5.3 `O-601`＝build の後段が live にだけ刻む印（`declareTarget`）を外した写し＝parser／manualEffects の出力と突き合わせる用。 */
 function dropBuildStamps<T>(x: T): T {
-  return JSON.parse(JSON.stringify(x, (k, v) => (k === 'declareTarget' ? undefined : v))) as T;
+  return JSON.parse(JSON.stringify(x, (k, v) => (k === 'declareTarget' || k === 'declareTargets' ? undefined : v))) as T;
 }
 function ctxAfter(result: ExecResult, base: ExecCtx): ExecCtx {
   return {
@@ -16042,7 +16043,7 @@ test('§6.3 K トリップワイヤ: manualEffects.ts の定義が live JSON に
         //     各テストが live payload 経由で見ている）＝
         //     ここで除外しても「重ねが切れたら誰も気づかない」にはならない。
         // 🆕2026-12-21 §5.3 `O-601`＝`declareTarget`（モードの対象の宣言）も build の後段（`stampModeTargetDeclare`）が原文から刻む。
-        if (PRINTED_COST_KEYS.has(k) || k === 'appearanceCondition' || k === 'declareTarget') continue;
+        if (PRINTED_COST_KEYS.has(k) || k === 'appearanceCondition' || k === 'declareTarget' || k === 'declareTargets') continue;
         walk((o as Record<string, unknown>)[k], `${pre}.${k}`);
       }
       else out.push(`${pre}=${JSON.stringify(o)}`);
@@ -93606,7 +93607,7 @@ test('§5.8 WX05-020 ダイヤブライド：対話で止まる前に相手の�
 test('2026-12-06 効果を解決する ctx はすべて保護・耐性の材料を持つ（報告 731eaa1a の同型）', () => {
   const files: [string, RegExp][] = [
     ['src/screens/battle/controller/effectInteraction.ts', /Object\.assign\(ctx, resumeProtectionFields\(/g],
-    ['src/screens/battle/controller/cutinPass.ts', /effectProtectionCtxFields\(/g],
+    ['src/screens/battle/controller/spellUse.ts', /effectProtectionCtxFields\(/g],
     ['src/screens/battle/controller/performCutinUse.ts', /effectProtectionCtxFields\(/g],
     ['src/screens/battle/declaredModes.ts', /effectProtectionCtxFields\(/g],
   ];
@@ -107499,6 +107500,212 @@ test('O-601 複数モードの全数＝宣言が先・宣言でない選択を�
   }
   eq(bad.slice(0, 8).join(' / '), '', `🔴${bad.length}件`);
   ok(cards.size >= 40 && declared >= 150, `空回りしていない（${cards.size}枚・${pairs}組・宣言${declared}回）`);
+}));
+
+// 2026-12-21 §5.3 `O-602`（公式FAQ 06_02「スペルの使用手順」）＝対象は使用時（スペルカットインの前）に選び、解決ではその対象を使う。全スペルを実際に動かす。
+test('O-602 全スペル＝使用時に対象を宣言し、解決で聞き直さない', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const sgAll = [...cm.values()].filter(x => isSigni(x) && Number(x.Power) > 0 && Number(x.Power) <= 12000).map(x => x.CardNum);
+  const bad: string[] = [], silent: string[] = [], show: string[] = []; let asked = 0, cards = 0;
+  for (const [cn, effs] of effectsMap) {
+    const card = cm.get(cn);
+    if (card?.Type !== 'スペル') continue;
+    const eff = effs.find(e => e.effectType === 'ACTIVATED');
+    if (!eff?.declareTargets) continue;
+    cards++;
+    let any = false;
+    // 4つ目の盤面＝原文が指定するクラス・カード名・《ディソナアイコン》・【ガード】なしに合うシグニだけで組む。
+    const names = [...(card.EffectText ?? '').matchAll(/＜([^＞]+)＞/g)].map(m => m[1]);
+    const cards1 = [...(card.EffectText ?? '').matchAll(/《([^》]+)》/g)].map(m => m[1]);
+    // 《レゾネーター》はメインデッキに入らない（置くとルール処理がルリグ側へ正す）＝除く。
+    const fit = [...cm.values()].filter(x => isSigni(x) && x.CardNum !== 'PR-K065B' && !/レゾナ|クラフト/.test(x.Type) && Number(x.Power) > 0 && (names.some(k => (x.CardClass ?? '').includes(k)) || cards1.includes(x.CardName)
+      || (/ディソナ/.test(card.EffectText ?? '') && x.Story === 'Dissona'))).map(x => x.CardNum);
+    const fitPool = fit.length ? Array.from({ length: 100 }, (_, i) => `${fit[i % fit.length]}#${9000 + i}`) : null;
+    for (const base of [0, 300, 900, -1]) {
+      if (base === -1 && !fitPool) continue;
+      const sg = base === -1 ? fitPool! : sgAll;
+      const c = mkCtx({}, {}, cn);
+      c.effectsMap = effectsMap;
+      if (base === -1) c.cardMap = new InstanceMap<CardData>(cm);
+      const side = (st: PlayerState, k: number, lrig: string): PlayerState => ({ ...st, hand: sg.slice(k, k + 5), energy: sg.slice(k + 5, k + 12), trash: sg.slice(k + 12, k + 45),
+        deck: sg.slice(k + 45, k + 75), life_cloth: sg.slice(k + 75, k + 80), field: { ...st.field, lrig: [lrig], signi: [[sg[k + 80]], [sg[k + 85]], [sg[k + 90]]] } });
+      c.ownerState = side(c.ownerState, Math.max(base, 0), 'WX02-004'); c.otherState = side(c.otherState, base + 100 + (base === -1 ? 1 : 0), 'WX01-003');
+      if (base === -1) c.otherState = side(c.otherState, 0, 'WX01-003');
+      try {
+        const frozen = (st: PlayerState) => JSON.stringify({ ...st, declared_spell_targets: undefined });
+        const b0 = frozen(c.ownerState), b1 = frozen(c.otherState);
+        let r = executeAction({ type: 'STUB', id: 'INTERNAL_DECLARE_SPELL', spellNum: cn } as never, c), ctx = c, n = 0;
+        while (!r.done && n++ < 6) {
+          const pd = r.pending as { type: string; candidates: string[]; count: number; declareSpellSig?: string };
+          if (pd.type !== 'SELECT_TARGET' || pd.declareSpellSig === undefined) { bad.push(`${cn} 宣言でない対話 ${pd.type}`); break; }
+          any = true; asked++;
+          if (process.env.DBG602) show.push(`${cn} #${n} ${pd.declareSpellSig} x${pd.count} | ${(card.EffectText ?? '').slice(0, 90)}`);
+          const nc = ctxAfter(r, ctx); r = resumeSelectTarget(pd.candidates.slice(0, pd.count), r.pending as never, nc); ctx = nc;
+
+        }
+        if (!r.done) continue;
+        for (const [now, before] of [[frozen(r.ownerState), b0], [frozen(r.otherState), b1]]) {
+          if (now === before) continue;
+          const x = JSON.parse(now), y = JSON.parse(before);
+          bad.push(`${cn} 宣言で盤面が動いた（${[...new Set([...Object.keys(x), ...Object.keys(y)])].filter(k => JSON.stringify(x[k]) !== JSON.stringify(y[k])).map(k => `${k}: ${y[k]?.length}枚→${x[k]?.length}枚 ${JSON.stringify((x[k] ?? []).filter?.((n: string, i: number) => y[k]?.[i] !== n))}`).join('・').slice(0, 300)}）`);
+        }
+        const ans = r.ownerState.declared_spell_targets ?? [];
+        const c2: ExecCtx = { ...c, ownerState: { ...r.ownerState, declared_spell_targets: undefined }, logs: [] };
+        const res = executeEffect(withDeclaredSpellTargets(eff, ans), c2);
+        const real = ans.filter(a => !a.none);
+        if (real.length && !res.done && res.pending.type === 'SELECT_TARGET' && `${res.pending.targetScope}|${res.pending.thenAction?.type ?? ''}` === real[0].sig && real.length === eff.declareTargets && real.length === 1
+          && JSON.stringify(res.pending.candidates) !== '[]' && (card.EffectText ?? '').split('対象').length === 2) bad.push(`${cn} 解決で同じ対象を聞き直した`);
+      } catch (e) { bad.push(`${cn} 例外 ${(e as Error).message.slice(0, 80)}`); }
+    }
+    if (!any) silent.push(cn);
+  }
+  if (process.env.DBG602) console.log(`spells=${cards} asked=${asked} silent=${silent.length} ${silent.join(',')}\n${show.join('\n')}`);
+  eq(bad.slice(0, 8).join(' / '), '', `🔴${bad.length}件`);
+  ok(cards >= 180 && asked >= 400, `空回りしていない（${cards}枚・宣言${asked}回）`);
+  ok(silent.length <= 40, `宣言が一度も出ないスペルが増えた（${silent.length}枚＝${silent.join(',')}）`);
+}));
+
+// 2026-12-21 §5.3 `O-602`（公式FAQ 06_02／05_09）＝使用→対象→カットイン→解決→誘発した能力、を実際の処理（performSpell ほか）で通す。
+asyncTest('O-602 スペルの使用手順＝対象はカットインの前・消えた対象は不発・「使用したとき」は打ち消されても解決する', async () => {
+  const HOST = 'user-host', GUEST = 'user-guest', WATCH = 'WXDi-P02-088#w', A = 'WD01-017#a', B = 'WD01-017#b', FIX = 'WX01-018#c';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const start = (spell: string, modes?: string[]) => {
+    const me = { ...mkState({ signi: [WATCH, null, null] }), hand: [spell] } as PlayerState;
+    const them = { ...mkState({ signi: [A, B, null] }), lrig_deck: ['WX01-018'], energy: fill(10) } as PlayerState;
+    const persist = createMemoryPersist({
+      room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+      turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3, host_state: me, guest_state: them,
+      game_logs: [], updated_at: '2026-12-21T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+      host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+      first_player_id: HOST, pending_spell: null, pending_effect: null, effect_stack: null, winner_id: null, host_end_ack: false, guest_end_ack: false,
+    } as unknown as BattleStateRow);
+    const { io } = createHeadlessIo(persist);
+    const row = () => persist.current()!;
+    const ctxOf = (userId: string) => { const bs = row(); return { bs, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId, isHost: userId === HOST,
+      effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs, effectsMap, cardMap: cm, effectivePowers: new Map(), userId }),
+      collectBoardDiff: ((h: PlayerState, g: PlayerState) => ({ entries: [], hostState: h, guestState: g })) as never, io } as never; };
+    const use = () => performSpellForGolden(cm.get(spell)!, { costIndices: new Set<number>(), handIdx: 0, ...(modes ? { declaredModes: modes } : {}) }, {
+      actor: me, opponent: them, actorId: HOST, actorKey: 'host_state', isActorTurn: true, energyPayPool: me.energy,
+      blockedSelf: new Set(), enaAllMulti: new Set(), enaMultiStripped: new Set() } as never, ctxOf(HOST));
+    const answer = (ids: string[]) => makeEffectInteractionHandlers(ctxOf(HOST), { loading: false }).handleEffectInteraction(ids);
+    const pass = () => handleCutinPassForSpell(ctxOf(GUEST), { closeCutin: () => {}, openFreeGrow: () => {}, resolvePendingPiece: async () => {}, loading: false });
+    return { persist, row, ctxOf, use, answer, pass };
+  };
+  const stackIds = (r: BattleStateRow) => [...new Map([...(r.effect_stack?.queue ?? []), ...(r.effect_stack?.pendingTurn ?? []), ...(r.effect_stack?.pendingOpp ?? [])].map(e => [e.id, e.effectId])).values()];
+  const signi = (r: BattleStateRow) => r.guest_state.field.signi.map(z => z?.at(-1) ?? '-').join();
+  const declared = async (spell: string, modes?: string[]) => {
+    const g = start(spell, modes);
+    await g.use();
+    const r = g.row(), it = r.pending_effect?.interaction as { type: string; candidates: string[] } | undefined;
+    ok(!!r.pending_spell && it?.type === 'SELECT_TARGET', `🔴${spell}＝カットインの前に対象を聞かない（${it?.type}）`);
+    ok(isSpellTargetDeclaration(r), '窓はまだ開かない（宣言の対話）');
+    ok(!r.effect_stack, '🔴「使用したとき」がスペルより先に解決しようとしている');
+    await g.answer([A]);
+    ok(!g.row().pending_effect && !!g.row().pending_spell, '宣言が済んだら窓が開く');
+    eq(signi(g.row()), `${A},${B},-`, '宣言では盤面が動かない');
+    return g;
+  };
+  for (const [spell, modes] of [['WX01-073', undefined], ['WXK05-048', ['WXK05-048-E1-c2']]] as const) {
+    // ① 見送り＝宣言した A だけがバニッシュされ、聞き直さない。
+    const g = await declared(spell, modes ? [...modes] : undefined);
+    await g.pass();
+    eq(signi(g.row()), `-,${B},-`, `🔴${spell}＝宣言した対象で解決していない`);
+    ok(!g.row().pending_effect && !g.row().pending_spell, `🔴${spell}＝解決で対象を聞き直した`);
+    eq(stackIds(g.row()).join(), 'WXDi-P02-088-E1', '🔴「使用したとき」がスペルの後に積まれない');
+    ok(!g.row().host_state.declared_spell_targets && !g.row().host_state.declared_mode_targets && !g.row().host_state.declared_modes, '🔴宣言が盤面に残った');
+    // ② 窓の間に A が場を離れた＝何も起きない（B へ選び直さない）。
+    const h = await declared(spell, modes ? [...modes] : undefined);
+    const r = h.row();
+    h.persist.commit({ guest_state: { ...r.guest_state, hand: [...r.guest_state.hand, A], field: { ...r.guest_state.field, signi: [null, [B], null] } } });
+    await h.pass();
+    eq(signi(h.row()), `-,${B},-`, '🔴消えた対象の代わりに別のシグニが処理された');
+    ok(!h.row().pending_effect, '🔴消えた対象の代わりを聞き直した');
+  }
+  // ③ 打ち消し（アーツ）＝A は残り、「使用したとき」は解決へ回る。
+  const c = await declared('WX01-073');
+  const br = c.row();
+  const cand = collectCutinCandidates({ my: br.guest_state, op: br.host_state, responderId: GUEST, pendingSpell: br.pending_spell as never, hostState: br.host_state, guestState: br.guest_state, hostId: HOST,
+    turnPhase: 'MAIN', isMyTurn: false, cardMap: cm, effectsMap, lrigClass: 'ピルルク' } as never).find(x => x.kind === 'effect' && x.instanceId === 'WX01-018');
+  ok(!!cand, '前提崩れ＝打ち消しの候補が無い');
+  const n = parseGrowCost(cardMap.get('WX01-018')!.Cost).reduce((a, e) => a + e.count, 0);
+  await performCutinUseForO579(cand!, new Set(Array.from({ length: n }, (_, i) => i)), new Set(), 0, new Set(), {
+    actor: br.guest_state, opponent: br.host_state, actorId: GUEST, actorIsHost: false, isActorTurn: false,
+    energyPayPool: br.guest_state.energy.map((cardNum, index) => ({ zone: 'energy', index, cardNum })) as never, enaAllMulti: false, enaMultiStripped: false,
+  }, c.ctxOf(GUEST), { closeCutin: () => {}, loading: false, queueCardEffects: async () => {}, fetchLatest: async () => ({ data: null, error: null }) });
+  ok(!c.row().pending_spell, `前提＝打ち消した（${FIX}）`);
+  eq(signi(c.row()), `${A},${B},-`, '打ち消されたスペルは解決しない');
+  ok(stackIds(c.row()).includes('WXDi-P02-088-E1'), '🔴打ち消されたスペルで「使用したとき」が誘発しない（公式FAQ 05_09）');
+  ok(!c.row().host_state.declared_spell_targets, '🔴打ち消されたスペルの宣言が残った');
+  // ④ 能力元が場に居なければ解決されない／居れば解決する。
+  const g4 = await declared('WX01-073');
+  await g4.pass();
+  const run = (gone: boolean) => {
+    const r = g4.row();
+    const bs = { ...r, effect_stack: { ...r.effect_stack!, orderTurnDone: true, orderOppDone: true, queue: r.effect_stack!.queue.length ? r.effect_stack!.queue : r.effect_stack!.pendingTurn, pendingTurn: [], pendingOpp: [] },
+      host_state: gone ? { ...r.host_state, field: { ...r.host_state.field, signi: [null, null, null] } } : r.host_state } as BattleStateRow;
+    const step = resolveStackStep(bs, { cardMap: cm as Map<string, CardData>, effectsMap: effectsMap as Map<string, CardEffect[]>, userId: HOST, isHost: true, effectivePowers: new Map<string, number>() } as never)!;
+    const after = { ...bs, ...reduceBattle(bs, step.action) } as BattleStateRow;
+    return after.host_state.energy.length - bs.host_state.energy.length;
+  };
+  eq(run(false), 1, '場に居れば【エナチャージ１】');
+  eq(run(true), 0, '🔴場に居ないシグニの「使用したとき」が解決した');
+});
+test('O-602 効果で使うスペルも、使用待ちに積んだ時点で対象を選ぶ（カットインの窓が開く前）', () => withSavedCursor(() => {
+  const A = 'WD01-017#a', B = 'WD01-017#b';
+  const c: ExecCtx = { ...mkCtx({}, { signi: [A, B, null] }), effectsMap, cardMap: new InstanceMap<CardData>(cardMap), deferEffectSpellUse: true };
+  c.otherState = { ...c.otherState, trash: ['WX01-073'] };
+  const r = executeAction({ type: 'STUB', id: 'PLAY_FREE', carriedCardNum: 'WX01-073' } as EffectAction, c);
+  const p = (r as { pending?: { type: string; candidates?: string[]; declareSpellSig?: string } }).pending;
+  ok(!r.done && p?.type === 'SELECT_TARGET' && !!p.declareSpellSig, `🔴使用待ちに積んだとき対象を聞かない（${p?.type}）`);
+  const f = resumeSelectTarget([B], p as never, ctxAfter(r, c));
+  ok(f.done, '選んだら終わる');
+  eq(f.ownerState.queued_effect_spell?.card_num, 'WX01-073', '使用待ちは残る');
+  eq(f.ownerState.declared_spell_targets?.[0]?.picks.join(), B, '宣言した対象の記録');
+  eq(f.otherState.field.signi.filter(z => z?.length).length, 2, 'まだバニッシュしない');
+}));
+test('O-602 WX16-048 使用コストで取り除いた【ウィルス】の数だけモードを選ぶスペル＝支払いの後・カットインの前にモードと対象を選ぶ', () => withSavedCursor(() => {
+  const A = 'WD01-017#a', B = 'WD01-017#b';
+  for (const removed of [0, 1]) {
+    const c: ExecCtx = { ...mkCtx({}, { signi: [A, B, null] }, 'WX16-048'), effectsMap, cardMap: new InstanceMap<CardData>(cardMap) };
+    c.ownerState = { ...c.ownerState, spell_pre_use_cost: { cardNum: 'WX16-048', paid: removed > 0, count: removed } } as PlayerState;
+    const r = executeAction({ type: 'STUB', id: 'INTERNAL_DECLARE_SPELL', spellNum: 'WX16-048' } as never, c);
+    const p = (r as { pending?: { type: string; count: number } }).pending;
+    eq(`${p?.type}:${p?.count}`, `CHOOSE:${removed + 1}`, '取り除いた数＋1 個のモード');
+    const ids = removed ? ['c0', 'c1'] : ['c0'];
+    const r2 = resumeChoose(ids, p as never, ctxAfter(r, c));
+    const p2 = (r2 as { pending?: { type: string; candidates: string[]; declareModeSlot?: string } }).pending;
+    ok(!r2.done && p2?.type === 'SELECT_TARGET' && p2.declareModeSlot === '0', `🔴①の対象をカットインの前に聞かない（${p2?.type}）`);
+    const r3 = resumeSelectTarget([B], p2 as never, ctxAfter(r2, c));
+    ok(r3.done, '宣言が終わる');
+    eq((r3.ownerState.declared_modes ?? []).join(), ids.join(), '選んだモードの記録');
+    ok(!(r3.otherState.temp_power_mods ?? []).length, '宣言では盤面が動かない');
+    const eff = effectsMap.get('WX16-048')!.find(e => e.effectType === 'ACTIVATED')!;
+    const f = executeEffect(eff, { ...c, ownerState: r3.ownerState, otherState: r3.otherState });
+    ok(f.done, '🔴解決でモードか対象を聞き直した');
+    const sum = (x: string) => (f.otherState.temp_power_mods ?? []).filter(m => m.cardNum === x).reduce((a, m) => a + m.delta, 0);
+    eq([sum(A), sum(B)].join(), removed ? '-2000,-9000' : '0,-7000', '宣言した対象に －7000');
+  }
+}));
+test('O-602 対象の宣言の印は画面が使う効果表（buildEffectsMap）でも残る・スペルの解決は共通の ctx を使う', () => {
+  const rt = buildEffectsMap([...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'スペル').map(c => ({ ...c, effects: effectsMap.get(c.CardNum) }) as CardData));
+  const miss: string[] = []; let n = 0;
+  for (const [cn, effs] of effectsMap) for (const e of effs) {
+    if (!e.declareTargets) continue;
+    n++;
+    if (rt.get(cn)?.find(x => x.effectId === e.effectId)?.declareTargets !== e.declareTargets) miss.push(cn);
+  }
+  eq(miss.join(','), '', '🔴手書きの効果で印が消えた（実機だけ対象をカットインの後に聞く）');
+  ok(n >= 180, `空回りしていない（${n}）`);
+  ok(/buildSpellExecCtx\(/.test(fs.readFileSync(join(root, 'src/screens/battle/controller/cutinPass.ts'), 'utf8')), '解決の ctx は spellUse.ts の1本');
+});
+test('O-602 効果で使うスペル＝モード・対象の宣言の対話が済むまでカットインの窓を開かない', () => withSavedCursor(() => {
+  const host = { ...mkState({}), queued_effect_spell: { card_num: 'WX01-073#q', owner: 'self' } } as unknown as PlayerState, guest = mkState({});
+  const bs = { host_id: 'h', guest_id: 'g', active_user_id: 'h', host_state: { ...host, queued_effect_spell: undefined }, guest_state: guest, pending_spell: null, pending_effect: null, effect_stack: null } as unknown as BattleStateRow;
+  const pe = { sourcePlayerId: 'h', sourceCardNum: 'X', effectId: 'X', interaction: { type: 'CHOOSE', count: 1, options: [] } } as never;
+  const mid = reduceBattle(bs, { type: 'RESOLVE_EFFECT_STEP', hostState: host, guestState: guest, pending: pe } as never);
+  ok(!mid.pending_spell, '🔴対話の途中で窓が開いた（選んだモードが失われる）');
+  const end = reduceBattle({ ...bs, ...mid } as BattleStateRow, { type: 'RESOLVE_EFFECT_STEP', hostState: host, guestState: guest, pending: null } as never);
+  eq(end.pending_spell?.card_num, 'WX01-073#q', '対話が済んだら窓が開く');
 }));
 void (async () => {
 for (const t of asyncTestQueue) {

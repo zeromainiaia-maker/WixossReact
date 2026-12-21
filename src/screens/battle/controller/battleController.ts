@@ -12,8 +12,8 @@
 // boardDiff / effectStack）なので、計算済みの断片を action payload に載せ、パッチ組み立て（どの
 // キーへ書くか・opp/スタック/pending を併せるか）を本 reducer に集約する。レシピは
 // docs/BATTLE_CONTROLLER.md。
-import type { BattleStateRow, PlayerState, EffectStack, PendingSpell, PendingEffect } from '../../../types';
-import { isStackDone } from '../../../engine/effectStack';
+import type { BattleStateRow, PlayerState, EffectStack, PendingSpell, PendingEffect, StackEntry } from '../../../types';
+import { initStack, isStackDone, pushToStack } from '../../../engine/effectStack';
 import { resolvePendingExiles, sweepPuppets } from '../../../engine/execUtils';
 import { closeSpellCheckZone, openSpellCheckZone, consumeCounterableSpellThisTurn } from '../turnScopedState';
 import { annotateLingeringNotes, type LingeringSource } from '../lingeringEffects';
@@ -113,6 +113,8 @@ export type BattleAction =
       casterKey: PlayerStateKey;
       casterState: PlayerState;
       spell: PendingSpell;
+      /** 🆕`O-602`＝対象の宣言の対話（カットインの窓はこれが済むまで開かない）。省略＝宣言する対象が無い。 */
+      pending?: PendingEffect | null;
       other?: { key: PlayerStateKey; state: PlayerState };
       /** 使用時の支払い（場のシグニをトラッシュ）で積んだ離場/トラッシュのトリガー（省略＝触らない）。 */
       effectStack?: EffectStack | null;
@@ -194,6 +196,8 @@ export type BattleAction =
       lingeringSource?: LingeringSource;
       /** 🆕2026-12-08＝スペルの窓が開いたまま残るなら、使われたカットインを `pending_spell.cutins_used` へ記録する。 */
       cutinUsed?: { card_num: string; by: string };
+      /** 🆕`O-602`＝スペルの対象の宣言で誘発した能力（「対象になったとき」）＝スペルの解決後に解決する預かりへ足す。 */
+      spellTriggers?: StackEntry[];
     }
   /**
    * 決着：勝者を確定しゲームを終了する（global_phase='FINISHED'＋winner_id）。
@@ -237,6 +241,35 @@ function settleDeadStack(bs: BattleStateRow, patch: Partial<BattleStateRow>): Pa
     return { ...patch, effect_stack: null };
   }
   return patch;
+}
+
+/**
+ * 🆕2026-12-21 §5.3 `O-602`（公式FAQ 05_09）＝**スペルの窓が閉じたら**（解決・カットインでの打ち消し・打ち消しの印のどれでも）、
+ *   使用で誘発した能力の預かりを `effect_stack` へ移し、使い残した宣言（モード・対象）を消す。預かりを積むのはここだけ（経路ごとに書かない）。
+ *   ⚠解決が対話で止まっている間は宣言を残す（後ろのモードがまだ使う＝`resumeChoose`）。
+ */
+function settleSpellUseTriggers(bs: BattleStateRow, patch: Partial<BattleStateRow>, action: BattleAction): Partial<BattleStateRow> {
+  const ps = bs.pending_spell;
+  if (!ps || ps.kind === 'piece') return patch;
+  if (!('pending_spell' in patch)) {
+    // 効果で使ったスペル＝応答者が集めた預かりと《ターン1回》の記録（`ensureSpellUseTriggers`）を、窓が開いたままの書き込みにも載せる（集め直さない）。
+    if (!ps.effect_use || !ps.use_triggers) return patch;
+    const ck = ps.caster_id === bs.host_id ? 'host_state' as const : 'guest_state' as const;
+    return { ...patch, pending_spell: ps, [ck]: patch[ck] ?? bs[ck] };
+  }
+  if (patch.pending_spell !== null) return patch;
+  const out = { ...patch };
+  const key = ps.caster_id === bs.host_id ? 'host_state' as const : 'guest_state' as const;
+  const caster = out[key] ?? bs[key];
+  const paused = action.type === 'RESOLVE_EFFECT_STEP' && !!action.pending;
+  if (!paused && caster && (caster.declared_spell_targets || caster.declared_mode_targets || caster.declared_modes)) {
+    out[key] = { ...caster, declared_spell_targets: undefined, declared_mode_targets: undefined, declared_modes: undefined };
+  }
+  if (ps.use_triggers?.length) {
+    const cur = ('effect_stack' in out ? out.effect_stack : bs.effect_stack) ?? null;
+    out.effect_stack = cur ? pushToStack(cur, ps.use_triggers) : initStack(bs.active_user_id ?? ps.caster_id, ps.use_triggers);
+  }
+  return settleDeadStack(bs, out);
 }
 
 /** 🆕§5.3 `O-582`＝`stack` の最も奥の `after` に `tail` をつなぐ。 */
@@ -311,7 +344,7 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
-  return annotateLingeringNotes(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))))),
+  return annotateLingeringNotes(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))), action))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
 }
 
@@ -324,6 +357,9 @@ export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<
 function settleQueuedEffectSpell(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
   const pendingAfter = 'pending_spell' in patch ? patch.pending_spell : bs.pending_spell;
   if (pendingAfter) return patch;
+  // 🔴2026-12-21（`O-602`）＝**使用時の宣言（モード・対象）の対話が済むまで窓を開かない**。旧＝モードを選ぶ対話が出た時点で窓が開き、
+  //   選んだモードを載せる先が無くなっていた（解決時にもう一度選ばせていた）。対話が済めば次の書き込みでここを通る。
+  if ('pending_effect' in patch ? patch.pending_effect : bs.pending_effect) return patch;
   for (const key of ['host_state', 'guest_state'] as const) {
     const st = patch[key] ?? bs[key];
     const q = st?.queued_effect_spell;
@@ -408,6 +444,7 @@ function reduceBattleRaw(bs: BattleStateRow, action: BattleAction): Partial<Batt
           : action.casterState,
         ...(action.other ? { [action.other.key]: action.other.state } : {}),
         pending_spell: action.spell,
+        ...(action.pending ? { pending_effect: action.pending } : {}),
       };
       if (action.effectStack !== undefined) patch.effect_stack = action.effectStack;
       return patch;
@@ -470,6 +507,10 @@ function reduceBattleRaw(bs: BattleStateRow, action: BattleAction): Partial<Batt
       }
       if (action.cutinUsed && bs.pending_spell && patch.pending_spell === undefined) {
         patch.pending_spell = { ...bs.pending_spell, cutins_used: [...(bs.pending_spell.cutins_used ?? []), action.cutinUsed] };
+      }
+      if (action.spellTriggers?.length && bs.pending_spell) {
+        const ps = patch.pending_spell ?? bs.pending_spell;
+        patch.pending_spell = { ...ps, use_triggers: [...(ps.use_triggers ?? []), ...action.spellTriggers] };
       }
       patch.pending_effect = action.pending;
       // 完了時のみ settle：スタックが解決済みなら併せてクリアする（未解決なら次エントリ処理へ残す）。

@@ -1,6 +1,6 @@
-import type { CardData, PendingInteractionDef, PlayerState, TurnPhase } from '../../types';
+import type { BattleStateRow, CardData, PendingInteractionDef, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect, ChooseAction } from '../../types/effects';
-import { executeAction, getCardNum, type ExecCtx } from '../../engine/effectExecutor';
+import { executeAction, getCardNum, leadChooseOf, type ExecCtx } from '../../engine/effectExecutor';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
 
 /**
@@ -16,13 +16,9 @@ import { effectProtectionCtxFields, effectProtectionMaterials } from './controll
  *   従来どおり解決時に選ぶ形のままで結果は同じ（RULES `R-67` に記載）。
  */
 
-/** 効果の先頭のモード選択（`CHOOSE`／`SEQUENCE` の1段目の `CHOOSE`）。無ければ null。 */
+/** 効果の先頭のモード選択（コスト・注記だけの手順は読み飛ばす＝`WX15-034`・`WXK05-048`）。無ければ null。 */
 export function modeChooseOf(effect: CardEffect | undefined): ChooseAction | null {
-  const a = effect?.action;
-  if (!a) return null;
-  if (a.type === 'CHOOSE') return a;
-  if (a.type === 'SEQUENCE' && a.steps[0]?.type === 'CHOOSE') return a.steps[0];
-  return null;
+  return leadChooseOf(effect?.action);
 }
 
 /** スペルの解決で走る効果（`cutinPass` と同じ選び方＝最初の【起】）。 */
@@ -66,4 +62,10 @@ export function declaredModesValid(choice: PendingInteractionDef & { type: 'CHOO
   if (!ids.every(id => choice.options.some(o => o.id === id && o.available))) return false;
   const upTo = !!(choice as { upTo?: boolean }).upTo;
   return upTo ? ids.length <= choice.count : ids.length === Math.min(choice.count, choice.options.filter(o => o.available).length);
+}
+
+/** 🆕2026-12-21 §5.3 `O-602`＝いまの対話が**使ったスペルの対象（モード）の宣言**か＝カットインの窓はまだ開かない（公式FAQ 06_02）。 */
+export function isSpellTargetDeclaration(bs: Pick<BattleStateRow, 'pending_spell' | 'pending_effect'>): boolean {
+  const pe = bs.pending_effect, ps = bs.pending_spell;
+  return !!pe && !!ps && ps.kind !== 'piece' && pe.sourcePlayerId === ps.caster_id && pe.sourceCardNum === ps.card_num;
 }

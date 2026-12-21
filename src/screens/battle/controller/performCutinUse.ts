@@ -21,6 +21,7 @@ import { completePieceCutinResponseAfterEffects } from '../pieceCutinCommit';
 import { canUseArtsCondition, isPieceCardType } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from './battleController';
 import { makeFillDeployCaps, makeTrigCtx } from './execCtxDeps';
+import { ensureSpellUseTriggers } from './spellUse';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './effectProtectionCtx';
 import type { PerformCtx } from './performCtx';
 import type { CutinCandidate } from '../modals/types';
@@ -89,6 +90,13 @@ export const performCutinUse = async (
 ) => {
   const fillDeployCaps = makeFillDeployCaps({ cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
     if (!ctx.bs.pending_spell || ui.loading) return;
+    // 🆕`O-602`＝効果で使ったスペルの「使用したとき」を、打ち消す前に集める（応答者側の《ターン1回》の記録は支払う盤面にも写す）。
+    ctx = ensureSpellUseTriggers(ctx);
+    if (!ctx.bs.pending_spell) return;
+    {
+      const recorded = (p.actorIsHost ? ctx.bs.host_state : ctx.bs.guest_state).actions_done;
+      if ((recorded?.length ?? 0) > (p.actor.actions_done?.length ?? 0)) p = { ...p, actor: { ...p.actor, actions_done: recorded } };
+    }
     if (candidate.kind !== 'effect') return;
     if (!canUseArtsCondition(
       [candidate.effect], p.actor, p.opponent, ctx.cardMap, candidate.instanceId, ctx.bs.turn_phase, p.isActorTurn, ctx.effectivePowers)) return;
@@ -161,6 +169,8 @@ export const performCutinUse = async (
         ? { ...casterState, lrig_trash: [...casterState.lrig_trash, card_num] }
         : { ...casterState, trash: [...casterState.trash, card_num] })
         : casterState;
+      // 🆕`O-602`＝打ち消したスペルの使用時の宣言（モード・対象）は使わない。
+      if (shouldCounterSpell) newCasterState = { ...newCasterState, declared_spell_targets: undefined, declared_mode_targets: undefined, declared_modes: undefined };
       // 🆕2026-12-04＝打ち消しが選択肢の中にだけある効果＝**打ち消しの肢を選んだときだけ**打ち消す。
       //   スペルを使った側に「打ち消せるスペル」の印を置き、`COUNTER_SPELL` がそれを見て置き場へ移す（`cutinPass` は解決しない）。
       if (candidate.kind === 'effect' && candidate.counterInChoice && !shouldCounterSpell && !spellUncounterable) {

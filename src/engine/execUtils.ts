@@ -5457,16 +5457,19 @@ export function queueEffectSpellUse(
 export function declareQueuedSpellModes(ctx: ExecCtx, exec: (a: EffectAction, c: ExecCtx) => ExecResult): ExecResult {
   const q = ctx.ownerState.queued_effect_spell;
   const eff = q ? liveEffectsOf(ctx, q.card_num).find(e => e.effectType === 'ACTIVATED') : undefined;
+  if (!q) return done(ctx);
+  // 🆕2026-12-21 §5.3 `O-602`＝モードを決めたら（モードが無ければすぐ）対象も使用時に選ぶ。
+  const declareTargets = { type: 'STUB', id: 'INTERNAL_DECLARE_SPELL', spellNum: q.card_num } as unknown as EffectAction;
   const a = eff?.action;
-  const ch = a?.type === 'CHOOSE' ? a : a?.type === 'SEQUENCE' && a.steps[0]?.type === 'CHOOSE' ? a.steps[0] : null;
-  if (!q || !ch) return done(ctx);
+  const ch = a?.type === 'CHOOSE' ? a : a?.type === 'SEQUENCE' ? a.steps.find(x => x.type !== 'STUB') : null;
+  if (ch?.type !== 'CHOOSE') return exec(declareTargets, ctx);
   const probe = exec(ch, { ...ctx, logs: [], lastProcessedCards: [], sourceCardNum: q.card_num,
     ownerState: { ...ctx.ownerState, queued_effect_spell: null, declared_modes: undefined } });
   if (probe.done || probe.pending.type !== 'CHOOSE' || probe.pending.namePool || probe.pending.opponentResponds) return done(ctx);
   const p = probe.pending;
   const name = cardOf(ctx.cardMap, q.card_num)?.CardName ?? q.card_num;
   return needsInteraction(addLog(ctx, `${name}のモードを選ぶ（使用時に決める）`), {
-    ...p, continuation: undefined,
+    ...p, continuation: declareTargets,
     options: p.options.map(o => ({ ...o, action: { type: 'STUB', id: 'INTERNAL_DECLARE_SPELL_MODE', value: o.id } as EffectAction })),
   });
 }

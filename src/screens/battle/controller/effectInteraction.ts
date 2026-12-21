@@ -25,6 +25,7 @@ import { collectTrapActivateTriggers as pureCollectTrapActivateTriggers, collect
 import type { EffectStack, PendingEffect, PendingInteractionDef, PlayerState, StackEntry } from '../../../types';
 import { buildRearrangeSigniArrangement } from '../rearrangeSigniUi';
 import { finalizeUsedCardPlacement } from '../spellPlacement';
+import { isSpellTargetDeclaration } from '../declaredModes';
 import { resolveTargetDodgeFlip } from '../targetDodgeFlip';
 import { collectArtsUseForResolution as bdCollectArtsUse, collectOppArtsUseForResolution as bdCollectOppArtsUse, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { reduceBattle } from './battleController';
@@ -423,7 +424,9 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       }
 
       // ON_TARGETED トリガーを（done/not-done どちらの分岐で確定したスタックにも）後乗せで積む。
-      if (targetedEntries.length > 0) {
+      // 🆕2026-12-21 `O-602`＝スペルの対象の宣言（カットインの前）で誘発したものは、スペルの解決後に解決する預かりへ。
+      const declaringSpell = isSpellTargetDeclaration(bs);
+      if (targetedEntries.length > 0 && !declaringSpell) {
         const turnPlayerId = bs.active_user_id ?? user.id;
         const baseStack = (stackAcc !== undefined ? stackAcc : bs.effect_stack) ?? null;
         stackAcc = baseStack
@@ -442,6 +445,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       await persist.commit(reduceBattle(bs, {
         type: 'RESOLVE_EFFECT_STEP', hostState: hostAcc, guestState: guestAcc,
         pending: pendingAcc, effectStack: stackAcc,
+        ...(declaringSpell && targetedEntries.length > 0 ? { spellTriggers: targetedEntries } : {}),
       }));
       await flushBattleLogs();
       setEffectSelectedNums([]);

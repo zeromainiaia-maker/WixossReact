@@ -8250,6 +8250,11 @@ export interface CardEffect {
   //   `condition`／`activeCondition` のままだと誘発時にしか見ない（通常召喚の【出】は誘発時にも見ていなかった）ので、
   //   `stampConditionAtResolution`（`src/data/sourceTextPayloads.ts`）がこちらへ移し、`executeEffect` が解決時に読む。
   resolveCondition?: Condition;
+  /**
+   * 🆕2026-12-21 §5.3 `O-602`＝このスペルが**使用時に宣言する対象の数**（原文の「対象とし」のうち「その後」より前のもの）。
+   * 刻むのは `stampSpellTargetDeclare`（`src/data/sourceTextPayloads.ts`）。モードを選ぶスペルは `ChoiceOption.declareTarget` の側。
+   */
+  declareTargets?: number;
   resolveActiveCondition?: ActiveCondition;
 
   // 対戦相手ターン中の代替エナコスト（このフィールドがある場合、相手ターンはこちらを使う）

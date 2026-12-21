@@ -7218,6 +7218,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 各選択肢を HAND_COUNT_FILTER（手札に名前の異なる＜原子＞シグニN枚以上）でゲートし、捨て→相手バニッシュの SEQUENCE に。
   // ※「名前の異なる」は2箇所で担保＝枚数はゲート（distinctName）、実際に捨てる札は `selectionConstraint:{distinct:'name'}`
   //   （🆕§5.3 `O-389`・2026-09-16＝旧は捨てる側に制約が無く、同名を混ぜて払えた）。
+  // 🆕2026-12-21 §5.3 `O-602`＝原文は「対象とし」が先＝対象を選んでから捨てる（旧＝捨てた後に対象を選ばせていた）。
   'WX04-034': [
     {
       effectId: 'WX04-034-E1',
@@ -7228,20 +7229,26 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
         { choiceId: 'c0', label: '＜原子＞2枚捨て→相手シグニ1体バニッシュ',
           condition: { type: 'HAND_COUNT_FILTER', owner: 'self', filter: { cardType: 'シグニ', story: '原子' }, operator: 'gte', value: 2, distinctName: true },
           action: { type: 'SEQUENCE', steps: [
+            { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: { type: 'SIGNI', owner: 'opponent', count: 1, upToCount: false, filter: { cardType: 'シグニ' } } },
+            { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' },
             { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 2, filter: { cardType: 'シグニ', story: '原子' }, selectionConstraint: { distinct: 'name' } } },
-            { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1, upToCount: false, filter: { cardType: 'シグニ' } } },
+            { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1, upToCount: false, filter: { cardType: 'シグニ' } }, targetsStored: true },
           ] } },
         { choiceId: 'c1', label: '＜原子＞4枚捨て→相手シグニ2体バニッシュ',
           condition: { type: 'HAND_COUNT_FILTER', owner: 'self', filter: { cardType: 'シグニ', story: '原子' }, operator: 'gte', value: 4, distinctName: true },
           action: { type: 'SEQUENCE', steps: [
+            { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: { type: 'SIGNI', owner: 'opponent', count: 2, upToCount: false, filter: { cardType: 'シグニ' } } },
+            { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' },
             { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 4, filter: { cardType: 'シグニ', story: '原子' }, selectionConstraint: { distinct: 'name' } } },
-            { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 2, upToCount: false, filter: { cardType: 'シグニ' } } },
+            { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 2, upToCount: false, filter: { cardType: 'シグニ' } }, targetsStored: true },
           ] } },
         { choiceId: 'c2', label: '＜原子＞6枚捨て→相手シグニ3体バニッシュ',
           condition: { type: 'HAND_COUNT_FILTER', owner: 'self', filter: { cardType: 'シグニ', story: '原子' }, operator: 'gte', value: 6, distinctName: true },
           action: { type: 'SEQUENCE', steps: [
+            { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: { type: 'SIGNI', owner: 'opponent', count: 3, upToCount: false, filter: { cardType: 'シグニ' } } },
+            { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' },
             { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 6, filter: { cardType: 'シグニ', story: '原子' }, selectionConstraint: { distinct: 'name' } } },
-            { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 3, upToCount: false, filter: { cardType: 'シグニ' } } },
+            { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 3, upToCount: false, filter: { cardType: 'シグニ' } }, targetsStored: true },
           ] } },
       ] },
       duration: 'INSTANT',

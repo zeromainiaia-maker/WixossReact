@@ -1,3 +1,4 @@
+import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { consumeDelayedOnceByKey } from '../delayedTrigger';
 import { findSigniAutoPayGate, isSigniAutoAbility, wrapSigniAutoPayGate } from '../../../engine/blockAction';
 import { collectForcedTargets } from '../../../engine/effectEngine';
@@ -128,6 +129,12 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
   const ownerState  = consumeDelayedOnceByKey(ownerIsHost ? bs.host_state : bs.guest_state, entry.delayedOnceKey);
   const otherState  = ownerIsHost ? bs.guest_state : bs.host_state;
   const isOwnerTurn = bs.active_user_id === entry.playerId;
+  // 🆕2026-12-21（公式FAQ 05_09）＝スペルの使用で誘発した能力は、解決するときに能力元が場に無ければ解決されない（何も起こらない）。
+  if (entry.requiresSourceOnField && ![...ownerState.field.lrig, ...(ownerState.field.assist_lrig_l ?? []), ...(ownerState.field.assist_lrig_r ?? []),
+    ...fieldSigniStacks(ownerState).map(z => z?.at(-1))].includes(entry.cardNum)) {
+    logs.push(`${cardOf(deps.cardMap, entry.cardNum)?.CardName ?? entry.cardNum}が場にいないため、能力は解決されない`);
+    return { entryId: entry.id, action: { type: 'SET_STACK', stack: shiftedStack, settle: true }, logs };
+  }
   // ON_ABILITY_ACTIVATED（§6.3 J-1「他能力の発動監視」）＝**ここが「能力が発動した」瞬間**。
   // `shiftQueue` の呼び出し元はこの1箇所だけなので、全経路（人間/CPU・【出】/【自】/LB）をここで押さえられる。
   // 監視側の【自】を同じスタックへ積み、発動した能力の直後に解決させる。

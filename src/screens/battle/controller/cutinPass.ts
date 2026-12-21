@@ -1,22 +1,15 @@
 import type {PlayerState, PendingEffect, StackEntry} from '../../../types';
-import { liveAutoEffectsOf } from '../../../engine/triggerCollect';
-import {calcFieldPowers, collectAllColorSigniForField, collectFieldSigniExtraColors, collectDeckTrashLevel1Nums, applyDeclaredZoneClassOverride, applyContinuousBaseLevelOverride} from '../../../engine/effectEngine';
-import {executeEffect, applyRefreshOnDone, evalUseCondition, type ExecCtx} from '../../../engine/effectExecutor';
+import {executeEffect, applyRefreshOnDone, withDeclaredSpellTargets} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {pendingRespondsOpponent} from '../../../engine/execUtils';
-import {generateUUID} from '../battleUtils';
-import {spellUseTriggerMatches, triggerGateOk, collectEffectSpellUseTriggers} from '../../../engine/triggerCollect';
+import {buildSpellExecCtx, ensureSpellUseTriggers} from './spellUse';
 import {parseGrowCost} from '../costs';
 import {findGrowFreeAction} from '../growLogic';
-import {makeFillDeployCaps} from './execCtxDeps';
 import type {PerformCtx} from './performCtx';
 import {fieldPlacementOnPlayOpts} from './stackResolve';
 import {reduceBattle} from './battleController';
 import {finalizeUsedCardPlacement, type UsedCardPlacement} from '../spellPlacement';
 import {consumeSpellNegationThisTurn, consumeCounterableSpellThisTurn} from '../turnScopedState';
-import {grantedStoreWatchers} from '../../../engine/grantedStore';
-import {effectProtectionCtxFields, effectProtectionMaterials} from './effectProtectionCtx';
-import { condAll } from '../../../engine/effectConditions';
 
 
 /** 画面だけが持つもの（カットインの UI・グロウのモーダル・ピースの解決）。 */
@@ -32,13 +25,14 @@ export interface CutinPassUi {
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝相手のスペル／ピースへのカットインを見送る（`handleCutinPass`・194行）を `BattleScreen` から**逐語で移設**。
 export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<void> {
   // ── 注入された材料を**画面と同じ名前**で取り出す（下の本体は画面から逐語で移設＝名前を変えない）──
+  // 効果で使ったスペルの「使用したとき」は窓が開いた後の最初の処理で集める（`ensureSpellUseTriggers`）。
+  c = ensureSpellUseTriggers(c);
   const { bs, cardMap: battleCardMap, effectsMap } = c;
   const user = { id: c.userId };
   const persist = { commit: c.io.commit };
   const appendBattleLogs = c.io.appendLogs;
   const setLoading = c.io.setLoading;
   const collectBoardDiffTriggers = c.collectBoardDiff;
-  const fillDeployCaps = makeFillDeployCaps({ cardMap: battleCardMap, effectsMap });
   const { closeCutin, openFreeGrow, resolvePendingPiece, loading } = ui;
 
   if (!bs.pending_spell || loading) return;
@@ -104,7 +98,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     // 🆕2026-12-05 §5.3 `O-581`＝使用宣言時に選んだモードを解決へ渡す（最初の `CHOOSE` が使い切る）。
     // 🆕2026-12-16＝打ち消されなかった打ち消しの印（`NEGATE_SPELL`）もここで使い切る（残すと次のスペルが打ち消される）。
     const resolved: PlayerState = { ...(casterState.spell_negated_this_turn ? consumeSpellNegationThisTurn(casterState) : casterState), next_spell_uncounterable: undefined,
-      declared_modes: bs.pending_spell.declared_modes ? [...bs.pending_spell.declared_modes] : undefined };
+      declared_modes: bs.pending_spell.declared_modes ? [...bs.pending_spell.declared_modes] : casterState.declared_modes };
 
     // スペル効果を発火（casterがowner）
     const effects = effectsMap.get(card_num) ?? [];
@@ -124,27 +118,14 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     const spellName = battleCardMap.get(card_num)?.CardName ?? card_num;
     // 🆕2026-12-16（WX03-030 の報告）＝行為者はスペルの使用者（CPU が見送ると旧＝CPU の行になっていた）。
     appendBattleLogs([`[${spellWho}] ${spellName}を使用`], { actor: caster_id });
-    const spellPowers = calcFieldPowers(resolved, nonCasterState, bs.active_user_id === caster_id, effectsMap, battleCardMap, bs.turn_phase);
+    // 🆕2026-12-21 §5.3 `O-602`＝ctx の組み立ては使用時の対象の宣言（`performSpell`）と同じ関数。
     const spellIsOwnerTurn = bs.active_user_id === caster_id;
-    const spellAllColorSigniNums = new Set([...collectAllColorSigniForField(resolved, battleCardMap, effectsMap, nonCasterState, spellIsOwnerTurn), ...collectAllColorSigniForField(nonCasterState, battleCardMap, effectsMap, resolved, !spellIsOwnerTurn)]);
-    const spellExtraColors = new Map([...collectFieldSigniExtraColors(resolved, battleCardMap, effectsMap, nonCasterState, spellIsOwnerTurn), ...collectFieldSigniExtraColors(nonCasterState, battleCardMap, effectsMap, resolved, !spellIsOwnerTurn)]);
-    const spellDeckTrashLevel1Nums = collectDeckTrashLevel1Nums(resolved, nonCasterState, effectsMap, battleCardMap);
-    const spellDeclaredCardMap = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, resolved, nonCasterState), resolved, nonCasterState, effectsMap, spellIsOwnerTurn);
-    const ctx: ExecCtx = { ownerState: resolved, otherState: nonCasterState, cardMap: spellDeclaredCardMap, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: spellPowers, sourceCardNum: card_num, sourcePlacementPending: !effect_use, allColorSigniNums: spellAllColorSigniNums, fieldSigniExtraColors: spellExtraColors, deckTrashLevel1Nums: spellDeckTrashLevel1Nums, paidEnergyColorSets: bs.pending_spell.paid_energy_colors, preUseVirusRemoved: bs.pending_spell.pre_use_virus_removed };
-    // 🆕2026-12-05（レガシーのスペル確認）＝**スタック解決・カットインと同じ保護・常時効果の材料と効果表を入れる**。
-    //   🔴旧＝スペルの解決だけ入れておらず、「対戦相手の効果を受けない」「バニッシュされない」「手札に戻らない」などの
-    //   耐性が**スペルにだけ一切効かなかった**（engine は材料が無いと保護を見ない）。効果表（`effectsMap`）も無かった。
-    Object.assign(ctx, effectProtectionCtxFields(effectProtectionMaterials({
-      ownerState: resolved, otherState: nonCasterState, isOwnerTurn: spellIsOwnerTurn, cardMap: battleCardMap,
-      effectsMap, turnPhase: bs.turn_phase, sourceCardNum: card_num, effectType: spellEff.effectType,
-    })), { effectsMap },
-      // この経路が自前で計算した盤面の値（パワー・カード表・色）はそのまま使う＝足すのは保護の材料と効果表だけ。
-      { ownerState: resolved, cardMap: spellDeclaredCardMap, effectivePowers: spellPowers, allColorSigniNums: spellAllColorSigniNums, fieldSigniExtraColors: spellExtraColors, deckTrashLevel1Nums: spellDeckTrashLevel1Nums });
-    fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
-    ctx.isOwnerTurn = spellIsOwnerTurn;
-    let result = executeEffect(spellEff, ctx);
+    // 使用時に宣言した対象は、ここで取り出して効果に渡す（盤面には残さない）。
+    const { declared_spell_targets: declaredTargets, ...resolvedRest } = resolved;
+    const ctx = buildSpellExecCtx(c, bs.pending_spell, spellEff, resolvedRest, nonCasterState);
+    let result = executeEffect(withDeclaredSpellTargets(spellEff, declaredTargets), ctx);
     // 宣言は解決のあいだだけ（使われなかった宣言を盤面に残さない）。⚠対話で止まった場合は最初の `CHOOSE` で使い切っている。
-    result = { ...result, ownerState: { ...result.ownerState, declared_modes: undefined } };
+    result = { ...result, ownerState: { ...result.ownerState, declared_modes: undefined, ...(result.done ? { declared_mode_targets: undefined } : {}) } };
     // 🔴2026-12-08（リフレッシュの確認）＝**スペルをトラッシュに置いてからリフレッシュ**（公式FAQ＝「デッキ0枚のまま可能な限り
     //   解決し、スペルをトラッシュに置いてからリフレッシュ」＝スペルとコストは新しいデッキに入る）。旧＝リフレッシュの後に置いていた
     //   （スペルだけ新しいデッキに入らずトラッシュに残る・トラッシュ0枚のときは保留になる）。
@@ -152,98 +133,10 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     result = applyRefreshOnDone(result, battleCardMap); // デッキ0枚→リフレッシュ（効果1つの解決後）
     // 🔴engine の本文は使用者の視点＝見送った側（相手・CPU を動かす人間）が書くときは入れ替えて保存する（`toWriterPerspective`）。
     if (result.logs.length > 0) appendBattleLogs(result.logs, { actor: caster_id, perspective: true });
-    // ON_SPELL_USE: スペル使用時トリガー（自分ターンのみ）。
-    // ルリグ（WX25-P2-034 APEX2「あなたがスペルを使用したとき」）に加え、場のシグニ（WX01-033 幻獣神オサキ
-    // 「あなたが緑のスペルを使用したとき」）も走査する。triggerFilter.color があれば使用スペルの色で絞る。
-    let casterAfter = result.ownerState;
+    const casterAfter = result.ownerState;
+    // 🆕2026-12-21（公式FAQ 05_09）＝「スペルを使用したとき」は**使用時に誘発済み**（`use_triggers`）＝預かりは窓が閉じる書き込みで `reduceBattle` が積む。
+    //   🔴旧＝解決したあとに集めていた＝打ち消されたスペルでは誘発せず、スペルの解決で場に出たシグニの能力まで誘発した。
     const spellUseEntries: StackEntry[] = [];
-    // 🆕§5.3 `O-582`＝**効果で使ったスペル**は自分のターンに限らず、使用者側（あなたが〜）・相手側（対戦相手が〜）を
-    //   `collectEffectSpellUseTriggers` で集める（「対戦相手のスペルを」限定は持ち主で判定）。下の2ブロックは手札から使った通常のスペル用。
-    if (effect_use) {
-      const r = collectEffectSpellUseTriggers(c.trigCtx(), card_num, effect_use.owner === 'other',
-        casterAfter, result.otherState, caster_id, caster_id === bs.host_id ? bs.guest_id : bs.host_id);
-      spellUseEntries.push(...r.entries);
-      if (r.usedIds.length) casterAfter = { ...casterAfter, actions_done: [...(casterAfter.actions_done ?? []), ...r.usedIds] };
-      if (r.otherUsedIds.length) result = { ...result, otherState: { ...result.otherState, actions_done: [...(result.otherState.actions_done ?? []), ...r.otherUsedIds] } };
-    }
-    if (spellIsOwnerTurn && !effect_use) {
-      const usedSpell = battleCardMap.get(card_num);
-      // 収集元: センタールリグ + 場のシグニ各ゾーンのトップ
-      const spellUseSources = [
-        casterAfter.field.lrig.at(-1),
-        ...casterAfter.field.signi.map(stack => stack?.at(-1)),
-      ].filter((n): n is string => !!n);
-      const usedIdsSU: string[] = [];
-      const spellUseLrigTop = casterAfter.field.lrig.at(-1);
-      for (const srcNum of spellUseSources) {
-        // センタールリグには付与ストア（effectsMap 非搭載）を合流させる（WXDi-P13-008-E3＝エクシード4で
-        // 「【自】あなたが《ディソナアイコン》のスペルを使用したとき…」を得る）。scope は self（主語＝プレイヤー）。
-        const srcEffsSU = srcNum === spellUseLrigTop
-          ? [...liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, srcNum, casterAfter, result.otherState, caster_id === bs.active_user_id), ...grantedStoreWatchers(casterAfter, 'ON_SPELL_USE', ['self']).map(w => w.effect)]
-          : liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, srcNum, casterAfter, result.otherState, caster_id === bs.active_user_id);
-        for (const eff of srcEffsSU) {
-          if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SPELL_USE')) continue;
-          if (!spellUseTriggerMatches(eff, usedSpell)) continue;
-          if (!triggerGateOk(c.trigCtx(), eff, casterAfter, result.otherState, caster_id, srcNum)) continue;
-          if (eff.usageLimit === 'once_per_turn' &&
-              ((casterAfter.actions_done?.includes(eff.effectId)) || usedIdsSU.includes(eff.effectId))) continue;
-          if (condAll(eff) && !evalUseCondition(condAll(eff)!, casterAfter, result.otherState, battleCardMap, srcNum, bs.turn_phase, spellPowers)) continue;
-          if (eff.usageLimit === 'once_per_turn') usedIdsSU.push(eff.effectId);
-          spellUseEntries.push({
-            id: generateUUID(),
-            playerId: caster_id,
-            cardNum: srcNum,
-            effectId: eff.effectId,
-            triggeringCardNum: card_num,
-            label: `${battleCardMap.get(srcNum)?.CardName ?? srcNum}【自】スペル使用時`,
-            effect: eff,
-          });
-        }
-      }
-      if (usedIdsSU.length > 0) casterAfter = { ...casterAfter, actions_done: [...(casterAfter.actions_done ?? []), ...usedIdsSU] };
-    }
-    // ON_SPELL_USE（相手側 watcher）＝「対戦相手がスペルを使用したとき」（triggerScope:any_opp）／
-    // 「いずれかのプレイヤーがスペルを使用したとき」（any）。従来は使用者(caster)の場しか走査しておらず、
-    // **使用者の対戦相手の場にある watcher が一度も発火しなかった**（続き75で parser が語彙を出すのに合わせて配線）。
-    if (!effect_use) {
-      const oppOfCasterId = caster_id === bs.host_id ? bs.guest_id : bs.host_id;
-      const usedSpellOpp = battleCardMap.get(card_num);
-      const oppWatchSources = [
-        result.otherState.field.lrig.at(-1),
-        ...result.otherState.field.signi.map(stack => stack?.at(-1)),
-      ].filter((n): n is string => !!n);
-      const usedIdsSUOpp: string[] = [];
-      const oppWatchLrigTop = result.otherState.field.lrig.at(-1);
-      for (const srcNum of oppWatchSources) {
-        const srcEffsSUOpp = srcNum === oppWatchLrigTop
-          ? [...liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, srcNum, result.otherState, casterAfter, caster_id !== bs.active_user_id),
-             ...grantedStoreWatchers(result.otherState, 'ON_SPELL_USE', ['any_opp', 'any']).map(w => w.effect)]
-          : liveAutoEffectsOf({ effectsMap, cardMap: battleCardMap }, srcNum, result.otherState, casterAfter, caster_id !== bs.active_user_id);
-        for (const eff of srcEffsSUOpp) {
-          if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_SPELL_USE')) continue;
-          const scopeSU = eff.triggerScope ?? 'self';
-          if (scopeSU !== 'any_opp' && scopeSU !== 'any') continue; // self は使用者側でのみ発火（上のブロック）
-          if (!spellUseTriggerMatches(eff, usedSpellOpp)) continue;
-          if (!triggerGateOk(c.trigCtx(), eff, result.otherState, casterAfter, oppOfCasterId, srcNum)) continue;
-          if (eff.usageLimit === 'once_per_turn' &&
-              ((result.otherState.actions_done?.includes(eff.effectId)) || usedIdsSUOpp.includes(eff.effectId))) continue;
-          if (condAll(eff) && !evalUseCondition(condAll(eff)!, result.otherState, casterAfter, battleCardMap, srcNum, bs.turn_phase, spellPowers)) continue;
-          if (eff.usageLimit === 'once_per_turn') usedIdsSUOpp.push(eff.effectId);
-          spellUseEntries.push({
-            id: generateUUID(),
-            playerId: oppOfCasterId,
-            cardNum: srcNum,
-            effectId: eff.effectId,
-            triggeringCardNum: card_num,
-            label: `${battleCardMap.get(srcNum)?.CardName ?? srcNum}【自】スペル使用時（対戦相手の使用）`,
-            effect: eff,
-          });
-        }
-      }
-      if (usedIdsSUOpp.length > 0) {
-        result = { ...result, otherState: { ...result.otherState, actions_done: [...(result.otherState.actions_done ?? []), ...usedIdsSUOpp] } };
-      }
-    }
     let hostState  = casterIsHost ? casterAfter : result.otherState;
     let guestState = casterIsHost ? result.otherState : casterAfter;
     // === 盤面差分トリガーの統合収集（§5.3 `O-135`・2026-08-29）===

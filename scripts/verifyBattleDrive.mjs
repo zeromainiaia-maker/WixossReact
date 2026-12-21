@@ -62766,6 +62766,72 @@ scenarios.wx05081ReviveFlareTargetFirst = {
 };
 order.push('wx05081ReviveFlareTargetFirst');
 
+// ── 2026-12-21（§5.3 `O-602`・公式FAQ 06_02／05_09）＝スペルの対象はスペルカットインの前に選ぶ（《WX01-073》＋「スペルを使用したとき」の《WXDi-P02-088》） ──
+// 🔴**実機が要る理由**＝対象の選択の間は「発動中」（カットイン待ち）の表示を出さない＝画面の重なり順は golden で見えない。
+// 🔑観測点＝①対象の選択が出ている間、スペルはまだ解決前で「発動中」の表示が無い ②選ぶのは1回だけ ③選んだ右のシグニだけがバニッシュ ④その後に【エナチャージ１】。
+scenarios.o602SpellTargetBeforeCutin = {
+  title: 'O-602 スペルの対象はスペルカットインの前に選ぶ（WX01-073）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD02-001#1'], 'field.signi': [['WXDi-P02-088#w'], null, null],
+      'hand': ['WX01-073#1'], 'energy': ['WD02-013#401', 'WD02-013#402', 'WD02-013#403'], 'trash': [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WD01-017#a'], ['WD01-017#b'], null], 'field.signi_down': [false, false, false], 'hand': [], 'energy': [], 'trash': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const clickExact = async (name) => {
+      const b = page.getByRole('button', { name, exact: true }).first();
+      if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return 'btn:' + name; }
+      return null;
+    };
+    const ng = []; const picked = new Set();
+    let opened = false, prompts = 0, idle = 0, energyAfterCost = null, answered = false;
+    for (let s = 0; s < 40 && idle < 10; s++) {
+      await page.waitForTimeout(600);
+      let did = null;
+      const st0 = await H.queryState();
+      const cands = st0?.pendingCandidates ?? [];
+      if (cands.length && !answered) {
+        prompts++;
+        if (!st0?.pendingSpell) ng.push('🔴対象を選ぶときに、スペルがもう解決に入っている');
+        if (await page.getByText('落星の炎球 発動中').first().isVisible().catch(() => false)) ng.push('🔴対象の選択中にカットイン待ちの表示が出ている');
+        if (JSON.stringify(st0?.guest?.fieldSigni ?? '').indexOf('WD01-017#a') < 0) ng.push('🔴選ぶ前に盤面が動いた');
+        energyAfterCost = st0?.host?.energy;
+        did = await clickPendingInstance(page, H, 'WD01-017#b');
+        if (did) { did = 'pick:#b|' + (await H.clickTextOrBtn(['決定', '確定', 'OK']) ?? ''); answered = true; await page.waitForTimeout(500); }
+      } else if (cands.length) {
+        const again = await H.queryState();
+        if ((again?.pendingCandidates ?? []).length) { await page.waitForTimeout(800); const st1 = await H.queryState(); if ((st1?.pendingCandidates ?? []).length) return { pass: false, detail: '🔴対象を2回聞かれた' }; }
+      }
+      if (!did && !opened) { did = await H.clickTestId('my-hand-card-0'); if (did) opened = true; }
+      if (!did) did = await clickExact('発動');
+      if (!did && !answered && prompts === 0) {
+        did = await clickExact('発動する');
+        for (let i = 0; i < 3 && !did; i++) {
+          if (picked.has(i)) continue;
+          const c = page.getByTestId(`spellcost-energy-${i}`).first();
+          if (await c.count() && await c.isVisible().catch(() => false)) { await c.click().catch(() => {}); picked.add(i); did = `spellcost-energy-${i}`; }
+        }
+      }
+      if (!did && answered) did = await H.clickTextOrBtn(['パス（カットインしない）', '決定', 'OK', 'はい']);
+      idle = did ? 0 : idle + 1;
+      const st = await H.queryState();
+      const field = JSON.stringify(st?.guest?.fieldSigni ?? '');
+      H.log(`  o602[${s}] -> ${did ?? 'なし'} | pSpell=${st?.pendingSpell ?? '-'} pEff=${st?.pendingEffect ?? '-'} 相手の場=${field} エナ=${st?.host?.energy} prompts=${prompts}`);
+      if (answered && !st?.pendingSpell && !st?.pendingEffect && st?.host?.energy === energyAfterCost + 1) {
+        if (prompts !== 1) ng.push(`対象の選択が ${prompts} 回`);
+        if (field.includes('WD01-017#b') || !field.includes('WD01-017#a')) ng.push(`🔴選んだシグニだけがバニッシュされていない（${field}）`);
+        return ng.length ? { pass: false, detail: ng.join('／') } : { pass: true, detail: '対象はカットインの前に1回だけ選び、選んだシグニだけがバニッシュ。その後に「スペルを使用したとき」の【エナチャージ１】' };
+      }
+    }
+    const fin = await H.queryState();
+    return { pass: false, detail: `決着せず（${ng.join('／')} prompts=${prompts} pSpell=${fin?.pendingSpell ?? '-'} pEff=${fin?.pendingEffect ?? '-'} 相手の場=${JSON.stringify(fin?.guest?.fieldSigni)} エナ=${fin?.host?.energy}/${energyAfterCost}）` };
+  },
+};
+order.push('o602SpellTargetBeforeCutin');
+
 
 
 

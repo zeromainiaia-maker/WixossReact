@@ -2055,6 +2055,11 @@ export interface PlayerState {
    * そのモードの本体（`INTERNAL_PREANSWERED_MODE_TARGET`）が読んで消す＝解決のあいだだけ置く。
    */
   declared_mode_targets?: Record<string, string[]>;
+  /**
+   * 🆕2026-12-21 §5.3 `O-602`（RULES `R-104`・公式FAQ 06_02／05_09）＝**使用したスペルの、使用時に宣言した対象**（宣言した順）。
+   * カットインの窓が開いているあいだだけ置き、解決（`cutinPass`）が取り出して消す。`none`＝使用時に対象にできるものが無かった。
+   */
+  declared_spell_targets?: { sig: string; picks: string[]; none?: boolean }[];
   // このターンにアーツを使用したか（「このターンにあなたがアーツを使用していた場合」WX25-P1-106）。ターン境界でリセット
   turn_arts_used?: boolean;
   turn_arts_used_names?: string[];
@@ -2345,6 +2350,11 @@ export interface PendingSpell {
    * 解決時に選び直せない＝カットインで相手の応答を見てからモードを変えられない／選んだモードが不発でも別のモードへ逃げられない。
    */
   declared_modes?: string[];
+  /**
+   * 🆕2026-12-21 §5.3 `O-602`（公式FAQ 05_09）＝**このスペルの使用（と支払い・対象の宣言）で誘発した能力**の預かり。
+   * スペルの解決後に解決する＝打ち消されても誘発済みなので解決する。窓が閉じる書き込みで `effect_stack` へ移す（`reduceBattle`）。
+   */
+  use_triggers?: StackEntry[];
   /** A non-countering SPELL_CUTIN Resona was summoned; finish its triggers before continuing the spell. */
   cutin_response_complete?: boolean;
   /**
@@ -2430,6 +2440,10 @@ export type PendingInteractionDef =
        * （`thenAction` は画面の見出しと CPU の選び方のために本来の処理のまま残す）。
        */
       declareModeSlot?: string;
+      /** 🆕2026-12-21 §5.3 `O-602`＝スペルの対象の宣言（使用時＝スペルカットインの確認の前）。選んだカードを `declared_spell_targets` へ記録して続きへ進む。 */
+      declareSpellSig?: string;
+      /** 宣言の対話で、選んだあとに行う本体（CPU の先読みが「この対象で最後まで解決した盤面」を比べるためだけに使う）。 */
+      declarePreview?: import('./effects').EffectAction;
     }
   | {
       type: 'SEARCH';
@@ -2694,6 +2708,8 @@ export interface StackEntry {
    * 旧＝`once` を消すのはリフレッシュとバトルバニッシュだけで、ダメージ時・アタック時などは何度でも発火していた。
    */
   delayedOnceKey?: string;
+  /** 🆕2026-12-21（公式FAQ 05_09）＝解決するときに能力元が持ち主の場に無ければ解決されない（スペルの使用で誘発した能力）。 */
+  requiresSourceOnField?: boolean;
   leftFieldUnderCards?: string[];              // ON_LEAVE_FIELD 発火元の離場直前の下カード
   /**
    * 🆕**§5.3 `O-272`（2026-09-08）＝離場直前に居たシグニゾーンの添字**（0〜2）。

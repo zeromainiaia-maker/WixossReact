@@ -13,7 +13,7 @@ import type {
 import type { ExecCtx, ExecResult } from './execUtils';
 import {
   done, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState,
-  removeFromField, removeAllFieldSigni, fieldCandidates, kwCtxFor, selectOrInteract, shuffle, getCardNum, cardOf, matchesFilter, evalCondition,
+  removeFromField, removeAllFieldSigni, fieldCandidates, kwCtxFor, selectOrInteract, shuffle, getCardNum, cardOf, matchesFilter,
   createTokenInstanceId, resolveTokenBase, banishDestination, banishRedirectOpts,
   resolveCountRef,
   resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, optionalCostExtraLabels,
@@ -2455,17 +2455,9 @@ export function execStubPart1(
     const chooseECRV = stub.extraCostChoose;
     if (!chooseECRV) return done(addLog(ctxECRV, `ウイルス${removeN}個除去→効果${chooseCount}択（選択肢の payload なし）`));
     // **選択数は実行時に決まる**（除去数＋1）＝payload の選択肢をそのまま提示し、`count` だけを上書きする。
-    // ⚠`executeAction` はここから呼べない（`execStubPart1` → `effectExecutor` は循環参照）ので、
-    //   `CHOOSE` の interaction を自分で組む（旧実装と同じ形＝**中身の出どころだけが payload に変わった**）。
-    const optionsECRV = chooseECRV.choices.map(ch => ({
-      id: ch.choiceId,
-      label: ch.label,
-      action: ch.action,
-      available: ch.condition ? evalCondition(ch.condition, ctxECRV as import('./execUtils').ExecCtx) : true,
-    }));
-    return needsInteraction(addLog(ctxECRV, `効果を${chooseCount}つ選択`), {
-      type: 'CHOOSE', options: optionsECRV, count: Math.min(chooseCount, optionsECRV.length),
-    });
+    // 🆕2026-12-21 §5.3 `O-602`＝普通の `CHOOSE` として解決する（使用時に宣言したモード・対象を使い、複数選んだときの対象の順も同じ規則になる）。
+    //   🔴旧＝対話を自分で組んでいた＝宣言を読まず、解決時にモードも対象も聞いていた。
+    return exec({ ...chooseECRV, choose_count: Math.min(chooseCount, chooseECRV.choices.length) } as EffectAction, addLog(ctxECRV, `効果を${chooseCount}つ選択`));
   }
   // SUMMON_FROM_TRASH_TO_HAND_BLACK: トラッシュから黒シグニを手札へ
   // 表示: このターン、対戦相手のエナゾーンにあるカードは色と能力を失う

@@ -1,4 +1,5 @@
 // スペルカットインポップアップ（相手のスペル発動中：候補提示→コスト/エクシード選択→使用）。BattleScreen.tsx から Stage 1 で抽出。
+import { isSpellTargetDeclaration } from '../declaredModes';
 import { artsLikeCostKind } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
@@ -111,7 +112,7 @@ export function CutinModal(p: CutinModalProps) {
   };
   return (
     <>
-      {bs.pending_spell && bs.pending_spell.caster_id !== user.id && createPortal(
+      {bs.pending_spell && bs.pending_spell.caster_id !== user.id && !isSpellTargetDeclaration(bs) && createPortal(
         <div style={{ position: 'fixed', inset: 0, zIndex: 4000,
           backgroundColor: 'rgba(0,0,0,0.92)',
           display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',

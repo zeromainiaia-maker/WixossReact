@@ -1,7 +1,7 @@
 ===== STUB 仕分け計器（§6.4「生ID残存＝表示or実装の穴」） =====
 生成: npx tsx scripts/censusStubs.ts   1件の内訳: --id <STUB_ID>
 
-live JSON の STUB id 種類 : 605（総ノード 3989 件）
+live JSON の STUB id 種類 : 605（総ノード 3995 件）
 逆翻訳シートの [STUB:…] 総数: 262  うち生ID露出 0 箇所（0 種）
 
 ■ 仕分け結果
@@ -85,7 +85,7 @@ live JSON の STUB id 種類 : 605（総ノード 3989 件）
         消費: src\screens\battle\signiDamageGate.ts:21
      1件   1枚  CLASS_EFFECT_LEVEL_AS
         カード: WX26-P2-019
-        消費: src\engine\effectExecutor.ts:13900
+        消費: src\engine\effectExecutor.ts:14054
      1件   1枚  DAMAGE_NOT_REPLACEABLE
         カード: WX26-P2-058
         消費: src\engine\effectEngine.ts:7919
@@ -115,10 +115,10 @@ live JSON の STUB id 種類 : 605（総ノード 3989 件）
         消費: src\engine\effectEngine.ts:9049
      1件   1枚  GUARD_ALT_HAND_REPLACE
         カード: WX24-P4-026
-        消費: src\engine\effectExecutor.ts:12921
+        消費: src\engine\effectExecutor.ts:13071
      1件   1枚  HOLOGRAPH_REVEAL_REPLACE
         カード: WX16-004
-        消費: src\engine\effectExecutor.ts:12923
+        消費: src\engine\effectExecutor.ts:13073
      1件   1枚  INFECTED_NO_UP
         カード: WX19-077
         消費: src\engine\effectEngine.ts:6967

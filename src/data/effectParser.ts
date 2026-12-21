@@ -33106,6 +33106,31 @@ function inferTriggerScope(
   return undefined; // 'self'（このカード自身が出たとき）
 }
 
+/** live の「モードの対象の宣言」の印（`declareTarget`）を、手書きで置き換えた効果へ写す（`buildEffectsMap`）。 */
+function withModeStamps(e: CardEffect, liveE: CardEffect): CardEffect {
+  const chooses = (root: unknown): { choices: { choiceId?: string; declareTarget?: boolean }[] }[] => {
+    const out: { choices: { choiceId?: string; declareTarget?: boolean }[] }[] = [];
+    const walk = (n: unknown): void => {
+      if (!n || typeof n !== 'object') return;
+      if (Array.isArray(n)) { n.forEach(walk); return; }
+      const o = n as Record<string, unknown>;
+      if (o.type === 'CHOOSE' && Array.isArray(o.choices)) out.push(o as never);
+      Object.values(o).forEach(walk);
+    };
+    walk(root);
+    return out;
+  };
+  const liveC = chooses(liveE);
+  if (!liveC.some(c => c.choices.some(ch => ch.declareTarget))) return e;
+  const copy = JSON.parse(JSON.stringify(e)) as CardEffect;
+  const mineC = chooses(copy);
+  if (mineC.length !== liveC.length) return e;
+  mineC.forEach((c, i) => c.choices.forEach(ch => {
+    if (liveC[i].choices.some(l => l.choiceId === ch.choiceId && l.declareTarget)) ch.declareTarget = true;
+  }));
+  return copy;
+}
+
 export function buildEffectsMap(cards: CardData[]): Map<string, CardEffect[]> {
   const map = new Map<string, CardEffect[]>();
   for (const card of cards) {
@@ -33138,27 +33163,7 @@ export function buildEffectsMap(cards: CardData[]): Map<string, CardEffect[]> {
     const withStamps = merged.map(e => {
       const liveE = rawById.get(e.effectId);
       if (!liveE || liveE === e) return e;
-      const chooses = (root: unknown): { choices: { choiceId?: string; declareTarget?: boolean }[] }[] => {
-        const out: { choices: { choiceId?: string; declareTarget?: boolean }[] }[] = [];
-        const walk = (n: unknown): void => {
-          if (!n || typeof n !== 'object') return;
-          if (Array.isArray(n)) { n.forEach(walk); return; }
-          const o = n as Record<string, unknown>;
-          if (o.type === 'CHOOSE' && Array.isArray(o.choices)) out.push(o as never);
-          Object.values(o).forEach(walk);
-        };
-        walk(root);
-        return out;
-      };
-      const liveC = chooses(liveE);
-      if (!liveC.some(c => c.choices.some(ch => ch.declareTarget))) return e;
-      const copy = JSON.parse(JSON.stringify(e)) as CardEffect;
-      const mineC = chooses(copy);
-      if (mineC.length !== liveC.length) return e;
-      mineC.forEach((c, i) => c.choices.forEach(ch => {
-        if (liveC[i].choices.some(l => l.choiceId === ch.choiceId && l.declareTarget)) ch.declareTarget = true;
-      }));
-      return copy;
+      return withModeStamps(liveE.declareTargets === e.declareTargets ? e : { ...e, declareTargets: liveE.declareTargets }, liveE);
     });
     // triggerScope を動的に補完（Supabase保存時に欠けている場合に対応）
     const effects = withStamps.map(e =>

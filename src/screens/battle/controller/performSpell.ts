@@ -1,9 +1,12 @@
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectBlockLowCostSpellCount } from '../../../engine/effectEngine';
 import { addVirusJust } from '../../../engine/execUtils';
-import { initStack, pushToStack } from '../../../engine/effectStack';
+import { executeAction } from '../../../engine/effectExecutor';
+import type { EffectAction } from '../../../types/effects';
+import { spellResolveEffect } from '../declaredModes';
+import { buildSpellExecCtx, collectSpellUseTriggers } from './spellUse';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
-import { type CardData, type EffectStack, type PendingSpell, type PlayerState, type StackEntry } from '../../../types';
+import { type CardData, type PendingEffect, type PendingSpell, type PlayerState, type StackEntry } from '../../../types';
 import { reduceBattle } from '../controller/battleController';
 import { paidEnergyColorsOf, parseGrowCost, handDiscardHistoryRecord } from '../costs';
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
@@ -252,8 +255,6 @@ export const performSpell = async (
     //   ②場のシグニ払いの離場/トラッシュ（`ON_LEAVE_FIELD`/`ON_TRASH`・タスク12(lxxxix)）。
     // ②は中央 diff へ **fieldTrashCostCards** として渡す＝コストによる支払いなので byEffectCause=false
     // （＝「効果によってトラッシュに置かれたとき」には該当しない）。
-    // ⚠pending_spell 待ちの間にスタックが載るが、カットイン応答の継続もCPU行動も
-    //   `if (ctx.bs.effect_stack …) return;` で待つので「支払い→トリガー解決→カットイン→スペル解決」の順になる。
     const spellUseCostEntries: StackEntry[] = [...spellCoin.entries];
     // 🆕2026-12-13＝追加コストのエクシードも「エクシードのコストを支払ったとき」を誘発する（ほかのエクシードの入口と同じ関数）。
     if (addUseSpec?.kind === 'exceed') {
@@ -272,18 +273,30 @@ export const performSpell = async (
       newMyState = actorIsHost ? bdSp.hostState : bdSp.guestState;
       spellUseCostEntries.push(...bdSp.entries);
     }
-    const spellUseCostStack: EffectStack | undefined = spellUseCostEntries.length > 0
-      ? (ctx.bs.effect_stack
-        ? pushToStack(ctx.bs.effect_stack, spellUseCostEntries)
-        : initStack(ctx.bs.active_user_id ?? p.actorId, spellUseCostEntries))
-      : undefined;
+    // 🆕2026-12-21 §5.3 `O-602`（公式FAQ 05_09・公式ルール ver.9「支払い中に誘発した能力は、そのスペルの処理が終わるまで処理しない」）＝
+    //   支払いで誘発した能力と「スペルを使用したとき」は**預けて**、スペルの解決（打ち消しを含む）のあとに解決する。
+    //   🔴旧＝支払いの誘発はカットインより前に解決し、「使用したとき」は解決後に集めていた（打ち消されると誘発しなかった）。
+    const useTrig = collectSpellUseTriggers(ctx, p.actorId, spellInstanceId, newMyState, newOpState);
+    newMyState = useTrig.casterState;
+    const opAfterUse = useTrig.otherState;
+    spellUseCostEntries.push(...useTrig.entries);
+    if (spellUseCostEntries.length > 0) spell.use_triggers = spellUseCostEntries;
+    // 🆕同＝**対象は使用時、スペルカットインの確認の前に選ぶ**（公式FAQ 06_02）。宣言する対象が無ければ何も聞かない。
+    newMyState = { ...newMyState, declared_spell_targets: undefined, declared_mode_targets: undefined, declared_modes: undefined };
+    const spellEff = spellResolveEffect(spellInstanceId, ctx.effectsMap);
+    const declared = spellEff ? executeAction(
+      { type: 'STUB', id: 'INTERNAL_DECLARE_SPELL', spellNum: spellInstanceId, ...(sel.declaredModes ? { modes: [...sel.declaredModes] } : {}) } as unknown as EffectAction,
+      { ...buildSpellExecCtx(ctx, spell, spellEff, newMyState, opAfterUse), sourceEffectId: spellEff.effectId }) : null;
+    if (declared) newMyState = declared.ownerState;
+    const pending: PendingEffect | null = declared && !declared.done
+      ? { sourcePlayerId: p.actorId, sourceCardNum: spellInstanceId, effectId: spellEff!.effectId, interaction: declared.pending } : null;
     await ctx.io.commit(reduceBattle(ctx.bs, {
       type: 'QUEUE_SPELL',
       casterKey: stateKey,
       casterState: newMyState,
       spell,
-      ...(removedVirusCount > 0 ? { other: { key: actorIsHost ? 'guest_state' : 'host_state', state: newOpState } } : {}),
-      ...(spellUseCostStack ? { effectStack: spellUseCostStack } : {}),
+      ...(opAfterUse !== op ? { other: { key: actorIsHost ? 'guest_state' : 'host_state', state: opAfterUse } } : {}),
+      ...(pending ? { pending } : {}),
     }));
   } finally {
     ctx.io.setLoading(false);

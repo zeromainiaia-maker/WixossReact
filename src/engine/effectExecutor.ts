@@ -13,8 +13,8 @@ import { applyRefreshState } from './refresh';
 import { currentRng, mulberry32, setRng } from './rng';
 import type {
   CardEffect, EffectAction, EffectTarget, Owner, DrawAction, BanishAction, BanishRedirectAction, BounceAction, SendToEnergyAction, PowerModifyAction, PowerSetAction, TrashAction, EnergyChargeAction, EnergyChargeFromDeckAction, LifeCrashAction, ShuffleDeckAction, TransferToHandAction, AddToFieldAction, AddToLifeAction, FreezeAction, DownAction, UpAction, BlockActionAction, StoryChangeAction, GrantKeywordAction, SearchAction, SequenceAction, RepeatAction, PreventRefreshAction, SelectColorAction, ChooseAction, ConditionalAction, LookAndReorderAction, TransferToDeckAction, GrantProtectionAction, AttachCharmAction, AttachFacedownFromHandAction, RevealAndPickAction, PlayFreeAction, PlayFreeFromTrashAction, CostIncreaseAction, PowerModifyPerFieldAction, PowerModifyPerLrigLevelAction, CharmProtectionAction, MutualDiscardAndDrawAction, VariableDiscardAndDrawAction, RemoveAbilitiesAction, ReturnAssistLrigToDeckAction, GainCoinAction, DiscardBothAction, RemoveCharmAction, ForceSigniAttackAction, PowerModifyPerTrashCountAction, PowerModifyPerLifeCountAction, PowerModifyByTargetLevelAction, PlaceVirusAction, AttachAcceAction, BloodCrystalArmorAction, GrantLrigAbilityAction, GrantEffectAction, StubAction, MILLAction, } from '../types/effects';
-import type { ExecCtx, ExecResult
-} from './execUtils';
+import type { ExecCtx, ExecResult } from './execUtils';
+import { liveEffectsOf } from './execUtils';
 import {
   done, doneFailed, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
@@ -8774,14 +8774,17 @@ function execModeTargetStub(stub: StubAction & { modeSlot: string; modeInner: Ef
   let lead: EffectAction = stub.modeInner;
   while (lead.type === 'SEQUENCE' && (lead as SequenceAction).steps.length > 0) lead = (lead as SequenceAction).steps[0];
   if (stub.id === 'INTERNAL_DECLARE_MODE_TARGET') {
+    if (declared[slot]) return done(ctx);   // 🆕`O-602`＝スペルの使用時に宣言済み。
     const base: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_mode_targets: { ...declared, [slot]: [] } } };
-    const trial = executeAction(lead, { ...base, logs: [] });
+    const trial = executeAction(lead, { ...base, logs: [], sourceCardNum: (stub as { spellNum?: string }).spellNum ?? ctx.sourceCardNum,
+      ownerState: { ...base.ownerState, declared_modes: undefined, queued_effect_spell: undefined } });
     if (trial.done) return done(base);
-    if (trial.pending.type !== 'SELECT_TARGET' || trial.pending.opponentResponds) {
+    // 手札・デッキのカードを選ぶ対話は対象の選択ではない（公開領域ではない）。
+    if (!isPublicPick(trial)) {
       const { [slot]: _drop, ...rest } = declared;
       return done({ ...ctx, ownerState: { ...ctx.ownerState, declared_mode_targets: Object.keys(rest).length ? rest : undefined } });
     }
-    return needsInteraction(base, { ...trial.pending, continuation: undefined, declareModeSlot: slot });
+    return needsInteraction(base, { ...trial.pending, continuation: undefined, declareModeSlot: slot, declarePreview: stub.modeInner });
   }
   const ans = declared[slot];
   if (!ans) return executeAction(stub.modeInner, ctx);
@@ -8797,6 +8800,153 @@ function execModeTargetStub(stub: StubAction & { modeSlot: string; modeInner: Ef
   const after: ExecCtx = { ...cur, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs,
     lastProcessedCards: r.lastProcessedCards, storedTargetCards: r.storedTargetCards ?? cur.storedTargetCards };
   return resumeSelectTarget(pick, pend, lost.length ? addLog(after, `宣言した対象のうち${lost.length}枚はもう対象にできない（その分は何も起きない）`) : after);
+}
+
+/** 解決の結果を次の手順の ctx へ移す（宣言の試し解決・宣言どおりの解決で使う）。 */
+const ctxFromResult = (r: ExecResult, base: ExecCtx): ExecCtx => ({ ...base, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs,
+  lastProcessedCards: r.lastProcessedCards, storedTargetCards: r.storedTargetCards ?? base.storedTargetCards });
+type SelectTargetPending = PendingInteractionDef & { type: 'SELECT_TARGET' };
+/** 使用者が公開領域のカードを選ぶ対話か（手札・デッキ・裏向きのカードは対象ではない）。 */
+const isPublicPick = (r: ExecResult): r is ExecResult & { done: false; pending: SelectTargetPending } =>
+  !r.done && r.pending.type === 'SELECT_TARGET' && !r.pending.opponentResponds && r.pending.declareModeSlot === undefined
+  && r.pending.declareSpellSig === undefined && !/hand|lrig_deck|trap|seed/.test(r.pending.targetScope);
+const pickSig = (p: SelectTargetPending): string => `${p.targetScope}|${p.thenAction?.type ?? ''}`;
+/** 効果の最初の手順（`SEQUENCE` の先頭・条件つきならいま成り立つ側）。 */
+function leadAction(action: EffectAction, ctx: ExecCtx): EffectAction | null {
+  let a: EffectAction | undefined = action;
+  while (a) {
+    if (a.type === 'SEQUENCE' && (a as SequenceAction).steps.length > 0) a = (a as SequenceAction).steps[0];
+    else if (a.type === 'CONDITIONAL') a = evalCondition((a as ConditionalAction).condition, ctx) ? (a as ConditionalAction).then : (a as ConditionalAction).else;
+    else return a;
+  }
+  return null;
+}
+/** カードがいま居る公開領域（試し解決で動いたカードを、宣言の候補から外すため）。 */
+function publicZoneOf(card: string, ctx: ExecCtx): string {
+  for (const [k, st] of [['self', ctx.ownerState], ['opp', ctx.otherState]] as const) {
+    if (fieldSigniStacks(st).some(z => z?.includes(card))) return `${k}:field`;
+    if (st.field.lrig.includes(card) || st.field.assist_lrig_l?.includes(card) || st.field.assist_lrig_r?.includes(card)) return `${k}:lrig`;
+    if (st.trash.includes(card)) return `${k}:trash`;
+    if (st.energy.includes(card)) return `${k}:energy`;
+    if (st.lrig_trash.includes(card)) return `${k}:lrig_trash`;
+  }
+  return 'other';
+}
+type SpellAnswer = NonNullable<PlayerState['declared_spell_targets']>[number];
+/** コスト・注記だけを表す先頭の手順（モードの選択より前にあっても、使用時のモード宣言を妨げない）。 */
+const COST_NOTE_STUBS: ReadonlySet<string> = new Set(['CONDITIONAL_COST_REDUCTION_BY_FIELD', 'RULE_REMINDER_TEXT', 'ARTS_COST_REDUCTION_BY_EFFECT']);
+/** 効果の先頭のモード選択（コスト・注記の手順は読み飛ばす）。無ければ null。 */
+export function leadChooseOf(action: EffectAction | undefined): ChooseAction | null {
+  if (!action) return null;
+  if (action.type === 'CHOOSE') return action as ChooseAction;
+  if (action.type !== 'SEQUENCE') return null;
+  const first = (action as SequenceAction).steps.find(x => !(x.type === 'STUB' && COST_NOTE_STUBS.has((x as StubAction).id)));
+  return first?.type === 'CHOOSE' ? first as ChooseAction : null;
+}
+
+/**
+ * 🆕2026-12-21 §5.3 `O-602`（RULES `R-104`・公式FAQ 06_02「スペルの使用手順」）＝**スペルの対象は使用時、スペルカットインの確認の前に選ぶ**。
+ *   ①宣言・モード → ②コスト → ③公開領域のカードの選択 → ④スペルカットイン → ⑤解決。
+ * - `INTERNAL_DECLARE_SPELL`＝③の入口（`performSpell` と効果で使うスペルの両方）。モードを選ぶスペルは各モードの対象、そうでなければ `declareTargets` 個。
+ * - `INTERNAL_DECLARE_SPELL_TARGETS`＝効果を試しに解決し、公開領域のカードを選ぶ対話が出るたびに聞く（盤面は動かさない＝記録だけ）。
+ *   「対象としたカード」は処理の前に全部選ぶので、前の対象の処理で動いたカードは候補にしない。手札を選ぶ対話は仮に答えて先へ進む。
+ * - `INTERNAL_RESOLVE_SPELL_TARGETS`＝⑤本体。宣言した対象で答える（いま対象にできなければ、その分は何も起きない）。
+ */
+function execSpellTargetStub(stub: StubAction & { spellNum?: string; modes?: string[]; inner: EffectAction; count: number; answers: SpellAnswer[] }, ctx: ExecCtx): ExecResult {
+  if (stub.id === 'INTERNAL_DECLARE_SPELL') {
+    const spellNum = stub.spellNum ?? ctx.sourceCardNum ?? '';
+    const eff = liveEffectsOf(ctx, spellNum).find(e => e.effectType === 'ACTIVATED');
+    if (!eff) return done(ctx);
+    const sctx: ExecCtx = { ...ctx, sourceCardNum: spellNum };
+    const ch = leadChooseOf(eff.action);
+    const extraChoose = eff.action.type === 'STUB' ? (eff.action as StubAction & { extraCostChoose?: ChooseAction }).extraCostChoose : undefined;
+    const modes = stub.modes ?? ctx.ownerState.queued_effect_spell?.declared_modes ?? ctx.ownerState.declared_modes;
+    // 使用コストで取り除いた数だけモードを選ぶスペル（`WX16-048`）＝選ぶ数が支払いの後に決まるので、ここで選ばせる。
+    // ⚠使用時の支払いの記録があるときだけ（無ければ最初の選択は「いくつ取り除くか」＝モードではない）。
+    if (extraChoose && !modes && ctx.ownerState.spell_pre_use_cost?.cardNum === spellNum) {
+      const probe = executeAction(eff.action, { ...sctx, logs: [], ownerState: { ...ctx.ownerState, declared_modes: undefined } });
+      if (probe.done || probe.pending.type !== 'CHOOSE' || probe.pending.opponentResponds) return done(ctx);
+      return needsInteraction(ctx, { ...probe.pending, continuation: stub,
+        options: probe.pending.options.map(o => ({ ...o, action: { type: 'STUB', id: 'INTERNAL_DECLARE_SPELL_MODE', value: o.id } as EffectAction })) });
+    }
+    const choose = ch ?? extraChoose;
+    if (choose) {
+      const steps = (modes ?? []).filter(id => choose.choices.some(c => c.choiceId === id)).flatMap((id, i) => {
+        const opt = choose.choices.find(c => c.choiceId === id)!;
+        return opt.declareTarget ? [{ type: 'STUB', id: 'INTERNAL_DECLARE_MODE_TARGET', modeSlot: String(i), modeInner: opt.action, spellNum } as unknown as EffectAction] : [];
+      });
+      return steps.length > 0 ? executeAction({ type: 'SEQUENCE', steps } as SequenceAction, sctx) : done(ctx);
+    }
+    if (!eff.declareTargets) return done(ctx);
+    return executeAction({ type: 'STUB', id: 'INTERNAL_DECLARE_SPELL_TARGETS', inner: eff.action, count: eff.declareTargets, spellNum } as unknown as EffectAction, sctx);
+  }
+  if (stub.id === 'INTERNAL_DECLARE_SPELL_TARGETS') {
+    const answers = ctx.ownerState.declared_spell_targets ?? [];
+    if (answers.length >= stub.count) return done(ctx);
+    const record = (a: SpellAnswer): ExecCtx => ({ ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: [...answers, a] } });
+    const base: ExecCtx = { ...ctx, logs: [], sourceCardNum: stub.spellNum ?? ctx.sourceCardNum,
+      ownerState: { ...ctx.ownerState, declared_spell_targets: undefined, declared_modes: undefined, queued_effect_spell: undefined } };
+    // 最初の手順に対象が無い＝1つ目は宣言できない（あとで候補が出てきても選ばせない）。
+    if (answers.length === 0) {
+      const lead = leadAction(stub.inner, base);
+      if (lead && 'target' in lead && executeAction(lead, base).done) return executeAction(stub, record({ sig: '', picks: [], none: true }));
+    }
+    const left = answers.filter(a => !a.none);
+    let r = executeAction(stub.inner, base);
+    for (let guard = 0; guard < 12; guard++) {
+      if (r.done) return done(ctx);
+      if (r.pending.type === 'SELECT_TARGET' && r.pending.targetScope === 'self_hand' && !r.pending.opponentResponds) {
+        r = resumeSelectTarget(r.pending.candidates.slice(0, r.pending.count), r.pending, ctxFromResult(r, base));
+        continue;
+      }
+      if (!isPublicPick(r)) return done(ctx);
+      if (left.length === 0) break;
+      const a = left.shift()!;
+      if (a.sig !== pickSig(r.pending)) return done(ctx);
+      r = resumeSelectTarget(a.picks, r.pending, ctxFromResult(r, base));
+    }
+    if (!isPublicPick(r)) return done(ctx);
+    const after = ctxFromResult(r, base);
+    const cands = r.pending.candidates.filter(c => publicZoneOf(c, base) === publicZoneOf(c, after));
+    if (cands.length === 0) return done(ctx);
+    return needsInteraction(ctx, { ...r.pending, candidates: cands, continuation: stub, declareSpellSig: pickSig(r.pending), declarePreview: stub.inner });
+  }
+  // INTERNAL_RESOLVE_SPELL_TARGETS
+  let answers = [...stub.answers];
+  let r: ExecResult;
+  if (answers[0]?.none) {
+    answers = answers.slice(1);
+    const lead = leadAction(stub.inner, ctx);
+    const blocked = !!lead && 'target' in lead && !executeAction(lead, { ...ctx, logs: [] }).done;
+    r = executeAction(stub.inner, ctx);
+    if (blocked && isPublicPick(r)) r = resumeSelectTarget([], r.pending, addLog(ctxFromResult(r, ctx), '使用時に対象にできるものが無かった（その部分は何も起きない）'));
+  } else r = executeAction(stub.inner, ctx);
+  while (answers.length > 0 && isPublicPick(r)) {
+    const pend: SelectTargetPending = r.pending;
+    const i = answers.findIndex(a => a.sig === pickSig(pend));
+    if (i < 0) break;
+    const ans = answers[i];
+    answers = answers.slice(i + 1);
+    const pick = ans.picks.filter(n => pend.candidates.includes(n));
+    const lost = ans.picks.length - pick.length;
+    const after = ctxFromResult(r, ctx);
+    r = resumeSelectTarget(pick, pend, lost > 0 ? addLog(after, `宣言した対象のうち${lost}枚はもう対象にできない（その分は何も起きない）`) : after);
+  }
+  if (r.done || answers.length === 0 || !r.pending.continuation) return r;
+  // 途中で別の対話（手札を捨てる等）が挟まった＝残りの宣言はその続きで使う。
+  return { ...r, pending: { ...r.pending, continuation: { type: 'STUB', id: 'INTERNAL_RESOLVE_SPELL_TARGETS', inner: r.pending.continuation, answers } as unknown as EffectAction } } as ExecResult;
+}
+
+/** スペルの解決に、使用時に宣言した対象を渡す（`cutinPass`）。宣言が無ければ効果をそのまま返す。 */
+export function withDeclaredSpellTargets(effect: CardEffect, answers: PlayerState['declared_spell_targets']): CardEffect {
+  return answers?.length ? { ...effect, action: { type: 'STUB', id: 'INTERNAL_RESOLVE_SPELL_TARGETS', inner: effect.action, answers } as unknown as EffectAction } : effect;
+}
+/** 対象の宣言の対話に `selected` と答えたときの**効果の解決後**（CPU の先読み用）。宣言でなければ普通に答える。 */
+export function resumeSelectTargetPreview(selected: string[], pending: SelectTargetPending, ctx: ExecCtx): ExecResult {
+  if (!pending.declarePreview) return resumeSelectTarget(selected, pending, ctx);
+  const prior = pending.declareSpellSig !== undefined ? ctx.ownerState.declared_spell_targets ?? [] : [];
+  const base: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: undefined, declared_modes: undefined, declared_mode_targets: undefined } };
+  return executeAction({ type: 'STUB', id: 'INTERNAL_RESOLVE_SPELL_TARGETS', inner: pending.declarePreview, answers: [...prior, { sig: pickSig(pending), picks: selected }] } as unknown as EffectAction, base);
 }
 
 function execChoose(a: ChooseAction, ctx: ExecCtx): ExecResult {
@@ -13833,6 +13983,9 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       //     import できない＝循環参照になるため）。
       const stub = action as StubAction;
       // 🆕2026-12-21 §5.3 `O-601`（RULES `R-104`）＝複数のモードを選んだときの「対象の宣言」と、宣言した対象での本体。
+      if (stub.id === 'INTERNAL_DECLARE_SPELL' || stub.id === 'INTERNAL_DECLARE_SPELL_TARGETS' || stub.id === 'INTERNAL_RESOLVE_SPELL_TARGETS') {
+        return execSpellTargetStub(stub as never, ctx);
+      }
       if (stub.id === 'INTERNAL_DECLARE_MODE_TARGET' || stub.id === 'INTERNAL_PREANSWERED_MODE_TARGET') {
         return execModeTargetStub(stub as StubAction & { modeSlot: string; modeInner: EffectAction }, ctx);
       }
@@ -13850,7 +14003,8 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       // 🆕2026-12-05 §5.3 `O-581`＝効果で使うスペルのモード宣言（`declareQueuedSpellModes` の肢）。
       if (stub.id === 'INTERNAL_DECLARE_SPELL_MODE') {
         const q = ctx.ownerState.queued_effect_spell;
-        if (!q) return done(ctx);
+        // 🆕`O-602`＝手札から使ったスペルで、支払いの後にモードを選ぶ形（`WX16-048`）＝使用者に置く（解決の `CHOOSE` が使い切る）。
+        if (!q) return done({ ...ctx, ownerState: { ...ctx.ownerState, declared_modes: [...(ctx.ownerState.declared_modes ?? []), String(stub.value)] } });
         return done({ ...ctx, ownerState: { ...ctx.ownerState,
           queued_effect_spell: { ...q, declared_modes: [...(q.declared_modes ?? []), String(stub.value)] } } });
       }
@@ -14038,6 +14192,11 @@ function resumeSelectTargetImpl(
   if (pending.declareModeSlot !== undefined) {
     const picked = selected.filter(n => pending.candidates.includes(n));
     const rec: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_mode_targets: { ...(ctx.ownerState.declared_mode_targets ?? {}), [pending.declareModeSlot]: picked } } };
+    return pending.continuation ? executeAction(pending.continuation, rec) : done(rec);
+  }
+  if (pending.declareSpellSig !== undefined) {
+    const picks = selected.filter(n => pending.candidates.includes(n));
+    const rec: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: [...(ctx.ownerState.declared_spell_targets ?? []), { sig: pending.declareSpellSig, picks }] } };
     return pending.continuation ? executeAction(pending.continuation, rec) : done(rec);
   }
   // totalPowerMax: 選択カードの実効パワー合計が上限を超えないよう保証（超過分は順に切り捨て）
@@ -14319,6 +14478,11 @@ function stripLeadingDidItConditional(action: EffectAction): EffectAction | unde
 function stripDidItConditional(action: EffectAction): EffectAction | undefined {
   if (action.type === 'CONDITIONAL' && action.condition.type === 'IS_MY_TURN') {
     return action.else;
+  }
+  if (action.type === 'STUB' && action.id === 'INTERNAL_RESOLVE_SPELL_TARGETS') {
+    const st = action as unknown as { inner: EffectAction };
+    const inner = stripDidItConditional(st.inner);
+    return inner ? { ...action, inner } as unknown as EffectAction : undefined;
   }
   if (action.type === 'SEQUENCE' && action.steps.length > 0) {
     const first = action.steps[0];
@@ -14747,7 +14911,8 @@ function resumeChooseImpl(
     // 🆕2026-12-21 §5.3 `O-601`（RULES `R-104`）＝「対象とし」で始まるモードは、全モードの処理の前に対象を宣言する（1つだけ選んだら同じ結果＝そのまま）。
     if (sq.type === 'SEQUENCE' && sq.declareFirstTarget) {
       const inner: EffectAction = sq.steps.length === 1 ? sq.steps[0] : { type: 'SEQUENCE', steps: sq.steps } as import('../types/effects').SequenceAction;
-      if (opts.length === 1) return [[], [inner]];
+      // 1つだけ選んだら同じ結果＝そのまま。ただしスペルの使用時に宣言していれば（`O-602`）その対象で行う。
+      if (opts.length === 1 && !ctx.ownerState.declared_mode_targets?.[String(idx)]) return [[], [inner]];
       return [[{ type: 'STUB', id: 'INTERNAL_DECLARE_MODE_TARGET', modeSlot: String(idx), modeInner: inner } as unknown as EffectAction],
         [{ type: 'STUB', id: 'INTERNAL_PREANSWERED_MODE_TARGET', modeSlot: String(idx), modeInner: inner } as unknown as EffectAction]];
     }

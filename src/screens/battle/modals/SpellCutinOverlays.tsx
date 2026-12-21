@@ -1,4 +1,5 @@
 // スペルカットイン カード拡大＋スペル発動待機中（発動側）オーバーレイ。BattleScreen.tsx から Stage 1 で抽出。
+import { isSpellTargetDeclaration } from '../declaredModes';
 import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
@@ -36,7 +37,7 @@ export function SpellCutinOverlays(p: SpellCutinOverlaysProps) {
       })()}
 
       {/* スペル発動待機中（発動側） */}
-      {bs.pending_spell && bs.pending_spell.caster_id === user.id && createPortal(
+      {bs.pending_spell && bs.pending_spell.caster_id === user.id && !isSpellTargetDeclaration(bs) && createPortal(
         <div style={{ position: 'fixed', inset: 0, zIndex: 3200,
           backgroundColor: 'rgba(0,0,0,0.70)',
           display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

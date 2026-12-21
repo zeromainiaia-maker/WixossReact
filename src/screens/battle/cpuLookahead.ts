@@ -3,7 +3,7 @@ import type { CardData, PendingInteractionDef, PlayerState, TurnPhase } from '..
 import type { CardEffect } from '../../types/effects';
 import {
   executeEffect, resumeAllocatePower, resumeChoose, resumeLookAndReorder, resumeOpponentPayOptional, resumeOptionalCost,
-  resumeRearrangeSigni, resumeRevealCards, resumeSearch, resumeSelectSigniZone, resumeSelectTarget, resumeSelectVirusZone,
+  resumeRearrangeSigni, resumeRevealCards, resumeSearch, resumeSelectSigniZone, resumeSelectTarget, resumeSelectTargetPreview, resumeSelectVirusZone,
   resumeSelectZone, type ExecCtx,
 } from '../../engine/effectExecutor';
 import type { ExecResult } from '../../engine/execUtils';
@@ -869,7 +869,7 @@ function bestTargetByLookahead(
   if (pending.optional) options.push([]);
   if (options.length < 2) return null;
   const score = (sel: string[]): number | null => {
-    const end = runToDone(resumeSelectTarget(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
+    const end = runToDone(resumeSelectTargetPreview(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
     return end ? evaluateBoard(end.cpu, end.opp, lctx) : null;
   };
   const base = score(heuristic);
@@ -899,7 +899,7 @@ function bestTargetSetByLookahead(
   if (usable.length <= want && !pending.optional) return null;
   const onField = new Set([...ctx.ownerState.field.signi, ...ctx.otherState.field.signi].flatMap(z => z ?? []));
   const score = (sel: string[]): number | null => {
-    const end = runToDone(resumeSelectTarget(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
+    const end = runToDone(resumeSelectTargetPreview(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
     return end ? evaluateBoard(end.cpu, end.opp, lctx) : null;
   };
   const base = score(heuristic);

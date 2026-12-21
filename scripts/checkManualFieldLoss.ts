@@ -26,7 +26,8 @@ for (const [cardNum, manualEffects] of Object.entries(MANUAL_EFFECTS)) {
     const effectId = String(manual.effectId);
     const parsed = parsedEffects.find(effect => effect.effectId === effectId);
     if (!parsed) continue;
-    const fields = Object.keys(parsed).filter(field => !(field in manual));
+    // `declareTargets` は build の後段（`stampSpellTargetDeclare`）が原文から刻む＝manual には書かない。実行時は `buildEffectsMap` が重ね直す（golden「O-602」）。
+    const fields = Object.keys(parsed).filter(field => !(field in manual) && field !== 'declareTargets');
     if (fields.length > 0) losses.push({ cardNum, effectId, fields });
   }
 }
