@@ -1178,6 +1178,8 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
         cursor: allFreeCards.length > 0 ? 'pointer' : 'default',
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
         position: 'relative', overflow: 'hidden',
+        // 🆕2026-12-21（ユーザー要望）＝カードが無いときは出さない（場所は残す＝シグニの列が左右にずれない・要素は実機シナリオが読む）。
+        visibility: allFreeCards.length > 0 ? 'visible' : 'hidden',
       }}>
       {allFreeCards.length > 0 ? (
         <>
@@ -1221,15 +1223,17 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             }}>{allFreeCards.length}</div>
           </div>
         </>
-      ) : (
-        <span style={{ fontSize: 8, color: '#334455', textAlign: 'center', lineHeight: 1.3 }}>フリー<br/>ゾーン</span>
-      )}
+      ) : null}
     </div>
   );
 
+  const freeZoneSpacer = <div aria-hidden style={{ width: freeZoneW, height: freeZoneH, flexShrink: 0 }} />;
+
   const signiRow = (
     <div style={{ display: 'flex', gap: 5, alignItems: 'flex-start', justifyContent: 'center' }}>
-      {freeZoneSlot}
+      {/* 🆕2026-12-21（ユーザー要望）＝相手のフリーゾーンは右端（向かい合って座ったときの相手の左手側＝自分の左端と点対称）。 */}
+      {/*   反対側には同じ幅の空きを置く＝自分と相手のシグニゾーンが上下でまっすぐ並ぶ（正面がずれない）。 */}
+      {isMe ? freeZoneSlot : freeZoneSpacer}
       {displaySigni.map((s, i) => {
         const rawIdx = isMe ? i : (rawSigni.length - 1 - i);
         return (
@@ -1262,6 +1266,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           </div>
         );
       })}
+      {isMe ? freeZoneSpacer : freeZoneSlot}
       {/* 登録者数カウンター（にじさんじシリーズ用） */}
       {(() => {
         const subCnt = state.subscriber_count ?? 0;

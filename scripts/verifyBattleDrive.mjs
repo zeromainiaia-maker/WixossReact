@@ -62655,6 +62655,38 @@ scenarios.iconLabelsSetting = {
 };
 order.push('iconLabelsSetting');
 
+// 2026-12-21（ユーザー要望）＝フリーゾーンはカードが無ければ出さない・相手のフリーゾーンは右端（自分は左端）。
+const freeZoneSpec = (hostCard) => ({
+  hostSet: { 'field.lrig': ['WD05-001#36401'], 'field.signi': [['WD05-013#36402'], null, null], 'field.free_zone': hostCard ? ['WD05-013#36403'] : [], 'field.beat_zone': [], hand: [] },
+  guestSet: { 'field.lrig': ['WD03-001#36404'], 'field.signi': [['WD05-013#36405'], null, null], 'field.free_zone': ['WD05-013#36406'], 'field.beat_zone': [], hand: [] },
+  top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+});
+const freeZoneDrive = (hostCard) => async (page, H) => {
+  await page.waitForTimeout(1500);
+  const r = await page.evaluate(() => {
+    const box = id => { const e = document.querySelector(`[data-testid="${id}"]`); if (!e) return null; const b = e.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), vis: getComputedStyle(e).visibility }; };
+    const zs = p => [0, 1, 2].map(i => box(`${p}-signi-zone-${i}`)).filter(Boolean);
+    return { my: box('my-cheer-zone'), op: box('op-cheer-zone'), mySigni: zs('my'), opSigni: zs('op') };
+  });
+  H.log(`    free ${JSON.stringify(r)}`);
+  await page.screenshot({ path: `scratchpad-verify/freeZone-${hostCard ? 'both' : 'empty'}.png` });
+  const ng = [];
+  const opMax = Math.max(...r.opSigni.map(z => z.r)), myMin = Math.min(...r.mySigni.map(z => z.l));
+  if (r.op?.vis !== 'visible') ng.push('相手のフリーゾーン（カードあり）が出ない');
+  // 正面がまっすぐ並ぶ＝自分のゾーン i と相手のゾーン 2-i（画面では同じ列）の左端が揃う
+  for (let i = 0; i < 3; i++) if (r.mySigni[i] && r.opSigni[2 - i] && Math.abs(r.mySigni[i].l - r.opSigni[2 - i].l) > 1) ng.push(`ゾーン${i + 1}の正面が上下でずれる（${r.mySigni[i].l} / ${r.opSigni[2 - i].l}）`);
+  if (!(r.op && r.op.l >= opMax)) ng.push(`相手のフリーゾーンが右端でない（${r.op?.l} < ${opMax}）`);
+  if (hostCard) {
+    if (r.my?.vis !== 'visible') ng.push('自分のフリーゾーン（カードあり）が出ない');
+    if (!(r.my && r.my.r <= myMin)) ng.push(`自分のフリーゾーンが左端でない（${r.my?.r} > ${myMin}）`);
+  } else if (r.my?.vis !== 'hidden') ng.push('カードの無い自分のフリーゾーンが出ている');
+  return ng.length ? { pass: false, detail: '🔴' + ng.join('／') } : { pass: true, detail: hostCard ? '自分は左端・相手は右端に出る' : 'カードの無い自分のフリーゾーンは出ず、相手（カードあり）は右端' };
+};
+scenarios.freeZoneEmptyHidden = { title: '2026-12-21 カードの無いフリーゾーンは出さない・相手は右端', spec: freeZoneSpec(false), drive: freeZoneDrive(false) };
+scenarios.freeZoneBothSides = { title: '2026-12-21 フリーゾーン＝自分は左端・相手は右端', spec: freeZoneSpec(true), drive: freeZoneDrive(true) };
+order.push('freeZoneEmptyHidden', 'freeZoneBothSides');
+
+
 
 // 2026-12-21＝「《X》の右」のクロスのシグニは左へ90度ダウンする（WX13-031 だけは右）。相手側は反転なしなら同じ向き。
 const imgDegrees = (page, sel) => page.evaluate(sel => [...document.querySelectorAll(`${sel} img`)].map(el => {

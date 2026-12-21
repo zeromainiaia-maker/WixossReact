@@ -107330,7 +107330,10 @@ test('2026-12-21 対戦設定＝カードに付くアイコンの文字（ユー
     ok(bc.includes(lit), `🔴${lit} を描いていない`);
   const md = fs.readFileSync(join(root, 'src/screens/BattleSettingsModal.tsx'), 'utf8');
   // フィールドの置き場の名前（2026-12-21 ユーザー要望）＝日本語。キーの置き場の判定は表示の文字でなくスロットの種類で。
-  ok(bc.includes('フリー<br/>ゾーン') && bc.includes("label: 'キー'") && bc.includes("label: 'チェック'"), '🔴フリーゾーン／キー／チェックが日本語でない');
+  ok(bc.includes("label: 'キー'") && bc.includes("label: 'チェック'"), '🔴キー／チェックが日本語でない');
+  // フリーゾーン（2026-12-21 ユーザー要望）＝カードが無ければ出さない（場所は残す）・相手は右端。
+  ok(/visibility: allFreeCards\.length > 0 \? 'visible' : 'hidden'/.test(bc), '🔴カードの無いフリーゾーンが出ている');
+  ok(/\{isMe \? freeZoneSlot : freeZoneSpacer\}\s*\{displaySigni\.map[\s\S]{0,4000}?\}\)\}\s*\{isMe \? freeZoneSpacer : freeZoneSlot\}/.test(bc), '🔴相手のフリーゾーンが右端でない（自分は左端・反対側は同じ幅の空き＝シグニゾーンが上下で揃う）');
   ok(!bc.includes("slot.label === 'KEY'") && !bc.includes("label: 'KEY'") && !bc.includes("label: 'CHECK'") && !bc.includes('FREE<br/>ZONE'), '🔴英語の名前か、表示の文字での判定が残っている');
   ok(/ICON_LABEL_KEYS\.filter\(k => ICON_LABEL_OPTIONS\[k\]\.group === 'signi'\)/.test(md) && /group === 'zone'/.test(md), '🔴設定画面に文字の選択が無い');
 });
