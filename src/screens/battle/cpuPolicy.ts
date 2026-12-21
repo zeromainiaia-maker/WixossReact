@@ -490,6 +490,16 @@ export interface CpuPolicy {
   readonly searchDeployNow: number;
   /** **センタールリグがアタック時に自分をアップする能力を持つなら、とどめの計算に2回目のアタックを数える**（報告 e8e0792d・0＝従来）。 */
   readonly lrigReattack: number;
+  // ── 🆕2026-12-21（CPU観戦の報告4件）。旧挙動はまとめて `legacy-s42`。
+  /** **ライズも探索に入れる**（報告 949ce279＝【ダブルクラッシュ】を渡したシグニの上に必ずライズして能力を消していた・0＝従来＝出せれば必ず出す）。
+   *  値＝ライズ1回ごとの加点＝ライズのシグニは重ねて出す以外に使い道が無いので、手札が減るだけの小さな損なら出す。 */
+  readonly riseSearch: number;
+  /** **サーチ・回収で手札に加えるとき、次のルリグレベルでも出せないシグニの減点**（報告 04001beb＝レベル2のときにレベル5をサーチ・0＝従来）。 */
+  readonly searchFarLevel: number;
+  /** **自分のターンのアーツで場を離れた相手のシグニがレベル1以下だけのときの減点**（報告 b0888063・0＝従来。とどめの加点には負ける）。 */
+  readonly weakTargetArtsCost: number;
+  /** **「手札（エナ）を好きな枚数捨てる」の枚数を、1枚ずつ増やして解決した盤面で比べる**（報告 002e0a1c＝いつも0枚だった・0＝従来）。 */
+  readonly discardCountLookahead: number;
   /**
    * 🆕2026-09-22＝**コイン1枚の値段**（【ベット】の判断・`cpuBet.ts`）。
    *   「ベットして使った盤面」と「ベットせずに使った盤面」の増分の差が **この値 × ベット枚数** 以上ならベットする。
@@ -665,6 +675,10 @@ export const DEFAULT_CPU_POLICY: CpuPolicy = {
   chargeDeployKeep: 25000,
   searchDeployNow: 8000,
   lrigReattack: 1,
+  riseSearch: 3000,
+  searchFarLevel: 20000,
+  weakTargetArtsCost: 5000,
+  discardCountLookahead: 1,
   // 🆕2026-09-22＝ベットを判断する。旧挙動（一度もベットしない）は `legacy-bet`。
   betCoinValue: 1500,
 };
@@ -749,6 +763,8 @@ export const CPU_POLICIES: Record<string, CpuPolicy> = {
     optionalCostLookahead: 1, optionalCostSearch: 0, condAwareEval: 0, driveTriggers: 0, spellCountValue: 0,
     trashFuelValue: 0, removeCost: 0, chargeDeployKeep: 0, searchDeployNow: 0, lrigReattack: 0, strengthWeights: { ...DEFAULT_CPU_POLICY.strengthWeights, banishRedirect: 0 },
   }),
+  /** 🆕2026-12-21＝CPU観戦の報告4件（ライズ・サーチ・弱い相手へのアーツ・捨てる枚数）で直す前の判断。 */
+  'legacy-s42': variant('legacy-s42', { riseSearch: 0, searchFarLevel: 0, weakTargetArtsCost: 0, discardCountLookahead: 0 }),
   'legacy-declarename': variant('legacy-declarename', { declareNameSmart: 0 }),
   /** 🆕2026-10-25＝次の相手ターンにバトルで落とされる見込みを割り引かない（既定にする前の CPU）。 */
   'legacy-nextturnloss': variant('legacy-nextturnloss', { boardWeights: { ...DEFAULT_CPU_POLICY.boardWeights, nextTurnLoss: 0 } }),
@@ -928,14 +944,14 @@ export function patchCpuPolicy(base: CpuPolicy, spec: string): CpuPolicy {
     if (key === 'searchWidth' || key === 'searchDepth' || key === 'spellGainMin' || key === 'keepGuards' || key === 'searchKeepGuards' || key === 'actionBias'
       || key === 'lifeBurstCost' || key === 'guardDeckCount' || key === 'guardKeepValue'
       || key === 'chargeGrowColor' || key === 'chargeKeepPlayable' || key === 'chargeFarLevelScale'
-      || key === 'chargeFieldBlocked' || key === 'chargeSpellKeep' || key === 'chargeColorlessKeep' || key === 'optionalCostSearch' || key === 'condAwareEval' || key === 'driveTriggers' || key === 'spellCountValue' || key === 'trashFuelValue' || key === 'removeCost' || key === 'multiTargetLookahead' || key === 'reviveShortCost' || key === 'chargePlannedRemove' || key === 'chargeDeployKeep' || key === 'searchDeployNow' || key === 'lrigReattack' || key === 'levelKeep' || key === 'crossPairKeep' || key === 'crossAwareEval' || key === 'crossSlotValue' || key === 'chargeSkipSlack' || key === 'choiceLookahead' || key === 'assistGrowAsArts' || key === 'onPlayCostPay' || key === 'knowledgeArtsUse' || key === 'keyTrashAbility' || key === 'targetIntentByScope' || key === 'mulliganLv1Target'
+      || key === 'chargeFieldBlocked' || key === 'chargeSpellKeep' || key === 'chargeColorlessKeep' || key === 'optionalCostSearch' || key === 'condAwareEval' || key === 'driveTriggers' || key === 'spellCountValue' || key === 'trashFuelValue' || key === 'removeCost' || key === 'multiTargetLookahead' || key === 'reviveShortCost' || key === 'chargePlannedRemove' || key === 'chargeDeployKeep' || key === 'searchDeployNow' || key === 'lrigReattack' || key === 'riseSearch' || key === 'searchFarLevel' || key === 'weakTargetArtsCost' || key === 'discardCountLookahead' || key === 'levelKeep' || key === 'crossPairKeep' || key === 'crossAwareEval' || key === 'crossSlotValue' || key === 'chargeSkipSlack' || key === 'choiceLookahead' || key === 'assistGrowAsArts' || key === 'onPlayCostPay' || key === 'knowledgeArtsUse' || key === 'keyTrashAbility' || key === 'targetIntentByScope' || key === 'mulliganLv1Target'
       || key === 'cutinGainMin' || key === 'betCoinValue' || key === 'removeMoves' || key === 'leaveTriggers' || key === 'targetLookahead' || key === 'defenseArtsLookahead' || key === 'multiChoiceLookahead' || key === 'targetTurnDamage' || key === 'zeroPowerEnergy' || key === 'simProtection' || key === 'deckSamples' || key === 'cheerValue' || key === 'optionalCostLookahead' || key === 'handLimitCap' || key === 'battleDoomedOpp' || key === 'spellCycleBonus' || key === 'attackArtsSearch' || key === 'resonaSearch' || key === 'turnEndTrashValue' || key === 'lethalValue' || key === 'crashKeywordValue' || key === 'useTimePay' || key === 'costWaitValue' || key === 'artsDeclare' || key === 'declareNameSmart') {
       top[key] = num; continue;
     }
     if (key === 'searchAttacks' || key === 'attackOrderV2') { top[key] = num !== 0; continue; }
     throw new Error(`unknown CPU policy key: ${key}（重み＝${Object.keys(base.boardWeights).join(' / ')}`
       + ` ／ ポリシー＝searchWidth / searchDepth / spellGainMin / keepGuards / searchKeepGuards / actionBias / searchAttacks`
-      + ` / lifeBurstCost / guardDeckCount / guardKeepValue / chargeGrowColor / chargeKeepPlayable / chargeFarLevelScale / chargeFieldBlocked / chargeSpellKeep / chargeColorlessKeep / optionalCostSearch / condAwareEval / driveTriggers / spellCountValue / trashFuelValue / removeCost / multiTargetLookahead / reviveShortCost / chargePlannedRemove / chargeDeployKeep / searchDeployNow / lrigReattack / levelKeep / crossPairKeep / crossAwareEval / crossSlotValue / chargeSkipSlack / choiceLookahead / assistGrowAsArts / onPlayCostPay / knowledgeArtsUse / keyTrashAbility / targetIntentByScope / mulliganLv1Target / cutinGainMin / betCoinValue / removeMoves / leaveTriggers / targetLookahead / defenseArtsLookahead / multiChoiceLookahead / targetTurnDamage / zeroPowerEnergy / simProtection / deckSamples / cheerValue / optionalCostLookahead / handLimitCap / battleDoomedOpp / spellCycleBonus / attackArtsSearch / resonaSearch / turnEndTrashValue / lethalValue / crashKeywordValue / useTimePay / costWaitValue / artsDeclare / declareNameSmart`
+      + ` / lifeBurstCost / guardDeckCount / guardKeepValue / chargeGrowColor / chargeKeepPlayable / chargeFarLevelScale / chargeFieldBlocked / chargeSpellKeep / chargeColorlessKeep / optionalCostSearch / condAwareEval / driveTriggers / spellCountValue / trashFuelValue / removeCost / multiTargetLookahead / reviveShortCost / chargePlannedRemove / chargeDeployKeep / searchDeployNow / lrigReattack / riseSearch / searchFarLevel / weakTargetArtsCost / discardCountLookahead / levelKeep / crossPairKeep / crossAwareEval / crossSlotValue / chargeSkipSlack / choiceLookahead / assistGrowAsArts / onPlayCostPay / knowledgeArtsUse / keyTrashAbility / targetIntentByScope / mulliganLv1Target / cutinGainMin / betCoinValue / removeMoves / leaveTriggers / targetLookahead / defenseArtsLookahead / multiChoiceLookahead / targetTurnDamage / zeroPowerEnergy / simProtection / deckSamples / cheerValue / optionalCostLookahead / handLimitCap / battleDoomedOpp / spellCycleBonus / attackArtsSearch / resonaSearch / turnEndTrashValue / lethalValue / crashKeywordValue / useTimePay / costWaitValue / artsDeclare / declareNameSmart`
       + ` ／ 接頭辞つき＝strength.<${Object.keys(base.strengthWeights).join('|')}>`
       + ` / plan.<${Object.keys(base.planWeights).join('|')}> / keyword.<キーワード名>）`);
   }

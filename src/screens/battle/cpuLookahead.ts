@@ -582,7 +582,7 @@ function answer(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx
       // 🆕2026-10-26＝`targetLookahead >= 2`＝探索の中でも対象を候補ごとに解決して比べる（相手が選ぶ対話は従来どおり）。
       // 🆕2026-12-20＝2体以上を場に出す形だけは既定でも比べる（どの組を出せるかで、先に撃つか後に撃つかの比較が変わる）。
       const fieldSet = typeof pending.count === 'number' && pending.count >= 2 && pending.thenAction?.type === 'ADD_TO_FIELD';
-      const best = !opponentChooses && ((lctx.policy ?? DEFAULT_CPU_POLICY).targetLookahead >= 2 || fieldSet)
+      const best = !opponentChooses && ((lctx.policy ?? DEFAULT_CPU_POLICY).targetLookahead >= 2 || fieldSet || isFreeDiscardCount(pending, me, lctx))
         ? bestTargetByLookahead(pending, ctx, lctx, heuristic, followUpCost, choiceDepth)
         : null;
       return resumeSelectTarget(best ?? heuristic, pending, ctx);
@@ -893,6 +893,7 @@ function bestTargetSetByLookahead(
   pending: Extract<PendingInteractionDef, { type: 'SELECT_TARGET' }>, want: number, ctx: ExecCtx, lctx: LookaheadCtx,
   heuristic: string[], followUpCost: DeclarationScalingCost | undefined, choiceDepth: number,
 ): string[] | null {
+  if (isFreeDiscardCount(pending, ctx.ownerState, lctx)) return bestDiscardCountByLookahead(pending, want, ctx, lctx, followUpCost, choiceDepth);
   if ((lctx.policy ?? DEFAULT_CPU_POLICY).multiTargetLookahead <= 0 || want < 2 || want > 3) return null;
   const unplaceable = new Set(pending.unplaceableCards ?? []);
   const usable = pending.candidates.filter(c => !unplaceable.has(c));
@@ -922,6 +923,36 @@ function bestTargetSetByLookahead(
     if (best) { cur = best.sel; curV = best.v; }
   }
   return curV > base ? cur : null;
+}
+
+/** 🆕2026-12-21＝「手札（エナ）を好きな枚数／N枚まで捨てる」の選択か（全部自分の手札かエナ・0枚でもよい・`discardCountLookahead`）。 */
+function isFreeDiscardCount(pending: Extract<PendingInteractionDef, { type: 'SELECT_TARGET' }>, me: PlayerState, lctx: LookaheadCtx): boolean {
+  if ((lctx.policy ?? DEFAULT_CPU_POLICY).discardCountLookahead <= 0) return false;
+  return !!pending.optional && typeof pending.count === 'number' && pending.count >= 2 && pending.candidates.length > 0
+    && pending.thenAction?.type === 'TRASH' && !pending.selectionConstraint
+    && pending.candidates.every(c => me.hand.includes(c) || me.energy.includes(c));
+}
+
+/**
+ * 🆕2026-12-21（CPU観戦の報告 002e0a1c「ダイオウイカのアタック効果をうまく使って欲しい」）＝
+ * **捨てる枚数を 0・1・2…と増やして、続き（「1枚につき－6000」など）まで解決した盤面で比べる**。捨てる札は手放してよい順。
+ * 🔴旧＝自分の札を捨てるのは損とだけ見て、いつも0枚を選んでいた。
+ */
+function bestDiscardCountByLookahead(
+  pending: Extract<PendingInteractionDef, { type: 'SELECT_TARGET' }>, want: number, ctx: ExecCtx, lctx: LookaheadCtx,
+  followUpCost: DeclarationScalingCost | undefined, choiceDepth: number,
+): string[] | null {
+  const order = pickCpuTargets({ ...pending, optional: false }, {
+    cpuState: ctx.ownerState, oppState: ctx.otherState, cardMap: lctx.cardMap, effectsOf: lctx.effectsOf, policy: lctx.policy,
+  });
+  let best: { sel: string[]; v: number } | null = null;
+  for (let k = 0; k <= Math.min(want, order.length, TARGET_CANDIDATE_CAP); k++) {
+    const sel = order.slice(0, k);
+    const end = runToDone(resumeSelectTargetPreview(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
+    const v = end ? evaluateBoard(end.cpu, end.opp, lctx) : null;
+    if (v !== null && (!best || v > best.v)) best = { sel, v };
+  }
+  return best?.sel ?? null;
 }
 
 /** 🆕2026-10-26＝対象の先読みで比べる候補の上限（1候補＝効果1つを最後まで解決する）。 */
@@ -1305,7 +1336,24 @@ export function scoreCardUseGain(
     actor = after.cpu;
     other = after.opp;
   }
-  return evaluateBoard(actor, other, lctx) - before;
+  return evaluateBoard(actor, other, lctx) - before - (from === 'lrig_deck' && (lctx.isCpuTurn ?? true) ? weakTargetArtsPenalty(cpu, opp, actor, other, lctx) : 0);
+}
+
+/**
+ * 🆕2026-12-21（CPU観戦の報告 b0888063「序盤のレベル1を倒すのにアーツとコストと手札を使ってはいけない」）＝
+ * **自分のターンのアーツで場から消えた相手のシグニが、レベル1以下だけのときの減点**（`weakTargetArtsCost`）。
+ * パワー0以下になったシグニも消えたと数える。1体も消していないアーツ（ドロー・強化など）は対象外。
+ */
+export function weakTargetArtsPenalty(cpu0: PlayerState, opp0: PlayerState, cpu1: PlayerState, opp1: PlayerState, lctx: LookaheadCtx): number {
+  const cost = (lctx.policy ?? DEFAULT_CPU_POLICY).weakTargetArtsCost;
+  if (cost <= 0) return 0;
+  const alive = (c: PlayerState, o: PlayerState) => {
+    const powers = lctx.powersOf?.(c, o);
+    return o.field.signi.map(z => z?.at(-1)).filter((x): x is string => !!x && scoringPowerOf(x, lctx, powers) > 0);
+  };
+  const left = new Set(alive(cpu1, opp1));
+  const gone = alive(cpu0, opp0).filter(id => !left.has(id));
+  return gone.length > 0 && gone.every(id => (parseInt(cardOf(lctx.cardMap, id)?.Level ?? '', 10) || 0) <= 1) ? cost : 0;
 }
 
 /**

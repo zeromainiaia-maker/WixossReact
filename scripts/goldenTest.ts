@@ -252,7 +252,7 @@ import { decideCpuInteractionResponse } from '../src/screens/battle/cpuInteracti
 import { numberInputChoiceId, parseDeclaredNumberInput } from '../src/screens/battle/declareNumberInput';
 import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuTargetsByLookahead, scoreCardUseGain, scoreDeploy, simulateEffect, SPELL_GAIN_MIN } from '../src/screens/battle/cpuLookahead';
 import { listCpuRemoves, maxDeployCount, removeSigniSim } from '../src/screens/battle/cpuMoves';
-import { listCpuGrows, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
+import { listCpuGrows, listCpuRises, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
 import { assistGrowKindsOf, pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow } from '../src/screens/battle/cpuAssistGrow';
 import { plannedRemoveZone, reviveShortfall, searchCpuMove } from '../src/screens/battle/cpuSearch';
 import { buildCpuGrowReserve, cpuChargeNeedOf, withEnaPayRank } from '../src/screens/battle/cpuGrowReserve';
@@ -357,7 +357,7 @@ import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
-import { BOARD_WEIGHTS, evaluateBoard, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
+import { BOARD_WEIGHTS, evaluateBoard, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, withCpuBet } from '../src/screens/battle/cpuBet';
@@ -94144,7 +94144,10 @@ test('§5.7 S-16 探索の配線：既定は幅0（挙動不変）・実行は�
   //   🆕2026-12-14（報告 77503cdd）＝レゾナも探索に入った＝探索が有効なら「先読みで解けないレゾナ」だけを貪欲に出す。
   ok(/await tryCpuResona\(newCpuSt, undefined, cpuSearchOn && cpuPolicy\.resonaSearch > 0\)/.test(battle),
     '🔴探索が有効なのにレゾナを探索の外で先に出す（スペル・リムーブとの順番を比べない）');
-  for (const call of ['tryCpuRise(newCpuSt)', "tryCpuKeyPiece(newCpuSt, 'MAIN')"]) {
+  // 🆕2026-12-21（報告 949ce279）＝ライズも探索に入った＝探索が有効なら「先読みで解けないライズ」だけを貪欲に出す。
+  ok(/await tryCpuRise\(newCpuSt, undefined, cpuSearchOn && cpuPolicy\.riseSearch > 0\)/.test(battle), '🔴探索が比べた後もライズを必ず出す');
+  ok(/case 'rise': return phase === 'MAIN' \? tryCpuRise\(actorState, move\) : false;/.test(battle), '🔴探索が選んだライズを本番の実行関数へ流していない');
+  for (const call of ["tryCpuKeyPiece(newCpuSt, 'MAIN')"]) {
     const line = battle.split('\n').find(l => l.includes(call) && l.includes('await'));
     ok(!!line && !line.includes('cpuSearchOn'), `🔴探索の外に置いた手（${call}）まで探索の有無で止めている`);
   }
@@ -94363,7 +94366,8 @@ test('§5.7 S-16 探索用の1手適用：支払い・使用済みの印を写�
     '🔴エナチャージ後も候補が残る（1ターン1回の印を刻んでいない）');
   // ⑤ 🔴**まだ適用できない手は `null`**（実行関数の盤面操作を写経しない＝§5.6.3）＝「弱い手」として0点で並べない
   // 🆕2026-12-14（報告 77503cdd）＝レゾナは探索に入った（支払いは本番と同じ `payResonaAppearanceAndPlace`）。
-  for (const kind of ['rise', 'piece'] as const) {
+  // 🆕2026-12-21（報告 949ce279）＝ライズも探索に入った（積み方は効果でのライズと同じ `placeRiseComplex`）。
+  for (const kind of ['piece'] as const) {
     eq(CPU_SIM_APPLICABLE_KINDS.has(kind), false, `🔴${kind} を「適用できる」と宣言しているのに実装が無い`);
   }
   // 🆕2026-09-28＝アシストグロウは適用できる（`simAssistGrow`＝アーツと同じく探索に入る）。
@@ -96823,7 +96827,7 @@ test('§5.6 C-6 ライズ：置き方は planRiseSummon 1本（人間の「召�
 
   const battle = battleScreenSource();
   ok(/planRiseSummon\(\{\r?\n\s+my, req: handRiseReq,/.test(battle), '🔴人間の「召喚」ゲートが planRiseSummon を通っていない（CPU と判定が割れる）');
-  ok(/await tryCpuRise\(newCpuSt\)/.test(battle), '🔴CPU のメインフェイズにライズが無い（O-147 の fail-closed のまま）');
+  ok(/await tryCpuRise\(newCpuSt, /.test(battle), '🔴CPU のメインフェイズにライズが無い（O-147 の fail-closed のまま）');
   ok(/await performSummonSigni\(handIndex, zoneIndex, resona, riseSelection, \{\r?\n\s+actor: my,/.test(battle), '🔴人間の召喚が performSummonSigni を通っていない');
 }));
 
@@ -107943,6 +107947,79 @@ test('FAQ WX15-005 効果で【ライズ】した下のシグニの「ライズ�
   // 手札からのライズも同じ関数を通す（2か所に書かない）。
   ok(/pureCollectRiseTriggers\(/.test(fs.readFileSync(join(root, 'src/screens/battle/controller/performSummonSigni.ts'), 'utf8')), '🔴手札からのライズが共通の収集を通っていない');
 }));
+test('2026-12-21 CPU観戦の報告4件＝強化したシグニの上にライズしない・出せないレベル5をサーチしない・レベル1にアーツを使わない・捨てる枚数を選ぶ', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const allCards = [...cardMap.values()];
+  const OLD = CPU_POLICIES['legacy-s42'];
+  const lookOf = (policy: CpuPolicy, turnPhase: 'MAIN' | 'ATTACK_SIGNI') => ({
+    cardMap: cm, effectsOf: (id: string) => em.get(id) ?? [], effectsMap: em, turnPhase, isCpuTurn: true, policy,
+    powersOf: (c: PlayerState, o: PlayerState) => calcFieldPowers(c, o, true, em, cm, turnPhase),
+  });
+  const ctxOf = (actor: PlayerState, opponent: PlayerState, policy: CpuPolicy = DEFAULT_CPU_POLICY): CpuMoveCtx => ({
+    actor, opponent, allCards, battleCards: allCards, cardMap: cm, effectsMap: em, policy, reserveFor: () => undefined, lookahead: lookOf(policy, 'MAIN'),
+  });
+  const opts = { width: 4, depth: 4, pendingSpell: false };
+  // ① 《キンタロ》が【ダブルクラッシュ】を得ている＝その上に《クロカン》をライズすると消える（949ce279）。
+  const KINTARO = 'WX16-059#k', KUROKAN = 'WX18-061#r';
+  const buffed = mkState({ signi: [null, KINTARO, null], hand: 0, energy: 0, lrig: ['WX21-008#L'] });
+  buffed.hand = [KUROKAN];
+  buffed.deck = Array.from({ length: 20 }, (_, i) => `WX16-060#d${i}`);   // 引いた札で展開できない山に固定（並びで結果が変わらないように）
+  const open = mkState({ signi: [null, null, null], hand: 1 });
+  const strong: PlayerState = { ...buffed, keyword_grants: { [KINTARO]: ['ダブルクラッシュ'] } };
+  const rises = listCpuMoves(ctxOf(strong, open), 'MAIN', { pendingSpell: false }).filter(m => m.kind === 'rise');
+  eq(rises.length, 1, '前提崩れ＝ライズの候補が1つではない');
+  const risen = applyCpuMoveSim(ctxOf(strong, open), rises[0]);
+  eq(risen?.cpu.field.signi[1]?.join(), `${KINTARO},${KUROKAN}`, '🔴ライズの盤面が「下に重ねて一番上に出す」になっていない');
+  eq(risen?.cpu.hand.length, 0, '🔴ライズしたシグニが手札に残る');
+  eq(applyCpuMoveSim(ctxOf(strong, open, OLD), rises[0]), null, '反転: legacy-s42 はライズを探索に入れない');
+  const scoreOf = (st: PlayerState) => evaluateBoard(st, open, lookOf(DEFAULT_CPU_POLICY, 'MAIN'));
+  ok(scoreOf(risen!.cpu) < scoreOf(strong), `🔴【ダブルクラッシュ】を消すライズを得と読む（${scoreOf(risen!.cpu)} / ${scoreOf(strong)}）`);
+  ok(searchCpuMove(ctxOf(strong, open), 'MAIN', opts).move?.kind !== 'rise', '🔴【ダブルクラッシュ】を渡したシグニの上にライズする');
+  // 強化を渡したシグニの上なら加点も付けない（次のターンに重ねればよい）。
+  const plain = searchCpuMove(ctxOf(buffed, open), 'MAIN', { ...opts, depth: 1 }).roots[0], over = searchCpuMove(ctxOf(strong, open), 'MAIN', { ...opts, depth: 1 }).roots[0];
+  eq(plain.score! - over.score!, DEFAULT_CPU_POLICY.riseSearch, '🔴強化を渡したシグニの上へのライズにも加点する');
+  // 強化が無く、上に重ねると大きくなるだけなら、手札が0枚になっても出す（抱えたままにしない）。
+  const small = mkState({ signi: ['WD02-013#u', null, null], hand: 0, energy: 0, lrig: ['WD03-002#L'] });
+  small.hand = ['WX16-059#r'];
+  eq(searchCpuMove(ctxOf(small, open), 'MAIN', opts).move?.kind, 'rise', '🔴強化を消さないライズまで見送る');
+  // 配置先は全部のゾーンを比べる（若いゾーンだけではない）。
+  const two = mkState({ signi: [KINTARO, null, 'WX16-059#k2'], hand: 0, energy: 0, lrig: ['WX21-008#L'] });
+  two.hand = [KUROKAN];
+  eq(listCpuRises(ctxOf(two, open)).map(m => m.zone).join(), '0,2', '🔴ライズの配置先を1つしか比べない');
+  // ② ルリグがレベル2＝レベル5の《リョフホウ》は次のターンも出せない＝サーチするのはレベル2（04001beb）。
+  const lv2 = mkState({ signi: [null, null, null], hand: 0, lrig: ['WD17-003#L'] });
+  const search = (thenAction: unknown) => ({ type: 'SEARCH', visibleCards: ['WX20-024#1', 'WX17-037#1'], maxPick: 1, optional: true, thenAction }) as never;
+  const ictx = (st: PlayerState, policy: CpuPolicy = DEFAULT_CPU_POLICY) => ({ cpuState: st, oppState: open, cardMap: cm, effectsOf: (id: string) => em.get(id) ?? [], policy });
+  const toHand = { type: 'SEQUENCE', steps: [{ type: 'REVEAL' }, { type: 'ADD_TO_HAND' }] };
+  eq(pickCpuSearch(search(toHand), ictx(lv2)).join(), 'WX17-037#1', '🔴レベル2のときに出せないレベル5をサーチする');
+  eq(pickCpuSearch(search(toHand), ictx(lv2, OLD)).join(), 'WX20-024#1', '反転: legacy-s42 は強さだけで選ぶ');
+  eq(pickCpuSearch(search({ type: 'ADD_TO_FIELD' }), ictx(lv2)).join(), 'WX20-024#1', '場に直接出すサーチまでレベルで減点する');
+  const lv4 = mkState({ signi: [null, null, null], hand: 0, lrig: ['WX21-008#L'] });
+  eq(pickCpuSearch(search(toHand), ictx(lv4)).join(), 'WX20-024#1', '次のターンに出せるレベル5まで減点する');
+  // ③ レベル1の《ラウンド》だけを除くアーツは減点・レベル2以上なら減点しない（b0888063）。
+  const look = lookOf(DEFAULT_CPU_POLICY, 'MAIN');
+  const me = mkState({ signi: ['WX16-059#a', null, null] });
+  const lv1 = mkState({ signi: [null, null, 'WX01-060#o'] });
+  eq(weakTargetArtsPenalty(me, lv1, me, open, look), DEFAULT_CPU_POLICY.weakTargetArtsCost, '🔴レベル1だけを除くアーツを減点しない');
+  eq(weakTargetArtsPenalty(me, mkState({ signi: [null, null, 'WX12-020#o'] }), me, open, look), 0, 'レベル2以上を除くアーツまで減点する');
+  eq(weakTargetArtsPenalty(me, lv1, me, lv1, look), 0, '何も除いていないアーツを減点する');
+  // ④ 《ダイホウイカ》＝手札を捨てた枚数 × －6000＝12000 の正面を2枚で倒す（002e0a1c）。
+  const IKA = 'WX12-020#i';
+  const effect = em.get('WX12-020')!.find(e => e.effectId === 'WX12-020-E3')!;
+  const squid = mkState({ signi: [IKA, null, null], hand: 0, lrig: ['WX21-008#L'] });
+  squid.hand = ['WD01-013#1', 'WD01-013#2', 'WD01-013#3', 'WD01-013#4'];
+  const wall = mkState({ signi: [null, 'WD01-009#w', null], hand: 1 });
+  const wallPower = calcFieldPowers(wall, squid, false, em, cm, 'ATTACK_SIGNI').get('WD01-009#w') ?? 0;
+  const after = (policy: CpuPolicy) => simulateEffect(effect, IKA, squid, wall, lookOf(policy, 'ATTACK_SIGNI'))!;
+  eq(4 - after(DEFAULT_CPU_POLICY).cpu.hand.length, Math.ceil(wallPower / 6000), `🔴倒せる枚数ちょうどを捨てない（パワー${wallPower}）`);
+  eq(after(OLD).cpu.hand.length, 4, '反転: legacy-s42 はいつも0枚');
+  // 本番の応答も同じ＝1枚では倒せず、2枚以上そろって初めて得になる枚数を選ぶ。手札が足りなければ捨てない。
+  const short = { ...squid, hand: ['WD01-013#1'] };
+  const hold = simulateEffect(effect, IKA, short, wall, lookOf(DEFAULT_CPU_POLICY, 'ATTACK_SIGNI'))!;
+  eq(hold.cpu.hand.length, 1, '🔴倒せないのに手札を捨てる');
+}));
+
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

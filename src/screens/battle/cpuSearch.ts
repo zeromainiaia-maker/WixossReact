@@ -1,6 +1,6 @@
 import type { PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { evaluateBoard } from './cpuLookahead';
+import { evaluateBoard, weakTargetArtsPenalty } from './cpuLookahead';
 import { isGuardDeployHeldBack } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { costWaitGap } from './cpuUseTimeCost';
@@ -182,7 +182,10 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         // 🆕2026-12-20（報告 4a9e71fa）＝「2枚まで場に出す」を、場を埋めてから撃って1枚しか出せない使い方の減点（`reviveShortCost`）。
         const short = waitPol.reviveShortCost > 0 && (move.kind === 'arts' || move.kind === 'spell')
           ? reviveShortfall(ctx.lookahead.effectsOf(move.choice.card.CardNum), node.board.cpu, after.cpu) * waitPol.reviveShortCost : 0;
-        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short;
+        const weak = move.kind === 'arts' ? weakTargetArtsPenalty(node.board.cpu, node.board.opp, after.cpu, after.opp, ctx.lookahead) : 0;
+        const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short - weak
+          // 能力を渡したシグニの上には付けない（次のターンに重ねればよい）。
+          + (move.kind === 'rise' && !node.board.cpu.keyword_grants?.[node.board.cpu.field.signi[move.zone]?.at(-1) ?? '']?.length ? waitPol.riseSearch : 0);   // 🆕2026-12-21＝重ねて出す以外に使い道が無い札（報告 949ce279）
         const score = evaluateBoard(after.cpu, after.opp, ctx.lookahead) - risk + bonus;
         const root = d === 0 ? roots.length - 1 : node.root;
         const child: Node = { board: after, line: [...node.line, move], score, risk, bonus, root };

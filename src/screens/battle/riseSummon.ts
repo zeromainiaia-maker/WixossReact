@@ -231,7 +231,11 @@ export interface RiseSummonPlan { zoneIndex: number; selection: RiseSelection }
  *   体数上限（空きゾーン型だけ）とリミット（下敷きのレベルと入れ替わる）。
  * ⚠**選び方は決定論**＝材料は候補の先頭から（「それぞれレベルの異なる」はレベルごとに1枚）、場のシグニは若いゾーンから。
  */
-export function planRiseSummon(p: {
+export function planRiseSummon(p: RisePlanInput): RiseSummonPlan | null {
+  return listRiseSummonPlans(p)[0] ?? null;
+}
+
+export interface RisePlanInput {
   my: PlayerState;
   req: RiseRequirement;
   /** 出すシグニのリミット消費（`cardLimitCost`）。 */
@@ -240,9 +244,15 @@ export function planRiseSummon(p: {
   lrigLimit: number;
   fieldSigniCountLimit: number;
   cardMap: Map<string, CardData>;
-}): RiseSummonPlan | null {
+}
+
+/**
+ * 🆕2026-12-21（CPU観戦の報告 949ce279）＝**いま出せる置き方を配置先のゾーンごとに全部**（若いゾーンから・先頭＝`planRiseSummon`）。
+ * CPU の探索が「どのシグニの上に出すか」を比べるため。⚠材料と、場のシグニを2体以上使う組は従来どおり1通り。
+ */
+export function listRiseSummonPlans(p: RisePlanInput): RiseSummonPlan[] {
   const { my, req, cardMap } = p;
-  if (!canPayRiseMaterials(my, req, cardMap)) return null;
+  if (!canPayRiseMaterials(my, req, cardMap)) return [];
   // 材料の具体的な選択
   const materials: RiseMaterialItem[] = [];
   const used = new Set<string>();
@@ -262,26 +272,25 @@ export function planRiseSummon(p: {
       materials.push({ zone: spec.from, index, group });
     }
   }
-  if (!validateRiseMaterials(my, req, materials, cardMap)) return null;
+  if (!validateRiseMaterials(my, req, materials, cardMap)) return [];
   const underLevelOf = (zi: number): number => zoneLimitCost(my, zi, cardMap);
   if (req.base.kind === 'empty') {
     const count = my.field.signi.filter(stk => (stk ?? []).length > 0).length;
-    const zi = [0, 1, 2].find(z => (my.field.signi[z] ?? []).length === 0);
-    if (zi === undefined || count >= p.fieldSigniCountLimit || p.fieldSigniTotal + p.limitCost > p.lrigLimit) return null;
-    return { zoneIndex: zi, selection: { materials, fieldZones: [] } };
+    if (count >= p.fieldSigniCountLimit || p.fieldSigniTotal + p.limitCost > p.lrigLimit) return [];
+    return [0, 1, 2].filter(z => (my.field.signi[z] ?? []).length === 0)
+      .map(zoneIndex => ({ zoneIndex, selection: { materials, fieldZones: [] } }));
   }
   if (riseFieldTotal(req.base) >= 2) {
     const assign = findRiseFieldAssignment(my, req, cardMap);
-    if (!assign) return null;
+    if (!assign) return [];
     const under = assign.reduce((sum, a) => sum + underLevelOf(a.zoneIndex), 0);
-    if (p.fieldSigniTotal - under + p.limitCost > p.lrigLimit) return null;
-    return { zoneIndex: assign[0].zoneIndex, selection: { materials, fieldZones: assign } };
+    if (p.fieldSigniTotal - under + p.limitCost > p.lrigLimit) return [];
+    return [{ zoneIndex: assign[0].zoneIndex, selection: { materials, fieldZones: assign } }];
   }
   const filter = req.base.groups[0].filter;
-  const zi = [0, 1, 2].find(z => {
+  return [0, 1, 2].filter(z => {
     const top = (my.field.signi[z] ?? []).at(-1);
     return !!top && matchesRiseFilter(getCardNum(top), filter, cardMap)
       && p.fieldSigniTotal - underLevelOf(z) + p.limitCost <= p.lrigLimit;
-  });
-  return zi === undefined ? null : { zoneIndex: zi, selection: { materials, fieldZones: [] } };
+  }).map(zoneIndex => ({ zoneIndex, selection: { materials, fieldZones: [] } }));
 }

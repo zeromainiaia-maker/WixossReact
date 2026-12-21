@@ -226,6 +226,23 @@ function cardValue(
   return strength * 100 + (parseInt(card?.Level ?? '', 10) || 0);
 }
 
+/** 選んだ札を手札に加える効果か（`SEQUENCE` は中を見る）。 */
+function putsInHand(a: unknown): boolean {
+  const o = a as { type?: string; steps?: unknown[] } | undefined;
+  return o?.type === 'ADD_TO_HAND' || o?.type === 'TRANSFER_TO_HAND' || (o?.type === 'SEQUENCE' && !!o.steps?.some(putsInHand));
+}
+
+/**
+ * 🆕2026-12-21（CPU観戦の報告 04001beb「こんな序盤にレベル5をサーチしても困る」）＝手札に加えても**次のルリグレベルでも出せない**シグニの減点
+ * （`searchFarLevel`）。サーチと、トラッシュなどからの回収で使う。
+ */
+function farLevelCost(id: string, ctx: CpuInteractionCtx): number {
+  const cost = (ctx.policy ?? DEFAULT_CPU_POLICY).searchFarLevel;
+  const card = cardOf(ctx.cardMap, id);
+  if (cost <= 0 || card?.Type !== 'シグニ' || ctx.cpuState.field.lrig.length === 0) return 0;
+  return (parseInt(card.Level ?? '', 10) || 0) > Math.max(cpuLrigLevelOf(ctx.cpuState, ctx.cardMap), 1) + 1 ? cost : 0;
+}
+
 // ── 対象を選ぶ（SELECT_TARGET）────────────────────────────────
 
 /**
@@ -373,9 +390,11 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
     ordered = [...candidates].sort((a, b) => value(a) - value(b));
   } else {
     const favorable = (id: string) => (intent === 'harm') !== isCpuOwned(id, cpuState);
+    const salvage = intent !== 'harm' && putsInHand(inter.thenAction);
     // 🆕§5.7 `S-32`＝**固有のカード指定**（狙う／狙わない）を価値に足し引きする。
     const value = (id: string) =>
-      cardValue(id, ctx, inter.candidatePowers, ctx.targetBonus?.(id, inter.candidatePowers?.[id]) ?? 0);
+      cardValue(id, ctx, inter.candidatePowers, (ctx.targetBonus?.(id, inter.candidatePowers?.[id]) ?? 0)
+        - (salvage && isCpuOwned(id, cpuState) && !isOnField(id, ctx) ? farLevelCost(id, ctx) : 0));
     // 🆕§5.7 `S-32`＝**大まかな指示**。⚠**既定は `strongest`＝`S-22` のときと同じ並び**。
     // 🆕2026-09-26 `S-36`＝**得になる側の持ち主で狙い方を使い分ける**（害＝相手の札／得＝自分の札）。
     const side: CpuTargetSide = intent === 'harm' ? 'opp' : 'self';
@@ -512,7 +531,8 @@ export function pickCpuSearch(inter: Inter<'SEARCH'>, ctx: CpuInteractionCtx): s
   const nowBonus = (ctx.policy ?? DEFAULT_CPU_POLICY).searchDeployNow;
   const bonusOf = new Map(nowBonus > 0 && ctx.deployGain
     ? [...new Set(visible)].map(id => [id, ctx.deployGain!(id) ? nowBonus : 0] as const) : []);
-  const value = (id: string) => cardValue(id, ctx, undefined, bonusOf.get(id) ?? 0);
+  const toHand = !inter.handOrField && putsInHand(inter.thenAction);
+  const value = (id: string) => cardValue(id, ctx, undefined, (bonusOf.get(id) ?? 0) - (toHand ? farLevelCost(id, ctx) : 0));
   const ordered = [...visible].sort((a, b) => value(b) - value(a));
   if (inter.selectionConstraint?.totalLevelExact !== undefined) {
     const exact = findValidConstrainedSelection(ordered, inter.optional ? 0 : count, count, inter.selectionConstraint, ctx.cardMap);

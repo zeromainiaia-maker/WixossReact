@@ -346,8 +346,16 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     await performSummonSigni(-1, m.zone, { candidate: m.candidate, selection: m.selection }, undefined, { ...sc, actor: await cpuMarkUsed(actorState, m.card.CardNum) });
     return true;
   };
-  const tryCpuRise = async (actorState: PlayerState): Promise<boolean> => {
-    const m = listCpuRises(cpuMoveCtx(actorState))[0];
+  const tryCpuRise = async (
+    actorState: PlayerState,
+    /** 🆕2026-12-21＝探索が選んだライズ（`riseSearch`）。 */
+    preset?: Extract<CpuMove, { kind: 'rise' }>,
+    /** 探索が比べた後＝先読みで解けないライズだけを従来どおり出す。 */
+    unsearchableOnly = false,
+  ): Promise<boolean> => {
+    const m = preset ?? (unsearchableOnly
+      ? listCpuRises(cpuMoveCtx(actorState)).find(r => cpuUnsearchable(actorState, r))
+      : listCpuRises(cpuMoveCtx(actorState))[0]);
     if (!m) return false;
     d.observeChoice?.(m);
     const sc = cpuSummonCtx(actorState);
@@ -781,6 +789,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       case 'spell': return tryCpuMainSpell(actorState, move.choice);
       case 'assistGrow': return tryCpuAssistGrow(actorState, phase, move);
       case 'resona': return phase === 'MAIN' ? tryCpuResona(actorState, move) : false;
+      case 'rise': return phase === 'MAIN' ? tryCpuRise(actorState, move) : false;
       case 'remove': {
         // 🆕2026-10-25＝リムーブ（人間と同じ `performRemove`）。再入した探索が空いたゾーン／リミットへ出す札を選ぶ。
         if (phase !== 'MAIN') return false;
@@ -1304,7 +1313,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     /**
      * 🆕§5.7 `S-16`＝**メインフェイズをビーム探索で決める**（ポリシーの数値で入切・**既定 0＝従来の優先順**）。
      * 🔑**1回の呼び出しで1手**＝打つと盤面が動いて再入するので、そこでまた探索し直す（＝ドローで増えた選択肢が入る）。
-     * ⚠**探索が扱えない手**（アシストグロウ・レゾナ・ライズ・キー／ピース）は**従来の優先順のまま**下で処理する。
+     * ⚠**探索が扱えない手**（キー／ピース）は**従来の優先順のまま**下で処理する。
      * ⚠**エナチャージは探索の担当ではない**（`ENERGY` フェイズ＝「置くか」ではなく「どれを置くか」の判断）。
      */
     const cpuSearchOn = cpuPolicy.searchWidth > 0 && cpuPolicy.searchDepth > 0 && !cpuMainSkipped;
@@ -1531,7 +1540,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     //   ⚠旧挙動（`legacy-assistgrow`）は探索に入らない＝探索の有無に関わらずここで打つ。
     if ((!cpuSearchOn || cpuPolicy.assistGrowAsArts <= 0) && !cpuMainSkipped && cpuHuSt === huSt && await tryCpuAssistGrow(newCpuSt)) return;
     if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuResona(newCpuSt, undefined, cpuSearchOn && cpuPolicy.resonaSearch > 0)) return;
-    if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuRise(newCpuSt)) return;
+    if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuRise(newCpuSt, undefined, cpuSearchOn && cpuPolicy.riseSearch > 0)) return;
     // 🆕§5.6 `C-7`＝キー → ピース（1回ごとに state が動く＝再実行で次へ進む）。
     if (!cpuMainSkipped && cpuHuSt === huSt && await tryCpuKeyPiece(newCpuSt, 'MAIN')) return;
     // 🆕2026-10-21＝キーの【起】（旧＝CPU には撃つ経路が無かった）。

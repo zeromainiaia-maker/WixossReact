@@ -46,7 +46,8 @@ import { cardLimitCost, fieldLimitCost, signiLimitCost } from '../../engine/sign
 import { canGrowNow, declaredSigniOverride, effectiveLrigClass, listGrowCandidates, meetsRestriction } from './growLogic';
 import { computeEffectiveLrigLimit } from './lrigLimit';
 import { getResonaSummonCandidate, payResonaAppearanceAndPlace, type ResonaPaymentSelection, type ResonaSummonCandidate } from './resonaSummon';
-import { planRiseSummon } from './riseSummon';
+import { placeRiseComplex } from '../../engine/riseEffectPlace';
+import { listRiseSummonPlans, payRiseMaterials, type RiseSelection, riseConsumedZones } from './riseSummon';
 import { resolveSigniZonePlacement } from './signiZoneBlock';
 import { clearZoneOnSigniLeave } from './leaveFieldZone';
 
@@ -105,7 +106,7 @@ export type CpuMove =
   | { kind: 'remove'; zone: number; id: string }
   | { kind: 'assistGrow'; card: CardData; side: 'l' | 'r'; costIndices: Set<number>; pool: EnergyPayEntry[] }
   | { kind: 'resona'; card: CardData; candidate: ResonaSummonCandidate; selection: ResonaPaymentSelection; zone: number }
-  | { kind: 'rise'; card: CardData; handIndex: number; zone: number; selection: NonNullable<ReturnType<typeof planRiseSummon>>['selection'] }
+  | { kind: 'rise'; card: CardData; handIndex: number; zone: number; selection: RiseSelection }
   | { kind: 'piece'; choice: CpuKeyPieceChoice; pool: EnergyPayEntry[] }
   // ⚠`pool` は支払いの内訳（`costIndices`）を実際のエナへ写すのに要る（`S-16` の `applyCpuMoveSim`）＝
   //   手が自分で持つ＝適用側が入力を組み直さない（組み直すと「列挙したときと違う pool で払う」ズレが出る）。
@@ -514,7 +515,7 @@ export function listCpuResonas(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'reson
   return out;
 }
 
-/** いまできるライズを全部（手札順）。 */
+/** いまできるライズを全部（手札順・その中は配置先のゾーン順）。 */
 export function listCpuRises(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'rise' }>[] {
   const s = ctx.actor;
   const sc = cpuSummonBudget(ctx, s);
@@ -536,12 +537,11 @@ export function listCpuRises(ctx: CpuMoveCtx): Extract<CpuMove, { kind: 'rise' }
       hasIgnoreLrigRestriction(s, ctx.effectsMap, 'signi', card) || override.ignoreRestriction)) continue;
     const power = card.Power === '∞' ? Infinity : parseInt(card.Power ?? '', 10);
     if (isHandSigniPlayBlockedByPower(s, power)) continue;
-    const plan = planRiseSummon({
+    const plans = listRiseSummonPlans({
       my: s, req, limitCost: cardLimitCost(s, card), fieldSigniTotal: sc.fieldSigniTotal,
       lrigLimit: sc.lrigLimit, fieldSigniCountLimit: countLimit, cardMap: ctx.cardMap,
     });
-    if (!plan) continue;
-    out.push({ kind: 'rise', card, handIndex, zone: plan.zoneIndex, selection: plan.selection });
+    for (const plan of plans) out.push({ kind: 'rise', card, handIndex, zone: plan.zoneIndex, selection: plan.selection });
   }
   return out;
 }
@@ -857,7 +857,7 @@ export interface CpuSimBoard {
  *   ⇒ **同じ手を2回選ばない**・**ドローで増えた選択肢が次の列挙に入る**（`S-16` のビーム探索の前提）。
  * ■ 🔴**近似（`S-4` から引き継ぐ限界）**＝誘発の連鎖・スタック・相手の応答は解かない。
  *   ⇒ 探索の評価は**近似**で、実際に打つのは本番の `perform*`（そちらが正）。
- * ■ 🔴**まだ適用できない手は `null` を返す**（`assistGrow` / `resona` / `rise` / `piece`）＝
+ * ■ 🔴**まだ適用できない手は `null` を返す**（`piece`）＝
  *   engine だけで置き換えるには実行関数（`performAssistGrow`／`performSummonSigni`／`performKeyPiece`）の
  *   盤面操作を写す必要があり、**写経すると本番とズレる**（§5.6.3）。**探索はこれらを候補から外し、従来の優先順に委ねる。**
  *   ⚠**「適用できない」を「弱い手」と混同しない**＝点数0で並べるのではなく、探索の外に置く。
@@ -1416,7 +1416,27 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
       return { cpu, opp };
     }
     // 🔴engine だけでは写せない（実行関数の盤面操作を写経しない＝§5.6.3）。探索はこの手を扱わない。
-    case 'rise': case 'piece': return null;
+    case 'piece': return null;
+    // 🆕2026-12-21（報告 949ce279）＝ライズも探索に入る（`riseSearch`）。積み方は効果でのライズと同じ `placeRiseComplex`
+    //   （手札からのライズ `performSummonSigni` と同じ積み方・材料の支払いは同じ `payRiseMaterials`）。【出】は召喚と同じ絞り込み。
+    //   ⚠近似＝下敷きになったシグニの「ライズされたとき」は解かない。
+    case 'rise': {
+      if (policyOf(ctx).riseSearch <= 0) return null;
+      const riser = actor.hand[move.handIndex];
+      const req = getRiseRequirement(move.card.EffectText ?? '');
+      if (!riser || !req) return null;
+      const stacked = payRiseMaterials(actor, req, move.selection.materials).stacked;
+      const consumed = riseConsumedZones(req, move.selection, move.zone);
+      let cpu = markUsed(placeRiseComplex(
+        { ...actor, hand: actor.hand.filter((_, i) => i !== move.handIndex) }, move.zone, riser, consumed, stacked), move.card.CardNum);
+      let opp = opponent;
+      for (const e of cpuOnPlayEffectsOf(riser, cpu, opp, ctx.lookahead)) {
+        const after = simulateEffect(e, riser, cpu, opp, lctxOf('MAIN'));
+        if (!after) continue;
+        cpu = after.cpu; opp = after.opp;
+      }
+      return { cpu, opp };
+    }
     // 🆕§5.7 `S-17` 第2段＝**アタックの近似適用**（下の `simAttack` が本体・限界もそこに書いてある）。
     case 'signiAttack': return simAttack(ctx, move.zone, move.id);
     case 'lrigAttack': return simLrigAttack(ctx);
@@ -1425,7 +1445,7 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
 
 /** 探索用の適用ができる手の種類（できないものは従来の優先順に委ねる＝上の `applyCpuMoveSim`）。 */
 export const CPU_SIM_APPLICABLE_KINDS: ReadonlySet<CpuMoveKind> =
-  new Set<CpuMoveKind>(['energy', 'grow', 'deploy', 'remove', 'assistGrow', 'resona', 'activate', 'lrigActivate', 'offFieldActivate', 'arts', 'spell', 'signiAttack', 'lrigAttack']);
+  new Set<CpuMoveKind>(['energy', 'grow', 'deploy', 'remove', 'assistGrow', 'resona', 'rise', 'activate', 'lrigActivate', 'offFieldActivate', 'arts', 'spell', 'signiAttack', 'lrigAttack']);
 
 /**
  * 🆕**その手が作戦データ（`S-2`）のどの「手」に当たるか**（§5.7 `S-14`・2026-09-21）。
