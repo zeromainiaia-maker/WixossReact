@@ -107240,6 +107240,51 @@ test('2026-12-21 【シュート】の印・【ソウル】の印（ユーザー
   ok(/\{soulCardNum && <div[^\n]*>ソウル<\/div>\}/.test(bc), '🔴【ソウル】の印を描いていない');
 });
 
+test('O-600 《ギロッポン》の正面＝効果でシグニを動かす・配置し直すとき（2026-12-21 ユーザー決定）', () => withSavedCursor(() => {
+  const g = 'WXDi-P03-043';
+  const em = effectsMap as unknown as ExecCtx['effectsMap'];
+  const others = [findCard(c => isSigni(c) && c !== g), ''];
+  others[1] = findCard(c => isSigni(c) && c !== g && c !== others[0]);
+  const [x, y] = others;
+  const withEm = (c: ExecCtx, trig?: string): ExecCtx => ({ ...c, effectsMap: em, isOwnerTurn: false, ...(trig ? { triggeringCardNum: trig } : {}) } as ExecCtx);
+  // (a) 「このシグニを他のシグニゾーンに配置してもよい」（WX14-050 ほか）＝正面が空いていればそこだけ。
+  const mv = { type: 'STUB', id: 'MOVE_TO_OTHER_SIGNI_ZONE' } as EffectAction;
+  const zonesOf = (r: ExecResult) => (!r.done && r.pending.type === 'CHOOSE') ? r.pending.options.map(o => o.id).filter(i => i !== 'skip').join(',') : '(なし)';
+  eq(zonesOf(executeAction(mv, withEm(mkCtx({ signi: [x, null, null] }, { signi: [g, null, null] }, x)))), 'zone_2', '🔴《ギロッポン》の正面（ゾーン3）が空いているのに他のゾーンへ配置できる');
+  eq(zonesOf(executeAction(mv, withEm(mkCtx({ signi: [x, null, null] }, { signi: [null, null, null] }, x)))), 'zone_1,zone_2', '対照＝《ギロッポン》が無ければどこでも');
+  eq(zonesOf(executeAction(mv, withEm(mkCtx({ signi: [null, null, x] }, { signi: [g, null, null] }, x)))), 'zone_0,zone_1', 'このシグニが正面にいる（正面は埋まっている）なら他のゾーンへ配置できる');
+  // 入れ替え（WXK03-042 の allowSwap）は配置ではない＝絞らない。
+  const sw = executeAction({ ...(mv as StubAction), moveSelfZone: { allowSwap: true } } as EffectAction, withEm(mkCtx({ signi: [x, y, null] }, { signi: [g, null, null] }, x)));
+  eq(zonesOf(sw), 'zone_2,swap_1', '入れ替えは配置ではないので強制しない');
+  // (a) 「アタックしたそのシグニの正面に配置してもよい」（WXDi-D06-012）＝《ギロッポン》の正面が空いていれば、そこ以外へは置けない。
+  const mf = { type: 'STUB', id: 'MOVE_TO_ATTACKER_FRONT' } as EffectAction;
+  const blocked = executeAction(mf, withEm(mkCtx({ signi: [x, null, null] }, { signi: [g, y, null] }, x), y));
+  ok(blocked.done, '🔴《ギロッポン》の正面が空いているのに、アタックしたシグニの正面へ配置できる');
+  const allowed = executeAction(mf, withEm(mkCtx({ signi: [x, null, null] }, { signi: [null, g, null] }, x), g));
+  ok(!allowed.done && allowed.pending.type === 'CHOOSE', 'アタックしたシグニの正面が《ギロッポン》の正面なら配置できる');
+  // 「あなたのすべてのシグニを好きなように配置し直す」＝正面に1体は置く。
+  const ra = { type: 'REARRANGE_SIGNI', target: { type: 'SIGNI', owner: 'self', count: 'ALL' } } as EffectAction;
+  const ctxR = withEm(mkCtx({ signi: [x, y, null] }, { signi: [g, null, null] }, x));
+  const pr = executeAction(ra, ctxR);
+  ok(!pr.done && pr.pending.type === 'REARRANGE_SIGNI', '配置し直しの対話が出る');
+  if (!pr.done && pr.pending.type === 'REARRANGE_SIGNI') {
+    eq((pr.pending.requireFrontZones ?? []).join(','), '2', '🔴配置し直しに《ギロッポン》の正面（ゾーン3）が載らない');
+    const after = resumeRearrangeSigni([y, x, ''], pr.pending, ctxR).ownerState.field.signi.map(st => st?.at(-1) ?? '');
+    ok(!!after[2], `🔴《ギロッポン》の正面に1体も置かない配置が通る（${after.join('|')}）`);
+    const kept = resumeRearrangeSigni([y, '', x], pr.pending, ctxR).ownerState.field.signi.map(st => st?.at(-1) ?? '');
+    eq(kept.join('|'), `${y}||${x}`, '正面に置いた配置はそのまま');
+  }
+  const one1 = executeAction(ra, withEm(mkCtx({ signi: [x, null, null] }, { signi: [g, null, null] }, x)));
+  ok(!one1.done && one1.pending.type === 'REARRANGE_SIGNI', '1体でも正面へ動かす意味があるので対話を出す');
+  // (b) 《ギロッポン》の持ち主が相手のシグニを配置し直す＝「対戦相手が」ではないので掛けない。
+  const rb = executeAction({ type: 'REARRANGE_SIGNI', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' } } as EffectAction,
+    withEm(mkCtx({ signi: [g, null, null] }, { signi: [x, y, null] }, g)));
+  ok(!rb.done && rb.pending.type === 'REARRANGE_SIGNI' && !rb.pending.requireFrontZones, '相手のシグニを配置し直すときは強制しない');
+  // 画面は確定を止める
+  const md = fs.readFileSync(join(root, 'src/screens/battle/modals/EffectInteractionModal.tsx'), 'utf8');
+  ok(/frontReqRS\.some\(z => !!rearrangeSlots\[z\]\)/.test(md), '🔴画面が《ギロッポン》の正面に置かない配置を確定できる');
+}));
+
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

@@ -24,7 +24,7 @@ import {
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
  addVirusJust, doneFailed} from './execUtils';
-import { keySlotCardNums, bumpStack } from './effectEngine';
+import { keySlotCardNums, bumpStack, collectForcePlaceFrontZones } from './effectEngine';
 import { swapSigniZones } from './signiZoneMove';
 import { lrigDeckCardsOf } from './resonaZone';
 import { removeKeyToLrigTrash } from '../screens/battle/keyZone';
@@ -5001,8 +5001,14 @@ export function execStubPart1(
     if (!srcMov) return done(addLog(ctx, 'ゾーン移動：ソースカードなし'));
     const currentZone = ctx.ownerState.field.signi.findIndex(s => s?.at(-1) === srcMov);
     if (currentZone < 0) return done(addLog(ctx, 'ゾーン移動：フィールドにいない'));
+    // 🆕2026-12-21（PLAN `O-600`・ユーザー決定）＝相手の《ギロッポン》の正面が空いていれば、配置できるのはそこだけ。
+    //   このシグニが正面にいる（＝正面は埋まっている）なら他のゾーンへ置ける。入れ替え（`allowSwap`）は配置ではないので絞らない。
+    const forcedMov = ctx.effectsMap
+      ? collectForcePlaceFrontZones(ctx.otherState, ctx.ownerState, ctx.cardMap, ctx.effectsMap, !(ctx.isOwnerTurn ?? true))
+      : new Set<number>();
     const emptyZones = [0, 1, 2].filter(i =>
-      i !== currentZone && (!ctx.ownerState.field.signi[i] || ctx.ownerState.field.signi[i]!.length === 0));
+      i !== currentZone && (!ctx.ownerState.field.signi[i] || ctx.ownerState.field.signi[i]!.length === 0)
+      && (forcedMov.size === 0 || forcedMov.has(i)));
     // 🆕§5.3 `O-237`（2026-09-04）＝**`allowSwap` のときだけ占有ゾーンも候補にする**（原文に
     //   「そのシグニゾーンにシグニがある場合、…場所を入れ替える」と書いてある札だけ）。
     //   ⚠既定は空きゾーンだけ＝入れ替え条項の無い5枚（`WX14-050` ほか）の挙動を変えない。

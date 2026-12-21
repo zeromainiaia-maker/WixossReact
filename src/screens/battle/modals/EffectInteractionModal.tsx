@@ -1191,7 +1191,10 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               return next;
             });
           };
-          const allAssignedRS = inter.signiNums.every(n => rearrangeSlots.includes(n));
+          // 🆕2026-12-21（PLAN `O-600`）＝相手の《ギロッポン》の正面のどれかに1体は置く。
+          const frontReqRS = inter.requireFrontZones ?? [];
+          const frontOkRS = frontReqRS.length === 0 || frontReqRS.some(z => !!rearrangeSlots[z]);
+          const allAssignedRS = inter.signiNums.every(n => rearrangeSlots.includes(n)) && frontOkRS;
           return createPortal(
             <div style={{ position: 'fixed', inset: 0, zIndex: 4000,
               backgroundColor: 'rgba(0,0,0,0.92)',
@@ -1208,6 +1211,11 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     ? 'あなたの【トラップ】を好きなように配置し直してください（各【トラップ】のゾーンを選択）'
                     : `${ownerLabelRS}シグニを好きなように配置し直してください（各シグニのゾーンを選択）`}
                 </p>
+                {frontReqRS.length > 0 && (
+                  <p style={{ color: frontOkRS ? C.textDim : C.warn, fontSize: 12, margin: 0, textAlign: 'center' }}>
+                    {`《ギロッポン》の正面（ゾーン${frontReqRS.map(z => z + 1).join('・')}）に1体は配置してください`}
+                  </p>
+                )}
                 {/* 新しい配置プレビュー */}
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
                   {([0, 1, 2] as const).map(zi => {

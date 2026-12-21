@@ -19,7 +19,7 @@ import {
   signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard, removeAllFieldSigni, lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
 } from './execUtils';
-import { collectMultiAcceLimits, bumpStack } from './effectEngine';
+import { collectMultiAcceLimits, bumpStack, collectForcePlaceFrontZones } from './effectEngine';
 import { clearSigniMarks, swapSigniZones } from './signiZoneMove';
 import { negateCoinAbility } from './coinAbilityNegation';
 import { isCraftNum, lrigDeckCardsOf, pairedFaceBlocksSummon } from './resonaZone';
@@ -1070,6 +1070,13 @@ export function execStubPart3(
     const curZoneMTAF = ctx.ownerState.field.signi.findIndex(s => s?.at(-1) === srcMTAF);
     if (curZoneMTAF < 0) return done(addLog(ctx, 'アタッカー前移動：フィールドにいない'));
     if (curZoneMTAF === targetZoneMTAF) return done(addLog(ctx, 'アタッカー前移動：すでに正面ゾーン'));
+    // 🆕2026-12-21（PLAN `O-600`・ユーザー決定）＝相手の《ギロッポン》の正面が空いていれば、配置できるのはそこだけ。
+    const forcedMTAF = ctx.effectsMap
+      ? collectForcePlaceFrontZones(ctx.otherState, ctx.ownerState, ctx.cardMap, ctx.effectsMap, !(ctx.isOwnerTurn ?? true))
+      : new Set<number>();
+    if (forcedMTAF.size > 0 && !forcedMTAF.has(targetZoneMTAF)) {
+      return done(addLog(ctx, `《ギロッポン》の正面に配置しなければならないため、ゾーン${targetZoneMTAF + 1}に配置できない`));
+    }
     // 移動するかどうか選択
     const moveStubMTAF: StubAction = { type: 'STUB', id: 'INTERNAL_MOVE_TO_ZONE', value: targetZoneMTAF };
     const skipStubMTAF: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };

@@ -8595,6 +8595,8 @@ export function collectForcePlaceFrontZones(
   cardMap: Map<string, CardData>,
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
   isOpponentTurn: boolean,
+  /** 🆕2026-12-21（PLAN `O-600`・ユーザー決定）＝「配置し直す」用＝いま埋まっている正面も数える（全部を置き直すので）。 */
+  ignoreOccupancy = false,
 ): Set<number> {
   const zones = new Set<number>();
   let freeFront = false;
@@ -8607,7 +8609,7 @@ export function collectForcePlaceFrontZones(
       if (act.type !== 'BLOCK_ACTION' || act.actionId !== 'FORCE_PLACE_FRONT') continue;
       if (!checkActiveCondition(eff.activeCondition, opponentState, myState, isOpponentTurn, cardMap, cn)) continue;
       const front = 2 - j; // 盤面ミラー：相手ゾーンjの正面は自分ゾーン2-j
-      if (myState.field.signi[front]?.length) continue; // 正面が空きのときのみ強制
+      if (!ignoreOccupancy && myState.field.signi[front]?.length) continue; // 正面が空きのときのみ強制
       // 🆕2026-12-21（PLAN `O-599`・公式FAQ `WXDi-P03-043`）＝「可能ならば」＝**置けない正面は強制しない**。
       //   《無》×N を払えば置ける正面（《ミュウ＝ブロッサム》）は「支払いは強制しない」＝払わずに別のゾーンを選べる。
       //   🔴旧＝空きしか見ず、正面が「消された」ゾーンでも強制してどこにも置けなかった。
@@ -8619,6 +8621,27 @@ export function collectForcePlaceFrontZones(
   }
   // 払わずに置ける正面が1つも無ければ強制しない。1つでもあれば、払えば置ける正面も選べる（2体なら「どちらかの正面」＝FAQ）。
   return freeFront ? zones : new Set<number>();
+}
+
+/**
+ * 🆕2026-12-21（PLAN `O-600`・ユーザー決定）＝「あなたのすべてのシグニを好きなように配置し直す」で、
+ * 相手の《ギロッポン》の正面（`requireFrontZones`）に1体も置いていない配置を直す。
+ * ■ 配置し直さない（任意で今の並びのまま）ときは置いていないので掛けない。
+ * ■ 置ける正面が無い・動かせるシグニが無いならそのまま。直すときは正面の若いゾーンへ、正面の外の動かせるシグニを入れ替えで移す。
+ */
+export function applyRearrangeFrontRequirement(
+  arrangement: string[], requireFrontZones: number[] | undefined, movable: string[], currentTops: string[], optional: boolean,
+): string[] {
+  const req = requireFrontZones ?? [];
+  if (req.length === 0) return arrangement;
+  if (optional && [0, 1, 2].every(i => (arrangement[i] ?? '') === (currentTops[i] ?? ''))) return arrangement;
+  if (req.some(z => !!arrangement[z])) return arrangement;
+  const from = [0, 1, 2].find(i => !req.includes(i) && !!arrangement[i] && movable.includes(arrangement[i]));
+  if (from === undefined) return arrangement;
+  const to = [...req].sort((a, b) => a - b)[0];
+  const next = [...arrangement];
+  [next[from], next[to]] = [next[to] ?? '', next[from]];
+  return next;
 }
 
 /**

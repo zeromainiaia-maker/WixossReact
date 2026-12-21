@@ -62329,6 +62329,73 @@ scenarios.o598DamagedNoCrash = { title: '2026-12-21 O-598 クラッシュを防�
 scenarios.o598DamagedControl = { title: '2026-12-21 O-598 対照＝クラッシュしたときも誘発する', spec: o598Spec(false), drive: o598Drive(false) };
 order.push('o598DamagedNoCrash', 'o598DamagedControl');
 
+// 2026-12-21（PLAN `O-600`・ユーザー決定）＝「あなたのすべてのシグニを好きなように配置し直す」（《リバティ》の各アタックフェイズ開始時）は
+//   相手の《ギロッポン》の正面に1体は置く。witness＝画面の案内と「配置を確定」が押せないこと → ゾーン3へ割り当てると押せて、確定後に host のゾーン3にシグニ。
+//   対照＝《ギロッポン》が無ければ案内は出ず、今の並びのまま確定できる。
+const o600Spec = (giroppon) => ({
+  hostSet: {
+    'field.lrig': ['WD05-001#36201'], 'field.lrig_down': false, 'field.signi': [['WX20-053#36202'], ['WD05-013#36203'], null], 'field.signi_down': [false, false, false],
+    'field.signi_soul': [null, null, null], 'field.check': null, hand: [], energy: [], 'actions_done': [], 'game_actions_done': [],
+  },
+  guestSet: {
+    'field.lrig': ['WD03-001#36204'], 'field.lrig_down': false, 'field.signi': [giroppon ? ['WXDi-P03-043#36205'] : null, null, null], 'field.check': null, hand: [],
+  },
+  top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+});
+const o600Drive = (giroppon) => async (page, H) => {
+  let moved = false;
+  for (let s = 0; s < 60; s++) {
+    await page.waitForTimeout(300);
+    const st = await H.queryState();
+    if (st?.pendingEffect === 'REARRANGE_SIGNI' && !moved) {
+      const confirm = page.getByRole('button', { name: '配置を確定', exact: true }).first();
+      await confirm.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
+      await page.screenshot({ path: `scratchpad-verify/o600-open-${giroppon ? 'g' : 'c'}.png` });
+      const zoneBtn = (row, z) => page.locator('button', { hasText: new RegExp(`^${z}$`) }).nth(row);
+      const noticeLoc = page.getByText(/《ギロッポン》の正面（ゾーン3）に1体は配置してください/);
+      // 1・2 へ割り当てる（全部割り当てたが正面に1体も無い）
+      await zoneBtn(0, 1).click({ timeout: 3000 }); await zoneBtn(1, 2).click({ timeout: 3000 });
+      await page.waitForTimeout(400);
+      const notice = await noticeLoc.count();
+      const disabled0 = await confirm.isDisabled().catch(() => null);
+      H.log(`    o600 notice=${notice} disabledAt12=${disabled0} req=${JSON.stringify(st.pendingRequireFrontZones)}`);
+      if (!giroppon) {
+        if (notice || disabled0) return { pass: false, detail: `🔴《ギロッポン》が無いのに案内／確定できない（notice=${notice} disabled=${disabled0}）` };
+        await confirm.click();
+        moved = true;
+        continue;
+      }
+      if (!notice || disabled0 !== true) return { pass: false, detail: `🔴案内が出ない／正面に置かずに確定できる（notice=${notice} disabled=${disabled0}）` };
+      await page.screenshot({ path: 'scratchpad-verify/o600-before.png' });
+      await zoneBtn(1, 3).click({ timeout: 3000 });
+      await page.waitForTimeout(400);
+      const disabled1 = await confirm.isDisabled().catch(() => null);
+      if (disabled1) return { pass: false, detail: '🔴正面に割り当てても確定できない' };
+      await confirm.click();
+      moved = true;
+      continue;
+    }
+    if (moved && !st?.pendingEffect) {
+      const z = st?.host?.fieldSigni ?? [];
+      if (!giroppon) {
+        const okc = JSON.stringify(z[0] ?? []).includes('WX20-053#36202') && JSON.stringify(z[1] ?? []).includes('WD05-013#36203');
+        return okc ? { pass: true, detail: '対照＝《ギロッポン》が無ければ案内は出ず、正面以外の並びで確定できる' } : { pass: false, detail: `🔴対照の並びが反映されない（${JSON.stringify(z)}）` };
+      }
+      const ok = JSON.stringify(z[2] ?? []).includes('WD05-013#36203');
+      await page.screenshot({ path: 'scratchpad-verify/o600-after.png' });
+      return ok ? { pass: true, detail: '案内が出て、正面（ゾーン3）に割り当てるまで確定できず、確定後はゾーン3にシグニ' }
+        : { pass: false, detail: `🔴確定後にゾーン3にシグニが無い（${JSON.stringify(z)}）` };
+    }
+    if (!moved) await H.clickTextOrBtn(['アタックフェイズへ', '発動順序を確定']);
+  }
+  const fin = await H.queryState();
+  return { pass: false, detail: `🔴配置し直しの対話が出ない（phase=${fin?.turnPhase} pending=${fin?.pendingEffect} logs=${JSON.stringify((fin?.logTail ?? []).slice(-4))}）` };
+};
+scenarios.o600RearrangeFront = { title: '2026-12-21 O-600 配置し直しは《ギロッポン》の正面に1体は置く', spec: o600Spec(true), drive: o600Drive(true) };
+scenarios.o600RearrangeControl = { title: '2026-12-21 O-600 対照＝《ギロッポン》が無ければ自由', spec: o600Spec(false), drive: o600Drive(false) };
+order.push('o600RearrangeFront', 'o600RearrangeControl');
+
+
 // 2026-12-21（ユーザー要望）＝【シュート】の印「射」と【ソウル】の印。対照＝印の無いシグニ（ゾーン3）には出ない。
 scenarios.shootSoulBadges = {
   title: '2026-12-21 場のシグニに【シュート】と【ソウル】の印',
@@ -72112,6 +72179,8 @@ try {
         // ⚠CPU の SELECT_TARGET 自動応答は候補を**シャッフルして選ぶ**ので、結果（どれが消えたか）だけでは
         //   絞り込みの成否を判定できない（候補2件でも当たりを引けば PASS に見える）。候補列を直接見る。
         pendingCandidates: row.pending_effect?.interaction?.candidates ?? null,
+        pendingRequireFrontZones: row.pending_effect?.interaction?.requireFrontZones ?? null,
+        pendingSigniNums: row.pending_effect?.interaction?.signiNums ?? null,
         // O-53（2026-08-24）＝`REVEAL_CARDS` は candidates を持たず `cards` に閲覧対象を載せる。
         // 「相手の手札を見た」のか「相手のデッキを見てしまった」のかは**集合**でしか区別できない。
         pendingRevealCards: row.pending_effect?.interaction?.cards ?? null,

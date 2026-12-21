@@ -32,7 +32,7 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
-import { isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, NON_ABILITY_GRANT_KEYWORDS_ENGINE, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, NON_ABILITY_GRANT_KEYWORDS_ENGINE, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -15212,12 +15212,19 @@ function execRearrangeSigni(a: import('../types/effects').RearrangeSigniAction, 
   const state = ownerState(tgtOwner, ctx);
   const signiNums = state.field.signi.map(s => s?.at(-1)).filter((x): x is string => !!x);
   // 1体以下なら並び替えても変化なし → スキップ
-  if (signiNums.length <= 1) return done(addLog(ctx, '並び替え対象が1体以下のためスキップ'));
+  // 🆕2026-12-21（PLAN `O-600`・ユーザー決定）＝自分のシグニを配置し直すなら、相手の《ギロッポン》の正面に1体は置く。
+  //   相手のシグニを配置し直す（配置するのは自分＝「対戦相手が配置する」ではない）ときは掛けない。
+  const requireFrontZones = tgtOwner === 'self' && ctx.effectsMap
+    ? [...collectForcePlaceFrontZones(ctx.otherState, ctx.ownerState, ctx.cardMap, ctx.effectsMap, !(ctx.isOwnerTurn ?? true), true)].sort()
+    : [];
+  // 1体以下でも、正面に置かなければならないなら動かす意味がある。
+  if (signiNums.length === 0 || (signiNums.length === 1 && requireFrontZones.length === 0)) return done(addLog(ctx, '並び替え対象が1体以下のためスキップ'));
   return needsInteraction(ctx, {
     type: 'REARRANGE_SIGNI',
     owner: tgtOwner,
     signiNums,
     optional: a.optional ?? false,
+    ...(requireFrontZones.length > 0 ? { requireFrontZones } : {}),
   } as PendingInteractionDef);
 }
 
@@ -15390,6 +15397,9 @@ function resumeRearrangeSigniImpl(
     [arrangement[sourceZone], arrangement[targetZone]] = [arrangement[targetZone], arrangement[sourceZone]];
     return resumeRearrangeSigni(arrangement, { ...pending, mode: 'rearrange' }, ctx);
   }
+  // 🆕2026-12-21（PLAN `O-600`）＝相手の《ギロッポン》の正面に1体も置かない配置は直す（画面は確定できない・CPU とヘッドレスの安全網）。
+  newArrangement = applyRearrangeFrontRequirement(newArrangement, pending.requireFrontZones, pending.signiNums,
+    f.signi.map(st => st?.at(-1) ?? ''), pending.optional);
   // 各シグニ instance の現在ゾーンを引く
   const oldZoneOf = (num: string): number => f.signi.findIndex(s => s?.at(-1) === num);
   // newArrangement[ni] のシグニが元々あったゾーン index（''は-1）

@@ -2638,6 +2638,8 @@ export type PendingInteractionDef =
       swapSourceLocation?: 'field' | 'deck' | 'energy' | 'trash';
       swapIfSameLevel?: boolean;
       suppressOnPlay?: boolean;
+      /** 🆕2026-12-21（PLAN `O-600`）＝相手の《ギロッポン》の正面＝配置し直すなら、このどれかに1体は置く。 */
+      requireFrontZones?: number[];
       continuation?: EffectAction;
     };
 
