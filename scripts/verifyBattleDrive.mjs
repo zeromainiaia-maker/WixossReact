@@ -62657,7 +62657,7 @@ order.push('iconLabelsSetting');
 
 // 2026-12-21（ユーザー要望）＝フリーゾーンはカードが無ければ出さない・相手のフリーゾーンは右端（自分は左端）。
 const freeZoneSpec = (hostCard) => ({
-  hostSet: { 'field.lrig': ['WD05-001#36401'], 'field.signi': [['WD05-013#36402'], null, null], 'field.free_zone': hostCard ? ['WD05-013#36403'] : [], 'field.beat_zone': [], hand: [] },
+  hostSet: { 'field.lrig': ['WD05-001#36401'], 'field.signi': [['WD05-013#36402'], null, null], 'field.free_zone': hostCard ? ['WD05-013#36403'] : [], 'field.beat_zone': [], hand: [], subscriber_count: hostCard ? 100 : 0 },
   guestSet: { 'field.lrig': ['WD03-001#36404'], 'field.signi': [['WD05-013#36405'], null, null], 'field.free_zone': ['WD05-013#36406'], 'field.beat_zone': [], hand: [] },
   top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
 });
@@ -62673,6 +62673,16 @@ const freeZoneDrive = (hostCard) => async (page, H) => {
   const ng = [];
   const opMax = Math.max(...r.opSigni.map(z => z.r)), myMin = Math.min(...r.mySigni.map(z => z.l));
   if (r.op?.vis !== 'visible') ng.push('相手のフリーゾーン（カードあり）が出ない');
+  // シグニゾーン２が画面の中心に来る（2026-12-21 ユーザー報告）＝PC とスマホの幅の両方で測る。
+  const vp = page.viewportSize();
+  for (const width of [vp?.width ?? 1280, 390]) {
+    await page.setViewportSize({ width, height: vp?.height ?? 800 }); await page.waitForTimeout(400);
+    const c = await page.evaluate(() => ({ mid: document.documentElement.clientWidth / 2, xs: ['my-signi-zone-1', 'op-signi-zone-1', 'my-lrig-slot-center', 'op-lrig-slot-center'].map(id => { const b = document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect(); return b ? (b.left + b.right) / 2 : null; }) }));
+    H.log(`    中心 幅${width} 画面=${c.mid} [自シグニ2,相手シグニ2,自ルリグ,相手ルリグ]=${JSON.stringify(c.xs)}`);
+    await page.screenshot({ path: `scratchpad-verify/freeZoneCenter-${width}-${hostCard ? 'both' : 'empty'}.png` });
+    for (const x of c.xs.slice(0, 2)) if (x === null || Math.abs(x - c.mid) > 1.5) ng.push(`幅${width}：シグニゾーン２が画面の中心でない（${x} / ${c.mid}）`);
+  }
+  if (vp) await page.setViewportSize(vp);
   // 正面がまっすぐ並ぶ＝自分のゾーン i と相手のゾーン 2-i（画面では同じ列）の左端が揃う
   for (let i = 0; i < 3; i++) if (r.mySigni[i] && r.opSigni[2 - i] && Math.abs(r.mySigni[i].l - r.opSigni[2 - i].l) > 1) ng.push(`ゾーン${i + 1}の正面が上下でずれる（${r.mySigni[i].l} / ${r.opSigni[2 - i].l}）`);
   if (!(r.op && r.op.l >= opMax)) ng.push(`相手のフリーゾーンが右端でない（${r.op?.l} < ${opMax}）`);

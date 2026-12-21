@@ -1227,13 +1227,38 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
     </div>
   );
 
-  const freeZoneSpacer = <div aria-hidden style={{ width: freeZoneW, height: freeZoneH, flexShrink: 0 }} />;
+  // 登録者数カウンター（にじさんじシリーズ用）。フリーゾーンの反対側の端に置く。
+  // 🔴2026-12-21（ユーザー報告）＝両端は**同じ幅の枠を1つずつ**＝シグニゾーン２が画面の中心に来る（旧＝片側に空きが2つあり左へずれた）。
+  const subscriberSlot = (() => {
+    const subCnt = state.subscriber_count ?? 0;
+    if (subCnt === 0) return <div style={{ width: freeZoneW, flexShrink: 0 }} />;
+    return (
+      <div style={{
+        width: freeZoneW, height: freeZoneH, borderRadius: 6, flexShrink: 0,
+        border: '1px solid #cc77dd',
+        backgroundColor: 'rgba(100,40,120,0.45)',
+        display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+        gap: 2,
+      }}>
+        <div style={{ fontSize: 7, color: '#dd99ee', fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2 }}>
+          登録者数
+        </div>
+        <div style={{
+          fontSize: subCnt >= 1000 ? 10 : 12,
+          color: '#ffffff', fontWeight: 'bold', textAlign: 'center',
+        }}>
+          {subCnt.toLocaleString()}
+        </div>
+        <div style={{ fontSize: 7, color: '#cc88ee' }}>万人</div>
+      </div>
+    );
+  })();
 
   const signiRow = (
     <div style={{ display: 'flex', gap: 5, alignItems: 'flex-start', justifyContent: 'center' }}>
       {/* 🆕2026-12-21（ユーザー要望）＝相手のフリーゾーンは右端（向かい合って座ったときの相手の左手側＝自分の左端と点対称）。 */}
-      {/*   反対側には同じ幅の空きを置く＝自分と相手のシグニゾーンが上下でまっすぐ並ぶ（正面がずれない）。 */}
-      {isMe ? freeZoneSlot : freeZoneSpacer}
+      {/*   反対側には同じ幅の登録者数の枠を置く＝自分と相手のシグニゾーンが上下でまっすぐ並ぶ（正面がずれない）。 */}
+      {isMe ? freeZoneSlot : subscriberSlot}
       {displaySigni.map((s, i) => {
         const rawIdx = isMe ? i : (rawSigni.length - 1 - i);
         return (
@@ -1266,32 +1291,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
           </div>
         );
       })}
-      {isMe ? freeZoneSpacer : freeZoneSlot}
-      {/* 登録者数カウンター（にじさんじシリーズ用） */}
-      {(() => {
-        const subCnt = state.subscriber_count ?? 0;
-        if (subCnt === 0) return <div style={{ width: freeZoneW, flexShrink: 0 }} />;
-        return (
-          <div style={{
-            width: freeZoneW, height: freeZoneH, borderRadius: 6, flexShrink: 0,
-            border: '1px solid #cc77dd',
-            backgroundColor: 'rgba(100,40,120,0.45)',
-            display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-            gap: 2,
-          }}>
-            <div style={{ fontSize: 7, color: '#dd99ee', fontWeight: 'bold', textAlign: 'center', lineHeight: 1.2 }}>
-              登録者数
-            </div>
-            <div style={{
-              fontSize: subCnt >= 1000 ? 10 : 12,
-              color: '#ffffff', fontWeight: 'bold', textAlign: 'center',
-            }}>
-              {subCnt.toLocaleString()}
-            </div>
-            <div style={{ fontSize: 7, color: '#cc88ee' }}>万人</div>
-          </div>
-        );
-      })()}
+      {isMe ? subscriberSlot : freeZoneSlot}
     </div>
   );
 
