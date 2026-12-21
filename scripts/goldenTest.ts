@@ -100355,6 +100355,18 @@ test('2026-12-16 CPU観戦のログ：行為者の分かる行は host（A）か
   ok(/const mirrorIo = \{[\s\S]*?appendLogs:/.test(src), '🔴鏡の席の書き込みがログの席を戻していない');
 }));
 
+test('2026-12-21 CPU観戦のログ：engine の本文も host（A）の視点へ揃える（報告 68779c9b＝B の《バニシング》で A のトラッシュへ行った札が「相手のトラッシュへ」）', () => {
+  const { io, logs } = createHeadlessIo({ commit: async () => ({ error: null }), fetchState: async () => ({ data: null, error: null }), remove: async () => ({ error: null }) } as never, [], 'HOST');
+  io.appendLogs(['相手のトラッシュへ：《コードイート　ケチャ》'], { actor: 'GUEST', perspective: true });
+  eq(logs.at(-1), '自分のトラッシュへ：《コードイート　ケチャ》', '🔴B（guest）の効果の本文が B の視点のまま＝観戦（A の視点）で持ち主が逆に読める');
+  io.appendLogs(['相手のトラッシュへ：《X》'], { actor: 'HOST', perspective: true });
+  eq(logs.at(-1), '相手のトラッシュへ：《X》', 'host の効果はそのまま');
+  io.appendLogs(['相手のトラッシュへ：《X》'], { actor: 'GUEST' });
+  eq(logs.at(-1), '相手のトラッシュへ：《X》', '本文の視点が書いてない行（perspective なし）は触らない');
+  io.appendLogs(['[自分] 《相手ルリグ全員タマに憧れてる説》 の【起】効果'], { actor: 'GUEST', perspective: true });
+  eq(logs.at(-1), '[相手] 《相手ルリグ全員タマに憧れてる説》 の【起】効果', '[ で始まる行は本文を入れ替えず行頭だけ揃える・カード名は触らない');
+});
+
 test('§5.6 C-12 ピース応答窓で CPU が応答する（窓を閉じる口が無いなら応答しない）', () => withSavedCursor(() => {
   // 🔴**この窓は応答側のクライアントが閉じる**＝`performCutinUse` のピース枝は
   //   **支払い→効果→最新盤面の読み直し→応答完了フラグ**の順に進む（`completePieceCutinResponseAfterEffects`）。

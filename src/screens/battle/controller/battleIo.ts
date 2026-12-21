@@ -1,6 +1,6 @@
 import type { BattleStateRow } from '../../../types';
 import type { BattlePersist } from './persist';
-import { splitLogActor } from '../logPerspective';
+import { splitLogActor, toWriterPerspective } from '../logPerspective';
 
 /**
  * 🆕**実行関数の I/O 口**（§5.7 `S-5c` 第2段・2026-09-18）。
@@ -46,7 +46,11 @@ export function createHeadlessIo(persist: BattlePersist, initialLogs: readonly s
       //   **書いた席から見た表記**（ヘッドレスでは CPU の相手の席＝席ごとに変わる）。観戦は [自分]＝A（host）と読むので、
       //   行為者（`opts.actor`）が分かる行は host から見た表記に揃える。⚠本文は触らない（不変条件の検査が読む）。
       appendLogs: (lines, opts) => { logs.push(...lines.map(l => {
-        const text = splitLogActor(l).text;
+        const { side, text: raw } = splitLogActor(l);
+        // 🆕2026-12-21（CPU観戦の報告 `68779c9b`＝B の《バニシング》で A のトラッシュへ行った札が「相手のトラッシュへ」と出た）＝
+        //   engine の本文は**効果の持ち主の視点**＝観戦は host（A）の視点で読むので、持ち主が host でなければ入れ替える
+        //   （対戦画面の `appendBattleLogs` が書き手の視点へ揃えるのと同じ `toWriterPerspective`。`[` で始まる行は触らない）。
+        const text = hostId && opts?.perspective && opts.actor && side === null ? toWriterPerspective(raw, opts.actor, hostId) : raw;
         if (!hostId || !opts?.actor || !/^\[(自分|相手)\]/.test(text)) return text;
         return `${opts.actor === hostId ? '[自分]' : '[相手]'}${text.slice('[自分]'.length)}`;
       })); },
