@@ -2049,6 +2049,12 @@ export interface PlayerState {
    * ⚠解決のあいだだけ置く＝盤面に残さない（残すと別の効果の `CHOOSE` が古い宣言を読む）。
    */
   declared_modes?: string[];
+  /**
+   * 🆕2026-12-21 §5.3 `O-601`（RULES `R-104`）＝**複数のモードを選んだときに、処理を始める前に宣言した各モードの対象**
+   * （キー＝選んだモードの並びの番号・値＝選んだカード）。`INTERNAL_DECLARE_MODE_TARGET` が書き、
+   * そのモードの本体（`INTERNAL_PREANSWERED_MODE_TARGET`）が読んで消す＝解決のあいだだけ置く。
+   */
+  declared_mode_targets?: Record<string, string[]>;
   // このターンにアーツを使用したか（「このターンにあなたがアーツを使用していた場合」WX25-P1-106）。ターン境界でリセット
   turn_arts_used?: boolean;
   turn_arts_used_names?: string[];
@@ -2418,6 +2424,12 @@ export type PendingInteractionDef =
        * ⚠**候補からは外さない**（原文が対象に取れる札は見せる）＝「選べるが決定できない」で表現する。
        */
       unplaceableCards?: string[];
+      /**
+       * 🆕2026-12-21 §5.3 `O-601`＝**モードの対象の宣言**（処理を始める前に全モードの対象を選ぶ）。
+       * 立っていたら `resumeSelectTarget` は `thenAction` を行わず、選んだカードを `declared_mode_targets[slot]` へ記録して続きへ進む
+       * （`thenAction` は画面の見出しと CPU の選び方のために本来の処理のまま残す）。
+       */
+      declareModeSlot?: string;
     }
   | {
       type: 'SEARCH';

@@ -137,7 +137,7 @@ miss = 各ソース行について、その行の門から来る live カード�
   effectEngine.ts:5539 <fn:cardHasCrossIcon> return /^《クロスアイコン》(?!を持つ)/.test(card?.EffectText ?? '');
   effectEngine.ts:5547 <fn:cardHasAbilityIcon> const txt = card.EffectText ?? '';
   effectEngine.ts:5573 <fn:getCrossConditionText> const m = card?.EffectText?.match(/^《クロスアイコン》([^【]+)/);
-  effectExecutor.ts:11821 <fn:execGainBond> const names = declareNamePoolOf(ctx.cardMap, pool, c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, '')))
+  effectExecutor.ts:11863 <fn:execGainBond> const names = declareNamePoolOf(ctx.cardMap, pool, c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, '')))
   execStubPart1.ts:1496 <INTERNAL_DECLARE_DECK_TOP_ICON> const actualDDT = (cardDDT?.EffectText ?? '').includes(`《${specDDT.icon}アイコン》：`);
   execStubPart2.ts:5089 <INTERNAL_LAYER_COPY_APPLY> const targetTxtILCA = (targetCardILCA?.EffectText ?? '') + ' ' + (targetCardILCA?.BurstText ?? '');
   execUtils.ts:576 <fn:countFromZone> sum + ((cardOf(cardMap, cardNum)?.EffectText ?? '').match(/《レイヤーアイコン》\s*【/g) ?? []).length, 0)

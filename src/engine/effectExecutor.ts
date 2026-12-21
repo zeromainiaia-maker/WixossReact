@@ -8760,6 +8760,45 @@ function chooseOptionsForCount<T extends { available: boolean; gateOk: boolean; 
   });
 }
 
+/**
+ * 🆕2026-12-21 §5.3 `O-601`（RULES `R-104`・総合ルール「対象」＝1つの能力で複数の対象を選ぶときは、処理を始める直前に全部同時に選ぶ。
+ *   ただし「その後」があればそこまで処理してから選ぶ／公式FAQ `WX05-081`）。
+ * - `INTERNAL_DECLARE_MODE_TARGET`＝いまの盤面でそのモードを試しに解決し、**最初の対象選択**をそのまま聞く（選んだら記録するだけ）。
+ *   候補が無い＝対象にできるものが無い＝何も宣言しない（[]）。最初の対話が対象選択でない＝宣言の形でない＝宣言しない（本体で普通に聞く）。
+ * - `INTERNAL_PREANSWERED_MODE_TARGET`＝本体を行い、最初の対象選択を宣言した対象で答える（いまも候補にあるものだけ＝場を離れた等は何も起きない）。
+ */
+function execModeTargetStub(stub: StubAction & { modeSlot: string; modeInner: EffectAction }, ctx: ExecCtx): ExecResult {
+  const slot = stub.modeSlot;
+  const declared = { ...(ctx.ownerState.declared_mode_targets ?? {}) };
+  // 🔴**試すのは最初の手順だけ**＝対象にできるものが無いとき、モード全体を試すと次の「手札を１枚捨てる」等の選択を宣言と取り違える（`WX17-003`①）。
+  let lead: EffectAction = stub.modeInner;
+  while (lead.type === 'SEQUENCE' && (lead as SequenceAction).steps.length > 0) lead = (lead as SequenceAction).steps[0];
+  if (stub.id === 'INTERNAL_DECLARE_MODE_TARGET') {
+    const base: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_mode_targets: { ...declared, [slot]: [] } } };
+    const trial = executeAction(lead, { ...base, logs: [] });
+    if (trial.done) return done(base);
+    if (trial.pending.type !== 'SELECT_TARGET' || trial.pending.opponentResponds) {
+      const { [slot]: _drop, ...rest } = declared;
+      return done({ ...ctx, ownerState: { ...ctx.ownerState, declared_mode_targets: Object.keys(rest).length ? rest : undefined } });
+    }
+    return needsInteraction(base, { ...trial.pending, continuation: undefined, declareModeSlot: slot });
+  }
+  const ans = declared[slot];
+  if (!ans) return executeAction(stub.modeInner, ctx);
+  const { [slot]: _used, ...rest } = declared;
+  const cur: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_mode_targets: Object.keys(rest).length ? rest : undefined } };
+  // いま最初の手順に対象が無い＝宣言で答える対話は出ない（この後の対話は本体の普通の選択）。
+  if (executeAction(lead, { ...cur, logs: [] }).done) return executeAction(stub.modeInner, cur);
+  const r = executeAction(stub.modeInner, cur);
+  if (r.done || r.pending.type !== 'SELECT_TARGET' || r.pending.opponentResponds || r.pending.declareModeSlot) return r;
+  const pend = r.pending;
+  const pick = ans.filter(n => pend.candidates.includes(n));
+  const lost = ans.filter(n => !pend.candidates.includes(n));
+  const after: ExecCtx = { ...cur, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs,
+    lastProcessedCards: r.lastProcessedCards, storedTargetCards: r.storedTargetCards ?? cur.storedTargetCards };
+  return resumeSelectTarget(pick, pend, lost.length ? addLog(after, `宣言した対象のうち${lost.length}枚はもう対象にできない（その分は何も起きない）`) : after);
+}
+
 function execChoose(a: ChooseAction, ctx: ExecCtx): ExecResult {
   // 🆕`noRepeat`＝「まだ選んでいないもの１つを選ぶ」（`WXDi-P11-003-E1-GRANT`）。
   //   🔑記録キーは **実行時に組み立てる**（live JSON には `noRepeat` しか入れない）＝
@@ -8780,7 +8819,10 @@ function execChoose(a: ChooseAction, ctx: ExecCtx): ExecResult {
           freezeStoredTargets(ch.action, ctx),
           { type: 'STUB', id: 'INTERNAL_MARK_CHOICE_TAKEN', value: `${noRepeatKeyBase}:${ch.choiceId}` } as StubAction,
         ] } as SequenceAction as EffectAction)
-      : freezeStoredTargets(ch.action, ctx),
+      : ch.declareTarget
+        // 🆕2026-12-21 §5.3 `O-601`＝複数のモードを選んだら、このモードの対象を処理の前に宣言する（`resumeChoose`）。
+        ? ({ type: 'SEQUENCE', steps: [freezeStoredTargets(ch.action, ctx)], declareFirstTarget: true } as SequenceAction as EffectAction)
+        : freezeStoredTargets(ch.action, ctx),
     available: (ch.condition ? evalCondition(ch.condition, ctx) : true)
       && !(a.noRepeat && takenChoiceKeys.includes(`${noRepeatKeyBase}:${ch.choiceId}`))
       // 🆕2026-09-28＝実行できない肢は選べない（`choiceExecutable`）。
@@ -13790,6 +13832,10 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       //   （置換の列挙・適用と同じ場所に閉じておく／`execStubPart*` は effectExecutor を
       //     import できない＝循環参照になるため）。
       const stub = action as StubAction;
+      // 🆕2026-12-21 §5.3 `O-601`（RULES `R-104`）＝複数のモードを選んだときの「対象の宣言」と、宣言した対象での本体。
+      if (stub.id === 'INTERNAL_DECLARE_MODE_TARGET' || stub.id === 'INTERNAL_PREANSWERED_MODE_TARGET') {
+        return execModeTargetStub(stub as StubAction & { modeSlot: string; modeInner: EffectAction }, ctx);
+      }
       if (stub.id === 'INTERNAL_COMMIT_SUCCESS_USAGE') {
         const effectId = (stub as SuccessUsageMarkerStub).successUsageEffectId;
         return commitSuccessfulUsage(done(ctx), effectId);
@@ -13988,6 +14034,12 @@ function resumeSelectTargetImpl(
 ): ExecResult {
   // UI外から過剰な件数が渡っても、宣言された最大選択数を超えて処理しない。
   selected = selected.slice(0, pending.count);
+  // 🆕2026-12-21 §5.3 `O-601`＝モードの対象の宣言＝記録して続きへ（本来の処理は本体で行う）。
+  if (pending.declareModeSlot !== undefined) {
+    const picked = selected.filter(n => pending.candidates.includes(n));
+    const rec: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, declared_mode_targets: { ...(ctx.ownerState.declared_mode_targets ?? {}), [pending.declareModeSlot]: picked } } };
+    return pending.continuation ? executeAction(pending.continuation, rec) : done(rec);
+  }
   // totalPowerMax: 選択カードの実効パワー合計が上限を超えないよう保証（超過分は順に切り捨て）
   if (pending.totalPowerMax !== undefined) {
     const powers = pending.candidatePowers ?? {};
@@ -14690,15 +14742,20 @@ function resumeChooseImpl(
     return done(ctx);
   }
   // 複数選択時はSEQUENCEとして実行
-  // 🆕2026-12-21（公式FAQ `WX05-081`）＝モードの先頭の「対象の宣言」（`declarePrefix`）は全モードぶんを本体より先に行う。
-  const declareSplit = (act: EffectAction): [EffectAction[], EffectAction[]] => {
+  const declareSplit = (act: EffectAction, idx: number): [EffectAction[], EffectAction[]] => {
     const sq = act as import('../types/effects').SequenceAction;
-    if (sq.type !== 'SEQUENCE' || !sq.declarePrefix) return [[], [act]];
-    return [sq.steps.slice(0, sq.declarePrefix), sq.steps.slice(sq.declarePrefix)];
+    // 🆕2026-12-21 §5.3 `O-601`（RULES `R-104`）＝「対象とし」で始まるモードは、全モードの処理の前に対象を宣言する（1つだけ選んだら同じ結果＝そのまま）。
+    if (sq.type === 'SEQUENCE' && sq.declareFirstTarget) {
+      const inner: EffectAction = sq.steps.length === 1 ? sq.steps[0] : { type: 'SEQUENCE', steps: sq.steps } as import('../types/effects').SequenceAction;
+      if (opts.length === 1) return [[], [inner]];
+      return [[{ type: 'STUB', id: 'INTERNAL_DECLARE_MODE_TARGET', modeSlot: String(idx), modeInner: inner } as unknown as EffectAction],
+        [{ type: 'STUB', id: 'INTERNAL_PREANSWERED_MODE_TARGET', modeSlot: String(idx), modeInner: inner } as unknown as EffectAction]];
+    }
+    return [[], [act]];
   };
   const combinedAction: import('../types/effects').EffectAction = opts.length === 1
-    ? opts[0].action
-    : ({ type: 'SEQUENCE', steps: [...opts.flatMap(o => declareSplit(o.action)[0]), ...opts.flatMap(o => declareSplit(o.action)[1])] } as import('../types/effects').SequenceAction);
+    ? declareSplit(opts[0].action, 0)[1][0]
+    : ({ type: 'SEQUENCE', steps: [...opts.flatMap((o, i) => declareSplit(o.action, i)[0]), ...opts.flatMap((o, i) => declareSplit(o.action, i)[1])] } as import('../types/effects').SequenceAction);
   const result = executeAction(combinedAction, ctx);
   if (!result.done) {
     // ネストしたインタラクション（SELECT_TARGET 等）の continuation に外側の continuation を合成

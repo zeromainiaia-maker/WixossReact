@@ -85,7 +85,7 @@ live JSON の STUB id 種類 : 605（総ノード 3989 件）
         消費: src\screens\battle\signiDamageGate.ts:21
      1件   1枚  CLASS_EFFECT_LEVEL_AS
         カード: WX26-P2-019
-        消費: src\engine\effectExecutor.ts:13854
+        消費: src\engine\effectExecutor.ts:13900
      1件   1枚  DAMAGE_NOT_REPLACEABLE
         カード: WX26-P2-058
         消費: src\engine\effectEngine.ts:7919
@@ -115,10 +115,10 @@ live JSON の STUB id 種類 : 605（総ノード 3989 件）
         消費: src\engine\effectEngine.ts:9049
      1件   1枚  GUARD_ALT_HAND_REPLACE
         カード: WX24-P4-026
-        消費: src\engine\effectExecutor.ts:12879
+        消費: src\engine\effectExecutor.ts:12921
      1件   1枚  HOLOGRAPH_REVEAL_REPLACE
         カード: WX16-004
-        消費: src\engine\effectExecutor.ts:12881
+        消費: src\engine\effectExecutor.ts:12923
      1件   1枚  INFECTED_NO_UP
         カード: WX19-077
         消費: src\engine\effectEngine.ts:6967

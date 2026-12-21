@@ -104,7 +104,52 @@ export function fillSourceTextPayloads(card: CardData, effects: readonly { effec
     stampGainedByOwnContinuous(e, card, stats);
     stampNoNewGain(e, card, stats);
     stampConditionAtResolution(e, card, stats);
+    stampModeTargetDeclare(e, card, stats);
   }
+}
+
+/**
+ * 🆕2026-12-21 §5.3 `O-601`（RULES `R-104`）＝「以下のNつから〜選ぶ」の各モードのうち、**「対象とし」で始まるモード**に `declareTarget` を刻む。
+ *   総合ルール「対象」＝1つの能力で複数の対象を選ぶときは処理を始める直前に全部同時に選ぶ（「その後」があればそこまで処理してから）。
+ *   公式FAQ `WX05-081`＝1つ目のモードでトラッシュに置いたシグニは2つ目のモードの対象にならない。
+ *   ⚠刻むのは、対象の句より前に「、」「。」（先に行う処理・「その後」・「〜とき、」の遅れて起きる効果）が無いモードだけ＝
+ *   それ以外は本体のなかで普通に選ぶ（先に処理があるモードの最初の対話は対象選択とは限らない）。
+ *   ⚠判定は**アビリティブロック**。`CHOOSE` の k 番目＝ブロックの k 番目の「以下の〜選ぶ」・肢の数が合うときだけ。冪等。
+ */
+export const MODE_HEAD_RE = /以下(?:の[２-９2-9]つ)?から[^。①]*?選ぶ。/g;
+export function modeTargetDeclarable(modeText: string): boolean {
+  const m = /対象と?し|対象する/.exec(modeText);
+  if (!m) return false;
+  return !/[、。]/.test(modeText.slice(0, m.index));
+}
+export function stampModeTargetDeclare(e: { effectId: string }, card: CardData, stats?: Record<string, number>): boolean {
+  const block = abilityBlockTextOf(card, e.effectId) ?? '';
+  const heads = [...block.matchAll(MODE_HEAD_RE)];
+  if (heads.length === 0) return false;
+  const modeLists = heads.map((h, k) => {
+    const end = k + 1 < heads.length ? heads[k + 1].index : block.length;
+    return block.slice(h.index! + h[0].length, end).split(/[①②③④⑤⑥⑦⑧]/).slice(1).map(x => x.trim());
+  });
+  let k = 0, hit = false;
+  const walk = (node: unknown): void => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) { for (const x of node) walk(x); return; }
+    const o = node as Record<string, unknown>;
+    if (o.type === 'CHOOSE' && Array.isArray(o.choices) && !o.opponentResponds) {
+      const modes = modeLists[k++];
+      const choices = o.choices as Record<string, unknown>[];
+      if (modes && modes.length === choices.length) {
+        choices.forEach((ch, i) => {
+          if (modeTargetDeclarable(modes[i])) { if (!ch.declareTarget) { ch.declareTarget = true; hit = true; } }
+          else if (ch.declareTarget) { delete ch.declareTarget; hit = true; }
+        });
+      }
+    }
+    for (const v of Object.values(o)) walk(v);
+  };
+  walk(e);
+  if (hit && stats) stats.modeTargetDeclare = (stats.modeTargetDeclare ?? 0) + 1;
+  return hit;
 }
 
 /**

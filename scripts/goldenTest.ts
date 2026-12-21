@@ -6373,6 +6373,10 @@ function exactDeckCtx(deck: string[], sourceCardNum: string): ExecCtx {
   return ctx;
 }
 
+/** 🆕2026-12-21 §5.3 `O-601`＝build の後段が live にだけ刻む印（`declareTarget`）を外した写し＝parser／manualEffects の出力と突き合わせる用。 */
+function dropBuildStamps<T>(x: T): T {
+  return JSON.parse(JSON.stringify(x, (k, v) => (k === 'declareTarget' ? undefined : v))) as T;
+}
 function ctxAfter(result: ExecResult, base: ExecCtx): ExecCtx {
   return {
     ...base,
@@ -16037,7 +16041,8 @@ test('§6.3 K トリップワイヤ: manualEffects.ts の定義が live JSON に
         //   ⚠**届いていること自体は別の golden が assert する**（`O-199` のアンコール／ベット段階の
         //     各テストが live payload 経由で見ている）＝
         //     ここで除外しても「重ねが切れたら誰も気づかない」にはならない。
-        if (PRINTED_COST_KEYS.has(k) || k === 'appearanceCondition') continue;
+        // 🆕2026-12-21 §5.3 `O-601`＝`declareTarget`（モードの対象の宣言）も build の後段（`stampModeTargetDeclare`）が原文から刻む。
+        if (PRINTED_COST_KEYS.has(k) || k === 'appearanceCondition' || k === 'declareTarget') continue;
         walk((o as Record<string, unknown>)[k], `${pre}.${k}`);
       }
       else out.push(`${pre}=${JSON.stringify(o)}`);
@@ -29932,7 +29937,7 @@ test('状態条件第4波（続き252 Claude 是正）: 誤合成フィルタ除
   for (const card of ['WX05-052','WX05-073','WX16-036','WX24-P2-064','WDK05-T11']) {
     const fresh = parseCardEffects(cardMap.get(card)!);
     const cur = effectsMap.get(card)!;
-    eq(JSON.stringify(fresh.map(e=>e.action)), JSON.stringify(cur.map(e=>e.action)), `${card}: fresh==curated (action)`);
+    eq(JSON.stringify(fresh.map(e=>e.action)), JSON.stringify(cur.map(e=>dropBuildStamps(e.action))), `${card}: fresh==curated (action)`);
   }
 });
 test('LAST_PROCESSED_SHARES_COLOR_WITH_LRIG: lastProcessed が指定 owner のセンタールリグと共通色でのみ true', () => {
@@ -47333,7 +47338,7 @@ test('task12(lxx) Batch E regression: 構造化済み GRANT_EFFECT の内側を�
     for (const cardNum of ['WX24-P4-029', 'WX25-CP1-067']) {
       const fresh = parseCardEffects(cardMap.get(cardNum)!);
       const live = effectsMap.get(cardNum)!;
-      eq(JSON.stringify(fresh), JSON.stringify(live), `${cardNum}: fresh は curated と一致`);
+      eq(JSON.stringify(fresh), JSON.stringify(dropBuildStamps(live)), `${cardNum}: fresh は curated と一致`);
       ok(JSON.stringify(fresh).includes('"type":"GRANT_EFFECT"'), `${cardNum}: GRANT_EFFECT を維持`);
       ok(!JSON.stringify(fresh).includes('GRANT_ABILITY_INNER_TEXT'), `${cardNum}: 内側を STUB へ退化させない`);
     }
@@ -69746,7 +69751,7 @@ test('O-188 第6バッチ: 3効果が selectionConstraint.groups で群ごと1�
     const fromManual = merged.find(e => e.effectId === effectId)!;
     const fromLive = (effectsMap.get(cardNum) ?? []).find(e => e.effectId === effectId)!;
     ok(!!fromManual && !!fromLive, `${effectId}: manual 由来と live の両方に存在する`);
-    eq(JSON.stringify(fromLive), JSON.stringify(fromManual),
+    eq(JSON.stringify(dropBuildStamps(fromLive)), JSON.stringify(fromManual),
       `${effectId}: live が manualEffects.ts と一致する（syncManualLive 済み）`);
     eq(fromManual.parseStatus, 'MANUAL', `${effectId}: parseStatus は MANUAL（manual-fields ゲート）`);
     return fromManual;
@@ -107394,6 +107399,106 @@ test('WX05-081 リバイブ・フレア＝②の対象は①の前に取る（�
     const st2 = drive(executeEffect(eff, c2), c2, cands => cands[0]);
     eq(st2.field.signi.filter(Boolean).length, 0, 'センタールリグの条件を満たさない＝出さない');
   }
+}));
+
+// 2026-12-21 §5.3 `O-601`（RULES `R-104`・総合ルール「対象」）＝複数のモードを選んだら、全モードの対象を処理を始める前に選ぶ。
+//   宣言した対象が前のモードで場を離れたら、後ろのモードは別の対象へ移らず何も起きない。旧＝後ろのモードを前のモードの処理のあとに選ばせていた。
+test('O-601 複数のモードの対象は処理の前に選ぶ（WX05-059・WX14-004・WX05-081）', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const plainSigni = (f: (c: CardData) => boolean) => [...cm.values()].filter(c => isSigni(c) && ['', '-'].includes((c.EffectText ?? '').trim()) && !(effectsMap.get(c.CardNum) ?? []).length && f(c)).map(c => c.CardNum);
+  const lowP = plainSigni(c => Number(c.Power) > 0 && Number(c.Power) <= 3000), midP = plainSigni(c => Number(c.Power) >= 5000 && Number(c.Power) <= 10000);
+  const runModes = (cardNum: string, setup: (c: ReturnType<typeof mkCtx>) => void, modes: string[], answers: string[][]) => {
+    const eff = effectsMap.get(cardNum)!.find(e => e.effectType === 'ACTIVATED')!;
+    const c = mkCtx({}, {}, cardNum);
+    setup(c);
+    c.ownerState = { ...c.ownerState, declared_modes: modes };
+    let r = executeEffect(eff, c), ctx = c; const prompts: string[][] = [];
+    for (let i = 0; i < 12 && !r.done; i++) {
+      const pd = r.pending as { type: string; candidates?: string[]; declareModeSlot?: string };
+      const nc = ctxAfter(r, ctx);
+      if (pd.type === 'SELECT_TARGET') { prompts.push([...(pd.candidates ?? [])]); const ans = answers[prompts.length - 1] ?? []; r = resumeSelectTarget(ans, r.pending as never, nc); }
+      else if (pd.type === 'SELECT_SIGNI_ZONE') r = resumeSelectSigniZone(nc.ownerState.field.signi.findIndex(z => !z || z.length === 0), r.pending as never, nc);
+      else break;
+      ctx = nc;
+    }
+    return { st: finish(r, ctx), prompts };
+  };
+  // 刻み＝「対象とし」で始まるモードだけ（WX05-081 の①は「その後」の後＝刻まない）。
+  const ch081 = (effectsMap.get('WX05-081')![0].action as { choices: { declareTarget?: boolean }[] }).choices;
+  eq(JSON.stringify(ch081.map(x => !!x.declareTarget)), '[false,true]', '🔴WX05-081 の刻み（①は「その後」の後・②は宣言）');
+  // 🔴画面は起動時に manualEffects を live へ重ね直す（`buildEffectsMap`）＝そこで印が消えると画面でだけ宣言が効かない（実機で発覚）。
+  for (const cn of ['WX05-081', 'WX05-059', 'WX14-004']) {
+    const rt = buildEffectsMap([{ ...cm.get(cn)!, effects: effectsMap.get(cn)! }]).get(cn)!;
+    const marks = (es: CardEffect[]) => JSON.stringify(es.filter(e => (e.action as { type?: string }).type === 'CHOOSE').map(e => (e.action as { choices: { declareTarget?: boolean }[] }).choices.map(x => !!x.declareTarget)));
+    eq(marks(rt), marks(effectsMap.get(cn)!), `🔴${cn}：画面の組み立て（buildEffectsMap）で印が消えた`);
+  }
+  // WX05-059《延命の選択》＝①パワー3000以下をバニッシュ ②パワー10000以下（センタールリグがレベル4以上の赤）。
+  const A = lowP[0], B = midP[0];
+  const setup059 = (c: ReturnType<typeof mkCtx>) => {
+    c.ownerState = { ...c.ownerState, field: { ...c.ownerState.field, lrig: ['WX01-003'] } };
+    c.otherState = { ...c.otherState, field: { ...c.otherState.field, signi: [[A], [B], null] } };
+  };
+  {
+    const { st, prompts } = runModes('WX05-059', setup059, ['c0', 'c1'], [[A], [A]]);
+    eq(prompts.length, 2, '🔴対象を選ぶのは処理の前の2回だけ（本体では聞かない）');
+    eq(JSON.stringify(prompts[1]), JSON.stringify([A, B]), '🔴②の候補が①の処理の前の盤面でない（①でバニッシュされる A が入る）');
+    eq(JSON.stringify(st.otherState.field.signi.map(z => z?.[0] ?? null)), JSON.stringify([null, B, null]), '🔴②が①でバニッシュされた対象の代わりに B を選び直した');
+  }
+  {
+    const { st } = runModes('WX05-059', setup059, ['c0', 'c1'], [[A], [B]]);
+    eq(st.otherState.field.signi.filter(Boolean).length, 0, '別々に宣言すれば両方バニッシュ');
+  }
+  // WX17-003＝「以下から２つまで選ぶ。同じ選択肢を２回選んでもよい」＝同じモードを2回選んでも、それぞれの対象を処理の前に選ぶ。
+  {
+    const id0 = (effectsMap.get('WX17-003')!.find(e => (e.action as { type?: string }).type === 'CHOOSE')!.action as { choices: { choiceId: string }[] }).choices[0].choiceId;
+    const { st, prompts } = runModes('WX17-003', setup059, [id0, id0], [[A], [B]]);
+    eq(st.otherState.field.signi.filter(Boolean).length, 0, '宣言した2体が両方手札に戻る（手札を捨てる選択は処理のなかで聞く）');
+    eq(JSON.stringify(prompts.slice(0, 2)), JSON.stringify([[A, B], [A, B]]), '🔴同じモードの2回目の対象を1回目の処理のあとに選ばせた');
+  }
+  // WX14-004《炎竜毒蛇》＝「対象とし」で始まる①④だけ刻む（②③は「すべて」）。
+  const ch004 = (effectsMap.get('WX14-004')!.find(e => e.effectType === 'ACTIVATED')!.action as { choices: { choiceId: string; declareTarget?: boolean }[] }).choices;
+  eq(JSON.stringify(ch004.map(x => !!x.declareTarget)), '[true,false,false,true]', 'WX14-004 の刻み＝①④');
+}));
+
+// 2026-12-21 §5.3 `O-601`＝印の付いた複数モードの効果を全部、実際に動かす（2つのモードの組を総当たり）。
+//   ①宣言の対話は必ず全モードの本体より前 ②手札を捨てる等の選択を「対象の宣言」として先に聞かない ③最後まで解決し、宣言の記録が盤面に残らない。
+test('O-601 複数モードの全数＝宣言が先・宣言でない選択を混ぜない・記録が残らない', () => withSavedCursor(() => {
+  const bad: string[] = []; let pairs = 0, declared = 0; const cards = new Set<string>();
+  for (const [cn, effs] of effectsMap) for (const eff of effs) {
+    const a = eff.action as { type?: string; choose_count?: number; choices?: { choiceId: string; declareTarget?: boolean }[] };
+    if (a?.type !== 'CHOOSE' || (a.choose_count ?? 1) < 2 || !a.choices?.some(c => c.declareTarget)) continue;
+    for (const rich of [false, true]) for (let i = 0; i < a.choices.length; i++) for (let j = i + 1; j < a.choices.length; j++) {
+      const pair = [a.choices[i], a.choices[j]];
+      if (!pair.some(c => c.declareTarget)) continue;
+      pairs++; cards.add(cn);
+      const c = mkCtx({}, {}, cn);
+      c.effectsMap = effectsMap;
+      if (rich) {
+        const sg = [...cardMap.values()].filter(x => isSigni(x) && Number(x.Power) > 0 && Number(x.Power) <= 5000).map(x => x.CardNum);
+        const side = (st: PlayerState, k: number, lrig: string): PlayerState => ({ ...st, hand: sg.slice(k, k + 5), energy: sg.slice(k + 5, k + 9), trash: sg.slice(k + 9, k + 16),
+          deck: sg.slice(k + 16, k + 36), field: { ...st.field, lrig: [lrig], signi: [[sg[k + 40]], [sg[k + 41]], null] } });
+        c.ownerState = side(c.ownerState, 0, 'WX01-003'); c.otherState = side(c.otherState, 60, 'WX02-004');
+      }
+      c.ownerState = { ...c.ownerState, declared_modes: pair.map(x => x.choiceId) };
+      try {
+        let r = executeAction(eff.action, c), ctx = c, bodySeen = false;
+        for (let n = 0; n < 30 && !r.done; n++) {
+          const pd = r.pending as { type: string; candidates?: string[]; count?: number; targetScope?: string; declareModeSlot?: string };
+          if (pd.declareModeSlot !== undefined) {
+            declared++;
+            if (bodySeen) bad.push(`${eff.effectId}[${i},${j}] 本体のあとに宣言`);
+            if (/hand/.test(pd.targetScope ?? '')) bad.push(`${eff.effectId}[${i},${j}] 手札の選択を宣言にした（${pd.targetScope}）`);
+          } else bodySeen = true;
+          const nc = ctxAfter(r, ctx);
+          if (pd.type !== 'SELECT_TARGET') { r = finish(r, ctx) as typeof r; break; }
+          r = resumeSelectTarget((pd.candidates ?? []).slice(0, pd.count ?? 1), r.pending as never, nc); ctx = nc;
+        }
+        if (r.ownerState.declared_mode_targets) bad.push(`${eff.effectId}[${i},${j}] 宣言の記録が残った`);
+      } catch (e) { bad.push(`${eff.effectId}[${i},${j}] 例外 ${(e as Error).message.slice(0, 60)}`); }
+    }
+  }
+  eq(bad.slice(0, 8).join(' / '), '', `🔴${bad.length}件`);
+  ok(cards.size >= 40 && declared >= 150, `空回りしていない（${cards.size}枚・${pairs}組・宣言${declared}回）`);
 }));
 void (async () => {
 for (const t of asyncTestQueue) {

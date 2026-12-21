@@ -3051,14 +3051,8 @@ export interface SequenceAction {
   steps: EffectAction[];
   /** Resolve all direct conditional gates from one incoming result snapshot. */
   snapshotLastProcessedForConditionals?: boolean;
-  /**
-   * 🆕2026-12-21（公式FAQ `WX05-081`《リバイブ・フレア》）＝**モードの選択肢の先頭 N ステップは「対象の宣言」**。
-   * 複数のモードを選んだとき、`resumeChoose` は**全モードの宣言を先に**行ってから本体を印刷順に行う
-   * （「2つ目のモードは【スペルカットイン】の使用を確認する前に対象とする」＝1つ目のモードで
-   * トラッシュに置いたカードは2つ目のモードの対象にならない）。宣言は `SELECT_TARGET_ONLY` → `STORE_LAST_PROCESSED_TARGETS`、
-   * 本体は `targetsStored` で受ける。1つだけ選んだときはそのまま順に行う（同じ結果）。
-   */
-  declarePrefix?: number;
+  /** 🆕2026-12-21 §5.3 `O-601`＝`execChoose` が `ChoiceOption.declareTarget` の肢を包む実行時の印（JSON には書かない）。 */
+  declareFirstTarget?: boolean;
 }
 
 /** 同じ action を count 回、インタラクションを含めて順番に解決する。 */
@@ -3190,6 +3184,12 @@ export interface ChoiceOption {
   label: string;
   action: EffectAction;
   condition?: Condition; // この選択肢を選べる条件（なければ常に選択可）
+  /**
+   * 🆕2026-12-21 §5.3 `O-601`（RULES `R-104`）＝このモードは「対象とし」で始まる（「その後」の後ではない）。
+   * 複数のモードを選んだとき、`resumeChoose` は**処理を始める前に**このモードの最初の対象選択を聞き、本体ではその対象を使う
+   * （その時点で対象にできなくなっていればその部分は何も起きない）。刻むのは `src/data/sourceTextPayloads.ts` の `stampModeTargetDeclare`（原文のモードを読む）。
+   */
+  declareTarget?: boolean;
 }
 
 // 条件によって異なるアクションを実行する（if/else）

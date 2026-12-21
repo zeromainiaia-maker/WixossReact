@@ -33131,8 +33131,37 @@ export function buildEffectsMap(cards: CardData[]): Map<string, CardEffect[]> {
       if (index !== 0) return effect.cost ? { ...effect, cost: restCost as typeof effect.cost } : effect;
       return { ...effect, cost: { ...restCost, ...printedRuntime } as typeof effect.cost };
     });
+    // 🆕2026-12-21 §5.3 `O-601`＝build の後段が live に刻む「モードの対象の宣言」（`ChoiceOption.declareTarget`）も重ね直す。
+    //   🔴`mergeManualEffects` が manual 側を勝たせると印が消える＝手書きのモードの効果（WX05-081 ほか）だけ画面で宣言が効かなかった
+    //   （golden は live をそのまま読むので気づかない＝実機で発覚）。肢は choiceId で突き合わせる。
+    const rawById = new Map(raw.map(e => [e.effectId, e] as const));
+    const withStamps = merged.map(e => {
+      const liveE = rawById.get(e.effectId);
+      if (!liveE || liveE === e) return e;
+      const chooses = (root: unknown): { choices: { choiceId?: string; declareTarget?: boolean }[] }[] => {
+        const out: { choices: { choiceId?: string; declareTarget?: boolean }[] }[] = [];
+        const walk = (n: unknown): void => {
+          if (!n || typeof n !== 'object') return;
+          if (Array.isArray(n)) { n.forEach(walk); return; }
+          const o = n as Record<string, unknown>;
+          if (o.type === 'CHOOSE' && Array.isArray(o.choices)) out.push(o as never);
+          Object.values(o).forEach(walk);
+        };
+        walk(root);
+        return out;
+      };
+      const liveC = chooses(liveE);
+      if (!liveC.some(c => c.choices.some(ch => ch.declareTarget))) return e;
+      const copy = JSON.parse(JSON.stringify(e)) as CardEffect;
+      const mineC = chooses(copy);
+      if (mineC.length !== liveC.length) return e;
+      mineC.forEach((c, i) => c.choices.forEach(ch => {
+        if (liveC[i].choices.some(l => l.choiceId === ch.choiceId && l.declareTarget)) ch.declareTarget = true;
+      }));
+      return copy;
+    });
     // triggerScope を動的に補完（Supabase保存時に欠けている場合に対応）
-    const effects = merged.map(e =>
+    const effects = withStamps.map(e =>
       e.triggerScope !== undefined
         ? e
         : { ...e, triggerScope: inferTriggerScope(e, card, merged) },
