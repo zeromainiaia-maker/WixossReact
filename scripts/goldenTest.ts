@@ -108041,6 +108041,16 @@ test('2026-12-22 エナチャージ＝ルリグ Lv1→2 のターンに、サー
   eq(info(['WD01-013#1', 'WD01-013#2', 'WD01-013#3'], DEFAULT_CPU_POLICY).size, 0, 'Lv1 が余っているのに全部残す');
 }));
 
+test('2026-12-22 カードの文字に画像のファイル名・綴りの残りが混ざっていない（WDK15-001 ほか7枚）', () => {
+  const bad = [...cardMap.values()].filter(c => /_[a-z黒白赤青緑無]|[a-z]_|icon|\.(png|gif|jpg)/.test(`${c.EffectText ?? ''}${c.BurstText ?? ''}`)).map(c => c.CardNum);
+  eq(bad.join(), '', '🔴画像由来の文字が残っている');
+  ok(cardMap.get('WDK15-001')!.EffectText.includes('《ライズアイコン》を持つあなたのシグニ１体'), 'WDK15-001 の原文');
+  // 文字を消しても効果の読み取りは変わらない。
+  const e2 = parseCardEffects(cardMap.get('WXDi-P07-041')!).find(e => e.effectId === 'WXDi-P07-041-E2')!;
+  ok(JSON.stringify(e2.action).includes('"noDeployConditionIcon":true'), 'WXDi-P07-041-E2 の対象の絞り込み');
+  eq((parseCardEffects(cardMap.get('WX14-009')!).find(e => e.effectId === 'WX14-009-E3'))?.usageLimit, 'twice_per_turn', 'WX14-009-E3');
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

@@ -323,12 +323,12 @@ export function parseSentencePart1(t: string, cardNum?: string): EffectAction | 
     return { type: 'STUB', id: 'DEFERRED_NEXT_OWN_TURN_END_BODY' } as StubAction;
   }
 
-  // ---- 「【　　】icon_txt_frame_null アイコンを持たないシグニ１体を対象とする」（`WXDi-P07-041-E2`）----
+  // ---- 「【　　】アイコンを持たないシグニ１体を対象とする」（`WXDi-P07-041-E2`）----
   // 🔴従来は `GRANT_KEYWORD{target: 自分のシグニ, keyword:'　　'}`＝**対象宣言が付与に化けて**いた
   //   （§6.4 O-28 のゴミ keyword クラス）＝後続の「それと同じカードになる」が参照先を失う。
-  // ⚠CSV のアイコンはレンダリング欠落（`icon_txt_frame_null`）＝同カードの注記
+  // ⚠原文のアイコンは中身が空の枠【　　】＝同カードの注記
   //   「（【ライズ】と【ハーモニー】は【　　】に含まれる）」から**出現条件アイコン**と判定する。
-  if (/^【[　\s]*】icon_txt_frame_nullアイコンを持たないシグニ[１1]体を対象とする$/.test(t)) {
+  if (/^【[　\s]*】アイコンを持たないシグニ[１1]体を対象とする$/.test(t)) {
     return {
       type: 'STUB', id: 'SELECT_TARGET_ONLY',
       selectTarget: { type: 'SIGNI', owner: 'any', count: 1, upToCount: false, filter: { cardType: 'シグニ', noDeployConditionIcon: true } },

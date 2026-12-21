@@ -62580,7 +62580,12 @@ scenarios.battleSettings = {
       await page.getByTestId('setting-flip-opponent').click();
       await page.screenshot({ path: 'scratchpad-verify/battleSettings-0.png' });
       const shown = await page.getByTestId('setting-log-lines-value').textContent();
-      await page.getByTestId('battle-settings-close').click();
+      // 上の閉じるボタン＝一番下までスクロールしても見えていて、押すと閉じる。
+      await page.getByTestId('battle-settings').evaluate(el => { el.scrollTop = el.scrollHeight; });
+      const topClose = await page.evaluate(() => { const b = document.querySelector('[data-testid="battle-settings-close-top"]')?.getBoundingClientRect(); return !!b && document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.getAttribute('data-testid') === 'battle-settings-close-top'; });
+      await page.screenshot({ path: 'scratchpad-verify/battleSettings-close.png' });
+      await page.getByTestId('battle-settings-close-top').click();
+      const closed = await page.getByTestId('battle-settings').count() === 0;
       for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'PLAYING' });
       await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(3500);
       const after = await look();
@@ -62592,6 +62597,7 @@ scenarios.battleSettings = {
       H.log('小さい画面:', JSON.stringify(small));
       const ng = [];
       if (before.op0 !== '90' || before.op2 !== '0,0' || before.logRows !== 2) ng.push('既定の表示が変わっている');
+      if (!topClose || !closed) ng.push(`上の閉じるボタン 見える=${topClose} 閉じた=${closed}`);
       if (shown !== '7行') ng.push(`行数の表示 ${shown}`);
       if (after.op0 !== '270' || after.op2 !== '180,180' || after.opLrig !== '270') ng.push('相手の盤面の回転');
       if (after.my0 !== '90' || after.my2 !== '0' || after.opHand !== '0') ng.push('自分の盤面か相手の手札まで回っている');
