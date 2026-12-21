@@ -749,6 +749,12 @@ if (CENSUS_MOVES) {
 }
 
 // ══ ④ 従来モード（`npm run selfplay`＝ゲート）══
+// 🆕2026-12-21（PLAN `O-591` の調べで踏んだ）＝この形は両席とも既定のポリシーで、`--a-set`/`--b-set` を読まない。
+//   🔴旧＝黙って捨てていた＝「crossPairKeep=0 で回した」つもりの4戦が既定と1手まで同じだった。⇒ 止める。
+if (A_SET || B_SET) {
+  console.error('🔴--a-set / --b-set は --a か --b と一緒に指定する（この形では読まれない）。例: --a default --b default --b-set "crossPairKeep=0"');
+  process.exit(2);
+}
 // 🆕§5.7 `S-15`＝ゲートでも打った手の照合を回す（列挙は1盤面 約2ms＝1戦で1秒未満）。
 if (deckA.name !== MECH_DECK.name || deckB.name !== MECH_DECK.name) {
   console.log(`山＝${deckA.name === deckB.name ? deckA.name : `host ${deckA.name} / guest ${deckB.name}`}`);

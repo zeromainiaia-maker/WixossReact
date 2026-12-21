@@ -107285,6 +107285,13 @@ test('O-600 《ギロッポン》の正面＝効果でシグニを動かす・�
   ok(/frontReqRS\.some\(z => !!rearrangeSlots\[z\]\)/.test(md), '🔴画面が《ギロッポン》の正面に置かない配置を確定できる');
 }));
 
+test('2026-12-21 selfplay の --a-set/--b-set を従来の形で黙って捨てない（O-591 の調べで踏んだ）', () => {
+  const src = fs.readFileSync(join(root, 'scripts/headlessSelfPlay.ts'), 'utf8');
+  const i4 = src.indexOf('// ══ ④ 従来モード');
+  ok(i4 > 0, '前提崩れ＝従来モードの見出しが無い');
+  ok(/if \(A_SET \|\| B_SET\) \{[\s\S]{0,200}process\.exit\(2\)/.test(src.slice(i4, i4 + 900)), '🔴従来の形（--a/--b なし）で --a-set/--b-set を黙って捨てる＝既定のポリシーのまま回る');
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }
