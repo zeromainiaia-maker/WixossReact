@@ -494,7 +494,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
         {frame.logCount > 0 && (
           <BattleLogPanel testId="spectate-log" rows={numberedLogRows(rec.logs.slice(0, frame.logCount))}
             expanded={logExpanded} onToggle={() => setLogExpanded(v => !v)}
-            collapsedLines={battleSettings.logLines} matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logRef} />
+            collapsedLines={battleSettings.logLines} showFlavor={battleSettings.logFlavor} matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logRef} />
         )}
 
         {/* B（上） */}

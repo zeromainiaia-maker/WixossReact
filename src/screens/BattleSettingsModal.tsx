@@ -6,10 +6,24 @@ import { supabase } from '../supabaseClient';
 import { loginNameOf, normalizePlayerName, playerNameOf, PLAYER_NAME_MAX, renameData } from '../utils/accountName';
 import { PasswordSetting } from './PasswordSetting';
 import { DECK_FORMATS, DECK_FORMAT_JA } from '../utils/deckFormat';
+import type { CardData } from '../types';
+import { BattleLogPanel } from './battle/BattleLogPanel';
+import { buildLogCardMatcher } from './battle/logCardLinks';
 import { ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
 
 const note: React.CSSProperties = { margin: 0, fontSize: 11, color: '#888', lineHeight: 1.6 };
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, color: '#ddd', fontSize: 14 };
+
+// フレーバーテキストの設定の見本＝対戦と同じログ枠で描く（シグニ1枚とスペル1枚）。
+const SAMPLE_MATCHER = buildLogCardMatcher([
+  { CardNum: 'WD01-009', CardName: '甲冑　ローメイル', Type: 'シグニ' },
+  { CardNum: 'WD01-015', CardName: 'ゲット・バイブル', Type: 'スペル' },
+] as CardData[]);
+const SAMPLE_ROWS = [
+  { text: '[自分] 甲冑　ローメイルを召喚', no: 12, notes: ['自分の手札-1（5→4）'] },
+  { text: '[自分] ゲット・バイブルを使用', no: 13, notes: [] },
+];
+const noop = () => {};
 
 /** プレイヤー名の変更（2026-12-22 ユーザー要望）。ログイン用のユーザーネームは変わらない。 */
 function PlayerNameSetting({ user }: { user: User }) {
@@ -106,6 +120,21 @@ export function BattleSettingsModal({ user, onClose }: { user: User; onClose: ()
           <input id="setting-log-lines" data-testid="setting-log-lines" type="range" min={LOG_LINES_MIN} max={LOG_LINES_MAX} step={1}
             value={settings.logLines} onChange={e => update({ logLines: Number(e.target.value) })} style={{ width: '100%', accentColor: '#007bff' }} />
           <p style={note}>画面に入りきらないときは、盤面を優先してログの欄が縮みます。</p>
+        </div>
+
+        {/* 🆕2026-12-22（ユーザー要望）＝ログにフレーバーテキストを添える。見本は ON/OFF で実際の見え方に変わる。 */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={row}>
+            <span id="setting-flavor-label">ログにフレーバーテキストを表示</span>
+            <button data-testid="setting-log-flavor" role="switch" aria-checked={settings.logFlavor} aria-labelledby="setting-flavor-label" onClick={() => update({ logFlavor: !settings.logFlavor })}
+              style={{ flex: 'none', width: 64, padding: '6px 0', borderRadius: 16, border: '1px solid #444', backgroundColor: settings.logFlavor ? '#007bff' : '#26262f', color: settings.logFlavor ? '#fff' : '#999', fontSize: 13, fontWeight: 'bold' }}>
+              {settings.logFlavor ? 'ON' : 'OFF'}
+            </button>
+          </div>
+          <p style={note}>ルリグがグロウしたとき、シグニやレゾナを場に出したとき、スペル・アーツ・キー・ピースを使用したときのログの下に、そのカードのフレーバーテキストを表示します。</p>
+          <p style={{ ...note, color: '#e0b060' }}>ONにするとログが長くなります。閉じているときに見えるログが減るので、上の行数を増やすのがおすすめです。</p>
+          <p style={note}>表示例</p>
+          <BattleLogPanel testId="setting-log-sample" rows={SAMPLE_ROWS} expanded onToggle={noop} matcher={SAMPLE_MATCHER} onZoom={noop} collapsedLines={2} showFlavor={settings.logFlavor} />
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

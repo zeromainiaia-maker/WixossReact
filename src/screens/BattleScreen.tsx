@@ -4494,7 +4494,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
             text: countLogNote(text) !== null ? text : tagLogText(text, l, user.id), no, own, notes }));
           return (
             <BattleLogPanel rows={rows} expanded={logExpanded} onToggle={() => setLogExpanded(v => !v)}
-              collapsedLines={battleSettings.logLines} matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logScrollRef} />
+              collapsedLines={battleSettings.logLines} showFlavor={battleSettings.logFlavor} matcher={logCardMatcher} onZoom={setLogZoomCard} scrollRef={logScrollRef} />
           );
         })()}
 

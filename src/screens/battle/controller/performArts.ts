@@ -5,7 +5,7 @@ import { getCardNum } from '../../../engine/effectExecutor';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectMaterialUsedByPlayerTriggers as pureCollectMaterialUsedByPlayerTriggers } from '../../../engine/triggerCollect';
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
 import { isArtsUseBlockedFor, listBorrowedArts } from '../artsUseGate';
-import { canUseArtsCondition } from '../battleUtils';
+import { canUseArtsCondition, CPU_PLAYER_ID } from '../battleUtils';
 import { cardNameUseBlocked } from '../cardNameUseBlock';
 import { reduceBattle } from '../controller/battleController';
 import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
@@ -187,6 +187,8 @@ export const performArts = async (
       is_boosting_this_effect: boosting ? true : undefined,
       bet_coins_paid: betCost > 0 ? betCost : undefined,
     });
+    // 🆕2026-12-22＝人間が使ったことが分かる行（CPU は `[CPU] アーツを使用: …`・借りたアーツは下の行）。旧＝「〇〇 の【起】効果」しか出なかった。
+    if (p.actorId !== CPU_PLAYER_ID && !borrowedInst) ctx.io.appendLogs([`${card.CardName}を使用`], { actor: p.actorId });
     if (betCost > 0) ctx.io.appendLogs([`ベット：コイン${betCost}枚消費`]);
     if (boosting) ctx.io.appendLogs([`ブースト：追加エナコストを支払い`]);
     const otherDiscardNums = [...discardIndices].map(i => my.hand[i]).filter(Boolean);

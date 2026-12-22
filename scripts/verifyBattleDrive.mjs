@@ -62804,6 +62804,74 @@ scenarios.battleSettings = {
 };
 order.push('battleSettings');
 
+// 2026-12-22＝ログのフレーバーテキスト。設定画面で ON → 実際に召喚した行の下に出る → OFF にしても行番号は同じ・DB の行は増えない。
+scenarios.logFlavor = {
+  title: '2026-12-22 ゲーム設定＝ログにフレーバーテキストを添える',
+  spec: {
+    hostSet: { 'hand': ['WD01-009#35701', 'WD01-012#35702'], 'field.lrig': ['WD01-001#35703'], 'field.lrig_down': false, 'field.signi': [null, null, null], 'field.signi_down': [false, false, false], 'actions_done': [], 'game_actions_done': [] },
+    guestSet: { 'hand': ['WD01-011#35704'], 'field.lrig': ['WD03-001#35705'], 'field.signi': [null, null, null], 'actions_done': [], 'game_actions_done': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3 },
+  },
+  async drive(page, H) {
+    const patchRooms = (from, to) => page.evaluate(async ({ SUPA_URL, ANON, from, to }) => {
+      const sess = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k))));
+      const uid = sess.user.id;
+      window.__rooms = window.__rooms ?? JSON.parse(sessionStorage.getItem('flRooms') ?? 'null');
+      const h = { apikey: ANON, Authorization: `Bearer ${sess.access_token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' };
+      const ids = window.__rooms ?? (await (await fetch(`${SUPA_URL}/rest/v1/rooms?or=(host_id.eq.${uid},guest_id.eq.${uid})&status=eq.${from}&select=id`, { headers: h })).json()).map(r => r.id);
+      sessionStorage.setItem('flRooms', JSON.stringify(ids));
+      for (const id of ids) await fetch(`${SUPA_URL}/rest/v1/rooms?id=eq.${id}`, { method: 'PATCH', headers: h, body: JSON.stringify({ status: to }) });
+      return ids.length;
+    }, { SUPA_URL, ANON, from, to });
+    const look = () => page.evaluate(() => {
+      const log = document.querySelector('[data-testid="battle-log"]');
+      const rows = [...(log?.children ?? [])].slice(0, -1).map(r => r.innerText.replace(/\s+/g, ' '));
+      return { rows, nos: rows.map(r => /^(\d+)\./.exec(r)?.[1] ?? '-').join(), flavors: [...(log?.querySelectorAll('[data-testid="log-flavor"]') ?? [])].map(e => e.textContent) };
+    });
+    try {
+      await patchRooms('PLAYING', 'FINISHED');
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(1500);
+      await page.getByTestId('start-menu').click();
+      await page.getByTestId('start-battle-settings').click();
+      const sample = page.getByTestId('setting-log-sample');
+      const off = await sample.getByTestId('log-flavor').count();
+      await page.getByTestId('setting-log-flavor').click();
+      const on = await sample.getByTestId('log-flavor').allTextContents();
+      await sample.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: 'scratchpad-verify/logFlavor-setting.png' });
+      await page.getByTestId('battle-settings-close').click();
+      await patchRooms('FINISHED', 'PLAYING');
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(3000);
+      await page.getByTestId('my-hand-card-0').click(); await page.waitForTimeout(500);
+      await page.getByRole('button', { name: '召喚', exact: true }).first().click(); await page.waitForTimeout(700);
+      for (let i = 0; i < 6 && (await H.queryState())?.host?.hand !== 1; i++) {
+        const z = page.getByRole('button', { name: /ゾーン ?1|左|ここに/ }).first();
+        if (await z.count()) await z.click().catch(() => {}); else await H.stdStep();
+        await page.waitForTimeout(900);
+      }
+      await page.waitForTimeout(1200);
+      await page.getByTestId('battle-log').click(); await page.waitForTimeout(500);
+      const a = await look();
+      await page.screenshot({ path: 'scratchpad-verify/logFlavor-battle.png' });
+      await page.evaluate(() => localStorage.removeItem('battleSettings'));
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(3000);
+      await page.getByTestId('battle-log').click(); await page.waitForTimeout(500);
+      const b = await look();
+      H.log('ON:', JSON.stringify(a), 'OFF:', JSON.stringify(b));
+      const ng = [];
+      if (off !== 0 || on.length !== 2) ng.push(`設定の見本 OFF=${off} ON=${on.length}`);
+      if (!a.rows.some(r => r.includes('甲冑 ローメイルを召喚') && r.includes('ここは、通さないわ…… ～ローメイル～'))) ng.push('召喚の行にフレーバーが無い');
+      if (b.flavors.length) ng.push('OFF なのに出ている');
+      if (a.nos !== b.nos) ng.push(`行番号が変わった ${a.nos} / ${b.nos}`);
+      return ng.length ? { pass: false, detail: '🔴' + ng.join('／') } : { pass: true, detail: `見本 ${on.join(' | ')}・対戦 ${a.flavors.join(' | ')}・行番号は ON/OFF で同じ（${a.rows.length}行）` };
+    } finally {
+      await page.evaluate(() => localStorage.removeItem('battleSettings')).catch(() => {});
+      await patchRooms('FINISHED', 'PLAYING').catch(() => {});
+    }
+  },
+};
+order.push('logFlavor');
+
 // 2026-12-21（ユーザー要望）＝対戦設定の「カードに付くアイコンの文字」。設定を localStorage に置いて読み込み直し、盤面の印の文字が変わる。
 //   ゾーン1＝シグニ（【シュート】・凍結・罠・種・MB）／ゾーン2＝シグニのいないゾーン（TRAP・M.BOX・SEED・VIRUS・GATE）／ゾーン3＝シグニ（門）。
 scenarios.iconLabelsSetting = {

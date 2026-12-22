@@ -2,7 +2,7 @@ import { getCardNum } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, collectKeyPlacedTriggers } from '../../../engine/triggerCollect';
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
-import { canUseArtsCondition, isPieceCardType } from '../battleUtils';
+import { canUseArtsCondition, CPU_PLAYER_ID, isPieceCardType } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
 import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
@@ -207,6 +207,8 @@ export const performKeyPiece = async (
       //   ⚠**`turn_arts_used*` へは混ぜない**＝アーツとピースは別のカード種別（`types/index.ts` の項）。
       ...(isPiece ? { turn_pieces_used_names: [...(my.turn_pieces_used_names ?? []), card.CardName] } : {}),
     });
+    // 🆕2026-12-22＝人間が使った／出したことが分かる行（CPU は `[CPU] ピース: …`／`[CPU] キー: …`）。旧＝何も出なかった。
+    if (p.actorId !== CPU_PLAYER_ID) ctx.io.appendLogs([isPiece ? `${card.CardName}を使用` : `${card.CardName}を場に出す`], { actor: p.actorId });
     // ON_COIN_PAID（C1 配線・キープレイのコイン支払）: extraEntries 経由で反応【自】を積む。
     const keyCoin = coinCost > 0 ? pureCollectCoinPaidTriggers(ctx.trigCtx(), p.actorId, paid, op) : { entries: [] as StackEntry[], usedIds: [] as string[] };
     // 🆕2026-12-05＝キーが場に出たとき、名前でそのキーを指す味方の【自】（`PR-466-E2`）。

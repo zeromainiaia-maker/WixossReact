@@ -7,6 +7,7 @@ import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
 import type { BattleIo } from './battleIo';
 import { reduceBattle } from './battleController';
 import { payAssistGrowUnderLrigSub } from '../assistGrow';
+import { CPU_PLAYER_ID } from '../battleUtils';
 
 /**
  * アシストグロウの実行（§5.6 `C-5`＝人間と CPU が同じ関数を通る）。
@@ -42,6 +43,8 @@ const { bs, io } = ctx;
     const assistCoinsAfter = assistCoinResult.state;
     // 🆕2026-12-16（ユーザー要望）＝上限5枚で得られなかったコインがあればログに出す。
     const assistCoinCapLog = coinCapLogOf(assistCoinResult);
+    // 🆕2026-12-22＝人間のアシストグロウの行（CPU は `[CPU] アシストグロウ: …`）。旧＝何も出なかった。
+    if (p.ownerId !== CPU_PLAYER_ID) io.appendLogs([`${card.CardName}にグロウ（アシスト）`], { actor: p.ownerId });
     if (assistCoinCapLog) io.appendLogs([assistCoinCapLog]);
     const newMyState: PlayerState = assistGrowPay.applyTo({
       ...my,

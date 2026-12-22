@@ -166,6 +166,8 @@ import { applyUpPhaseToField, upPhaseRecipient } from '../src/screens/battle/upP
 import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates, declareNameCards } from '../src/screens/battle/declareNameCandidates';
+import { LOG_FLAVOR_FORMS, logFlavors } from '../src/screens/battle/logFlavor';
+import { flavorSpeakers, spaceFlavorSpeakers } from './flavorSpacing.mjs';
 import { moveFormat, parseBattleSettings, ICON_LABEL_OPTIONS as ICON_LABEL_OPTIONS1221 } from '../src/utils/battleSettings';
 import { passwordChangeProblem, loginNameOf, normalizePlayerName, playerNameOf, renameData, toFakeEmail } from '../src/utils/accountName';
 import { boardCardTransform, downsToLeft } from '../src/utils/boardCardRotation';
@@ -93193,7 +93195,8 @@ test('§5.7 S-5c 第2段 I/O の注入：実行関数（アシストグロウ）
   ok(persist.commitCount() >= 1, '🔴commit されていない（盤面が進んでいない）');
   // ⚠閉じる側（`finally` の `setLoading(false)`）は **await の後**＝同期では観測できない。ここは「開く側が注入を通ったか」だけを見る。
   eq(loadingCalls, 1, `🔴操作ロックが注入を通っていない（${loadingCalls}回）`);
-  eq(ioLogs.length, 0, 'この経路はログを書かない（書くようになったら見直す）');
+  eq(ioLogs.length, 1, '人間のアシストグロウは1行だけ書く（2026-12-22）');
+  ok(/^.+にグロウ（アシスト）$/.test(ioLogs[0] ?? ''), `🔴アシストグロウの行の文言（フレーバーの検出が読む）: ${ioLogs[0]}`);
 
   // 画面側は薄いラッパ＝本体を写経していない。
   const battle = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
@@ -102380,6 +102383,49 @@ test('2026-09-28 報告 f51afd57＝チアゾーンのカードを手動で手札
   const src = battleScreenSource();
   ok(!/getMyFreeZoneActions[\s\S]{0,300}label: '(手札に戻す|トラッシュへ)'/.test(src), '🔴フリーゾーンの手動操作が残っている');
   ok(src.includes('cheerCardOf(my) === cardNum ? getMySigniZoneActions(CHEER_ZONE) : []'), '🔴チアゾーンのシグニに【起】のボタンが出ない（O-538 段階2）');
+});
+
+// ── 2026-12-22 ログにフレーバーテキストを添える（ゲーム設定）──
+test('2026-12-22 ログのフレーバー＝グロウ・場に出す・使用の行だけに1回・行番号は変わらない・文言がソースに残っている', () => {
+  const mk = (CardNum: string, CardName: string, Type: string) => ({ CardNum, CardName, Type, ImgURL: '' }) as unknown as CardData;
+  const m = buildLogCardMatcher([mk('F1', '満月の巫女　タマヨリヒメ', 'ルリグ'), mk('F2', '甲冑　ローメイル', 'シグニ'), mk('F3', 'ゲット・バイブル', 'スペル'),
+    mk('F4', 'バロック・ディフェンス', 'アーツ'), mk('F5', '炎・花代・伍', 'キー'), mk('F6', '文の無いピース', 'ピース'), mk('F7', '白羅星　フルムーン', 'レゾナ')]);
+  setCardTexts([1, 2, 3, 4, 5, 6, 7].map(i => ({ CardNum: `F${i}`, FlavorText: i === 6 ? '' : `文${i}` })));
+  try {
+    const run = (...t: string[]) => logFlavors(t.map(text => ({ text })), m).map(x => x.join('+')).join('|');
+    eq(run('[自分] 満月の巫女　タマヨリヒメにグロウ（コイン+1）', '[自分] 甲冑　ローメイルを召喚', '[自分] ゲット・バイブルを使用', '[自分] バロック・ディフェンスを使用', '[自分] 炎・花代・伍を場に出す', '[自分] 文の無いピースを使用'),
+      '文1|文2|文3|文4|文5|', '🔴人間の行に出ない');
+    eq(run('[相手] グロウ: 満月の巫女　タマヨリヒメ（Lv.1）', '[相手] 満月の巫女　タマヨリヒメにグロウ', '[相手] スペルを発動: ゲット・バイブル', '[相手] ゲット・バイブルを使用', '[相手] レゾナ: 白羅星　フルムーン（ゾーン2）', '[相手] 白羅星　フルムーンを召喚'),
+      '文1||文3||文7|', '🔴CPU の予告と実行の両方に出る');
+    eq(run('[相手] 満月の巫女　タマヨリヒメにグロウ', '[相手] グロウ: 満月の巫女　タマヨリヒメ（Lv.1）'), '文1|', '🔴順番が逆だと二重に出る');
+    eq(run('満月の巫女　タマヨリヒメにグロウ', '[A] グロウ: 満月の巫女　タマヨリヒメ（Lv.1）'), '文1|', '🔴観戦（実行の行に席が無い）で二重に出る');
+    eq(run('[相手] シグニ配置: 甲冑　ローメイル（ゾーン1）', '[相手] 甲冑　ローメイルをゾーン2に場に出す', '[自分] 甲冑　ローメイルをフィールドに出す'), '文2|文2|文2', '🔴別々に出した同じシグニの2体目に出ない');
+    eq(run('[自分] バロック・ディフェンスを使用', '[相手] アーツを使用: バロック・ディフェンス'), '文4|文4', '🔴両者が使った同じアーツの片方が消える');
+    eq(run('[相手] スペルを発動: ゲット・バイブル', '[自分] バロック・ディフェンス：「ゲット・バイブル」を打ち消した', '[相手] ゲット・バイブルを使用'), '文3||文3', '打ち消した行は組・次の使用は別');
+    eq(run('[自分] 甲冑　ローメイルをトラッシュへ', '[自分] 甲冑　ローメイルを手札に加えるか場に出すか選択', '[自分] 甲冑　ローメイルを場に出せない', '[自分] 甲冑　ローメイル の【出】効果', '[自分] エナチャージ（甲冑　ローメイル）', '[自分] このターン、相手は「バロック・ディフェンス」を使用できない'),
+      '|||||', '🔴関係のない行に出る');
+    eq(logFlavors([{ text: '[自分] 甲冑　ローメイルを召喚', own: true }], m)[0].length, 0, '自分だけに見える行には添えない');
+  } finally { setCardTexts([]); }
+  const src = ['src/engine', 'src/screens/battle'].flatMap(d => (fs.readdirSync(join(root, d), { recursive: true }) as string[])
+    .filter(f => f.endsWith('.ts') && !f.endsWith('logFlavor.ts') && !f.endsWith('playCensus.ts')).map(f => fs.readFileSync(join(root, d, f), 'utf-8'))).join('\n');
+  for (const f of LOG_FLAVOR_FORMS) ok(src.includes(f.anchor), `🔴ログの文言「${f.anchor}」がソースに無い＝フレーバーが黙って出なくなる`);
+  eq(parseBattleSettings(null).logFlavor, false, '既定は OFF');
+  eq(parseBattleSettings('{"logFlavor":true}').logFlavor, true, '保存値を読む');
+  eq(parseBattleSettings('{"logFlavor":"x"}').logFlavor, false, '壊れた値は既定');
+});
+
+test('2026-12-22 フレーバーの話者「～〇〇～」の前後は半角スペース（全角は入れ替え・のばす音の「～」は区切らない）', () => {
+  const sp = flavorSpeakers(['あ～タマ～', 'い～ウリス～', 'う～グズ子～']);
+  const f = (t: string) => spaceFlavorSpeakers(t, sp);
+  eq(f('ばとるっ！　～タマ～'), 'ばとるっ！ ～タマ～', '全角は半角へ');
+  eq(f('みせどころ ～タマ～'), 'みせどころ ～タマ～', '半角はそのまま');
+  eq(f('これは？～タマ～レイの代わり～ウリス～'), 'これは？ ～タマ～ レイの代わり ～ウリス～', '間にも入る');
+  eq(f('う～ん、また～！～グズ子～'), 'う～ん、また～！ ～グズ子～', 'のばす音は区切らない');
+  eq(f('「どうぞ～！」'), '「どうぞ～！」', '話者が無い文はそのまま');
+  eq(f('一行目\r～タマ～'), '一行目\r～タマ～', '改行の隣には足さない');
+  const all = Papa.parse<{ CardNum: string; FlavorText: string }>(fs.readFileSync(join(CARD_DATA_DIR, (cardDataIndex() as { texts: string }).texts), 'utf-8'), { header: true, skipEmptyLines: true }).data;
+  const names = flavorSpeakers(all.map(r => r.FlavorText));
+  eq(all.filter(r => spaceFlavorSpeakers(r.FlavorText, names) !== r.FlavorText).map(r => r.CardNum).join(), '', '🔴_Texts.csv に区切られていない話者がある（node scripts/importCardTexts.mjs --respace）');
 });
 
 // ── 2026-12-22 デッキフォルダのフォーマットの並び順（ゲーム設定）──

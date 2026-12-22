@@ -13,6 +13,8 @@ export interface BattleSettings {
   iconLabels: IconLabels;
   /** 🆕2026-12-22（ユーザー要望）＝デッキフォルダの中のフォーマットの並び順（必ず全フォーマットを1回ずつ含む）。 */
   formatOrder: readonly DeckFormat[];
+  /** 🆕2026-12-22（ユーザー要望）＝グロウ・場に出す・使用のログにフレーバーテキストを添える（`battle/logFlavor.ts`）。 */
+  logFlavor: boolean;
 }
 
 /**
@@ -55,7 +57,7 @@ function parseIconLabels(v: unknown): IconLabels {
 
 export const LOG_LINES_MIN = 1;
 export const LOG_LINES_MAX = 10;
-export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS, formatOrder: DECK_FORMATS };
+export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS, formatOrder: DECK_FORMATS, logFlavor: false };
 const STORAGE_KEY = 'battleSettings';
 
 /** 保存値の並び順＝知らない値・重複は捨て、足りないフォーマット（後から増えた分も）は既定の順で後ろに足す。 */
@@ -82,6 +84,7 @@ export function parseBattleSettings(raw: string | null): BattleSettings {
     flipOpponentCards: typeof v?.flipOpponentCards === 'boolean' ? v.flipOpponentCards : DEFAULT_BATTLE_SETTINGS.flipOpponentCards,
     iconLabels: parseIconLabels(v?.iconLabels),
     formatOrder: parseFormatOrder(v?.formatOrder),
+    logFlavor: typeof v?.logFlavor === 'boolean' ? v.logFlavor : DEFAULT_BATTLE_SETTINGS.logFlavor,
   };
 }
 

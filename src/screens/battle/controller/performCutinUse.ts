@@ -356,7 +356,8 @@ export const performCutinUse = async (
       if (effectUseCounteredToResponder) cutinPaid = putEffectUse(cutinPaid);
       // カットイン使用・スペル打ち消しログ（打ち消すのは `shouldCounterSpell` のときだけ）
       const counterSpellName = ctx.cardMap.get(card_num)?.CardName ?? card_num;
-      ctx.io.appendLogs([`[自分] ${cutinCard.CardName}を使用（カットイン）`]);
+      // 🔴2026-12-22＝旧は「[自分]」固定＝CPU のカットインが画面に「[自分]」と出ていた。
+      ctx.io.appendLogs([`[${p.actorId === ctx.userId ? '自分' : '相手'}] ${cutinCard.CardName}を使用（カットイン）`], { actor: p.actorId });
       if (shouldCounterSpell) ctx.io.appendLogs([`${cutinCard.CardName}：「${counterSpellName}」を打ち消した`]);
       // カットイン効果発火: lrig_deckはACTIVATED、field/handはSPELL_CUTINタイミングのACTIVATEDを優先
       const effects = ctx.effectsMap.get(cutinInstanceId) ?? ctx.effectsMap.get(getCardNum(cutinInstanceId)) ?? [];

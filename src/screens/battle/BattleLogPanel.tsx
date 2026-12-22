@@ -3,6 +3,7 @@ import type { CardData } from '../../types';
 import { splitLogByCardNames, type LogCardMatcher } from './logCardLinks';
 import { foldCountLogs, logDisplayGroups } from './logFold';
 import { splitLogTag } from './logPerspective';
+import { logFlavors } from './logFlavor';
 
 /** 行頭の [自分]／[相手] の色（2026-12-16 ユーザー要望＝自分は暗い緑・相手は暗い赤）。 */
 export const LOG_SELF_TAG_COLOR = '#3f9a5c';
@@ -35,7 +36,7 @@ export function numberedLogRows(texts: readonly string[], noBase = 0): BattleLog
     .map(({ item, text, notes }) => ({ text, no: rowNo[item] ?? null, notes }));
 }
 
-export function BattleLogPanel({ rows, expanded, onToggle, matcher, onZoom, scrollRef, collapsedLines, testId = 'battle-log' }: {
+export function BattleLogPanel({ rows, expanded, onToggle, matcher, onZoom, scrollRef, collapsedLines, showFlavor = false, testId = 'battle-log' }: {
   /** 古い順の表示行。 */
   rows: BattleLogPanelRow[];
   expanded: boolean;
@@ -45,8 +46,12 @@ export function BattleLogPanel({ rows, expanded, onToggle, matcher, onZoom, scro
   scrollRef?: RefObject<HTMLDivElement | null>;
   /** 閉じているときの行数（対戦設定）。 */
   collapsedLines: number;
+  /** フレーバーテキストを添える（ゲーム設定）。 */
+  showFlavor?: boolean;
   testId?: string;
 }) {
+  // 🆕2026-12-22＝フレーバーテキストは行の下に添えるだけ＝番号は振らない・DB にも書かない（`logFlavor.ts`）。
+  const flavors = showFlavor ? logFlavors(rows, matcher) : null;
   return (
     <div
       ref={scrollRef}
@@ -87,6 +92,9 @@ export function BattleLogPanel({ rows, expanded, onToggle, matcher, onZoom, scro
             </>;
           })(splitLogTag(text))}
           {notes.length > 0 && <span data-testid="log-count-note" style={{ color: '#56706f', marginLeft: 6, fontSize: 9 }}>{notes.join('　')}</span>}
+          {flavors?.[rows.length - 1 - i].map((f, j) => (
+            <div key={j} data-testid="log-flavor" style={{ color: '#5f7676', paddingLeft: 12 }}>{f}</div>
+          ))}
         </div>
       ))}
       <div style={{
