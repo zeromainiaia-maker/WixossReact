@@ -1,9 +1,10 @@
 // 🆕2026-12-21（ユーザー要望）＝スタート画面の右上のメニューから開く「ゲーム設定」（2026-12-22 に「対戦設定」から改名）。
-//   表示の設定は変えたらその場で端末に保存・プレイヤー名だけはアカウントに保存（「変更」を押したとき）。
+//   表示の設定は変えたらその場で端末に保存・プレイヤー名とパスワードだけはアカウントに保存（「変更」を押したとき）。
 import { useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '../supabaseClient';
 import { loginNameOf, normalizePlayerName, playerNameOf, PLAYER_NAME_MAX, renameData } from '../utils/accountName';
+import { PasswordSetting } from './PasswordSetting';
 import { DECK_FORMATS, DECK_FORMAT_JA } from '../utils/deckFormat';
 import { ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
 
@@ -91,6 +92,7 @@ export function BattleSettingsModal({ user, onClose }: { user: User; onClose: ()
           <button data-testid="battle-settings-close" onClick={onClose} style={{ padding: '6px 14px', fontSize: 12, background: 'transparent', color: '#aaa', border: '1px solid #444', borderRadius: 4, cursor: 'pointer' }}>閉じる</button>
         </div>
         <PlayerNameSetting user={user} />
+        <PasswordSetting user={user} />
 
         <div style={{ borderTop: '1px solid #2a2a36', paddingTop: 14 }}>
           <p style={note}>ここから下は、この端末の表示だけが変わります。対戦相手の画面には影響しません。</p>

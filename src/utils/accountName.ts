@@ -29,3 +29,17 @@ export function normalizePlayerName(input: string): string | null {
   const name = input.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '').trim();
   return name && [...name].length <= PLAYER_NAME_MAX ? name : null;
 }
+
+export const PASSWORD_MIN = 6;
+/** 認証側が受け付ける上限（バイト数）。 */
+const PASSWORD_MAX_BYTES = 72;
+
+/** パスワードの変更で、送る前に分かる問題（無ければ null）。 */
+export function passwordChangeProblem(current: string, next: string, confirm: string): string | null {
+  if (!current) return '現在のパスワードを入力してください。';
+  if (next.length < PASSWORD_MIN) return `新しいパスワードは${PASSWORD_MIN}文字以上で入力してください。`;
+  if (new TextEncoder().encode(next).length > PASSWORD_MAX_BYTES) return '新しいパスワードが長すぎます。';
+  if (next !== confirm) return '新しいパスワードと確認の入力が違います。';
+  if (next === current) return '現在と違うパスワードを入力してください。';
+  return null;
+}

@@ -167,7 +167,7 @@ import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates, declareNameCards } from '../src/screens/battle/declareNameCandidates';
 import { moveFormat, parseBattleSettings, ICON_LABEL_OPTIONS as ICON_LABEL_OPTIONS1221 } from '../src/utils/battleSettings';
-import { loginNameOf, normalizePlayerName, playerNameOf, renameData, toFakeEmail } from '../src/utils/accountName';
+import { passwordChangeProblem, loginNameOf, normalizePlayerName, playerNameOf, renameData, toFakeEmail } from '../src/utils/accountName';
 import { boardCardTransform, downsToLeft } from '../src/utils/boardCardRotation';
 import { normalizeCardNameQuery, setCardTexts, shownCardText } from '../src/utils/cardTexts';
 import { declareNameIntentOf, pickCpuDeclaredName } from '../src/screens/battle/cpuDeclareName';
@@ -102393,6 +102393,17 @@ test('2026-12-22 フォーマットの並び順＝保存値の読み方（欠け
   eq(moveFormat(DECK_FORMATS, 1, -1).slice(0, 2).join(), `${DECK_FORMATS[1]},${DECK_FORMATS[0]}`, '上と入れ替わる');
   const rev = [...DECK_FORMATS].reverse();
   eq(groupDecksByFormat(['diva', 'legacy', 'diva'] as const, f => f, rev).map(g => `${g.format}${g.decks.length}`).join(), 'legacy1,diva2', '指定の順に並ぶ');
+});
+
+// ── 2026-12-22 パスワードの変更（ゲーム設定）──
+test('2026-12-22 パスワードの変更＝送る前の検査', () => {
+  eq(passwordChangeProblem('old123', 'new123', 'new123'), null, '正しい入力');
+  ok(!!passwordChangeProblem('', 'new123', 'new123'), '現在のパスワードが空');
+  ok(!!passwordChangeProblem('old123', 'new12', 'new12'), '5文字は不可');
+  ok(!!passwordChangeProblem('old123', 'new123', 'new124'), '確認が違う');
+  ok(!!passwordChangeProblem('old123', 'old123', 'old123'), '現在と同じ');
+  eq(passwordChangeProblem('old123', 'a'.repeat(72), 'a'.repeat(72)), null, '72バイトまで可');
+  ok(!!passwordChangeProblem('old123', 'a'.repeat(73), 'a'.repeat(73)), '73バイトは不可');
 });
 
 // ── 2026-12-22 プレイヤー名の変更（ゲーム設定）──
