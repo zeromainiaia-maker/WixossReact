@@ -1,5 +1,6 @@
 import type { CardData, PlayerState } from '../../../types';
 import { cardOf } from '../../../engine/effectExecutor';
+import { ZONE_COLUMN_NAMES } from '../zoneChoiceLayout';
 import { C } from '../../../components/BoardComponents';
 
 /**
@@ -20,7 +21,8 @@ export function OppVirusPicker(p: {
         取り除く【ウィルス】を選択: {p.value.length} / {p.count}（同じゾーンを複数回選べます・もう一度押すと外す）
       </p>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-        {[0, 1, 2].map(zi => {
+        {/* 相手の場は画面で左右が反転して並ぶ */}
+        {[2, 1, 0].map((zi, col) => {
           const have = virus[zi] ?? 0;
           if (have === 0) return null;
           const picked = p.value.filter(z => z === zi).length;
@@ -36,7 +38,7 @@ export function OppVirusPicker(p: {
               style={{ padding: '6px 8px', borderRadius: 6, fontSize: 11, cursor: 'pointer', color: C.text,
                 border: picked > 0 ? '2px solid #ff9800' : C.borderCard,
                 backgroundColor: picked > 0 ? 'rgba(255,152,0,0.15)' : C.bgButton }}>
-              相手のゾーン{zi + 1}：{name}<br />【ウィルス】{have}個{picked > 0 ? `（${picked}個 取り除く）` : ''}
+              相手の{ZONE_COLUMN_NAMES[col]}のゾーン：{name}<br />【ウィルス】{have}個{picked > 0 ? `（${picked}個 取り除く）` : ''}
             </button>
           );
         })}

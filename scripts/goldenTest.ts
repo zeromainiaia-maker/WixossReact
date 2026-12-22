@@ -318,7 +318,7 @@ import { clearEndOfAttackEffects, clearEndOfAttackPhaseDelayedTriggers } from '.
 import { clearTurnGrantedLrigAbilities, collectAttackingLrigGrantedAutos, consumeTriggeredGrantedAutos, reserveGrantedAutoUsage } from '../src/screens/battle/grantedAuto';
 import { conditionClauseExtraOk, replacementClauseExtraOk } from './vocabCensus';
 import { appearancePayment, formatResonaPaymentLog, getMainSingleZoneResonaCandidate, getSpellCutinResonaCandidates, payResonaAppearanceAndPlace, validateResonaSelection, resonaPaymentOptions } from '../src/screens/battle/resonaSummon';
-import { encodeLancerScopesInText, evaluateShadowScope, parseShadowScopeText, hasApplicableAssassin, hasApplicableLancer, underSigniPrintedPowers, hasBanishResist, hasKeyword, keywordDisplayLabel, normalizeKeywordName, parseAssassinScopeText, parseShadowScopeText, textHasKeyword } from '../src/utils/keywords';
+import { decodeShadowKeyword, encodeLancerScopesInText, evaluateShadowScope, parseShadowScopeText, hasApplicableAssassin, hasApplicableLancer, underSigniPrintedPowers, hasBanishResist, hasKeyword, keywordDisplayLabel, normalizeKeywordName, parseAssassinScopeText, parseShadowScopeText, textHasKeyword } from '../src/utils/keywords';
 import { detectBanishedSigni, detectPlacedSigni, detectTrashedSigni, detectDeckTrashed, countRefresh, detectNewlyFrozen, countMovedToDeck, countMovedToDeckFromField, countCharmsToTrash, countMagicBoxesFlipped, countAcceToTrash, countCoinsGained, detectSoulAttached, detectCardAttached, countEnergyToTrash, countEnergyLeftZone } from '../src/engine/boardDiff';
 import { collectReturnableAssistLrigTops } from '../src/engine/assistLrig';
 import { getSigniAttackKeywordState } from '../src/screens/battle/signiAttackKeywords';
@@ -370,7 +370,7 @@ import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
-import { BOARD_WEIGHTS, evaluateBoard, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
+import { BOARD_WEIGHTS, evaluateBoard, hideOpponentCards, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, withCpuBet } from '../src/screens/battle/cpuBet';
@@ -6462,10 +6462,10 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 17→20（§6.4 O-10 続き509）＝`lrig_abilities_disabled`〔手書きクリアが**自分側の2経路だけ**で、
   //   `OPP_LRIG_LOSE_ABILITY` が書く**相手側**は一度も落ちず永続しうる穴だった〕／
   //   `turn_end_return_to_hand`〔新設〕／`attack_phase_level_overrides`〔失効地点が1つも無く永続していた〕。
-  eq(irregular.length, 50, '命名規約外のターン限定フィールド数（🆕 50＝2026-12-22 `O-606` で lrig_abilities_lost_cont（対戦相手の【常】によるセンタールリグの喪失の写し）を登録。49＝2026-12-21 `O-598` で damaged_no_crash（効果のダメージでクラッシュを防がれた印）を登録。48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
+  eq(irregular.length, 51, '命名規約外のターン限定フィールド数（🆕 51＝2026-12-22 replace_opp_power_plus（「このターン、＋される代わりに－」＝消す地点が無く永続していた）を登録。🆕 50＝2026-12-22 `O-606` で lrig_abilities_lost_cont（対戦相手の【常】によるセンタールリグの喪失の写し）を登録。49＝2026-12-21 `O-598` で damaged_no_crash（効果のダメージでクラッシュを防がれた印）を登録。48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 131, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 131＝2026-12-22 `O-606` lrig_abilities_lost_cont。130＝2026-12-22 keyword_grants_suspended_this_turn。129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 132, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 132＝2026-12-22 replace_opp_power_plus。🆕 131＝2026-12-22 `O-606` lrig_abilities_lost_cont。130＝2026-12-22 keyword_grants_suspended_this_turn。129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -108606,6 +108606,97 @@ test('2026-12-22 CPU の当て物の宣言は隠れている札を見ない（�
   const look = effectsMap.get('WX17-002')!.find(e => e.effectId === 'WX17-002-E4')!.action as SequenceAction;
   const rest = { type: 'CHOOSE', count: 1, options: [0, 1].map(v => ({ id: `num_${v}`, label: `${v}`, available: true, action: { type: 'STUB', id: 'SET_DECLARED_NUMBER', value: v } })), continuation: look.steps[2] } as never;
   eq(guessSpecOf(rest), null, '手札を見たあとの宣言は当て物ではない');
+}));
+
+// ── 🆕2026-12-22（v0.953）＝v0.952 の報告と同じ原因の別の箇所 ──
+test('v0.953 「ターン終了時まで」同じカードになる・＋の反転はターン終了で消える', () => withSavedCursor(() => {
+  const me = findCard(c => isSigni(c) && c.Level === '3'), src = findCard(c => isSigni(c) && c.Level === '4');
+  const copy = (extra: object) => {
+    const c = mkCtx({ signi: [me, null, null] }, {}, me); c.lastProcessedCards = [src];
+    return run({ type: 'STUB', id: 'COPY_CARD', ...extra } as unknown as EffectAction, c).ownerState;
+  };
+  const st = copy({ copyKeepLevel: 2 });
+  eq(st.card_identity_overrides_this_turn?.[me], src, '同じカードになる');
+  eq(st.card_identity_overrides?.[me], undefined, '🔴期限の無い側へ書いている');
+  eq(st.attack_phase_level_overrides?.[me], 2, '「レベル２であることを除き」が効かない');
+  eq(copy({}).attack_phase_level_overrides?.[me], undefined, '指定が無ければレベルは変えない');
+  const ended = clearTurnEndScopedState(st);
+  eq(ended.card_identity_overrides_this_turn, undefined, '🔴ターン終了後も別のカードのまま');
+  const rep = run({ type: 'STUB', id: 'REPLACE_PLUS_N' } as unknown as EffectAction, mkCtx({}, {}));
+  const both = [rep.ownerState, rep.otherState].filter(s => s.replace_opp_power_plus);
+  eq(both.length, 1, '前提崩れ＝反転の印が立たない');
+  eq(clearTurnEndScopedState(both[0]).replace_opp_power_plus, undefined, '🔴＋の反転が次のターンも残る');
+  ok(JSON.stringify(effectsMap.get('WX21-034')).includes('"copyKeepLevel":2'), 'WX21-034 のレベル指定が live に無い');
+}));
+
+test('v0.953 予約した効果・遅延トリガーは元の能力の番号を持ち越す（見出しに別の能力の文を出さない）', () => withSavedCursor(() => {
+  const s = findCard(isSigni);
+  const inner = { type: 'DRAW', owner: 'self', count: 1 } as EffectAction;
+  const c = { ...mkCtx({ signi: [s, null, null] }, {}, s), sourceEffectId: `${s}-BURST` } as ExecCtx;
+  const r = executeAction({ type: 'INSTALL_DELAYED_TRIGGER', duration: 'THIS_TURN', trigger: { timing: 'ON_BANISH' }, effect: inner } as unknown as EffectAction, c);
+  ok(JSON.stringify(r.ownerState).includes(`"sourceEffectId":"${s}-BURST"`), '遅延トリガーが元の能力を覚えていない');
+  const src = fs.readFileSync('src/engine/triggerCollect.ts', 'utf8');
+  eq((src.match(/\?\? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', (?!\.\.\.reservedAbility)/g) ?? []).length, 0, '🔴元の能力を渡さない積み方が残っている');
+  const c2 = { ...mkCtx({}, {}, s), ownerState: { ...mkState({}), pending_own_turn_end_effects: [{ sourceCardNum: s, sourceEffectId: `${s}-E2`,
+    action: { type: 'STUB', id: 'DECLARE_COLOR' } as unknown as EffectAction }] } } as ExecCtx;
+  const r2 = executeAction({ type: 'STUB', id: 'RESOLVE_OWN_TURN_END_EFFECT' } as unknown as EffectAction, c2);
+  eq(r2.abilitySource?.effectId, `${s}-E2`, '予約した効果の発動元が元の能力にならない');
+}));
+
+test('v0.953 手札・ルリグデッキ・見たデッキに該当が無いことを共有ログに書かない', () => withSavedCursor(() => {
+  const s = findCard(isSigni);
+  const src = ['effectExecutor', 'execStubPart1', 'execStubPart2', 'execStubPart3'].map(f => fs.readFileSync(`src/engine/${f}.ts`, 'utf8')).join('\n');
+  for (const bad of ['手札に有色カードなし', 'カードなし`));', '手札にシグニなし', 'ルリグデッキにアーツなし', 'ルリグデッキにアーツがない', "addLog(ctx, 'チェックゾーン：候補なし')", '枚を見た（スペルなし）', 'アクセ可能な手札シグニなし', 'なし（公開なし）`', 'なし（公開スキップ）`'])
+    ok(!src.includes(bad), `🔴「${bad}」が残っている`);
+  // 見たデッキにスペルが無くても選ぶ画面は出す（`WXDi-P10-007`）。
+  const free = effectsMap.get('WXDi-P10-007')!.map(e => e.action);
+  let spec: unknown; const find = (o: unknown): void => { if (!o || typeof o !== 'object') return; if ((o as { id?: string }).id === 'CHECK_ZONE_FREE_CAST') spec = o; Object.values(o).forEach(find); };
+  find(free); ok(!!spec, '前提崩れ＝CHECK_ZONE_FREE_CAST が無い');
+  const c = mkCtx({}, {}, s); c.ownerState.deck = [s, s, s, s, s, s, s, s, s, s];
+  const r = executeAction(spec as EffectAction, c);
+  ok(!r.done && r.pending.type === 'SEARCH', '🔴スペルが無いと画面を出さない');
+  // 相手の手札を見て捨てさせる効果は、捨てさせる札が無くても手札を見せる。
+  const c3 = mkCtx({}, {}, s); c3.otherState.hand = [s];
+  const r3 = executeAction({ type: 'STUB', id: 'VIEW_AND_DISCARD_SPELL', viewDiscardSpell: { count: 1 } } as unknown as EffectAction, c3);
+  ok(!r3.done && r3.pending.type === 'REVEAL_CARDS', '🔴捨てさせる札が無いと手札を見られない');
+}));
+
+test('v0.953 CPU の先読みは相手の手札・ライフクロスの中身を見ない', () => withSavedCursor(() => {
+  const mk = () => ({ ...mkState({}), hand: ['a#1', 'b#1'], deck: ['c#1', 'd#1', 'e#1'], life_cloth: ['f#1'] }) as PlayerState;
+  const o = mk(), before = JSON.stringify(o), h = hideOpponentCards(o, 7);
+  eq([h.hand.length, h.deck.length, h.life_cloth.length].join(), '2,3,1', '枚数が変わった');
+  eq([...h.hand, ...h.deck, ...h.life_cloth].sort().join(), [...o.hand, ...o.deck, ...o.life_cloth].sort().join(), '札の集合が変わった');
+  eq(JSON.stringify(o), before, '渡した盤面を書き換えた');
+  const swapped = { ...o, hand: ['c#1', 'f#1'], deck: ['a#1', 'd#1', 'e#1'], life_cloth: ['b#1'] } as PlayerState;
+  eq(JSON.stringify(hideOpponentCards(swapped, 7).hand), JSON.stringify(h.hand), '🔴相手の本当の手札で結果が変わる');
+  const seen = hideOpponentCards(o, 7, JSON.stringify(['a#1']));
+  eq(seen.hand[0], 'a#1', '見えている札は動かさない');
+}));
+
+test('v0.953 宣言した色の【シャドウ】と《ガードアイコン》のコスト', () => withSavedCursor(() => {
+  const s = findCard(isSigni), red = cardMap.get(findCard(c => isSigni(c) && c.Color === '赤'))!, blue = cardMap.get(findCard(c => isSigni(c) && c.Color === '青'))!;
+  // WXDi-P07-059＝付与するときの宣言色へ固定・次の対戦相手のターン終了時まで・ベットで「シグニ」の限定が外れる。
+  const steps = (effectsMap.get('WXDi-P07-059')!.find(e => e.effectId === 'WXDi-P07-059-E1')!.action as SequenceAction).steps;
+  const cond = steps[3] as ConditionalAction;
+  const grant = (a: EffectAction) => {
+    const c = mkCtx({ signi: [s, null, null] }, {}); c.ownerState.declared_color = '赤'; c.lastProcessedCards = [s];
+    const r = executeAction(a, c);
+    eq(r.ownerState.granted_effects?.[s], undefined, '期限が短い');
+    return (r.ownerState.granted_effects_until_opp_turn?.[s]?.[0].action as { keyword: string }).keyword;
+  };
+  eq(grant(cond.else!), 'シャドウ:{"cardType":"シグニ","color":"赤"}', '①');
+  eq(grant(cond.then), 'シャドウ:{"color":"赤"}', '②');
+  // WXDi-P13-051＝自分の【出】で指定した色だけ。
+  const kw = ((effectsMap.get('WXDi-P13-051')!.find(e => e.effectId === 'WXDi-P13-051-E2')!.action) as { keyword: string }).keyword;
+  const scope = decodeShadowKeyword(kw)!;
+  ok(scope.declaredColor === true, `🔴無条件のシャドウになっている（${kw}）`);
+  const c = mkCtx({ signi: [s, null, null] }, {}, s);
+  const st = { ...run({ type: 'STUB', id: 'INTERNAL_SET_DECLARED_COLOR', value: '赤' } as unknown as EffectAction, c).ownerState, declared_color: '青' };
+  ok(evaluateShadowScope(scope, red, s, st, cardMap), '指定した色から守られない');
+  ok(!evaluateShadowScope(scope, blue, s, st, cardMap), '🔴後で別の効果が宣言した色で守られる');
+  const gFilter = { cardType: 'シグニ', hasIcon: 'ガード' } as TargetFilter;
+  ok([...cardMap.values()].some(x => isSigni(x) && x.Guard === '1' && matchesFilter(x, gFilter)), '🔴《ガードアイコン》を持つシグニを1枚も数えない');
+  ok(![...cardMap.values()].some(x => x.Guard !== '1' && matchesFilter(x, gFilter)), '持たないカードを数える');
 }));
 
 

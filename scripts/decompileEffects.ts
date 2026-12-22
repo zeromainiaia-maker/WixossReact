@@ -4002,6 +4002,7 @@ function actionJa(a?: Action, effectType?: string): string {
       if (a.id === 'MULTI_ACCE_LIMIT') return a.value === 'ALL'
         ? 'このシグニには好きな枚数の【アクセ】を付けることができる'
         : `このシグニには${numJa(typeof a.value === 'number' ? a.value : 2)}枚まで【アクセ】を付けることができる`;
+      if (a.id === 'COPY_CARD' && a.copyKeepLevel !== undefined) return `ターン終了時まで、このシグニは、レベル${a.copyKeepLevel}であることを除き、対象にしたカードと同じカードになる`;
       if (a.id === 'TRASH_SELF_ACCE_ALL') return 'このシグニに付いている【アクセ】をすべてトラッシュに置く';
       // 🆕§5.3 `O-349`③（2026-09-13）＝**枚数を描く**。既定ラベルだと原文の「２枚まで」が消えて
       //   原文照合が効かなくなる（`census:numberdrift` の趣旨）。

@@ -25,7 +25,7 @@ import {
   trapIconEffectOf,
   lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets,
- addVirusJust, isEffectImmuneTarget, withAbilitySource, zoneAt} from './execUtils';
+ addVirusJust, isEffectImmuneTarget, showOppHand, withAbilitySource, zoneAt} from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
@@ -119,7 +119,7 @@ export function execStubPart2(
     const pickHSU = resolveHandCardPick(stub.handCardPick, ctx);
     const specHSU = stub.handToUnderSigni;
     if (!pickHSU || !specHSU) return done(addLog(ctx, '[HAND_SIGNI_UNDER_SIGNI: 置く対象／置き先なし（未指定）]'));
-    if (pickHSU.cands.length === 0) return done(addLog(ctx, '手札にシグニなし（シグニ下配置スキップ）'));
+    if (pickHSU.cands.length === 0) return done(ctx);   // 🔴共有ログに「無い」と書かない（手札は非公開）
     const hostsHSU = fieldSigniStacks(ctx.ownerState).flatMap(stack => {   // 🆕§5.3 `O-542`(b)＝チアゾーンのシグニも置き先
       const top = stack?.at(-1);
       if (!top || top === ctx.sourceCardNum) return [];
@@ -142,7 +142,7 @@ export function execStubPart2(
     const pickHSU2 = resolveHandCardPick(stub.handCardPick, ctx);
     const hostHSU2 = typeof stub.value === 'string' ? stub.value : undefined;
     if (!pickHSU2 || !hostHSU2) return done(ctx);
-    if (pickHSU2.cands.length === 0) return done(addLog(ctx, '手札にシグニなし（シグニ下配置スキップ）'));
+    if (pickHSU2.cands.length === 0) return done(ctx);
     const placeAction: PlaceUnderSourceSigniAction = { type: 'PLACE_UNDER_SOURCE_SIGNI', fromLocation: 'hand', hostCardNum: hostHSU2 };
     return selectOrInteract(pickHSU2.cands, pickHSU2.count, pickHSU2.optional, 'self_hand', placeAction as EffectAction, undefined, ctx);
   }
@@ -226,7 +226,7 @@ export function execStubPart2(
       const color = c?.Color ?? '';
       return color.length > 0 && color !== '無';
     });
-    if (candsLOD.length === 0) return done(addLog(ctx, '相手手札に対象シグニなし（LOOK_OPP_HAND_DISCARD_SIGNI）'));
+    if (candsLOD.length === 0) return showOppHand(addLog(ctx, '対戦相手の手札に捨てさせるシグニなし'));
     const discardLOD: TrashAction = {
       type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: 1 },
     };
@@ -2245,7 +2245,7 @@ export function execStubPart2(
       const c = cardOf(ctx.cardMap, id);
       return c?.Type === 'ルリグ' && (!clsPL || (c.CardClass ?? '').split(/[/／]/).some(x => x.trim().includes(clsPL)));
     });
-    if (candsPL.length === 0) return done(addLog(ctx, `ルリグデッキに${clsPL ? `＜${clsPL}＞の` : ''}ルリグが無い`));
+    if (candsPL.length === 0) return done(ctx);   // 🔴共有ログに「無い」と書かない（ルリグデッキは非公開）
     return selectOrInteract(candsPL, 1, false, 'self_lrig_deck', { type: 'STUB', id: 'INTERNAL_PLACE_SELECTED_LRIG_ON_TOP' } as EffectAction, undefined, ctx);
   }
   // 表示: 選んだルリグをルリグデッキからセンタールリグの上に置く
@@ -2425,7 +2425,7 @@ export function execStubPart2(
       // 無色など色を持たない公開カードは Color 値そのものの一致で照合
       return revColorsRCCD.length > 0 ? revColorsRCCD.some(rc => col.includes(rc)) : col === revColorRCCD;
     });
-    if (matchingRCCD.length === 0) return done(addLog(ctx, `手札に${revColorRCCD}カードなし`));
+    if (matchingRCCD.length === 0) return done(ctx);   // 🔴共有ログに「無い」と書かない（手札は非公開）
     const thenRCCD: TrashAction = { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1 } };
     return needsInteraction(ctx, {
       type: 'SELECT_TARGET', candidates: matchingRCCD, count: 1, optional: false,
@@ -3093,7 +3093,7 @@ export function execStubPart2(
         const candidates = stub.trapFilter
           ? seedZoned.filter(card => matchesFilter(cardOf(ctx.cardMap, card), stub.trapFilter))
           : seedZoned;
-        if (candidates.length === 0) return done(addLog(ctx, 'チェックゾーン：候補なし'));
+        if (candidates.length === 0) return done(addLog(ctx, 'チェックゾーンに置くカードを選択'));   // 🔴見た中に無いことを共有ログに書かない
         return needsInteraction(addLog(ctx, 'チェックゾーンに置くカードを選択'), {
           type: 'SELECT_TARGET', candidates, count: 1, optional: stub.upToCount === true,
           targetScope: stub.trapSource === 'trash' ? 'self_trash' : 'self_field',
@@ -3109,7 +3109,7 @@ export function execStubPart2(
       // ⚠上の選択分岐は「見た札が2枚以上」のときしか通らない＝1枚しか見ていない経路でも
       //   `trapFilter` を必ず当てる（当たらなければ置かない＝fail-closed）。
       if (stub.trapFilter && !matchesFilter(cardOf(ctx.cardMap, cardToCheck), stub.trapFilter)) {
-        return done(addLog(ctx, 'チェックゾーン：限定に合うカードなし'));
+        return done(addLog(ctx, 'チェックゾーンに置くカードを選択'));
       }
       let remainderCards: string[] = [];
       if (stub.trapRemainder === 'hand' && typeof stub.value === 'string' && stub.value.startsWith('[')) {
@@ -3248,7 +3248,8 @@ export function execStubPart2(
     // 🆕§5.3 `O-542`(b)＝置き先はチアゾーンのシグニでもよい。
     const newOwnerIPSUS = placeUnderFieldSigni({ ...ctx.ownerState, trash: newTrashIPSUS }, hostSigniNumIPSUS, [spellNumIPSUS]);
     if (!newOwnerIPSUS) return done(addLog(ctx, `INTERNAL_PLACE_SELF_UNDER_SIGNI: ホスト${hostSigniNumIPSUS}が見つからない`));
-    const placedCtxIPSUS = addLog({ ...ctx, ownerState: newOwnerIPSUS, sourceCardNum: spellNumIPSUS },
+    const placedCtxIPSUS = addLog(withAbilitySource({ ...ctx, ownerState: newOwnerIPSUS }, { cardNum: spellNumIPSUS, asSource: true,
+      effectId: liveEffectsOf(ctx, spellNumIPSUS).find(e => e.effectType === 'AUTO' && e.timing?.includes('ON_PLACED_UNDER_SIGNI'))?.effectId }),
       `${ctx.cardMap.get(spellNumIPSUS)?.CardName ?? spellNumIPSUS}を${ctx.cardMap.get(hostSigniNumIPSUS)?.CardName ?? hostSigniNumIPSUS}の下に配置`);
     // ON_PLACED_UNDER_SIGNI効果を発火（プリパースJSON優先、なければテキストパーサーフォールバック）
     const spellDataIPSUS = ctx.cardMap.get(spellNumIPSUS);
@@ -3894,7 +3895,7 @@ export function execStubPart2(
     const queuedPSFIR = queueEffectSpellUse(ctx, cnPSFIR, oppOwnedPSFIR, { exile: exilePSFIR });
     if (queuedPSFIR) return declareQueuedSpellModes(queuedPSFIR, exec);   // 🆕§5.3 `O-581`＝モードは使用宣言時に選ぶ
     return exec(mainEffPSFIR.action,
-      addLog({ ...recordEffectSpellUse(ctxPSFIR, cnPSFIR, oppOwnedPSFIR), sourceCardNum: cnPSFIR, lastProcessedCards: [] },
+      addLog({ ...recordEffectSpellUse(withAbilitySource(ctxPSFIR, { cardNum: cnPSFIR, effectId: mainEffPSFIR.effectId, asSource: true }), cnPSFIR, oppOwnedPSFIR), lastProcessedCards: [] },
         `${cardPSFIR.CardName}をコストなし・限定条件無視で使用`));
   }
   // ── INTERNAL_GRANT_TRASH_SPELL_USE（§5.3 `O-185`・2026-09-04）──
@@ -4778,7 +4779,7 @@ export function execStubPart2(
       .filter((n): n is string => !!n));
     const availCFG = specCFG.cardNames.filter(n => deckNamesCFG.has(n));
     if (availCFG.length === 0) {
-      return done(addLog(ctx, `ルリグデッキに${specCFG.cardNames.map(n => `《${n}》`).join('か')}が無い（グロウしない）`));
+      return done(addLog(ctx, 'グロウしない'));   // 🔴「ルリグデッキに無い」と書かない（非公開）
     }
     return done(addLog({ ...ctx, ownerState: {
       ...ctx.ownerState,

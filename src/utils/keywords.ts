@@ -473,6 +473,8 @@ function parseShadowScopeTextCore(inner: string): ShadowScope | null {
   if ((m = s.match(/^コストの合計が([０-９\d]+)以下のアーツ/))) return { artsCostLte: parseInt(half(m[1]), 10) };
   // 色系
   if (/^(宣言された色|宣言した色)/.test(s)) return s.includes('シグニ') ? { declaredColor: true, cardType: 'シグニ' } : { declaredColor: true };
+  // 「（このシグニの【出】能力で指定した色）」（`WXDi-P13-051-E2`）。🔴旧＝読めず無条件のシャドウになっていた。
+  if (/^このシグニの【出】能力で(?:指定|宣言)した色/.test(s)) return s.includes('色のシグニ') ? { declaredColor: true, cardType: 'シグニ' } : { declaredColor: true };
   if (/^このシグニが持つ色/.test(s))                       return { selfColor: true };
   if (/^あなたのルリグトラッシュにあるアーツが持つ色/.test(s)) return { lrigTrashArtsColor: true };
   if ((m = s.match(/^([白赤青緑黒])$/)))                    return { color: m[1] };
@@ -600,7 +602,8 @@ export function evaluateShadowScope(
   if (scope.color !== undefined && !(sourceCard.Color?.includes(scope.color) ?? false)) return false;
   if (scope.cardNames !== undefined && !scope.cardNames.includes(sourceCard.CardName)) return false;
   if (scope.declaredColor) {
-    const dc = protectedOwnerState.declared_color;
+    // 付与するときに色へ固定される（`resolveDynamicShadowKeyword`）ので、ここへ来るのは常在能力だけ＝そのシグニ自身の宣言を見る。
+    const dc = protectedOwnerState.declared_color_by_source?.[protectedCardNum];
     if (!dc || !(sourceCard.Color?.includes(dc) ?? false)) return false;
   }
   if (scope.selfColor) {

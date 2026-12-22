@@ -5662,6 +5662,8 @@ export function cardHasAbilityIcon(card: CardData, icon: NonNullable<TargetFilte
     // 🆕2026-12-22＝`【トラップアイコン】` の後ろにコロンが無い3枚（WX20-062・WX21-025・WX21-036）も持っている（この綴りは見出しにしか使わない）。
     case 'トラップ': return txt.includes('《トラップアイコン》：') || txt.includes('【トラップアイコン】');
     case 'アクセ': return hasAcceIcon(card);
+    // 🔴2026-12-22＝旧は枝が無く常に不成立＝`WXDi-P04-033-E2` の【出】コスト（《ガードアイコン》を持つシグニを捨てる）が払えなかった。
+    case 'ガード': return card.Guard === '1';
     // 🆕2026-12-20＝「【レイヤー】を持つシグニを探す」と書いてあるだけのカード（`WX18-060`）は数えない。
     case 'レイヤー': return /【レイヤー】(?!を持つ)/.test(txt);
     default: return false;

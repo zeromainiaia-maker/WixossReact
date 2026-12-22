@@ -125,7 +125,7 @@ export function resolveNextPhaseAfterAttack(
   const [head, ...rest] = queue;
   const pending = head.onStart
     ? [...(turnPlayer.pending_extra_attack_phase_start_effects ?? []),
-       { ...(head.sourceCardNum ? { sourceCardNum: head.sourceCardNum } : {}), action: head.onStart }]
+       { ...(head.sourceCardNum ? { sourceCardNum: head.sourceCardNum } : {}), ...(head.sourceEffectId ? { sourceEffectId: head.sourceEffectId } : {}), action: head.onStart }]
     : turnPlayer.pending_extra_attack_phase_start_effects;
   return {
     next: 'ATTACK_ARTS',

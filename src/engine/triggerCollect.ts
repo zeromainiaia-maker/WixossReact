@@ -108,6 +108,10 @@ export function collectEffectSpellUseTriggers(
 const TARGET_ZONE_STATE_KEYS = ['hasCharm', 'hasAcce', 'infected', 'isDown', 'isFrozen', 'isAwakened', 'isUp', 'isArmored', 'inGateZone', 'inPlacedGateZone', 'centerZoneOnly', 'zoneSide'] as const;
 
 /** トリガー収集の依存（BattleScreen の bs/effectsMap/battleCardMap 等を注入）。 */
+/** 🆕2026-12-22＝予約・遅延の効果の元の能力（文面と発動元の表示用・`StackEntry.abilityEffectId`）。 */
+const reservedAbility = (r: { sourceEffectId?: string }): { abilityEffectId?: string } =>
+  (r.sourceEffectId ? { abilityEffectId: r.sourceEffectId } : {});
+
 export interface TrigCtx {
   hostId: string;
   guestId: string;
@@ -399,7 +403,7 @@ export function collectBattleBanishDelayedTriggers(
     if (dt.trigger.banisherFilter
       && !matchesFilter(cardOf(ctx.cardMap, banisherCardNum ?? ''), dt.trigger.banisherFilter)) continue;
     entries.push({
-      id: ctx.genId(), playerId: banisherId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+      id: ctx.genId(), playerId: banisherId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
       label: `${dt.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズ' : 'このターン'}の遅延トリガー（${byEffect ? '効果で' : 'バトルで'}バニッシュしたとき）`,
       effect: {
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: [dtTiming as 'ON_SIGNI_BANISH_BATTLE'],
@@ -441,7 +445,7 @@ export function collectSigniAttackDelayedTriggers(
     //   ⚠**空配列は「誰でも発火しない」**＝焼き込みに失敗した設置で過剰実行を作らない側へ倒す。
     if (dt.trigger.attackerFixedCardNums && !dt.trigger.attackerFixedCardNums.includes(attackerCardNum)) continue;
     entries.push({
-      id: ctx.genId(), playerId: defenderId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+      id: ctx.genId(), playerId: defenderId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
       label: `${dt.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズ' : 'このターン'}の遅延トリガー（相手シグニアタック時）`,
       effect: {
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_ATTACK_SIGNI'],
@@ -485,7 +489,7 @@ export function collectAttackerSelfDelayedTriggers(
     //   ⚠**空配列は「誰でも発火しない」**＝焼き込みに失敗した設置で過剰実行を作らない側へ倒す。
     if (dt.trigger.attackerFixedCardNums && !dt.trigger.attackerFixedCardNums.includes(attackerCardNum)) continue;
     entries.push({
-      id: ctx.genId(), playerId: attackerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+      id: ctx.genId(), playerId: attackerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
       label: `${dt.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズ' : 'このターン'}の遅延トリガー（自分シグニアタック時）`,
       effect: {
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_ATTACK_SIGNI'],
@@ -531,7 +535,7 @@ export function collectAttackEndDelayedTriggers(
       && !matchesFilter(cardOf(ctx.cardMap, attackerCardNum), dt.trigger.attackerFilter)) continue;
     if (dt.trigger.attackerFixedCardNums && !dt.trigger.attackerFixedCardNums.includes(attackerCardNum)) continue;
     entries.push({
-      id: ctx.genId(), playerId: watcherId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+      id: ctx.genId(), playerId: watcherId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
       label: `${dt.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズ' : 'このターン'}の遅延トリガー（アタック終了時）`,
       effect: {
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_ATTACK_END'],
@@ -1451,7 +1455,7 @@ export function collectPowerZeroTriggers(
       if (wantZeroed === 'opponent' && zeroedIsWatcherOwn) continue;
       entries.push({
         id: ctx.genId(), playerId: watcherId,
-        cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+        cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
         label: 'このターンの遅延トリガー（シグニのパワーが0以下になったとき）',
         effect: {
           effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_SIGNI_POWER_ZERO_OR_LESS'],
@@ -1596,7 +1600,7 @@ export function collectGenericDelayedTriggers(
       if (!hit) continue;
     }
     entries.push({
-      id: ctx.genId(), playerId: holderId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+      id: ctx.genId(), playerId: holderId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
       label: `このターンの遅延トリガー（${timing}）`,
       effect: {
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: [timing as import('../types/effects').EffectTiming],
@@ -1967,7 +1971,7 @@ export function collectBanishTriggers(
         && !matchesFilter(cardOf(ctx.cardMap, banishedCardNum), dt.trigger.triggerFilter)) continue;
       entries.push({
         id: ctx.genId(), playerId: banishedPlayerId,
-        cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+        cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
         label: 'このターンの遅延トリガー（ON_BANISH）',
         effect: {
           effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_BANISH'],
@@ -2504,7 +2508,7 @@ export function collectLeaveFieldTriggers(
         action: dt.effect, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
       };
       entries.push({
-        id: ctx.genId(), playerId: controllerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+        id: ctx.genId(), playerId: controllerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
         label: `${dt.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズ' : 'このターン'}の遅延トリガー（場を離れたとき）`,
         effect: resolveLeaveFieldDynamicFilters(ctx.cardMap, delayedEffect, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? []),
         leftFieldUnderCards: [...leftUnder],
@@ -2772,7 +2776,7 @@ export function collectMillTriggers(
       : milledFromControllerDeck + milledFromOppDeck;
     if (dtRelevant < dtMin) continue;
     entries.push({
-      id: ctx.genId(), playerId: controllerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+      id: ctx.genId(), playerId: controllerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
       label: 'このターンの遅延トリガー（デッキトラッシュ時）',
       effect: {
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_CARD_MILLED_FROM_DECK'],
@@ -3336,7 +3340,7 @@ export function collectRefreshTriggers(
     //   ⚠**ここで消費しない**＝collector は pure（state を返さない）ため。
     if (dt.once) firedOnceDelayed = true;
     entries.push({
-      id: ctx.genId(), playerId: controllerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+      id: ctx.genId(), playerId: controllerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
       label: 'このターンの遅延トリガー（リフレッシュ時）',
       effect: {
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_REFRESH'],
@@ -3659,7 +3663,7 @@ export function collectSigniDownUpTriggers(
           && !evalUseCondition(dt.fireCondition, watcherState, otherState, ctx.cardMap, dt.sourceCardNum ?? '', ctx.turnPhase, ctx.effectivePowers)) continue;
         entries.push({
           id: ctx.genId(), playerId: watcherId,
-          cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+          cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
           label: 'このターンの遅延トリガー（シグニがダウンしたとき）',
           effect: {
             effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_SIGNI_DOWN'],
@@ -5487,7 +5491,7 @@ export function collectFieldTriggers(
     if (dt.trigger.triggerFilter
       && !matchesFilter(cardOf(ctx.cardMap, triggeringCardNum), dt.trigger.triggerFilter)) continue;
     delayedFieldEntries.push({
-      id: ctx.genId(), playerId: ownerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+      id: ctx.genId(), playerId: ownerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
       label: `このターンの遅延トリガー（${event}）`,
       effect: {
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: [event],
@@ -5873,7 +5877,7 @@ export function collectTurnTriggers(
   if (timing === 'ON_ATTACK_PHASE_START') {
     for (const pe of myState.pending_extra_attack_phase_start_effects ?? []) {
       entries.push({
-        id: ctx.genId(), playerId: meId, cardNum: pe.sourceCardNum ?? '',
+        id: ctx.genId(), playerId: meId, cardNum: pe.sourceCardNum ?? '', ...reservedAbility(pe),
         effectId: `EXTRA_ATTACK_PHASE_START:${pe.sourceCardNum ?? ''}`,
         label: 'この方法で加えたアタックフェイズの開始時の効果',
         effect: {
@@ -5895,7 +5899,7 @@ export function collectTurnTriggers(
   if (timing === 'ON_ATTACK_PHASE_START') {
     for (const pn of opState.pending_next_opp_attack_phase_effects ?? []) {
       entries.push({
-        id: ctx.genId(), playerId: opId, cardNum: pn.sourceCardNum ?? '',
+        id: ctx.genId(), playerId: opId, cardNum: pn.sourceCardNum ?? '', ...reservedAbility(pn),
         effectId: `NEXT_OPP_ATTACK_PHASE:${pn.sourceCardNum ?? ''}`,
         label: '次の対戦相手のアタックフェイズ開始時の効果',
         effect: {
@@ -5919,7 +5923,7 @@ export function collectTurnTriggers(
   if (timing === 'ON_TURN_END') {
     for (const po of myState.pending_own_turn_end_effects ?? []) {
       entries.push({
-        id: ctx.genId(), playerId: meId, cardNum: po.sourceCardNum ?? '',
+        id: ctx.genId(), playerId: meId, cardNum: po.sourceCardNum ?? '', ...reservedAbility(po),
         effectId: `OWN_TURN_END:${po.sourceCardNum ?? ''}`,
         label: '次のあなたのターン終了時の効果',
         effect: {
@@ -5936,7 +5940,7 @@ export function collectTurnTriggers(
   if (timing === 'ON_TURN_END') {
     for (const pt of opState.pending_next_opp_turn_end_effects ?? []) {
       entries.push({
-        id: ctx.genId(), playerId: opId, cardNum: pt.sourceCardNum ?? '',
+        id: ctx.genId(), playerId: opId, cardNum: pt.sourceCardNum ?? '', ...reservedAbility(pt),
         effectId: `NEXT_OPP_TURN_END:${pt.sourceCardNum ?? ''}`,
         label: '次の対戦相手のターン終了時の効果',
         effect: {
@@ -6248,7 +6252,7 @@ export function collectTurnTriggers(
       if (dt.duration === 'NEXT_TURN') continue;
       if (timing !== 'ON_TURN_END' && (dt.trigger?.onOpponentTurn === true) === isTurnPlayer) continue;
       entries.push({
-        id: ctx.genId(), playerId: holderId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER',
+        id: ctx.genId(), playerId: holderId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
         label: `このターンの遅延トリガー（${labelSuffix}）`,
         effect: {
           effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: [timing],

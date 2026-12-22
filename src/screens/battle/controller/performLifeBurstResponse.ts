@@ -163,7 +163,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
         id: generateUUID(),
         playerId: crasherId,
         cardNum,
-        effectId: 'DELAYED_TRIGGER',
+        effectId: 'DELAYED_TRIGGER', ...(dt.sourceEffectId ? { abilityEffectId: dt.sourceEffectId } : {}),
         label: 'このターンの遅延トリガー（相手ライフクラッシュ時）',
         effect: {
           effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_OPP_LIFE_CRASHED'],

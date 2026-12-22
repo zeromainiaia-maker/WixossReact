@@ -198,6 +198,8 @@ const CONVENTION_TURN_SCOPED_STATE = {
 
 /** 命名規約外だがターン限定であることを型コメント・setter・readerから確認したフィールド。 */
 const IRREGULAR_TURN_SCOPED_STATE = {
+  // 🔴2026-12-22＝「このターン、対戦相手のシグニのパワーが＋される場合、代わりに－される」（`WXK10-005-E1`）。旧＝消す地点が1つも無くゲーム中ずっと効いた。
+  replace_opp_power_plus: { boundaries: ['turn-end'], reset: undefined, reason: 'opponent power-plus reversal granted for the current turn' },
   // 🆕🔴「ターン終了時まで」のパワー／レベル修正と、ターン内のキーワード・能力付与（2026-09-18 バグ報告）。
   //   **書き込み先は修正を受けたシグニの持ち主の state**（`setOwnerState(tgtOwner, …)`）なのに、旧実装は
   //   ターン終了プレイヤー側だけを手書きで空にしていた＝**相手のシグニへの「ターン終了時まで －5000」が

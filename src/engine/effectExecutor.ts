@@ -14,7 +14,7 @@ import { currentRng, mulberry32, setRng } from './rng';
 import type {
   CardEffect, EffectAction, EffectTarget, Owner, DrawAction, BanishAction, BanishRedirectAction, BounceAction, SendToEnergyAction, PowerModifyAction, PowerSetAction, TrashAction, EnergyChargeAction, EnergyChargeFromDeckAction, LifeCrashAction, ShuffleDeckAction, TransferToHandAction, AddToFieldAction, AddToLifeAction, FreezeAction, DownAction, UpAction, BlockActionAction, StoryChangeAction, GrantKeywordAction, SearchAction, SequenceAction, RepeatAction, PreventRefreshAction, SelectColorAction, ChooseAction, ConditionalAction, LookAndReorderAction, TransferToDeckAction, GrantProtectionAction, AttachCharmAction, AttachFacedownFromHandAction, RevealAndPickAction, PlayFreeAction, PlayFreeFromTrashAction, CostIncreaseAction, PowerModifyPerFieldAction, PowerModifyPerLrigLevelAction, CharmProtectionAction, MutualDiscardAndDrawAction, VariableDiscardAndDrawAction, RemoveAbilitiesAction, ReturnAssistLrigToDeckAction, GainCoinAction, DiscardBothAction, RemoveCharmAction, ForceSigniAttackAction, PowerModifyPerTrashCountAction, PowerModifyPerLifeCountAction, PowerModifyByTargetLevelAction, PlaceVirusAction, AttachAcceAction, BloodCrystalArmorAction, GrantLrigAbilityAction, GrantEffectAction, StubAction, MILLAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
-import { liveEffectsOf, restoreAbilitySource } from './execUtils';
+import { liveEffectsOf, reservationSource, restoreAbilitySource } from './execUtils';
 import {
   done, doneFailed, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
@@ -3777,7 +3777,8 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
     }
     // 🆕2026-12-04＝`allOrNone`＝N枚そろわなければ1枚も捨てない（公式FAQ `WX14-012`／`WD02-007`）。
     if (a.allOrNone && tgt.count !== 'ALL' && cands.length < resolveCountRef(tgt.count, ctx, tgt.countFromZone)) {
-      return done({ ...addLog(ctx, `手札が足りず捨てられない（${cands.length}枚）`), lastProcessedCards: [] });
+      // 🔴条件つきの捨て札は「何枚あったか」を共有ログに書かない（手札は非公開）。
+      return done({ ...addLog(ctx, handFilter ? '手札を捨てない' : `手札が足りず捨てられない（${cands.length}枚）`), lastProcessedCards: [] });
     }
     const scope: TargetScope = handAlsoEnergy
       ? (tgt.owner === 'self' ? 'self_hand_energy' : 'opp_hand_energy')
@@ -4430,6 +4431,7 @@ function execInstallDelayedTrigger(
     },
     effect: freezeStoredTargets(a.effect, ctx),
     sourceCardNum: ctx.sourceCardNum,
+    ...(ctx.sourceEffectId ? { sourceEffectId: ctx.sourceEffectId } : {}),
   };
   const newS: PlayerState = { ...state, delayed_triggers: [...(state.delayed_triggers ?? []), installed] };
   const label = a.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズ' : 'このターン';
@@ -6730,6 +6732,11 @@ function resolveDynamicShadowKeyword(kw: string, ctx: ExecCtx): string {
     const pw = ctx.seqVars?.declaredNumber ?? ctx.ownerState.declared_number;
     return pw !== undefined && !isNaN(pw) ? encodeShadowKeyword({ powerEq: pw }) : '';
   }
+  // 🆕2026-12-22＝【シャドウ（宣言した色）】も付与するときの色へ固定する（後で別の色を宣言しても動かない）。未宣言なら付与しない。
+  if (scope.declaredColor) {
+    const { declaredColor: _dc, ...rest } = scope;
+    return ctx.ownerState.declared_color ? encodeShadowKeyword({ ...rest, color: ctx.ownerState.declared_color }) : '';
+  }
   // 🆕2026-11-27（WX26-P2-067/070/074）＝【シャドウ（この方法で宣言したカード名のシグニ）】。
   //   宣言は `DECLARE_CARD_NAME` が `declared_card_name` に刻む＝付与時に名前へ固定する（後で宣言し直しても動かない）。
   //   🔴未宣言なら付与しない（素の「シャドウ」＝全対象からの保護は fail-open）。
@@ -7073,7 +7080,13 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
 function execGrantEffect(a: GrantEffectAction, ctx: ExecCtx): ExecResult {
   // rawText 未展開（パース失敗の PARTIAL 温存）＝付与内容が無いので no-op
   if (!a.effect) return done(ctx);
-  const grantEff: CardEffect = a.effect;
+  // 🆕2026-12-22＝得る能力の中の【シャドウ（宣言された色…）】も、付与するときの宣言へ固定する（`WXDi-P07-059-E1`）。
+  if (a.effect.action.type === 'GRANT_KEYWORD' && a.effect.action.keyword.startsWith('シャドウ:')) {
+    const keyword = resolveDynamicShadowKeyword(a.effect.action.keyword, ctx);
+    if (!keyword) return done(ctx);
+    if (keyword !== a.effect.action.keyword) a = { ...a, effect: { ...a.effect, action: { ...a.effect.action, keyword } } };
+  }
+  const grantEff: CardEffect = a.effect!;
   // 🆕targetsTriggerSource:「そのシグニ」= トリガー元シグニへ無選択付与（§5.3 `O-60` 第39バッチ）。
   //   ⚠**候補が場にいなければ何もしない**（fail-closed）＝選択UIへ落とすと原文に無い自由選択になる。
   if (a.targetsTriggerSource) {
@@ -12586,7 +12599,7 @@ function execAttachAcce(a: AttachAcceAction, ctx: ExecCtx): ExecResult {
       const card = ctx.cardMap.get(cn);
       return card && isSigniCard(card) && (!a.signiFilter || matchesFilter(card, a.signiFilter));
     });
-    if (handCands.length === 0) return done(addLog(ctx, 'アクセ可能な手札シグニなし'));
+    if (handCands.length === 0) return done(addLog(ctx, '手札からアクセするシグニを選択'));   // 🔴「無い」と書かない（手札は非公開）
     // ステップ1: 手札からアクセカードを選択（cardNum=選ばれたアクセカード） → ステップ2: ホストシグニ選択へ
     // thenAction には _selectingAcceFromHand マーカーを付け、applyDirectAction の ATTACH_ACCE ケースで
     // 「選ばれた cardNum＝アクセカード」として扱い、続けてホスト選択の SELECT_TARGET を再発行する。
@@ -12633,7 +12646,7 @@ function execAttachAcce(a: AttachAcceAction, ctx: ExecCtx): ExecResult {
       const card = cardOf(ctx.cardMap, cn);
       return card && isSigniCard(card) && (!a.signiFilter || matchesFilter(card, a.signiFilter));
     });
-    if (lrigDeckCands.length === 0) return done(addLog(ctx, 'アクセ可能なルリグデッキのシグニなし'));
+    if (lrigDeckCands.length === 0) return done(addLog(ctx, 'ルリグデッキからアクセするシグニを選択'));   // 🔴「無い」と書かない（非公開）
     const pickFromLrigDeck: AttachAcceAction = { ...a, fromLrigDeck: false, _selectingAcceFromHand: true };
     return needsInteraction(addLog(ctx, 'ルリグデッキからアクセするシグニを選択'), {
       type: 'SELECT_TARGET',
@@ -13634,7 +13647,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const eap = action as import('../types/effects').AddExtraAttackPhaseAction;
       const nEap = Math.max(1, eap.count ?? 1);
       const queuedEap = Array.from({ length: nEap }, () => ({
-        ...(ctx.sourceCardNum ? { sourceCardNum: ctx.sourceCardNum } : {}),
+        ...reservationSource(ctx),
         ...(eap.onStart ? { onStart: eap.onStart } : {}),
       }));
       return done(addLog({
@@ -13655,7 +13668,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
           ...ctx.ownerState,
           pending_next_opp_attack_phase_effects: [
             ...(ctx.ownerState.pending_next_opp_attack_phase_effects ?? []),
-            { ...(ctx.sourceCardNum ? { sourceCardNum: ctx.sourceCardNum } : {}), action: dna.action },
+            { ...reservationSource(ctx), action: dna.action },
           ],
         },
       }, '次の対戦相手のアタックフェイズ開始時の効果を予約'));
@@ -13670,7 +13683,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
           ...ctx.ownerState,
           pending_next_opp_turn_end_effects: [
             ...(ctx.ownerState.pending_next_opp_turn_end_effects ?? []),
-            { ...(ctx.sourceCardNum ? { sourceCardNum: ctx.sourceCardNum } : {}), action: dnt.action },
+            { ...reservationSource(ctx), action: dnt.action },
           ],
         },
       }, '次の対戦相手のターン終了時の効果を予約'));
@@ -13686,7 +13699,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
           ...ctx.ownerState,
           pending_next_own_turn_end_effects: [
             ...(ctx.ownerState.pending_next_own_turn_end_effects ?? []),
-            { ...(ctx.sourceCardNum ? { sourceCardNum: ctx.sourceCardNum } : {}), action: dnown.action },
+            { ...reservationSource(ctx), action: dnown.action },
           ],
         },
       }, '次のあなたのターン終了時の効果を予約'));
@@ -13702,7 +13715,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
           ...ctx.ownerState,
           pending_own_turn_end_effects: [
             ...(ctx.ownerState.pending_own_turn_end_effects ?? []),
-            { ...(ctx.sourceCardNum ? { sourceCardNum: ctx.sourceCardNum } : {}), action: dtte.action },
+            { ...reservationSource(ctx), action: dtte.action },
           ],
         },
       }, 'このターン終了時の効果を予約'));

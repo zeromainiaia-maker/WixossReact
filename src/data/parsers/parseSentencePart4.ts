@@ -2961,8 +2961,9 @@ export function parseSentencePart4(t: string): EffectAction | null {
     return { type: 'STUB', id: 'LIMIT_OPP_DRAW_COUNT', drawLimit: parseNum(lodc4bM[1]) } as StubAction;
 
   // ---- このシグニはレベル以外で同じカードになる ----
-  if (t.match(/このシグニはレベル.*を除き.*同じカードになる/))
-    return { type: 'STUB', id: 'COPY_CARD' } as StubAction;
+  const copyLvM = t.match(/このシグニはレベル([０-９\d]+)?.*を除き.*同じカードになる/);
+  if (copyLvM)
+    return { type: 'STUB', id: 'COPY_CARD', ...(copyLvM[1] ? { copyKeepLevel: parseNum(copyLvM[1]) } : {}) } as StubAction;
 
   // ---- デッキ最上位と最下位を見る ----
   if (t.match(/デッキの一番上と一番下を見る/))

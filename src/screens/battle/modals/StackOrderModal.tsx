@@ -57,7 +57,7 @@ export function StackOrderModal(p: StackOrderModalProps) {
           {ordered.map((entry, idx) => {
             const card = battleCardMap.get(entry.cardNum);
             // 🆕2026-12-22＝同じカードの能力が2つ並ぶと、名前だけではどちらか分からない（報告 abcd9534）＝文面も出す。
-            const text = abilityTextOfSource(entry.cardNum, entry.effectId, battleCardMap);
+            const text = abilityTextOfSource(entry.cardNum, entry.abilityEffectId ?? entry.effectId, battleCardMap);
             return (
               <div key={entry.id}
                 style={{ display: 'flex', alignItems: 'center', gap: 8,

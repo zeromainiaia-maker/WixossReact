@@ -289,6 +289,19 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
      "action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPTIONAL_COST","costColors":["青","青","無"]},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"アサシン","duration":"UNTIL_END_OF_TURN"}}]},
      "duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
   ],
+  // ── WXDi-P07-059（サーブ・カラー）E1（2026-12-22）
+  //   原文＝カードを１枚引く。その後、色１つを宣言する。あなたのシグニ１体を対象とし、次の対戦相手のターン終了時まで、それは①を得る。
+  //         ベットしていた場合、代わりに②を得る。①【シャドウ（宣言された色のシグニ）】②【シャドウ（宣言された色）】（どちらも対戦相手のターンの間）
+  //   🔴旧＝`GRANT_ABILITY_UNTIL_OPP_TURN` が原文から「シャドウ」の字だけ拾い、対象を選ばず・色もベットも見ず・このターンだけ付けていた。
+  "WXDi-P07-059": [
+    {"effectId":"WXDi-P07-059-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"白","count":1}],"betOptions":{"options":[1],"variable":false}},
+     "action":{"type":"SEQUENCE","steps":[{"type":"DRAW","owner":"self","count":1},{"type":"STUB","id":"DECLARE_COLOR"},
+       {"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"self","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}}},
+       {"type":"CONDITIONAL","condition":{"type":"IS_BETTING"},
+        "then":{"type":"GRANT_EFFECT","targetsLastProcessed":true,"duration":"UNTIL_OPP_TURN_END","target":{"type":"SIGNI","owner":"self","count":1},"effect":{"effectId":"WXDi-P07-059-E1-G2","effectType":"CONTINUOUS","activeCondition":{"type":"TURN_OWNER","owner":"opponent"},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"シャドウ:{\"declaredColor\":true}","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}},
+        "else":{"type":"GRANT_EFFECT","targetsLastProcessed":true,"duration":"UNTIL_OPP_TURN_END","target":{"type":"SIGNI","owner":"self","count":1},"effect":{"effectId":"WXDi-P07-059-E1-G1","effectType":"CONTINUOUS","activeCondition":{"type":"TURN_OWNER","owner":"opponent"},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"シャドウ:{\"declaredColor\":true,\"cardType\":\"シグニ\"}","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}}}]},
+     "duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
   // ── WXDi-P10-055（紅天　プロメウス）E1 ④
   //   原文＝【自】：あなたのアタックフェイズ開始時、あなたの場にある＜天使＞のシグニのパワーの合計が20000以上の場合、
   //         対戦相手のパワー10000以下のシグニ１体を対象とし、《赤》《無》を支払ってもよい。そうした場合、それをバニッシュする。

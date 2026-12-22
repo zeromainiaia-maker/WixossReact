@@ -1874,7 +1874,7 @@ export interface TargetFilter {
   // AUTO/ACTIVATED は execPowerModify が sourceCardNum を含むスタックの頂点へ解決し、CONTINUOUS は
   // calcFieldPowers の「下カード→ホスト」ループが加算する（主体が場の最前面シグニのときは自己適用しない）。
   aboveSelf?: boolean;
-  hasIcon?:   'クロス' | 'ライズ' | 'トラップ' | 'アクセ' | 'レイヤー'; // 《Xアイコン》を持つカード（カードテキストのキーワード有無で判定する近似）
+  hasIcon?:   'クロス' | 'ライズ' | 'トラップ' | 'アクセ' | 'レイヤー' | 'ガード'; // 《Xアイコン》を持つカード（カードテキストのキーワード有無で判定する近似）
   /**
    * 【　　】アイコン（ライズ・ハーモニー・レゾナ）を**持たない**シグニ（`WXDi-P07-041-E2`・§6.4 O-34(a) の母集団）。
    * ⚠原文の CSV では該当アイコンが `【　　】`（中身が空の枠）で入っており、
@@ -3324,6 +3324,7 @@ export interface InstallDelayedTriggerAction {
    */
   duration: 'THIS_TURN' | 'THIS_ATTACK_PHASE' | 'NEXT_TURN';
   once?: boolean;                 // 「次に」＝最初の発火時だけ収集し、設置を消費する。省略時は期間中毎回発火
+  sourceEffectId?: string;        // 設置した能力の番号（文面の表示用・executor が焼き込む）
   sourceCardNum?: string;         // 設置元カード番号。executor が設置時の ExecCtx から焼き込み、発火時の sourceCardNum を復元する
   trigger: {
     timing: string;               // 発火タイミング（例: 'ON_OPP_LIFE_CRASHED' / 'ON_REFRESH'）
@@ -6903,6 +6904,8 @@ export interface StubAction {
    * INTERNAL_DECLARE_DECK_TOP_ICON（`DECLARE_DECK_TOP_ICON` の宣言後段）。
    * ⚠**engine 内部専用**（parser は生成しない・逆翻訳にも出さない）。
    */
+  /** `COPY_CARD`＝「レベルNであることを除き、それと同じカードになる」のN（`WX21-034-E1`）。 */
+  copyKeepLevel?: number;
   deckTopIcon?: { icon: 'トラップ' | 'ライズ' | 'クロス' | 'アクセ'; deckOwner: Owner; onWrongAction: EffectAction; /** 公開の置換を済ませた（答え合わせだけ行う）。 */ revealed?: boolean };
   /** EFFECT_LEAVE_PREVENT_LOSE_LRIG_ABILITY: 守るシグニの条件。 */
   leaveVictimFilter?: TargetFilter;

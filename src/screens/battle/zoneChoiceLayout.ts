@@ -7,7 +7,7 @@ import type { ChoiceZone } from '../../types';
 
 type ZoneOption = { label: string; zone?: ChoiceZone };
 
-const COLUMN_NAMES = ['左', '中央', '右'] as const;
+export const ZONE_COLUMN_NAMES = ['左', '中央', '右'] as const;
 
 /** 画面の列（0＝左）。シグニゾーンでなければ（チアゾーン）null。 */
 export function zoneColumn(zone: ChoiceZone | undefined, sourceIsViewer: boolean): number | null {
@@ -34,5 +34,5 @@ export function zoneChoiceLayout<T extends ZoneOption>(options: readonly T[], so
 /** ラベルの「ゾーン1」を画面の見た目の位置（左・中央・右）に直す。 */
 export function zoneChoiceLabel(o: ZoneOption, sourceIsViewer: boolean): string {
   const col = zoneColumn(o.zone, sourceIsViewer);
-  return col === null ? o.label : o.label.replace(/(相手)?(の)?(?:シグニ)?ゾーン[1-3]/, (_m, opp?: string) => `${opp ? '相手の' : ''}${COLUMN_NAMES[col]}のゾーン`);
+  return col === null ? o.label : o.label.replace(/(相手)?(の)?(?:シグニ)?ゾーン[1-3]/, (_m, opp?: string) => `${opp ? '相手の' : ''}${ZONE_COLUMN_NAMES[col]}のゾーン`);
 }

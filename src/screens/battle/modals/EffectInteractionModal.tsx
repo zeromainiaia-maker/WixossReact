@@ -12,7 +12,7 @@ import { DeclareNamePicker } from './DeclareNamePicker';
 import { DeclareNumberInput } from './DeclareNumberInput';
 import { choiceLabelFromText } from '../choiceLabels';
 import { displaySourceOf } from '../abilitySourceOf';
-import { zoneChoiceLabel, zoneChoiceLayout } from '../zoneChoiceLayout';
+import { ZONE_COLUMN_NAMES, zoneChoiceLabel, zoneChoiceLayout } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { EffectSourceHeader } from './EffectSourceHeader';
 import { ZoneChoiceRow } from './ZoneChoiceRow';
@@ -1325,7 +1325,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   {inter.riseOnto ? 'ライズするシグニのゾーンを選択してください' : '場に出すゾーンを選択してください'}
                 </p>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  {([0, 1, 2] as const).map(zi => {
+                  {/* 🔴2026-12-22＝相手の場は画面で左右が反転して並ぶ＝ボタンも同じ並びにする */}
+                  {(tgtStateSSZ === my ? [0, 1, 2] : [2, 1, 0]).map((zi, col) => {
                     const isOccupied = inter.riseOnto ? !inter.riseOnto.includes(zi) : (tgtStateSSZ.field.signi[zi] ?? []).length > 0
                       || (!!inter.allowedZones && !inter.allowedZones.includes(zi));   // 🆕2026-12-21＝《ギロッポン》の正面だけ   // 🆕2026-12-04＝【ライズ】は `riseOnto` の上だけ
                     return (
@@ -1337,7 +1338,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           backgroundColor: isOccupied ? C.disabled : C.bgButton,
                           color: isOccupied ? C.textFaint : C.text,
                           fontSize: 13, cursor: isOccupied || loading ? 'default' : 'pointer' }}>
-                        ゾーン{zi + 1}{inter.riseOnto
+                        {tgtStateSSZ === my ? `ゾーン${zi + 1}` : `${ZONE_COLUMN_NAMES[col]}のゾーン`}{inter.riseOnto
                           // 🆕§5.3 `O-584`＝空きゾーンに材料を重ねて出すライズ（`WXDi-P06-034`）は空きゾーンが置き先
                           ? (isOccupied ? '' : tgtStateSSZ.field.signi[zi]?.length
                             ? `\n${battleCardMap.get(tgtStateSSZ.field.signi[zi]?.at(-1) ?? '')?.CardName ?? ''}の上` : '\n(空き)')
@@ -1373,7 +1374,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   {inter.remainingZones > 1 ? `（残り${inter.remainingZones}ゾーン）` : ''}
                 </p>
                 <div style={{ display: 'flex', gap: 8 }}>
-                  {([2, 1, 0] as const).map(zi => {
+                  {(tgtState === my ? [0, 1, 2] : [2, 1, 0]).map((zi, col) => {
                     const hasVirus = (tgtVirus[zi] ?? 0) > 0;
                     // powerDeltaOnZone（WD19-009等）はウィルス済みゾーンも選択可（パワー修正のみ適用）
                     const selectable = !hasVirus || inter.powerDeltaOnZone !== undefined;
@@ -1388,7 +1389,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           color: !selectable ? C.textFaint : C.text,
                           fontSize: 12, whiteSpace: 'pre-wrap',
                           cursor: !selectable || loading ? 'default' : 'pointer' }}>
-                        {`ゾーン${zi + 1}\n${hasVirus ? '(ウィルスあり)' : (signiName ?? '(空き)')}${hasVirus && signiName ? `\n${signiName}` : ''}`}
+                        {`${tgtState === my ? `ゾーン${zi + 1}` : `${ZONE_COLUMN_NAMES[col]}のゾーン`}\n${hasVirus ? '(ウィルスあり)' : (signiName ?? '(空き)')}${hasVirus && signiName ? `\n${signiName}` : ''}`}
                       </button>
                     );
                   })}

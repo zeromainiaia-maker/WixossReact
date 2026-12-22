@@ -193,14 +193,49 @@ function boardSeed(cpu: PlayerState, opp: PlayerState, turnPhase: string): numbe
  * ⚠**先読み用のコピーにだけ使う**（本番の山は触らない）。
  */
 export function hideDeckOrder(state: PlayerState, seed: number): PlayerState {
-  if (state.deck.length <= 1) return state;
+  if (state.deck.length <= 1 && (state.life_cloth?.length ?? 0) <= 1) return state;
   const prev = currentRng();
   setRng(mulberry32(seed));
   try {
-    return { ...state, deck: shuffle([...state.deck].sort()) };
+    const deck = shuffle([...state.deck].sort());
+    // 🆕2026-12-22＝自分のライフクロスも裏向き＝並びは見ない（中身の集合は変えない）。
+    return { ...state, deck, life_cloth: shuffle([...(state.life_cloth ?? [])].sort()) };
   } finally {
     setRng(prev);
   }
+}
+
+/**
+ * 🆕2026-12-22（報告 21005173「CPU の宣言が当たりすぎる」と同じ原因）＝**相手の非公開の札を伏せたコピー**（先読み用）。
+ * 🔴旧＝相手側も山の順序だけを混ぜていた＝**相手の手札とライフクロスは実物のまま**＝「手札を1枚捨てさせ、それがシグニなら〜」を
+ *   相手の本当の手札で解いて、得かどうかを正解つきで決めていた。
+ * 🔑手札・山・ライフクロスの札を1つに合わせて配り直す（枚数は変えない）。`refs`＝対話が候補として挙げている札などの文字列＝
+ *   そこに出てくる札は CPU に見えているので動かさない（動かすと答えた札が元の場所に無く、解決もできない）。
+ */
+export function hideOpponentCards(state: PlayerState, seed: number, refs = ''): PlayerState {
+  const known = (id: string) => {
+    const at = refs.indexOf(id);
+    return at >= 0 && !/\d/.test(refs[at + id.length] ?? '');
+  };
+  const life = state.life_cloth ?? [];
+  const pool = [...state.hand, ...state.deck, ...life].filter(id => !known(id)).sort();
+  const prev = currentRng();
+  setRng(mulberry32(seed));
+  try {
+    const mixed = shuffle(pool);
+    let i = 0;
+    const deal = (zone: readonly string[]) => zone.map(id => (known(id) ? id : mixed[i++]));
+    const hand = deal(state.hand);
+    const life_cloth = deal(life);
+    return { ...state, hand, life_cloth, deck: shuffle(deal(state.deck)) };
+  } finally {
+    setRng(prev);
+  }
+}
+
+/** 対話の先読みで「CPU に見えている札」を拾う材料（`hideOpponentCards` の `refs`）。 */
+function visibleRefs(pending: PendingInteractionDef, ctx: ExecCtx): string {
+  return JSON.stringify([pending, ctx.lastProcessedCards ?? [], ctx.storedTargetCards ?? []]);
 }
 
 /**
@@ -739,7 +774,7 @@ export function pickCpuResponderChoiceByLookahead(pending: PendingInteractionDef
     const seed = boardSeed(ctx.otherState, ctx.ownerState, lctx.turnPhase ?? 'MAIN');
     const hidden: ExecCtx = {
       ...ctx, logs: [],
-      ownerState: hideDeckOrder(clone(ctx.ownerState), seed ^ 0x9e3779b9), otherState: hideDeckOrder(clone(ctx.otherState), seed),
+      ownerState: hideOpponentCards(clone(ctx.ownerState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)), otherState: hideDeckOrder(clone(ctx.otherState), seed),
     };
     // 途中の選択は効果の持ち主の目線で答える（持ち主のターンかは CPU のターンの逆）。
     const ownerLctx: LookaheadCtx = { ...lctx, isCpuTurn: !(lctx.isCpuTurn ?? true) };
@@ -819,7 +854,7 @@ export function pickCpuOptionalCostByLookahead(pending: PendingInteractionDef, p
     const seed = boardSeed(ctx.ownerState, ctx.otherState, lctx.turnPhase ?? 'MAIN');
     const hidden: ExecCtx = {
       ...ctx, logs: [],
-      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideDeckOrder(clone(ctx.otherState), seed ^ 0x9e3779b9),
+      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideOpponentCards(clone(ctx.otherState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)),
     };
     const pay = runToDone(hasPay ? resumeOptionalCost(opt.id, picked.slice(1), pending, hidden) : resumeChoose(opt.id, pending, hidden), hidden, lctx, undefined, 1);
     const dec = runToDone(resumeChoose(decline.id, pending, hidden), hidden, lctx, undefined, 1);
@@ -842,7 +877,7 @@ export function pickCpuMultiChoiceByLookahead(pending: PendingInteractionDef, ct
     const seed = boardSeed(ctx.ownerState, ctx.otherState, lctx.turnPhase ?? 'MAIN');
     const hidden: ExecCtx = {
       ...ctx, logs: [],
-      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideDeckOrder(clone(ctx.otherState), seed ^ 0x9e3779b9),
+      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideOpponentCards(clone(ctx.otherState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)),
     };
     return bestMultiChoiceByLookahead(pending, hidden, lctx, undefined, 0);
   } catch {
@@ -1010,7 +1045,7 @@ export function pickCpuRearrangeByLookahead(
     const seed = boardSeed(ctx.ownerState, ctx.otherState, lctx.turnPhase ?? 'MAIN');
     const hidden: ExecCtx = {
       ...ctx, logs: [],
-      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideDeckOrder(clone(ctx.otherState), seed ^ 0x9e3779b9),
+      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideOpponentCards(clone(ctx.otherState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)),
     };
     const scored = withTurnDamage(lctx);
     const score = (arr: string[]) => {
@@ -1048,7 +1083,7 @@ export function pickCpuTargetsByLookahead(
     const seed = boardSeed(ctx.ownerState, ctx.otherState, lctx.turnPhase ?? 'MAIN');
     const hidden: ExecCtx = {
       ...ctx, logs: [],
-      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideDeckOrder(clone(ctx.otherState), seed ^ 0x9e3779b9),
+      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideOpponentCards(clone(ctx.otherState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)),
     };
     // 🆕2026-12-01（バグ報告 e605399b）＝自分のターンのアタック前は「このターンにアタックできるシグニの正面が空く」に点を乗せる
     //   （`targetTurnDamage`）＝《ダウン》で撃った自分の正面ではなく、これからアタックするシグニの正面を空ける。
@@ -1071,7 +1106,7 @@ export function pickCpuChoiceByLookahead(pending: PendingInteractionDef, ctx: Ex
     const seed = boardSeed(ctx.ownerState, ctx.otherState, lctx.turnPhase ?? 'MAIN');
     const hidden: ExecCtx = {
       ...ctx, logs: [],
-      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideDeckOrder(clone(ctx.otherState), seed ^ 0x9e3779b9),
+      ownerState: hideDeckOrder(clone(ctx.ownerState), seed), otherState: hideOpponentCards(clone(ctx.otherState), seed ^ 0x9e3779b9, visibleRefs(pending, ctx)),
     };
     return bestChoiceByLookahead(pending, hidden, lctx, undefined, 0);
   } catch {
@@ -1144,7 +1179,7 @@ function simulateEffectOnce(
   try {
     // 🔴山の順序は見てはいけない（`hideDeckOrder`）＝**先読み用のコピーだけ**混ぜる。本番の盤面は触らない。
     const base: ExecCtx = {
-      ownerState: hideDeckOrder(clone(cpu), seed), otherState: hideDeckOrder(clone(opp), seed ^ 0x9e3779b9), cardMap: lctx.cardMap, logs: [],
+      ownerState: hideDeckOrder(clone(cpu), seed), otherState: hideOpponentCards(clone(opp), seed ^ 0x9e3779b9), cardMap: lctx.cardMap, logs: [],
       sourceCardNum: sourceId, triggeringCardNum: sourceId, currentPhase: lctx.turnPhase ?? 'MAIN', isOwnerTurn: lctx.isCpuTurn ?? true,
     } as ExecCtx;
     // 🆕2026-10-26＝実戦のスタック解決と同じ保護・常時効果を入れる（`simProtection`・`scripts/cpuSimDrift.ts` の所見）。

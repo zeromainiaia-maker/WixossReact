@@ -880,6 +880,14 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
         <CharmPeek flipped={flipped} width={width} testId={`${isMe ? 'my' : 'op'}-trap-peek`}
           onTap={() => { if (trapPeek.canPeek) setShowTrapPeek(true); }} />
       )}
+      {/* 🆕2026-12-22＝同じ形の【シード】【マジックボックス】も、シグニが居るゾーンでは札の下に端を見せる（旧＝小さい印だけ）。 */}
+      {seedCardNum && (
+        <CharmPeek flipped={flipped} width={width} testId={`${isMe ? 'my' : 'op'}-seed-peek`} onTap={() => {}} />
+      )}
+      {magicBoxCardNum && (
+        <CharmPeek flipped={flipped} width={width} testId={`${isMe ? 'my' : 'op'}-magicbox-peek`}
+          onTap={() => { if (isMe) setShowMBPeek(true); }} />
+      )}
       </div>
       {showModal && stack && (() => {
         // 🆕2026-10-01（ユーザー要望「アクセなど重なったカードの下が見えない。ルリグと同じスワイプで」）＝

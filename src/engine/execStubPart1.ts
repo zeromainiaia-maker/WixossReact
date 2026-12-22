@@ -19,10 +19,10 @@ import {
   payBeatSigniCost, payBeatSigniFromTrashCost,
   isOwnTrashMoveLocked,
   fieldCandidatesByOwner, sideOfFieldCard, lrigZoneTops, assistInclusiveLrigCandidates,
-  resolveHandCardPick, handCardPickLabel, resolveFrontOfSelfCardNum,
+  resolveHandCardPick, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
- addVirusJust, doneFailed, withAbilitySource, zoneAt} from './execUtils';
+ addVirusJust, doneFailed, showOppHand, withAbilitySource, zoneAt} from './execUtils';
 import { withGrantedEffect } from './grantedStore';
 import { gainedStub, keySlotCardNums, bumpStack, collectForcePlaceFrontZones, cardHasAbilityIcon } from './effectEngine';
 import { swapSigniZones } from './signiZoneMove';
@@ -2728,7 +2728,7 @@ export function execStubPart1(
       const color = c?.Color ?? '';
       return color.length > 0 && color !== '無';
     });
-    if (nonColorless.length === 0) return done(addLog(ctx, '手札に有色カードなし'));
+    if (nonColorless.length === 0) return done(addLog(ctx, '手札から有色カードをエナゾーンに置いてもよい'));   // 🔴「無い」と書かない＝候補があるときと同じ文（手札は非公開）
     const noopHNE: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
     const contHNE: StubAction = { type: 'STUB', id: 'INTERNAL_HAND_TO_ENERGY' };
     const pendingHNE: PendingInteractionDef = {
@@ -2849,7 +2849,7 @@ export function execStubPart1(
       const colorCount = ((c.Cost ?? '').match(/[赤青緑黒白無]/g) ?? []).length;
       return colorCount <= costLimit;
     });
-    if (spellCands.length === 0) return done(addLog(ctx, '相手手札に対象スペルなし'));
+    if (spellCands.length === 0) return showOppHand(addLog(ctx, '対戦相手の手札に捨てさせるスペルなし'));
     const maxVDS = specVDS.count;
     const discardVDS: TrashAction = {
       type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: 1 },
@@ -4207,7 +4207,8 @@ export function execStubPart1(
   }
   if (stub.id === 'INTERNAL_SET_DECLARED_COLOR') {
     const colorSDC = typeof stub.value === 'string' ? stub.value : String(stub.value ?? '');
-    const newOwnerSDC = { ...ctx.ownerState, declared_color: colorSDC };
+    const newOwnerSDC: PlayerState = { ...ctx.ownerState, declared_color: colorSDC,
+      ...(ctx.sourceCardNum ? { declared_color_by_source: { ...(ctx.ownerState.declared_color_by_source ?? {}), [ctx.sourceCardNum]: colorSDC } } : {}) };
     return done(addLog({ ...ctx, ownerState: newOwnerSDC }, `色「${colorSDC}」を宣言`));
   }
   // デッキ上N枚公開してM枚を手札に加え残りをデッキ下/トラッシュ/エナゾーンへ
@@ -4609,7 +4610,7 @@ export function execStubPart1(
       //   live 5効果は全部 `ACTIVATED` の `SEQUENCE` の中＝**1枚も当たらない死んだ枝**だった。
       return !isImmovableArtsFromLrigDeck(cn, ctx.cardMap);
     });
-    if (artsInDeck.length === 0) return done(addLog(ctx, 'ルリグデッキにアーツなし'));
+    if (artsInDeck.length === 0) return done(addLog(ctx, 'ルリグデッキからアーツを捨てますか？'));   // 🔴「無い」と書かない（非公開）
     const noopAction: SequenceAction = { type: 'SEQUENCE', steps: [] };
     // 任意なのでスキップ選択肢も提供
     const options = [
@@ -4948,7 +4949,7 @@ export function execStubPart1(
     const pickRCS = resolveHandCardPick(stub.handCardPick, ctx);
     if (!pickRCS) return done(addLog({ ...ctx, lastProcessedCards: [] }, '[REVEAL_CLASS_SIGNI_FROM_HAND: 公開条件なし（未指定）]'));
     if (pickRCS.cands.length === 0) return done({
-      ...addLog(ctx, `手札に${handCardPickLabel(stub.handCardPick)}なし（公開スキップ）`),
+      ...ctx,   // 🔴共有ログに「無い」と書かない（手札は非公開）
       lastProcessedCards: [],
     });
     // 公開カードを hand_revealed_just に記録（ON_REVEALED_FROM_HANDトリガー検出用、execStubPart3にハンドラ）
@@ -5217,7 +5218,7 @@ export function execStubPart1(
   if (stub.id === 'OPTIONAL_DISCARD_CLASS_SIGNI') {
     const pickODC = resolveHandCardPick(stub.handCardPick, ctx);
     if (!pickODC) return done(addLog(ctx, '[OPTIONAL_DISCARD_CLASS_SIGNI: 捨てる条件なし（未指定）]'));
-    if (pickODC.cands.length === 0) return done(addLog(ctx, `手札に${handCardPickLabel(stub.handCardPick)}なし（任意捨てスキップ）`));
+    if (pickODC.cands.length === 0) return done(ctx);   // 🔴共有ログに「無い」と書かない（手札は非公開）
     const discardActionODC: TrashAction = {
       type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1 },
     };

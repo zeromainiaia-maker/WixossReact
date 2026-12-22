@@ -65982,7 +65982,7 @@ scenarios.v291ChooseOrderAndLabels = {
         did = await H.clickBtn('決定', { exact: true }); step = 3;
       }
       if (!did && step === 3) {
-        const z = page.getByRole('button', { name: /^ゾーン1/ }).first();
+        const z = page.getByRole('button', { name: /^右のゾーン/ }).first();
         if (await z.count() && await z.isVisible().catch(() => false)) { await z.click(); did = 'virus:ゾーン1'; step = 4; }
       }
       if (!did && step >= 3) {
@@ -72256,6 +72256,49 @@ scenarios.r952FishingModes = {
   },
 };
 order.push('r952TrapHeaderZones', 'r952SearchNone', 'r952FishingModes');
+
+// ── 2026-12-22（v0.953）＝相手の場のゾーン選びは盤面と同じ左右・【シード】【マジックボックス】の下敷き・遅延の効果の見出し ──
+scenarios.r953ZoneSides = {
+  title: 'v0.953 ゾーン選びの左右（相手／自分）・シードとマジックボックスの下敷き・遅延トリガーの見出し',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [['WX15-035#s1'], ['WX15-035#s2'], null], 'field.signi_down': [false, false, false],
+      'field.signi_seeds': ['WX20-062#t', null, null], 'field.signi_magic_boxes': [null, 'WX20-062#m', null], 'field.signi_virus': [0, 0, 0],
+      'field.check': null, hand: [], trash: [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WD05-009#g1'], null, null], 'field.signi_virus': [0, 0, 0], 'field.check': null, hand: [], trash: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: { turnPlayerId: null, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true,
+      queue: [{ ...r952Entry('r5', 'WX20-062#s', 'DELAYED_TRIGGER', { type: 'SEQUENCE', steps: [
+        { type: 'PLACE_VIRUS', targetOwner: 'opponent', zoneCount: 1, virusCount: 1 }, { type: 'PLACE_VIRUS', targetOwner: 'self', zoneCount: 1, virusCount: 1 }] }), abilityEffectId: 'WX20-062-E1' }] } },
+  },
+  async drive(page, H) {
+    await page.waitForTimeout(2500);
+    const ng = [];
+    if (await page.getByTestId('my-seed-peek').count() !== 1) ng.push('🔴【シード】の下敷きが見えない');
+    if (await page.getByTestId('my-magicbox-peek').count() !== 1) ng.push('🔴【マジックボックス】の下敷きが見えない');
+    const header = (await page.getByTestId('effect-source-header').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
+    const rows = [];
+    for (let s = 0; s < 12 && rows.length < 2; s++) {
+      const st = await H.queryState();
+      if (st?.pendingEffect === 'SELECT_VIRUS_ZONE') {
+        const btns = page.getByRole('button', { name: /ゾーン[1-3]?\s*\(?/ });
+        const all = [];
+        for (let i = 0; i < await btns.count(); i++) { const b = btns.nth(i); const t = (await b.innerText()).replace(/\s+/g, ' '); if (/^(左の|中央の|右の)?ゾーン/.test(t)) all.push({ b, t, x: (await b.boundingBox())?.x ?? 0 }); }
+        all.sort((p, q) => p.x - q.x);
+        rows.push(all.map(v => v.t));
+        await page.screenshot({ path: `scratchpad-verify/r953-zone${rows.length}.png` });
+        await all[0]?.b.click();
+      }
+      await page.waitForTimeout(1000);
+    }
+    const st = await H.queryState();
+    H.log('header', header, 'rows', JSON.stringify(rows), 'virus', JSON.stringify([st?.host?.signiVirus, st?.guest?.signiVirus]));
+    if (!rows[0]?.[0]?.startsWith('左') || !rows[0]?.[2]?.startsWith('右')) ng.push(`🔴相手の場の並び ${JSON.stringify(rows[0])}`);
+    if (JSON.stringify(st?.guest?.signiVirus) !== '[0,0,1]') ng.push(`🔴相手の左を押したのに ${JSON.stringify(st?.guest?.signiVirus)}`);
+    if (!rows[1]?.[0]?.startsWith('ゾーン1') || JSON.stringify(st?.host?.signiVirus) !== '[1,0,0]') ng.push(`🔴自分の場の並び ${JSON.stringify(rows[1])} ${JSON.stringify(st?.host?.signiVirus)}`);
+    if (!header || header.includes('アサシン') || !header.includes('探して')) ng.push(`🔴見出しに別の能力の文が出ている（${header}）`);
+    return ng.length ? { pass: false, detail: ng.join('／') } : { pass: true, detail: `相手＝${rows[0].join('｜')}／自分＝${rows[1].join('｜')}／見出し「${header.slice(0, 60)}」` };
+  },
+};
+order.push('r953ZoneSides');
 
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }

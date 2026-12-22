@@ -5,7 +5,7 @@ import type { AttackNegationWindow, PlayerState, TargetScope, Owner } from '../t
 import type {
   EffectAction, StubAction, BanishAction, TrashAction, AddToFieldAction, SequenceAction, AddToHandAction, TransferToDeckAction, AttachAcceAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
-import { withAbilitySource, zoneAt } from './execUtils';
+import { reservedSource, showOppHand, withAbilitySource, zoneAt } from './execUtils';
 import { randomInt } from './rng';
 import {
   done, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
@@ -337,13 +337,14 @@ export function execStubPart3(
       targetScope: 'self_trash', thenAction: noopCS2 as EffectAction, continuation: contCS2 as EffectAction,
     });
   }
-  // INTERNAL_COPY_SIGNI_APPLY: card_identity_overrides を設定してコピーを適用
+  // INTERNAL_COPY_SIGNI_APPLY: card_identity_overrides_this_turn を設定してコピーを適用
   if (stub.id === 'INTERNAL_COPY_SIGNI_APPLY') {
     const fieldNumICSA = typeof stub.value === 'string' ? stub.value : '';
     const trashNumICSA = (ctx.lastProcessedCards ?? [])[0];
     if (!fieldNumICSA || !trashNumICSA) return done(addLog(ctx, 'コピー適用失敗'));
-    const overridesICSA = { ...(ctx.ownerState.card_identity_overrides ?? {}), [fieldNumICSA]: trashNumICSA };
-    const newOwnerICSA = { ...ctx.ownerState, card_identity_overrides: overridesICSA };
+    // 🔴2026-12-22＝旧は期限の無い `card_identity_overrides` へ書いていた＝ターンが終わっても元に戻らなかった（`COPY_CARD` も同じ）。
+    const overridesICSA = { ...(ctx.ownerState.card_identity_overrides_this_turn ?? {}), [fieldNumICSA]: trashNumICSA };
+    const newOwnerICSA: PlayerState = { ...ctx.ownerState, card_identity_overrides_this_turn: overridesICSA };
     const fieldName = ctx.cardMap.get(fieldNumICSA)?.CardName ?? fieldNumICSA;
     const trashName = ctx.cardMap.get(trashNumICSA)?.CardName ?? trashNumICSA;
     return done(addLog({ ...ctx, ownerState: newOwnerICSA },
@@ -398,8 +399,8 @@ export function execStubPart3(
   //   `SET_BASE_LEVEL{until:'UNTIL_NEXT_OWN_TURN_END'}` へ typed 化し、parser の生成元も無くなった。
   // 🔴撤去した理由＝このハンドラは書き先が `attack_phase_level_overrides`（turn-end で消える）で、
   //   原文「**次のあなたの**ターンのターン終了時まで」より**1ターン短かった**（`O-186` と同じ形の過小）。
-  // COPY_CARD: このシグニはlastProcessed[0]のカードとレベル以外同じになる（card_identity_overrides）
-  // 表示: ターン終了時まで、このシグニは対象にしたカードとレベル以外が同じカードになる
+  // COPY_CARD: このシグニはlastProcessed[0]のカードと同じになる（card_identity_overrides_this_turn・`copyKeepLevel` があればレベルだけ固定）
+  // 表示: ターン終了時まで、このシグニは対象にしたカードと同じカードになる
   if (stub.id === 'COPY_CARD') {
     const srcCC = ctx.sourceCardNum;
     // 🆕**§5.3 `O-220` 第6バッチ（2026-09-02）＝任意コストの前に宣言した対象を先に読む。**
@@ -410,8 +411,13 @@ export function execStubPart3(
       ?? (stub.targetsStored ? ctx.storedTargetCards?.[0] : undefined)
       ?? ctx.lastProcessedCards?.[0];
     if (!srcCC || !targetCC) return done(addLog(ctx, 'COPY_CARD: ソースまたはコピー元なし'));
-    const overridesCC2 = { ...(ctx.ownerState.card_identity_overrides ?? {}), [srcCC]: targetCC };
-    const newOwnerCC2: PlayerState = { ...ctx.ownerState, card_identity_overrides: overridesCC2 };
+    const overridesCC2 = { ...(ctx.ownerState.card_identity_overrides_this_turn ?? {}), [srcCC]: targetCC };
+    const newOwnerCC2: PlayerState = {
+      ...ctx.ownerState, card_identity_overrides_this_turn: overridesCC2,
+      // 「レベル２であることを除き、それと同じカードになる」（`WX21-034-E1`）。
+      ...(stub.copyKeepLevel !== undefined
+        ? { attack_phase_level_overrides: { ...(ctx.ownerState.attack_phase_level_overrides ?? {}), [srcCC]: stub.copyKeepLevel } } : {}),
+    };
     return done(addLog({ ...ctx, ownerState: newOwnerCC2 },
       `${ctx.cardMap.get(srcCC)?.CardName ?? srcCC}が${ctx.cardMap.get(targetCC)?.CardName ?? targetCC}のコピーになる`));
   }
@@ -2540,7 +2546,7 @@ export function execStubPart3(
       return isSigniCard(c) && parseInt(c.Power ?? '0', 10) === targetPowerDBPM;
     });
     if (matchingDBPM.length === 0) {
-      return done(addLog(ctx, `相手手札にパワー${targetPowerDBPM}のシグニなし（DISCARD_BY_POWER_MATCH）`));
+      return showOppHand(addLog(ctx, `対戦相手の手札にパワー${targetPowerDBPM}のシグニなし`));
     }
     // 🆕2026-12-13＝「対戦相手の手札を見て、〜１枚を選び、捨てさせる」＝**選ぶのは効果の使用者**（旧＝対戦相手が選んでいた）。
     const internalDBPM: StubAction = { type: 'STUB', id: 'INTERNAL_DBPM_DISCARD' };
@@ -2620,7 +2626,7 @@ export function execStubPart3(
     if (queuedTSFUL) return declareQueuedSpellModes(queuedTSFUL, exec);   // 🆕§5.3 `O-581`＝モードは使用宣言時に選ぶ
     return exec(mainEffTSFUL.action,
       // 🆕2026-12-04＝効果で使ったスペルの記録（自分のトラッシュから＝持ち主は自分）。
-      addLog({ ...recordEffectSpellUse(ctx, cnTSFUL, ctx.otherState.trash.includes(cnTSFUL)), sourceCardNum: cnTSFUL, lastProcessedCards: [] },
+      addLog({ ...recordEffectSpellUse(withAbilitySource(ctx, { cardNum: cnTSFUL, effectId: mainEffTSFUL.effectId, asSource: true }), cnTSFUL, ctx.otherState.trash.includes(cnTSFUL)), lastProcessedCards: [] },
         `${cardTSFUL.CardName}をトラッシュからコストなしで使用`));
   }
   // UPKEEP_OR_NO_UP: 次の相手UPフェーズに条件未達でセンタールリグをアップさせない。
@@ -2729,16 +2735,12 @@ export function execStubPart3(
       const lookedCF = ctx.ownerState.deck.slice(0, specCF.lookCount);
       if (lookedCF.length === 0) return done(addLog(ctx, 'デッキにカードがない'));
       const candsCF = lookedCF.filter(cn => cardOf(ctx.cardMap, cn)?.Type === 'スペル');
-      if (candsCF.length === 0) {
-        // 見たカードは全部デッキへ戻してシャッフル（原文「残りをデッキに加えてシャッフル」）。
-        return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, deck: shuffle([...ctx.ownerState.deck]) } },
-          `デッキの上${lookedCF.length}枚を見た（スペルなし）`));
-      }
+      // 🔴スペルが無くても選ぶ画面を出す＝旧は「（スペルなし）」と共有ログに書き、見た中身が相手に伝わった（報告 ba65b667 と同じ）。
       // ⚠**デッキ上を見て選ぶのは `SEARCH`**（`TargetScope` に `self_deck` は無い＝
       //   既存の「N枚見てその中から選ぶ」は全部 `SEARCH{visibleCards}` を通る）。
       return needsInteraction(addLog(ctx, `デッキの上${lookedCF.length}枚を見る`), {
         type: 'SEARCH', visibleCards: candsCF,
-        maxPick: Math.min(specCF.maxPick, candsCF.length), optional: true,
+        maxPick: candsCF.length ? Math.min(specCF.maxPick, candsCF.length) : specCF.maxPick, optional: true,
         selectionConstraint: { totalCostMax: specCF.totalCostMax },
         thenAction: ({ ...stub, value: 'placed',
           value2: lookedCF.join(',') } as StubAction) as EffectAction,
@@ -3497,7 +3499,7 @@ export function execStubPart3(
       //   🔴旧＝関所を通らず、センタールリグのレベルやリミットを超えるレゾナも出せた。
       return resonaEffectDeployBlock(ctx, cn) === null;
     });
-    if (candsSRLD.length === 0) return done(addLog(ctx, 'ルリグデッキに条件を満たすレゾナなし'));
+    if (candsSRLD.length === 0) return done(ctx);   // 🔴共有ログに「無い」と書かない（ルリグデッキは非公開）
     const emptyZonesSRLD = ctx.ownerState.field.signi.filter(z => !z || z.length === 0).length;
     if (emptyZonesSRLD === 0) return done(addLog(ctx, '空きシグニゾーンなし（レゾナ配置不可）'));
     // 「好きな枚数」＝候補数まで。⚠**空きゾーン数でも頭打ちにする**（出せない枚数を選ばせない）。
@@ -3935,7 +3937,9 @@ export function execStubPart3(
     if (!pickHRCS) return done(addLog({ ...ctx, lastProcessedCards: [] }, '[HAND_REVEAL_CLASS_SIGNI: 公開条件なし（未指定）]'));
     const labelHRCS = handCardPickLabel(stub.handCardPick);
     if (pickHRCS.cands.length === 0) {
-      return done(addLog({ ...ctx, lastProcessedCards: [] }, `手札に${labelHRCS}なし（公開なし）`));
+      // 🔴「無い」と書かない＝候補があるときと同じ文を出す（手札は非公開）。
+      return done(addLog({ ...ctx, lastProcessedCards: [] },
+        `手札から${labelHRCS}を${stub.handCardPick?.anyCount ? '好きな枚数' : `${pickHRCS.count}枚`}公開する`));
     }
     // 公開カードを hand_revealed_just に記録（ON_REVEALED_FROM_HANDトリガー検出用）
     const markRevealHRCS: StubAction = { type: 'STUB', id: 'INTERNAL_MARK_REVEALED_FROM_HAND' };
@@ -3986,7 +3990,7 @@ export function execStubPart3(
     // ⚠**payload が無ければ公開させない**（fail-closed）。
     const nameOHRN = stub.optionalHandRevealNamed?.cardName ?? '';
     const matchingOHRN = ctx.ownerState.hand.filter(cn => nameOHRN && ctx.cardMap.get(cn)?.CardName === nameOHRN);
-    if (matchingOHRN.length === 0) return done(addLog(ctx, `手札に「${nameOHRN}」なし（公開なし）`));
+    if (matchingOHRN.length === 0) return done(ctx);   // 🔴共有ログに「無い」と書かない（手札は非公開）
     const newOwnerOHRN: PlayerState = {
       ...ctx.ownerState,
       hand_revealed_just: [...(ctx.ownerState.hand_revealed_just ?? []), ...matchingOHRN],
@@ -4190,7 +4194,7 @@ export function execStubPart3(
   if (stub.id === 'INTERNAL_DISCARD_MATCHING_HAND_DOP') {
     const pickIDMD = resolveHandCardPick(stub.handCardPick, ctx);
     if (!pickIDMD) return done(addLog(ctx, '[INTERNAL_DISCARD_MATCHING_HAND_DOP: 捨てる条件なし（未指定）]'));
-    if (pickIDMD.cands.length === 0) return done(addLog(ctx, '該当カードなし'));
+    if (pickIDMD.cands.length === 0) return done(ctx);
     const trashOneIDMD: TrashAction = { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 1 } };
     return selectOrInteract(pickIDMD.cands, pickIDMD.count, false, 'self_hand', trashOneIDMD as EffectAction, undefined, ctx);
   }
@@ -4739,7 +4743,7 @@ export function execStubPart3(
   // 🆕§5.3 `O-543`（`WX26-P1-048-E1`①）＝選んだ札を `lastProcessedCards` に載せる（後段の「そうした場合」が読む）。
   if (stub.id === 'LRIG_DECK_ARTS_TO_LRIG_TRASH') {
     const artsLDA = (ctx.ownerState.lrig_deck ?? []).filter(n => cardOf(ctx.cardMap, n)?.Type === 'アーツ');
-    if (artsLDA.length === 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, 'ルリグデッキにアーツがない'));
+    if (artsLDA.length === 0) return done({ ...ctx, lastProcessedCards: [] });   // 🔴共有ログに「無い」と書かない（ルリグデッキは非公開）
     return selectOrInteract(artsLDA, 1, true, 'self_lrig_deck',
       ({ type: 'STUB', id: 'INTERNAL_LRIG_DECK_TO_LRIG_TRASH' } as StubAction) as EffectAction, undefined, ctx);
   }
@@ -5136,7 +5140,7 @@ export function execStubPart3(
         ...ctx.ownerState,
         pending_extra_attack_phase_start_effects: restREAPS.length > 0 ? restREAPS : undefined,
       },
-      ...(headREAPS.sourceCardNum ? { sourceCardNum: headREAPS.sourceCardNum } : {}),
+      ...reservedSource(ctx, headREAPS),
     };
     return exec(headREAPS.action, addLog(ctxREAPS, '追加したアタックフェイズの開始時の効果'));
   }
@@ -5153,7 +5157,7 @@ export function execStubPart3(
         ...ctx.ownerState,
         pending_next_opp_attack_phase_effects: restRN.length > 0 ? restRN : undefined,
       },
-      ...(headRN.sourceCardNum ? { sourceCardNum: headRN.sourceCardNum } : {}),
+      ...reservedSource(ctx, headRN),
     };
     return exec(headRN.action, addLog(ctxRN, '次の対戦相手のアタックフェイズ開始時の効果'));
   }
@@ -5166,7 +5170,7 @@ export function execStubPart3(
     const ctxOT: ExecCtx = {
       ...ctx,
       ownerState: { ...ctx.ownerState, pending_own_turn_end_effects: restOT.length > 0 ? restOT : undefined },
-      ...(headOT.sourceCardNum ? { sourceCardNum: headOT.sourceCardNum } : {}),
+      ...reservedSource(ctx, headOT),
     };
     return exec(headOT.action, addLog(ctxOT, 'あなたのターン終了時の予約効果'));
   }
@@ -5182,7 +5186,7 @@ export function execStubPart3(
         ...ctx.ownerState,
         pending_next_opp_turn_end_effects: restRT.length > 0 ? restRT : undefined,
       },
-      ...(headRT.sourceCardNum ? { sourceCardNum: headRT.sourceCardNum } : {}),
+      ...reservedSource(ctx, headRT),
     };
     return exec(headRT.action, addLog(ctxRT, '次の対戦相手のターン終了時の効果'));
   }

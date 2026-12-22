@@ -1291,6 +1291,8 @@ export interface PlayerState {
    *  効果元の持ち主の state へ置く（`OPP_DECLARE_COLOR`）。🔴旧＝相手の `declared_color` へ書いた＝相手が自分の効果で宣言すると上書きされた。
    *  場を離れたら消す（`removeFromField`）。 */
   opp_declared_color_by_source?: Record<string, string>;
+  /** 🆕2026-12-22＝自分が宣言した色を効果元ごとに残す（「このシグニの【出】能力で指定した色」＝`WXDi-P13-051-E2`）。場を離れたら消す。 */
+  declared_color_by_source?: Record<string, string>;
   // OPPONENT_PAY_OPTIONAL: 相手が任意コストを支払ったかどうか（true=支払い済み）
   opponent_paid_optional_cost?: boolean;
   // UNKNOWN_NESTED / BANISH_FROM_GAME: 任意効果（自トラッシュ・除外）を実行したかどうか
@@ -1852,28 +1854,28 @@ export interface PlayerState {
   // ⚠**ターン境界を跨ぐ**ので turnScopedState にも delayed_triggers（THIS_TURN 限定）にも載せない。
   //   予約は**予約した側**（＝次のアタックフェイズでは非ターンプレイヤー）に積み、
   //   `ON_ATTACK_PHASE_START` の collector が opState 側を読んで発火する。消化は発火時に1件ずつ。
-  pending_next_opp_attack_phase_effects?: Array<{ sourceCardNum?: string; action: import('./effects').EffectAction }>;
+  pending_next_opp_attack_phase_effects?: Array<{ sourceCardNum?: string; sourceEffectId?: string; action: import('./effects').EffectAction }>;
   // DELAY_TO_NEXT_OPP_TURN_END（§6.4 O-3）: 「次の対戦相手のターン終了時、〜」の予約。
   // ⚠上と**同じ走査軸**＝予約は**予約した側**（＝そのターンの非ターンプレイヤー）に積み、
   //   `ON_TURN_END` の collector が opState 側を読んで発火する。消化は発火時に1件ずつ。
   // ⚠ターン境界を跨ぐので turnScopedState にも delayed_triggers（THIS_TURN 限定）にも載せない。
-  pending_next_opp_turn_end_effects?: Array<{ sourceCardNum?: string; action: import('./effects').EffectAction }>;
+  pending_next_opp_turn_end_effects?: Array<{ sourceCardNum?: string; sourceEffectId?: string; action: import('./effects').EffectAction }>;
   // DELAY_TO_NEXT_OWN_TURN_END（§6.4 O-4）: 「次の**あなたの**ターン終了時、〜」の予約。
   // ⚠**2スロット式**＝ここは予約（不活性）。自分の次のターン開始時に下の active へ昇格する。
   //   1スロットだと `ON_TURN_END` の collector が予約したそのターンの終了時に拾って「次の」が消える。
-  pending_next_own_turn_end_effects?: Array<{ sourceCardNum?: string; action: import('./effects').EffectAction }>;
+  pending_next_own_turn_end_effects?: Array<{ sourceCardNum?: string; sourceEffectId?: string; action: import('./effects').EffectAction }>;
   /** 上の予約が昇格したもの。`ON_TURN_END` の collector が**ターンプレイヤー側**で読む。 */
-  pending_own_turn_end_effects?: Array<{ sourceCardNum?: string; action: import('./effects').EffectAction }>;
+  pending_own_turn_end_effects?: Array<{ sourceCardNum?: string; sourceEffectId?: string; action: import('./effects').EffectAction }>;
   // PLACE_FACEDOWN_LRIG_ZONE（§6.4 O-3）: 裏向きでルリグゾーンに置いたカード（元ゾーンからは取り除く）。
   // REVEAL_FACEDOWN_LRIG_ZONE が表向きにしてトラッシュへ送り lastProcessedCards に載せる。
   // ⚠ターン境界を跨ぐ（置くのは自分のターン・公開は次の相手ターン）ので turn-scoped にしない。
   facedown_lrig_zone_cards?: string[];
   // ADD_EXTRA_ATTACK_PHASE（§6.4 O-3）: このターンのアタックフェイズの後に追加するアタックフェイズのキュー。
   // ATTACK_LRIG の次を決める1点（resolveNextPhaseAfterAttack）で1件ずつ消化し、END の代わりに ATTACK_ARTS へ戻す。
-  extra_attack_phases_this_turn?: Array<{ sourceCardNum?: string; onStart?: import('./effects').EffectAction }>;
+  extra_attack_phases_this_turn?: Array<{ sourceCardNum?: string; sourceEffectId?: string; onStart?: import('./effects').EffectAction }>;
   // 上のキューを消化して追加フェイズへ入る際に、その開始時本文をここへ移す。
   // ON_ATTACK_PHASE_START の collector が合成エントリとして積み、STUB ハンドラが1件ずつ取り出して実行する。
-  pending_extra_attack_phase_start_effects?: Array<{ sourceCardNum?: string; action: import('./effects').EffectAction }>;
+  pending_extra_attack_phase_start_effects?: Array<{ sourceCardNum?: string; sourceEffectId?: string; action: import('./effects').EffectAction }>;
   // TRASH_AT_TURN_END: ターン終了時にフィールドからトラッシュに置くカードのインスタンスID一覧
   turn_end_field_trash_targets?: string[];
   // TRASH_ENERGY_AT_TURN_END: ターン終了時に**エナゾーンから**トラッシュに置くカードのインスタンスID一覧
@@ -2725,6 +2727,8 @@ export interface StackEntry {
    * 旧＝`once` を消すのはリフレッシュとバトルバニッシュだけで、ダメージ時・アタック時などは何度でも発火していた。
    */
   delayedOnceKey?: string;
+  /** 🆕2026-12-22＝予約・遅延の効果（`effectId` は合成した番号）の**元の能力**の番号。文面と発動元の表示に使う。 */
+  abilityEffectId?: string;
   /** 🆕2026-12-21（公式FAQ 05_09）＝解決するときに能力元が持ち主の場に無ければ解決されない（スペルの使用で誘発した能力）。 */
   requiresSourceOnField?: boolean;
   leftFieldUnderCards?: string[];              // ON_LEAVE_FIELD 発火元の離場直前の下カード

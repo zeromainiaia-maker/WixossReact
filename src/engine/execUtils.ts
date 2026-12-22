@@ -1716,6 +1716,28 @@ export function doneFailed(ctx: ExecCtx): ExecResult {
   return { ...done(ctx), didItFailed: true } as ExecResult;
 }
 
+/** 🆕2026-12-22＝後で解決する効果（「次の〜のターン終了時、〜」など）を予約するときに残す発動元。 */
+export function reservationSource(ctx: ExecCtx): { sourceCardNum?: string; sourceEffectId?: string } {
+  return { ...(ctx.sourceCardNum ? { sourceCardNum: ctx.sourceCardNum } : {}), ...(ctx.sourceEffectId ? { sourceEffectId: ctx.sourceEffectId } : {}) };
+}
+
+/** 予約した効果を解決するときの発動元（`reservationSource` の対）。 */
+export function reservedSource(ctx: ExecCtx, r: { sourceCardNum?: string; sourceEffectId?: string }): Partial<ExecCtx> {
+  if (!r.sourceCardNum) return {};
+  return { sourceCardNum: r.sourceCardNum,
+    ...(r.sourceEffectId ? { sourceEffectId: r.sourceEffectId, abilitySource: { cardNum: r.sourceCardNum, effectId: r.sourceEffectId, asSource: true } } : { sourceEffectId: ctx.sourceEffectId }) };
+}
+
+/**
+ * 🆕2026-12-22＝「対戦相手の手札を見て、〜を捨てさせる」で**捨てさせる札が無くても手札は見せる**。
+ * 🔴旧＝候補が無いと画面を出さずに終わった＝見られるはずの手札が見られなかった（探す・見て選ぶの「候補0」と同じ形）。
+ */
+export function showOppHand(ctx: ExecCtx): ExecResult {
+  const cards = ctx.otherState.hand;
+  const next = { ...ctx, lastProcessedCards: [] };
+  return cards.length === 0 ? done(next) : needsInteraction(next, { type: 'REVEAL_CARDS', cards, title: '対戦相手の手札' });
+}
+
 /** 🆕2026-12-22＝別のカードの能力を発動するときの ctx（`AbilitySource` の説明を参照）。 */
 export function withAbilitySource(ctx: ExecCtx, src: AbilitySource): ExecCtx {
   return { ...ctx, abilitySource: src,
@@ -4520,6 +4542,7 @@ export function clearOnFieldAcquiredState(state: PlayerState, cardNum: string, o
     keyword_abilities_removed: dropKey(state.keyword_abilities_removed),
     // 🆕2026-12-14＝「このシグニの【出】能力で（対戦相手が）宣言された色」は場を離れたら消える（`WXK09-037`）。
     opp_declared_color_by_source: dropKey(state.opp_declared_color_by_source),
+    declared_color_by_source: dropKey(state.declared_color_by_source),
     // ⚠`keepAbilityLoss`＝能力喪失は場以外の置き場にも掛かる（「手札と場とエナゾーンとトラッシュにあるシグニは能力を失う」
     //   → 続けてシグニを手札に戻す＝`SPDi47-01-E2`）＝場を離れただけでは落とさない。
     ...(opts?.keepAbilityLoss ? {} : {
