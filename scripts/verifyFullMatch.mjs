@@ -729,13 +729,12 @@ async function runCpuMatch(browser, url) {
     await page.evaluate(() => sessionStorage.setItem('gotoMatchmaking', '1'));
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForTimeout(2500);
+    await page.getByTestId('mode-cpu').click({ timeout: 20000 });
     await page.getByText('使用デッキを選択', { exact: false }).waitFor({ state: 'visible', timeout: 20000 });
     // ⚠**名前は完全一致**（`VERIFY_DECK` の部分一致だと `VERIFY_DECK_MECH` を拾う）＝testid で引く。
     if (!(await clickDeckInFolders(page, DECK_NAME, 'match-deck-'))) return { pass: false, detail: `自分のデッキ ${DECK_NAME} がフォルダに見つからない（verifySetupDeck.mjs を回し直す）`, errs };
     await page.waitForTimeout(400);
     await page.getByRole('button', { name: '次へ' }).click();
-    await page.waitForTimeout(600);
-    await page.getByRole('button', { name: 'CPU対戦' }).click();
     await page.waitForTimeout(800);
     // 🆕CPU のデッキも**明示的に**選ぶ＝既定は「有効なデッキの先頭」なので、デッキが増えると CPU の山が黙って入れ替わる。
     //   🆕2026-09-17＝CPU が使うのは **CPU デッキ**（自分のデッキとは別の種類）。`CPU_RANDOM` ならフォルダを選んでランダム。
@@ -804,18 +803,20 @@ async function runPvpMatch(browser, url) {
     console.log('   残ルーム掃除: host', await cleanupRooms(pageH), '件 / guest', await cleanupRooms(pageG), '件');
     const H = makeSeat(pageH, 'claude1'), G = makeSeat(pageG, 'claude2');
 
-    const toModeSelect = async (page) => {
+    // 対戦モード選択 → モードを押す（`open`）→ 使用デッキ → 決定。
+    const toDeck = async (page, open) => {
       await page.evaluate(() => sessionStorage.setItem('gotoMatchmaking', '1'));
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForTimeout(2500);
+      await open(page);
       await page.getByText('使用デッキを選択', { exact: false }).waitFor({ state: 'visible', timeout: 20000 });
       if (!(await clickDeckInFolders(page, DECK_NAME, 'match-deck-'))) throw new Error(`自分のデッキ ${DECK_NAME} がフォルダに見つからない`);
       await page.waitForTimeout(400);
-      await page.getByRole('button', { name: '次へ' }).click();
+      await page.getByRole('button', { name: /^このデッキで|^次へ/ }).click();
       await page.waitForTimeout(600);
     };
-    await toModeSelect(pageH);
-    await pageH.getByRole('button', { name: 'ルームを作成する' }).click();
+    await toDeck(pageH, p => p.getByTestId('mode-private-create').click({ timeout: 20000 }));
+    await pageH.getByTestId('open-create-go').click();
     await pageH.getByText('対戦相手を待っています', { exact: false }).waitFor({ state: 'visible', timeout: 20000 });
     // パスコードは 4桁の数字だけを持つ要素として出る。
     const passcode = await pageH.evaluate(() => {
@@ -825,9 +826,10 @@ async function runPvpMatch(browser, url) {
     if (!passcode) return { pass: false, detail: 'パスコードを読めなかった', errs };
     console.log('   パスコード:', passcode);
 
-    await toModeSelect(pageG);
-    await pageG.getByPlaceholder('パスコード（4桁）').fill(passcode);
-    await pageG.getByRole('button', { name: 'ルームに参加' }).click();
+    await toDeck(pageG, async p => {
+      await p.getByPlaceholder('パスコード（4桁）').fill(passcode, { timeout: 20000 });
+      await p.getByRole('button', { name: 'ルームに参加' }).click();
+    });
     await pageG.waitForTimeout(1500);
     await pageH.getByRole('button', { name: 'ゲーム開始' }).click({ timeout: 20000 });
     await pageH.waitForTimeout(3500);

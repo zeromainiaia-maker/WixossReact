@@ -172,6 +172,12 @@ export interface Room {
   guest_art_overrides: Record<string, string>;
   winner_id: string | null;
   created_at: string;
+  /** オープンマッチ（対戦モード選択の一覧に出る部屋）か。以下は `docs/sql/2026-12-22_open_match.sql` の列。 */
+  is_open: boolean;
+  host_name: string | null;
+  host_deck_format: string | null;
+  /** 相手（ゲスト）が使えるデッキフォーマット。 */
+  guest_format: string | null;
 }
 
 // BANISH_SUBSTITUTE (F-3) のオプション（engine の BanishSubstituteOption と同形・state永続用）

@@ -295,7 +295,7 @@ import { MISPRINT_CARDS, misprintDiff, misprintOfCard, misprintOfImgUrl, misprin
 import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ERRATUM_ART, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
 import { dropAssistRolesByFormat, dropAssistRolesOfRow } from '../src/utils/deckAssistFormat';
 import { markMainPhaseAct, needsMainPhaseSkipConfirm, MAIN_PHASE_ACT_MARK } from '../src/screens/battle/mainPhaseAct';
-import { formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
+import { deckFormatFits, formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
 import { DECK_FOLDER_ORDER, NON_CENTER_LRIG_TYPES } from '../src/utils/deckFolderOrder';
@@ -108713,6 +108713,15 @@ test('2026-12-22 選択画面・支払い画面のカード画像は拡大でき
   ok(!/LongPress/.test(fs.readFileSync(join(dir, 'types.ts'), 'utf8')), '🔴長押しの拡大が戻っている');
 });
 
+test('2026-12-22 オープンマッチ＝部屋が指定したフォーマットで使えるデッキ', () => {
+  const fits = (limit: typeof DECK_FORMATS[number]) => DECK_FORMATS.filter(f => deckFormatFits(f, limit)).join(',');
+  eq(fits('diva'), 'diva', 'ディーバの部屋');
+  eq(fits('divakey'), 'diva,divakey,key', 'ディーバ＋キーの部屋');
+  eq(fits('key'), 'key', 'キーの部屋');
+  eq(fits('keylegacy'), 'key,keylegacy,legacy', 'キー＋レガシーの部屋');
+  eq(fits('legacy'), 'legacy', 'レガシーの部屋');
+  eq(fits('allstar'), DECK_FORMATS.join(','), 'オールスターの部屋は全部');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

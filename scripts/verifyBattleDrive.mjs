@@ -73025,6 +73025,7 @@ try {
     await page.evaluate(() => sessionStorage.setItem('gotoMatchmaking', '1'));
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForTimeout(3000);
+    await page.getByTestId('mode-cpu').click({ timeout: 20000 });
     await page.getByText('使用デッキを選択', { exact: false }).waitFor({ state: 'visible', timeout: 20000 });
     await page.waitForTimeout(500);
     const clickText = async (text, timeout = 4000) => { const el = page.getByText(text, { exact: false }).first(); await el.waitFor({ state: 'visible', timeout }); await el.click(); };
@@ -73032,8 +73033,6 @@ try {
     if (!(await clickDeckInFolders(page, 'VERIFY_DECK', 'match-deck-'))) throw new Error('VERIFY_DECK がフォルダに見つからない（verifySetupDeck.mjs を回し直す）');
     await page.waitForTimeout(400);
     await page.getByRole('button', { name: '次へ' }).click();
-    await page.waitForTimeout(600);
-    await page.getByRole('button', { name: 'CPU対戦' }).click();
     await page.waitForTimeout(600);
     // 🆕2026-09-17＝CPU デッキは既定で選ばれない（CPU デッキの種類から明示的に選ぶ）。
     if (!(await clickDeckInFolders(page, 'VERIFY_DECK', 'match-deck-'))) throw new Error('CPU デッキ VERIFY_DECK がフォルダに見つからない（verifySetupDeck.mjs を回し直す）');

@@ -66,6 +66,14 @@ export const FORMAT_POOLS: Record<DeckFormat, readonly CardPool[]> = {
   allstar: ['diva', 'key', 'legacy', 'keylegacy'],
 };
 
+/**
+ * オープンマッチの部屋が指定したフォーマット（`limit`）で、このフォーマットのデッキを使えるか。
+ * ＝**デッキのプールが全部、指定のプールに入っている**（例＝オールスターの部屋には全部・キー＋レガシーの部屋にはキーとレガシーも入れる）。
+ */
+export function deckFormatFits(deckFormat: DeckFormat, limit: DeckFormat): boolean {
+  return FORMAT_POOLS[deckFormat].every(p => FORMAT_POOLS[limit].includes(p));
+}
+
 /** ディーバ期に含める `WX` の最小番号。⚠**上限は設けない**＝新しい弾は自動でディーバになる。 */
 export const DIVA_WX_FROM = 24;
 

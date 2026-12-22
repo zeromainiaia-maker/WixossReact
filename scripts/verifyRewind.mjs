@@ -54,18 +54,20 @@ try {
     const qH = makeQuery(pageH), qG = makeQuery(pageG);
 
     // ── 部屋を作って対戦開始（`runPvpMatch` と同じ手順）──
-    const toModeSelect = async (page) => {
+    // 対戦モード選択 → モードを押す（`open`）→ 使用デッキ → 決定。
+    const toDeck = async (page, open) => {
       await page.evaluate(() => sessionStorage.setItem('gotoMatchmaking', '1'));
       await page.reload({ waitUntil: 'networkidle' });
       await page.waitForTimeout(2500);
+      await open(page);
       await page.getByText('使用デッキを選択', { exact: false }).waitFor({ state: 'visible', timeout: 20000 });
       if (!(await clickDeckInFolders(page, DECK_NAME, 'match-deck-'))) throw new Error(`デッキ ${DECK_NAME} が見つからない`);
       await page.waitForTimeout(400);
-      await page.getByRole('button', { name: '次へ' }).click();
+      await page.getByRole('button', { name: /^このデッキで|^次へ/ }).click();
       await page.waitForTimeout(600);
     };
-    await toModeSelect(pageH);
-    await pageH.getByRole('button', { name: 'ルームを作成する' }).click();
+    await toDeck(pageH, p => p.getByTestId('mode-private-create').click({ timeout: 20000 }));
+    await pageH.getByTestId('open-create-go').click();
     await pageH.getByText('対戦相手を待っています', { exact: false }).waitFor({ state: 'visible', timeout: 20000 });
     const passcode = await pageH.evaluate(() => {
       const el = [...document.querySelectorAll('div')].find(d => /^\d{4}$/.test(d.textContent?.trim() ?? ''));
@@ -73,9 +75,10 @@ try {
     });
     if (!passcode) throw new Error('パスコードを読めなかった');
     console.log('   パスコード:', passcode);
-    await toModeSelect(pageG);
-    await pageG.getByPlaceholder('パスコード（4桁）').fill(passcode);
-    await pageG.getByRole('button', { name: 'ルームに参加' }).click();
+    await toDeck(pageG, async p => {
+      await p.getByPlaceholder('パスコード（4桁）').fill(passcode, { timeout: 20000 });
+      await p.getByRole('button', { name: 'ルームに参加' }).click();
+    });
     // ⚠**参加が届くまでの時間はまちまち**＝1回だけ待って落とすと「参加できていない」のか
     //   「まだ届いていない」のか分からない。届くまで回して、駄目なら両者の画面を出す。
     let started2 = false;

@@ -1,5 +1,5 @@
 import { screenBottomPad } from '../utils/screenPadding';
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useOnResume } from '../utils/resumeSync';
 import { supabase } from '../supabaseClient';
 import type { User } from '@supabase/supabase-js';
@@ -7,7 +7,8 @@ import type { CardData, Deck, Room } from '../types';
 import { deckLrigSetupProblem } from '../utils/deckLrigSetup';
 import { dropAssistRolesByFormat } from '../utils/deckAssistFormat';
 import { deckKindOf } from '../utils/deckFolders';
-import { deckFromRow, type DeckRow } from '../utils/deckRow';
+import { deckFromRow, normalizeDeckFormat, type DeckRow } from '../utils/deckRow';
+import { DECK_FORMATS, DECK_FORMAT_JA, deckFormatFits, effectiveDeckFormat, type DeckFormat } from '../utils/deckFormat';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CpuDeckPickerBody, CpuDeckPickerTabs, useCpuDeckPicker } from './deck/CpuDeckPicker';
 import { PlayerDeckPicker } from './deck/PlayerDeckPicker';
@@ -27,7 +28,17 @@ interface Props {
   onBack: () => void;
 }
 
-type Step = 'SELECT_DECK' | 'SELECT_MODE' | 'CPU_DECK_SELECT' | 'HOST_WAITING' | 'GUEST_WAITING';
+type Step = 'SELECT_MODE' | 'SELECT_DECK' | 'ROOM_FORMAT' | 'CPU_DECK_SELECT' | 'HOST_WAITING' | 'GUEST_WAITING';
+
+/** 対戦モード選択で押したもの＝使用デッキを選んだあとに何をするか。 */
+type Intent = { kind: 'cpu' | 'private-create' | 'open-create' } | { kind: 'join'; room: Room };
+
+const INTENT_JA: Record<Exclude<Intent['kind'], 'join'>, string> = {
+  cpu: 'CPU対戦', 'private-create': 'プライベートマッチ', 'open-create': 'オープンマッチ',
+};
+
+/** 対戦待ちの一覧を取り直す間隔／待っている間に部屋を確かめる間隔（オープンマッチは「待っている」の合図も兼ねる）。 */
+const POLL_MS = 5000;
 
 // CPU専用プレイヤーID（auth.usersに存在しない固定UUID）
 export const CPU_PLAYER_ID = '00000000-0000-0000-0000-000000000001';
@@ -48,6 +59,15 @@ const wrap: React.CSSProperties = {
   justifyContent: 'center', alignItems: 'center',
   backgroundColor: '#0a0a0f', gap: 16, color: '#ccc', ...screenBottomPad,
 };
+
+const modeBox: React.CSSProperties = {
+  width: '100%', maxWidth: 340, boxSizing: 'border-box', padding: 14, borderRadius: 10, border: '1px solid #2a2a35', backgroundColor: '#101018',
+  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, flexShrink: 0,
+};
+const modeTitle: React.CSSProperties = { margin: 0, color: '#fff', fontSize: 16 };
+
+/** 部屋に書いてあるフォーマットの表示名。 */
+const formatLabel = (v: string | null) => { const f = normalizeDeckFormat(v); return f ? DECK_FORMAT_JA[f] : '不明'; };
 
 export default function MatchmakingScreen({ user, decks, cards, variantCards = [], folderThumbnails, onBattleStart, onBack }: Props) {
   const cardMap = useMemo(() => new Map(cards.map(c => [c.CardNum, c])), [cards]);
@@ -70,8 +90,19 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   // 🆕2026-09-22＝CPU デッキの選び方は共有部品（CPU観戦と同じ画面＝`deck/CpuDeckPicker.tsx`）。
   const cpuPicker = useCpuDeckPicker(validCpuDecks, cardMap, variantNumIndex);
 
-  const [step, setStep] = useState<Step>('SELECT_DECK');
-  const [selectedDeckId, setSelectedDeckId] = useState<string>(validDecks[0]?.id ?? '');
+  const [step, setStep] = useState<Step>('SELECT_MODE');
+  const [intent, setIntent] = useState<Intent>({ kind: 'cpu' });
+  const formatOf = (d: Deck) => effectiveDeckFormat(d, cardMap, variantNumIndex);
+  // 部屋に入るときは、部屋が指定したフォーマットで使えるデッキだけから選ぶ。
+  const joinLimit = intent.kind === 'join' ? normalizeDeckFormat(intent.room.guest_format) ?? null : null;
+  const pickableDecks = joinLimit ? validDecks.filter(d => deckFormatFits(formatOf(d), joinLimit)) : validDecks;
+  const [pickedDeckId, setSelectedDeckId] = useState<string>('');
+  const selectedDeck = pickableDecks.find(d => d.id === pickedDeckId) ?? pickableDecks[0];
+  const selectedDeckId = selectedDeck?.id ?? '';
+  /** 部屋を作るときの、相手が使えるフォーマット（初期値＝自分の使用デッキと同じ）。 */
+  const [guestFormat, setGuestFormat] = useState<DeckFormat>('allstar');
+  /** 対戦待ちの部屋（null＝まだ読み込んでいない）。 */
+  const [openRooms, setOpenRooms] = useState<Room[] | null>(null);
   const [room, setRoom] = useState<Room | null>(null);
   const [passcodeInput, setPasscodeInput] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -80,16 +111,39 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   // 🆕2026-10-01＝前面に戻ったら部屋を取り直し、購読を張り直す（`utils/resumeSync.ts`）。
   //   🔴相手の入室待ちの間に裏へ回ると、入室（status → PLAYING）の通知を取りこぼして**待ち画面のまま進まなかった**。
   const [resumeTick, setResumeTick] = useState(0);
-  useOnResume(() => {
+  useOnResume(() => setResumeTick(t => t + 1));
+
+  // 部屋で待っている間＝定期的に部屋を取り直す（通知の取りこぼし・相手が部屋を消したときに待ち続けない）。
+  useEffect(() => {
     if (!room) return;
-    supabase.from('rooms').select('*').eq('id', room.id).single().then(({ data }) => {
-      if (!data) return;
+    let alive = true;
+    const check = async () => {
+      // オープンマッチの作り手＝「まだ待っている」と知らせる（止まると一覧から消える）。
+      if (room.is_open && room.host_id === user.id) await supabase.rpc('touch_open_room', { p_room_id: room.id });
+      const { data, error: e } = await supabase.from('rooms').select('*').eq('id', room.id).maybeSingle();
+      if (!alive || e) return;
+      if (!data) { setRoom(null); setStep('SELECT_MODE'); setError('ルームが閉じられました'); return; }
       const fresh = data as Room;
       setRoom(fresh);
-      if (fresh.status === 'PLAYING') onBattleStart(room.id, selectedDeckId, fresh.host_art_overrides);
-    });
-    setResumeTick(t => t + 1);
-  });
+      if (fresh.status === 'PLAYING') onBattleStart(room.id, selectedDeckId, room.host_id === user.id ? fresh.guest_art_overrides : fresh.host_art_overrides);
+    };
+    void check();
+    const timer = setInterval(check, POLL_MS);
+    return () => { alive = false; clearInterval(timer); };
+  }, [room?.id, resumeTick]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 対戦モード選択を開いている間＝対戦待ちの部屋の一覧を取り直す。
+  useEffect(() => {
+    if (step !== 'SELECT_MODE') return;
+    let alive = true;
+    const load = async () => {
+      const { data, error: e } = await supabase.rpc('list_open_rooms');
+      if (alive && !e) setOpenRooms((data ?? []) as Room[]);
+    };
+    void load();
+    const timer = setInterval(load, POLL_MS);
+    return () => { alive = false; clearInterval(timer); };
+  }, [step, resumeTick]);
 
   useEffect(() => {
     if (!room) return;
@@ -100,7 +154,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
       }, (payload) => {
         const updated = payload.new as Room;
         setRoom(updated);
-        if (updated.status === 'PLAYING') onBattleStart(room.id, selectedDeckId, updated.host_art_overrides);
+        if (updated.status === 'PLAYING') onBattleStart(room.id, selectedDeckId, room.host_id === user.id ? updated.guest_art_overrides : updated.host_art_overrides);
       })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
@@ -154,13 +208,27 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
     onBattleStart(roomData.id, selectedDeckId);
   };
 
-  const handleCreateRoom = async () => {
-    if (!selectedDeckId) return;
+  const goSelectDeck = (next: Intent) => { setError(null); setIntent(next); setStep('SELECT_DECK'); };
+
+  /** 使用デッキの選択の「次へ」。 */
+  const handleDeckChosen = () => {
+    if (!selectedDeck) return;
+    if (intent.kind === 'cpu') setStep('CPU_DECK_SELECT');
+    else if (intent.kind === 'join') void handleJoinRoom(intent.room);
+    else { setGuestFormat(formatOf(selectedDeck)); setStep('ROOM_FORMAT'); }
+  };
+
+  const handleCreateRoom = async (open: boolean) => {
+    if (!selectedDeck) return;
     setLoading(true); setError(null);
-    const passcode = Math.floor(1000 + Math.random() * 9000).toString();
-    const myArtOverrides = validDecks.find(d => d.id === selectedDeckId)?.artOverrides ?? {};
+    // 前に作ったまま残ったオープンマッチの部屋を片付ける（待っている間に画面を閉じると行が残る）。
+    if (open) await supabase.from('rooms').delete().eq('host_id', user.id).eq('is_open', true).eq('status', 'WAITING');
+    const base = { host_id: user.id, host_deck_id: selectedDeckId, host_art_overrides: selectedDeck.artOverrides ?? {},
+      host_deck_format: formatOf(selectedDeck), guest_format: guestFormat };
     const { data, error: e } = await supabase
-      .from('rooms').insert({ host_id: user.id, host_deck_id: selectedDeckId, passcode, host_art_overrides: myArtOverrides })
+      .from('rooms').insert(open
+        ? { ...base, is_open: true }
+        : { ...base, passcode: Math.floor(1000 + Math.random() * 9000).toString() })
       .select().single();
     setLoading(false);
     if (e || !data) { setError(e?.message ?? '作成失敗'); return; }
@@ -168,20 +236,32 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
     setStep('HOST_WAITING');
   };
 
-  const handleJoinRoom = async () => {
-    if (!selectedDeckId || passcodeInput.length !== 4) return;
+  /** プライベートマッチ＝パスコードの部屋を確かめてから使用デッキの選択へ。 */
+  const handleFindRoom = async () => {
+    if (passcodeInput.length !== 4) return;
     setLoading(true); setError(null);
     const { data: found } = await supabase
       .from('rooms').select('*')
       .eq('passcode', passcodeInput).eq('status', 'WAITING').maybeSingle();
-    if (!found) { setError('ルームが見つかりません'); setLoading(false); return; }
-    if ((found as Room).host_id === user.id) { setError('自分のルームには参加できません'); setLoading(false); return; }
-    const myArtOverrides = validDecks.find(d => d.id === selectedDeckId)?.artOverrides ?? {};
-    const { data, error: e } = await supabase
-      .from('rooms').update({ guest_id: user.id, guest_deck_id: selectedDeckId, guest_art_overrides: myArtOverrides })
-      .eq('id', (found as Room).id).select().single();
     setLoading(false);
-    if (e || !data) { setError(e?.message ?? '参加失敗'); return; }
+    if (!found) { setError('ルームが見つかりません'); return; }
+    if ((found as Room).host_id === user.id) { setError('自分のルームには参加できません'); return; }
+    goSelectDeck({ kind: 'join', room: found as Room });
+  };
+
+  const handleJoinRoom = async (target: Room) => {
+    if (!selectedDeck) return;
+    setLoading(true); setError(null);
+    // 空いている待機中の部屋にだけ入る（デッキを選んでいる間に、ほかの人が入った・閉じられた部屋は0件になる）。
+    const { data, error: e } = await supabase
+      .from('rooms').update({ guest_id: user.id, guest_deck_id: selectedDeckId, guest_art_overrides: selectedDeck.artOverrides ?? {} })
+      .eq('id', target.id).eq('status', 'WAITING').is('guest_id', null).select().maybeSingle();
+    setLoading(false);
+    if (e || !data) {
+      setError(e?.message ?? 'このルームには参加できません（ほかの人が参加したか、閉じられました）');
+      setStep('SELECT_MODE');
+      return;
+    }
     setRoom(data as Room);
     setStep('GUEST_WAITING');
   };
@@ -205,43 +285,91 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
     });
     if (bsErr) { setError(bsErr.message); setLoading(false); return; }
 
-    await supabase.from('rooms').update({ status: 'PLAYING' }).eq('id', room.id);
+    // 相手がちょうど抜けた・別の人に替わったなら始めない（盤面を片付けて待ちに戻る）。
+    const { data: started, error: startErr } = await supabase.from('rooms').update({ status: 'PLAYING' })
+      .eq('id', room.id).eq('guest_id', room.guest_id).select('id').maybeSingle();
     setLoading(false);
+    if (startErr || !started) {
+      await supabase.from('battle_states').delete().eq('room_id', room.id);
+      if (startErr) setError(startErr.message);
+      return;
+    }
     onBattleStart(room.id, selectedDeckId, (room as Room).guest_art_overrides);
   };
+
+  // オープンマッチ＝相手が入ったら自動で始める（ゲストごとに1回。失敗したときは画面の「ゲーム開始」で押し直せる）。
+  const autoStartedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (step !== 'HOST_WAITING' || !room?.is_open) return;
+    if (!room.guest_id) { autoStartedFor.current = null; return; }
+    if (autoStartedFor.current === room.guest_id) return;
+    autoStartedFor.current = room.guest_id;
+    void handleStartGame();
+  }, [step, room?.is_open, room?.guest_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (step === 'SELECT_DECK') return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: '#0a0a0f', color: '#ccc', ...screenBottomPad }}>
       <div style={{ padding: '20px 20px 12px', borderBottom: '1px solid #222' }}>
         <h2 style={{ color: '#fff', margin: 0 }}>使用デッキを選択</h2>
+        <p data-testid="deck-select-for" style={{ color: '#888', margin: '6px 0 0', fontSize: 13 }}>
+          {intent.kind !== 'join' ? INTENT_JA[intent.kind]
+            : intent.room.is_open ? `オープンマッチ：${intent.room.host_name ?? 'プレイヤー'} のルームに参加` : 'プライベートマッチ：ルームに参加'}
+          {joinLimit && `（使えるデッキ：${DECK_FORMAT_JA[joinLimit]}）`}
+        </p>
       </div>
       {/* 🆕2026-12-15＝デバッグ対戦と共有（`deck/PlayerDeckPicker.tsx`）。 */}
-      <PlayerDeckPicker decks={validDecks} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
-        folderThumbnails={folderThumbnails} selectedId={selectedDeckId} onSelect={setSelectedDeckId} myUserId={user.id} />
+      <PlayerDeckPicker decks={pickableDecks} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
+        folderThumbnails={folderThumbnails} selectedId={selectedDeckId} onSelect={setSelectedDeckId} myUserId={user.id}
+        emptyNote={joinLimit && validDecks.length > 0 ? `このルームで使えるデッキ（${DECK_FORMAT_JA[joinLimit]}）がありません。` : undefined} />
+      {error && <p style={{ color: '#ff4444', margin: '0 16px 8px' }}>{error}</p>}
       <div style={{ padding: '12px 16px', borderTop: '1px solid #222', display: 'flex', gap: 10 }}>
-        <button style={{ ...ghostBtn, flex: 1, maxWidth: 'none' }} onClick={onBack}>戻る</button>
+        <button style={{ ...ghostBtn, flex: 1, maxWidth: 'none' }} onClick={() => { setError(null); setStep('SELECT_MODE'); }} disabled={loading}>戻る</button>
         <button
-          style={{ ...primaryBtn, flex: 1.2, maxWidth: 'none', opacity: selectedDeckId ? 1 : 0.4 }}
-          disabled={!selectedDeckId}
-          onClick={() => setStep('SELECT_MODE')}
+          style={{ ...primaryBtn, flex: 1.2, maxWidth: 'none', opacity: selectedDeck && !loading ? 1 : 0.4 }}
+          disabled={!selectedDeck || loading}
+          onClick={handleDeckChosen}
         >
-          次へ
+          {loading ? '準備中...' : intent.kind === 'join' ? 'このデッキで参加' : '次へ'}
         </button>
       </div>
     </div>
   );
 
   if (step === 'SELECT_MODE') return (
-    <div style={wrap}>
+    // 一覧が長くなると画面に収まらない＝中央寄せではなく上から並べてスクロールする。
+    <div style={{ ...wrap, justifyContent: 'flex-start', overflowY: 'auto', padding: '24px 16px', ...screenBottomPad }}>
       <h2 style={{ color: '#fff', margin: 0 }}>対戦モード選択</h2>
-      <button style={{ ...primaryBtn, backgroundColor: '#28a745' }} onClick={() => setStep('CPU_DECK_SELECT')} disabled={loading}>
-        CPU対戦
-      </button>
-      <div style={{ width: '100%', maxWidth: 280, borderTop: '1px solid #333', margin: '4px 0' }} />
-      <button style={primaryBtn} onClick={handleCreateRoom} disabled={loading}>
-        ルームを作成する
-      </button>
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+      {error && <p style={{ color: '#ff4444', margin: 0 }}>{error}</p>}
+      <section style={modeBox}>
+        <h3 style={modeTitle}>CPU対戦</h3>
+        <button data-testid="mode-cpu" style={{ ...primaryBtn, backgroundColor: '#28a745' }} onClick={() => goSelectDeck({ kind: 'cpu' })} disabled={loading}>
+          CPUと対戦する
+        </button>
+      </section>
+      <section style={modeBox}>
+        <h3 style={modeTitle}>オープンマッチ</h3>
+        <button data-testid="mode-open-create" style={{ ...primaryBtn, backgroundColor: '#c2570c' }} onClick={() => goSelectDeck({ kind: 'open-create' })} disabled={loading}>
+          ルームを作成する
+        </button>
+        <p style={{ margin: 0, fontSize: 13, color: '#888' }}>対戦待ちのルーム（タッチで対戦）</p>
+        {openRooms === null ? <p style={{ margin: 0, fontSize: 13, color: '#666' }}>読み込み中...</p>
+          : openRooms.length === 0 ? <p data-testid="open-rooms-empty" style={{ margin: 0, fontSize: 13, color: '#666' }}>いま対戦待ちのルームはありません</p>
+          : openRooms.map(r => (
+            <button key={r.id} data-testid="open-room" disabled={loading} onClick={() => goSelectDeck({ kind: 'join', room: r })} style={{
+              width: '100%', padding: '10px 12px', borderRadius: 8, border: '1px solid #c2570c', backgroundColor: '#1a1410',
+              color: '#fff', textAlign: 'left', cursor: 'pointer', boxSizing: 'border-box',
+            }}>
+              <span style={{ display: 'block', fontSize: 15, fontWeight: 'bold', overflowWrap: 'anywhere' }}>{r.host_name ?? 'プレイヤー'}</span>
+              <span style={{ display: 'block', fontSize: 12, color: '#fdba74', marginTop: 4 }}>使用デッキ：{formatLabel(r.host_deck_format)}</span>
+              <span style={{ display: 'block', fontSize: 12, color: '#aaa', marginTop: 2 }}>あなたが使えるデッキ：{formatLabel(r.guest_format)}</span>
+            </button>
+          ))}
+      </section>
+      <section style={modeBox}>
+        <h3 style={modeTitle}>プライベートマッチ</h3>
+        <button data-testid="mode-private-create" style={primaryBtn} onClick={() => goSelectDeck({ kind: 'private-create' })} disabled={loading}>
+          ルームを作成する
+        </button>
         <p style={{ margin: 0, fontSize: 13, color: '#666' }}>または</p>
         <input
           placeholder="パスコード（4桁）"
@@ -250,19 +378,42 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
           style={{
             width: 220, padding: '10px 0', borderRadius: 8, border: '1px solid #333',
             backgroundColor: '#111', color: '#fff', fontSize: 20,
-            textAlign: 'center', letterSpacing: 8,
+            textAlign: 'center', letterSpacing: passcodeInput ? 8 : 0,
           }}
         />
         <button
           style={{ ...primaryBtn, opacity: passcodeInput.length === 4 ? 1 : 0.4 }}
           disabled={loading || passcodeInput.length !== 4}
-          onClick={handleJoinRoom}
+          onClick={handleFindRoom}
         >
           ルームに参加
         </button>
+      </section>
+      <button style={{ ...ghostBtn, flexShrink: 0 }} onClick={onBack} disabled={loading}>戻る</button>
+    </div>
+  );
+
+  if (step === 'ROOM_FORMAT') return (
+    <div style={wrap}>
+      <h2 style={{ color: '#fff', margin: 0 }}>相手が使えるデッキフォーマット</h2>
+      <p style={{ color: '#888', margin: 0, fontSize: 13 }}>自分の使用デッキ：{selectedDeck?.name}（{selectedDeck && DECK_FORMAT_JA[formatOf(selectedDeck)]}）</p>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, width: '100%', maxWidth: 320 }}>
+        {DECK_FORMATS.map(f => (
+          <button key={f} data-testid={`open-format-${f}`} aria-pressed={guestFormat === f} onClick={() => setGuestFormat(f)} style={{
+            padding: '12px 6px', borderRadius: 8, fontSize: 14, cursor: 'pointer', color: '#fff',
+            border: `1px solid ${guestFormat === f ? '#c2570c' : '#444'}`, backgroundColor: guestFormat === f ? '#c2570c' : '#26263a',
+            fontWeight: guestFormat === f ? 'bold' : 'normal',
+          }}>{DECK_FORMAT_JA[f]}</button>
+        ))}
       </div>
+      <p data-testid="open-format-fits" style={{ color: '#aaa', margin: 0, fontSize: 12, maxWidth: 320, textAlign: 'center' }}>
+        参加できるデッキ：{DECK_FORMATS.filter(f => deckFormatFits(f, guestFormat)).map(f => DECK_FORMAT_JA[f]).join('・')}
+      </p>
       {error && <p style={{ color: '#ff4444', margin: 0 }}>{error}</p>}
-      <button style={ghostBtn} onClick={() => setStep('SELECT_DECK')}>戻る</button>
+      <button data-testid="open-create-go" style={{ ...primaryBtn, backgroundColor: '#c2570c' }} onClick={() => handleCreateRoom(intent.kind === 'open-create')} disabled={loading}>
+        {loading ? '準備中...' : 'ルームを作成する'}
+      </button>
+      <button style={ghostBtn} onClick={() => setStep('SELECT_DECK')} disabled={loading}>戻る</button>
     </div>
   );
 
@@ -282,7 +433,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
           </p>
         )}
         <div style={{ padding: '12px 16px', borderTop: '1px solid #222', display: 'flex', gap: 10 }}>
-          <button style={{ ...ghostBtn, flex: 1, maxWidth: 'none' }} onClick={() => setStep('SELECT_MODE')} disabled={loading}>戻る</button>
+          <button style={{ ...ghostBtn, flex: 1, maxWidth: 'none' }} onClick={() => setStep('SELECT_DECK')} disabled={loading}>戻る</button>
           <button
             style={{ ...primaryBtn, flex: 1.2, maxWidth: 'none', backgroundColor: '#28a745', opacity: cpuPicker.canStart ? 1 : 0.4 }}
             disabled={loading || !cpuPicker.canStart}
@@ -307,14 +458,26 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   if (step === 'HOST_WAITING') return (
     <div style={wrap}>
       <h2 style={{ color: '#fff', margin: 0 }}>対戦相手を待っています</h2>
-      <p style={{ color: '#888', margin: 0 }}>このパスコードを相手に教えてください</p>
-      <div style={{
-        padding: '16px 40px', borderRadius: 8, backgroundColor: '#001a3a',
-        border: '2px solid #007bff', fontSize: 36, fontWeight: 'bold',
-        color: '#007bff', letterSpacing: 12,
-      }}>
-        {room?.passcode}
-      </div>
+      {room?.is_open ? (
+        <p style={{ color: '#888', margin: 0, textAlign: 'center', lineHeight: 1.7 }}>
+          オープンマッチの一覧に表示しています<br />
+          自分の使用デッキ：{formatLabel(room.host_deck_format)}<br />相手が使えるデッキ：{formatLabel(room.guest_format)}
+        </p>
+      ) : (
+        <>
+          <p style={{ color: '#888', margin: 0 }}>このパスコードを相手に教えてください</p>
+          <div style={{
+            padding: '16px 40px', borderRadius: 8, backgroundColor: '#001a3a',
+            border: '2px solid #007bff', fontSize: 36, fontWeight: 'bold',
+            color: '#007bff', letterSpacing: 12,
+          }}>
+            {room?.passcode}
+          </div>
+          <p style={{ color: '#888', margin: 0, textAlign: 'center', lineHeight: 1.7 }}>
+            自分の使用デッキ：{formatLabel(room?.host_deck_format ?? null)}<br />相手が使えるデッキ：{formatLabel(room?.guest_format ?? null)}
+          </p>
+        </>
+      )}
       {room?.guest_id ? (
         <>
           <p style={{ color: '#4caf50', margin: 0 }}>対戦相手が参加しました！</p>
@@ -335,10 +498,12 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   const handleLeaveRoom = async () => {
     if (!room) { setStep('SELECT_MODE'); return; }
     setLoading(true);
-    await supabase.from('rooms')
-      .update({ guest_id: null, guest_deck_id: null, status: 'WAITING' })
-      .eq('id', room.id);
+    // 始まった対戦を待機中に戻さない（ホストの開始と入れ違いになったら、部屋の確認が対戦画面へ進める）。
+    const { data: left } = await supabase.from('rooms')
+      .update({ guest_id: null, guest_deck_id: null })
+      .eq('id', room.id).eq('status', 'WAITING').select('id').maybeSingle();
     setLoading(false);
+    if (!left) return;
     setRoom(null);
     setStep('SELECT_MODE');
   };
@@ -346,7 +511,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   if (step === 'GUEST_WAITING') return (
     <div style={wrap}>
       <h2 style={{ color: '#fff', margin: 0 }}>ゲーム開始を待っています</h2>
-      <p style={{ color: '#555', margin: 0 }}>ホストがゲームを開始するまでお待ちください...</p>
+      <p style={{ color: '#555', margin: 0 }}>{room?.is_open ? `${room.host_name ?? 'プレイヤー'} との対戦を準備しています...` : 'ホストがゲームを開始するまでお待ちください...'}</p>
       {error && <p style={{ color: '#ff4444', margin: 0 }}>{error}</p>}
       <button style={ghostBtn} onClick={handleLeaveRoom} disabled={loading}>
         {loading ? 'キャンセル中...' : 'キャンセルしてルームを抜ける'}
