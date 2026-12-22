@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { isResonaType } from '../../../utils/cardType';
-import { CardThumb } from './CardThumb';
+import { ZoneTileRow } from './ZoneTile';
 
 interface RemoveZoneModalProps {
   ctx: BattleModalCtx;
@@ -27,46 +27,19 @@ export function RemoveZoneModal(p: RemoveZoneModalProps) {
             display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <div onClick={e => e.stopPropagation()}
             style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-              padding: '24px 20px', width: 'min(88vw, 320px)', textAlign: 'center',
+              padding: '24px 20px', width: 'min(95vw, 380px)', textAlign: 'center',
               display: 'flex', flexDirection: 'column', gap: 14 }}>
             <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: 0 }}>リムーブ</p>
             <p style={{ color: C.textDim, fontSize: 12, margin: 0 }}>
               トラッシュに送るゾーンを選択（レゾナ不可）
             </p>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-              {([0, 1, 2] as const).map(zi => {
-                const stack = my.field.signi[zi] ?? [];
-                const topCardNum = stack[stack.length - 1] ?? null;
-                const topCard = topCardNum ? battleCardMap.get(topCardNum) : null;
-                const isEmpty = stack.length === 0;
-                const isResona = isResonaType(topCard?.Type); // レゾナクラフトも含む
-                const isDisabled = isEmpty || isResona;
-                const isSel = selectedRemoveZones.has(zi);
-                return (
-                  <button key={zi}
-                    onClick={() => { if (!isDisabled) toggleRemoveZone(zi); }}
-                    disabled={isDisabled}
-                    style={{
-                      flex: 1, padding: '10px 4px', borderRadius: 8,
-                      border: isSel ? `2px solid ${C.danger}` : isDisabled ? `1px solid #333` : C.borderUI,
-                      backgroundColor: isSel ? 'rgba(244,67,54,0.2)' : isDisabled ? C.bgCardEmpty : C.bgButton,
-                      color: isDisabled ? C.textFaint : C.text,
-                      fontSize: 12, cursor: isDisabled ? 'default' : 'pointer',
-                      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
-                    }}>
-                    {topCard ? (
-                      <CardThumb card={topCard} style={{ width: 44, height: 62, borderRadius: 4 }} />
-                    ) : (
-                      <div style={{ width: 44, height: 62, backgroundColor: C.bgCardEmpty,
-                        borderRadius: 4, border: C.borderEmpty }} />
-                    )}
-                    <span>ゾーン{zi + 1}</span>
-                    {isResona && <span style={{ fontSize: 10, color: C.danger }}>レゾナ</span>}
-                    {isEmpty  && <span style={{ fontSize: 10, color: C.textFaint }}>空</span>}
-                  </button>
-                );
-              })}
-            </div>
+            <ZoneTileRow state={my} mine cardMap={battleCardMap} loading={loading}
+              view={zi => {
+                const top = my.field.signi[zi]?.at(-1);
+                const isResona = isResonaType(top ? battleCardMap.get(top)?.Type : undefined); // レゾナクラフトも含む
+                return { disabled: !top || isResona, selected: selectedRemoveZones.has(zi),
+                  note: isResona ? 'レゾナ' : undefined, danger: isResona, onPick: () => toggleRemoveZone(zi) };
+              }} />
             <button onClick={handleRemove}
               disabled={loading || selectedRemoveZones.size === 0}
               style={{ padding: '11px 0', borderRadius: 8, border: 'none',

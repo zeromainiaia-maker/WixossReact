@@ -13,6 +13,7 @@ import { UseCostPaymentPanel } from './UseCostPaymentPanel';
 import { AdditionalUseCostPanel } from './AdditionalUseCostPanel';
 import { additionalUseCostOf, additionalUseCostCandidates, additionalUseCostSelectionValid } from '../additionalUseCost';
 import { energyPayEntryLabel } from '../energyPaySource';
+import { zoneName, zoneOrder } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import type { PendingSpellCast } from '../hooks/useSpellCast';
 import { CardThumb } from './CardThumb';
@@ -149,11 +150,12 @@ export function SpellCastModal(p: SpellCastModalProps) {
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>
                         相手の場の【ウィルス】を取り除く（任意）: {meltFactVirusCount}個
                       </p>
-                      {(op.field.signi_virus ?? [0, 0, 0]).map((available, zoneIdx) => {
+                      {zoneOrder(false).map(zoneIdx => {
+                        const available = op.field.signi_virus?.[zoneIdx] ?? 0;
                         const selected = pendingSpellCast.virusRemovalByZone?.[zoneIdx] ?? 0;
                         return (
                           <div key={zoneIdx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                            <span style={{ color: C.textDim, fontSize: 11 }}>シグニゾーン{zoneIdx + 1}（{available}個）</span>
+                            <span style={{ color: C.textDim, fontSize: 11 }}>相手の{zoneName(zoneIdx, false)}（{available}個）</span>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                               <button onClick={() => setPendingSpellCast(prev => {
                                 if (!prev) return prev;

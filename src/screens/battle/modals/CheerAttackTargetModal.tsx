@@ -4,6 +4,7 @@ import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import { cardOf } from '../../../engine/effectExecutor';
 import type { CheerAttackTarget } from '../cheerAttack';
+import { zoneName } from '../zoneChoiceLayout';
 import { CardThumb } from './CardThumb';
 
 interface CheerAttackTargetModalProps {
@@ -19,7 +20,7 @@ interface CheerAttackTargetModalProps {
 
 /**
  * チアゾーンのシグニのアタック先を、効果の対象選択と同じ「カード画像＋ゾーン番号」で選ぶ（報告 `236446d7`・§5.3 `O-597`）。
- * 並びは盤面の見た目どおり（相手のゾーンはこちらから見て左が3・右が1）。空きゾーンも選べる（何も起きない）。
+ * 並びは盤面の見た目どおり（相手の場は左右が反転する）。空きゾーンも選べる（何も起きない）。
  */
 export function CheerAttackTargetModal(p: CheerAttackTargetModalProps) {
   const [picked, setPicked] = useState<number | null>(null);
@@ -46,7 +47,7 @@ export function CheerAttackTargetModal(p: CheerAttackTargetModalProps) {
                   ? <CardThumb card={card} style={{ width: 80, height: 112, borderRadius: 4 }} />
                   : <span style={{ width: 80, height: 112, display: 'flex', alignItems: 'center', justifyContent: 'center',
                       color: C.textDim, fontSize: 11, lineHeight: 1.5 }}>空き<br />（何も起きない）</span>}
-                <span style={{ fontSize: 11, color: '#9abcbc' }}>ゾーン{t.zone + 1}</span>
+                <span style={{ fontSize: 11, color: '#9abcbc' }}>{zoneName(t.zone, false)}</span>
                 {t.signi && <span style={{ fontSize: 11, color: C.text }}>{(p.powers.get(t.signi) ?? 0).toLocaleString()}</span>}
               </button>
             );

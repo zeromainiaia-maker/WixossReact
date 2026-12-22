@@ -1730,8 +1730,8 @@ export function execStubPart3(
     const zoneLabelsPMB = [0, 1, 2].map(zi => {
       const existingMB = (ctx.ownerState.field.signi_magic_boxes ?? [null, null, null])[zi];
       const label = existingMB
-        ? `ゾーン${zi + 1}（既存MBを上書き）`
-        : `ゾーン${zi + 1}に設置`;
+        ? `ゾーン${zi + 1}に【マジックボックス】設置（既存の【マジックボックス】をトラッシュ）`
+        : `ゾーン${zi + 1}に【マジックボックス】設置`;
       // 🆕`V-214`（2026-09-13）＝**置くカードを選択肢の payload に入れる**（`ゾーン:カード`）。
       //   🔴旧＝`value: zi` だけで、`INTERNAL_SET_MAGIC_BOX` は置くカードを `ctx.lastProcessedCards[0]` から読んでいた。
       //   実アプリは CHOOSE の解決を**別の ExecCtx で再開**し（`BattleScreen.handleEffectInteraction`）、
@@ -2160,7 +2160,7 @@ export function execStubPart3(
     const setHLZone = (zi: number): StubAction => ({ type: 'STUB', id: 'HASTARLIQ', value: zi });
     const zoneOptsHL = [0, 1, 2].map(zi => ({
       id: `hastarliq_zone_${zi}`, ...zoneAt('opponent', zi),
-      label: `相手ゾーン${zi + 1}に設置`,
+      label: `相手ゾーン${zi + 1}に【ハスターリク】設置`,
       action: setHLZone(zi) as EffectAction,
       available: true,
     }));

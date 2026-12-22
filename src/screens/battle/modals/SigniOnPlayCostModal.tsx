@@ -13,6 +13,7 @@ import { isEnergyPaymentSelectionValid, canPayExceed, exceedPoolOf, fmtHandDisca
 import { trashArtsFromLrigDeckCandidates } from '../artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
 import { underAnySigniCostCandidates } from '../underAnySigniCost';
+import { zoneName } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { abilityTextOf } from '../effectSourceInfo';
 import { CardThumb } from './CardThumb';
@@ -776,7 +777,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 : <span style={{ fontSize: 7 }}>{candidate.cardNum}</span>}
                               <span style={{ position: 'absolute', left: 1, bottom: 1, fontSize: 8,
-                                color: '#fff', background: 'rgba(0,0,0,.7)' }}>ゾーン{candidate.zone + 1}</span>
+                                color: '#fff', background: 'rgba(0,0,0,.7)' }}>{zoneName(candidate.zone, true)}</span>
                             </div>
                           );
                         })}

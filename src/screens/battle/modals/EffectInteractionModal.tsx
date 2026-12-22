@@ -12,10 +12,11 @@ import { DeclareNamePicker } from './DeclareNamePicker';
 import { DeclareNumberInput } from './DeclareNumberInput';
 import { choiceLabelFromText } from '../choiceLabels';
 import { displaySourceOf } from '../abilitySourceOf';
-import { ZONE_COLUMN_NAMES, zoneChoiceLabel, zoneChoiceLayout } from '../zoneChoiceLayout';
+import { zoneChoiceView, zoneHeading, zoneName, zoneOrder } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { EffectSourceHeader } from './EffectSourceHeader';
 import { ZoneChoiceRow } from './ZoneChoiceRow';
+import { ZoneTileRow } from './ZoneTile';
 import type { EffectAction } from '../../../types/effects';
 import { CardThumb } from './CardThumb';
 
@@ -325,6 +326,9 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
             });
           })();
           // both_field: 各候補が自分/相手どちらのシグニかを示す（ゾーン番号と併記）
+          // ゾーンの呼び名は画面の見た目の位置＝相手の場は左右が反転する
+          const fieldMineInfo: boolean[] = sortedCandidates.map(rawId =>
+            my.field.signi.some(st => st?.at(-1) === rawId || st?.at(-1) === getCardNum(rawId)));
           const fieldSideInfo: string[] = (() => {
             if (inter.type !== 'SELECT_TARGET' || inter.targetScope !== 'both_field') return [];
             return sortedCandidates.map(rawId => {
@@ -429,7 +433,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         </div>
                         {zoneIdx !== undefined && zoneIdx >= 0 && (
                           <span style={{ fontSize: 9, color: '#9abcbc', lineHeight: 1 }}>
-                            {(fieldSideInfo[candIdx] ?? '')}ゾーン{zoneIdx + 1}
+                            {(fieldSideInfo[candIdx] ?? '')}{zoneName(zoneIdx, fieldMineInfo[candIdx])}
                           </span>
                         )}
                         {levelOver && (
@@ -753,6 +757,12 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
             const canConfirm = inter.upTo
               ? true
               : selectedMultiChoiceIds.size === maxSel;
+            const zoneView = zoneChoiceView(inter.options, sourceIsMe);
+            const toggleMulti = (id: string) => setSelectedMultiChoiceIds(prev => {
+              const next = new Set(prev);
+              if (!next.delete(id)) next.add(id);
+              return next;
+            });
             return createPortal(
               <div style={{ position: 'fixed', inset: 0, zIndex: 4000,
                 backgroundColor: 'rgba(0,0,0,0.92)',
@@ -763,6 +773,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     display: 'flex', flexDirection: 'column', gap: 12 }}>
                   {sourceHeader()}
                   <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
+                    {zoneView && <>{zoneView.heading}<br /></>}
                     {inter.upTo ? `${maxSel}個まで選択` : `${maxSel}個選択`}（{selectedMultiChoiceIds.size}/{maxSel}）
                   </p>
                   {/* 🆕2026-10-01 ユーザー指摘「発動する順番を選べない」＝engine は**渡した ID の順**に解決する（`resumeChoose`）。
@@ -780,22 +791,22 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     return (
                       <button key={opt.id} data-testid={`choose-multi-${opt.id}`} data-order={order || undefined}
                         disabled={loading || (!isSel && !canAdd)}
-                        onClick={() => setSelectedMultiChoiceIds(prev => {
-                          const next = new Set(prev);
-                          isSel ? next.delete(opt.id) : next.add(opt.id);
-                          return next;
-                        })}
+                        onClick={() => toggleMulti(opt.id)}
                         style={{ padding: '12px 8px', borderRadius: 8, border: 'none',
                           backgroundColor: isSel ? C.success : (opt.available ? C.bgButton : C.disabled),
                           color: C.text, fontSize: 13, fontWeight: 'bold', textAlign: 'left',
                           cursor: (loading || (!isSel && !canAdd)) ? 'default' : 'pointer',
                           outline: isSel ? `2px solid ${C.success}` : 'none' }}>
-                        {isSel ? (maxSel > 1 ? `${order}番目 ` : '✓ ') : ''}{choiceLabelFromText(zoneChoiceLabel(opt, sourceIsMe), srcCard?.EffectText, inter.options.length)}
+                        {isSel ? (maxSel > 1 ? `${order}番目 ` : '✓ ') : ''}{choiceLabelFromText(opt.label, srcCard?.EffectText, inter.options.length)}
                       </button>
                     );
                   };
-                  const layout = zoneChoiceLayout(inter.options, sourceIsMe);
-                  return layout ? <ZoneChoiceRow layout={layout} render={optionButton} /> : inter.options.map(optionButton);
+                  return zoneView
+                    ? <ZoneChoiceRow view={zoneView} my={my} op={op} cardMap={battleCardMap} loading={loading}
+                        selectedIds={[...selectedMultiChoiceIds]} testId={opt => `choose-multi-${opt.id}`}
+                        canPick={opt => selectedMultiChoiceIds.has(opt.id) || (opt.available && selectedMultiChoiceIds.size < maxSel)}
+                        onPick={opt => toggleMulti(opt.id)} />
+                    : inter.options.map(optionButton);
                   })()}
                   <button
                     disabled={loading || !canConfirm}
@@ -815,13 +826,14 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
             );
           }
 
+          const zoneView = zoneChoiceView(inter.options, sourceIsMe);
           return createPortal(
             <div style={{ position: 'fixed', inset: 0, zIndex: 4000,
               backgroundColor: 'rgba(0,0,0,0.92)',
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
               <div onClick={e => e.stopPropagation()}
                 style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-                  padding: '20px 16px', width: 'min(92vw, 360px)',
+                  padding: '20px 16px', width: 'min(95vw, 380px)',
                   display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {sourceHeader(inter.banishDestinationAsk ? 'バニッシュの行き先' : inter.leaveSubstituteAsk ? '場離れの置換' : undefined)}
                 {/* §6.4 離場置換の可否は**被害側＝この画面の viewer** に問う。相手のカード名を出して
@@ -831,7 +843,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     ? `${srcCard?.CardName ?? pe.sourceCardNum}の効果であなたのシグニがバニッシュされます。エナゾーンの代わりにどこへ置くかを選んでください。`
                     : inter.leaveSubstituteAsk
                     ? `${srcCard?.CardName ?? pe.sourceCardNum}の効果であなたのシグニが場を離れます。代わりの処理を選べます。`
-                    : '選択してください'}
+                    : zoneView?.heading ?? '選択してください'}
                 </p>
                 {(() => {
                 const optionButton = (opt: (typeof inter.options)[number]) => (
@@ -843,11 +855,14 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       backgroundColor: opt.available ? C.success : C.disabled,
                       color: C.text, fontSize: 13, fontWeight: 'bold',
                       cursor: (!opt.available || loading) ? 'default' : 'pointer' }}>
-                    {choiceLabelFromText(zoneChoiceLabel(opt, sourceIsMe), srcCard?.EffectText, inter.options.length)}
+                    {choiceLabelFromText(opt.label, srcCard?.EffectText, inter.options.length)}
                   </button>
                 );
-                const layout = zoneChoiceLayout(inter.options, sourceIsMe);
-                return layout ? <ZoneChoiceRow layout={layout} render={optionButton} /> : inter.options.map(optionButton);
+                return zoneView
+                  ? <ZoneChoiceRow view={zoneView} my={my} op={op} cardMap={battleCardMap} loading={loading}
+                      canPick={opt => opt.available} onPick={opt => handleEffectInteraction([opt.id])}
+                      testId={opt => (opt.id === 'skip' ? 'optcost-skip' : undefined)} />
+                  : inter.options.map(optionButton);
                 })()}
               </div>
             </div>,
@@ -1008,26 +1023,16 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     {placeCard?.CardName ?? inter.cardNum}
                   </p>
                 </div>
-                <p style={{ color: C.textDim, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                  場に出すゾーンを選択してください
+                <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
+                  {zoneHeading('場に出す', false)}
                 </p>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {([0, 1, 2] as const).map(zi => {
-                    const isOccupied = (my.field.signi[zi] ?? []).length > 0 || (!!inter.allowedZones && !inter.allowedZones.includes(zi));   // 🆕2026-12-21＝《ギロッポン》の正面だけ
-                    return (
-                      <button key={zi}
-                        onClick={() => !isOccupied && !loading && handleSelectZoneForEffect(zi)}
-                        disabled={isOccupied || loading}
-                        style={{ flex: 1, padding: '12px 0', borderRadius: 8,
-                          border: isOccupied ? `1px solid ${C.textFaint}` : C.borderUI,
-                          backgroundColor: isOccupied ? C.disabled : C.bgButton,
-                          color: isOccupied ? C.textFaint : C.text,
-                          fontSize: 13, cursor: isOccupied || loading ? 'default' : 'pointer' }}>
-                        ゾーン{zi + 1}{isOccupied ? '\n(使用中)' : ''}
-                      </button>
-                    );
-                  })}
-                </div>
+                <ZoneTileRow state={my} mine cardMap={battleCardMap} loading={loading}
+                  view={zi => {
+                    const used = (my.field.signi[zi] ?? []).length > 0;
+                    const barred = !!inter.allowedZones && !inter.allowedZones.includes(zi);   // 《ギロッポン》の正面だけ
+                    return { disabled: used || barred, note: used ? '使用中' : barred ? '選べません' : undefined,
+                      onPick: () => handleSelectZoneForEffect(zi) };
+                  }} />
               </div>
             </div>,
             document.body,
@@ -1100,7 +1105,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
         // SELECT_SIGNI_ZONE：トラッシュ/エナ/手札などから場に出す際のゾーン選択
         // REARRANGE_SIGNI：シグニを好きなように配置し直す（各シグニにゾーンを割り当て）
         if (inter.type === 'REARRANGE_SIGNI') {
-          const ownerLabelRS = inter.owner === 'opponent' ? '相手の' : '自分の';
+          const mineRS = (inter.owner === 'self') === sourceIsMe;   // 並べ替えるのが画面の持ち主の場か
+          const ownerLabelRS = mineRS ? '自分の' : '相手の';
           if (inter.mode === 'swap_pair') {
             const selectedPair = effectSelectedNums.filter(n => inter.signiNums.includes(n)).slice(0, 2);
             const togglePair = (n: string) => setEffectSelectedNums(prev => {
@@ -1212,12 +1218,12 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 </p>
                 {frontReqRS.length > 0 && (
                   <p style={{ color: frontOkRS ? C.textDim : C.warn, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                    {`《ギロッポン》の正面（ゾーン${frontReqRS.map(z => z + 1).join('・')}）に1体は配置してください`}
+                    {`《ギロッポン》の正面（${frontReqRS.map(z => zoneName(z, mineRS)).join('・')}）に1体は配置してください`}
                   </p>
                 )}
                 {/* 新しい配置プレビュー */}
                 <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
-                  {([0, 1, 2] as const).map(zi => {
+                  {zoneOrder(mineRS).map(zi => {
                     const occ = rearrangeSlots[zi];
                     const c = occ ? cardOf(battleCardMap, occ) : undefined;
                     return (
@@ -1227,7 +1233,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           {c ? <CardThumb card={c} tapZoom style={{ width: '100%', height: '100%' }} />
                              : <span style={{ fontSize: 9, color: C.textFaint }}>空き</span>}
                         </div>
-                        <span style={{ fontSize: 10, color: C.textDim }}>ゾーン{zi + 1}</span>
+                        <span style={{ fontSize: 10, color: C.textDim }}>{zoneName(zi, mineRS)}</span>
                       </div>
                     );
                   })}
@@ -1241,13 +1247,13 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <CardThumb card={c} tapZoom style={{ width: 34, height: 48, borderRadius: 3, flexShrink: 0 }} />
                         <span style={{ flex: 1, fontSize: 11, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c?.CardName ?? n}</span>
-                        {([0, 1, 2] as const).map(z => (
-                          <button key={z} onClick={() => assignZoneRS(n, z)} disabled={loading}
-                            style={{ width: 30, padding: '6px 0', borderRadius: 6,
+                        {zoneOrder(mineRS).map(z => (
+                          <button key={z} data-testid={`rearrange-zone-${z}`} aria-label={`${c?.CardName ?? n}を${zoneName(z, mineRS)}へ`} onClick={() => assignZoneRS(n, z)} disabled={loading}
+                            style={{ width: 38, padding: '6px 0', borderRadius: 6,
                               border: curZone === z ? `2px solid ${C.success}` : C.borderUI,
                               backgroundColor: curZone === z ? C.success : C.bgButton,
                               color: C.text, fontSize: 12, cursor: 'pointer' }}>
-                            {z + 1}
+                            {zoneName(z, mineRS).replace('のゾーン', '')}
                           </button>
                         ))}
                       </div>
@@ -1298,32 +1304,21 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     {placeCardSSZ?.CardName ?? inter.cardNum}
                   </p>
                 </div>
-                <p style={{ color: C.textDim, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                  {inter.riseOnto ? 'ライズするシグニのゾーンを選択してください' : '場に出すゾーンを選択してください'}
+                <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
+                  {zoneHeading(inter.riseOnto ? '【ライズ】で出す' : '場に出す', tgtStateSSZ !== my)}
                 </p>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {/* 🔴2026-12-22＝相手の場は画面で左右が反転して並ぶ＝ボタンも同じ並びにする */}
-                  {(tgtStateSSZ === my ? [0, 1, 2] : [2, 1, 0]).map((zi, col) => {
-                    const isOccupied = inter.riseOnto ? !inter.riseOnto.includes(zi) : (tgtStateSSZ.field.signi[zi] ?? []).length > 0
-                      || (!!inter.allowedZones && !inter.allowedZones.includes(zi));   // 🆕2026-12-21＝《ギロッポン》の正面だけ   // 🆕2026-12-04＝【ライズ】は `riseOnto` の上だけ
-                    return (
-                      <button key={zi}
-                        onClick={() => !isOccupied && !loading && handleSelectSigniZoneForEffect(zi)}
-                        disabled={isOccupied || loading}
-                        style={{ flex: 1, padding: '12px 0', borderRadius: 8,
-                          border: isOccupied ? `1px solid ${C.textFaint}` : C.borderUI,
-                          backgroundColor: isOccupied ? C.disabled : C.bgButton,
-                          color: isOccupied ? C.textFaint : C.text,
-                          fontSize: 13, cursor: isOccupied || loading ? 'default' : 'pointer' }}>
-                        {tgtStateSSZ === my ? `ゾーン${zi + 1}` : `${ZONE_COLUMN_NAMES[col]}のゾーン`}{inter.riseOnto
-                          // 🆕§5.3 `O-584`＝空きゾーンに材料を重ねて出すライズ（`WXDi-P06-034`）は空きゾーンが置き先
-                          ? (isOccupied ? '' : tgtStateSSZ.field.signi[zi]?.length
-                            ? `\n${battleCardMap.get(tgtStateSSZ.field.signi[zi]?.at(-1) ?? '')?.CardName ?? ''}の上` : '\n(空き)')
-                          : (isOccupied ? '\n(使用中)' : '')}
-                      </button>
-                    );
-                  })}
-                </div>
+                <ZoneTileRow state={tgtStateSSZ} mine={tgtStateSSZ === my} cardMap={battleCardMap} loading={loading}
+                  view={zi => {
+                    const used = (tgtStateSSZ.field.signi[zi] ?? []).length > 0;
+                    // 【ライズ】は `riseOnto` のゾーンだけ（空きゾーンに材料を重ねて出す形もある＝`O-584`）
+                    if (inter.riseOnto) {
+                      const ok = inter.riseOnto.includes(zi);
+                      return { disabled: !ok, note: !ok ? '選べません' : used ? 'この上に出す' : undefined, onPick: () => handleSelectSigniZoneForEffect(zi) };
+                    }
+                    const barred = !!inter.allowedZones && !inter.allowedZones.includes(zi);   // 《ギロッポン》の正面だけ
+                    return { disabled: used || barred, note: used ? '使用中' : barred ? '選べません' : undefined,
+                      onPick: () => handleSelectSigniZoneForEffect(zi) };
+                  }} />
               </div>
             </div>,
             document.body,
@@ -1336,7 +1331,6 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
           const tgtIsHost = inter.owner === 'self' ? ownerIsHost : !ownerIsHost;
           const tgtState = tgtIsHost ? bs.host_state : bs.guest_state;
           const tgtVirus = tgtState.field.signi_virus ?? [0, 0, 0];
-          const tgtLabel = inter.owner === 'opponent' ? '相手の' : '自分の';
           return createPortal(
             <div style={{ position: 'fixed', inset: 0, zIndex: 4000,
               backgroundColor: 'rgba(0,0,0,0.92)',
@@ -1346,31 +1340,16 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   padding: '20px 16px', width: 'min(95vw, 380px)',
                   display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {sourceHeader()}
-                <p style={{ color: C.textDim, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                  {tgtLabel}【ウィルス】を置くシグニゾーンを選択してください
+                <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
+                  {zoneHeading('【ウィルス】を設置する', tgtState !== my)}
                   {inter.remainingZones > 1 ? `（残り${inter.remainingZones}ゾーン）` : ''}
                 </p>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  {(tgtState === my ? [0, 1, 2] : [2, 1, 0]).map((zi, col) => {
-                    const hasVirus = (tgtVirus[zi] ?? 0) > 0;
+                <ZoneTileRow state={tgtState} mine={tgtState === my} cardMap={battleCardMap} loading={loading}
+                  view={zi => {
                     // powerDeltaOnZone（WD19-009等）はウィルス済みゾーンも選択可（パワー修正のみ適用）
-                    const selectable = !hasVirus || inter.powerDeltaOnZone !== undefined;
-                    const signiName = battleCardMap.get(tgtState.field.signi[zi]?.at(-1) ?? '')?.CardName;
-                    return (
-                      <button key={zi}
-                        onClick={() => selectable && !loading && handleSelectVirusZoneForEffect(zi)}
-                        disabled={!selectable || loading}
-                        style={{ flex: 1, padding: '12px 4px', borderRadius: 8,
-                          border: !selectable ? `1px solid ${C.textFaint}` : C.borderUI,
-                          backgroundColor: !selectable ? C.disabled : C.bgButton,
-                          color: !selectable ? C.textFaint : C.text,
-                          fontSize: 12, whiteSpace: 'pre-wrap',
-                          cursor: !selectable || loading ? 'default' : 'pointer' }}>
-                        {`${tgtState === my ? `ゾーン${zi + 1}` : `${ZONE_COLUMN_NAMES[col]}のゾーン`}\n${hasVirus ? '(ウィルスあり)' : (signiName ?? '(空き)')}${hasVirus && signiName ? `\n${signiName}` : ''}`}
-                      </button>
-                    );
-                  })}
-                </div>
+                    const barred = (tgtVirus[zi] ?? 0) > 0 && inter.powerDeltaOnZone === undefined;
+                    return { disabled: barred, note: barred ? '設置済み' : undefined, onPick: () => handleSelectVirusZoneForEffect(zi) };
+                  }} />
                 {inter.upTo && (
                   <button onClick={() => !loading && handleSelectVirusZoneForEffect(null)}
                     disabled={loading}

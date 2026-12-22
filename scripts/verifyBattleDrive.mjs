@@ -30186,7 +30186,7 @@ scenarios.v214SongFragmentNoDoubleTrash = {
           }
         } else {
           const lrigImg = page.getByAltText('プリンセス・ネージュ', { exact: false }).first();
-          const names = await page.getByRole('button', { name: /^【起】/ }).evaluateAll(els => els.map(e => (e.textContent ?? '').trim())).catch(() => []);
+          const names = await page.getByRole('button', { name: /^【起】/ }).evaluateAll(els => els.map(e => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim())).catch(() => []);
           if (!probed) { probed = true; H.log(`  PROBE 【起】labels=${JSON.stringify(names)}`); }
           const idx = names.findIndex(n => /カケラ|エナ/.test(n));
           if (names.length) {
@@ -30250,7 +30250,7 @@ async function driveV214MagicBox(page, H, decline) {
     const st = await H.queryState();
     let did = null;
     // 選択肢の段＝「設置しない」とゾーン選択が並ぶ CHOOSE
-    const btnNames = await page.getByRole('button').evaluateAll(els => els.map(e => (e.textContent ?? '').trim())).catch(() => []);
+    const btnNames = await page.getByRole('button').evaluateAll(els => els.map(e => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim())).catch(() => []);
     const skipVisible = btnNames.includes('設置しない');
     const zoneVisible = btnNames.some(n => /^ゾーン\d/.test(n) && /設置|上書き/.test(n));
     if (skipVisible || zoneVisible) {
@@ -38322,6 +38322,11 @@ function b54Spec(selfCard) {
 async function b54CastBanisher(page, H, flow, victim) {
   if (!flow.handOpened) { const d = await H.clickTestId('my-hand-card-0'); if (d) { flow.handOpened = true; return d; } }
   if (!flow.cast) {
+    // モードは使用時に選ぶ（v0.952〜）＝①ドロー枝を選ばないと「発動する」が押せない
+    const mode = page.locator('[data-testid^="spellmode-"]').first();
+    if (!flow.choicePicked && await mode.count() && await mode.isVisible().catch(() => false)) {
+      await mode.click().catch(() => {}); flow.choicePicked = true; return 'spellmode:①(ドロー枝)';
+    }
     const fire = page.getByRole('button', { name: '発動する', exact: true }).first();
     if (await fire.count() && await fire.isVisible().catch(() => false) && await fire.isEnabled().catch(() => false)) {
       await fire.click().catch(() => {}); flow.cast = true; return 'btn:発動する';
@@ -38514,7 +38519,7 @@ scenarios.b55TrapFromEnergySelf = {
       // ⚠**`clickTextOrBtn` は使わない**（§4.4）＝盤面ログ「ハトハットを【トラップ】として設置しますか？」の
       //   **テキスト**に当たって「押せた」と報告しながら何も進まず、34反復まるごと空振りする（実測）。
       //   ボタン限定の `clickBtn` を使い、**先に進む側（ゾーン選択）から**試す。
-      if (!did) did = await H.clickBtn('ゾーン1に設置');
+      if (!did) did = await H.clickBtn('ゾーン1に【トラップ】設置');
       if (!did) did = await H.clickBtn('【トラップ】として設置する');
       if (!did) did = await H.stdStep(['発動順序を確定', '確定', '決定', 'OK', 'はい']);
       H.log(`  b55ena[${s}] -> ${did ?? 'なし'} | cast=${flow.cast} choice=${flow.choicePicked} victim=${flow.victimPicked} sawEna=${sawSelfInEnergy} traps=${JSON.stringify(st?.host?.signiTraps)} ena=${JSON.stringify(st?.host?.energyCards)} hand=${st?.host?.hand} pEff=${st?.pendingEffect ?? '-'}`);
@@ -38563,7 +38568,7 @@ scenarios.b55TrapFromDeckTop = {
         trapCands = [...st.pendingCandidates];
       }
       // ⚠ボタン限定（`clickTextOrBtn` は盤面ログのテキストに当たって空振りする）。
-      if (!did) did = await H.clickBtn('ゾーン1に設置');
+      if (!did) did = await H.clickBtn('ゾーン1に【トラップ】設置');
       if (!did) did = await H.stdStep(['発動順序を確定', '確定', '決定', 'OK', 'はい']);
       H.log(`  b55look[${s}] -> ${did ?? 'なし'} | cast=${flow.cast} victim=${flow.victimPicked} sawBanish=${sawBanish} cands=${JSON.stringify(trapCands)} traps=${JSON.stringify(st?.host?.signiTraps)} deck=${st?.host?.deck} hand=${st?.host?.hand} pEff=${st?.pendingEffect ?? '-'}`);
       if (!sawBanish) continue;
@@ -38813,7 +38818,7 @@ async function driveO56Arrow(page, H, id, check) {
     //     ゾーン選択にスキップが無いのが正しい）。⇒ **cast 済みなら無条件にゾーン1を試す。**
     //   ⚠ゾーン1は空（既存【トラップ】はゾーン3）＝`o56ArrowRainSetsTrapNotTrashesIt` の「既存を捨てない」assert を壊さない。
     if (!did && flow.cast) {
-      did = await H.clickBtn('ゾーン1に設置');
+      did = await H.clickBtn('ゾーン1に【トラップ】設置');
       if (did) flow.picked = true;
     }
     if (!did) did = await H.stdStep(['決定 (1/5)', '決定', '発動順序を確定', '確定', 'OK', 'はい']);
@@ -42250,7 +42255,7 @@ scenarios.o87ResetTrapReplace = {
       //   `INTERNAL_ASK_TRAP_ZONE` は占有ゾーンのラベルに「（既存の【トラップ】をトラッシュ）」を付けるので、
       //   **素の「ゾーンNに設置」だけ**を狙えば空きゾーンを選べる。
       if (!did) {
-        const empty = page.getByRole('button', { name: /^ゾーン\d+に設置$/ }).first();
+        const empty = page.getByRole('button', { name: /^ゾーン\d+に【トラップ】設置$/ }).first();
         if (await empty.count() && await empty.isVisible().catch(() => false) && await empty.isEnabled().catch(() => false)) {
           const lbl = (await empty.textContent().catch(() => '')) ?? '';
           await empty.click().catch(() => {});
@@ -62356,8 +62361,8 @@ const o600Drive = (giroppon) => async (page, H) => {
       const confirm = page.getByRole('button', { name: '配置を確定', exact: true }).first();
       await confirm.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
       await page.screenshot({ path: `scratchpad-verify/o600-open-${giroppon ? 'g' : 'c'}.png` });
-      const zoneBtn = (row, z) => page.locator('button', { hasText: new RegExp(`^${z}$`) }).nth(row);
-      const noticeLoc = page.getByText(/《ギロッポン》の正面（ゾーン3）に1体は配置してください/);
+      const zoneBtn = (row, z) => page.getByTestId(`rearrange-zone-${z - 1}`).nth(row);
+      const noticeLoc = page.getByText(/《ギロッポン》の正面（右のゾーン）に1体は配置してください/);
       // 1・2 へ割り当てる（全部割り当てたが正面に1体も無い）
       await zoneBtn(0, 1).click({ timeout: 3000 }); await zoneBtn(1, 2).click({ timeout: 3000 });
       await page.waitForTimeout(400);
@@ -66050,7 +66055,7 @@ scenarios.v291ChooseOrderAndLabels = {
         did = await H.clickBtn('決定', { exact: true }); step = 3;
       }
       if (!did && step === 3) {
-        const z = page.getByRole('button', { name: /^右のゾーン/ }).first();
+        const z = page.getByRole('button', { name: /^ゾーン1/ }).first();
         if (await z.count() && await z.isVisible().catch(() => false)) { await z.click(); did = 'virus:ゾーン1'; step = 4; }
       }
       if (!did && step >= 3) {
@@ -66329,7 +66334,7 @@ scenarios.v295MagicBoxFromHand = {
     for (let s = 0; s < 26; s++) {
       await page.waitForTimeout(800);
       let did = null;
-      const btnNames = await page.getByRole('button').evaluateAll(els => els.map(e => (e.textContent ?? '').trim())).catch(() => []);
+      const btnNames = await page.getByRole('button').evaluateAll(els => els.map(e => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim())).catch(() => []);
       const zoneChoice = btnNames.some(n => /^ゾーン\d/.test(n) && /設置|上書き/.test(n));
       if (zoneChoice && !chosen) {
         await page.getByRole('button', { name: /^ゾーン1/ }).first().click({ timeout: 1200 }).catch(() => {}); did = 'btn:ゾーン1'; chosen = true;
@@ -72457,7 +72462,7 @@ scenarios.r953ZoneSides = {
       if (st?.pendingEffect === 'SELECT_VIRUS_ZONE') {
         const btns = page.getByRole('button', { name: /ゾーン[1-3]?\s*\(?/ });
         const all = [];
-        for (let i = 0; i < await btns.count(); i++) { const b = btns.nth(i); const t = (await b.innerText()).replace(/\s+/g, ' '); if (/^(左の|中央の|右の)?ゾーン/.test(t)) all.push({ b, t, x: (await b.boundingBox())?.x ?? 0 }); }
+        for (let i = 0; i < await btns.count(); i++) { const b = btns.nth(i); const t = (await b.innerText()).replace(/\s+/g, ' ').replace(/^空き /, ''); if (/(左|中央|右)のゾーン/.test(t)) all.push({ b, t, x: (await b.boundingBox())?.x ?? 0 }); }
         all.sort((p, q) => p.x - q.x);
         rows.push(all.map(v => v.t));
         await page.screenshot({ path: `scratchpad-verify/r953-zone${rows.length}.png` });
@@ -72469,7 +72474,7 @@ scenarios.r953ZoneSides = {
     H.log('header', header, 'rows', JSON.stringify(rows), 'virus', JSON.stringify([st?.host?.signiVirus, st?.guest?.signiVirus]));
     if (!rows[0]?.[0]?.startsWith('左') || !rows[0]?.[2]?.startsWith('右')) ng.push(`🔴相手の場の並び ${JSON.stringify(rows[0])}`);
     if (JSON.stringify(st?.guest?.signiVirus) !== '[0,0,1]') ng.push(`🔴相手の左を押したのに ${JSON.stringify(st?.guest?.signiVirus)}`);
-    if (!rows[1]?.[0]?.startsWith('ゾーン1') || JSON.stringify(st?.host?.signiVirus) !== '[1,0,0]') ng.push(`🔴自分の場の並び ${JSON.stringify(rows[1])} ${JSON.stringify(st?.host?.signiVirus)}`);
+    if (!rows[1]?.[0]?.startsWith('左') || JSON.stringify(st?.host?.signiVirus) !== '[1,0,0]') ng.push(`🔴自分の場の並び ${JSON.stringify(rows[1])} ${JSON.stringify(st?.host?.signiVirus)}`);
     if (!header || header.includes('アサシン') || !header.includes('探して')) ng.push(`🔴見出しに別の能力の文が出ている（${header}）`);
     return ng.length ? { pass: false, detail: ng.join('／') } : { pass: true, detail: `相手＝${rows[0].join('｜')}／自分＝${rows[1].join('｜')}／見出し「${header.slice(0, 60)}」` };
   },

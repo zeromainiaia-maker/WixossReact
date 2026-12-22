@@ -2613,7 +2613,7 @@ export function execStubPart2(
     const optsAT = [0, 1, 2].map(zi => ({
       id: `lpc_trap_zone_${zi}`, ...zoneAt('self', zi),
       // 既に【トラップ】があるゾーンを選ぶと元のカードはトラッシュへ行く＝ラベルで明示する
-      label: trapsAT[zi] ? `ゾーン${zi + 1}に設置（既存の【トラップ】をトラッシュ）` : `ゾーン${zi + 1}に設置`,
+      label: trapsAT[zi] ? `ゾーン${zi + 1}に【トラップ】設置（既存の【トラップ】をトラッシュ）` : `ゾーン${zi + 1}に【トラップ】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_PICK_TO_TRAP', value: cardAT, count: zi } as StubAction) as EffectAction,
       available: true,
     }));
@@ -2916,7 +2916,7 @@ export function execStubPart2(
     if (!selectedPTFR) return done(addLog(ctx, 'トラップ設置スキップ（選択なし）'));
     const zoneOptsPTFR = [0, 1, 2].map(zi => ({
       id: `ptfr_zone_${zi}`, ...zoneAt('self', zi),
-      label: `ゾーン${zi + 1}にトラップ設置`,
+      label: `ゾーン${zi + 1}に【トラップ】設置${ctx.ownerState.field.signi_traps?.[zi] ? '（既存の【トラップ】をトラッシュ）' : ''}`,
       // 公開札由来なので手札専用 INTERNAL_SET_TRAP へは流さない。
       action: ({ type: 'STUB', id: 'INTERNAL_PICK_TO_TRAP', value: selectedPTFR, count: zi } as StubAction) as EffectAction,
       available: true,
@@ -3284,7 +3284,7 @@ export function execStubPart2(
     // 設置カードは option の seedCards に埋め込む（lastProcessedCards はインタラクション跨ぎで保持されないため）。
     const zoneOptsISD = [0, 1, 2].map(zi => ({
       id: `seed_zone_${zi}`, ...zoneAt('self', zi),
-      label: `ゾーン${zi + 1}にシード設置`,
+      label: `ゾーン${zi + 1}に【シード】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [pickedISD] } as StubAction) as EffectAction,
       available: true,
     }));
@@ -3332,7 +3332,7 @@ export function execStubPart2(
     const newCtxISPL = { ...ctx, ownerState: { ...ctx.ownerState, deck: newDeckISPL } };
     const zoneOptsISPL = [0, 1, 2].map(zi => ({
       id: `seeds_zone_${zi}`, ...zoneAt('self', zi),
-      label: `ゾーン${zi + 1}にシード設置`,
+      label: `ゾーン${zi + 1}に【シード】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [headISPL] } as StubAction) as EffectAction,
       available: true,
     }));
@@ -3511,7 +3511,7 @@ export function execStubPart2(
     newOwnerISTH = { ...newOwnerISTH, deck: newDeckISTH };
     const zoneOptsISTH = [0, 1, 2].map(zi => ({
       id: `isth_zone_${zi}`, ...zoneAt('self', zi),
-      label: `ゾーン${zi + 1}にシード設置`,
+      label: `ゾーン${zi + 1}に【シード】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [topCardISTH] } as StubAction) as EffectAction,
       available: true,
     }));
@@ -3561,7 +3561,7 @@ export function execStubPart2(
     const newOwnerSFDTP = { ...ctx.ownerState, deck: newDeckSFDTP };
     const zoneOptsSFDTP = [0, 1, 2].map(zi => ({
       id: `sfdtp_zone_${zi}`, ...zoneAt('self', zi),
-      label: `ゾーン${zi + 1}にシード設置`,
+      label: `ゾーン${zi + 1}に【シード】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [topCardSFDTP] } as StubAction) as EffectAction,
       available: true,
     }));

@@ -5,7 +5,9 @@ import type { ResonaPaymentItem, ResonaSummonCandidate } from '../resonaSummon';
 import { resonaCombinedOptions, resonaFieldCardAt, resonaPaymentOptions, validateResonaSelection } from '../resonaSummon';
 import { signiLimitCost } from '../../../engine/signiLimitCost';
 import { paidFieldLevels } from '../cpuSummon';
+import { zoneName } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
+import { ZoneTileRow } from './ZoneTile';
 
 interface Props {
   ctx: BattleModalCtx;
@@ -27,7 +29,7 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
   const cardNum = (i: ResonaPaymentItem) => getCardNum(i.zone === 'field'
     ? resonaFieldCardAt(my, i.index) ?? ''   // 🆕§5.3 `O-542`(a)＝添字3はチアゾーン
     : (i.zone === 'hand' ? my.hand : my.energy)[i.index] ?? '');
-  const zoneName = (z: ResonaPaymentItem['zone']) => z === 'hand' ? '手札' : z === 'energy' ? 'エナゾーン' : '場';
+  const sourceName = (z: ResonaPaymentItem['zone']) => z === 'hand' ? '手札' : z === 'energy' ? 'エナゾーン' : '場';
   const toggle = (item: ResonaPaymentItem) => {
     if (chosen(item)) return setSelected(selected.filter(s => key(s) !== key(item)));
     if (pending.payment.combined) return setSelected([...selected, item]);
@@ -39,7 +41,7 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
   const sections = pending.payment.combined
     ? [{ label: '合計', items: resonaCombinedOptions(my, pending.payment, battleCardMap) }]
     : pending.payment.groups.map((g, group) => ({
-      label: g.label ?? `${zoneName(g.zone)}から${g.count}枚`,
+      label: g.label ?? `${sourceName(g.zone)}から${g.count}枚`,
       items: resonaPaymentOptions(my, g, battleCardMap).map(index => ({ zone: g.zone, index, group })),
     }));
   const selectionValid = validateResonaSelection(my, pending.payment, { items: selected }, battleCardMap);
@@ -61,7 +63,7 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
               {section.items.map(item => (
                 <button key={key(item)} data-testid={`resona-payment-${item.zone}-${item.index}`} onClick={() => toggle(item)}
                   style={{ padding: '9px 10px', borderRadius: 7, border: chosen(item) ? `2px solid ${C.accent}` : C.borderUI, backgroundColor: chosen(item) ? '#243b62' : C.bgButton, color: C.text, cursor: 'pointer' }}>
-                  {zoneName(item.zone)}{item.zone === 'field' ? `${item.index + 1}: ` : ': '}
+                  {item.zone === 'field' ? zoneName(item.index, true) : sourceName(item.zone)}: 
                   {battleCardMap.get(cardNum(item))?.CardName ?? cardNum(item)}
                 </button>
               ))}
@@ -71,16 +73,16 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
         <p style={{ color: selectionValid ? C.textSub : '#ffaaaa', fontSize: 13, margin: '12px 0 8px' }}>
           {selectionValid ? '支払い確定後、召喚先を選択' : '枚数・グループ・合計条件を満たすカードを選択'}
         </p>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-          {[0, 1, 2].map(zi => {
-            const occupied = (my.field.signi[zi]?.length ?? 0) > 0 && !selected.some(i => i.zone === 'field' && i.index === zi);
-            const overLimit = fieldSigniTotal - paidLimit + resonaCost > lrigLimit;
-            const disabled = loading || !selectionValid || occupied || overLimit;
-            return <button key={zi} data-testid={`resona-zone-${zi}`} disabled={disabled} onClick={() => !disabled && execute(zi)}
-              style={{ padding: '10px 15px', borderRadius: 8, border: C.borderUI, backgroundColor: disabled ? C.disabled : C.bgButton, color: disabled ? C.textFaint : C.text }}>
-              ゾーン{zi + 1}{occupied ? '（使用中）' : overLimit ? '（リミット超過）' : ''}
-            </button>;
-          })}
+        <div style={{ maxWidth: 380, margin: '0 auto' }}>
+          <ZoneTileRow state={my} mine cardMap={battleCardMap} loading={loading}
+            view={zi => {
+              const paid = selected.some(i => i.zone === 'field' && i.index === zi);
+              const occupied = (my.field.signi[zi]?.length ?? 0) > 0 && !paid;
+              const overLimit = fieldSigniTotal - paidLimit + resonaCost > lrigLimit;
+              return { disabled: !selectionValid || occupied || overLimit, testId: `resona-zone-${zi}`,
+                note: occupied ? '使用中' : overLimit ? 'リミット超過' : paid ? '支払いで空く' : undefined,
+                danger: !occupied && overLimit, onPick: () => execute(zi) };
+            }} />
         </div>
         <button onClick={close} style={{ marginTop: 14, padding: '8px 20px', borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent', color: C.textDim }}>キャンセル</button>
       </div>

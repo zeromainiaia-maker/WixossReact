@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import type { LimitExcessPlan } from '../limitExcess';
-import { CardThumb } from './CardThumb';
+import { ZoneTileRow } from './ZoneTile';
 
 interface LimitExcessModalProps {
   ctx: BattleModalCtx;
@@ -23,7 +23,7 @@ export function LimitExcessModal(p: LimitExcessModalProps) {
     <div style={{ position: 'fixed', inset: 0, zIndex: 3600,
       backgroundColor: 'rgba(0,0,0,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-        padding: '24px 20px', width: 'min(88vw, 340px)', textAlign: 'center',
+        padding: '24px 20px', width: 'min(95vw, 380px)', textAlign: 'center',
         display: 'flex', flexDirection: 'column', gap: 14 }}>
         <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: 0 }}>{byCount ? '場に出せるシグニの数を超過' : 'リミット超過'}</p>
         <p style={{ color: C.textDim, fontSize: 12, margin: 0 }}>
@@ -32,29 +32,14 @@ export function LimitExcessModal(p: LimitExcessModalProps) {
             : <>レベル合計（リミット消費） {plan.total} / リミット {plan.limit === Infinity ? '∞' : plan.limit}
           （あと{plan.excess}下げる）。トラッシュに置くシグニを1体選んでください。</>}
         </p>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-          {plan.candidateZones.map(zi => {
-            const top = (my.field.signi[zi] ?? []).at(-1) ?? null;
-            const card = top ? battleCardMap.get(top) : null;
-            return (
-              <button key={zi} data-testid={`limit-excess-zone-${zi}`}
-                onClick={() => !loading && p.onPick(zi)}
-                disabled={loading}
-                style={{ flex: 1, padding: '10px 4px', borderRadius: 8, border: C.borderUI,
-                  backgroundColor: C.bgButton, color: C.text, fontSize: 12,
-                  cursor: loading ? 'default' : 'pointer',
-                  display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                {card ? (
-                  <CardThumb card={card} style={{ width: 44, height: 62, borderRadius: 4 }} />
-                ) : (
-                  <div style={{ width: 44, height: 62, backgroundColor: C.bgCardEmpty, borderRadius: 4, border: C.borderEmpty }} />
-                )}
-                <span>ゾーン{zi + 1}</span>
-                <span style={{ fontSize: 10, color: C.textDim }}>Lv{plan.levels.get(zi) ?? 0}{plan.costs.get(zi) !== plan.levels.get(zi) ? `（消費${plan.costs.get(zi)}）` : ''}</span>
-              </button>
-            );
-          })}
-        </div>
+        <ZoneTileRow state={my} mine cardMap={battleCardMap} loading={loading}
+          view={zi => {
+            const level = plan.levels.get(zi) ?? 0;
+            const cost = plan.costs.get(zi);
+            const ok = plan.candidateZones.includes(zi);
+            return { disabled: !ok, testId: `limit-excess-zone-${zi}`,
+              note: ok ? `Lv${level}${cost !== level ? `（消費${cost}）` : ''}` : undefined, onPick: () => p.onPick(zi) };
+          }} />
       </div>
     </div>,
     document.body,

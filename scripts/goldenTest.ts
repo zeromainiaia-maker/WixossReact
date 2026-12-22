@@ -280,7 +280,7 @@ import { collectEnergyPowerTriggers } from '../src/screens/battle/controller/ene
 import { collectOnAcceTriggers } from '../src/screens/battle/controller/acceTriggers';
 import { clearNextTurnPlayerState } from '../src/screens/battle/nextTurnPlayer';
 import { displaySourceOf, resumeSourceCtx } from '../src/screens/battle/abilitySourceOf';
-import { zoneChoiceLabel, zoneChoiceLayout } from '../src/screens/battle/zoneChoiceLayout';
+import { zoneChoiceLayout, zoneChoiceTexts, zoneChoiceView, zoneName, zoneOrder } from '../src/screens/battle/zoneChoiceLayout';
 import { spellPaidPreview } from '../src/screens/battle/spellPaidPreview';
 import { currentRng, setRng, mulberry32 } from '../src/engine/rng';
 import { guessSpecOf } from '../src/screens/battle/cpuDeclareGuess';
@@ -108583,9 +108583,23 @@ test('2026-12-22 ゾーンの選択肢は盤面と同じ並び（相手の場は
   eq(mine.rest.length, 1, 'スキップは下');
   const opp = zoneChoiceLayout([opt('opponent', 0), opt('opponent', 1), opt('opponent', 2)], true)!;
   eq(opp.columns.map(o => (o as { id: string } | null)?.id).join(), 'z2,z1,z0', '🔴相手の場は左右が反転');
-  eq(zoneChoiceLabel(opt('opponent', 0), true), '相手の右のゾーン', 'ラベルも見た目の位置');
-  eq(zoneChoiceLabel(opt('self', 0), true), '左のゾーン', 'ラベル（自分）');
+  eq(zoneOrder(false).map(z => zoneName(z, false)).join(), '左のゾーン,中央のゾーン,右のゾーン', '相手の場も画面の左から');
+  eq(zoneName(0, false), '右のゾーン', '呼び名も見た目の位置');
   eq(zoneChoiceLayout([skip], true), null, 'ゾーンの選択肢でなければ従来どおり');
+});
+
+test('2026-12-22 ゾーンを選ぶ画面の見出しと添え書き（同じことをするなら見出しにまとめる）', () => {
+  const t = (labels: string[], opp = false) => { const r = zoneChoiceTexts(labels, opp); return [r.heading, ...r.notes].join('｜'); };
+  eq(t(['ゾーン1に【トラップ】設置', 'ゾーン2に【トラップ】設置（既存の【トラップ】をトラッシュ）']),
+    '【トラップ】を設置するゾーンを選択してください｜｜既存の【トラップ】をトラッシュ', 'トラップ');
+  eq(t(['相手ゾーン1に【ゲート】設置', '相手ゾーン2に【ゲート】設置'], true), '【ゲート】を設置する相手のゾーンを選択してください｜｜', 'ゲート');
+  eq(t(['相手のゾーン1（シグニなし）の【ウィルス】を取り除く（残り2つ）'], true), '【ウィルス】を取り除く相手のゾーンを選択してください｜残り2つ', 'ウィルス除去');
+  eq(t(['ゾーン1に移動', 'ゾーン3のシグニと入れ替える']), 'ゾーンを選択してください｜移動｜シグニと入れ替える', '違うことをするなら各ゾーンに書く');
+  eq(t(['ゾーン1（種A）を開花', 'ゾーン2（種B）を開花']), 'ゾーンを選択してください｜種Aを開花｜種Bを開花', 'シードの名前は残す');
+  eq(t(['アの下（ゾーン1）', 'イの下（ゾーン2）']), 'ゾーンを選択してください｜アの下｜イの下', 'シグニの下');
+  eq(t(['ゾーン1に【ゲート】を置く', 'ゾーン2（既に【ゲート】あり）']), '【ゲート】を置くゾーンを選択してください｜｜既に【ゲート】あり', '自分のゲート');
+  const v = zoneChoiceView([{ id: 'a', label: 'ゾーン1を指定', zone: { side: 'self' as const, index: 0 } }], false)!;
+  eq(`${v.mine}/${v.heading}`, 'false/指定する相手のゾーンを選択してください', '相手が使った効果の「自分のゾーン」は画面では相手の場');
 });
 
 test('2026-12-22 相手のターンに使った「このターン」の効果はそのターンの終わりに消える（報告 0a08d5f5）', () => withSavedCursor(() => {

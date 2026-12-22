@@ -14,7 +14,9 @@ import {
   canPayRiseField, canPayRiseMaterials, riseFieldOptions, riseMaterialOptions,
   validateRiseField, validateRiseMaterials,
 } from '../riseSummon';
+import { zoneHeading, zoneName } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
+import { ZoneTileRow } from './ZoneTile';
 
 interface SigniSummonZoneModalProps {
   ctx: BattleModalCtx;
@@ -91,14 +93,14 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
           <div onClick={e => e.stopPropagation()}
             style={{
               backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-              padding: '24px 20px',
-              width: (riseMaterialSpecs.length > 0 || riseMultiField) ? 'min(92vw, 640px)' : 'min(80vw, 300px)',
+              padding: '20px 16px',
+              width: (riseMaterialSpecs.length > 0 || riseMultiField) ? 'min(92vw, 640px)' : 'min(95vw, 380px)',
               textAlign: 'center',
             }}>
             <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: '0 0 4px' }}>
               {riseMultiField ? '【ライズ】下敷きにするシグニと召喚先を選択'
                 : riseMaterialSpecs.length > 0 ? '【ライズ】下に重ねるカードと召喚先を選択'
-                  : '召喚先のゾーンを選択'}
+                  : zoneHeading('召喚する', false)}
             </p>
             {(() => {
               // 🆕🔴**§5.3 `O-226`（2026-09-04・`V-148` の実機で発覚）＝宣言したシグニは基本レベル0。**
@@ -142,7 +144,7 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                             backgroundColor: chosen ? '#243b62' : C.bgButton,
                             color: takenByOther ? C.textFaint : C.text, cursor: 'pointer',
                           }}>
-                          ゾーン{zi + 1}: Lv{card?.Level ?? '?'} {card?.CardName ?? num}
+                          {zoneName(zi, true)}: Lv{card?.Level ?? '?'} {card?.CardName ?? num}
                           {takenByOther ? '（他の枠で選択中）' : ''}
                         </button>
                       );
@@ -194,8 +196,9 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                 </div>
               );
             })}
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
-              {([0, 1, 2] as const).map(zi => {
+            <div style={{ maxWidth: 380, margin: '0 auto' }}>
+            <ZoneTileRow state={my} mine cardMap={battleCardMap} loading={loading}
+              view={zi => {
                 const zoneStack = my.field.signi[zi] ?? [];
                 const isOccupied = zoneStack.length > 0;
                 // 🆕§5.3 `O-147`＝ライズの配置先は2種類（場のシグニの上／空きシグニゾーン）。
@@ -260,37 +263,25 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                 const zoneUnusable = riseReq
                   ? (riseMultiField ? (!isOccupied && !riseConditionMet) : !riseConditionMet)
                   : isOccupied;
-                return (
-                  <button key={zi} data-testid={`summon-zone-${zi}`}
-                    onClick={() => !isDisabled && handleSummonSigni(pendingSigniSummon.handIndex, zi, undefined, riseSelection)}
-                    disabled={isDisabled}
-                    style={{
-                      flex: 1, padding: '12px 0', borderRadius: 8,
-                      border: zoneUnusable ? `1px solid ${C.textFaint}` : (overLimit || deployBanned || zoneBlocked) ? `1px solid ${C.danger}` : C.borderUI,
-                      backgroundColor: isDisabled ? C.disabled : C.bgButton,
-                      color: isDisabled ? C.textFaint : C.text,
-                      fontSize: 13, cursor: isDisabled ? 'default' : 'pointer',
-                      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-                    }}>
-                    <span>ゾーン{zi + 1}{riseReq ? (riseConditionMet ? ' (ライズ可)' : riseMultiField ? ' (未選択)' : ' (条件不一致)') : (zoneBlocked ? ' (配置禁止)' : forcedBlocked ? ' (正面強制)' : isOccupied ? ' (使用中)' : '')}</span>
-                    <span style={{ fontSize: 11, color: zoneUnusable ? C.textFaint : (overLimit || deployBanned || zoneBlocked) ? C.danger : C.textDim }}>
-                      {riseReq
+                return {
+                  disabled: isDisabled, testId: `summon-zone-${zi}`,
+                  danger: !zoneUnusable && (overLimit || deployBanned || zoneBlocked),
+                  note: riseReq
                         ? (!riseFieldAvailable ? '下敷き不足'
-                          : !riseConditionMet ? (riseMultiField ? '下敷きに選ぶ' : '—')
+                          : !riseConditionMet ? (riseMultiField ? '下敷きに選ぶ' : '条件不一致')
                             : !riseFieldReady ? '下敷きを選択'
                               : !riseMaterialsAvailable ? '材料不足'
                                 : !riseMaterialsReady ? '材料を選択'
-                                  : 'ライズ')
-                        : (zoneBlocked ? (zoneBlockCost > 0 ? `《無》×${zoneBlockCost}不足` : '配置禁止') : forcedBlocked ? '正面のみ' : isOccupied ? '—' : overCountLimit ? '配置数制限' : overPowerLimit ? 'パワー制限'
+                                  : 'ライズ可')
+                        : (zoneBlocked ? (zoneBlockCost > 0 ? `《無》×${zoneBlockCost}不足` : '配置禁止') : forcedBlocked ? '正面のみ' : isOccupied ? '使用中' : overCountLimit ? '配置数制限' : overPowerLimit ? 'パワー制限'
                           : deployBlock === 'SOURCE_BAN' ? 'この出し方は禁止'
                             : deployBlock === 'NAME_BAN' ? '同名は出せない'
                               : deployBlock === 'ALL_BAN' ? '新たに出せない'
                                 : deployBlock === 'ONLY_BY_NAMED_EFFECT' ? '出撃条件を満たさない'
-                                  : overLimit ? 'リミット超過' : zoneBlockCost > 0 ? `《無》×${zoneBlockCost}を支払う` : `${afterTotal}/${lrigLimit === Infinity ? '∞' : lrigLimit}`)}
-                    </span>
-                  </button>
-                );
-              })}
+                                  : overLimit ? 'リミット超過' : zoneBlockCost > 0 ? `《無》×${zoneBlockCost}を支払う` : `${afterTotal}/${lrigLimit === Infinity ? '∞' : lrigLimit}`),
+                  onPick: () => handleSummonSigni(pendingSigniSummon.handIndex, zi, undefined, riseSelection),
+                };
+              }} />
             </div>
             <button onClick={() => setPendingSigniSummon(null)}
               style={{
