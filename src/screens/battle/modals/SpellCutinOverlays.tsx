@@ -4,6 +4,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface SpellCutinOverlaysProps {
   ctx: BattleModalCtx;
@@ -12,7 +13,7 @@ interface SpellCutinOverlaysProps {
 }
 
 export function SpellCutinOverlays(p: SpellCutinOverlaysProps) {
-  const { bs, user, battleCardMap, setExpandedPickImgUrl } = p.ctx;
+  const { bs, user, battleCardMap } = p.ctx;
   const { cutinSpellZoomed, setCutinSpellZoomed } = p;
   return (
     <>
@@ -48,9 +49,7 @@ export function SpellCutinOverlays(p: SpellCutinOverlaysProps) {
               return (
                 <>
                   {spellCard && (
-                    <img src={spellCard.ImgURL} alt={spellCard.CardName}
-                      style={{ width: 60, height: 84, objectFit: 'cover', borderRadius: 6, margin: '0 auto' }}
-                      onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                    <CardThumb card={spellCard} tapZoom style={{ width: 60, height: 84, borderRadius: 6, margin: '0 auto' }} />
                   )}
                   <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
                     {spellCard?.CardName ?? 'スペル'} 発動中
@@ -63,10 +62,7 @@ export function SpellCutinOverlays(p: SpellCutinOverlaysProps) {
                       <div key={`${u.card_num}-${i}`} data-testid="spell-cutin-used"
                         style={{ display: 'flex', alignItems: 'center', gap: 8, backgroundColor: C.bgButton,
                           borderRadius: 6, padding: '6px 8px', textAlign: 'left' }}>
-                        <img src={c?.ImgURL} alt={c?.CardName} draggable={false}
-                          onClick={() => setExpandedPickImgUrl(c?.ImgURL ?? null)}
-                          style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0, cursor: 'pointer' }}
-                          onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                        <CardThumb card={c} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
                         <span style={{ color: C.textSub, fontSize: 12 }}>相手のカットイン：{c?.CardName ?? u.card_num}</span>
                       </div>
                     );

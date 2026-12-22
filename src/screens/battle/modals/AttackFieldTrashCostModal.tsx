@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import { attackFieldTrashSelectableZones, lrigAttackFieldTrashSelectableZones } from '../attackFieldTrashCost';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface AttackFieldTrashCostModalProps {
   ctx: BattleModalCtx;
@@ -48,8 +49,7 @@ export function AttackFieldTrashCostModal(p: AttackFieldTrashCostModalProps) {
                 border: selected ? '2px solid #e05050' : C.borderCard,
                 backgroundColor: selected ? 'rgba(224,80,80,0.3)' : C.bgButton }}>
                 {card
-                  ? <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                      style={{ width: 64, height: 90, objectFit: 'cover', display: 'block' }} />
+                  ? <CardThumb card={card} style={{ width: 64, height: 90 }} />
                   : <span style={{ color: C.text }}>{num}</span>}
               </button>
             );

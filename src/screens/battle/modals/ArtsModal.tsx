@@ -11,6 +11,7 @@ import { resolveUseTimeCost, useTimeCostCandidates, applyUseTimeCostReduction, u
 import { UseCostPaymentPanel } from './UseCostPaymentPanel';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface ArtsModalProps {
   ctx: BattleModalCtx;
@@ -208,9 +209,7 @@ export function ArtsModal(p: ArtsModalProps) {
                     </p>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <img src={pendingArtsCard.ImgURL} alt={pendingArtsCard.CardName}
-                      style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0 }}
-                      onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                    <CardThumb card={pendingArtsCard} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
                     <div>
                       <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>
                         {pendingArtsCard.CardName}
@@ -358,9 +357,7 @@ export function ArtsModal(p: ArtsModalProps) {
                             overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
                             border: borderColor ? `${isSel ? '2px' : '1px'} solid ${borderColor}` : C.borderCard }}>
                           {card ? (
-                            <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                            <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                           ) : (
                             <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                               display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -406,8 +403,7 @@ export function ArtsModal(p: ArtsModalProps) {
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #88ddff' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                               )}
@@ -448,8 +444,7 @@ export function ArtsModal(p: ArtsModalProps) {
                                 border: isSel ? '2px solid #ff9800' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

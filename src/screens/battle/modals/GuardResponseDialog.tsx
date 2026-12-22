@@ -6,6 +6,7 @@ import { collectOppGuardExtraColorlessCost, collectOppExtraGuardFromHand, collec
 import { C } from '../../../components/BoardComponents';
 import { canCardGuard, guardAlternativeClassCandidates, guardableHandIndices } from '../guard';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface GuardResponseDialogProps {
   ctx: BattleModalCtx;
@@ -223,9 +224,7 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
                             backgroundColor: loading ? C.disabled : C.bgButton,
                             cursor: loading ? 'default' : 'pointer', textAlign: 'left' }}>
                           {card && (
-                            <img src={card.ImgURL} alt={card.CardName}
-                              style={{ width: 44, height: 62, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }}
-                              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                            <CardThumb card={card} style={{ width: 44, height: 62, borderRadius: 4, flexShrink: 0 }} />
                           )}
                           <div>
                             <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>

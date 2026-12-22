@@ -15,6 +15,7 @@ import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
 import { underAnySigniCostCandidates } from '../underAnySigniCost';
 import type { BattleModalCtx } from './types';
 import { abilityTextOf } from '../effectSourceInfo';
+import { CardThumb } from './CardThumb';
 
 export interface PendingSigniOnPlayCost {
   cardNum: string;
@@ -254,13 +255,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                   </p>
                   {card && (
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <img src={card.ImgURL} alt={card.CardName}
-                        onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(card.ImgURL); }, 500); }}
-                        onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                        onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                        onContextMenu={e => e.preventDefault()}
-                        draggable={false}
-                        style={{ width: 52, height: 72, objectFit: 'cover', borderRadius: 4, flexShrink: 0, cursor: 'pointer' }} />
+                      <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
                       <div>
                         <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
                         <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>
@@ -332,8 +327,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 border: isSel ? '2px solid #f44336' : isWild ? '1px solid #ffcc00' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -379,8 +373,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #ff9800' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
-                              {c ? <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ fontSize: 7, color: C.textFaint }}>{num}</div>}
                               {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -428,8 +421,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 opacity: matchesDiscardFilter ? 1 : 0.35,
                                 cursor: matchesDiscardFilter ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -483,8 +475,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 opacity: matchesEna ? 1 : 0.35,
                                 cursor: matchesEna ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -533,8 +524,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 opacity: selectable ? 1 : 0.35,
                                 cursor: selectable ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -584,8 +574,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 opacity: selectable ? 1 : 0.35,
                                 cursor: selectable ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -655,8 +644,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                   border: isSel ? '2px solid #4caf50' : C.borderCard,
                                   cursor: 'pointer', overflow: 'hidden' }}>
                                 {c ? (
-                                  <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : (
                                   <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -708,8 +696,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                   border: isSel ? '2px solid #4caf50' : C.borderCard,
                                   cursor: 'pointer', overflow: 'hidden' }}>
                                 {c ? (
-                                  <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : (
                                   <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -759,8 +746,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #ff9800' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
-                              {c ? <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
+                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} /> : null}
                               {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                 <span style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>ビート</span>
@@ -811,8 +797,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3,
                                 border: isSel ? '2px solid #4caf50' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
-                              {c ? <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 : <span style={{ fontSize: 7 }}>{candidate.cardNum}</span>}
                               <span style={{ position: 'absolute', left: 1, bottom: 1, fontSize: 8,
                                 color: '#fff', background: 'rgba(0,0,0,.7)' }}>ゾーン{candidate.zone + 1}</span>

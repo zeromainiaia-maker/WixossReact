@@ -15,6 +15,7 @@ import { additionalUseCostOf, additionalUseCostCandidates, additionalUseCostSele
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import type { PendingSpellCast } from '../hooks/useSpellCast';
+import { CardThumb } from './CardThumb';
 
 interface SpellCastModalProps {
   ctx: BattleModalCtx;
@@ -176,9 +177,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                     </div>
                   )}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <img src={spellCard.ImgURL} alt={spellCard.CardName}
-                      style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0 }}
-                      onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                    <CardThumb card={spellCard} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
                     <div>
                       <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>{spellCard.CardName}</p>
                       <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
@@ -218,8 +217,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #66dd88' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
                               {c
-                                ? <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
@@ -279,9 +277,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                                 overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
                                 border: isSel ? C.borderMulliganSel : isWholeSub ? '1px solid #00bcd4' : isWild ? '1px solid #ffcc00' : C.borderCard }}>
                               {card
-                                ? <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                                ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 8, color: C.textFaint }}>{num}</span>

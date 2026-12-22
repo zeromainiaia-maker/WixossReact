@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import type { LimitExcessPlan } from '../limitExcess';
+import { CardThumb } from './CardThumb';
 
 interface LimitExcessModalProps {
   ctx: BattleModalCtx;
@@ -44,9 +45,7 @@ export function LimitExcessModal(p: LimitExcessModalProps) {
                   cursor: loading ? 'default' : 'pointer',
                   display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
                 {card ? (
-                  <img src={card.ImgURL} alt={card.CardName}
-                    style={{ width: 44, height: 62, objectFit: 'cover', borderRadius: 4 }}
-                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                  <CardThumb card={card} style={{ width: 44, height: 62, borderRadius: 4 }} />
                 ) : (
                   <div style={{ width: 44, height: 62, backgroundColor: C.bgCardEmpty, borderRadius: 4, border: C.borderEmpty }} />
                 )}

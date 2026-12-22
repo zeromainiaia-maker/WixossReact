@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface EndDiscardModalProps {
   ctx: BattleModalCtx;
@@ -61,8 +62,7 @@ export function EndDiscardModal(p: EndDiscardModalProps) {
                       border: isSel ? '2px solid #e53935' : C.borderCard,
                       cursor: 'pointer', overflow: 'hidden' }}>
                     {c ? (
-                      <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                      <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                     ) : (
                       <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                         display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

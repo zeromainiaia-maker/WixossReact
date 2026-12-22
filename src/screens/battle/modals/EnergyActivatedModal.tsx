@@ -7,6 +7,7 @@ import { C } from '../../../components/BoardComponents';
 import { isEnergyPaymentSelectionValid, energyCostToString, isMultiEna } from '../costs';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface EnergyActivatedModalProps {
   ctx: BattleModalCtx;
@@ -72,8 +73,7 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
                   </p>
                   {card && (
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <img src={card.ImgURL} alt={card.CardName}
-                        style={{ width: 52, height: 72, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }} />
+                      <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
                       <div>
                         <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
                         <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>
@@ -113,8 +113,7 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
                                 border: isSel ? '2px solid #f44336' : isWild ? '1px solid #ffcc00' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
                               {c2 ? (
-                                <img src={c2.ImgURL} alt={c2.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c2} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

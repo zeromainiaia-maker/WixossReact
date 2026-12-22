@@ -4,6 +4,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface AttackHandDiscardCostModalProps {
   ctx: BattleModalCtx;
@@ -48,9 +49,7 @@ export function AttackHandDiscardCostModal(p: AttackHandDiscardCostModalProps) {
                   overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
                   border: isSel ? '2px solid #e05050' : C.borderCard }}>
                 {c
-                  ? <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                      onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                  ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                   : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton }} />}
                 {isSel && (
                   <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(224,80,80,0.45)',

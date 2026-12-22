@@ -5,6 +5,7 @@ import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { effectWaitingLine } from '../effectSourceInfo';
 import { PEEK_UI_ATTR } from '../ChoicePeek';
+import { CardThumb } from './CardThumb';
 
 interface SystemOverlaysProps {
   ctx: BattleModalCtx;
@@ -71,10 +72,7 @@ export function SystemOverlays(p: SystemOverlaysProps) {
                       <div key={cardNum} style={{ display: 'flex', alignItems: 'center', gap: 8,
                         backgroundColor: C.bgButton, borderRadius: 6, padding: '6px 8px' }}>
                         <span style={{ color: C.textDim, fontSize: 11, width: 16 }}>{i + 1}</span>
-                        <img src={c?.ImgURL} alt={c?.CardName} draggable={false}
-                          onClick={() => setExpandedPickImgUrl(c?.ImgURL ?? null)}
-                          style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0, cursor: 'pointer' }}
-                          onError={e2 => { const img = e2.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                        <CardThumb card={c} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
                         <span style={{ color: C.textSub, fontSize: 12, flex: 1 }}>{c?.CardName ?? cardNum}</span>
                       </div>
                     );

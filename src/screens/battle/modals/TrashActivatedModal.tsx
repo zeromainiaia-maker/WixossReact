@@ -15,6 +15,7 @@ import {
 } from '../trashActivateCost';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface TrashActivatedModalProps {
   ctx: BattleModalCtx;
@@ -120,9 +121,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                     </p>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <img src={taCard.ImgURL} alt={taCard.CardName}
-                      style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0 }}
-                      onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                    <CardThumb card={taCard} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
                     <div>
                       <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>{taCard.CardName}</p>
                       {/* 🆕**何が起きるかは `trashActivateOutcomeLabel` の1本から出す**（§5.1 `V-168`）＝
@@ -166,9 +165,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                                 overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
                                 border: isSel ? C.borderMulliganSel : isWild ? '1px solid #ffcc00' : C.borderCard }}>
                               {card
-                                ? <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                                ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 8, color: C.textFaint }}>{num}</span>
@@ -211,9 +208,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                                 opacity: canPick ? 1 : 0.35,
                                 cursor: canPick ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {card
-                                ? <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                                ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
@@ -251,9 +246,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                                 border: isSel ? '2px solid #2196f3' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
                               {card
-                                ? <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                                ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
@@ -300,9 +293,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                                 opacity: canPick ? 1 : 0.35,
                                 cursor: canPick ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {card
-                                ? <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                                ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>

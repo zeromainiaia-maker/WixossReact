@@ -1,6 +1,7 @@
 import type { CardData } from '../../../types';
 import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
+import { CardThumb } from './CardThumb';
 
 /**
  * 🆕2026-09-29（報告 08499934 の同型）＝コストで「どの札を」置くかを選ぶ汎用の欄（【チャーム】／【アクセ】をトラッシュに置く）。
@@ -30,7 +31,7 @@ export function CostCardPicker(p: {
               onContextMenu={e => e.preventDefault()}
               style={{ position: 'relative', width: 52, height: 73, borderRadius: 4, flexShrink: 0, cursor: 'pointer', overflow: 'hidden',
                 border: isSel ? '2px solid #ff9800' : C.borderCard }}>
-              {c ? <img src={c.ImgURL} alt={c.CardName} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                  : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, fontSize: 7, color: C.textFaint }}>{n}</div>}
               {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span></div>}

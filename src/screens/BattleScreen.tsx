@@ -14,6 +14,7 @@ import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectSelfEven
 import { collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectRevealedFromHandTriggers as pureCollectRevealedFromHandTriggers, collectSelfRevealFromHandTriggers as pureCollectSelfRevealFromHandTriggers} from '../engine/triggerCollect';
 import {allAcceCards} from '../utils/acce';
 import {C, CardModal, HandCards, PlayerField} from '../components/BoardComponents';
+import { PickZoomHost } from './battle/modals/CardThumb';
 import type {CardAction} from '../components/BoardComponents';
 import {consumeLifeCrashReplaceDecision} from './battle/lifeCrashReplace';
 import {type HandActivateSelections} from './battle/handActivateCost';
@@ -4555,6 +4556,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         allCards={debugPoolCards ?? cards} busy={loading} onApply={(id, pick, declared) => { void handleDebugAction(id, pick, declared); }} />}
       {/* 🆕2026-12-01＝選択画面を一時的に閉じて盤面を見る（閉じている間は他の操作を止める） */}
       <ChoicePeek right={debugMode ? 180 : 104} />
+      {/* 🆕2026-12-22＝選択画面・支払い画面のカードの拡大表示（開くのは `modals/CardThumb.tsx`） */}
+      <PickZoomHost />
       {logZoomCard && <CardModal card={logZoomCard} onClose={() => setLogZoomCard(null)} />}
 
     </div>

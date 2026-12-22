@@ -4,6 +4,7 @@ import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import { cardOf } from '../../../engine/effectExecutor';
 import type { CheerAttackTarget } from '../cheerAttack';
+import { CardThumb } from './CardThumb';
 
 interface CheerAttackTargetModalProps {
   /** アタックするチアゾーンのシグニ。 */
@@ -42,8 +43,7 @@ export function CheerAttackTargetModal(p: CheerAttackTargetModalProps) {
                 style={{ padding: 4, borderRadius: 6, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
                   border: selected ? '2px solid #e05050' : C.borderCard, backgroundColor: selected ? 'rgba(224,80,80,0.3)' : C.bgButton }}>
                 {card
-                  ? <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                      style={{ width: 80, height: 112, objectFit: 'cover', display: 'block', borderRadius: 4 }} />
+                  ? <CardThumb card={card} style={{ width: 80, height: 112, borderRadius: 4 }} />
                   : <span style={{ width: 80, height: 112, display: 'flex', alignItems: 'center', justifyContent: 'center',
                       color: C.textDim, fontSize: 11, lineHeight: 1.5 }}>空き<br />（何も起きない）</span>}
                 <span style={{ fontSize: 11, color: '#9abcbc' }}>ゾーン{t.zone + 1}</span>

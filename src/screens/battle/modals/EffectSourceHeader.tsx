@@ -3,18 +3,17 @@
 import { C } from '../../../components/BoardComponents';
 import type { CardData, PendingEffect } from '../../../types';
 import { effectSourceInfo } from '../effectSourceInfo';
+import { CardThumb } from './CardThumb';
 
 interface Props {
   pe: Pick<PendingEffect, 'sourcePlayerId' | 'respondPlayerId' | 'sourceCardNum' | 'effectId' | 'abilitySource'>;
   viewerId: string;
   cardMap: Map<string, CardData>;
-  /** カード画像をタップしたときの拡大表示。 */
-  onExpand?: (imgUrl: string | null) => void;
   /** 見出しの差し替え（`REVEAL_CARDS` の `title`・離場置換など）。出所の行はそのまま出す。 */
   title?: string;
 }
 
-export function EffectSourceHeader({ pe, viewerId, cardMap, onExpand, title }: Props) {
+export function EffectSourceHeader({ pe, viewerId, cardMap, title }: Props) {
   const info = effectSourceInfo(pe, viewerId, cardMap);
   const ownerColor = info.owner === 'あなた' ? '#7fb8ff' : '#ff9a8a';
   return (
@@ -23,12 +22,9 @@ export function EffectSourceHeader({ pe, viewerId, cardMap, onExpand, title }: P
         <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>{title}</p>
       )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {info.imgUrl && (
-          <img src={info.imgUrl} alt="" draggable={false}
-            onClick={() => onExpand?.(info.imgUrl ?? null)}
-            style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0,
-              border: `1px solid ${ownerColor}`, cursor: onExpand ? 'pointer' : 'default' }}
-            onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+        {info.card && (
+          <CardThumb card={info.card} tapZoom
+            style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0, border: `1px solid ${ownerColor}` }} />
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <span data-testid="effect-source-heading" style={{ color: ownerColor, fontSize: 13, fontWeight: 'bold' }}>{info.heading}</span>

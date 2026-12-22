@@ -10,6 +10,7 @@ import type { BattleModalCtx } from './types';
 import { sourceCardCaption } from '../effectSourceInfo';
 import { lifeCrashPayPicker, lifeCrashOptionPaidCardsValid } from '../lifeCrashReplace';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
+import { CardThumb } from './CardThumb';
 
 interface LifeCrashReplaceModalProps {
   ctx: BattleModalCtx;
@@ -63,7 +64,7 @@ export function LifeCrashReplaceModal(p: LifeCrashReplaceModalProps) {
                       : prev.length >= picker.count ? prev : [...prev, id])}
                     style={{ position: 'relative', width: 60, height: 84, borderRadius: 4, cursor: 'pointer', overflow: 'hidden',
                       border: isSel ? '2px solid #f44336' : C.borderCard, flexShrink: 0 }}>
-                    {c ? <img src={c.ImgURL} alt={c.CardName} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                       : <span style={{ fontSize: 8, color: C.textFaint }}>{id}</span>}
                     {isSel && (
                       <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.4)',

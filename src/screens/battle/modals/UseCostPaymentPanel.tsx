@@ -5,6 +5,7 @@ import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import { cardOf } from '../../../engine/effectExecutor';
 import type { UseCostCandidate, UseTimeCostSpec } from '../useTimeCost';
+import { CardThumb } from './CardThumb';
 
 const SOURCE_LABEL: Record<UseTimeCostSpec['source'], string> = {
   hand: '手札から捨てる',
@@ -87,9 +88,7 @@ export function UseCostPaymentPanel(p: Props) {
                 style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                   border: isSel ? '2px solid #66dd88' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
                 {c
-                  ? <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                  ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                   : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                       display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <span style={{ fontSize: 7, color: C.textFaint }}>{cand.cardNum}</span>

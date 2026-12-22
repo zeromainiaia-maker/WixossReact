@@ -19,6 +19,7 @@ import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface LrigGrantedModalProps {
   ctx: BattleModalCtx;
@@ -189,8 +190,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                   </p>
                   {lrigCard && (
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <img src={lrigCard.ImgURL} alt={lrigCard.CardName}
-                        style={{ width: 52, height: 72, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }} />
+                      <CardThumb card={lrigCard} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
                       <div>
                         <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{lrigCard.CardName}</p>
                         <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>
@@ -267,8 +267,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 border: isSel ? '2px solid #f44336' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -327,8 +326,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 cursor: isValidTarget ? 'pointer' : 'default',
                                 opacity: isValidTarget ? 1 : 0.4, overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -380,8 +378,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 opacity: matches ? 1 : 0.35,
                                 cursor: matches ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -431,8 +428,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 opacity: matches ? 1 : 0.35,
                                 cursor: matches ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -486,8 +482,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                   border: isSel ? '2px solid #4caf50' : C.borderCard,
                                   cursor: 'pointer', overflow: 'hidden' }}>
                                 {c ? (
-                                  <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : (
                                   <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -531,7 +526,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 onContextMenu={e => e.preventDefault()}
                                 style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                   border: isSel ? '2px solid #ff9800' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
-                                {c ? <img src={c.ImgURL} alt={c.CardName} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                    : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 7, color: C.textFaint }}>{num}</span></div>}
                                 {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span></div>}
                               </div>
@@ -564,7 +559,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                               onContextMenu={e => e.preventDefault()}
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #00bcd4' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
-                              {c ? <img src={c.ImgURL} alt={c.CardName} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                  : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 7, color: C.textFaint }}>{num}</span></div>}
                               {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,188,212,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span></div>}
                             </div>

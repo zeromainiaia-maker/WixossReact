@@ -17,6 +17,7 @@ import type { BattleModalCtx } from './types';
 import { EffectSourceHeader } from './EffectSourceHeader';
 import { ZoneChoiceRow } from './ZoneChoiceRow';
 import type { EffectAction } from '../../../types/effects';
+import { CardThumb } from './CardThumb';
 
 const DEFAULT_SEARCH_THEN_ACTION: EffectAction = { type: 'ADD_TO_HAND', owner: 'self' };
 
@@ -70,7 +71,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
         const sourceIsMe = pe.sourcePlayerId === user.id;
         // 🆕2026-10-01＝**見出しは全部これを通す**（どのカードの・どの能力か・誰が選ぶのか）。直書きに戻すと golden が落ちる。
         const sourceHeader = (title?: string) => (
-          <EffectSourceHeader pe={pe} viewerId={user.id} cardMap={battleCardMap} onExpand={setExpandedPickImgUrl} title={title} />
+          <EffectSourceHeader pe={pe} viewerId={user.id} cardMap={battleCardMap} title={title} />
         );
 
         // REVEAL_CARDS：閲覧専用モーダル（「対戦相手の手札を見て」等の情報公開）
@@ -91,9 +92,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         const card = battleCardMap.get(num);
                         return (
                           <div key={i} style={{ width: 60, borderRadius: 4, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.15)' }}>
-                            <img src={card?.ImgURL ?? '/ErrerCard.webp'} alt={card?.CardName ?? num}
-                              style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', display: 'block' }}
-                              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                            <CardThumb card={card} alt={card?.CardName ?? num} tapZoom style={{ width: '100%', aspectRatio: '3/4' }} />
                             <div style={{ backgroundColor: 'rgba(0,0,0,0.6)', textAlign: 'center', padding: '1px 2px' }}>
                               <span style={{ fontSize: 8, color: '#fff' }}>{card?.CardName ?? num}</span>
                             </div>
@@ -421,8 +420,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                             cursor: selectable ? 'pointer' : 'default',
                             opacity: selectable ? (levelOver ? 0.55 : 1) : 0.4, overflow: 'hidden', flexShrink: 0 }}>
                           {c ? (
-                            <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                              style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                            <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                           ) : (
                             <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                               display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -644,9 +642,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                               style={{ width: 52, cursor: 'pointer', borderRadius: 4, overflow: 'hidden',
                                 border: isSel ? `2px solid ${C.success}` : '2px solid transparent',
                                 opacity: isSel ? 1 : 0.75 }}>
-                              <img src={card?.ImgURL ?? '/ErrerCard.webp'} alt={card?.CardName ?? num}
-                                style={{ width: '100%', aspectRatio: '3/4', objectFit: 'cover', display: 'block' }}
-                                onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                              <CardThumb card={card} alt={card?.CardName ?? num} style={{ width: '100%', aspectRatio: '3/4' }} />
                               <div style={{ backgroundColor: 'rgba(0,0,0,0.6)', textAlign: 'center', padding: '1px 2px' }}>
                                 <span style={{ fontSize: 9, color: '#fff' }}>{card?.Color ?? '?'}</span>
                               </div>
@@ -948,12 +944,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         opacity: isTrashed ? 0.45 : 1 }}>
                         <span style={{ color: isSplit ? (isBottom ? C.textDim : C.success) : C.textDim, fontSize: 11, width: 16 }}>
                           {isTrashed ? '×' : isSplit ? (isBottom ? '下' : '上') : i + 1}</span>
-                        <img src={c?.ImgURL} alt={c?.CardName} draggable={false}
-                          onClick={() => setExpandedPickImgUrl(c?.ImgURL ?? null)}
-                          style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0,
-                            cursor: 'pointer',
-                            filter: isTrashed || isBottom ? 'grayscale(1)' : 'none' }}
-                          onError={e2 => { const img = e2.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                        <CardThumb card={c} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0, filter: isTrashed || isBottom ? 'grayscale(1)' : 'none' }} />
                         <span style={{ color: C.textSub, fontSize: 12, flex: 1,
                           textDecoration: isTrashed ? 'line-through' : 'none' }}>{c?.CardName ?? cardNum}</span>
                         {isSplit && (
@@ -1021,9 +1012,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {sourceHeader()}
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                  <img src={placeCard?.ImgURL} alt={placeCard?.CardName}
-                    style={{ width: 60, height: 84, objectFit: 'cover', borderRadius: 6 }}
-                    onError={e2 => { const img = e2.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                  <CardThumb card={placeCard} tapZoom style={{ width: 60, height: 84, borderRadius: 6 }} />
                   <p style={{ color: C.text, fontSize: 13, margin: 0 }}>
                     {placeCard?.CardName ?? inter.cardNum}
                   </p>
@@ -1144,7 +1133,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         <button key={n} onClick={() => togglePair(n)} disabled={loading}
                           style={{ border: selected ? `2px solid ${C.success}` : C.borderCard, borderRadius: 7,
                             background: C.bgButton, padding: 6, color: C.text, cursor: 'pointer' }}>
-                          <img src={c?.ImgURL} alt={c?.CardName} style={{ width: 70, height: 98, objectFit: 'cover', borderRadius: 4, display: 'block' }} />
+                          <CardThumb card={c} style={{ width: 70, height: 98, borderRadius: 4 }} />
                           <span style={{ display: 'block', width: 70, fontSize: 10, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c?.CardName ?? n}</span>
                         </button>
                       );
@@ -1186,7 +1175,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       return (
                         <button key={n} onClick={() => handleRearrangeSigniConfirm([n])} disabled={loading}
                           style={{ border: C.borderCard, borderRadius: 7, background: C.bgButton, padding: 6, color: C.text, cursor: 'pointer' }}>
-                          <img src={c?.ImgURL} alt={c?.CardName} style={{ width: 70, height: 98, objectFit: 'cover', borderRadius: 4, display: 'block' }} />
+                          <CardThumb card={c} style={{ width: 70, height: 98, borderRadius: 4 }} />
                           <span style={{ display: 'block', width: 70, fontSize: 10, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c?.CardName ?? n}</span>
                         </button>
                       );
@@ -1244,7 +1233,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       <div key={zi} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
                         <div style={{ width: 52, height: 73, borderRadius: 4, border: C.borderCard,
                           backgroundColor: C.bgButton, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          {c ? <img src={c.ImgURL} alt={c.CardName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          {c ? <CardThumb card={c} tapZoom style={{ width: '100%', height: '100%' }} />
                              : <span style={{ fontSize: 9, color: C.textFaint }}>空き</span>}
                         </div>
                         <span style={{ fontSize: 10, color: C.textDim }}>ゾーン{zi + 1}</span>
@@ -1259,8 +1248,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     const curZone = rearrangeSlots.indexOf(n);
                     return (
                       <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <img src={c?.ImgURL} alt={c?.CardName}
-                          style={{ width: 34, height: 48, objectFit: 'cover', borderRadius: 3, flexShrink: 0 }} />
+                        <CardThumb card={c} tapZoom style={{ width: 34, height: 48, borderRadius: 3, flexShrink: 0 }} />
                         <span style={{ flex: 1, fontSize: 11, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c?.CardName ?? n}</span>
                         {([0, 1, 2] as const).map(z => (
                           <button key={z} onClick={() => assignZoneRS(n, z)} disabled={loading}
@@ -1314,9 +1302,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {sourceHeader()}
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                  <img src={placeCardSSZ?.ImgURL} alt={placeCardSSZ?.CardName}
-                    style={{ width: 60, height: 84, objectFit: 'cover', borderRadius: 6 }}
-                    onError={e2 => { const img = e2.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                  <CardThumb card={placeCardSSZ} tapZoom style={{ width: 60, height: 84, borderRadius: 6 }} />
                   <p style={{ color: C.text, fontSize: 13, margin: 0 }}>
                     {placeCardSSZ?.CardName ?? inter.cardNum}
                   </p>

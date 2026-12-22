@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import { abilityTextOfSource } from '../effectSourceInfo';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface StackOrderModalProps {
   ctx: BattleModalCtx;
@@ -66,8 +67,7 @@ export function StackOrderModal(p: StackOrderModalProps) {
                   {idx + 1}
                 </span>
                 {card && (
-                  <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                    style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0 }} />
+                  <CardThumb card={card} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
                 )}
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
                   <span style={{ color: C.text, fontSize: 12 }}>{entry.label}</span>

@@ -5,6 +5,7 @@ import type { AdditionalUseCostSpec } from '../../../types/effects';
 import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
 import { additionalUseCostRange } from '../additionalUseCost';
+import { CardThumb } from './CardThumb';
 
 const KIND_LABEL: Record<AdditionalUseCostSpec['kind'], string> = {
   exceed: 'エクシード（ルリグの下からルリグトラッシュへ）',
@@ -40,7 +41,7 @@ export function AdditionalUseCostPanel(p: {
               onContextMenu={e => e.preventDefault()}
               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0, cursor: 'pointer', overflow: 'hidden',
                 border: isSel ? '2px solid #ff9800' : C.borderCard }}>
-              {c ? <img src={c.ImgURL} alt={c.CardName} draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                  : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, fontSize: 7, color: C.textFaint }}>{n}</div>}
               {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <span style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>✓</span></div>}

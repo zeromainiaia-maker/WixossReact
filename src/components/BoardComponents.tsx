@@ -120,7 +120,7 @@ function OfficialPageLink({ cardNum }: { cardNum: string }) {
 }
 
 // ─── カード拡大モーダル ─────────────────────────────────────────────
-export function CardModal({ card, onClose, actions: actionsIn }: { card: CardData; onClose: () => void; actions?: CardAction[] }) {
+export function CardModal({ card, onClose, actions: actionsIn, zIndex = 3000 }: { card: CardData; onClose: () => void; actions?: CardAction[]; zIndex?: number }) {
   // 🆕2026-12-02＝「盤面を見る」の間は見るだけ（操作ボタンを出さない＝選択の途中に別の操作を始めない）。
   const actions = usePeekViewOnly() ? undefined : actionsIn;
   return createPortal(
@@ -130,7 +130,7 @@ export function CardModal({ card, onClose, actions: actionsIn }: { card: CardDat
       onClick={onClose}
       onTouchEnd={e => { e.preventDefault(); onClose(); }}
       style={{
-        position: 'fixed', inset: 0, zIndex: 3000,
+        position: 'fixed', inset: 0, zIndex,
         backgroundColor: 'rgba(0,0,0,0.95)',
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: misprintOfCard(card) ? 'flex-start' : 'center', padding: 20, overflowY: 'auto',

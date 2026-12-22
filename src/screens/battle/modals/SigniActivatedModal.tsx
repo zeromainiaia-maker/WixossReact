@@ -17,6 +17,7 @@ import type { BattleModalCtx } from './types';
 import { OppVirusPicker } from './OppVirusPicker';
 import { oppVirusChoiceNeeded, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded, exceedPoolOf, exceedColorsSatisfied } from '../costs';
 import { CostCardPicker } from './CostCardPicker';
+import { CardThumb } from './CardThumb';
 
 interface SigniActivatedModalProps {
   ctx: BattleModalCtx;
@@ -251,8 +252,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                   </p>
                   {card && (
                     <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <img src={card.ImgURL} alt={card.CardName}
-                        style={{ width: 52, height: 72, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }} />
+                      <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
                       <div>
                         <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
                         <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>
@@ -322,8 +322,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #9c27b0' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
-                              {c ? <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
+                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} /> : null}
                               {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(156,39,176,0.4)',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                 <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
@@ -360,8 +359,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #9c27b0' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
-                              {c ? <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : null}
+                              {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} /> : null}
                               {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(156,39,176,0.4)',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                 <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
@@ -426,8 +424,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 border: borderColor ? `${isSel ? '2px' : '1px'} solid ${borderColor}` : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -496,8 +493,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 opacity: matchesVar ? 1 : 0.3,
                                 cursor: matchesVar ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -553,8 +549,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 opacity: matchesActDiscard ? 1 : 0.35,
                                 cursor: matchesActDiscard ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -631,8 +626,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 opacity: matches ? 1 : 0.35,
                                 cursor: matches ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -683,8 +677,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 opacity: matches ? 1 : 0.35,
                                 cursor: matches ? 'pointer' : 'default', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -740,8 +733,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                   border: isSel ? '2px solid #4caf50' : C.borderCard,
                                   cursor: 'pointer', overflow: 'hidden' }}>
                                 {c ? (
-                                  <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : (
                                   <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -806,8 +798,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 border: isSel ? '2px solid #ff9800' : C.borderCard,
                                 cursor: 'pointer', overflow: 'hidden' }}>
                               {c ? (
-                                <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                  style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                   display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

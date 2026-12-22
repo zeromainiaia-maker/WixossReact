@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import { canCardGuard } from '../guard';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface GuardBarrierActModalProps {
   ctx: BattleModalCtx;
@@ -61,9 +62,7 @@ export function GuardBarrierActModal(p: GuardBarrierActModalProps) {
                       border: isSel ? '2px solid #4db6e0' : C.borderCard,
                       opacity: isGuard ? 1 : 0.3 }}>
                     {c
-                      ? <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                          onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                      ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                       : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                           display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           <span style={{ fontSize: 8, color: C.textFaint }}>{num}</span>

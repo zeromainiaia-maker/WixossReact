@@ -72257,6 +72257,67 @@ scenarios.r952FishingModes = {
 };
 order.push('r952TrapHeaderZones', 'r952SearchNone', 'r952FishingModes');
 
+// ── 2026-12-22（v0.954）＝選択画面・支払い画面のカードの拡大表示（`CardThumb`）。拡大しても選択は変わらない ──
+scenarios.r954PickZoom = {
+  title: 'v0.954 コスト選択・効果の選択のカードは右上のボタンで拡大／見出しのカードは押すと拡大',
+  spec: scenarios.r952FishingModes.spec,
+  async drive(page, H) {
+    await H.ensureMain();
+    const btn = name => page.getByRole('button', { name, exact: true }).first();
+    const detail = page.getByTestId('card-detail-modal');
+    const ng = [];
+    // 拡大が開く→題名が合う→押して閉じる→選択画面が残っている
+    const zoom = async (label, target, shot) => {
+      if (!(await target.count())) { ng.push(`🔴${label}に拡大の入口が無い`); return; }
+      await target.click();
+      await page.waitForTimeout(400);
+      if (await detail.count() !== 1) { ng.push(`🔴${label}が開かない`); return; }
+      // いちばん手前に出ているか
+      const front = await detail.evaluate(el => el.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2)));
+      if (!front) ng.push(`🔴${label}が選択画面の裏に出た`);
+      await page.screenshot({ path: `scratchpad-verify/r954-${shot}.png` });
+      await detail.click({ position: { x: 200, y: 400 } });
+      await page.waitForTimeout(400);
+      if (await detail.count()) ng.push(`🔴${label}が閉じない`);
+    };
+    await page.getByTestId('my-hand-card-0').first().click();
+    await page.waitForTimeout(600);
+    await btn('発動').click();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: 'scratchpad-verify/r954-cost.png' });
+    const ena = page.getByTestId('spellcost-energy-0').first();
+    const add = page.getByTestId('spell-addcost-0').first();
+    await zoom('エナのコスト', ena.getByTestId('card-zoom-btn'), 'ena');
+    await zoom('追加コスト', add.getByTestId('card-zoom-btn'), 'add');
+    for (const [label, el] of [['エナ', ena], ['追加コスト', add]]) if ((await el.innerText()).includes('✓')) ng.push(`🔴拡大しただけで${label}が選ばれた`);
+    await add.click(); await ena.click();
+    await page.waitForTimeout(300);
+    if (!(await add.innerText()).includes('✓')) ng.push('🔴カードを押しても選べない');
+    await zoom('選択済みのコスト', add.getByTestId('card-zoom-btn'), 'selected');
+    if (!(await add.innerText()).includes('✓')) ng.push('🔴拡大したら選択が外れた');
+    await page.getByTestId('spellmode-c0').first().click();
+    await page.getByTestId('spellmode-c1').first().click();
+    await btn('発動する').click();
+    let checked = false;
+    for (let s = 0; s < 25 && !checked; s++) {
+      await page.waitForTimeout(700);
+      const pick = page.getByTestId('pick-0').first();
+      if (await pick.count()) {
+        await page.screenshot({ path: 'scratchpad-verify/r954-effect.png' });
+        await zoom('効果の選択', pick.getByTestId('card-zoom-btn'), 'pick');
+        if ((await pick.innerText()).includes('✓')) ng.push('🔴拡大しただけで効果の対象が選ばれた');
+        await zoom('効果の見出し', page.getByTestId('effect-source-header').getByTestId('card-zoom-tap'), 'header');
+        checked = true;
+        break;
+      }
+      await H.clickTextOrBtn(['パス（カットインしない）', 'OK']);
+    }
+    if (!checked) ng.push('🔴効果の選択画面が出ない');
+    return ng.length ? { pass: false, detail: ng.join('／') } : { pass: true, detail: 'エナ・追加コスト・効果の選択・見出しの4か所で拡大でき、選択は変わらない' };
+  },
+};
+order.push('r954PickZoom');
+
 // ── 2026-12-22（v0.953）＝相手の場のゾーン選びは盤面と同じ左右・【シード】【マジックボックス】の下敷き・遅延の効果の見出し ──
 scenarios.r953ZoneSides = {
   title: 'v0.953 ゾーン選びの左右（相手／自分）・シードとマジックボックスの下敷き・遅延トリガーの見出し',

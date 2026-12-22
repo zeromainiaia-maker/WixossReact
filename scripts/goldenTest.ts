@@ -108699,6 +108699,17 @@ test('v0.953 宣言した色の【シャドウ】と《ガードアイコン》�
   ok(![...cardMap.values()].some(x => x.Guard !== '1' && matchesFilter(x, gFilter)), '持たないカードを数える');
 }));
 
+test('2026-12-22 選択画面・支払い画面のカード画像は拡大できる（CardThumb を通す）', () => {
+  // 🔴素の <img> で描くと拡大の入口が無い＝選ぶカードの文が読めない。残してよいのは拡大表示そのもの・自前で拡大を開くもの・デバッグ用だけ。
+  const allowed: Record<string, number> = { 'CardThumb.tsx': 1, 'CutinModal.tsx': 1, 'DebugActionsModal.tsx': 1, 'LifeBurstCheckModal.tsx': 4, 'SpellCutinOverlays.tsx': 1, 'SystemOverlays.tsx': 1 };
+  const dir = join(root, 'src/screens/battle/modals');
+  for (const file of fs.readdirSync(dir).filter(x => x.endsWith('.tsx'))) {
+    const n = (fs.readFileSync(join(dir, file), 'utf8').match(/<img\b/g) ?? []).length;
+    eq(n, allowed[file] ?? 0, `🔴${file} に素の <img> がある＝CardThumb を使う（選択肢は既定・見出しは tapZoom）`);
+  }
+  ok(fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8').includes('<PickZoomHost />'), '🔴拡大表示を描く側が無い');
+});
+
 
 void (async () => {
 for (const t of asyncTestQueue) {

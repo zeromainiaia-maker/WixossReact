@@ -27,7 +27,8 @@ const BLOCKED_EVENTS = ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdow
 export function findChoiceOverlays(root: ParentNode = document): HTMLElement[] {
   const out: HTMLElement[] = [];
   root.querySelectorAll<HTMLElement>('[style*="fixed"]').forEach(el => {
-    if (el.closest(`[${UI_ATTR}]`)) return;
+    // カードの拡大表示（選択画面の手前に出すもの＝`PickZoomHost`）は選択画面ではない。
+    if (el.closest(`[${UI_ATTR}]`) || el.hasAttribute(PEEK_VIEW_ATTR)) return;
     const s = el.style;
     if (s.position !== 'fixed') return;
     const z = parseInt(s.zIndex, 10);

@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { isResonaType } from '../../../utils/cardType';
+import { CardThumb } from './CardThumb';
 
 interface RemoveZoneModalProps {
   ctx: BattleModalCtx;
@@ -54,9 +55,7 @@ export function RemoveZoneModal(p: RemoveZoneModalProps) {
                       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,
                     }}>
                     {topCard ? (
-                      <img src={topCard.ImgURL} alt={topCard.CardName}
-                        style={{ width: 44, height: 62, objectFit: 'cover', borderRadius: 4 }}
-                        onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                      <CardThumb card={topCard} style={{ width: 44, height: 62, borderRadius: 4 }} />
                     ) : (
                       <div style={{ width: 44, height: 62, backgroundColor: C.bgCardEmpty,
                         borderRadius: 4, border: C.borderEmpty }} />

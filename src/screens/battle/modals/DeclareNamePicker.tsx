@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { useState, type MutableRefObject, type ReactNode } from 'react';
 import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
+import { CardThumb } from './CardThumb';
 
 export interface DeclareNameItem {
   /** 「決定」で送る値（namePool はカード名そのもの・選択肢は選択肢の id）。 */
@@ -55,9 +56,7 @@ export function DeclareNamePicker(p: Props) {
           style={{ position: 'relative', width: 60, height: 84, borderRadius: 4, overflow: 'hidden', flexShrink: 0,
             border: isSel ? '2px solid #f44336' : C.borderCard, cursor: 'pointer' }}>
           {card?.ImgURL ? (
-            <img src={card.ImgURL} alt={item.name} draggable={false} loading="lazy"
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+            <CardThumb card={card} alt={item.name} loading="lazy" style={{ width: '100%', height: '100%' }} />
           ) : (
             <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
               display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 2 }}>

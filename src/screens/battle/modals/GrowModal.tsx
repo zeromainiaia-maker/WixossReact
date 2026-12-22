@@ -9,6 +9,7 @@ import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
 import { freeGrowAppliesTo } from '../growLogic';
 import { cardOf } from '../../../engine/execUtils';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 
 interface GrowModalProps {
   ctx: BattleModalCtx;
@@ -114,9 +115,7 @@ export function GrowModal(p: GrowModalProps) {
                           backgroundColor: canAfford ? C.bgButton : C.bgButtonDark,
                           cursor: (loading || !canAfford) ? 'default' : 'pointer',
                           opacity: canAfford ? 1 : 0.5, textAlign: 'left' }}>
-                        <img src={card.ImgURL} alt={card.CardName}
-                          style={{ width: 44, height: 62, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }}
-                          onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                        <CardThumb card={card} style={{ width: 44, height: 62, borderRadius: 4, flexShrink: 0 }} />
                         <div>
                           <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>
                             {card.CardName}
@@ -225,9 +224,7 @@ export function GrowModal(p: GrowModalProps) {
                     </p>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <img src={pendingGrowCard.ImgURL} alt={pendingGrowCard.CardName}
-                      style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0 }}
-                      onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                    <CardThumb card={pendingGrowCard} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
                     <div>
                       <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>
                         {pendingGrowCard.CardName}
@@ -260,9 +257,7 @@ export function GrowModal(p: GrowModalProps) {
                                 style={{ position: 'relative', width: 44, height: 62, borderRadius: 4, overflow: 'hidden',
                                   cursor: 'pointer', flexShrink: 0, border: sel ? C.borderMulliganSel : C.borderCard }}>
                                 {c ? (
-                                  <img src={c.ImgURL} alt={c.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                                  <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : <span style={{ fontSize: 8, color: C.textFaint }}>{my.hand[i]}</span>}
                                 {sel && (
                                   <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.45)',
@@ -303,9 +298,7 @@ export function GrowModal(p: GrowModalProps) {
                             overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
                             border: isSel ? C.borderMulliganSel : isWild ? '1px solid #ffcc00' : C.borderCard }}>
                           {card ? (
-                            <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                            <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                           ) : (
                             <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                               display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

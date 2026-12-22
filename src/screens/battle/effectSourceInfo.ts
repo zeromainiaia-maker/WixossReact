@@ -23,7 +23,8 @@ export interface EffectSourceInfo {
   abilityText: string;
   /** 効果の持ち主と選ぶ人が違うときの一文（例「相手の効果で、あなたが選びます」）。 */
   respondNote: string | null;
-  imgUrl?: string;
+  /** 見出しの左に出すカード（押すと拡大）。 */
+  card?: CardData;
 }
 
 type PendingSource = Pick<PendingEffect, 'sourcePlayerId' | 'respondPlayerId' | 'sourceCardNum' | 'effectId' | 'abilitySource'>;
@@ -116,7 +117,7 @@ export function effectSourceInfo(
     : responder === viewerId
       ? `${owner}の効果で、あなたが選びます`
       : `${owner}の効果で、相手が選んでいます`;
-  return { owner, heading, abilityText, respondNote, imgUrl: card?.ImgURL };
+  return { owner, heading, abilityText, respondNote, card };
 }
 
 /** 選ぶ側でない閲覧者に出す待機中の一文（例「相手が《母性本能》の効果で選択中…」）。 */

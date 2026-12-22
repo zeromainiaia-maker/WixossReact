@@ -12,6 +12,7 @@ import type { BattleModalCtx, CutinCandidate, EffectCutinCandidate } from './typ
 import { payUnderSelfTrash, underSelfCostCandidates } from '../underAnySigniCost';
 import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
 import { collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/effectEngine';
+import { CardThumb } from './CardThumb';
 
 // ベット宣言（タスク12(lxxxiv)）＝カットイン窓でもアーツ経路（ArtsModal）と同じベット枝を出す。
 // 対象は lrig_deck 由来＝アーツ本体のみ（場のルリグ/シグニの【起】は原文にベットを持たない）。
@@ -159,8 +160,7 @@ export function CutinModal(p: CutinModalProps) {
                                   style={{ display: 'flex', alignItems: 'center', gap: 10,
                                     padding: '8px 12px', borderRadius: 8, border: C.borderUI,
                                     backgroundColor: C.bgButton, color: C.text, cursor: loading ? 'default' : 'pointer' }}>
-                                  <img src={candidate.card.ImgURL} alt={candidate.card.CardName}
-                                    style={{ width: 44, height: 62, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }} />
+                                  <CardThumb card={candidate.card} style={{ width: 44, height: 62, borderRadius: 4, flexShrink: 0 }} />
                                   <div>
                                     <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>{candidate.card.CardName}</p>
                                     <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>出現条件を支払いレゾナ召喚</p>
@@ -226,9 +226,7 @@ export function CutinModal(p: CutinModalProps) {
                                   backgroundColor: canAfford ? C.bgButton : C.bgButtonDark,
                                   cursor: (loading || !canAfford) ? 'default' : 'pointer',
                                   opacity: canAfford ? 1 : 0.5, textAlign: 'left' }}>
-                                <img src={candidate.card.ImgURL} alt={candidate.card.CardName}
-                                  style={{ width: 44, height: 62, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }}
-                                  onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                                <CardThumb card={candidate.card} style={{ width: 44, height: 62, borderRadius: 4, flexShrink: 0 }} />
                                 <div>
                                   <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>{candidate.card.CardName}</p>
                                   <p style={{ color: C.textDim, fontSize: 11, margin: '0 0 2px' }}>コスト: {costLabel}</p>
@@ -338,16 +336,14 @@ export function CutinModal(p: CutinModalProps) {
                             else if (next.size < underCostModal.count) next.add(key);
                             return next;
                           })} style={{ width: 44, height: 62, border: selected ? '2px solid #9c27b0' : C.borderCard, cursor: 'pointer' }}>
-                            {card && <img src={card.ImgURL} alt={card.CardName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+                            {card && <CardThumb card={card} style={{ width: '100%', height: '100%' }} />}
                           </div>;
                         })}
                       </div>
                     </>
                   )}
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <img src={pendingCutinCard.card.ImgURL} alt={pendingCutinCard.card.CardName}
-                      style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0 }}
-                      onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                    <CardThumb card={pendingCutinCard.card} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
                     <div>
                       <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>{pendingCutinCard.card.CardName}</p>
                       <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
@@ -437,9 +433,7 @@ export function CutinModal(p: CutinModalProps) {
                                 overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
                                 border: isSel ? C.borderMulliganSel : isWild ? '1px solid #ffcc00' : C.borderCard }}>
                               {card
-                                ? <img src={card.ImgURL} alt={card.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                                ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 8, color: C.textFaint }}>{num}</span>
@@ -484,9 +478,7 @@ export function CutinModal(p: CutinModalProps) {
                               overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
                               border: isSel ? '2px solid #ff6600' : C.borderCard }}>
                               {exCard
-                                ? <img src={exCard.ImgURL} alt={exCard.CardName} draggable={false}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                    onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                                ? <CardThumb card={exCard} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
                                     display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                     <span style={{ fontSize: 8, color: C.textFaint }}>{id}</span>
