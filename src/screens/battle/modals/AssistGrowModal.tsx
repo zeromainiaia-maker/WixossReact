@@ -27,7 +27,7 @@ interface AssistGrowModalProps {
 }
 
 export function AssistGrowModal(p: AssistGrowModalProps) {
-  const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
+  const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes , myEnergyPayPool } = p.ctx;
   const { showAssistGrowModal, setShowAssistGrowModal, pendingAssistGrowCard, setPendingAssistGrowCard, pendingAssistSide, setPendingAssistSide, selectedAssistGrowCost, setSelectedAssistGrowCost, getAssistGrowCandidates, executeAssistGrow } = p;
   // 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-049`）＝《無×1》をルリグの下のカード1枚で払うか。
   const [useUnderSub, setUseUnderSub] = useState(false);
@@ -155,9 +155,6 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                               // 🆕`data-testid` は実機ドライバの操作点（§5.1）＝画像 alt だけだと
                               //   常設の手札ストリップと衝突して誤クリックになる（`clickModalImage` の教訓）。
                               <div key={i} data-testid={`assistgrow-ena-${i}`} title={energyPayEntryLabel(payEntry, battleCardMap) ?? undefined} onClick={() => setSelectedAssistGrowCost(prev => { const next = new Set(prev); if (next.has(i)) { next.delete(i); return next; } if (next.size >= energyTotal) return prev; next.add(i); return next; })}
-                                onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(c?.ImgURL ?? null); }, 500); }}
-                                onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                                onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                                 onContextMenu={e => e.preventDefault()}
                                 style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                   border: isSel ? '2px solid #f44336' : isWild ? '1px solid #ffcc00' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>

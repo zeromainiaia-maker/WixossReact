@@ -40,7 +40,7 @@ interface LrigGrantedModalProps {
 }
 
 export function LrigGrantedModal(p: LrigGrantedModalProps) {
-  const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
+  const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { pendingLrigGranted, setPendingLrigGranted, selectedLrigGrantedCost, setSelectedLrigGrantedCost, selectedLrigGrantedHandDiscard, setSelectedLrigGrantedHandDiscard, selectedLrigGrantedEnergyTrash, setSelectedLrigGrantedEnergyTrash, selectedLrigGrantedTrashExile, setSelectedLrigGrantedTrashExile, selectedLrigGrantedFieldBanish, setSelectedLrigGrantedFieldBanish, executeLrigGranted } = p;
   // 🆕2026-09-29＝取り除く【ウィルス】のゾーン（効果ごと）
   const [virusPick, setVirusPick] = useState<{ key: string; zones: number[] }>({ key: '', zones: [] });
@@ -259,9 +259,6 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 if (next.size >= energyTotal) return prev;
                                 next.add(i); return next;
                               })}
-                              onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(c?.ImgURL ?? null); }, 500); }}
-                              onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                              onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                               onContextMenu={e => e.preventDefault()}
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #f44336' : C.borderCard,
@@ -317,9 +314,6 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                   next.add(i); return next;
                                 });
                               }}
-                              onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(c?.ImgURL ?? null); }, 500); }}
-                              onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                              onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                               onContextMenu={e => e.preventDefault()}
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #2196f3' : C.borderCard,
@@ -369,9 +363,6 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 if (next.has(i)) { next.delete(i); return next; }
                                 next.add(i); return next;
                               })}
-                              onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(c?.ImgURL ?? null); }, 500); }}
-                              onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                              onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                               onContextMenu={e => e.preventDefault()}
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #4caf50' : C.borderCard,
@@ -419,9 +410,6 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 if (!canAddTrashExileIndex(my.trash, prev, i, lgTrashExileCost, battleCardMap)) return prev;
                                 next.add(i); return next;
                               })}
-                              onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(c?.ImgURL ?? null); }, 500); }}
-                              onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                              onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                               onContextMenu={e => e.preventDefault()}
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #9c27b0' : C.borderCard,
@@ -553,9 +541,6 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                               onClick={() => setSelectedExceed(prev => prev.includes(i)
                                 ? prev.filter(x => x !== i)
                                 : (prev.length >= exceedCost ? prev : [...prev, i]))}
-                              onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(c?.ImgURL ?? null); }, 500); }}
-                              onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                              onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                               onContextMenu={e => e.preventDefault()}
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #00bcd4' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>

@@ -11,7 +11,7 @@ const STOPPED_EVENTS = ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'tou
 /**
  * 押したら拡大する要素の ref。
  * 🔑React の onClick ではなく DOM に直接付ける＝親が使えない選択肢（`<button disabled>`）だと React のハンドラは
- *   呼ばれない（エナが足りないアーツも読めるように）。親の選択・長押しへは伝えない。
+ *   呼ばれない（エナが足りないアーツも読めるように）。親の選択へは伝えない。
  */
 function useZoomRef(card: CardData | undefined, enabled: boolean) {
   const ref = useRef<HTMLSpanElement>(null);

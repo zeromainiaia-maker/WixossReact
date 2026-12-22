@@ -14,7 +14,7 @@ interface EndDiscardModalProps {
 }
 
 export function EndDiscardModal(p: EndDiscardModalProps) {
-  const { my, loading, battleCardMap, pickLongPressTimer, setExpandedPickImgUrl } = p.ctx;
+  const { my, loading, battleCardMap } = p.ctx;
   const { pendingEndDiscard, selectedEndDiscard, setSelectedEndDiscard, confirmEndDiscard } = p;
   return (
     <>
@@ -54,9 +54,6 @@ export function EndDiscardModal(p: EndDiscardModalProps) {
                       if (next.size >= pendingEndDiscard) return prev;
                       next.add(i); return next;
                     })}
-                    onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(c?.ImgURL ?? null); }, 500); }}
-                    onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                    onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                     onContextMenu={e => e.preventDefault()}
                     style={{ position: 'relative', width: 52, height: 73, borderRadius: 4, flexShrink: 0,
                       border: isSel ? '2px solid #e53935' : C.borderCard,

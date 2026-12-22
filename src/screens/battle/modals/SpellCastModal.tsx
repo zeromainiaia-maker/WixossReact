@@ -34,7 +34,7 @@ interface SpellCastModalProps {
 }
 
 export function SpellCastModal(p: SpellCastModalProps) {
-  const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, isActionBlocked, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myArtsPayerCtx, myEnergyTrashSubInfo } = p.ctx;
+  const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, isActionBlocked , myEnergyPayPool, myArtsPayerCtx, myEnergyTrashSubInfo } = p.ctx;
   const { pendingSpellCast, setPendingSpellCast, selectedSpellCost, setSelectedSpellCost, selectedSpellDiscard, setSelectedSpellDiscard, selectedSpellUseCostPay, setSelectedSpellUseCostPay, betAmount, setBetAmount, toggleSpellCostCard, castSpell } = p;
   // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝「以下のNつから選ぶ」のモードは**使用宣言時**に選ぶ。
   const [declaredModeIds, setDeclaredModeIds] = useState<string[]>([]);
@@ -210,9 +210,6 @@ export function SpellCastModal(p: SpellCastModalProps) {
                                 if (next.has(i)) next.delete(i); else next.add(i);
                                 return next;
                               }); setSelectedSpellCost(new Set()); }}
-                              onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(c?.ImgURL ?? null); }, 500); }}
-                              onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                              onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                               onContextMenu={e => e.preventDefault()}
                               style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
                                 border: isSel ? '2px solid #66dd88' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
@@ -269,9 +266,6 @@ export function SpellCastModal(p: SpellCastModalProps) {
                           const isWholeSub = myWholeEnergySubstitutes.some(option => option.eligibleEnergyInstIds.has(num));
                           return (
                             <div key={i} title={energyPayEntryLabel(payEntry, battleCardMap) ?? undefined} data-testid={`spellcost-energy-${i}`} onClick={() => toggleSpellCostCard(i)}
-                              onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(card?.ImgURL ?? null); }, 500); }}
-                              onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                              onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                               onContextMenu={e => e.preventDefault()}
                               style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
                                 overflow: 'hidden', cursor: 'pointer', flexShrink: 0,

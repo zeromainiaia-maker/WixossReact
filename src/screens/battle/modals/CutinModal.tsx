@@ -50,7 +50,6 @@ interface CutinModalProps {
   setSelectedCutinUnderTrash: Dispatch<SetStateAction<Set<string>>>;
   cutinBetAmount: number;
   setCutinBetAmount: Dispatch<SetStateAction<number>>;
-  setCutinSpellZoomed: Dispatch<SetStateAction<boolean>>;
   cutinCandidates: CutinCandidate[];
   handleCutinPass: () => void;
   handleCutinUse: (candidate: CutinCandidate, costIndices: Set<number>, underTrashKeys?: Set<string>, betCoins?: number, encore?: boolean) => void;
@@ -62,8 +61,8 @@ interface CutinModalProps {
 }
 
 export function CutinModal(p: CutinModalProps) {
-  const { bs, user, my, op, isMyTurn, effectsMap, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, activeCostMods, specificCardCostReductions, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
-  const { pendingCutinCard, setPendingCutinCard, selectedCutinCost, setSelectedCutinCost, selectedCutinExceed, setSelectedCutinExceed, selectedCutinUnderTrash, setSelectedCutinUnderTrash, cutinBetAmount, setCutinBetAmount, setCutinSpellZoomed, cutinCandidates, handleCutinPass, handleCutinUse, handleResonaCutinSelect, toggleCutinCostCard, isEncore, setIsEncore } = p;
+  const { bs, user, my, op, isMyTurn, effectsMap, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, activeCostMods, specificCardCostReductions, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
+  const { pendingCutinCard, setPendingCutinCard, selectedCutinCost, setSelectedCutinCost, selectedCutinExceed, setSelectedCutinExceed, selectedCutinUnderTrash, setSelectedCutinUnderTrash, cutinBetAmount, setCutinBetAmount, cutinCandidates, handleCutinPass, handleCutinUse, handleResonaCutinSelect, toggleCutinCostCard, isEncore, setIsEncore } = p;
   // ベット宣言でコストが置換される札（WX17-019《青×0》/ WD20-007《緑×0》）の置換後コスト。
   const betReplacedCostOf = (card: { CardNum: string; CardName?: string; Cost: string }): string | null =>
     computeCostReplacement(card, my, battleCardMap, { oppState: op, cardCostReplacements: my.card_cost_replacements, isBetting: true },
@@ -136,11 +135,7 @@ export function CutinModal(p: CutinModalProps) {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10,
                         padding: '8px 12px', borderRadius: 8, border: C.borderUI,
                         backgroundColor: C.bgButton }}>
-                        <img src={spellCard.ImgURL} alt={spellCard.CardName}
-                          onClick={() => setCutinSpellZoomed(true)}
-                          onTouchEnd={e => { e.preventDefault(); setCutinSpellZoomed(true); }}
-                          style={{ width: 44, height: 62, objectFit: 'cover', borderRadius: 4, flexShrink: 0, cursor: 'pointer' }}
-                          onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                        <CardThumb card={spellCard} tapZoom style={{ width: 44, height: 62, borderRadius: 4, flexShrink: 0 }} />
                         <div>
                           <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>{spellCard.CardName}</p>
                           <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>{spellCard.Timing}</p>
@@ -425,9 +420,6 @@ export function CutinModal(p: CutinModalProps) {
                             // 他の支払いモーダル（`spellcost-energy-{i}` / `optcost-energy-{i}`）と綴りを揃える
                             // ＝カットイン窓の支払いを実機ドライバから選べるようにする（§5.3 `O-117` の `b21*`）。
                             <div key={i} data-testid={`cutincost-energy-${i}`} title={energyPayEntryLabel(payEntry, battleCardMap) ?? undefined} onClick={() => toggleCutinCostCard(i)}
-                              onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(card?.ImgURL ?? null); }, 500); }}
-                              onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                              onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                               onContextMenu={e => e.preventDefault()}
                               style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
                                 overflow: 'hidden', cursor: 'pointer', flexShrink: 0,

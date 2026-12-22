@@ -59,7 +59,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
   const [repeatChoiceCounts, setRepeatChoiceCounts] = useState<Record<string, number>>({});
   /** `ALLOCATE_POWER`（§5.3 `O-140`）の下書き配分（cardNum → 絶対値。符号は total 側が持つ）。 */
   const [allocDraft, setAllocDraft] = useState<Record<string, number>>({});
-  const { bs, user, my, op, loading, battleCardMap, pickLongPressTimer, setExpandedPickImgUrl , myEnergyPayPool } = p.ctx;
+  const { bs, user, my, op, loading, battleCardMap , myEnergyPayPool } = p.ctx;
   const { effectSelectedNums, setEffectSelectedNums, selectedOptCost, setSelectedOptCost, selectedMultiChoiceIds, setSelectedMultiChoiceIds, lookReorderOrder, setLookReorderOrder, lookReorderTrash, setLookReorderTrash, lookReorderBottom, setLookReorderBottom, rearrangeSlots, setRearrangeSlots, handleEffectInteraction, handleSelectZoneForEffect, handleSelectSigniZoneForEffect, handleSelectVirusZoneForEffect, handleRearrangeSigniConfirm, handleAllocatePowerConfirm } = p;
   return (
     <>
@@ -383,13 +383,6 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         <div
                           data-testid={selectable ? `pick-${candIdx}` : undefined}
                           data-card-num={selectable ? cardNum : undefined}
-                          onPointerDown={() => {
-                            pickLongPressTimer.current = setTimeout(() => {
-                              setExpandedPickImgUrl(c?.ImgURL ?? null);
-                            }, 500);
-                          }}
-                          onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                          onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                           onContextMenu={e => e.preventDefault()}
                           onClick={() => {
                             if (!selectable) return;
@@ -527,8 +520,6 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               cardMap={battleCardMap}
               loading={loading}
               onConfirm={id => handleEffectInteraction([id])}
-              pickLongPressTimer={pickLongPressTimer}
-              setExpandedPickImgUrl={setExpandedPickImgUrl}
             />
           );
         }

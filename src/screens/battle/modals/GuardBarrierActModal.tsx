@@ -16,7 +16,7 @@ interface GuardBarrierActModalProps {
 }
 
 export function GuardBarrierActModal(p: GuardBarrierActModalProps) {
-  const { my, loading, battleCardMap, effectsMap, pickLongPressTimer, setExpandedPickImgUrl } = p.ctx;
+  const { my, loading, battleCardMap, effectsMap } = p.ctx;
   const { pendingGuardBarrierAct, setPendingGuardBarrierAct, selectedBarrierGuardCard, setSelectedBarrierGuardCard, executeGuardBarrierAct } = p;
   return (
     <>
@@ -53,9 +53,6 @@ export function GuardBarrierActModal(p: GuardBarrierActModalProps) {
                 return (
                   <div key={i}
                     onClick={() => isGuard && setSelectedBarrierGuardCard(isSel ? null : i)}
-                    onPointerDown={() => { pickLongPressTimer.current = setTimeout(() => { setExpandedPickImgUrl(c?.ImgURL ?? null); }, 500); }}
-                    onPointerUp={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
-                    onPointerLeave={() => { if (pickLongPressTimer.current) { clearTimeout(pickLongPressTimer.current); pickLongPressTimer.current = null; } }}
                     onContextMenu={e => e.preventDefault()}
                     style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
                       overflow: 'hidden', cursor: isGuard ? 'pointer' : 'default', flexShrink: 0,

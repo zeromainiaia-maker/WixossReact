@@ -12,6 +12,7 @@ import { reduceBattle } from './controller/battleController';
 import type { BattlePersist } from './controller/persist';
 import type { useBattleSession } from './hooks/useBattleSession';
 import { MulliganCard } from './MulliganCard';
+import { PickZoomHost } from './modals/CardThumb';
 import { applyMulligan } from './mulligan';
 import { deckLrigSetupProblem, lrigRolesOfRow, DECK_LRIG_SETUP_PROBLEM_JA } from '../../utils/deckLrigSetup';
 
@@ -263,8 +264,9 @@ const setupLeaveConfirmModal = showSetupLeaveConfirm && (
           {iAmFirst ? '先攻' : '後攻'}
         </p>
         <p style={{ color: C.textDim, margin: 0, fontSize: 12, textAlign: 'center', flexShrink: 0 }}>
-          タップで選択（戻す）/ 長押しで拡大
+          タップで選択（戻す）/ 右上のボタンで拡大
         </p>
+        <PickZoomHost />
         {/* カード画像グリッド */}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center', flexShrink: 0 }}>
           {myState.hand.map((cardNum, i) => (

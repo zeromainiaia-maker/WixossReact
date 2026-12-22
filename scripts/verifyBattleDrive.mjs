@@ -72318,6 +72318,53 @@ scenarios.r954PickZoom = {
 };
 order.push('r954PickZoom');
 
+// ── 2026-12-22（v0.955）＝ライフバースト確認・スペルカットイン・マリガンも同じ拡大表示／長押しは廃止 ──
+scenarios.r955ZoomEverywhere = {
+  title: 'v0.955 ライフバースト確認・スペルカットイン・マリガンのカードも同じ拡大表示／長押しでは何も出ない',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [null, null, null], 'field.check': 'WX02-025#lb1', hand: ['WX15-035#h1', 'WD05-010#h2', 'WD05-012#h3'], energy: [], trash: [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'field.check': null, hand: [], trash: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    const detail = page.getByTestId('card-detail-modal');
+    const ng = [];
+    const zoom = async (label, target, shot) => {
+      if (!(await target.waitFor({ timeout: 10000 }).then(() => true).catch(() => false))) { ng.push(`🔴${label}に拡大の入口が無い`); return; }
+      await page.screenshot({ path: `scratchpad-verify/r955-${shot}.png` });
+      await target.click();
+      await page.waitForTimeout(400);
+      if (await detail.count() !== 1) { ng.push(`🔴${label}が開かない`); return; }
+      if (!(await detail.evaluate(el => el.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2))))) ng.push(`🔴${label}が裏に出た`);
+      await detail.click({ position: { x: 200, y: 400 } });
+      await page.waitForTimeout(400);
+      if (await detail.count()) ng.push(`🔴${label}が閉じない`);
+    };
+    await zoom('ライフバースト確認', page.getByTestId('card-zoom-tap').first(), 'burst');
+    await H.patchPlayerState('host', { 'field.check': null });
+    await H.repatchTop({ pending_spell: { caster_id: CPU_PLAYER_ID, card_num: 'WD23-044-EA#9' } });
+    await page.getByText('相手がスペルを発動しました').first().waitFor({ timeout: 10000 }).catch(() => ng.push('🔴カットイン画面が出ない'));
+    await zoom('スペルカットイン', page.getByTestId('card-zoom-tap').first(), 'cutin');
+    await H.repatchTop({ pending_spell: null, effect_stack: null, pending_effect: null, global_phase: 'SETUP', setup_phase: 'MULLIGAN', host_mulligan_done: false, guest_mulligan_done: true });
+    const card = page.getByTestId('mulligan-card').first();
+    await zoom('マリガン', card.getByTestId('card-zoom-btn'), 'mulligan');
+    const picked = async () => (await card.innerText()).includes('戻す');
+    if (await picked()) ng.push('🔴拡大しただけで戻す札に選ばれた');
+    await card.click({ delay: 900 });   // 長押し＝拡大は出ない（ふつうのタップとして選ばれる）
+    await page.waitForTimeout(300);
+    if (await detail.count()) ng.push('🔴長押しで拡大が出た');
+    if (!(await picked())) ng.push('🔴押しても選べない');
+    await card.click();
+    await page.waitForTimeout(200);
+    if (await picked()) ng.push('🔴もう一度押しても外れない');
+    // 後始末を兼ねて画面から PLAYING へ戻す（ルームを使い回すため）。
+    await page.getByRole('button', { name: 'このままでOK' }).click();
+    if (!(await card.waitFor({ state: 'detached', timeout: 15000 }).then(() => true).catch(() => false))) ng.push('🔴マリガンが終わらない');
+    return ng.length ? { pass: false, detail: ng.join('／') } : { pass: true, detail: 'ライフバースト確認・カットイン・マリガンで同じ拡大表示／長押しでは出ない' };
+  },
+};
+order.push('r955ZoomEverywhere');
+
 // ── 2026-12-22（v0.953）＝相手の場のゾーン選びは盤面と同じ左右・【シード】【マジックボックス】の下敷き・遅延の効果の見出し ──
 scenarios.r953ZoneSides = {
   title: 'v0.953 ゾーン選びの左右（相手／自分）・シードとマジックボックスの下敷き・遅延トリガーの見出し',

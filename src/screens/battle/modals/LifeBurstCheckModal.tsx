@@ -1,9 +1,9 @@
-// ライフバースト確認（自分のチェックゾーン）＋カード拡大＋相手クラッシュ確認（読み取り専用）。BattleScreen.tsx から Stage 1 で抽出。
-import type { Dispatch, SetStateAction } from 'react';
+// ライフバースト確認（自分のチェックゾーン）＋相手クラッシュ確認（読み取り専用）。BattleScreen.tsx から Stage 1 で抽出。
 import { createPortal } from 'react-dom';
 import type { PlayerState } from '../../../types';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
+import { CardThumb } from './CardThumb';
 import { lifeBurstSuppressedByTurnFlag } from '../lifeBurstSuppress';
 
 interface LifeBurstCheckModalProps {
@@ -12,16 +12,12 @@ interface LifeBurstCheckModalProps {
   /** 「このシグニによってクラッシュされた…LBは発動しない」の CONTINUOUS 用法（§6.4・WXEX1-32）。 */
   crashSourceSuppressActive: boolean;
   matchesAllZoneBurstGrant: (cardNum: string, ownerState: PlayerState) => boolean;
-  burstCardZoomed: boolean;
-  setBurstCardZoomed: Dispatch<SetStateAction<boolean>>;
-  opCheckCardZoomed: boolean;
-  setOpCheckCardZoomed: Dispatch<SetStateAction<boolean>>;
   handleLifeBurstResponse: (activate: boolean, targetCardNum?: string) => void;
 }
 
 export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
   const { my, op, loading, battleCardMap, effectsMap } = p.ctx;
-  const { eichiSuppressActive, crashSourceSuppressActive, matchesAllZoneBurstGrant, burstCardZoomed, setBurstCardZoomed, opCheckCardZoomed, setOpCheckCardZoomed, handleLifeBurstResponse } = p;
+  const { eichiSuppressActive, crashSourceSuppressActive, matchesAllZoneBurstGrant, handleLifeBurstResponse } = p;
   return (
     <>
       {/* ライフバースト確認（自分のチェックゾーンにカードがある場合）
@@ -71,12 +67,7 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                       }}>
                         {card ? (
                           <>
-                            <img src={card.ImgURL} alt={card.CardName}
-                              onClick={() => setBurstCardZoomed(true)}
-                              style={{ width: 72, height: 100, objectFit: 'cover', borderRadius: 6,
-                                boxShadow: hasBurst ? `0 0 12px ${C.accent}` : 'none',
-                                cursor: 'pointer' }}
-                              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                            <CardThumb card={card} tapZoom style={{ width: 72, height: 100, borderRadius: 6, boxShadow: hasBurst ? `0 0 12px ${C.accent}` : 'none' }} />
                             <p style={{ color: C.textSub, fontSize: 11, fontWeight: 'bold', margin: 0 }}>
                               {card.CardName}
                             </p>
@@ -135,46 +126,6 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
         document.body,
       )}
 
-      {/* ライフクロスクラッシュ カード拡大 */}
-      {burstCardZoomed && my.field.check && (() => {
-        const zCard = battleCardMap.get(my.field.check);
-        if (!zCard) return null;
-        return createPortal(
-          <div
-            onClick={() => setBurstCardZoomed(false)}
-            onTouchEnd={e => { e.preventDefault(); setBurstCardZoomed(false); }}
-            style={{ position: 'fixed', inset: 0, zIndex: 5000,
-              backgroundColor: 'rgba(0,0,0,0.85)',
-              display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-            <img src={zCard.ImgURL} alt={zCard.CardName} draggable={false}
-              style={{ maxWidth: '80vw', maxHeight: '70vh', borderRadius: 10, objectFit: 'contain' }}
-              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
-            <span style={{ color: C.textFaint, fontSize: 12 }}>タップで閉じる</span>
-          </div>,
-          document.body,
-        );
-      })()}
-
-      {/* 相手ライフクロスクラッシュ カード拡大 */}
-      {opCheckCardZoomed && op.field.check && (() => {
-        const zCard = battleCardMap.get(op.field.check);
-        if (!zCard) return null;
-        return createPortal(
-          <div
-            onClick={() => setOpCheckCardZoomed(false)}
-            onTouchEnd={e => { e.preventDefault(); setOpCheckCardZoomed(false); }}
-            style={{ position: 'fixed', inset: 0, zIndex: 5000,
-              backgroundColor: 'rgba(0,0,0,0.85)',
-              display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16 }}>
-            <img src={zCard.ImgURL} alt={zCard.CardName} draggable={false}
-              style={{ maxWidth: '80vw', maxHeight: '70vh', borderRadius: 10, objectFit: 'contain' }}
-              onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
-            <span style={{ color: C.textFaint, fontSize: 12 }}>タップで閉じる</span>
-          </div>,
-          document.body,
-        );
-      })()}
-
       {/* 相手のライフクロスクラッシュ確認（攻撃側・読み取り専用） */}
       {!my.field.check && op.field.check && createPortal(
         <div style={{
@@ -198,12 +149,7 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                   </p>
                   {checkCard ? (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                      <img src={checkCard.ImgURL} alt={checkCard.CardName}
-                        onClick={() => setOpCheckCardZoomed(true)}
-                        onTouchEnd={e => { e.preventDefault(); setOpCheckCardZoomed(true); }}
-                        style={{ width: 80, height: 112, objectFit: 'cover', borderRadius: 6,
-                          boxShadow: hasBurst ? `0 0 14px ${C.accent}` : 'none', cursor: 'pointer' }}
-                        onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
+                      <CardThumb card={checkCard} tapZoom style={{ width: 80, height: 112, borderRadius: 6, boxShadow: hasBurst ? `0 0 14px ${C.accent}` : 'none' }} />
                       <p style={{ color: C.textSub, fontSize: 13, fontWeight: 'bold', margin: 0 }}>
                         {checkCard.CardName}
                       </p>

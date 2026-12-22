@@ -1,5 +1,5 @@
 // 小型UIドメインの束（Stage2: useState 11本を useReducer へ純移動）。
-// リムーブ／ガード応答（バリア【起】・G154回避）／エンド手札捨て／拡大表示 の4ドメインを1ファイルに同居。
+// リムーブ／ガード応答（バリア【起】・G154回避）／エンド手札捨て の3ドメインを1ファイルに同居。
 import { useDomainState } from './useDomainState';
 
 // リムーブ（RemoveZoneModal）
@@ -106,22 +106,5 @@ export function useEndDiscard() {
     openRefreshEndDiscard: (count: number) => patch({ pendingEndDiscard: count, selectedEndDiscard: new Set(), refreshEndDiscard: true }),
     /** エンド手札捨てUIを閉じる */
     closeEndDiscard: () => patch({ pendingEndDiscard: null, selectedEndDiscard: new Set(), refreshEndDiscard: false }),
-  };
-}
-
-// カード拡大表示（ライフバースト確認・相手ライフクラッシュ・スペルカットイン）
-export interface ZoomOverlaysState {
-  burstCardZoomed: boolean;
-  opCheckCardZoomed: boolean; // 相手ライフクラッシュ拡大
-  cutinSpellZoomed: boolean;  // スペルカットイン画面の拡大
-}
-
-export function useZoomOverlays() {
-  const [state, set] = useDomainState<ZoomOverlaysState>({ burstCardZoomed: false, opCheckCardZoomed: false, cutinSpellZoomed: false });
-  return {
-    ...state,
-    setBurstCardZoomed: set.burstCardZoomed,
-    setOpCheckCardZoomed: set.opCheckCardZoomed,
-    setCutinSpellZoomed: set.cutinSpellZoomed,
   };
 }

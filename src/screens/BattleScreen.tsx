@@ -118,7 +118,7 @@ import {useSigniActivated} from './battle/hooks/useSigniActivated';
 import {useActivatedModals} from './battle/hooks/useActivatedModals';
 import {useCutin} from './battle/hooks/useCutin';
 import {useEffectInteraction} from './battle/hooks/useEffectInteraction';
-import {useRemoveZone, useGuardResponses, useEndDiscard, useZoomOverlays} from './battle/hooks/useMiscBattleUI';
+import {useRemoveZone, useGuardResponses, useEndDiscard} from './battle/hooks/useMiscBattleUI';
 import {useBattleSession, DECK_DATA_COLUMNS} from './battle/hooks/useBattleSession';
 import {useBattleLog} from './battle/hooks/useBattleLog';
 import {useGameStartSetup, useSigniSummonFlow} from './battle/hooks/useSetupFlow';
@@ -324,23 +324,17 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   } = useAssistModals();
   // ライフクロスクラッシュ時のカード拡大
   // エンドフェイズ手札捨て選択UI
-  // エンドフェイズ手札捨て／カード拡大表示
   const {
     pendingEndDiscard, selectedEndDiscard, setSelectedEndDiscard,
     openEndDiscard, closeEndDiscard, refreshEndDiscard, openRefreshEndDiscard,
   } = useEndDiscard();
-  const {
-    burstCardZoomed, setBurstCardZoomed, opCheckCardZoomed, setOpCheckCardZoomed,
-    cutinSpellZoomed, setCutinSpellZoomed,
-  } = useZoomOverlays();
   // 効果インタラクション：SELECT_TARGET / SEARCH / CHOOSE / LOOK_AND_REORDER / スタック整列
   const {
     effectSelectedNums, setEffectSelectedNums, rearrangeSlots, setRearrangeSlots,
-    expandedPickImgUrl, setExpandedPickImgUrl, stackOrderIds, setStackOrderIds,
+    stackOrderIds, setStackOrderIds,
     lookReorderOrder, setLookReorderOrder, lookReorderTrash, setLookReorderTrash,
     lookReorderBottom, setLookReorderBottom, selectedMultiChoiceIds, setSelectedMultiChoiceIds,
   } = useEffectInteraction();
-  const pickLongPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // バトルログUI（展開トグル・ログ配列・自動スクロール ref）
   const [battleSettings] = useState(readBattleSettings);
   const { logExpanded, setLogExpanded, battleLogs, setBattleLogs, logScrollRef } = useBattleLog();
@@ -4235,7 +4229,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     }
   };
 
-  const modalCtx: BattleModalCtx = { bs, user, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, pickLongPressTimer, setExpandedPickImgUrl, activeCostMods, myEnergyExtraColors, myEnergyPayPool, myEnergyTrashSubInfo, myWholeEnergySubstitutes, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked, specificCardCostReductions, myArtsPayerCtx };
+  const modalCtx: BattleModalCtx = { bs, user, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, activeCostMods, myEnergyExtraColors, myEnergyPayPool, myEnergyTrashSubInfo, myWholeEnergySubstitutes, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked, specificCardCostReductions, myArtsPayerCtx };
 
   return (
     <div style={{ height: '100vh', backgroundColor: C.bgApp, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
@@ -4300,10 +4294,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         onPay={resolveAttackHandDiscardPayment} onCancel={closeAttackHandDiscardPayment} />
 
       {/* スペルカットイン カード拡大＋スペル発動待機中（発動側） */}
-      <SpellCutinOverlays ctx={modalCtx} cutinSpellZoomed={cutinSpellZoomed} setCutinSpellZoomed={setCutinSpellZoomed} />
+      <SpellCutinOverlays ctx={modalCtx} />
 
       {/* スペルカットインポップアップ（相手のスペル発動中に表示） */}
-      <CutinModal ctx={modalCtx} isEncore={isEncore} setIsEncore={setIsEncore} pendingCutinCard={pendingCutinCard} setPendingCutinCard={setPendingCutinCard} selectedCutinCost={selectedCutinCost} setSelectedCutinCost={setSelectedCutinCost} selectedCutinExceed={selectedCutinExceed} setSelectedCutinExceed={setSelectedCutinExceed} selectedCutinUnderTrash={selectedCutinUnderTrash} setSelectedCutinUnderTrash={setSelectedCutinUnderTrash} cutinBetAmount={cutinBetAmount} setCutinBetAmount={setCutinBetAmount} setCutinSpellZoomed={setCutinSpellZoomed} cutinCandidates={cutinCandidates} handleCutinPass={handleCutinPass} handleCutinUse={handleCutinUse} handleResonaCutinSelect={candidate => {
+      <CutinModal ctx={modalCtx} isEncore={isEncore} setIsEncore={setIsEncore} pendingCutinCard={pendingCutinCard} setPendingCutinCard={setPendingCutinCard} selectedCutinCost={selectedCutinCost} setSelectedCutinCost={setSelectedCutinCost} selectedCutinExceed={selectedCutinExceed} setSelectedCutinExceed={setSelectedCutinExceed} selectedCutinUnderTrash={selectedCutinUnderTrash} setSelectedCutinUnderTrash={setSelectedCutinUnderTrash} cutinBetAmount={cutinBetAmount} setCutinBetAmount={setCutinBetAmount} cutinCandidates={cutinCandidates} handleCutinPass={handleCutinPass} handleCutinUse={handleCutinUse} handleResonaCutinSelect={candidate => {
         if (candidate.kind !== 'resona') return;
         setPendingCutinCard(null);
         setSelectedResonaPayment([]);
@@ -4322,7 +4316,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       <LifeCrashReplaceModal ctx={modalCtx} handleLifeCrashReplaceChoice={handleLifeCrashReplaceChoice} />
 
       {/* ライフバースト確認＋カード拡大＋相手クラッシュ確認 */}
-      <LifeBurstCheckModal ctx={modalCtx} eichiSuppressActive={eichiSuppressActive} crashSourceSuppressActive={crashSourceSuppressActive} matchesAllZoneBurstGrant={matchesAllZoneBurstGrant} burstCardZoomed={burstCardZoomed} setBurstCardZoomed={setBurstCardZoomed} opCheckCardZoomed={opCheckCardZoomed} setOpCheckCardZoomed={setOpCheckCardZoomed} handleLifeBurstResponse={handleLifeBurstResponse} />
+      <LifeBurstCheckModal ctx={modalCtx} eichiSuppressActive={eichiSuppressActive} crashSourceSuppressActive={crashSourceSuppressActive} matchesAllZoneBurstGrant={matchesAllZoneBurstGrant} handleLifeBurstResponse={handleLifeBurstResponse} />
 
       {/* ガード応答ダイアログ（自分が攻撃されたとき・バースト処理中は非表示） */}
       <GuardResponseDialog ctx={modalCtx} contBlocked={contBlocked} myHandGuardClasses={myHandGuardClasses} isHost={isHost} performGuardResponse={performGuardResponse} handleGuardResponse={handleGuardResponse} handleGuardWithEnergyAlternative={handleGuardWithEnergyAlternative} handleGuardWithClassHandAlternative={handleGuardWithClassHandAlternative} handleGuardWithHandAlternative={handleGuardWithHandAlternative} handleGuardWithCollabAlternative={handleGuardWithCollabAlternative} handleGuardWithEnergyAndGuardCard={handleGuardWithEnergyAndGuardCard} handleGuardWithLoseAbility={handleGuardWithLoseAbility} handleGuardWithTrashSelfSigni={handleGuardWithTrashSelfSigni} />
@@ -4548,9 +4542,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       {/* ===== 効果インタラクション モーダル ===== */}
       <EffectInteractionModal ctx={modalCtx} effectSelectedNums={effectSelectedNums} setEffectSelectedNums={setEffectSelectedNums} selectedOptCost={selectedOptCost} setSelectedOptCost={setSelectedOptCost} selectedMultiChoiceIds={selectedMultiChoiceIds} setSelectedMultiChoiceIds={setSelectedMultiChoiceIds} lookReorderOrder={lookReorderOrder} setLookReorderOrder={setLookReorderOrder} lookReorderTrash={lookReorderTrash} setLookReorderTrash={setLookReorderTrash} lookReorderBottom={lookReorderBottom} setLookReorderBottom={setLookReorderBottom} rearrangeSlots={rearrangeSlots} setRearrangeSlots={setRearrangeSlots} handleEffectInteraction={handleEffectInteraction} handleSelectZoneForEffect={handleSelectZoneForEffect} handleSelectSigniZoneForEffect={handleSelectSigniZoneForEffect} handleSelectVirusZoneForEffect={handleSelectVirusZoneForEffect} handleRearrangeSigniConfirm={handleRearrangeSigniConfirm} handleAllocatePowerConfirm={handleAllocatePowerConfirm} />
 
-      {/* ===== 観戦表示＋長押し拡大＋終了ボタン ===== */}
+      {/* ===== 観戦表示＋終了ボタン ===== */}
       <RefreshNoticeModal kind={refreshNotice} onClose={() => setRefreshNotice(null)} />
-      <SystemOverlays ctx={modalCtx} expandedPickImgUrl={expandedPickImgUrl} setShowEndConfirm={setShowEndConfirm}
+      <SystemOverlays ctx={modalCtx} setShowEndConfirm={setShowEndConfirm}
         onDebug={debugMode ? () => setShowDebug(true) : undefined} />
       {debugMode && <DebugActionsModal open={showDebug} onClose={() => setShowDebug(false)} my={my} cardMap={battleCardMap}
         allCards={debugPoolCards ?? cards} busy={loading} onApply={(id, pick, declared) => { void handleDebugAction(id, pick, declared); }} />}

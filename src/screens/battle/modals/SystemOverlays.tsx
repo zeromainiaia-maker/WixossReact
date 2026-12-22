@@ -1,4 +1,4 @@
-// 相手のLOOK_AND_REORDER 観戦表示＋長押し拡大オーバーレイ＋終了ボタン（常時固定）。BattleScreen.tsx から Stage 1 で抽出。
+// 相手のLOOK_AND_REORDER 観戦表示＋終了ボタン（常時固定）。BattleScreen.tsx から Stage 1 で抽出。
 import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
@@ -9,15 +9,14 @@ import { CardThumb } from './CardThumb';
 
 interface SystemOverlaysProps {
   ctx: BattleModalCtx;
-  expandedPickImgUrl: string | null;
   setShowEndConfirm: Dispatch<SetStateAction<boolean>>;
   /** 🆕2026-12-15＝デバッグ対戦だけ＝↺ の左に「デバッグ用」ボタンを出す。 */
   onDebug?: () => void;
 }
 
 export function SystemOverlays(p: SystemOverlaysProps) {
-  const { bs, user, battleCardMap, setExpandedPickImgUrl } = p.ctx;
-  const { expandedPickImgUrl, setShowEndConfirm, onDebug } = p;
+  const { bs, user, battleCardMap } = p.ctx;
+  const { setShowEndConfirm, onDebug } = p;
   return (
     <>
       {/* 🆕2026-10-01＝**相手が効果の選択肢を選んでいる間の帯**（画面は塞がない）。
@@ -95,21 +94,6 @@ export function SystemOverlays(p: SystemOverlaysProps) {
           document.body,
         );
       })()}
-
-      {/* ===== 長押し拡大オーバーレイ（全モーダル共通） ===== */}
-      {expandedPickImgUrl && createPortal(
-        <div
-          onPointerDown={() => setExpandedPickImgUrl(null)}
-          style={{ position: 'fixed', inset: 0, zIndex: 9000,
-            backgroundColor: 'rgba(0,0,0,0.85)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-            cursor: 'pointer' }}>
-          <img src={expandedPickImgUrl} alt=""
-            draggable={false}
-            style={{ maxWidth: '85vw', maxHeight: '80vh', borderRadius: 8, objectFit: 'contain' }} />
-        </div>,
-        document.body,
-      )}
 
       {/* 終了ボタン（常に最前面に固定 — エラーで画面が固まっても操作できる） */}
       {createPortal(

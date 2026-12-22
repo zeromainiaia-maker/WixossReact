@@ -1,7 +1,7 @@
 // カード名の宣言の画面（2026-12-15）＝検索欄つきのカード画像の一覧。タップで選び、「決定」で宣言する。
 // 全カードからの宣言（`CHOOSE{namePool}`）と、engine が候補を作った宣言（`CHOOSE{nameDeclare}`）の両方がこれを使う。
 import { createPortal } from 'react-dom';
-import { useState, type MutableRefObject, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import { CardThumb } from './CardThumb';
@@ -23,8 +23,6 @@ interface Props {
   cardMap: Map<string, CardData>;
   loading: boolean;
   onConfirm: (submitId: string) => void;
-  pickLongPressTimer: MutableRefObject<ReturnType<typeof setTimeout> | null>;
-  setExpandedPickImgUrl: (url: string | null) => void;
 }
 
 export function DeclareNamePicker(p: Props) {
@@ -34,9 +32,6 @@ export function DeclareNamePicker(p: Props) {
   const selectedItem = items.find(i => i.submitId === selected) ?? null;
   const visibleItems = items.filter(i => i.visible);
   const otherItems = items.filter(i => !i.visible);
-  const clearTimer = () => {
-    if (p.pickLongPressTimer.current) { clearTimeout(p.pickLongPressTimer.current); p.pickLongPressTimer.current = null; }
-  };
 
   const tile = (item: DeclareNameItem) => {
     const card = item.cardNum ? p.cardMap.get(item.cardNum) : undefined;
@@ -46,11 +41,6 @@ export function DeclareNamePicker(p: Props) {
         <div
           data-testid={`declare-name-opt-${item.name}`}
           data-card-num={item.cardNum}
-          onPointerDown={() => {
-            p.pickLongPressTimer.current = setTimeout(() => p.setExpandedPickImgUrl(card?.ImgURL ?? null), 500);
-          }}
-          onPointerUp={clearTimer}
-          onPointerLeave={clearTimer}
           onContextMenu={e => e.preventDefault()}
           onClick={() => setSelected(prev => prev === item.submitId ? null : item.submitId)}
           style={{ position: 'relative', width: 60, height: 84, borderRadius: 4, overflow: 'hidden', flexShrink: 0,
