@@ -1,15 +1,14 @@
-import { perCardLossOf } from '../../../engine/abilityStamps';
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
-import { aliveKeywordGrants, gainsEnergyToDeckBottom, collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
+import { aliveKeywordGrants, gainsEnergyToDeckBottom, collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, settleContinuousLrigLoss, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
 import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
 import { acceCardsAt } from '../../../utils/acce';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectBanishTriggers as pureCollectBanishTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectPowerZeroTriggers as pureCollectPowerZeroTriggers, collectRefreshTriggers as pureCollectRefreshTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers } from '../../../engine/triggerCollect';
-import type { EffectStack, PlayerState, StackEntry } from '../../../types';
+import type { BanishDestination, EffectStack, PlayerState, StackEntry } from '../../../types';
 import { detectNewlyDowned } from '../../../engine/boardDiff';
 import { recordEnergyPlacements } from '../../../engine/energyPlacement';
 import { resonaLeaveDestination } from '../../../engine/resonaZone';
-import { hasBanishResist, hasKeyword } from '../../../utils/keywords';
+import { hasBanishResist } from '../../../utils/keywords';
 import { consumeOnceDelayedTriggers } from '../delayedTrigger';
 import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurnEnd';
 import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from '../cpuHandLimit';
@@ -19,6 +18,7 @@ import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestri
 import { resolveLrigAttackContinuation } from '../attackNegation';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle, type PlayerStateKey } from './battleController';
+import { BANISH_DESTINATION_SHORT, battleBanishDestinationOptions, cpuPickBanishDestination } from '../battleBanishDestination';
 import type { PerformCtx } from './performCtx';
 import { acAll } from '../../../engine/effectConditions';
 import { withLogActor } from '../logPerspective';
@@ -245,8 +245,11 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     const allTriggers: StackEntry[] = [];
     // 🆕2026-12-06＝ルール処理のバニッシュは**同時**＝誘発は全部を場から離してから集める（同時に離れた見張り役も誘発する）。
     const leftP0: LeftByRule[] = [];
+    // 🆕2026-12-22（§5.3 `O-607`）＝持ち主に行き先を問うなら、このパスは何も書かない（ログも出さない）＝ログはまとめて出す。
+    const logsP0: string[] = [];
+    let askP0: { ownerIsHost: boolean; victimNum: string; options: BanishDestination[] } | null = null;
 
-    for (const ownerIsHost of [true, false]) {
+    ownersP0: for (const ownerIsHost of [true, false]) {
       const ownerId = ownerIsHost ? bs.host_id : bs.guest_id;
       const ownerState = ownerIsHost ? hostState : guestState;
       const opStateP02 = ownerIsHost ? guestState : hostState;
@@ -274,7 +277,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           if (shieldP0) {
             const shielded = consumeBanishPreventShield(currentOwner, shieldP0);
             if (ownerIsHost) hostState = shielded; else guestState = shielded;
-            appendBattleLogs([withLogActor(`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だがバニッシュされず、${battleCardMap.get(shieldP0.src)?.CardName ?? shieldP0.src}はこの能力を失う`, ownerIsHost ? 'host' : 'guest')]);
+            logsP0.push(withLogActor(`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だがバニッシュされず、${battleCardMap.get(shieldP0.src)?.CardName ?? shieldP0.src}はこの能力を失う`, ownerIsHost ? 'host' : 'guest'));
             continue;
           }
         }
@@ -290,20 +293,17 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
           if (subP0.replaced) {
             if (ownerIsHost) { hostState = subP0.victimState; guestState = subP0.victimOppState; }
             else { guestState = subP0.victimState; hostState = subP0.victimOppState; }
-            appendBattleLogs((subP0.logs.length ? subP0.logs : [`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だが、場を離れる代わりの処理を行った`]).map(l => withLogActor(l, ownerIsHost ? 'host' : 'guest')));
+            logsP0.push(...(subP0.logs.length ? subP0.logs : [`${battleCardMap.get(topNum)?.CardName ?? topNum}はパワー0以下だが、場を離れる代わりの処理を行った`]).map(l => withLogActor(l, ownerIsHost ? 'host' : 'guest')));
             continue;
           }
         }
         const removed = removeFromField(topNum, currentOwner);
         const opState = ownerIsHost ? guestState : hostState;
         const opIsOwnerTurnP0 = ownerIsHost ? !isMyTurnLocal : isMyTurnLocal;
-        // パワー0バニッシュ: 相手の同ゾーンシグニがシュートを持つ場合もトラッシュへ
+        // 🔴2026-12-22（§5.3 `O-607` の作業中に発見）＝旧は「相手の同じ列のシグニが【シュート】を持つ」だけでパワー0のバニッシュもトラッシュへ送っていた。
+        //   【シュート】は「【シュート】を持つシグニとの**バトルによって**バニッシュされる場合」＝ルール処理のバニッシュには掛からない。
         const dieZoneP0 = currentOwner.field.signi.findIndex(s => s?.at(-1) === topNum);
-        const opZoneSigniP0 = dieZoneP0 >= 0 ? opState.field.signi[dieZoneP0]?.at(-1) ?? null : null;
-        const opShootP0 = opZoneSigniP0 != null &&
-          hasKeyword(opZoneSigniP0, 'シュート', battleCardMap, opState.keyword_grants, undefined, opState.keyword_grants_until_opp_turn, undefined, opState.abilities_removed, undefined, { state: opState, loss: perCardLossOf(opState, opZoneSigniP0) });
         const redirectBanishP0 =
-          opShootP0 ||
           opState.banish_redirect === true ||
           // パワー0以下のシグニ→トラッシュ（所有者問わず。WX04-038-E1。どちらかのプレイヤーが設定）
           hostState.power0_banish_to_trash === true ||
@@ -339,7 +339,24 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         // OPP_SIGNI_ENERGY_TO_DECK_BOTTOM (WX25-CP1-003): エナの代わりにデッキの一番下へ
         const energyToBottomP0 = !redirectBanishP0 && !redirectBanishToHandP0 && !redirectBanishToExileP0
           && gainsEnergyToDeckBottom(currentOwner, opState, !opIsOwnerTurnP0, topNum, battleCardMap, effectsMap);
-        const withBanished: PlayerState = resonaDestP0 === 'lrig_deck'
+        // 🆕2026-12-22（§5.3 `O-607`）＝行き先の置換が2つ以上重なったら持ち主が選ぶ（CPU は自分に得なほう）。
+        const destOptsP0 = resonaDestP0 ? [] : battleBanishDestinationOptions({
+          trash: redirectBanishP0, hand: redirectBanishToHandP0, exile: opState.banish_redirect_to_exile === true,
+          deck_bottom: gainsEnergyToDeckBottom(currentOwner, opState, !opIsOwnerTurnP0, topNum, battleCardMap, effectsMap),
+        });
+        let destP0: BanishDestination | null = null;
+        if (destOptsP0.length > 1) {
+          const decidedP0 = currentOwner.banish_destination_choices?.[topNum];
+          if (decidedP0 && destOptsP0.includes(decidedP0)) destP0 = decidedP0;
+          else if (isCpuBattle && ownerId === CPU_PLAYER_ID) destP0 = cpuPickBanishDestination(destOptsP0);
+          else { askP0 = { ownerIsHost, victimNum: topNum, options: destOptsP0 }; break ownersP0; }
+        }
+        const withBanished: PlayerState = destP0
+          ? (destP0 === 'trash' ? { ...removed, trash: [...removed.trash, topNum] }
+            : destP0 === 'hand' ? { ...removed, hand: [...removed.hand, topNum] }
+            : destP0 === 'exile' ? { ...removed, excluded: [...(removed.excluded ?? []), topNum] }
+            : { ...removed, deck: [...removed.deck, topNum] })
+          : resonaDestP0 === 'lrig_deck'
           ? { ...removed, lrig_deck: [...removed.lrig_deck, topNum] }
           : resonaDestP0 === 'exile'
           ? { ...removed, excluded: [...(removed.excluded ?? []), topNum] }   // `R-45b`＝クラフトは除外
@@ -359,7 +376,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
                 : divertRestrictedEnergyPlacements(removed, recordEnergyPlacements({ ...removed, energy: [...removed.energy, topNum] }, [topNum], 'rule'), opState, effectsMap, battleCardMap).state;
         if (ownerIsHost) hostState = withBanished; else guestState = withBanished;
         const banishedName = battleCardMap.get(topNum)?.CardName ?? topNum;
-        appendBattleLogs([withLogActor(`${banishedName}はパワー0以下のためバニッシュ${resonaDestP0 === 'lrig_deck' ? '（レゾナ→ルリグデッキへ）' : resonaDestP0 === 'exile' ? '（クラフト→ゲームから除外）' : resonaDestP0 === 'lrig_trash' ? '（ルリグトラッシュへ）' : redirectBanishP0 ? '（トラッシュへ）' : redirectBanishToHandP0 ? '（手札へ）' : redirectBanishToExileP0 ? '（ゲームから除外）' : energyToBottomP0 ? '（エナ代替→デッキ下）' : ''}`, ownerIsHost ? 'host' : 'guest')]);
+        logsP0.push(withLogActor(`${banishedName}はパワー0以下のためバニッシュ${resonaDestP0 === 'lrig_deck' ? '（レゾナ→ルリグデッキへ）' : resonaDestP0 === 'exile' ? '（クラフト→ゲームから除外）' : resonaDestP0 === 'lrig_trash' ? '（ルリグトラッシュへ）' : destP0 ? `（${BANISH_DESTINATION_SHORT[destP0]}・持ち主が選択）` : redirectBanishP0 ? '（トラッシュへ）' : redirectBanishToHandP0 ? '（手札へ）' : redirectBanishToExileP0 ? '（ゲームから除外）' : energyToBottomP0 ? '（エナ代替→デッキ下）' : ''}`, ownerIsHost ? 'host' : 'guest'));
 
         leftP0.push({ num: topNum, ownerId, ownerIsHost, prev: currentOwner, zoneIdx: dieZoneP0, under: (currentOwner.field.signi[dieZoneP0] ?? []).slice(0, -1) });
       }
@@ -385,6 +402,17 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
 
     const changed = candidates.length > 0;
     if (!changed) return;
+    if (askP0) {
+      // 持ち主の選択を待つ（決まれば盤面が変わり、このルール処理がもう一度回る）。
+      lastBanishedKeyRef.current = '';
+      const key = askP0.ownerIsHost ? 'host_state' : 'guest_state';
+      const ownerSt = askP0.ownerIsHost ? bs.host_state : bs.guest_state;
+      if (ownerSt.pending_banish_destination) return;
+      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: key, myState: { ...ownerSt, pending_banish_destination: { victimNum: askP0.victimNum, options: askP0.options } } }));
+      appendBattleLogs([`${battleCardMap.get(askP0.victimNum)?.CardName ?? askP0.victimNum}のバニッシュの行き先の選択を待っています`]);
+      return;
+    }
+    if (logsP0.length > 0) appendBattleLogs(logsP0);
     setLoading(true);
     try {
       let newStack = bs.effect_stack as EffectStack | null;
@@ -407,6 +435,14 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     if (!bs || loading || bs.global_phase !== 'PLAYING') return;
     if (bs.effect_stack || bs.pending_effect) return;
     const hostIsActive = bs.active_user_id === bs.host_id;
+    // 🆕2026-12-22（§5.3 `O-606`）＝対戦相手の【常】によるセンタールリグの喪失を盤面へ写す（変わったときだけ書く＝書いたら次の盤面で続きを見る）。
+    if (battleCardMap.size > 0) {
+      const lossCL = settleContinuousLrigLoss(bs.host_state, bs.guest_state, hostIsActive, effectsMap, battleCardMap);
+      if (lossCL.changed) {
+        await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'host_state', myState: lossCL.host, opp: { key: 'guest_state', state: lossCL.guest } }));
+        return;
+      }
+    }
     const mutations = calcContinuousSigniMutations(
       bs.host_state, bs.guest_state, hostIsActive, effectsMap, battleCardMap,
     );

@@ -14,7 +14,7 @@
 | 4607 | 4576 | battle/growLogic.ts:388 | listGrowCandidates | `/かつ\|と/` |
 | 75 | 74 | battle/growLogic.ts:386 | listGrowCandidates | `/カード名に《([^》]+)》を含む/` |
 | 28 | 28 | battle/costs.ts:1492 | isMultiEna | `'：【マルチエナ】'` |
-| 26 | 26 | battle/lrigActivateGate.ts:200 | canActivateLrigEffect | `'【歌のカケラ】'` |
+| 26 | 26 | battle/lrigActivateGate.ts:201 | canActivateLrigEffect | `'【歌のカケラ】'` |
 | 11 | 11 | battle/pieceCutin.ts:23 | isTeamConditionPiece | `'【使用条件】【チーム】'` |
 | 5 | 5 | battle/growLogic.ts:351 | listGrowCandidates | `/このルリグは(.+?)の?ルリグにしかグロウできない/` |
 
@@ -22,6 +22,6 @@
 
 | 当たり | payload無 | 場所 | 関数 | 規則 |
 |---:|---:|---|---|---|
-| 12 | 12 | battle/controller/resolveSigniBattle.ts:1327 | resolvePendingSigniBattleFor | `'アタックできる'` |
+| 12 | 12 | battle/controller/resolveSigniBattle.ts:1389 | resolvePendingSigniBattleFor | `'アタックできる'` |
 | 1 | 1 | battle/controller/battleMaterials.ts:206 | buildAugmentedEffectsMap | `/そのルリグの【常】能力を得る/` |
-| 1 | 1 | battle/controller/resolveSigniBattle.ts:1327 | resolvePendingSigniBattleFor | `'シグニゾーンにもアタックする'` |
+| 1 | 1 | battle/controller/resolveSigniBattle.ts:1389 | resolvePendingSigniBattleFor | `'シグニゾーンにもアタックする'` |

@@ -62557,6 +62557,58 @@ scenarios.o604LrigRestrictionStays = {
   },
 };
 order.push('o605LrigGained', 'o605LrigGainedLost');
+
+// 🆕2026-12-22（§5.3 `O-607`・公式FAQ `WX25-CP1-003`）＝行き先の置換が重なったら持ち主が選ぶ（ここではパワー0のルール処理＝人間の窓を出す）。
+const O607_DB = { effectId: 'O607-DB', effectType: 'CONTINUOUS', action: { type: 'STUB', id: 'SELF_ENERGY_TO_DECK_BOTTOM' }, duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL', grantedAt: 1 };
+scenarios.o607PowerZeroDestModal = {
+  title: 'O-607 パワー0のバニッシュで「トラッシュ」と「デッキの一番下」が重なったら、持ち主が選べる（窓で選んだ行き先へ）',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD05-001#36501'], 'field.signi': [['WD05-013#36502'], null, null], 'field.signi_down': [false, false, false], 'field.check': null,
+      hand: [], energy: [], actions_done: [], temp_power_mods: [{ cardNum: 'WD05-013#36502', delta: -99000 }],
+      granted_effects: { 'WD05-013#36502': [O607_DB] },
+    },
+    guestSet: { 'field.lrig': ['WD03-001#36503'], 'field.signi': [null, null, null], 'field.check': null, hand: [], banish_redirect: true },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    let asked = null;
+    for (let i = 0; i < 16 && !asked; i++) { await page.waitForTimeout(500); asked = (await H.queryState())?.host?.pendingBanishDestination; }
+    const btn = page.getByTestId('banish-dest-deck_bottom');
+    const shown = await btn.count() > 0;
+    await page.screenshot({ path: 'scratchpad-verify/o607PowerZeroDestModal.png' });
+    if (shown) await btn.click().catch(() => {});
+    let fin;
+    for (let i = 0; i < 16; i++) { await page.waitForTimeout(500); fin = await H.queryState(); if (fin?.host?.deckBottom === 'WD05-013#36502') break; }
+    const onField = JSON.stringify(fin?.host?.fieldSigni ?? []).includes('WD05-013#36502');
+    return { pass: JSON.stringify(asked) === '["trash","deck_bottom"]' && shown && fin?.host?.deckBottom === 'WD05-013#36502' && !onField && !(fin?.host?.trashCards ?? []).includes('WD05-013#36502'),
+      detail: `問い=${JSON.stringify(asked)}（期待 trash,deck_bottom）／窓のボタン=${shown}／デッキの一番下=${fin?.host?.deckBottom}（期待 WD05-013#36502）／場に残る=${onField}` };
+  },
+};
+// 🆕2026-12-22（§5.3 `O-606`）＝相手のルリグが得た【常】「＜天使＞があるかぎり対戦相手のセンタールリグは能力を失う」（WXEX2-03）を盤面へ写す。
+const O606_SUB = { effectId: 'WXEX2-03-sub-E1', effectType: 'CONTINUOUS', activeCondition: { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ', story: '天使' } },
+  action: { type: 'REMOVE_ABILITIES', target: { type: 'LRIG', owner: 'opponent', count: 1 }, until: 'PERMANENT' }, duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL', grantedAt: 1 };
+for (const angel of [true, false]) {
+  const name = angel ? 'o606ContLrigLoss' : 'o606ContLrigLossNoAngel';
+  scenarios[name] = {
+    title: `O-606 相手の【常】によるセンタールリグの喪失を盤面へ写す${angel ? '' : '（対照＝条件の＜天使＞がいなければ写さない）'}`,
+    spec: {
+      hostSet: { 'field.lrig': ['WD05-001#36511'], 'field.signi': [null, null, null], 'field.check': null, hand: [], energy: [], actions_done: [] },
+      guestSet: { 'field.lrig': ['WXEX2-03#36512'], 'field.signi': [angel ? ['WX01-058#36513'] : null, null, null], 'field.check': null, hand: [],
+        granted_effects_until_opp_turn: {}, granted_effects: { 'WXEX2-03#36512': [O606_SUB] } },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) {
+      let fin;
+      for (let i = 0; i < 12; i++) { await page.waitForTimeout(500); fin = await H.queryState(); if (fin?.host?.lrigLostCont) break; }
+      const mark = (await page.getByTestId('my-lrig-slot-center').innerText()).replace(/\s+/g, ' ');
+      const want = angel ? 'WD05-001#36511' : null;
+      return { pass: (fin?.host?.lrigLostCont ?? null) === want && mark.includes('能力消去') === angel,
+        detail: `写し=${fin?.host?.lrigLostCont}（期待 ${want}）／印「${mark}」（能力消去 ${angel ? 'あり' : 'なし'}）` };
+    },
+  };
+}
+order.push('o607PowerZeroDestModal', 'o606ContLrigLoss', 'o606ContLrigLossNoAngel');
 order.push('o604SigniLostAttackBan', 'o604LrigLostAttackBan', 'o604LrigRestrictionStays');
 
 // 2026-12-20（報告 d63134b1・5d25e03e・a3c15151）＝デッキ作成で名前→フォーマット→センタールリグ／絞り込みの初期設定／キーはアシスト左右なし。
@@ -72627,6 +72679,8 @@ try {
         lifeCrashReplaceChoice: s.life_crash_replace_choice === undefined ? null
           : (s.life_crash_replace_choice.option?.label ?? 'none'),
         deckBottom: (s.deck ?? []).at(-1) ?? null, // 「代わりにデッキの一番下」系の置換確認用
+        pendingBanishDestination: s.pending_banish_destination?.options ?? null,   // 🆕O-607 バニッシュの行き先の問い
+        lrigLostCont: s.lrig_abilities_lost_cont?.lrig ?? null,                    // 🆕O-606 対戦相手の【常】によるセンタールリグの喪失の写し
         hastarliqZones: s.hastarliq_zones ?? [],   // V-79(B)：【ハスターリク】設置予約（発動で undefined へ）
         signiLeftThisAttackPhase: s.signi_left_field_this_attack_phase ?? [],   // V-79(D)：離場履歴（診断用）
       });

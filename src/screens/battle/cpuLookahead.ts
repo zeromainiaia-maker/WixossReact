@@ -8,6 +8,7 @@ import {
 } from '../../engine/effectExecutor';
 import type { ExecResult } from '../../engine/execUtils';
 import { cardOf } from '../../engine/execUtils';
+import { lrigStoreEffects } from '../../engine/grantedStore';
 import { crossSlotScore } from './cpuCrossSlot';
 import { checkActiveCondition, collectCrossStates, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
 import { onPlayOriginMatches } from '../../engine/triggerCollect';
@@ -136,7 +137,7 @@ function attackSpellCountOf(e: CardEffect): number {
 function lrigReattacks(st: PlayerState, effectsOf: (id: string) => readonly CardEffect[]): boolean {
   const top = st.field.lrig.at(-1);
   if (!top) return false;
-  const effs = [...effectsOf(top), ...(st.lrig_granted_auto_effects ?? []), ...(st.lrig_granted_auto_effects_until_opp_turn ?? [])];
+  const effs = [...effectsOf(top), ...lrigStoreEffects(st)];
   return effs.some(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_ATTACK_LRIG') && !acAll(e)
     && e.action.type === 'UP' && (e.action as { target?: { type?: string; owner?: string } }).target?.type === 'LRIG'
     && (e.action as { target?: { owner?: string } }).target?.owner === 'self'

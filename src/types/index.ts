@@ -175,6 +175,9 @@ export interface Room {
 }
 
 // BANISH_SUBSTITUTE (F-3) のオプション（engine の BanishSubstituteOption と同形・state永続用）
+/** 🆕2026-12-22（§5.3 `O-607`）＝バトルでバニッシュされるシグニの行き先（置換が重なったときに持ち主が選ぶ）。 */
+export type BanishDestination = 'trash' | 'deck_bottom' | 'hand' | 'exile';
+
 export type BanishSubstituteOptionState =
   | { kind: 'sacrifice'; sourceNum: string; sacrificeNum: string }
   | { kind: 'pay_cost'; sourceNum: string; costType: 'discardSpell' | 'trashStackSpell' | 'lifeCrash'; amount: number }
@@ -1975,6 +1978,11 @@ export interface PlayerState {
   turn_plant_down_count?: number;
   // OPP_LRIG_LOSE_ABILITY: このターン、このプレイヤーのルリグは能力を失う（相手がカットイン発動）
   lrig_abilities_disabled?: boolean;
+  /**
+   * 🆕2026-12-22（§5.3 `O-606`・`WXEX2-03`）＝**対戦相手の【常】で**センタールリグ（`lrig`）が能力を失っている（`t`＝喪失の時点・`ng`＝新たに得られない）。
+   * 盤面の写し＝ルール処理（`settleContinuousLrigLoss`）が毎回測り直して書く。読み手は `centerLrigAbilitiesLost`／`lrigLossOf`（直接読まない）。
+   */
+  lrig_abilities_lost_cont?: { lrig: string; t: number; ng: boolean };
   // 「**次の**対戦相手のターン終了時まで、対戦相手のセンタールリグ（とすべてのシグニ）は能力を失う」の予約
   // （`RemoveAbilitiesAction.alsoCenterLrig` × `until:'NEXT_TURN'|'UNTIL_OPP_TURN_END'`・段2 第45バッチ）。
   // ⚠`abilities_removed_next_turn` と同じ2スロット式＝turn-start で `lrig_abilities_disabled` へ昇格し、
@@ -2140,6 +2148,14 @@ export interface PlayerState {
   // 攻撃側のバトル解決はこのフラグが立つ間 victim バニッシュを保留し、防御側の決定（banish_substitute_choice）後に再開する。
   // options は collectBanishSubstitutes の BanishSubstituteOption[]（sacrifice=別シグニを犠牲 / pay_cost=コスト払いで victim を残す）。
   pending_banish_substitute?: { victimNum: string; options: BanishSubstituteOptionState[] };
+  /**
+   * 🆕2026-12-22（§5.3 `O-607`・公式FAQ `WX25-CP1-003`）＝バトルでバニッシュされるシグニの行き先の置換が重なった＝持ち主の選択待ち
+   *   （【シュート】のトラッシュ ×「代わりにデッキの一番下」など）。攻撃側のバトル解決は決定（`banish_destination_choice`）後に再入で再開する。
+   */
+  pending_banish_destination?: { victimNum: string; options: BanishDestination[] };
+  banish_destination_choice?: { victimNum: string; dest: BanishDestination };
+  /** 🆕`O-607`＝効果によるバニッシュの行き先の決定（victim の個体番号 → 行き先）。移動の前に問い（`INTERNAL_LEAVE_SUB_ASK`）、`banishDestination` が読む。 */
+  banish_destination_choices?: Record<string, BanishDestination>;
   // BANISH_SUBSTITUTE 防御側の決定。option=null は「身代わりしない（通常バニッシュ）」。
   banish_substitute_choice?: { victimNum: string; option: BanishSubstituteOptionState | null };
   /**
@@ -2510,6 +2526,8 @@ export type PendingInteractionDef =
        *   問いをそこへ流すと「エナ不足」で即終了＝**無言で潰れる**。このフラグで素の `resumeChoose` へ分ける。
        */
       leaveSubstituteAsk?: boolean;
+      /** 🆕`O-607`＝その問いがバニッシュの行き先の選択（「置換しない」は無い）。 */
+      banishDestinationAsk?: boolean;
       /**
        * `leaveSubstituteAsk` と同じ理由の一般版（§6.4 O-3 続き498）＝**コストを伴わない**
        * 相手応答の CHOOSE（「対戦相手はカード名1つを宣言する」等）。

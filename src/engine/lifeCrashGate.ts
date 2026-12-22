@@ -2,6 +2,7 @@ import type { CardData, LifeCrashPreventionSpec, PlayerState } from '../types';
 import type { CardEffect, StubAction } from '../types/effects';
 import { checkActiveCondition, keySlotCardNums } from './effectEngine';
 import { acAll } from './effectConditions';
+import { lrigStoreEffects } from './grantedStore';
 
 /**
  * 「ライフクロスは〜**クラッシュされない**／N枚まで**しかクラッシュされ**ない」の**唯一の判定点**
@@ -145,10 +146,7 @@ function preventionCandidates(
     for (const eff of (effectsMap.get(num) ?? effectsMap.get(baseCardNum(num)) ?? [])) out.push([num, eff]);
   }
   const lrigTop = state.field.lrig.at(-1) ?? '';
-  if (!state.lrig_abilities_disabled) {
-    for (const eff of state.lrig_granted_auto_effects ?? []) out.push([lrigTop, eff]);
-    for (const eff of state.lrig_granted_auto_effects_until_opp_turn ?? []) out.push([lrigTop, eff]);
-  }
+  for (const eff of lrigStoreEffects(state)) out.push([lrigTop, eff]);
   for (const eff of state.game_granted_effects ?? []) out.push([lrigTop, eff]);
   return out;
 }

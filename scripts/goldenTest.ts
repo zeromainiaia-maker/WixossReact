@@ -228,6 +228,8 @@ import { createHeadlessBattle } from '../src/screens/battle/controller/headlessB
 import { performSummonSigni } from '../src/screens/battle/controller/performSummonSigni';
 import { performAssistGrow } from '../src/screens/battle/controller/performAssistGrow';
 import { createMemoryPersist } from '../src/screens/battle/controller/memoryPersist';
+import { cpuPickBanishDestination } from '../src/screens/battle/battleBanishDestination';
+import { CPU_PLAYER_ID as CPU_ID_O607 } from '../src/screens/battle/battleUtils';
 import { makeRuleChecks } from '../src/screens/battle/controller/ruleChecks';
 import { mirrorSeats } from '../src/screens/battle/controller/headlessMatch';
 import { performSigniAttack as performSigniAttackGolden } from '../src/screens/battle/controller/performSigniAttack';
@@ -316,6 +318,9 @@ import { detectBanishedSigni, detectPlacedSigni, detectTrashedSigni, detectDeckT
 import { collectReturnableAssistLrigTops } from '../src/engine/assistLrig';
 import { getSigniAttackKeywordState } from '../src/screens/battle/signiAttackKeywords';
 import { perCardLossOf } from '../src/engine/abilityStamps';
+import { centerLrigAbilitiesLost as centerLost_O606, stampAbilityRecords as stamp_O606 } from '../src/engine/abilityStamps';
+import { settleContinuousLrigLoss as settle_O606, applyLrigDrawPhaseReplacement as drawRepl_O606 } from '../src/engine/effectEngine';
+import { lrigStoreEffects as lrigStore_O606, grantedStoreWatchers as watchers_O606 } from '../src/engine/grantedStore';
 import { resolveTurnEndFacedownReturns, resolveSecondMainFacedownReturns, moveFieldSigniFacedown, scheduleTurnEndFacedownReturns } from '../src/engine/facedownSigni';
 import { attackFieldTrashCost, canPayAttackFieldTrashCost, payAttackFieldTrashCost } from '../src/screens/battle/attackFieldTrashCost';
 import { applyForcedTurnEnd, clearEndingPlayerTurnState, TURN_SCOPED_STATE_FIELDS, activateTurnStartScopedState, clearAttackPhaseScopedState, clearMainPhaseScopedState, clearTurnEndScopedState, closeSpellCheckZone, consumeFreeGrowThisTurn, consumeSpellNegationThisTurn, consumeGuardAltLoseAbility } from '../src/screens/battle/turnScopedState';
@@ -6452,10 +6457,10 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 17→20（§6.4 O-10 続き509）＝`lrig_abilities_disabled`〔手書きクリアが**自分側の2経路だけ**で、
   //   `OPP_LRIG_LOSE_ABILITY` が書く**相手側**は一度も落ちず永続しうる穴だった〕／
   //   `turn_end_return_to_hand`〔新設〕／`attack_phase_level_overrides`〔失効地点が1つも無く永続していた〕。
-  eq(irregular.length, 49, '命名規約外のターン限定フィールド数（🆕 49＝2026-12-21 `O-598` で damaged_no_crash（効果のダメージでクラッシュを防がれた印）を登録。48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
+  eq(irregular.length, 50, '命名規約外のターン限定フィールド数（🆕 50＝2026-12-22 `O-606` で lrig_abilities_lost_cont（対戦相手の【常】によるセンタールリグの喪失の写し）を登録。49＝2026-12-21 `O-598` で damaged_no_crash（効果のダメージでクラッシュを防がれた印）を登録。48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 130, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 130＝2026-12-22 keyword_grants_suspended_this_turn。129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 131, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 131＝2026-12-22 `O-606` lrig_abilities_lost_cont。130＝2026-12-22 keyword_grants_suspended_this_turn。129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -20823,6 +20828,40 @@ test('§5.3 O-605：場のアシストルリグの印刷の【自】「あなた
     eq(cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', me, mkState({})).filter(e => e.cardNum === n).length, 1, `🔴${n}`);
     eq(cttEntries(trigCtx(GUEST, GUEST), 'ON_ATTACK_PHASE_START', mkState({}), me).filter(e => e.cardNum === n).length, 0, `${n}: 相手のアタックフェイズでは誘発しない`);
   }
+}));
+
+test('§5.3 O-606：対戦相手の【常】によるセンタールリグの喪失（WXEX2-03）がプレイヤー単位の付与・宣言にも届き、失った後に得たものは残る', () => withSavedCursor(() => {
+  const cm = new InstanceMap(cardMap) as unknown as Map<string, CardData>;
+  const src = 'WXEX2-03#s';
+  const ctx = { ...mkCtx({}, {}, src), ownerState: mkState({ lrig: [src] }), otherState: mkState({ lrig: ['WD01-001#o'] }), cardMap: cm, isOwnerTurn: true } as ExecCtx;
+  const r = finish(executeEffect(liveO605('WXEX2-03', 'WXEX2-03-E1'), ctx), ctx);
+  const em = new InstanceMap(effectsMap) as unknown as Map<string, CardEffect[]>;
+  ok(!settle_O606(r.ownerState, r.otherState, true, em, cm).changed, '条件（＜天使＞のシグニ）を満たさなければ写さない');
+  const angel = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('天使'));
+  const own = { ...r.ownerState, field: { ...r.ownerState.field, signi: [[angel + '#x'], null, null] } } as PlayerState;
+  const s1 = settle_O606(own, r.otherState, true, em, cm);
+  ok(s1.changed && s1.guest.lrig_abilities_lost_cont?.lrig === 'WD01-001#o', '🔴相手のセンタールリグの喪失を盤面へ写す');
+  ok(!s1.host.lrig_abilities_lost_cont, '自分のルリグは失わない');
+  ok(!settle_O606(s1.host, s1.guest, true, em, cm).changed, '変わらなければ書かない（ルール処理が空回りしない）');
+  const t0 = s1.guest.lrig_abilities_lost_cont!.t;
+  const auto = (id: string, at?: number): CardEffect => ({ effectId: id, effectType: 'AUTO', timing: ['ON_ATTACK_LRIG'], triggerScope: 'self',
+    action: { type: 'DRAW', count: 1 }, duration: 'INSTANT', mandatory: true, ...(at === undefined ? {} : { grantedAt: at }) } as CardEffect);
+  const rep: CardEffect = { effectId: 'O606-REP', effectType: 'CONTINUOUS', action: { type: 'DRAW_PHASE_REPLACEMENT', fromCount: 1, toCount: 2 }, duration: 'PERMANENT', mandatory: true } as CardEffect;
+  const opp = { ...s1.guest, lrig_granted_auto_effects: [auto('O606-OLD'), auto('O606-NEW', t0 + 1), rep] } as PlayerState;
+  ok(centerLost_O606(opp), '🔴センタールリグは能力を失っている');
+  eq(watchers_O606(opp, 'ON_ATTACK_LRIG', ['self']).map(w => w.effect.effectId).join(), 'O606-NEW', '🔴失う前に得た【自】は誘発しない・失った後に得た【自】は誘発する（公式FAQ WX05-019）');
+  eq(drawRepl_O606(opp, 2), 2, '🔴失う前に得たドローの置換は効かない');
+  eq(drawRepl_O606({ ...opp, lrig_abilities_lost_cont: undefined }, 2), 4, '前提：喪失がなければドローの置換が効く');
+  eq(drawRepl_O606({ ...opp, lrig_abilities_lost_cont: undefined, lrig_abilities_disabled: true }, 2), 2, '🔴1回きりの喪失でもドローの置換は効かない（旧は喪失を見ていなかった）');
+  const grown = { ...opp, field: { ...opp.field, lrig: ['WD01-001#o', 'WD01-002#g'] } } as PlayerState;
+  ok(!centerLost_O606(grown) && lrigStore_O606(grown).length === 3, '写しは失ったルリグにだけ掛かる（グロウした後のルリグは失っていない）');
+  const gone = { ...s1.host, field: { ...s1.host.field, signi: [null, null, null] } } as PlayerState;
+  const s2 = settle_O606(gone, s1.guest, true, em, cm);
+  ok(s2.changed && !s2.guest.lrig_abilities_lost_cont, '🔴条件を満たさなくなれば写しを消す');
+  // プレイヤー単位の表で得た能力にも得た時点を刻む（失った後に得たものを残すため）。
+  const before = { ownerState: mkState({ lrig: ['WD01-001#o'] }), otherState: mkState({}) };
+  const after = stamp_O606(before, { ownerState: { ...before.ownerState, lrig_granted_auto_effects: [auto('O606-G')] }, otherState: before.otherState });
+  ok(after.ownerState.lrig_granted_auto_effects?.[0]?.grantedAt !== undefined, '🔴GRANT_LRIG_ABILITY で得た能力に得た時点を刻む');
 }));
 
 test('§5.3 O-604：得た「【常】：アタックできない。」「【常】：バニッシュされない。」も能力＝「能力を持たない」に数えない・「新たに得られない」で止まる・能力を失えば消える／「このターン、〜できない」は能力ではない（公式FAQ PR-289・WX11-038）', () => withSavedCursor(() => {
@@ -52619,6 +52658,32 @@ test('§6.4 離場置換の対話: 任意置換があるときだけ問い、無
   const plainRes = executeEffect({ effectId: 't', effectType: 'AUTO', duration: 'INSTANT', mandatory: true,
     action: { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1 }, fixedCardNums: [victim] } as EffectAction }, plain);
   ok(plainRes.done || plainRes.pending.type === 'SELECT_TARGET', '置換候補が無い盤面で余計な問いを出さない');
+});
+
+test('§5.3 O-607：効果のバニッシュでも行き先の置換が重なったら持ち主が選ぶ（トラッシュ ×「代わりにデッキの一番下」）', () => {
+  const victim = findCard(c => isSigni(c) && !/バニッシュ|場を離れ/.test(c.EffectText ?? ''));
+  const deckBottom: CardEffect = { effectId: 'O607-DB', effectType: 'CONTINUOUS', action: { type: 'STUB', id: 'SELF_ENERGY_TO_DECK_BOTTOM' }, duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL', grantedAt: 1 } as CardEffect;
+  const banishAll: CardEffect = { effectId: 't', effectType: 'AUTO', duration: 'INSTANT', mandatory: true,
+    action: { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' } } as EffectAction } as CardEffect;
+  const mk = (redirect: boolean, db: boolean) => {
+    const c = mkCtx({}, { signi: [victim, null, null] });
+    return { ...c, ownerState: { ...c.ownerState, ...(redirect ? { banish_redirect: true } : {}) },
+      otherState: { ...c.otherState, ...(db ? { granted_effects: { [victim]: [deckBottom] } } : {}) } } as ExecCtx;
+  };
+  const where = (s: PlayerState) => s.trash.includes(victim) ? 'trash' : s.deck.at(-1) === victim ? 'deck_bottom' : s.energy.includes(victim) ? 'energy' : '?';
+  const one = executeEffect(banishAll, mk(true, false));
+  ok(one.done && where(one.otherState) === 'trash', '置換が1つなら問わない（トラッシュ）');
+  const two = mk(true, true);
+  const r = executeEffect(banishAll, two);
+  ok(!r.done && r.pending.type === 'CHOOSE', '🔴置換が2つ重なったら持ち主に問う（旧＝トラッシュに固定）');
+  const ask = (r as { pending: PendingInteractionDef & { type: 'CHOOSE' } }).pending;
+  eq(ask.options.map(o => o.id).join(), 'trash,deck_bottom', '選択肢はトラッシュとデッキの一番下（「置換しない」は無い）');
+  ok(ask.leaveSubstituteAsk === true && ask.banishDestinationAsk === true && ask.opponentResponds === true, '答えるのはバニッシュされる側');
+  const step = { ...two, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs };
+  const db = resumeChoose('deck_bottom', ask, step);
+  ok(db.done && where(db.otherState) === 'deck_bottom', '🔴デッキの一番下を選べばデッキの一番下');
+  const tr = resumeChoose('trash', ask, step);
+  ok(tr.done && where(tr.otherState) === 'trash', 'トラッシュを選べばトラッシュ');
 });
 
 test('§6.4 離場置換の対話: 辞退すると本来の移動が通る（WX12-024 の犠牲型）', () => {
@@ -88436,6 +88501,37 @@ test('WX15-010-E1 ルール処理: パワー0以下でも1回だけバニッシ�
   ok(!persist.current()!.host_state.field.signi.some(z => z?.at(-1) === victim), '🔴パワーは0以下のまま＝次のルール処理でバニッシュされる');
 }));
 
+test('§5.3 O-607：パワー0のバニッシュも行き先の置換が重なれば持ち主が選ぶ／【シュート】はバトル以外のバニッシュに掛からない', () => withSavedCursor(() => {
+  const HOST = 'user-host', GUEST = 'user-guest';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const victim = SIGNI_P3000;
+  const shooter = findCard(c => isSigni(c) && !/シュート/.test(c.EffectText ?? '') && c.CardNum !== victim);
+  const deckBottom: CardEffect = { effectId: 'O607-DB', effectType: 'CONTINUOUS', action: { type: 'STUB', id: 'SELF_ENERGY_TO_DECK_BOTTOM' }, duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL', grantedAt: 1 } as CardEffect;
+  const run = (db: boolean, opp: Partial<PlayerState>, over: Partial<PlayerState> = {}) => {
+    const owner = { ...mkState({ signi: [victim, null, null] }), ...(db ? { granted_effects: { [victim]: [deckBottom] } } : {}),
+      temp_power_mods: [{ cardNum: victim, delta: -99000 }], ...over } as PlayerState;
+    const row = { room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+      turn_phase: 'MAIN', active_user_id: GUEST, turn_count: 3, host_state: owner, guest_state: { ...mkState({ signi: [shooter, null, null] }), ...opp },
+      game_logs: [], pending_spell: null, pending_effect: null, effect_stack: null, winner_id: null } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row);
+    const { io } = createHeadlessIo(persist);
+    const memo = { lastBanishedKeyRef: { current: '' }, lastContMutationKeyRef: { current: '' }, lastRefreshTurnEndKeyRef: { current: '' },
+      lastDeferredRefreshKeyRef: { current: '' }, lastLimitExcessKeyRef: { current: '' }, restrictionMatchedRef: { current: {} } };
+    void makeRuleChecks({ bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [], userId: HOST, isHost: true,
+      effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }),
+      collectBoardDiff: (() => ({ entries: [] })) as never, io } as never, { loading: false, isCpuBattle: true, memo }).checkAndBanishPowerZero();
+    const h = persist.current()!.host_state;
+    return { h, where: h.trash.includes(victim) ? 'trash' : h.deck.at(-1) === victim ? 'deck_bottom' : h.energy.includes(victim) ? 'energy' : h.field.signi.some(z => z?.at(-1) === victim) ? 'field' : '?' };
+  };
+  eq(run(false, { keyword_grants: { [shooter]: ['シュート'] } }).where, 'energy', '🔴同じ列の【シュート】でパワー0のバニッシュがトラッシュへ行った（【シュート】はバトルによるバニッシュだけ）');
+  eq(run(false, { banish_redirect: true }).where, 'trash', '置換が1つならそのまま（トラッシュ）');
+  eq(run(true, {}).where, 'deck_bottom', '置換が1つならそのまま（デッキの一番下）');
+  const ask = run(true, { banish_redirect: true });
+  eq(ask.where, 'field', '🔴2つ重なったら持ち主が選ぶまでバニッシュしない');
+  eq((ask.h.pending_banish_destination?.options ?? []).join(), 'trash,deck_bottom', '🔴選択肢はトラッシュとデッキの一番下');
+  eq(run(true, { banish_redirect: true }, { banish_destination_choices: { [victim]: 'deck_bottom' } }).where, 'deck_bottom', '🔴選んだ行き先へ置く');
+}));
+
 // 🆕2026-12-06（§5.8 `WX04-040`）＝＜アーム/ウェポン＞（両方のクラス）の札は「＜アーム＞1枚と＜ウェポン＞1枚」のどちらの枠にも入るが、1枚で両方は埋めない。
 test('§5.8 WX04-040 ハンマ：LB の捨てる2枚・【起】の場の2体は両方のクラスの札を正しく数える', () => withSavedCursor(() => {
   const DUAL = 'WX05-047';
@@ -105990,10 +106086,12 @@ test('2026-12-14 ゲームから除外する置換・バニッシュの行き先
   const { state: after } = banishDestination(banished, banisher, 'TEST-CARD');
   ok((after.excluded ?? []).includes('TEST-CARD'), '🔴「ゲームから除外」の置き場に入る（旧＝どこにも入らず消えた）');
   const rsb = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
-  ok(rsb.includes('(defenderLeaveExile || redirectBanishToExile) && !resonaDest'), '🔴守る側：場を離れる代わりに除外（WXK05-024-E2）は excluded へ');
-  ok(rsb.includes('(attackerLeaveExile || redirectMyBanishToExile) && !resonaMyDest'), '🔴アタック側も同じ');
-  ok(rsb.includes('&& !defenderLeaveExile && !resonaDest'), '🔴守る側：除外したシグニをトラッシュにも置かない');
-  ok(rsb.includes('banishedMyWentToTrash = !resonaMyDest && !attackerLeaveExile'), '🔴アタック側：除外したシグニをトラッシュにも置かない');
+  // 🆕2026-12-22（`O-607`）＝行き先の置換が重なったときの選択（`destIs`）を挟んだ形。「場を離れる場合」の除外は選択より強い（`leaveTypeOp`）。
+  ok(rsb.includes("destIs('exile', defenderLeaveExile || redirectBanishToExile) && !resonaDest"), '🔴守る側：場を離れる代わりに除外（WXK05-024-E2）は excluded へ');
+  ok(rsb.includes("destMyIs('exile', attackerLeaveExile || redirectMyBanishToExile) && !resonaMyDest"), '🔴アタック側も同じ');
+  ok(rsb.includes('&& !defenderLeaveExile) && !resonaDest'), '🔴守る側：除外したシグニをトラッシュにも置かない');
+  ok(rsb.includes("banishedMyWentToTrash = !resonaMyDest && destMyIs('trash', !attackerLeaveExile"), '🔴アタック側：除外したシグニをトラッシュにも置かない');
+  ok(rsb.includes('const leaveTypeOp = frozenToTrash || defenderLeaveExile || leaveWindowOp;') && rsb.includes('const leaveTypeMy = frozenMyToTrash || attackerLeaveExile || leaveWindowMy;'), '「場を離れる場合」の置換は行き先の選択より強い（両側）');
   const rc = fs.readFileSync(join(root, 'src/screens/battle/controller/ruleChecks.ts'), 'utf8');
   ok(rc.includes('excluded: [...(removed.excluded ?? []), topNum]'), '🔴パワー0のルール処理の行き先の除外も excluded へ');
 }));
@@ -107136,6 +107234,32 @@ test('R-93 効果のダメージはバリア・「次に受けない」・置換
   eq(run(dmg, at(signi, {})).otherState.damaged_just, true, '効果のダメージも「ダメージを受けた」');
   eq(run(plain, at(signi, {})).otherState.damaged_just, undefined, 'クラッシュする効果は「ダメージを受けた」ではない');
 }));
+
+asyncTest('§5.3 O-607：【シュート】と「代わりにデッキの一番下」が重なったら、バニッシュされる側が行き先を選ぶ（公式FAQ WX25-CP1-003）', async () => {
+  const strong = findCard(c => isSigni(c) && parseInt(c.Power || '0', 10) === 12000 && !/クロス|ランサー|アサシン|シュート|バニッシュ/.test(c.EffectText ?? ''));
+  const weak = findCard(c => isSigni(c) && parseInt(c.Power || '0', 10) === 1000 && c.CardNum !== strong && !/バニッシュ|場を離れ/.test(c.EffectText ?? ''));
+  const deckBottom: CardEffect = { effectId: 'O607-DB', effectType: 'CONTINUOUS', action: { type: 'STUB', id: 'SELF_ENERGY_TO_DECK_BOTTOM' }, duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL', grantedAt: 1 } as CardEffect;
+  const fight = async (shoot: boolean, db: boolean, over: Partial<PlayerState> = {}, guestIsCpu = false) => {
+    const me = { ...mkState({ signi: [strong, null, null], down: [true, false, false] }), ...(shoot ? { keyword_grants: { [strong]: ['シュート'] } } : {}), pending_signi_battle: { zoneIndex: 0 } } as unknown as PlayerState;
+    const t0 = mkState({ signi: [null, null, weak] });
+    const them = { ...t0, ...(db ? { granted_effects: { [weak]: [deckBottom] } } : {}), ...over } as PlayerState;
+    const r = await runBattle1214(me, them, ctx => resolvePendingSigniBattleFor(me, them, 'host_state', HOST, guestIsCpu ? CPU_ID_O607 : GUEST, ctx));
+    const g = r.st.guest_state;
+    return { g, where: g.trash.includes(weak) ? 'trash' : g.deck.at(-1) === weak ? 'deck_bottom' : g.energy.includes(weak) ? 'energy' : g.field.signi.some(s => s?.at(-1) === weak) ? 'field' : '?' };
+  };
+  eq((await fight(false, false)).where, 'energy', '前提：置換がなければエナゾーン');
+  eq((await fight(true, false)).where, 'trash', '【シュート】だけならトラッシュ');
+  eq((await fight(false, true)).where, 'deck_bottom', '「代わりにデッキの一番下」だけならデッキの一番下');
+  const ask = await fight(true, true);
+  eq(ask.where, 'field', '🔴両方が重なったら、持ち主が選ぶまでバニッシュしない（旧＝トラッシュに固定）');
+  eq((ask.g.pending_banish_destination?.options ?? []).join(), 'trash,deck_bottom', '🔴選択肢はトラッシュとデッキの一番下');
+  eq((await fight(true, true, { banish_destination_choice: { victimNum: weak, dest: 'deck_bottom' } })).where, 'deck_bottom', '🔴デッキの一番下を選べばデッキの一番下');
+  const tr = await fight(true, true, { banish_destination_choice: { victimNum: weak, dest: 'trash' } });
+  eq(tr.where, 'trash', 'トラッシュを選べばトラッシュ');
+  ok(!tr.g.banish_destination_choice && !tr.g.pending_banish_destination, '決定は使ったら消える');
+  eq((await fight(true, true, {}, true)).where, 'deck_bottom', 'CPU は自分に得なほう（デッキの一番下）を選ぶ');
+  eq(cpuPickBanishDestination(['trash', 'hand']), 'hand', 'CPU は手札を最優先');
+});
 
 asyncTest('R-93 アタックのダメージ：ダブルクラッシュにもバリアが効く／Ｓランサーのダメージ／ライフ0の「クラッシュされない」', async () => {
   const strong = findCard(c => isSigni(c) && c.Level === '4' && parseInt(c.Power || '0', 10) === 12000 && !/クロス|ランサー|アサシン/.test(c.EffectText ?? ''));

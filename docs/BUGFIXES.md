@@ -1,5 +1,16 @@
 # バグ修正記録 (BUGFIXES)
 
+## 2026-12-22 相手の【常】によるルリグの能力喪失を盤面へ写す・バニッシュの行き先の置換が重なったら持ち主が選ぶ（v0.951・`O-606`・`O-607`）
+
+- `O-606` 真因＝`WXEX2-03`「対戦相手のセンタールリグは能力を失う」（【常】）は合成済みの効果表と印にしか届かず、喪失を `lrig_abilities_disabled` で直接読む約20か所（プレイヤー単位の付与 `lrig_granted_auto_effects*`・ルリグの宣言・ライフクラッシュの防止・ダメージの盾・リフレッシュの置換 …）は【常】の条件（「＜天使＞があるかぎり」）を測れなかった。⇒ ルール処理（`checkAndApplyContMutations`）と効果の解決の直後（`collectBoardDiffTriggers`）で `settleContinuousLrigLoss` が盤面へ写し（`lrig_abilities_lost_cont`）、読み手は `centerLrigAbilitiesLost`／`centerLrigLoss`／`lrigLossOf` に寄せた。
+  - プレイヤー単位の付与は `lrigStoreEffects` 1本で読む＝**失った後に得たものは残す**（公式FAQ `WX05-019`）ため、`GRANT_LRIG_ABILITY` で得た能力にも得た時点を刻む（`stampAbilityRecords`）。
+  - ついでに直した実バグ＝**喪失を見ていなかった読み手4つ**＝ドローの置換（`applyLrigDrawPhaseReplacement`）・ガードの追加コスト・【起】の一覧（`collectGrantedLrigEffects`）・CPU の先読み。1回きりの喪失（`lrig_abilities_disabled`）でも効き続けていた。
+- `O-607` 真因＝バトルでバニッシュされるシグニの行き先が固定の優先順＝【シュート】（エナの代わりにトラッシュ）と「エナゾーンに置かれる場合、代わりにデッキの一番下」（`WX25-CP1-003`）が重なると常にトラッシュ。公式FAQ＝**バニッシュされる側が選ぶ**。⇒ バトル（守る側）・効果（`banishDestination`＋移動の前の問い `INTERNAL_LEAVE_SUB_ASK`）・パワー0のルール処理の3経路で、成立する置換が2つ以上なら持ち主に問う（人間＝`BanishDestinationModal`／効果の窓・CPU＝手札→デッキの一番下→トラッシュ→除外の順）。
+  - 「場を離れる場合」「バニッシュされる場合」の置換（凍結シグニのトラッシュ `WXEX1-30`・守る側の除外 `WXK05-024`・期間つきのトラッシュ）はどちらを先に適用しても最後に適用される＝選ばせない（`RULES R-108`）。
+  - ついでに直した実バグ＝**パワー0のバニッシュに【シュート】が掛かっていた**（同じ列の相手のシグニが【シュート】を持つだけでトラッシュへ）。【シュート】は「バトルによって」だけ。
+  - 見立て違い＝攻撃側のシグニがバトルで倒される分岐は規則上いま通らない（アタックした側はバトルでバニッシュされない＝`O-47` の撤回）＝守る側との対（`O-49` の検査）として同じ形にそろえただけ。
+- 検証＝golden 5件追加（`O-606` 1・`O-607` 4＝バトル・効果・パワー0・【シュート】）／旧形を前提にした検査3件を書き換え・`npm run gates` 全緑（golden 5062）・実機 `o607PowerZeroDestModal`（窓で「デッキの一番下」を選ぶ）・`o606ContLrigLoss`・`o606ContLrigLossNoAngel`（対照）・`o605LrigGained`・`o605LrigGainedLost`・`abilityMarks` PASS。実機が要る理由＝`src/screens/`（選択窓・ルール処理）を触った。
+
 ## 2026-12-22 「〜を得る」と書く能力を付与の表へ統一（v0.95・`O-605`）
 
 - 真因＝「得た能力」の置き場がばらばらだった（プレイヤー単位の印・専用の一覧）＝能力の喪失・「新たに得られない」・「能力を持たない」・「能力取得」の印と連動しなかった。⇒ `granted_effects`／`granted_effects_until_opp_turn` に統一し、読み手がそこから読む。専用の記録6種を削除。

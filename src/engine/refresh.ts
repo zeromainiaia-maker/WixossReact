@@ -1,6 +1,7 @@
 import type { PlayerState } from '../types';
 import type { StubAction } from '../types/effects';
 import { shuffle } from './execUtils';
+import { lrigStoreEffects } from './grantedStore';
 
 /** ルリグ付与ストア2本（`lifeCrashReplace.ts` と同じ規約＝合成と消費で同じ順に見る）。 */
 const LRIG_GRANT_STORES = [
@@ -19,13 +20,14 @@ const LRIG_GRANT_STORES = [
  * ⚠ライフクロスが0枚のときは移動が起きない＝**能力を消費しない**（置換すべきものが無い）。
  */
 function consumeRefreshLifeMoveReplace(state: PlayerState): PlayerState | null {
-  if (state.lrig_abilities_disabled) return null;
   if (state.life_cloth.length === 0) return null;
+  // 🆕2026-12-22（`O-606`）＝センタールリグが能力を失っていれば、失う前に得たものは持っていない（【常】による喪失も）。
+  const alive = new Set(lrigStoreEffects(state));
   for (const key of LRIG_GRANT_STORES) {
     const effects = state[key] ?? [];
     const index = effects.findIndex(effect => {
       const action = effect.action as StubAction;
-      return effect.effectType === 'CONTINUOUS'
+      return alive.has(effect) && effect.effectType === 'CONTINUOUS'
         && action?.type === 'STUB'
         && action.id === 'REFRESH_LIFE_MOVE_REPLACE_LOSE_ABILITY';
     });

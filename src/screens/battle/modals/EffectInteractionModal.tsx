@@ -823,11 +823,13 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
                   padding: '20px 16px', width: 'min(92vw, 360px)',
                   display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {sourceHeader(inter.leaveSubstituteAsk ? '場離れの置換' : undefined)}
+                {sourceHeader(inter.banishDestinationAsk ? 'バニッシュの行き先' : inter.leaveSubstituteAsk ? '場離れの置換' : undefined)}
                 {/* §6.4 離場置換の可否は**被害側＝この画面の viewer** に問う。相手のカード名を出して
                     「効果を選択してください」と書くと、誰が何を決めているのか分からない。 */}
                 <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
-                  {inter.leaveSubstituteAsk
+                  {inter.banishDestinationAsk
+                    ? `${srcCard?.CardName ?? pe.sourceCardNum}の効果であなたのシグニがバニッシュされます。エナゾーンの代わりにどこへ置くかを選んでください。`
+                    : inter.leaveSubstituteAsk
                     ? `${srcCard?.CardName ?? pe.sourceCardNum}の効果であなたのシグニが場を離れます。代わりの処理を選べます。`
                     : '選択してください'}
                 </p>

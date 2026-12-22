@@ -42,7 +42,6 @@ export function collectAttackingLrigGrantedAutos(
   const entries: StackEntry[] = [];
   const triggered: CardEffect[] = [];
   const usedIds: string[] = [];
-  if (state.lrig_abilities_disabled) return { entries, triggered, usedIds };
 
   // 3ストア横断の走査は `engine/grantedStore.ts` の共通経路に寄せる（旧実装は base ストア1本だけ）。
   // ⚠scope any_opp（「**対戦相手の**ルリグがアタックしたとき」）は防御側の能力なのでアタック側では拾わない

@@ -9,7 +9,8 @@ import { isDefeatPrevented } from '../../../engine/defeatPrevention';
 import { liveAutoEffectsOf, triggerGateOk, collectPlayerDamagedTriggers } from '../../../engine/triggerCollect';
 import { CHEER_ZONE, signiStackAt } from '../../../engine/cheerZone';
 import { fieldSigniStacks, isZoneFrozen } from '../../../engine/cheerZoneView';
-import type {BattleStateRow, PlayerState, CardData, StackEntry} from '../../../types';
+import type {BattleStateRow, BanishDestination, PlayerState, CardData, StackEntry} from '../../../types';
+import { BANISH_DESTINATION_SHORT, battleBanishDestinationOptions, cpuPickBanishDestination } from '../battleBanishDestination';
 import type {CardEffect} from '../../../types/effects';
 import {aliveKeywordGrants, gainsEnergyToDeckBottom, collectOppEnergyColorRestrictions, energyColorRestrictionBlocks, divertRestrictedEnergyPlacements, isBattleBanishImmune, collectBanishPreventShield, consumeBanishPreventShield, isDamageUnreplaceable, leaveToTrashWindowApplies, calcFieldPowers, checkActiveCondition, collectCrossGroups, cardHasCrossIcon, collectFrozenBanishOverrides, collectRiseBanishSubstitutes, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, filterIconGated, collectBanishEffectProtectedSigni, collectContinuousGrantedKeywords, collectContinuousAbilitiesRemovedSigni, collectBanishSubstitutes, matchesStateFilter} from '../../../engine/effectEngine';
 import {removeFromField, cardOf, evalUseCondition, matchesFilter} from '../../../engine/effectExecutor';
@@ -798,14 +799,16 @@ export async function resolvePendingSigniBattleFor(
           if (newOpAcce[opZoneIndex])   { banishExtraTrash.push(...newOpAcce[opZoneIndex]!); newOpAcce[opZoneIndex] = null; }
           // ウィルスはゾーンに属するため、シグニがバニッシュされても除去しない
           // 状態フラグ（ACTIVATEDで設定済み）またはCONTINUOUS BANISH_REDIRECT効果（activeCondition評価込み）
+          // 🆕§5.3 `O-299` 第262バッチ（2026-09-11）＝**期間＋フィルタつきの行き先変更**（`WX24-P4-002-E1`③）。
+          //   🔑**述語は engine と共有する唯一の1本**（`leaveToTrashWindowApplies`）＝効果経路
+          //   （`banishDestination` / `collectLeaveSubstituteOptions`）と同じ判定を通す。
+          //   ⚠`banish_redirect`（無期限・無フィルタ）とは別物なので**両方を並べる**。
+          // 🆕`O-607`＝「場を離れる場合」の置換＝行き先の選択より強い（どちらを先に適用しても最後はこれ）ので分けて持つ。
+          const leaveWindowOp = leaveToTrashWindowApplies(myS, opS, opTopCardNum, battleCardMap, { isOwnerTurn: !attackerIsActive, effectsMap, effectivePowers });
           const redirectBanish =
             isShoot ||
             myS.banish_redirect === true ||
-            // 🆕§5.3 `O-299` 第262バッチ（2026-09-11）＝**期間＋フィルタつきの行き先変更**（`WX24-P4-002-E1`③）。
-            //   🔑**述語は engine と共有する唯一の1本**（`leaveToTrashWindowApplies`）＝効果経路
-            //   （`banishDestination` / `collectLeaveSubstituteOptions`）と同じ判定を通す。
-            //   ⚠`banish_redirect`（無期限・無フィルタ）とは別物なので**両方を並べる**。
-            leaveToTrashWindowApplies(myS, opS, opTopCardNum, battleCardMap, { isOwnerTurn: !attackerIsActive, effectsMap, effectivePowers }) ||
+            leaveWindowOp ||
             // ACTIVATED/AUTO で選んだ個体だけに適用する単体置換。
             isSelectedBanishRedirect(myS, opTopCardNum) ||
             isSelectedBattleBanishRedirect(myS, opTopCardNum) ||
@@ -906,7 +909,34 @@ export async function resolvePendingSigniBattleFor(
             (eff.action as import('../../../types/effects').StubAction).id === 'BATTLE_LEAVE_REPLACE_WITH_EXILE' &&
             checkActiveCondition(acAll(eff)!, opS, myS, false, battleCardMap, opTopCardNum ?? ''),
           );
-          const anyRedirectBeforeColor = redirectBanish || redirectBanishToHand || redirectBanishToExile || frozenToDeckBottom || frozenToTrash || banishBySelftToTrash || banishToLrigTrash || banishToLrigDeck || banishToExileCraft || energyToDeckBottom || defenderLeaveExile;
+          // 🆕2026-12-22（§5.3 `O-607`・公式FAQ `WX25-CP1-003`）＝行き先の置換が2つ以上重なったら、バニッシュされる側が選ぶ
+          //   （【シュート】のトラッシュ ×「エナゾーンに置かれる場合、代わりにデッキの一番下」など）。旧＝固定の優先順。
+          //   ⚠選べるのは「エナゾーンに置かれる場合」の置換どうし。「場を離れる場合」の置換（凍結シグニのトラッシュ・守る側の除外・期間つきのトラッシュ）は
+          //     どちらを先に選んでも最後に適用される＝選ばせない（従来どおり）。
+          const leaveTypeOp = frozenToTrash || defenderLeaveExile || leaveWindowOp;
+          const destOptions = resonaDest || !opTopCardNum || leaveTypeOp ? [] : battleBanishDestinationOptions({
+            trash: redirectBanish || banishBySelftToTrash,
+            deck_bottom: frozenToDeckBottom || gainsEnergyToDeckBottom(opS, myS, false, opTopCardNum, battleCardMap, effectsMap),
+            hand: redirectBanishToHand,
+            exile: myS.banish_redirect_to_exile === true,
+          });
+          let destChoice: BanishDestination | null = null;
+          if (destOptions.length > 1) {
+            const decided = opS.banish_destination_choice;
+            if (decided && decided.victimNum === opTopCardNum && destOptions.includes(decided.dest)) destChoice = decided.dest;
+            else if (defenderId === CPU_PLAYER_ID) destChoice = cpuPickBanishDestination(destOptions);
+            else {
+              if (opS.pending_banish_destination) return;   // 決定待ち（再入してもここで止まる）
+              await persist.commit(reduceBattle(bs, {
+                type: 'WRITE_STATE', myKey: opKey,
+                myState: { ...opS, pending_banish_destination: { victimNum: opTopCardNum!, options: destOptions } },
+              }));
+              appendBattleLogs([`${opCardName}のバニッシュの行き先の選択を待っています`]);
+              return;
+            }
+          }
+          const destIs = (d: BanishDestination, fallback: boolean) => (destChoice ? destChoice === d : fallback);
+          const anyRedirectBeforeColor = !!destChoice || redirectBanish || redirectBanishToHand || redirectBanishToExile || frozenToDeckBottom || frozenToTrash || banishBySelftToTrash || banishToLrigTrash || banishToLrigDeck || banishToExileCraft || energyToDeckBottom || defenderLeaveExile;
           // 🆕2026-12-14（`WXK09-037-E3`）＝エナへ置かれる場合、宣言色を持たず無色ではないなら代わりにトラッシュ。
           banishedOpColorToTrash = !anyRedirectBeforeColor && energyColorRestrictionBlocks(opEnergyColorLimits, colorOfBR(opTopCardNum));
           const anyRedirect = anyRedirectBeforeColor || banishedOpColorToTrash;
@@ -928,17 +958,17 @@ export async function resolvePendingSigniBattleFor(
           if (newOpSoul) newOpSoul[opZoneIndex] = null;
           newOpState = {
             ...opS,
-            hand: (redirectBanishToHand && !resonaDest) ? [...opS.hand, ...opTopOnly] : opS.hand,
-            deck: ((frozenToDeckBottom || energyToDeckBottom) && !resonaDest) ? [...opS.deck, ...opTopOnly] : opS.deck,
+            hand: (destIs('hand', redirectBanishToHand) && !resonaDest) ? [...opS.hand, ...opTopOnly] : opS.hand,
+            deck: (destIs('deck_bottom', frozenToDeckBottom || energyToDeckBottom) && !resonaDest) ? [...opS.deck, ...opTopOnly] : opS.deck,
             energy: anyRedirect ? opS.energy : [...opS.energy, ...opTopOnly],
             // 🔴`R-45`＝規則は他の置換に**勝つ**ので、ここだけは `resonaDest` を見て排他にする。
             lrig_deck: banishToLrigDeck ? [...opS.lrig_deck, ...opTopOnly] : opS.lrig_deck,
             // 🔴2026-12-14＝`redirectBanishToExile`（SPDi47-05）も除外の置き場へ。旧はどこにも置かずカードが消えていた。
-            excluded: (banishToExileCraft || ((defenderLeaveExile || redirectBanishToExile) && !resonaDest)) ? [...(opS.excluded ?? []), ...opTopOnly] : opS.excluded,
+            excluded: (banishToExileCraft || (destIs('exile', defenderLeaveExile || redirectBanishToExile) && !resonaDest)) ? [...(opS.excluded ?? []), ...opTopOnly] : opS.excluded,
             lrig_trash: [...(banishToLrigTrash ? [...opS.lrig_trash, ...opTopOnly] : opS.lrig_trash), ...opSoulToLrigTrash],
             trash: [
               ...opS.trash,
-              ...((redirectBanish || frozenToTrash || banishBySelftToTrash || banishedOpColorToTrash) && !defenderLeaveExile && !resonaDest ? opTopOnly : []),
+              ...(destIs('trash', (redirectBanish || frozenToTrash || banishBySelftToTrash || banishedOpColorToTrash) && !defenderLeaveExile) && !resonaDest ? opTopOnly : []),
               ...opUnderToTrash,
               ...banishExtraTrash,
             ],
@@ -952,7 +982,7 @@ export async function resolvePendingSigniBattleFor(
               ...(newOpSoul ? { signi_soul: newOpSoul } : {}),
             },
           };
-          appendBattleLogs([`${myCardName}が${opCardName}をバニッシュ${banishToLrigDeck ? '（レゾナ→ルリグデッキへ）' : banishToExileCraft ? '（クラフト→ゲームから除外）' : banishToLrigTrash ? '（ルリグトラッシュへ）' : redirectBanish ? '（トラッシュへ）' : redirectBanishToHand ? '（手札へ）' : redirectBanishToExile ? '（ゲームから除外）' : frozenToDeckBottom ? '（凍結→デッキ下）' : frozenToTrash ? '（凍結→トラッシュ）' : energyToDeckBottom ? '（エナ代替→デッキ下）' : defenderLeaveExile ? '（ゲームから除外）' : ''}`]);
+          appendBattleLogs([`${myCardName}が${opCardName}をバニッシュ${banishToLrigDeck ? '（レゾナ→ルリグデッキへ）' : banishToExileCraft ? '（クラフト→ゲームから除外）' : banishToLrigTrash ? '（ルリグトラッシュへ）' : destChoice ? `（${BANISH_DESTINATION_SHORT[destChoice]}・持ち主が選択）` : redirectBanish ? '（トラッシュへ）' : redirectBanishToHand ? '（手札へ）' : redirectBanishToExile ? '（ゲームから除外）' : frozenToDeckBottom ? '（凍結→デッキ下）' : frozenToTrash ? '（凍結→トラッシュ）' : energyToDeckBottom ? '（エナ代替→デッキ下）' : defenderLeaveExile ? '（ゲームから除外）' : ''}`]);
           }
           } // end resonaSubCardNum else
           } // end cookingBanishSub/acceBanishSub/resonaSub else
@@ -961,6 +991,9 @@ export async function resolvePendingSigniBattleFor(
           // F-3: 消費済みの身代わり決定フラグをクリア（見送り時は通常チェーンが opS から引き継ぐため）
           if (opS.banish_substitute_choice || opS.pending_banish_substitute) {
             newOpState = { ...newOpState, banish_substitute_choice: undefined, pending_banish_substitute: undefined };
+          }
+          if (newOpState.banish_destination_choice || newOpState.pending_banish_destination) {
+            newOpState = { ...newOpState, banish_destination_choice: undefined, pending_banish_destination: undefined };
           }
 
           // ランサー/Sランサー：バトル勝利後に追加でライフを1枚クラッシュ
@@ -1127,6 +1160,9 @@ export async function resolvePendingSigniBattleFor(
           if (newMyState.banish_substitute_choice || newMyState.pending_banish_substitute) {
             newMyState = { ...newMyState, banish_substitute_choice: undefined, pending_banish_substitute: undefined };
           }
+          if (newMyState.banish_destination_choice || newMyState.pending_banish_destination) {
+            newMyState = { ...newMyState, banish_destination_choice: undefined, pending_banish_destination: undefined };
+          }
           banishedMyCardNum = myTopNum;
           banishedMyUnderCards = myStackAB.slice(0, -1);
           const newMySigniAB = [...newMyState.field.signi] as (string[] | null)[];
@@ -1143,10 +1179,11 @@ export async function resolvePendingSigniBattleFor(
           if (newMyAcceAB[zoneIndex])   { myExtraTrashAB.push(...newMyAcceAB[zoneIndex]!); newMyAcceAB[zoneIndex] = null; }
           // O-49: 防御側パスの「被バニッシュ側の対戦相手が holder」を myS↔opS でミラー。
           // 【シュート】とパワー0専用選択はアタッカー自身のバトル敗北には適用しない。
+          // 🆕§5.3 `O-299` 第262バッチ＝上の `redirectBanish` の myS↔opS ミラー（O-49 の規約どおり対で書く）。
+          const leaveWindowMy = leaveToTrashWindowApplies(opS, myS, myTopNum, battleCardMap, { isOwnerTurn: attackerIsActive, effectsMap, effectivePowers });
           const redirectMyBanish =
             opS.banish_redirect === true ||
-            // 🆕§5.3 `O-299` 第262バッチ＝上の `redirectBanish` の myS↔opS ミラー（O-49 の規約どおり対で書く）。
-            leaveToTrashWindowApplies(opS, myS, myTopNum, battleCardMap, { isOwnerTurn: attackerIsActive, effectsMap, effectivePowers }) ||
+            leaveWindowMy ||
             isSelectedBanishRedirect(opS, myTopNum) ||
             isSelectedBattleBanishRedirect(opS, myTopNum) ||
             (opS.banish_redirect_by_source_nums ?? []).includes(opTopCardNum) ||
@@ -1186,20 +1223,45 @@ export async function resolvePendingSigniBattleFor(
             (eff.action as import('../../../types/effects').StubAction).id === 'BATTLE_LEAVE_REPLACE_WITH_EXILE' &&
             checkActiveCondition(acAll(eff)!, myS, opS, true, battleCardMap, myTopNum),
           );
-          const anyMyRedirectBeforeColor = redirectMyBanish || redirectMyBanishToHand || redirectMyBanishToExile ||
+          // 🆕2026-12-22（§5.3 `O-607`）＝守る側と同じ＝「エナゾーンに置かれる場合」の置換が重なったら持ち主（アタックしている側）が選ぶ
+          //   （O-49 の対の規約どおり。⚠上の注記どおりこの分岐は規則上いま通らない＝守る側の写しとして保つ）。
+          const energyMyToDeckBottom = !resonaMyDest && gainsEnergyToDeckBottom(myS, opS, true, myTopNum, battleCardMap, effectsMap);
+          const leaveTypeMy = frozenMyToTrash || attackerLeaveExile || leaveWindowMy;
+          const destMyOptions = resonaMyDest || leaveTypeMy ? [] : battleBanishDestinationOptions({
+            trash: redirectMyBanish || banishMyByOpponentToTrash,
+            deck_bottom: frozenMyToDeckBottom || energyMyToDeckBottom,
+            hand: redirectMyBanishToHand,
+            exile: opS.banish_redirect_to_exile === true,
+          });
+          let destMyChoice: BanishDestination | null = null;
+          if (destMyOptions.length > 1) {
+            const decidedMy = myS.banish_destination_choice;
+            if (decidedMy && decidedMy.victimNum === myTopNum && destMyOptions.includes(decidedMy.dest)) destMyChoice = decidedMy.dest;
+            else if (attackerId === CPU_PLAYER_ID) destMyChoice = cpuPickBanishDestination(destMyOptions);
+            else {
+              if (myS.pending_banish_destination) return;
+              await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey, myState: { ...myS, pending_banish_destination: { victimNum: myTopNum, options: destMyOptions } } }));
+              appendBattleLogs([`${myCardName}のバニッシュの行き先の選択を待っています`]);
+              return;
+            }
+          }
+          const destMyIs = (d: BanishDestination, fallback: boolean) => (destMyChoice ? destMyChoice === d : fallback);
+          // 置換が1つだけなら従来の優先順（デッキの一番下は他の置換が無いときだけ）。
+          const deckMyFallback = frozenMyToDeckBottom || (energyMyToDeckBottom && !redirectMyBanish && !redirectMyBanishToHand && !redirectMyBanishToExile && !banishMyByOpponentToTrash && !frozenMyToTrash && !attackerLeaveExile);
+          const anyMyRedirectBeforeColor = !!destMyChoice || deckMyFallback || redirectMyBanish || redirectMyBanishToHand || redirectMyBanishToExile ||
             frozenMyToDeckBottom || frozenMyToTrash || banishMyByOpponentToTrash || banishMyToLrigTrash || banishMyToLrigDeck || banishMyToExileCraft || attackerLeaveExile;
           // 🆕2026-12-14（`WXK09-037-E3`）＝守る側の場の宣言色の制限＝エナの代わりにトラッシュ。
           const banishMyColorToTrash = !anyMyRedirectBeforeColor && energyColorRestrictionBlocks(myEnergyColorLimits, colorOfBR(myTopNum));
           const anyMyRedirect = anyMyRedirectBeforeColor || banishMyColorToTrash;
-          banishedMyWentToTrash = !resonaMyDest && !attackerLeaveExile
-            && (redirectMyBanish || frozenMyToTrash || banishMyByOpponentToTrash || banishMyColorToTrash);
+          banishedMyWentToTrash = !resonaMyDest && destMyIs('trash', !attackerLeaveExile
+            && (redirectMyBanish || frozenMyToTrash || banishMyByOpponentToTrash || banishMyColorToTrash));
           newMyState = {
             ...newMyState,
-            hand: (redirectMyBanishToHand && !resonaMyDest) ? [...newMyState.hand, myTopNum] : newMyState.hand,
-            deck: (frozenMyToDeckBottom && !resonaMyDest) ? [...newMyState.deck, myTopNum] : newMyState.deck,
+            hand: (destMyIs('hand', redirectMyBanishToHand) && !resonaMyDest) ? [...newMyState.hand, myTopNum] : newMyState.hand,
+            deck: (destMyIs('deck_bottom', deckMyFallback) && !resonaMyDest) ? [...newMyState.deck, myTopNum] : newMyState.deck,
             energy: anyMyRedirect ? newMyState.energy : [...newMyState.energy, myTopNum],
             lrig_deck: banishMyToLrigDeck ? [...newMyState.lrig_deck, myTopNum] : newMyState.lrig_deck,
-            excluded: (banishMyToExileCraft || ((attackerLeaveExile || redirectMyBanishToExile) && !resonaMyDest)) ? [...(newMyState.excluded ?? []), myTopNum] : newMyState.excluded,
+            excluded: (banishMyToExileCraft || (destMyIs('exile', attackerLeaveExile || redirectMyBanishToExile) && !resonaMyDest)) ? [...(newMyState.excluded ?? []), myTopNum] : newMyState.excluded,
             lrig_trash: banishMyToLrigTrash ? [...newMyState.lrig_trash, myTopNum] : newMyState.lrig_trash,
             trash: [
               ...newMyState.trash,
@@ -1217,7 +1279,7 @@ export async function resolvePendingSigniBattleFor(
             },
           };
           // ⚠**「相打ち」はルールに無い**（`O-47` の撤回で到達しなくなった）＝文言も残さない。
-          appendBattleLogs([`${myCardName}がバニッシュされた${banishMyToLrigDeck ? '（レゾナ→ルリグデッキへ）' : banishMyToExileCraft ? '（クラフト→ゲームから除外）' : banishMyToLrigTrash ? '（ルリグトラッシュへ）' : redirectMyBanish ? '（トラッシュへ）' : redirectMyBanishToHand ? '（手札へ）' : redirectMyBanishToExile ? '（ゲームから除外）' : frozenMyToDeckBottom ? '（凍結→デッキ下）' : frozenMyToTrash ? '（凍結→トラッシュ）' : attackerLeaveExile ? '（ゲームから除外）' : ''}`]);
+          appendBattleLogs([`${myCardName}がバニッシュされた${destMyChoice ? `（${BANISH_DESTINATION_SHORT[destMyChoice]}・持ち主が選択）` : ''}${banishMyToLrigDeck ? '（レゾナ→ルリグデッキへ）' : banishMyToExileCraft ? '（クラフト→ゲームから除外）' : banishMyToLrigTrash ? '（ルリグトラッシュへ）' : redirectMyBanish ? '（トラッシュへ）' : redirectMyBanishToHand ? '（手札へ）' : redirectMyBanishToExile ? '（ゲームから除外）' : frozenMyToDeckBottom ? '（凍結→デッキ下）' : frozenMyToTrash ? '（凍結→トラッシュ）' : attackerLeaveExile ? '（ゲームから除外）' : ''}`]);
           }
         }
       } else if (isSideAttack && (isCheerAttack || !sideAttackEmptyZoneDealsDamage(myS, myTopNum, battleCardMap))) {

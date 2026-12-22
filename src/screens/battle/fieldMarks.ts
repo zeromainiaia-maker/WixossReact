@@ -2,7 +2,7 @@ import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { calcSigniLevels, collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, nonAbilityFieldKeywords } from '../../engine/effectEngine';
 import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp } from '../../engine/abilityStamps';
-import { isAbilityGrant, isAbilityKeywordGrant } from '../../engine/grantedStore';
+import { isAbilityGrant, isAbilityKeywordGrant, lrigStoreEffects } from '../../engine/grantedStore';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import { continuousLossSourceMap } from './controller/battleMaterials';
 import { computeEffectiveLrigLimit } from './lrigLimit';
@@ -81,13 +81,13 @@ export function collectAbilityMarks(
   }
   const center = owner.field.lrig.at(-1);
   if (center) {
-    // ルリグの喪失は付与も丸ごと止める（`grantedStoreWatchers` と同じ）。「この能力以外の能力を失う」も喪失として出す。
-    const lost = !!owner.lrig_abilities_disabled;
-    // 相手のルリグの【常】による喪失（`WXEX2-03`「対戦相手のセンタールリグは能力を失う」）も含める。
+    // 相手のルリグの【常】による喪失（`WXEX2-03`「対戦相手のセンタールリグは能力を失う」）も含める（盤面の写しより先に印へ出す）。
     const contLoss = collectContinuousLossOutsideSigni(owner, other, ownerTurn, baseEffectsMap, cardMap).lrig;
     const direct = lrigLossOf(owner, center);
-    mark(center, contLoss ? mergeLoss(direct, contLoss) : direct, !lost && !contLoss
-      && [...(owner.lrig_granted_auto_effects ?? []), ...(owner.lrig_granted_auto_effects_until_opp_turn ?? [])].length > 0);
+    const loss = contLoss ? mergeLoss(direct, contLoss) : direct;
+    // プレイヤー単位の表で得た能力は、喪失の後に得たものだけ残る（`lrigStoreEffects`＝`grantedStoreWatchers` と同じ）。
+    const storeAlive = lrigStoreEffects(owner).filter(e => grantSurvives(loss, e.grantedAt));
+    mark(center, loss, storeAlive.length > 0);
   }
   for (const top of [owner.field.assist_lrig_l?.at(-1), owner.field.assist_lrig_r?.at(-1)]) if (top) mark(top, lrigLossOf(owner, top));
   return out;

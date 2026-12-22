@@ -1,6 +1,6 @@
 import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import { declareNamePoolOf } from './declareNamePool';
-import { markNonAbilityGrants, stampAbilityRecords, withNonAbilityKeywords } from './abilityStamps';
+import { centerLrigAbilitiesLost, markNonAbilityGrants, stampAbilityRecords, withNonAbilityKeywords } from './abilityStamps';
 import { isDefeatPrevented } from './defeatPrevention';
 import { signiPlaceableByLimit } from './placeLimitGate';
 import { autoRiseMaterialPick, autoRisePlan, isSimpleRise, placeRiseComplex, riseDestZonesForEffect, riseFieldSetsWith, riseMaterialCandidates, riseMaterialPickValid, riseRequirementOfCard } from './riseEffectPlace';
@@ -20,7 +20,7 @@ import {
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, dropShadowedTargets, isEffectImmuneTarget, canPayOptionalCost, isTrashImmuneByOpponent,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
-  evalUseCondition, banishDestination, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
+  evalUseCondition, banishDestination, banishDestinationOptions, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
   canAddToSelection, findValidConstrainedSelection, satisfiesSelectionConstraint, fieldCandidatesByOwner, sideOfFieldCard,
   resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, optionalCostExtraLabels, selectOptionalCostEnergy, energyCandidatesForOwner,
   movableTrashCandidates, oppZoneMoveBlocked, bumpLifeMovedByOppEffect, isOwnTrashMoveLocked, isImmovableArtsFromLrigDeck, fieldSigniHasNoAbility, leaveWindowEnv, lrigZoneTops, designatedZones, lrigLikeFilterOk, assistInclusiveLrigCandidates, storedAssistLrigOf,
@@ -344,7 +344,7 @@ function hasContinuousBlockOnOpponent(
     const top = stack?.at(-1);
     if (top) candidates.push(top);
   }
-  if (!blockerState.lrig_abilities_disabled) {
+  if (!centerLrigAbilitiesLost(blockerState)) {
     const lrigTop = blockerState.field.lrig.at(-1);
     if (lrigTop) candidates.push(lrigTop);
   }
@@ -2235,14 +2235,28 @@ export function leaveSubstituteAskQueue(
   const isBanish = actionType === 'BANISH';
   const queue = cardNums.filter(n =>
     fieldSigniStacks(ctx.otherState).some(st => st?.at(-1) === n)
-    && leaveSubstituteAskOptions(n, 'opponent', ctx, { isBanish }).length > 0);
+    && (leaveSubstituteAskOptions(n, 'opponent', ctx, { isBanish }).length > 0 || (isBanish && banishDestAskOptions(n, 'opponent', ctx).length > 0)));
   if (queue.length > 0) return { queue, isBanish, victimOwner: 'opponent' };
   // 🆕§5.3 `O-558`＝自分の効果で自分のシグニが場を離れる＝原因を限定しない任意置換は**自分に**問う。
   //   ⚠相手側を先に問い切ってから（決定済みは問わない）同じ action へ再入したときにここへ来る。
   const selfQueue = cardNums.filter(n =>
     fieldSigniStacks(ctx.ownerState).some(st => st?.at(-1) === n)
-    && leaveSubstituteAskOptions(n, 'self', ctx, { isBanish }).length > 0);
+    && (leaveSubstituteAskOptions(n, 'self', ctx, { isBanish }).length > 0 || (isBanish && banishDestAskOptions(n, 'self', ctx).length > 0)));
   return { queue: selfQueue, isBanish, victimOwner: 'self' };
+}
+
+/**
+ * 🆕2026-12-22（§5.3 `O-607`・公式FAQ `WX25-CP1-003`）＝効果でバニッシュされるシグニの行き先の置換が2つ以上重なっていて、まだ決めていないなら、その選択肢。
+ *   場を離れる置換（身代わり）を選んでいれば問わない（バニッシュされない）。
+ */
+export function banishDestAskOptions(victimNum: string, victimOwner: Owner, ctx: ExecCtx): import('../types').BanishDestination[] {
+  const st = ownerState(victimOwner, ctx);
+  if (st.banish_destination_choices?.[victimNum] !== undefined) return [];
+  const leaveSub = st.leave_substitute_choices?.[victimNum];
+  if (leaveSub !== undefined && leaveSub !== 'none') return [];
+  if (!fieldSigniStacks(st).some(s => s?.at(-1) === victimNum)) return [];
+  const opts = banishDestinationOptions(st, ownerState(victimOwner === 'self' ? 'opponent' : 'self', ctx), victimNum, banishRedirectOpts(ctx, st, victimNum));
+  return opts.length > 1 ? opts : [];
 }
 
 export function hoistLeaveSubstituteAsks(
@@ -2256,6 +2270,11 @@ export function hoistLeaveSubstituteAsks(
   if (queue.length === 0) return null;
   return executeAction(makeLeaveSubAsk(queue, victimOwner, then, opts), ctx);
 }
+
+/** 🆕`O-607`＝バニッシュの行き先の表示（画面の `BANISH_DESTINATION_LABEL` と同じ文言）。 */
+const BANISH_DESTINATION_LABEL_ENGINE: Record<import('../types').BanishDestination, string> = {
+  trash: 'トラッシュに置く', deck_bottom: 'デッキの一番下に置く', hand: '手札に加える', exile: 'ゲームから除外する',
+};
 
 /** 何もしない action（ask チェーンの末端が空のとき用）。 */
 const noOpAction = (): EffectAction =>
@@ -2284,9 +2303,27 @@ export function execLeaveSubAsk(stub: StubAction, ctx: ExecCtx): ExecResult {
   while (queue.length > 0) {
     const victim = queue.shift()!;
     const options = leaveSubstituteAskOptions(victim, victimOwner, ctx, { isBanish });
+    // 🆕`O-607`＝身代わりを問い終えた（または無い）バニッシュの victim は、行き先の置換が重なっていれば行き先を問う。
+    const destOpts = isBanish && options.length === 0 ? banishDestAskOptions(victim, victimOwner, ctx) : [];
+    if (destOpts.length > 0) {
+      const restD: EffectAction | undefined = queue.length > 0 ? makeLeaveSubAsk(queue, victimOwner, then ?? noOpAction(), { isBanish }) : then;
+      const victimNameD = cardOf(ctx.cardMap, victim)?.CardName ?? victim;
+      return needsInteraction(addLog(ctx, `${victimNameD}のバニッシュの行き先を選びます${victimOwner === 'opponent' ? '（対戦相手が選択）' : ''}`), {
+        type: 'CHOOSE',
+        count: 1,
+        opponentResponds: victimOwner === 'opponent',
+        leaveSubstituteAsk: true,
+        banishDestinationAsk: true,
+        options: destOpts.map(d => ({ id: d, label: BANISH_DESTINATION_LABEL_ENGINE[d], available: true,
+          action: { type: 'STUB', id: 'INTERNAL_LEAVE_SUB_DECIDE', leaveSub: { victim, choice: d, victimOwner, dest: true } } as unknown as EffectAction })),
+        ...(restD ? { continuation: restD } : {}),
+      });
+    }
     if (options.length === 0) continue;
-    const rest: EffectAction | undefined = queue.length > 0
-      ? makeLeaveSubAsk(queue, victimOwner, then ?? noOpAction(), { isBanish })
+    // 🆕`O-607`＝身代わりを「置換しない」にしたら行き先も問うので、同じ victim をもう一度並べる（問うものが無ければ飛ばされる）。
+    const restQueue = isBanish ? [victim, ...queue] : queue;
+    const rest: EffectAction | undefined = restQueue.length > 0
+      ? makeLeaveSubAsk(restQueue, victimOwner, then ?? noOpAction(), { isBanish })
       : then;
     const decide = (choice: string): EffectAction => ({
       type: 'STUB', id: 'INTERNAL_LEAVE_SUB_DECIDE',
@@ -2316,6 +2353,10 @@ export function execLeaveSubDecide(stub: StubAction, ctx: ExecCtx): ExecResult {
   if (!victim) return done(ctx);
   const victimOwner: Owner = spec.victimOwner ?? 'opponent';
   const state = ownerState(victimOwner, ctx);
+  if (spec.dest) {
+    const dests = { ...(state.banish_destination_choices ?? {}), [victim]: spec.choice as import('../types').BanishDestination };
+    return done(setOwnerState(victimOwner, { ...state, banish_destination_choices: dests }, ctx));
+  }
   const next = { ...(state.leave_substitute_choices ?? {}), [victim]: spec.choice ?? 'none' };
   return done(setOwnerState(victimOwner, { ...state, leave_substitute_choices: next }, ctx));
 }

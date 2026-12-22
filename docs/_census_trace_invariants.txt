@@ -4,7 +4,7 @@
 ## I1（0効果）
 
 ## I2（292効果）
-WX01-028-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1]
+WX01-028-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S対象1":1,"自S丙":1,"WD01-001":1}
 WX02-073-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX02-073:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WX04-015-E1	base/both	選択肢なし・差分: 相デッキの並びが変わった（残り12枚）
 WX04-029-E1	base/both	選択肢なし・差分: 自S源: パワー+1000 ; 自S対象1: パワー+1000
@@ -50,7 +50,7 @@ WX14-067-E1	base/both	選択肢なし・差分: 自手札1: 自手札 → 自エ
 WX14-071-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX14-071:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WX14-CB02-E2	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相手札 ; 自S対象1: 状態[なし]→[ダウン] ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4}}
 WX15-001-E2	nofield/both	選択肢なし・差分: 自デッキ上対象: 自デッキ[0] → 自シグニ0(上) ; 自状態 signi_placed_by_source: なし → {"自デッキ上対象":"自S源"} ; 自状態 signi_placed_origin_this_turn: なし → ["WX02-032:deck"]
-WX15-016-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1]
+WX15-016-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
 WX15-036-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX15-036:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WX15-039-E1	base/both	選択肢なし・差分: 相S対象0: パワー-4000
 WX16-003-E3	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4}}
@@ -77,7 +77,7 @@ WX20-Re19-E1	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上)
 WX21-065-E1	base/both	選択肢なし・差分: 自状態 hand_revealed_just_source_card_num: なし → "自S源"
 WX21-071-E1	base/both	選択肢なし・差分: 相S対象0: パワー-8000
 WX21-Re06-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 pending_exile_nums: なし → ["自S源"] ; 自状態 signi_placed_origin_this_turn: なし → ["WX21-Re06:trash"]
-WX21-Re19-E2	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自トラッシュ ; 自状態 left_field_attrs: なし → {"自S源":{"power":7000,"level":3}} ; 自状態 lrig_granted_auto_effects_until_opp_turn: なし → [{"effectId":"WX21-Re19-sub-E1","effectType":"ACTIVATED","timing":["ATTACK_ARTS"],"cost":{"energy":[{"color":"白","count":0}]},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ",…
+WX21-Re19-E2	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自トラッシュ ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S対象1":1,"自S丙":1,"WD01-001":1}
 WX22-019-E3	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":1000,"level":1}}
 WX22-036-E1	base/both	選択肢なし・差分: 自S源: 自手札 → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX22-036:hand"]
 WX22-044-E1	base/both	選択肢なし・差分: 自S対象0: パワー+5000 ; 自状態 hand_revealed_just_source_card_num: なし → "自S源"
@@ -86,17 +86,17 @@ WXEX1-35-E2	base/both	選択肢なし・差分: 自S下0: 自シグニ0(下) →
 WXEX1-48-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WXEX1-48:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WXEX2-01-E2	base/both	選択肢なし・差分: 自S甲: 状態[なし]→[ダウン] ; 自状態 declared_guard_restrict_levels: なし → [4]
 WXEX2-17-E2	base/both	選択肢なし・差分: 自デッキの並びが変わった（残り12枚） ; 自S対象1: 自シグニ1(上) → 自エナ ; 自デッキ上対象: 自デッキ[0] → 自シグニ1(上)
-WXEX2-20-E3	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1]
+WXEX2-20-E3	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"自S源":1}
 WXEX2-23-E2	nofield/both	選択肢なし・差分: ⚠側跨ぎ 相トラッシュ1: 相トラッシュ → 自シグニ0(上)
 WXEX2-31-E1	base/both	選択肢なし・差分: 自デッキの並びが変わった（残り13枚） ; 自S源: 自シグニ0(上) → 自トラッシュ ; 自状態 deck_shuffled_count: なし → 1
 WXEX2-39-E3	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WXEX2-39:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WXEX2-70-E1	base/both	選択肢なし・差分: 自S対象1: 自シグニ1(上) → 自エナ ; 相S対象0: 相シグニ0(上) → 相エナ ; 自状態 left_field_attrs: なし → {"自S対象1":{"power":12000,"level":4}}
 WXEX2-77-E3	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WXEX2-77:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
-WXDi-D03-004-E3	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1]
-WXDi-D04-004-E2	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1]
+WXDi-D03-004-E3	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"自S源":1}
+WXDi-D04-004-E2	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"自S源":1}
 WXDi-D05-012-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ ; 自デッキ上3: 自デッキ[2] → 自トラッシュ
 WXDi-D08-012-E1	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4}}
-WXDi-D09-H11-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1]
+WXDi-D09-H11-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
 WXDi-D09-H29-E1	base/both	選択肢なし・差分: 相S対象1: 相シグニ1(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象1":{"power":2000,"level":1}}
 WXDi-D09-P25-E1	base/both	選択肢なし・差分: 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1} ; 相状態 abilities_removed: なし → ["相S対象0"]
 WXDi-D09-P26-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自手札 ; 自手札1: 自手札 → 自トラッシュ
@@ -148,7 +148,7 @@ WXDi-P15-084-E1	base/both	選択肢なし・差分: 自S源: 状態[なし]→[�
 WXDi-P16-078-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自エナ ; 自S源: 状態[なし]→[ダウン] ; 自状態 ena_charge_actions: なし → 1
 WXDi-CP01-001-E1	base/both	選択肢なし・差分: 自デッキの並びが変わった（残り12枚）
 WXDi-CP01-003-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ ; 自トラッシュ対象1: 自トラッシュ → 自手札
-WXDi-CP01-023-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 life_crash_replacements: なし → [{"kind":"mill","count":5,"sourceCardNum":"自S源","damageSource":"signi","byAttack":true,"onCrash":true,"perCard":true,"optional":true}]
+WXDi-CP01-023-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
 WXDi-CP01-040-E1	base/both	選択肢なし・差分: 自S源: 状態[なし]→[ダウン]
 WXDi-CP01-042-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ
 WXDi-CP02-073-E2	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自S源: 状態[なし]→[ダウン]
@@ -171,7 +171,7 @@ WX24-P2-077-E1	base/both	選択肢なし・差分: 自手札対象: 自手札 �
 WX24-P2-078-E1	base/both	選択肢なし・差分: 自手札対象: 自手札 → 自シグニ0(上) ; 自手札対象: 状態[なし]→[ダウン] ; 自状態 signi_placed_origin_this_turn: なし → ["WX10-082:hand"]
 WX24-P2-087-E1	base/both	選択肢なし・差分: 自制限: [なし]→[シグニ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S対象1":1,"自S対象2":1,"WD01-001":1}
 WX24-P2-093-E1	base/both	選択肢なし・差分: 自トラッシュ対象: 自トラッシュ → 自エナ ; 自S源: 状態[なし]→[ダウン]
-WX24-P3-005-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x2] ; 自状態 lrig_limit_mod_until_own_energy_phase_end: なし → [{"lrig":"WD01-001","delta":1}]
+WX24-P3-005-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x2] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
 WX24-P3-022-E2	base/both	選択肢なし・差分: 自状態 allzone_burst_grant_until_opp_turn: なし → {"type":"STUB","id":"GRANT_ALL_ZONE_LIFEBURST","burstAction":{"type":"SEQUENCE","steps":[{"type":"DRAW","owner":"self","count":1},{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":…
 WX24-P3-043-E1	base/both	選択肢なし・差分: 自状態 life_crash_replacements: なし → [{"kind":"pay_cost","count":1,"sourceCardNum":"自S源","payOptions":[{"assistLrigDown":{"count":2,"minLevel":1}}],"optional":true}]
 WX24-P3-053-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自手札対象: 自手札 → 自シグニ0(上) ; 自手札対象: 状態[なし]→[ダウン]
@@ -188,7 +188,7 @@ WX25-P1-004-E1	base/both	選択肢なし・差分: 自状態 life_crash_counters
 WX25-P1-006-E1	base/both	選択肢なし・差分: 相S対象0: 状態[なし]→[ダウン]
 WX25-P1-008-E1	base/both	選択肢なし・差分: 自状態 prevent_next_damage_reservations: なし → [{"count":1,"damageSource":"lrig"}]
 WX25-P1-010-E1	base/both	選択肢なし・差分: 自状態 life_crash_replacements: なし → [{"kind":"mill","count":3,"once":true,"sourceCardNum":"自S源","damageSource":"signi"}]
-WX25-P1-014-E2	base/both	選択肢なし・差分: 自状態 lrig_granted_auto_effects_until_opp_turn: なし → [{"effectId":"WX25-P1-014-sub-E1","duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL","effectType":"CONTINUOUS","action":{"type":"STUB","id":"DAMAGE_REPLACE_BY_COST","damageReplaceByCost":{"options":[{"handDiscard":1},{"…
+WX25-P1-014-E2	base/both	選択肢なし・差分: 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"自S源":1} ; 自状態 lrig_granted_auto_effects_until_opp_turn: なし → [{"effectId":"WX25-P1-014-sub-E1","duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL","effectType":"CONTINUOUS","action":{"type":"STUB","id":"DAMAGE_REPLACE_BY_COST","damageReplaceByCost":{"options":[{"handDiscard":1},{"…
 WX25-P1-022-E2	base/both	選択肢なし・差分: 自状態 trash_spells_usable_this_turn: なし → [{"cardNum":"自トラッシュ対象","from":"self"}]
 WX25-P1-053-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自手札 ; 自デッキ上対象: 自デッキ[0] → 自シグニ0(上) ; 自デッキ上対象: 状態[なし]→[ダウン]
 WX25-P1-055-E1	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 自S源: 状態[なし]→[ダウン] ; 相状態 energy_placed_this_turn: なし → ["WX01-077:effect"]
@@ -236,7 +236,7 @@ WX26-P2-041-E1	base/both	選択肢なし・差分: 相S対象1: 相シグニ1(�
 WX26-P2-043-E1	base/both	選択肢なし・差分: 相S対象1: 相シグニ1(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象1":{"power":8000,"level":3}}
 WX26-P2-045-E1	base/both	選択肢なし・差分: 相S対象0: パワー-8000
 WX26-P2-048-E1	base/both	選択肢なし・差分: 相S甲: 付与[なし]→[アタックできない] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
-WX26-P2-049-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 game_assist_grow_under_lrig_sub: なし → true
+WX26-P2-049-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S乙":1,"自S丙":1,"WD01-001":1}
 WX26-P2-084-E1	base/both	選択肢なし・差分: 自制限: [なし]→[シグニ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S対象1":1,"自S丙":1,"WD01-001":1}
 WX26-P2-093-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX26-P2-093:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WXK01-037-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自エナ ; 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自手札
@@ -245,7 +245,7 @@ WXK01-104-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ →
 WXK02-035-E2	base/both	選択肢なし・差分: 自デッキ上12: 自デッキ[11] → 自トラッシュ
 WXK02-070-E1	base/both	選択肢なし・差分: 自デッキの並びが変わった（残り13枚） ; 自状態 deck_shuffled_count: なし → 1
 WXK02-071-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自手札 ; 自デッキ上1: 自デッキ[0] → 自シグニ0(上) ; 自デッキ上1: 状態[なし]→[ダウン]
-WXK03-001-E3	base/both	選択肢なし・差分: 相制限: [なし]→[ルリグ付与能力x2]
+WXK03-001-E3	base/both	選択肢なし・差分: 相制限: [なし]→[ルリグ付与能力x2] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"自S源":1}
 WXK03-020-E1	base/both	選択肢なし・差分: 自S対象0: 自シグニ0(上) → 自手札 ; 自手札対象: 自手札 → 自シグニ0(上) ; 自状態 left_field_attrs: なし → {"自S対象0":{"power":12000,"level":4}}
 WXK03-023-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自手札1: 自手札 → 自トラッシュ ; 自状態 turn_hand_discarded_cards: なし → ["自手札1"]
 WXK03-049-E1	empty/both	選択肢なし・差分: 自状態 deck_shuffled_count: なし → 1
@@ -274,7 +274,7 @@ WD12-012-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 
 WD12-013-E1	base/both	選択肢なし・差分: 自S源: 状態[なし]→[ダウン]
 WD12-014-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自手札 ; 自状態 left_field_attrs: なし → {"自S源":{"power":2000,"level":1}} ; 自状態 signi_returned_to_hand_count_this_turn: なし → 1
 WD12-015-E1	base/both	選択肢なし・差分: 自S源: 状態[なし]→[ダウン]
-PR-204-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1]
+PR-204-E1	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
 WD10-006-E1	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4}}
 WD14-009-E1	base/both	選択肢なし・差分: 自エナ黒: 自エナ → 自トラッシュ ; 自エナ対象: 自エナ → 自トラッシュ ; 自トラッシュ対象: 自トラッシュ → 自シグニ0(上)
 WD15-013-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WD15-013:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
@@ -292,10 +292,10 @@ WDK17-007-E1	nofield/both	選択肢なし・差分: ⚠側跨ぎ 相トラッシ
 SP24-010-E1	empty/both	選択肢なし・差分: 自デッキ上対象: 自デッキ[0] → 自エナ ; 自状態 deck_shuffled_count: なし → 1 ; 自状態 ena_charge_actions: なし → 1
 SP27-015-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自アクセ1 ; 自S乙: 状態[なし]→[アクセ有] ; 自状態 acce_just_done: なし → "自S乙"
 SP38-001-E1	base/both	選択肢なし・差分: WD01-001: 付与[なし]→[アタックできない] ; 自状態 ability_clock: なし → 2 ; 自状態 ability_stamps: なし → {"kw:keyword_grants:WD01-001:アタックできない":2}
-SPDi43-03-E2	base/both	選択肢なし・差分: 相ライフ7: 相ライフ → 相チェック ; 自制限: [なし]→[ルリグ付与能力x1] ; 相状態 checked_life_order_this_turn: なし → ["相ライフ7"]
+SPDi43-03-E2	base/both	選択肢なし・差分: 相ライフ7: 相ライフ → 相チェック ; 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2
 SPDi43-05-E2	base/both	選択肢なし・差分: 自制限: [なし]→[シグニ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S対象1":1,"自S丙":1,"自S源":1}
 SPDi43-26-E1	base/both	選択肢なし・差分: WX24-P1-TK2A#1: (不在) → 自フリー ; 自エナ対象: 自エナ → 自デッキ[0]
-SPDi44-12-E2	base/both	選択肢なし・差分: 自状態 lrig_granted_auto_effects_until_opp_turn: なし → [{"effectId":"SPDi44-12-sub-E1","duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL","effectType":"CONTINUOUS","action":{"type":"STUB","id":"DAMAGE_REPLACE_BY_COST","damageReplaceByCost":{"options":[{"handDiscard":1},{"en…
+SPDi44-12-E2	base/both	選択肢なし・差分: 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"自S源":1} ; 自状態 lrig_granted_auto_effects_until_opp_turn: なし → [{"effectId":"SPDi44-12-sub-E1","duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL","effectType":"CONTINUOUS","action":{"type":"STUB","id":"DAMAGE_REPLACE_BY_COST","damageReplaceByCost":{"options":[{"handDiscard":1},{"en…
 
 ## I3（77効果）
 WX02-026-E1	base/both	失敗ログ「空きシグニゾーンなし（カード１枚配置不可）」・差分: 自デッキの並びが変わった（残り13枚） ; 自S対象1: 自シグニ1(上) → 自トラッシュ ; 自デッキ上対象2: 自デッキ[0] → 自シグニ1(上)
@@ -518,10 +518,12 @@ WDK08-L17-E1	empty/both	ドロー: ログ1枚／移動0件
 WDK12-001-E1	empty/both	エナチャージ: ログ1枚／移動0件
 WDK14-017-E1	empty/both	ドロー: ログ1枚／移動0件
 
-## I5（239効果）
+## I5（257効果）
 WX01-024-E1	nofield/both	相S対象0: パワー+5000
+WX01-028-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX01-029-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX02-022-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WX02-028-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX02-034-E1	nofield/both	相S対象0: 相シグニ0(上) → 相エナ ; 相状態 energy_placed_this_turn: なし → ["WX01-076:effect"] ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4}}
 WX02-034-BURST	nofield/both	相S対象0: 相シグニ0(上) → 相エナ ; 相状態 energy_placed_this_turn: なし → ["WX01-076:effect"] ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4}}
 WX02-040-BURST	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -576,6 +578,7 @@ WX17-072-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_
 WX18-013-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX18-034-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX19-007-E1	nofield/both	相S対象0: 相シグニ0(上) → 相手札 ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4}} ; 相状態 signi_returned_to_hand_count_this_turn: なし → 1
+WX19-014-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX19-023-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX19-070-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX19-072-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -613,6 +616,7 @@ WXDi-D06-009-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 ente
 WXDi-D06-016-E1	base/accept	相S丙: パワー-10000
 WXDi-D07-017-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-D08-004-E1	base/accept	相状態 ability_clock: なし → 6 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WXDi-D08-004-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-D09-H07-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-D09-H13-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P00-026-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -620,9 +624,11 @@ WXDi-P00-035-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 ente
 WXDi-P00-036-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P01-015-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P01-073-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WXDi-P02-016-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P02-039-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S対象0":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P02-063-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P03-016-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WXDi-P03-016-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P03-027-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P03-034-E1	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P03-080-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -631,11 +637,14 @@ WXDi-P04-034-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 ente
 WXDi-P04-049-E1	base/both	相状態 abilities_removed: なし → ["相S丙"] ; 相状態 abilities_removed_info: なし → {"相S丙":{"t":2}} ; 相状態 ability_clock: なし → 2
 WXDi-P05-008-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P05-037-E2	full/accept	相S丙: 相シグニ2(上) → 相裏向きシグニ2 ; 相状態 left_field_attrs: なし → {"相S丙":{"power":1000,"level":1}} ; 相状態 turn_end_facedown_signi_returns: なし → [{"cardNum":"相S丙","zoneIndex":2,"trashIfOccupied":true}]
+WXDi-P06-005-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P06-008-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P06-009-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P06-009-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WXDi-P06-013-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P06-027-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P06-028-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WXDi-P07-005-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P07-032-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P07-050-E3	base/both	相S乙: 相シグニ1(上) → 相トラッシュ ; 相S対象0: 相シグニ0(上) → 相トラッシュ ; 相S丙: 相シグニ2(上) → 相トラッシュ
 WXDi-P07-067-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -659,6 +668,7 @@ WXDi-P11-032-E2	base/both	相S対象0: 付与[なし]→[アサシン] ; 相状�
 WXDi-P11-047-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P11-071-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P12-029-E1	base/both	相状態 ability_clock: なし → 8 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WXDi-P12-041-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P12-052-E4	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P12-078-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P13-042-E1	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -678,8 +688,12 @@ WXDi-CP02-092-E2	base/both	相状態 ability_clock: なし → 4 ; 相状態 ent
 WX24-P1-042-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX24-P1-052-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX24-P1-072-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WX24-P3-001-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WX24-P3-005-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WX24-P3-009-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX24-P3-042-E1	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX24-P4-008-E1	base/both	相状態 ability_clock: なし → 6 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WX24-P4-011-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX24-P4-020-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX24-P4-079-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX25-P1-059-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -709,6 +723,7 @@ WX26-P1-098-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 enter
 WX26-P1-099-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX26-P1-100-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX26-P1-105-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WX26-P2-049-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX26-P2-068-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX26-P2-070-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX26-P2-082-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -743,6 +758,7 @@ WXK11-065-E1	base/both	相状態 ability_clock: なし → 6 ; 相状態 entered
 WXK01-TK-01A-E1	nofield/both	相S対象0: パワー+2000
 WD02-007-E1	base/both	相S乙: 相シグニ1(上) → 相エナ ; 相S対象0: 相シグニ0(上) → 相エナ ; 相S丙: 相シグニ2(上) → 相エナ
 PR-046-E3	nofield/both	相S対象0: 状態[なし]→[凍結]
+PR-204-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 PR-426-E1	base/both	相S丙: 相シグニ2(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S丙":{"power":1000,"level":1}}
 WD10-009-BURST	nofield/both	相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":8000,"level":3}}
 WD15-002-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -756,8 +772,10 @@ WDK06-R09-E3	nofield/both	相S対象0: パワー+2000
 WDK08-L06-E1	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WDK12-011-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 SP26-008-E1	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+SPDi43-11-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 SPDi43-12-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 SPDi43-13-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+SPDi43-13-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 
 ## I6（0効果）
 

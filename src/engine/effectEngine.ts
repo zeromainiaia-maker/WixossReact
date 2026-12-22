@@ -2,7 +2,7 @@ import { hasAcceIcon } from '../utils/acceIcon';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard, isSigniType } from '../utils/cardType';
-import { addLoss, aliveGrantedKeywords, effectsSurvivingLoss, enteredAt, grantSurvives, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
+import { addLoss, aliveGrantedKeywords, centerLrigAbilitiesLost, effectsSurvivingLoss, enteredAt, grantSurvives, lossOfRemoved, lrigLossOf, mergeLoss, type LossStamp, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, TurnPhase, FieldGrant } from '../types';
 import { cardClassMatches, signiClassesOf } from './cardClasses';
 import { lrigDeckCardsOf } from './resonaZone';
@@ -52,7 +52,7 @@ import { abilityBlockTextOf } from '../data/effectParser';
 import { activeGainedLrigTypes } from '../screens/battle/growLogic';
 import { findSigniZoneBlock } from '../screens/battle/signiZoneBlock';
 // 付与ストアの読みは1本に集約する（`granted_abilities_removed`＝「効果によって得ている能力を失う」の消費地点・§5.3 `O-130`）。
-import { hasGainedAbility, grantedEffectsOf } from './grantedStore';
+import { hasGainedAbility, grantedEffectsOf, lrigStoreEffects } from './grantedStore';
 
 const splitFieldColors = (color: string | undefined): string[] => color ? [...color].filter(c => '白赤青緑黒'.includes(c)) : [];
 // 🆕2026-10-23＝クラスの分け方は `cardClasses.ts` の1本（旧＝`・/` で分けて `：` を残していた＝全角 `／` も分けなかった）。
@@ -2183,7 +2183,7 @@ export function banishRedirectHolders(holder: PlayerState): { num: string; zi: n
   const lost = new Set(holder.abilities_removed ?? []);
   fieldSigniStacks(holder).forEach((stack, zi) => { const n = stack?.at(-1); if (n && !lost.has(n)) out.push({ num: n, zi }); });
   const lrig = holder.field.lrig.at(-1);
-  if (lrig && !holder.lrig_abilities_disabled && !(holder.abilities_removed ?? []).includes(lrig)) out.push({ num: lrig, zi: -1 });
+  if (lrig && !centerLrigAbilitiesLost(holder) && !(holder.abilities_removed ?? []).includes(lrig)) out.push({ num: lrig, zi: -1 });
   return out;
 }
 
@@ -4258,7 +4258,7 @@ export function calcContinuousBlockedActions(
   //   （`WX04-005` DRAW_LIMIT_1／`WX05-011` USE_SPELL／`WX13-007` ARTS_LIMIT_1／`WXEX2-11`・`WD14-001` GUARD）。
   // ⚠向きは**カードの持ち主から見て**決める＝ME のルリグが `opponent` を指すなら forOther、相手のルリグなら forSelf。
   const scanLrigBlocks = (fieldOwner: PlayerState, fieldOther: PlayerState, isFieldOwnerTurn: boolean, isMe: boolean) => {
-    if (fieldOwner.lrig_abilities_disabled) return;
+    if (centerLrigAbilitiesLost(fieldOwner)) return;
     const lrigTop = fieldOwner.field.lrig.at(-1);
     if (!lrigTop) return;
     for (const effect of (effectsMap.get(lrigTop) ?? [])) {
@@ -4619,10 +4619,7 @@ export function applyLrigDrawPhaseReplacement(state: PlayerState, drawCount: num
   // 付与された【常】能力ではなく**自己予約**の形（§6.4 O-3 続き492）。読みはこの1関数に集約する。
   const reserved = state.draw_phase_replacement;
   if (reserved) apply(reserved.fromCount, reserved.toCount);
-  for (const eff of [
-    ...(state.lrig_granted_auto_effects ?? []),
-    ...(state.lrig_granted_auto_effects_until_opp_turn ?? []),
-  ]) {
+  for (const eff of lrigStoreEffects(state)) {
     if (eff.effectType !== 'CONTINUOUS' || eff.action.type !== 'DRAW_PHASE_REPLACEMENT') continue;
     const rep = eff.action as import('../types/effects').DrawPhaseReplacementAction;
     apply(rep.fromCount, rep.toCount);
@@ -4860,10 +4857,7 @@ export function isEffectDamagePreventedByOpp(args: {
     for (const eff of (effectsMap.get(num) ?? effectsMap.get(num.split('#')[0]) ?? [])) candidates.push([num, eff]);
   }
   const lrigTop = defender.field.lrig.at(-1) ?? '';
-  if (!defender.lrig_abilities_disabled) {
-    for (const eff of defender.lrig_granted_auto_effects ?? []) candidates.push([lrigTop, eff]);
-    for (const eff of defender.lrig_granted_auto_effects_until_opp_turn ?? []) candidates.push([lrigTop, eff]);
-  }
+  for (const eff of lrigStoreEffects(defender)) candidates.push([lrigTop, eff]);
   for (const eff of defender.game_granted_effects ?? []) candidates.push([lrigTop, eff]);
 
   for (const [num, eff] of candidates) {
@@ -5201,10 +5195,7 @@ export function collectOppGuardExtraColorlessCost(
       total += count;
     }
   }
-  for (const eff of [
-    ...(ownerState.lrig_granted_auto_effects ?? []),
-    ...(ownerState.lrig_granted_auto_effects_until_opp_turn ?? []),
-  ]) {
+  for (const eff of lrigStoreEffects(ownerState)) {
     if (eff.effectType === 'CONTINUOUS') total += guardCostInAction(eff.action);
   }
   // AUTO/ACTIVATED の実行で設定された「このターン」の追加コスト。
@@ -7159,7 +7150,7 @@ export function resolveForcedSigniAttack(
     }
     // ルリグ側（この文型の印字は大半がルリグ＝WX14-018／WX20-Re07〜09／WD07-004）。
     // 能力消失（lrig_abilities_disabled）で丸ごと落ちるのは scanLrigSelfBlocks と同じ扱い。
-    if (!holder.lrig_abilities_disabled) {
+    if (!centerLrigAbilitiesLost(holder)) {
       for (const top of lrigZoneTops(holder.field)) {
         if (!top) continue;
         consider(top, [
@@ -7790,7 +7781,7 @@ export function collectContinuousAbilitiesRemovedSigni(
     for (const stack of fieldSigniStacks(state)) { const t = stack?.at(-1); if (t) addLoss(removed, t, { t: Infinity, ng: true }); }
   }
 
-  const otherLrigTop = otherState.lrig_abilities_disabled ? undefined : otherState.field.lrig.at(-1);
+  const otherLrigTop = centerLrigAbilitiesLost(otherState) ? undefined : otherState.field.lrig.at(-1);
   if (otherLrigTop) {
     for (const eff of lrigOwnContinuous(otherState, otherLrigTop, effectsMap)) {
       if ((eff.action as { type: string }).type !== RemoveAbilitiesType) continue;
@@ -7828,6 +7819,7 @@ export function collectContinuousLossOutsideSigni(
   state: PlayerState, otherState: PlayerState, isOwnerTurn: boolean, effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
 ): { lrig?: LossStamp; trash: string[] } {
   const out: { lrig?: LossStamp; trash: string[] } = { trash: [] };
+  // ⚠効果元の喪失は1回きりの印だけを見る（盤面の写し `lrig_abilities_lost_cont` を見ると、互いに失わせ合う2枚で写しが振動する）。
   const src = otherState.lrig_abilities_disabled ? undefined : otherState.field.lrig.at(-1);
   if (!src) return out;
   for (const eff of lrigOwnContinuous(otherState, src, effectsMap)) {
@@ -7845,6 +7837,35 @@ export function collectContinuousLossOutsideSigni(
 }
 
 /**
+ * 🆕2026-12-22（§5.3 `O-606`）＝対戦相手の【常】によるセンタールリグの喪失（`collectContinuousLossOutsideSigni` の `lrig`）を
+ *   盤面へ写す（`lrig_abilities_lost_cont`）。変わらなければ同じオブジェクトを返す。
+ *   🔑**なぜ写すか**＝喪失を読む箇所（プレイヤー単位の付与・ルリグの宣言・ライフクラッシュの防止 …）の大半は
+ *   効果表もカード情報も持たない＝【常】の条件（「＜天使＞のシグニがあるかぎり」）をその場で測れない。
+ *   書くのはルール処理（`checkAndApplyContMutations`）と効果の解決の直後（`collectBoardDiffTriggers`）。
+ */
+export function settleContinuousLrigLoss(
+  host: PlayerState, guest: PlayerState, hostIsActive: boolean,
+  effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
+): { host: PlayerState; guest: PlayerState; changed: boolean } {
+  const settle = (st: PlayerState, other: PlayerState, isTurn: boolean): PlayerState => {
+    const center = st.field.lrig.at(-1);
+    const loss = center ? collectContinuousLossOutsideSigni(st, other, isTurn, effectsMap, cardMap).lrig : undefined;
+    const cur = st.lrig_abilities_lost_cont;
+    if (!loss || !center) {
+      if (!cur) return st;
+      const { lrig_abilities_lost_cont: _drop, ...rest } = st;
+      void _drop;
+      return rest as PlayerState;
+    }
+    if (cur && cur.lrig === center && cur.t === loss.t && cur.ng === loss.ng) return st;
+    return { ...st, lrig_abilities_lost_cont: { lrig: center, t: loss.t, ng: loss.ng } };
+  };
+  const h = settle(host, guest, hostIsActive);
+  const g = settle(guest, host, !hostIsActive);
+  return { host: h, guest: g, changed: h !== host || g !== guest };
+}
+
+/**
  * 🆕2026-12-06（§5.8 `WX14-023-E2`）＝「対戦相手のシグニは、対戦相手の効果によって新たに能力を得られない」（《コードキャッスル　ヴェルサ》）。
  *   `holder` のシグニが**`holder` 自身の効果で**能力を得ようとしたとき、対面（`declarer`）の場にこの【常】があれば得られない（公式FAQ③）。
  *   能力を失った宣言者・条件を満たさない宣言は効かない。
@@ -7854,7 +7875,7 @@ export function isAbilityGainLockedByOpp(
   cardMap: Map<string, CardData>, effectsMap: Map<string, import('../types/effects').CardEffect[]>,
 ): boolean {
   const lost = new Set(declarer.abilities_removed ?? []);
-  const lrigTop = declarer.lrig_abilities_disabled ? undefined : declarer.field.lrig.at(-1);
+  const lrigTop = centerLrigAbilitiesLost(declarer) ? undefined : declarer.field.lrig.at(-1);
   const cands = [
     ...fieldSigniStacks(declarer).map(st => st?.at(-1)),
     lrigTop,

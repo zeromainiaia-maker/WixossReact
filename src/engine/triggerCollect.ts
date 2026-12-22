@@ -10,7 +10,7 @@
  */
 import { hasRiseIcon } from '../utils/riseIcon';
 import { isSigniCard, isSigniType } from '../utils/cardType';
-import { addLoss, grantSurvives, keywordGrantAt, lossOfRemoved, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
+import { addLoss, centerLrigAbilitiesLost, contLrigLossOf, grantSurvives, keywordGrantAt, lossOfRemoved, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
 import { evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
@@ -305,6 +305,9 @@ export function collectAbilityRemovedNums(...states: PlayerState[]): RemovedSet 
   for (const s of states) {
     for (const n of s.abilities_removed ?? []) addLoss(out, n, perCardLossOf(s, n)!);
     if (s.lrig_abilities_disabled && s.field.lrig.at(-1)) addLoss(out, s.field.lrig.at(-1)!, { t: Infinity, ng: false });
+    // 🆕2026-12-22（`O-606`）＝対戦相手の【常】による喪失（`WXEX2-03`）＝失った後に得た【自】は残す（時点つき）。
+    const contLoss = contLrigLossOf(s);
+    if (contLoss) addLoss(out, s.field.lrig.at(-1)!, contLoss);
   }
   return out;
 }
@@ -1173,7 +1176,7 @@ export function collectLrigAttackDefenderTriggers(
       });
     }
   }
-  if (defenderState.lrig_abilities_disabled) return { entries, usedIds };
+  if (centerLrigAbilitiesLost(defenderState)) return { entries, usedIds };
   const limitOk = mkLimitOk(defenderState.actions_done, usedIds);
   const defLrigNum = defenderState.field.lrig.at(-1) ?? '';
   // 🆕2026-12-03（レガシー Lv5 照合・`WXEX2-17-E1`）＝**センタールリグに印刷された**「対戦相手の〜ルリグがアタックしたとき」。
@@ -1270,7 +1273,7 @@ export function attackingLrigPrintedEffects(
 ): CardEffect[] {
   // 🆕2026-10-24（第579）＝センタールリグの能力喪失（`lrig_abilities_disabled`）と《ターン1回／2回》も見る（シグニ側 `collectAttackerSelfTriggers` と同じ）。
   //   消費した id は呼び出し側が `attackerSelfUsedIds` で `actions_done` へ書く。
-  const lrigLost = !!attackerState.lrig_abilities_disabled && attackerState.field.lrig.at(-1) === attackingLrigNum;
+  const lrigLost = centerLrigAbilitiesLost(attackerState) && attackerState.field.lrig.at(-1) === attackingLrigNum;
   // 🆕§5.3 `O-555`(h)＝「この能力以外の能力を失う」なら「この能力」だけは残る（`WX26-P2-001`《ターン２回》の2回目）。
   const keepAL = new Set(attackerState.lrig_abilities_disabled_except ?? []);
   if (lrigLost && keepAL.size === 0) return [];
@@ -5759,7 +5762,7 @@ function contGrantedLrigAutos(
   ctx: TrigCtx, owner: PlayerState, other: PlayerState, isOwnerTurn: boolean,
   timing: string, scopes: readonly TriggerScope[],
 ): CardEffect[] {
-  if (!owner.field.lrig.at(-1) || owner.lrig_abilities_disabled) return [];
+  if (!owner.field.lrig.at(-1) || centerLrigAbilitiesLost(owner)) return [];
   return collectLrigGrantedEffects(owner, other, isOwnerTurn, ctx.effectsMap, ctx.cardMap).filter(e =>
     e.effectType === 'AUTO' && !!e.timing?.includes(timing as never) && scopes.includes(e.triggerScope ?? 'self'));
 }

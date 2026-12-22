@@ -1,6 +1,7 @@
 import type { CardData, LifeCrashReplacement, LifeCrashReplaceOptionState, PlayerState } from '../../types';
 import type { CardEffect, StubAction } from '../../types/effects';
 import { selectOptionalCostEnergy } from '../../engine/execUtils';
+import { lrigStoreEffects } from '../../engine/grantedStore';
 
 /**
  * 「あなたのライフクロスがクラッシュされる場合、**代わりに**〜する」＝**ライフクラッシュの置換**（§6.4）。
@@ -49,10 +50,10 @@ const LRIG_GRANT_STORES = [
  * ⚠`lrig_abilities_disabled`（ルリグの能力を失う効果）で丸ごと落ちるのは他の付与走査と同じ。
  */
 function grantedPayCostReplacements(state: PlayerState): LifeCrashReplacement[] {
-  if (state.lrig_abilities_disabled) return [];
   const out: LifeCrashReplacement[] = [];
+  const alive = new Set(lrigStoreEffects(state));   // 🆕`O-606`＝【常】による喪失も見る（失った後に得たものは残す）
   for (const key of LRIG_GRANT_STORES) {
-    for (const effect of state[key] ?? []) {
+    for (const effect of (state[key] ?? []).filter(e => alive.has(e))) {
       const action = effect.action as StubAction;
       if (effect.effectType !== 'CONTINUOUS' || action?.type !== 'STUB') continue;
       if (action.id !== 'DAMAGE_REPLACE_BY_COST') continue;

@@ -4,6 +4,7 @@ import type { CardEffect, StubAction } from '../../types/effects';
 import { checkActiveCondition, keySlotCardNums } from '../../engine/effectEngine';
 import { hasActivePreventDamageWindow } from './battleUtils';
 import { acAll } from '../../engine/effectConditions';
+import { lrigStoreEffects } from '../../engine/grantedStore';
 
 const baseCardNum = (id: string): string => id.split('#')[0];
 
@@ -106,10 +107,7 @@ function shieldCandidates(
     for (const eff of (effectsMap.get(num) ?? effectsMap.get(baseCardNum(num)) ?? [])) out.push([num, eff]);
   }
   const lrigTop = state.field.lrig.at(-1) ?? '';
-  if (!state.lrig_abilities_disabled) {
-    for (const eff of state.lrig_granted_auto_effects ?? []) out.push([lrigTop, eff]);
-    for (const eff of state.lrig_granted_auto_effects_until_opp_turn ?? []) out.push([lrigTop, eff]);
-  }
+  for (const eff of lrigStoreEffects(state)) out.push([lrigTop, eff]);
   for (const eff of state.game_granted_effects ?? []) out.push([lrigTop, eff]);
   return out;
 }

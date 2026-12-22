@@ -2,10 +2,10 @@ import { clearSigniMarks } from './signiZoneMove';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard } from '../utils/cardType';
-import { grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
+import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
 import { cardHasAbilityIcon, filterIconGated, gainedStubsOf, gainsEnergyToDeckBottom, isCrossZone, keySlotCardNums } from './effectEngine';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
-import type { PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
+import type { BanishDestination, PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
 import { cardClassMatches, signiClassesOf } from './cardClasses';
 import { fieldSigniStacks, cheerCardOf, isZoneFrozen } from './cheerZoneView';
@@ -1300,6 +1300,8 @@ export function banishDestination(
     energyToDeckBottom?: boolean;
     /** 期間つきの「場を離れる場合、代わりにトラッシュ」が掛かるか（場を離れる前に調べた値＝【常】で得た能力も見る）。 */
     leaveToTrashWindow?: boolean;
+    /** 🆕`O-607`＝行き先の置換が重なったときに持ち主が選んだ行き先（`banish_destination_choices`）。成立していなければ無視する。 */
+    destChoice?: BanishDestination;
   },
 ): { state: PlayerState; log: string; consumedOnceSource?: string } {
   // 🔴**§5.6 `C-9` `R-45`（2026-09-17）＝レゾナの行き先はルール処理**（JP-085／JP-094）＝
@@ -1326,6 +1328,13 @@ export function banishDestination(
   //   効果経路をここへ足さないと「効果によって」の札は一度も置換されない（向きが真逆だった）。
   // ⚠**`consumedOnceSource` を返すだけ**＝置換元の state を書き換えるのは呼び出し側
   //   （この関数は被バニッシュ側の state しか返せないため）。**呼び出し側が無視すると一回性が消える。**
+  // 🆕2026-12-22（§5.3 `O-607`）＝持ち主がトラッシュ以外の行き先を選んでいれば（成立しているなら）それを適用する。
+  //   トラッシュを選んだなら、下の梯子のトラッシュ以外（手札・除外・デッキの一番下）を飛ばす。
+  const choice = opts?.destChoice;
+  if (choice === 'hand' && opponent.banish_redirect_to_hand === true) return { state: { ...removed, hand: [...removed.hand, num] }, log: 'をバニッシュ（手札へ）' };
+  if (choice === 'exile' && opponent.banish_redirect_to_exile === true) return { state: { ...removed, excluded: [...(removed.excluded ?? []), num] }, log: 'をバニッシュ（ゲームから除外）' };
+  if (choice === 'deck_bottom' && opts?.energyToDeckBottom) return { state: { ...removed, deck: [...removed.deck, num] }, log: '→デッキ下' };
+  const trashChosen = choice === 'trash';
   if (opts?.effectSourceNum && opponent.banish_redirect_by_source_effect_nums?.includes(opts.effectSourceNum)) {
     const once = opponent.banish_redirect_once_source_nums?.includes(opts.effectSourceNum);
     return {
@@ -1345,12 +1354,12 @@ export function banishDestination(
   if (opts?.leaveToTrashWindow ?? (opts?.cardMap && leaveToTrashWindowApplies(opponent, removed, num, opts.cardMap))) {
     return { state: { ...removed, trash: [...removed.trash, num] }, log: 'をバニッシュ（トラッシュへ）' };
   }
-  if (opponent.banish_redirect_to_hand === true) {
+  if (opponent.banish_redirect_to_hand === true && !trashChosen) {
     return { state: { ...removed, hand: [...removed.hand, num] }, log: 'をバニッシュ（手札へ）' };
   }
   // BANISH_REDIRECT redirectTo:'exile'（SPDi47-05）: エナの代わりにゲームから除外＝除外の置き場へ
   // 🔴2026-12-14＝旧は「どのゾーンにも置かない」＝カードが消えていた（効果・バトル・パワー0の3経路とも）。
-  if (opponent.banish_redirect_to_exile === true) {
+  if (opponent.banish_redirect_to_exile === true && !trashChosen) {
     return { state: { ...removed, excluded: [...(removed.excluded ?? []), num] }, log: 'をバニッシュ（ゲームから除外）' };
   }
   // 効果経路の 【常】 BANISH_REDIRECT（redirectTo:'trash'）走査（タスク12(xliv)(a2)）。
@@ -1358,10 +1367,30 @@ export function banishDestination(
   if (opts?.cardMap && fieldEffectBanishRedirectToTrash(opponent, removed, opts.cardMap, opts.banished, opts.turnPhase, opts.effectivePowers, opts.effectSourceNum)) {
     return { state: { ...removed, trash: [...removed.trash, num] }, log: 'をバニッシュ（トラッシュへ）' };
   }
-  if (opts?.energyToDeckBottom) {
+  if (opts?.energyToDeckBottom && !trashChosen) {
     return { state: { ...removed, deck: [...removed.deck, num] }, log: '→デッキ下' };
   }
   return { state: { ...removed, energy: [...removed.energy, num] }, log: 'をバニッシュ' };
+}
+
+/**
+ * 🆕2026-12-22（§5.3 `O-607`・公式FAQ `WX25-CP1-003`）＝効果でバニッシュされるシグニの行き先の置換のうち、成立しているもの（`banishDestination` の梯子と同じ条件）。
+ *   2つ以上なら持ち主が選ぶ（`leaveSubstituteAskQueue` が移動の前に問う）。レゾナ・クラフト（ルール処理）は置換より強い＝空。
+ *   `victimState` は場を離れる前の状態、`opts` は `banishRedirectOpts` の値。
+ */
+export function banishDestinationOptions(
+  victimState: PlayerState, opponent: PlayerState, num: string, opts: Parameters<typeof banishDestination>[3],
+): BanishDestination[] {
+  if (opts?.cardMap && resonaLeaveDestination(num, opts.cardMap, undefined, { banish: true, abilitiesRemoved: victimState.abilities_removed })) return [];
+  // 「場を離れる場合、代わりにトラッシュ」（期間つき）はどちらを先に選んでも最後に適用される＝選ばせない。
+  if (opts?.leaveToTrashWindow) return [];
+  const trash = !!(opts?.effectSourceNum && opponent.banish_redirect_by_source_effect_nums?.includes(opts.effectSourceNum))
+    || !!opponent.banish_redirect_target_nums?.includes(num) || opponent.banish_redirect === true
+    || !!(opts?.cardMap && fieldEffectBanishRedirectToTrash(opponent, victimState, opts.cardMap, opts.banished, opts.turnPhase, opts.effectivePowers, opts.effectSourceNum));
+  const c: Record<BanishDestination, boolean> = {
+    trash, hand: opponent.banish_redirect_to_hand === true, exile: opponent.banish_redirect_to_exile === true, deck_bottom: !!opts?.energyToDeckBottom,
+  };
+  return (['trash', 'deck_bottom', 'hand', 'exile'] as const).filter(d => c[d]);
 }
 
 /**
@@ -1396,6 +1425,7 @@ export function banishRedirectOpts(ctx: ExecCtx, victimState: PlayerState, num: 
       victimState === ctx.ownerState ? !!ctx.isOwnerTurn : !ctx.isOwnerTurn, num, ctx.cardMap, ctx.effectsMap),
     leaveToTrashWindow: leaveToTrashWindowApplies(victimState === ctx.ownerState ? ctx.otherState : ctx.ownerState, victimState, num, ctx.cardMap,
       leaveWindowEnv(victimState, ctx)),
+    destChoice: victimState.banish_destination_choices?.[num],
   };
 }
 
@@ -2679,7 +2709,7 @@ export function isTrashImmuneByOpponent(
 ): boolean {
   // 🔴2026-12-06（§5.8 `WX12-023`）＝**能力を失った宣言者は宣言しない**（`abilities_removed` は個体番号・ルリグは `lrig_abilities_disabled`）。
   const lost = new Set(declarerState.abilities_removed ?? []);
-  const lrigTop = declarerState.lrig_abilities_disabled ? undefined : declarerState.field.lrig.at(-1);
+  const lrigTop = centerLrigAbilitiesLost(declarerState) ? undefined : declarerState.field.lrig.at(-1);
   const sources = [
     ...fieldSigniStacks(declarerState).flatMap(st => (st?.at(-1) ? [st.at(-1)!] : [])),
     ...(lrigTop ? [lrigTop] : []),
@@ -2782,7 +2812,7 @@ export function isEnergyImmuneByOpponent(
 ): boolean {
   // 🔴2026-12-06（§5.8 `WX12-023`）＝**能力を失った宣言者は宣言しない**（`abilities_removed` は個体番号・ルリグは `lrig_abilities_disabled`）。
   const lost = new Set(declarerState.abilities_removed ?? []);
-  const lrigTop = declarerState.lrig_abilities_disabled ? undefined : declarerState.field.lrig.at(-1);
+  const lrigTop = centerLrigAbilitiesLost(declarerState) ? undefined : declarerState.field.lrig.at(-1);
   const sources = [
     ...fieldSigniStacks(declarerState).flatMap(st => (st?.at(-1) ? [st.at(-1)!] : [])),
     ...(lrigTop ? [lrigTop] : []),

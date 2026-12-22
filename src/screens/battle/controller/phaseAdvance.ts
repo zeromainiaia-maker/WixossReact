@@ -338,6 +338,8 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
         pending_lrig_attack: undefined,           // ルリグアタック解決待ちフラグをリセット
         pending_banish_substitute: undefined,     // F-3 身代わりバニッシュ待ちフラグをリセット
         banish_substitute_choice: undefined,      // F-3 身代わりバニッシュ決定をリセット
+        pending_banish_destination: undefined,    // O-607 バニッシュの行き先の選択待ちをリセット
+        banish_destination_choice: undefined,     // O-607 バニッシュの行き先の決定をリセット
         suppress_center_on_play: undefined,       // センタールリグ【出】抑制フラグをリセット
         crash_to_trash_instead: undefined,        // クラッシュ先トラッシュフラグをリセット
         crash_to_trash_next_crash_only: undefined, // 同・「次の1枚だけ」の印（§5.3 `O-522`）をリセット

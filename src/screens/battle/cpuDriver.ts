@@ -39,6 +39,7 @@ export function cpuWaitingForHuman(bs: BattleStateRow): boolean {
   if (bs.pending_spell?.caster_id === CPU_PLAYER_ID) return true;           // 人間のカットイン窓
   if (bs.host_state?.field?.lrig_attacked) return true;                     // 人間のガード応答
   if (bs.host_state?.pending_banish_substitute) return true;                // 人間の身代わりの選択
+  if (bs.host_state?.pending_banish_destination) return true;               // 人間のバニッシュの行き先の選択（O-607）
   if (bs.host_state?.pending_life_crash_replace) return true;               // 人間のダメージ置換の選択
   return false;
 }

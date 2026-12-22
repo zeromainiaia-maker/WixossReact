@@ -1,4 +1,4 @@
-import { effectsSurvivingLoss, grantSurvives, keywordGrantAt, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
+import { centerLrigLoss, effectsSurvivingLoss, grantSurvives, keywordGrantAt, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
 import type { PlayerState } from '../types';
 import type { CardEffect, TriggerScope, EffectTiming } from '../types/effects';
 
@@ -26,6 +26,19 @@ export function dropUnboundLrigGrants(input: PlayerState): PlayerState {
     ...(a ? { lrig_granted_auto_effects: a.filter(keep) } : {}),
     ...(b ? { lrig_granted_auto_effects_until_opp_turn: b.filter(keep) } : {}),
   };
+}
+
+/**
+ * 🆕2026-12-22（§5.3 `O-606`）＝センタールリグがプレイヤー単位の表（`lrig_granted_auto_effects*`）で得た能力のうち、いま持っているもの。
+ *   センタールリグの能力喪失（1回きり・対戦相手の【常】）より前に得たものは失う＝`centerLrigLoss`。
+ *   🔴**2つの表を直接読まない**＝旧は読み手の半分（ドローの置換・ガードの追加コスト・【起】の一覧・CPU の先読み）が喪失を見ていなかった。
+ */
+export function lrigStoreEffects(
+  state: Pick<PlayerState, 'field' | 'lrig_abilities_disabled' | 'lrig_abilities_lost_cont' | 'ability_stamps' | 'lrig_granted_auto_effects' | 'lrig_granted_auto_effects_until_opp_turn'>,
+): CardEffect[] {
+  const all = [...(state.lrig_granted_auto_effects ?? []), ...(state.lrig_granted_auto_effects_until_opp_turn ?? [])];
+  const loss = centerLrigLoss(state);
+  return loss ? all.filter(e => grantSurvives(loss, e.grantedAt)) : all;
 }
 
 /**
@@ -111,14 +124,9 @@ export function grantedStoreWatchers(
     && !!effect.timing?.includes(timing)
     && scopes.includes(effect.triggerScope ?? 'self');
 
-  // ルリグ付与の2ストアは「ルリグの能力」なので、能力消失（lrig_abilities_disabled）で丸ごと落ちる。
-  if (!state.lrig_abilities_disabled) {
-    for (const effect of state.lrig_granted_auto_effects ?? []) {
-      if (accept(effect)) out.push({ cardNum: lrigTop, effect });
-    }
-    for (const effect of state.lrig_granted_auto_effects_until_opp_turn ?? []) {
-      if (accept(effect)) out.push({ cardNum: lrigTop, effect });
-    }
+  // ルリグ付与の2ストアは「ルリグの能力」なので、センタールリグの能力喪失で落ちる（失った後に得たものは残る＝`lrigStoreEffects`）。
+  for (const effect of lrigStoreEffects(state)) {
+    if (accept(effect)) out.push({ cardNum: lrigTop, effect });
   }
   // プレイヤー付与はルリグの能力ではないので lrig_abilities_disabled の影響を受けない。
   for (const effect of state.game_granted_effects ?? []) {

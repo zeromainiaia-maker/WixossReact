@@ -4,6 +4,7 @@ import type { CardEffect, StubAction } from '../../types/effects';
 import { collectLrigGrantedEffects, isKizunaActive } from '../../engine/effectEngine';
 import { analyzeBeatSigniCost, beatSigniCostCount, evalUseCondition, getCardNum, cardOf, isHandGainBlockedForCost } from '../../engine/effectExecutor';
 import { isTrashImmuneByOpponent } from '../../engine/execUtils';
+import { lrigStoreEffects } from '../../engine/grantedStore';
 import { collectCenterLrigActivatedEffects, keyActivatedTimingMatchesPhase } from './battleUtils';
 import { fieldTrashSelectableZones } from './fieldLimit';
 import { trashArtsFromLrigDeckCandidates } from './artsTrashCost';
@@ -219,8 +220,7 @@ export function collectGrantedLrigEffects(
 ): CardEffect[] {
   return [
     ...collectLrigGrantedEffects(my, op, isMyTurn, effectsMap, cardMap),
-    ...(my.lrig_granted_auto_effects ?? []),
-    ...(my.lrig_granted_auto_effects_until_opp_turn ?? []),
+    ...lrigStoreEffects(my),
   ];
 }
 

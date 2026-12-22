@@ -2,6 +2,7 @@
 import { isReadyToResolve, confirmTurnOrder, confirmOppOrder } from '../../../engine/effectStack';
 import type { BattleStateRow, CardData, PendingEffect, PlayerState } from '../../../types';
 import { hasJustFlags, processSeatJustFlags } from './justFlags';
+import { cpuPickBanishDestination } from '../battleBanishDestination';
 import { initStack } from '../../../engine/effectStack';
 import { collectEnergyPowerTriggers, type EnergyPowerSnapshot } from './energyPowerWatch';
 import { CPU_PLAYER_ID } from '../battleUtils';
@@ -457,6 +458,19 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     return true;
   };
 
+  /** 🆕2026-12-22（§5.3 `O-607`）＝host 席へのバニッシュの行き先の問い（置換が重なった）に答える（CPU と同じ選び方）。 */
+  const answerHostBanishDestination = async (bs: BattleStateRow): Promise<boolean> => {
+    const pend = bs.host_state.pending_banish_destination;
+    if (!pend) return false;
+    actor = 'host';
+    await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'host_state', myState: {
+      ...bs.host_state, pending_banish_destination: undefined,
+      banish_destination_choice: { victimNum: pend.victimNum, dest: cpuPickBanishDestination(pend.options) },
+      banish_destination_choices: { ...(bs.host_state.banish_destination_choices ?? {}), [pend.victimNum]: cpuPickBanishDestination(pend.options) },
+    } }));
+    return true;
+  };
+
   /**
    * 🆕2026-10-21＝**「〜した直後」の印**（手札の公開・効果による手札捨て・ゾーン移動・ドライブ・【ビート】・ウィルスの増減・相手のスペルの使用）を
    * 両席とも処理する（`controller/justFlags.ts`）。
@@ -510,6 +524,7 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     if (await answerHostLifeCrashReplace(bs)) return 'interaction';
     if (await answerHostLimitExcess(bs)) return 'rule';
     if (await answerHostBanishSubstitute(bs)) return 'interaction';
+    if (await answerHostBanishDestination(bs)) return 'interaction';
     if (await runCpuTurn(bs)) return 'cpu';
     return 'idle';
   };

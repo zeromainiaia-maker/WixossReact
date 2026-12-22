@@ -85,6 +85,7 @@ import {allZoneBurstGrantMatches} from './battle/allZoneBurst';
 import {EndDiscardModal} from './battle/modals/EndDiscardModal';
 import {LingeringEffectsPanel} from './battle/LingeringEffectsPanel';
 import {BanishSubstituteModal} from './battle/modals/BanishSubstituteModal';
+import {BanishDestinationModal} from './battle/modals/BanishDestinationModal';
 import {PhaseConfirmDialogs} from './battle/modals/PhaseConfirmDialogs';
 import {SpellCastModal} from './battle/modals/SpellCastModal';
 import {HandActivatedModal} from './battle/modals/HandActivatedModal';
@@ -3825,6 +3826,17 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: myKey, myState: newMyState }));
   };
 
+  // 🆕2026-12-22（§5.3 `O-607`）＝バトルでバニッシュされる自分のシグニの行き先を選ぶ（置換が重なった）。決定後、攻撃側のバトル解決が再入で再開する。
+  const handleBanishDestinationChoice = async (dest: import('../types').BanishDestination) => {
+    if (loading) return;
+    const pend = my.pending_banish_destination;
+    if (!pend || !pend.options.includes(dest)) return;
+    await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: isHost ? 'host_state' : 'guest_state', myState: {
+      ...my, pending_banish_destination: undefined, banish_destination_choice: { victimNum: pend.victimNum, dest },
+      banish_destination_choices: { ...(my.banish_destination_choices ?? {}), [pend.victimNum]: dest },
+    } }));
+  };
+
   /**
    * 🆕§5.3 `O-414`：ダメージ置換（「代わりに〜して**もよい**」）を被害側が選ぶ。
    * `optionIndex=null` で「置換しない（ダメージをそのまま受ける）」。
@@ -4305,6 +4317,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
       {/* F-3 身代わりバニッシュ選択（防御側＝自分のシグニがバニッシュされる場合の任意置換） */}
       <BanishSubstituteModal ctx={modalCtx} handleBanishSubstituteChoice={handleBanishSubstituteChoice} />
+      <BanishDestinationModal ctx={modalCtx} handleBanishDestinationChoice={handleBanishDestinationChoice} />
       <LifeCrashReplaceModal ctx={modalCtx} handleLifeCrashReplaceChoice={handleLifeCrashReplaceChoice} />
 
       {/* ライフバースト確認＋カード拡大＋相手クラッシュ確認 */}

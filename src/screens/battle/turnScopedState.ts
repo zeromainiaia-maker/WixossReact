@@ -308,6 +308,7 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   //   相手ターンを跨いだ経路では**ゲーム終了までルリグが能力を失ったまま**になりうる。
   lrig_abilities_disabled: { boundaries: ['turn-end'], reset: undefined, reason: 'lrig ability loss for the current turn; both players expire at the boundary' },
   lrig_attack_negate_immune_attack: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'O-555(l): negate immunity for the current lrig attack only; next declaration overwrites it' },
+  lrig_abilities_lost_cont: { boundaries: ['turn-end'], reset: undefined, reason: 'O-606: copy of a continuous lrig ability loss; re-settled by rule checks, and the granting continuous ends with the turn' },
   lrig_abilities_disabled_except: { boundaries: ['turn-end'], reset: undefined, reason: 'O-555(h): the ability kept by "lose abilities other than this one"; expires with lrig_abilities_disabled' },
   // キーの能力喪失（§6.4 O-16(b)）も「このターン」限定。⚠登録前は BattleScreen の turn-end 4経路のうち
   //   2経路でしか手書きクリアされておらず、普通にターンを終えるとキー能力が**永久に**戻らなかった。
@@ -570,6 +571,9 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     pending_lrig_attack: undefined,
     pending_banish_substitute: undefined,
     banish_substitute_choice: undefined,
+    pending_banish_destination: undefined,
+    banish_destination_choice: undefined,
+    banish_destination_choices: undefined,
     suppress_center_on_play: undefined,
     crash_to_trash_instead: undefined,
     crash_to_trash_next_crash_only: undefined,

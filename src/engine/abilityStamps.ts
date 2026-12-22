@@ -81,13 +81,34 @@ export function keywordGrantAt(state: Pick<PlayerState, 'ability_stamps'> | unde
 /** センタールリグの能力喪失の時点のキー（`ability_stamps`）。 */
 const LRIG_LOSS_KEY = 'lrig_loss';
 
-/** ルリグの喪失（センタールリグの `lrig_abilities_disabled`＋その札の `abilities_removed`）。 */
+/** ルリグの喪失（センタールリグの `lrig_abilities_disabled`・対戦相手の【常】による喪失＋その札の `abilities_removed`）。 */
 export function lrigLossOf(
-  state: Pick<PlayerState, 'field' | 'lrig_abilities_disabled' | 'abilities_removed' | 'abilities_removed_info' | 'ability_stamps'>, num: string,
+  state: Pick<PlayerState, 'field' | 'lrig_abilities_disabled' | 'lrig_abilities_lost_cont' | 'abilities_removed' | 'abilities_removed_info' | 'ability_stamps'>, num: string,
 ): LossStamp | undefined {
-  const center = state.lrig_abilities_disabled && state.field.lrig.at(-1) === num
-    ? { t: state.ability_stamps?.[LRIG_LOSS_KEY] ?? Infinity, ng: false } : undefined;
+  const center = state.field?.lrig?.at(-1) === num ? centerLrigLoss(state) : undefined;
   return mergeLoss(center, perCardLossOf(state, num));
+}
+
+/**
+ * 🆕2026-12-22（§5.3 `O-606`）＝センタールリグの喪失（1回きりの `lrig_abilities_disabled`＋対戦相手の【常】の写し `lrig_abilities_lost_cont`）。
+ *   🔴**`lrig_abilities_disabled` を直接読まない**＝旧は【常】による喪失（`WXEX2-03`）がプレイヤー単位の付与・ルリグの宣言に届かなかった。
+ */
+export function centerLrigLoss(
+  state: Pick<PlayerState, 'field' | 'lrig_abilities_disabled' | 'lrig_abilities_lost_cont' | 'ability_stamps'>,
+): LossStamp | undefined {
+  const once = state.lrig_abilities_disabled ? { t: state.ability_stamps?.[LRIG_LOSS_KEY] ?? Infinity, ng: false } : undefined;
+  return mergeLoss(once, contLrigLossOf(state));
+}
+
+/** 対戦相手の【常】によるセンタールリグの喪失だけ（いまのセンタールリグに掛かっていれば）。 */
+export function contLrigLossOf(state: Pick<PlayerState, 'field' | 'lrig_abilities_lost_cont'>): LossStamp | undefined {
+  const c = state.lrig_abilities_lost_cont;
+  return c && c.lrig === state.field?.lrig?.at(-1) ? { t: c.t, ng: c.ng } : undefined;
+}
+
+/** センタールリグが能力を失っているか（印刷された能力はどの喪失でも失う）。 */
+export function centerLrigAbilitiesLost(state: Pick<PlayerState, 'field' | 'lrig_abilities_disabled' | 'lrig_abilities_lost_cont' | 'ability_stamps'>): boolean {
+  return !!centerLrigLoss(state);
 }
 
 /** その札に付いている付与キーワードのうち、喪失の後も残るもの（両ストア）。 */
@@ -132,6 +153,8 @@ export function markNonAbilityGrants(before: PlayerState, after: PlayerState): P
 
 const KW_STORES = ['keyword_grants', 'keyword_grants_until_opp_turn'] as const;
 const EFFECT_STORES = ['granted_effects', 'granted_effects_until_opp_turn'] as const;
+/** 🆕2026-12-22（`O-606`）＝センタールリグがプレイヤー単位の表で得た能力（`GRANT_LRIG_ABILITY`）＝得た時点を刻む（失った後に得たものは残す）。 */
+const LRIG_EFFECT_STORES = ['lrig_granted_auto_effects', 'lrig_granted_auto_effects_until_opp_turn'] as const;
 const FIELD_GRANT_STORES = ['field_grants_active', 'field_grants_next_turn', 'field_grants_next_opp_turn', 'field_grants_after_next_turn'] as const;
 
 /** 刻みが要る新しい記録があるか（1つでもあれば時計を進める）。 */
@@ -149,6 +172,10 @@ function needsStamp(before: PlayerState, after: PlayerState): boolean {
   }
   for (const store of EFFECT_STORES) {
     for (const effs of Object.values(after[store] ?? {})) if (effs.some(e => e.grantedAt === undefined)) return true;
+  }
+  for (const store of LRIG_EFFECT_STORES) {
+    const old = new Set(before[store] ?? []);
+    if ((after[store] ?? []).some(e => e.grantedAt === undefined && !old.has(e))) return true;
   }
   for (const store of FIELD_GRANT_STORES) {
     if ((after[store] ?? []).some(g => (g as { t?: number }).t === undefined)) return true;
@@ -211,6 +238,13 @@ function stampSide(before: PlayerState, after: PlayerState, t: number, enterT: n
       });
     }
     if (changed) st = { ...st, [store]: next };
+  }
+  // ルリグがプレイヤー単位の表で得た能力（この呼び出しで増えたものだけ＝前からある刻みの無いものは「前から」のまま）。
+  for (const store of LRIG_EFFECT_STORES) {
+    const old = new Set(before[store] ?? []);
+    const arr = st[store];
+    if (!arr?.some(e => e.grantedAt === undefined && !old.has(e))) continue;
+    st = { ...st, [store]: arr.map(e => (e.grantedAt === undefined && !old.has(e) ? { ...e, grantedAt: t } : e)) };
   }
   // 場レベルの付与・喪失。
   for (const store of FIELD_GRANT_STORES) {

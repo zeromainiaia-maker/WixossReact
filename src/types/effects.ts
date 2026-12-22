@@ -7066,6 +7066,8 @@ export interface StubAction {
     victimOwner?: Owner;
     /** バニッシュ経路か（F-3 と replaceBanish は排他）。 */
     isBanish?: boolean;
+    /** 🆕`O-607`＝決定がバニッシュの行き先（`banish_destination_choices` へ書く）。 */
+    dest?: boolean;
   };
   /** OPTIONAL_COST: 自分の場のシグニをトラッシュへ置く任意コスト。 */
   /** `count:'ALL'`＝「すべてのシグニを場からトラッシュに置く」（§5.3 `O-68`①・`EffectCost.fieldTrashAll` の写し）。 */
