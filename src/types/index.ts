@@ -176,7 +176,7 @@ export interface Room {
   is_open: boolean;
   host_name: string | null;
   host_deck_format: string | null;
-  /** 相手（ゲスト）が使えるデッキフォーマット。 */
+  /** 相手（ゲスト）が使えるデッキフォーマット（`diva,key` の形で複数＝`parseFormatList`）。 */
   guest_format: string | null;
 }
 

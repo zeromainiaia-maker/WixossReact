@@ -67,12 +67,14 @@ export const FORMAT_POOLS: Record<DeckFormat, readonly CardPool[]> = {
 };
 
 /**
- * オープンマッチの部屋が指定したフォーマット（`limit`）で、このフォーマットのデッキを使えるか。
- * ＝**デッキのプールが全部、指定のプールに入っている**（例＝オールスターの部屋には全部・キー＋レガシーの部屋にはキーとレガシーも入れる）。
+ * 対戦の部屋の「相手が使えるフォーマット」（`rooms.guest_format`）＝**選んだものだけが使える**（オールスターを選んでもディーバは含まない）。
+ * DB には `diva,key` の形で並べて入れる。⚠読めない・空は `[]`＝**制限なし**。
  */
-export function deckFormatFits(deckFormat: DeckFormat, limit: DeckFormat): boolean {
-  return FORMAT_POOLS[deckFormat].every(p => FORMAT_POOLS[limit].includes(p));
+export function parseFormatList(v: string | null | undefined): DeckFormat[] {
+  const parts = (v ?? '').split(',');
+  return DECK_FORMATS.filter(f => parts.includes(f));
 }
+export const formatListToText = (formats: readonly DeckFormat[]): string => DECK_FORMATS.filter(f => formats.includes(f)).join(',');
 
 /** ディーバ期に含める `WX` の最小番号。⚠**上限は設けない**＝新しい弾は自動でディーバになる。 */
 export const DIVA_WX_FROM = 24;

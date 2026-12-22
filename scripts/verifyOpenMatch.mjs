@@ -63,8 +63,13 @@ try {
     if (!(await clickDeckInFolders(H, DECK_NAME, 'match-deck-'))) throw new Error(`デッキ ${DECK_NAME} が無い`);
     await H.getByRole('button', { name: '次へ' }).click();
     const own = (await H.getByText('自分の使用デッキ：').innerText()).match(/（([^（）]+)）$/)?.[1];
-    const initial = await H.locator('[data-testid^="open-format-"][aria-pressed="true"]').innerText();
-    if (format) await H.getByTestId(`open-format-${format}`).click();
+    const pressed = H.locator('[data-testid^="open-format-"][aria-pressed="true"]');
+    const initial = (await pressed.allInnerTexts()).join('・').replace(/✓ /g, '');
+    if (format) {
+      await pressed.click(); // 初期値を外す＝0個では作れない
+      if (!(await H.getByTestId('open-create-go').isDisabled())) fails.push('フォーマット0個でも部屋を作れてしまう');
+      for (const f of format) await H.getByTestId(f === 'all' ? 'open-format-all' : `open-format-${f}`).click();
+    }
     await H.screenshot({ path: `${SHOT}/open-format.png` });
     await H.getByTestId('open-create-go').click();
     await H.getByText(kind === 'open' ? 'オープンマッチの一覧に表示しています' : 'このパスコードを相手に教えてください').waitFor({ timeout: 15000 });
@@ -96,10 +101,13 @@ try {
   await rest(H, 'PATCH', `rooms?id=eq.${ghost.id}`, { open_seen_at: new Date(Date.now() - 155_000).toISOString() });
   check(before && !(await listed(G, ghost.id)), '⑤ 合図が 150 秒止まった部屋は一覧に出ない');
 
-  // 自分のデッキを使えない指定（ディーバとキーは互いに入らない）。
-  await create(own === 'ディーバ' ? 'key' : 'diva');
+  // 自分のデッキを使えない指定（VERIFY_DECK はキー＋レガシー）。
+  // オールスターを含めても、選んでいないフォーマットは入れない。
+  await create(['diva', 'key', 'legacy', 'allstar']);
   check((await rest(H, 'GET', `rooms?id=eq.${ghost.id}&select=id`)).body.length === 0, '⑤ 新しく作ると前に残った自分の部屋を片付ける');
-  await mine.click({ timeout: 15000 });
+  await mine.waitFor({ timeout: 15000 });
+  check((await mine.innerText()).includes('あなたが使えるデッキ：ディーバ・キー・レガシー・オールスター'), '② 一覧に複数のフォーマットが並ぶ');
+  await mine.click();
   await G.getByText('使用デッキを選択').waitFor();
   await G.waitForTimeout(500);
   check(!(await clickDeckInFolders(G, DECK_NAME, 'match-deck-')), '③ 使えないフォーマットのデッキは選択に出ない');
@@ -107,7 +115,7 @@ try {
   await cancel();
 
   await toMode(G);
-  const priv = await create(own === 'ディーバ' ? 'key' : 'diva', 'private');
+  const priv = await create(['diva', 'key'], 'private');
   check(priv.own === priv.initial, `⑦ プライベート：初期値＝自分のデッキと同じ（${priv.initial}）`);
   const { passcode, is_open } = (await rest(H, 'GET', `rooms?host_id=eq.${me.id}&status=eq.WAITING&select=passcode,is_open`)).body[0];
   check(!is_open && !(await mine.count()), '⑦ プライベートの部屋はオープンマッチの一覧に出ない');
@@ -119,10 +127,10 @@ try {
   check(!(await clickDeckInFolders(G, DECK_NAME, 'match-deck-')), '⑦ プライベート：使えないフォーマットのデッキは選択に出ない');
   await cancel();
 
-  await create('allstar');
+  await create(['all']);
   await toMode(G);
   await mine.click({ timeout: 15000 });
-  if (!(await clickDeckInFolders(G, DECK_NAME, 'match-deck-'))) throw new Error('オールスターの部屋でデッキが選べない');
+  if (!(await clickDeckInFolders(G, DECK_NAME, 'match-deck-'))) throw new Error('全部選んだ部屋でデッキが選べない');
   await G.getByRole('button', { name: 'このデッキで参加' }).click();
   await Promise.all([H, G].map(p => p.getByText(/グー/).first().waitFor({ timeout: 30000 })));
   check(true, '④ 作った側が何も押さずに両者が対戦画面（じゃんけん）へ進む');
