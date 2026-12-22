@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CardData, Deck } from '../../types';
 import { ALL_LRIG_FOLDER, ALL_LRIG_FOLDER_JA, folderFaceCard, groupDecksByFormat, type DeckFolder } from '../../utils/deckFolders';
 import { DECK_FORMAT_JA, type DeckFormat } from '../../utils/deckFormat';
+import { readBattleSettings } from '../../utils/battleSettings';
 
 /**
  * センタールリグのルリグタイプ別フォルダの一覧（デッキ一覧・マッチングで共用）。
@@ -27,6 +28,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
 }) {
   // 🆕2026-11-29（ユーザー要望「フォルダから一覧へ戻ると一番上に戻される」）＝一覧が出た時点で1回だけ、
   //   直前に開いていたフォルダを中央へ。window のスクロール（デッキ一覧）にも枠の中のスクロール（対戦のデッキ選択）にも効く。
+  const [formatOrder] = useState(() => readBattleSettings().formatOrder);
   const gridRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focusName) return;
@@ -58,7 +60,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
               <p style={{ margin: '2px 0 0', fontSize: 11, color: '#666' }}>{folder.decks.length} デッキ</p>
               {formatOf && !isAll && (
                 <p data-testid={`deck-folder-formats-${folder.name}`} style={{ margin: '2px 0 0', fontSize: 10, color: '#7a7a8a' }}>
-                  {groupDecksByFormat(folder.decks, formatOf).map(g => `${DECK_FORMAT_JA[g.format]} ${g.decks.length}`).join('・')}
+                  {groupDecksByFormat(folder.decks, formatOf, formatOrder).map(g => `${DECK_FORMAT_JA[g.format]} ${g.decks.length}`).join('・')}
                 </p>
               )}
             </button>
@@ -113,9 +115,10 @@ export function DeckFormatGroups({ decks, formatOf, accent, renderGroup }: {
   accent: string;
   renderGroup: (format: DeckFormat, decks: Deck[]) => React.ReactNode;
 }) {
+  const [formatOrder] = useState(() => readBattleSettings().formatOrder);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      {groupDecksByFormat(decks, formatOf).map(g => (
+      {groupDecksByFormat(decks, formatOf, formatOrder).map(g => (
         <section key={g.format} data-testid={`deck-format-group-${g.format}`}>
           <h3 style={{ margin: '0 0 8px', fontSize: 13, color: accent, borderBottom: '1px solid #222', paddingBottom: 4 }}>
             {DECK_FORMAT_JA[g.format]}<span style={{ marginLeft: 8, fontSize: 11, color: '#666', fontWeight: 'normal' }}>{g.decks.length} デッキ</span>

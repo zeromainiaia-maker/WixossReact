@@ -166,7 +166,7 @@ import { applyUpPhaseToField, upPhaseRecipient } from '../src/screens/battle/upP
 import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates, declareNameCards } from '../src/screens/battle/declareNameCandidates';
-import { parseBattleSettings, ICON_LABEL_OPTIONS as ICON_LABEL_OPTIONS1221 } from '../src/utils/battleSettings';
+import { moveFormat, parseBattleSettings, ICON_LABEL_OPTIONS as ICON_LABEL_OPTIONS1221 } from '../src/utils/battleSettings';
 import { loginNameOf, normalizePlayerName, playerNameOf, renameData, toFakeEmail } from '../src/utils/accountName';
 import { boardCardTransform, downsToLeft } from '../src/utils/boardCardRotation';
 import { normalizeCardNameQuery, setCardTexts, shownCardText } from '../src/utils/cardTexts';
@@ -102380,6 +102380,19 @@ test('2026-09-28 報告 f51afd57＝チアゾーンのカードを手動で手札
   const src = battleScreenSource();
   ok(!/getMyFreeZoneActions[\s\S]{0,300}label: '(手札に戻す|トラッシュへ)'/.test(src), '🔴フリーゾーンの手動操作が残っている');
   ok(src.includes('cheerCardOf(my) === cardNum ? getMySigniZoneActions(CHEER_ZONE) : []'), '🔴チアゾーンのシグニに【起】のボタンが出ない（O-538 段階2）');
+});
+
+// ── 2026-12-22 デッキフォルダのフォーマットの並び順（ゲーム設定）──
+test('2026-12-22 フォーマットの並び順＝保存値の読み方（欠け・重複・知らない値）・上下の入れ替え・フォルダの中の並びに効く', () => {
+  const read = (v: unknown) => parseBattleSettings(JSON.stringify({ formatOrder: v })).formatOrder.join();
+  eq(read(undefined), DECK_FORMATS.join(), '保存が無ければ既定');
+  eq(read(['legacy', 'xxx', 'legacy', 'key']), ['legacy', 'key', ...DECK_FORMATS.filter(f => f !== 'legacy' && f !== 'key')].join(), '知らない値と重複は捨て、残りは既定の順で後ろ');
+  const last = DECK_FORMATS.length - 1;
+  eq(moveFormat(DECK_FORMATS, 0, -1).join(), DECK_FORMATS.join(), '先頭は上へ動かない');
+  eq(moveFormat(DECK_FORMATS, last, 1).join(), DECK_FORMATS.join(), '末尾は下へ動かない');
+  eq(moveFormat(DECK_FORMATS, 1, -1).slice(0, 2).join(), `${DECK_FORMATS[1]},${DECK_FORMATS[0]}`, '上と入れ替わる');
+  const rev = [...DECK_FORMATS].reverse();
+  eq(groupDecksByFormat(['diva', 'legacy', 'diva'] as const, f => f, rev).map(g => `${g.format}${g.decks.length}`).join(), 'legacy1,diva2', '指定の順に並ぶ');
 });
 
 // ── 2026-12-22 プレイヤー名の変更（ゲーム設定）──

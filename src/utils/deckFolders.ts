@@ -102,7 +102,7 @@ export function compareDeckFolders(a: string, b: string): number {
  * ＝「フォーマットで同じルリグが別の枠に分かれてデッキ選択画面が長い。分類をやめ、ルリグフォルダの中で分かるように」）。
  * 🔑旧（2026-10-21）はフォーマットの枠 → ルリグフォルダの2段だった＝同じルリグのフォルダが枠の数だけ並んでいた。
  *   いまはルリグフォルダ1段（`groupDecksByFolder`）→ 開いた中でこの関数が分ける。
- * 並びは `DECK_FORMATS` の順・デッキが無いフォーマットは出さない・中は元の並び（`sort_order`）を保つ。
+ * 並びは `order`（ゲーム設定の並び順・省略時は `DECK_FORMATS`）の順・デッキが無いフォーマットは出さない・中は元の並び（`sort_order`）を保つ。
  * フォーマットは呼び出し側が渡す（`effectiveDeckFormat` は再録の索引が要るため）。
  */
 export interface DeckFormatGroup<T> {
@@ -110,8 +110,8 @@ export interface DeckFormatGroup<T> {
   decks: T[];
 }
 
-export function groupDecksByFormat<T>(decks: T[], formatOf: (deck: T) => DeckFormat): DeckFormatGroup<T>[] {
-  return DECK_FORMATS
+export function groupDecksByFormat<T>(decks: T[], formatOf: (deck: T) => DeckFormat, order: readonly DeckFormat[] = DECK_FORMATS): DeckFormatGroup<T>[] {
+  return order
     .map(format => ({ format, decks: decks.filter(d => formatOf(d) === format) }))
     .filter(g => g.decks.length > 0);
 }

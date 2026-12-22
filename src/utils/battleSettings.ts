@@ -1,5 +1,7 @@
+import { DECK_FORMATS, type DeckFormat } from './deckFormat';
+
 /**
- * 対戦設定（2026-12-21 ユーザー要望・スタート画面の右上のメニュー「ゲーム設定」）。
+ * ゲーム設定（2026-12-21 ユーザー要望・スタート画面の右上のメニュー「ゲーム設定」）。
  * この端末の見た目だけを変える＝localStorage に置き、対戦のデータ（DB）には書かない＝相手の画面には影響しない。
  */
 export interface BattleSettings {
@@ -9,6 +11,8 @@ export interface BattleSettings {
   flipOpponentCards: boolean;
   /** 🆕2026-12-21（ユーザー要望）＝カードに付くアイコンの文字（`ICON_LABEL_OPTIONS` のどれか）。 */
   iconLabels: IconLabels;
+  /** 🆕2026-12-22（ユーザー要望）＝デッキフォルダの中のフォーマットの並び順（必ず全フォーマットを1回ずつ含む）。 */
+  formatOrder: readonly DeckFormat[];
 }
 
 /**
@@ -51,8 +55,22 @@ function parseIconLabels(v: unknown): IconLabels {
 
 export const LOG_LINES_MIN = 1;
 export const LOG_LINES_MAX = 10;
-export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS };
+export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS, formatOrder: DECK_FORMATS };
 const STORAGE_KEY = 'battleSettings';
+
+/** 保存値の並び順＝知らない値・重複は捨て、足りないフォーマット（後から増えた分も）は既定の順で後ろに足す。 */
+function parseFormatOrder(v: unknown): DeckFormat[] {
+  const saved = (Array.isArray(v) ? v : []).filter((f): f is DeckFormat => DECK_FORMATS.includes(f));
+  return [...new Set([...saved, ...DECK_FORMATS])];
+}
+
+/** `index` 番目を1つ上（-1）／下（+1）と入れ替える。端では変えない。 */
+export function moveFormat(order: readonly DeckFormat[], index: number, delta: -1 | 1): DeckFormat[] {
+  const next = [...order];
+  const to = index + delta;
+  if (index in next && to in next) [next[index], next[to]] = [next[to], next[index]];
+  return next;
+}
 
 /** 保存値を読む。壊れた値・範囲外・知らない形は項目ごとに既定へ戻す。 */
 export function parseBattleSettings(raw: string | null): BattleSettings {
@@ -63,6 +81,7 @@ export function parseBattleSettings(raw: string | null): BattleSettings {
     logLines: typeof n === 'number' && Number.isInteger(n) && n >= LOG_LINES_MIN && n <= LOG_LINES_MAX ? n : DEFAULT_BATTLE_SETTINGS.logLines,
     flipOpponentCards: typeof v?.flipOpponentCards === 'boolean' ? v.flipOpponentCards : DEFAULT_BATTLE_SETTINGS.flipOpponentCards,
     iconLabels: parseIconLabels(v?.iconLabels),
+    formatOrder: parseFormatOrder(v?.formatOrder),
   };
 }
 

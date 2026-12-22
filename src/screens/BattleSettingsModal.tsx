@@ -4,7 +4,8 @@ import { useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { supabase } from '../supabaseClient';
 import { loginNameOf, normalizePlayerName, playerNameOf, PLAYER_NAME_MAX, renameData } from '../utils/accountName';
-import { ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, LOG_LINES_MAX, LOG_LINES_MIN, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
+import { DECK_FORMATS, DECK_FORMAT_JA } from '../utils/deckFormat';
+import { ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
 
 const note: React.CSSProperties = { margin: 0, fontSize: 11, color: '#888', lineHeight: 1.6 };
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, color: '#ddd', fontSize: 14 };
@@ -57,6 +58,8 @@ export function BattleSettingsModal({ user, onClose }: { user: User; onClose: ()
     setSettings(next);
     writeBattleSettings(next);
   };
+  const order = settings.formatOrder;
+  const isDefaultOrder = order.join() === DECK_FORMATS.join();
   const flip = settings.flipOpponentCards;
   // 🆕2026-12-21（ユーザー要望）＝カードに付くアイコンの文字。
   const iconRow = (k: IconLabelKey) => (
@@ -112,6 +115,33 @@ export function BattleSettingsModal({ user, onClose }: { user: User; onClose: ()
             </button>
           </div>
           <p style={note}>相手の盤面のカードの画像を180度回して、向かい合って遊ぶときと同じ向きにします。パワーやアイコンの向きは変わりません。CPU観戦では上側の盤面が回ります。</p>
+        </div>
+
+        {/* 🆕2026-12-22（ユーザー要望）＝デッキフォルダの中のフォーマットの並び順。 */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={row}>
+            <span>デッキフォルダのフォーマットの並び順</span>
+            <button data-testid="setting-format-reset" disabled={isDefaultOrder} onClick={() => update({ formatOrder: DECK_FORMATS })}
+              style={{ flex: 'none', padding: '4px 10px', borderRadius: 6, border: '1px solid #444', backgroundColor: 'transparent', color: isDefaultOrder ? '#555' : '#ccc', fontSize: 12 }}>
+              初期の順に戻す
+            </button>
+          </div>
+          {order.map((f, i) => (
+            <div key={f} data-testid={`setting-format-${f}`} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 4px 4px 12px', borderRadius: 6, border: '1px solid #2a2a36', backgroundColor: '#1a1a24' }}>
+              <span style={{ flex: 1, color: '#ddd', fontSize: 13 }}>{DECK_FORMAT_JA[f]}</span>
+              {([-1, 1] as const).map(d => {
+                const edge = d === -1 ? i === 0 : i === order.length - 1;
+                return (
+                  <button key={d} data-testid={`setting-format-${f}-${d === -1 ? 'up' : 'down'}`} aria-label={`${DECK_FORMAT_JA[f]}を${d === -1 ? '上' : '下'}へ`} disabled={edge}
+                    onClick={() => update({ formatOrder: moveFormat(order, i, d) })}
+                    style={{ width: 44, height: 34, borderRadius: 6, border: '1px solid #444', backgroundColor: '#26262f', color: edge ? '#444' : '#fff', fontSize: 13 }}>
+                    {d === -1 ? '▲' : '▼'}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          <p style={note}>デッキ編成と対戦のデッキ選択で、フォルダの中のデッキがこの順に並びます。</p>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
