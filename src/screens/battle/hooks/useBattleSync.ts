@@ -96,8 +96,14 @@ export function useBattleSync({ roomId, onRoomDeleted }: {
   //   （`utils/resumeSync.ts`）。iPhone はホーム画面へ出るとページを止める＝裏にいる間の通知を取りこぼし、
   //   戻っても次の更新が来るまで古い盤面のままだった。⚠強制リロードはしない（ほかの画面の状態を消さない）。
   const [resumeTick, setResumeTick] = useState(0);
+  // 🆕2026-12-22＝対戦中だった盤面の行が無い（`PGRST116`＝0件）なら、部屋が消えた通知を取りこぼしている＝通知を受けたのと同じに扱う。
+  //   ⚠通信の失敗など、ほかのエラーでは戻さない。
+  const applyFetched = ({ data, error }: Awaited<ReturnType<typeof persistRaw.fetchState>>) => {
+    if (data) setBs(data);
+    else if (error?.code === 'PGRST116' && bsRef.current) onRoomDeletedRef.current();
+  };
   useOnResume(() => {
-    persist.fetchState().then(({ data }) => { if (data) setBs(data as BattleStateRow); });
+    persist.fetchState().then(applyFetched);
     setResumeTick(t => t + 1);
   });
 
@@ -120,7 +126,7 @@ export function useBattleSync({ roomId, onRoomDeleted }: {
         syncTrace(`channel ${status}`);
         if (status === 'SUBSCRIBED') {
           persist.fetchState()
-            .then(({ data }) => { syncTrace(`fetch(subscribed) ua=${(data as BattleStateRow | null)?.updated_at ?? '-'}`); if (data) setBs(data as BattleStateRow); });
+            .then(res => { syncTrace(`fetch(subscribed) ua=${res.data?.updated_at ?? '-'}`); applyFetched(res); });
         }
       });
 

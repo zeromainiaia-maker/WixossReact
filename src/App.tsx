@@ -55,6 +55,8 @@ export default function App() {
   const [battleRoomId, setBattleRoomId] = useState<string | null>(null);
   const [battleDeckId, setBattleDeckId] = useState<string | null>(null);
   const [battleOppArtOverrides, setBattleOppArtOverrides] = useState<Record<string, string>>({});
+  /** 🆕2026-12-22＝相手がルームを終了してスタート画面へ戻されたときの知らせ。 */
+  const [roomClosedNotice, setRoomClosedNotice] = useState(false);
   const [debugRoom, setDebugRoom] = useState<DebugRoom | null>(null);
   // 🆕2026-11-30＝カードのお気に入り（★／♡）＝「カード一覧」とデッキ編成で共有（`card_favorites`）。
   const { favorites, toggleFavorite } = useCardFavorites(user);
@@ -327,7 +329,8 @@ export default function App() {
   return (
     <>
       {viewMode === 'LOGIN' && <LoginScreen />}
-      {viewMode === 'START' && user && <StartScreen user={user} setViewMode={setViewMode} onCpuBattle={() => setViewMode('MATCHMAKING')} onDebugBattle={() => { setDebugRoom(null); setViewMode('DEBUG_BATTLE'); }} cards={cards} variantCards={variantCards} />}
+      {viewMode === 'START' && user && <StartScreen user={user} setViewMode={setViewMode} onCpuBattle={() => setViewMode('MATCHMAKING')} onDebugBattle={() => { setDebugRoom(null); setViewMode('DEBUG_BATTLE'); }} cards={cards} variantCards={variantCards}
+        roomClosedNotice={roomClosedNotice} onCloseRoomClosedNotice={() => setRoomClosedNotice(false)} />}
       {viewMode === 'DECK_LIST' && user && (
         <DeckListScreen
           decks={decks}
@@ -421,9 +424,10 @@ export default function App() {
             variantCards={variantCards}
             debugMode={!!debugFrame}
             debugPoolCards={debugFrame ? cards : undefined}
-            onBack={() => {
+            onBack={closedByOpponent => {
               if (debugFrame) { window.parent.postMessage(DEBUG_FRAME_EXIT_MESSAGE, window.location.origin); return; }
               setBattleRoomId(null); setBattleDeckId(null); setViewMode('START');
+              setRoomClosedNotice(closedByOpponent === true);
             }}
           />
         )

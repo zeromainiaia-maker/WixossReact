@@ -18,6 +18,9 @@ interface Props {
   cards: CardData[];
   /** 繭の部屋の拡大表示で絵柄違いを出す（`_Variants.csv`）。 */
   variantCards?: CardData[];
+  /** 🆕2026-12-22＝相手がルームを終了したので戻ってきた（ポップアップで知らせる）。 */
+  roomClosedNotice?: boolean;
+  onCloseRoomClosedNotice?: () => void;
 }
 
 const menuItem = (color: string): React.CSSProperties => ({
@@ -28,7 +31,7 @@ const confirmBtn = (bg: string, color: string): React.CSSProperties => ({
   flex: 1, padding: '10px 0', borderRadius: 8, fontSize: 14, cursor: 'pointer', backgroundColor: bg, color, border: '1px solid #333',
 });
 
-export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle, onDebugBattle, cards, variantCards }: Props) {
+export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle, onDebugBattle, cards, variantCards, roomClosedNotice, onCloseRoomClosedNotice }: Props) {
   const [showMayuRoom, setShowMayuRoom] = useState(false);
   const [showBattleSettings, setShowBattleSettings] = useState(false);
   const [showBugReport, setShowBugReport] = useState(false);
@@ -128,6 +131,19 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
             <div style={{ display: 'flex', gap: 8 }}>
               <button onClick={() => setShowLogoutConfirm(false)} style={confirmBtn('transparent', '#aaa')}>キャンセル</button>
               <button data-testid="start-logout-ok" onClick={handleLogout} style={confirmBtn('#7a2e2e', '#fff')}>ログアウト</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {roomClosedNotice && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 400, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          <div data-testid="room-closed-notice" role="alertdialog" style={{
+            width: 'min(88vw, 320px)', backgroundColor: '#13131c', border: '1px solid #333', borderRadius: 12,
+            padding: '20px 16px', display: 'flex', flexDirection: 'column', gap: 14, boxSizing: 'border-box',
+          }}>
+            <p style={{ margin: 0, color: '#fff', fontSize: 16, textAlign: 'center' }}>ルームが終了されました</p>
+            <div style={{ display: 'flex' }}>
+              <button data-testid="room-closed-ok" onClick={onCloseRoomClosedNotice} style={confirmBtn('#007bff', '#fff')}>OK</button>
             </div>
           </div>
         </div>

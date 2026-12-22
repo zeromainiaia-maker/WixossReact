@@ -12,7 +12,7 @@ import { supabase } from '../../../supabaseClient';
 import type { BattleStateRow } from '../../../types';
 
 /** supabase のエラー形（.message を保持）。 */
-type DbError = { message: string } | null;
+type DbError = { message: string; code?: string } | null;
 
 /** battle_states への読み書きを roomId 固定で集約するハンドル。 */
 export interface BattlePersist {

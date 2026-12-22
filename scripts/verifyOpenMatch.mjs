@@ -9,6 +9,7 @@
 //   ④ 相手が入ると、作った側が何も押さなくても両者が対戦画面へ進む
 //   ⑤ 部屋を消すと一覧から消える／待機の合図が 150 秒止まった部屋も一覧に出ない
 //   ⑦ プライベートマッチも同じ＝初期値・入室時のデッキの絞り込み
+//   ⑧ 対戦を終了すると、終了していない側だけに「ルームが終了されました」が出る（通知を取りこぼしても出る・決着後の「対戦終了」では出ない）
 //   ⑥ 名前はサーバー側で入る・ほかの人は部屋の時刻を書けない
 import { chromium } from '@playwright/test';
 import {
@@ -127,13 +128,44 @@ try {
   check(!(await clickDeckInFolders(G, DECK_NAME, 'match-deck-')), '⑦ プライベート：使えないフォーマットのデッキは選択に出ない');
   await cancel();
 
+  // ── 参加 → 対戦開始 → 終了 ──
+  const startMatch = async () => {
   await create(['all']);
   await toMode(G);
   await mine.click({ timeout: 15000 });
   if (!(await clickDeckInFolders(G, DECK_NAME, 'match-deck-'))) throw new Error('全部選んだ部屋でデッキが選べない');
   await G.getByRole('button', { name: 'このデッキで参加' }).click();
   await Promise.all([H, G].map(p => p.getByText(/グー/).first().waitFor({ timeout: 30000 })));
+  };
+  const notice = p => p.getByTestId('room-closed-notice');
+  const leave = async (p) => { await p.getByRole('button', { name: '終了', exact: true }).click(); await p.getByRole('button', { name: '終了する' }).click(); };
+  const backToStart = p => p.getByTestId('start-menu').waitFor({ timeout: 20000 });
+
+  await startMatch();
   check(true, '④ 作った側が何も押さずに両者が対戦画面（じゃんけん）へ進む');
+  await leave(H);
+  await Promise.all([backToStart(H), notice(G).waitFor({ timeout: 20000 })]);
+  await G.screenshot({ path: `${SHOT}/room-closed.png` });
+  check((await notice(G).innerText()).includes('ルームが終了されました') && !(await notice(H).count()), '⑧ 終了していない側だけに出る');
+  await G.getByTestId('room-closed-ok').click();
+  check(!(await notice(G).count()), '⑧ OK で閉じる');
+
+  await toMode(H); await startMatch();
+  await H.context().setOffline(true);
+  await leave(G);
+  await backToStart(G);
+  await H.waitForTimeout(1500);
+  await H.context().setOffline(false);
+  await notice(H).waitFor({ timeout: 30000 });
+  check(!(await notice(G).count()), '⑧ 通信が切れている間に終了されても、戻ったときに出る');
+
+  await toMode(H); await startMatch();
+  const battle = (await rest(H, 'GET', `rooms?host_id=eq.${me.id}&status=eq.PLAYING&select=id`)).body[0];
+  await rest(H, 'PATCH', `battle_states?room_id=eq.${battle.id}`, { global_phase: 'FINISHED', winner_id: me.id });
+  for (const p of [H, G]) await p.getByRole('button', { name: '対戦終了' }).click({ timeout: 20000 });
+  await Promise.all([backToStart(H), backToStart(G)]);
+  await G.waitForTimeout(500);
+  check(!(await notice(H).count()) && !(await notice(G).count()), '⑧ 決着後に両者が「対戦終了」を押したときは出ない');
   await cleanupRooms(H); await cleanupRooms(G);
 } catch (e) {
   console.error('失敗:', e.message);

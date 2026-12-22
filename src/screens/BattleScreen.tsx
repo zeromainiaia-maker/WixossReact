@@ -42,7 +42,8 @@ interface Props {
   cards: CardData[];
   /** 🆕2026-12-20＝再録・別絵柄（デッキのフォーマットの推定に使う）。 */
   variantCards: CardData[];
-  onBack: () => void;
+  /** スタート画面へ戻る。`closedByOpponent`＝相手がルームを終了したので戻る（スタート画面で知らせる）。 */
+  onBack: (closedByOpponent?: boolean) => void;
   /** 🆕2026-12-15＝デバッグ対戦（右上に「デバッグ用」ボタン＝`battle/debugActions.ts`）。 */
   debugMode?: boolean;
   /** デバッグ対戦の名前の宣言の候補＝パックのカード（トークンを除く）。省略時は `cards`。 */
@@ -202,11 +203,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   /** 🆕2026-12-16＝デバッグ対戦の並べ方（縦／横）の切り替え＝並べているのは親の画面（`DebugBattleScreen`）なので合図を送るだけ。 */
   const debugLayoutToggle = () => window.parent.postMessage(DEBUG_FRAME_LAYOUT_MESSAGE, window.location.origin);
   const leavingRef = useRef(false);
+  /** 決着後の「対戦終了」を自分も押したか＝押したあとに部屋が消えるのは普通の終わり方（知らせない）。 */
+  const endAckedRef = useRef(false);
   const [showDebug, setShowDebug] = useState(false);
   // 盤面の同期（state・書き込みの記録・Realtime・取りこぼしの見張り）＝`battle/hooks/useBattleSync.ts`
   const { bs, setBs, bsRef, persist, pendingCommitsRef, lastCommitUpdatedAtRef, ownCommitsArrived } = useBattleSync({
     roomId,
-    onRoomDeleted: () => { if (!leavingRef.current) { leavingRef.current = true; onBack(); } },
+    onRoomDeleted: () => { if (!leavingRef.current) { leavingRef.current = true; onBack(!endAckedRef.current); } },
   });
   // 試合セッション/構成レベル（読み込み・自/CPU デッキ・CPU 戦フラグ）
   const {
@@ -4178,6 +4181,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // 勝敗確定後の終了確認（両者が押したらルーム削除）
   const handleEndAck = async () => {
     if (loading || !bs) return;
+    endAckedRef.current = true;
     setLoading(true);
     // 🔴CPU 戦は **CPU の分も同時に押す**（2026-09-17・ユーザー報告「CPU が対戦終了を押さず、ずっと終了待機中」）。
     //   CPU の確認は決着の瞬間に1回だけ書かれる＝その書き込みが失敗すると再試行されず、人間は永久に待っていた
