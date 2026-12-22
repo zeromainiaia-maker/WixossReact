@@ -7,10 +7,9 @@
  */
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { abilityBlockTextOf } from '../../data/effectParser';
 import { getCardNum, cardOf } from '../../engine/execUtils';
 import { durationLabel, keyExpiryLabel, liveLingeringNotes, noteTargetCandidates, noteZoneIndexes, type LingeringNote } from './lingeringEffects';
-import { grantedAbilitySource } from './effectSourceInfo';
+import { abilityTextOfSource } from './effectSourceInfo';
 
 export interface LingeringEffectRow {
   key: string;
@@ -27,8 +26,6 @@ export interface LingeringEffectRow {
   details: string[];
 }
 
-/** アイコン画像のファイル名が CSV に残っているので落とす（`effectSourceInfo.ts` と同じ）。 */
-const cleanText = (s: string) => s.replace(/icon_[a-z0-9_]+(\.(png|jpg|webp))?/gi, '').replace(/\s+/g, ' ').trim();
 
 /**
  * 文面から読む期限の目安（効果の `duration` もキーの名前も無いときの最後の手段）。⚠目安＝長い言い回しから当てる。
@@ -66,10 +63,7 @@ export function lingeringEffectRows(
     const card = cardOf(cardMap, n.sourceCardNum);
     const effect = (effectsMap.get(getCardNum(n.sourceCardNum)) ?? []).find(e => e.effectId === n.sourceEffectId);
     // 🆕2026-12-04＝他のカードから与えられた能力（`WDK04-006-E1-G`）は付与元の能力の文面を出す（`effectSourceInfo` と同じ）。
-    const granted = grantedAbilitySource(n.sourceEffectId, getCardNum(n.sourceCardNum), cardMap);
-    const abilityText = granted
-      ? cleanText(abilityBlockTextOf(granted.card, granted.parentEffectId))
-      : cleanText(abilityBlockTextOf(card, n.sourceEffectId));
+    const abilityText = abilityTextOfSource(n.sourceCardNum, n.sourceEffectId, cardMap);
     const row = rows.get(rowKey) ?? {
       key: rowKey, owner, sourceCardNum: n.sourceCardNum, sourceName: card?.CardName ?? getCardNum(n.sourceCardNum),
       abilityText,

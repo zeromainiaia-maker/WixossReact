@@ -20,6 +20,7 @@ import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
 import { crashesAreLethal, crashLanesOf, lrigCrashCount, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
+import { guessSpecOf } from './cpuDeclareGuess';
 import {
   isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
   type CpuInteractionCtx,
@@ -704,6 +705,8 @@ function bestChoiceByLookahead(
   // 🆕2026-12-15＝カード名の宣言（`nameDeclare`）も比べない＝先読みは相手のデッキの並びまで知って解決する（当て物が当たり放題になる）。
   //   宣言は `cpuDeclareName.ts` が公開情報だけで決める。
   if (pending.multiSelect || pending.namePool || pending.nameDeclare || pending.opponentResponds || pending.leaveSubstituteAsk || pending.costlessOpponentChoice) return null;
+  // 🔴2026-12-22（報告 21005173）＝当て物の宣言（色・種類・レベル・アイコン）も比べない＝手札や山の実物で解決して当たり放題だった。
+  if (guessSpecOf(pending)) return null;
   const avail = pending.options.filter(o => o.available);
   if (avail.some(isDeclineOption) || avail.some(o => o.costColors?.length || o.coinCost)) return null;
   if (avail.length < 2) return null;
@@ -726,7 +729,7 @@ function bestChoiceByLookahead(
  * ■ 支払いのある肢は比べない（従来どおり）。断る肢も比べる（応答者にとっては本物の選択）。同点なら `null`＝従来の選び方。
  */
 export function pickCpuResponderChoiceByLookahead(pending: PendingInteractionDef, ctx: ExecCtx, lctx: LookaheadCtx): string | null {
-  if (pending.type !== 'CHOOSE' || pending.multiSelect || pending.namePool || pending.nameDeclare) return null;
+  if (pending.type !== 'CHOOSE' || pending.multiSelect || pending.namePool || pending.nameDeclare || guessSpecOf(pending)) return null;
   if ((lctx.policy ?? DEFAULT_CPU_POLICY).choiceLookahead <= 0) return null;
   const avail = pending.options.filter(o => o.available);
   if (avail.length < 2 || avail.some(o => o.costColors?.length || o.coinCost)) return null;

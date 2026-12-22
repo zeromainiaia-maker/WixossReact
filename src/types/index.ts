@@ -2463,6 +2463,8 @@ export type PendingInteractionDef =
       lastProcessedCardsAfter?: string[]; // REVEAL_AND_PICK の公開 snapshot（選択結果とは別）
       /** REVEAL_AND_PICK の `lookOnly`（原文「見る」）＝`revealRemainder.cards` は見た本人だけの情報（公開扱いにしない）。 */
       revealLookOnly?: boolean;
+      /** 🆕2026-12-22 「見る」効果（LOOK_PICK_CHAIN／REVEAL_AND_PICK の lookOnly）で見た札＝選べない札も本人の画面に出す。表示だけ（行き先は continuation が決める）。 */
+      lookedCards?: string[];
       /**
        * 🆕`O-555`(w)＝**公開した札から強制で選ぶ**（`REVEAL_AND_PICK` で「まで」が無い）。
        * 公開情報なので「該当なし」で断れない（非公開のデッキ探索とは別）＝画面は「該当なし」を出さない。
@@ -2502,7 +2504,9 @@ export type PendingInteractionDef =
        *   「任意コストパターン」が pay 枝にだけ帰結を畳む形で既にゲート済み（二重に剥がすと過小実行）。
        */
       /** `cardNum`＝名前の宣言（`nameDeclare`）で、その名前の画像に使うカード番号（2026-12-15）。 */
-      options: Array<{ id: string; label: string; action: EffectAction; available: boolean; costColors?: string[]; coinCost?: number; declines?: boolean; cardNum?: string }>;
+      options: Array<{ id: string; label: string; action: EffectAction; available: boolean; costColors?: string[]; coinCost?: number; declines?: boolean; cardNum?: string;
+        /** 🆕2026-12-22＝この選択肢が指すシグニゾーン（`side`＝効果の持ち主から見て）。画面は盤面と同じ左右の並びで出す（`zoneChoiceLayout.ts`）。 */
+        zone?: ChoiceZone }>;
       count: number;
       /** 🆕候補を UI 側が `battleCardMap` から組む宣言（`options` は空）。§5.3 `O-353` Part B。 */
       namePool?: { source: 'all_cards'; filter?: TargetFilter };
@@ -2670,7 +2674,19 @@ export type PendingInteractionDef =
       continuation?: EffectAction;
     };
 
+/**
+ * 🆕2026-12-22＝**いま解決している能力が、効果元（スタックのエントリ）とは別のカードのものであるとき**の、そのカードと能力。
+ *   例＝《ハニトラ》の【自】で下の【トラップ】の《トラップアイコン》を発動している間は、そのトラップ。
+ *   見出し（`effectSourceInfo`）と発動中の効果欄（`lingeringEffects`）がこれを優先する。
+ * `asSource`＝能力の中の「このカード」もそのカードを指す（得て発動する・ルリグの効果として扱う形は立てない）。
+ */
+/** CHOOSE の選択肢が指すシグニゾーン。`side`＝効果の持ち主から見て、`index`＝盤面の添字（3＝チアゾーン）。 */
+export interface ChoiceZone { side: 'self' | 'opponent'; index: number }
+
+export interface AbilitySource { cardNum: string; effectId?: string; asSource?: boolean }
+
 export interface PendingEffect {
+  abilitySource?: AbilitySource;
   sourcePlayerId: string;   // 効果オーナーのプレイヤーID（effectExecutorのownerState用）
   respondPlayerId?: string; // UIに応答するプレイヤーID（省略時=sourcePlayerId。対戦相手が選ぶ場合は相手ID）
   sourceCardNum: string;

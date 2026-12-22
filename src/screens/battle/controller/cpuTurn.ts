@@ -6,6 +6,7 @@ import { CHEER_ZONE, cheerCardOf } from '../../../engine/cheerZone';
 import { pickCheerAttackTarget } from '../cheerAttack';
 import type {PlayerState, CardData, StackEntry, EffectStack, TurnPhase, BattleStateRow, PendingEffect} from '../../../types';
 import {declareModeChoice, declaredModesValid, spellResolveEffect} from '../declaredModes';
+import { spellPaidPreview } from '../spellPaidPreview';
 import {decideCpuInteractionResponse} from '../cpuInteractionRespond';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import type {CardEffect, TriggerOriginZone} from '../../../types/effects';
@@ -80,7 +81,7 @@ import {assistLrigAttackableSlots} from '../assistLrigAttack';
 import {drawPhaseDraw} from '../drawPhase';
 import {collectOnAcceTriggers} from './acceTriggers';
 import {applyPhaseEntryState, resolveMainEntryFacedown} from '../phaseEntry';
-import {resolveTurnEndStepOne} from '../turnEndStepOne';
+import {resolveTurnEndForOtherPlayer, resolveTurnEndStepOne} from '../turnEndStepOne';
 import {activateTurnStartScopedState, clearAttackPhaseScopedState, clearEndingPlayerTurnState, clearMainPhaseScopedState, clearTurnEndScopedState} from '../turnScopedState';
 import {DEFAULT_CPU_POLICY, type CpuPolicy} from '../cpuPolicy';
 
@@ -729,10 +730,22 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝モードは**使用宣言時**に選ぶ（人間の `SpellCastModal` と同じ提示＝`declareModeChoice`）。
     //   選び方は解決時の「AかB」と同じ CPU の応答（`decideCpuInteractionResponse`＝各肢を解決した盤面で比べる）。
     const spellNumCpu = spellActor.hand[choice.handIndex] ?? choice.card.CardNum;
+    // 🆕2026-12-13＝使用時の追加コスト（払えるなら払う＝`cpuAdditionalUseCostPicks`）。
+    //   🔴2026-12-22＝**モードより先に決める**（払ったあとの盤面でモードの数・肢が決まる＝人間の画面と同じ `spellPaidPreview`）。
+    const addSpecCpu = additionalUseCostOf(choice.card.CardNum, effectsMap);
+    const addPicksCpu = addSpecCpu ? cpuAdditionalUseCostPicks(addSpecCpu, spellActor, choice.handIndex, battleCardMap) : [];
+    // 【ウィルス】を取り除く追加コスト（`WX16-048`）＝全部取り除く（取り除いた数＋1つ選べる）。
+    const virusCpu = addSpecCpu?.kind === 'oppVirusRemove' ? [...(huSt.field.signi_virus ?? [0, 0, 0])] : undefined;
+    const paidCpu = spellPaidPreview({
+      cardNum: spellNumCpu, my: spellActor, op: huSt, handIdx: choice.handIndex,
+      energyPayPool: payer.energyPayPool, costIndices: choice.costIndices, discardIndices: choice.discardIndices,
+      useCostPayKeys: choice.useCostPayKeys, additionalPicks: addPicksCpu, virusRemovalByZone: virusCpu, betCoins: choice.betCoins,
+      cardMap: battleCardMap, effectsMap,
+    });
     const modeChoiceCpu = declareModeChoice({
-      cardNum: spellNumCpu, my: spellActor, op: huSt, cardMap: battleCardMap, effectsMap,
+      cardNum: spellNumCpu, my: paidCpu.my, op: paidCpu.op, cardMap: battleCardMap, effectsMap,
       turnPhase: bs.turn_phase, isMyTurn: true,
-      effectivePowers: calcFieldPowers(spellActor, huSt, true, effectsMap, battleCardMap, bs.turn_phase),
+      effectivePowers: calcFieldPowers(paidCpu.my, paidCpu.op, true, effectsMap, battleCardMap, bs.turn_phase),
     });
     let declaredModesCpu: string[] | undefined;
     if (modeChoiceCpu) {
@@ -740,7 +753,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         sourcePlayerId: CPU_PLAYER_ID, sourceCardNum: spellNumCpu,
         effectId: spellResolveEffect(spellNumCpu, effectsMap)?.effectId ?? '', interaction: modeChoiceCpu,
       } as PendingEffect, {
-        cpuPlayerId: CPU_PLAYER_ID, hostId: bs.host_id, hostState: huSt, guestState: spellActor,
+        cpuPlayerId: CPU_PLAYER_ID, hostId: bs.host_id, hostState: paidCpu.op, guestState: paidCpu.my,
         cards: c.cards, cardMap: battleCardMap, effectsMap, cpuPlan, policy: d.policy, turnCount: bs.turn_count,
         activePlayerId: CPU_PLAYER_ID, turnPhase: bs.turn_phase ?? undefined,
       });
@@ -749,15 +762,11 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         if (resM.logs.length > 0) appendBattleLogs(resM.logs);
       }
     }
-    // 🆕2026-12-13＝使用時の追加コスト（払えるなら払う＝`cpuAdditionalUseCostPicks`）。
-    const addSpecCpu = additionalUseCostOf(choice.card.CardNum, effectsMap);
-    const addPicksCpu = addSpecCpu ? cpuAdditionalUseCostPicks(addSpecCpu, spellActor, choice.handIndex, battleCardMap) : [];
     await performSpell(choice.card, {
       costIndices: choice.costIndices, handIdx: choice.handIndex, betCoins: choice.betCoins,
       useCostPayKeys: choice.useCostPayKeys, discardIndices: choice.discardIndices,
       ...(addSpecCpu ? { additionalUseCostPicks: addPicksCpu } : {}),
-      // 【ウィルス】を取り除く追加コスト（`WX16-048`）＝全部取り除く（取り除いた数＋1つ選べる）。
-      ...(addSpecCpu?.kind === 'oppVirusRemove' ? { virusRemovalByZone: [...(huSt.field.signi_virus ?? [0, 0, 0])] } : {}),
+      ...(virusCpu ? { virusRemovalByZone: virusCpu } : {}),
       ...(declaredModesCpu ? { declaredModes: declaredModesCpu } : {}),
     }, {
       actor: spellActor, opponent: huSt,
@@ -1944,7 +1953,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       }
     }
     const cpuEndState = resolveTurnEndFacedownReturns(cpuSt).state;
-    const huEndState = resolveTurnEndFacedownReturns(huSt).state;
+    const huTurnEnd = resolveTurnEndForOtherPlayer(resolveTurnEndFacedownReturns(huSt).state, battleCardMap);
+    if (huTurnEnd.logs.length > 0) appendBattleLogs(huTurnEnd.logs.map(l => `[自分] ${l}`));
+    const huEndState = huTurnEnd.state;
     // ⚠アップ処理は**ここでは書かない**＝誰がアップフェイズを迎えるかは `resolveTurnHandover` の後で決まる（§5.6 `C-9`）。
     // CPUターン終了＝人間側から見た「次の相手ターン終了時」。PvP の doPhaseAdvance / confirmEndDiscard と同じく、
     // 次ターンプレイヤーが保持する UNTIL_OPP_TURN_END 状態をここで失効させる。

@@ -1,3 +1,4 @@
+import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
 import type {PlayerState, PendingEffect, StackEntry} from '../../../types';
 import {executeEffect, applyRefreshOnDone, withDeclaredSpellTargets} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -166,13 +167,13 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     }
     const existingStackSU = bs.effect_stack ?? null;
     await persist.commit(reduceBattle(bs, {
-      type: 'RESOLVE_EFFECT_STEP', hostState, guestState, clearPendingSpell: true,
+      type: 'RESOLVE_EFFECT_STEP', lingeringSource: lingeringSourceOf(caster_id, card_num, spellEff.effectId, result), hostState, guestState, clearPendingSpell: true,
       effectStack: spellUseEntries.length > 0
         ? (existingStackSU ? pushToStack(existingStackSU, spellUseEntries) : initStack(bs.active_user_id ?? user.id, spellUseEntries))
         : undefined,
       // 🆕2026-12-05（`V-321` の実機で発見）＝「対戦相手は手札を２枚捨てる」のような**相手が答える対話**は答える人を相手にする
       //   （`stackResolve` と同じ `pendingRespondsOpponent`）。🔴旧＝入れていなかった＝使った側の画面に相手の手札の選択が出て、CPU は答えずに止まった。
-      pending: result.done ? null : ({ sourcePlayerId: caster_id, sourceCardNum: card_num, effectId: spellEff.effectId, interaction: result.pending, spellPlacement,
+      pending: result.done ? null : ({ sourcePlayerId: caster_id, sourceCardNum: card_num, effectId: spellEff.effectId, interaction: result.pending, ...abilitySourcePatch(result), spellPlacement,
         ...(pendingRespondsOpponent(result.pending) ? { respondPlayerId: caster_id === bs.host_id ? bs.guest_id : bs.host_id } : {}), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
     }));
     // GROW_FREE（ゲット・グロウ等）: スペル解決後、グロウ先選択モーダルを開いて実際にグロウまで行う

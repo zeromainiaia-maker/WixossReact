@@ -11,8 +11,11 @@ import { declareNameCards, filterNameOptions, visibleCardNames } from '../declar
 import { DeclareNamePicker } from './DeclareNamePicker';
 import { DeclareNumberInput } from './DeclareNumberInput';
 import { choiceLabelFromText } from '../choiceLabels';
+import { displaySourceOf } from '../abilitySourceOf';
+import { zoneChoiceLabel, zoneChoiceLayout } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { EffectSourceHeader } from './EffectSourceHeader';
+import { ZoneChoiceRow } from './ZoneChoiceRow';
 import type { EffectAction } from '../../../types/effects';
 
 const DEFAULT_SEARCH_THEN_ACTION: EffectAction = { type: 'ADD_TO_HAND', owner: 'self' };
@@ -63,7 +66,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
       {(bs.pending_effect?.respondPlayerId ?? bs.pending_effect?.sourcePlayerId) === user.id && (() => {
         const pe = bs.pending_effect!;
         const inter = pe.interaction;
-        const srcCard = battleCardMap.get(pe.sourceCardNum);
+        const srcCard = cardOf(battleCardMap, displaySourceOf(pe).cardNum);
+        const sourceIsMe = pe.sourcePlayerId === user.id;
         // 🆕2026-10-01＝**見出しは全部これを通す**（どのカードの・どの能力か・誰が選ぶのか）。直書きに戻すと golden が落ちる。
         const sourceHeader = (title?: string) => (
           <EffectSourceHeader pe={pe} viewerId={user.id} cardMap={battleCardMap} onExpand={setExpandedPickImgUrl} title={title} />
@@ -266,7 +270,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
            * ⚠engine は公開した全札を `revealRemainder.cards` に持っている（残りの行き先の指定に使う）ので、**描画だけ**それを使う。
            * ⚠選べるのは従来どおり `visibleCards` だけ（`candIdx < 0` はグレー＝`opp_hand` の「見て選び」と同じ器）。
            */
-          const revealedAll = inter.type === 'SEARCH' ? (inter.revealRemainder?.cards ?? []) : [];
+          const revealedAll = inter.type === 'SEARCH' ? (inter.revealRemainder?.cards ?? inter.lookedCards ?? []) : [];
           const searchRevealView = inter.type === 'SEARCH' && revealedAll.length > candidates.length;
           const oppHandCards = !oppHandView ? []
             : oppHandOwnerIsViewer ? my.hand
@@ -346,7 +350,12 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 </p>
                 {searchRevealView && (
                   <p style={{ color: C.textDim, fontSize: 10, margin: 0, textAlign: 'center' }}>
-                    {inter.type === 'SEARCH' && inter.revealLookOnly ? '見た' : '公開した'}{revealedAll.length}枚（選べるカードのみ枠が明るい・残りは効果の指定先へ）
+                    {inter.type === 'SEARCH' && (inter.revealLookOnly || inter.lookedCards) ? '見た' : '公開した'}{revealedAll.length}枚（選べるカードのみ枠が明るい・残りは効果の指定先へ）
+                  </p>
+                )}
+                {inter.type === 'SEARCH' && candidates.length === 0 && (
+                  <p data-testid="search-no-candidates" style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
+                    該当するカードがありません（このことは相手には表示されません）
                   </p>
                 )}
                 {oppHandView && (
@@ -776,7 +785,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       選んだ順に処理します（押し直すと外れます）
                     </p>
                   )}
-                  {inter.options.map(opt => {
+                  {(() => {
+                  const optionButton = (opt: (typeof inter.options)[number]) => {
                     const isSel = selectedMultiChoiceIds.has(opt.id);
                     const order = isSel ? [...selectedMultiChoiceIds].indexOf(opt.id) + 1 : 0;
                     const canAdd = isSel || (opt.available && selectedMultiChoiceIds.size < maxSel);
@@ -793,10 +803,13 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           color: C.text, fontSize: 13, fontWeight: 'bold', textAlign: 'left',
                           cursor: (loading || (!isSel && !canAdd)) ? 'default' : 'pointer',
                           outline: isSel ? `2px solid ${C.success}` : 'none' }}>
-                        {isSel ? (maxSel > 1 ? `${order}番目 ` : '✓ ') : ''}{choiceLabelFromText(opt.label, srcCard?.EffectText, inter.options.length)}
+                        {isSel ? (maxSel > 1 ? `${order}番目 ` : '✓ ') : ''}{choiceLabelFromText(zoneChoiceLabel(opt, sourceIsMe), srcCard?.EffectText, inter.options.length)}
                       </button>
                     );
-                  })}
+                  };
+                  const layout = zoneChoiceLayout(inter.options, sourceIsMe);
+                  return layout ? <ZoneChoiceRow layout={layout} render={optionButton} /> : inter.options.map(optionButton);
+                  })()}
                   <button
                     disabled={loading || !canConfirm}
                     onClick={() => {
@@ -833,7 +846,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     ? `${srcCard?.CardName ?? pe.sourceCardNum}の効果であなたのシグニが場を離れます。代わりの処理を選べます。`
                     : '選択してください'}
                 </p>
-                {inter.options.map(opt => (
+                {(() => {
+                const optionButton = (opt: (typeof inter.options)[number]) => (
                   <button key={opt.id}
                     data-testid={opt.id === 'pay' ? 'optcost-pay' : opt.id === 'skip' ? 'optcost-skip' : undefined}
                     disabled={loading || !opt.available}
@@ -842,9 +856,12 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       backgroundColor: opt.available ? C.success : C.disabled,
                       color: C.text, fontSize: 13, fontWeight: 'bold',
                       cursor: (!opt.available || loading) ? 'default' : 'pointer' }}>
-                    {choiceLabelFromText(opt.label, srcCard?.EffectText, inter.options.length)}
+                    {choiceLabelFromText(zoneChoiceLabel(opt, sourceIsMe), srcCard?.EffectText, inter.options.length)}
                   </button>
-                ))}
+                );
+                const layout = zoneChoiceLayout(inter.options, sourceIsMe);
+                return layout ? <ZoneChoiceRow layout={layout} render={optionButton} /> : inter.options.map(optionButton);
+                })()}
               </div>
             </div>,
             document.body,

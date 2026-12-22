@@ -230,8 +230,9 @@ export const performSpell = async (
       ctx.io.appendLogs([`使用時の任意支払い：手札${useCostHandIdx.length}枚を捨てて使用コストを軽減：${quotedNames(useCostHandIdx.map(i => my.hand[i]), ctx.cardMap)}`]);
     }
     if (betCost > 0) ctx.io.appendLogs([`ベット：コイン${betCost}枚消費`]);
-    if (discardNums.length > 0) {
-      ctx.io.appendLogs([`使用時の任意支払い：${discardNums.map(n => ctx.cardMap.get(n)?.CardName ?? n).join('・')}を捨てて使用コストを置換`]);
+    // 追加コスト（`addUseSpec`）と軽減の捨て札は自分の行を出している＝置換の捨て札だけをここで書く。
+    if ([...discardIndices].some(i => i !== handIdx)) {
+      ctx.io.appendLogs([`使用時の任意支払い：${[...discardIndices].filter(i => i !== handIdx).map(i => my.hand[i]).filter(Boolean).map(n => ctx.cardMap.get(n)?.CardName ?? n).join('・')}を捨てて使用コストを置換`]);
     }
     // ON_COIN_PAID（C1 配線・**スペル本体のベット**＝タスク12(lxxxvi)）。
     // 他のコイン支払いサイト（グロウ人間/CPU・シグニ【起】【出】・キープレイ・アーツ ベット/アンコール・

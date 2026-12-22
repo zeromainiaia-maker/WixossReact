@@ -5,7 +5,7 @@ import { cardTypeMatches, isSigniCard } from '../utils/cardType';
 import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
 import { cardHasAbilityIcon, filterIconGated, gainedStubsOf, gainsEnergyToDeckBottom, isCrossZone, keySlotCardNums } from './effectEngine';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
-import type { BanishDestination, PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
+import type { AbilitySource, BanishDestination, PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
 import { grantedEffectsOf } from './grantedStore';
 import { cardClassMatches, signiClassesOf } from './cardClasses';
 import { fieldSigniStacks, cheerCardOf, isZoneFrozen } from './cheerZoneView';
@@ -104,6 +104,10 @@ export interface ExecCtx {
   leftFieldUnderCards?: string[]; // ON_LEAVE_FIELD 発火元の離場直前の下カード
   // 🆕§5.3 `O-272`＝離場直前のシグニゾーン添字（0〜2）。「正面にあった」の解決に使う（`StackEntry` と同義）。
   sourceLeftZoneIdx?: number;
+  /** 🆕2026-12-22＝いま解決している能力の持ち主（効果元と違うときだけ）。`withAbilitySource` が入れる。 */
+  abilitySource?: AbilitySource;
+  /** この解決で最後に発動した別カードの能力（完了時に発動中の効果欄へ渡す）。 */
+  lastAbilitySource?: AbilitySource;
   autoTargetedCards?: string[]; // 選択UIを経ずに自動対象化したシグニ（targetsTriggerSource/targetsLastProcessed）＝ON_TARGETED 収集用（続き137・タスク12(xx)）
   fieldTrashCostCards?: string[]; // この解決ラウンドでコストとして場→トラッシュへ置いたinstanceId（ON_TRASH byEffect 原因弁別用）
   trapActivated?: boolean; // この解決中に《トラップアイコン》が実際に発動した（BattleScreen が完了解決後に watcher を収集）
@@ -193,8 +197,8 @@ export interface ExecCtx {
 }
 
 export type ExecResult =
-  | { done: true;  ownerState: PlayerState; otherState: PlayerState; logs: string[]; forceEndTurn?: boolean; didItFailed?: boolean; zoneMoveBlocked?: boolean; lastProcessedCards?: string[]; lastProcessedCount?: number; lastLookTrashedCards?: string[]; storedTargetCards?: string[]; autoTargetedCards?: string[]; fieldTrashCostCards?: string[]; trapActivated?: boolean; trapSetOwners?: Owner[] }
-  | { done: false; ownerState: PlayerState; otherState: PlayerState; logs: string[]; pending: PendingInteractionDef; lastProcessedCards?: string[]; lastProcessedCount?: number; lastLookTrashedCards?: string[]; storedTargetCards?: string[]; fieldTrashCostCards?: string[]; trapActivated?: boolean; trapSetOwners?: Owner[] };
+  | { done: true;  ownerState: PlayerState; otherState: PlayerState; logs: string[]; forceEndTurn?: boolean; didItFailed?: boolean; zoneMoveBlocked?: boolean; lastProcessedCards?: string[]; lastProcessedCount?: number; lastLookTrashedCards?: string[]; storedTargetCards?: string[]; autoTargetedCards?: string[]; fieldTrashCostCards?: string[]; trapActivated?: boolean; trapSetOwners?: Owner[]; abilitySource?: AbilitySource; lastAbilitySource?: AbilitySource }
+  | { done: false; ownerState: PlayerState; otherState: PlayerState; logs: string[]; pending: PendingInteractionDef; lastProcessedCards?: string[]; lastProcessedCount?: number; lastLookTrashedCards?: string[]; storedTargetCards?: string[]; fieldTrashCostCards?: string[]; trapActivated?: boolean; trapSetOwners?: Owner[]; abilitySource?: AbilitySource; lastAbilitySource?: AbilitySource };
 
 // ===== ユーティリティ =====
 
@@ -636,6 +640,11 @@ export function maxCardLevel(cardNums: string[] | undefined, ctx: ExecCtx): numb
   if (!cardNums || cardNums.length === 0) return 0;
   return Math.max(0, ...cardNums.map(n =>
     Number.parseInt(cardOf(ctx.cardMap, n)?.Level ?? '0', 10) || 0));
+}
+
+/** 🆕2026-12-22＝CHOOSE の選択肢に「どちらの場の何番目のゾーンか」を付ける（画面が盤面と同じ並びで出すため）。 */
+export function zoneAt(side: 'self' | 'opponent', index: number): { zone?: { side: 'self' | 'opponent'; index: number } } {
+  return { zone: { side, index } };
 }
 
 /** 「それらのレベルの合計」族。0／欠損レベルは呼び出し側の levelUnavailable で fail-closed にする。 */
@@ -1707,6 +1716,24 @@ export function doneFailed(ctx: ExecCtx): ExecResult {
   return { ...done(ctx), didItFailed: true } as ExecResult;
 }
 
+/** 🆕2026-12-22＝別のカードの能力を発動するときの ctx（`AbilitySource` の説明を参照）。 */
+export function withAbilitySource(ctx: ExecCtx, src: AbilitySource): ExecCtx {
+  return { ...ctx, abilitySource: src,
+    ...(src.asSource ? { sourceCardNum: src.cardNum, sourceEffectId: src.effectId ?? ctx.sourceEffectId } : {}) };
+}
+
+/**
+ * 🆕2026-12-22＝対話で止まった結果に**外側の残りの手順**をつなぐとき、止まったのが別カードの能力の途中なら、
+ *   残りの手順の前で発動元を元へ戻す（戻さないと後続までそのカードの能力として表示・解決される）。
+ */
+export function restoreAbilitySource(result: ExecResult, ctx: ExecCtx, rest: EffectAction): EffectAction {
+  const a = result.abilitySource, b = ctx.abilitySource;
+  if (a?.cardNum === b?.cardNum && a?.effectId === b?.effectId) return rest;
+  return { type: 'STUB', id: 'INTERNAL_RESTORE_ABILITY_SOURCE', restoreSource: {
+    inner: rest, sourceCardNum: ctx.sourceCardNum, sourceEffectId: ctx.sourceEffectId, abilitySource: b,
+  } } as unknown as EffectAction;
+}
+
 export function done(ctx: ExecCtx): ExecResult {
   // 🆕🔴**§5.6 `C-9` `R-45`（2026-09-17 ユーザー裁定）＝レゾナは場を離れたら必ずルリグデッキへ。**
   //   ここは engine の**全アクションの終端1箇所**＝場を離れる書き込み（約70箇所）を個別に直さずに済む。
@@ -1714,7 +1741,7 @@ export function done(ctx: ExecCtx): ExecResult {
   //   ⚠正すだけ（`lrig_deck`/`lrig_trash`/`excluded` は走査しない）＝詳細は `enforceResonaZoneRule`。
   const ownerState = enforceResonaZoneRule(ctx.ownerState, ctx.cardMap);
   const otherState = enforceResonaZoneRule(ctx.otherState, ctx.cardMap);
-  return { done: true, ownerState, otherState, logs: ctx.logs, forceEndTurn: ctx.forceEndTurn, zoneMoveBlocked: ctx.zoneMoveBlocked, lastProcessedCards: ctx.lastProcessedCards, lastProcessedCount: ctx.lastProcessedCount, lastLookTrashedCards: ctx.lastLookTrashedCards, storedTargetCards: ctx.storedTargetCards, autoTargetedCards: ctx.autoTargetedCards, fieldTrashCostCards: ctx.fieldTrashCostCards, trapActivated: ctx.trapActivated, trapSetOwners: ctx.trapSetOwners };
+  return { done: true, ownerState, otherState, logs: ctx.logs, forceEndTurn: ctx.forceEndTurn, zoneMoveBlocked: ctx.zoneMoveBlocked, lastProcessedCards: ctx.lastProcessedCards, lastProcessedCount: ctx.lastProcessedCount, lastLookTrashedCards: ctx.lastLookTrashedCards, storedTargetCards: ctx.storedTargetCards, autoTargetedCards: ctx.autoTargetedCards, fieldTrashCostCards: ctx.fieldTrashCostCards, trapActivated: ctx.trapActivated, trapSetOwners: ctx.trapSetOwners, abilitySource: ctx.abilitySource, lastAbilitySource: ctx.abilitySource ?? ctx.lastAbilitySource };
 }
 
 /**
@@ -1756,7 +1783,7 @@ export function needsInteraction(ctx: ExecCtx, pendingIn: PendingInteractionDef)
     const forced = collectForcePlaceFrontZones(facing, placing, ctx.cardMap, ctx.effectsMap, !placingTurn);
     if (forced.size > 0) pending = { ...pending, allowedZones: [...forced].sort() };
   }
-  return { done: false, ownerState: ctx.ownerState, otherState: ctx.otherState, logs: ctx.logs, pending, lastProcessedCards: ctx.lastProcessedCards, lastProcessedCount: ctx.lastProcessedCount, lastLookTrashedCards: ctx.lastLookTrashedCards, storedTargetCards: ctx.storedTargetCards, fieldTrashCostCards: ctx.fieldTrashCostCards, trapActivated: ctx.trapActivated, trapSetOwners: ctx.trapSetOwners };
+  return { done: false, ownerState: ctx.ownerState, otherState: ctx.otherState, logs: ctx.logs, pending, lastProcessedCards: ctx.lastProcessedCards, lastProcessedCount: ctx.lastProcessedCount, lastLookTrashedCards: ctx.lastLookTrashedCards, storedTargetCards: ctx.storedTargetCards, fieldTrashCostCards: ctx.fieldTrashCostCards, trapActivated: ctx.trapActivated, trapSetOwners: ctx.trapSetOwners, abilitySource: ctx.abilitySource, lastAbilitySource: ctx.abilitySource ?? ctx.lastAbilitySource };
 }
 
 export function matchesFilter(

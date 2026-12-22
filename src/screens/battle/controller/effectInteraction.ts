@@ -1,3 +1,4 @@
+import { abilitySourcePatch, lingeringSourceOf, resumeSourceCtx } from '../abilitySourceOf';
 /**
  * 🆕**対話の解決（`pending_effect` の resume）**（§5.7 `S-5d` 第1段・2026-09-19）。
  *
@@ -184,7 +185,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const treatAsClassAllZones = collectTreatAsClassAllZones(ownerState, otherState, effectsMap, battleCardMap);
       const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerState, otherState, effectsMap, battleCardMap);
       const declaredCardMap2 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, isOwnerTurn);
-      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap2, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, sourceCardNum: pe.sourceCardNum, sourceEffectId: pe.effectId, sourcePlacementPending: !!pe.spellPlacement, triggeringCardNum: pe.triggeringCardNum, leftFieldUnderCards: pe.leftFieldUnderCards, sourceLeftZoneIdx: pe.sourceLeftZoneIdx, triggeringKeyword: pe.triggeringKeyword, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, storedTargetCards: pe.storedTargetCards, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
+      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap2, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, ...resumeSourceCtx(pe), sourcePlacementPending: !!pe.spellPlacement, triggeringCardNum: pe.triggeringCardNum, leftFieldUnderCards: pe.leftFieldUnderCards, sourceLeftZoneIdx: pe.sourceLeftZoneIdx, triggeringKeyword: pe.triggeringKeyword, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, storedTargetCards: pe.storedTargetCards, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
       Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
@@ -251,7 +252,8 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       } else {
         return;
       }
-      if (result.done && (pe.effectId === 'WX15-002-sub-E1' || pe.effectId === 'WXEX2-15-E2')) {
+      // 対話を挟んだホログラフの効果はここで解決し終える（番号の決め打ちはしない＝WX26 のトークンが漏れていた）。
+      if (result.done && result.ownerState.is_holograph_this_effect) {
         result = { ...result, ownerState: { ...result.ownerState, is_holograph_this_effect: undefined } };
       }
       // デッキ0枚→リフレッシュ（インタラクション解決後）。
@@ -310,7 +312,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
         pendingAcc = {
           ...peBase,
           ...(nextRespondPlayerId ? { respondPlayerId: nextRespondPlayerId } : {}),
-          interaction: result.pending,
+          interaction: result.pending, ...abilitySourcePatch(result),
           ...(result.trapSetOwners ? { trapSetOwners: result.trapSetOwners } : {}),
           ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}),
           ...artsResumeTriggers(pe, result, hostState, guestState).pendingPatch,
@@ -443,7 +445,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       }
 
       await persist.commit(reduceBattle(bs, {
-        type: 'RESOLVE_EFFECT_STEP', hostState: hostAcc, guestState: guestAcc,
+        type: 'RESOLVE_EFFECT_STEP', lingeringSource: lingeringSourceOf(pe.sourcePlayerId, pe.sourceCardNum, pe.effectId, result), hostState: hostAcc, guestState: guestAcc,
         pending: pendingAcc, effectStack: stackAcc,
         ...(declaringSpell && targetedEntries.length > 0 ? { spellTriggers: targetedEntries } : {}),
       }));
@@ -472,7 +474,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const treatAsClassAllZones = collectTreatAsClassAllZones(ownerState, otherState, effectsMap, battleCardMap);
       const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerState, otherState, effectsMap, battleCardMap);
       const declaredCardMap3 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, isOwnerTurn);
-      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap3, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
+      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap3, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, ...resumeSourceCtx(pe), sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
       Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
 
@@ -499,8 +501,8 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const arZ = artsResumeTriggers(pe, result, bd.hostState, bd.guestState);   // 🆕2026-12-06＝アーツを使用したとき（自分／相手）
       const entriesZ = [...bd.entries, ...arZ.entries];
       await persist.commit(reduceBattle(bs, {
-        type: 'RESOLVE_EFFECT_STEP', hostState: arZ.hostState, guestState: arZ.guestState, settleStackOnDone: true,
-        pending: result.done ? null : ({ ...peBaseZ, ...arZ.pendingPatch, interaction: result.pending, ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
+        type: 'RESOLVE_EFFECT_STEP', lingeringSource: lingeringSourceOf(pe.sourcePlayerId, pe.sourceCardNum, pe.effectId, result), hostState: arZ.hostState, guestState: arZ.guestState, settleStackOnDone: true,
+        pending: result.done ? null : ({ ...peBaseZ, ...arZ.pendingPatch, interaction: result.pending, ...abilitySourcePatch(result), ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
         effectStack: entriesZ.length > 0
           ? (existingStack && !isStackDone(existingStack)
               ? pushToStack(existingStack, entriesZ)
@@ -531,7 +533,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const treatAsClassAllZones = collectTreatAsClassAllZones(ownerState, otherState, effectsMap, battleCardMap);
       const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerState, otherState, effectsMap, battleCardMap);
       const declaredCardMap5 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, isOwnerTurn);
-      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap5, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
+      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap5, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, ...resumeSourceCtx(pe), sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
       Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
 
@@ -558,8 +560,8 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const arS = artsResumeTriggers(pe, result, bd.hostState, bd.guestState);   // 🆕2026-12-06＝アーツを使用したとき（自分／相手）
       const entriesS = [...bd.entries, ...arS.entries];
       await persist.commit(reduceBattle(bs, {
-        type: 'RESOLVE_EFFECT_STEP', hostState: arS.hostState, guestState: arS.guestState, settleStackOnDone: true,
-        pending: result.done ? null : ({ ...peBaseS, ...arS.pendingPatch, interaction: result.pending, ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
+        type: 'RESOLVE_EFFECT_STEP', lingeringSource: lingeringSourceOf(pe.sourcePlayerId, pe.sourceCardNum, pe.effectId, result), hostState: arS.hostState, guestState: arS.guestState, settleStackOnDone: true,
+        pending: result.done ? null : ({ ...peBaseS, ...arS.pendingPatch, interaction: result.pending, ...abilitySourcePatch(result), ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
         effectStack: entriesS.length > 0
           ? (existingStack && !isStackDone(existingStack)
               ? pushToStack(existingStack, entriesS)
@@ -587,7 +589,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const ownerState = ownerIsHost ? bs.host_state : bs.guest_state;
       const otherState = ownerIsHost ? bs.guest_state : bs.host_state;
       const declaredCardMapAP = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, bs.active_user_id === pe.sourcePlayerId);
-      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMapAP, logs: [], currentPhase: bs.turn_phase ?? undefined, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners };
+      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMapAP, logs: [], currentPhase: bs.turn_phase ?? undefined, ...resumeSourceCtx(pe), sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners };
       Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       ctx.isOwnerTurn = bs.active_user_id === pe.sourcePlayerId;
       ctx.effectsMap = effectsMap;   // 🆕2026-12-21＝効果の表（この経路だけ `fillDeployCaps` を通らない）
@@ -609,8 +611,8 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const entriesAP = [...bdAP.entries, ...arAP.entries];
       const existingStackAP = bs.effect_stack ?? null;
       await persist.commit(reduceBattle(bs, {
-        type: 'RESOLVE_EFFECT_STEP', hostState, guestState,
-        pending: result.done ? null : ({ ...pe, ...arAP.pendingPatch, interaction: result.pending } satisfies PendingEffect),
+        type: 'RESOLVE_EFFECT_STEP', lingeringSource: lingeringSourceOf(pe.sourcePlayerId, pe.sourceCardNum, pe.effectId, result), hostState, guestState,
+        pending: result.done ? null : ({ ...pe, ...arAP.pendingPatch, interaction: result.pending, ...abilitySourcePatch(result) } satisfies PendingEffect),
         effectStack: entriesAP.length > 0
           ? (existingStackAP ? pushToStack(existingStackAP, entriesAP) : initStack(bs.active_user_id ?? user.id, entriesAP))
           : undefined,
@@ -634,7 +636,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const ownerState  = ownerIsHost ? bs.host_state : bs.guest_state;
       const otherState  = ownerIsHost ? bs.guest_state : bs.host_state;
       const declaredCardMapR = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, bs.active_user_id === pe.sourcePlayerId);
-      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMapR, logs: [], currentPhase: bs.turn_phase ?? undefined, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners };
+      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMapR, logs: [], currentPhase: bs.turn_phase ?? undefined, ...resumeSourceCtx(pe), sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners };
       Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
       const targetState = inter.owner === 'opponent' ? otherState : ownerState;
@@ -672,8 +674,8 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       }
       setRearrangeSlots([null, null, null]);
       await persist.commit(reduceBattle(bs, {
-        type: 'RESOLVE_EFFECT_STEP', hostState, guestState, settleStackOnDone: true,
-        pending: result.done ? null : ({ ...peBaseR, interaction: result.pending, ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
+        type: 'RESOLVE_EFFECT_STEP', lingeringSource: lingeringSourceOf(pe.sourcePlayerId, pe.sourceCardNum, pe.effectId, result), hostState, guestState, settleStackOnDone: true,
+        pending: result.done ? null : ({ ...peBaseR, interaction: result.pending, ...abilitySourcePatch(result), ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
         effectStack: rearrangeEntries.length > 0
           ? (existingStack && !isStackDone(existingStack)
               ? pushToStack(existingStack, rearrangeEntries)
@@ -704,7 +706,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const treatAsClassAllZones = collectTreatAsClassAllZones(ownerState, otherState, effectsMap, battleCardMap);
       const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerState, otherState, effectsMap, battleCardMap);
       const declaredCardMap4 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, isOwnerTurn);
-      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap4, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, sourceCardNum: pe.sourceCardNum, sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
+      const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap4, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, ...resumeSourceCtx(pe), sourcePlacementPending: !!pe.spellPlacement, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
       Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ
 
@@ -728,13 +730,13 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const entriesV = [...bdV.entries, ...arV.entries];
       const existingStackV = bs.effect_stack ?? null;
       await persist.commit(reduceBattle(bs, {
-        type: 'RESOLVE_EFFECT_STEP', hostState, guestState, settleStackOnDone: true,
+        type: 'RESOLVE_EFFECT_STEP', lingeringSource: lingeringSourceOf(pe.sourcePlayerId, pe.sourceCardNum, pe.effectId, result), hostState, guestState, settleStackOnDone: true,
         effectStack: entriesV.length > 0
           ? (existingStackV && !isStackDone(existingStackV)
               ? pushToStack(existingStackV, entriesV)
               : initStack(bs.active_user_id ?? user.id, entriesV))
           : undefined,
-        pending: result.done ? null : ({ ...peBaseV, ...arV.pendingPatch, interaction: result.pending, ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
+        pending: result.done ? null : ({ ...peBaseV, ...arV.pendingPatch, interaction: result.pending, ...abilitySourcePatch(result), ...nextRespondPatch(result.pending, pe.sourcePlayerId, bs.host_id, bs.guest_id), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
       }));
       await flushBattleLogs();
     } finally {

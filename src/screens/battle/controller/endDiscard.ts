@@ -1,7 +1,7 @@
 import { quotedNames } from '../../../engine/movedNamesLog';
 import type {PlayerState} from '../../../types';
 import {cardOf} from '../../../engine/effectExecutor';
-import {resolvePendingExiles, removeFromField} from '../../../engine/execUtils';
+import {removeFromField} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectRuleHandDiscardTriggers as pureCollectRuleHandDiscardTriggers} from '../../../engine/triggerCollect';
 import {resolveTurnEndLrigDeckReturn} from '../turnEndLrigDeckReturn';
@@ -10,6 +10,7 @@ import {resolveTurnEndEnergyTrash} from '../turnEndEnergyTrash';
 import {applyUpPhaseToField, upPhaseRecipient} from '../upPhase';
 import {collectInfectedNoUpZones} from '../../../engine/effectEngine';
 import {clearEndOfTurnDelayedTriggers} from '../delayedTrigger';
+import {resolveTurnEndForOtherPlayer} from '../turnEndStepOne';
 import {resolveTurnEndFacedownReturns} from '../../../engine/facedownSigni';
 import {resolveTurnHandover} from '../turnHandover';
 import type {PerformCtx} from './performCtx';
@@ -248,7 +249,9 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
     // 相手のアップ処理
     const opKey = isHost ? 'guest_state' : 'host_state';
     // 遅延自己除外は非ターンプレイヤー側にも適用（doPhaseAdvance 側と同じ。手札上限超過経由でも落とさない）
-    const opState = resolvePendingExiles(opEndState, true);
+    const opTurnEnd = resolveTurnEndForOtherPlayer(opEndState, battleCardMap);
+      if (opTurnEnd.logs.length > 0) appendBattleLogs(opTurnEnd.logs.map(l => `相手の${l}`));
+      const opState = opTurnEnd.state;
     // §6.4 O-3: 交代判定は `doPhaseAdvance` 側と**同じ1関数**（軸を足すときもここではなく関数へ）。
     const handoverED = resolveTurnHandover(my, opState);
     // 🔴§5.6 `C-9`＝アップを受けるのは次にターンを行うプレイヤー（`doPhaseAdvance` 側と同じ規則）。

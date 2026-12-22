@@ -276,9 +276,14 @@ import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAff
 import { collectEnergyPowerTriggers } from '../src/screens/battle/controller/energyPowerWatch';
 import { collectOnAcceTriggers } from '../src/screens/battle/controller/acceTriggers';
 import { clearNextTurnPlayerState } from '../src/screens/battle/nextTurnPlayer';
+import { displaySourceOf, resumeSourceCtx } from '../src/screens/battle/abilitySourceOf';
+import { zoneChoiceLabel, zoneChoiceLayout } from '../src/screens/battle/zoneChoiceLayout';
+import { spellPaidPreview } from '../src/screens/battle/spellPaidPreview';
+import { currentRng, setRng, mulberry32 } from '../src/engine/rng';
+import { guessSpecOf } from '../src/screens/battle/cpuDeclareGuess';
 import { cardsForMatch } from '../src/screens/battle/matchCards';
 import { applyPhaseEntryState } from '../src/screens/battle/phaseEntry';
-import { resolveTurnEndStepOne } from '../src/screens/battle/turnEndStepOne';
+import { resolveTurnEndForOtherPlayer, resolveTurnEndStepOne } from '../src/screens/battle/turnEndStepOne';
 import { applyMulligan } from '../src/screens/battle/mulligan';
 import { buildLrigSetupState } from '../src/screens/battle/lrigSetup';
 import { phaseButtonLabel, resolveNextPhaseAfterMain } from '../src/screens/battle/attackStepPhase';
@@ -38109,11 +38114,15 @@ test('(xlvi) wave17 WXDi-P15-005-E1: ピース実戦ゾーンでルリグ不在�
     ctx.ownerState.field.check = source;
     ctx.ownerState.deck = fill(5).map((n, i) => `${n}#${500 + i}`);
     const deck0 = [...ctx.ownerState.deck];
-    const raw = executeEffect(manualEffect('WXDi-P15-005', 'WXDi-P15-005-E1'), ctx);
+    const looked = executeEffect(manualEffect('WXDi-P15-005', 'WXDi-P15-005-E1'), ctx);
+    // 🆕2026-12-22（報告 ba65b667）＝候補が無いことは見た本人にだけ伝える＝空の選択画面（見た5枚つき）が先に出る。
+    ok(!looked.done && looked.pending.type === 'SEARCH' && looked.pending.visibleCards.length === 0, '候補0の画面が出る');
+    if (looked.done || looked.pending.type !== 'SEARCH') return;
+    const raw = resumeSearch([], looked.pending, ctxAfter(looked, ctx));
     // §5.3 O-51＝原文「残りを**好きな順番で**デッキの一番下に置く」＝候補ゼロでも並べ替えだけは問う。
     ok(!raw.done && raw.pending.type === 'LOOK_AND_REORDER', 'ルリグ0体でも見た5枚の並べ替えは問う');
     const result = settleReorder(raw, ctx);
-    ok(result.done, 'ルリグ0体なら3段とも候補ゼロでピック対話は無い');
+    ok(result.done, 'ルリグ0体なら取れる札は無い');
     eq(result.ownerState.hand.length, ctx.ownerState.hand.length, '手札に過剰取得しない');
     eq(result.ownerState.energy.length, ctx.ownerState.energy.length, 'エナにも過剰取得しない');
     eq(result.ownerState.deck.slice(-5).join('|'), deck0.join('|'), '見た5枚はデッキ下');
@@ -60596,7 +60605,9 @@ function batch32Search(effect: CardEffect, deck: string[], picked: string[]): Ex
   if (offered.done) return offered;
   ok(offered.pending.type === 'SEARCH', `${effect.effectId}: SEARCHを提示`);
   if (offered.pending.type !== 'SEARCH') throw new Error(`${effect.effectId}: SEARCHではない`);
-  return finish(resumeSearch(picked, offered.pending, ctxAfter(offered, ctx)), ctx);
+  // 候補が無いときは空の画面（2026-12-22）＝画面は見えている札からしか選ばせない。
+  const pickable = picked.filter(n => (offered.pending as { visibleCards: string[] }).visibleCards.includes(n));
+  return finish(resumeSearch(pickable, offered.pending, ctxAfter(offered, ctx)), ctx);
 }
 
 test('段2 第32バッチ A1 E2E: WXEX1-36-E2 は合計8だけを検索し、7/9と達成不能を空処理にする', () => withSavedCursor(() => {
@@ -79554,11 +79565,10 @@ test('O-D 一点物 B2 WX20-023-BURST: 【レイヤー】持ちだけをデッ�
   if (result.done || result.pending.type !== 'SEARCH') throw new Error('SEARCH expected');
   eq(result.pending.visibleCards.join(','), layer, 'レイヤーだけが候補');
   // 🔴対照＝レイヤー不在なら**通常シグニで代用しない**（`keyword` を外すと ordinary が候補に出る）。
-  //   ⚠候補0のとき engine は SEARCH を立てずに `done` で降りる（第219の検証で実測）＝
-  //   「SEARCH が立って visibleCards が0」ではない。**どちらで終わるかまで assert する。**
+  //   🆕2026-12-22（報告 ba65b667）＝候補0でも空の SEARCH を立てる（該当なしは探した本人にだけ見せる）。
   const missCtx = { ...ctx, ownerState: { ...ctx.ownerState, deck: [ordinary] } } as ExecCtx;
   const miss = executeEffect(odEffect('WX20-023', 'WX20-023-BURST'), missCtx);
-  ok(miss.done, '🔴レイヤー不在なら通常シグニで代用せず、そのまま終わる');
+  ok(!miss.done && miss.pending.type === 'SEARCH' && miss.pending.visibleCards.length === 0, '🔴レイヤー不在なら通常シグニで代用しない');
   ok(!miss.ownerState.hand.includes(ordinary) && !tops(miss.ownerState).includes(ordinary),
     '🔴通常シグニは手札にも場にも来ない');
   const noKeyword = executeEffect({
@@ -101244,13 +101254,17 @@ test('2026-12-05 チアゾーンのシグニにも場の付与が届く（バグ
   ok((g2.get('WXEX2-31') ?? []).some(e => e.effectId === 'WXEX1-31-E1-G'), '🔴チアゾーンのシグニの【常】の付与が効いていない');
 }));
 
-test('2026-12-05 デッキを探して該当カードが無いときログに出す（バグ報告 dfeea6d5＝ヘラクレース）', () => withSavedCursor(() => {
+test('2026-12-22 デッキを探して該当カードが無いことは探した本人にだけ伝わる（報告 ba65b667・旧 dfeea6d5）', () => withSavedCursor(() => {
   const c = mkCtx({}, {}, 'WXEX2-31');
   c.ownerState = { ...c.ownerState, deck: [SIGNI, SIGNI] };
   const r = executeAction({ type: 'SEARCH', from: { location: 'deck', owner: 'self' }, filter: { cardType: 'シグニ', cardName: '存在しない名前' }, maxCount: 1,
     then: { type: 'ADD_TO_FIELD', owner: 'self' }, afterSearch: { type: 'SHUFFLE_DECK', owner: 'self' } } as never, c);
-  ok(r.done, '選ばせない');
-  if (r.done) ok(r.logs.some(l => l.includes('デッキに該当するカードが無かった')), '🔴探して見つからなかったことがログに出ない');
+  ok(!r.done && r.pending.type === 'SEARCH' && r.pending.visibleCards.length === 0, '候補0の画面を本人に出す');
+  ok(!r.logs.some(l => l.includes('該当')), '🔴該当なしが共有ログに出て相手に伝わる');
+  if (r.done || r.pending.type !== 'SEARCH') return;
+  const end = resumeSearch([], r.pending, ctxAfter(r, c));
+  ok(end.done && !end.logs.some(l => l.includes('該当')), '🔴選ばずに閉じたあとも相手に伝わらない');
+  eq(end.ownerState.deck.length, 2, 'デッキは減らない');
 }));
 
 test('2026-12-05 スペル・カットインの解決で相手が答える対話は相手に答えさせる（V-321 の実機で発見）', () => withSavedCursor(() => {
@@ -108436,6 +108450,164 @@ test('2026-12-22 「効果によって得ている能力を失う」は得たキ
   eq((next.keyword_grants_until_opp_turn?.[a] ?? []).join(), 'アサシン', '長い付与はターン終了時に戻る');
   eq(next.keyword_grants_suspended_this_turn, undefined, '控えは残さない');
 });
+
+// ── 2026-12-22 バグ報告12件（v0.952）────────────────────────────────
+
+test('2026-12-22 能力の文面にライフバーストの文が混ざらない（トラップ・別絵柄・引けない番号）', () => {
+  const trapWithBurst = findCard(c => (c.EffectText ?? '').includes('【トラップアイコン】：') && !!c.BurstText && c.BurstText !== '-');
+  const card = cardMap.get(trapWithBurst)!;
+  const burst = (card.BurstText ?? '').replace(/^：/, '').slice(0, 12);
+  for (const id of ['RULE-NATURAL-TRAP-Z1', `${trapWithBurst}-TRAP`, `${trapWithBurst}-E1`, `${trapWithBurst}-E99`]) {
+    ok(!abilityTextOf(card, id).includes(burst), `🔴${id} の文面にライフバーストの文が混ざる`);
+  }
+  ok(abilityTextOf(card, 'RULE-NATURAL-TRAP-Z1').length > 0, '自然誘発のトラップでも文面が出る');
+  eq(abilityTextOf(card, 'RULE-NATURAL-TRAP-Z1'), abilityTextOf(card, `${trapWithBurst}-TRAP`), '自然誘発＝トラップアイコンの文面');
+  ok(abilityTextOf(card, `${trapWithBurst}-BURST`).includes(burst), 'バーストはバーストの文面');
+  // 全カード＝トラップの文面にライフバーストの本文が入らない（トラップとバーストが同じ文の札は比べられないので除く）。
+  const bad = [...cardMap.values()].filter(c => (c.EffectText ?? '').includes('トラップアイコン') && c.BurstText && c.BurstText !== '-'
+    && !c.EffectText!.includes(c.BurstText.replace(/^：/, ''))
+    && abilityTextOf(c, 'RULE-NATURAL-TRAP-Z1').includes(c.BurstText.replace(/^：/, '')));
+  eq(bad.map(c => c.CardNum).join(), '', '🔴トラップの文面にバーストが混ざるカード');
+});
+
+test('2026-12-22 別のカードの能力を発動している間は、発動元がそのカードになり、終わると元へ戻る（報告 196102af・9b42d68a・4cd3d901）', () => withSavedCursor(() => {
+  const trap = 'WX20-062', host = 'WXEX2-15';
+  const honey = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.CardName.includes('ハニトラ') && c.CardName.startsWith('超罠'))!.CardNum;
+  const c = mkCtx({ signi: [`${honey}#1`, `${honey}#2`, null] }, {}, host);
+  c.isOwnerTurn = true;
+  c.cardMap = new InstanceMap(cardMap);
+  c.ownerState = { ...c.ownerState, field: { ...c.ownerState.field, signi_traps: [`${trap}#9`, null, null] } };
+  const r = executeAction({ type: 'SEQUENCE', steps: [
+    { type: 'STUB', id: 'ACTIVATE_TRAP' }, { type: 'REVEAL_AND_PICK', owner: 'self', revealCount: 1, pickCount: 1, filter: { cardType: 'シグニ' }, then: { type: 'ADD_TO_HAND', owner: 'self' }, remainder: { location: 'deck', position: 'top' } },
+  ] } as unknown as EffectAction, c);
+  ok(!r.done && r.pending.type === 'SELECT_TARGET', `トラップの対象を選ぶ ${r.logs.slice(-4).join('｜')} ${r.done ? '' : r.pending.type}`);
+  if (r.done || r.pending.type !== 'SELECT_TARGET') return;
+  eq(r.abilitySource?.cardNum, `${trap}#9`, '🔴発動元がトラップのカードになっていない');
+  eq(displaySourceOf({ sourceCardNum: host, effectId: `${host}-E1`, abilitySource: r.abilitySource }).cardNum, `${trap}#9`, '見出しもトラップのカード');
+  eq(r.pending.candidates.length, 2, '《超罠　ハニトラ》はどれでも選べる（原文「《超罠ハニトラ》１体を対象とし」＝報告 26044bca）');
+  const next = resumeSelectTarget([`${honey}#2`], r.pending, { ...ctxAfter(r, c),
+    ...resumeSourceCtx({ sourceCardNum: host, effectId: `${host}-E1`, abilitySource: r.abilitySource }) });
+  if (!next.done) eq(next.abilitySource, undefined, '🔴トラップが終わったのに、続きまでトラップの能力として扱う');
+}));
+
+test('2026-12-22 ゾーンの選択肢は盤面と同じ並び（相手の場は左右が反転・報告 bf3ebc3e）', () => {
+  const opt = (side: 'self' | 'opponent', index: number) => ({ id: `z${index}`, label: `${side === 'opponent' ? '相手の' : ''}ゾーン${index + 1}`, zone: { side, index } });
+  const skip = { id: 'skip', label: 'スキップ' };
+  const mine = zoneChoiceLayout([opt('self', 0), opt('self', 2), skip], true)!;
+  eq(mine.columns.map(o => (o as { id: string } | null)?.id ?? '-').join(), 'z0,-,z2', '自分の場');
+  eq(mine.rest.length, 1, 'スキップは下');
+  const opp = zoneChoiceLayout([opt('opponent', 0), opt('opponent', 1), opt('opponent', 2)], true)!;
+  eq(opp.columns.map(o => (o as { id: string } | null)?.id).join(), 'z2,z1,z0', '🔴相手の場は左右が反転');
+  eq(zoneChoiceLabel(opt('opponent', 0), true), '相手の右のゾーン', 'ラベルも見た目の位置');
+  eq(zoneChoiceLabel(opt('self', 0), true), '左のゾーン', 'ラベル（自分）');
+  eq(zoneChoiceLayout([skip], true), null, 'ゾーンの選択肢でなければ従来どおり');
+});
+
+test('2026-12-22 相手のターンに使った「このターン」の効果はそのターンの終わりに消える（報告 0a08d5f5）', () => withSavedCursor(() => {
+  const st = { ...mkState({}), prevent_next_damage: true, suppress_life_burst: true, draw_limit: 1 } as unknown as PlayerState;
+  const after = clearNextTurnPlayerState(st) as unknown as Record<string, unknown>;
+  eq(after.prevent_next_damage, undefined, '🔴ダメージの防止が次のターンに残る');
+  eq(after.suppress_life_burst, undefined, '🔴ライフバーストの抑止が次のターンに残る');
+  eq(after.draw_limit, 1, '次の自分のターンに効く制限は残す');
+  // 相手のターンに使ったアーツの「ターン終了時、それらを場からトラッシュに置く」（WX02-005）。
+  const S = `${SIGNI}#77`;
+  const r = resolveTurnEndForOtherPlayer({ ...mkState({ signi: [S, null, null] }), turn_end_field_trash_targets: [S] } as PlayerState, cardMap as Map<string, CardData>);
+  ok(!r.state.field.signi.some(z => z?.includes(S)) && r.state.trash.includes(S), '🔴ターン終了時にトラッシュへ置かれない');
+  for (const f of ['controller/phaseAdvance.ts', 'controller/endDiscard.ts', 'controller/cpuTurn.ts']) {
+    ok(fs.readFileSync(`src/screens/battle/${f}`, 'utf8').includes('resolveTurnEndForOtherPlayer('), `🔴${f} が相手側のターン終了を処理しない`);
+  }
+}));
+
+test('2026-12-22 追加コストを払ったスペルは、払ったあとの盤面でモードを宣言する（報告 cb219a82＝WD23-044-EA）', () => withSavedCursor(() => {
+  const num = 'WD23-044-EA';
+  const LB = findCard(c => isSigni(c) && !!c.BurstText && c.BurstText !== '-');
+  const my = { ...mkState({}), hand: [`${num}#1`, `${LB}#2`], energy: [], trash: [], deck: [`${LB}#3`] } as PlayerState;
+  const op = mkState({});
+  const declare = (picks: string[]) => {
+    const paid = spellPaidPreview({ cardNum: num, my, op, handIdx: 0, energyPayPool: [], costIndices: new Set(), additionalPicks: picks, cardMap, effectsMap });
+    return { paid, choice: declareModeChoice({ cardNum: num, my: paid.my, op: paid.op, cardMap, effectsMap, turnPhase: 'MAIN', isMyTurn: true, effectivePowers: new Map() }) };
+  };
+  const spec = additionalUseCostOf(num, effectsMap)!;
+  const cands = additionalUseCostCandidates(spec, my, 0);
+  const yes = declare(cands.slice(0, spec.count));
+  eq(yes.choice?.count, 2, '🔴追加コストを払ったのに2つ選べない');
+  ok(yes.paid.my.hand.length === 0, '使うスペルと捨てた札は手札に無い');
+  ok(yes.paid.my.trash.includes(`${LB}#2`), '捨てた札はトラッシュに見える');
+  eq(declare([]).choice?.count ?? 1, 1, '払わなければ1つ');
+  ok(my.hand.length === 2, '下見は元の盤面を変えない');
+  // ベット＝「ベットしていた場合」の判定に届く。
+  const bet = spellPaidPreview({ cardNum: num, my: { ...my, coins: 3 }, op, handIdx: 0, energyPayPool: [], costIndices: new Set(), betCoins: 2, cardMap, effectsMap }).my;
+  ok(bet.is_betting_this_effect === true && bet.bet_coins_paid === 2 && bet.coins === 1, 'ベットの印');
+  for (const f of ['modals/SpellCastModal.tsx', 'controller/cpuTurn.ts']) ok(fs.readFileSync(`src/screens/battle/${f}`, 'utf8').includes('spellPaidPreview('), `🔴${f} が払う前の盤面で宣言させている`);
+}));
+
+test('2026-12-22 ホログラフの公開の置換は「宣言」の公開にも掛かる（報告 d5275885＝WX16-004 × WX15-002）', () => withSavedCursor(() => {
+  const TRAP = findCard(c => (c.EffectText ?? '').includes('《トラップアイコン》：'));
+  const PLAIN = findCard(c => isSigni(c) && !(c.EffectText ?? '').includes('トラップアイコン'));
+  const eff = { effectId: 'WX15-002-sub-E1', effectType: 'AUTO', holograph: true, duration: 'INSTANT', mandatory: true,
+    action: { type: 'DECLARE_DECK_TOP_ICON', icon: 'トラップ', deckOwner: 'self', onWrongAction: { type: 'DRAW', owner: 'self', count: 1 } } } as unknown as CardEffect;
+  const start = (replace: boolean) => {
+    const c = mkCtx({ deckTop: [`${PLAIN}#1`, `${TRAP}#2`, `${PLAIN}#3`] }, {});
+    c.ownerState = { ...c.ownerState, ...(replace ? { holograph_reveal_replace_this_turn: true } : {}) };
+    const r = executeEffect(eff, c);
+    if (r.done || r.pending.type !== 'CHOOSE') throw new Error('宣言の対話が出ない');
+    return { c, r: resumeChoose('ddt_not', r.pending, ctxAfter(r, c)) };
+  };
+  ok(start(false).r.done, '置換が無ければそのまま公開');
+  const { c, r } = start(true);
+  ok(!r.done && r.pending.type === 'LOOK_AND_REORDER', '🔴3枚見て並べ替える手順が出ない');
+  if (r.done || r.pending.type !== 'LOOK_AND_REORDER') return;
+  // CPU なら、宣言が外れる札を一番上へ置く。
+  const order = pickCpuLookReorder(r.pending, { cpuState: r.ownerState, oppState: r.otherState, cardMap: new InstanceMap(cardMap), effectsOf: () => [] }, true).order;
+  eq(order[0], `${TRAP}#2`, '🔴CPU が宣言の外れる札を上に置かない');
+  const hand0 = r.ownerState.hand.length;
+  const end = resumeLookAndReorder(order, [], r.pending, ctxAfter(r, c));
+  ok(end.done, '並べ替えのあとで答え合わせまで終わる');
+  eq(end.ownerState.hand.length, hand0 + 1, '🔴並べ替えた一番上で答え合わせをしていない（宣言は外れ）');
+  eq(end.ownerState.deck[0], `${PLAIN}#1`, '1枚引いたあとの一番上');
+  // 前の効果の印が残っていても、ホログラフでない効果には掛からない。
+  const c2 = mkCtx({ deckTop: [PLAIN] }, {});
+  c2.ownerState = { ...c2.ownerState, holograph_reveal_replace_this_turn: true, is_holograph_this_effect: true };
+  ok(executeEffect({ effectId: 'x', effectType: 'AUTO', action: { type: 'REVEAL_DECK_TOP', owner: 'self', count: 1 }, duration: 'INSTANT', mandatory: true } as CardEffect, c2).done, '🔴印の消し忘れで無関係の公開まで置換される');
+  // コロンの無い表記の3枚も《トラップアイコン》を持つ。
+  for (const n of ['WX20-062', 'WX21-025', 'WX21-036']) ok(matchesFilter(cardMap.get(n), { hasIcon: 'トラップ' }), `🔴${n} が《トラップアイコン》を持たない扱い`);
+}));
+
+test('2026-12-22 CPU の当て物の宣言は隠れている札を見ない（報告 21005173）', () => withSavedCursor(() => {
+  const cm = new InstanceMap(cardMap) as Map<string, CardData>;
+  const red = findCard(c => isSigni(c) && c.Color === '赤'), blue = findCard(c => isSigni(c) && c.Color === '青');
+  const spec = { declare: ['icon'], outcomes: [{ matched: 0, action: { type: 'TRASH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' } } }] };
+  const iconAsk = (hidden: string) => ({ type: 'CHOOSE', count: 1, opponentResponds: true,
+    options: ['白', '赤', '青', '緑', '黒', '無'].map(x => ({ id: `dirc_icon_${x}`, label: x, available: true,
+      action: { type: 'STUB', id: 'INTERNAL_DIRC_DECLARE_TYPE', carriedCardNum: hidden, declareIconReveal: { ...spec, icon: x } } })) }) as never;
+  // 相手（宣言させる側）の公開領域は赤ばかり、選ばれた手札は青。
+  const opp = { ...mkState({}), hand: [`${blue}#1`], energy: [`${red}#2`], trash: [`${red}#3`] } as PlayerState;
+  const cpu = mkState({ signi: [SIGNI_L1, SIGNI_L2, SIGNI_L3] });
+  const lctx = { cardMap: cm, effectsOf: () => [], effectsMap, powersOf: () => new Map() } as unknown as LookaheadCtx;
+  const oppCtx = { ownerState: opp, otherState: cpu, cardMap: cm, effectsMap, logs: [] } as unknown as ExecCtx;
+  eq(pickCpuResponderChoiceByLookahead(iconAsk(`${blue}#1`), oppCtx, lctx), null, '🔴先読みが選ばれた手札の実物で答える');
+  // 同じ公開情報なら、隠れている札が何でも答えの出方は同じ。
+  const answers = (hidden: string) => {
+    const prev = currentRng(); setRng(mulberry32(7));
+    try { return Array.from({ length: 40 }, () => pickCpuChoice(iconAsk(hidden), { cpuState: cpu, oppState: { ...opp, hand: [hidden] }, cardMap: cm } as never)[0]).join(); }
+    finally { setRng(prev); }
+  };
+  eq(answers(`${blue}#1`), answers(`${red}#1`), '🔴隠れた札で答えが変わる');
+  ok(new Set(answers(`${blue}#1`).split(',')).size >= 2, '相手の効果への宣言はいつも同じ答えにしない');
+  // 自分の得になる数字当て＝自分のデッキは中身で一番多いレベル（並びは見ない）。
+  const l1 = findCard(c => isSigni(c) && c.Level === '1'), l3 = findCard(c => isSigni(c) && c.Level === '3');
+  const me = { ...mkState({}), deck: [l3, l1, l1, l1], life_cloth: [] } as PlayerState;
+  const c = mkCtx({}, {}); c.ownerState = me;
+  const num = executeAction(effectsMap.get('PR-372')!.find(e => e.effectId === 'PR-372-E1')!.action, c);
+  if (num.done || num.pending.type !== 'CHOOSE') throw new Error('数字の宣言が出ない');
+  eq(pickCpuChoiceByLookahead(num.pending, c, lctx), null, '数字当ても先読みでは決めない');
+  eq(pickCpuChoice(num.pending, { cpuState: { ...me, field: { ...me.field, lrig: [findCard(x => x.Type === 'ルリグ' && x.Level === '3')] } }, oppState: mkState({}), cardMap: cm } as never)[0], 'num_1', '一番多いレベルを宣言');
+  // 先に手札を見てから宣言する形（WX17-002）と、当て物でない数字は対象外。
+  const look = effectsMap.get('WX17-002')!.find(e => e.effectId === 'WX17-002-E4')!.action as SequenceAction;
+  const rest = { type: 'CHOOSE', count: 1, options: [0, 1].map(v => ({ id: `num_${v}`, label: `${v}`, available: true, action: { type: 'STUB', id: 'SET_DECLARED_NUMBER', value: v } })), continuation: look.steps[2] } as never;
+  eq(guessSpecOf(rest), null, '手札を見たあとの宣言は当て物ではない');
+}));
+
 
 void (async () => {
 for (const t of asyncTestQueue) {

@@ -1,3 +1,4 @@
+import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { consumeDelayedOnceByKey } from '../delayedTrigger';
 import { findSigniAutoPayGate, isSigniAutoAbility, wrapSigniAutoPayGate } from '../../../engine/blockAction';
@@ -231,7 +232,7 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
       ...(respondPlayerId ? { respondPlayerId } : {}),
       sourceCardNum: entry.cardNum,
       effectId: entry.effectId,
-      interaction: result.pending,
+      interaction: result.pending, ...abilitySourcePatch(result),
       ...(entry.triggeringCardNum ? { triggeringCardNum: entry.triggeringCardNum } : {}),
       ...(entry.leftFieldUnderCards ? { leftFieldUnderCards: entry.leftFieldUnderCards } : {}),
       ...(entry.sourceLeftZoneIdx !== undefined ? { sourceLeftZoneIdx: entry.sourceLeftZoneIdx } : {}),
@@ -313,7 +314,7 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
       type: 'RESOLVE_EFFECT_STEP', hostState: hostAcc, guestState: guestAcc,
       pending: pendingAcc, effectStack: stackAcc, beginNextTurn: forceEndNextTurn,
       // 🆕発動中の効果欄＝解決したのはこのエントリ（盤面の `effect_stack` はもう先頭を外している）。
-      lingeringSource: { playerId: entry.playerId, cardNum: entry.cardNum, effectId: entry.effectId },
+      lingeringSource: lingeringSourceOf(entry.playerId, entry.cardNum, entry.effectId, result),
     },
     logs,
   };

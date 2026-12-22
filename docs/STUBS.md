@@ -7,7 +7,7 @@ effects JSON 内の `{ type: 'STUB', id: '...' }` ノードの全一覧と実装
 > 名前付きハンドラ（`src/engine/execStub.ts` → `execStubPart1〜3.ts`）に逃がす仕組み。
 > `execStub` は Part1→2→3 の順に `stub.id` を照合し、どれにも一致しなければ `[STUB: id]` をログ出力する（フォールバック）。
 
-## サマリー（最終生成: 2026-12-21）
+## サマリー（最終生成: 2026-12-22）
 
 | 区分 | 値 |
 |---|---:|
@@ -15,7 +15,7 @@ effects JSON 内の `{ type: 'STUB', id: '...' }` ノードの全一覧と実装
 | 　└ ハンドラ実装あり | 555 |
 | 　└ フォールバック（execStub 未処理） | 50 |
 | 総 STUB ノード件数 | 3994 |
-| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 396 |
+| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 397 |
 
 - 「説明」列は `execStubPart*.ts` の各 `stub.id ===` 直前コメントから自動抽出（空欄＝コメント無し、要補完）。説明を充実させたい場合は該当ハンドラの直前にコメントを書いて再生成する。
 - **STUB_LOG（ゲーム効果なしのログのみ）は 0 件達成済み**（v0.284）。現在残る STUB は何らかの実処理を持つ。
@@ -657,7 +657,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 ---
 
-## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 396 種）
+## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 397 種）
 
 他の STUB やパーサーが実行時に動的生成する `INTERNAL_*` 系などが大半。JSON には静的には現れない。
 
@@ -893,6 +893,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_RESOLVE_PILES` | 0 | 0 |  |  |
 | `INTERNAL_RESONATOR_FINISH` | 0 | 0 |  | コストを払い、《レゾネーター》をレゾナとして場に出す |
 | `INTERNAL_RESONATOR_PICK2` | 0 | 0 |  | 除外するシグニの2枚目を選ぶ |
+| `INTERNAL_RESTORE_ABILITY_SOURCE` | 0 | 0 |  | 別カードの能力を発動し終えたので、残りの手順は元の効果として解決する |
 | `INTERNAL_RETURN_ACCED_CARDS_TO_HAND` | 0 | 0 |  |  |
 | `INTERNAL_RETURN_LRIG_TO_DECK` | 0 | 0 |  | ルリグトラッシュの最初のルリグをlrig_deckへ移動 |
 | `INTERNAL_RETURN_SELECTED_TRAP` | 0 | 0 |  |  |

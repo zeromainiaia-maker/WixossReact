@@ -10,7 +10,8 @@
  *   （直書きが戻ると golden が落ちる）。React 非依存なので golden から直接呼べる。
  */
 import type { CardData, PendingEffect } from '../../types';
-import { abilityBlockTextOf } from '../../data/effectParser';
+import { abilityBlockTextOrNull } from '../../data/effectParser';
+import { displaySourceOf } from './abilitySourceOf';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
 
 export interface EffectSourceInfo {
@@ -25,7 +26,7 @@ export interface EffectSourceInfo {
   imgUrl?: string;
 }
 
-type PendingSource = Pick<PendingEffect, 'sourcePlayerId' | 'respondPlayerId' | 'sourceCardNum' | 'effectId'>;
+type PendingSource = Pick<PendingEffect, 'sourcePlayerId' | 'respondPlayerId' | 'sourceCardNum' | 'effectId' | 'abilitySource'>;
 
 /** アイコン画像のファイル名（`icon_txt_turn_02` 等）が CSV に残っているので落とす。 */
 function cleanText(s: string): string {
@@ -37,7 +38,36 @@ function cleanText(s: string): string {
  * `effectSourceInfo` と、グロウ／召喚した直後の【出】の支払い確認（`SigniOnPlayCostModal`）が使う。
  */
 export function abilityTextOf(card: CardData | undefined, effectId: string | undefined): string {
-  return cleanText(abilityBlockTextOf(card, effectId));
+  return cleanText(displayBlockText(card, effectId));
+}
+
+/**
+ * 🆕2026-12-22（ユーザー報告＝「トラップ効果に、ライフバースト効果テキストが紛れている」）＝**能力の文面の引き方はここ1本**。
+ * 🔴旧＝番号が引けないと `EffectText + BurstText` の全文へ落ちていた＝自然誘発のトラップ（`RULE-NATURAL-TRAP-Z1`）や
+ *   別絵柄の札で、関係ないライフバーストの文が並んだ。引けないときも**ライフバーストとそれ以外を混ぜない**。
+ */
+function displayBlockText(card: CardData | undefined, effectId: string | undefined): string {
+  if (!card) return '';
+  if (effectId?.startsWith('RULE-NATURAL-TRAP')) return abilityBlockTextOrNull(card, `${card.CardNum}-TRAP`) ?? '';
+  // 別絵柄（再録番号）の札は効果番号が本体の番号で付いている＝番号の後ろ（`E1`・`TRAP`…）を自分の番号に付け替えて引く。
+  const suffix = /-((?:E\d+|BURST|TRAP|LAYER).*)$/.exec(effectId ?? '')?.[1];
+  const tries = [effectId, suffix ? `${card.CardNum}-${suffix}` : undefined];
+  for (const first of tries) {
+    // 「E1 の中で得た能力」（`…-E1-G`・`…-E1b`）は親の能力の文面を出す。
+    for (let id = first; id && id.length > card.CardNum.length; id = /[a-z]$/.test(id) ? id.slice(0, -1) : id.slice(0, id.lastIndexOf('-'))) {
+      const text = abilityBlockTextOrNull(card, id);
+      if (text !== null) return text;
+    }
+  }
+  const main = card.EffectText && card.EffectText !== '-' ? card.EffectText : '';
+  const burst = card.BurstText && card.BurstText !== '-' ? card.BurstText : '';
+  return suffix?.startsWith('BURST') ? burst : (main || (effectId ? '' : burst));
+}
+
+/** カード（個体番号でもよい）と効果番号から、画面に出す能力の文面（他のカードから得た能力なら付与元の文面）。 */
+export function abilityTextOfSource(cardNum: string, effectId: string | undefined, cardMap: Map<string, CardData>): string {
+  const granted = grantedAbilitySource(effectId, getCardNum(cardNum), cardMap);
+  return granted ? abilityTextOf(granted.card, granted.parentEffectId) : abilityTextOf(cardOf(cardMap, cardNum), effectId);
 }
 
 /**
@@ -67,19 +97,19 @@ export function effectSourceInfo(
   viewerId: string,
   cardMap: Map<string, CardData>,
 ): EffectSourceInfo {
-  const cardNum = getCardNum(pe.sourceCardNum);
+  // 🆕2026-12-22＝別カードの能力を解決している途中（アタックしたシグニの下の【トラップ】など）は、そのカードと能力を出す。
+  const src = displaySourceOf(pe);
+  const cardNum = getCardNum(src.cardNum);
   const card = cardMap.get(cardNum);
   const owner: EffectSourceInfo['owner'] = pe.sourcePlayerId === viewerId ? 'あなた' : '相手';
   const type = card?.Type && card.Type !== '-' ? card.Type : '';
   const name = card?.CardName ?? cardNum;
-  const granted = grantedAbilitySource(pe.effectId, cardNum, cardMap);
+  const granted = grantedAbilitySource(src.effectId, cardNum, cardMap);
   const grantedType = granted && granted.card.Type !== '-' ? granted.card.Type : '';
   const heading = granted
     ? `${owner}の${type}《${name}》の効果（${grantedType}《${granted.card.CardName}》で得た能力）`
     : `${owner}の${type}《${name}》の効果`;
-  const abilityText = granted
-    ? cleanText(abilityBlockTextOf(granted.card, granted.parentEffectId))
-    : cleanText(abilityBlockTextOf(card, pe.effectId));
+  const abilityText = abilityTextOfSource(src.cardNum, src.effectId, cardMap);
   const responder = pe.respondPlayerId ?? pe.sourcePlayerId;
   const respondNote = responder === pe.sourcePlayerId
     ? null
@@ -91,11 +121,12 @@ export function effectSourceInfo(
 
 /** 選ぶ側でない閲覧者に出す待機中の一文（例「相手が《母性本能》の効果で選択中…」）。 */
 export function effectWaitingLine(pe: PendingSource, viewerId: string, cardMap: Map<string, CardData>): string {
-  const card = cardOf(cardMap, pe.sourceCardNum);
+  const src = displaySourceOf(pe);
+  const card = cardOf(cardMap, src.cardNum);
   const responder = pe.respondPlayerId ?? pe.sourcePlayerId;
   const who = responder === viewerId ? 'あなた' : '相手';
   const owner = pe.sourcePlayerId === viewerId ? 'あなたの' : '相手の';
-  return `${who}が${owner}《${card?.CardName ?? getCardNum(pe.sourceCardNum)}》の効果で選択中…`;
+  return `${who}が${owner}《${card?.CardName ?? getCardNum(src.cardNum)}》の効果で選択中…`;
 }
 
 /**

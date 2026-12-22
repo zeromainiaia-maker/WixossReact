@@ -1,3 +1,4 @@
+import { resumeSourceCtx } from './abilitySourceOf';
 import { InstanceMap } from './battleUtils';
 import { getCardNum } from '../../engine/execUtils';
 import type { CardData, PendingEffect, PlayerState, TurnPhase } from '../../types';
@@ -126,7 +127,7 @@ export function decideCpuInteractionResponse(
       const looked = pickCpuRearrangeByLookahead(inter, {
         ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, cardMap: d.cardMap, effectsMap: d.effectsMap, logs: [],
         currentPhase: d.turnPhase ?? undefined, isOwnerTurn: cpuTurnR,
-        sourceCardNum: pe.sourceCardNum, sourceEffectId: pe.effectId, triggeringCardNum: pe.triggeringCardNum,
+        ...resumeSourceCtx(pe), triggeringCardNum: pe.triggeringCardNum,
         storedTargetCards: pe.storedTargetCards,
       } as ExecCtx, {
         cardMap: d.cardMap, effectsOf: id => d.effectsMap.get(id) ?? [], effectsMap: d.effectsMap,
@@ -188,7 +189,7 @@ export function decideCpuInteractionResponse(
   const lookCtx = (): ExecCtx => withDeployCaps(Object.assign({
     ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, cardMap: d.cardMap, logs: [],
     currentPhase: d.turnPhase ?? undefined, isOwnerTurn: cpuTurn,
-    sourceCardNum: pe.sourceCardNum, sourceEffectId: pe.effectId, triggeringCardNum: pe.triggeringCardNum,
+    ...resumeSourceCtx(pe), triggeringCardNum: pe.triggeringCardNum,
     storedTargetCards: pe.storedTargetCards,
   } as ExecCtx, effectProtectionCtxFields(effectProtectionMaterials({
     ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, isOwnerTurn: cpuTurn, cardMap: d.cardMap, effectsMap: d.effectsMap,

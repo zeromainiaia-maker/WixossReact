@@ -18431,6 +18431,7 @@ async function injectScenario(page, spec, auth = null) {
             ...top.effectStack,
             turnPlayerId: (top.active === 'cpu' ? CPU_PLAYER_ID : uid),
             queue: (top.effectStack.queue ?? []).map(e => (e && e.playerId === null ? { ...e, playerId: uid } : e)),
+            pendingTurn: (top.effectStack.pendingTurn ?? []).map(e => (e && e.playerId === null ? { ...e, playerId: uid } : e)),
           }
         : null,
       // 🆕2026-12-08＝`caster_id: null`／`cutins_used[].by: null` は実 uid で埋める（自分が使ったスペルの窓を作る）。
@@ -72130,6 +72131,131 @@ order.push('v320CutinArtsTrigger', 'v321SpellModeDeclare', 'v322EffectComplexRis
 order.push('v324SpellVsProtected', 'v325LookOnlyLog', 'v326FollowingTurnBlock');   // 2026-12-05 レガシースペル監査
 order.push('v327BanishByEffectTrigger');
 order.push('v328DeployCapAsk', 'v329CountCapRule', 'v330KeyPlacedTrigger', 'v331UnderLrigAuto');   // 2026-12-05 レガシーのルリグ確認   // 2026-12-05 O-587   // 2026-12-05 返済（O-579・O-581・O-584・バグ報告 2ec30405）
+
+// ── 2026-12-22 バグ報告（v0.952）＝発動順序の文面・トラップの下敷きと見出し・ゾーンの横並び・該当なしの探索 ──
+const r952Entry = (id, cardNum, effectId, action) => ({ id, playerId: null, cardNum, effectId, label: `${cardNum} ${effectId}`,
+  effect: { effectId, effectType: 'AUTO', timing: ['ON_ATTACK_SIGNI'], action, duration: 'INSTANT', mandatory: true } });
+scenarios.r952TrapHeaderZones = {
+  title: 'v0.952 順番選択の文面・トラップの下敷き・トラップの見出し・ゾーンの横並び',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WX15-002#1'], 'field.signi': [['WX15-035#s1'], ['WX15-035#s2'], null], 'field.signi_down': [false, false, false],
+      'field.signi_traps': ['WX20-062#t', null, null], 'field.check': null, hand: [], trash: [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'field.check': null, hand: [], trash: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: {
+      turnPlayerId: null, pendingOpp: [], orderTurnDone: false, orderOppDone: true, queue: [],
+      pendingTurn: [
+        r952Entry('r1', 'WX15-035#s1', 'WX15-035-E1', { type: 'STUB', id: 'ACTIVATE_TRAP' }),
+        r952Entry('r2', 'WX15-035#s1', 'WX15-035-E2', { type: 'STUB', id: 'GATE' }),
+      ] } },
+  },
+  async drive(page, H) {
+    await page.waitForTimeout(2500);
+    const ng = [];
+    const texts = await page.getByTestId('stack-order-text').allInnerTexts();
+    await page.screenshot({ path: 'scratchpad-verify/r952-order.png' });
+    if (texts.length !== 2 || texts[0] === texts[1] || !texts.some(t => t.includes('アタックしたとき'))) ng.push(`🔴発動順序に文面が出ない ${JSON.stringify(texts)}`);
+    if (await page.getByTestId('my-trap-peek').count() !== 1) ng.push('🔴シグニの下のトラップが見えない');
+    let header = null, row = null;
+    for (let s = 0; s < 20; s++) {
+      const st = await H.queryState();
+      if (!header && st?.pendingEffect === 'SELECT_TARGET') {
+        header = (await page.getByTestId('effect-source-header').first().innerText().catch(() => '')).replace(/\s+/g, ' ');
+        await page.screenshot({ path: 'scratchpad-verify/r952-trap.png' });
+      }
+      if (st?.pendingEffect === 'CHOOSE') {
+        const z = page.getByTestId('zone-choice-row').first();
+        const bs = z.getByRole('button');
+        row = await Promise.all([0, 1, 2].map(async i => ({ t: await bs.nth(i).innerText(), b: await bs.nth(i).boundingBox() })));
+        await page.screenshot({ path: 'scratchpad-verify/r952-zones.png' });
+        await bs.nth(0).click();
+        await page.waitForTimeout(1200);
+        const fin = await H.queryState();
+        H.log('row', JSON.stringify(row), 'header', header, 'logs', JSON.stringify((fin?.logTail ?? []).slice(-4)));
+        break;
+      }
+      if (st?.pendingEffect === 'SELECT_TARGET') { await page.getByTestId('pick-1').first().click().catch(() => {}); await page.waitForTimeout(300); }
+      await H.clickTextOrBtn(['発動順序を確定', '確定する', '決定 (1/1)', '決定']);
+      await page.waitForTimeout(700);
+    }
+    if (!header?.includes('ハニーガール') || !header.includes('アサシン')) ng.push(`🔴トラップの見出しがトラップのカードになっていない（${header}）`);
+    if (!row) ng.push('🔴ゾーンの横並びが出ない');
+    else {
+      if (!row.every(r => Math.abs(r.b.y - row[0].b.y) < 2) || !(row[0].b.x < row[1].b.x && row[1].b.x < row[2].b.x)) ng.push('🔴横に並んでいない');
+      if (!row[0].t.includes('左') || !row[2].t.includes('右')) ng.push(`🔴ラベルが見た目の位置でない ${row.map(r => r.t)}`);
+    }
+    return ng.length ? { pass: false, detail: ng.join('／') } : { pass: true, detail: `文面2つ・下敷き・見出し「${header.slice(0, 40)}」・横並び ${row.map(r => r.t).join('｜')}` };
+  },
+};
+scenarios.r952SearchNone = {
+  title: 'v0.952 デッキを探して該当なしは本人の画面にだけ出る（WX20-062-E1）',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [['WX20-062#s'], null, null], 'field.check': null, hand: [], trash: [], 'actions_done': [],
+      deck: ['WD05-009#d1', 'WD05-010#d2', 'WD05-012#d3'] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'field.check': null, hand: [], trash: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: { turnPlayerId: null, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true,
+      queue: [r952Entry('r3', 'WX20-062#s', 'WX20-062-E1', { type: 'SEARCH', from: { location: 'deck', owner: 'self' }, filter: { cardType: 'シグニ', cardName: '超罠　ハニトラ' }, maxCount: 1,
+        then: { type: 'ADD_TO_HAND', owner: 'self' }, afterSearch: { type: 'SHUFFLE_DECK', owner: 'self' } })] } },
+  },
+  async drive(page, H) {
+    let seen = false;
+    for (let s = 0; s < 14; s++) {
+      await page.waitForTimeout(700);
+      if (!seen && await page.getByTestId('search-no-candidates').count()) { seen = true; await page.screenshot({ path: 'scratchpad-verify/r952-none.png' }); }
+      const st = await H.queryState();
+      if (seen && !st?.pendingEffect) {
+        const leaked = (st?.logTail ?? []).filter(l => JSON.stringify(l).includes('該当'));
+        return leaked.length ? { pass: false, detail: `🔴共有ログに出た ${JSON.stringify(leaked)}` } : { pass: true, detail: '本人の画面に「該当するカードがありません」、共有ログには出ない' };
+      }
+      if (seen) await H.clickTextOrBtn(['選ばない', '決定', '確定', 'スキップ', 'OK', '閉じる']);
+    }
+    return { pass: false, detail: `🔴 seen=${seen} pending=${(await H.queryState())?.pendingEffect}` };
+  },
+};
+scenarios.r952FishingModes = {
+  title: 'v0.952 追加コストを払うとモードを2つ選べる（WD23-044-EA）',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [null, null, null], 'field.check': null, hand: ['WD23-044-EA#1', 'WX15-035#h'], energy: ['WX15-086#e'], trash: [], 'actions_done': [],
+      deck: ['WX15-035#d1', 'WD05-010#d2', 'WD05-012#d3'] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'field.check': null, hand: [], trash: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const btn = name => page.getByRole('button', { name, exact: true }).first();
+    await page.getByTestId('my-hand-card-0').first().click();
+    await page.waitForTimeout(600);
+    await btn('発動').click();
+    await page.waitForTimeout(600);
+    const label = async () => (await page.getByText(/モードを選ぶ/).first().innerText().catch(() => ''));
+    const before = await label();
+    await page.getByTestId('spell-addcost-0').first().click();
+    await page.getByTestId('spellcost-energy-0').first().click();
+    await page.waitForTimeout(400);
+    const after = await label();
+    await page.getByTestId('spellmode-c0').first().click();
+    const early = await btn('発動する').isEnabled();
+    await page.getByTestId('spellmode-c1').first().click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: 'scratchpad-verify/r952-modes.png' });
+    if (!before.includes('1つ') || !after.includes('2つ') || early) return { pass: false, detail: `🔴数が変わらない（前=${before} 後=${after} 1つで押せる=${early}）` };
+    await btn('発動する').click();
+    for (let s = 0; s < 25; s++) {
+      await page.waitForTimeout(700);
+      const st = await H.queryState();
+      if ((st?.host?.trashCards ?? []).some(n => String(n).startsWith('WD23-044')) && !st?.pendingSpell && !st?.pendingEffect) {
+        const hand = st?.host?.handCards ?? [];
+        return hand.length === 2 ? { pass: true, detail: `前「${before}」→ 後「${after}」・①捨てた札を回収＋②デッキから＝手札 ${JSON.stringify(hand)}` } : { pass: false, detail: `🔴手札 ${JSON.stringify(hand)} logs=${JSON.stringify((st?.logTail ?? []).slice(-6))}` };
+      }
+      if (st?.pendingEffect) { await page.getByTestId('pick-0').first().click({ timeout: 2000 }).catch(() => {}); await page.waitForTimeout(300); }
+      await H.clickTextOrBtn(['パス（カットインしない）', '決定', '確定', 'OK']);
+    }
+    const f = await H.queryState();
+    return { pass: false, detail: `決着せず pend=${f?.pendingEffect} spell=${f?.pendingSpell}` };
+  },
+};
+order.push('r952TrapHeaderZones', 'r952SearchNone', 'r952FishingModes');
 
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }

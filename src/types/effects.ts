@@ -6903,7 +6903,7 @@ export interface StubAction {
    * INTERNAL_DECLARE_DECK_TOP_ICON（`DECLARE_DECK_TOP_ICON` の宣言後段）。
    * ⚠**engine 内部専用**（parser は生成しない・逆翻訳にも出さない）。
    */
-  deckTopIcon?: { icon: 'トラップ' | 'ライズ' | 'クロス' | 'アクセ'; deckOwner: Owner; onWrongAction: EffectAction };
+  deckTopIcon?: { icon: 'トラップ' | 'ライズ' | 'クロス' | 'アクセ'; deckOwner: Owner; onWrongAction: EffectAction; /** 公開の置換を済ませた（答え合わせだけ行う）。 */ revealed?: boolean };
   /** EFFECT_LEAVE_PREVENT_LOSE_LRIG_ABILITY: 守るシグニの条件。 */
   leaveVictimFilter?: TargetFilter;
   /**

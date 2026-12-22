@@ -14,7 +14,7 @@ import { currentRng, mulberry32, setRng } from './rng';
 import type {
   CardEffect, EffectAction, EffectTarget, Owner, DrawAction, BanishAction, BanishRedirectAction, BounceAction, SendToEnergyAction, PowerModifyAction, PowerSetAction, TrashAction, EnergyChargeAction, EnergyChargeFromDeckAction, LifeCrashAction, ShuffleDeckAction, TransferToHandAction, AddToFieldAction, AddToLifeAction, FreezeAction, DownAction, UpAction, BlockActionAction, StoryChangeAction, GrantKeywordAction, SearchAction, SequenceAction, RepeatAction, PreventRefreshAction, SelectColorAction, ChooseAction, ConditionalAction, LookAndReorderAction, TransferToDeckAction, GrantProtectionAction, AttachCharmAction, AttachFacedownFromHandAction, RevealAndPickAction, PlayFreeAction, PlayFreeFromTrashAction, CostIncreaseAction, PowerModifyPerFieldAction, PowerModifyPerLrigLevelAction, CharmProtectionAction, MutualDiscardAndDrawAction, VariableDiscardAndDrawAction, RemoveAbilitiesAction, ReturnAssistLrigToDeckAction, GainCoinAction, DiscardBothAction, RemoveCharmAction, ForceSigniAttackAction, PowerModifyPerTrashCountAction, PowerModifyPerLifeCountAction, PowerModifyByTargetLevelAction, PlaceVirusAction, AttachAcceAction, BloodCrystalArmorAction, GrantLrigAbilityAction, GrantEffectAction, StubAction, MILLAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
-import { liveEffectsOf } from './execUtils';
+import { liveEffectsOf, restoreAbilitySource } from './execUtils';
 import {
   done, doneFailed, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
@@ -5466,7 +5466,7 @@ function execPlaceSigniOnField(a: import('../types/effects').PlaceSigniOnFieldAc
   // 即時配置完了（空きゾーン1つ/空きなし）→ 残りを継続
   // 🆕§5.3 `O-524`＝`lastProcessedCards` も引き継ぐ（空きなしで置けなかったカードは
   //   `applyDirectAction` が外している＝落とすと後続の「場に出さない場合」が偽になる・`WXK02-035-E2`）。
-  return executeAction(cont, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards ?? ctx.lastProcessedCards, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners });
+  return executeAction(cont, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards ?? ctx.lastProcessedCards, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? ctx.lastAbilitySource });
 }
 
 // 効果によって場に出したシグニの発生源（sourceCardNum）を記録する（出自条件 THIS_CARD_PLACED_BY_CLASS 用・WX26-CP1-048）。
@@ -7316,6 +7316,16 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
   const matchesSearchPool = (n: string): boolean =>
     matchesIn(searchCardMap, n) || (unforcedSearchMap !== null && matchesIn(unforcedSearchMap, n));
   const hasVisible = pool.some(matchesSearchPool);
+  // 🆕2026-12-22（報告 ba65b667）＝**デッキ（非公開）を探して候補が無くても、探す画面は出す**。
+  //   🔴旧＝画面を出さずに次へ進み、ログにも「該当するカードが無かった」と書いた＝相手に「デッキに無い」ことが伝わった
+  //   （候補があっても選ばないことはできるので、本来は区別が付かない）。無かったことは探した本人の画面だけに出す。
+  const askEmptyDeckSearch = (): ExecResult => needsInteraction(ctx, {
+    type: 'SEARCH', visibleCards: [], maxPick, optional: true,
+    revealPicked: a.revealPicked, thenAction: a.then, afterAction: a.afterSearch,
+    ...(a.opponentResponds ? { opponentResponds: true } : {}),
+    ...(a.opponentResponds && a.from.owner === 'opponent' ? { deckOwner: 'opponent' as const } : {}),
+  });
+  if (!hasVisible && fromDeck && pool.length > 0) return askEmptyDeckSearch();
   if (!hasVisible) {
     // 🆕2026-12-05（バグ報告 dfeea6d5）＝**探したが該当するカードが無かったことをログに出す**（旧＝何も出ずに「デッキをシャッフル」だけが出た）。
     const noneCtx = addLog(ctx, `${a.from.owner === 'self' ? '' : '相手の'}${fromDeck ? 'デッキ' : 'トラッシュ'}に該当するカードが無かった`);
@@ -7330,6 +7340,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
   if (resolvedSelectionConstraint?.totalLevelExact !== undefined
       && findValidConstrainedSelection(visibleCards, a.upToTarget === false ? maxPick : 0, maxPick,
         resolvedSelectionConstraint, searchCardMap) === null) {
+    if (fromDeck) return askEmptyDeckSearch();
     const emptyCtx = { ...ctx, lastProcessedCards: [] };
     if (a.afterSearch) return executeAction(a.afterSearch, emptyCtx);
     return done(emptyCtx);
@@ -7519,6 +7530,13 @@ function withNewTempPowerMods(before: ExecCtx, after: ExecCtx): ExecCtx {
     powers.set(n, cur + (v - prev));
   }
   return powers ? { ...after, effectivePowers: powers } : after;
+}
+
+/** 外側の残りの手順（無ければ空）を、発動元が変わっていれば戻してからつなぐ（`restoreAbilitySource`）。 */
+function restoreRest(result: ExecResult, ctx: ExecCtx, rest: EffectAction[]): EffectAction[] {
+  if (rest.length === 0) return rest;
+  const all = restoreAbilitySource(result, ctx, rest.length === 1 ? rest[0] : { type: 'SEQUENCE', steps: rest } as SequenceAction);
+  return (all as StubAction).id === 'INTERNAL_RESTORE_ABILITY_SOURCE' ? [all] : rest;
 }
 
 function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
@@ -8622,7 +8640,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
       const innerRestores = !!innerCont && JSON.stringify(innerCont).includes('"STORE_LAST_PROCESSED_TARGETS"');
       const chain: EffectAction[] = [
         ...(innerCont ? [innerCont] : []),
-        ...a.steps.slice(i + 1).map(next => innerRestores ? next : freezeStoredTargets(next, cur)),
+        ...restoreRest(result, cur, a.steps.slice(i + 1).map(next => innerRestores ? next : freezeStoredTargets(next, cur))),
       ];
       const cont: EffectAction | undefined = chain.length === 0 ? undefined
         : chain.length === 1 ? chain[0]
@@ -8635,7 +8653,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
       const lastProcessedCount = result.lastProcessedCards !== cur.lastProcessedCards
         ? undefined
         : result.lastProcessedCount;
-      cur = { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, lastProcessedCount, lastLookTrashedCards: result.lastLookTrashedCards ?? cur.lastLookTrashedCards, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners };
+      cur = { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, lastProcessedCount, lastLookTrashedCards: result.lastLookTrashedCards ?? cur.lastLookTrashedCards, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? cur.lastAbilitySource };
     cur = withNewTempPowerMods(ctxBeforeStep, cur);
     // did-it ゲートは「条件で包まれた前段」も対象にする（タスク12(lxiii)＝`WXK11-031-E1`
     // 「〈ライフ比較〉の場合、手札を1枚捨ててもよい。そうした場合、それをバニッシュする」）。
@@ -8860,7 +8878,7 @@ function execModeTargetStub(stub: StubAction & { modeSlot: string; modeInner: Ef
 
 /** 解決の結果を次の手順の ctx へ移す（宣言の試し解決・宣言どおりの解決で使う）。 */
 const ctxFromResult = (r: ExecResult, base: ExecCtx): ExecCtx => ({ ...base, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs,
-  lastProcessedCards: r.lastProcessedCards, storedTargetCards: r.storedTargetCards ?? base.storedTargetCards });
+  lastProcessedCards: r.lastProcessedCards, storedTargetCards: r.storedTargetCards ?? base.storedTargetCards, abilitySource: r.abilitySource ?? base.abilitySource });
 type SelectTargetPending = PendingInteractionDef & { type: 'SELECT_TARGET' };
 /** 使用者が公開領域のカードを選ぶ対話か（手札・デッキ・裏向きのカードは対象ではない）。 */
 const isPublicPick = (r: ExecResult): r is ExecResult & { done: false; pending: SelectTargetPending } =>
@@ -10535,7 +10553,10 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
     maxPick = Math.min(maxPick, emptyZones);
   }
 
-  if (pickable.length === 0) {
+  // 🆕2026-12-22（報告 ba65b667 の同じ形）＝「見る」（非公開）で候補が無いときも画面を出す＝見た札は本人に見せ、
+  //   共有ログに「該当なし」を書かない（相手に中身が漏れる）。「公開する」は従来どおり（公開情報なのでそのまま進める）。
+  const askEmptyLook = pickable.length === 0 && !!a.lookOnly && visible.length > 0 && !a.elseAction;
+  if (pickable.length === 0 && !askEmptyLook) {
     // ピック対象なし：残りを指定場所へ
     if (a.remainder) {
       const restOrdered = a.remainder.shuffle ? shuffle([...visible]) : visible;
@@ -10582,10 +10603,11 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
     type: 'SEARCH',
     visibleCards: pickable,
     maxPick,
-    ...(a.pickUpTo ? { optional: true } : {}),
+    ...(a.pickUpTo || askEmptyLook ? { optional: true } : {}),
+    ...(a.lookOnly ? { lookedCards: visible } : {}),
     // 選んだ複数枚どうしの相互差異（「それぞれレベルの異なるシグニを４枚まで」）。§6.2 段2 第42バッチ。
     // resumeSearch（:8757）が `satisfiesSelectionConstraint` で検査し、選択UIも候補を絞る。
-    ...(a.selectionConstraint ? { selectionConstraint: a.selectionConstraint } : {}),
+    ...(a.selectionConstraint && !askEmptyLook ? { selectionConstraint: a.selectionConstraint } : {}),
     thenAction: a.then,
     ...(a.handOrField ? { handOrField: true } : {}),
     ...(a.handOrFieldAsDown ? { handOrFieldAsDown: true } : {}),
@@ -10596,7 +10618,7 @@ function execRevealAndPick(a: RevealAndPickAction, ctx: ExecCtx): ExecResult {
     ...(a.lookOnly ? { revealLookOnly: true } : {}),
     ...(a.revealPicked ? { revealPicked: true } : {}),
     // 🆕`O-555`(w)＝公開した札から「まで」無しで選ぶ＝強制（`WX26-P1-094-E1` ほか live 319効果）。
-    ...(!a.pickUpTo && maxPick > 0 ? { revealedMustPick: true } : {}),
+    ...(!a.pickUpTo && maxPick > 0 && !askEmptyLook ? { revealedMustPick: true } : {}),
     // §6.4 O-2: 公開元／残り札の行き先の持ち主と、選ぶ人を pending へ引き継ぐ。
     // deckOwner を落とすと resumeSearch が**効果オーナーのデッキ**を掘る（相手の公開札が自分のデッキから消える）。
     ...(a.owner === 'opponent' ? { deckOwner: 'opponent' as const } : {}),
@@ -10707,7 +10729,21 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
     }
     // deck_top 段は「デッキに残す」ため、既に予約済みのカードを再度選ばせない
     if (stage.then === 'deck_top') cands = cands.filter(n => !topReserved.includes(n));
-    if (cands.length === 0) { stages = stages.slice(1); prevPicks = []; continue; }
+    const lookedCards = revealed.filter(n => state.deck.includes(n));
+    if (cands.length === 0) {
+      // 🆕2026-12-22（報告 ba65b667 の同じ形）＝**どの段にも候補が無いまま終わるときも、見た札は本人に見せる**
+      //   （旧＝「デッキ上N枚を見る」のに画面が出ず、見た本人にも中身が分からなかった）。
+      if (!isCont && stages.length === 1 && stage.pickUpTo) {
+        return needsInteraction(cur, {
+          type: 'SEARCH', visibleCards: [], maxPick: 1, optional: true, lookedCards,
+          thenAction: lookPickThenAction(stage.then, owner, stage.gateZoneOnly, stage.acceHostFilter, stage.acceHostTargetsStored),
+          continuation: { ...a, stages: [], _revealed: revealed } as EffectAction,
+          ...(owner === 'opponent' ? { deckOwner: 'opponent' as const } : {}),
+          ...(a.opponentResponds ? { opponentResponds: true } : {}),
+        });
+      }
+      stages = stages.slice(1); prevPicks = []; continue;
+    }
     // 場出し段は選択上限を空きシグニゾーン数まで絞る（execRevealAndPick と同じ手当て）。
     // ⚠絞らないと、超過分は applyDirectAction の「空きシグニゾーンなし」分岐へ落ちるが、
     //   **その時点でカードは既にデッキから抜かれている**＝盤面にもデッキにも残らず消失する。
@@ -10726,6 +10762,7 @@ function execLookPickChain(a: import('../types/effects').LookPickChainAction, ct
     return needsInteraction(cur, {
       type: 'SEARCH',
       visibleCards: cands,
+      lookedCards,
       maxPick: stageMax,
       ...(stage.pickUpTo ? { optional: true } : {}),
       thenAction: lookPickThenAction(stage.then, owner, stage.gateZoneOnly, stage.acceHostFilter, stage.acceHostTargetsStored),
@@ -12852,6 +12889,9 @@ function o535AutoResolveDeclared(result: ExecResult, ctx: ExecCtx): ExecResult {
     fieldTrashCostCards: result.fieldTrashCostCards,
     trapActivated: result.trapActivated,
     trapSetOwners: result.trapSetOwners,
+    abilitySource: result.abilitySource,
+    lastAbilitySource: result.lastAbilitySource,
+    ...(result.abilitySource?.asSource ? { sourceCardNum: result.abilitySource.cardNum, sourceEffectId: result.abilitySource.effectId ?? ctx.sourceEffectId } : {}),
   };
   o535AutoResolveDepth++;
   try {
@@ -14226,7 +14266,9 @@ export function executeEffect(effectIn: CardEffect, ctx: ExecCtx): ExecResult {
   const idCtx = ctx.sourceEffectId ? ctx : { ...ctx, sourceEffectId: effect.effectId };
   const markedCtx = holographEffect
     ? { ...idCtx, ownerState: { ...idCtx.ownerState, is_holograph_this_effect: true } }
-    : idCtx;
+    : idCtx.ownerState.is_holograph_this_effect
+      ? { ...idCtx, ownerState: { ...idCtx.ownerState, is_holograph_this_effect: undefined } }   // 前の効果の消し忘れを持ち込まない
+      : idCtx;
   const action = effect.usageLimit === 'once_per_turn_on_success'
     ? markSuccessUsageActions(effect.action, effect.effectId)
     : effect.action;
@@ -14526,7 +14568,7 @@ function resumeSelectTargetImpl(
     // 🆕2026-12-07（§5.8 レベル1・`WX10-024-E2`）＝適用した処理が確定させた「それ」（`storedTargetCards`）を続きへ持ち越す。
     //   🔴旧＝落としていた＝「対戦相手のシグニ１体を対象とし…【チャーム】にする。このターン…それはアタックできない」で、
     //   付け先を選んだ回（相手のシグニが2体以上）は後段が「対象が確定していない」で空振りしていた。
-    cur = { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards };
+    cur = { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? cur.lastAbilitySource, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards };
   }
   if (shuffleBottomOwner && selected.length > 0) {
     const stSB = ownerState(shuffleBottomOwner, cur);
@@ -14943,7 +14985,7 @@ function resumeSearchImpl(
   for (const id of picked) {
     const result = applyDirectAction(pending.thenAction, id, cur);
     if (!result.done) return result;
-    cur = { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners };
+    cur = { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? cur.lastAbilitySource };
   }
   // EVEAL_PICK_HAND_SHUFFLE_BOTTOM
    if (pending.restDest) {
@@ -15049,8 +15091,8 @@ function resumeChooseImpl(
       result.pending = {
         ...result.pending,
         continuation: existing
-          ? ({ type: 'SEQUENCE', steps: [existing, pending.continuation] } as import('../types/effects').SequenceAction)
-          : pending.continuation,
+          ? ({ type: 'SEQUENCE', steps: [existing, restoreAbilitySource(result, ctx, pending.continuation)] } as import('../types/effects').SequenceAction)
+          : restoreAbilitySource(result, ctx, pending.continuation),
       };
     }
     return result;
@@ -15068,7 +15110,7 @@ function resumeChooseImpl(
     const lastProcessedCount = result.lastProcessedCards !== ctx.lastProcessedCards
       ? undefined
       : result.lastProcessedCount;
-    return executeAction(cont, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, lastProcessedCount, storedTargetCards: result.storedTargetCards ?? ctx.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners });
+    return executeAction(cont, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, lastProcessedCount, storedTargetCards: result.storedTargetCards ?? ctx.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? ctx.lastAbilitySource });
   }
   return result;
 }
@@ -15090,7 +15132,7 @@ function resumeOptionalCostImpl(
     const result = executeAction(skipOpt?.action ?? noopAction, ctx);
     if (!result.done) return result;
     if (pending.continuation) {
-      return executeAction(pending.continuation, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners });
+      return executeAction(pending.continuation, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? ctx.lastAbilitySource });
     }
     return result;
   }
@@ -15127,16 +15169,17 @@ function resumeOptionalCostImpl(
   if (!result.done) {
     // continuationをresult.pendingに付け足す
     if (pending.continuation) {
+      const rest = restoreAbilitySource(result, ctx, pending.continuation);
       const merged: EffectAction = result.pending.continuation
-        ? { type: 'SEQUENCE', steps: [result.pending.continuation, pending.continuation] } as SequenceAction
-        : pending.continuation;
+        ? { type: 'SEQUENCE', steps: [result.pending.continuation, rest] } as SequenceAction
+        : rest;
       return { ...result, pending: { ...result.pending, continuation: merged } };
     }
     return result;
   }
   if (pending.continuation) {
     // lastProcessedCards を継承（支払い後の効果が公開/場出し等したシグニを「その後、そのシグニより…」で参照する。WXK10-031）
-    return executeAction(pending.continuation, { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners });
+    return executeAction(pending.continuation, { ...cur, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, lastProcessedCards: result.lastProcessedCards, storedTargetCards: result.storedTargetCards ?? cur.storedTargetCards, fieldTrashCostCards: result.fieldTrashCostCards ?? cur.fieldTrashCostCards, trapActivated: result.trapActivated ?? cur.trapActivated, trapSetOwners: result.trapSetOwners ?? cur.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? cur.lastAbilitySource });
   }
   return result;
 }
@@ -15159,14 +15202,14 @@ function resumeOpponentPayOptionalImpl(
     if (!result.done) {
       if (pending.continuation) {
         const merged: EffectAction = result.pending.continuation
-          ? { type: 'SEQUENCE', steps: [result.pending.continuation, pending.continuation] } as SequenceAction
-          : pending.continuation;
+          ? { type: 'SEQUENCE', steps: [result.pending.continuation, restoreAbilitySource(result, ctx, pending.continuation)] } as SequenceAction
+          : restoreAbilitySource(result, ctx, pending.continuation);
         return { ...result, pending: { ...result.pending, continuation: merged } };
       }
       return result;
     }
     if (pending.continuation) {
-      return executeAction(pending.continuation, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners });
+      return executeAction(pending.continuation, { ...ctx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs, fieldTrashCostCards: result.fieldTrashCostCards ?? ctx.fieldTrashCostCards, trapActivated: result.trapActivated ?? ctx.trapActivated, trapSetOwners: result.trapSetOwners ?? ctx.trapSetOwners, lastAbilitySource: result.lastAbilitySource ?? ctx.lastAbilitySource });
     }
     return result;
   }
@@ -15202,8 +15245,8 @@ function resumeOpponentPayOptionalImpl(
   if (!paid.done) {
     if (pending.continuation) {
       const merged: EffectAction = paid.pending.continuation
-        ? { type: 'SEQUENCE', steps: [paid.pending.continuation, pending.continuation] } as SequenceAction
-        : pending.continuation;
+        ? { type: 'SEQUENCE', steps: [paid.pending.continuation, restoreAbilitySource(paid, ctx, pending.continuation)] } as SequenceAction
+        : restoreAbilitySource(paid, ctx, pending.continuation);
       return { ...paid, pending: { ...paid.pending, continuation: merged } };
     }
     return paid;
@@ -15213,7 +15256,7 @@ function resumeOpponentPayOptionalImpl(
       ...cur, ownerState: paid.ownerState, otherState: paid.otherState, logs: paid.logs,
       fieldTrashCostCards: paid.fieldTrashCostCards ?? cur.fieldTrashCostCards,
       trapActivated: paid.trapActivated ?? cur.trapActivated,
-      trapSetOwners: paid.trapSetOwners ?? cur.trapSetOwners,
+      trapSetOwners: paid.trapSetOwners ?? cur.trapSetOwners, lastAbilitySource: paid.lastAbilitySource ?? cur.lastAbilitySource,
     });
   }
   return paid;

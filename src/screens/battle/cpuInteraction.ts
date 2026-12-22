@@ -9,6 +9,8 @@ import { shuffle as rngShuffle } from '../../engine/rng';
 import { isZoneFrozen } from '../../engine/cheerZoneView';
 import { declareNameCandidates } from './declareNameCandidates';
 import { isNameDeclareChoose, pickCpuDeclaredName } from './cpuDeclareName';
+import { pickCpuGuess } from './cpuDeclareGuess';
+import { cardHasAbilityIcon } from '../../engine/effectEngine';
 import type { CpuEnergyReserve } from './cpuActivate';
 import { reserveKeptAfterPaying } from './cpuGrowReserve';
 import { canAffordDeclarationCost, type DeclarationScalingCost } from './cpuDeclarationCost';
@@ -480,6 +482,9 @@ export function pickCpuChoice(inter: Inter<'CHOOSE'>, ctx: CpuInteractionCtx): s
     if (named) return [named];
   }
   if (inter.namePool) return declareNameCandidates(ctx.cardMap, inter.namePool, '', 1);
+  // 🆕2026-12-22（報告 21005173）＝当て物の宣言は公開情報からの見込みで答える（`cpuDeclareGuess.ts`）。
+  const guess = pickCpuGuess(inter, ctx);
+  if (guess) return [guess];
   const avail = inter.options.filter(o => o.available);
   if (inter.multiSelect) {
     if (inter.allowRepeat && avail.length > 0) {
@@ -718,6 +723,13 @@ export function pickCpuLookReorder(inter: Inter<'LOOK_AND_REORDER'>, ctx: CpuInt
   };
   // 「戻す側の持ち主にとって良い順」＝CPU のデッキなら良い札が先、相手のデッキなら悪い札が先。
   const goodFirst = [...cards].sort((a, b) => destIsCpu ? drawValue(b) - drawValue(a) : drawValue(a) - drawValue(b));
+  // 🆕2026-12-22（報告 d5275885）＝ホログラフの公開の置換＝相手の宣言は済んでいる＝宣言が外れる札を一番上へ。
+  const declared = (inter.continuation as { id?: string; value?: unknown; deckTopIcon?: { icon: 'トラップ' | 'ライズ' | 'クロス' | 'アクセ' } } | undefined);
+  if (declared?.id === 'INTERNAL_DECLARE_DECK_TOP_ICON' && declared.deckTopIcon) {
+    const icon = declared.deckTopIcon.icon;
+    const misses = (id: string) => { const c = cardOf(ctx.cardMap, id); return !!c && cardHasAbilityIcon(c, icon) !== (declared.value === 1); };
+    return { order: [...goodFirst.filter(misses), ...goodFirst.filter(id => !misses(id))], trash: [], bottom: [] };
+  }
   const best = Math.max(0, ...cards.map(drawValue));
   /** 戻す側の持ち主にとって要らない札（CPU のデッキ＝弱い札／相手のデッキ＝強い札）。 */
   const unwanted = (id: string) => destIsCpu ? drawValue(id) < best / 2 : drawValue(id) >= best / 2;

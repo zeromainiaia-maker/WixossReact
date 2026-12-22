@@ -134,3 +134,24 @@ export function resolveTurnEndStepOne(endState: PlayerState, cardMap: Map<string
     logs,
   };
 }
+
+/**
+ * 🆕2026-12-22＝**ターンを終えない側（相手）が、このターンに予約した「ターン終了時」を解決する**（3つのターン終了経路の共通部分）。
+ * 🔴旧＝①は**ターンを終えるプレイヤーの state しか見ていなかった**＝相手のアタックフェイズに使ったアーツ（`WX02-005`・`WX16-Re18`・
+ *   `WX20-Re20`「ターン終了時、それらを場からトラッシュに置く／ルリグデッキに戻す」）の予約が残り、**次の自分のターンの終わりまで場に居続けた**。
+ *   遅延除外（`pending_exile_nums`）だけは人間の2経路が処理していたが、CPU のターン終了では人間側のぶんが漏れていた。
+ * ⚠自分のターンの終わりにだけ起きるもの（ビートゾーン・「このゲームの間、（あなたの）ターン終了時」）は触らない。
+ */
+export function resolveTurnEndForOtherPlayer(state: PlayerState, cardMap: Map<string, CardData>): { state: PlayerState; logs: string[] } {
+  const beat = state.field.beat_zone;
+  const r = resolveTurnEndStepOne({
+    ...state, end_turn_effects_resolved: undefined, game_turn_end_trash_to_hand: undefined, field: { ...state.field, beat_zone: [] },
+  }, cardMap);
+  return {
+    state: {
+      ...r.state, end_turn_effects_resolved: state.end_turn_effects_resolved, game_turn_end_trash_to_hand: state.game_turn_end_trash_to_hand,
+      field: { ...r.state.field, beat_zone: beat },
+    },
+    logs: r.logs,
+  };
+}

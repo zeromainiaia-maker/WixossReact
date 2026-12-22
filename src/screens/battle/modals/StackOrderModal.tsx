@@ -2,6 +2,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
+import { abilityTextOfSource } from '../effectSourceInfo';
 import type { BattleModalCtx } from './types';
 
 interface StackOrderModalProps {
@@ -44,7 +45,7 @@ export function StackOrderModal(p: StackOrderModalProps) {
       display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div onClick={e => e.stopPropagation()}
         style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-          padding: '20px 16px', width: 'min(95vw, 420px)',
+          padding: '20px 16px', width: 'min(95vw, 420px)', maxHeight: '88vh',
           display: 'flex', flexDirection: 'column', gap: 12 }}>
         <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
           効果の発動順序を決めてください
@@ -52,9 +53,11 @@ export function StackOrderModal(p: StackOrderModalProps) {
         <p style={{ color: C.text, fontSize: 12, margin: 0, textAlign: 'center' }}>
           ↑↓ ボタンで順序を変更し「確定」を押してください
         </p>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, overflowY: 'auto', minHeight: 0 }}>
           {ordered.map((entry, idx) => {
             const card = battleCardMap.get(entry.cardNum);
+            // 🆕2026-12-22＝同じカードの能力が2つ並ぶと、名前だけではどちらか分からない（報告 abcd9534）＝文面も出す。
+            const text = abilityTextOfSource(entry.cardNum, entry.effectId, battleCardMap);
             return (
               <div key={entry.id}
                 style={{ display: 'flex', alignItems: 'center', gap: 8,
@@ -66,7 +69,12 @@ export function StackOrderModal(p: StackOrderModalProps) {
                   <img src={card.ImgURL} alt={card.CardName} draggable={false}
                     style={{ width: 36, height: 50, objectFit: 'cover', borderRadius: 3, flexShrink: 0 }} />
                 )}
-                <span style={{ color: C.text, fontSize: 12, flex: 1 }}>{entry.label}</span>
+                <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+                  <span style={{ color: C.text, fontSize: 12 }}>{entry.label}</span>
+                  {text && (
+                    <span data-testid="stack-order-text" style={{ color: C.textSub, fontSize: 11, lineHeight: 1.45, maxHeight: 80, overflowY: 'auto', whiteSpace: 'pre-wrap' }}>{text}</span>
+                  )}
+                </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <button onClick={() => moveUp(idx)} disabled={idx === 0 || loading}
                     style={{ padding: '2px 8px', borderRadius: 4, border: 'none',

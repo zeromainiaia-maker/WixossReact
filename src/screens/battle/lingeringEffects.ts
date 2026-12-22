@@ -113,7 +113,7 @@ export function liveLingeringNotes(state: PlayerState | undefined): LingeringNot
 /** 盤面から読める「いま解決中の効果」。 */
 export function currentLingeringSource(bs: BattleStateRow): LingeringSource | undefined {
   const pe = bs.pending_effect;
-  if (pe?.sourceCardNum) return { playerId: pe.sourcePlayerId, cardNum: pe.sourceCardNum, effectId: pe.effectId };
+  if (pe?.sourceCardNum) return { playerId: pe.sourcePlayerId, cardNum: pe.abilitySource?.cardNum ?? pe.sourceCardNum, effectId: pe.abilitySource ? pe.abilitySource.effectId : pe.effectId };
   const head = bs.effect_stack?.queue?.[0];
   if (head?.cardNum) return { playerId: head.playerId, cardNum: head.cardNum, effectId: head.effectId };
   const ps = bs.pending_spell;

@@ -5,7 +5,7 @@ import type { CardData, PendingEffect } from '../../../types';
 import { effectSourceInfo } from '../effectSourceInfo';
 
 interface Props {
-  pe: Pick<PendingEffect, 'sourcePlayerId' | 'respondPlayerId' | 'sourceCardNum' | 'effectId'>;
+  pe: Pick<PendingEffect, 'sourcePlayerId' | 'respondPlayerId' | 'sourceCardNum' | 'effectId' | 'abilitySource'>;
   viewerId: string;
   cardMap: Map<string, CardData>;
   /** カード画像をタップしたときの拡大表示。 */

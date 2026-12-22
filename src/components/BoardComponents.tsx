@@ -719,7 +719,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
         style={{
           position: 'relative', width, height: height + extraH, flexShrink: 0,
           userSelect: 'none', touchAction: 'none', cursor: 'pointer',
-          borderRadius: charmCardNum ? '4px 4px 0 0' : 4,
+          borderRadius: charmCardNum || trapCardNum ? '4px 4px 0 0' : 4,
         }}
         onClick={() => { if (n) setShowModal(true); }}
         onTouchStart={handleTouchStart}
@@ -873,6 +873,12 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
       {facedownTop && (
         <CharmPeek flipped={flipped} width={width} testId={`${isMe ? 'my' : 'op'}-facedown-peek`}
           onTap={() => setShowFacedownModal(true)} />
+      )}
+      {/* 🆕2026-12-22（報告 cf492ef3「シグニの下にあるトラップが分からない」）＝チャームと同じく札の下に裏向きの端を見せる。
+          中身を見られるのは自分のぶんだけ（`facedownPeek`）＝相手のものは押しても何も出ない。 */}
+      {trapCardNum && (
+        <CharmPeek flipped={flipped} width={width} testId={`${isMe ? 'my' : 'op'}-trap-peek`}
+          onTap={() => { if (trapPeek.canPeek) setShowTrapPeek(true); }} />
       )}
       </div>
       {showModal && stack && (() => {

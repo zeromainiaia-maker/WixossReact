@@ -3224,6 +3224,11 @@ export function abilityBlockTextOf(card: CardData | undefined, effectId: string 
   return getAbilityBlockTexts(card).get(effectId) ?? fullText;
 }
 
+/** 🆕2026-12-22＝**表示用**＝その能力の文面が引けなければ null（`abilityBlockTextOf` はカード全文へ落ちる＝engine 用）。 */
+export function abilityBlockTextOrNull(card: CardData | undefined, effectId: string | undefined): string | null {
+  return card && effectId ? (getAbilityBlockTexts(card).get(effectId) ?? null) : null;
+}
+
 // ブロック限定読みを一時的に切って**変換前（カード全文）の挙動**を再現するための計器フック。
 // O-20 の各サイトを変換するたびに「前後で盤面差分が変わる効果」を機械で洗い出すのに使う
 // （`tmp_o20diff.ts`）。既定は有効＝アプリ・ゲートは常にブロック限定で動く。

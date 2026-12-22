@@ -25,7 +25,7 @@ import {
   trapIconEffectOf,
   lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets,
- addVirusJust, isEffectImmuneTarget} from './execUtils';
+ addVirusJust, isEffectImmuneTarget, withAbilitySource, zoneAt} from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
@@ -2457,7 +2457,7 @@ export function execStubPart2(
     const placeAt = (zi: number) => ({ type: 'STUB', id: 'INTERNAL_OPP_TRASH_UNDER_SIGNI_ZONE', value: picked, count: zi } as StubAction as EffectAction);
     if (oppZonesOTTOSU.length === 1) return exec(placeAt(oppZonesOTTOSU[0]), ctx);
     const zoneOptsOTTOSU = oppZonesOTTOSU.map(zi => ({
-      id: `ottbsu_zone_${zi}`,
+      id: `ottbsu_zone_${zi}`, ...zoneAt('opponent', zi),
       label: `${ctx.cardMap.get(sOTTOSU.field.signi[zi]!.at(-1)!)?.CardName ?? ''}（ゾーン${zi + 1}）の下に置く`,
       action: placeAt(zi),
       available: true,
@@ -2611,7 +2611,7 @@ export function execStubPart2(
     if (!cardAT) return done(addLog(ctx, 'トラップ設置：対象カードなし'));
     const trapsAT = ctx.ownerState.field.signi_traps ?? [null, null, null];
     const optsAT = [0, 1, 2].map(zi => ({
-      id: `lpc_trap_zone_${zi}`,
+      id: `lpc_trap_zone_${zi}`, ...zoneAt('self', zi),
       // 既に【トラップ】があるゾーンを選ぶと元のカードはトラッシュへ行く＝ラベルで明示する
       label: trapsAT[zi] ? `ゾーン${zi + 1}に設置（既存の【トラップ】をトラッシュ）` : `ゾーン${zi + 1}に設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_PICK_TO_TRAP', value: cardAT, count: zi } as StubAction) as EffectAction,
@@ -2796,7 +2796,9 @@ export function execStubPart2(
     newTrapsAT[firstTrapIdxAT] = null;
     // トラップカードをトラッシュへ移動した状態を基点に
     const newOwnerAT = { ...ctx.ownerState, trash: [...ctx.ownerState.trash, trapCardAT], field: { ...ctx.ownerState.field, signi_traps: newTrapsAT } };
-    const loggedCtxAT = addLog({ ...ctx, ownerState: newOwnerAT, sourceCardNum: trapCardAT }, `トラップ発動: ゾーン${firstTrapIdxAT + 1}（${ctx.cardMap.get(trapCardAT)?.CardName ?? trapCardAT}）`);
+    // 🆕2026-12-22（報告 196102af）＝発動元はトラップのカードとその《トラップアイコン》（見出し・発動中の効果欄が読む）。
+    const loggedCtxAT = addLog(withAbilitySource({ ...ctx, ownerState: newOwnerAT },
+      { cardNum: trapCardAT, effectId: trapIconEffectOf(trapCardAT, { ...ctx, ownerState: newOwnerAT })?.effectId, asSource: true }), `トラップ発動: ゾーン${firstTrapIdxAT + 1}（${ctx.cardMap.get(trapCardAT)?.CardName ?? trapCardAT}）`);
     // TRAP_ICON効果を解析して実行
     // 🆕**§5.3 `O-240`**＝native が無ければ全領域付与（`GRANT_ALL_ZONE_TRAP_ICON`）を見る funnel を通す。
     const trapIconEffAT = trapIconEffectOf(trapCardAT, loggedCtxAT);
@@ -2913,7 +2915,7 @@ export function execStubPart2(
     const selectedPTFR = ctx.lastProcessedCards?.[0];
     if (!selectedPTFR) return done(addLog(ctx, 'トラップ設置スキップ（選択なし）'));
     const zoneOptsPTFR = [0, 1, 2].map(zi => ({
-      id: `ptfr_zone_${zi}`,
+      id: `ptfr_zone_${zi}`, ...zoneAt('self', zi),
       label: `ゾーン${zi + 1}にトラップ設置`,
       // 公開札由来なので手札専用 INTERNAL_SET_TRAP へは流さない。
       action: ({ type: 'STUB', id: 'INTERNAL_PICK_TO_TRAP', value: selectedPTFR, count: zi } as StubAction) as EffectAction,
@@ -3029,7 +3031,7 @@ export function execStubPart2(
           return done(addLog({ ...ctx, trapActivated: true },
             `${nameAC}の《トラップアイコン》はこのターン発動しない（トリガー能力抑止）`));
         }
-        return exec(trapIconAC.action, addLog({ ...ctx, sourceCardNum: checkedAC, trapActivated: true },
+        return exec(trapIconAC.action, addLog({ ...withAbilitySource(ctx, { cardNum: checkedAC, effectId: trapIconAC.effectId, asSource: true }), trapActivated: true },
           `チェックゾーンの${nameAC}の《トラップアイコン》を発動`));
       }
       if (stub.trapSource !== 'field_signi') {
@@ -3055,7 +3057,7 @@ export function execStubPart2(
         return done(addLog({ ...ctx, trapActivated: true },
           `${targetDataAT?.CardName ?? selectedAT}の《トラップアイコン》はこのターン発動しない（トリガー能力抑止）`));
       }
-      return exec(trapIconAT.action, addLog({ ...ctx, sourceCardNum: selectedAT, trapActivated: true },
+      return exec(trapIconAT.action, addLog({ ...withAbilitySource(ctx, { cardNum: selectedAT, effectId: trapIconAT.effectId, asSource: true }), trapActivated: true },
         `場の${targetDataAT?.CardName ?? selectedAT}のトラップアイコンを発動`));
     }
     if (stub.trapOp === 'rearrange') {
@@ -3190,7 +3192,7 @@ export function execStubPart2(
       const burstEffects = mappedBurst?.length ? mappedBurst : burstData?.effects?.length ? burstData.effects : burstData ? parseCardEffects(burstData) : [];
       const burstEffect = burstEffects.find(effect => effect.effectType === 'LIFE_BURST');
       if (!burstEffect) return done(addLog(ctx, `${burstData?.CardName ?? burstCard}: ライフバーストなし`));
-      return exec(burstEffect.action, addLog({ ...ctx, sourceCardNum: burstCard },
+      return exec(burstEffect.action, addLog(withAbilitySource(ctx, { cardNum: burstCard, effectId: burstEffect.effectId, asSource: true }),
         `ライフバーストをチェックゾーンにあるかのように発動: ${burstData?.CardName ?? burstCard}`));
     }
     if (stub.trapOp === 'gain_trap_ability') {
@@ -3229,7 +3231,8 @@ export function execStubPart2(
         return done(addLog({ ...ctx, trapActivated: true },
           `${cdGTA?.CardName ?? pickedGTA}の《トラップアイコン》はこのターン発動しない（トリガー能力抑止）`));
       }
-      return exec(iconGTA.action, addLog({ ...ctx, trapActivated: true },
+      // 🆕2026-12-22（報告 4cd3d901）＝表示の発動元は能力の出所（得たカード）。「このカード」は効果元のまま＝`asSource` を立てない。
+      return exec(iconGTA.action, addLog({ ...withAbilitySource(ctx, { cardNum: pickedGTA, effectId: iconGTA.effectId }), trapActivated: true },
         `${cdGTA?.CardName ?? pickedGTA}のトラップ能力を得て発動`));
     }
   }
@@ -3279,7 +3282,7 @@ export function execStubPart2(
     const newOwnerISD = { ...ctx.ownerState, deck: newDeckISD };
     // 設置カードは option の seedCards に埋め込む（lastProcessedCards はインタラクション跨ぎで保持されないため）。
     const zoneOptsISD = [0, 1, 2].map(zi => ({
-      id: `seed_zone_${zi}`,
+      id: `seed_zone_${zi}`, ...zoneAt('self', zi),
       label: `ゾーン${zi + 1}にシード設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [pickedISD] } as StubAction) as EffectAction,
       available: true,
@@ -3327,7 +3330,7 @@ export function execStubPart2(
     const newDeckISPL = ctx.ownerState.deck.filter(c => c !== headISPL);
     const newCtxISPL = { ...ctx, ownerState: { ...ctx.ownerState, deck: newDeckISPL } };
     const zoneOptsISPL = [0, 1, 2].map(zi => ({
-      id: `seeds_zone_${zi}`,
+      id: `seeds_zone_${zi}`, ...zoneAt('self', zi),
       label: `ゾーン${zi + 1}にシード設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [headISPL] } as StubAction) as EffectAction,
       available: true,
@@ -3375,7 +3378,7 @@ export function execStubPart2(
       const anyOptsSB = availableZonesSB.map(zi => {
         const seedName = ctx.cardMap.get(seedsSB[zi]!)?.CardName ?? seedsSB[zi]!;
         return {
-          id: `bloom_any_${zi}`,
+          id: `bloom_any_${zi}`, ...zoneAt('self', zi),
           label: `ゾーン${zi + 1}（${seedName}）を開花`,
           action: ({ type: 'SEQUENCE', steps: [
             ({ type: 'STUB', id: 'INTERNAL_BLOOM_SEED', value: zi,
@@ -3395,7 +3398,7 @@ export function execStubPart2(
     const zoneOptsSB = availableZonesSB.map(zi => {
       const seedName = ctx.cardMap.get(seedsSB[zi]!)?.CardName ?? seedsSB[zi]!;
       return {
-        id: `bloom_zone_${zi}`,
+        id: `bloom_zone_${zi}`, ...zoneAt('self', zi),
         label: `ゾーン${zi + 1}（${seedName}）を開花`,
         // ⚠「代わりにそのシグニを手札に戻してから開花する」の置換フラグを**選択の向こう側まで運ぶ**
         //   （落とすと選んだ瞬間に素の「シグニあり＝開花不可」へ戻る＝§6.4 O-3）。
@@ -3481,7 +3484,7 @@ export function execStubPart2(
     const optsSHAB = availSHAB.map(zi => {
       const seedName = ctx.cardMap.get(seedsSHAB[zi]!)?.CardName ?? seedsSHAB[zi]!;
       return {
-        id: `shabfdt_${zi}`,
+        id: `shabfdt_${zi}`, ...zoneAt('self', zi),
         label: `ゾーン${zi + 1}（${seedName}）を手札に`,
         action: ({ type: 'STUB', id: 'INTERNAL_SEED_TO_HAND_THEN_DECK_TOP', value: zi } as StubAction) as EffectAction,
         available: true,
@@ -3506,7 +3509,7 @@ export function execStubPart2(
     const newDeckISTH = newOwnerISTH.deck.slice(1);
     newOwnerISTH = { ...newOwnerISTH, deck: newDeckISTH };
     const zoneOptsISTH = [0, 1, 2].map(zi => ({
-      id: `isth_zone_${zi}`,
+      id: `isth_zone_${zi}`, ...zoneAt('self', zi),
       label: `ゾーン${zi + 1}にシード設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [topCardISTH] } as StubAction) as EffectAction,
       available: true,
@@ -3535,7 +3538,7 @@ export function execStubPart2(
     const optsSFO = availSFO.map(zi => {
       const seedName = ctx.cardMap.get(seedsSFO[zi]!)?.CardName ?? seedsSFO[zi]!;
       return {
-        id: `sfo_zone_${zi}`,
+        id: `sfo_zone_${zi}`, ...zoneAt('self', zi),
         label: `ゾーン${zi + 1}（${seedName}）を開花`,
         // 開花してからデッキ上をシード設置
         action: ({ type: 'SEQUENCE', steps: [
@@ -3556,7 +3559,7 @@ export function execStubPart2(
     const newDeckSFDTP = ctx.ownerState.deck.slice(1);
     const newOwnerSFDTP = { ...ctx.ownerState, deck: newDeckSFDTP };
     const zoneOptsSFDTP = [0, 1, 2].map(zi => ({
-      id: `sfdtp_zone_${zi}`,
+      id: `sfdtp_zone_${zi}`, ...zoneAt('self', zi),
       label: `ゾーン${zi + 1}にシード設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_SEED', value: zi, seedCards: [topCardSFDTP] } as StubAction) as EffectAction,
       available: true,
@@ -3682,7 +3685,7 @@ export function execStubPart2(
   if (stub.id === 'REMOVE_SIGNI_ZONE') {
     // 対戦相手のゾーン選択（CHOOSEインタラクション）
     const oppZoneOptionsRSZ = [0, 1, 2].map(zi => ({
-      id: `zone_${zi}`,
+      id: `zone_${zi}`, ...zoneAt('opponent', zi),
       label: `相手ゾーン${zi + 1}を削除`,
       action: ({
         type: 'STUB', id: 'INTERNAL_REMOVE_SIGNI_ZONE', value: zi,
@@ -3726,7 +3729,7 @@ export function execStubPart2(
     // 「シグニゾーンを**２つまで**指定し」（`WX25-P3-014-E2`）＝複数選択。既定は1つ。
     const countDSZ = Math.max(1, Math.min(3, stub.count ?? 1));
     const zoneOptsDSZ = [0, 1, 2].map(zi => ({
-      id: `zone_${zi}`,
+      id: `zone_${zi}`, ...zoneAt(ownerDSZ === 'self' ? 'self' : 'opponent', zi),
       label: `ゾーン${zi + 1}を指定`,
       action: ({
         type: 'STUB', id: 'INTERNAL_DESIGNATE_ZONE', value: zi, owner: ownerDSZ,
@@ -4268,7 +4271,7 @@ export function execStubPart2(
         const queuedPF = queueEffectSpellUse(ctx, cnPF, oppOwnedQ, { exile: !!stub.exileAfterUse });
         if (queuedPF) return declareQueuedSpellModes(queuedPF, exec);   // 🆕§5.3 `O-581`＝モードは使用宣言時に選ぶ
       }
-      const newCtxPF = { ...ctx, sourceCardNum: cnPF };
+      const newCtxPF = withAbilitySource(ctx, { cardNum: cnPF, effectId: mainEffPF.effectId, asSource: true });
       // カードをトラッシュ/使用済みへ移動してから効果実行
       let stateAfterPF = ctx.ownerState;
       let stateOtherAfterPF = ctx.otherState;

@@ -4,11 +4,10 @@ import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import {calcContinuousBlockedActions, collectHandLimits, collectInfectedNoUpZones} from '../../../engine/effectEngine';
 import {drawPhaseDraw} from '../drawPhase';
 import {cardOf} from '../../../engine/effectExecutor';
-import {resolvePendingExiles} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectDrawTriggers as pureCollectDrawTriggers, collectTurnTriggers as pureCollectTurnTriggers} from '../../../engine/triggerCollect';
 import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
-import {resolveTurnEndStepOne} from '../turnEndStepOne';
+import {resolveTurnEndForOtherPlayer, resolveTurnEndStepOne} from '../turnEndStepOne';
 import {applyUpPhaseToField, upPhaseRecipient} from '../upPhase';
 import {generateUUID, drawCards} from '../battleUtils';
 import {applyPhaseEntryState, resolveMainEntryFacedown} from '../phaseEntry';
@@ -386,7 +385,9 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
       const opKey = isHost ? 'guest_state' : 'host_state';
       // 遅延自己除外は非ターンプレイヤー側にも適用（WX16-040/WD22-035-G 等は相手ターン中に蘇生
       // →そのターン終了時に除外、が主用途。ターンプレイヤー側だけだと1ターン生き延びる）。
-      const opState = resolvePendingExiles(opEndState, true);
+      const opTurnEnd = resolveTurnEndForOtherPlayer(opEndState, battleCardMap);
+      if (opTurnEnd.logs.length > 0) appendBattleLogs(opTurnEnd.logs.map(l => `相手の${l}`));
+      const opState = opTurnEnd.state;
       // §6.4 O-3: 「ターンプレイヤーを交代するか」は `resolveTurnHandover` 1点で決める
       // （追加ターン＝`extra_turn` と 次ターンスキップ＝`skip_next_turn` の両方をここで見る）。
       const handover = resolveTurnHandover(my, opState);

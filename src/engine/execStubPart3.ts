@@ -5,6 +5,7 @@ import type { AttackNegationWindow, PlayerState, TargetScope, Owner } from '../t
 import type {
   EffectAction, StubAction, BanishAction, TrashAction, AddToFieldAction, SequenceAction, AddToHandAction, TransferToDeckAction, AttachAcceAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
+import { withAbilitySource, zoneAt } from './execUtils';
 import { randomInt } from './rng';
 import {
   done, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
@@ -730,7 +731,7 @@ export function execStubPart3(
       return needsInteraction(addLog(ctx, 'デッキの一番上のカードをどの＜ウェポン＞の下に置く？'), {
         type: 'CHOOSE', count: 1,
         options: weaponZonesPDTUW.map(zi => ({
-          id: `zone_${zi}`,
+          id: `zone_${zi}`, ...zoneAt('self', zi),
           label: `${cardOf(ctx.cardMap, stacksPDTUW[zi]!.at(-1)!)?.CardName ?? ''}の下（${zi === 3 ? 'チアゾーン' : `ゾーン${zi + 1}`}）`,
           action: { type: 'STUB', id: 'INTERNAL_PDTUW_PLACE', value: zi } as StubAction as EffectAction,
           available: true,
@@ -1662,7 +1663,7 @@ export function execStubPart3(
   // GATE: 相手のシグニゾーン1つに【ゲート】を設置（次のアタックフェイズに条件付きでアタック不可）
   if (stub.id === 'GATE') {
     const zoneOptsGATE = [0, 1, 2].map(zi => ({
-      id: `gate_zone_${zi}`,
+      id: `gate_zone_${zi}`, ...zoneAt('opponent', zi),
       label: `相手ゾーン${zi + 1}に【ゲート】設置`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_GATE', value: zi } as StubAction) as EffectAction,
       available: true,
@@ -1689,7 +1690,7 @@ export function execStubPart3(
   if (stub.id === 'PLACE_OWN_GATE') {
     const existingOwnGates = ctx.ownerState.own_gate_zones ?? [];
     const zoneOptsOG = [0, 1, 2].map(zi => ({
-      id: `own_gate_zone_${zi}`,
+      id: `own_gate_zone_${zi}`, ...zoneAt('self', zi),
       label: existingOwnGates.includes(zi) ? `ゾーン${zi + 1}（既に【ゲート】あり）` : `ゾーン${zi + 1}に【ゲート】を置く`,
       action: ({ type: 'STUB', id: 'INTERNAL_SET_OWN_GATE', value: zi } as StubAction) as EffectAction,
       available: !existingOwnGates.includes(zi),
@@ -1730,7 +1731,7 @@ export function execStubPart3(
       //   実アプリは CHOOSE の解決を**別の ExecCtx で再開**し（`BattleScreen.handleEffectInteraction`）、
       //   そこでは `lastProcessedCards` を復元しない＝**ゾーンを選んでも「カードなし」で何も置かれなかった**（実機で発見）。
       //   golden のオートパイロットは同じ ctx のまま再開するので緑だった。
-      return { id: `zone_${zi}`, label, action: ({ type: 'STUB', id: 'INTERNAL_SET_MAGIC_BOX', value: `${zi}:${cardPMB}` } as StubAction) as EffectAction, available: true };
+      return { id: `zone_${zi}`, ...zoneAt('self', zi), label, action: ({ type: 'STUB', id: 'INTERNAL_SET_MAGIC_BOX', value: `${zi}:${cardPMB}` } as StubAction) as EffectAction, available: true };
     });
     // 🆕§5.3 `O-356`（2026-09-13）＝「設置しない」を足した。原文はどれも「設置**してもよい**」／「１枚**まで**」なのに
     //   ゾーン選択に辞退肢が無く、`WX24-P3-089-E2` / `WX24-P4-064-E1`（デッキの一番上を見て設置してもよい）は
@@ -1750,7 +1751,7 @@ export function execStubPart3(
     const zonesMBH = [0, 1, 2].filter(zi => !!mbsMBH[zi]);
     if (leftMBH <= 0 || zonesMBH.length === 0) return done(ctx);
     const optsMBH = zonesMBH.map(zi => ({
-      id: `zone_${zi}`, label: `ゾーン${zi + 1}の【マジックボックス】を手札に戻す`,
+      id: `zone_${zi}`, ...zoneAt('self', zi), label: `ゾーン${zi + 1}の【マジックボックス】を手札に戻す`,
       action: ({ type: 'SEQUENCE', steps: [
         { type: 'STUB', id: 'INTERNAL_MAGIC_BOX_TO_HAND', value: zi },
         { type: 'STUB', id: 'MAGIC_BOX_TO_HAND', magicBoxToHandCount: leftMBH - 1 },
@@ -2152,7 +2153,7 @@ export function execStubPart3(
     }
     const setHLZone = (zi: number): StubAction => ({ type: 'STUB', id: 'HASTARLIQ', value: zi });
     const zoneOptsHL = [0, 1, 2].map(zi => ({
-      id: `hastarliq_zone_${zi}`,
+      id: `hastarliq_zone_${zi}`, ...zoneAt('opponent', zi),
       label: `相手ゾーン${zi + 1}に設置`,
       action: setHLZone(zi) as EffectAction,
       available: true,
@@ -2319,12 +2320,12 @@ export function execStubPart3(
         const chosenTOSEA = eichiEffsTOSEA[stub.value];
         if (!chosenTOSEA) return done(addLog(ctx, `${cardTOSEA.CardName}の英知AUTO能力選択が不正`));
         return exec(chosenTOSEA.action,
-          addLog({ ...ctx, sourceCardNum: targetTOSEA, lastProcessedCards: [] },
+          addLog({ ...withAbilitySource(ctx, { cardNum: targetTOSEA, effectId: chosenTOSEA.effectId, asSource: true }), lastProcessedCards: [] },
             `${cardTOSEA.CardName}の${chosenTOSEA.effectId}を発動`));
       }
       if (eichiEffsTOSEA.length === 1) {
         return exec(eichiEffsTOSEA[0].action,
-          addLog({ ...ctx, sourceCardNum: targetTOSEA, lastProcessedCards: [] },
+          addLog({ ...withAbilitySource(ctx, { cardNum: targetTOSEA, effectId: eichiEffsTOSEA[0].effectId, asSource: true }), lastProcessedCards: [] },
             `${cardTOSEA.CardName}の${eichiEffsTOSEA[0].effectId}を発動`));
       }
       return needsInteraction(addLog(ctx, `${cardTOSEA.CardName}の英知AUTO能力を選択`), {
@@ -4370,7 +4371,7 @@ export function execStubPart3(
       }
       const curZoneSRAll = ctx.ownerState.field.signi.findIndex(s => s?.at(-1) === selectedSRAll);
       const zoneOptsSRAll = [0,1,2].filter(i => i !== curZoneSRAll).map(zi => ({
-        id: `zone_${zi}`, label: `ゾーン${zi+1}へ移動`,
+        id: `zone_${zi}`, ...zoneAt('self', zi), label: `ゾーン${zi+1}へ移動`,
         action: ({ type: 'STUB', id: 'INTERNAL_REPOSITION_TO_ZONE',
           value: `${selectedSRAll}:${zi}:false` } as StubAction) as EffectAction,
         available: true,
@@ -4421,7 +4422,7 @@ export function execStubPart3(
       !emptyOnlySR || !(sideStateSR.field.signi[zi] && sideStateSR.field.signi[zi]!.length > 0);
     const zoneOptsSR: Array<{ id: string; label: string; action: EffectAction; available: boolean; declines?: boolean }>
       = [0,1,2].filter(i => i !== currentZoneSR && zoneOpenSR(i)).map(zi => ({
-      id: `zone_${zi}`, label: `ゾーン${zi+1}へ移動`,
+      id: `zone_${zi}`, ...zoneAt(selectedIsOppSR ? 'opponent' : 'self', zi), label: `ゾーン${zi+1}へ移動`,
       action: ({ type: 'STUB', id: 'INTERNAL_REPOSITION_TO_ZONE',
         value: `${selectedSR}:${zi}:${selectedIsOppSR}` } as StubAction) as EffectAction,
       available: true,
@@ -6655,7 +6656,7 @@ export function execStubPart3(
         return execStubPart3({ ...stub, value: tsznZones[0] }, ctx, exec);
       }
       const tsznOpts = tsznZones.map(z => ({
-        id: `tszn_${z}`, label: `シグニゾーン${z + 1}（${signiZoneNonSigniCards(tsznState, z).length}枚）`,
+        id: `tszn_${z}`, ...zoneAt(tsznOwner === 'self' ? 'self' : 'opponent', z), label: `シグニゾーン${z + 1}（${signiZoneNonSigniCards(tsznState, z).length}枚）`,
         action: ({ ...stub, value: z } as StubAction) as EffectAction,
         available: true,
       }));

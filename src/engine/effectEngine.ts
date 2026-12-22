@@ -5659,7 +5659,8 @@ export function cardHasAbilityIcon(card: CardData, icon: NonNullable<TargetFilte
     case 'クロス': return txt.includes('【クロス');
     case 'ライズ': return hasRiseIcon(card);
     // 🆕2026-12-05＝CSV の表記は**2通り**（`《トラップアイコン》：` は WX16 の6枚だけ・残り21枚は `【トラップアイコン】：`）。
-    case 'トラップ': return txt.includes('《トラップアイコン》：') || txt.includes('【トラップアイコン】：');
+    // 🆕2026-12-22＝`【トラップアイコン】` の後ろにコロンが無い3枚（WX20-062・WX21-025・WX21-036）も持っている（この綴りは見出しにしか使わない）。
+    case 'トラップ': return txt.includes('《トラップアイコン》：') || txt.includes('【トラップアイコン】');
     case 'アクセ': return hasAcceIcon(card);
     // 🆕2026-12-20＝「【レイヤー】を持つシグニを探す」と書いてあるだけのカード（`WX18-060`）は数えない。
     case 'レイヤー': return /【レイヤー】(?!を持つ)/.test(txt);

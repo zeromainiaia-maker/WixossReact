@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import type { CardData } from '../../../types';
 import { calcFieldPowers, collectFirstSpellCostUp } from '../../../engine/effectEngine';
 import { declareModeChoice, declaredModesValid } from '../declaredModes';
+import { spellPaidPreview } from '../spellPaidPreview';
 import { C } from '../../../components/BoardComponents';
 import { parseGrowCost, canAffordWithOneWildCostSlot, isEnergyPaymentSelectionValid, isMultiEna, betOptionsOf, optionalDiscardCostOf, matchesOptionalDiscardGroup, optionalDiscardSatisfied } from '../costs';
 import { resolveUseTimeCost, useTimeCostCandidates as getTimeCostCandidates, applyUseTimeCostReduction, useTimeCostSelectionValid as isTimeCostSelectionValid } from '../useTimeCost';
@@ -40,6 +41,9 @@ export function SpellCastModal(p: SpellCastModalProps) {
   // 🆕2026-12-13＝使用時の追加コスト（`additionalUseCost.ts`）に選んだカード。
   const [addCostPicks, setAddCostPicks] = useState<string[]>([]);
   useEffect(() => { setAddCostPicks([]); }, [pendingSpellCast?.cardNum]);
+  // 追加コスト・ベットを変えると選べる数・モードが変わる＝選び直してもらう。
+  const virusKey = pendingSpellCast?.virusRemovalByZone?.join(',') ?? '';
+  useEffect(() => { setDeclaredModeIds([]); }, [addCostPicks, betAmount, virusKey]);
   return (
     <>
       {pendingSpellCast && createPortal(
@@ -56,12 +60,6 @@ export function SpellCastModal(p: SpellCastModalProps) {
               const spellCard = battleCardMap.get(pendingSpellCast.cardNum);
               if (!spellCard) return null;
               // 🆕§5.3 `O-581`＝選べる肢・数は解決時の `CHOOSE` と同じ（`declareModeChoice` が engine を走らせて読む）。
-              const modeChoice = declareModeChoice({
-                cardNum: pendingSpellCast.cardNum, my, op, cardMap: battleCardMap, effectsMap,
-                turnPhase: p.ctx.bs.turn_phase, isMyTurn: p.ctx.isMyTurn,
-                effectivePowers: calcFieldPowers(my, op, p.ctx.isMyTurn, effectsMap, battleCardMap, p.ctx.bs.turn_phase),
-              });
-              const modesOk = !modeChoice || declaredModesValid(modeChoice, declaredModeIds);
               const addSpec = pendingSpellCast.fromLrigDeck ? null : additionalUseCostOf(spellCard.CardNum, effectsMap);
               const addCands = addSpec ? additionalUseCostCandidates(addSpec, my, pendingSpellCast.handIndex) : [];
               const addOk = !addSpec || addSpec.kind === 'oppVirusRemove' || additionalUseCostSelectionValid(addSpec, addCostPicks, addCands);
@@ -72,6 +70,20 @@ export function SpellCastModal(p: SpellCastModalProps) {
               const optDiscardNums = [...selectedSpellDiscard].map(i => my.hand[i]).filter(Boolean);
               const optDiscardPaid = !!optDiscardSpec
                 && optionalDiscardSatisfied(optDiscardSpec.groups, optDiscardNums, battleCardMap);
+              // 🔴2026-12-22（報告 cb219a82）＝**コストを払い終えた盤面**で提示する（追加コスト・ベットで選べる数が変わる）。
+              const paid = spellPaidPreview({
+                cardNum: pendingSpellCast.cardNum, my, op, handIdx: pendingSpellCast.handIndex, fromLrigDeck: pendingSpellCast.fromLrigDeck,
+                energyPayPool: myEnergyPayPool, costIndices: selectedSpellCost,
+                discardIndices: optDiscardPaid ? selectedSpellDiscard : undefined, useCostPayKeys: selectedSpellUseCostPay,
+                additionalPicks: addCostPicks, virusRemovalByZone: virusPreUse ? pendingSpellCast.virusRemovalByZone : undefined, betCoins: betAmount,
+                cardMap: battleCardMap, effectsMap,
+              });
+              const modeChoice = declareModeChoice({
+                cardNum: pendingSpellCast.cardNum, my: paid.my, op: paid.op, cardMap: battleCardMap, effectsMap,
+                turnPhase: p.ctx.bs.turn_phase, isMyTurn: p.ctx.isMyTurn,
+                effectivePowers: calcFieldPowers(paid.my, paid.op, p.ctx.isMyTurn, effectsMap, battleCardMap, p.ctx.bs.turn_phase),
+              });
+              const modesOk = !modeChoice || declaredModesValid(modeChoice, declaredModeIds);
               // ⚠**コスト計算は `spellUseGate.computeSpellEffectiveCost` 1本**（§8 `O-1` (b)）＝
               //   提示ゲート（手札の「発動」ボタン）と CPU の候補フィルタも同じ関数を通る。
               //   ここに式を写経すると「一覧では使えるのに払えない／請求額が食い違う」に戻る（PLAN §4 教訓 (d)）。

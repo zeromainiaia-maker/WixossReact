@@ -1,3 +1,4 @@
+import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
 import type { BattleStateRow, EffectStack, PendingEffect, PlayerState, StackEntry } from '../../../types';
 import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcFieldPowers, collectAllColorSigniForField, collectDeckTrashLevel1Nums, collectFieldSigniExtraColors, collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
 import { applyRefreshOnDone, executeEffect, getCardNum, cardOf, type ExecCtx } from '../../../engine/effectExecutor';
@@ -473,7 +474,7 @@ export const performCutinUse = async (
         //   旧＝常に消していた＝打ち消していないスペルがどこにも置かれず消えた（`countersSpell:false` の候補はピース窓だけだった）。
         type: 'RESOLVE_EFFECT_STEP', hostState, guestState, clearPendingSpell: shouldCounterSpell,
         // 🆕2026-12-05＝相手が答える対話は答える人を相手に（`cutinPass`・`stackResolve` と同じ）。
-        pending: result.done ? null : ({ sourcePlayerId: p.actorId, sourceCardNum: cutinInstanceId, effectId: cutinEff.effectId, interaction: result.pending,
+        pending: result.done ? null : ({ sourcePlayerId: p.actorId, sourceCardNum: cutinInstanceId, effectId: cutinEff.effectId, interaction: result.pending, ...abilitySourcePatch(result),
           ...(pendingRespondsOpponent(result.pending) ? { respondPlayerId: p.actorId === ctx.bs.host_id ? ctx.bs.guest_id : ctx.bs.host_id } : {}), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}),
           // 🆕2026-12-06（§5.8 `WX05-020-E2`）＝止まるまでに相手のアーツの効果を受けた反応側のシグニを持ち越す（完了は対話の続きの側）。
           ...(() => { const a = oppArtsAffectedSoFar({ bs: cutinPaidBs, cardMap: ctx.cardMap, userId: ctx.userId, isHost: ctx.isHost, trigCtx: cutinTrigCtx }, {
@@ -483,7 +484,7 @@ export const performCutinUse = async (
         ...(cutinStackChanged ? { effectStack: cutinStack } : {}),
         ...(cutinBeginNextTurn ? { beginNextTurn: cutinBeginNextTurn } : {}),
         // 🆕発動中の効果欄＝盤面の `pending_spell` は相手のスペル＝発動元はこのカットイン。
-        lingeringSource: { playerId: p.actorId, cardNum: cutinInstanceId, effectId: cutinEff.effectId },
+        lingeringSource: lingeringSourceOf(p.actorId, cutinInstanceId, cutinEff.effectId, result),
         // 🆕2026-12-08（バグ報告 `8c33e3e3`）＝スペルを使った側に「相手が何を使ったか」を見せる。
         cutinUsed: { card_num: cutinInstanceId, by: p.actorId },
       }));

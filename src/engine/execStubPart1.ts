@@ -22,9 +22,9 @@ import {
   resolveHandCardPick, handCardPickLabel, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
- addVirusJust, doneFailed} from './execUtils';
+ addVirusJust, doneFailed, withAbilitySource, zoneAt} from './execUtils';
 import { withGrantedEffect } from './grantedStore';
-import { gainedStub, keySlotCardNums, bumpStack, collectForcePlaceFrontZones } from './effectEngine';
+import { gainedStub, keySlotCardNums, bumpStack, collectForcePlaceFrontZones, cardHasAbilityIcon } from './effectEngine';
 import { swapSigniZones } from './signiZoneMove';
 import { lrigDeckCardsOf } from './resonaZone';
 import { removeKeyToLrigTrash } from '../screens/battle/keyZone';
@@ -115,7 +115,7 @@ function removeOppVirusChoosing(ctx: ExecCtx, n: number, removedSoFar = 0, final
     const top = ctx.otherState.field.signi[z]?.at(-1);
     const name = top ? (cardOf(ctx.cardMap, top)?.CardName ?? top) : 'シグニなし';
     return {
-      id: `remove_virus_zone_${z}`,
+      id: `remove_virus_zone_${z}`, ...zoneAt('opponent', z),
       label: `相手のゾーン${z + 1}（${name}）の【ウィルス】を取り除く（残り${virusArr[z]}つ）`,
       action: ({ type: 'SEQUENCE', steps: [
         ({ type: 'STUB', id: 'INTERNAL_REMOVE_VIRUS_AT_ZONE', value: z } as StubAction) as EffectAction,
@@ -997,7 +997,7 @@ export function execStubPart1(
       const options = zonesWithCharm.map(z => {
         const charm = c.ownerState.field.signi_charms![z]!;
         return {
-          id: `charm_pick_${z}`,
+          id: `charm_pick_${z}`, ...zoneAt('self', z),
           label: `ゾーン${z + 1}の【チャーム】《${cardOf(c.cardMap, charm)?.CardName ?? charm}》をトラッシュに置く`,
           action: ({ type: 'STUB', id: 'INTERNAL_PAY_CHARM_PICK', value: z, charmTotal: total, charmVariable: variable, charmMovedSoFar: movedSoFar } as StubAction) as EffectAction,
           available: true,
@@ -1484,16 +1484,31 @@ export function execStubPart1(
     const pendingDCN: PendingInteractionDef = { type: 'CHOOSE', options: optsDCN, count: 1, nameDeclare: true };
     return needsInteraction(addLog(ctx, 'カード名を宣言（手札のカード名から選択）'), pendingDCN);
   }
+  // INTERNAL_RESTORE_ABILITY_SOURCE: 別カードの能力を発動し終えたので、残りの手順は元の効果として解決する
+  if (stub.id === 'INTERNAL_RESTORE_ABILITY_SOURCE') {
+    const r = (stub as StubAction & { restoreSource: { inner: EffectAction; sourceCardNum?: string; sourceEffectId?: string; abilitySource?: ExecCtx['abilitySource'] } }).restoreSource;
+    return exec(r.inner, { ...ctx, sourceCardNum: r.sourceCardNum, sourceEffectId: r.sourceEffectId, abilitySource: r.abilitySource,
+      lastAbilitySource: ctx.abilitySource ?? ctx.lastAbilitySource });
+  }
   // INTERNAL_DECLARE_DECK_TOP_ICON: 宣言後にデッキの一番上を公開し、外れていたら帰結を実行する（§6.4 O-4）。
   // ⚠公開しても**デッキの順番は変えない**（原文は「公開する」だけで移動を書いていない）。
   if (stub.id === 'INTERNAL_DECLARE_DECK_TOP_ICON') {
     const specDDT = stub.deckTopIcon;
     if (!specDDT) return done(addLog(ctx, 'デッキトップ宣言：宣言内容が取れない'));
+    // 🔴2026-12-22（報告 d5275885）＝ここだけ山札を直接めくっており、《WX16-004》の「公開する場合、代わりに3枚見て並べ替えてから公開する」が
+    //   掛からなかった。置換中は `REVEAL_DECK_TOP`（置換の入口）を先に通してから答え合わせをする（`HOLOGRAPH_TOKEN_REVEAL_NEGATE` と同じ形）。
+    if (!specDDT.revealed && specDDT.deckOwner === 'self'
+      && ctx.ownerState.holograph_reveal_replace_this_turn && ctx.ownerState.is_holograph_this_effect) {
+      return exec({ type: 'SEQUENCE', steps: [
+        { type: 'REVEAL_DECK_TOP', owner: 'self', count: 1 },
+        { ...stub, deckTopIcon: { ...specDDT, revealed: true } },
+      ] } as EffectAction, ctx);
+    }
     const stDDT = ownerState(specDDT.deckOwner, ctx);
     const topDDT = stDDT.deck[0];
     if (!topDDT) return done(addLog(ctx, 'デッキが空で公開できない'));
     const cardDDT = cardOf(ctx.cardMap, topDDT);
-    const actualDDT = (cardDDT?.EffectText ?? '').includes(`《${specDDT.icon}アイコン》：`);
+    const actualDDT = !!cardDDT && cardHasAbilityIcon(cardDDT, specDDT.icon);
     const declaredDDT = stub.value === 1;
     const loggedDDT = addLog(ctx,
       `公開: ${cardDDT?.CardName ?? topDDT}（《${specDDT.icon}アイコン》${actualDDT ? 'あり' : 'なし'}）`
@@ -2005,7 +2020,7 @@ export function execStubPart1(
     const mainEncoreEff = encoreEffs.find(e => e.effectType === 'ACTIVATED');
     if (!mainEncoreEff) return done(addLog(ctx, `アンコール：${encoreCard.CardName}に起動効果なし`));
     return exec(mainEncoreEff.action,
-      addLog({ ...ctx, sourceCardNum: encoreCN }, `${encoreCard.CardName}をアンコール（コストなし）`));
+      addLog(withAbilitySource(ctx, { cardNum: encoreCN, effectId: mainEncoreEff.effectId, asSource: true }), `${encoreCard.CardName}をアンコール（コストなし）`));
   }
   // 対戦相手のライフクロス上を見る（複数枚パターン対応）
   // REVEAL_EACH_PLAYER_DECK_TOP（§6.4 O-35・続き530）＝「各プレイヤーは自分のデッキの一番上のカードを公開する」。
@@ -2309,7 +2324,7 @@ export function execStubPart1(
         return done(addLog({ ...ctx, lastProcessedCount: removedSoFar }, `ウイルス除去完了（${removedSoFar}つ）`));
       }
       const options = availableZones.map(zone => ({
-        id: `remove_virus_any_${zone}`,
+        id: `remove_virus_any_${zone}`, ...zoneAt('opponent', zone),
         label: `ゾーン${zone + 1}の【ウィルス】を1つ取り除く`,
         action: ({ type: 'SEQUENCE', steps: [
           ({ type: 'STUB', id: 'INTERNAL_REMOVE_VIRUS_AT_ZONE', value: zone } as StubAction) as EffectAction,
@@ -3642,7 +3657,7 @@ export function execStubPart1(
     const queuedUOS = queueEffectSpellUse(ctx, cnUOS, true);
     if (queuedUOS) return declareQueuedSpellModes(queuedUOS, exec);   // 🆕§5.3 `O-581`＝モードは使用宣言時に選ぶ
     // 🆕2026-12-04＝効果で相手のスペルを使った記録（使用回数・「対戦相手のスペルを使用したとき」）。
-    return exec(mainUOS.action, addLog(recordEffectSpellUse(ctxUOS, cnUOS, true), `${cardUOS?.CardName ?? cnUOS}をコストなし・限定条件無視で使用（相手トラッシュへ）`));
+    return exec(mainUOS.action, addLog(recordEffectSpellUse(withAbilitySource(ctxUOS, { cardNum: cnUOS, effectId: mainUOS.effectId, asSource: true }), cnUOS, true), `${cardUOS?.CardName ?? cnUOS}をコストなし・限定条件無視で使用（相手トラッシュへ）`));
   }
   // INTERNAL_OPP_SPELL_TO_TRASH: 使用しなかった公開スペルを対戦相手のトラッシュへ（WX04-015）
   if (stub.id === 'INTERNAL_OPP_SPELL_TO_TRASH') {
@@ -3673,7 +3688,7 @@ export function execStubPart1(
       const paidSF = [...ctx.ownerState.trash].reverse().find(cn => songIconEffectOf(ctx, cn));
       if (!paidSF) return done(addLog(ctx, '歌のカケラ：コストでトラッシュに置いたカードが見つからない'));
       const paidEffSF = songIconEffectOf(ctx, paidSF)!;
-      return exec(paidEffSF.action, addLog({ ...ctx, sourceCardNum: lrigCardNumSF },
+      return exec(paidEffSF.action, addLog(withAbilitySource({ ...ctx, sourceCardNum: lrigCardNumSF }, { cardNum: paidSF, effectId: paidEffSF.effectId }),
         `【歌のカケラ】発動（${cardOf(ctx.cardMap, paidSF)?.CardName ?? paidSF}）：コストでトラッシュに置いたカード`));
     }
     const songCardsInEnergy = ctx.ownerState.energy.filter(cn => songIconEffectOf(ctx, cn));
@@ -3701,7 +3716,7 @@ export function execStubPart1(
     const songEff = songIconEffectOf(ctx, songCard);
     if (songEff) {
       // sourceCardNum をルリグのCardNumに設定（ルリグ効果として扱うため）
-      const songCtx = { ...ctx, ownerState: newOwnerSF, sourceCardNum: lrigCardNumSF };
+      const songCtx = withAbilitySource({ ...ctx, ownerState: newOwnerSF, sourceCardNum: lrigCardNumSF }, { cardNum: songCard, effectId: songEff.effectId });
       return exec(songEff.action, addLog(songCtx, `【歌のカケラ】発動（${songCardData?.CardName ?? songCard}）：ルリグ効果として処理`));
     }
     return done(addLog({ ...ctx, ownerState: newOwnerSF }, `歌のカケラ（${songCardData?.CardName ?? songCard}）：効果なし`));
@@ -3721,7 +3736,7 @@ export function execStubPart1(
     const songEffISF = songIconEffectOf(ctx, selectedSF);
     if (songEffISF) {
       // sourceCardNum をルリグのCardNumに設定（ルリグ効果として扱うため）
-      const songCtxISF = { ...ctx, ownerState: newOwnerISF, sourceCardNum: lrigCardNumISF };
+      const songCtxISF = withAbilitySource({ ...ctx, ownerState: newOwnerISF, sourceCardNum: lrigCardNumISF }, { cardNum: selectedSF, effectId: songEffISF.effectId });
       return exec(songEffISF.action, addLog(songCtxISF, `【歌のカケラ】発動（${songCardDataISF?.CardName ?? selectedSF}）：ルリグ効果として処理`));
     }
     return done(addLog({ ...ctx, ownerState: newOwnerISF }, `歌のカケラ（${songCardDataISF?.CardName ?? selectedSF}）：効果なし`));
@@ -4681,7 +4696,7 @@ export function execStubPart1(
       const rest = restTrash.join(',');
       const encoded = rest ? `${firstTrash}:${zi}:${rest}` : `${firstTrash}:${zi}`;
       return {
-        id: `zone_${zi}`,
+        id: `zone_${zi}`, ...zoneAt('self', zi),
         label: `${cardOf(ctx.cardMap, top)?.CardName ?? top}の下（${zi === 3 ? 'チアゾーン' : `ゾーン${zi + 1}`}）`,
         action: { type: 'STUB', id: 'INTERNAL_TSU_DO_PLACE', value: encoded,
           ...(specTSU ? { trashUnderPlace: specTSU } : {}) } as StubAction as EffectAction,
@@ -5013,13 +5028,13 @@ export function execStubPart1(
     if (emptyZones.length === 0 && swapZones.length === 0) return done(addLog(ctx, 'ゾーン移動：空きゾーンなし'));
     const moveOptions = [
       ...emptyZones.map(zi => ({
-        id: `zone_${zi}`,
+        id: `zone_${zi}`, ...zoneAt('self', zi),
         label: `ゾーン${zi + 1}に移動`,
         action: ({ type: 'STUB', id: 'INTERNAL_MOVE_TO_ZONE', value: zi } as StubAction) as EffectAction,
         available: true,
       })),
       ...swapZones.map(zi => ({
-        id: `swap_${zi}`,
+        id: `swap_${zi}`, ...zoneAt('self', zi),
         label: `ゾーン${zi + 1}のシグニと入れ替える`,
         action: ({ type: 'STUB', id: 'INTERNAL_MOVE_TO_ZONE', value: zi, moveSelfZone: { allowSwap: true } } as StubAction) as EffectAction,
         available: true,
