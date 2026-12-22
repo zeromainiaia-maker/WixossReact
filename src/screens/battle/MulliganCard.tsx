@@ -4,6 +4,7 @@ import { getCardNum } from '../../engine/effectExecutor';
 import { C } from '../../components/BoardComponents';
 import { MisprintBadge } from '../../components/Misprint';
 import { CardThumb } from './modals/CardThumb';
+import { CARD_SIZE } from './cardSizes';
 
 export function MulliganCard({ cardNum, cards, selected, onToggle }: {
   cardNum: string;
@@ -15,7 +16,7 @@ export function MulliganCard({ cardNum, cards, selected, onToggle }: {
   return (
     <div data-testid="mulligan-card" onClick={onToggle} onContextMenu={e => e.preventDefault()}
       style={{
-        width: 90, height: 126, position: 'relative', flexShrink: 0, borderRadius: 6,
+        ...CARD_SIZE.mulligan, position: 'relative', flexShrink: 0, borderRadius: 6,
         overflow: 'hidden', userSelect: 'none', touchAction: 'manipulation', boxSizing: 'border-box',
         border: selected ? C.borderMulliganSel : C.borderMulligan,
         cursor: 'pointer',

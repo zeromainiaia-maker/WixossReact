@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import { CardThumb } from './CardThumb';
+import { CARD_SIZE } from '../cardSizes';
 
 export function ModalTitle({ children, color = C.textSub }: { children: ReactNode; color?: string }) {
   return <p style={{ color, fontSize: 15, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>{children}</p>;
@@ -13,7 +14,7 @@ export function ModalTitle({ children, color = C.textSub }: { children: ReactNod
 export function ModalCardHead({ card, children }: { card: CardData; children?: ReactNode }) {
   return (
     <div style={{ display: 'flex', gap: 12, alignItems: 'center', textAlign: 'left' }}>
-      <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
+      <CardThumb card={card} tapZoom style={{ ...CARD_SIZE.pick, borderRadius: 4, flexShrink: 0 }} />
       <div style={{ minWidth: 0 }}>
         <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
         {children}

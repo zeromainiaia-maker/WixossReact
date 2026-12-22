@@ -7,6 +7,7 @@ import { C } from '../../../components/BoardComponents';
 import { canCardGuard, guardAlternativeClassCandidates, guardableHandIndices } from '../guard';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { CARD_SIZE } from '../cardSizes';
 
 interface GuardResponseDialogProps {
   ctx: BattleModalCtx;
@@ -224,7 +225,7 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
                             backgroundColor: loading ? C.disabled : C.bgButton,
                             cursor: loading ? 'default' : 'pointer', textAlign: 'left' }}>
                           {card && (
-                            <CardThumb card={card} style={{ width: 44, height: 62, borderRadius: 4, flexShrink: 0 }} />
+                            <CardThumb card={card} style={{ ...CARD_SIZE.list, borderRadius: 4, flexShrink: 0 }} />
                           )}
                           <div>
                             <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>

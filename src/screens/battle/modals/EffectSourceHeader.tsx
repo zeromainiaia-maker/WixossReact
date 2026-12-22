@@ -4,6 +4,7 @@ import { C } from '../../../components/BoardComponents';
 import type { CardData, PendingEffect } from '../../../types';
 import { effectSourceInfo } from '../effectSourceInfo';
 import { CardThumb } from './CardThumb';
+import { CARD_SIZE } from '../cardSizes';
 
 interface Props {
   pe: Pick<PendingEffect, 'sourcePlayerId' | 'respondPlayerId' | 'sourceCardNum' | 'effectId' | 'abilitySource'>;
@@ -24,7 +25,7 @@ export function EffectSourceHeader({ pe, viewerId, cardMap, title }: Props) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         {info.card && (
           <CardThumb card={info.card} tapZoom
-            style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0, border: `1px solid ${ownerColor}` }} />
+            style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0, border: `1px solid ${ownerColor}` }} />
         )}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
           <span data-testid="effect-source-heading" style={{ color: ownerColor, fontSize: 13, fontWeight: 'bold' }}>{info.heading}</span>

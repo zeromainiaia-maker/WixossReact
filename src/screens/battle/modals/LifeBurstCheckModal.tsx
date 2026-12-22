@@ -6,6 +6,7 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { lifeBurstSuppressedByTurnFlag } from '../lifeBurstSuppress';
 import { confirmColor } from '../pickStyle';
+import { CARD_SIZE } from '../cardSizes';
 
 interface LifeBurstCheckModalProps {
   ctx: BattleModalCtx;
@@ -68,13 +69,13 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                       }}>
                         {card ? (
                           <>
-                            <CardThumb card={card} tapZoom style={{ width: 72, height: 100, borderRadius: 6, boxShadow: hasBurst ? `0 0 12px ${C.accent}` : 'none' }} />
+                            <CardThumb card={card} tapZoom style={{ ...CARD_SIZE.life, borderRadius: 6, boxShadow: hasBurst ? `0 0 12px ${C.accent}` : 'none' }} />
                             <p style={{ color: C.textSub, fontSize: 11, fontWeight: 'bold', margin: 0 }}>
                               {card.CardName}
                             </p>
                           </>
                         ) : (
-                          <div style={{ width: 72, height: 100, backgroundColor: C.bgButton, borderRadius: 6 }} />
+                          <div style={{ ...CARD_SIZE.life, backgroundColor: C.bgButton, borderRadius: 6 }} />
                         )}
                         {hasBurst && !burstSuppressed ? (
                           <>
@@ -150,13 +151,13 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                   </p>
                   {checkCard ? (
                     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-                      <CardThumb card={checkCard} tapZoom style={{ width: 80, height: 112, borderRadius: 6, boxShadow: hasBurst ? `0 0 14px ${C.accent}` : 'none' }} />
+                      <CardThumb card={checkCard} tapZoom style={{ ...CARD_SIZE.life, borderRadius: 6, boxShadow: hasBurst ? `0 0 14px ${C.accent}` : 'none' }} />
                       <p style={{ color: C.textSub, fontSize: 13, fontWeight: 'bold', margin: 0 }}>
                         {checkCard.CardName}
                       </p>
                     </div>
                   ) : (
-                    <div style={{ width: 80, height: 112, backgroundColor: C.bgButton, borderRadius: 6, margin: '0 auto' }} />
+                    <div style={{ ...CARD_SIZE.life, backgroundColor: C.bgButton, borderRadius: 6, margin: '0 auto' }} />
                   )}
                   <p style={{ color: hasBurst ? C.accent : C.textFaint, fontSize: 13, fontWeight: 'bold', margin: 0 }}>
                     {hasBurst ? 'ライフバーストあり' : 'ライフバーストなし'}

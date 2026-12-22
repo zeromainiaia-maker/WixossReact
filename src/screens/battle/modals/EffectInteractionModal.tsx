@@ -22,6 +22,7 @@ import { CardThumb } from './CardThumb';
 import { PICK_SIZE, confirmColor, effectPickKind, pickBorder, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
 import { MODAL_BUTTONS, MODAL_CONFIRM } from './ModalParts';
+import { CARD_SIZE } from '../cardSizes';
 
 const DEFAULT_SEARCH_THEN_ACTION: EffectAction = { type: 'ADD_TO_HAND', owner: 'self' };
 
@@ -95,8 +96,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     : inter.cards.map((num, i) => {
                         const card = battleCardMap.get(num);
                         return (
-                          <div key={i} style={{ width: 60, borderRadius: 4, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.15)' }}>
-                            <CardThumb card={card} alt={card?.CardName ?? num} tapZoom style={{ width: '100%', aspectRatio: '3/4' }} />
+                          <div key={i} style={{ width: CARD_SIZE.pick.width, borderRadius: 4, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.15)' }}>
+                            <CardThumb card={card} alt={card?.CardName ?? num} tapZoom style={CARD_SIZE.pick} />
                             <div style={{ backgroundColor: 'rgba(0,0,0,0.6)', textAlign: 'center', padding: '1px 2px' }}>
                               <span style={{ fontSize: 8, color: '#fff' }}>{card?.CardName ?? num}</span>
                             </div>
@@ -949,7 +950,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         opacity: isTrashed ? 0.45 : 1 }}>
                         <span style={{ color: isSplit ? (isBottom ? C.textDim : C.success) : C.textDim, fontSize: 11, width: 16 }}>
                           {isTrashed ? '×' : isSplit ? (isBottom ? '下' : '上') : i + 1}</span>
-                        <CardThumb card={c} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0, filter: isTrashed || isBottom ? 'grayscale(1)' : 'none' }} />
+                        <CardThumb card={c} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0, filter: isTrashed || isBottom ? 'grayscale(1)' : 'none' }} />
                         <span style={{ color: C.textSub, fontSize: 12, flex: 1,
                           textDecoration: isTrashed ? 'line-through' : 'none' }}>{c?.CardName ?? cardNum}</span>
                         {isSplit && (
@@ -1017,7 +1018,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {sourceHeader()}
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                  <CardThumb card={placeCard} tapZoom style={{ width: 60, height: 84, borderRadius: 6 }} />
+                  <CardThumb card={placeCard} tapZoom style={{ ...CARD_SIZE.pick, borderRadius: 6 }} />
                   <p style={{ color: C.text, fontSize: 13, margin: 0 }}>
                     {placeCard?.CardName ?? inter.cardNum}
                   </p>
@@ -1227,7 +1228,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     const c = occ ? cardOf(battleCardMap, occ) : undefined;
                     return (
                       <div key={zi} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
-                        <div style={{ width: 52, height: 73, borderRadius: 4, border: C.borderCard,
+                        <div style={{ ...CARD_SIZE.pick, borderRadius: 4, border: C.borderCard,
                           backgroundColor: C.bgButton, overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                           {c ? <CardThumb card={c} tapZoom style={{ width: '100%', height: '100%' }} />
                              : <span style={{ fontSize: 9, color: C.textFaint }}>空き</span>}
@@ -1244,7 +1245,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     const curZone = rearrangeSlots.indexOf(n);
                     return (
                       <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <CardThumb card={c} tapZoom style={{ width: 34, height: 48, borderRadius: 3, flexShrink: 0 }} />
+                        <CardThumb card={c} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
                         <span style={{ flex: 1, fontSize: 11, color: C.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c?.CardName ?? n}</span>
                         {zoneOrder(mineRS).map(z => (
                           <button key={z} data-testid={`rearrange-zone-${z}`} aria-label={`${c?.CardName ?? n}を${zoneName(z, mineRS)}へ`} onClick={() => assignZoneRS(n, z)} disabled={loading}
@@ -1298,7 +1299,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {sourceHeader()}
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                  <CardThumb card={placeCardSSZ} tapZoom style={{ width: 60, height: 84, borderRadius: 6 }} />
+                  <CardThumb card={placeCardSSZ} tapZoom style={{ ...CARD_SIZE.pick, borderRadius: 6 }} />
                   <p style={{ color: C.text, fontSize: 13, margin: 0 }}>
                     {placeCardSSZ?.CardName ?? inter.cardNum}
                   </p>

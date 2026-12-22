@@ -4,11 +4,12 @@
  */
 import type { CSSProperties } from 'react';
 import { C } from '../../components/BoardComponents';
+import { CARD_SIZE } from './cardSizes';
 
 export type PickKind = 'pay' | 'pick';
 
 /** 選ぶカードの大きさ（ゾーンのタイルの画像と同じ）。 */
-export const PICK_SIZE = { width: 56, height: 78 } as const;
+export const PICK_SIZE = CARD_SIZE.pick;
 
 export const PICK_COLOR: Record<PickKind, string> = { pay: '#f44336', pick: C.success };
 /** 選択中のカードにかける膜・選択中のボタンの地。 */

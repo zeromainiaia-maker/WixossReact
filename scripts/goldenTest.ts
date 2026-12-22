@@ -280,6 +280,7 @@ import { collectEnergyPowerTriggers } from '../src/screens/battle/controller/ene
 import { collectOnAcceTriggers } from '../src/screens/battle/controller/acceTriggers';
 import { clearNextTurnPlayerState } from '../src/screens/battle/nextTurnPlayer';
 import { displaySourceOf, resumeSourceCtx } from '../src/screens/battle/abilitySourceOf';
+import { CARD_SIZE } from '../src/screens/battle/cardSizes';
 import { backdropCancel } from '../src/screens/battle/modalBackdrop';
 import { effectPickKind } from '../src/screens/battle/pickStyle';
 import { zoneChoiceLayout, zoneChoiceTexts, zoneChoiceView, zoneName, zoneOrder } from '../src/screens/battle/zoneChoiceLayout';
@@ -108602,6 +108603,15 @@ test('2026-12-22 窓の外を押したらキャンセル・戻ると同じ（中
   const bad = fs.readdirSync(dir).filter(f => f.endsWith('.tsx') && !/^(ModalParts|EndConfirmModal|DebugActionsModal)\.tsx$/.test(f)
     && /^\s*(← ?)?(キャンセル|戻る)(（[^）]*）)?\s*$/m.test(fs.readFileSync(join(dir, f), 'utf8')));
   eq(bad.join(), '', '`CancelButton` を使う');
+});
+
+test('2026-12-23 対戦中の窓のカード画像は `CARD_SIZE` の5種類だけ（大きさを直接書かない）', () => {
+  eq(Object.values(CARD_SIZE).map(s => `${s.width}x${s.height}`).join(), '36x50,44x62,56x78,80x112,90x126', '5種類');
+  const dir = join(root, 'src/screens/battle');
+  const files = [...fs.readdirSync(dir), ...fs.readdirSync(join(dir, 'modals')).map(f => `modals/${f}`)].filter(f => f.endsWith('.tsx'));
+  const bad = files.flatMap(f => [...fs.readFileSync(join(dir, f), 'utf8').matchAll(/width: (\d+),\s*height: (\d+)/g)]
+    .filter(m => +m[1] >= 30 && +m[2] / +m[1] > 1.25 && +m[2] / +m[1] < 1.6).map(m => `${f} ${m[1]}x${m[2]}`));
+  eq(bad.join(), '', '`CARD_SIZE` を使う');
 });
 
 test('2026-12-22 カードを選ぶ色は2つだけ（払う・捨てる＝赤／それ以外＝緑）・画面ごとに書かない', () => {

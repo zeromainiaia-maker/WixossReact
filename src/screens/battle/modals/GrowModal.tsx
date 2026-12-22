@@ -14,6 +14,7 @@ import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
 import { backdropCancel } from '../modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
+import { CARD_SIZE } from '../cardSizes';
 
 interface GrowModalProps {
   ctx: BattleModalCtx;
@@ -127,7 +128,7 @@ export function GrowModal(p: GrowModalProps) {
                           backgroundColor: canAfford ? C.bgButton : C.bgButtonDark,
                           cursor: (loading || !canAfford) ? 'default' : 'pointer',
                           opacity: canAfford ? 1 : 0.5, textAlign: 'left' }}>
-                        <CardThumb card={card} style={{ width: 44, height: 62, borderRadius: 4, flexShrink: 0 }} />
+                        <CardThumb card={card} style={{ ...CARD_SIZE.list, borderRadius: 4, flexShrink: 0 }} />
                         <div>
                           <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>
                             {card.CardName}

@@ -5,6 +5,7 @@ import { C } from '../../../components/BoardComponents';
 import { abilityTextOfSource } from '../effectSourceInfo';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { CARD_SIZE } from '../cardSizes';
 
 interface StackOrderModalProps {
   ctx: BattleModalCtx;
@@ -67,7 +68,7 @@ export function StackOrderModal(p: StackOrderModalProps) {
                   {idx + 1}
                 </span>
                 {card && (
-                  <CardThumb card={card} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
+                  <CardThumb card={card} tapZoom style={{ ...CARD_SIZE.row, borderRadius: 3, flexShrink: 0 }} />
                 )}
                 <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
                   <span style={{ color: C.text, fontSize: 12 }}>{entry.label}</span>

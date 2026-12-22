@@ -17,6 +17,7 @@ import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle
 import { PickMark } from './PickMark';
 import { backdropCancel } from '../modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
+import { CARD_SIZE } from '../cardSizes';
 
 // ベット宣言（タスク12(lxxxiv)）＝カットイン窓でもアーツ経路（ArtsModal）と同じベット枝を出す。
 // 対象は lrig_deck 由来＝アーツ本体のみ（場のルリグ/シグニの【起】は原文にベットを持たない）。
@@ -144,7 +145,7 @@ export function CutinModal(p: CutinModalProps) {
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10,
                         padding: '8px 12px', borderRadius: 8, border: C.borderUI,
                         backgroundColor: C.bgButton }}>
-                        <CardThumb card={spellCard} tapZoom style={{ width: 44, height: 62, borderRadius: 4, flexShrink: 0 }} />
+                        <CardThumb card={spellCard} tapZoom style={{ ...CARD_SIZE.list, borderRadius: 4, flexShrink: 0 }} />
                         <div>
                           <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>{spellCard.CardName}</p>
                           <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>{spellCard.Timing}</p>
@@ -164,7 +165,7 @@ export function CutinModal(p: CutinModalProps) {
                                   style={{ display: 'flex', alignItems: 'center', gap: 10,
                                     padding: '8px 12px', borderRadius: 8, border: C.borderUI,
                                     backgroundColor: C.bgButton, color: C.text, cursor: loading ? 'default' : 'pointer' }}>
-                                  <CardThumb card={candidate.card} style={{ width: 44, height: 62, borderRadius: 4, flexShrink: 0 }} />
+                                  <CardThumb card={candidate.card} style={{ ...CARD_SIZE.list, borderRadius: 4, flexShrink: 0 }} />
                                   <div>
                                     <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>{candidate.card.CardName}</p>
                                     <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>出現条件を支払いレゾナ召喚</p>
@@ -230,7 +231,7 @@ export function CutinModal(p: CutinModalProps) {
                                   backgroundColor: canAfford ? C.bgButton : C.bgButtonDark,
                                   cursor: (loading || !canAfford) ? 'default' : 'pointer',
                                   opacity: canAfford ? 1 : 0.5, textAlign: 'left' }}>
-                                <CardThumb card={candidate.card} style={{ width: 44, height: 62, borderRadius: 4, flexShrink: 0 }} />
+                                <CardThumb card={candidate.card} style={{ ...CARD_SIZE.list, borderRadius: 4, flexShrink: 0 }} />
                                 <div>
                                   <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>{candidate.card.CardName}</p>
                                   <p style={{ color: C.textDim, fontSize: 11, margin: '0 0 2px' }}>コスト: {costLabel}</p>
