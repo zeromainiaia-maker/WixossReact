@@ -6,6 +6,7 @@ import { APP_VERSION } from '../version';
 import { MayuRoomModal } from './MayuRoomModal';
 import { BattleSettingsModal } from './BattleSettingsModal';
 import { ScreenBugReportDialog } from './ScreenBugReportDialog';
+import { playerNameOf } from '../utils/accountName';
 import { bottomOffset } from '../utils/screenPadding';
 
 interface Props {
@@ -37,7 +38,7 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
   const [showBugReport, setShowBugReport] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const username = user.user_metadata?.username ?? user.email ?? 'プレイヤー';
+  const username = playerNameOf(user);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -105,7 +106,7 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
               繭の部屋（禁止・制限カード）
             </button>
             <button data-testid="start-battle-settings" onClick={() => { setShowMenu(false); setShowBattleSettings(true); }} style={menuItem('#9fd0ff')}>
-              対戦設定
+              ゲーム設定
             </button>
             {/* 🆕2026-12-05（ユーザー要望）＝スタート画面からの報告（盤面の無い報告＝`ScreenBugReportDialog`）。2026-12-06＝要望も受け付ける。 */}
             <button data-testid="start-bug-report" onClick={() => { setShowMenu(false); setShowBugReport(true); }} style={menuItem('#ff9b9b')}>
@@ -149,7 +150,7 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
         </div>
       )}
       {showBugReport && <ScreenBugReportDialog screen="START" onClose={() => setShowBugReport(false)} />}
-      {showBattleSettings && <BattleSettingsModal onClose={() => setShowBattleSettings(false)} />}
+      {showBattleSettings && <BattleSettingsModal user={user} onClose={() => setShowBattleSettings(false)} />}
       {showMayuRoom && <MayuRoomModal cards={cards} variantCards={variantCards} onClose={() => setShowMayuRoom(false)} />}
 
       <p style={{ position: 'absolute', bottom: bottomOffset(36), right: 20, fontSize: 12, color: '#555', margin: 0 }}>

@@ -3,13 +3,7 @@ import { useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { APP_VERSION } from '../version';
 import { SIGNUP_ENABLED } from '../config/signup';
-
-const toFakeEmail = (username: string): string => {
-  const bytes = new TextEncoder().encode(username.trim());
-  const binary = Array.from(bytes, b => String.fromCharCode(b)).join('');
-  const base64 = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
-  return `${base64}@wixoss.game`;
-};
+import { toFakeEmail } from '../utils/accountName';
 
 function toJapaneseAuthError(message: string): string {
   const m = message.toLowerCase();

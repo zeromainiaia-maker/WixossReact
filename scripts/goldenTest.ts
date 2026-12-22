@@ -167,6 +167,7 @@ import { collectInfectedNoUpZones } from '../src/engine/effectEngine';
 import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates, declareNameCards } from '../src/screens/battle/declareNameCandidates';
 import { parseBattleSettings, ICON_LABEL_OPTIONS as ICON_LABEL_OPTIONS1221 } from '../src/utils/battleSettings';
+import { loginNameOf, normalizePlayerName, playerNameOf, renameData, toFakeEmail } from '../src/utils/accountName';
 import { boardCardTransform, downsToLeft } from '../src/utils/boardCardRotation';
 import { normalizeCardNameQuery, setCardTexts, shownCardText } from '../src/utils/cardTexts';
 import { declareNameIntentOf, pickCpuDeclaredName } from '../src/screens/battle/cpuDeclareName';
@@ -102379,6 +102380,20 @@ test('2026-09-28 報告 f51afd57＝チアゾーンのカードを手動で手札
   const src = battleScreenSource();
   ok(!/getMyFreeZoneActions[\s\S]{0,300}label: '(手札に戻す|トラッシュへ)'/.test(src), '🔴フリーゾーンの手動操作が残っている');
   ok(src.includes('cheerCardOf(my) === cardNum ? getMySigniZoneActions(CHEER_ZONE) : []'), '🔴チアゾーンのシグニに【起】のボタンが出ない（O-538 段階2）');
+});
+
+// ── 2026-12-22 プレイヤー名の変更（ゲーム設定）──
+test('2026-12-22 プレイヤー名＝変えてもログイン用の名前は残る（2回変えても）・名前の整え方', () => {
+  const u0 = { email: toFakeEmail('カルカ'), user_metadata: { username: 'カルカ' } };
+  const u1 = { ...u0, user_metadata: renameData(u0, 'A') };
+  const u2 = { ...u0, user_metadata: renameData(u1, 'B') };
+  eq(loginNameOf(u0), 'カルカ', '変える前');
+  eq(playerNameOf(u2), 'B', '表示名は最後に付けた名前');
+  eq(loginNameOf(u2), 'カルカ', 'ログイン名は最初のまま');
+  eq(normalizePlayerName('  名\u200b前\n '), '名前', '見えない文字と前後の空白を落とす');
+  eq(normalizePlayerName(' \u200b '), null, '空は不可');
+  eq(normalizePlayerName('あ'.repeat(21)), null, '21文字は不可');
+  eq(normalizePlayerName('😀'.repeat(20)), '😀'.repeat(20), '20文字まで可（絵文字も1文字）');
 });
 
 // ── 2026-12-21 対戦設定（ログの行数・相手のカードの反転表示）──

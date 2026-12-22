@@ -1,11 +1,56 @@
-// 🆕2026-12-21（ユーザー要望）＝スタート画面の右上のメニューから開く「対戦設定」。変えたらその場で保存する。
+// 🆕2026-12-21（ユーザー要望）＝スタート画面の右上のメニューから開く「ゲーム設定」（2026-12-22 に「対戦設定」から改名）。
+//   表示の設定は変えたらその場で端末に保存・プレイヤー名だけはアカウントに保存（「変更」を押したとき）。
 import { useState } from 'react';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from '../supabaseClient';
+import { loginNameOf, normalizePlayerName, playerNameOf, PLAYER_NAME_MAX, renameData } from '../utils/accountName';
 import { ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, LOG_LINES_MAX, LOG_LINES_MIN, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
 
 const note: React.CSSProperties = { margin: 0, fontSize: 11, color: '#888', lineHeight: 1.6 };
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, color: '#ddd', fontSize: 14 };
 
-export function BattleSettingsModal({ onClose }: { onClose: () => void }) {
+/** プレイヤー名の変更（2026-12-22 ユーザー要望）。ログイン用のユーザーネームは変わらない。 */
+function PlayerNameSetting({ user }: { user: User }) {
+  const current = playerNameOf(user);
+  const [input, setInput] = useState(current);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const name = normalizePlayerName(input);
+
+  const save = async () => {
+    if (!name || name === current || saving) return;
+    setSaving(true);
+    setMessage(null);
+    const { error } = await supabase.auth.updateUser({ data: renameData(user, name) });
+    // ⚠オープンマッチの一覧の名前はサーバーがアクセストークンの中の名前から入れる ⇒ 取り直さないと古い名前のまま並ぶ。
+    const refreshed = error ? null : await supabase.auth.refreshSession();
+    setSaving(false);
+    if (error) { setMessage({ ok: false, text: '変更できませんでした。通信状態を確認してもう一度お試しください。' }); return; }
+    setInput(name);
+    setMessage({ ok: true, text: refreshed?.error ? '変更しました。オープンマッチの一覧には、しばらくしてから反映されます。' : '変更しました。' });
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <label htmlFor="setting-player-name" style={{ color: '#ddd', fontSize: 14 }}>プレイヤー名</label>
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input id="setting-player-name" data-testid="setting-player-name" type="text" autoComplete="off" value={input}
+          onChange={e => { setInput(e.target.value); setMessage(null); }}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) void save(); }}
+          style={{ flex: 1, minWidth: 0, padding: '8px 10px', borderRadius: 6, border: '1px solid #444', backgroundColor: '#1a1a2e', color: '#fff', fontSize: 16 }} />
+        <button data-testid="setting-player-name-save" disabled={!name || name === current || saving} onClick={() => void save()}
+          style={{ padding: '0 16px', borderRadius: 6, border: '1px solid #444', backgroundColor: !name || name === current || saving ? '#26262f' : '#007bff', color: !name || name === current || saving ? '#777' : '#fff', fontSize: 13, fontWeight: 'bold' }}>
+          {saving ? '...' : '変更'}
+        </button>
+      </div>
+      {!name && <p style={{ ...note, color: '#ff9b9b' }}>1〜{PLAYER_NAME_MAX}文字で入力してください。</p>}
+      {message && <p data-testid="setting-player-name-message" role="status" style={{ ...note, color: message.ok ? '#8fe08f' : '#ff9b9b' }}>{message.text}</p>}
+      <p style={note}>スタート画面とオープンマッチの一覧に出る名前です。ログインに使うユーザーネームは「<span data-testid="setting-login-name" style={{ color: '#ccc' }}>{loginNameOf(user)}</span>」のまま変わりません。</p>
+    </div>
+  );
+}
+
+export function BattleSettingsModal({ user, onClose }: { user: User; onClose: () => void }) {
   const [settings, setSettings] = useState(readBattleSettings);
   const update = (patch: Partial<BattleSettings>) => {
     const next = { ...settings, ...patch };
@@ -39,11 +84,13 @@ export function BattleSettingsModal({ onClose }: { onClose: () => void }) {
       }}>
         {/* 🆕2026-12-22（ユーザー要望）＝見出しと閉じるボタンはスクロールしても上に残す（枠の上の余白20pxぶん上へずらして貼り付ける・繭の部屋と同じ）。 */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'sticky', top: -20, zIndex: 1, backgroundColor: '#13131c', margin: '-20px -18px -12px', padding: '14px 18px 10px' }}>
-          <p style={{ margin: 0, color: '#fff', fontSize: 16, fontWeight: 'bold' }}>対戦設定</p>
+          <p style={{ margin: 0, color: '#fff', fontSize: 16, fontWeight: 'bold' }}>ゲーム設定</p>
           <button data-testid="battle-settings-close" onClick={onClose} style={{ padding: '6px 14px', fontSize: 12, background: 'transparent', color: '#aaa', border: '1px solid #444', borderRadius: 4, cursor: 'pointer' }}>閉じる</button>
         </div>
-        <div>
-          <p style={note}>この端末の表示だけが変わります。対戦相手の画面には影響しません。</p>
+        <PlayerNameSetting user={user} />
+
+        <div style={{ borderTop: '1px solid #2a2a36', paddingTop: 14 }}>
+          <p style={note}>ここから下は、この端末の表示だけが変わります。対戦相手の画面には影響しません。</p>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

@@ -10,6 +10,7 @@
 //   ⑤ 部屋を消すと一覧から消える／待機の合図が 150 秒止まった部屋も一覧に出ない
 //   ⑦ プライベートマッチも同じ＝初期値・入室時のデッキの絞り込み
 //   ⑧ 対戦を終了すると、終了していない側だけに「ルームが終了されました」が出る（通知を取りこぼしても出る・決着後の「対戦終了」では出ない）
+//   ⑨ ゲーム設定でプレイヤー名を変えると一覧の名前も変わり、ログインは元のユーザーネームのまま
 //   ⑥ 名前はサーバー側で入る・ほかの人は部屋の時刻を書けない
 import { chromium } from '@playwright/test';
 import {
@@ -166,6 +167,39 @@ try {
   await Promise.all([backToStart(H), backToStart(G)]);
   await G.waitForTimeout(500);
   check(!(await notice(H).count()) && !(await notice(G).count()), '⑧ 決着後に両者が「対戦終了」を押したときは出ない');
+
+  // ── プレイヤー名の変更 ──
+  const rename = async (p, name) => {
+    await p.getByTestId('start-menu').click();
+    await p.getByTestId('start-battle-settings').click();
+    await p.getByTestId('setting-player-name').fill(name);
+    await p.getByTestId('setting-player-name-save').click();
+    await p.getByTestId('setting-player-name-message').getByText('変更しました。', { exact: true }).waitFor({ timeout: 15000 });
+    await p.screenshot({ path: `${SHOT}/player-name.png` });
+    const loginName = await p.getByTestId('setting-login-name').innerText();
+    await p.getByTestId('battle-settings-close').click();
+    await p.getByText(`「${name}」でログイン中`).waitFor();
+    return loginName;
+  };
+  const renamed = '改名テスト★';
+  try {
+    check(await rename(H, renamed) === accounts[0].username, '⑨ 設定にログイン用のユーザーネームが出る');
+    await Promise.all([toMode(H), toMode(G)]);
+    await create(['all']);
+    await G.getByTestId('open-room').filter({ hasText: renamed }).waitFor({ timeout: 15000 });
+    check(!(await mine.count()), '⑨ 一覧に新しい名前で出る');
+    await cancel();
+    const again = await open();
+    await login(again, started.url, accounts[0]);
+    await again.getByText(`「${renamed}」でログイン中`).waitFor({ timeout: 15000 });
+    check(true, '⑨ 元のユーザーネームでログインできる');
+    await again.context().close();
+  } finally {
+    const back = await open();
+    await login(back, started.url, accounts[0]);
+    await rename(back, me.name);
+    await back.context().close();
+  }
   await cleanupRooms(H); await cleanupRooms(G);
 } catch (e) {
   console.error('失敗:', e.message);
