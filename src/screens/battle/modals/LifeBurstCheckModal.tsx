@@ -5,6 +5,7 @@ import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { lifeBurstSuppressedByTurnFlag } from '../lifeBurstSuppress';
+import { confirmColor } from '../pickStyle';
 
 interface LifeBurstCheckModalProps {
   ctx: BattleModalCtx;
@@ -83,7 +84,7 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                             <button onClick={() => handleLifeBurstResponse(true, cardNum)}
                               disabled={loading}
                               style={{ width: '100%', padding: '8px 0', borderRadius: 8, border: 'none',
-                                backgroundColor: loading ? C.disabled : C.accent,
+                                backgroundColor: confirmColor(!loading),
                                 color: C.text, fontSize: 12, fontWeight: 'bold',
                                 cursor: loading ? 'default' : 'pointer' }}>
                               ライフバースト発動

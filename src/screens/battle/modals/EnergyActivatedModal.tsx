@@ -8,6 +8,8 @@ import { isEnergyPaymentSelectionValid, energyCostToString, isMultiEna } from '.
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { confirmColor, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface EnergyActivatedModalProps {
   ctx: BattleModalCtx;
@@ -109,9 +111,7 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
                                 if (next.size >= energyTotal) return prev;
                                 next.add(i); return next;
                               })}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #f44336' : isWild ? '1px solid #ffcc00' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                               {c2 ? (
                                 <CardThumb card={c2} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -120,12 +120,7 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -144,7 +139,7 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
                       onClick={() => executeEnergyActivated(pendingEnergyActivated.cardNum, eff, selectedEnergyActivatedCost)}
                       disabled={loading || !canAfford}
                       style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
-                        backgroundColor: (loading || !canAfford) ? C.disabled : '#4caf50',
+                        backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold',
                         cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
                       アクセ発動

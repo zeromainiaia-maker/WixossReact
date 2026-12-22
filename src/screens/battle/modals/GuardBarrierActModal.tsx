@@ -5,6 +5,8 @@ import { C } from '../../../components/BoardComponents';
 import { canCardGuard } from '../guard';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { confirmColor, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface GuardBarrierActModalProps {
   ctx: BattleModalCtx;
@@ -54,10 +56,7 @@ export function GuardBarrierActModal(p: GuardBarrierActModalProps) {
                   <div key={i}
                     onClick={() => isGuard && setSelectedBarrierGuardCard(isSel ? null : i)}
                     onContextMenu={e => e.preventDefault()}
-                    style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
-                      overflow: 'hidden', cursor: isGuard ? 'pointer' : 'default', flexShrink: 0,
-                      border: isSel ? '2px solid #4db6e0' : C.borderCard,
-                      opacity: isGuard ? 1 : 0.3 }}>
+                    style={pickCardStyle({ selected: isSel, enabled: isGuard })}>
                     {c
                       ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                       : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -65,12 +64,7 @@ export function GuardBarrierActModal(p: GuardBarrierActModalProps) {
                           <span style={{ fontSize: 8, color: C.textFaint }}>{num}</span>
                         </div>
                     }
-                    {isSel && (
-                      <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(77,182,224,0.45)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ color: C.text, fontSize: 14, fontWeight: 'bold' }}>✓</span>
-                      </div>
-                    )}
+                    {isSel && <PickMark />}
                   </div>
                 );
               })}
@@ -79,7 +73,7 @@ export function GuardBarrierActModal(p: GuardBarrierActModalProps) {
               onClick={() => selectedBarrierGuardCard !== null && executeGuardBarrierAct(selectedBarrierGuardCard)}
               disabled={loading || selectedBarrierGuardCard === null}
               style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                backgroundColor: selectedBarrierGuardCard !== null ? '#4db6e0' : C.disabled,
+                backgroundColor: confirmColor(selectedBarrierGuardCard !== null),
                 color: C.text, fontSize: 14, fontWeight: 'bold',
                 cursor: (loading || selectedBarrierGuardCard === null) ? 'default' : 'pointer' }}>
               ガードシグニを捨ててバリア付与

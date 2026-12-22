@@ -4,6 +4,7 @@ import { C } from '../../../components/BoardComponents';
 import { attackFieldTrashSelectableZones, lrigAttackFieldTrashSelectableZones } from '../attackFieldTrashCost';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { PICK_SIZE, PICK_TINT, confirmColor, pickBorder } from '../pickStyle';
 
 interface AttackFieldTrashCostModalProps {
   ctx: BattleModalCtx;
@@ -46,10 +47,10 @@ export function AttackFieldTrashCostModal(p: AttackFieldTrashCostModalProps) {
                 else if (next.size < p.payment!.count) next.add(zone);
                 return next;
               })} style={{ padding: 4, borderRadius: 6, cursor: 'pointer',
-                border: selected ? '2px solid #e05050' : C.borderCard,
-                backgroundColor: selected ? 'rgba(224,80,80,0.3)' : C.bgButton }}>
+                border: pickBorder(selected, 'pay'),
+                backgroundColor: selected ? PICK_TINT.pay : C.bgButton }}>
                 {card
-                  ? <CardThumb card={card} style={{ width: 64, height: 90 }} />
+                  ? <CardThumb card={card} style={PICK_SIZE} />
                   : <span style={{ color: C.text }}>{num}</span>}
               </button>
             );
@@ -57,7 +58,7 @@ export function AttackFieldTrashCostModal(p: AttackFieldTrashCostModalProps) {
         </div>
         <button onClick={p.onPay} disabled={loading || p.selectedZones.size !== p.payment.count}
           style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-            backgroundColor: p.selectedZones.size === p.payment.count ? '#e05050' : C.disabled,
+            backgroundColor: confirmColor(p.selectedZones.size === p.payment.count, true),
             color: C.text, fontSize: 14, fontWeight: 'bold' }}>
           {p.payment.count}体をトラッシュに置いてアタックする
         </button>

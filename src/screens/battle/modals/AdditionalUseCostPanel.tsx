@@ -6,6 +6,8 @@ import { cardOf } from '../../../engine/effectExecutor';
 import { C } from '../../../components/BoardComponents';
 import { additionalUseCostRange } from '../additionalUseCost';
 import { CardThumb } from './CardThumb';
+import { pickBorder, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 const KIND_LABEL: Record<AdditionalUseCostSpec['kind'], string> = {
   exceed: 'エクシード（ルリグの下からルリグトラッシュへ）',
@@ -23,7 +25,7 @@ export function AdditionalUseCostPanel(p: {
   const need = p.spec.upTo ? `${p.spec.count}枚まで` : p.spec.atLeast ? `${p.spec.count}枚以上` : `${p.spec.count}枚`;
   return (
     <div data-testid="spell-addcost" style={{ padding: '8px 10px', borderRadius: 8,
-      border: p.value.length > 0 && p.valid ? '2px solid #ff9800' : C.borderUI, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      border: pickBorder(p.value.length > 0 && p.valid, 'pick', C.borderUI), display: 'flex', flexDirection: 'column', gap: 6 }}>
       <p style={{ color: p.valid ? C.text : C.warn, fontSize: 12, margin: 0 }}>
         使用時の追加コスト{p.spec.mandatory ? '（必須）' : '（任意）'}：{KIND_LABEL[p.spec.kind]} {need}　選択 {p.value.length}
         {max < min && '（払えない）'}
@@ -39,17 +41,15 @@ export function AdditionalUseCostPanel(p: {
                 if (p.value.length < max) p.onChange([...p.value, n]);
               }}
               onContextMenu={e => e.preventDefault()}
-              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0, cursor: 'pointer', overflow: 'hidden',
-                border: isSel ? '2px solid #ff9800' : C.borderCard }}>
+              style={pickCardStyle({ selected: isSel })}>
               {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                  : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, fontSize: 7, color: C.textFaint }}>{n}</div>}
-              {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <span style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>✓</span></div>}
+              {isSel && <PickMark />}
             </div>
           );
         })}
       </div>
-      {!p.valid && <p style={{ color: C.warn, fontSize: 10, margin: 0 }}>{p.spec.mandatory ? `${need}選んでください` : `払うなら${need}選んでください（選ばなければ払わずに使う）`}</p>}
+      {!p.valid && <p style={{ color: C.warn, fontSize: 10, margin: 0 }}>{p.spec.mandatory ? `${need}選択してください` : `払うなら${need}選択してください（選ばなければ払わずに使う）`}</p>}
     </div>
   );
 }

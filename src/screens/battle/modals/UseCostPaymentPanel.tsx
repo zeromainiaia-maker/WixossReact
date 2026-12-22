@@ -6,6 +6,8 @@ import type { CardData } from '../../../types';
 import { cardOf } from '../../../engine/effectExecutor';
 import type { UseCostCandidate, UseTimeCostSpec } from '../useTimeCost';
 import { CardThumb } from './CardThumb';
+import { PICK_TINT, pickBorder, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 const SOURCE_LABEL: Record<UseTimeCostSpec['source'], string> = {
   hand: '手札から捨てる',
@@ -47,8 +49,8 @@ export function UseCostPaymentPanel(p: Props) {
   };
   return (
     <div style={{ padding: '8px 10px', borderRadius: 8,
-      border: paid ? '2px solid #66dd88' : C.borderUI,
-      backgroundColor: paid ? 'rgba(40,150,80,0.15)' : C.bgButton,
+      border: pickBorder(paid, 'pick', C.borderUI),
+      backgroundColor: paid ? PICK_TINT.pick : C.bgButton,
       display: 'flex', flexDirection: 'column', gap: 6 }}>
       <p style={{ color: paid ? '#88ffaa' : C.text, fontSize: 12, margin: 0 }}>
         使用時の任意支払い（{SOURCE_LABEL[spec.source]}）：
@@ -85,8 +87,7 @@ export function UseCostPaymentPanel(p: Props) {
             return (
               <div key={cand.key} data-testid={`usecost-${cand.key}`}
                 onClick={() => toggle(cand.key)}
-                style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                  border: isSel ? '2px solid #66dd88' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
+                style={pickCardStyle({ selected: isSel })}>
                 {c
                   ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                   : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -94,12 +95,7 @@ export function UseCostPaymentPanel(p: Props) {
                       <span style={{ fontSize: 7, color: C.textFaint }}>{cand.cardNum}</span>
                     </div>
                 }
-                {isSel && (
-                  <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(40,150,80,0.4)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                  </div>
-                )}
+                {isSel && <PickMark />}
               </div>
             );
           })}

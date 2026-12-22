@@ -17,6 +17,8 @@ import { zoneName } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { abilityTextOf } from '../effectSourceInfo';
 import { CardThumb } from './CardThumb';
+import { confirmColor, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 export interface PendingSigniOnPlayCost {
   cardNum: string;
@@ -321,9 +323,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #f44336' : isWild ? '1px solid #ffcc00' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -338,12 +338,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                   <span style={{ fontSize: 7, fontWeight: 'bold', color: '#000' }}>マルチ</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -353,7 +348,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                   {exceedNeeded > 0 && (
                     <>
                       <p style={{ color: exceedOk ? C.text : C.warn, fontSize: 12, margin: 0 }}>
-                        エクシード選択: {selectedSigniOnPlayExceed.size} / {exceedNeeded}枚（ルリグの下から選択）
+                        ルリグの下から選択（エクシード）: {selectedSigniOnPlayExceed.size} / {exceedNeeded}枚
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                         {exceedPool.map((num, i) => {
@@ -368,15 +363,10 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 else if (next.size < exceedNeeded) next.add(i);
                                 return next;
                               })}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #ff9800' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ fontSize: 7, color: C.textFaint }}>{num}</div>}
-                              {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                              </div>}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -411,10 +401,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #ff9800' : C.borderCard,
-                                opacity: matchesDiscardFilter ? 1 : 0.35,
-                                cursor: matchesDiscardFilter ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: matchesDiscardFilter })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -423,12 +410,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -462,10 +444,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #9c27b0' : C.borderCard,
-                                opacity: matchesEna ? 1 : 0.35,
-                                cursor: matchesEna ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: matchesEna })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -474,12 +453,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(156,39,176,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -508,10 +482,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 next.add(zi); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #e91e63' : C.borderCard,
-                                opacity: selectable ? 1 : 0.35,
-                                cursor: selectable ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: selectable })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -520,12 +491,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{top}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(233,30,99,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -555,10 +521,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 next.add(zi); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #ff9800' : C.borderCard,
-                                opacity: selectable ? 1 : 0.35,
-                                cursor: selectable ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: selectable })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -567,12 +530,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{top}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>ビート</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark label="ビート" />}
                             </div>
                           );
                         })}
@@ -623,9 +581,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                               <div key={i}
                                 onClick={() => setSelectedSigniOnPlayArtsTrash(isSel ? null : cn)}
                                 onContextMenu={e => e.preventDefault()}
-                                style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                  border: isSel ? '2px solid #4caf50' : C.borderCard,
-                                  cursor: 'pointer', overflow: 'hidden' }}>
+                                style={pickCardStyle({ selected: isSel })}>
                                 {c ? (
                                   <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : (
@@ -634,12 +590,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{cn}</span>
                                   </div>
                                 )}
-                                {isSel && (
-                                  <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(76,175,80,0.4)',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                  </div>
-                                )}
+                                {isSel && <PickMark />}
                               </div>
                             );
                           })}
@@ -672,9 +623,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                   return next;
                                 })}
                                 onContextMenu={e => e.preventDefault()}
-                                style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                  border: isSel ? '2px solid #4caf50' : C.borderCard,
-                                  cursor: 'pointer', overflow: 'hidden' }}>
+                                style={pickCardStyle({ selected: isSel })}>
                                 {c ? (
                                   <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : (
@@ -683,12 +632,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{cn}</span>
                                   </div>
                                 )}
-                                {isSel && (
-                                  <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(76,175,80,0.4)',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                  </div>
-                                )}
+                                {isSel && <PickMark />}
                               </div>
                             );
                           })}
@@ -720,14 +664,9 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 next.add(ti); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #ff9800' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} /> : null}
-                              {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <span style={{ color: '#fff', fontSize: 12, fontWeight: 'bold' }}>ビート</span>
-                              </div>}
+                              {isSel && <PickMark label="ビート" />}
                             </div>
                           );
                         })}
@@ -771,9 +710,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                                 else if (next.size < underTrashNeeded) next.add(key);
                                 return next;
                               })}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3,
-                                border: isSel ? '2px solid #4caf50' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 : <span style={{ fontSize: 7 }}>{candidate.cardNum}</span>}
                               <span style={{ position: 'absolute', left: 1, bottom: 1, fontSize: 8,
@@ -828,7 +765,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                       )}
                       disabled={loading || !canAfford}
                       style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
-                        backgroundColor: (loading || !canAfford) ? C.disabled : C.success,
+                        backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold',
                         cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
                       発動

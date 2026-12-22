@@ -10,6 +10,8 @@ import { freeGrowAppliesTo } from '../growLogic';
 import { cardOf } from '../../../engine/execUtils';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { confirmColor, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface GrowModalProps {
   ctx: BattleModalCtx;
@@ -254,17 +256,11 @@ export function GrowModal(p: GrowModalProps) {
                             const sel = growPayDiscard.has(i);
                             return (
                               <div key={i} data-testid={`growpay-hand-${i}`} onClick={() => toggleGrowPayDiscard(i)}
-                                style={{ position: 'relative', width: 44, height: 62, borderRadius: 4, overflow: 'hidden',
-                                  cursor: 'pointer', flexShrink: 0, border: sel ? C.borderMulliganSel : C.borderCard }}>
+                                style={pickCardStyle({ selected: sel })}>
                                 {c ? (
                                   <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : <span style={{ fontSize: 8, color: C.textFaint }}>{my.hand[i]}</span>}
-                                {sel && (
-                                  <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.45)',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <span style={{ color: C.text, fontSize: 13, fontWeight: 'bold' }}>✓</span>
-                                  </div>
-                                )}
+                                {sel && <PickMark />}
                               </div>
                             );
                           })}
@@ -273,7 +269,7 @@ export function GrowModal(p: GrowModalProps) {
                     </div>
                   )}
                   <p style={{ color: isValid ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                    エナから選択: {selectedGrowCost.size} / {totalReq}枚
+                    エナゾーンから選択: {selectedGrowCost.size} / {totalReq}枚
                     {costItems.map((c, i) => (
                       <span key={i} style={{ marginLeft: 6, color: C.textDim }}>({c.color}×{c.count})</span>
                     ))}
@@ -291,9 +287,7 @@ export function GrowModal(p: GrowModalProps) {
                         //   ⚠盤面にも同名カードが出るので alt では特定できない（`data-testid` が要る）。
                         <div key={i} data-testid={`growcost-energy-${i}`} title={energyPayEntryLabel(payEntry, battleCardMap) ?? undefined} onClick={() => toggleGrowCostCard(i)}
                           onContextMenu={e => e.preventDefault()}
-                          style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
-                            overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
-                            border: isSel ? C.borderMulliganSel : isWild ? '1px solid #ffcc00' : C.borderCard }}>
+                          style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                           {card ? (
                             <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                           ) : (
@@ -308,12 +302,7 @@ export function GrowModal(p: GrowModalProps) {
                               <span style={{ fontSize: 7, fontWeight: 'bold', color: '#000' }}>マルチ</span>
                             </div>
                           )}
-                          {isSel && (
-                            <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.45)',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <span style={{ color: C.text, fontSize: 14, fontWeight: 'bold' }}>✓</span>
-                            </div>
-                          )}
+                          {isSel && <PickMark />}
                         </div>
                       );
                     })}
@@ -328,7 +317,7 @@ export function GrowModal(p: GrowModalProps) {
                   <button data-testid="grow-execute" onClick={() => executeGrow(pendingGrowCard, selectedGrowCost, growPayPaid ? { growPayDiscardHandIdx: growPayIdx } : undefined)}
                     disabled={loading || !isValid}
                     style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: isValid ? C.success : C.disabled,
+                      backgroundColor: confirmColor(isValid),
                       color: C.text, fontSize: 14, fontWeight: 'bold',
                       cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
                     グロウ実行

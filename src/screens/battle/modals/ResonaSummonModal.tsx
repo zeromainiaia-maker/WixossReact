@@ -8,6 +8,7 @@ import { paidFieldLevels } from '../cpuSummon';
 import { zoneName } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { ZoneTileRow } from './ZoneTile';
+import { PICK_TINT, pickBorder } from '../pickStyle';
 
 interface Props {
   ctx: BattleModalCtx;
@@ -62,7 +63,7 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
               {section.items.map(item => (
                 <button key={key(item)} data-testid={`resona-payment-${item.zone}-${item.index}`} onClick={() => toggle(item)}
-                  style={{ padding: '9px 10px', borderRadius: 7, border: chosen(item) ? `2px solid ${C.accent}` : C.borderUI, backgroundColor: chosen(item) ? '#243b62' : C.bgButton, color: C.text, cursor: 'pointer' }}>
+                  style={{ padding: '9px 10px', borderRadius: 7, border: pickBorder(chosen(item), 'pay', C.borderUI), backgroundColor: chosen(item) ? PICK_TINT.pay : C.bgButton, color: C.text, cursor: 'pointer' }}>
                   {item.zone === 'field' ? zoneName(item.index, true) : sourceName(item.zone)}: 
                   {battleCardMap.get(cardNum(item))?.CardName ?? cardNum(item)}
                 </button>

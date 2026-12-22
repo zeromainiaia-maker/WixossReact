@@ -16,6 +16,8 @@ import {
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { confirmColor, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface TrashActivatedModalProps {
   ctx: BattleModalCtx;
@@ -145,7 +147,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                     <>
                       <p style={{ color: energyOk && selectedTrashActivatedCost.size === energyTotal ? C.success : C.textMuted,
                         fontSize: 12, margin: 0, textAlign: 'center' }}>
-                        エナから選択: {selectedTrashActivatedCost.size} / {energyTotal}枚
+                        エナゾーンから選択: {selectedTrashActivatedCost.size} / {energyTotal}枚
                         {energyCosts.map((c, i) => (
                           <span key={i} style={{ marginLeft: 6, color: C.textDim }}>({c.color}×{c.count})</span>
                         ))}
@@ -161,9 +163,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                               title={energyPayEntryLabel(payEntry, battleCardMap) ?? undefined}
                               onClick={() => setSelectedTrashActivatedCost(prev => toggleCapped(prev, i, energyTotal))}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
-                                overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
-                                border: isSel ? C.borderMulliganSel : isWild ? '1px solid #ffcc00' : C.borderCard }}>
+                              style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                               {card
                                 ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -171,12 +171,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                                     <span style={{ fontSize: 8, color: C.textFaint }}>{num}</span>
                                   </div>
                               }
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.45)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: C.text, fontSize: 14, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -200,10 +195,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                             <div key={i} data-testid={`trashact-hand-${i}`} data-card-num={getCardNum(num)} data-selectable={canPick}
                               onClick={() => canPick && setSelectedTrashActivatedDiscard(prev => toggleCapped(prev, i, handDiscard.count))}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #ff9800' : C.borderCard,
-                                opacity: canPick ? 1 : 0.35,
-                                cursor: canPick ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: canPick })}>
                               {card
                                 ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -211,12 +203,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                   </div>
                               }
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -229,7 +216,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                     <>
                       <p style={{ color: selectedTrashActivatedExceed.size === exceedCost ? C.success : C.textMuted,
                         fontSize: 12, margin: 0 }}>
-                        エクシード（ルリグの下）から選択: {selectedTrashActivatedExceed.size} / {exceedCost}枚
+                        ルリグの下から選択（エクシード）: {selectedTrashActivatedExceed.size} / {exceedCost}枚
                       </p>
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, overflowY: 'auto', maxHeight: 160 }}>
                         {exceedPool.map((num, i) => {
@@ -239,9 +226,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                             <div key={i} data-testid={`trashact-exceed-${i}`} data-card-num={getCardNum(num)}
                               onClick={() => setSelectedTrashActivatedExceed(prev => toggleCapped(prev, i, exceedCost))}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #2196f3' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {card
                                 ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -249,12 +234,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                   </div>
                               }
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(33,150,243,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -285,10 +265,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #9c27b0' : C.borderCard,
-                                opacity: canPick ? 1 : 0.35,
-                                cursor: canPick ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: canPick })}>
                               {card
                                 ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -296,12 +273,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                   </div>
                               }
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(156,39,176,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -321,7 +293,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                     )}
                     disabled={loading || !isValid}
                     style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: isValid ? '#ff6b35' : C.disabled,
+                      backgroundColor: confirmColor(isValid),
                       color: C.text, fontSize: 14, fontWeight: 'bold',
                       cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
                     {/* 🆕**文言は本体アクションと入口から決める**（§5.3 `O-114`・実機で発見）＝

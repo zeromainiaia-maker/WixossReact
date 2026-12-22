@@ -18,6 +18,8 @@ import { OppVirusPicker } from './OppVirusPicker';
 import { oppVirusChoiceNeeded, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded, exceedPoolOf, exceedColorsSatisfied } from '../costs';
 import { CostCardPicker } from './CostCardPicker';
 import { CardThumb } from './CardThumb';
+import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface SigniActivatedModalProps {
   ctx: BattleModalCtx;
@@ -319,14 +321,9 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 next.add(key); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #9c27b0' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} /> : null}
-                              {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(156,39,176,0.4)',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                              </div>}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -356,14 +353,9 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 next.add(candidate); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #9c27b0' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} /> : null}
-                              {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(156,39,176,0.4)',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                              </div>}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -378,8 +370,8 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                         setKeySubstituteEnabled(v => !v);
                         setSelectedSigniActivatedCost(new Set());
                       }}
-                      style={{ padding: '6px 10px', borderRadius: 6, border: keySubstituteEnabled ? '2px solid #ff9800' : C.borderUI,
-                        backgroundColor: keySubstituteEnabled ? 'rgba(255,152,0,0.2)' : 'transparent',
+                      style={{ padding: '6px 10px', borderRadius: 6, border: pickBorder(keySubstituteEnabled, 'pick', C.borderUI),
+                        backgroundColor: keySubstituteEnabled ? PICK_TINT.pick : 'transparent',
                         color: C.text, fontSize: 11, cursor: 'pointer', textAlign: 'left' }}>
                       {keySubstituteEnabled ? '✓ ' : ''}キー代替: {battleCardMap.get(myEnergyTrashSubInfo.keySubInstId)?.CardName ?? 'キー'} をルリグTへ (エナ2任意色分)
                     </button>
@@ -402,7 +394,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                           const isTrashWild = myEnergyTrashSubInfo.wildcardInstIds.has(num);
                           const trashColor = myEnergyTrashSubInfo.colorOverrideMap.get(num);
                           const isWholeSub = myWholeEnergySubstitutes.some(option => option.eligibleEnergyInstIds.has(num));
-                          const borderColor = isSel ? '#f44336' : isWholeSub ? '#00bcd4' : isTrashWild ? '#4caf50' : trashColor ? '#9c27b0' : isWild ? '#ffcc00' : undefined;
+                          const markColor = isWholeSub ? '#00bcd4' : isTrashWild ? '#4caf50' : trashColor ? '#9c27b0' : isWild ? '#ffcc00' : undefined;
                           return (
                             // V-04（§5.1・2026-08-24）＝**シグニ【起】だけ testid が無く、同名エナを決定論的に
                             // 選べなかった**（PLAN が「踏むなら testid 追加が先」と名指ししていた地点）。
@@ -417,9 +409,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: borderColor ? `${isSel ? '2px' : '1px'} solid ${borderColor}` : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, mark: markColor })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -437,12 +427,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                   </span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -482,10 +467,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #ff9800' : C.borderCard,
-                                opacity: matchesVar ? 1 : 0.3,
-                                cursor: matchesVar ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: matchesVar })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -494,12 +476,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -535,10 +512,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #ff9800' : C.borderCard,
-                                opacity: matchesActDiscard ? 1 : 0.35,
-                                cursor: matchesActDiscard ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: matchesActDiscard })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -547,12 +521,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -609,10 +578,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #4caf50' : C.borderCard,
-                                opacity: matches ? 1 : 0.35,
-                                cursor: matches ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: matches })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -621,12 +587,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(76,175,80,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -657,10 +618,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #9c27b0' : C.borderCard,
-                                opacity: matches ? 1 : 0.35,
-                                cursor: matches ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: matches })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -669,12 +627,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(156,39,176,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -714,9 +667,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                   next.add(zi); return next;
                                 })}
                                 onContextMenu={e => e.preventDefault()}
-                                style={{ position: 'relative', width: 52, height: 73, borderRadius: 4, flexShrink: 0,
-                                  border: isSel ? '2px solid #4caf50' : C.borderCard,
-                                  cursor: 'pointer', overflow: 'hidden' }}>
+                                style={pickCardStyle({ selected: isSel })}>
                                 {c ? (
                                   <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : (
@@ -725,12 +676,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{top}</span>
                                   </div>
                                 )}
-                                {isSel && (
-                                  <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(76,175,80,0.4)',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                  </div>
-                                )}
+                                {isSel && <PickMark />}
                               </div>
                             );
                           })}
@@ -779,9 +725,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                 next.add(zi); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 52, height: 73, borderRadius: 4, flexShrink: 0,
-                                border: isSel ? '2px solid #ff9800' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -790,12 +734,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{top}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 16, fontWeight: 'bold' }}>ビート</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark label="ビート" />}
                             </div>
                           );
                         })}
@@ -816,7 +755,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                       onClick={() => executeSigniActivated(pendingSigniActivated.cardNum, eff, selectedSigniActivatedCost, selectedSigniActivatedDiscard, keySubstituteEnabled, selectedSigniActivatedDiscardVar, selectedSigniActivatedEnergyTrash, selectedSigniActivatedTrashExile, selectedSigniActivatedFieldTrash, selectedSigniActivatedBeat, selectedSigniActivatedUnderTrash, actVirusZones, actCardPick.charm, actCardPick.acce, actExceedPicks)}
                       disabled={loading || !canAfford}
                       style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
-                        backgroundColor: (loading || !canAfford) ? C.disabled : C.success,
+                        backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold',
                         cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
                       発動

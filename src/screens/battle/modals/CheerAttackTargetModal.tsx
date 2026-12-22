@@ -6,6 +6,7 @@ import { cardOf } from '../../../engine/effectExecutor';
 import type { CheerAttackTarget } from '../cheerAttack';
 import { zoneName } from '../zoneChoiceLayout';
 import { CardThumb } from './CardThumb';
+import { PICK_SIZE, PICK_TINT, confirmColor, pickBorder } from '../pickStyle';
 
 interface CheerAttackTargetModalProps {
   /** アタックするチアゾーンのシグニ。 */
@@ -33,7 +34,7 @@ export function CheerAttackTargetModal(p: CheerAttackTargetModalProps) {
         padding: '20px 16px', width: 'min(95vw, 400px)', display: 'flex', flexDirection: 'column', gap: 12 }}>
         <p style={{ color: C.text, fontSize: 15, fontWeight: 'bold', margin: 0, textAlign: 'center',
           padding: '6px 8px', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 6 }}>
-          《{name}》の攻撃先を、相手のシグニゾーンから選んでください
+          《{name}》の攻撃先を、相手のシグニゾーンから選択してください
         </p>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
           {[...p.targets].sort((a, b) => b.zone - a.zone).map(t => {
@@ -42,10 +43,10 @@ export function CheerAttackTargetModal(p: CheerAttackTargetModalProps) {
             return (
               <button key={t.zone} data-testid={`cheer-attack-zone-${t.zone}`} onClick={() => setPicked(t.zone)}
                 style={{ padding: 4, borderRadius: 6, cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-                  border: selected ? '2px solid #e05050' : C.borderCard, backgroundColor: selected ? 'rgba(224,80,80,0.3)' : C.bgButton }}>
+                  border: pickBorder(selected, 'pick'), backgroundColor: selected ? PICK_TINT.pick : C.bgButton }}>
                 {card
-                  ? <CardThumb card={card} style={{ width: 80, height: 112, borderRadius: 4 }} />
-                  : <span style={{ width: 80, height: 112, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  ? <CardThumb card={card} style={{ ...PICK_SIZE, borderRadius: 4 }} />
+                  : <span style={{ ...PICK_SIZE, display: 'flex', alignItems: 'center', justifyContent: 'center',
                       color: C.textDim, fontSize: 11, lineHeight: 1.5 }}>空き<br />（何も起きない）</span>}
                 <span style={{ fontSize: 11, color: '#9abcbc' }}>{zoneName(t.zone, false)}</span>
                 {t.signi && <span style={{ fontSize: 11, color: C.text }}>{(p.powers.get(t.signi) ?? 0).toLocaleString()}</span>}
@@ -60,7 +61,7 @@ export function CheerAttackTargetModal(p: CheerAttackTargetModalProps) {
             キャンセル
           </button>
           <button data-testid="cheer-attack-confirm" disabled={p.loading || !target} onClick={() => { if (target) p.onAttack(target.zone); }}
-            style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none', backgroundColor: target ? '#e05050' : C.disabled,
+            style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none', backgroundColor: confirmColor(!!target, true),
               color: C.text, fontSize: 14, fontWeight: 'bold', cursor: target ? 'pointer' : 'default' }}>
             アタックする
           </button>

@@ -8,6 +8,7 @@ import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes } from '../c
 import { energyPoolCardNums } from '../energyPaySource';
 import { skipsAttackPhaseOnFirstTurn } from '../attackStepPhase';
 import type { BattleModalCtx } from './types';
+import { confirmColor } from '../pickStyle';
 
 interface PhaseConfirmDialogsProps {
   ctx: BattleModalCtx;
@@ -70,7 +71,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               </button>
               <button onClick={() => { setShowEnergySkipConfirm(false); doPhaseAdvance(); }}
                 style={{ flex: 1, padding: '10px 0', borderRadius: 8,
-                  border: 'none', backgroundColor: C.accent,
+                  border: 'none', backgroundColor: confirmColor(true),
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
               </button>
@@ -106,7 +107,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               </button>
               <button onClick={() => { setShowMainSkipConfirm(false); doPhaseAdvance(); }}
                 style={{ flex: 1, padding: '10px 0', borderRadius: 8,
-                  border: 'none', backgroundColor: C.accent,
+                  border: 'none', backgroundColor: confirmColor(true),
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
               </button>
@@ -153,7 +154,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               </button>
               <button onClick={() => { setShowGrowSkipConfirm(false); doPhaseAdvance(); }}
                 style={{ flex: 1, padding: '10px 0', borderRadius: 8,
-                  border: 'none', backgroundColor: C.accent,
+                  border: 'none', backgroundColor: confirmColor(true),
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
               </button>
@@ -186,7 +187,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               {my.lrig_upkeep_condition === 'discard_or_colorless1' && (
                 <button onClick={() => handleUpkeepPay('discard')} disabled={my.hand.length < 1}
                   style={{ padding: '10px 0', borderRadius: 8,
-                    border: 'none', backgroundColor: C.accent, opacity: my.hand.length < 1 ? 0.4 : 1,
+                    border: 'none', backgroundColor: confirmColor(true), opacity: my.hand.length < 1 ? 0.4 : 1,
                     color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                   手札を1枚捨ててアップ
                 </button>
@@ -194,7 +195,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               <button onClick={() => handleUpkeepPay('energy')}
                 disabled={my.energy.length < (my.lrig_upkeep_condition === 'pay_colorless3' ? 3 : 1)}
                 style={{ padding: '10px 0', borderRadius: 8,
-                  border: 'none', backgroundColor: C.accent,
+                  border: 'none', backgroundColor: confirmColor(true),
                   opacity: my.energy.length < (my.lrig_upkeep_condition === 'pay_colorless3' ? 3 : 1) ? 0.4 : 1,
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 《無》×{my.lrig_upkeep_condition === 'pay_colorless3' ? 3 : 1}を支払ってアップ
@@ -237,7 +238,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               </button>
               <button onClick={() => { setShowSigniAttackSkipConfirm(false); doPhaseAdvance(); }}
                 style={{ flex: 1, padding: '10px 0', borderRadius: 8,
-                  border: 'none', backgroundColor: C.accent,
+                  border: 'none', backgroundColor: confirmColor(true),
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
               </button>
@@ -333,7 +334,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
               </button>
               <button onClick={() => { setShowLrigAttackSkipConfirm(false); doPhaseAdvance(); }}
                 style={{ flex: 1, padding: '10px 0', borderRadius: 8,
-                  border: 'none', backgroundColor: C.accent,
+                  border: 'none', backgroundColor: confirmColor(true),
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
               </button>

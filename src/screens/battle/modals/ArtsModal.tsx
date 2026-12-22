@@ -12,6 +12,8 @@ import { UseCostPaymentPanel } from './UseCostPaymentPanel';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface ArtsModalProps {
   ctx: BattleModalCtx;
@@ -260,8 +262,8 @@ export function ArtsModal(p: ArtsModalProps) {
                     <button
                       onClick={() => { setIsBoosting(v => !v); setSelectedArtsCost(new Set()); }}
                       style={{ padding: '8px 12px', borderRadius: 8,
-                        border: isBoosting ? '2px solid #66dd88' : C.borderUI,
-                        backgroundColor: isBoosting ? 'rgba(40,150,80,0.18)' : C.bgButton,
+                        border: pickBorder(isBoosting, 'pick', C.borderUI),
+                        backgroundColor: isBoosting ? PICK_TINT.pick : C.bgButton,
                         color: isBoosting ? '#88ffaa' : C.text,
                         cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <span>ブーストする</span>
@@ -275,9 +277,9 @@ export function ArtsModal(p: ArtsModalProps) {
                       onClick={() => { if (canEncore || isEncore) setIsEncore(b => !b); }}
                       disabled={!canEncore && !isEncore}
                       style={{ padding: '8px 12px', borderRadius: 8,
-                        border: isEncore ? '2px solid #88ddff' : C.borderUI,
-                        backgroundColor: isEncore ? 'rgba(0,100,180,0.15)' : C.bgButton,
-                        color: isEncore ? '#88ddff' : (canEncore ? C.text : C.textFaint),
+                        border: pickBorder(isEncore, 'pick', C.borderUI),
+                        backgroundColor: isEncore ? PICK_TINT.pick : C.bgButton,
+                        color: isEncore ? '#88ffaa' : (canEncore ? C.text : C.textFaint),
                         cursor: (canEncore || isEncore) ? 'pointer' : 'default',
                         fontSize: 13, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                       <span>アンコール（ルリグデッキに戻す）</span>
@@ -294,8 +296,8 @@ export function ArtsModal(p: ArtsModalProps) {
                   {myEnergyTrashSubInfo.keySubInstId && baseReq > 0 && (
                     <button
                       onClick={() => { setKeySubstituteEnabled(v => !v); setSelectedArtsCost(new Set()); }}
-                      style={{ padding: '6px 10px', borderRadius: 6, border: keySubstituteEnabled ? '2px solid #ff9800' : C.borderUI,
-                        backgroundColor: keySubstituteEnabled ? 'rgba(255,152,0,0.2)' : 'transparent',
+                      style={{ padding: '6px 10px', borderRadius: 6, border: pickBorder(keySubstituteEnabled, 'pick', C.borderUI),
+                        backgroundColor: keySubstituteEnabled ? PICK_TINT.pick : 'transparent',
                         color: C.text, fontSize: 11, cursor: 'pointer', textAlign: 'left' }}>
                       {keySubstituteEnabled ? '✓ ' : ''}キー代替: {battleCardMap.get(myEnergyTrashSubInfo.keySubInstId)?.CardName ?? 'キー'} をルリグTへ (エナ2任意色分)
                     </button>
@@ -311,8 +313,8 @@ export function ArtsModal(p: ArtsModalProps) {
                           <button key={n} data-testid={`arts-declare-choose-${n}`}
                             onClick={() => { setDeclaredArtsChooseCount(n); setSelectedArtsCost(new Set()); }}
                             style={{ padding: '4px 10px', borderRadius: 6,
-                              border: declaredArtsChooseCountClamped === n ? '2px solid #ff9800' : C.borderUI,
-                              backgroundColor: declaredArtsChooseCountClamped === n ? 'rgba(255,152,0,0.2)' : 'transparent',
+                              border: pickBorder(declaredArtsChooseCountClamped === n, 'pick', C.borderUI),
+                              backgroundColor: declaredArtsChooseCountClamped === n ? PICK_TINT.pick : 'transparent',
                               color: C.text, fontSize: 12, cursor: 'pointer' }}>
                             {n}つ
                           </button>
@@ -328,12 +330,12 @@ export function ArtsModal(p: ArtsModalProps) {
                       incomplete={useCostIncomplete} />
                   )}
                   <p style={{ color: isValid ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                    エナから選択: {selectedArtsCost.size} / {totalReq}枚
+                    エナゾーンから選択: {selectedArtsCost.size} / {totalReq}枚
                     {costItems.map((c, i) => (
                       <span key={i} style={{ marginLeft: 6, color: C.textDim }}>({c.color}×{c.count})</span>
                     ))}
                     {isEncore && encoreExtraEna.map((e, i) => (
-                      <span key={`enc${i}`} style={{ marginLeft: 6, color: '#88ddff' }}>+({e.color}×{e.count})</span>
+                      <span key={`enc${i}`} style={{ marginLeft: 6, color: '#88ffaa' }}>+({e.color}×{e.count})</span>
                     ))}
                   </p>
                   <div style={{ overflowY: 'auto', display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
@@ -346,13 +348,11 @@ export function ArtsModal(p: ArtsModalProps) {
                       const isWild = isMultiEna(num, battleCards, my.keyword_grants, myEnaAllMulti, myEnaMultiStripped);
                       const isTrashWild = myEnergyTrashSubInfo.wildcardInstIds.has(num);
                       const trashColor = myEnergyTrashSubInfo.colorOverrideMap.get(num);
-                      const borderColor = isSel ? '#f44336' : isTrashWild ? '#4caf50' : trashColor ? '#9c27b0' : isWild ? '#ffcc00' : undefined;
+                      const markColor = isTrashWild ? '#4caf50' : trashColor ? '#9c27b0' : isWild ? '#ffcc00' : undefined;
                       return (
                         <div key={i} title={energyPayEntryLabel(payEntry, battleCardMap) ?? undefined} data-testid={`artscost-energy-${i}`} onClick={() => toggleArtsCostCard(i)}
                           onContextMenu={e => e.preventDefault()}
-                          style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
-                            overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
-                            border: borderColor ? `${isSel ? '2px' : '1px'} solid ${borderColor}` : C.borderCard }}>
+                          style={pickCardStyle({ selected: isSel, mark: markColor })}>
                           {card ? (
                             <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                           ) : (
@@ -370,12 +370,7 @@ export function ArtsModal(p: ArtsModalProps) {
                               </span>
                             </div>
                           )}
-                          {isSel && (
-                            <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.45)',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <span style={{ color: C.text, fontSize: 14, fontWeight: 'bold' }}>✓</span>
-                            </div>
-                          )}
+                          {isSel && <PickMark />}
                         </div>
                       );
                     })}
@@ -397,19 +392,13 @@ export function ArtsModal(p: ArtsModalProps) {
                                 if (next.size >= encoreExceed) return prev;
                                 next.add(i); return next;
                               })}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #88ddff' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
                                 <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,100,180,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -434,9 +423,7 @@ export function ArtsModal(p: ArtsModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #ff9800' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -445,12 +432,7 @@ export function ArtsModal(p: ArtsModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -460,7 +442,7 @@ export function ArtsModal(p: ArtsModalProps) {
                   <button onClick={() => executeArts(pendingArtsCard, selectedArtsCost, betAmount, isEncore, selectedArtsDiscard, keySubstituteEnabled, isBoosting, useCostIncomplete ? new Set() : selectedArtsUseCostPay, declaredChooseTerms ? declaredArtsChooseCountClamped : undefined, isEncore && encoreExceed > 0 ? selectedArtsEncoreUnder : undefined)}
                     disabled={loading || !isValid}
                     style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: isValid ? (isEncore ? '#3377bb' : C.coin) : C.disabled,
+                      backgroundColor: confirmColor(isValid),
                       color: isValid ? (isEncore ? '#fff' : '#000') : C.text, fontSize: 14, fontWeight: 'bold',
                       cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
                     {isEncore ? 'アーツ使用（アンコール）' : betAmount > 0 ? `アーツ使用（ベット${betAmount}枚）` : isBoosting ? 'アーツ使用（ブースト）' : 'アーツ使用'}

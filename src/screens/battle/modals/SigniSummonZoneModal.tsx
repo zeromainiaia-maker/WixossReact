@@ -17,6 +17,7 @@ import {
 import { zoneHeading, zoneName } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { ZoneTileRow } from './ZoneTile';
+import { PICK_TINT, pickBorder } from '../pickStyle';
 
 interface SigniSummonZoneModalProps {
   ctx: BattleModalCtx;
@@ -140,8 +141,8 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                           onClick={() => toggleFieldZone({ zoneIndex: zi, group: gi })}
                           style={{
                             padding: '7px 9px', borderRadius: 7, fontSize: 12,
-                            border: chosen ? `2px solid ${C.accent}` : C.borderUI,
-                            backgroundColor: chosen ? '#243b62' : C.bgButton,
+                            border: pickBorder(chosen, 'pay', C.borderUI),
+                            backgroundColor: chosen ? PICK_TINT.pay : C.bgButton,
                             color: takenByOther ? C.textFaint : C.text, cursor: 'pointer',
                           }}>
                           {zoneName(zi, true)}: Lv{card?.Level ?? '?'} {card?.CardName ?? num}
@@ -185,8 +186,8 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                           onClick={() => toggleMaterial(item)}
                           style={{
                             padding: '7px 9px', borderRadius: 7, fontSize: 12,
-                            border: chosen ? `2px solid ${C.accent}` : C.borderUI,
-                            backgroundColor: chosen ? '#243b62' : C.bgButton, color: C.text, cursor: 'pointer',
+                            border: pickBorder(chosen, 'pay', C.borderUI),
+                            backgroundColor: chosen ? PICK_TINT.pay : C.bgButton, color: C.text, cursor: 'pointer',
                           }}>
                           Lv{card?.Level ?? '?'} {card?.CardName ?? num}
                         </button>

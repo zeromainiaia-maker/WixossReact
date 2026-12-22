@@ -5,6 +5,7 @@ import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { isResonaType } from '../../../utils/cardType';
 import { ZoneTileRow } from './ZoneTile';
+import { confirmColor } from '../pickStyle';
 
 interface RemoveZoneModalProps {
   ctx: BattleModalCtx;
@@ -37,13 +38,13 @@ export function RemoveZoneModal(p: RemoveZoneModalProps) {
               view={zi => {
                 const top = my.field.signi[zi]?.at(-1);
                 const isResona = isResonaType(top ? battleCardMap.get(top)?.Type : undefined); // レゾナクラフトも含む
-                return { disabled: !top || isResona, selected: selectedRemoveZones.has(zi),
+                return { disabled: !top || isResona, selected: selectedRemoveZones.has(zi), kind: 'pay',
                   note: isResona ? 'レゾナ' : undefined, danger: isResona, onPick: () => toggleRemoveZone(zi) };
               }} />
             <button onClick={handleRemove}
               disabled={loading || selectedRemoveZones.size === 0}
               style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                backgroundColor: selectedRemoveZones.size > 0 ? '#8b4513' : C.disabled,
+                backgroundColor: confirmColor(selectedRemoveZones.size > 0, true),
                 color: C.text, fontSize: 14, fontWeight: 'bold',
                 cursor: (loading || selectedRemoveZones.size === 0) ? 'default' : 'pointer' }}>
               {selectedRemoveZones.size > 0 ? `${selectedRemoveZones.size}枚をトラッシュへ` : 'ゾーンを選択してください'}

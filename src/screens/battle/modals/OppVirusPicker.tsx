@@ -2,6 +2,7 @@ import type { CardData, PlayerState } from '../../../types';
 import { cardOf } from '../../../engine/effectExecutor';
 import { zoneName, zoneOrder } from '../zoneChoiceLayout';
 import { C } from '../../../components/BoardComponents';
+import { PICK_TINT, pickBorder } from '../pickStyle';
 
 /**
  * 🆕2026-09-29（バグ報告 08499934）＝コスト「対戦相手の場にある【ウィルス】N つを取り除く」で**どのゾーンから取り除くか**を選ぶ欄。
@@ -36,8 +37,8 @@ export function OppVirusPicker(p: {
                 if (picked > 0) { const i = p.value.lastIndexOf(zi); p.onChange(p.value.filter((_, k) => k !== i)); }
               }}
               style={{ padding: '6px 8px', borderRadius: 6, fontSize: 11, cursor: 'pointer', color: C.text,
-                border: picked > 0 ? '2px solid #ff9800' : C.borderCard,
-                backgroundColor: picked > 0 ? 'rgba(255,152,0,0.15)' : C.bgButton }}>
+                border: pickBorder(picked > 0, 'pay'),
+                backgroundColor: picked > 0 ? PICK_TINT.pay : C.bgButton }}>
               相手の{zoneName(zi, false)}：{name}<br />【ウィルス】{have}個{picked > 0 ? `（${picked}個 取り除く）` : ''}
             </button>
           );

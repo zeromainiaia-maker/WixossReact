@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { confirmColor, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface NegateEscapeModalProps {
   ctx: BattleModalCtx;
@@ -43,18 +45,11 @@ export function NegateEscapeModal(p: NegateEscapeModalProps) {
                       else if (next.size < negateEscape.count) next.add(i);
                       return next;
                     })}
-                    style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
-                      overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
-                      border: isSel ? '2px solid #e05050' : C.borderCard }}>
+                    style={pickCardStyle({ selected: isSel })}>
                     {c
                       ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                       : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton }} />}
-                    {isSel && (
-                      <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(224,80,80,0.45)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ color: C.text, fontSize: 14, fontWeight: 'bold' }}>✓</span>
-                      </div>
-                    )}
+                    {isSel && <PickMark />}
                   </div>
                 );
               })}
@@ -62,7 +57,7 @@ export function NegateEscapeModal(p: NegateEscapeModalProps) {
             <button onClick={resolveNegateEscapeDiscard}
               disabled={loading || selectedNegateEscape.size !== negateEscape.count}
               style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                backgroundColor: selectedNegateEscape.size === negateEscape.count ? '#e05050' : C.disabled,
+                backgroundColor: confirmColor(selectedNegateEscape.size === negateEscape.count, true),
                 color: C.text, fontSize: 14, fontWeight: 'bold',
                 cursor: (loading || selectedNegateEscape.size !== negateEscape.count) ? 'default' : 'pointer' }}>
               手札{negateEscape.count}枚を捨ててアタックを通す

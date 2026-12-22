@@ -13,6 +13,8 @@ import { payUnderSelfTrash, underSelfCostCandidates } from '../underAnySigniCost
 import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
 import { collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/effectEngine';
 import { CardThumb } from './CardThumb';
+import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 // ベット宣言（タスク12(lxxxiv)）＝カットイン窓でもアーツ経路（ArtsModal）と同じベット枝を出す。
 // 対象は lrig_deck 由来＝アーツ本体のみ（場のルリグ/シグニの【起】は原文にベットを持たない）。
@@ -330,8 +332,9 @@ export function CutinModal(p: CutinModalProps) {
                             if (next.has(key)) next.delete(key);
                             else if (next.size < underCostModal.count) next.add(key);
                             return next;
-                          })} style={{ width: 44, height: 62, border: selected ? '2px solid #9c27b0' : C.borderCard, cursor: 'pointer' }}>
+                          })} style={pickCardStyle({ selected })}>
                             {card && <CardThumb card={card} style={{ width: '100%', height: '100%' }} />}
+                            {selected && <PickMark />}
                           </div>;
                         })}
                       </div>
@@ -390,9 +393,9 @@ export function CutinModal(p: CutinModalProps) {
                   {encoreSpecModal && (
                     <button data-testid="cutin-encore-toggle" onClick={() => { if (canEncoreModal || isEncore) { setIsEncore(b => !b); setSelectedCutinCost(new Set()); } }}
                       disabled={!canEncoreModal && !isEncore}
-                      style={{ padding: '8px 12px', borderRadius: 8, border: encoreOnModal ? '2px solid #88ddff' : C.borderUI,
-                        backgroundColor: encoreOnModal ? 'rgba(0,100,180,0.15)' : C.bgButton,
-                        color: encoreOnModal ? '#88ddff' : (canEncoreModal ? C.text : C.textFaint), fontSize: 13,
+                      style={{ padding: '8px 12px', borderRadius: 8, border: pickBorder(encoreOnModal, 'pick', C.borderUI),
+                        backgroundColor: encoreOnModal ? PICK_TINT.pick : C.bgButton,
+                        color: encoreOnModal ? '#88ffaa' : (canEncoreModal ? C.text : C.textFaint), fontSize: 13,
                         cursor: (canEncoreModal || isEncore) ? 'pointer' : 'default', display: 'flex', justifyContent: 'space-between' }}>
                       <span>アンコール（{[
                         ...encoreSpecModal.energy.map(e => `《${e.color}》×${e.count}`),
@@ -405,7 +408,7 @@ export function CutinModal(p: CutinModalProps) {
                   {totalReq > 0 && (
                     <>
                       <p style={{ color: isValid ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                        エナから選択: {selectedCutinCost.size} / {totalReq}枚
+                        エナゾーンから選択: {selectedCutinCost.size} / {totalReq}枚
                         {costItems.map((c, i) => (
                           <span key={i} style={{ marginLeft: 6, color: C.textDim }}>({c.color}×{c.count})</span>
                         ))}
@@ -421,9 +424,7 @@ export function CutinModal(p: CutinModalProps) {
                             // ＝カットイン窓の支払いを実機ドライバから選べるようにする（§5.3 `O-117` の `b21*`）。
                             <div key={i} data-testid={`cutincost-energy-${i}`} title={energyPayEntryLabel(payEntry, battleCardMap) ?? undefined} onClick={() => toggleCutinCostCard(i)}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
-                                overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
-                                border: isSel ? C.borderMulliganSel : isWild ? '1px solid #ffcc00' : C.borderCard }}>
+                              style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                               {card
                                 ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -437,12 +438,7 @@ export function CutinModal(p: CutinModalProps) {
                                   <span style={{ fontSize: 7, fontWeight: 'bold', color: '#000' }}>マルチ</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.45)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: C.text, fontSize: 14, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -452,7 +448,7 @@ export function CutinModal(p: CutinModalProps) {
                   {exceedCostModal > 0 && (
                     <>
                       <p style={{ color: exceedOkModal ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                        エクシード選択: {selectedCutinExceed.size} / {exceedCostModal}枚（ルリグの下から選択）
+                        ルリグの下から選択（エクシード）: {selectedCutinExceed.size} / {exceedCostModal}枚
                       </p>
                       <div style={{ overflowY: 'auto', display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
                         {exceedPoolModal.map((id, i) => {
@@ -466,9 +462,7 @@ export function CutinModal(p: CutinModalProps) {
                                 return next;
                               });
                             }}
-                            style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
-                              overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
-                              border: isSel ? '2px solid #ff6600' : C.borderCard }}>
+                            style={pickCardStyle({ selected: isSel })}>
                               {exCard
                                 ? <CardThumb card={exCard} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -476,12 +470,7 @@ export function CutinModal(p: CutinModalProps) {
                                     <span style={{ fontSize: 8, color: C.textFaint }}>{id}</span>
                                   </div>
                               }
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,102,0,0.45)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: C.text, fontSize: 14, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -491,7 +480,7 @@ export function CutinModal(p: CutinModalProps) {
                   <button onClick={() => handleCutinUse(pendingCutinCard, selectedCutinCost, selectedCutinUnderTrash, cutinBetAmount, encoreOnModal)}
                     disabled={loading || !isValid}
                     style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: isValid ? C.danger : C.disabled,
+                      backgroundColor: confirmColor(isValid),
                       color: C.text, fontSize: 14, fontWeight: 'bold',
                       cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
                     カットイン使用

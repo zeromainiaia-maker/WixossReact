@@ -20,6 +20,8 @@ import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { confirmColor, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface LrigGrantedModalProps {
   ctx: BattleModalCtx;
@@ -260,9 +262,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #f44336' : C.borderCard,
-                                cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -271,12 +271,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -315,10 +310,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 });
                               }}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #2196f3' : C.borderCard,
-                                cursor: isValidTarget ? 'pointer' : 'default',
-                                opacity: isValidTarget ? 1 : 0.4, overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: isValidTarget })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -327,12 +319,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(33,150,243,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -364,10 +351,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #4caf50' : C.borderCard,
-                                opacity: matches ? 1 : 0.35,
-                                cursor: matches ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: matches })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -376,12 +360,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(76,175,80,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -411,10 +390,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 next.add(i); return next;
                               })}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #9c27b0' : C.borderCard,
-                                opacity: matches ? 1 : 0.35,
-                                cursor: matches ? 'pointer' : 'default', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel, enabled: matches })}>
                               {c ? (
                                 <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                               ) : (
@@ -423,12 +399,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                   <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(156,39,176,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -466,9 +437,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                   next.add(zi); return next;
                                 })}
                                 onContextMenu={e => e.preventDefault()}
-                                style={{ position: 'relative', width: 52, height: 73, borderRadius: 4, flexShrink: 0,
-                                  border: isSel ? '2px solid #4caf50' : C.borderCard,
-                                  cursor: 'pointer', overflow: 'hidden' }}>
+                                style={pickCardStyle({ selected: isSel })}>
                                 {c ? (
                                   <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : (
@@ -477,12 +446,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{top}</span>
                                   </div>
                                 )}
-                                {isSel && (
-                                  <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(76,175,80,0.4)',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                  </div>
-                                )}
+                                {isSel && <PickMark />}
                               </div>
                             );
                           })}
@@ -512,11 +476,10 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                   ? prev.filter(x => x !== num)
                                   : (prev.length >= lgArtsCost.count ? prev : [...prev, num]))}
                                 onContextMenu={e => e.preventDefault()}
-                                style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                  border: isSel ? '2px solid #ff9800' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
+                                style={pickCardStyle({ selected: isSel })}>
                                 {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                    : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 7, color: C.textFaint }}>{num}</span></div>}
-                                {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(255,152,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span></div>}
+                                {isSel && <PickMark />}
                               </div>
                             );
                           })}
@@ -542,11 +505,10 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                                 ? prev.filter(x => x !== i)
                                 : (prev.length >= exceedCost ? prev : [...prev, i]))}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #00bcd4' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                  : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ fontSize: 7, color: C.textFaint }}>{num}</span></div>}
-                              {isSel && <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,188,212,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span></div>}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -582,7 +544,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                       onClick={() => { executeLrigGranted(eff, selectedLrigGrantedCost, selectedLrigGrantedHandDiscard, selectedLrigGrantedEnergyTrash, selectedLrigGrantedTrashExile, selectedLrigGrantedFieldBanish, new Set(selectedExceed), selectedLrigArts, virusZonesLrig, { charmPicks: lgPick.charm, trapPicks: lgPick.trap, beatZones: lgBeatZones }); setSelectedExceed([]); setSelectedLrigArts([]); }}
                       disabled={loading || !canAfford}
                       style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
-                        backgroundColor: (loading || !canAfford) ? C.disabled : C.success,
+                        backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold',
                         cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
                       発動

@@ -28,9 +28,9 @@ export function LimitExcessModal(p: LimitExcessModalProps) {
         <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: 0 }}>{byCount ? '場に出せるシグニの数を超過' : 'リミット超過'}</p>
         <p style={{ color: C.textDim, fontSize: 12, margin: 0 }}>
           {byCount
-            ? <>シグニ {plan.levels.size}体 / 上限 {plan.countCap}体（あと{plan.countExcess}体）。トラッシュに置くシグニを1体選んでください。</>
+            ? <>シグニ {plan.levels.size}体 / 上限 {plan.countCap}体（あと{plan.countExcess}体）。トラッシュに置くシグニを1体選択してください。</>
             : <>レベル合計（リミット消費） {plan.total} / リミット {plan.limit === Infinity ? '∞' : plan.limit}
-          （あと{plan.excess}下げる）。トラッシュに置くシグニを1体選んでください。</>}
+          （あと{plan.excess}下げる）。トラッシュに置くシグニを1体選択してください。</>}
         </p>
         <ZoneTileRow state={my} mine cardMap={battleCardMap} loading={loading}
           view={zi => {

@@ -10,6 +10,8 @@ import { cardOf } from '../../../engine/effectExecutor';
 import { handActivateFieldTrashOk, handActivateFieldTrashZones, type HandActivateSelections } from '../handActivateCost';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { confirmColor, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface HandActivatedModalProps {
   ctx: BattleModalCtx;
@@ -123,8 +125,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                                   next.add(zi); return next;
                                 })}
                                 onContextMenu={e => e.preventDefault()}
-                                style={{ position: 'relative', width: 52, height: 73, borderRadius: 4, flexShrink: 0,
-                                  border: isSel ? '2px solid #4caf50' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
+                                style={pickCardStyle({ selected: isSel })}>
                                 {c ? (
                                   <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 ) : (
@@ -133,12 +134,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{top}</span>
                                   </div>
                                 )}
-                                {isSel && (
-                                  <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(76,175,80,0.4)',
-                                    display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                  </div>
-                                )}
+                                {isSel && <PickMark />}
                               </div>
                             );
                           })}
@@ -149,7 +145,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                   {energyTotal > 0 && (
                     <>
                       <p style={{ color: isValid ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                        エナから選択: {selectedHandActivatedCost.size} / {energyTotal}枚
+                        エナゾーンから選択: {selectedHandActivatedCost.size} / {energyTotal}枚
                         {energyCosts.map((c, i) => (
                           <span key={i} style={{ marginLeft: 6, color: C.textDim }}>({c.color}×{c.count})</span>
                         ))}
@@ -170,9 +166,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                                 });
                               }}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
-                                overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
-                                border: isSel ? C.borderMulliganSel : isWild ? '1px solid #ffcc00' : C.borderCard }}>
+                              style={pickCardStyle({ selected: isSel, mark: isWild ? '#ffcc00' : undefined })}>
                               {card
                                 ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -186,12 +180,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                                   <span style={{ fontSize: 7, fontWeight: 'bold', color: '#000' }}>マルチ</span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.45)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: C.text, fontSize: 14, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -203,7 +192,7 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                     onClick={() => executeHandActivated(pendingHandActivated.cardNum, pendingHandActivated.handIndex, haEffect, { energy: selectedHandActivatedCost, fieldTrash: selectedFieldTrash, virusZones: selectedVirusZones })}
                     disabled={loading || !isValid}
                     style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: isValid ? '#ff6b35' : C.disabled,
+                      backgroundColor: confirmColor(isValid),
                       color: C.text, fontSize: 14, fontWeight: 'bold',
                       cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
                     {discardSelf ? '発動する（このカードを捨てる）' : '発動する'}

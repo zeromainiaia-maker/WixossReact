@@ -11,6 +11,8 @@ import { sourceCardCaption } from '../effectSourceInfo';
 import { lifeCrashPayPicker, lifeCrashOptionPaidCardsValid } from '../lifeCrashReplace';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { CardThumb } from './CardThumb';
+import { confirmColor, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface LifeCrashReplaceModalProps {
   ctx: BattleModalCtx;
@@ -52,7 +54,7 @@ export function LifeCrashReplaceModal(p: LifeCrashReplaceModalProps) {
           <>
             <p style={{ color: C.textSub, fontSize: 13, margin: 0 }}>
               {pickOpt.label}<br />
-              {picker.zone === 'hand' ? '捨てる手札' : '払うエナ'}を{picker.count}枚選んでください（{selected.length}/{picker.count}）
+              {picker.zone === 'hand' ? '捨てる手札' : '払うエナ'}を{picker.count}枚選択してください（{selected.length}/{picker.count}）
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
               {picker.candidates.map((id, k) => {
@@ -62,16 +64,10 @@ export function LifeCrashReplaceModal(p: LifeCrashReplaceModalProps) {
                   <div key={id} data-testid={`lcr-pay-${k}`} data-card-num={getCardNum(id)}
                     onClick={() => setSelected(prev => prev.includes(id) ? prev.filter(x => x !== id)
                       : prev.length >= picker.count ? prev : [...prev, id])}
-                    style={{ position: 'relative', width: 60, height: 84, borderRadius: 4, cursor: 'pointer', overflow: 'hidden',
-                      border: isSel ? '2px solid #f44336' : C.borderCard, flexShrink: 0 }}>
+                    style={pickCardStyle({ selected: isSel })}>
                     {c ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                       : <span style={{ fontSize: 8, color: C.textFaint }}>{id}</span>}
-                    {isSel && (
-                      <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.4)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ color: '#fff', fontSize: 20, fontWeight: 'bold' }}>✓</span>
-                      </div>
-                    )}
+                    {isSel && <PickMark />}
                   </div>
                 );
               })}
@@ -87,7 +83,7 @@ export function LifeCrashReplaceModal(p: LifeCrashReplaceModalProps) {
               </button>
               <button data-testid="lcr-pay-confirm" onClick={() => { const i = picking!; const paid = selected; setPicking(null); setSelected([]); handleLifeCrashReplaceChoice(i, paid); }}
                 disabled={loading || !canConfirm}
-                style={{ flex: 1, padding: '11px 0', borderRadius: 8, border: 'none', backgroundColor: canConfirm ? '#e53935' : C.bgButton,
+                style={{ flex: 1, padding: '11px 0', borderRadius: 8, border: 'none', backgroundColor: confirmColor(canConfirm, true),
                   color: '#fff', fontSize: 14, fontWeight: 'bold', cursor: loading || !canConfirm ? 'default' : 'pointer' }}>
                 決定
               </button>

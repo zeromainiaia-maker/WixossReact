@@ -5,6 +5,8 @@ import { useState, type ReactNode } from 'react';
 import { C } from '../../../components/BoardComponents';
 import type { CardData } from '../../../types';
 import { CardThumb } from './CardThumb';
+import { pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 export interface DeclareNameItem {
   /** 「決定」で送る値（namePool はカード名そのもの・選択肢は選択肢の id）。 */
@@ -43,8 +45,7 @@ export function DeclareNamePicker(p: Props) {
           data-card-num={item.cardNum}
           onContextMenu={e => e.preventDefault()}
           onClick={() => setSelected(prev => prev === item.submitId ? null : item.submitId)}
-          style={{ position: 'relative', width: 60, height: 84, borderRadius: 4, overflow: 'hidden', flexShrink: 0,
-            border: isSel ? '2px solid #f44336' : C.borderCard, cursor: 'pointer' }}>
+          style={pickCardStyle({ selected: isSel, kind: 'pick' })}>
           {card?.ImgURL ? (
             <CardThumb card={card} alt={item.name} loading="lazy" style={{ width: '100%', height: '100%' }} />
           ) : (
@@ -53,12 +54,7 @@ export function DeclareNamePicker(p: Props) {
               <span style={{ fontSize: 8, color: C.textFaint, textAlign: 'center' }}>{item.name}</span>
             </div>
           )}
-          {isSel && (
-            <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.4)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <span style={{ color: '#fff', fontSize: 20, fontWeight: 'bold' }}>✓</span>
-            </div>
-          )}
+          {isSel && <PickMark kind="pick" />}
         </div>
         <span style={{ fontSize: 9, color: C.textSub, lineHeight: 1.15, textAlign: 'center', wordBreak: 'break-all',
           display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
@@ -111,7 +107,7 @@ export function DeclareNamePicker(p: Props) {
           style={{ padding: '10px 0', borderRadius: 8, border: 'none',
             backgroundColor: selectedItem ? C.success : C.disabled, color: C.text, fontSize: 14, fontWeight: 'bold',
             cursor: (p.loading || !selectedItem) ? 'default' : 'pointer' }}>
-          {selectedItem ? `「${selectedItem.name}」を宣言` : 'カードを選んでください'}
+          {selectedItem ? `「${selectedItem.name}」を宣言` : 'カードを選択してください'}
         </button>
       </div>
     </div>,

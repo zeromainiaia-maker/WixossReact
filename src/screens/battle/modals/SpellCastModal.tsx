@@ -17,6 +17,9 @@ import { zoneName, zoneOrder } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import type { PendingSpellCast } from '../hooks/useSpellCast';
 import { CardThumb } from './CardThumb';
+import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
+import { choiceLabelFromText } from '../choiceLabels';
 
 interface SpellCastModalProps {
   ctx: BattleModalCtx;
@@ -191,8 +194,8 @@ export function SpellCastModal(p: SpellCastModalProps) {
                   </div>
                   {optDiscardSpec && (
                     <div style={{ padding: '8px 10px', borderRadius: 8,
-                      border: optDiscardPaid ? '2px solid #66dd88' : C.borderUI,
-                      backgroundColor: optDiscardPaid ? 'rgba(40,150,80,0.15)' : C.bgButton,
+                      border: pickBorder(optDiscardPaid, 'pick', C.borderUI),
+                      backgroundColor: optDiscardPaid ? PICK_TINT.pick : C.bgButton,
                       display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <p style={{ color: optDiscardPaid ? '#88ffaa' : C.text, fontSize: 12, margin: 0 }}>
                         使用時の任意支払い（捨てると使用コストが {optDiscardSpec.replacement} になる）:
@@ -213,8 +216,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                                 return next;
                               }); setSelectedSpellCost(new Set()); }}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 44, height: 62, borderRadius: 3, flexShrink: 0,
-                                border: isSel ? '2px solid #66dd88' : C.borderCard, cursor: 'pointer', overflow: 'hidden' }}>
+                              style={pickCardStyle({ selected: isSel })}>
                               {c
                                 ? <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -222,12 +224,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                                     <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                                   </div>
                               }
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(40,150,80,0.4)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: '#fff', fontSize: 18, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -251,7 +248,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                   {totalReq > 0 && (
                     <>
                       <p style={{ color: isValid ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
-                        エナから選択: {selectedSpellCost.size} / {totalReq}枚
+                        エナゾーンから選択: {selectedSpellCost.size} / {totalReq}枚
                         {costItems.map((c, i) => (
                           <span key={i} style={{ marginLeft: 6, color: C.textDim }}>({c.color}×{c.count})</span>
                         ))}
@@ -269,9 +266,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                           return (
                             <div key={i} title={energyPayEntryLabel(payEntry, battleCardMap) ?? undefined} data-testid={`spellcost-energy-${i}`} onClick={() => toggleSpellCostCard(i)}
                               onContextMenu={e => e.preventDefault()}
-                              style={{ position: 'relative', width: 52, height: 73, borderRadius: 4,
-                                overflow: 'hidden', cursor: 'pointer', flexShrink: 0,
-                                border: isSel ? C.borderMulliganSel : isWholeSub ? '1px solid #00bcd4' : isWild ? '1px solid #ffcc00' : C.borderCard }}>
+                              style={pickCardStyle({ selected: isSel, mark: isWholeSub ? '#00bcd4' : isWild ? '#ffcc00' : undefined })}>
                               {card
                                 ? <CardThumb card={card} style={{ width: '100%', height: '100%' }} />
                                 : <div style={{ width: '100%', height: '100%', backgroundColor: C.bgButton,
@@ -287,12 +282,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                                   </span>
                                 </div>
                               )}
-                              {isSel && (
-                                <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.45)',
-                                  display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                  <span style={{ color: C.text, fontSize: 14, fontWeight: 'bold' }}>✓</span>
-                                </div>
-                              )}
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })}
@@ -353,9 +343,9 @@ export function SpellCastModal(p: SpellCastModalProps) {
                             <button key={o.id} data-testid={`spellmode-${o.id}`} onClick={() => o.available && toggle(o.id)} disabled={!o.available}
                               style={{ padding: '8px 10px', borderRadius: 6, fontSize: 12, textAlign: 'left',
                                 cursor: o.available ? 'pointer' : 'default',
-                                border: on ? `2px solid ${C.accent}` : C.borderUI,
-                                backgroundColor: on ? 'rgba(80,120,200,0.25)' : 'transparent',
-                                color: o.available ? C.text : C.textFaint }}>{o.label}</button>
+                                border: pickBorder(on, 'pick', C.borderUI),
+                                backgroundColor: on ? PICK_TINT.pick : 'transparent',
+                                color: o.available ? C.text : C.textFaint }}>{choiceLabelFromText(o.label, spellCard.EffectText, modeChoice.options.length)}</button>
                           );
                         })}
                       </div>
@@ -365,7 +355,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                   <button onClick={() => castSpell(spellCard, selectedSpellCost, pendingSpellCast.handIndex, pendingSpellCast.fromLrigDeck, betAmount, pendingSpellCast.virusRemovalByZone, optDiscardPaid ? selectedSpellDiscard : new Set(), useCostIncomplete ? new Set() : selectedSpellUseCostPay, modeChoice ? declaredModeIds : undefined, addSpec ? addCostPicks : undefined)}
                     disabled={loading || !isValid || !modesOk || !addOk}
                     style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: isValid && modesOk && addOk ? C.accent : C.disabled,
+                      backgroundColor: confirmColor(isValid && modesOk && addOk),
                       color: C.text, fontSize: 14, fontWeight: 'bold',
                       cursor: (loading || !isValid || !modesOk || !addOk) ? 'default' : 'pointer' }}>
                     {betAmount > 0 ? `発動する（ベット${betAmount}枚）` : '発動する'}

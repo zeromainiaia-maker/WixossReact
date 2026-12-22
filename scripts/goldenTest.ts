@@ -280,6 +280,7 @@ import { collectEnergyPowerTriggers } from '../src/screens/battle/controller/ene
 import { collectOnAcceTriggers } from '../src/screens/battle/controller/acceTriggers';
 import { clearNextTurnPlayerState } from '../src/screens/battle/nextTurnPlayer';
 import { displaySourceOf, resumeSourceCtx } from '../src/screens/battle/abilitySourceOf';
+import { effectPickKind } from '../src/screens/battle/pickStyle';
 import { zoneChoiceLayout, zoneChoiceTexts, zoneChoiceView, zoneName, zoneOrder } from '../src/screens/battle/zoneChoiceLayout';
 import { spellPaidPreview } from '../src/screens/battle/spellPaidPreview';
 import { currentRng, setRng, mulberry32 } from '../src/engine/rng';
@@ -108586,6 +108587,24 @@ test('2026-12-22 ゾーンの選択肢は盤面と同じ並び（相手の場は
   eq(zoneOrder(false).map(z => zoneName(z, false)).join(), '左のゾーン,中央のゾーン,右のゾーン', '相手の場も画面の左から');
   eq(zoneName(0, false), '右のゾーン', '呼び名も見た目の位置');
   eq(zoneChoiceLayout([skip], true), null, 'ゾーンの選択肢でなければ従来どおり');
+});
+
+test('2026-12-22 カードを選ぶ色は2つだけ（払う・捨てる＝赤／それ以外＝緑）・画面ごとに書かない', () => {
+  const my = { hand: ['A#1'], energy: ['B#2'], field: { signi: [['C#3'], null, null] } };
+  eq(effectPickKind('TRASH', ['A#1', 'B#2'], my), 'pay', '自分のカードをトラッシュに置く＝赤');
+  eq(effectPickKind('BANISH', ['C#3'], my), 'pay', '自分のシグニをバニッシュ＝赤');
+  eq(effectPickKind('BANISH', ['X#9'], my), 'pick', '相手のシグニ＝緑');
+  eq(effectPickKind('BANISH', ['C#3', 'X#9'], my), 'pick', '両者から選ぶ＝緑');
+  eq(effectPickKind('ADD_TO_HAND', ['B#2'], my), 'pick', '手札に加える＝緑');
+  const dir = join(root, 'src/screens/battle/modals');
+  const bad: string[] = [];
+  for (const f of fs.readdirSync(dir).filter(n => n.endsWith('.tsx'))) {
+    const s = fs.readFileSync(join(dir, f), 'utf8');
+    if (/border: [^,\n]*\? ['`]2px solid (#|\$\{C\.(?!coin))/.test(s) && f !== 'ZoneChoiceRow.tsx') bad.push(`${f}: 選択中の枠の色`);
+    if (/inset: 0, backgroundColor: 'rgba\([^']*'[^>]*>\s*<span[^>]*>(✓|ビート)/.test(s)) bad.push(`${f}: 選択中の膜`);
+    if (/エナから選択: |選んでください/.test(s)) bad.push(`${f}: 案内文`);
+  }
+  eq(bad.join(' / '), '', '`pickStyle.ts`・`PickMark` を使う');
 });
 
 test('2026-12-22 ゾーンを選ぶ画面の見出しと添え書き（同じことをするなら見出しにまとめる）', () => {

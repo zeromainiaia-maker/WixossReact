@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
+import { confirmColor, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 interface EndDiscardModalProps {
   ctx: BattleModalCtx;
@@ -55,9 +57,7 @@ export function EndDiscardModal(p: EndDiscardModalProps) {
                       next.add(i); return next;
                     })}
                     onContextMenu={e => e.preventDefault()}
-                    style={{ position: 'relative', width: 52, height: 73, borderRadius: 4, flexShrink: 0,
-                      border: isSel ? '2px solid #e53935' : C.borderCard,
-                      cursor: 'pointer', overflow: 'hidden' }}>
+                    style={pickCardStyle({ selected: isSel })}>
                     {c ? (
                       <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                     ) : (
@@ -66,12 +66,7 @@ export function EndDiscardModal(p: EndDiscardModalProps) {
                         <span style={{ fontSize: 7, color: C.textFaint }}>{num}</span>
                       </div>
                     )}
-                    {isSel && (
-                      <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(229,57,53,0.45)',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ color: '#fff', fontSize: 20, fontWeight: 'bold' }}>✓</span>
-                      </div>
-                    )}
+                    {isSel && <PickMark />}
                   </div>
                 );
               })}
@@ -80,7 +75,7 @@ export function EndDiscardModal(p: EndDiscardModalProps) {
               onClick={confirmEndDiscard}
               disabled={loading || selectedEndDiscard.size !== pendingEndDiscard}
               style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                backgroundColor: selectedEndDiscard.size === pendingEndDiscard ? '#e53935' : C.disabled,
+                backgroundColor: confirmColor(selectedEndDiscard.size === pendingEndDiscard, true),
                 color: '#fff', fontSize: 14, fontWeight: 'bold',
                 cursor: selectedEndDiscard.size === pendingEndDiscard ? 'pointer' : 'default' }}>
               {selectedEndDiscard.size === pendingEndDiscard ? `${pendingEndDiscard}枚捨てて終了` : `あと${pendingEndDiscard - selectedEndDiscard.size}枚選択してください`}

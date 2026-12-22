@@ -7005,7 +7005,7 @@ const scenarios = {
         }
         if (!did) did = await H.clickTextOrBtn(['決定', 'OK', 'はい']);
         H.log(`  grow[${s}] -> ${did ?? 'なし'}`);
-        // ピッカー文言（「…バニッシュするカードを選んでください」）ではなく実バニッシュ結果ログで判定する
+        // ピッカー文言（「…バニッシュするカードを選択してください」）ではなく実バニッシュ結果ログで判定する
         const banish = await H.findLog(/(ククリ|小剣|WD01-013).*バニッシュ|をバニッシュ(?!するカード|する対象)/);
         if (fired && banish && !/選んで|選択してください/.test(banish)) {
           return { pass: true, detail: `ON_LRIG_GROW 発火→相手バニッシュ確認「${banish}」` };
@@ -12622,7 +12622,7 @@ const scenarios = {
           const execBtn = page.getByRole('button', { name: 'グロウ実行', exact: true }).first();
           if (await execBtn.count() && await execBtn.isVisible().catch(() => false)) {
             if (!(await execBtn.isEnabled().catch(() => false))) {
-              const eDiv = page.getByText('エナから選択').locator('..').locator('div[style*="cursor: pointer"]').first();
+              const eDiv = page.getByText('エナゾーンから選択').locator('..').locator('div[style*="cursor: pointer"]').first();
               if (await eDiv.count()) { await eDiv.click({ timeout: 2000 }).catch(() => {}); await page.waitForTimeout(300); }
             }
             const execBtn2 = page.getByRole('button', { name: 'グロウ実行', exact: true }).first();
@@ -12742,7 +12742,7 @@ const scenarios = {
           const execBtn = page.getByRole('button', { name: 'グロウ実行', exact: true }).first();
           if (await execBtn.count() && await execBtn.isVisible().catch(() => false)) {
             if (!(await execBtn.isEnabled().catch(() => false))) {
-              const eDiv = page.getByText('エナから選択').locator('..').locator('div[style*="cursor: pointer"]').first();
+              const eDiv = page.getByText('エナゾーンから選択').locator('..').locator('div[style*="cursor: pointer"]').first();
               if (await eDiv.count()) { await eDiv.click({ timeout: 2000 }).catch(() => {}); await page.waitForTimeout(300); }
             }
             const execBtn2 = page.getByRole('button', { name: 'グロウ実行', exact: true }).first();
@@ -26541,7 +26541,7 @@ scenarios.v13TrashActLrigDownTwo = {
     hostSet: {
       // 🔴2026-09-19＝**センターは Lv3 にする**。この【起】が場へ出す `WXDi-P04-042`（コードアンシエンツ　スチームパンク）は **Lv3** で、
       //   旧版のセンター WD01-003（**Lv2**）だと §5.3 `O-532`／`O-534`（配置レベル制限がルール処理になった）以後は
-      //   **「トラッシュから場に出すカードを0枚選んでください」＝候補が「Lv超過」で全部落ち、`決定 (0/0)` のまま止まる**
+      //   **「トラッシュから場に出すカードを0枚選択してください」＝候補が「Lv超過」で全部落ち、`決定 (0/0)` のまま止まる**
       //   （コストは払えているので「払ったのに出ない」＝120周まるごと空振りしていた）。
       //   ⚠コスト「アップ状態の**レベル2**のルリグ2体をダウン」は**アシスト2体（ともに Lv2）**で満たす＝センターは数に入らない。
       'field.lrig': ['WD03-002#7301'],                                      // コード・ピルルク・Ｇ（Lv3・リミット8）
@@ -27497,7 +27497,7 @@ async function driveV15AttackPhaseEndCentral(page, H, leaveToy) {
     //   **「このまま進む」を候補に入れていないとここで永久に止まる**（続き479 実測＝316秒溶かした）。
     //   ⚠「戻る」は絶対に押さない（フェイズが戻る）。
     if (!did) did = await clickDecideNofM(page);
-    // ⚠triggerSeen後：「デッキに加えるカードを選んでください」で候補はwatcher自身1件のみ
+    // ⚠triggerSeen後：「デッキに加えるカードを選択してください」で候補はwatcher自身1件のみ
     //   （pick-0＝data-testid）。決定(0/1)は候補未選択のうちは常にdisabledなので、
     //   H.clickTextOrBtnの「決定」が空振りし続ける＝先に候補をpickする。
     if (!did && triggerSeen && (before?.pendingCandidates ?? []).includes(V15_PHASE_WATCHER)) did = await clickPendingInstance(page, H, V15_PHASE_WATCHER);
@@ -38968,7 +38968,7 @@ scenarios.b41GrantKeywordExpiresAtTurnEnd = {
           // 🔴**`.first()` を2回押さない**（続き647 の実機で踏んだ）＝同じエナをトグルして
           //   選択が解除され、`selected` は2でも実際は0枚のまま「グロウ実行」が永久に disabled になる
           //   （lrig が最後まで変わらず30反復空振りした）。⇒ **`.nth(selected)` で別のカードを押す。**
-          const energy = page.getByText('エナから選択').locator('..').locator('div[style*="cursor: pointer"]').nth(selected);
+          const energy = page.getByText('エナゾーンから選択').locator('..').locator('div[style*="cursor: pointer"]').nth(selected);
           if (await energy.count() && await energy.isVisible().catch(() => false)) {
             await energy.click().catch(() => {}); selected++; did = `grow-energy-${selected}`;
           }
@@ -44861,6 +44861,7 @@ const cp02055Spec = () => ({
     'trash': [],
     'turn_hand_discarded_cards': [],
     'turn_hand_discarded_count': 0,
+    'bonds': ['猫塚ヒビキ'],   // E3 は【絆出】＝絆がないと発動しない
     'actions_done': [],
   },
   guestSet: {
@@ -47111,7 +47112,7 @@ scenarios.o212PowerSumExact = {
       if (!sawPick && (await pick0.count()) > 0 && await pick0.isVisible().catch(() => false)) {
         sawPick = true;
         headline = await page.evaluate(() => {
-          const el = Array.from(document.querySelectorAll('div')).find(d => /選んでください/.test(d.textContent || '') && (d.children.length === 0 || (d.textContent || '').length < 80));
+          const el = Array.from(document.querySelectorAll('div')).find(d => /選択してください/.test(d.textContent || '') && (d.children.length === 0 || (d.textContent || '').length < 80));
           return el ? (el.textContent || '').trim() : null;
         });
         H.log(`  見出し=${JSON.stringify(headline)}`);
@@ -47989,7 +47990,8 @@ async function driveO199(page, H, underCount) {
       if ((await submit.count()) > 0 && await submit.isEnabled().catch(() => false)) {
         await submit.click().catch(() => {}); used = true; did = 'btn:アーツ使用';
       } else {
-        did = await H.clickTestId('artscost-energy-0', 'artscost-energy-1');
+        // 下から置く3枚は選んで払う。1枚ずつ押す（同じ札を2回押すと選択が外れる）
+        did = i < 3 ? await H.clickTestId(`arts-encore-under-${i}`) : await H.clickTestId('artscost-energy-0', 'artscost-energy-1');
       }
     }
     if (!did) did = await H.stdStep(['決定', 'OK', 'はい', '確定']);
@@ -50564,7 +50566,7 @@ function mkAdditionalCostChooseScenario(pay) {
         }
         await page.waitForTimeout(500);
       }
-      // 🔴支払いを選んだあとに**「手札からトラッシュに置くカードを選んでください」＋「決定 (0/1)」**が挟まる
+      // 🔴支払いを選んだあとに**「手札からトラッシュに置くカードを選択してください」＋「決定 (0/1)」**が挟まる
       //   （`optcost-pay` は「払う意思」までで、実際に捨てる札は別画面で選ぶ）。ここを越えないと
       //   `CHOOSE` に到達せず「支払ったのに2つ選べない」に見える（実測で1往復した）。
       if (pay) { await settleDecideNofM(page); await page.waitForTimeout(500); }
@@ -50602,7 +50604,7 @@ order.push('v141AdditionalCostChooseOne');
 /**
  * 対象選択モーダルの**選べる枚数**と**候補集合**を読む。
  * 🔴**枚数は見出し文から読まない**＝見出しは制約句が入ると
- *   「トラッシュから**それぞれレベルの異なる**カードを選んでください」のように**枚数を含まない形**になる
+ *   「トラッシュから**それぞれレベルの異なる**カードを選択してください」のように**枚数を含まない形**になる
  *   （`EffectInteractionModal.tsx:214`）。**「決定 (x/N)」の N が唯一いつも出る枚数**（実測で1往復した）。
  * ⚠**候補は `pick-*` が付いたものだけ**＝選べない札も画像は描画される
  *   （`data-testid` は `selectable` のときだけ付く＝`:313`）。
@@ -50615,7 +50617,7 @@ async function readPickPrompt(page) {
         .find(b => /^決定/.test((b.textContent || '').trim()));
       const label = decide ? (decide.textContent || '').trim() : null;
       const m = label ? label.match(/\((\d+)\/(\d+)\)/) : null;
-      const head = (t.match(/[^\n]*選んでください[^\n]*/) ?? [null])[0];
+      const head = (t.match(/[^\n]*選択してください[^\n]*/) ?? [null])[0];
       return {
         max: m ? Number(m[2]) : null,
         cands: Array.from(document.querySelectorAll('[data-testid^="pick-"]'))
@@ -50817,7 +50819,7 @@ function mkEnergyTrashChooseScenario(pay) {
           }
           if (await payBtn.isEnabled().catch(() => false)) await payBtn.click({ timeout: 1200 }).catch(() => {});
           else return { pass: false, detail: `前提崩れ＝＜プリオケ＞3枚を選んでも「支払う」が enabled にならない（選択=${[...picked]}）` };
-          // 🔴支払いを選んだあとに**「エナからトラッシュに置くカードを3枚選んでください」＋「決定 (0/3)」**が挟まる。
+          // 🔴支払いを選んだあとに**「エナからトラッシュに置くカードを3枚選択してください」＋「決定 (0/3)」**が挟まる。
           // 🔴**「決定 (0/N)」が現れるまで待ってから**片付ける＝`optcost-pay` を押した直後はまだ
           //   支払いモーダルが残っており、その瞬間に `settleDecideNofM` を呼ぶと**何もせず即 false** で戻る
           //   （実測＝probe に `optcost-pay` がまだ写っていた）。
@@ -56142,7 +56144,7 @@ order.push('v233CounterBoostedSigniReturns');
 // 🔑**実機が要る理由**＝上限は「トラッシュ」ボタンを押せなくすること、下限は「決定」を押せなくすることで
 //   表す＝**どちらも `EffectInteractionModal` の中**。golden は live JSON の payload しか見ていない。
 // ⚠**「決定できない」を主張するので、押せる側も同じ巡で見る**（§4.4-3）＝
-//   ①0枚では「決定」が disabled で文言が `トラッシュを1枚選んでください` ②1枚選ぶと enabled になる
+//   ①0枚では「決定」が disabled で文言が `トラッシュを1枚選択してください` ②1枚選ぶと enabled になる
 //   ③そのとき**もう1枚の「トラッシュ」は disabled**（上限）④確定するとデッキ−1・トラッシュ+1。
 // ⚠**`isEnabled()` を読むだけにする**（§4.4-19）＝無効なボタンを `click()` すると既定30秒待つ。
 // 🔑CPU 側（engine の補完）は **golden で両方向を取ってある**（`resumeLookAndReorder` は純関数＝
@@ -56262,7 +56264,7 @@ scenarios.v234LookTrashForcedExactOne = {
     if (!opened.decideBtn.d) {
       return { pass: false, detail: `🔴0枚のまま「決定」が押せる＝「その中から1枚をトラッシュに置き」の下限が効いていない（実測=${JSON.stringify(opened.decideBtn)}）` };
     }
-    if (opened.decideBtn.t !== 'トラッシュを1枚選んでください') {
+    if (opened.decideBtn.t !== 'トラッシュを1枚選択してください') {
       return { pass: false, detail: `🔴確定ボタンの文言が「あと何枚か」を出していない（無反応に見える）＝${JSON.stringify(opened.decideBtn)}` };
     }
     if (opened.rowBtns.length !== 2 || opened.rowBtns.some(b => b.d)) {
@@ -57111,10 +57113,10 @@ const V152_ARTS = 'WX20-Re20#1';        // バニラ・スクランブル（《�
 const V152_VANILLA = 'WD01-013';        // 小剣 ククリ（Lv1・白・能力なし＝①②の候補）
 const V152_LRIG = 'WD01-018#1';         // 限定に引っかからないルリグ（既存シナリオと同じ札）
 
-/** ArtsModal の「エナから選択: n / **N**枚」から**必要枚数 N** を読む＝実効コストの直接の観測点。 */
+/** ArtsModal の「エナゾーンから選択: n / **N**枚」から**必要枚数 N** を読む＝実効コストの直接の観測点。 */
 const v152ReadEnergyRequired = async (page) => {
   const txt = await page.evaluate(() => {
-    const m = document.body.innerText.match(/エナから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
+    const m = document.body.innerText.match(/エナゾーンから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
     return m ? m[1] : null;
   }).catch(() => null);
   return txt === null ? null : Number(txt);
@@ -58000,10 +58002,10 @@ const v157Spec = () => ({
   top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
 });
 
-/** ArtsModal の「エナから選択: n / **N**枚」から必要枚数を読む（`V-152` と同じ観測点）。 */
+/** ArtsModal の「エナゾーンから選択: n / **N**枚」から必要枚数を読む（`V-152` と同じ観測点）。 */
 const v157ReadEnergyRequired = async (page) => {
   const txt = await page.evaluate(() => {
-    const m = document.body.innerText.match(/エナから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
+    const m = document.body.innerText.match(/エナゾーンから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
     return m ? m[1] : null;
   }).catch(() => null);
   return txt === null ? null : Number(txt);
@@ -58226,9 +58228,9 @@ scenarios.v159TrashSpellCostReduced = {
       if (!did && opened && !picked) did = await H.clickTextOrBtn(['発動']);
       // 支払いボタンのラベルを読んでから押す（＝軽減の結果はここにしか出ない）
       if (!did && picked && !paid) {
-        // 🔑**観測点は「エナから選択: n / N枚」**＝軽減後の**必要枚数**がそのまま出る（`V-152` と同じ読み方）。
+        // 🔑**観測点は「エナゾーンから選択: n / N枚」**＝軽減後の**必要枚数**がそのまま出る（`V-152` と同じ読み方）。
         const req = await page.evaluate(() => {
-          const m = document.body.innerText.match(/エナから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
+          const m = document.body.innerText.match(/エナゾーンから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
           const c = document.body.innerText.match(/コスト:\s*(.+?)\s*を支払いますか？/);
           return m ? { req: Number(m[1]), cost: c ? c[1] : null } : null;
         }).catch(() => null);
@@ -58746,7 +58748,7 @@ order.push('v163SpellWildCostSlotAbsent');
 //   （＝「何も起きない選択肢」を1枚ぶん捨てるだけの過小実行）。
 // 🔑**コストは「選ばせてから」では請求できない**（支払いは解決より前）＝`O-251` と同じく
 //   **使用宣言時に①へ何枚回すかを宣言**する。宣言 UI の上限は**そのとき宣言したベット枚数**。
-// 🔑観測点は **ArtsModal の「エナから選択: 0 / N枚」**＝印刷《黒》×6 が、
+// 🔑観測点は **ArtsModal の「エナゾーンから選択: 0 / N枚」**＝印刷《黒》×6 が、
 //   ベット1枚＋①1つの宣言で **6 → 3** になること。
 // ⚠**対照はベットしたまま①に0つ宣言**＝1ビット反転（ベット枚数は同じ／宣言だけ0）。
 // ══════════════════════════════════════════════════════════════════════════════
@@ -58778,7 +58780,7 @@ const v164Spec = () => ({
 });
 
 /**
- * アーツを開き、①ベット枚数 ②①へ回す数（宣言）を選んでから「エナから選択: 0 / N枚」を読む。
+ * アーツを開き、①ベット枚数 ②①へ回す数（宣言）を選んでから「エナゾーンから選択: 0 / N枚」を読む。
  * ⚠**押さずに閉じる**（`← 戻る`）＝ArtsModal の戻るラベルは「← 戻る」（`V-157` の教訓 8j）。
  */
 const v164PeekArtsCost = async (page, H, bet, declare, tag) => {
@@ -58799,7 +58801,7 @@ const v164PeekArtsCost = async (page, H, bet, declare, tag) => {
   const decOk = await H.clickTestId('arts-declare-choose-' + declare);
   await page.waitForTimeout(700);
   const req = await page.evaluate(() => {
-    const m = document.body.innerText.match(/エナから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
+    const m = document.body.innerText.match(/エナゾーンから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
     return m ? Number(m[1]) : null;
   }).catch(() => null);
   await page.screenshot({ path: SHOT + '/' + tag + '.png', fullPage: true });
@@ -58861,7 +58863,7 @@ order.push('v164BetDeclaredCostReduce');
 //
 // 🔴**旧＝条件は JSON に在ったのに `costReplacement` payload が無く、支払い時に一度も適用されなかった**
 //   （逆翻訳は原文どおりに読めるので実装済みに見えていた＝`O-259` の型そのもの）。
-// 🔑観測点は **ArtsModal の「エナから選択: 0 / N枚」**＝印刷《無》×6 が **6 → 1** になること。
+// 🔑観測点は **ArtsModal の「エナゾーンから選択: 0 / N枚」**＝印刷《無》×6 が **6 → 1** になること。
 // ⚠**対照は「相手のセンタールリグを Lv4 にする」1ビット反転**＝AND の相手側だけを外す
 //   （2項に割っていると、ここで 1 枚のままになって嘘の割引が露見する）。
 // ══════════════════════════════════════════════════════════════════════════════
@@ -66715,7 +66717,7 @@ order.push('v297GuardLoseAbility', 'v297GuardTrashSelfSigni', 'v297EffectAssistG
 // ①`WX26-P2-057-E1`＝相手（CPU）のターンではなく **host のターン**＝057 の持ち主（guest）から見て「相手ターン」。
 //   guest の別ゾーンのシグニがバトルでバニッシュされる → 「**057 の下**を全部トラッシュ」で場に残る／対照＝057 の下が無ければバニッシュ。
 // ②名前つきのスペルコスト増加（`WX26-P2-092`／`061`）＝相手が持つ `opp_cost_up_until_opp_turn{cardName}` で
-//   **その名前のスペルだけ**「エナから選択: 0 / N枚」が＋2になる／対照＝別の名前なら印刷どおり。
+//   **その名前のスペルだけ**「エナゾーンから選択: 0 / N枚」が＋2になる／対照＝別の名前なら印刷どおり。
 const v298Leave = (withUnder) => ({
   title: `V-298① WX26-P2-057「あなたのシグニが場を離れる場合、このシグニの下を全部トラッシュ」はバトルでも効く＝${withUnder ? '057 の下2枚をトラッシュして守られる' : '057 の下が無ければバニッシュ（対照）'}`,
   spec: v295AttackSpec(['WD03-009#a298'], {},
@@ -66758,7 +66760,7 @@ const v298SpellCost = (sameName) => ({
       await H.clickBtn('発動', { exact: true });
       await page.waitForTimeout(700);
       req = await page.evaluate(() => {
-        const m = document.body.innerText.match(/エナから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
+        const m = document.body.innerText.match(/エナゾーンから選択:\s*\d+\s*\/\s*(\d+)\s*枚/);
         return m ? Number(m[1]) : null;
       });
       H.log(`  v298spell[${s}] req=${req}`);
@@ -70822,7 +70824,7 @@ scenarios.o546DeckSearchLigerPay = {
       if (st?.pendingEffect === 'CHOOSE' && !answered) {
         sawOffer = (st.pendingOptions ?? []).join(' / ');
         // 青2枚を選んで払う（スペルで白を払った後なので残りは0・1番の2枚）。⚠押し直すと選択が外れる＝1度だけ押す
-        const selTxt = await page.getByText('エナから選択:').first().innerText().catch(() => '');
+        const selTxt = await page.getByText('エナゾーンから選択:').first().innerText().catch(() => '');
         const selCount = Number(selTxt.match(/(\d+)\s*\/\s*2/)?.[1] ?? -1);
         const nextIdx = [0, 1].find(i => !energyPicked.has(i));
         if (selCount >= 0 && selCount < 2 && nextIdx !== undefined) { did = await H.clickTestId(`optcost-energy-${nextIdx}`); if (did) energyPicked.add(nextIdx); }

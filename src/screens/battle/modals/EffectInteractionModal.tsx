@@ -19,6 +19,8 @@ import { ZoneChoiceRow } from './ZoneChoiceRow';
 import { ZoneTileRow } from './ZoneTile';
 import type { EffectAction } from '../../../types/effects';
 import { CardThumb } from './CardThumb';
+import { PICK_SIZE, confirmColor, effectPickKind, pickBorder, pickCardStyle } from '../pickStyle';
+import { PickMark } from './PickMark';
 
 const DEFAULT_SEARCH_THEN_ACTION: EffectAction = { type: 'ADD_TO_HAND', owner: 'self' };
 
@@ -157,6 +159,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
           const oppHandOwnerIsViewer = oppHandView && candidates.length > 0
             && candidates.every(n => my.hand.includes(n));
 
+          const pickKind = effectPickKind(interactionThenAction(inter).type, candidates, my);
+
           // 選択UIの説明文を生成（何のためにどこから選ぶか）
           const label = (() => {
             if (inter.type === 'SEARCH') {
@@ -168,7 +172,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 act.type === 'ADD_TO_LIFE'    ? 'ライフに加えるカードを' :
                 act.type === 'TRASH'          ? 'トラッシュに置くカードを' :
                 'デッキから';
-              return `${actionDesc}${maxPick}枚まで選んでください`;
+              return `${actionDesc}${maxPick}枚まで選択してください`;
             }
             // SELECT_TARGET
             const scopeDesc: Record<string, string> = {
@@ -178,9 +182,9 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               opp_field:   '相手のシグニゾーンから',
               opp_life:    '相手のライフクロスから',
               both_field:  '自分または相手のシグニから',
-              self_energy: 'エナから',
-              opp_energy:  '相手のエナから',
-              both_energy: '自分または相手のエナから',             // §5.3 `O-310`
+              self_energy: 'エナゾーンから',
+              opp_energy:  '相手のエナゾーンから',
+              both_energy: '自分または相手のエナゾーンから',             // §5.3 `O-310`
               opp_field_energy: '相手のシグニゾーンかエナゾーンから', // §5.3 `O-310`
               // 手札＋エナを跨いだ単一プール（タスク12(lxi) 第11波・`WXK06-067-E1`）
               self_hand_energy: '手札とエナから合計',
@@ -232,7 +236,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               '';
             // パワー合計上限つき選択（「パワーの合計がN以下になるように好きな数」）
             if (inter.type === 'SELECT_TARGET' && inter.totalPowerMax !== undefined) {
-              return `${from}パワーの合計が${inter.totalPowerMax}以下になるように${actionDesc}カードを好きな数選んでください`;
+              return `${from}パワーの合計が${inter.totalPowerMax}以下になるように${actionDesc}カードを好きな数選択してください`;
             }
             if (inter.selectionConstraint) {
               const c = inter.selectionConstraint;
@@ -250,10 +254,10 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 : c.distinct === 'classDiffers' ? 'それぞれ異なるクラスを持つ'
                 : c.sharedColor === 'all' ? '全てに共通する色を持つ'
                 : 'それぞれ共通する色を持たない';
-              return `${from}${constraintJa}${actionDesc}カードを選んでください`;
+              return `${from}${constraintJa}${actionDesc}カードを選択してください`;
             }
             const countStr = maxPick === 1 ? '' : `${maxPick}枚`;
-            return `${from}${actionDesc}カードを${countStr}選んでください`;
+            return `${from}${actionDesc}カードを${countStr}選択してください`;
           })();
 
           // 相手シグニ選択時はゾーン3→2→1の順（画面上の配置に合わせる）で表示
@@ -412,10 +416,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                               return [...prev, idxStr];
                             });
                           }}
-                          style={{ position: 'relative', width: 60, height: 84, borderRadius: 4,
-                            border: isSel ? '2px solid #f44336' : levelOver ? `2px dashed ${C.danger}` : C.borderCard,
-                            cursor: selectable ? 'pointer' : 'default',
-                            opacity: selectable ? (levelOver ? 0.55 : 1) : 0.4, overflow: 'hidden', flexShrink: 0 }}>
+                          style={{ ...pickCardStyle({ selected: isSel, kind: pickKind, enabled: selectable }),
+                            ...(levelOver && selectable && !isSel ? { border: `2px dashed ${C.danger}`, opacity: 0.55 } : {}) }}>
                           {c ? (
                             <CardThumb card={c} style={{ width: '100%', height: '100%' }} />
                           ) : (
@@ -424,12 +426,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                               <span style={{ fontSize: 8, color: C.textFaint }}>{cardNum}</span>
                             </div>
                           )}
-                          {isSel && (
-                            <div style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(244,67,54,0.4)',
-                              display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                              <span style={{ color: '#fff', fontSize: 20, fontWeight: 'bold' }}>✓</span>
-                            </div>
-                          )}
+                          {isSel && <PickMark kind={pickKind} />}
                         </div>
                         {zoneIdx !== undefined && zoneIdx >= 0 && (
                           <span style={{ fontSize: 9, color: '#9abcbc', lineHeight: 1 }}>
@@ -514,7 +511,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 const opts = filterNameOptions(inter.options.filter(o => o.available), q, visibleNames);
                 return { total: opts.length, items: opts.map(o => ({ submitId: o.id, name: o.label, cardNum: o.cardNum, visible: visibleNames.has(o.label) })) };
               };
-          const title = inter.options.some(o => o.id.startsWith('bond_')) ? '絆を獲得する生徒を選んでください' : 'カード名１つを宣言してください';
+          const title = inter.options.some(o => o.id.startsWith('bond_')) ? '絆を獲得する生徒を選択してください' : 'カード名１つを宣言してください';
           return (
             <DeclareNamePicker
               key={pe.sourceCardNum + ':' + (pe.effectId ?? '')}
@@ -616,7 +613,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     コスト: {costColors.map(formatCostSlot).join('')} を支払いますか？
                   </p>
                   <p style={{ color: canConfirm ? C.success : C.textMuted, fontSize: 11, margin: 0, textAlign: 'center' }}>
-                    エナから選択: {selectedOptCost.size} / {totalReq}枚
+                    エナゾーンから選択: {selectedOptCost.size} / {totalReq}枚
                     {costColors.map((c, i) => <span key={i} style={{ marginLeft: 4, color: C.textDim }}>({c.split('|').join('か')})</span>)}
                   </p>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
@@ -634,13 +631,12 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                                 isSel ? next.delete(i) : next.add(i);
                                 return next;
                               })}
-                              style={{ width: 52, cursor: 'pointer', borderRadius: 4, overflow: 'hidden',
-                                border: isSel ? `2px solid ${C.success}` : '2px solid transparent',
-                                opacity: isSel ? 1 : 0.75 }}>
-                              <CardThumb card={card} alt={card?.CardName ?? num} style={{ width: '100%', aspectRatio: '3/4' }} />
-                              <div style={{ backgroundColor: 'rgba(0,0,0,0.6)', textAlign: 'center', padding: '1px 2px' }}>
+                              style={pickCardStyle({ selected: isSel })}>
+                              <CardThumb card={card} alt={card?.CardName ?? num} style={{ width: '100%', height: '100%' }} />
+                              <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', textAlign: 'center' }}>
                                 <span style={{ fontSize: 9, color: '#fff' }}>{card?.Color ?? '?'}</span>
                               </div>
+                              {isSel && <PickMark />}
                             </div>
                           );
                         })
@@ -840,7 +836,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     「効果を選択してください」と書くと、誰が何を決めているのか分からない。 */}
                 <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
                   {inter.banishDestinationAsk
-                    ? `${srcCard?.CardName ?? pe.sourceCardNum}の効果であなたのシグニがバニッシュされます。エナゾーンの代わりにどこへ置くかを選んでください。`
+                    ? `${srcCard?.CardName ?? pe.sourceCardNum}の効果であなたのシグニがバニッシュされます。エナゾーンの代わりにどこへ置くかを選択してください。`
                     : inter.leaveSubstituteAsk
                     ? `${srcCard?.CardName ?? pe.sourceCardNum}の効果であなたのシグニが場を離れます。代わりの処理を選べます。`
                     : zoneView?.heading ?? '選択してください'}
@@ -927,7 +923,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     //   （`canTrash` はまだ選べるので、その場合はトラッシュだけを案内する）。
                     : !canReorder
                     ? (inter.canTrash
-                      ? `トラッシュに置くカードを選んでください（残りは元の順番のまま戻ります）${trashCount > 0 ? ` ／ トラッシュ:${trashCount}枚` : ''}`
+                      ? `トラッシュに置くカードを選択してください（残りは元の順番のまま戻ります）${trashCount > 0 ? ` ／ トラッシュ:${trashCount}枚` : ''}`
                       : `カードを確認してください（${inter.destLocation === 'life' ? 'ライフクロスの一番上' : inter.destPosition === 'bottom' ? 'デッキの一番下' : 'デッキトップ'}へ元の順番のまま戻ります）`)
                     : inter.canTrash
                     ? `トラッシュに置くカードを選び、残りを並べ替えてください（上がデッキトップ）${trashCount > 0 ? ` ／ トラッシュ:${trashCount}枚` : ''}`
@@ -997,7 +993,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     color: C.text, fontSize: 14, fontWeight: 'bold',
                     cursor: (loading || !trashCountOk) ? 'default' : 'pointer' }}>
                   {/* 🆕§5.3 `O-484`：下限に届かない間は何枚足りないかを出す（ボタンが無反応に見えないように）。*/}
-                  {trashCountOk ? '決定' : `トラッシュを${trashMin}枚選んでください`}
+                  {trashCountOk ? '決定' : `トラッシュを${trashMin}枚選択してください`}
                 </button>
               </div>
             </div>,
@@ -1092,7 +1088,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     handleAllocatePowerConfirm(out);
                   }}
                   style={{ marginTop: 14, padding: '8px 24px', borderRadius: 8, border: 'none',
-                    backgroundColor: restAP === 0 ? C.accent : C.disabled,
+                    backgroundColor: confirmColor(restAP === 0),
                     color: restAP === 0 ? '#fff' : C.textFaint, cursor: restAP === 0 ? 'pointer' : 'default', fontSize: 14 }}>
                   決定（残り {restAP}）
                 </button>
@@ -1128,10 +1124,10 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       const selected = selectedPair.includes(n);
                       return (
                         <button key={n} onClick={() => togglePair(n)} disabled={loading}
-                          style={{ border: selected ? `2px solid ${C.success}` : C.borderCard, borderRadius: 7,
+                          style={{ border: pickBorder(selected, 'pick'), borderRadius: 7,
                             background: C.bgButton, padding: 6, color: C.text, cursor: 'pointer' }}>
-                          <CardThumb card={c} style={{ width: 70, height: 98, borderRadius: 4 }} />
-                          <span style={{ display: 'block', width: 70, fontSize: 10, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c?.CardName ?? n}</span>
+                          <CardThumb card={c} style={{ ...PICK_SIZE, borderRadius: 4 }} />
+                          <span style={{ display: 'block', width: PICK_SIZE.width, fontSize: 10, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c?.CardName ?? n}</span>
                         </button>
                       );
                     })}
@@ -1172,8 +1168,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       return (
                         <button key={n} onClick={() => handleRearrangeSigniConfirm([n])} disabled={loading}
                           style={{ border: C.borderCard, borderRadius: 7, background: C.bgButton, padding: 6, color: C.text, cursor: 'pointer' }}>
-                          <CardThumb card={c} style={{ width: 70, height: 98, borderRadius: 4 }} />
-                          <span style={{ display: 'block', width: 70, fontSize: 10, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c?.CardName ?? n}</span>
+                          <CardThumb card={c} style={{ ...PICK_SIZE, borderRadius: 4 }} />
+                          <span style={{ display: 'block', width: PICK_SIZE.width, fontSize: 10, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis' }}>{c?.CardName ?? n}</span>
                         </button>
                       );
                     })}
@@ -1250,7 +1246,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         {zoneOrder(mineRS).map(z => (
                           <button key={z} data-testid={`rearrange-zone-${z}`} aria-label={`${c?.CardName ?? n}を${zoneName(z, mineRS)}へ`} onClick={() => assignZoneRS(n, z)} disabled={loading}
                             style={{ width: 38, padding: '6px 0', borderRadius: 6,
-                              border: curZone === z ? `2px solid ${C.success}` : C.borderUI,
+                              border: pickBorder(curZone === z, 'pick', C.borderUI),
                               backgroundColor: curZone === z ? C.success : C.bgButton,
                               color: C.text, fontSize: 12, cursor: 'pointer' }}>
                             {zoneName(z, mineRS).replace('のゾーン', '')}
