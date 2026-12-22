@@ -18,6 +18,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface TrashActivatedModalProps {
   ctx: BattleModalCtx;
@@ -70,12 +72,11 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
   return (
     <>
       {pendingTrashActivated && createPortal(
-        <div data-testid="trashact-modal" onClick={closeAll}
+        <div data-testid="trashact-modal" {...backdropCancel(closeAll, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 3500,
             backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(92vw, 400px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
             {(() => {
@@ -112,37 +113,24 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
               const costLabels = trashActivateCostLabels(taEffect, my, op);
               return (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <button data-testid="trashact-cancel" onClick={closeAll}
-                      style={{ padding: '4px 10px', borderRadius: 6, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 12 }}>
-                      ← キャンセル
-                    </button>
-                    <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
-                      【起】トラッシュ発動
+                  <ModalTitle>【起】効果を発動</ModalTitle>
+                  <ModalCardHead card={taCard}>
+                    {/* 🆕**何が起きるかは `trashActivateOutcomeLabel` の1本から出す**（§5.1 `V-168`）＝
+                        固定文言だと自己除外【起】・自己回収【起】・エナゾーン起動【起】で嘘になる。 */}
+                    <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                      {trashActivateOutcomeLabel(taEffect)}
                     </p>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <CardThumb card={taCard} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
-                    <div>
-                      <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>{taCard.CardName}</p>
-                      {/* 🆕**何が起きるかは `trashActivateOutcomeLabel` の1本から出す**（§5.1 `V-168`）＝
-                          固定文言だと自己除外【起】・自己回収【起】・エナゾーン起動【起】で嘘になる。 */}
-                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
-                        {trashActivateOutcomeLabel(taEffect)}
-                      </p>
-                      <p data-testid="trashact-cost-summary"
-                        data-coin-cost={taEffect.cost?.coin ?? 0}
-                        data-lrig-down-count={taEffect.cost?.lrigDown?.count ?? 0}
-                        data-lrig-down-level={taEffect.cost?.lrigDown?.level ?? 0}
-                        style={{ color: C.textFaint, fontSize: 11, margin: '2px 0 0' }}>
-                        コスト: {costLabels.join('・') || 'なし'}
-                      </p>
-                      {shortfall && (
-                        <p style={{ color: C.warn, fontSize: 11, margin: '4px 0 0' }}>{shortfall}</p>
-                      )}
-                    </div>
-                  </div>
+                    <p data-testid="trashact-cost-summary"
+                      data-coin-cost={taEffect.cost?.coin ?? 0}
+                      data-lrig-down-count={taEffect.cost?.lrigDown?.count ?? 0}
+                      data-lrig-down-level={taEffect.cost?.lrigDown?.level ?? 0}
+                      style={{ color: C.textDim, fontSize: 11, margin: '2px 0 0' }}>
+                      コスト: {costLabels.join('・') || 'なし'}
+                    </p>
+                    {shortfall && (
+                      <p style={{ color: C.warn, fontSize: 11, margin: '4px 0 0' }}>{shortfall}</p>
+                    )}
+                  </ModalCardHead>
                   {energyTotal > 0 && (
                     <>
                       <p style={{ color: energyOk && selectedTrashActivatedCost.size === energyTotal ? C.success : C.textMuted,
@@ -285,24 +273,27 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                     <OppVirusPicker op={op} count={virusNeededTA} cardMap={battleCardMap}
                       value={virusZonesTA} onChange={zones => setVirusSel({ owner: pendingTrashActivated, zones })} />
                   )}
-                  <button data-testid="trashact-pay"
-                    onClick={() => executeTrashActivated(
-                      pendingTrashActivated.cardNum, taEffect,
-                      selectedTrashActivatedCost, selectedTrashActivatedDiscard, selectedTrashActivatedExceed,
-                      selectedTrashActivatedTrashExile, virusZonesTA,
-                    )}
-                    disabled={loading || !isValid}
-                    style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: confirmColor(isValid),
-                      color: C.text, fontSize: 14, fontWeight: 'bold',
-                      cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
-                    {/* 🆕**文言は本体アクションと入口から決める**（§5.3 `O-114`・実機で発見）＝
-                        旧はここが「トラッシュから場に出す」固定だったので、自己回収【起】や
-                        エナゾーン起動【起】で**嘘のラベル**を出していた（アクション出し側だけ直しても片肺）。
-                        🆕§5.1 `V-168`＝`trashExile.self` の自己除外【起】も同じ嘘を出していたので、
-                        3分岐を `trashActivateOutcomeLabel` の1本へ畳んだ。 */}
-                    発動する（{trashActivateOutcomeLabel(taEffect)}）
-                  </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={closeAll} loading={loading} testId="trashact-cancel" />
+                    <button data-testid="trashact-pay"
+                      onClick={() => executeTrashActivated(
+                        pendingTrashActivated.cardNum, taEffect,
+                        selectedTrashActivatedCost, selectedTrashActivatedDiscard, selectedTrashActivatedExceed,
+                        selectedTrashActivatedTrashExile, virusZonesTA,
+                      )}
+                      disabled={loading || !isValid}
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+                        backgroundColor: confirmColor(isValid),
+                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
+                      {/* 🆕**文言は本体アクションと入口から決める**（§5.3 `O-114`・実機で発見）＝
+                          旧はここが「トラッシュから場に出す」固定だったので、自己回収【起】や
+                          エナゾーン起動【起】で**嘘のラベル**を出していた（アクション出し側だけ直しても片肺）。
+                          🆕§5.1 `V-168`＝`trashExile.self` の自己除外【起】も同じ嘘を出していたので、
+                          3分岐を `trashActivateOutcomeLabel` の1本へ畳んだ。 */}
+                      発動する（{trashActivateOutcomeLabel(taEffect)}）
+                    </button>
+                  </div>
                 </>
               );
             })()}

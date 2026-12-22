@@ -12,6 +12,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface GrowModalProps {
   ctx: BattleModalCtx;
@@ -35,25 +37,33 @@ interface GrowModalProps {
 export function GrowModal(p: GrowModalProps) {
   const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes , myEnergyPayPool } = p.ctx;
   const { showGrowModal, setShowGrowModal, pendingGrowCard, setPendingGrowCard, selectedGrowCost, setSelectedGrowCost, freeGrowFilter, setFreeGrowFilter, growCandidates, currentLrigLevel, executeGrow, toggleGrowCostCard, growPayDiscard, toggleGrowPayDiscard } = p;
+  const close = () => {
+    setShowGrowModal(false);
+    setPendingGrowCard(null);
+    setSelectedGrowCost(new Set());
+    setFreeGrowFilter(null);
+  };
+  const back = () => {
+    setPendingGrowCard(null);
+    setSelectedGrowCost(new Set());
+    [...growPayDiscard].forEach(toggleGrowPayDiscard);
+  };
   return (
     <>
       {showGrowModal && createPortal(
-        <div onClick={() => { setShowGrowModal(false); setPendingGrowCard(null); setSelectedGrowCost(new Set()); setFreeGrowFilter(null); }}
+        <div {...backdropCancel(pendingGrowCard ? back : close, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 3500,
             backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
             padding: 20 }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(92vw, 360px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
 
             {!pendingGrowCard ? (
               /* ── Phase 1: グロウ先選択 ── */
               <>
-                <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-                  グロウ先を選択
-                </p>
+                <ModalTitle>グロウ先を選択</ModalTitle>
                 <p style={{ color: C.textDim, fontSize: 11, margin: 0, textAlign: 'center' }}>
                   {freeGrowFilter === 'same'
                     ? `同レベルへグロウ（Lv.${currentLrigLevel}・コスト不要）`
@@ -103,7 +113,7 @@ export function GrowModal(p: GrowModalProps) {
                     const canAfford = isFreeGrow || (coinOk && (enaOkFor(growCostR) || enaOkFor(growCostRPaid)));
                     const totalReq = isFreeGrow ? 0 : parseGrowCost(growCostR).reduce((s, c) => s + c.count, 0);
                     return (
-                      <button key={card.CardNum}
+                      <button key={card.CardNum} data-testid={`grow-candidate-${card.CardNum}`}
                         onClick={() => {
                           if (!canAfford) return;
                           // ⚠**任意コストがあるカードは即実行しない**＝支払うかどうかを選ばせる必要がある
@@ -160,11 +170,7 @@ export function GrowModal(p: GrowModalProps) {
                     );
                   })}
                 </div>
-                <button onClick={() => { setShowGrowModal(false); setPendingGrowCard(null); setSelectedGrowCost(new Set()); setFreeGrowFilter(null); }}
-                  style={{ padding: '8px 0', borderRadius: 8, border: C.borderUI,
-                    backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 13 }}>
-                  キャンセル（グロウしない）
-                </button>
+                <div style={MODAL_BUTTONS}><CancelButton onClick={close} loading={loading} /></div>
               </>
             ) : (() => {
               /* ── Phase 2: コスト支払いカード選択 ── */
@@ -215,33 +221,18 @@ export function GrowModal(p: GrowModalProps) {
               const isValid = isValidNormal || isValidWithSub;
               return (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <button onClick={() => { setPendingGrowCard(null); setSelectedGrowCost(new Set()); growPayIdx.forEach(toggleGrowPayDiscard); }}
-                      style={{ padding: '4px 10px', borderRadius: 6, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 12 }}>
-                      ← 戻る
-                    </button>
-                    <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
-                      コストを選択
+                  <ModalTitle>グロウのコストを選択</ModalTitle>
+                  <ModalCardHead card={pendingGrowCard}>
+                    {/* 🆕**§5.3 `O-219`**＝Phase 1 と同じく**軽減後**を出す（片方だけ直すと画面内で矛盾する）。 */}
+                    <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                      コスト: {reducedGrowCost}
+                      {reducedGrowCost !== pendingGrowCard.GrowCost && (
+                        <span style={{ marginLeft: 6, textDecoration: 'line-through', opacity: 0.6 }}>
+                          {pendingGrowCard.GrowCost}
+                        </span>
+                      )}
                     </p>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <CardThumb card={pendingGrowCard} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
-                    <div>
-                      <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>
-                        {pendingGrowCard.CardName}
-                      </p>
-                      {/* 🆕**§5.3 `O-219`**＝Phase 1 と同じく**軽減後**を出す（片方だけ直すと画面内で矛盾する）。 */}
-                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
-                        コスト: {reducedGrowCost}
-                        {reducedGrowCost !== pendingGrowCard.GrowCost && (
-                          <span style={{ marginLeft: 6, textDecoration: 'line-through', opacity: 0.6 }}>
-                            {pendingGrowCard.GrowCost}
-                          </span>
-                        )}
-                      </p>
-                    </div>
-                  </div>
+                  </ModalCardHead>
                   {growPayOpt && (
                     <div style={{ border: C.borderUI, borderRadius: 8, padding: '6px 8px', display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <p style={{ color: growPayPaid ? C.success : C.textDim, fontSize: 11, margin: 0, textAlign: 'center' }}>
@@ -314,14 +305,17 @@ export function GrowModal(p: GrowModalProps) {
                       （自動適用：追加で{growSubInfo.substituteColor}のエナカードを選ばなくてOK）
                     </p>
                   )}
-                  <button data-testid="grow-execute" onClick={() => executeGrow(pendingGrowCard, selectedGrowCost, growPayPaid ? { growPayDiscardHandIdx: growPayIdx } : undefined)}
-                    disabled={loading || !isValid}
-                    style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: confirmColor(isValid),
-                      color: C.text, fontSize: 14, fontWeight: 'bold',
-                      cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
-                    グロウ実行
-                  </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={back} loading={loading} label="戻る" />
+                    <button data-testid="grow-execute" onClick={() => executeGrow(pendingGrowCard, selectedGrowCost, growPayPaid ? { growPayDiscardHandIdx: growPayIdx } : undefined)}
+                      disabled={loading || !isValid}
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+                        backgroundColor: confirmColor(isValid),
+                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
+                      グロウ実行
+                    </button>
+                  </div>
                 </>
               );
             })()}

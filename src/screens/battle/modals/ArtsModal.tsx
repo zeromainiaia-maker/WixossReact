@@ -14,6 +14,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface ArtsModalProps {
   ctx: BattleModalCtx;
@@ -53,16 +55,25 @@ export function ArtsModal(p: ArtsModalProps) {
   const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes, activeCostMods, specificCardCostReductions, isActionBlocked , myEnergyPayPool } = p.ctx;
   const { pendingArtsFromOppLrigTrash } = p;
   const { showArtsModal, setShowArtsModal, pendingArtsCard, setPendingArtsCard, pendingArtsEffectiveCost, setPendingArtsEffectiveCost, selectedArtsCost, setSelectedArtsCost, selectedArtsDiscard, setSelectedArtsDiscard, selectedArtsUseCostPay, setSelectedArtsUseCostPay, selectedArtsEncoreUnder, setSelectedArtsEncoreUnder, declaredArtsChooseCount, setDeclaredArtsChooseCount, betAmount, setBetAmount, isBoosting, setIsBoosting, isEncore, setIsEncore, keySubstituteEnabled, setKeySubstituteEnabled, executeArts, toggleArtsCostCard } = p;
+  const cancel = () => {
+    setShowArtsModal(false);
+    setPendingArtsCard(null);
+    setSelectedArtsCost(new Set());
+    setSelectedArtsUseCostPay(new Set());
+    setBetAmount(0);
+    setIsEncore(false);
+    setKeySubstituteEnabled(false);
+    setPendingArtsEffectiveCost(null);
+  };
   return (
     <>
       {showArtsModal && pendingArtsCard && createPortal(
-        <div onClick={() => { setShowArtsModal(false); setPendingArtsCard(null); setSelectedArtsCost(new Set()); setSelectedArtsUseCostPay(new Set()); setBetAmount(0); setIsEncore(false); setKeySubstituteEnabled(false); }}
+        <div {...backdropCancel(cancel, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 3500,
             backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
             padding: 20 }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(92vw, 360px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
 
@@ -200,27 +211,12 @@ export function ArtsModal(p: ArtsModalProps) {
                 && encoreTextPayable && !isActionBlocked('ENCORE');
               return (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <button onClick={() => { setShowArtsModal(false); setPendingArtsCard(null); setPendingArtsEffectiveCost(null); setSelectedArtsCost(new Set()); setSelectedArtsUseCostPay(new Set()); setBetAmount(0); setIsEncore(false); setKeySubstituteEnabled(false); }}
-                      style={{ padding: '4px 10px', borderRadius: 6, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 12 }}>
-                      ← 戻る
-                    </button>
-                    <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
-                      コストを選択
+                  <ModalTitle>アーツを使用</ModalTitle>
+                  <ModalCardHead card={pendingArtsCard}>
+                    <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                      コスト: {effectiveCostAfterPay}{betReplacedCost !== null && <span style={{ color: C.coin }}>（ベット）</span>}
                     </p>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <CardThumb card={pendingArtsCard} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
-                    <div>
-                      <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>
-                        {pendingArtsCard.CardName}
-                      </p>
-                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
-                        コスト: {effectiveCostAfterPay}{betReplacedCost !== null && <span style={{ color: C.coin }}>（ベット）</span>}
-                      </p>
-                    </div>
-                  </div>
+                  </ModalCardHead>
                   {(betSpec.variable || betSpec.options.length > 0) && (
                     <div style={{ padding: '8px 12px', borderRadius: 8, border: betAmount > 0 ? `2px solid ${C.coin}` : C.borderUI,
                       backgroundColor: betAmount > 0 ? 'rgba(204,136,0,0.15)' : C.bgButton, display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -439,14 +435,17 @@ export function ArtsModal(p: ArtsModalProps) {
                       </div>
                     </>
                   )}
-                  <button onClick={() => executeArts(pendingArtsCard, selectedArtsCost, betAmount, isEncore, selectedArtsDiscard, keySubstituteEnabled, isBoosting, useCostIncomplete ? new Set() : selectedArtsUseCostPay, declaredChooseTerms ? declaredArtsChooseCountClamped : undefined, isEncore && encoreExceed > 0 ? selectedArtsEncoreUnder : undefined)}
-                    disabled={loading || !isValid}
-                    style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: confirmColor(isValid),
-                      color: isValid ? (isEncore ? '#fff' : '#000') : C.text, fontSize: 14, fontWeight: 'bold',
-                      cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
-                    {isEncore ? 'アーツ使用（アンコール）' : betAmount > 0 ? `アーツ使用（ベット${betAmount}枚）` : isBoosting ? 'アーツ使用（ブースト）' : 'アーツ使用'}
-                  </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={cancel} loading={loading} />
+                    <button onClick={() => executeArts(pendingArtsCard, selectedArtsCost, betAmount, isEncore, selectedArtsDiscard, keySubstituteEnabled, isBoosting, useCostIncomplete ? new Set() : selectedArtsUseCostPay, declaredChooseTerms ? declaredArtsChooseCountClamped : undefined, isEncore && encoreExceed > 0 ? selectedArtsEncoreUnder : undefined)}
+                      disabled={loading || !isValid}
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+                        backgroundColor: confirmColor(isValid),
+                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
+                      {isEncore ? 'アーツ使用（アンコール）' : betAmount > 0 ? `アーツ使用（ベット${betAmount}枚）` : isBoosting ? 'アーツ使用（ブースト）' : 'アーツ使用'}
+                    </button>
+                  </div>
                 </>
               );
             })()}

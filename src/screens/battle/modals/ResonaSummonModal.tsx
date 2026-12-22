@@ -9,6 +9,8 @@ import { zoneName } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { ZoneTileRow } from './ZoneTile';
 import { PICK_TINT, pickBorder } from '../pickStyle';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, ModalTitle } from './ModalParts';
 
 interface Props {
   ctx: BattleModalCtx;
@@ -51,12 +53,10 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
   const resonaCost = signiLimitCost(resonaCard, parseInt(resonaCard?.Level ?? '0', 10) || 0);
 
   return createPortal(
-    <div onClick={close} style={{ position: 'fixed', inset: 0, zIndex, backgroundColor: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div onClick={e => e.stopPropagation()} style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12, padding: '22px 18px', width: 'min(92vw, 680px)', textAlign: 'center' }}>
-        <p style={{ color: C.text, fontWeight: 'bold', margin: '0 0 6px' }}>
-          {cardOf(battleCardMap, pending.cardNum)?.CardName ?? pending.cardNum} の【出現条件】
-        </p>
-        <p style={{ color: C.textDim, fontSize: 12, margin: '0 0 14px' }}>{pending.appearance.rawText}</p>
+    <div {...backdropCancel(close, loading)} style={{ position: 'fixed', inset: 0, zIndex, backgroundColor: 'rgba(0,0,0,0.88)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12, padding: '22px 18px', width: 'min(92vw, 680px)', textAlign: 'center' }}>
+        <ModalTitle>{cardOf(battleCardMap, pending.cardNum)?.CardName ?? pending.cardNum} の【出現条件】</ModalTitle>
+        <p style={{ color: C.textDim, fontSize: 12, margin: '6px 0 14px' }}>{pending.appearance.rawText}</p>
         {sections.map((section, si) => (
           <div key={si} style={{ marginBottom: 12 }}>
             <p style={{ color: C.textSub, fontSize: 13, margin: '6px 0' }}>{section.label}</p>
@@ -85,7 +85,7 @@ export function ResonaSummonModal({ ctx, pending, selected, setSelected, close, 
                 danger: !occupied && overLimit, onPick: () => execute(zi) };
             }} />
         </div>
-        <button onClick={close} style={{ marginTop: 14, padding: '8px 20px', borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent', color: C.textDim }}>キャンセル</button>
+        <div style={{ ...MODAL_BUTTONS, marginTop: 14 }}><CancelButton onClick={close} loading={loading} /></div>
       </div>
     </div>,
     document.body,

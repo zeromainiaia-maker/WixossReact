@@ -6,6 +6,8 @@ import type { BattleModalCtx } from './types';
 import { isResonaType } from '../../../utils/cardType';
 import { ZoneTileRow } from './ZoneTile';
 import { confirmColor } from '../pickStyle';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 
 interface RemoveZoneModalProps {
   ctx: BattleModalCtx;
@@ -22,15 +24,14 @@ export function RemoveZoneModal(p: RemoveZoneModalProps) {
   return (
     <>
       {showRemoveModal && createPortal(
-        <div onClick={() => setShowRemoveModal(false)}
+        <div {...backdropCancel(() => setShowRemoveModal(false), loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 3500,
             backgroundColor: 'rgba(0,0,0,0.88)',
             display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '24px 20px', width: 'min(95vw, 380px)', textAlign: 'center',
               display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: 0 }}>リムーブ</p>
+            <ModalTitle>リムーブ</ModalTitle>
             <p style={{ color: C.textDim, fontSize: 12, margin: 0 }}>
               トラッシュに送るゾーンを選択（レゾナ不可）
             </p>
@@ -41,19 +42,17 @@ export function RemoveZoneModal(p: RemoveZoneModalProps) {
                 return { disabled: !top || isResona, selected: selectedRemoveZones.has(zi), kind: 'pay',
                   note: isResona ? 'レゾナ' : undefined, danger: isResona, onPick: () => toggleRemoveZone(zi) };
               }} />
-            <button onClick={handleRemove}
-              disabled={loading || selectedRemoveZones.size === 0}
-              style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                backgroundColor: confirmColor(selectedRemoveZones.size > 0, true),
-                color: C.text, fontSize: 14, fontWeight: 'bold',
-                cursor: (loading || selectedRemoveZones.size === 0) ? 'default' : 'pointer' }}>
-              {selectedRemoveZones.size > 0 ? `${selectedRemoveZones.size}枚をトラッシュへ` : 'ゾーンを選択してください'}
-            </button>
-            <button onClick={() => setShowRemoveModal(false)}
-              style={{ padding: '8px 0', borderRadius: 8, border: C.borderUI,
-                backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 13 }}>
-              キャンセル
-            </button>
+            <div style={MODAL_BUTTONS}>
+              <CancelButton onClick={() => setShowRemoveModal(false)} loading={loading} />
+              <button onClick={handleRemove}
+                disabled={loading || selectedRemoveZones.size === 0}
+                style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+                  backgroundColor: confirmColor(selectedRemoveZones.size > 0, true),
+                  color: C.text, fontSize: 14, fontWeight: 'bold',
+                  cursor: (loading || selectedRemoveZones.size === 0) ? 'default' : 'pointer' }}>
+                {selectedRemoveZones.size > 0 ? `${selectedRemoveZones.size}枚をトラッシュへ` : 'ゾーンを選択してください'}
+              </button>
+            </div>
           </div>
         </div>,
         document.body,

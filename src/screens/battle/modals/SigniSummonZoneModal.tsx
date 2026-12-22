@@ -18,6 +18,8 @@ import { zoneHeading, zoneName } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { ZoneTileRow } from './ZoneTile';
 import { PICK_TINT, pickBorder } from '../pickStyle';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, ModalTitle } from './ModalParts';
 
 interface SigniSummonZoneModalProps {
   ctx: BattleModalCtx;
@@ -85,24 +87,23 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
   return (
     <>
       {pendingSigniSummon && createPortal(
-        <div onClick={() => setPendingSigniSummon(null)}
+        <div {...backdropCancel(() => setPendingSigniSummon(null), loading)}
           style={{
             position: 'fixed', inset: 0, zIndex: 3500,
             backgroundColor: 'rgba(0,0,0,0.88)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{
+          <div style={{
               backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px',
               width: (riseMaterialSpecs.length > 0 || riseMultiField) ? 'min(92vw, 640px)' : 'min(95vw, 380px)',
               textAlign: 'center',
             }}>
-            <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: '0 0 4px' }}>
+            <ModalTitle>
               {riseMultiField ? '【ライズ】下敷きにするシグニと召喚先を選択'
                 : riseMaterialSpecs.length > 0 ? '【ライズ】下に重ねるカードと召喚先を選択'
                   : zoneHeading('召喚する', false)}
-            </p>
+            </ModalTitle>
             {(() => {
               // 🆕🔴**§5.3 `O-226`（2026-09-04・`V-148` の実機で発覚）＝宣言したシグニは基本レベル0。**
               //   手札の「召喚」ゲートと `fieldSigniTopLevels` には読み手を入れたのに**このモーダルには無く**、
@@ -284,13 +285,7 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                 };
               }} />
             </div>
-            <button onClick={() => setPendingSigniSummon(null)}
-              style={{
-                marginTop: 12, padding: '8px 20px', borderRadius: 8, border: C.borderUI,
-                backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 13,
-              }}>
-              キャンセル
-            </button>
+            <div style={{ ...MODAL_BUTTONS, marginTop: 12 }}><CancelButton onClick={() => setPendingSigniSummon(null)} loading={loading} /></div>
           </div>
         </div>,
         document.body,

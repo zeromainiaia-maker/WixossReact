@@ -15,6 +15,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface KeyActivatedModalProps {
   ctx: BattleModalCtx;
@@ -37,14 +39,20 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
   const [selectedKeyArts, setSelectedKeyArts] = useState<string[]>([]);
   // 🆕2026-10-21＝「シグニに付いている／下にあるカード」をトラッシュに置くコスト（`WXK10-018-E2`）の選択。
   const [selectedKeyAttached, setSelectedKeyAttached] = useState<string[]>([]);
+  const cancel = () => {
+    setPendingKeyActivated(null);
+    setSelectedKeyActivatedCost(new Set());
+    setSelectedKeyActivatedDiscard(new Set());
+    setSelectedKeyArts([]);
+    setSelectedKeyAttached([]);
+  };
   return (
     <>
       {pendingKeyActivated && createPortal(
-        <div onClick={() => { setPendingKeyActivated(null); setSelectedKeyActivatedCost(new Set()); setSelectedKeyActivatedDiscard(new Set()); setSelectedKeyArts([]); setSelectedKeyAttached([]); }}
+        <div {...backdropCancel(cancel, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 4000, backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(95vw, 400px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
             {(() => {
@@ -76,27 +84,23 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
                 && (eff.cost?.lifeTrash ?? 0) <= my.life_cloth.length;
               return (
                 <>
-                  <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>キー【起】効果を発動</p>
+                  <ModalTitle>キー【起】効果を発動</ModalTitle>
                   {card && (
-                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
-                      <div>
-                        <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
-                        {/* 🆕全捨てコストは**選択不要**なので枚数を明示する（§5.3 `O-46`＝`WXK04-025-CB-E2`）。
-                            ⚠表示だけ足して支払いを書かないと踏み倒しになる＝支払いは `executeKeyActivated`。 */}
-                        <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>コスト: {[
-                          eff.cost?.trash_key ? 'このキーをルリグトラッシュ' : null,
-                          energyTotal > 0 ? `エナ${energyTotal}枚` : null,
-                          discardNeeded > 0 ? `手札${discardNeeded}枚` : null,
-                          eff.cost?.energyTrashAll ? `エナをすべてトラッシュ（${my.energy.length}枚）` : null,
-                          eff.cost?.discardAll ? `手札をすべて捨てる（${my.hand.length}枚）` : null,
-                          artsCost ? `ルリグデッキからアーツ${artsCost.count}枚をルリグトラッシュ` : null,
-                          coinNeeded > 0 ? `《コイン》×${coinNeeded}（所持${my.coins ?? 0}）` : null,
-                          (eff.cost?.lifeTrash ?? 0) > 0 ? `ライフクロス${eff.cost!.lifeTrash}枚をトラッシュ（残り${my.life_cloth.length}枚）` : null,
-                          attachedNeeded > 0 ? `シグニに付いている／下にあるカード${attachedNeeded}枚をトラッシュ` : null,
-                        ].filter(Boolean).join('・') || 'なし'}</p>
-                      </div>
-                    </div>
+                    <ModalCardHead card={card}>
+                      {/* 🆕全捨てコストは**選択不要**なので枚数を明示する（§5.3 `O-46`＝`WXK04-025-CB-E2`）。
+                          ⚠表示だけ足して支払いを書かないと踏み倒しになる＝支払いは `executeKeyActivated`。 */}
+                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>コスト: {[
+                        eff.cost?.trash_key ? 'このキーをルリグトラッシュ' : null,
+                        energyTotal > 0 ? `エナ${energyTotal}枚` : null,
+                        discardNeeded > 0 ? `手札${discardNeeded}枚` : null,
+                        eff.cost?.energyTrashAll ? `エナをすべてトラッシュ（${my.energy.length}枚）` : null,
+                        eff.cost?.discardAll ? `手札をすべて捨てる（${my.hand.length}枚）` : null,
+                        artsCost ? `ルリグデッキからアーツ${artsCost.count}枚をルリグトラッシュ` : null,
+                        coinNeeded > 0 ? `《コイン》×${coinNeeded}（所持${my.coins ?? 0}）` : null,
+                        (eff.cost?.lifeTrash ?? 0) > 0 ? `ライフクロス${eff.cost!.lifeTrash}枚をトラッシュ（残り${my.life_cloth.length}枚）` : null,
+                        attachedNeeded > 0 ? `シグニに付いている／下にあるカード${attachedNeeded}枚をトラッシュ` : null,
+                      ].filter(Boolean).join('・') || 'なし'}</p>
+                    </ModalCardHead>
                   )}
                   {energyTotal > 0 && (
                     <>
@@ -198,13 +202,10 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
                       </div>
                     </>
                   )}
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button onClick={() => { setPendingKeyActivated(null); setSelectedKeyActivatedCost(new Set()); setSelectedKeyActivatedDiscard(new Set()); setSelectedKeyArts([]); setSelectedKeyAttached([]); }} disabled={loading}
-                      style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
-                      キャンセル
-                    </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={cancel} loading={loading} />
                     <button onClick={() => { executeKeyActivated(pendingKeyActivated.cardNum, eff, selectedKeyActivatedCost, selectedKeyActivatedDiscard, selectedKeyArts, selectedKeyAttached); setSelectedKeyArts([]); setSelectedKeyAttached([]); }} disabled={loading || !canAfford}
-                      style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
                       発動

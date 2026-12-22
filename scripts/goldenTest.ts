@@ -280,6 +280,7 @@ import { collectEnergyPowerTriggers } from '../src/screens/battle/controller/ene
 import { collectOnAcceTriggers } from '../src/screens/battle/controller/acceTriggers';
 import { clearNextTurnPlayerState } from '../src/screens/battle/nextTurnPlayer';
 import { displaySourceOf, resumeSourceCtx } from '../src/screens/battle/abilitySourceOf';
+import { backdropCancel } from '../src/screens/battle/modalBackdrop';
 import { effectPickKind } from '../src/screens/battle/pickStyle';
 import { zoneChoiceLayout, zoneChoiceTexts, zoneChoiceView, zoneName, zoneOrder } from '../src/screens/battle/zoneChoiceLayout';
 import { spellPaidPreview } from '../src/screens/battle/spellPaidPreview';
@@ -108587,6 +108588,20 @@ test('2026-12-22 ゾーンの選択肢は盤面と同じ並び（相手の場は
   eq(zoneOrder(false).map(z => zoneName(z, false)).join(), '左のゾーン,中央のゾーン,右のゾーン', '相手の場も画面の左から');
   eq(zoneName(0, false), '右のゾーン', '呼び名も見た目の位置');
   eq(zoneChoiceLayout([skip], true), null, 'ゾーンの選択肢でなければ従来どおり');
+});
+
+test('2026-12-22 窓の外を押したらキャンセル・戻ると同じ（中身から届いた押下・処理中・取り消せない窓では何もしない）', () => {
+  let n = 0; const outer = {}, inner = {};
+  const press = (cancel: (() => void) | undefined, target: object, loading = false) => backdropCancel(cancel, loading).onClick({ target, currentTarget: outer });
+  press(() => n++, outer); eq(n, 1, '背景を押した');
+  press(() => n++, inner); eq(n, 1, '中身・その上の拡大表示から届いた');
+  press(() => n++, outer, true); eq(n, 1, '処理中');
+  press(undefined, outer); eq(n, 1, '取り消せない窓');
+  // 取り消しボタンは共通部品（`ModalParts.tsx`）だけ＝言葉と位置を画面ごとに書かない
+  const dir = join(root, 'src/screens/battle/modals');
+  const bad = fs.readdirSync(dir).filter(f => f.endsWith('.tsx') && !/^(ModalParts|EndConfirmModal|DebugActionsModal)\.tsx$/.test(f)
+    && /^\s*(← ?)?(キャンセル|戻る)(（[^）]*）)?\s*$/m.test(fs.readFileSync(join(dir, f), 'utf8')));
+  eq(bad.join(), '', '`CancelButton` を使う');
 });
 
 test('2026-12-22 カードを選ぶ色は2つだけ（払う・捨てる＝赤／それ以外＝緑）・画面ごとに書かない', () => {

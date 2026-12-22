@@ -7,6 +7,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 
 interface GuardBarrierActModalProps {
   ctx: BattleModalCtx;
@@ -20,27 +22,21 @@ interface GuardBarrierActModalProps {
 export function GuardBarrierActModal(p: GuardBarrierActModalProps) {
   const { my, loading, battleCardMap, effectsMap } = p.ctx;
   const { pendingGuardBarrierAct, setPendingGuardBarrierAct, selectedBarrierGuardCard, setSelectedBarrierGuardCard, executeGuardBarrierAct } = p;
+  const cancel = () => {
+    setPendingGuardBarrierAct(false);
+    setSelectedBarrierGuardCard(null);
+  };
   return (
     <>
       {pendingGuardBarrierAct && createPortal(
-        <div onClick={() => { setPendingGuardBarrierAct(false); setSelectedBarrierGuardCard(null); }}
+        <div {...backdropCancel(cancel, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 3500,
             backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(92vw, 360px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button onClick={() => { setPendingGuardBarrierAct(false); setSelectedBarrierGuardCard(null); }}
-                style={{ padding: '4px 10px', borderRadius: 6, border: C.borderUI,
-                  backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 12 }}>
-                ← キャンセル
-              </button>
-              <p style={{ color: '#4db6e0', fontSize: 14, fontWeight: 'bold', margin: 0 }}>
-                ルリグバリア付与
-              </p>
-            </div>
+            <ModalTitle>ルリグバリア付与</ModalTitle>
             <p style={{ color: C.textMuted, fontSize: 12, margin: 0 }}>
               手札の《ガードアイコン》を持つシグニを1枚捨てる → ルリグバリア+1
             </p>
@@ -69,15 +65,18 @@ export function GuardBarrierActModal(p: GuardBarrierActModalProps) {
                 );
               })}
             </div>
-            <button
-              onClick={() => selectedBarrierGuardCard !== null && executeGuardBarrierAct(selectedBarrierGuardCard)}
-              disabled={loading || selectedBarrierGuardCard === null}
-              style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                backgroundColor: confirmColor(selectedBarrierGuardCard !== null),
-                color: C.text, fontSize: 14, fontWeight: 'bold',
-                cursor: (loading || selectedBarrierGuardCard === null) ? 'default' : 'pointer' }}>
-              ガードシグニを捨ててバリア付与
-            </button>
+            <div style={MODAL_BUTTONS}>
+              <CancelButton onClick={cancel} loading={loading} />
+              <button
+                onClick={() => selectedBarrierGuardCard !== null && executeGuardBarrierAct(selectedBarrierGuardCard)}
+                disabled={loading || selectedBarrierGuardCard === null}
+                style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+                  backgroundColor: confirmColor(selectedBarrierGuardCard !== null),
+                  color: C.text, fontSize: 14, fontWeight: 'bold',
+                  cursor: (loading || selectedBarrierGuardCard === null) ? 'default' : 'pointer' }}>
+                ガードシグニを捨ててバリア付与
+              </button>
+            </div>
           </div>
         </div>,
         document.body,

@@ -12,6 +12,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { PICK_TINT, confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface AssistGrowModalProps {
   ctx: BattleModalCtx;
@@ -33,23 +35,32 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
   const { showAssistGrowModal, setShowAssistGrowModal, pendingAssistGrowCard, setPendingAssistGrowCard, pendingAssistSide, setPendingAssistSide, selectedAssistGrowCost, setSelectedAssistGrowCost, getAssistGrowCandidates, executeAssistGrow } = p;
   // 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-049`）＝《無×1》をルリグの下のカード1枚で払うか。
   const [useUnderSub, setUseUnderSub] = useState(false);
+  const close = () => {
+    setShowAssistGrowModal(false);
+    setPendingAssistGrowCard(null);
+    setPendingAssistSide(null);
+    setSelectedAssistGrowCost(new Set());
+    setUseUnderSub(false);
+  };
+  const back = () => {
+    setPendingAssistGrowCard(null);
+    setSelectedAssistGrowCost(new Set());
+    setUseUnderSub(false);
+  };
   return (
     <>
       {showAssistGrowModal && pendingAssistSide && createPortal(
-        <div onClick={() => { setShowAssistGrowModal(false); setPendingAssistGrowCard(null); setPendingAssistSide(null); setSelectedAssistGrowCost(new Set()); }}
+        <div {...backdropCancel(pendingAssistGrowCard ? back : close, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 4000, backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(95vw, 400px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
 
             {!pendingAssistGrowCard ? (
               /* フェーズ1: アシストルリグ選択 */
               <>
-                <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-                  アシストグロウ（{pendingAssistSide === 'l' ? '左' : '右'}）― カードを選択
-                </p>
+                <ModalTitle>アシストグロウ（{pendingAssistSide === 'l' ? '左' : '右'}）― カードを選択</ModalTitle>
                 <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {getAssistGrowCandidates(pendingAssistSide).map(card => {
                     const growCostRA = applyGrowCostReduction(card.GrowCost, collectGrowCostReductions(my, op, isMyTurn, effectsMap, battleCardMap, card.CardNum));
@@ -90,10 +101,7 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                     );
                   })}
                 </div>
-                <button onClick={() => { setShowAssistGrowModal(false); setPendingAssistSide(null); }} disabled={loading}
-                  style={{ padding: '10px 0', borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
-                  キャンセル
-                </button>
+                <div style={MODAL_BUTTONS}><CancelButton onClick={close} loading={loading} /></div>
               </>
             ) : (
               /* フェーズ2: エナコスト選択 */
@@ -127,16 +135,10 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                     });
                 return (
                   <>
-                    <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-                      アシストグロウ（{side === 'l' ? '左' : '右'}）
-                    </p>
-                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
-                      <div>
-                        <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
-                        <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>Lv.{card.Level} / グロウコスト: {growCost || 'なし'}</p>
-                      </div>
-                    </div>
+                    <ModalTitle>アシストグロウ（{side === 'l' ? '左' : '右'}）</ModalTitle>
+                    <ModalCardHead card={card}>
+                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>Lv.{card.Level} / グロウコスト: {growCost || 'なし'}</p>
+                    </ModalCardHead>
                     {underSubOk && (
                       <button data-testid="assistgrow-under-sub" onClick={() => { setUseUnderSub(v => !v); setSelectedAssistGrowCost(new Set()); }}
                         style={{ padding: '6px 8px', borderRadius: 6, border: C.borderUI, fontSize: 12, cursor: 'pointer', color: C.text,
@@ -169,13 +171,10 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                         </div>
                       </>
                     )}
-                    <div style={{ display: 'flex', gap: 8 }}>
-                      <button onClick={() => { setPendingAssistGrowCard(null); setSelectedAssistGrowCost(new Set()); setUseUnderSub(false); }} disabled={loading}
-                        style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
-                        戻る
-                      </button>
+                    <div style={MODAL_BUTTONS}>
+                      <CancelButton onClick={back} loading={loading} label="戻る" />
                       <button data-testid="assistgrow-submit" onClick={() => executeAssistGrow(card, side, selectedAssistGrowCost, underSubOk && useUnderSub)} disabled={loading || !canAfford}
-                        style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
+                        style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                           backgroundColor: confirmColor(!loading && canAfford),
                           color: C.text, fontSize: 14, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
                         グロウ

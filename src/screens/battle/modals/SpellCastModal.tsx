@@ -20,6 +20,8 @@ import { CardThumb } from './CardThumb';
 import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
 import { choiceLabelFromText } from '../choiceLabels';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface SpellCastModalProps {
   ctx: BattleModalCtx;
@@ -49,16 +51,22 @@ export function SpellCastModal(p: SpellCastModalProps) {
   // 追加コスト・ベットを変えると選べる数・モードが変わる＝選び直してもらう。
   const virusKey = pendingSpellCast?.virusRemovalByZone?.join(',') ?? '';
   useEffect(() => { setDeclaredModeIds([]); }, [addCostPicks, betAmount, virusKey]);
+  const cancel = () => {
+    setPendingSpellCast(null);
+    setSelectedSpellCost(new Set());
+    setSelectedSpellDiscard(new Set());
+    setSelectedSpellUseCostPay(new Set());
+    setBetAmount(0);
+  };
   return (
     <>
       {pendingSpellCast && createPortal(
-        <div onClick={() => { setPendingSpellCast(null); setSelectedSpellCost(new Set()); setSelectedSpellDiscard(new Set()); setSelectedSpellUseCostPay(new Set()); setBetAmount(0); }}
+        <div {...backdropCancel(cancel, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 3500,
             backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
             padding: 20 }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(92vw, 360px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
             {(() => {
@@ -138,16 +146,7 @@ export function SpellCastModal(p: SpellCastModalProps) {
                   }));
               return (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <button onClick={() => { setPendingSpellCast(null); setSelectedSpellCost(new Set()); setSelectedSpellUseCostPay(new Set()); setBetAmount(0); }}
-                      style={{ padding: '4px 10px', borderRadius: 6, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 12 }}>
-                      ← キャンセル
-                    </button>
-                    <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
-                      スペル発動
-                    </p>
-                  </div>
+                  <ModalTitle>スペルを使用</ModalTitle>
                   {virusPreUse && (
                     <div style={{ padding: '8px 10px', borderRadius: 8, border: C.borderUI, display: 'flex', flexDirection: 'column', gap: 6 }}>
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>
@@ -181,17 +180,13 @@ export function SpellCastModal(p: SpellCastModalProps) {
                       })}
                     </div>
                   )}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <CardThumb card={spellCard} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
-                    <div>
-                      <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>{spellCard.CardName}</p>
-                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
-                        コスト: {optDiscardPaid
-                          ? <><s style={{ color: C.textFaint }}>{spellCard.Cost || 'なし'}</s> → {effSpellCost}</>
-                          : (spellCard.Cost || 'なし')}
-                      </p>
-                    </div>
-                  </div>
+                  <ModalCardHead card={spellCard}>
+                    <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                      コスト: {optDiscardPaid
+                        ? <><s style={{ color: C.textDim }}>{spellCard.Cost || 'なし'}</s> → {effSpellCost}</>
+                        : (spellCard.Cost || 'なし')}
+                    </p>
+                  </ModalCardHead>
                   {optDiscardSpec && (
                     <div style={{ padding: '8px 10px', borderRadius: 8,
                       border: pickBorder(optDiscardPaid, 'pick', C.borderUI),
@@ -352,14 +347,17 @@ export function SpellCastModal(p: SpellCastModalProps) {
                     );
                   })()}
                   {/* ⚠支払いが揃っていない選択は**捨てない**（コストも置換されていない）＝半端な支払いで手札を失わせない */}
-                  <button onClick={() => castSpell(spellCard, selectedSpellCost, pendingSpellCast.handIndex, pendingSpellCast.fromLrigDeck, betAmount, pendingSpellCast.virusRemovalByZone, optDiscardPaid ? selectedSpellDiscard : new Set(), useCostIncomplete ? new Set() : selectedSpellUseCostPay, modeChoice ? declaredModeIds : undefined, addSpec ? addCostPicks : undefined)}
-                    disabled={loading || !isValid || !modesOk || !addOk}
-                    style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: confirmColor(isValid && modesOk && addOk),
-                      color: C.text, fontSize: 14, fontWeight: 'bold',
-                      cursor: (loading || !isValid || !modesOk || !addOk) ? 'default' : 'pointer' }}>
-                    {betAmount > 0 ? `発動する（ベット${betAmount}枚）` : '発動する'}
-                  </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={cancel} loading={loading} />
+                    <button onClick={() => castSpell(spellCard, selectedSpellCost, pendingSpellCast.handIndex, pendingSpellCast.fromLrigDeck, betAmount, pendingSpellCast.virusRemovalByZone, optDiscardPaid ? selectedSpellDiscard : new Set(), useCostIncomplete ? new Set() : selectedSpellUseCostPay, modeChoice ? declaredModeIds : undefined, addSpec ? addCostPicks : undefined)}
+                      disabled={loading || !isValid || !modesOk || !addOk}
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+                        backgroundColor: confirmColor(isValid && modesOk && addOk),
+                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        cursor: (loading || !isValid || !modesOk || !addOk) ? 'default' : 'pointer' }}>
+                      {betAmount > 0 ? `発動する（ベット${betAmount}枚）` : '発動する'}
+                    </button>
+                  </div>
                 </>
               );
             })()}

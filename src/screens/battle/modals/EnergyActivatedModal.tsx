@@ -10,6 +10,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface EnergyActivatedModalProps {
   ctx: BattleModalCtx;
@@ -23,17 +25,18 @@ interface EnergyActivatedModalProps {
 export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
   const { my, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { pendingEnergyActivated, setPendingEnergyActivated, selectedEnergyActivatedCost, setSelectedEnergyActivatedCost, executeEnergyActivated } = p;
+  const cancel = () => {
+    setPendingEnergyActivated(null);
+    setSelectedEnergyActivatedCost(new Set());
+  };
   return (
     <>
       {pendingEnergyActivated && createPortal(
-        <div
-          onClick={() => { setPendingEnergyActivated(null); setSelectedEnergyActivatedCost(new Set()); }}
+        <div {...backdropCancel(cancel, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 4000,
             backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(95vw, 400px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
             {(() => {
@@ -70,25 +73,19 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
                 });
               return (
                 <>
-                  <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-                    【アクセ】発動
-                  </p>
+                  <ModalTitle>【アクセ】発動</ModalTitle>
                   {card && (
-                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
-                      <div>
-                        <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
-                        <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>
-                          このカードをエナゾーンからシグニのアクセにする
-                        </p>
-                        <p style={{ color: C.textFaint, fontSize: 11, margin: '2px 0 0' }}>
-                          コスト: {energyTotal > 0 ? reducedCostItems.map(e => `《${e.color}》×${e.count}`).join('') : 'なし'}
-                          {acceGreenReduction > 0 && (
-                            <span style={{ color: C.success, marginLeft: 4 }}>(《緑》×{acceGreenReduction}軽減)</span>
-                          )}
-                        </p>
-                      </div>
-                    </div>
+                    <ModalCardHead card={card}>
+                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                        このカードをエナゾーンからシグニのアクセにする
+                      </p>
+                      <p style={{ color: C.textDim, fontSize: 11, margin: '2px 0 0' }}>
+                        コスト: {energyTotal > 0 ? reducedCostItems.map(e => `《${e.color}》×${e.count}`).join('') : 'なし'}
+                        {acceGreenReduction > 0 && (
+                          <span style={{ color: C.success, marginLeft: 4 }}>(《緑》×{acceGreenReduction}軽減)</span>
+                        )}
+                      </p>
+                    </ModalCardHead>
                   )}
                   {energyTotal > 0 && (
                     <>
@@ -127,18 +124,12 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
                       </div>
                     </>
                   )}
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      onClick={() => { setPendingEnergyActivated(null); setSelectedEnergyActivatedCost(new Set()); }}
-                      disabled={loading}
-                      style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
-                      キャンセル
-                    </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={cancel} loading={loading} />
                     <button
                       onClick={() => executeEnergyActivated(pendingEnergyActivated.cardNum, eff, selectedEnergyActivatedCost)}
                       disabled={loading || !canAfford}
-                      style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold',
                         cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>

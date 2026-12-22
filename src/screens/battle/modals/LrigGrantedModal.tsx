@@ -22,6 +22,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface LrigGrantedModalProps {
   ctx: BattleModalCtx;
@@ -58,17 +60,24 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
   //   🔴旧＝この経路には選択UIも支払いも無く、**アーツを1枚も失わずに撃てた**（キー【起】側には在った）。
   //   ⚠選択 state はここに閉じる（`selectedExceed` と同じ規約＝閉じる3経路すべてでリセットする）。
   const [selectedLrigArts, setSelectedLrigArts] = useState<string[]>([]);
+  const cancel = () => {
+    setPendingLrigGranted(null);
+    setSelectedLrigGrantedCost(new Set());
+    setSelectedLrigGrantedHandDiscard(new Set());
+    setSelectedExceed([]);
+    setSelectedLrigArts([]);
+    setSelectedLrigGrantedEnergyTrash(new Set());
+    setSelectedLrigGrantedTrashExile(new Set());
+    setSelectedLrigGrantedFieldBanish(new Set());
+  };
   return (
     <>
       {pendingLrigGranted && createPortal(
-        <div
-          onClick={() => { setPendingLrigGranted(null); setSelectedLrigGrantedCost(new Set()); setSelectedLrigGrantedHandDiscard(new Set()); setSelectedExceed([]); setSelectedLrigArts([]); }}
+        <div {...backdropCancel(cancel, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 4000,
             backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(95vw, 400px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
             {(() => {
@@ -187,43 +196,37 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
 
               return (
                 <>
-                  <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-                    ルリグ付与【起】効果を発動
-                  </p>
+                  <ModalTitle>ルリグ付与【起】効果を発動</ModalTitle>
                   {lrigCard && (
-                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <CardThumb card={lrigCard} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
-                      <div>
-                        <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{lrigCard.CardName}</p>
-                        <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>
-                          コスト: {[
-                            exceedCost > 0 ? `エクシード${exceedCost}` : null,
-                            eff.cost?.energyTrashAll ? 'エナをすべてトラッシュ' : (energyTotal > 0 ? costStr : null),
-                            eff.cost?.discardAll ? `手札をすべて捨てる（${my.hand.length}枚）` :
-                              hdSigniCost ? `手札${fmtHandDiscardSigniLabel(hdSigniCost)}シグニ×${hdSigniCost.count}` :
-                                lgGroups ? `手札${lgGroupsLabel}` : null,
-                            charmTrashNLrigM > 0 ? `チャーム${charmTrashNLrigM}枚トラッシュ（現在${(my.field.signi_charms ?? []).filter(Boolean).length}枚）` : null,
-                            virusNeededLrig > 0 ? `相手の【ウィルス】${virusNeededLrig}個除去（現在${(op.field.signi_virus ?? []).reduce((s, v) => s + v, 0)}個）` : null,
-                            lgEnergyTrashCost ? `エナ${fmtDiscardFilterLabel(lgEnergyTrashCost.filter) || 'シグニ'}${lgEnergyTrashCost.count}枚トラッシュ` : null,
-                            lgTrashExileCost?.self ? 'このカードをゲームから除外' : lgTrashExileCost ? `トラッシュから${lgTrashExileCost.count ?? 1}枚ゲーム除外` : null,
-                            lgLrigDownCost ? fmtLrigDownCostLabel(lgLrigDownCost) : null,
-                            lgFieldBanishCost ? `場から${lgFieldBanishCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(lgFieldBanishCost.filter)}シグニ${lgFieldBanishCost.count}体をバニッシュ` : null,
-                            lgFieldTrashCost ? `場から${lgFieldTrashCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(lgFieldTrashCost.filter)}シグニ${lgFieldTrashCost.count}体${lgFieldUpTo ? 'まで' : ''}をトラッシュ` : null,
-                            lgCollabCost > 0 ? `コラボライバー${lgCollabCost}人とコラボ（ライバートークン${my.liver_tokens ?? 0}個）` : null,
-                          ].filter(Boolean).join('・') || 'なし'}
+                    <ModalCardHead card={lrigCard}>
+                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                        コスト: {[
+                          exceedCost > 0 ? `エクシード${exceedCost}` : null,
+                          eff.cost?.energyTrashAll ? 'エナをすべてトラッシュ' : (energyTotal > 0 ? costStr : null),
+                          eff.cost?.discardAll ? `手札をすべて捨てる（${my.hand.length}枚）` :
+                            hdSigniCost ? `手札${fmtHandDiscardSigniLabel(hdSigniCost)}シグニ×${hdSigniCost.count}` :
+                              lgGroups ? `手札${lgGroupsLabel}` : null,
+                          charmTrashNLrigM > 0 ? `チャーム${charmTrashNLrigM}枚トラッシュ（現在${(my.field.signi_charms ?? []).filter(Boolean).length}枚）` : null,
+                          virusNeededLrig > 0 ? `相手の【ウィルス】${virusNeededLrig}個除去（現在${(op.field.signi_virus ?? []).reduce((s, v) => s + v, 0)}個）` : null,
+                          lgEnergyTrashCost ? `エナ${fmtDiscardFilterLabel(lgEnergyTrashCost.filter) || 'シグニ'}${lgEnergyTrashCost.count}枚トラッシュ` : null,
+                          lgTrashExileCost?.self ? 'このカードをゲームから除外' : lgTrashExileCost ? `トラッシュから${lgTrashExileCost.count ?? 1}枚ゲーム除外` : null,
+                          lgLrigDownCost ? fmtLrigDownCostLabel(lgLrigDownCost) : null,
+                          lgFieldBanishCost ? `場から${lgFieldBanishCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(lgFieldBanishCost.filter)}シグニ${lgFieldBanishCost.count}体をバニッシュ` : null,
+                          lgFieldTrashCost ? `場から${lgFieldTrashCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(lgFieldTrashCost.filter)}シグニ${lgFieldTrashCost.count}体${lgFieldUpTo ? 'まで' : ''}をトラッシュ` : null,
+                          lgCollabCost > 0 ? `コラボライバー${lgCollabCost}人とコラボ（ライバートークン${my.liver_tokens ?? 0}個）` : null,
+                        ].filter(Boolean).join('・') || 'なし'}
+                      </p>
+                      {lgLrigDownCost && !lgLrigDownOk && (
+                        <p style={{ color: C.danger, fontSize: 11, margin: '4px 0 0' }}>
+                          ダウンできるルリグが不足しています
                         </p>
-                        {lgLrigDownCost && !lgLrigDownOk && (
-                          <p style={{ color: C.danger, fontSize: 11, margin: '4px 0 0' }}>
-                            ダウンできるルリグが不足しています
-                          </p>
-                        )}
-                        {exceedCost > 0 && !canAffordExceed && (
-                          <p style={{ color: C.danger, fontSize: 11, margin: '4px 0 0' }}>
-                            ルリグスタックが不足しています
-                          </p>
-                        )}
-                      </div>
-                    </div>
+                      )}
+                      {exceedCost > 0 && !canAffordExceed && (
+                        <p style={{ color: C.danger, fontSize: 11, margin: '4px 0 0' }}>
+                          ルリグスタックが不足しています
+                        </p>
+                      )}
+                    </ModalCardHead>
                   )}
 
                   {/* discardAll/energyTrashAll: 自動・選択不要の通知 */}
@@ -532,18 +535,12 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                     <CostCardPicker label="【ビート】にするシグニを選択" candidates={lgBeatCands} count={lgBeatCost!.otherPart}
                       cardMap={battleCardMap} testIdPrefix="lrigact-beat" value={lgPick.beat} onChange={beat => setCardPick({ ...lgPick, beat })} />
                   )}
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      onClick={() => { setPendingLrigGranted(null); setSelectedLrigGrantedCost(new Set()); setSelectedLrigGrantedHandDiscard(new Set()); setSelectedLrigGrantedEnergyTrash(new Set()); setSelectedLrigGrantedTrashExile(new Set()); setSelectedLrigGrantedFieldBanish(new Set()); setSelectedExceed([]); setSelectedLrigArts([]); }}
-                      disabled={loading}
-                      style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
-                      キャンセル
-                    </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={cancel} loading={loading} />
                     <button
                       onClick={() => { executeLrigGranted(eff, selectedLrigGrantedCost, selectedLrigGrantedHandDiscard, selectedLrigGrantedEnergyTrash, selectedLrigGrantedTrashExile, selectedLrigGrantedFieldBanish, new Set(selectedExceed), selectedLrigArts, virusZonesLrig, { charmPicks: lgPick.charm, trapPicks: lgPick.trap, beatZones: lgBeatZones }); setSelectedExceed([]); setSelectedLrigArts([]); }}
                       disabled={loading || !canAfford}
-                      style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold',
                         cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>

@@ -6,6 +6,7 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { ModalTitle } from './ModalParts';
 
 interface NegateEscapeModalProps {
   ctx: BattleModalCtx;
@@ -27,9 +28,7 @@ export function NegateEscapeModal(p: NegateEscapeModalProps) {
           <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(92vw, 380px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <p style={{ color: C.danger, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
-              {battleCardMap.get(negateEscape.cardNum)?.CardName ?? negateEscape.cardNum} のアタックが無効化されます
-            </p>
+            <ModalTitle color={C.danger}>{battleCardMap.get(negateEscape.cardNum)?.CardName ?? negateEscape.cardNum} のアタックが無効化されます</ModalTitle>
             <p style={{ color: C.textMuted, fontSize: 12, margin: 0 }}>
               手札を{negateEscape.count}枚捨てればアタックを通せます（{selectedNegateEscape.size}/{negateEscape.count}枚選択中）
             </p>

@@ -13,6 +13,8 @@ import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM } from './ModalParts';
 
 interface LifeCrashReplaceModalProps {
   ctx: BattleModalCtx;
@@ -38,8 +40,9 @@ export function LifeCrashReplaceModal(p: LifeCrashReplaceModalProps) {
     if (opt && lifeCrashPayPicker(my, opt, effectsMap)) { setPicking(i); setSelected([]); return; }
     handleLifeCrashReplaceChoice(i);
   };
+  const back = () => { setPicking(null); setSelected([]); };
   return createPortal(
-    <div style={{
+    <div {...backdropCancel(picker ? back : undefined, loading)} style={{
       position: 'fixed', inset: 0, zIndex: 4650,
       backgroundColor: 'rgba(0,0,0,0.92)',
       display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20,
@@ -75,15 +78,11 @@ export function LifeCrashReplaceModal(p: LifeCrashReplaceModalProps) {
             {selected.length === picker.count && !canConfirm && (
               <p style={{ color: C.danger, fontSize: 12, margin: 0 }}>この組み合わせでは支払えません</p>
             )}
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button data-testid="lcr-pay-back" onClick={() => { setPicking(null); setSelected([]); }} disabled={loading}
-                style={{ flex: 1, padding: '11px 0', borderRadius: 8, border: C.borderUI, backgroundColor: C.bgButton,
-                  color: C.textSub, fontSize: 14, cursor: loading ? 'default' : 'pointer' }}>
-                戻る
-              </button>
+            <div style={MODAL_BUTTONS}>
+              <CancelButton onClick={back} loading={loading} label="戻る" testId="lcr-pay-back" />
               <button data-testid="lcr-pay-confirm" onClick={() => { const i = picking!; const paid = selected; setPicking(null); setSelected([]); handleLifeCrashReplaceChoice(i, paid); }}
                 disabled={loading || !canConfirm}
-                style={{ flex: 1, padding: '11px 0', borderRadius: 8, border: 'none', backgroundColor: confirmColor(canConfirm, true),
+                style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none', backgroundColor: confirmColor(canConfirm, true),
                   color: '#fff', fontSize: 14, fontWeight: 'bold', cursor: loading || !canConfirm ? 'default' : 'pointer' }}>
                 決定
               </button>

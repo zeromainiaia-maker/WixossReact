@@ -13,6 +13,8 @@ import { additionalUseCostOf, additionalUseCostCandidates, additionalUseCostSele
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface KeyUseModalProps {
   ctx: BattleModalCtx;
@@ -31,14 +33,18 @@ export function KeyUseModal(p: KeyUseModalProps) {
   // 🆕2026-12-13＝ピースの「使用する際、使用コストとして追加でエクシード４」（`additionalUseCost.ts`）に選んだカード。
   const [addCostPicks, setAddCostPicks] = useState<string[]>([]);
   useEffect(() => { setAddCostPicks([]); }, [pendingKeyCard?.CardNum]);
+  const cancel = () => {
+    setShowKeyModal(false);
+    setPendingKeyCard(null);
+    setSelectedKeyCost(new Set());
+  };
   return (
     <>
       {showKeyModal && pendingKeyCard && createPortal(
-        <div onClick={() => { setShowKeyModal(false); setPendingKeyCard(null); setSelectedKeyCost(new Set()); }}
+        <div {...backdropCancel(cancel, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 4000, backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(95vw, 400px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
             {(() => {
@@ -67,19 +73,13 @@ export function KeyUseModal(p: KeyUseModalProps) {
               return (
                 <>
                   {/* ピースは「セット」ではなく**使用**（1回払って即解決→ルリグトラッシュ。§3 (cxxiii)・続き475g）。 */}
-                  <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-                    {isPieceCardType(card.Type) ? 'ピースを使用' : 'キーにセット'}
-                  </p>
-                  <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                    <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
-                    <div>
-                      <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
-                      <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>
-                        コスト: {[coinNeeded > 0 ? `コイン${coinNeeded}個` : null, energyTotal > 0 ? `エナ${energyTotal}枚` : null].filter(Boolean).join('・') || 'なし'}
-                      </p>
-                      {coinNeeded > 0 && <p style={{ color: my.coins >= coinNeeded ? C.coin : C.danger, fontSize: 11, margin: '2px 0 0' }}>手持ちコイン: {my.coins}</p>}
-                    </div>
-                  </div>
+                  <ModalTitle>{isPieceCardType(card.Type) ? 'ピースを使用' : 'キーにセット'}</ModalTitle>
+                  <ModalCardHead card={card}>
+                    <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                      コスト: {[coinNeeded > 0 ? `コイン${coinNeeded}個` : null, energyTotal > 0 ? `エナ${energyTotal}枚` : null].filter(Boolean).join('・') || 'なし'}
+                    </p>
+                    {coinNeeded > 0 && <p style={{ color: my.coins >= coinNeeded ? C.coin : C.danger, fontSize: 11, margin: '2px 0 0' }}>手持ちコイン: {my.coins}</p>}
+                  </ModalCardHead>
                   {energyTotal > 0 && (
                     <>
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>エナゾーンから選択: {selectedKeyCost.size} / {energyTotal}枚</p>
@@ -107,13 +107,10 @@ export function KeyUseModal(p: KeyUseModalProps) {
                     <AdditionalUseCostPanel spec={addSpec} candidates={addCands} cardMap={battleCardMap}
                       value={addCostPicks} onChange={setAddCostPicks} valid={addOk} />
                   )}
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button onClick={() => { setShowKeyModal(false); setPendingKeyCard(null); setSelectedKeyCost(new Set()); }} disabled={loading}
-                      style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
-                      キャンセル
-                    </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={cancel} loading={loading} />
                     <button onClick={() => executeKeyPiece(card, selectedKeyCost, addSpec ? addCostPicks : undefined)} disabled={loading || !canAfford}
-                      style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
                       {isPieceCardType(card.Type) ? '使用' : 'セット'}

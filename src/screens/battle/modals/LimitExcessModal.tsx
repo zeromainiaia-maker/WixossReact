@@ -6,6 +6,7 @@ import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import type { LimitExcessPlan } from '../limitExcess';
 import { ZoneTileRow } from './ZoneTile';
+import { ModalTitle } from './ModalParts';
 
 interface LimitExcessModalProps {
   ctx: BattleModalCtx;
@@ -25,7 +26,7 @@ export function LimitExcessModal(p: LimitExcessModalProps) {
       <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
         padding: '24px 20px', width: 'min(95vw, 380px)', textAlign: 'center',
         display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <p style={{ color: C.textSub, fontSize: 15, fontWeight: 'bold', margin: 0 }}>{byCount ? '場に出せるシグニの数を超過' : 'リミット超過'}</p>
+        <ModalTitle>{byCount ? '場に出せるシグニの数を超過' : 'リミット超過'}</ModalTitle>
         <p style={{ color: C.textDim, fontSize: 12, margin: 0 }}>
           {byCount
             ? <>シグニ {plan.levels.size}体 / 上限 {plan.countCap}体（あと{plan.countExcess}体）。トラッシュに置くシグニを1体選択してください。</>

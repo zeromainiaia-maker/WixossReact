@@ -21,6 +21,7 @@ import type { EffectAction } from '../../../types/effects';
 import { CardThumb } from './CardThumb';
 import { PICK_SIZE, confirmColor, effectPickKind, pickBorder, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { MODAL_BUTTONS, MODAL_CONFIRM } from './ModalParts';
 
 const DEFAULT_SEARCH_THEN_ACTION: EffectAction = { type: 'ADD_TO_HAND', owner: 'self' };
 
@@ -642,33 +643,35 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                         })
                     }
                   </div>
-                  <button
-                    data-testid="optcost-pay"
-                    disabled={loading || !canConfirm || !selectedPayOpt.available}
-                    onClick={() => {
-                      handleEffectInteraction(buildOptionalCostPayload(selectedPayOpt.id, selectedNums));
-                      setSelectedOptCost(new Set());
-                      setSelectedOptionalCostChoiceId(null);
-                    }}
-                    style={{ padding: '12px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: (canConfirm && selectedPayOpt.available) ? C.success : C.disabled,
-                      color: C.text, fontSize: 13, fontWeight: 'bold',
-                      cursor: (canConfirm && selectedPayOpt.available && !loading) ? 'pointer' : 'default' }}>
-                    {selectedPayOpt.label}
-                  </button>
-                  <button
-                    data-testid="optcost-skip"
-                    disabled={loading}
-                    onClick={() => {
-                      handleEffectInteraction([skipOpt?.id ?? 'skip']);
-                      setSelectedOptCost(new Set());
-                      setSelectedOptionalCostChoiceId(null);
-                    }}
-                    style={{ padding: '10px 0', borderRadius: 8, border: C.borderUI,
-                      backgroundColor: 'transparent', color: C.textDim, fontSize: 13,
-                      cursor: loading ? 'default' : 'pointer' }}>
-                    {skipOpt?.label ?? 'スキップ'}
-                  </button>
+                  <div style={MODAL_BUTTONS}>
+                    <button
+                      data-testid="optcost-skip"
+                      disabled={loading}
+                      onClick={() => {
+                        handleEffectInteraction([skipOpt?.id ?? 'skip']);
+                        setSelectedOptCost(new Set());
+                        setSelectedOptionalCostChoiceId(null);
+                      }}
+                      style={{ flex: 1, padding: '11px 0', borderRadius: 8, border: C.borderUI,
+                        backgroundColor: 'transparent', color: C.textSub, fontSize: 13,
+                        cursor: loading ? 'default' : 'pointer' }}>
+                      {skipOpt?.label ?? 'スキップ'}
+                    </button>
+                    <button
+                      data-testid="optcost-pay"
+                      disabled={loading || !canConfirm || !selectedPayOpt.available}
+                      onClick={() => {
+                        handleEffectInteraction(buildOptionalCostPayload(selectedPayOpt.id, selectedNums));
+                        setSelectedOptCost(new Set());
+                        setSelectedOptionalCostChoiceId(null);
+                      }}
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+                        backgroundColor: (canConfirm && selectedPayOpt.available) ? C.success : C.disabled,
+                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        cursor: (canConfirm && selectedPayOpt.available && !loading) ? 'pointer' : 'default' }}>
+                      {selectedPayOpt.label}
+                    </button>
+                  </div>
                 </div>
               </div>,
               document.body,

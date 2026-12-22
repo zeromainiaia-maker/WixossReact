@@ -443,23 +443,25 @@ async function playOneStep(S, st, blocked = new Set()) {
   }
 
   // ⑥ グロウ（レベルが上がらないとリミットが増えず盤面が育たない）。
-  //   `GrowModal` は2段＝Phase1「グロウ先を選択」（候補ボタンに `Lv.` が入る）→ Phase2「グロウ実行」。
+  //   `GrowModal` は2段＝Phase1「グロウ先を選択」（`grow-candidate-<番号>`。コスト0なら押した時点でグロウ）→ Phase2（エナを選んで `grow-execute`）。
   if (st.turnPhase === 'GROW' && !st.me.actionsDone.includes('GROW')) {
     if (await S.clickBtn('グロウ', { exact: true })) {
       await page.waitForTimeout(600);
-      const cand = page.locator('button').filter({ hasText: /Lv\./ }).first();
+      const cand = page.locator('[data-testid^="grow-candidate-"]:enabled').first();
       if (await cand.count() && await cand.isVisible().catch(() => false) && await cand.isEnabled().catch(() => false)) {
         try {
           await cand.click({ timeout: 1500 });
           await page.waitForTimeout(500);
-          const exec = await S.clickBtn('グロウ実行');
-          if (exec) return 'grow:実行';
+          const exec = page.getByTestId('grow-execute').first();
+          if (!(await exec.count())) return 'grow:実行（コストなし）';
+          for (let e = 0; e < 12 && !(await exec.isEnabled().catch(() => false)); e++) if (!(await S.clickTestId(`growcost-energy-${e}`))) break;
+          if (await S.clickTestId('grow-execute')) return 'grow:実行';
           // コストが払えず実行できない＝モーダルを畳んで進行へ落とす。
-          await S.clickAny(['キャンセル（グロウしない）']);
+          await S.clickAny(['戻る']); await S.clickAny(['キャンセル']);
           return 'grow:候補どまり';
         } catch { /* 続行 */ }
       }
-      await S.clickAny(['キャンセル（グロウしない）']);
+      await S.clickAny(['キャンセル']);
       await page.keyboard.press('Escape').catch(() => {});
     }
   }

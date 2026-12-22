@@ -12,6 +12,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface HandActivatedModalProps {
   ctx: BattleModalCtx;
@@ -37,16 +39,19 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
   const selectedVirusZones = virusSel.owner === pendingHandActivated ? virusSel.zones : [];
   const setSelectedFieldTrash = (f: (prev: Set<number>) => Set<number>) =>
     setFieldTrashSel({ owner: pendingHandActivated, zones: f(selectedFieldTrash) });
+  const cancel = () => {
+    setPendingHandActivated(null);
+    setSelectedHandActivatedCost(new Set());
+  };
   return (
     <>
       {pendingHandActivated && createPortal(
-        <div onClick={() => { setPendingHandActivated(null); setSelectedHandActivatedCost(new Set()); }}
+        <div {...backdropCancel(cancel, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 3500,
             backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
             padding: 20 }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(92vw, 360px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
             {(() => {
@@ -78,23 +83,10 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                 }));
               return (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <button onClick={() => { setPendingHandActivated(null); setSelectedHandActivatedCost(new Set()); }}
-                      style={{ padding: '4px 10px', borderRadius: 6, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 12 }}>
-                      ← キャンセル
-                    </button>
-                    <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
-                      【起】手発動
-                    </p>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <CardThumb card={haCard} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
-                    <div>
-                      <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>{haCard.CardName}</p>
-                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>コスト: {costParts.join('・')}</p>
-                    </div>
-                  </div>
+                  <ModalTitle>手札の【起】効果を発動</ModalTitle>
+                  <ModalCardHead card={haCard}>
+                    <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>コスト: {costParts.join('・')}</p>
+                  </ModalCardHead>
                   <p style={{ color: C.textMuted, fontSize: 11, margin: 0, textAlign: 'center' }}>
                     {discardSelf ? 'このカードを手札からトラッシュに捨てます' : 'このカードを手札から公開します（手札に残ります）'}
                   </p>
@@ -187,16 +179,19 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
                       </div>
                     </>
                   )}
-                  <button
-                    data-testid="handact-confirm"
-                    onClick={() => executeHandActivated(pendingHandActivated.cardNum, pendingHandActivated.handIndex, haEffect, { energy: selectedHandActivatedCost, fieldTrash: selectedFieldTrash, virusZones: selectedVirusZones })}
-                    disabled={loading || !isValid}
-                    style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: confirmColor(isValid),
-                      color: C.text, fontSize: 14, fontWeight: 'bold',
-                      cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
-                    {discardSelf ? '発動する（このカードを捨てる）' : '発動する'}
-                  </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={cancel} loading={loading} />
+                    <button
+                      data-testid="handact-confirm"
+                      onClick={() => executeHandActivated(pendingHandActivated.cardNum, pendingHandActivated.handIndex, haEffect, { energy: selectedHandActivatedCost, fieldTrash: selectedFieldTrash, virusZones: selectedVirusZones })}
+                      disabled={loading || !isValid}
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+                        backgroundColor: confirmColor(isValid),
+                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
+                      {discardSelf ? '発動する（このカードを捨てる）' : '発動する'}
+                    </button>
+                  </div>
                 </>
               );
             })()}

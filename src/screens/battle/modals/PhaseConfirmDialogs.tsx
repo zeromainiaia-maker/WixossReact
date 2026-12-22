@@ -9,6 +9,8 @@ import { energyPoolCardNums } from '../energyPaySource';
 import { skipsAttackPhaseOnFirstTurn } from '../attackStepPhase';
 import type { BattleModalCtx } from './types';
 import { confirmColor } from '../pickStyle';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 
 interface PhaseConfirmDialogsProps {
   ctx: BattleModalCtx;
@@ -47,7 +49,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
     <>
       {/* エナチャージスキップ確認 */}
       {showEnergySkipConfirm && createPortal(
-        <div style={{
+        <div {...backdropCancel(() => setShowEnergySkipConfirm(false))} style={{
           position: 'fixed', inset: 0, zIndex: 4000,
           backgroundColor: 'rgba(0,0,0,0.85)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -56,21 +58,14 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
             backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
             padding: '24px 20px', width: 'min(88vw, 320px)', textAlign: 'center',
           }}>
-            <p style={{ color: C.text, fontSize: 15, fontWeight: 'bold', margin: '0 0 8px' }}>
-              エナチャージを行いますか？
-            </p>
+            <div style={{ marginBottom: 8 }}><ModalTitle>エナチャージを行いますか？</ModalTitle></div>
             <p style={{ color: C.textDimmer, fontSize: 12, margin: '0 0 20px' }}>
               エナチャージを行わずグロウフェイズへ進みます
             </p>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setShowEnergySkipConfirm(false)}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
-                  border: C.borderUI, backgroundColor: 'transparent',
-                  color: C.textDim, fontSize: 14, cursor: 'pointer' }}>
-                戻る
-              </button>
+            <div style={MODAL_BUTTONS}>
+              <CancelButton onClick={() => setShowEnergySkipConfirm(false)} label="戻る" />
               <button onClick={() => { setShowEnergySkipConfirm(false); doPhaseAdvance(); }}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
+                style={{ ...MODAL_CONFIRM, borderRadius: 8,
                   border: 'none', backgroundColor: confirmColor(true),
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
@@ -83,7 +78,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
 
       {/* 🆕2026-12-20（ユーザー要望 `03fb4933`）＝メインフェイズに行動をしていない確認 */}
       {showMainSkipConfirm && createPortal(
-        <div data-testid="main-skip-confirm" style={{
+        <div data-testid="main-skip-confirm" {...backdropCancel(() => setShowMainSkipConfirm(false))} style={{
           position: 'fixed', inset: 0, zIndex: 4000,
           backgroundColor: 'rgba(0,0,0,0.85)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -92,21 +87,14 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
             backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
             padding: '24px 20px', width: 'min(88vw, 320px)', textAlign: 'center',
           }}>
-            <p style={{ color: C.text, fontSize: 15, fontWeight: 'bold', margin: '0 0 8px' }}>
-              メインフェイズに行動をしていません。
-            </p>
+            <div style={{ marginBottom: 8 }}><ModalTitle>メインフェイズに行動をしていません。</ModalTitle></div>
             <p style={{ color: C.text, fontSize: 14, margin: '0 0 20px' }}>
               このまま{skipsAttackPhaseOnFirstTurn(bs.turn_phase, bs.turn_count) ? 'エンドフェイズ' : 'アタックフェイズ'}に入りますか？
             </p>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setShowMainSkipConfirm(false)}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
-                  border: C.borderUI, backgroundColor: 'transparent',
-                  color: C.textDim, fontSize: 14, cursor: 'pointer' }}>
-                戻る
-              </button>
+            <div style={MODAL_BUTTONS}>
+              <CancelButton onClick={() => setShowMainSkipConfirm(false)} label="戻る" />
               <button onClick={() => { setShowMainSkipConfirm(false); doPhaseAdvance(); }}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
+                style={{ ...MODAL_CONFIRM, borderRadius: 8,
                   border: 'none', backgroundColor: confirmColor(true),
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
@@ -118,7 +106,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
       )}
 
       {showGrowSkipConfirm && createPortal(
-        <div style={{
+        <div {...backdropCancel(() => setShowGrowSkipConfirm(false))} style={{
           position: 'fixed', inset: 0, zIndex: 4000,
           backgroundColor: 'rgba(0,0,0,0.85)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -127,9 +115,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
             backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
             padding: '24px 20px', width: 'min(88vw, 340px)', textAlign: 'center',
           }}>
-            <p style={{ color: C.accent, fontSize: 15, fontWeight: 'bold', margin: '0 0 6px' }}>
-              グロウ可能なルリグがいます
-            </p>
+            <div style={{ marginBottom: 6 }}><ModalTitle>グロウ可能なルリグがいます</ModalTitle></div>
             <p style={{ color: C.textDimmer, fontSize: 12, margin: '0 0 12px' }}>
               {growCandidates
                 .filter(c => canAffordEnergyCostWithSubstitutes({
@@ -145,15 +131,10 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
             <p style={{ color: C.textDim, fontSize: 12, margin: '0 0 20px' }}>
               グロウせずにメインフェイズへ進みますか？
             </p>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setShowGrowSkipConfirm(false)}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
-                  border: C.borderUI, backgroundColor: 'transparent',
-                  color: C.textDim, fontSize: 14, cursor: 'pointer' }}>
-                戻る
-              </button>
+            <div style={MODAL_BUTTONS}>
+              <CancelButton onClick={() => setShowGrowSkipConfirm(false)} label="戻る" />
               <button onClick={() => { setShowGrowSkipConfirm(false); doPhaseAdvance(); }}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
+                style={{ ...MODAL_CONFIRM, borderRadius: 8,
                   border: 'none', backgroundColor: confirmColor(true),
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
@@ -175,9 +156,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
             backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
             padding: '24px 20px', width: 'min(88vw, 340px)', textAlign: 'center',
           }}>
-            <p style={{ color: C.accent, fontSize: 15, fontWeight: 'bold', margin: '0 0 6px' }}>
-              センタールリグにアップ条件があります
-            </p>
+            <div style={{ marginBottom: 6 }}><ModalTitle>センタールリグにアップ条件があります</ModalTitle></div>
             <p style={{ color: C.textDim, fontSize: 12, margin: '0 0 20px' }}>
               {my.lrig_upkeep_condition === 'pay_colorless3' ? '《無》×3を支払わないかぎりアップしません。'
                 : my.lrig_upkeep_condition === 'discard_or_colorless1' ? '手札を1枚捨てるか《無》×1を支払わないかぎりアップしません。'
@@ -214,7 +193,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
 
       {/* シグニアタックスキップ確認 */}
       {showSigniAttackSkipConfirm && createPortal(
-        <div style={{
+        <div {...backdropCancel(() => setShowSigniAttackSkipConfirm(false))} style={{
           position: 'fixed', inset: 0, zIndex: 4000,
           backgroundColor: 'rgba(0,0,0,0.85)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -223,21 +202,14 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
             backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
             padding: '24px 20px', width: 'min(88vw, 340px)', textAlign: 'center',
           }}>
-            <p style={{ color: C.accent, fontSize: 15, fontWeight: 'bold', margin: '0 0 6px' }}>
-              まだ攻撃していないシグニがいます
-            </p>
+            <div style={{ marginBottom: 6 }}><ModalTitle>まだ攻撃していないシグニがいます</ModalTitle></div>
             <p style={{ color: C.textDimmer, fontSize: 12, margin: '0 0 20px' }}>
               このままルリグアタックステップへ進みますか？
             </p>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setShowSigniAttackSkipConfirm(false)}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
-                  border: C.borderUI, backgroundColor: 'transparent',
-                  color: C.textDim, fontSize: 14, cursor: 'pointer' }}>
-                戻る
-              </button>
+            <div style={MODAL_BUTTONS}>
+              <CancelButton onClick={() => setShowSigniAttackSkipConfirm(false)} label="戻る" />
               <button onClick={() => { setShowSigniAttackSkipConfirm(false); doPhaseAdvance(); }}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
+                style={{ ...MODAL_CONFIRM, borderRadius: 8,
                   border: 'none', backgroundColor: confirmColor(true),
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む
@@ -259,9 +231,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
             backgroundColor: C.bgModal, border: '2px solid #c0392b', borderRadius: 12,
             padding: '24px 20px', width: 'min(88vw, 360px)', textAlign: 'center',
           }}>
-            <p style={{ color: '#ff6b6b', fontSize: 15, fontWeight: 'bold', margin: '0 0 6px' }}>
-              ⚠ アタックしなければなりません
-            </p>
+            <div style={{ marginBottom: 6 }}><ModalTitle color="#ff6b6b">⚠ アタックしなければなりません</ModalTitle></div>
             <p style={{ color: C.textDim, fontSize: 13, margin: '0 0 20px', lineHeight: 1.6 }}>
               {forcedAttack.infectedOnly
                 ? '感染状態のシグニは可能ならばアタックしなければなりません。'
@@ -291,9 +261,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
             backgroundColor: C.bgModal, border: '2px solid #c0392b', borderRadius: 12,
             padding: '24px 20px', width: 'min(88vw, 360px)', textAlign: 'center',
           }}>
-            <p style={{ color: '#ff6b6b', fontSize: 15, fontWeight: 'bold', margin: '0 0 6px' }}>
-              ⚠ リムーブできません
-            </p>
+            <div style={{ marginBottom: 6 }}><ModalTitle color="#ff6b6b">⚠ リムーブできません</ModalTitle></div>
             <p style={{ color: C.textDim, fontSize: 13, margin: '0 0 20px', lineHeight: 1.6 }}>
               対戦相手の効果により、自分でシグニを場からトラッシュに置くこと（リムーブ）がブロックされています。
             </p>
@@ -310,7 +278,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
 
       {/* ルリグアタックスキップ確認 */}
       {showLrigAttackSkipConfirm && createPortal(
-        <div style={{
+        <div {...backdropCancel(() => setShowLrigAttackSkipConfirm(false))} style={{
           position: 'fixed', inset: 0, zIndex: 4000,
           backgroundColor: 'rgba(0,0,0,0.85)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -319,21 +287,14 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
             backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
             padding: '24px 20px', width: 'min(88vw, 340px)', textAlign: 'center',
           }}>
-            <p style={{ color: C.accent, fontSize: 15, fontWeight: 'bold', margin: '0 0 6px' }}>
-              まだルリグが攻撃していません
-            </p>
+            <div style={{ marginBottom: 6 }}><ModalTitle>まだルリグが攻撃していません</ModalTitle></div>
             <p style={{ color: C.textDimmer, fontSize: 12, margin: '0 0 20px' }}>
               このままエンドフェイズへ進みますか？
             </p>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button onClick={() => setShowLrigAttackSkipConfirm(false)}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
-                  border: C.borderUI, backgroundColor: 'transparent',
-                  color: C.textDim, fontSize: 14, cursor: 'pointer' }}>
-                戻る
-              </button>
+            <div style={MODAL_BUTTONS}>
+              <CancelButton onClick={() => setShowLrigAttackSkipConfirm(false)} label="戻る" />
               <button onClick={() => { setShowLrigAttackSkipConfirm(false); doPhaseAdvance(); }}
-                style={{ flex: 1, padding: '10px 0', borderRadius: 8,
+                style={{ ...MODAL_CONFIRM, borderRadius: 8,
                   border: 'none', backgroundColor: confirmColor(true),
                   color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
                 このまま進む

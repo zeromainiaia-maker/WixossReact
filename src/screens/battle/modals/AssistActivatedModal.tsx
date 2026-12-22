@@ -10,6 +10,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface AssistActivatedModalProps {
   ctx: BattleModalCtx;
@@ -27,14 +29,18 @@ export function AssistActivatedModal(p: AssistActivatedModalProps) {
   const [virusPick, setVirusPick] = useState<{ key: string; zones: number[] }>({ key: '', zones: [] });
   const { my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
   const { pendingAssistActivated, setPendingAssistActivated, selectedAssistActivatedCost, setSelectedAssistActivatedCost, selectedAssistActivatedDiscard, setSelectedAssistActivatedDiscard, executeAssistActivated } = p;
+  const cancel = () => {
+    setPendingAssistActivated(null);
+    setSelectedAssistActivatedCost(new Set());
+    setSelectedAssistActivatedDiscard(new Set());
+  };
   return (
     <>
       {pendingAssistActivated && createPortal(
-        <div onClick={() => { setPendingAssistActivated(null); setSelectedAssistActivatedCost(new Set()); setSelectedAssistActivatedDiscard(new Set()); }}
+        <div {...backdropCancel(cancel, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 4000, backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(95vw, 400px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
             {(() => {
@@ -60,19 +66,15 @@ export function AssistActivatedModal(p: AssistActivatedModalProps) {
                 && (!virusNeedSelectAssist || virusZonesAssist.length === virusNeededAssist);
               return (
                 <>
-                  <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>アシスト【起】効果を発動</p>
+                  <ModalTitle>アシスト【起】効果を発動</ModalTitle>
                   {card && (
-                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
-                      <div>
-                        <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
-                        <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>コスト: {[
-                          energyTotal > 0 ? `エナ${energyTotal}枚` : null,
-                          discardNeeded > 0 ? `手札${discardNeeded}枚` : null,
-                          virusNeededAssist > 0 ? `相手の【ウィルス】${virusNeededAssist}個除去（現在${(op.field.signi_virus ?? []).reduce((s, v) => s + v, 0)}個）` : null,
-                        ].filter(Boolean).join('・') || 'なし'}</p>
-                      </div>
-                    </div>
+                    <ModalCardHead card={card}>
+                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>コスト: {[
+                        energyTotal > 0 ? `エナ${energyTotal}枚` : null,
+                        discardNeeded > 0 ? `手札${discardNeeded}枚` : null,
+                        virusNeededAssist > 0 ? `相手の【ウィルス】${virusNeededAssist}個除去（現在${(op.field.signi_virus ?? []).reduce((s, v) => s + v, 0)}個）` : null,
+                      ].filter(Boolean).join('・') || 'なし'}</p>
+                    </ModalCardHead>
                   )}
                   {energyTotal > 0 && (
                     <>
@@ -129,13 +131,10 @@ export function AssistActivatedModal(p: AssistActivatedModalProps) {
                     <OppVirusPicker op={op} count={virusNeededAssist} cardMap={battleCardMap}
                       value={virusZonesAssist} onChange={zones => setVirusPick({ key: virusKeyAssist, zones })} />
                   )}
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button onClick={() => { setPendingAssistActivated(null); setSelectedAssistActivatedCost(new Set()); setSelectedAssistActivatedDiscard(new Set()); }} disabled={loading}
-                      style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI, backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
-                      キャンセル
-                    </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={cancel} loading={loading} />
                     <button onClick={() => executeAssistActivated(pendingAssistActivated.cardNum, eff, selectedAssistActivatedCost, selectedAssistActivatedDiscard, virusZonesAssist)} disabled={loading || !canAfford}
-                      style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>
                       発動

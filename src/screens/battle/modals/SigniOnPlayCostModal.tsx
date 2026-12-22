@@ -19,6 +19,7 @@ import { abilityTextOf } from '../effectSourceInfo';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 export interface PendingSigniOnPlayCost {
   cardNum: string;
@@ -253,42 +254,36 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                 );
               return (
                 <>
-                  <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-                    【出】効果を発動しますか？
-                  </p>
+                  <ModalTitle>【出】効果を発動しますか？</ModalTitle>
                   {card && (
-                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
-                      <div>
-                        <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
-                        <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>
-                          コスト: {[
-                            energyTotal > 0 ? costStr : null,
-                            exceedNeeded > 0 ? `エクシード${exceedNeeded}` : null,
-                            handNeeded > 0 ? discardGroups
-                              ? discardGroups.map(g => `${filterLabel(g.filter) || 'カード'}${g.count}枚`).join('と') + `を${handCostLabel}`
-                              : handDiscardSigni ? `手札の${fmtHandDiscardSigniLabel(handDiscardSigni)}シグニ${handNeeded}枚を${handCostLabel}`
-                              : `手札${handFilter ? `の${filterLabel(handFilter)}` : ''}${handNeeded}枚を${handCostLabel}` : null,
-                            enaTrashNeeded > 0 ? `エナの${filterLabel(enaTrashFilter) || 'カード'}${enaTrashNeeded}枚トラッシュ` : null,
-                            ftNeeded > 0 ? ftGroups?.length
-                              ? `場の${ftGroups.map(g => `${filterLabel(g.filter) || 'シグニ'}${g.count}体`).join('と')}をトラッシュ`
-                              : `場の${filterLabel(ftCost?.filter) || 'シグニ'}${ftNeeded}体を${ftDestJa}` : null,
-                            lrigDownCost ? `アップ状態の${lrigDownCost.level !== undefined ? `レベル${lrigDownCost.level}の` : ''}${lrigDownCost.centerOnly ? 'センター' : ''}ルリグ${lrigDownCost.count}体をダウン` : null,
-                            (eff.cost?.lifeTrash ?? 0) > 0 ? `ライフクロス${eff.cost!.lifeTrash}枚トラッシュ` : null,
-                            (eff.cost?.life_crash ?? 0) > 0 ? `ライフクロス${eff.cost!.life_crash}枚クラッシュ` : null,
-                            (eff.cost?.lifeToHand ?? 0) > 0 ? `ライフクロス${eff.cost!.lifeToHand}枚を手札へ` : null,
-                            deckTrashNeeded > 0 ? `デッキ上${deckTrashNeeded}枚トラッシュ` : null,
-                            charmNeeded > 0 ? `チャーム${charmNeeded}枚トラッシュ` : null,
-                            charmVarOPCostM ? `チャーム${charmVarOPCostM.min}枚以上トラッシュ（現在${totalOPCharmsM}枚）` : null,
-                            artsTrashOPCostM ? `ルリグデッキから${artsTrashOPCostM.color ? artsTrashOPCostM.color + 'の' : ''}アーツ${artsTrashOPCostM.count}枚をトラッシュ` : null,
-                            beatSigniCostCount(eff.cost?.beat_signi) > 0 ? `シグニ${beatSigniCostCount(eff.cost?.beat_signi)}体を【ビート】に` : null,
-                            beatTrashCostM ? `トラッシュから${filterLabel(beatTrashCostM.filter) || 'シグニ'}${beatTrashCostM.count}枚を【ビート】に` : null,
-                            virusNeeded > 0 ? `相手の【ウィルス】${virusNeeded}個除去` : null,
-                            coinNeeded > 0 ? `《コイン》×${coinNeeded}（所持${pState.coins ?? 0}）` : null,
-                          ].filter(Boolean).join('・') || 'なし'}
-                        </p>
-                      </div>
-                    </div>
+                    <ModalCardHead card={card}>
+                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                        コスト: {[
+                          energyTotal > 0 ? costStr : null,
+                          exceedNeeded > 0 ? `エクシード${exceedNeeded}` : null,
+                          handNeeded > 0 ? discardGroups
+                            ? discardGroups.map(g => `${filterLabel(g.filter) || 'カード'}${g.count}枚`).join('と') + `を${handCostLabel}`
+                            : handDiscardSigni ? `手札の${fmtHandDiscardSigniLabel(handDiscardSigni)}シグニ${handNeeded}枚を${handCostLabel}`
+                            : `手札${handFilter ? `の${filterLabel(handFilter)}` : ''}${handNeeded}枚を${handCostLabel}` : null,
+                          enaTrashNeeded > 0 ? `エナの${filterLabel(enaTrashFilter) || 'カード'}${enaTrashNeeded}枚トラッシュ` : null,
+                          ftNeeded > 0 ? ftGroups?.length
+                            ? `場の${ftGroups.map(g => `${filterLabel(g.filter) || 'シグニ'}${g.count}体`).join('と')}をトラッシュ`
+                            : `場の${filterLabel(ftCost?.filter) || 'シグニ'}${ftNeeded}体を${ftDestJa}` : null,
+                          lrigDownCost ? `アップ状態の${lrigDownCost.level !== undefined ? `レベル${lrigDownCost.level}の` : ''}${lrigDownCost.centerOnly ? 'センター' : ''}ルリグ${lrigDownCost.count}体をダウン` : null,
+                          (eff.cost?.lifeTrash ?? 0) > 0 ? `ライフクロス${eff.cost!.lifeTrash}枚トラッシュ` : null,
+                          (eff.cost?.life_crash ?? 0) > 0 ? `ライフクロス${eff.cost!.life_crash}枚クラッシュ` : null,
+                          (eff.cost?.lifeToHand ?? 0) > 0 ? `ライフクロス${eff.cost!.lifeToHand}枚を手札へ` : null,
+                          deckTrashNeeded > 0 ? `デッキ上${deckTrashNeeded}枚トラッシュ` : null,
+                          charmNeeded > 0 ? `チャーム${charmNeeded}枚トラッシュ` : null,
+                          charmVarOPCostM ? `チャーム${charmVarOPCostM.min}枚以上トラッシュ（現在${totalOPCharmsM}枚）` : null,
+                          artsTrashOPCostM ? `ルリグデッキから${artsTrashOPCostM.color ? artsTrashOPCostM.color + 'の' : ''}アーツ${artsTrashOPCostM.count}枚をトラッシュ` : null,
+                          beatSigniCostCount(eff.cost?.beat_signi) > 0 ? `シグニ${beatSigniCostCount(eff.cost?.beat_signi)}体を【ビート】に` : null,
+                          beatTrashCostM ? `トラッシュから${filterLabel(beatTrashCostM.filter) || 'シグニ'}${beatTrashCostM.count}枚を【ビート】に` : null,
+                          virusNeeded > 0 ? `相手の【ウィルス】${virusNeeded}個除去` : null,
+                          coinNeeded > 0 ? `《コイン》×${coinNeeded}（所持${pState.coins ?? 0}）` : null,
+                        ].filter(Boolean).join('・') || 'なし'}
+                      </p>
+                    </ModalCardHead>
                   )}
                   {/* 🆕2026-11-30（ユーザー要望）＝発動するかを決める【出】の文面を出す（グロウしたルリグ・出したシグニ共通）。
                       取り出し方は他の効果の選択画面の見出し（`EffectSourceHeader`）と同じ `abilityTextOf`。 */}
@@ -731,20 +726,14 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                       cardMap={battleCardMap} testIdPrefix="onplay-charm" value={opCharmPicks}
                       onChange={picks => setCharmSel({ owner: pendingSigniOnPlayCost, picks })} />
                   )}
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      onClick={() => skipSigniOnPlayCost(
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton label="スキップ" loading={loading} onClick={() => skipSigniOnPlayCost(
                         pendingSigniOnPlayCost.cardNum,
                         pendingSigniOnPlayCost.placedState,
                         pendingSigniOnPlayCost.mandatoryEntries,
                         pendingSigniOnPlayCost.remainingCostEffects,
                         pendingSigniOnPlayCost.placedZone,
-                      )}
-                      disabled={loading}
-                      style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
-                      スキップ
-                    </button>
+                      )} />
                     <button
                       onClick={() => executeSigniOnPlayCost(
                         pendingSigniOnPlayCost.cardNum,
@@ -764,7 +753,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
                         opCharmPicks,
                       )}
                       disabled={loading || !canAfford}
-                      style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold',
                         cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>

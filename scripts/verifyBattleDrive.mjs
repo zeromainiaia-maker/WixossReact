@@ -3572,7 +3572,7 @@ const scenarios = {
         }
         if (!did) { // ホストWXK04-003自身のON_ACCE_ATTACH（E1・CHOOSE3択）が先に積まれる。
           // 対象不要の「選択肢2」(DRAW)を選んで解決→スタック次段のWXK05-041-E2(R45①)へ進める。
-          const c2 = page.getByRole('button', { name: '選択肢2', exact: true }).first();
+          const c2 = page.getByRole('button', { name: /^(選択肢2$|②)/ }).first();
           if (await c2.count() && await c2.isVisible().catch(() => false)) { await c2.click().catch(() => {}); did = 'choose:選択肢2(DRAW)'; }
         }
         if (!did) { // SELECT_TARGET①（手札からACCEするシグニ＝WXK05-041のみ候補）／②（ホストシグニ＝WXK05-026のみ候補）
@@ -3650,7 +3650,7 @@ const scenarios = {
           if (await ord.count() && await ord.isVisible().catch(() => false) && await ord.isEnabled().catch(() => false)) { await ord.click().catch(() => {}); did = 'btn:発動順序を確定'; }
         }
         if (!did) { // WXK04-003 自身の ON_ACCE_ATTACH（CHOOSE3択）＝対象不要の選択肢2(DRAW)で解決
-          const c2 = page.getByRole('button', { name: '選択肢2', exact: true }).first();
+          const c2 = page.getByRole('button', { name: /^(選択肢2$|②)/ }).first();
           if (await c2.count() && await c2.isVisible().catch(() => false)) { await c2.click().catch(() => {}); did = 'choose:選択肢2'; }
         }
         if (!did) {
@@ -4370,7 +4370,7 @@ const scenarios = {
         if (await summonBtn.count() && await summonBtn.isVisible().catch(() => false)) { await summonBtn.click().catch(() => {}); did = 'btn:召喚'; summoned = true; }
         if (!did && summoned) did = await H.clickTestId('summon-zone-1', 'summon-zone-2', 'summon-zone-0');
         if (!did) { // CHOOSE（①エナチャージ or ②ドロー・どちらでも良い＝選択肢1を選ぶ）
-          const c1 = page.getByRole('button', { name: '選択肢1', exact: true }).first();
+          const c1 = page.getByRole('button', { name: /^(選択肢1$|①)/ }).first();
           if (await c1.count() && await c1.isVisible().catch(() => false)) { await c1.click().catch(() => {}); did = 'choose:選択肢1'; }
         }
         if (!did) did = await H.clickTextOrBtn(['発動', '発動する', '発動順序を確定', '確定', '決定', 'OK', 'はい']);
@@ -7814,7 +7814,7 @@ const scenarios = {
         }
         if (!did && !chose) did = await H.clickTextOrBtn(['使用']);
         if (!did && !chose) {
-          const c3 = page.getByRole('button', { name: '選択肢3', exact: true }).first();
+          const c3 = page.getByRole('button', { name: /^(選択肢3$|③)/ }).first();
           if (await c3.count() && await c3.isVisible().catch(() => false)) { await c3.click().catch(() => {}); did = 'choose:選択肢3'; chose = true; }
         }
         // FREEZE対象（候補1体のみ）／TRASH{HAND_CARD}（捨てるカードを選ぶ）どちらもpick-0で吸収
@@ -7878,7 +7878,7 @@ const scenarios = {
         }
         if (!did && !chose) did = await H.clickTextOrBtn(['使用']);
         if (!did && !chose) {
-          const c2 = page.getByRole('button', { name: '選択肢2', exact: true }).first();
+          const c2 = page.getByRole('button', { name: /^(選択肢2$|②)/ }).first();
           if (await c2.count() && await c2.isVisible().catch(() => false)) { await c2.click().catch(() => {}); did = 'choose:選択肢2'; chose = true; }
         }
         // STUB OPTIONAL_COST（緑）：エナ選択→支払う
@@ -7959,7 +7959,7 @@ const scenarios = {
         }
         if (!did && !chose) did = await H.clickTextOrBtn(['使用']);
         if (!did && !chose) {
-          const c1 = page.getByRole('button', { name: '選択肢1', exact: true }).first();
+          const c1 = page.getByRole('button', { name: /^(選択肢1$|①)/ }).first();
           if (await c1.count() && await c1.isVisible().catch(() => false)) { await c1.click().catch(() => {}); did = 'choose:選択肢1'; chose = true; }
         }
         // EXILE(HAND_CARD,blind) の「手札からカードを2枚選ぶ」ピッカー（pick-N）→決定(N/M)。
@@ -14048,9 +14048,9 @@ const scenarios = {
         }
         // 多選択CHOOSE（3つまで選ぶ）＝ここで①②のdisabled状態を1回だけ確認してから③だけ選ぶ。
         if (!did) {
-          const c1 = page.getByRole('button', { name: '選択肢1', exact: true }).first();
-          const c2 = page.getByRole('button', { name: '選択肢2', exact: true }).first();
-          const c3 = page.getByRole('button', { name: '選択肢3', exact: true }).first();
+          const c1 = page.getByRole('button', { name: /^(選択肢1$|①)/ }).first();
+          const c2 = page.getByRole('button', { name: /^(選択肢2$|②)/ }).first();
+          const c3 = page.getByRole('button', { name: /^(選択肢3$|③)/ }).first();
           if (!gateChecked && await c1.count() && await c2.count() && await c3.count()) {
             const c1Enabled = await c1.isEnabled().catch(() => true);
             const c2Enabled = await c2.isEnabled().catch(() => true);
@@ -14160,9 +14160,9 @@ const scenarios = {
           }
         }
         if (!did && !picked) {
-          const c1 = page.getByRole('button', { name: '選択肢1', exact: true }).first();
-          const c2 = page.getByRole('button', { name: '選択肢2', exact: true }).first();
-          const c3 = page.getByRole('button', { name: '選択肢3', exact: true }).first();
+          const c1 = page.getByRole('button', { name: /^(選択肢1$|①)/ }).first();
+          const c2 = page.getByRole('button', { name: /^(選択肢2$|②)/ }).first();
+          const c3 = page.getByRole('button', { name: /^(選択肢3$|③)/ }).first();
           if (await c1.count() && await c2.count() && await c3.count()) {
             if (!gateChecked) {
               const c1Enabled = await c1.isEnabled().catch(() => false);
@@ -15511,7 +15511,7 @@ scenarios.connectSpinningChoice4Insufficient = {
           if (!sawDisabled) return { pass: false, detail: '【回帰】手札1枚なのに④の「支払う」がenabled' };
           const skip = await H.clickTestId('optcost-skip');
           if (skip) { did = skip; skipped = true; }
-        }
+        } else did = await H.clickBtn('決定', { exact: true });   // 複数選択の窓を確定する
       }
       const st = await H.queryState();
       H.log(`  csi[${s}] -> ${did ?? 'なし'} | disabled=${sawDisabled} skipped=${skipped} hHand=${st?.host?.hand} gLife=${st?.guest?.life} pEff=${st?.pendingEffect ?? '-'}`);
@@ -24003,6 +24003,39 @@ scenarios.v321SpellModeDeclare = {
   },
 };
 
+// ── 2026-12-22＝窓の外（背景）を押すとキャンセルと同じ・前の選択が残らない（`modalBackdrop.ts`） ──
+scenarios.r965BackdropCancel = {
+  title: 'スペルの支払い画面：中を押しても閉じない／背景を押すとキャンセル／開き直すと選択が空',
+  spec: scenarios.v321SpellModeDeclare.spec,
+  async drive(page, H) {
+    await H.ensureMain();
+    const title = page.getByText('スペルを使用', { exact: true });
+    const count = async () => ((await page.getByText(/エナゾーンから選択: \d+/).first().textContent()) ?? '').replace(/\s/g, '').match(/選択:(\d+)/)?.[1];
+    const open = async () => {
+      await H.clickTestId('my-hand-card-0'); await page.waitForTimeout(500);
+      await H.clickBtn('発動', { exact: true }); await page.waitForTimeout(700);
+      await page.getByTestId('spellcost-energy-0').waitFor({ timeout: 5000 });
+    };
+    const ng = [];
+    for (const how of ['背景', 'キャンセル']) {
+      await open();
+      if (await count() !== '0') ng.push(`${how}: 開いた時点で選択が残っている（${await count()}）`);
+      await page.getByTestId('spellcost-energy-0').click(); await page.waitForTimeout(300);
+      if (await count() !== '1') ng.push(`${how}: エナを選べない`);
+      await title.click(); await page.waitForTimeout(300);
+      if (!(await title.count())) { ng.push(`${how}: 窓の中を押したら閉じた`); continue; }
+      if (how === '背景') await page.mouse.click(20, 900); else await H.clickBtn('キャンセル', { exact: true });
+      await page.waitForTimeout(500);
+      if (await title.count()) ng.push(`${how}: 閉じない`);
+    }
+    await open(); if (await count() !== '0') ng.push(`最後に開いた時点で選択が残っている（${await count()}）`);
+    await H.clickBtn('キャンセル', { exact: true }); await page.waitForTimeout(400);
+    const st = await H.queryState();
+    if (st?.host?.hand !== 1 || st?.pendingSpell) ng.push(`盤面が動いた（手札=${st?.host?.hand}）`);
+    return ng.length ? { pass: false, detail: '🔴' + ng.join('／') } : { pass: true, detail: '背景＝キャンセル・中は閉じない・選択は残らない・盤面は動かない' };
+  },
+};
+
 // ── 2026-12-05（§5.3 `O-584`・`V-322`）＝効果で複合条件のライズを出す（《ワンス・サルベージ》でトラッシュの《弩書　ザ・ロウ》） ──────────
 // 🔴**実機が要る理由**＝置き先の選択（`SELECT_SIGNI_ZONE.riseOnto`）ともう1体の選択（`SELECT_TARGET`）は画面の対話。
 // 🔑観測点＝《弩書　ザ・ロウ》（あなたのシグニ２体の上）が、2体を重ねた1つのゾーンに出て、もう1つのゾーンは空になる。
@@ -31074,6 +31107,43 @@ const o222LrigFieldTrashSpec = (hostSigni) => ({
   },
   top: { active: 'host', turn_phase: 'ATTACK_LRIG', turn_count: 2 },
 });
+// ── 2026-12-22＝シグニのアタックの解除コスト（手札）＝やめ方2通り（キャンセル・背景）と支払い ──
+scenarios.r965AttackHandCost = {
+  title: '手札を1枚捨てないとアタックできない：キャンセル・背景ではアタックしない／払うとアタックする',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD01-001#9650'], 'field.signi': [['WD01-013#9651'], null, null], 'field.signi_down': [false, false, false], 'field.check': null,
+      'signi_attack_bans_this_turn': [{ cardNums: ['WD01-013#9651'], unlessPayHandDiscard: 1 }],
+      'hand': ['WD01-013#9652', 'WD01-013#9653'], 'energy': [], 'trash': [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD01-001#9654'], 'field.signi': [null, null, null], 'field.check': null, 'hand': [], 'energy': [], 'life_cloth': ['WD01-013#9655', 'WD01-013#9656'] },
+    top: { active: 'host', turn_phase: 'ATTACK_SIGNI', turn_count: 2 },
+  },
+  async drive(page, H) {
+    const modal = page.getByTestId('attack-hand-discard-cost-modal');
+    const open = async () => {
+      await H.clickTestId('my-signi-zone-0'); await page.waitForTimeout(600);
+      await page.locator('[data-testid^="card-action-"][data-action-label^="アタック"]').first().click(); await page.waitForTimeout(700);
+      return await modal.count() > 0;
+    };
+    for (const how of ['キャンセル', '背景']) {
+      if (!await open()) return { pass: false, detail: '🔴支払い画面が開かない' };
+      if (how === 'キャンセル') await page.getByTestId('attack-hand-discard-cancel').click(); else await page.mouse.click(20, 900);
+      await page.waitForTimeout(800);
+      const st = await H.queryState();
+      if (await modal.count() || st?.host?.hand !== 2 || st?.guest?.life !== 2) return { pass: false, detail: `🔴${how}: 閉じない／払った／アタックした（手札=${st?.host?.hand} 相手ライフ=${st?.guest?.life}）` };
+    }
+    await open();
+    await page.getByTestId('attack-hand-discard-0').click(); await page.getByTestId('attack-hand-discard-pay').click();
+    for (let s = 0; s < 15; s++) {
+      await page.waitForTimeout(600);
+      const st = await H.queryState();
+      if (st?.host?.hand === 1 && st?.guest?.life === 1) return { pass: true, detail: 'やめ方2通りは何も起きない／払うと手札 2→1・相手ライフ 2→1' };
+      await H.stdStep(['エナに送る', '決定', 'OK']);
+    }
+    return { pass: false, detail: '🔴払ってもアタックが成立しない' };
+  },
+};
 scenarios.o222LrigFieldTrashPays = {
   title: 'O-222(a) シグニ1体を場からトラッシュに置けばルリグアタックできる＝モーダルで選んで落ちる',
   spec: o222LrigFieldTrashSpec([['WD01-013#9972'], ['WD01-013#9973'], null]),
@@ -31097,7 +31167,7 @@ scenarios.o222LrigFieldTrashPays = {
           else {
             // ⚠**候補ボタンはモーダルの中だけを探す**＝`img[alt]` を素で引くと**モーダルの裏の盤面カード**を
             //   掴んで永久に選択が進まない（初回実装でこれを踏んだ）。確定ボタンの親から辿る。
-            const modal = payBtn.locator('xpath=..');
+            const modal = payBtn.locator('xpath=../..');
             await modal.locator('button:has(img)').first().click().catch(() => {});
           }
           continue;
@@ -33973,7 +34043,7 @@ scenarios.v40StripAttachedAndUnder = {
       await page.screenshot({ path: `${SHOT}/v40StripAttachedAndUnder-${s}.png`, fullPage: true });
       let did = null;
       if (!did && !chose) {
-        const c3 = page.getByRole('button', { name: '選択肢3', exact: true }).first();
+        const c3 = page.getByRole('button', { name: /^(選択肢3$|③)/ }).first();
         if (await c3.count() && await c3.isVisible().catch(() => false)) { await c3.click().catch(() => {}); did = 'choose:選択肢3'; chose = true; }
       }
       if (!did && !chose) did = await H.clickBtn('発動', { exact: true });
@@ -47371,7 +47441,7 @@ async function o219ReadGrowCostLabel(page, H, tag) {
   // 🔴🔑**開いたグロウモーダルは必ず閉じる**＝開けっ放しだと**次のシナリオの注入が画面に反映されず**、
   //   「候補が1つも出ない」で FAIL する（単体では PASS・一括だけ FAIL する位置依存フレークの典型）。
   //   ⚠観測だけの巡なので**グロウは実行しない**（盤面を変えない）。
-  const cancel = page.getByRole('button', { name: /キャンセル（グロウしない）/ }).first();
+  const cancel = page.getByRole('button', { name: 'キャンセル', exact: true }).first();
   if ((await cancel.count()) > 0) await cancel.click().catch(() => {});
   await page.waitForTimeout(400);
   return label;
@@ -58023,9 +58093,9 @@ const v157PeekArtsCost = async (page, H, idx, tag) => {
   const req = await v157ReadEnergyRequired(page);
   await page.screenshot({ path: SHOT + '/' + tag + '.png', fullPage: true });
   // ⚠**閉じてから次を開く**（開きっぱなしだと次のモーダルが背面に隠れる）。
-  //   🔴ArtsModal の戻るボタンのラベルは **「← 戻る」**（「キャンセル」ではない）＝
+  //   🔴ArtsModal の取り消しボタンのラベルは **「キャンセル」**（v0.965 で「← 戻る」から変更）＝
   //   ラベルを間違えると閉じられず、2枚目の「使用」が押せずに「前提崩れ」で落ちる（実測）。
-  await H.clickBtn('← 戻る', { exact: true });
+  await H.clickBtn('キャンセル', { exact: true });
   await page.waitForTimeout(400);
   await H.closeModals();
   return { opened: !!used, req };
@@ -58781,7 +58851,7 @@ const v164Spec = () => ({
 
 /**
  * アーツを開き、①ベット枚数 ②①へ回す数（宣言）を選んでから「エナゾーンから選択: 0 / N枚」を読む。
- * ⚠**押さずに閉じる**（`← 戻る`）＝ArtsModal の戻るラベルは「← 戻る」（`V-157` の教訓 8j）。
+ * ⚠**押さずに閉じる**（`キャンセル`）＝ArtsModal の取り消しボタン（`V-157` の教訓 8j）。
  */
 const v164PeekArtsCost = async (page, H, bet, declare, tag) => {
   await H.closeModals();
@@ -58810,7 +58880,7 @@ const v164PeekArtsCost = async (page, H, bet, declare, tag) => {
       .map(b => (b.textContent || '').trim().slice(0, 18)).filter(Boolean).slice(0, 26)).catch(() => []);
     H.log('  見えているボタン: ' + JSON.stringify(btns));
   }
-  await H.clickBtn('← 戻る', { exact: true });
+  await H.clickBtn('キャンセル', { exact: true });
   await page.waitForTimeout(400);
   await H.closeModals();
   return { opened: !!used, betOk, declared: !!decOk, req };
@@ -64844,7 +64914,7 @@ scenarios.cheerAcce = {
       const actCnt = await actBtns.count();
       if (actCnt > 0) { const b = actCnt > 1 ? actBtns.nth(actCnt - 1) : actBtns.first(); if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); did = '【起】'; } }
       if (!did) { const f = page.getByRole('button', { name: '発動', exact: true }).first(); if (await f.count() && await f.isVisible().catch(() => false) && await f.isEnabled().catch(() => false)) { await f.click().catch(() => {}); did = '発動'; } }
-      if (!did) { const c2 = page.getByRole('button', { name: '選択肢2', exact: true }).first(); if (await c2.count() && await c2.isVisible().catch(() => false)) { await c2.click().catch(() => {}); did = '選択肢2'; } }
+      if (!did) { const c2 = page.getByRole('button', { name: /^(選択肢2$|②)/ }).first(); if (await c2.count() && await c2.isVisible().catch(() => false)) { await c2.click().catch(() => {}); did = '選択肢2'; } }
       if (!did) { const p0 = page.getByTestId('pick-0').first(); if (await p0.count() && await p0.isVisible().catch(() => false) && !(await page.getByRole('button', { name: /決定 \(1\// }).count())) { await p0.click().catch(() => {}); did = 'pick-0'; } }
       if (!did) did = await H.clickTextOrBtn(['決定', 'OK']);
       if (!did) did = await H.clickTextOrBtn(['スキップ']);
@@ -72572,7 +72642,9 @@ try {
     // ボタンクリック（isEnabled を必ず検査し、click 失敗を握りつぶさずログに出す）。
     // 「disabledのまま押して『クリックした風だが進まない』」「.catch(()=>{})で失敗が見えない」の2大罠を封じる。
     clickBtn: async (name, { exact = false, nth = 0 } = {}) => {
-      const b = page.getByRole('button', { name, exact }).nth(nth);
+      // 選択肢のボタンは「①＋原文」（v0.591〜）。旧名「選択肢N」で呼ばれたら両方を拾う。
+      const ch = /^選択肢([1-9])$/.exec(name);
+      const b = page.getByRole('button', ch ? { name: new RegExp(`^(${name}$|${'①②③④⑤⑥⑦⑧⑨'[ch[1] - 1]})`) } : { name, exact }).nth(nth);
       if (!(await b.count()) || !(await b.isVisible().catch(() => false))) return null;
       if (!(await b.isEnabled().catch(() => false))) { H.log(`  (btn「${name}」は disabled＝前提の選択が未完了)`); return null; }
       try { await b.click({ timeout: 2000 }); return 'btn:' + name; }

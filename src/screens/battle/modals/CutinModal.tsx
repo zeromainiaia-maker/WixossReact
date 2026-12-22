@@ -15,6 +15,8 @@ import { collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/e
 import { CardThumb } from './CardThumb';
 import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 // ベット宣言（タスク12(lxxxiv)）＝カットイン窓でもアーツ経路（ArtsModal）と同じベット枝を出す。
 // 対象は lrig_deck 由来＝アーツ本体のみ（場のルリグ/シグニの【起】は原文にベットを持たない）。
@@ -112,10 +114,17 @@ export function CutinModal(p: CutinModalProps) {
     return applyNextArtsCostReduction(applySpecificCardCostReduction(eff, card.CardName, specificCardCostReductions),
       my.next_arts_cost_reduction, card.Color);
   };
+  const back = () => {
+    setPendingCutinCard(null);
+    setSelectedCutinCost(new Set());
+    setSelectedCutinExceed(new Set());
+    setCutinBetAmount(0);
+    setIsEncore(false);
+  };
   return (
     <>
       {bs.pending_spell && bs.pending_spell.caster_id !== user.id && !isSpellTargetDeclaration(bs) && createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 4000,
+        <div {...backdropCancel(pendingCutinCard ? back : undefined, loading)} style={{ position: 'fixed', inset: 0, zIndex: 4000,
           backgroundColor: 'rgba(0,0,0,0.92)',
           display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
           padding: 20 }}>
@@ -127,9 +136,7 @@ export function CutinModal(p: CutinModalProps) {
               if (!pendingCutinCard) {
                 return (
                   <>
-                    <p style={{ color: C.danger, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-                      スペルカットイン
-                    </p>
+                    <ModalTitle color={C.danger}>スペルカットイン</ModalTitle>
                     <p style={{ color: C.textDim, fontSize: 12, margin: 0, textAlign: 'center' }}>
                       相手がスペルを発動しました
                     </p>
@@ -309,14 +316,12 @@ export function CutinModal(p: CutinModalProps) {
                 }));
               return (
                 <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <button onClick={() => { setPendingCutinCard(null); setSelectedCutinCost(new Set()); setSelectedCutinExceed(new Set()); setCutinBetAmount(0); setIsEncore(false); }}
-                      style={{ padding: '4px 10px', borderRadius: 6, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textDim, cursor: 'pointer', fontSize: 12 }}>
-                      ← 戻る
-                    </button>
-                    <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0 }}>カットインコスト選択</p>
-                  </div>
+                  <ModalTitle>カットインのコストを選択</ModalTitle>
+                  <ModalCardHead card={pendingCutinCard.card}>
+                    <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                      コスト: {cutinCostLabelModal}{betReplacedCostModal !== null && <span style={{ color: C.coin }}>（ベット）</span>}
+                    </p>
+                  </ModalCardHead>
                   {underCostModal && (
                     <>
                       <p style={{ color: underOkModal ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
@@ -340,15 +345,6 @@ export function CutinModal(p: CutinModalProps) {
                       </div>
                     </>
                   )}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <CardThumb card={pendingCutinCard.card} tapZoom style={{ width: 36, height: 50, borderRadius: 3, flexShrink: 0 }} />
-                    <div>
-                      <p style={{ color: C.text, fontSize: 12, fontWeight: 'bold', margin: '0 0 2px' }}>{pendingCutinCard.card.CardName}</p>
-                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
-                        コスト: {cutinCostLabelModal}{betReplacedCostModal !== null && <span style={{ color: C.coin }}>（ベット）</span>}
-                      </p>
-                    </div>
-                  </div>
                   {(betSpecModal.variable || betSpecModal.options.length > 0) && (() => {
                     // ベット宣言でコストが変わる札は、宣言を切り替えたら選択済みエナを白紙に戻す（枚数要件が変わるため）
                     const betReplacesCost = betReplacedCostOf(pendingCutinCard.card) !== null;
@@ -477,14 +473,17 @@ export function CutinModal(p: CutinModalProps) {
                       </div>
                     </>
                   )}
-                  <button onClick={() => handleCutinUse(pendingCutinCard, selectedCutinCost, selectedCutinUnderTrash, cutinBetAmount, encoreOnModal)}
-                    disabled={loading || !isValid}
-                    style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-                      backgroundColor: confirmColor(isValid),
-                      color: C.text, fontSize: 14, fontWeight: 'bold',
-                      cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
-                    カットイン使用
-                  </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={back} loading={loading} label="戻る" />
+                    <button onClick={() => handleCutinUse(pendingCutinCard, selectedCutinCost, selectedCutinUnderTrash, cutinBetAmount, encoreOnModal)}
+                      disabled={loading || !isValid}
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+                        backgroundColor: confirmColor(isValid),
+                        color: C.text, fontSize: 14, fontWeight: 'bold',
+                        cursor: (loading || !isValid) ? 'default' : 'pointer' }}>
+                      カットイン使用
+                    </button>
+                  </div>
                 </>
               );
             })()}

@@ -20,6 +20,8 @@ import { CostCardPicker } from './CostCardPicker';
 import { CardThumb } from './CardThumb';
 import { PICK_TINT, confirmColor, pickBorder, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalCardHead, ModalTitle } from './ModalParts';
 
 interface SigniActivatedModalProps {
   ctx: BattleModalCtx;
@@ -57,17 +59,27 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
   const [exceedPick, setExceedPick] = useState<{ key: string; picks: string[] }>({ key: '', picks: [] });
   const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes , myEnergyPayPool } = p.ctx;
   const { pendingSigniActivated, setPendingSigniActivated, selectedSigniActivatedCost, setSelectedSigniActivatedCost, selectedSigniActivatedDiscard, setSelectedSigniActivatedDiscard, selectedSigniActivatedDiscardVar, setSelectedSigniActivatedDiscardVar, selectedSigniActivatedFieldTrash, setSelectedSigniActivatedFieldTrash, selectedSigniActivatedUnderTrash, setSelectedSigniActivatedUnderTrash, selectedSigniActivatedEnergyTrash, setSelectedSigniActivatedEnergyTrash, selectedSigniActivatedTrashExile, setSelectedSigniActivatedTrashExile, selectedSigniActivatedBeat, setSelectedSigniActivatedBeat, signiActCharmTrashVar, setSigniActCharmTrashVar, keySubstituteEnabled, setKeySubstituteEnabled, executeSigniActivated } = p;
+  const cancel = () => {
+    setPendingSigniActivated(null);
+    setSelectedSigniActivatedCost(new Set());
+    setSelectedSigniActivatedDiscard(new Set());
+    setKeySubstituteEnabled(false);
+    setSelectedSigniActivatedFieldTrash(new Set());
+    setSelectedSigniActivatedUnderTrash(new Set());
+    setSelectedSigniActivatedDiscardVar(new Set());
+    setSigniActCharmTrashVar(0);
+    setSelectedSigniActivatedEnergyTrash(new Set());
+    setSelectedSigniActivatedTrashExile(new Set());
+    setSelectedSigniActivatedBeat(new Set());
+  };
   return (
     <>
       {pendingSigniActivated && createPortal(
-        <div
-          onClick={() => { setPendingSigniActivated(null); setSelectedSigniActivatedCost(new Set()); setSelectedSigniActivatedDiscard(new Set()); setKeySubstituteEnabled(false); setSelectedSigniActivatedFieldTrash(new Set()); setSelectedSigniActivatedUnderTrash(new Set()); }}
+        <div {...backdropCancel(cancel, loading)}
           style={{ position: 'fixed', inset: 0, zIndex: 4000,
             backgroundColor: 'rgba(0,0,0,0.92)',
             display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
+          <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
               padding: '20px 16px', width: 'min(95vw, 400px)', maxHeight: '85vh',
               display: 'flex', flexDirection: 'column', gap: 12 }}>
             {/* カード情報 */}
@@ -249,50 +261,44 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
 
               return (
                 <>
-                  <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-                    【起】効果を発動
-                  </p>
+                  <ModalTitle>【起】効果を発動</ModalTitle>
                   {card && (
-                    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <CardThumb card={card} tapZoom style={{ width: 52, height: 72, borderRadius: 4, flexShrink: 0 }} />
-                      <div>
-                        <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 4px' }}>{card.CardName}</p>
-                        <p style={{ color: C.textFaint, fontSize: 11, margin: 0 }}>
-                          コスト: {[
-                            energyTotal > 0 ? `エナ${energyTotal}枚` : null,
-                            eff.cost?.energyTrashAll ? 'エナをすべてトラッシュ' : null,
-                            eff.cost?.discardAll ? `手札をすべて捨てる（${my.hand.length}枚）` :
-                              actDiscardVar ? `手札から${fmtDiscardFilterLabel(actDiscardVar.filter) || 'カード'}${actDiscardVar.min}枚以上` :
-                              actDiscardGroups ? `手札から${actFilterLabel}` :
-                                eff.cost?.discard ? `手札${actDiscardFilter ? `の${actFilterLabel}` : ''}${eff.cost.discard}枚` : null,
-                                actHandBottomDeck > 0 ? `手札${actHandBottomDeck}枚をデッキの一番下へ` : null,
-                            coinNeededAct > 0 ? `《コイン》×${coinNeededAct}（所持${my.coins ?? 0}）` : null,
-                            eff.cost?.down_self ? 'このシグニをダウン' : null,
-                            // 🆕§5.3 `O-255`＝自傷パワーのコスト（ターン終了時まで）。
-                            //   書かないと「《無×1》だけで撃てる」ように見える（実際に engine もそうだった）。
-                            eff.cost?.selfPowerDown ? `このシグニのパワーを－${eff.cost.selfPowerDown}（ターン終了時まで）` : null,
-                            virusNeededAct > 0 ? `相手の【ウィルス】${virusNeededAct}個除去（現在${(op.field.signi_virus ?? []).reduce((s, v) => s + v, 0)}個）` : null,
-                            eff.cost?.trash_self ? 'このシグニをトラッシュ' : null,
-                            eff.cost?.bounceSelf ? 'このシグニを手札に戻す' : null,
-                            eff.cost?.fieldExileSelf ? '場にあるこのシグニをゲームから除外' : null,
-                            eff.cost?.trash_key ? 'このキーをルリグトラッシュ' : null,
-                            charmTrashNActM > 0 ? `チャーム${charmTrashNActM}枚トラッシュ（現在${totalActCharmsM}枚）` : null,
-                            charmVarActCostM ? `チャーム${charmVarActCostM.min}枚以上トラッシュ（現在${totalActCharmsM}枚）` : null,
-                            actEnergyTrashCost ? `エナ${fmtDiscardFilterLabel(actEnergyTrashCost.filter) || 'シグニ'}${actEnergyTrashCost.count}枚トラッシュ` : null,
-                            actTrashExileCost?.self ? 'このカードをゲームから除外' : actTrashExileCost ? `トラッシュから${actTrashExileCost.count ?? 1}枚ゲーム除外` : null,
-                            actUnderTrashCost ? `このシグニの下から${actUnderTrashCost.count}枚トラッシュ` : null,
-                            actAttachedCost ? `シグニに付いているカードか下にあるカードを${actAttachedCost.count}枚トラッシュ` : null,
-                            actFieldBanishCost ? `場から${actFieldBanishCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(actFieldBanishCost.filter)}シグニ${actFieldBanishCost.count}体をバニッシュ` : null,
-                            actLrigDownCost ? fmtLrigDownCostLabel(actLrigDownCost) : null,
-                          ].filter(Boolean).join('・') || 'なし'}
+                    <ModalCardHead card={card}>
+                      <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
+                        コスト: {[
+                          energyTotal > 0 ? `エナ${energyTotal}枚` : null,
+                          eff.cost?.energyTrashAll ? 'エナをすべてトラッシュ' : null,
+                          eff.cost?.discardAll ? `手札をすべて捨てる（${my.hand.length}枚）` :
+                            actDiscardVar ? `手札から${fmtDiscardFilterLabel(actDiscardVar.filter) || 'カード'}${actDiscardVar.min}枚以上` :
+                            actDiscardGroups ? `手札から${actFilterLabel}` :
+                              eff.cost?.discard ? `手札${actDiscardFilter ? `の${actFilterLabel}` : ''}${eff.cost.discard}枚` : null,
+                              actHandBottomDeck > 0 ? `手札${actHandBottomDeck}枚をデッキの一番下へ` : null,
+                          coinNeededAct > 0 ? `《コイン》×${coinNeededAct}（所持${my.coins ?? 0}）` : null,
+                          eff.cost?.down_self ? 'このシグニをダウン' : null,
+                          // 🆕§5.3 `O-255`＝自傷パワーのコスト（ターン終了時まで）。
+                          //   書かないと「《無×1》だけで撃てる」ように見える（実際に engine もそうだった）。
+                          eff.cost?.selfPowerDown ? `このシグニのパワーを－${eff.cost.selfPowerDown}（ターン終了時まで）` : null,
+                          virusNeededAct > 0 ? `相手の【ウィルス】${virusNeededAct}個除去（現在${(op.field.signi_virus ?? []).reduce((s, v) => s + v, 0)}個）` : null,
+                          eff.cost?.trash_self ? 'このシグニをトラッシュ' : null,
+                          eff.cost?.bounceSelf ? 'このシグニを手札に戻す' : null,
+                          eff.cost?.fieldExileSelf ? '場にあるこのシグニをゲームから除外' : null,
+                          eff.cost?.trash_key ? 'このキーをルリグトラッシュ' : null,
+                          charmTrashNActM > 0 ? `チャーム${charmTrashNActM}枚トラッシュ（現在${totalActCharmsM}枚）` : null,
+                          charmVarActCostM ? `チャーム${charmVarActCostM.min}枚以上トラッシュ（現在${totalActCharmsM}枚）` : null,
+                          actEnergyTrashCost ? `エナ${fmtDiscardFilterLabel(actEnergyTrashCost.filter) || 'シグニ'}${actEnergyTrashCost.count}枚トラッシュ` : null,
+                          actTrashExileCost?.self ? 'このカードをゲームから除外' : actTrashExileCost ? `トラッシュから${actTrashExileCost.count ?? 1}枚ゲーム除外` : null,
+                          actUnderTrashCost ? `このシグニの下から${actUnderTrashCost.count}枚トラッシュ` : null,
+                          actAttachedCost ? `シグニに付いているカードか下にあるカードを${actAttachedCost.count}枚トラッシュ` : null,
+                          actFieldBanishCost ? `場から${actFieldBanishCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(actFieldBanishCost.filter)}シグニ${actFieldBanishCost.count}体をバニッシュ` : null,
+                          actLrigDownCost ? fmtLrigDownCostLabel(actLrigDownCost) : null,
+                        ].filter(Boolean).join('・') || 'なし'}
+                      </p>
+                      {actLrigDownCost && !actLrigDownOk && (
+                        <p style={{ color: C.warn, fontSize: 11, margin: '4px 0 0' }}>
+                          ダウンできるルリグが不足しています
                         </p>
-                        {actLrigDownCost && !actLrigDownOk && (
-                          <p style={{ color: C.warn, fontSize: 11, margin: '4px 0 0' }}>
-                            ダウンできるルリグが不足しています
-                          </p>
-                        )}
-                      </div>
-                    </div>
+                      )}
+                    </ModalCardHead>
                   )}
 
                   {(actUnderTrashCost || actUnderAnyCost) && (
@@ -742,19 +748,13 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                     </>
                   )}
 
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button
-                      onClick={() => { setPendingSigniActivated(null); setSelectedSigniActivatedCost(new Set()); setSelectedSigniActivatedDiscard(new Set()); setSelectedSigniActivatedDiscardVar(new Set()); setSigniActCharmTrashVar(0); setKeySubstituteEnabled(false); setSelectedSigniActivatedEnergyTrash(new Set()); setSelectedSigniActivatedTrashExile(new Set()); setSelectedSigniActivatedFieldTrash(new Set()); setSelectedSigniActivatedUnderTrash(new Set()); setSelectedSigniActivatedBeat(new Set()); }}
-                      disabled={loading}
-                      style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI,
-                        backgroundColor: 'transparent', color: C.textSub, fontSize: 13, cursor: 'pointer' }}>
-                      キャンセル
-                    </button>
+                  <div style={MODAL_BUTTONS}>
+                    <CancelButton onClick={cancel} loading={loading} />
                     <button
                       data-testid="signiact-fire"
                       onClick={() => executeSigniActivated(pendingSigniActivated.cardNum, eff, selectedSigniActivatedCost, selectedSigniActivatedDiscard, keySubstituteEnabled, selectedSigniActivatedDiscardVar, selectedSigniActivatedEnergyTrash, selectedSigniActivatedTrashExile, selectedSigniActivatedFieldTrash, selectedSigniActivatedBeat, selectedSigniActivatedUnderTrash, actVirusZones, actCardPick.charm, actCardPick.acce, actExceedPicks)}
                       disabled={loading || !canAfford}
-                      style={{ flex: 2, padding: '10px 0', borderRadius: 8, border: 'none',
+                      style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(!loading && canAfford),
                         color: C.text, fontSize: 14, fontWeight: 'bold',
                         cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>

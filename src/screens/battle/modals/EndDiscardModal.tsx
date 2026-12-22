@@ -6,6 +6,7 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { ModalTitle } from './ModalParts';
 
 interface EndDiscardModalProps {
   ctx: BattleModalCtx;
@@ -32,9 +33,7 @@ export function EndDiscardModal(p: EndDiscardModalProps) {
             padding: '20px 16px', width: 'min(96vw, 420px)',
             display: 'flex', flexDirection: 'column', gap: 14,
           }}>
-            <p style={{ color: C.accent, fontSize: 15, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
-              手札上限超過
-            </p>
+            <ModalTitle>手札上限超過</ModalTitle>
             <p style={{ color: C.textDimmer, fontSize: 12, margin: 0, textAlign: 'center' }}>
               手札が{my.hand.length}枚あります。{pendingEndDiscard}枚捨ててください（上限{my.hand.length - pendingEndDiscard}枚）。
             </p>

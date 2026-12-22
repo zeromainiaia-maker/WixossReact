@@ -5,6 +5,8 @@ import { attackFieldTrashSelectableZones, lrigAttackFieldTrashSelectableZones } 
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { PICK_SIZE, PICK_TINT, confirmColor, pickBorder } from '../pickStyle';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 
 interface AttackFieldTrashCostModalProps {
   ctx: BattleModalCtx;
@@ -24,13 +26,11 @@ export function AttackFieldTrashCostModal(p: AttackFieldTrashCostModalProps) {
       ? lrigAttackFieldTrashSelectableZones(my, p.payment.count, battleCardMap)
       : attackFieldTrashSelectableZones(my, p.payment.cardNum, battleCardMap, { defender: op, effectsMap });
   return p.payment ? createPortal(
-    <div style={{ position: 'fixed', inset: 0, zIndex: 3600, backgroundColor: 'rgba(0,0,0,0.92)',
+    <div {...backdropCancel(p.onCancel, loading)} style={{ position: 'fixed', inset: 0, zIndex: 3600, backgroundColor: 'rgba(0,0,0,0.92)',
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
           padding: '20px 16px', width: 'min(92vw, 420px)', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <p style={{ color: C.danger, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
-          {battleCardMap.get(p.payment.cardNum)?.CardName ?? p.payment.cardNum} のアタック解除コスト
-        </p>
+        <ModalTitle>{battleCardMap.get(p.payment.cardNum)?.CardName ?? p.payment.cardNum} のアタック解除コスト</ModalTitle>
         <p style={{ color: C.textMuted, fontSize: 12, margin: 0 }}>
           {p.payment.forLrig ? '' : '他の'}シグニを{p.payment.count}体、場からトラッシュに置きます（{p.selectedZones.size}/{p.payment.count}体選択中）
         </p>
@@ -56,17 +56,15 @@ export function AttackFieldTrashCostModal(p: AttackFieldTrashCostModalProps) {
             );
           })}
         </div>
-        <button onClick={p.onPay} disabled={loading || p.selectedZones.size !== p.payment.count}
-          style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-            backgroundColor: confirmColor(p.selectedZones.size === p.payment.count, true),
-            color: C.text, fontSize: 14, fontWeight: 'bold' }}>
-          {p.payment.count}体をトラッシュに置いてアタックする
-        </button>
-        <button onClick={p.onCancel} disabled={loading}
-          style={{ padding: '9px 0', borderRadius: 8, border: C.borderUI,
-            backgroundColor: 'transparent', color: C.textDim, fontSize: 13 }}>
-          キャンセル
-        </button>
+        <div style={MODAL_BUTTONS}>
+          <CancelButton onClick={p.onCancel} loading={loading} />
+          <button onClick={p.onPay} disabled={loading || p.selectedZones.size !== p.payment.count}
+            style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+              backgroundColor: confirmColor(p.selectedZones.size === p.payment.count, true),
+              color: C.text, fontSize: 14, fontWeight: 'bold' }}>
+            {p.payment.count}体をトラッシュに置いてアタックする
+          </button>
+        </div>
       </div>
     </div>,
     document.body,

@@ -7,6 +7,8 @@ import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { confirmColor, pickCardStyle } from '../pickStyle';
 import { PickMark } from './PickMark';
+import { backdropCancel } from '../modalBackdrop';
+import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
 
 interface AttackHandDiscardCostModalProps {
   ctx: BattleModalCtx;
@@ -23,15 +25,13 @@ export function AttackHandDiscardCostModal(p: AttackHandDiscardCostModalProps) {
   if (!payment) return null;
   const ready = p.selected.size === payment.count;
   return createPortal(
-    <div style={{ position: 'fixed', inset: 0, zIndex: 3600, backgroundColor: 'rgba(0,0,0,0.92)',
+    <div {...backdropCancel(p.onCancel, loading)} style={{ position: 'fixed', inset: 0, zIndex: 3600, backgroundColor: 'rgba(0,0,0,0.92)',
         display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
           padding: '20px 16px', width: 'min(92vw, 380px)', maxHeight: '85vh',
           display: 'flex', flexDirection: 'column', gap: 12 }}
         data-testid="attack-hand-discard-cost-modal">
-        <p style={{ color: C.danger, fontSize: 14, fontWeight: 'bold', margin: 0 }}>
-          {battleCardMap.get(payment.cardNum)?.CardName ?? payment.cardNum} のアタック解除コスト
-        </p>
+        <ModalTitle>{battleCardMap.get(payment.cardNum)?.CardName ?? payment.cardNum} のアタック解除コスト</ModalTitle>
         <p style={{ color: C.textMuted, fontSize: 12, margin: 0 }}>
           手札を{payment.count}枚捨てないかぎりアタックできません（{p.selected.size}/{payment.count}枚選択中）
         </p>
@@ -56,21 +56,17 @@ export function AttackHandDiscardCostModal(p: AttackHandDiscardCostModalProps) {
             );
           })}
         </div>
-        <button onClick={p.onPay} disabled={loading || !ready}
-          data-testid="attack-hand-discard-pay"
-          style={{ padding: '11px 0', borderRadius: 8, border: 'none',
-            backgroundColor: confirmColor(ready, true),
-            color: C.text, fontSize: 14, fontWeight: 'bold',
-            cursor: (loading || !ready) ? 'default' : 'pointer' }}>
-          手札{payment.count}枚を捨ててアタックする
-        </button>
-        <button onClick={p.onCancel} disabled={loading}
-          data-testid="attack-hand-discard-cancel"
-          style={{ padding: '9px 0', borderRadius: 8, border: C.borderUI,
-            backgroundColor: 'transparent', color: C.textDim, fontSize: 13,
-            cursor: loading ? 'default' : 'pointer' }}>
-          キャンセル（アタックしない）
-        </button>
+        <div style={MODAL_BUTTONS}>
+          <CancelButton onClick={p.onCancel} loading={loading} testId="attack-hand-discard-cancel" />
+          <button onClick={p.onPay} disabled={loading || !ready}
+            data-testid="attack-hand-discard-pay"
+            style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
+              backgroundColor: confirmColor(ready, true),
+              color: C.text, fontSize: 14, fontWeight: 'bold',
+              cursor: (loading || !ready) ? 'default' : 'pointer' }}>
+            手札{payment.count}枚を捨ててアタックする
+          </button>
+        </div>
       </div>
     </div>,
     document.body,
