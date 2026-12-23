@@ -98363,12 +98363,17 @@ test('デッキフォーマット: 説明画面の例外カードが判定と一
   eq([...nums('legacy', 'unusable')].sort().join(), 'SP38-006,WX22-006,WX22-020', '🔴レガシーで使えない例外');
   eq(g.legacy.map(x => x.id).join(), 'unusable,wxex', '🔴レガシーはキーでも使える4枚と SP・WDA の一覧を載せない（2026-12-23 ユーザー訂正）');
   eq(nums('legacy', 'wxex').join(), 'WXEX2-84', '🔴再録のある WXEX の札（真名の巫女　マユ）');
-  eq(g.key.map(x => x.id).join(), 'key-exception,key-reprint,sp', '🔴キーの例外の並び');
+  eq(g.key.map(x => x.id).join(), 'key-exception,sp,key-reprint', '🔴キーの例外の並び');
   // 再録の一覧64枚は全部カード名で本体が引けて（SP01-010・SP02-010 は見送りの一覧の名前）、全部キーで使える（使えるかは下のループ）。
   eq(keyReprintCardNums(sheet, vIdx).length, 64, '🔴キーセレクションの再録カードが引けていない');
   // 2026-12-23 ユーザー指定＝SP などで再録されたルリグも合わせる・レベル０のルリグは載せない・SP38-006 だけ別に置く。
   eq(nums('key', 'sp').join(), 'SP38-006', '🔴キーの SP の一覧は SP38-006 だけ');
   ok(['WD02-003', 'WD03-004', 'WX13-024'].every(n => nums('key', 'key-reprint').includes(n)), '🔴SP で再録されたルリグが再録カードに入っていない');
+  // 並び（2026-12-23 ユーザー指定）
+  const order = nums('key', 'key-reprint').join();
+  for (const seq of ['WD01-003,WD01-004,WX06-008,WX06-009,WD09-004', 'WDK01-009,WD02-003,WD02-004', 'WX17-017,WD03-003,WD03-004,WX02-011,WX02-012,WX04-013,WX04-014',
+    'WD20-007,WD04-003,WD04-004,WX04-018,WX04-019', 'WD05-003,WD05-004,WD08-003,WD08-004,WD11-004,WX13-022,WX13-024']) ok(order.includes(seq), `🔴採録カードの並び（${seq}）`);
+  eq(new Set(nums('key', 'key-reprint')).size, 87, '🔴採録カードが重複している');
   ok(nums('key', 'key-reprint').every(n => !(names.get(n)!.Type === 'ルリグ' && Number(names.get(n)!.Level) === 0)), '🔴レベル０のルリグを載せた');
   eq(nums('key', 'key-reprint').length, 87, '再録カードの表示枚数（一覧64＋SP などのルリグ23）');
   ok(['WD13-008', 'WD15-007', 'WDK01-009'].every(n => nums('key', 'key-reprint').includes(n)), '🔴別番号の再録カードが本体に解決しない');

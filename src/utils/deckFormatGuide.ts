@@ -38,7 +38,7 @@ export const FORMAT_HIGHLIGHT: Partial<Record<DeckFormat, string>> = {
   keylegacy: 'WXEX1・WXEX2 のカードが使えます。キーセレクションの時代に、旧オールスター向けに発売されたカードのため、このフォーマットで使えます。',
 };
 
-export interface FormatExceptionGroup { id: string; usable: boolean; note: string; nums: string[] }
+export interface FormatExceptionGroup { id: string; usable: boolean; title?: string; note: string; nums: string[] }
 
 /**
  * キーセレクションで再録されたカード（公式の一覧＝`keyReprintCards.json`）の本体の番号。一覧の順・カード名で突き合わせる。
@@ -50,6 +50,21 @@ export function keyReprintCardNums(cards: readonly CardData[], variantNumIndex: 
   for (const c of cards) nameOf.set(c.CardNum, c.CardName);
   const bodyOf = new Map(cards.map(c => [c.CardName, c.CardNum] as const));
   return [...new Set(keyReprintCards.nums.flatMap(n => bodyOf.get(nameOf.get(n) ?? '') ?? []))];
+}
+
+/** SP などで採録されたルリグを、一覧のどのカードの後ろに並べるか（2026-12-23 ユーザー指定・上から順に差し込む）。 */
+const REPRINT_LRIG_AFTER: readonly (readonly [after: string, nums: readonly string[]])[] = [
+  ['WD01-003', ['WD01-004', 'WX06-008', 'WX06-009', 'WD09-004']],
+  ['WDK01-009', ['WD02-003', 'WD02-004']],
+  ['WX17-017', ['WD03-003', 'WD03-004', 'WX02-011', 'WX02-012', 'WX04-013', 'WX04-014']],
+  ['WD20-007', ['WD04-003', 'WD04-004', 'WX04-018', 'WX04-019']],
+  ['WD05-003', ['WD05-004', 'WD08-003', 'WD08-004', 'WD11-004', 'WX13-022', 'WX13-024']],
+];
+/** 並べる場所の指定が無いルリグは末尾。 */
+function withReprintLrigs(list: readonly string[], lrigs: readonly string[]): string[] {
+  const after = new Map(REPRINT_LRIG_AFTER);
+  const out = list.flatMap(n => [n, ...(after.get(n) ?? []).filter(x => lrigs.includes(x))]);
+  return [...out, ...lrigs.filter(n => !out.includes(n))];
 }
 
 /** 《創鍵の巫女　マユ》＝SP のカードのうち、キーのカードとして1枚だけ別に載せるもの。 */
@@ -94,7 +109,7 @@ export function formatExceptionGroups(
     { id: 'unusable', usable: false, note: 'WX22・SP のカードですが、キーのカードとして扱うため使えません。', nums: unusable },
     { id: 'key-exception', usable: true, note: 'WX22 のカードですが、キーのカードとして扱うため使えます。', nums: keyException },
     { id: 'wxex', usable: true, note: 'WXEX のカードですが、使用できるパックなどにも収録されているので使えます。', nums: wxex },
-    { id: 'key-reprint', usable: true, note: 'キーセレクションで再録されて使用可能なカードです。', nums: format === 'key' ? [...keyReprintCardNums(cards, variantNumIndex), ...spLrigs] : [] },
     { id: 'sp', usable: true, note: 'SP は使えるフォーマットが1枚ずつ決まっています。SP に収録されていることで使えるカードです。', nums: sp },
+    { id: 'key-reprint', usable: true, title: '採録されたカード', note: 'キーセレクションで採録されて使用可能なカードです。', nums: format === 'key' ? withReprintLrigs(keyReprintCardNums(cards, variantNumIndex), spLrigs) : [] },
   ].filter(g => g.nums.length > 0);
 }

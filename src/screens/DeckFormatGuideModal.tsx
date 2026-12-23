@@ -58,7 +58,7 @@ export function DeckFormatGuideModal({ cards, variantCards = [], onClose }: Prop
             </ul>
             {groups.map(g => (
               <div key={g.id} data-testid={`format-guide-${format}-${g.id}`}>
-                <p style={{ ...label, color: g.usable ? '#8fe0a8' : '#ff9b9b' }}>{g.usable ? '例外で使えるカード' : '例外で使えないカード'}</p>
+                <p style={{ ...label, color: g.usable ? '#8fe0a8' : '#ff9b9b' }}>{g.title ?? (g.usable ? '例外で使えるカード' : '例外で使えないカード')}</p>
                 <p style={note}>{g.note}</p>
                 <Row>{g.nums.map(n => <Tile key={n} testId={`format-guide-${format}-card`} cardMap={cardMap} onZoom={setZoom} num={n} />)}</Row>
               </div>
