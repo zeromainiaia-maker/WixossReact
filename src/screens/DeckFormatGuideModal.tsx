@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { CardData } from '../types';
-import { DECK_FORMATS, DECK_FORMAT_JA, FORMAT_POOLS } from '../utils/deckFormat';
-import { FORMAT_ALIAS, FORMAT_PACKS, formatExceptionGroups } from '../utils/deckFormatGuide';
+import { DECK_FORMATS, DECK_FORMAT_JA } from '../utils/deckFormat';
+import { FORMAT_ALIAS, FORMAT_HIGHLIGHT, FORMAT_PACKS, formatExceptionGroups } from '../utils/deckFormatGuide';
 import { buildVariantNumIndex } from '../utils/cardSearch';
 import { CardZoom, Row, Tile } from './CardTileZoom';
 
@@ -47,6 +47,11 @@ export function DeckFormatGuideModal({ cards, variantCards = [], onClose }: Prop
             <h3 style={{ fontSize: 16, color: '#e8dcff', margin: '22px 0 4px', borderLeft: '4px solid #8a6cff', paddingLeft: 8 }}>
               {DECK_FORMAT_JA[format]}{FORMAT_ALIAS[format] ? `（${FORMAT_ALIAS[format]}）` : ''}
             </h3>
+            {FORMAT_HIGHLIGHT[format] && (
+              <p data-testid={`format-guide-${format}-highlight`} style={{ margin: '10px 0 0', padding: '8px 12px', fontSize: 13, lineHeight: 1.7, color: '#ffe3a3', backgroundColor: '#2c2412', border: '1px solid #7a6020', borderRadius: 8 }}>
+                {FORMAT_HIGHLIGHT[format]}
+              </p>
+            )}
             <p style={label}>使用できるパック</p>
             <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13, color: '#ccc', lineHeight: 1.7 }}>
               {FORMAT_PACKS[format].map(p => <li key={p}>{p}</li>)}
@@ -58,9 +63,6 @@ export function DeckFormatGuideModal({ cards, variantCards = [], onClose }: Prop
                 <Row>{g.nums.map(n => <Tile key={n} testId={`format-guide-${format}-card`} cardMap={cardMap} onZoom={setZoom} num={n} />)}</Row>
               </div>
             ))}
-            {format !== 'allstar' && !FORMAT_POOLS[format].includes('keylegacy') && (
-              <p style={{ ...note, marginTop: 12 }}>WXEX1・WXEX2 にしか収録されていないカードは使えません（キー＋レガシーとオールスターだけで使えます）。</p>
-            )}
           </section>
         ))}
       </div>

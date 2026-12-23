@@ -88,7 +88,7 @@ export const DIVA_WX_FROM = 24;
  */
 const OFFICIAL_FAMILIES = Object.values(officialFormatIcons.families).map(src => new RegExp(src));
 const OFFICIAL_ICONS: Record<string, string> = officialFormatIcons.icons;
-export const LEGACY_ALSO: ReadonlySet<string> = new Set(officialFormatIcons.legacyAlso);
+const LEGACY_ALSO: ReadonlySet<string> = new Set(officialFormatIcons.legacyAlso);
 /** 公式の表示で判定する番号なら、その札のアイコン（'key'／'diva' の並び。無ければ空）。表の外の番号は null。 */
 export function officialFormatIconsOf(n: string): string[] | null {
   if (!OFFICIAL_FAMILIES.some(re => re.test(n))) return null;

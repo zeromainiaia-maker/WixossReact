@@ -62767,11 +62767,15 @@ scenarios.formatGuide = {
       if (!heads.includes('ディーバ＋キー（現キーセレクション）') || !heads.includes('キー＋レガシー（旧オールスター）') || heads.length !== 6) ng.push(`見出し ${heads}`);
       const has = (f, g, n) => page.getByTestId(`format-guide-${f}-${g}`).getByTestId(`format-guide-${f}-card-${n}`).count();
       if (!await has('key', 'key-exception', 'WX22-020') || !await has('legacy', 'unusable', 'WX22-020')) ng.push('WX22-020 の例外が出ない');
+      const text = await page.getByTestId('format-guide-modal').innerText();
+      if (!await page.getByTestId('format-guide-keylegacy-highlight').count() || !text.includes('キーセレクションで再録されて使用可能なカード') || text.includes('にしか収録されていない')) ng.push('2026-12-23 の訂正が反映されていない');
       for (const [f, k] of [['diva', 0], ['key', 1], ['keylegacy', 2], ['legacy', 3]]) {
         await page.getByTestId(`format-guide-${f}`).scrollIntoViewIfNeeded();
         await page.getByTestId(`format-guide-${f}`).evaluate(el => el.scrollIntoView({ block: 'start' })); await page.waitForTimeout(1500);
         await page.screenshot({ path: `scratchpad-verify/formatGuide-${k}.png` });
       }
+      await page.getByTestId('format-guide-key-key-reprint').evaluate(el => el.scrollIntoView({ block: 'start' })); await page.waitForTimeout(2500);
+      await page.screenshot({ path: 'scratchpad-verify/formatGuide-reprint.png' });
       await page.getByTestId('format-guide-legacy-card-WX22-020').click(); await page.waitForTimeout(1000);
       if (!await page.getByTestId('mayu-room-zoom').count()) ng.push('拡大しない');
       await page.screenshot({ path: 'scratchpad-verify/formatGuide-zoom.png' });
