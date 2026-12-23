@@ -6,7 +6,8 @@ import officialFormatIcons from '../data/officialFormatIcons.json';
 //   CPU デッキにも設定を持たせ、ランダム選出をフォーマットで絞れるようにする。
 //
 // - **ディーバ**＝`WXDi*` / `PR-Di*` / `SPDi*` と **`WX24` 以降**。🔑**WX は数値で判定する**＝`WX27` 以降が出ても自動で入る。
-// - 🆕**キー**（2026-12-04 ユーザー決定）＝`WXK*` / `WDK*` / `PR-K*` / `SPK*` と `WX22-006`（《差し伸べし者　タウィル》）だけ。
+// - 🆕**キー**（2026-12-04 ユーザー決定）＝`WXK*` / `WDK*` / `PR-K*` / `SPK*` と `WX22-006`（《差し伸べし者　タウィル》）・
+//   `WX22-020`（《コードアクセル　ファイトラ》・2026-12-23 ユーザー指摘）だけ。
 // - 🆕**WDA・SP** は混ざる＝公式のフォーマット表示で1枚ずつ（`src/data/officialFormatIcons.json`）。
 // - **レガシー**＝ディーバとキー以外（2026-12-04 にキーを外した）。
 // - 🆕**キー＋レガシー**／**ディーバ＋キー**（2026-12-15 ユーザー決定）＝2つのプールの和＝どちらかで使える札なら入る。
@@ -107,7 +108,7 @@ export function isDivaCardNum(cardNum: string): boolean {
   return !!m && Number(m[1]) >= DIVA_WX_FROM;
 }
 
-/** カード番号1つがキーのものか（`WXK`・`WDK`・`PR-K`・`SPK` と `WX22-006`）。 */
+/** カード番号1つがキーのものか（`WXK`・`WDK`・`PR-K`・`SPK` と `WX22-006`・`WX22-020`）。 */
 export function isKeyCardNum(cardNum: string): boolean {
   const n = cardNum.toUpperCase();
   const official = officialFormatIconsOf(n);
@@ -117,7 +118,7 @@ export function isKeyCardNum(cardNum: string): boolean {
   if (/^WDK-F\d/.test(n)) return true;
   if (/^PR-K\d/.test(n)) return true;
   // ⚠`WX22-0060` のような別番号を拾わない（直後が数字でない）。
-  return /^WX22-006(?!\d)/.test(n);
+  return /^WX22-0(06|20)(?!\d)/.test(n);
 }
 
 /** カード番号1つが使えるプール（ふつうは1つ。WDA にはキーとディーバの両方の札がある）。ディーバにもキーにも入らない番号はレガシー。 */
