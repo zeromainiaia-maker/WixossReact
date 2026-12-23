@@ -1,3 +1,4 @@
+import type { ZoneColoredMap } from './zoneColors';
 import { hasAcceIcon } from '../utils/acceIcon';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
@@ -569,10 +570,7 @@ export function checkActiveCondition(
       const zoneIdx = ownerState.field.signi.findIndex(s => s?.at(-1) === sourceCardNum);
       if (zoneIdx < 0) return false;
       if (!cond.cardName) return hasAcceAt(ownerState.field, zoneIdx);
-      return acceCardsAt(ownerState.field, zoneIdx).some(num => {
-        const bare = num.includes('#') ? num.slice(0, num.indexOf('#')) : num;
-        return cardMap.get(num)?.CardName === cond.cardName || cardMap.get(bare)?.CardName === cond.cardName;
-      });
+      return acceCardsAt(ownerState.field, zoneIdx).some(num => cardOf(cardMap, num)?.CardName === cond.cardName);
     }
 
     case 'IS_SELF_SOUL_ATTACHED': {
@@ -942,7 +940,7 @@ export function checkActiveCondition(
       const paidA = ownerState.last_appearance_cost_cards ?? [];
       const tallyA = new Map<string, number>();
       for (const num of paidA) {
-        const nm = cardMap.get(num.split('#')[0])?.CardName;
+        const nm = cardOf(cardMap, num)?.CardName;
         if (!nm) continue;
         tallyA.set(nm, (tallyA.get(nm) ?? 0) + 1);
       }
@@ -5612,6 +5610,8 @@ export function checkBeatCondition(beatZone: string[], condText: string, cardMap
 
 // ===== クロスシグニ状態計算 =====
 
+/** 個体で先に引く（別のカードになったシグニは、変わった後のカード）。 */
+const cardOf = (cardMap: Map<string, CardData>, id: string): CardData | undefined => cardMap.get(id) ?? cardMap.get(id.split('#')[0]);
 function getZoneTopCardName(state: PlayerState, zoneIndex: number, cardMap: Map<string, CardData>): string | null {
   const stack = state.field.signi[zoneIndex];
   if (!stack || stack.length === 0) return null;
@@ -6698,7 +6698,7 @@ export function collectBanishPreventShield(
 ): { src: string; effectId: string } | null {
   const lostOne = new Set(state.lost_ability_effect_ids_this_turn ?? []);
   const baseNum = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
-  const victimClass = cardMap.get(baseNum(victimNum))?.CardClass ?? '';
+  const victimClass = cardOf(cardMap, victimNum)?.CardClass ?? '';
   const removed = new Set(state.abilities_removed ?? []);
   for (const stack of fieldSigniStacks(state)) {
     const src = stack?.at(-1);
@@ -6709,7 +6709,7 @@ export function collectBanishPreventShield(
     const grantedBP = [
       ...grantedEffectsOf(state, src),
     ];
-    for (const eff of [...(effectsMap.get(baseNum(src)) ?? []), ...grantedBP]) {
+    for (const eff of [...(effectsMap.get(src) ?? effectsMap.get(baseNum(src)) ?? []), ...grantedBP.filter(g => !effectsMap.get(src)?.some(x => x.effectId === g.effectId))]) {
       if (eff.effectType !== 'CONTINUOUS') continue;
       const act = eff.action as import('../types/effects').StubAction;
       if (act.type !== 'STUB' || act.id !== 'BATTLE_BANISH_PREVENT_LOSE_ABILITY' || !act.banishPrevent) continue;
@@ -8239,15 +8239,15 @@ export function collectBanishSubstitutes(
 ): BanishSubstituteOption[] {
   const result: BanishSubstituteOption[] = [];
   const baseNum = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
-  const isSpell = (n: string) => cardMap.get(baseNum(n))?.Type === 'スペル';
+  const isSpell = (n: string) => cardOf(cardMap, n)?.Type === 'スペル';
   const tops: string[] = [];
   const stackOf = new Map<string, string[]>();
   for (const stack of fieldSigniStacks(state)) {
     const t = stack?.at(-1);
     if (t) { tops.push(t); stackOf.set(t, stack!); }
   }
-  const victimCard = cardMap.get(baseNum(victimNum));
-  const riseHolder = (n: string) => hasRiseIcon(cardMap.get(baseNum(n)));
+  const victimCard = cardOf(cardMap, victimNum);
+  const riseHolder = (n: string) => hasRiseIcon(cardOf(cardMap, n));
 
   for (const sourceNum of tops) {
     for (const eff of (effectsMap.get(sourceNum) ?? [])) {
@@ -8430,7 +8430,6 @@ export function collectGrantedFromLayer(
   const powersOf = (): Map<string, number> =>
     (_powers ??= calcFieldPowers(ownerState, otherState, isOwnerTurn, effectsMap, cardMap));
   const result = new Map<string, CardEffect[]>();
-  const baseNum = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
   type GrantAction = import('../types/effects').GrantFieldSigniAbilityAction;
 
   // 1) 場のシグニから付与宣言を収集（付与先オーナーごとに分ける）。thisCardOnly の判定に付与元 top を保持。
@@ -8487,7 +8486,7 @@ export function collectGrantedFromLayer(
     for (let zi = 0; zi < stacksT.length; zi++) {
       const top = stacksT[zi]?.at(-1);
       if (!top) continue;
-      const card = cardMap.get(baseNum(top));
+      const card = cardOf(cardMap, top);
       for (const { g, src, fromPlayer } of grants) {
         if (g.thisCardOnly && top !== src) continue;
         if (g.filter && !matchesFilter(card, g.filter)) continue;
@@ -8519,14 +8518,13 @@ export function collectGrantedFromAcce(
   cardMap: Map<string, CardData>,
 ): Map<string, CardEffect[]> {
   const result = new Map<string, CardEffect[]>();
-  const baseNum = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
   type GrantAcce = import('../types/effects').GrantAcceHostAbilityAction;
   for (let zi = 0; zi < 3; zi++) {
     const acceNums = acceCardsAt(ownerState.field, zi);
     if (acceNums.length === 0) continue;
     const hostTop = ownerState.field.signi[zi]?.at(-1);
     if (!hostTop) continue;
-    const hostCard = cardMap.get(baseNum(hostTop));
+    const hostCard = cardOf(cardMap, hostTop);
     for (const acceNum of acceNums) for (const eff of (effectsMap.get(acceNum) ?? [])) {
       if (eff.effectType !== 'CONTINUOUS') continue;
       if (eff.action.type !== 'GRANT_ACCE_HOST_ABILITY') continue;
@@ -8561,14 +8559,13 @@ export function collectGrantedFromSoul(
   cardMap: Map<string, CardData>,
 ): Map<string, CardEffect[]> {
   const result = new Map<string, CardEffect[]>();
-  const baseNum = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
   type GrantSoul = import('../types/effects').GrantSoulHostAbilityAction;
   for (let zi = 0; zi < 3; zi++) {
     const soulNum = (ownerState.field.signi_soul ?? [])[zi] ?? null;
     if (!soulNum) continue;
     const hostTop = ownerState.field.signi[zi]?.at(-1);
     if (!hostTop) continue;
-    const hostCard = cardMap.get(baseNum(hostTop));
+    const hostCard = cardOf(cardMap, hostTop);
     for (const eff of (effectsMap.get(soulNum) ?? [])) {
       if (eff.effectType !== 'CONTINUOUS') continue;
       if (eff.action.type !== 'GRANT_SOUL_HOST_ABILITY') continue;
@@ -9514,6 +9511,8 @@ export function applyDeclaredZoneClassOverride(
   ownerState: PlayerState,
   otherState: PlayerState,
 ): Map<string, CardData> {
+  // 対戦のカード表は、ほかの色の変化と**適用された順**に重ねてある（`controller/colorChange.ts`）＝ここで最後に当て直さない。
+  if ((cardMap as ZoneColoredMap).zoneColors) return cardMap;
   const affectedNums = new Set<string>();
   const collect = (declarer: PlayerState, victim: PlayerState) => {
     const lost = new Set(declarer.abilities_removed ?? []);

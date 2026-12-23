@@ -1,6 +1,6 @@
 import { effectsSurvivingLoss, grantSurvives, lossOfRemoved, unionRemoved } from '../../../engine/abilityStamps';
 import { buildEffectsMap } from '../../../data/effectParser';
-import { collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides, applyDeclaredZoneClassOverride } from '../../../engine/effectEngine';
+import { collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { effectiveIdentityOverrides } from '../../../engine/nameIdentityRules';
 import { resonatorCardOverride, resonatorCopiedEffects } from '../../../engine/resonator';
@@ -9,7 +9,7 @@ import type { CardEffect } from '../../../types/effects';
 import { allAcceCards } from '../../../utils/acce';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { InstanceMap } from '../battleUtils';
-import { applyColorChanges } from './colorChange';
+import { withColorChanges } from './colorChange';
 
 /**
  * 🆕**盤面の「材料」を画面なしで作る3本**（§5.7 `S-5d` 第3段・2026-09-19）。
@@ -23,6 +23,19 @@ import { applyColorChanges } from './colorChange';
  * ⚠**`userId` は「見ている人」だけを決める**＝3本とも両側の盤面を見て合成するので、席を入れ替えても結果は変わらない
  *   （`myS`/`opS` のラベル付けだけ）。画面は自分の ID、ヘッドレスは駆動している側の ID を渡す。
  */
+
+/** 変わった後のカードに、変わる前のカードを載せる。同じ組には同じオブジェクトを返す（カードを鍵にしたキャッシュを効かせる）。 */
+const changedCards = new WeakMap<CardData, Map<string, CardData>>();
+function withChangedFrom(card: CardData, from: CardData, kind: 'change' | 'flip'): CardData {
+  const byFrom = changedCards.get(card) ?? new Map<string, CardData>();
+  changedCards.set(card, byFrom);
+  const key = `${kind}:${from.CardNum}`;
+  const hit = byFrom.get(key);
+  if (hit?.changedFrom?.card === from) return hit;
+  const made: CardData = { ...card, changedFrom: { card: from, kind } };
+  byFrom.set(key, made);
+  return made;
+}
 
 /** 画面の `battleCardMap`（instance 単位の差し替え＋期間つきの基本レベル上書き）を作る。 */
 export function buildBattleCardMap(p: { bs: BattleStateRow | null; baseCards: CardData[]; userId: string }): Map<string, CardData> {
@@ -51,16 +64,21 @@ export function buildBattleCardMap(p: { bs: BattleStateRow | null; baseCards: Ca
     }
     // 🆕2026-12-06（§5.8 `WX14-032`）＝《サーバント　∞》の指定領域（クラスと色を失い＜精元＞）も盤面の写しに載せる（両者の効果・画面・パワー計算）。
     if (Object.keys(allOverrides).length === 0 && resonatorOverrides.length === 0) {
-      return applyDeclaredZoneClassOverride(applyColorChanges(applyTimedBaseLevelOverrides(base, myState, opState), myState, opState, myTurn), myState, opState);
+      return withColorChanges(bs, applyTimedBaseLevelOverrides(base, myState, opState), myState, opState, myTurn);
     }
     // card_identity_overrides: instanceId → 差し替えCardNumのカードデータに解決
     const resolved = new Map<string, CardData>(base as Map<string, CardData>);
     for (const [instanceId, overrideNum] of Object.entries(allOverrides)) {
       const overrideCard = base.get(overrideNum);
-      if (overrideCard) resolved.set(instanceId, overrideCard);
+      if (!overrideCard) continue;
+      // 変わる前のカード＝裏返しは表の面、効果の変化は「変化がなければ何のカードか」（裏返したものなら裏の面）。
+      const flipNum = myState.card_identity_overrides?.[instanceId] ?? opState.card_identity_overrides?.[instanceId];
+      const kind = flipNum === overrideNum ? 'flip' : 'change';
+      const from = base.get(kind === 'change' && flipNum ? flipNum : getCardNum(instanceId));
+      resolved.set(instanceId, from && from.CardNum !== overrideCard.CardNum ? withChangedFrom(overrideCard, from, kind) : overrideCard);
     }
     for (const [inst, card] of resonatorOverrides) resolved.set(inst, card);
-    return applyDeclaredZoneClassOverride(applyColorChanges(applyTimedBaseLevelOverrides(new InstanceMap(resolved), myState, opState), myState, opState, myTurn), myState, opState);
+    return withColorChanges(bs, applyTimedBaseLevelOverrides(new InstanceMap(resolved), myState, opState), myState, opState, myTurn);
 }
 
 /** 画面の `baseEffectsMap`（カードデータだけの静的な効果表）。 */
@@ -271,7 +289,8 @@ export function buildAugmentedEffectsMap(p: {
 
     // granted_effects の適用
     for (const [instanceId, granted] of [...Object.entries(myGranted), ...Object.entries(opGranted)]) {
-      const base = innocenceNegated.includes(instanceId) ? (augMap.get(instanceId) ?? []) : (augMap.get(getCardNum(instanceId)) ?? []);
+      // 🔴別のカードになったシグニは、変わった後のカードの能力に足す（旧＝元のカードの能力まで戻っていた）。
+      const base = innocenceNegated.includes(instanceId) || instanceId in myOverrides || instanceId in opOverrides ? (augMap.get(instanceId) ?? []) : (augMap.get(getCardNum(instanceId)) ?? []);
       augMap.set(instanceId, [...base, ...granted]);
     }
 

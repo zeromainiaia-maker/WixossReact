@@ -65,7 +65,7 @@ export function performEnergyCharge(
   })();
   if (!taken) return { state: actor, charged: null, toTrash: false, logs: [] };
   const { charged, base } = taken;
-  const name = cardMap.get(charged.split('#')[0])?.CardName ?? cardMap.get(charged)?.CardName ?? charged;
+  const name = (cardMap.get(charged) ?? cardMap.get(charged.split('#')[0]))?.CardName ?? charged;
   // 🔴2026-12-14＝宣言色はこのシグニごと（2体いれば両方の制限）＝`collectOppEnergyColorRestrictions`。
   const colorRestricts = collectOppEnergyColorRestrictions(opponent, effectsMap);
   const colorRestrict = colorRestricts.join('・');

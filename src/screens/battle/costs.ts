@@ -1446,7 +1446,7 @@ export function isEnaMultiStripped(
   effectsMap: Map<string, CardEffect[]>,
   cardMap: Map<string, CardData>,
 ): boolean {
-  const hasStripEffect = (cardNum: string) => (effectsMap.get(getCardNum(cardNum)) ?? []).some(e =>
+  const hasStripEffect = (cardNum: string) => (effectsMap.get(cardNum) ?? effectsMap.get(getCardNum(cardNum)) ?? []).some(e =>
     e.effectType === 'CONTINUOUS' && e.action?.type === 'STUB' &&
     (e.action as { id?: string }).id === 'STRIP_OPP_ENA_MULTI_ENA' &&
     (!acAll(e) || checkActiveCondition(acAll(e)!, opponent, payer, isOpponentTurn, cardMap, cardNum)));

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { supabase } from '../supabaseClient';
 import type { BattleStateRow, CardData, Deck, GameLog } from '../types';
 import { C, CardModal, HandCards, PlayerField } from '../components/BoardComponents';
+import { BoardCardMapContext, printedCardOf } from '../components/changedCards';
 import { buildLogCardMatcher } from './battle/logCardLinks';
 import { CPU_PLAYER_ID } from './battle/battleUtils';
 import { normalizeCpuDeckPlan, pruneCpuDeckPlan } from './battle/cpuDeckPlan';
@@ -387,16 +388,17 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
   const baseEffectsMap = useMemo(() => buildBaseEffectsMap(usedCards), [usedCards]);
   // 🆕2026-12-06＝条件つきで得ているキーワード（セイリュのランサー 等）の印も対戦画面と同じく出す（`collectContinuousGrantedKeywords`）。
   //   旧＝観戦は渡しておらず、条件を満たしても印が出なかった（報告 `1ae8bbac`・`f1b9102d` の調べで判明）。
-  const { effectivePowers, dynamicKeywords, fieldMarks, abilityMarks } = useMemo(() => {
+  const { boardCardMap, effectivePowers, dynamicKeywords, fieldMarks, abilityMarks } = useMemo(() => {
     try {
       const m = buildBattleMaterials({ bs, cards: usedCards, userId: bs.host_id, baseEffectsMap });
       const hostTurn = bs.active_user_id === bs.host_id;
-      const printed = (num: string) => usedCards.find(c => c.CardNum === num.split('#')[0]);
+      const printed = (num: string) => printedCardOf(m.cardMap, usedCards, num);
       const dynamicKeywords = {
         host: collectContinuousGrantedKeywords(bs.host_state, bs.guest_state, hostTurn, m.effectsMap, m.cardMap, m.effectivePowers),
         guest: collectContinuousGrantedKeywords(bs.guest_state, bs.host_state, !hostTurn, m.effectsMap, m.cardMap, m.effectivePowers),
       };
       return {
+        boardCardMap: m.cardMap,
         effectivePowers: m.effectivePowers,
         fieldMarks: {
           host: collectFieldMarks(bs.host_state, bs.guest_state, hostTurn, m.cardMap, m.effectsMap, printed),
@@ -408,7 +410,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
           guest: collectAbilityMarks(bs.guest_state, bs.host_state, !hostTurn, m.cardMap, m.effectsMap, m.baseEffectsMap, dynamicKeywords.guest),
         },
       };
-    } catch { return { effectivePowers: undefined, dynamicKeywords: undefined, fieldMarks: undefined, abilityMarks: undefined }; }
+    } catch { return { boardCardMap: undefined, effectivePowers: undefined, dynamicKeywords: undefined, fieldMarks: undefined, abilityMarks: undefined }; }
   }, [bs, usedCards, baseEffectsMap]);
 
   // キーボード（← → で1手・スペースで再生/停止）。ダイアログ中は効かせない（コメント入力の邪魔をしない）。
@@ -500,6 +502,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
         {/* B（上） */}
         {/* ⚠ライフは盤面に出ている（ユーザー指摘）＝ここはどちらが B かだけ。1行固定（折り返すと盤面がガタつく）。 */}
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>B「{rec.nameB}」</div>
+        <BoardCardMapContext.Provider value={boardCardMap ?? null}>
         <HandCards cardNums={bs.guest_state.hand} cards={cards} />
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
           <PlayerField state={bs.guest_state} cards={cards} isMe={false} flipped={battleSettings.flipOpponentCards} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.guest} fieldMarks={fieldMarks?.guest} abilityMarks={abilityMarks?.guest} revealLrigDeck />
@@ -510,6 +513,7 @@ function Replay({ rec, cards, initialFrame, onLeave }: {
           <PlayerField state={bs.host_state} cards={cards} isMe={true} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords?.host} fieldMarks={fieldMarks?.host} abilityMarks={abilityMarks?.host} />
           <HandCards cardNums={bs.host_state.hand} cards={cards} />
         </div>
+        </BoardCardMapContext.Provider>
         <div style={{ fontSize: 11, color: C.textDim, height: 16, lineHeight: '16px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>A「{rec.nameA}」</div>
 
         {/* 操作 */}

@@ -1913,7 +1913,12 @@ export function execStubPart3(
       .flatMap((s: string[] | null) => (s?.length ? [s[s.length - 1]] : []))
       .filter(Boolean) as string[];
     if (candsTOSFC.length === 0) return done(addLog(ctx, '対象シグニなし（TARGET_OPP_SIGNI_FROM_CONTEXT_CHOOSE）'));
-    const internalT: StubAction = { type: 'STUB', id: 'INTERNAL_TOSFC_AFTER_SELECT' };
+    // 🔴2026-12-23＝①②は**公開した5枚の中身**が条件（旧＝条件を見ず、いつでもどちらでも選べた）。対象を選ぶと直前の公開は上書きされるので先に数える。
+    const shownTOSFC = (ctx.lastProcessedCards ?? []).map(n => ctx.cardMap.get(n) ?? ctx.cardMap.get(getCardNum(n)));
+    const internalT: StubAction = { type: 'STUB', id: 'INTERNAL_TOSFC_AFTER_SELECT', revealedChoiceOk: {
+      bounce: shownTOSFC.some(c => isSigniCard(c) && (c.CardClass ?? '').includes('プリパラ')),
+      trash: ['プリパラアイドル　南みれぃ', 'プリパラアイドル　北条そふぃ'].every(nm => shownTOSFC.some(c => c?.CardName === nm)),
+    } };
     return selectOrInteract(candsTOSFC, 1, false, 'opp_field', internalT as EffectAction, undefined, ctx, true);
   }
   // INTERNAL_TOSFC_AFTER_SELECT: 選択後にバウンスかトラッシュを選択
@@ -1921,9 +1926,15 @@ export function execStubPart3(
     const targetTN = ctx.lastProcessedCards?.[0];
     if (!targetTN) return done(addLog(ctx, '[INTERNAL_TOSFC: 対象なし]'));
     const tNameT = ctx.cardMap.get(targetTN)?.CardName ?? targetTN;
+    // 条件を満たさない方も選べる（選んでも何も起きない）。
+    const nothingT = { type: 'SEQUENCE', steps: [] } as unknown as EffectAction;
+    const optT = (id: 'bounce' | 'trash', label: string, stubId: string) => {
+      const met = !!stub.revealedChoiceOk?.[id];
+      return { id, label: met ? label : `${label}（条件を満たしていない）`, action: met ? ({ type: 'STUB', id: stubId }) as StubAction as EffectAction : nothingT, available: true };
+    };
     const optsT = [
-      { id: 'bounce', label: `${tNameT}を手札に戻す`, action: ({ type: 'STUB', id: 'INTERNAL_TOSFC_BOUNCE' }) as StubAction as EffectAction, available: true },
-      { id: 'trash',  label: `${tNameT}をトラッシュに置く`, action: ({ type: 'STUB', id: 'INTERNAL_TOSFC_TRASH' }) as StubAction as EffectAction, available: true },
+      optT('bounce', `${tNameT}を手札に戻す`, 'INTERNAL_TOSFC_BOUNCE'),
+      optT('trash', `${tNameT}をトラッシュに置く`, 'INTERNAL_TOSFC_TRASH'),
     ];
     return needsInteraction(addLog(ctx, `${tNameT}への効果を選択`), { type: 'CHOOSE', options: optsT, count: 1 });
   }
@@ -3607,7 +3618,7 @@ export function execStubPart3(
     const resCardRF = cardRF(argRF.res);
     const lvRF = Math.max(parseInt(a.Level ?? '', 10) || 0, parseInt(b.Level ?? '', 10) || 0);
     const cmRF = resCardRF && flagsRF.copyLevelPower
-      ? new Map(ctx.cardMap).set(argRF.res, { ...resCardRF, Level: String(lvRF) })
+      ? new (ctx.cardMap.constructor as MapConstructor)<string, import('../types').CardData>(ctx.cardMap).set(argRF.res, { ...resCardRF, Level: String(lvRF) })
       : ctx.cardMap;
     const blockRF = resonaEffectDeployBlock({ ...ctxRF, cardMap: cmRF }, argRF.res);
     if (blockRF) return done(addLog(ctxRF, deployLimitLogMessage(blockRF, resCardRF?.CardName ?? 'レゾネーター')));

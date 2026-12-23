@@ -1,3 +1,4 @@
+import { movedRefCardMap, recordMovedCardRefs, refreshZoneColors, zoneColorsActive } from './zoneColors';
 import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import { declareNamePoolOf } from './declareNamePool';
 import { centerLrigAbilitiesLost, markNonAbilityGrants, stampAbilityRecords, withNonAbilityKeywords } from './abilityStamps';
@@ -4850,12 +4851,12 @@ function resolveDynamicFilter(
   //     参照0＝空ヒットに倒れる（過剰実行にはならない）。live は `PR-K070-E1` の SEARCH 1件で `ownerSt` は支払者。
   if (result.classMatchesCostTrashed) {
     const { classMatchesCostTrashed: _cmct, ...restCMCT } = result;
-    result = resolveClassMatchesRefs(restCMCT, ownerSt?.last_cost_trashed_cards, cardMap);
+    result = resolveClassMatchesRefs(restCMCT, ownerSt?.last_cost_trashed_cards, movedRefCardMap(cardMap, ownerSt?.last_cost_trashed_cards, ownerSt, otherSt));
   }
   // 🆕`classMatchesLastProcessed`（§5.3 `O-325`・`WX25-P1-093-E1`）＝**直前に対象へ取ったカード**基準。
   if (result.classMatchesLastProcessed) {
     const { classMatchesLastProcessed: _cmlp, ...restCMLP } = result;
-    result = resolveClassMatchesRefs(restCMLP, lastProcessedCards, cardMap);
+    result = resolveClassMatchesRefs(restCMLP, lastProcessedCards, movedRefCardMap(cardMap, lastProcessedCards, ownerSt, otherSt));
   }
   // 🆕powerEqTrigger: トリガー元（無ければ直前に処理したカード）と**同じ**実効パワーへ解決する。
   //   ⚠参照不能なら `powerRange:{min:1,max:0}` の空ヒットへ倒す（fail-closed）＝限定が消えない。
@@ -5119,7 +5120,7 @@ function resolveDynamicFilter(
   if (result.colorMatchesLastProcessed) {
     const { colorMatchesLastProcessed: _cm, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const cols = ref ? (cardOf(cardMap, ref)?.Color?.match(/[白赤青緑黒]/g) ?? []) : [];
+    const cols = ref ? (cardOf(movedRefCardMap(cardMap, [ref], ownerSt, otherSt), ref)?.Color?.match(/[白赤青緑黒]/g) ?? []) : [];
     result = cols.length ? { ...rest, color: cols } : { ...rest, color: ['__NONE__'] };
   }
   // 🆕colorMatchesTriggerSource:「**その**シグニと共通する色を持つ」＝**トリガー元**との色比較（2026-08-30）。
@@ -5192,8 +5193,9 @@ function resolveDynamicFilter(
   }
   if (result.colorMatchesCostTrashed) {
     const { colorMatchesCostTrashed: _cc, ...rest } = result;
+    const costRefMap = movedRefCardMap(cardMap, ownerSt.last_cost_trashed_cards, ownerSt, otherSt);
     const cols = [...new Set((ownerSt.last_cost_trashed_cards ?? [])
-      .flatMap(n => cardOf(cardMap, n)?.Color?.match(/[白赤青緑黒]/g) ?? []))];
+      .flatMap(n => cardOf(costRefMap, n)?.Color?.match(/[白赤青緑黒]/g) ?? []))];
     result = cols.length ? { ...rest, color: cols } : { ...rest, color: ['__NONE__'] };
   }
   if (result.powerLteRevealedSigniLevelSum != null) {
@@ -7239,7 +7241,7 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
   // TREAT_AS_LEVEL1_IN_DECK_TRASH: デッキ/トラッシュ内でレベル1シグニとして扱うカードのオーバーライド
   let searchCardMap = ctx.cardMap;
   if (ctx.deckTrashLevel1Nums && ctx.deckTrashLevel1Nums.size > 0) {
-    const overrides = new Map(ctx.cardMap);
+    const overrides = new (ctx.cardMap.constructor as MapConstructor)<string, import('../types').CardData>(ctx.cardMap);
     for (const cn of ctx.deckTrashLevel1Nums) {
       if (!pool.includes(cn)) continue;
       // 🔴🔑**キーは instanceId ではなく CardNum**（2026-09-07・`V-176` の実機で発覚）＝
@@ -13021,7 +13023,13 @@ export function leftFieldAttr(cardNum: string, a: PlayerState | undefined, b: Pl
   return a?.left_field_attrs?.[cardNum] ?? b?.left_field_attrs?.[cardNum];
 }
 
-export function executeAction(action: EffectAction, ctx: ExecCtx): ExecResult {
+export function executeAction(action: EffectAction, ctxIn: ExecCtx): ExecResult {
+  const ctx = refreshZoneColors(ctxIn);
+  const res = executeActionStamped(action, ctx);
+  if (!zoneColorsActive(ctx.cardMap, ctx.ownerState, ctx.otherState)) return res;
+  return { ...res, ownerState: recordMovedCardRefs(ctx.ownerState, res.ownerState, ctx.cardMap), otherState: recordMovedCardRefs(ctx.otherState, res.otherState, ctx.cardMap) };
+}
+function executeActionStamped(action: EffectAction, ctx: ExecCtx): ExecResult {
   // 🆕2026-12-06（§5.8 `WX05-019`）＝この呼び出しで増えた能力の喪失・付与に時点を刻む（`abilityStamps.ts`）。
   return withMovedCardNames(ctx, stampAbilityRecords(ctx, recordLeftFieldAttrs(ctx, executeActionUnstamped(action, ctx))));
 }

@@ -1,4 +1,5 @@
 // バトル画面の汎用ヘルパー（ID採番・シャッフル・リフレッシュ/ドロー・じゃんけん等）。BattleScreen.tsx から Stage 0 で抽出。
+import type { ZoneColoredMap, ZoneColorFn } from '../../engine/zoneColors';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect, Condition } from '../../types/effects';
@@ -80,6 +81,13 @@ export { shuffle } from '../../engine/rng';
 
 // インスタンスIDを意識したMap：CardNum#N のキーに対して自動的にCardNum部分で検索する
 export class InstanceMap<V> extends Map<string, V> {
+  /** 領域で決まる色の計算（`engine/zoneColors.ts`・カード表だけ）。写しにも引き継ぐ。 */
+  zoneColors?: ZoneColorFn;
+  coloredFor?: ZoneColoredMap['coloredFor'];
+  constructor(src?: Iterable<readonly [string, V]> | null) {
+    super(src);
+    if (src instanceof InstanceMap && src.zoneColors) { this.zoneColors = src.zoneColors; this.coloredFor = src.coloredFor; }
+  }
   // instanceId キーが存在すれば優先（付与能力用）、なければ CardNum にフォールバック
   override get(id: string): V | undefined {
     if (super.has(id)) return super.get(id);
@@ -162,7 +170,7 @@ export function rideUsableInAttackPhase(
   for (const stack of fieldSigniStacks(state)) {
     const top = stack?.at(-1);
     if (!top) continue;
-    const effs = effectsMap.get(getCardNum(top)) ?? [];
+    const effs = effectsMap.get(top) ?? effectsMap.get(getCardNum(top)) ?? [];
     if (effs.some(e => e.effectType === 'CONTINUOUS'
       && (e.action as { type?: string; id?: string } | undefined)?.type === 'STUB'
       && (e.action as { type?: string; id?: string } | undefined)?.id === 'RIDE_USABLE_IN_ATTACK_PHASE')) return true;

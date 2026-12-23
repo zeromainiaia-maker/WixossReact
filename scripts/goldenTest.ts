@@ -426,6 +426,8 @@ import { cardMatchesEffectSearch, isRuleNoteOnly, searchPage } from '../src/util
 import { isResumeEvent } from '../src/utils/resumeSync';
 import { signiPlaceableByLimit } from '../src/engine/placeLimitGate';
 import { signiStackView, getSigniStatusKeywords } from '../src/components/BoardComponents';
+import { boardCardOf, isChangedCard, pagesOfCard, printedCardOf, swipePage } from '../src/components/changedCards';
+import { recordMovedCardRefs, refreshZoneColors } from '../src/engine/zoneColors';
 import { payOnPlayCost, type OnPlayCostSelections } from '../src/screens/battle/onPlayCostPayment';
 import { handCardActions, signiZoneActions, type CardActionCtx, type CardActionHandlers, type FieldActionCtx, type FieldActionHandlers } from '../src/screens/battle/cardActions';
 
@@ -65985,6 +65987,151 @@ test('色の変化: 黒になる・白になる・色を失う・得る・カー
     if (([...COLOR_SOURCE_STUBS, ...COLOR_GAIN_STUBS] as string[]).includes(sid) || e.action.type === 'COLOR_INHERIT') want.add(id);
   }
   eq([...COLOR_SOURCE_CARDS].sort().join(), [...want].sort().join(), '🔴色を変えるカードを足したら colorChange.ts の COLOR_SOURCE_CARDS にも足す');
+}));
+
+test('カードの変化: 画像は変わった後のカード・拡大で元のカードも見られる・色は処理の途中でも領域どおり（O-608・公式FAQ WX14-032）', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const baseCards = [...new Map([...m.values()].map(c => [c.CardNum, c])).values()];
+  const em = new InstanceMap(effectsMap as Map<string, CardEffect[]>);
+  const of = (color: string, not = '') => baseCards.find(c => c.Type === 'シグニ' && c.Color === color && c.CardNum !== not)!.CardNum;
+  const G = of('緑'), R = of('赤'), B = of('青'), ZERO = 'WXDi-P07-TK01-A';
+  const st = (o: Partial<PlayerState> = {}, f: Partial<PlayerState['field']> = {}): PlayerState =>
+    ({ ...mkState({}), deck: [], hand: [], trash: [], energy: [], life_cloth: [], ...o, field: { ...mkState({}).field, ...f } }) as PlayerState;
+  const row = (h: PlayerState, g: PlayerState = st(), more: Partial<BattleStateRow> = {}) =>
+    ({ host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', host_state: h, guest_state: g, ...more }) as unknown as BattleStateRow;
+  const mapOf = (h: PlayerState, g: PlayerState = st()) => buildBattleCardMapO550({ bs: row(h, g), baseCards, userId: 'h' });
+
+  // ── 見せ方 ──
+  const zs = st({ hand: [G + '#2'], card_identity_overrides_this_turn: { [G + '#1']: ZERO } }, { signi: [[R + '#9', G + '#1'], null, null] });
+  const zm = mapOf(zs);
+  const shown = boardCardOf(zm, baseCards, G + '#1')!;
+  eq(shown.CardNum, ZERO, '🔴変化した個体が元のカードの画像のまま');
+  ok(isChangedCard(shown), '🔴「変化」の印が出ない');
+  eq(boardCardOf(zm, baseCards, G + '#2')!.CardNum, G, '反転: 同じ番号の別の個体は元のまま');
+  ok(!isChangedCard(boardCardOf(zm, baseCards, G + '#2')), '反転: 変わっていないカードに印は出ない');
+  ok(!isChangedCard(zm.get(ZERO)), '本物の《サーバント　ＺＥＲＯ》に印は出ない');
+  eq(pagesOfCard(shown, G + '#1').map(p => `${p.card!.CardNum}:${p.label}`).join(), `${G}:元のカード,${ZERO}:変化後のカード`, '🔴元のカードのページが無い');
+  ok(mapOf(zs).get(G + '#1') === zm.get(G + '#1'), '同じ組は同じオブジェクト（作り直すたびに変わるとキャッシュが効かない）');
+  eq(printedCardOf(zm, baseCards, G + '#1')!.Level, m.get(ZERO)!.Level, '🔴レベルの印が元のカードの印字と比べている');
+  // 宣言名・同じカードになる・裏返し
+  const nz = mapOf(st({ energy: [G + '#5'], name_identity_rules_this_turn: [{ cardName: m.get(G)!.CardName, toCardNum: ZERO, zones: 'all' }] }));
+  ok(isChangedCard(nz.get(G + '#5')), '🔴宣言名で変化したカードに印が出ない');
+  eq(mapOf(st({ card_identity_overrides_this_turn: { [R + '#1']: G } }, { signi: [[R + '#1'], null, null] })).get(R + '#1')!.changedFrom!.card.CardNum, R, '同じカードになる（WX21-034）');
+  const flip = mapOf(st({ card_identity_overrides: { 'WXDi-P11-010A#1': 'WXDi-P11-010B' } }, { lrig: ['WXDi-P11-010A#1'] })).get('WXDi-P11-010A#1')!;
+  eq(`${flip.CardNum}/${flip.changedFrom?.kind}/${isChangedCard(flip)}`, 'WXDi-P11-010B/flip/false', '裏返しは画像だけ（印は出さない）');
+  // 払う向き＝一番上からは左右どちらでも次へ。そのあとは同じ向きで進み、逆向きで戻る
+  for (const dir of [1, -1] as const) {
+    let s: { idx: number; forward: 1 | -1 } = { idx: 2, forward: -1 };
+    const go = (dx: number) => { s = swipePage({ ...s, count: 3, dx, dy: 0 }); return s.idx; };
+    eq([go(80 * dir), go(80 * dir), go(80 * dir), go(-80 * dir), go(-80 * dir)].join(), '1,0,0,1,2', `🔴払って進めない（向き ${dir}）`);
+  }
+  // 変わった後のカードのもともとのキーワードで印を出す
+  const lancer = baseCards.find(c => c.Type === 'シグニ' && /【常】：【ランサー】/.test(c.EffectText ?? ''))!;
+  ok(getSigniStatusKeywords([lancer.CardNum + '#1'], baseCards).includes('ランサー'), '反転: 元のカードならランサー');
+  eq(getSigniStatusKeywords([lancer.CardNum + '#1'], baseCards, undefined, undefined, undefined, undefined, undefined, m.get(ZERO)).join(), '', '🔴ZERO になっても元のランサーの印が残る');
+
+  // ── 「《カード名》がいる限り／場合」＝live の全件で、その名前のシグニが変化したら成立しない ──
+  type NameCond = Condition & { owner?: string; negate?: boolean; filter?: { cardName?: string; cardNames?: string[] } };
+  const nf = (s: string) => s.normalize('NFKC');
+  const signi = baseCards.filter(c => c.Type === 'シグニ' || c.Type === 'レゾナ');
+  let tested = 0;
+  const bad: string[] = [];
+  const walk = (v: unknown, hit: (c: NameCond) => void): void => {
+    if (!v || typeof v !== 'object') return;
+    const c = v as NameCond;
+    if ((c as { type?: string }).type === 'HAS_CARD_IN_FIELD' && (c.filter?.cardName || c.filter?.cardNames)) hit(c);
+    Object.values(v).forEach(x => walk(x, hit));
+  };
+  for (const [id, effs] of effectsMap) for (const e of effs) walk(e, c => {
+    for (const nm of c.filter!.cardNames ?? [c.filter!.cardName!]) {
+      const card = signi.find(x => nf(x.CardName).includes(nf(nm)) && x.CardNum !== id);
+      const { minCount, distinctNames, ...one } = c as NameCond & { minCount?: number; distinctNames?: boolean };
+      if (!card || ((minCount ?? 1) > 1 && !c.filter!.cardNames)) continue;
+      void distinctNames;
+      const cond = { ...one, filter: c.filter!.cardNames ? { ...c.filter, cardNames: [nm] } : c.filter } as Condition;
+      const T = card.CardNum + '#1', src = id + '#0';
+      tested++;
+      const sees = (o: Partial<PlayerState>) => {
+        const foe = c.owner === 'opponent';
+        const me = foe ? st({}, { signi: [[src], null, null] }) : st(o, { signi: [[src], [T], null] });
+        const op = foe ? st(o, { signi: [null, [T], null] }) : st();
+        const cards = [id, card.CardNum, ZERO].map(n => m.get(n)!).filter(Boolean);
+        const cm = buildBattleCardMapO550({ bs: row(me, op), baseCards: cards, userId: 'h' });
+        const ctx = { ownerState: me, otherState: op, cardMap: cm, effectsMap: em, logs: [], sourceCardNum: src, isOwnerTurn: true } as unknown as ExecCtx;
+        return [checkActiveCondition(cond, me, op, true, cm, src), evalCondition(cond, ctx)].map(x => x !== !!c.negate);
+      };
+      if (sees({}).includes(false)) bad.push(`${e.effectId}: 《${nm}》がいるのに不成立`);
+      if (sees({ card_identity_overrides_this_turn: { [T]: ZERO } }).includes(true)
+        || sees({ name_identity_rules: [{ cardName: card.CardName, toCardNum: ZERO, zones: 'field' }] }).includes(true)) bad.push(`${e.effectId}: 《${nm}》が ZERO になっても成立`);
+    }
+  });
+  eq(bad.slice(0, 5).join(' / '), '', '🔴カード名の条件が変化を見ない');
+  ok(tested >= 50, `名前の条件を ${tested} 組しか調べていない`);
+
+  // ── O-608① 《サーバント　∞》も、ほかの色の変化と適用された順に重なる ──
+  const inf = (seq: Record<string, number>, extra: Partial<PlayerState> = {}) => {
+    const me = st({ hand: [G + '#1'], trash: [G + '#2'], ...extra }, { signi: [['WX08-005#U'], null, null] });
+    const foe = st({ declared_class_zones: [{ sourceCardNum: 'WX14-032#S', zone: 'hand' }, { sourceCardNum: 'WX14-032#S', zone: 'trash' }] }, { signi: [['WX14-032#S'], null, null] });
+    me.color_change_seq = seq; foe.color_change_seq = seq;
+    return mapOf(me, foe);
+  };
+  const S = 'WX14-032#S';
+  eq(inf({ 'WX08-005#U': 1, [`d:${S}:hand`]: 2 }).get(G + '#1')!.Color, '', '∞ の指定が後＝色を失う');
+  eq(inf({ [`d:${S}:hand`]: 1, 'WX08-005#U': 2 }).get(G + '#1')!.Color, '白', '🔴ウラヌスが後なのに ∞ が最後に当たる');
+  eq(inf({ [`d:${S}:hand`]: 1, 'WX08-005#U': 2 }).get(G + '#1')!.CardClass, '精元', 'クラスは ∞ のまま');
+  const settled = reduceBattle(row(st(), st()), { type: 'WRITE_STATE', myKey: 'host_state', myState: st({ declared_class_zones: [{ sourceCardNum: S, zone: 'hand' }] }, { signi: [[S], null, null] }) });
+  ok(settled.host_state!.color_change_seq?.[`d:${S}:hand`] !== undefined, '🔴∞ の指定の順番が記録されない');
+
+  // ── O-608② 処理の途中で動いたカードの色 ──
+  const TAMA = { lrig: ['WX05-005#L'] };
+  const ctxOf = (h: PlayerState, g = st()) => ({ ownerState: h, otherState: g, cardMap: mapOf(h, g), effectsMap: em, logs: [], isOwnerTurn: true }) as unknown as ExecCtx;
+  const c0 = ctxOf(st({ energy: [G + '#1'], deck: [G + '#2'] }, TAMA));
+  const after = { ...c0.ownerState, energy: [G + '#2'], deck: [], trash: [G + '#1'] };
+  const c1 = refreshZoneColors({ ...c0, ownerState: recordMovedCardRefs(c0.ownerState, after, c0.cardMap) });
+  eq([c0.cardMap.get(G + '#1')!.Color, c1.cardMap.get(G + '#1')!.Color].join(), '緑,黒', '🔴エナ→トラッシュ：選び直すときはトラッシュの色（黒）');
+  const seen = (color: string, n: string) => evalCondition({ type: 'LAST_PROCESSED_MATCHES', filter: { cardType: 'シグニ', color } } as Condition, { ...c1, lastProcessedCards: [n] });
+  eq([seen('緑', G + '#1'), seen('黒', G + '#1')].join(), 'true,false', '🔴公開領域から動かした「それ」は動かす前の色（緑）');
+  eq([seen('緑', G + '#2'), seen('黒', G + '#2')].join(), 'true,false', '🔴デッキから動かした「それ」は動かした後の色（エナ＝緑）');
+  // 効果1つの中で＝デッキの一番上（黒）をエナへ置いたあとは緑
+  const drew = executeEffect({ effectId: 't', effectType: 'AUTO', duration: 'INSTANT', mandatory: true, action: { type: 'SEQUENCE', steps: [
+    { type: 'ENERGY_CHARGE_FROM_DECK', owner: 'self', count: 1 },
+    { type: 'CONDITIONAL', condition: { type: 'LAST_PROCESSED_MATCHES', filter: { color: '緑' } }, then: { type: 'DRAW', owner: 'self', count: 1 } },
+  ] } } as unknown as CardEffect, ctxOf(st({ deck: [G + '#1', R + '#2', R + '#3'] }, TAMA)));
+  eq(drew.ownerState.hand.length, 1, '🔴エナに置いた緑のシグニを黒と見た');
+
+  // コスト：エナの赤・青・緑を払う＝トラッシュでは黒でも「この方法で置いたカードの色」は3種類（WXDi-P04-071）
+  const p071 = effectsMap.get('WXDi-P04-071')!.find(e => e.effectId === 'WXDi-P04-071-E1')!;
+  const three = (p071.action as { condition: Condition }).condition;
+  const ids = [G + '#1', R + '#2', B + '#3'];
+  const pay = (field: Partial<PlayerState['field']>): BattleStateRow => {
+    const before = row(st({ energy: ids }, field), st(), { effect_stack: { queue: [] } as never });
+    buildBattleCardMapO550({ bs: before, baseCards, userId: 'h' });
+    const paid = { ...before.host_state, energy: [], trash: ids, last_cost_trashed_cards: ids };
+    return { ...before, ...reduceBattle(before, { type: 'WRITE_STATE', myKey: 'host_state', myState: paid }) } as BattleStateRow;
+  };
+  const cost = pay(TAMA);
+  ok(evalCondition(three, ctxOf(cost.host_state)), '🔴払ったエナがトラッシュの色（黒1色）で数えられる');
+  ok(evalCondition(three, ctxOf(pay({}).host_state)), '反転: 色の変化が無くても成立');
+  ok(!pay({}).host_state.moved_card_refs, '色の変化が無い対戦では何も記録しない');
+  const cleared = reduceBattle({ ...cost, effect_stack: null } as BattleStateRow, { type: 'WRITE_STATE', myKey: 'host_state', myState: cost.host_state });
+  ok(!cleared.host_state!.moved_card_refs, '🔴処理が終わっても動く前の色が残る');
+}));
+
+test('WXDi-P10-033-E2: ①②は公開した5枚の中身が条件＝満たさない方を選んでも何も起きない（旧＝いつでもどちらもできた）', () => withSavedCursor(() => {
+  const MIREI = 'WXDi-P10-048#1', SOPHY = 'WXDi-P10-045#2', plain = 'WD04-010#3', T = 'WD04-009#t';
+  const run = (shown: string[], pick: 'bounce' | 'trash') => {
+    const c = { ...mkCtx({}, { signi: [T, null, null] }, 'WXDi-P10-033#0'), lastProcessedCards: shown };
+    const r1 = executeAction({ type: 'STUB', id: 'TARGET_OPP_SIGNI_FROM_CONTEXT_CHOOSE' } as EffectAction, c);
+    const p1 = (r1 as { pending: PendingInteractionDef & { type: 'SELECT_TARGET' } }).pending;
+    const r2 = resumeSelectTarget([T], p1, { ...c, ...r1, lastProcessedCards: shown } as ExecCtx);
+    const p2 = (r2 as { pending: PendingInteractionDef & { type: 'CHOOSE' } }).pending;
+    const r3 = resumeChoose(pick, p2, { ...c, ...r2 } as ExecCtx);
+    return r3.otherState.field.signi[0]?.length ? '残る' : r3.otherState.hand.includes(T) ? '手札' : 'トラッシュ';
+  };
+  eq(run([MIREI, plain], 'bounce'), '手札', '①＜プリパラ＞が1枚以上');
+  eq(run([plain], 'bounce'), '残る', '🔴①＜プリパラ＞が無いのに手札に戻った');
+  eq(run([MIREI, SOPHY], 'trash'), 'トラッシュ', '②2枚ともある');
+  eq(run([MIREI, plain], 'trash'), '残る', '🔴②片方だけなのにトラッシュに置いた');
 }));
 
 test('レゾナ確認 WX10-040-E1: 「出現条件を無視して場に出す」レゾナもセンタールリグのレベルを超えては出せない（無視するのは出現条件だけ）', () => withSavedCursor(() => {

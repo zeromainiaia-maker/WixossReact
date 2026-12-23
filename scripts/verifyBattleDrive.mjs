@@ -70918,6 +70918,90 @@ scenarios.colorOsakiTama = colorOsaki('WX05-005', ['WD04-010#co4', 'WD02-009#co6
 scenarios.colorOsakiPlain = colorOsaki('WD03-001', ['WD02-009#co6']);
 order.push('colorOsakiTama', 'colorOsakiPlain');
 
+// ── 2026-12-23＝**別のカードになったカードの見せ方**（`src/components/changedCards.ts`）。
+//   場のシグニとエナのカードが《サーバント　ＺＥＲＯ》になっている → 場・エナの一覧・支払いの選択画面のどれも ZERO の画像と「変化」の印。
+//   場を拡大して右へ払うと「元のカード」、もう一度右へ払うと下のカード、左へ払うと戻る。変わっていないカードに印は出ない。
+scenarios.changedCardView = {
+  title: 'カードの変化：場・一覧・選択画面・拡大で変化後の画像と「変化」の印／右へ払うと元のカード',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD04-001#cc0'], 'field.signi': [['WD04-010#cc8', 'WD04-009#cc1'], ['WX01-033#cc2'], null], 'field.signi_down': [false, false, false],
+      'hand': [], 'energy': ['WD04-009#cc3', 'WD04-009#cc4', 'WD04-010#cc5'], 'trash': [],
+      'card_identity_overrides_this_turn': { 'WD04-009#cc1': 'WXDi-P07-TK01-A', 'WD04-010#cc5': 'WXDi-P07-TK01-A' },
+      'actions_done': [], 'game_actions_done': [], 'field.check': null, 'pending_crashed_cards': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-001#cc7'], 'field.signi': [null, null, null], 'hand': [], 'field.check': null, 'pending_crashed_cards': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    await page.waitForTimeout(800);
+    const bad = [];
+    const shot = n => page.screenshot({ path: `${SHOT}/changed-card-${n}.png`, fullPage: true });
+    // 枠の中の「変化」の印の数と、ZERO の画像の数
+    const seen = loc => loc.evaluate(el => ({ badge: el.querySelectorAll('[data-testid="changed-badge"]').length, zero: [...el.querySelectorAll('img')].filter(i => /ＺＥＲＯ|ZERO/.test(i.alt)).length }));
+    const want = (what, got, badge, zero) => { H.log(`  ${what}: 印=${got.badge} ZERO=${got.zero}`); if (got.badge !== badge || got.zero !== zero) bad.push(`${what} 印=${got.badge} ZERO=${got.zero}（正 ${badge}/${zero}）`); };
+    want('場（変化した）', await seen(page.getByTestId('my-signi-zone-0')), 1, 1);
+    want('場（変わっていない）', await seen(page.getByTestId('my-signi-zone-1')), 0, 0);
+    await shot('field');
+
+    // 拡大して払う
+    await H.clickTestId('my-signi-zone-0');
+    const modal = page.getByTestId('stack-detail-modal');
+    const read = async () => ({ kind: await page.getByTestId('stack-detail-kind').textContent().catch(() => ''), text: await modal.textContent() });
+    const swipe = async dx => {
+      await modal.evaluate((el, d) => {
+        const mk = x => new Touch({ identifier: 1, target: el, clientX: x, clientY: 300 });
+        el.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [mk(200)], changedTouches: [mk(200)] }));
+        el.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true, touches: [], changedTouches: [mk(200 + d)] }));
+      }, dx);
+      await page.waitForTimeout(300);
+    };
+    const steps = [];
+    const page0 = async n => { const r = await read(); steps.push(r.kind); await shot(n); return r; };
+    const p0 = await page0('zoom-0');
+    if (!/変化/.test(p0.kind) || !(await modal.getByTestId('changed-badge').count())) bad.push('拡大の1枚目が変化後のカードでない');
+    await swipe(120); const p1 = await page0('zoom-1');
+    if (p1.kind !== '元のカード' || !p1.text.includes('WD04-009') || await modal.getByTestId('changed-badge').count()) bad.push(`右へ払っても元のカードが出ない（${p1.kind}）`);
+    await swipe(120); const p2 = await page0('zoom-2');
+    if (p2.kind !== '下のカード') bad.push(`もう一度右へ払っても下のカードが出ない（${p2.kind}）`);
+    await swipe(-120); await swipe(-120); const p3 = await page0('zoom-3');
+    if (p3.kind !== p0.kind) bad.push(`左へ払っても戻らない（${p3.kind}）`);
+    H.log(`  拡大のページ: ${steps.join(' → ')}`);
+    await modal.click({ position: { x: 5, y: 400 } });
+    await page.waitForTimeout(300);
+
+    // エナゾーンの一覧
+    await H.clickTestId('my-energy');
+    await page.waitForTimeout(400);
+    want('エナの一覧（変化した）', await seen(page.getByTestId('zone-card-2')), 1, 1);
+    want('エナの一覧（変わっていない）', await seen(page.getByTestId('zone-card-0')), 0, 0);
+    await shot('energy');
+    await page.getByRole('button', { name: '閉じる', exact: true }).last().click();
+    await page.waitForTimeout(300);
+
+    // 支払いの選択画面と、その拡大
+    await H.clickTestId('my-signi-zone-1');
+    await page.waitForTimeout(300);
+    await page.locator('[data-action-label^="【起】"]').first().click();
+    await page.waitForTimeout(600);
+    const pick = page.locator('span:has(> [data-testid="changed-badge"]):visible').filter({ has: page.getByTestId('card-zoom-btn') });
+    H.log(`  選択画面の変化したカード=${await pick.count()}`);
+    await shot('pick');
+    if (await pick.count() !== 1) bad.push(`選択画面の変化したカード=${await pick.count()}（正 1）`);
+    else {
+      await pick.getByTestId('card-zoom-btn').click();
+      await page.waitForTimeout(400);
+      await swipe(120);
+      const z = await read();
+      if (z.kind !== '元のカード' || !z.text.includes('WD04-010')) bad.push(`選択画面の拡大で元のカードが出ない（${z.kind}）`);
+      await shot('pick-zoom');
+    }
+    return { pass: bad.length === 0, detail: bad.length ? `🔴${bad.join(' / ')}` : `拡大=${steps.join('→')}・場／一覧／選択画面とも ZERO の画像と「変化」` };
+  },
+};
+order.push('changedCardView');
+
 // 🔴**`lingeringZoneWX10051`＝発動中の効果欄が「どのゾーンか」を画面の見た目の位置で出す**（BUGFIXES 第555バッチ）。
 //   WX10-051《クローズ・ゾーン》で相手のゾーン1（添字0）を指定 → 欄に「相手の右のシグニゾーン」（相手の場は左右が反転して並ぶ）
 //   → 相手のターンの開始で昇格しても残る → そのターンが終わって自分のターンに戻ったら消える。

@@ -11,11 +11,13 @@
 //   （順番は `PlayerState.color_change_seq`）／どちらも《コンテンポラ》（効果を受けない）で場のシグニは防げる。
 import { activeKeyAbilitySources, checkActiveCondition, collectAllColorSigniForField, collectContinuousAbilitiesRemovedSigni, collectEffectImmuneSigni, collectFieldEnergySigniColorGains, collectFieldSigniExtraColors } from '../../../engine/effectEngine';
 import { centerLrigAbilitiesLost, perCardLossOf } from '../../../engine/abilityStamps';
+import { isTrashImmuneByOpponent } from '../../../engine/execUtils';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { acAll } from '../../../engine/effectConditions';
 import { buildEffectsMap } from '../../../data/effectParser';
 import type { BattleStateRow, CardData, PlayerState } from '../../../types';
 import type { CardEffect, StubAction } from '../../../types/effects';
+import { recordMovedCardRefs, type ZoneColorFn, type ZoneColoredMap } from '../../../engine/zoneColors';
 import { InstanceMap } from '../battleUtils';
 
 const COLORS = ['白', '赤', '青', '緑', '黒'] as const;
@@ -54,12 +56,41 @@ function colorSourceKeys(st: PlayerState): string[] {
   const tops = [
     ...fieldSigniStacks(st).map(s => s?.at(-1)), st.field.lrig?.at(-1), st.field.key_piece, ...(st.field.key_piece_extra ?? []),
     ...(st.field.signi_acce ?? []).flat(),
-  ].filter((n): n is string => typeof n === 'string' && COLOR_SOURCE_CARDS.has(baseNum(n)));
+  ].filter((n): n is string => typeof n === 'string' && COLOR_SOURCE_CARDS.has(
+    st.card_identity_overrides_this_turn?.[n] ?? st.card_identity_overrides?.[n] ?? baseNum(n)));   // ほかのカードと同じカードになったものも
   return [
     ...tops,
+    ...(st.declared_class_zones ?? []).filter(d => fieldSigniStacks(st).some(s => s?.at(-1) === d.sourceCardNum)).map(d => `d:${d.sourceCardNum}:${d.zone}`),
     ...Object.entries(st.signi_color_overrides ?? {}).map(([n, c]) => `o:${n}:${c}`),
     ...Object.keys({ ...(st.signi_extra_colors_this_turn ?? {}), ...(st.signi_extra_colors_until_opp_turn ?? {}) }).map(n => `x:${n}`),
   ];
+}
+
+/** 領域で色が変わる盤面のカード表（コストで動いたカードの「動く前の色」を、書き込みの後処理が読む）。 */
+const boardMaps = new WeakMap<BattleStateRow, Map<string, CardData>>();
+/** いちばん新しく作った表と部屋＝表を作っていない行（DB から読み直した行など）への書き込みは、これで計算し直す。 */
+let latestBoard: { roomId: string | undefined; zoneColors: ZoneColorFn } | null = null;
+const boardMapOf = (bs: BattleStateRow): Map<string, CardData> | undefined =>
+  boardMaps.get(bs) ?? (latestBoard && latestBoard.roomId === bs.room_id
+    ? latestBoard.zoneColors(bs.host_state, bs.guest_state, bs.active_user_id === bs.host_id) : undefined);
+
+/**
+ * 盤面のカード表に色の変化を当てる。効果の途中でも領域に合わせて作り直せるように計算を付けて返す（`engine/zoneColors.ts`）。
+ */
+export function withColorChanges(
+  bs: BattleStateRow, m: Map<string, CardData>, myState: PlayerState, opState: PlayerState, myTurn: boolean,
+): Map<string, CardData> {
+  const out = applyColorChanges(m, myState, opState, myTurn);
+  // ⚠まだ1枚も色が変わっていなくても付ける（エナゾーンにしかカードが無い・これから場に出る）。効くかどうかは盤面の発生源で決める。
+  const zoneColors: ZoneColorFn = Object.assign(
+    (a: PlayerState, b: PlayerState, aTurn: boolean) => applyColorChanges(m, a, b, aTurn),
+    { active: (a: PlayerState, b: PlayerState) => colorSourceKeys(a).length > 0 || colorSourceKeys(b).length > 0 });
+  const colored = out as ZoneColoredMap;
+  colored.zoneColors = zoneColors;
+  colored.coloredFor = [myState, opState];
+  boardMaps.set(bs, out);
+  latestBoard = { roomId: bs.room_id, zoneColors };
+  return out;
 }
 
 /** 盤面の書き込みごとに、新しく現れた発生源へ順番を振る（後から適用された変化が勝つ）。変化が無ければ同じパッチを返す。 */
@@ -67,9 +98,18 @@ export function settleColorChangeSeq(bs: BattleStateRow, patch: Partial<BattleSt
   if (!('host_state' in patch) && !('guest_state' in patch)) return patch;
   const after = { host_state: patch.host_state ?? bs.host_state, guest_state: patch.guest_state ?? bs.guest_state };
   if (!after.host_state?.field || !after.guest_state?.field) return patch;
+  const busy = !!(('effect_stack' in patch ? patch.effect_stack : bs.effect_stack) || ('pending_effect' in patch ? patch.pending_effect : bs.pending_effect)
+    || ('pending_spell' in patch ? patch.pending_spell : bs.pending_spell));
+  const board = busy && (colorSourceKeys(bs.host_state).length > 0 || colorSourceKeys(bs.guest_state).length > 0) ? boardMapOf(bs) : undefined;
+  let out = patch;
+  for (const key of ['host_state', 'guest_state'] as const) {
+    // 公開領域から動いたカード（コストで払ったカードなど）の、動く前の色とクラス。処理が全部終わったら消す。
+    const st = busy ? (board ? recordMovedCardRefs(bs[key], after[key], board) : after[key])
+      : after[key].moved_card_refs ? { ...after[key], moved_card_refs: undefined } : after[key];
+    if (st !== after[key]) { after[key] = st; out = { ...out, [key]: st }; }
+  }
   let clock = Math.max(0, ...[bs.host_state, bs.guest_state, after.host_state, after.guest_state]
     .flatMap(s => Object.values(s?.color_change_seq ?? {})));
-  let out = patch;
   for (const key of ['host_state', 'guest_state'] as const) {
     const st = after[key];
     const prev = st.color_change_seq ?? {};
@@ -154,6 +194,10 @@ export function applyColorChanges(
     // 記録が無い盤面（以前の保存データ）＝ルリグ→キー→シグニ→1回きりの順とみなす。
     const push = (key: string, fallback: number, apply: () => void) => changes.push({ t: seq[key] ?? fallback - 10, apply });
 
+    // 《コードアンシエンツ　ヘルボロス》＝対戦相手のトラッシュにあるカードは効果を受けない（公式FAQ `WX14-032`＝元のクラスと色に戻る）。
+    const immuneTrash = (victim: PlayerState): string[] =>
+      isTrashImmuneByOpponent(victim === st ? other : st, m, fe) ? [...victim.trash, ...victim.lrig_trash] : [];
+
     const lost = new Set<string>(fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n && !!perCardLossOf(st, n)));
     const signi = fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n);
     if (signi.some(n => (fe.get(n) ?? []).some(e => (COLOR_SOURCE_STUBS as readonly string[]).includes(continuousStub(e)?.id ?? '')))) {
@@ -173,7 +217,7 @@ export function applyColorChanges(
         if (stub.id === 'CHANGE_ALL_SIGNI_COLOR_TO_BLACK' || stub.id === 'CARDS_OUTSIDE_ENERGY_BECOME_WHITE') {
           // 両プレイヤーの、エナゾーン以外のすべての領域。エナゾーンと「対戦相手の効果を受けない」場のシグニは元の色のまま。
           const immune = collectEffectImmuneSigni(other, st, out, fe, !turn, type, id, 'CONTINUOUS');
-          const keep = new Set([...myState.energy, ...opState.energy, ...immune]);
+          const keep = new Set([...myState.energy, ...opState.energy, ...immune, ...immuneTrash(other), ...immuneTrash(st)]);
           const black = stub.id === 'CHANGE_ALL_SIGNI_COLOR_TO_BLACK';
           // 🔴変えるのは領域にある**個体**だけ＝番号だけの行（印刷のカード）を変えると、番号で色を引くエナの支払い
           //   （画面の `battleCards`）まで変わり、エナゾーンの緑のシグニで《緑》を払えなくなる（実機 `colorOsakiTama` で発覚）。
@@ -187,8 +231,17 @@ export function applyColorChanges(
         } else if (stub.id === 'LRIG_LIMIT_UP_AND_COLOR_GAIN') {
           if (center) setCard(center, { Color: addColors(out.get(center)?.Color, stub.lrigTypeGain?.colors ?? []) });
         } else {
-          for (const n of other.trash) setCard(n, { Color: '無', CardClass: '' });
+          if (immuneTrash(other).length === 0) for (const n of other.trash) setCard(n, { Color: '無', CardClass: '' });
         }
+      });
+    }
+    // 《サーバント　∞》＝指定した領域にある対戦相手のシグニは、クラスと色を失い＜精元＞になる。「効果を受けない」場のシグニは変わらない（公式FAQ `WX14-032`）。
+    for (const d of st.declared_class_zones ?? []) {
+      if (!signi.includes(d.sourceCardNum) || lost.has(d.sourceCardNum) || st.abilities_removed?.includes(d.sourceCardNum)) continue;
+      push(`d:${d.sourceCardNum}:${d.zone}`, 5, () => {
+        const pool = d.zone === 'signi' ? fieldSigniStacks(other).flatMap(s => s ?? []) : d.zone === 'trash' && immuneTrash(other).length > 0 ? [] : other[d.zone] ?? [];
+        const immune = d.zone === 'signi' ? collectEffectImmuneSigni(other, st, out, fe, !turn, 'シグニ', d.sourceCardNum, 'CONTINUOUS') : null;
+        for (const n of pool) if (isSigni(out.get(n)) && ![...(immune ?? [])].includes(n)) setCard(n, { CardClass: '精元', Color: '' });
       });
     }
     for (const n of signi) {

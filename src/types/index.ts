@@ -106,6 +106,11 @@ export interface CardData {
    *   `matchesFilter` のレベルと「それぞれレベルの異なる」がこれも見る。
    */
   levelAliases?: number[];
+  /**
+   * 🆕2026-12-23＝**別のカードになっている個体**だけに載る、変わる前のカード（表示用・`buildBattleCardMap`）。
+   *   `change`＝効果で別のカードになった（「変化」の印を出す）／`flip`＝裏返した（画像だけ差し替える）。
+   */
+  changedFrom?: { card: CardData; kind: 'change' | 'flip' };
   CardNum: string;
   CardName: string;
   ImgURL: string;
@@ -542,6 +547,8 @@ export interface PlayerState {
    * ⚠直近の数件だけ持つ（キー＝インスタンス id）。
    */
   left_field_attrs?: Record<string, { power?: number; level?: number }>;
+  /** 公開領域から動いたカードの、動く前の色とクラス（色を変えるカードがいるときだけ・`engine/zoneColors.ts`）。処理が全部終わったら消す。 */
+  moved_card_refs?: Record<string, { Color: string; CardClass: string }>;
   // 次の対戦相手のターン終了時までの一時パワー修正（temp_power_modsの長期版。UNTIL_OPP_TURN_END）
   // ⚠`srcCardNum` は `execPowerModify` が既に書いている（型宣言だけ欠けていた）＝§5.3 `O-247` の
   //   「対戦相手の効果によって減少しない」保護は発生元の支配者で判定するので、ここに無いと長期版だけ素通しになる。

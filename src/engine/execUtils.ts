@@ -1,3 +1,4 @@
+import { movedRefCardMap } from './zoneColors';
 import { clearSigniMarks } from './signiZoneMove';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
@@ -3026,7 +3027,13 @@ export function buildGatedKeywordGrant(
   return null;
 }
 
-export function evalCondition(cond: Condition, ctx: ExecCtx): boolean {
+/** 「この方法で〜したカード」「それ」を見る条件（公開領域から動いたカードは、動く前の色とクラスで見る）。 */
+const MOVED_REF_CONDITION = /^(LAST_PROCESSED|TRASHED_)|COST_TRASHED/;
+export function evalCondition(cond: Condition, ctxIn: ExecCtx): boolean {
+  const ctx = (ctxIn.ownerState.moved_card_refs || ctxIn.otherState.moved_card_refs) && MOVED_REF_CONDITION.test(cond.type)
+    ? { ...ctxIn, cardMap: movedRefCardMap(ctxIn.cardMap, [...(ctxIn.lastProcessedCards ?? []), ...(ctxIn.storedTargetCards ?? []),
+        ...((cond as { fixedCardNums?: string[] }).fixedCardNums ?? []), ...(ctxIn.ownerState.last_cost_trashed_cards ?? [])], ctxIn.ownerState, ctxIn.otherState) }
+    : ctxIn;
   const s = ctx.ownerState;
   const o = ctx.otherState;
   function st(owner: Owner) { return owner === 'self' ? s : o; }

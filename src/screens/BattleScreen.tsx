@@ -14,6 +14,7 @@ import { collectMarkedHandDiscardTriggers as pureCollectMarkedHandDiscardTrigger
 import { collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectRevealedFromHandTriggers as pureCollectRevealedFromHandTriggers, collectSelfRevealFromHandTriggers as pureCollectSelfRevealFromHandTriggers} from '../engine/triggerCollect';
 import {allAcceCards} from '../utils/acce';
 import {C, CardModal, HandCards, PlayerField} from '../components/BoardComponents';
+import { BoardCardMapContext, printedCardOf } from '../components/changedCards';
 import { PickZoomHost } from './battle/modals/CardThumb';
 import type {CardAction} from '../components/BoardComponents';
 import {consumeLifeCrashReplaceDecision} from './battle/lifeCrashReplace';
@@ -938,7 +939,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     const localIsHost = user.id === bs.host_id;
     const [myS, opS] = localIsHost ? [bs.host_state, bs.guest_state] : [bs.guest_state, bs.host_state];
     const myTurn = bs.active_user_id === user.id;
-    const printed = (num: string) => cards.find(c => c.CardNum === getCardNum(num));
+    const printed = (num: string) => printedCardOf(battleCardMap, cards, num);
     return {
       my: collectFieldMarks(myS, opS, myTurn, battleCardMap, effectsMap, printed),
       op: collectFieldMarks(opS, myS, !myTurn, battleCardMap, effectsMap, printed),
@@ -3036,7 +3037,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     try {
       const entry = {
         id: generateUUID(), playerId: user.id, cardNum, effectId: `O185-USE-${cardNum}`,
-        label: `${battleCardMap.get(getCardNum(cardNum))?.CardName ?? cardNum} を使用（コストを支払う）`,
+        label: `${battleCardMap.get(cardNum)?.CardName ?? cardNum} を使用（コストを支払う）`,
         effect: {
           effectId: `O185-USE-${cardNum}`, effectType: 'ACTIVATED' as const, duration: 'INSTANT' as const,
           mandatory: true, parseStatus: 'MANUAL' as const,
@@ -4487,6 +4488,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         {/* 🆕2026-10-23＝発動中の効果（盤面に出ない付与・禁止など）。記録は reduceBattle が書く（lingeringEffects.ts）。 */}
         <LingeringEffectsPanel my={my} op={op} cardMap={battleCardMap} effectsMap={effectsMap} onZoom={setLogZoomCard} />
 
+        <BoardCardMapContext.Provider value={battleCardMap}>
         {/* 相手盤面 */}
         <div style={{ border: C.borderPanel, borderRadius: 6, padding: '4px 6px', backgroundColor: C.bgOpponent }}>
           <HandCards cardNums={op.hand} cards={battleCards} faceDown />
@@ -4501,6 +4503,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
           <PlayerField state={my} cards={battleCards} isMe={true} getSigniZoneActions={getMySigniZoneActions} getLrigDeckCardActions={getMyLrigDeckCardActions} getLrigFieldActions={getMyLrigFieldActions} getKeyPieceActions={getKeyPieceActions} getAssistLActions={() => getAssistActions('l')} getAssistRActions={() => getAssistActions('r')} getFreeZoneActions={getMyFreeZoneActions} getTrashCardActions={getMyTrashCardActions} getEnergyCardActions={getMyEnergyCardActions} closeZoneSignal={closeZoneSignal} effectivePowers={effectivePowers} dynamicKeywords={dynamicKeywords.my} fieldMarks={fieldMarks?.my} abilityMarks={abilityMarks?.my} />
           <HandCards cardNums={my.hand} cards={battleCards} getCardActions={getMyHandCardActions} />
         </div>
+        </BoardCardMapContext.Provider>
       </div>
 
       {/* ===== キーピース 使用モーダル ===== */}

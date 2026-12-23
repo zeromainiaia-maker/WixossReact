@@ -1,4 +1,6 @@
 import { MisprintBadge, MisprintEffectPanel } from './Misprint';
+import { ChangedBadge } from './ChangedBadge';
+import { isChangedCard, pagesOfCard, swipePage, useBoardCard, type CardPage } from './changedCards';
 import { misprintOfCard } from '../utils/misprint';
 import { shownCardNum } from '../utils/cardArtVariants';
 import { isZoneFrozen } from '../engine/cheerZoneView';
@@ -123,6 +125,8 @@ function OfficialPageLink({ cardNum }: { cardNum: string }) {
 export function CardModal({ card, onClose, actions: actionsIn, zIndex = 3000 }: { card: CardData; onClose: () => void; actions?: CardAction[]; zIndex?: number }) {
   // 🆕2026-12-02＝「盤面を見る」の間は見るだけ（操作ボタンを出さない＝選択の途中に別の操作を始めない）。
   const actions = usePeekViewOnly() ? undefined : actionsIn;
+  // 🆕2026-12-23＝別のカードになったものは、重なったカードと同じ画面で「元のカード」も見られる。
+  if (card.changedFrom) return <CardPagesModal pages={pagesOfCard(card, card.CardNum)} onClose={onClose} actions={actionsIn} zIndex={zIndex} />;
   return createPortal(
     <div
       {...peekViewProps}
@@ -181,7 +185,7 @@ export function CardModal({ card, onClose, actions: actionsIn, zIndex = 3000 }: 
 }
 
 // ─── CardStackModal: スタックカード拡大（スワイプで上下移動） ──────────
-export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labels }: {
+export function CardStackModal({ stack, cards, onClose, actions, labels }: {
   stack: string[];
   cards: CardData[];
   onClose: () => void;
@@ -192,17 +196,24 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
    */
   labels?: (string | undefined)[];
 }) {
-  const [idx, setIdx] = useState(stack.length - 1);
+  const cardOf = useBoardCard(cards);
+  return <CardPagesModal pages={stack.flatMap((num, i) => pagesOfCard(cardOf(num), num, labels?.[i]))} onClose={onClose} actions={actions} />;
+}
+
+/** 何枚かのカードを払ってめくる拡大表示（`pages` は先頭が一番下）。 */
+function CardPagesModal({ pages, onClose, actions: actionsIn, zIndex = 3000 }: {
+  pages: CardPage[]; onClose: () => void; actions?: CardAction[]; zIndex?: number;
+}) {
+  const [idxRaw, setIdx] = useState(pages.length - 1);
+  const idx = Math.min(idxRaw, pages.length - 1);   // 開いている間に枚数が減ることがある
+  const forward = useRef<1 | -1>(-1);   // 下へ進む向き（最初に払った向き）
   const actions = usePeekViewOnly() ? undefined : actionsIn;   // 🆕2026-12-02＝「盤面を見る」の間は見るだけ
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
-  const card = cards.find(c => c.CardNum === getCardNum(stack[idx]));
-  const isTop = idx === stack.length - 1;
+  const { card, id, label } = pages[idx];
+  const isTop = idx === pages.length - 1;
   const isBottom = idx === 0;
-  const hasStack = stack.length > 1;
-
-  const goDeeper  = () => setIdx(i => Math.max(0, i - 1));
-  const goShallow = () => setIdx(i => Math.min(stack.length - 1, i + 1));
+  const hasStack = pages.length > 1;
 
   const handleTouchStart = (e: React.TouchEvent) => {
     touchStart.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
@@ -215,11 +226,9 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
     const dist = Math.sqrt(dx * dx + dy * dy);
     touchStart.current = null;
     if (dist < 12) { onClose(); return; }
-    if (Math.abs(dx) >= Math.abs(dy)) {
-      if (dx < -40) goDeeper(); else if (dx > 40) goShallow();
-    } else {
-      if (dy > 40) goDeeper(); else if (dy < -40) goShallow();
-    }
+    const next = swipePage({ idx, count: pages.length, dx, dy, forward: forward.current });
+    forward.current = next.forward;
+    setIdx(next.idx);
   };
 
   return createPortal(
@@ -230,7 +239,7 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
       onTouchEnd={handleTouchEnd}
       onClick={onClose}
       style={{
-        position: 'fixed', inset: 0, zIndex: 3000,
+        position: 'fixed', inset: 0, zIndex,
         backgroundColor: 'rgba(0,0,0,0.95)',
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: misprintOfCard(card) ? 'flex-start' : 'center',
@@ -239,8 +248,8 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
     >
       {hasStack && (
         <div style={{ display: 'flex', gap: 6, marginBottom: 10 }} onClick={e => e.stopPropagation()}>
-          {[...stack].reverse().map((_, ri) => {
-            const si = stack.length - 1 - ri;
+          {pages.map((_, ri) => {
+            const si = pages.length - 1 - ri;
             return (
               <div key={ri} data-testid={`stack-dot-${si}`} onClick={e => { e.stopPropagation(); setIdx(si); }}
                 style={{
@@ -253,13 +262,14 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
         </div>
       )}
       <div style={{ color: C.textFaint, fontSize: 10, marginBottom: 6, textAlign: 'center' }}>
-        {labels?.[idx] ? <span data-testid="stack-detail-kind" style={{ color: C.textSub, fontWeight: 'bold', marginRight: 6 }}>{labels[idx]}</span> : null}
-        {isTop ? '最上層（アクティブ）' : isBottom ? '最下層' : `上から${stack.length - idx}枚目`}
-        {hasStack && <span style={{ color: C.textVeryFaint, marginLeft: 8 }}>{idx + 1} / {stack.length}</span>}
+        {label ? <span data-testid="stack-detail-kind" style={{ color: C.textSub, fontWeight: 'bold', marginRight: 6 }}>{label}</span> : null}
+        {isTop ? '最上層（アクティブ）' : isBottom ? '最下層' : `上から${pages.length - idx}枚目`}
+        {hasStack && <span style={{ color: C.textVeryFaint, marginLeft: 8 }}>{idx + 1} / {pages.length}</span>}
       </div>
       {card ? (
         <div style={{ position: 'relative', lineHeight: 0 }}>
         <MisprintBadge card={card} size={32} />
+        <ChangedBadge card={card} fontSize={16} style={{ top: 8, left: 8, padding: '3px 7px', borderRadius: 5 }} />
         <img
           src={card.ImgURL} alt={card.CardName}
           onClick={e => e.stopPropagation()}
@@ -270,12 +280,12 @@ export function CardStackModal({ stack, cards, onClose, actions: actionsIn, labe
       ) : (
         <div style={{ width: 200, height: 280, backgroundColor: C.bgButtonDark, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           onClick={e => e.stopPropagation()}>
-          <span style={{ color: C.textUiFaint, fontSize: 12 }}>{stack[idx]}</span>
+          <span style={{ color: C.textUiFaint, fontSize: 12 }}>{id}</span>
         </div>
       )}
       <div style={{ marginTop: 10 }}>{card && <CardFurigana card={card} />}</div>
       <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: '2px 0 0', textAlign: 'center' }}>
-        {card?.CardName ?? stack[idx]}
+        {card?.CardName ?? id}
       </p>
       <p style={{ color: C.textFaint, fontSize: 11, margin: '4px 0 0', textAlign: 'center' }}>
         {card ? shownCardNum(card.CardNum) : ''} / {card?.Type}{card?.Level ? ` Lv.${card.Level}` : ''} / {card?.Color}
@@ -326,7 +336,7 @@ export interface CardSlotProps {
 export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceDown, actions, testId, flipped = false }: CardSlotProps) {
   const [enlarged, setEnlarged] = useState(false);
   const touchPos = useRef<{ x: number; y: number } | null>(null);
-  const card = cardNum ? cards.find(c => c.CardNum === getCardNum(cardNum)) : null;
+  const card = useBoardCard(cards)(cardNum);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     e.preventDefault();
@@ -368,6 +378,7 @@ export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceD
               onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
             />
             <MisprintBadge card={card} size={misprintBadgeSize(width)} />
+            <ChangedBadge card={card} />
           </>
         ) : (
           <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>
@@ -404,7 +415,7 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
   const touchPos = useRef<{ x: number; y: number } | null>(null);
 
   const topCard = stack.length > 0 ? stack[stack.length - 1] : null;
-  const card = topCard ? cards.find(c => c.CardNum === getCardNum(topCard)) : null;
+  const card = useBoardCard(cards)(topCard);
 
   const handleTouchStart = (e: React.TouchEvent) => {
     e.preventDefault();
@@ -460,9 +471,10 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
             ×{stack.length}
           </div>
         )}
-        {!!marks?.length && topCard && (
+        {(!!marks?.length || (!faceDown && isChangedCard(card))) && topCard && (
           <div style={{ position: 'absolute', top: 2, right: 2, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1, pointerEvents: 'none' }}>
-            {marks.map(m => <div key={m.text} style={m.up === undefined ? markStyle('rgba(0,90,160,0.92)', '#fff') : changeMarkStyle(m.up)}>{m.text === 'ドライブ' ? iconLabels.drive : m.text}</div>)}
+            {!faceDown && <ChangedBadge card={card} style={{ position: 'static' }} />}
+            {marks?.map(m => <div key={m.text} style={m.up === undefined ? markStyle('rgba(0,90,160,0.92)', '#fff') : changeMarkStyle(m.up)}>{m.text === 'ドライブ' ? iconLabels.drive : m.text}</div>)}
           </div>
         )}
         {topCard && !faceDown && <AbilityMarks mark={abilityMark} />}
@@ -525,12 +537,13 @@ export function getSigniStatusKeywords(
   keywordAbilitiesRemoved?: Record<string, string[]>,
   dynamicKeywords?: Record<string, string[]>,
   fieldKeywords?: string[], // 自ターン中に全自シグニが得ているキーワード（field_keyword_grants_active）
+  topCardNow?: CardData, // 別のカードになっているとき、いまのカード（もともとのキーワードをこちらで見る）
 ): string[] {
   if (!stack || stack.length === 0) return [];
   const topNum = stack[stack.length - 1];
   // 🆕2026-12-22＝能力を失っていても、**失った後に得たキーワード**は出す（`keywordGrants`・`dynamicKeywords` は残っているものだけが渡る）。
   const lost = !!abilitiesRemoved?.includes(topNum);
-  const card = cards.find(c => c.CardNum === getCardNum(topNum));
+  const card = topCardNow ?? cards.find(c => c.CardNum === getCardNum(topNum));
   const innate = lost ? [] : innateKeywordsOf(card?.EffectText);
   const granted = keywordGrants?.[topNum] ?? [];
   // CONTINUOUS GRANT_KEYWORD（activeCondition 達成）で動的に付与中のキーワード（WD04-010 のパワー条件ランサー等）
@@ -600,6 +613,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
   const [showMBPeek, setShowMBPeek] = useState(false);
+  const cardOf = useBoardCard(cards);
   const iconLabels = useIconLabels();
   // 🔑**自分の【トラップ】だけ中身を見られる**＝裏向きなのは「相手に」であって所有者ではない（`§5.1 V-285`）。
   //   判定は `facedownPeek` の1本（相手側では `cardNum` 自体が返らない）。
@@ -701,11 +715,11 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             onClose={() => setShowFacedownModal(false)} />
         )}
         {showMBPeek && magicBoxCardNum && isMe && (() => {
-          const mbCardData = cards.find(c => c.CardNum === magicBoxCardNum.split('#')[0]);
+          const mbCardData = cardOf(magicBoxCardNum);
           return mbCardData ? <CardModal card={mbCardData} onClose={() => setShowMBPeek(false)} /> : null;
         })()}
         {showTrapPeek && trapPeek.canPeek && (() => {
-          const trapCardData = cards.find(c => c.CardNum === getCardNum(trapPeek.cardNum));
+          const trapCardData = cardOf(trapPeek.cardNum);
           return trapCardData ? <CardModal card={trapCardData} onClose={() => setShowTrapPeek(false)} /> : null;
         })()}
       </div>
@@ -727,7 +741,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
         onTouchCancel={() => { touchPos.current = null; }}
       >
         {stack!.map((cardNum, i) => {
-          const card = cards.find(c => c.CardNum === getCardNum(cardNum));
+          const card = cardOf(cardNum);
           const top = (n - 1 - i) * SIGNI_STACK_OFFSET;
           const isTopCard = i === n - 1;
           const imgTransform = boardCardTransform({ down: isDown && isTopCard, flipped, card });
@@ -757,7 +771,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
         })}
         {(() => {
           const topNum = stack![n - 1];
-          const topCard = cards.find(c => c.CardNum === getCardNum(topNum));
+          const topCard = cardOf(topNum);
           const basePow = topCard?.Power;
           if (!basePow || basePow === '-') return null;
           const effPow = effectivePowers?.get(topNum);
@@ -796,7 +810,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           //   列が枠の高さを超えたら内側へ次の列を作る（パワーの数字の上で止める）。
           const badge = markStyle;
           const colMax = Math.max(16, height - 20);
-          const topCard = cards.find(c => c.CardNum === getCardNum(stack![n - 1]));
+          const topCard = cardOf(stack![n - 1]);
           const hasLeft = isFrozen || statusKeywords.length > 0;
           return (
             <>
@@ -826,6 +840,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 {/* 誤表記の印は一番上（印の半分の高さぶん下げた位置から並べ始める）。 */}
                 {topCard && <MisprintBadge card={topCard} size={misprintBadgeSize(width)}
                   style={{ position: 'static', marginTop: Math.round(misprintBadgeSize(width) / 2) }} />}
+                <ChangedBadge card={topCard} style={{ position: 'static' }} />
                 {n > 1 && <div style={badge(C.accent, C.text)}>×{n}</div>}
                 {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff')}>感染</div>}
                 {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>{iconLabels.gate}</div>}
@@ -836,7 +851,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 {isPuppet && <div style={badge('rgba(70,40,110,0.92)', '#e6d4ff')}>傀儡</div>}
                 {charmCardNum && <div style={badge('rgba(120,20,90,0.92)', '#ffd6f2')}>チャーム</div>}
                 {isArmored && <div style={badge('rgba(180,0,0,0.90)', '#ffe0e0')}>血晶</div>}
-                {soulCardNum && <div title={`【ソウル】${cards.find(c => c.CardNum === getCardNum(soulCardNum))?.CardName ?? ''}`} style={badge('rgba(170,60,0,0.92)', '#ffe6cc')}>ソウル</div>}
+                {soulCardNum && <div title={`【ソウル】${cardOf(soulCardNum)?.CardName ?? ''}`} style={badge('rgba(170,60,0,0.92)', '#ffe6cc')}>ソウル</div>}
                 {chokkinCount > 0 && <div style={badge('rgba(0,120,30,0.90)', '#fff')}>菌×{chokkinCount}</div>}
                 {!!acceCardNums?.length && (
                   <div style={badge('rgba(0,120,60,0.9)', '#fff')}>アクセ{acceCardNums.length > 1 ? `×${acceCardNums.length}` : ''}</div>
@@ -897,7 +912,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
         return <CardStackModal stack={view.stack} labels={view.labels} cards={cards} onClose={() => setShowModal(false)} actions={actions} />;
       })()}
       {showMBPeek && magicBoxCardNum && isMe && (() => {
-        const mbCard = cards.find(c => c.CardNum === getCardNum(magicBoxCardNum));
+        const mbCard = cardOf(magicBoxCardNum);
         return mbCard ? <CardModal card={mbCard} onClose={() => setShowMBPeek(false)} /> : null;
       })()}
       {showCharmModal && charmCardNum && (
@@ -908,7 +923,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           onClose={() => setShowFacedownModal(false)} />
       )}
       {showTrapPeek && trapPeek.canPeek && (() => {
-        const trapCard = cards.find(c => c.CardNum === getCardNum(trapPeek.cardNum));
+        const trapCard = cardOf(trapPeek.cardNum);
         return trapCard ? <CardModal card={trapCard} onClose={() => setShowTrapPeek(false)} /> : null;
       })()}
     </>
@@ -957,7 +972,7 @@ export function CharmPeek({ width, onTap, testId, flipped = false }: { width: nu
 export function CharmModal({ cardNum, cards, canView, onClose, label = '裏向きのカード（非公開）' }: {
   cardNum: string; cards: CardData[]; canView: boolean; onClose: () => void; label?: string;
 }) {
-  const card = cards.find(c => c.CardNum === getCardNum(cardNum));
+  const card = useBoardCard(cards)(cardNum);
   if (canView && card) return <CardModal card={card} onClose={onClose} />;
   return createPortal(
     <div
@@ -1139,6 +1154,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (closeZoneSignal) setZoneModal(null);
   }, [closeZoneSignal]);
+  const cardOf = useBoardCard(cards);
   const signiW = 82, signiH = 82;
   const lowerW = 58, lowerH = 58;
   const lrigW  = 70, lrigH  = 70;
@@ -1214,9 +1230,9 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
       {allFreeCards.length > 0 ? (
         <>
           <img
-            src={cards.find(c => c.CardNum === getCardNum(cheerNum ?? allFreeCards[allFreeCards.length - 1]))?.ImgURL ?? ''}
+            src={cardOf(cheerNum ?? allFreeCards[allFreeCards.length - 1])?.ImgURL ?? ''}
             alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', opacity: cheerNum ? (cheerDown ? 0.5 : 0.9) : 0.6,
-              transform: [boardCardTransform({ down: cheerDown, flipped, card: cheerNum ? cards.find(c => c.CardNum === getCardNum(cheerNum)) : undefined }), cheerDown ? 'scale(0.7)' : ''].filter(Boolean).join(' ') || undefined }}
+              transform: [boardCardTransform({ down: cheerDown, flipped, card: cardOf(cheerNum) }), cheerDown ? 'scale(0.7)' : ''].filter(Boolean).join(' ') || undefined }}
             onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
           <div style={{ position: 'relative', zIndex: 1, textAlign: 'center' }}>
             {hasBeat && (
@@ -1225,6 +1241,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             {(cheerNum || freeZoneCards.some(n => state.keyword_grants?.[n]?.includes('チアガール'))) && (
               <div style={{ fontSize: 8, color: '#aaddff', fontWeight: 'bold', marginBottom: 2 }}>CHEER</div>
             )}
+            {isChangedCard(cardOf(cheerNum)) && <ChangedBadge card={cardOf(cheerNum)} fontSize={8} style={{ position: 'static', display: 'inline-block', marginBottom: 2 }} />}
             {cheerFrozen && (
               <div style={{ fontSize: 8, color: '#9fe8ff', fontWeight: 'bold', marginBottom: 2 }}>凍結</div>
             )}
@@ -1313,7 +1330,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             seedCardNum={state.field.signi_seeds?.[rawIdx] ?? null}
             faceDownCardNum={state.field.facedown_signi?.[rawIdx] ?? null}
             magicBoxCardNum={state.field.signi_magic_boxes?.[rawIdx] ?? null}
-            statusKeywords={getSigniStatusKeywords(s, cards, grantedKeywords, lostNums, state.keyword_abilities_removed, dynamicKeywords, state.field_keyword_grants_active)}
+            statusKeywords={getSigniStatusKeywords(s, cards, grantedKeywords, lostNums, state.keyword_abilities_removed, dynamicKeywords, state.field_keyword_grants_active, cardOf(s?.at(-1)))}
             isDrive={!!s?.length && (state.lrig_riding_signi ?? []).includes(s[s.length - 1])}
             isPuppet={!!s?.length && (state.field.puppet_signi ?? []).includes(s[s.length - 1])}
             isAwakened={!!s?.length && (state.awakened_signi ?? []).includes(s[s.length - 1])}

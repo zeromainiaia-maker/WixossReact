@@ -5481,6 +5481,8 @@ export interface SoulOpSpec {
 }
 
 export interface StubAction {
+  /** `INTERNAL_TOSFC_AFTER_SELECT`（`WXDi-P10-033`）＝公開した5枚の中身で①②の条件を満たしたか。 */
+  revealedChoiceOk?: { bounce: boolean; trash: boolean };
   /** 🆕2026-12-13＝`OPP_TRASH_TO_OPP_SIGNI_UNDER` の段2＝直前に選んだカード（`lastProcessedCards[0]`）を置く。 */
   pickFromProcessed?: boolean;
   /** 🆕2026-12-13＝`INTERNAL_KIYOHIME_CHOOSE`（`WDK08-L14`）で選び終えた番号（'1,3' など）。`kiyDone`＝選ぶのをやめた。 */
