@@ -62834,7 +62834,7 @@ scenarios.deckCreateFormatCenter = {
       if (row?.deck_format !== 'key' || !row.center_lrig || row.lrig_deck?.[0] !== row.center_lrig) return { pass: false, detail: `🔴選んだ内容で作られていない ${JSON.stringify(row)}` };
       await page.getByRole('button', { name: 'カード追加' }).first().click(); await page.waitForTimeout(800);
       const filters = async () => ({
-        format: await page.getByTestId('search-format').inputValue(), type: await page.getByTestId('search-lrig-type').inputValue(),
+        format: await page.getByTestId('search-format').getAttribute('data-value'), type: await page.getByTestId('search-lrig-type').getAttribute('data-value'),
         no: await page.getByTestId('search-restriction-no').getAttribute('aria-pressed'), yes: await page.getByTestId('search-restriction-yes').getAttribute('aria-pressed'),
         reset: await page.getByTestId('search-reset').isEnabled(),
       });
@@ -62842,7 +62842,7 @@ scenarios.deckCreateFormatCenter = {
       const first = JSON.stringify(await filters());
       await page.screenshot({ path: 'scratchpad-verify/deckCreateFormatCenter-1.png' });
       if (first !== want) return { pass: false, detail: `🔴絞り込みの初期値が違う ${first}` };
-      await page.getByTestId('search-format').selectOption('');
+      await page.getByTestId('search-format').click(); await page.getByTestId('search-format-option-').click();
       await page.getByTestId('search-restriction-no').click();
       const changed = await filters();
       if (!changed.reset) return { pass: false, detail: '🔴条件を変えても絞込リセットを押せない' };
@@ -62865,6 +62865,52 @@ scenarios.deckCreateFormatCenter = {
   },
 };
 order.push('deckCreateFormatCenter');
+
+// 2026-12-24（ユーザー要望）＝種族・ルリグタイプ・フォーマットの絞り込みのピン止め（絞込リセットで消えない）。
+scenarios.filterPin = {
+  title: '2026-12-24 カードの絞り込みのピン止め',
+  noInject: true,
+  async drive(page) {
+    const setRooms = (from, to) => page.evaluate(async ({ SUPA_URL, ANON, from, to }) => {
+      const s = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k))));
+      const h = { apikey: ANON, Authorization: `Bearer ${s.access_token}`, 'Content-Type': 'application/json' };
+      const ids = Array.isArray(from) ? from : (await (await fetch(`${SUPA_URL}/rest/v1/rooms?or=(host_id.eq.${s.user.id},guest_id.eq.${s.user.id})&status=eq.${from}&select=id`, { headers: h })).json()).map(r => r.id);
+      for (const id of ids) await fetch(`${SUPA_URL}/rest/v1/rooms?id=eq.${id}`, { method: 'PATCH', headers: h, body: JSON.stringify({ status: to }) });
+      return ids;
+    }, { SUPA_URL, ANON, from, to });
+    const ids = await setRooms('PLAYING', 'FINISHED');
+    const size = page.viewportSize(), ng = [];
+    try {
+      await page.setViewportSize({ width: 390, height: 780 });
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(1500);
+      await page.getByTestId('start-card-list').click(); await page.getByTestId('search-class').waitFor({ timeout: 15000 });
+      const vals = async () => (await Promise.all(['lrig-type', 'class', 'format'].map(k => page.getByTestId(`search-${k}`).getAttribute('data-value')))).join('|');
+      const open = k => page.getByTestId(`search-${k}`).click();
+      const reset = page.getByTestId('search-reset');
+      const step = async (name, want) => { const got = await vals(); if (got !== want) ng.push(`${name}＝${got}（期待 ${want}）`); };
+      await open('class'); await page.getByTestId('search-class-option-天使').click();
+      await step('選ぶだけ', '|天使|'); await reset.click(); await step('ピンなしのリセット', '||');
+      await open('class'); await page.getByTestId('search-class-pin-天使').click();
+      await open('lrig-type'); await page.getByTestId('search-lrig-type-pin-タマ').click();
+      await open('format'); await page.getByTestId('search-format-pin-key').click();
+      await step('ピン止め', 'タマ|天使|key');
+      if (await reset.isEnabled()) ng.push('ピン止めだけなのにリセットを押せる');
+      await page.getByTestId('search-type-シグニ').click(); await reset.click(); await step('ピン止め後のリセット', 'タマ|天使|key');
+      if (await page.getByTestId('search-type-シグニ').getAttribute('aria-pressed') !== 'false') ng.push('ピン止めしていない条件が残った');
+      await open('class'); await page.waitForTimeout(300); await page.screenshot({ path: 'scratchpad-verify/filterPin.png' });
+      const box = await page.getByTestId('search-class-list').boundingBox();
+      if (box.x < 0 || box.x + box.width > 390 || box.y < 0 || box.y + box.height > 780) ng.push(`一覧が画面からはみ出す ${JSON.stringify(box)}`);
+      await page.getByTestId('search-class-option-悪魔').click(); await step('一時的に別の種族', 'タマ|悪魔|key'); await reset.click(); await step('リセットでピンへ戻る', 'タマ|天使|key');
+      await open('class'); await page.getByTestId('search-class-pin-天使').click(); await page.mouse.click(385, 775);
+      if (await page.getByTestId('search-class-list').count()) ng.push('外側を押しても閉じない');
+      await step('ピンを外しても絞り込みは残る', 'タマ|天使|key'); await reset.click(); await step('外した後のリセット', 'タマ||key');
+      return { pass: !ng.length, detail: ng.length ? '🔴' + ng.join('／') : '選ぶ・ピン止め・リセット・解除とも期待どおり' };
+    } finally {
+      await page.setViewportSize(size); await setRooms(ids, 'PLAYING').catch(() => {});
+    }
+  },
+};
+order.push('filterPin');
 
 // 2026-12-21＝フリガナ検索（ひらがな・カタカナ）と、拡大表示のフリガナ・フレーバーテキスト。
 scenarios.cardFuriganaSearch = {

@@ -98511,7 +98511,7 @@ test('2026-12-20 デッキ作成で名前・フォーマット・センタール
   ok(modal.includes("name.trim() !== '' && format !== null && !!center"), '🔴フォーマットかセンタールリグを選ばずに作れる');
   ok(modal.includes('deckAddBlockReason(c, { format, mainDeck: [], lrigDeck: [] }, cardMap, variantNumIndex) === null'), '🔴候補がフォーマットで絞られていない');
   const panel = read('src/screens/deck/CardSearchPanel.tsx');
-  for (const k of ['useState(defaultFilters.lrigType)', "useState<'' | DeckFormat>(defaultFilters.format)", 'new Set(defaultFilters.restriction))', 'filterLrigType !== defaultFilters.lrigType', 'filterFormat !== defaultFilters.format']) ok(panel.includes(k), `🔴絞り込みの初期設定が効いていない：${k}`);
+  for (const k of ['useState(defaultFilters.lrigType)', "useState<'' | DeckFormat>(defaultFilters.format)", 'new Set(defaultFilters.restriction))', 'filterLrigType !== resetTo.lrigType', 'filterFormat !== resetTo.format', 'pins.lrigType ?? defaultFilters.lrigType', 'pins.format ?? defaultFilters.format']) ok(panel.includes(k), `🔴絞り込みの初期設定が効いていない：${k}`);
   ok(!/\|\| filterLrigType \|\||\|\| filterFormat \|\|/.test(panel), '🔴初期設定のままでもリセットが押せる');
   const editor = read('src/screens/DeckEditorScreen.tsx');
   ok(editor.includes('defaultFilters={searchDefaults}') && editor.includes("restriction: ['no']"), '🔴デッキ編成が初期設定を渡していない');
@@ -103100,11 +103100,14 @@ test('2026-10-01 デッキ編成の検索＝カード効果で絞り込む（部
   ok(src.includes('cardMatchesEffectSearch(c, effectSearch)') && src.includes('data-testid="search-effect"'), '🔴効果検索の欄が絞り込みに入っていない');
   ok(src.includes('data-testid="search-next-page"') && src.includes('data-testid="search-prev-page"') && !src.includes('filteredCards.slice(0, 200)'),
     '🔴検索結果が先頭200件で打ち切られている（ページ送りが無い）');
-  ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterTypes\(new Set\(\)\); setFilterColors\(new Set\(\)\); setFilterLevels\(new Set\(\)\); setFilterCosts\(new Set\(\)\); setFilterLrigType\(defaultFilters\.lrigType\); setFilterClass\(''\);/.test(src)
+  ok(/const resetSearchFilters = \(\) => \{\s*setSearch\(''\); setEffectSearch\(''\); setFilterTypes\(new Set\(\)\); setFilterColors\(new Set\(\)\); setFilterLevels\(new Set\(\)\); setFilterCosts\(new Set\(\)\); setFilterLrigType\(resetTo\.lrigType\); setFilterClass\(resetTo\.class\);/.test(src)
     && src.includes('data-testid="search-reset"'), '🔴絞込リセットがすべての条件を戻していない');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ）で絞る＝判定はデッキの適合チェックと同じ関数（再録も見る）。
-  ok(src.includes('data-testid="search-format"') && src.includes('if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;'), '🔴フォーマットの絞り込みが無い／適合チェックと別の判定を使っている');
-  ok(src.includes("setFilterClass(''); setFilterFormat(defaultFilters.format);") && /filterClass, filterFormat[,\]][^\n]*\.join/.test(src), '🔴フォーマットの絞り込みがリセット／ページ送りのキーに入っていない');
+  // 🆕2026-12-24（ユーザー要望）＝ルリグタイプ・種族・フォーマットはピン止めでき、リセットはピン止めした値へ戻す（無ければ初期設定）。
+  ok(src.includes("const resetTo = { lrigType: pins.lrigType ?? defaultFilters.lrigType, class: pins.class ?? '', format: pins.format ?? defaultFilters.format };"), '🔴ピン止めした値がリセットで消える');
+  for (const k of ['lrigType', 'class', 'format']) ok(src.includes(`pinned={pins.${k}}`), `🔴${k} をピン止めできない`);
+  ok(src.includes('testId="search-format"') && src.includes('if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;'), '🔴フォーマットの絞り込みが無い／適合チェックと別の判定を使っている');
+  ok(src.includes('setFilterClass(resetTo.class); setFilterFormat(resetTo.format);') && /filterClass, filterFormat[,\]][^\n]*\.join/.test(src), '🔴フォーマットの絞り込みがリセット／ページ送りのキーに入っていない');
   // 🆕同日＝絞り込み条件のエリアを折り畳める（畳んでも条件は保つ＝検索欄は消すが state は残す）
   ok(src.includes('data-testid="search-filters-collapse"') && src.includes('data-testid="search-filters-expand"') && src.includes('{filtersCollapsed ? ('),
     '🔴絞り込み条件の折り畳み／展開ボタンが無い');

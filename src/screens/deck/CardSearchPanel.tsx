@@ -12,6 +12,7 @@ import {
 import type { CardLayout } from '../../hooks/useCardLayout';
 import { COST_FILTER_VALUES, cardCostTotal, costFilterLabel, matchesCostFilter } from '../../utils/cardCostTotal';
 import { compareDeckFolders } from '../../utils/deckFolders';
+import { PinSelect } from './PinSelect';
 import { chevronStyle, effectLabelStyle, effectTextStyle, getCardBg, getGridImgUrl, getThumbUrl, isLandscapeCard, inputStyle, selectStyle } from './cardListStyles';
 
 /**
@@ -122,6 +123,8 @@ interface Props {
 }
 
 export interface CardFilterDefaults { format: '' | DeckFormat; lrigType: string; restriction: readonly ('yes' | 'no')[] }
+const FORMAT_FILTERS: readonly DeckFormat[] = ['diva', 'divakey', 'key', 'keylegacy', 'legacy'];
+const sameLabel = (v: string) => ({ value: v, label: v });
 const NO_FILTER_DEFAULTS: CardFilterDefaults = { format: '', lrigType: '', restriction: [] };
 
 export function CardSearchPanel({
@@ -149,6 +152,9 @@ export function CardSearchPanel({
   const [filterClass, setFilterClass] = useState('');
   // 🆕2026-10-23（ユーザー要望）＝フォーマット（レガシー／ディーバ／キー）で絞る。判定はデッキの適合チェックと同じ `cardAllowedInFormat`（再録も見る）。
   const [filterFormat, setFilterFormat] = useState<'' | DeckFormat>(defaultFilters.format);
+  // 🆕2026-12-24（ユーザー要望）＝ピン止めした値（null＝なし）。「絞込リセット」はピン止めした値へ戻す。
+  const [pins, setPins] = useState<{ lrigType: string | null; class: string | null; format: '' | DeckFormat | null }>({ lrigType: null, class: null, format: null });
+  const resetTo = { lrigType: pins.lrigType ?? defaultFilters.lrigType, class: pins.class ?? '', format: pins.format ?? defaultFilters.format };
   // 🆕2026-11-30＝★／♡で絞る（選んだマークのどれかが付いているカード）。
   const [filterFavs, setFilterFavs] = useState<ReadonlySet<FavoriteMark>>(new Set());
 
@@ -212,16 +218,16 @@ export function CardSearchPanel({
     setPageState({ key: filterKey, page: next });
     if (searchListRef.current) searchListRef.current.scrollTop = 0;
   };
-  // 🆕絞込リセット＝検索語・タイプ・色・レベル・クラス・フォーマット・★♡・ページを初期値へ（デッキ編成では `defaultFilters` へ）。
+  // 🆕絞込リセット＝検索語・タイプ・色・レベル・クラス・フォーマット・★♡・ページを初期値へ（デッキ編成では `defaultFilters` へ・ピン止めした値は残す）。
   const resetSearchFilters = () => {
-    setSearch(''); setEffectSearch(''); setFilterTypes(new Set()); setFilterColors(new Set()); setFilterLevels(new Set()); setFilterCosts(new Set()); setFilterLrigType(defaultFilters.lrigType); setFilterClass(''); setFilterFormat(defaultFilters.format);
+    setSearch(''); setEffectSearch(''); setFilterTypes(new Set()); setFilterColors(new Set()); setFilterLevels(new Set()); setFilterCosts(new Set()); setFilterLrigType(resetTo.lrigType); setFilterClass(resetTo.class); setFilterFormat(resetTo.format);
     setFilterFavs(new Set()); setFilterBurst(new Set()); setFilterRestriction(new Set(defaultFilters.restriction));
     setPageState({ key: '', page: 0 });
     if (searchListRef.current) searchListRef.current.scrollTop = 0;
   };
-  const filtersActive = !!(search || effectSearch || filterTypes.size || filterColors.size || filterLevels.size || filterCosts.size || filterBurst.size || filterClass || filterFavs.size
+  const filtersActive = !!(search || effectSearch || filterTypes.size || filterColors.size || filterLevels.size || filterCosts.size || filterBurst.size || filterClass !== resetTo.class || filterFavs.size
     || filterRestriction.size !== defaultFilters.restriction.length || defaultFilters.restriction.some(v => !filterRestriction.has(v))
-    || filterLrigType !== defaultFilters.lrigType || filterFormat !== defaultFilters.format);
+    || filterLrigType !== resetTo.lrigType || filterFormat !== resetTo.format);
   const toggleIn = (value: string) => (prev: ReadonlySet<string>) => {
     const next = new Set(prev);
     if (next.has(value)) next.delete(value); else next.add(value);
@@ -326,28 +332,14 @@ export function CardSearchPanel({
             );
           })}
         </div>
-        <select data-testid="search-lrig-type" value={filterLrigType} onChange={e => setFilterLrigType(e.target.value)} style={selectStyle}>
-          <option value="">ルリグタイプ：すべて</option>
-          {lrigTypes.map(t => <option key={t} value={t}>{t}</option>)}
-        </select>
-        <select data-testid="search-class" value={filterClass} onChange={e => setFilterClass(e.target.value)} style={selectStyle}>
-          <option value="">種族：すべて</option>
-          <optgroup label="種族">
-            {classOptions.names.map(cl => <option key={cl} value={cl}>{cl}</option>)}
-            <option value={DISONA_CLASS_FILTER}>ディソナ</option>
-          </optgroup>
-          <optgroup label="分類（：の前）">
-            {classOptions.categories.map(cl => <option key={cl} value={cl}>{cl}</option>)}
-          </optgroup>
-        </select>
-        <select data-testid="search-format" value={filterFormat} onChange={e => setFilterFormat(e.target.value as '' | DeckFormat)} style={selectStyle}>
-          <option value="">フォーマット：すべて</option>
-          <option value="diva">{DECK_FORMAT_JA.diva}</option>
-          <option value="divakey">{DECK_FORMAT_JA.divakey}</option>
-          <option value="key">{DECK_FORMAT_JA.key}</option>
-          <option value="keylegacy">{DECK_FORMAT_JA.keylegacy}</option>
-          <option value="legacy">{DECK_FORMAT_JA.legacy}</option>
-        </select>
+        <PinSelect testId="search-lrig-type" name="ルリグタイプ" groups={[{ options: lrigTypes.map(sameLabel) }]}
+          value={filterLrigType} pinned={pins.lrigType} onChange={setFilterLrigType} onPin={v => setPins(p => ({ ...p, lrigType: v }))} />
+        <PinSelect testId="search-class" name="種族" groups={[
+          { label: '種族', options: [...classOptions.names.map(sameLabel), { value: DISONA_CLASS_FILTER, label: 'ディソナ' }] },
+          { label: '分類（：の前）', options: classOptions.categories.map(sameLabel) },
+        ]} value={filterClass} pinned={pins.class} onChange={setFilterClass} onPin={v => setPins(p => ({ ...p, class: v }))} />
+        <PinSelect testId="search-format" name="フォーマット" groups={[{ options: FORMAT_FILTERS.map(f => ({ value: f, label: DECK_FORMAT_JA[f] })) }]}
+          value={filterFormat} pinned={pins.format} onChange={v => setFilterFormat(v as '' | DeckFormat)} onPin={v => setPins(p => ({ ...p, format: v as '' | DeckFormat | null }))} />
         {FAVORITE_MARKS.map(m => (
           <button key={m} data-testid={`search-fav-${m}`} aria-pressed={filterFavs.has(m)} onClick={() => toggleFavFilter(m)}
             title={m === 'star' ? '★を付けたカードだけ' : '♡を付けたカードだけ'} style={favFilterBtnStyle(m, filterFavs.has(m))}>
