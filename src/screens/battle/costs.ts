@@ -1468,11 +1468,14 @@ export function paidEnergyColorsOf(
   keywordGrants?: Record<string, string[]>,
   allMulti?: boolean,
   stripped?: boolean,
+  /** 盤面のカード表＝別のカードになった・色が変わったエナの、いまの色（2026-12-23）。 */
+  boardCards?: Map<string, CardData>,
 ): string[][] {
-  return paidNums.map(num =>
-    isMultiEna(num, cards, keywordGrants, allMulti, stripped)
+  return paidNums.map(num => boardCards?.get(num) && boardCards.get(num)!.CardNum !== getCardNum(num)
+    ? splitColors(boardCards.get(num)!.Color)
+    : isMultiEna(num, cards, keywordGrants, allMulti, stripped)
       ? ['白', '赤', '青', '緑', '黒']
-      : splitColors(cards.find(c => c.CardNum === getCardNum(num))?.Color));
+      : splitColors((boardCards?.get(num) ?? cards.find(c => c.CardNum === getCardNum(num)))?.Color));
 }
 
 export function isMultiEna(cardNum: string, cards: CardData[], keywordGrants?: Record<string, string[]>, allMulti?: boolean, stripped?: boolean): boolean {

@@ -122,7 +122,7 @@ export const performArts = async (
     // 支払われている場合」の**判定材料そのものが存在しなかった**。
     // ⚠式は `paidEnergyColorsOf` の1本（スペル側と同じ関数）。
     const artsPaidEnergyColors = paidEnergyColorsOf(
-      paidNums, ctx.cards, my.keyword_grants, p.enaAllMulti, p.enaMultiStripped);
+      paidNums, ctx.cards, my.keyword_grants, p.enaAllMulti, p.enaMultiStripped, ctx.cardMap);
     // §6.4 O-10（続き510）＝いま軽減に使った「1回きり」の宣言（`WXK03-071-E1`）を後で失効させる。
     // ⚠**コスト計算と同じ収集関数**を使う（別の条件で数え直すと「軽減はされたのに能力は残る」ズレになる）。
     const oppTurnArtsReductionIds = collectOppTurnArtsCostReductions(

@@ -311,7 +311,7 @@ export function cpuPaySigniCostEnergy(ctx: CpuMoveCtx, s: PlayerState, card: Car
     for (const i of payOrder) {
       if (paid >= count) break;
       if (paidIdx.has(i)) continue;
-      const eColor = ctx.allCards.find(c => c.CardNum === getCardNum(s.energy[i]))?.Color ?? '';
+      const eColor = ctx.cardMap.get(s.energy[i])?.Color ?? '';
       if (color === '無' || eColor.includes(color)) { paid++; paidIdx.add(i); }
     }
     if (paid < count) return null;

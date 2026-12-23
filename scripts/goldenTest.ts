@@ -407,6 +407,7 @@ import { listOffFieldActivatableEffects } from '../src/screens/battle/offFieldAc
 import { payTrashActivateCost, emptyTrashActivateSelections } from '../src/screens/battle/trashActivateCost';
 import { activatedEnergyCostStr } from '../src/screens/battle/cpuActivate';
 import { canGrowNow, listGrowCandidates } from '../src/screens/battle/growLogic';
+import { COLOR_GAIN_STUBS, COLOR_SOURCE_CARDS, COLOR_SOURCE_STUBS } from '../src/screens/battle/controller/colorChange';
 import { buildBattleCardMap as buildBattleCardMapO550, buildAugmentedEffectsMap as buildAugmentedEffectsMapO550 } from '../src/screens/battle/controller/battleMaterials';
 import { resonatorPairCandidates } from '../src/engine/resonator';
 import { CPU_LRIG_AUTO_PAYABLE_COST_KEYS, cpuCanAutoPayLrigCost, listCpuLrigActivated, pickCpuLrigActivated, skipsOwnAttackThisTurn } from '../src/screens/battle/cpuLrigActivate';
@@ -65895,6 +65896,95 @@ test('レゾナ確認 WX08-005-E1: 「エナゾーン以外の領域にあるカ
   eq(buildBattleCardMapO550({ bs: lost, baseCards, userId: 'h' }).get(red.CardNum + '#3')!.Color, '赤', '能力を失っていれば効かない');
   const immuneBase = collectEffectImmuneSigni(host, guest, m, em, false, 'スペル', redSpell.CardNum + '#4');
   ok(!immuneBase.has('WX08-005#1'), '反転: 白化の無いカード表なら赤のスペルの効果は受ける');
+}));
+
+test('色の変化: 黒になる・白になる・色を失う・得る・カードが変わる＝全領域と全部の読み手が同じ色を見る（公式FAQ WX05-005／WX08-005）', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const baseCards = [...new Map([...m.values()].map(c => [c.CardNum, c])).values()];
+  const em = new InstanceMap(effectsMap as Map<string, CardEffect[]>);
+  const of = (type: string, color: string) => baseCards.find(c => c.Type === type && c.Color === color)!.CardNum;
+  const G = of('シグニ', '緑'), R = of('シグニ', '赤'), W = of('シグニ', '白'), GS = of('スペル', '緑'), WL = of('ルリグ', '白');
+  const st = (o: Partial<PlayerState> = {}, f: Partial<PlayerState['field']> = {}): PlayerState =>
+    ({ ...mkState({}), deck: [], hand: [], trash: [], energy: [], life_cloth: [], ...o, field: { ...mkState({}).field, ...f } }) as PlayerState;
+  const row = (h: PlayerState, g: PlayerState, active = 'h') =>
+    ({ host_id: 'h', guest_id: 'g', active_user_id: active, turn_phase: 'MAIN', host_state: h, guest_state: g }) as unknown as BattleStateRow;
+  const mapOf = (h: PlayerState, g: PlayerState, active = 'h') => buildBattleCardMapO550({ bs: row(h, g, active), baseCards, userId: 'h' });
+  const osaki = (hf: Partial<PlayerState['field']>, gf: Partial<PlayerState['field']> = {}) => {
+    const h = st({ trash: [G + '#1', GS + '#2', R + '#3'] }, { signi: [['WX01-033#0'], null, null], ...hf }), g = st({}, gf);
+    const ctx = { ownerState: h, otherState: g, cardMap: mapOf(h, g), effectsMap: em, logs: [], sourceCardNum: 'WX01-033#0', currentPhase: 'MAIN', isOwnerTurn: true } as unknown as ExecCtx;
+    return executeEffect(effectsMap.get('WX01-033')!.find(e => e.effectId === 'WX01-033-E3')!, ctx).ownerState.trash.join(',');
+  };
+  eq(osaki({}), R + '#3', '反転: 色の変化が無ければ緑のシグニと緑のスペルが戻る');
+  for (const [who, a, b] of [['自分', { lrig: ['WX05-005#L'] }, {}], ['相手', {}, { lrig: ['WX05-005#L'] }]] as const) {
+    eq(osaki(a as never, b as never), [G + '#1', R + '#3'].join(','), `🔴${who}の WX05-005：黒になったトラッシュの緑シグニを「緑のカード」として戻した`);
+  }
+  eq(osaki({ key_piece: 'WXK07-005#K' }), [G + '#1', R + '#3'].join(','), '🔴WXK07-005（キー）が効いていない');
+  eq(osaki({}, { key_piece: 'WXK07-005#K' }), R + '#3', '相手の WXK07-005 は自分のカードに効かない');
+
+  // エナゾーンは元の色（WX05-005）／エナゾーンも黒（WXK07-005）・その黒で好きな色を払える
+  const t1 = st({ energy: [W + '#1'], hand: [GS + '#2', W + '#3'] }, { lrig: ['WX05-005#L'] });
+  eq([W + '#1', GS + '#2', W + '#3'].map(n => mapOf(t1, st()).get(n)!.Color).join(','), '白,緑,黒', 'エナゾーンとシグニ以外は元の色');
+  // 🔴画面・CPU は支払いの判定へ「番号だけの行」を渡す＝そこまで黒・白にすると、エナゾーンのシグニで元の色を払えない。
+  for (const src of [{ lrig: ['WX05-005#L'] }, { signi: [['WX08-005#U'], null, null] }] as Partial<PlayerState['field']>[]) {
+    const s = st({ energy: [G + '#1'], hand: [G + '#2'] }, src), rows = [...mapOf(s, st()).entries()].filter(([k]) => !k.includes('#')).map(([, c]) => c);
+    ok(canAffordGrowCost([G + '#1'], rows, '《緑》×１'), '🔴エナゾーンの緑のシグニで《緑》を払えない');
+  }
+  const t2 = st({ energy: [W + '#1', W + '#2', W + '#3'] }, { lrig: [WL + '#L'], key_piece: 'WXK07-005#K' });
+  const m2 = mapOf(t2, st());
+  eq([W + '#1', WL + '#L'].map(n => m2.get(n)!.Color).join(','), '黒,黒', '🔴WXK07-005：エナゾーンのシグニ・ルリグも黒');
+  eq(collectEnergyTrashSubstituteInfo(t2, m2, em).wildcardInstIds.size, 3, '🔴公式FAQ：エナの白のシグニ3枚で《青》×２《赤》×１を払える');
+  eq(mapOf(st({}, { lrig: [WL + '#L'], key_piece: 'WXK03-006#K' }), st()).get(WL + '#L')!.Color, '黒', '🔴WXK03-006：センタールリグが黒にならない');
+
+  // 後から適用された変化が上書きする（公式FAQ WX08-005）＝順番は書き込みの後処理が振る
+  const both = (seq: Record<string, number>) => mapOf(st({ hand: [R + '#1'], color_change_seq: seq }, { lrig: ['WX05-005#L'], signi: [['WX08-005#U'], null, null] }), st()).get(R + '#1')!.Color;
+  eq(both({ 'WX05-005#L': 1, 'WX08-005#U': 2 }), '白', 'ウラヌスが後＝白');
+  eq(both({ 'WX08-005#U': 1, 'WX05-005#L': 2 }), '黒', '🔴タマヨリヒメへのグロウが後＝黒');
+  const s0 = st({}, { signi: [['WX08-005#U'], null, null] }), s1 = st({}, { lrig: ['WX05-005#L'], signi: [['WX08-005#U'], null, null] });
+  const p0 = reduceBattle(row(st(), st()), { type: 'WRITE_STATE', myKey: 'host_state', myState: s0 });
+  const p1 = reduceBattle(row(p0.host_state!, st()), { type: 'WRITE_STATE', myKey: 'host_state', myState: { ...s1, color_change_seq: p0.host_state!.color_change_seq } });
+  const sq = p1.host_state!.color_change_seq!;
+  ok(sq['WX08-005#U'] < sq['WX05-005#L'], '🔴場に出た順が記録されない');
+  // 「対戦相手の効果を受けない」場のシグニは黒にならない（公式FAQ《コンテンポラ》）
+  const bikou = baseCards.find(c => c.Type === 'シグニ' && c.CardClass.includes('美巧') && c.Color === '赤')!.CardNum;
+  const con = mapOf(st({ hand: [bikou + '#2'] }, { signi: [['WX04-035#C'], [bikou + '#1'], null] }), st({}, { lrig: ['WX05-005#L'] }));
+  eq([bikou + '#1', bikou + '#2'].map(n => con.get(n)!.Color).join(','), '赤,黒', '場の＜美巧＞だけ元の色・手札は黒');
+
+  // 1回きりの変化・追加の色＝対象・条件の両方
+  const see = (o: Partial<PlayerState>, inst = G + '#1') => {
+    const h = st(o, { signi: [[inst], null, null] }), cm = mapOf(h, st());
+    const cond = (color: string) => evalCondition({ type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: 'シグニ', color } } as Condition,
+      { ownerState: h, otherState: st(), cardMap: cm, effectsMap: em, logs: [] } as unknown as ExecCtx);
+    return ['白', '赤', '青', '緑', '黒'].filter(c => {
+      const hit = fieldCandidates(h, { color: c } as TargetFilter, cm).length > 0;
+      eq(cond(c), hit, `対象と条件で色が違う（${c}）`);
+      return hit;
+    }).join('') || 'なし';
+  };
+  eq(see({ signi_color_overrides: { [G + '#1']: '無' } }), 'なし', '🔴色を失わない');
+  eq(see({ signi_color_overrides: { [G + '#1']: '赤' } }), '赤', '🔴赤にならない');
+  eq(see({ signi_extra_colors_this_turn: { [G + '#1']: ['赤'] } }), '赤緑', '🔴追加の色を条件が見ない');
+  eq(see({ card_identity_overrides_this_turn: { [G + '#1']: 'WXDi-P07-TK01-A' } }), 'なし', 'ZERO は無色');
+  eq(see({}, 'WXDi-P16-086#1'), 'なし', '🔴チームが揃っていないのに色がある（すべての領域で色を失う）');
+
+  // 宣言された名前のカードが全領域で ZERO＝エナでも無色（公式FAQ WXEX2-10）
+  const nameZ = st({ energy: [G + '#5'], name_identity_rules_this_turn: [{ cardName: m.get(G)!.CardName, toCardNum: 'WXDi-P07-TK01-A', zones: 'all' }] });
+  eq(collectColorlessOverrides(nameZ, st(), mapOf(nameZ, st()), em, true).ownerColorless.join(), G + '#5', '🔴ZERO になったエナで元の色を払える');
+  // 変わる前に受けていたパワー修正・得ていた能力は引き継がない（公式FAQ WXDi-P11-031）
+  const hit = st({ temp_power_mods: [{ cardNum: G + '#1', delta: -8000 }], keyword_grants: { [G + '#1']: ['ダブルクラッシュ'] } }, { signi: [[G + '#1'], null, null], signi_down: [true, false, false] });
+  const z = executeEffect({ effectId: 't', effectType: 'AUTO', duration: 'INSTANT', mandatory: true, action: { type: 'STUB', id: 'ALL_OPP_SIGNI_SERVANT_ZERO' } } as CardEffect,
+    { ownerState: st(), otherState: hit, cardMap: mapOf(st(), hit), effectsMap: em, logs: [] } as unknown as ExecCtx).otherState;
+  eq(calcFieldPowers(z, st(), false, em, mapOf(st(), z)).get(G + '#1'), 1000, '🔴ZERO になる前のパワー修正が残っている');
+  ok(!z.keyword_grants?.[G + '#1'], '🔴ZERO になる前に得た能力が残っている');
+  eq(z.field.signi_down?.[0], true, 'ダウン状態はそのまま');
+
+  // 場に出た順を記録するカードの一覧は live の宣言と一致する
+  const want = new Set<string>();
+  for (const [id, effs] of effectsMap) for (const e of effs) {
+    if (e.effectType !== 'CONTINUOUS') continue;
+    const sid = (e.action as { id?: string }).id ?? '';
+    if (([...COLOR_SOURCE_STUBS, ...COLOR_GAIN_STUBS] as string[]).includes(sid) || e.action.type === 'COLOR_INHERIT') want.add(id);
+  }
+  eq([...COLOR_SOURCE_CARDS].sort().join(), [...want].sort().join(), '🔴色を変えるカードを足したら colorChange.ts の COLOR_SOURCE_CARDS にも足す');
 }));
 
 test('レゾナ確認 WX10-040-E1: 「出現条件を無視して場に出す」レゾナもセンタールリグのレベルを超えては出せない（無視するのは出現条件だけ）', () => withSavedCursor(() => {

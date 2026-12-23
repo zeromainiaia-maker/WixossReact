@@ -1159,6 +1159,8 @@ export interface PlayerState {
   lock_trash_move_next_turn?: boolean;
   // ターン終了時まで有効なシグニ色オーバーライド（CardNum → 新色名）
   signi_color_overrides?: Record<string, string>;
+  /** 色の変化の発生源 → 適用された順番（後の変化が上書きする＝公式FAQ WX08-005）。書き手は `settleColorChangeSeq` だけ。 */
+  color_change_seq?: Record<string, number>;
   // エナの色代替（キーピース等：from色のエナをto色として扱う）
   energy_color_substitutes?: { from: string[]; to: string }[];
   // このターンにアタックしたシグニのCardNum一覧（ターン終了時リセット）

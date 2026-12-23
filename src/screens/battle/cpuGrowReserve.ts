@@ -71,7 +71,7 @@ export function growShortColors(p: {
   const reserve = buildCpuGrowReserve(p);
   // 🔴**いま払えるなら置きに行かない**（`keepsAfter` は「この残りで払えるか」＝いまのエナ全部で判定する）。
   if (!reserve || reserve.keepsAfter(p.actor.energy.map(id => id.split('#')[0]))) return [];
-  const colorOf = (id: string) => p.cardMap.get(id.split('#')[0])?.Color ?? '';
+  const colorOf = (id: string) => (p.cardMap.get(id) ?? p.cardMap.get(id.split('#')[0]))?.Color ?? '';
   const have = new Map<string, number>();
   for (const id of p.actor.energy) have.set(colorOf(id), (have.get(colorOf(id)) ?? 0) + 1);
   const costs = listGrowCandidates({ my: p.actor, cardMap: p.cardMap, effectsMap: p.effectsMap })

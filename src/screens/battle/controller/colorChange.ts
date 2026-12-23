@@ -1,0 +1,230 @@
+// 🆕2026-12-23＝**色の変化を1か所で当てる**（個体ごとの色の唯一の funnel＝`buildBattleCardMap` から呼ぶ）。
+//
+// 🔴旧＝効果ごとに届く先がばらばらだった：
+//   ・《黒点の巫女　タマヨリヒメ》（WX05-005）＝場のシグニに黒を**足す**だけ（元の色が残り、手札・デッキ・トラッシュには届かない）
+//   ・《黒鍵の巫女　タマヨリヒメ》（WXK07-005）＝効果元を場のシグニからしか探さず、キーである自分を見つけられない（恒久 no-op）
+//   ・「色を失う／〜色になる」（`signi_color_overrides`）＝**書くだけで誰も読まない**（5効果が恒久 no-op）
+//   ・「すべての領域で色を失う」＝エナの支払いにしか届かない／「追加で色を得る」＝対象選択にしか届かない（条件・常時効果は元の色）
+// 🔑カード表の `Color` を書き換えれば、対象・条件・耐性・常時効果・表示が同じ色を見る。
+//
+// 公式FAQ：WX05-005「黒色として上書きされ、本来持っていた色は失われる」／WX08-005「後から適用される能力が上書きする」
+//   （順番は `PlayerState.color_change_seq`）／どちらも《コンテンポラ》（効果を受けない）で場のシグニは防げる。
+import { activeKeyAbilitySources, checkActiveCondition, collectAllColorSigniForField, collectContinuousAbilitiesRemovedSigni, collectEffectImmuneSigni, collectFieldEnergySigniColorGains, collectFieldSigniExtraColors } from '../../../engine/effectEngine';
+import { centerLrigAbilitiesLost, perCardLossOf } from '../../../engine/abilityStamps';
+import { fieldSigniStacks } from '../../../engine/cheerZoneView';
+import { acAll } from '../../../engine/effectConditions';
+import { buildEffectsMap } from '../../../data/effectParser';
+import type { BattleStateRow, CardData, PlayerState } from '../../../types';
+import type { CardEffect, StubAction } from '../../../types/effects';
+import { InstanceMap } from '../battleUtils';
+
+const COLORS = ['白', '赤', '青', '緑', '黒'] as const;
+const baseNum = (id: string): string => id.split('#')[0];
+const isSigni = (c: CardData | undefined): boolean => !!c && (c.Type.includes('シグニ') || c.Type.includes('レゾナ'));
+const isLrig = (c: CardData | undefined): boolean => !!c && c.Type.includes('ルリグ');
+const addColors = (color: string | undefined, add: readonly string[]): string => {
+  const now = [...(color ?? '')].filter(c => (COLORS as readonly string[]).includes(c));
+  for (const c of add) if (!now.includes(c)) now.push(c);
+  return now.length > 0 ? now.join('') : '無';
+};
+
+/** 場にいる間、色を変える宣言（`STUB` の id）。 */
+export const COLOR_SOURCE_STUBS = [
+  'CHANGE_ALL_SIGNI_COLOR_TO_BLACK', 'CARDS_OUTSIDE_ENERGY_BECOME_WHITE', 'ALL_CARDS_COLOR_CHANGE_BLACK',
+  'CENTER_LRIG_COLOR_CHANGE_BLACK', 'LRIG_LIMIT_UP_AND_COLOR_GAIN', 'OPP_TRASH_LOSE_COLOR_AND_CLASS',
+] as const;
+
+/** 場にいる間、色を**足す**宣言（`COLOR_INHERIT` だけは STUB ではなくアクション型）。 */
+export const COLOR_GAIN_STUBS = [
+  'ALL_COLOR', 'ACCE_SIGNI_ALL_COLOR', 'GAIN_LRIG_COLOR', 'INHERIT_UNDER_SIGNI_COLOR', 'FIELD_ENERGY_SIGNI_GAIN_COLOR', 'ENERGY_NON_COLORLESS_ALL_COLORS',
+] as const;
+
+/**
+ * 場に出た順を記録するカード（上の宣言を持つカード）。書き込みの後処理はカード表を持たないので番号で持つ。
+ * ⚠live JSON の宣言と一致することを golden が検査する＝カードを足したらここにも足す。
+ */
+export const COLOR_SOURCE_CARDS: ReadonlySet<string> = new Set([
+  'WX05-005', 'WX08-005', 'WX22-014', 'WXK03-006', 'WXK07-005', 'WXK11-026',
+  // 「色を得る」
+  'WX11-032', 'WX14-017', 'WX22-025', 'WX22-043', 'WXEX2-81', 'WXDi-P06-040', 'WXDi-P12-010', 'WXDi-P16-058', 'WXK05-029',
+]);
+
+/** そのプレイヤーの「色の変化」の発生源の鍵（場の発生源＝個体番号／1回きりの変化＝`o:`・`x:` ＋個体番号）。 */
+function colorSourceKeys(st: PlayerState): string[] {
+  const tops = [
+    ...fieldSigniStacks(st).map(s => s?.at(-1)), st.field.lrig?.at(-1), st.field.key_piece, ...(st.field.key_piece_extra ?? []),
+    ...(st.field.signi_acce ?? []).flat(),
+  ].filter((n): n is string => typeof n === 'string' && COLOR_SOURCE_CARDS.has(baseNum(n)));
+  return [
+    ...tops,
+    ...Object.entries(st.signi_color_overrides ?? {}).map(([n, c]) => `o:${n}:${c}`),
+    ...Object.keys({ ...(st.signi_extra_colors_this_turn ?? {}), ...(st.signi_extra_colors_until_opp_turn ?? {}) }).map(n => `x:${n}`),
+  ];
+}
+
+/** 盤面の書き込みごとに、新しく現れた発生源へ順番を振る（後から適用された変化が勝つ）。変化が無ければ同じパッチを返す。 */
+export function settleColorChangeSeq(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  if (!('host_state' in patch) && !('guest_state' in patch)) return patch;
+  const after = { host_state: patch.host_state ?? bs.host_state, guest_state: patch.guest_state ?? bs.guest_state };
+  if (!after.host_state?.field || !after.guest_state?.field) return patch;
+  let clock = Math.max(0, ...[bs.host_state, bs.guest_state, after.host_state, after.guest_state]
+    .flatMap(s => Object.values(s?.color_change_seq ?? {})));
+  let out = patch;
+  for (const key of ['host_state', 'guest_state'] as const) {
+    const st = after[key];
+    const prev = st.color_change_seq ?? {};
+    const keys = colorSourceKeys(st);
+    if (keys.length === Object.keys(prev).length && keys.every(k => k in prev)) continue;
+    const seq: Record<string, number> = {};
+    for (const k of keys) seq[k] = prev[k] ?? ++clock;
+    out = { ...out, [key]: { ...st, color_change_seq: keys.length > 0 ? seq : undefined } };
+  }
+  return out;
+}
+
+/** そのプレイヤーのすべての領域にあるカード（個体番号）。 */
+function ownedCards(st: PlayerState): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') out.push(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+  };
+  [st.deck, st.hand, st.trash, st.energy, st.life_cloth, st.lrig_deck, st.lrig_trash, st.excluded].forEach(walk);
+  Object.values(st.field).forEach(walk);
+  return out;
+}
+
+/** 印刷された効果（カードの実体ごとに1度だけ作る）。 */
+const effectsCache = new WeakMap<CardData, { src: CardData['effects']; effs: CardEffect[] }>();
+function printedEffects(card: CardData | undefined): CardEffect[] {
+  if (!card) return [];
+  const hit = effectsCache.get(card);
+  if (hit && hit.src === card.effects) return hit.effs;
+  const effs = buildEffectsMap([card]).get(card.CardNum) ?? [];
+  effectsCache.set(card, { src: card.effects, effs });
+  return effs;
+}
+const continuousStub = (e: CardEffect): StubAction | null =>
+  e.effectType === 'CONTINUOUS' && e.action.type === 'STUB' ? e.action as StubAction : null;
+
+export function applyColorChanges(
+  m: Map<string, CardData>, myState: PlayerState, opState: PlayerState, myTurn: boolean,
+): Map<string, CardData> {
+  const sides = [
+    { st: myState, other: opState, turn: myTurn }, { st: opState, other: myState, turn: !myTurn },
+  ];
+  const effOf = (id: string): CardEffect[] => printedEffects(m.get(id));
+
+  // 場のカードの効果（印刷＋付与）＝条件・耐性・「色を得る」の判定に使う。
+  const fe = new InstanceMap<CardEffect[]>();
+  for (const { st } of sides) {
+    const acce = (st.field.signi_acce ?? []).flat().filter((n): n is string => typeof n === 'string');
+    const ids = [...fieldSigniStacks(st).map(s => s?.at(-1)), st.field.lrig?.at(-1), st.field.key_piece, ...(st.field.key_piece_extra ?? []), ...acce];
+    for (const id of ids) {
+      if (!id) continue;
+      fe.set(id, [...effOf(id), ...(st.granted_effects?.[id] ?? []), ...(st.granted_effects_until_opp_turn?.[id] ?? [])]);
+    }
+  }
+
+  const out = new InstanceMap<CardData>(m);
+  let touched = false;
+  const setCard = (id: string, patch: Partial<CardData>): void => {
+    const card = out.get(id);
+    if (!card || (Object.keys(patch) as (keyof CardData)[]).every(k => card[k] === patch[k])) return;
+    out.set(id, { ...card, ...patch });
+    touched = true;
+  };
+
+  // ① カード自身の性質（どの領域でも）＝場の状況で決まるので毎回見る。
+  for (const { st, other, turn } of sides) {
+    for (const id of ownedCards(st)) {
+      for (const e of effOf(id)) {
+        const stub = continuousStub(e);
+        if (stub?.id !== 'LOSE_COLOR_ALL_ZONES' && stub?.id !== 'ALL_ZONE_BLACK') continue;
+        if (!checkActiveCondition(acAll(e), st, other, turn, m, id)) continue;
+        setCard(id, { Color: stub.id === 'ALL_ZONE_BLACK' ? addColors(out.get(id)?.Color, ['黒']) : '無' });
+      }
+    }
+  }
+
+  // ② 発生源のある変化＝適用された順に当てる（後のものが上書き）。
+  const changes: { t: number; apply: () => void }[] = [];
+  for (const { st, other, turn } of sides) {
+    const seq = st.color_change_seq ?? {};
+    // 記録が無い盤面（以前の保存データ）＝ルリグ→キー→シグニ→1回きりの順とみなす。
+    const push = (key: string, fallback: number, apply: () => void) => changes.push({ t: seq[key] ?? fallback - 10, apply });
+
+    const lost = new Set<string>(fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n && !!perCardLossOf(st, n)));
+    const signi = fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n);
+    if (signi.some(n => (fe.get(n) ?? []).some(e => (COLOR_SOURCE_STUBS as readonly string[]).includes(continuousStub(e)?.id ?? '')))) {
+      for (const n of collectContinuousAbilitiesRemovedSigni(st, other, turn, fe, m)) lost.add(n);
+    }
+    const center = st.field.lrig?.at(-1);
+    const sources = [
+      ...(center && !centerLrigAbilitiesLost(st) && !perCardLossOf(st, center) ? [{ id: center, rank: 0, type: 'ルリグ' }] : []),
+      ...activeKeyAbilitySources(st).map(id => ({ id, rank: 1, type: 'キー' })),
+      ...signi.filter(n => !lost.has(n)).map(id => ({ id, rank: 2, type: 'シグニ' })),
+    ];
+    for (const { id, rank, type } of sources) for (const e of fe.get(id) ?? []) {
+      const stub = continuousStub(e);
+      if (!stub || !(COLOR_SOURCE_STUBS as readonly string[]).includes(stub.id)) continue;
+      if (!checkActiveCondition(acAll(e), st, other, turn, m, id)) continue;
+      push(id, rank, () => {
+        if (stub.id === 'CHANGE_ALL_SIGNI_COLOR_TO_BLACK' || stub.id === 'CARDS_OUTSIDE_ENERGY_BECOME_WHITE') {
+          // 両プレイヤーの、エナゾーン以外のすべての領域。エナゾーンと「対戦相手の効果を受けない」場のシグニは元の色のまま。
+          const immune = collectEffectImmuneSigni(other, st, out, fe, !turn, type, id, 'CONTINUOUS');
+          const keep = new Set([...myState.energy, ...opState.energy, ...immune]);
+          const black = stub.id === 'CHANGE_ALL_SIGNI_COLOR_TO_BLACK';
+          // 🔴変えるのは領域にある**個体**だけ＝番号だけの行（印刷のカード）を変えると、番号で色を引くエナの支払い
+          //   （画面の `battleCards`）まで変わり、エナゾーンの緑のシグニで《緑》を払えなくなる（実機 `colorOsakiTama` で発覚）。
+          for (const n of [...ownedCards(myState), ...ownedCards(opState)]) {
+            if (!keep.has(n) && (!black || isSigni(out.get(n)))) setCard(n, { Color: black ? '黒' : '白' });
+          }
+        } else if (stub.id === 'ALL_CARDS_COLOR_CHANGE_BLACK') {
+          for (const n of ownedCards(st)) if (isSigni(out.get(n)) || isLrig(out.get(n))) setCard(n, { Color: '黒' });
+        } else if (stub.id === 'CENTER_LRIG_COLOR_CHANGE_BLACK') {
+          if (center) setCard(center, { Color: '黒' });
+        } else if (stub.id === 'LRIG_LIMIT_UP_AND_COLOR_GAIN') {
+          if (center) setCard(center, { Color: addColors(out.get(center)?.Color, stub.lrigTypeGain?.colors ?? []) });
+        } else {
+          for (const n of other.trash) setCard(n, { Color: '無', CardClass: '' });
+        }
+      });
+    }
+    for (const n of signi) {
+      const over = st.signi_color_overrides?.[n];
+      if (over) push(`o:${n}:${over}`, 3, () => setCard(n, { Color: over }));
+    }
+    // 「色を得る」＝宣言した色・ルリグの色・下のシグニの色・すべての色。
+    const gained = new Set([
+      ...collectFieldSigniExtraColors(st, m, fe, other, turn).keys(), ...collectAllColorSigniForField(st, m, fe, other, turn),
+    ]);
+    for (const n of gained) {
+      // 自分の【常】で得る色は、そのシグニが場に出た時点（まわりのカードから得る分は記録が無い＝最後）。
+      push(`x:${n}` in seq || !(n in seq) ? `x:${n}` : n, 1e9, () => {
+        const all = collectAllColorSigniForField(st, out, fe, other, turn).has(n);
+        setCard(n, { Color: addColors(out.get(n)?.Color, all ? COLORS : collectFieldSigniExtraColors(st, out, fe, other, turn).get(n) ?? []) });
+      });
+    }
+  }
+  for (const { st } of sides) {
+    // 「場とエナゾーンにあるシグニは追加で〜色を得る」のエナ側／「エナゾーンの無色ではないカードはすべての色を持つ」。
+    const seqOf = (stubId: string): number => Math.max(-6, ...[...fe].filter(([, es]) => es.some(e => continuousStub(e)?.id === stubId))
+      .map(([n]) => st.color_change_seq?.[n] ?? -6));
+    if (collectFieldEnergySigniColorGains(st, m, fe).length > 0) {
+      changes.push({ t: seqOf('FIELD_ENERGY_SIGNI_GAIN_COLOR'), apply: () => {
+        for (const g of collectFieldEnergySigniColorGains(st, out, fe)) for (const n of g.instIds) setCard(n, { Color: addColors(out.get(n)?.Color, [g.gainColor]) });
+      } });
+    }
+    const allEnergy = [...fieldSigniStacks(st).map(s => s?.at(-1)), ...activeKeyAbilitySources(st)].some(n => !!n && !perCardLossOf(st, n)
+      && (fe.get(n) ?? []).some(e => continuousStub(e)?.id === 'ENERGY_NON_COLORLESS_ALL_COLORS'));
+    if (allEnergy) {
+      changes.push({ t: seqOf('ENERGY_NON_COLORLESS_ALL_COLORS'), apply: () => {
+        for (const n of st.energy) if (addColors(out.get(n)?.Color, []) !== '無') setCard(n, { Color: COLORS.join('') });
+      } });
+    }
+  }
+  changes.sort((a, b) => a.t - b.t);
+  for (const c of changes) c.apply();
+  return touched ? out : m;
+}

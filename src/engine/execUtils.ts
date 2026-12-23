@@ -2,7 +2,7 @@ import { clearSigniMarks } from './signiZoneMove';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
 import { noPairSharesColor } from '../utils/pairwiseColors';
 import { cardTypeMatches, isSigniCard } from '../utils/cardType';
-import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, perCardLossOf } from './abilityStamps';
+import { centerLrigAbilitiesLost, grantSurvives, keywordGrantAt, NON_ABILITY_STAMP, perCardLossOf } from './abilityStamps';
 import { cardHasAbilityIcon, filterIconGated, gainedStubsOf, gainsEnergyToDeckBottom, isCrossZone, keySlotCardNums } from './effectEngine';
 import { allZoneBurstGrantMatches } from '../screens/battle/allZoneBurst';
 import type { AbilitySource, BanishDestination, PlayerState, CardData, PendingInteractionDef, TargetScope, TurnPhase } from '../types';
@@ -4564,6 +4564,10 @@ export function clearOnFieldAcquiredState(state: PlayerState, cardNum: string, o
     // 🆕2026-12-14＝「このシグニの【出】能力で（対戦相手が）宣言された色」は場を離れたら消える（`WXK09-037`）。
     opp_declared_color_by_source: dropKey(state.opp_declared_color_by_source),
     declared_color_by_source: dropKey(state.declared_color_by_source),
+    // 🆕2026-12-23＝色の変化（「色を失う」「〜色になる」「追加で色を得る」）も場を離れたら消える。
+    signi_color_overrides: dropKey(state.signi_color_overrides),
+    signi_extra_colors_this_turn: dropKey(state.signi_extra_colors_this_turn),
+    signi_extra_colors_until_opp_turn: dropKey(state.signi_extra_colors_until_opp_turn),
     // ⚠`keepAbilityLoss`＝能力喪失は場以外の置き場にも掛かる（「手札と場とエナゾーンとトラッシュにあるシグニは能力を失う」
     //   → 続けてシグニを手札に戻す＝`SPDi47-01-E2`）＝場を離れただけでは落とさない。
     ...(opts?.keepAbilityLoss ? {} : {
@@ -4578,6 +4582,34 @@ export function clearOnFieldAcquiredState(state: PlayerState, cardNum: string, o
     // 場を離れて出直したので「このターンにアタックした」記録も落ちる（＝再びアタックできる）。
     attacked_signi_ids: dropArr(state.attacked_signi_ids),
   };
+}
+
+/**
+ * 🆕2026-12-23＝**場のシグニが別のカードになった**（《サーバント　ＺＥＲＯ》にする・同じカードになる）ときの後始末。
+ * 公式FAQ `WX17-005`・`WXDi-P11-031`＝それまでに受けていたパワーの修正・得ていた能力・色の変化は引き継がない。
+ *   ダウン・凍結・アタック済みはそのまま。「アタックできない」のような能力ではない制限も残す。
+ * 🔴旧＝どれも残っていた（-8000 を受けたシグニを ZERO にするとパワー -7000 でバニッシュされた）。
+ */
+export function clearForIdentityChange(state: PlayerState, cardNums: readonly string[]): PlayerState {
+  let next = state;
+  for (const n of cardNums) {
+    const cleared = clearOnFieldAcquiredState(next, n, { keepAbilityLoss: true });
+    const keepBans = (store: 'keyword_grants' | 'keyword_grants_until_opp_turn') => {
+      const kept = (next[store]?.[n] ?? []).filter(kw => next.ability_stamps?.[`kw:${store}:${n}:${kw}`] === NON_ABILITY_STAMP);
+      return kept.length > 0 ? { ...(cleared[store] ?? {}), [n]: kept } : cleared[store];
+    };
+    const without = <V>(r: Record<string, V> | undefined): Record<string, V> | undefined =>
+      r && n in r ? Object.fromEntries(Object.entries(r).filter(([k]) => k !== n)) : r;
+    next = {
+      ...cleared,
+      keyword_grants: keepBans('keyword_grants'),
+      keyword_grants_until_opp_turn: keepBans('keyword_grants_until_opp_turn'),
+      granted_effects: without(next.granted_effects),
+      granted_effects_until_opp_turn: without(next.granted_effects_until_opp_turn),
+      attacked_signi_ids: next.attacked_signi_ids,
+    };
+  }
+  return next;
 }
 
 /**

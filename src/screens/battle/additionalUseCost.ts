@@ -80,7 +80,7 @@ export function payAdditionalUseCost(
     case 'energyTrash': {
       const set = new Set(picks);
       // 「これの使用コストとして追加で〈色〉のカードがトラッシュに置かれた場合」（`COST_ENERGY_TRASHED_COLOR`）の材料。
-      const colors = [...new Set(picks.flatMap(n => (cardMap.get(getCardNum(n))?.Color ?? '').match(/白|赤|青|緑|黒/g) ?? []))];
+      const colors = [...new Set(picks.flatMap(n => ((cardMap.get(n) ?? cardMap.get(getCardNum(n)))?.Color ?? '').match(/白|赤|青|緑|黒/g) ?? []))];
       return { state: { ...my, energy: my.energy.filter(n => !set.has(n)), trash: [...my.trash, ...picks], last_cost_energy_trash_colors: colors },
         paidCards: [...picks], handDiscardPicks: [], log: `使用時の追加コスト：エナゾーンから${picks.length}枚をトラッシュへ（${names}）` };
     }
@@ -104,7 +104,7 @@ export function cpuAdditionalUseCostPicks(spec: AdditionalUseCostSpec, my: Playe
     const picks: string[] = [];
     const seen = new Set<string>();
     for (const n of cands) {
-      const cols = (cardMap.get(getCardNum(n))?.Color ?? '').match(/白|赤|青|緑|黒/g) ?? [];
+      const cols = ((cardMap.get(n) ?? cardMap.get(getCardNum(n)))?.Color ?? '').match(/白|赤|青|緑|黒/g) ?? [];
       if (cols.some(c => !seen.has(c))) { picks.push(n); cols.forEach(c => seen.add(c)); }
     }
     for (const n of cands) if (picks.length < spec.count && !picks.includes(n)) picks.push(n);

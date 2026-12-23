@@ -25,7 +25,7 @@ import {
   trapIconEffectOf,
   lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets,
- addVirusJust, isEffectImmuneTarget, showOppHand, withAbilitySource, zoneAt} from './execUtils';
+ addVirusJust, isEffectImmuneTarget, showOppHand, withAbilitySource, zoneAt, clearForIdentityChange } from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
@@ -1837,7 +1837,7 @@ export function execStubPart2(
     //   ⇒ ターン限定の `card_identity_overrides_this_turn`（turn-end で失効・場を離れたら掃除）へ書く。
     const identOverSZ = { ...(ctx.otherState.card_identity_overrides_this_turn ?? {}) };
     for (const cn of targets) identOverSZ[cn] = SERVANT_ZERO_NUM;
-    const newSOtherSZ: PlayerState = { ...ctx.otherState, card_identity_overrides_this_turn: identOverSZ };
+    const newSOtherSZ: PlayerState = { ...clearForIdentityChange(ctx.otherState, targets), card_identity_overrides_this_turn: identOverSZ };
     return done(addLog({ ...ctx, otherState: newSOtherSZ }, `${targets.length}体をサーバントZERO（WXDi-P07-TK01-A）に`));
   }
   // 表示: ターン終了時まで、そのシグニ（直前に場に出したあなたのシグニ）を《サーバント　ＺＥＲＯ》にする
@@ -1852,7 +1852,7 @@ export function execStubPart2(
     if (targetsTT.length === 0) return done(addLog(ctx, '対象なし（場に出したシグニがいない）'));
     const overridesTT = { ...(ctx.ownerState.card_identity_overrides_this_turn ?? {}) };
     for (const cn of targetsTT) overridesTT[cn] = SERVANT_ZERO_NUM_TT;
-    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, card_identity_overrides_this_turn: overridesTT } },
+    return done(addLog({ ...ctx, ownerState: { ...clearForIdentityChange(ctx.ownerState, targetsTT), card_identity_overrides_this_turn: overridesTT } },
       `ターン終了時まで、${targetsTT.length}体をサーバントZERO（WXDi-P07-TK01-A）に`));
   }
   // 表示: 対戦相手のルリグ1体を対象とし、ターン終了時まで、それのレベルを－1する
@@ -1952,9 +1952,12 @@ export function execStubPart2(
     const zonesDN: 'all' | 'field' = stub.value === 'field' ? 'field' : 'all';
     const ruleDN = { cardName: declaredDN, toCardNum: SERVANT_ZERO_DN, zones: zonesDN };
     const thisTurnDN = stub.until === 'END_OF_TURN';
+    // いま場にいる該当シグニは、受けていたパワー修正・得ていた能力を失って変わる（公式FAQ `WXDi-P11-031`）。
+    const baseDN = clearForIdentityChange(ctx.otherState, fieldSigniStacks(ctx.otherState).map(st => st?.at(-1))
+      .filter((cn): cn is string => !!cn && cardOf(ctx.cardMap, cn)?.CardName === declaredDN));
     const newSOtherDN: PlayerState = thisTurnDN
-      ? { ...ctx.otherState, name_identity_rules_this_turn: [...(ctx.otherState.name_identity_rules_this_turn ?? []), ruleDN] }
-      : { ...ctx.otherState, name_identity_rules: [...(ctx.otherState.name_identity_rules ?? []), ruleDN] };
+      ? { ...baseDN, name_identity_rules_this_turn: [...(ctx.otherState.name_identity_rules_this_turn ?? []), ruleDN] }
+      : { ...baseDN, name_identity_rules: [...(ctx.otherState.name_identity_rules ?? []), ruleDN] };
     const nowDN = nameRuleScopeCards(newSOtherDN, zonesDN)
       .filter(cn => cardOf(ctx.cardMap, cn)?.CardName === declaredDN).length;
     return done(addLog({ ...ctx, otherState: newSOtherDN },

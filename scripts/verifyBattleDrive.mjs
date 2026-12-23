@@ -70874,6 +70874,50 @@ scenarios.sakuraeHandLimitEnd = {
 };
 order.push('sakuraeDaihouikaEnd', 'sakuraeDaihouikaEndDecline', 'sakuraeHandLimitEnd');
 
+// ── 2026-12-23＝色の変化（`colorChange.ts`）＝相手のルリグが《黒点の巫女　タマヨリヒメ》（エナゾーン以外の領域にあるシグニは黒になる）のとき、
+//   《幻獣神　オサキ》の【起】《緑》《緑》「トラッシュからすべての緑のカードをデッキに加える」で戻るのは緑の**スペル**だけ。
+//   コスト（エナゾーンの緑のシグニ2枚）は元の色で払え、払ってトラッシュに置かれたシグニは黒なので戻らない。反転＝普通のルリグなら緑は全部戻る。
+const colorOsaki = (oppLrig, expectTrash) => ({
+  title: `色の変化：相手のルリグが ${oppLrig} のとき WX01-033 の【起】でトラッシュに残るカード`,
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD04-001#co0'], 'field.signi': [['WX01-033#co1'], null, null], 'field.signi_down': [false, false, false],
+      'hand': [], 'energy': ['WD04-009#co2', 'WD04-009#co3'], 'trash': ['WD04-010#co4', 'WD04-018#co5', 'WD02-009#co6'],
+      'actions_done': [], 'game_actions_done': [], 'field.check': null, 'pending_crashed_cards': [],
+    },
+    guestSet: { 'field.lrig': [`${oppLrig}#co7`], 'field.signi': [null, null, null], 'hand': [], 'field.check': null, 'pending_crashed_cards': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    let picked = 0, fired = false;
+    for (let s = 0; s < 24; s++) {
+      await page.waitForTimeout(600);
+      const st = await c9Query(page);
+      const buttons = await page.locator('button:visible').evaluateAll(bs => bs.filter(b => !b.disabled).map(b => b.textContent.trim()).filter(Boolean));
+      if (fired && st.host.energy.length === 0 && !st.host.trash.includes('WD04-018#co5')) {
+        const got = [...st.host.trash].sort().join(','), want = [...expectTrash].sort().join(',');
+        await page.screenshot({ path: `${SHOT}/color-osaki-${oppLrig}.png`, fullPage: true });
+        return { pass: got === want, detail: `トラッシュ=${got}（正 ${want}）` };
+      }
+      let did = null;
+      const energy = page.locator('[data-testid*="energy-"]:visible');
+      const act = buttons.find(b => b.startsWith('【起】'));
+      const go = buttons.find(b => /^(発動|発動する.*|支払う|支払って発動|決定.*)$/.test(b));
+      if (go) { await page.getByRole('button', { name: go, exact: true }).last().click().catch(() => {}); did = go; fired = true; }
+      else if (act) { await page.getByRole('button', { name: act, exact: true }).first().click().catch(() => {}); did = act; }
+      else if (picked < 2 && !fired && s > 1 && await energy.count() > picked) { await energy.nth(picked).click().catch(() => {}); did = `エナ${picked}`; picked++; }
+      else if (!fired && picked === 0) did = await H.clickTestId('my-signi-zone-0');
+      await page.screenshot({ path: `${SHOT}/color-osaki-${oppLrig}-${s}.png`, fullPage: true });
+      H.log(`  color[${s}] -> ${did ?? 'なし'} | energy=${st.host.energy.length} trash=${st.host.trash.join(',')} ボタン=${JSON.stringify(buttons.slice(0, 12))}`);
+    }
+    return { pass: false, detail: '🔴【起】が解決しない' };
+  },
+});
+scenarios.colorOsakiTama = colorOsaki('WX05-005', ['WD04-010#co4', 'WD02-009#co6', 'WD04-009#co2', 'WD04-009#co3']);
+scenarios.colorOsakiPlain = colorOsaki('WD03-001', ['WD02-009#co6']);
+order.push('colorOsakiTama', 'colorOsakiPlain');
+
 // 🔴**`lingeringZoneWX10051`＝発動中の効果欄が「どのゾーンか」を画面の見た目の位置で出す**（BUGFIXES 第555バッチ）。
 //   WX10-051《クローズ・ゾーン》で相手のゾーン1（添字0）を指定 → 欄に「相手の右のシグニゾーン」（相手の場は左右が反転して並ぶ）
 //   → 相手のターンの開始で昇格しても残る → そのターンが終わって自分のターンに戻ったら消える。

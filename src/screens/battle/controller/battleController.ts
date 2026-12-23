@@ -17,6 +17,7 @@ import { initStack, isStackDone, pushToStack } from '../../../engine/effectStack
 import { resolvePendingExiles, sweepPuppets } from '../../../engine/execUtils';
 import { closeSpellCheckZone, openSpellCheckZone, consumeCounterableSpellThisTurn } from '../turnScopedState';
 import { annotateLingeringNotes, type LingeringSource } from '../lingeringEffects';
+import { settleColorChangeSeq } from './colorChange';
 
 /** プレイヤー状態を書き込む先のカラム。 */
 export type PlayerStateKey = 'host_state' | 'guest_state';
@@ -344,7 +345,8 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
-  return annotateLingeringNotes(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))), action))),
+  // 🆕2026-12-23＝色の変化が適用された順番の記録（`colorChange.ts`）も、全部の書き込みが通るここで振る。
+  return annotateLingeringNotes(bs, settleColorChangeSeq(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))), action)))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
 }
 

@@ -306,7 +306,7 @@ export const performCutinUse = async (
       cutinPaid = {
         ...cutinPaid,
         last_paid_energy_colors: paidEnergyColorsOf(
-          paidNums, ctx.cards, p.actor.keyword_grants, p.enaAllMulti, p.enaMultiStripped),
+          paidNums, ctx.cards, p.actor.keyword_grants, p.enaAllMulti, p.enaMultiStripped, ctx.cardMap),
       };
       // ベット宣言（タスク12(lxxxiv)）: カットイン窓でもアーツ経路と同じくコインを支払える。
       // UI 側でガード済みだが所持枚数を超えないよう丸め、is_betting_this_effect は

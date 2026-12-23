@@ -5,7 +5,7 @@ import type { AttackNegationWindow, PlayerState, TargetScope, Owner } from '../t
 import type {
   EffectAction, StubAction, BanishAction, TrashAction, AddToFieldAction, SequenceAction, AddToHandAction, TransferToDeckAction, AttachAcceAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
-import { reservedSource, showOppHand, withAbilitySource, zoneAt } from './execUtils';
+import { clearForIdentityChange, reservedSource, showOppHand, withAbilitySource, zoneAt } from './execUtils';
 import { randomInt } from './rng';
 import {
   done, handDiscardedMark, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
@@ -344,7 +344,7 @@ export function execStubPart3(
     if (!fieldNumICSA || !trashNumICSA) return done(addLog(ctx, 'コピー適用失敗'));
     // 🔴2026-12-22＝旧は期限の無い `card_identity_overrides` へ書いていた＝ターンが終わっても元に戻らなかった（`COPY_CARD` も同じ）。
     const overridesICSA = { ...(ctx.ownerState.card_identity_overrides_this_turn ?? {}), [fieldNumICSA]: trashNumICSA };
-    const newOwnerICSA: PlayerState = { ...ctx.ownerState, card_identity_overrides_this_turn: overridesICSA };
+    const newOwnerICSA: PlayerState = { ...clearForIdentityChange(ctx.ownerState, [fieldNumICSA]), card_identity_overrides_this_turn: overridesICSA };
     const fieldName = ctx.cardMap.get(fieldNumICSA)?.CardName ?? fieldNumICSA;
     const trashName = ctx.cardMap.get(trashNumICSA)?.CardName ?? trashNumICSA;
     return done(addLog({ ...ctx, ownerState: newOwnerICSA },
@@ -412,11 +412,12 @@ export function execStubPart3(
       ?? ctx.lastProcessedCards?.[0];
     if (!srcCC || !targetCC) return done(addLog(ctx, 'COPY_CARD: ソースまたはコピー元なし'));
     const overridesCC2 = { ...(ctx.ownerState.card_identity_overrides_this_turn ?? {}), [srcCC]: targetCC };
+    const clearedCC2 = clearForIdentityChange(ctx.ownerState, [srcCC]);
     const newOwnerCC2: PlayerState = {
-      ...ctx.ownerState, card_identity_overrides_this_turn: overridesCC2,
+      ...clearedCC2, card_identity_overrides_this_turn: overridesCC2,
       // 「レベル２であることを除き、それと同じカードになる」（`WX21-034-E1`）。
       ...(stub.copyKeepLevel !== undefined
-        ? { attack_phase_level_overrides: { ...(ctx.ownerState.attack_phase_level_overrides ?? {}), [srcCC]: stub.copyKeepLevel } } : {}),
+        ? { attack_phase_level_overrides: { ...(clearedCC2.attack_phase_level_overrides ?? {}), [srcCC]: stub.copyKeepLevel } } : {}),
     };
     return done(addLog({ ...ctx, ownerState: newOwnerCC2 },
       `${ctx.cardMap.get(srcCC)?.CardName ?? srcCC}が${ctx.cardMap.get(targetCC)?.CardName ?? targetCC}のコピーになる`));
@@ -5011,7 +5012,7 @@ export function execStubPart3(
   }
   // FORCE_COLOR_BLACK: エナゾーン以外の領域にあるシグニは黒になる（collectFieldSigniExtraColorsで処理）
   if (stub.id === 'FORCE_COLOR_BLACK') {
-    return done(addLog(ctx, 'エナゾーン以外のシグニは黒（effectEngine collectFieldSigniExtraColors処理）'));
+    return done(addLog(ctx, 'エナゾーン以外のシグニは黒になる'));
   }
   // REORDER_LIFE_CLOTHS: ライフクロスを好きな枚数トラッシュに置き同数デッキ上から補充し並び替え
   if (stub.id === 'REORDER_LIFE_CLOTHS') {
@@ -6359,7 +6360,7 @@ export function execStubPart3(
   if (stub.id === 'REPLACE_LEAVE_FIELD_WITH_TRASH_UNDER') return done(addLog(ctx, '場離れ代替：スタック下をトラッシュ（BattleScreen側処理）'));
   if (stub.id === 'PREVENT_SELF_MOVE_BY_OPP') return done(addLog(ctx, '対戦相手効果による場移動不可（effectEngine保護処理）'));
   if (stub.id === 'PREVENT_ABILITY_GAIN_BY_OPP') return done(addLog(ctx, '対戦相手効果での能力付与不可（effectEngine保護処理）'));
-  if (stub.id === 'CHANGE_ALL_SIGNI_COLOR_TO_BLACK') return done(addLog(ctx, 'エナゾーン以外のシグニは黒（effectEngine collectFieldSigniExtraColors処理）'));
+  if (stub.id === 'CHANGE_ALL_SIGNI_COLOR_TO_BLACK') return done(addLog(ctx, 'エナゾーン以外のシグニは黒になる'));
   if (stub.id === 'GUARD_EXTRA_COST_BY_OPP') {
     // 「このゲームの間」2件に並ぶ重複STUBは until 省略なので従来どおりログのみ。
     if (stub.until !== 'END_OF_TURN') {

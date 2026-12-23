@@ -109,7 +109,7 @@ export const performSpell = async (
     // 支払ったエナ1枚ごとの色配列（`WX04-063`「支払われたエナの色」＋ §5.3 `O-117` の
     // `PAID_COLORS_INCLUDE_ALL` が参照）。⚠**式は `paidEnergyColorsOf` の1本**＝アーツ経路と割らない。
     const paidEnergyColors = paidEnergyColorsOf(
-      paidNums, ctx.cards, my.keyword_grants, p.enaAllMulti, p.enaMultiStripped);
+      paidNums, ctx.cards, my.keyword_grants, p.enaAllMulti, p.enaMultiStripped, ctx.cardMap);
     // 使用時の任意支払いで捨てる手札（コスト置換の対価）。使用したスペル自身の index は含めない。
     // タスク12(lxxxv) の「軽減」も支払い元が手札なら**同じ index 空間**で消す（別々に消すと index がずれる）。
     const useCostSpec = resolveUseTimeCost(card.CardNum, ctx.effectsMap);

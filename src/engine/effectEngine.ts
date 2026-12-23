@@ -931,7 +931,7 @@ export function checkActiveCondition(
         if (cond.byEffect && !r.byEffect) return false;
         if (!cond.filter) return true;
         // ⚠ローカル縮小版 `matchesFilter`（`:804`）＝未対応フィルタは黙って素通りする。語彙を増やすときは両方見る。
-        return !!r.by && matchesFilter(cardMap.get(r.by.split('#')[0]), cond.filter);
+        return !!r.by && matchesFilter(cardMap.get(r.by) ?? cardMap.get(r.by.split('#')[0]), cond.filter);
       }).length;
       return compare(obNA, cond.operator, cond.value);
     }
@@ -1682,7 +1682,7 @@ export function evalConditionForContinuous(
         // ⚠このファイルの `matchesFilter` は **execUtils とは別のローカル縮小版**（`:804`）＝未対応フィルタは
         //   黙って素通りする。ここで使うのは cardClass / color 程度なので実害は無いが、語彙を増やすときは両方見る。
         // ⚠`getCardNum` はこのファイルに import が無いので、インスタンス ID の `#N` はここで落とす。
-        return !!r.by && matchesFilter(cardMap.get(r.by.split('#')[0]), cond.filter);
+        return !!r.by && matchesFilter(cardMap.get(r.by) ?? cardMap.get(r.by.split('#')[0]), cond.filter);
       }).length;
       return cmp(obN, cond.operator, cond.value);
     }
@@ -3382,7 +3382,7 @@ function calcFieldPowersInner(
             for (const instId of ownerState.energy) {
               const baseNum = instId.includes('#') ? instId.slice(0, instId.indexOf('#')) : instId;
               for (const col of TARGET_COLORS) {
-                if (cardMap.get(baseNum)?.Color?.includes(col)) colorSet.add(col);
+                if ((cardMap.get(instId) ?? cardMap.get(baseNum))?.Color?.includes(col)) colorSet.add(col);
               }
             }
             const m = txt.match(/色１種類につき[＋+]([０-９\d]+)/);
@@ -4013,7 +4013,7 @@ export function growPayCandidateHandIndices(
   const baseNum = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
   return state.hand
     .map((n, i) => ({ n, i }))
-    .filter(({ n }) => matchesFilter(cardMap.get(baseNum(n)), option.handDiscard.filter))
+    .filter(({ n }) => matchesFilter(cardMap.get(n) ?? cardMap.get(baseNum(n)), option.handDiscard.filter))
     .map(({ i }) => i);
 }
 
@@ -4544,6 +4544,12 @@ export function collectColorlessOverrides(
   //   「原文 regex へフォールバック」はしない（それをやると穴が残り続ける）。
   function getColorlessForPlayer(ps: PlayerState, opp: PlayerState, myTurn: boolean): string[] {
     const result: string[] = ps.energy_colorless_ability_loss_this_turn ? [...ps.energy] : [];
+    // 🔴2026-12-23＝**別のカードになって無色になったエナ**（宣言された名前のカードが《サーバント　ＺＥＲＯ》になる＝`WXEX2-10`）。
+    //   支払いは印刷のカード（番号）で色を引くので、ここで無色として渡さないと元の色で払えてしまう。
+    for (const n of ps.energy) {
+      const now = cardMap.get(n);
+      if (now && now.CardNum !== n.split('#')[0] && !/[白赤青緑黒]/.test(now.Color ?? '')) result.push(n);
+    }
     if (!effectsMap) return result;
     // 🔴🆕**「すべての領域で」はエナゾーンも走査する**（2026-09-14・§5.3 `O-344` 第317バッチ）。
     //   **旧実装は場のシグニだけを見ていた**が、`colorlessOverrides` の**唯一の消費地点は
@@ -4981,7 +4987,7 @@ export function collectEnergyTrashSubstituteInfo(
   let centerLrigColor = '';
   const centerLrigInstId = state.field.lrig.at(-1);
   if (centerLrigInstId) {
-    const lrigCard = cardMap.get(baseNum(centerLrigInstId));
+    const lrigCard = cardMap.get(centerLrigInstId) ?? cardMap.get(baseNum(centerLrigInstId));
     centerLrigColor = lrigCard?.Color ?? '';
     const effs = effectsMap.get(centerLrigInstId) ?? [];
     for (const eff of effs) {
@@ -4992,6 +4998,10 @@ export function collectEnergyTrashSubstituteInfo(
       }
     }
   }
+
+  // 🔴2026-12-23＝《黒鍵の巫女　タマヨリヒメ》（WXK07-005）は**キー**＝センタールリグだけを見ていて一度も効いていなかった。
+  if (activeKeyAbilitySources(state).some(k => (effectsMap.get(k) ?? []).some(e => e.effectType === 'CONTINUOUS'
+    && e.action.type === 'STUB' && (e.action as import('../types/effects').StubAction).id === 'ENERGY_COLOR_SUBSTITUTE_TRASH'))) hasColorSubTrash = true;
 
   // フィールドシグニのCONTINUOUS効果チェック（ENERGY_SUBSTITUTE_WHITE_TRASH_SIGNI）
   let hasWhiteSubTrashSigni = false;
@@ -5025,7 +5035,7 @@ export function collectEnergyTrashSubstituteInfo(
   // エナゾーンの各カードを判定
   for (const instId of state.energy) {
     const bn = baseNum(instId);
-    const card = cardMap.get(bn);
+    const card = cardMap.get(instId) ?? cardMap.get(bn);
     if (!card) continue;
 
     // ENERGY_COLOR_SUBSTITUTE_TRASH: 黒エナ→ワイルド
@@ -5084,7 +5094,7 @@ export function collectEnergyTrashSubstituteInfo(
   if (hasNonColorlessAllColors) {
     for (const instId of state.energy) {
       const bn = baseNum(instId);
-      const c = cardMap.get(bn);
+      const c = cardMap.get(instId) ?? cardMap.get(bn);
       if (c && (c.Color ?? '無') !== '無') wildcardInstIds.add(instId);
     }
   }
@@ -6154,7 +6164,7 @@ export function collectFieldEnergySigniColorGains(
       }
       for (const instId of ownerState.energy) {
         const baseNum = instId.includes('#') ? instId.slice(0, instId.indexOf('#')) : instId;
-        const signiCard = cardMap.get(baseNum);
+        const signiCard = cardMap.get(instId) ?? cardMap.get(baseNum);
         if (!isSigniCard(signiCard)) continue;
         if (isDisonaFilter && (signiCard.Story ?? '') !== 'Dissona') continue;
         instIds.push(instId);
@@ -8317,7 +8327,7 @@ export function collectBanishSubstitutes(
           if (eff.effectType !== 'CONTINUOUS' || eff.action?.type !== 'CHARM_PROTECTION') continue;
           if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, sourceNum)) continue;
           const filter = (eff.action as { signiFilter?: import('../types/effects').TargetFilter }).signiFilter;
-          if (filter && !matchesFilter(cardMap.get(baseNum(victimNum)), filter)) continue;
+          if (filter && !matchesFilter(cardMap.get(victimNum) ?? cardMap.get(baseNum(victimNum)), filter)) continue;
           result.push({ kind: 'trash_charm', sourceNum, charmNum, zoneIndex: victimZone });
           break;
         }
@@ -8701,8 +8711,7 @@ export function hasAllCardsColorBlack(
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
   cardMap: Map<string, CardData>,
 ): boolean {
-  for (const stack of fieldSigniStacks(state)) {
-    const top = stack?.at(-1);
+  for (const top of [...fieldSigniStacks(state).map(s => s?.at(-1)), ...activeKeyAbilitySources(state)]) {   // 🔴2026-12-23＝キーも（WXK07-005）
     if (!top) continue;
     for (const eff of (effectsMap.get(top) ?? [])) {
       if (eff.effectType !== 'CONTINUOUS') continue;
@@ -9154,26 +9163,9 @@ export function collectFieldSigniExtraColors(
     if (extraColors.length > 0) result.set(topNum, extraColors);
   }
 
-  // FORCE_COLOR_BLACK: いずれかのプレイヤーのルリグがこの効果を持つ場合、フィールド全シグニに黒を追加
-  const hasForcedBlack = [...(state.field.lrig ?? []), ...(otherState.field.lrig ?? [])].some(lrigCn => {
-    return (effectsMap.get(lrigCn) ?? []).some(eff => {
-      if (eff.effectType !== 'CONTINUOUS') return false;
-      const act = eff.action as import('../types/effects').StubAction;
-      if (act.type !== 'STUB' || (act.id !== 'FORCE_COLOR_BLACK' && act.id !== 'CHANGE_ALL_SIGNI_COLOR_TO_BLACK')) return false;
-      return checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, lrigCn);
-    });
-  });
-  if (hasForcedBlack) {
-    for (const stack of fieldSigniStacks(state)) {
-      const top = stack?.at(-1);
-      if (!top) continue;
-      const existing = result.get(top) ?? [];
-      if (!existing.includes('黒')) { existing.push('黒'); result.set(top, existing); }
-    }
-  }
-
+  // 🗑2026-12-23＝CHANGE_ALL_SIGNI_COLOR_TO_BLACK（WX05-005）の加色も外した＝「黒になる」は置き換え＝`colorChange.ts` が当てる。
   // 🗑2026-12-05＝CARDS_OUTSIDE_ENERGY_BECOME_WHITE（《白羅星　ウラヌス》）の加色はここから外した＝
-  //   「白になる」は**色の置き換え**で**両者のカード**に効く＝個体ごとの色の funnel `buildBattleCardMap`（`whitenOutsideEnergy`）が当てる。
+  //   「白になる」は**色の置き換え**で**両者のカード**に効く＝個体ごとの色の funnel `buildBattleCardMap`（`colorChange.ts`）が当てる。
 
   // FIELD_ENERGY_SIGNI_GAIN_COLOR: フィールド上のシグニが「場とエナゾーンにあるシグニは追加でX色を得る」を持つ場合
   // fieldSigniExtraColors に対象フィールドシグニ分を追加する

@@ -9,6 +9,7 @@ import type { CardEffect } from '../../../types/effects';
 import { allAcceCards } from '../../../utils/acce';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { InstanceMap } from '../battleUtils';
+import { applyColorChanges } from './colorChange';
 
 /**
  * 🆕**盤面の「材料」を画面なしで作る3本**（§5.7 `S-5d` 第3段・2026-09-19）。
@@ -32,6 +33,7 @@ export function buildBattleCardMap(p: { bs: BattleStateRow | null; baseCards: Ca
     const localIsHost = user.id === bs.host_id;
     const myState = localIsHost ? bs.host_state : bs.guest_state;
     const opState = localIsHost ? bs.guest_state : bs.host_state;
+    const myTurn = bs.active_user_id === user.id;
     // 🆕§5.3 `O-306`＝instance 単位の差し替えに**宣言名の変身規則**を合成する（後から領域へ来たカードにも効く）。
     const allOverrides = { ...effectiveIdentityOverrides(myState, base), ...effectiveIdentityOverrides(opState, base) };
     // 🆕§5.3 `O-375`＝**期間つきの基本レベル上書き**（`attack_phase_level_overrides` ほか）を UI の写しにも載せる。
@@ -49,7 +51,7 @@ export function buildBattleCardMap(p: { bs: BattleStateRow | null; baseCards: Ca
     }
     // 🆕2026-12-06（§5.8 `WX14-032`）＝《サーバント　∞》の指定領域（クラスと色を失い＜精元＞）も盤面の写しに載せる（両者の効果・画面・パワー計算）。
     if (Object.keys(allOverrides).length === 0 && resonatorOverrides.length === 0) {
-      return applyDeclaredZoneClassOverride(whitenOutsideEnergy(applyTimedBaseLevelOverrides(base, myState, opState), myState, opState, base), myState, opState);
+      return applyDeclaredZoneClassOverride(applyColorChanges(applyTimedBaseLevelOverrides(base, myState, opState), myState, opState, myTurn), myState, opState);
     }
     // card_identity_overrides: instanceId → 差し替えCardNumのカードデータに解決
     const resolved = new Map<string, CardData>(base as Map<string, CardData>);
@@ -58,40 +60,7 @@ export function buildBattleCardMap(p: { bs: BattleStateRow | null; baseCards: Ca
       if (overrideCard) resolved.set(instanceId, overrideCard);
     }
     for (const [inst, card] of resonatorOverrides) resolved.set(inst, card);
-    return applyDeclaredZoneClassOverride(whitenOutsideEnergy(applyTimedBaseLevelOverrides(new InstanceMap(resolved), myState, opState), myState, opState, base), myState, opState);
-}
-
-/**
- * 🆕2026-12-05（レガシーのレゾナ確認）＝《白羅星　ウラヌス》`WX08-005-E1`【常】「**エナゾーン以外の領域にあるカードは白になる**」。
- * 🔴旧＝`collectFieldSigniExtraColors` が**自分の**場・手札・トラッシュに白を**足す**だけだった＝
- *   ①「白になる」（色の置き換え）ではなく加色 ②**対戦相手のカードには一切効かない**
- *   ③E2「対戦相手の白のカードの効果を受けない」は発生源の色を cardMap で見るので、白にされた相手のカードに効かなかった。
- * 🔑個体ごとの色の唯一の funnel（このカード表）で当てる＝条件・対象・耐性・表示のすべてが同じ色を見る。
- *   **エナゾーンの個体だけ元の色に戻す**（両者とも）＝エナの支払いは元の色のまま。
- * ⚠能力を失っている（`abilities_removed`）と効かない。
- */
-function whitenOutsideEnergy(
-  m: Map<string, CardData>, myState: BattleStateRow['host_state'], opState: BattleStateRow['host_state'],
-  base: Map<string, CardData>,
-): Map<string, CardData> {
-  const active = [myState, opState].some(st => fieldSigniStacks(st).some(stack => {
-    const top = stack?.at(-1);
-    if (!top || (st.abilities_removed ?? []).includes(top)) return false;
-    const card = base.get(top);
-    if (!card) return false;
-    return (buildEffectsMap([card]).get(card.CardNum) ?? []).some(e =>
-      e.effectType === 'CONTINUOUS' && e.action.type === 'STUB' && e.action.id === 'CARDS_OUTSIDE_ENERGY_BECOME_WHITE');
-  }));
-  if (!active) return m;
-  const out = new InstanceMap<CardData>();
-  for (const [key, card] of m) out.set(key, card.Color === '白' ? card : { ...card, Color: '白' });
-  for (const st of [myState, opState]) {
-    for (const id of st.energy) {
-      const original = m.get(id);
-      if (original) out.set(id, original);
-    }
-  }
-  return out;
+    return applyDeclaredZoneClassOverride(applyColorChanges(applyTimedBaseLevelOverrides(new InstanceMap(resolved), myState, opState), myState, opState, myTurn), myState, opState);
 }
 
 /** 画面の `baseEffectsMap`（カードデータだけの静的な効果表）。 */

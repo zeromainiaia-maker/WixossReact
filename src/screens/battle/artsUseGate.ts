@@ -140,8 +140,9 @@ export function collectEnergyExtraColors(
   if (allZoneBlackNums.size > 0 || allMyCardsBlack) {
     for (const instId of my.energy) {
       const baseNum = getCardNum(instId);
-      const currentColor = cardMap.get(baseNum)?.Color ?? '無';
-      if (!currentColor.includes('黒') && !map.has(instId)) {
+      const currentColor = (cardMap.get(instId) ?? cardMap.get(baseNum))?.Color ?? '無';
+      // ⚠支払いは印刷の色で引く＝「黒になった」エナ（表の色はもう黒）にも黒を渡す。
+      if ((allMyCardsBlack || !currentColor.includes('黒')) && !map.has(instId)) {
         if (allMyCardsBlack || allZoneBlackNums.has(baseNum)) map.set(instId, '黒');
       }
     }
