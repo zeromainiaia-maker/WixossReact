@@ -62888,12 +62888,21 @@ scenarios.filterPin = {
       const open = k => page.getByTestId(`search-${k}`).click();
       const reset = page.getByTestId('search-reset');
       const step = async (name, want) => { const got = await vals(); if (got !== want) ng.push(`${name}＝${got}（期待 ${want}）`); };
+      // 欄の位置と大きさは、何を選んでも・ピン止めしても変わらない。
+      const layout = () => page.evaluate(() => ['search-lrig-type', 'search-class', 'search-format', 'search-fav-star', 'search-reset'].map(t => { const b = document.querySelector(`[data-testid="${t}"]`).getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round).join(','); }).join(' '));
+      const base = await layout();
+      const cut = await page.evaluate(() => ['search-lrig-type', 'search-class', 'search-format'].filter(t => { const s = [...document.querySelectorAll(`[data-testid="${t}"] span`)].find(e => /すべて/.test(e.textContent)); return s.scrollWidth > s.clientWidth; }).join());
+      if (cut) ng.push(`「すべて」の文字が切れる ${cut}`);
+      const longest = await (async () => { await open('lrig-type'); const v = await page.getByTestId('search-lrig-type-list').locator('[role=option]').evaluateAll(es => es.map(e => e.textContent).filter(t => !t.includes('すべて')).sort((a, b) => b.length - a.length)[0]); await page.getByTestId(`search-lrig-type-pin-${v}`).click(); return v; })();
+      if (await layout() !== base) ng.push(`長い名前（${longest}）のピン止めで並びが動く ${base} → ${await layout()}`);
+      await open('lrig-type'); await page.getByTestId(`search-lrig-type-pin-${longest}`).click(); await page.keyboard.press('Escape'); await page.mouse.click(385, 775); await reset.click();
       await open('class'); await page.getByTestId('search-class-option-天使').click();
       await step('選ぶだけ', '|天使|'); await reset.click(); await step('ピンなしのリセット', '||');
       await open('class'); await page.getByTestId('search-class-pin-天使').click();
       await open('lrig-type'); await page.getByTestId('search-lrig-type-pin-タマ').click();
       await open('format'); await page.getByTestId('search-format-pin-key').click();
       await step('ピン止め', 'タマ|天使|key');
+      if (await layout() !== base) ng.push('ピン止めで並びが動く');
       if (await reset.isEnabled()) ng.push('ピン止めだけなのにリセットを押せる');
       await page.getByTestId('search-type-シグニ').click(); await reset.click(); await step('ピン止め後のリセット', 'タマ|天使|key');
       if (await page.getByTestId('search-type-シグニ').getAttribute('aria-pressed') !== 'false') ng.push('ピン止めしていない条件が残った');

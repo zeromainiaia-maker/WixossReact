@@ -8,6 +8,8 @@ export interface PinOption { value: string; label: string }
 export interface PinGroup { label?: string; options: readonly PinOption[] }
 
 const LIST_W = 260;
+// 欄の大きさは固定＝選んだ文字の長さやピンの有無で周りの並びが動かない（ユーザー要望）。「ルリグタイプ：すべて」が入り、スマホで横に2つ並ぶ幅。
+const BOX_W = 178, BOX_H = 36;
 const MARGIN = 8;
 
 const Pin = ({ on }: { on: boolean }) => (
@@ -83,10 +85,10 @@ export function PinSelect({ testId, name, groups, value, pinned, onChange, onPin
 
   return (
     <>
-      <button ref={btnRef} data-testid={testId} data-value={value} data-pinned={pinned ?? undefined} aria-haspopup="listbox" aria-expanded={open} onClick={show}
-        style={{ ...selectStyle, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <button ref={btnRef} data-testid={testId} data-value={value} data-pinned={pinned ?? undefined} aria-haspopup="listbox" aria-expanded={open} title={label} onClick={show}
+        style={{ ...selectStyle, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6, width: BOX_W, height: BOX_H, flex: 'none', boxSizing: 'border-box' }}>
         {pinned !== null && pinned === value && <Pin on />}
-        <span>{label}</span>
+        <span style={{ flex: 1, minWidth: 0, textAlign: 'left', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
         <span aria-hidden="true" style={{ fontSize: 9, color: '#7a6aa8' }}>▼</span>
       </button>
       {place && createPortal(
