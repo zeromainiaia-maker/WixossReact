@@ -301,7 +301,7 @@ import { MISPRINT_CARDS, misprintDiff, misprintOfCard, misprintOfImgUrl, misprin
 import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ERRATUM_ART, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
 import { dropAssistRolesByFormat, dropAssistRolesOfRow } from '../src/utils/deckAssistFormat';
 import { markMainPhaseAct, needsMainPhaseSkipConfirm, MAIN_PHASE_ACT_MARK } from '../src/screens/battle/mainPhaseAct';
-import { FORMAT_HIGHLIGHT, FORMAT_PACKS, formatExceptionGroups } from '../src/utils/deckFormatGuide';
+import { FORMAT_HIGHLIGHT, FORMAT_PACKS, formatExceptionGroups, keyReprintCardNums } from '../src/utils/deckFormatGuide';
 import { poolsOfCardNum, type DeckFormat as GuideFormat } from '../src/utils/deckFormat';
 import { formatListToText, parseFormatList, formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
@@ -98360,12 +98360,17 @@ test('デッキフォーマット: 説明画面の例外カードが判定と一
   const nums = (f: GuideFormat, id: string) => g[f].find(x => x.id === id)?.nums ?? [];
   eq(nums('key', 'key-exception').join(), 'WX22-006,WX22-020', '🔴キーの例外');
   eq(nums('divakey', 'key-exception').join(), 'WX22-006,WX22-020', '🔴ディーバ＋キーの例外');
-  eq(nums('legacy', 'unusable').join(), 'WX22-006,WX22-020', '🔴レガシーで使えない例外');
+  eq([...nums('legacy', 'unusable')].sort().join(), 'SP38-006,WX22-006,WX22-020', '🔴レガシーで使えない例外');
   eq(g.legacy.map(x => x.id).join(), 'unusable,wxex', '🔴レガシーはキーでも使える4枚と SP・WDA の一覧を載せない（2026-12-23 ユーザー訂正）');
   eq(nums('legacy', 'wxex').join(), 'WXEX2-84', '🔴再録のある WXEX の札（真名の巫女　マユ）');
   eq(g.key.map(x => x.id).join(), 'key-exception,key-reprint,sp', '🔴キーの例外の並び');
   // 再録の一覧64枚は全部カード名で本体が引けて（SP01-010・SP02-010 は見送りの一覧の名前）、全部キーで使える（使えるかは下のループ）。
-  eq(nums('key', 'key-reprint').length, 64, '🔴キーセレクションの再録カードが引けていない');
+  eq(keyReprintCardNums(sheet, vIdx).length, 64, '🔴キーセレクションの再録カードが引けていない');
+  // 2026-12-23 ユーザー指定＝SP などで再録されたルリグも合わせる・レベル０のルリグは載せない・SP38-006 だけ別に置く。
+  eq(nums('key', 'sp').join(), 'SP38-006', '🔴キーの SP の一覧は SP38-006 だけ');
+  ok(['WD02-003', 'WD03-004', 'WX13-024'].every(n => nums('key', 'key-reprint').includes(n)), '🔴SP で再録されたルリグが再録カードに入っていない');
+  ok(nums('key', 'key-reprint').every(n => !(names.get(n)!.Type === 'ルリグ' && Number(names.get(n)!.Level) === 0)), '🔴レベル０のルリグを載せた');
+  eq(nums('key', 'key-reprint').length, 87, '再録カードの表示枚数（一覧64＋SP などのルリグ23）');
   ok(['WD13-008', 'WD15-007', 'WDK01-009'].every(n => nums('key', 'key-reprint').includes(n)), '🔴別番号の再録カードが本体に解決しない');
   ok(nums('key', 'sp').every(n => !nums('key', 'key-reprint').includes(n)), '🔴再録カードと SP の一覧が重なっている');
   eq(nums('diva', 'sp').join(), 'SP38-007,SP38-008', 'ディーバの SP の例外');

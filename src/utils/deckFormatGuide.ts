@@ -52,6 +52,9 @@ export function keyReprintCardNums(cards: readonly CardData[], variantNumIndex: 
   return [...new Set(keyReprintCards.nums.flatMap(n => bodyOf.get(nameOf.get(n) ?? '') ?? []))];
 }
 
+/** 《創鍵の巫女　マユ》＝SP のカードのうち、キーのカードとして1枚だけ別に載せるもの。 */
+const KEY_ONLY_SP = 'SP38-006';
+
 /** パックの番号だけを見たときに、このフォーマットで使えるはずの番号か（SP・WDA は1枚ずつ決まっているので false）。 */
 function usableByPack(num: string, format: DeckFormat): boolean {
   if (officialFormatIconsOf(num.toUpperCase())) return false;
@@ -71,22 +74,27 @@ export function formatExceptionGroups(
   if (format === 'allstar' || format === 'keylegacy') return [];
   const pools = FORMAT_POOLS[format];
   const hasLegacy = pools.includes('legacy');
-  const keyException: string[] = [], wxex: string[] = [], sp: string[] = [], unusable: string[] = [];
+  const keyException: string[] = [], wxex: string[] = [], sp: string[] = [], spLrigs: string[] = [], unusable: string[] = [];
   for (const c of cards) {
     if (MAYU_ROOM_BANNED.includes(c.CardNum)) continue;
     const nums = [c.CardNum, ...(variantNumIndex.get(c.CardName) ?? [])];
     const allowed = cardAllowedInFormat(c, format, variantNumIndex);
     const byPack = nums.some(n => usableByPack(n, format));
-    if (!allowed) { if (byPack) unusable.push(c.CardNum); continue; }
+    // 🆕2026-12-23（ユーザー指定）＝レガシーの「使えない」には SP のうちキーだけの SP38-006 も載せる。
+    if (!allowed) { if (byPack || (format === 'legacy' && c.CardNum === KEY_ONLY_SP)) unusable.push(c.CardNum); continue; }
     if (KEY_EXCEPTION_NUMS.includes(c.CardNum)) { if (!hasLegacy) keyException.push(c.CardNum); }
     else if (isKeyLegacyOnlyCardNum(c.CardNum)) wxex.push(c.CardNum);
-    else if (!byPack && !hasLegacy) sp.push(c.CardNum);
+    else if (!byPack && !hasLegacy) {
+      // 🆕2026-12-23（ユーザー指定）＝キーでは、SP などで再録されたルリグは再録カードの一覧に合わせ、レベル０のルリグは載せない。
+      if (format !== 'key' || c.Type !== 'ルリグ') sp.push(c.CardNum);
+      else if (Number(c.Level) !== 0) spLrigs.push(c.CardNum);
+    }
   }
   return [
-    { id: 'unusable', usable: false, note: 'WX22 のカードですが、キーのカードとして扱うため使えません。', nums: unusable },
+    { id: 'unusable', usable: false, note: 'WX22・SP のカードですが、キーのカードとして扱うため使えません。', nums: unusable },
     { id: 'key-exception', usable: true, note: 'WX22 のカードですが、キーのカードとして扱うため使えます。', nums: keyException },
     { id: 'wxex', usable: true, note: 'WXEX のカードですが、使用できるパックなどにも収録されているので使えます。', nums: wxex },
-    { id: 'key-reprint', usable: true, note: 'キーセレクションで再録されて使用可能なカードです。', nums: format === 'key' ? keyReprintCardNums(cards, variantNumIndex) : [] },
-    { id: 'sp', usable: true, note: 'SP は使えるフォーマットが1枚ずつ決まっています。SP などに収録されていることで使えるカードです。', nums: sp },
+    { id: 'key-reprint', usable: true, note: 'キーセレクションで再録されて使用可能なカードです。', nums: format === 'key' ? [...keyReprintCardNums(cards, variantNumIndex), ...spLrigs] : [] },
+    { id: 'sp', usable: true, note: 'SP は使えるフォーマットが1枚ずつ決まっています。SP に収録されていることで使えるカードです。', nums: sp },
   ].filter(g => g.nums.length > 0);
 }

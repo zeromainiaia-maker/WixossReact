@@ -62774,7 +62774,7 @@ scenarios.formatGuide = {
         await page.getByTestId(`format-guide-${f}`).evaluate(el => el.scrollIntoView({ block: 'start' })); await page.waitForTimeout(1500);
         await page.screenshot({ path: `scratchpad-verify/formatGuide-${k}.png` });
       }
-      await page.getByTestId('format-guide-key-key-reprint').evaluate(el => el.scrollIntoView({ block: 'start' })); await page.waitForTimeout(2500);
+      await page.getByTestId('format-guide-key-sp').evaluate(el => el.scrollIntoView({ block: 'end' })); await page.waitForTimeout(2500);
       await page.screenshot({ path: 'scratchpad-verify/formatGuide-reprint.png' });
       await page.getByTestId('format-guide-legacy-card-WX22-020').click(); await page.waitForTimeout(1000);
       if (!await page.getByTestId('mayu-room-zoom').count()) ng.push('拡大しない');
