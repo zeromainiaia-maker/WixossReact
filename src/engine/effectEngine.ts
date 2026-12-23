@@ -5301,7 +5301,9 @@ export function divertRestrictedEnergyPlacements(
   if (colors.length === 0) return { state: after, diverted: [] };
   const had = new Set(before.energy);
   const diverted = after.energy.filter(n => !had.has(n)
-    && energyColorRestrictionBlocks(colors, (cardMap.get(n.split('#')[0]) ?? cardMap.get(n))?.Color));
+    // 🔴2026-12-23 ユーザー裁定（`O-609`・RULES `R-116`）＝色は**置く前**の領域のもの。旧＝番号で引いて印刷の色で見ていた。
+    //   `cardMap` は動く前の盤面の表。効果の途中で色が変わってから動いたものは `moved_card_refs`（動く直前の色）が持つ。
+    && energyColorRestrictionBlocks(colors, after.moved_card_refs?.[n]?.Color ?? cardOf(cardMap, n)?.Color));
   if (diverted.length === 0) return { state: after, diverted: [] };
   const gone = new Set(diverted);
   const ledger = after.energy_placed_this_turn;

@@ -351,7 +351,7 @@ export async function resolvePendingSigniBattleFor(
       // 宣言色の制限（守る側のエナを縛るのはアタック側の場・アタック側のエナを縛るのは守る側の場）。
       const opEnergyColorLimits = collectOppEnergyColorRestrictions(myS, effectsMap);
       const myEnergyColorLimits = collectOppEnergyColorRestrictions(opS, effectsMap);
-      const colorOfBR = (n: string | undefined) => (battleCardMap.get((n ?? '').split('#')[0]) ?? battleCardMap.get(n ?? ''))?.Color;
+      const colorOfBR = (n: string | undefined) => (battleCardMap.get(n ?? '') ?? battleCardMap.get((n ?? '').split('#')[0]))?.Color;   // 置く前（場）の色＝RULES `R-116`
       // O-58: アタッカー自身のバニッシュを置換してトラッシュへ移ったカード。
       // victim の ON_BANISH / ON_LEAVE_FIELD funnel とは分離し、代替カード側のトリガーだけを後段で収集する。
       const attackerSubstituteTrashedAcce: string[] = [];

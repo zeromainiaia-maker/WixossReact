@@ -2060,8 +2060,9 @@ export function allZoneTrapGrantOf(state: PlayerState, effectsMap?: Map<string, 
  */
 export function trapIconEffectOf(cardNum: string, ctx: ExecCtx): CardEffect | null {
   const cd = cardOf(ctx.cardMap, cardNum);
-  const effs = cd?.effects?.length ? cd.effects : cd ? parseCardEffects(cd) : [];
-  const native = effs.find(e => e.effectType === 'TRAP_ICON');
+  // 🆕2026-12-23（報告 26044bca）＝効果データは `liveEffectsOf` の1本（effectsMap → card.effects → 原文の読み直し）。
+  //   旧＝effectsMap を見ない＝カードに効果を載せていない経路では原文の読み直しになり、手書きの定義が効かなかった。
+  const native = liveEffectsOf(ctx, cardNum).find(e => e.effectType === 'TRAP_ICON');
   if (native) return native;
   const grant = allZoneTrapGrantOf(ctx.ownerState, ctx.effectsMap);
   if (!grant) return null;
@@ -2472,7 +2473,9 @@ export function fieldCandidatesByOwner(
 // owner:'any' で選ばれた1枚が「どちらの場のシグニか」を判定する。どちらにも無ければ opponent 扱い
 // （従来の素通し挙動と同じ側へ倒す＝呼び出し側の zoneIdx 探索が空振りして no-op になる）。
 export function sideOfFieldCard(cardNum: string, ctx: ExecCtx): Owner {
-  return fieldSigniStacks(ctx.ownerState).some(st => st?.at(-1) === cardNum) ? 'self' : 'opponent';
+  // 🆕2026-12-23＝ルリグも見る（「センタールリグかシグニ１体を対象とし」`WX20-026` のバーストは自分のルリグも選べる）。
+  return fieldSigniStacks(ctx.ownerState).some(st => st?.at(-1) === cardNum)
+    || lrigZoneTops(ctx.ownerState.field).includes(cardNum) ? 'self' : 'opponent';
 }
 
 /** 🆕2026-12-04＝`fieldCandidates` の「【K】を持つ」の材料（`state` の相手・手番・効果データ）。 */

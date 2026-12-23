@@ -566,7 +566,7 @@ export function execStubPart2(
       const noopCTP: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
       return needsInteraction(addLog(ctx, 'パワーをコピーするシグニを選択'), {
         type: 'SELECT_TARGET', candidates: allFieldCTP, count: 1, optional: false,
-        targetScope: 'self_field', thenAction: noopCTP as EffectAction,
+        targetScope: 'both_field', thenAction: noopCTP as EffectAction,
         continuation: contCTP as EffectAction,
       });
     }

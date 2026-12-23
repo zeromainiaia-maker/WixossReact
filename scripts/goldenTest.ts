@@ -92740,7 +92740,7 @@ test('§5.3 O-524: 場が満杯なら「場に出す」カードは元の領域�
     source: { type: 'TRASH_CARD', owner: 'self', count: 1, upToCount: false, filter: { cardType: 'シグニ' } } } as EffectAction, c1);
   eq((r1.ownerState as PlayerState).trash.includes(revive), true, '🔴場が満杯なのにトラッシュから消えた');
   eq(zones(r1.ownerState as PlayerState).length, before1, '🔴カード総数が減った（消滅）');
-  ok(r1.logs.some(l => l.includes('空きシグニゾーンなし')), '置けなかったことはログに残す');
+  ok(r1.logs.some(l => l.includes('空きシグニゾーン')), '置けなかったことはログに残す');
   // ② デッキから
   const top = fresh();
   const c2 = mkCtx({ signi: full, deckTop: [top] }, {});
@@ -94543,6 +94543,8 @@ test('§5.6 C-8 CPU の対話応答（純関数）：損得の分かる選択は
   eq(targetIntentOf({ type: 'BANISH' }), 'harm', 'バニッシュを害と見ていない');
   eq(targetIntentOf({ type: 'POWER_MODIFY', delta: -3000 }), 'harm', 'マイナス修正を害と見ていない');
   eq(targetIntentOf({ type: 'POWER_MODIFY', delta: 2000 }), 'benefit', 'プラス修正を得と見ていない');
+  eq(targetIntentOf({ type: 'GRANT_KEYWORD', keyword: 'アタックできない' } as never), 'harm', '🔴アタックできない の付与を得と見ている');
+  eq(targetIntentOf({ type: 'GRANT_KEYWORD', keyword: 'ランサー' } as never), 'benefit', 'ランサーの付与を得と見ていない');
   eq(targetIntentOf({ type: 'SOMETHING_ELSE' }), 'unknown', '分からない型を決めつけた');
   const sel = (thenAction: object, candidates: string[], optional = false, count = 1) =>
     pickCpuTargets({ type: 'SELECT_TARGET', candidates, count, optional, targetScope: 'SINGLE', thenAction } as never, ctx);
@@ -106642,6 +106644,107 @@ test('2026-12-14 WXK09-037: 対戦相手が宣言した色はこのシグニご�
   ok((src('src/screens/battle/controller/ruleChecks.ts').match(/divertRestrictedEnergyPlacements\(removed/g) ?? []).length === 2, '🔴ルール処理（パワー0・【常】のバニッシュ）');
   ok(src('src/screens/battle/phaseEntry.ts').includes('divertRestrictedEnergyPlacements(beforeCharge'), '🔴エナフェイズ開始のエナチャージ');
   ok(src('src/screens/battle/controller/performGrow.ts').includes('divertRestrictedEnergyPlacements(beforeFirstGrowCharge'), '🔴グロウ時のエナチャージ');
+}));
+
+test('O-609 WXK09-037: エナゾーンに置かれるカードの色は置く前の領域で見る（WX05-005 と同時・2026-12-23 ユーザー裁定）', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const baseCards = [...new Map([...m.values()].map(c => [c.CardNum, c])).values()];
+  const em = new InstanceMap(effectsMap as Map<string, CardEffect[]>);
+  const W = baseCards.find(c => c.Type === 'シグニ' && c.Color === '白' && c.Level === '1')!.CardNum + '#7';
+  const H = 'WXK09-037#1';
+  const diverted = (lrig: string, declared: string, from: 'hand' | 'field'): number => {
+    const before = { ...mkState({}), hand: from === 'hand' ? [W] : [], energy: [],
+      field: { ...mkState({}).field, lrig: [lrig], signi: [from === 'field' ? [W] : null, null, null] } } as PlayerState;
+    const after = { ...before, hand: [], energy: [W], field: { ...before.field, signi: [null, null, null] } } as PlayerState;
+    const holder = { ...mkState({ signi: [H, null, null] }), opp_declared_color_by_source: { [H]: declared } } as PlayerState;
+    const cm = buildBattleCardMapO550({ bs: { host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', host_state: before, guest_state: holder } as unknown as BattleStateRow, baseCards, cardMap: new Map(baseCards.map(c => [c.CardNum, c])), effectsMap: em });
+    return divertRestrictedEnergyPlacements(before, after, holder, em, cm).diverted.length;
+  };
+  for (const from of ['field', 'hand'] as const) {
+    eq(diverted('WX05-005#L', '黒', from), 0, `🔴${from}: 宣言＝黒なら、黒になっている元が白のシグニはエナに置ける`);
+    eq(diverted('WX05-005#L', '白', from), 1, `🔴${from}: 宣言＝白なら、黒になっているので代わりにトラッシュ`);
+    eq(diverted('WD01-001#L', '黒', from), 1, `反転 ${from}: WX05-005 がいなければ白のまま＝トラッシュ`);
+    eq(diverted('WD01-001#L', '白', from), 0, `反転 ${from}: 白のまま＝置ける`);
+  }
+  const rsb = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
+  ok(/colorOfBR[^\n]*battleCardMap\.get\(n \?\? ''\) \?\?/.test(rsb), '🔴バトルのバニッシュも個体の色を先に見る');
+}));
+
+test('「シグニ１体を対象とし」は両方の場から選べる（報告 26044bca の確認で見つけた・旧＝付与・ダウンは相手の場だけ）', () => withSavedCursor(() => {
+  const any = l2Vanilla('1');
+  const cls = (k: string) => [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes(k)).map(c => c.CardNum);
+  const walk = (a: unknown, t: string): EffectAction[] => !a || typeof a !== 'object' ? []
+    : [...((a as { type?: string }).type === t ? [a as EffectAction] : []), ...Object.values(a).flatMap(x => walk(x, t))];
+  const cases: [string, string, string[]][] = [
+    ['WX21-015-E2', 'GRANT_KEYWORD', cls('地獣')], ['WX21-015-E3', 'GRANT_KEYWORD', cls('空獣')],
+    ['WXDi-P11-032-E1', 'GRANT_KEYWORD', any], ['WX20-026-BURST', 'DOWN', any],
+    ['WX20-062-TRAP', 'GRANT_KEYWORD', ['WX15-035#1', 'WX15-035#2']],
+  ];
+  for (const [id, type, pool] of cases) {
+    const [mine, opp] = pool;
+    const node = walk((effectsMap.get(id.replace(/-[^-]+$/, '')) as CardEffect[]).find(e => e.effectId === id)!.action, type)[0];
+    for (const pick of [mine, opp]) {
+      const ctx = { ...mkCtx({ signi: [mine, null, null] }, { signi: [opp, null, null] }, mine), cardMap: new InstanceMap(cardMap as Map<string, CardData>) } as ExecCtx;
+      const r = executeAction(node, ctx);
+      const p = r.done ? undefined : r.pending;
+      ok(p?.type === 'SELECT_TARGET' && p.candidates.includes(mine) && p.candidates.includes(opp) && p.targetScope === 'both_field', `🔴${id}: 両方の場が候補`);
+      const e = resumeSelectTarget([pick], p as Extract<typeof p, { type: 'SELECT_TARGET' }>, { ...ctx, ownerState: r.ownerState, otherState: r.otherState });
+      const [hit, miss] = pick === mine ? [e.ownerState, e.otherState] : [e.otherState, e.ownerState];
+      const n = (s: PlayerState) => type === 'DOWN' ? Number(!!s.field.signi_down?.[0]) : Object.values(s.keyword_grants ?? {}).flat().length;
+      eq(`${n(hit)}/${n(miss)}`, '1/0', `🔴${id}: 選んだ側のシグニにだけ効く`);
+    }
+  }
+  // センタールリグ（自分の側も）
+  {
+    const ctx = mkCtx({ lrig: ['WD01-001#1'] }, { lrig: ['WD01-001#2'] }, any[0]);
+    const r = executeAction(walk((effectsMap.get('WX20-026') as CardEffect[]).find(e => e.effectId === 'WX20-026-BURST')!.action, 'DOWN')[0], ctx);
+    const e = resumeSelectTarget(['WD01-001#1'], (r as Extract<typeof r, { done: false }>).pending as never, ctx);
+    eq(!!e.ownerState.field.lrig_down, true, '🔴自分のセンタールリグもダウンできる');
+  }
+  // 「すべてのシグニ」も両方の場
+  {
+    const col = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Color === '白').map(c => c.CardNum);
+    const ctx = mkCtx({ signi: [col[0], null, null] }, { signi: [col[1], null, null] }, 'WX10-052');
+    const r = runEffect(l2Eff('WX10-052-E3').action, ctx);
+    eq(`${r.ownerState.field.signi[0]}/${r.otherState.field.signi[0]}`, 'null/null', '🔴WX10-052-E3: 両方の場のシグニがトラッシュへ');
+  }
+  // 範囲の表示（画面の「自分または相手のシグニから」）
+  for (const [id, stub] of [['WX21-049-E1', 'CLASS_CHANGE'], ['WXDi-P02-079-E1', 'COPY_TARGET_POWER'], ['WDK09-015-E1', 'SIGNI_REPOSITION']]) {
+    const ctx = mkCtx({ signi: [any[0], any[1], null] }, { signi: [any[2], null, null] }, any[0]);
+    const r = executeAction(walk(l2Eff(id).action, 'STUB').find(x => (x as StubAction).id === stub)!, ctx);
+    eq(r.done ? '' : (r.pending as { targetScope?: string }).targetScope, 'both_field', `🔴${id}: 範囲の表示`);
+  }
+  // `WXDi-P06-007-E1`＝対象は手札を捨てる前に両方の場から決める
+  {
+    const blue = [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Color === '青').map(c => c.CardNum);
+    const ctx = mkCtx({ signi: [blue[0], null, null], hand: 4 }, { signi: [blue[1], null, null] }, 'WXDi-P06-007');
+    const act = (l2Eff('WXDi-P06-007-E1').action as { then: EffectAction }).then;
+    const r = executeAction(act, ctx);
+    ok(!r.done && r.pending.type === 'SELECT_TARGET' && r.pending.candidates.join() === [blue[0], blue[1]].join(), '🔴最初に青のシグニを選ぶ');
+    for (const pay of [true, false]) {
+      const e = l2Drive(executeAction(act, ctx), ctx, p => p.type === 'SELECT_TARGET' ? (p.candidates.includes(blue[1]) ? [blue[1]] : p.candidates.slice(0, p.count))
+        : p.type === 'CHOOSE' ? [(pay ? p.options[0] : p.options.at(-1)!).id] : undefined);
+      eq(`${e.ownerState.hand.length}/${(e.otherState.keyword_grants?.[blue[1]] ?? []).join()}`, pay ? '1/アサシン' : '4/', `🔴pay=${pay}`);
+    }
+  }
+}));
+
+test('場に出せなかったときは理由をログに残す（報告 cfa662f8・WX02-071 のトラッシュの【起】）', () => withSavedCursor(() => {
+  const self = 'WX02-071';
+  const play = (o: { full?: boolean; level?: string; block?: boolean }, answer: string[] = []): string => {
+    const lv1 = l2Vanilla('1');
+    const lrig = [...cardMap.values()].find(c => c.Type === 'ルリグ' && c.Level === (o.level ?? '4'))!.CardNum;
+    const ctx = mkCtx({ lrig: [lrig], signi: o.full ? [lv1[0], lv1[1], lv1[2]] : [null, null, null] }, {}, self);
+    ctx.ownerState = { ...ctx.ownerState, trash: [self], ...(o.block ? { blocked_actions: ['PLACE_SIGNI'] } : {}) } as PlayerState;
+    const r = executeAction({ type: 'ADD_TO_FIELD', owner: 'self', source: { type: 'TRASH_CARD', owner: 'self', count: 1, upToCount: false, filter: { cardType: 'シグニ' } } } as EffectAction, { ...ctx, lrigLimitSelf: o.level ? 99 : 3 });
+    if (r.done) return r.logs.join('|');
+    return resumeSelectTarget(answer, r.pending as never, { ...ctx, lrigLimitSelf: o.level ? 99 : 3, logs: [] }).logs.join('|');
+  };
+  const name = cardMap.get(self)!.CardName;
+  ok(play({ full: true }).includes(`空きシグニゾーンがないため${name}を場に出せない`), `🔴場が埋まっている: ${play({ full: true })}`);
+  ok(play({ level: '0' }).includes(`センタールリグのレベルを超えるため${name}を場に出せない`), `🔴レベル超過: ${play({ level: '0' })}`);
+  ok(play({ block: true }).includes(`${name}を場に出せない`), '🔴効果で場に出せない');
+  eq(play({ level: '4' }), '場に出さなかった', '出せるのに選ばなかったとき');
 }));
 
 test('2026-12-14 WXK11-047-E3: 対戦相手のすべてのシグニは場を離れる共通の処理でトラッシュへ（旧＝ゾーンを null にして【チャーム】・ダウンの印が残り、チアゾーンのシグニは残った）', () => withSavedCursor(() => {

@@ -71055,6 +71055,83 @@ scenarios.changedCardView = {
 };
 order.push('changedCardView');
 
+// ── 2026-12-23 報告 cfa662f8＝場が埋まった状態で《コードアンチ　デリー》のトラッシュの【起】を使うと、出せなかった理由がログに残る。
+const R972_BTN = /^(発動|発動する.*|支払う|支払って発動.*|決定.*|アタック|アタックする|シグニアタック|確認|OK)$/;
+const r972Buttons = page => page.locator('button:visible').evaluateAll(bs => bs.filter(b => !b.disabled).map(b => b.textContent.trim()).filter(Boolean));
+const delliTrashFull = (lrig, blocked) => ({
+  title: `場が埋まっているときのトラッシュの【起】（WX02-071・ルリグ ${lrig}＝${blocked ? 'リミットも超える＝選べない' : '選べる'}）＝場に出せなかった理由がログに残る`,
+  spec: {
+    hostSet: {
+      'field.lrig': [`${lrig}#dl0`], 'field.signi': [['WX03-047#dl1'], ['WX20-080#dl2'], ['WX03-048#dl3']], 'field.signi_down': [false, false, false],
+      'hand': [], 'energy': ['WX03-048#dl4', 'WX03-048#dl5'], 'trash': ['WX02-071#dl6'],
+      'actions_done': [], 'game_actions_done': [], 'field.check': null, 'pending_crashed_cards': [],
+    },
+    guestSet: { 'field.signi': [null, null, null], 'hand': [], 'field.check': null, 'pending_crashed_cards': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const opened = await v168OpenTrashCardActions(page, H);
+    const act = opened.items.find(i => i.label.startsWith('【起】'));
+    if (!act) return { pass: false, detail: `【起】が提示されない（${JSON.stringify(opened)}）` };
+    await H.clickTestId(act.tid);
+    let paid = 0, picked = false;
+    for (let s = 0; s < 20; s++) {
+      await page.waitForTimeout(600);
+      const st = await c9Query(page);
+      const log = st.logs.find(l => /空きシグニゾーンが?な/.test(l));
+      await page.screenshot({ path: `${SHOT}/delli-full-${blocked ? 'blocked-' : ''}${s}.png`, fullPage: true });
+      if (log) return { pass: st.host.trash.includes('WX02-071#dl6') && picked === !blocked, detail: `ログ＝${log}` };
+      let did = null;
+      if (paid < 2) did = await H.clickTestId(`trashact-energy-${paid++}`);
+      else did = await H.clickTestId('trashact-pay');
+      if (!did && paid >= 2) {
+        const ok = page.getByTestId('effect-pick-confirm');
+        if (await ok.count() && await ok.first().isEnabled()) { await ok.first().click(); did = '決定'; }
+        else if (!blocked && !picked) { did = await H.clickTestId('pick-0'); picked = !!did; }
+      }
+      H.log(`  delli[${s}] -> ${did ?? 'なし'} | ${JSON.stringify((await r972Buttons(page)).slice(0, 8))} logs=${JSON.stringify(st.logs.slice(-2))}`);
+    }
+    return { pass: false, detail: '🔴理由がログに出ない' };
+  },
+});
+scenarios.delliTrashFull = delliTrashFull('WD05-001', false);
+scenarios.delliTrashFullBlocked = delliTrashFull('WX03-012', true);
+// ── 2026-12-23＝《中罠　ハニーガール》の【トラップ】「《超罠　ハニトラ》１体を対象とし」＝両方の場から選べる（範囲の表示も）。
+scenarios.honeyTrapBothFields = {
+  title: 'WX15-035 のアタックで WX20-062 の【トラップ】＝自分・相手どちらのハニトラも選べる',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WX15-002#ht0'], 'field.signi': [['WX15-035#ht1'], ['WX15-035#ht2'], null], 'field.signi_down': [false, false, false],
+      'field.signi_traps': ['WX20-062#ht3', null, null], 'hand': [], 'energy': [], 'keyword_grants': {},
+      'actions_done': [], 'game_actions_done': [], 'field.check': null, 'pending_crashed_cards': [],
+    },
+    guestSet: { 'field.signi': [['WX15-035#ht5'], null, null], 'field.signi_traps': [null, null, null], 'hand': [], 'keyword_grants': {}, 'field.check': null, 'pending_crashed_cards': [] },
+    top: { active: 'host', turn_phase: 'ATTACK_SIGNI', turn_count: 3 },
+  },
+  async drive(page, H) {
+    await H.closeModals?.();
+    for (let s = 0; s < 24; s++) {
+      await page.waitForTimeout(600);
+      const st = await c9Query(page);
+      const text = await page.locator('body').innerText();
+      const buttons = await r972Buttons(page);
+      await page.screenshot({ path: `${SHOT}/honey-both-${s}.png`, fullPage: true });
+      const picks = await page.locator('[data-testid^="pick-"]:visible').count();
+      if (picks >= 2) {
+        return { pass: picks === 3 && /自分または相手のシグニから/.test(text), detail: `候補${picks}枚（正 3）・範囲の表示=${/自分または相手のシグニから/.test(text)}` };
+      }
+      let did = null;
+      const go = buttons.find(b => R972_BTN.test(b));
+      if (go) { await page.getByRole('button', { name: go, exact: true }).last().click().catch(() => {}); did = go; }
+      else did = await H.clickTestId('my-signi-zone-0');
+      H.log(`  honey[${s}] -> ${did ?? 'なし'} | ${JSON.stringify(buttons.slice(0, 10))} logs=${JSON.stringify(st.logs.slice(-2))}`);
+    }
+    return { pass: false, detail: '🔴トラップの対象選択が出ない' };
+  },
+};
+order.push('delliTrashFull', 'delliTrashFullBlocked', 'honeyTrapBothFields');
+
 // 🔴**`lingeringZoneWX10051`＝発動中の効果欄が「どのゾーンか」を画面の見た目の位置で出す**（BUGFIXES 第555バッチ）。
 //   WX10-051《クローズ・ゾーン》で相手のゾーン1（添字0）を指定 → 欄に「相手の右のシグニゾーン」（相手の場は左右が反転して並ぶ）
 //   → 相手のターンの開始で昇格しても残る → そのターンが終わって自分のターンに戻ったら消える。

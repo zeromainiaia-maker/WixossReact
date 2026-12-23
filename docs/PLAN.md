@@ -15,8 +15,8 @@
 |---|---|
 | 🔥**次に取るもの** | 🆕**レガシーのアーツを1枚ずつ確認（ユーザー指示 2026-12-04）**＝WD01〜WD23・WDA・WX01〜WX22・PR・SP の 308枚を確認済み（台帳 [CARD_REVIEW.md](./CARD_REVIEW.md)）・**残り0枚**（PR-433 の「このターン使える許可」は `O-586`）＝🏁**レガシーのアーツは完了**。🆕🏁**レガシーのレベル1〜3のシグニ 1,020枚も 2026-12-05 に完了**（台帳 CARD_REVIEW.md「シグニ レベル1〜3」・BUG 3枚＝直した系統2つ＝クラッシュを断っても／ライフ0でも「代わりにトラッシュ＋ライフ補充」が残り、後の相手のアタックのクラッシュまで置き換えた（`WX20-043`・`WD06-009`）／「バニッシュしたシグニと同じパワー」が印刷値（`WX17-046`）・実機不要）。🆕🏁**レガシーのレベル4・5のシグニ 353枚も 2026-12-05 に完了**（台帳 CARD_REVIEW.md「シグニ レベル4・5」・BUG 18枚＝直した系統11＝「それぞれレベルの異なるN枚」がそろわなくても一部を戻して「そうした場合」まで起きた（公式FAQ `WX17-028`・RULES `R-77`・旧 `O-530` の「部分実行」を改めた）／【トラップアイコン】：の表記を見ていない／`levelLteLastProcessed` の参照なしが絞り込みなし／感染状態はアップしない（`WX19-077`・新機構・RULES `R-78`）ほか7枚・実機 `V-335` PASS）。🆕🏁**レガシーのレゾナ 46枚も 2026-12-05 に完了**（台帳 CARD_REVIEW.md「レゾナ」・BUG 13枚＝直した系統8つ＝能力を失ったシグニの【常】の封じが効き続けた（全カード共通）／出現条件を無視して出すレゾナが配置の関所を通っていない／ルリグデッキへ戻す2経路が付随物を残す／バニッシュ時だけの置換が離れ方を問わず効く／無色のシグニの扱い（`WX14-017`）／エナ以外を白にする（`WX08-005`）／各アタックステップに一度（`WX13-005A`）／「次の…メインフェイズ終了時まで」のリミット（`WXDi-P16-047`・公式FAQ）・実機 `V-332`〜`V-334` PASS・`O-588` は同日ユーザー裁定＝「次の…メインフェイズの間」はメインフェイズの終わりで切れる（RULES `R-76`））。🆕🏁**レガシーのルリグ 448枚も 2026-12-05 に完了**（台帳 CARD_REVIEW.md「ルリグ」・BUG 9枚＝直した系統7つ＝体数の上限が効果の配置に効いていない／体数超過のルール処理（`WX07-006` の公式FAQ・RULES `R-75`）／`WX12-008` は相手が選ぶ／下のルリグの【自】が全タイミングで誘発（`WX21-003`）／キーを名前で指す条件（`WX22-014`）／キーが場に出たときの【自】（`PR-466`）／「好きな数」の `pickUpTo`・相手の手札を見るログ・ライフ並べ替えのログ・実機 `V-328`〜`V-331` PASS）。🆕**レガシーのスペル 222枚も 2026-12-05 に完了**（台帳 CARD_REVIEW.md「スペル」・直した系統5つ＝スペル解決の保護／ライフをトラッシュに置く≠クラッシュ／「次のターンの間」／一括でデッキに戻すシャッフルの記録／「見る」の札名を共有ログに出さない・実機 `V-324`〜`V-326` PASS・解釈待ちだった `O-587` は同日ユーザー裁定＝「バトルによって」と書いていない「バニッシュしたとき」は効果でも誘発（RULES `R-74`・実機 `V-327`）で閉じた）。🆕**`O-586`（PR-433 の「このターン、ルリグデッキにあるかのように使用してもよい」）は 2026-12-05 に機構を作って閉じた**（実機 `v319BorrowedArts` PASS）。🆕2026-12-05＝§5.3 の `O-577`・`O-579`・`O-581`・`O-584` を閉じ、実機 `V-320`〜`V-323` も PASS（§5.3・§5.1 とも在庫0）。（旧：§5.0〜§5.4・§5.6 とも在庫0）＝新しい在庫は追加カードの取り込み（CLAUDE.md の手順）か、`selfplay:inv`／`synth:decks` の被覆走査、または今回のような「種別を絞った照合」から出る |
 | 📊**進捗3計器** | Sheet1 要対応 **1 / 863**／台帳 残 OPEN **0**／census 高シグナル **2 / BASELINE 2**（3→2 に下げた） |
-| 📦**在庫** | 機構 `O-nn` **2**＋索引H **1**（`O-609`）＋索引I **0**／実機 `V-nn` **0**（`V-320`〜`V-335` は 2026-12-05 PASS・`V-336` は 2026-12-07 PASS）／未監査カード **0 / 6,219** |
-| 🔧**ゲート** | `npm run gates` 全緑（golden **5093**・2026-12-23 色を指定して探す効果＝[BUGFIXES.md](./BUGFIXES.md) 先頭）｜実機 `colorSearchTama`・`colorSearchPlain` PASS（2026-12-23）｜実機 `r967HaienDiscardOrder` PASS（2026-12-23）｜実機 `node scripts/verifyOpenMatch.mjs` PASS（2026-12-22）｜実機 `r955ZoomEverywhere`・`r954PickZoom`・`r953ZoneSides`・`v291ChooseOrderAndLabels` PASS（2026-12-22）｜実機 `r952TrapHeaderZones`・`r952SearchNone`・`r952FishingModes` PASS（2026-12-22）｜実機 `o607PowerZeroDestModal`・`o606ContLrigLoss`・`o606ContLrigLossNoAngel` PASS（2026-12-22）｜実機 `o605LrigGained`・`o605LrigGainedLost`・`v14AttackFieldTrash*` 3本・`v65PayGate*` 2本 PASS（2026-12-22）｜実機 `o604SigniLostAttackBan`・`o604LrigLostAttackBan`・`o604LrigRestrictionStays` PASS（2026-12-22）｜実機 `abilityMarks` PASS（2026-12-22）｜実機 `o603TwoTargetsBeforeResolve` PASS（2026-12-21）｜実機 `o602SpellTargetBeforeCutin` PASS（2026-12-21）｜実機 `iconLabelsSetting`・`battleSettings`・`o600RearrangeFront`・`o600RearrangeControl`・`o598DamagedNoCrash`・`shootSoulBadges`・`girippon1221` PASS（2026-12-21）｜実機 `cardFuriganaSearch` PASS（2026-12-21）｜実機 `mainPhaseSkipConfirm`・`deckCreateFormatCenter` PASS（2026-12-20）｜実機 `signiLimitCost3` PASS（2026-12-20）｜実機 `oppCharmVisible` PASS（2026-12-20）｜実機 `boardStateMarks1219`・`cheerZoneAttack` PASS（2026-12-19）｜実機 `logLongLineWraps`・`freeZoneBondLiverTokens` PASS（2026-12-15）｜実機 `v215DeclareAllCards*`・`o306DeclaredNameServantZeroSwept` PASS（2026-12-15）｜実機 `keyAttackPhaseLow`／`keyAttackPhaseHigh`／`keyCutinTrashesKey`／`b65KeyTrash*` PASS（2026-12-12）｜実機 `bugSpellCutinUsedShown*`・`refreshNotice*` PASS（2026-12-08）｜実機 `v316`〜`v319` PASS（2026-12-05）｜実機 `v305*`〜`v308Innocence` 6本 PASS（反転確認あり） |
+| 📦**在庫** | 機構 `O-nn` **2**＋索引H **0**＋索引I **1**（`O-610`）／実機 `V-nn` **0**（`V-320`〜`V-335` は 2026-12-05 PASS・`V-336` は 2026-12-07 PASS）／未監査カード **0 / 6,219** |
+| 🔧**ゲート** | `npm run gates` 全緑（golden **5096**・2026-12-23 v0.972＝[BUGFIXES.md](./BUGFIXES.md) 先頭）｜実機 `delliTrashFull`・`delliTrashFullBlocked`・`honeyTrapBothFields` PASS（2026-12-23）｜実機 `colorSearchTama`・`colorSearchPlain` PASS（2026-12-23）｜実機 `r967HaienDiscardOrder` PASS（2026-12-23）｜実機 `node scripts/verifyOpenMatch.mjs` PASS（2026-12-22）｜実機 `r955ZoomEverywhere`・`r954PickZoom`・`r953ZoneSides`・`v291ChooseOrderAndLabels` PASS（2026-12-22）｜実機 `r952TrapHeaderZones`・`r952SearchNone`・`r952FishingModes` PASS（2026-12-22）｜実機 `o607PowerZeroDestModal`・`o606ContLrigLoss`・`o606ContLrigLossNoAngel` PASS（2026-12-22）｜実機 `o605LrigGained`・`o605LrigGainedLost`・`v14AttackFieldTrash*` 3本・`v65PayGate*` 2本 PASS（2026-12-22）｜実機 `o604SigniLostAttackBan`・`o604LrigLostAttackBan`・`o604LrigRestrictionStays` PASS（2026-12-22）｜実機 `abilityMarks` PASS（2026-12-22）｜実機 `o603TwoTargetsBeforeResolve` PASS（2026-12-21）｜実機 `o602SpellTargetBeforeCutin` PASS（2026-12-21）｜実機 `iconLabelsSetting`・`battleSettings`・`o600RearrangeFront`・`o600RearrangeControl`・`o598DamagedNoCrash`・`shootSoulBadges`・`girippon1221` PASS（2026-12-21）｜実機 `cardFuriganaSearch` PASS（2026-12-21）｜実機 `mainPhaseSkipConfirm`・`deckCreateFormatCenter` PASS（2026-12-20）｜実機 `signiLimitCost3` PASS（2026-12-20）｜実機 `oppCharmVisible` PASS（2026-12-20）｜実機 `boardStateMarks1219`・`cheerZoneAttack` PASS（2026-12-19）｜実機 `logLongLineWraps`・`freeZoneBondLiverTokens` PASS（2026-12-15）｜実機 `v215DeclareAllCards*`・`o306DeclaredNameServantZeroSwept` PASS（2026-12-15）｜実機 `keyAttackPhaseLow`／`keyAttackPhaseHigh`／`keyCutinTrashesKey`／`b65KeyTrash*` PASS（2026-12-12）｜実機 `bugSpellCutinUsedShown*`・`refreshNotice*` PASS（2026-12-08）｜実機 `v316`〜`v319` PASS（2026-12-05）｜実機 `v305*`〜`v308Innocence` 6本 PASS（反転確認あり） |
 | 🔑**この回の芯** | ①**「複雑な効果が多い種別」を絞って照合すると、全カード監査で通った札からも11件出た**（レベル4ルリグ）②バトルのバニッシュが耐性を一度も見ていなかった（`isBattleBanishImmune`）③効果でチェックゾーンに置いた札がライフクラッシュとして処理されていた（`check_by_effect`）④イノセンスは `engine/innocence.ts`＝使った時点の公開領域の【常】と、相手の効果が残したものだけを止める |
 
 ## 2. 作業の流れ（1巡の定義）
@@ -160,7 +160,7 @@ node C:/Users/zerom/.claude-shared/notify-mail.mjs --check                      
 | 順 | キュー | 残 | 中身 | 測り直すコマンド |
 |---|---|---|---|---|
 | **①** | **§5.1 実機 `V-nn`** | **0** | `src/screens/` を触った回・機構を足した回の返済先 | §5.1 の表 |
-| **②** | **§5.3 機構 worklist `O-nn`** | **2**（＋索引H 1・索引I 0） | 新しい型・評価器・engine が要るもの | §5.3 の索引 |
+| **②** | **§5.3 機構 worklist `O-nn`** | **2**（＋索引H 0・索引I 1） | 新しい型・評価器・engine が要るもの | §5.3 の索引 |
 | **③** | **§5.0 実装キュー** | **0** | triage で BUG と確定した未修正の効果 | `node scripts/archive/semanticAuditBugList.mjs` |
 | **④** | 🆕**§5.6 CPU 完成度 `C-nn`** | **0** | **プレイ駆動の発見器**＝CPU が撃たない機構＝未検査な向き | §5.6.2 の表 |
 | **④b** | 🆕**§5.7 CPU の強さ `S-nn`** | **1**（`S-36`＝ユーザーの指示待ち） | 探索＋評価のゲーム AI（対戦中に LLM は呼ばない） | §5.7.1 の表 |
@@ -170,7 +170,7 @@ node C:/Users/zerom/.claude-shared/notify-mail.mjs --check                      
 | — | §5.4 構造混線 | **0** | 新しく見つけたときだけ足す | — |
 
 **取る順**＝①実機（寝かせるほど切り分けが高くつく）→ ②機構（索引の並び順）→ ③実装キュー（機構不要の候補だけ）→ ④CPU 完成度 → ④b CPU の強さ → ⑤意味照合（①〜④b が空のとき）。
-🔥**2026-12-03 現在は ①〜⑤ すべて 0**（索引H は `O-609` の1件・④b は指示待ちの1件だけ）。⚠**「フラグ0＝正しい」ではない**（計器が見ていないだけ）＝
+🔥**2026-12-03 現在は ①〜⑤ すべて 0**（索引I は `O-610` の1件・④b は指示待ちの1件だけ）。⚠**「フラグ0＝正しい」ではない**（計器が見ていないだけ）＝
   次の一手は**新しい発見器を作るか、ユーザーの設計判断**（CPU をさらに強くする方向・作戦データの入力・リリース作業）。作業中に見つけた engine/parser のバグは**その場で直す**（既定）か、新機構が要るなら §5.3 へ `O-nn` で登録する（§2 の1巡と同じ）。
 索引 H（カード原文の解釈待ち）はユーザーの判断が出るまで取らない。§5.6.2b は**裁定済み**＝残件0。
 
@@ -323,17 +323,9 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 **書き方**＝表の行の下に、項目ごとに「カード・原文・いまの実装の読み・読みA/B・コーパスで試したこととその結果」。
 **裁定済みのルール解釈は [RULES.md](./RULES.md) §2（`R-nn`）が正本**＝同じ問いを再登録しない（直近＝`O-572` イノセンス＝公式 FAQ どおり `src/engine/innocence.ts`）。
 
-| ID | 何が決まらないか | 母集団 |
-|---|---|---|
-| `O-609` | `WXK09-037-E3` の色の制限は、カードの色をエナゾーンに置く前と置いた後のどちらで見るか | 1枚（領域で色が変わるカードと同時に出たときだけ） |
+🏁**残0**。
 
-**`O-609`**（2026-12-23）
-- カード＝`WXK09-037` 【常】「対戦相手のエナゾーンに（宣言された色を持たず無色ではない）カードが置かれる場合、代わりにトラッシュに置かれる」。相手のルリグが `WX05-005`（エナゾーン以外のシグニは黒）のとき、元が白のシグニは置く前＝黒・置いた後＝白。
-- いまの実装＝**経路で違う**。エナフェイズのチャージは置く前の色（`performEnergyCharge.ts` の `color`）／バニッシュ・効果・グロウ・コストは印刷の色（`divertRestrictedEnergyPlacements`・`resolveSigniBattle.ts` の `colorOfBR`）。
-- 読みA＝置く前の色（黒と宣言したら置ける・白と宣言したら置けない）／読みB＝置いた後の色（逆）。
-- 試したこと＝公式FAQ `WXK09-037`（2件）・`WX05-005` に答えが無い。`WX14-032` の「公開領域から動かしたカードは動かす前」は、動かした後に参照するときの話で、置き換えの判定には書かれていない。
-
-裁定済み＝`O-602`（2026-12-21・公式FAQ 2本をユーザーが提示＝対象はカットインの前に選ぶ・RULES `R-105`・`R-106`・v0.939）・`O-600`（2026-12-21 ユーザー裁定＝ゾーンを動かす効果のうち「配置」には掛ける・入れ替えと相手のシグニを動かすときは掛けない・RULES `R-102`・v0.931）・`O-590`（2026-12-14 ユーザー裁定＝手札0枚でも払える・RULES `R-85`）・`O-588`（2026-12-05 ユーザー裁定＝読みA・RULES `R-76`）・`O-587`（2026-12-05 ユーザー裁定＝RULES `R-74`）・`O-575`・`O-576`・`O-578`・`O-580`・`O-583`・`O-585`（RULES `R-62`・`R-63`・`R-64`・`R-65`・`R-70`・`R-71`＝`O-585` は 2026-12-04 ユーザー指定の参考記事が引く公式FAQで裁定・実装済み）
+裁定済み＝`O-609`（2026-12-23 ユーザー裁定＝エナゾーンに置く前の色・RULES `R-116`・v0.972）・`O-602`（2026-12-21・公式FAQ 2本をユーザーが提示＝対象はカットインの前に選ぶ・RULES `R-105`・`R-106`・v0.939）・`O-600`（2026-12-21 ユーザー裁定＝ゾーンを動かす効果のうち「配置」には掛ける・入れ替えと相手のシグニを動かすときは掛けない・RULES `R-102`・v0.931）・`O-590`（2026-12-14 ユーザー裁定＝手札0枚でも払える・RULES `R-85`）・`O-588`（2026-12-05 ユーザー裁定＝読みA・RULES `R-76`）・`O-587`（2026-12-05 ユーザー裁定＝RULES `R-74`）・`O-575`・`O-576`・`O-578`・`O-580`・`O-583`・`O-585`（RULES `R-62`・`R-63`・`R-64`・`R-65`・`R-70`・`R-71`＝`O-585` は 2026-12-04 ユーザー指定の参考記事が引く公式FAQで裁定・実装済み）
 
 #### 索引 I. 見つけたが直していないもの（作業の範囲外で見つけた疑い）
 
@@ -341,7 +333,13 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 
 | ID | 何が無いか | 母集団 | 規模 |
 |---|---|---|---|
-（なし）
+| `O-610` | 「アタックしているシグニ１体を対象とし」の【トラップ】を、自分のアタックで発動したときに自分のシグニを対象にできない | 2枚 | S |
+
+**`O-610`**（2026-12-23・v0.972 の全数確認で見つけた）
+- `WX16-029`・`WX17-044` の【トラップアイコン】は持ち主を書いていないが、JSON は `SELECT_TARGET_ONLY{owner:'opponent', isAttacking}` と `NEGATE_ATTACK{owner:'opponent'}`。自分の `WX15-035` のアタックで発動すると候補が無く何も起きない。
+- 影響＝選べても、払って自分のアタックのダメージを止めるだけ（任意）。手札を捨てること自体を目的に使う場合だけ差が出る。
+- まだ確かめていないこと＝`WX16-029` は「**あなたに**ダメージを与えない」なので、自分のシグニを選んだときに対戦相手へのダメージまで止めてはいけない（`no_damage_current_signi_attack` は受け手を区別しない）。
+- 取り方＝parser の該当2文型を `owner:'any'` にし、`execNegateAttack` の `any` を「アタック中のシグニがいる側」で決め、`no_damage_current_signi_attack` に受け手を持たせる。
 
 🏁クローズ済み＝`O-608`（2026-12-23・v0.97・RULES `R-112`・`R-114`）／`O-606`・`O-607`（2026-12-22・v0.951・RULES `R-107`・`R-108`）／`O-605`（2026-12-22・v0.95・RULES `R-107`）／`O-604`（2026-12-22・v0.949・RULES `R-107`）／`O-603`（2026-12-21・v0.940・対戦相手のシグニを2回対象にする17効果は先に全部選ぶ。ほかの形は前の処理が後ろの候補を変えない＝順に選ぶまま。`WXEX2-54-E2` も同じ判断＝＜遊具＞の下にカードを重ねるカードが無い・RULES `R-104`）／`O-601`（2026-12-21・v0.938）／クローズ済み＝`O-591`（2026-12-21・v0.932・ユーザー指示で測り直し＝「ウサ軸」default 対 `legacy-cross` 96戦で組 6-32-10・残ライフ差 -0.02 [-0.55, +0.51]＝差は無く、前回の -0.54 は再現しない＝偶然。ウサ軸は手札上限が一度も起きずエナチャージも1戦4回ほどで `crossPairKeep` の効く場面が少ない・クロスの効果の発動は既定のほうが多い（5.0 対 3.0／戦）＝[BUGFIXES](./BUGFIXES.md) 先頭）・`O-598`・`O-599`（2026-12-21・v0.930・クラッシュを防がれても「ダメージを受けたとき」が誘発／《ギロッポン》の正面に置くのにコストが要れば払わずに別のゾーン＝[BUGFIXES](./BUGFIXES.md) 先頭）・`O-600`（同日・索引H でユーザー裁定・v0.931）・`O-595`（2026-12-16・v0.899・レベル以外の数の宣言を数字の入力に）・`O-594`（2026-12-16・v0.886・誤表記カード8枚の訂正箇所＝ユーザーが文面を提供）・`O-589`（2026-12-14・v0.853・同じ id の STUB ハンドラが2つのファイルにある7組＝[BUGFIXES](./BUGFIXES.md)「O-589」）。
 
@@ -575,7 +573,7 @@ CODEX_HOME="C:/Users/zerom/.codex-work" node scripts/semanticAuditRunCodex.mjs -
 
 - **2026-12-03 時点**（レガシーのレベル4ルリグの照合・`O-564`〜`O-574`・v0.772）
   - 📊**進捗3計器**＝Sheet1 要対応 **1 / 863**｜意味照合 段2 台帳 残 OPEN **0**｜census 高シグナル **2 / BASELINE 2**
-  - 📦**在庫**＝機構 worklist **2**（索引H **1**・索引I **0**）｜実機 `V-nn` **0**｜実装キュー **0**｜未監査カード **0 / 6,219**｜CPU の強さ **1**（`S-36` 指示待ち）｜リリース作業 **1**（[RELEASE.md](./RELEASE.md)）
+  - 📦**在庫**＝機構 worklist **2**（索引H **0**・索引I **1**）｜実機 `V-nn` **0**｜実装キュー **0**｜未監査カード **0 / 6,219**｜CPU の強さ **1**（`S-36` 指示待ち）｜リリース作業 **1**（[RELEASE.md](./RELEASE.md)）
   - 🔧**ゲート**＝`npm run gates` 全緑（golden **4642**）｜実機 `v305*`〜`v308Innocence` 6本 PASS
   - 🧱**`BattleScreen.tsx`**＝**4,423行**
 

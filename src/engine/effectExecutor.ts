@@ -3546,6 +3546,11 @@ function execPowerMultiply(a: import('../types/effects').PowerMultiplyAction, ct
 
 function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
   const tgt = a.target;
+  // 🆕2026-12-23＝「無色ではない**すべてのシグニ**をトラッシュに置く」（`WX10-052-E3`）は両方の場。旧＝相手の場だけ。
+  if (tgt.type === 'SIGNI' && tgt.owner === 'any' && tgt.count === 'ALL') {
+    return executeAction({ type: 'SEQUENCE', steps: (['opponent', 'self'] as Owner[]).map(owner =>
+      ({ ...a, target: { ...tgt, owner } } as TrashAction as EffectAction)) } as SequenceAction, ctx);
+  }
   const state = ownerState(tgt.owner, ctx);
 
   if (tgt.type === 'LIFE_CLOTH_CARD') {
@@ -3899,7 +3904,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
     // ⚠候補式は `zoneTargetCandidates` の `ENERGY_CARD` 分岐と同一（宣言側と揃える）。
     if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
     if (a.fixedCardNums) cands = cands.filter(n => a.fixedCardNums!.includes(n));
-    const scope: TargetScope = tgt.owner === 'self' ? 'self_energy' : 'opp_energy';
+    const scope: TargetScope = tgt.owner === 'any' ? 'both_energy' : tgt.owner === 'self' ? 'self_energy' : 'opp_energy';
     function applyTrashEnergy(selected: string[], c: ExecCtx): ExecCtx {
       const s = ownerState(tgt.owner, c);
       // PREVENT_ZONE_MOVE_BY_OPP: 相手効果でエナをトラッシュに移動させない（動的計算版 + AUTO設置フラグ）
@@ -5671,7 +5676,9 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
     const state = ownerState(tgtOwner, ctx);
     if (state.deck.length === 0) return done(ctx);
     // 空きゾーンがなければスキップ
-    if (!state.field.signi.some(z => !z || z.length === 0)) return done(ctx);
+    if (!state.field.signi.some(z => !z || z.length === 0)) {
+      return done(addLog(ctx, `空きシグニゾーンがないため${logCardLabel(ctx, state.deck[0], 'デッキの一番上のカード')}を場に出せない`));
+    }
     const cardNum = state.deck[0];
     // 配置制限（「シグニをN体までしか場に出せない」）。⚠ゾーン選択UI／任意選択を出す**前**に弾く。
     {
@@ -6152,7 +6159,9 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
   // 「対戦相手のルリグとシグニを合計N体まで」。GRANT_KEYWORD と同じ複合対象型を
   // DOWN でも消費する。従来は SIGNI 候補だけへ落ち、ルリグを選べない silent no-op だった。
   if (a.target.type === 'CENTER_LRIG_OR_SIGNI') {
-    const tgtOwner: Owner = a.target.owner === 'any' ? 'opponent' : a.target.owner as Owner;
+    // 🆕2026-12-23＝どちらの場とも書いていなければ**両方の場**が候補（`WX20-026` のバースト。旧＝相手の場だけ）。
+    const sidesDN: Owner[] = a.target.owner === 'any' ? ['self', 'opponent'] : [a.target.owner as Owner];
+    const cands = sidesDN.flatMap(tgtOwner => {
     const state = ownerState(tgtOwner, ctx);
     let lrigTop = state.field.lrig.at(-1);
     let signis = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers,
@@ -6174,12 +6183,13 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
       }
       signis = signis.filter(n => !protectedNums.has(n));
     }
-    const cands = [...(lrigTop ? [lrigTop] : []), ...signis];
+    return [...(lrigTop ? [lrigTop] : []), ...signis];
+    });
     if (cands.length === 0) return done(ctx);
     // ⚠**枚数は `resolveCountRef`**（同関数の主経路と揃える）＝`resolveNum` は `{$ref}` を問答無用で 0 にするので
     //   動的枚数が**黙って0体ダウン**に化ける。golden の「C2 $refトリップワイヤ」がこの差分を検出した。
     const count = a.target.count === 'ALL' ? cands.length : resolveCountRef(a.target.count, ctx, a.target.countFromZone);
-    const scope: TargetScope = tgtOwner === 'self' ? 'self_field' : 'opp_field';
+    const scope: TargetScope = a.target.owner === 'any' ? 'both_field' : a.target.owner === 'self' ? 'self_field' : 'opp_field';
     if (a.target.count === 'ALL') {
       let cur = ctx;
       for (const num of cands) {
@@ -6941,6 +6951,29 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
     if (fwApplied) {
       return done(addLog(fwCtx, `${tgt.owner === 'self' ? 'あなた' : '対戦相手'}のシグニは【${keywordDisplayLabel(a.keyword)}】を得る（後から場に出たシグニにも）`));
     }
+  }
+  // 🆕2026-12-23＝「シグニ１体を対象とし」（どちらの場とも書いていない）は**両方の場**が候補。
+  //   🔴旧＝相手の場だけを候補にしていた（`WX21-015`・`WXDi-P11-032`・`WXK07-028` などで自分のシグニを選べなかった）。
+  if (a.keyword !== CHEER_GIRL && tgt.owner === 'any' && tgt.type === 'SIGNI') {
+    const both = fieldCandidatesByOwner('any', resolveDynamicFilter(
+      tgt.filter, ctx.ownerState, ctx.cardMap, ctx.otherState,
+      ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums,
+    ), ctx);
+    const blocked = new Set(ctx.otherAbilityGainProtectedNums ?? []);
+    let anyCands = both.cands.filter(n => !(blocked.has(n) && sideOfFieldCard(n, ctx) === 'opponent'));
+    if (a.targetsStored) anyCands = anyCands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
+    if (a.fixedCardNums) anyCands = anyCands.filter(n => a.fixedCardNums!.includes(n));
+    if (anyCands.length === 0) return done(ctx);
+    if (a.targetsStored || a.fixedCardNums || tgt.count === 'ALL') {
+      let cur = ctx;
+      for (const n of anyCands) {
+        const r = applyDirectAction(a, n, cur);
+        cur = { ...cur, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs };
+      }
+      return done({ ...cur, lastProcessedCards: anyCands });
+    }
+    return selectOrInteract(anyCands, resolveNum(tgt.count), tgt.upToCount ?? false, both.scope, a, undefined, ctx, false,
+      { selectionConstraint: tgt.selectionConstraint });
   }
   const tgtOwner: Owner = tgt.owner === 'any' ? 'opponent' : tgt.owner as Owner;
   const state = ownerState(tgtOwner, ctx);
@@ -14359,6 +14392,26 @@ export function applyRefreshOnDone(
 
 // ===== インタラクション解決（UIから呼ばれる） =====
 
+/**
+ * 🆕2026-12-23（報告 cfa662f8）＝**場に出す選択で1枚も出さなかったときのログ**＝出せなかったならその理由を書く。
+ *   🔴旧＝無言＝《コードアンチ　デリー》のトラッシュの【起】を場が埋まった状態で使うと、何も起きずログも残らなかった。
+ *   ⚠非公開の札（手札・デッキ）は理由を書かない＝「出せる札が無かった」ことは相手が知らない情報。
+ */
+function notPlacedReason(place: AddToFieldAction, cands: string[], unplaceable: string[] | undefined, ctx: ExecCtx): string {
+  const owner: Owner = place.owner === 'opponent' ? 'opponent' : 'self';
+  const isPublic = cands.length > 0 && cands.every(n => logCardLabel(ctx, n, '') !== '');
+  if (!isPublic || !cands.every(n => unplaceable?.includes(n))) return '場に出さなかった';
+  const names = (ns: string[]) => [...new Set(ns.map(n => logCardLabel(ctx, n)))].join('・');
+  if ((ownerState(owner, ctx).blocked_actions ?? []).includes('PLACE_SIGNI')) return `自分の効果によってシグニを場に出せないため${names(cands)}を場に出せない`;
+  if (!ownerState(owner, ctx).field.signi.some(z => !z || z.length === 0)) return `空きシグニゾーンがないため${names(cands)}を場に出せない`;
+  const byReason = new Map<DeployBlockReason, string[]>();
+  for (const n of cands) {
+    const r = deployLimitBlockedFor(owner, n, ctx) ?? 'LIMIT_OVER';
+    byReason.set(r, [...(byReason.get(r) ?? []), n]);
+  }
+  return [...byReason].map(([r, ns]) => deployLimitLogMessage(r, names(ns))).join('／');
+}
+
 // SELECT_TARGET: selected[] export
 function resumeSelectTargetImpl(
   selected: string[],
@@ -14429,6 +14482,7 @@ function resumeSelectTargetImpl(
     };
     return execPlaceSigniOnField(placeAll, cur);
   }
+  if (pending.thenAction.type === 'ADD_TO_FIELD') cur = addLog(cur, notPlacedReason(pending.thenAction as AddToFieldAction, pending.candidates, pending.unplaceableCards, ctx));
   // 🆕2026-12-05 §5.3 `O-584`＝効果で複合条件のライズを出す途中の選択（下に置くシグニ・下に重ねる材料）。
   if (pending.thenAction.type === 'STUB' && (pending.thenAction as StubAction).id === 'INTERNAL_RISE_EFFECT_PLACE') {
     return resumeRiseEffectSelection(String((pending.thenAction as StubAction).value ?? '{}'), selected, cur);
@@ -14720,6 +14774,9 @@ function resumeSearchImpl(
   let cur: ExecCtx = pending.revealRemainder && !pending.revealLookOnly
     ? { ...ctx, publiclyRevealedCards: [...(ctx.publiclyRevealedCards ?? []), ...pending.revealRemainder.cards] }
     : ctx;
+  if (picked.length === 0 && pending.thenAction?.type === 'ADD_TO_FIELD' && !pending.handOrField && !pending.handOrEnergy) {
+    cur = addLog(cur, notPlacedReason(pending.thenAction as AddToFieldAction, pending.visibleCards, pending.unplaceableCards, cur));
+  }
   // §6.4 O-2: 公開元デッキ／残り札の行き先の持ち主。既定 'self'＝従来挙動（live の公開系は全件 self）。
   const dOwner: 'self' | 'opponent' = pending.deckOwner ?? 'self';
   const deckState = (c: ExecCtx) => ownerState(dOwner, c);

@@ -136,6 +136,8 @@ export function targetIntentOf(action: { type: string; delta?: unknown } | undef
     const d = Number(rec[k]);
     if (Number.isFinite(d) && d !== 0) return d < 0 ? 'harm' : 'benefit';
   }
+  // 🆕2026-12-23＝「アタックできない。」を与えるのは害（両方の場から選べる `WXDi-P11-032` で自分のシグニに付けない）。
+  if (action.type === 'GRANT_KEYWORD' && String(rec.keyword ?? '').startsWith('アタックできない')) return 'harm';
   if (HARMFUL_ACTIONS.has(action.type)) return 'harm';
   if (BENEFICIAL_ACTIONS.has(action.type)) return 'benefit';
   return 'unknown';

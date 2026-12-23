@@ -583,11 +583,11 @@ WX19-023-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_
 WX19-070-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX19-072-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX20-037-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
-WX20-062-TRAP	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
+WX20-062-TRAP	base/both	相S対象0: 付与[なし]→[アサシン] ; 相状態 ability_clock: なし → 2 ; 相状態 ability_stamps: なし → {"kw:keyword_grants:WX15-035:アサシン":2}
 WX20-074-E1	nofield/both	相S対象0: パワー-2000
 WX20-Re18-E2	base/both	相S丙: 相シグニ2(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S丙":{"power":1000,"level":1}}
 WX21-001-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
-WX21-015-E2	base/both	相S対象0: 付与[なし]→[ランサー] ; 相状態 ability_clock: なし → 2 ; 相状態 ability_stamps: なし → {"kw:keyword_grants:WX01-087:ランサー":2}
+WX21-015-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S対象0":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX21-015-E3	base/both	相S対象0: 付与[なし]→[バニッシュされない] ; 相状態 ability_clock: なし → 2 ; 相状態 ability_stamps: なし → {"kw:keyword_grants:WX01-088:バニッシュされない":2}
 WX21-043-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WX21-Re05-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
@@ -663,8 +663,8 @@ WXDi-P10-030-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 ente
 WXDi-P10-067-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P10-070-E2	nofield/both	相S対象0: パワー+2000
 WXDi-P11-007-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
-WXDi-P11-032-E1	base/both	相S対象0: 付与[なし]→[アサシン] ; 相状態 ability_clock: なし → 2 ; 相状態 ability_stamps: なし → {"kw:keyword_grants:WX01-076:アサシン":2}
-WXDi-P11-032-E2	base/both	相S対象0: 付与[なし]→[アサシン] ; 相状態 ability_clock: なし → 2 ; 相状態 ability_stamps: なし → {"kw:keyword_grants:WX01-076:アサシン":2}
+WXDi-P11-032-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S対象0":1,"相S対象1":1,"相S対象2":1,"WD01-001":1}
+WXDi-P11-032-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S対象0":1,"相S対象1":1,"相S対象2":1,"WD01-001":1}
 WXDi-P11-047-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P11-071-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P12-029-E1	base/both	相状態 ability_clock: なし → 8 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}

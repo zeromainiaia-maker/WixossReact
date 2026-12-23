@@ -8064,7 +8064,8 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 【起】《ゲーム１回》《青×0》：ターン終了時まで、このルリグは「【自】《ターン２回》：対戦相手のライフクロス１枚が
   //   クラッシュされたとき、カードを１枚引くか、対戦相手は手札を１枚捨てる。」を得る。
   // E1: 条件 CARDS_DRAWN_BY_EFFECT(self,gte,2) を CONDITIONAL でラップ（lrigブランチは eff.condition を評価しないため）。
-  //   「捨ててもよい」は CHOOSE（捨てる/捨てない）、捨てる選択肢は HAND_COUNT>=3 でゲート。
+  //   🆕2026-12-23＝「青のシグニ１体を対象とし」はどちらの場とも書いていない＝両方の場から、**手札を捨てる前に**対象を決める
+  //   （旧＝自分のシグニだけ・捨てたあとに選んでいた）。
   // E2: DRAW1＋エナチャージ1（DRAW 欠落を補完）。
   // E3: GRANT_EFFECT（thisCardOnly＝センタールリグ自身へ UNTIL_END_OF_TURN）で ON_OPP_LIFE_CRASHED twice_per_turn の
   //   CHOOSE（自ドロー / 相手ディスカード）を付与。collectは performLifeBurstResponse の oppCrashSources(lrig含む)で拾う。
@@ -8078,30 +8079,24 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
         type: 'CONDITIONAL',
         condition: { type: 'CARDS_DRAWN_BY_EFFECT', owner: 'self', operator: 'gte', value: 2 },
         then: {
-          type: 'CHOOSE',
-          choose_count: 1,
-          from_count: 2,
-          choices: [
+          type: 'SEQUENCE',
+          steps: [
+            { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: { type: 'SIGNI', owner: 'any', count: 1, filter: { cardType: 'シグニ', color: '青' }, explicitTarget: true }, abortIfNoCandidate: true },
+            { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' },
+            { type: 'STUB', id: 'OPTIONAL_COST', handDiscard: { count: 3 } },
             {
-              choiceId: 'c0',
-              label: '手札3枚を捨てて青のシグニ1体に【アサシン】を付与',
-              condition: { type: 'HAND_COUNT', owner: 'self', operator: 'gte', value: 3 },
-              action: {
-                type: 'SEQUENCE',
-                steps: [
-                  { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: 3 } },
-                  {
-                    type: 'GRANT_KEYWORD',
-                    target: { type: 'SIGNI', owner: 'self', count: 1, filter: { cardType: 'シグニ', color: '青' }, upToCount: false },
-                    keyword: 'アサシン',
-                    duration: 'UNTIL_END_OF_TURN',
-                  },
-                ],
+              type: 'CONDITIONAL',
+              condition: { type: 'PAID_ADDITIONAL_COST' },
+              then: {
+                type: 'GRANT_KEYWORD',
+                target: { type: 'SIGNI', owner: 'any', count: 1, filter: { cardType: 'シグニ', color: '青' }, explicitTarget: true },
+                keyword: 'アサシン',
+                duration: 'UNTIL_END_OF_TURN',
+                targetsStored: true,
               },
             },
-            { choiceId: 'c1', label: '何もしない', action: { type: 'SEQUENCE', steps: [] } },
           ],
-        } as ChooseAction,
+        } as SequenceAction,
       },
       duration: 'UNTIL_END_OF_TURN',
       mandatory: true,
@@ -11615,7 +11610,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WX17-071-TRAP","effectType":"TRAP_ICON","timing":["ON_TRAP_ACTIVATE"],"action":{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"WX17-071-TRAP-c1","label":"あなたのトラッシュから無色のカード1枚を手札に加える","action":{"type":"TRANSFER_TO_HAND","source":{"type":"TRASH_CARD","owner":"self","count":1,"upToCount":false,"filter":{"color":"無"}}}},{"choiceId":"WX17-071-TRAP-c2","label":"対戦相手の手札を見て無色のカード1枚を捨てさせる","action":{"type":"TRASH","target":{"type":"HAND_CARD","owner":"opponent","count":1,"filter":{"color":"無"},"actingPlayerSelects":true}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
   "WX20-062": [
-    {"effectId":"WX20-062-TRAP","effectType":"TRAP_ICON","timing":["ON_TRAP_ACTIVATE"],"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","cardNames":["超罠　ハニトラ"]},"upToCount":false},"keyword":"アサシン","duration":"UNTIL_END_OF_TURN"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"WX20-062-TRAP","effectType":"TRAP_ICON","timing":["ON_TRAP_ACTIVATE"],"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"any","count":1,"filter":{"cardType":"シグニ","cardNames":["超罠　ハニトラ"]},"upToCount":false},"keyword":"アサシン","duration":"UNTIL_END_OF_TURN"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
   "WX20-063": [
     {"effectId":"WX20-063-E3","effectType":"ACTIVATED","timing":["ATTACK_ARTS"],"cost":{"energy":[{"color":"青","count":0}]},"action":{"type":"CONDITIONAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardName":"Ｎｅ"}},"then":{"type":"SEQUENCE","steps":[{"type":"BANISH","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","cardName":"Ｎｅ"},"upToCount":false}},{"type":"BANISH","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","thisCardOnly":true}}},{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":"ALL","filter":{"cardType":"シグニ"}}}]}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},

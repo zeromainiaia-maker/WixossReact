@@ -239,7 +239,7 @@ export function execStubPart3(
     const changeClassStub: StubAction = { type: 'STUB', id: 'INTERNAL_APPLY_CLASS_CHANGE', value: newClass };
     return needsInteraction(addLog(ctx, `クラスを＜${newClass}＞に変更する対象を選択`), {
       type: 'SELECT_TARGET', candidates: allSigniCC, count: 1, optional: false,
-      targetScope: 'self_field', thenAction: changeClassStub as EffectAction,
+      targetScope: 'both_field', thenAction: changeClassStub as EffectAction,
     });
   }
   // INTERNAL_APPLY_CLASS_CHANGE: 選択シグニのクラスを変更
@@ -4375,7 +4375,7 @@ export function execStubPart3(
     const isOppSR = stub.owner === 'opponent';
     const isAllSR = stub.repositionAll === true && !isOppSR && !isAnySR;
     const targetStateSR = isOppSR ? ctx.otherState : ctx.ownerState;
-    const targetScopeSR: TargetScope = isOppSR ? 'opp_field' : 'self_field';
+    const targetScopeSR: TargetScope = isAnySR ? 'both_field' : isOppSR ? 'opp_field' : 'self_field';
     // 全シグニ配置替え: フィールドのシグニ全体をゾーン選択で入れ替える
     if (isAllSR) {
       const candsSRAll = ctx.ownerState.field.signi.flatMap(s => s && s.length > 0 ? [s[s.length - 1]] : []);
