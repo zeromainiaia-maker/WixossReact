@@ -70,6 +70,8 @@ export function useBattleSync({ roomId, onRoomDeleted }: {
   const lastCommitUpdatedAtRef = useRef('');
   /** 最後の書き込みが返った時刻（見張りの待ち時間はここから測る＝`ownCommitResyncDue`）。 */
   const lastCommitAtRef = useRef(0);
+  /** 書き込みが終わったら描き直す（通知が書き込みの応答より先に届くと、描き直しの切っ掛けが無く「届くまで待つ」が解けないため）。 */
+  const [, setCommitSettled] = useState(0);
   const persist = useMemo(() => ({
     ...persistRaw,
     commit: async (patch: Parameters<typeof persistRaw.commit>[0]) => {
@@ -83,6 +85,7 @@ export function useBattleSync({ roomId, onRoomDeleted }: {
         return res;
       } finally {
         pendingCommitsRef.current -= 1;
+        setCommitSettled(n => n + 1);
       }
     },
   // eslint-disable-next-line react-hooks/exhaustive-deps

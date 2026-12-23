@@ -70808,6 +70808,72 @@ scenarios.c9refreshturnenddiscard = {
 };
 order.push('c9refreshturnenddiscard');
 
+// ── 2026-12-23＝「このカードが手札からトラッシュに置かれたとき」（《幻蟲　§サクラエ§》）を、エンドフェイズの2つの捨て方で通す ──
+//   ①《幻水姫　ダイホウイカ》の「ターン終了時、手札を１枚捨てる」（効果） ②手札を6枚にする処理（公式FAQ `WXK10-077`＝同じ文言はこれでも発動する）。
+const sakuraeEndSpec = (field, hand) => ({
+  hostSet: {
+    'field.lrig': ['WD03-001#sk0'], 'field.signi': [field ? [field] : null, null, null], 'field.signi_down': [false, false, false],
+    'hand': hand, 'energy': ['WD03-009#sk1', 'WD03-009#sk2'], 'trash': [], 'actions_done': [], 'field.check': null, 'pending_crashed_cards': [],
+  },
+  guestSet: { 'field.lrig': ['WD01-001#sk3'], 'field.signi': [null, null, null], 'hand': ['WD01-013#sk4'], 'field.check': null, 'pending_crashed_cards': [] },
+  top: { active: 'host', turn_phase: 'ATTACK_LRIG', turn_count: 3 },
+});
+async function driveSakuraeEnd(page, H, { discards, pay, expectHand }) {
+  let picked = 0, discarded = false, summon = false; const done = [];
+  for (let s = 0; s < 45; s++) {
+    await page.waitForTimeout(600);
+    const st = await c9Query(page);
+    const buttons = await page.locator('button:visible').evaluateAll(bs => bs.filter(b => !b.disabled).map(b => b.textContent.trim()).filter(Boolean));
+    const onField = st.host.fieldSigni.flat().includes('WX17-042#sk');
+    const inTrash = st.host.trash.includes('WX17-042#sk');
+    if (st.turnCount > 3) {
+      const logs = st.logs.filter(l => /サクラエ|ダイホウイカ|手札上限|支払|手札を見/.test(l));
+      const paid = 2 - st.host.energy.length;
+      const ok = pay ? onField && !inTrash && paid === 1 : !onField && inTrash && paid === 0;
+      return { pass: ok && st.host.hand === expectHand, detail: `場=${onField} トラッシュ=${inTrash} 払った青=${paid} 手札=${st.host.hand}（正 ${expectHand}）／${logs.join(' → ')}` };
+    }
+    // 🔴反転＝捨てた直後に「ターン終了」を押しても、捨てた札が手札に戻らない（古い盤面での上書き）。
+    if (inTrash) discarded = true;
+    if (discarded && st.host.hand > expectHand) return { pass: false, detail: `🔴捨てた手札が戻った（手札=${st.host.hand}・直前の操作=${done.at(-1)}）` };
+    let did = null;
+    const click = async (loc, name) => { if (!did && await loc.count() && await loc.isVisible().catch(() => false) && await loc.isEnabled().catch(() => false)) { await loc.click().catch(() => {}); did = name; } };
+    const cell = page.getByTestId(`${discards > 1 ? 'enddiscard-hand' : 'pick'}-${picked}`).first();
+    if (picked < discards && await cell.count()) { await click(cell, 'pick' + picked); if (did) picked++; }
+    if (pay && !buttons.some(x => x.startsWith('発動する'))) await click(page.getByTestId('optcost-energy-0').first(), '青を選ぶ');
+    const names = [`${discards}枚捨てて終了`, ...(pay ? ['支払う', '発動する', '支払って発動', '使用する'] : ['スキップ', '発動しない', '支払わない']), 'このまま進む', '確認', '閉じる', '決定', 'OK', 'はい', 'エンドフェイズへ', 'ターン終了'];
+    for (const n of names) {
+      if (did) break;
+      const hit = buttons.find(b => b === n) ?? buttons.find(b => b.startsWith(n));
+      if (hit) await click(page.getByRole('button', { name: hit, exact: true }).last(), hit);
+    }
+    if (!did && pay && discarded && 2 - st.host.energy.length === 1) {
+      if (!summon && await page.getByTestId('pick-0').count()) { await click(page.getByTestId('pick-0').first(), '出すカード'); summon = !!did; }
+      else await click(page.getByTestId('zone-choice-1').first(), '中央のゾーン');
+    }
+    if (picked) await page.screenshot({ path: `${SHOT}/sakurae-${discards}-${pay}-${s}.png`, fullPage: true });
+    done.push(did);
+    H.log(`  sakurae[${s}] -> ${did ?? 'なし'} | ${st.turnPhase} hand=${st.host.hand} 場=${onField} トラッシュ=${inTrash} ボタン=${JSON.stringify(buttons.slice(0, 14))}`);
+  }
+  return { pass: false, detail: `🔴ターンが終わらない（${done.join(',')}）` };
+}
+const sakuraeFill = n => Array.from({ length: n }, (_, i) => `WD03-010#skf${i}`);
+scenarios.sakuraeDaihouikaEnd = {
+  title: 'WX12-020 のターン終了時に WX17-042 を捨てる→《青》を払って場に出す',
+  spec: sakuraeEndSpec('WX12-020#sk5', ['WX17-042#sk', ...sakuraeFill(2)]),
+  drive: (page, H) => driveSakuraeEnd(page, H, { discards: 1, pay: true, expectHand: 2 }),
+};
+scenarios.sakuraeDaihouikaEndDecline = {
+  title: 'WX12-020 のターン終了時に WX17-042 を捨てる→払わなければ場に出ない',
+  spec: sakuraeEndSpec('WX12-020#sk5', ['WX17-042#sk', ...sakuraeFill(2)]),
+  drive: (page, H) => driveSakuraeEnd(page, H, { discards: 1, pay: false, expectHand: 2 }),
+};
+scenarios.sakuraeHandLimitEnd = {
+  title: '手札を6枚にする処理で WX17-042 を捨てても発動する（公式FAQ WXK10-077）',
+  spec: sakuraeEndSpec(null, ['WX17-042#sk', ...sakuraeFill(7)]),
+  drive: (page, H) => driveSakuraeEnd(page, H, { discards: 2, pay: true, expectHand: 6 }),
+};
+order.push('sakuraeDaihouikaEnd', 'sakuraeDaihouikaEndDecline', 'sakuraeHandLimitEnd');
+
 // 🔴**`lingeringZoneWX10051`＝発動中の効果欄が「どのゾーンか」を画面の見た目の位置で出す**（BUGFIXES 第555バッチ）。
 //   WX10-051《クローズ・ゾーン》で相手のゾーン1（添字0）を指定 → 欄に「相手の右のシグニゾーン」（相手の場は左右が反転して並ぶ）
 //   → 相手のターンの開始で昇格しても残る → そのターンが終わって自分のターンに戻ったら消える。

@@ -134,6 +134,7 @@
 | R-107 | **「能力を持たないシグニ」＝テキスト欄が空で、ほかのカードの効果で何らかの能力を得ていないシグニ、または能力を失っているシグニ**（公式FAQ `PR-289`）。「【常】：アタックできない。」「【常】：バニッシュされない。」「【常】：〜の効果を受けない。」を**得た**シグニは能力を持つ。**能力を失うと得た能力も失い、「新たに得られない」間は得られない**（公式FAQ `WX11-038`）。「このターン、〜できない／されない」（得ると書かない）とパワーの増減は能力ではない（2026-12-22 ユーザー裁定） | 判定＝`isAbilityGrant`・`hasGainedAbility`（`grantedStore.ts`）／関門＝`enforceAbilityGainBlock`／能力ではない制限の印＝`notAbility`・`NON_ABILITY_STAMP`（`abilityStamps.ts`）／得た能力の置き場＝`granted_effects*`（ルリグが得たものはそのルリグが一番上でなくなれば失う＝`dropUnboundLrigGrants`・v0.95）／対戦相手の【常】によるセンタールリグの喪失＝盤面の写し `lrig_abilities_lost_cont`（`settleContinuousLrigLoss`・読み手は `centerLrigLoss`／`lrigStoreEffects`・v0.951） | 🔴→✅（v0.949） |
 | R-109 | **誘発したあとに能力元が場を離れても（能力を失っても）、その【自】は解決する**（公式英語FAQ v2「[Auto]」）。効果の処理中に誘発した【自】は、その効果を全部処理し終えてから、ターンプレイヤーの分を好きな順番で → 非ターンプレイヤーの分（EN Rule ver.9「Triggered ability」）。スペルの使用で誘発した分も同じ（`R-106`） | `handDiscardedMark`（捨てた瞬間の場）→ `collectMarkedHandDiscardTriggers`／`pushToStack`（`gathering`） | 🔴→✅（v0.967・`WD02-007`） |
 | R-110 | **「手札を１枚捨てたとき」は捨てた枚数分誘発する**。「N枚以上捨てたとき」は1回。《ターン１回》なら、どの札の分を発動するか選べる（公式FAQ `WXK09-038`・`WXK01-082`・`WXK02-080`・`WX24-P2-051`） | `collectHandDiscardTriggers`／`StackEntry.usageOnResolve` | 🔴→✅（v0.967） |
+| R-111 | **「このカードが手札からトラッシュに置かれたとき」は、効果・コストだけでなく、エンドフェイズに手札を6枚にする処理で捨てたときも発動する**（公式FAQ `WXK10-077`・`WX13-074`・`WX13-076`。エンドフェイズは「ターン終了時」の能力が先、手札の調整が後＝`WX12-020`） | `collectRuleHandDiscardTriggers`（`endDiscard.ts`・`cpuTurn.ts`） | ✅（2026-12-23 実機で確認） |
 
 ## 3. 別枠（カード効果側で見つかったもの）
 

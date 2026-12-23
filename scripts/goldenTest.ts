@@ -97376,6 +97376,7 @@ test('§5.1 V-247 CPU 起動ドライバ：盤面の更新で起動・実行中�
   ok(/if \(!cpuShouldAct\(fresh\) \|\| cpuWaitingForHuman\(fresh\)\) return;/.test(battle), '🔴見張りが人間の応答待ちで CPU を再実行する（二重行動）');
   ok(/if \(!sameBattleForCpu\(local, fresh\)\)/.test(battle), '🔴見張りが DB を読み直さずに再実行している（古い盤面で二重に動く）');
   // 最後の書き込みの通知が届くまで次の実行を始めない（機構デッキの通し対戦でアシストグロウが3戦とも二重に選ばれた）。
+  ok(/const loading = sessionLoading \|\| !ownCommitsArrived\(bs\);/.test(fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8')), '🔴手で押す操作が自分の書き込みの到着を待たない（古い盤面で上書きし、捨てた手札が戻る）');
   ok(/if \(!force && !lastCommitArrived\(\{/.test(battle), '🔴CPU が自分の書き込みの通知を待たずに次の実行を始める（古い盤面で同じ行動を二重に選ぶ）');
   // 判定は DB の updated_at（REST と Realtime の書式差を吸収する）
   ok(lastCommitArrived({ pendingCommits: 0, localUpdatedAt: '2026-09-17 08:00:01.5+00', lastCommitUpdatedAt: '2026-09-17T08:00:01.400000+00:00' }), '届いた行（後の updated_at）を「届いていない」と判定した');

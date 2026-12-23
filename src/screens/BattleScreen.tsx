@@ -213,9 +213,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   });
   // 試合セッション/構成レベル（読み込み・自/CPU デッキ・CPU 戦フラグ）
   const {
-    loading, setLoading, myDeckData, setMyDeckData,
+    loading: sessionLoading, setLoading, myDeckData, setMyDeckData,
     isCpuBattle, setIsCpuBattle, cpuDeckData, setCpuDeckData,
   } = useBattleSession();
+  // 🔴2026-12-23＝**自分の書き込みが手元に届くまでは「処理中」**＝手で押す操作も受け付けない。
+  //   旧＝自動処理だけが `ownCommitsArrived` を見ていた＝手札超過の2枚を捨てた直後に「ターン終了」を押すと、
+  //   捨てる前の盤面から書き込んで**捨てた2枚が手札に戻った**（実機 `sakuraeHandLimitEnd` で発見）。
+  const loading = sessionLoading || !ownCommitsArrived(bs);
   // ゲーム開始時セットアップ（マリガン選択＋アシストルリグ配置の中間状態）
   const { mulliganSelected, setMulliganSelected } = useGameStartSetup();
   // シグニ召喚ゾーン選択フロー
