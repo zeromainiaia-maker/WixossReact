@@ -1,4 +1,5 @@
 // エナゾーンACTIVATED（アクセカード）モーダル（ACCE_COST_REDUCTION 軽減つきコスト支払い）。BattleScreen.tsx から Stage 1 で抽出。
+import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardEffect } from '../../../types/effects';
@@ -23,7 +24,7 @@ interface EnergyActivatedModalProps {
 }
 
 export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
-  const { my, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
+  const { myArtsPayerCtx, my, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyPayPool, } = p.ctx;
   const { pendingEnergyActivated, setPendingEnergyActivated, selectedEnergyActivatedCost, setSelectedEnergyActivatedCost, executeEnergyActivated } = p;
   const cancel = () => {
     setPendingEnergyActivated(null);
@@ -65,11 +66,8 @@ export function EnergyActivatedModal(p: EnergyActivatedModalProps) {
               const canAfford = energyTotal === 0
                 ? true
                 : isEnergyPaymentSelectionValid({
+                  ...payerAffordFields(myArtsPayerCtx, my),
                   selectedEnergyNums: selectedNums, cards: battleCards, baseCost: costStr,
-                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
-                  colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs, extraColorMap: myEnergyExtraColors,
-                  banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                  wholeSubstitutes: myWholeEnergySubstitutes,
                 });
               return (
                 <>

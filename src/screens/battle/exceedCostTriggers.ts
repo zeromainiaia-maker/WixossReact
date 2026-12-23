@@ -1,3 +1,4 @@
+import { usageIdOf, usedCount } from '../../engine/usageKey';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import { getCardNum } from '../../engine/effectExecutor';
 import { liveAutoEffectsOf } from '../../engine/triggerCollect';
@@ -54,8 +55,8 @@ export function collectExceedCostTriggers(
       const turnOwner = eff.triggerCondition?.turnOwner;
       if (turnOwner === 'self' && !isActorTurn) continue;
       if (turnOwner === 'opponent' && isActorTurn) continue;
-      if (eff.usageLimit === 'once_per_turn' && (paid.actions_done?.includes(eff.effectId) || usedIds.includes(eff.effectId))) continue;
-      if (eff.usageLimit === 'once_per_turn') usedIds.push(eff.effectId);
+      if (eff.usageLimit === 'once_per_turn' && (usedCount(paid.actions_done, eff) > 0 || usedCount(usedIds, eff) > 0)) continue;
+      if (eff.usageLimit === 'once_per_turn') usedIds.push(usageIdOf(eff));
       entries.push({ id: generateUUID(), playerId: actorId, cardNum: top, effectId: eff.effectId,
         label: `${nameOf(top)}【自】エクシードコスト支払い時`, effect: eff });
     }

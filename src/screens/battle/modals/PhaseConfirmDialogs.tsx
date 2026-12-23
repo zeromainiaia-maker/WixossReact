@@ -1,4 +1,5 @@
 // フェイズ進行の小型確認ダイアログ群（エナチャージ/グロウ/UPKEEP/シグニアタック/強制攻撃警告/リムーブ封じ/ルリグアタック）。BattleScreen.tsx から Stage 1 で抽出。
+import { payerAffordFields } from '../artsUseGate';
 import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardData } from '../../../types';
@@ -36,7 +37,7 @@ interface PhaseConfirmDialogsProps {
 }
 
 export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
-  const { bs, my, op, isMyTurn, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
+  const { myArtsPayerCtx, bs, my, op, isMyTurn, battleCards, battleCardMap, effectsMap, myEnergyPayPool, } = p.ctx;
   const { showEnergySkipConfirm, setShowEnergySkipConfirm, showGrowSkipConfirm, setShowGrowSkipConfirm,
     showMainSkipConfirm, setShowMainSkipConfirm, showUpkeepPayConfirm, showSigniAttackSkipConfirm, setShowSigniAttackSkipConfirm,
     showMustAttackWarning, setShowMustAttackWarning, showRemoveBlockedWarn, setShowRemoveBlockedWarn,
@@ -119,11 +120,9 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
             <p style={{ color: C.textDimmer, fontSize: 12, margin: '0 0 12px' }}>
               {growCandidates
                 .filter(c => canAffordEnergyCostWithSubstitutes({
+                  ...payerAffordFields(myArtsPayerCtx, my),
                   poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards,
                   baseCost: applyGrowCostReduction(c.GrowCost, collectGrowCostReductions(my, op, isMyTurn, effectsMap, battleCardMap, c.CardNum)),
-                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
-                  colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                  wholeSubstitutes: myWholeEnergySubstitutes,
                 }))
                 .map(c => c.CardName)
                 .join('・')}

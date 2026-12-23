@@ -5863,6 +5863,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //     `grantedStoreWatchers` が `lrig_abilities_disabled` で落とすので、**自分で消してしまう**
   //     （原文は「失い、得る」＝得た側は残る）。読み手は `collectLrigAttackGuardedTriggers`（augmented effectsMap）。
   //   ⚠色条件は `CONDITIONAL{LRIG_COLOR}` で外に出す（赤でなければ何も起きない＝対象が取れない）。
+  "WXK08-003": [
+    // 🆕2026-12-23＝①「【ライズ】を無視して場に出す」（公式FAQ＝空きゾーンにだけ置ける・シグニの上には置けない）。同じ文言はこの1枚だけ。
+    {"effectId":"WXK08-003-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"黒","count":3},{"color":"無","count":1}],"costReplacement":[{"when":{"kind":"selfCenterLrigName","keyword":"ナナシ"},"mode":"reduce","cost":[{"color":"黒","count":2}]}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"ARTS_COST_REDUCTION_BY_CENTER_LRIG"},{"type":"CHOOSE","choose_count":2,"from_count":3,"choices":[{"choiceId":"c0","label":"選択肢1","action":{"type":"SEQUENCE","steps":[{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"TRASH_CARD","owner":"self","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}},"suppressOnPlay":true,"ignoreRise":true}]},"declareTarget":true},{"choiceId":"c1","label":"選択肢2","action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","level":{"max":3}},"upToCount":false}},"declareTarget":true},{"choiceId":"c2","label":"選択肢3","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"CONDITIONAL","condition":{"type":"OR","conditions":[{"type":"ARTS_USED_THIS_TURN","owner":"opponent"},{"type":"SPELL_USED_THIS_TURN","owner":"opponent"}]},"then":{"type":"TRASH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}}]},"declareTarget":true}],"upTo":true}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
+  ],
   "WXK08-002": [
     // 🆕2026-12-12＝①は「対象とし→基本レベルを１にする→レベル１のシグニとして場に出す」の順（旧＝場に出してから基本レベルを変えた＝
     //   レベル5の札はセンタールリグのレベルとリミットに弾かれて出せなかった）。配置の関所は `withPlacingCardLevelOverride` で上書きを読む。
@@ -6393,20 +6397,24 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WXK04-072-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"down_self":true},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","frontOfSelf":true,"powerRange":{"max":3000}},"upToCount":false}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
     {"effectId":"WXK04-072-E1b","effectType":"CONTINUOUS","activeCondition":{"type":"IS_SELF_ARMORED"},"action":{"type":"STUB","id":"MULTI_ZONE_ATTACK"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}
   ],
+  // 「正面に加えてその両隣にもアタック**する**」＝選ぶのではなく全部とバトルする（`value:'forced'`・公式FAQ `WXK04-070`）。
+  "WXK04-070": [
+    {"effectId":"WXK04-070-E1","effectType":"CONTINUOUS","activeCondition":{"type":"IS_SELF_ARMORED"},"action":{"type":"STUB","id":"MULTI_ZONE_ATTACK","value":"forced"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}
+  ],
   // §6.3 attack geometry: quoted temporary abilities are represented as runtime
   // keywords because GRANT_KEYWORD already has target selection and turn cleanup.
   "WX15-093": [
     {"effectId":"WX15-093-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"down_self":true},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"英知"},"upToCount":false},"keyword":"正面以外追加アタック","duration":"UNTIL_END_OF_TURN"},"duration":"UNTIL_END_OF_TURN","mandatory":false,"parseStatus":"MANUAL"}
   ],
-  // 「正面の1つ隣にも」なので、正面との択一である既存「側面アタック」とは別。
+  // 「正面の1つ隣にもアタックできる」＝正面の代わりに選ぶ行き先（公式FAQ `WX15-094`＝シグニがいなければ、そのアタックでは何も起こらない）。
   "WX15-094": [
-    {"effectId":"WX15-094-E1","effectType":"CONTINUOUS","activeCondition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"英知"},"minCount":3},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"正面隣追加アタック","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}
+    {"effectId":"WX15-094-E1","effectType":"CONTINUOUS","activeCondition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"英知"},"minCount":3},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"側面アタック","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}
   ],
   "WX15-095": [
-    {"effectId":"WX15-095-E1","effectType":"CONTINUOUS","activeCondition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"英知"},"minCount":3},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"正面隣追加アタック","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}
+    {"effectId":"WX15-095-E1","effectType":"CONTINUOUS","activeCondition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"英知"},"minCount":3},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"側面アタック","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}
   ],
   "WX15-096": [
-    {"effectId":"WX15-096-E1","effectType":"CONTINUOUS","activeCondition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"英知"},"minCount":3},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"正面隣追加アタック","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}
+    {"effectId":"WX15-096-E1","effectType":"CONTINUOUS","activeCondition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"英知"},"minCount":3},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"keyword":"側面アタック","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}
   ],
   "WXEX2-71": [
     {"effectId":"WXEX2-71-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"緑","count":0}]},"activeCondition":{"type":"EICHI_LEVEL_SUM","operator":"eq","value":5},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"英知","excludeSelf":true},"upToCount":false},"keyword":"正面以外追加アタック","duration":"UNTIL_END_OF_TURN"},"duration":"UNTIL_END_OF_TURN","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_turn"},
@@ -6501,7 +6509,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   （実効パワー＝表記1000＋3000×実効レベル なので Lv4=13000／Lv3=10000 とたまたま境界が合う）。
   //   **別の効果でパワーだけバフされるとレベル3でも発火する**過剰実行なので、実効レベルを見る
   //   `SELF_LEVEL_THRESHOLD` へ是正した（レベル5側の効果耐性 E4 は parser 側の後処理で新設）。
-  "WX20-Re18": [{"effectId":"WX20-Re18-E2","gainedByOwnContinuous":true,"effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self","condition":{"type":"SELF_LEVEL_THRESHOLD","operator":"gte","value":4},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","frontOfSelf":true},"upToCount":false}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}],
+  "WX20-Re18": [{"effectId":"WX20-Re18-E2","gainedByOwnContinuous":true,"effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self","condition":{"type":"SELF_LEVEL_THRESHOLD","operator":"gte","value":4},"action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","frontOfSelf":true},"upToCount":false}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+    // 🆕2026-12-23＝E4 は「…を**得る**」＝宣言名の変身（`WXK03-002`）を受けるかが場に出た順で決まる（公式FAQ）。
+    {"effectId":"WX20-Re18-E4","gainedByOwnContinuous":true,"effectType":"CONTINUOUS","duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL","activeCondition":{"type":"SELF_LEVEL_THRESHOLD","operator":"gte","value":5},"action":{"type":"GRANT_PROTECTION","fromAll":true,"sourceOwner":"opponent","duration":"PERMANENT"}}],
   "WX21-052": [{"effectId":"WX21-052-E1","effectType":"CONTINUOUS","action":{"type":"GRANT_FIELD_SIGNI_ABILITY","filter":{"cardType":"シグニ","cardClass":"天使"},"abilities":[{"effectId":"WX21-052-E1-G","effectType":"AUTO","timing":["ON_TURN_END"],"triggerScope":"any_opp","action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":2,"upToCount":true,"filter":{"cardType":"シグニ","powerRange":{"max":5000}}},"selfTrashCost":true},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}]},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],
   // O-50: E1 は parser の AUTO に戻した。隣接する既存 E3P/E3 の durable 定義は live と同値に揃えて維持する。
   "WX20-072": [{"effectId":"WX20-072-E3P","effectType":"CONTINUOUS","action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"acceHost":true,"cardName":"コードオーダーウェディング"}},"delta":1000},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},{"effectId":"WX20-072-E3","effectType":"CONTINUOUS","action":{"type":"GRANT_ACCE_HOST_ABILITY","filter":{"cardType":"シグニ","cardName":"コードオーダーウェディング"},"abilities":[{"effectId":"WX20-072-E3-G","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self","action":{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerLteSelf":true},"upToCount":false}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}]},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"}],

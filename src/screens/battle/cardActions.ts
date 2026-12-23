@@ -21,7 +21,7 @@ import { isHandSigniPlayBlockedByPower } from '../../engine/blockAction';
 import { cardLimitCost, signiLimitCost, zoneLimitCost } from '../../engine/signiLimitCost';
 import { declaredSigniOverride, meetsRestriction, type effectiveLrigClass } from './growLogic';
 import { planRiseSummon } from './riseSummon';
-import { hasIgnoreLrigRestriction, checkArtsUse, listBorrowedArts } from './artsUseGate';
+import { payerAffordFields, hasIgnoreLrigRestriction, checkArtsUse, listBorrowedArts } from './artsUseGate';
 import { checkSpellUse } from './spellUseGate';
 import { checkKeyPieceUse } from './keyPieceUseGate';
 import { listOffFieldActivatableEffects, offFieldActivateTiming, isEnergyAcceActivated } from './offFieldActivateGate';
@@ -49,14 +49,13 @@ import { centerLrigAttackBlock } from './lrigAttackGate';
 import { fmtDiscardFilterLabel, fmtHandDiscardSigniLabel } from './costs';
 import { fmtLrigDownCostLabel } from './lrigDownCost';
 import { listActivatableSeedEffects, listActivatableSigniEffects } from './signiActivateGate';
-import { sideAttackEmptyZoneDealsDamage } from './sideAttackDamage';
+import { additionalAttackZones, nonFrontAttackZones, offeredNonFrontZones } from './nonFrontAttack';
 import { signiAttackBanHandDiscardCost } from './signiAttackBan';
 
 /** 操作一覧を決める盤面の事実（画面が毎レンダーで組む）。 */
 export type CardActionCtx = Pick<BattleModalCtx,
   'loading' | 'isMyTurn' | 'bs' | 'my' | 'op' | 'battleCards' | 'battleCardMap' | 'effectsMap'
-  | 'myArtsPayerCtx' | 'myEnergyPayPool' | 'myEnaAllMulti' | 'myEnaMultiStripped' | 'myColorlessOverrides'
-  | 'myColorSubs' | 'myEnergyExtraColors' | 'myWholeEnergySubstitutes'> & {
+  | 'myArtsPayerCtx' | 'myEnergyPayPool'> & {
   /** 自己使用の判定に使う「付与前」の効果表（キーピースの `SELF_PLAY_RESTRICT`）。 */
   baseEffectsMap: BattleModalCtx['effectsMap'];
   effectivePowers: ReturnType<typeof buildEffectivePowers>;
@@ -324,7 +323,7 @@ export function energyCardActions(c: CardActionCtx, h: CardActionHandlers, cardN
 
 export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string): CardAction[] {
   if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
-  const { loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, baseEffectsMap, effectivePowers, myArtsPayerCtx, myEnergyPayPool, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, lrigClass, currentLrigLevel, fieldSigniTotal, lrigLimit, isSpellUseBlocked } = c;
+  const { loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, baseEffectsMap, effectivePowers, myArtsPayerCtx, myEnergyPayPool, lrigClass, currentLrigLevel, fieldSigniTotal, lrigLimit, isSpellUseBlocked } = c;
   const { setSelectedResonaPayment, setPendingResonaSummon, openSpellCast, setBetAmount, openArtsModal, openKeyModal } = h;
   if (loading) return [];
   const cardData = battleCardMap.get(cardNum);
@@ -388,11 +387,7 @@ export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, car
     // コスト支払い可能か（簡易チェック：エナで賄えるか）
     const costOk = canAffordEnergyCostWithSubstitutes({
       poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards, baseCost: cardData.Cost,
-      extraCosts: [], keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti,
-      stripped: myEnaMultiStripped, colorlessOverrides: myColorlessOverrides,
-      colorSubs: myColorSubs, extraColorMap: myEnergyExtraColors,
-      banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-      wholeSubstitutes: myWholeEnergySubstitutes,
+      extraCosts: [], ...payerAffordFields(myArtsPayerCtx, my),
     });
     if (canUse && condOk && costOk) {
       actions.push({
@@ -470,7 +465,7 @@ export interface FieldActionHandlers {
   handleEnergyChargeFromSigni: (zoneIndex: number) => unknown;
   handleFlipAttack: (attackZone: number, flipZones: number[]) => Promise<void>;
   handleLrigAttack: (slot?: LrigAttackSlot) => Promise<void>;
-  handleSigniAttack: (zoneIndex: number) => Promise<void>;
+  handleSigniAttack: (zoneIndex: number, extraOpZone?: number) => Promise<void>;
   handleSigniSideAttack: (zoneIndex: number, targetOpZone: number) => Promise<void>;
   /** チアゾーンのシグニのアタック先を選ぶ画面を開く。 */
   openCheerAttackTarget: () => void;
@@ -618,21 +613,18 @@ export function signiZoneActions(c: FieldActionCtx, h: FieldActionHandlers, rawZ
       return [{ label: `${atkLabel}：攻撃先を選ぶ`, color: C.danger, onClick: () => h.openCheerAttackTarget() }];
     }
     const actions: CardAction[] = [{ label: atkLabel, color: C.danger, onClick: () => handleSigniAttack(rawZoneIdx) }];
-    // 【側面アタック】（G077等）: 正面の1つ隣の相手シグニゾーンにアタックできる。
-    // 攻撃先は正面か側面を「選ぶ」（同時攻撃ではない）。空ゾーンは何も起きないため占有ゾーンのみ提示。
-    const hasSideAttack = (dynamicKeywords.my[topNum] ?? []).includes('側面アタック')
-      || (my.keyword_grants?.[topNum] ?? []).includes('側面アタック');
-    if (hasSideAttack) {
-      const frontOpZone = 2 - rawZoneIdx;
-      // WX16-021: このターン、空ゾーンへの側面アタックが「正面扱い」でダメージになるなら空ゾーンも提示する。
-      // ⚠解決側（resolvePendingSigniBattleFor）と**同じ関数**で判定すること。
-      const emptyZoneDamages = sideAttackEmptyZoneDealsDamage(my, topNum, battleCardMap);
-      for (const adj of [frontOpZone - 1, frontOpZone + 1]) {
-        if (adj < 0 || adj > 2) continue;
-        const adjTop = op.field.signi[adj]?.at(-1);
-        if (!adjTop && !emptyZoneDamages) continue; // 空ゾーンは提示しない（アタックしても何も起こらない）
-        const targetName = adjTop ? (battleCardMap.get(adjTop)?.CardName ?? adjTop) : '空きゾーン（ダメージ）';
-        actions.push({ label: `側面アタック→${targetName}`, color: '#b5651d', onClick: () => handleSigniSideAttack(rawZoneIdx, adj) });
+    // 正面以外へのアタック（列挙は CPU と同じ `nonFrontAttack.ts`）。⚠空のゾーンは何も起こらないので出さない（`WX16-021` でダメージになるなら出す）。
+    const geo = { my, op, effectsMap, cardMap: battleCardMap, grantedKeywords: dynamicKeywords.my[topNum] };
+    const zoneName = (z: number) => { const t = op.field.signi[z]?.at(-1); return t ? (battleCardMap.get(t)?.CardName ?? t) : '空きゾーン（ダメージ）'; };
+    // 行き先を選ぶ形（【側面アタック】・「正面以外の〜にもアタックできる」）＝正面の代わり。
+    for (const z of offeredNonFrontZones(nonFrontAttackZones(rawZoneIdx, topNum, geo), topNum, geo)) {
+      actions.push({ label: `側面アタック→${zoneName(z)}`, color: '#b5651d', onClick: () => handleSigniSideAttack(rawZoneIdx, z) });
+    }
+    // 正面に加えて隣1つにもアタックしてもよい（`WD20-009`）。
+    const additional = additionalAttackZones(rawZoneIdx, topNum, geo);
+    if (additional.kind === 'optional') {
+      for (const z of offeredNonFrontZones(additional.zones, topNum, geo)) {
+        actions.push({ label: `正面＋隣にアタック→${zoneName(z)}`, color: '#b5651d', onClick: () => handleSigniAttack(rawZoneIdx, z) });
       }
     }
     // WXDi-P05-069: フリップアタック（ロビンフッド対象）

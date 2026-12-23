@@ -5,11 +5,11 @@ import type {
   EncoreCostSpec, TargetFilter,
   Condition, WholeEnergyCostSubstituteSpec,
 } from '../../types/effects';
-import { LRIG_ALL_NAMES_SENTINEL, checkActiveCondition, evalConditionForContinuous } from '../../engine/effectEngine';
+import { LRIG_ALL_NAMES_SENTINEL, evalConditionForContinuous } from '../../engine/effectEngine';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
 import { canSatisfyDiscardGroups, matchSelectionGroups, fieldCandidates, matchesFilter, satisfiesSelectionConstraint, canAddToSelection, splitColors } from '../../engine/execUtils';
 import { toHalfWidth } from './battleUtils';
-import { acAll } from '../../engine/effectConditions';
+import { hasPrintedMultiEna, resolveEnaMulti, type EnaMultiStrip } from '../../engine/enaMulti';
 
 /** WX15-067: 使用宣言中に選んだ相手ウィルス数を、このスペルだけのコストへ適用する。 */
 export function applyMeltFactPreUseCost(cardNum: string, cost: string, virusRemovalByZone?: number[]): string {
@@ -1445,13 +1445,8 @@ export function isEnaMultiStripped(
   isOpponentTurn: boolean,
   effectsMap: Map<string, CardEffect[]>,
   cardMap: Map<string, CardData>,
-): boolean {
-  const hasStripEffect = (cardNum: string) => (effectsMap.get(cardNum) ?? effectsMap.get(getCardNum(cardNum)) ?? []).some(e =>
-    e.effectType === 'CONTINUOUS' && e.action?.type === 'STUB' &&
-    (e.action as { id?: string }).id === 'STRIP_OPP_ENA_MULTI_ENA' &&
-    (!acAll(e) || checkActiveCondition(acAll(e)!, opponent, payer, isOpponentTurn, cardMap, cardNum)));
-  return opponent.field.signi.some(stack => { const top = stack?.at(-1); return !!top && hasStripEffect(top); })
-    || (!!opponent.field.lrig.at(-1) && hasStripEffect(opponent.field.lrig.at(-1)!));
+): EnaMultiStrip {
+  return resolveEnaMulti(payer, opponent, !isOpponentTurn, effectsMap, cardMap).stripped;
 }
 
 /**
@@ -1467,7 +1462,7 @@ export function paidEnergyColorsOf(
   cards: CardData[],
   keywordGrants?: Record<string, string[]>,
   allMulti?: boolean,
-  stripped?: boolean,
+  stripped?: EnaMultiStrip,
   /** 盤面のカード表＝別のカードになった・色が変わったエナの、いまの色（2026-12-23）。 */
   boardCards?: Map<string, CardData>,
 ): string[][] {
@@ -1478,22 +1473,10 @@ export function paidEnergyColorsOf(
       : splitColors((boardCards?.get(num) ?? cards.find(c => c.CardNum === getCardNum(num)))?.Color));
 }
 
-export function isMultiEna(cardNum: string, cards: CardData[], keywordGrants?: Record<string, string[]>, allMulti?: boolean, stripped?: boolean): boolean {
-  if (stripped) return false;
+export function isMultiEna(cardNum: string, cards: CardData[], keywordGrants?: Record<string, string[]>, allMulti?: boolean, stripped?: EnaMultiStrip): boolean {
+  if (stripped) return stripped !== true && stripped.has(cardNum);
   if (allMulti) return true;
-  const card = cards.find(c => c.CardNum === getCardNum(cardNum));
-  if (card) {
-    if (card.effects?.some(e =>
-      e.effectType === 'CONTINUOUS' &&
-      e.action.type === 'GRANT_KEYWORD' &&
-      (e.action as { keyword: string }).keyword === 'マルチエナ' &&
-      (e.action as { target: { count: unknown } }).target?.count !== 'ALL'
-    )) return true;
-    // effects.json 未登録カード用フォールバック：
-    // 「【常】：【マルチエナ】」形式（サーバント系）を EffectText から直接検出
-    // WX01-027のような「【常】：あなたの〜は【マルチエナ】を持つ」は「：あ」で始まるため非一致
-    if (card.EffectText?.includes('：【マルチエナ】')) return true;
-  }
+  if (hasPrintedMultiEna(cards.find(c => c.CardNum === getCardNum(cardNum)))) return true;
   return keywordGrants?.[cardNum]?.includes('マルチエナ') ?? false;
 }
 
@@ -1527,7 +1510,7 @@ export function canAffordGrowCost(
   growCost: string,
   keywordGrants?: Record<string, string[]>,
   allMulti?: boolean,
-  stripped?: boolean,                 // 相手効果によるマルチエナ喪失（印字・付与とも無効）
+  stripped?: EnaMultiStrip,                 // 相手効果によるマルチエナ喪失（印字・付与とも無効）
   colorlessOverrides?: string[],
   colorSubs?: { from: string[]; to: string }[],
   extraColorMap?: Map<string, string>,
@@ -1712,7 +1695,7 @@ export function canAffordWithExtraCost(
   extraCosts: { color: string; count: number }[],
   keywordGrants?: Record<string, string[]>,
   allMulti?: boolean,
-  stripped?: boolean,
+  stripped?: EnaMultiStrip,
   colorlessOverrides?: string[],
   colorSubs?: { from: string[]; to: string }[],
   extraColorMap?: Map<string, string>,
@@ -1776,7 +1759,7 @@ interface EnergyCostAffordanceContext {
   extraCosts?: { color: string; count: number }[];
   keywordGrants?: Record<string, string[]>;
   allMulti?: boolean;
-  stripped?: boolean;
+  stripped?: EnaMultiStrip;
   colorlessOverrides?: string[];
   colorSubs?: { from: string[]; to: string }[];
   extraColorMap?: Map<string, string>;
@@ -1860,7 +1843,7 @@ export function isEnergyPaymentSelectionValid(p: {
   extraCosts?: { color: string; count: number }[];
   keywordGrants?: Record<string, string[]>;
   allMulti?: boolean;
-  stripped?: boolean;
+  stripped?: EnaMultiStrip;
   colorlessOverrides?: string[];
   colorSubs?: { from: string[]; to: string }[];
   extraColorMap?: Map<string, string>;
@@ -1928,6 +1911,10 @@ export function findCounterSpellMaxCost(action: import('../../types/effects').Ef
       const r = findCounterSpellMaxCost(step);
       if (r !== undefined) return r;
     }
+  }
+  if (action.type === 'CONDITIONAL') {
+    const c = action as import('../../types/effects').ConditionalAction;
+    return findCounterSpellMaxCost(c.then) ?? (c.else ? findCounterSpellMaxCost(c.else) : undefined);
   }
   if (action.type === 'CHOOSE') {
     for (const choice of (action as import('../../types/effects').ChooseAction).choices) {

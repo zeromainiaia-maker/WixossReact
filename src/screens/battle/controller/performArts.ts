@@ -1,3 +1,4 @@
+import { withCostDiscardTriggers } from '../costDiscardTriggers';
 import { payEncoreZones } from '../encoreCost';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
@@ -69,7 +70,7 @@ export const performArts = async (
     blockedSelf: Set<string>;
     /** §5.3 `O-117`＝支払ったエナの色記録（`paidEnergyColorsOf`）に要る。スペル経路の `p` と同じ2値。 */
     enaAllMulti: boolean;
-    enaMultiStripped: boolean;
+    enaMultiStripped: import('../../../engine/enaMulti').EnaMultiStrip;
     /** 🆕§5.7 `S-5c` 第2段＝ゾーンモーダルを閉じる合図（画面のみ）。 */
     closeZoneModal?: () => void;
     effectivePowers?: Map<string, number>;
@@ -219,7 +220,7 @@ export const performArts = async (
       const afterGuestAr = actorIsHost ? opAfterUse : paidWithUseCost;
       const bdAr = ctx.collectBoardDiff(afterHostAr, afterGuestAr, {
         causeOwnerId: p.actorId, causeSourceCardNum: instanceId,
-        fieldTrashCostCards: useCostTrashedSigni,
+        fieldTrashCostCards: useCostTrashedSigni, handDiscardCostCards: discardNums,
       });
       paidWithUseCost = actorIsHost ? bdAr.hostState : bdAr.guestState;
       useCostLeaveEntries = bdAr.entries;
@@ -253,10 +254,13 @@ export const performArts = async (
         paidAfterMaterial = { ...paidAfterMaterial, actions_done: [...(paidAfterMaterial.actions_done ?? []), ...mu.usedOncePerTurnIds] };
       }
     }
+    const artsDiscard = withCostDiscardTriggers(ctx.trigCtx(), { discarded: discardNums, paid: paidAfterMaterial,
+      actorId: p.actorId, opponent: opAfterUse, opponentId: ctx.bs.host_id === p.actorId ? ctx.bs.guest_id : ctx.bs.host_id, sourceCardNum: instanceId });
+    paidAfterMaterial = artsDiscard.paid;
     // アーツ効果を発火
     const fired = await queueCardEffectsImpl(instanceId, ['ACTIVATED'], [], paidAfterMaterial, opAfterUse,
       borrowedInst ? { key: opKey, state: opAfterUse } : undefined, 1,
-      [...artsCoinPaidEntries, ...materialUsedEntries, ...useCostLeaveEntries],
+      [...artsCoinPaidEntries, ...materialUsedEntries, ...useCostLeaveEntries, ...artsDiscard.entries],
       { id: p.actorId, key: p.actorKey }, ctx);
     if (!fired) {
       await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: p.actorKey, myState: paidAfterMaterial,

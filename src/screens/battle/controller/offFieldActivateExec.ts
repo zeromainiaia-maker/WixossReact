@@ -1,3 +1,4 @@
+import { usageIdOf } from '../../../engine/usageKey';
 import { costLogLines } from '../../../engine/movedNamesLog';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers } from '../../../engine/triggerCollect';
@@ -52,8 +53,8 @@ export interface OffFieldActor {
     // 🆕§5.6 `C-0`＝《黒×0》は手札【起】でも一発で消費する（乗っていなければ何も変わらない）。
     let paid: PlayerState = {
       ...consumeActivateCostZero(payment.my, cardNum),
-      actions_done: [...(my.actions_done ?? []), effect.effectId],
-      game_actions_done: isGameOnce ? [...(my.game_actions_done ?? []), effect.effectId] : my.game_actions_done,
+      actions_done: [...(my.actions_done ?? []), usageIdOf(effect)],
+      game_actions_done: isGameOnce ? [...(my.game_actions_done ?? []), usageIdOf(effect)] : my.game_actions_done,
     };
     const newOpVirusState = payment.op;
     const namedHandCost = costLogLines(my, payment.my, payment.logs, ctx.cardMap);
@@ -130,8 +131,8 @@ export interface OffFieldActor {
     //   （場のシグニ【起】側の `performSigniActivated` と同じ funnel）。
     let paid: PlayerState = {
       ...consumeActivateCostZero(payment.my, cardNum),
-      actions_done: [...(my.actions_done ?? []), effect.effectId],
-      game_actions_done: isGameOnce ? [...(my.game_actions_done ?? []), effect.effectId] : my.game_actions_done,
+      actions_done: [...(my.actions_done ?? []), usageIdOf(effect)],
+      game_actions_done: isGameOnce ? [...(my.game_actions_done ?? []), usageIdOf(effect)] : my.game_actions_done,
     };
     const cardName = ctx.cardMap.get(cardNum)?.CardName ?? cardNum;
     const entry: StackEntry = {

@@ -1,3 +1,4 @@
+import { arrivedIdentityMaps } from '../../../engine/nameRuleImmunity';
 import { clearSigniMarks } from '../../../engine/signiZoneMove';
 import { deployLimitBlockReason } from '../../../engine/deployLimit';
 import { canSelfPlay, checkActiveCondition, collectContinuousAbilitiesRemovedSigni, collectForcePlaceFrontZones, filterIconGated } from '../../../engine/effectEngine';
@@ -6,7 +7,7 @@ import { signiLimitCost } from '../../../engine/signiLimitCost';
 import { paidFieldLevels } from '../cpuSummon';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from '../../../engine/execUtils';
-import { applyAbilityCostReduction, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, collectRiseTriggers as pureCollectRiseTriggers, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, wrapOptionalOnPlay, collectFieldTriggers as pureCollectFieldTriggers } from '../../../engine/triggerCollect';
+import { applyAbilityCostReduction, collectRuleHandDiscardTriggers, collectRiseTriggers as pureCollectRiseTriggers, isMandatoryOwnOnPlayForNormalSummon, isOptionalOwnOnPlayForNormalSummon, isSigniOwnOnPlaySuppressed, onPlayOriginMatches, wrapOptionalOnPlay, collectFieldTriggers as pureCollectFieldTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { type CardEffect, type TriggerOriginZone } from '../../../types/effects';
 import { cloneAcceSlots } from '../../../utils/acce';
@@ -259,6 +260,7 @@ export const performSummonSigni = async (
           causeOwnerId: sc.actorId,
           causeSourceCardNum: cardNum,
           fieldTrashCostCards: resonaPaymentMeta.fieldTrashCostCards,
+          handDiscardCostCards: resonaPaymentMeta.discardedCostCards,
           resonaConditionCardNum: cardNum,
         },
       )
@@ -268,13 +270,20 @@ export const performSummonSigni = async (
       summonOpp = actorIsHost ? paymentDiff.guestState : paymentDiff.hostState;
     }
     const paymentEntries = paymentDiff?.entries ?? [];
-    // 手札支払いは中央差分の ON_TRASH に加え、既存の「手札を捨てたとき」経路にも載せる。
+    // 手札支払いは「手札を捨てたとき」「手札からトラッシュに置かれたとき」の両方をここで集める（効果による捨てではない）。
     // 出現条件は【出】【起】能力の使用コストではないため asCost=false（ON_DISCARDED_AS_COST は発火させない）。
     const discardRes = resonaPaymentMeta?.discardedCostCards.length
-      ? pureCollectHandDiscardTriggers(ctx.trigCtx(), resonaPaymentMeta.discardedCostCards.map(getCardNum), placed, sc.actorId, false, summonOpp, actorIsHost ? ctx.bs.guest_id : ctx.bs.host_id, undefined, undefined, undefined)
+      ? collectRuleHandDiscardTriggers(ctx.trigCtx(), resonaPaymentMeta.discardedCostCards, placed, sc.actorId, summonOpp, actorIsHost ? ctx.bs.guest_id : ctx.bs.host_id, false)
       : null;
     if (discardRes?.usedLimitIds.length) placed = { ...placed, actions_done: [...(placed.actions_done ?? []), ...discardRes.usedLimitIds] };
     paymentEntries.push(...(discardRes?.entries ?? []));
+    const summonedName = ctx.cardMap.get(cardNum)?.CardName ?? cardNum;
+    // 場でだけ別のカードになるシグニ（宣言名の変身）は、変わった後の姿で【出】・「場に出たとき」を集める。
+    const arrived = arrivedIdentityMaps({ state: placed, opponent: summonOpp, isOwnerTurn: sc.isActorTurn, placed: [cardNum], cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
+    if (arrived.effectsMap !== ctx.effectsMap) {
+      const before = ctx;
+      ctx = { ...before, ...arrived, trigCtx: () => ({ ...before.trigCtx(), ...arrived }) };
+    }
     const fieldRes = pureCollectFieldTriggers(ctx.trigCtx(), 'ON_PLAY', cardNum, placed, summonOpp, sc.actorId, { placedFromZone: summonPlacedFromZone });
     const fieldEntries = fieldRes.entries;
     // usageLimit（《ターン1回/2回》）消費を actions_done へ永続化（自分側＝placed／相手側＝opAfterPlay。続き135）
@@ -334,7 +343,7 @@ export const performSummonSigni = async (
       (!e.condition || evalUseCondition(e.condition, placed, op, ctx.cardMap, cardNum, ctx.bs.turn_phase, ctx.effectivePowers)),
     );
 
-    const cardName = ctx.cardMap.get(cardNum)?.CardName ?? cardNum;
+    const cardName = summonedName;
     const resonaPayLog = resonaPaymentMeta
       ? formatResonaPaymentLog(cardName, resonaPaymentMeta, id => cardOf(ctx.cardMap, id)?.CardName ?? getCardNum(id))
       : null;

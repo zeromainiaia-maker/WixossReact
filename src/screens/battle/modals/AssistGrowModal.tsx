@@ -1,4 +1,5 @@
 // アシストルリグ グロウモーダル（フェーズ1: カード選択 → フェーズ2: エナコスト選択）。BattleScreen.tsx から Stage 1 で抽出。
+import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
@@ -32,7 +33,7 @@ interface AssistGrowModalProps {
 }
 
 export function AssistGrowModal(p: AssistGrowModalProps) {
-  const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes , myEnergyPayPool } = p.ctx;
+  const { myArtsPayerCtx, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyPayPool } = p.ctx;
   const { showAssistGrowModal, setShowAssistGrowModal, pendingAssistGrowCard, setPendingAssistGrowCard, pendingAssistSide, setPendingAssistSide, selectedAssistGrowCost, setSelectedAssistGrowCost, getAssistGrowCandidates, executeAssistGrow } = p;
   // 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-049`）＝《無×1》をルリグの下のカード1枚で払うか。
   const [useUnderSub, setUseUnderSub] = useState(false);
@@ -68,14 +69,8 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                     // 🆕`O-548`＝ルリグの下で《無×1》を払える場合は、減った額でも払えるかを見る。
                     const underSubRA = assistGrowUnderLrigSubAvailable(my, growCostRA);
                     const affordOf = (cost: string) => canAffordEnergyCostWithSubstitutes({
+                      ...payerAffordFields(myArtsPayerCtx, my),
                       poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards, baseCost: cost,
-                      keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
-                      colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                      extraColorMap: myEnergyExtraColors,
-                      trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds,
-                      trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
-                      banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                      wholeSubstitutes: myWholeEnergySubstitutes,
                     });
                     const canAfford = affordOf(growCostRA) || (underSubRA && affordOf(removeNColorFromCost(growCostRA, '無', 1)));
                     const energyTotal = parseGrowCost(growCostRA).reduce((s, c) => s + c.count, 0);
@@ -125,14 +120,8 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                 const canAfford = energyTotal === 0
                   ? true
                   : isEnergyPaymentSelectionValid({
+                      ...payerAffordFields(myArtsPayerCtx, my),
                       selectedEnergyNums: selectedNums, cards: battleCards, baseCost: growCost,
-                      keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
-                      colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                      extraColorMap: myEnergyExtraColors,
-                      trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds,
-                      trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
-                      banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                      wholeSubstitutes: myWholeEnergySubstitutes,
                     });
                 return (
                   <>

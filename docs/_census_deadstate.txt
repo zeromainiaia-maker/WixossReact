@@ -1,35 +1,36 @@
 # PlayerState の「書かれるだけで読まれない」キー（§5.3 `O-226` の一般化）
 # ⚠候補出しであって判定ではない＝動的アクセスは数えられない。1件ずつ grep で消費地点を確かめること。
 
-PlayerState のキー: 444
+PlayerState のキー: 449
 🔴 書きあり・読み 0: 0
 
 
 ## 参考：書き込みの多い順（上位40）
-  2036 読 / 120 書  energy
-  1768 読 /  87 書  deck
-  2439 読 /  85 書  hand
-  2057 読 /  84 書  trash
-  4643 読 /  81 書  field
-   294 読 /  37 書  lrig_deck
-    60 読 /  33 書  temp_power_mods
-   254 読 /  32 書  lrig_trash
-   148 読 /  22 書  coins
-   362 読 /  22 書  actions_done
-   114 読 /  19 書  blocked_actions
-   226 読 /  18 書  life_cloth
+  2058 読 / 118 書  energy
+  1780 読 /  86 書  deck
+  2059 読 /  84 書  trash
+  2463 読 /  83 書  hand
+  4661 読 /  81 書  field
+   297 読 /  37 書  lrig_deck
+    61 読 /  33 書  temp_power_mods
+   258 読 /  32 書  lrig_trash
+   371 読 /  23 書  actions_done
+   153 読 /  22 書  coins
+   115 読 /  19 書  blocked_actions
+   230 読 /  18 書  life_cloth
      9 読 /  14 書  pending_banish_substitute
-   141 読 /  13 書  keyword_grants
+   117 読 /  13 書  keyword_grants
      2 読 /  12 書  self_optional_effect_taken
      7 読 /  12 書  declared_modes
      4 読 /  12 書  banish_substitute_choice
     11 読 /  11 書  pending_crash_source_card_nums
+     6 読 /  11 書  is_betting_this_effect
      3 読 /  11 書  cancel_current_signi_attack
     24 読 /  10 書  pending_crashed_cards
      9 読 /  10 書  crash_source_card_num
-     6 読 /  10 書  is_betting_this_effect
     12 読 /   9 書  card_class_overrides
      3 読 /   9 書  acce_just_done
+     5 読 /   9 書  declared_choose_count
      9 読 /   9 書  pending_banish_destination
      9 読 /   8 書  pending_crash_causes
      1 読 /   8 書  draw_limit
@@ -37,12 +38,11 @@ PlayerState のキー: 444
      2 読 /   8 書  turn_end_energy_trash_targets
      4 読 /   8 書  declared_mode_targets
     22 読 /   8 書  last_cost_trashed_cards
+    21 読 /   8 書  pending_signi_battle
      1 読 /   8 書  signi_attack_cancelled_by_own
     14 読 /   7 書  story_overrides
      5 読 /   7 書  crash_cause
      2 読 /   7 書  turn_end_return_to_lrig_deck
      3 読 /   7 書  last_summoned_resonas
      3 読 /   7 書  crash_to_trash_instead
-     5 読 /   7 書  declared_choose_count
      9 読 /   7 書  declared_spell_targets
-    18 読 /   7 書  pending_signi_battle

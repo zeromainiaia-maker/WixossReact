@@ -1,4 +1,5 @@
 // スペル発動コスト選択モーダル。BattleScreen.tsx から Stage 1 で抽出。
+import { payerAffordFields } from '../artsUseGate';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardData } from '../../../types';
@@ -40,7 +41,7 @@ interface SpellCastModalProps {
 }
 
 export function SpellCastModal(p: SpellCastModalProps) {
-  const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, isActionBlocked , myEnergyPayPool, myArtsPayerCtx, myEnergyTrashSubInfo } = p.ctx;
+  const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myWholeEnergySubstitutes, isActionBlocked , myEnergyPayPool, myArtsPayerCtx, } = p.ctx;
   const { pendingSpellCast, setPendingSpellCast, selectedSpellCost, setSelectedSpellCost, selectedSpellDiscard, setSelectedSpellDiscard, selectedSpellUseCostPay, setSelectedSpellUseCostPay, betAmount, setBetAmount, toggleSpellCostCard, castSpell } = p;
   // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝「以下のNつから選ぶ」のモードは**使用宣言時**に選ぶ。
   const [declaredModeIds, setDeclaredModeIds] = useState<string[]>([]);
@@ -137,12 +138,9 @@ export function SpellCastModal(p: SpellCastModalProps) {
               const isValid = totalReq === 0 ||
                 canAffordWithOneWildCostSlot(effSpellCost, !!my.next_spell_wild_cost_slot, cost =>
                   isEnergyPaymentSelectionValid({
+                    ...payerAffordFields(myArtsPayerCtx, my),
                     selectedEnergyNums: selectedNums, cards: battleCards, baseCost: cost,
-                    extraCosts: allExtraSpellCosts, keywordGrants: my.keyword_grants,
-                    allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
-                    colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                    extraColorMap: myEnergyExtraColors,
-                    wholeSubstitutes: myWholeEnergySubstitutes,
+                    extraCosts: allExtraSpellCosts,
                   }));
               return (
                 <>

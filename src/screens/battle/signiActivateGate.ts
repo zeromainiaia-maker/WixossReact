@@ -1,3 +1,4 @@
+import { usedCount } from '../../engine/usageKey';
 import { expandCostSubstituteVariants } from './costSubstituteVariants';
 import { perCardRemoved, survivingEffects } from '../../engine/abilityStamps';
 import type { CardData, PlayerState } from '../../types';
@@ -107,9 +108,9 @@ export function listActivatableSeedEffects(p: {
       : !!e.timing?.includes('ATTACK_ARTS'))
     // 🔴`costUnparsed`＝原文のコストを表現できなかった印＝提示すると**踏み倒して撃てる**。
     && !e.costUnparsed
-    && !(e.usageLimit === 'once_per_turn' && (my.actions_done ?? []).includes(e.effectId))
-    && !(e.usageLimit === 'twice_per_turn' && (my.actions_done ?? []).filter(id => id === e.effectId).length >= 2)
-    && !(e.usageLimit === 'once_per_game' && (my.game_actions_done ?? []).includes(e.effectId))
+    && !(e.usageLimit === 'once_per_turn' && usedCount(my.actions_done, e) > 0)
+    && !(e.usageLimit === 'twice_per_turn' && usedCount(my.actions_done, e) >= 2)
+    && !(e.usageLimit === 'once_per_game' && usedCount(my.game_actions_done, e) > 0)
     && !(my.blocked_actions ?? []).includes(e.effectId)
     // ⚠**`canOfferTrashActivate` の対応コスト表に `energyTrash` は入っていない**
     //   （トラッシュ【起】の支払いUIが持っていないため）。シードは `SigniActivatedModal` で払うので
@@ -218,10 +219,10 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
     // 🆕2026-12-06（§5.8 `WX13-029`②）＝「このターン、あなたのシグニは場から手札に戻らない」間も払えない。
     !(e.cost?.bounceSelf && my.signi_bounce_blocked_this_turn) &&
     canPayExileLrigFromLrigDeck(e, my, cardMap) &&
-    !(e.usageLimit === 'once_per_turn' && (my.actions_done ?? []).includes(e.effectId)) &&
-    !(e.usageLimit === 'twice_per_turn' && (my.actions_done ?? []).filter(id => id === e.effectId).length >= 2) &&
+    !(e.usageLimit === 'once_per_turn' && usedCount(my.actions_done, e) > 0) &&
+    !(e.usageLimit === 'twice_per_turn' && usedCount(my.actions_done, e) >= 2) &&
     !(my.blocked_actions?.includes(e.effectId)) &&
-    !(e.usageLimit === 'once_per_game' && my.game_actions_done?.includes(e.effectId)) &&
+    !(e.usageLimit === 'once_per_game' && usedCount(my.game_actions_done, e) > 0) &&
     !isActionBlocked('USE_ACT') &&
     !isInfectedBlocked &&
     !isCharmActivateBlocked &&

@@ -65,7 +65,7 @@ export function collectAbilityMarks(
     // もともと持つキーワードは【常】の付与としても集計されるので除く。差し替え（ZERO 化等）後の札は cardMap が返す。
     const innate = new Set(innateKeywordsOf(cardMap.get(num)?.EffectText, true));
     const dynamic = (dynamicKeywords[num] ?? []).filter(kw => isAbilityKeywordGrant(kw) && !notAb.has(kw)
-      && kw !== '正面隣追加アタック'   // 「このシグニは正面の１つ隣にもアタックできる」＝得るのではなく印刷の【常】そのもの
+      && kw !== '側面アタック'   // 「このシグニは正面の１つ隣にもアタックできる」＝得るのではなく印刷の【常】そのもの
       && !innate.has(kw.split(':')[0]));
     const printed = new Set([...(baseEffectsMap.get(num) ?? []), ...(baseEffectsMap.get(cardMap.get(num)?.CardNum ?? num) ?? [])]);
     const gained = extraGained || own.some(kw => isAbilityGrant(owner, 'keyword_grants', num, kw))
@@ -111,9 +111,7 @@ export function collectFieldMarks(
     const top = stack?.at(-1);
     const lv = top ? now.get(top) : undefined;
     if (!top || lv === undefined) continue;
-    // ⚠`calcSigniLevels` は【常】だけ＝「ターン終了時まで」の増減（`temp_level_mods`）はここで足す。
-    const temp = (owner.temp_level_mods ?? []).filter(m => m.cardNum === top).reduce((n, m) => n + m.delta, 0);
-    const c = changed(Math.max(0, lv + temp), numOf(printed(top)?.Level));
+    const c = changed(lv, numOf(printed(top)?.Level));
     if (c) levels[top] = c;
   }
   const lrig = owner.field.lrig.at(-1);

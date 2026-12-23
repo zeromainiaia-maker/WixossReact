@@ -5,7 +5,6 @@ import {initStack, pushToStack} from '../../../engine/effectStack';
 import {pendingRespondsOpponent} from '../../../engine/execUtils';
 import {buildSpellExecCtx, ensureSpellUseTriggers} from './spellUse';
 import {parseGrowCost} from '../costs';
-import {findGrowFreeAction} from '../growLogic';
 import type {PerformCtx} from './performCtx';
 import {fieldPlacementOnPlayOpts} from './stackResolve';
 import {reduceBattle} from './battleController';
@@ -16,7 +15,6 @@ import {consumeSpellNegationThisTurn, consumeCounterableSpellThisTurn} from '../
 /** 画面だけが持つもの（カットインの UI・グロウのモーダル・ピースの解決）。 */
 export interface CutinPassUi {
   closeCutin: () => void;
-  openFreeGrow: (filter: 'same' | 'plus1') => void;
   /** カットイン待ちのピースを解決する（画面の `resolvePendingPiece`）。 */
   resolvePendingPiece: () => Promise<void>;
   /** 画面の操作ロック。 */
@@ -34,7 +32,7 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
   const appendBattleLogs = c.io.appendLogs;
   const setLoading = c.io.setLoading;
   const collectBoardDiffTriggers = c.collectBoardDiff;
-  const { closeCutin, openFreeGrow, resolvePendingPiece, loading } = ui;
+  const { closeCutin, resolvePendingPiece, loading } = ui;
 
   if (!bs.pending_spell || loading) return;
   setLoading(true);
@@ -120,7 +118,6 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
     // 🆕2026-12-16（WX03-030 の報告）＝行為者はスペルの使用者（CPU が見送ると旧＝CPU の行になっていた）。
     appendBattleLogs([`[${spellWho}] ${spellName}を使用`], { actor: caster_id });
     // 🆕2026-12-21 §5.3 `O-602`＝ctx の組み立ては使用時の対象の宣言（`performSpell`）と同じ関数。
-    const spellIsOwnerTurn = bs.active_user_id === caster_id;
     // 使用時に宣言した対象は、ここで取り出して効果に渡す（盤面には残さない）。
     const { declared_spell_targets: declaredTargets, ...resolvedRest } = resolved;
     const ctx = buildSpellExecCtx(c, bs.pending_spell, spellEff, resolvedRest, nonCasterState);
@@ -176,13 +173,6 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
       pending: result.done ? null : ({ sourcePlayerId: caster_id, sourceCardNum: card_num, effectId: spellEff.effectId, interaction: result.pending, ...abilitySourcePatch(result), spellPlacement,
         ...(pendingRespondsOpponent(result.pending) ? { respondPlayerId: caster_id === bs.host_id ? bs.guest_id : bs.host_id } : {}), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}) } satisfies PendingEffect),
     }));
-    // GROW_FREE（ゲット・グロウ等）: スペル解決後、グロウ先選択モーダルを開いて実際にグロウまで行う
-    if (result.done && spellIsOwnerTurn) {
-      const growFree = findGrowFreeAction(spellEff.action);
-      if (growFree) {
-        openFreeGrow(growFree.levelFilter === 'same' ? 'same' : 'plus1');
-      }
-    }
   } finally {
     setLoading(false);
   }

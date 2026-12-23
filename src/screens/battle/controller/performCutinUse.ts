@@ -1,3 +1,4 @@
+import { withCostDiscardTriggers } from '../costDiscardTriggers';
 import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
 import type { BattleStateRow, EffectStack, PendingEffect, PlayerState, StackEntry } from '../../../types';
 import { applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcFieldPowers, collectAllColorSigniForField, collectDeckTrashLevel1Nums, collectFieldSigniExtraColors, collectOppTurnArtsCostReductions } from '../../../engine/effectEngine';
@@ -10,7 +11,7 @@ import { collectResolvedEffectTriggers } from './stackResolve';
 import { makeBoardDiffCollector } from './boardDiffTriggers';
 import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { applyForcedTurnEnd } from '../turnScopedState';
-import { encoreCostOf, paidEnergyColorsOf, parseGrowCost } from '../costs';
+import { encoreCostOf, handDiscardHistoryRecord, paidEnergyColorsOf, parseGrowCost } from '../costs';
 import { encorePayable, payEncoreZones } from '../encoreCost';
 import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
 import { payUnderSelfTrash } from '../underAnySigniCost';
@@ -63,7 +64,7 @@ export interface PerformCutinUseActor {
   /** `buildEnergyPayPool(actor, ...)` の結果。 */
   energyPayPool: EnergyPayEntry[];
   enaAllMulti: boolean;
-  enaMultiStripped: boolean;
+  enaMultiStripped: import('../../../engine/enaMulti').EnaMultiStrip;
 }
 
 /** ON_COIN_PAID の収集（画面の同名クロージャと同じ＝`trigCtx` を通す）。 */
@@ -190,6 +191,8 @@ export const performCutinUse = async (
       const cutinPay = planEnergyPayment(p.actor, p.energyPayPool, costIndices);
       const paidNums = cutinPay.paidNums;
       let cutinPaid: PlayerState;
+      /** 手札から捨てて使ったこのカード（「手札からトラッシュに置かれたとき」ほかの誘発元）。 */
+      let discardedSelf: string | null = null;
       // 🆕§5.3 `O-586`（2026-12-04）＝`PR-433` で借りた**相手のルリグトラッシュのアーツ**。持ち主は相手（＝スペルを使った側）
       //   ＝使ったら相手のルリグトラッシュの一番上へ（公式FAQ①）・自分のルリグデッキ／ルリグトラッシュは動かさない・許可は消す。
       const borrowedCutin = candidate.borrowedFromOppLrigTrash === true && newCasterState.lrig_trash.includes(cutinInstanceId);
@@ -237,14 +240,17 @@ export const performCutinUse = async (
         });
       } else if (source === 'hand') {
         // 手札から自分を捨てる（discardSelfFromHand）
-        const idx = handIdx ?? p.actor.hand.indexOf(cutinCard.CardNum);
+        const idx = handIdx ?? p.actor.hand.indexOf(cutinInstanceId);
+        // 🔴2026-12-23（公式FAQ `WX17-031`）＝旧はトラッシュに個体番号の無いカードを置き、捨てた記録も誘発も無かった。
+        discardedSelf = cutinInstanceId;
         const newHand = idx >= 0
           ? [...p.actor.hand.slice(0, idx), ...p.actor.hand.slice(idx + 1)]
           : p.actor.hand;
         cutinPaid = cutinPay.applyTo({
           ...p.actor,
           hand: newHand,
-          trash: [...p.actor.trash, cutinCard.CardNum, ...paidNums],
+          trash: [...p.actor.trash, cutinInstanceId, ...paidNums],
+          ...handDiscardHistoryRecord(p.actor, [cutinInstanceId]),
         });
       } else {
         // lrig_field / signi_field: エナコスト + エクシードコスト（選択カードをlrig_trashへ）
@@ -347,6 +353,14 @@ export const performCutinUse = async (
         p.actorId, ctx.bs.active_user_id === p.actorId, exceedPaidCardsOf(p.actor, cutinPaid), cutinPaid, newCasterState);
       cutinPaid = applyExceedCostUsed(cutinPaid, cutinExceedTrig);
       cutinCoin.entries.push(...cutinExceedTrig.entries);
+      // コストで捨てた誘発＝打ち消したならこのカットインの後、打ち消していないなら**スペルを処理した後**（公式FAQ `WX17-031`＝`use_triggers` に預ける）。
+      let afterSpellTriggers: StackEntry[] = [];
+      if (discardedSelf) {
+        const hd = withCostDiscardTriggers(ctx.trigCtx(), { discarded: [discardedSelf], paid: cutinPaid,
+          actorId: p.actorId, opponent: newCasterState, opponentId: caster_id, sourceCardNum: discardedSelf });
+        cutinPaid = hd.paid;
+        if (shouldCounterSpell) cutinCoin.entries.push(...hd.entries); else afterSpellTriggers = hd.entries;
+      }
       // カットイン効果は inline 解決＝スタックを経由しないため、コイン反応は別途スタックへ積む
       // （アーツ経路は ui.queueCardEffects の extraEntries が同じ役割を担う）。
       const cutinCoinStack = cutinCoin.entries.length > 0
@@ -474,6 +488,7 @@ export const performCutinUse = async (
         // 🔴2026-12-04＝打ち消さないカットイン（打ち消しを持たないアーツ）はスペルを残す＝応答側のパスで解決される。
         //   旧＝常に消していた＝打ち消していないスペルがどこにも置かれず消えた（`countersSpell:false` の候補はピース窓だけだった）。
         type: 'RESOLVE_EFFECT_STEP', hostState, guestState, clearPendingSpell: shouldCounterSpell,
+        ...(afterSpellTriggers.length > 0 ? { spellTriggers: afterSpellTriggers } : {}),
         // 🆕2026-12-05＝相手が答える対話は答える人を相手に（`cutinPass`・`stackResolve` と同じ）。
         pending: result.done ? null : ({ sourcePlayerId: p.actorId, sourceCardNum: cutinInstanceId, effectId: cutinEff.effectId, interaction: result.pending, ...abilitySourcePatch(result),
           ...(pendingRespondsOpponent(result.pending) ? { respondPlayerId: p.actorId === ctx.bs.host_id ? ctx.bs.guest_id : ctx.bs.host_id } : {}), ...(result.storedTargetCards ? { storedTargetCards: result.storedTargetCards } : {}),

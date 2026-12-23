@@ -1,4 +1,5 @@
 // グロウ選択モーダル（Phase1: グロウ先選択 → Phase2: コスト支払いカード選択）。BattleScreen.tsx から Stage 1 で抽出。
+import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
@@ -36,7 +37,7 @@ interface GrowModalProps {
 }
 
 export function GrowModal(p: GrowModalProps) {
-  const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes , myEnergyPayPool } = p.ctx;
+  const { myArtsPayerCtx, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyPayPool } = p.ctx;
   const { showGrowModal, setShowGrowModal, pendingGrowCard, setPendingGrowCard, selectedGrowCost, setSelectedGrowCost, freeGrowFilter, setFreeGrowFilter, growCandidates, currentLrigLevel, executeGrow, toggleGrowCostCard, growPayDiscard, toggleGrowPayDiscard } = p;
   const close = () => {
     setShowGrowModal(false);
@@ -102,14 +103,8 @@ export function GrowModal(p: GrowModalProps) {
                     // 🆕§5.3 `O-245`（2026-09-04）＝グロウはルリグ＝`coin_use_restriction` の対象。
                     const coinOk = growCoinNeeded === 0 || (my.coins >= growCoinNeeded && coinPayableFor(my, 'lrig'));
                     const enaOkFor = (cost: string) => canAffordEnergyCostWithSubstitutes({
+                      ...payerAffordFields(myArtsPayerCtx, my),
                       poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards, baseCost: cost,
-                      keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
-                      colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                      extraColorMap: myEnergyExtraColors,
-                      trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds,
-                      trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
-                      banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                      wholeSubstitutes: myWholeEnergySubstitutes,
                     });
                     const canAfford = isFreeGrow || (coinOk && (enaOkFor(growCostR) || enaOkFor(growCostRPaid)));
                     const totalReq = isFreeGrow ? 0 : parseGrowCost(growCostR).reduce((s, c) => s + c.count, 0);
@@ -199,24 +194,19 @@ export function GrowModal(p: GrowModalProps) {
               const canUseGrowSub = growSubInfo && growSubEnaSigni.length > 0 &&
                 costItems.some(ci => ci.color === growSubInfo.substituteColor && ci.count > 0);
               const isValidNormal = isEnergyPaymentSelectionValid({
+                ...payerAffordFields(myArtsPayerCtx, my),
                 selectedEnergyNums: selectedNums, cards: battleCards, baseCost: reducedGrowCost,
-                keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
-                colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                extraColorMap: myEnergyExtraColors,
-                trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds,
-                trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
-                banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-                wholeSubstitutes: myWholeEnergySubstitutes,
                 requiredSelectionCount: totalReq,
               });
               const isValidWithSub = !!(canUseGrowSub && growSubInfo &&
                 selectedGrowCost.size === totalReq - 1 && (() => {
                   const subSigniId = growSubEnaSigni[0];
-                  const subMap = new Map([[subSigniId, growSubInfo.substituteColor]]);
+                  const pay = payerAffordFields(myArtsPayerCtx, my);
+                  const subMap = new Map([...(pay.trashSubColors ?? []), ...(pay.extraColorMap ?? []), [subSigniId, growSubInfo.substituteColor]]);
                   return canAffordGrowCost(
                     [...selectedNums, subSigniId], battleCards, reducedGrowCost,
-                    my.keyword_grants, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs,
-                    undefined, undefined, subMap,
+                    pay.keywordGrants, pay.allMulti, pay.stripped, pay.colorlessOverrides, pay.colorSubs,
+                    subMap, pay.trashSubWilds, undefined, undefined, pay.banColorlessPay,
                   );
                 })());
               const isValid = isValidNormal || isValidWithSub;

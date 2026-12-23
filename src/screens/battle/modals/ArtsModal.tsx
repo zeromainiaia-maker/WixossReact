@@ -1,6 +1,6 @@
 // アーツ使用モーダル（Phase1: アーツ選択 → Phase2: コスト支払い＋ベット/アンコール/キー代替）。BattleScreen.tsx から Stage 1 で抽出。
 import { keySlotCardNums } from '../../../engine/effectEngine';
-import { artsLikeCostKind } from '../artsUseGate';
+import { payerAffordFields, artsLikeCostKind } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
@@ -52,7 +52,7 @@ interface ArtsModalProps {
 }
 
 export function ArtsModal(p: ArtsModalProps) {
-  const { my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes, activeCostMods, specificCardCostReductions, isActionBlocked , myEnergyPayPool } = p.ctx;
+  const { myArtsPayerCtx, my, op, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyTrashSubInfo, activeCostMods, specificCardCostReductions, isActionBlocked , myEnergyPayPool } = p.ctx;
   const { pendingArtsFromOppLrigTrash } = p;
   const { showArtsModal, setShowArtsModal, pendingArtsCard, setPendingArtsCard, pendingArtsEffectiveCost, setPendingArtsEffectiveCost, selectedArtsCost, setSelectedArtsCost, selectedArtsDiscard, setSelectedArtsDiscard, selectedArtsUseCostPay, setSelectedArtsUseCostPay, selectedArtsEncoreUnder, setSelectedArtsEncoreUnder, declaredArtsChooseCount, setDeclaredArtsChooseCount, betAmount, setBetAmount, isBoosting, setIsBoosting, isEncore, setIsEncore, keySubstituteEnabled, setKeySubstituteEnabled, executeArts, toggleArtsCostCard } = p;
   const cancel = () => {
@@ -170,17 +170,11 @@ export function ArtsModal(p: ArtsModalProps) {
                 .reduce((sum, e) => sum + (e.cost?.discard ?? 0), 0)
                 + encoreDiscardNeed;
               const energyValid = isEnergyPaymentSelectionValid({
+                ...payerAffordFields(myArtsPayerCtx, my),
                 selectedEnergyNums: selectedNums, cards: battleCards, baseCost: effectiveCostAfterPay,
-                extraCosts: [...extraArtsCosts, ...boostExtraEna], keywordGrants: my.keyword_grants,
-                allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
-                colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                extraColorMap: myEnergyExtraColors,
-                trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds,
-                trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
+                extraCosts: [...extraArtsCosts, ...boostExtraEna],
                 extraWildCount: keySubCount,
-                banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
                 colorlessPayableColors: colorlessPayableColorsOf(pendingArtsCard.CardNum, effectsMap, cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.Color),
-                wholeSubstitutes: myWholeEnergySubstitutes,
                 requiredSelectionCount: totalReq,
               }) &&
                 (!isEncore || encoreExtraEna.every(req =>

@@ -109,6 +109,16 @@ export function enforceResonaZoneRule(
   effectsMap?: Map<string, CardEffect[]>,
 ): PlayerState {
   let moved = false;
+  // 🔴2026-12-23（公式FAQ `WX19-002`）＝場で別のシグニになっていたレゾナ（《サーバント　ＺＥＲＯ》ほか）は、場を離れたら**元のレゾナに戻り**ルリグデッキへ。
+  //   旧＝解決中の `cardMap` が場での姿のままなのでエナに残っていた（逆に、レゾナのコピーになっていたふつうのシグニはルリグデッキへ行っていた）。
+  //   ⚠「すべての領域にある」変身規則が掛かっている名前だけは、場の外でも変身後のまま。
+  const allZoneNames = new Set([...(state.name_identity_rules ?? []), ...(state.name_identity_rules_this_turn ?? [])]
+    .filter(r => r.zones === 'all').map(r => r.cardName));
+  const outOfFieldNum = (num: string): string => {
+    const base = num.split('#')[0];
+    const printed = cardMap.get(base);
+    return printed && /シグニ|レゾナ/.test(printed.Type) && !allZoneNames.has(printed.CardName) ? base : num;
+  };
   const toLrigDeck: string[] = [];
   const toLrigTrash: string[] = [];
   const toExcluded: string[] = [];
@@ -118,7 +128,7 @@ export function enforceResonaZoneRule(
     if (!cards?.length) continue;
     const kept: string[] = [];
     for (const num of cards) {
-      const dest = resonaLeaveDestination(num, cardMap, effectsMap);
+      const dest = resonaLeaveDestination(outOfFieldNum(num), cardMap, effectsMap);
       if (dest === 'lrig_deck') { toLrigDeck.push(num); moved = true; continue; }
       if (dest === 'lrig_trash') { toLrigTrash.push(num); moved = true; continue; }
       if (dest === 'exile') { toExcluded.push(num); moved = true; continue; }
@@ -130,7 +140,7 @@ export function enforceResonaZoneRule(
   //   クラフトも、ルリグトラッシュほかへ置かれる代わりに除外**される（旧＝シグニだけ見ており、使ったあとのアーツ／クラフトがルリグトラッシュに残った）。
   for (const zone of ['lrig_trash', ...RESONA_ILLEGAL_ZONES] as const) {
     const cards = next[zone] ?? state[zone] ?? [];
-    const crafts = cards.filter(n => isCraftNum(n, cardMap));
+    const crafts = cards.filter(n => isCraftNum(outOfFieldNum(n), cardMap));
     if (!crafts.length) continue;
     next[zone] = cards.filter(n => !crafts.includes(n));
     toExcluded.push(...crafts);

@@ -30,7 +30,7 @@ import { isSpellTargetDeclaration } from '../declaredModes';
 import { resolveTargetDodgeFlip } from '../targetDodgeFlip';
 import { collectArtsUseForResolution as bdCollectArtsUse, collectOppArtsUseForResolution as bdCollectOppArtsUse, oppArtsAffectedSoFar } from './artsUseTriggers';
 import { reduceBattle } from './battleController';
-import { effectProtectionCtxFields, effectProtectionMaterials } from './effectProtectionCtx';
+import { effectProtectionCtxFields, effectProtectionMaterials, lookingDeckCards } from './effectProtectionCtx';
 import { makeFillDeployCaps } from './execCtxDeps';
 import type { PerformCtx } from './performCtx';
 import { fieldPlacementOnPlayOpts } from './stackResolve';
@@ -164,7 +164,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
   //   《悪魔の勇武　モリガ》の －5000 が「対戦相手のシグニの効果を受けない」シグニを対象にできた。
   const resumeProtectionFields = (pe: PendingEffect, ownerState: PlayerState, otherState: PlayerState) =>
     effectProtectionCtxFields(effectProtectionMaterials({
-      ownerState, otherState, isOwnerTurn: bs!.active_user_id === pe.sourcePlayerId, cardMap: battleCardMap, effectsMap, turnPhase: bs!.turn_phase,
+      ownerState, otherState, isOwnerTurn: bs!.active_user_id === pe.sourcePlayerId, cardMap: battleCardMap, effectsMap, turnPhase: bs!.turn_phase, lookingCards: lookingDeckCards(pe),
       sourceCardNum: pe.sourceCardNum ?? '', effectType: (effectsMap.get(pe.sourceCardNum ?? '')?.find(e => e.effectId === pe.effectId)?.effectType ?? 'AUTO'),
     }));
 
@@ -184,7 +184,7 @@ export function makeEffectInteractionHandlers(c: PerformCtx, p: EffectInteractio
       const fieldSigniExtraColors = new Map([...collectFieldSigniExtraColors(ownerState, battleCardMap, effectsMap, otherState, isOwnerTurn), ...collectFieldSigniExtraColors(otherState, battleCardMap, effectsMap, ownerState, !isOwnerTurn)]);
       const treatAsClassAllZones = collectTreatAsClassAllZones(ownerState, otherState, effectsMap, battleCardMap);
       const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerState, otherState, effectsMap, battleCardMap);
-      const declaredCardMap2 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, isOwnerTurn);
+      const declaredCardMap2 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(battleCardMap, ownerState, otherState), ownerState, otherState, effectsMap, isOwnerTurn, lookingDeckCards(pe));
       const ctx: ExecCtx = { ownerState, otherState, cardMap: declaredCardMap2, logs: [], currentPhase: bs.turn_phase ?? undefined, effectivePowers: ctxPowers, ...resumeSourceCtx(pe), sourcePlacementPending: !!pe.spellPlacement, triggeringCardNum: pe.triggeringCardNum, leftFieldUnderCards: pe.leftFieldUnderCards, sourceLeftZoneIdx: pe.sourceLeftZoneIdx, triggeringKeyword: pe.triggeringKeyword, trapActivated: pe.trapActivated, trapSetOwners: pe.trapSetOwners, storedTargetCards: pe.storedTargetCards, allColorSigniNums, fieldSigniExtraColors, treatAsClassAllZones, deckTrashLevel1Nums };
       Object.assign(ctx, resumeProtectionFields(pe, ownerState, otherState));
       fillDeployCaps(ctx); // 配置数制限（CONT版）をctxへ

@@ -8,6 +8,7 @@
  * 対象 timing: ON_TARGETED / ON_LRIG_GROW / ON_COIN_PAID（いずれも C1・2026-06-29 配線）
  *           / ON_SIGNI_POWER_ZERO_OR_LESS（R37・Stage2第2弾）/ ON_BLOOD_CRYSTAL_ARMOR（Stage2第3弾）。
  */
+import { usageIdOf, usedCount } from './usageKey';
 import { hasRiseIcon } from '../utils/riseIcon';
 import { isSigniCard, isSigniType } from '../utils/cardType';
 import { addLoss, centerLrigAbilitiesLost, contLrigLossOf, grantSurvives, keywordGrantAt, lossOfRemoved, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
@@ -88,9 +89,9 @@ export function collectEffectSpellUseTriggers(
         if (!scopes.includes(eff.triggerScope ?? 'self')) continue;
         if (!spellUseTriggerMatches(eff, usedSpell, isCaster && oppOwned)) continue;
         if (eff.usageLimit === 'once_per_turn'
-          && ((me.actions_done ?? []).includes(eff.effectId) || used.includes(eff.effectId))) continue;
+          && (usedCount(me.actions_done, eff) > 0 || usedCount(used, eff) > 0)) continue;
         if (!triggerGateOk(ctx, eff, me, op, isCaster ? casterId : otherId, srcNum)) continue;
-        if (eff.usageLimit === 'once_per_turn') used.push(eff.effectId);
+        if (eff.usageLimit === 'once_per_turn') used.push(usageIdOf(eff));
         entries.push({
           id: ctx.genId(), playerId: isCaster ? casterId : otherId, cardNum: srcNum, effectId: eff.effectId,
           triggeringCardNum: usedSpellNum,
@@ -372,7 +373,7 @@ export function battleBanisherMatchesTrigger(
     if (effect.triggerFilter && !matchesFilter(banisherCard, effect.triggerFilter, effectivePower)) return false;
   }
   return effect.usageLimit !== 'once_per_turn'
-    || (!actionsDone.includes(effect.effectId) && !pendingUsedIds.includes(effect.effectId));
+    || (usedCount(actionsDone, effect) === 0 && usedCount(pendingUsedIds, effect) === 0);
 }
 
 /**
@@ -1290,9 +1291,9 @@ export function attackingLrigPrintedEffects(
     .filter(e => {
       const max = e.usageLimit === 'once_per_turn' ? 1 : e.usageLimit === 'twice_per_turn' ? 2 : Infinity;
       if (max === Infinity) return true;
-      const used = (attackerState.actions_done ?? []).filter(id => id === e.effectId).length + usedNowAL.filter(id => id === e.effectId).length;
+      const used = usedCount(attackerState.actions_done, e) + usedCount(usedNowAL, e);
       if (used >= max) return false;
-      usedNowAL.push(e.effectId);
+      usedNowAL.push(usageIdOf(e));
       return true;
     });
 }
@@ -1544,8 +1545,11 @@ const condHas = (c: Condition | undefined, t: string): boolean =>
 export function collectDeckTrashSelfTriggers(
   ctx: TrigCtx, trashedCardNum: string, trashedPlayerId: string, causeByOpponent = false,
   causeSourceCardNum?: string, byEffectCause = true,
+  /** 対戦相手の盤面（《ヘルボロス》＝トラッシュに置かれた時点で能力を失う）。 */
+  otherState?: PlayerState,
 ): StackEntry[] {
   const entries: StackEntry[] = [];
+  if (otherState && isTrashImmuneByOpponent(otherState, ctx.cardMap, ctx.effectsMap)) return entries;
   for (const eff of (effsOf(ctx, trashedCardNum) ?? [])) {
     if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_TRASH')) continue;
     if ((eff.triggerScope ?? 'self') !== 'self') continue;
@@ -1676,7 +1680,10 @@ export function collectAnyZoneTrashSelfTriggers(
   causeSourceCardNum?: string, byEffectCause = true, ownerState?: PlayerState, otherState?: PlayerState,
 ): StackEntry[] {
   const entries: StackEntry[] = [];
-  for (const eff of (effsOf(ctx, trashedCardNum) ?? [])) {
+  // 🔴2026-12-23（公式FAQ `WX17-042`・`WX12-023`）＝手札／エナからトラッシュに置かれた時点で、対戦相手の《ヘルボロス》により能力を失う
+  //   ＝誘発しない（場から置かれたときは直前の状態で見るので対象外＝`collectTrashTriggers`）。
+  const lostInTrash = !!otherState && isTrashImmuneByOpponent(otherState, ctx.cardMap, ctx.effectsMap);
+  for (const eff of (lostInTrash ? [] : effsOf(ctx, trashedCardNum) ?? [])) {
     if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_TRASH')) continue;
     if ((eff.triggerScope ?? 'self') !== 'self') continue;
     // 場/デッキ以外（手札・エナ・シグニの下）は fromAnyZone 指定、または fromZones が当該領域を含む効果のみ
@@ -1733,7 +1740,7 @@ export function collectAnyZoneTrashSelfTriggers(
         if (!mainPhaseGateOk(eff, ctx, trashedPlayerId)) continue;
         if (eff.activeCondition && otherState && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, topNum)) continue;
         if (eff.condition && (!otherState || !evalUseCondition(eff.condition, ownerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers))) continue;
-        if (eff.usageLimit && (ownerState.actions_done ?? []).includes(eff.effectId)) continue;
+        if (eff.usageLimit && usedCount(ownerState.actions_done, eff) > 0) continue;
         entries.push({
           id: ctx.genId(), playerId: trashedPlayerId, cardNum: topNum, effectId: eff.effectId,
           label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（手札／エナの味方トラッシュ時）`,
@@ -2077,11 +2084,11 @@ export function collectBanishTriggers(
     const isBanishedOwnerTurn = ctx.activeUserId === banishedPlayerId;
     if (!checkActiveCondition(eff.activeCondition, banishedOwnerIsMe ? myAfterState : opAfterState, banishedOwnerIsMe ? opAfterState : myAfterState, isBanishedOwnerTurn, ctx.cardMap, banishedCardNum)) continue;
     const cardName = ctx.cardMap.get(banishedCardNum)?.CardName ?? banishedCardNum;
-    entries.push({
+    for (const effect of leaveFieldEffects(ctx.cardMap, eff, cardOf(ctx.cardMap, banishedCardNum), banishedUnder)) entries.push({
       id: ctx.genId(), playerId: banishedPlayerId, cardNum: banishedCardNum, effectId: eff.effectId,
       label: `${cardName} の【バニッシュ時】効果`,
       // underLeftCard 等の「離場カード基準」動的フィルタは ON_LEAVE_FIELD と同じ規約で収集時に確定する。
-      effect: resolveLeaveFieldDynamicFilters(ctx.cardMap, eff, cardOf(ctx.cardMap, banishedCardNum), banishedUnder),
+      effect,
       // 場を離れた後に「このシグニの下から」を参照する action（execTakeFromUnderSigni の fallback）用スナップショット。
       leftFieldUnderCards: [...banishedUnder],
       // 🆕§5.3 `O-272`＝「このシグニの**正面にあった**シグニ」の解決用（バニッシュ直前のゾーン添字）。
@@ -2286,6 +2293,19 @@ export function resolveLeaveFieldDynamicFilters(
 }
 
 /**
+ * 🔴2026-12-23（公式FAQ `WX16-003`）＝【カンニング】で複数枚付いていたら、公開したシグニ**それぞれ**について1回ずつ誘発する
+ * （旧＝最初の1枚ぶんだけ）。公開したカードを見ない効果は従来どおり1つ。
+ */
+function leaveFieldEffects(
+  cardMap: Map<string, CardData>, eff: CardEffect, leftCard: CardData | undefined, underCards: string[], revealed: string[] = [],
+): CardEffect[] {
+  const signi = revealed.filter(cn => isSigniCard(cardOf(cardMap, cn)));
+  return signi.length > 1 && JSON.stringify(eff.action).includes('"levelEqFacedownRevealed":true')
+    ? signi.map(cn => resolveLeaveFieldDynamicFilters(cardMap, eff, leftCard, underCards, [cn]))
+    : [resolveLeaveFieldDynamicFilters(cardMap, eff, leftCard, underCards, revealed)];
+}
+
+/**
  * ON_LEAVE_FIELD トリガーを収集する（Stage2 抽出）。
  * 離れたカード自身の効果（scope=self）と、場の味方シグニ＋ルリグの効果（scope=any_ally。
  * triggerFilter があれば離れたカードがそれを満たす場合のみ）を集める。
@@ -2341,7 +2361,9 @@ export function collectLeaveFieldTriggers(
   const selfLimitOk = mkLimitOk(ownerStateAfter.actions_done, leftIsHost ? usedHostIds : usedGuestIds);
   // self スコープ（このシグニ自身の離脱）視点のターン。turnOwner／leftStateFilter 判定に使う。
   const selfIsTurn = ctx.activeUserId === leftPlayerId;
-  for (const eff of (effsOf(ctx, getCardNum(leftCardNum)) ?? [])) {
+  // 🔴2026-12-23（公式FAQ `WX09-Re07`）＝**個体番号のまま引く**＝旧は番号を剥がして引いていたので、効果で得た「場を離れたとき」
+  //   （`WX09-Re07` ほか7効果）が一度も誘発せず、能力を失ったシグニの印刷の【自】は逆に誘発していた（下の見張り役・開花も同じ）。
+  for (const eff of (effsOf(ctx, leftCardNum) ?? [])) {
     if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_LEAVE_FIELD')) continue;
     if ((eff.triggerScope ?? 'self') !== 'self') continue;
     // duringAttackPhase（「アタックフェイズの間、…が場を離れたとき」WX24-P3-053/WXK02-031 等）＝アタックフェイズ中の離脱のみ発火。
@@ -2375,10 +2397,10 @@ export function collectLeaveFieldTriggers(
     if (!leftToZoneOk(eff, ownerStateAfter, leftCardNum)) continue;
     if (eff.condition && !evalUseCondition(eff.condition, ownerStateAfter, otherStateAfter, ctx.cardMap, leftCardNum, ctx.turnPhase, ctx.effectivePowers)) continue;
     if (!selfLimitOk(eff)) continue;
-    entries.push({
+    for (const effect of leaveFieldEffects(ctx.cardMap, eff, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? [])) entries.push({
       id: ctx.genId(), playerId: leftPlayerId, cardNum: leftCardNum, effectId: eff.effectId,
       label: `${leftCard?.CardName ?? leftCardNum} の【自】効果（場を離れたとき）`,
-      effect: resolveLeaveFieldDynamicFilters(ctx.cardMap, eff, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? []),
+      effect,
       leftFieldUnderCards: [...leftUnder],
       // 🆕§5.3 `O-272`＝「このシグニの**正面にあった**シグニ」の解決用（離場直前のゾーン添字）。
       ...(leftZoneIdx !== undefined ? { sourceLeftZoneIdx: leftZoneIdx } : {}),
@@ -2398,9 +2420,9 @@ export function collectLeaveFieldTriggers(
     // センタールリグには付与ストア（effectsMap 非搭載）を合流させる（WX25-P2-049-E1
     // 「ターン終了時まで、このルリグは『【自】あなたのシグニ1体が場を離れたとき…』を得る」）。
     const watcherEffs = topNum === lrigTop
-      ? [...(effsOf(ctx, getCardNum(topNum)) ?? []),
+      ? [...(effsOf(ctx, topNum) ?? []),
          ...grantedStoreWatchers(ownerStateAfter, 'ON_LEAVE_FIELD', ['any_ally', 'any']).map(w => w.effect)]
-      : (effsOf(ctx, getCardNum(topNum)) ?? []);
+      : (effsOf(ctx, topNum) ?? []);
     for (const eff of watcherEffs) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_LEAVE_FIELD')) continue;
       const scope = eff.triggerScope ?? 'self';
@@ -2433,10 +2455,10 @@ export function collectLeaveFieldTriggers(
       // usageLimit（《ターン1回/2回》）＝呼び出し側が usedHostIds/usedGuestIds を actions_done へ書き戻す（続き104 と同型）。
       if (eff.condition && !evalUseCondition(eff.condition, ownerStateAfter, otherStateAfter, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!allyLimitOk(eff)) continue;
-      entries.push({
+      for (const effect of leaveFieldEffects(ctx.cardMap, eff, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? [])) entries.push({
         id: ctx.genId(), playerId: leftPlayerId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（味方が場を離れたとき）`,
-        effect: resolveLeaveFieldDynamicFilters(ctx.cardMap, eff, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? []),
+        effect,
         leftFieldUnderCards: [...leftUnder],
       });
     }
@@ -2453,7 +2475,7 @@ export function collectLeaveFieldTriggers(
     ...(oppLrigTop ? [oppLrigTop] : []),
   ];
   for (const topNum of oppWatcherNums) {
-    for (const eff of (effsOf(ctx, getCardNum(topNum)) ?? [])) {
+    for (const eff of (effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_LEAVE_FIELD')) continue;
       if (eff.triggerScope !== 'any_opp' && eff.triggerScope !== 'any') continue;
       if (eff.triggerCondition?.duringAttackPhase && !(ctx.turnPhase ?? '').startsWith('ATTACK')) continue;
@@ -2478,10 +2500,10 @@ export function collectLeaveFieldTriggers(
       if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, oppStateAfter, ownerStateAfter, oppIsTurn, ctx.cardMap, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, oppStateAfter, ownerStateAfter, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       if (!oppLimitOk(eff)) continue;
-      entries.push({
+      for (const effect of leaveFieldEffects(ctx.cardMap, eff, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? [])) entries.push({
         id: ctx.genId(), playerId: oppId, cardNum: topNum, effectId: eff.effectId,
         label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（相手シグニが場を離れたとき）`,
-        effect: resolveLeaveFieldDynamicFilters(ctx.cardMap, eff, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? []),
+        effect,
         leftFieldUnderCards: [...leftUnder],
       });
     }
@@ -2507,10 +2529,10 @@ export function collectLeaveFieldTriggers(
         effectId: 'DELAYED_TRIGGER', effectType: 'AUTO', timing: ['ON_LEAVE_FIELD'],
         action: dt.effect, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL',
       };
-      entries.push({
+      for (const effect of leaveFieldEffects(ctx.cardMap, delayedEffect, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? [])) entries.push({
         id: ctx.genId(), playerId: controllerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
         label: `${dt.duration === 'THIS_ATTACK_PHASE' ? 'このアタックフェイズ' : 'このターン'}の遅延トリガー（場を離れたとき）`,
-        effect: resolveLeaveFieldDynamicFilters(ctx.cardMap, delayedEffect, leftCard, leftUnder, ownerStateAfter.facedown_revealed_just ?? []),
+        effect,
         leftFieldUnderCards: [...leftUnder],
       });
     }
@@ -2524,13 +2546,13 @@ function mkLimitOk(actionsDone: string[] | undefined, used: string[]) {
     // §5.3 `O-323`：同一ターンの成功履歴だけを見る。収集時の used へは積まず、
     // effectExecutor が対象処理の成功直後に actions_done へ確定する。
     if (eff.usageLimit === 'once_per_turn_on_success') {
-      return !(actionsDone ?? []).includes(eff.effectId);
+      return usedCount(actionsDone, eff) === 0;
     }
     if (eff.usageLimit !== 'once_per_turn' && eff.usageLimit !== 'twice_per_turn') return true;
     const max = eff.usageLimit === 'once_per_turn' ? 1 : 2;
-    const n = (actionsDone ?? []).filter(id => id === eff.effectId).length + used.filter(id => id === eff.effectId).length;
+    const n = usedCount(actionsDone, eff) + usedCount(used, eff);
     if (n >= max) return false;
-    used.push(eff.effectId);
+    used.push(usageIdOf(eff));
     return true;
   };
 }
@@ -3539,10 +3561,10 @@ export function collectFreezeTriggers(
           if (scope === 'any_opp' && frozenIsWatcherOwn) continue;
           if (scope === 'any_ally' && !frozenIsWatcherOwn) continue;
           for (const frozenNum of fz.nums) {
-            const used = (watcherState.actions_done ?? []).filter(id => id === eff.effectId).length
-              + usedIds.filter(id => id === eff.effectId).length;
+            const used = usedCount(watcherState.actions_done, eff)
+              + usedCount(usedIds, eff);
             if (used >= max) break;
-            if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
+            if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
             const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
             entries.push({
               id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
@@ -3627,10 +3649,10 @@ export function collectSigniDownUpTriggers(
               if (Object.keys(restFilter).length > 0
                 && !matchesFilter(cardOf(ctx.cardMap, changedNum), restFilter, ctx.effectivePowers?.get(changedNum))) continue;
             }
-            const used = (watcherState.actions_done ?? []).filter(id => id === eff.effectId).length
-              + usedIds.filter(id => id === eff.effectId).length;
+            const used = usedCount(watcherState.actions_done, eff)
+              + usedCount(usedIds, eff);
             if (used >= max) break;
-            if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
+            if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
             const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
             entries.push({
               id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
@@ -3738,10 +3760,10 @@ export function collectHandAddedTriggers(
             if (ho === 'self' && !handIsWatcherOwn) continue;
             if (ho === 'opponent' && handIsWatcherOwn) continue;
             if (matchingMoved(eff, grp.moved).length < (eff.triggerCondition?.minCount ?? 1)) continue;
-            const used = (watcherState.actions_done ?? []).filter(id => id === eff.effectId).length
-              + usedIds.filter(id => id === eff.effectId).length;
+            const used = usedCount(watcherState.actions_done, eff)
+              + usedCount(usedIds, eff);
             if (used >= max) break;
-            if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
+            if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
             const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
             entries.push({
               id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
@@ -3770,10 +3792,10 @@ export function collectHandAddedTriggers(
           if (ho === 'self' && !handIsWatcherOwn) continue;
           if (ho === 'opponent' && handIsWatcherOwn) continue;
           if (matchingMoved(eff, grp.moved).length < (eff.triggerCondition?.minCount ?? 1)) continue;
-          const used = (watcherState.actions_done ?? []).filter(id => id === eff.effectId).length
-            + usedIds.filter(id => id === eff.effectId).length;
+          const used = usedCount(watcherState.actions_done, eff)
+            + usedCount(usedIds, eff);
           if (used >= max) break;
-          if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
+          if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
           entries.push({
             id: ctx.genId(), playerId: watcherId, cardNum: lrigTop, effectId: eff.effectId,
             label: `${cardOf(ctx.cardMap, lrigTop)?.CardName ?? lrigTop} の【自】効果（手札移動時・付与能力）`, effect: eff,
@@ -3790,10 +3812,10 @@ export function collectHandAddedTriggers(
           if (!evalCommon(eff, watcherId, watcherState, otherState, m.cardNum)) continue;
           if (matchingMoved(eff, [m]).length < (eff.triggerCondition?.minCount ?? 1)) continue;
           const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
-          const used = (watcherState.actions_done ?? []).filter(id => id === eff.effectId).length
-            + usedIds.filter(id => id === eff.effectId).length;
+          const used = usedCount(watcherState.actions_done, eff)
+            + usedCount(usedIds, eff);
           if (used >= max) continue;
-          if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
+          if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
           const cardName = cardOf(ctx.cardMap, m.cardNum)?.CardName ?? m.cardNum;
           entries.push({
             id: ctx.genId(), playerId: watcherId, cardNum: m.cardNum, effectId: eff.effectId,
@@ -3870,10 +3892,10 @@ export function collectTrashAddedTriggers(
         if (owner === 'self' && !trashIsWatcherOwn) continue;
         if (owner === 'opponent' && trashIsWatcherOwn) continue;
         if (matchingCount(eff, grp.nums) < (eff.triggerCondition?.minCount ?? 1)) continue;
-        const used = (watcherState.actions_done ?? []).filter(id => id === eff.effectId).length
-          + usedIds.filter(id => id === eff.effectId).length;
+        const used = usedCount(watcherState.actions_done, eff)
+          + usedCount(usedIds, eff);
         if (used >= max) break;
-        if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
+        if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
         const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
         entries.push({
           id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
@@ -3929,10 +3951,10 @@ export function collectEnergyAddedSelfTriggers(
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, moved.cardNum)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, ownerState, otherState, ctx.cardMap, moved.cardNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
-        const used = (ownerState.actions_done ?? []).filter(id => id === eff.effectId).length
-          + usedIds.filter(id => id === eff.effectId).length;
+        const used = usedCount(ownerState.actions_done, eff)
+          + usedCount(usedIds, eff);
         if (used >= max) continue;
-        if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
+        if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
         const cardName = cardOf(ctx.cardMap, moved.cardNum)?.CardName ?? moved.cardNum;
         entries.push({
           id: ctx.genId(), playerId: grp.ownerId, cardNum: moved.cardNum, effectId: eff.effectId,
@@ -3955,10 +3977,10 @@ export function collectEnergyAddedSelfTriggers(
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, topNum)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, ownerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
         const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
-        const used = (ownerState.actions_done ?? []).filter(id => id === eff.effectId).length
-          + usedIds.filter(id => id === eff.effectId).length;
+        const used = usedCount(ownerState.actions_done, eff)
+          + usedCount(usedIds, eff);
         if (used >= max) continue;
-        if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
+        if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
         entries.push({
           id: ctx.genId(), playerId: grp.ownerId, cardNum: topNum, effectId: eff.effectId,
           label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（エナチャージ時・原因限定）`,
@@ -3987,10 +4009,10 @@ export function collectEnergyAddedSelfTriggers(
       if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, hostNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, ownerState, otherState, ctx.cardMap, hostNum, ctx.turnPhase, ctx.effectivePowers)) continue;
       const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
-      const used = (ownerState.actions_done ?? []).filter(id => id === eff.effectId).length
-        + usedIds.filter(id => id === eff.effectId).length;
+      const used = usedCount(ownerState.actions_done, eff)
+        + usedCount(usedIds, eff);
       if (used >= max) continue;
-      if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
+      if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
       entries.push({
         id: ctx.genId(), playerId: grp.ownerId, cardNum: hostNum, effectId: eff.effectId,
         label: `${cardOf(ctx.cardMap, hostNum)?.CardName ?? hostNum} の【自】効果（エナチャージ時・付与能力）`,
@@ -4043,10 +4065,10 @@ export function collectEnergyToFieldTriggers(
             ? grp.nums.filter(n => matchesFilter(cardOf(ctx.cardMap, n), eff.triggerFilter!))
             : grp.nums;
           if (nums.length === 0) continue;
-          const used = (watcherState.actions_done ?? []).filter(id => id === eff.effectId).length
-            + usedIds.filter(id => id === eff.effectId).length;
+          const used = usedCount(watcherState.actions_done, eff)
+            + usedCount(usedIds, eff);
           if (used >= max) break;
-          if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(eff.effectId);
+          if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') usedIds.push(usageIdOf(eff));
           const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
           entries.push({
             id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
@@ -4243,14 +4265,18 @@ export function collectLifeClothMovedTriggers(
 }
 
 /**
- * ON_OPP_ENERGY_ADDED を収集する。watcher から見た対戦相手のエナが1枚ちょうど増えたイベントだけを扱い、
- * 置かれたカードを triggeringCardNum に保持する（WX24-P2-050「そのカード」）。
+ * ON_OPP_ENERGY_ADDED を収集する。置かれた**枚数ぶん**誘発し、置かれたカードを triggeringCardNum に保持する（WX24-P2-050「そのカード」）。
+ * 公式FAQ `WDA-F03-13`＝「同時に置かれた場合、置かれた枚数と同じ回数」「同時にバニッシュされた場合も発動する」（場を離れる直前の状態で見る）。
+ * 🔴旧＝2枚以上なら1回も誘発せず、見張り役が同時に場を離れた回も誘発しなかった。
+ * @param beforeHost 置かれる前の盤面（同時に場を離れた見張り役を拾う）。
  */
 export function collectOppEnergyAddedTriggers(
   ctx: TrigCtx,
   addedByOwner: { ownerId: string; nums: string[] }[],
   hostState: PlayerState,
   guestState: PlayerState,
+  beforeHost?: PlayerState,
+  beforeGuest?: PlayerState,
 ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } {
   const entries: StackEntry[] = [];
   const usedHostIds: string[] = [];
@@ -4261,7 +4287,7 @@ export function collectOppEnergyAddedTriggers(
     const watcherState = watcherIsHost ? hostState : guestState;
     const otherState = watcherIsHost ? guestState : hostState;
     const added = addedByOwner.find(g => g.ownerId === opponentId)?.nums ?? [];
-    if (added.length !== 1) continue;
+    if (added.length === 0) continue;
     const usedIds = watcherIsHost ? usedHostIds : usedGuestIds;
     const limitOk = mkLimitOk(watcherState.actions_done, usedIds);
     const watcherIsTurn = watcherId === ctx.activeUserId;
@@ -4269,8 +4295,12 @@ export function collectOppEnergyAddedTriggers(
       ...ownFieldSources(watcherState),
       ...activeKeyAbilitySources(watcherState),
     ];
-    for (const topNum of sources) {
-      const isSigni = fieldSigniStacks(watcherState).some(s => s?.at(-1) === topNum);
+    const before = watcherIsHost ? beforeHost : beforeGuest;
+    const leftNow = before
+      ? fieldSigniStacks(before).flatMap(s => (s?.at(-1) ? [s.at(-1)!] : [])).filter(n => !fieldSigniStacks(watcherState).some(s => s?.includes(n)))
+      : [];
+    for (const topNum of [...sources, ...leftNow]) {
+      const isSigni = leftNow.includes(topNum) || fieldSigniStacks(watcherState).some(s => s?.at(-1) === topNum);
       if (isSigni && watcherState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO')) continue;
       for (const eff of effsOf(ctx, topNum)) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_OPP_ENERGY_ADDED')) continue;
@@ -4279,12 +4309,14 @@ export function collectOppEnergyAddedTriggers(
         if (to === 'opponent' && watcherIsTurn) continue;
         if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, watcherState, otherState, watcherIsTurn, ctx.cardMap, topNum)) continue;
         if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
-        if (!limitOk(eff)) continue;
         const cardName = cardOf(ctx.cardMap, topNum)?.CardName ?? topNum;
-        entries.push({
-          id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
-          label: `${cardName} の【自】効果（相手エナ追加時）`, effect: eff, triggeringCardNum: added[0],
-        });
+        for (const addedNum of added) {
+          if (!limitOk(eff)) break;
+          entries.push({
+            id: ctx.genId(), playerId: watcherId, cardNum: topNum, effectId: eff.effectId,
+            label: `${cardName} の【自】効果（相手エナ追加時）`, effect: eff, triggeringCardNum: addedNum,
+          });
+        }
       }
     }
   }
@@ -4604,10 +4636,10 @@ export function collectZoneMovedTriggers(
         if (!triggerGateOk(ctx, eff, fieldState, fieldState === moverState ? otherState : moverState, ownerId, topNum)) continue;
         if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') {
           const max = eff.usageLimit === 'once_per_turn' ? 1 : 2;
-          const used = (fieldState.actions_done ?? []).filter(id => id === eff.effectId).length
-            + usedIds.filter(id => id === eff.effectId).length;
+          const used = usedCount(fieldState.actions_done, eff)
+            + usedCount(usedIds, eff);
           if (used >= max) continue;
-          usedIds.push(eff.effectId);
+          usedIds.push(usageIdOf(eff));
         }
         const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
         entries.push({
@@ -4645,10 +4677,10 @@ export function collectDriveBecameTriggers(
         if (!accept(scope)) continue;
         if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') {
           const max = eff.usageLimit === 'once_per_turn' ? 1 : 2;
-          const used = (fieldState.actions_done ?? []).filter(id => id === eff.effectId).length
-            + usedIds.filter(id => id === eff.effectId).length;
+          const used = usedCount(fieldState.actions_done, eff)
+            + usedCount(usedIds, eff);
           if (used >= max) continue;
-          usedIds.push(eff.effectId);
+          usedIds.push(usageIdOf(eff));
         }
         const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
         entries.push({
@@ -4672,13 +4704,13 @@ export function collectBeatBecameTriggers(
 ): { entries: StackEntry[]; usedIds: string[] } {
   const entries: StackEntry[] = [];
   const usedIds: string[] = [];
-  const consumeLimit = (eff: { effectId: string; usageLimit?: string }): boolean => {
+  const consumeLimit = (eff: { effectId: string; usageKey?: string; usageLimit?: string }): boolean => {
     if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') {
       const max = eff.usageLimit === 'once_per_turn' ? 1 : 2;
-      const used = (ownerState.actions_done ?? []).filter(id => id === eff.effectId).length
-        + usedIds.filter(id => id === eff.effectId).length;
+      const used = usedCount(ownerState.actions_done, eff)
+        + usedCount(usedIds, eff);
       if (used >= max) return false;
-      usedIds.push(eff.effectId);
+      usedIds.push(usageIdOf(eff));
     }
     return true;
   };
@@ -4884,7 +4916,7 @@ export function collectPlayerDamagedTriggers(
 /** 《ターン１回》《ターン２回》の残り回数（制限が無ければ無限）。 */
 export function usageLeft(st: PlayerState, eff: CardEffect): number {
   const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
-  return Math.max(0, max - (st.actions_done ?? []).filter(id => id === eff.effectId).length);
+  return Math.max(0, max - usedCount(st.actions_done, eff));
 }
 
 /**
@@ -5029,6 +5061,10 @@ export function collectHandDiscardTriggers(
           label: `${ctx.cardMap.get(cn)?.CardName ?? cn}【自】コスト捨て時`, effect: eff,
         });
       }
+      // 🔴2026-12-23（公式FAQ `WX17-031`）＝「このカードが手札からトラッシュに置かれたとき」は**コストで捨てても**誘発する
+      //   （「効果によって」と書くものは誘発しない＝`byEffectCause:false`）。「コストか効果」の形（上で集めた分）は二重に積まない。
+      entries.push(...collectAnyZoneTrashSelfTriggers(ctx, cn, discarderId, false, 'hand', costSourceNum, false, opState ? myState : undefined, opState)
+        .filter(e => !(e.cardNum === cn && e.effect?.triggerCondition?.trashSourceStoryIncludesCost)));
     }
   }
   // ON_HAND_DISCARDED: discarder の自フィールド。
@@ -5235,10 +5271,10 @@ export function collectOppArtsUseTriggers(
       if (!triggerGateOk({ ...ctx, activeUserId: isMyTurnNow ? meId : null }, eff, myState, opState, meId, topNum)) continue;
       if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') {
         const max = eff.usageLimit === 'once_per_turn' ? 1 : 2;
-        const used = (myState.actions_done ?? []).filter(id => id === eff.effectId).length
-          + usedIds.filter(id => id === eff.effectId).length;
+        const used = usedCount(myState.actions_done, eff)
+          + usedCount(usedIds, eff);
         if (used >= max) continue;
-        usedIds.push(eff.effectId);
+        usedIds.push(usageIdOf(eff));
       }
       const cardName = ctx.cardMap.get(topNum)?.CardName ?? topNum;
       entries.push({
@@ -5275,10 +5311,10 @@ export function collectArtsUseTriggers(
       if (!triggerGateOk({ ...ctx, activeUserId: isCasterTurn ? casterId : null }, eff, casterState, opState, casterId, srcNum)) continue;
       if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') {
         const max = eff.usageLimit === 'once_per_turn' ? 1 : 2;
-        const used = (casterState.actions_done ?? []).filter(id => id === eff.effectId).length
-          + usedIds.filter(id => id === eff.effectId).length;
+        const used = usedCount(casterState.actions_done, eff)
+          + usedCount(usedIds, eff);
         if (used >= max) continue;
-        usedIds.push(eff.effectId);
+        usedIds.push(usageIdOf(eff));
       }
       entries.push({
         id: ctx.genId(), playerId: casterId, cardNum: srcNum, effectId: eff.effectId,
@@ -5355,9 +5391,9 @@ export function collectAttackerSelfTriggers(
   const limitOkAS = (e: CardEffect): boolean => {
     const max = e.usageLimit === 'once_per_turn' ? 1 : e.usageLimit === 'twice_per_turn' ? 2 : Infinity;
     if (max === Infinity) return true;
-    const used = (myState.actions_done ?? []).filter(id => id === e.effectId).length + usedNowAS.filter(id => id === e.effectId).length;
+    const used = usedCount(myState.actions_done, e) + usedCount(usedNowAS, e);
     if (used >= max) return false;
-    usedNowAS.push(e.effectId);
+    usedNowAS.push(usageIdOf(e));
     return true;
   };
   return (effsOf(ctx, attackerNum) ?? [])
@@ -5383,7 +5419,7 @@ export function collectAttackerSelfTriggers(
 
 /** 🆕2026-10-24＝`collectAttackerSelfTriggers` の結果のうち《ターン1回／2回》を消費した effectId（呼び出し側が `actions_done` へ書く）。 */
 export function attackerSelfUsedIds(entries: StackEntry[]): string[] {
-  return entries.filter(e => e.effect?.usageLimit === 'once_per_turn' || e.effect?.usageLimit === 'twice_per_turn').map(e => e.effectId);
+  return entries.filter(e => e.effect?.usageLimit === 'once_per_turn' || e.effect?.usageLimit === 'twice_per_turn').map(e => usageIdOf(e.effect!));
 }
 
 /**
@@ -5400,7 +5436,7 @@ function triggerStateFilterOk(state: PlayerState, cardNum: string, filter: Targe
   // 🆕`hasOnPlayAbility`＝「**【出】能力を持つ**シグニ」（2026-08-31 続き748）。`effectsMap` が要る軸なので
   //   `matchesStateFilter` ではなくここで解く。⚠`effectsMap` が無い呼び出しでは **false へ fail-closed**。
   if (filter.hasOnPlayAbility !== undefined) {
-    const effs = ctx?.effectsMap?.get(getCardNum(cardNum)) ?? [];
+    const effs = ctx?.effectsMap ? effsOf(ctx, cardNum) : [];
     const has = effs.some(e => e.effectType === 'AUTO' && (e.timing ?? []).includes('ON_PLAY'));
     if (filter.hasOnPlayAbility !== has) return false;
   }
@@ -5796,7 +5832,7 @@ export function collectBloomTriggers(
   const limitOkSelf = mkLimitOk(myState.actions_done, ownerIsHost ? usedHostIds : usedGuestIds);
   const cn = getCardNum(bloomedInstanceId);
   const cardName = ctx.cardMap.get(cn)?.CardName ?? cn;
-  for (const eff of (effsOf(ctx, cn) ?? [])) {
+  for (const eff of effsOf(ctx, bloomedInstanceId)) {
     if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_BLOOM')) continue;
     if ((eff.triggerScope ?? 'self') !== 'self') continue;
     if (!limitOkSelf(eff)) continue;
@@ -6518,7 +6554,7 @@ export function collectSigniBanishOppByEffectTriggers(
         if (tc?.banishedFrontOnly && (zi < 0 || zi !== frontZone)) continue;
         if (tc?.banishedNotFront && zi === frontZone) continue;
         if (!triggerGateOk(ctx, eff, banisherState, oppStateAfter, banisherOwnerId, watcher)) continue;
-        if (eff.usageLimit === 'once_per_turn') usedOncePerTurnIds.push(eff.effectId);
+        if (eff.usageLimit === 'once_per_turn') usedOncePerTurnIds.push(usageIdOf(eff));
         const cardName = cardOf(ctx.cardMap, watcher)?.CardName ?? watcher;
         entries.push({
           id: ctx.genId(), playerId: banisherOwnerId, cardNum: watcher, effectId: eff.effectId,

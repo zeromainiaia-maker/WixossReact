@@ -1,7 +1,7 @@
 import { collectAbilityRemovedNums } from '../../../engine/triggerCollect';
 import { AbilityAwareEffects, applyContinuousBaseLevelOverride, applyDeclaredZoneClassOverride, calcContinuousBlockedActions, calcFieldPowers, collectAbilityGainProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAttackPhaseLevelOverrides, collectAllColorSigniForField, collectBanishBySourceProtectedSigni, collectBanishEffectProtectedSigni, collectBounceProtectedSigni, collectDeckTrashLevel1Nums, collectDownProtectedSigni, collectEffectImmuneSigni, collectFieldSigniExtraColors, collectOppTrashLoseColorClass, collectProtectedZoneRules, collectProtectedZones, collectSelfTrashPreventNums, collectTrashFieldProtectedSigni, collectTreatAsClassAllZones } from '../../../engine/effectEngine';
 import { type ExecCtx } from '../../../engine/effectExecutor';
-import { type BattleStateRow, type CardData, type PlayerState } from '../../../types';
+import { type BattleStateRow, type CardData, type PendingEffect, type PlayerState } from '../../../types';
 import { type CardEffect } from '../../../types/effects';
 
 /**
@@ -20,9 +20,17 @@ export interface EffectProtectionInput {
   /** 解決中の効果の発生源（耐性の「ルリグの効果／シグニの効果」の判定に使う）。 */
   sourceCardNum: string;
   effectType: CardEffect['effectType'];
+  /** 対話の途中で公開している・見ている自分のデッキのカード（`lookingDeckCards`）。 */
+  lookingCards?: string[];
 }
 
-export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn, cardMap, effectsMap: effectsMapIn, turnPhase, sourceCardNum, effectType }: EffectProtectionInput) {
+/** 対話の途中でデッキから抜けている「見ている・公開しているカード」（効果の持ち主のデッキの分だけ）。 */
+export function lookingDeckCards(pe: PendingEffect): string[] {
+  const i = pe.interaction;
+  return i.type === 'LOOK_AND_REORDER' && i.destLocation === 'deck' && i.destOwner === 'self' ? i.cards : [];
+}
+
+export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn, cardMap, effectsMap: effectsMapIn, turnPhase, sourceCardNum, effectType, lookingCards }: EffectProtectionInput) {
   // 🆕2026-12-06（§5.8 `WX05-024` 幻獣神　ライアンの照合）＝**能力を失ったカードの【常】は材料に入れない**。
   //   旧＝耐性・保護の収集（`collectEffectImmuneSigni` ほか7本）は能力の喪失を見ておらず、能力を失ったライアンでも
   //   「対戦相手のスペルとシグニの効果を受けない」が残っていた（封じは `calcContinuousBlockedActions` が、パワーは `calcFieldPowers` が自前で除く）。
@@ -88,7 +96,7 @@ export function effectProtectionMaterials({ ownerState, otherState, isOwnerTurn,
   const oppTrashColorLoss = collectOppTrashLoseColorClass(otherState, ownerStateForCtx, effectsMap, cardMap, !isOwnerTurn);
   const treatAsClassAllZones = collectTreatAsClassAllZones(ownerStateForCtx, otherState, effectsMap, cardMap);
   const deckTrashLevel1Nums = collectDeckTrashLevel1Nums(ownerStateForCtx, otherState, effectsMap, cardMap);
-  const declaredCardMap1 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(cardMap, ownerStateForCtx, otherState), ownerStateForCtx, otherState, effectsMap, isOwnerTurn);
+  const declaredCardMap1 = applyContinuousBaseLevelOverride(applyDeclaredZoneClassOverride(cardMap, ownerStateForCtx, otherState), ownerStateForCtx, otherState, effectsMap, isOwnerTurn, lookingCards);
   return { ownerStateForCtx, ctxPowers, declaredCardMap1, otherProtectedZones, otherProtectedZoneRules, otherProtectedSigniNumsM, otherAttackNegationProtectedNums, otherDownProtectedNumsM, otherBounceProtectedNumsM, otherBanishProtectedNumsM, ownBanishProtectedNumsM, otherTrashFieldProtectedNumsM, ownSelfTrashPreventNums, otherAbilityGainProtectedNums, otherEffectImmuneNums, ownEffectImmuneNums, contBlockedCtx, allColorSigniNums, fieldSigniExtraColors, oppTrashColorLoss, treatAsClassAllZones, deckTrashLevel1Nums };
 }
 

@@ -1,5 +1,7 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import { CHEER_ZONE } from '../../engine/cheerZone';
+import { effectivePowerOf } from './cpuBoardEval';
+import { pickCpuAttackGeometry } from './nonFrontAttack';
 import type { CardEffect } from '../../types/effects';
 import {
   calcContinuousBlockedActions, calcFieldPowers, isBattleBanishImmune, collectForcePlaceFrontZones,
@@ -178,13 +180,13 @@ function enaPayRankOf(ctx: CpuMoveCtx): ((num: string) => number) | undefined {
  * （人間の `openFreeGrow(filter, names)` と同じ2軸）。`free`＝「グロウコストを支払わずに」＝支払いなし（`costIndices` 空）。
  * ⚠省略時は従来どおり（通常のグロウ）。
  */
-export function listCpuGrows(ctx: CpuMoveCtx, opts: { restrictNames?: string[] | null; free?: boolean } = {}): Extract<CpuMove, { kind: 'grow' }>[] {
+export function listCpuGrows(ctx: CpuMoveCtx, opts: { restrictNames?: string[] | null; free?: boolean; sameLevel?: boolean } = {}): Extract<CpuMove, { kind: 'grow' }>[] {
   const s = ctx.actor;
   const pool = buildEnergyPayPool(s, { turnPhase: 'GROW', isMyTurn: true, effectsMap: ctx.effectsMap });
   const poolNums = energyPoolCardNums(pool);
   const { isAffordable, wholeSubstitutes, extraColorOf } = basicAffordable(ctx, s, true, 'GROW');
   const out: Extract<CpuMove, { kind: 'grow' }>[] = [];
-  for (const card of listGrowCandidates({ my: s, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, restrictNames: opts.restrictNames ?? null })) {
+  for (const card of listGrowCandidates({ my: s, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, restrictNames: opts.restrictNames ?? null, freeGrowFilter: opts.sameLevel ? 'same' : null })) {
     if (opts.free) { out.push({ kind: 'grow', card, costIndices: new Set<number>(), pool }); continue; }
     // 🆕**§5.3 `O-219`**＝グロウ先ごとに軽減が変わる（人間UIと同じ関数・同じ引数で読む）。
     const red = collectGrowCostReductions(s, ctx.opponent, true, ctx.effectsMap, ctx.cardMap, card.CardNum);
@@ -1172,7 +1174,15 @@ function simAttack(ctx: CpuMoveCtx, zone: number, id: string): CpuSimBoard | nul
     cpu = after.cpu; opp = after.opp;
   }
   // ⚠**誘発で盤面が動いたあとの正面**を見る（先に決め打つと「自分で退けた相手」と殴り合う）。
-  const facing = opp.field.signi[2 - zone]?.at(-1);
+  // 正面で割れないとき、正面以外を選べるシグニは勝てる相手へ向かう（本番 `cpuTurn.ts` と同じ `pickCpuAttackGeometry`・【常】の付与は見ない）。
+  const front = opp.field.signi[2 - zone]?.at(-1);
+  const attackPow = front ? calcFieldPowers(cpu, opp, true, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI') : undefined;
+  const defendPow = front ? calcFieldPowers(opp, cpu, false, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI') : undefined;
+  const target = !attackPow || !defendPow ? undefined : pickCpuAttackGeometry(zone, id, {
+    my: cpu, op: opp, effectsMap: ctx.effectsMap, cardMap: ctx.cardMap, crashes: 0,
+    attackerPower: effectivePowerOf(id, attackPow, ctx.cardMap), powerOf: n => effectivePowerOf(n, defendPow, ctx.cardMap),
+  }).targetOpZone;
+  const facing = target === undefined ? front : opp.field.signi[target]?.at(-1);
   // 🆕§5.7 `S-17` 第3段＝ライフを割るなら**バーストの期待損**を背負う（既定 0＝見ない）。
   // 🔴**割るライフが無ければ期待損も無い**＝`simCrushLife` は何もしない（得も損も出ない）＝
   //   ここを分けないと**盤面は動かないのに点数だけ下がる**＝探索が「撃たない」へ倒れる。

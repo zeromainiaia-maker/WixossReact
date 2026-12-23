@@ -1,3 +1,6 @@
+import { withCostDiscardTriggers } from '../costDiscardTriggers';
+import { withEnergyAddedTriggers } from './energyAddedCommit';
+import type { BattleStateRow } from '../../../types';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { applyCoinGain, coinCapLogOf } from '../../../engine/coinGain';
 import { checkActiveCondition, collectCopiedLrigAutoEffects, collectGrowCostSubstitute, collectGrowPayOptions, growPayCandidateHandIndices, collectGrowCostReductions, divertRestrictedEnergyPlacements } from '../../../engine/effectEngine';
@@ -10,14 +13,14 @@ import { type CardEffect } from '../../../types/effects';
 import { buildArtsPayerCtx } from '../artsUseGate';
 import { generateUUID } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from '../controller/battleController';
-import { applyGrowCostReduction, isEnergyPaymentSelectionValid, parseCoinCost, parseGrowCost } from '../costs';
+import { applyGrowCostReduction, handDiscardHistoryRecord, isEnergyPaymentSelectionValid, parseCoinCost, parseGrowCost } from '../costs';
 import { type EnergyPayEntry, buildEnergyPayPool, planEnergyPayment } from '../energyPaySource';
 import { computeFieldSigniLimit } from '../fieldLimit';
 import { applyGrowEffect, extractGrowCondition } from '../growLogic';
 import { consumeFreeGrowThisTurn } from '../turnScopedState';
 import type { PerformCtx } from './performCtx';
 import { acAll } from '../../../engine/effectConditions';
-import { dropUnboundLrigGrants } from '../../../engine/grantedStore';
+import { dropUnboundLrigGrants, resetUsageForNewLrig } from '../../../engine/grantedStore';
 
 /**
  * 🆕§5.7 `S-5c` 第2段（2026-09-18）＝`BattleScreen` から**逐語で移設**し、I/O と材料（`PerformCtx`）を注入にした。
@@ -186,6 +189,7 @@ export const performGrow = async (
         ? growBase.hand.filter((_, i) => !growPayIdxExec.includes(i))
         : growBase.hand,
       trash: [...growBase.trash, ...paidNums, ...(growPayValidExec ? growPayNums : [])],
+      ...handDiscardHistoryRecord(growBase, growPayValidExec ? growPayNums : []),
       actions_done: consumeGrowAction ? [...(growBase.actions_done ?? []), 'GROW'] : (growBase.actions_done ?? []),
       // ⚠**state 丸ごとを spread しない**（この後ろに書くと上のキーを全部巻き戻す）＝2キーだけ取る。
       coins: growCoinsAfter.coins ?? 0,
@@ -194,6 +198,8 @@ export const performGrow = async (
     }));
     // 🆕2026-12-14（`WXK03-001` の公式 FAQ）＝グロウしたら、前のルリグが「対象のセンタールリグは〜を得る」で得ていた能力を失う。
     newMyState = dropUnboundLrigGrants(newMyState);
+    // 🔴2026-12-23（公式FAQ `WXK01-002`）＝新しく場に出たルリグの《ゲーム１回》はあらためて使える。
+    newMyState = resetUsageForNewLrig(newMyState, ctx.effectsMap.get(cardNum) ?? []);
     // 代替シグニ（GROW_COST_SUBSTITUTE_TRASH_SIGNI）はカード番号で除く＝funnel の index 控除のあとに当てる
     if (growSubSigniPaid) {
       newMyState = { ...newMyState, energy: newMyState.energy.filter(cn => cn !== growSubSigniPaid) };
@@ -243,11 +249,13 @@ export const performGrow = async (
     //   あなたの最初のグロウである場合**、【エナチャージN】をする」（`WXDi-P03-002-E1`）。
     //   🔴旧実装は `DEFERRED_GAIN_ABILITY_THIS_GAME_QUOTED`＝**無言 no-op** だった。
     //   ⚠**「最初のグロウ」を落とさない**＝落とすとグロウのたびにエナチャージする過大実行になる。
+    let bsBeforeCharge: BattleStateRow | null = null;
     const firstGrowEnaN = newMyState.game_first_grow_energy_charge ?? 0;
     if (firstGrowEnaN > 0 && (newMyState.lrig_grow_count_this_turn ?? 0) === 1 && newMyState.deck.length > 0) {
       const charged = newMyState.deck.slice(0, firstGrowEnaN);
       // 🆕§5.3 `O-321` 第275＝台帳へ（`cause:'rule'`）。
       const beforeFirstGrowCharge = newMyState;
+      bsBeforeCharge = { ...ctx.bs, [p.actorKey]: beforeFirstGrowCharge };
       newMyState = recordEnergyPlacements({ ...newMyState, deck: newMyState.deck.slice(charged.length), energy: [...newMyState.energy, ...charged] }, charged, 'rule');
       // 🆕2026-12-14（`WXK09-037-E3`）＝相手の場の宣言色の制限で「代わりにトラッシュ」。
       newMyState = divertRestrictedEnergyPlacements(beforeFirstGrowCharge, newMyState, op, ctx.effectsMap, ctx.cardMap).state;
@@ -261,7 +269,10 @@ export const performGrow = async (
     const suppressLrigPlay = newMyState.suppress_center_on_play === true || options.suppressOnPlayOnce === true;
     const copiedOnPlayEffects = suppressLrigPlay ? [] : collectCopiedLrigAutoEffects(newMyState, ctx.cardMap, ctx.effectsMap, growOp, p.isActorTurn)
       .filter(e => e.timing?.includes('ON_PLAY'));
-    const allOnPlayEffects = suppressLrigPlay ? [] : [...ownEffects, ...copiedOnPlayEffects];
+    // 🔴2026-12-23＝**自分自身の【出】だけ**（`triggerScope` 無し／`self`）。旧＝「あなたのシグニが場に出たとき」（`any_ally`）の【自】まで拾い、
+    //   《救念の記憶　リル》（`WX16-002`）等39枚はグロウしただけで「シグニが場に出たとき」が誘発していた（《ターン１回》も使ってしまう）。
+    const allOnPlayEffects = (suppressLrigPlay ? [] : [...ownEffects, ...copiedOnPlayEffects])
+      .filter(e => (e.triggerScope ?? 'self') === 'self');
     const mandatoryOnPlay = allOnPlayEffects.filter(e =>
       e.effectType === 'AUTO' &&
       e.timing?.includes('ON_PLAY') &&
@@ -319,8 +330,10 @@ export const performGrow = async (
     const opKeyGrow: PlayerStateKey = actorIsHost ? 'guest_state' : 'host_state';
     // ON_COIN_PAID（C1 配線・グロウコストのコイン支払）: グロウコストでコインを支払った場合に反応【自】を積む。
     const growCoin = growCoinCost > 0 ? pureCollectCoinPaidTriggers(ctx.trigCtx(), p.actorId, newMyState, growOp) : { entries: [] as StackEntry[], usedIds: [] as string[] };
-    const growCoinPaidEntries = growCoin.entries;
-    newMyState = applyCoinPaidUsed(newMyState, growCoin); // 《ターン1回/2回》消化を actions_done に永続化
+    const growDiscard = withCostDiscardTriggers(ctx.trigCtx(), { discarded: growPayValidExec ? growPayNums : [], paid: newMyState,
+      actorId: p.actorId, opponent: growOp, opponentId: p.opponentId, sourceCardNum: cardNum });
+    const growCoinPaidEntries = [...growCoin.entries, ...growDiscard.entries];
+    newMyState = applyCoinPaidUsed(growDiscard.paid, growCoin); // 《ターン1回/2回》消化を actions_done に永続化
 
 
     // ⚠CPU（`onCostOnPlay:'auto'`）は**モーダルを出せない**（出すと人間の画面に相手のモーダルが出る）＝
@@ -400,14 +413,16 @@ export const performGrow = async (
         effectId: eff.effectId, label: `${cardName} の【出】効果（任意）`, effect: eff,
       })),
     ];
+    // 「対戦相手のエナゾーンにカード１枚が置かれたとき」＝このグロウの【エナチャージ】ぶん。
+    const withCharge = (patch: Partial<BattleStateRow>) => bsBeforeCharge ? withEnergyAddedTriggers(bsBeforeCharge, patch, ctx.trigCtx) : patch;
     if (entries.length === 0) {
-      await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: stateKey, myState: newMyState, opp: opAfterGrow ? { key: opKeyGrow, state: opAfterGrow } : undefined }));
+      await ctx.io.commit(withCharge(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: stateKey, myState: newMyState, opp: opAfterGrow ? { key: opKeyGrow, state: opAfterGrow } : undefined })));
       return;
     }
     const turnPlayerId = ctx.bs.active_user_id ?? p.actorId;
     const existing = ctx.bs?.effect_stack ?? null;
     const stack = existing ? pushToStack(existing, entries) : initStack(turnPlayerId, entries);
-    await ctx.io.commit(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: stateKey, myState: newMyState, effectStack: stack, clearPending: true, opp: opAfterGrow ? { key: opKeyGrow, state: opAfterGrow } : undefined }));
+    await ctx.io.commit(withCharge(reduceBattle(ctx.bs, { type: 'WRITE_STATE', myKey: stateKey, myState: newMyState, effectStack: stack, clearPending: true, opp: opAfterGrow ? { key: opKeyGrow, state: opAfterGrow } : undefined })));
   } finally {
     ctx.io.setLoading(false);
   }

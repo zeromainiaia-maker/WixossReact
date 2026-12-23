@@ -1,5 +1,6 @@
 import { pruneAbilityStamps } from '../../engine/abilityStamps';
 import type { PlayerState } from '../../types';
+import { restoreInnocence } from '../../engine/innocence';
 import { advancePreventDamageWindows } from './battleUtils';
 import { normalizeFieldGrants, optionalFieldGrants } from '../../utils/fieldGrants';
 import { activateNextTurnDeployCountLimit } from './deployCountLimit';
@@ -52,11 +53,13 @@ const CONVENTION_TURN_SCOPED_STATE = {
   // 🆕§5.3 `O-330`＝チェックゾーン往復で出し直したシグニの追記ログ（`detectPlacedSigni` が差分で読む）。
   //   ⚠**ターンを跨がせない**＝跨ぐと次ターンの最初の効果解決で before/after の長さ差が出ず無害だが、
   //     ログが際限なく伸びるだけなので毎ターン捨てる。
+  signi_banished_log_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'signi banished by effects during the current turn (read as a before/after diff)' },
   signi_replayed_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'signi replayed through the check zone during the current turn (read as a diff by detectPlacedSigni)' },
   // 🆕§5.3 `O-185`＝「このターン、あなたはそれらを使用してもよい」の許可は、そのターンだけ。
   trash_spells_usable_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'permission to use the named trash spells lasts for the current turn' },
   opp_lrig_arts_usable_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: "permission to use the opponent's lrig-trash arts as if in your lrig deck lasts for the current turn (O-586)" },
   // 🆕§5.3 `O-246`＝「1枚多く公開してもよい」の権利も、そのターンだけ。
+  reveal_plus_pair_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'cards of the last +1 reveal' },
   reveal_count_plus_one_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'optional +1 reveal replacement lasts for the current turn' },
   // 🆕§5.3 `O-236`＝ルリグのアタック上限・回数・ダウン中アタックは、そのターンだけ。
   lrig_attack_limit_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'granted lrig attack limit lasts for the current turn' },
@@ -151,6 +154,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   // 🆕§5.3 `O-568`＝「このターンのアタックフェイズの間、【英知】能力は有効になる」。
   eichi_enabled_attack_phase_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'eichi abilities enabled during this turn attack phase' },
   // 🆕§5.3 `O-572`＝イノセンス「ターン終了時まで、現在影響している対戦相手のすべての効果は何もしない」の【常】側。
+  innocence_facedown_negated_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'innocence: face-down attached cards are trashed instead of revealed and returned this turn' },
   innocence_cont_negated_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'innocence: continuous abilities of cards public at use time do nothing this turn' },
   // このターンにグロウしたか（§6.4 O-10 続き515）＝「このターンにグロウしていない場合」の判定材料。
   lrig_grew_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'grow history for the current turn' },
@@ -211,6 +215,7 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   lrig_riding_signi: { boundaries: ['turn-end'], reset: undefined, reason: 'lrig rides last until end of turn (every ride text says so)' },
   temp_power_mods: { boundaries: ['turn-end'], reset: [], reason: 'until-end-of-turn power modifiers; stored on the modified signi owner, so both players must expire' },
   temp_level_mods: { boundaries: ['turn-end'], reset: [], reason: 'until-end-of-turn level modifiers; same owner-side storage as temp_power_mods' },
+  turn_energy_all_multi_ena: { boundaries: ['turn-end'], reset: undefined, reason: 'all energy cards gain multi-ena for the current turn' },
   keyword_grants: { boundaries: ['turn-end'], reset: undefined, reason: 'this-turn keyword grants; longer grants live in keyword_grants_until_opp_turn' },
   granted_effects: { boundaries: ['turn-end'], reset: undefined, reason: 'this-turn granted abilities; longer grants live in granted_effects_until_opp_turn' },
   // 「このターン、次に」の一発権。通常はライフバースト発動時に消費し、未消費でも全turn-end funnelで失効する。
@@ -563,7 +568,8 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     signi_zone_blocks: undefined,
     attacked_signi_ids: undefined,
     signi_attack_once_limit: undefined,
-    signi_attack_once_per_attack_step: undefined,
+    // 「次のあなたのターンまで」（掛けた側から見て）は追加ターンでも続く＝掛けた側のターンが始まるときに消す（`settleSourceTurnStart`）。
+    signi_attack_once_per_attack_step: state.signi_attack_once_per_attack_step === 'until_source_turn' ? 'until_source_turn' : undefined,
     attacked_signi_count_at_attack_phase_start: undefined,
     signi_attack_each_once_limit: undefined,
     signi_attack_cost: undefined,
@@ -1003,7 +1009,9 @@ export function consumeLifeBurstDouble(state: PlayerState): { repeatCount: 1 | 2
 
 // 🆕2026-12-06（§5.8 `WX05-019`）＝境界で作り直した能力の喪失に時点を刻み、切れた記録を消す（`engine/abilityStamps.ts`）。
 export function clearTurnEndScopedState(state: PlayerState): PlayerState {
-  return pruneAbilityStamps(state, clearTurnEndScopedStateRaw(state));
+  // イノセンスで止めていた長い効果を戻してから失効を掛ける（`engine/innocence.ts`）。
+  const resumed = restoreInnocence(state);
+  return pruneAbilityStamps(resumed, clearTurnEndScopedStateRaw(resumed));
 }
 
 export function clearAttackPhaseScopedState(state: PlayerState): PlayerState {

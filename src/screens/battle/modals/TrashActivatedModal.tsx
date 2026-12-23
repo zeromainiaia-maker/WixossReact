@@ -6,8 +6,9 @@ import { createPortal } from 'react-dom';
 import type { CardEffect } from '../../../types/effects';
 import { C } from '../../../components/BoardComponents';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
-import { energyCostToString, canAffordGrowCost, isMultiEna, canAddTrashExileIndex, oppVirusChoiceNeeded } from '../costs';
+import { energyCostToString, canAffordGrowCost, isEnergyPaymentSelectionValid, isMultiEna, canAddTrashExileIndex, oppVirusChoiceNeeded } from '../costs';
 import { OppVirusPicker } from './OppVirusPicker';
+import { payerAffordFields } from '../artsUseGate';
 import { applyActivateCostZero } from '../activateCostZero';
 import {
   trashActivateAutoCostShortfall, trashActivateCostLabels, trashActivateEnergyTotal, trashActivateOutcomeLabel,
@@ -53,7 +54,7 @@ function toggleCapped(prev: Set<number>, index: number, cap: number): Set<number
 export function TrashActivatedModal(p: TrashActivatedModalProps) {
   // 🆕2026-09-29＝取り除く【ウィルス】のゾーン（開いたカードごと）
   const [virusSel, setVirusSel] = useState<{ owner: TrashActivatedModalProps['pendingTrashActivated']; zones: number[] }>({ owner: null, zones: [] });
-  const { my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo , myEnergyPayPool } = p.ctx;
+  const { my, op, loading, battleCards, battleCardMap, myArtsPayerCtx, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo , myEnergyPayPool } = p.ctx;
   const {
     pendingTrashActivated, setPendingTrashActivated,
     selectedTrashActivatedCost, setSelectedTrashActivatedCost,
@@ -94,7 +95,9 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                 // 🆕2026-12-06＝エナ代替（《美しき弦奏　コントラ》＝エナのこれを《白》として払う ほか）も渡す＝報告 `3ff05c4f` の取りこぼし。
                 //   ⚠共有の選択版（`isEnergyPaymentSelectionValid`）へは寄せない＝この画面は元から枚数を検査しない別形（§5.3 `O-342`）。
                 canAffordGrowCost(selectedNums, battleCards, energyCostStr, my.keyword_grants, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors,
-                  myEnergyTrashSubInfo.wildcardInstIds, myEnergyTrashSubInfo.colorOverrideMap);
+                  myEnergyTrashSubInfo.wildcardInstIds, myEnergyTrashSubInfo.colorOverrideMap, undefined, my.cannot_pay_colorless_this_attack_phase)
+                // 1枚でまとめて払う代替（`wholeSubstitutes`）は共有の判定で見る（2026-12-23）。
+                || isEnergyPaymentSelectionValid({ ...payerAffordFields(myArtsPayerCtx, my), selectedEnergyNums: selectedNums, cards: battleCards, baseCost: energyCostStr });
               const handDiscard = trashActivateHandDiscard(taEffect.cost);
               const exceedCost = taEffect.cost?.exceed ?? 0;
               const exceedPool = exceedCost > 0 ? trashActivateExceedPool(my) : [];

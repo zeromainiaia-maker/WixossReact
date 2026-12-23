@@ -1,3 +1,4 @@
+import { energyAddedIo } from './energyAddedCommit';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import type {BattleStateRow, PlayerState, StackEntry, EffectStack, TurnPhase} from '../../../types';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
@@ -36,7 +37,7 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
   // ── 注入された材料を**画面と同じ名前**で取り出す（下の本体は画面から逐語で移設＝名前を変えない）──
   const { bs, cardMap: battleCardMap, effectsMap, effectivePowers, isHost } = c;
   const user = { id: c.userId };
-  const persist = { commit: c.io.commit };
+  const persist = { commit: energyAddedIo(c.io, c.bs, c.trigCtx).commit };
   const appendBattleLogs = c.io.appendLogs;
   const setLoading = c.io.setLoading;
   const mkTrigCtx = c.trigCtx;

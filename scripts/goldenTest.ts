@@ -221,6 +221,7 @@ import { findGrowFreeAction, effectiveLrigClass, lrigClassesCompatible, meetsRes
 import { cardNameUseBlocked } from '../src/screens/battle/cardNameUseBlock';
 interface DeployLimitTestOpts { placingState: PlayerState; cardNum: string; onExistingStack: boolean; fieldCountAdjust: number }
 import { canPayUnderAnySigniTrash, canPayUnderSelfTrash, payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, underSelfCostCandidates } from '../src/screens/battle/underAnySigniCost';
+import { resetUsageOfArrivals, usageIdOf } from '../src/engine/usageKey';
 import { reduceBattle, settleLeftPuppets, type BattleAction } from '../src/screens/battle/controller/battleController';
 import type { BattleStateRow, EffectStack, PendingSpell } from '../src/types';
 import { makeBoardDiffCollector } from '../src/screens/battle/controller/boardDiffTriggers';
@@ -234,12 +235,19 @@ import { createMemoryPersist } from '../src/screens/battle/controller/memoryPers
 import { cpuPickBanishDestination } from '../src/screens/battle/battleBanishDestination';
 import { CPU_PLAYER_ID as CPU_ID_O607 } from '../src/screens/battle/battleUtils';
 import { makeRuleChecks } from '../src/screens/battle/controller/ruleChecks';
-import { mirrorSeats } from '../src/screens/battle/controller/headlessMatch';
+import { createHeadlessMatch, mirrorSeats } from '../src/screens/battle/controller/headlessMatch';
+import { withCostDiscardTriggers } from '../src/screens/battle/costDiscardTriggers';
+import { ENA_MULTI_CARDS, isEnaAllMultiGrant, isEnaMultiStripEffect, resolveEnaMulti } from '../src/engine/enaMulti';
+import { additionalAttackZones, nonFrontAttackZones } from '../src/screens/battle/nonFrontAttack';
+import { withEnergyAddedTriggers } from '../src/screens/battle/controller/energyAddedCommit';
+import { arrivedIdentityMaps } from '../src/engine/nameRuleImmunity';
 import { performSigniAttack as performSigniAttackGolden } from '../src/screens/battle/controller/performSigniAttack';
 import { performLrigAttack as performLrigAttackGolden } from '../src/screens/battle/controller/performLrigAttack';
 import { powerZeroBanishCandidates, resolvePendingSigniBattleFor } from '../src/screens/battle/controller/resolveSigniBattle';
 import { effectCheckDestination, promoteWaitingCheck } from '../src/screens/battle/checkByEffect';
-import { applyInnocence } from '../src/engine/innocence';
+import { applyInnocence, restoreInnocence } from '../src/engine/innocence';
+import { resetUsageForNewLrig } from '../src/engine/grantedStore';
+import { buildBattleMaterials, buildBattleCardMap as buildBattleCardMapHeart } from '../src/screens/battle/controller/battleMaterials';
 import { leavesOf as leavesOfO572 } from '../src/screens/battle/lingeringEffects';
 import { isSpellTargetDeclaration } from '../src/screens/battle/declaredModes';
 import { resolveStackStep } from '../src/screens/battle/controller/stackResolve';
@@ -423,7 +431,7 @@ import { cardCsvRelPaths, cardCsvPaths, variantsCsvPath, cardDataIndex, packOf, 
 import { shouldGoToStartOnSignIn } from '../src/utils/authNav';
 import { collectAbilityMarks, collectFieldMarks } from '../src/screens/battle/fieldMarks';
 import { dropShadowedTargets as dropShadowedTargets1219 } from '../src/engine/execUtils';
-import { isBattleBanishImmune as isBattleBanishImmune603 } from '../src/engine/effectEngine';
+import { isBattleBanishImmune as isBattleBanishImmune603, applyLevelReferenceAliases } from '../src/engine/effectEngine';
 import { cardMatchesEffectSearch, isRuleNoteOnly, searchPage } from '../src/utils/cardSearch';
 import { isResumeEvent } from '../src/utils/resumeSync';
 import { signiPlaceableByLimit } from '../src/engine/placeLimitGate';
@@ -1909,7 +1917,7 @@ test('§3 task8(c) attack geometry: six cards use self-targeted multi/adjacent a
   for (const id of ['WX15-094', 'WX15-095', 'WX15-096']) {
     const e = manualEffect(id, `${id}-E1`);
     const a = e.action as GK;
-    eq(a.keyword, '正面隣追加アタック', `${id} adjacent-additional geometry`);
+    eq(a.keyword, '側面アタック', `${id} adjacent-additional geometry`);
     ok(a.target.filter?.thisCardOnly === true, `${id} grants only itself`);
     eq(e.activeCondition?.type, 'HAS_CARD_IN_FIELD', `${id} three-EICHI condition`);
   }
@@ -1976,7 +1984,7 @@ test('§3 task8(c) attack geometry: six cards use self-targeted multi/adjacent a
   const host = mkState({ signi: ['WX15-094', 'WX15-095', 'WX15-096'] });
   const kws = collectContinuousGrantedKeywords(host, mkState(), true, localMap, cardMap);
   for (const id of ['WX15-094', 'WX15-095', 'WX15-096']) {
-    ok(kws[id]?.includes('正面隣追加アタック'), `${id} active only on its own instance`);
+    ok(kws[id]?.includes('側面アタック'), `${id} active only on its own instance`);
   }
   cursor = savedCursor;
 });
@@ -6461,7 +6469,7 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 39 → 40（2026-08-27 B8 で signi_placed_origin_this_turn を追加＝ON_PLAY の**由来ゾーン限定**の解決用。
   //   `execAddToField` がゾーン選択インタラクションの前に元の領域からカードを取り除くため、
   //   盤面差分だけでは resume 後に由来が復元できない＝配置時に記録するしかない）
-  eq(convention.length, 81, 'PlayerState の命名規約由来フィールド数（🆕80＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn を追加。79＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn を追加。78＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn を追加。77＝2026-12-06 §5.8 `WX13-029` で signi_bounce_blocked_this_turn・signi_down_by_opp_blocked_this_turn を追加。75＝2026-12-04 §5.3 `O-586` で opp_lrig_arts_usable_this_turn を追加。74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
+  eq(convention.length, 84, 'PlayerState の命名規約由来フィールド数（🆕84＝2026-12-23 `signi_banished_log_this_turn`・`innocence_facedown_negated_this_turn` ほかを追加。🆕82＝2026-12-23 `WX06-033` で reveal_plus_pair_this_turn を追加。🆕80＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn を追加。79＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn を追加。78＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn を追加。77＝2026-12-06 §5.8 `WX13-029` で signi_bounce_blocked_this_turn・signi_down_by_opp_blocked_this_turn を追加。75＝2026-12-04 §5.3 `O-586` で opp_lrig_arts_usable_this_turn を追加。74＝2026-12-04 カットインの選んだ肢の打ち消しで counterable_spell_this_turn を追加。73＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を追加。72＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を追加。71＝その前。70＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を追加。69＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を追加。68＝2026-10-14 §5.3 `O-543` 第3巡で effects_lost_this_turn / arts_piece_name_whitelist_this_turn / guard_alt_lose_ability_this_turn を追加。65＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も追加。64＝同日 double_power_minus_infected_this_turn を追加。63＝2026-09-14 `O-372` 時点）');
   eq(missingConvention.join('|'), '', '命名規約由来フィールドはすべて funnel に登録');
   // 8 → 10（§6.4 O-3 で abilities_removed / keyword_abilities_removed を登録）
   // 11 → 12（§6.4 O-3 で pending_extra_attack_phase_start_effects を追加）
@@ -6473,10 +6481,10 @@ test('§6.4 turn-scoped T1: PlayerState のターン限定フィールドと fun
   // 17→20（§6.4 O-10 続き509）＝`lrig_abilities_disabled`〔手書きクリアが**自分側の2経路だけ**で、
   //   `OPP_LRIG_LOSE_ABILITY` が書く**相手側**は一度も落ちず永続しうる穴だった〕／
   //   `turn_end_return_to_hand`〔新設〕／`attack_phase_level_overrides`〔失効地点が1つも無く永続していた〕。
-  eq(irregular.length, 51, '命名規約外のターン限定フィールド数（🆕 51＝2026-12-22 replace_opp_power_plus（「このターン、＋される代わりに－」＝消す地点が無く永続していた）を登録。🆕 50＝2026-12-22 `O-606` で lrig_abilities_lost_cont（対戦相手の【常】によるセンタールリグの喪失の写し）を登録。49＝2026-12-21 `O-598` で damaged_no_crash（効果のダメージでクラッシュを防がれた印）を登録。48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
+  eq(irregular.length, 52, '命名規約外のターン限定フィールド数（🆕 52＝2026-12-23 turn_energy_all_multi_ena（「このターン、エナゾーンのカードは【マルチエナ】を得る」）を登録。🆕 51＝2026-12-22 replace_opp_power_plus（「このターン、＋される代わりに－」＝消す地点が無く永続していた）を登録。🆕 50＝2026-12-22 `O-606` で lrig_abilities_lost_cont（対戦相手の【常】によるセンタールリグの喪失の写し）を登録。49＝2026-12-21 `O-598` で damaged_no_crash（効果のダメージでクラッシュを防がれた印）を登録。48＝2026-12-21 アタック無効の窓（参考記事・公式FAQ）で negated_attacks_every（「このターン、それがアタックしたとき」＝毎回）を登録。47＝2026-12-05 `O-588` で lrig_limit_mod_main_phase（「次の…メインフェイズの間」）を登録。46＝2026-12-05 レガシーのレゾナ確認で lrig_limit_mod_until_own_main_phase_end（「次の…メインフェイズ終了時まで」＝発動時のセンタールリグに紐づくリミット修正）を登録。45＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。44＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except（「この能力以外の能力を失う」の例外＝lrig_abilities_disabled と同じ寿命）を登録。43＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids（効果で選んだ個体だけの強制＝「このターン」）を登録。42＝2026-10-21 自己対戦のログで lrig_riding_signi（ドライブ状態＝「ターン終了時まで」）を登録。41＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録＝旧は未登録で「ターン終了時まで」が効かず次のターン以降も残っていた。40＝2026-09-18 バグ報告で temp_power_mods / temp_level_mods / keyword_grants / granted_effects を登録。36＝2026-09-16 O-414 で pending_life_crash_replace / life_crash_replace_choice を登録。34＝同日 O-510。33＝2026-09-14 O-362）');
   // 20 → 22（§6.4 O-10 続き512 で declared_guard_restrict_level / _levels を登録＝
   //   手書きクリアが turn-end の一部経路にしか無く、宣言側と読み手が別プレイヤーなので残りうる穴だった）
-  eq(registered.length, 132, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 132＝2026-12-22 replace_opp_power_plus。🆕 131＝2026-12-22 `O-606` lrig_abilities_lost_cont。130＝2026-12-22 keyword_grants_suspended_this_turn。129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
+  eq(registered.length, 136, '型由来と命名規約外を合わせたターン限定フィールド数（🆕 136＝2026-12-23 ♥確認の3件。🆕 133＝2026-12-23 `WX06-033` reveal_plus_pair_this_turn。🆕 132＝2026-12-22 replace_opp_power_plus。🆕 131＝2026-12-22 `O-606` lrig_abilities_lost_cont。130＝2026-12-22 keyword_grants_suspended_this_turn。129＝2026-12-21 `O-598` で damaged_no_crash。128＝2026-12-21 アタック無効の窓で negated_attacks_every。127＝2026-12-14 `WDK04-001` で opp_extra_guard_from_hand_this_turn。126＝2026-12-12 `WXK10-012` で lrig_signi_up_blocked_this_turn。125＝2026-12-06 §5.8 `WX22-023` で double_power_minus_any_this_turn。124＝2026-12-06 §5.8 `WX13-029` で2つ。122＝2026-12-05 `O-588` lrig_limit_mod_main_phase。121＝2026-12-05 lrig_limit_mod_until_own_main_phase_end。120＝2026-12-04 §5.3 `O-586` opp_lrig_arts_usable_this_turn。119＝2026-12-04 counterable_spell_this_turn。118＝2026-12-03 §5.3 `O-572` で innocence_cont_negated_this_turn を登録。117＝2026-12-03 §5.3 `O-568` で eichi_enabled_attack_phase_this_turn を登録。116＝その前。115＝2026-12-01 §5.3 `O-555`(l) で lrig_attack_negate_immune_attack を登録。114＝2026-12-01 §5.3 `O-555`(h) で lrig_abilities_disabled_except を登録。113＝2026-11-30 §5.3 `O-549` で grow_ignore_level_this_turn を登録。112＝2026-11-27 §5.3 `O-548` で signi_extra_colors_this_turn を登録。111＝2026-10-21 §5.3 `O-545` で must_attack_signi_ids を登録。110＝2026-10-21 lrig_riding_signi を登録。109＝2026-10-14 §5.3 `O-543` 第3巡で3件登録。106＝2026-10-14 §5.3 `O-543` で lrig_attack_negate_immune_this_turn も登録。105＝同日 double_power_minus_infected_this_turn を登録。104＝2026-09-20 §5.6 `C-0` で activate_cost_zero_signi を登録。103＝2026-09-18 バグ報告。99＝2026-09-16 O-414。97＝同日 O-510。96＝2026-09-14 O-372）');
 });
 
 function tsSourceFiles(dir: string): string[] {
@@ -14818,7 +14826,8 @@ test('ON_OPP_ENERGY_ADDED: 相手エナ1枚増加・閾値・アタックフェ�
   const usedHost = { ...host, actions_done: ['WX24-P2-050-E1'] };
   eq(hasEff(collectOppEnergyAddedTriggers(attackCtx, event, usedHost, guest).entries, 'WX24-P2-050-E1'), false, '使用済みなら再発火しない');
   eq(hasEff(collectOppEnergyAddedTriggers(trigCtx(HOST), event, host, guest).entries, 'WX24-P2-050-E1'), false, 'メインフェイズでは非発火');
-  eq(collectOppEnergyAddedTriggers(attackCtx, [{ ownerId: HOST, nums: [] }, { ownerId: GUEST, nums: [placed, fresh()] }], host, guest).entries.length, 0, '2枚同時増加では非発火');
+  // 🔁2026-12-23（公式FAQ `WX24-P2-050`＝「【エナチャージ２】などで同時に２枚…それぞれにこの能力がトリガーし」）。旧＝0 を期待していた。
+  eq(collectOppEnergyAddedTriggers(attackCtx, [{ ownerId: HOST, nums: [] }, { ownerId: GUEST, nums: [placed, fresh()] }], host, guest).entries.length, 2, '2枚同時なら、それぞれに誘発する');
 });
 
 test('ON_OPP_ENERGY_ADDED: WDA-F03-13 はトリガー後、相手エナ8枚以上なら任意の1枚を対象に取る', () => {
@@ -53558,7 +53567,7 @@ test('C2 $refトリップワイヤ: 枚数を resolveNum で解く関数の集�
   const whole = src.join('\n');
   ok(/function execBounce[\s\S]*?const count = resolveCountRef\(tgt\.count, ctx, tgt\.countFromZone\)/.test(whole),
     'execBounce の非ALL経路は resolveCountRef');
-  ok(/if \(tgt\.blind\) \{[\s\S]{0,200}?resolveCountRef\(tgt\.count, ctx, tgt\.countFromZone\)/.test(whole),
+  ok(/if \(tgt\.blind\) \{[\s\S]{0,600}?resolveCountRef\(tgt\.count, ctx, tgt\.countFromZone\)/.test(whole),
     'execTrash の blind 経路は resolveCountRef');
   ok(/opponentSelects: 「対戦相手は自分のエナから/.test(whole)
     && /const count = resolveCountRef\(tgt\.count, ctx, tgt\.countFromZone\);\r?\n\s*\/\/ opponentSelects: 「対戦相手は自分のエナから/.test(whole),
@@ -75531,7 +75540,8 @@ test('2026-10-21 自己対戦（VANISH）: 場を離れるシグニの下のカ�
   eq(trap.otherState.field.signi_traps?.[0], 'WD01-012#1', 'トラップに置かれていない');
   // 同じ形の残り（2026-10-21）＝追加ゾーン／隣ゾーンのバトルのバニッシュは重なり全体をエナへ置いていた・宣言色の外れで全シグニをトラッシュは付いていた札が浮いた。
   const rsb = fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8');
-  ok(!/energy: \[\.\.\.newOpState\.energy, \.\.\.oppStack(MZA|AZA)\]/.test(rsb) && /removeFromField\(oppTopMZA, newOpState\)/.test(rsb) && /removeFromField\(oppTopAZA, newOpState\)/.test(rsb),
+  // 🔁2026-12-23＝追加のゾーンも正面と同じバトル処理を1ゾーンずつ通す（`extraOpZones`）＝専用の書き方は無くなった。
+  ok(!/energy: \[\.\.\.newOpState\.energy, \.\.\.oppStack/.test(rsb) && rsb.includes('extraOpZones: restZones'),
     '🔴追加ゾーン／隣ゾーンのバトルが下のカードまでエナへ置いている');
 }));
 
@@ -78129,7 +78139,7 @@ test('§5.3 O-259 第5: 相手の（ルリグ）トラッシュから使うア�
   ok(free.includes('CAST_FROM_OPP_TRASH'), '🔴WXEX1-46-E3（コストを支払わずに）は触っていない');
   // engine＝色無視は「色スロットを全部《無》に読み替える」＝枚数は減らない
   const src = fs.readFileSync(join(root, 'src/engine/execStubPart2.ts'), 'utf8');
-  ok(src.includes("stub.useIgnoreCostColors ? colorsUS.map(() => '無') : colorsUS"),
+  ok(src.includes('!!stub.useIgnoreCostColors)') && fs.readFileSync(join(root, 'src/engine/effectUseGate.ts'), 'utf8').includes("[...baseColors, ...scaled(n)].map(() => '無')"),
      '🔴色無視は色だけを落とす（枚数は減らさない）');
   ok(src.includes('lrig_trash: stateOtherAfterPF.lrig_trash.filter(c => c !== cnPF)'),
      '🔴使ったカードは相手のルリグトラッシュからも取り除く');
@@ -82988,7 +82998,7 @@ test('レゾナ確認 WX13-005A-E2: 「各シグニアタックステップに�
   const eff = findEffectDeep(effectsMap.get('WX13-005A') ?? [], 'WX13-005A-E2')!;
   const r = run(eff.action, mkCtx({}, { signi: [SIGNI, SIGNI_P3000, null] }, 'WX13-005A'));
   ok(r.done, '解決する'); if (!r.done) return;
-  eq(r.otherState.signi_attack_once_per_attack_step, true, '相手にステップ単位の印');
+  eq(r.otherState.signi_attack_once_per_attack_step, 'until_source_turn', '相手にステップ単位の印');
   eq(r.otherState.signi_attack_once_limit, undefined, '🔴ターン単位の印は立てない');
   // 相手のアタックフェイズに入る（数え始め）→1体アタック→2体目は不可。
   let st: PlayerState = clearAttackPhaseScopedState({ ...base, signi_attack_once_per_attack_step: true });
@@ -86624,7 +86634,7 @@ test('§5.3 O-342: A群6地点はプール版ヘルパへ代替宣言を渡す',
   ] as const;
   for (const [label, src] of sites) {
     ok(src.includes('canAffordEnergyCostWithSubstitutes({'), `🔴${label} がプール版ヘルパを経由していない`);
-    ok(src.includes('wholeSubstitutes:'), `🔴${label} が代替宣言をプール版ヘルパへ渡していない`);
+    ok(/wholeSubstitutes:|\.\.\.payerAffordFields\(/.test(src), `🔴${label} が代替宣言をプール版ヘルパへ渡していない`);
   }
 });
 
@@ -86688,7 +86698,7 @@ test('§5.3 O-342: B群15地点を共有判定へ寄せ、専用1地点と退化
     ['src/screens/battle/modals/ArtsModal.tsx', 1, 0, 0],
     ['src/screens/battle/modals/KeyUseModal.tsx', 1, 0, 0],
     ['src/screens/battle/modals/PhaseConfirmDialogs.tsx', 0, 1, 0],
-    ['src/screens/battle/modals/TrashActivatedModal.tsx', 0, 0, 1],
+    ['src/screens/battle/modals/TrashActivatedModal.tsx', 1, 0, 1],
   ] as const;
   const callCount = (src: string, name: string) =>
     (src.match(new RegExp(`${name}\\s*\\(\\s*\\{`, 'g')) ?? []).length;
@@ -86700,7 +86710,7 @@ test('§5.3 O-342: B群15地点を共有判定へ寄せ、専用1地点と退化
       `🔴${path}: プール版ヘルパの呼び出し数が変わった`);
     const raw = (src.match(/\b(?:canAffordGrowCost|canAffordWithExtraCost)\s*\(/g) ?? []).length;
     eq(raw, rawCount, `🔴${path}: 旧判定の残数が変わった`);
-    ok((src.match(/wholeSubstitutes\s*[:,]/g) ?? []).length >= selectionCount + poolCount,
+    ok((src.match(/wholeSubstitutes\s*[:,]|\.\.\.(?:payerAffordFields\(|\w*[fF]ields\b)/g) ?? []).length >= selectionCount + poolCount,
       `🔴${path}: 共有ヘルパへ代替宣言を渡していない呼び出しがある`);
   }
 });
@@ -86715,7 +86725,7 @@ test('§5.3 O-338: 支払い窓が共有ヘルパを経由している（8窓）
     const src = fs.readFileSync(join(root, 'src/screens/battle/modals', `${f}.tsx`), 'utf-8');
     ok(src.includes('isEnergyPaymentSelectionValid('),
       `🔴${f} が共有ヘルパを呼んでいない（代替肢が出ない窓に戻っている）`);
-    ok(src.includes('wholeSubstitutes:'),
+    ok(/wholeSubstitutes:|\.\.\.payerAffordFields\(/.test(src),
       `🔴${f} が代替肢を渡していない（ヘルパは呼ぶが常に旧判定になる）`);
   }
 });
@@ -93660,7 +93670,7 @@ test('§5.7 S-5c 第3段 シグニアタックのバトル解決は移設先の1
   //   画面は委譲の1行だけ＝本体を書き戻すと人間とヘッドレスで二重になる。
   ok(battle.includes('doPhaseAdvanceImpl(upkeepPay, performCtx(), { openEndDiscard })'), '🔴フェイズ進行が移設先へ委譲していない');
   ok(battle.includes('confirmEndDiscardImpl(performCtx(), { pendingEndDiscard, selectedEndDiscard, closeEndDiscard, loading })'), '🔴エンドの捨て札が移設先へ委譲していない');
-  ok(battle.includes('handleCutinPassImpl(performCtx(), { closeCutin, openFreeGrow, resolvePendingPiece, loading })'), '🔴カットインの見送りが移設先へ委譲していない');
+  ok(battle.includes('handleCutinPassImpl(performCtx(), { closeCutin, resolvePendingPiece, loading })'), '🔴カットインの見送りが移設先へ委譲していない');
   ok(!battle.includes("const doPhaseAdvance = async (upkeepPay?: 'energy' | 'discard') => {"), '🔴フェイズ進行の本体が画面に書き戻されている');
   ok(!battle.includes('const confirmEndDiscard = async () => {'), '🔴エンドの捨て札の本体が画面に書き戻されている');
   ok(!battle.includes('const handleCutinPass = async () => {'), '🔴カットインの見送りの本体が画面に書き戻されている');
@@ -94311,7 +94321,7 @@ test('2026-12-06 エナを払う画面はすべてエナ代替（trashSub）を�
   const miss: string[] = [];
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.tsx'))) {
     const t = fs.readFileSync(join(dir, f), 'utf8');
-    if (/canAffordGrowCost\(|isEnergyPaymentSelectionValid\(/.test(t) && !/trashSubColors|colorOverrideMap/.test(t)) miss.push(f);
+    if (/canAffordGrowCost\(|isEnergyPaymentSelectionValid\(/.test(t) && !/trashSubColors|colorOverrideMap|payerAffordFields\(/.test(t)) miss.push(f);
   }
   eq(miss.join(','), '', '🔴エナの支払いを検算するのにエナ代替を渡していない画面がある');
 });
@@ -98091,7 +98101,7 @@ test('§5.7 S-5d 第3段 画面に材料・ルール処理を書き戻さない�
   const rules = fs.readFileSync(join(root, 'src/screens/battle/controller/ruleChecks.ts'), 'utf8');
   const loop = fs.readFileSync(join(root, 'src/screens/battle/controller/headlessMatch.ts'), 'utf8');
   // ① 材料3本＝画面は委譲だけ（本体を写経すると人間経路とヘッドレスで割れる）。
-  for (const call of ['buildBattleCardMap({ bs, baseCards, userId: user.id })',
+  for (const call of ['buildBattleCardMap({ bs, baseCards, userId: user.id, baseEffectsMap: nameRuleEffectsMap })',
     'buildBaseEffectsMap(battleCards)',
     'buildAugmentedEffectsMap({ bs, baseEffectsMap, cardMap: battleCardMap, userId: user.id })',
     'buildEffectivePowers({ bs, effectsMap, cardMap: battleCardMap, userId: user.id })']) {
@@ -102712,7 +102722,7 @@ test('§5.3 O-539 シグニの限定条件が合わなくなったらトラッ�
     '🔴チアゾーンのシグニの限定条件を見ていない');
   // 🔴配線＝ルール処理の funnel が自分の盤面と CPU の盤面の両方で呼ぶ。
   const rc = fs.readFileSync(join(root, 'src/screens/battle/controller/ruleChecks.ts'), 'utf8');
-  ok(rc.includes("restrictionLossOf(my, myKey)") && rc.includes("restrictionLossOf(cpuSt, 'guest_state')"), '🔴ルール処理が限定条件を見ていない');
+  ok(rc.includes("restrictionLossOf(my, myKey, myPlan.levels)") && rc.includes("restrictionLossOf(cpuSt, 'guest_state', cpuPlan.levels)"), '🔴ルール処理が限定条件を見ていない');
 }));
 
 test('§5.3 O-540 チアゾーンのシグニに【チャーム】【アクセ】が付く（置き場は添字3）・絞り込み・場を離れたらトラッシュ', () => withSavedCursor(() => {
@@ -109411,6 +109421,425 @@ test('2026-12-22 対戦の部屋＝相手が使えるフォーマット（複数
   eq(parseFormatList(null).length + parseFormatList('').length + parseFormatList('x').length, 0, '読めない・空は制限なし');
 });
 
+test('♥確認 WX05-024: 相手の「2倍」等（STUB）の一時パワー修正にも発生源が刻まれ、増減しない保護が効く', () => {
+  const plain = findCard(c => isSigni(c) && c.Power === '7000' && /^(-|)$/.test((c.EffectText ?? '').trim()));
+  const em = new Map(effectsMap);
+  em.set('WX05-024', mergeManualEffects('WX05-024', em.get('WX05-024') ?? []));
+  const cm = cardMap as Map<string, CardData>;
+  const pow = (opp: string | null) => {
+    const ctx = { ...mkCtx({ signi: [plain, null, null] }, { signi: [opp, null, null] }), sourceCardNum: 'WX04-049' } as ExecCtx;
+    ctx.ownerState = { ...ctx.ownerState, trash: ['WX04-049'] }; // 使ったスペル（発生源の持ち主の判定に使う）
+    const r = run({ type: 'STUB', id: 'POWER_DOUBLE_ALL' } as unknown as EffectAction, ctx);
+    eq((r.ownerState as PlayerState).temp_power_mods?.[0]?.srcCardNum, 'WX04-049', '発生源を刻む');
+    return calcFieldPowers(r.ownerState as PlayerState, r.otherState as PlayerState, true, em, cm, 'MAIN').get(plain);
+  };
+  eq(pow(null), 14000, '保護が無ければ2倍');
+  eq(pow('WX05-024'), 7000, '🔴相手の場に WX05-024 があれば増えない（旧＝14000）');
+});
+test('♥確認 WX09-Re07: 効果で得た「場を離れたとき」は個体に付く＝離れた個体で誘発・能力を失った個体は誘発しない', () => {
+  const inst = 'WX09-Re07#2';
+  const gained = { effectId: 'WX09-Re07-E1-G', effectType: 'AUTO', timing: ['ON_LEAVE_FIELD'], action: { type: 'DRAW', owner: 'self', count: 1 }, duration: 'INSTANT', mandatory: true } as unknown as CardEffect;
+  const em = new Map(effectsMap); em.set(inst, [gained]);
+  const st = mkState({});
+  const fire = (id: string, extra: Partial<TrigCtx> = {}) =>
+    collectLeaveFieldTriggers({ ...trigCtx(GUEST), effectsMap: em, ...extra }, id, [], HOST, st, st).entries.filter(e => e.effectId === 'WX09-Re07-E1-G').length;
+  eq(fire(inst), 1, '🔴得た個体が離れたら誘発（旧＝番号を剥がして引いて0）');
+  eq(fire('WX09-Re07#3'), 0, '得ていない個体は誘発しない');
+  eq(fire(inst, { abilityRemovedNums: new Set([inst]) }), 0, '能力を失った個体は誘発しない');
+});
+test('♥確認 WXK08-003 ①: 【ライズ】を無視して場に出す＝空きゾーンにだけ置ける（公式FAQ）', () => {
+  const eff = mergeManualEffects('WXK08-003', effectsMap.get('WXK08-003') ?? [])[0];
+  const place = JSON.stringify(eff.action).match(/\{"type":"ADD_TO_FIELD".*?"suppressOnPlay":true[^}]*\}/)?.[0];
+  ok(!!place && place.includes('"ignoreRise":true'), 'データに ignoreRise がある');
+  const rise = 'WX15-032';
+  const buyu = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('武勇') && !(c.EffectText ?? '').includes('【ライズ】'));
+  const play = (signi: (string | null)[], ignoreRise: boolean) => {
+    const ctx = mkCtx({ signi }, {});
+    ctx.ownerState = { ...ctx.ownerState, trash: [rise] };
+    const r = run({ type: 'ADD_TO_FIELD', owner: 'self', ...(ignoreRise ? { ignoreRise } : {}), source: { type: 'TRASH_CARD', owner: 'self', count: 1, filter: { cardType: 'シグニ', hasRiseIcon: true } } } as unknown as EffectAction, ctx);
+    const s = r.ownerState as PlayerState;
+    return { on: s.field.signi.some(z => z?.at(-1) === rise && z.length === 1), trash: s.trash.includes(rise) };
+  };
+  eq(JSON.stringify(play([null, null, null], true)), '{"on":true,"trash":false}', '🔴空のゾーンに置ける（旧＝置けない）');
+  eq(JSON.stringify(play([null, null, null], false)), '{"on":false,"trash":true}', '印が無ければ従来どおり置けない');
+  eq(JSON.stringify(play([buyu, SIGNI, SIGNI_P3000], true)), '{"on":false,"trash":true}', '3体埋まっていれば＜武勇＞の上にも置けずトラッシュに残る');
+});
+
+test('♥確認 グロウ: 「あなたのシグニが場に出たとき」（any_ally）はルリグにグロウしただけでは誘発しない（performGrow が自分の【出】だけを拾う）', () => {
+  const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performGrow.ts'), 'utf8');
+  ok(/const allOnPlayEffects = [\s\S]{0,120}\(e\.triggerScope \?\? 'self'\) === 'self'/.test(src), '🔴グロウの【出】の収集が triggerScope を見ていない（39枚が誤って誘発）');
+  const e3 = (effectsMap.get('WX16-002') ?? []).find(e => e.effectId === 'WX16-002-E3');
+  eq(e3?.triggerScope, 'any_ally', 'WX16-002-E3 は「シグニが場に出たとき」');
+});
+test('♥確認 WDK15-001 / WX12-Re07: 「A１枚とB１枚を対象とし」は片方しか無ければその1枚だけ・同じ組から2枚は取れない（公式FAQ）', () => {
+  const act = (effectsMap.get('WDK15-001') ?? []).find(e => e.effectId === 'WDK15-001-E2')!.action;
+  const rise = 'WX15-032';
+  const plain = findCard(c => isSigni(c) && !(c.CardClass ?? '').includes('ウェポン') && !(c.EffectText ?? '').includes('【ライズ】'));
+  const weapons = [...cardMap.values()].filter(c => isSigni(c) && (c.CardClass ?? '').includes('ウェポン') && !(c.EffectText ?? '').includes('【ライズ】')).slice(0, 2).map(c => c.CardNum);
+  const play = (trash: string[], a: EffectAction = act) => {
+    const ctx = mkCtx({ hand: 0 }, {});
+    ctx.ownerState = { ...ctx.ownerState, trash };
+    return [...(run(a, ctx).ownerState as PlayerState).hand].sort().join();
+  };
+  eq(play([rise, plain]), rise, '🔴ライズだけでも手札に加わる（旧＝何も起きない）');
+  eq(play([...weapons]), weapons[0], '＜ウェポン＞2枚なら1枚だけ');
+  eq(play([rise, weapons[0]]), [rise, weapons[0]].sort().join(), '両方あれば2枚');
+  eq(play([plain]), '', '対象が1枚も無ければ何も起きない');
+});
+test('♥確認 《ゲーム１回》は「そのカード」の制限＝新しく場に出た同じルリグはあらためて使える（公式FAQ WXK01-002）', () => {
+  const effs = effectsMap.get('WXK01-002') ?? [];
+  const st = { ...mkState({}), game_actions_done: ['WXK01-002-E2', 'OTHER-E1'], actions_done: ['GROW'] } as PlayerState;
+  const r = resetUsageForNewLrig(st, effs);
+  eq(JSON.stringify(r.game_actions_done), JSON.stringify(['OTHER-E1']), '🔴その場のルリグの記録だけ外れる');
+  eq(JSON.stringify(r.actions_done), JSON.stringify(['GROW']), 'ほかの記録は残る');
+  ok(/resetUsageForNewLrig\(newMyState/.test(fs.readFileSync(join(root, 'src/screens/battle/controller/performGrow.ts'), 'utf8')), 'グロウが呼んでいる');
+});
+test('♥確認 WXK03-002: 宣言名の変身は「効果を受けない」シグニに効かない・「得る」形は場に出た順で決まる（公式FAQ）', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const ZERO = 'WXDi-P07-TK01-A', CONT = 'WX04-035#1', AKA = 'WX20-Re18#1', PLAIN = 'WX04-049#1';
+  const em = new InstanceMap(new Map([...effectsMap].map(([k, v]) => [k, mergeManualEffects(k, v)] as [string, CardEffect[]])));
+  const names = (inst: string, onFieldBefore: string[], extra: Partial<PlayerState> = {}) => {
+    const rule = { cardName: cm.get(inst.split('#')[0])!.CardName, toCardNum: ZERO, zones: 'field' as const, srcCardNum: 'WXK03-002#1', srcType: 'ルリグ', onFieldBefore };
+    const guest = { ...mkState({ signi: [inst, null, null] }), name_identity_rules: [rule], ...extra } as PlayerState;
+    const bs = { host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', host_state: { ...mkState({}), field: { ...mkState({}).field, lrig: ['WXK03-002#1'] } }, guest_state: guest } as unknown as BattleStateRow;
+    const m = buildBattleCardMapHeart({ bs, baseCards: [...cm.values()], userId: 'h', baseEffectsMap: em });
+    const p = calcFieldPowers(guest, bs.host_state, false, em, new InstanceMap(cm), 'MAIN').get(inst);
+    return `${m.get(inst)?.CardName === cm.get(ZERO)!.CardName ? 'ZERO' : '元'}/${p === 1000 ? 'ZERO' : '元'}`;
+  };
+  eq(names(PLAIN, []), 'ZERO/ZERO', '普通のシグニは変わる');
+  eq(names(CONT, []), '元/元', '🔴コンテンポラは後から出ても変わらない');
+  // アカズキンのレベル＝印刷2＋エナゾーンのカード5枚につき1＝15枚で5。
+  const lv5 = { energy: Array.from({ length: 15 }, () => 'WX04-049') } as Partial<PlayerState>;
+  eq(names(AKA, [AKA], lv5).split('/')[0], '元', '🔴レベル5以上のアカズキンが先に場に居れば変わらない');
+  eq(names(AKA, [], lv5).split('/')[0], 'ZERO', 'アカズキンが後から出たら変わる');
+  eq(names(AKA, [AKA], { energy: [] }).split('/')[0], 'ZERO', 'レベルが足りなければ先に居ても変わる');
+}));
+test('♥確認 イノセンスは使ったターンだけ＝「このゲームの間」の効果はターンの終わりに戻る（公式FAQ WXK03-002）', () => withSavedCursor(() => {
+  const S = 'WX04-049#1', SRC = 'WXK03-002#1';
+  const rule = { cardName: 'x', toCardNum: 'y', zones: 'field' as const, srcCardNum: SRC };
+  const until = { [S]: ['ランサー'] }, temp = { [S]: ['アサシン'] };
+  const note = (key: string, v: unknown) => ({ key, leaves: leavesOfO572(v), sourceCardNum: SRC, sourceIsSelf: false });
+  const me = { ...mkState({ signi: [S, null, null] }), name_identity_rules: [rule], keyword_grants_until_opp_turn: until, keyword_grants: temp,
+    power_mods_until_opp_turn: [{ cardNum: S, delta: -1000, srcCardNum: SRC }],
+    lingering_notes: [note('name_identity_rules', [rule]), note('keyword_grants_until_opp_turn', until), note('keyword_grants', temp)] } as unknown as PlayerState;
+  const op = { ...mkState({}), field: { ...mkState({}).field, lrig: [SRC] } } as PlayerState;
+  const r = applyInnocence(me, op).owner;
+  eq((r.name_identity_rules ?? []).length, 0, '使ったターンは止まる');
+  eq((r.power_mods_until_opp_turn ?? []).length, 0, 'パワー修正も止まる');
+  const back = restoreInnocence(r);
+  eq(JSON.stringify(back.name_identity_rules), JSON.stringify([rule]), '🔴ターンの終わりに戻る（旧＝外したきり）');
+  eq(JSON.stringify(back.keyword_grants_until_opp_turn?.[S]), JSON.stringify(['ランサー']), '次のターン終了時までの付与も戻る');
+  eq((back.power_mods_until_opp_turn ?? []).length, 1, 'パワー修正も戻る');
+  eq((back.keyword_grants?.[S] ?? []).length, 0, 'ターン終了時までの付与は戻さない');
+  const left = restoreInnocence({ ...r, field: { ...r.field, signi: [null, null, null] }, hand: [...r.hand, S] });
+  eq((left.keyword_grants_until_opp_turn?.[S] ?? []).length + (left.power_mods_until_opp_turn ?? []).length, 0, '場を離れたシグニの分は戻さない');
+  ok(clearTurnEndScopedState(r).name_identity_rules?.length === 1, 'ターン終了の処理が戻している');
+}));
+
+test('♥確認 WD16-016 / WX14-033: 「〜場合にしか新たに場に出すことができない」は効果で場に出すときも掛かる（公式FAQ）', () => withSavedCursor(() => {
+  const add: EffectAction = { type: 'ADD_TO_FIELD', owner: 'self', source: { type: 'ENERGY_CARD', owner: 'self', count: 1, upToCount: false, filter: { cardType: 'シグニ' } } } as EffectAction;
+  const play = (num: string, opp: Partial<PlayerState>, signi: (string | null)[] = [null, null, null]) => {
+    const ctx = mkCtx({ signi }, {});
+    ctx.ownerState = { ...ctx.ownerState, energy: [num] };
+    ctx.otherState = { ...ctx.otherState, ...opp };
+    return (run(add, ctx).ownerState as PlayerState).field.signi.some(s => s?.at(-1) === num);
+  };
+  eq(play('WD16-016', {}), false, '🔴相手が手札を捨てていなければ効果でも出せない');
+  eq(play('WD16-016', { turn_hand_discarded_count: 1 } as Partial<PlayerState>), true, '捨てていれば出せる');
+  eq(play('WXK05-032', {}), false, '🔴「新たに場に出すことができない」は効果でも出せない');
+  const arms = [...cardMap.values()].filter(c => isSigni(c) && (c.CardClass ?? '').includes('アーム') && c.Level === '1').slice(0, 2).map(c => c.CardNum);
+  eq(play('WX14-033', {}, [arms[0], null, null]), false, '🔴＜アーム＞1体では出せない');
+  eq(play('WX14-033', {}, [arms[0], arms[1], null]), true, '＜アーム＞2体なら出せる');
+}));
+test('♥確認 WX12-023: 相手の《ヘルボロス》がいる間、トラッシュに置かれたカード自身の「トラッシュに置かれたとき」は誘発しない（公式FAQ）', () => withSavedCursor(() => {
+  const self = [...effectsMap].find(([, es]) => es.some(e => e.effectType === 'AUTO' && e.timing?.includes('ON_TRASH') && (e.triggerScope ?? 'self') === 'self' && JSON.stringify(e.triggerCondition ?? {}) === '{"fromZones":["deck"]}'))?.[0]
+    ?? [...effectsMap].find(([, es]) => es.some(e => e.effectType === 'AUTO' && e.timing?.includes('ON_TRASH') && (e.triggerScope ?? 'self') === 'self' && !e.triggerCondition))![0];
+  const fire = (opp: string | null) => collectDeckTrashSelfTriggers(trigCtx(HOST), self, HOST, false, undefined, true, mkState({ signi: [opp, null, null] })).length;
+  ok(fire(null) > 0, `ヘルボロスがいなければ誘発する（${self}）`);
+  eq(fire('WX12-023'), 0, '🔴いれば誘発しない（旧＝誘発した）');
+}));
+test('♥確認 WX06-033: 「一番上を公開する」を1枚多く公開したら、条件に合う札を両方動かす（公式FAQ）', () => withSavedCursor(() => {
+  const act = { type: 'SEQUENCE', steps: [{ type: 'REVEAL_DECK_TOP', owner: 'self', count: 1 },
+    { type: 'CONDITIONAL', condition: { type: 'LAST_PROCESSED_MATCHES', filter: { cardType: 'シグニ' } }, then: { type: 'TRANSFER_TO_HAND', source: { type: 'DECK_CARD', owner: 'self', count: 1, fromTop: true } } }] } as unknown as EffectAction;
+  const play = (plus: boolean) => {
+    const ctx = mkCtx({ hand: 0 }, {});
+    ctx.ownerState = { ...ctx.ownerState, deck: ['WX04-049', 'WX05-024', 'WD01-010'], ...(plus ? { reveal_count_plus_one_this_turn: true } : {}) } as PlayerState;
+    return [...(run(act, ctx).ownerState as PlayerState).hand].join();
+  };
+  eq(play(false), 'WX04-049', '効果が無ければ1枚');
+  eq(play(true), 'WX04-049,WX05-024', '🔴2枚とも手札に加わる（旧＝1枚しか公開しない）');
+}));
+test('♥確認 WX19-047: 手札・エナを守る効果は「見ないで選び、捨てさせる」「N枚になるように」「各プレイヤーは」にも効き、置く札は持ち主が選ぶ', () => withSavedCursor(() => {
+  const guard = [{ zones: ['hand', 'energy'], destinations: ['trash'] }];
+  const left = (action: unknown, on: boolean) => {
+    const ctx = mkCtx({ hand: 3, energy: 6 }, { hand: 3, energy: 6 });
+    const r = run(action as EffectAction, { ...ctx, ...(on ? { otherProtectedZoneRules: guard } : {}) } as unknown as ExecCtx);
+    const s = r.otherState as PlayerState, m = r.ownerState as PlayerState;
+    return `${m.hand.length}/${m.energy.length} ${s.hand.length}/${s.energy.length}`;
+  };
+  const blind = { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: 1, blind: true } };
+  eq(left(blind, false), '3/6 2/6', '守りが無ければ1枚捨てる');
+  eq(left(blind, true), '3/6 3/6', '🔴守られていれば捨てない');
+  eq(left({ type: 'EQUALIZE_ENERGY', targetCount: 4 }, false), '3/4 3/4', '両者4枚');
+  eq(left({ type: 'EQUALIZE_ENERGY', targetCount: 4 }, true), '3/4 3/6', '🔴相手のエナは減らない');
+  eq(left({ type: 'DISCARD_BOTH', count: 1 }, true), '2/6 3/6', '🔴各プレイヤーは1枚捨てる＝守られた側は捨てない');
+  eq(left({ type: 'STUB', id: 'OPP_ENERGY_REDUCE_TO_N', value: 4 }, true), '3/6 3/6', '相手だけN枚に');
+  const ctx = mkCtx({ energy: 6 }, { energy: 6 });
+  const first = executeAction({ type: 'EQUALIZE_ENERGY', targetCount: 4, owner: 'opponent' } as EffectAction, ctx);
+  ok(!first.done && first.pending.type === 'SELECT_TARGET' && first.pending.opponentResponds === true && first.pending.count === 2, '🔴減らす2枚は相手が選ぶ（旧＝先頭4枚を残して自動）');
+}));
+test('♥確認 WD21-012: レベルの読み替え＝合計は1枚ずつ好きなレベルで数え、枝分かれは1つのレベルを選ぶ（公式FAQ）', () => withSavedCursor(() => {
+  const S = 'WX07-053';
+  const cm = new Map(cardMap as Map<string, CardData>);
+  cm.set(S, { ...cm.get(S)!, Level: '1', levelAliases: [2, 3, 4] });
+  const base = { ...mkCtx({}, {}), cardMap: cm } as ExecCtx;
+  const sum = (n: number, cards: string[], map = cm) => evalCondition({ type: 'LAST_PROCESSED_LEVEL_SUM', operator: 'eq', value: n }, { ...base, cardMap: map, lastProcessedCards: cards } as ExecCtx);
+  ok(sum(10, [S, S, S]), '🔴1,1,1 を 3,3,4 として合計10にできる');
+  ok(!sum(13, [S, S, S]), '4×3 を超える合計にはならない');
+  ok(!sum(10, [S, S, S], cardMap as Map<string, CardData>), '読み替えが無ければ印刷のレベル');
+  const e1 = (effectsMap.get('WD21-001') ?? []).find(e => e.effectId === 'WD21-001-E1')!;
+  const branch = (e1.action as SequenceAction).steps[2];
+  const r = executeAction(branch, { ...base, ownerState: { ...base.ownerState, deck: [S, ...base.ownerState.deck] }, lastProcessedCards: [S] } as ExecCtx);
+  eq(!r.done && r.pending.type === 'CHOOSE' ? r.pending.options.map(o => o.id).join() : '', 'level_as_1,level_as_2,level_as_3,level_as_4', '🔴どのレベルとして扱うかを1つ選ぶ（旧＝必ず印刷のレベル）');
+  ok(applyLevelReferenceAliases(new Map(cardMap as Map<string, CardData>), { ...mkState({ signi: ['WD21-012', null, null] }), deck: [] } as PlayerState, mkState({}), effectsMap, true, [S]).get(S)?.levelAliases?.length, '公開している最中（デッキから抜けている間）の札も読み替えられる');
+}));
+test('♥確認 WX04-015: 効果で使うときも「〜場合にしか使用できない」を見る・使用時の追加コストは払う（公式FAQ）', () => withSavedCursor(() => {
+  const BAD = [...cardMap.values()].find(c => c.CardName === 'ＢＡＤ　ＣＯＮＤＩＴＩＯＮ')!.CardNum;
+  const SIG = 'WX04-049';
+  const choice = (spell: string, oppHand: number, over: Partial<PlayerState> = {}) => {
+    const ctx = mkCtx({ hand: 0 }, { hand: oppHand });
+    const r = executeAction({ type: 'STUB', id: 'OPP_REVEAL_SPELL_USE_FREE' } as unknown as EffectAction,
+      { ...ctx, effectsMap, ownerState: { ...ctx.ownerState, ...over }, otherState: { ...ctx.otherState, deck: [SIG, spell, SIG] } } as ExecCtx);
+    return !r.done && r.pending.type === 'CHOOSE' ? r.pending.options.find(o => o.id === 'use')?.available : null;
+  };
+  eq(choice(BAD, 2), false, '🔴相手の手札が2枚なら使えない（旧＝使えた）');
+  eq(choice(BAD, 0), true, '相手の手札が0枚なら使える');
+  eq(choice('WD03-015', 2, { blocked_actions: ['USE_SPELL'] } as unknown as Partial<PlayerState>), false, 'スペルを使用できない間は効果でも使えない');
+  eq(choice('WX21-Re18', 2, { energy: [SIG] } as Partial<PlayerState>), false, '必ず払う追加コスト（エナ2枚）を払えなければ使えない');
+  // 払えるときは、カットインの前に選んで払う
+  const ctx = { ...mkCtx({ hand: 0, energy: 0 }, {}), effectsMap, deferEffectSpellUse: true } as ExecCtx;
+  const sp = 'WX21-Re18';
+  const c2 = { ...ctx, ownerState: { ...ctx.ownerState, hand: [sp], energy: ['WX04-049', 'WX05-024', 'WD01-010'] }, lastProcessedCards: [sp] } as ExecCtx;
+  const r = executeAction({ type: 'STUB', id: 'PLAY_SPELL_FROM_HAND_FREE' } as unknown as EffectAction, c2);
+  ok(!r.done && r.pending.type === 'SELECT_TARGET' && r.pending.targetScope === 'self_energy', '追加コストを選ぶ');
+  const r2 = resumeSelectTarget(['WX04-049', 'WX05-024'], (r as { pending: never }).pending, { ...c2, ownerState: r.ownerState, otherState: r.otherState } as ExecCtx);
+  eq((r2.ownerState as PlayerState).energy.join(), 'WD01-010', '選んだ2枚を払う');
+  eq((r2.ownerState as PlayerState).spell_pre_use_cost?.count, 2, '払った記録');
+}));
+
+/** 誘発の収集だけを見るテスト用の材料（盤面は空・HOST のターン）。 */
+const mkTrigCtxLike = () => makeTrigCtx({ bs: { room_id: 'room-h', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3, host_state: mkState({}), guest_state: mkState({}), effect_stack: null } as unknown as BattleStateRow,
+  effectsMap: new InstanceMap<CardEffect[]>(effectsMap), cardMap: new InstanceMap<CardData>(cardMap as Map<string, CardData>), effectivePowers: new Map(), userId: HOST });
+
+/** ♥確認の実対戦テスト＝`fn` で1手打ち、誘発・対話を CPU の答えで最後まで解決した盤面を返す。 */
+const heartMatch = async (me: PlayerState, them: PlayerState, fn: (ctx: import('../src/screens/battle/controller/performCtx').PerformCtx) => Promise<unknown>, phase = 'MAIN') => {
+  const row = { room_id: 'room-h', host_id: HOST, guest_id: CPU_ID_O607, global_phase: 'PLAYING', setup_phase: null,
+    turn_phase: phase, active_user_id: HOST, turn_count: 3, host_state: me, guest_state: them, game_logs: [],
+    pending_spell: null, pending_effect: null, effect_stack: null, winner_id: null } as unknown as BattleStateRow;
+  const m = createHeadlessMatch(row, { cards: [...cardMap.values()] });
+  await fn(m.ctxOf(HOST));
+  for (let i = 0; i < 40 && (m.row().effect_stack || m.row().pending_effect); i++) await m.step();
+  return { row: m.row(), logs: m.logs };
+};
+const heartPlain = (level: string, over: (c: CardData) => boolean = () => true) =>
+  [...(cardMap as Map<string, CardData>).values()].find(c => c.Type === 'シグニ' && c.Level === level && !effectsMap.get(c.CardNum)?.length && over(c))!.CardNum;
+
+test('♥確認 WX17-031: コストで手札から捨てても「手札からトラッシュに置かれたとき」が誘発する（全部の支払い口が同じ関数）', () => withSavedCursor(() => {
+  const ctx = mkTrigCtxLike();
+  const go = (card: string) => withCostDiscardTriggers(ctx, { discarded: [card], paid: mkState({}), actorId: HOST, opponent: mkState({}), opponentId: GUEST, sourceCardNum: 'WD01-010' }).entries.map(e => e.effectId);
+  ok(go('WX17-031#1').includes('WX17-031-E1'), '🔴コストで捨てたら誘発しない');
+  ok(!go('WX04-035#1').includes('WX04-035-E2'), '「対戦相手の効果によって」は誘発しない');
+  for (const f of ['performArts', 'performSpell', 'performLrigActivated', 'performKeyActivated', 'performGrow', 'performCutinUse']) {
+    ok(fs.readFileSync(join(root, `src/screens/battle/controller/${f}.ts`), 'utf8').includes('withCostDiscardTriggers('), `🔴${f}: 捨てた手札の誘発を集めていない`);
+  }
+}));
+test('♥確認 WX14-003: レベルを下げられて限定条件の無視が外れたシグニは、ルール処理でトラッシュ（公式FAQ）', () => withSavedCursor(() => {
+  const S = 'WX05-018#1';
+  const plan = (mods: { cardNum: string; delta: number }[], prev?: Map<string, boolean>) => {
+    const st = { ...mkState({ signi: [S, null, null], lrig: ['WX14-003'] }), temp_level_mods: mods } as PlayerState;
+    const cm = new InstanceMap<CardData>(cardMap as Map<string, CardData>), em = new InstanceMap<CardEffect[]>(effectsMap);
+    const levels = planLimitExcess({ owner: st, opponent: mkState({}), cardMap: cm, effectsMap: em, isOwnerTurn: true }).levels;
+    return { lv: levels.get(0), ...planRestrictionLoss(st, cm, em, prev, levels) };
+  };
+  const before = plan([]);
+  eq(`${before.lv}/${before.zones.length}`, '5/0', 'レベル5のままなら限定条件を無視できる');
+  const after = plan([{ cardNum: S, delta: -1 }], before.now);
+  eq(`${after.lv}/${after.zones.join()}`, '4/0', '🔴レベル4になったらトラッシュ（旧＝一時的な増減を数えず残っていた）');
+}));
+asyncTest('♥確認 WXK03-002: 宣言された名前のシグニは《サーバント　ＺＥＲＯ》として場に出る＝【出】は発動しない（公式FAQ）', async () => {
+  const S = 'WX06-020', ZERO = 'WXDi-P07-TK01-A';
+  const rule = { cardName: (cardMap as Map<string, CardData>).get(S)!.CardName, toCardNum: ZERO, zones: 'field' as const, onFieldBefore: [] };
+  const maps = (on: boolean) => arrivedIdentityMaps({
+    state: { ...mkState({ signi: [`${S}#1`, null, null] }), ...(on ? { name_identity_rules: [rule] } : {}) } as PlayerState, opponent: mkState({}), isOwnerTurn: true, placed: [`${S}#1`],
+    cardMap: new InstanceMap<CardData>(cardMap as Map<string, CardData>), effectsMap: new InstanceMap<CardEffect[]>(effectsMap),
+  });
+  ok(maps(false).effectsMap.get(`${S}#1`)!.length > 0, '規則が無ければ元の能力');
+  eq(maps(true).effectsMap.get(`${S}#1`)?.length ?? 0, 0, '🔴変わった後の姿（能力なし）で見る');
+  eq(maps(true).cardMap.get(`${S}#1`)?.CardNum, ZERO, '名前も変わった後');
+  for (const f of ['performSummonSigni', 'cpuTurn', 'boardDiffTriggers']) {
+    ok(fs.readFileSync(join(root, `src/screens/battle/controller/${f}.ts`), 'utf8').includes('arrivedIdentityMaps({'), `🔴${f}: 変わる前の姿で【出】を集めている`);
+  }
+});
+test('♥確認 エナ全体の【マルチエナ】＝後から出たほうが勝つ／「持つ」は「新たに得られない」に勝てる（公式FAQ WX19-002・WXK03-002）', () => withSavedCursor(() => {
+  const live = [...effectsMap.entries()].filter(([, es]) => es.some(e => isEnaAllMultiGrant(e) || isEnaMultiStripEffect(e))).map(([k]) => k).sort();
+  eq(live.join(), [...ENA_MULTI_CARDS].sort().join(), '🔴エナ全体に与える／失わせるカードの一覧が効果データと違う');
+  const go = (mine: string, theirs: string, mineAt: number, theirsAt: number) => {
+    const my = { ...mkState({ lrig: [mine], energy: 2 }), color_change_seq: { [`m:${mine}`]: mineAt } } as PlayerState;
+    const op = { ...mkState({ lrig: [theirs] }), color_change_seq: { [`m:${theirs}`]: theirsAt } } as PlayerState;
+    return resolveEnaMulti(my, op, true, effectsMap, cardMap as Map<string, CardData>).all;
+  };
+  eq(go('WX05-006', 'WXK03-002', 2, 1), true, '後から出た《虚無の閻魔　ウリス》が勝つ');
+  eq(go('WX05-006', 'WXK03-002', 1, 2), false, '🔴後から出た《カーニバル》が勝つ');
+}));
+test('♥確認 WX15-093 ほか: 正面以外のアタックは行き先を選ぶ／《WXK04-070》は両隣も同時に（公式FAQ）', () => withSavedCursor(() => {
+  const armedState = (signi: (string | null)[], on = true) => { const st = mkState({ signi }); return { ...st, field: { ...st.field, signi_armor: [on, on, on] } } as PlayerState; };
+  const c = (n: string) => ({ my: armedState([n, null, null]), op: mkState({}), effectsMap, cardMap: cardMap as Map<string, CardData> });
+  eq(nonFrontAttackZones(0, 'WXK04-070', c('WXK04-070')).join(), '', '選ぶ形ではない');
+  eq(`${additionalAttackZones(0, 'WXK04-070', c('WXK04-070')).kind}/${additionalAttackZones(0, 'WXK04-070', c('WXK04-070')).zones.join()}`, 'forced/1', '🔴端からは隣の1か所だけ');
+  eq(additionalAttackZones(1, 'WXK04-070', { ...c('WXK04-070'), my: armedState([null, 'WXK04-070', null]) }).zones.join(), '0,2', '中央からは両隣');
+  eq(additionalAttackZones(1, 'WXK04-070', { ...c('WXK04-070'), my: armedState([null, 'WXK04-070', null], false) }).zones.length, 0, '血晶武装していなければ正面だけ');
+  const side = { ...c('WX15-094'), grantedKeywords: ['側面アタック'] };
+  eq(nonFrontAttackZones(0, 'WX15-094', side).join(), '1', '【側面アタック】＝正面の1つ隣');
+}));
+test('♥確認 WDA-F03-13: バトルやクラッシュでエナに置かれたカードにも「対戦相手のエナゾーンに置かれたとき」が誘発する（公式FAQ）', () => withSavedCursor(() => {
+  const watcher = [...effectsMap.entries()].find(([k, es]) => (cardMap as Map<string, CardData>).get(k)?.Type === 'シグニ' && es.some(e => JSON.stringify(e.timing ?? []).includes('ENERGY_ADDED') && e.triggerScope === 'any_opp' && !e.activeCondition && !e.condition));
+  if (!watcher) { ok(fs.readFileSync(join(root, 'src/screens/battle/controller/resolveSigniBattle.ts'), 'utf8').includes('energyAddedIo('), 'バトルの書き込みが通っていない'); return; }
+  const me = mkState({ signi: [watcher[0], null, null] }), them = mkState({ energy: 0 });
+  const bs = { host_id: HOST, guest_id: GUEST, active_user_id: HOST, host_state: me, guest_state: them, effect_stack: null, global_phase: 'PLAYING' } as unknown as BattleStateRow;
+  const n = (num: number) => { const p = withEnergyAddedTriggers(bs, { guest_state: { ...them, energy: Array.from({ length: num }, (_, i) => `WD01-010#e${i}`) } }, () => mkTrigCtxLike()); return p.effect_stack ? 1 : 0; };
+  eq(n(0), 0, '置かれなければ誘発しない');
+  eq(n(1), 1, `🔴効果の解決以外でも誘発する（${watcher[0]}）`);
+}));
+test('♥確認 WX09-014: 行き先がエナでなくても「バニッシュされた」に数える（同時に3体なら3体）', () => withSavedCursor(() => {
+  const v = heartPlain('1');
+  const go = (redirect: Partial<PlayerState>) => {
+    const ctx = mkCtx({}, { signi: [`${v}#a`, `${v}#b`, `${v}#c`] as never });
+    ctx.cardMap = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+    ctx.otherState = { ...ctx.otherState, ...redirect } as PlayerState;
+    const r = run({ type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' } } as EffectAction, ctx);
+    return detectBanishedSigni(ctx.otherState, r.otherState as PlayerState).length;
+  };
+  eq(go({}), 3, '3体ともエナへ');
+  eq(go({ banish_redirect_to_trash: true } as unknown as Partial<PlayerState>), 3, '🔴「代わりにトラッシュ」でも3体');
+}));
+test('♥確認 WX19-002: 《サーバント　ＺＥＲＯ》になっていたレゾナは、場を離れたら元に戻りルリグデッキへ（公式FAQ）', () => withSavedCursor(() => {
+  const R = [...(cardMap as Map<string, CardData>).values()].find(c => c.Type === 'レゾナ')!.CardNum;
+  const cm = new InstanceMap<CardData>(cardMap as Map<string, CardData>);
+  cm.set(`${R}#1`, cm.get('WXDi-P07-TK01-A')!);   // 場での姿
+  const st = enforceResonaZoneRule({ ...mkState({}), energy: [`${R}#1`], lrig_deck: [] } as PlayerState, cm, effectsMap);
+  eq(`${st.energy.length}/${st.lrig_deck.length}`, '0/1', '🔴エナに残らずルリグデッキへ');
+}));
+test('♥確認 WX17-031: 上限コストを超えるスペルにもカットインは使えるが、打ち消せない（公式FAQ・CPU は選ばない）', () => {
+  const src = fs.readFileSync(join(root, 'src/screens/battle/cutinCandidates.ts'), 'utf8');
+  ok(src.includes('counterFails'), '候補から外さず「打ち消せない」印で出す');
+  ok(fs.readFileSync(join(root, 'src/screens/battle/cpuCutin.ts'), 'utf8').includes('!c.counterFails'), '🔴CPU が打ち消せないカットインを使う');
+});
+asyncTest('♥確認 WX14-033: バニッシュして他のシグニを捧げたらアップする／捧げなければダウンのまま', async () => {
+  const lv1 = heartPlain('1'), v = heartPlain('1', c => Number(c.Power) <= 5000);
+  const me = { ...mkState({ signi: ['WX14-033', lv1, null], down: [true, false, false] }), pending_signi_battle: { zoneIndex: 0 } } as unknown as PlayerState;
+  const them = mkState({ signi: [null, null, v] });
+  const r = await heartMatch(me, them, ctx => resolvePendingSigniBattleFor(me, them, 'host_state', HOST, CPU_ID_O607, ctx), 'ATTACK_SIGNI');
+  ok(!r.row.guest_state!.field.signi[2]?.length, '正面のシグニをバニッシュ');
+  eq(!!r.row.host_state!.field.signi[1]?.length, !!r.row.host_state!.field.signi_down?.[0], '🔴「そうした場合」＝捧げたときだけアップ');
+});
+
+test('♥確認 WX06-033: 1枚多く公開できるのは「各プレイヤーは一番上を公開」「公開してライフバーストを発動」「アタックしているシグニとして出す」なども同じ', () => withSavedCursor(() => {
+  const all = [...(cardMap as Map<string, CardData>).values()];
+  const lb = all.filter(c => c.Type === 'シグニ' && c.BurstText && c.BurstText !== '-').slice(0, 2).map(c => c.CardNum);
+  const [s1, s3] = [heartPlain('1'), heartPlain('3')], spell = all.find(c => c.Type === 'スペル')!.CardNum;
+  const go = (action: unknown, deck: string[], pick: string[], plus = true, over: Partial<PlayerState> = {}) => {
+    const c = mkCtx({ hand: 0 }, {}, 'WD01-010');
+    let ctx = { ...c, ownerState: { ...c.ownerState, deck, ...(plus ? { reveal_count_plus_one_this_turn: true } : {}), ...over }, otherState: { ...c.otherState, deck: [s1, s1] } } as ExecCtx;
+    let r = executeAction(action as EffectAction, ctx);
+    for (const id of pick) { ok(!r.done && r.pending.type === 'CHOOSE', `「${id}」を選ぶ画面`); ctx = { ...ctx, ownerState: r.ownerState, otherState: r.otherState }; r = resumeChoose([id], (r as { pending: never }).pending, ctx); if (!r.done && (r.pending as { type: string }).type === 'LOOK_AND_REORDER') r = resumeLookAndReorder((r.pending as unknown as { cards: string[] }).cards, [], r.pending as never, { ...ctx, ownerState: r.ownerState, otherState: r.otherState }); }
+    return r;
+  };
+  const each = { type: 'STUB', id: 'REVEAL_EACH_PLAYER_DECK_TOP' };
+  eq((go(each, [s1, s3], [], false) as { lastProcessedCards?: string[] }).lastProcessedCards?.length, 2, '効果が無ければ1枚ずつ');
+  eq((go(each, [s1, s3], ['plus']) as { lastProcessedCards?: string[] }).lastProcessedCards?.length, 3, '🔴自分の分は2枚');
+  const burst = effectsMap.get('WX13-032')!.find(e => e.effectId === 'WX13-032-E2')!.action;
+  const b = go(burst, [...lb, s1], ['plus']).ownerState;
+  eq([b.field.check, ...(b.field.check_rest ?? [])].join(), lb.join(), '🔴2枚とも【ライフバースト】を発動する');
+  const b1 = go(burst, [heartPlain('1', c => !c.BurstText || c.BurstText === '-'), lb[0], s1], ['plus']).ownerState;
+  eq(b1.field.check, lb[0], '🔴2枚目だけが持っていてもそれを発動する');
+  const atk = { type: 'STUB', id: 'REVEAL_TOP_PLACE_AS_ATTACKER_IF_SIGNI' }, pend = { pending_signi_battle: { zoneIndex: 0 }, field: mkState({}).field } as unknown as Partial<PlayerState>;
+  eq(go(atk, [spell, s3], ['plus'], true, pend).ownerState.field.signi[0]?.[0], s3, '🔴2枚目がシグニならそれを出す');
+  eq(go(atk, [s1, s3], ['plus', 'atk_1'], true, pend).ownerState.field.signi[0]?.[0], s3, '2枚ともシグニなら選ぶ');
+}));
+test('公式FAQ WX24-P2-050: 同時に2枚置かれたら2回誘発し、先に置いたら後の1回は何もしない', () => withSavedCursor(() => {
+  const eff = effectsMap.get('WX24-P2-050')!.find(e => e.effectId === 'WX24-P2-050-E1')!;
+  const c = { ...mkCtx({}, { energy: 5 }, 'WX24-P2-050'), currentPhase: 'ATTACK_SIGNI' } as ExecCtx;
+  const go = (from: ExecCtx, i: number) => { const r = executeEffect(eff, { ...from, triggeringCardNum: from.otherState.energy[i] } as ExecCtx); return { ...from, ownerState: r.ownerState, otherState: r.otherState } as ExecCtx; };
+  const a = go(c, 4);
+  eq(a.otherState.energy.length, 4, '1回目は置く');
+  eq(go(a, 3).otherState.energy.length, 4, '🔴2回目は何もしない');
+}));
+test('♥確認 《ターン１回》はカード1枚ごとに数える（同名2体・出直し）', () => withSavedCursor(() => {
+  const [A, B] = ['WX21-Re03#1', 'WX21-Re03#2'], P = ['WX21-026#1', 'WX21-026#2'];
+  const row = (host: PlayerState, guest = mkState({})) => ({ room_id: 'room-u', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3,
+    host_state: host, guest_state: guest, game_logs: [], pending_spell: null, pending_effect: null, effect_stack: null } as unknown as BattleStateRow);
+  const base = new InstanceMap<CardEffect[]>(effectsMap);
+  const mats = (bs: BattleStateRow) => buildBattleMaterials({ bs, cards: [...cardMap.values()], userId: HOST, baseEffectsMap: base });
+  // 【自】＝同名2体がそれぞれ1回。2度目のクラッシュではどちらも誘発しない。
+  const st = mkState({ signi: [A, B, null] });
+  const crash = (s: PlayerState) => collectSelfEventTriggers({ ...mkTrigCtxLike(), ...mats(row(s)) } as TrigCtx, 'ON_LIFE_CRASHED', s, mkState({}), 'クラッシュ時', HOST);
+  const first = crash(st);
+  eq(first.entries.filter(e => e.effectId === 'WX21-Re03-E3').length, 2, '🔴同名の2体目が誘発しない');
+  const done = { ...st, actions_done: first.usedOncePerTurnIds };
+  eq(crash(done).entries.filter(e => e.effectId === 'WX21-Re03-E3').length, 0, '同じ個体は2回目を誘発しない');
+  // 【起】＝1体が使っても、もう1体は使える。
+  const act = { ...mkState({ signi: [P[0], P[1], null], hand: 0 }), hand: [...cardMap.values()].filter(x => x.Type === 'シグニ' && x.CardClass?.includes('原子')).slice(0, 2).map(x => `${x.CardNum}#9`) } as PlayerState;
+  const m = mats(row(act)), e = m.effectsMap.get(P[0])!.find(x => x.effectId === 'WX21-026-E1')!;
+  const used = { ...act, actions_done: [usageIdOf(e)] };
+  const can = (zoneIndex: number) => listActivatableSigniEffects({ my: used, op: mkState({}), zoneIndex, phase: 'MAIN', isMyTurn: true, ...mats(row(used)) }).some(x => x.effectId === 'WX21-026-E1');
+  eq(`${can(0)}/${can(1)}`, 'false/true', '🔴使った個体だけが使えない');
+  // 場を離れて出直した個体は新しいカード＝また使える。残っている個体の記録は消えない。
+  const back = { ...mkState({ signi: [A, B, null] }), actions_done: [...first.usedOncePerTurnIds] };
+  const gone = resetUsageOfArrivals(st, back);
+  eq(gone.actions_done?.length, 2, '場に居続けた個体は数え続ける');
+  const re = resetUsageOfArrivals({ ...done, field: { ...done.field, signi: [null, [B], null] } }, back);
+  eq(re.actions_done?.join(), `WX21-Re03-E3@${B}`, '🔴出直した個体の記録だけ消える');
+}));
+asyncTest('♥確認 WX03-027・WX03-024: 同じレベルへのグロウは使った側の予約で行い、CPU も実際にグロウする（ダウンはそのまま）', async () => {
+  const lv4 = [...cardMap.values()].filter(c => c.Type === 'ルリグ' && c.CardClass === '花代' && c.Level === '4' && !/【グロウ】/.test(c.EffectText ?? '')).slice(0, 2).map(c => c.CardNum);
+  for (const id of ['WX03-027', 'WX03-024']) {
+    const r = executeEffect(effectsMap.get(id)!.find(e => e.effectId === `${id}-E1`)!, { ...mkCtx({}, {}, id), isOwnerTurn: true } as ExecCtx);
+    eq(JSON.stringify(r.ownerState.pending_effect_grow), JSON.stringify({ free: true, sameLevel: true }), `🔴${id}: 使った側に予約が残らない（旧＝カットインを断った相手の画面で開いていた）`);
+  }
+  const base = mkState({ lrig: [lv4[0]] });
+  const cpu = { ...base, lrig_deck: [`${lv4[1]}#1`], pending_effect_grow: { free: true, sameLevel: true }, field: { ...base.field, lrig_down: true } } as PlayerState;
+  const m = createHeadlessMatch({ room_id: 'room-g', host_id: HOST, guest_id: CPU_ID_O607, global_phase: 'PLAYING', setup_phase: null, turn_phase: 'MAIN', active_user_id: CPU_ID_O607, turn_count: 3,
+    host_state: mkState({ lrig: [lv4[0]] }), guest_state: cpu, game_logs: [], pending_spell: null, pending_effect: null, effect_stack: null, winner_id: null } as unknown as BattleStateRow, { cards: [...cardMap.values()] });
+  for (let i = 0; i < 4 && m.row().guest_state.pending_effect_grow; i++) await m.step();
+  eq(m.row().guest_state.field.lrig.at(-1), `${lv4[1]}#1`, '🔴CPU がグロウしない');
+  eq(m.row().guest_state.field.lrig_down, true, '公式FAQ＝ダウン状態のまま');
+  const ui = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
+  ok(ui.includes("openFreeGrow(req.sameLevel ? 'same'") && ui.includes('effectGrowSuppressRef.current);'), '🔴画面が予約の同レベル／【出】抑制を読んでいない');
+});
+asyncTest('♥確認 WX07-006: 体数の上限のルール処理は、誘発した【自】より先（公式FAQ）', async () => {
+  const v = [heartPlain('1'), heartPlain('1', c => c.CardNum !== heartPlain('1')), heartPlain('2')];
+  const lrig = findCard(c => c.Type === 'ルリグ' && c.Level === '4' && c.Limit === '11');
+  const draw = findEffectDeep(effectsMap.get('WX21-Re03') ?? [], 'WX21-Re03-E3')!;
+  const go = async (satan: boolean) => {
+    const m = createHeadlessMatch({ room_id: 'room-s', host_id: HOST, guest_id: CPU_ID_O607, global_phase: 'PLAYING', setup_phase: null, turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3,
+      host_state: mkState({ lrig: [lrig], signi: [satan ? 'WX07-006' : v[0], null, null] }), guest_state: mkState({ lrig: [lrig], signi: v.map((n, i) => `${n}#${i}`) }),
+      game_logs: [], pending_spell: null, pending_effect: null, winner_id: null,
+      effect_stack: initStack(HOST, [{ id: 'x1', playerId: HOST, cardNum: 'WX21-Re03', effectId: draw.effectId, label: 't', effect: draw }]) } as unknown as BattleStateRow, { cards: [...cardMap.values()] });
+    await m.step();
+    return `${m.row().guest_state.field.signi.filter(z => z?.length).length}/${m.row().effect_stack?.queue.length ?? 0}`;
+  };
+  eq(await go(true), '2/1', '🔴【自】が先に解決されている（減らすのが後）');
+  eq(await go(false), '3/0', '超過が無ければそのまま解決する');
+});
+test('♥確認 WX13-005A: 「次のあなたのターンまで」は対戦相手の追加ターンでも続く（公式FAQ）', () => withSavedCursor(() => {
+  const r = executeEffect(effectsMap.get('WX13-005A')!.find(e => e.effectId === 'WX13-005A-E2')!, mkCtx({}, {}, 'WX13-005A'));
+  const opp = clearEndingPlayerTurnState(r.otherState);
+  eq(opp.signi_attack_once_per_attack_step, 'until_source_turn', '🔴相手のターンが終わると消えている');
+  const row = { room_id: 'r', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', turn_phase: 'END', active_user_id: GUEST, turn_count: 4, host_state: mkState({}), guest_state: opp, game_logs: [], pending_spell: null, pending_effect: null, effect_stack: null } as unknown as BattleStateRow;
+  const next = (activeUserId?: string) => reduceBattle(row, { type: 'BEGIN_NEXT_TURN', activeUserId, myKey: 'guest_state', myState: opp, opp: { key: 'host_state', state: row.host_state } }).guest_state!.signi_attack_once_per_attack_step;
+  eq(next(undefined), 'until_source_turn', '🔴追加ターンでは続く'); eq(next(HOST), undefined, '掛けた側のターンが来たら消える');
+  eq(clearEndingPlayerTurnState({ ...opp, signi_attack_once_per_attack_step: true }).signi_attack_once_per_attack_step, undefined, '「次の対戦相手のターンの間」はそのターンだけ');
+}));
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

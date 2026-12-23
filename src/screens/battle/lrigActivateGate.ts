@@ -1,3 +1,4 @@
+import { usedCount } from '../../engine/usageKey';
 import type { CardData, PlayerState } from '../../types';
 import { isCoinAbility } from '../../engine/coinAbilityNegation';
 import type { CardEffect, StubAction } from '../../types/effects';
@@ -128,13 +129,13 @@ export function canActivateLrigEffect(
   // 🔴`costUnparsed`＝原文のコストを表現できなかった印。提示すると踏み倒しになる（§6.4 O-11）。
   if (eff.costUnparsed) return false;
   if (!canPayExileLrigFromLrigDeck(eff, my, cardMap)) return false;
-  if (eff.usageLimit === 'once_per_turn' && (my.actions_done ?? []).includes(eff.effectId)) return false;
-  if (eff.usageLimit === 'twice_per_turn' && (my.actions_done ?? []).filter(id => id === eff.effectId).length >= 2) return false;
+  if (eff.usageLimit === 'once_per_turn' && usedCount(my.actions_done, eff) > 0) return false;
+  if (eff.usageLimit === 'twice_per_turn' && usedCount(my.actions_done, eff) >= 2) return false;
   // 🆕§5.3 `O-259` 第10バッチ＝《ゲーム１回》の許容回数は 1 とは限らない（＜レイラ＞のコイン技は2回）。
   //   ⚠**`includes` ではなく回数で数える**＝記録側（`performLrigActivated`）は毎回 push するので
   //     2回目の使用も台帳に残り、3回目からきちんと止まる。
   if (eff.usageLimit === 'once_per_game'
-    && (my.game_actions_done ?? []).filter(id => id === eff.effectId).length
+    && usedCount(my.game_actions_done, eff)
       >= gameUseAllowance(eff, my, sourceCardNum, cardMap)) return false;
   if (my.blocked_actions?.includes(eff.effectId)) return false;
   // 《コインアイコン》＝所持枚数が足りないと払えない（実行側もここと対で deduct する）。
@@ -278,7 +279,7 @@ export function listActivatableInheritedLrigEffects(p: LrigActivateGateInput): C
       // ⚠旧実装は複製に `sourceCardNum` も足していたが、`CardEffect` に**そのキーは無い**（型外＝誰も読まない
       //   死にフィールドだった）。発生源は `openLrigGranted({ sourceCardNum, effect })` の外側で渡す。
       const inherited: CardEffect = { ...eff, effectId: `inherited_${trashLrigCn}_${eff.effectId}` };
-      if ((p.my.actions_done ?? []).includes(inherited.effectId)) continue;
+      if (usedCount(p.my.actions_done, inherited) > 0) continue;
       if (!canActivateLrigEffect(inherited, p, lrigTop)) continue;
       out.push(inherited);
     }

@@ -1,4 +1,6 @@
+import { askEffectUsePayment, canUseByEffect, cannotUseByEffect } from './effectUseGate';
 import { isResonaType, isSigniCard } from '../utils/cardType';
+import { askRevealPlusOneStub } from './revealPlusOne';
 import { isDefeatPrevented } from './defeatPrevention';
 import { fieldSigniStacks, placeUnderFieldSigni, placeUnderZone } from './cheerZoneView';
 import type { AttackNegationWindow, PlayerState, TargetScope, Owner } from '../types';
@@ -596,6 +598,17 @@ export function execStubPart3(
   // 表示: この方法で処理したカードをチェックゾーンに置き、その【ライフバースト】を発動する
   if (stub.id === 'TRIGGER_LIFE_BURST') {
     const seenTLB = (ctx.lastProcessedCards ?? []).filter(n => !!ctx.cardMap.get(n)?.BurstText);
+    // 🆕2026-12-23（公式FAQ `WX06-033`）＝1枚多く公開した2枚は、【ライフバースト】を持つものをすべて発動する。
+    const pairTLB = ctx.ownerState.reveal_plus_pair_this_turn;
+    if (stub.value !== 'picked' && pairTLB?.length === 2 && pairTLB.every(n => ctx.lastProcessedCards?.includes(n))) {
+      const lbTLB = pairTLB.filter(n => { const b = cardOf(ctx.cardMap, n)?.BurstText; return !!b && b !== '-'; });
+      let cur: ExecCtx = ctx;
+      for (const n of lbTLB) {
+        const r = execStubPart3({ ...stub, value: 'picked' }, { ...cur, lastProcessedCards: [n] }, exec);
+        if (r) cur = { ...cur, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs };
+      }
+      return done(lbTLB.length ? cur : addLog(cur, '公開したカードは【ライフバースト】を持たない'));
+    }
     if (stub.value !== 'picked' && seenTLB.length > 1) {
       const fromOppLifeTLB = seenTLB.every(n => ctx.otherState.life_cloth.includes(n));
       return needsInteraction(addLog(ctx, 'チェックゾーンに置くカードを１枚選択'), {
@@ -612,6 +625,7 @@ export function execStubPart3(
     // 🔴R6-1 I1（2026-09-16）＝**元の領域から抜いてから**チェックゾーンへ置く。旧実装は `check` に書くだけで、
     //   デッキ（`WX13-032-E2`／`WXEX2-13-E1`）や対戦相手のライフクロス（`WXEX1-11-E2`）にも同じカードが残っていた（複製）。
     const withoutTLB = (arr: string[]) => arr.filter(n => n !== cardTLB);
+    if (ctx.otherState.life_cloth.includes(cardTLB) && oppZoneMoveBlocked('life', 'opponent', ctx)) return done(addLog(ctx, 'ライフクロス保護により効果なし'));
     const oppCardTLB = ctx.otherState.life_cloth.includes(cardTLB) || ctx.otherState.deck.includes(cardTLB);
     const markTLB = { cardNum: cardTLB, cardOwner: oppCardTLB ? 'opponent' as const : 'self' as const };
     // 🔴2026-12-23（自己対戦の VANISH）＝**前の1枚がバースト待ちなら上書きせずに待たせる**（《エルドラ×マークＶ　ＵＬＴＲＡ》と
@@ -883,7 +897,7 @@ export function execStubPart3(
   // 表示: LIMIT_OPP_SIGNI_ATTACKS_ONCE: 対戦相手は各シグニアタックステップにシグニで合計一度しかアタックできない
   if (stub.id === 'LIMIT_OPP_SIGNI_ATTACKS_ONCE') {
     // 🆕2026-12-05＝「**各シグニアタックステップに**」＝ステップ単位（追加のアタックフェイズではもう1回）。
-    const newOtherOSS: PlayerState = { ...ctx.otherState, signi_attack_once_per_attack_step: true };
+    const newOtherOSS: PlayerState = { ...ctx.otherState, signi_attack_once_per_attack_step: stub.value === 'UNTIL_NEXT_OWN_TURN' ? 'until_source_turn' : true };
     return done(addLog({ ...ctx, otherState: newOtherOSS }, '相手は各シグニアタックステップにシグニで合計1回しかアタックできない'));
   }
   // 表示: OPP_SIGNI_ONE_ATTACK_TOTAL: このターン、対戦相手はシグニで合計一度しかアタックできない
@@ -2614,7 +2628,7 @@ export function execStubPart3(
   // TRASH_SPELL_FREE_USE_LIMIT: トラッシュスペル無料使用制限（ログのみ）
   // TRASH_SPELL_FREE_USE_LIMIT: トラッシュからコスト上限以下のスペルをコストなしで使用
   if (stub.id === 'TRASH_SPELL_FREE_USE_LIMIT') {
-    const cnTSFUL = ctx.lastProcessedCards?.[0];
+    const cnTSFUL = stub.carriedCardNum ?? ctx.lastProcessedCards?.[0];
     if (!cnTSFUL) {
       // 🆕**コスト上限は payload（`trashSpellCostMax`）**（§5.3 `O-60` 第52バッチ・2026-09-03）。
       // ⚠**payload が無ければ何もしない**（fail-closed）＝旧既定 2 は原文を読まない上限。
@@ -2624,7 +2638,7 @@ export function execStubPart3(
         const c = ctx.cardMap.get(cn);
         if (!c || c.Type !== 'スペル') return false;
         const colorCount = (c.Cost ?? '').match(/[赤青緑黒白無]/g)?.length ?? 0;
-        return colorCount <= costLimTSFUL;
+        return colorCount <= costLimTSFUL && canUseByEffect(ctx, cn);
       });
       if (trashSpellsTSFUL.length === 0) return done(addLog(ctx, `トラッシュにコスト${costLimTSFUL}以下のスペルなし`));
       const contTSFUL: StubAction = { type: 'STUB', id: 'TRASH_SPELL_FREE_USE_LIMIT' };
@@ -2635,10 +2649,17 @@ export function execStubPart3(
     }
     const cardTSFUL = ctx.cardMap.get(cnTSFUL);
     if (!cardTSFUL) return done(addLog(ctx, 'TRASH_SPELL_FREE_USE_LIMIT: カードなし'));
+    if (!canUseByEffect(ctx, cnTSFUL)) return cannotUseByEffect(ctx, cnTSFUL);
     const effectsTSFUL = liveEffectsOf(ctx, cnTSFUL);
     const mainEffTSFUL = effectsTSFUL.find(e =>
       e.effectType === 'ACTIVATED' || (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY')));
     if (!mainEffTSFUL) return done(addLog(ctx, `${cardTSFUL.CardName}効果なし`));
+    if (!stub.ownCostIncreasePaid) {
+      const askTSFUL = askEffectUsePayment(ctx, cnTSFUL, [],
+        () => ({ ...stub, carriedCardNum: cnTSFUL, ownCostIncreasePaid: true } as StubAction) as EffectAction,
+        { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction as EffectAction);
+      if (askTSFUL) return askTSFUL;
+    }
     // 🆕§5.3 `O-582`＝実戦の経路ではスペルをカットイン窓へ回す。
     const queuedTSFUL = queueEffectSpellUse(ctx, cnTSFUL, ctx.otherState.trash.includes(cnTSFUL));
     if (queuedTSFUL) return declareQueuedSpellModes(queuedTSFUL, exec);   // 🆕§5.3 `O-581`＝モードは使用宣言時に選ぶ
@@ -2752,7 +2773,7 @@ export function execStubPart3(
     if (stub.value !== 'placed' && stub.value !== 'casting') {
       const lookedCF = ctx.ownerState.deck.slice(0, specCF.lookCount);
       if (lookedCF.length === 0) return done(addLog(ctx, 'デッキにカードがない'));
-      const candsCF = lookedCF.filter(cn => cardOf(ctx.cardMap, cn)?.Type === 'スペル');
+      const candsCF = lookedCF.filter(cn => cardOf(ctx.cardMap, cn)?.Type === 'スペル' && canUseByEffect(ctx, cn));
       // 🔴スペルが無くても選ぶ画面を出す＝旧は「（スペルなし）」と共有ログに書き、見た中身が相手に伝わった（報告 ba65b667 と同じ）。
       // ⚠**デッキ上を見て選ぶのは `SEARCH`**（`TargetScope` に `self_deck` は無い＝
       //   既存の「N枚見てその中から選ぶ」は全部 `SEARCH{visibleCards}` を通る）。
@@ -4238,7 +4259,19 @@ export function execStubPart3(
       return done(addLog(ctx, 'このシグニを手札に戻さなかったため不発（REVEAL_TOP_PLACE_AS_ATTACKER_IF_SIGNI）'));
     }
     if (sRTP.deck.length === 0) return done(addLog(ctx, 'デッキなし（REVEAL_TOP_PLACE_AS_ATTACKER_IF_SIGNI）'));
-    const topRTP = sRTP.deck[0];
+    // 🆕2026-12-23（`WX06-033`）＝1枚多く公開できる。シグニが1枚だけならそれを、2枚ともシグニならどちらを「アタックしているシグニ」にするか選ぶ。
+    if (sRTP.reveal_count_plus_one_this_turn && stub.value === undefined) return askRevealPlusOneStub(stub, ctx);
+    const seenRTP = sRTP.deck.slice(0, 2);
+    const signiSeenRTP = seenRTP.filter(n => isSigniCard(cardOf(ctx.cardMap, n)));
+    if (stub.value === 'plus' && signiSeenRTP.length === 2) {
+      return needsInteraction(addLog(ctx, `デッキの上から2枚を公開：${seenRTP.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・')}`), {
+        type: 'CHOOSE', count: 1, options: signiSeenRTP.map((n, i) => ({
+          id: `atk_${i}`, label: `${cardOf(ctx.cardMap, n)?.CardName ?? n}を場に出す`, available: true, action: { ...stub, value: `pick:${n}` } as EffectAction,
+        })),
+      });
+    }
+    const topRTP = typeof stub.value === 'string' && stub.value.startsWith('pick:') ? stub.value.slice(5)
+      : stub.value === 'plus' ? signiSeenRTP[0] ?? sRTP.deck[0] : sRTP.deck[0];
     const cardRTP = ctx.cardMap.get(topRTP);
     const nameRTP = cardRTP?.CardName ?? topRTP;
     // それがシグニの場合のみ場に出す（シグニでなければデッキトップに残し公開のみ）
@@ -4257,7 +4290,7 @@ export function execStubPart3(
     signiRTP[placeIdxRTP] = [topRTP];
     const newDownRTP = [...(sRTP.field.signi_down ?? [false, false, false])] as boolean[];
     newDownRTP[placeIdxRTP] = true;
-    const newSRTP: PlayerState = { ...sRTP, deck: sRTP.deck.slice(1), field: { ...sRTP.field, signi: signiRTP, signi_down: newDownRTP } };
+    const newSRTP: PlayerState = { ...sRTP, deck: sRTP.deck.filter(n => n !== topRTP), field: { ...sRTP.field, signi: signiRTP, signi_down: newDownRTP } };
     return done(addLog({ ...ctx, ownerState: newSRTP }, `デッキトップ公開：${nameRTP}をアタックしているシグニとしてダウン状態で場に出す（アタック継続）`));
   }
   // === バッチ12: アクセ・シグニ配置・能力付与・無効系 ===
@@ -5305,12 +5338,8 @@ export function execStubPart3(
     if (opp.energy.length <= target) {
       return done(addLog(ctx, `相手エナ${opp.energy.length}枚≤${target}のため何もしない`));
     }
-    const excess = opp.energy.length - target;
-    const toTrash = opp.energy.slice(0, excess);
-    const newEnergy = opp.energy.slice(excess);
-    const newOther = { ...opp, energy: newEnergy, trash: [...opp.trash, ...toTrash] };
-    return done(addLog({ ...ctx, otherState: newOther },
-      `相手エナを${target}枚に（${excess}枚をトラッシュへ）`));
+    // 🔴2026-12-23＝置く札は対戦相手が選ぶ・エナを守る効果にも従う（旧＝古い順に自動）。
+    return exec({ type: 'EQUALIZE_ENERGY', targetCount: target, owner: 'opponent' } as EffectAction, ctx);
   }
 
   // BANISH_FACING_IF_SELF_POWER_GE_15000: アタック時、自パワー15000以上なら正面相手シグニをバニッシュ（WD17-009）
@@ -5956,7 +5985,7 @@ export function execStubPart3(
       ownPDL = { ...ownPDL, field: { ...ownPDL.field, free_zone: fz } };
       logsPDL.push('白：シグニバリア+ルリグバリア');
     }
-    if (qualifies('赤') && othPDL.life_cloth.length > 0) {
+    if (qualifies('赤') && othPDL.life_cloth.length > 0 && !oppZoneMoveBlocked('life', 'opponent', ctx, 'trash')) {
       const crashedPDL = othPDL.life_cloth[othPDL.life_cloth.length - 1];
       othPDL = { ...othPDL, life_cloth: othPDL.life_cloth.slice(0, -1), trash: [...othPDL.trash, crashedPDL] };
       logsPDL.push('赤：相手ライフ1枚をトラッシュ');
@@ -6111,8 +6140,8 @@ export function execStubPart3(
       return needsInteraction(lookedLT, { type: 'CHOOSE', count: 1, options: [
         { id: 'use', label: `${nameLT}をコストを支払わずに使用する`, action: { type: 'SEQUENCE', steps: [
           { type: 'STUB', id: 'INTERNAL_LIFE_TOP_TAKE' },
-          { type: 'STUB', id: 'PLAY_FREE', carriedCardNum: topLT },
-        ] } as unknown as EffectAction, available: true },
+          { type: 'STUB', id: 'PLAY_FREE', carriedCardNum: topLT, value2: 'life' },
+        ] } as unknown as EffectAction, available: canUseByEffect(ctx, topLT) },
         { id: 'skip', label: '使用しない', action: skipLT, available: true },
       ] });
     }
@@ -7083,6 +7112,7 @@ export function execStubPart3(
   if (stub.id === 'INTERNAL_HAND_PILE_DISCARD') {
     const handHPD = ctx.otherState.hand;
     const pileHPD = (stub.pileCards ?? []).filter(n => handHPD.includes(n));
+    if (oppZoneMoveBlocked('hand', 'opponent', ctx, 'trash')) return done({ ...addLog(ctx, '手札保護により効果なし'), lastProcessedCards: [] });
     if (pileHPD.length === 0) return done({ ...addLog(ctx, '選んだ束は0枚（捨てるカードなし）'), lastProcessedCards: [] });
     const nextHPD: PlayerState = {
       ...ctx.otherState,

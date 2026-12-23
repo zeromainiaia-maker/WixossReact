@@ -6,6 +6,22 @@ import type { CardEffect, TriggerScope, EffectTiming } from '../types/effects';
  * 🆕2026-12-14（`WXK03-001` の公式 FAQ）＝「対象のセンタールリグは〜を得る」で得た能力（`boundLrig`）は、
  * そのルリグがセンタールリグでなくなったら（グロウなど）失う。変わらなければ同じ state を返す。
  */
+/**
+ * 🆕2026-12-23（公式FAQ `WXK01-002`・`WXK03-002`）＝**《ゲーム１回》《ターン１回》は「そのカード」の制限**＝別のルリグへグロウしたあと
+ *   同じ名前のルリグが新しく場に出たら、あらためて使える。新しく場に出たルリグの効果の使用済み記録を外す。
+ * 🔴旧＝記録は `effectId` だけで持つので、2枚目の同じルリグでも「使用済み」のままだった。
+ */
+export function resetUsageForNewLrig(state: PlayerState, effects: readonly CardEffect[]): PlayerState {
+  const ids = new Set(effects.map(e => e.effectId));
+  const hit = (l?: string[]) => !!l?.some(id => ids.has(id));
+  if (!hit(state.game_actions_done) && !hit(state.actions_done)) return state;
+  return {
+    ...state,
+    ...(hit(state.game_actions_done) ? { game_actions_done: state.game_actions_done!.filter(id => !ids.has(id)) } : {}),
+    ...(hit(state.actions_done) ? { actions_done: state.actions_done!.filter(id => !ids.has(id)) } : {}),
+  };
+}
+
 export function dropUnboundLrigGrants(input: PlayerState): PlayerState {
   // 🆕2026-12-22（§5.3 `O-605`）＝ルリグ自身に付いた能力（`granted_effects*`）も、そのルリグが一番上でなくなったら失う。
   let state = input;

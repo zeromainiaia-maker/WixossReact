@@ -1,8 +1,10 @@
+import { withUsageKeys } from '../../../engine/usageKey';
 import { effectsSurvivingLoss, grantSurvives, lossOfRemoved, unionRemoved } from '../../../engine/abilityStamps';
 import { buildEffectsMap } from '../../../data/effectParser';
 import { collectContinuousAbilitiesRemovedSigni, collectContinuousLossOutsideSigni, calcFieldPowers, collectGrantedFromUnderSigni, collectGrantedFromLayer, collectGrantedFromAcce, collectGrantedFromSoul, collectCopiedLrigContinuousEffects, applyTimedBaseLevelOverrides } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { effectiveIdentityOverrides } from '../../../engine/nameIdentityRules';
+import { nameRuleImmuneFn } from '../../../engine/nameRuleImmunity';
 import { resonatorCardOverride, resonatorCopiedEffects } from '../../../engine/resonator';
 import type { BattleStateRow, CardData } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
@@ -38,7 +40,11 @@ function withChangedFrom(card: CardData, from: CardData, kind: 'change' | 'flip'
 }
 
 /** 画面の `battleCardMap`（instance 単位の差し替え＋期間つきの基本レベル上書き）を作る。 */
-export function buildBattleCardMap(p: { bs: BattleStateRow | null; baseCards: CardData[]; userId: string }): Map<string, CardData> {
+export function buildBattleCardMap(p: {
+  bs: BattleStateRow | null; baseCards: CardData[]; userId: string;
+  /** 静的な効果表＝宣言名の変身を受けないシグニの判定に使う（省略すると「受けない」を見ない）。 */
+  baseEffectsMap?: Map<string, CardEffect[]>;
+}): Map<string, CardData> {
   const { bs, baseCards } = p;
   const user = { id: p.userId };
     const base = new InstanceMap(baseCards.map(c => [c.CardNum, c] as [string, CardData]));
@@ -48,7 +54,12 @@ export function buildBattleCardMap(p: { bs: BattleStateRow | null; baseCards: Ca
     const opState = localIsHost ? bs.guest_state : bs.host_state;
     const myTurn = bs.active_user_id === user.id;
     // 🆕§5.3 `O-306`＝instance 単位の差し替えに**宣言名の変身規則**を合成する（後から領域へ来たカードにも効く）。
-    const allOverrides = { ...effectiveIdentityOverrides(myState, base), ...effectiveIdentityOverrides(opState, base) };
+    const immuneOf = (state: import('../../../types').PlayerState, opponent: import('../../../types').PlayerState, isOwnerTurn: boolean) =>
+      nameRuleImmuneFn({ state, opponent, isOwnerTurn, cardMap: base, effectsMap: p.baseEffectsMap });
+    const allOverrides = {
+      ...effectiveIdentityOverrides(myState, base, immuneOf(myState, opState, myTurn)),
+      ...effectiveIdentityOverrides(opState, base, immuneOf(opState, myState, !myTurn)),
+    };
     // 🆕§5.3 `O-375`＝**期間つきの基本レベル上書き**（`attack_phase_level_overrides` ほか）を UI の写しにも載せる。
     //   🔴旧＝engine の解決 ctx（declaredCardMap）でしか通らず、この map を直接読むグロウ候補・シグニ配置のレベル上限・
     //     アーツ使用条件などには**一時レベル変更が1つも届いていなかった**（`SP38-005-E1`／`SET_BASE_LEVEL{until}`）。
@@ -100,8 +111,28 @@ export function continuousLossSourceMap(
   return m;
 }
 
+/** 回数制限のある効果に、カード1枚ごとの鍵を付ける（`engine/usageKey.ts`）。アーツ・ルリグ・キーは番号のまま。 */
+function keyedByInstance(map: InstanceMap<CardEffect[]>, bs: BattleStateRow | null, cardMap: Map<string, CardData>): InstanceMap<CardEffect[]> {
+  if (!bs?.host_state?.field || !bs.guest_state?.field) return map;
+  let out: InstanceMap<CardEffect[]> | null = null;
+  for (const st of [bs.host_state, bs.guest_state]) {
+    for (const n of [...fieldSigniStacks(st).flatMap(z => z ?? []), ...st.hand, ...st.deck, ...st.energy, ...st.trash]) {
+      if (!n.includes('#')) continue;
+      const effs = map.get(n);
+      if (!effs?.some(e => e.usageLimit) || !/シグニ|レゾナ/.test(cardMap.get(n)?.Type ?? '')) continue;
+      const keyed = withUsageKeys(effs, n);
+      if (keyed !== effs) (out ??= new InstanceMap(map)).set(n, keyed);
+    }
+  }
+  return out ?? map;
+}
+
+export function buildAugmentedEffectsMap(p: Parameters<typeof buildAugmentedEffectsMapRaw>[0]): InstanceMap<CardEffect[]> {
+  return keyedByInstance(buildAugmentedEffectsMapRaw(p), p.bs, p.cardMap);
+}
+
 /** 画面の `effectsMap`（granted_effects ＋ 下カード付与 ＋ card_identity_overrides を加味した augmented 効果表）。 */
-export function buildAugmentedEffectsMap(p: {
+function buildAugmentedEffectsMapRaw(p: {
   bs: BattleStateRow | null; baseEffectsMap: InstanceMap<CardEffect[]>;
   cardMap: Map<string, CardData>; userId: string;
 }): InstanceMap<CardEffect[]> {
@@ -148,8 +179,10 @@ export function buildAugmentedEffectsMap(p: {
 
     // card_identity_overrides（サーバントZERO等）
     // ⚠`battleCardMap` と**同じ funnel** を通す＝片方だけ規則を見ると「見た目は ZERO なのに能力は元のまま」になる。
-    const myOverrides = effectiveIdentityOverrides(myS, battleCardMap);
-    const opOverrides = effectiveIdentityOverrides(opS, battleCardMap);
+    const immuneOf = (state: import('../../../types').PlayerState, opponent: import('../../../types').PlayerState, isOwnerTurn: boolean) =>
+      nameRuleImmuneFn({ state, opponent, isOwnerTurn, cardMap: battleCardMap, effectsMap: baseEffectsMap });
+    const myOverrides = effectiveIdentityOverrides(myS, battleCardMap, immuneOf(myS, opS, myTurn));
+    const opOverrides = effectiveIdentityOverrides(opS, battleCardMap, immuneOf(opS, myS, !myTurn));
     const hasOverrides = Object.keys(myOverrides).length > 0 || Object.keys(opOverrides).length > 0;
 
     // レイヤー等のフィールド付与（GRANT_FIELD_SIGNI_ABILITY）持ちシグニの有無チェック
@@ -374,8 +407,8 @@ export function buildBattleMaterials(p: {
   cardMap: Map<string, CardData>; baseEffectsMap: InstanceMap<CardEffect[]>;
   effectsMap: InstanceMap<CardEffect[]>; effectivePowers: Map<string, number>;
 } {
-  const cardMap = buildBattleCardMap({ bs: p.bs, baseCards: p.cards, userId: p.userId });
   const baseEffectsMap = p.baseEffectsMap ?? buildBaseEffectsMap([...new Map(p.cards.map(c => [c.CardNum, c])).values()]);
+  const cardMap = buildBattleCardMap({ bs: p.bs, baseCards: p.cards, userId: p.userId, baseEffectsMap });
   const effectsMap = buildAugmentedEffectsMap({ bs: p.bs, baseEffectsMap, cardMap, userId: p.userId });
   const effectivePowers = buildEffectivePowers({ bs: p.bs, effectsMap, cardMap, userId: p.userId });
   return { cardMap, baseEffectsMap, effectsMap, effectivePowers };

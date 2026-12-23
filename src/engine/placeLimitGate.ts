@@ -34,6 +34,8 @@ export function signiPlaceableByLimit(p: {
   limit?: number;
   /** 🆕2026-12-20＝【ライズ】の置き先のゾーン（決まっているとき＝そのゾーンの下敷きだけ差し引く）。 */
   riseZone?: number;
+  /** 「【ライズ】を無視して場に出す」＝下敷きが無い＝差し引かない。 */
+  ignoreRise?: boolean;
 }): boolean {
   const { cardId, placing, opponent, cardMap, effectsMap } = p;
   const base = cardId.includes('#') ? cardId.slice(0, cardId.indexOf('#')) : cardId;
@@ -52,7 +54,7 @@ export function signiPlaceableByLimit(p: {
     return true;
   }
   if (!Number.isFinite(limit)) return true;
-  return total - riseUnderCost(card, placing, cardMap, p.riseZone) + cardLimitCost(placing, card) <= limit;
+  return total - (p.ignoreRise ? 0 : riseUnderCost(card, placing, cardMap, p.riseZone)) + cardLimitCost(placing, card) <= limit;
 }
 
 /**

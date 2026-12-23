@@ -703,7 +703,8 @@ export function parseSentencePart2(t: string): EffectAction | null {
 
   // ---- 対戦相手のエナの【マルチエナ】を失わせる（常在の支払い判定へ接続） ----
   if (t.match(/対戦相手のエナゾーンにあるカードは【マルチエナ】を失い/)) {
-    return { type: 'STUB', id: 'STRIP_OPP_ENA_MULTI_ENA' } as StubAction;
+    return { type: 'STUB', id: 'STRIP_OPP_ENA_MULTI_ENA',
+      ...(t.includes('失い、新たに得られない') ? { oppEnaMultiStrip: { noNewGrant: true } } : {}) } as StubAction;
   }
 
   // ---- ゲームに敗北しない（条件付き）----
@@ -912,7 +913,9 @@ export function parseSentencePart2(t: string): EffectAction | null {
 
   // ---- 次のターンまで対戦相手は各シグニアタックステップで1度しかアタックできない ----
   if (t.match(/対戦相手は各シグニアタックステップに.*合計一度しかアタックできない/)) {
-    return { type: 'STUB', id: 'LIMIT_OPP_SIGNI_ATTACKS_ONCE' } as StubAction;
+    return { type: 'STUB', id: 'LIMIT_OPP_SIGNI_ATTACKS_ONCE',
+      // 「次の**あなたの**ターンまで」＝対戦相手が追加ターンを得たらそのターンも続く（公式FAQ `WX13-005A`）。
+      ...(/次のあなたのターンまで/.test(t) ? { value: 'UNTIL_NEXT_OWN_TURN' } : {}) } as StubAction;
   }
 
   // ---- 対戦相手のライフクロスの一番上を見る ----

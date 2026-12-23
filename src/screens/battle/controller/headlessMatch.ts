@@ -38,7 +38,7 @@ import { resolvePendingSigniBattleFor as resolvePendingSigniBattleForImpl } from
 import { makeRuleChecks, createRuleCheckMemo, type RuleCheckMemo } from './ruleChecks';
 import { resolveStackStep } from './stackResolve';
 import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
-import { planLimitExcess, pickLimitExcessZone, limitExcessNeedsChoice, limitExcessReason } from '../limitExcess';
+import { planLimitExcess, pickLimitExcessZone, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack } from '../limitExcess';
 
 /**
  * 🆕**ヘッドレスの対戦ループ**（§5.7 `S-5d` 第3段・2026-09-19）＝**画面なしで CPU 同士を回す**。
@@ -81,6 +81,8 @@ export interface HeadlessMatch {
    * ⚠`cap` は**安全弁**＝自己対戦では必ず異常（無限ループの疑い）。
    */
   run: (maxSteps?: number) => Promise<{ steps: number; reason: 'finished' | 'idle' | 'cap' }>;
+  /** いまの盤面で実行関数（`perform*`）を呼ぶための材料（検査用＝1手だけ自分で打って、続きを `step` で解決する）。 */
+  ctxOf: (userId: string) => PerformCtx;
 }
 
 export interface HeadlessMatchDeps {
@@ -231,7 +233,7 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
       //   🔴旧はここが no-op だったので、**ピース応答窓が開くと窓が閉じずに盤面が止まった**
       //   （`C-12` で CPU がこの窓に応答するようになり、止まる経路が実際に踏まれるようになった）。
       handleCutinPass: () => handleCutinPassImpl(ctx(), {
-        closeCutin: () => {}, openFreeGrow: () => {},
+        closeCutin: () => {},
         resolvePendingPiece: () => resolvePendingPieceImpl(ctx()), loading: false,
       }),
     };
@@ -426,9 +428,10 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
    * ⚠問う条件は画面の `limitExcessAsk` と同じ／書き込みは画面の `handleLimitExcessPick` と同じ／選び方は CPU 席と同じ `pickLimitExcessZone`。
    */
   const answerHostLimitExcess = async (bs: BattleStateRow): Promise<boolean> => {
-    if (bs.global_phase !== 'PLAYING' || bs.effect_stack || bs.pending_effect || bs.pending_spell) return false;
+    if (bs.global_phase !== 'PLAYING' || bs.pending_effect || bs.pending_spell) return false;
     if (bs.host_state.field?.check || bs.guest_state.field?.check) return false;
     const ctx = clientCtx();
+    if (bs.effect_stack && !limitRuleBeforeStack(bs, ctx.cardMap, ctx.effectsMap, memo.settledLevelsRef.current)) return false;
     const plan = planLimitExcess({
       owner: bs.host_state, opponent: bs.guest_state, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
       isOwnerTurn: bs.active_user_id === bs.host_id, prevLevels: memo.settledLevelsRef.current.host_state,
@@ -439,6 +442,14 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     actor = 'host';
     await makeRuleChecks(ctx, { loading: false, isCpuBattle: true, memo }).applyLimitExcessRule(bs.host_state, 'host_state', bs.host_id, [pick], limitExcessReason(plan));
     return true;
+  };
+
+  const settleLimitBeforeStack = async (bs: BattleStateRow): Promise<boolean> => {
+    const ctx = clientCtx();
+    if (!limitRuleBeforeStack(bs, ctx.cardMap, ctx.effectsMap, memo.settledLevelsRef.current)) return false;
+    const before = persist.commitCount();
+    await makeRuleChecks(ctx, { loading: false, isCpuBattle: true, memo }).checkLimitExcessRule();
+    return persist.commitCount() > before || await answerHostLimitExcess(bs);
   };
 
   /**
@@ -518,6 +529,8 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     }
     if (bs.pending_effect) return (await answerInteraction(bs, bs.pending_effect)) ? 'interaction' : 'idle';
     if (await confirmOrderIfNeeded(bs)) return 'order';
+    // 🆕2026-12-23＝次の誘発の前に、レベル・リミット・体数の超過を片付ける（画面と同じ `limitRuleBeforeStack`）。
+    if (await settleLimitBeforeStack(bs)) return 'rule';
     if (await resolveStackOnce(bs)) return 'stack';
     if (await runRuleChecks(bs)) return 'rule';
     if (await processBecameFlags(bs)) return 'rule';
@@ -538,5 +551,5 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     return { steps: maxSteps, reason: 'cap' };
   };
 
-  return { persist, row, logs, step, run, lastActor: () => actor };
+  return { persist, row, logs, step, run, lastActor: () => actor, ctxOf: (userId: string) => ctxOf(row(), userId) };
 }

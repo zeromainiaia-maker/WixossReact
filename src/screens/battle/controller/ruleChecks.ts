@@ -1,3 +1,4 @@
+import { energyAddedIo } from './energyAddedCommit';
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
 import { aliveKeywordGrants, gainsEnergyToDeckBottom, collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, settleContinuousLrigLoss, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
 import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
@@ -7,14 +8,14 @@ import { collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSig
 import type { BanishDestination, EffectStack, PlayerState, StackEntry } from '../../../types';
 import { detectNewlyDowned } from '../../../engine/boardDiff';
 import { recordEnergyPlacements } from '../../../engine/energyPlacement';
-import { resonaLeaveDestination } from '../../../engine/resonaZone';
+import { enforceResonaZoneRule, resonaLeaveDestination } from '../../../engine/resonaZone';
 import { hasBanishResist } from '../../../utils/keywords';
 import { consumeOnceDelayedTriggers } from '../delayedTrigger';
 import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurnEnd';
 import { cpuLrigLevelOf, pickCpuHandLimitDiscards } from '../cpuHandLimit';
 import { applyForcedTurnEnd } from '../turnScopedState';
 import { isSelectedPowerZeroBanishRedirect } from '../battleUtils';
-import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason, isLimitSettled, settledLevelsOf } from '../limitExcess';
+import { applyLimitExcessTrash, planLimitExcess, pickLimitExcessZone, planRestrictionLoss, limitExcessReason, isLimitSettled, settledLevelsOf, limitRuleBeforeStack } from '../limitExcess';
 import { resolveLrigAttackContinuation } from '../attackNegation';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle, type PlayerStateKey } from './battleController';
@@ -85,7 +86,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
   const bs = c.bs;
   const loading = p.loading;
   const setLoading = c.io.setLoading;
-  const persist = { commit: c.io.commit };
+  const persist = { commit: energyAddedIo(c.io, c.bs, c.trigCtx).commit };
   const appendBattleLogs = c.io.appendLogs;
   const flushBattleLogs = c.io.flushLogs;
   const user = { id: c.userId };
@@ -392,10 +393,9 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       if (usedH.length > 0) hostState = { ...hostState, actions_done: [...(hostState.actions_done ?? []), ...usedH] };
       if (usedG.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...usedG] };
       // パワー0以下になったとき（ON_SIGNI_POWER_ZERO_OR_LESS）を監視するシグニのトリガーも収集。
-      // 同パスで複数シグニが同時に0化した場合の once_per_turn 重複発火を避けるため effectId で dedup。
+      // 🔁2026-12-23＝番号での重複よけは外した（回数は下の `actions_done` が数える）＝旧は同名の2体目・《ターン２回》の2回目まで落としていた。
       const pz = collectPowerZeroTriggers(l.num, l.ownerId, hostState, guestState);
-      const seenIds = new Set([...allTriggers, ...bt.entries, ...lf.entries].map(e => e.effectId));
-      allTriggers.push(...bt.entries, ...lf.entries, ...pz.entries.filter(e => !seenIds.has(e.effectId)));
+      allTriggers.push(...bt.entries, ...lf.entries, ...pz.entries);
       if (pz.usedHostIds.length > 0) hostState = { ...hostState, actions_done: [...(hostState.actions_done ?? []), ...pz.usedHostIds] };
       if (pz.usedGuestIds.length > 0) guestState = { ...guestState, actions_done: [...(guestState.actions_done ?? []), ...pz.usedGuestIds] };
     }
@@ -420,8 +420,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         newStack = initStack(bs.active_user_id!, allTriggers);
       }
       await persist.commit(reduceBattle(bs, {
-        type: 'WRITE_STATE', myKey: 'host_state', myState: hostState,
-        opp: { key: 'guest_state', state: guestState },
+        type: 'WRITE_STATE', myKey: 'host_state', myState: enforceResonaZoneRule(hostState, battleCardMap, effectsMap),
+        opp: { key: 'guest_state', state: enforceResonaZoneRule(guestState, battleCardMap, effectsMap) },
         // 変化が無ければ effect_stack キー自体を書かない（旧 spread と同一パッチ）
         effectStack: newStack !== bs.effect_stack ? newStack : undefined,
       }));
@@ -544,8 +544,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         newStack = initStack(bs.active_user_id!, allTriggers);
       }
       await persist.commit(reduceBattle(bs, {
-        type: 'WRITE_STATE', myKey: 'host_state', myState: hostState,
-        opp: { key: 'guest_state', state: guestState },
+        type: 'WRITE_STATE', myKey: 'host_state', myState: enforceResonaZoneRule(hostState, battleCardMap, effectsMap),
+        opp: { key: 'guest_state', state: enforceResonaZoneRule(guestState, battleCardMap, effectsMap) },
         // 変化が無ければ effect_stack キー自体を書かない（旧 spread と同一パッチ）
         effectStack: newStack !== bs.effect_stack ? newStack : undefined,
       }));
@@ -743,8 +743,8 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
   };
 
   /** 🆕§5.3 `O-539`＝前回値と比べて「限定条件を満たさなくなった」ゾーン（前回値はここで更新する）。 */
-  const restrictionLossOf = (owner: PlayerState, ownerKey: PlayerStateKey): number[] => {
-    const plan = planRestrictionLoss(owner, battleCardMap, effectsMap, restrictionMatchedRef.current[ownerKey]);
+  const restrictionLossOf = (owner: PlayerState, ownerKey: PlayerStateKey, levels: ReadonlyMap<number, number>): number[] => {
+    const plan = planRestrictionLoss(owner, battleCardMap, effectsMap, restrictionMatchedRef.current[ownerKey], levels);
     restrictionMatchedRef.current[ownerKey] = plan.now;
     return plan.zones;
   };
@@ -752,7 +752,9 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
   /** ルール処理 funnel の本体（`checkAndBanishPowerZero` と同じ形）。 */
   const checkLimitExcessRule = async () => {
     if (!bs || loading || bs.global_phase !== 'PLAYING') return;
-    if (bs.effect_stack || bs.pending_effect || bs.pending_spell) return;
+    // 🆕2026-12-23＝スタックが残っていても、次の誘発の前に超過を片付ける（`limitRuleBeforeStack`）。
+    if (bs.effect_stack && !limitRuleBeforeStack(bs, battleCardMap, effectsMap, settledLevelsRef.current)) return;
+    if (bs.pending_effect || bs.pending_spell) return;
     if (bs.host_state.field?.check || bs.guest_state.field?.check) return;
     // ⚠**カードマスタ未ロードで判定しない**＝全シグニのレベルが0に見えて盤面を誤って減らす（power0 と同じ規約）。
     if (battleCards.length === 0) return;
@@ -777,7 +779,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
       return;
     }
     // 🆕①' **限定条件が合わなくなったシグニ**も選択の余地なくトラッシュ（`O-539`・2026-10-01 ユーザー裁定＝変動したときだけ）。
-    const myLoss = restrictionLossOf(my, myKey);
+    const myLoss = restrictionLossOf(my, myKey, myPlan.levels);
     if (myLoss.length > 0) {
       await applyLimitExcessRule(my, myKey, user.id, myLoss, '限定条件');
       return;
@@ -800,7 +802,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
         await applyLimitExcessRule(cpuSt, 'guest_state', CPU_PLAYER_ID, cpuPlan.forbiddenZones, '[CPU] 無色のシグニは場に出せない');
         return;
       }
-      const cpuLoss = restrictionLossOf(cpuSt, 'guest_state');
+      const cpuLoss = restrictionLossOf(cpuSt, 'guest_state', cpuPlan.levels);
       if (cpuLoss.length > 0) {
         await applyLimitExcessRule(cpuSt, 'guest_state', CPU_PLAYER_ID, cpuLoss, '[CPU] 限定条件');
         return;

@@ -26,6 +26,7 @@ import { effectiveLrigClass, meetsRestriction } from './growLogic';
 //   誤認して警告を出す（`SpellCastModal` が同じ理由で `getTimeCostCandidates` に別名化している）。
 import { applyUseTimeCostReduction, resolveUseTimeCost, useTimeCostCandidates as getTimeCostCandidates } from './useTimeCost';
 import { acAll } from '../../engine/effectConditions';
+import { resolveEnaMulti, type EnaMultiStrip } from '../../engine/enaMulti';
 
 /**
  * 🆕**「条件を満たす場合、このアーツは追加で《X アイコン》を持つ」で足される使用タイミング**
@@ -74,7 +75,7 @@ export interface ArtsPayerCtx {
   /** 全エナに【マルチエナ】を付与する常在効果が自分の場にあるか。 */
   enaAllMulti: boolean;
   /** 相手の `STRIP_OPP_ENA_MULTI_ENA` で自分のエナが【マルチエナ】を失っているか。 */
-  enaMultiStripped: boolean;
+  enaMultiStripped: EnaMultiStrip;
   colorlessOverrides: string[];
   colorSubs: { from: string[]; to: string }[];
   energyExtraColors: Map<string, string>;
@@ -102,20 +103,7 @@ export function collectEnaAllMulti(
   my: PlayerState, op: PlayerState, isMyTurn: boolean,
   effectsMap: Map<string, CardEffect[]>, cardMap: Map<string, CardData>,
 ): boolean {
-  // 🆕§5.3 `O-555`(e)＝「このゲームの間、エナゾーンにあるカードは【マルチエナ】を得る」（効果で得たプレイヤーの印）。
-  if (my.game_energy_all_multi_ena) return true;
-  const hasAllMultiEffect = (cardNum: string) =>
-    (effectsMap.get(cardNum) ?? []).some(e =>
-      e.effectType === 'CONTINUOUS' &&
-      e.action?.type === 'GRANT_KEYWORD' &&
-      (e.action as { keyword: string }).keyword === 'マルチエナ' &&
-      (e.action as { target: { count: unknown } }).target?.count === 'ALL' &&
-      // グロウ条件等の activeCondition（WX05-006「エナの色が3種類以上」）を尊重
-      (!acAll(e) || checkActiveCondition(acAll(e)!, my, op, isMyTurn, cardMap, cardNum))
-    );
-  if (my.field.signi.some(stack => { const top = stack?.at(-1); return !!top && hasAllMultiEffect(top); })) return true;
-  const lrigTop = my.field.lrig.at(-1);
-  return !!lrigTop && hasAllMultiEffect(lrigTop);
+  return resolveEnaMulti(my, op, isMyTurn, effectsMap, cardMap).all;
 }
 
 /**
@@ -220,6 +208,9 @@ export function buildArtsPayerCtx(p: {
   };
 }
 
+type EnergyAffordFields = Pick<Parameters<typeof canAffordEnergyCostWithSubstitutes>[0],
+  'keywordGrants' | 'allMulti' | 'stripped' | 'colorlessOverrides' | 'colorSubs' | 'extraColorMap' | 'trashSubWilds' | 'trashSubColors' | 'banColorlessPay' | 'wholeSubstitutes'>;
+
 /**
  * 🆕2026-12-06（CPU観戦の報告 `3ff05c4f`＝「A がエナのコントラを白のエナとして払えていない」）＝
  * **エナで払えるかの判定に渡す材料を1本にまとめたもの**（`isEnergyPaymentSelectionValid` にそのまま広げる）。
@@ -227,7 +218,9 @@ export function buildArtsPayerCtx(p: {
  *   （`collectEnergyTrashSubstituteInfo`＝《美しき弦奏　コントラ》の「《白》を支払う際、代わりにこのシグニを」・
  *   黒エナを何色でも 等）を**どの経路も渡していなかった**＝人間は払えるのに CPU だけグロウ・アーツが撃てなかった。
  */
-export function payerAffordFields(payer: ArtsPayerCtx, actor: PlayerState) {
+export function payerAffordFields(payer: ArtsPayerCtx | null, actor: PlayerState): Partial<EnergyAffordFields> {
+  // 画面は対戦が始まるまで材料を持たない（`null`）＝支払いの画面が開くことは無い。
+  if (!payer) return { keywordGrants: actor.keyword_grants };
   return {
     keywordGrants: actor.keyword_grants,
     allMulti: payer.enaAllMulti,
@@ -389,23 +382,13 @@ export function checkArtsUse(p: ArtsUseGateInput): ArtsUseCheck {
   //   コストは、白か黒でしか支払えない」）。⚠**提示ゲートと支払いモーダルの両方**に入れる（§4.2 の3地点）。
   const colorlessColorsArts = colorlessPayableColorsOf(cardNum, effectsMap, cardOf(cardMap, my.field.lrig.at(-1) ?? '')?.Color);
   const affordWith = (cost: string) => canAffordEnergyCostWithSubstitutes({
-    poolNums, cards, baseCost: cost, extraCosts, keywordGrants: my.keyword_grants,
-    allMulti: payer.enaAllMulti, stripped: payer.enaMultiStripped,
-    colorlessOverrides: payer.colorlessOverrides, colorSubs: payer.colorSubs,
-    extraColorMap: payer.energyExtraColors,
-    banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
+    poolNums, cards, baseCost: cost, extraCosts, ...payerAffordFields(payer, my),
     colorlessPayableColors: colorlessColorsArts,
-    wholeSubstitutes: payer.wholeEnergySubstitutes,
   });
   const affordable = altCostStr !== null
     ? canAffordEnergyCostWithSubstitutes({
-        poolNums, cards, baseCost: altCostStr, keywordGrants: my.keyword_grants,
-        allMulti: payer.enaAllMulti, stripped: payer.enaMultiStripped,
-        colorlessOverrides: payer.colorlessOverrides, colorSubs: payer.colorSubs,
-        extraColorMap: payer.energyExtraColors,
-        banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
+        poolNums, cards, baseCost: altCostStr, ...payerAffordFields(payer, my),
         colorlessPayableColors: colorlessColorsArts,
-        wholeSubstitutes: payer.wholeEnergySubstitutes,
       })
     : (affordWith(reducedCost) || (betCost !== null && affordWith(betCost)));
   // 使用時の任意支払い（`useTimeCost.ts`）で下がりうる**最良コスト**＝いま盤面にある候補を上限まで払った額。

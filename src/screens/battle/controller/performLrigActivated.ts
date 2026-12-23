@@ -1,3 +1,5 @@
+import { usageIdOf } from '../../../engine/usageKey';
+import { withCostDiscardTriggers } from '../costDiscardTriggers';
 import { costLogLines } from '../../../engine/movedNamesLog';
 import { addVirusJust } from '../../../engine/execUtils';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
@@ -206,7 +208,7 @@ export const performLrigActivated = async (
       ...handDiscardHistoryRecord(my, [...discardedHandNums, ...lgDiscardAllCards]),
       field: { ...my.field, lrig: newLrig, assist_lrig_l: newAssistL, assist_lrig_r: newAssistR },
       lrig_trash: newLrigTrash,
-      actions_done: [...(my.actions_done ?? []), effect.effectId, ...(coinCostLg > 0 ? ['COIN_SPENT'] : [])],
+      actions_done: [...(my.actions_done ?? []), usageIdOf(effect), ...(coinCostLg > 0 ? ['COIN_SPENT'] : [])],
       // 🆕§5.3 `O-259` 第7バッチ＝「**次に**使用するルリグの【起】能力の使用コストは《無》減る」を消費する。
       //   ⚠消さないと**このターン中は何度でも安くなる**（原文は「次に」＝1回だけ）。
       //   ⚠この【起】自身が新しい予約を積む場合は効果解決（`COST_REDUCTION`）が後で走るので消えない。
@@ -214,7 +216,7 @@ export const performLrigActivated = async (
       // 🆕§5.3 `O-259` 第10バッチ＝「次に使用するコイン技」の軽減は**コイン技を使ったときだけ**消費する
       //   （コインを払わない【起】で消すと、原文にない「1回で失効」になる）。
       ...((effect.cost?.coin ?? 0) > 0 ? { next_coin_ability_cost_reduction: undefined } : {}),
-      game_actions_done: lgIsGameOnce ? [...(my.game_actions_done ?? []), effect.effectId] : my.game_actions_done,
+      game_actions_done: lgIsGameOnce ? [...(my.game_actions_done ?? []), usageIdOf(effect)] : my.game_actions_done,
       ...activatedDiscardCostRecord(
         discardedHandNums.length, lgDiscardAllCards.length, lgEnergyTrashAllCards.length, 0,
       ),
@@ -399,6 +401,10 @@ export const performLrigActivated = async (
       p.actorId, p.actorId === ctx.bs.active_user_id, exceedPaidCards, paid, op);
     entriesLG.push(...exceedTrig.entries);
     paid = applyExceedCostUsed(paid, exceedTrig);
+    const lgDiscard = withCostDiscardTriggers(ctx.trigCtx(), { discarded: [...discardedHandNums, ...lgDiscardAllCards], paid,
+      actorId: p.actorId, opponent: op, opponentId: ctx.bs.host_id === p.actorId ? ctx.bs.guest_id : ctx.bs.host_id, sourceCardNum: lrigTop });
+    entriesLG.push(...lgDiscard.entries);
+    paid = lgDiscard.paid;
     // ON_COIN_PAID（C1 配線）＝シグニ【起】と同じく、コインを支払ったら反応【自】を積む。
     if (coinCostLg > 0) {
       const lgCoin = pureCollectCoinPaidTriggers(ctx.trigCtx(), p.actorId, paid, op);

@@ -16,7 +16,7 @@ import type { CardData, PlayerState } from '../types';
  *   シグニ名の規則とは交わらない。
  */
 
-type NameIdentityRule = NonNullable<PlayerState['name_identity_rules']>[number];
+export type NameIdentityRule = NonNullable<PlayerState['name_identity_rules']>[number];
 type CardLookup = Pick<Map<string, CardData>, 'get'>;
 
 /** `execUtils.getCardNum` と同じ意味（`effectEngine` からの import 循環を避けるため局所に持つ）。 */
@@ -46,7 +46,11 @@ export function nameRuleScopeCards(state: PlayerState, zones: NameIdentityRule['
  * （規則は「いまの名前」で当てる＝コピー等で名前が変わっていればその名前で判定する）。
  * 規則が無ければ明示の差し替えをそのまま返す（従来と同一のオブジェクト）。
  */
-export function effectiveIdentityOverrides(state: PlayerState, cardMap: CardLookup): Record<string, string> {
+export function effectiveIdentityOverrides(
+  state: PlayerState, cardMap: CardLookup,
+  /** 「効果を受けない」シグニか（公式FAQ `WXK03-002`＝変身しない）。`nameRuleImmunity.ts` が作る。 */
+  isImmune?: (instanceId: string, rule: NameIdentityRule) => boolean,
+): Record<string, string> {
   // 🆕§5.3 `O-372`＝ターン限定の instance 差し替え（`card_identity_overrides_this_turn`）も明示の差し替えとして重ねる。
   const explicit = state.card_identity_overrides_this_turn
     ? { ...(state.card_identity_overrides ?? {}), ...state.card_identity_overrides_this_turn }
@@ -57,7 +61,7 @@ export function effectiveIdentityOverrides(state: PlayerState, cardMap: CardLook
   for (const rule of rules) {
     for (const inst of nameRuleScopeCards(state, rule.zones)) {
       const currentNum = explicit[inst] ?? baseNum(inst);
-      if (cardMap.get(currentNum)?.CardName === rule.cardName) out[inst] = rule.toCardNum;
+      if (cardMap.get(currentNum)?.CardName === rule.cardName && !isImmune?.(inst, rule)) out[inst] = rule.toCardNum;
     }
   }
   return out;

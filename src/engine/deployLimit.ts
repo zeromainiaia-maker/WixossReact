@@ -1,7 +1,7 @@
 import type { CardData, PlayerState, SigniDeployBan } from '../types';
 import { fieldSigniStacks } from './cheerZoneView';
 import type { CardEffect } from '../types/effects';
-import { calcContinuousBlockedActions, collectDeployCountLimit, collectForcePlaceFrontZones, withPlacingCardLevelOverride } from './effectEngine';
+import { calcContinuousBlockedActions, canSelfPlay, collectDeployCountLimit, collectForcePlaceFrontZones, withPlacingCardLevelOverride } from './effectEngine';
 import { signiPlaceableByLevel } from './placeLevelGate';
 import { signiPlaceableByLimit } from './placeLimitGate';
 
@@ -26,6 +26,7 @@ export type DeployBlockReason =
   | 'SOURCE_BAN'   // 「自分の、シグニとスペルの効果によってシグニを新たに場に出せない」（同上）
   | 'ALL_BAN'      // 「このターン、あなたは他のシグニを場に出せない」＝絞り込みキー無しの ban（同上）
   | 'ONLY_BY_NAMED_EFFECT' // 「《X》の効果以外によっては／によってしか新たに場に出せない」（SELF_PLAY_RESTRICT.exceptSourceCardNames）
+  | 'SELF_RESTRICT' // 🆕2026-12-23「このシグニは〜場合にしか新たに場に出すことができない」（SELF_PLAY_RESTRICT.condition / never）＝効果で出す場合も出せない
   | 'ZONE_LEVEL_RESTRICT' // 「対戦相手は中央のシグニゾーンにレベルN以上のシグニを新たに配置できない」（STUB.zonePlacementRestrict）
   | 'LEVEL_OVER'   // 🆕**シグニのレベル > センタールリグのレベル**（`R-48`①・`O-534`）＝ルールの配置制限
   | 'NOT_FROM_HAND_BAN' // 🆕2026-12-06「対戦相手は、自身の効果によって手札以外からシグニを場に出せない」（`WX22-024-E1`＝`PLAY_SIGNI_NOT_FROM_HAND`）
@@ -71,6 +72,8 @@ export interface DeployLimitInput {
   isPlacingOwnerTurn?: boolean;
   /** ライズ＝既存スタックへの上乗せ。**count 制限だけ**を外す（パワー制限は外さない）。 */
   onExistingStack?: boolean;
+  /** 「【ライズ】を無視して場に出す」＝リミットの計算で下敷きを差し引かない。 */
+  ignoreRise?: boolean;
   /** 場のシグニ数から差し引く枚数（レゾナの出現条件で場から払う分など、この配置と同時に場を空ける数）。 */
   fieldCountAdjust?: number;
   /** どうやって場に出すか。`signi_deploy_bans.bySource` の判定にだけ使う（省略＝出自不明）。 */
@@ -195,6 +198,20 @@ function blockedByOnlyByNamedEffect(p: DeployLimitInput): boolean {
 }
 
 /**
+ * 🔴2026-12-23（公式FAQ `WD16-016`・`WX14-033`）＝「このシグニは〜場合にしか新たに場に出すことができない」は**効果で場に出すときも**掛かる。
+ *   旧＝手札からの召喚（`performSummonSigni` の `canSelfPlay`）だけが見ていて、効果では条件を無視して出せた（7枚）。
+ * ⚠条件は**場に出す直前の盤面**で見る＝同時に出す他のシグニは数えない（《カンフー・キック》）＝選ぶ時点の印（`unplaceableCardsFor`）もここを通る。
+ * ⚠効果元の名前で限定する形（`exceptSourceCardNames`）は `blockedByOnlyByNamedEffect` の担当。
+ */
+export function selfRestrictBlocksEffectPlacement(p: Pick<DeployLimitInput, 'cardNum' | 'placingState' | 'opponentState' | 'cardMap' | 'effectsMap'>): boolean {
+  const base = p.cardNum.split('#')[0];
+  const effects = p.effectsMap?.get(p.cardNum) ?? p.effectsMap?.get(base)
+    ?? p.cardMap.get(p.cardNum)?.effects ?? p.cardMap.get(base)?.effects;
+  const own = effects?.filter(e => e.action?.type === 'SELF_PLAY_RESTRICT' && !e.action.exceptSourceCardNames?.length);
+  return !!own?.length && !canSelfPlay(own, p.placingState, p.opponentState, p.cardMap);
+}
+
+/**
  * 相手の【常】「対戦相手は中央のシグニゾーンにレベルN以上のシグニを新たに配置できない」に引っかかるか。
  *
  * 🔑**旧はここが funnel の外にあった**＝判定は `effectEngine.collectCenterZoneDeployRestrict` にあり、
@@ -241,7 +258,7 @@ export function deployLimitBlockReason(p: DeployLimitInput): DeployBlockReason |
   //   ⚠ライズ（既存スタックへの上乗せ）は数が増えない＝ここでは見ない。
   if (p.placementSource !== 'normal_summon' && !p.onExistingStack && !signiPlaceableByLimit({
     cardId: p.cardNum, placing: p.placingState, opponent: p.opponentState, cardMap: p.cardMap,
-    effectsMap: p.effectsMap, isPlacingOwnerTurn: p.isPlacingOwnerTurn, limit: p.lrigLimit,
+    effectsMap: p.effectsMap, isPlacingOwnerTurn: p.isPlacingOwnerTurn, limit: p.lrigLimit, ignoreRise: p.ignoreRise,
   })) return 'LIMIT_OVER';
   // 🆕§5.3 `O-543`＝「このターン、あなたは**自分の効果によって**シグニを場に出せない」（`WX26-P1-010-E1` ②）／
   //   「対戦相手は自分の効果によってシグニを新たに場に出せない」（`WXK10-013-E1` ①）＝`blocked_actions:'PLACE_SIGNI'`。
@@ -268,6 +285,8 @@ export function deployLimitBlockReason(p: DeployLimitInput): DeployBlockReason |
   }
   // 出撃元の効果を名前で限定する自身出撃制限（`O-74`/`O-79`）。ライズ（上乗せ）も「場に出す」なので対象にする。
   if (blockedByOnlyByNamedEffect(p)) return 'ONLY_BY_NAMED_EFFECT';
+  // 手札からの召喚は呼び出し側（`canSelfPlay`）が見る。
+  if (p.placementSource !== 'normal_summon' && selfRestrictBlocksEffectPlacement(p)) return 'SELF_RESTRICT';
   // ゾーン＋レベル指定の配置禁止（`O-94`②）。`zoneIndex` を渡した呼び出し元だけが受ける。
   if (blockedByZoneLevelRestrict(p)) return 'ZONE_LEVEL_RESTRICT';
   // 🆕2026-12-21（公式FAQ `WXDi-P03-043`・参考記事）＝《コードラビリンス　ギロッポン》の正面が空いていれば、**効果で場に出すときも**そこへ置く。
@@ -303,6 +322,7 @@ export function deployLimitLogMessage(reason: DeployBlockReason, cardLabel: stri
   if (reason === 'SOURCE_BAN') return `シグニとスペルの効果では新たに場に出せないため${cardLabel}を場に出せない`;
   if (reason === 'ALL_BAN') return `このターンは他のシグニを場に出せないため${cardLabel}を場に出せない`;
   if (reason === 'ONLY_BY_NAMED_EFFECT') return `特定のカードの効果によってしか場に出せないため${cardLabel}を場に出せない`;
+  if (reason === 'SELF_RESTRICT') return `場に出す条件を満たさないため${cardLabel}を場に出せない`;
   if (reason === 'ZONE_LEVEL_RESTRICT') return `そのシグニゾーンにはそのレベルのシグニを配置できないため${cardLabel}を場に出せない`;
   if (reason === 'FORCE_FRONT') return `可能ならば《コードラビリンス　ギロッポン》の正面に配置しなければならないため${cardLabel}をそのゾーンに出せない`;
   if (reason === 'LEVEL_OVER') return `センタールリグのレベルを超えるため${cardLabel}を場に出せない`;

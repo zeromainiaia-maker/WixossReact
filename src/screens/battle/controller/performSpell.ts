@@ -1,3 +1,4 @@
+import { withCostDiscardTriggers } from '../costDiscardTriggers';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectBlockLowCostSpellCount } from '../../../engine/effectEngine';
 import { addVirusJust } from '../../../engine/execUtils';
@@ -63,7 +64,7 @@ export const performSpell = async (
     blockedSelf: Set<string>;
     /** 支払ったエナの色記録（`WX04-063`）に要る＝`ArtsPayerCtx` の同名フィールド。 */
     enaAllMulti: boolean;
-    enaMultiStripped: boolean;
+    enaMultiStripped: import('../../../engine/enaMulti').EnaMultiStrip;
   },
   ctx: PerformCtx,
 ) => {
@@ -264,12 +265,16 @@ export const performSpell = async (
       newMyState = applyExceedCostUsed(newMyState, exTrig);
       spellUseCostEntries.push(...exTrig.entries);
     }
+    const spellDiscard = withCostDiscardTriggers(ctx.trigCtx(), { discarded: discardNums, paid: newMyState,
+      actorId: p.actorId, opponent: newOpState, opponentId: ctx.bs.host_id === p.actorId ? ctx.bs.guest_id : ctx.bs.host_id, sourceCardNum: spellInstanceId });
+    newMyState = spellDiscard.paid;
+    spellUseCostEntries.push(...spellDiscard.entries);
     if (useCostTrashedSigni.length > 0) {
       const afterHostSp = actorIsHost ? newMyState : newOpState;
       const afterGuestSp = actorIsHost ? newOpState : newMyState;
       const bdSp = ctx.collectBoardDiff(afterHostSp, afterGuestSp, {
         causeOwnerId: p.actorId, causeSourceCardNum: spellInstanceId,
-        fieldTrashCostCards: useCostTrashedSigni,
+        fieldTrashCostCards: useCostTrashedSigni, handDiscardCostCards: discardNums,
       });
       newMyState = actorIsHost ? bdSp.hostState : bdSp.guestState;
       spellUseCostEntries.push(...bdSp.entries);

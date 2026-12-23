@@ -289,7 +289,7 @@ export function pickCpuCutin(p: CpuCutinPickInput): CpuCutinChoice | null {
   if (isPieceWindow && !p.allowPieceWindow) return null;
   const all = collectCutinCandidates({ ...p, responderId: p.cpuId });
   const candidates = all
-    .filter((c): c is EffectCutinCandidate => c.kind === 'effect')
+    .filter((c): c is EffectCutinCandidate => c.kind === 'effect' && !c.counterFails)
     .filter(c => cpuCanAutoPayCutin(c.effect, c.source));
   const gainMin = (p.policy ?? DEFAULT_CPU_POLICY).cutinGainMin;
   const spellCardNum = p.pendingSpell?.card_num;

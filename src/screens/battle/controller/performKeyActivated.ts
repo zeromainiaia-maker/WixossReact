@@ -1,3 +1,5 @@
+import { usageIdOf } from '../../../engine/usageKey';
+import { withCostDiscardTriggers } from '../costDiscardTriggers';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
@@ -87,9 +89,9 @@ export const performKeyActivated = async (
       // ⚠`keyEnergyTrashAllCards` は**エナ**なので台帳に載せない（手札から捨てた分だけ）。
       ...handDiscardHistoryRecord(my, [...discardNums, ...keyDiscardAllCards]),
       actions_done: (effect.usageLimit === 'once_per_turn' || effect.usageLimit === 'twice_per_turn')
-        ? [...(my.actions_done ?? []), effect.effectId] : (my.actions_done ?? []),
+        ? [...(my.actions_done ?? []), usageIdOf(effect)] : (my.actions_done ?? []),
       ...(effect.usageLimit === 'once_per_game'
-        ? { game_actions_done: [...(my.game_actions_done ?? []), effect.effectId] } : {}),
+        ? { game_actions_done: [...(my.game_actions_done ?? []), usageIdOf(effect)] } : {}),
       // 《コインアイコン》（ルリグ【起】の `performLrigActivated` と同じ台帳）。
       ...(coinCost > 0 ? {
         coins: Math.max(0, (my.coins ?? 0) - coinCost),
@@ -124,6 +126,10 @@ export const performKeyActivated = async (
       label: `${cardName} の【起】効果`,
       effect,
     }];
+    const keyDiscard = withCostDiscardTriggers(ctx.trigCtx(), { discarded: [...discardNums, ...keyDiscardAllCards], paid,
+      actorId: p.actorId, opponent: p.opponent, opponentId: ctx.bs.host_id === p.actorId ? ctx.bs.guest_id : ctx.bs.host_id, sourceCardNum: cardNum });
+    entries.push(...keyDiscard.entries);
+    paid = keyDiscard.paid;
     // ON_COIN_PAID＝シグニ／ルリグの【起】と同じく、コインを支払ったら反応【自】を積む。
     if (coinCost > 0) {
       const coinRes = pureCollectCoinPaidTriggers(ctx.trigCtx(), p.actorId, paid, p.opponent);

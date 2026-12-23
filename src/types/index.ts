@@ -132,6 +132,8 @@ export interface CardData {
   EffectText?: string;
   BurstText?: string;
   effects?: import('./effects').CardEffect[];
+  /** 盤面のカード表だけが持つ＝エナのカードがいま【マルチエナ】を持つか（印刷と違うときだけ・`engine/enaMulti.ts`）。 */
+  multiEna?: boolean;
   hasCrossIcon?: boolean;
   crossConditionText?: string;
 }
@@ -1064,6 +1066,8 @@ export interface PlayerState {
    * 後からエナに置かれたカードも含む＝プレイヤーの印で持つ。読み手は `collectEnaAllMulti`（UI・アーツ・CPU の共通入口）。
    */
   game_energy_all_multi_ena?: boolean;
+  /** 「**このターン**、あなたのエナゾーンにあるカードは【マルチエナ】を得る」（`WX24-P3-042`・`WXDi-P05-008`）＝このターンに得た回数。 */
+  turn_energy_all_multi_ena?: number;
   /**
    * 🆕§5.3 `O-555`(h)（2026-12-01）＝「このルリグは**この能力以外の**能力を失う」（`WX26-P2-001`）の「この能力」の effectId。
    * `lrig_abilities_disabled` と一緒にターン終了時に消える（`turnScopedState`）。読み手＝`effsOf`／`attackingLrigPrintedEffects`。
@@ -1215,7 +1219,7 @@ export interface PlayerState {
   /** 🆕2026-12-05＝「**各シグニアタックステップに**シグニで合計一度しかアタックできない」（`LIMIT_OPP_SIGNI_ATTACKS_ONCE`＝`WX13-005A-E2`・`WXDi-P11-TK02-E2`）。
    *  追加のアタックフェイズでは新しいステップでもう1回アタックできる＝数えるのは `attacked_signi_count_at_attack_phase_start` から先だけ。
    *  🔴旧＝ターン単位の `signi_attack_once_limit` を共有していた＝追加のアタックフェイズで1回もアタックできなかった。 */
-  signi_attack_once_per_attack_step?: boolean;
+  signi_attack_once_per_attack_step?: boolean | 'until_source_turn';
   /** アタックフェイズ開始時点の `attacked_signi_ids` の数（`clearAttackPhaseScopedState` だけが書く）。 */
   attacked_signi_count_at_attack_phase_start?: number;
   /** 🆕2026-12-04＝「このターン、対戦相手のセンタールリグとシグニは**それぞれ**一度しかアタックできない」（`WD13-010`②）のシグニ側＝
@@ -1288,8 +1292,8 @@ export interface PlayerState {
   //   ⚠上の `card_identity_overrides`（instance 単位の差し替え）と違い、**その領域へ後から来たカードにも効く**。
   //   実効の差し替えは `engine/nameIdentityRules.ts` の `effectiveIdentityOverrides` が毎回合成する。
   //   `zones`＝'all'（すべての領域）／'field'（場にあるカードだけ）。寿命でフィールドを2本に分ける：
-  name_identity_rules_this_turn?: Array<{ cardName: string; toCardNum: string; zones: 'all' | 'field' }>; // このターン（turn-end で失効）
-  name_identity_rules?: Array<{ cardName: string; toCardNum: string; zones: 'all' | 'field' }>;           // このゲームの間
+  name_identity_rules_this_turn?: Array<{ cardName: string; toCardNum: string; zones: 'all' | 'field'; srcCardNum?: string; srcType?: string; onFieldBefore?: string[] }>; // このターン（turn-end で失効）
+  name_identity_rules?: Array<{ cardName: string; toCardNum: string; zones: 'all' | 'field'; srcCardNum?: string; srcType?: string; onFieldBefore?: string[] }>;           // このゲームの間
   // 「このターンと次のターンの間、〈条件〉のシグニを新たに場に出せない」（§6.4 O-3）。
   // ⚠**場に出す側**に載る。寿命は turnsRemaining のカウントダウン（`clearTurnEndScopedState`）。
   // ⚠旧 `signi_deploy_power_limit`（DEPLOY_RESTRICT のパワー版）もここへ統合した＝旧フィールドは
@@ -1452,6 +1456,8 @@ export interface PlayerState {
   last_revealed_signi_level_sum?: number;
   // REVEAL_DECK_TOP（B2）: 直前に公開したデッキ上カード番号（TRASH_REVEALED が参照）。
   last_revealed_deck_cards?: string[];
+  /** 「一番上を公開する」を1枚多く公開した2枚（《グリッド》＝`REVEAL_COUNT_PLUS_ONE_OPTIONAL`）。次の公開で上書き・ターン終了で消す。 */
+  reveal_plus_pair_this_turn?: string[];
   // NEGATE_NTH_ATTACK: このターン、対戦相手のアタックを共有カウントで無効化する残り回数と対象種別。
   // signi と lrig は1つの remaining を共有し、対象種別のアタックを無効化するたびに1減る。
   /** 🆕2026-12-06 `anyPlayer`＝「対戦相手の」が無い（`WX05-025` LB＝次にアタックした**どちらの**プレイヤーのアタックも・公式FAQ④）。 */
@@ -1462,6 +1468,10 @@ export interface PlayerState {
   all_cont_effects_negated?: boolean;
   /** 🆕§5.3 `O-572`＝イノセンスを受けた時点で公開領域にあった自分のカード（個体番号）。このターン、その【常】は何もしない（`engine/innocence.ts`）。 */
   innocence_cont_negated_this_turn?: string[];
+  /** イノセンスを受けた時点で裏向きに付いていたカード（《ママ♥４　MODE２》のカンニング）。このターンに外れたら公開・手札戻しをせずトラッシュ（公式FAQ `WX16-003`）。 */
+  innocence_facedown_negated_this_turn?: string[];
+  /** イノセンスで外した効果のうち、このターンより長く続くもの（`engine/innocence.ts`＝ターンの終わりに戻す）。 */
+  innocence_suspended?: { key: string; value: unknown }[];
   // BANISH_BY_SELF_GOES_TO_TRASH: このシグニによってバニッシュされたシグニはエナでなくトラッシュへ
   banish_to_trash_by_self?: string[];
   // GROW_COST_ZERO / CONDITIONAL_FREE_GROW: 次のグロウコストを0にする
@@ -1594,7 +1604,8 @@ export interface PlayerState {
    * - 🆕`free`＝「**グロウコストを支払わずに**」＝UI は `freeGrowFilter:'plus1'`。
    *   ⚠省略時は従来どおり `'plus1_paid'`（通常のコストを払う）＝ここを混ぜるとコスト踏み倒しになる。
    */
-  pending_effect_grow?: { suppressOnPlay?: boolean; cardNames?: string[]; free?: boolean };
+  /** 🆕2026-12-23＝`sameLevel`＝現在のセンタールリグと**同じレベル**へのグロウ（《ゲット・グロウ》《夢限の最果》）。 */
+  pending_effect_grow?: { suppressOnPlay?: boolean; cardNames?: string[]; free?: boolean; sameLevel?: boolean };
   /**
    * 🆕§5.3 `O-59`（2026-09-02）＝直前に**手札へ戻した【トラップ】が居たシグニゾーン**の index。
    * 「それがあった**シグニゾーンに**手札からカード１枚を【トラップ】として設置する」（`WX16-028-E2`）が読む。
@@ -1924,6 +1935,8 @@ export interface PlayerState {
   // ⚠**バニッシュされた側**に積む（使用者は相手 state を読む）。盤面差分の funnel（collectBoardDiffTriggers）
   // で記録し、条件は `>= 1` でしか使わない＝同じ差分が複数回評価されても無害。ターン境界でリセット。
   signi_banished_this_turn?: number;
+  /** 効果でバニッシュされたシグニの追記ログ（行き先を問わない・書き手は `banishDestination`）。`detectBanishedSigni` が前後の差分だけを読む。 */
+  signi_banished_log_this_turn?: string[];
   // GRANT_NEXT_SPELL_UNCOUNTERABLE: 次にこのプレイヤーが使用するスペルは対戦相手の効果で打ち消されない（WX04-008 ファフニール）
   next_spell_uncounterable?: boolean;
   // COST_REDUCTION(スペル/UNTIL_END_OF_TURN): 次に使用するスペルの使用コストを軽減（WX04-008《白×2》減）。スペル使用時に消費
@@ -2120,7 +2133,9 @@ export interface PlayerState {
   game_guard_barrier_act?: boolean;      // 手札ガードシグニ捨て→ルリグバリア付与 能力を持つ
   game_opp_guard_extra_colorless?: boolean; // 相手ガード時に追加で《無》1枚必要（このゲーム）
   // ON_ATTACK_SIGNI解決後のバトル解決待ち（zoneIndex: アタックしたゾーン番号）
-  pending_signi_battle?: { zoneIndex: number; targetOpZone?: number };
+  // extraOpZones: 正面に加えて同時にアタックしているゾーン（`WXK04-070`・`WD20-009`）＝1つずつ同じ解決を通す。
+  // heldTriggers: 同時のバトルなので、先に解決したぶんの誘発は最後のバトルが終わるまで預かる。
+  pending_signi_battle?: { zoneIndex: number; targetOpZone?: number; extraOpZones?: number[]; heldTriggers?: StackEntry[] };
   // ON_ATTACK_LRIG解決後にlrig_attacked: trueをセット待ち（防御側IDを保持）
   pending_lrig_attack?: boolean;
   // UPKEEP_OR_NO_UP: 次の自分のUPフェーズにルリグアップ条件（条件未達でセンタールリグはアップしない）
@@ -2742,6 +2757,8 @@ export interface StackEntry {
   cardNum: string;
   effectId: string;
   label: string;                               // 表示用 e.g. "サーバント O の【自】効果"
+  /** 🆕2026-12-23＝同じ書き込みのライフバーストより後に解決する（`energyAddedCommit.ts`）。 */
+  resolveLast?: boolean;
   effect: import('./effects').CardEffect;
   triggeringCardNum?: string;                  // any_ally/self scope で効果を引き起こしたカード番号（「それ」参照用）
   /**

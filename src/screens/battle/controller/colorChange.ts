@@ -18,6 +18,7 @@ import { buildEffectsMap } from '../../../data/effectParser';
 import type { BattleStateRow, CardData, PlayerState } from '../../../types';
 import type { CardEffect, StubAction } from '../../../types/effects';
 import { recordMovedCardRefs, type ZoneColorFn, type ZoneColoredMap } from '../../../engine/zoneColors';
+import { ENA_MULTI_CARDS, enaMultiGrantKeys, enaMultiOverrides } from '../../../engine/enaMulti';
 import { InstanceMap } from '../battleUtils';
 
 const COLORS = ['白', '赤', '青', '緑', '黒'] as const;
@@ -53,13 +54,16 @@ export const COLOR_SOURCE_CARDS: ReadonlySet<string> = new Set([
 
 /** そのプレイヤーの「色の変化」の発生源の鍵（場の発生源＝個体番号／1回きりの変化＝`o:`・`x:` ＋個体番号）。 */
 function colorSourceKeys(st: PlayerState): string[] {
-  const tops = [
+  const all = [
     ...fieldSigniStacks(st).map(s => s?.at(-1)), st.field.lrig?.at(-1), st.field.key_piece, ...(st.field.key_piece_extra ?? []),
     ...(st.field.signi_acce ?? []).flat(),
-  ].filter((n): n is string => typeof n === 'string' && COLOR_SOURCE_CARDS.has(
-    st.card_identity_overrides_this_turn?.[n] ?? st.card_identity_overrides?.[n] ?? baseNum(n)));   // ほかのカードと同じカードになったものも
+  ].filter((n): n is string => typeof n === 'string');
+  const isOneOf = (set: ReadonlySet<string>) => (n: string): boolean =>
+    set.has(st.card_identity_overrides_this_turn?.[n] ?? st.card_identity_overrides?.[n] ?? baseNum(n));   // ほかのカードと同じカードになったものも
   return [
-    ...tops,
+    ...all.filter(isOneOf(COLOR_SOURCE_CARDS)),
+    // エナの【マルチエナ】を与える／失わせる効果も「後から適用されたほうが勝つ」（`engine/enaMulti.ts`）。
+    ...all.filter(isOneOf(ENA_MULTI_CARDS)).map(n => `m:${n}`), ...enaMultiGrantKeys(st),
     ...(st.declared_class_zones ?? []).filter(d => fieldSigniStacks(st).some(s => s?.at(-1) === d.sourceCardNum)).map(d => `d:${d.sourceCardNum}:${d.zone}`),
     ...Object.entries(st.signi_color_overrides ?? {}).map(([n, c]) => `o:${n}:${c}`),
     ...Object.keys({ ...(st.signi_extra_colors_this_turn ?? {}), ...(st.signi_extra_colors_until_opp_turn ?? {}) }).map(n => `x:${n}`),
@@ -279,5 +283,7 @@ export function applyColorChanges(
   }
   changes.sort((a, b) => a.t - b.t);
   for (const c of changes) c.apply();
+  // エナのカードがいま【マルチエナ】を持つか（「【マルチエナ】を持つカード」を選ぶ効果が読む）。
+  for (const { st, other, turn } of sides) for (const [n, multiEna] of enaMultiOverrides(st, other, turn, fe, m)) setCard(n, { multiEna });
   return touched ? out : m;
 }

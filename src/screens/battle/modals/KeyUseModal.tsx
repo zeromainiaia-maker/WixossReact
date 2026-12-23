@@ -1,4 +1,5 @@
 // キーピース 使用モーダル（キーにセット・コイン＋エナコスト支払い）。BattleScreen.tsx から Stage 1 で抽出。
+import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import type { CardData } from '../../../types';
@@ -28,7 +29,7 @@ interface KeyUseModalProps {
 }
 
 export function KeyUseModal(p: KeyUseModalProps) {
-  const { my, op, loading, battleCards, battleCardMap, effectsMap, myLrigNameAliases, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, specificCardCostReductions, activeCostMods , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
+  const { myArtsPayerCtx, my, op, loading, battleCards, battleCardMap, effectsMap, myLrigNameAliases, myEnaAllMulti, myEnaMultiStripped, specificCardCostReductions, activeCostMods , myEnergyPayPool, } = p.ctx;
   const { showKeyModal, setShowKeyModal, pendingKeyCard, setPendingKeyCard, selectedKeyCost, setSelectedKeyCost, executeKeyPiece } = p;
   // 🆕2026-12-13＝ピースの「使用する際、使用コストとして追加でエクシード４」（`additionalUseCost.ts`）に選んだカード。
   const [addCostPicks, setAddCostPicks] = useState<string[]>([]);
@@ -58,11 +59,9 @@ export function KeyUseModal(p: KeyUseModalProps) {
               const energyTotal = parseGrowCost(effKeyCostReduced).reduce((s, c) => s + c.count, 0);
               const selectedNums = [...selectedKeyCost].map(i => myEnergyPayPool[i].cardNum);
               const energyOk = energyTotal === 0 || isEnergyPaymentSelectionValid({
+                ...payerAffordFields(myArtsPayerCtx, my),
                 selectedEnergyNums: selectedNums, cards: battleCards, baseCost: effKeyCostReduced,
-                keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
-                colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
                 colorlessPayableColors: colorlessPayableColorsOf(card.CardNum, effectsMap),
-                wholeSubstitutes: myWholeEnergySubstitutes,
                 requiredSelectionCount: energyTotal,
               });
               // 🆕§5.3 `O-245`（2026-09-04）＝キー／ピースは `coin_use_restriction` の対象。

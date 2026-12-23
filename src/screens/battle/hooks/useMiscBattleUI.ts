@@ -25,17 +25,17 @@ export interface GuardResponsesState {
   pendingGuardBarrierAct: boolean;
   selectedBarrierGuardCard: number | null;
   // G154 BURST: アタック無効化を「手札N枚捨て」で回避するか選択（NEGATE_ATTACK escapeDiscard）
-  negateEscape: { zoneIndex: number; targetOpZone?: number; cardNum: string; count: number; attackFieldTrashAlreadyPaid?: boolean; attackHandDiscardAlreadyPaid?: boolean } | null;
+  negateEscape: { zoneIndex: number; targetOpZone?: number; extraOpZone?: number; cardNum: string; count: number; attackFieldTrashAlreadyPaid?: boolean; attackHandDiscardAlreadyPaid?: boolean } | null;
   selectedNegateEscape: Set<number>;
   // 解除コストつきアタック制限：アタック宣言前に「他のシグニ」を選んでトラッシュする
   // 🆕`forLrig`／`lrigSlot`（2026-09-02 §5.3 `O-222`）＝**ルリグアタックの解除コスト**でも同じ
   //   モーダルを使う。⚠ルリグには `zoneIndex` が無いので `-1` を入れる規約（`openNegateEscape` と同じ）。
-  attackFieldTrashPayment: { zoneIndex: number; targetOpZone?: number; cardNum: string; count: number;
+  attackFieldTrashPayment: { zoneIndex: number; targetOpZone?: number; extraOpZone?: number; cardNum: string; count: number;
     forLrig?: boolean; lrigSlot?: 'center' | 'assist_l' | 'assist_r' } | null;
   selectedAttackFieldTrashZones: Set<number>;
   // 解除コストつきアタック制限（手札版・§6.4 O-3）：「手札をN枚捨てないかぎりアタックできない」。
   // ⚠`negateEscape`（1回きりの無効化回避）とは**別機構**＝こちらはアタックするごとに払う。
-  attackHandDiscardPayment: { zoneIndex: number; targetOpZone?: number; cardNum: string; count: number } | null;
+  attackHandDiscardPayment: { zoneIndex: number; targetOpZone?: number; extraOpZone?: number; cardNum: string; count: number } | null;
   selectedAttackHandDiscard: Set<number>;
   /** チアゾーンのシグニのアタック先を選んでいる（§5.3 `O-597`）。 */
   cheerAttackPicking: boolean;

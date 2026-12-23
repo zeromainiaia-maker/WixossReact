@@ -1,4 +1,5 @@
 // v0.277: 手札から発動する【起】コスト選択モーダル。BattleScreen.tsx から Stage 1 で抽出。
+import { payerAffordFields } from '../artsUseGate';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import type { CardEffect } from '../../../types/effects';
@@ -28,7 +29,7 @@ const fmtStory = (story: string | string[] | undefined) =>
   story ? (Array.isArray(story) ? story : [story]).map(x => `＜${x}＞`).join('か') + 'の' : '';
 
 export function HandActivatedModal(p: HandActivatedModalProps) {
-  const { my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
+  const { myArtsPayerCtx, my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myEnergyPayPool, } = p.ctx;
   const { pendingHandActivated, setPendingHandActivated, selectedHandActivatedCost, setSelectedHandActivatedCost, executeHandActivated } = p;
   // 🆕§5.3 `O-533`＝`fieldTrash`（場のシグニをトラッシュに置く）で選んだゾーン。
   //   開いている効果（`pendingHandActivated`）と組で持つ＝別の効果を開くと空として読む。
@@ -76,10 +77,8 @@ export function HandActivatedModal(p: HandActivatedModalProps) {
               const virusOkHA = !virusNeedSelectHA || selectedVirusZones.length === virusNeededHA;
               const isValid = fieldTrashOk && virusOkHA && (energyTotal === 0 ||
                 isEnergyPaymentSelectionValid({
+                  ...payerAffordFields(myArtsPayerCtx, my),
                   selectedEnergyNums: selectedNums, cards: battleCards, baseCost: energyCostStr,
-                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
-                  colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs, extraColorMap: myEnergyExtraColors,
-                  wholeSubstitutes: myWholeEnergySubstitutes,
                 }));
               return (
                 <>

@@ -1,3 +1,4 @@
+import { usageIdOf } from '../../../engine/usageKey';
 import { costLogLines } from '../../../engine/movedNamesLog';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { addVirusJust } from '../../../engine/execUtils';
@@ -183,8 +184,8 @@ export const performSigniActivated = async (
       lrig_trash: newLrigTrash,
       field: newField,
       actions_done: (effect.usageLimit === 'once_per_turn' || effect.usageLimit === 'twice_per_turn')
-        ? [...(my.actions_done ?? []), effect.effectId] : (my.actions_done ?? []),
-      game_actions_done: isGameOnceAct ? [...(my.game_actions_done ?? []), effect.effectId] : my.game_actions_done,
+        ? [...(my.actions_done ?? []), usageIdOf(effect)] : (my.actions_done ?? []),
+      game_actions_done: isGameOnceAct ? [...(my.game_actions_done ?? []), usageIdOf(effect)] : my.game_actions_done,
       ...activatedDiscardCostRecord(
         discardedCards.length, discardAllCards.length, energyTrashAllCards.length, discardVarCards.length,
       ),

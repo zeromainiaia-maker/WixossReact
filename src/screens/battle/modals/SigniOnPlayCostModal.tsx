@@ -1,4 +1,5 @@
 // シグニ出現時コスト付き【出】効果モーダル（エナ/手札/ライフ/チャーム/ビート等の複合コスト支払い→発動 or スキップ）。BattleScreen.tsx から Stage 1 で抽出。
+import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { OppVirusPicker } from './OppVirusPicker';
@@ -61,7 +62,7 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
   // 🆕2026-09-29＝取り除く【ウィルス】のゾーン（支払い画面ごと）
   const [virusSel, setVirusSel] = useState<{ owner: unknown; zones: number[] }>({ owner: null, zones: [] });
   const [charmSel, setCharmSel] = useState<{ owner: unknown; picks: string[] }>({ owner: null, picks: [] });
-  const { my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes, myEnergyTrashSubInfo } = p.ctx;
+  const { myArtsPayerCtx, my, op, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, } = p.ctx;
   const { pendingSigniOnPlayCost, selectedSigniOnPlayCost, setSelectedSigniOnPlayCost, selectedSigniOnPlayDiscard, setSelectedSigniOnPlayDiscard, selectedSigniOnPlayEnergyTrash, setSelectedSigniOnPlayEnergyTrash, selectedSigniOnPlayFieldTrash, setSelectedSigniOnPlayFieldTrash, selectedSigniOnPlayExceed, setSelectedSigniOnPlayExceed, selectedSigniOnPlayBeat, setSelectedSigniOnPlayBeat, selectedSigniOnPlayArtsTrash, setSelectedSigniOnPlayArtsTrash, selectedSigniOnPlayTrashToDeck, setSelectedSigniOnPlayTrashToDeck, selectedSigniOnPlayUnderTrash, setSelectedSigniOnPlayUnderTrash, signiOnPlayCharmTrashVar, setSigniOnPlayCharmTrashVar, executeSigniOnPlayCost, skipSigniOnPlayCost } = p;
   return (
     <>
@@ -206,10 +207,8 @@ export function SigniOnPlayCostModal(p: SigniOnPlayCostModalProps) {
               const energyOk = energyTotal === 0
                 ? true
                 : isEnergyPaymentSelectionValid({
+                  ...payerAffordFields(myArtsPayerCtx, my),
                   selectedEnergyNums: selectedNums, cards: battleCards, baseCost: costStr,
-                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
-                  colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                  wholeSubstitutes: myWholeEnergySubstitutes,
                 });
               const coinOk = coinNeeded === 0 || (pState.coins ?? 0) >= coinNeeded;
               const filterLabel = (f?: import('../../../types/effects').TargetFilter) => {

@@ -9,6 +9,7 @@ import { cardClassMatches, signiClassesOf } from './cardClasses';
 import { lrigDeckCardsOf } from './resonaZone';
 import { fieldSigniStacks, isZoneFrozen, isZoneDownView } from './cheerZoneView';
 import { effectiveIdentityOverrides } from './nameIdentityRules';
+import { nameRuleImmuneFn } from './nameRuleImmunity';
 import type {
   CardEffect,
   ActiveCondition,
@@ -2375,6 +2376,16 @@ export function calcSigniLevels(
   const modsOp = buildLevelMods(opState, myState, effectsMap, cardMap);
   for (const [k, v] of modsMe) levels.set(k, v);
   for (const [k, v] of modsOp) levels.set(k, v);
+  // 🔴2026-12-23（公式FAQ `WX14-003`）＝**「ターン終了時まで、レベルを±N」（`temp_level_mods`）もここで足す**。
+  //   旧＝【常】だけ＝「レベルN以上であるかぎり」の判定と、リミット超過・レベル超過・限定条件のルール処理が一時的な増減を見ていなかった
+  //   （盤面の印と【シャドウ】だけが呼び出し側で足していた）。
+  for (const state of [myState, opState]) {
+    for (const m of state.temp_level_mods ?? []) {
+      const now = levels.get(m.cardNum);
+      if (now !== undefined) levels.set(m.cardNum, now + m.delta);
+    }
+  }
+  for (const [k, v] of levels) if (v < 0) levels.set(k, 0);
   return levels;
 }
 
@@ -2519,7 +2530,9 @@ function calcFieldPowersInner(
 
   const collectBase = (state: PlayerState) => {
     // 🆕§5.3 `O-306`＝宣言名の変身規則も合成する（変身後のパワーは変身先カードの印刷値）。
-    const identityOverrides = effectiveIdentityOverrides(state, cardMap);
+    const identityOverrides = effectiveIdentityOverrides(state, cardMap, nameRuleImmuneFn({
+      state, opponent: state === myState ? opState : myState, isOwnerTurn: state === myState ? isMyTurn : !isMyTurn, cardMap, effectsMap,
+    }));
     for (const stack of fieldSigniStacks(state)) {
       if (!stack || stack.length === 0) continue;
       const topNum = stack[stack.length - 1];
@@ -9553,6 +9566,8 @@ export function applyContinuousBaseLevelOverride(
   otherState: PlayerState,
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
   isOwnerTurn: boolean,
+  /** 公開中・見ている最中の自分のデッキのカード（`LOOK_AND_REORDER` の間は `deck` から抜けている）。 */
+  lookingCards: string[] = [],
 ): Map<string, CardData> {
   const overrides: { cn: string; level: number }[] = [];
   const scan = (state: PlayerState, opp: PlayerState, myTurn: boolean) => {
@@ -9589,7 +9604,7 @@ export function applyContinuousBaseLevelOverride(
     }
   }
   overrides.push(...timedBaseLevelOverrideEntries(ownerState), ...timedBaseLevelOverrideEntries(otherState));
-  return applyLevelReferenceAliases(writeLevelOverrides(cardMap, overrides), ownerState, otherState, effectsMap, isOwnerTurn);
+  return applyLevelReferenceAliases(writeLevelOverrides(cardMap, overrides), ownerState, otherState, effectsMap, isOwnerTurn, lookingCards);
 }
 
 /**
@@ -9606,8 +9621,9 @@ export function applyLevelReferenceAliases(
   otherState: PlayerState,
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
   isOwnerTurn: boolean,
+  lookingCards: string[] = [],
 ): Map<string, CardData> {
-  const zones = [...ownerState.deck, ...ownerState.hand, ...ownerState.trash];
+  const zones = [...lookingCards, ...ownerState.deck, ...ownerState.hand, ...ownerState.trash];
   if (zones.length === 0) return cardMap;
   const specOf = (eff: import('../types/effects').CardEffect): { min: number; max: number; filter?: TargetFilter } | null => {
     if (eff.effectType !== 'CONTINUOUS') return null;

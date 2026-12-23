@@ -1,3 +1,4 @@
+import { usedCount } from '../../engine/usageKey';
 import { perCardRemoved, survivingEffects } from '../../engine/abilityStamps';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { CardData, PlayerState, TurnPhase } from '../../types';
@@ -100,9 +101,9 @@ export function listOffFieldActivatableEffects(p: {
     // 回数制限は場のシグニ【起】（`signiActivateGate`）と同じ形で見る。
     // 🔴2026-09-17 までは `actions_done` に effectId があるだけで弾いていた＝**回数制限の無い【起】も1ターン1回**になり、
     //   トラッシュに同名が2枚あっても2枚目を使えなかった（`WX22-Re17-E2` ほか。場以外の【起】49効果の原文に《ターン１回》は無い）。
-    if (eff.usageLimit === 'once_per_turn' && my.actions_done?.includes(eff.effectId)) continue;
-    if (eff.usageLimit === 'twice_per_turn' && (my.actions_done ?? []).filter(id => id === eff.effectId).length >= 2) continue;
-    if (eff.usageLimit === 'once_per_game' && my.game_actions_done?.includes(eff.effectId)) continue;
+    if (eff.usageLimit === 'once_per_turn' && usedCount(my.actions_done, eff) > 0) continue;
+    if (eff.usageLimit === 'twice_per_turn' && usedCount(my.actions_done, eff) >= 2) continue;
+    if (eff.usageLimit === 'once_per_game' && usedCount(my.game_actions_done, eff) > 0) continue;
     if (condAll(eff) && !evalUseCondition(condAll(eff)!, my, op, cardMap, cardNum, p.turnPhase as TurnPhase, p.effectivePowers)) continue;
     if (zone === 'hand') {
       // 払えるコストの形（エナ・自分を捨てる・相手のウィルス・場のシグニのトラッシュ）と、ウィルス／場のシグニの在庫。

@@ -18,6 +18,7 @@ import { resolvePendingExiles, sweepPuppets } from '../../../engine/execUtils';
 import { closeSpellCheckZone, openSpellCheckZone, consumeCounterableSpellThisTurn } from '../turnScopedState';
 import { annotateLingeringNotes, type LingeringSource } from '../lingeringEffects';
 import { settleColorChangeSeq } from './colorChange';
+import { resetUsageOfArrivals } from '../../../engine/usageKey';
 
 /** プレイヤー状態を書き込む先のカラム。 */
 export type PlayerStateKey = 'host_state' | 'guest_state';
@@ -346,8 +347,28 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
   // 🆕2026-12-23＝色の変化が適用された順番の記録（`colorChange.ts`）も、全部の書き込みが通るここで振る。
-  return annotateLingeringNotes(bs, settleColorChangeSeq(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))), action)))),
+  return annotateLingeringNotes(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))), action)))))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
+}
+
+/** ターンが替わった書き込み＝「次のあなたのターンまで」で掛けられた制限を、掛けた側のターンが始まるときに消す（公式FAQ `WX13-005A`）。 */
+function settleSourceTurnStart(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  if (patch.turn_count === undefined || patch.turn_count === bs.turn_count) return patch;
+  const other = (patch.active_user_id ?? bs.active_user_id) === bs.host_id ? 'guest_state' : 'host_state';
+  const st = patch[other] ?? bs[other];
+  if (st?.signi_attack_once_per_attack_step !== 'until_source_turn') return patch;
+  return { ...patch, [other]: { ...st, signi_attack_once_per_attack_step: undefined } };
+}
+
+/** 新しく場に出たシグニは新しいカード＝《ターン１回》等の回数を数え直す（`engine/usageKey.ts`）。 */
+function settleArrivalUsage(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  let out = patch;
+  for (const k of ['host_state', 'guest_state'] as const) {
+    const st = patch[k]; if (!st) continue;
+    const next = resetUsageOfArrivals(bs[k], st);
+    if (next !== st) out = { ...out, [k]: next };
+  }
+  return out;
 }
 
 /**

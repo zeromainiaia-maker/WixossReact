@@ -72984,6 +72984,103 @@ scenarios.r953ZoneSides = {
 };
 order.push('r953ZoneSides');
 
+// ── 2026-12-23（♥確認）＝正面以外へのアタックは行き先を選ぶ（`WX15-037`）／「加えて両隣も」は同時（`WXK04-070`）────────
+const HEART_WEAK = 'WD01-013';
+scenarios.heartNonFrontAttack = {
+  title: '♥確認 正面以外へのアタック（選ぶ形／両隣も同時の形）',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [['WX15-037#h1'], ['WXK04-070#h2'], null], 'field.signi_down': [false, false, false], 'field.signi_frozen': [false, false, false],
+      'field.signi_armor': [false, true, false], 'field.check': null, hand: [], trash: [], energy: [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [[`${HEART_WEAK}#g1`], [`${HEART_WEAK}#g2`], [`${HEART_WEAK}#g3`]], 'field.signi_down': [false, false, false], 'field.check': null, hand: [], trash: [], energy: [] },
+    top: { active: 'host', turn_phase: 'ATTACK_SIGNI', turn_count: 3, effectStack: null },
+  },
+  async drive(page, H) {
+    await page.waitForTimeout(2000);
+    const ng = [];
+    const field = async () => ((await H.queryState())?.guest?.fieldSigni ?? []).map(z => (Array.isArray(z) ? z.at(-1) : z) ? 1 : 0).join('');
+    const settle = async want => { for (let i = 0; i < 14 && (await field()) !== want; i++) { await H.stdStep([]); await page.waitForTimeout(900); } return field(); };
+    const life0 = (await H.queryState())?.guest?.life;
+    await H.clickTestId('my-signi-zone-0');
+    await page.waitForTimeout(500);
+    const btns = page.getByRole('button', { name: /側面アタック→/ });
+    if (await btns.count() !== 2) ng.push(`🔴正面以外の行き先が ${await btns.count()} 個（2個のはず）`);
+    await page.screenshot({ path: 'scratchpad-verify/heart-nonfront.png' });
+    await btns.first().click();
+    const one = await settle('011');
+    if (one.split('1').length - 1 !== 2 || one[2] !== '1') ng.push(`🔴1体だけバニッシュのはずが ${one}`);
+    await H.closeModals();
+    await H.clickTestId('my-signi-zone-1');
+    await page.waitForTimeout(500);
+    if (await page.getByRole('button', { name: /側面アタック→|正面＋隣/ }).count()) ng.push('🔴「加えて両隣も」なのに行き先のボタンが出た');
+    await page.getByRole('button', { name: /^アタック/ }).first().click();
+    const confirm = page.getByTestId('effect-pick-confirm');
+    if (await confirm.waitFor({ timeout: 10000 }).then(() => true).catch(() => false)) {
+      if (!(await confirm.isEnabled())) await page.getByTestId('pick-0').click();
+      await confirm.click();
+    }
+    let all = await field();
+    for (let i = 0; i < 12 && all !== '000'; i++) { await page.waitForTimeout(900); all = await field(); }
+    const life1 = (await H.queryState())?.guest?.life;
+    H.log('1回目', one, '2回目', all, 'life', life0, life1);
+    if (all[0] !== '0' || all[2] !== '0') ng.push(`🔴両隣が残った ${all}`);
+    return ng.length ? { pass: false, detail: ng.join('／') } : { pass: true, detail: `選んだ1体だけ（${one}）→ 両隣も同時（${all}）・ライフ ${life0}→${life1}` };
+  },
+};
+order.push('heartNonFrontAttack');
+
+// ── 2026-12-23（♥確認）＝「２つを選ぶ」の色の宣言は2つ選んでから決まる（`WX11-074`）──────────
+scenarios.heartTwoColors = {
+  title: '♥確認 WX11-074「白、赤、青、黒から２つを選ぶ」＝2色選べる',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [['WX11-074#s1'], null, null], 'field.signi_down': [false, false, false], 'field.check': null, hand: [], trash: [], energy: [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], 'field.check': null, hand: [], trash: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: { turnPlayerId: null, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true,
+      queue: [r952Entry('hc', 'WX11-074#s1', 'WX11-074-E1', { type: 'STUB', id: 'DECLARE_COLORS', declareOptions: ['白', '赤', '青', '黒'], count: 2 })] } },
+  },
+  async drive(page, H) {
+    const opts = page.locator('[data-testid^="choose-multi-"]');
+    if (!(await opts.first().waitFor({ timeout: 15000 }).then(() => true).catch(() => false))) return { pass: false, detail: '🔴複数選択の画面が出ない' };
+    const n = await opts.count();
+    await opts.nth(0).click(); await opts.nth(2).click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: 'scratchpad-verify/heart-colors.png' });
+    await page.getByRole('button', { name: /決定|確定/ }).last().click();
+    let st = null;
+    for (let i = 0; i < 10; i++) { await page.waitForTimeout(900); st = await H.queryState(); if (!st?.pendingEffect) break; }
+    const log = (st?.logTail ?? []).join(' ');
+    H.log(log.slice(-300));
+    const ok = n === 4 && !st?.pendingEffect && log.includes('白') && log.includes('青');
+    return { pass: ok, detail: `選択肢 ${n}・ログ「${log.slice(-80)}」` };
+  },
+};
+order.push('heartTwoColors');
+
+// ♥確認 WX07-006＝体数の上限のルール処理は、スタックに残っている【自】より先（公式FAQ）。
+scenarios.heartLimitBeforeStack = {
+  title: '♥確認 WX07-006 体数の上限を片付けてから【自】を解決する',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [['WD01-013#s1'], ['WD01-013#s2'], ['WD01-013#s3']], 'field.signi_down': [false, false, false], 'field.check': null, hand: [], trash: [], energy: [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WX15-002#2'], 'field.signi': [['WX07-006#g1'], null, null], 'field.check': null, hand: [], trash: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: { turnPlayerId: null, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true,
+      queue: [r952Entry('hl', 'WD01-013#s1', 'WD01-013-SYN', { type: 'DRAW', owner: 'self', count: 1 })] } },
+  },
+  async drive(page, H) {
+    const tile = page.getByTestId('limit-excess-zone-1');
+    if (!(await tile.waitFor({ timeout: 15000 }).then(() => true).catch(() => false))) return { pass: false, detail: '🔴超過の選択が出ない' };
+    const before = await H.queryState();
+    await page.screenshot({ path: 'scratchpad-verify/heart-limit.png' });
+    await tile.click();
+    let st = null;
+    for (let i = 0; i < 12; i++) { await page.waitForTimeout(900); st = await H.queryState(); if ((st?.host?.hand ?? 0) > 0 || (st?.host?.hand?.length ?? 0) > 0) break; }
+    const n = v => Array.isArray(v) ? v.length : (v ?? 0);
+    const field = (st?.host?.fieldSigni ?? []).filter(z => z?.length).length;
+    H.log(JSON.stringify({ b: before?.host?.hand, a: st?.host?.hand, field }));
+    const ok = n(before?.host?.hand) === 0 && n(st?.host?.hand) === 1 && field === 2;
+    return { pass: ok, detail: `選択時の手札 ${n(before?.host?.hand)} → 解決後 ${n(st?.host?.hand)}・場 ${field}体` };
+  },
+};
+order.push('heartLimitBeforeStack');
+
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }
 

@@ -16,7 +16,7 @@ import {
 import { declarationScalingCost } from './cpuDeclarationCost';
 import { pickCpuChoiceByLookahead, pickCpuMultiChoiceByLookahead, pickCpuRearrangeByLookahead, pickCpuResponderChoiceByLookahead, pickCpuOptionalCostByLookahead, pickCpuTargetsByLookahead, type LookaheadCtx } from './cpuLookahead';
 import type { ExecCtx } from '../../engine/effectExecutor';
-import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
+import { effectProtectionCtxFields, effectProtectionMaterials, lookingDeckCards } from './controller/effectProtectionCtx';
 import { makeFillDeployCaps } from './controller/execCtxDeps';
 
 /**
@@ -193,7 +193,7 @@ export function decideCpuInteractionResponse(
     storedTargetCards: pe.storedTargetCards,
   } as ExecCtx, effectProtectionCtxFields(effectProtectionMaterials({
     ownerState: cpuCtx.cpuState, otherState: cpuCtx.oppState, isOwnerTurn: cpuTurn, cardMap: d.cardMap, effectsMap: d.effectsMap,
-    turnPhase: d.turnPhase ?? 'MAIN', sourceCardNum: pe.sourceCardNum ?? '',
+    turnPhase: d.turnPhase ?? 'MAIN', sourceCardNum: pe.sourceCardNum ?? '', lookingCards: lookingDeckCards(pe),
     effectType: d.effectsMap.get(pe.sourceCardNum ?? '')?.find(e => e.effectId === pe.effectId)?.effectType ?? 'AUTO',
   }))));
   const lookLctx = (): LookaheadCtx => ({

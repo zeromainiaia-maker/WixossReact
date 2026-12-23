@@ -1,3 +1,4 @@
+import { usageIdOf, usedCount } from '../../../engine/usageKey';
 import type { CardData, PlayerState, StackEntry, TurnPhase } from '../../../types';
 import { liveEffectsOf, liveAutoEffectsOf } from '../../../engine/triggerCollect';
 import type { CardEffect } from '../../../types/effects';
@@ -34,10 +35,10 @@ export function collectOnAcceTriggers(p: {
     const acceLimitOk = (eff: CardEffect): boolean => {
       const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
       if (max === Infinity) return true;
-      const used = (state.actions_done ?? []).filter(id => id === eff.effectId).length
-        + usedOncePerTurnIdsAcce.filter(id => id === eff.effectId).length;
+      const used = usedCount(state.actions_done, eff)
+        + usedCount(usedOncePerTurnIdsAcce, eff);
       if (used >= max) return false;
-      usedOncePerTurnIdsAcce.push(eff.effectId);
+      usedOncePerTurnIdsAcce.push(usageIdOf(eff));
       return true;
     };
     for (const stack of fieldSigniStacks(state)) {   // 🆕`O-540`＝チアゾーンのシグニも【自】の持ち主
@@ -73,8 +74,8 @@ export function collectOnAcceTriggers(p: {
       for (const eff of liveEffectsOf(effectsMap, myLrigAcce, state)) {
         if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_ACCE_ATTACH')) continue;
         if (eff.usageLimit === 'once_per_turn' &&
-            ((state.actions_done?.includes(eff.effectId)) || usedOncePerTurnIdsAcce.includes(eff.effectId))) continue;
-        if (eff.usageLimit === 'once_per_turn') usedOncePerTurnIdsAcce.push(eff.effectId);
+            ((usedCount(state.actions_done, eff) > 0) || usedCount(usedOncePerTurnIdsAcce, eff) > 0)) continue;
+        if (eff.usageLimit === 'once_per_turn') usedOncePerTurnIdsAcce.push(usageIdOf(eff));
         triggerEntries.push({
           id: generateUUID(),
           playerId: ownerId,
@@ -104,8 +105,8 @@ export function collectOnAcceTriggers(p: {
           if (!hostCls.includes(acceTc.accedHostStory)) continue;
         }
         if (eff.usageLimit === 'once_per_turn' &&
-            ((state.actions_done?.includes(eff.effectId)) || usedOncePerTurnIdsAcce.includes(eff.effectId))) continue;
-        if (eff.usageLimit === 'once_per_turn') usedOncePerTurnIdsAcce.push(eff.effectId);
+            ((usedCount(state.actions_done, eff) > 0) || usedCount(usedOncePerTurnIdsAcce, eff) > 0)) continue;
+        if (eff.usageLimit === 'once_per_turn') usedOncePerTurnIdsAcce.push(usageIdOf(eff));
         triggerEntries.push({
           id: generateUUID(),
           playerId: ownerId,

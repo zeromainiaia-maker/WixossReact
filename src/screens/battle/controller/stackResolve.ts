@@ -1,3 +1,4 @@
+import { usageIdOf } from '../../../engine/usageKey';
 import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
 import { consumeDelayedOnceByKey } from '../delayedTrigger';
 import { findSigniAutoPayGate, isSigniAutoAbility, wrapSigniAutoPayGate } from '../../../engine/blockAction';
@@ -133,7 +134,7 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
     return { entryId: entry.id, action: { type: 'SET_STACK', stack: shiftedStack, settle: true }, logs };
   }
   const ownerState: PlayerState = entry.usageOnResolve
-    ? { ...ownerBase, actions_done: [...(ownerBase.actions_done ?? []), entry.effectId] } : ownerBase;
+    ? { ...ownerBase, actions_done: [...(ownerBase.actions_done ?? []), usageIdOf(entry.effect)] } : ownerBase;
   const otherState  = ownerIsHost ? bs.guest_state : bs.host_state;
   const isOwnerTurn = bs.active_user_id === entry.playerId;
   // ON_ABILITY_ACTIVATED（§6.3 J-1「他能力の発動監視」）＝**ここが「能力が発動した」瞬間**。

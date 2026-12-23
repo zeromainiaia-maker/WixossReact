@@ -24,6 +24,8 @@ export interface EffectCutinCandidate {
   countersSpell?: boolean;
   /** 🆕2026-12-04＝打ち消しが選択肢の中にだけある＝打ち消しの肢を選んだときだけ打ち消す（`counterable_spell_this_turn`）。 */
   counterInChoice?: boolean;
+  /** 🆕2026-12-23（公式FAQ `WX17-031`）＝使えるが打ち消せない（上限コストを超えるスペル・打ち消しの条件を満たさない）。CPU は選ばない。 */
+  counterFails?: boolean;
   /**
    * 🆕§5.3 `O-586`＝`PR-433` で借りた**相手のルリグトラッシュのアーツ**（`instanceId` は相手のルリグトラッシュの個体）。
    * 支払い画面は印刷コストの色を無視する（許可が `ignoreCostColors` のとき）・使ったら持ち主（相手）のルリグトラッシュへ。
@@ -54,7 +56,7 @@ export interface BattleModalCtx {
   battleCardMap: Map<string, CardData>;
   effectsMap: Map<string, CardEffect[]>;
   myEnaAllMulti: boolean;
-  myEnaMultiStripped: boolean;
+  myEnaMultiStripped: import('../../../engine/enaMulti').EnaMultiStrip;
   myColorlessOverrides: string[];
   myColorSubs: { from: string[]; to: string }[];
   activeCostMods: { forMy: ActiveCostMod[]; forOp: ActiveCostMod[] };

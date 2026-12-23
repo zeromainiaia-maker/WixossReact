@@ -1,3 +1,4 @@
+import { usageIdOf, usedCount } from '../../../engine/usageKey';
 import type { PendingSpell, PlayerState, StackEntry } from '../../../types';
 import type { CardEffect } from '../../../types/effects';
 import { liveAutoEffectsOf, spellUseTriggerMatches, triggerGateOk, collectEffectSpellUseTriggers } from '../../../engine/triggerCollect';
@@ -71,9 +72,9 @@ export function collectSpellUseTriggers(
         if (!spellUseTriggerMatches(eff, usedSpell)) continue;
         if (!triggerGateOk(c.trigCtx(), eff, casterAfter, otherAfter, caster_id, srcNum)) continue;
         if (eff.usageLimit === 'once_per_turn' &&
-            ((casterAfter.actions_done?.includes(eff.effectId)) || usedIdsSU.includes(eff.effectId))) continue;
+            ((usedCount(casterAfter.actions_done, eff) > 0) || usedCount(usedIdsSU, eff) > 0)) continue;
         if (condAll(eff) && !evalUseCondition(condAll(eff)!, casterAfter, otherAfter, battleCardMap, srcNum, bs.turn_phase, spellPowers)) continue;
-        if (eff.usageLimit === 'once_per_turn') usedIdsSU.push(eff.effectId);
+        if (eff.usageLimit === 'once_per_turn') usedIdsSU.push(usageIdOf(eff));
         spellUseEntries.push({
           id: generateUUID(),
           playerId: caster_id,
@@ -111,9 +112,9 @@ export function collectSpellUseTriggers(
         if (!spellUseTriggerMatches(eff, usedSpellOpp)) continue;
         if (!triggerGateOk(c.trigCtx(), eff, otherAfter, casterAfter, oppOfCasterId, srcNum)) continue;
         if (eff.usageLimit === 'once_per_turn' &&
-            ((otherAfter.actions_done?.includes(eff.effectId)) || usedIdsSUOpp.includes(eff.effectId))) continue;
+            ((usedCount(otherAfter.actions_done, eff) > 0) || usedCount(usedIdsSUOpp, eff) > 0)) continue;
         if (condAll(eff) && !evalUseCondition(condAll(eff)!, otherAfter, casterAfter, battleCardMap, srcNum, bs.turn_phase, spellPowers)) continue;
-        if (eff.usageLimit === 'once_per_turn') usedIdsSUOpp.push(eff.effectId);
+        if (eff.usageLimit === 'once_per_turn') usedIdsSUOpp.push(usageIdOf(eff));
         spellUseEntries.push({
           id: generateUUID(),
           playerId: oppOfCasterId,

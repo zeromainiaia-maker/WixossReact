@@ -1,4 +1,5 @@
 // シグニ起動効果【起】コスト支払いモーダル（エナ/手札捨て/チャーム/エナトラッシュ/場トラッシュ/ビート等の複合コスト）。BattleScreen.tsx から Stage 1 で抽出。
+import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import type { CardEffect } from '../../../types/effects';
@@ -57,7 +58,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
   const [cardPick, setCardPick] = useState<{ key: string; charm: string[]; acce: string[] }>({ key: '', charm: [], acce: [] });
   // 🆕2026-12-13＝エクシードで置くルリグの下のカード（選ばなければ色指定を満たして下から）。
   const [exceedPick, setExceedPick] = useState<{ key: string; picks: string[] }>({ key: '', picks: [] });
-  const { my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo, myWholeEnergySubstitutes , myEnergyPayPool } = p.ctx;
+  const { myArtsPayerCtx, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyTrashSubInfo, myWholeEnergySubstitutes , myEnergyPayPool } = p.ctx;
   const { pendingSigniActivated, setPendingSigniActivated, selectedSigniActivatedCost, setSelectedSigniActivatedCost, selectedSigniActivatedDiscard, setSelectedSigniActivatedDiscard, selectedSigniActivatedDiscardVar, setSelectedSigniActivatedDiscardVar, selectedSigniActivatedFieldTrash, setSelectedSigniActivatedFieldTrash, selectedSigniActivatedUnderTrash, setSelectedSigniActivatedUnderTrash, selectedSigniActivatedEnergyTrash, setSelectedSigniActivatedEnergyTrash, selectedSigniActivatedTrashExile, setSelectedSigniActivatedTrashExile, selectedSigniActivatedBeat, setSelectedSigniActivatedBeat, signiActCharmTrashVar, setSigniActCharmTrashVar, keySubstituteEnabled, setKeySubstituteEnabled, executeSigniActivated } = p;
   const cancel = () => {
     setPendingSigniActivated(null);
@@ -119,15 +120,10 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
               const energyOk = energyTotal === 0 && actCostExtra === 0
                 ? true
                 : isEnergyPaymentSelectionValid({
+                    ...payerAffordFields(myArtsPayerCtx, my),
                     selectedEnergyNums: selectedNums, cards: battleCards, baseCost: costStr,
-                    extraCosts: actExtraCosts, keywordGrants: my.keyword_grants,
-                    allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
-                    colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                    extraColorMap: myEnergyExtraColors,
-                    trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds,
-                    trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
+                    extraCosts: actExtraCosts,
                     extraWildCount: keySubCount,
-                    wholeSubstitutes: myWholeEnergySubstitutes,
                   });
               const actDiscardVar = eff.cost?.discardVariable;
               const discardVarOk = actDiscardVar

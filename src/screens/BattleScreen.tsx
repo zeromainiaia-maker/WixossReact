@@ -1,3 +1,7 @@
+import { usageIdOf } from '../engine/usageKey';
+import { withEnergyAddedTriggers } from './battle/controller/energyAddedCommit';
+import { detectEnergyAdded } from '../engine/boardDiff';
+import { collectOppEnergyAddedTriggers } from '../engine/triggerCollect';
 import { collectAbilityMarks, collectFieldMarks } from './battle/fieldMarks';
 import {useCallback, useEffect, useMemo, useState, useRef} from 'react';
 import { CHEER_ZONE, cheerCardOf, signiStackAt } from '../engine/cheerZone';
@@ -167,7 +171,7 @@ import {makeEffectInteractionHandlers} from './battle/controller/effectInteracti
 import {reduceBattle, type PlayerStateKey} from './battle/controller/battleController';
 import {canCardGuard, guardAlternativeClassCandidates} from './battle/guard';
 import {performRemove} from './battle/controller/performRemove';
-import {planLimitExcess, limitExcessNeedsChoice, limitExcessReason} from './battle/limitExcess';
+import {planLimitExcess, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack} from './battle/limitExcess';
 import {LimitExcessModal} from './battle/modals/LimitExcessModal';
 import {normalizeCpuDeckPlan} from './battle/cpuDeckPlan';
 // 🆕§5.7 `S-5d` 第2段（2026-09-19）＝CPU の対話応答の振り分け（純関数）。
@@ -809,6 +813,14 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     return nums;
   }, [myDeckData, cpuDeckData, bs, cards]);
 
+  // 宣言名の変身規則（《カーニバル　†ＭＡＩＳ†》）が置かれている間だけ、「効果を受けない」シグニの判定用に素の効果表を作る。
+  //   （`baseEffectsMap` は下で `battleCardMap` から作る＝循環するので別に持つ。）
+  const hasNameRule = [bs?.host_state, bs?.guest_state].some(s => s?.name_identity_rules?.length || s?.name_identity_rules_this_turn?.length);
+  const nameRuleEffectsMap = useMemo(
+    () => (hasNameRule ? buildBaseEffectsMap(cards.filter(c => battleCardNums.has(c.CardNum))) : undefined),
+    [hasNameRule, cards, battleCardNums],
+  );
+
   const battleCardMap = useMemo(() => {
     // namePool の候補検索と resume 時の妥当性検証に限り、全カードデータを同じ ctx 経路へ載せる。
     // pending 自体には候補を積まないため、永続化サイズは増えない。
@@ -816,8 +828,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       && bs.pending_effect.interaction.namePool?.source === 'all_cards';
     const baseCards = needsAllCardNames ? cards : cards.filter(c => battleCardNums.has(c.CardNum));
     // 🆕§5.7 `S-5d` 第3段（2026-09-19）＝本体は `controller/battleMaterials.ts`（ヘッドレスは同じ関数で材料を作る）。
-    return buildBattleCardMap({ bs, baseCards, userId: user.id });
-  }, [cards, battleCardNums, bs, user.id]);
+    return buildBattleCardMap({ bs, baseCards, userId: user.id, baseEffectsMap: nameRuleEffectsMap });
+  }, [cards, battleCardNums, bs, user.id, nameRuleEffectsMap]);
 
   // ── 対戦開始：ルリグの自動配置（デッキ編成の指定どおり） ──────────────
   // 🆕2026-09-17（ユーザー決定）＝対戦開始時のルリグ選択画面を廃止し、**デッキで指定したセンター／アシスト左右をそのまま置く**。
@@ -1407,7 +1419,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   useEffect(() => {
     if (!bs || !user) return;
     if (bs.global_phase !== 'PLAYING') return;
-    if (bs.effect_stack || bs.pending_effect || bs.pending_spell) return;
+    if (bs.pending_effect || bs.pending_spell) return;   // スタックが残っているときの可否は `checkLimitExcessRule` が決める
     if (loading) return;
     if (!ownCommitsArrived(bs)) return;   // 🆕2026-10-24＝自分の書き込みが手元に届くまで待つ（`loading` が下りた直後の古い盤面で二重に処理しない）
     checkLimitExcessRef.current?.();
@@ -2073,7 +2085,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     const localMy = localIsHost ? bs.host_state : bs.guest_state;
     const req = localMy?.pending_effect_grow;
     if (!req) { effectGrowRef.current = false; return; }
-    if (bs.active_user_id !== user.id || loading) return;
+    // 予約を積んだ効果に続くトリガーや対話が残っている間は待つ（CPU の消費と同じ）。
+    if (bs.active_user_id !== user.id || loading || bs.effect_stack || bs.pending_effect || bs.pending_spell) return;
     if (effectGrowRef.current) return;
     effectGrowRef.current = true;
     // 予約は「開いた時点で」消す＝モーダルを閉じた（＝グロウしない）場合に再度開き直さないため。
@@ -2086,10 +2099,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     // 🆕§5.3 `O-345`＝原文に「グロウコストを支払わずに」がある形だけ `'plus1'`（無償）。
     //   🔴既定は `'plus1_paid'` のまま＝ここを取り違えるとコスト踏み倒しになる（`O-83` の注意書き）。
     //   `cardNames` はグロウ先の名前限定（`WX19-007-E2`）。
-    openFreeGrow(req.free ? 'plus1' : 'plus1_paid', req.cardNames?.length ? req.cardNames : null);
+    openFreeGrow(req.sameLevel ? 'same' : req.free ? 'plus1' : 'plus1_paid', req.cardNames?.length ? req.cardNames : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bs?.host_state?.pending_effect_grow, bs?.guest_state?.pending_effect_grow,
-      bs?.active_user_id, loading, bs?.global_phase]);
+      bs?.active_user_id, loading, bs?.global_phase, bs?.effect_stack, bs?.pending_effect, bs?.pending_spell]);
 
   /**
    * ⚠🔴**このブロックも `if (!bs) return` より前**（上の2つの hook と同じ理由＝後ろに置くと React #310）。
@@ -2448,7 +2461,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
               poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards,
               baseCost: applyGrowCostReduction(card.GrowCost, growRed), keywordGrants: my.keyword_grants,
               allMulti: myEnaAllMulti, stripped: myEnaMultiStripped,
-              colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
+              colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs, extraColorMap: myEnergyExtraColors,
               trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds,
               trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
               banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
@@ -2510,7 +2523,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       if (!r.charged) return;
       appendBattleLogs(r.logs);
       const stateKey = isHost ? 'host_state' : 'guest_state';
-      await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: r.state }));
+      await persist.commit(withEnergyAddedTriggers(bs, reduceBattle(bs, { type: 'WRITE_STATE', myKey: stateKey, myState: r.state }), mkTrigCtx));
     } finally {
       setLoading(false);
     }
@@ -2554,6 +2567,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     if (!bs?.effect_stack || loading) return;
     const stack = bs.effect_stack;
     if (!isReadyToResolve(stack) || stack.queue.length === 0) return;
+    // 🆕2026-12-23＝次の誘発の前に、レベル・リミット・体数の超過を片付ける（公式FAQ `WX07-006`）。片付くと盤面が変わり、ここがもう一度呼ばれる。
+    if (limitRuleBeforeStack(bs, battleCardMap, effectsMap, ruleMemoRef.current.settledLevelsRef.current)) return;
     if (stackProcessingRef.current) return;  // stale closure による多重実行を防ぐ
     // DB伝播前に setLoading(false) で useEffect が再発火しても同一エントリを二重処理しない
     if (stack.queue[0].id === lastResolvedEntryIdRef.current) return;
@@ -2747,7 +2762,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // 🆕§5.3 `O-532`＝リミット超過のルール処理の**表示側**（判定は `planLimitExcess` の1本）。
   const limitExcessPlan = planLimitExcess({ owner: my, opponent: op, cardMap: battleCardMap, effectsMap, isOwnerTurn: isMyTurn,
     prevLevels: ruleMemoRef.current.settledLevelsRef.current[isHost ? 'host_state' : 'guest_state'] });
-  const limitExcessAsk = bs.global_phase === 'PLAYING' && !bs.effect_stack && !bs.pending_effect && !bs.pending_spell
+  const limitExcessAsk = bs.global_phase === 'PLAYING' && !bs.pending_effect && !bs.pending_spell
+    && (!bs.effect_stack || limitRuleBeforeStack(bs, battleCardMap, effectsMap, ruleMemoRef.current.settledLevelsRef.current))
     && !my.field.check && !op.field.check
     // ⚠**レベル超過（自動）が残っているあいだは問わない**＝先に funnel が片付けてから測り直す。
     && limitExcessNeedsChoice(limitExcessPlan)
@@ -2801,7 +2817,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   ) => {
     if (loading) return;
     closeGrowModal();
-    await performGrow(card, costIndices, options, {
+    // 「この方法でグロウしたルリグの【出】能力は発動しない」（`SP38-001`）＝予約から持ち越した1回だけ。🔴旧＝値を置くだけで読んでいなかった。
+    const suppressOnPlayOnce = options.suppressOnPlayOnce ?? (freeGrowFilter !== null && effectGrowSuppressRef.current);
+    effectGrowSuppressRef.current = false;
+    await performGrow(card, costIndices, { ...options, suppressOnPlayOnce }, {
       actor: my, opponent: op,
       actorId: user.id, opponentId: isHost ? bs.guest_id : bs.host_id,
       actorKey: isHost ? 'host_state' : 'guest_state',
@@ -2985,7 +3004,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
   // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝本体（194行）は `controller/cutinPass.ts` へ逐語で移設。画面は材料と UI を渡すだけ。
   const handleCutinPass = async () =>
-    handleCutinPassImpl(performCtx(), { closeCutin, openFreeGrow, resolvePendingPiece, loading });
+    handleCutinPassImpl(performCtx(), { closeCutin, resolvePendingPiece, loading });
   handleCutinPassRef.current = handleCutinPass;
 
   // カットイン使用 → カットイン効果発火・スペルをトラッシュ（打ち消し）
@@ -3011,8 +3030,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // カードを押したときの操作一覧（手札・トラッシュ・エナ・ルリグデッキ）＝本体は `battle/cardActions.ts`（純関数）。
   const cardActionCtx: CardActionCtx = {
     loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, baseEffectsMap, effectivePowers,
-    myArtsPayerCtx, myEnergyPayPool, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs,
-    myEnergyExtraColors, myWholeEnergySubstitutes, lrigClass, currentLrigLevel, fieldSigniTotal, lrigLimit,
+    myArtsPayerCtx, myEnergyPayPool, lrigClass, currentLrigLevel, fieldSigniTotal, lrigLimit,
     fieldSigniCountLimit, isSpellUseBlocked,
   };
   const cardActionHandlers: CardActionHandlers = {
@@ -3199,21 +3217,21 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const resolvePendingLrigAttack = async () => { await ruleChecks().resolvePendingLrigAttack(); };
 
   // シグニアタック処理（人間プレイヤー用エントリポイント）
-  const handleSigniAttack = async (zoneIndex: number) => {
+  const handleSigniAttack = async (zoneIndex: number, extraOpZone?: number) => {
     if (!isMyTurn || loading || bs.turn_phase !== 'ATTACK_SIGNI') return;
     if (op.field.check) return; // 相手のライフバースト処理待ち中はアタック不可
     const cardNum = my.field.signi[zoneIndex]?.at(-1);
     const fieldTrashCount = cardNum ? attackFieldTrashCost(my, cardNum, battleCardMap, { defender: op, effectsMap }) : 0;
     if (cardNum && fieldTrashCount > 0) {
       if (!canPayAttackFieldTrashCost(my, cardNum, battleCardMap, { defender: op, effectsMap })) return;
-      openAttackFieldTrashPayment({ zoneIndex, cardNum, count: fieldTrashCount });
+      openAttackFieldTrashPayment({ zoneIndex, extraOpZone, cardNum, count: fieldTrashCount });
       return;
     }
     // 「手札をN枚捨てないかぎりアタックできない」（§6.4 O-3）＝どの手札を捨てるかを選ばせる。
     const handTaxCount = cardNum ? signiAttackBanHandDiscardCost(my, cardNum, battleCardMap, undefined, { defender: op, effectsMap }) : 0;
     if (cardNum && handTaxCount > 0) {
       if (my.hand.length < handTaxCount) return;
-      openAttackHandDiscardPayment({ zoneIndex, cardNum, count: handTaxCount });
+      openAttackHandDiscardPayment({ zoneIndex, extraOpZone, cardNum, count: handTaxCount });
       return;
     }
     await performSigniAttack(zoneIndex, {
@@ -3222,6 +3240,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       attackerId: user.id,
       defenderId: isHost ? bs.guest_id : bs.host_id,
       attackerKey: isHost ? 'host_state' : 'guest_state',
+      extraOpZone,
     });
   };
 
@@ -3277,7 +3296,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       attackerId: user.id,
       defenderId: isHost ? bs.guest_id : bs.host_id,
       attackerKey: isHost ? 'host_state' : 'guest_state',
-      targetOpZone: pending.targetOpZone,
+      targetOpZone: pending.targetOpZone, extraOpZone: pending.extraOpZone,
       attackFieldTrashZones: zones,
     });
   };
@@ -3295,7 +3314,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       attackerId: user.id,
       defenderId: isHost ? bs.guest_id : bs.host_id,
       attackerKey: isHost ? 'host_state' : 'guest_state',
-      targetOpZone: pending.targetOpZone,
+      targetOpZone: pending.targetOpZone, extraOpZone: pending.extraOpZone,
       attackHandDiscardIndices: indices,
     });
   };
@@ -3305,7 +3324,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const resolveNegateEscape = async (choice: 'accept' | 'discard') => {
     if (!negateEscape || loading) return;
     if (choice === 'discard' && selectedNegateEscape.size !== negateEscape.count) return;
-    const { zoneIndex, targetOpZone, attackFieldTrashAlreadyPaid, attackHandDiscardAlreadyPaid } = negateEscape;
+    const { zoneIndex, targetOpZone, extraOpZone, attackFieldTrashAlreadyPaid, attackHandDiscardAlreadyPaid } = negateEscape;
     const attacker = choice === 'discard' ? discardHandForAttack(my, selectedNegateEscape) : my;
     if (choice === 'discard') {
       appendBattleLogs([`手札${negateEscape.count}枚を捨ててアタックを通した：${quotedNames([...selectedNegateEscape].map(i => my.hand[i]), battleCardMap)}`]);
@@ -3320,7 +3339,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       await performSigniAttack(zoneIndex, {
         attacker, defender: op, negateEscape: choice,
         attackerId: user.id, defenderId: isHost ? bs.guest_id : bs.host_id,
-        attackerKey: isHost ? 'host_state' : 'guest_state', targetOpZone,
+        attackerKey: isHost ? 'host_state' : 'guest_state', targetOpZone, extraOpZone,
         attackFieldTrashAlreadyPaid, attackHandDiscardAlreadyPaid,
       });
     }
@@ -3893,7 +3912,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       const paid: PlayerState = enaActPay.applyTo({
         ...my,
         trash: [...my.trash, ...paidNums],
-        actions_done: [...(my.actions_done ?? []), effect.effectId],
+        actions_done: [...(my.actions_done ?? []), usageIdOf(effect)],
       });
       const cardName = battleCardMap.get(cardNum)?.CardName ?? cardNum;
       const entry: StackEntry = {
@@ -4082,6 +4101,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         effect: costEffect,
       };
       const allEntries = [...mandatoryEntries, costEntry];
+      // 「対戦相手のエナゾーンにカード１枚が置かれたとき」＝【出】のコストで手札をエナへ置いた回。
+      const paidEnergy = [{ ownerId: user.id, nums: detectEnergyAdded(placedState, paid) }];
+      if (paidEnergy[0].nums.length > 0) {
+        allEntries.push(...collectOppEnergyAddedTriggers(mkTrigCtx(), paidEnergy, isHost ? paid : bs.host_state, isHost ? bs.guest_state : paid).entries);
+      }
       // ON_DISCARDED_AS_COST / ON_HAND_DISCARDED: 【出】コストで手札を捨てた場合のトリガー
       if (discardNums.length > 0) {
         const { entries: hdEntries, usedLimitIds } = collectHandDiscardTriggers(

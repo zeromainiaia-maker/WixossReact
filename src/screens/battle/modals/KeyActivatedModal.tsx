@@ -1,4 +1,5 @@
 // キーピース 起動効果モーダル（【起】コスト＝エナ＋手札捨て支払い）。BattleScreen.tsx から Stage 1 で抽出。
+import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
@@ -30,7 +31,7 @@ interface KeyActivatedModalProps {
 }
 
 export function KeyActivatedModal(p: KeyActivatedModalProps) {
-  const { my, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myWholeEnergySubstitutes , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
+  const { myArtsPayerCtx, my, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myEnergyPayPool, } = p.ctx;
   const { pendingKeyActivated, setPendingKeyActivated, selectedKeyActivatedCost, setSelectedKeyActivatedCost, selectedKeyActivatedDiscard, setSelectedKeyActivatedDiscard, executeKeyActivated } = p;
   // 🆕§5.3 `O-68`②（2026-09-02）＝「ルリグデッキからクラフトではないアーツN枚をルリグトラッシュに置く」の選択。
   //   ⚠選択 state はここに閉じる（他のキー【起】コストと違って BattleScreen 側で使わないため）。
@@ -63,10 +64,8 @@ export function KeyActivatedModal(p: KeyActivatedModalProps) {
               const costStr = (eff.cost?.energy ?? []).map(e => `《${e.color}》×${e.count}`).join('') || '';
               const selectedNums = [...selectedKeyActivatedCost].map(i => myEnergyPayPool[i].cardNum);
               const energyOk = energyTotal === 0 || isEnergyPaymentSelectionValid({
+                ...payerAffordFields(myArtsPayerCtx, my),
                 selectedEnergyNums: selectedNums, cards: battleCards, baseCost: costStr,
-                keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
-                colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                wholeSubstitutes: myWholeEnergySubstitutes,
               });
               // 🆕§5.3 `O-68`②＝ルリグデッキのアーツ徴収。候補は `trashArtsFromLrigDeckCandidates` 1本
               //   （engine の支払い可否と同じ関数＝UI と engine で候補がズレない）。

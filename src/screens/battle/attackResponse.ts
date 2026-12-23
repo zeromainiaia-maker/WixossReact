@@ -6,6 +6,7 @@
 // （Opusタスク12(cx)）。フェイズを増やす代わりに、**アタック宣言→バトル解決の間**（`pending_signi_battle` が
 // 立っている区間）に守備側のスタックへ「支払って発動するか」の CHOOSE を積む＝`ON_OPP_SIGNI_ATTACK_DIRECT`
 // （WX04-004-E2）と同じ作法に揃える。UI 部品も新しい窓も要らない。
+import { usedCount } from '../../engine/usageKey';
 import { perCardRemoved, survivingEffects } from '../../engine/abilityStamps';
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import type { PlayerState, CardData } from '../../types';
@@ -56,10 +57,10 @@ export function collectOppSigniAttackResponses(
       if (eff.effectType !== 'ACTIVATED') continue;
       if (!eff.timing?.includes('ON_OPP_SIGNI_ATTACK')) continue;
       if (defender.blocked_actions?.includes(eff.effectId)) continue;
-      if (eff.usageLimit === 'once_per_turn' && (defender.actions_done ?? []).includes(eff.effectId)) continue;
+      if (eff.usageLimit === 'once_per_turn' && usedCount(defender.actions_done, eff) > 0) continue;
       if (eff.usageLimit === 'twice_per_turn'
-        && (defender.actions_done ?? []).filter(id => id === eff.effectId).length >= 2) continue;
-      if (eff.usageLimit === 'once_per_game' && (defender.game_actions_done ?? []).includes(eff.effectId)) continue;
+        && usedCount(defender.actions_done, eff) >= 2) continue;
+      if (eff.usageLimit === 'once_per_game' && usedCount(defender.game_actions_done, eff) > 0) continue;
       if (condAll(eff) && !evalUseCondition(condAll(eff)!, defender, attacker, cardMap, cardNum, turnPhase)) continue;
       if (!canAffordActivationCost(eff, defender)) continue;
       // 「〈盤面条件〉の場合、この能力の発動コストは《X×N》減る」も同じ包みの中で焼き込む（§6.4 O-35）。

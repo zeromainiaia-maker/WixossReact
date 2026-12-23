@@ -3,7 +3,7 @@ import type { CardEffect } from '../../types/effects';
 import { collectBlockLowCostSpellCount, collectFirstSpellCostUp } from '../../engine/effectEngine';
 import { isColorQualifiedUseBlocked } from '../../engine/blockAction';
 import { evalUseCondition, getCardNum } from '../../engine/effectExecutor';
-import { hasIgnoreLrigRestriction, type ArtsPayerCtx } from './artsUseGate';
+import { hasIgnoreLrigRestriction, payerAffordFields, type ArtsPayerCtx } from './artsUseGate';
 import { cardNameUseBlocked } from './cardNameUseBlock';
 import {
   applyContinuousCostDecreases, applyMeltFactPreUseCost, applySpecificCardCostReduction,
@@ -144,11 +144,9 @@ export function checkSpellUse(p: {
   const affordable = canAffordWithOneWildCostSlot(effectiveCost, !!my.next_spell_wild_cost_slot, cost =>
     canAffordEnergyCostWithSubstitutes({
       poolNums: energyPoolCardNums(payer.energyPayPool), cards: p.cards, baseCost: cost, extraCosts,
-      keywordGrants: my.keyword_grants, allMulti: payer.enaAllMulti, stripped: payer.enaMultiStripped,
-      colorlessOverrides: payer.colorlessOverrides, colorSubs: payer.colorSubs,
-      extraColorMap: payer.energyExtraColors,
-      banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
-      wholeSubstitutes: payer.wholeEnergySubstitutes,
+      // 🔴材料は支払い画面・CPU と同じ1本（`payerAffordFields`）＝旧は手で並べて「エナのカードを別の色として払う」が抜け、
+      //   《不思議な童話　メルへ》《美しき弦奏　コントラ》で払えるのに使えなかった（2026-12-23）。
+      ...payerAffordFields(payer, my),
     }));
 
   // DISONA_RESTRICTION: このターン《ディソナアイコン》ではないスペルを使用できない

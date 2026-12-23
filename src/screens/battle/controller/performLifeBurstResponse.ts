@@ -1,3 +1,5 @@
+import { usageIdOf, usedCount } from '../../../engine/usageKey';
+import { energyAddedIo } from './energyAddedCommit';
 import { evalUseCondition, cardOf, matchesFilter } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectLifeBurstActivatedTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
@@ -43,7 +45,9 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
   owner: PlayerState; opponent: PlayerState;
   ownerId: string;
   ownerKey: 'host_state' | 'guest_state';
-}, ctx: PerformCtx) => {
+}, ctx0: PerformCtx) => {
+  // クラッシュされたカードをエナゾーンに置く書き込み＝「対戦相手のエナゾーンにカードが置かれたとき」も集める（バーストの解決が先）。
+  const ctx: PerformCtx = { ...ctx0, io: energyAddedIo(ctx0.io, ctx0.bs, ctx0.trigCtx, activate) };
   const { owner: my, opponent: op, ownerId } = p;
   if (!my.field.check) return;
   ctx.io.setLoading(true);
@@ -105,16 +109,16 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     // usageLimit を op.actions_done の出現回数で制御（once=1 / twice=2）。
     const oppLimitOk = (eff: import('../../../types/effects').CardEffect): boolean => {
       if (eff.usageLimit === 'once_per_game') {
-        if ((op.game_actions_done ?? []).includes(eff.effectId) || oppGameUsedIds.includes(eff.effectId)) return false;
-        oppGameUsedIds.push(eff.effectId);
+        if (usedCount(op.game_actions_done, eff) > 0 || usedCount(oppGameUsedIds, eff) > 0) return false;
+        oppGameUsedIds.push(usageIdOf(eff));
         return true;
       }
       if (eff.usageLimit !== 'once_per_turn' && eff.usageLimit !== 'twice_per_turn') return true;
       const max = eff.usageLimit === 'once_per_turn' ? 1 : 2;
-      const used = (op.actions_done ?? []).filter(id => id === eff.effectId).length
-        + oppUsedIds.filter(id => id === eff.effectId).length;
+      const used = usedCount(op.actions_done, eff)
+        + usedCount(oppUsedIds, eff);
       if (used >= max) return false;
-      oppUsedIds.push(eff.effectId);
+      oppUsedIds.push(usageIdOf(eff));
       return true;
     };
     // 場の【自】（シグニ・ルリグ・アシストルリグ・キー・ルリグへの付与能力）は engine の1本で集める。

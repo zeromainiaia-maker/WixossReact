@@ -3,7 +3,7 @@ import type { CardEffect, StubAction } from '../../types/effects';
 import { canSelfPlay } from '../../engine/effectEngine';
 import { evalUseCondition, getCardNum } from '../../engine/effectExecutor';
 import { condAll } from '../../engine/effectConditions';
-import type { ArtsPayerCtx } from './artsUseGate';
+import { payerAffordFields, type ArtsPayerCtx } from './artsUseGate';
 import { canUseArtsCondition, isPieceCardType } from './battleUtils';
 import {
   addNColorToCost, applySpecificCardCostReduction, canAffordEnergyCostWithSubstitutes, coinPayableFor, colorlessPayableColorsOf,
@@ -187,11 +187,9 @@ export function checkKeyPieceUse(p: KeyPieceUseGateInput): KeyPieceUseCheck {
     && (cost.coinNeeded === 0 || coinPayableFor(my, isPiece ? 'piece' : 'key'))
     && canAffordEnergyCostWithSubstitutes({
       poolNums: energyPoolCardNums(payer.energyPayPool), cards, baseCost: cost.effectiveCost,
-      keywordGrants: my.keyword_grants, allMulti: payer.enaAllMulti, stripped: payer.enaMultiStripped,
-      colorlessOverrides: payer.colorlessOverrides, colorSubs: payer.colorSubs,
+      ...payerAffordFields(payer, my),
       // 《無》コストの許可色（`PR-K048`＝「《無》コストは白か赤か青でしか支払えない」）。
       colorlessPayableColors: colorlessPayableColorsOf(card.CardNum, effectsMap),
-      wholeSubstitutes: payer.wholeEnergySubstitutes,
     });
   const conditionOk = canUseArtsCondition(
     effectsMap.get(card.CardNum) ?? [], my, op, cardMap, card.CardNum, phase, isMyTurn, p.effectivePowers);

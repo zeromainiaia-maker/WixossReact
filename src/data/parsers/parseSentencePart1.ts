@@ -4624,6 +4624,8 @@ export function parseSentencePart1(t: string, cardNum?: string): EffectAction | 
           : grant;
       return withDeclaredColorGain(withCollectivePower({
         type: 'GRANT_KEYWORD', target: kwTarget, keyword: kwGrantName, duration: dur,
+        // 「得る」ではなく「持つ」＝「新たに得られない」で止まらない（公式FAQ `WX19-002`）。
+        ...(kwGrantName === 'マルチエナ' && t.includes('カードは【マルチエナ】を持つ') ? { holds: true } : {}),
         ...(nextTurnOwner ? { nextTurnOwner } : {}),
         ...(thisAndNextTurn ? { appliesThisTurn: true } : {}),
         ...(fieldCondition ? { fieldCondition } : {}),

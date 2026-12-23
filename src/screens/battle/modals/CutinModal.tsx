@@ -1,6 +1,6 @@
 // スペルカットインポップアップ（相手のスペル発動中：候補提示→コスト/エクシード選択→使用）。BattleScreen.tsx から Stage 1 で抽出。
 import { isSpellTargetDeclaration } from '../declaredModes';
-import { artsLikeCostKind } from '../artsUseGate';
+import { payerAffordFields, artsLikeCostKind } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import type { Dispatch, SetStateAction } from 'react';
 import { cardOf } from '../../../engine/effectExecutor';
@@ -66,7 +66,7 @@ interface CutinModalProps {
 }
 
 export function CutinModal(p: CutinModalProps) {
-  const { bs, user, my, op, isMyTurn, effectsMap, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myWholeEnergySubstitutes, activeCostMods, specificCardCostReductions, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked , myEnergyPayPool, myEnergyTrashSubInfo } = p.ctx;
+  const { myArtsPayerCtx, bs, user, my, op, isMyTurn, effectsMap, loading, battleCards, battleCardMap, myEnaAllMulti, myEnaMultiStripped, activeCostMods, specificCardCostReductions, myLrigNameAliases, myArtsThresholdReductions, isActionBlocked , myEnergyPayPool, } = p.ctx;
   const { pendingCutinCard, setPendingCutinCard, selectedCutinCost, setSelectedCutinCost, selectedCutinExceed, setSelectedCutinExceed, selectedCutinUnderTrash, setSelectedCutinUnderTrash, cutinBetAmount, setCutinBetAmount, cutinCandidates, handleCutinPass, handleCutinUse, handleResonaCutinSelect, toggleCutinCostCard, isEncore, setIsEncore } = p;
   // ベット宣言でコストが置換される札（WX17-019《青×0》/ WD20-007《緑×0》）の置換後コスト。
   const betReplacedCostOf = (card: { CardNum: string; CardName?: string; Cost: string }): string | null =>
@@ -199,24 +199,16 @@ export function CutinModal(p: CutinModalProps) {
                             const canAffordEnergy = isHandDiscard
                               ? true
                               : canAffordEnergyCostWithSubstitutes({
+                                  ...payerAffordFields(myArtsPayerCtx, my),
                                   poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards,
-                                  baseCost: costStr, extraCosts: extraArtsCosts, keywordGrants: my.keyword_grants,
-                                  allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
-                                  colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                                  extraColorMap: myEnergyExtraColors,
-                                  banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
+                                  baseCost: costStr, extraCosts: extraArtsCosts,
                                   colorlessPayableColors: colorlessPayableColorsOf(candidate.card.CardNum, effectsMap, myLrigCardCM?.Color),
-                                  wholeSubstitutes: myWholeEnergySubstitutes,
                                 })
                                 || (betCostCand !== null && canAffordEnergyCostWithSubstitutes({
+                                  ...payerAffordFields(myArtsPayerCtx, my),
                                   poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards,
                                   baseCost: `${betCostCand}${addColorless}`, extraCosts: extraArtsCosts,
-                                  keywordGrants: my.keyword_grants, allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap,
-                                  stripped: myEnaMultiStripped, colorlessOverrides: myColorlessOverrides,
-                                  colorSubs: myColorSubs, extraColorMap: myEnergyExtraColors,
-                                  banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
                                   colorlessPayableColors: colorlessPayableColorsOf(candidate.card.CardNum, effectsMap, myLrigCardCM?.Color),
-                                  wholeSubstitutes: myWholeEnergySubstitutes,
                                 }));
                             const canAfford = canAffordEnergy && canAffordExceedCand;
                             const exceedPart = exceedCostCand > 0 ? `エクシード${exceedCostCand}` : '';
@@ -305,14 +297,10 @@ export function CutinModal(p: CutinModalProps) {
               ) !== null);
               const isValid = underOkModal && exceedOkModal && (totalReq === 0 || isHandDiscardModal ||
                 isEnergyPaymentSelectionValid({
+                  ...payerAffordFields(myArtsPayerCtx, my),
                   selectedEnergyNums: selectedNums, cards: battleCards, baseCost: cutinCostStrModal,
-                  extraCosts: extraArtsCosts, keywordGrants: my.keyword_grants,
-                  allMulti: myEnaAllMulti, trashSubWilds: myEnergyTrashSubInfo.wildcardInstIds, trashSubColors: myEnergyTrashSubInfo.colorOverrideMap, stripped: myEnaMultiStripped,
-                  colorlessOverrides: myColorlessOverrides, colorSubs: myColorSubs,
-                  extraColorMap: myEnergyExtraColors,
-                  banColorlessPay: my.cannot_pay_colorless_this_attack_phase,
+                  extraCosts: extraArtsCosts,
                   colorlessPayableColors: colorlessPayableColorsOf(pendingCutinCard.card.CardNum, effectsMap, cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.Color),
-                  wholeSubstitutes: myWholeEnergySubstitutes,
                   requiredSelectionCount: totalReq,
                 }));
               return (

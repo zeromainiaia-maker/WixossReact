@@ -32,7 +32,11 @@ export function cardLimitCost(st: PlayerState, card: CardData | null | undefined
 /** そのシグニゾーンの消費（空・チアゾーン＝0＝チアゾーンのシグニはリミットを消費しない）。 */
 export function zoneLimitCost(st: PlayerState, zone: number, cardMap: Map<string, CardData>): number {
   const top = st.field.signi[zone]?.at(-1);
-  return top ? cardLimitCost(st, cardMap.get(top) ?? cardOf(cardMap, top)) : 0;
+  const card = top ? cardMap.get(top) ?? cardOf(cardMap, top) : undefined;
+  if (!top || !card) return 0;
+  // 「ターン終了時まで、レベルを±N」も数える（ルール処理＝`calcSigniLevels` と同じ数え方にそろえる）。
+  const delta = (st.temp_level_mods ?? []).filter(m => m.cardNum === top).reduce((s, m) => s + m.delta, 0);
+  return cardLimitCost(st, delta === 0 ? card : { ...card, Level: String(Math.max(0, (parseInt(card.Level ?? '0', 10) || 0) + delta)) });
 }
 
 /** 場のシグニのリミット消費の合計。 */

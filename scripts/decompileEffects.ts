@@ -2100,7 +2100,7 @@ function actionJa(a?: Action, effectType?: string): string {
       //   逆翻訳は**「トラッシュのシグニ1枚」＝自由選択**に読めていた。
       const trigSrcAF = a.targetsTriggerSource ? 'そのカード（トリガー元）' : '';
       const supAF = a.suppressOnPlay ? '。その【出】能力は発動しない' : '';
-      const abilitylessAF = a.abilitiesRemoved ? '能力を持たないシグニとして' : '';
+      const abilitylessAF = (a.ignoreRise ? '【ライズ】を無視して' : '') + (a.abilitiesRemoved ? '能力を持たないシグニとして' : '');
       const defaultPlacementAF = abilitylessAF
         ? `${abilitylessAF}${a.asDown ? 'ダウン状態で' : ''}`
         : (a.asDown ? 'ダウン状態で' : 'に');
@@ -2502,6 +2502,7 @@ function actionJa(a?: Action, effectType?: string): string {
         return `${a.target.owner === 'opponent' ? '対戦相手' : 'あなた'}は【${kw}】1つを得る${durJa}`;
       }
       // 🆕`notAbility`＝「〜されない」という制限（能力を得るのではない＝喪失・「新たに得られない」と無関係）。
+      if (a.holds) return `${targetJa(a.target)}は【${kw}】を持つ`;
       if (a.notAbility) return `${a.targetsTriggerSource ? 'それ（トリガー元シグニ）' : targetJa(a.target)}は${kw}（能力の付与ではない）${durJa}`;
       // thisCardOnly: このシグニ自身が持つキーワード（「このシグニは【X】を持つ」）
       if (a.target?.filter?.thisCardOnly) return `このシグニは【${kw}】を持つ${durJa}`;
@@ -4277,7 +4278,7 @@ function actionJa(a?: Action, effectType?: string): string {
       if (a.id === 'NEGATE_ATTACK_ON_TRIGGER') return 'そのアタックを無効にしてもよい';
       if (a.id === 'CHOOSE_SAME_OPTION_TWICE' || a.id === 'CHOOSE_SAME_OPTION_MULTIPLE') return '同じ選択肢を複数回選ぶ';
       if (a.id === 'INHERIT_OPP_LRIG_TYPE') return '対戦相手のセンタールリグのルリグタイプを得る';
-      if (a.id === 'MULTI_ZONE_ATTACK') return '複数のシグニゾーンに対してアタックできる（アタック範囲の特殊ルール）';
+      if (a.id === 'MULTI_ZONE_ATTACK') return a.value === 'forced' ? 'このシグニは正面に加えてその両隣のシグニゾーンにもアタックする' : 'このシグニは正面以外の対戦相手のシグニゾーンにもアタックできる';
       if (a.id === 'SET_ACCE_CHOICE') return '【アクセ】装着時に付与する能力を1つ選ぶ';
       if (a.id === 'GRANT_LEAVE_PLACE_PENDING') return 'シグニが場を離れたときに発動する配置能力を付与する（機構未実装・近似）';
       if (a.id === 'PLACE_LIMIT_UPPER') return 'あなたのルリグゾーンに【リミットアッパー】1つを置く';
@@ -6392,6 +6393,7 @@ function actionJa(a?: Action, effectType?: string): string {
         // 消費地点＝`BattleScreen`（エナ支払い・エナ数え上げの2地点）
         STRIP_OPP_ENA_MULTI_ENA: a.oppEnaMultiStrip?.effectImmunity
           ? '対戦相手のエナゾーンにあるカードは【マルチエナ】を失い、対戦相手の効果を受けない'
+          : a.oppEnaMultiStrip?.noNewGrant ? '対戦相手のエナゾーンにあるカードは【マルチエナ】を失い、新たに得られない'
           : '対戦相手のエナゾーンにあるカードは【マルチエナ】を失う',
         // 消費地点＝`execUtils`（トラッシュのカードの能力・効果耐性の判定）
         TRASH_ABILITY_LOSS_AND_IMMUNITY: '対戦相手のトラッシュとルリグトラッシュにあるカードは能力を失い、効果を受けない',

@@ -1,6 +1,7 @@
 import { acceCardsAt, cloneAcceSlots } from '../../utils/acce';
 import { CHEER_ZONE, cheerCardOf } from '../../engine/cheerZone';
-import type { CardData, PlayerState } from '../../types';
+import type { BattleStateRow, CardData, PlayerState } from '../../types';
+import { isReadyToResolve } from '../../engine/effectStack';
 import type { CardEffect } from '../../types/effects';
 import { applyTimedBaseLevelOverrides, calcContinuousBlockedActions, calcSigniLevels, gainedRestrictionsFromUnder } from '../../engine/effectEngine';
 import { resonaLeaveDestination } from '../../engine/resonaZone';
@@ -50,6 +51,26 @@ export interface LimitExcessPlan {
 /** ルール処理で落とすものが何も無い盤面か。 */
 export const isLimitSettled = (plan: LimitExcessPlan): boolean =>
   plan.levelOverZones.length === 0 && plan.forbiddenZones.length === 0 && plan.excess <= 0 && plan.countExcess <= 0;
+
+/**
+ * 🆕2026-12-23＝**誘発した【自】より先に、超過のルール処理をする**（公式FAQ `WX07-006`＝《白羅星　サタン》が場に出たら
+ * まず2体になるようにトラッシュに置き、そのあと《博愛の使者　サシェ・プレンヌ》の【自】が発動する）。
+ * 🔴旧＝スタックが空になるまで待っていた＝【自】で1体戻してから数えたので、減らずに済んでいた。
+ * 戻り値＝スタックの次の1件を解決する前に、どちらかの場を片付ける必要があるか。
+ * ⚠順番選びの途中・対話の途中・スペルやチェックゾーンの処理中は効果の途中なので待つ。
+ */
+export function limitRuleBeforeStack(
+  bs: BattleStateRow, cardMap: Map<string, CardData>, effectsMap: Map<string, CardEffect[]>,
+  settledLevels: { host_state?: ReadonlyMap<string, number>; guest_state?: ReadonlyMap<string, number> },
+): boolean {
+  const stack = bs.effect_stack;
+  if (!stack || !isReadyToResolve(stack) || stack.queue.length === 0) return false;
+  if (bs.global_phase !== 'PLAYING' || bs.pending_effect || bs.pending_spell || cardMap.size === 0) return false;
+  if (bs.host_state.field?.check || bs.guest_state.field?.check) return false;
+  const hostTurn = bs.active_user_id === bs.host_id;
+  return !isLimitSettled(planLimitExcess({ owner: bs.host_state, opponent: bs.guest_state, cardMap, effectsMap, isOwnerTurn: hostTurn, prevLevels: settledLevels.host_state }))
+    || !isLimitSettled(planLimitExcess({ owner: bs.guest_state, opponent: bs.host_state, cardMap, effectsMap, isOwnerTurn: !hostTurn, prevLevels: settledLevels.guest_state }));
+}
 
 /** 次のチェックの `prevLevels`＝この盤面のシグニ（instanceId）→ レベル。 */
 export const settledLevelsOf = (plan: LimitExcessPlan, owner: PlayerState): Map<string, number> =>
@@ -298,6 +319,12 @@ export function planRestrictionLoss(
   cardMap: Map<string, CardData>,
   effectsMap: Map<string, CardEffect[]>,
   prev?: ReadonlyMap<string, boolean>,
+  /**
+   * いまのレベル（シグニゾーン → 実効レベル＝`planLimitExcess().levels`）。
+   * 🔴2026-12-23（公式FAQ `WX14-003`）＝「レベル５のシグニの限定条件を無視」で出したシグニのレベルが下がったら、限定条件に合わない
+   *   ＝ルール処理でトラッシュ。旧＝印刷のレベルで見ていたので残っていた。
+   */
+  levels?: ReadonlyMap<number, number>,
 ): { zones: number[]; now: Map<string, boolean> } {
   const now = new Map<string, boolean>();
   const center = owner.field.lrig.at(-1);
@@ -306,8 +333,10 @@ export function planRestrictionLoss(
   const zones: number[] = [];
   const judge = (stack: readonly string[], zone: number) => {
     const top = stack[stack.length - 1];
-    const card = cardMap.get(top) ?? cardMap.get(baseNum(top));
-    if (!card) return;
+    const printed = cardMap.get(top) ?? cardMap.get(baseNum(top));
+    if (!printed) return;
+    const level = levels?.get(zone);
+    const card = level === undefined ? printed : { ...printed, Level: String(level) };
     const ignore = hasIgnoreLrigRestriction(owner, effectsMap, 'signi', card)
       || declaredSigniOverride(owner, card.CardName).ignoreRestriction;
     const ownOk = meetsRestriction(card.Restriction, lrigClass, ignore);

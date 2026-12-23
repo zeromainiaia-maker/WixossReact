@@ -1,3 +1,4 @@
+import { usageIdOf, usedCount } from '../../engine/usageKey';
 import type { PlayerState, StackEntry } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { grantedStoreWatchers } from '../../engine/grantedStore';
@@ -25,7 +26,7 @@ export function reserveGrantedAutoUsage(
 ): boolean {
   if (effect.usageLimit !== 'once_per_turn' && effect.usageLimit !== 'twice_per_turn') return true;
   const max = effect.usageLimit === 'once_per_turn' ? 1 : 2;
-  const used = (state.actions_done ?? []).filter(id => id === effect.effectId).length
+  const used = usedCount(state.actions_done, effect)
     + reservedIds.filter(id => id === effect.effectId).length;
   if (used >= max) return false;
   reservedIds.push(effect.effectId);
@@ -49,10 +50,10 @@ export function collectAttackingLrigGrantedAutos(
   for (const effect of grantedStoreWatchers(state, 'ON_ATTACK_LRIG', ['self', 'any_ally', 'any']).map(w => w.effect)) {
     if (effect.usageLimit === 'once_per_turn' || effect.usageLimit === 'twice_per_turn') {
       const max = effect.usageLimit === 'once_per_turn' ? 1 : 2;
-      const consumed = (state.actions_done ?? []).filter(id => id === effect.effectId).length
-        + usedIds.filter(id => id === effect.effectId).length;
+      const consumed = usedCount(state.actions_done, effect)
+        + usedCount(usedIds, effect);
       if (consumed >= max) continue;
-      usedIds.push(effect.effectId);
+      usedIds.push(usageIdOf(effect));
     }
     triggered.push(effect);
     entries.push({

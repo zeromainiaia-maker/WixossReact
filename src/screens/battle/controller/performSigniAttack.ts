@@ -14,6 +14,7 @@ import {CPU_PLAYER_ID, InstanceMap, generateUUID} from '../battleUtils';
 import {reduceBattle} from '../controller/battleController';
 import {signiAttackBanHandDiscardCost} from '../signiAttackBan';
 import {canSigniAttack, signiAttackColorlessCost} from '../signiAttackGate';
+import {additionalAttackZones} from '../nonFrontAttack';
 import type {PerformCtx} from './performCtx';
 
 /**
@@ -80,6 +81,8 @@ export const performSigniAttack = async (zoneIndex: number, p: {
   attackerId: string; defenderId: string;
   attackerKey: 'host_state' | 'guest_state';
   targetOpZone?: number; // 【側面アタック】: 正面(2-zoneIndex)ではなく指定した相手シグニゾーンを攻撃。シグニ無ければ何も起きない・ライフダメージなし
+  /** 正面に加えてもう1つアタックする隣のゾーン（`WD20-009`・選ばないなら渡さない）。両隣すべて（`WXK04-070`）は渡さなくても付く。 */
+  extraOpZone?: number;
   attackFieldTrashZones?: number[];
   attackFieldTrashAlreadyPaid?: boolean;
   /** 「手札をN枚捨てないかぎりアタックできない」の支払い（手札 index・§6.4 O-3）。 */
@@ -93,7 +96,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
    */
   regrantLayerAbilities?: boolean;
   /** 🆕§5.7 `S-5c` 第2段＝無効化の回避UI（画面のみ。CPU・ヘッドレスは渡さない＝元の条件と同じ）。 */
-  openNegateEscape?: (a: { zoneIndex: number; targetOpZone?: number; cardNum: string; count: number;
+  openNegateEscape?: (a: { zoneIndex: number; targetOpZone?: number; extraOpZone?: number; cardNum: string; count: number;
     attackFieldTrashAlreadyPaid?: boolean; attackHandDiscardAlreadyPaid?: boolean }) => void;
   /** 上の選択の結果（再入時に渡す）。`discard`＝手札を捨てた（`attacker` は捨てた後の盤面）／`accept`＝無効を受け入れた。 */
   negateEscape?: NegateEscapeChoice;
@@ -118,6 +121,12 @@ export const performSigniAttack = async (zoneIndex: number, p: {
       effectsMap: ctx.effectsMap, cardMap: ctx.cardMap, turnPhase: ctx.bs.turn_phase,
       fieldTrashCostAlreadyPaid: p.attackFieldTrashAlreadyPaid,
     })) return;
+
+    // 正面に加えてアタックするゾーンは**宣言のとき**に決まる（公式FAQ `WD20-009`）。
+    const additional = p.targetOpZone === undefined
+      ? additionalAttackZones(zoneIndex, myTopNum, { my, op, effectsMap: ctx.effectsMap, cardMap: ctx.cardMap }) : { kind: null, zones: [] };
+    const extraOpZones = additional.kind === 'forced' ? additional.zones
+      : additional.zones.filter(z => z === p.extraOpZone);
 
     // 解除コストつきアタック制限：人間はモーダルで選んだゾーン、CPUは左から決定論的に選ぶ。
     let attackFieldTrashTriggerEntries: StackEntry[] = [];
@@ -211,7 +220,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
     const escapeCount = negation.escapeDiscard;
     if (escapeCount && my.hand.length >= escapeCount && attackerId === ctx.userId && p.openNegateEscape) {
       // ⚠解除コストは**この時点で支払い済み**（上のブロック）＝再入時に二重請求しない。
-      p.openNegateEscape?.({ zoneIndex, targetOpZone: p.targetOpZone, cardNum: myTopNum, count: escapeCount, attackFieldTrashAlreadyPaid: true, attackHandDiscardAlreadyPaid: true });
+      p.openNegateEscape?.({ zoneIndex, targetOpZone: p.targetOpZone, extraOpZone: p.extraOpZone, cardNum: myTopNum, count: escapeCount, attackFieldTrashAlreadyPaid: true, attackHandDiscardAlreadyPaid: true });
       const paymentStack = attackFieldTrashTriggerEntries.length > 0
         ? (ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, attackFieldTrashTriggerEntries) : initStack(ctx.bs.active_user_id ?? attackerId, attackFieldTrashTriggerEntries))
         : undefined;
@@ -242,7 +251,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
     const attackEntries = pureCollectAttackerSelfTriggers(
       // 🆕最後の引数＝「正面以外のシグニゾーンにアタックしたか」（2026-08-31 続き749・`WXEX2-71-E1`）。
       //   `isSideAttack` は上（:8826）で `p.targetOpZone !== undefined`＝【側面アタック】として既に立っている。
-      atkTrigCtx, newMyState, newOpState, myTopNum, attackerId, atkSelfPowers, isSideAttack,
+      atkTrigCtx, newMyState, newOpState, myTopNum, attackerId, atkSelfPowers, isSideAttack || extraOpZones.length > 0,
     );
 
     // 🆕INSTALL_DELAYED_TRIGGER（§5.3 2026-08-27 Sheet1 B11）＝**攻撃側**に設置された
@@ -253,7 +262,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
     attackEntries.push(...pureCollectAttackerSelfDelayedTriggers(ctx.trigCtx(), attackerId, newMyState, myTopNum));
 
     // any_ally scope: 味方フィールドの他シグニが持つON_ATTACK_SIGNIへの応答（例: WX01-029）
-    const allyAttackRes = pureCollectFieldTriggers(ctx.trigCtx(), 'ON_ATTACK_SIGNI', myTopNum, newMyState, newOpState, attackerId, { sideAttack: isSideAttack });
+    const allyAttackRes = pureCollectFieldTriggers(ctx.trigCtx(), 'ON_ATTACK_SIGNI', myTopNum, newMyState, newOpState, attackerId, { sideAttack: isSideAttack || extraOpZones.length > 0 });
     const allyAttackEntries = allyAttackRes.entries;
     // usageLimit（《ターン1回/2回》）消費を actions_done へ永続化（attacker=myState / defender=opState）
     const atkUsedMine = attackerIsHost ? allyAttackRes.usedHostIds : allyAttackRes.usedGuestIds;
@@ -264,7 +273,8 @@ export const performSigniAttack = async (zoneIndex: number, p: {
 
     // ON_ATTACK_SIGNIトリガー（防御側：相手シグニがアタックしたとき発動するAUTO効果）
     // ⚠チアゾーンには**正面が無い**＝「このシグニの正面のシグニがアタックしたとき」も「アタッカーの正面へ移動」も起きない（-1）。
-    const opFrontZoneIdx = isCheerAttack ? -1 : (p.targetOpZone ?? (2 - zoneIndex)); // 側面アタックは攻撃先＝指定ゾーン
+    const opFrontZoneIdx = isCheerAttack ? -1 : 2 - zoneIndex;
+    // 🔴2026-12-23＝正面以外へのアタックでも「正面のシグニ」は**向かい合うゾーン**で決まる（公式FAQ `WX15-037`＝正面のトラップは横へのアタックでも発動できる）。旧＝攻撃先のゾーンを正面とみなしていた。
     const opAtkedEntries: StackEntry[] = [];
     const opPlayerId = defenderId;
     newOpState.field.signi.forEach((opSigniStack, ozi) => {
@@ -396,7 +406,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
       // 🆕2026-10-24＝自分のアタックで誘発した【自】の《ターン1回／2回》も消費する（`attackerSelfUsedIds`）。
       ...(atkUsedMine.length > 0 || atkDownUsedMine.length > 0 || attackSelfUsed.length > 0
         ? { actions_done: [...(newMyState.actions_done ?? []), ...atkUsedMine, ...atkDownUsedMine, ...attackSelfUsed] } : {}),
-      pending_signi_battle: { zoneIndex, ...(isSideAttack ? { targetOpZone: p.targetOpZone } : {}) },
+      pending_signi_battle: { zoneIndex, ...(isSideAttack ? { targetOpZone: p.targetOpZone } : {}), ...(extraOpZones.length > 0 ? { extraOpZones } : {}) },
     };
 
     const allAttackTriggers = [...attackFieldTrashTriggerEntries, ...attackEntries, ...allyAttackEntries, ...opAtkedEntries, ...atkDownRes.entries];

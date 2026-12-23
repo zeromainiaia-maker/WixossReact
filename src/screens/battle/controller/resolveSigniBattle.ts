@@ -1,6 +1,8 @@
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝シグニアタックのバトル解決（`resolvePendingSigniBattleFor`・1,588行）を
 //   `BattleScreen` から**逐語で移設**し、材料と I/O を `PerformCtx` で注入にした（人間・CPU 共用）。
 // ⚠可否の判定はここに書かない。⚠`loading` の確認は画面のラッパ。
+import { usageIdOf, usedCount } from '../../../engine/usageKey';
+import { energyAddedIo } from './energyAddedCommit';
 import { clearSigniMarks } from '../../../engine/signiZoneMove';
 import { damageDefenseAskOptions, oppEffectDamagePrevented, resolveDamageDefense } from '../effectDamage';
 import { quotedNames } from '../../../engine/movedNamesLog';
@@ -31,7 +33,7 @@ import {recordEnergyPlacements} from '../../../engine/energyPlacement';
 import {consumeBattleBanishDelayedTriggers} from '../delayedTrigger';
 import type {PerformCtx} from './performCtx';
 import {reduceBattle} from './battleController';
-import {resonaLeaveDestination} from '../../../engine/resonaZone';
+import {enforceResonaZoneRule, resonaLeaveDestination} from '../../../engine/resonaZone';
 import {getSigniAttackKeywordState} from '../signiAttackKeywords';
 import {signiCannotDealDamageToOpponent} from '../signiDamageGate';
 import {sideAttackEmptyZoneDealsDamage} from '../sideAttackDamage';
@@ -52,7 +54,7 @@ export async function resolvePendingSigniBattleFor(
   // ── 注入された材料を**画面と同じ名前**で取り出す（下の本体は画面から逐語で移設＝名前を変えない）──
   const { bs, cardMap: battleCardMap, effectsMap, effectivePowers } = c;
   const user = { id: c.userId };
-  const persist = { commit: c.io.commit };
+  const persist = { commit: energyAddedIo(c.io, c.bs, c.trigCtx).commit };
   const appendBattleLogs = c.io.appendLogs;
   const setLoading = c.io.setLoading;
   const mkTrigCtx = c.trigCtx;
@@ -263,9 +265,11 @@ export async function resolvePendingSigniBattleFor(
     try {
       // 🆕§5.3 `O-538` 段階4＝チアゾーン（`CHEER_ZONE`）からのアタックも同じ解決（攻撃先は必ず `targetOpZone`）。
       const myTopNum = (signiStackAt(myS, zoneIndex) ?? []).at(-1);
+      const held = myS.pending_signi_battle.heldTriggers ?? [];
       if (!myTopNum) {
         await persist.commit(reduceBattle(bs, {
           type: 'WRITE_STATE', myKey, myState: { ...myS, pending_signi_battle: undefined, cancel_current_signi_attack: undefined, signi_attack_cancelled_by_own: undefined, no_damage_current_signi_attack: undefined },
+          ...(held.length > 0 ? { effectStack: bs.effect_stack ? pushToStack(bs.effect_stack, held) : initStack(bs.active_user_id ?? attackerId, held) } : {}),
         }));
         return;
       }
@@ -1370,84 +1374,11 @@ export async function resolvePendingSigniBattleFor(
         }
       }
 
-      // MULTI_ZONE_ATTACK: 正面以外のゾーンにも追加バトル
-      // 「アタックする」（強制）か「アタックできる」（任意）かをテキストで判定
-      const mzaEffect = (effectsMap.get(myTopNum) ?? []).find(e =>
-        e.effectType === 'CONTINUOUS' && e.action.type === 'STUB' && (e.action as import('../../../types/effects').StubAction).id === 'MULTI_ZONE_ATTACK'
-        // activeCondition（例: 血晶武装状態であるかぎり）を満たす場合のみ有効
-        && (!acAll(e) || checkActiveCondition(acAll(e)!, newMyState, newOpState, true, battleCardMap, myTopNum))
-      );
-      // Quoted abilities granted by an activated effect cannot become entries in
-      // effectsMap at runtime. GRANT_KEYWORD stores the equivalent capability here.
-      const hasGrantedMZA = (dynamicKeywords.my[myTopNum] ?? []).includes('正面以外追加アタック')
-        || (newMyState.keyword_grants?.[myTopNum] ?? []).includes('正面以外追加アタック');
-      // ⚠チアゾーンには正面が無い＝「正面以外／正面の隣にも追加アタック」はシグニゾーンからのアタックだけ。
-      if ((mzaEffect || hasGrantedMZA) && !isCheerAttack) {
-        const myCardDataMZA = battleCardMap.get(myTopNum);
-        const myTxtMZA = (myCardDataMZA?.EffectText ?? '') + ' ' + (myCardDataMZA?.BurstText ?? '');
-        // 「アタックする」= 強制、「アタックできる」= 任意（デフォルト任意）
-        const isForcedMZA = myTxtMZA.includes('シグニゾーンにもアタックする') && !myTxtMZA.includes('アタックできる');
-        const myPowerMZA = effectivePowers.get(myTopNum) ?? parsePowerVal(myCardDataMZA?.Power);
-        for (let zi = 0; zi < 3; zi++) {
-          if (zi === zoneIndex) continue; // 正面は既に処理済み
-          const oppZiMZA = 2 - zi;
-          const oppStackMZA = newOpState.field.signi[oppZiMZA] ?? [];
-          const oppTopMZA = oppStackMZA.at(-1);
-          if (!oppTopMZA) continue; // 相手シグニなし（空ゾーン）はダメージなしスキップ
-          const oppPowerMZA = effectivePowers.get(oppTopMZA) ?? parsePowerVal(battleCardMap.get(oppTopMZA)?.Power);
-          // 「アタックできる」（任意）の場合: バトル判定はするが自動的に負けもあり得る
-          // ゲーム上は「アタックを宣言するかどうか」を選択すべきだが、現状は自動適用
-          // 「アタックする」（強制）の場合 or 自動でバトル判定
-          if (isForcedMZA || myPowerMZA >= oppPowerMZA) {
-            if (myPowerMZA >= oppPowerMZA) {
-              // バニッシュ（追加ゾーンなのでダメージなし）
-              // 🆕§5.3 `O-321` 第275＝バトルバニッシュ（追加ゾーン）＝`cause:'rule'`。
-              // 🔴2026-10-21＝場を離れる処理は共通の1本（`removeFromField`）＝下のカード・【チャーム】【アクセ】はトラッシュ、エナへ行くのはバニッシュされたシグニだけ。
-              //   旧＝重なり全体をエナへ置き、付いていた札は浮いて残った。
-              const leftMZA = removeFromField(oppTopMZA, newOpState);
-              newOpState = divertRestrictedEnergyPlacements(leftMZA,
-                recordEnergyPlacements({ ...leftMZA, energy: [...leftMZA.energy, oppTopMZA] }, [oppTopMZA], 'rule'), newMyState, effectsMap, battleCardMap).state;
-              appendBattleLogs([`${myCardName}が${battleCardMap.get(oppTopMZA)?.CardName ?? oppTopMZA}をバニッシュ（追加ゾーン・ダメージなし）`]);
-            } else {
-              appendBattleLogs([`${myCardName}（${myPowerMZA}）vs ${battleCardMap.get(oppTopMZA)?.CardName ?? oppTopMZA}（${oppPowerMZA}）：追加ゾーンバトル負け`]);
-            }
-          }
-        }
-      }
-
-      // ADJACENT_ZONE_ATTACK / 正面隣追加アタック:
-      // 条件成立時、正面に加えて隣ゾーン1つにも追加バトル（WD20-009・WX15-094〜096等）
-      const azaEffect = (effectsMap.get(myTopNum) ?? []).find(e =>
-        e.effectType === 'CONTINUOUS' && e.action.type === 'STUB' &&
-        (e.action as import('../../../types/effects').StubAction).id === 'ADJACENT_ZONE_ATTACK' &&
-        checkActiveCondition(acAll(e)!, myS, newOpState, true, battleCardMap, myTopNum),
-      );
-      const hasGrantedAZA = (dynamicKeywords.my[myTopNum] ?? []).includes('正面隣追加アタック')
-        || (newMyState.keyword_grants?.[myTopNum] ?? []).includes('正面隣追加アタック');
-      if ((azaEffect || hasGrantedAZA) && !isCheerAttack) {
-        const myPowerAZA = effectivePowers.get(myTopNum) ?? (parseInt(battleCardMap.get(myTopNum)?.Power ?? '0') || 0);
-        const adjZones = [zoneIndex - 1, zoneIndex + 1].filter(zi => zi >= 0 && zi < 3);
-        let bestAZAZi = -1;
-        let bestAZAPower = Infinity;
-        for (const zi of adjZones) {
-          const oppZiAdj = 2 - zi;
-          const oppTopAdj = newOpState.field.signi[oppZiAdj]?.at(-1);
-          if (!oppTopAdj) continue;
-          const oppPowerAdj = effectivePowers.get(oppTopAdj) ?? (parseInt(battleCardMap.get(oppTopAdj)?.Power ?? '0') || 0);
-          if (oppPowerAdj < bestAZAPower) { bestAZAPower = oppPowerAdj; bestAZAZi = zi; }
-        }
-        if (bestAZAZi >= 0 && myPowerAZA >= bestAZAPower) {
-          const oppZiAZA = 2 - bestAZAZi;
-          const oppStackAZA = [...(newOpState.field.signi[oppZiAZA] ?? [])];
-          const oppTopAZA = oppStackAZA.at(-1)!;
-          // 🆕§5.3 `O-321` 第275＝バトルバニッシュ（隣ゾーン追加バトル）＝`cause:'rule'`。
-          // 🔴2026-10-21＝追加ゾーンのバトルと同じく共通の1本（`removeFromField`）＝下のカード・付いていた札はトラッシュ、エナへはシグニだけ。
-          const leftAZA = removeFromField(oppTopAZA, newOpState);
-          newOpState = divertRestrictedEnergyPlacements(leftAZA,
-            recordEnergyPlacements({ ...leftAZA, energy: [...leftAZA.energy, oppTopAZA] }, [oppTopAZA], 'rule'), newMyState, effectsMap, battleCardMap).state;
-          appendBattleLogs([`${myCardName}が${battleCardMap.get(oppTopAZA)?.CardName ?? oppTopAZA}をバニッシュ（英知=10隣ゾーン追加バトル）`]);
-        }
-      }
+      // 正面に加えてアタックしているゾーン（`WXK04-070`・`WD20-009`）が残っていれば、最後に同じ解決へもう一度渡す（下の commit）。
+      // 🔴2026-12-23＝旧はここで「勝てるなら場から外す」だけを直書きしていた＝バニッシュされない・置換・【ランサー】・「バニッシュされたとき」が効かず、
+      //   「アタックできる」（行き先を選ぶ）カードも正面と同時に自動でバトルしていた。
+      const restOpZones = (myS.pending_signi_battle.extraOpZones ?? []).filter(z => !!newOpState.field.signi[z]?.length || sideAttackEmptyZoneDealsDamage(myS, myTopNum, battleCardMap));
+      const moreBattles = restOpZones.length > 0 && signiStackAt(newMyState, zoneIndex)?.at(-1) === myTopNum;
 
       // ヘブンヘブン判定: アタッカーダウン後にクロスしている組がダウン状態か確認
       // Phase 2では my はすでにシグニダウン済みのため my をそのまま使用
@@ -1458,12 +1389,12 @@ export async function resolvePendingSigniBattleFor(
         if (!triggerGateOk(mkTrigCtx(), e, myS, newOpState, attackerId, num)) return false;
         const max = e.usageLimit === 'once_per_turn' ? 1 : e.usageLimit === 'twice_per_turn' ? 2 : Infinity;
         if (max === Infinity) return true;
-        if ([...(newMyState.actions_done ?? []), ...heavenUsed].filter(id => id === e.effectId).length >= max) return false;
-        heavenUsed.push(e.effectId);
+        if (usedCount([...(newMyState.actions_done ?? []), ...heavenUsed], e) >= max) return false;
+        heavenUsed.push(usageIdOf(e));
         return true;
       };
       const attackerCard = battleCardMap.get(myTopNum);
-      if (cardHasCrossIcon(attackerCard)) {
+      if (cardHasCrossIcon(attackerCard) && !moreBattles) {
         const stateAfterDown: PlayerState = myS;
         // 🔴2026-12-21（公式FAQ `WX25-P1-054`）＝《ヘブン》するのは**アタックしたシグニとクロスしている組**がダウンしたとき。
         //   旧＝場のクロス状態のシグニ全部のダウンを求めていた＝《コック》《ヘッケラ》《セイデル》が並ぶと、2体目のアタックでヘブンしなかった。
@@ -1548,8 +1479,8 @@ export async function resolvePendingSigniBattleFor(
       //   `facedown_revealed_just` を**収集時に**読むので、後ろに置くと発火しない。
       // ⚠バトル解決は `removeFromField` を通らず `field` を手で組み直す＝ここで拾わないと
       //   付いたカードが場からも手札からも消える（2026-08-26 実機検証で実測）。
-      newMyState = sweepFacedownAttached(newMyState);
-      newOpState = sweepFacedownAttached(newOpState);
+      newMyState = enforceResonaZoneRule(sweepFacedownAttached(newMyState), battleCardMap, effectsMap);
+      newOpState = enforceResonaZoneRule(sweepFacedownAttached(newOpState), battleCardMap, effectsMap);
 
       // ON_BANISH トリガー（バニッシュされた相手シグニ + フィールドトリガー）
       const newHostState  = attackerIsHost ? newMyState : newOpState;
@@ -1655,15 +1586,15 @@ export async function resolvePendingSigniBattleFor(
               if (!matchesFilter(cardOf(battleCardMap, banishedOpCardNum), bfBB)) continue;
               if (banishedZoneIdxBB < 0 || !matchesStateFilter(opS, banishedZoneIdxBB, bfBB, battleCardMap)) continue;
             }
-            // banishedNotFront: 被バニッシュシグニがアタッカーの正面ゾーン（opZoneIndex＝本バトルの対象ゾーン。
-            // 犠牲/リダイレクトで実際の対象ゾーンが変わった場合も同じ opZoneIndex を正面として扱う）と
-            // 一致する場合は発火しない（WX17-032「正面以外のシグニをバニッシュしたとき」）。
-            if (eff.triggerCondition?.banishedNotFront && banishedZoneIdxBB === opZoneIndex) continue;
+            // banishedNotFront: 被バニッシュシグニがアタッカーの正面（向かい合うゾーン）にいたら発火しない。
+            //   🔴2026-12-23＝旧は「バトルした相手のゾーン」を正面とみなしていた＝正面以外にアタックしても発火しなかった。
+            //   （WX17-032「正面以外のシグニをバニッシュしたとき」）。
+            if (eff.triggerCondition?.banishedNotFront && banishedZoneIdxBB === 2 - zoneIndex) continue;
             // 🔴2026-12-14＝ターン・【絆自】（`WX25-CP1-040-E3`）・英知（`WX17-046-E2`）・発動条件。旧＝発動条件しか見ていなかった。
             if (!triggerGateOk(mkTrigCtx(), eff, newMyState, newOpState, attackerId, topNumBB)) continue;
             // condition を持つAUTOは条件を満たす場合のみ収集（例: WXK04-044 血晶武装中のみアップ）
             if (condAll(eff) && !evalUseCondition(condAll(eff)!, newMyState, newOpState, battleCardMap, topNumBB, bs.turn_phase, effectivePowers)) continue;
-            if (eff.usageLimit === 'once_per_turn') usedIdsBB.push(eff.effectId);
+            if (eff.usageLimit === 'once_per_turn') usedIdsBB.push(usageIdOf(eff));
             battleBanishEntries.push({
               id: generateUUID(),
               playerId: attackerId,
@@ -1805,8 +1736,8 @@ export async function resolvePendingSigniBattleFor(
             if (condHasBattle(eff.condition, 'IS_OPPONENT_TURN') && isControllerTurnPlayer) continue;
             // condition を持つAUTOは発動条件を満たす場合のみ収集（「このターンに手札を2枚以上捨てていたかぎり…を得る」等の付与AUTO）
             if (condAll(eff) && !evalUseCondition(condAll(eff)!, ownerSt, otherSt, battleCardMap, cardNum, bs.turn_phase, effectivePowers)) continue;
-            if (eff.usageLimit === 'once_per_turn' && (doneIds?.includes(eff.effectId) || used.includes(eff.effectId))) continue;
-            if (eff.usageLimit === 'once_per_turn') used.push(eff.effectId);
+            if (eff.usageLimit === 'once_per_turn' && (usedCount(doneIds, eff) > 0 || usedCount(used, eff) > 0)) continue;
+            if (eff.usageLimit === 'once_per_turn') used.push(usageIdOf(eff));
             signiBattleEntries.push({
               id: generateUUID(),
               playerId,
@@ -1917,7 +1848,7 @@ export async function resolvePendingSigniBattleFor(
       // 解決し終えたここが終了点で、`dealtSigniDamage` が確定しているので「ダメージが与えられていない場合」を判定できる。
       // ⚠アタッカーが場を離れている場合は collector 側の effectsMap 走査に載らない＝自然に発火しない。
       const attackEndEntries: StackEntry[] = [];
-      {
+      if (!moreBattles) {
         // 🆕§5.3 `O-181` 軸(b)＝「アタックによってライフクロスを1枚以上クラッシュしたとき」の判定材料。
         //   ⚠**この差分は「このアタックで実際に減った枚数」**（上の `crashTotalEntries` と同じ数え方）。
         const crashedLifeThisAttack = opS.life_cloth.length > finalOpState.life_cloth.length;
@@ -1939,7 +1870,17 @@ export async function resolvePendingSigniBattleFor(
       }
 
       // Phase 2のトリガー（ON_BANISHなど。ON_ATTACK_SIGNIはPhase 1で処理済み）
-      const allTriggers = [...banishEntries, ...battleBanishEntries, ...trashEntriesSA, ...leaveEntriesSA, ...heavenEntries, ...signiBattleEntries, ...damageEntries, ...charmEntries, ...crashTotalEntries, ...attackEndEntries];
+      const allTriggers = [...(myS.pending_signi_battle.heldTriggers ?? []), ...banishEntries, ...battleBanishEntries, ...trashEntriesSA, ...leaveEntriesSA, ...heavenEntries, ...signiBattleEntries, ...damageEntries, ...charmEntries, ...crashTotalEntries, ...attackEndEntries];
+      if (moreBattles) {
+        const [nextZone, ...restZones] = restOpZones;
+        finalMyState = {
+          ...finalMyState,
+          no_damage_current_signi_attack: myS.no_damage_current_signi_attack,
+          pending_signi_battle: { zoneIndex, targetOpZone: nextZone, ...(restZones.length > 0 ? { extraOpZones: restZones } : {}), ...(allTriggers.length > 0 ? { heldTriggers: allTriggers } : {}) },
+        };
+        await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey, myState: finalMyState, opp: { key: opKey, state: finalOpState } }));
+        return;
+      }
       if (allTriggers.length > 0) {
         const turnPlayerId = bs.active_user_id ?? attackerId;
         const existingStack = bs.effect_stack ?? null;

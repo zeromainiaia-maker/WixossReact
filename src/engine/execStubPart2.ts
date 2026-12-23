@@ -1,3 +1,8 @@
+import { usageIdOf, usedCount } from './usageKey';
+import { resetUsageForNewLrig } from './grantedStore';
+import { askEffectUsePayment, canUseByEffect, cannotUseByEffect } from './effectUseGate';
+import { oppZoneMoveBlocked } from './execUtils';
+import { askRevealPlusOneStub, revealTwoByDeclaredLevel } from './revealPlusOne';
 import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import type { PlayerState, TargetScope, SigniZoneBlock, CardData } from '../types';
 import { fieldSigniStacks, isZoneFrozen, placeUnderFieldSigni } from './cheerZoneView';
@@ -18,7 +23,6 @@ import {
   resolveTokenBase,
   isOwnTrashMoveLocked,
   matchesFilter,
-  canPayOptionalCost,
   hasNoAbility,
   designatedZones,
   resolveHandCardPick,
@@ -31,7 +35,7 @@ import { lrigDeckCardsOf } from './resonaZone';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
 import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedState';
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
-import { applyCostScalingTerms, costScalingOf, parseGrowCost } from '../screens/battle/costs';
+import { applyCostScalingTerms, costScalingOf } from '../screens/battle/costs';
 // 🆕§5.3 `O-350`＝`USE_OWN_LRIG_ABILITY_FREE` の候補に**付与されたエクシード能力**を含めるための funnel。
 import { collectGrantedLrigEffects } from '../screens/battle/lrigActivateGate';
 import { withNonAbilityKeywords } from './abilityStamps';
@@ -93,13 +97,11 @@ function trapIconSuppressed(ctx: ExecCtx): boolean {
 }
 
 /** カード自身の「使用コストは…につき増える／減る」（`costScaling`）を足し引きした後のコスト文字列（項が無い・読めなければ `base` のまま）。 */
-function selfScaledCost(base: string, cardNum: string, ctx: ExecCtx): string {
-  const terms = costScalingOf(cardNum, new Map([[getCardNum(cardNum), liveEffectsOf(ctx, cardNum)]]));
+function selfScaledCost(base: string, cardNum: string, ctx: ExecCtx, direction: 'increase' | 'decrease'): string {
+  // 増えるぶんは `askEffectUsePayment` が足す（印刷コストを払う経路はここで減るぶんだけを引く）。
+  const terms = costScalingOf(cardNum, new Map([[getCardNum(cardNum), liveEffectsOf(ctx, cardNum)]]))?.filter(t => t.direction === direction);
   return terms ? applyCostScalingTerms(base, terms, ctx.ownerState, ctx.otherState, ctx.cardMap, ctx.effectsMap) ?? base : base;
 }
-
-/** コスト文字列 → 1枚ずつの色の配列。 */
-const colorSlotsOf = (cost: string): string[] => parseGrowCost(cost).flatMap(p => Array<string>(p.count).fill(p.color));
 
 export function execStubPart2(
   stub: StubAction,
@@ -196,6 +198,11 @@ export function execStubPart2(
   if (stub.id === 'DECK_TOP_CHECK_LEVEL_HAND') {
     const declaredLv = ctx.ownerState.declared_number ?? ctx.ownerState.declared_guard_restrict_level;
     if (ctx.ownerState.deck.length === 0) return done(addLog(ctx, 'デッキなし'));
+    if (ctx.ownerState.reveal_count_plus_one_this_turn && stub.value === undefined) return askRevealPlusOneStub(stub, ctx);
+    if (stub.value === 'plus') {
+      const r = revealTwoByDeclaredLevel(declaredLv, 'hand', ctx);
+      return done({ ...r, ownerState: consumeDeclaredGuardRestrictLevel(r.ownerState) });
+    }
     const topCard = ctx.ownerState.deck[0];
     const topData = ctx.cardMap.get(topCard);
     const topLv = parseInt(topData?.Level ?? '-1');
@@ -236,6 +243,8 @@ export function execStubPart2(
   if (stub.id === 'DECK_TOP_CHECK_LEVEL_ENERGY') {
     if (ctx.ownerState.deck.length === 0) return done(addLog(ctx, 'デッキなし（DECK_TOP_CHECK_LEVEL_ENERGY）'));
     const declaredLvDTE = ctx.ownerState.declared_number ?? ctx.ownerState.declared_guard_restrict_level;
+    if (ctx.ownerState.reveal_count_plus_one_this_turn && stub.value === undefined) return askRevealPlusOneStub(stub, ctx);
+    if (stub.value === 'plus') return done(revealTwoByDeclaredLevel(declaredLvDTE, 'energy', ctx));
     const topCardDTE = ctx.ownerState.deck[0];
     const topDataDTE = ctx.cardMap.get(topCardDTE);
     const topLvDTE = parseInt(topDataDTE?.Level ?? '-1');
@@ -1299,7 +1308,7 @@ export function execStubPart2(
         countTABN++;
       }
     }
-    if (specTABN.zones.includes('energy')) {
+    if (specTABN.zones.includes('energy') && !oppZoneMoveBlocked('energy', 'opponent', ctx, 'trash')) {
       const enaToTrashTABN = newOtherTABN.energy.filter(hitTABN);
       countTABN += enaToTrashTABN.length;
       newOtherTABN = {
@@ -1950,16 +1959,24 @@ export function execStubPart2(
       return done(addLog(ctx, '《サーバント　ＺＥＲＯ》のカードデータが無い（サーバントZERO化なし）'));
     }
     const zonesDN: 'all' | 'field' = stub.value === 'field' ? 'field' : 'all';
-    const ruleDN = { cardName: declaredDN, toCardNum: SERVANT_ZERO_DN, zones: zonesDN };
+    // 🔴2026-12-23（公式FAQ `WXK03-002`）＝「効果を受けない」シグニは変わらない（`nameRuleImmunity.ts`）。
+    const topsDN = fieldSigniStacks(ctx.otherState).map(st => st?.at(-1)).filter((cn): cn is string => !!cn);
+    const immuneDN = new Set(ctx.otherEffectImmuneNums ?? []);
+    const srcTypeDN = cardOf(ctx.cardMap, ctx.sourceCardNum ?? '')?.Type;
+    const ruleDN = {
+      cardName: declaredDN, toCardNum: SERVANT_ZERO_DN, zones: zonesDN,
+      ...(ctx.sourceCardNum ? { srcCardNum: ctx.sourceCardNum } : {}), ...(srcTypeDN ? { srcType: srcTypeDN } : {}),
+      onFieldBefore: topsDN,
+    };
     const thisTurnDN = stub.until === 'END_OF_TURN';
     // いま場にいる該当シグニは、受けていたパワー修正・得ていた能力を失って変わる（公式FAQ `WXDi-P11-031`）。
-    const baseDN = clearForIdentityChange(ctx.otherState, fieldSigniStacks(ctx.otherState).map(st => st?.at(-1))
-      .filter((cn): cn is string => !!cn && cardOf(ctx.cardMap, cn)?.CardName === declaredDN));
+    const baseDN = clearForIdentityChange(ctx.otherState,
+      topsDN.filter(cn => !immuneDN.has(cn) && cardOf(ctx.cardMap, cn)?.CardName === declaredDN));
     const newSOtherDN: PlayerState = thisTurnDN
       ? { ...baseDN, name_identity_rules_this_turn: [...(ctx.otherState.name_identity_rules_this_turn ?? []), ruleDN] }
       : { ...baseDN, name_identity_rules: [...(ctx.otherState.name_identity_rules ?? []), ruleDN] };
     const nowDN = nameRuleScopeCards(newSOtherDN, zonesDN)
-      .filter(cn => cardOf(ctx.cardMap, cn)?.CardName === declaredDN).length;
+      .filter(cn => !immuneDN.has(cn) && cardOf(ctx.cardMap, cn)?.CardName === declaredDN).length;
     return done(addLog({ ...ctx, otherState: newSOtherDN },
       `${thisTurnDN ? 'このターン' : 'このゲームの間'}、対戦相手の${zonesDN === 'field' ? '場' : 'すべての領域'}にある「${declaredDN}」は《サーバント　ＺＥＲＯ》になる（現在${nowDN}枚）`));
   }
@@ -2018,8 +2035,8 @@ export function execStubPart2(
     if (!zonesTAOC?.length) return done(addLog(ctx, '相手カードの一掃：対象ゾーンが無いため何もしない'));
     let sOppTAOC = ctx.otherState;
     const toTrashTAOC: string[] = [];
-    if (zonesTAOC.includes('hand')) { toTrashTAOC.push(...sOppTAOC.hand); sOppTAOC = { ...sOppTAOC, hand: [] }; }
-    if (zonesTAOC.includes('energy')) { toTrashTAOC.push(...sOppTAOC.energy); sOppTAOC = { ...sOppTAOC, energy: [] }; }
+    if (zonesTAOC.includes('hand') && !oppZoneMoveBlocked('hand', 'opponent', ctx, 'trash')) { toTrashTAOC.push(...sOppTAOC.hand); sOppTAOC = { ...sOppTAOC, hand: [] }; }
+    if (zonesTAOC.includes('energy') && !oppZoneMoveBlocked('energy', 'opponent', ctx, 'trash')) { toTrashTAOC.push(...sOppTAOC.energy); sOppTAOC = { ...sOppTAOC, energy: [] }; }
     sOppTAOC = { ...sOppTAOC, trash: [...sOppTAOC.trash, ...toTrashTAOC] };
     const handEnergyCtxTAOC = addLog({ ...ctx, otherState: sOppTAOC },
       `対戦相手の${zonesTAOC.filter(z => z !== 'field').join('・')}から${toTrashTAOC.length}枚をトラッシュへ`);
@@ -2260,7 +2277,9 @@ export function execStubPart2(
       lrig_deck: ctx.ownerState.lrig_deck.filter(id => id !== pickPL),
       field: { ...ctx.ownerState.field, lrig: [...ctx.ownerState.field.lrig, pickPL] },
     };
-    return done(addLog({ ...ctx, ownerState: newSPL }, `${cardOf(ctx.cardMap, pickPL)?.CardName ?? pickPL}をこのルリグの上に置く`));
+    // 新しく場に出たルリグ＝《ゲーム１回》はあらためて使える（公式FAQ `WXK01-002`＝グロウと同じ）。
+    const freshSPL = resetUsageForNewLrig(newSPL, liveEffectsOf(ctx, pickPL));
+    return done(addLog({ ...ctx, ownerState: freshSPL }, `${cardOf(ctx.cardMap, pickPL)?.CardName ?? pickPL}をこのルリグの上に置く`));
   }
   // LRIG_LIMIT_UP_AND_COLOR_GAIN: ルリグリミット増加（+1）と色獲得（log）
   if (stub.id === 'LRIG_LIMIT_UP_AND_COLOR_GAIN') {
@@ -3832,7 +3851,7 @@ export function execStubPart2(
   if (stub.id === 'PLAY_SPELL_FREE_IGNORE_RESTRICTION') {
     const specPSFIR = stub.playSpellFree;
     if (!specPSFIR) return done(addLog(ctx, '[スペル無償使用: 場所が無いため何もしない]'));
-    const cnPSFIR = ctx.lastProcessedCards?.[0];
+    const cnPSFIR = stub.carriedCardNum ?? ctx.lastProcessedCards?.[0];
     if (!cnPSFIR) {
       // 印刷コストの合計（`Cost` は「《青》×２《無》×１」形式の文字列）。
       const costTotalOf = (c?: CardData): number =>
@@ -3848,7 +3867,7 @@ export function execStubPart2(
         const c = cardOf(ctx.cardMap, cn);
         if (!c || c.Type !== 'スペル') return false;
         if (specPSFIR.maxCostTotal !== undefined && costTotalOf(c) > specPSFIR.maxCostTotal) return false;
-        return true;
+        return canUseByEffect(ctx, cn);
       });
       if (spellCandsPSFIR.length === 0) return done(addLog(ctx, '[PLAY_SPELL_FREE_IGNORE_RESTRICTION: 対象スペルなし]'));
       const contPSFIR: StubAction = { type: 'STUB', id: 'PLAY_SPELL_FREE_IGNORE_RESTRICTION', playSpellFree: specPSFIR };
@@ -3862,6 +3881,7 @@ export function execStubPart2(
     //   カードが既に持ち主のトラッシュに在るので、移動させると**持ち主が入れ替わる**。
     const cardPSFIR = cardOf(ctx.cardMap, cnPSFIR);
     if (!cardPSFIR) return done(addLog(ctx, '[PLAY_SPELL_FREE_IGNORE_RESTRICTION: カードデータなし]'));
+    if (!canUseByEffect(ctx, cnPSFIR)) return cannotUseByEffect(ctx, cnPSFIR);
     const effectsPSFIR = liveEffectsOf(ctx, cnPSFIR);
     const mainEffPSFIR = effectsPSFIR.find(e =>
       e.effectType === 'ACTIVATED' || (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY'))
@@ -3869,6 +3889,12 @@ export function execStubPart2(
     if (!mainEffPSFIR) return done(addLog(ctx, `[PLAY_SPELL_FREE_IGNORE_RESTRICTION: ${cardPSFIR.CardName}効果なし]`));
     // 🆕**§5.3 `O-260`＝「いま使わせたカード」を控える**（上の funnel と同じ理由）。
     //   `exileAfterUse` のときは**トラッシュへ置かずに `excluded` へ**（＝置換の実効）。
+    if (!stub.ownCostIncreasePaid) {
+      const askPSFIR = askEffectUsePayment(ctx, cnPSFIR, [],
+        () => ({ ...stub, carriedCardNum: cnPSFIR, ownCostIncreasePaid: true } as StubAction) as EffectAction,
+        { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction as EffectAction);
+      if (askPSFIR) return askPSFIR;
+    }
     const exilePSFIR = !!stub.exileAfterUse;
     const ctxPSFIR = specPSFIR.source === 'self_hand'
       ? {
@@ -3968,6 +3994,7 @@ export function execStubPart2(
         const c = cardOf(ctx.cardMap, cn);
         return c?.Type !== 'アーツ' || (c.Timing ?? '').includes(phaseJaUS);
       });
+      if (!stub.grantUseThisTurn) candsUS = candsUS.filter(cn => canUseByEffect(ctx, cn));
       // ⚠**「コストの合計が２～４の」は `filter.costMin/costMax` が既に受け皿**（`matchesFilter`）＝
       //   ここで数え直さない。印刷コストだけを見る点も原文の注記（「カードの左上に書かれているコストのみを
       //   参照する」）と一致する＝軽減は**支払い時**に効くのであって候補の適格性は変えない。
@@ -4009,7 +4036,7 @@ export function execStubPart2(
     // 印刷コスト「《白》×１《赤》×２」を色の配列へ展開する（×N は 《》の**外**にある表記）。
     // 🆕2026-12-20＝カード自身の「使用コストは…につき増える／減る」も足し引きする（`selfScaledCost`）。
     const colorsUS: string[] = [];
-    for (const m of selfScaledCost(cardUS.Cost ?? '', cnUS, ctx).matchAll(/《([^》]+)》×([０-９\d]+)/g)) {
+    for (const m of selfScaledCost(cardUS.Cost ?? '', cnUS, ctx, 'decrease').matchAll(/《([^》]+)》×([０-９\d]+)/g)) {
       if (m[1] === 'コイン') continue;                       // コインはエナではない
       const nUS = parseInt(m[2].replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)), 10);
       for (let i = 0; i < nUS; i++) colorsUS.push(m[1]);
@@ -4037,7 +4064,6 @@ export function execStubPart2(
     //   🔑`selectOptionalCostEnergy` の `costSlotIsAny('無')` が「どのエナでも1枚」を既に持っている。
     //   🔴**枚数は減らさない**（色だけを無視する＝原文どおり）。⚠軽減（`useSpellCostReduction`）の**後**に
     //     置く＝先に無色化すると「同じ色を引く」軽減が一致しなくなる。
-    const colorsPayUS = stub.useIgnoreCostColors ? colorsUS.map(() => '無') : colorsUS;
     // 両者集合だけは value2 では側が決まらないため、選ばれた実カードの現在位置で委譲先を決める。
     // 既存の相手専用2領域は従来どおり常に相手側。万一両側に同じ instance id があれば自分側を優先する。
     const fromOppUS = stub.value2 === 'opp_trash' || stub.value2 === 'opp_lrig_trash'
@@ -4053,8 +4079,8 @@ export function execStubPart2(
         //   支払いはこの手前で済ませているので「コストなしで使用」と記録されても二重請求にはならない。
         ? { type: 'STUB', id: 'PLAY_SPELL_FROM_HAND', carriedCardNum: cnUS, ...exileUS, ...paidUS }
         : { type: 'STUB', id: 'USE_SPELL_FROM_TRASH', carriedCardNum: cnUS, ...exileUS, ...paidUS };
-    // 🆕`useSpellIgnoreCost`＝「コストを支払わずに使用してもよい」＝選択だけ同じ経路を通し支払いを飛ばす。
-    if (stub.useSpellIgnoreCost || colorsPayUS.length === 0) return exec(bodyUS as EffectAction, ctx);   // 《無》×０ 等＝支払い不要
+    // 🆕`useSpellIgnoreCost`＝「コストを支払わずに使用してもよい」＝選択だけ同じ経路を通し支払いを飛ばす（増えたぶんは本体側で払う）。
+    if (stub.useSpellIgnoreCost) return exec(bodyUS as EffectAction, ctx);
     // 🔴🔑**支払いは `resumeOptionalCost` の1箇所だけ**（2026-09-05・`V-159` の実機で発覚）＝
     //   ここに `INTERNAL_CMCLG_DEDUCT` を積むと**二重請求**になる。`costColors` を持つ CHOOSE 選択肢は
     //   汎用の任意コスト経路（`resumeOptionalCost`）が**プレイヤーが選んだエナを先に引いてから**
@@ -4062,17 +4088,11 @@ export function execStubPart2(
     //   ⚠**golden の autopilot は `resumeChoose`（＝引かない側）を通る**ので、この形は golden では
     //     一生見えない＝`WXDi-P13-008-E1` は2026-08 の実装以来ずっと二重請求だった。
     //   ⇒ 金額の検証は golden でも **`resumeOptionalCost` を明示的に呼ぶ**こと。
-    const payUS: EffectAction = bodyUS as EffectAction;
-    // ⚠**枚数ではなく色で**可否を見る（`canPayOptionalCost`）＝枚数だけ見ると、色が足りないまま
-    //   「支払う」を選べてしまい、`INTERNAL_CMCLG_DEDUCT` は該当色が無いとき黙って何も引かない
-    //   ＝**タダで使用**になる。
-    const canAffordUS = canPayOptionalCost(colorsPayUS, ctx.ownerState, ctx.cardMap);
-    return needsInteraction(addLog(ctx, `${cardUS.CardName}のコストを支払いますか？`), {
-      type: 'CHOOSE', count: 1, options: [
-        { id: 'pay', label: `使用する（${colorsPayUS.map(c => `《${c}》`).join('')}）`, action: payUS, available: canAffordUS, costColors: colorsPayUS },
-        { id: 'skip', label: '使用しない', action: ({ type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction) as EffectAction, available: true },
-      ],
-    });
+    // ⚠可否は枚数ではなく色で見る（`canPayOptionalCost`）。🆕2026-12-23＝増加コスト・【アンコール】【ベット】も含めて1つの窓で聞く。
+    const askUS = askEffectUsePayment(ctx, cnUS, colorsUS,
+      enc => ({ ...bodyUS, ...(enc ? { effectUseEncore: true } : {}) } as StubAction) as EffectAction,
+      { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction as EffectAction, !!stub.useIgnoreCostColors);
+    return askUS ?? exec(bodyUS as EffectAction, ctx);
   }
   // CAST_FROM_OPP_TRASH AUTO: lastProcessedCards未設定時は相手トラッシュからスペル選択
   // ⚠**`carriedCardNum` があるときは選び直させない**（§5.3 `O-259` 第5）＝支払い CHOOSE を跨ぐと
@@ -4081,7 +4101,7 @@ export function execStubPart2(
   //   それをコストを支払わずに使用する」。旧は候補が**相手のトラッシュのスペル**に決め打ち＝原文と別の効果になっていた
   //   （アーツはまず見つからず空振り）。本体（下の `PLAY_FREE` 系）はアーツの置き場（ルリグトラッシュ）まで既に扱える。
   if (stub.id === 'CAST_FROM_OPP_TRASH' && stub.value2 === 'opp_lrig_trash' && !stub.carriedCardNum && !(ctx.lastProcessedCards?.length)) {
-    const artsInOppLrigTrash = ctx.otherState.lrig_trash.filter(cn => cardOf(ctx.cardMap, cn)?.Type === 'アーツ');
+    const artsInOppLrigTrash = ctx.otherState.lrig_trash.filter(cn => cardOf(ctx.cardMap, cn)?.Type === 'アーツ' && canUseByEffect(ctx, cn));
     if (artsInOppLrigTrash.length === 0) return done(addLog(ctx, '対戦相手のルリグトラッシュにアーツがない'));
     const contCFOL: StubAction = { type: 'STUB', id: 'CAST_FROM_OPP_TRASH', value2: 'opp_lrig_trash', ...(stub.exileAfterUse ? { exileAfterUse: true } : {}) };
     return needsInteraction(addLog(ctx, '対戦相手のルリグトラッシュからアーツを選択して使用'), {
@@ -4090,7 +4110,7 @@ export function execStubPart2(
     });
   }
   if (stub.id === 'CAST_FROM_OPP_TRASH' && !stub.carriedCardNum && !(ctx.lastProcessedCards?.length)) {
-    const spellsInOppTrash = ctx.otherState.trash.filter(cn => ctx.cardMap.get(cn)?.Type === 'スペル');
+    const spellsInOppTrash = ctx.otherState.trash.filter(cn => ctx.cardMap.get(cn)?.Type === 'スペル' && canUseByEffect(ctx, cn));
     if (spellsInOppTrash.length === 0) return done(addLog(ctx, '[CAST_FROM_OPP_TRASH: 相手トラッシュにスペルなし]'));
     const contCFOT: StubAction = { type: 'STUB', id: 'CAST_FROM_OPP_TRASH' };
     return needsInteraction(addLog(ctx, '相手トラッシュからスペルを選択して使用'), {
@@ -4136,7 +4156,7 @@ export function execStubPart2(
       if (e.effectId && e.effectId === ctx.sourceEffectId) return;
       if (e.effectId && chainUOLA.includes(e.effectId)) return;
       // 🆕2026-12-04＝《ターン１回》は無視しない（公式FAQ `WX21-Re04`＝このターンに使った能力はもう使えない）。
-      if (e.usageLimit === 'once_per_turn' && e.effectId && (ctx.ownerState.actions_done ?? []).includes(e.effectId)) return;
+      if (e.usageLimit === 'once_per_turn' && e.effectId && usedCount(ctx.ownerState.actions_done, e) > 0) return;
       if (e.effectId && seenUOLA.has(e.effectId)) return;
       if (e.effectId) seenUOLA.add(e.effectId);
       candsUOLA.push({ lrigNum, effect: e });
@@ -4194,7 +4214,7 @@ export function execStubPart2(
     const runUOLA = (c: CandUOLA, base0: ExecCtx): ExecResult => {
       // 《ターン１回》の能力を使ったら記録する（通常の【起】と同じ `actions_done`）。
       const base = c.effect.usageLimit === 'once_per_turn' && c.effect.effectId
-        ? { ...base0, ownerState: { ...base0.ownerState, actions_done: [...(base0.ownerState.actions_done ?? []), c.effect.effectId] } }
+        ? { ...base0, ownerState: { ...base0.ownerState, actions_done: [...(base0.ownerState.actions_done ?? []), usageIdOf(c.effect)] } }
         : base0;
       return exec(freeOf(c), {
       ...addLog(base, `${cardOf(base.cardMap, c.lrigNum)?.CardName ?? c.lrigNum}の能力をコストなしで使用`),
@@ -4239,6 +4259,8 @@ export function execStubPart2(
     if (!cnPF) return done(addLog(ctx, '[フリープレイ: 対象カードなし]'));
     const cardPF = ctx.cardMap.get(cnPF);
     if (!cardPF) return done(addLog(ctx, '[フリープレイ: カードデータなし]'));
+    // 🔴2026-12-23（公式FAQ `WX04-015`）＝使用条件・「使用できない」は効果で使うときも見る（旧＝素通り）。
+    if (!stub.ownCostIncreasePaid && cnPF !== ctx.sourceCardNum && !canUseByEffect(ctx, cnPF)) return cannotUseByEffect(ctx, cnPF);
     const effectsPF = liveEffectsOf(ctx, cnPF);
     // スペル・アーツは主効果（ACTIVATED/AUTO）を実行
     const mainEffPF = effectsPF.find(e =>
@@ -4255,18 +4277,12 @@ export function execStubPart2(
       // 🔴2026-12-20（CPU観戦の報告 870bec62・公式FAQ `WX20-059`）＝**「コストを支払わずに使用」しても、カード自身の
       //   「使用コストは…につき増える」ぶんは支払う**（《至宝の欠片》＝ライフクロス1枚につき《無》×1）。旧＝0で使えた。
       //   払わない／払えないなら使用しない（カードは動かさない）。live＝WX05-034・WD16-023・WX08-026。
+      // 🆕2026-12-23＝相手が増やしたぶん・選ぶ数で増えるぶん・【アンコール】【ベット】も同じ窓で払う（`effectUseGate.ts`）。
       if (!stub.ownCostIncreasePaid) {
-        const extraPF = colorSlotsOf(selfScaledCost('なし', cnPF, ctx));
-        if (extraPF.length > 0) {
-          return needsInteraction(addLog(ctx, `${cardPF.CardName}の増えた使用コストを支払いますか？`), {
-            type: 'CHOOSE', count: 1, options: [
-              { id: 'pay', label: `使用する（${extraPF.map(c => `《${c}》`).join('')}）`, costColors: extraPF,
-                action: ({ ...stub, carriedCardNum: cnPF, ownCostIncreasePaid: true } as StubAction) as EffectAction,
-                available: canPayOptionalCost(extraPF, ctx.ownerState, ctx.cardMap) },
-              { id: 'skip', label: '使用しない', action: ({ type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction) as EffectAction, available: true },
-            ],
-          });
-        }
+        const askPF = askEffectUsePayment(ctx, cnPF, [],
+          enc => ({ ...stub, carriedCardNum: cnPF, ownCostIncreasePaid: true, ...(enc ? { effectUseEncore: true } : {}) } as StubAction) as EffectAction,
+          { type: 'STUB', id: 'INTERNAL_EFFECT_USE_SKIP', carriedCardNum: cnPF, ...(stub.value2 === 'life' ? { value2: 'life' } : {}) } as StubAction as EffectAction);
+        if (askPF) return askPF;
       }
       // 🆕§5.3 `O-582`＝実戦の経路ではスペルをカットイン窓へ回す（相手が【スペルカットイン】できる）。
       {
@@ -4320,6 +4336,11 @@ export function execStubPart2(
             hand: stateAfterPF.hand.filter(c => c !== cnPF),
           };
         }
+      }
+      if (stub.effectUseEncore) {
+        const backPF = (s: PlayerState): PlayerState => s.lrig_trash.includes(cnPF)
+          ? { ...s, lrig_trash: s.lrig_trash.filter(c => c !== cnPF), lrig_deck: [...s.lrig_deck, cnPF] } : s;
+        stateAfterPF = backPF(stateAfterPF); stateOtherAfterPF = backPF(stateOtherAfterPF);
       }
       // 🆕**§5.3 `O-260`＝「いま使わせたカード」を控える**＝`STUB{EXILE_FROM_CHECK_ZONE}` が読む。
       //   ⚠`lastProcessedCards` では駄目＝**スペル本体の効果が上書きする**（対象に取ったシグニ等）。
@@ -4920,7 +4941,11 @@ export function execStubPart2(
       action: ({ type: 'STUB', id: 'INTERNAL_GRANT_KEYWORD_TO_TARGET', value: `${targetFromLP}:${kw}` } as StubAction) as EffectAction,
       available: true,
     }));
-    return needsInteraction(addLog(ctx, '付与する能力を選択'), { type: 'CHOOSE', options: optionsGCA, count: chooseCountGCA });
+    return needsInteraction(addLog(ctx, '付与する能力を選択'), {
+      type: 'CHOOSE', options: optionsGCA, count: chooseCountGCA,
+      // 🔴2026-12-23＝「５つから２つを選ぶ」（`WXK04-002-E3`）は複数選択＝旧は1つしか選べなかった。
+      ...(chooseCountGCA > 1 ? { multiSelect: true } : {}),
+    });
   }
   // INTERNAL_GRANT_KEYWORD_TO_TARGET: 選択されたキーワード/保護能力を対象シグニに付与
   if (stub.id === 'INTERNAL_GRANT_KEYWORD_TO_TARGET') {

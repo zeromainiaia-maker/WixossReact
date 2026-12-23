@@ -1,3 +1,4 @@
+import { usedCount } from '../../engine/usageKey';
 import { isZoneFrozen } from '../../engine/cheerZoneView';
 import type { CardData, PendingInteractionDef, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
@@ -142,7 +143,7 @@ function lrigReattacks(st: PlayerState, effectsOf: (id: string) => readonly Card
   return effs.some(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_ATTACK_LRIG') && !acAll(e)
     && e.action.type === 'UP' && (e.action as { target?: { type?: string; owner?: string } }).target?.type === 'LRIG'
     && (e.action as { target?: { owner?: string } }).target?.owner === 'self'
-    && !(st.actions_done ?? []).includes(e.effectId));
+    && usedCount(st.actions_done, e) === 0);
 }
 
 const STEP_CAP = 40;

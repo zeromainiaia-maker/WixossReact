@@ -1,3 +1,4 @@
+import { usedCount } from '../../engine/usageKey';
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { evalUseCondition, cardOf } from '../../engine/effectExecutor';
@@ -49,9 +50,9 @@ export function canActivateKeyEffect(eff: CardEffect, p: KeyActivateGateInput, k
   const isActionBlocked = (id: string) => (my.blocked_actions?.some(a => a === id) ?? false) || p.blockedSelf.has(id);
   if (isActionBlocked('USE_ACT')) return false;
   if (my.blocked_actions?.includes(eff.effectId)) return false;
-  if (eff.usageLimit === 'once_per_turn' && (my.actions_done ?? []).includes(eff.effectId)) return false;
-  if (eff.usageLimit === 'twice_per_turn' && (my.actions_done ?? []).filter(id => id === eff.effectId).length >= 2) return false;
-  if (eff.usageLimit === 'once_per_game' && (my.game_actions_done ?? []).includes(eff.effectId)) return false;
+  if (eff.usageLimit === 'once_per_turn' && usedCount(my.actions_done, eff) > 0) return false;
+  if (eff.usageLimit === 'twice_per_turn' && usedCount(my.actions_done, eff) >= 2) return false;
+  if (eff.usageLimit === 'once_per_game' && usedCount(my.game_actions_done, eff) > 0) return false;
   const cost = eff.cost;
   // 《コインアイコン》＝所持枚数が足りないと払えない（`performKeyActivated` が同じ関数で deduct する）。
   if (effectiveCoinCost(eff, my) > (my.coins ?? 0)) return false;

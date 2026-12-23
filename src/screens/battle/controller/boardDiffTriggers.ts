@@ -1,3 +1,4 @@
+import { arrivedIdentityMaps } from '../../../engine/nameRuleImmunity';
 import { isSigniCard } from '../../../utils/cardType';
 import { dropUnboundLrigGrants } from '../../../engine/grantedStore';
 import { risenBasesOf } from '../../../engine/riseEffectPlace';
@@ -53,6 +54,8 @@ export type BoardDiffCollector = (
     causeOwnerId: string;
     causeSourceCardNum: string;
     fieldTrashCostCards?: string[];
+    /** 支払いで手札から捨てたカード＝「手札からトラッシュに置かれたとき」は支払い側（`withCostDiscardTriggers` ほか）が集める。 */
+    handDiscardCostCards?: string[];
     resonaConditionCardNum?: string;
     collectPlacedSelfOnPlay?: boolean;
     suppressOnPlay?: boolean;
@@ -66,7 +69,9 @@ export type BoardDiffCollector = (
 export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector {
   const { bs, cardMap: battleCardMap, effectsMap } = deps;
   const user = { id: deps.userId };
-  const mkTrigCtx = deps.trigCtx;
+  /** 出したばかりのシグニを、宣言名の変身を当てた後の姿で見るときだけ立てる（`arrivedIdentityMaps`）。 */
+  let arrivedMaps: ReturnType<typeof arrivedIdentityMaps> | null = null;
+  const mkTrigCtx: typeof deps.trigCtx = () => (arrivedMaps ? { ...deps.trigCtx(), ...arrivedMaps } : deps.trigCtx());
 
     const collectTrashTriggers = (
       trashedCardNum: string,
@@ -460,8 +465,8 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
     ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } =>
       pureCollectBanishOppByEffectTriggers(mkTrigCtx(), banisherCardNum, banisherOwnerId, banisherOwnerState);
     // ON_TRASH ファミリ（Stage2 で pure 化＝triggerCollect.ts。ここは薄いラッパ）。
-    const collectDeckTrashSelfTriggers = (trashedCardNum: string, trashedPlayerId: string, causeByOpponent = false, causeSourceCardNum?: string, byEffectCause = true): StackEntry[] =>
-      pureCollectDeckTrashSelfTriggers(mkTrigCtx(), trashedCardNum, trashedPlayerId, causeByOpponent, causeSourceCardNum, byEffectCause);
+    const collectDeckTrashSelfTriggers = (trashedCardNum: string, trashedPlayerId: string, causeByOpponent = false, causeSourceCardNum?: string, byEffectCause = true, otherState?: PlayerState): StackEntry[] =>
+      pureCollectDeckTrashSelfTriggers(mkTrigCtx(), trashedCardNum, trashedPlayerId, causeByOpponent, causeSourceCardNum, byEffectCause, otherState);
     // ON_SIGNI_FROZEN トリガー収集（Stage2 で pure 化＝triggerCollect.ts。ここは薄いラッパ）。
     const collectFreezeTriggers = (
       frozenByOwner: { ownerId: string; nums: string[] }[],
@@ -489,6 +494,8 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
         causeOwnerId: string;
         causeSourceCardNum: string;
         fieldTrashCostCards?: string[];
+        /** 支払いで手札から捨てたカード＝「手札からトラッシュに置かれたとき」は支払い側（`withCostDiscardTriggers` ほか）が集める。 */
+        handDiscardCostCards?: string[];
         resonaConditionCardNum?: string;
         collectPlacedSelfOnPlay?: boolean;
         suppressOnPlay?: boolean;
@@ -588,27 +595,31 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       // それ以外の場→トラッシュは effect 起因。原因owner と所有者が異なれば「対戦相手の効果によって」。
       const hostTrashedByOpp  = causeOwnerId === bs.guest_id;
       const guestTrashedByOpp = causeOwnerId === bs.host_id;
+      // 「バニッシュされた**か**トラッシュに置かれたとき」（1つの能力）は、トラッシュへ行ったバニッシュで2回誘発しない（上の ON_BANISH で集めた）。
+      const notCountedAsBanish = (es: StackEntry[]): StackEntry[] => es.filter(e => !e.effect?.timing?.includes('ON_BANISH'));
       for (const cardNum of detectTrashedSigni(beforeHost, h)) {
         const tt = collectTrashTriggers(cardNum, bs.host_id, h, g, hostTrashedByOpp, true, !fieldTrashCostCards.has(cardNum), meta.resonaConditionCardNum);
-        entries.push(...tt.entries); useHost(tt.usedHostIds); useGuest(tt.usedGuestIds);
+        entries.push(...(hostBanished.includes(cardNum) ? notCountedAsBanish(tt.entries) : tt.entries)); useHost(tt.usedHostIds); useGuest(tt.usedGuestIds);
       }
       for (const cardNum of detectTrashedSigni(beforeGuest, g)) {
         const tt = collectTrashTriggers(cardNum, bs.guest_id, h, g, guestTrashedByOpp, true, !fieldTrashCostCards.has(cardNum), meta.resonaConditionCardNum);
-        entries.push(...tt.entries); useHost(tt.usedHostIds); useGuest(tt.usedGuestIds);
+        entries.push(...(guestBanished.includes(cardNum) ? notCountedAsBanish(tt.entries) : tt.entries)); useHost(tt.usedHostIds); useGuest(tt.usedGuestIds);
       }
       // デッキ→トラッシュ（ミル）の ON_TRASH（カード自身・triggerScope:self）
       for (const cardNum of detectDeckTrashed(beforeHost, h)) {
-        entries.push(...collectDeckTrashSelfTriggers(cardNum, bs.host_id, hostTrashedByOpp, causeSourceCardNum, !!causeOwnerId));
+        entries.push(...collectDeckTrashSelfTriggers(cardNum, bs.host_id, hostTrashedByOpp, causeSourceCardNum, !!causeOwnerId, g));
       }
       for (const cardNum of detectDeckTrashed(beforeGuest, g)) {
-        entries.push(...collectDeckTrashSelfTriggers(cardNum, bs.guest_id, guestTrashedByOpp, causeSourceCardNum, !!causeOwnerId));
+        entries.push(...collectDeckTrashSelfTriggers(cardNum, bs.guest_id, guestTrashedByOpp, causeSourceCardNum, !!causeOwnerId, h));
       }
       // 手札→トラッシュ／エナ→トラッシュの ON_TRASH（self・fromZones 指定）。
       // causeSourceCardNum＝原因効果の発生源カード（「あなたの＜X＞のシグニの効果によって捨てられたとき」の判定用）。
       for (const cardNum of detectHandTrashed(beforeHost, h)) {
+        if (meta.handDiscardCostCards?.includes(cardNum)) continue;
         entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.host_id, hostTrashedByOpp, 'hand', causeSourceCardNum, !!causeOwnerId, h, g));
       }
       for (const cardNum of detectHandTrashed(beforeGuest, g)) {
+        if (meta.handDiscardCostCards?.includes(cardNum)) continue;
         entries.push(...collectAnyZoneTrashSelfTriggers(cardNum, bs.guest_id, guestTrashedByOpp, 'hand', causeSourceCardNum, !!causeOwnerId, g, h));
       }
       for (const cardNum of detectEnergyTrashed(beforeHost, h)) {
@@ -959,7 +970,7 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
         const ea = pureCollectOppEnergyAddedTriggers(mkTrigCtx(), [
           { ownerId: bs.host_id, nums: energyAddedHost },
           { ownerId: bs.guest_id, nums: energyAddedGuest },
-        ], h, g);
+        ], h, g, beforeHost, beforeGuest);
         entries.push(...ea.entries); useHost(ea.usedHostIds); useGuest(ea.usedGuestIds);
       }
 
@@ -1029,9 +1040,14 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       // 裏向き→表向き（WXDi-P10-034）も開花と同じく「場に出た」扱いではないため ON_PLAY から除外する。
       const bloomedSetSE = new Set<string>([...hostBloomedSE, ...guestBloomedSE,
         ...detectFacedownFlipped(beforeHost, h), ...detectFacedownFlipped(beforeGuest, g)]);
+      const arrivedMapsOf = (st: PlayerState, other: PlayerState, ownerId: string, placedNum: string) => {
+        const m = arrivedIdentityMaps({ state: st, opponent: other, isOwnerTurn: bs.active_user_id === ownerId, placed: [placedNum], cardMap: battleCardMap, effectsMap });
+        return m.effectsMap === effectsMap ? null : m;
+      };
       for (const placedNum of detectPlacedSigni(beforeHost, h)) {
         if (bloomedSetSE.has(placedNum)) continue;
         const placedFromZone = detectPlacedFromZone(beforeHost, placedNum, h);
+        arrivedMaps = arrivedMapsOf(h, g, bs.host_id, placedNum);
         if (meta.collectPlacedSelfOnPlay) {
           // 🆕2026-12-21（公式FAQ `WX15-005`）＝効果で【ライズ】したとき、下になったシグニの「ライズされたとき」。
           entries.push(...pureCollectRiseTriggers(mkTrigCtx(), risenBasesOf(beforeHost, h, placedNum, battleCardMap), placedNum, h, g, bs.host_id));
@@ -1044,11 +1060,13 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
           entries.push(...self.entries); useHost(self.usedHostIds); useGuest(self.usedGuestIds);
         }
         const ft = collectFieldTriggers('ON_PLAY', placedNum, h, g, bs.host_id, { placedByEffect: true, placeSourceIsSigni, placedFromZone });
+        arrivedMaps = null;
         entries.push(...ft.entries); useHost(ft.usedHostIds); useGuest(ft.usedGuestIds);
       }
       for (const placedNum of detectPlacedSigni(beforeGuest, g)) {
         if (bloomedSetSE.has(placedNum)) continue;
         const placedFromZone = detectPlacedFromZone(beforeGuest, placedNum, g);
+        arrivedMaps = arrivedMapsOf(g, h, bs.guest_id, placedNum);
         if (meta.collectPlacedSelfOnPlay) {
           // 🆕2026-12-21（公式FAQ `WX15-005`）＝効果で【ライズ】したとき、下になったシグニの「ライズされたとき」。
           entries.push(...pureCollectRiseTriggers(mkTrigCtx(), risenBasesOf(beforeGuest, g, placedNum, battleCardMap), placedNum, g, h, bs.guest_id));
@@ -1061,6 +1079,7 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
           entries.push(...self.entries); useHost(self.usedHostIds); useGuest(self.usedGuestIds);
         }
         const ft = collectFieldTriggers('ON_PLAY', placedNum, g, h, bs.guest_id, { placedByEffect: true, placeSourceIsSigni, placedFromZone });
+        arrivedMaps = null;
         entries.push(...ft.entries); useHost(ft.usedHostIds); useGuest(ft.usedGuestIds);
       }
       // 🆕2026-12-08（バグ報告 `dee89fb4`）＝**効果でキーが場に出た**（`PLACE_KEY_FROM_LRIG_DECK`）＝キー自身の【出】と

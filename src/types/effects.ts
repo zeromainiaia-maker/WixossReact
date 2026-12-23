@@ -576,7 +576,8 @@ export type Condition =
   | { type: 'TRASH_HAS_CARD'; owner: Owner; filter: TargetFilter; minCount?: number; distinctName?: boolean; distinctClasses?: boolean; excludeClasses?: string[] } // minCount: フィルタ一致カードがN枚以上。distinctName=true は異なるカード名の種類数
   | { type: 'ALL_SELF_SIGNI_DOWN' }
   | { type: 'TRASH_COUNT'; owner: Owner; operator: CompareOp; value: number }
-  | { type: 'DECK_TOP_MATCHES'; owner: Owner; filter: TargetFilter }
+  | { type: 'DECK_TOP_MATCHES'; owner: Owner; filter: TargetFilter;
+      /** 内部用＝レベルの読み替え（《チドウ》）で「レベルN」として扱うと決めた数（JSON には書かない）。 */ levelAs?: number }
   | { type: 'LRIG_LEVEL'; owner: Owner; operator: CompareOp; value: number; allFieldLrigs?: boolean;
       /** 🆕2026-11-27（`O-548`）＝比較値を実行時に決める（`{ $ref:'declared_number' }`＝宣言した数字／`stored_target_level`＝対象のレベル）。指定時は `value` を使わない。CONDITIONAL 専用（【常】の条件では未対応＝不成立）。 */
       valueRef?: NumberOrRef }
@@ -843,7 +844,7 @@ export type Condition =
   | { type: 'LAST_PROCESSED_HAS_TYPE'; cardType: string }   // lastProcessedCards のいずれかが指定Type（'スペル'等）の場合（G164「この方法でトラッシュしたカードの中にスペルがある場合」）
   | { type: 'LAST_PROCESSED_LEVEL_EQ_FRONT_SIGNI' }         // 直前に処理したカードと、効果元シグニの正面（相手2-zi）のシグニの表記レベルが同じ（WXEX1-65）
   | { type: 'LAST_PROCESSED_SHARE_COLOR' }                   // lastProcessedCards 全てに共通する色が1つ以上ある場合（「それらがそれぞれ共通する色を持つ場合」。WDK10-008）
-  | { type: 'LAST_PROCESSED_MATCHES'; filter: TargetFilter; /** 🆕§5.3 `O-555`(f)＝支払いを挟む前に焼いた宣言対象（あれば `lastProcessedCards` の代わりに見る）。 */ fixedCardNums?: string[]; /** 🆕2026-12-04＝**宣言した対象**（`STORE_LAST_PROCESSED_TARGETS`）を見る＝「対象とし、〜する。それが〈X〉の場合、追加で」（公式FAQ `WX21-011`＝対象が効果を受けず処理されなくても、対象にしたシグニで判定する）。 */ targetsStored?: boolean; /** 🆕§5.3 `O-555`(k)＝一致したカードどうしが共通する色を持たない。 */ noSharedColor?: boolean; minCount?: number; operator?: CompareOp; value?: number; distinctName?: boolean; requiredCardNames?: string[]; requiredDistinctColors?: (string | string[])[]; shareClass?: boolean; shareLevel?: boolean; levelLteCenterLrig?: Owner; verbJa?: string }  // lastProcessedCards の filter 一致数。requiredDistinctColors は各色スロット（配列ならOR候補）を互いに異なるカードへ割り当てる（多色1枚による二重充足を禁止）。
+  | { type: 'LAST_PROCESSED_MATCHES'; filter: TargetFilter; /** 内部用＝`DECK_TOP_MATCHES.levelAs` と同じ。 */ levelAs?: number; /** 🆕§5.3 `O-555`(f)＝支払いを挟む前に焼いた宣言対象（あれば `lastProcessedCards` の代わりに見る）。 */ fixedCardNums?: string[]; /** 🆕2026-12-04＝**宣言した対象**（`STORE_LAST_PROCESSED_TARGETS`）を見る＝「対象とし、〜する。それが〈X〉の場合、追加で」（公式FAQ `WX21-011`＝対象が効果を受けず処理されなくても、対象にしたシグニで判定する）。 */ targetsStored?: boolean; /** 🆕§5.3 `O-555`(k)＝一致したカードどうしが共通する色を持たない。 */ noSharedColor?: boolean; minCount?: number; operator?: CompareOp; value?: number; distinctName?: boolean; requiredCardNames?: string[]; requiredDistinctColors?: (string | string[])[]; shareClass?: boolean; shareLevel?: boolean; levelLteCenterLrig?: Owner; verbJa?: string }  // lastProcessedCards の filter 一致数。requiredDistinctColors は各色スロット（配列ならOR候補）を互いに異なるカードへ割り当てる（多色1枚による二重充足を禁止）。
   | { type: 'LAST_LOOK_TRASHED_MATCHES'; filter: TargetFilter; minCount?: number } // 直前の LOOK_AND_REORDER で実際にトラッシュへ置いたカード
   | { type: 'LAST_PROCESSED_ALL_MATCH'; filter: TargetFilter };  // lastProcessedCards が **すべて** filter 一致（空集合は false）（「この方法でトラッシュに置かれたカードがすべて黒の場合」WXK09-097／「すべてのカードがレベル１のシグニの場合」WXDi-P05-042）
 
@@ -2823,6 +2824,8 @@ export interface PlaceSigniOnFieldAction {
   asDown?: boolean;          // ダウン状態で出す
   /** `ADD_TO_FIELD.abilitiesRemoved` を複数枚のゾーン選択チェーンへ引き継ぐ。 */
   abilitiesRemoved?: boolean;
+  /** `ADD_TO_FIELD.ignoreRise` を引き継ぐ。 */
+  ignoreRise?: boolean;
   afterAction?: EffectAction; // 全カード配置後に実行（SHUFFLE_DECK 等）
   /** 全配置完了後に復元する公開snapshot。配置対象だけの一時 lastProcessedCards と区別する。 */
   lastProcessedCardsAfter?: string[];
@@ -2903,6 +2906,11 @@ export interface AddToFieldAction {
   // （engine 未参照の死アクション）を parser の foldSuppressOnPlay が配置アクションへ畳み込んだ忠実表現。
   // ADD_TO_FIELD の自身 ON_PLAY 収集経路が、このフラグを配置効果単位のゲートとして消費する。
   suppressOnPlay?: boolean;
+  /**
+   * true =「【ライズ】を無視して場に出す」（`WXK08-003-E1` ①）＝空いているシグニゾーンにだけ置く。
+   * 公式FAQ＝通常のライズのようにシグニの上に置くことは**できない**（ゾーンが埋まっていれば出ない）。
+   */
+  ignoreRise?: boolean;
   /**
    * true = 配置ゾーンの選択を**対戦相手自身**に行わせる（「対戦相手は…場に出し」）。§6.4 O-2。
    * ⚠既定（未指定）は従来どおり効果オーナーが選ぶ。`owner:'opponent'` だけを条件に相手応答へ倒すと
@@ -3243,6 +3251,8 @@ export interface LookAndReorderAction {
 // キーワード能力を付与する（【ランサー】【ダブルクラッシュ】など）
 export interface GrantKeywordAction {
   type: 'GRANT_KEYWORD';
+  /** 原文が「【マルチエナ】を**持つ**」（「得る」ではない）＝「新たに得られない」では止まらない（公式FAQ `WX19-002`）。 */
+  holds?: boolean;
   /** 🆕2026-12-22＝原文が「〜を得る」ではなく「このターン、〜されない／できない」＝能力の付与ではない（`NON_ABILITY_STAMP`）。 */
   notAbility?: boolean;
   target: EffectTarget;
@@ -5527,7 +5537,7 @@ export interface StubAction {
    * `WXK11-020` 型の「そのエナは対戦相手の効果を受けない」まで含む場合だけ立てる。
    * 省略時に耐性を付けないことで、単なる「【マルチエナ】を失う」文型を過剰実行しない。
    */
-  oppEnaMultiStrip?: { effectImmunity?: boolean };
+  oppEnaMultiStrip?: { effectImmunity?: boolean; /** 「失い、新たに得られない」（`WX19-002`）＝「得る」は止める・「持つ」は止められない（公式FAQ）。 */ noNewGrant?: boolean };
   /** `OPP_REVEAL_HAND_AND_LRIG_DECK` で相手が自分のルリグデッキから選んで公開する上限と選択者。 */
   oppLrigDeckReveal?: { count: number; upToCount?: boolean; selectedBy: 'opponent' };
   /**
@@ -6754,6 +6764,10 @@ export interface StubAction {
   useSpellIgnoreCost?: boolean;
   /** 🆕2026-12-20＝カード自身の「使用コストは…増える」ぶんを支払い済み（`PLAY_FREE` 系の入口で二度聞かない内部の印）。 */
   ownCostIncreasePaid?: boolean;
+  /** 🆕2026-12-23＝効果で使うアーツのアンコールを払った（内部の印）＝使ったあとルリグデッキへ戻す。 */
+  effectUseEncore?: boolean;
+  /** 🆕2026-12-23＝`INTERNAL_EFFECT_USE_DECLARE`（内部）＝効果で使うときに宣言した選ぶ数・ベット・アンコール。 */
+  effectUseDeclare?: { choose?: number; bet?: number; encore?: boolean };
   /**
    * 🆕**「この方法でそのアーツを使用する際、（その）コストの色を無視して支払（える｜ってもよい）」**
    * （§5.3 `O-259` 第5バッチ・2026-09-06・`PR-433-E1` / `WXK11-016-E3`）。
@@ -8301,6 +8315,8 @@ export interface CardEffect {
   action: EffectAction;
 
   usageLimit?: UsageLimit;
+  /** 内部＝回数を数えるカード1枚ごとの鍵（`engine/usageKey.ts`・盤面の効果表が付ける。JSON には書かない）。 */
+  usageKey?: string;
   /** 一時付与AUTOを最初の該当イベント収集時にレジストリから消費する。 */
   consumeOnTrigger?: boolean;
   duration: EffectDuration;

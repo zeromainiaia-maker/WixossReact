@@ -1,3 +1,6 @@
+import { applyEffectUseDeclare, askEffectUsePayment, canUseByEffect, payQueuedAdditionalCost, skipEffectUse } from './effectUseGate';
+import { oppZoneMoveBlocked } from './execUtils';
+import { askRevealPlusOneStub } from './revealPlusOne';
 import { isSigniCard } from '../utils/cardType';
 import { fieldSigniStacks, placeUnderFieldSigni, placeUnderZone } from './cheerZoneView';
 import { signiClassNamesOf, signiClassesOf } from './cardClasses';
@@ -1392,6 +1395,7 @@ export function execStubPart1(
       // 🆕§5.3 `O-312`＝「**《ガードアイコン》を持たず**〜すべてのシグニ」（`declareDiscardFilter:{noGuard:true}`）。
       return !stub.declareDiscardFilter || matchesFilter(c, stub.declareDiscardFilter);
     });
+    if (oppZoneMoveBlocked('hand', 'opponent', ctx, 'trash')) return done(addLog(ctx, '手札保護により効果なし'));
     if (discardTD.length === 0) {
       return done(addLog(ctx, `対戦相手の手札にLv${lvlTD}のシグニなし`));
     }
@@ -2031,13 +2035,15 @@ export function execStubPart1(
   //   一番下へ回す別文型なので流用しない）。公開2枚を `lastProcessedCards` に載せて後続の
   //   `LAST_PROCESSED_LEVEL_SUM` へ渡す。
   if (stub.id === 'REVEAL_EACH_PLAYER_DECK_TOP') {
-    const myTopRE = ctx.ownerState.deck[0];
+    // 🆕2026-12-23（`WX06-033`）＝自分のデッキは1枚多く公開できる（レベルの合計に両方入る）。
+    if (ctx.ownerState.reveal_count_plus_one_this_turn && ctx.ownerState.deck.length > 0 && stub.value === undefined) return askRevealPlusOneStub(stub, ctx);
+    const mineRE = ctx.ownerState.deck.slice(0, stub.value === 'plus' ? 2 : 1);
     const opTopRE = ctx.otherState.deck[0];
-    const revealedRE = [myTopRE, opTopRE].filter((n): n is string => !!n);
+    const revealedRE = [...mineRE, ...(opTopRE ? [opTopRE] : [])];
     if (revealedRE.length === 0) return done(addLog(ctx, '各プレイヤーの公開：デッキが空'));
     const nameRE = (n: string) => cardOf(ctx.cardMap, n)?.CardName ?? n;
     return done(addLog({ ...ctx, lastProcessedCards: revealedRE },
-      `各プレイヤーがデッキの一番上を公開（あなた: ${myTopRE ? nameRE(myTopRE) : 'なし'}・対戦相手: ${opTopRE ? nameRE(opTopRE) : 'なし'}）`));
+      `各プレイヤーがデッキの一番上を公開（あなた: ${mineRE.map(nameRE).join('・') || 'なし'}・対戦相手: ${opTopRE ? nameRE(opTopRE) : 'なし'}）`));
   }
   // LOOK_OPP_LIFE_TOP: 指定されたゾーンの上から N 枚を見る（公開する）。
   // ⚠見たカードは lastProcessedCards に残り、後続の「【ライフバースト】を持たない場合、それをトラッシュに置く」等が参照する。
@@ -2239,6 +2245,15 @@ export function execStubPart1(
   // INTERNAL_KEEP_ON_DECK_TOP: LOOK_PICK_CHAIN の then:'deck_top' 段のマーカー。ここでは盤面を動かさない
   // （公開中のカードはデッキに残ったまま）。resumeSearch が lastProcessedCards にピックを載せ、
   // execLookPickChain が remainder 処理のあとでデッキの一番上へ置く。
+  // INTERNAL_FOCUS_REVEALED: 公開した札のうち、いま処理する札を「公開したカード」にする（《グリッド》で2枚公開したとき）。
+  if (stub.id === 'INTERNAL_FOCUS_REVEALED') {
+    const cardsFR = stub.revealed ?? [];
+    // `value:'keep'`＝札は動かさない（レベルの読み替えを選んだあとに「公開したカード」を戻すだけ）。
+    if (stub.value === 'keep') return done({ ...ctx, lastProcessedCards: cardsFR });
+    const inDeckFR = cardsFR.filter(n => ctx.ownerState.deck.includes(n));
+    return done({ ...ctx, lastProcessedCards: cardsFR,
+      ownerState: { ...ctx.ownerState, deck: [...inDeckFR, ...ctx.ownerState.deck.filter(n => !inDeckFR.includes(n))] } });
+  }
   if (stub.id === 'INTERNAL_KEEP_ON_DECK_TOP') {
     return done(ctx);
   }
@@ -2645,11 +2660,12 @@ export function execStubPart1(
   }
   if (stub.id === 'INTERNAL_TOP_TO_BOTTOM') {
     if (ctx.ownerState.deck.length === 0) return done(addLog(ctx, 'デッキなし'));
-    const topITTB = ctx.ownerState.deck[0];
-    const newDeckITTB = [...ctx.ownerState.deck.slice(1), topITTB];
-    const newOwnerITTB = { ...ctx.ownerState, deck: newDeckITTB };
-    return done(addLog({ ...ctx, ownerState: newOwnerITTB },
-      `${logCardLabel(ctx, topITTB)}をデッキ下へ`));
+    // 1枚多く公開していたら（`WX06-033`）、公開した2枚とも置く。
+    const pairITTB = ctx.ownerState.reveal_plus_pair_this_turn;
+    const nITTB = pairITTB?.length === 2 && pairITTB.every((n, i) => ctx.ownerState.deck[i] === n) ? 2 : 1;
+    const movedITTB = ctx.ownerState.deck.slice(0, nITTB);
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, deck: [...ctx.ownerState.deck.slice(nITTB), ...movedITTB] } },
+      `${movedITTB.map(n => logCardLabel(ctx, n)).join('・')}をデッキ下へ`));
   }
   // 各プレイヤーがカードを1枚引き手札を1枚デッキ下に置く
   if (stub.id === 'DRAW_AND_PUT_HAND_TO_DECK_BOTTOM') {
@@ -2771,6 +2787,7 @@ export function execStubPart1(
   if (stub.id === 'INTERNAL_OPP_ENERGY_TO_TRASH') {
     const selectedOET = ctx.lastProcessedCards ?? [];
     if (selectedOET.length === 0) return done(addLog(ctx, 'スキップ'));
+    if (oppZoneMoveBlocked('energy', 'opponent', ctx, 'trash')) return done(addLog(ctx, 'エナ保護により効果なし'));
     let newOther = { ...ctx.otherState };
     for (const cn of selectedOET) {
       const ei = newOther.energy.indexOf(cn);
@@ -3463,11 +3480,12 @@ export function execStubPart1(
     // 🆕2026-12-04（WX11 確認）＝原文「エナゾーンにあるすべての、**白、赤、青、緑、黒のカード**」＝**無色のカードは残る**
     //   （＜緑子＞なら後ろの `CONDITIONAL` が残りも全部流す）。🔴旧＝無色も含めて全部流していた。
     const isColoredMT = (n: string) => [...(cardOf(ctx.cardMap, n)?.Color ?? '')].some(ch => '白赤青緑黒'.includes(ch));
-    const oppEnaAll = ctx.otherState.energy.filter(isColoredMT);
+    const enaSafeMT = oppZoneMoveBlocked('energy', 'opponent', ctx, 'trash');
+    const oppEnaAll = enaSafeMT ? [] : ctx.otherState.energy.filter(isColoredMT);
     const leftMT = removeAllFieldSigni(ctx.otherState);
     const newOther: PlayerState = {
       ...leftMT.state,
-      energy: leftMT.state.energy.filter(n => !isColoredMT(n)),
+      energy: enaSafeMT ? leftMT.state.energy : leftMT.state.energy.filter(n => !isColoredMT(n)),
       trash: [...leftMT.state.trash, ...leftMT.tops, ...oppEnaAll],
     };
     return done(addLog({ ...ctx, otherState: newOther },
@@ -3492,8 +3510,8 @@ export function execStubPart1(
     for (const target of targetsTAK) {
       const st = ownerState(target, ctxTAK);
       const moveSigni = specTAK.zones.includes('signi');
-      const moveHand = specTAK.zones.includes('hand');
-      const moveEnergy = specTAK.zones.includes('energy');
+      const moveHand = specTAK.zones.includes('hand') && !oppZoneMoveBlocked('hand', target, ctxTAK, 'trash');
+      const moveEnergy = specTAK.zones.includes('energy') && !oppZoneMoveBlocked('energy', target, ctxTAK, 'trash');
       const signiAll = moveSigni ? fieldSigniStacks(st).flatMap(s => s ?? []) : [];   // 🆕`O-540`＝チアゾーンも（数えるだけ）
       // 🆕2026-10-24＝シグニは1体ずつ場から離す＝付いていた【チャーム】【アクセ】【ソウル】・下のカード・印も片づく（`removeAllFieldSigni`）。
       //   🔴旧＝ゾーンを直接空にしていた＝《台風一過》の後に【アクセ】だけが空のゾーンに残った（自己対戦）。
@@ -3634,7 +3652,7 @@ export function execStubPart1(
     const pendingORS: PendingInteractionDef = {
       type: 'CHOOSE',
       options: [
-        { id: 'use', label: `${spellNameORS}を使用する`, action: useORS as EffectAction, available: true },
+        { id: 'use', label: `${spellNameORS}を使用する`, action: useORS as EffectAction, available: canUseByEffect(ctxORS, hitSpellORS) },
         { id: 'skip', label: '使用しない（相手トラッシュへ）', action: skipORS as EffectAction, available: true },
       ],
       count: 1,
@@ -3646,6 +3664,12 @@ export function execStubPart1(
     const cnUOS = typeof stub.value === 'string' ? stub.value : ctx.lastProcessedCards?.[0];
     if (!cnUOS) return done(addLog(ctx, '[INTERNAL_USE_OPP_SPELL_FREE: 対象スペルなし]'));
     const cardUOS = ctx.cardMap.get(cnUOS);
+    if (!stub.ownCostIncreasePaid) {
+      const askUOS = askEffectUsePayment(ctx, cnUOS, [],
+        () => ({ ...stub, value: cnUOS, ownCostIncreasePaid: true } as StubAction) as EffectAction,
+        { type: 'STUB', id: 'INTERNAL_OPP_SPELL_TO_TRASH', value: cnUOS } as StubAction as EffectAction);
+      if (askUOS) return askUOS;
+    }
     // 使用後はそのスペルを対戦相手のトラッシュへ（持ち主＝相手）
     const afterOtherUOS = { ...ctx.otherState, trash: [...ctx.otherState.trash, cnUOS] };
     const ctxUOS = { ...ctx, otherState: afterOtherUOS, sourceCardNum: cnUOS, lastProcessedCards: [] };
@@ -3666,6 +3690,13 @@ export function execStubPart1(
     return done(addLog({ ...ctx, otherState: { ...ctx.otherState, trash: [...ctx.otherState.trash, cnOST] } },
       `${ctx.cardMap.get(cnOST)?.CardName ?? cnOST}を対戦相手のトラッシュへ`));
   }
+  // INTERNAL_PAY_QUEUED_ADDITIONAL: 効果で使うスペルの使用時の追加コストを払い、モード・対象の宣言へ進む（`effectUseGate.ts`）
+  if (stub.id === 'INTERNAL_PAY_QUEUED_ADDITIONAL') {
+    return declareQueuedSpellModes(payQueuedAdditionalCost(ctx, ctx.lastProcessedCards ?? []), exec);
+  }
+  // INTERNAL_EFFECT_USE_DECLARE / INTERNAL_EFFECT_USE_SKIP: 効果で使うカードの宣言（選ぶ数・ベット・アンコール）／使わなかった
+  if (stub.id === 'INTERNAL_EFFECT_USE_DECLARE') return applyEffectUseDeclare(stub, ctx);
+  if (stub.id === 'INTERNAL_EFFECT_USE_SKIP') return skipEffectUse(stub, ctx);
   // SONG_FRAGMENT: エナゾーンから【歌のカケラ】持ちカードをトラッシュに置き、その効果を発動
   // 「このルリグはそのカードの【歌のカケラ】を使用する」= ルリグ効果として扱う
   // 🆕**候補は「`SONG_ICON` 効果を持つカード」で判定する**（§5.3 `O-60` 第55バッチ・2026-09-03）。
@@ -3970,6 +4001,7 @@ export function execStubPart1(
       return done(addLog(ctx, '[CRASH_LIFE_TO_HAND: 対象プレイヤーなし（未指定）]'));
     }
     const st = ownerState(target, ctx);
+    if (oppZoneMoveBlocked('life', target, ctx, 'hand')) return done({ ...addLog(ctx, 'ライフクロス保護により効果なし'), lastProcessedCards: [] });
     if (st.life_cloth.length === 0) return done(addLog(ctx, 'ライフクロスなし（CRASH_LIFE_TO_HAND）'));
     const top = st.life_cloth[st.life_cloth.length - 1];
     const newSt: PlayerState = {
@@ -3989,6 +4021,7 @@ export function execStubPart1(
   if (stub.id === 'LIFE_TO_ENERGY') {
     const target = stub.owner ?? 'self';
     const st = ownerState(target, ctx);
+    if (oppZoneMoveBlocked('life', target, ctx, 'energy')) return done({ ...addLog(ctx, 'ライフクロス保護により効果なし'), lastProcessedCards: [] });
     if (st.life_cloth.length === 0) return done(addLog(ctx, 'ライフクロスなし（LIFE_TO_ENERGY）'));
     const top = st.life_cloth[st.life_cloth.length - 1];
     const newSt: PlayerState = {
@@ -4138,6 +4171,8 @@ export function execStubPart1(
         available: true,
       })),
       count,
+      // 🔴2026-12-23＝「２つを選ぶ」（`WX11-074`）は複数選択の画面で（旧＝1色を押した時点で確定し、人間も CPU も1色しか選べなかった）。
+      ...(count > 1 ? { multiSelect: true } : {}),
     });
   }
   // INTERNAL_DC_TRASH_RETRIEVE: WXDi-P09-004用
@@ -4222,7 +4257,8 @@ export function execStubPart1(
     if (params.revealCount === undefined) {
       return done(addLog(ctx, '[REVEAL_PICK_HAND_SHUFFLE_BOTTOM: 公開枚数なし（未指定）]'));
     }
-    const revealCount = params.revealCount;
+    if (ctx.ownerState.reveal_count_plus_one_this_turn && stub.value === undefined) return askRevealPlusOneStub(stub, ctx);
+    const revealCount = params.revealCount + (stub.value === 'plus' ? 1 : 0);
     const deckCards = ctx.ownerState.deck.slice(0, Math.min(revealCount, ctx.ownerState.deck.length));
     if (deckCards.length === 0) return done(addLog(ctx, 'デッキなし（REVEAL_PICK）'));
     const maxPick = params.pickCount === 'ALL' ? deckCards.length : (params.pickCount as number);

@@ -1,16 +1,19 @@
+import { arrivedIdentityMaps } from '../../../engine/nameRuleImmunity';
+import { energyAddedIo } from './energyAddedCommit';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
 import { additionalUseCostOf, cpuAdditionalUseCostPicks } from '../additionalUseCost';
 import { canSigniAttack } from '../signiAttackGate';
 import { CHEER_ZONE, cheerCardOf } from '../../../engine/cheerZone';
 import { pickCheerAttackTarget } from '../cheerAttack';
+import { pickCpuAttackGeometry } from '../nonFrontAttack';
 import type {PlayerState, CardData, StackEntry, EffectStack, TurnPhase, BattleStateRow, PendingEffect} from '../../../types';
 import {declareModeChoice, declaredModesValid, spellResolveEffect} from '../declaredModes';
 import { spellPaidPreview } from '../spellPaidPreview';
 import {decideCpuInteractionResponse} from '../cpuInteractionRespond';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import type {CardEffect, TriggerOriginZone} from '../../../types/effects';
-import {calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectInfectedNoUpZones, collectEnergyTrashSubstituteInfo, collectHandLimits, collectHandGuardIconClasses, filterIconGated} from '../../../engine/effectEngine';
+import {calcFieldPowers, collectContinuousGrantedKeywords, calcContinuousBlockedActions, checkActiveCondition, collectInfectedNoUpZones, collectEnergyTrashSubstituteInfo, collectHandLimits, collectHandGuardIconClasses, filterIconGated} from '../../../engine/effectEngine';
 import {cardOf, evalUseCondition} from '../../../engine/effectExecutor';
 import {resolvePendingExiles} from '../../../engine/execUtils';
 import {initStack, pushToStack} from '../../../engine/effectStack';
@@ -174,9 +177,11 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
   // ── 注入された材料を**画面と同じ名前**で取り出す（下の本体は画面から逐語で移設＝名前を変えない）──
   const { bs, cardMap: battleCardMap, effectsMap, effectivePowers, isHost, cards: battleCards } = c;
   const user = { id: c.userId };
-  const persist = { commit: c.io.commit };
+  const persist = { commit: energyAddedIo(c.io, c.bs, c.trigCtx).commit };
   const appendBattleLogs = c.io.appendLogs;
-  const mkTrigCtx = c.trigCtx;
+  /** 出したばかりのシグニを、宣言名の変身を当てた後の姿で見るときだけ立てる（`arrivedIdentityMaps`）。 */
+  let arrivedMaps: ReturnType<typeof arrivedIdentityMaps> | null = null;
+  const mkTrigCtx: typeof c.trigCtx = () => (arrivedMaps ? { ...c.trigCtx(), ...arrivedMaps } : c.trigCtx());
   const mkTrigCtxForPhase = makeTrigCtxForPhase({ bs, effectsMap, cardMap: battleCardMap, trigCtx: c.trigCtx });
   const cards = d.allCards;
   // 🆕2026-10-23＝作戦データに無い・分類できないアーツは、カード知識ベースの使いどきで撃つ（`CpuPolicy.knowledgeArtsUse`）。
@@ -616,7 +621,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     await performCutinUse(choice.candidate, choice.costIndices, new Set(), 0, new Set(), {
       actor: actorState, opponent: huSt, actorId: CPU_PLAYER_ID, actorIsHost: false, isActorTurn: false,
       energyPayPool: input.pool,
-      enaAllMulti: collectEnaAllMulti(actorState, huSt, true, effectsMap, battleCardMap),
+      enaAllMulti: collectEnaAllMulti(actorState, huSt, false, effectsMap, battleCardMap),
       enaMultiStripped: isEnaMultiStripped(actorState, huSt, true, effectsMap, battleCardMap),
     }, c, {
       // ⚠画面だけが持つ口＝CPU には無い（スペル窓は `performCutinUse` 側が閉じる）。
@@ -990,7 +995,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       const req = cpuSt.pending_effect_grow;
       const cleared: PlayerState = { ...cpuSt, pending_effect_grow: undefined };
       // 原文は「グロウしてもよい」＝候補が無い・払えないなら何もしない（予約だけ消す＝人間がモーダルを閉じたのと同じ）。
-      const m = listCpuGrows(cpuMoveCtx(cleared), { restrictNames: req.cardNames?.length ? req.cardNames : null, free: !!req.free })[0];
+      const m = listCpuGrows(cpuMoveCtx(cleared), { restrictNames: req.cardNames?.length ? req.cardNames : null, free: !!req.free, sameLevel: !!req.sameLevel })[0];
       if (!m) {
         appendBattleLogs(['[CPU] 効果によるグロウ先が無い（グロウしない）']);
         await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: cleared }));
@@ -1451,12 +1456,13 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       handSignis.splice(handSignis.indexOf(candidate), 1);
 
       // 【出】/ON_PLAYトリガー収集（コスト付き任意【出】はCPUは発動しない＝mandatory:falseを除外）
+      const arrivedCpu = arrivedIdentityMaps({ state: newCpuSt, opponent: huSt, isOwnerTurn: true, placed: [candidate.id], cardMap: battleCardMap, effectsMap });
       const cpuOwnOnPlayBlocked = isSigniOwnOnPlaySuppressed(
         candidate.id, newCpuSt, huSt, true, effectsMap, battleCardMap,
       );
       // 🔴2026-12-06（§5.8 `WX14-023-E1`・公式FAQ①）＝抑止は【出】（`onPlayIcon`）だけ。「場に出たとき」の【自】は発動する。
       // 🔴2026-12-14（CPU観戦の報告の試合）＝【クロス出】【絆出】は条件を満たすときだけ（`filterIconGated`＝人間の召喚と同じ）。
-      const ownEffectsCpu = filterIconGated(effectsMap.get(candidate.id) ?? [], newCpuSt, candidate.id, battleCardMap);
+      const ownEffectsCpu = filterIconGated(arrivedCpu.effectsMap.get(candidate.id) ?? [], newCpuSt, candidate.id, battleCardMap);
       const ownOnPlayCpu = ownEffectsCpu.filter(e =>
         !(cpuOwnOnPlayBlocked && e.onPlayIcon) &&
         e.effectType === 'AUTO' &&
@@ -1507,7 +1513,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
           effect: wrappedCpu,
         } satisfies StackEntry);
       }
+      arrivedMaps = arrivedCpu.effectsMap === effectsMap ? null : arrivedCpu;
       const cpuFt = collectFieldTriggers('ON_PLAY', candidate.id, newCpuSt, cpuHuSt, CPU_PLAYER_ID, { placedFromZone: 'hand' });
+      arrivedMaps = null;
       cpuOnPlayEntries.push(...cpuFt.entries);
       // usageLimit（《ターン1回/2回》）消費を actions_done へ永続化（CPU=guest／人間=host）。
       // 畳み込んだ状態を次ループの収集に渡すことで、同一ターンに複数体召喚しても《ターン1回》は1度だけ発火する（続き135）。
@@ -1765,12 +1773,23 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       cardMap: battleCardMap, effectsMap, powers: cpuAttackPowers,
       powerOf: id => effectivePowerOf(id, cpuFieldTops.has(id) ? cpuAttackPowers : cpuDefenderPowers, battleCardMap),
     });
+    // どのゾーンへアタックするか（正面以外を選べる／正面に加えて隣にもアタックできるシグニ）。
+    const cpuGrantedKw = collectContinuousGrantedKeywords(cpuSt, huSt, true, effectsMap, battleCardMap, cpuAttackPowers);
+    const attackGeometry = (zi: number) => {
+      const top = (cpuSt.field.signi[zi] ?? []).at(-1);
+      return !top ? {} : pickCpuAttackGeometry(zi, top, {
+        my: cpuSt, op: huSt, effectsMap, cardMap: battleCardMap, grantedKeywords: cpuGrantedKw[top],
+        crashes: cpuAttackCrashes[zi].count, attackerPower: effectivePowerOf(top, cpuAttackPowers, battleCardMap),
+        powerOf: n => effectivePowerOf(n, cpuDefenderPowers, battleCardMap),
+      });
+    };
     const firstUp = declinedAttack ? -1 : searchedZone ?? pickCpuAttackZone({
       attackable: attackMoves.map(m => m.zone),
       // ⚠**強制は列挙が刻んだ印から読む**（`collectForcedAttackZones` をここでもう一度回さない＝二重実装）。
       forced: attackMoves.filter(m => m.forced).map(m => m.zone),
       attackerPower: zi => effectivePowerOf((cpuSt.field.signi[zi] ?? []).at(-1) ?? '', cpuAttackPowers, battleCardMap),
-      facingPower: zi => facingSigniPower(huSt, zi, cpuDefenderPowers, battleCardMap),
+      // ⚠行き先が正面でないなら、そのゾーンの相手のパワーで比べる（`facingSigniPower` は「正面＝2−ゾーン」で引く）。
+      facingPower: zi => facingSigniPower(huSt, 2 - (attackGeometry(zi).targetOpZone ?? 2 - zi), cpuDefenderPowers, battleCardMap),
       // 🆕2026-12-02（バグ報告 7d1f3f0a）＝ライフを割るアタックは最後・何も起きないアタックは撃たない（`pickCpuAttackZone` v2）。
       crashes: !cpuPolicy.attackOrderV2 ? undefined : zi => {
         const top = (cpuSt.field.signi[zi] ?? []).at(-1);
@@ -1803,6 +1822,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         attackerId: CPU_PLAYER_ID,
         defenderId: bs.host_id,
         attackerKey: 'guest_state',
+        ...attackGeometry(firstUp),
       });
       return; // 次のuseEffectトリガーで残りのシグニをアタック
     }

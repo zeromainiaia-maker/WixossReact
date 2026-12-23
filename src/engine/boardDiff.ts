@@ -11,7 +11,7 @@ import type { PlayerState } from '../types';
 import type { TriggerOriginZone } from '../types/effects';
 import { acceCardsAt, allAcceCards } from '../utils/acce';
 
-/** バニッシュされた（場→エナへ移動した）シグニ番号を検出。各ゾーン最前面の before→after 差分。 */
+/** バニッシュされたシグニ番号を検出（行き先を問わない）。各ゾーン最前面の before→after 差分。 */
 export function detectBanishedSigni(before: PlayerState, after: PlayerState): string[] {
   const result: string[] = [];
   for (let i = 0; i < 3; i++) {
@@ -19,6 +19,12 @@ export function detectBanishedSigni(before: PlayerState, after: PlayerState): st
     const afterTop = (after.field.signi[i] ?? []).at(-1);
     if (!beforeTop || beforeTop === afterTop) continue;
     if (after.energy.includes(beforeTop)) result.push(beforeTop);
+  }
+  // エナ以外へ行ったバニッシュ（レゾナ→ルリグデッキ／「代わりにトラッシュに置かれる」ほか）＝`banishDestination` の追記ログの差分で読む。
+  const wasOnField = new Set(fieldSigniStacks(before).map(st => st?.at(-1)));
+  const isOnField = new Set(fieldSigniStacks(after).map(st => st?.at(-1)));
+  for (const n of (after.signi_banished_log_this_turn ?? []).slice((before.signi_banished_log_this_turn ?? []).length)) {
+    if (wasOnField.has(n) && !isOnField.has(n) && !result.includes(n)) result.push(n);
   }
   return result;
 }

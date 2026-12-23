@@ -54,7 +54,9 @@ function maybeFinalize(stack: EffectStack): EffectStack {
 }
 
 function buildQueue(turn: StackEntry[], opp: StackEntry[]): StackEntry[] {
-  return [...turn, ...opp];
+  // `resolveLast`＝ライフバーストの解決後（カードがエナゾーンに置かれたあと）に誘発する【自】（公式FAQ `WDA-F03-13`）。
+  const all = [...turn, ...opp];
+  return [...all.filter(e => !e.resolveLast), ...all.filter(e => e.resolveLast)];
 }
 
 function reorder(entries: StackEntry[], orderedIds: string[]): StackEntry[] {

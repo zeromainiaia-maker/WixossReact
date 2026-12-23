@@ -1,3 +1,4 @@
+import { usageIdOf, usedCount } from '../../engine/usageKey';
 import type { CardData, PendingSpell, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { getCardNum, cardOf } from '../../engine/effectExecutor';
@@ -55,17 +56,17 @@ export interface CutinCandidateInput {
  *   判定と記録はキー／ルリグ／シグニの【起】の提示ゲートと同じ台帳（`actions_done`／`game_actions_done`）。
  */
 export function activatedUsageExhausted(eff: CardEffect, my: PlayerState): boolean {
-  if (eff.usageLimit === 'once_per_turn') return (my.actions_done ?? []).includes(eff.effectId);
-  if (eff.usageLimit === 'twice_per_turn') return (my.actions_done ?? []).filter(id => id === eff.effectId).length >= 2;
-  if (eff.usageLimit === 'once_per_game') return (my.game_actions_done ?? []).includes(eff.effectId);
+  if (eff.usageLimit === 'once_per_turn') return usedCount(my.actions_done, eff) > 0;
+  if (eff.usageLimit === 'twice_per_turn') return usedCount(my.actions_done, eff) >= 2;
+  if (eff.usageLimit === 'once_per_game') return usedCount(my.game_actions_done, eff) > 0;
   return false;
 }
 
 export function recordActivatedUsage(st: PlayerState, eff: CardEffect): PlayerState {
   if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn')
-    return { ...st, actions_done: [...(st.actions_done ?? []), eff.effectId] };
+    return { ...st, actions_done: [...(st.actions_done ?? []), usageIdOf(eff)] };
   if (eff.usageLimit === 'once_per_game')
-    return { ...st, game_actions_done: [...(st.game_actions_done ?? []), eff.effectId] };
+    return { ...st, game_actions_done: [...(st.game_actions_done ?? []), usageIdOf(eff)] };
   return st;
 }
 
@@ -124,8 +125,6 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
       const effs = p.effectsMap.get(instanceId) ?? p.effectsMap.get(cardNum) ?? [];
       const eff = effs.find(e => e.effectType === 'ACTIVATED');
       if (!canUseArtsCondition(effs, p.my, p.op, p.cardMap, instanceId, p.turnPhase as TurnPhase, p.isMyTurn, p.effectivePowers)) return;
-      const maxCost = eff ? findCounterSpellMaxCost(eff.action) : undefined;
-      if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
       const dummyEff: import('../../types/effects').CardEffect = eff ?? {
         effectId: cardNum + '-cutin-dummy',
         effectType: 'ACTIVATED',
@@ -172,8 +171,6 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     if (eff.cost?.underSelfTrash) return;
     // 《コインアイコン》＝所持枚数で判定（`WXEX1-12-E3`）。旧＝コインのコストを持つだけで外していた＝一度も使えなかった。
     if (effectiveCoinCost(eff, p.my) > (p.my.coins ?? 0)) return;
-    const maxCost = findCounterSpellMaxCost(eff.action);
-    if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
     // 使用条件（「あなたの場に＜凶蟲＞のシグニがある場合」等）を満たさないカットインは候補から除外
     if (condAll(eff) && !evalUseCondition(condAll(eff)!, p.my, p.op, p.cardMap, instanceId, p.turnPhase as TurnPhase, p.effectivePowers)) return;
     result.push({ kind: 'effect', card, instanceId, source: 'lrig_field', effect: eff });
@@ -195,8 +192,6 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
         if (activatedBlocked(eff, true)) continue;
         if (eff.cost?.underSelfTrash) continue;
         if (effectiveCoinCost(eff, p.my) > (p.my.coins ?? 0)) continue;
-        const maxCost = findCounterSpellMaxCost(eff.action);
-        if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) continue;
         if (condAll(eff) && !evalUseCondition(condAll(eff)!, p.my, p.op, p.cardMap, cutinLrigId, p.turnPhase as TurnPhase, p.effectivePowers)) continue;
         result.push({ kind: 'effect', card: cutinLrigCard, instanceId: cutinLrigId, source: 'lrig_field', effect: eff });
       }
@@ -220,8 +215,6 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
       p.my, zoneIdx, eff.cost.underSelfTrash.count, p.cardMap,
       eff.cost.underSelfTrash.filter, eff.cost.underSelfTrash.selectionConstraint,
     )) return;
-    const maxCost = findCounterSpellMaxCost(eff.action);
-    if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
     if (condAll(eff) && !evalUseCondition(condAll(eff)!, p.my, p.op, p.cardMap, topId, p.turnPhase as TurnPhase, p.effectivePowers)) return;
     result.push({ kind: 'effect', card, instanceId: topId, source: 'signi_field', effect: eff, zoneIdx });
   });
@@ -233,8 +226,6 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
     const effs = p.effectsMap.get(cardNum) ?? [];
     const eff = effs.find(e => e.effectType === 'ACTIVATED' && e.timing?.includes('SPELL_CUTIN'));
     if (!eff) return;
-    const maxCost = findCounterSpellMaxCost(eff.action);
-    if (maxCost !== undefined && pendingSpellCostTotal > maxCost && !counterOnlyInChoice(eff?.action)) return;
     if (condAll(eff) && !evalUseCondition(condAll(eff)!, p.my, p.op, p.cardMap, cardNum, p.turnPhase as TurnPhase, p.effectivePowers)) return;
     result.push({ kind: 'effect', card, instanceId: cardNum, source: 'hand', effect: eff, handIdx });
   });
@@ -253,6 +244,25 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
   //     打ち消すのは打ち消しの肢を選んだときだけ（`COUNTER_SPELL` が `counterable_spell_this_turn` を見て打ち消す）。
   //     旧＝「打ち消す」扱いで、①（凍結など）を選んでもスペルが消えていた。上限コストを超えるスペルでも他の肢は使える。
   if (spellUncounterable) return result.map(c => (c.kind === 'effect' ? { ...c, countersSpell: false, counterInChoice: false } : c));
+  // 🔴2026-12-23（公式FAQ `WX17-031`）＝**上限コストを超えるスペルにも使える**（コストは払うが打ち消せない）。「〜がある場合、打ち消す」も条件を満たさなければ打ち消さない。
+  //   旧＝①上限を超えると候補に出ない ②`CONDITIONAL` の中の上限と条件を読まず、《大幻蟲　§ヤシガニラ§》は何コストでも・＜凶蟲＞がいなくても打ち消した。
+  const counterFails = (a: CardEffect['action'], src: string): boolean => {
+    if (counterOnlyInChoice(a) || !actionCountersSpell(a)) return false;
+    const max = findCounterSpellMaxCost(a);
+    if (max !== undefined && pendingSpellCostTotal > max) return true;
+    const gated = (x: CardEffect['action']): boolean => {
+      if (x.type === 'SEQUENCE') return (x as import('../../types/effects').SequenceAction).steps.some(gated);
+      if (x.type !== 'CONDITIONAL') return false;
+      const c = x as import('../../types/effects').ConditionalAction;
+      // `IS_MY_TURN` は「そうした場合」の慣例エンコード＝盤面の条件ではない。
+      return actionCountersSpell(c.then) && c.condition.type !== 'IS_MY_TURN'
+        && !evalUseCondition(c.condition, p.my, p.op, p.cardMap, src, p.turnPhase as TurnPhase, p.effectivePowers);
+    };
+    return gated(a);
+  };
+  for (const c of result) {
+    if (c.kind === 'effect' && c.countersSpell === undefined && counterFails(c.effect.action, c.instanceId)) { c.countersSpell = false; c.counterFails = true; }
+  }
   return result.map(c => c.kind === 'effect' && c.countersSpell === undefined && counterOnlyInChoice(c.effect.action)
     ? { ...c, countersSpell: false, counterInChoice: true }
     : c.kind === 'effect' && c.countersSpell === undefined && !actionCountersSpell(c.effect.action)
