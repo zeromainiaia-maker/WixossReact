@@ -11,6 +11,8 @@ export interface BattleSettings {
   flipOpponentCards: boolean;
   /** 🆕2026-12-21（ユーザー要望）＝カードに付くアイコンの文字（`ICON_LABEL_OPTIONS` のどれか）。 */
   iconLabels: IconLabels;
+  /** 🆕2026-12-24（ユーザー要望）＝盤面のカードに付くアイコンの文字の大きさ（px）。余白・丸印も同じ割合で変わる。 */
+  iconSize: number;
   /** 🆕2026-12-22（ユーザー要望）＝デッキフォルダの中のフォーマットの並び順（必ず全フォーマットを1回ずつ含む）。 */
   formatOrder: readonly DeckFormat[];
   /** 🆕2026-12-22（ユーザー要望）＝グロウ・場に出す・使用のログにフレーバーテキストを添える（`battle/logFlavor.ts`）。 */
@@ -57,7 +59,35 @@ function parseIconLabels(v: unknown): IconLabels {
 
 export const LOG_LINES_MIN = 1;
 export const LOG_LINES_MAX = 10;
-export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS, formatOrder: DECK_FORMATS, logFlavor: false };
+export const ICON_SIZE_MIN = 5;
+export const ICON_SIZE_MAX = 16;
+export const DEFAULT_ICON_SIZE = 7;
+/** 既定で `base` px のものを、設定の大きさに合わせる。 */
+export const scaleIcon = (base: number, iconSize: number): number => Math.round(base * iconSize / DEFAULT_ICON_SIZE);
+const emOf = (text: string) => [...text].reduce((n, ch) => n + (/[ -~×]/.test(ch) ? 0.65 : 1), 0) + 0.9;   // 0.9＝左右の余白
+/** 印1つの高さ（下の印との間の1pxを含む）。 */
+export const iconRowHeight = (size: number): number => size + scaleIcon(1, size) * 2 + 1;
+/**
+ * 左上・右上から縦に並べる印が、`width` × `height` の中で互いに隠れない大きさ（`iconSize` 以下で一番大きいもの）。
+ * 列が高さを超えると内側へ折り返す（描く側の `flexWrap` と同じ数え方）。既定の大きさより小さくは縮めない。
+ */
+export function fitIconColumns(iconSize: number, left: readonly string[], right: readonly string[], width: number, heightOf: (size: number) => number): number {
+  for (let size = iconSize; size > DEFAULT_ICON_SIZE; size--) {
+    const rows = Math.max(1, Math.floor((heightOf(size) + 1) / iconRowHeight(size)));
+    const widthOf = (texts: readonly string[]) => {
+      let w = 0;
+      for (let i = 0; i < texts.length; i += rows) w += Math.ceil(Math.max(...texts.slice(i, i + rows).map(t => emOf(t) * fitIconSize(size, t, width)))) + 1;
+      return w;
+    };
+    if (widthOf(left) + widthOf(right) <= width - 4) return size;
+  }
+  return Math.min(iconSize, DEFAULT_ICON_SIZE);
+}
+/** 幅 `width` に収まる文字の大きさ。長い文字だけ小さくする（既定の大きさより小さくは縮めない）。 */
+export function fitIconSize(iconSize: number, text: string, width: number): number {
+  return Math.max(Math.min(iconSize, DEFAULT_ICON_SIZE), Math.min(iconSize, Math.floor((width - 4) / emOf(text))));
+}
+export const DEFAULT_BATTLE_SETTINGS: BattleSettings = { logLines: 2, flipOpponentCards: false, iconLabels: DEFAULT_ICON_LABELS, iconSize: DEFAULT_ICON_SIZE, formatOrder: DECK_FORMATS, logFlavor: false };
 const STORAGE_KEY = 'battleSettings';
 
 /** 保存値の並び順＝知らない値・重複は捨て、足りないフォーマット（後から増えた分も）は既定の順で後ろに足す。 */
@@ -79,10 +109,12 @@ export function parseBattleSettings(raw: string | null): BattleSettings {
   let v: Partial<Record<keyof BattleSettings, unknown>> | null = null;
   try { v = raw ? JSON.parse(raw) : null; } catch { /* 既定を使う */ }
   const n = v?.logLines;
+  const px = v?.iconSize;
   return {
     logLines: typeof n === 'number' && Number.isInteger(n) && n >= LOG_LINES_MIN && n <= LOG_LINES_MAX ? n : DEFAULT_BATTLE_SETTINGS.logLines,
     flipOpponentCards: typeof v?.flipOpponentCards === 'boolean' ? v.flipOpponentCards : DEFAULT_BATTLE_SETTINGS.flipOpponentCards,
     iconLabels: parseIconLabels(v?.iconLabels),
+    iconSize: typeof px === 'number' && Number.isInteger(px) && px >= ICON_SIZE_MIN && px <= ICON_SIZE_MAX ? px : DEFAULT_ICON_SIZE,
     formatOrder: parseFormatOrder(v?.formatOrder),
     logFlavor: typeof v?.logFlavor === 'boolean' ? v.logFlavor : DEFAULT_BATTLE_SETTINGS.logFlavor,
   };

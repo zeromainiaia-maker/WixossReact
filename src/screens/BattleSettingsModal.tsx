@@ -9,7 +9,9 @@ import { DECK_FORMATS, DECK_FORMAT_JA } from '../utils/deckFormat';
 import type { CardData } from '../types';
 import { BattleLogPanel } from './battle/BattleLogPanel';
 import { buildLogCardMatcher } from './battle/logCardLinks';
-import { ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
+import { StackedSigniSlot, StackSlot } from '../components/BoardComponents';
+import { IconLabelsContext, IconSizeContext } from '../components/iconLabels';
+import { DEFAULT_ICON_SIZE, ICON_LABEL_KEYS, ICON_LABEL_OPTIONS, ICON_SIZE_MAX, ICON_SIZE_MIN, LOG_LINES_MAX, LOG_LINES_MIN, moveFormat, readBattleSettings, writeBattleSettings, type BattleSettings, type IconLabelKey } from '../utils/battleSettings';
 
 const note: React.CSSProperties = { margin: 0, fontSize: 11, color: '#888', lineHeight: 1.6 };
 const row: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, color: '#ddd', fontSize: 14 };
@@ -66,7 +68,22 @@ function PlayerNameSetting({ user }: { user: User }) {
   );
 }
 
-export function BattleSettingsModal({ user, onClose }: { user: User; onClose: () => void }) {
+/** アイコンの大きさと文字の見本＝対戦の盤面と同じ部品で描く（押しても何も起きない）。 */
+function IconSample({ settings, cards }: { settings: BattleSettings; cards: CardData[] }) {
+  return (
+    <IconLabelsContext.Provider value={settings.iconLabels}>
+      <IconSizeContext.Provider value={settings.iconSize}>
+        <div data-testid="setting-icon-sample" aria-hidden="true" style={{ display: 'flex', gap: 10, justifyContent: 'center', alignItems: 'flex-start', padding: '10px 0', borderRadius: 6, backgroundColor: '#0b0d12', pointerEvents: 'none' }}>
+          <StackedSigniSlot stack={['WD01-009']} cards={cards} isFrozen statusKeywords={['ダブルクラッシュ']} virusCount={1} abilityMark={{ lost: false, gained: true, keywords: [] }} />
+          <StackedSigniSlot stack={null} cards={cards} trapCardNum="WD01-010" virusCount={1} />
+          <StackSlot stack={['WD01-005', 'WD01-001']} cards={cards} width={70} height={70} isFrozen marks={[{ text: 'リミット12', up: true }]} />
+        </div>
+      </IconSizeContext.Provider>
+    </IconLabelsContext.Provider>
+  );
+}
+
+export function BattleSettingsModal({ user, cards, onClose }: { user: User; cards: CardData[]; onClose: () => void }) {
   const [settings, setSettings] = useState(readBattleSettings);
   const update = (patch: Partial<BattleSettings>) => {
     const next = { ...settings, ...patch };
@@ -173,6 +190,24 @@ export function BattleSettingsModal({ user, onClose }: { user: User; onClose: ()
             </div>
           ))}
           <p style={note}>デッキ編成と対戦のデッキ選択で、フォルダの中のデッキがこの順に並びます。</p>
+        </div>
+
+        {/* 🆕2026-12-24（ユーザー要望）＝カードに付くアイコンの大きさ（全部まとめて）。 */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={row}>
+            <label htmlFor="setting-icon-size">カードに付くアイコンの大きさ</label>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 'none' }}>
+              <span data-testid="setting-icon-size-value" style={{ fontWeight: 'bold', color: '#7ab8ff' }}>{settings.iconSize}px</span>
+              <button data-testid="setting-icon-size-reset" disabled={settings.iconSize === DEFAULT_ICON_SIZE} onClick={() => update({ iconSize: DEFAULT_ICON_SIZE })}
+                style={{ padding: '4px 10px', borderRadius: 6, border: '1px solid #444', backgroundColor: 'transparent', color: settings.iconSize === DEFAULT_ICON_SIZE ? '#555' : '#ccc', fontSize: 12 }}>
+                初期値に戻す
+              </button>
+            </span>
+          </div>
+          <input id="setting-icon-size" data-testid="setting-icon-size" type="range" min={ICON_SIZE_MIN} max={ICON_SIZE_MAX} step={1}
+            value={settings.iconSize} onChange={e => update({ iconSize: Number(e.target.value) })} style={{ width: '100%', accentColor: '#007bff' }} />
+          <IconSample settings={settings} cards={cards} />
+          <p style={note}>盤面のカードに付くアイコンの大きさがまとめて変わります。入りきらないときや印どうしが重なるときは、全部が見える大きさまで縮みます。</p>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

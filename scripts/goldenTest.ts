@@ -171,7 +171,7 @@ import { cpuAttackValueOf } from '../src/screens/battle/cpuBoardEval';
 import { declareNameCandidates, declareNameCards } from '../src/screens/battle/declareNameCandidates';
 import { LOG_FLAVOR_FORMS, logFlavors } from '../src/screens/battle/logFlavor';
 import { flavorSpeakers, spaceFlavorSpeakers } from './flavorSpacing.mjs';
-import { moveFormat, parseBattleSettings, ICON_LABEL_OPTIONS as ICON_LABEL_OPTIONS1221 } from '../src/utils/battleSettings';
+import { moveFormat, parseBattleSettings, fitIconColumns, fitIconSize, scaleIcon, ICON_LABEL_OPTIONS as ICON_LABEL_OPTIONS1221 } from '../src/utils/battleSettings';
 import { passwordChangeProblem, loginNameOf, normalizePlayerName, playerNameOf, renameData, toFakeEmail } from '../src/utils/accountName';
 import { boardCardTransform, downsToLeft } from '../src/utils/boardCardRotation';
 import { normalizeCardNameQuery, setCardTexts, shownCardText } from '../src/utils/cardTexts';
@@ -110260,6 +110260,24 @@ test('報告 89b7eaa0: WX22-002 は対戦相手のターンの間だけ相手の
   eq(collectFieldMarks(op, my, false, cm, effectsMap, n => cm.get(n)).limit, undefined, '自分のターンは減らない');
   const m = collectFieldMarks(op, my, true, cm, effectsMap, n => cm.get(n)).limit;
   eq(`${m?.now}|${m?.up}`, '11|false', '🔴対戦相手のターンにリミットの印が出ない');
+});
+
+test('2026-12-24 ゲーム設定＝カードに付くアイコンの大きさ（ユーザー要望）', () => {
+  const read = (raw: string | null) => parseBattleSettings(raw).iconSize;
+  eq([read(null), read('{"logLines":3}'), read('{"iconSize":12}'), read('{"iconSize":4}'), read('{"iconSize":17}'), read('{"iconSize":"9"}'), read('{"iconSize":8.5}')].join(), '7,7,12,7,7,7,7', '既定7・範囲外や壊れた値は既定');
+  eq([scaleIcon(1, 7), scaleIcon(3, 7), scaleIcon(8, 7), scaleIcon(3, 14)].join(), '1,3,8,6', '既定では今までと同じ・倍なら余白も倍');
+  // 既定の大きさでは、どの文字も今までと同じ7px。大きくしたときは枠からはみ出さない。
+  for (const o of Object.values(ICON_LABEL_OPTIONS1221)) for (const t of o.options) {
+    eq(fitIconSize(7, t, 82), 7, `🔴既定なのに「${t}」の大きさが変わった`);
+    ok(fitIconSize(16, t, 82) * [...t].length <= 82, `🔴「${t}」がカードの幅からはみ出す`);
+  }
+  eq(fitIconSize(16, '凍', 82), 16, '短い文字は設定どおり');
+  eq([fitIconColumns(16, ['凍'], ['罠'], 82, () => 62), fitIconColumns(7, ['凍', '殺', '射'], ['罠', '種', 'マジックボックス'], 82, () => 62)].join(), '16,7', '少なければ設定どおり・既定は変えない');
+  ok(fitIconColumns(16, ['凍', '殺', '射', '影'], ['罠', '種', 'アクセ', 'ソウル'], 82, () => 47) < 16, '🔴印が多いのに縮まず重なる');
+  // 盤面の印は全部が設定の大きさを通る（書き込みの大きさが残っていない）。
+  const bc = fs.readFileSync(join(root, 'src/components/BoardComponents.tsx'), 'utf8');
+  ok(!/markStyle\((?:'[^']*'|C\.\w+), (?:'[^']*'|C\.\w+)\)/.test(bc), '🔴大きさを渡さない印がある');
+  ok(!/<ChangedBadge (?![^>]*fontSize)/.test(bc), '🔴「変化」の印が設定の大きさを使っていない');
 });
 void (async () => {
 for (const t of asyncTestQueue) {

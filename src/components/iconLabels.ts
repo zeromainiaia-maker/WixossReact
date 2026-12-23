@@ -11,3 +11,12 @@ export function useIconLabels(): IconLabels {
   const [stored] = useState(() => readBattleSettings().iconLabels);
   return ctx ?? stored;
 }
+
+/** アイコンの大きさ（px・2026-12-24 ユーザー要望）。読み方は文字と同じ。 */
+export const IconSizeContext = createContext<number | null>(null);
+
+export function useIconSize(): number {
+  const ctx = useContext(IconSizeContext);
+  const [stored] = useState(() => readBattleSettings().iconSize);
+  return ctx ?? stored;
+}

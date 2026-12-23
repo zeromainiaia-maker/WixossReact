@@ -4,6 +4,8 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { CardModal } from '../../../components/BoardComponents';
 import { ChangedBadge } from '../../../components/ChangedBadge';
+import { useIconSize } from '../../../components/iconLabels';
+import { scaleIcon } from '../../../utils/battleSettings';
 import type { CardData } from '../../../types';
 import { setPickZoom, usePickZoom } from '../pickZoom';
 
@@ -39,6 +41,7 @@ export function CardThumb({ card, alt, style, tapZoom = false, loading }: {
   tapZoom?: boolean;
   loading?: 'lazy';
 }) {
+  const iconPx = useIconSize();
   const wrapRef = useZoomRef(card, tapZoom);
   const btnRef = useZoomRef(card, !tapZoom);
   const { objectFit = 'cover', aspectRatio, ...box } = style ?? {};
@@ -48,7 +51,7 @@ export function CardThumb({ card, alt, style, tapZoom = false, loading }: {
       <img src={card?.ImgURL ?? '/ErrerCard.webp'} alt={alt ?? card?.CardName} draggable={false} loading={loading}
         style={{ display: 'block', width: '100%', height: box.height !== undefined ? '100%' : undefined, aspectRatio, objectFit, borderRadius: box.borderRadius }}
         onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
-      <ChangedBadge card={card} fontSize={9} />
+      <ChangedBadge card={card} fontSize={scaleIcon(9, iconPx)} />
       {!tapZoom && card && (
         // ⚠選択肢が `<button>` のことがある＝入れ子の button は不正なので span。z-index は「選択中」の色の膜より上に出すため。
         <span ref={btnRef} role="button" aria-label={`${card.CardName}を拡大`} data-testid="card-zoom-btn"

@@ -18,34 +18,36 @@ import { CardFurigana, CardFlavor } from './CardTextParts';
 import { peekViewProps, usePeekViewOnly } from '../screens/battle/peekViewOnly';
 import { innateKeywordsOf, type AbilityMark, type FieldMarks } from '../screens/battle/fieldMarks';
 import { freeZoneTokenNums } from '../screens/battle/freeZoneTokens';
-import { useIconLabels } from './iconLabels';
-import type { IconLabelKey } from '../utils/battleSettings';
+import { useIconLabels, useIconSize } from './iconLabels';
+import { DEFAULT_ICON_SIZE, fitIconColumns, fitIconSize, iconRowHeight, scaleIcon, type IconLabelKey } from '../utils/battleSettings';
 
 /** 盤面のカードの幅に合わせた「誤」の印の大きさ。 */
-const misprintBadgeSize = (w: number) => Math.max(10, Math.round(w * 0.22));
+const misprintBadgeSize = (w: number, px: number) => scaleIcon(Math.max(10, Math.round(w * 0.22)), px);
 
 // 🆕2026-12-16（ユーザー要望）＝盤面の状態の印（誤表記の印を除く）は**すべてこの形**＝文字の大きさ・角の丸み・余白をそろえる。
-const markStyle = (bg: string, fg: string): React.CSSProperties => ({
-  backgroundColor: bg, color: fg, fontSize: 7, fontWeight: 'bold', borderRadius: 3,
-  padding: '1px 3px', lineHeight: 1, minWidth: 8, textAlign: 'center', whiteSpace: 'nowrap', boxSizing: 'content-box',
+//   `size`＝文字の大きさ（ゲーム設定・`useIconSize`）。余白も同じ割合。
+const markStyle = (bg: string, fg: string, size: number): React.CSSProperties => ({
+  backgroundColor: bg, color: fg, fontSize: size, fontWeight: 'bold', borderRadius: 3,
+  padding: `${scaleIcon(1, size)}px ${scaleIcon(3, size)}px`, lineHeight: 1, minWidth: scaleIcon(8, size), textAlign: 'center', whiteSpace: 'nowrap', boxSizing: 'content-box',
 });
 
 /** 印字から上がった（青）／下がった（赤）数値の印。パワーの色分けと同じ向き。 */
-const changeMarkStyle = (up: boolean): React.CSSProperties => markStyle(up ? 'rgba(0,80,220,0.92)' : 'rgba(210,30,0,0.92)', '#fff');
+const changeMarkStyle = (up: boolean, size: number): React.CSSProperties => markStyle(up ? 'rgba(0,80,220,0.92)' : 'rgba(210,30,0,0.92)', '#fff', size);
 
 /**
  * 🆕2026-12-22（ユーザー要望）＝「能力消去」「能力取得」の印＝**パワーの数字のすぐ上**に縦に並べる。
  * ルリグ（パワーの数字が無い）も同じ高さに出す。`offset`＝重なったカードのぶんの下げ幅。
  */
 function AbilityMarks({ mark, offset = 0, zIndex }: { mark?: AbilityMark; offset?: number; zIndex?: number }) {
+  const px = useIconSize();
   if (!mark || (!mark.lost && !mark.gained)) return null;
   return (
     <div data-testid="ability-marks" style={{
       position: 'absolute', bottom: offset + 18, left: 0, right: 0, zIndex, pointerEvents: 'none',
       display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1,
     }}>
-      {mark.lost && <div title="能力を失っている" style={markStyle('rgba(80,0,80,0.88)', '#ffaaff')}>能力消去</div>}
-      {mark.gained && <div title="効果で能力を得ている" style={markStyle('rgba(0,95,115,0.92)', '#c8f6ff')}>能力取得</div>}
+      {mark.lost && <div title="能力を失っている" style={markStyle('rgba(80,0,80,0.88)', '#ffaaff', px)}>能力消去</div>}
+      {mark.gained && <div title="効果で能力を得ている" style={markStyle('rgba(0,95,115,0.92)', '#c8f6ff', px)}>能力取得</div>}
     </div>
   );
 }
@@ -335,6 +337,7 @@ export interface CardSlotProps {
 
 export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceDown, actions, testId, flipped = false }: CardSlotProps) {
   const [enlarged, setEnlarged] = useState(false);
+  const px = useIconSize();
   const touchPos = useRef<{ x: number; y: number } | null>(null);
   const card = useBoardCard(cards)(cardNum);
 
@@ -377,8 +380,8 @@ export function CardSlot({ cardNum, cards, width = 60, height = 84, label, faceD
               style={{ width: '100%', height: '100%', objectFit: 'contain', pointerEvents: 'none', display: 'block', transform: boardCardTransform({ down: false, flipped }) }}
               onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
             />
-            <MisprintBadge card={card} size={misprintBadgeSize(width)} />
-            <ChangedBadge card={card} />
+            <MisprintBadge card={card} size={misprintBadgeSize(width, px)} />
+            <ChangedBadge card={card} fontSize={px} />
           </>
         ) : (
           <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>
@@ -412,6 +415,7 @@ export interface StackSlotProps {
 export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDown, actions, isDown = false, isFrozen = false, marks, abilityMark, testId, flipped = false }: StackSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const iconLabels = useIconLabels();
+  const px = useIconSize();
   const touchPos = useRef<{ x: number; y: number } | null>(null);
 
   const topCard = stack.length > 0 ? stack[stack.length - 1] : null;
@@ -457,7 +461,7 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
                   transform: boardCardTransform({ down: isDown, flipped, card }) }}
                 onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }}
               />
-              <MisprintBadge card={card} size={misprintBadgeSize(width)} />
+              <MisprintBadge card={card} size={misprintBadgeSize(width, px)} />
             </>
           ) : (
             <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>
@@ -466,15 +470,19 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
         {stack.length > 1 && (
           <div style={{
             position: 'absolute', bottom: 2, right: 2, pointerEvents: 'none',
-            ...markStyle(C.accent, C.text),
+            ...markStyle(C.accent, C.text, px),
           }}>
             ×{stack.length}
           </div>
         )}
         {(!!marks?.length || (!faceDown && isChangedCard(card))) && topCard && (
           <div style={{ position: 'absolute', top: 2, right: 2, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1, pointerEvents: 'none' }}>
-            {!faceDown && <ChangedBadge card={card} style={{ position: 'static' }} />}
-            {marks?.map(m => <div key={m.text} style={m.up === undefined ? markStyle('rgba(0,90,160,0.92)', '#fff') : changeMarkStyle(m.up)}>{m.text === 'ドライブ' ? iconLabels.drive : m.text}</div>)}
+            {!faceDown && <ChangedBadge card={card} fontSize={px} style={{ position: 'static' }} />}
+            {marks?.map(m => {
+              const text = m.text === 'ドライブ' ? iconLabels.drive : m.text;
+              const size = fitIconSize(px, text, width - (isFrozen && px > DEFAULT_ICON_SIZE ? [...iconLabels.frozen].length * px + px : 0));   // 左上の「凍」に重ねない
+              return <div key={m.text} style={m.up === undefined ? markStyle('rgba(0,90,160,0.92)', '#fff', size) : changeMarkStyle(m.up, size)}>{text}</div>;
+            })}
           </div>
         )}
         {topCard && !faceDown && <AbilityMarks mark={abilityMark} />}
@@ -482,7 +490,7 @@ export function StackSlot({ stack, cards, width = 60, height = 84, label, faceDo
           // 🆕2026-12-16（ユーザー要望）＝シグニと同じく左上（旧＝下端の帯で右下の ×N と重なった）。
           <div title="凍結" style={{
             position: 'absolute', top: 2, left: 2, pointerEvents: 'none',
-            ...markStyle('rgba(100,180,255,0.92)', '#003366'),
+            ...markStyle('rgba(100,180,255,0.92)', '#003366', px),
           }}>
             {iconLabels.frozen}
           </div>
@@ -615,6 +623,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
   const [showMBPeek, setShowMBPeek] = useState(false);
   const cardOf = useBoardCard(cards);
   const iconLabels = useIconLabels();
+  const px = useIconSize();
   // 🔑**自分の【トラップ】だけ中身を見られる**＝裏向きなのは「相手に」であって所有者ではない（`§5.1 V-285`）。
   //   判定は `facedownPeek` の1本（相手側では `cardNum` 自体が返らない）。
   const [showTrapPeek, setShowTrapPeek] = useState(false);
@@ -677,10 +686,17 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             if (hasGate) marks.push({ key: 'gate', icon: '🚪', text: iconLabels.zoneGate, color: '#9fd0ff', title: 'THE DOOR【ゲート】' });
             if (!marks.length) return <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>;
             // 数が多いほど小さく描く＝枠からはみ出さない（枠の幅を個数で割った幅に収める）。
-            const perRow = marks.length <= 3 ? marks.length : Math.ceil(marks.length / 2);
-            const cellW = Math.floor((width - 4 - (perRow - 1) * 2) / perRow);
-            const iconSize = Math.max(8, Math.min(14, Math.floor(cellW * 0.6)));
-            const textSize = Math.max(5, Math.min(7, Math.floor(cellW / 4.2)));
+            const big = px > DEFAULT_ICON_SIZE;   // 大きくするときは1段の個数を減らして、文字の幅を空ける
+            const perRow = big ? (marks.length <= 2 ? 1 : 2) : marks.length <= 3 ? marks.length : Math.ceil(marks.length / 2);
+            const rowH = Math.floor((height - 6) / Math.ceil(marks.length / perRow)) - 2;
+            const cellW = Math.floor((width - (big ? 6 : 4) - (perRow - 1) * 2) / perRow);
+            // 設定で大きくしたときも同じ＝それぞれの文字が枠に収まる大きさまで。
+            const textBase = Math.max(5, Math.min(7, Math.floor(cellW / (big ? Math.max(...marks.map(m => m.text.length)) : 4.2))));
+            const textSizeOf = (text: string) => big
+              ? Math.max(textBase, Math.min(px, Math.floor(rowH * 0.45), Math.floor(cellW / [...text].length)))
+              : Math.min(textBase, px);
+            const textSize = Math.max(...marks.map(m => textSizeOf(m.text)));
+            const iconSize = Math.max(6, Math.min(scaleIcon(14, px), Math.floor(cellW * 0.6), big ? rowH - textSize - 1 : 14));
             return (
               <div style={{
                 display: 'flex', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center',
@@ -694,7 +710,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                       cursor: m.onTap ? 'pointer' : undefined,
                     }}>
                     <span style={{ fontSize: iconSize, lineHeight: 1 }}>{m.icon}</span>
-                    <span style={{ fontSize: textSize, color: m.color, fontWeight: 'bold', lineHeight: 1, whiteSpace: 'nowrap' }}>{m.text}</span>
+                    <span style={{ fontSize: textSizeOf(m.text), color: m.color, fontWeight: 'bold', lineHeight: 1, whiteSpace: 'nowrap' }}>{m.text}</span>
                   </div>
                 ))}
               </div>
@@ -808,9 +824,22 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           // 🆕2026-12-16（ユーザー要望）＝**キーワード能力と凍結は左上に縦に並べ、それ以外の印は右上に縦に並べる**
           //   （旧＝右上の V・×N・MB が同じ位置で重なり、TRAP・SEED・ACE・菌は下に散っていた）。
           //   列が枠の高さを超えたら内側へ次の列を作る（パワーの数字の上で止める）。
-          const badge = markStyle;
-          const colMax = Math.max(16, height - 20);
+          //   大きくしたときは「能力消去」「能力取得」の手前でも止める（重なって読めなくなるため）。
+          const abilityRows = px > DEFAULT_ICON_SIZE ? Number(!!abilityMark?.lost) + Number(!!abilityMark?.gained) : 0;
+          const heightOf = (size: number) => Math.max(16, iconRowHeight(size), height - 20 - abilityRows * iconRowHeight(px));
           const topCard = cardOf(stack![n - 1]);
+          const leftTexts = [...(isFrozen ? [iconLabels.frozen] : []), ...statusKeywords.flatMap(kw => { const b = KEYWORD_BADGES.find(x => x.keyword === kw); return b ? [iconLabels[b.iconKey]] : []; })];
+          // ⚠下の右上の列と同じ中身（増やすときは両方に足す＝大きくしたときに印が隠れない大きさを決めるため）。
+          const rightTexts = [
+            ...(topCard && misprintOfCard(topCard) ? ['誤', '誤'] : []), ...(isChangedCard(topCard) ? ['変化'] : []), ...(n > 1 ? [`×${n}`] : []), ...(virusCount > 0 ? ['感染'] : []),
+            ...(hasGate ? [iconLabels.gate] : []), ...(levelMark ? [`Lv${levelMark.now}`] : []), ...(isDrive ? [iconLabels.drive] : []), ...(isAwakened ? ['覚醒'] : []), ...(isPuppet ? ['傀儡'] : []),
+            ...(charmCardNum ? ['チャーム'] : []), ...(isArmored ? ['血晶'] : []), ...(soulCardNum ? ['ソウル'] : []), ...(chokkinCount > 0 ? [`菌×${chokkinCount}`] : []),
+            ...(acceCardNums?.length ? [`アクセ${acceCardNums.length > 1 ? `×${acceCardNums.length}` : ''}`] : []),
+            ...(trapCardNum ? [iconLabels.trap] : []), ...(seedCardNum ? [iconLabels.seed] : []), ...(magicBoxCardNum ? [iconLabels.magicBox] : []),
+          ];
+          const colPx = fitIconColumns(px, leftTexts, rightTexts, width, heightOf);
+          const colMax = heightOf(colPx);
+          const badge = (bg: string, fg: string, text = '') => markStyle(bg, fg, fitIconSize(colPx, text, width));
           const hasLeft = isFrozen || statusKeywords.length > 0;
           return (
             <>
@@ -821,13 +850,13 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                   pointerEvents: 'none', zIndex: n + 4,
                 }}>
                   {isFrozen && (
-                    <div title="凍結" style={markStyle('rgba(100,180,255,0.92)', '#003366')}>{iconLabels.frozen}</div>
+                    <div title="凍結" style={markStyle('rgba(100,180,255,0.92)', '#003366', colPx)}>{iconLabels.frozen}</div>
                   )}
                   {statusKeywords.map(kw => {
                     const b = KEYWORD_BADGES.find(x => x.keyword === kw);
                     if (!b) return null;
                     return (
-                      <div key={kw} title={kw} style={markStyle(b.bg, b.fg)}>{iconLabels[b.iconKey]}</div>
+                      <div key={kw} title={kw} style={markStyle(b.bg, b.fg, fitIconSize(colPx, iconLabels[b.iconKey], width))}>{iconLabels[b.iconKey]}</div>
                     );
                   })}
                 </div>
@@ -838,14 +867,14 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 pointerEvents: 'none', zIndex: n + 5,
               }}>
                 {/* 誤表記の印は一番上（印の半分の高さぶん下げた位置から並べ始める）。 */}
-                {topCard && <MisprintBadge card={topCard} size={misprintBadgeSize(width)}
-                  style={{ position: 'static', marginTop: Math.round(misprintBadgeSize(width) / 2) }} />}
-                <ChangedBadge card={topCard} style={{ position: 'static' }} />
+                {topCard && <MisprintBadge card={topCard} size={misprintBadgeSize(width, colPx)}
+                  style={{ position: 'static', marginTop: Math.round(misprintBadgeSize(width, colPx) / 2) }} />}
+                <ChangedBadge card={topCard} fontSize={colPx} style={{ position: 'static' }} />
                 {n > 1 && <div style={badge(C.accent, C.text)}>×{n}</div>}
                 {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff')}>感染</div>}
                 {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>{iconLabels.gate}</div>}
                 {/* 🆕2026-12-19（報告）＝レベルの変動・ドライブ・覚醒・傀儡・チャーム */}
-                {levelMark && <div title="レベルが変わっている" style={changeMarkStyle(levelMark.up)}>Lv{levelMark.now}</div>}
+                {levelMark && <div title="レベルが変わっている" style={changeMarkStyle(levelMark.up, colPx)}>Lv{levelMark.now}</div>}
                 {isDrive && <div style={badge('rgba(0,90,160,0.92)', '#fff')}>{iconLabels.drive}</div>}
                 {isAwakened && <div style={badge('rgba(190,130,0,0.92)', '#fff')}>覚醒</div>}
                 {isPuppet && <div style={badge('rgba(70,40,110,0.92)', '#e6d4ff')}>傀儡</div>}
@@ -862,7 +891,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                   <div
                     data-testid={trapPeek.canPeek ? 'my-trap-marker' : 'op-trap-marker'}
                     onClick={e => { if (trapPeek.canPeek) { e.stopPropagation(); setShowTrapPeek(true); } }}
-                    style={{ ...badge('rgba(80,60,0,0.9)', '#ffd700'),
+                    style={{ ...badge('rgba(80,60,0,0.9)', '#ffd700', iconLabels.trap),
                       pointerEvents: trapPeek.canPeek ? 'auto' : 'none', cursor: trapPeek.canPeek ? 'pointer' : undefined }}>
                     {iconLabels.trap}
                   </div>
@@ -870,7 +899,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 {seedCardNum && <div style={badge('rgba(0,60,20,0.9)', '#44ff88')}>{iconLabels.seed}</div>}
                 {magicBoxCardNum && (
                   <div
-                    style={{ ...badge('rgba(60,0,120,0.9)', '#bb88ff'), pointerEvents: 'auto', cursor: isMe ? 'pointer' : 'default' }}
+                    style={{ ...badge('rgba(60,0,120,0.9)', '#bb88ff', iconLabels.magicBox), pointerEvents: 'auto', cursor: isMe ? 'pointer' : 'default' }}
                     onClick={(e) => { if (isMe) { e.stopPropagation(); setShowMBPeek(true); } }}
                   >
                     {iconLabels.magicBox}
@@ -1155,6 +1184,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
     if (closeZoneSignal) setZoneModal(null);
   }, [closeZoneSignal]);
   const cardOf = useBoardCard(cards);
+  const iconPx = useIconSize();
   const signiW = 82, signiH = 82;
   const lowerW = 58, lowerH = 58;
   const lrigW  = 70, lrigH  = 70;
@@ -1208,6 +1238,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
   const allFreeCards = [...(cheerNum ? [cheerNum] : []), ...freeZoneCards, ...beatZoneCards, ...tokenCards];
   const hasBeat = beatZoneCards.length > 0;
   const freeZoneW = 52, freeZoneH = signiH;
+  const freeMark = fitIconSize(scaleIcon(8, iconPx), '能力消去', freeZoneW);   // フリーゾーンの中の印（4文字が枠に収まる大きさまで）
 
   const freeZoneSlot = (
     <div
@@ -1236,29 +1267,29 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             onError={e => { const img = e.target as HTMLImageElement; if (!img.src.endsWith('/ErrerCard.webp')) img.src = '/ErrerCard.webp'; }} />
           <div style={{ position: 'relative', zIndex: 1, textAlign: 'center' }}>
             {hasBeat && (
-              <div style={{ fontSize: 8, color: '#ffaa66', fontWeight: 'bold', marginBottom: 2 }}>BEAT</div>
+              <div style={{ fontSize: freeMark, color: '#ffaa66', fontWeight: 'bold', marginBottom: 2 }}>BEAT</div>
             )}
             {(cheerNum || freeZoneCards.some(n => state.keyword_grants?.[n]?.includes('チアガール'))) && (
-              <div style={{ fontSize: 8, color: '#aaddff', fontWeight: 'bold', marginBottom: 2 }}>CHEER</div>
+              <div style={{ fontSize: freeMark, color: '#aaddff', fontWeight: 'bold', marginBottom: 2 }}>CHEER</div>
             )}
-            {isChangedCard(cardOf(cheerNum)) && <ChangedBadge card={cardOf(cheerNum)} fontSize={8} style={{ position: 'static', display: 'inline-block', marginBottom: 2 }} />}
+            {isChangedCard(cardOf(cheerNum)) && <ChangedBadge card={cardOf(cheerNum)} fontSize={freeMark} style={{ position: 'static', display: 'inline-block', marginBottom: 2 }} />}
             {cheerFrozen && (
-              <div style={{ fontSize: 8, color: '#9fe8ff', fontWeight: 'bold', marginBottom: 2 }}>凍結</div>
+              <div style={{ fontSize: freeMark, color: '#9fe8ff', fontWeight: 'bold', marginBottom: 2 }}>凍結</div>
             )}
             {(cheerCharm || cheerAcceCount > 0) && (
               <div data-testid={`${isMe ? 'my' : 'op'}-cheer-attached`}
-                style={{ fontSize: 8, color: '#ffd27f', fontWeight: 'bold', marginBottom: 2 }}>
+                style={{ fontSize: freeMark, color: '#ffd27f', fontWeight: 'bold', marginBottom: 2 }}>
                 {[cheerCharm ? 'チャーム' : '', cheerAcceCount > 0 ? `アクセ${cheerAcceCount}` : ''].filter(Boolean).join('・')}
               </div>
             )}
             {cheerUnderCards.length > 0 && (
               <div data-testid={`${isMe ? 'my' : 'op'}-cheer-under`}
-                style={{ fontSize: 8, color: '#c8b8ff', fontWeight: 'bold', marginBottom: 2 }}>
+                style={{ fontSize: freeMark, color: '#c8b8ff', fontWeight: 'bold', marginBottom: 2 }}>
                 下{cheerUnderCards.length}
               </div>
             )}
-            {cheerNum && abilityMarks?.[cheerNum]?.lost && <div style={{ fontSize: 8, color: '#ffaaff', fontWeight: 'bold', marginBottom: 2 }}>能力消去</div>}
-            {cheerNum && abilityMarks?.[cheerNum]?.gained && <div style={{ fontSize: 8, color: '#c8f6ff', fontWeight: 'bold', marginBottom: 2 }}>能力取得</div>}
+            {cheerNum && abilityMarks?.[cheerNum]?.lost && <div style={{ fontSize: freeMark, color: '#ffaaff', fontWeight: 'bold', marginBottom: 2 }}>能力消去</div>}
+            {cheerNum && abilityMarks?.[cheerNum]?.gained && <div style={{ fontSize: freeMark, color: '#c8f6ff', fontWeight: 'bold', marginBottom: 2 }}>能力取得</div>}
             {/* 🆕§5.3 `O-538` 段階5＝チアゾーンのシグニの実効パワー（【常】・一時修正込み＝段階3で計算される）。 */}
             {cheerNum && effectivePowers?.get(cheerNum) !== undefined && (
               <div data-testid={`${isMe ? 'my' : 'op'}-cheer-power`}

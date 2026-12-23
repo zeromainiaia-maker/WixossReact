@@ -156,7 +156,7 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
         </div>
       )}
       {showBugReport && <ScreenBugReportDialog screen="START" onClose={() => setShowBugReport(false)} />}
-      {showBattleSettings && <BattleSettingsModal user={user} onClose={() => setShowBattleSettings(false)} />}
+      {showBattleSettings && <BattleSettingsModal user={user} cards={cards} onClose={() => setShowBattleSettings(false)} />}
       {showFormatGuide && <DeckFormatGuideModal cards={cards} variantCards={variantCards} onClose={() => setShowFormatGuide(false)} />}
       {showMayuRoom && <MayuRoomModal cards={cards} variantCards={variantCards} onClose={() => setShowMayuRoom(false)} />}
 

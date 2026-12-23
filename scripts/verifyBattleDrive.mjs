@@ -63103,6 +63103,68 @@ scenarios.iconLabelsSetting = {
 };
 order.push('iconLabelsSetting');
 
+// 2026-12-24（ユーザー要望）＝カードに付くアイコンの大きさ。盤面で実際の大きさを測り、設定画面のスライダーで変わることも見る。
+scenarios.iconSizeSetting = {
+  title: '2026-12-24 ゲーム設定＝カードに付くアイコンの大きさ',
+  spec: {
+    hostSet: { ...scenarios.iconLabelsSetting.spec.hostSet, keyword_grants: { 'WX24-P4-058#36302': ['アサシン'] } },
+    guestSet: scenarios.iconLabelsSetting.spec.guestSet, top: scenarios.iconLabelsSetting.spec.top,
+  },
+  async drive(page, H) {
+    const look = () => page.evaluate(() => {
+      const zone = document.querySelector('[data-testid="my-signi-zone-0"]'), z = zone.getBoundingClientRect();
+      const px = {}; let out = 0;
+      for (const e of document.querySelectorAll('[data-testid^="my-signi-zone-"] div, [data-testid^="my-signi-zone-"] span')) {
+        const t = e.childElementCount === 0 ? e.textContent.trim() : ''; if (!t) continue;
+        if (['凍', '殺', '罠', '種', 'MB', '能力取得', 'トラップ', 'マジックボックス', 'ウィルス'].includes(t)) px[t] = parseFloat(getComputedStyle(e).fontSize);
+        if (zone.contains(e)) { const b = e.getBoundingClientRect(); if (b.left < z.left - 1 || b.right > z.right + 1) out++; }
+      }
+      const rect = t => [...zone.querySelectorAll('div')].find(e => e.childElementCount === 0 && e.textContent.trim() === t)?.getBoundingClientRect();
+      const all = ['能力取得', '凍', '殺', '射', '罠', '種', 'MB'].map(rect).filter(Boolean); let over = 0;
+      all.forEach((a, i) => all.slice(i + 1).forEach(b => { if (b.right > a.left + 1 && b.left < a.right - 1 && b.bottom > a.top + 1 && b.top < a.bottom - 1) over++; }));
+      return { px, out, over };
+    });
+    const rooms = await page.evaluate(async ({ SUPA_URL, ANON }) => {
+      const s = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k))));
+      return (await fetch(`${SUPA_URL}/rest/v1/rooms?or=(host_id.eq.${s.user.id},guest_id.eq.${s.user.id})&status=eq.PLAYING&select=id`, { headers: { apikey: ANON, Authorization: `Bearer ${s.access_token}` } })).json();
+    }, { SUPA_URL, ANON });
+    const setStatus = status => page.evaluate(async ({ SUPA_URL, ANON, ids, status }) => {
+      const s = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k))));
+      for (const id of ids) await fetch(`${SUPA_URL}/rest/v1/rooms?id=eq.${id}`, { method: 'PATCH', headers: { apikey: ANON, Authorization: `Bearer ${s.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+    }, { SUPA_URL, ANON, ids: rooms.map(r => r.id), status });
+    const ng = [], seen = {};
+    try {
+      await page.waitForTimeout(2500);
+      seen.default = await look();
+      await page.screenshot({ path: 'scratchpad-verify/iconSize-7.png' });
+      await setStatus('FINISHED');
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(2000);
+      await page.getByTestId('start-menu').click();
+      await page.getByTestId('start-battle-settings').click();
+      await page.getByTestId('setting-icon-size').fill('12');
+      if (await page.getByTestId('setting-icon-size-value').textContent() !== '12px') ng.push('値の表示');
+      await page.getByTestId('setting-icon-sample').scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+      const sample = await page.getByTestId('setting-icon-sample').evaluate(el => parseFloat(getComputedStyle([...el.querySelectorAll('[title="凍結"]')][0]).fontSize));
+      if (sample !== 12) ng.push(`見本 ${sample}px`);
+      await page.screenshot({ path: 'scratchpad-verify/iconSize-setting.png' });
+      await setStatus('PLAYING');
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(3500);
+      seen.big = await look();
+      await page.screenshot({ path: 'scratchpad-verify/iconSize-12.png' });
+      if (Object.keys(seen.default.px).length < 6 || seen.default.px['凍'] !== 7) ng.push('既定が7pxでない');
+      if (seen.big.px['能力取得'] !== 12 || ['凍', '殺', '罠', '種', 'MB'].some(t => !(seen.big.px[t] > 7))) ng.push('大きくなっていない印がある');
+      if (seen.default.over || seen.big.over) ng.push(`印どうしが重なる ${seen.default.over}/${seen.big.over}`);
+      if (!(seen.big.px['トラップ'] > seen.default.px['トラップ'])) ng.push('空のゾーンの文字が大きくならない');
+      if (seen.big.out) ng.push(`カードの幅からはみ出した印 ${seen.big.out}`);
+    } finally {
+      await setStatus('PLAYING').catch(() => {});
+      await page.evaluate(() => localStorage.removeItem('battleSettings')).catch(() => {});
+    }
+    return { pass: ng.length === 0, detail: `${ng.length ? '🔴' + ng.join('／') + ' ' : ''}${JSON.stringify(seen)}` };
+  },
+};
+order.push('iconSizeSetting');
+
 // 2026-12-21（ユーザー要望）＝フリーゾーンはカードが無ければ出さない・相手のフリーゾーンは右端（自分は左端）。
 const freeZoneSpec = (hostCard) => ({
   hostSet: { 'field.lrig': ['WD05-001#36401'], 'field.signi': [['WD05-013#36402'], null, null], 'field.free_zone': hostCard ? ['WD05-013#36403'] : [], 'field.beat_zone': [], hand: [], subscriber_count: hostCard ? 100 : 0 },
