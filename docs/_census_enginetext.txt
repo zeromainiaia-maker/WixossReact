@@ -137,7 +137,7 @@ miss = 各ソース行について、その行の門から来る live カード�
   effectEngine.ts:5669 <fn:cardHasCrossIcon> return /^《クロスアイコン》(?!を持つ)/.test(card?.EffectText ?? '');
   effectEngine.ts:5677 <fn:cardHasAbilityIcon> const txt = card.EffectText ?? '';
   effectEngine.ts:5706 <fn:getCrossConditionText> const m = card?.EffectText?.match(/^《クロスアイコン》([^【]+)/);
-  effectExecutor.ts:12344 <fn:execGainBond> const names = declareNamePoolOf(ctx.cardMap, pool, c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, '')))
+  effectExecutor.ts:12345 <fn:execGainBond> const names = declareNamePoolOf(ctx.cardMap, pool, c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, '')))
   enaMulti.ts:53 <fn:hasPrintedMultiEna> || (card.EffectText?.includes('：【マルチエナ】') ?? false);
   execStubPart2.ts:5129 <INTERNAL_LAYER_COPY_APPLY> const targetTxtILCA = (targetCardILCA?.EffectText ?? '') + ' ' + (targetCardILCA?.BurstText ?? '');
   execUtils.ts:584 <fn:countFromZone> sum + ((cardOf(cardMap, cardNum)?.EffectText ?? '').match(/《レイヤーアイコン》\s*【/g) ?? []).length, 0)
@@ -148,6 +148,6 @@ miss = 各ソース行について、その行の門から来る live カード�
   execUtils.ts:1999 <fn:matchesFilter> const txt = card.EffectText ?? '';
   execUtils.ts:2162 <fn:hasNoAbility> return blank(card.EffectText) && blank(card.BurstText);
   execUtils.ts:3510 <case:DECK_TOP_MATCHES> const txt = topCard?.EffectText ?? '';
-  execUtils.ts:5220 <fn:satisfiesSelectionConstraint> const parts = [c?.EffectText ?? '', c?.LifeBurst ?? '', c?.BurstText ?? '']
+  execUtils.ts:5222 <fn:satisfiesSelectionConstraint> const parts = [c?.EffectText ?? '', c?.LifeBurst ?? '', c?.BurstText ?? '']
   placeLimitGate.ts:67 <fn:riseUnderCost> const base = getRiseRequirement(card.EffectText ?? '')?.base;
   riseEffectPlace.ts:29 <fn:riseRequirementOfCard> return getRiseRequirement(card?.EffectText ?? '');

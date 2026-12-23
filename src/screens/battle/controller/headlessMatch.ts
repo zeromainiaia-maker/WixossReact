@@ -39,6 +39,7 @@ import { makeRuleChecks, createRuleCheckMemo, type RuleCheckMemo } from './ruleC
 import { resolveStackStep } from './stackResolve';
 import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
 import { planLimitExcess, pickLimitExcessZone, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack } from '../limitExcess';
+import { powerZeroBeforeStack } from '../powerZeroRule';
 
 /**
  * 🆕**ヘッドレスの対戦ループ**（§5.7 `S-5d` 第3段・2026-09-19）＝**画面なしで CPU 同士を回す**。
@@ -530,6 +531,13 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     if (bs.pending_effect) return (await answerInteraction(bs, bs.pending_effect)) ? 'interaction' : 'idle';
     if (await confirmOrderIfNeeded(bs)) return 'order';
     // 🆕2026-12-23＝次の誘発の前に、レベル・リミット・体数の超過を片付ける（画面と同じ `limitRuleBeforeStack`）。
+    // 🆕同日（`O-612`）＝パワー0以下のバニッシュも（こちらが先）。行き先を問われたらここで答える。
+    if (await answerHostBanishDestination(bs)) return 'interaction';
+    if (powerZeroBeforeStack(bs, clientCtx().cardMap, clientCtx().effectsMap, memo.lastBanishedKeyRef)) {
+      const before = persist.commitCount();
+      await makeRuleChecks(clientCtx(), { loading: false, isCpuBattle: true, memo }).checkAndBanishPowerZero();
+      if (persist.commitCount() > before) return 'rule';
+    }
     if (await settleLimitBeforeStack(bs)) return 'rule';
     if (await resolveStackOnce(bs)) return 'stack';
     if (await runRuleChecks(bs)) return 'rule';
@@ -537,7 +545,6 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
     if (await answerHostLifeCrashReplace(bs)) return 'interaction';
     if (await answerHostLimitExcess(bs)) return 'rule';
     if (await answerHostBanishSubstitute(bs)) return 'interaction';
-    if (await answerHostBanishDestination(bs)) return 'interaction';
     if (await runCpuTurn(bs)) return 'cpu';
     return 'idle';
   };

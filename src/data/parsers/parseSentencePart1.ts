@@ -2709,15 +2709,17 @@ export function parseSentencePart1(t: string, cardNum?: string): EffectAction | 
       delta: perLevelDelta,
       deltaPerTargetLevel: true,
     };
-    // 「次のあなたのターンまで」＝このターンの残り＋**次の対戦相手のターン**（自分の次のターンが始まると切れる）。
+    // 「次のあなたのターンまで」＝自分の次のターンが始まるまで（対戦相手の追加ターンも続く・§5.3 `O-611`）。
     // 期間句が無ければ従来どおりこのターン限り。
     const nextOwnTurnUntil = t.includes('次のあなたのターンまで') || t.includes('次の自分のターンまで');
     const nextOpponentTurn = t.includes('次の対戦相手のターンの間');
     const nextGlobalTurn = !nextOpponentTurn && t.includes('次のターンの間');
-    if (nextOwnTurnUntil || nextOpponentTurn || nextGlobalTurn) {
+    if (nextOwnTurnUntil) {
+      pmDesig.duration = 'UNTIL_NEXT_OWN_TURN';
+    } else if (nextOpponentTurn || nextGlobalTurn) {
       pmDesig.duration = 'NEXT_TURN';
-      pmDesig.nextTurnOwner = nextGlobalTurn && !nextOwnTurnUntil ? 'next' : 'opponent';
-      if (nextOwnTurnUntil || t.includes('このターンと次のターンの間')) pmDesig.appliesThisTurn = true;
+      pmDesig.nextTurnOwner = nextGlobalTurn ? 'next' : 'opponent';
+      if (t.includes('このターンと次のターンの間')) pmDesig.appliesThisTurn = true;
     }
     return pmDesig;
   }

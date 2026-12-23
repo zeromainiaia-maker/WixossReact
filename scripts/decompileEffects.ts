@@ -1913,7 +1913,7 @@ function actionJa(a?: Action, effectType?: string): string {
             ? '（次の対戦相手のターンの間）'
             : '（次のターンの間）'
         : a.duration === 'UNTIL_NEXT_OWN_TURN_END' ? '（次のあなたのターン終了時まで）'
-        : a.duration === 'UNTIL_OPP_TURN_END' ? '（次の相手ターン終了時まで）'
+        : a.duration === 'UNTIL_NEXT_OWN_TURN' ? '（次のあなたのターンまで）' : a.duration === 'UNTIL_OPP_TURN_END' ? '（次の相手ターン終了時まで）'
         : a.duration === 'UNTIL_END_OF_TURN' ? '（ターン終了時まで）' : '';
       // 🆕`deltaFromSourcePower`＝「**このシグニのパワーの半分**だけ±する」（§5.3 `O-197`・2026-09-04）。
       //   ⚠ここを書かないと逆翻訳から**この行が丸ごと消える**（`delta:-1` が「－1する」に見えるより悪い＝
@@ -2163,6 +2163,7 @@ function actionJa(a?: Action, effectType?: string): string {
         : a.until === 'END_OF_TURN' ? 'このターン、'
         : a.until === 'NEXT_TURN' ? `次の${a.target?.owner === 'opponent' ? '対戦相手の' : 'あなたの'}ターンの間、`
         : a.until === 'FOLLOWING_TURN' ? '次のターンの間、'
+        : a.until === 'UNTIL_NEXT_OWN_TURN' ? '次のあなたのターンまで、'
         : a.until === 'END_OF_ATTACK' ? 'そのアタックの間、' : '';
       // 完成文型（主語/肯定否定が特殊＝テンプレートを使わず直接返す）。許可系（〜できる）含む。
       const fullMap: Record<string, string> = {
@@ -2486,7 +2487,7 @@ function actionJa(a?: Action, effectType?: string): string {
               ? '（次の対戦相手のターンの間）'
               : '（次のターンの間）'
         : a.duration === 'UNTIL_NEXT_OWN_TURN_END' ? '（次のあなたのターン終了時まで）'
-        : a.duration === 'UNTIL_OPP_TURN_END' ? '（次の相手ターン終了時まで）'
+        : a.duration === 'UNTIL_NEXT_OWN_TURN' ? '（次のあなたのターンまで）' : a.duration === 'UNTIL_OPP_TURN_END' ? '（次の相手ターン終了時まで）'
         // 🆕§5.3 `O-367`（2026-09-14）＝「そのアタックの間」だけ。
         //   🔴描かないと `UNTIL_END_OF_TURN` との違いが逆翻訳に1文字も出ず、原文照合がそこだけ効かない。
         : a.duration === 'END_OF_ATTACK' ? '（そのアタックの間）'
@@ -2528,7 +2529,7 @@ function actionJa(a?: Action, effectType?: string): string {
         : a.duration === 'NEXT_TURN' ? '（次のあなたのターンの間）'
         : a.duration === 'UNTIL_NEXT_OWN_TURN_END' ? '（次のあなたのターン終了時まで）'
         : a.duration === 'UNTIL_NEXT_OWN_TURN_END' ? '（次のあなたのターン終了時まで）'
-        : a.duration === 'UNTIL_OPP_TURN_END' ? '（次の相手ターン終了時まで）' : '';
+        : a.duration === 'UNTIL_NEXT_OWN_TURN' ? '（次のあなたのターンまで）' : a.duration === 'UNTIL_OPP_TURN_END' ? '（次の相手ターン終了時まで）' : '';
       const subjGE = a.targetsLastProcessed ? 'それ'
         // 🆕§5.3 `O-60` 第39バッチ＝トリガー元へ無選択付与（落とすと「あなたのシグニ1体」＝自由選択に読める）。
         : a.targetsTriggerSource ? 'それ（トリガー元シグニ）'
@@ -2663,7 +2664,7 @@ function actionJa(a?: Action, effectType?: string): string {
         //   アタックフェイズを除いたことが逆翻訳から消える。
         : a.until === 'NEXT_TURN_MAIN_PHASE' ? '（次のターンのメインフェイズの間）'
         : a.until === 'UNTIL_NEXT_OWN_TURN_END' ? '（次のあなたのターン終了時まで）'
-        : a.until === 'UNTIL_OPP_TURN_END' ? '（次の対戦相手のターン終了時まで）'
+        : a.until === 'UNTIL_NEXT_OWN_TURN' ? '（次のあなたのターンまで）' : a.until === 'UNTIL_OPP_TURN_END' ? '（次の対戦相手のターン終了時まで）'
         : restoreLeadDuration(/能力を(?:失い|失う|得られない)/);
       // 🆕§5.3 `O-554`＝場レベル grant（後から場に出たシグニにも及ぶ）。描かないと per-signi 付与と同じ文になる。
       const durRA = durRA0 + (a.fieldWide ? '（後から場に出たシグニにも及ぶ）' : '');
@@ -2748,7 +2749,7 @@ function actionJa(a?: Action, effectType?: string): string {
         ? a.duration === 'UNTIL_END_OF_TURN' ? 'ターン終了時まで、'
           : a.duration === 'UNTIL_NEXT_OWN_TURN_END' ? '次のあなたのターン終了時まで、'
           : a.duration === 'UNTIL_NEXT_OWN_TURN_END' ? '次のあなたのターン終了時まで、'
-        : a.duration === 'UNTIL_OPP_TURN_END' ? '次の対戦相手のターン終了時まで、' : ''
+        : a.duration === 'UNTIL_NEXT_OWN_TURN' ? '次のあなたのターンまで、' : a.duration === 'UNTIL_OPP_TURN_END' ? '次の対戦相手のターン終了時まで、' : ''
         : '';
       // 🆕`duringOppTurn`＝「対戦相手のターンの間」だけ有効（落とすと永続耐性に読める）。
       const oppTurnJa = a.duringOppTurn ? '対戦相手のターンの間、' : '';
@@ -3303,7 +3304,7 @@ function actionJa(a?: Action, effectType?: string): string {
       const thisOnlySBL = !!a.target?.filter?.thisCardOnly
         || (a.target?.count !== 'ALL' && (a.target?.owner === 'self' || !a.target?.owner) && !a.target?.filter?.cardType);
       const untilSBL = a.until === 'END_OF_TURN' ? 'ターン終了時まで、'
-        : a.until === 'UNTIL_OPP_TURN_END' ? '次の対戦相手のターン終了時まで、'
+        : a.until === 'UNTIL_NEXT_OWN_TURN' ? '次のあなたのターンまで、' : a.until === 'UNTIL_OPP_TURN_END' ? '次の対戦相手のターン終了時まで、'
         // 🆕§5.3 `O-331`＝「次のあなたのターンのターン終了時まで」（`WXK07-032-E2`）。
         : a.until === 'UNTIL_NEXT_OWN_TURN_END' ? '次のあなたのターンのターン終了時まで、'
         : a.until === 'NEXT_TURN' ? '次のターンの間、' : '';
@@ -3449,7 +3450,7 @@ function actionJa(a?: Action, effectType?: string): string {
       const countUnit = countTypes.some(t => t === 'ルリグ' || t === 'アシストルリグ') ? 'ルリグ' : 'シグニ';
       const durationPMF = a.duration === 'UNTIL_NEXT_OWN_TURN_END' ? '次のあなたのターン終了時まで、'
         : a.duration === 'UNTIL_NEXT_OWN_TURN_END' ? '次のあなたのターン終了時まで、'
-        : a.duration === 'UNTIL_OPP_TURN_END' ? '次の対戦相手のターン終了時まで、'
+        : a.duration === 'UNTIL_NEXT_OWN_TURN' ? '次のあなたのターンまで、' : a.duration === 'UNTIL_OPP_TURN_END' ? '次の対戦相手のターン終了時まで、'
         : a.duration === 'UNTIL_END_OF_TURN' ? 'ターン終了時まで、' : '';
       return `${durationPMF}${targetJa(a.target, 'シグニ')}のパワーを${ownerJa(a.countOwner)}場の${a.excludeSelf ? '他の' : ''}${cf}${countUnit}1体につき${d >= 0 ? '＋' : '－'}${Math.abs(d)}する`;
     }
@@ -3875,7 +3876,7 @@ function actionJa(a?: Action, effectType?: string): string {
       const glaIsContinuous = effectType === 'CONTINUOUS';
       const glaDuration = a.permanent ? 'このゲームの間、'
         : a.duration === 'UNTIL_NEXT_OWN_TURN_END' ? '次のあなたのターン終了時まで、'
-        : a.duration === 'UNTIL_OPP_TURN_END' ? '次の対戦相手のターン終了時まで、'
+        : a.duration === 'UNTIL_NEXT_OWN_TURN' ? '次のあなたのターンまで、' : a.duration === 'UNTIL_OPP_TURN_END' ? '次の対戦相手のターン終了時まで、'
         : a.duration === 'UNTIL_OWN_ENERGY_PHASE_END' ? '次のあなたのエナフェイズ終了時まで、'
         : glaIsContinuous ? ''
         : 'ターン終了時まで、';
@@ -3887,7 +3888,7 @@ function actionJa(a?: Action, effectType?: string): string {
       if (a.targetedCenter) {
         const glaSpan = a.permanent ? 'このゲームの間'
           : a.duration === 'UNTIL_NEXT_OWN_TURN_END' ? '次のあなたのターン終了時まで'
-          : a.duration === 'UNTIL_OPP_TURN_END' ? '次の対戦相手のターン終了時まで'
+          : a.duration === 'UNTIL_NEXT_OWN_TURN' ? '次のあなたのターンまで' : a.duration === 'UNTIL_OPP_TURN_END' ? '次の対戦相手のターン終了時まで'
           : a.duration === 'UNTIL_OWN_ENERGY_PHASE_END' ? '次のあなたのエナフェイズ終了時まで'
           : glaIsContinuous ? ''
           : 'ターン終了時まで';

@@ -3,6 +3,7 @@ import { canUseByEffect } from './effectUseGate';
 import { movedRefCardMap, recordMovedCardRefs, refreshZoneColors, zoneColorsActive } from './zoneColors';
 import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import { declareNamePoolOf } from './declareNamePool';
+import { hasSourceTurnSpan, runWithSourceTurnSpan } from './sourceTurnSpan';
 import { centerLrigAbilitiesLost, markNonAbilityGrants, stampAbilityRecords, withNonAbilityKeywords } from './abilityStamps';
 import { isDefeatPrevented } from './defeatPrevention';
 import { signiPlaceableByLimit } from './placeLimitGate';
@@ -3303,7 +3304,7 @@ function execPowerModify(a: PowerModifyAction, ctx: ExecCtx): ExecResult {
       srcType, srcCardNum: ctx.sourceCardNum, ...(a.target.owner === 'opponent' ? { byOpponent: true } : {}),
     }, ctx);
     if (active.applied) {
-      return done(addLog(active.ctx, `このターン、指定シグニゾーンのシグニのパワー${deltaJa}`));
+      return done(addLog(active.ctx, `${a.duration === 'UNTIL_OPP_TURN_END' ? '次のあなたのターンまで' : 'このターン'}、指定シグニゾーンのシグニのパワー${deltaJa}`));
     }
     return done(addLog(ctx, '指定されたシグニゾーンがない'));
   }
@@ -13213,6 +13214,8 @@ function executeActionStamped(action: EffectAction, ctx: ExecCtx): ExecResult {
 }
 
 function executeActionUnstamped(action: EffectAction, ctx: ExecCtx): ExecResult {
+  // 🆕§5.3 `O-611`＝「次のあなたのターンまで」（期限の印を付ける唯一の入口。選択後は `applyDirectActionImpl`）。
+  if (hasSourceTurnSpan(action)) return runWithSourceTurnSpan(action, ctx, a => executeActionUnstamped(a, ctx));
   const raw = o535AutoResolveDeclared(executeActionInner(action, ctx), ctx);
   const inner = (action as { notAbility?: boolean }).notAbility
     ? { ...raw, ownerState: markNonAbilityGrants(ctx.ownerState, raw.ownerState), otherState: markNonAbilityGrants(ctx.otherState, raw.otherState) } as ExecResult
@@ -16098,6 +16101,7 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
   return withMovedCardNames(ctx, recordLeftFieldAttrs(ctx, applyDirectActionImpl(action, cardNum, ctx)));
 }
 function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecCtx): ExecResult {
+  if (hasSourceTurnSpan(action)) return runWithSourceTurnSpan(action, ctx, a => applyDirectActionImpl(a, cardNum, ctx));
   // 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ②③）＝効果を受けないシグニは、選ばれても（対戦相手が自分で選んだときも）何も起きない。
   if (isEffectImmuneTarget(action, cardNum, ctx)) {
     return done({ ...addLog(ctx, `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}は効果を受けない`), lastProcessedCards: [] });

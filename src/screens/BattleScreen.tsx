@@ -172,6 +172,7 @@ import {reduceBattle, type PlayerStateKey} from './battle/controller/battleContr
 import {canCardGuard, guardAlternativeClassCandidates} from './battle/guard';
 import {performRemove} from './battle/controller/performRemove';
 import {planLimitExcess, limitExcessNeedsChoice, limitExcessReason, limitRuleBeforeStack} from './battle/limitExcess';
+import { powerZeroBeforeStack } from './battle/powerZeroRule';
 import {LimitExcessModal} from './battle/modals/LimitExcessModal';
 import {normalizeCpuDeckPlan} from './battle/cpuDeckPlan';
 // 🆕§5.7 `S-5d` 第2段（2026-09-19）＝CPU の対話応答の振り分け（純関数）。
@@ -2568,6 +2569,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     const stack = bs.effect_stack;
     if (!isReadyToResolve(stack) || stack.queue.length === 0) return;
     // 🆕2026-12-23＝次の誘発の前に、レベル・リミット・体数の超過を片付ける（公式FAQ `WX07-006`）。片付くと盤面が変わり、ここがもう一度呼ばれる。
+    // 🆕同日（`O-612`）＝パワー0以下のバニッシュも（こちらが先）。解決するクライアントがそのまま片付ける。
+    if (powerZeroBeforeStack(bs, battleCardMap, effectsMap, ruleMemoRef.current.lastBanishedKeyRef)) { await checkPowerZeroBanishRef.current?.(); return; }
     if (limitRuleBeforeStack(bs, battleCardMap, effectsMap, ruleMemoRef.current.settledLevelsRef.current)) return;
     if (stackProcessingRef.current) return;  // stale closure による多重実行を防ぐ
     // DB伝播前に setLoading(false) で useEffect が再発火しても同一エントリを二重処理しない
@@ -2767,6 +2770,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     && !my.field.check && !op.field.check
     // ⚠**レベル超過（自動）が残っているあいだは問わない**＝先に funnel が片付けてから測り直す。
     && limitExcessNeedsChoice(limitExcessPlan)
+    // 🆕2026-12-23（`O-612`）＝パワー0以下のシグニが片付く前に問わない。
+    && !powerZeroBeforeStack(bs, battleCardMap, effectsMap, { current: ruleMemoRef.current.lastBanishedKeyRef.current })
     ? limitExcessPlan : null;
 
 

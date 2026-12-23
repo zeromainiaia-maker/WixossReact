@@ -73081,6 +73081,33 @@ scenarios.heartLimitBeforeStack = {
 };
 order.push('heartLimitBeforeStack');
 
+// §5.3 O-612（2026-12-23）＝パワー0以下のバニッシュは残っている【自】より先。行き先の選択もスタックが残っている間に出る。
+scenarios.o612PowerZeroBeforeStack = {
+  title: 'O-612 パワー0のバニッシュ（行き先の選択つき）を片付けてから【自】を解決する',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [['WD01-013#s1'], ['WD01-013#s2'], null], 'field.signi_down': [false, false, false], 'field.check': null, hand: [], trash: [],
+      temp_power_mods: [{ cardNum: 'WD01-013#s2', delta: -99000 }] },
+    guestSet: { 'field.lrig': ['WX15-002#2'], 'field.signi': [null, null, null], 'field.check': null, hand: [], trash: [], banish_redirect: true, banish_redirect_to_hand: true },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: { turnPlayerId: null, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true,
+      queue: [r952Entry('pz', 'WD01-013#s1', 'WD01-013-SYN', { type: 'DRAW', owner: 'self', count: 1 })] } },
+  },
+  async drive(page, H) {
+    const btn = page.getByTestId('banish-dest-trash');
+    if (!(await btn.waitFor({ timeout: 15000 }).then(() => true).catch(() => false))) return { pass: false, detail: '🔴行き先の選択が出ない' };
+    const n = v => Array.isArray(v) ? v.length : (v ?? 0);
+    await page.waitForTimeout(1500);
+    const before = await H.queryState();
+    await page.screenshot({ path: 'scratchpad-verify/o612.png' });
+    await btn.click();
+    let st = null;
+    for (let i = 0; i < 12; i++) { await page.waitForTimeout(900); st = await H.queryState(); if (n(st?.host?.hand) > 0) break; }
+    const field = (st?.host?.fieldSigni ?? []).filter(z => z?.length).length;
+    const ok = n(before?.host?.hand) === 0 && n(st?.host?.hand) === 1 && field === 1;
+    return { pass: ok, detail: `選択中の手札 ${n(before?.host?.hand)} → 解決後 ${n(st?.host?.hand)}・場 ${field}体` };
+  },
+};
+order.push('o612PowerZeroBeforeStack');
+
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }
 

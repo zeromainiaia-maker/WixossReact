@@ -138,6 +138,9 @@ import { abilityTextOf, effectSourceInfo, effectWaitingLine, sourceCardCaption }
 import { buildLogCardMatcher, splitLogByCardNames } from '../src/screens/battle/logCardLinks';
 import { resolveRewindTarget, rewindLogCount, shouldAskRewindConsent, isMyRewindPending, REWIND_SNAPSHOT_KEEP } from '../src/screens/battle/rewind';
 import { applyRefreshState } from '../src/engine/refresh';
+import { expireSourceTurnSpans } from '../src/engine/sourceTurnSpan';
+import { clearOnFieldAcquiredState } from '../src/engine/execUtils';
+import { powerZeroBeforeStack, powerZeroFingerprint } from '../src/screens/battle/powerZeroRule';
 import { clearUntilOppTurnEffects } from '../src/screens/battle/untilOppTurn';
 import { guardAlternativeClassCandidates } from '../src/screens/battle/guard';
 import { consumeNextDamagePrevention } from '../src/screens/battle/damagePrevention';
@@ -7460,7 +7463,7 @@ test('O-321 WXDi-P11-046-E2: このターンのピース使用履歴だけで発
 // **そのシグニのレベル１につき**－2000する」＝`FieldGrant{kind:'power'}` は固定 delta しか持てず、
 // この語形は `STUB{POWER_MOD_PER_COUNT}`（ACTIVATED 経路に消費地点なし＝真 no-op）へ落ちていた。
 // ⚠ここで見るのは **①レベル倍率が乗る ②入れ替わったら新しいシグニ自身のレベルで再計算される
-//   （適用時に固定 delta へ焼き込んでいない） ③次の相手ターンまで生き、その終了で切れる**。
+//   （適用時に固定 delta へ焼き込んでいない） ③次の自分のターンが始まるまで生きる**。
 test('§6.4 O-16 E2E WDK10-009-E2: 指定ゾーンのパワーがレベル比例で下がる', () => withSavedCursor(() => {
   const action = nextTurnLiveAction('WDK10-009', 'WDK10-009-E2');
   const lv3 = SIGNI_L3, lv1 = SIGNI_L1;
@@ -7481,13 +7484,15 @@ test('§6.4 O-16 E2E WDK10-009-E2: 指定ゾーンのパワーがレベル比例
   offZone[otherZone] = lv3;
   eq(fieldPower(withFieldSigni(applied.otherState, offZone), applied.ownerState, lv3),
     fieldGrantPrintedPower(lv3), '非指定ゾーンには効かない');
-  // 「次のあなたのターンまで」＝このターン＋次の相手ターン。相手ターン開始で予約が昇格する。
+  // 「次のあなたのターンまで」＝自分の次のターンが始まるまで（`O-611`＝対戦相手の追加ターンの間も続く）。
   const oppTurn = activateTurnStartScopedState(
     withFieldSigni(clearTurnEndScopedState(applied.otherState), only([null, null, null], lv3)));
   eq(fieldPower(oppTurn, applied.ownerState, lv3),
     fieldGrantPrintedPower(lv3) - 2000 * 3, '次の相手ターンでも効く');
   eq(fieldPower(clearTurnEndScopedState(oppTurn), applied.ownerState, lv3),
-    fieldGrantPrintedPower(lv3), '相手ターン終了（＝自分の次のターン）で失効');
+    fieldGrantPrintedPower(lv3) - 2000 * 3, '🔴相手の追加ターンでは続く');
+  eq(fieldPower(expireSourceTurnSpans(clearTurnEndScopedState(oppTurn), 'other'), applied.ownerState, lv3),
+    fieldGrantPrintedPower(lv3), '自分の次のターンの開始で失効');
 }));
 
 test('§6.4 O-16 live WDK10-009-E2: 動的 delta が単価のまま保存され指定ゾーンに紐づく', () => {
@@ -7497,9 +7502,7 @@ test('§6.4 O-16 live WDK10-009-E2: 動的 delta が単価のまま保存され�
   eq((pm as { deltaPerTargetLevel?: boolean }).deltaPerTargetLevel, true, '倍率は対象シグニ自身のレベル');
   eq(pm.target.zoneSource, 'designated', '指定ゾーンを読む');
   eq(pm.target.count, 'ALL', 'ゾーン継続なので count は ALL');
-  eq(pm.duration, 'NEXT_TURN', '「次のあなたのターンまで」＝次ターンへも予約する');
-  eq(pm.nextTurnOwner, 'opponent', '次のターン＝相手のターン');
-  eq((pm as { appliesThisTurn?: boolean }).appliesThisTurn, true, 'このターンにも効く');
+  eq(pm.duration, 'UNTIL_NEXT_OWN_TURN', '「次のあなたのターンまで」');
   const designate = findStubById(action, 'DESIGNATE_SIGNI_ZONE');
   eq((designate as { owner?: string }).owner, pm.target.owner, '保存先が読み手と一致');
 });
@@ -7632,18 +7635,14 @@ test('§6.4 O-3 live: アーツ／スペル使用禁止の期間と actionId（�
     ok(!JSON.stringify(effs).includes('ARTS_AND_SPELL'), `${cardNum}: 合成 actionId は使わない`);
   }
   // 🔴「次の**あなたの**ターンまで」を読めず PERMANENT へ倒れて**恒久スペルロック**になっていた。
-  // 🆕2026-12-05＝「次のあなたのターンまで」は**このターンの残りから**封じる＝END_OF_TURN と NEXT_TURN の2本（CARD_REVIEW スペル）。
-  const ex166 = (nextTurnLiveAction('WXEX1-66', 'WXEX1-66-E1') as Extract<EffectAction, { type: 'SEQUENCE' }>).steps as Extract<EffectAction, { type: 'BLOCK_ACTION' }>[];
-  eq(JSON.stringify(ex166.map(st => st.actionId)), JSON.stringify(['USE_SPELL', 'USE_SPELL']), 'WXEX1-66-E1: スペル封じ');
-  eq(JSON.stringify(ex166.map(st => st.until)), JSON.stringify(['END_OF_TURN', 'NEXT_TURN']), 'WXEX1-66-E1: 恒久ロックではなく、このターンから次ターンまで');
+  // 🆕2026-12-23（`O-611`）＝「次のあなたのターンまで」は専用の期間1本（このターンの残りから・相手の追加ターンも続く）。
+  const ex166 = nextTurnLiveAction('WXEX1-66', 'WXEX1-66-E1') as Extract<EffectAction, { type: 'BLOCK_ACTION' }>;
+  eq(`${ex166.actionId}/${ex166.until}`, 'USE_SPELL/UNTIL_NEXT_OWN_TURN', 'WXEX1-66-E1: スペル封じ（恒久ロックではない）');
   // 合成IDを割った2本＝どちらも live に消費地点がある actionId。
   const pr427 = nextTurnLiveAction('PR-427', 'PR-427-E1');
   eq(pr427.type, 'SEQUENCE', 'PR-427-E1: 2本に割る');
-  const ids = (pr427 as Extract<EffectAction, { type: 'SEQUENCE' }>).steps
-    .map(st => (st as { actionId?: string }).actionId).sort();
-  eq(JSON.stringify(ids), JSON.stringify(['USE_ARTS', 'USE_ARTS', 'USE_SPELL', 'USE_SPELL']), 'PR-427-E1: USE_ARTS と USE_SPELL');
-  const untils = (pr427 as Extract<EffectAction, { type: 'SEQUENCE' }>).steps.map(st => (st as { until?: string }).until).sort();
-  eq(JSON.stringify(untils), JSON.stringify(['END_OF_TURN', 'END_OF_TURN', 'NEXT_TURN', 'NEXT_TURN']), 'PR-427-E1: このターンから次ターンまで（両方とも）');
+  eq(JSON.stringify((pr427 as Extract<EffectAction, { type: 'SEQUENCE' }>).steps.map(st => `${(st as { actionId?: string }).actionId}/${(st as { until?: string }).until}`).sort()),
+    JSON.stringify(['USE_ARTS/UNTIL_NEXT_OWN_TURN', 'USE_SPELL/UNTIL_NEXT_OWN_TURN']), 'PR-427-E1: USE_ARTS と USE_SPELL');
 });
 
 test('§6.4 O-3 live: 未パース節の受け皿が honest な id を名乗る（LRIG_GROW_RESTRICT の乗っ取り解消）', () => {
@@ -35549,6 +35548,19 @@ test('PLAN §6.3 B-3 WD14-011 BURST: both choices and exact two-card success gat
   const addLife = run(eff.action, mkCtx({ hand: 2, life: 3 }, {}, 'WD14-011'));
   eq(addLife.ownerState.hand.length, 0, 'choice 1 discards two');
   eq(addLife.ownerState.life_cloth.length, 4, 'choice 1 adds one life cloth');
+  // 🆕2026-12-23 ユーザー裁定（公式FAQが食い違う）＝手札が1枚のときは捨てられない・ライフも増えない。
+  const oneHand = run(eff.action, mkCtx({ hand: 1, life: 3 }, {}, 'WD14-011'));
+  eq(`${oneHand.ownerState.hand.length}/${oneHand.ownerState.life_cloth.length}`, '1/3', '🔴手札1枚で捨てている');
+  {
+    // 回収できる＜悪魔＞がトラッシュにあっても①は選べない。①に入っても捨てる札を選ばせない。
+    const c1 = mkCtx({ hand: 1, life: 3 }, {}, 'WD14-011');
+    c1.ownerState.trash = [findCard(x => isSigni(x) && (x.CardClass ?? '').includes('悪魔'))];
+    const i1 = executeEffect(eff, c1);
+    if (i1.done || i1.pending.type !== 'CHOOSE') throw new Error('手札1枚：②があるので選択が出る');
+    eq(i1.pending.options.map(o => o.available).join(), 'false,true', '🔴手札1枚で①が選べる');
+    ok(resumeChoose('discard-life', i1.pending, { ...c1, ownerState: i1.ownerState, otherState: i1.otherState, logs: i1.logs }).done, '🔴①で捨てる札を選ばせている');
+  }
+  ok((cardMap.get('WD14-011')!.BurstText ?? '').endsWith('（FAQに矛盾があります。このアプリでは「手札が１枚の場合①の効果では手札を捨てることができない」とします。）'), 'ライフバーストのテキストの注記');
 
   const demon = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('悪魔'));
   const c = mkCtx({}, {}, 'WD14-011');
@@ -61883,22 +61895,22 @@ test('段2 第40バッチ parser契約: 対象12効果と同文型10効果の期
     ['WX24-P3-040', 'WX24-P3-040-E1', ['"choiceId":"c0"', '"duration":"UNTIL_END_OF_TURN"']],
     ['WXDi-P05-052', 'WXDi-P05-052-E1', ['"GRANT_LRIG_ABILITY"', '"targetedCenter":true']],
     ['WX07-023', 'WX07-023-E2', ['"cardType":"レゾナ"', '"duration":"UNTIL_END_OF_TURN"']],
-    ['WX14-049', 'WX14-049-E1', ['"GRANT_PROTECTION"', '"duration":"UNTIL_OPP_TURN_END"']],
+    ['WX14-049', 'WX14-049-E1', ['"GRANT_PROTECTION"', '"duration":"UNTIL_NEXT_OWN_TURN"']],
     ['WX25-CP1-024', 'WX25-CP1-024-E1', ['"costlessOpponentChoice":true', '"until":"END_OF_ATTACK"']],
     ['WX15-002', 'WX15-002-E2', ['"PREVENT_DAMAGE"', '"until":"END_OF_ATTACK"']],
     ['SP38-008', 'SP38-008-E3', ['"consumeOnTrigger":true', '"until":"END_OF_ATTACK"']],
     ['WXDi-P07-009', 'WXDi-P07-009-E1', ['"GRANT_EFFECT"', '"owner":"opponent"']],
-    ['WX21-Re19', 'WX21-Re19-E2', ['"GRANT_LRIG_ABILITY"', '"duration":"UNTIL_OPP_TURN_END"']],
+    ['WX21-Re19', 'WX21-Re19-E2', ['"GRANT_LRIG_ABILITY"', '"duration":"UNTIL_NEXT_OWN_TURN"']],
     ['WX25-P2-069', 'WX25-P2-069-E1', ['"thisCardOnly":true', '"excludeSelf":true', '"duration":"UNTIL_OPP_TURN_END"']],
     ['WX08-017', 'WX08-017-E1', ['"GRANT_PROTECTION"', '"duration":"UNTIL_END_OF_TURN"']],
-    ['WX17-025', 'WX17-025-E3', ['"GRANT_PROTECTION"', '"duration":"UNTIL_OPP_TURN_END"']],
+    ['WX17-025', 'WX17-025-E3', ['"GRANT_PROTECTION"', '"duration":"UNTIL_NEXT_OWN_TURN"']],
     ['WX24-P1-029', 'WX24-P1-029-E1', ['"POWER_MODIFY"', '"duration":"UNTIL_END_OF_TURN"']],
     ['WX25-P1-043', 'WX25-P1-043-E1', ['"POWER_MODIFY"', '"duration":"UNTIL_END_OF_TURN"']],
     ['WX26-CP1-014', 'WX26-CP1-014-E1', ['"POWER_MODIFY"', '"duration":"UNTIL_END_OF_TURN"']],
     ['WXDi-P09-006', 'WXDi-P09-006-E2', ['"consumeOnTrigger":true', '"until":"END_OF_ATTACK"']],
     ['WXDi-P09-053', 'WXDi-P09-053-E1', ['"GRANT_EFFECT"', '"owner":"opponent"']],
     ['WXEX1-27', 'WXEX1-27-E2', ['"GRANT_PROTECTION"', '"duration":"UNTIL_END_OF_TURN"']],
-    ['WXEX1-58', 'WXEX1-58-E1', ['"GRANT_PROTECTION"', '"duration":"UNTIL_OPP_TURN_END"']],
+    ['WXEX1-58', 'WXEX1-58-E1', ['"GRANT_PROTECTION"', '"duration":"UNTIL_NEXT_OWN_TURN"']],
     ['WXK10-104', 'WXK10-104-E1', ['"GRANT_PROTECTION"', '"duration":"UNTIL_END_OF_TURN"']],
   ] as const) {
     const encoded = JSON.stringify(freshBatch40(cardNum, effectId));
@@ -65885,9 +65897,11 @@ test('レゾナ確認 WX08-005-E1: 「エナゾーン以外の領域にあるカ
   const m = cardMap as Map<string, CardData>;
   const red = [...m.values()].find(c => c.Type === 'シグニ' && c.Color === '赤')!;
   const redSpell = [...m.values()].find(c => c.Type === 'スペル' && c.Color === '赤')!;
-  const host = { ...mkState({}), field: { ...mkState({}).field, signi: [['WX08-005#1'], null, null] },
+  // ⚠`mkState` の既定の山札は個体番号なし＝同じ番号が入ると個体を番号で引き当てて白く見える（実戦の札は必ず `#` 付き）＝他の領域は空にする。
+  const bare = { ...mkState({}), deck: [], trash: [], life_cloth: [], lrig_deck: [], lrig_trash: [] } as PlayerState;
+  const host = { ...bare, field: { ...mkState({}).field, signi: [['WX08-005#1'], null, null] },
     hand: [red.CardNum + '#1'], energy: [red.CardNum + '#2'] } as PlayerState;
-  const guest = { ...mkState({}), field: { ...mkState({}).field, signi: [[red.CardNum + '#3'], null, null] },
+  const guest = { ...bare, field: { ...mkState({}).field, signi: [[red.CardNum + '#3'], null, null] },
     hand: [redSpell.CardNum + '#4'], energy: [red.CardNum + '#5'] } as PlayerState;
   const bs = { host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', host_state: host, guest_state: guest } as unknown as BattleStateRow;
   const baseCards = [...new Map([...m.values()].map(c => [c.CardNum, c])).values()];
@@ -69089,7 +69103,7 @@ const batch46FreshMerged = (cardNum: string, effectId: string): CardEffect => {
 };
 
 for (const [cardNum, effectId, tokens] of [
-  ['PR-K054', 'PR-K054-E1', ['"duration":"UNTIL_OPP_TURN_END"']],
+  ['PR-K054', 'PR-K054-E1', ['"duration":"UNTIL_NEXT_OWN_TURN"']],
   ['WD20-018', 'WD20-018-E1', ['"story":"英知"']],
   ['WDK04-011', 'WDK04-011-E1', ['"type":"TRASH_REVEALED"']],
   ['WDK06-R01', 'WDK06-R01-E2', ['"powerLteLastProcessed":true']],
@@ -92138,7 +92152,7 @@ test('§5.3 O-399: 「次のあなたのターンまで」のパワー修正は�
   ok(!(r.ownerState.temp_power_mods ?? []).some(m => m.cardNum === self),
     'ターン終了で消える短期ストアには入れない');
   // 🔑**反転確認**＝`duration` を外すと短期ストア（＝このターン終了で失効）へ戻る。
-  const stripped = JSON.parse(JSON.stringify(eff.action).replace(',"duration":"UNTIL_OPP_TURN_END"', '')) as EffectAction;
+  const stripped = JSON.parse(JSON.stringify(eff.action).replace(',"duration":"UNTIL_NEXT_OWN_TURN"', '')) as EffectAction;
   const ctx2 = mk();
   const rInv = finish(executeAction(stripped, ctx2), ctx2);
   ok((rInv.ownerState.temp_power_mods ?? []).some(m => m.cardNum === self),
@@ -98116,7 +98130,8 @@ test('§5.7 S-5d 第3段 画面に材料・ルール処理を書き戻さない�
     'const checkLimitExcessRule = async', 'const resolvePendingLrigAttack = async']) {
     ok(rules.includes(fn), `🔴移設先にルール処理が無い: ${fn}`);
   }
-  ok(!battle.includes('lastBanishedKeyRef'), '🔴ルール処理の指紋が画面に残っている（本体も残っている疑い）');
+  // 画面が読むのは関所（`powerZeroBeforeStack`）へ渡すメモだけ（§5.3 `O-612`）＝指紋を自分で持たない・書かない。
+  ok(!/lastBanishedKeyRef(?:\.current)?\s*=[^=]/.test(battle) && !battle.includes('const lastBanishedKeyRef'), '🔴ルール処理の指紋が画面に残っている（本体も残っている疑い）');
   ok(battle.includes('createRuleCheckMemo()'), '🔴画面が `RuleCheckMemo` を作っていない（毎回作り直すと同じ処理を何度も書く）');
   ok(!battle.includes('applyLimitExcessTrash('), '🔴リミット超過の本体が画面に書き戻されている');
   ok(!battle.includes('calcContinuousSigniMutations('), '🔴CONTINUOUS 変化の本体が画面に書き戻されている');
@@ -109840,6 +109855,99 @@ test('♥確認 WX13-005A: 「次のあなたのターンまで」は対戦相�
   eq(next(undefined), 'until_source_turn', '🔴追加ターンでは続く'); eq(next(HOST), undefined, '掛けた側のターンが来たら消える');
   eq(clearEndingPlayerTurnState({ ...opp, signi_attack_once_per_attack_step: true }).signi_attack_once_per_attack_step, undefined, '「次の対戦相手のターンの間」はそのターンだけ');
 }));
+// 🆕2026-12-23 §5.3 `O-611`（公式FAQ `WX13-005A`）＝「次のあなたのターンまで」は掛けた側のターンが始まるまで（対戦相手の追加ターンの間も続く）。
+test('§5.3 O-611: 「次のあなたのターンまで」10枚が、対戦相手の追加ターンの間も続き、自分のターンの開始で消える', () => withSavedCursor(() => {
+  const step = (me: PlayerState, op: PlayerState, activeAfter: string) => {   // 対戦相手（GUEST）のターンが終わる
+    const myState = clearTurnEndScopedState(clearNextTurnPlayerState(me)), opState = clearTurnEndScopedState(clearEndingPlayerTurnState(op));
+    const row = { room_id: 'r', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', turn_phase: 'END', active_user_id: GUEST, turn_count: 4, host_state: me, guest_state: op, game_logs: [], pending_spell: null, pending_effect: null, effect_stack: null } as unknown as BattleStateRow;
+    const p = reduceBattle(row, { type: 'BEGIN_NEXT_TURN', activeUserId: activeAfter === GUEST ? undefined : activeAfter, myKey: 'guest_state', myState: opState, opp: { key: 'host_state', state: myState } });
+    return { me: p.host_state!, op: p.guest_state! };
+  };
+  const check = (id: string, me0: PlayerState, op0: PlayerState, live: (me: PlayerState, op: PlayerState) => boolean) => {
+    ok(live(me0, op0), `${id}: 使ったターンから働く`);
+    // 自分のターンが終わる → 相手のターン
+    const me1 = clearTurnEndScopedState(clearEndingPlayerTurnState(me0)), op1 = activateTurnStartScopedState(clearTurnEndScopedState(clearNextTurnPlayerState(op0)));
+    ok(live(me1, op1), `${id}: 相手のターンの間`);
+    const extra = step(me1, op1, GUEST);
+    ok(live(extra.me, extra.op), `🔴${id}: 相手の追加ターンの前に消えた`);
+    const extra2 = step(extra.me, extra.op, GUEST);
+    ok(live(extra2.me, extra2.op), `🔴${id}: 2回目の追加ターンの前に消えた`);
+    const mine = step(extra2.me, extra2.op, HOST);
+    ok(!live(mine.me, mine.op), `🔴${id}: 自分のターンが来ても残っている`);
+    eq(JSON.stringify([mine.me, mine.op]).includes('untilTurnOf'), false, `${id}: 印が残らない`);
+  };
+  const actionOf = (id: string) => effectsMap.get(id.slice(0, id.lastIndexOf('-')))!.find(e => e.effectId === id)!.action;
+  const leaf = (id: string, type: string) => findActionByType(actionOf(id), type)!;
+  const self = findCard(c => isSigni(c));
+  for (const id of ['PR-K054-E1', 'WXK08-075-E1']) {
+    const r = executeAction(leaf(id, 'POWER_MODIFY'), mkCtx({ signi: [self, null, null] }, {}, self));
+    check(id, r.ownerState, r.otherState, me => (me.power_mods_until_opp_turn ?? []).some(m => m.cardNum === self));
+  }
+  for (const [id, type] of [['WX14-049-E1', 'GRANT_PROTECTION'], ['WXEX1-58-E1', 'GRANT_PROTECTION'], ['WX17-025-E3', 'GRANT_PROTECTION'], ['WXEX1-72-E1', 'GRANT_KEYWORD']]) {
+    const r = executeAction(leaf(id, type), { ...mkCtx({ signi: [self, null, null] }, {}, self), triggeringCardNum: self });
+    check(id, r.ownerState, r.otherState, me => (me.keyword_grants_until_opp_turn?.[self] ?? []).length === 1);
+  }
+  {
+    const r = executeAction(leaf('WX21-Re19-E2', 'GRANT_LRIG_ABILITY'), mkCtx({ signi: [self, null, null] }, {}, 'WX21-Re19'));
+    check('WX21-Re19-E2', r.ownerState, r.otherState, me => (me.lrig_granted_auto_effects_until_opp_turn ?? []).length === 1);
+  }
+  for (const [id, acts] of [['PR-427-E1', ['USE_ARTS', 'USE_SPELL']], ['WXEX1-66-E1', ['USE_SPELL']]] as const) {
+    const r = finish(executeAction(actionOf(id), mkCtx({ signi: [self, null, null] }, {}, self)), mkCtx({}, {}));
+    for (const a of acts) check(`${id}/${a}`, r.ownerState, r.otherState, (_m, op) => (op.blocked_actions ?? []).includes(a));
+  }
+  {
+    const ctx = mkCtx({}, { signi: [self, null, null] }, 'WDK10-009');
+    const r = executeAction(leaf('WDK10-009-E2', 'POWER_MODIFY'), { ...ctx, otherState: { ...ctx.otherState, designated_zones: [0] } as PlayerState });
+    check('WDK10-009-E2', r.ownerState, r.otherState, (_m, op) => (op.field_grants_active ?? []).length === 1);
+  }
+  // 途中で場を離れたら台帳も消える／ほかの「次の対戦相手のターン終了時まで」は従来どおり消える。
+  const r = executeAction(leaf('WXEX1-72-E1', 'GRANT_KEYWORD'), { ...mkCtx({ signi: [self, null, null] }, {}, self), triggeringCardNum: self });
+  eq((clearOnFieldAcquiredState(r.ownerState, self).keyword_grants_until_turn_of ?? []).length, 0, '🔴場を離れても台帳が残る');
+  const plain = executeAction({ type: 'POWER_MODIFY', target: { type: 'SIGNI', owner: 'self', count: 1, filter: { thisCardOnly: true } }, delta: 1000, duration: 'UNTIL_OPP_TURN_END' }, mkCtx({ signi: [self, null, null] }, {}, self));
+  eq(clearNextTurnPlayerState(plain.ownerState).power_mods_until_opp_turn, undefined, '「次の対戦相手のターン終了時まで」は追加ターンの前に消える');
+}));
+// 🆕2026-12-23 §5.3 `O-612`（公式FAQ `WX07-006` と同じ順）＝パワー0以下のバニッシュは、残っている【自】より先。
+asyncTest('§5.3 O-612: パワー0以下のバニッシュは、残っている【自】の解決より先・誘発は後ろに足す', async () => {
+  const v = heartPlain('1'), w = heartPlain('2');
+  const lrig = findCard(c => c.Type === 'ルリグ' && c.Level === '4' && c.Limit === '11');
+  const draw = findEffectDeep(effectsMap.get('WX21-Re03') ?? [], 'WX21-Re03-E3')!;
+  const go = async (o: { zero?: boolean; watcher?: boolean; dest?: boolean; host?: boolean; order?: boolean }) => {
+    const signi = [`${v}#1`, o.watcher ? 'WD11-013#2' : `${w}#2`, null];
+    const mods = o.zero ? [signi[o.watcher ? 1 : 0]!].map(cardNum => ({ cardNum, delta: -99000 })) : [];
+    const holder = { ...mkState({ lrig: [lrig], signi }), temp_power_mods: mods } as PlayerState;
+    const other = { ...mkState({ lrig: [lrig], signi: [null, null, null] }), ...(o.dest ? { banish_redirect: true, banish_redirect_to_hand: true } : {}) } as PlayerState;
+    const entry = (id: string) => ({ id, playerId: HOST, cardNum: 'WX21-Re03', effectId: draw.effectId, label: 't', effect: draw });
+    const stack = initStack(HOST, o.order ? [entry('x1'), entry('x2')] : [entry('x1')]);
+    const m = createHeadlessMatch({ room_id: 'room-z', host_id: HOST, guest_id: CPU_ID_O607, global_phase: 'PLAYING', setup_phase: null, turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3,
+      host_state: o.host ? holder : other, guest_state: o.host ? other : holder,
+      game_logs: [], pending_spell: null, pending_effect: null, winner_id: null, effect_stack: stack } as unknown as BattleStateRow, { cards: [...cardMap.values()] });
+    const st = () => (o.host ? m.row().host_state : m.row().guest_state);
+    await m.step();
+    return { m, n: () => st().field.signi.filter(z => z?.length).length, q: () => (m.row().effect_stack?.queue ?? []).map(e => e.id === 'x1' ? 'x1' : e.effectId), st };
+  };
+  const a = await go({ zero: true });
+  eq(`${a.n()}/${a.q().join()}`, '1/x1', '🔴【自】が先に解決されている（パワー0のシグニが残っている）');
+  const b = await go({});
+  eq(`${b.n()}/${b.q().length}`, '2/0', 'パワー0がいなければそのまま解決する');
+  const c = await go({ zero: true, watcher: true });
+  eq(`${c.n()}/${c.q().join()}`, '1/x1,WD11-013-E2', '🔴バニッシュの誘発が残りの【自】の後ろに並ばない（スタックを作り直して残りを失う）');
+  // 行き先を選ぶ形（host 席＝問い）＝答えるまで次の【自】へ進まない。
+  const d = await go({ zero: true, dest: true, host: true });
+  ok(!!d.st().pending_banish_destination && d.q().join() === 'x1', '🔴行き先の選択中に【自】が進んだ／選択が出ない');
+  for (let i = 0; i < 2; i++) await d.m.step();
+  eq(`${d.n()}/${d.q().join()}`, '1/x1', '🔴選んだあとにバニッシュされない');
+  // 処理しても場に残ったシグニ（同じ指紋）では待たない＝対戦が止まらない。
+  const row = (await go({})).m.row();
+  const z = { ...row, effect_stack: initStack(HOST, [{ id: 'x1', playerId: HOST, cardNum: 'WX21-Re03', effectId: draw.effectId, label: 't', effect: draw }]),
+    guest_state: { ...row.guest_state, temp_power_mods: [{ cardNum: `${v}#1`, delta: -99000 }] } } as BattleStateRow;
+  const cm = new InstanceMap<CardData>(cardMap);
+  eq(powerZeroBeforeStack(z, cm, effectsMap, { current: '' }), true);
+  eq(powerZeroBeforeStack(z, cm, effectsMap, { current: powerZeroFingerprint(z, [`${v}#1`]) }), false, '🔴処理済みのシグニで待ち続ける');
+  const stale = { current: 'x' };
+  powerZeroBeforeStack({ ...z, guest_state: row.guest_state }, cm, effectsMap, stale); eq(stale.current, '', '候補が無くなったら指紋を消す');
+  const ui = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf8');
+  ok(/if \(powerZeroBeforeStack\([^\n]*checkPowerZeroBanishRef\.current\?\.\(\)/.test(ui), '🔴画面のスタック解決が関所を通っていない');
+});
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

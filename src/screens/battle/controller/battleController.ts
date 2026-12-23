@@ -12,6 +12,7 @@
 // boardDiff / effectStack）なので、計算済みの断片を action payload に載せ、パッチ組み立て（どの
 // キーへ書くか・opp/スタック/pending を併せるか）を本 reducer に集約する。レシピは
 // docs/BATTLE_CONTROLLER.md。
+import { expireSourceTurnSpans } from '../../../engine/sourceTurnSpan';
 import type { BattleStateRow, PlayerState, EffectStack, PendingSpell, PendingEffect, StackEntry } from '../../../types';
 import { initStack, isStackDone, pushToStack } from '../../../engine/effectStack';
 import { resolvePendingExiles, sweepPuppets } from '../../../engine/execUtils';
@@ -354,10 +355,16 @@ export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<
 /** ターンが替わった書き込み＝「次のあなたのターンまで」で掛けられた制限を、掛けた側のターンが始まるときに消す（公式FAQ `WX13-005A`）。 */
 function settleSourceTurnStart(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
   if (patch.turn_count === undefined || patch.turn_count === bs.turn_count) return patch;
-  const other = (patch.active_user_id ?? bs.active_user_id) === bs.host_id ? 'guest_state' : 'host_state';
-  const st = patch[other] ?? bs[other];
-  if (st?.signi_attack_once_per_attack_step !== 'until_source_turn') return patch;
-  return { ...patch, [other]: { ...st, signi_attack_once_per_attack_step: undefined } };
+  const hostStarts = (patch.active_user_id ?? bs.active_user_id) === bs.host_id;
+  let out = patch;
+  for (const k of ['host_state', 'guest_state'] as const) {
+    const st = patch[k] ?? bs[k]; if (!st) continue;
+    const starts = (k === 'host_state') === hostStarts;
+    let next = expireSourceTurnSpans(st, starts ? 'holder' : 'other');   // §5.3 `O-611`
+    if (!starts && next.signi_attack_once_per_attack_step === 'until_source_turn') next = { ...next, signi_attack_once_per_attack_step: undefined };
+    if (next !== st) out = { ...out, [k]: next };
+  }
+  return out;
 }
 
 /** 新しく場に出たシグニは新しいカード＝《ターン１回》等の回数を数え直す（`engine/usageKey.ts`）。 */

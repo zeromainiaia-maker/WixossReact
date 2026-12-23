@@ -151,6 +151,8 @@ export type EffectDuration =
    *   🔴**`_next_turn` の2スロット式では表せない**（あれは常に1回ぶんしか跨げない）。
    */
   | 'UNTIL_NEXT_OWN_TURN_END'
+  /** 🆕**「次のあなたのターンまで」**（2026-12-23・§5.3 `O-611`）＝効果の持ち主のターンが始まるまで（対戦相手の追加ターンの間も続く）＝`engine/sourceTurnSpan.ts`。 */
+  | 'UNTIL_NEXT_OWN_TURN'
 
   | 'NEXT_TURN'          // 次のターンの間
   /**
@@ -3005,7 +3007,7 @@ export interface BlockActionAction {
    *   `NEXT_TURN` は「封じられる側の次のターン」（＝「次の対戦相手のターン」）。相手のターン中にめくれたライフバーストで
    *   「次のターンの間、対戦相手は〜できない」を `NEXT_TURN` にすると、自分のターンを飛ばして相手の次のターンを封じる。
    */
-  until: 'END_OF_TURN' | 'NEXT_TURN' | 'FOLLOWING_TURN' | 'PERMANENT' | 'END_OF_GAME' | 'END_OF_ATTACK';
+  until: 'END_OF_TURN' | 'NEXT_TURN' | 'FOLLOWING_TURN' | 'PERMANENT' | 'END_OF_GAME' | 'END_OF_ATTACK' | 'UNTIL_NEXT_OWN_TURN';
   /** 「このターン、あなたのシグニの【出】能力は発動しない」。PlayerState のターンフラグへ書き込む。 */
   suppressSigniOnPlayThisTurn?: boolean;
   /** 「他のシグニN体を場からトラッシュに置かないかぎりアタックできない」の解除コスト。 */
@@ -8376,4 +8378,6 @@ export interface CardEffect {
   boundLrig?: string;
   /** GRANT_LRIG_ABILITY が次の自分のエナフェイズ終了まで保持する能力へ刻む期限印。 */
   untilOwnEnergyPhaseEndGrant?: boolean;
+  /** 「次のあなたのターンまで」得た能力の期限の印（`engine/sourceTurnSpan.ts`）。 */
+  untilTurnOf?: 'holder' | 'other';
 }

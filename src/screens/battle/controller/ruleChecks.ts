@@ -1,8 +1,9 @@
+import { powerZeroBeforeStack, powerZeroFingerprint } from '../powerZeroRule';
+import { powerZeroBanishCandidates } from './resolveSigniBattle';
 import { energyAddedIo } from './energyAddedCommit';
 import { isZoneFrozen } from '../../../engine/cheerZoneView';
 import { aliveKeywordGrants, gainsEnergyToDeckBottom, collectBanishPreventShield, consumeBanishPreventShield, calcFieldPowers, calcContinuousSigniMutations, settleContinuousLrigLoss, collectBanishEffectProtectedSigni, banishRedirectAppliesFrom, banishRedirectFrontMatches, banishRedirectHolders, checkActiveCondition , divertRestrictedEnergyPlacements} from '../../../engine/effectEngine';
 import { cardOf, removeFromField, refreshPlayersIfDeckEmpty, applyRuleBanishLeaveSubstitute } from '../../../engine/effectExecutor';
-import { acceCardsAt } from '../../../utils/acce';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, recordSigniDownedThisTurn, collectBanishTriggers as pureCollectBanishTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectPowerZeroTriggers as pureCollectPowerZeroTriggers, collectRefreshTriggers as pureCollectRefreshTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers } from '../../../engine/triggerCollect';
 import type { BanishDestination, EffectStack, PlayerState, StackEntry } from '../../../types';
@@ -194,50 +195,22 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     // リロード直後にカードデータfetchが未完了のまま battle_state を購読すると発生するため、
     // カードデータが揃うまでルール処理（破壊的書き込み）を一切行わない。
     if (battleCardMap.size === 0) return;
-    if (bs.effect_stack || bs.pending_effect) return;
+    if (bs.pending_effect) return;
+    // 🆕2026-12-23（§5.3 `O-612`）＝スタックが残っていても、次の誘発の前に片付ける。
+    if (bs.effect_stack && !powerZeroBeforeStack(bs, battleCardMap, effectsMap, lastBanishedKeyRef)) return;
 
     const isMyTurnLocal = bs.active_user_id === bs.host_id;
     const powers = calcFieldPowers(bs.host_state, bs.guest_state, isMyTurnLocal, effectsMap, battleCardMap, bs.turn_phase);
 
-    // バニッシュ候補を先に収集してフィンガープリントで二重処理を防ぐ
-    const candidates: string[] = [];
-    for (const ownerIsHost of [true, false]) {
-      const ownerState = ownerIsHost ? bs.host_state : bs.guest_state;
-      const opStateP0 = ownerIsHost ? bs.guest_state : bs.host_state;
-      const isOwnerTurnP0 = ownerIsHost ? isMyTurnLocal : !isMyTurnLocal;
-      const { grants, lost } = aliveKeywordGrants(ownerState, opStateP0, isOwnerTurnP0, effectsMap, battleCardMap);
-      // CONTINUOUS GRANT_PROTECTION from=['BANISH'] による保護（activeCondition 評価込み）
-      const banishProtected = collectBanishEffectProtectedSigni(ownerState, opStateP0, isOwnerTurnP0, effectsMap, battleCardMap, undefined, 'rule', bs.turn_phase);
-      for (const stack of ownerState.field.signi) {
-        if (!stack?.length) continue;
-        const topNum = stack[stack.length - 1];
-        const rawPower = battleCardMap.get(topNum)?.Power;
-        const power = powers.get(topNum) ?? (rawPower === '∞' ? Infinity : parseInt(rawPower ?? '0', 10));
-        // NaN（Power「-」等の非数値）はバニッシュ対象にしない
-        if (isNaN(power) || power > 0) continue;
-        if (banishProtected.has(topNum)) continue;
-        if (hasBanishResist(topNum, battleCardMap, grants, undefined, lost(topNum))) continue;
-        candidates.push(topNum);
-      }
-    }
+    // バニッシュ候補を先に収集して指紋で二重処理を防ぐ（画面・CPU と同じ候補関数）
+    const candidates = powerZeroBanishCandidates(bs, bs.host_state, bs.guest_state, effectsMap, battleCardMap);
     // 🔴2026-10-20＝**候補が0件になったら指紋を消す**。旧＝指紋を対戦中ずっと持ち続けたため、
     //   一度パワー0でバニッシュされた個体（同じ instance ID）が後で場に戻り、再びパワー0になると
     //   「処理済み」と見なされて**二度とバニッシュされなかった**（CPU 側は毎回ここを呼んで戻る＝自己対戦で STALL）。
     //   ⚠`updated_at` を指紋に入れる形にはしない＝置換で場に残る個体を毎回処理し直して無限ループになりうる。
     if (candidates.length === 0) { lastBanishedKeyRef.current = ''; return; }
 
-    // 🆕§5.3 `O-558`＝指紋に「重なりの枚数・ダウン・アクセ」を含める＝離場置換で**場に残った**個体
-    //   （下のカードを捨てた／アクセを除外した）は、パワー0のままなら次のルール処理でバニッシュされる（置換はもう使えない）。
-    //   旧の指紋（カード番号だけ）だと「処理済み」と見なされて**場に残り続ける**。DB 伝播待ちの古い盤面は同じ指紋なので二重処理しない。
-    const fpOf = (n: string) => {
-      for (const st of [bs.host_state, bs.guest_state]) {
-        const zi = st.field.signi.findIndex(x => x?.at(-1) === n);
-        // ⚠失った能力の数も入れる＝バニッシュ防止を使って場に残った個体は、次のルール処理でバニッシュされる（WX15-010 FAQ）。
-        if (zi >= 0) return `${n}:${st.field.signi[zi]?.length ?? 0}:${st.field.signi_down?.[zi] ? 1 : 0}:${acceCardsAt(st.field, zi).length}:${st.lost_ability_effect_ids_this_turn?.length ?? 0}`;
-      }
-      return n;
-    };
-    const candidateKey = candidates.map(fpOf).sort().join(',');
+    const candidateKey = powerZeroFingerprint(bs, candidates);
     if (candidateKey === lastBanishedKeyRef.current) return; // DB伝播待ち中の二重処理をスキップ
     lastBanishedKeyRef.current = candidateKey;
 
@@ -417,7 +390,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     try {
       let newStack = bs.effect_stack as EffectStack | null;
       if (allTriggers.length > 0) {
-        newStack = initStack(bs.active_user_id!, allTriggers);
+        newStack = newStack ? pushToStack(newStack, allTriggers) : initStack(bs.active_user_id!, allTriggers);
       }
       await persist.commit(reduceBattle(bs, {
         type: 'WRITE_STATE', myKey: 'host_state', myState: enforceResonaZoneRule(hostState, battleCardMap, effectsMap),
@@ -756,6 +729,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     if (bs.effect_stack && !limitRuleBeforeStack(bs, battleCardMap, effectsMap, settledLevelsRef.current)) return;
     if (bs.pending_effect || bs.pending_spell) return;
     if (bs.host_state.field?.check || bs.guest_state.field?.check) return;
+    if (powerZeroBeforeStack(bs, battleCardMap, effectsMap, lastBanishedKeyRef)) return;   // パワー0のバニッシュが先（減ってから数える）
     // ⚠**カードマスタ未ロードで判定しない**＝全シグニのレベルが0に見えて盤面を誤って減らす（power0 と同じ規約）。
     if (battleCards.length === 0) return;
     // ① **レベルが変動して超過したシグニ**は選択の余地なくトラッシュ（`R-48`・2026-09-17 ユーザー裁定）。

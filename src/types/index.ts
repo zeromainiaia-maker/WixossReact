@@ -92,6 +92,8 @@ export type FieldGrant = (
   t?: number;
   /** 🆕2026-12-06＝能力喪失（`abilityLoss`）が「新たに得られない」付きか。 */
   noNewGain?: boolean;
+  /** 🆕§5.3 `O-611`＝「次のあなたのターンまで」の期限の印（`engine/sourceTurnSpan.ts`）。 */
+  untilTurnOf?: 'holder' | 'other';
 };
 
 export type TurnPhase =
@@ -554,7 +556,7 @@ export interface PlayerState {
   // 次の対戦相手のターン終了時までの一時パワー修正（temp_power_modsの長期版。UNTIL_OPP_TURN_END）
   // ⚠`srcCardNum` は `execPowerModify` が既に書いている（型宣言だけ欠けていた）＝§5.3 `O-247` の
   //   「対戦相手の効果によって減少しない」保護は発生元の支配者で判定するので、ここに無いと長期版だけ素通しになる。
-  power_mods_until_opp_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; baseSet?: boolean }>;
+  power_mods_until_opp_turn?: Array<{ cardNum: string; delta: number; srcType?: string; srcCardNum?: string; baseSet?: boolean; untilTurnOf?: 'holder' | 'other' }>;
   /**
    * 🆕**「次のあなたのターン終了時まで」のパワー修整**（2026-09-02・§5.3 `O-186`）。
    * ⚠**寿命はグローバルターン終了の残り回数（`turnEnds`）**＝`clearTurnEndScopedState` が毎回1減らし、
@@ -575,6 +577,10 @@ export interface PlayerState {
     /** 🆕2026-11-27（`O-548`）＝このカード名のカードだけ（「宣言されたスペルの使用コストは」）。省略＝その種別すべて。 */
     cardName?: string }>;
   keyword_grants?: Record<string, string[]>; // instanceId → ['ランサー', ...]
+  /** 🆕§5.3 `O-611`＝`keyword_grants_until_opp_turn` のうち「次のあなたのターンまで」のもの（期限の台帳＝`engine/sourceTurnSpan.ts`）。 */
+  keyword_grants_until_turn_of?: Array<{ cardNum: string; keyword: string; untilTurnOf: 'holder' | 'other' }>;
+  /** 🆕§5.3 `O-611`＝`blocked_actions` のうち「次のあなたのターンまで」のもの（同上）。 */
+  blocked_actions_until_turn_of?: Array<{ id: string; untilTurnOf: 'holder' | 'other' }>;
   keyword_grants_until_opp_turn?: Record<string, string[]>; // 次の対戦相手ターン終了時までの付与キーワード
   /** 🆕2026-12-22＝「ターン終了時まで、効果によって得ている能力を失う」で止めた `keyword_grants_until_opp_turn` の控え（ターン終了時に戻す）。 */
   keyword_grants_suspended_this_turn?: Record<string, string[]>;

@@ -28755,7 +28755,7 @@ function applyDurationsBatch40(card: CardData, effects: CardEffect[]): void {
     for (const action of actions) {
       if (action.type !== 'GRANT_PROTECTION') continue;
       if (/次のあなたのターンまで[^。]*効果を受けない/.test(source)) {
-        action.duration = 'UNTIL_OPP_TURN_END';
+        action.duration = 'UNTIL_NEXT_OWN_TURN';
       } else if (/ターン終了時まで[^。]*効果を受けない/.test(source)) {
         action.duration = 'UNTIL_END_OF_TURN';
       }
@@ -28768,7 +28768,7 @@ function applyDurationsBatch40(card: CardData, effects: CardEffect[]): void {
     for (const action of actions) {
       if (action.type !== 'GRANT_LRIG_ABILITY') continue;
       if (effect.timing?.includes('ON_TURN_END') && /次のあなたのターンまで、あなたのセンタールリグ/.test(source)) {
-        action.duration = 'UNTIL_OPP_TURN_END';
+        action.duration = 'UNTIL_NEXT_OWN_TURN';
       } else if (effect.action.type === 'SEQUENCE' && /②ターン終了時まで、あなたのセンタールリグ/.test(source)) {
         action.duration = 'UNTIL_END_OF_TURN';
         action.targetedCenter = true;

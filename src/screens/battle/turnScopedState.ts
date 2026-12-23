@@ -1,3 +1,4 @@
+import { keepSourceTurnBlocks, keepSourceTurnFieldGrants } from '../../engine/sourceTurnSpan';
 import { pruneAbilityStamps } from '../../engine/abilityStamps';
 import type { PlayerState } from '../../types';
 import { restoreInnocence } from '../../engine/innocence';
@@ -684,8 +685,8 @@ function clearTurnEndScopedStateRaw(state: PlayerState): PlayerState {
     // 🆕2026-12-05 `:FOLLOWING_TURN`（「次のターンの間」）＝この境界で有効にする＝**直後のターンだけ**効く（両プレイヤーとも境界ごとにここを1回通る）。
     blocked_actions: (state.blocked_actions ?? []).flatMap(actionId =>
       actionId.endsWith(':NEXT_TURN') ? [actionId]
-        : actionId.endsWith(':FOLLOWING_TURN') ? [actionId.slice(0, -':FOLLOWING_TURN'.length)] : []),
-    field_grants_active: optionalFieldGrants(nextOpponentTurnGrants),
+        : actionId.endsWith(':FOLLOWING_TURN') ? [actionId.slice(0, -':FOLLOWING_TURN'.length)] : []).concat(keepSourceTurnBlocks(state)),
+    field_grants_active: optionalFieldGrants([...keepSourceTurnFieldGrants(state), ...nextOpponentTurnGrants]),
     // 🆕2026-12-06＝2つ先のターンの予約を1段進める（次の境界で active）。
     field_grants_next_opp_turn: state.field_grants_after_next_turn?.length ? state.field_grants_after_next_turn : undefined,
     field_grants_after_next_turn: undefined,

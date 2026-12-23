@@ -4609,6 +4609,7 @@ export function clearOnFieldAcquiredState(state: PlayerState, cardNum: string, o
     power_mods_until_next_own_turn: dropMods(state.power_mods_until_next_own_turn),
     keyword_grants: dropKey(state.keyword_grants),
     keyword_grants_until_opp_turn: dropKey(state.keyword_grants_until_opp_turn),
+    ...(state.keyword_grants_until_turn_of ? { keyword_grants_until_turn_of: dropMods(state.keyword_grants_until_turn_of) } : {}),
     ...(state.keyword_grants_suspended_this_turn ? { keyword_grants_suspended_this_turn: dropKey(state.keyword_grants_suspended_this_turn) } : {}),
     keyword_abilities_removed: dropKey(state.keyword_abilities_removed),
     // 🆕2026-12-14＝「このシグニの【出】能力で（対戦相手が）宣言された色」は場を離れたら消える（`WXK09-037`）。
@@ -4654,6 +4655,7 @@ export function clearForIdentityChange(state: PlayerState, cardNums: readonly st
       ...cleared,
       keyword_grants: keepBans('keyword_grants'),
       keyword_grants_until_opp_turn: keepBans('keyword_grants_until_opp_turn'),
+      ...(next.keyword_grants_until_turn_of ? { keyword_grants_until_turn_of: next.keyword_grants_until_turn_of } : {}),   // 残した制限の期限（失った語は `keepSourceTurnLongGrants` が戻さない）
       granted_effects: without(next.granted_effects),
       granted_effects_until_opp_turn: without(next.granted_effects_until_opp_turn),
       attacked_signi_ids: next.attacked_signi_ids,
