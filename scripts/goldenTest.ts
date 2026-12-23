@@ -301,6 +301,8 @@ import { MISPRINT_CARDS, misprintDiff, misprintOfCard, misprintOfImgUrl, misprin
 import { MAYU_ROOM_NOT_IMPLEMENTED, MAYU_ROOM_DEFERRED_LOW_RES, MAYU_ROOM_ERRATUM_ART, MAYU_ROOM_ALL_NUMS, MAYU_ROOM_BANNED, mayuRoomBlock, mayuRoomViolations } from '../src/utils/mayuRoom';
 import { dropAssistRolesByFormat, dropAssistRolesOfRow } from '../src/utils/deckAssistFormat';
 import { markMainPhaseAct, needsMainPhaseSkipConfirm, MAIN_PHASE_ACT_MARK } from '../src/screens/battle/mainPhaseAct';
+import { formatExceptionGroups } from '../src/utils/deckFormatGuide';
+import type { DeckFormat as GuideFormat } from '../src/utils/deckFormat';
 import { formatListToText, parseFormatList, formatChecksLrigColor, formatUsesAssistLrig, cardAllowedInFormat, cardPoolsOf, detectDeckFormat, effectiveDeckFormat, isDivaCardNum, isKeyCardNum, outOfFormatCardNums, DECK_FORMATS, DECK_FORMAT_JA } from '../src/utils/deckFormat';
 import { ALL_LRIG_FOLDER, withAllLrigFolder } from '../src/utils/deckFolders';
 import { applyFolderReorder, compareDeckFolders, folderLrigTypeCards, folderThumbnailOf, withEmptyLrigFolders, copyDeckName, deckFolderOf, deckKindOf, folderFaceCard, folderThumbKey, folderThumbnailCandidates, groupDecksByFolder, groupDecksByFormat, pickRandomDeck, UNSET_FOLDER } from '../src/utils/deckFolders';
@@ -98346,6 +98348,41 @@ test('デッキフォーマット: キー＝WXK・WDK・PR-K・SPK と WX22-006 
   }
 });
 
+test('デッキフォーマット: 説明画面の例外カードが判定と一致する（2026-12-23）', () => {
+  const variantRows = Papa.parse<Record<string, string>>(fs.readFileSync(variantsCsvPath(), 'utf-8').replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[];
+  const vIdx = buildVariantNumIndex(variantRows);
+  const sheet: CardData[] = [];
+  for (const p of cardCsvPaths({ tokens: false })) {
+    for (const r of Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: true }).data as unknown as CardData[]) if (r.CardNum) sheet.push(r);
+  }
+  const names = new Map(sheet.map(c => [c.CardNum, c] as const));
+  const g = Object.fromEntries(DECK_FORMATS.map(f => [f, formatExceptionGroups(f, sheet, vIdx)]));
+  const nums = (f: GuideFormat, id: string) => g[f].find(x => x.id === id)?.nums ?? [];
+  eq(nums('key', 'key-exception').join(), 'WX22-006,WX22-020', '🔴キーの例外');
+  eq(nums('divakey', 'key-exception').join(), 'WX22-006,WX22-020', '🔴ディーバ＋キーの例外');
+  eq(nums('legacy', 'unusable').join(), 'WX22-006,WX22-020', '🔴レガシーで使えない例外');
+  eq([...nums('legacy', 'legacy-also')].sort().join(), 'SP24-009,SP27-013,WDK01-009,WXK01-005', '🔴キーの札でレガシーでも使える例外');
+  ok(nums('legacy', 'wxex').includes('WXEX2-84'), '🔴再録のある WXEX の札（真名の巫女　マユ）が出ない');
+  eq(nums('diva', 'mixed').join(), 'SP38-007,SP38-008', 'ディーバの SP の例外');
+  for (const f of DECK_FORMATS) {
+    for (const x of g[f]) for (const n of x.nums) {
+      eq(cardAllowedInFormat(names.get(n)!, f, vIdx), x.usable, `🔴${f} の説明と判定が違う（${n}）`);
+      ok(!MAYU_ROOM_BANNED.includes(n), `🔴禁止カードを説明に載せた（${n}）`);
+    }
+  }
+  eq(g.keylegacy.map(x => x.id).join(), 'mixed', 'キー＋レガシーの例外は SP・WDA だけ');
+  eq(g.allstar.length, 0, 'オールスターに例外は無い');
+  // 使用できるパックの一覧に漏れが無い＝実在する全パックの接頭辞がどこかの行に入る（新しいパックの足し忘れ検出）。
+  const packs = new Set(sheet.map(c => /^(WXDi|WXEX|WXK|WX|WDK|WDA|WD|PR-Di|PR-K|PR|SPDi|SPK|SP)(\d{2})?/.exec(c.CardNum)?.slice(1).join(':')));
+  ok(!packs.has(undefined), '🔴説明に無い接頭辞のパックがある');
+  for (const p of packs) {
+    const [k, d] = p!.split(':');
+    if (k === 'WXK') ok(+d <= 11, `🔴説明の WXK の範囲の外（${p}）`);
+    if (k === 'WDK' && d) ok(+d <= 17, `🔴説明の WDK の範囲の外（${p}）`);
+    if (k === 'WD') ok(+d <= 23, `🔴説明の WD の範囲の外（${p}）`);
+    if (k === 'WX') ok(+d <= 22 || +d >= 24, `🔴説明の WX の範囲の外（${p}）`);
+  }
+});
 test('デッキフォーマット: 画面の配線（追加可否・保存・CPU ランダムの絞り込み）', () => {
   const editor = fs.readFileSync(join(root, 'src/screens/DeckEditorScreen.tsx'), 'utf-8');
   // 🔴索引を渡さないと `deckAddBlockReason` は再録を見られない＝ディーバのルリグが入らなくなる。

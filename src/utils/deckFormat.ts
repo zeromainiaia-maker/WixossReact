@@ -88,7 +88,7 @@ export const DIVA_WX_FROM = 24;
  */
 const OFFICIAL_FAMILIES = Object.values(officialFormatIcons.families).map(src => new RegExp(src));
 const OFFICIAL_ICONS: Record<string, string> = officialFormatIcons.icons;
-const LEGACY_ALSO: ReadonlySet<string> = new Set(officialFormatIcons.legacyAlso);
+export const LEGACY_ALSO: ReadonlySet<string> = new Set(officialFormatIcons.legacyAlso);
 /** 公式の表示で判定する番号なら、その札のアイコン（'key'／'diva' の並び。無ければ空）。表の外の番号は null。 */
 export function officialFormatIconsOf(n: string): string[] | null {
   if (!OFFICIAL_FAMILIES.some(re => re.test(n))) return null;
@@ -108,6 +108,9 @@ export function isDivaCardNum(cardNum: string): boolean {
   return !!m && Number(m[1]) >= DIVA_WX_FROM;
 }
 
+/** 番号は `WX22` だがキーのカードとして扱う番号（2026-12-04・2026-12-23 ユーザー決定）。 */
+export const KEY_EXCEPTION_NUMS: readonly string[] = ['WX22-006', 'WX22-020'];
+
 /** カード番号1つがキーのものか（`WXK`・`WDK`・`PR-K`・`SPK` と `WX22-006`・`WX22-020`）。 */
 export function isKeyCardNum(cardNum: string): boolean {
   const n = cardNum.toUpperCase();
@@ -118,7 +121,7 @@ export function isKeyCardNum(cardNum: string): boolean {
   if (/^WDK-F\d/.test(n)) return true;
   if (/^PR-K\d/.test(n)) return true;
   // ⚠`WX22-0060` のような別番号を拾わない（直後が数字でない）。
-  return /^WX22-0(06|20)(?!\d)/.test(n);
+  return KEY_EXCEPTION_NUMS.some(x => n.startsWith(x) && !/^\d/.test(n.slice(x.length)));
 }
 
 /** カード番号1つが使えるプール（ふつうは1つ。WDA にはキーとディーバの両方の札がある）。ディーバにもキーにも入らない番号はレガシー。 */

@@ -4,6 +4,7 @@ import type { User } from '@supabase/supabase-js';
 import type { CardData, ViewMode } from '../types';
 import { APP_VERSION } from '../version';
 import { MayuRoomModal } from './MayuRoomModal';
+import { DeckFormatGuideModal } from './DeckFormatGuideModal';
 import { BattleSettingsModal } from './BattleSettingsModal';
 import { ScreenBugReportDialog } from './ScreenBugReportDialog';
 import { playerNameOf } from '../utils/accountName';
@@ -34,6 +35,7 @@ const confirmBtn = (bg: string, color: string): React.CSSProperties => ({
 
 export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBattle, onDebugBattle, cards, variantCards, roomClosedNotice, onCloseRoomClosedNotice }: Props) {
   const [showMayuRoom, setShowMayuRoom] = useState(false);
+  const [showFormatGuide, setShowFormatGuide] = useState(false);
   const [showBattleSettings, setShowBattleSettings] = useState(false);
   const [showBugReport, setShowBugReport] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
@@ -103,7 +105,11 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
             boxShadow: '0 6px 20px rgba(0,0,0,0.5)',
           }}>
             <button data-testid="start-mayu-room" onClick={() => { setShowMenu(false); setShowMayuRoom(true); }} style={menuItem('#c9b8ff')}>
-              繭の部屋（禁止・制限カード）
+              繭の部屋
+            </button>
+            {/* 🆕2026-12-23（ユーザー要望）＝フォーマットごとの使用できるパックと例外のカード。 */}
+            <button data-testid="start-format-guide" onClick={() => { setShowMenu(false); setShowFormatGuide(true); }} style={menuItem('#8fe0a8')}>
+              デッキフォーマット
             </button>
             <button data-testid="start-battle-settings" onClick={() => { setShowMenu(false); setShowBattleSettings(true); }} style={menuItem('#9fd0ff')}>
               ゲーム設定
@@ -151,6 +157,7 @@ export default function StartScreen({ user, setViewMode, onCpuBattle: _onCpuBatt
       )}
       {showBugReport && <ScreenBugReportDialog screen="START" onClose={() => setShowBugReport(false)} />}
       {showBattleSettings && <BattleSettingsModal user={user} onClose={() => setShowBattleSettings(false)} />}
+      {showFormatGuide && <DeckFormatGuideModal cards={cards} variantCards={variantCards} onClose={() => setShowFormatGuide(false)} />}
       {showMayuRoom && <MayuRoomModal cards={cards} variantCards={variantCards} onClose={() => setShowMayuRoom(false)} />}
 
       <p style={{ position: 'absolute', bottom: bottomOffset(36), right: 20, fontSize: 12, color: '#555', margin: 0 }}>

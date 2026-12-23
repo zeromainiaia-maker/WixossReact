@@ -62739,6 +62739,60 @@ order.push('o607PowerZeroDestModal', 'o606ContLrigLoss', 'o606ContLrigLossNoAnge
 order.push('o604SigniLostAttackBan', 'o604LrigLostAttackBan', 'o604LrigRestrictionStays');
 
 // 2026-12-20（報告 d63134b1・5d25e03e・a3c15151）＝デッキ作成で名前→フォーマット→センタールリグ／絞り込みの初期設定／キーはアシスト左右なし。
+scenarios.formatGuide = {
+  title: '2026-12-23 スタート画面のメニュー「デッキフォーマット」の説明と「繭の部屋」の見出し',
+  noInject: true,
+  async drive(page, H) {
+    const rest = (method, path, body) => page.evaluate(async ({ SUPA_URL, ANON, method, path, body }) => {
+      const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k));
+      const sess = JSON.parse(localStorage.getItem(key));
+      const res = await fetch(`${SUPA_URL}/rest/v1/${path.replaceAll('$UID', sess.user.id)}`, { method,
+        headers: { apikey: ANON, Authorization: `Bearer ${sess.access_token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: body ? JSON.stringify(body) : undefined });
+      return res.json().catch(() => null);
+    }, { SUPA_URL, ANON, method, path, body });
+    const rooms = (await rest('GET', 'rooms?or=(host_id.eq.$UID,guest_id.eq.$UID)&status=eq.PLAYING&select=id')) ?? [];
+    try {
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'FINISHED' });
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(2500);
+      const ng = [];
+      await page.getByTestId('start-menu').click();
+      const menu = await page.getByTestId('start-menu-list').locator('button').allTextContents();
+      H.log('メニュー:', JSON.stringify(menu));
+      if (menu[0] !== '繭の部屋' || menu[1] !== 'デッキフォーマット') ng.push(`メニュー ${menu}`);
+      await page.screenshot({ path: 'scratchpad-verify/formatGuide-menu.png' });
+      await page.getByTestId('start-format-guide').click(); await page.waitForTimeout(2500);
+      const heads = await page.getByTestId('format-guide-modal').locator('h3').allTextContents();
+      H.log('見出し:', JSON.stringify(heads));
+      if (!heads.includes('ディーバ＋キー（現キーセレクション）') || !heads.includes('キー＋レガシー（旧オールスター）') || heads.length !== 6) ng.push(`見出し ${heads}`);
+      const has = (f, g, n) => page.getByTestId(`format-guide-${f}-${g}`).getByTestId(`format-guide-${f}-card-${n}`).count();
+      if (!await has('key', 'key-exception', 'WX22-020') || !await has('legacy', 'unusable', 'WX22-020')) ng.push('WX22-020 の例外が出ない');
+      for (const [f, k] of [['diva', 0], ['key', 1], ['keylegacy', 2], ['legacy', 3]]) {
+        await page.getByTestId(`format-guide-${f}`).scrollIntoViewIfNeeded();
+        await page.getByTestId(`format-guide-${f}`).evaluate(el => el.scrollIntoView({ block: 'start' })); await page.waitForTimeout(1500);
+        await page.screenshot({ path: `scratchpad-verify/formatGuide-${k}.png` });
+      }
+      await page.getByTestId('format-guide-legacy-card-WX22-020').click(); await page.waitForTimeout(1000);
+      if (!await page.getByTestId('mayu-room-zoom').count()) ng.push('拡大しない');
+      await page.screenshot({ path: 'scratchpad-verify/formatGuide-zoom.png' });
+      await page.mouse.click(5, 400); await page.waitForTimeout(300);
+      if (await page.getByTestId('mayu-room-zoom').count() || !await page.getByTestId('format-guide-modal').count()) ng.push('拡大だけが閉じない');
+      await page.setViewportSize({ width: 390, height: 700 }); await page.waitForTimeout(600);
+      await page.screenshot({ path: 'scratchpad-verify/formatGuide-small.png' });
+      await page.getByTestId('format-guide-close').click();
+      if (await page.getByTestId('format-guide-modal').count()) ng.push('閉じない');
+      // 部品を共通化した繭の部屋も、開いて拡大できる。
+      await page.getByTestId('start-menu').click(); await page.getByTestId('start-mayu-room').click(); await page.waitForTimeout(800);
+      await page.getByTestId('mayu-room-card-WX10-037').click(); await page.waitForTimeout(500);
+      if (!await page.getByTestId('mayu-room-zoom').count()) ng.push('繭の部屋で拡大しない');
+      await page.screenshot({ path: 'scratchpad-verify/formatGuide-mayu.png' });
+      return { pass: ng.length === 0, detail: ng.join('／') || 'メニュー・見出し・例外カード・拡大・繭の部屋' };
+    } finally {
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'PLAYING' });
+    }
+  },
+};
+
 scenarios.deckCreateFormatCenter = {
   title: '2026-12-20 デッキ作成（フォーマット・センタールリグ）と編成の絞り込みの初期設定・アシスト左右のボタン',
   noInject: true,
