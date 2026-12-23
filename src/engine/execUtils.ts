@@ -68,6 +68,8 @@ export interface ExecCtx {
   cardMap: Map<string, CardData>;
   effectsMap?: Map<string, CardEffect[]>;
   logs: string[];
+  /** 対象の宣言・宣言した対象での解決の途中＝条件を満たさなくても対象の選択を省かない（`unmetTargetSequence`）。 */
+  keepUnmetTarget?: boolean;
   effectivePowers?: Map<string, number>; // CONTINUOUS+temp_power_mods 適用済みパワー（powerRangeフィルタ用）
   sourceCardNum?: string;    // 効果発動元カード番号（「このシグニ」参照用）
   sourceEffectId?: string;   // 解決中の効果ID（カード内の別効果を区別する）

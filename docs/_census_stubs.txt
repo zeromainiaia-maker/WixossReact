@@ -28,16 +28,16 @@ live JSON の STUB id 種類 : 602（総ノード 3995 件）
 ==============================================================================
     38件  36枚  OPTIONAL_ACTIVATE
         カード: WD06-018, WD10-001, WDK13-017, SP27-006, SPDi43-21, WX02-003 …他30枚
-        消費: src\engine\effectExecutor.ts:8693 / src\engine\effectExecutor.ts:8710 / src\engine\naturalTrap.ts:41 …他2箇所
+        消費: src\engine\effectExecutor.ts:8725 / src\engine\effectExecutor.ts:8742 / src\engine\naturalTrap.ts:41 …他2箇所
     19件  19枚  OPTIONAL_TRASH_SELF
         カード: PR-319, WX06-CB01, WX06-CB03, WX13-056, WX14-042, WX19-031 …他13枚
-        消費: src\engine\effectExecutor.ts:8277 / src\engine\effectExecutor.ts:8282
+        消費: src\engine\effectExecutor.ts:8308 / src\engine\effectExecutor.ts:8313
      7件   7枚  PREVENT_POWER_MODIFY_BY_OPP
         カード: WX05-024, WX12-033, WX20-023, WX22-013, WX22-Re04, WXK03-018 …他1枚
         消費(ペイロードキー): src\engine\effectEngine.ts:2602
      6件   6枚  OPTIONAL_LRIG_UNDER_COST
         カード: WXDi-P04-009, WXDi-P05-009, WXDi-P06-009, WXDi-CP02-002, WXDi-CP02-003, WXDi-CP02-004
-        消費: src\engine\effectExecutor.ts:8021
+        消費: src\engine\effectExecutor.ts:8052
      5件   5枚  GRANT_ALL_ZONE_LIFEBURST
         カード: WD14-001, WX02-002, WX17-036, WXEX1-11, WXDi-P08-008
         消費: src\screens\battle\allZoneBurst.ts:24 / src\screens\battle\allZoneBurst.ts:42
@@ -64,7 +64,7 @@ live JSON の STUB id 種類 : 602（総ノード 3995 件）
         消費: src\screens\battle\guard.ts:21
      3件   3枚  STRIP_OPP_ENA_MULTI_ENA
         カード: WX19-002, WXK03-002, WXK11-020
-        消費: src\engine\enaMulti.ts:42 / src\engine\execUtils.ts:2926
+        消費: src\engine\enaMulti.ts:42 / src\engine\execUtils.ts:2928
      2件   2枚  EFFECT_LEAVE_PREVENT_LOSE_LRIG_ABILITY
         カード: SPDi44-08, WX25-P1-018
         消費: src\engine\effectExecutor.ts:914
@@ -73,7 +73,7 @@ live JSON の STUB id 種類 : 602（総ノード 3995 件）
         消費: src\screens\battle\artsUseGate.ts:48
      2件   2枚  OPTIONAL_DISCARD_HAND_CLASS
         カード: WX24-P3-068, WXDi-P14-083
-        消費: src\engine\effectExecutor.ts:8306
+        消費: src\engine\effectExecutor.ts:8337
      2件   2枚  TREAT_AS_CLASS_ALL_ZONES
         カード: WX25-CP1-094, WX26-CP1-100
         消費: src\data\sourceTextPayloads.ts:28 / src\data\sourceTextPayloads.ts:60 / src\engine\effectEngine.ts:9583
@@ -85,7 +85,7 @@ live JSON の STUB id 種類 : 602（総ノード 3995 件）
         消費: src\screens\battle\signiDamageGate.ts:21
      1件   1枚  CLASS_EFFECT_LEVEL_AS
         カード: WX26-P2-019
-        消費: src\engine\effectExecutor.ts:14548
+        消費: src\engine\effectExecutor.ts:14582
      1件   1枚  DAMAGE_NOT_REPLACEABLE
         カード: WX26-P2-058
         消費: src\engine\effectEngine.ts:8115
@@ -109,16 +109,16 @@ live JSON の STUB id 種類 : 602（総ノード 3995 件）
         消費: src\screens\battle\targetDodgeFlip.ts:46
      1件   1枚  GRANT_ALL_ZONE_TRAP_ICON
         カード: WXEX2-66
-        消費: src\engine\execUtils.ts:2070
+        消費: src\engine\execUtils.ts:2072
      1件   1枚  GRANT_QUOTED_ATTACK_FLIP
         カード: WXDi-P05-069
         消費: src\engine\effectEngine.ts:9302
      1件   1枚  GUARD_ALT_HAND_REPLACE
         カード: WX24-P4-026
-        消費: src\engine\effectExecutor.ts:13540
+        消費: src\engine\effectExecutor.ts:13574
      1件   1枚  HOLOGRAPH_REVEAL_REPLACE
         カード: WX16-004
-        消費: src\engine\effectExecutor.ts:13542
+        消費: src\engine\effectExecutor.ts:13576
      1件   1枚  INFECTED_NO_UP
         カード: WX19-077
         消費: src\engine\effectEngine.ts:7098
@@ -133,7 +133,7 @@ live JSON の STUB id 種類 : 602（総ノード 3995 件）
         消費: src\utils\deckBuildLimits.ts:73 / src\utils\deckBuildLimits.ts:142
      1件   1枚  LRIG_UNDER_TO_TRASH
         カード: WX05-007
-        消費: src\engine\effectExecutor.ts:7846
+        消費: src\engine\effectExecutor.ts:7877
      1件   1枚  MAYU_ENCOUNTER_FLIP_AND_GROW
         カード: WXDi-P13-003A
         消費(カード番号): src\screens\battle\mayuEncounter.ts:6
@@ -169,7 +169,7 @@ live JSON の STUB id 種類 : 602（総ノード 3995 件）
         消費: src\engine\effectExecutor.ts:1868
      1件   1枚  TRASH_ABILITY_LOSS_AND_IMMUNITY
         カード: WX12-023
-        消費: src\engine\execUtils.ts:2817
+        消費: src\engine\execUtils.ts:2819
      1件   1枚  UNDER_CARD_AS_ENERGY_COST
         カード: WXDi-P10-041
         消費: src\screens\battle\energyPaySource.ts:54

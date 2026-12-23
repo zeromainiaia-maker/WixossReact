@@ -9130,6 +9130,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   'WDK07-Y06': [
     {"effectId":"WDK07-Y06-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"白","count":3},{"color":"無","count":3}]},"action":{"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":2,"upToCount":false,"filter":{"cardType":"シグニ"}},"optional":false},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2,"onlyTargetable":true}},
   ],
+  // 「対戦相手は、自分のエナゾーンからカード１枚を対象とし、手札を１枚捨てないかぎり」＝エナを選ぶのも対戦相手（2026-12-24・旧＝こちらが選んでいた）。
+  'WDK10-001': [
+    {"effectId":"WDK10-001-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"trashExile":{"count":1}},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPPONENT_PAY_OPTIONAL","opponentHandDiscard":1},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"TRASH","target":{"type":"ENERGY_CARD","owner":"opponent","count":1},"opponentSelects":true}}]},"duration":"INSTANT","mandatory":false,"usageLimit":"once_per_turn","parseStatus":"MANUAL"},
+  ],
   'WDK10-006': [
     {"effectId":"WDK10-006-E1","effectType":"ACTIVATED","timing":["ATTACK"],"cost":{"energy":[{"color":"黒","count":3},{"color":"無","count":3}]},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":2,"filter":{"cardType":"シグニ"}},"delta":-15000},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ"},"minCount":2,"onlyTargetable":true}},
   ],

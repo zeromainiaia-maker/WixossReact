@@ -26037,6 +26037,12 @@ test('§5.2 残OPEN: WDK06-C14-E1 は「対象を取る」を条件の外に出�
   // §5-29: manual ではなく fresh parser を直接固定する。O-368 規則を外すと旧 CONDITIONAL root に戻って赤くなる。
   assertCanonical(parseCardEffects(cardMap.get('WDK06-C14')!).find(x => x.effectId === 'WDK06-C14-E1'), 'fresh');
 });
+/** 「対象になったとき」の能力を持つシグニ `on` が場にいる盤面＝条件を満たさない効果でも対象の宣言を省かない（2026-12-24・`unmetTargetSequence`）。 */
+function withTargetedWatcher(ctx: ExecCtx, on: string): ExecCtx {
+  const em = new Map(ctx.effectsMap ?? effectsMap);
+  em.set(on, [...(em.get(on) ?? []), { effectId: 'WATCH-E1', effectType: 'AUTO', timing: ['ON_TARGETED'], action: { type: 'DRAW', owner: 'self', count: 1 } } as unknown as CardEffect]);
+  return { ...ctx, effectsMap: em };
+}
 test('§5.3 O-368 E2E: 相手ターンも対象宣言、自分ターンだけ帰結（WDK07-Y13 fresh）', () => withSavedCursor(() => {
   const action = parseCardEffects(cardMap.get('WDK07-Y13')!).find(x => x.effectId === 'WDK07-Y13-E1')!.action;
   const target = SIGNI_L1;
@@ -26046,7 +26052,9 @@ test('§5.3 O-368 E2E: 相手ターンも対象宣言、自分ターンだけ帰
   ok(!own.otherState.field.signi.some(s => s?.at(-1) === target), '自分ターン：宣言対象が場に残っている');
   ok(own.otherState.hand.includes(target), '自分ターン：宣言対象が手札へ戻っていない');
 
-  const oppCtx = { ...mkCtx({}, { signi: [target, null, null] }, 'WDK07-Y13'), isOwnerTurn: false } as ExecCtx;
+  const oppPlain = { ...mkCtx({}, { signi: [target, null, null] }, 'WDK07-Y13'), isOwnerTurn: false } as ExecCtx;
+  ok(executeAction(action, oppPlain).done, '🔴相手ターン：何も起きないのに対象を選ばせる');
+  const oppCtx = withTargetedWatcher(oppPlain, target);
   const offered = executeAction(action, oppCtx);
   ok(!offered.done && offered.pending.type === 'SELECT_TARGET', '相手ターン：対象宣言の SELECT_TARGET が出ない');
   if (offered.done || offered.pending.type !== 'SELECT_TARGET') return;
@@ -60105,6 +60113,7 @@ for (const [effectId, exactDelta, missDelta] of [
       const colorless = batch26Cards({ color: '無' }, 2, white);
       const ctx = mkCtx({ signi: [source, null, null] }, {}, source);
       ctx.ownerState.energy = [...white, ...colorless];
+      if (effectId === 'PR-K021-E3') ctx.effectivePowers = new Map([[source, 12000]]);   // 条件「パワーが12000の場合」を満たす盤面
       const initial = executeEffect(effect, ctx);
       ok(!initial.done, '任意コスト窓まで解決されない');
       finishPayingCosts(initial, ctx);
@@ -88834,7 +88843,8 @@ test('WX14-022-E1 live: トラッシュのシグニを先に対象とし、手�
   const eff = effectsMap.get('WX14-022')!.find(e => e.effectId === 'WX14-022-E1')!;
   const mk = (hand: string[]) => { const c = mkCtx({}, {}, 'WX14-022'); c.ownerState = { ...c.ownerState, hand, trash: [SIGNI_L2], energy: [SIGNI_L4], field: { ...c.ownerState.field, signi: [[SIGNI_L1], null, null] } }; return c; };
   for (const [hand, want] of [[[], 1], [[SIGNI_L3], 1]] as const) {
-    const first = executeAction(eff.action, mk([...hand]));
+    if (hand.length > 0) ok(executeAction(eff.action, mk([...hand])).done, '🔴手札があって何も起きないのに対象を選ばせる');
+    const first = executeAction(eff.action, withTargetedWatcher(mk([...hand]), SIGNI_L1));
     ok(!first.done && first.pending.type === 'SELECT_TARGET', `手札${hand.length}枚でも対象を宣言する`);
     if (first.done || first.pending.type !== 'SELECT_TARGET') continue;
     const r = finish(resumeSelectTarget([SIGNI_L2], first.pending, ctxAfter(first, mk([...hand]))), mk([...hand]));
@@ -91569,11 +91579,13 @@ test('§5.3 O-516: 「対象とし、〈条件〉場合」は条件が宣言の�
   const eff = effectsMap.get(host)!.find(e => e.effectId === 'WX09-034-E3')!;
   const oppA = fresh(), oppB = fresh();
   const run = (power: number) => {
-    const c = mkCtx({ signi: [host, null, null] }, { signi: [oppA, oppB, null] }, host);
-    c.effectivePowers = new Map([[host, power]]);
-    return { c, r: executeEffect(eff, c) };
+    const plain = mkCtx({ signi: [host, null, null] }, { signi: [oppA, oppB, null] }, host);
+    plain.effectivePowers = new Map([[host, power]]);
+    const c = withTargetedWatcher(plain, oppA);
+    return { plain, c, r: executeEffect(eff, c) };
   };
   const low = run(19999);
+  ok(executeEffect(eff, low.plain).done, '🔴条件不成立で誘発する能力も無いのに対象を選ばせる');
   ok(!low.r.done && low.r.pending.type === 'SELECT_TARGET', '🔴条件不成立でも宣言は出る（ON_TARGETED の発火点）');
   eq(tops(finish(low.r, low.c).otherState).join(','), `${oppA},${oppB},`, '条件不成立なら何もバニッシュしない');
   const high = run(20000);
@@ -92001,8 +92013,9 @@ test('§5.3 O-413: 条件不成立でも対象宣言は出る／成立なら宣�
     ctx.ownerState = { ...ctx.ownerState, trash: trashHasAdamas ? [adamas, ...ctx.ownerState.trash] : ctx.ownerState.trash.filter(n => n !== adamas) };
     return ctx;
   };
+  ok(executeAction(act, mk(false)).done, '🔴条件不成立で誘発する能力も無いのに対象を選ばせる');
   for (const hasAdamas of [false, true]) {
-    const ctx = mk(hasAdamas);
+    const ctx = withTargetedWatcher(mk(hasAdamas), weak);
     const r0 = executeAction(act, ctx);
     ok(!r0.done, `🔴条件${hasAdamas ? '成立' : '不成立'}で対象宣言の SELECT_TARGET が出ていない（ON_TARGETED が発火しない）`);
     const p0 = (r0 as { pending: { type: string; candidates?: string[] } }).pending;
@@ -92065,7 +92078,7 @@ test('§5.3 O-452: 条件不成立なら対象宣言も出ない／成立なら�
         inner.steps[0], inner.steps[1],
         { ...head, then: { type: 'SEQUENCE', steps: inner.steps.slice(2) } as SequenceAction } as EffectAction,
       ] } as SequenceAction;
-      const rFlat = executeAction(flat, mkCtx({ signi: [lv2, null, null] }, { signi: [lv2, null, null] }, 'WX25-P3-104'));
+      const rFlat = executeAction(flat, withTargetedWatcher(mkCtx({ signi: [lv2, null, null] }, { signi: [lv2, null, null] }, 'WX25-P3-104'), lv2));
       ok(!rFlat.done, '反転確認：修正前の形なら条件不成立でも宣言が出る（＝このテストは差を見ている）');
     }
   }
@@ -110195,6 +110208,59 @@ test('③自動で選ばない（ライズの下のカード・アクセ・エ�
   const rp = drive1224({ type: 'STUB', id: 'PLACE_REV_SIGNI', value: 'PR-Di017B' } as EffectAction, cp);
   eq(`${rp.r.ownerState.field.signi[2]?.join()}|${rp.r.ownerState.card_identity_overrides?.['PR-Di017A']}`, 'PR-Di017A|PR-Di017B', '🔴選んだゾーンに裏面で置かれない');
 }));
+
+// ── 2026-12-24 v0.983（バグ報告6件）
+test('報告 aa431080・8a019a29: 《ターン１回》を持つだけのシグニに「能力取得」の印を出さない（得た《ターン１回》は出す）', () => {
+  const im = new InstanceMap<CardData>(cardMap as Map<string, CardData>), be = new InstanceMap<CardEffect[]>(effectsMap);
+  const n = 'WX14-031#1', z = 'WX22-025#1';
+  const st = mkState({ signi: [n, z, null] }), op = mkState({});
+  const mk = (s: PlayerState) => { const bs = { host_id: 'h', guest_id: 'g', active_user_id: 'h', host_state: s, guest_state: op } as never;
+    const em = buildAugmentedEffectsMapO550({ bs, baseEffectsMap: be, cardMap: im, userId: 'h' });
+    return { em, m: collectAbilityMarks(s, op, true, im, em, be, collectContinuousGrantedKeywords(s, op, true, em, im)) }; };
+  const r = mk(st);
+  ok(r.em.get(n)!.some(e => e.usageKey === `WX14-031-E3@${n}`), '前提＝回数はカード1枚ごとに数える');
+  ok(!r.m[n]?.gained, '🔴《ターン１回》を持つだけのアークゲインに「能力取得」');
+  ok(!r.m[z]?.gained, '🔴ゼウシアスに「能力取得」');
+  const got = mk({ ...st, granted_effects: { [n]: [{ ...live1224('WX22-025', 'WX22-025-E4'), effectId: 'X-E1' }] } } as PlayerState);
+  ok(got.m[n]?.gained, '🔴効果で得た《ターン１回》の能力まで印が消えた');
+});
+test('報告 b27f27df・0397ffdf: 条件を満たさなければ対象を選ばせず、ログも「条件を満たしていない」（WX21-006 ほか同じ文型の全効果）', () => withSavedCursor(() => {
+  const act = live1224('WX21-006', 'WX21-006-E1').action;
+  const go = (mine: (string | null)[], opp: (string | null)[], em: Map<string, CardEffect[]> = effectsMap) => {
+    const x = mkCtx({ signi: mine }, { signi: opp }, 'WX21-006'); x.effectsMap = em; return executeAction(act, x); };
+  const three = ['WX22-019', 'WX21-055', 'WX20-076'];   // 赤・青・黒の＜天使＞
+  const a = go(['WX20-076', null, null], [SIGNI, null, null]);
+  ok(a.done && a.logs.some(l => l.includes('条件を満たしていない')), '🔴＜天使＞1体なのに対象を選ばせた');
+  const b = go(['WX14-031', 'WX20-076', 'WX22-019'], [null, null, null]);   // 黒・黒・赤
+  ok(b.done && b.logs.some(l => l.includes('条件を満たしていない')) && !b.logs.some(l => l.includes('対象を取れない')), '🔴色が重なっているのに「対象を取れない」と出た');
+  const c1 = go(three, [SIGNI, null, null]);
+  ok(!c1.done && c1.pending.type === 'SELECT_TARGET', '🔴色が全部違う3体なのに対象を選べない');
+  ok(go(three, [null, null, null]).logs.some(l => l.includes('対象を取れない')), '条件を満たして相手のシグニがいないときは「対象を取れない」');
+  // 対象になること自体で誘発する能力が場にあれば、ルールどおり対象を選ぶ。
+  const em = new Map(effectsMap); em.set(SIGNI, [{ effectId: 'T-E1', effectType: 'AUTO', timing: ['ON_TARGETED'], action: { type: 'DRAW', owner: 'self', count: 1 } } as unknown as CardEffect]);
+  ok(!go(['WX20-076', null, null], [SIGNI, null, null], em).done, '🔴「対象になったとき」を持つシグニがいるのに対象を省いた');
+  // 条件が選んだ対象を見る形は、選んでから決まる。
+  const last = { type: 'SEQUENCE', steps: [{ type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: { type: 'SIGNI', owner: 'opponent', count: 1 } },
+    { type: 'CONDITIONAL', condition: { type: 'LAST_PROCESSED_COUNT_GTE', count: 1 }, then: { type: 'DRAW', owner: 'self', count: 1 } }] } as unknown as EffectAction;
+  ok(!executeAction(last, mkCtx({}, { signi: [SIGNI, null, null] })).done, '🔴選んだ対象を見る条件なのに対象を省いた');
+}));
+test('報告 c3a6a1da: 「対戦相手が自分のエナをトラッシュに置かないかぎり」のエナは対戦相手が選ぶ（WX22-025・WX15-033・WDK10-001）', () => withSavedCursor(() => {
+  for (const [num, id, opt] of [['WX22-025', 'WX22-025-E4', 'energyTrash'], ['WX15-033', 'WX15-033-BURST', 'energyTrash'], ['WDK10-001', 'WDK10-001-E2', 'skip']] as const) {
+    const x = mkCtx({}, { signi: [SIGNI, null, null] }, num); x.otherState.energy = ['WD01-009', 'WD02-009', 'WD03-009', 'WD04-009']; x.otherState.hand = ['WD01-013'];
+    const r = executeAction(live1224(num, id).action, x);
+    ok(!r.done && r.pending.type === 'CHOOSE' && r.pending.opponentResponds === true, `${num}: 対戦相手に払うかを聞く`);
+    if (r.done || r.pending.type !== 'CHOOSE') continue;
+    const r2 = resumeChoose([opt], r.pending, { ...x, ownerState: r.ownerState, otherState: r.otherState });
+    ok(!r2.done && r2.pending.type === 'SELECT_TARGET' && r2.pending.targetScope === 'opp_energy' && r2.pending.opponentResponds === true, `🔴${num}: 対戦相手のエナを効果の持ち主が選んでいる`);
+  }
+}));
+test('報告 89b7eaa0: WX22-002 は対戦相手のターンの間だけ相手のリミットを1減らし、その間だけ印が出る', () => {
+  const my = mkState({ lrig: ['WX22-002'] }), op = mkState({ lrig: ['WX03-006'] });
+  const cm = cardMap as Map<string, CardData>;
+  eq(collectFieldMarks(op, my, false, cm, effectsMap, n => cm.get(n)).limit, undefined, '自分のターンは減らない');
+  const m = collectFieldMarks(op, my, true, cm, effectsMap, n => cm.get(n)).limit;
+  eq(`${m?.now}|${m?.up}`, '11|false', '🔴対戦相手のターンにリミットの印が出ない');
+});
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

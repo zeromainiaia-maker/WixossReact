@@ -23,13 +23,21 @@ export function usedCount(done: readonly string[] | undefined, e: UsageRef): num
 }
 
 const cache = new WeakMap<CardEffect[], Map<string, CardEffect[]>>();
+const originals = new WeakMap<CardEffect, CardEffect>();
+/** 個体の鍵を付けるために写した効果の、写す前の効果（写しでなければそのまま）＝「印刷の効果か」を同じ物かどうかで比べる読み手が使う。 */
+export const unkeyedEffect = (e: CardEffect): CardEffect => originals.get(e) ?? e;
 /** 回数の制限がある効果に個体の鍵を付ける（制限が無ければ同じ配列を返す）。 */
 export function withUsageKeys(effects: CardEffect[], instId: string): CardEffect[] {
   if (!effects.some(e => e.usageLimit && e.usageKey !== usageKeyFor(e.effectId, instId))) return effects;
   let per = cache.get(effects);
   if (!per) cache.set(effects, per = new Map());
   let out = per.get(instId);
-  if (!out) per.set(instId, out = effects.map(e => e.usageLimit ? { ...e, usageKey: usageKeyFor(e.effectId, instId) } : e));
+  if (!out) per.set(instId, out = effects.map(e => {
+    if (!e.usageLimit) return e;
+    const keyed = { ...e, usageKey: usageKeyFor(e.effectId, instId) };
+    originals.set(keyed, unkeyedEffect(e));
+    return keyed;
+  }));
   return out;
 }
 

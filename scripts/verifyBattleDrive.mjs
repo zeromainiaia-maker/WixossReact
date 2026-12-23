@@ -73250,6 +73250,73 @@ scenarios.r982LongDeckName = {
 };
 order.push('r982LongDeckName');
 
+// ── 2026-12-24 v0.983（バグ報告6件）
+scenarios.r983TurnOnceNoMark = {
+  title: '報告 aa431080・8a019a29 《ターン１回》を持つだけのシグニに「能力取得」の印が出ない',
+  spec: {
+    hostSet: { 'field.lrig': ['WX22-002#1'], 'field.signi': [['WX14-031#s1'], ['WX22-025#s2'], null], 'field.signi_down': [false, false, false], 'field.check': null, hand: [], trash: [], energy: [], 'actions_done': [], granted_effects: {}, keyword_grants: {} },
+    guestSet: { 'field.lrig': ['WX03-006#2'], 'field.signi': [['WX14-031#g1'], null, null], 'field.signi_down': [false, false, false], keyword_grants: { 'WX14-031#g1': ['ランサー'] } },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3, effectStack: null },
+  },
+  async drive(page) {
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: 'scratchpad-verify/r983-marks.png' });
+    const mine = await page.getByTestId('my-signi-zone-0').getByTestId('ability-marks').count() + await page.getByTestId('my-signi-zone-1').getByTestId('ability-marks').count();
+    const all = await page.getByTestId('ability-marks').count();
+    return { pass: mine === 0 && all === 1, detail: `持っているだけの2体の印 ${mine} 個（0のはず）・得た1体を含む全体 ${all} 個（1のはず）` };
+  },
+};
+order.push('r983TurnOnceNoMark');
+const r983Color = (id, mine, pass) => {
+  scenarios[id] = {
+    title: `報告 0397ffdf WX21-006 ${pass ? '色が全部違う3体＝対象を選ぶ' : '条件を満たさない＝対象を選ばせない'}`,
+    spec: {
+      hostSet: { 'field.lrig': ['WX21-006#1'], 'field.signi': mine, 'field.signi_down': [false, false, false], 'field.check': null, hand: [], trash: [], energy: [], 'actions_done': [] },
+      guestSet: { 'field.lrig': ['WX03-006#2'], 'field.signi': [['WD01-013#g1'], null, null], 'field.signi_down': [false, false, false], hand: [], trash: [] },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 3, effectStack: null },
+    },
+    async drive(page, H) {
+      await page.waitForTimeout(1500);
+      let st = null, asked = false;
+      for (let i = 0; i < 14; i++) {
+        st = await H.queryState();
+        asked = await page.getByTestId('pick-0').isVisible().catch(() => false);
+        if (asked || (st?.logTail ?? []).join(' ').includes('条件を満たしていない')) break;
+        if (st?.turnPhase === 'MAIN' || st?.turn_phase === 'MAIN' || i < 3) await H.clickTextOrBtn(['アタックフェイズへ', 'アタックへ', '次のフェイズ', '次へ']).catch(() => {});
+        await page.waitForTimeout(900);
+      }
+      await page.screenshot({ path: `scratchpad-verify/${id}.png` });
+      const log = (st?.logTail ?? []).join(' ');
+      return { pass: asked === pass && log.includes('条件を満たしていない') === !pass, detail: `対象の選択=${asked}・ログ「${log.slice(-110)}」` };
+    },
+  };
+  order.push(id);
+};
+r983Color('r983ColorUnmet', [['WX20-076#s1'], null, null], false);
+r983Color('r983ColorMet', [['WX22-019#s1'], ['WX21-055#s2'], ['WX20-076#s3']], true);
+// 報告 c3a6a1da＝CPU がエナ3枚を払うと決めたら、払うエナも CPU が選ぶ。
+scenarios.r983OppPaysEnergy = {
+  title: '報告 c3a6a1da ゼウシアス＝払うエナは対戦相手（CPU）が選ぶ',
+  spec: {
+    hostSet: { 'field.lrig': ['WX22-002#1'], 'field.signi': [['WX22-025#s1'], null, null], 'field.signi_down': [false, false, false], 'field.check': null, hand: [], trash: [], energy: [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WX03-006#2'], 'field.signi': [null, null, null], hand: [], trash: [], energy: ['WD01-009#g1', 'WD02-009#g2', 'WD03-009#g3', 'WD04-009#g4'] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3, effectStack: R982_STACK([r952Entry('ze', 'WX22-025#s1', 'WX22-025-SYN', { type: 'SEQUENCE', steps: [
+      { type: 'STUB', id: 'OPPONENT_PAY_OPTIONAL', opponentSigniTrash: 1, opponentHandDiscard: 2, opponentEnergyTrash: 3 },
+      { type: 'CONDITIONAL', condition: { type: 'IS_MY_TURN' }, then: { type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: true, asDamage: true } }] })]) },
+  },
+  async drive(page, H) {
+    let st = null, mine = false; const life0 = (await H.queryState())?.guest?.life;
+    for (let i = 0; i < 14; i++) {
+      await page.waitForTimeout(800); st = await H.queryState();
+      if (await page.getByTestId('pick-0').isVisible().catch(() => false)) { mine = true; break; }
+      if ((st?.guest?.energyCards?.length ?? 4) <= 1 || (st?.guest?.life ?? life0) < life0) break;
+    }
+    await page.screenshot({ path: 'scratchpad-verify/r983-energy.png' });
+    return { pass: !mine && st?.guest?.energyCards?.length === 1, detail: `こちらに選択が出た=${mine}・相手の残りエナ ${JSON.stringify(st?.guest?.energyCards)}・ログ「${(st?.logTail ?? []).join(' ').slice(-120)}」` };
+  },
+};
+order.push('r983OppPaysEnergy');
+
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }
 

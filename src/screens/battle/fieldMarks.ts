@@ -6,6 +6,7 @@ import { isAbilityGrant, isAbilityKeywordGrant, lrigStoreEffects } from '../../e
 import { fieldSigniStacks } from '../../engine/cheerZoneView';
 import { continuousLossSourceMap } from './controller/battleMaterials';
 import { computeEffectiveLrigLimit } from './lrigLimit';
+import { unkeyedEffect } from '../../engine/usageKey';
 
 /** 盤面のカードに重ねる「変動」の印の材料（印字と違うときだけ値が入る）。 */
 export interface FieldMarks {
@@ -70,7 +71,7 @@ export function collectAbilityMarks(
     const printed = new Set([...(baseEffectsMap.get(num) ?? []), ...(baseEffectsMap.get(cardMap.get(num)?.CardNum ?? num) ?? [])]);
     const gained = extraGained || own.some(kw => isAbilityGrant(owner, 'keyword_grants', num, kw))
       || long.some(kw => isAbilityGrant(owner, 'keyword_grants_until_opp_turn', num, kw)) || dynamic.length > 0
-      || effectsSurvivingLoss(effectsMap.get(num) ?? [], loss).some(e => !printed.has(e));   // 合成表は能力を失ったルリグの付与も載せている（読み手が時点で絞る）
+      || effectsSurvivingLoss(effectsMap.get(num) ?? [], loss).some(e => !printed.has(unkeyedEffect(e)));   // 合成表は能力を失ったルリグの付与も載せている（読み手が時点で絞る）
     if (loss || gained || keywords.length > 0) out[num] = { lost: !!loss, gained, keywords };
   };
   const lostSigni = collectContinuousAbilitiesRemovedSigni(

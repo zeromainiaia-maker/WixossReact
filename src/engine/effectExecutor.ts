@@ -7771,6 +7771,34 @@ function askLevelReference(steps: EffectAction[], ctx: ExecCtx, rebuild: (steps:
   });
 }
 
+/** 「対象になったとき」に誘発する能力を持つカードが場にいるか。 */
+function anyTargetedWatcher(ctx: ExecCtx): boolean {
+  return [ctx.ownerState, ctx.otherState].some(st => [
+    ...fieldSigniStacks(st).flatMap(z => (z?.at(-1) ? [z.at(-1)!] : [])), ...lrigZoneTops(st.field).filter((n): n is string => !!n),
+  ].some(n => [...liveEffectsOf(ctx, n), ...grantedEffectsOf(st, n)].some(e => e.timing?.includes('ON_TARGETED'))));
+}
+/**
+ * 「〜を対象とし、〈条件〉の場合、それを〜」で、条件が成り立たない＝対象を選んでも何も起きないか。
+ *   🔴2026-12-24（報告 `b27f27df`・`0397ffdf`＝`WX21-006`）＝旧は条件を見る前に対象を選ばせ、選んでも何も起きなかった
+ *   （相手のシグニがいなければ「対象を取れない」と、違う理由をログに出した）。
+ * - 残りの手順が**すべて**成り立たない条件つき（または、その条件に続く「そうした場合」）のときだけ。
+ * - 条件が選んだ対象そのものを見る形・「代わりに」がある形は対象を選んでから決まる＝当てはまらない。
+ * - 対象になること自体で誘発する能力が場にあるなら、ルールどおり対象を選ばせる。
+ */
+function unmetTargetSequence(steps: EffectAction[], i: number, ctx: ExecCtx): boolean {
+  const head = steps[i] as StubAction;
+  if (ctx.keepUnmetTarget || head?.type !== 'STUB' || head.id !== 'SELECT_TARGET_ONLY') return false;
+  const rest = steps.slice(i + 1).filter(s => !(s.type === 'STUB' && (s as StubAction).id === 'STORE_LAST_PROCESSED_TARGETS'));
+  if (rest.length === 0) return false;
+  for (const [k, s] of rest.entries()) {
+    if (s.type !== 'CONDITIONAL' || (s as ConditionalAction).else) return false;
+    const cond = (s as ConditionalAction).condition;
+    if (cond.type === 'IS_MY_TURN' || cond.type === 'PAID_ADDITIONAL_COST') { if (k === 0) return false; continue; }
+    if (/last|stored|target/i.test(JSON.stringify(cond)) || evalCondition(cond, ctx)) return false;
+  }
+  return !anyTargetedWatcher(ctx);
+}
+
 function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
   if (a.snapshotLastProcessedForConditionals) {
     const askLv = askLevelReference(a.steps, ctx, steps => ({ type: 'SEQUENCE', steps: [steps[0], { ...a, steps: steps.slice(1) }] } as SequenceAction));
@@ -7787,6 +7815,9 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
   let cur = ctx;
   for (let i = 0; i < a.steps.length; i++) {
     const step = a.steps[i];
+    if (unmetTargetSequence(a.steps, i, cur)) {
+      return done(addLog({ ...cur, lastProcessedCards: [] }, '条件を満たしていない：この効果は何もしない'));
+    }
     if (step.type === 'CONDITIONAL') {
       const askLv = askLevelReference(a.steps.slice(i), cur, steps => ({ type: 'SEQUENCE', steps } as SequenceAction));
       if (askLv) return askLv;
@@ -8466,6 +8497,7 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
               action: payBranch({
                 type: 'TRASH',
                 target: { type: 'ENERGY_CARD', owner: 'opponent', count: enSpec === 'ALL' ? 'ALL' : enCount },
+                opponentSelects: true,   // 🔴2026-12-24（報告 `c3a6a1da`）＝払うのは対戦相手＝選ぶのも対戦相手（旧＝効果の持ち主が選んでいた）
               } as EffectAction),
               available: cur.otherState.energy.length >= enCount,
             }] : []),
@@ -9196,7 +9228,7 @@ function execSpellTargetStub(stub: StubAction & { spellNum?: string; modes?: str
     const answers = ctx.ownerState.declared_spell_targets ?? [];
     if (answers.length >= stub.count) return done(ctx);
     const record = (a: SpellAnswer): ExecCtx => ({ ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: [...answers, a] } });
-    const base: ExecCtx = { ...ctx, logs: [], sourceCardNum: stub.spellNum ?? ctx.sourceCardNum,
+    const base: ExecCtx = { ...ctx, logs: [], keepUnmetTarget: true, sourceCardNum: stub.spellNum ?? ctx.sourceCardNum,
       ownerState: { ...ctx.ownerState, declared_spell_targets: undefined, declared_modes: undefined, queued_effect_spell: undefined } };
     // 最初の手順に対象が無い＝1つ目は宣言できない（あとで候補が出てきても選ばせない）。
     if (answers.length === 0) {
@@ -9242,6 +9274,8 @@ function execSpellTargetStub(stub: StubAction & { spellNum?: string; modes?: str
   if (!stub.answers) {
     ctx = { ...ctx, ownerState: { ...ctx.ownerState, declared_spell_targets: ctx.ownerState.declared_spell_targets_outer, declared_spell_targets_outer: undefined } };
   }
+  // 宣言した対象がある＝条件を満たさない効果でも、その宣言を次の対象の選択と取り違えない。
+  if (answers.length > 0) ctx = { ...ctx, keepUnmetTarget: true };
   let r: ExecResult;
   if (answers[0]?.none) {
     answers = answers.slice(1);
