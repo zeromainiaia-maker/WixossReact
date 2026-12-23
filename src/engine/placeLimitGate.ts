@@ -3,7 +3,7 @@ import type { CardEffect } from '../types/effects';
 import { planLimitExcess } from '../screens/battle/limitExcess';
 import { cardLimitCost, fieldLimitCost, zoneLimitCost } from './signiLimitCost';
 import { hasRiseIcon } from '../utils/riseIcon';
-import { getCardNum, getRiseRequirement, matchesRiseFilter, riseFieldTotal } from './execUtils';
+import { getRiseRequirement, matchesRiseFilter, riseFieldTotal } from './execUtils';
 
 /**
  * **配置リミット制限**（公式ルール Limit／[RULES.md](../../docs/RULES.md) `R-48`）＝
@@ -69,7 +69,7 @@ function riseUnderCost(card: CardData, placing: PlayerState, cardMap: Map<string
   return [0, 1, 2]
     .filter(zi => {
       const top = placing.field.signi[zi]?.at(-1);
-      return !!top && base.groups.some(g => matchesRiseFilter(getCardNum(top), g.filter, cardMap));
+      return !!top && base.groups.some(g => matchesRiseFilter(top, g.filter, cardMap));
     })
     .map(zi => zoneLimitCost(placing, zi, cardMap)).sort((a, b) => b - a).slice(0, n)
     .reduce((sum, c) => sum + c, 0);

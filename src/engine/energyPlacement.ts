@@ -79,7 +79,7 @@ export function countEnergyPlacedThisTurn(
       //   ここを素通りさせると「＜植物＞が置かれていた場合」が**何を置いても成立**する条件に化ける。
       if (!opts.cardMap || !opts.matches) continue;
       const base = opts.getCardNum ? opts.getCardNum(cardNum) : cardNum;
-      if (!opts.matches(opts.cardMap.get(base), opts.filter)) continue;
+      if (!opts.matches(opts.cardMap.get(cardNum) ?? opts.cardMap.get(base), opts.filter)) continue;
     }
     n++;
   }

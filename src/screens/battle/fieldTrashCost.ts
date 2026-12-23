@@ -1,7 +1,7 @@
 import { clearSigniMarks } from '../../engine/signiZoneMove';
 import type { CardData, PlayerState } from '../../types';
 import type { EffectCost } from '../../types/effects';
-import { getCardNum, cardOf } from '../../engine/effectExecutor';
+import { cardOf } from '../../engine/effectExecutor';
 
 /**
  * **`fieldTrash` コスト（場の自分シグニを場からトラッシュ／ルリグトラッシュへ）の支払い funnel。**
@@ -74,9 +74,9 @@ export function payFieldTrashCost(p: {
     lrig_trash: [...st.lrig_trash, ...toLrigTrash, ...soulToLrigTrash],
     last_field_trash_level: trashedSigniLevel,
     last_cost_trashed_puppet: trashedPuppet,
-    // ⚠**置き場へはインスタンス ID のまま**・記録だけカード番号（`effectExecutor` の TRASH コストと同じ形）。
+    // ⚠**置き場へはインスタンス ID のまま**（記録も＝番号にすると、色や中身が変わっていたカードを印刷の色で数える）。
     //   2026-10-20 まで置き場にも `getCardNum` を掛けており、同名2枚が同じ文字列になってリフレッシュ後に二重存在していた。
-    last_cost_trashed_cards: [...(st.last_cost_trashed_cards ?? []), ...toTrash.map(getCardNum)],
+    last_cost_trashed_cards: [...(st.last_cost_trashed_cards ?? []), ...toTrash],
     last_cost_field_trash_count: trashedCount,
   };
   const log = toTrash.length + toLrigTrash.length > 0

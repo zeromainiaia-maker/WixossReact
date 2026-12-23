@@ -2,7 +2,7 @@ import { clearSigniMarks } from './signiZoneMove';
 import { hasRiseIcon } from '../utils/riseIcon';
 import type { CardData, PlayerState } from '../types';
 import { cloneAcceSlots } from '../utils/acce';
-import { getCardNum, cardOf, getRiseRequirement, matchesRiseFilter, riseFieldTotal, type RiseRequirement } from './execUtils';
+import { cardOf, getRiseRequirement, matchesRiseFilter, riseFieldTotal, type RiseRequirement } from './execUtils';
 import {
   canPayRiseMaterials, riseFieldOptions, riseMaterialOptions, validateRiseField, type RiseFieldItem,
 } from '../screens/battle/riseSummon';
@@ -78,7 +78,7 @@ export function riseDestZonesForEffect(cardNum: string, state: PlayerState, card
     const filter = req.base.groups[0].filter;
     return [0, 1, 2].filter(zi => {
       const top = my.field.signi[zi]?.at(-1);
-      return !!top && matchesRiseFilter(getCardNum(top), filter, cardMap);
+      return !!top && matchesRiseFilter(top, filter, cardMap);
     });
   }
   return [0, 1, 2].filter(zi => riseFieldSetsWith(my, req, zi, cardMap).length > 0);

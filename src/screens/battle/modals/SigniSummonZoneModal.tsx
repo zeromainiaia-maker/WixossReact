@@ -214,7 +214,7 @@ export function SigniSummonZoneModal(p: SigniSummonZoneModalProps) {
                 const riseConditionMet = riseBase?.kind === 'field'
                   ? (riseMultiField
                     ? riseFieldZones.some(f => f.zoneIndex === zi)
-                    : (isOccupied && matchesRiseFilter(getCardNum(zoneStack.at(-1)!), riseBase.groups[0].filter, battleCardMap)))
+                    : (isOccupied && matchesRiseFilter(zoneStack.at(-1)!, riseBase.groups[0].filter, battleCardMap)))
                   : riseOnEmpty ? !isOccupied : false;
                 // FORCE_PLACE_FRONT: 相手の該当シグニの正面ゾーンのみ配置可（正面が空いている場合のみ強制）
                 const forcedFrontSummon = collectForcePlaceFrontZones(op, my, battleCardMap, effectsMap, !isMyTurn);

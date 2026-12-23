@@ -76,7 +76,7 @@ export function isGuardDeployHeldBack(
   id: string, hand: readonly string[], cardMap: Map<string, CardData>, keep: number,
 ): boolean {
   if (keep <= 0) return false;
-  const isGuard = (n: string) => (cardMap.get(n.split('#')[0]) ?? cardMap.get(n))?.Guard === '1';
+  const isGuard = (n: string) => (cardMap.get(n) ?? cardMap.get(n.split('#')[0]))?.Guard === '1';
   if (!isGuard(id)) return false;
   return hand.filter(isGuard).length <= keep;
 }

@@ -65989,6 +65989,59 @@ test('色の変化: 黒になる・白になる・色を失う・得る・カー
   eq([...COLOR_SOURCE_CARDS].sort().join(), [...want].sort().join(), '🔴色を変えるカードを足したら colorChange.ts の COLOR_SOURCE_CARDS にも足す');
 }));
 
+test('WX05-005: デッキ・トラッシュから色を指定して探す効果は、黒になった色で探す（公式FAQ WX05-005＝《ゲット・インデックス》は実行不可能）', () => withSavedCursor(() => {
+  const m = cardMap as Map<string, CardData>;
+  const baseCards = [...new Map([...m.values()].map(c => [c.CardNum, c])).values()];
+  const em = new InstanceMap(effectsMap as Map<string, CardEffect[]>);
+  const lv1 = (color: string) => baseCards.find(c => c.Type === 'シグニ' && c.Color === color && c.Level === '1')!.CardNum;
+  const [W, R, B, G, K] = ['白', '赤', '青', '緑', '黒'].map(lv1);
+  const spell = baseCards.find(c => c.Type === 'スペル' && c.Color === '白')!.CardNum;
+  const pile = [W + '#1', R + '#2', B + '#3', G + '#4', K + '#5', spell + '#6'], signi = pile.slice(0, 5);
+  const st = (lrig: string, o: Partial<PlayerState> = {}): PlayerState =>
+    ({ ...mkState({}), deck: [...pile], trash: pile.map(n => n + '9'), hand: [], energy: [], life_cloth: [], ...o,
+      field: { ...mkState({}).field, lrig: [lrig], signi: [[W + '#7'], null, null] } }) as PlayerState;
+  const start = (action: EffectAction, h: PlayerState, src = W + '#7') => {
+    const g = st('WD01-001#g', { deck: [], trash: [] });
+    const cm = buildBattleCardMapO550({ bs: { host_id: 'h', guest_id: 'g', active_user_id: 'h', turn_phase: 'MAIN', host_state: h, guest_state: g } as unknown as BattleStateRow, baseCards, userId: 'h' });
+    const ctx = { ownerState: h, otherState: g, cardMap: cm, effectsMap: em, logs: [], sourceCardNum: src } as unknown as ExecCtx;
+    return { ctx, r: executeEffect({ effectId: 't', effectType: 'ACTIVATED', duration: 'INSTANT', mandatory: true, action } as CardEffect, ctx) };
+  };
+  const shown = (action: EffectAction, lrig: string, o?: Partial<PlayerState>): string[] => {
+    const { r } = start(action, st(lrig, o));
+    const p = r.done ? undefined : r.pending;
+    return p?.type === 'SEARCH' ? p.visibleCards : p?.type === 'SELECT_TARGET' ? p.candidates : [];
+  };
+  // 公式FAQに名前が出るカード
+  const act = (id: string, n = 0) => (effectsMap.get(id) as CardEffect[])[n].action;
+  const nodes = (a: unknown): SearchAction[] => !a || typeof a !== 'object' ? []
+    : [...((a as { type?: string }).type === 'SEARCH' ? [a as SearchAction] : []), ...Object.values(a).flatMap(nodes)];
+  const getIndex = nodes(act('WX09-Re09'))[0];
+  eq(shown(getIndex, 'WX05-005#L').join(), '', '🔴《ゲット・インデックス》で白だったシグニを探せる');
+  eq(shown(getIndex, 'WD01-001#L').join(), W + '#1', '反転: WX05-005 がいなければ白のシグニを探せる');
+  const gaisen = nodes((effectsMap.get('WX19-Re05') as CardEffect[]).map(e => e.action))[0];
+  eq(shown(gaisen, 'WX05-005#L').join(), signi.join(), '🔴《コードメイズ　凱旋》で元が黒でないシグニを探せない');
+  eq(shown(gaisen, 'WD01-001#L').join(), K + '#5', '反転: 元の色なら黒のシグニだけ');
+  eq(shown(act('WX03-014'), 'WX05-005#L').length, 5, '🔴《デッド・スプラッシュ》でトラッシュの元が黒でないシグニを選べない');
+  eq(shown(act('WX01-025'), 'WX05-005#L').length, 5, '《サルベージ》＝黒のルリグなら全部選べる');
+  // 色を指定して探す live の全ノード
+  let n = 0;
+  for (const [id, effs] of effectsMap as Map<string, CardEffect[]>) for (const node of nodes(effs.map(e => e.action))) {
+    const c = node.filter?.color;
+    if (typeof c !== 'string' || !/^[白赤青緑黒]$/.test(c) || node.from.owner !== 'self') continue;
+    n++;
+    const got = shown({ ...node, filter: { color: c, cardType: 'シグニ' } } as EffectAction, 'WX05-005#L');
+    eq(got.length, c === '黒' ? 5 : 0, `🔴${id}（${c}・${node.from.location}）が印刷の色で探している`);
+  }
+  ok(n >= 40, `色を指定して探すノードが少なすぎる（${n}）`);
+  // スペルは色が変わらない・デッキのレベルの上書きとは重なる
+  eq(shown({ ...getIndex, filter: { color: '白' } } as EffectAction, 'WX05-005#L').join(), spell + '#6', '白のスペルは白のまま');
+  eq(shown({ ...getIndex, filter: { color: '黒', cardType: 'シグニ', level: 4 } } as EffectAction, 'WX05-005#L', { deck_signi_level_override: { class: '*', level: 4 } } as Partial<PlayerState>).length, 5, '🔴レベルの上書きで色が戻る');
+  // 効果のコストで置いたカードは個体で残る（番号にすると印刷の色で数える）
+  const paid = start({ type: 'TRASH', asCost: true, target: { type: 'HAND_CARD', owner: 'self', count: 'ALL' } } as unknown as EffectAction, st('WX05-005#L', { hand: [W + '#8'] }));
+  if (paid.r.done) eq((paid.r.ownerState.last_cost_trashed_cards ?? []).join(), W + '#8', '🔴コストの記録が番号になっている');
+  else ok(false, 'コストの手札捨てが完了しない');
+}));
+
 test('カードの変化: 画像は変わった後のカード・拡大で元のカードも見られる・色は処理の途中でも領域どおり（O-608・公式FAQ WX14-032）', () => withSavedCursor(() => {
   const m = cardMap as Map<string, CardData>;
   const baseCards = [...new Map([...m.values()].map(c => [c.CardNum, c])).values()];
@@ -78756,7 +78809,7 @@ test('意味照合 段2 O-271: 「シグニを３体まで場からトラッシ�
   const iidState = mkState({ signi: ['WX03-035#1', 'WX03-035#2', null] });
   const paidIid = payFieldTrashCost({ state: iidState, zones: [0, 1], cost: { fieldTrash: upTo }, cardMap });
   eq(paidIid.state.trash.slice(-2).join(','), 'WX03-035#1,WX03-035#2', '🔴トラッシュへはインスタンス ID のまま入る');
-  eq((paidIid.state.last_cost_trashed_cards ?? []).join(','), 'WX03-035,WX03-035', '記録（last_cost_trashed_cards）はカード番号');
+  eq((paidIid.state.last_cost_trashed_cards ?? []).join(','), paidIid.state.trash.slice(-2).join(','), '記録（last_cost_trashed_cards）も個体のまま');
 
   // 帰結＝その体数だけトラッシュから場に出す（0体なら何も出ない）。
   const runAdd = (count: number) => {
@@ -96568,7 +96621,7 @@ test('§5.3 O-533 手札の【起】の「公開＋場のシグニをトラッ�
   eq(JSON.stringify(paid!.my.hand), JSON.stringify(['WX18-036#h1']), '🔴「公開」なのにこのカードを手札から捨てた（旧実装）');
   eq(JSON.stringify(paid!.my.field.signi), JSON.stringify([null, null, null]), '🔴場の＜悪魔＞2体がトラッシュに置かれていない');
   eq(JSON.stringify([...paid!.my.trash].sort()), JSON.stringify(['WD05-009#f0', 'WD05-011#f1']), 'トラッシュの中身が違う（🆕2026-10-20＝置き場はインスタンス ID のまま）');
-  eq(JSON.stringify([...(paid!.my.last_cost_trashed_cards ?? [])].sort()), JSON.stringify(['WD05-009', 'WD05-011']),
+  eq(JSON.stringify([...(paid!.my.last_cost_trashed_cards ?? [])].sort()), JSON.stringify(['WD05-009#f0', 'WD05-011#f1']),
     '🔴コストによる離場として記録していない（中央 diff が効果による離場と誤認する）');
   eq(paid!.discardedCards.length, 0, '捨てていないのに手札を捨てたトリガーの対象にした');
   // ── 解決＝このカードが手札から場に出る ──

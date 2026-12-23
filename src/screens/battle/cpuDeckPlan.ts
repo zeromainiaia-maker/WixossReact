@@ -265,7 +265,7 @@ function countFieldPower(
   for (const stack of st.field.signi) {
     const top = stack?.at(-1);
     if (!top) continue;
-    const printed = cardMap?.get(getCardNum(top))?.Power;
+    const printed = (cardMap?.get(top) ?? cardMap?.get(getCardNum(top)))?.Power;
     const p = fieldPowers?.get(top) ?? (printed === '∞' ? Infinity : parseInt(printed ?? '', 10));
     if (Number.isNaN(p)) continue;
     if (cmp === 'le' ? p <= power : cmp === 'eq' ? p === power : p >= power) n++;

@@ -290,7 +290,7 @@ export function listRiseSummonPlans(p: RisePlanInput): RiseSummonPlan[] {
   const filter = req.base.groups[0].filter;
   return [0, 1, 2].filter(z => {
     const top = (my.field.signi[z] ?? []).at(-1);
-    return !!top && matchesRiseFilter(getCardNum(top), filter, cardMap)
+    return !!top && matchesRiseFilter(top, filter, cardMap)
       && p.fieldSigniTotal - underLevelOf(z) + p.limitCost <= p.lrigLimit;
   }).map(zoneIndex => ({ zoneIndex, selection: { materials, fieldZones: [] } }));
 }

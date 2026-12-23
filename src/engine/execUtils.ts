@@ -3775,8 +3775,7 @@ export function evalCondition(cond: Condition, ctxIn: ExecCtx): boolean {
       // minCount は「下にカードがN枚以上ある場合」（省略=1）。filter 併用時は filter 一致だけを数える。
       const unders = (stack ?? []).slice(0, -1).filter(cn => {
         if (!cond.filter) return true;
-        const base = cn.includes('#') ? cn.slice(0, cn.indexOf('#')) : cn;
-        return matchesFilter(ctx.cardMap.get(base), cond.filter);
+        return matchesFilter(cardOf(ctx.cardMap, cn), cond.filter);
       });
       const hasMatch = unders.length >= (cond.minCount ?? 1);
       return cond.negate ? !hasMatch : hasMatch;
@@ -5561,7 +5560,7 @@ export function matchesRiseFilter(
   filter: TargetFilter,
   cardMap: Map<string, CardData>,
 ): boolean {
-  const card = cardMap.get(existingCardNum);
+  const card = cardOf(cardMap, existingCardNum);
   if (!card) return false;
   // 《ライズアイコン》 → EffectText に【ライズ】があるか確認
   if ((filter as Record<string, unknown>).__requiresRiseIcon) {
@@ -5685,7 +5684,7 @@ export function liveEffectsOf(ctx: Pick<ExecCtx, 'cardMap' | 'effectsMap'>, card
   const base = getCardNum(cardNumOrInst);
   const fromMap = ctx.effectsMap?.get(cardNumOrInst) ?? ctx.effectsMap?.get(base);
   if (fromMap?.length) return fromMap;
-  const card = ctx.cardMap.get(base) ?? ctx.cardMap.get(cardNumOrInst);
+  const card = ctx.cardMap.get(cardNumOrInst) ?? ctx.cardMap.get(base);
   if (!card) return [];
   return card.effects?.length ? card.effects : parseCardEffects(card);
 }

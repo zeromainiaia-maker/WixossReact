@@ -655,8 +655,7 @@ export function checkActiveCondition(
       if (!stack || stack.length <= 1) return false;
       const under = stack.slice(0, -1);
       const matched = !cond.filter ? under : under.filter(cn => {
-        const base = cn.includes('#') ? cn.slice(0, cn.indexOf('#')) : cn;
-        return matchesFilter(cardMap.get(base), cond.filter);
+        return matchesFilter(cardOf(cardMap, cn), cond.filter);
       });
       return matched.length >= (cond.minCount ?? 1);
     }
@@ -1342,8 +1341,7 @@ export function activeFieldGrantsForSigni(
 ): FieldGrant[] {
   const zoneIdx = ownerState.field.signi.findIndex(stack => stack?.at(-1) === cardNum);
   if (zoneIdx < 0) return [];
-  const baseNum = cardNum.includes('#') ? cardNum.slice(0, cardNum.indexOf('#')) : cardNum;
-  const card = cardMap.get(baseNum);
+  const card = cardOf(cardMap, cardNum);
   return normalizeFieldGrants(ownerState.field_grants_active, ownerState.field_keyword_grants_active)
     .filter(grant => {
       if (grant.zone !== undefined && grant.zone !== zoneIdx) return false;
@@ -1840,8 +1838,7 @@ export function evalConditionForContinuous(
         : [field.lrig.at(-1)].filter((n): n is string => !!n);
       if (tops.length === 0) return false;
       return tops.every(n => {
-        const base = n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
-        return cmp(parseInt(cardMap.get(base)?.Level ?? '-1', 10), cond.operator, cond.value);
+        return cmp(parseInt(cardOf(cardMap, n)?.Level ?? '-1', 10), cond.operator, cond.value);
       });
     }
     case 'LRIG_STORY': {
@@ -2206,8 +2203,7 @@ export function effectiveSigniLevel(
   num: string,
   cardMap: Map<string, CardData>,
 ): number {
-  const baseNum = num.includes('#') ? num.slice(0, num.indexOf('#')) : num;
-  const base = parseInt(cardMap.get(baseNum)?.Level ?? '', 10);
+  const base = parseInt(cardOf(cardMap, num)?.Level ?? '', 10);
   if (isNaN(base)) return 0;
   return base + (state.temp_level_mods ?? []).filter(m => m.cardNum === num).reduce((s, m) => s + m.delta, 0);
 }
@@ -2336,8 +2332,8 @@ function buildLevelMods(
   for (const stack of fieldSigniStacks(ownerState)) {
     if (!stack || stack.length < 2) continue;
     const hostNum = stack[stack.length - 1];
-    const hostBase = hostNum.includes('#') ? hostNum.slice(0, hostNum.indexOf('#')) : hostNum;
-    const hostLv = levelMods.get(hostNum) ?? parseInt(cardMap.get(hostBase)?.Level ?? '', 10);
+    const host = cardOf(cardMap, hostNum);
+    const hostLv = levelMods.get(hostNum) ?? parseInt(host?.Level ?? '', 10);
     if (isNaN(hostLv)) continue;
     let delta = 0;
     for (const underNum of stack.slice(0, -1)) {
@@ -2347,7 +2343,7 @@ function buildLevelMods(
         const lm = eff.action as import('../types/effects').LevelModifyAction;
         if (!lm.target?.filter?.aboveSelf || typeof lm.delta !== 'number') continue;
         const rest = { ...lm.target.filter }; delete rest.aboveSelf;
-        if (Object.keys(rest).length > 0 && !matchesFilter(cardMap.get(hostBase), rest)) continue;
+        if (Object.keys(rest).length > 0 && !matchesFilter(host, rest)) continue;
         delta += lm.delta;
       }
     }
@@ -3684,8 +3680,7 @@ function countZoneUnitsForContinuous(
     for (let zi = 0; zi < 3; zi++) {
       const top = st.field.signi[zi]?.at(-1);
       if (!top) continue;
-      const base = top.includes('#') ? top.slice(0, top.indexOf('#')) : top;
-      if (!matchesFilter(cardMap.get(base), spec.filter)) continue;
+      if (!matchesFilter(cardOf(cardMap, top), spec.filter)) continue;
       if (!matchesStateFilter(st, zi, spec.filter, cardMap)) continue;
       n += 1;
     }
@@ -8113,7 +8108,7 @@ export function collectRiseBanishSubstitutes(
   isOwnerTurn: boolean,
 ): RiseBanishSubstitute[] {
   const base = (n: string) => n.includes('#') ? n.slice(0, n.indexOf('#')) : n;
-  const riseHolder = (n: string) => hasRiseIcon(cardMap.get(base(n)));
+  const riseHolder = (n: string) => hasRiseIcon(cardOf(cardMap, n));
   const lrigSources = [
     state.field.lrig.at(-1),
     ...(state.field.assist_lrig_l ?? []).slice(-1),
@@ -8194,7 +8189,7 @@ export function collectRiseBanishSubstitutes(
         const victim = state.field.signi[vz]?.at(-1);
         if (!victim || result.some(r => r.zoneIndex === vz)) continue;
         if (spec.victimScope === 'self' && vz !== dz) continue;
-        if (spec.victimFilter && !matchesFilter(cardMap.get(base(victim)), spec.victimFilter)) continue;
+        if (spec.victimFilter && !matchesFilter(cardOf(cardMap, victim), spec.victimFilter)) continue;
         result.push({ cardNum: victim, zoneIndex: vz, count, optional: true, sourceNum: declarer, underZoneIndex: dz });
       }
       break;
@@ -8870,7 +8865,7 @@ export function leaveToTrashWindowApplies(
   const windows = declarer.leave_to_trash_windows ?? [];
   if (windows.length === 0) return false;
   const baseVictim = victimNum.includes('#') ? victimNum.slice(0, victimNum.indexOf('#')) : victimNum;
-  const card = cardMap.get(baseVictim);
+  const card = cardOf(cardMap, victimNum);
   // 🔑**「能力を持たない」の定義は1本に寄せる**＝`matchesFilter({noAbilities:true})`（同ファイル）。
   //   自前で `EffectText` を見ると **CSV が素のシグニを `'-'` で持つ**規約や
   //   「解析済み効果が1件でもあれば能力あり」を落として基準がずれる。

@@ -125,7 +125,7 @@ export function cpuChargeNeedOf(ctx: CpuMoveCtx, handLimit: number, needColors: 
   const total = (raw: string | undefined) => parseGrowCost(raw ?? '').reduce((a, it) => a + it.count, 0);
   const grows = listGrowCandidates({ my: s, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap })
     .map(card => total(applyGrowCostReduction(card.GrowCost, collectGrowCostReductions(s, ctx.opponent, true, ctx.effectsMap, ctx.cardMap, card.CardNum))));
-  const cardOf = (id: string) => ctx.cardMap.get(id.split('#')[0]);
+  const cardOf = (id: string) => ctx.cardMap.get(id) ?? ctx.cardMap.get(id.split('#')[0]);
   // 🆕2026-12-14（ユーザー指摘「状況によってコストが変化するアーツやスペルを考えていない」）＝**いまの盤面での使用コスト**で数える。
   //   🔴旧＝印刷コスト＝場の枚数などで安くなっている札のために余分にエナを溜めていた。
   const artsPayer = buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn: true, turnPhase: 'MAIN', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });

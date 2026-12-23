@@ -806,11 +806,12 @@ function declaredContinuousEffects(
   cardMap: Map<string, import('../types').CardData>,
 ): CardEffect[] {
   const base = getCardNum(cardNum);
+  const card = cardOf(cardMap, cardNum);   // 別のカードになった個体は、変わった後のカードの能力
   // ⚠付与ストアのキーは**書き手が instance 付きの CardNum を使う**ことがある（`GRANT_EFFECT` の
   //   `geGranted[cardNum]`）。base だけで引くと、instance を持つ個体への付与が黙って読めない。
   const grantKeys = base === cardNum ? [base] : [cardNum, base];
   return [
-    ...(cardMap.get(base)?.effects ?? []),
+    ...(card?.effects ?? []),
     ...grantedEffectsOf(state, grantKeys[0]),   // 🆕2026-10-24＝付与ぶんは `grantedEffectsOf` で読む（「能力を失う」「効果で得た能力を失う」を反映する唯一の入口）（instance と base の両方を引く）
   ];
 }
@@ -880,8 +881,7 @@ export function applyEffectLeaveLrigAbilitySubstitute(
 ): { ctx: ExecCtx; replaced: boolean } {
   if (victimOwner !== 'opponent') return { ctx, replaced: false };
   const state = ownerState(victimOwner, ctx);
-  const baseNum = victimNum.includes('#') ? victimNum.slice(0, victimNum.indexOf('#')) : victimNum;
-  const victim = ctx.cardMap.get(baseNum);
+  const victim = cardOf(ctx.cardMap, victimNum);
   const victimZone = state.field.signi.findIndex(stack => stack?.at(-1) === victimNum);
   const stores = [
     'lrig_granted_auto_effects_until_opp_turn',
@@ -3642,7 +3642,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
     const scope: TargetScope = tgt.owner === 'self' ? 'self_field' : 'opp_field';
     function applyTrashField(selected: string[], c: ExecCtx): ExecCtx {
       const before = ownerState(tgt.owner, c);
-      const costCards = selected.map(getCardNum);
+      const costCards = [...selected];   // 個体で残す＝番号にすると、色や中身が変わっていたカードを印刷の色で数える
       const costLevels = selected
         .map(n => parseInt(cardOf(c.cardMap, n)?.Level ?? '', 10))
         .filter(n => !Number.isNaN(n));
@@ -3825,7 +3825,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
         //   「捨てたスペルと共通する色を持つスペルを探す」が CPU・効果で出たときに必ず空振りした
         //   （人間の通常召喚は `onPlayCostPayment.ts` が書くので出なかった）。直接適用側（`applyDirectAction`）と対。
         ...(a.asCost && toTrash.length > 0
-          ? { last_cost_trashed_cards: [...(s.last_cost_trashed_cards ?? []), ...toTrash.map(getCardNum)] } : {}),
+          ? { last_cost_trashed_cards: [...(s.last_cost_trashed_cards ?? []), ...toTrash] } : {}),
       };
       return addLog(setOwnerState(tgt.owner, newS, c),
         `${handAlsoEnergy ? '手札／エナゾーン' : '手札'}から${[...fromHand, ...fromEnergy].map(n => c.cardMap.get(n)?.CardName ?? n).join('・')}をトラッシュへ`);
@@ -3911,7 +3911,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
         energy: s.energy.filter(n => !selected.includes(n)),
         trash: [...s.trash, ...selected],
         ...(a.asCost && selected.length > 0 ? {
-          last_cost_trashed_cards: [...(s.last_cost_trashed_cards || []), ...selected.map(getCardNum)],
+          last_cost_trashed_cards: [...(s.last_cost_trashed_cards || []), ...selected],
           last_cost_energy_trash_count: (s.last_cost_energy_trash_count || 0) + selected.length,
           // 🆕§5.3 `O-286`（2026-09-08）＝**払った色**を記録する（`COST_ENERGY_TRASHED_COLOR` が読む）。
           //   ⚠**適用の2経路（ここと `applyDirectAction`）の両方に要る**＝片方だけだと
@@ -7244,15 +7244,10 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
     const overrides = new (ctx.cardMap.constructor as MapConstructor)<string, import('../types').CardData>(ctx.cardMap);
     for (const cn of ctx.deckTrashLevel1Nums) {
       if (!pool.includes(cn)) continue;
-      // 🔴🔑**キーは instanceId ではなく CardNum**（2026-09-07・`V-176` の実機で発覚）＝
-      //   `pool` と `deckTrashLevel1Nums` は **instanceId**（`WD01-012#7611`）だが、
-      //   読み手の `matchesSearchPool` は `cardOf(searchCardMap, n)`＝**CardNum で引く**。
-      //   旧実装は instanceId をキーに書いていたので**誰も読まないエントリ**になり、
-      //   実機では候補が常に0件＝恒久 no-op だった（golden は素の CardNum で state を組むので緑のまま）。
-      //   ⚠すぐ下の `deck_signi_level_override` は最初から `getCardNum(n)` で正しく書いている（同じ規約に揃えた）。
-      const baseCn = getCardNum(cn);
-      const card = ctx.cardMap.get(baseCn);
-      if (card) overrides.set(baseCn, { ...card, Type: 'シグニ', Level: '1' });
+      // 🔑キーは**個体**（読み手の `matchesIn` も `cardOf`＝個体で先に引く）。番号で書くと、個体ごとに色や中身が
+      //   変わっているカード（`WX05-005`・《サーバント　ＺＥＲＯ》）で読まれない。
+      const card = cardOf(ctx.cardMap, cn);
+      if (card) overrides.set(cn, { ...card, Type: 'シグニ', Level: '1' });
     }
     searchCardMap = overrides;
   }
@@ -7262,12 +7257,11 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
   // ⚠トラッシュ探索には効かない（原文が「デッキにある」と限定している）。
   const applyDeckLevelOverride = (base: Map<string, import('../types').CardData>): Map<string, import('../types').CardData> => {
     if (!(fromDeck && state.deck_signi_level_override)) return base;
-    const lvOverrides = new Map(base);
+    const lvOverrides = new (base.constructor as MapConstructor)<string, import('../types').CardData>(base);
     for (const n of pool) {
-      const cn = getCardNum(n);
-      const card = base.get(cn);
+      const card = cardOf(base, n);
       const lv = deckSigniOverrideLevel(state, card);
-      if (card && lv !== undefined) lvOverrides.set(cn, { ...card, Level: String(lv) });
+      if (card && lv !== undefined) lvOverrides.set(n, { ...card, Level: String(lv) });
     }
     return lvOverrides;
   };
@@ -7325,9 +7319,11 @@ function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
 
   // 1
   const groupFilters = resolvedSelectionConstraint?.groups?.map(group => group.filter);
+  // 🔴2026-12-23＝**個体で引く**。旧＝番号で引いていた＝印刷の色で照合し、`WX05-005`（デッキもトラッシュも黒）がいても
+  //   白のシグニを探せて、黒のシグニを探しても見つからなかった（クラス・レベル・名前が変わったカードも同じ）。
   const matchesIn = (m: Map<string, import('../types').CardData>, n: string): boolean => groupFilters?.length
-    ? groupFilters.some(filter => matchesFilter(m.get(getCardNum(n)), filter))
-    : matchesFilter(m.get(getCardNum(n)), resolvedFilter);
+    ? groupFilters.some(filter => matchesFilter(cardOf(m, n), filter))
+    : matchesFilter(cardOf(m, n), resolvedFilter);
   const matchesSearchPool = (n: string): boolean =>
     matchesIn(searchCardMap, n) || (unforcedSearchMap !== null && matchesIn(unforcedSearchMap, n));
   const hasVisible = pool.some(matchesSearchPool);
@@ -16027,7 +16023,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
                   ...movedCtx.ownerState,
                   last_field_trash_level: Number.isNaN(trashedLevel) ? undefined : trashedLevel,
                   last_cost_trashed_puppet: wasPuppet,
-                  last_cost_trashed_cards: [...(movedCtx.ownerState.last_cost_trashed_cards ?? []), getCardNum(cardNum)],
+                  last_cost_trashed_cards: [...(movedCtx.ownerState.last_cost_trashed_cards ?? []), cardNum],
                 },
               }
             : movedCtx;
@@ -16107,7 +16103,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
               energy: newEnergy,
               trash: [...s.trash, cardNum],
               ...(trashAction.asCost ? {
-                last_cost_trashed_cards: [...(s.last_cost_trashed_cards || []), getCardNum(cardNum)],
+                last_cost_trashed_cards: [...(s.last_cost_trashed_cards || []), cardNum],
                 last_cost_energy_trash_count: (s.last_cost_energy_trash_count || 0) + 1,
                 // 🆕§5.3 `O-286`（2026-09-08）＝上の一括経路と対で色を記録する。
                 last_cost_energy_trash_colors: [
@@ -16152,7 +16148,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
               ? (s.hand_trashed_by_opp_this_turn ?? 0) + 1 : s.hand_trashed_by_opp_this_turn,
             // 🆕2026-12-14（バグ報告 574def52）＝即時適用パス（`applyTrashHand`）と対＝コストで捨てた札を記録する。
             ...(trashAction.asCost
-              ? { last_cost_trashed_cards: [...(s.last_cost_trashed_cards ?? []), getCardNum(cardNum)] } : {}),
+              ? { last_cost_trashed_cards: [...(s.last_cost_trashed_cards ?? []), cardNum] } : {}),
           };
           return done(addLog(setOwnerState(owner, newS, ctx), `${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}をトラッシュへ`));
         }
@@ -16367,7 +16363,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       const sE = removeFromPickSource(ownerState(ownerE, ctx), cardNum, ['deck', 'trash', 'hand']);
       if (!sE) return done(ctx);
       const newSE: PlayerState = { ...sE, energy: [...sE.energy, cardNum] };
-      return done(addLog(setOwnerState(ownerE, newSE, ctx), `${ctx.cardMap.get(cnE)?.CardName ?? cnE}をエナゾーンへ`));
+      return done(addLog(setOwnerState(ownerE, newSE, ctx), `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cnE}をエナゾーンへ`));
     }
     case 'ADD_TO_BEAT': {
       // 公開中のデッキ（またはトラッシュ/手札）のカードを【ビート】にする（beat_zone へ＋ON_BECOME_BEAT 用フラグ）。WDK14-008

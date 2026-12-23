@@ -70918,6 +70918,59 @@ scenarios.colorOsakiTama = colorOsaki('WX05-005', ['WD04-010#co4', 'WD02-009#co6
 scenarios.colorOsakiPlain = colorOsaki('WD03-001', ['WD02-009#co6']);
 order.push('colorOsakiTama', 'colorOsakiPlain');
 
+// ── 2026-12-23＝自分のルリグが WX05-005 のとき、《コードメイズ　凱旋》の【起】「デッキからレベル２以下の黒のシグニ１枚を探す」で
+//   元が緑のシグニを探して手札に加えられる（公式FAQ WX05-005）。反転＝普通のルリグなら候補に出ない。
+const colorSearch = (lrig, found) => ({
+  title: `色の変化：ルリグが ${lrig} のとき WX19-Re05 の黒のサーチで元が緑のシグニ${found ? 'を探せる' : 'は出ない'}`,
+  spec: {
+    hostSet: {
+      'field.lrig': [`${lrig}#cs0`], 'field.signi': [['WX19-Re05#cs1'], null, null], 'field.signi_down': [false, false, false],
+      'hand': ['WD04-018#cs2'], 'deck': ['WD04-012#cs3', 'WD04-018#cs4', 'WD04-018#cs5'], 'energy': [], 'trash': [],
+      'actions_done': [], 'game_actions_done': [], 'field.check': null, 'pending_crashed_cards': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-001#cs7'], 'field.signi': [null, null, null], 'hand': [], 'field.check': null, 'pending_crashed_cards': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    let asked = false, discarded = false;
+    for (let s = 0; s < 24; s++) {
+      await page.waitForTimeout(600);
+      const st = await c9Query(page);
+      const got = st.host.hand === 1;
+      const text = await page.locator('body').innerText();
+      const buttons = await page.locator('button:visible').evaluateAll(bs => bs.filter(b => !b.disabled).map(b => b.textContent.trim()).filter(Boolean));
+      const picks = await page.getByTestId('pick-0').count();
+      await page.screenshot({ path: `${SHOT}/color-search-${lrig}-${s}.png`, fullPage: true });
+      if (discarded && picks) {
+        asked = true;
+        if (!found) return { pass: false, detail: '🔴黒でないシグニが候補に出た' };
+        await page.getByTestId('pick-0').first().click().catch(() => {});
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `${SHOT}/color-search-${lrig}-pick.png`, fullPage: true });
+        await page.getByRole('button', { name: /^(決定|手札に加える|選択|確定)/ }).last().click().catch(() => {});
+        H.log(`  search[${s}] -> 候補を選ぶ | ${JSON.stringify(buttons.slice(0, 8))}`);
+        continue;
+      }
+      if (discarded && !found && /該当するカード|ありません|見つから/.test(text)) return { pass: true, detail: '候補なしの画面' };
+      if (asked && got) return { pass: true, detail: '元が緑のシグニを手札に加えた' };
+      let did = null;
+      const act = buttons.find(b => b.startsWith('【起】'));
+      const go = buttons.find(b => /^(発動|発動する.*|支払う|支払って発動|決定.*)$/.test(b));
+      const cost = page.locator('[data-testid*="discard-"]:visible, [data-testid*="hand-cost-"]:visible');
+      if (go) { await page.getByRole('button', { name: go, exact: true }).last().click().catch(() => {}); did = go; discarded = true; }
+      else if (act) { await page.getByRole('button', { name: act, exact: true }).first().click().catch(() => {}); did = act; }
+      else if (!discarded && await cost.count()) { await cost.first().click().catch(() => {}); did = '捨てる札'; }
+      else if (!discarded) did = await H.clickTestId('my-signi-zone-0');
+      H.log(`  search[${s}] -> ${did ?? 'なし'} | hand=${JSON.stringify(st.host.hand)} ボタン=${JSON.stringify(buttons.slice(0, 12))}`);
+    }
+    return { pass: false, detail: '🔴サーチが解決しない' };
+  },
+});
+scenarios.colorSearchTama = colorSearch('WX05-005', true);
+scenarios.colorSearchPlain = colorSearch('WD03-001', false);
+order.push('colorSearchTama', 'colorSearchPlain');
+
 // ── 2026-12-23＝**別のカードになったカードの見せ方**（`src/components/changedCards.ts`）。
 //   場のシグニとエナのカードが《サーバント　ＺＥＲＯ》になっている → 場・エナの一覧・支払いの選択画面のどれも ZERO の画像と「変化」の印。
 //   場を拡大して右へ払うと「元のカード」、もう一度右へ払うと下のカード、左へ払うと戻る。変わっていないカードに印は出ない。
