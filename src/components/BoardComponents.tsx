@@ -529,7 +529,7 @@ const KEYWORD_BADGES: { keyword: string; iconKey: IconLabelKey; fg: string; bg: 
   { keyword: 'ランサー', iconKey: 'lancer', fg: '#fff', bg: 'rgba(170,30,30,0.9)' },
   { keyword: 'トリプルクラッシュ', iconKey: 'triple', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
   { keyword: 'ダブルクラッシュ', iconKey: 'double', fg: '#fff', bg: 'rgba(200,90,0,0.9)' },
-  { keyword: 'シャドウ', iconKey: 'shadow', fg: '#ddd', bg: 'rgba(40,40,60,0.92)' },
+  { keyword: 'シャドウ', iconKey: 'shadow', fg: '#fff', bg: 'rgba(125,70,230,0.95)' },
   // 🆕2026-12-21（ユーザー要望）＝【シュート】（バトルでバニッシュした相手のシグニをエナの代わりにトラッシュへ）。
   { keyword: 'シュート', iconKey: 'shoot', fg: '#fff', bg: 'rgba(0,120,90,0.9)' },
 ];

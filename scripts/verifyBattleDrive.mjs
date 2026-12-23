@@ -63165,6 +63165,23 @@ scenarios.iconSizeSetting = {
 };
 order.push('iconSizeSetting');
 
+// 2026-12-24（ユーザー要望）＝【シャドウ】の印は黒ではなく明るい紫。
+scenarios.shadowBadgeColor = {
+  title: '2026-12-24 【シャドウ】の印の色',
+  spec: {
+    hostSet: { ...scenarios.iconLabelsSetting.spec.hostSet, 'field.signi_traps': [null, null, null], 'field.signi_seeds': [null, null, null], 'field.signi_magic_boxes': [null, null, null],
+      keyword_grants: { 'WX24-P4-058#36302': ['シャドウ', 'アサシン', 'ランサー', 'ダブルクラッシュ'], 'WD11-014#36303': ['シャドウ'] } },
+    guestSet: scenarios.iconLabelsSetting.spec.guestSet, top: scenarios.iconLabelsSetting.spec.top,
+  },
+  async drive(page) {
+    await page.waitForTimeout(2500);
+    await page.getByTestId('my-signi-zone-0').first().screenshot({ path: 'scratchpad-verify/shadowBadgeColor.png' });
+    const bg = await page.getByTestId('my-signi-zone-0').first().locator('[title="シャドウ"]').evaluate(e => getComputedStyle(e).backgroundColor).catch(() => '');
+    return { pass: bg.startsWith('rgba(125, 70, 230'), detail: bg };
+  },
+};
+order.push('shadowBadgeColor');
+
 // 2026-12-21（ユーザー要望）＝フリーゾーンはカードが無ければ出さない・相手のフリーゾーンは右端（自分は左端）。
 const freeZoneSpec = (hostCard) => ({
   hostSet: { 'field.lrig': ['WD05-001#36401'], 'field.signi': [['WD05-013#36402'], null, null], 'field.free_zone': hostCard ? ['WD05-013#36403'] : [], 'field.beat_zone': [], hand: [], subscriber_count: hostCard ? 100 : 0 },
