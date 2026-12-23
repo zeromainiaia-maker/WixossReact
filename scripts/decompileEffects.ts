@@ -7691,6 +7691,10 @@ function effJa(e: Eff): string {
     if (t === 'ON_HAND_DISCARDED' && e.triggerCondition?.byOwnEffect) {
       s = 'あなたが自分の効果によって手札を捨てたとき';
     }
+    // 🆕2026-12-23＝「N枚以上捨てたとき」（何枚でも1回）と「１枚捨てたとき」（枚数分誘発）を描き分ける。
+    if (t === 'ON_HAND_DISCARDED' && e.triggerCondition?.minCount !== undefined) {
+      s = s.replace(/(?:１枚)?捨てたとき$/, `${e.triggerCondition.minCount}枚以上捨てたとき`);
+    }
     // 🆕2026-12-06（§5.8 レベル3）＝「ガードステップ以外で」は印（excludeGuardStep）があるときだけ描く
     //   （旧＝全 ON_HAND_DISCARDED に一律で付けていた＝ガードで捨てても誘発する効果まで「ガードステップ以外」に見えた）。
     if (t === 'ON_HAND_DISCARDED' && e.triggerCondition?.excludeGuardStep) s = `ガードステップ以外で${s}`;

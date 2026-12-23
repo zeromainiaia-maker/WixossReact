@@ -8,7 +8,7 @@ import type { ExecCtx, ExecResult } from './execUtils';
 import { reservedSource, showOppHand, withAbilitySource, zoneAt } from './execUtils';
 import { randomInt } from './rng';
 import {
-  done, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
+  done, handDiscardedMark, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
   removeFromField, fieldCandidates, kwCtxFor, selectOrInteract, canPayOptionalCost, banishDestination, banishRedirectOpts,
   getCardNum, cardOf, shuffle, addToBeatZone,
   LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD, HOLOGRAPH_TOKEN_CARD, addBarrierTokens,
@@ -612,10 +612,16 @@ export function execStubPart3(
     //   デッキ（`WX13-032-E2`／`WXEX2-13-E1`）や対戦相手のライフクロス（`WXEX1-11-E2`）にも同じカードが残っていた（複製）。
     const withoutTLB = (arr: string[]) => arr.filter(n => n !== cardTLB);
     const oppCardTLB = ctx.otherState.life_cloth.includes(cardTLB) || ctx.otherState.deck.includes(cardTLB);
+    const markTLB = { cardNum: cardTLB, cardOwner: oppCardTLB ? 'opponent' as const : 'self' as const };
+    // 🔴2026-12-23（自己対戦の VANISH）＝**前の1枚がバースト待ちなら上書きせずに待たせる**（《エルドラ×マークＶ　ＵＬＴＲＡ》と
+    //   《幻深水姫　デメニギス》の「アタックしたとき」が続くと、先に置いた札がゲームから消えていた）。
+    const busyTLB = !!ctx.ownerState.field.check;
     const newOwnerTLB: PlayerState = {
       ...ctx.ownerState, deck: withoutTLB(ctx.ownerState.deck), life_cloth: withoutTLB(ctx.ownerState.life_cloth),
-      field: { ...ctx.ownerState.field, check: cardTLB },
-      check_by_effect: { cardNum: cardTLB, cardOwner: oppCardTLB ? 'opponent' : 'self' },
+      ...(busyTLB
+        ? { field: { ...ctx.ownerState.field, check_rest: [...(ctx.ownerState.field.check_rest ?? []), cardTLB] },
+            check_by_effect_waiting: [...(ctx.ownerState.check_by_effect_waiting ?? []), markTLB] }
+        : { field: { ...ctx.ownerState.field, check: cardTLB }, check_by_effect: markTLB }),
     };
     const newOtherTLB: PlayerState = { ...ctx.otherState, deck: withoutTLB(ctx.otherState.deck), life_cloth: withoutTLB(ctx.otherState.life_cloth) };
     return done(addLog({ ...ctx, ownerState: newOwnerTLB, otherState: newOtherTLB },
@@ -7071,7 +7077,7 @@ export function execStubPart3(
       hand: handHPD.filter(n => !pileHPD.includes(n)),
       trash: [...ctx.otherState.trash, ...pileHPD],
       // 🔑相手側から見れば「対戦相手の効果によって」手札を失った（`HAND_TRASHED_BY_OPP` 等の材料）。
-      hand_discarded_just: [...(ctx.otherState.hand_discarded_just ?? []), ...pileHPD],
+      ...handDiscardedMark(ctx.otherState, ctx.ownerState, pileHPD),
       hand_discarded_just_by_opp: true,
       hand_trashed_by_opp_this_turn: (ctx.otherState.hand_trashed_by_opp_this_turn ?? 0) + pileHPD.length,
     };

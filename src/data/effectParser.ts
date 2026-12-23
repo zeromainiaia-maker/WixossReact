@@ -23381,6 +23381,9 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
           if (hdM[2] === 'シグニ') f.cardType = 'シグニ';
           if (Object.keys(f).length > 0) extractedTriggerFilter = { ...(extractedTriggerFilter ?? {}), ...f };
         }
+        // 🆕2026-12-23＝「N枚**以上**捨てたとき」は何枚でも1回（「１枚捨てたとき」は枚数分＝公式FAQ `WXK09-038`）。
+        const hdMinM = trigText.match(/([０-９\d]+)枚以上捨てたとき/);
+        if (hdMinM) extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), minCount: parseNum(hdMinM[1]) };
       }
       // 🆕**原因カードの種別限定**（2026-09-07・意味照合 段2・`WX25-CP1-016-E1`）＝
       //   「**シグニかスペルの、コストか効果によって**あなたが手札を１枚捨てたとき」。

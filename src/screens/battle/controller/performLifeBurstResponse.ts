@@ -7,7 +7,7 @@ import { generateUUID } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from '../controller/battleController';
 import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
 import { consumeDamagedJust, consumeLifeBurstDouble } from '../turnScopedState';
-import { effectCheckDestination } from '../checkByEffect';
+import { effectCheckDestination, promoteWaitingCheck } from '../checkByEffect';
 import type { PerformCtx } from './performCtx';
 import { condAll } from '../../../engine/effectConditions';
 
@@ -257,7 +257,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     // 🆕置換が乗った回は**デッキの一番上をライフクロスへ**足し、残り回数を1つ消費する。
     const refillTop = selfCrashRefill ? my.deck[0] : undefined;
     // 🆕§5.3 `O-160`＝ダメージの発生印は**funnel 1本で消す**（T2 が手書きクリアを検出する）。
-    const baseState: PlayerState = consumeDamagedJust({
+    const baseState: PlayerState = promoteWaitingCheck(consumeDamagedJust({
       ...my,
       deck: refillTop ? my.deck.slice(1) : my.deck,
       life_cloth: refillTop ? [...my.life_cloth, refillTop] : my.life_cloth,
@@ -289,7 +289,7 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
         && (!my.suppress_life_burst_once_source || my.crash_source_card_num === my.suppress_life_burst_once_source)
         ? { suppress_life_burst: undefined, suppress_life_burst_once_source: undefined }
         : { suppress_life_burst: my.suppress_life_burst }),
-    });
+    }));
     if (crashToTrash) ctx.io.appendLogs([`${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}はトラッシュに置かれた（${selfCrashRefill ? 'SELF_CRASH_TO_TRASH_AND_REFILL' : 'CRASH_TO_TRASH_INSTEAD'}）`]);
     if (refillTop) ctx.io.appendLogs([`デッキの一番上のカードをライフクロスに加えた`]);
     if (!activate) {

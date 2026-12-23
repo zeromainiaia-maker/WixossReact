@@ -6,6 +6,7 @@ import { liveEffectsOf, collectPlayerDamagedTriggers as pureCollectPlayerDamaged
 import { divertRestrictedEnergyPlacements, settleContinuousLrigLoss } from '../../../engine/effectEngine';
 import { sweepFacedownAttached } from '../../../engine/execUtils';
 import { consumeDamagedNoCrash } from '../turnScopedState';
+import { collectMarkedHandDiscardTriggers as pureCollectMarkedHandDiscardTriggers } from '../../../engine/triggerCollect';
 import { type TrigCtx, collectAcceToTrashTriggers as pureCollectAcceToTrashTriggers, collectAllyPlayOrOppDiscardTriggers as pureCollectAllyPlayOrOppDiscardTriggers, collectArmorTriggers as pureCollectArmorTriggers, collectAttachedTriggers as pureCollectAttachedTriggers, collectBanishTriggers as pureCollectBanishTriggers, collectBloomTriggers as pureCollectBloomTriggers, collectCharmToTrashTriggers as pureCollectCharmToTrashTriggers, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, collectDrawTriggers as pureCollectDrawTriggers, collectEnergyAddedSelfTriggers as pureCollectEnergyAddedSelfTriggers, collectEnergyToFieldTriggers as pureCollectEnergyToFieldTriggers, collectEnergyToTrashTriggers as pureCollectEnergyToTrashTriggers, collectFieldTriggers as pureCollectFieldTriggers, collectHandAddedTriggers as pureCollectHandAddedTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectLifeClothAddedTriggers as pureCollectLifeClothAddedTriggers, collectLifeClothMovedTriggers as pureCollectLifeClothMovedTriggers, collectMagicBoxFlippedTriggers as pureCollectMagicBoxFlippedTriggers, collectMaterialUsedOnSigniTriggers as pureCollectMaterialUsedOnSigniTriggers, collectMillTriggers as pureCollectMillTriggers, collectMoveToDeckTriggers as pureCollectMoveToDeckTriggers, collectOppDrawTriggers as pureCollectOppDrawTriggers, collectOppEnergyAddedTriggers as pureCollectOppEnergyAddedTriggers, collectOppResourceLossTriggers as pureCollectOppResourceLossTriggers, collectPlacedSelfOnPlayTriggers as pureCollectPlacedSelfOnPlayTriggers, collectRiseTriggers as pureCollectRiseTriggers, collectPowerDecreaseTriggers as pureCollectPowerDecreaseTriggers, detectPowerDecreases, hasPowerDecreaseReactor, collectRefreshTriggers as pureCollectRefreshTriggers, collectSigniCrashTotalTriggers as pureCollectSigniCrashTotalTriggers, collectSigniDownUpTriggers as pureCollectSigniDownUpTriggers, collectTrashAddedTriggers as pureCollectTrashAddedTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, recordSigniDownedThisTurn, collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers, collectDeckShuffledTriggers as pureCollectDeckShuffledTriggers, collectLrigFlipTriggers as pureCollectLrigFlipTriggers, collectBanishOppByEffectTriggers as pureCollectBanishOppByEffectTriggers, collectSigniBanishOppByEffectTriggers as pureCollectSigniBanishOppByEffectTriggers, collectDeckTrashSelfTriggers as pureCollectDeckTrashSelfTriggers, collectFreezeTriggers as pureCollectFreezeTriggers, collectKeywordGainedTriggers as pureCollectKeywordGainedTriggers, collectLrigUnderMovedTriggers as pureCollectLrigUnderMovedTriggers, collectKeyPlacedSelfOnPlayTriggers as pureCollectKeyPlacedSelfOnPlayTriggers, collectKeyPlacedTriggers as pureCollectKeyPlacedTriggers } from '../../../engine/triggerCollect';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { type BattleStateRow, type CardData, type PlayerState, type StackEntry } from '../../../types';
@@ -520,6 +521,17 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       }
       if (detectHandTrashed(beforeGuest, g).length > 0 && g.hand_discarded_just?.length) {
         g = { ...g, hand_discarded_just_cause_owner_id: causeOwnerId, hand_discarded_just_cause_card_num: causeSourceCardNum };
+      }
+      // 🔴2026-12-23（`WD02-007`）＝「手札を捨てたとき」も**この回で**集める。旧＝画面の見張りがスタックを空にしてから集めていた＝
+      //   ①同じ効果でバニッシュされたシグニの分が一度も誘発しない ②同時に誘発した【自】より必ず後＝ターンプレイヤー優先にも、
+      //   好きな順番で発動することもできなかった（RULES `R-52`・`R-107`）。
+      if (h.hand_discarded_just?.length) {
+        const hd = pureCollectMarkedHandDiscardTriggers(mkTrigCtx(), h, bs.host_id, g, bs.guest_id);
+        entries.push(...hd.entries); h = hd.st;
+      }
+      if (g.hand_discarded_just?.length) {
+        const hd = pureCollectMarkedHandDiscardTriggers(mkTrigCtx(), g, bs.guest_id, h, bs.host_id);
+        entries.push(...hd.entries); g = hd.st;
       }
 
       // 🆕2026-12-21（PLAN `O-598`）＝効果のダメージで「ライフクロスはクラッシュされない」に防がれた＝**ダメージは受けた**。

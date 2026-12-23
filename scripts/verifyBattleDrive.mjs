@@ -31144,6 +31144,55 @@ scenarios.r965AttackHandCost = {
     return { pass: false, detail: '🔴払ってもアタックが成立しない' };
   },
 };
+// ── 2026-12-23＝WD02-007：手札3枚→全バニッシュ→「捨てたとき」3回分の順番を選ぶ→自分の分→相手の【自】 ──
+scenarios.r967HaienDiscardOrder = {
+  title: 'WD02-007 背炎之陣：場を離れた《アダマスフィア》の「捨てたとき」が3回並び、相手のバニッシュ時【自】は最後',
+  spec: {
+    hostSet: {
+      'field.lrig': ['WD02-001#9701'], 'field.signi': [['WXK11-054#9702'], null, null], 'field.signi_down': [false, false, false], 'field.check': null,
+      'lrig_deck': ['WD02-007#9703'], 'energy': ['WD02-010#9704', 'WD02-010#9705'],
+      'hand': ['WD02-010#9706', 'WD02-012#9707', 'WD02-013#9708'], 'trash': [], 'lrig_trash': [], 'actions_done': [],
+    },
+    guestSet: { 'field.lrig': ['WD03-002#9709'], 'field.signi': [['WX25-P1-081#9710'], null, null], 'field.check': null, 'hand': [], 'energy': [], 'actions_done': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    const press = async (name, exact) => { const b = page.getByRole('button', { name, exact }).first(); if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return true; } return false; };
+    await H.clickTestId('my-lrig-dk'); await page.waitForTimeout(700);
+    await H.clickTestId('zone-card-0');
+    const order = page.getByTestId('stack-order-text');
+    let used = false, rows = 0, labels = '', picked = 0, energy = 0;
+    for (let s = 0; s < 40; s++) {
+      await page.waitForTimeout(600);
+      const n = await order.count();
+      if (n > 0 && !rows) {
+        rows = n;
+        labels = (await order.first().locator('xpath=../../..').innerText()).replace(/\s+/g, ' ');
+        await page.screenshot({ path: `${SHOT}/r967HaienDiscardOrder.png`, fullPage: true });
+        const st = await H.queryState();
+        if (st?.guest?.hand !== 0) return { pass: false, detail: '🔴順番を選ぶ前に相手の【自】が解決した' };
+        await press('確定', false); continue;
+      }
+      const st = await H.queryState();
+      if (used && st?.guest?.hand === 1 && !st?.pendingEffect && !(st?.stackLen > 0)) {
+        const gone = [...(st.host.fieldSigni ?? []), ...(st.guest.fieldSigni ?? [])].filter(Boolean).length === 0;
+        const ok = rows === 3 && gone && st.host.hand === 0 && ['羅石', '（《'].every(w => labels.includes(w));
+        return { pass: ok, detail: `順番選びの行=${rows}（3が正） 両者の場が空=${gone} 自分の手札=${st.host.hand} 相手は1枚引いた／${labels.slice(0, 160)}` };
+      }
+      if (!used) {
+        if (await press('使用', true)) continue;
+        if (await press('アーツ使用', false)) { used = true; continue; }
+        if (energy < 2) { await page.getByTestId(`artscost-energy-${energy}`).first().click({ timeout: 1500 }).catch(() => {}); energy++; }
+        continue;
+      }
+      if (picked < 3 && await page.getByTestId(`pick-${picked}`).count()) { await page.getByTestId(`pick-${picked}`).first().click().catch(() => {}); picked++; continue; }
+      await H.clickTextOrBtn(['決定', 'OK', 'はい']);
+    }
+    const st = await H.queryState();
+    return { pass: false, detail: `🔴最後まで進まない（used=${used} picked=${picked} rows=${rows} stack=${st?.stackLen} pEff=${st?.pendingEffect} 手札=${st?.host?.hand} 相手の手札=${st?.guest?.hand}）` };
+  },
+};
 scenarios.o222LrigFieldTrashPays = {
   title: 'O-222(a) シグニ1体を場からトラッシュに置けばルリグアタックできる＝モーダルで選んで落ちる',
   spec: o222LrigFieldTrashSpec([['WD01-013#9972'], ['WD01-013#9973'], null]),

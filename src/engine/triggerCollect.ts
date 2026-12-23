@@ -4881,6 +4881,40 @@ export function collectPlayerDamagedTriggers(
   return { entries, usedLimitIds };
 }
 
+/** 《ターン１回》《ターン２回》の残り回数（制限が無ければ無限）。 */
+export function usageLeft(st: PlayerState, eff: CardEffect): number {
+  const max = eff.usageLimit === 'once_per_turn' ? 1 : eff.usageLimit === 'twice_per_turn' ? 2 : Infinity;
+  return Math.max(0, max - (st.actions_done ?? []).filter(id => id === eff.effectId).length);
+}
+
+/**
+ * 🆕2026-12-23＝**効果で手札を捨てた印（`hand_discarded_just`）を読んで誘発を集め、印を消す**（効果の解決＝中央の盤面差分／
+ *   画面とヘッドレスの見張り＝アタックのために捨てた分、の全部がこの1本）。
+ * 🔴場は**捨てた瞬間の場**で見る（`hand_discarded_just_boards`）＝同じ効果で能力元が場を離れても誘発する（公式英語FAQ v2「[Auto]」）。
+ */
+export function collectMarkedHandDiscardTriggers(
+  ctx: TrigCtx, st: PlayerState, id: string, op: PlayerState, opId: string,
+): { entries: StackEntry[]; st: PlayerState } {
+  const all = st.hand_discarded_just ?? [];
+  const boards = st.hand_discarded_just_boards ?? [];
+  // 場の記録が無い札（アタックのために捨てた分など）は、いまの場で見る。
+  const rest = [...all];
+  for (const cn of boards.flatMap(b => b.cards)) { const i = rest.indexOf(cn); if (i >= 0) rest.splice(i, 1); }
+  const groups = [...boards, ...(rest.length > 0 ? [{ cards: rest, self: st.field, opp: op.field }] : [])];
+  const entries: StackEntry[] = [];
+  let actionsDone = st.actions_done;
+  for (const g of groups) {
+    const r = collectHandDiscardTriggers(ctx, g.cards, { ...st, field: g.self, actions_done: actionsDone }, id, false,
+      { ...op, field: g.opp }, opId, undefined, !!st.hand_discarded_just_by_opp,
+      st.hand_discarded_just_cause_owner_id ?? undefined, st.hand_discarded_just_cause_card_num ?? undefined);
+    entries.push(...r.entries);
+    if (r.usedLimitIds.length > 0) actionsDone = [...(actionsDone ?? []), ...r.usedLimitIds];
+  }
+  return { entries, st: { ...st, actions_done: actionsDone,
+    hand_discarded_just: null, hand_discarded_just_boards: null, hand_discarded_just_by_opp: null,
+    hand_discarded_just_cause_owner_id: null, hand_discarded_just_cause_card_num: null } };
+}
+
 export function collectHandDiscardTriggers(
   ctx: TrigCtx, discardedNums: string[], myState: PlayerState, discarderId: string, asCost: boolean,
   opState?: PlayerState, opId?: string, costSourceNum?: string,
@@ -4906,17 +4940,45 @@ export function collectHandDiscardTriggers(
   // 🆕このターンの遅延トリガー（`WX24-P4-017-E3` の「対戦相手が手札を1枚捨てたとき」側）。
   //   ⚠設置者は**捨てた側の対戦相手**なので `opState`/`opId` があるときだけそちらへ積む。
   if (opState && opId) {
-    entries.push(...collectGenericDelayedTriggers(ctx, opId, opState, 'ON_HAND_DISCARDED', discardedNums));
+    //   🆕2026-12-23＝「１枚捨てたとき」＝捨てた枚数分（「次に」＝`once` は1回だけ）。
+    let onceTaken = false;
+    for (const cn of discardedNums) {
+      const got = collectGenericDelayedTriggers(ctx, opId, opState, 'ON_HAND_DISCARDED', [cn]).filter(e => !e.delayedOnceKey || !onceTaken);
+      if (got.some(e => e.delayedOnceKey)) onceTaken = true;
+      entries.push(...got);
+    }
   }
   const matchesTrigFilter = (eff: CardEffect): boolean =>
     !eff.triggerFilter || discardedNums.some(cn => matchesFilter(ctx.cardMap.get(cn), eff.triggerFilter));
   // 「**その**カードをトラッシュからエナゾーンに置く」（WX24-P2-051-E1）等の「そのカード」参照用に、
   // トリガー元＝捨てられたカードを entry へ載せる。triggerFilter があるときは**一致した1枚**を選ぶ
   // （filter 不一致の巻き添えカードを「そのカード」にしない）。
-  const trigSourceOf = (eff: CardEffect): string | undefined =>
-    eff.triggerFilter
-      ? discardedNums.find(cn => matchesFilter(ctx.cardMap.get(cn), eff.triggerFilter))
-      : discardedNums[0];
+  /**
+   * 🆕2026-12-23（公式FAQ `WXK09-038`・`WXK02-080`・`WXK01-082`・`WX24-P2-051`）＝「手札を**１枚捨てたとき**」は**捨てた枚数分**誘発する。
+   *   「１枚以上」「N枚以上」（`minCount` を明示）は1回。返すのは誘発ごとの「そのカード」。
+   */
+  const firingCards = (eff: CardEffect): string[] => {
+    const hit = eff.triggerFilter ? discardedNums.filter(cn => matchesFilter(ctx.cardMap.get(cn), eff.triggerFilter)) : discardedNums;
+    return eff.triggerCondition?.minCount !== undefined ? hit.slice(0, 1) : hit;
+  };
+  const isLimited = (eff: CardEffect): boolean => eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn';
+  /** 効果が「そのカード」を動かす＝《ターン１回》でも、どの札の誘発を発動するかを選ぶ意味がある（公式FAQ `WX24-P2-051`）。 */
+  const usesDiscardedCard = (eff: CardEffect): boolean =>
+    /"targetsTriggerSource":true|"NON_GUARD_DISCARD_TO_ENERGY"/.test(JSON.stringify(eff.action));
+  const pushOwn = (eff: CardEffect, num: string): void => {
+    const cards = firingCards(eff);
+    const onResolve = isLimited(eff) && cards.length > 1 && usesDiscardedCard(eff);
+    if (onResolve && !usageLeft(myState, eff)) return;
+    for (const cn of cards) {
+      if (!onResolve && !limitOk(eff)) return;
+      entries.push({
+        id: ctx.genId(), playerId: discarderId, cardNum: num, effectId: eff.effectId,
+        // 同じ能力が並ぶときは、どの捨て札の分かを順番選びの画面で見分けられるようにする。
+        label: `${ctx.cardMap.get(num)?.CardName ?? num}【自】手札捨て時${cards.length > 1 ? `（《${ctx.cardMap.get(cn)?.CardName ?? cn}》）` : ''}`, effect: eff,
+        triggeringCardNum: cn, ...(onResolve ? { usageOnResolve: true } : {}),
+      });
+    }
+  };
   const meetsMinCount = (eff: CardEffect): boolean =>
     discardedNums.length >= (eff.triggerCondition?.minCount ?? 1);
   // byOwnEffect（「あなたが**自分の効果によって**カードをN枚以上捨てたとき」WXDi-D09-P16-E2）＝
@@ -4996,12 +5058,7 @@ export function collectHandDiscardTriggers(
       if (!mainPhaseGateOk(eff, ctx, discarderId)) continue;
       if (!matchesTrigFilter(eff)) continue;
       if (opState && !triggerGateOk(ctx, eff, myState, opState, discarderId, topNum)) continue;
-      if (!limitOk(eff)) continue;
-      entries.push({
-        id: ctx.genId(), playerId: discarderId, cardNum: topNum, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(topNum)?.CardName ?? topNum}【自】手札捨て時`, effect: eff,
-        triggeringCardNum: trigSourceOf(eff),
-      });
+      pushOwn(eff, topNum);
     }
   }
   // 自分のセンタールリグ（ON_HAND_DISCARDED self/any）。signi のみ走査で LRIG が発火しなかった
@@ -5020,12 +5077,7 @@ export function collectHandDiscardTriggers(
       if (!mainPhaseGateOk(eff, ctx, discarderId)) continue;   // `O-64`（シグニ側と対称）
       if (!matchesTrigFilter(eff)) continue;
       if (opState && !triggerGateOk(ctx, eff, myState, opState, discarderId, myLrigHD)) continue;
-      if (!limitOk(eff)) continue;
-      entries.push({
-        id: ctx.genId(), playerId: discarderId, cardNum: myLrigHD, effectId: eff.effectId,
-        label: `${ctx.cardMap.get(myLrigHD)?.CardName ?? myLrigHD}【自】手札捨て時`, effect: eff,
-        triggeringCardNum: trigSourceOf(eff),
-      });
+      pushOwn(eff, myLrigHD);
     }
   }
   // ON_HAND_DISCARDED 'any'/'any_opp': discarder の相手フィールド（センタールリグ＋シグニ）の watcher を
@@ -5057,14 +5109,16 @@ export function collectHandDiscardTriggers(
         if (!mainPhaseGateOk(eff, ctx, opId)) continue;   // `O-64`（watcher の持ち主＝opId 視点）
         if (!matchesTrigFilter(eff)) continue;
         if (!triggerGateOk(ctx, eff, opState, myState, opId, topNum)) continue;
-        if (eff.usageLimit === 'once_per_turn' || eff.usageLimit === 'twice_per_turn') {
-          const max = eff.usageLimit === 'once_per_turn' ? 1 : 2;
-          if ((opState.actions_done ?? []).filter(id => id === eff.effectId).length >= max) continue;
+        // 🔴2026-12-23＝旧は《ターン１回》を読むだけで**使った記録を残していなかった**＝同じターンに何度でも誘発した（`WD16-014` ほか）。
+        //   この関数の戻り値は捨てた側の記録だけなので、相手側は解決時に数える（`usageOnResolve`）。
+        const left = isLimited(eff) ? usageLeft(opState, eff) : Infinity;
+        for (const cn of firingCards(eff).slice(0, left)) {
+          entries.push({
+            id: ctx.genId(), playerId: opId, cardNum: topNum, effectId: eff.effectId,
+            label: `${ctx.cardMap.get(topNum)?.CardName ?? topNum}【自】手札捨て時`, effect: eff,
+            triggeringCardNum: cn, ...(isLimited(eff) ? { usageOnResolve: true } : {}),
+          });
         }
-        entries.push({
-          id: ctx.genId(), playerId: opId, cardNum: topNum, effectId: eff.effectId,
-          label: `${ctx.cardMap.get(topNum)?.CardName ?? topNum}【自】手札捨て時`, effect: eff,
-        });
       }
     }
   }

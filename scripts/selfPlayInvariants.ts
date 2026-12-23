@@ -535,7 +535,9 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
         //   🆕2026-10-24＝「手札N枚をデッキ上に置く」→「N枚ドロー」（《コードラビリンス　アトラン》＝戻した札を引き直す）も同じ＝誤報だった
         if (drawN > 0 && drawN <= deckMin && !stepLogs.some(l => /デッキの一番上へ|デッキに戻|デッキ上に置/.test(l))) {
           // ⚠「引いて、手札を見ないで1枚捨てる」（《羅原　ＣＺ》ほか）は引いた札そのものが捨てられうる＝同じ手に手札を捨てるログがあればトラッシュ行きも数える。
-          const got = moved(st => st.deck, st => st.hand) + (stepLogs.some(l => /^手札から.*トラッシュへ$/.test(l)) ? moved(st => st.deck, st => st.trash) : 0);
+          const got = moved(st => st.deck, st => st.hand) + (stepLogs.some(l => /^手札から.*トラッシュへ$/.test(l)) ? moved(st => st.deck, st => st.trash) : 0)
+            // ⚠引いた札を同じ手で手札からゲームから除外する形（《炎得火失》）も同じ＝誤報だった（2026-12-23）
+            + (stepLogs.some(l => /を手札からゲームから除外$/.test(l)) ? moved(st => st.deck, st => st.excluded ?? []) : 0);
           if (got < drawN) once(`DRAWLOG:${stepLogs.find(l => /ドロー$/.test(l))}`, { kind: 'DRAWLOG', step, turn: r.turn_count, detail: `ログはドロー${drawN}枚・デッキ→手札は${got}枚`, logs: m.logs.slice(-8) });
         }
         const chargeN = stepLogs.reduce((n, l) => n + Number(toAscii(l).match(/^エナチャージ(\d+)(?:：.*)?$/)?.[1] ?? 0), 0);

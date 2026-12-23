@@ -506,6 +506,8 @@ export interface PlayerState {
   declared_class_zones?: Array<{ sourceCardNum: string; zone: 'deck' | 'hand' | 'signi' | 'trash' }>;
   /** 🆕§5.3 `O-570`＝効果でチェックゾーンに置いたカード（クラッシュではない）。`checkByEffect.ts` が行き先を決める。 */
   check_by_effect?: { cardNum: string; cardOwner: 'self' | 'opponent' };
+  /** 🆕2026-12-23＝チェックゾーンが使用中に効果で置いたカード（札は `field.check_rest`）。前の1枚の処理が終わったら `checkByEffect.ts` が繰り上げる。 */
+  check_by_effect_waiting?: { cardNum: string; cardOwner: 'self' | 'opponent' }[];
   pending_crashed_cards?: string[]; // ダブルクラッシュ等で同時クラッシュしたが未処理のカード番号（バースト処理待ち）
   /** 現在 check にあるクラッシュ札の発生源 instance id。未設定は従来どおり発生源不明。 */
   crash_source_card_num?: string;
@@ -1311,6 +1313,12 @@ export interface PlayerState {
   hand_revealed_just_source_card_num?: string | null;
   // 効果による手札捨て直後にセット: 捨てられたカードのCardNum（BattleScreenでON_HAND_DISCARDEDトリガー検出用）
   hand_discarded_just?: string[] | null;
+  /**
+   * 🆕2026-12-23＝上の札を**捨てた瞬間の場**（`cards` をこの場で捨てた・`self`＝捨てた側／`opp`＝その相手）。
+   * 「手札を捨てたとき」の【自】は、同じ効果の続きで能力元が場を離れても誘発する（公式英語FAQ v2「[Auto]」・`WD02-007`）。
+   * 印（`hand_discarded_just`）と一緒に消す。記録の無い札は「いまの場」で見る。
+   */
+  hand_discarded_just_boards?: { cards: string[]; self: PlayerState['field']; opp: PlayerState['field'] }[] | null;
   // 上の hand_discarded_just が「**対戦相手の**効果によるもの」かどうか（このプレイヤー視点）。
   // 1回の効果解決では ctx.ownerState=効果の持ち主／ctx.otherState=その相手で固定されるため、
   // 「他方の state 側へ書いた＝相手の効果で捨てさせた」が成り立つ＝state ごとの boolean で厳密に表せる
@@ -2735,8 +2743,12 @@ export interface StackEntry {
   delayedOnceKey?: string;
   /** 🆕2026-12-22＝予約・遅延の効果（`effectId` は合成した番号）の**元の能力**の番号。文面と発動元の表示に使う。 */
   abilityEffectId?: string;
-  /** 🆕2026-12-21（公式FAQ 05_09）＝解決するときに能力元が持ち主の場に無ければ解決されない（スペルの使用で誘発した能力）。 */
-  requiresSourceOnField?: boolean;
+  /**
+   * 🆕2026-12-23＝《ターン１回》《ターン２回》を**解決するときに**数える（使い切っていれば何も起きない）。
+   * 同時に2回誘発して片方だけ発動できる形（公式FAQ `WX24-P2-051`＝好きな順番で発動し、残りは発動しない）と、
+   * 収集した側の state を書けない相手側の能力（「対戦相手が手札を捨てたとき」）に使う。
+   */
+  usageOnResolve?: boolean;
   leftFieldUnderCards?: string[];              // ON_LEAVE_FIELD 発火元の離場直前の下カード
   /**
    * 🆕**§5.3 `O-272`（2026-09-08）＝離場直前に居たシグニゾーンの添字**（0〜2）。
@@ -2763,6 +2775,11 @@ export interface EffectStack {
    *   終わってから、窓を開く前に残っていたスタックを解決する。`reduceBattle` がスタックの空く書き込みで戻す。
    */
   after?: EffectStack | null;
+  /**
+   * 🆕2026-12-23＝**1つの効果の解決中に誘発を集めている**（まだ1件も解決していない）＝足したら全部まとめて並べ直す。
+   * 選択を挟む効果は誘発を何回かに分けて積むので、印が無いと先に積んだ分の順番が確定してしまう。
+   */
+  gathering?: boolean;
 }
 
 export interface BattleStateRow {

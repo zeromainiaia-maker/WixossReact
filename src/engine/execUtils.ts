@@ -1626,6 +1626,27 @@ export function bumpLifeMovedByOppEffect(owner: Owner, s: PlayerState, n: number
   return { ...s, life_moved_by_opp_effect_this_turn: (s.life_moved_by_opp_effect_this_turn ?? 0) + n };
 }
 
+/**
+ * 🆕2026-12-23＝**効果で手札を捨てた印**（`hand_discarded_just`＋捨てた瞬間の場）。捨てる処理は必ずこれを通す。
+ * 🔴場を残すのは、同じ効果の続きで能力元が場を離れても「手札を捨てたとき」は誘発するから（`WD02-007`＝3枚捨てて全バニッシュ）。
+ * @param s 捨てた側（捨てる前後どちらでもよい＝場は変わらない） @param other その相手
+ */
+export function handDiscardedMark(
+  s: PlayerState, other: PlayerState, cards: string[],
+): Pick<PlayerState, 'hand_discarded_just' | 'hand_discarded_just_boards'> {
+  if (cards.length === 0) return { hand_discarded_just: s.hand_discarded_just, hand_discarded_just_boards: s.hand_discarded_just_boards };
+  const boards = s.hand_discarded_just_boards ?? [];
+  const last = boards.at(-1);
+  // 1枚ずつ捨てる経路でも、場が変わっていなければ1回にまとめる（「N枚以上捨てたとき」の枚数を割らない）。
+  const same = last && last.self === s.field && last.opp === other.field;
+  return {
+    hand_discarded_just: [...(s.hand_discarded_just ?? []), ...cards],
+    hand_discarded_just_boards: same
+      ? [...boards.slice(0, -1), { ...last, cards: [...last.cards, ...cards] }]
+      : [...boards, { cards: [...cards], self: s.field, opp: other.field }],
+  };
+}
+
 export function ownerState(owner: Owner, ctx: ExecCtx): PlayerState {
   return owner === 'self' ? ctx.ownerState : ctx.otherState;
 }

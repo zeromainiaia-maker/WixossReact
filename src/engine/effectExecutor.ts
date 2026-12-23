@@ -16,7 +16,7 @@ import type {
 import type { ExecCtx, ExecResult } from './execUtils';
 import { liveEffectsOf, reservationSource, restoreAbilitySource } from './execUtils';
 import {
-  done, doneFailed, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
+  done, doneFailed, handDiscardedMark, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, dropShadowedTargets, isEffectImmuneTarget, canPayOptionalCost, isTrashImmuneByOpponent,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
@@ -3738,7 +3738,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
         hand: state.hand.filter(n => !picked.includes(n)),
         trash: [...state.trash, ...picked],
         // ON_HAND_DISCARDEDトリガー検出用（BattleScreenが消化してクリア）
-        hand_discarded_just: picked.length > 0 ? [...(state.hand_discarded_just ?? []), ...picked] : state.hand_discarded_just,
+        ...handDiscardedMark(state, ownerState(tgt.owner === 'self' ? 'opponent' : 'self', ctx), picked),
         // 相手側に捨てさせた＝その相手から見れば「対戦相手の効果によって」（byOwnEffect の否定材料）
         hand_discarded_just_by_opp: tgt.owner === 'opponent' && picked.length > 0 ? true : state.hand_discarded_just_by_opp,
         turn_hand_discarded_count: tgt.owner === 'self' && picked.length > 0
@@ -3807,7 +3807,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
       const newS: PlayerState = {
         ...s, hand: remaining, energy: remainingEnergy, trash: [...s.trash, ...fromHand, ...fromEnergy],
         // ON_HAND_DISCARDEDトリガー検出用（BattleScreenが消化してクリア）
-        hand_discarded_just: toTrash.length > 0 ? [...(s.hand_discarded_just ?? []), ...toTrash] : s.hand_discarded_just,
+        ...handDiscardedMark(s, ownerState(tgt.owner === 'self' ? 'opponent' : 'self', c), toTrash),
         // 相手側に捨てさせた＝その相手から見れば「対戦相手の効果によって」（byOwnEffect の否定材料）
         hand_discarded_just_by_opp: tgt.owner === 'opponent' && toTrash.length > 0 ? true : s.hand_discarded_just_by_opp,
         turn_hand_discarded_count: tgt.owner === 'self' && toTrash.length > 0
@@ -12429,9 +12429,9 @@ function execDiscardBoth(a: DiscardBothAction, ctx: ExecCtx): ExecResult {
     ...ctx,
     // hand_discarded_just: ON_HAND_DISCARDEDトリガー検出用（BattleScreenが消化してクリア）
     ownerState: { ...ctx.ownerState, hand: ctx.ownerState.hand.slice(selfDiscard), trash: [...ctx.ownerState.trash, ...selfDiscarded],
-      hand_discarded_just: selfDiscarded.length > 0 ? [...(ctx.ownerState.hand_discarded_just ?? []), ...selfDiscarded] : ctx.ownerState.hand_discarded_just },
+      ...handDiscardedMark(ctx.ownerState, ctx.otherState, selfDiscarded) },
     otherState: { ...ctx.otherState, hand: ctx.otherState.hand.slice(otherDiscard), trash: [...ctx.otherState.trash, ...otherDiscarded],
-      hand_discarded_just: otherDiscarded.length > 0 ? [...(ctx.otherState.hand_discarded_just ?? []), ...otherDiscarded] : ctx.otherState.hand_discarded_just,
+      ...handDiscardedMark(ctx.otherState, ctx.ownerState, otherDiscarded),
       // otherState 側＝相手から見れば「対戦相手の効果によって」（ownerState 側は自分の効果なので立てない）
       hand_discarded_just_by_opp: otherDiscarded.length > 0 ? true : ctx.otherState.hand_discarded_just_by_opp },
   };
@@ -16132,7 +16132,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
           newHand.splice(hi, 1);
           const newS: PlayerState = {
             ...s, hand: newHand, trash: [...s.trash, cardNum],
-            hand_discarded_just: [...(s.hand_discarded_just ?? []), cardNum], // ON_HAND_DISCARDED 検出用（BattleScreenが消化）
+            ...handDiscardedMark(s, ownerState(owner === 'self' ? 'opponent' : 'self', ctx), [cardNum]), // ON_HAND_DISCARDED 検出用
             // 相手側に捨てさせた＝その相手から見れば「対戦相手の効果によって」（byOwnEffect の否定材料）
             hand_discarded_just_by_opp: owner === 'opponent' ? true : s.hand_discarded_just_by_opp,
             turn_hand_discarded_count: owner === 'self'

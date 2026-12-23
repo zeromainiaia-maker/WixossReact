@@ -1,12 +1,11 @@
 import { abilitySourcePatch, lingeringSourceOf } from '../abilitySourceOf';
-import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import { consumeDelayedOnceByKey } from '../delayedTrigger';
 import { findSigniAutoPayGate, isSigniAutoAbility, wrapSigniAutoPayGate } from '../../../engine/blockAction';
 import { collectForcedTargets } from '../../../engine/effectEngine';
 import { type ExecCtx, applyRefreshOnDone, executeEffect, cardOf } from '../../../engine/effectExecutor';
 import { initStack, isReadyToResolve, isStackDone, pushToStack, shiftQueue } from '../../../engine/effectStack';
 import { pendingRespondsOpponent, resolvePendingExiles } from '../../../engine/execUtils';
-import { type TrigCtx, collectAbilityActivatedTriggers as pureCollectAbilityActivatedTriggers, collectTargetedTriggers as pureCollectTargetedTriggers, collectTrapActivateTriggers as pureCollectTrapActivateTriggers, collectTrapSetTriggers as pureCollectTrapSetTriggers } from '../../../engine/triggerCollect';
+import { type TrigCtx, usageLeft, collectAbilityActivatedTriggers as pureCollectAbilityActivatedTriggers, collectTargetedTriggers as pureCollectTargetedTriggers, collectTrapActivateTriggers as pureCollectTrapActivateTriggers, collectTrapSetTriggers as pureCollectTrapSetTriggers } from '../../../engine/triggerCollect';
 import { type BattleStateRow, type CardData, type EffectStack, type PendingEffect, type PlayerState } from '../../../types';
 import { type CardEffect } from '../../../types/effects';
 import { refreshForcesTurnEnd, refreshTurnEndDiscardCount } from '../refreshTurnEnd';
@@ -127,15 +126,16 @@ export function resolveStackStep(bs: BattleStateRow, input: StackResolveDeps): S
   if (!entry) return { entryId: null, action: { type: 'SET_STACK', stack: null }, logs };
   const ownerIsHost = entry.playerId === bs.host_id;
   // 🆕§5.3 `O-555`(b)＝「次に〜したとき」の遅延トリガーはここで外す（解決した＝1回使った）。
-  const ownerState  = consumeDelayedOnceByKey(ownerIsHost ? bs.host_state : bs.guest_state, entry.delayedOnceKey);
-  const otherState  = ownerIsHost ? bs.guest_state : bs.host_state;
-  const isOwnerTurn = bs.active_user_id === entry.playerId;
-  // 🆕2026-12-21（公式FAQ 05_09）＝スペルの使用で誘発した能力は、解決するときに能力元が場に無ければ解決されない（何も起こらない）。
-  if (entry.requiresSourceOnField && ![...ownerState.field.lrig, ...(ownerState.field.assist_lrig_l ?? []), ...(ownerState.field.assist_lrig_r ?? []),
-    ...fieldSigniStacks(ownerState).map(z => z?.at(-1))].includes(entry.cardNum)) {
-    logs.push(`${cardOf(deps.cardMap, entry.cardNum)?.CardName ?? entry.cardNum}が場にいないため、能力は解決されない`);
+  const ownerBase = consumeDelayedOnceByKey(ownerIsHost ? bs.host_state : bs.guest_state, entry.delayedOnceKey);
+  // 🆕2026-12-23＝《ターンN回》を解決時に数える項目（`usageOnResolve`）＝使い切っていれば発動しない（公式FAQ `WX24-P2-051`・`WXK02-080`）。
+  if (entry.usageOnResolve && usageLeft(ownerBase, entry.effect) <= 0) {
+    logs.push(`${cardOf(deps.cardMap, entry.cardNum)?.CardName ?? entry.cardNum}の能力はこのターンの回数を使い切っているため発動しない`);
     return { entryId: entry.id, action: { type: 'SET_STACK', stack: shiftedStack, settle: true }, logs };
   }
+  const ownerState: PlayerState = entry.usageOnResolve
+    ? { ...ownerBase, actions_done: [...(ownerBase.actions_done ?? []), entry.effectId] } : ownerBase;
+  const otherState  = ownerIsHost ? bs.guest_state : bs.host_state;
+  const isOwnerTurn = bs.active_user_id === entry.playerId;
   // ON_ABILITY_ACTIVATED（§6.3 J-1「他能力の発動監視」）＝**ここが「能力が発動した」瞬間**。
   // `shiftQueue` の呼び出し元はこの1箇所だけなので、全経路（人間/CPU・【出】/【自】/LB）をここで押さえられる。
   // 監視側の【自】を同じスタックへ積み、発動した能力の直後に解決させる。

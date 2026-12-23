@@ -179,7 +179,7 @@ WX24-P3-053-E2	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) �
 WX24-P3-077-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自S源: 状態[なし]→[ダウン]
 WX24-P4-009-E1	empty/both	選択肢なし・差分: 自S源: 自トラッシュ → 自デッキ[1] ; 自状態 deck_shuffled_count: なし → 1 ; 自状態 life_crash_replacements: なし → [{"kind":"mill","count":10,"sourceCardNum":"自S源","damageSource":"signi","onCrash":true,"optional":true}]
 WX24-P4-026-E1	base/both	選択肢なし・差分: 自デッキの並びが変わった（残り10枚） ; 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自手札
-WX24-P4-040-E2	base/both	選択肢なし・差分: 相手札1: 相手札 → 相トラッシュ ; 相状態 hand_discarded_just_by_opp: なし → true ; 相状態 hand_trashed_by_opp_this_turn: なし → 1
+WX24-P4-040-E2	base/both	選択肢なし・差分: 相手札1: 相手札 → 相トラッシュ ; 相状態 hand_discarded_just_boards: なし → [{"cards":["相手札1"],"self":{"lrig":["WD01-001"],"signi":[["相S甲"],["相S乙"],["相S丙"]],"signi_down":[false,false,false],"signi_frozen":[false,false,false],"signi_charms":[null,null,null],"signi_acce":[null,null,null],"signi_virus":[0,0,0],"signi_… ; 相状態 hand_discarded_just_by_opp: なし → true
 WX24-P4-048-E2	base/both	選択肢なし・差分: 自トラッシュ対象: 自トラッシュ → 自デッキ[12]
 WX24-P4-052-E2	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自エナ ; 相S対象0: 相シグニ0(上) → 相エナ ; 自状態 left_field_attrs: なし → {"自S源":{"power":12000,"level":3}}
 WX24-P4-070-E1	base/both	選択肢なし・差分: 自手札対象: 自手札 → 自シグニ0(上) ; 自手札対象: 状態[なし]→[ダウン] ; 自状態 signi_placed_origin_this_turn: なし → ["WX10-082:hand"]
@@ -248,7 +248,7 @@ WXK02-070-E1	base/both	選択肢なし・差分: 自デッキの並びが変わ�
 WXK02-071-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自手札 ; 自デッキ上1: 自デッキ[0] → 自シグニ0(上) ; 自デッキ上1: 状態[なし]→[ダウン]
 WXK03-001-E3	base/both	選択肢なし・差分: 相制限: [なし]→[ルリグ付与能力x2] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"自S源":1}
 WXK03-020-E1	base/both	選択肢なし・差分: 自S対象0: 自シグニ0(上) → 自手札 ; 自手札対象: 自手札 → 自シグニ0(上) ; 自状態 left_field_attrs: なし → {"自S対象0":{"power":12000,"level":4}}
-WXK03-023-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自手札1: 自手札 → 自トラッシュ ; 自状態 turn_hand_discarded_cards: なし → ["自手札1"]
+WXK03-023-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自手札 ; 自手札1: 自手札 → 自トラッシュ ; 自状態 hand_discarded_just_boards: なし → [{"cards":["自手札1"],"self":{"lrig":["WD01-001"],"signi":[["自S甲"],["自S乙"],["自S丙"]],"signi_down":[false,false,false],"signi_frozen":[false,false,false],"signi_charms":[null,null,null],"signi_acce":[null,null,null],"signi_virus":[0,0,0],"signi_…
 WXK03-049-E1	empty/both	選択肢なし・差分: 自状態 deck_shuffled_count: なし → 1
 WXK04-088-E1	base/both	選択肢なし・差分: 自状態 hand_revealed_just_source_card_num: なし → "自S源"
 WXK06-025-E2	base/both	選択肢なし・差分: 相S丙: 相シグニ2(上) → 相トラッシュ ; 相手札対象: 相手札 → 相シグニ2(上) ; 相状態 left_field_attrs: なし → {"相S丙":{"power":1000,"level":1}}
@@ -356,7 +356,7 @@ WX26-CP1-036-E2	base/decline	辞退・差分: 自デッキ上1: 自デッキ[0] 
 WX26-P1-004-E1	base/both	失敗ログ「リコレクト条件未達（アーツ0枚 / 必要4枚以上）」・差分: 相制限: [なし]→[シグニ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S対象1":1,"自S丙":1,"WD01-001":1}
 WX26-P1-008-E1	base/both	失敗ログ「リコレクト条件未達（アーツ0枚 / 必要4枚以上）」・差分: 相状態 negated_attacks: なし → ["WD01-001"]
 WX26-P1-010-E1	base/both	失敗ログ「リコレクト条件未達（アーツ0枚 / 必要4枚以上）」・差分: 自状態 life_crash_replacements: なし → [{"kind":"mill","count":3,"once":true,"sourceCardNum":"自S源"}]
-WX25-P3-TK03-E1	base/both	失敗ログ「ウイルスなし」・差分: 自手札1: 自手札 → 自トラッシュ ; 自状態 turn_hand_discarded_cards: なし → ["自手札1"] ; 自状態 turn_hand_discarded_count: なし → 1
+WX25-P3-TK03-E1	base/both	失敗ログ「ウイルスなし」・差分: 自手札1: 自手札 → 自トラッシュ ; 自状態 hand_discarded_just_boards: なし → [{"cards":["自手札1"],"self":{"lrig":["WD01-001"],"signi":[["自S甲"],["自S乙"],["自S丙"]],"signi_down":[false,false,false],"signi_frozen":[false,false,false],"signi_charms":[null,null,null],"signi_acce":[null,null,null],"signi_virus":[0,0,0],"signi_… ; 自状態 turn_hand_discarded_cards: なし → ["自手札1"]
 WXK01-107-E1	base/decline	辞退・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ
 WXK08-010-E1	base/both	失敗ログ「アタックできない：コードアート　Ｉ・Ｄ・Ｏ・Ｌ」・差分: 相S対象0: 付与[なし]→[アタックできない] ; 自状態 ability_clock: なし → 4 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
 WXK08-015-E1	base/both	失敗ログ「キーなし（「そうした場合」の効果は発生しない）」・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":8000,"level":3}}

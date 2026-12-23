@@ -2,7 +2,7 @@ import type { CardData, PlayerState, StackEntry } from '../../../types';
 import { virusJustCount } from '../../../engine/execUtils';
 import type { CardEffect } from '../../../types/effects';
 import {
-  collectRevealedFromHandTriggers, collectHandDiscardTriggers, collectZoneMovedTriggers, collectDriveBecameTriggers,
+  collectRevealedFromHandTriggers, collectMarkedHandDiscardTriggers, collectZoneMovedTriggers, collectDriveBecameTriggers,
   collectBeatBecameTriggers, collectSelfEventTriggers, collectSelfRevealFromHandTriggers, collectEffectSpellUseTriggers, type TrigCtx,
 } from '../../../engine/triggerCollect';
 
@@ -55,12 +55,8 @@ export function processSeatJustFlags(p: {
     const sr = collectSelfRevealFromHandTriggers(trig, st, id);
     entries.push(...sr.entries); used.push(...sr.usedOncePerTurnIds);
   }
-  const discarded = st.hand_discarded_just ?? [];
-  if (discarded.length > 0) {
-    const r = collectHandDiscardTriggers(trig, discarded, st, id, false, op, opId, undefined,
-      !!st.hand_discarded_just_by_opp, st.hand_discarded_just_cause_owner_id ?? undefined, st.hand_discarded_just_cause_card_num ?? undefined);
-    entries.push(...r.entries); used.push(...r.usedLimitIds);
-  }
+  const afterDiscard = st.hand_discarded_just?.length ? collectMarkedHandDiscardTriggers(trig, st, id, op, opId) : null;
+  if (afterDiscard) entries.push(...afterDiscard.entries);
   for (const n of st.zone_moved_just ?? []) {
     const r = collectZoneMovedTriggers(trig, n, st, op, id, opId);
     entries.push(...r.entries); used.push(...r.moverUsedIds); opUsed.push(...r.otherUsedIds);
@@ -85,13 +81,13 @@ export function processSeatJustFlags(p: {
     entries.push(...r.entries); used.push(...r.usedIds); opUsed.push(...r.otherUsedIds);
   }
   const next: PlayerState = {
-    ...st,
+    ...(afterDiscard?.st ?? st),
     hand_revealed_just: null, hand_revealed_just_source_card_num: null,
-    hand_discarded_just: null, hand_discarded_just_by_opp: null,
+    hand_discarded_just: null, hand_discarded_just_boards: null, hand_discarded_just_by_opp: null,
     hand_discarded_just_cause_owner_id: null, hand_discarded_just_cause_card_num: null,
     zone_moved_just: null, drive_became_just: null, beat_became_just: null,
     opp_virus_placed_just: null, opp_virus_removed_just: null, opp_spell_used_just: null, effect_spell_used_just: null,
-    ...(used.length > 0 ? { actions_done: [...(st.actions_done ?? []), ...used] } : {}),
+    ...(used.length > 0 ? { actions_done: [...((afterDiscard?.st ?? st).actions_done ?? []), ...used] } : {}),
   };
   return { entries, st: next, opUsedIds: opUsed };
 }

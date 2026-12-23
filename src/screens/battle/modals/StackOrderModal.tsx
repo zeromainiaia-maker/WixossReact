@@ -18,6 +18,7 @@ export function StackOrderModal(p: StackOrderModalProps) {
   const { bs, user, loading, battleCardMap } = p.ctx;
   const { stackOrderIds, setStackOrderIds, handleConfirmStackOrder } = p;
   if (!bs.effect_stack || !user) return null;
+  if (bs.pending_effect) return null;   // 🆕2026-12-23＝効果の途中の選択が先（残りの誘発も集まってから順番を選ぶ）
   const stack = bs.effect_stack;
   const isTurnPlayer = bs.active_user_id === user.id;
   const myPending = isTurnPlayer ? stack.pendingTurn : stack.pendingOpp;

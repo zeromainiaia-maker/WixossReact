@@ -238,7 +238,7 @@ import { mirrorSeats } from '../src/screens/battle/controller/headlessMatch';
 import { performSigniAttack as performSigniAttackGolden } from '../src/screens/battle/controller/performSigniAttack';
 import { performLrigAttack as performLrigAttackGolden } from '../src/screens/battle/controller/performLrigAttack';
 import { powerZeroBanishCandidates, resolvePendingSigniBattleFor } from '../src/screens/battle/controller/resolveSigniBattle';
-import { effectCheckDestination } from '../src/screens/battle/checkByEffect';
+import { effectCheckDestination, promoteWaitingCheck } from '../src/screens/battle/checkByEffect';
 import { applyInnocence } from '../src/engine/innocence';
 import { leavesOf as leavesOfO572 } from '../src/screens/battle/lingeringEffects';
 import { isSpellTargetDeclaration } from '../src/screens/battle/declaredModes';
@@ -17736,6 +17736,17 @@ test('Stage2 effectStack confirmTurnOrder: 複数自効果は確定まで保留�
 test('Stage2 effectStack pushToStack: 解決中の追加はキュー末尾に追記', () => {
   const s = initStack(HOST, [mkEntry('x', HOST)]); // 確定済み・queue=[x]
   eq(pushToStack(s, [mkEntry('y', HOST)]).queue.map(e => e.effectId).join(','), 'x,y', 'キュー末尾追記');
+});
+test('effectStack: 空のスタックへ足したら新しい回＝順番を選べる・途中で積んだ分もまとめる', () => {
+  const empty = shiftQueue(initStack(HOST, [mkEntry('z', HOST)])).newStack;
+  const mid = pushToStack(empty, [mkEntry('o', GUEST)]);           // 選択の前に誘発した分
+  const all = pushToStack(mid, [mkEntry('a', HOST), mkEntry('b', HOST)]);   // 選択の後に誘発した分
+  eq(all.orderTurnDone, false, '🔴自分の複数の【自】の順番を選べない');
+  eq(all.pendingTurn.map(e => e.effectId).join(','), 'a,b', '解決済みの z を持ち越さない');
+  const fixed = confirmTurnOrder(all, all.pendingTurn.map(e => e.id).reverse());
+  eq(fixed.queue.map(e => e.effectId).join(','), 'b,a,o', '🔴先に積んだ相手の分がターンプレイヤーより先になる');
+  // 1件でも解決を始めたら、後の追加は末尾（確定した順は動かさない）
+  eq(pushToStack(shiftQueue(fixed).newStack, [mkEntry('c', HOST)]).queue.map(e => e.effectId).join(','), 'a,o,c', '解決を始めた後は末尾に足す');
 });
 test('Stage2 effectStack shiftQueue/isStackDone: 先頭取り出しと完了判定', () => {
   const { entry, newStack } = shiftQueue(initStack(HOST, [mkEntry('z', HOST)]));
@@ -84256,6 +84267,22 @@ test('O-574: WXEX1-16-E1 は出現条件でトラッシュに置いたカード�
   ok(!pend.done && pend.pending.type === 'SELECT_TARGET' && (pend.pending as { candidates: string[] }).candidates.length === 3, '3枚あるときは選ばせる');
 }));
 
+// 🆕2026-12-23（自己対戦の VANISH）＝《エルドラ×マークＶ　ＵＬＴＲＡ》と《幻深水姫　デメニギス》の「アタックしたとき」が続くと、先にチェックゾーンへ置いた札が上書きで消えた。
+test('TRIGGER_LIFE_BURST：チェックゾーンが使用中なら上書きせず待たせ、空いたら繰り上げる', () => withSavedCursor(() => {
+  const [a, b] = [...cardMap.values()].filter(c => c.Type === 'シグニ' && !!c.BurstText).slice(0, 2).map(c => c.CardNum);
+  const ctx = mkCtx({}, {}, 'WXEX2-13');
+  ctx.ownerState = { ...ctx.ownerState, deck: [b], field: { ...ctx.ownerState.field, check: a }, check_by_effect: { cardNum: a, cardOwner: 'self' } } as PlayerState;
+  ctx.lastProcessedCards = [b];
+  const st = run({ type: 'STUB', id: 'TRIGGER_LIFE_BURST' } as EffectAction, ctx).ownerState;
+  eq(st.field.check, a, '🔴先に置いた札を上書きして消した');
+  ok((st.field.check_rest ?? []).includes(b) && !st.deck.includes(b), '2枚目は待っている（デッキには残らない）');
+  const freed = { ...st, field: { ...st.field, check: null }, check_by_effect: undefined } as PlayerState;
+  eq(promoteWaitingCheck({ ...freed, pending_crashed_cards: ['x'] }).field.check, null, '同時クラッシュの残りが先');
+  const next = promoteWaitingCheck(freed);
+  eq(next.field.check, b, '空いたら繰り上がる'); eq((next.field.check_rest ?? []).length, 0, '二重に存在しない');
+  eq(effectCheckDestination(next, b), 'energy', 'クラッシュではない印も引き継ぐ');
+}));
+
 // 🆕2026-12-03（§5.3 `O-570`）＝効果でチェックゾーンに置いたカードはクラッシュではない（`WXEX1-11-E2`／`WX13-032-E2`／`WXEX2-13-E1`）。
 test('O-570: WXEX1-11-E2 は相手のライフ上2枚から1枚を選んでチェックゾーンへ・印つき（行き先は相手のトラッシュ）', () => withSavedCursor(() => {
   const eff = effectsMap.get('WXEX1-11')!.find(e => e.effectId === 'WXEX1-11-E2')!;
@@ -90242,6 +90269,74 @@ test('WX18-028-E1 live: レベルを超える宣言シグニは場に出せず�
     eq(r.ownerState.field.signi.filter(z => z?.length).length, 0, '🔴レベル4はレベル3のルリグの下で場に出せない');
     ok(r.ownerState.trash.includes(lv4), 'めくれた札はトラッシュへ');
   }
+}));
+
+// 🆕2026-12-23（`WD02-007`・公式英語FAQ v2「[Auto]」「Trigger Ability」）＝手札を3枚捨てて全バニッシュ＝
+//   「手札を捨てたとき」は能力元が同じ効果で場を離れても誘発し、バニッシュで誘発した【自】と同じ回に並ぶ（ターンプレイヤーの分が先）。
+asyncTest('WD02-007 背炎之陣：捨てた枚数分の【自】が、バニッシュの【自】と同じ回にターンプレイヤー優先で並ぶ', async () => {
+  const HOST = 'user-host', GUEST = 'user-guest', WATCH = 'WXK11-054#w', OPP_BANISH = 'WX25-P1-081#b';
+  const cm = new InstanceMap<CardData>(cardMap);
+  const play = async (hand: string[]) => {
+    const wd = effectsMap.get('WD02-007')![0];
+    const me = { ...mkState({ signi: [WATCH, null, null] }), hand, lrig_trash: ['WD02-007#a'] } as PlayerState;
+    const them = mkState({ signi: [OPP_BANISH, null, null] });
+    const persist = createMemoryPersist({
+      room_id: 'room-1', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', setup_phase: null,
+      turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3, host_state: me, guest_state: them,
+      game_logs: [], updated_at: '2026-12-23T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+      host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+      first_player_id: HOST, pending_spell: null, pending_effect: null, winner_id: null, host_end_ack: false, guest_end_ack: false,
+      effect_stack: initStack(HOST, [{ id: 'wd', playerId: HOST, cardNum: 'WD02-007#a', effectId: wd.effectId, label: '背炎之陣', effect: wd }]),
+    } as unknown as BattleStateRow);
+    const { io } = createHeadlessIo(persist);
+    const row = () => persist.current()!;
+    const base = { cardMap: cm as Map<string, CardData>, effectsMap, userId: HOST, isHost: true, effectivePowers: new Map<string, number>() };
+    persist.commit(reduceBattle(row(), resolveStackStep(row(), base)!.action));
+    if (row().pending_effect) {
+      const bs = row();
+      const trigCtx = () => makeTrigCtx({ bs, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST });
+      const ctx = { bs, ...base, baseEffectsMap: effectsMap, cards: [...cardMap.values()], trigCtx,
+        collectBoardDiff: makeBoardDiffCollector({ bs, cardMap: cm, effectsMap, isHost: true, userId: HOST, trigCtx }), io } as never;
+      await makeEffectInteractionHandlers(ctx, { loading: false }).handleEffectInteraction(hand.slice(0, 3));
+    }
+    return row();
+  };
+  const r = await play([`${SIGNI_L1}#1`, `${SIGNI_L1}#2`, `${SIGNI_L1}#3`, `${SIGNI_L1}#4`]);
+  eq(r.host_state.hand.length, 1, '3枚捨てる');
+  ok(!r.host_state.field.signi.some(Boolean) && !r.guest_state.field.signi.some(Boolean), 'すべてのシグニをバニッシュ');
+  const st = r.effect_stack!;
+  eq(st.pendingTurn.map(e => e.effectId).join(), 'WXK11-054-E1,WXK11-054-E1,WXK11-054-E1', '🔴場を離れた能力元の「手札を１枚捨てたとき」が3回誘発しない');
+  eq(st.pendingOpp.map(e => e.effectId).join(), 'WX25-P1-081-E1', '相手のバニッシュ時【自】が同じ回に並ばない');
+  eq(st.orderTurnDone, false, '自分の分は好きな順番を選べる');
+  eq(confirmTurnOrder(st, st.pendingTurn.map(e => e.id)).queue.at(-1)?.effectId, 'WX25-P1-081-E1', 'ターンプレイヤーの分が先');
+  ok(!r.host_state.hand_discarded_just && !r.host_state.hand_discarded_just_boards, '🔴印が残る＝後でもう一度誘発する');
+  // 反転＝2枚しか無ければ何も起きず、誘発もしない。
+  const s = await play([`${SIGNI_L1}#1`, `${SIGNI_L1}#2`]);
+  ok(s.host_state.hand.length === 2 && !!s.host_state.field.signi[0] && !s.effect_stack?.queue.length && !s.effect_stack?.pendingTurn.length, '2枚では何も起きない');
+});
+
+// 🆕2026-12-23（公式FAQ `WXK09-038`・`WXK01-082`・`WXK02-080`・`WX24-P2-051`）＝「１枚捨てたとき」は枚数分・「１枚以上」は1回・《ターン１回》は1回。
+test('手札を捨てたとき：枚数分の誘発・「１枚以上」は1回・相手側の《ターン１回》は解決時に数える', () => withSavedCursor(() => {
+  const three = ['WD02-010', 'WD02-012', 'WD02-013'];
+  const own = (num: string, cards = three) => collectHandDiscardTriggers(trigCtx(HOST), cards, mkState({ signi: [num, null, null] }), HOST, false, mkState({}), GUEST).entries;
+  eq(own('WXK10-070').length, 3, '制限なし＝3回'); eq(own('WXK01-082').length, 2, '《ターン２回》＝2回');
+  eq(own('WXK03-064').length, 1, '《ターン１回》＝1回');
+  const blueArchive = [...cardMap.values()].filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('ブルアカ')).slice(0, 3).map(c => c.CardNum);
+  eq(own('WXDi-CP02-077', blueArchive).length, 1, '🔴「１枚以上捨てたとき」が枚数分誘発する');
+  // どの札の誘発を発動するか選べる（《ターン１回》は解決時に数える）
+  const pick = own('WX24-P2-051');
+  eq(pick.map(e => e.triggeringCardNum).join(), three.join(), '「そのカード」ごとに並ぶ'); ok(pick.every(e => e.usageOnResolve), '解決時に数える印');
+  // 相手側の《ターン１回》＝1回目の解決で記録し、2つ目は発動しない
+  const watcher = mkState({ signi: ['WD16-014', null, null] });
+  const opp = collectHandDiscardTriggers(trigCtx(HOST), three, mkState({}), HOST, false, watcher, GUEST).entries;
+  eq(opp.length, 1, '相手側も《ターン１回》＝1回');
+  const row = (g: PlayerState) => ({ room_id: 'r', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3,
+    host_state: mkState({}), guest_state: g, pending_effect: null, pending_spell: null, effect_stack: initStack(HOST, opp) }) as unknown as BattleStateRow;
+  const deps = { cardMap: new InstanceMap<CardData>(cardMap) as Map<string, CardData>, effectsMap, userId: HOST, isHost: true, effectivePowers: new Map<string, number>() };
+  const first = reduceBattle(row(watcher), resolveStackStep(row(watcher), deps)!.action) as { guest_state: PlayerState };
+  ok(first.guest_state.actions_done?.includes('WD16-014-E1'), '🔴相手側の《ターン１回》を記録しない＝何度でも誘発する');
+  eq(collectHandDiscardTriggers(trigCtx(HOST), three, mkState({}), HOST, false, first.guest_state, GUEST).entries.length, 0, '同じターンの2度目は誘発しない');
+  eq(resolveStackStep(row(first.guest_state), deps)!.action.type, 'SET_STACK', '先に積まれていた分も発動しない');
 }));
 
 // 公式FAQ WX14-012／WD02-007＝手札が足りなくても使える。足りなければ1枚も捨てず、以降は起きない。
@@ -108050,7 +108145,7 @@ asyncTest('O-602 スペルの使用手順＝対象はカットインの前・消
   eq(signi(c.row()), `${A},${B},-`, '打ち消されたスペルは解決しない');
   ok(stackIds(c.row()).includes('WXDi-P02-088-E1'), '🔴打ち消されたスペルで「使用したとき」が誘発しない（公式FAQ 05_09）');
   ok(!c.row().host_state.declared_spell_targets, '🔴打ち消されたスペルの宣言が残った');
-  // ④ 能力元が場に居なければ解決されない／居れば解決する。
+  // ④ 能力元が場を離れていても解決する（2026-12-23 ユーザー裁定＝公式英語FAQ v2 に揃える・RULES `R-106`／`R-109`）。
   const g4 = await declared('WX01-073');
   await g4.pass();
   const run = (gone: boolean) => {
@@ -108062,7 +108157,7 @@ asyncTest('O-602 スペルの使用手順＝対象はカットインの前・消
     return after.host_state.energy.length - bs.host_state.energy.length;
   };
   eq(run(false), 1, '場に居れば【エナチャージ１】');
-  eq(run(true), 0, '🔴場に居ないシグニの「使用したとき」が解決した');
+  eq(run(true), 1, '🔴誘発したあとに場を離れたシグニの「使用したとき」が解決しない');
 });
 test('O-602 効果で使うスペルも、使用待ちに積んだ時点で対象を選ぶ（カットインの窓が開く前）', () => withSavedCursor(() => {
   const A = 'WD01-017#a', B = 'WD01-017#b';

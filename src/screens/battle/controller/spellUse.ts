@@ -129,7 +129,7 @@ export function collectSpellUseTriggers(
       otherAfter = { ...otherAfter, actions_done: [...(otherAfter.actions_done ?? []), ...usedIdsSUOpp] };
     }
   }
-  return { entries: spellUseEntries.map(e => ({ ...e, requiresSourceOnField: true })), casterState: casterAfter, otherState: otherAfter };
+  return { entries: spellUseEntries, casterState: casterAfter, otherState: otherAfter };
 }
 
 /**
@@ -146,5 +146,5 @@ export function ensureSpellUseTriggers(c: PerformCtx): PerformCtx {
     c.bs[casterKey], c.bs[otherKey], ps.caster_id, casterIsHost ? c.bs.guest_id : c.bs.host_id);
   return { ...c, bs: { ...c.bs,
     [casterKey]: mark(c.bs[casterKey], r.usedIds), [otherKey]: mark(c.bs[otherKey], r.otherUsedIds),
-    pending_spell: { ...ps, use_triggers: r.entries.map(e => ({ ...e, requiresSourceOnField: true })) } } };
+    pending_spell: { ...ps, use_triggers: r.entries } } };
 }

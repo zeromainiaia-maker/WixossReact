@@ -10,7 +10,7 @@ import {costLogLines, quotedNames} from '../engine/movedNamesLog';
 import {LRIG_BARRIER_CARD, countBarrierTokens, addBarrierTokens, virusJustCount} from '../engine/execUtils';
 import {repeatPerVirus} from './battle/controller/justFlags';
 import {initStack, pushToStack, confirmTurnOrder, confirmOppOrder, isReadyToResolve} from '../engine/effectStack';
-import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, collectEffectSpellUseTriggers as pureCollectEffectSpellUseTriggers, collectDriveBecameTriggers as pureCollectDriveBecameTriggers, collectBeatBecameTriggers as pureCollectBeatBecameTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, type TrigCtx} from '../engine/triggerCollect';
+import { collectMarkedHandDiscardTriggers as pureCollectMarkedHandDiscardTriggers, collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectZoneMovedTriggers as pureCollectZoneMovedTriggers, collectEffectSpellUseTriggers as pureCollectEffectSpellUseTriggers, collectDriveBecameTriggers as pureCollectDriveBecameTriggers, collectBeatBecameTriggers as pureCollectBeatBecameTriggers, collectHandDiscardTriggers as pureCollectHandDiscardTriggers, type TrigCtx} from '../engine/triggerCollect';
 import { collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectRevealedFromHandTriggers as pureCollectRevealedFromHandTriggers, collectSelfRevealFromHandTriggers as pureCollectSelfRevealFromHandTriggers} from '../engine/triggerCollect';
 import {allAcceCards} from '../utils/acce';
 import {C, CardModal, HandCards, PlayerField} from '../components/BoardComponents';
@@ -621,7 +621,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
   // CPU対戦：effectスタック整列をCPUが自動確定
   useEffect(() => {
-    if (!isCpuBattle || !bs?.effect_stack || loading) return;
+    if (!isCpuBattle || !bs?.effect_stack || bs.pending_effect || loading) return;
     if (!ownCommitsArrived(bs)) return;   // 🆕2026-10-24＝自分の書き込みが手元に届くまで待つ（`loading` が下りた直後の古い盤面で二重に処理しない）
     const stack = bs.effect_stack;
     const cpuIsTurnPlayer = bs.active_user_id === CPU_PLAYER_ID;
@@ -639,7 +639,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     }, CPU_ACTION_DELAY);
     return () => clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, isCpuBattle, bs?.effect_stack]);
+  }, [loading, isCpuBattle, bs?.effect_stack, bs?.pending_effect]);
 
   // ── バトルに必要なカードだけを抽出（全1万枚+ を毎回スキャンしない） ────────────
   // 自分のデッキ + bs の全ゾーンにある CardNum を収集し、大本の cards から Map を作る。
@@ -1521,24 +1521,16 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         const selfReveal = revealedHJ.length > 0 ? pureCollectSelfRevealFromHandTriggers(mkTrigCtx(), localMy, user.id) : { entries: [], usedOncePerTurnIds: [] };
         entries.push(...selfReveal.entries);
         // ON_HAND_DISCARDED: 効果による手札捨て（コスト捨てはコスト支払い側で別途収集）
-        const { entries: hdEntries, usedLimitIds } = collectHandDiscardTriggers(
-          discardedHJ, localMy, user.id, false,
-          localIsHost ? bs.guest_state : bs.host_state, localIsHost ? bs.guest_id : bs.host_id,
-          // byOppEffect＝この手札捨てが「対戦相手の効果によるもの」か（triggerCondition.byOwnEffect の判定材料）。
-          // executor が捨てた側の state に立てる（自分の効果なら立たない）。
-          undefined, !!localMy.hand_discarded_just_by_opp, localMy.hand_discarded_just_cause_owner_id ?? undefined,
-          localMy.hand_discarded_just_cause_card_num ?? undefined);
-        entries.push(...hdEntries);
+        // ⚠効果の解決で捨てた分は解決の側（`boardDiffTriggers.ts`）が集めて印を消す＝ここに来るのはアタックのために捨てた分など。
+        const hd = pureCollectMarkedHandDiscardTriggers(mkTrigCtx(), localMy, user.id,
+          localIsHost ? bs.guest_state : bs.host_state, localIsHost ? bs.guest_id : bs.host_id);
+        entries.push(...hd.entries);
         const cleared: PlayerState = {
-          ...localMy,
+          ...hd.st,
           hand_revealed_just: null,
           hand_revealed_just_source_card_num: null,
-          hand_discarded_just: null,
-          hand_discarded_just_by_opp: null,
-          hand_discarded_just_cause_owner_id: null,
-          hand_discarded_just_cause_card_num: null,
-          actions_done: usedLimitIds.length + selfReveal.usedOncePerTurnIds.length > 0
-            ? [...(localMy.actions_done ?? []), ...usedLimitIds, ...selfReveal.usedOncePerTurnIds] : localMy.actions_done,
+          actions_done: selfReveal.usedOncePerTurnIds.length > 0
+            ? [...(hd.st.actions_done ?? []), ...selfReveal.usedOncePerTurnIds] : hd.st.actions_done,
         };
         const states: Partial<Record<PlayerStateKey, PlayerState>> = { [stateKey]: cleared };
         // 🆕2026-10-21＝CPU(guest)が手札から公開したカード自身の【自】（ON_REVEALED_FROM_HAND）＋場の ON_SELF_REVEAL_FROM_HAND。
@@ -1553,19 +1545,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         }
         // CPU戦: CPU(guest)が捨てた手札 → CPU自身の self/any 効果 + 人間(host)の 'any' 効果を収集し、guest フラグをクリア
         if (cpuDiscardedHJ.length > 0) {
-          const { entries: cpuHd, usedLimitIds: cpuUsed } = collectHandDiscardTriggers(
-            cpuDiscardedHJ, bs.guest_state, CPU_PLAYER_ID, false, bs.host_state, bs.host_id,
-            undefined, !!bs.guest_state.hand_discarded_just_by_opp, bs.guest_state.hand_discarded_just_cause_owner_id ?? undefined,
-            bs.guest_state.hand_discarded_just_cause_card_num ?? undefined);
-          entries.push(...cpuHd);
-          states.guest_state = {
-            ...(states.guest_state ?? bs.guest_state),
-            hand_discarded_just: null,
-            hand_discarded_just_by_opp: null,
-            hand_discarded_just_cause_owner_id: null,
-            hand_discarded_just_cause_card_num: null,
-            actions_done: cpuUsed.length > 0 ? [...(bs.guest_state.actions_done ?? []), ...cpuUsed] : bs.guest_state.actions_done,
-          };
+          const cpuHd = pureCollectMarkedHandDiscardTriggers(mkTrigCtx(), states.guest_state ?? bs.guest_state, CPU_PLAYER_ID, bs.host_state, bs.host_id);
+          entries.push(...cpuHd.entries);
+          states.guest_state = cpuHd.st;
         }
         let newStack: EffectStack | undefined;
         if (entries.length > 0) {

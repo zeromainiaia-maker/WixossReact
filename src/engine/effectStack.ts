@@ -70,7 +70,7 @@ function reorder(entries: StackEntry[], orderedIds: string[]): StackEntry[] {
 export function shiftQueue(stack: EffectStack): { entry: StackEntry | null; newStack: EffectStack } {
   if (stack.queue.length === 0) return { entry: null, newStack: stack };
   const [entry, ...queue] = stack.queue;
-  return { entry, newStack: { ...stack, queue } };
+  return { entry, newStack: { ...stack, queue, gathering: undefined } };
 }
 
 /** 整列が完了してキューが準備済みかどうか */
@@ -92,6 +92,12 @@ export function isStackDone(stack: EffectStack): boolean {
  */
 export function pushToStack(stack: EffectStack, entriesIn: StackEntry[]): EffectStack {
   const entries = entriesIn.filter(e => turnGateOk(e, stack.turnPlayerId));
+  // 🔴2026-12-23（`WD02-007`）＝**空になったスタックへ足すのは新しい回**＝同時に誘発した【自】の順番は持ち主が選ぶ（公式英語FAQ v2）。
+  //   旧＝選択を挟んだ効果（空のスタックが残る）の後だけ、整列なしでキューに直結していた。
+  if (entries.length > 0 && (stack.gathering || isStackDone(stack))) {
+    const waiting = stack.gathering ? [...stack.pendingTurn, ...stack.pendingOpp] : [];
+    return { ...stack, ...initStack(stack.turnPlayerId, [...waiting, ...entries]), gathering: true };
+  }
   const addTurn = entries.filter(e => e.playerId === stack.turnPlayerId);
   const addOpp  = entries.filter(e => e.playerId !== stack.turnPlayerId);
 

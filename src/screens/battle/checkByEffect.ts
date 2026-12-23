@@ -17,3 +17,17 @@ export function effectCheckDestination(my: Pick<PlayerState, 'check_by_effect' |
   if (!mark || mark.cardNum !== cardNum || my.field.check !== cardNum) return null;
   return mark.cardOwner === 'opponent' ? 'owner_trash' : 'energy';
 }
+
+/**
+ * 🆕2026-12-23＝チェックゾーンが空いたら、待たせていたカード（`check_by_effect_waiting`）を1枚繰り上げる。
+ * ⚠同時クラッシュの残り（`pending_crashed_cards`）が先＝混ぜると、効果で置いた札がクラッシュとして扱われる。
+ */
+export function promoteWaitingCheck(st: PlayerState): PlayerState {
+  if (st.field.check || (st.pending_crashed_cards?.length ?? 0) > 0) return st;
+  const rest = st.field.check_rest ?? [];
+  const waiting = (st.check_by_effect_waiting ?? []).filter(w => rest.includes(w.cardNum));
+  if (waiting.length === 0) return st;
+  const [next, ...others] = waiting;
+  return { ...st, check_by_effect: next, check_by_effect_waiting: others.length > 0 ? others : undefined,
+    field: { ...st.field, check: next.cardNum, check_rest: rest.filter(n => n !== next.cardNum) } };
+}

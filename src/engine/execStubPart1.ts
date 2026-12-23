@@ -11,7 +11,7 @@ import type {
   CardEffect, EffectAction, EffectTarget, StubAction, BanishAction, TrashAction, SequenceAction, AddToHandAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
 import {
-  done, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState,
+  done, handDiscardedMark, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState,
   removeFromField, removeAllFieldSigni, fieldCandidates, kwCtxFor, selectOrInteract, shuffle, getCardNum, cardOf, matchesFilter,
   createTokenInstanceId, resolveTokenBase, banishDestination, banishRedirectOpts,
   resolveCountRef,
@@ -1399,7 +1399,7 @@ export function execStubPart1(
       ...ctx.otherState,
       hand: oppHandTD.filter(cn => !discardTD.includes(cn)),
       trash: [...ctx.otherState.trash, ...discardTD],
-      hand_discarded_just: [...(ctx.otherState.hand_discarded_just ?? []), ...discardTD],
+      ...handDiscardedMark(ctx.otherState, ctx.ownerState, discardTD),
       // otherState 側＝その相手から見れば「対戦相手の効果によって」（byOwnEffect の否定材料）
       hand_discarded_just_by_opp: discardTD.length > 0 ? true : ctx.otherState.hand_discarded_just_by_opp,
     };
