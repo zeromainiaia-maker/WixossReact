@@ -98372,7 +98372,7 @@ test('デッキフォーマット: 説明画面の例外カードが判定と一
   // 並び（2026-12-23 ユーザー指定）
   const order = nums('key', 'key-reprint').join();
   for (const seq of ['WD01-003,WD01-004,WX06-008,WX06-009,WD09-004', 'WDK01-009,WD02-003,WD02-004', 'WX17-017,WD03-003,WD03-004,WX02-011,WX02-012,WX04-013,WX04-014',
-    'WD20-007,WD04-003,WD04-004,WX04-018,WX04-019', 'WD05-003,WD05-004,WD08-003,WD08-004,WD11-004,WX13-022,WX13-024']) ok(order.includes(seq), `🔴採録カードの並び（${seq}）`);
+    'WD20-007,WD04-003,WD04-004,WX04-018,WX04-019,WD12-004', 'WD05-003,WD05-004,WD08-003,WD08-004,WD11-004,WX13-022,WX13-024']) ok(order.includes(seq), `🔴採録カードの並び（${seq}）`);
   eq(new Set(nums('key', 'key-reprint')).size, 87, '🔴採録カードが重複している');
   ok(nums('key', 'key-reprint').every(n => !(names.get(n)!.Type === 'ルリグ' && Number(names.get(n)!.Level) === 0)), '🔴レベル０のルリグを載せた');
   eq(nums('key', 'key-reprint').length, 87, '再録カードの表示枚数（一覧64＋SP などのルリグ23）');
