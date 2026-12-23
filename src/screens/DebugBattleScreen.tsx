@@ -199,7 +199,7 @@ export default function DebugBattleScreen({ user, decks, cards, variantCards, fo
           </button>
         ))}
       </div>
-      {selectedDeckName && <p style={{ margin: '8px 16px 0', fontSize: 12, color: '#888' }}>選択中：<span style={{ color }}>{selectedDeckName}</span></p>}
+      {selectedDeckName && <p style={{ margin: '8px 16px 0', fontSize: 12, color: '#888', overflowWrap: 'anywhere' }}>選択中：<span style={{ color }}>{selectedDeckName}</span></p>}
       {/* オンライン対戦と同じデッキ選択（`deck/PlayerDeckPicker.tsx`）。1P・2P・タブで開いているフォルダは持ち越さない（key）。 */}
       <PlayerDeckPicker key={`${step}-${tab}`} decks={tab === 'cpu' ? playableCpu : playable} kind={tab} cardMap={cardMap} variantMap={variantMap} variantNumIndex={variantNumIndex}
         folderThumbnails={folderThumbnails} selectedId={selected ?? ''} onSelect={setSelected} myUserId={user.id} accent={color}

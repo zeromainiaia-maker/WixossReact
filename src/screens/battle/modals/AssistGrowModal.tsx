@@ -7,7 +7,8 @@ import type { CardData } from '../../../types';
 import { collectGrowCostReductions } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
 import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna, removeNColorFromCost } from '../costs';
-import { assistGrowUnderLrigSubAvailable } from '../assistGrow';
+import { CostCardPicker } from './CostCardPicker';
+import { assistGrowUnderLrigSubAvailable, assistGrowUnderLrigSubCandidates } from '../assistGrow';
 import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
@@ -29,7 +30,7 @@ interface AssistGrowModalProps {
   setSelectedAssistGrowCost: Dispatch<SetStateAction<Set<number>>>;
   getAssistGrowCandidates: (side: 'l' | 'r') => CardData[];
   /** 🆕2026-11-28（`O-548`）＝`useUnderSub`＝《無×1》をルリグの下のカード1枚で払う（`WX26-P2-049`）。 */
-  executeAssistGrow: (card: CardData, side: 'l' | 'r', costIndices: Set<number>, useUnderSub?: boolean) => void;
+  executeAssistGrow: (card: CardData, side: 'l' | 'r', costIndices: Set<number>, useUnderSub?: boolean, underSubPick?: string) => void;
 }
 
 export function AssistGrowModal(p: AssistGrowModalProps) {
@@ -37,17 +38,18 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
   const { showAssistGrowModal, setShowAssistGrowModal, pendingAssistGrowCard, setPendingAssistGrowCard, pendingAssistSide, setPendingAssistSide, selectedAssistGrowCost, setSelectedAssistGrowCost, getAssistGrowCandidates, executeAssistGrow } = p;
   // 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-049`）＝《無×1》をルリグの下のカード1枚で払うか。
   const [useUnderSub, setUseUnderSub] = useState(false);
+  const [underSubPicks, setUnderSubPicks] = useState<string[]>([]);
   const close = () => {
     setShowAssistGrowModal(false);
     setPendingAssistGrowCard(null);
     setPendingAssistSide(null);
     setSelectedAssistGrowCost(new Set());
-    setUseUnderSub(false);
+    setUseUnderSub(false); setUnderSubPicks([]);
   };
   const back = () => {
     setPendingAssistGrowCard(null);
     setSelectedAssistGrowCost(new Set());
-    setUseUnderSub(false);
+    setUseUnderSub(false); setUnderSubPicks([]);
   };
   return (
     <>
@@ -79,7 +81,7 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                         onClick={() => {
                           if (!canAfford) return;
                           if (energyTotal === 0) { executeAssistGrow(card, pendingAssistSide, new Set()); }
-                          else { setPendingAssistGrowCard(card); setSelectedAssistGrowCost(new Set()); setUseUnderSub(false); }
+                          else { setPendingAssistGrowCard(card); setSelectedAssistGrowCost(new Set()); setUseUnderSub(false); setUnderSubPicks([]); }
                         }}
                         disabled={loading || !canAfford}
                         style={{ display: 'flex', alignItems: 'center', gap: 10,
@@ -117,7 +119,10 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                 const growCost = underSubOk && useUnderSub ? removeNColorFromCost(growCostBase, '無', 1) : growCostBase;
                 const energyTotal = parseGrowCost(growCost).reduce((s, c) => s + c.count, 0);
                 const selectedNums = [...selectedAssistGrowCost].map(i => myEnergyPayPool[i].cardNum);
-                const canAfford = energyTotal === 0
+                const underSubCands = underSubOk && useUnderSub ? assistGrowUnderLrigSubCandidates(my) : [];
+                const underSubNeedSelect = underSubCands.length > 1;
+                const canAfford = underSubNeedSelect && underSubPicks.length !== 1 ? false
+                  : energyTotal === 0
                   ? true
                   : isEnergyPaymentSelectionValid({
                       ...payerAffordFields(myArtsPayerCtx, my),
@@ -135,6 +140,10 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                           backgroundColor: useUnderSub ? PICK_TINT.pick : 'transparent' }}>
                         {useUnderSub ? '✓ ' : ''}《無×1》の代わりにルリグの下のカード1枚をルリグトラッシュに置く
                       </button>
+                    )}
+                    {underSubNeedSelect && (
+                      <CostCardPicker label="ルリグトラッシュに置くカードを選択" candidates={underSubCands} count={1}
+                        cardMap={battleCardMap} testIdPrefix="assistgrow-under" value={underSubPicks} onChange={setUnderSubPicks} />
                     )}
                     {energyTotal > 0 && (
                       <>
@@ -163,7 +172,7 @@ export function AssistGrowModal(p: AssistGrowModalProps) {
                     )}
                     <div style={MODAL_BUTTONS}>
                       <CancelButton onClick={back} loading={loading} label="戻る" />
-                      <button data-testid="assistgrow-submit" onClick={() => executeAssistGrow(card, side, selectedAssistGrowCost, underSubOk && useUnderSub)} disabled={loading || !canAfford}
+                      <button data-testid="assistgrow-submit" onClick={() => executeAssistGrow(card, side, selectedAssistGrowCost, underSubOk && useUnderSub, underSubPicks[0])} disabled={loading || !canAfford}
                         style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                           backgroundColor: confirmColor(!loading && canAfford),
                           color: C.text, fontSize: 14, fontWeight: 'bold', cursor: (loading || !canAfford) ? 'default' : 'pointer' }}>

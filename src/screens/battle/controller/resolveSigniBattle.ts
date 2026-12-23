@@ -21,7 +21,7 @@ import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectAnyZoneTrashSelfTriggers as pureCollectAnyZoneTrashSelfTriggers, collectTrashTriggers as pureCollectTrashTriggers, collectBanishTriggers as pureCollectBanishTriggers, collectLeaveFieldTriggers as pureCollectLeaveFieldTriggers, collectCharmToTrashTriggers as pureCollectCharmToTrashTriggers, collectAcceToTrashTriggers as pureCollectAcceToTrashTriggers, collectAttackEndTriggers as pureCollectAttackEndTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, collectSigniCrashTotalTriggers as pureCollectSigniCrashTotalTriggers, battleBanisherMatchesTrigger} from '../../../engine/triggerCollect';
 import {detectLeftFieldSigni, detectLeftFieldSigniToTrash, countCharmsToTrash} from '../../../engine/boardDiff';
 import {hasApplicableLancer, hasBanishResist, underSigniPrintedPowers} from '../../../utils/keywords';
-import {acceCardsAt, cloneAcceSlots, hasAcceAt} from '../../../utils/acce';
+import {acceCardsAt, cloneAcceSlots} from '../../../utils/acce';
 import { type DamageSourceContext } from '../damagePrevention';
 import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
 import {selectMandatoryAttackerBanishSubstitute} from '../attackerBanishSubstitute';
@@ -523,14 +523,15 @@ export async function resolvePendingSigniBattleFor(
           // victim = opTopCardNum（バトル防御シグニ）。防御側に身代わりがあれば対話（人間）/ヒューリスティック（CPU）で適用。
           // option=sacrifice: 別シグニを代わりにバニッシュ / option=pay_cost: コストを払って victim を残す。
           let f3SacrificeNum: string | null = null;
-          let f3PayCost: { sourceNum: string; costType: 'discardSpell' | 'trashStackSpell' | 'lifeCrash'; amount: number } | null = null;
+          let f3PayCost: { sourceNum: string; costType: 'discardSpell' | 'trashStackSpell' | 'lifeCrash'; amount: number; cardNums?: string[] } | null = null;
           // 🆕§5.3 `O-58` 段2（2026-09-02）＝victim に付いている札を対価にする任意置換（選択されたときだけ立つ）。
           const f3Attached: { charm: { charmNum: string; zoneIndex: number } | null;
-            acce: { acceNum: string; zoneIndex: number } | null } = { charm: null, acce: null };
+            acce: { acceNum: string; zoneIndex: number } | null; trashAcce: { acceNum: string } | null; selfDown: boolean } = { charm: null, acce: null, trashAcce: null, selfDown: false };
           // 🆕§5.3 `O-531`＝下からカードN枚をトラッシュして回避（任意版の決定。適用は下の `riseSub` 分岐が1本で行う）。
           //   ⚠`f3Attached` と同じく**オブジェクト**で持つ＝`let x = null` だと閉包内の代入を TS が追えず
           //     後段で `never` に狭まる（実際にコンパイルエラーになった）。
-          const f3Under: { pick: { zoneIndex: number; count: number; underZoneIndex?: number } | null } = { pick: null };
+          const f3DownUnder: { pick: { zoneIndex: number; underNum: string; energyNum: string } | null } = { pick: null };
+          const f3Under: { pick: { zoneIndex: number; count: number; underZoneIndex?: number; cardNums?: string[] } | null } = { pick: null };
           {
             const f3Decision = opS.banish_substitute_choice;
             const f3DecidedForVictim = !!f3Decision && f3Decision.victimNum === opTopCardNum;
@@ -538,8 +539,11 @@ export async function resolvePendingSigniBattleFor(
               if (o.kind === 'sacrifice') f3SacrificeNum = o.sacrificeNum;
               else if (o.kind === 'trash_charm') f3Attached.charm = { charmNum: o.charmNum, zoneIndex: o.zoneIndex };
               else if (o.kind === 'exile_acce') f3Attached.acce = { acceNum: o.acceNum, zoneIndex: o.zoneIndex };
-              else if (o.kind === 'trash_under') f3Under.pick = { zoneIndex: o.zoneIndex, count: o.count, ...(o.underZoneIndex !== undefined ? { underZoneIndex: o.underZoneIndex } : {}) };
-              else f3PayCost = { sourceNum: o.sourceNum, costType: o.costType, amount: o.amount };
+              else if (o.kind === 'trash_under') f3Under.pick = o;
+              else if (o.kind === 'trash_acce') f3Attached.trashAcce = { acceNum: o.acceNum };
+              else if (o.kind === 'self_down') f3Attached.selfDown = true;
+              else if (o.kind === 'down_under_energy') f3DownUnder.pick = o;
+              else f3PayCost = { sourceNum: o.sourceNum, costType: o.costType, amount: o.amount, cardNums: o.cardNums };
             };
             if (!f3DecidedForVictim) {
               if (opS.pending_banish_substitute) {
@@ -549,7 +553,9 @@ export async function resolvePendingSigniBattleFor(
               const f3Opts = opTopCardNum
                 ? collectBanishSubstitutes(opS, myS, false, battleCardMap, effectsMap, opTopCardNum)
                 : [];
-              if (f3Opts.length > 0) {
+              if (f3Opts.length === 1 && f3Opts[0].kind === 'trash_under' && f3Opts[0].mandatory) {
+                applyOption(f3Opts[0]);   // 強制で選び方も1通り＝聞かない
+              } else if (f3Opts.length > 0) {
                 if (defenderId === CPU_PLAYER_ID) {
                   // CPU ヒューリスティック: コスト払い型を優先（victim を残せて損失が小さい）。
                   // 犠牲型は「犠牲シグニのパワー <= victim」のときだけ使う（弱いものを守る自己犠牲は見送り）。
@@ -559,7 +565,7 @@ export async function resolvePendingSigniBattleFor(
                   //   ⚠アクセ除外は victim がダウンするので、チャームより後ろに置く。
                   // 🆕§5.3 `O-531`＝下のカードN枚で回避できるなら最優先（victim も他のシグニも失わない）。
                   const attached = f3Opts.find(o => o.kind === 'trash_under')
-                    ?? f3Opts.find(o => o.kind === 'trash_charm') ?? f3Opts.find(o => o.kind === 'exile_acce');
+                    ?? f3Opts.find(o => o.kind === 'trash_charm') ?? f3Opts.find(o => o.kind === 'trash_acce') ?? f3Opts.find(o => o.kind === 'self_down') ?? f3Opts.find(o => o.kind === 'exile_acce') ?? f3Opts.find(o => o.kind === 'down_under_energy');
                   const pay = attached
                     ?? f3Opts.find(o => o.kind === 'pay_cost' && o.costType !== 'lifeCrash')
                     ?? f3Opts.find(o => o.kind === 'pay_cost');
@@ -584,26 +590,10 @@ export async function resolvePendingSigniBattleFor(
           // ⚠`f3TrashUnder` も「置換が成立した」側に数える＝バニッシュ防止（`banishPreventLoseAbility`）を
           //   二重に消費させないため。**適用そのものは下の `riseSub` 分岐**（強制版と同じ1本）。
           const f3SubstituteApplied = f3SacrificeNum != null || f3PayCost != null
-            || f3Attached.charm != null || f3Attached.acce != null || f3Under.pick != null;
+            || f3Attached.charm != null || f3Attached.acce != null || f3Attached.trashAcce != null || f3Attached.selfDown || f3Under.pick != null || f3DownUnder.pick != null;
 
-          // BATTLE_LEAVE_REPLACE_WITH_DOWN: アップ状態のシグニはバニッシュ代わりにダウン（任意→自動適用）
-          const opSigniWasUp = !(opS.field.signi_down?.[opZoneIndex] === true);
-          const leaveReplaceDown = opSigniWasUp && (effectsMap.get(opTopCardNum ?? '') ?? []).some(eff =>
-            eff.effectType === 'CONTINUOUS' &&
-            (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
-            (eff.action as import('../../../types/effects').StubAction).id === 'BATTLE_LEAVE_REPLACE_WITH_DOWN',
-          );
-          // BATTLE_LEAVE_REPLACE_DOWN_TRASH_UNDER_ENERGY (WXDi-P06-034): バニッシュ代わりに
-          // アップ状態のこのシグニをダウンし、下から1枚＋エナから1枚をトラッシュして場に残る（払えるなら自動適用）。
-          const leaveReplaceDownTUE = opSigniWasUp &&
-            (opS.field.signi[opZoneIndex]?.length ?? 0) >= 2 &&   // 下にカードが1枚以上
-            opS.energy.length >= 1 &&
-            (effectsMap.get(opTopCardNum ?? '') ?? []).some(eff =>
-              eff.effectType === 'CONTINUOUS' &&
-              (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
-              (eff.action as import('../../../types/effects').StubAction).id === 'BATTLE_LEAVE_REPLACE_DOWN_TRASH_UNDER_ENERGY' &&
-              checkActiveCondition(acAll(eff)!, opS, myS, false, battleCardMap, opTopCardNum ?? ''),
-            );
+          // 「代わりにこのシグニをダウンしてもよい」（`WXDi-CP02-TK01A-E2`）＝選ばれたときだけ（2026-12-24・旧＝確認なしで自動）。
+          const leaveReplaceDown = f3Attached.selfDown;
           // §3タスク6 D: バニッシュ防止＋能力喪失（WX13-031/WX16-001/WXK04-068）。守れる source instance（無ければ null）。
           const banishPreventLoseAbilitySrc = (!f3SubstituteApplied && opTopCardNum)
             ? collectBanishPreventShield(opS, myS, false, battleCardMap, effectsMap, opTopCardNum)
@@ -639,8 +629,8 @@ export async function resolvePendingSigniBattleFor(
             appendBattleLogs([`身代わり：${opCardName}の代わりに${battleCardMap.get(f3SacrificeNum)?.CardName ?? f3SacrificeNum}をバニッシュ`]);
           } else if (f3SubstituteApplied && f3PayCost) {
             // コスト払い型: victim は場に残り、誰もバニッシュされない（コストを支払う）
-            const pc = f3PayCost as { sourceNum: string; costType: 'discardSpell' | 'trashStackSpell' | 'lifeCrash'; amount: number };
-            const isSpellCard = (n: string) => cardOf(battleCardMap, n)?.Type === 'スペル';
+            const pc = f3PayCost as { sourceNum: string; costType: 'discardSpell' | 'trashStackSpell' | 'lifeCrash'; amount: number; cardNums?: string[] };
+            const isSpellCard = (n: string) => cardOf(battleCardMap, n)?.Type === 'スペル' && (!pc.cardNums || pc.cardNums.includes(n));
             if (pc.costType === 'lifeCrash') {
               // §3タスク6 D（WX14-026）: 自分のライフクロスを割ってバニッシュを回避。
               // 置換効果であってコストではないので、クラッシュが別の置換/無効化に阻まれても victim は場に残る。
@@ -673,52 +663,34 @@ export async function resolvePendingSigniBattleFor(
               newOpState = { ...opS, trash: [...opS.trash, ...trashed], field: { ...opS.field, signi: f3Signi }, banish_substitute_choice: undefined, pending_banish_substitute: undefined };
               appendBattleLogs([`身代わり：${battleCardMap.get(pc.sourceNum)?.CardName ?? pc.sourceNum}の下からスペル${trashed.length}枚（${quotedNames(trashed, battleCardMap)}）をトラッシュして${opCardName}のバニッシュを回避`]);
             }
+          } else if (f3DownUnder.pick) {
+            // `WXDi-P06-034`＝選んだ「下のカード」と「エナのカード」をトラッシュに置き、ダウンして場に残る。
+            const { underNum, energyNum } = f3DownUnder.pick;
+            newOpDown[opZoneIndex] = true;
+            const signiDUE = [...opS.field.signi] as (string[] | null)[];
+            signiDUE[opZoneIndex] = (signiDUE[opZoneIndex] ?? []).filter(n => n !== underNum);
+            newOpState = {
+              ...opS, energy: opS.energy.filter(n => n !== energyNum), trash: [...opS.trash, underNum, energyNum],
+              field: { ...opS.field, signi: signiDUE, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce },
+              banish_substitute_choice: undefined, pending_banish_substitute: undefined,
+            };
+            appendBattleLogs([`${opCardName}（バニッシュ代替）ダウン＋下1枚＋エナ1枚（${quotedNames([underNum, energyNum], battleCardMap)}）をトラッシュに置いて場に残る`]);
           } else if (leaveReplaceDown) {
             newOpDown[opZoneIndex] = true;
-            newOpFrozen[opZoneIndex] = false;
             const newOpSigniLRD = [...opS.field.signi] as (string[] | null)[];
             newOpState = { ...opS, field: { ...opS.field, signi: newOpSigniLRD, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce } };
             appendBattleLogs([`${opCardName}（場離れ→ダウン代替）バニッシュ回避してダウン`]);
-          } else if (leaveReplaceDownTUE) {
-            newOpDown[opZoneIndex] = true;
-            newOpFrozen[opZoneIndex] = false;
-            const stackTUE = opS.field.signi[opZoneIndex] ?? [];
-            const trashedUnderTUE = stackTUE[0];          // 下から1枚（最下のカード）
-            const remainingStackTUE = stackTUE.slice(1);  // 残り（トップシグニを含む）
-            const trashedEnergyTUE = opS.energy[0];       // エナから1枚（自動・先頭）
-            const newOpSigniTUE = [...opS.field.signi] as (string[] | null)[];
-            newOpSigniTUE[opZoneIndex] = remainingStackTUE;
-            newOpState = {
-              ...opS,
-              energy: opS.energy.slice(1),
-              trash: [...opS.trash, trashedUnderTUE, trashedEnergyTUE],
-              field: { ...opS.field, signi: newOpSigniTUE, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce },
-            };
-            appendBattleLogs([`${opCardName}（バニッシュ代替）ダウン＋下1枚＋エナ1枚（${quotedNames([trashedUnderTUE, trashedEnergyTUE].filter(Boolean), battleCardMap)}）をトラッシュしてバニッシュ回避`]);
           } else if (opTopCardNum && banishPreventLoseAbilitySrc) {
             // §3タスク6 D: BATTLE_BANISH_PREVENT_LOSE_ABILITY（WX13-031/WX16-001/WXK04-068）
             // ＝victim はバニッシュされず場に残り、source（＝守った能力の持ち主）はターン終了時までこの能力を失う。
             //   abilities_removed（instance 単位）で同ターン再発動を封じる（powered by ターン境界の abilities_removed リセット）。
             // 🆕2026-12-04＝失うのは**その能力1つ**（旧＝`abilities_removed`＝全能力）。
-            newOpFrozen[opZoneIndex] = false;
             const newOpSigniBP = [...opS.field.signi] as (string[] | null)[];
             newOpState = { ...consumeBanishPreventShield(opS, banishPreventLoseAbilitySrc), field: { ...opS.field, signi: newOpSigniBP, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce } };
             appendBattleLogs([`${opCardName}（バニッシュ置換）バニッシュされず、${battleCardMap.get(banishPreventLoseAbilitySrc.src)?.CardName ?? banishPreventLoseAbilitySrc.src}はターン終了時までこの能力を失う`]);
           } else {
-          // COOKING_BANISH_SUBSTITUTE: 調理シグニにアクセがある場合、アクセをトラッシュしてバニッシュ回避
-          // （防御側から見て相手ターンのみ＝アタックは常にアタッカーのターンなので常に該当）
-          const opTopCardClass = opTopCardNum ? (battleCardMap.get(opTopCardNum)?.CardClass ?? '') : '';
-          const cookingBanishSub = opTopCardClass.includes('調理') &&
-            hasAcceAt(opS.field, opZoneIndex) &&
-            fieldSigniStacks(opS).some(stack => {
-              const top = stack?.at(-1);
-              return top && (effectsMap.get(top) ?? []).some(eff =>
-                eff.effectType === 'CONTINUOUS' &&
-                (eff.action as import('../../../types/effects').StubAction).type === 'STUB' &&
-                (eff.action as import('../../../types/effects').StubAction).id === 'COOKING_BANISH_SUBSTITUTE' &&
-                checkActiveCondition(acAll(eff)!, opS, myS, false, battleCardMap, top),
-              );
-            });
+          // COOKING_BANISH_SUBSTITUTE（`WX17-048-E1`）＝選ばれたときだけ（2026-12-24・旧＝確認なしで先頭のアクセ）。
+          const cookingBanishSub = f3Attached.trashAcce != null;
           // 🆕§5.3 `O-58` 段2（2026-09-02）＝CHARM_PROTECTION は**任意**（原文「〜置いてもよい」）なので
           //   `collectBanishSubstitutes` の選択肢へ移した。ここは**選ばれたときだけ**適用する。
           //   🔴旧はこの ladder が無条件で自動適用しており、「チャームを残してバニッシュを受ける」という
@@ -727,15 +699,13 @@ export async function resolvePendingSigniBattleFor(
           if (charmShieldBattle) {
             const charmTrashCS = f3Attached.charm!.charmNum;
             newOpCharms[opZoneIndex] = null;
-            newOpFrozen[opZoneIndex] = false;
             const newOpSigniCS = [...opS.field.signi] as (string[] | null)[];
             newOpState = { ...opS, trash: [...opS.trash, charmTrashCS], field: { ...opS.field, signi: newOpSigniCS, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce } };
             appendBattleLogs([`${opCardName}（チャーム盾）【チャーム】をトラッシュしてバニッシュ回避`]);
           } else if (cookingBanishSub) {
-            const acceTrash = newOpAcce[opZoneIndex]![0];
-            const remaining = newOpAcce[opZoneIndex]!.slice(1);
+            const acceTrash = f3Attached.trashAcce!.acceNum;
+            const remaining = (newOpAcce[opZoneIndex] ?? []).filter(cn => cn !== acceTrash);
             newOpAcce[opZoneIndex] = remaining.length > 0 ? remaining : null;
-            newOpFrozen[opZoneIndex] = false;
             const newOpSigniCBS = [...opS.field.signi] as (string[] | null)[];
             newOpState = { ...opS, trash: [...opS.trash, acceTrash], field: { ...opS.field, signi: newOpSigniCBS, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce } };
             appendBattleLogs([`${opCardName}（調理バニッシュ代替）アクセをトラッシュしてバニッシュ回避`]);
@@ -745,7 +715,6 @@ export async function resolvePendingSigniBattleFor(
             const remaining = (newOpAcce[opZoneIndex] ?? []).filter(cn => cn !== exiledAcce);
             newOpAcce[opZoneIndex] = remaining.length > 0 ? remaining : null;
             newOpDown[opZoneIndex] = true;
-            newOpFrozen[opZoneIndex] = false;
             const newOpSigniABS = [...opS.field.signi] as (string[] | null)[];
             // 🔴**2026-09-02（索引B 第1巡・§5.3 `O-58` 障害③）＝ここは `trash` へ置いていた。**
             //   原文（`WXDi-P09-TK03A`）は「代わりにこれを**ゲームから除外**してもよい」で、
@@ -763,7 +732,6 @@ export async function resolvePendingSigniBattleFor(
               eff.effectType === 'CONTINUOUS' && eff.action.type === 'STUB' && eff.action.id === 'ACCE_BANISH_SELF_TRASH'))!;
             const remaining = newOpAcce[opZoneIndex]!.filter(cn => cn !== trashedAcce);
             newOpAcce[opZoneIndex] = remaining.length > 0 ? remaining : null;
-            newOpFrozen[opZoneIndex] = false;
             const newOpSigniABT = [...opS.field.signi] as (string[] | null)[];
             newOpState = { ...opS, trash: [...opS.trash, trashedAcce], field: { ...opS.field, signi: newOpSigniABT, signi_down: newOpDown, signi_frozen: newOpFrozen, signi_charms: newOpCharms, signi_acce: newOpAcce } };
             appendBattleLogs([`${opCardName}（アクセ代替バニッシュ）アクセをトラッシュしてバニッシュ回避`]);
@@ -861,6 +829,7 @@ export async function resolvePendingSigniBattleFor(
           //   任意版は上の身代わり funnel（`f3TrashUnder`）で選ばれたときだけ適用する。
           const riseSubCount = (f3Under.pick && f3Under.pick.zoneIndex === opZoneIndex)
             ? f3Under.pick.count : (mandatoryRiseSub?.count ?? 0);
+          const riseSubCards = f3Under.pick?.zoneIndex === opZoneIndex ? f3Under.pick.cardNums : undefined;
           // 🆕2026-11-27（`O-548`・`WX26-P2-057-E1`）＝下を捨てるのが**宣言者（別のシグニ）**のことがある。
           const riseSubZone = (f3Under.pick && f3Under.pick.zoneIndex === opZoneIndex && f3Under.pick.underZoneIndex !== undefined)
             ? f3Under.pick.underZoneIndex : opZoneIndex;
@@ -869,9 +838,9 @@ export async function resolvePendingSigniBattleFor(
           if (riseSubApplied) {
             // バニッシュ代替: スタックの下から `riseSubCount` 枚だけトラッシュし、シグニは場に残る。
             // ⚠**残りの下のカードは動かさない**（旧はトップ1枚だけ残して中間のカードを消していた）。
-            const bottomCards = riseSubStack.slice(0, riseSubCount);
+            const bottomCards = riseSubCards ?? riseSubStack.slice(0, riseSubCount);
             const newOpSigniRiseSub = [...newOpSigni] as (string[] | null)[];
-            newOpSigniRiseSub[riseSubZone] = riseSubStack.slice(riseSubCount);
+            newOpSigniRiseSub[riseSubZone] = riseSubStack.filter(n => !bottomCards.includes(n));
             // ⚠宣言者が別のシグニなら victim のスタックはそのまま戻す（上で null にしてある）。
             if (riseSubZone !== opZoneIndex) newOpSigniRiseSub[opZoneIndex] = opS.field.signi[opZoneIndex] ?? null;
             // 🔴§5.6 `C-9`＝**置換＝シグニは場を離れていない**。上で「バニッシュした」前提で書き換えた4点を元へ戻す

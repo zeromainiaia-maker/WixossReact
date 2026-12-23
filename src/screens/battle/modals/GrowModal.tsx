@@ -1,13 +1,15 @@
 // グロウ選択モーダル（Phase1: グロウ先選択 → Phase2: コスト支払いカード選択）。BattleScreen.tsx から Stage 1 で抽出。
 import { payerAffordFields } from '../artsUseGate';
 import { createPortal } from 'react-dom';
+import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
 import { collectGrowCostReductions, collectGrowCostSubstitute, collectGrowPayOptions, growPayCandidateHandIndices } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
 import { applyGrowCostReduction, parseCoinCost, canAffordGrowCost, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna, coinPayableFor } from '../costs';
 import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
-import { freeGrowAppliesTo } from '../growLogic';
+import { extractGrowCondition, freeGrowAppliesTo, growCardPickOf, withoutGrowTarget } from '../growLogic';
+import { CostCardPicker } from './CostCardPicker';
 import { cardOf } from '../../../engine/execUtils';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
@@ -29,7 +31,7 @@ interface GrowModalProps {
   setFreeGrowFilter: Dispatch<SetStateAction<'same' | 'plus1' | 'plus1_paid' | null>>;
   growCandidates: CardData[];
   currentLrigLevel: number;
-  executeGrow: (card: CardData, costIndices: Set<number>, options?: { growPayDiscardHandIdx?: number[] }) => void;
+  executeGrow: (card: CardData, costIndices: Set<number>, options?: { growPayDiscardHandIdx?: number[]; growCardPicks?: string[] }) => void;
   toggleGrowCostCard: (idx: number) => void;
   /** 🆕**§5.3 `O-248`**＝グロウ先の「捨ててもよい」任意コストで捨てる手札の index。 */
   growPayDiscard: Set<number>;
@@ -39,6 +41,12 @@ interface GrowModalProps {
 export function GrowModal(p: GrowModalProps) {
   const { myArtsPayerCtx, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyPayPool } = p.ctx;
   const { showGrowModal, setShowGrowModal, pendingGrowCard, setPendingGrowCard, selectedGrowCost, setSelectedGrowCost, freeGrowFilter, setFreeGrowFilter, growCandidates, currentLrigLevel, executeGrow, toggleGrowCostCard, growPayDiscard, toggleGrowPayDiscard } = p;
+  // 🆕2026-12-24（報告 c9dc453d）＝【グロウ】条件で除外する／下に置くカード。
+  const [growCardPicks, setGrowCardPicks] = useState<string[]>([]);
+  const pickOf = (card: CardData) => growCardPickOf(extractGrowCondition(card.EffectText), withoutGrowTarget(my, card.CardNum), battleCardMap);
+  const isFreeGrowOf = (card: CardData): boolean => freeGrowAppliesTo(
+    my.free_grow_this_turn, cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.CardClass, card.CardClass,
+  ) || (freeGrowFilter !== null && freeGrowFilter !== 'plus1_paid');
   const close = () => {
     setShowGrowModal(false);
     setPendingGrowCard(null);
@@ -95,11 +103,7 @@ export function GrowModal(p: GrowModalProps) {
                     //   🔴旧は `my.free_grow_this_turn === true` の1回きりで、`WX03-024-BURST` の
                     //     「センタールリグと完全に同一のルリグタイプを持つルリグ」限定が消え、
                     //     **次の自分ターンの全グロウが無料**になっていた。
-                    const isFreeGrow = freeGrowAppliesTo(
-                      my.free_grow_this_turn,
-                      cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.CardClass,
-                      card.CardClass,
-                    ) || (freeGrowFilter !== null && freeGrowFilter !== 'plus1_paid');
+                    const isFreeGrow = isFreeGrowOf(card);
                     // 🆕§5.3 `O-245`（2026-09-04）＝グロウはルリグ＝`coin_use_restriction` の対象。
                     const coinOk = growCoinNeeded === 0 || (my.coins >= growCoinNeeded && coinPayableFor(my, 'lrig'));
                     const enaOkFor = (cost: string) => canAffordEnergyCostWithSubstitutes({
@@ -114,8 +118,9 @@ export function GrowModal(p: GrowModalProps) {
                           if (!canAfford) return;
                           // ⚠**任意コストがあるカードは即実行しない**＝支払うかどうかを選ばせる必要がある
                           //   （即実行すると「捨てずにタダ」か「捨てられずに払えない」のどちらかに倒れる）。
-                          if (totalReq === 0 && !growPayOpt) { executeGrow(card, new Set()); }
-                          else { setPendingGrowCard(card); setSelectedGrowCost(new Set()); }
+                          // 【グロウ】条件でカードを選ぶものも同じ（候補がちょうどの枚数でも、何を動かすかを見せてから実行する）。
+                          if (totalReq === 0 && (!growPayOpt || isFreeGrow) && !pickOf(card)) { executeGrow(card, new Set()); }
+                          else { setGrowCardPicks([]); setPendingGrowCard(card); setSelectedGrowCost(new Set()); }
                         }}
                         disabled={loading || !canAfford}
                         style={{ display: 'flex', alignItems: 'center', gap: 10,
@@ -175,14 +180,17 @@ export function GrowModal(p: GrowModalProps) {
               // 🆕**§5.3 `O-248`（2026-09-05）＝グロウ先自身の「捨ててもよい」任意コスト。**
               //   🔴**選び切ったときだけ**軽減を足す（途中の枚数で安くすると「1枚捨てて0円」になる）。
               //   ⚠候補外の手札を選んでいたら無効＝`growPayCandidateHandIndices` で必ず突き合わせる。
-              const growPayOpt = collectGrowPayOptions(pendingGrowCard.CardNum, effectsMap, battleCardMap)[0];
+              const free2 = isFreeGrowOf(pendingGrowCard);
+              const cardPick = pickOf(pendingGrowCard);
+              const cardPickOk = !cardPick || growCardPicks.length === cardPick.count;
+              const growPayOpt = free2 ? undefined : collectGrowPayOptions(pendingGrowCard.CardNum, effectsMap, battleCardMap)[0];
               const growPayCands = growPayOpt ? growPayCandidateHandIndices(my, growPayOpt, battleCardMap) : [];
               const growPayIdx = [...growPayDiscard];
               const growPayPaid = !!growPayOpt && growPayIdx.length === growPayOpt.handDiscard.count
                 && growPayIdx.every(i => growPayCands.includes(i));
               const reducedGrowCost = applyGrowCostReduction(pendingGrowCard.GrowCost,
                 growPayPaid && growPayOpt ? [...baseRed2, ...growPayOpt.reduction] : baseRed2);
-              const costItems = parseGrowCost(reducedGrowCost);
+              const costItems = free2 ? [] : parseGrowCost(reducedGrowCost);
               const totalReq = costItems.reduce((s, c) => s + c.count, 0);
               const selectedNums = [...selectedGrowCost].map(i => myEnergyPayPool[i].cardNum);
               // GROW_COST_SUBSTITUTE_TRASH_SIGNI: 代替コスト情報
@@ -209,7 +217,7 @@ export function GrowModal(p: GrowModalProps) {
                     subMap, pay.trashSubWilds, undefined, undefined, pay.banColorlessPay,
                   );
                 })());
-              const isValid = isValidNormal || isValidWithSub;
+              const isValid = cardPickOk && (free2 || isValidNormal || isValidWithSub);
               return (
                 <>
                   <ModalTitle>グロウのコストを選択</ModalTitle>
@@ -250,7 +258,13 @@ export function GrowModal(p: GrowModalProps) {
                       )}
                     </div>
                   )}
-                  <p style={{ color: isValid ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
+                  {cardPick && (
+                    <div style={{ maxHeight: 220, overflowY: 'auto', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <CostCardPicker label={cardPick.label} candidates={cardPick.candidates} count={cardPick.count}
+                        cardMap={battleCardMap} value={growCardPicks} onChange={setGrowCardPicks} testIdPrefix="grow-card-pick" />
+                    </div>
+                  )}
+                  {totalReq > 0 && <><p style={{ color: isValid ? C.success : C.textMuted, fontSize: 12, margin: 0, textAlign: 'center' }}>
                     エナゾーンから選択: {selectedGrowCost.size} / {totalReq}枚
                     {costItems.map((c, i) => (
                       <span key={i} style={{ marginLeft: 6, color: C.textDim }}>({c.color}×{c.count})</span>
@@ -289,6 +303,7 @@ export function GrowModal(p: GrowModalProps) {
                       );
                     })}
                   </div>
+                  </>}
                   {canUseGrowSub && growSubInfo && (
                     <p style={{ color: '#4caf50', fontSize: 11, margin: 0, textAlign: 'center',
                       padding: '4px 8px', background: 'rgba(76,175,80,0.1)', borderRadius: 6 }}>
@@ -298,7 +313,7 @@ export function GrowModal(p: GrowModalProps) {
                   )}
                   <div style={MODAL_BUTTONS}>
                     <CancelButton onClick={back} loading={loading} label="戻る" />
-                    <button data-testid="grow-execute" onClick={() => executeGrow(pendingGrowCard, selectedGrowCost, growPayPaid ? { growPayDiscardHandIdx: growPayIdx } : undefined)}
+                    <button data-testid="grow-execute" onClick={() => executeGrow(pendingGrowCard, selectedGrowCost, { ...(growPayPaid ? { growPayDiscardHandIdx: growPayIdx } : {}), ...(cardPick ? { growCardPicks } : {}) })}
                       disabled={loading || !isValid}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(isValid),

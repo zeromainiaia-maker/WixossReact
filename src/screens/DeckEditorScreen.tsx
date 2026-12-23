@@ -407,7 +407,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             autoFocus
           />
         ) : (
-          <h2 onClick={() => setEditingName(true)} style={{ fontSize: '16px', cursor: 'pointer', borderBottom: '1px dashed #999', margin: 0, color: '#333' }}>{current.name.trim() === '' ? '未設定' : current.name}</h2>
+          <h2 onClick={() => setEditingName(true)} style={{ fontSize: '16px', cursor: 'pointer', borderBottom: '1px dashed #999', margin: 0, color: '#333', minWidth: 0, overflowWrap: 'anywhere' }}>{current.name.trim() === '' ? '未設定' : current.name}</h2>
         )}
         <button onClick={() => setShowDeckSettingsMenu(true)} style={{ ...iconButtonStyle, marginLeft: 'auto' }}>⚙ デッキ設定</button>
         <button onClick={() => { if (confirm('このデッキを削除しますか？')) onDelete(current.id); }} style={{ ...iconButtonStyle, color: '#cc2222' }}>削除</button>

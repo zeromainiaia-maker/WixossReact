@@ -5725,6 +5725,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   
     {"effectId":"SPK01-11-E2","effectType":"CONTINUOUS","action":{"type":"GRANT_ACCE_HOST_ABILITY","byChoice":true,"abilities":[{"effectId":"SPK01-11-E2-G0","effectType":"CONTINUOUS","action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1},"from":["DOWN"],"sourceOwner":"opponent","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},{"effectId":"SPK01-11-E2-G1","effectType":"CONTINUOUS","action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1},"from":["BOUNCE"],"sourceOwner":"opponent","duration":"PERMANENT"},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},{"effectId":"SPK01-11-E2-G2","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self","action":{"type":"DRAW","owner":"self","count":1},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}]},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
   ],
+  // 2026-12-24＝「デッキの一番上と一番下を見る」と「その中から場に出す・残りを手札」は1つの処理（parser は並べ替えの STUB を前に置き、見た2枚が動いてしまう）。
+  "WXDi-P08-046": [
+    {"effectId":"WXDi-P08-046-BURST","effectType":"LIFE_BURST","timing":["ON_LIFE_BURST"],"action":{"type":"STUB","id":"LOOK_TOP_SIGNI_TO_FIELD"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+  ],
   "PR-465": [
     {"effectId":"PR-465-E1","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"STUB","id":"DISRUPT_OPP_LRIG_UNDER_BY_TYPE"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
   ],

@@ -63,6 +63,8 @@ export const performGrow = async (
      *   「捨てたのに安くならない」／「捨てずに安くなる」のどちらかになる。
      */
     growPayDiscardHandIdx?: number[];
+    /** 🆕2026-12-24＝【グロウ】条件で除外する／下に置くカード（`growCardPickOf`・省略＝自動＝CPU）。 */
+    growCardPicks?: string[];
   } = {},
   p: {
     actor: PlayerState; opponent: PlayerState;
@@ -206,7 +208,7 @@ export const performGrow = async (
     }
     // グロウ条件の追加効果（ルリグをデッキから下に置く・除外する等）
     const growCond = extractGrowCondition(card.EffectText);
-    const { state: afterGrowEffect, log: growEffectLog } = applyGrowEffect(growCond, newMyState, ctx.cardMap);
+    const { state: afterGrowEffect, log: growEffectLog } = applyGrowEffect(growCond, newMyState, ctx.cardMap, options.growCardPicks);
     newMyState = afterGrowEffect;
     const stateKey = p.actorKey;
     // LIMIT_ALL_FIELD_N（WX04-005-E3 補足）: グロウ先がこの継続効果を持つなら、各プレイヤーが

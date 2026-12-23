@@ -2871,22 +2871,29 @@ export function execStubPart3(
       });
     }
     // ── 段3＝コスト（エナから指定色の＜story＞のシグニを1枚ずつデッキへ）。
-    const usedCZ = new Set<string>();
-    const payCZ: string[] = [];
-    for (const color of specCZ.colors) {
-      const hit = ctx.ownerState.energy.find(cn => {
-        if (usedCZ.has(cn)) return false;
-        const c = cardOf(ctx.cardMap, cn);
-        return isSigniCard(c) && (c.Color ?? '').includes(color) && (c.CardClass ?? '').includes(specCZ.story);
-      });
-      if (!hit) break;
-      usedCZ.add(hit); payCZ.push(hit);
-    }
+    // 🔴2026-12-24＝どのカードで払うかを色ごとに選ぶ（旧＝先頭から自動・複数の色を持つカードを先に使って足りなくなることもあった）。
     const targetsCZ = pickedCZ.filter(Boolean);
+    const colorCandsCZ = (color: string, used: string[]): string[] => ctx.ownerState.energy.filter(cn => {
+      const c = cardOf(ctx.cardMap, cn);
+      return !used.includes(cn) && isSigniCard(c) && (c.Color ?? '').includes(color) && (c.CardClass ?? '').includes(specCZ.story);
+    });
+    const canFinishCZ = (used: string[], i: number): boolean => i >= specCZ.colors.length
+      || colorCandsCZ(specCZ.colors[i], used).some(cn => canFinishCZ([...used, cn], i + 1));
     // 🔴**払えなければ「そうした場合」が成立しない**＝対象は1枚も動かさない。
-    if (payCZ.length < specCZ.colors.length) {
+    if (!canFinishCZ([], 0)) {
       return done(addLog(ctx, `エナに${specCZ.colors.map(c => `《${c}》`).join('')}の＜${specCZ.story}＞のシグニが揃っていない（対象は動かない）`));
     }
+    const payCZ: string[] = stub.pileHandCards ? [...stub.pileHandCards] : [];
+    while (payCZ.length < specCZ.colors.length) {
+      const color = specCZ.colors[payCZ.length];
+      const cands = colorCandsCZ(color, payCZ).filter(cn => canFinishCZ([...payCZ, cn], payCZ.length + 1));
+      if (cands.length === 1) { payCZ.push(cands[0]); continue; }
+      return needsInteraction(addLog(ctx, `デッキに加える${color}の＜${specCZ.story}＞のシグニを選ぶ`), {
+        type: 'SELECT_TARGET', candidates: cands, count: 1, optional: false, targetScope: 'self_energy',
+        thenAction: { ...stub, id: 'INTERNAL_CZT_PAID', pileHandCards: payCZ } as StubAction as EffectAction,
+      });
+    }
+    const usedCZ = new Set<string>(payCZ);
     const ownerAfterCZ: PlayerState = {
       ...ctx.ownerState,
       energy: ctx.ownerState.energy.filter(cn => !usedCZ.has(cn)),
@@ -2907,6 +2914,11 @@ export function execStubPart3(
       `エナから${payCZ.length}枚をデッキへ加えてシャッフルし、対象${targetsCZ.length}枚を対戦相手のデッキの一番下へ`));
   }
   // INTERNAL_CZT_PICKED: `CROSS_ZONE_TRIPLE_TARGET_TO_DECK_BOTTOM` の各段の確定（選んだ1枚を積んで再入）。
+  // INTERNAL_CZT_PAID: 同じ効果のコストで選んだ1枚を積んで再入
+  if (stub.id === 'INTERNAL_CZT_PAID') {
+    return exec({ ...stub, id: 'CROSS_ZONE_TRIPLE_TARGET_TO_DECK_BOTTOM',
+      pileHandCards: [...(stub.pileHandCards ?? []), ...(ctx.lastProcessedCards ?? [])] } as StubAction as EffectAction, ctx);
+  }
   if (stub.id === 'INTERNAL_CZT_PICKED') {
     // 🔴**§5.3 `O-350`**＝段は `value` で数え、`value2` には**実際に選べた対象だけ**を積む
     //   （旧は空文字を段の印として `value2` へ積んでいたが、読み手が `filter(Boolean)` で捨てていた）。
@@ -4216,9 +4228,7 @@ export function execStubPart3(
     const labelDOP = `${handCardPickLabel(stub.handCardPick)}を${pickDOP.count}枚捨てる`;
     const penaltyActionDOP: StubAction = { type: 'STUB', id: 'INTERNAL_DISCARD_PENALTY', value: penaltyCount };
     if (pickDOP.cands.length < pickDOP.count) {
-      const toDiscard = ctx.ownerState.hand.slice(0, penaltyCount);
-      const newOwner = { ...ctx.ownerState, hand: ctx.ownerState.hand.slice(penaltyCount), trash: [...ctx.ownerState.trash, ...toDiscard] };
-      return done(addLog({ ...ctx, ownerState: newOwner }, `指定カードなし→ペナルティ手札${penaltyCount}枚捨て`));
+      return exec(penaltyActionDOP as EffectAction, addLog(ctx, `指定カードなし→手札を${penaltyCount}枚捨てる`));
     }
     return needsInteraction(addLog(ctx, `${labelDOP}か手札を${penaltyCount}枚捨てるか選択`), {
       type: 'CHOOSE', count: 1, options: [
@@ -4239,9 +4249,8 @@ export function execStubPart3(
   }
   if (stub.id === 'INTERNAL_DISCARD_PENALTY') {
     const cntIDP = typeof stub.value === 'number' ? stub.value : parseInt(String(stub.value ?? '2'));
-    const toDiscardIDP = ctx.ownerState.hand.slice(0, cntIDP);
-    const newOwnerIDP = { ...ctx.ownerState, hand: ctx.ownerState.hand.slice(cntIDP), trash: [...ctx.ownerState.trash, ...toDiscardIDP] };
-    return done(addLog({ ...ctx, ownerState: newOwnerIDP }, `ペナルティ：手札${cntIDP}枚捨て`));
+    // 🔴2026-12-24＝どの手札を捨てるかは本人が選ぶ（旧＝手札の左から自動で捨てていた・3枚）。
+    return exec({ type: 'TRASH', target: { type: 'HAND_CARD', owner: 'self', count: Math.min(cntIDP, ctx.ownerState.hand.length) } } as EffectAction, ctx);
   }
   // REVEAL_TOP_PLACE_AS_ATTACKER_IF_SIGNI: このシグニを手札に戻した場合のみ、デッキの一番上を公開し、シグニならアタッカーの元ゾーンにダウン状態で出してアタックを継続する（G186）
   if (stub.id === 'REVEAL_TOP_PLACE_AS_ATTACKER_IF_SIGNI') {
@@ -6108,14 +6117,19 @@ export function execStubPart3(
     const backName = ctx.cardMap.get(backPF)?.CardName ?? backPF;
     const zonePF = stPF.field.signi.findIndex(s => !s || s.length === 0);
     if (zonePF < 0) return done(addLog(ctx, `空きシグニゾーンなし（${backName}配置不可）`));
-    const signiPF = [...stPF.field.signi] as (string[] | null)[];
-    signiPF[zonePF] = [srcPF];
-    const nextPF: PlayerState = {
+    const takenPF: PlayerState = {
       ...stPF,
       lrig_trash: stPF.lrig_trash.filter(n => n !== srcPF),
-      field: { ...stPF.field, signi: signiPF, check: stPF.field.check === srcPF ? null : stPF.field.check },
+      field: { ...stPF.field, check: stPF.field.check === srcPF ? null : stPF.field.check },
       card_identity_overrides: { ...(stPF.card_identity_overrides ?? {}), [srcPF]: backPF },
     };
+    // 🔴2026-12-24＝置くシグニゾーンは持ち主が選ぶ（旧＝左の空きゾーンへ自動）。
+    if (stPF.field.signi.filter(s => !s || s.length === 0).length > 1) {
+      return needsInteraction(setOwnerState('self', takenPF, ctx), { type: 'SELECT_SIGNI_ZONE', cardNum: srcPF, owner: 'self', fromNonHand: true, placedSoFar: [] });
+    }
+    const signiPF = [...stPF.field.signi] as (string[] | null)[];
+    signiPF[zonePF] = [srcPF];
+    const nextPF: PlayerState = { ...takenPF, field: { ...takenPF.field, signi: signiPF } };
     return done({ ...addLog(setOwnerState('self', nextPF, ctx), `${backName}をゾーン${zonePF + 1}に場に出す（裏返し）`), lastProcessedCards: [srcPF] });
   }
 

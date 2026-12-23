@@ -8,7 +8,7 @@ import { isTrashImmuneByOpponent } from '../../engine/execUtils';
 import { lrigStoreEffects } from '../../engine/grantedStore';
 import { collectCenterLrigActivatedEffects, keyActivatedTimingMatchesPhase } from './battleUtils';
 import { fieldTrashSelectableZones } from './fieldLimit';
-import { trashArtsFromLrigDeckCandidates } from './artsTrashCost';
+import { exileLrigFromLrigDeckCandidates, trashArtsFromLrigDeckCandidates } from './artsTrashCost';
 import { canPayFieldDownCost } from './fieldDownCost';
 import { canPayTrapToHandCost } from './trapToHandCost';
 import { discardGroupsAffordable, trashExileAffordable } from './costs';
@@ -91,13 +91,7 @@ export function gameUseAllowance(
 function canPayExileLrigFromLrigDeck(eff: CardEffect, my: PlayerState, cardMap: Map<string, CardData>): boolean {
   const c = eff.cost?.exileLrigFromLrigDeck;
   if (!c) return true;
-  const n = my.lrig_deck.filter(num => {
-    const card = cardOf(cardMap, num);
-    if (!card) return false;
-    if (!c.story) return true;
-    return (card.CardClass ?? '').split(/[/／]/).map(x => x.trim()).includes(c.story);
-  }).length;
-  return n >= c.count;
+  return exileLrigFromLrigDeckCandidates(my, c, cardMap).length >= c.count;
 }
 
 /**

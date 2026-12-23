@@ -73108,6 +73108,148 @@ scenarios.o612PowerZeroBeforeStack = {
 };
 order.push('o612PowerZeroBeforeStack');
 
+// ── 2026-12-24 v0.982（バグ報告4件）─────────────────────────────────────────────
+const R982_STACK = entries => ({ turnPlayerId: null, pendingTurn: [], pendingOpp: [], orderTurnDone: true, orderOppDone: true, queue: entries });
+// 報告 8f044d11＝「シグニの効果を受けない」シグニも対象に選べ、何も起きない。
+scenarios.r982ProtectedPick = {
+  title: '報告 8f044d11 「効果を受けない」シグニも対象に選べる（何も起きない）',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [['WD01-013#s1'], null, null], 'field.signi_down': [false, false, false], 'field.check': null, hand: [], trash: [], energy: [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WX19-048#g1'], ['WD01-013#g2'], null], 'field.signi_down': [false, false, false], 'field.check': null, hand: [], trash: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3, effectStack: R982_STACK([r952Entry('pp', 'WD01-013#s1', 'WD01-013-SYN', { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1 } })]) },
+  },
+  async drive(page, H) {
+    const mark = page.locator('[data-testid^="effect-pick-protected-"]').first();
+    if (!(await mark.waitFor({ timeout: 15000 }).then(() => true).catch(() => false))) return { pass: false, detail: '🔴保護されたシグニが候補に出ない' };
+    await page.screenshot({ path: 'scratchpad-verify/r982-protected.png' });
+    const idx = (await mark.getAttribute('data-testid')).split('-').at(-1);
+    await page.getByTestId(`pick-${idx}`).click(); await page.waitForTimeout(300);
+    await page.getByTestId('effect-pick-confirm').click();
+    let st = null;
+    for (let i = 0; i < 10; i++) { await page.waitForTimeout(800); st = await H.queryState(); if (!st?.pendingEffect) break; }
+    const log = (st?.logTail ?? []).join(' ');
+    const n = (st?.guest?.fieldSigni ?? []).filter(z => z?.length).length;
+    return { pass: n === 2 && log.includes('効果を受けない'), detail: `相手の場 ${n} 体・ログ「${log.slice(-90)}」` };
+  },
+};
+order.push('r982ProtectedPick');
+// 報告 c9dc453d＝グロウの条件で除外するルリグを選ぶ。
+scenarios.r982GrowExile = {
+  title: '報告 c9dc453d PR-469 のグロウで除外する＜タマ＞5枚を選ぶ',
+  spec: {
+    hostSet: { 'field.lrig': ['WD01-005#1'], 'field.signi': [null, null, null], 'field.check': null, hand: [], trash: [], energy: [], excluded: [], 'actions_done': [], free_grow_this_turn: true,
+      lrig_deck: ['PR-405#a', 'PR-406#b', 'PR-407#c', 'WD01-002#d', 'WD01-003#e', 'SPDi44-06#f', 'SPDi44-07#g', 'PR-469#h'] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null] },
+    top: { active: 'host', turn_phase: 'GROW', turn_count: 3, effectStack: null },
+  },
+  async drive(page, H) {
+    await page.waitForTimeout(1500);
+    if (!(await H.openGrow(/グレートタマヨリオー/))) return { pass: false, detail: '🔴グロウ候補を押せない' };
+    const picks = page.locator('[data-testid^="grow-card-pick-"]');
+    if (!(await picks.first().waitFor({ timeout: 8000 }).then(() => true).catch(() => false))) return { pass: false, detail: '🔴除外するルリグの選択が出ない' };
+    const n = await picks.count();
+    const early = await page.getByTestId('grow-execute').isEnabled();
+    for (let i = n - 5; i < n; i++) await picks.nth(i).click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: 'scratchpad-verify/r982-grow.png' });
+    await page.getByTestId('grow-execute').click();
+    let st = null;
+    for (let i = 0; i < 12; i++) { await page.waitForTimeout(800); st = await H.queryState(); if (st?.host?.lrigTop === 'PR-469#h') break; }
+    const log = (st?.logTail ?? []).join(' ');
+    return { pass: n === 7 && !early && st?.host?.lrigTop === 'PR-469#h' && log.includes('除外'), detail: `候補 ${n}・選ぶ前に実行できる=${early}・${st?.host?.lrigTop}・ログ「${log.slice(-120)}」` };
+  },
+};
+order.push('r982GrowExile');
+// アタックの《無》＝払うエナを選ぶ。
+scenarios.r982AttackEnergy = {
+  title: 'アタックの《無》コストをどのエナで払うか選ぶ',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [['WD01-013#s1'], null, null], 'field.signi_down': [false, false, false], 'field.signi_frozen': [false, false, false], 'field.check': null, hand: [], trash: [],
+      energy: ['WD01-009#e1', 'WD02-009#e2', 'WD03-009#e3'], signi_attack_cost: 1, 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [null, null, null], hand: [], trash: [] },
+    top: { active: 'host', turn_phase: 'ATTACK_SIGNI', turn_count: 3, effectStack: null },
+  },
+  async drive(page, H) {
+    await page.waitForTimeout(1500);
+    await H.clickTestId('my-signi-zone-0'); await page.waitForTimeout(500);
+    await page.getByRole('button', { name: /^アタック/ }).first().click();
+    if (!(await page.getByTestId('attack-energy-cost-modal').waitFor({ timeout: 8000 }).then(() => true).catch(() => false))) return { pass: false, detail: '🔴エナの選択が出ない' };
+    await page.getByTestId('attack-energy-0').click(); await page.waitForTimeout(200);
+    await page.screenshot({ path: 'scratchpad-verify/r982-attack-energy.png' });
+    await page.getByTestId('attack-energy-pay').click();
+    let st = null;
+    for (let i = 0; i < 12; i++) { await page.waitForTimeout(800); st = await H.queryState(); if (JSON.stringify(st?.host ?? {}).includes('WD01-009#e1') === false || (st?.host?.energyCards?.length ?? 3) < 3) break; }
+    const en = JSON.stringify(st?.host?.energyCards ?? st?.host?.energy);
+    return { pass: en.includes('#e2') && en.includes('#e3') && !en.includes('#e1'), detail: `残りのエナ ${en}` };
+  },
+};
+order.push('r982AttackEnergy');
+// WX22-034＝強制の身代わり・下のどのカードを置くかを選ぶ（断るボタンは無い）。
+scenarios.r982ForcedUnderPick = {
+  title: 'WX22-034 バニッシュされる代わりに下のカード1枚＝どれを置くか選ぶ（断れない）',
+  spec: {
+    hostSet: { 'field.lrig': ['WX15-002#1'], 'field.signi': [['WD01-009#u1', 'WD03-009#u2', 'WX22-034#h'], null, null], 'field.signi_down': [false, false, false], 'field.check': null, hand: [], trash: [], energy: [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WD01-013#g1'], null, null], hand: [], trash: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3, effectStack: R982_STACK([r952Entry('fu', 'WX22-034#h', 'WX22-034-SYN', { type: 'BANISH', target: { type: 'SIGNI', owner: 'self', count: 1 } })]) },
+  },
+  async drive(page, H) {
+    const pick = page.getByTestId('pick-0');
+    if (!(await pick.waitFor({ timeout: 15000 }).then(() => true).catch(() => false))) return { pass: false, detail: '前提崩れ＝対象の選択が出ない' };
+    await pick.click(); await page.waitForTimeout(300);
+    await page.getByTestId('effect-pick-confirm').click();
+    const opt = page.getByRole('button', { name: /代わりに下の/ });
+    if (!(await opt.first().waitFor({ timeout: 10000 }).then(() => true).catch(() => false))) return { pass: false, detail: '🔴どのカードを置くかの選択が出ない' };
+    const n = await opt.count(); const no = await page.getByRole('button', { name: '置換しない' }).count();
+    await page.screenshot({ path: 'scratchpad-verify/r982-forced.png' });
+    await opt.nth(1).click();
+    let st = null;
+    for (let i = 0; i < 10; i++) { await page.waitForTimeout(800); st = await H.queryState(); if (!st?.pendingEffect) break; }
+    const z = JSON.stringify(st?.host?.fieldSigni?.[0]);
+    return { pass: n === 2 && no === 0 && z.includes('WX22-034#h') && !z.includes('#u2'), detail: `選択肢 ${n}・断るボタン ${no}・ゾーン ${z}` };
+  },
+};
+order.push('r982ForcedUnderPick');
+// 報告（長いデッキ名）＝画面からはみ出さない。DB は変えず、読み込んだ名前だけ差し替える。
+scenarios.r982LongDeckName = {
+  title: '長いデッキ名が画面からはみ出さない',
+  noInject: true,
+  async drive(page, H) {
+    const LONG = 'とてもながいデッキのなまえ'.repeat(5) + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.repeat(3);
+    // 対戦中の部屋が残っていると START 画面に戻れない＝検証用アカウントの部屋だけを閉じる。
+    const rooms = (path, status) => page.evaluate(async ({ SUPA_URL, ANON, path, status }) => {
+      const key = Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k));
+      const sess = JSON.parse(localStorage.getItem(key)); const uid = sess.user.id;
+      const res = await fetch(`${SUPA_URL}/rest/v1/rooms?${path.replaceAll('$UID', uid)}`, { method: 'PATCH',
+        headers: { apikey: ANON, Authorization: `Bearer ${sess.access_token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' }, body: JSON.stringify({ status }) });
+      return res.json().catch(() => []);
+    }, { SUPA_URL, ANON, path, status });
+    const closed = await rooms('or=(host_id.eq.$UID,guest_id.eq.$UID)&status=eq.PLAYING', 'FINISHED');
+    try {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route(/\/rest\/v1\/decks/, async route => {
+      if (route.request().method() !== 'GET') return route.continue();
+      const res = await route.fetch(); const body = await res.json().catch(() => null);
+      if (Array.isArray(body)) for (const d of body) if ('name' in d) d.name = LONG;
+      return route.fulfill({ response: res, json: body });
+    });
+    await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(2500);
+    if (!await H.clickTextOrBtn(['デッキ編成'])) return { pass: false, detail: '前提崩れ＝START 画面に到達していない' };
+    await page.waitForTimeout(2000);
+    await page.locator('[data-testid^="deck-folder-"]').first().click(); await page.waitForTimeout(1200);
+    await page.screenshot({ path: 'scratchpad-verify/r982-longname.png' });
+    const m = await page.evaluate(L => {
+      const els = [...document.querySelectorAll('*')].filter(e => e.childElementCount === 0 && (e.textContent ?? '').includes(L));
+      return { n: els.length, over: els.filter(e => e.getBoundingClientRect().right > innerWidth + 1).length, page: document.documentElement.scrollWidth - innerWidth };
+    }, LONG);
+    return { pass: m.n > 0 && m.over === 0 && m.page <= 1, detail: `名前 ${m.n} 件・はみ出し ${m.over} 件・横スクロール ${m.page}px` };
+    } finally {
+      await page.unroute(/\/rest\/v1\/decks/).catch(() => {});
+      for (const x of closed ?? []) await rooms(`id=eq.${x.id}`, 'PLAYING').catch(() => {});
+    }
+  },
+};
+order.push('r982LongDeckName');
+
 const runIds = (requested.length ? requested : order).filter(id => scenarios[id]);
 if (runIds.length === 0) { console.error('シナリオ指定が不正:', requested, '使用可:', Object.keys(scenarios)); process.exit(2); }
 

@@ -16,6 +16,8 @@ export function payLrigDownCost(
   state: PlayerState,
   cost: NonNullable<EffectCost['lrigDown']>,
   cardMap: Map<string, CardData>,
+  /** 🆕2026-12-24＝ダウンするルリグ（持ち主の選択。枚数が合わない・省略＝センター→アシストL→R の順）。 */
+  picks?: readonly string[],
 ): LrigDownCostPayment | null {
   // ⚠ `execUtils.getCardNum` と同じ実装をここに写している。このモジュールは execUtils から
   //   import されるため、逆向きに import すると循環参照になる。**共通化しないこと**（本体を変えるなら両方直す）。
@@ -25,6 +27,7 @@ export function payLrigDownCost(
   };
   const cardOf = (m: Map<string, CardData>, id: string) => m.get(id) ?? m.get(getCardNum(id));
   let remaining = cost.count;
+  const usePicks = picks !== undefined && picks.length === cost.count ? picks : undefined;
   const field = { ...state.field };
   const paidCards: string[] = [];
   const levelOk = (stack?: string[]) => cost.level === undefined
@@ -39,6 +42,7 @@ export function payLrigDownCost(
     || cardOf(cardMap, stack?.at(-1) ?? '')?.CardName === cost.cardName;
   const pay = (stack: string[] | undefined, down: boolean | undefined, markDown: () => void) => {
     const top = stack?.at(-1);
+    if (usePicks && !usePicks.includes(top ?? '')) return;
     if (remaining <= 0 || !top || down || !levelOk(stack) || !colorOk(stack) || !nameOk(stack)) return;
     markDown();
     paidCards.push(top);
@@ -63,6 +67,15 @@ export function payLrigDownCost(
     paidCards,
     levelSum,
   };
+}
+
+/** コストでダウンできるルリグ（`payLrigDownCost` と同じ条件）。必要数より多ければ持ち主に選ばせる。 */
+export function lrigDownCandidates(
+  state: PlayerState, cost: NonNullable<EffectCost['lrigDown']>, cardMap: Map<string, CardData>,
+): string[] {
+  const tops = [state.field.lrig, state.field.assist_lrig_l, state.field.assist_lrig_r].map(st => st?.at(-1)).filter((n): n is string => !!n);
+  return [...new Set(tops)]
+    .filter(n => payLrigDownCost(state, { ...cost, count: 1 }, cardMap, [n]) !== null);
 }
 
 /**

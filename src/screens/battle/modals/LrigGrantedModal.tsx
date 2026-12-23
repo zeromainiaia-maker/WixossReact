@@ -9,13 +9,13 @@ import { matchesFilter } from '../../../engine/effectExecutor';
 import { collectIncreaseActCost, lrigActCostIncreaseOf } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
 import { fmtDiscardFilterLabel, fmtHandDiscardSigniLabel, handDiscardSigniCostSatisfied, canAddHandDiscardSigniIndex, isEnergyPaymentSelectionValid, energyTrashCostSatisfied, canAddEnergyTrashIndex, trashExileCostSatisfied, canAddTrashExileIndex, exceedColorsSatisfied, exceedPoolOf, applyNextLrigActCostReduction, parseGrowCost } from '../costs';
-import { payLrigDownCost, fmtLrigDownCostLabel } from '../lrigDownCost';
+import { lrigDownCandidates, payLrigDownCost, fmtLrigDownCostLabel } from '../lrigDownCost';
 import { oppVirusChoiceNeeded, ownCharmCandidates, ownCostChoiceNeeded } from '../costs';
 import { CostCardPicker } from './CostCardPicker';
 import { analyzeBeatSigniCost, beatSigniCostCount } from '../../../engine/execUtils';
 import { OppVirusPicker } from './OppVirusPicker';
 import { fieldTrashSelectableZones } from '../fieldLimit';
-import { trashArtsFromLrigDeckCandidates } from '../artsTrashCost';
+import { exileLrigFromLrigDeckCandidates, trashArtsFromLrigDeckCandidates } from '../artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../../engine/execUtils';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { energyPayEntryLabel } from '../energyPaySource';
@@ -41,7 +41,7 @@ interface LrigGrantedModalProps {
   /** `fieldBanish`（コストで自分の場のシグニをバニッシュ）で選んだシグニゾーン（§5.3 `O-67`）。 */
   selectedLrigGrantedFieldBanish: Set<number>;
   setSelectedLrigGrantedFieldBanish: Dispatch<SetStateAction<Set<number>>>;
-  executeLrigGranted: (effect: CardEffect, costIndices: Set<number>, handDiscardIndices?: Set<number>, energyTrashIndices?: Set<number>, trashExileIndices?: Set<number>, fieldBanishZones?: Set<number>, exceedIndices?: Set<number>, trashArtsNums?: string[], virusZones?: number[], picks?: { charmPicks?: string[]; trapPicks?: string[]; beatZones?: number[] }) => void;
+  executeLrigGranted: (effect: CardEffect, costIndices: Set<number>, handDiscardIndices?: Set<number>, energyTrashIndices?: Set<number>, trashExileIndices?: Set<number>, fieldBanishZones?: Set<number>, exceedIndices?: Set<number>, trashArtsNums?: string[], virusZones?: number[], picks?: { charmPicks?: string[]; trapPicks?: string[]; beatZones?: number[]; exileLrigPicks?: string[]; lrigDownPicks?: string[] }) => void;
 }
 
 export function LrigGrantedModal(p: LrigGrantedModalProps) {
@@ -50,6 +50,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
   // 🆕2026-09-29＝取り除く【ウィルス】のゾーン（効果ごと）
   const [virusPick, setVirusPick] = useState<{ key: string; zones: number[] }>({ key: '', zones: [] });
   // 🆕2026-09-29＝コストで動かす【チャーム】／【トラップ】・【ビート】にするシグニ（効果ごと）
+  const [lrigDownPick, setLrigDownPick] = useState<{ key: string; picks: string[] }>({ key: '', picks: [] });
   const [cardPick, setCardPick] = useState<{ key: string; charm: string[]; trap: string[]; beat: string[] }>({ key: '', charm: [], trap: [], beat: [] });
   // 🆕§5.3 `O-118`（2026-09-02）＝エクシードで「どのカードを置くか」の選択。
   //   🔴旧＝この経路には選択UIが無く**下から機械的に**払っていた（色指定は貪欲に満たすだけ）＝
@@ -61,12 +62,15 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
   //   🔴旧＝この経路には選択UIも支払いも無く、**アーツを1枚も失わずに撃てた**（キー【起】側には在った）。
   //   ⚠選択 state はここに閉じる（`selectedExceed` と同じ規約＝閉じる3経路すべてでリセットする）。
   const [selectedLrigArts, setSelectedLrigArts] = useState<string[]>([]);
+  // 🆕2026-12-24（報告 65928de6）＝ルリグデッキから除外するルリグ（`PR-469-E3`）。
+  const [selectedExileLrig, setSelectedExileLrig] = useState<string[]>([]);
   const cancel = () => {
     setPendingLrigGranted(null);
     setSelectedLrigGrantedCost(new Set());
     setSelectedLrigGrantedHandDiscard(new Set());
     setSelectedExceed([]);
     setSelectedLrigArts([]);
+    setSelectedExileLrig([]);
     setSelectedLrigGrantedEnergyTrash(new Set());
     setSelectedLrigGrantedTrashExile(new Set());
     setSelectedLrigGrantedFieldBanish(new Set());
@@ -160,6 +164,10 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
               // この経路を通る（WXDi-P02-009-E3／WXDi-P03-009-E3）。判定は支払い関数に委ねる。タスク12(cviii)
               const lgLrigDownCost = eff.cost?.lrigDown;
               const lgLrigDownOk = !lgLrigDownCost || payLrigDownCost(my, lgLrigDownCost, battleCardMap) !== null;
+              const lgLrigDownCands = lgLrigDownCost ? lrigDownCandidates(my, lgLrigDownCost, battleCardMap) : [];
+              const lgLrigDownNeedSelect = !!lgLrigDownCost && ownCostChoiceNeeded(lgLrigDownCands, lgLrigDownCost.count);
+              const lgLrigDownPicks = lrigDownPick.key === virusKeyLrig ? lrigDownPick.picks : [];
+              const lgLrigDownPickOk = !lgLrigDownNeedSelect || lgLrigDownPicks.length === lgLrigDownCost!.count;
               // fieldBanish: コストで自分の場のシグニをバニッシュ（§5.3 `O-67`・`WX25-P1-022-E1`）。
               // 🔴**行き先はエナゾーン**なので `fieldTrash`（トラッシュ）と混ぜない。⚠**この経路には
               //   場シグニ系コストの支払いが1行も無かった**＝提示だけして踏み倒していた。
@@ -189,7 +197,10 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
               const lgArtsCost = eff.cost?.trashArtsFromLrigDeck;
               const lgArtsCands = trashArtsFromLrigDeckCandidates(my, lgArtsCost, battleCardMap, isImmovableArtsFromLrigDeck);
               const lgArtsOk = !lgArtsCost || selectedLrigArts.length === lgArtsCost.count;
-              const canAfford = canAffordEnergy && canAffordExceed && canAffordHandDiscard && charmOkLrig && virusOkLrig && virusSelectOkLrig && lgPickOk && lgEnergyTrashOk && lgTrashExileOk && lgLrigDownOk && lgFieldBanishOk && lgCollabOk && lgArtsOk;
+              const lgExileCost = eff.cost?.exileLrigFromLrigDeck;
+              const lgExileCands = exileLrigFromLrigDeckCandidates(my, lgExileCost, battleCardMap);
+              const lgExileOk = !lgExileCost || selectedExileLrig.length === lgExileCost.count;
+              const canAfford = lgExileOk && canAffordEnergy && canAffordExceed && canAffordHandDiscard && charmOkLrig && virusOkLrig && virusSelectOkLrig && lgPickOk && lgEnergyTrashOk && lgTrashExileOk && lgLrigDownOk && lgLrigDownPickOk && lgFieldBanishOk && lgCollabOk && lgArtsOk;
               const lrigTop = my.field.lrig.at(-1);
               const lrigCard = battleCardMap.get(lrigTop ?? '');
 
@@ -490,6 +501,11 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                     </>
                   )}
 
+                  {lgExileCost && (
+                    <CostCardPicker label="ゲームから除外するルリグを選択（ルリグデッキ）" candidates={lgExileCands} count={lgExileCost.count}
+                      cardMap={battleCardMap} value={selectedExileLrig} onChange={setSelectedExileLrig} testIdPrefix="lrigact-exile" />
+                  )}
+
                   {exceedCost > 0 && totalExceedAvail >= exceedCost && (
                     <>
                       <p style={{ color: C.text, fontSize: 12, margin: 0 }}>
@@ -526,6 +542,10 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                     <CostCardPicker label="トラッシュに置く【チャーム】を選択" candidates={lgCharmCands} count={charmTrashNLrigM}
                       cardMap={battleCardMap} testIdPrefix="lrigact-charm" value={lgPick.charm} onChange={charm => setCardPick({ ...lgPick, charm })} />
                   )}
+                  {lgLrigDownNeedSelect && (
+                    <CostCardPicker label="ダウンするルリグを選択" candidates={lgLrigDownCands} count={lgLrigDownCost!.count}
+                      cardMap={battleCardMap} testIdPrefix="lrigact-lrigdown" value={lgLrigDownPicks} onChange={picks => setLrigDownPick({ key: virusKeyLrig, picks })} />
+                  )}
                   {lgTrapNeedSelect && (
                     <CostCardPicker label="手札に加える【トラップ】を選択" candidates={lgTrapCands} count={lgTrapNeed}
                       cardMap={battleCardMap} testIdPrefix="lrigact-trap" value={lgPick.trap} onChange={trap => setCardPick({ ...lgPick, trap })} />
@@ -537,7 +557,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                   <div style={MODAL_BUTTONS}>
                     <CancelButton onClick={cancel} loading={loading} />
                     <button
-                      onClick={() => { executeLrigGranted(eff, selectedLrigGrantedCost, selectedLrigGrantedHandDiscard, selectedLrigGrantedEnergyTrash, selectedLrigGrantedTrashExile, selectedLrigGrantedFieldBanish, new Set(selectedExceed), selectedLrigArts, virusZonesLrig, { charmPicks: lgPick.charm, trapPicks: lgPick.trap, beatZones: lgBeatZones }); setSelectedExceed([]); setSelectedLrigArts([]); }}
+                      onClick={() => { executeLrigGranted(eff, selectedLrigGrantedCost, selectedLrigGrantedHandDiscard, selectedLrigGrantedEnergyTrash, selectedLrigGrantedTrashExile, selectedLrigGrantedFieldBanish, new Set(selectedExceed), selectedLrigArts, virusZonesLrig, { charmPicks: lgPick.charm, trapPicks: lgPick.trap, beatZones: lgBeatZones, exileLrigPicks: selectedExileLrig, lrigDownPicks: lgLrigDownPicks }); setSelectedExceed([]); setSelectedLrigArts([]); setSelectedExileLrig([]); }}
                       disabled={loading || !canAfford}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(!loading && canAfford),

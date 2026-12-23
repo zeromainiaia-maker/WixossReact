@@ -1,3 +1,4 @@
+import { attackEnergyPayment } from '../attackEnergyPayment';
 import { usageIdOf } from '../../../engine/usageKey';
 import { moveLrigAttackNegateImmuneToAttack } from '../turnScopedState';
 import { collectCopiedLrigAutoEffects, collectLrigGrantedEffects, collectOppLrigAttackExtraCost } from '../../../engine/effectEngine';
@@ -66,7 +67,11 @@ export const performLrigAttack = async (p: {
    * 🆕§5.7 `S-5c` 第2段＝**無効化の回避UI（手札を捨てて逃げる）を開く**。
    * ⚠**画面だけが渡す**＝CPU・ヘッドレスは渡さない（元々 `attackerId === userId` のときしか開かないので挙動は同じ）。
    */
-  openNegateEscape?: (a: { zoneIndex: number; cardNum: string; count: number }) => void;
+  openNegateEscape?: (a: { zoneIndex: number; cardNum: string; count: number; attackEnergyPicks?: string[] }) => void;
+  /** 🆕2026-12-24＝《無》のアタックコストを払うエナ（人間の選択・省略＝エナの末尾から）。 */
+  attackEnergyPicks?: string[];
+  /** 払うエナを選ぶ画面を開く（画面だけが渡す。エナが必要数より多いときに呼び、アタックはやり直す）。 */
+  openAttackEnergyPayment?: (a: { cardNum: string; count: number }) => void;
   /** 上の選択の結果（再入時に渡す）。 */
   negateEscape?: NegateEscapeChoice;
 }, ctx: PerformCtx): Promise<boolean> => {
@@ -94,6 +99,12 @@ export const performLrigAttack = async (p: {
   // 《無》×N の前払い（§6.4 O-28）＝払えないならアタックそのものが成立しない。
   const lrigCostLA = lrigAttackCostInfo(ctx)(my, declaredOp, myLrigNumLA);
   if (lrigCostLA.blocked) return false;
+  // 🔴2026-12-24＝《無》のコストをどのエナで払うかは持ち主が選ぶ（旧＝エナの末尾から自動）。
+  if (p.openAttackEnergyPayment && !p.attackEnergyPicks && attackerId === ctx.userId
+    && lrigCostLA.colorless > 0 && my.energy.length > lrigCostLA.colorless) {
+    p.openAttackEnergyPayment({ cardNum: myLrigNumLA ?? '', count: lrigCostLA.colorless });
+    return false;
+  }
   // 🆕2026-12-21＝前もって登録された無効化は**宣言を止めない**＝アタック時の能力を発動させてから
   //   `resolveLrigAttackContinuation` が止める（ガードステップもダメージも無い）。説明は `resolveDeclaredAttackNegation`。
   // ⚠回避モーダルを開けるのは自分のアタックのときだけ。CPU/リモート側のアタックは払わず無効化を受け入れる。
@@ -101,7 +112,7 @@ export const performLrigAttack = async (p: {
     cardNum: myLrigNumLA ?? '', kind: isCenterAttack ? 'lrig' : 'assist', escape: p.negateEscape,
   });
   if (negation.escapeDiscard && declaredMy.hand.length >= negation.escapeDiscard && attackerId === ctx.userId && p.openNegateEscape) {
-    p.openNegateEscape({ zoneIndex: -1, cardNum: myLrigNumLA!, count: negation.escapeDiscard });
+    p.openNegateEscape({ zoneIndex: -1, cardNum: myLrigNumLA!, count: negation.escapeDiscard, attackEnergyPicks: p.attackEnergyPicks });
     return false;
   }
   my = negation.attacker;
@@ -119,9 +130,9 @@ export const performLrigAttack = async (p: {
     //   （ディーバの CPU デッキ総当たりの消滅（VANISH）＝スフィンクス2体の「《無》を支払わないかぎりアタックできない」を払った2枚）。
     let lrigAttackPaidEnergy: string[] = [];
     if (lrigAttackExtraCost > 0) {
-      const removed = myEnergyAfterAttack.slice(-lrigAttackExtraCost);
+      const removed = attackEnergyPayment(my.energy, lrigAttackExtraCost, p.attackEnergyPicks);
       lrigAttackPaidEnergy = removed;
-      myEnergyAfterAttack = myEnergyAfterAttack.slice(0, -lrigAttackExtraCost);
+      myEnergyAfterAttack = my.energy.filter(n => !removed.includes(n));
       ctx.io.appendLogs([`ルリグアタック追加コスト（《無》×${lrigAttackExtraCost}）消費：${removed.map(n=>ctx.cardMap.get(n)?.CardName??n).join('、')}`]);
     }
     // 🆕**場のシグニN体を場からトラッシュに置く解除コスト**（§5.3 `O-222`・`WX24-P3-049-E1`）。

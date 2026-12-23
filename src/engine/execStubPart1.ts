@@ -14,7 +14,7 @@ import type {
   CardEffect, EffectAction, EffectTarget, StubAction, BanishAction, TrashAction, SequenceAction, AddToHandAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
 import {
-  done, handDiscardedMark, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState,
+  done, handDiscardedMark, addLog, addPrivateLog, askLrigDown, logCardLabel, needsInteraction, ownerState, setOwnerState,
   removeFromField, removeAllFieldSigni, fieldCandidates, kwCtxFor, selectOrInteract, shuffle, getCardNum, cardOf, matchesFilter,
   createTokenInstanceId, resolveTokenBase, banishDestination, banishRedirectOpts,
   resolveCountRef,
@@ -143,6 +143,13 @@ function removeOppVirusThen(ctx: ExecCtx, n: number, resumeStub: StubAction, aft
 
 /** 🔴2026-12-21（公式FAQ `WXDi-D07-004`）＝【ソウル】は1体に1つ＝既に付いていれば何も起きず、付けようとしたルリグは元の場所に残る（旧＝前の【ソウル】を押し出していた）。 */
 const SOUL_ALREADY_ATTACHED = '既に【ソウル】が付いているシグニには付けられない';
+
+/** 自分のセンタールリグと同じルリグタイプを持つ、ルリグデッキのルリグ（`PR-465`）。 */
+function sameTypeLrigsInDeck(ctx: ExecCtx): string[] {
+  const types = (n: string | undefined) => (cardOf(ctx.cardMap, n ?? '')?.CardClass ?? '').split(/[/／]/).map(x => x.trim()).filter(Boolean);
+  const center = types(ctx.ownerState.field.lrig.at(-1));
+  return (ctx.ownerState.lrig_deck ?? []).filter(cn => (cardOf(ctx.cardMap, cn)?.Type ?? '').includes('ルリグ') && types(cn).some(x => center.includes(x)));
+}
 
 export function execStubPart1(
   stub: StubAction,
@@ -878,19 +885,16 @@ export function execStubPart1(
   // TRASH_UNDER_LRIG_CARD: センタールリグの下にあるカード1枚をルリグトラッシュに置く
   // （`WXK09-001-E2` のアップキープ3択の1枝。原文＝「センタールリグの下から対象のカード１枚をルリグトラッシュに置く」）。
   // 🔑移動そのものは `INTERNAL_PAY_EXCEED` と同じ操作（`field.lrig` の最上面より下 → `lrig_trash`）。
-  // ⚠**選択UIは出さない近似**＝スタックの最下段（グロウ順の最も古い1枚）を置く。原文は「対象の」だが、
-  //   ルリグの下は非公開領域で盤面上の区別が無く、どの1枚でも後続の参照（枚数条件・エクシード原資）は同値。
+  // 🔴2026-12-24＝どのカードを置くかは持ち主が選ぶ（旧＝一番下を自動で置いていた）。
   // ⚠下にカードが無ければ**何も起きない**（no-op）＝この枝は選べても支払えない（他の2枝がある）。
   if (stub.id === 'TRASH_UNDER_LRIG_CARD') {
     const under = ctx.ownerState.field.lrig.slice(0, -1);
     if (under.length === 0) return done(addLog(ctx, 'センタールリグの下にカードが無い'));
-    const moved = under[0];
-    const newOwner = {
-      ...ctx.ownerState,
-      lrig_trash: [...ctx.ownerState.lrig_trash, moved],
-      field: { ...ctx.ownerState.field, lrig: ctx.ownerState.field.lrig.filter(n => n !== moved) },
-    };
-    return done(addLog({ ...ctx, ownerState: newOwner }, 'センタールリグの下からカード1枚をルリグトラッシュへ'));
+    const trashPickedTUL = { type: 'STUB', id: 'INTERNAL_LRIG_UNDER_TRASH_SELECTED' } as StubAction as EffectAction;
+    if (under.length === 1) return exec(trashPickedTUL, { ...ctx, lastProcessedCards: [under[0]] });
+    return needsInteraction(addLog(ctx, 'センタールリグの下からルリグトラッシュに置くカードを選ぶ'), {
+      type: 'SELECT_TARGET', candidates: under, count: 1, optional: false, targetScope: 'self_lrig_under', thenAction: trashPickedTUL,
+    });
   }
   if (stub.id === 'INTERNAL_PAY_EXCEED') {
     const count = typeof stub.value === 'number' ? stub.value : 0;
@@ -900,7 +904,16 @@ export function execStubPart1(
       ...(ctx.ownerState.field.assist_lrig_r?.slice(0, -1) ?? []),
     ];
     if (pool.length < count) return done(addLog(ctx, `エクシード${count}を支払えない`));
-    const paid = new Set(pool.slice(0, count));
+    // 🔴2026-12-24＝どのカードを置くかは払う側が選ぶ（旧＝センターの一番下から自動）。
+    if (!stub.exceedPicks && count > 0 && pool.length > count) {
+      return needsInteraction(addLog(ctx, `エクシード${count}で置くカードを選ぶ`), {
+        type: 'SELECT_TARGET', candidates: pool, count, optional: false, targetScope: 'self_lrig_under',
+        thenAction: { type: 'SEQUENCE', steps: [] } as EffectAction,
+        continuation: { type: 'STUB', id: 'INTERNAL_EXCEED_PICKED', value: count } as StubAction as EffectAction,
+      });
+    }
+    const paid = new Set((stub.exceedPicks ?? pool).filter(n => pool.includes(n)).slice(0, count));
+    if (paid.size < count) return done(addLog(ctx, `エクシード${count}を支払えない`));
     const newOwner = {
       ...ctx.ownerState,
       lrig_trash: [...ctx.ownerState.lrig_trash, ...paid],
@@ -912,6 +925,10 @@ export function execStubPart1(
       },
     };
     return done(addLog({ ...ctx, ownerState: newOwner }, `エクシード${count}を支払った`));
+  }
+  // 表示: エクシードで置くカードを選んだあとの支払い
+  if (stub.id === 'INTERNAL_EXCEED_PICKED') {
+    return exec({ type: 'STUB', id: 'INTERNAL_PAY_EXCEED', value: stub.value, exceedPicks: ctx.lastProcessedCards ?? [] } as StubAction as EffectAction, ctx);
   }
   // 表示: デッキを探している間にこのカードを公開して手札に加える
   // INTERNAL_DECK_SEARCH_REVEAL_TO_HAND: §5.3 `O-546`＝`execSearch` の割り込み（`DECK_SEARCH_REVEAL_TO_HAND`）で払った後、
@@ -929,10 +946,18 @@ export function execStubPart1(
   if (stub.id === 'INTERNAL_CLEAR_OPTIONAL_EFFECT_TAKEN') {
     return done({ ...ctx, ownerState: { ...ctx.ownerState, self_optional_effect_taken: false } });
   }
+  // INTERNAL_LRIG_DOWN_PICKED: 選んだルリグで元のコスト（または「ルリグをダウンする」効果）をやり直す
+  if (stub.id === 'INTERNAL_LRIG_DOWN_PICKED') {
+    const inner = (stub as unknown as { inner: EffectAction }).inner;
+    return exec({ ...inner, lrigDownPicks: ctx.lastProcessedCards ?? [] } as EffectAction, ctx);
+  }
   if (stub.id === 'INTERNAL_PAY_LRIG_DOWN') {
     const cost = stub.lrigDown;
     if (!cost) return done(addLog(ctx, 'ルリグダウンコストを支払えない'));
-    const paid = payLrigDownCost(ctx.ownerState, cost, ctx.cardMap);
+    // 🔴2026-12-24＝どのルリグをダウンするかは持ち主が選ぶ（旧＝センター→左→右の順に自動）。
+    const askLD = askLrigDown(ctx, stub, cost);
+    if (askLD) return askLD;
+    const paid = payLrigDownCost(ctx.ownerState, cost, ctx.cardMap, stub.lrigDownPicks);
     if (!paid) return done(addLog(ctx, `ルリグ${cost.count}体をコストでダウンできない`));
     return done(addLog({
       ...ctx,
@@ -942,7 +967,9 @@ export function execStubPart1(
   }
   if (stub.id === 'INTERNAL_PAY_LRIG_DOWN_VARIABLE') {
     const count = stub.lrigDownVariableCount ?? 0;
-    const paid = payLrigDownCost(ctx.ownerState, { count }, ctx.cardMap);
+    const askLDV = askLrigDown(ctx, stub, { count });
+    if (askLDV) return askLDV;
+    const paid = payLrigDownCost(ctx.ownerState, { count }, ctx.cardMap, stub.lrigDownPicks);
     if (!paid) return done(addLog(ctx, `ルリグ${count}体をコストでダウンできない`));
     // レベル合計・ダウンしたルリグの記録は payLrigDownCost が state へ書く（単一入口・タスク12(cix)）。
     return done(addLog({
@@ -1674,6 +1701,12 @@ export function execStubPart1(
     //   ⇒ スペルの個体をそのまま置き、その個体を裏面として扱う（`card_identity_overrides`＝《夢限 -Q-》の裏返しと同じ受け皿）。
     //   ⚠使い終わりの配置（`finalizeUsedCardPlacement`）は場に出た使用カードをトラッシュへ置かない。
     const srcPRV = ctx.sourceCardNum && getCardNum(ctx.sourceCardNum) !== revCardNum ? ctx.sourceCardNum : revCardNum;
+    // 🔴2026-12-24＝置くシグニゾーンは持ち主が選ぶ（旧＝左の空きゾーンへ自動）。
+    if (srcPRV !== revCardNum && ctx.ownerState.field.signi.filter(s => !s || s.length === 0).length > 1) {
+      return needsInteraction({ ...ctx, ownerState: { ...ctx.ownerState,
+        card_identity_overrides: { ...(ctx.ownerState.card_identity_overrides ?? {}), [srcPRV]: revCardNum } } },
+      { type: 'SELECT_SIGNI_ZONE', cardNum: srcPRV, owner: 'self', fromNonHand: true, placedSoFar: [] });
+    }
     const newSigniPRV = [...ctx.ownerState.field.signi] as (string[] | null)[];
     newSigniPRV[emptyZone] = [srcPRV];
     const newOwnerPRV: PlayerState = {
@@ -2524,54 +2557,44 @@ export function execStubPart1(
   // DISRUPT_OPP_LRIG_UNDER_BY_TYPE: このシグニがアタックしたとき、対戦相手のセンタールリグの下のカードを最大2枚、
   // あなたのルリグデッキから「あなたのセンタールリグと同じルリグタイプ（CardClass）」のルリグ2枚をルリグトラッシュに置いて（任意コスト）、
   // ルリグトラッシュに置く（SPK16-8C / PR-465）。
+  // 🔴2026-12-24（報告 c9dc453d の同じ形）＝対象にする2枚までと、コストで置くルリグ2枚を選ぶ（旧＝どちらも自動・対象は現センターの直下から）。
   if (stub.id === 'DISRUPT_OPP_LRIG_UNDER_BY_TYPE') {
     const oppUnderDLU = ctx.otherState.field.lrig.slice(0, -1);
     if (oppUnderDLU.length === 0) return done(addLog(ctx, '相手センタールリグの下にカードなし'));
-    const myCenterDLU = ctx.ownerState.field.lrig.at(-1);
-    const centerClsDLU = (cardOf(ctx.cardMap, myCenterDLU ?? '')?.CardClass ?? '').split(/[/／]/).filter(Boolean);
-    const payableDLU = (ctx.ownerState.lrig_deck ?? []).filter(cn => {
-      const c = cardOf(ctx.cardMap, cn);
-      if (c?.Type !== 'ルリグ') return false;
-      const cls = (c.CardClass ?? '').split(/[/／]/).filter(Boolean);
-      return cls.some(x => centerClsDLU.includes(x));
-    });
-    if (payableDLU.length < 2) return done(addLog(ctx, 'ルリグデッキに同タイプのルリグが2枚なく実行不可'));
-    const doDLU: StubAction = { type: 'STUB', id: 'INTERNAL_DISRUPT_LRIG_UNDER_EXEC' };
-    const skipDLU: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
-    return needsInteraction(addLog(ctx, '相手センタールリグの下のカード除去（ルリグ2枚コスト）を実行するか'), {
-      type: 'CHOOSE',
-      options: [
-        { id: 'do', label: 'ルリグデッキから同タイプのルリグ2枚をルリグトラッシュ→相手の下のカードを最大2枚ルリグトラッシュ', action: doDLU as EffectAction, available: true },
-        { id: 'skip', label: 'スキップ', action: skipDLU as EffectAction, available: true },
-      ],
-      count: 1,
+    if (sameTypeLrigsInDeck(ctx).length < 2) return done(addLog(ctx, 'ルリグデッキに同タイプのルリグが2枚なく実行不可'));
+    return needsInteraction(addLog(ctx, '対戦相手のセンタールリグの下からカードを2枚まで対象にする'), {
+      type: 'SELECT_TARGET', candidates: oppUnderDLU, count: Math.min(2, oppUnderDLU.length), optional: true, targetScope: 'opp_lrig_under',
+      thenAction: { type: 'SEQUENCE', steps: [] } as EffectAction,
+      continuation: { type: 'STUB', id: 'INTERNAL_DISRUPT_LRIG_UNDER_COST' } as StubAction as EffectAction,
     });
   }
   // INTERNAL_DISRUPT_LRIG_UNDER_EXEC: DISRUPT_OPP_LRIG_UNDER_BY_TYPE の実行部（コスト支払い＋除去）
+  if (stub.id === 'INTERNAL_DISRUPT_LRIG_UNDER_COST') {
+    const targetsDC = ctx.lastProcessedCards ?? [];
+    if (targetsDC.length === 0) return done(addLog(ctx, '対象を選ばなかった'));
+    return needsInteraction(addLog(ctx, 'ルリグデッキから同じルリグタイプのルリグ2枚を置いてもよい'), {
+      type: 'SELECT_TARGET', candidates: sameTypeLrigsInDeck(ctx), count: 2, optional: true, targetScope: 'self_lrig_deck',
+      thenAction: { type: 'SEQUENCE', steps: [] } as EffectAction,
+      continuation: { type: 'STUB', id: 'INTERNAL_DISRUPT_LRIG_UNDER_EXEC', value: JSON.stringify(targetsDC) } as StubAction as EffectAction,
+    });
+  }
   if (stub.id === 'INTERNAL_DISRUPT_LRIG_UNDER_EXEC') {
-    const myCenterDX = ctx.ownerState.field.lrig.at(-1);
-    const centerClsDX = (cardOf(ctx.cardMap, myCenterDX ?? '')?.CardClass ?? '').split(/[/／]/).filter(Boolean);
-    const payableDX = (ctx.ownerState.lrig_deck ?? []).filter(cn => {
-      const c = cardOf(ctx.cardMap, cn);
-      if (c?.Type !== 'ルリグ') return false;
-      return (c.CardClass ?? '').split(/[/／]/).filter(Boolean).some(x => centerClsDX.includes(x));
-    }).slice(0, 2);
-    if (payableDX.length < 2) return done(addLog(ctx, 'コスト支払い不可（同タイプのルリグ不足）'));
+    const payableDX = ctx.lastProcessedCards ?? [];
+    if (payableDX.length < 2) return done(addLog({ ...ctx, lastProcessedCards: [] }, 'ルリグ2枚を置かなかった（対象は動かない）'));
+    const targetsDX = JSON.parse(String(stub.value ?? '[]')) as string[];
     const paySetDX = new Set(payableDX);
     const newOwnerDX: PlayerState = {
       ...ctx.ownerState,
       lrig_deck: (ctx.ownerState.lrig_deck ?? []).filter(n => !paySetDX.has(n)),
       lrig_trash: [...ctx.ownerState.lrig_trash, ...payableDX],
     };
-    const underDX = ctx.otherState.field.lrig.slice(0, -1);
-    const removeDX = underDX.slice(-2); // 下のカードを最大2枚（下＝古い側から末尾2枚＝現センター直下）
-    const removeSetDX = new Set(removeDX);
+    const removeDX = ctx.otherState.field.lrig.slice(0, -1).filter(n => targetsDX.includes(n));
     const newOtherDX: PlayerState = {
       ...ctx.otherState,
-      field: { ...ctx.otherState.field, lrig: ctx.otherState.field.lrig.filter(n => !removeSetDX.has(n)) },
+      field: { ...ctx.otherState.field, lrig: ctx.otherState.field.lrig.filter(n => !removeDX.includes(n)) },
       lrig_trash: [...ctx.otherState.lrig_trash, ...removeDX],
     };
-    return done(addLog({ ...ctx, ownerState: newOwnerDX, otherState: newOtherDX },
+    return done(addLog({ ...ctx, ownerState: newOwnerDX, otherState: newOtherDX, lastProcessedCards: removeDX },
       `同タイプのルリグ2枚をルリグトラッシュ→相手センタールリグの下${removeDX.length}枚をルリグトラッシュ`));
   }
   // STEAL_OPP_TRASH_PUPPET: 対戦相手のトラッシュからシグニを傀儡状態であなたの場に出す（WDK17-007）。
@@ -2596,30 +2619,31 @@ export function execStubPart1(
     const placeAct: StubAction = { type: 'STUB', id: 'INTERNAL_PLACE_PUPPET' };
     if (stub.targetsStored) {
       const selected = oppTrashSPP.slice(0, countSPP);
-      let cur = ctx;
-      for (const cn of selected) {
-        const placed = exec(placeAct as EffectAction, { ...cur, lastProcessedCards: [cn] });
-        if (!placed.done) return placed;
-        cur = {
-          ...cur,
-          ownerState: placed.ownerState,
-          otherState: placed.otherState,
-          logs: placed.logs,
-          lastProcessedCards: placed.lastProcessedCards,
-        };
-      }
-      return done({ ...cur, lastProcessedCards: selected });
+      return exec({ type: 'SEQUENCE', steps: selected.map(cn => ({ ...placeAct, value: cn })) } as EffectAction, ctx);
     }
     return selectOrInteract(oppTrashSPP, countSPP, pp?.optional ?? false, 'opp_trash', placeAct as EffectAction, undefined, ctx);
   }
   // INTERNAL_PLACE_PUPPET: 選択した相手トラッシュのシグニ1枚を、傀儡状態で自分の空きゾーンに出す（applyDirectActionが1枚ずつ呼ぶ）
   if (stub.id === 'INTERNAL_PLACE_PUPPET') {
-    const cnPP = ctx.lastProcessedCards?.[0];
+    const cnPP = typeof stub.value === 'string' ? stub.value : ctx.lastProcessedCards?.[0];
     if (!cnPP) return done(ctx);
     if (!ctx.otherState.trash.includes(cnPP)) return done(ctx);
     const signiPP = [...ctx.ownerState.field.signi] as (string[] | null)[];
     const zPP = signiPP.findIndex(z => !z || z.length === 0);
     if (zPP < 0) return done(addLog(ctx, '空きゾーンなし（傀儡配置スキップ）'));
+    // 🔴2026-12-24＝配置制限（レベル・リミット・体数）と、置くシグニゾーンの選択（旧＝制限を見ず、左の空きゾーンへ自動で置いていた）。
+    const blockedPP = deployLimitBlockReason({
+      placingState: ctx.ownerState, opponentState: ctx.otherState, cardNum: cnPP, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
+      contCountCap: ctx.deployCountCapSelf, lrigLimit: ctx.lrigLimitSelf, isPlacingOwnerTurn: ctx.isOwnerTurn,
+      placementSource: effectPlacementSource(ctx.sourceCardNum, ctx.cardMap), placementSourceCardNum: ctx.sourceCardNum,
+    });
+    if (blockedPP) return done(addLog({ ...ctx, lastProcessedCards: [] }, deployLimitLogMessage(blockedPP, cardOf(ctx.cardMap, cnPP)?.CardName ?? cnPP)));
+    if (signiPP.filter(z => !z || z.length === 0).length > 1) {
+      return needsInteraction({ ...ctx, otherState: { ...ctx.otherState, trash: ctx.otherState.trash.filter(x => x !== cnPP) } }, {
+        type: 'SELECT_SIGNI_ZONE', cardNum: cnPP, owner: 'self', fromNonHand: true,
+        continuation: { type: 'STUB', id: 'INTERNAL_MARK_PUPPET', value: cnPP } as StubAction as EffectAction,
+      });
+    }
     signiPP[zPP] = [cnPP];
     const newOwnerPP: PlayerState = {
       ...ctx.ownerState,
@@ -2628,6 +2652,14 @@ export function execStubPart1(
     const newOtherPP: PlayerState = { ...ctx.otherState, trash: ctx.otherState.trash.filter(x => x !== cnPP) };
     return done(addLog({ ...ctx, ownerState: newOwnerPP, otherState: newOtherPP },
       `${cardOf(ctx.cardMap, cnPP)?.CardName ?? cnPP}を傀儡状態で場に出す`));
+  }
+  // INTERNAL_MARK_PUPPET: 選んだゾーンに置いたシグニを傀儡状態にする
+  if (stub.id === 'INTERNAL_MARK_PUPPET') {
+    const cnMP = String(stub.value ?? '');
+    if (!fieldSigniStacks(ctx.ownerState).some(z => z?.at(-1) === cnMP)) return done(ctx);
+    return done(addLog({ ...ctx, lastProcessedCards: [cnMP], ownerState: { ...ctx.ownerState,
+      field: { ...ctx.ownerState.field, puppet_signi: [...(ctx.ownerState.field.puppet_signi ?? []), cnMP] } } },
+      `${cardOf(ctx.cardMap, cnMP)?.CardName ?? cnMP}は傀儡状態`));
   }
   // INTERNAL_EXILE_OPP_TRASH: 相手トラッシュのカードをゲームから除外（2枚まで）
   if (stub.id === 'INTERNAL_EXILE_OPP_TRASH') {
@@ -3108,13 +3140,17 @@ export function execStubPart1(
       placementSourceCardNum: ctx.sourceCardNum,
     });
     if (blockedPM) return done(addLog({ ...ctx, lastProcessedCards: [] }, deployLimitLogMessage(blockedPM, namePM)));
-    signiPM[zonePM] = [milledPM];
-    const newOwnerPM: PlayerState = {
+    const takenPM: PlayerState = {
       ...ctx.ownerState,
       trash: ctx.ownerState.trash.filter(x => x !== milledPM),
-      field: { ...ctx.ownerState.field, signi: signiPM },
       turn_end_field_trash_targets: [...new Set([...(ctx.ownerState.turn_end_field_trash_targets ?? []), milledPM])],
     };
+    // 🔴2026-12-24＝置くシグニゾーンは持ち主が選ぶ（旧＝左の空きゾーンへ自動）。
+    if (signiPM.filter(z => !z || z.length === 0).length > 1) {
+      return needsInteraction({ ...ctx, ownerState: takenPM }, { type: 'SELECT_SIGNI_ZONE', cardNum: milledPM, owner: 'self', fromNonHand: true, placedSoFar: [] });
+    }
+    signiPM[zonePM] = [milledPM];
+    const newOwnerPM: PlayerState = { ...takenPM, field: { ...takenPM.field, signi: signiPM } };
     return done(addLog({ ...ctx, ownerState: newOwnerPM, lastProcessedCards: [milledPM] },
       `${namePM}を場に出す（ターン終了時にトラッシュ）`));
   }
@@ -4432,9 +4468,9 @@ export function execStubPart1(
           .map(zi => ctx.ownerState.field.signi[zi]?.at(-1))
           .filter((c): c is string => !!c);
         if (selfSigniCands.length === 0) return done(addLog(ctx, 'ソウル付与対象シグニなし'));
-        const soulCard = underCards[underCards.length - 1]; // ルリグ直下のカードを使用
-        const attachSoulStub: StubAction = { type: 'STUB', id: 'INTERNAL_ATTACH_SOUL_FROM_LRIG', value: soulCard };
-        return selectOrInteract(selfSigniCands, 1, false, 'self_field', attachSoulStub, undefined, ctx);
+        // 🔴2026-12-24＝どのカードを【ソウル】にするかも選ぶ（旧＝ルリグ直下の1枚を自動で付けていた・6枚）。
+        const askSoulStub: StubAction = { type: 'STUB', id: 'INTERNAL_ASK_SOUL_UNDER' };
+        return selectOrInteract(selfSigniCands, 1, false, 'self_field', askSoulStub, undefined, ctx);
       }
 
       // 「あなたのルリグトラッシュからルリグ１枚をそれの【ソウル】にする」
@@ -4466,6 +4502,13 @@ export function execStubPart1(
           return done(addLog(ctx, `ルリグの下が${pool.length}枚＝${spec.count}枚を置けない`));
         }
         const want = spec.anyCount ? pool.length : Math.min(spec.count ?? 1, pool.length);
+        // 🔴2026-12-24＝どれを（「好きな枚数」「まで」は何枚を）置くかは持ち主が選ぶ（旧＝下から自動・`WX12-Re22` は必ず全部置いていた）。
+        if (spec.anyCount || spec.upTo || want < pool.length) {
+          return needsInteraction(addLog(ctx, `ルリグの下からルリグトラッシュに置くカードを選ぶ（${want}枚${spec.anyCount || spec.upTo ? 'まで' : ''}）`), {
+            type: 'SELECT_TARGET', candidates: pool, count: want, optional: !!(spec.anyCount || spec.upTo), targetScope: 'self_lrig_under',
+            thenAction: { type: 'STUB', id: 'INTERNAL_LRIG_UNDER_TRASH_SELECTED' } as StubAction as EffectAction,
+          });
+        }
         // 下（古い側）から順に取り、各スタックのトップは残す。
         const takeFrom = (under: string[], n: number) => under.slice(0, Math.max(0, Math.min(n, under.length)));
         let remain = want;
@@ -5097,6 +5140,23 @@ export function execStubPart1(
       zone_moved_just: [...(ctx.ownerState.zone_moved_just ?? []), srcZ] } },
       `${ctx.cardMap.get(srcZ)?.CardName ?? srcZ}をゾーン${curZone + 1}→ゾーン${targetZoneNum + 1}に移動`);
     return done(ctxMov);
+  }
+  // INTERNAL_ASK_SOUL_UNDER: 選んだシグニの【ソウル】にするカードを、ルリグの下から選ぶ
+  if (stub.id === 'INTERNAL_ASK_SOUL_UNDER') {
+    const targetASU = (ctx.lastProcessedCards ?? [])[0];
+    const underASU = ctx.ownerState.field.lrig.slice(0, -1);
+    if (!targetASU || underASU.length === 0) return done(addLog(ctx, 'ソウル付与：対象またはカードなし'));
+    if (underASU.length === 1) return exec({ type: 'STUB', id: 'INTERNAL_ATTACH_SOUL_FROM_LRIG', value: underASU[0] } as StubAction as EffectAction, ctx);
+    return needsInteraction(addLog(ctx, '【ソウル】にするカードをルリグの下から選ぶ'), {
+      type: 'SELECT_TARGET', candidates: underASU, count: 1, optional: false, targetScope: 'self_lrig_under',
+      thenAction: { type: 'STUB', id: 'INTERNAL_ATTACH_SOUL_PICKED', value: targetASU } as StubAction as EffectAction,
+    });
+  }
+  if (stub.id === 'INTERNAL_ATTACH_SOUL_PICKED') {
+    const pickedASP = (ctx.lastProcessedCards ?? [])[0];
+    if (!pickedASP) return done(ctx);
+    return exec({ type: 'STUB', id: 'INTERNAL_ATTACH_SOUL_FROM_LRIG', value: pickedASP } as StubAction as EffectAction,
+      { ...ctx, lastProcessedCards: [String(stub.value)] });
   }
   // ソウル付与（ルリグの下カードを選択シグニに付与）
   if (stub.id === 'INTERNAL_ATTACH_SOUL_FROM_LRIG') {

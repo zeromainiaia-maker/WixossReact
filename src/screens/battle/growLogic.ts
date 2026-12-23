@@ -84,33 +84,9 @@ export function checkGrowCondition(
     return lrigColor.includes(m[1]) && lrigColor.includes(m[2]);
   }
 
-  // ルリグデッキから＜X＞か＜Y＞のルリグ（＜Z＞ではない）を1枚置く
-  m = cond.match(/あなたのルリグデッキから(?:＜([^＞]+)＞ではない、)?＜([^＞]+)＞か＜([^＞]+)＞のルリグ１枚/);
-  if (m) {
-    const excludeRaw = m[1] ?? null;
-    const class1 = m[2], class2 = m[3];
-    const excludeClasses = excludeRaw ? excludeRaw.split(/[／/]/).map(c => c.trim()) : [];
-    return myState.lrig_deck.some(id => {
-      const card = cardMap.get(id);
-      if (!card) return false;
-      const classes = card.CardClass?.split(/[/／]/).map(c => c.trim()) ?? [];
-      if (!classes.some(c => c === class1 || c === class2)) return false;
-      if (excludeClasses.length > 0 && excludeClasses.every(ec => classes.includes(ec))) return false;
-      return true;
-    });
-  }
-
-  // ルリグデッキにある＜X＞のルリグN枚をゲームから除外する
-  m = cond.match(/あなたのルリグデッキにある＜([^＞]+)＞のルリグ([０-９\d]+)枚をゲームから除外する/);
-  if (m) {
-    const targetClass = m[1];
-    const required = parseInt(toHalfWidth(m[2]));
-    const count = myState.lrig_deck.filter(id => {
-      const card = cardMap.get(id);
-      return card?.CardClass?.split(/[/／]/).map(c => c.trim()).some(c => c === targetClass) ?? false;
-    }).length;
-    return count >= required;
-  }
+  // ルリグデッキのルリグを除外する／下に置く＝払えるだけの候補があるか（候補は `growCardPickOf` 1本）
+  const pick = growCardPickOf(cond, myState, cardMap);
+  if (pick && pick.source === 'lrig_deck') return pick.candidates.length >= pick.count;
 
   // 場にある《X》をセンタールリグの下に置く（現在のセンタールリグがXであることを確認）
   m = cond.match(/あなたの場にある《([^》]+)》をあなたのセンタールリグの下に置く/);
@@ -138,72 +114,84 @@ export function checkGrowCondition(
   return true;
 }
 
+/** 【グロウ】条件で動かすカードの選択（`growCardPickOf`）。 */
+export interface GrowCardPick {
+  source: 'lrig_deck' | 'key';
+  dest: 'excluded' | 'under_center';
+  count: number;
+  /** 選べるカード（自動で選ぶときの優先順＝レベルの低い順）。 */
+  candidates: string[];
+  label: string;
+}
+
+/**
+ * 🆕2026-12-24（報告 c9dc453d）＝【グロウ】条件で**どのカードを**除外する／下に置くかの候補。提示の可否・選択画面・支払いが同じ関数を読む。
+ * 🔴旧＝ルリグデッキの先頭から自動で選んでいた（`PR-469`・`WX05-001`・`WX09-001`・`WXEX2-84`・`WX25-P3-015`・`WXEX2-03`）。
+ * ⚠`state` はグロウ先を除いた後のもの（`withoutGrowTarget`）を渡す＝グロウ先自身は数えない。
+ */
+export function growCardPickOf(growCond: string | null, state: PlayerState, cardMap: Map<string, CardData>): GrowCardPick | null {
+  if (!growCond) return null;
+  const classesOf = (id: string): string[] => (cardOf(cardMap, id)?.CardClass ?? '').split(/[/／]/).map(c => c.trim());
+  const levelOf = (id: string): number => parseInt(cardOf(cardMap, id)?.Level ?? '') || 0;
+  const lrigs = (ok: (classes: string[]) => boolean): string[] => state.lrig_deck
+    .filter(id => (cardOf(cardMap, id)?.Type ?? '').includes('ルリグ') && ok(classesOf(id)))
+    .map((id, i) => ({ id, i })).sort((a, b) => levelOf(a.id) - levelOf(b.id) || a.i - b.i).map(x => x.id);
+
+  let m = growCond.match(/あなたのルリグデッキから(?:＜([^＞]+)＞ではない、)?＜([^＞]+)＞か＜([^＞]+)＞のルリグ１枚(?:を公開し、それ)?をあなたのセンタールリグの下に置く/);
+  if (m) {
+    const [, excludeRaw, class1, class2] = m;
+    const exclude = excludeRaw ? excludeRaw.split(/[／/]/).map(c => c.trim()) : [];
+    return {
+      source: 'lrig_deck', dest: 'under_center', count: 1, label: 'センタールリグの下に置くルリグを選択',
+      candidates: lrigs(cs => (cs.includes(class1) || cs.includes(class2)) && !(exclude.length > 0 && exclude.every(e => cs.includes(e)))),
+    };
+  }
+  m = growCond.match(/あなたのルリグデッキにある＜([^＞]+)＞のルリグ([０-９\d]+)枚をゲームから除外する/);
+  if (m) {
+    const cls = m[1];
+    return {
+      source: 'lrig_deck', dest: 'excluded', count: parseInt(toHalfWidth(m[2])), label: `ゲームから除外する＜${cls}＞のルリグを選択`,
+      candidates: lrigs(cs => cs.includes(cls)),
+    };
+  }
+  m = growCond.match(/あなたの場にあるカード名に《([^》]+)》か《([^》]+)》を含むキー１枚をあなたのセンタールリグの下に置く/);
+  if (m) {
+    const [, name1, name2] = m;
+    // 🔴2026-12-12＝増設枠のキーも（旧＝メイン枠だけ・名前の合わないメイン枠のキーがあると増設枠を見なかった）。
+    return {
+      source: 'key', dest: 'under_center', count: 1, label: 'センタールリグの下に置くキーを選択',
+      candidates: keySlotCardNums(state).filter(k => { const n = cardOf(cardMap, k)?.CardName ?? ''; return n.includes(name1) || n.includes(name2); }),
+    };
+  }
+  return null;
+}
+
+/** グロウ先を1枚だけルリグデッキから除いた盤面（【グロウ】条件の候補にグロウ先自身を数えないため）。 */
+export function withoutGrowTarget(state: PlayerState, growCardNum: string): PlayerState {
+  const i = state.lrig_deck.findIndex(id => getCardNum(id) === getCardNum(growCardNum));
+  return i < 0 ? state : { ...state, lrig_deck: state.lrig_deck.filter((_, k) => k !== i) };
+}
+
 // グロウ時の追加効果を実行する（ルリグデッキから置く・除外する等）
 export function applyGrowEffect(
   growCond: string | null,
   state: PlayerState,
   cardMap: Map<string, CardData>,
+  /** 人間が選んだカード（省略・不足は候補の優先順で補う＝CPU）。 */
+  picks: string[] = [],
 ): { state: PlayerState; log: string | null } {
-  if (!growCond) return { state, log: null };
-
-  // ルリグデッキから＜X＞か＜Y＞のルリグ（＜Z＞ではない）をセンタールリグの下に置く
-  let m = growCond.match(/あなたのルリグデッキから(?:＜([^＞]+)＞ではない、)?＜([^＞]+)＞か＜([^＞]+)＞のルリグ１枚(?:を公開し、それ)?をあなたのセンタールリグの下に置く/);
-  if (m) {
-    const excludeRaw = m[1] ?? null;
-    const class1 = m[2], class2 = m[3];
-    const excludeClasses = excludeRaw ? excludeRaw.split(/[／/]/).map(c => c.trim()) : [];
-    const idx = state.lrig_deck.findIndex(id => {
-      const card = cardMap.get(id);
-      if (!card) return false;
-      const classes = card.CardClass?.split(/[/／]/).map(c => c.trim()) ?? [];
-      if (!classes.some(c => c === class1 || c === class2)) return false;
-      if (excludeClasses.length > 0 && excludeClasses.every(ec => classes.includes(ec))) return false;
-      return true;
-    });
-    if (idx < 0) return { state, log: null };
-    const chosenId = state.lrig_deck[idx];
-    const newLrigDeck = state.lrig_deck.filter((_, i) => i !== idx);
-    const newLrig = [chosenId, ...state.field.lrig]; // 「下に置く」= スタックの最下部
-    const cardName = cardMap.get(chosenId)?.CardName ?? chosenId;
-    return {
-      state: { ...state, lrig_deck: newLrigDeck, field: { ...state.field, lrig: newLrig } },
-      log: `グロウ効果：${cardName}をセンタールリグの下に置いた`,
-    };
-  }
-
-  // ルリグデッキにある＜X＞のルリグN枚をゲームから除外する
-  m = growCond.match(/あなたのルリグデッキにある＜([^＞]+)＞のルリグ([０-９\d]+)枚をゲームから除外する/);
-  if (m) {
-    const targetClass = m[1];
-    const required = parseInt(toHalfWidth(m[2]));
-    const toRemove: number[] = [];
-    state.lrig_deck.forEach((id, i) => {
-      if (toRemove.length >= required) return;
-      const card = cardMap.get(id);
-      if (card?.CardClass?.split(/[/／]/).map(c => c.trim()).some(c => c === targetClass)) toRemove.push(i);
-    });
-    const removeSet = new Set(toRemove);
-    const newLrigDeck = state.lrig_deck.filter((_, i) => !removeSet.has(i));
-    return {
-      state: { ...state, lrig_deck: newLrigDeck },
-      log: `グロウ効果：＜${targetClass}＞のルリグ${toRemove.length}枚をゲームから除外した`,
-    };
-  }
-
-  // 場にあるカード名に《X》か《Y》を含むキーをセンタールリグの下に置く
-  m = growCond.match(/あなたの場にあるカード名に《([^》]+)》か《([^》]+)》を含むキー１枚をあなたのセンタールリグの下に置く/);
-  if (m) {
-    const name1 = m[1], name2 = m[2];
-    // 🔴2026-12-12＝増設枠のキーも（旧＝メイン枠だけ・名前の合わないメイン枠のキーがあると増設枠を見なかった）。
-    const keyId = keySlotCardNums(state).find(k => { const kc = cardMap.get(k) ?? cardOf(cardMap, k); return !!kc && (kc.CardName.includes(name1) || kc.CardName.includes(name2)); });
-    if (!keyId) return { state, log: null };
-    const keyCard = cardMap.get(keyId) ?? cardOf(cardMap, keyId)!;
-    const offField = removeKeyToLrigTrash(state.field, [], keyId).field;
-    const newLrig = [keyId, ...state.field.lrig];
-    return {
-      state: { ...state, field: { ...offField, lrig: newLrig } },
-      log: `グロウ効果：${keyCard.CardName}をセンタールリグの下に置いた`,
-    };
+  const pick = growCardPickOf(growCond, state, cardMap);
+  if (pick) {
+    const chosen = [...new Set(picks.filter(n => pick.candidates.includes(n)))].slice(0, pick.count);
+    for (const n of pick.candidates) if (chosen.length < pick.count && !chosen.includes(n)) chosen.push(n);
+    if (chosen.length < pick.count) return { state, log: null };
+    const names = chosen.map(n => `《${cardOf(cardMap, n)?.CardName ?? n}》`).join('');
+    const field = pick.source === 'key' ? chosen.reduce((f, n) => removeKeyToLrigTrash(f, [], n).field, state.field) : state.field;
+    const base: PlayerState = { ...state, field, lrig_deck: state.lrig_deck.filter(n => !chosen.includes(n)) };
+    return pick.dest === 'excluded'
+      ? { state: { ...base, excluded: [...(base.excluded ?? []), ...chosen] }, log: `グロウ条件：ルリグデッキの${names}をゲームから除外した` }
+      // 「下に置く」= スタックの最下部
+      : { state: { ...base, field: { ...field, lrig: [...chosen, ...field.lrig] } }, log: `グロウ条件：${names}をセンタールリグの下に置いた` };
   }
 
   // 場にある《X》をセンタールリグの下に置く（ユキ等：現センタールリグが対象のため追加処理不要）
@@ -374,7 +362,7 @@ export function listGrowCandidates(p: {
       (!currentLrig || ignoresLrigTypeForGrow(c.CardNum, effectsMap)
         || lrigClassesCompatible(effectiveLrigClass(my, currentLrig.CardClass), c.CardClass)) &&
       // 【グロウ】条件（ライフクロス枚数・カード名・トラッシュ色数・エナ色種数・複数色制限）
-      checkGrowCondition(extractGrowCondition(c.EffectText), my, currentLrig ?? undefined, cardMap) &&
+      checkGrowCondition(extractGrowCondition(c.EffectText), withoutGrowTarget(my, c.CardNum), currentLrig ?? undefined, cardMap) &&
       // グロウ色制限（「青かつ黒のルリグにしかグロウできない」等）
       // 🔴**Color 列は「赤緑」のような連結形式**（区切り文字は入らない）＝2026-08-19 続き567 まで
       //   `split(/[・,、]/)` で読んでおり `['赤緑']` になっていたため、**条件を満たす札まで弾いて

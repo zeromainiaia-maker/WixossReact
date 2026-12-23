@@ -87,7 +87,7 @@ WXEX1-48-E1	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 
 WXEX2-01-E2	base/both	選択肢なし・差分: 自S甲: 状態[なし]→[ダウン] ; 自状態 declared_guard_restrict_levels: なし → [4]
 WXEX2-17-E2	base/both	選択肢なし・差分: 自デッキの並びが変わった（残り12枚） ; 自S対象1: 自シグニ1(上) → 自エナ ; 自デッキ上対象: 自デッキ[0] → 自シグニ1(上)
 WXEX2-20-E3	base/both	選択肢なし・差分: 自制限: [なし]→[ルリグ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"自S源":1}
-WXEX2-23-E2	nofield/both	選択肢なし・差分: ⚠側跨ぎ 相トラッシュ1: 相トラッシュ → 自シグニ0(上)
+WXEX2-23-E2	nofield/both	選択肢なし・差分: ⚠側跨ぎ 相トラッシュ1: 相トラッシュ → 自シグニ2(上) ; 自状態 signi_placed_by_source: なし → {"相トラッシュ1":"自S源"} ; 自状態 signi_played_from_non_hand_this_turn: なし → ["相トラッシュ1"]
 WXEX2-31-E1	base/both	選択肢なし・差分: 自デッキの並びが変わった（残り13枚） ; 自S源: 自シグニ0(上) → 自トラッシュ ; 自状態 deck_shuffled_count: なし → 1
 WXEX2-39-E3	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WXEX2-39:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WXEX2-70-E1	base/both	選択肢なし・差分: 自S対象1: 自シグニ1(上) → 自エナ ; 相S対象0: 相シグニ0(上) → 相エナ ; 自状態 left_field_attrs: なし → {"自S対象1":{"power":12000,"level":4}}
@@ -261,7 +261,7 @@ WXK08-022-E1	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上)
 WXK08-059-E1	base/both	選択肢なし・差分: 自手札対象: 自手札 → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WX01-081:hand"]
 WXK09-097-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ ; 自デッキ上2: 自デッキ[1] → 自トラッシュ ; 自デッキ上3: 自デッキ[2] → 自トラッシュ
 WXK10-055-E1	base/both	選択肢なし・差分: 自S対象0: 自シグニ0(上) → 自トラッシュ ; 自トラッシュ対象: 自トラッシュ → 自手札 ; 自状態 left_field_attrs: なし → {"自S対象0":{"power":12000,"level":4}}
-WXK10-055-E2	nofield/both	選択肢なし・差分: ⚠側跨ぎ 相トラッシュ1: 相トラッシュ → 自シグニ1(上)
+WXK10-055-E2	nofield/both	選択肢なし・差分: ⚠側跨ぎ 相トラッシュ1: 相トラッシュ → 自シグニ2(上) ; 自状態 signi_placed_by_source: なし → {"相トラッシュ1":"自S源"} ; 自状態 signi_played_from_non_hand_this_turn: なし → ["相トラッシュ1"]
 WXK10-057-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自手札 ; 自デッキ上1: 自デッキ[0] → 自シグニ0(上) ; 自デッキ上1: 状態[なし]→[ダウン]
 WXK11-026-E3	base/both	選択肢なし・差分: 自S源: 自トラッシュ → 自シグニ0(上) ; 自状態 signi_placed_origin_this_turn: なし → ["WXK11-026:trash"] ; 自状態 signi_played_from_non_hand_this_turn: なし → ["自S源"]
 WXK11-030-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自エナ ; 相S対象0: 相シグニ0(上) → 相手札 ; 自状態 left_field_attrs: なし → {"自S源":{"power":7000,"level":3}}
@@ -289,7 +289,7 @@ WDK06-C07-E1	base/both	選択肢なし・差分: 自デッキ上1: 自デッキ[
 WDK13-007-E1	base/both	選択肢なし・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":12000,"level":4}} ; 相状態 signi_banished_log_this_turn: なし → ["相S対象0"]
 WDK14-008-E1	base/both	選択肢なし・差分: 自デッキの並びが変わった（残り10枚） ; 自デッキ上1: 自デッキ[0] → 自手札 ; 自デッキ上2: 自デッキ[1] → 自ビート
 WDK15-009-E1	base/both	選択肢なし・差分: 自トラッシュ対象: 自トラッシュ → 自手札 ; 自トラッシュ対象: 自トラッシュ → 自手札
-WDK17-007-E1	nofield/both	選択肢なし・差分: ⚠側跨ぎ 相トラッシュ1: 相トラッシュ → 自シグニ0(上)
+WDK17-007-E1	nofield/both	選択肢なし・差分: ⚠側跨ぎ 相トラッシュ1: 相トラッシュ → 自シグニ2(上) ; 自状態 signi_placed_by_source: なし → {"相トラッシュ1":"自S源"} ; 自状態 signi_played_from_non_hand_this_turn: なし → ["相トラッシュ1"]
 SP24-010-E1	empty/both	選択肢なし・差分: 自デッキ上対象: 自デッキ[0] → 自エナ ; 自状態 deck_shuffled_count: なし → 1 ; 自状態 ena_charge_actions: なし → 1
 SP27-015-E1	base/both	選択肢なし・差分: 自S源: 自シグニ0(上) → 自アクセ1 ; 自S乙: 状態[なし]→[アクセ有] ; 自状態 acce_just_done: なし → "自S乙"
 SP38-001-E1	base/both	選択肢なし・差分: WD01-001: 付与[なし]→[アタックできない] ; 自状態 ability_clock: なし → 2 ; 自状態 ability_stamps: なし → {"kw:keyword_grants:WD01-001:アタックできない":2}

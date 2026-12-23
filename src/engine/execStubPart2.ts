@@ -988,25 +988,27 @@ export function execStubPart2(
     return done(addLog({ ...ctx, otherState: otherOSTDBG, lastProcessedCards: targetsOSTDBG },
       `${namesOSTDBG}を対戦相手のデッキに加えてシャッフル`));
   }
-  // デッキ上のシグニをフィールドへ（最初のシグニを配置）
+  // LOOK_TOP_SIGNI_TO_FIELD: デッキの一番上と一番下を見て、その中からシグニを1枚まで場に出し、残りを手札に加える
+  // 🔴2026-12-24＝旧は「上から3枚を見て最初のシグニを自動で場に出し、残りをトラッシュ」＝原文と枚数も行き先も違っていた。
   if (stub.id === 'LOOK_TOP_SIGNI_TO_FIELD') {
-    const topNLTSTF = 3;
-    const topCardsLTSTF = ctx.ownerState.deck.slice(0, topNLTSTF);
-    const firstSigniLTSTF = topCardsLTSTF.find(cn => isSigniCard(ctx.cardMap.get(cn)));
-    if (!firstSigniLTSTF) return done(addLog(ctx, `デッキ上${topNLTSTF}枚にシグニなし`));
-    const emptyZoneLTSTF = ctx.ownerState.field.signi.findIndex(z => !z || z.length === 0);
-    if (emptyZoneLTSTF < 0) return done(addLog(ctx, '空きシグニゾーンなし'));
-    const newDeckLTSTF = ctx.ownerState.deck.filter(cn => cn !== firstSigniLTSTF);
-    const newFieldLTSTF = [...ctx.ownerState.field.signi] as (string[] | null)[];
-    newFieldLTSTF[emptyZoneLTSTF] = [firstSigniLTSTF];
-    // 残りはデッキ下へ（トラッシュへのバリアント）
-    const restLTSTF = topCardsLTSTF.filter(cn => cn !== firstSigniLTSTF);
-    const restDeckLTSTF = newDeckLTSTF.filter(cn => !restLTSTF.includes(cn));
-    const finalTrashLTSTF = [...ctx.ownerState.trash, ...restLTSTF];
-    return done(addLog({ ...ctx, ownerState: {
-      ...ctx.ownerState, deck: restDeckLTSTF, trash: finalTrashLTSTF,
-      field: { ...ctx.ownerState.field, signi: newFieldLTSTF },
-    }}, `デッキ上から${ctx.cardMap.get(firstSigniLTSTF)?.CardName ?? firstSigniLTSTF}→フィールド`));
+    const deckLTSTF = ctx.ownerState.deck;
+    if (deckLTSTF.length === 0) return done(addLog(ctx, 'デッキなし'));
+    const seenLTSTF = [...new Set([deckLTSTF[0], deckLTSTF[deckLTSTF.length - 1]])];
+    const restLTSTF = { type: 'STUB', id: 'INTERNAL_LOOKED_REST_TO_HAND', value: JSON.stringify(seenLTSTF) } as StubAction as EffectAction;
+    const signiLTSTF = seenLTSTF.filter(cn => isSigniCard(cardOf(ctx.cardMap, cn)));
+    const zoneLTSTF = ctx.ownerState.field.signi.some(z => !z || z.length === 0);
+    if (signiLTSTF.length === 0 || !zoneLTSTF) return exec(restLTSTF, ctx);
+    return needsInteraction(addLog(ctx, 'デッキの一番上と一番下を見る（シグニを1枚まで場に出し、残りを手札に加える）'), {
+      type: 'SEARCH', visibleCards: signiLTSTF, lookedCards: seenLTSTF, maxPick: 1, optional: true,
+      thenAction: { type: 'ADD_TO_FIELD', owner: 'self' } as EffectAction, continuation: restLTSTF,
+    });
+  }
+  if (stub.id === 'INTERNAL_LOOKED_REST_TO_HAND') {
+    const restLRTH = (JSON.parse(String(stub.value ?? '[]')) as string[]).filter(cn => ctx.ownerState.deck.includes(cn));
+    if (restLRTH.length === 0) return done(ctx);
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState,
+      deck: ctx.ownerState.deck.filter(cn => !restLRTH.includes(cn)), hand: [...ctx.ownerState.hand, ...restLRTH] } },
+      `見たカードの残り${restLRTH.length}枚を手札に加える`));
   }
   // 追加ターンを獲得（ログのみ、ゲームエンジン実装が必要）
   // GAIN_EXTRA_TURN: 追加ターンフラグをセット（BattleScreen側でターン終了時に追加ターンを付与）
@@ -1666,11 +1668,27 @@ export function execStubPart2(
   // 🔴旧 STUB は **カード全文**へ `/リミットを?([＋+－-]?\d+)/` を当て、`owner` も `until` も持たず
   //   **常に自分のリミットを恒久的に**動かしていた（原文は「**対戦相手の**センタールリグ」「次の相手の
   //   メインフェイズ終了時まで」＝向きも寿命も違う）。
-  // LRIG_TRASH_KEY_TO_CENTER_UNDER: ルリグトラッシュのキーをセンタールリグの下に
+  // 内部: 選んだキーで下の処理をやり直す
+  if (stub.id === 'INTERNAL_KEY_TO_CENTER_UNDER') {
+    return exec({ ...stub, id: 'LRIG_TRASH_KEY_TO_CENTER_UNDER', value: ctx.lastProcessedCards?.[0] } as StubAction as EffectAction, ctx);
+  }
+  // 表示: ルリグトラッシュのキーをセンタールリグの下に置く
   if (stub.id === 'LRIG_TRASH_KEY_TO_CENTER_UNDER') {
     const sLTKCU = ctx.ownerState;
-    const keyCardLTKCU = sLTKCU.lrig_trash.find(cn => ctx.cardMap.get(cn)?.Type === 'キー');
-    if (!keyCardLTKCU) return done(addLog(ctx, 'ルリグトラッシュにキーなし'));
+    // 🔴2026-12-24（`WXK09-005-E5`「白か黒のキー１枚を対象とし」）＝色で絞り、どれを置くかを選ぶ（旧＝色を見ず、最初のキーを自動で置いていた）。
+    const pickedLTKCU = typeof stub.value === 'string' ? stub.value : undefined;
+    const candsLTKCU = sLTKCU.lrig_trash.filter(cn => {
+      const c = cardOf(ctx.cardMap, cn);
+      return c?.Type === 'キー' && (!stub.costColors?.length || stub.costColors.some(col => (c.Color ?? '').includes(col)));
+    });
+    if (candsLTKCU.length === 0) return done(addLog(ctx, 'ルリグトラッシュに対象のキーなし'));
+    if (!pickedLTKCU && candsLTKCU.length > 1) {
+      return needsInteraction(addLog(ctx, 'センタールリグの下に置くキーを選ぶ'), {
+        type: 'SELECT_TARGET', candidates: candsLTKCU, count: 1, optional: false, targetScope: 'self_lrig_trash',
+        thenAction: { type: 'STUB', id: 'INTERNAL_KEY_TO_CENTER_UNDER', costColors: stub.costColors } as StubAction as EffectAction,
+      });
+    }
+    const keyCardLTKCU = pickedLTKCU ?? candsLTKCU[0];
     const newLrigDeckLTKCU = [...sLTKCU.field.lrig];
     if (newLrigDeckLTKCU.length > 0) {
       newLrigDeckLTKCU.splice(newLrigDeckLTKCU.length - 1, 0, keyCardLTKCU);
@@ -2845,7 +2863,9 @@ export function execStubPart2(
       const keep = new Set(dropShadowedTargets(oppSigniCandsSSOSAT.map(x => x.instId), 'opp_field', ctx));
       oppSigniCandsSSOSAT = oppSigniCandsSSOSAT.filter(x => keep.has(x.instId));
     }
-    if (ctx.otherEffectImmuneNums?.size) oppSigniCandsSSOSAT = oppSigniCandsSSOSAT.filter(x => !ctx.otherEffectImmuneNums!.has(x.instId));
+    // 🆕2026-12-24（RULES `R-134`）＝「効果を受けない」シグニも対象にはできる（設置の時点で何も起きない）。先に宣言した対象だけの形は従来どおり外す。
+    if (fixedSSOSAT && ctx.otherEffectImmuneNums?.size) oppSigniCandsSSOSAT = oppSigniCandsSSOSAT.filter(x => !ctx.otherEffectImmuneNums!.has(x.instId));
+    const guardedSSOSAT = oppSigniCandsSSOSAT.map(x => x.instId).filter(n => ctx.otherEffectImmuneNums?.has(n));
     if (oppSigniCandsSSOSAT.length === 0) return done(addLog(ctx, 'SET_OPP_SIGNI_AS_TRAP: 相手シグニなし'));
     // 🔴**3点契約の③後半＝選択UIを開かずに即設置する**（実機 `V-130` と同型の罠）。
     if (fixedSSOSAT && oppSigniCandsSSOSAT.length === 1) {
@@ -2855,6 +2875,7 @@ export function execStubPart2(
     return needsInteraction(addLog(ctx, '相手のシグニを選択（トラップ化）'), {
       type: 'SELECT_TARGET',
       candidates: oppSigniCandsSSOSAT.map(x => x.instId),
+      ...(guardedSSOSAT.length > 0 ? { protectedCards: guardedSSOSAT } : {}),
       count: 1,
       optional: false,
       targetScope: 'opp_field',
@@ -2865,6 +2886,9 @@ export function execStubPart2(
   if (stub.id === 'INTERNAL_OPP_SIGNI_TO_TRAP') {
     const targetIOSTT = ctx.lastProcessedCards?.[0] ?? null;
     if (!targetIOSTT) return done(addLog(ctx, 'INTERNAL_OPP_SIGNI_TO_TRAP: 対象なし'));
+    if (ctx.otherEffectImmuneNums?.has(targetIOSTT)) {
+      return done({ ...addLog(ctx, `${cardOf(ctx.cardMap, targetIOSTT)?.CardName ?? targetIOSTT}は効果を受けない`), lastProcessedCards: [] });
+    }
     let zoneIdxIOSTT = -1;
     for (let zi = 0; zi < 3; zi++) {
       if ((ctx.otherState.field.signi[zi] ?? []).includes(targetIOSTT)) { zoneIdxIOSTT = zi; break; }
@@ -2954,6 +2978,12 @@ export function execStubPart2(
   // O-56: TRAP_OP / TRAP_OPERATION の文単位ペイロード。
   // parser がどの文に一致したかを渡すので、executor はカード全文を読み直さない。
   // live 18効果・再帰21ノードすべてへの搭載を機械確認後、旧全文フォールバックは撤去済み。
+  // INTERNAL_TRAP_TRASH_PICKED: 選んだ【トラップ】をトラッシュに置く
+  if (stub.id === 'INTERNAL_TRAP_TRASH_PICKED') {
+    const pickedITT = ctx.lastProcessedCards ?? [];
+    return exec({ type: 'STUB', id: 'TRAP_OP', trapOp: 'trash', count: pickedITT.length, value: JSON.stringify(pickedITT) } as StubAction as EffectAction, ctx);
+  }
+  // O-56: TRAP_OP / TRAP_OPERATION の文単位ペイロード（どの文に一致したかは parser が渡す）。
   if ((stub.id === 'TRAP_OP' || stub.id === 'TRAP_OPERATION') && stub.trapOp) {
     if (stub.trapOp === 'set') {
       // 🆕§5.3 `O-59`（2026-09-02）＝`trapFixedZone:'previous'`＝「**それがあったシグニゾーンに**手札から
@@ -3026,7 +3056,17 @@ export function execStubPart2(
           lastProcessedCards: [cardTZ],
         }, `そのシグニゾーンの【トラップ】をトラッシュへ`));
       }
-      const trashed = traps.filter((card): card is string => !!card).slice(0, maxTrash);
+      // 🔴2026-12-24（`WX16-061-E1`）＝どの【トラップ】を置くかを選ぶ（旧＝左から自動）。
+      const pickedTT = typeof stub.value === 'string' ? JSON.parse(stub.value) as string[] : undefined;
+      const allTT = traps.filter((card): card is string => !!card);
+      if (!pickedTT && allTT.length > maxTrash) {
+        return needsInteraction(addLog(ctx, `トラッシュに置く【トラップ】を${maxTrash}つ選ぶ`), {
+          type: 'SELECT_TARGET', candidates: allTT, count: maxTrash, optional: false, targetScope: 'self_trap',
+          thenAction: { type: 'SEQUENCE', steps: [] } as EffectAction,
+          continuation: { type: 'STUB', id: 'INTERNAL_TRAP_TRASH_PICKED' } as StubAction as EffectAction,
+        });
+      }
+      const trashed = (pickedTT ?? allTT).slice(0, maxTrash);
       if (trashed.length === 0) return doneFailed(addLog(ctx, 'トラップなし'));
       const nextTraps = traps.map(card => card && trashed.includes(card) ? null : card) as (string | null)[];
       return done(addLog({

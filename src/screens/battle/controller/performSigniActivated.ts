@@ -62,6 +62,8 @@ export const performSigniActivated = async (
     virusZones?: number[];
     /** 🆕`charmTrash`／`acceTrash` で置く札（人間が選んだ cardNum・CPU は省略＝左から）。 */
     charmPicks?: string[];
+    /** 🆕2026-12-24＝`lrigDown` でダウンするルリグ（人間の選択・省略＝センターから順）。 */
+    lrigDownPicks?: string[];
     accePicks?: string[];
     /** 🆕2026-12-13＝エクシードで置くルリグの下のカード（人間が選んだ cardNum・省略＝色指定を満たして下から）。 */
     exceedPicks?: string[];
@@ -430,7 +432,7 @@ export const performSigniActivated = async (
     // 《アップ状態の〜ルリグN体をダウンする》コストが丸ごと素通りする（タスク12(cviii)）。
     const lrigDownCostAct = effect.cost?.lrigDown;
     if (lrigDownCostAct) {
-      const lrigPaidAct = payLrigDownCost(paid, lrigDownCostAct, ctx.cardMap);
+      const lrigPaidAct = payLrigDownCost(paid, lrigDownCostAct, ctx.cardMap, sel.lrigDownPicks);
       if (!lrigPaidAct) return; // 支払い不能（UI側でも無効化済み）
       paid = lrigPaidAct.state;
     }

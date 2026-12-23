@@ -19,11 +19,13 @@ export const performAssistGrow = async (card: CardData, side: 'l' | 'r', costInd
   energyPayPool: EnergyPayEntry[];
   /** 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-049`）＝《無×1》をルリグの下のカード1枚で払った（`costIndices` は1枚少ない）。 */
   useUnderSub?: boolean;
+  /** 上で置くカード（人間の選択・省略＝下から）。 */
+  underSubPick?: string;
 }, ctx: { bs: BattleStateRow; trigCtx: () => TrigCtx; io: BattleIo }) => {
 const { bs, io } = ctx;
   io.setLoading(true);
   // 🆕`O-548`＝代替を選んでいれば先にルリグの下のカード1枚をルリグトラッシュへ（払えなければ代替なしで進む）。
-  const underSubPaid = p.useUnderSub ? payAssistGrowUnderLrigSub(p.owner) : null;
+  const underSubPaid = p.useUnderSub ? payAssistGrowUnderLrigSub(p.owner, p.underSubPick) : null;
   const my = underSubPaid?.state ?? p.owner; const op = p.other;
   const ownerIsHost = p.ownerKey === 'host_state';
   const otherId = (ownerIsHost ? bs.guest_id : bs.host_id) as string;

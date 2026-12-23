@@ -85,7 +85,7 @@ function SortableDeckCard({ deck, cardMap, isCpuKind, isSortMode, onClick }: Sor
       )}
       {/* 🆕2026-11-29＝アシスト左右があるデッキは3枚（`DeckThumbnail`）。デッキ枚数の行は消した（ユーザー要望）。 */}
       <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={12} />
-      <p style={{ fontSize: '14px', fontWeight: 'bold', margin: 0 }}>{deck.name}</p>
+      <p style={{ fontSize: '14px', fontWeight: 'bold', margin: 0, overflowWrap: 'anywhere' }}>{deck.name}</p>
     </div>
   );
 }
@@ -213,7 +213,7 @@ export default function DeckListScreen({ decks, cards, variantCards, kind, openF
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
             <DeckFormatGroups decks={current.decks} formatOf={formatOf} accent={accent} renderGroup={(_, groupDecks) => (
             <SortableContext items={groupDecks.map(d => d.id)} strategy={rectSortingStrategy}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '16px' }}>
                 {groupDecks.map(deck => (
                   <SortableDeckCard
                     key={deck.id}

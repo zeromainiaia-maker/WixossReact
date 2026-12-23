@@ -11,11 +11,11 @@ effects JSON 内の `{ type: 'STUB', id: '...' }` ノードの全一覧と実装
 
 | 区分 | 値 |
 |---|---:|
-| JSON で使用中の STUB id 種類 | 603 |
-| 　└ ハンドラ実装あり | 553 |
+| JSON で使用中の STUB id 種類 | 602 |
+| 　└ ハンドラ実装あり | 552 |
 | 　└ フォールバック（execStub 未処理） | 50 |
-| 総 STUB ノード件数 | 3993 |
-| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 399 |
+| 総 STUB ノード件数 | 3995 |
+| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 414 |
 
 - 「説明」列は `execStubPart*.ts` の各 `stub.id ===` 直前コメントから自動抽出（空欄＝コメント無し、要補完）。説明を充実させたい場合は該当ハンドラの直前にコメントを書いて再生成する。
 - **STUB_LOG（ゲーム効果なしのログのみ）は 0 件達成済み**（v0.284）。現在残る STUB は何らかの実処理を持つ。
@@ -88,9 +88,9 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 | STUB ID | 件数 | カード数 | 代表カード | 説明 |
 |---|---:|---:|---|---|
-| `STORE_LAST_PROCESSED_TARGETS` | 765 | 719 | WD12-009, PR-205, PR-238 |  |
-| `SELECT_TARGET_ONLY` | 748 | 704 | WD12-009, PR-205, PR-305 | SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。 「それのレベル１につき〈コスト〉を支払ってもよい」族は、コスト量が対象のレベルで決まるため **対象を… |
-| `OPTIONAL_COST` | 702 | 647 | WD12-009, PR-204, PR-305 | 任意コスト（effectExecutorのSEQUENCEインターセプト対象外のエッジケース） |
+| `STORE_LAST_PROCESSED_TARGETS` | 766 | 720 | WD12-009, PR-205, PR-238 |  |
+| `SELECT_TARGET_ONLY` | 749 | 705 | WD12-009, PR-205, PR-305 | SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。 「それのレベル１につき〈コスト〉を支払ってもよい」族は、コスト量が対象のレベルで決まるため **対象を… |
+| `OPTIONAL_COST` | 703 | 648 | WD12-009, PR-204, PR-305 | 任意コスト（effectExecutorのSEQUENCEインターセプト対象外のエッジケース） |
 | `TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST` | 110 | 108 | WD06-001, PR-K076, WD15-001 | 他の任意コスト系（SEQUENCEパターン外のフォールバック） |
 | `OPPONENT_PAY_OPTIONAL` | 84 | 76 | WDK10-001, SPDi43-01, SPDi43-02 | 対戦相手任意コスト（相手にCHOOSEを提示し、支払うとフラグを立てる） |
 | `ARTS_COST_REDUCTION_BY_EFFECT` | 61 | 60 | WD12-006, PR-460, WD10-006 | アーツコスト軽減／置換マーカー（コストはBattleScreen使用時に算出済み）。 「減る/増える」は `computeArtsEffectiveCost` の軽減規則、「《X》に**なる**」＝条件つき置換は 同ファイルの `comp… |
@@ -211,7 +211,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 | STUB ID | 件数 | カード数 | 代表カード | 説明 |
 |---|---:|---:|---|---|
-| `TRAP_OPERATION` | 21 | 16 | SP26-001, WX15-047, WX15-053 | O-56: TRAP_OP / TRAP_OPERATION の文単位ペイロード。 parser がどの文に一致したかを渡すので、executor はカード全文を読み直さない。 live 18効果・再帰21ノードすべてへの搭載を機械確認後… |
+| `TRAP_OPERATION` | 21 | 16 | SP26-001, WX15-047, WX15-053 | O-56: TRAP_OP / TRAP_OPERATION の文単位ペイロード（どの文に一致したかは parser が渡す）。 |
 | `DESIGNATE_SIGNI_ZONE` | 17 | 15 | WDK10-009, WX08-021, WX10-051 | シグニゾーンを1つ指定する。 |
 | `USE_SPELL_FROM_TRASH_PAYING_COST` | 12 | 12 | PR-433, WX11-043, WX12-003 | ── USE_SPELL_FROM_TRASH_PAYING_COST（§6.4 O-35・続き530）── 「あなたのトラッシュから〈修飾〉スペル1枚を対象とし、それを**使用**してもよい」（`WXDi-P13-008-E1`）。 �… |
 | `RIDE_ON` | 11 | 10 | WDK01-001, WDK01-002, WDK01-003 | ルリグが乗機シグニ1体に任意でライド（【ライド】・`WXK03-022-E2/E3`「〜に乗ってもよい」）。 |
@@ -231,7 +231,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `GAIN_EXTRA_TURN` | 5 | 5 | SP26-006, SP38-006, WX05-001 | 追加ターンフラグをセット（BattleScreen側でターン終了時に追加ターンを付与） |
 | `SEED_BLOOM` | 5 | 4 | WDK07-Y01, WDK07-Y07, WXK04-001 | シード1枚（または好きな枚数）を開花する |
 | `SET_OPP_SIGNI_AS_TRAP` | 5 | 2 | WX21-003, WX21-025 | 相手のシグニ1体をトラップとして設置 |
-| `TRAP_OP` | 5 | 5 | WX16-061, WX17-062, WX21-003 | O-56: TRAP_OP / TRAP_OPERATION の文単位ペイロード。 parser がどの文に一致したかを渡すので、executor はカード全文を読み直さない。 live 18効果・再帰21ノードすべてへの搭載を機械確認後… |
+| `TRAP_OP` | 5 | 5 | WX16-061, WX17-062, WX21-003 | O-56: TRAP_OP / TRAP_OPERATION の文単位ペイロード（どの文に一致したかは parser が渡す）。 |
 | `DECK_TOP_DECLARED_NUM_TRASH` | 4 | 4 | WX06-014, WXDi-P06-013, WXK03-076 | 宣言した数だけデッキ上からトラッシュへ |
 | `DRAW_DISCARD_COUNT_PLUS_N` | 4 | 3 | PR-427, WXEX2-39, WXDi-P00-018 | 捨てた枚数+Nドロー |
 | `GUARD_ALTERNATIVE_COST` | 4 | 4 | WX24-P2-026, WX25-P1-071, WX26-P1-073 |  |
@@ -316,9 +316,9 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `LIFE_TO_HAND_OPTIONAL` | 1 | 1 | WXDi-P11-040 | ライフクロス1枚を手札に加える |
 | `LOOK_PLACE_FACEDOWN_DELAYED` | 1 | 1 | WXDi-P10-034 | デッキ上 count 枚を見て、1枚を裏向きでシグニゾーンに置き（PLACE_FACEDOWN_SIGNI）、 |
 | `LOOK_TOP_ONE_RETURN_REST_BOTTOM` | 1 | 1 | WXDi-CP01-036 | デッキ上N枚を確認し1枚をトップ・残りをデッキ下に デッキ上N枚を見て1枚をトップへ・残りを好きな順番でデッキ下へ |
-| `LOOK_TOP_SIGNI_TO_FIELD` | 1 | 1 | WXDi-P08-046 | デッキ上のシグニをフィールドへ（最初のシグニを配置） |
+| `LOOK_TOP_SIGNI_TO_FIELD` | 1 | 1 | WXDi-P08-046 | デッキの一番上と一番下を見て、その中からシグニを1枚まで場に出し、残りを手札に加える |
 | `LRIG_LIMIT_UP_AND_COLOR_GAIN` | 1 | 1 | WX22-014 | ルリグリミット増加（+1）と色獲得（log） |
-| `LRIG_TRASH_KEY_TO_CENTER_UNDER` | 1 | 1 | WXK09-005 | ルリグトラッシュのキーをセンタールリグの下に |
+| `LRIG_TRASH_KEY_TO_CENTER_UNDER` | 1 | 1 | WXK09-005 | ルリグトラッシュのキーをセンタールリグの下に置く |
 | `MAKE_MULTI_SERVANT_ZERO` | 1 | 1 | WXDi-P09-005 | ALL_OPP_SIGNI_SERVANT_ZERO / MAKE_SERVANT_ZERO / MAKE_MULTI_SERVANT_ZERO / SIGNI_SERVANT_ZERO: 対象シグニをサーバントZERO（WXDi-P07… |
 | `MILL_EACH_REPEAT_ON_NAME` | 1 | 1 | WX12-037 | 🏁**`CONDITIONAL_PER_TRASH` は撤去した**（2026-09-05 §5.3 `O-60` 第74バッチ）＝   **live 0 の死んだ枝**。アビリティブロックの原文に `トラッシュにN枚以上` を当てて … |
 | `NO_ABILITY_SIGNI_TO_DECK_BOTTOM` | 1 | 1 | WXEX2-30 | アタックフェイズの間、能力を持たない対戦相手のシグニが場を離れる場合、代わりにデッキの一番下に置かれる |
@@ -377,7 +377,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `UNDER_SIGNI_TO_ENERGY` | 1 | 1 | WXDi-P07-080 | シグニの下のカードをエナゾーンに置く |
 | `UNDER_SIGNI_TO_ENERGY_IF_NO_CLASS` | 1 | 1 | WX25-P1-089 | ソースシグニの下のカードを対象とし、エナに同クラスがなければエナへ |
 
-### execStubPart3.ts（270 種）
+### execStubPart3.ts（269 種）
 
 | STUB ID | 件数 | カード数 | 代表カード | 説明 |
 |---|---:|---:|---|---|
@@ -560,7 +560,6 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `LIFE_TOP_SIGNI_TO_FIELD_OR_SPELL_FREE` | 1 | 1 | PR-474 | ライフクロスの一番上を見て、シグニなら場に出してもよい／スペルならコストを支払わずに使用してもよい |
 | `LIMIT_OPP_ATTACK_ONCE` | 1 | 1 | WD13-010 | このターン、対戦相手のセンタールリグとシグニはそれぞれ一度しかアタックできない |
 | `LOOK_DECK_BOTTOM` | 1 | 1 | WXDi-P13-049 | デッキ下を1枚確認 |
-| `LOOK_TOP_BOTTOM` | 1 | 1 | WXDi-P08-046 | デッキ上1枚とデッキ下1枚を確認 |
 | `LOOK_TOP_OPP_CHOOSE_TRASH` | 1 | 1 | WXK11-064 | 公開したカードから相手がN枚選んでトラッシュ、残りは手札へ |
 | `LOSE_LRIG_BARRIER` | 1 | 1 | WX26-P2-003 | 対戦相手は【○バリア】Nつを失う |
 | `LRIG_ALL_NAMES` | 1 | 1 | WX25-P3-037 | ルリグシステム（未実装残） |
@@ -655,7 +654,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 ---
 
-## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 399 種）
+## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 414 種）
 
 他の STUB やパーサーが実行時に動的生成する `INTERNAL_*` 系などが大半。JSON には静的には現れない。
 
@@ -726,9 +725,11 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_APPLY_CARD_NAME_LOCK` | 0 | 0 |  | 宣言されたカード名を使用禁止（blacklist）／許可（whitelist）へ書き込む。 |
 | `INTERNAL_APPLY_CLASS_CHANGE` | 0 | 0 |  | 選択シグニのクラスを変更 |
 | `INTERNAL_APPLY_PRIOKE_ATTACK_TRASH` | 0 | 0 |  | 予約したアタック時トラッシュ能力を対象プリオケシグニに適用 |
+| `INTERNAL_ASK_SOUL_UNDER` | 0 | 0 |  | 選んだシグニの【ソウル】にするカードを、ルリグの下から選ぶ |
 | `INTERNAL_ASSIST_GROW_TO_LV3_DO` | 0 | 0 |  |  |
 | `INTERNAL_ATTACH_ACCE_TO_HOST` | 0 | 0 |  |  |
 | `INTERNAL_ATTACH_SOUL_FROM_LRIG` | 0 | 0 |  | ソウル付与（ルリグの下カードを選択シグニに付与） |
+| `INTERNAL_ATTACH_SOUL_PICKED` | 0 | 0 |  |  |
 | `INTERNAL_BANISH_ALL_POWER_GTE` | 0 | 0 |  | パワーN以上のすべてのシグニ（両プレイヤー）をバニッシュ |
 | `INTERNAL_BANISH_FROM_GAME_DO` | 0 | 0 |  |  |
 | `INTERNAL_BANISH_FROM_GAME_SKIP` | 0 | 0 |  |  |
@@ -748,7 +749,8 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_CONSUME_LRIG_UNDER` | 0 | 0 |  | ルリグの下からN枚をルリグトラッシュへ（OPTIONAL_LRIG_UNDER_COST の実行部） |
 | `INTERNAL_COPY_SIGNI_APPLY` | 0 | 0 |  | card_identity_overrides_this_turn を設定してコピーを適用 |
 | `INTERNAL_CZFC_REMOVE_CHECK` | 0 | 0 |  | 使用する1枚をチェックゾーンから外す（§5.3 `O-244`）。 |
-| `INTERNAL_CZT_PICKED` | 0 | 0 |  | `CROSS_ZONE_TRIPLE_TARGET_TO_DECK_BOTTOM` の各段の確定（選んだ1枚を積んで再入）。 |
+| `INTERNAL_CZT_PAID` | 0 | 0 |  | 同じ効果のコストで選んだ1枚を積んで再入 |
+| `INTERNAL_CZT_PICKED` | 0 | 0 |  |  |
 | `INTERNAL_DBPM_DISCARD` | 0 | 0 |  |  |
 | `INTERNAL_DC_DECK_PICK` | 0 | 0 |  | WX24-P1-035用 |
 | `INTERNAL_DC_TRASH_RETRIEVE` | 0 | 0 |  | WXDi-P09-004用 |
@@ -774,7 +776,8 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_DISCARD_MATCHING_HAND_DOP` | 0 | 0 |  |  |
 | `INTERNAL_DISCARD_PENALTY` | 0 | 0 |  |  |
 | `INTERNAL_DISMOUNT_DO` | 0 | 0 |  |  |
-| `INTERNAL_DISRUPT_LRIG_UNDER_EXEC` | 0 | 0 |  | DISRUPT_OPP_LRIG_UNDER_BY_TYPE の実行部（コスト支払い＋除去） |
+| `INTERNAL_DISRUPT_LRIG_UNDER_COST` | 0 | 0 |  | DISRUPT_OPP_LRIG_UNDER_BY_TYPE の実行部（コスト支払い＋除去） |
+| `INTERNAL_DISRUPT_LRIG_UNDER_EXEC` | 0 | 0 |  |  |
 | `INTERNAL_DO_COLLAB` | 0 | 0 |  | 「コラボライバーN人とコラボする」＝ライバートークンをN個取り除く（§5.3 `O-292`）。 |
 | `INTERNAL_DOWN_AND_FREEZE_OPP` | 0 | 0 |  | 相手シグニ1体をダウン+全シグニを凍結 |
 | `INTERNAL_DOWN_SELECTED_SIGNI` | 0 | 0 |  | 選ばれたシグニをまとめてダウンする（ダウンした分を lastProcessedCards に残す） |
@@ -785,14 +788,18 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_EACH_REVEAL_HAND_APPLY` | 0 | 0 |  |  |
 | `INTERNAL_EACH_REVEAL_HAND_OPP` | 0 | 0 |  |  |
 | `INTERNAL_ECRV_APPLY` | 0 | 0 |  | ウイルスN個除去→(N+1)択効果を選ぶ |
+| `INTERNAL_EFFECT_USE_DECLARE` | 0 | 0 |  | 効果で使うカードの宣言（選ぶ数・ベット・アンコール）／使わなかった |
+| `INTERNAL_EFFECT_USE_SKIP` | 0 | 0 |  |  |
 | `INTERNAL_ENCORE_USE` | 0 | 0 |  | 選択したアーツをコストなしで実行 |
 | `INTERNAL_ENERGY_TO_HAND` | 0 | 0 |  | ENERGY_TO_HAND_ON_DECK 後処理：選択エナを手札へ |
 | `INTERNAL_ENERGY_TO_TRASH` | 0 | 0 |  | ENERGY_TO_TRASH の後処理：選択したエナカードをトラッシュへ |
 | `INTERNAL_EVDIVA_RED_BANISH` | 0 | 0 |  | 選択したシグニのパワー合計が12000以下ならバニッシュ（エビディバ赤効果） |
+| `INTERNAL_EXCEED_PICKED` | 0 | 0 |  | エクシードで置くカードを選んだあとの支払い |
 | `INTERNAL_EXILE_ARTS_FROM_LRIG_DECK_SELECT` | 0 | 0 |  |  |
 | `INTERNAL_EXILE_OPP_TRASH` | 0 | 0 |  | 相手トラッシュのカードをゲームから除外（2枚まで） |
 | `INTERNAL_EXILE_SELECTED_ARTS_AND_SKIP_SIGNI_STEP` | 0 | 0 |  |  |
 | `INTERNAL_FACEDOWN_RELEASE_FLIP` | 0 | 0 |  | 支払い後に裏向きカードを同じゾーンへ表向きで戻し、予約を解除する。 |
+| `INTERNAL_FOCUS_REVEALED` | 0 | 0 |  | 公開した札のうち、いま処理する札を「公開したカード」にする（《グリッド》で2枚公開したとき）。 |
 | `INTERNAL_FREEZE_OPP_LRIG` | 0 | 0 |  | 相手センタールリグを凍結（ダウン+凍結状態） |
 | `INTERNAL_GCA_APPLY` | 0 | 0 |  | 選んだ保護（ダウン/バウンス）をターン終了時まで付与 |
 | `INTERNAL_GCA_SELECT` | 0 | 0 |  | 表記パワーより現在パワーが高いあなたの＜電機＞シグニ１体を対象に選ぶ |
@@ -812,7 +819,8 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_HL_SELECT_DISCARD` | 0 | 0 |  | 手札を1枚選んで捨てる（ハスターリク回避） |
 | `INTERNAL_HOLOGRAPH_TOKEN_COMPARE` | 0 | 0 |  |  |
 | `INTERNAL_HSUS_PICK_HAND` | 0 | 0 |  | `HAND_SIGNI_UNDER_SIGNI` の2段目＝置き先（`stub.value`）を焼き込んで手札を選ばせる。 |
-| `INTERNAL_KEEP_ON_DECK_TOP` | 0 | 0 |  | LOOK_PICK_CHAIN の then:'deck_top' 段のマーカー。ここでは盤面を動かさない |
+| `INTERNAL_KEEP_ON_DECK_TOP` | 0 | 0 |  |  |
+| `INTERNAL_KEY_TO_CENTER_UNDER` | 0 | 0 |  | 🗑**`STUB{LRIG_LIMIT_MODIFY}` は撤去した**（§5.3 `O-60` 第52バッチ・2026-09-03）＝   受け皿は**最初から typed `LRIG_LIMIT_MODIFY`（`LrigLimit… |
 | `INTERNAL_LAYER_COPY_APPLY` | 0 | 0 |  | 選択シグニのレイヤー能力を自シグニに付与 |
 | `INTERNAL_LCLTR_TRASH` | 0 | 0 |  |  |
 | `INTERNAL_LEAVE_TO_TRASH` | 0 | 0 |  | 選択シグニをトラッシュに置く |
@@ -820,7 +828,9 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_LIFE_TOP_TAKE` | 0 | 0 |  | ライフクロスの一番上のシグニを場に出す |
 | `INTERNAL_LIFE_TOP_TO_FIELD` | 0 | 0 |  | ライフクロスの一番上のシグニを場に出す |
 | `INTERNAL_LOOKED_CARD_UNDER_APPLY` | 0 | 0 |  |  |
+| `INTERNAL_LOOKED_REST_TO_HAND` | 0 | 0 |  |  |
 | `INTERNAL_LRIG_DECK_TO_LRIG_TRASH` | 0 | 0 |  |  |
+| `INTERNAL_LRIG_DOWN_PICKED` | 0 | 0 |  | 選んだルリグで元のコスト（または「ルリグをダウンする」効果）をやり直す |
 | `INTERNAL_LRIG_PILE_PICK_ARTS` | 0 | 0 |  | 選んだ束を見て、その中からアーツ1枚を対戦相手のルリグトラッシュに置く（O-307 の3段目） |
 | `INTERNAL_LRIG_PILES_CHOOSE` | 0 | 0 |  | 対戦相手が分けた2つの束のどちらを見るかを効果使用者が選ぶ（O-307 の2段目） |
 | `INTERNAL_LRIG_UNDER_TRASH_SELECTED` | 0 | 0 |  |  |
@@ -828,6 +838,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_MAGIC_BOX_REVEAL` | 0 | 0 |  | 旧payload無しは従来互換で全MBを処理。内部actionは選ばれたゾーンだけを処理する。 |
 | `INTERNAL_MAGIC_BOX_TO_HAND` | 0 | 0 |  |  |
 | `INTERNAL_MARK_CHOICE_TAKEN` | 0 | 0 |  | `CHOOSE{noRepeat}`（「まだ選んでいないもの１つを選ぶ」）で |
+| `INTERNAL_MARK_PUPPET` | 0 | 0 |  | 選んだゾーンに置いたシグニを傀儡状態にする |
 | `INTERNAL_MARK_REVEALED_FROM_HAND` | 0 | 0 |  | 手札公開の記録（applyDirectAction経由で選択カードごとに呼ばれる） |
 | `INTERNAL_MARK_REVEALED_NAMED` | 0 | 0 |  | 手札公開の記録（applyDirectAction経由で選択カードごとに呼ばれる） BattleScreenが hand_revealed_just を検出してON_REVEALED_FROM_HANDトリガーを発火しクリアする |
 | `INTERNAL_MB_FRONT_OF_ATTACKER_DO` | 0 | 0 |  | 正面の【マジックボックス】を表向きにしてトラッシュへ置き、ライフバーストの有無が揃えばアタックを無効にする |
@@ -863,6 +874,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_PAY_EXCEED` | 0 | 0 |  |  |
 | `INTERNAL_PAY_LRIG_DOWN` | 0 | 0 |  |  |
 | `INTERNAL_PAY_LRIG_DOWN_VARIABLE` | 0 | 0 |  |  |
+| `INTERNAL_PAY_QUEUED_ADDITIONAL` | 0 | 0 |  | 効果で使うスペルの使用時の追加コストを払い、モード・対象の宣言へ進む（`effectUseGate.ts`） |
 | `INTERNAL_PAY_REMOVE_OPP_VIRUS` | 0 | 0 |  |  |
 | `INTERNAL_PAY_TRASH_ARTS_FROM_LRIG_DECK` | 0 | 0 |  |  |
 | `INTERNAL_PDTUW_PLACE` | 0 | 0 |  | あなたの＜ウェポン＞のシグニ1体を対象とし、デッキの一番上のカードをそれの下に置く |
@@ -935,6 +947,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_TOSFC_TRASH` | 0 | 0 |  | 選択した相手シグニをトラッシュ |
 | `INTERNAL_TOSO_AFTER_SELECT` | 0 | 0 |  | 選択後、対戦相手の手札が2枚未満なら強制でデッキ下へ。 |
 | `INTERNAL_TOSO_TO_DECK` | 0 | 0 |  | 選択した相手シグニをデッキの一番下へ |
+| `INTERNAL_TRAP_TRASH_PICKED` | 0 | 0 |  | 選んだ【トラップ】をトラッシュに置く |
 | `INTERNAL_TRASH_CARD` | 0 | 0 |  | 手札からスペルを選んでトラッシュへ |
 | `INTERNAL_TRASH_CLASS_SPLIT` | 0 | 0 |  | 選択カードを手札（1枚）＋エナ（残り）に振り分け |
 | `INTERNAL_TRASH_FIELD_TRAP_COST` | 0 | 0 |  | 候補提示／INTERNAL_TRASH_SELECTED_FIELD_TRAP_COST: 選択済み1枚の移動。 |
@@ -965,6 +978,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_WD007_GRANT` | 0 | 0 |  | 対象のシグニ1体を選ぶ。 |
 | `LEVEL_BASED_CONDITIONAL` | 0 | 0 |  | 公開したシグニのレベルN枚だけ手札を捨てる |
 | `LIFE_CLOTH_LOOK_TRASH_REFILL` | 0 | 0 |  | 全ライフクロスを見て好きな枚数トラッシュ→同数デッキ上から補充（WX05-010） |
+| `LOOK_TOP_BOTTOM` | 0 | 0 |  | デッキ上1枚とデッキ下1枚を確認 |
 | `LRIG_GAIN_ABILITY` | 0 | 0 |  | ルリグシステム（未実装残） |
 | `LRIG_LEVEL_RESTRICT` | 0 | 0 |  | その他ゾーン/レベル/フェイズ制限 |
 | `LRIG_ZONE_RESTRICT` | 0 | 0 |  | その他ゾーン/レベル/フェイズ制限 |

@@ -1492,7 +1492,8 @@ export function parseSentencePart2(t: string): EffectAction | null {
   //   既に `NEGATE_ATTACK` だったので、**同じ文型を2つの型へ割っていた**ことにもなる。
   // 🆕§5.3 `O-575`（2026-12-03・公式 FAQ）＝アタックは無効にならない＝`damageOnly`（バトルは行う）。
   if (t.match(/それはこのアタックでダメージを与えない/)) {
-    return { type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'opponent', count: 1 }, attackingOnly: true, damageOnly: true } as NegateAttackAction;
+    // 🆕2026-12-24（`O-610`）＝「アタックしているシグニ１体を対象とし」はどちらの場とも書いていない＝両方の場。
+    return { type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'any', count: 1 }, attackingOnly: true, damageOnly: true } as NegateAttackAction;
   }
   if (t.match(/このターン.*次にあなたが(?:シグニ|ルリグ|[^から]*)?(?:から|によって|で)?ダメージを受ける場合.*代わりにダメージを受けない/) ||
       t.match(/このターン.*あなたは.*(?:シグニ|ルリグ|対戦相手の効果)によってダメージを受けない/) ||
@@ -1686,7 +1687,9 @@ export function parseSentencePart2(t: string): EffectAction | null {
 
   // ---- ルリグトラッシュからキーを取り出してセンタールリグの下に置く ----
   if (t.match(/あなたのルリグトラッシュから.*キー.*あなたのセンタールリグの下に置く/)) {
-    return { type: 'STUB', id: 'LRIG_TRASH_KEY_TO_CENTER_UNDER' } as StubAction;
+    // 「白か黒のキー」＝色の限定（`costColors`）。🔴2026-12-24＝旧は落としていた。
+    const keyColors = [...(t.match(/から([白赤青緑黒](?:か[白赤青緑黒])*)のキー/)?.[1] ?? '').matchAll(/[白赤青緑黒]/g)].map(x => x[0]);
+    return { type: 'STUB', id: 'LRIG_TRASH_KEY_TO_CENTER_UNDER', ...(keyColors.length ? { costColors: keyColors } : {}) } as StubAction;
   }
 
   // ---- トラッシュからエナゾーンに置かれたとき手札に加えてもよい ----

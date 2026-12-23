@@ -102,6 +102,7 @@ import {NegateEscapeModal} from './battle/modals/NegateEscapeModal';
 import {AttackFieldTrashCostModal} from './battle/modals/AttackFieldTrashCostModal';
 import { CheerAttackTargetModal } from './battle/modals/CheerAttackTargetModal';
 import { cheerAttackTargets } from './battle/cheerAttack';
+import {AttackEnergyCostModal} from './battle/modals/AttackEnergyCostModal';
 import {AttackHandDiscardCostModal} from './battle/modals/AttackHandDiscardCostModal';
 import {SpellCutinOverlays} from './battle/modals/SpellCutinOverlays';
 import {EndConfirmModal} from './battle/modals/EndConfirmModal';
@@ -283,6 +284,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     attackFieldTrashPayment, selectedAttackFieldTrashZones, setSelectedAttackFieldTrashZones,
     attackHandDiscardPayment, selectedAttackHandDiscard, setSelectedAttackHandDiscard,
     openGuardBarrierAct, closeGuardBarrierAct, openNegateEscape, closeNegateEscape,
+    attackEnergyPayment, openAttackEnergyPayment, closeAttackEnergyPayment,
     cheerAttackPicking, setCheerAttackPicking,
     openAttackFieldTrashPayment, closeAttackFieldTrashPayment,
     openAttackHandDiscardPayment, closeAttackHandDiscardPayment,
@@ -2818,6 +2820,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       suppressOnPlayOnce?: boolean;
       /** 🆕**§5.3 `O-248`**＝グロウ先の「捨ててもよい」任意コストで捨てる手札の index。 */
       growPayDiscardHandIdx?: number[];
+      /** 🆕2026-12-24＝【グロウ】条件で除外する／下に置くカード（`growCardPickOf`）。 */
+      growCardPicks?: string[];
     } = {},
   ) => {
     if (loading) return;
@@ -2951,14 +2955,14 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     performAssistGrowImpl(card, side, costIndices, p, { bs, trigCtx: mkTrigCtx, io: actIo });
 
 
-  const executeAssistGrow = async (card: CardData, side: 'l' | 'r', costIndices: Set<number>, useUnderSub?: boolean) => {
+  const executeAssistGrow = async (card: CardData, side: 'l' | 'r', costIndices: Set<number>, useUnderSub?: boolean, underSubPick?: string) => {
     // 🔴§5.6 `C-5`＝旧実装はここで `!isMyTurn` を弾いていた＝候補は「相手のアタックフェイズ」（`ATTACK_ARTS_OP`）でも出るのに、
     //   **押しても何も起きなかった**。フェイズの可否は候補（`listAssistGrowCandidates`）が決める。
     if (loading) return;
     closeAssistGrow();
     await performAssistGrow(card, side, costIndices, {
       owner: my, other: op, ownerId: user.id, ownerKey: isHost ? 'host_state' : 'guest_state', energyPayPool: myEnergyPayPool,
-      ...(useUnderSub ? { useUnderSub: true } : {}),
+      ...(useUnderSub ? { useUnderSub: true, underSubPick } : {}),
     });
   };
 
@@ -3187,7 +3191,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // 🆕§5.7 `S-5c` 第2段＝本体は `controller/performSigniAttack.ts`（I/O 注入）。ここは材料を渡すだけ。
   const performSigniAttack = (
     a0: Parameters<typeof performSigniAttackImpl>[0], a1: Parameters<typeof performSigniAttackImpl>[1],
-  ) => performSigniAttackImpl(a0, { ...a1, openNegateEscape }, performCtx());
+  ) => performSigniAttackImpl(a0, { ...a1, openNegateEscape,
+    openAttackEnergyPayment: v => openAttackEnergyPayment({ ...v, resume: picks => { void performSigniAttack(a0, { ...a1, attackEnergyPicks: picks }); } }) }, performCtx());
 
 
 
@@ -3329,7 +3334,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const resolveNegateEscape = async (choice: 'accept' | 'discard') => {
     if (!negateEscape || loading) return;
     if (choice === 'discard' && selectedNegateEscape.size !== negateEscape.count) return;
-    const { zoneIndex, targetOpZone, extraOpZone, attackFieldTrashAlreadyPaid, attackHandDiscardAlreadyPaid } = negateEscape;
+    const { zoneIndex, targetOpZone, extraOpZone, attackFieldTrashAlreadyPaid, attackHandDiscardAlreadyPaid, attackEnergyPicks } = negateEscape;
     const attacker = choice === 'discard' ? discardHandForAttack(my, selectedNegateEscape) : my;
     if (choice === 'discard') {
       appendBattleLogs([`手札${negateEscape.count}枚を捨ててアタックを通した：${quotedNames([...selectedNegateEscape].map(i => my.hand[i]), battleCardMap)}`]);
@@ -3337,12 +3342,12 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     closeNegateEscape();
     if (zoneIndex < 0) {
       await performLrigAttack({
-        attacker, defender: op, negateEscape: choice,
+        attacker, defender: op, negateEscape: choice, attackEnergyPicks,
         attackerId: user.id, attackerKey: isHost ? 'host_state' : 'guest_state',
       });
     } else {
       await performSigniAttack(zoneIndex, {
-        attacker, defender: op, negateEscape: choice,
+        attacker, defender: op, negateEscape: choice, attackEnergyPicks,
         attackerId: user.id, defenderId: isHost ? bs.guest_id : bs.host_id,
         attackerKey: isHost ? 'host_state' : 'guest_state', targetOpZone, extraOpZone,
         attackFieldTrashAlreadyPaid, attackHandDiscardAlreadyPaid,
@@ -3386,7 +3391,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // ルリグアタックの実行（人間・CPU共通）。
   // 🆕§5.7 `S-5c` 第2段＝本体は `controller/performLrigAttack.ts`（I/O 注入）。ここは材料を渡すだけ。
   const performLrigAttack = (p: Parameters<typeof performLrigAttackImpl>[0]) =>
-    performLrigAttackImpl({ ...p, openNegateEscape }, performCtx());
+    performLrigAttackImpl({ ...p, openNegateEscape,
+      openAttackEnergyPayment: v => openAttackEnergyPayment({ ...v, resume: picks => { void performLrigAttack({ ...p, attackEnergyPicks: picks }); } }) }, performCtx());
 
 
   // ルリグアタック（人間プレイヤー用エントリポイント）
@@ -3883,13 +3889,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
 
   /** 人間UI（`SigniActivatedModal`）から呼ぶ薄いラッパー。判定・実行の本体は `performSigniActivated`。 */
-  const executeSigniActivated = async (cardNum: string, effect: import('../types/effects').CardEffect, costIndices: Set<number>, discardCostIndices: Set<number>, useKeySub = false, discardVarIndices?: Set<number>, energyTrashIndices: Set<number> = new Set(), trashExileIndices: Set<number> = new Set(), fieldTrashZones: Set<number> = new Set(), beatZones: Set<number> = new Set(), underTrashKeys: Set<string> = new Set(), virusZones: number[] = [], charmPicks?: string[], accePicks?: string[], exceedPicks?: string[]) => {
+  const executeSigniActivated = async (cardNum: string, effect: import('../types/effects').CardEffect, costIndices: Set<number>, discardCostIndices: Set<number>, useKeySub = false, discardVarIndices?: Set<number>, energyTrashIndices: Set<number> = new Set(), trashExileIndices: Set<number> = new Set(), fieldTrashZones: Set<number> = new Set(), beatZones: Set<number> = new Set(), underTrashKeys: Set<string> = new Set(), virusZones: number[] = [], charmPicks?: string[], accePicks?: string[], exceedPicks?: string[], lrigDownPicks?: string[]) => {
     if (loading) return;
     closeSigniActivated();
     setKeySubstituteEnabled(false);
     await performSigniActivated(cardNum, effect, {
       costIndices, discardCostIndices, useKeySub, discardVarIndices, energyTrashIndices,
-      trashExileIndices, fieldTrashZones, beatZones, underTrashKeys, virusZones, charmPicks, accePicks, exceedPicks,
+      trashExileIndices, fieldTrashZones, beatZones, underTrashKeys, virusZones, charmPicks, accePicks, exceedPicks, lrigDownPicks,
       charmTrashVarCount: signiActCharmTrashVar,
     }, {
       actor: my, opponent: op,
@@ -3964,11 +3970,11 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const executeTrashActivated = async (
     cardNum: string, effect: import('../types/effects').CardEffect, costIndices: Set<number>,
     discardIndices: Set<number> = new Set(), exceedIndices: Set<number> = new Set(),
-    trashExileIndices: Set<number> = new Set(), actorCtx?: OffFieldActor, virusZones?: number[],
+    trashExileIndices: Set<number> = new Set(), actorCtx?: OffFieldActor, virusZones?: number[], lrigDownPicks?: string[],
   ) => {
     if (!actorCtx && loading) return;
     await executeTrashActivatedImpl(cardNum, effect, costIndices, discardIndices, exceedIndices, trashExileIndices,
-      actorCtx ?? humanOffFieldActor(), actCtx(), actorCtx ? undefined : { close: closeTrashActivated, virusZones });
+      actorCtx ?? humanOffFieldActor(), actCtx(), actorCtx ? undefined : { close: closeTrashActivated, virusZones, lrigDownPicks });
   };
 
 
@@ -4071,6 +4077,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     underTrashKeys: Set<string> = new Set(),
     virusZones: number[] = [],
     charmPicks: string[] = [],
+    lrigDownPicks: string[] = [],
   ) => {
     if (loading) return;
     setLoading(true);
@@ -4081,7 +4088,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         cardNum, costEffect, placedState, placedZone, my, myEnergyPayPool, energyPayCtx, op, battleCardMap,
         sel: {
           costIndices, discardIndices, energyTrashIndices, fieldTrashZones, beatZones, exceedIndices, underTrashKeys,
-          virusZones, charmPicks, signiOnPlayCharmTrashVar, selectedSigniOnPlayTrashToDeck, selectedSigniOnPlayArtsTrash,
+          virusZones, charmPicks, lrigDownPicks, signiOnPlayCharmTrashVar, selectedSigniOnPlayTrashToDeck, selectedSigniOnPlayArtsTrash,
         },
         // 🆕2026-12-06（§5.8 `WX05-022`）＝手札に加えられない間は「ライフクロスを手札に加える」コストを払えない。
         handGainBlocked: isHandGainBlockedForCost({ my: placedState, op, isMyTurn: bs.active_user_id === user.id,
@@ -4161,7 +4168,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
 
   /** 人間UI（`LrigGrantedModal`）から呼ぶ薄いラッパー。本体は `performLrigActivated`。 */
-  const executeLrigGranted = async (effect: import('../types/effects').CardEffect, costIndices: Set<number>, handDiscardIndices: Set<number> = new Set(), energyTrashIndices: Set<number> = new Set(), trashExileIndices: Set<number> = new Set(), fieldBanishZones: Set<number> = new Set(), exceedIndices: Set<number> = new Set(), trashArtsNums: string[] = [], virusZones: number[] = [], picks: { charmPicks?: string[]; trapPicks?: string[]; beatZones?: number[] } = {}) => {
+  const executeLrigGranted = async (effect: import('../types/effects').CardEffect, costIndices: Set<number>, handDiscardIndices: Set<number> = new Set(), energyTrashIndices: Set<number> = new Set(), trashExileIndices: Set<number> = new Set(), fieldBanishZones: Set<number> = new Set(), exceedIndices: Set<number> = new Set(), trashArtsNums: string[] = [], virusZones: number[] = [], picks: { charmPicks?: string[]; trapPicks?: string[]; beatZones?: number[]; exileLrigPicks?: string[]; lrigDownPicks?: string[] } = {}) => {
     if (loading) return;
     closeLrigGranted();
     // 🆕§5.7 `S-31` ② 第4段＝`trashArtsNums`（ルリグデッキから徴収するアーツ）も実行へ渡す。
@@ -4288,7 +4295,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       <HandActivatedModal ctx={modalCtx} pendingHandActivated={pendingHandActivated} setPendingHandActivated={setPendingHandActivated} selectedHandActivatedCost={selectedHandActivatedCost} setSelectedHandActivatedCost={setSelectedHandActivatedCost} executeHandActivated={executeHandActivated} />
 
       {/* トラッシュ自己起動【起】（「このシグニをトラッシュから場に出す」等）のエナコスト支払い */}
-      <TrashActivatedModal ctx={modalCtx} pendingTrashActivated={pendingTrashActivated} setPendingTrashActivated={setPendingTrashActivated} selectedTrashActivatedCost={selectedTrashActivatedCost} setSelectedTrashActivatedCost={setSelectedTrashActivatedCost} selectedTrashActivatedDiscard={selectedTrashActivatedDiscard} setSelectedTrashActivatedDiscard={setSelectedTrashActivatedDiscard} selectedTrashActivatedExceed={selectedTrashActivatedExceed} setSelectedTrashActivatedExceed={setSelectedTrashActivatedExceed} selectedTrashActivatedTrashExile={selectedTrashActivatedTrashExile} setSelectedTrashActivatedTrashExile={setSelectedTrashActivatedTrashExile} executeTrashActivated={(cn, eff, cost, discard, exceed, exile, virusZones) => executeTrashActivated(cn, eff, cost, discard, exceed, exile, undefined, virusZones)} />
+      <TrashActivatedModal ctx={modalCtx} pendingTrashActivated={pendingTrashActivated} setPendingTrashActivated={setPendingTrashActivated} selectedTrashActivatedCost={selectedTrashActivatedCost} setSelectedTrashActivatedCost={setSelectedTrashActivatedCost} selectedTrashActivatedDiscard={selectedTrashActivatedDiscard} setSelectedTrashActivatedDiscard={setSelectedTrashActivatedDiscard} selectedTrashActivatedExceed={selectedTrashActivatedExceed} setSelectedTrashActivatedExceed={setSelectedTrashActivatedExceed} selectedTrashActivatedTrashExile={selectedTrashActivatedTrashExile} setSelectedTrashActivatedTrashExile={setSelectedTrashActivatedTrashExile} executeTrashActivated={(cn, eff, cost, discard, exceed, exile, virusZones, lrigDownPicks) => executeTrashActivated(cn, eff, cost, discard, exceed, exile, undefined, virusZones, lrigDownPicks)} />
 
       {/* v0.278: WX25-P2-001 付与【起】 ガードシグニ捨て→ルリグバリア */}
       <GuardBarrierActModal ctx={modalCtx} pendingGuardBarrierAct={pendingGuardBarrierAct} setPendingGuardBarrierAct={setPendingGuardBarrierAct} selectedBarrierGuardCard={selectedBarrierGuardCard} setSelectedBarrierGuardCard={setSelectedBarrierGuardCard} executeGuardBarrierAct={executeGuardBarrierAct} />
@@ -4312,6 +4319,10 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       <AttackHandDiscardCostModal ctx={modalCtx} payment={attackHandDiscardPayment}
         selected={selectedAttackHandDiscard} setSelected={setSelectedAttackHandDiscard}
         onPay={resolveAttackHandDiscardPayment} onCancel={closeAttackHandDiscardPayment} />
+
+      {/* アタックの《無》コスト：どのエナで払うかを選ぶ（エナが必要数より多いとき） */}
+      <AttackEnergyCostModal ctx={modalCtx} payment={attackEnergyPayment} onCancel={closeAttackEnergyPayment}
+        onPay={picks => { const resume = attackEnergyPayment?.resume; closeAttackEnergyPayment(); resume?.(picks); }} />
 
       {/* スペルカットイン カード拡大＋スペル発動待機中（発動側） */}
       <SpellCutinOverlays ctx={modalCtx} />

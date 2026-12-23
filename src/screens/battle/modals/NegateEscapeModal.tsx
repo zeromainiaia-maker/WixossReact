@@ -10,7 +10,7 @@ import { ModalTitle } from './ModalParts';
 
 interface NegateEscapeModalProps {
   ctx: BattleModalCtx;
-  negateEscape: { zoneIndex: number; targetOpZone?: number; cardNum: string; count: number; attackFieldTrashAlreadyPaid?: boolean; attackHandDiscardAlreadyPaid?: boolean } | null;
+  negateEscape: { zoneIndex: number; targetOpZone?: number; cardNum: string; count: number; attackFieldTrashAlreadyPaid?: boolean; attackHandDiscardAlreadyPaid?: boolean; attackEnergyPicks?: string[] } | null;
   selectedNegateEscape: Set<number>;
   setSelectedNegateEscape: Dispatch<SetStateAction<Set<number>>>;
   resolveNegateEscapeDiscard: () => void;

@@ -42,7 +42,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
         const isAll = folder.name === ALL_LRIG_FOLDER;
         const face = isAll ? undefined : folderFaceCard(folder, cardMap, thumbnailOf?.(folder.name), variantMap);
         return (
-          <div key={folder.name} data-folder-name={folder.name} style={{ backgroundColor: '#111', borderRadius: 8, border: selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', padding: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div key={folder.name} data-folder-name={folder.name} style={{ backgroundColor: '#111', borderRadius: 8, border: selectedName === folder.name ? `2px solid ${accent}` : '1px solid #222', padding: 8, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
             <button
               data-testid={`deck-folder-${folder.name}`}
               onClick={() => onOpen(folder.name)}
@@ -56,7 +56,7 @@ export function DeckFolderGrid({ folders, cardMap, accent, onOpen, extra, select
                   <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: isAll ? accent : '#444', fontSize: 34 }}>{isAll ? '🎲' : '📁'}</div>
                 )}
               </div>
-              <p style={{ margin: 0, fontSize: 14, fontWeight: 'bold', color: accent, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{isAll ? `🎲 ${ALL_LRIG_FOLDER_JA}` : `📁 ${folder.name}`}</p>
+              <p style={{ margin: 0, fontSize: 14, fontWeight: 'bold', color: accent, overflowWrap: 'anywhere' }}>{isAll ? `🎲 ${ALL_LRIG_FOLDER_JA}` : `📁 ${folder.name}`}</p>
               <p style={{ margin: '2px 0 0', fontSize: 11, color: '#666' }}>{folder.decks.length} デッキ</p>
               {formatOf && !isAll && (
                 <p data-testid={`deck-folder-formats-${folder.name}`} style={{ margin: '2px 0 0', fontSize: 10, color: '#7a7a8a' }}>

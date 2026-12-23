@@ -83,7 +83,7 @@ export function DeckTile({ deck, isSelected, color, onClick, cardMap, myUserId, 
     >
       {/* 🆕2026-11-29＝アシスト左右があるデッキは3枚（`DeckThumbnail`）。デッキ枚数の行は消した（ユーザー要望・「公開」の印だけ残す）。 */}
       <DeckThumbnail deck={deck} cardMap={cardMap} marginBottom={8} />
-      <p style={{ fontSize: 12, fontWeight: 'bold', margin: 0, color: isSelected ? color : '#ccc', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{deck.name}</p>
+      <p style={{ fontSize: 12, fontWeight: 'bold', margin: 0, color: isSelected ? color : '#ccc', overflowWrap: 'anywhere' }}>{deck.name}</p>
       {shared && <p style={{ fontSize: 10, color: '#555', margin: '2px 0 0' }}>公開</p>}
     </div>
   );
@@ -161,7 +161,7 @@ export function CpuDeckPickerBody({ picker, cardMap, variantMap, folderThumbnail
         <>
           <DeckFolderHeader name={cpuOpen.name} count={cpuOpen.decks.length} accent={accent} onBack={() => p.setOpenFolder(null)} />
           <DeckFormatGroups decks={cpuOpen.decks} formatOf={p.formatOf} accent={accent} renderGroup={(_, groupDecks) => (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
               {groupDecks.map(deck => (
                 <DeckTile key={deck.id} deck={deck} isSelected={p.deckId === deck.id} color={accent}
                   onClick={() => p.setDeckId(deck.id)} cardMap={cardMap} myUserId={myUserId} />

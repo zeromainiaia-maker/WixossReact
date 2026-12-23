@@ -1,5 +1,6 @@
 import type { CardData, PlayerState } from '../../types';
 import type { EffectCost } from '../../types/effects';
+import { cardOf } from '../../engine/execUtils';
 
 /**
  * 通常召喚UIとengineの双方で使う、ルリグデッキのアーツ徴収候補判定。
@@ -41,4 +42,21 @@ export function trashArtsFromLrigDeckCandidates(
     const base = num.includes('#') ? num.slice(0, num.indexOf('#')) : num;
     return matchesTrashArtsFromLrigDeckCost(cardMap.get(base), cost) && !isImmovable(num, cardMap);
   });
+}
+
+/**
+ * 🆕2026-12-24（報告 65928de6）＝`cost.exileLrigFromLrigDeck`（ルリグデッキの＜X＞のルリグN枚をゲームから除外・`PR-469-E3`）の候補。
+ * 提示の可否（ルリグ／キー）・選択画面・支払いが同じ関数を読む。並びは自動で選ぶとき（CPU）の優先順＝レベルの低い順。
+ */
+export function exileLrigFromLrigDeckCandidates(
+  my: Pick<PlayerState, 'lrig_deck'>,
+  cost: EffectCost['exileLrigFromLrigDeck'] | undefined,
+  cardMap: Map<string, CardData>,
+): string[] {
+  if (!cost) return [];
+  const card = (n: string): CardData | undefined => cardOf(cardMap, n);
+  return my.lrig_deck
+    .filter(n => (card(n)?.Type ?? '').includes('ルリグ')
+      && (!cost.story || (card(n)!.CardClass ?? '').split(/[/／]/).map(x => x.trim()).includes(cost.story)))
+    .sort((a, b) => (parseInt(card(a)!.Level) || 0) - (parseInt(card(b)!.Level) || 0));
 }

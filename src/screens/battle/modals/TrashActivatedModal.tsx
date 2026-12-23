@@ -8,6 +8,8 @@ import { C } from '../../../components/BoardComponents';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
 import { energyCostToString, canAffordGrowCost, isEnergyPaymentSelectionValid, isMultiEna, canAddTrashExileIndex, oppVirusChoiceNeeded } from '../costs';
 import { OppVirusPicker } from './OppVirusPicker';
+import { CostCardPicker } from './CostCardPicker';
+import { lrigDownCandidates } from '../lrigDownCost';
 import { payerAffordFields } from '../artsUseGate';
 import { applyActivateCostZero } from '../activateCostZero';
 import {
@@ -38,7 +40,7 @@ interface TrashActivatedModalProps {
     cardNum: string, effect: CardEffect,
     costIndices: Set<number>, discardIndices: Set<number>, exceedIndices: Set<number>,
     trashExileIndices: Set<number>,
-    virusZones?: number[],
+    virusZones?: number[], lrigDownPicks?: string[],
   ) => void;
 }
 
@@ -54,6 +56,7 @@ function toggleCapped(prev: Set<number>, index: number, cap: number): Set<number
 export function TrashActivatedModal(p: TrashActivatedModalProps) {
   // 🆕2026-09-29＝取り除く【ウィルス】のゾーン（開いたカードごと）
   const [virusSel, setVirusSel] = useState<{ owner: TrashActivatedModalProps['pendingTrashActivated']; zones: number[] }>({ owner: null, zones: [] });
+  const [lrigDownSel, setLrigDownSel] = useState<{ owner: TrashActivatedModalProps['pendingTrashActivated']; picks: string[] }>({ owner: null, picks: [] });
   const { my, op, loading, battleCards, battleCardMap, myArtsPayerCtx, myEnaAllMulti, myEnaMultiStripped, myColorlessOverrides, myColorSubs, myEnergyExtraColors, myEnergyTrashSubInfo , myEnergyPayPool } = p.ctx;
   const {
     pendingTrashActivated, setPendingTrashActivated,
@@ -111,8 +114,13 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
               const virusNeededTA = taEffect.cost?.removeOppVirus ?? 0;
               const virusNeedSelectTA = oppVirusChoiceNeeded(op, virusNeededTA);
               const virusZonesTA = virusSel.owner === pendingTrashActivated ? virusSel.zones : [];
+              const lrigDownTA = taEffect.cost?.lrigDown;
+              const lrigDownCandsTA = lrigDownTA ? lrigDownCandidates(my, lrigDownTA, battleCardMap) : [];
+              const lrigDownNeedSelectTA = !!lrigDownTA && lrigDownCandsTA.length > lrigDownTA.count;
+              const lrigDownPicksTA = lrigDownSel.owner === pendingTrashActivated ? lrigDownSel.picks : [];
               const isValid = energyOk && selectionsOk && shortfall === null
-                && (!virusNeedSelectTA || virusZonesTA.length === virusNeededTA);
+                && (!virusNeedSelectTA || virusZonesTA.length === virusNeededTA)
+                && (!lrigDownNeedSelectTA || lrigDownPicksTA.length === lrigDownTA!.count);
               const costLabels = trashActivateCostLabels(taEffect, my, op);
               return (
                 <>
@@ -272,6 +280,10 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                     </>
                   )}
 
+                  {lrigDownNeedSelectTA && (
+                    <CostCardPicker label="ダウンするルリグを選択" candidates={lrigDownCandsTA} count={lrigDownTA!.count}
+                      cardMap={battleCardMap} testIdPrefix="trashact-lrigdown" value={lrigDownPicksTA} onChange={picks => setLrigDownSel({ owner: pendingTrashActivated, picks })} />
+                  )}
                   {virusNeedSelectTA && (
                     <OppVirusPicker op={op} count={virusNeededTA} cardMap={battleCardMap}
                       value={virusZonesTA} onChange={zones => setVirusSel({ owner: pendingTrashActivated, zones })} />
@@ -282,7 +294,7 @@ export function TrashActivatedModal(p: TrashActivatedModalProps) {
                       onClick={() => executeTrashActivated(
                         pendingTrashActivated.cardNum, taEffect,
                         selectedTrashActivatedCost, selectedTrashActivatedDiscard, selectedTrashActivatedExceed,
-                        selectedTrashActivatedTrashExile, virusZonesTA,
+                        selectedTrashActivatedTrashExile, virusZonesTA, lrigDownPicksTA,
                       )}
                       disabled={loading || !isValid}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',

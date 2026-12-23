@@ -30,7 +30,7 @@ import type {
   SelectionConstraint,
   BeatSigniCost,
 } from '../types/effects';
-import { payLrigDownCost } from '../screens/battle/lrigDownCost';
+import { lrigDownCandidates, payLrigDownCost } from '../screens/battle/lrigDownCost';
 import { computeEffectiveLrigLimit } from '../screens/battle/lrigLimit';
 import { matchesTrashArtsFromLrigDeckCost } from '../screens/battle/artsTrashCost';
 import { fieldTrashGroupsAffordable } from '../screens/battle/fieldLimit';
@@ -92,6 +92,11 @@ export interface ExecCtx {
    * 選択後の per-card ループ（`resumeSelectTarget`）がこれを見て「処理した札」から除く＝「そうした場合」を成立させない。
    */
   zoneMoveBlocked?: boolean;
+  /**
+   * 🆕2026-12-24（報告 8f044d11）＝**対象を選ぶ候補だけを作る実行**（`withProtectedTargets`）＝「効果を受けない」「バニッシュされない」等で候補を減らさない。
+   * 保護は選んだあと（`resumeSelectTarget`）に見る。ここでの結果は選択の pending しか使わない。
+   */
+  openTargeting?: boolean;
   /** カードでない処理個数（ウィルス等）。lastProcessedCards を偽カードで水増しせず後段へ渡す。 */
   lastProcessedCount?: number;
   lastLookTrashedCards?: string[]; // 直前の LOOK_AND_REORDER で実際にトラッシュへ置いたカード
@@ -4879,6 +4884,7 @@ export const EFFECT_IMMUNE_ACTION_TYPES: ReadonlySet<string> = new Set([
 
 /** そのシグニがいまの効果を受けないか（相手側＝`otherEffectImmuneNums`／自分側＝`ownEffectImmuneNums`）。 */
 export function isEffectImmuneTarget(action: { type: string }, cardNum: string, ctx: ExecCtx): boolean {
+  if (ctx.openTargeting) return false;
   if (!EFFECT_IMMUNE_ACTION_TYPES.has(action.type)) return false;
   if (ctx.otherEffectImmuneNums?.has(cardNum) && fieldSigniStacks(ctx.otherState).some(z => z?.at(-1) === cardNum)) return true;
   return !!ctx.ownEffectImmuneNums?.has(cardNum) && fieldSigniStacks(ctx.ownerState).some(z => z?.at(-1) === cardNum);
@@ -5006,10 +5012,12 @@ export function selectOrInteract(
     resolvedExtra = { ...resolvedExtra, selectionConstraint: { ...resolvedExtra.selectionConstraint, powerOf } };
   }
   // シャドウ：相手フィールドを対象とする効果からシャドウ持ちシグニを除外（本体は `dropShadowedTargets`）
-  // 🆕2026-12-06（§5.8 `WX02-021`）＝効果を受けないシグニは候補に出さない。⚠対戦相手が自分のシグニを選ぶ形（FAQ③）は
-  //   選べる＝選んだうえで適用地点（`applyDirectAction`）で何も起きない。
-  const immuneDropped = opponentResponds ? candidates : candidates.filter(n => !isEffectImmuneTarget(thenAction, n, ctx));
-  const filteredCands = extra?.notTargeted ? immuneDropped : dropShadowedTargets(immuneDropped, scope, ctx);
+  // 🆕2026-12-24（報告 8f044d11・RULES `R-134`）＝効果を受けないシグニも**対象にはできる**（対象にできないのは【シャドウ】だけ）。
+  //   選んだうえで適用のとき（`resumeSelectTarget`）に何も起きない。対象を取らない形（`notTargeted`）だけは候補から外す。
+  const filteredCands = extra?.notTargeted
+    ? (opponentResponds ? candidates : candidates.filter(n => !isEffectImmuneTarget(thenAction, n, ctx)))
+    : dropShadowedTargets(candidates, scope, ctx);
+  const protectedCards = filteredCands.filter(n => isEffectImmuneTarget(thenAction, n, ctx));
   // 候補0件＝このステップは何も処理しなかった。lastProcessedCards を空に倒して「空振り」を記録する
   // （従来は done(ctx) で**直前ステップの残留値をそのまま持ち越して**いたため、後続の
   //  CONDITIONAL{IS_MY_TURN}＝「そうした場合」ゲートがすり抜けて過剰発火していた＝タスク12(xxix)③）。
@@ -5043,6 +5051,7 @@ export function selectOrInteract(
     ...(resolvedExtra?.totalLevelMax !== undefined ? { totalLevelMax: resolvedExtra.totalLevelMax } : {}),
     ...(resolvedExtra?.candidateLevels ? { candidateLevels: resolvedExtra.candidateLevels } : {}),
     ...(resolvedExtra?.selectionConstraint ? { selectionConstraint: resolvedExtra.selectionConstraint } : {}),
+    ...(protectedCards.length > 0 ? { protectedCards } : {}),
   });
 }
 
@@ -5738,4 +5747,18 @@ export function liveEffectsOf(ctx: Pick<ExecCtx, 'cardMap' | 'effectsMap'>, card
   const card = ctx.cardMap.get(cardNumOrInst) ?? ctx.cardMap.get(base);
   if (!card) return [];
   return card.effects?.length ? card.effects : parseCardEffects(card);
+}
+
+/** ダウンするルリグを選ぶ必要があれば問いを返す（候補が必要数以下・選択済みなら null）。 */
+export function askLrigDown(
+  ctx: ExecCtx, action: EffectAction & { lrigDownPicks?: string[] }, cost: Parameters<typeof lrigDownCandidates>[1],
+): ExecResult | null {
+  if (action.lrigDownPicks || cost.count <= 0) return null;
+  const cands = lrigDownCandidates(ctx.ownerState, cost, ctx.cardMap);
+  if (cands.length <= cost.count) return null;
+  return needsInteraction(addLog(ctx, `ダウンするルリグを${cost.count}体選ぶ`), {
+    type: 'SELECT_TARGET', candidates: cands, count: cost.count, optional: false, targetScope: 'self_lrig',
+    thenAction: { type: 'SEQUENCE', steps: [] } as EffectAction,
+    continuation: { type: 'STUB', id: 'INTERNAL_LRIG_DOWN_PICKED', inner: action } as unknown as EffectAction,
+  });
 }

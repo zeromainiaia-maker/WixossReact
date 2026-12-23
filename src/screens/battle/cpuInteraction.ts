@@ -350,9 +350,12 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
   // 🆕**選んでも場に出せない候補は選ばない**（§5.3 `O-534`・`R-48`①）＝engine が `unplaceableCards` で印を付ける。
   //   ⚠**可否は engine が決めた値をそのまま使う**（§5.6.3 の規律）＝CPU 側でレベルを測らない。
   //   ⚠全部が印つきなら空を返す＝engine 側が「対象なし」として空振らせる（無理に選んで no-op を作らない）。
-  const placeable = (inter.unplaceableCards ?? []).length > 0
+  const placeable0 = (inter.unplaceableCards ?? []).length > 0
     ? inter.candidates.filter(n => !inter.unplaceableCards!.includes(n))
     : inter.candidates;
+  // 効果を受けない候補（`protectedCards`）は、ほかに選べるものがあれば選ばない。
+  const affected = placeable0.filter(n => !(inter.protectedCards ?? []).includes(n));
+  const placeable = affected.length > 0 ? affected : placeable0;
   // 🆕🔴**§5.7 `S-29`（2026-09-22）＝帰結のコストが「対象のレベル１につき」の形なら、払える対象だけを候補にする。**
   //   🔴旧＝`S-22` の「相手の一番強い札を選ぶ」が**レベルの高い札を選び**、支払いの段で払えずに
   //     **宣言だけして何も起きない**（`WXDi-P04-020-E1`＝「それのレベル１につき《無》を支払ってもよい。

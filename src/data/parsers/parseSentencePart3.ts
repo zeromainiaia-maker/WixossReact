@@ -3329,6 +3329,9 @@ export function parseSentencePart3(t: string): EffectAction | null {
   // ⚠「のアタックを一度無効にする」側（次のアタックを事前登録する形）は据置＝あちらは進行中ではない。
   // 🆕§5.3 `O-575`（2026-12-03・公式 FAQ《永らえし者　タウィル＝フェム》）＝「ダメージを与えない」はアタック無効ではない
   //   ＝`damageOnly`（正面のシグニとのバトルは通常どおり・【ランサー】のクラッシュは防がない）。
+  // 🆕2026-12-24（`O-610`）＝「それは」＝直前の「アタックしているシグニ１体を対象とし」（どちらの場とも書いていない）＝両方の場。
+  if (t.match(/それはこのアタックであなたにダメージを与えない/))
+    return { type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'any', count: 1 }, attackingOnly: true, damageOnly: true, damageToSelfOnly: true } as NegateAttackAction;
   if (t.match(/アタックであなたにダメージを与えない/))
     return { type: 'NEGATE_ATTACK', target: { type: 'SIGNI', owner: 'opponent', count: 1 }, attackingOnly: true, damageOnly: true } as NegateAttackAction;
   if (t.match(/のアタックを一度無効にする/))

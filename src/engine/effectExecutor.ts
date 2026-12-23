@@ -18,7 +18,7 @@ import { currentRng, mulberry32, setRng } from './rng';
 import type {
   CardEffect, EffectAction, EffectTarget, Owner, DrawAction, BanishAction, BanishRedirectAction, BounceAction, SendToEnergyAction, PowerModifyAction, PowerSetAction, TrashAction, EnergyChargeAction, EnergyChargeFromDeckAction, LifeCrashAction, ShuffleDeckAction, TransferToHandAction, AddToFieldAction, AddToLifeAction, FreezeAction, DownAction, UpAction, BlockActionAction, StoryChangeAction, GrantKeywordAction, SearchAction, SequenceAction, RepeatAction, PreventRefreshAction, SelectColorAction, ChooseAction, ConditionalAction, LookAndReorderAction, TransferToDeckAction, GrantProtectionAction, AttachCharmAction, AttachFacedownFromHandAction, RevealAndPickAction, PlayFreeAction, PlayFreeFromTrashAction, CostIncreaseAction, PowerModifyPerFieldAction, PowerModifyPerLrigLevelAction, CharmProtectionAction, MutualDiscardAndDrawAction, VariableDiscardAndDrawAction, RemoveAbilitiesAction, ReturnAssistLrigToDeckAction, GainCoinAction, DiscardBothAction, RemoveCharmAction, ForceSigniAttackAction, PowerModifyPerTrashCountAction, PowerModifyPerLifeCountAction, PowerModifyByTargetLevelAction, PlaceVirusAction, AttachAcceAction, BloodCrystalArmorAction, GrantLrigAbilityAction, GrantEffectAction, StubAction, MILLAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
-import { liveEffectsOf, reservationSource, restoreAbilitySource } from './execUtils';
+import { askLrigDown, liveEffectsOf, reservationSource, restoreAbilitySource } from './execUtils';
 import {
   done, doneFailed, handDiscardedMark, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
@@ -36,7 +36,7 @@ export type { ExecCtx, ExecResult };
 export { matchesFilter, getCardNum, cardOf, removeFromField, evalUseCondition, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount };
 import { moveFieldSigniFacedown } from './facedownSigni';
 import { applyCoinGain, COIN_CAP_LOG } from './coinGain';
-import { gainedStub, isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
+import { banishSubstitutePaidNames, gainedStub, isCrossZone, isDamageUnreplaceable, isAllSigniAbilityGainBlocked, aliveKeywordGrants, calcFieldPowers, collectBanishPreventShield, consumeBanishPreventShield, activeKeyAbilitySources, oppMoveImmunityBlocksCrash, isEffectDamagePreventedByOpp, collectFrozenBanishOverrides, collectOppSigniLeaveToTrash, leaveToTrashWindowApplies, checkActiveCondition, collectBanishSubstitutes, collectMultiAcceLimits, collectForcePlaceFrontZones, applyRearrangeFrontRequirement, extractBlockActions, getCrossConditionText, keySlotCardNums, matchesStateFilter } from './effectEngine';
 import type { BanishSubstituteOption } from './effectEngine';
 import { deployLimitBlockReason, deployLimitLogMessage, effectPlacementSource, type DeployBlockReason } from './deployLimit';
 import { allowedLifeCrashCount } from './lifeCrashGate';
@@ -1216,6 +1216,11 @@ export function collectEffectBanishSubstituteChoices(
   for (const slot of state.field.signi_acce ?? []) {
     for (const acceNum of slot ?? []) putLocal(acceNum);
   }
+  // 🔴2026-12-24＝**ルリグの宣言**（`WX16-002-E1`「下からカード２枚を」）も載せる＝旧は効果によるバニッシュで一度も成立しなかった。
+  for (const st of [state.field.lrig, state.field.assist_lrig_l, state.field.assist_lrig_r]) {
+    const top = st?.at(-1);
+    if (top) putLocal(top);
+  }
   const rank = (o: BanishSubstituteOption): number =>
     o.kind === 'pay_cost' ? (o.costType === 'trashStackSpell' ? 0 : 1) : 2;
   return [...collectBanishSubstitutes(
@@ -1232,10 +1237,12 @@ export function collectEffectBanishSubstituteChoices(
  * **新しい costType を足すときは apply 側の分岐とこの集合を必ず対で更新する。**
  */
 function isImplementedSubstituteCost(o: BanishSubstituteOption): boolean {
-  // 🆕§5.3 `O-531`＝`trash_under`（下からカードN枚）は**効果経路では別軸で既に出している**
-  //   （`underCardsTrash`＝`applyEffectLeaveUnderCardsTrashSubstitute`・`O-299`）。
-  //   ここへ通すと同じ置換が2つ並ぶので落とす。⚠バトル経路（`BattleScreen`）はこの関数を通らない。
-  if (o.kind === 'trash_under') return false;
+  // 🆕§5.3 `O-531`＝「場を離れる場合」の `trash_under` は**効果経路では別軸で既に出している**
+  //   （`underCardsTrash`＝`applyEffectLeaveUnderCardsTrashSubstitute`・`O-299`）＝ここへ通すと同じ置換が2つ並ぶ。
+  //   🔴2026-12-24＝「バニッシュされる場合」の宣言（`WX16-002-E1`・`WX22-034-E2`）は別軸に無い＝旧は一緒に落として効いていなかった。
+  if (o.kind === 'trash_under') return !o.anyLeave;
+  // 「代わりにこのシグニをダウン」は `selfDown` 軸が出す（対戦相手の効果のときだけ）。
+  if (o.kind === 'self_down') return false;
   return o.kind !== 'pay_cost'
     || o.costType === 'discardSpell' || o.costType === 'trashStackSpell' || o.costType === 'lifeCrash';
 }
@@ -1248,6 +1255,8 @@ function isImplementedSubstituteCost(o: BanishSubstituteOption): boolean {
  * 対話（`leaveSubstituteAskOptions`）には従来どおり出る。
  */
 export function banishSubstituteAutoEligible(o: BanishSubstituteOption): boolean {
+  // 🆕2026-12-24＝下のカード・アクセを失う任意の置換も、同意なしには払わない（問いを出せないルール処理では使わない）。
+  if (o.kind === 'trash_acce' || (o.kind === 'trash_under' && !o.mandatory)) return false;
   return !(o.kind === 'pay_cost' && o.costType === 'lifeCrash');
 }
 
@@ -1305,9 +1314,48 @@ export function applyEffectBanishSubstituteChoice(
     }, ctx), `身代わり：${nameOf(chosen.acceNum)}をゲームから除外して${nameOf(victimNum)}のバニッシュを回避（ダウン）`);
   }
 
+  if (chosen.kind === 'down_under_energy') {
+    const stackDUE = state.field.signi[chosen.zoneIndex] ?? [];
+    if (stackDUE.at(-1) !== victimNum || state.field.signi_down?.[chosen.zoneIndex]
+      || !stackDUE.slice(0, -1).includes(chosen.underNum) || !state.energy.includes(chosen.energyNum)) {
+      return addLog(ctx, `身代わり：${nameOf(victimNum)}のバニッシュを回避できない`);
+    }
+    const signiDUE = [...state.field.signi] as (string[] | null)[];
+    signiDUE[chosen.zoneIndex] = stackDUE.filter(n => n !== chosen.underNum);
+    const downDUE = [...(state.field.signi_down ?? [false, false, false])];
+    downDUE[chosen.zoneIndex] = true;
+    return addLog(setOwnerState(victimOwner, {
+      ...state, energy: state.energy.filter(n => n !== chosen.energyNum),
+      trash: [...state.trash, chosen.underNum, chosen.energyNum],
+      field: { ...state.field, signi: signiDUE, signi_down: downDUE },
+    }, ctx), `身代わり：${nameOf(victimNum)}をダウンし、${nameOf(chosen.underNum)}と${nameOf(chosen.energyNum)}をトラッシュに置いてバニッシュを回避`);
+  }
+
+  if (chosen.kind === 'trash_acce') {
+    const slotsTA = (state.field.signi_acce ?? []).map(x => (x ? [...x] : null)) as (string[] | null)[];
+    if (!slotsTA[chosen.zoneIndex]?.includes(chosen.acceNum)) return addLog(ctx, `身代わり：${nameOf(victimNum)}のバニッシュを回避できない`);
+    const restTA = slotsTA[chosen.zoneIndex]!.filter(n => n !== chosen.acceNum);
+    slotsTA[chosen.zoneIndex] = restTA.length > 0 ? restTA : null;
+    return addLog(setOwnerState(victimOwner, {
+      ...state, trash: [...state.trash, chosen.acceNum], field: { ...state.field, signi_acce: slotsTA },
+    }, ctx), `身代わり：${nameOf(chosen.acceNum)}をトラッシュに置いて${nameOf(victimNum)}のバニッシュを回避`);
+  }
+
+  if (chosen.kind === 'trash_under') {
+    const uz = chosen.underZoneIndex ?? chosen.zoneIndex;
+    const stackTU = state.field.signi[uz] ?? [];
+    const pickedTU = chosen.cardNums ?? stackTU.slice(0, -1).slice(0, chosen.count);
+    if (pickedTU.length < chosen.count || !pickedTU.every(n => stackTU.slice(0, -1).includes(n))) {
+      return addLog(ctx, `身代わり：${nameOf(victimNum)}のバニッシュを回避できない`);
+    }
+    const signiTU = [...state.field.signi] as (string[] | null)[];
+    signiTU[uz] = stackTU.filter(n => !pickedTU.includes(n));
+    return addLog(setOwnerState(victimOwner, { ...state, trash: [...state.trash, ...pickedTU], field: { ...state.field, signi: signiTU } }, ctx),
+      `身代わり：下の${pickedTU.map(nameOf).join('と')}をトラッシュに置いて${nameOf(victimNum)}のバニッシュを回避`);
+  }
+
   if (chosen.kind !== 'pay_cost') {
-    // 🆕§5.3 `O-531`＝`trash_under` は効果経路では `underCardsTrash` 軸（`O-299`）が担当する。
-    //   `isImplementedSubstituteCost` が手前で落としているので、ここへは来ない（来たら置換しない）。
+    // `self_down` は `selfDown` 軸が担当する（`isImplementedSubstituteCost` が手前で落とす＝ここへは来ない）。
     return addLog(ctx, `身代わり：${nameOf(victimNum)}のこの置換は効果経路では扱わない`);
   }
 
@@ -1315,7 +1363,7 @@ export function applyEffectBanishSubstituteChoice(
     const picked: string[] = [];
     const restHand: string[] = [];
     for (const h of state.hand) {
-      if (picked.length < chosen.amount && isSpell(h)) picked.push(h); else restHand.push(h);
+      if (picked.length < chosen.amount && isSpell(h) && (!chosen.cardNums || chosen.cardNums.includes(h))) picked.push(h); else restHand.push(h);
     }
     return addLog(setOwnerState(victimOwner,
       { ...state, hand: restHand, trash: [...state.trash, ...picked] }, ctx),
@@ -1371,7 +1419,7 @@ export function applyEffectBanishSubstituteChoice(
   const trashed: string[] = [];
   const keptUnder: string[] = [];
   for (const u of stack.slice(0, -1)) {
-    if (trashed.length < chosen.amount && isSpell(u)) trashed.push(u); else keptUnder.push(u);
+    if (trashed.length < chosen.amount && isSpell(u) && (!chosen.cardNums || chosen.cardNums.includes(u))) trashed.push(u); else keptUnder.push(u);
   }
   const nextSigni = [...state.field.signi] as (string[] | null)[];
   if (srcZone >= 0 && top) nextSigni[srcZone] = [...keptUnder, top];
@@ -1865,6 +1913,8 @@ export interface LeaveSubstituteOption {
   key: string;
   /** 原文の語尾由来。`mandatory` は選択肢に出さず必ず適用する。 */
   kind: 'mandatory' | 'optional';
+  /** 🆕2026-12-24＝強制だが**どう行うか**（どのカードを置くか）を選ぶ。候補が2つ以上なら「置換しない」の無い問いを出す。 */
+  pickOne?: boolean;
   /** 対話UI／ログ用の短い説明（この置換を選ぶと何が起きるか）。 */
   label: string;
   /**
@@ -2023,18 +2073,24 @@ export function collectLeaveSubstituteOptions(
           choice.kind === 'sacrifice' ? choice.sacrificeNum
           : choice.kind === 'trash_charm' ? `charm${choice.zoneIndex}`
           : choice.kind === 'exile_acce' ? `acce${choice.acceNum}`
-          : choice.kind === 'trash_under' ? `under${choice.count}`
-          : `${choice.costType}${choice.amount}`}`,
-        kind: 'optional',
+          : choice.kind === 'trash_under' ? `under${choice.count}:${(choice.cardNums ?? []).join('/')}`
+          : choice.kind === 'trash_acce' ? `trashAcce${choice.acceNum}`
+          : choice.kind === 'self_down' ? 'selfDown'
+          : choice.kind === 'down_under_energy' ? `downUnder${choice.underNum}/${choice.energyNum}`
+          : `${choice.costType}${choice.amount}${choice.cardNums ? `:${choice.cardNums.join('/')}` : ''}`}`,
+        ...(choice.kind === 'trash_under' && choice.mandatory ? { kind: 'mandatory' as const, pickOne: true } : { kind: 'optional' as const }),
         label: choice.kind === 'sacrifice'
           ? `代わりに${cardOf(ctx.cardMap, choice.sacrificeNum)?.CardName ?? choice.sacrificeNum}をバニッシュする`
           // 🆕§5.3 `O-58` 段2＝付いている札を対価にする2枝。⚠アクセ除外はダウンが付くので明示する。
           : choice.kind === 'trash_charm' ? '代わりに付いている【チャーム】をトラッシュに置く'
           : choice.kind === 'exile_acce'
             ? `代わりに${cardOf(ctx.cardMap, choice.acceNum)?.CardName ?? choice.acceNum}をゲームから除外する（このシグニはダウンする）`
-          : choice.kind === 'trash_under' ? `代わりにこのシグニの下からカード${choice.count}枚をトラッシュに置く`
-          : choice.costType === 'discardSpell' ? `代わりに手札からスペル${choice.amount}枚を捨てる`
-          : choice.costType === 'trashStackSpell' ? `代わりにこのシグニの下からスペル${choice.amount}枚をトラッシュに置く`
+          : choice.kind === 'trash_under' ? `代わりに下の${banishSubstitutePaidNames(choice, ctx.cardMap)}をトラッシュに置く`
+          : choice.kind === 'trash_acce' ? `代わりに付いている【アクセ】《${cardOf(ctx.cardMap, choice.acceNum)?.CardName ?? choice.acceNum}》をトラッシュに置く`
+          : choice.kind === 'self_down' ? '代わりにこのシグニをダウンする'
+          : choice.kind === 'down_under_energy' ? `代わりにこのシグニをダウンし、${banishSubstitutePaidNames(choice, ctx.cardMap)}をトラッシュに置く`
+          : choice.costType === 'discardSpell' ? `代わりに手札からスペル${choice.amount}枚${choice.cardNums ? `（${banishSubstitutePaidNames(choice, ctx.cardMap)}）` : ''}を捨てる`
+          : choice.costType === 'trashStackSpell' ? `代わりにこのシグニの下からスペル${choice.amount}枚${choice.cardNums ? `（${banishSubstitutePaidNames(choice, ctx.cardMap)}）` : ''}をトラッシュに置く`
           : `代わりにライフクロス${choice.amount}枚をクラッシュする`,
         autoEligible: banishSubstituteAutoEligible(choice),
         resultCtx: applyEffectBanishSubstituteChoice(victimNum, victimOwner, choice, ctx),
@@ -2129,7 +2185,7 @@ export function applyEffectLeaveSubstitutes(
   const options = collectLeaveSubstituteOptions(victimNum, victimOwner, base, opts);
   const chosen = consumed.decision === undefined
     ? autoChooseLeaveSubstitute(options)
-    : (options.find(o => o.key === consumed.decision && o.kind === 'optional')
+    : (options.find(o => o.key === consumed.decision && (o.kind === 'optional' || o.pickOne))
        ?? options.find(o => o.kind === 'mandatory')
        ?? null);
   return chosen ? { ctx: chosen.resultCtx, replaced: true } : { ctx: base, replaced: false };
@@ -2216,8 +2272,9 @@ export function leaveSubstituteAskOptions(
 ): LeaveSubstituteOption[] {
   if (ownerState(victimOwner, ctx).leave_substitute_choices?.[victimNum] !== undefined) return [];
   const options = collectLeaveSubstituteOptions(victimNum, victimOwner, ctx, opts);
-  if (options.length === 0 || options[0].kind === 'mandatory') return [];
-  return options.filter(o => o.kind === 'optional');
+  const picks = options.filter(o => o.pickOne);
+  if (options.length === 0 || (options[0].kind === 'mandatory' && !(options[0].pickOne && picks.length > 1))) return [];
+  return options.filter(o => o.kind === 'optional' || (o.pickOne && picks.length > 1));
 }
 
 /**
@@ -2355,7 +2412,7 @@ export function execLeaveSubAsk(stub: StubAction, ctx: ExecCtx): ExecResult {
       leaveSubstituteAsk: true,
       options: [
         ...options.map(o => ({ id: o.key, label: o.label, available: true, action: decide(o.key) })),
-        { id: 'none', label: '置換しない', available: true, action: decide('none') },
+        ...(options.some(o => o.pickOne) ? [] : [{ id: 'none', label: '置換しない', available: true, action: decide('none') }]),
       ],
       ...(rest ? { continuation: rest } : {}),
     });
@@ -2538,7 +2595,7 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
       }
     }
   }
-  // owner:any は両側が候補になる。相手側は opponent/any、自分側は any の保護集合を使う。
+  // owner:any は両側が候補になる。相手側は opponent/any、自分側は any の保護集合を使う。（`openTargeting`＝候補では見ない）
   const banishProtected = new Set<string>([
     ...(tgt.owner !== 'self' ? ctx.otherBanishProtectedNums ?? [] : []),
     ...(tgt.owner !== 'opponent' ? ctx.ownBanishProtectedNums ?? [] : []),
@@ -2560,6 +2617,7 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
       }
     }
   }
+  if (ctx.openTargeting) banishProtected.clear();
   // thisCardOnly: 効果元シグニ自身のみを対象（「このシグニをバニッシュする」）
   let thisCardRestrict: string[] | null = null;
   if (resolvedFilter?.thisCardOnly) {
@@ -2607,7 +2665,7 @@ function execBanish(a: BanishAction, ctx: ExecCtx): ExecResult {
   //   バニッシュしてもよい」のように JSON には載っているのに**効果元自身まで巻き込んで消えて**いた。
   //   POWER_MODIFY（:809）・GRANT_KEYWORD（:2667）等は既に同じ形で実装済み。
   if (resolvedFilter?.excludeSelf && ctx.sourceCardNum) cands = cands.filter(n => n !== ctx.sourceCardNum);
-  if (tgt.owner !== 'self') {
+  if (tgt.owner !== 'self' && !ctx.openTargeting) {
     const { grants, lost } = aliveGrantsIn('opponent', ctx);
     // 'any' の場合は相手側の候補にだけバニッシュ耐性を効かせる（自分の場のシグニには相手の耐性は無関係）
     const oppSide = new Set(fieldSigniStacks(ctx.otherState).flatMap(st => st?.at(-1) ? [st.at(-1)!] : []));
@@ -2715,6 +2773,7 @@ function execBounce(a: BounceAction, ctx: ExecCtx): ExecResult {
       }
     }
   }
+  if (ctx.openTargeting) bounceProtected.clear();
   // 動的フィルタ（powerLteLastProcessed / levelLteLastProcessed＝「この方法で処理したシグニのパワー/レベル以下」等）を解決
   const resolvedFilter = resolveDynamicFilter(tgt.filter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards, powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums);
   // owner:'any'（修飾語なし「シグニ1体を対象とし」）は両フィールドから候補を集める（タスク12(lii)）
@@ -6241,7 +6300,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
       if (lrigTop && immune.has(lrigTop)) lrigTop = undefined;
       signis = signis.filter(n => !immune.has(n));
     }
-    if (tgtOwner === 'opponent') {
+    if (tgtOwner === 'opponent' && !ctx.openTargeting) {
       if (ctx.otherState.prevent_signi_down_by_opp) signis = [];
       const protectedNums = new Set(ctx.otherDownProtectedNums ?? []);
       for (const [cardNum, kws] of Object.entries(aliveGrantsIn('opponent', ctx).grants)) {
@@ -6318,12 +6377,13 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
       //   支払いへ渡す。渡していなかったため、センターがダウン済みでもアシストルリグのダウンで帰結が成立し、
       //   名前指定のルリグ以外をダウンしても成立していた。
       const nameLD = typeof a.target.filter?.cardName === 'string' ? a.target.filter.cardName : undefined;
-      const paidLD = payLrigDownCost(state, {
+      const costLD = {
         count: wantCount,
         ...(lvl !== undefined ? { level: lvl } : {}),
         ...(a.centerOnly ? { centerOnly: true } : {}),
         ...(nameLD !== undefined ? { cardName: nameLD } : {}),
-      }, ctx.cardMap);
+      };
+      const paidLD = payLrigDownCost(state, costLD, ctx.cardMap, a.lrigDownPicks);
       // 払えない＝ダウンするものがない no-op。lastProcessedCards を空にして後続の「この方法で〜」を不成立にする。
       if (!paidLD) return done({ ...addLog(ctx, 'ダウンできるアップ状態のルリグがない'), lastProcessedCards: [] });
       if (a.optional) {
@@ -6339,6 +6399,8 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
           ],
         });
       }
+      const askLD = askLrigDown(ctx, a, costLD);
+      if (askLD) return askLD;
       const namesLD = paidLD.paidCards.map(id => cardOf(ctx.cardMap, id)?.CardName ?? id).join('・');
       const ctxLD = { ...addLog(setOwnerState(a.target.owner, paidLD.state, ctx), `${namesLD}をダウン`),
         lastProcessedCards: paidLD.paidCards };
@@ -6381,7 +6443,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
       : newCtx);
   }
   // PREVENT_SIGNI_DOWN_BY_OPP (state flag) または CONT保護効果によりダウン無効
-  if (a.target.owner === 'opponent' && ctx.otherState.prevent_signi_down_by_opp) {
+  if (a.target.owner === 'opponent' && ctx.otherState.prevent_signi_down_by_opp && !ctx.openTargeting) {
     return done(addLog(ctx, 'シグニダウン防止（常時効果）'));
   }
   // 'any' は両側が候補になりうるため、相手側だけに効く保護は候補フィルタ側で効かせる
@@ -6395,6 +6457,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
       }
     }
   }
+  if (ctx.openTargeting) downProtected.clear();
   // frontOfSelf: 効果元シグニの正面（相手ゾーン 2-zi）のシグニに限定（WDA-F02-17-E2「このシグニの正面のシグニ」）。
   //   execBanish（208-225）と同型＝filter から剥がして frontRestrict で絞る。
   let downFilter = a.target.filter;
@@ -11620,6 +11683,11 @@ function registerAttackNegation(s: PlayerState, cardNum: string, a: import('../t
 }
 
 function execNegateAttack(a: import('../types/effects').NegateAttackAction, ctx: ExecCtx): ExecResult {
+  // 🆕2026-12-24（§5.3 `O-610`）＝「アタックしているシグニ１体」（どちらの場とも書いていない）＝いまアタックしている側。
+  if (a.target.owner === 'any' && a.attackingOnly) {
+    const side: Owner = !attackingSigniOf(ctx.otherState) && attackingSigniOf(ctx.ownerState) ? 'self' : 'opponent';
+    return execNegateAttack({ ...a, target: { ...a.target, owner: side } }, ctx);
+  }
   const tgtOwner = a.target.owner === 'any' ? 'opponent' : a.target.owner as Owner;
   const state = ownerState(tgtOwner, ctx);
   // CENTER_LRIG_OR_SIGNI:「ルリグかシグニ」を候補に（G154 BURST）。それ以外はシグニ候補。
@@ -13216,7 +13284,7 @@ function executeActionStamped(action: EffectAction, ctx: ExecCtx): ExecResult {
 function executeActionUnstamped(action: EffectAction, ctx: ExecCtx): ExecResult {
   // 🆕§5.3 `O-611`＝「次のあなたのターンまで」（期限の印を付ける唯一の入口。選択後は `applyDirectActionImpl`）。
   if (hasSourceTurnSpan(action)) return runWithSourceTurnSpan(action, ctx, a => executeActionUnstamped(a, ctx));
-  const raw = o535AutoResolveDeclared(executeActionInner(action, ctx), ctx);
+  const raw = o535AutoResolveDeclared(withProtectedTargets(action, ctx, c => executeActionInner(action, c)), ctx);
   const inner = (action as { notAbility?: boolean }).notAbility
     ? { ...raw, ownerState: markNonAbilityGrants(ctx.ownerState, raw.ownerState), otherState: markNonAbilityGrants(ctx.otherState, raw.otherState) } as ExecResult
     : raw;
@@ -13231,6 +13299,60 @@ function executeActionUnstamped(action: EffectAction, ctx: ExecCtx): ExecResult 
     ownerState: recordEnergyPlacements(result.ownerState, ownerPlaced, 'effect'),
     otherState: recordEnergyPlacements(result.otherState, otherPlaced, 'effect'),
   };
+}
+
+/**
+ * 🆕2026-12-24（報告 8f044d11・RULES `R-134`）＝**いまの効果の、この処理を受けないシグニか**（「〜の効果を受けない」「バニッシュされない」「ダウンしない」等）。
+ * 各 `exec*` が候補を絞る条件と同じもの。選んだあとに何も起こさない判定（`resumeSelectTarget`・`applyDirectAction`）が読む。
+ */
+function isProtectedFromAction(action: EffectAction, cardNum: string, ctx: ExecCtx): boolean {
+  if (isEffectImmuneTarget(action, cardNum, ctx)) return true;
+  const side = fieldSigniStacks(ctx.otherState).some(z => z?.at(-1) === cardNum) ? 'opponent'
+    : fieldSigniStacks(ctx.ownerState).some(z => z?.at(-1) === cardNum) ? 'self' : null;
+  if (!side) return false;
+  const granted = (axis: string, sources: string[]): boolean => (aliveGrantsIn(side, ctx).grants[cardNum] ?? [])
+    .some(kw => kw.startsWith('PROTECTION:') && (kw.includes(axis) || kw.includes('any')) && sources.some(s => kw.endsWith(`:${s}`)));
+  switch (action.type) {
+    case 'BANISH': {
+      if (side === 'self') return !!ctx.ownBanishProtectedNums?.has(cardNum) || granted('BANISH', ['any']);
+      const alive = aliveGrantsIn('opponent', ctx);
+      return !!ctx.otherBanishProtectedNums?.has(cardNum) || granted('BANISH', ['opponent', 'any'])
+        || hasBanishResist(cardNum, ctx.cardMap, alive.grants, undefined, alive.lost(cardNum));
+    }
+    case 'BOUNCE': return side === 'opponent' && (!!ctx.otherBounceProtectedNums?.includes(cardNum) || granted('BOUNCE', ['opponent']));
+    case 'DOWN': return side === 'opponent' && (!!ctx.otherState.prevent_signi_down_by_opp || !!ctx.otherDownProtectedNums?.includes(cardNum) || granted('DOWN', ['opponent']));
+    case 'TRASH': return side === 'opponent' && (action as TrashAction).target?.type === 'SIGNI' && !!ctx.otherTrashFieldProtectedNums?.includes(cardNum);
+    case 'NEGATE_ATTACK': return side === 'opponent' && !(action as import('../types/effects').NegateAttackAction).damageOnly && !!ctx.otherAttackNegationProtectedNums?.has(cardNum);
+    case 'GRANT_KEYWORD': return side === 'opponent' && !!ctx.otherAbilityGainProtectedNums?.includes(cardNum);
+    default: return false;
+  }
+}
+
+/**
+ * 🆕2026-12-24（報告 8f044d11）＝「〜１体を対象とし」の選択では、効果を受けないシグニも候補に残す（対象にできないのは【シャドウ】だけ）。
+ * 🔴旧＝`exec*` がどれも候補の段階で保護を外していた＝《中盾　ティンベー》の「シグニの効果を受けない」が対象にできない効果になっていた。
+ * 保護されたシグニが場にいるときだけ、保護で絞らない候補（`openTargeting`）で選択を作り直す。選択にならない形（すべて〜・対象が前に決まっている・
+ * 「このシグニ」・誘発元）は通常の実行のまま＝保護されたシグニは除く。
+ */
+function withProtectedTargets(action: EffectAction, ctx: ExecCtx, run: (c: ExecCtx) => ExecResult): ExecResult {
+  const base = run(ctx);
+  const t = (action as { target?: EffectTarget }).target;
+  if (ctx.openTargeting || !t || typeof t !== 'object') return base;
+  if (t.filter?.thisCardOnly || t.filter?.isTriggerSource) return base;
+  const a = action as { targetsStored?: boolean; targetsLastProcessed?: boolean; targetsTriggerSource?: boolean; fixedCardNums?: string[] };
+  if (a.targetsStored || a.targetsLastProcessed || a.targetsTriggerSource || a.fixedCardNums) return base;
+  const guarded = [...fieldSigniStacks(ctx.otherState), ...fieldSigniStacks(ctx.ownerState)]
+    .flatMap(z => z?.at(-1) ?? []).filter(n => isProtectedFromAction(action, n, ctx));
+  if (guarded.length === 0) return base;
+  const open = run({
+    ...ctx, openTargeting: true, otherDownProtectedNums: undefined, otherBounceProtectedNums: undefined, otherBanishProtectedNums: undefined,
+    ownBanishProtectedNums: undefined, otherTrashFieldProtectedNums: undefined, otherAbilityGainProtectedNums: undefined,
+    otherEffectImmuneNums: undefined, ownEffectImmuneNums: undefined, otherAttackNegationProtectedNums: undefined,
+  });
+  if (open.done || open.pending.type !== 'SELECT_TARGET' || open.pending.thenAction.type !== action.type) return base;
+  const protectedCards = open.pending.candidates.filter(n => guarded.includes(n));
+  if (protectedCards.length === 0) return base;
+  return { ...open, pending: { ...open.pending, protectedCards } };
 }
 
 function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
@@ -14632,6 +14754,14 @@ function resumeSelectTargetImpl(
   }
   // 選択されたカードに thenAction を個別適用
   let cur = ctx;
+  // 🆕2026-12-24（報告 8f044d11）＝対象にはできるが効果を受けないシグニ＝何も起きない・処理した札に数えない（「そうした場合」も成立しない）。
+  const chosenCount = selected.length;
+  const unaffected = selected.filter(n => isProtectedFromAction(pending.thenAction, n, ctx));
+  if (unaffected.length > 0) {
+    for (const n of unaffected) cur = addLog(cur, `${cardOf(ctx.cardMap, n)?.CardName ?? n}は効果を受けない`);
+    selected = selected.filter(n => !unaffected.includes(n));
+  }
+  const allUnaffected = unaffected.length > 0 && selected.length === 0;
   // ADD_TO_FIELD（場に出す）: 配置先が空きゾーン2つ以上だと applyDirectAction が SELECT_SIGNI_ZONE で
   // 中断する。個別 applyDirectAction ループで受けると `if (!result.done) return result;` が外側の
   // pending.continuation（後続の GRANT_KEYWORD / CONDITIONAL 等）を握り潰し無言 no-op 化していたため
@@ -14720,9 +14850,10 @@ function resumeSelectTargetImpl(
     return done(next);
   }
   if (pending.thenAction.type === 'STUB'
-      && (pending.thenAction as StubAction).id === 'INTERNAL_ASK_TRAP_ZONE') {
+      && ['INTERNAL_ASK_TRAP_ZONE', 'INTERNAL_PLACE_PUPPET'].includes((pending.thenAction as StubAction).id)) {
+    // `INTERNAL_PLACE_PUPPET`（傀儡）も同じ＝1枚ごとにゾーンを聞くので、選んだ札を順に積む。
     const trapSteps: EffectAction[] = selected.map(cardNum => ({
-      type: 'STUB', id: 'INTERNAL_ASK_TRAP_ZONE', value: cardNum,
+      type: 'STUB', id: (pending.thenAction as StubAction).id, value: cardNum,
     } as StubAction));
     if (pending.continuation) trapSteps.push(pending.continuation);
     if (trapSteps.length === 0) return done(cur);
@@ -14747,7 +14878,7 @@ function resumeSelectTargetImpl(
   }
   // selfTrashCost は「このシグニを場からトラッシュに置いた場合」の支払いが前提。
   // 解決前に効果元が場を離れていれば、対象だけを無償でバニッシュしてはならない。
-  if (selected.length > 0
+  if (chosenCount > 0
       && pending.thenAction.type === 'BANISH'
       && (pending.thenAction as BanishAction).selfTrashCost
       && (!cur.sourceCardNum
@@ -14791,7 +14922,8 @@ function resumeSelectTargetImpl(
     if (!result.done) {
       // FIELD_SIGNI_TO_ACCE は「アクセ元→host」の2段選択。外側SEQUENCEの後続
       // （そうした場合のDRAW等）を2段目へ運ぶ。既存actionのresume挙動は変更しない。
-      if (pending.thenAction.type === 'FIELD_SIGNI_TO_ACCE' && pending.continuation) {
+      // 🔴2026-12-24＝続きを捨てない（旧＝アクセ以外は、適用がもう1つ選択を挟むと「その後〜」が消えていた）。
+      if (pending.continuation) {
         const existing = result.pending.continuation;
         return {
           ...result,
@@ -14821,7 +14953,7 @@ function resumeSelectTargetImpl(
   cur = { ...cur, lastProcessedCards: moveBlockedCards.length ? selected.filter(n => !moveBlockedCards.includes(n)) : selected };
   // selfTrashCost: 「このシグニを場からトラッシュに置いてもよい。そうした場合、それらをバニッシュする」
   // 対象を1体以上選んだ場合のみ、効果元シグニ自身をコストとしてトラッシュする（WX21-052）
-  if (selected.length > 0
+  if (chosenCount > 0
       && pending.thenAction.type === 'BANISH'
       && (pending.thenAction as BanishAction).selfTrashCost
       && cur.sourceCardNum
@@ -14846,8 +14978,8 @@ function resumeSelectTargetImpl(
     //   ⚠`upToCount`／`optional` は `selectOrInteract` が `optional:true` で立てるのでここへ来ない。
     const constrainedShort = !pending.optional
       && pending.selectionConstraint !== undefined
-      && selected.length < pending.count;
-    const cont = (pending.optional && selected.length === 0) || constrainedShort
+      && chosenCount < pending.count;
+    const cont = (pending.optional && selected.length === 0) || constrainedShort || allUnaffected
       ? stripDidItConditional(pending.continuation)
       : pending.continuation;
     //   ⚠**文言は `execSequence` の did-it ゲートと同じ規約に揃える**＝`census:traceinv` の I3 は
@@ -16103,8 +16235,8 @@ function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx):
 function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecCtx): ExecResult {
   if (hasSourceTurnSpan(action)) return runWithSourceTurnSpan(action, ctx, a => applyDirectActionImpl(a, cardNum, ctx));
   // 🆕2026-12-06（§5.8 `WX02-021`・公式FAQ②③）＝効果を受けないシグニは、選ばれても（対戦相手が自分で選んだときも）何も起きない。
-  if (isEffectImmuneTarget(action, cardNum, ctx)) {
-    return done({ ...addLog(ctx, `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}は効果を受けない`), lastProcessedCards: [] });
+  if (isProtectedFromAction(action, cardNum, ctx)) {
+    return done({ ...addLog(ctx, `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}は効果を受けない`), lastProcessedCards: [], zoneMoveBlocked: true });
   }
   // 🆕§5.3 `O-553`＝ルリグ（センター／アシスト）を選んだあと。センターなら従来の経路、アシストならそのアシストへ。
   if (assistInclusiveLrigTarget(action)) return applyChosenAssistLrig(action, cardNum, ctx);
@@ -16958,6 +17090,10 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
         const ownerDO = na.target.owner === 'any' ? 'opponent' : na.target.owner as Owner;
         const sDO = ownerState(ownerDO, ctx);
         if (cardNum !== attackingSigniOf(sDO)) return done(addLog(ctx, 'ダメージを与えない：アタック中のシグニではない'));
+        // 「**あなたに**ダメージを与えない」（`WX16-029`・`O-610`）＝自分のシグニが与えるのは対戦相手へのダメージ＝止まらない。
+        if (na.damageToSelfOnly && ownerDO === 'self') {
+          return done(addLog(ctx, `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}はこのアタックであなたにダメージを与えない（対戦相手へのダメージは止まらない）`));
+        }
         return done(addLog(setOwnerState(ownerDO, { ...sDO, no_damage_current_signi_attack: true }, ctx),
           `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}はこのアタックでダメージを与えない`));
       }

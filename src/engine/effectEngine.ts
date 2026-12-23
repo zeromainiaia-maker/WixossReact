@@ -8090,6 +8090,8 @@ export interface RiseBanishSubstitute {
   sourceNum: string;
   /** 🆕2026-11-27（`O-548`）＝下を捨てるシグニのゾーン（省略＝victim 自身の `zoneIndex`）。 */
   underZoneIndex?: number;
+  /** 🆕2026-12-24＝「場を離れる場合」の宣言（`REPLACE_LEAVE_FIELD_WITH_TRASH_UNDER`）＝効果経路は別軸が扱う。 */
+  anyLeave?: boolean;
 }
 
 /**
@@ -8165,7 +8167,7 @@ export function collectRiseBanishSubstitutes(
         if (under < minimum) continue;
         const count = spec.count === 'ALL' ? under : spec.count;
         if (under < count) continue;
-        result.push({ cardNum: topNum, zoneIndex: zi, count, optional: true, sourceNum: topNum });
+        result.push({ cardNum: topNum, zoneIndex: zi, count, optional: true, sourceNum: topNum, anyLeave: true });
         break;
       }
     }
@@ -8205,7 +8207,7 @@ export function collectRiseBanishSubstitutes(
         if (!victim || result.some(r => r.zoneIndex === vz)) continue;
         if (spec.victimScope === 'self' && vz !== dz) continue;
         if (spec.victimFilter && !matchesFilter(cardOf(cardMap, victim), spec.victimFilter)) continue;
-        result.push({ cardNum: victim, zoneIndex: vz, count, optional: true, sourceNum: declarer, underZoneIndex: dz });
+        result.push({ cardNum: victim, zoneIndex: vz, count, optional: true, sourceNum: declarer, underZoneIndex: dz, anyLeave: true });
       }
       break;
     }
@@ -8220,13 +8222,46 @@ export function collectRiseBanishSubstitutes(
  */
 export type BanishSubstituteOption =
   | { kind: 'sacrifice'; sourceNum: string; sacrificeNum: string }
-  | { kind: 'pay_cost'; sourceNum: string; costType: 'discardSpell' | 'trashStackSpell' | 'lifeCrash'; amount: number }
+  | { kind: 'pay_cost'; sourceNum: string; costType: 'discardSpell' | 'trashStackSpell' | 'lifeCrash'; amount: number;
+      /** 🆕2026-12-24＝捨てる／置くスペル（選択肢ごとに1組。省略＝先頭から）。 */ cardNums?: string[] }
+  /** 🆕2026-12-24＝`WXDi-P06-034`「アップ状態のこのシグニをダウンし、下から1枚とエナゾーンから1枚をトラッシュに置く」をしてもよい。 */
+  | { kind: 'down_under_energy'; sourceNum: string; zoneIndex: number; underNum: string; energyNum: string }
   /** 🆕§5.3 `O-58` 段2＝victim の【チャーム】1枚をトラッシュして回避（`WX04-052-E1`）。 */
   | { kind: 'trash_charm'; sourceNum: string; charmNum: string; zoneIndex: number }
   /** 🆕§5.3 `O-58` 段2＝victim の【アクセ】をゲームから除外して回避し、そのシグニをダウン（`WXDi-P09-TK03A-E1`）。 */
   | { kind: 'exile_acce'; sourceNum: string; acceNum: string; zoneIndex: number }
+  /** 🆕2026-12-24＝「代わりにこのシグニをダウンしてもよい」（`WXDi-CP02-TK01A-E2`）。 */
+  | { kind: 'self_down'; sourceNum: string; zoneIndex: number }
+  /** 🆕2026-12-24＝「代わりにそのシグニに付いている【アクセ】１枚をトラッシュに置いてもよい」（`WX17-048-E1`）。 */
+  | { kind: 'trash_acce'; sourceNum: string; acceNum: string; zoneIndex: number }
   /** 🆕§5.3 `O-531`＝victim の**下からカードN枚**をトラッシュして回避（`WX16-002-E1`＝ルリグ宣言・2枚・任意）。 */
-  | { kind: 'trash_under'; sourceNum: string; count: number; zoneIndex: number; /** 🆕2026-11-27＝下を捨てるシグニのゾーン（省略＝victim 自身）。 */ underZoneIndex?: number };
+  | { kind: 'trash_under'; sourceNum: string; count: number; zoneIndex: number;
+      /** 🆕2026-12-24＝置くカード（選択肢ごとに1組）。 */ cardNums?: string[];
+      /** 🆕2026-12-24＝強制の置換（`WX22-034-E2`）＝どれを置くかだけを選ぶ。 */ mandatory?: boolean;
+      /** 🆕2026-12-24＝「場を離れる場合」の宣言＝効果による離場は `underCardsTrash` 軸が扱う（二重に並べない）。 */ anyLeave?: boolean;
+      /** 🆕2026-11-27＝下を捨てるシグニのゾーン（省略＝victim 自身）。 */ underZoneIndex?: number };
+
+/** `cards` から `n` 枚の選び方（同じカード名の組は1つにまとめる＝選択肢を増やしすぎない）。 */
+function distinctCardPicks(cards: string[], n: number, cardMap: Map<string, CardData>): string[][] {
+  const out: string[][] = [];
+  const seen = new Set<string>();
+  const walk = (from: number, acc: string[]) => {
+    if (acc.length === n) {
+      const key = acc.map(c => cardOf(cardMap, c)?.CardName ?? c).sort().join('\n');
+      if (!seen.has(key)) { seen.add(key); out.push(acc); }
+      return;
+    }
+    for (let i = from; i < cards.length; i++) walk(i + 1, [...acc, cards[i]]);
+  };
+  walk(0, []);
+  return out;
+}
+
+/** 身代わりの選択肢の説明（払うカード名つき）＝バトルの画面と効果の問いの両方で使う。 */
+export function banishSubstitutePaidNames(o: BanishSubstituteOption, cardMap: Map<string, CardData>): string {
+  const nums = o.kind === 'pay_cost' ? (o.cardNums ?? []) : o.kind === 'trash_under' ? (o.cardNums ?? []) : o.kind === 'down_under_energy' ? [o.underNum, o.energyNum] : [];
+  return nums.map(n => `《${cardOf(cardMap, n)?.CardName ?? n}》`).join('と');
+}
 
 /**
  * BANISH_SUBSTITUTE (F-3): 防御側 state のシグニ victimNum がバニッシュされる場合に使える
@@ -8291,6 +8326,31 @@ export function collectBanishSubstitutes(
         continue;
       }
 
+      // ── アップ状態のこのシグニをダウンし、下1枚とエナ1枚をトラッシュ（`WXDi-P06-034`）──
+      // 🔴2026-12-24＝旧はバトルのときだけ、しかも確認なしで一番下のカードと先頭のエナを自動で払っていた（原文は「してもよい」・効果によるバニッシュにも使える）。
+      if (act.type === 'STUB' && act.id === 'BATTLE_LEAVE_REPLACE_DOWN_TRASH_UNDER_ENERGY') {
+        if (sourceNum !== victimNum) continue;
+        if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, sourceNum)) continue;
+        const zoneDUE = state.field.signi.findIndex(z => z?.at(-1) === victimNum);
+        if (zoneDUE < 0 || state.field.signi_down?.[zoneDUE]) continue;
+        for (const [underNum] of distinctCardPicks((stackOf.get(sourceNum) ?? []).slice(0, -1), 1, cardMap)) {
+          for (const [energyNum] of distinctCardPicks(state.energy, 1, cardMap)) {
+            result.push({ kind: 'down_under_energy', sourceNum, zoneIndex: zoneDUE, underNum, energyNum });
+          }
+        }
+        continue;
+      }
+
+      // ── アップ状態のこのシグニをダウンしてもよい（`WXDi-CP02-TK01A-E2`）──
+      // 🔴2026-12-24＝旧はバトルのとき確認なしで自動適用していた。効果による離場は `selfDown` 軸が問う（ここの候補は使わない）。
+      if (act.type === 'STUB' && act.id === 'BATTLE_LEAVE_REPLACE_WITH_DOWN') {
+        if (sourceNum !== victimNum) continue;
+        if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, sourceNum)) continue;
+        const zoneSD = state.field.signi.findIndex(z => z?.at(-1) === victimNum);
+        if (zoneSD >= 0 && !state.field.signi_down?.[zoneSD]) result.push({ kind: 'self_down', sourceNum, zoneIndex: zoneSD });
+        continue;
+      }
+
       // ── コスト払い型（action.type BANISH_SUBSTITUTE）──
       if (act.type === 'BANISH_SUBSTITUTE' && act.substituteCost) {
         if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, sourceNum)) continue;
@@ -8301,11 +8361,14 @@ export function collectBanishSubstitutes(
         if (tf.excludeSelf && victimNum === sourceNum) continue;
         const cost = act.substituteCost;
         if (cost.discardSpell) {
-          const spellsInHand = state.hand.filter(isSpell).length;
-          if (spellsInHand >= cost.discardSpell) result.push({ kind: 'pay_cost', sourceNum, costType: 'discardSpell', amount: cost.discardSpell });
+          for (const cardNums of distinctCardPicks(state.hand.filter(isSpell), cost.discardSpell, cardMap)) {
+            result.push({ kind: 'pay_cost', sourceNum, costType: 'discardSpell', amount: cost.discardSpell, cardNums });
+          }
         } else if (cost.trashStackSpell) {
           const under = (stackOf.get(sourceNum) ?? []).slice(0, -1); // 下のカード（トップ以外）
-          if (under.filter(isSpell).length >= cost.trashStackSpell) result.push({ kind: 'pay_cost', sourceNum, costType: 'trashStackSpell', amount: cost.trashStackSpell });
+          for (const cardNums of distinctCardPicks(under.filter(isSpell), cost.trashStackSpell, cardMap)) {
+            result.push({ kind: 'pay_cost', sourceNum, costType: 'trashStackSpell', amount: cost.trashStackSpell, cardNums });
+          }
         } else if (cost.lifeCrash) {
           // §3タスク6 D（WX14-026）: 自分のライフクロスを割ってバニッシュを回避。ライフが足りなければ選べない。
           if (state.life_cloth.length >= cost.lifeCrash) result.push({ kind: 'pay_cost', sourceNum, costType: 'lifeCrash', amount: cost.lifeCrash });
@@ -8343,6 +8406,16 @@ export function collectBanishSubstitutes(
         }
       }
     }
+    // ①' COOKING_BANISH_SUBSTITUTE（`WX17-048-E1`）＝victim に付いている【アクセ】1枚をトラッシュ。
+    // 🔴2026-12-24＝旧はバトルのときだけ・確認なしで先頭のアクセを自動で置いていた（原文は「してもよい」・原因を限定しない）。
+    if ((victimCard?.CardClass ?? '').includes('調理')) {
+      const cookSrc = tops.find(n => (effectsMap.get(n) ?? []).some(eff => eff.effectType === 'CONTINUOUS'
+        && eff.action?.type === 'STUB' && (eff.action as import('../types/effects').StubAction).id === 'COOKING_BANISH_SUBSTITUTE'
+        && checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, n)));
+      if (cookSrc) for (const [acceNum] of distinctCardPicks(state.field.signi_acce?.[victimZone] ?? [], 1, cardMap)) {
+        result.push({ kind: 'trash_acce', sourceNum: cookSrc, acceNum, zoneIndex: victimZone });
+      }
+    }
     // ② ACCE_BANISH_SUBSTITUTE（`WXDi-P09-TK03A-E1`）＝**アクセ自身**が持つ【常】。
     //    ⚠行き先は**ゲーム外**（障害③）。回避が成立すると victim はダウンする。
     for (const acceNum of (state.field.signi_acce?.[victimZone] ?? [])) {
@@ -8353,11 +8426,15 @@ export function collectBanishSubstitutes(
       if (hasAcceSub) result.push({ kind: 'exile_acce', sourceNum: acceNum, acceNum, zoneIndex: victimZone });
     }
     // ③ 🆕§5.3 `O-531`（2026-09-17）＝**下からカードN枚をトラッシュして回避**の**任意版**（`WX16-002-E1`）。
-    //    ⚠**強制版**（`WX22-034-E2`）はここに出さない＝選ばせるものではないのでバトル解決がそのまま適用する。
+    //    🔴2026-12-24＝どのカードを置くかは持ち主が選ぶ（旧＝一番下から自動）。強制版（`WX22-034-E2`）も
+    //      `mandatory` を付けて出す＝断れず、置くカードだけを選ぶ。
     for (const sub of collectRiseBanishSubstitutes(state, cardMap, effectsMap, otherState, isOwnerTurn)) {
-      if (!sub.optional || sub.zoneIndex !== victimZone || sub.cardNum !== victimNum) continue;
-      result.push({ kind: 'trash_under', sourceNum: sub.sourceNum, count: sub.count, zoneIndex: victimZone,
-        ...(sub.underZoneIndex !== undefined ? { underZoneIndex: sub.underZoneIndex } : {}) });
+      if (sub.zoneIndex !== victimZone || sub.cardNum !== victimNum) continue;
+      for (const cardNums of distinctCardPicks((state.field.signi[sub.underZoneIndex ?? victimZone] ?? []).slice(0, -1), sub.count, cardMap)) {
+        result.push({ kind: 'trash_under', sourceNum: sub.sourceNum, count: sub.count, zoneIndex: victimZone, cardNums,
+          ...(sub.optional ? {} : { mandatory: true }), ...(sub.anyLeave ? { anyLeave: true } : {}),
+          ...(sub.underZoneIndex !== undefined ? { underZoneIndex: sub.underZoneIndex } : {}) });
+      }
     }
   }
   return result;

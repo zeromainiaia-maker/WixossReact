@@ -25,7 +25,9 @@ export interface GuardResponsesState {
   pendingGuardBarrierAct: boolean;
   selectedBarrierGuardCard: number | null;
   // G154 BURST: アタック無効化を「手札N枚捨て」で回避するか選択（NEGATE_ATTACK escapeDiscard）
-  negateEscape: { zoneIndex: number; targetOpZone?: number; extraOpZone?: number; cardNum: string; count: number; attackFieldTrashAlreadyPaid?: boolean; attackHandDiscardAlreadyPaid?: boolean } | null;
+  negateEscape: { zoneIndex: number; targetOpZone?: number; extraOpZone?: number; cardNum: string; count: number; attackFieldTrashAlreadyPaid?: boolean; attackHandDiscardAlreadyPaid?: boolean; attackEnergyPicks?: string[] } | null;
+  /** アタックの《無》コストをどのエナで払うか選んでいる（`resume`＝選んだ札でアタックをやり直す）。 */
+  attackEnergyPayment: { cardNum: string; count: number; resume: (picks: string[]) => void } | null;
   selectedNegateEscape: Set<number>;
   // 解除コストつきアタック制限：アタック宣言前に「他のシグニ」を選んでトラッシュする
   // 🆕`forLrig`／`lrigSlot`（2026-09-02 §5.3 `O-222`）＝**ルリグアタックの解除コスト**でも同じ
@@ -46,6 +48,7 @@ export function useGuardResponses() {
     pendingGuardBarrierAct: false,
     selectedBarrierGuardCard: null,
     negateEscape: null,
+    attackEnergyPayment: null,
     selectedNegateEscape: new Set(),
     attackFieldTrashPayment: null,
     selectedAttackFieldTrashZones: new Set(),
@@ -68,6 +71,8 @@ export function useGuardResponses() {
     /** G154 回避（手札N枚捨て）の選択UIを開く（捨て札選択は白紙化） */
     openNegateEscape: (v: NonNullable<GuardResponsesState['negateEscape']>) =>
       patch({ negateEscape: v, selectedNegateEscape: new Set() }),
+    openAttackEnergyPayment: (v: NonNullable<GuardResponsesState['attackEnergyPayment']>) => patch({ attackEnergyPayment: v }),
+    closeAttackEnergyPayment: () => patch({ attackEnergyPayment: null }),
     /** G154 回避の選択UIを閉じる */
     closeNegateEscape: () => patch({ negateEscape: null, selectedNegateEscape: new Set() }),
     /** 解除コスト支払いUIを開く（対象ゾーン選択は白紙化） */

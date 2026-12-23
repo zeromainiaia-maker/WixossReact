@@ -233,6 +233,8 @@ export interface TrashActivateSelections {
   trashExile?: Set<number>;
   /** 🆕2026-09-29＝`removeOppVirus` で取り除く【ウィルス】のゾーン（人間が選んだ列・省略＝左から）。 */
   virusZones?: number[];
+  /** ダウンするルリグ（`lrigDown`・省略＝センターから順）。 */
+  lrigDownPicks?: string[];
 }
 
 export const emptyTrashActivateSelections = (): TrashActivateSelections => ({
@@ -372,7 +374,7 @@ export function payTrashActivateCost(
   }
 
   if (cost?.lrigDown) {
-    const downed = payLrigDownCost(paid, cost.lrigDown, cardMap);
+    const downed = payLrigDownCost(paid, cost.lrigDown, cardMap, selections.lrigDownPicks);
     if (!downed) return null;
     paid = downed.state;
   }

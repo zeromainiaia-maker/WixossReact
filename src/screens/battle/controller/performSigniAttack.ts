@@ -1,3 +1,4 @@
+import { attackEnergyPayment } from '../attackEnergyPayment';
 import { quotedNames } from '../../../engine/movedNamesLog';
 import {collectOppSigniAttackResponses} from '../attackResponse';
 import { liveEffectsOf, liveAutoEffectsOf } from '../../../engine/triggerCollect';
@@ -97,7 +98,11 @@ export const performSigniAttack = async (zoneIndex: number, p: {
   regrantLayerAbilities?: boolean;
   /** 🆕§5.7 `S-5c` 第2段＝無効化の回避UI（画面のみ。CPU・ヘッドレスは渡さない＝元の条件と同じ）。 */
   openNegateEscape?: (a: { zoneIndex: number; targetOpZone?: number; extraOpZone?: number; cardNum: string; count: number;
-    attackFieldTrashAlreadyPaid?: boolean; attackHandDiscardAlreadyPaid?: boolean }) => void;
+    attackFieldTrashAlreadyPaid?: boolean; attackHandDiscardAlreadyPaid?: boolean; attackEnergyPicks?: string[] }) => void;
+  /** 🆕2026-12-24＝《無》のアタックコストを払うエナ（人間の選択・省略＝エナの末尾から）。 */
+  attackEnergyPicks?: string[];
+  /** 払うエナを選ぶ画面を開く（画面だけが渡す。エナが必要数より多いときに呼び、アタックはやり直す）。 */
+  openAttackEnergyPayment?: (a: { cardNum: string; count: number }) => void;
   /** 上の選択の結果（再入時に渡す）。`discard`＝手札を捨てた（`attacker` は捨てた後の盤面）／`accept`＝無効を受け入れた。 */
   negateEscape?: NegateEscapeChoice;
 }, ctx: PerformCtx) => {
@@ -121,6 +126,17 @@ export const performSigniAttack = async (zoneIndex: number, p: {
       effectsMap: ctx.effectsMap, cardMap: ctx.cardMap, turnPhase: ctx.bs.turn_phase,
       fieldTrashCostAlreadyPaid: p.attackFieldTrashAlreadyPaid,
     })) return;
+
+    // 🔴2026-12-24＝《無》のコストをどのエナで払うかは持ち主が選ぶ（旧＝エナの末尾から自動）。ほかのコストを払う前に尋ねる。
+    if (p.openAttackEnergyPayment && !p.attackEnergyPicks && attackerId === ctx.userId) {
+      const colorlessSA = (my.signi_attack_cost ?? 0) + (signiAttackColorlessCost({
+        attacker: my, defender: op, attackerNum: myTopNum, effectsMap: ctx.effectsMap, cardMap: ctx.cardMap,
+      }) ?? 0);
+      if (colorlessSA > 0 && my.energy.length > colorlessSA) {
+        p.openAttackEnergyPayment({ cardNum: myTopNum, count: colorlessSA });
+        return;
+      }
+    }
 
     // 正面に加えてアタックするゾーンは**宣言のとき**に決まる（公式FAQ `WD20-009`）。
     const additional = p.targetOpZone === undefined
@@ -194,7 +210,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
     if (!isCheerAttack) newSigniDown[zoneIndex] = true;
     const newAttackedIds = [...(my.attacked_signi_ids ?? []), myTopNum];
     // OPP_SIGNI_ATTACK_COST: アタックにエナコストが必要な場合、エナを消費
-    // ⚠ここは**選択のない自動支払い**（末尾から削る近似）なので §6.4 のエナ支払い元 funnel は通さない
+    // ⚠人間は `attackEnergyPicks` で選ぶ・CPU は末尾から。§6.4 のエナ支払い元 funnel は通さない
     //   ＝「エナゾーン以外を支払い元にする」語彙の対象外（原文は「支払う際」＝選んで払う場面を指す）。
     // signi_attack_bans_this_turn の「《無》×N を支払わないかぎり」分も同じ自動支払いに乗せる（§6.4 O-3）。
     // ⚠払えるかどうかの判定は signiAttackGate 側（ATTACK_BAN_COST）。ここは引き落としだけ。
@@ -204,10 +220,10 @@ export const performSigniAttack = async (zoneIndex: number, p: {
       attacker: my, defender: op, attackerNum: myTopNum, effectsMap: ctx.effectsMap, cardMap: ctx.cardMap,
     }) ?? 0;
     const signiAtkCostSA = (my.signi_attack_cost ?? 0) + banCostSA;
-    const newEnergySA = signiAtkCostSA > 0 ? my.energy.slice(0, -signiAtkCostSA) : my.energy;
     // 🔴2026-10-20＝**払ったエナはトラッシュへ**。旧＝エナから削るだけで置き場に入れておらず、アタックのたびにカードが消えた
     //   （自己対戦の不変条件走査で発見・`signi_attack_cost`／「《無》を支払わないかぎりアタックできない」）。
-    const paidEnergySA = signiAtkCostSA > 0 ? my.energy.slice(-signiAtkCostSA) : [];
+    const paidEnergySA = attackEnergyPayment(my.energy, signiAtkCostSA, p.attackEnergyPicks);
+    const newEnergySA = my.energy.filter(n => !paidEnergySA.includes(n));
     // 🆕2026-12-21＝前もって登録された無効化（窓・対象指定・手札で回避）は**ここでは止めない**＝宣言を最後まで進め、
     //   「アタックしたとき」の能力を発動させてから、バトル解決（`resolveSigniBattle.ts`）が止める（`resolveDeclaredAttackNegation` の説明）。
     const negation = resolveDeclaredAttackNegation(my, op, {
@@ -220,7 +236,7 @@ export const performSigniAttack = async (zoneIndex: number, p: {
     const escapeCount = negation.escapeDiscard;
     if (escapeCount && my.hand.length >= escapeCount && attackerId === ctx.userId && p.openNegateEscape) {
       // ⚠解除コストは**この時点で支払い済み**（上のブロック）＝再入時に二重請求しない。
-      p.openNegateEscape?.({ zoneIndex, targetOpZone: p.targetOpZone, extraOpZone: p.extraOpZone, cardNum: myTopNum, count: escapeCount, attackFieldTrashAlreadyPaid: true, attackHandDiscardAlreadyPaid: true });
+      p.openNegateEscape?.({ zoneIndex, targetOpZone: p.targetOpZone, extraOpZone: p.extraOpZone, cardNum: myTopNum, count: escapeCount, attackFieldTrashAlreadyPaid: true, attackHandDiscardAlreadyPaid: true, attackEnergyPicks: p.attackEnergyPicks });
       const paymentStack = attackFieldTrashTriggerEntries.length > 0
         ? (ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, attackFieldTrashTriggerEntries) : initStack(ctx.bs.active_user_id ?? attackerId, attackFieldTrashTriggerEntries))
         : undefined;

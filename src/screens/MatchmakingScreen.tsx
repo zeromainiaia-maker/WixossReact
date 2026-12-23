@@ -398,7 +398,7 @@ export default function MatchmakingScreen({ user, decks, cards, variantCards = [
   if (step === 'ROOM_FORMAT') return (
     <div style={wrap}>
       <h2 style={{ color: '#fff', margin: 0 }}>相手が使えるデッキフォーマット</h2>
-      <p style={{ color: '#888', margin: 0, fontSize: 13 }}>自分の使用デッキ：{selectedDeck?.name}（{selectedDeck && DECK_FORMAT_JA[formatOf(selectedDeck)]}）</p>
+      <p style={{ color: '#888', margin: 0, fontSize: 13, maxWidth: '100%', overflowWrap: 'anywhere' }}>自分の使用デッキ：{selectedDeck?.name}（{selectedDeck && DECK_FORMAT_JA[formatOf(selectedDeck)]}）</p>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, width: '100%', maxWidth: 320 }}>
         {DECK_FORMATS.map(f => {
           const on = guestFormats.includes(f);

@@ -1,9 +1,9 @@
 import { usedCount } from '../../engine/usageKey';
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { evalUseCondition, cardOf } from '../../engine/effectExecutor';
+import { evalUseCondition } from '../../engine/effectExecutor';
 import { keyActivatedTimingMatchesPhase } from './battleUtils';
-import { trashArtsFromLrigDeckCandidates } from './artsTrashCost';
+import { exileLrigFromLrigDeckCandidates, trashArtsFromLrigDeckCandidates } from './artsTrashCost';
 import { isImmovableArtsFromLrigDeck } from '../../engine/execUtils';
 import { canPayAttachedOrUnderTrash } from './attachedOrUnderCost';
 import { effectiveCoinCost } from './lrigActivateGate';
@@ -59,13 +59,7 @@ export function canActivateKeyEffect(eff: CardEffect, p: KeyActivateGateInput, k
   // ルリグデッキ除外（`exileLrigFromLrigDeck`・§6.4 O-11）。
   const exile = cost?.exileLrigFromLrigDeck;
   if (exile) {
-    const n = my.lrig_deck.filter(num => {
-      const card = cardOf(cardMap, num);
-      if (!card) return false;
-      if (!exile.story) return true;
-      return (card.CardClass ?? '').split(/[/／]/).map(x => x.trim()).includes(exile.story);
-    }).length;
-    if (n < exile.count) return false;
+    if (exileLrigFromLrigDeckCandidates(my, exile, cardMap).length < exile.count) return false;
   }
   // ルリグデッキのアーツ徴収（§5.3 `O-68`②）。
   const arts = cost?.trashArtsFromLrigDeck;

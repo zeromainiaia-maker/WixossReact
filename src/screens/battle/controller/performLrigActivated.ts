@@ -3,7 +3,7 @@ import { withCostDiscardTriggers } from '../costDiscardTriggers';
 import { costLogLines } from '../../../engine/movedNamesLog';
 import { addVirusJust } from '../../../engine/execUtils';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
-import { cardOf } from '../../../engine/effectExecutor';
+import { exileLrigFromLrigDeckCandidates } from '../artsTrashCost';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { collectCoinPaidTriggers as pureCollectCoinPaidTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState } from '../../../types';
@@ -60,8 +60,12 @@ export const performLrigActivated = async (
     virusZones?: number[];
     /** 🆕2026-09-29＝`charmTrash`／`trapToHand` で動かす札・`beat_signi` で【ビート】にするゾーン（人間の選択・CPU は省略＝自動）。 */
     charmPicks?: string[];
+    /** 🆕2026-12-24＝`lrigDown` でダウンするルリグ（人間の選択・省略＝センターから順）。 */
+    lrigDownPicks?: string[];
     trapPicks?: string[];
     beatZones?: number[];
+    /** 🆕2026-12-24＝`exileLrigFromLrigDeck` で除外するルリグ（人間の選択・CPU は省略＝レベルの低い順）。 */
+    exileLrigPicks?: string[];
   },
   p: {
     actor: PlayerState; opponent: PlayerState;
@@ -243,17 +247,9 @@ export const performLrigActivated = async (
     // ⚠支払えないときは**発動そのものを中止**する（コスト踏み倒しを作らない）。
     const exileLrigCost = effect.cost?.exileLrigFromLrigDeck;
     if (exileLrigCost) {
-      const matchExLrig = (n: string): boolean => {
-        const c = cardOf(ctx.cardMap, n);
-        if (!c) return false;
-        if (!exileLrigCost.story) return true;
-        return (c.CardClass ?? '').split(/[/／]/).map(x => x.trim()).includes(exileLrigCost.story);
-      };
-      const pickedExLrig: string[] = [];
-      for (const n of paid.lrig_deck) {
-        if (pickedExLrig.length >= exileLrigCost.count) break;
-        if (matchExLrig(n)) pickedExLrig.push(n);
-      }
+      const candsExLrig = exileLrigFromLrigDeckCandidates(paid, exileLrigCost, ctx.cardMap);
+      const pickedExLrig = (sel.exileLrigPicks ?? []).filter(n => candsExLrig.includes(n)).slice(0, exileLrigCost.count);
+      for (const n of candsExLrig) if (pickedExLrig.length < exileLrigCost.count && !pickedExLrig.includes(n)) pickedExLrig.push(n);
       if (pickedExLrig.length < exileLrigCost.count) { ctx.io.setLoading(false); return; }
       const exSet = new Set(pickedExLrig);
       paid = {
@@ -341,7 +337,7 @@ export const performLrigActivated = async (
     // ルリグ本来の【起】もこの経路を通る（WXDi-P02-009-E3／WXDi-P03-009-E3＝レベル2のルリグ2体）。タスク12(cviii)
     const lrigDownCostLg = effect.cost?.lrigDown;
     if (lrigDownCostLg) {
-      const lrigPaidLg = payLrigDownCost(paid, lrigDownCostLg, ctx.cardMap);
+      const lrigPaidLg = payLrigDownCost(paid, lrigDownCostLg, ctx.cardMap, sel.lrigDownPicks);
       if (!lrigPaidLg) { ctx.io.setLoading(false); return; } // 支払い不能（UI側でも無効化済み）
       paid = lrigPaidLg.state;
     }

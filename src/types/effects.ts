@@ -2500,6 +2500,11 @@ export interface NegateAttackAction {
   //   `no_damage_current_signi_attack` を立て、バトル解決（`resolveSigniBattle.ts`）がライフへのダメージだけを止める。
   //   ⚠アタック無効化の耐性（「アタックは無効にならない」）では防げない（無効化ではないため）。
   damageOnly?: boolean;
+  /**
+   * 🆕2026-12-24（§5.3 `O-610`・ユーザー裁定）＝「**あなたに**ダメージを与えない」（`WX16-029`）。
+   * 自分のアタックしているシグニを対象にしたときは、対戦相手へのダメージは止まらない（何も書いていない `WX17-044` は止まる）。
+   */
+  damageToSelfOnly?: boolean;
 }
 
 // 自身出撃制限（【常】：このシグニ/カード/キーは〜場合にしか（新たに）場に出すことができない）。
@@ -2967,6 +2972,8 @@ export interface FreezeAction {
 
 export interface DownAction {
   type: 'DOWN'; // ダウン
+  /** 内部用: ダウンするルリグ（持ち主の選択）。JSON には書かない。 */
+  lrigDownPicks?: string[];
   target: EffectTarget;
   optional?: boolean; // true =「ダウンしてもよい」（スキップ可能。スキップ時は後続の CONDITIONAL(IS_MY_TURN)=「そうした場合」を実行しない。WD12-013/015）
   /** 「あなたのアップ状態の**センター**ルリグ1体をダウン」＝アシストルリグでは払えない（`target:{type:'LRIG',filter:{isUp}}` と併用）。 */
@@ -7147,6 +7154,10 @@ export interface StubAction {
   lrigDownVariable?: { min: number };
   /** INTERNAL_PAY_LRIG_DOWN_VARIABLE の選択枚数。 */
   lrigDownVariableCount?: number;
+  /** 内部用: ダウンするルリグ（持ち主の選択）。 */
+  lrigDownPicks?: string[];
+  /** 内部用: エクシードで置くカード（持ち主の選択）。 */
+  exceedPicks?: string[];
   /** OPTIONAL_COST: 場のチャームを好きな数トラッシュする。 */
   charmTrashVariable?: { min: number };
   /**

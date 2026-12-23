@@ -25,19 +25,25 @@ export function assistGrowUnderLrigSubAvailable(state: PlayerState, growCost: st
   return [state.field.lrig, state.field.assist_lrig_l ?? [], state.field.assist_lrig_r ?? []].some(st => st.length >= 2);
 }
 
+/** 上の代替で置けるカード（センター・アシストの下のカード全部）。 */
+export function assistGrowUnderLrigSubCandidates(state: PlayerState): string[] {
+  return [state.field.lrig, state.field.assist_lrig_l ?? [], state.field.assist_lrig_r ?? []].flatMap(st => st.slice(0, -1));
+}
+
 /**
  * 上の代替を払う＝ルリグの下のカード1枚をルリグトラッシュへ。
- * ⚠**どのカードを置くかは選ばせない近似**＝センタールリグの一番下 → 左アシスト → 右アシストの順に1枚（原文は持ち主が選ぶ）。
+ * `pick`＝置くカード（持ち主の選択）。省略（CPU）はセンタールリグの一番下 → 左アシスト → 右アシストの順に1枚。
  * 払えなければ `null`。
  */
-export function payAssistGrowUnderLrigSub(state: PlayerState): { state: PlayerState; paid: string } | null {
+export function payAssistGrowUnderLrigSub(state: PlayerState, pick?: string): { state: PlayerState; paid: string } | null {
   const order: Array<'lrig' | 'assist_lrig_l' | 'assist_lrig_r'> = ['lrig', 'assist_lrig_l', 'assist_lrig_r'];
   for (const key of order) {
     const stack = (state.field[key] ?? []) as string[];
     if (stack.length < 2) continue;
-    const paid = stack[0];
+    if (pick !== undefined && !stack.slice(0, -1).includes(pick)) continue;
+    const paid = pick ?? stack[0];
     return {
-      state: { ...state, field: { ...state.field, [key]: stack.slice(1) }, lrig_trash: [...(state.lrig_trash ?? []), paid] },
+      state: { ...state, field: { ...state.field, [key]: stack.filter(n => n !== paid) }, lrig_trash: [...(state.lrig_trash ?? []), paid] },
       paid,
     };
   }

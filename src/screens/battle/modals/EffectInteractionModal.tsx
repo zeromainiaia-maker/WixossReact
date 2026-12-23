@@ -139,6 +139,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
            *   🔴初版は画面が自前で測っていたが、それだと**選択が起きない経路と CPU が素通り**したまま（`O-534`）。
            */
           const levelBlockedCards = new Set(inter.unplaceableCards ?? []);
+          /** 対象にできるが、効果を受けないシグニ（報告 8f044d11＝選んでも何も起きないことを先に見せる）。 */
+          const protectedTargets = new Set(inter.type === 'SELECT_TARGET' ? inter.protectedCards ?? [] : []);
           /**
            * 🔑**上限は「出せる候補の数」で数える**＝候補が全部レベル超過なら `0` 枚で決定できる
            *   （＝`O-530` と同じ「可能な限り実行する」）。これが無いと**決定が永久に押せない**。
@@ -196,6 +198,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               self_lrig_trash: 'ルリグトラッシュから',
               opp_lrig_trash: '相手のルリグトラッシュから',
               self_assist_lrig: '自分のアシストルリグから',
+              self_lrig: '自分のルリグから',
               // 🆕§5.3 `O-349`③（2026-09-13）＝相手のセンタールリグの下。
               opp_lrig_under: '相手のルリグの下から',
               self_trash:  'トラッシュから',
@@ -434,6 +437,9 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           <span style={{ fontSize: 9, color: '#9abcbc', lineHeight: 1 }}>
                             {(fieldSideInfo[candIdx] ?? '')}{zoneName(zoneIdx, fieldMineInfo[candIdx])}
                           </span>
+                        )}
+                        {protectedTargets.has(rawId) && (
+                          <span data-testid={`effect-pick-protected-${candIdx}`} style={{ fontSize: 9, color: C.warn, lineHeight: 1 }}>効果を受けない</span>
                         )}
                         {levelOver && (
                           <span style={{ fontSize: 9, color: C.danger, lineHeight: 1 }}>出せない</span>

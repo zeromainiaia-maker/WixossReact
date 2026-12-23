@@ -3364,7 +3364,10 @@ function actionJa(a?: Action, effectType?: string): string {
     //   `CENTER_LRIG_OR_SIGNI` を「シグニ」と書くと **engine と逆翻訳が同じ嘘で一致**して計器が緑のままになる。
     // 🆕§5.3 `O-575`＝`damageOnly`＝アタックは無効にしない（バトルは行う）。
     case 'NEGATE_ATTACK':
-      if (a.damageOnly) return `${ownerJa(a.target?.owner)}アタックしているシグニ${numJa(a.target?.count ?? 1)}体を対象とし、それはこのアタックであなたにダメージを与えない（バトルは行う）`;
+      if (a.damageOnly) {
+        const whose = a.target?.owner === 'any' ? '（どちらかの）' : ownerJa(a.target?.owner);
+        return `${whose}アタックしているシグニ${numJa(a.target?.count ?? 1)}体を対象とし、それはこのアタックで${a.target?.owner === 'any' && !a.damageToSelfOnly ? '' : 'あなたに'}ダメージを与えない（バトルは行う）`;
+      }
       {
       const noun = a.target?.type === 'CENTER_LRIG_OR_SIGNI' ? (a.target.includeAssistLrig ? 'ルリグかシグニ' : 'センタールリグかシグニ') : a.target?.type === 'LRIG' ? 'ルリグ' : 'シグニ';
       const pw = a.target?.filter?.powerRange?.max !== undefined ? `パワー${a.target.filter.powerRange.max}以下の` : '';

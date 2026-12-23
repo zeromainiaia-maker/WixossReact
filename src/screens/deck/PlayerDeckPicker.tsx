@@ -47,7 +47,7 @@ export function PlayerDeckPicker({ decks, cardMap, variantMap, variantNumIndex, 
         <>
           <DeckFolderHeader name={open.name} count={open.decks.length} accent={accent} onBack={() => setOpenFolder(null)} />
           <DeckFormatGroups decks={open.decks} formatOf={formatOf} accent={accent} renderGroup={(_, groupDecks) => (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
               {groupDecks.map(deck => <DeckTile key={deck.id} deck={deck} isSelected={selectedId === deck.id} color={accent} onClick={() => onSelect(deck.id)} cardMap={cardMap} myUserId={myUserId} />)}
             </div>
           )} />

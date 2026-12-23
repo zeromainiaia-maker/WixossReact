@@ -28,6 +28,8 @@ export interface OnPlayCostSelections {
   underTrashKeys: Set<string>;
   virusZones: number[];
   charmPicks: string[];
+  /** ダウンするルリグ（`lrigDown`／`lrigDownVariable`・省略＝センターから順）。 */
+  lrigDownPicks?: string[];
   /** 可変枚数（チャームのトラッシュ／ルリグのダウン）で選んだ数。 */
   signiOnPlayCharmTrashVar: number;
   selectedSigniOnPlayTrashToDeck: Set<number>;
@@ -209,7 +211,7 @@ export function payOnPlayCost(p: {
   // lrigDown: アップ状態のルリグをダウン（センター→アシストL→Rの順で自動支払い）
   const lrigDownCost = cost?.lrigDown;
   if (lrigDownCost) {
-    const lrigPaid = payLrigDownCost(paid, lrigDownCost, battleCardMap);
+    const lrigPaid = payLrigDownCost(paid, lrigDownCost, battleCardMap, p.sel.lrigDownPicks);
     if (!lrigPaid) return null; // 支払い不能（UI側でも無効化済み）
     paid = lrigPaid.state;
     payLogs.push(`ルリグ${lrigDownCost.count}体をコストでダウン`);
@@ -219,7 +221,7 @@ export function payOnPlayCost(p: {
   if (lrigDownVariable) {
     const count = signiOnPlayCharmTrashVar;
     if (count < lrigDownVariable.min) return null;
-    const lrigPaid = payLrigDownCost(paid, { count }, battleCardMap);
+    const lrigPaid = payLrigDownCost(paid, { count }, battleCardMap, p.sel.lrigDownPicks);
     if (!lrigPaid) return null;
     // レベル合計・ダウンしたルリグの記録は payLrigDownCost が state に書く（呼び出し側で再計算しない
     // ＝支払い経路ごとに式がずれる事故を無くす。タスク12(cix)）。

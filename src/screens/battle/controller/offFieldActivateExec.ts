@@ -106,7 +106,7 @@ export interface OffFieldActor {
   actorCtx: OffFieldActor,
   ctx: PerformCtx,
   /** `virusZones`＝人間が選んだ【ウィルス】のゾーン（CPU は省略＝左から）。 */
-  ui?: { close?: () => void; virusZones?: number[] },
+  ui?: { close?: () => void; virusZones?: number[]; lrigDownPicks?: string[] },
 ) => {
   const { actor: my, opponent: op, actorId, opponentId, actorKey, energyPayPool } = actorCtx;
   ctx.io.setLoading(true);
@@ -119,7 +119,7 @@ export interface OffFieldActor {
     const payment = payTrashActivateCost(
       costEffect, my, op,
       // 🆕§5.3 `O-373`＝`trashExile{count}`（トラッシュの《X》N枚を除外）の選択。
-      { energy: costIndices, handDiscard: discardIndices, exceed: exceedIndices, trashExile: trashExileIndices, virusZones: ui?.virusZones },
+      { energy: costIndices, handDiscard: discardIndices, exceed: exceedIndices, trashExile: trashExileIndices, virusZones: ui?.virusZones, lrigDownPicks: ui?.lrigDownPicks },
       // 🆕**§5.3 `O-262`**＝`cost.trashExile.self`（このカード自身の除外）を払うために効果元を渡す。
       ctx.cardMap, energyPayPool, cardNum,
     );

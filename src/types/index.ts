@@ -195,7 +195,10 @@ export type BanishDestination = 'trash' | 'deck_bottom' | 'hand' | 'exile';
 
 export type BanishSubstituteOptionState =
   | { kind: 'sacrifice'; sourceNum: string; sacrificeNum: string }
-  | { kind: 'pay_cost'; sourceNum: string; costType: 'discardSpell' | 'trashStackSpell' | 'lifeCrash'; amount: number }
+  | { kind: 'pay_cost'; sourceNum: string; costType: 'discardSpell' | 'trashStackSpell' | 'lifeCrash'; amount: number;
+      /** 🆕2026-12-24＝捨てる／置くスペル（選択肢ごとに1組。省略＝先頭から）。 */ cardNums?: string[] }
+  /** 🆕2026-12-24＝`WXDi-P06-034`「アップ状態のこのシグニをダウンし、下から1枚とエナゾーンから1枚をトラッシュに置く」をしてもよい。 */
+  | { kind: 'down_under_energy'; sourceNum: string; zoneIndex: number; underNum: string; energyNum: string }
   /**
    * 🆕§5.3 `O-58` 段2（2026-09-02）＝**victim に付いている【チャーム】1枚をトラッシュして回避**
    * （`WX04-052-E1`「あなたの＜悪魔＞のシグニ１体がバニッシュされる場合、代わりにそのシグニに付いている
@@ -211,12 +214,20 @@ export type BanishSubstituteOptionState =
    * 🔴**行き先はトラッシュではなくゲーム外**（障害③＝防御側の実装がログと食い違っていた）。
    */
   | { kind: 'exile_acce'; sourceNum: string; acceNum: string; zoneIndex: number }
+  /** 🆕2026-12-24＝「代わりにこのシグニをダウンしてもよい」（`WXDi-CP02-TK01A-E2`）。 */
+  | { kind: 'self_down'; sourceNum: string; zoneIndex: number }
+  /** 🆕2026-12-24＝「代わりにそのシグニに付いている【アクセ】１枚をトラッシュに置いてもよい」（`WX17-048-E1`）。 */
+  | { kind: 'trash_acce'; sourceNum: string; acceNum: string; zoneIndex: number }
   /**
    * 🆕§5.3 `O-531`（2026-09-17）＝**バニッシュされる代わりに、そのシグニの下からカードN枚をトラッシュ**
    * （`WX16-002-E1`＝ルリグが宣言・《ライズアイコン》を持つ自分のシグニ1体・**2枚**・**〜してもよい**）。
    * ⚠**強制版**（`WX22-034-E2`＝1枚・「置く」）は選択肢にせず、バトル解決がそのまま適用する。
    */
-  | { kind: 'trash_under'; sourceNum: string; count: number; zoneIndex: number; /** 🆕2026-11-27＝下を捨てるシグニのゾーン（省略＝victim 自身）。 */ underZoneIndex?: number };
+  | { kind: 'trash_under'; sourceNum: string; count: number; zoneIndex: number;
+      /** 🆕2026-12-24＝置くカード（選択肢ごとに1組）。 */ cardNums?: string[];
+      /** 🆕2026-12-24＝強制の置換（`WX22-034-E2`）＝どれを置くかだけを選ぶ。 */ mandatory?: boolean;
+      /** 🆕2026-12-24＝「場を離れる場合」の宣言＝効果による離場は `underCardsTrash` 軸が扱う（二重に並べない）。 */ anyLeave?: boolean;
+      /** 🆕2026-11-27＝下を捨てるシグニのゾーン（省略＝victim 自身）。 */ underZoneIndex?: number };
 
 /**
  * シグニを新たに配置できないシグニゾーン1件（タスク12(lxi) 第10波）。
@@ -2446,6 +2457,8 @@ export type TargetScope =
   //   ⚠**行き先は相手のルリグトラッシュ**＝自分側 (`self_lrig_under`) と持ち主が違う。
   | 'opp_lrig_under'
   | 'self_assist_lrig'
+  /** 自分のルリグ（センター・アシスト）。 */
+  | 'self_lrig'
   // 場のキー（`field.key_piece` ＋ `key_piece_extra`）。「対戦相手のキー１枚を対象とし」（§6.4 O-17）。
   | 'self_key' | 'opp_key'
   // 🆕§5.3 `O-310`＝両者のエナ（「エナゾーンにあるカード１枚を対象とし」＝持ち主の指定なし）。
@@ -2479,6 +2492,8 @@ export type PendingInteractionDef =
        * ⚠**候補からは外さない**（原文が対象に取れる札は見せる）＝「選べるが決定できない」で表現する。
        */
       unplaceableCards?: string[];
+      /** 🆕2026-12-24（報告 8f044d11）＝**対象にはできるが、この効果を受けない候補**（「〜の効果を受けない」「バニッシュされない」など）。画面の表示と CPU の候補避けに使う。 */
+      protectedCards?: string[];
       /**
        * 🆕2026-12-21 §5.3 `O-601`＝**モードの対象の宣言**（処理を始める前に全モードの対象を選ぶ）。
        * 立っていたら `resumeSelectTarget` は `thenAction` を行わず、選んだカードを `declared_mode_targets[slot]` へ記録して続きへ進む
