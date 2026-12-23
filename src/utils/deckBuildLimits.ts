@@ -13,9 +13,9 @@ export const COPY_MAX = 4;
 export const LRIG_COPY_MAX = 1;
 export const TEAM_PIECE_MAX = 1;
 
-/** ルリグデッキの「＋2枠」に入る札（ピース／リレーピース）。 */
+/** ルリグデッキの「＋2枠」に入る札（ピース／チームピース／リレーピース）。 */
 export const isExtraLrigCard = (card: CardData) =>
-  card.Type === 'ピース' || card.Type === 'リレーピース';
+  card.Type === 'ピース' || card.Type === 'チームピース' || card.Type === 'リレーピース';
 
 /**
  * 🆕2026-11-30（ユーザー要望）＝**表と裏をまとめて入れる両面レゾナ**（表＝A・裏＝B。どちらもパックの CSV にある）。
@@ -47,8 +47,12 @@ export const countsAsLrigSlot = (card: CardData) =>
 export const lrigSlotCount = (lrigDeck: readonly string[], cardMap: Map<string, CardData>) =>
   lrigDeck.filter(n => { const c = cardMap.get(n); return c && countsAsLrigSlot(c); }).length;
 
-export const isTeamPieceCard = (card: CardData) =>
-  /^【使用条件】【(ドリーム)?チーム】/.test(card.EffectText ?? '');
+/**
+ * チームピースか＝ルリグデッキに合計1枚まで（`TEAM_PIECE_MAX`）。CSV の `Type` で判定する（2026-12-24 ユーザー決定）。
+ * 🔴旧＝原文が【使用条件】【チーム】で始まるかを見ており、先頭に「合計１枚までしか入れられない」の注釈が付く
+ *   2枚（`WXDi-D09-H11`・`WXDi-P14-001`）を数えていなかった。
+ */
+export const isTeamPieceCard = (card: CardData) => card.Type === 'チームピース';
 
 /**
  * 🆕**カードが課す「構築時」の制限**（2026-09-12・§5.3 `O-317`・`WXK03-003A`

@@ -130,7 +130,7 @@ live JSON の STUB id 種類 : 602（総ノード 3995 件）
         消費(id正規表現): src\screens\battle\fieldLimit.ts:72
      1件   1枚  LRIG_DECK_ARTS_LIMIT
         カード: WXK03-003A
-        消費: src\utils\deckBuildLimits.ts:73 / src\utils\deckBuildLimits.ts:142
+        消費: src\utils\deckBuildLimits.ts:77 / src\utils\deckBuildLimits.ts:146
      1件   1枚  LRIG_UNDER_TO_TRASH
         カード: WX05-007
         消費: src\engine\effectExecutor.ts:7877
@@ -163,7 +163,7 @@ live JSON の STUB id 種類 : 602（総ノード 3995 件）
         消費: src\engine\resonator.ts:42
      1件   1枚  RIDE_USABLE_IN_ATTACK_PHASE
         カード: WXK03-059
-        消費: src\screens\battle\battleUtils.ts:176
+        消費: src\screens\battle\battleUtils.ts:177
      1件   1枚  SELF_LEAVE_FACEDOWN_SECOND_MAIN
         カード: WXDi-P00-038
         消費: src\engine\effectExecutor.ts:1868

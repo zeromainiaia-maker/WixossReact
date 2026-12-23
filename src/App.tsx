@@ -16,6 +16,7 @@ import { useCardFavorites } from './hooks/useCardFavorites';
 import { SPECTATE_ACTIVE_KEY } from './utils/spectateStore';
 import { copyDeckName, deckFolderOf, deckKindOf, DECK_KIND_JA, folderThumbKey, type DeckKind } from './utils/deckFolders';
 import { deckFromRow } from './utils/deckRow';
+import { createLatestSaver } from './utils/latestSaver';
 import { dropAssistRolesByFormat } from './utils/deckAssistFormat';
 import { buildVariantNumIndex } from './utils/cardSearch';
 import type { DeckFormat } from './utils/deckFormat';
@@ -30,6 +31,28 @@ import { DEBUG_GUEST_ID, DEBUG_FRAME_EXIT_MESSAGE, parseDebugFrameParams } from 
 
 /** 🆕2026-12-15＝デバッグ対戦のフレーム（iframe）の中で開かれたか（`utils/debugBattle.ts`）。 */
 const debugFrame = parseDebugFrameParams(window.location.search);
+
+/** デッキの保存（同じデッキの保存は1件ずつ・最後の内容が必ず残る＝`utils/latestSaver.ts`）。 */
+const saveDeck = createLatestSaver<Deck>(async updated => {
+  const { error } = await supabase.from('decks').update({
+    name: updated.name,
+    main_deck: updated.mainDeck,
+    lrig_deck: updated.lrigDeck,
+    thumbnail_card_num: updated.thumbnailCardNum,
+    // 🆕サムネイルの左下・右下（`docs/sql/2026-11-29_deck_thumbnail_sub.sql` の列）。
+    thumbnail_sub_l: updated.thumbnailSubL ?? null,
+    thumbnail_sub_r: updated.thumbnailSubR ?? null,
+    art_overrides: updated.artOverrides ?? {},
+    center_lrig: updated.centerLrig ?? null,
+    assist_lrig_l: updated.assistLrigL ?? null,
+    assist_lrig_r: updated.assistLrigR ?? null,
+    // 🆕デッキフォーマット。⚠**null は「自動（中身から推定）」**＝読み側が毎回判定する（`utils/deckFormat.ts`）。
+    deck_format: updated.format ?? null,
+    // §5.7 `S-2`＝CPU デッキの作戦データ（自分のデッキでは持たない）。
+    cpu_plan: updated.kind === 'cpu' ? (updated.cpuPlan ?? null) : null,
+  }).eq('id', updated.id);
+  if (error) alert('デッキの保存に失敗しました: ' + error.message);
+});
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -271,27 +294,10 @@ export default function App() {
     );
   };
 
-  const handleUpdateDeck = async (updated: Deck) => {
-    const { error } = await supabase.from('decks').update({
-      name: updated.name,
-      main_deck: updated.mainDeck,
-      lrig_deck: updated.lrigDeck,
-      thumbnail_card_num: updated.thumbnailCardNum,
-      // 🆕サムネイルの左下・右下（`docs/sql/2026-11-29_deck_thumbnail_sub.sql` の列）。
-      thumbnail_sub_l: updated.thumbnailSubL ?? null,
-      thumbnail_sub_r: updated.thumbnailSubR ?? null,
-      art_overrides: updated.artOverrides ?? {},
-      center_lrig: updated.centerLrig ?? null,
-      assist_lrig_l: updated.assistLrigL ?? null,
-      assist_lrig_r: updated.assistLrigR ?? null,
-      // 🆕デッキフォーマット。⚠**null は「自動（中身から推定）」**＝読み側が毎回判定する（`utils/deckFormat.ts`）。
-      deck_format: updated.format ?? null,
-      // §5.7 `S-2`＝CPU デッキの作戦データ（自分のデッキでは持たない）。
-      cpu_plan: updated.kind === 'cpu' ? (updated.cpuPlan ?? null) : null,
-    }).eq('id', updated.id);
-    if (!error) {
-      setDecks(prev => prev.map(d => d.id === updated.id ? updated : d));
-    }
+  // 画面の一覧は先に更新し、保存は `saveDeck` が順番に行う（続けて足し引きしても最後の内容が残る）。
+  const handleUpdateDeck = (updated: Deck) => {
+    setDecks(prev => prev.map(d => d.id === updated.id ? updated : d));
+    void saveDeck(updated);
   };
 
   const handleDeleteDeck = async (deckId: string) => {

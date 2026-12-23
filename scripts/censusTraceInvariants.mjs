@@ -74,7 +74,7 @@ const hits = { I1: [], I2: [], I3: [], I4: [], I5: [], I6: [], I7: [] };
 // ラベル → カード種別（`board` の「自S甲=《名》(シグニ Lv4 …)」から読む）
 const typesOf = (board) => { const m = new Map(); for (const line of board ?? []) for (const x of line.matchAll(/([自相][^=,\s:]+)=《[^》]*》\(([^ )]+)/g)) m.set(x[1], x[2]); return m; };
 const MAIN_T = /^(シグニ|スペル)$/;
-const LRIG_T = /^(ルリグ|アシストルリグ|アーツ|ピース|リレーピース|キー|レゾナ)$/;
+const LRIG_T = /^(ルリグ|アシストルリグ|アーツ|ピース|チームピース|リレーピース|キー|レゾナ)$/;
 const EXILE_LOG = /ゲームから除外/;
 const EXILE_NOT = /(?<![0-9１-９])0枚をゲームから除外|打ち消す|除外しますか|除外しない|除外できない|除外せず|除外するか|除外しても|除外を|除外された場合|代わりに/;
 let effects = 0;

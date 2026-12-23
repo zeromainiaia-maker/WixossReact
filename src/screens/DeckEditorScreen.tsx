@@ -506,6 +506,11 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
                   </p>
                 );
               })()}
+              {blockReason === 'TEAM_PIECE_MAX' && (
+                <p data-testid={`search-team-piece-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
+                  ✕ チームピースは1枚まで
+                </p>
+              )}
               {blockReason === 'LRIG_COLOR_CLASH' && (
                 <p data-testid={`search-color-clash-${card.CardNum}`} style={{ fontSize: '10px', color: '#cc3333', margin: 0, fontWeight: 'bold' }}>
                   ✕ 色の制限：同じルリグタイプで共通する色が無いルリグが入っている
@@ -556,6 +561,7 @@ export default function DeckEditorScreen({ deck, cards, variantCards = [], tkCar
             : blockReason === 'FORMAT' ? 'フォーマット外'
             : blockReason.startsWith('MAYU_') ? '繭の部屋'
             : blockReason === 'LRIG_COLOR_CLASH' ? '色の制限'
+            : blockReason === 'TEAM_PIECE_MAX' ? 'チームピースは1枚まで'
             : '上限';
           const tileBtn = (variant: 'add' | 'remove' | 'disabled'): React.CSSProperties => ({ ...cardBtnStyle(variant), width: '30px', height: '28px', fontSize: '16px' });
           return (

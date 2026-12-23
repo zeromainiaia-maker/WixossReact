@@ -8,7 +8,7 @@ import type { CardData } from '../types';
  * 例＝`《白》×１《無》×２` → 3。⚠**コイン（`《コイン》×２`）は数えない**＝エナではない。
  */
 const GROW_COST_TYPES = new Set(['ルリグ', 'アシストルリグ']);
-const USE_COST_TYPES = new Set(['アーツ', 'スペル', 'ピース', 'リレーピース', 'キー']);
+const USE_COST_TYPES = new Set(['アーツ', 'スペル', 'ピース', 'チームピース', 'リレーピース', 'キー']);
 
 const toHalfDigits = (s: string) => s.replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
 

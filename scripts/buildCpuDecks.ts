@@ -250,7 +250,7 @@ const restrictionOk = (c: CardData, core: Core) => core.classes.some(cls => meet
 const restrictedTo = (c: CardData, core: Core) => !!c.Restriction && c.Restriction !== '-' && meetsRestriction(c.Restriction, core.center.type);
 const colorOk = (c: CardData, core: Core) => colorsOf(c).every(ch => core.colors.has(ch));
 const fitsMain = (c: CardData, core: Core) => MAIN_TYPES.has(c.Type) && inPool(c, core.pool) && colorOk(c, core) && restrictionOk(c, core) && coinNeed(c) <= coreCoins(core);
-const fitsLrigSide = (c: CardData, core: Core) => ['アーツ', 'ピース'].includes(c.Type) && inPool(c, core.pool) && colorOk(c, core)
+const fitsLrigSide = (c: CardData, core: Core) => ['アーツ', 'ピース', 'チームピース'].includes(c.Type) && inPool(c, core.pool) && colorOk(c, core)
   && restrictionOk(c, core) && coinNeed(c) <= coreCoins(core)
   && (!c.Team || c.Team === '-' || c.Team === core.team)
   && (!isTeamPieceCard(c) || !!core.team);

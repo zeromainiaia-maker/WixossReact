@@ -77,7 +77,7 @@ const isCovered = (c: CardData): boolean => {
   return effs.length > 0 && effs.every(e => e.type === 'CONTINUOUS') && covField.has(c.CardNum);
 };
 const MAIN_TYPES = new Set(['シグニ', 'スペル']);
-const LRIG_SIDE = new Set(['ルリグ', 'アシストルリグ', 'アーツ', 'ピース', 'キー', 'レゾナ', 'リレーピース']);
+const LRIG_SIDE = new Set(['ルリグ', 'アシストルリグ', 'アーツ', 'ピース', 'キー', 'レゾナ', 'チームピース', 'リレーピース']);
 const hasEffect = (c: CardData) => (effectIdsOf.get(c.CardNum)?.length ?? 0) > 0;
 const targets = cards.filter(c => !/-TK/.test(c.CardNum) && hasEffect(c) && (MAIN_TYPES.has(c.Type) || LRIG_SIDE.has(c.Type)));
 
@@ -200,7 +200,7 @@ const colorOk = (c: CardData, core: Core) => colorsOf(c).every(ch => core.colors
 const poolOk = (c: CardData, core: Core) => inPool(c, core.pool);
 const teamOk = (c: CardData, core: Core) => !c.Team || c.Team === '-' || c.Team === core.team;
 const fitsMain = (c: CardData, core: Core) => MAIN_TYPES.has(c.Type) && poolOk(c, core) && colorOk(c, core) && restrictionOk(c, core) && coinOk(c, core);
-const fitsLrigSide = (c: CardData, core: Core) => ['アーツ', 'ピース', 'キー', 'レゾナ'].includes(c.Type) && poolOk(c, core) && colorOk(c, core) && restrictionOk(c, core) && teamOk(c, core) && coinOk(c, core);
+const fitsLrigSide = (c: CardData, core: Core) => ['アーツ', 'ピース', 'チームピース', 'キー', 'レゾナ'].includes(c.Type) && poolOk(c, core) && colorOk(c, core) && restrictionOk(c, core) && teamOk(c, core) && coinOk(c, core);
 
 function buildDeck(core: Core, idx: number) {
   const lrigLines = [core.center, ...core.assists];

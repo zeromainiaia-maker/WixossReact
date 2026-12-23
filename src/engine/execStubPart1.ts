@@ -3165,7 +3165,7 @@ export function execStubPart1(
   //   読み手は `cardNameUseBlocked`（アーツ・スペル・キー/ピースの入口）。次のターン分は持ち主のターン開始時に昇格。
   if (stub.id === 'OPP_REVEAL_ARTS_PIECE_WHITELIST') {
     const candsORA = (ctx.otherState.lrig_deck ?? []).filter(n =>
-      /^(アーツ|ピース|リレーピース)/.test(cardOf(ctx.cardMap, n)?.Type ?? ''));
+      /^(アーツ|(?:チーム|リレー)?ピース)/.test(cardOf(ctx.cardMap, n)?.Type ?? ''));
     // ⚠空の whitelist＝「すべて使えない」（クリアではない）。
     const noneRevealedORA: string[] = [];
     const lockedORA: ExecCtx = { ...ctx, otherState: { ...ctx.otherState,

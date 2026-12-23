@@ -230,7 +230,7 @@ function rowDiffKeys(a: any, b: any): string[] {
 }
 
 const numOf = (id: string) => id.split('#')[0];
-const LRIG_TYPES = new Set(['ルリグ', 'アシストルリグ', 'アーツ', 'ピース', 'リレーピース', 'キー', 'レゾナ', 'クラフト']);
+const LRIG_TYPES = new Set(['ルリグ', 'アシストルリグ', 'アーツ', 'ピース', 'チームピース', 'リレーピース', 'キー', 'レゾナ', 'クラフト']);
 
 function locate(r: BattleStateRow) {
   const loc = new Map<string, string>();

@@ -161,7 +161,7 @@ export function CardSearchPanel({
   // 🆕2026-10-23＝「/」で区切られたタイプ・クラスは1つずつの選択肢にする（`utils/cardFilterValues.ts`）。
   // 🆕2026-12-04（ユーザー要望）＝タイプの並びは固定の順。知らないタイプ（トークンのクラフト等）は後ろに名前順。
   const types = useMemo(() => {
-    const TYPE_ORDER = ['ルリグ', 'アーツ', 'レゾナ', 'キー', 'アシストルリグ', 'ピース', 'リレーピース', 'シグニ', 'スペル'];
+    const TYPE_ORDER = ['ルリグ', 'アーツ', 'レゾナ', 'キー', 'アシストルリグ', 'ピース', 'チームピース', 'リレーピース', 'シグニ', 'スペル'];
     const rank = (t: string) => { const i = TYPE_ORDER.indexOf(t); return i < 0 ? TYPE_ORDER.length : i; };
     return [...new Set(optionCards.flatMap(c => splitCardTypes(c.Type)))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b, 'ja'));
   }, [optionCards]);

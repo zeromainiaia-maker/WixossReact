@@ -202,6 +202,7 @@ import { signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonS
 import { collectEffectSpellUseTriggers } from '../src/engine/triggerCollect';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
+import { createLatestSaver } from '../src/utils/latestSaver';
 import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, lrigColorClash, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
 import { dropUnboundLrigGrants, grantedEffectsOf } from '../src/engine/grantedStore';
 import { gainedStub, gainedStubsOf, collectGainedForcedSigni } from '../src/engine/effectEngine';
@@ -12209,7 +12210,7 @@ test('collectLrigAttackDefenderTriggers: 防御側の付与AUTO を any_opp/any 
 // ⚠実行経路は `BattleScreen.executeKeyPiece`（React）なので golden では踏めない。ここで固定するのは
 //   **その実装が前提にしている live データの形**＝崩れると実機が無言で壊れる。
 test('§3 (cxxiii) ピース: 母集団の形（ACTIVATED＋印刷Cost と同額の cost.energy）が崩れていない', () => {
-  const pieces = [...cardMap.values()].filter(c => (c.Type ?? '').trim() === 'ピース');
+  const pieces = [...cardMap.values()].filter(c => /^(チーム)?ピース$/.test((c.Type ?? '').trim()));
   ok(pieces.length >= 110, `ピースの母集団が取れている（実測 ${pieces.length} 枚）`);
   const parseCost = (s: string | undefined): Map<string, number> => {
     const m = new Map<string, number>();
@@ -12247,7 +12248,7 @@ test('§3 (cxxiii) ピース: CONTINUOUS を持つ唯一の例外は付与スト
   eq(abilities.length, 2, '付与される【起】は2本');
   // CONTINUOUS を持つピースが他に増えていないこと（増えたら同じ載せ替えが要る）
   const contPieces = [...cardMap.values()]
-    .filter(c => (c.Type ?? '').trim() === 'ピース')
+    .filter(c => /^(チーム)?ピース$/.test((c.Type ?? '').trim()))
     .filter(c => (effectsMap.get(c.CardNum) ?? []).some(x => x.effectType === 'CONTINUOUS'))
     .map(c => c.CardNum);
   eq(contPieces.join(','), 'WXDi-P15-003', '🔴CONTINUOUS を持つピースは1枚だけ（増えたら載せ替え規則を見直す）');
@@ -45808,7 +45809,7 @@ test('§6.4 O-10（続き518）: ピース応答窓＝候補が出るのは窓�
   };
   const caster = mkState({});
   // 使われた側＝【使用条件】【チーム】を持つピース。
-  const teamPiece = [...cm.values()].find(c => c.Type === 'ピース' && (c.EffectText ?? '').includes('【使用条件】【チーム】'))!;
+  const teamPiece = [...cm.values()].find(c => c.Type === 'チームピース' && (c.EffectText ?? '').includes('【使用条件】【チーム】'))!;
   ok(!!teamPiece, '【使用条件】【チーム】を持つピースが見つかる');
   const call = (used: CardData | undefined, r: PlayerState = responder) =>
     collectPieceCutinCandidates({ responder: r, caster, usedPieceCard: used, cardMap: cm, effectsMap: em });
@@ -90513,9 +90514,11 @@ test('SP07-009-E1 live: ＜美巧＞のシグニを2枚捨てなければルリ�
     }
     return { r, payAvail };
   };
-  const one = run([bik, ...fill(3)]);
+  // 残りの手札に＜美巧＞を混ぜない（補充札は POOL の位置で変わる）。
+  const others = fill(12).filter(n => !(cardMap.get(n)?.CardClass ?? '').includes('美巧'));
+  const one = run([bik, ...others.slice(0, 3)]);
   eq(one.payAvail, false, '🔴＜美巧＞が1枚でも「支払う」を選べる');
-  const two = run([bik, bik, ...fill(1)]);
+  const two = run([bik, bik, ...others.slice(3, 4)]);
   eq(two.payAvail, true, '＜美巧＞2枚なら選べる');
   ok(two.r.done && two.r.ownerState.hand.filter(h => h === bik).length === 0, '🔴＜美巧＞を捨てていない');
 }));
@@ -110282,6 +110285,48 @@ test('2026-12-24 ゲーム設定＝カードに付くアイコンの大きさ（
   ok(!/markStyle\((?:'[^']*'|C\.\w+), (?:'[^']*'|C\.\w+)\)/.test(bc), '🔴大きさを渡さない印がある');
   ok(!/<ChangedBadge (?![^>]*fontSize)/.test(bc), '🔴「変化」の印が設定の大きさを使っていない');
 });
+asyncTest('2026-12-24 デッキの保存：続けて変更しても届く順が入れ替わらず、最後の内容が残る', async () => {
+  let stored = '', sending = 0, maxSending = 0; const sent: string[] = [];
+  const save = createLatestSaver<{ id: string; v: string }>(async x => {
+    sending++; maxSending = Math.max(maxSending, sending); sent.push(x.v);
+    await new Promise(r => setTimeout(r, x.v === 'a' ? 20 : 1));   // 先の要求ほど遅い＝並行なら古い内容が後に届く
+    sending--; if (x.v === 'c') throw new Error('通信エラー（テスト）'); stored = x.v;
+  });
+  const err = console.error; console.error = () => {};
+  try {
+    void save({ id: 'd', v: 'a' }); await new Promise(r => setTimeout(r, 5));
+    void save({ id: 'd', v: 'b' }); void save({ id: 'd', v: 'c' }); await save({ id: 'd', v: 'z' });
+    eq(stored, 'z', '🔴古い内容で上書きされた'); eq(maxSending, 1, '同じデッキの保存が並行した'); eq(sent.join(), 'a,z', '途中の内容は送らない');
+    await save({ id: 'd', v: 'c' }); await save({ id: 'd', v: 'y' }); eq(stored, 'y', '失敗のあと保存が止まった');
+  } finally { console.error = err; }
+  const app = fs.readFileSync(join(root, 'src/App.tsx'), 'utf8');
+  ok(/const saveDeck = createLatestSaver<Deck>\(/.test(app) && app.includes('void saveDeck(updated);'), '🔴デッキの保存が順番待ちを通っていない');
+});
+
+// 2026-12-24（ユーザー決定）＝【使用条件】【チーム】／【ドリームチーム】のピースは種類「チームピース」。デッキに合計1枚まで。
+test('2026-12-24 チームピース：CSV の種類・デッキに1枚まで・ピースとしての扱いは変わらない', () => {
+  const rows = cardCsvPaths({ tokens: true }).flatMap(p => Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: true }).data)
+    .filter(r => r.CardNum) as unknown as CardData[];
+  // 先頭の注釈「（…合計１枚までしか入れられない）」は飛ばして見る。
+  const isTeamText = (c: CardData) => /^(（[^）]*）)?【使用条件】【(ドリーム)?チーム】/.test(c.EffectText ?? '');
+  eq(rows.filter(c => /ピース/.test(c.Type ?? '') && isTeamText(c) !== (c.Type === 'チームピース')).map(c => `${c.CardNum}:${c.Type}`).join(), '', '🔴種類「チームピース」と原文が食い違う（新しいパックは CSV の Type を直す）');
+  const team = rows.filter(c => c.Type === 'チームピース');
+  eq(team.length, 54, 'チームピースの枚数');
+  ok(['WXDi-D09-H11', 'WXDi-P14-001'].every(n => team.some(c => c.CardNum === n)), '🔴注釈から始まる2枚が漏れた');
+  const m = new Map(rows.map(c => [c.CardNum, c]));
+  const plain = rows.filter(c => c.Type === 'ピース').slice(0, 2);
+  const reason = (c: CardData, lrigDeck: string[]) => deckAddBlockReason(c, { mainDeck: [], lrigDeck, format: 'allstar' }, m, new Map());
+  for (const c of team) {
+    const other = team.find(x => x.CardName !== c.CardName)!;
+    eq(reason(c, []), null, `${c.CardNum} の1枚目が入らない`);
+    eq(reason(c, [other.CardNum]), 'TEAM_PIECE_MAX', `🔴${c.CardNum} がチームピースの2枚目に入る`);
+    ok(isPieceCardType(c.Type) && goesToLrigDeck(c) && matchesFilter(c, { cardType: 'ピース' }), `🔴${c.CardNum} がピースとして扱われない`);
+  }
+  eq(reason(plain[0], [team[0].CardNum]), null, 'チームピースとふつうのピースは一緒に入る');
+  eq(reason(team[0], plain.map(c => c.CardNum)), 'LRIG_EXTRA_MAX', '🔴チームピースが＋2枠に数えられていない');
+  ok(fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8').includes("'ピース', 'チームピース', 'リレーピース'"), '🔴絞り込みでピースの次に並んでいない');
+});
+
 void (async () => {
 for (const t of asyncTestQueue) {
   try { await t.fn(); pass++; } catch (e) { if (process.env.GOLDEN_STACK) console.error(String((e as Error).stack).slice(0, 900)); fails.push(`${t.name}: ${(e as Error).message}`); }

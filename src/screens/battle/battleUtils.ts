@@ -7,6 +7,7 @@ import { getCardNum } from '../../engine/effectExecutor';
 import { evalUseCondition } from '../../engine/execUtils';
 import { applyRefreshState } from '../../engine/refresh';
 import { condAll } from '../../engine/effectConditions';
+import { isPieceType } from '../../utils/cardType';
 
 /**
  * カードの `Type` が「ピース」かどうか（**完全一致で判定しない**）。
@@ -19,7 +20,7 @@ import { condAll } from '../../engine/effectConditions';
  *   `artsUseGate.ts`）＝**同じ穴の片側だけが塞がっていた**。派生型を増やすときはここ1箇所を直す。
  */
 export const isPieceCardType = (type?: string | null): boolean =>
-  type === 'ピース' || type === 'ピース/クラフト' || type === 'リレーピース';
+  isPieceType(type);   // 🆕2026-12-24＝チームピースも含む（`utils/cardType.ts`）
 
 // CPU専用プレイヤーID（MatchmakingScreenと共有）
 export const CPU_PLAYER_ID = '00000000-0000-0000-0000-000000000001';

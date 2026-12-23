@@ -32066,7 +32066,7 @@ export function parseCardEffects(card: CardData): CardEffect[] {
   _parsingCardNum = card.CardNum;
   _parsingCardText = `${card.EffectText ?? ''}\n${card.BurstText ?? ''}`;
   _parsingBaseType = baseType;
-  if (baseType === 'アーツ' || baseType === 'ピース' || baseType === 'リレーピース') {
+  if (baseType === 'アーツ' || baseType === 'ピース' || baseType === 'チームピース' || baseType === 'リレーピース') {
     // 「」『』外側にある【自】：セクションを分離してパース（ARTS_SELF_RECYCLE_ON_TRIGGER等）
     // 「」内の【自】は付与能力なので除外する
     const rawEff = card.EffectText ?? '';

@@ -7,7 +7,7 @@ import type { CardData } from '../../types';
  * 並び＝メイン：スペル以外が先・レベルの高い順（同じなら追加した順）／ルリグデッキ：種類順（ルリグ → アシスト → アーツ …）・レベルの高い順。
  * メインはさらに LB有 → LB無 の2つに分けて出す（画面の見出しと同じ）。
  */
-const LRIG_TYPE_ORDER = ['ルリグ', 'アシストルリグ', 'アーツ', 'レゾナ', 'キー', 'ピース', 'リレーピース'];
+const LRIG_TYPE_ORDER = ['ルリグ', 'アシストルリグ', 'アーツ', 'レゾナ', 'キー', 'ピース', 'チームピース', 'リレーピース'];
 
 /** カード番号 → 枚数（最初に出た順）。 */
 export function deckSummary(cardNums: readonly string[]): [string, number][] {

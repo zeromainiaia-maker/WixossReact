@@ -62921,6 +62921,64 @@ scenarios.filterPin = {
 };
 order.push('filterPin');
 
+// 2026-12-24（ユーザー要望）＝種類「チームピース」：絞り込みはピースの次・デッキに1枚まで。
+scenarios.teamPieceLimit = {
+  title: '2026-12-24 チームピースの絞り込みと1枚制限',
+  noInject: true,
+  async drive(page, H) {
+    const NAME = `VERIFY_TEAMPIECE_${Date.now()}`;
+    const rest = (method, path, body) => page.evaluate(async ({ SUPA_URL, ANON, method, path, body }) => {
+      const sess = JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /^sb-.*-auth-token$/.test(k))));
+      const res = await fetch(`${SUPA_URL}/rest/v1/${path.replaceAll('$UID', sess.user.id)}`, { method,
+        headers: { apikey: ANON, Authorization: `Bearer ${sess.access_token}`, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+        body: body ? JSON.stringify(body) : undefined });
+      return res.json().catch(() => null);
+    }, { SUPA_URL, ANON, method, path, body });
+    const rooms = (await rest('GET', 'rooms?or=(host_id.eq.$UID,guest_id.eq.$UID)&status=eq.PLAYING&select=id')) ?? [];
+    const ng = [], saves = [];
+    page.on('response', async r => { if (r.request().method() === 'PATCH' && r.url().includes('/decks')) saves.push(`${JSON.parse(r.request().postData() ?? '{}').lrig_deck}(${r.status()})`); });
+    try {
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'FINISHED' });
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(2000);
+      if (!await H.clickTextOrBtn(['デッキ編成'])) return { pass: false, detail: '前提崩れ＝START 画面に到達していない' };
+      await page.waitForTimeout(1200);
+      await page.getByRole('button', { name: /新規作成/ }).first().click();
+      await page.getByTestId('new-deck-name').fill(NAME); await page.getByTestId('new-deck-format-diva').click();
+      const type = (await page.getByTestId('new-deck-lrig-type').locator('option').allTextContents())[1];
+      await page.getByTestId('new-deck-lrig-type').selectOption(type); await page.waitForTimeout(1000);
+      await page.getByTestId('new-deck-create').click(); await page.waitForTimeout(2000);
+      await page.getByRole('button', { name: 'カード追加' }).first().click(); await page.waitForTimeout(600);
+      const types = (await page.locator('[data-testid^="search-type-"]').allTextContents()).join();
+      if (!types.includes('ピース,チームピース,リレーピース')) ng.push(`絞り込みの並び ${types}`);
+      await page.getByTestId('search-reset').click().catch(() => {});
+      for (const v of ['no', 'yes']) if (await page.getByTestId(`search-restriction-${v}`).getAttribute('aria-pressed') === 'true') await page.getByTestId(`search-restriction-${v}`).click();
+      await page.getByTestId('search-lrig-type').click(); await page.getByTestId('search-lrig-type-option-').click();
+      await page.getByTestId('search-type-チームピース').click(); await page.waitForTimeout(500);
+      const find = async n => { await page.getByTestId('search-name').fill(n); await page.getByTestId(`search-add-${n}`).waitFor({ timeout: 8000 }); return page.getByTestId(`search-add-${n}`); };
+      const lrig = async () => (await rest('GET', `decks?name=eq.${NAME}&select=lrig_deck`))?.[0]?.lrig_deck ?? [];
+      await (await find('WXDi-D01-011')).click();
+      for (const n of ['WXDi-P14-001', 'WXDi-D02-19LAT']) {
+        const b = await find(n);
+        if (await b.isEnabled()) ng.push(`${n} を2枚目に入れられる`);
+        if (!await page.getByText('チームピースは1枚まで').count()) ng.push(`${n} に理由が出ない`);
+      }
+      await page.screenshot({ path: 'scratchpad-verify/teamPieceLimit.png' });
+      await find('WXDi-D01-011'); await page.getByTestId('search-remove-WXDi-D01-011').click();
+      const b = await find('WXDi-P14-001'); if (!await b.isEnabled()) ng.push('外しても入れられない'); else await b.click();
+      const tab = await page.getByRole('button', { name: /デッキ内容/ }).first().textContent();
+      let deck = [];
+      for (let i = 0; i < 12; i++) { await page.waitForTimeout(500); deck = await lrig(); if (deck.includes('WXDi-P14-001')) break; }
+      H.log('保存の要求:', saves.join(' → '), '画面:', tab);
+      if (!deck.includes('WXDi-P14-001') || deck.includes('WXDi-D01-011')) ng.push(`保存されたデッキ ${deck.join()}`);
+      return { pass: !ng.length, detail: ng.length ? '🔴' + ng.join('／') : '並び・1枚制限・理由の表示・入れ替えとも期待どおり' };
+    } finally {
+      await rest('DELETE', `decks?name=eq.${NAME}`).catch(() => {});
+      for (const r of rooms) await rest('PATCH', `rooms?id=eq.${r.id}`, { status: 'PLAYING' }).catch(() => {});
+    }
+  },
+};
+order.push('teamPieceLimit');
+
 // 2026-12-21＝フリガナ検索（ひらがな・カタカナ）と、拡大表示のフリガナ・フレーバーテキスト。
 scenarios.cardFuriganaSearch = {
   title: '2026-12-21 よみがなで検索できる・拡大表示にフリガナとフレーバーが出る',
