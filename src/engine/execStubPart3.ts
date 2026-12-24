@@ -13,6 +13,7 @@ import {
   done, handDiscardedMark, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
   removeFromField, fieldCandidates, kwCtxFor, selectOrInteract, canPayOptionalCost, banishDestination, banishRedirectOpts,
   getCardNum, cardOf, shuffle, addToBeatZone,
+  attachedToSigniCards, dropShadowedTargets, unplaceableCardsFor,
   LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD, HOLOGRAPH_TOKEN_CARD, addBarrierTokens,
   resolveOptionalCostSpec, canAffordOptionalCostSpec,
   isOwnTrashMoveLocked,
@@ -963,7 +964,16 @@ export function execStubPart3(
   //   シグニの持ち主側の `BLOCK_OWN_SIGNI_AUTO` で、宣言者側の `BLOCK_OPP_SIGNI_AUTO` を読むのは1箇所だけ
   //   ＝旧は相手のシグニの【自】がほとんど止まっていなかった。⚠`WX26-P1-030`「次の対戦相手のアタックフェイズの間」は
   //   アタックフェイズ開始時に積み、ターン終了時まで残る（アタックフェイズ終了時に解く口が無い＝近似）。
+  // 🆕2026-12-24＝`value:'ATTACK_PHASE'`（`WX26-P1-030-E2`「次の対戦相手の**アタックフェイズの間**」）＝アタックフェイズの終わりで
+  //   この1回ぶんだけを外す（台帳 `blocked_actions_this_attack_phase`＝`clearEndOfAttackPhaseDelayedTriggers` が引く）。
+  //   🔴旧＝ターン終了時まで残り、相手のシグニの「ターン終了時」の【自】まで止めていた。
   if (stub.id === 'BLOCK_OPP_SIGNI_AUTO_THIS_TURN') {
+    const apOnly = stub.value === 'ATTACK_PHASE';
+    const note = (s: PlayerState, id: string) => apOnly ? { blocked_actions_this_attack_phase: [...(s.blocked_actions_this_attack_phase ?? []), id] } : {};
+    if (apOnly) return done(addLog({ ...ctx,
+      ownerState: { ...ctx.ownerState, blocked_actions: [...(ctx.ownerState.blocked_actions ?? []), 'BLOCK_OPP_SIGNI_AUTO'], ...note(ctx.ownerState, 'BLOCK_OPP_SIGNI_AUTO') },
+      otherState: { ...ctx.otherState, blocked_actions: [...(ctx.otherState.blocked_actions ?? []), 'BLOCK_OWN_SIGNI_AUTO'], ...note(ctx.otherState, 'BLOCK_OWN_SIGNI_AUTO') } },
+      'このアタックフェイズの間: 相手シグニの【自】能力は発動しない'));
     return done(addLog({ ...ctx,
       ownerState: { ...ctx.ownerState, blocked_actions: [...(ctx.ownerState.blocked_actions ?? []), 'BLOCK_OPP_SIGNI_AUTO'] },
       otherState: { ...ctx.otherState, blocked_actions: [...(ctx.otherState.blocked_actions ?? []), 'BLOCK_OWN_SIGNI_AUTO'] } },
@@ -1146,12 +1156,12 @@ export function execStubPart3(
   //   （印は `performLifeBurstResponse` が1枚解決したあとに落とす）。
   if (stub.id === 'CRASH_TO_TRASH_INSTEAD') {
     const endsThisAttack = stub.untilEndOfAttack === true;
-    const nextCrashOnly = stub.nextCrashOnly === true;
+    const nextCrashOnly = !!stub.nextCrashOnly;
     const newOwner: PlayerState = {
       ...ctx.ownerState,
       crash_to_trash_instead: true,
       ...(endsThisAttack ? { crash_to_trash_ends_this_attack: true } : {}),
-      ...(nextCrashOnly ? { crash_to_trash_next_crash_only: true } : {}),
+      ...(nextCrashOnly ? { crash_to_trash_next_crash_only: stub.nextCrashOnly === 'attack' ? 'attack' as const : true } : {}),
     };
     return done(addLog({ ...ctx, ownerState: newOwner },
       `${nextCrashOnly ? '次にクラッシュされる1枚は' : endsThisAttack ? 'そのアタックの間' : 'このターン'}、クラッシュされたカードはトラッシュに置かれる`));
@@ -1570,25 +1580,28 @@ export function execStubPart3(
   }
   // OPP_FIELD_OR_ENERGY_PER_COLOR_TO_HAND: 対戦相手のシグニゾーンかエナゾーンから、色ごとにカードを1枚まで対象とし手札に戻す
   // 🆕§5.3 `O-310`（2026-09-12・`WX24-P4-022-E3`）＝`value` は色の並び（「白、赤、青、緑、黒についても同様に行う」）。
-  //   1色ずつ「シグニゾーン＋エナゾーン」を**1つの候補プール**（`opp_field_energy`）で選ばせ、選んだ札をその場で戻す。
-  //   ⚠原文は全色の対象を先に決めてから一度に戻す＝1色ずつ戻すのは近似（同じ札を2色で選べない点は一致。
-  //     戻した直後の離場誘発の解決順だけが前後しうる）。
+  //   1色ずつ「シグニゾーン＋エナゾーン」を**1つの候補プール**（`opp_field_energy`）で選ばせ、全色を選び終えてから同時に戻す
+  //   （2026-12-24・公式FAQ `WX24-P4-022`＝旧は1色ずつその場で戻していた）。選んだ札は `fixedCardNums` に積む。
+  //   🔴同FAQ＝**シグニの下のカード・【ソウル】【アクセ】【チャーム】も選べる**（クラフトは不可）＝旧は場の一番上だけだった。
   // ⚠シグニ側は `fieldCandidatesByOwner`（効果耐性の合流点）＋`selectOrInteract` のシャドウ判定、エナ側はエナ保護を通す。
   if (stub.id === 'OPP_FIELD_OR_ENERGY_PER_COLOR_TO_HAND') {
     const colorsOFE = String(stub.value ?? '').split(',').map(s => s.trim()).filter(Boolean);
-    if (colorsOFE.length === 0) return done(addLog(ctx, '色の指定なし（OPP_FIELD_OR_ENERGY_PER_COLOR_TO_HAND）'));
+    const pickedOFE = [...(stub.fixedCardNums ?? []), ...(stub.fixedCardNums ? (ctx.lastProcessedCards ?? []) : [])];
+    if (colorsOFE.length === 0) return pickedOFE.length === 0 ? done({ ...ctx, lastProcessedCards: [] })
+      : exec({ type: 'STUB', id: 'INTERNAL_OPP_FIELD_OR_ENERGY_TO_HAND', fixedCardNums: pickedOFE } as StubAction as EffectAction, ctx);
     const [colorOFE, ...restOFE] = colorsOFE;
-    const nextOFE: EffectAction | undefined = restOFE.length > 0
-      ? ({ type: 'STUB', id: 'OPP_FIELD_OR_ENERGY_PER_COLOR_TO_HAND', value: restOFE.join(',') } as StubAction) as EffectAction
-      : undefined;
+    const nextOFE = { type: 'STUB', id: 'OPP_FIELD_OR_ENERGY_PER_COLOR_TO_HAND', value: restOFE.join(','), fixedCardNums: pickedOFE } as StubAction as EffectAction;
+    const attachedOFE = attachedToSigniCards(ctx.otherState).filter(n => !isCraftNum(n, ctx.cardMap)
+      && !!cardOf(ctx.cardMap, n) && matchesFilter(cardOf(ctx.cardMap, n)!, { color: colorOFE }));
     const fieldOFE = fieldCandidatesByOwner('opponent', { color: colorOFE }, ctx).cands;
     const energyOFE = oppZoneMoveBlocked('energy', 'opponent', ctx, 'hand') ? []
       : energyCandidatesForOwner('opponent', ctx.otherState, { color: colorOFE }, ctx.cardMap, ctx);
-    const candsOFE = [...fieldOFE, ...energyOFE];
+    const candsOFE = [...fieldOFE.filter(n => !isCraftNum(n, ctx.cardMap)), ...attachedOFE, ...energyOFE].filter(n => !pickedOFE.includes(n));
     const logOFE = addLog(ctx, `対戦相手のシグニゾーンかエナゾーンから${colorOFE}のカードを１枚まで対象とする`);
-    if (candsOFE.length === 0) return nextOFE ? exec(nextOFE, logOFE) : done(logOFE);
+    const skipOFE = { ...logOFE, lastProcessedCards: [] };
+    if (dropShadowedTargets(candsOFE, 'opp_field_energy', ctx).length === 0) return exec(nextOFE, skipOFE);
     return selectOrInteract(candsOFE, 1, true, 'opp_field_energy',
-      ({ type: 'STUB', id: 'INTERNAL_OPP_FIELD_OR_ENERGY_TO_HAND' } as StubAction) as EffectAction, nextOFE, logOFE);
+      ({ type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction) as EffectAction, nextOFE, skipOFE);
   }
   // OPP_TRASH_TO_DECK_TOP_OPP_ORDERS: 対戦相手のトラッシュからカードをN枚まで対象としデッキの一番上に置く（置く順番は対戦相手が非公開で選ぶ）
   // 🆕§5.3 `O-309`③（2026-09-12・`WXK06-028-E1`）＝原文の括弧書き「（置く順番は対戦相手が選ぶ）」＋公式 FAQ
@@ -6117,6 +6130,44 @@ export function execStubPart3(
     if (stub.id === 'INTERNAL_LIFE_TOP_TAKE') return done({ ...takenIL, lastProcessedCards: [topIL] });
     // デッキの一番上を出す経路（`execAddToField` の出所なし分岐）と同じ形＝元の領域から抜いてからゾーンを選ばせる
     return needsInteraction({ ...takenIL, lastProcessedCards: [topIL] }, { type: 'SELECT_ZONE', cardNum: topIL, owner: 'self' });
+  }
+
+  // LIFE_PICK_TO_FIELD_OR_ENERGY: 「あなたのライフクロスをすべて見て、その中からカード１枚を場に出すかエナゾーンに置き、
+  //   残りをシャッフルする」（`WX25-P2-026-E2`）。🔴旧＝見るだけで終わっていた（2026-12-24）。
+  // 表示: ライフクロスをすべて見て、その中からカード1枚を場に出すかエナゾーンに置き、残りをシャッフルする
+  if (stub.id === 'LIFE_PICK_TO_FIELD_OR_ENERGY') {
+    const lifeLPF = ctx.ownerState.life_cloth;
+    if (lifeLPF.length === 0) return done(addLog({ ...ctx, lastProcessedCards: [] }, 'ライフクロスがない'));
+    const cardLPF = stub.value === 'picked' ? (ctx.lastProcessedCards ?? []).find(n => lifeLPF.includes(n)) : undefined;
+    if (!cardLPF) {
+      return needsInteraction(addPrivateLog(addLog(ctx, `ライフクロス${lifeLPF.length}枚をすべて見た`),
+        `ライフクロス＝${lifeLPF.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('、')}`), {
+        type: 'SELECT_TARGET', candidates: [...lifeLPF], count: 1, optional: false, targetScope: 'self_life',
+        thenAction: { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction as EffectAction,
+        continuation: { type: 'STUB', id: 'LIFE_PICK_TO_FIELD_OR_ENERGY', value: 'picked' } as StubAction as EffectAction,
+      });
+    }
+    const placeLPF = isSigniCard(cardOf(ctx.cardMap, cardLPF)) && ctx.ownerState.field.signi.some(z => !z || z.length === 0)
+      && unplaceableCardsFor({ type: 'SELECT_TARGET', candidates: [cardLPF], count: 1, optional: false, targetScope: 'self_life',
+        thenAction: { type: 'ADD_TO_FIELD', owner: 'self' } as EffectAction }, ctx).length === 0;
+    const toLPF = (dest: 'field' | 'energy') => ({ type: 'STUB', id: 'INTERNAL_LIFE_PICK_MOVE', value: dest, carriedCardNum: cardLPF } as StubAction as EffectAction);
+    if (!placeLPF) return exec(toLPF('energy'), ctx);
+    return needsInteraction(ctx, { type: 'CHOOSE', count: 1, options: [
+      { id: 'field', label: '場に出す', action: toLPF('field'), available: true },
+      { id: 'energy', label: 'エナゾーンに置く', action: toLPF('energy'), available: true },
+    ] });
+  }
+  // 表示: 選んだライフクロスのカードを場に出す（またはエナゾーンに置く）。残りをシャッフルする
+  if (stub.id === 'INTERNAL_LIFE_PICK_MOVE') {
+    const cardLPM = stub.carriedCardNum;
+    if (!cardLPM || !ctx.ownerState.life_cloth.includes(cardLPM)) return done(ctx);
+    const restLPM = { ...ctx.ownerState, life_cloth: shuffle(ctx.ownerState.life_cloth.filter(n => n !== cardLPM)) };
+    if (stub.value === 'field') {
+      return needsInteraction(addLog({ ...ctx, ownerState: restLPM, lastProcessedCards: [cardLPM] }, 'ライフクロスをシャッフルした'),
+        { type: 'SELECT_ZONE', cardNum: cardLPM, owner: 'self' });
+    }
+    return done(addLog({ ...ctx, ownerState: { ...restLPM, energy: [...restLPM.energy, cardLPM] }, lastProcessedCards: [cardLPM] },
+      `${cardOf(ctx.cardMap, cardLPM)?.CardName ?? cardLPM}をエナゾーンに置いた（残りのライフクロスをシャッフル）`));
   }
 
   // MARK_PLACED_DELAYED_EXILE: この解決で**場に出したカード**（lastProcessedCards）を遅延除外対象にする

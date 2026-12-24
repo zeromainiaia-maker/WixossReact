@@ -2890,6 +2890,72 @@ const scenarios = {
       return { pass: true, detail: 'エナが無ければ「使用」は出ない' };
     },
   },
+  // 2026-12-24（ディーバのルリグ照合）＝①「このルリグの下からカードN枚」はセンターの下だけを払いの候補に出す（アシストの下は出さない）。
+  lrigUnderThisOnly: {
+    title: 'WX26-CP1-028：「このルリグの下からカード３枚」で払う【起】（アシストルリグの下は候補に出ない）',
+    spec: {
+      hostSet: {
+        'field.lrig': ['WD01-004#1', 'WD01-003#2', 'WD01-004#3', 'WX26-CP1-028#1'], 'field.assist_lrig_l': ['WXDi-P00-017#8', 'WXDi-P00-018#9'],
+        'field.signi': [null, null, null], 'energy': [], 'hand': [], 'actions_done': [],
+      },
+      guestSet: { 'field.lrig': ['WD01-004#g1', 'WD01-003#g2'], 'field.signi': [['WD01-013#21'], null, null], 'actions_done': [] },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) {
+      const click = async (name) => { const b = page.getByRole('button', { name }).first(); if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return `btn:${name}`; } return null; };
+      await H.ensureMain();
+      await page.getByAltText('プリンセス・ネージュ', { exact: false }).first().click({ force: true }).catch(() => {});
+      let picked = 0, extra = null, fired = false;
+      for (let s = 0; s < 24; s++) {
+        await page.waitForTimeout(800);
+        await page.screenshot({ path: `${SHOT}/lrigUnderThisOnly-${s}.png`, fullPage: true });
+        let did = null;
+        const panel = page.getByText(/ルリグの下から置くカードを選択/).first();
+        if (!fired && await panel.count() && await panel.isVisible().catch(() => false)) {
+          const cards = panel.locator('xpath=following-sibling::*[1]').locator('img');
+          if (extra === null) extra = await cards.count();
+          if (picked < 3) { await cards.nth(picked).click({ force: true }).catch(() => {}); picked++; did = `下のカード${picked}/候補${extra}`; }
+        }
+        if (!did && !fired && picked >= 3) { did = await click(/^発動$/); if (did) fired = true; }
+        if (!did && !fired) did = await click(/【起】.*このルリグの下/);
+        if (!did && fired) did = await H.stdStep();
+        const st = await H.queryState();
+        H.log(`  under[${s}] -> ${did ?? 'なし'} | lrigUnder=${st?.host?.lrigUnder} 相場=${JSON.stringify(st?.guest?.fieldSigni)}`);
+        if (fired && !JSON.stringify(st?.guest?.fieldSigni ?? '').includes('WD01-013#21') && !st?.pendingEffect) {
+          return { pass: extra === 3 && st.host.lrigUnder === 0, detail: `候補 ${extra}枚（センターの下だけ＝3）・払ったあとセンターの下 ${st.host.lrigUnder}枚・相手のシグニはトラッシュへ` };
+        }
+      }
+      return { pass: false, detail: `終わらなかった（選択 ${picked}・候補 ${extra}・発動 ${fired}）` };
+    },
+  },
+  // ②ライフクロスをすべて見て、1枚を場に出す（旧＝見るだけで終わっていた）。
+  lifePickToField: {
+    title: 'WX25-P2-026：サーカス＝ライフクロスから選んだシグニを場に出す',
+    spec: {
+      hostSet: { 'field.lrig': ['WD01-004#1', 'WX25-P2-026#1'], 'field.signi': [null, null, null], 'life_cloth': ['WD02-013#31', 'WD02-013#32'], 'energy': [], 'hand': [], 'actions_done': [] },
+      guestSet: { 'field.signi': [null, null, null], 'actions_done': [] },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) {
+      const click = async (name) => { const b = page.getByRole('button', { name }).first(); if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return `btn:${name}`; } return null; };
+      await H.ensureMain();
+      await page.getByAltText('アイヤイ', { exact: false }).first().click({ force: true }).catch(() => {});
+      let picked = false;
+      for (let s = 0; s < 24; s++) {
+        await page.waitForTimeout(800);
+        await page.screenshot({ path: `${SHOT}/lifePickToField-${s}.png`, fullPage: true });
+        let did = await click(/^場に出す$/) ?? await click(/^発動$/) ?? await click(/【起】コストなし/);
+        if (!did && !picked) { did = await H.clickTestId('pick-0'); if (did) picked = true; }
+        if (!did) { const z = page.getByText('左のゾーン', { exact: true }).first(); if (await z.count() && await z.isVisible().catch(() => false)) { await z.click().catch(() => {}); did = 'zone:左'; } }
+        if (!did) did = await H.stdStep();
+        const st = await H.queryState();
+        const field = JSON.stringify(st?.host?.fieldSigni ?? '');
+        H.log(`  life[${s}] -> ${did ?? 'なし'} | 場=${field}`);
+        if (/WD02-013#3[12]/.test(field)) return { pass: true, detail: `ライフクロスのシグニを場に出した（場=${field}）` };
+      }
+      return { pass: false, detail: 'ライフクロスのシグニが場に出なかった' };
+    },
+  },
   craftSpellFromLrigDeckUse: {
     title: 'WXDi-P14-TK02：ルリグデッキのクラフトのスペルを使用（相手のシグニをバニッシュ）',
     spec: {

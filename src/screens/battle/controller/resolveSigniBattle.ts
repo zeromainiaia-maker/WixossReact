@@ -250,6 +250,7 @@ export async function resolvePendingSigniBattleFor(
         //   🔴効果によるライフクラッシュ（`execLifeCrash`）では立てない＝あれはダメージではない。
         //   読み手はクラッシュ解決 funnel 1箇所（読んだら消す）。
         ...(opts.crashOnly ? {} : { damaged_just: true }),
+        ...(opts.crashOnly || notDamageCrash ? {} : { attack_crashed_cards: [...(state.attack_crashed_cards ?? []), crashed] }),
       },
       crashed,
     };
@@ -1338,6 +1339,7 @@ export async function resolvePendingSigniBattleFor(
             ...newOpState,
             life_cloth: newOpState.life_cloth.slice(0, -extraCrashCount),
             pending_crashed_cards: [...(newOpState.pending_crashed_cards ?? []), ...extraCards],
+            attack_crashed_cards: [...(newOpState.attack_crashed_cards ?? []), ...extraCards],
             pending_crash_source_card_nums: [...(newOpState.pending_crash_source_card_nums ?? []),
               ...extraCards.map(() => myTopNum)],
             // §5.3 O-120: 原因列も**同じ長さで**伸ばす（伸ばさないと添字がずれて別のクラッシュの原因を読む）。

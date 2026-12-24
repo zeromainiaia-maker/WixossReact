@@ -20,6 +20,7 @@ import { closeSpellCheckZone, openSpellCheckZone, consumeCounterableSpellThisTur
 import { annotateLingeringNotes, type LingeringSource } from '../lingeringEffects';
 import { settleColorChangeSeq } from './colorChange';
 import { resetUsageOfArrivals } from '../../../engine/usageKey';
+import { wakeMainPhaseGrants } from '../attackDuration';
 
 /** プレイヤー状態を書き込む先のカラム。 */
 export type PlayerStateKey = 'host_state' | 'guest_state';
@@ -348,8 +349,21 @@ export function settleEffectDefeat(bs: BattleStateRow, patch: Partial<BattleStat
 export function reduceBattle(bs: BattleStateRow, action: BattleAction): Partial<BattleStateRow> {
   // 🆕2026-10-23＝**発動中の効果欄**の記録＝全部の書き込みが通るここで前後の状態を比べる（`lingeringEffects.ts`）。
   // 🆕2026-12-23＝色の変化が適用された順番の記録（`colorChange.ts`）も、全部の書き込みが通るここで振る。
-  return annotateLingeringNotes(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))), action)))))),
+  return annotateLingeringNotes(bs, settlePhaseWindowGrants(bs, settleArrivalUsage(bs, settleSourceTurnStart(bs, settleColorChangeSeq(bs, settleQueuedEffectSpell(bs, settleParkedStack(bs, settleSpellUseTriggers(bs, settleEffectDefeat(bs, settleLeftPuppets(bs, settleDeadStack(bs, reduceBattleRaw(bs, action)))), action))))))),
     (action as { lingeringSource?: LingeringSource }).lingeringSource);
+}
+
+/** 🆕2026-12-24＝メインフェイズ以降に入った盤面で、「メインフェイズとアタックフェイズの間」の付与を起こす（人間・CPU 共通の1か所）。 */
+function settlePhaseWindowGrants(bs: BattleStateRow, patch: Partial<BattleStateRow>): Partial<BattleStateRow> {
+  const phase = patch.turn_phase ?? bs.turn_phase;
+  if (phase !== 'MAIN' && !phase?.startsWith('ATTACK')) return patch;
+  let out = patch;
+  for (const k of ['host_state', 'guest_state'] as const) {
+    const st = patch[k] ?? bs[k]; if (!st) continue;
+    const next = wakeMainPhaseGrants(st);
+    if (next !== st) out = { ...out, [k]: next };
+  }
+  return out;
 }
 
 /** ターンが替わった書き込み＝「次のあなたのターンまで」で掛けられた制限を、掛けた側のターンが始まるときに消す（公式FAQ `WX13-005A`）。 */

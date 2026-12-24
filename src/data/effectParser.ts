@@ -586,7 +586,7 @@ function parseCost(rawCostStr: string): EffectCost | undefined {
   }
   // このルリグの下からカードN枚をルリグトラッシュに置く → exceed（エクシードの文章表現）
   const emLrig = !em ? costStr.match(/このルリグの下からカード([０-９\d]+)枚をルリグトラッシュに置く/) : null;
-  if (emLrig) cost.exceed = parseNum(emLrig[1]);
+  if (emLrig) { cost.exceed = parseNum(emLrig[1]); cost.exceedThisLrigOnly = true; }
   // シグニを【ビート】にする（コスト）
   // 🆕**§5.3 `O-60` 第73バッチ（2026-09-05）＝「誰を【ビート】にするか」まで payload で表す。**
   // 🔴旧実装は枚数だけを刻み、**自身を含むか**は engine が `EffectText`（カード全文）に
@@ -5049,9 +5049,10 @@ const DELAYED_INSTALL_PREFIXES: Array<{ re: RegExp; timing: string; duration?: '
   //   旧＝遅延設置ごと落ちて**素の `POWER_MODIFY -5000`**（＝【起】を撃った瞬間に相手を殴る過剰実行）。
   // 🔴**collector 側（`collectMillTriggers` の `delayed_triggers` ループ）を先に足してある**＝
   //   無いと「設置されるが永久に発火しない」＝過剰実行を no-op へ替えるだけになる。
-  // ⚠「デッキから」は主語省略で**自分のデッキ**（`milledDeckOwner:'self'`）。「合計１枚以上」＝ minCount 1（既定）。
+  // 🔴2026-12-24＝「デッキから」に持ち主の指定は無い＝**どちらのデッキでも**数える（公式FAQ＝自分と相手のデッキを合わせて1回）。
+  //   ただし原因は「あなたの効果」だけ（`byOwnEffect`）。旧＝自分のデッキだけ・原因を問わなかった。
   { re: /^このターン[、,](?:あなたの効果[１1]つによって)?デッキからカードが合計[１1]枚以上トラッシュに置かれたとき[、,]$/,
-    timing: 'ON_CARD_MILLED_FROM_DECK', trigger: { milledDeckOwner: 'self' } },
+    timing: 'ON_CARD_MILLED_FROM_DECK', trigger: { milledDeckOwner: 'any', byOwnEffect: true } },
 ];
 
 /** 回避クローズを持たない「〈設置句〉、〈帰結〉」の厳格形も同じ表から遅延設置へ変換する。 */
@@ -15638,6 +15639,9 @@ function hoistEnergyDeclBeforeSelfToEnergy(text: string, parsed: EffectAction): 
 function hoistTargetBeforeCondition(text: string, parsed: EffectAction): EffectAction {
   const matchedSameSentence = /を対象とし[^。]*?場合[、，]/.test(text);
   if (!matchedSameSentence && !O451_DECL_THEN_DIDIT.test(text)) return parsed;
+  // 🔴2026-12-24＝「…を公開する。**その後、**〜を対象とし、…場合」＝先の処理を見てから対象を選ぶ。先頭へ引き上げると
+  //   公開する前に選ばされる（`WXDi-P10-006-E3`・`WX18-066-E2`・`WX18-068-E1`）。
+  if (/^[^。]*。[^対]*その後、[^。]*?を対象とし/.test(text.replace(/^【[^】]*】(?:《[^》]*》)*：?/, '')) && !/を対象とし[\s\S]*その後、/.test(text)) return parsed;
   // 🔴**広げた門（`O-451`）だけ `TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST` 族を除く**（`O-298` の据置契約）。
   //   ⚠**族を丸ごと除くのは行きすぎ**＝原文が「対象とし、〜の**場合**、〜を支払ってもよい」（同じ文）の
   //     8カードは**既に live で宣言と族の STUB が同居していて正しく動いている**（`WX14-044` ほか実測）。
@@ -23887,6 +23891,14 @@ function parseBlock(cardNum: string, block: string, index: number): CardEffect |
                 extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), bySigniEffect: true };
               } else if (/効果(?:[１-９\d０-９]+つ)?によって[^。]*場に出たとき|効果によってあなたのシグニ[^。]*場に出たとき/.test(onPlayText)) {
                 extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), byEffect: true };
+                // 🆕2026-12-24＝「あなたの効果によって（あなたの）シグニが」「対戦相手のシグニが対戦相手の効果によって」＝出たシグニの持ち主の効果だけ。
+                if (/(?:^|[：、,])あなたの効果[^。]*?によって(?![^。]*対戦相手のシグニ)|対戦相手のシグニ[^。]*?対戦相手の効果[^。]*?によって/.test(onPlayText)) {
+                  extractedTriggerCondObj = { ...extractedTriggerCondObj, placedByItsOwnerEffect: true };
+                }
+                // 「効果**１つ**によって〜が合計１体以上」＝1つの効果につき1回。
+                if (/効果[1１]つによって[^。]*合計[^。]*場に出たとき/.test(onPlayText)) {
+                  extractedTriggerCondObj = { ...extractedTriggerCondObj, oncePerEffect: true };
+                }
               }
               if (/あなたのメインフェイズの間/.test(onPlayText)) {
                 extractedTriggerCondObj = { ...(extractedTriggerCondObj ?? {}), duringMainPhase: true };
@@ -28834,7 +28846,8 @@ function applyDurationsBatch40(card: CardData, effects: CardEffect[]): void {
         type: 'CHOOSE', choose_count: 1, from_count: 2,
         opponentResponds: true, costlessOpponentChoice: true,
         choices: [
-          { choiceId: 'mill', label: `デッキの上から${parseNum(millOrNoGuard[1])}枚をトラッシュに置く`, action: priorOpponentMill },
+          { choiceId: 'mill', label: `デッキの上から${parseNum(millOrNoGuard[1])}枚をトラッシュに置く`, action: priorOpponentMill,
+            condition: { type: 'DECK_COUNT', owner: 'opponent', operator: 'gte', value: parseNum(millOrNoGuard[1]) } },
           { choiceId: 'no_guard', label: '置かず、このアタックではガードしない', action: {
             type: 'BLOCK_ACTION', target: { type: 'PLAYER', owner: 'opponent', count: 1 }, actionId: 'GUARD', until: 'END_OF_ATTACK',
           } },

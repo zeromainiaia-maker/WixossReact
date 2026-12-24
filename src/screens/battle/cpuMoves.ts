@@ -921,7 +921,7 @@ export const CPU_SIM_PAYABLE_COST_KEYS: ReadonlySet<string> = new Set([
   // 🆕2026-12-14（バグ報告 96576c82／fcfe38b9）＝エクシード（ルリグの下のカードをルリグトラッシュへ）。
   //   🔴旧＝載せていなかったので `WX13-002`（ハナレ）の【起】が探索の外＝場が埋まっていても貪欲に撃っていた。
   //   支払いはシグニの【起】の CPU 経路と同じ `autoExceedIndices`（色指定 → 下から）＋`paySelectedExceed`。
-  'exceed', 'exceedColors',
+  'exceed', 'exceedColors', 'exceedThisLrigOnly',
   // ⚠**`trashExile`／`fieldTrashGroups`／`beat_signi`／`charmTrashVariable`／`trapToHand` は載せない**＝
   //   トラッシュ・【ビート】ゾーン・チャーム・トラップの近似をこの盤面模型が持っていない ⇒ その手は探索の外。
   // 🆕§5.7 `S-31` ② 第5段＝`fieldDown` は既に写している（上の行）。
@@ -973,8 +973,8 @@ function payCpuSelfCostSim(
   }
   // 🆕2026-12-14＝エクシード（色指定 → 下から＝本番の CPU 経路と同じ選び方）。
   if (cost.exceed !== undefined && cost.exceed > 0) {
-    const idx = autoExceedIndices(out, cost.exceed, cost.exceedColors, cardMap);
-    const exPaid = idx ? paySelectedExceed(out, cost.exceed, idx, cost.exceedColors, cardMap) : null;
+    const idx = autoExceedIndices(out, cost.exceed, cost.exceedColors, cardMap, cost.exceedThisLrigOnly);
+    const exPaid = idx ? paySelectedExceed(out, cost.exceed, idx, cost.exceedColors, cardMap, cost.exceedThisLrigOnly) : null;
     if (!exPaid) return null;
     out = exPaid;
   }

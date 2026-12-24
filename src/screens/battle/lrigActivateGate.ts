@@ -101,7 +101,8 @@ function canPayExileLrigFromLrigDeck(eff: CardEffect, my: PlayerState, cardMap: 
  * `performLrigActivated` の支払いは `Math.min(remaining, stack.length - 1)` で**払える分だけ**払うので、
  * 不足を検出せずに素通りする（続き552c に発見）。
  */
-export function exceedPayableCount(my: PlayerState): number {
+export function exceedPayableCount(my: PlayerState, thisLrigOnly = false): number {
+  if (thisLrigOnly) return exceedPoolOf(my, true).length;
   const under = (stack: readonly string[] | undefined) => Math.max(0, (stack?.length ?? 0) - 1);
   return under(my.field.lrig) + under(my.field.assist_lrig_l) + under(my.field.assist_lrig_r);
 }
@@ -138,7 +139,7 @@ export function canActivateLrigEffect(
   //   🔴旧＝parser が `cost.none` に倒しており、トークンが無くても撃てた。
   if ((eff.cost?.collab ?? 0) > (my.liver_tokens ?? 0)) return false;
   // エクシード＝ルリグトラッシュへ送れる下札が足りないと払えない。
-  if ((eff.cost?.exceed ?? 0) > exceedPayableCount(my)) return false;
+  if ((eff.cost?.exceed ?? 0) > exceedPayableCount(my, eff.cost?.exceedThisLrigOnly)) return false;
   // 🆕**色指定**（`WX10-001`「エクシード１（白のカード）」）＝その色の下札が無ければ提示しない。
   //   ⚠ラベル・可否ゲート・支払い実行の3地点セット（§4.2）。ここだけだと UI 迂回で踏み倒せる。
   if (eff.cost?.exceedColors && !exceedColorsSatisfied(exceedPoolOf(my), eff.cost.exceedColors, cardMap)) return false;

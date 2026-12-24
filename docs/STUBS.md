@@ -11,11 +11,11 @@ effects JSON 内の `{ type: 'STUB', id: '...' }` ノードの全一覧と実装
 
 | 区分 | 値 |
 |---|---:|
-| JSON で使用中の STUB id 種類 | 602 |
-| 　└ ハンドラ実装あり | 552 |
+| JSON で使用中の STUB id 種類 | 603 |
+| 　└ ハンドラ実装あり | 553 |
 | 　└ フォールバック（execStub 未処理） | 50 |
-| 総 STUB ノード件数 | 4027 |
-| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 415 |
+| 総 STUB ノード件数 | 4025 |
+| JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 416 |
 
 - 「説明」列は `execStubPart*.ts` の各 `stub.id ===` 直前コメントから自動抽出（空欄＝コメント無し、要補完）。説明を充実させたい場合は該当ハンドラの直前にコメントを書いて再生成する。
 - **STUB_LOG（ゲーム効果なしのログのみ）は 0 件達成済み**（v0.284）。現在残る STUB は何らかの実処理を持つ。
@@ -88,8 +88,8 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 | STUB ID | 件数 | カード数 | 代表カード | 説明 |
 |---|---:|---:|---|---|
-| `STORE_LAST_PROCESSED_TARGETS` | 785 | 735 | WD12-009, PR-205, PR-238 |  |
-| `SELECT_TARGET_ONLY` | 769 | 721 | WD12-009, PR-205, PR-305 | SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。 「それのレベル１につき〈コスト〉を支払ってもよい」族は、コスト量が対象のレベルで決まるため **対象を… |
+| `STORE_LAST_PROCESSED_TARGETS` | 784 | 734 | WD12-009, PR-205, PR-238 |  |
+| `SELECT_TARGET_ONLY` | 768 | 720 | WD12-009, PR-205, PR-305 | SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。 「それのレベル１につき〈コスト〉を支払ってもよい」族は、コスト量が対象のレベルで決まるため **対象を… |
 | `OPTIONAL_COST` | 699 | 645 | WD12-009, PR-204, PR-305 | 任意コスト（effectExecutorのSEQUENCEインターセプト対象外のエッジケース） |
 | `TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST` | 110 | 108 | WD06-001, PR-K076, WD15-001 | 他の任意コスト系（SEQUENCEパターン外のフォールバック） |
 | `OPPONENT_PAY_OPTIONAL` | 86 | 77 | WDK10-001, SPDi43-01, SPDi43-02 | 対戦相手任意コスト（相手にCHOOSEを提示し、支払うとフラグを立てる） |
@@ -102,7 +102,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `RULE_REMINDER_TEXT` | 20 | 20 | PR-469, SP26-003, SPDi47-05 | ゲームプレイに影響しない説明テキストは無音でスキップ。 ⚠`UNLIMITED_KEYS` は説明テキストではなく**【常】の実効果**だが、読み手は `BattleScreen` の   キーセット可否ゲートと配置先（`hasUnlim… |
 | `COPY_LRIG_NAME_ABILITY` | 16 | 16 | WX24-P4-011, WX24-P4-012, WX24-P4-013 | ルリグトラッシュのルリグ名を現在のルリグに追加する（能力コピーは |
 | `GAIN_ABILITY_THIS_GAME` | 16 | 15 | WX08-015, WX10-011, WX25-P2-001 | このゲームの間、グロウ不可・キーワード付与・特定カード名の使用禁止などの常在効果を得る |
-| `LOOK_OPP_LIFE_TOP` | 15 | 14 | WD06-006, WD06-008, WD06-018 | 指定されたゾーンの上から N 枚を見る（公開する）。 |
+| `LOOK_OPP_LIFE_TOP` | 14 | 13 | WD06-006, WD06-008, WD06-018 | 指定されたゾーンの上から N 枚を見る（公開する）。 |
 | `ARTS_COST_REDUCTION_BY_CENTER_LRIG` | 13 | 13 | WX11-015, WXK05-002, WXK05-004 | アーツコスト軽減／置換マーカー（コストはBattleScreen使用時に算出済み）。 「減る/増える」は `computeArtsEffectiveCost` の軽減規則、「《X》に**なる**」＝条件つき置換は 同ファイルの `comp… |
 | `STEAL_OPP_TRASH_PUPPET` | 13 | 11 | WDK17-001, WDK17-007, WDK17-012 | 対戦相手のトラッシュからシグニを傀儡状態であなたの場に出す（WDK17-007）。 |
 | `REMOVE_VIRUS` | 11 | 11 | WD19-001, WX15-028, WX15-040 | 【ウィルス】を取り除く |
@@ -379,7 +379,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `UNDER_SIGNI_TO_ENERGY` | 1 | 1 | WXDi-P07-080 | シグニの下のカードをエナゾーンに置く |
 | `UNDER_SIGNI_TO_ENERGY_IF_NO_CLASS` | 1 | 1 | WX25-P1-089 | ソースシグニの下のカードを対象とし、エナに同クラスがなければエナへ |
 
-### execStubPart3.ts（267 種）
+### execStubPart3.ts（268 種）
 
 | STUB ID | 件数 | カード数 | 代表カード | 説明 |
 |---|---:|---:|---|---|
@@ -558,6 +558,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_KIYOHIME_CHOOSE` | 1 | 1 | WDK08-L14 | 以下の3つから1つを選ぶ（血晶武装状態なら代わりに3つまで選び、同じ選択肢を2回以上選んでもよい）。①ターン終了時まで対戦相手のすべてのシグニのパワーを－1000する ②対戦相手のシグニ1体を対象とし、それのパワーが4000以下の場合それ… |
 | `INTERNAL_OPEN_MB_SKIP` | 1 | 1 | WX24-P3-050 | 【マジックボックス】を表向きにしない（「〜してもよい」を断った枝） |
 | `LEVEL_REFERENCE_OVERRIDE_BY_OWN_EFFECT` | 1 | 1 | WXEX1-62 | このカード自身のレベル参照をLv4として扱う（デッキ/手札/トラッシュ在中） |
+| `LIFE_PICK_TO_FIELD_OR_ENERGY` | 1 | 1 | WX25-P2-026 | ライフクロスをすべて見て、その中からカード1枚を場に出すかエナゾーンに置き、残りをシャッフルする |
 | `LIFE_TOP_SIGNI_TO_FIELD_OR_SPELL_FREE` | 1 | 1 | PR-474 | ライフクロスの一番上を見て、シグニなら場に出してもよい／スペルならコストを支払わずに使用してもよい |
 | `LIMIT_OPP_ATTACK_ONCE` | 1 | 1 | WD13-010 | このターン、対戦相手のセンタールリグとシグニはそれぞれ一度しかアタックできない |
 | `LOOK_DECK_BOTTOM` | 1 | 1 | WXDi-P13-049 | デッキ下を1枚確認 |
@@ -654,7 +655,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 ---
 
-## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 415 種）
+## 付録: 内部/動的生成 STUB（JSON 0 件・ハンドラのみ 416 種）
 
 他の STUB やパーサーが実行時に動的生成する `INTERNAL_*` 系などが大半。JSON には静的には現れない。
 
@@ -824,6 +825,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `INTERNAL_LAYER_COPY_APPLY` | 0 | 0 |  | 選択シグニのレイヤー能力を自シグニに付与 |
 | `INTERNAL_LCLTR_TRASH` | 0 | 0 |  |  |
 | `INTERNAL_LEAVE_TO_TRASH` | 0 | 0 |  | 選択シグニをトラッシュに置く |
+| `INTERNAL_LIFE_PICK_MOVE` | 0 | 0 |  | 選んだライフクロスのカードを場に出す（またはエナゾーンに置く）。残りをシャッフルする |
 | `INTERNAL_LIFE_TO_HAND_DO` | 0 | 0 |  |  |
 | `INTERNAL_LIFE_TOP_TAKE` | 0 | 0 |  | ライフクロスの一番上のシグニを場に出す |
 | `INTERNAL_LIFE_TOP_TO_FIELD` | 0 | 0 |  | ライフクロスの一番上のシグニを場に出す |

@@ -22,6 +22,18 @@ import { acAll } from '../../engine/effectConditions';
  * @param crashedCardNum クラッシュされて公開された1枚
  * @param crashedState   その持ち主（＝抑制フラグが立っている側）の状態
  */
+/**
+ * 🆕2026-12-24＝「**次に**クラッシュされる（一番上の）1枚」の印が、このカードに当たるか（抑止・クラッシュ先の置換で共通）。
+ * - 効果でチェックゾーンに置いたカードはクラッシュではない＝当たらない
+ * - 同時に2枚以上割れたときは**1番上のカード**（チェックゾーンにある方）だけ（公式FAQ `WX25-P3-032`【ダブルクラッシュ】）
+ * - `byAttack`＝「アタックによって」＝アタックのダメージで割れたカードだけ（【ランサー】のクラッシュでは使わず残る）
+ */
+export function nextCrashMarkApplies(crashedCardNum: string, crashedState: PlayerState, byAttack: boolean): boolean {
+  if (crashedState.check_by_effect?.cardNum === crashedCardNum) return false;
+  if (crashedState.field.check && crashedState.field.check !== crashedCardNum) return false;
+  return !byAttack || !!crashedState.attack_crashed_cards?.includes(crashedCardNum);
+}
+
 export function lifeBurstSuppressedByTurnFlag(
   crashedCardNum: string,
   crashedState: PlayerState,
@@ -33,9 +45,12 @@ export function lifeBurstSuppressedByTurnFlag(
   //   🔴**印を落とすのは述語ではなく消費地点**（`performLifeBurstResponse`）＝この関数は純関数で
   //   state を書き換えられないため。ここで false へ倒すと**1枚目すら止まらない**。
   // 🆕§5.3 `O-555`(j)＝「このシグニのアタックによって」＝クラッシュ元が違えば止めない（印も消費しない＝消費地点で同じ照合）。
-  if (flag === 'once' && crashedState.suppress_life_burst_once_source
-    && crashedState.crash_source_card_num !== crashedState.suppress_life_burst_once_source) return false;
-  if (flag === true || flag === 'once') return true;
+  if (flag === 'once' || flag === 'once_attack') {
+    if (crashedState.suppress_life_burst_once_source
+      && crashedState.crash_source_card_num !== crashedState.suppress_life_burst_once_source) return false;
+    return nextCrashMarkApplies(crashedCardNum, crashedState, flag === 'once_attack');
+  }
+  if (flag === true) return true;
   let filter: TargetFilter = flag;
   if (filter.colorMatchesLrig || filter.colorNotMatchesLrig) {
     const lrigTop = crashedState.field.lrig.at(-1);

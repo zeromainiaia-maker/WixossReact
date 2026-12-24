@@ -92,6 +92,10 @@ export type FieldGrant = (
   t?: number;
   /** 🆕2026-12-06＝能力喪失（`abilityLoss`）が「新たに得られない」付きか。 */
   noNewGain?: boolean;
+  /** 🆕2026-12-24＝「次の対戦相手のターンの、**メインフェイズと**アタックフェイズの間」（`WXDi-P04-007`）＝メインフェイズに入るまで効かない（`settlePhaseWindowGrants` が外す）。 */
+  fromMainPhase?: boolean;
+  /** 🆕2026-12-24＝「〜アタックフェイズの間」＝アタックフェイズの終わりで消える（`clearEndOfAttackPhaseDelayedTriggers`）。 */
+  untilAttackPhaseEnd?: boolean;
   /** 🆕§5.3 `O-611`＝「次のあなたのターンまで」の期限の印（`engine/sourceTurnSpan.ts`）。 */
   untilTurnOf?: 'holder' | 'other';
 };
@@ -504,6 +508,8 @@ export interface PlayerState {
    * ⚠支払いのたびに**上書き**する（`last_cost_energy_trash_count` と同じ規約）。
    */
   last_cost_field_trash_count?: number;
+  /** 🆕2026-12-24＝`blocked_actions` のうち「このアタックフェイズの間」だけのもの（`WX26-P1-030-E2`）＝アタックフェイズの終わりに1つずつ引く。 */
+  blocked_actions_this_attack_phase?: string[];
   blocked_actions?: string[]; // カード効果で封じられたアクション
   blocked_card_names?: string[]; // このターン使用禁止のカード名（BLOCK_CARD_USE 効果）
   // 「**次の**対戦相手のターンの間、〜宣言されたカード名のスペルを使用できない」（§6.4 O-3・`PR-K046-E1`）。
@@ -1078,7 +1084,13 @@ export interface PlayerState {
    * ⚠**消費は `performLifeBurstResponse`（チェックゾーン解決の1点）**＝1枚解決したら落とす。
    *   `'once'` を**述語側で false に倒さない**（述語は純関数＝状態を書き換えられない）。
    */
-  suppress_life_burst?: boolean | 'once' | import('./effects').TargetFilter;
+  /** 🆕2026-12-24＝`'once_attack'`＝「次に**アタックによって**クラッシュされる1枚」だけ（【ランサー】・効果のクラッシュでは使わず残る＝公式FAQ `WX25-P3-032`）。 */
+  suppress_life_burst?: boolean | 'once' | 'once_attack' | import('./effects').TargetFilter;
+  /**
+   * 🆕2026-12-24＝チェックゾーン／待ち（`pending_crashed_cards`）にあるカードのうち、**アタックのダメージで**クラッシュされたもの。
+   * 書き手＝シグニ・ルリグのアタックのダメージ経路／消すのは `performLifeBurstResponse`（1枚処理するごと）。
+   */
+  attack_crashed_cards?: string[];
   // このターン、ルリグダメージを受けない
   prevent_lrig_damage?: boolean;
   // このターン、敗北しない（`'lrig'`＝対戦相手のルリグからのダメージによってだけ）。判定は `engine/defeatPrevention.ts`。
@@ -1446,7 +1458,7 @@ export interface PlayerState {
    *   この印は**1枚解決したあとに `crash_to_trash_instead` を落とすため**だけに在る
    *   （`crash_to_trash_ends_this_attack` と同じ設計）。
    */
-  crash_to_trash_next_crash_only?: boolean;
+  crash_to_trash_next_crash_only?: boolean | 'attack';
   /**
    * 🆕**「そのアタックの間」だけ付けたキーワードの台帳**（§5.3 `O-367`・2026-09-14）。
    * 実体は `keyword_grants` に入っているので**読み手はこれを見なくてよい**。
@@ -2492,7 +2504,9 @@ export type TargetScope =
   // 🆕§5.3 `O-310`＝相手のシグニゾーン**と**エナゾーンを跨いだ単一プール（`WX24-P4-022-E3`）。
   | 'opp_field_energy'
   // 🆕§5.3 `O-570`＝相手のライフクロス（「対戦相手のライフクロスの上から２枚見る。その中から１枚を〜」）。
-  | 'opp_life';
+  | 'opp_life'
+  // 🆕2026-12-24＝自分のライフクロス（「あなたのライフクロスをすべて見て、その中からカード１枚を〜」＝`WX25-P2-026-E2`）。
+  | 'self_life';
 
 import type { EffectAction, SelectionConstraint, TargetFilter } from './effects';
 
@@ -2814,6 +2828,8 @@ export interface StackEntry {
    * 旧＝`once` を消すのはリフレッシュとバトルバニッシュだけで、ダメージ時・アタック時などは何度でも発火していた。
    */
   delayedOnceKey?: string;
+  /** 🆕2026-12-24＝「効果１つによって〜」（`triggerCondition.oncePerEffect`）の原因。同じ原因で2度積まない。 */
+  oncePerEffectKey?: string;
   /** 🆕2026-12-22＝予約・遅延の効果（`effectId` は合成した番号）の**元の能力**の番号。文面と発動元の表示に使う。 */
   abilityEffectId?: string;
   /**

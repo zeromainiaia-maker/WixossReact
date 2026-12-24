@@ -1106,6 +1106,8 @@ export function optionalCostExtraLabels(spec: OptionalCostSpec): string[] {
     ...(spec.selfEnergyToDeckBottom ? ['このシグニをエナゾーンからデッキの一番下へ'] : []),
     ...(spec.selfExileFromTrash ? ['トラッシュにあるこのカードをゲームから除外'] : []),
     ...(spec.trashExile ? [`${spec.trashExile.owner === 'any' ? 'いずれかの' : '自分の'}トラッシュから${spec.trashExile.count}枚を除外`] : []),
+    // 🆕2026-12-24＝エナ以外の対価がラベルに出ず「《赤》だけ」に見えていた（`WX25-P3-019-E1`＝＜天使＞2体のダウン）。
+    ...(spec.fieldDown ? [`アップ状態の${spec.fieldDown.excludeSelf ? '他の' : ''}シグニ${spec.fieldDown.count}体をダウン`] : []),
     ...(spec.fieldTrapTrash ? [`${spec.fieldTrapTrash.excludeSource ? '他の' : ''}【トラップ】${spec.fieldTrapTrash.count}枚をトラッシュ`] : []),
     ...(spec.trashToDeckBottom ? [`トラッシュから${spec.trashToDeckBottom.count}枚をデッキの一番下へ`] : []),
     // 🆕§5.3 `O-257`（2026-09-05）＝ルリグのダウンはラベルが無いと**何を払うのか画面に出ない**
@@ -1832,7 +1834,7 @@ export function done(ctx: ExecCtx): ExecResult {
  * ⚠`handOrField` / `handOrEnergy`（場に出すとは限らない）には付けない＝**塞ぎすぎない側**に倒す。
  * ⚠**出す先の場の持ち主**は `thenAction.owner`（効果のコントローラー基準）＝`ctx.ownerState` が効果の実行者。
  */
-function unplaceableCardsFor(pending: PendingInteractionDef, ctx: ExecCtx): string[] {
+export function unplaceableCardsFor(pending: PendingInteractionDef, ctx: ExecCtx): string[] {
   if (pending.type !== 'SELECT_TARGET' && pending.type !== 'SEARCH') return [];
   if (pending.thenAction?.type !== 'ADD_TO_FIELD') return [];
   if (pending.type === 'SEARCH' && (pending.handOrField || pending.handOrEnergy)) return [];
@@ -5038,6 +5040,8 @@ export function selectOrInteract(
   // （従来は done(ctx) で**直前ステップの残留値をそのまま持ち越して**いたため、後続の
   //  CONDITIONAL{IS_MY_TURN}＝「そうした場合」ゲートがすり抜けて過剰発火していた＝タスク12(xxix)③）。
   if (filteredCands.length === 0) return done({ ...ctx, lastProcessedCards: [] });
+  // 🆕2026-12-24＝「この方法で〜1枚につき」が0枚だった＝選ぶものが無い（旧＝「0枚選択」の画面を相手に出していた＝`WXDi-P13-007-E3`）。
+  if (count <= 0 && !continuation) return done({ ...ctx, lastProcessedCards: [] });
   // exact 合計制約は、成立する組み合わせが無い盤面で選択UIを出すと決定不能になる。
   // optional（「まで／好きな枚数」）でも exact>0 は0枚を成立扱いにせず、空処理へ fail-closed。
   // 🆕2026-12-04＝「同じ〜を持つN体」も、成立する組が無い盤面では選べない（確定ボタンが押せず止まる）＝何もしない。
@@ -5785,4 +5789,33 @@ export function fieldLevelOf(cardNum: string, a: PlayerState, b: PlayerState | u
   if (!Number.isFinite(base)) return NaN;
   const side = [a, b].find(st => st && fieldSigniStacks(st).some(x => x?.at(-1) === cardNum));
   return side ? Math.max(0, base + (side.temp_level_mods ?? []).filter(m => m.cardNum === cardNum).reduce((s, m) => s + m.delta, 0)) : base;
+}
+
+/**
+ * 🆕2026-12-24（公式FAQ `WX24-P4-022`「シグニゾーンにあるカードであればシグニの下にあるカードや【ソウル】【アクセ】なども選ぶことができます」）
+ * ＝シグニに付いているカード（下のカード・【チャーム】【アクセ】【ソウル】）。
+ * ⚠裏向きで中身の分からないカード（裏向き付け・【トラップ】【シード】）は色が分からない＝含めない。
+ */
+export function attachedToSigniCards(st: PlayerState): string[] {
+  const f = st.field;
+  return f.signi.flatMap((stack, zi) => [
+    ...(stack ?? []).slice(0, -1),
+    ...[f.signi_charms?.[zi], f.signi_soul?.[zi]].filter((n): n is string => !!n),
+    ...acceCardsAt(f, zi),
+  ]);
+}
+
+/** `attachedToSigniCards` のカードを外して持ち主の手札へ（ルリグ等の【ソウル】は手札に入れない＝ルリグデッキへ・RULES `R-45` と同じ扱い）。 */
+export function detachToHand(st: PlayerState, cards: string[], cardMap: ExecCtx['cardMap']): PlayerState {
+  const has = (n: string | null | undefined) => !!n && cards.includes(n);
+  const f = st.field;
+  const field: PlayerState['field'] = {
+    ...f,
+    signi: f.signi.map(stack => stack && stack.length > 1 ? [...stack.slice(0, -1).filter(n => !has(n)), stack[stack.length - 1]] : stack),
+    ...(f.signi_charms ? { signi_charms: f.signi_charms.map(n => has(n) ? null : n) } : {}),
+    ...(f.signi_soul ? { signi_soul: f.signi_soul.map(n => has(n) ? null : n) } : {}),
+    ...(f.signi_acce ? { signi_acce: f.signi_acce.map((_, zi) => { const rest = acceCardsAt(f, zi).filter(n => !has(n)); return rest.length ? rest : null; }) } : {}),
+  };
+  const lrigSide = cards.filter(n => { const t = cardOf(cardMap, n)?.Type ?? ''; return !t.startsWith('シグニ') && t !== 'スペル'; });
+  return { ...st, field, hand: [...st.hand, ...cards.filter(n => !lrigSide.includes(n))], lrig_deck: [...st.lrig_deck, ...lrigSide] };
 }

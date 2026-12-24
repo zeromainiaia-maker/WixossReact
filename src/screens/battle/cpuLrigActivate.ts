@@ -75,7 +75,7 @@ export const CPU_LRIG_AUTO_PAYABLE_COST_KEYS: ReadonlySet<keyof EffectCost> = ne
   'fieldTrash',
   'fieldBanish',
   'removeOppVirus',
-  'exceedColors',
+  'exceedColors', 'exceedThisLrigOnly',
   'deckTrash',
   // 🆕§5.7 `S-31` ② 第4段（2026-09-21）＝**この回に支払いを新設したキー**（どちらも旧は踏み倒せた）。
   //   `fieldToLrigTrash`＝場のレゾナ等をルリグトラッシュへ（ゾーンは `pickCpuFieldTrashZones`）。

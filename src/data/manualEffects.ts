@@ -1185,7 +1185,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   機構は作らない**（PLAN §5.3「1〜3枚の項目の取り方」4.）。差は相手のグロウ／エナ／ターン終了時だけ。
   // ⚠**engine は0行**（新しい型もキーも足していない）。
   'WXDi-P04-007': [
-    {"effectId":"WXDi-P04-007-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"白","count":0}]},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":"ALL"},"keyword":"シャドウ","duration":"NEXT_TURN","nextTurnOwner":"opponent"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
+    {"effectId":"WXDi-P04-007-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"白","count":0}]},"action":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":"ALL"},"keyword":"シャドウ","duration":"NEXT_TURN","nextTurnOwner":"opponent","phaseWindow":"main_attack"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
   ],
 
   // ── WX19-061 ／ 原文【出】：デッキの一番上を公開する。それが青のカードの場合、対戦相手のデッキの一番上を見る。
@@ -1807,7 +1807,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // ⚠新設 `lrigAttackNoDamage` の発火地点は**【ガード】された経路だけ**＝バリア等でダメージが消えた場合は
   //   発火しない（過小側へ fail-closed）＝`PARTIAL`。§5.4(ii) に登録。
   'WX24-P3-055': [
-    {"effectId":"WX24-P3-055-E2","effectType":"AUTO","timing":["ON_GUARD"],"triggerCondition":{"lrigAttackNoDamage":true},"action":{"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":1},"duration":"INSTANT","mandatory":true,"parseStatus":"PARTIAL","usageLimit":"once_per_turn"},
+    {"effectId":"WX24-P3-055-E2","effectType":"AUTO","timing":["ON_GUARD"],"triggerCondition":{"lrigAttackNoDamage":true},"action":{"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":1},"duration":"INSTANT","mandatory":true,"triggerScope":"any","parseStatus":"MANUAL","usageLimit":"once_per_turn"},
   ],
 
   // WXEX2-02 ／ 原文【常】：対戦相手のルリグの【起】能力の使用コストは、**対戦相手の場にある凍結状態の
@@ -5251,7 +5251,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     //   ⚠**片方だけ刻むと中途半端に壊れる**＝バーストだけ1回・置換はターン継続、のような形になる。
     //   ⚠同族の `WX19-034-E1`（「そのアタックの間」）は別軸（`untilEndOfAttack`）＝落とす時点が違う。
     // ⚠**コスト「ルミナス」は旧 live にも無い**＝原文で**この1枚だけ**の語彙（§5.3 索引 G に据置）。
-    {"effectId":"WX25-P3-032-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"黒","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"CRASH_TO_TRASH_INSTEAD","nextCrashOnly":true},{"type":"STUB","id":"SUPPRESS_LIFE_BURST_ON_CARD","nextCrashOnly":true}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
+    {"effectId":"WX25-P3-032-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"黒","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"CRASH_TO_TRASH_INSTEAD","nextCrashOnly":"attack"},{"type":"STUB","id":"SUPPRESS_LIFE_BURST_ON_CARD","nextCrashOnly":"attack"}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
   ],
   "WX25-P3-040": [
     {"effectId":"WX25-P3-040-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"赤","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerRange":{"max":10000}},"upToCount":false}},{"type":"REVEAL_AND_PICK","owner":"self","revealCount":5,"filter":{"cardType":"シグニ","story":"天使"},"pickCount":2,"pickUpTo":true,"remainder":{"location":"deck","position":"bottom","reorder":true},"then":{"type":"SEQUENCE","steps":[{"type":"REVEAL"},{"type":"ADD_TO_HAND","owner":"self"}]},"lookOnly":true}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
@@ -5591,9 +5591,6 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   ],
   "WX24-P1-026": [
     {"effectId":"WX24-P1-026-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"緑","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"LOOK_PICK_CHAIN","owner":"self","revealCount":5,"stages":[{"filter":{"cardType":"シグニ","cardClass":"地獣"},"pickCount":1,"then":"hand","pickUpTo":true},{"filter":{"cardType":"シグニ","cardClass":"地獣"},"pickCount":1,"then":"field","pickUpTo":true}],"remainder":{"location":"deck","position":"bottom","reorder":true},"lastProcessedFrom":"field"},{"type":"GRANT_KEYWORD","targetsLastProcessed":true,"target":{"type":"SIGNI","owner":"self","count":1},"keyword":"ランサー","duration":"UNTIL_END_OF_TURN"}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
-  ],
-  "WX24-P3-087": [
-    {"effectId":"WX24-P3-087-E1","effectType":"AUTO","timing":["ON_CARD_MILLED_FROM_DECK"],"triggerCondition":{"turnOwner":"self","milledDeckOwner":"self","milledMinCount":1,"milledSourceStory":"悪魔"},"action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-2000},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","usageLimit":"once_per_turn"},
   ],
   "WX25-P3-081": [
     {"effectId":"WX25-P3-081-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"action":{"type":"TRASH","target":{"type":"ENERGY_CARD","owner":"opponent","count":1,"filter":{"colorNotMatchesLrig":true}}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self","resolveCondition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"毒牙"},"excludeSelf":true}},
@@ -6122,7 +6119,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
       mandatory: true,
       parseStatus: 'MANUAL',
     },
-    {"effectId":"WXDi-P05-009-E1","effectType":"AUTO","timing":["ON_ATTACK_LRIG"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPTIONAL_LRIG_UNDER_COST"},{"type":"CONDITIONAL","condition":{"type":"PAID_ADDITIONAL_COST"},"then":{"type":"TRANSFER_TO_DECK","source":{"type":"TRASH_CARD","owner":"self","count":1},"shuffle":false,"position":"top"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"}
+    {"effectId":"WXDi-P05-009-E1","effectType":"AUTO","timing":["ON_ATTACK_LRIG"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"TRASH_CARD","owner":"self","count":1},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"OPTIONAL_LRIG_UNDER_COST"},{"type":"CONDITIONAL","condition":{"type":"PAID_ADDITIONAL_COST"},"then":{"type":"TRANSFER_TO_DECK","source":{"type":"TRASH_CARD","owner":"self","count":1},"targetsStored":true,"shuffle":false,"position":"top"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"}
   ],
   // 🆕**§5.3 `O-60` 第57バッチ（2026-09-03・`O-228`）＝「対象を先に宣言してからコストを払う」形。**
   //   原文「あなたのトラッシュからシグニを２枚まで対象とし、あなたのセンタールリグの下から
@@ -6219,7 +6216,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WD22-035-G-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"any_opp","action":{"type":"SEQUENCE","steps":[{"type":"ADD_TO_FIELD","owner":"self","source":{"type":"TRASH_CARD","owner":"self","count":1,"filter":{"thisCardOnly":true}},"optional":true},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"STUB","id":"MARK_SELF_DELAYED_EXILE"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","resolveCondition":{"type":"FIELD_COUNT","owner":"self","operator":"eq","value":2}}
   ],
   "WXDi-D07-004": [
-    {"effectId":"WXDi-D07-004-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"exceed":3},"action":{"type":"SEQUENCE","steps":[{"type":"EXILE","target":{"type":"LRIG_DECK_CARD","owner":"self","count":1,"filter":{"cardType":"ピース"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":1},"then":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":2,"upToCount":true,"filter":{"cardType":"シグニ","color":"赤"}},"keyword":"アサシン","duration":"UNTIL_END_OF_TURN"}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"}
+    {"effectId":"WXDi-D07-004-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"exceed":3},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"self","count":2,"upToCount":true,"filter":{"cardType":"シグニ","color":"赤"}}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"EXILE","target":{"type":"LRIG_DECK_CARD","owner":"self","count":1,"filter":{"cardType":"ピース"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":1},"then":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":2,"filter":{"cardType":"シグニ","color":"赤"}},"targetsStored":true,"keyword":"アサシン","duration":"UNTIL_END_OF_TURN"}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"}
   ],
   "WXDi-P04-013": [
     {"effectId":"WXDi-P04-013-E3","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"exceed":3},"action":{"type":"SEQUENCE","steps":[{"type":"EXILE","target":{"type":"LRIG_DECK_CARD","owner":"self","count":1,"filter":{"cardType":"ピース"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":1},"then":{"type":"TRANSFER_TO_HAND","source":{"type":"TRASH_CARD","owner":"self","count":3,"upToCount":true,"filter":{"cardType":"シグニ","noGuard":true}}}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
@@ -10798,10 +10795,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   ⚠**E2 は MANUAL のまま**＝「それらがそれぞれ共通するクラスを持たない場合」の選択制約は
   //   parser がまだ出せない（この巡で手で足した）。
   "SPDi44-04": [
-    {"effectId":"SPDi44-04-E2","effectType":"ACTIVATED","timing":["MAIN"],"usageLimit":"once_per_game","cost":{"energy":[{"color":"緑","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"TRANSFER_TO_HAND","source":{"type":"ENERGY_CARD","owner":"self","count":"ALL","upToCount":true,"filter":{"cardType":"シグニ"},"selectionConstraint":{"distinct":"class"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":5},"then":{"type":"GRANT_LRIG_ABILITY","rawText":"【常】：あなたは対戦相手の効果によってダメージを受けない。","abilities":[{"effectId":"SPDi44-04-E2-GRANT","effectType":"CONTINUOUS","action":{"type":"STUB","id":"PREVENT_DAMAGE_FROM_OPP_EFFECTS"},"duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL"}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
+    {"effectId":"SPDi44-04-E2","effectType":"ACTIVATED","timing":["MAIN"],"usageLimit":"once_per_game","cost":{"energy":[{"color":"緑","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"TRANSFER_TO_HAND","source":{"type":"ENERGY_CARD","owner":"self","count":"ALL","upToCount":true,"filter":{"cardType":"シグニ"},"selectionConstraint":{"distinct":"class"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":5},"then":{"type":"GRANT_LRIG_ABILITY","duration":"UNTIL_OPP_TURN_END","rawText":"【常】：あなたは対戦相手の効果によってダメージを受けない。","abilities":[{"effectId":"SPDi44-04-E2-GRANT","effectType":"CONTINUOUS","action":{"type":"STUB","id":"PREVENT_DAMAGE_FROM_OPP_EFFECTS"},"duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL"}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
   ],
   "WX25-P1-026": [
-    {"effectId":"WX25-P1-026-E2","effectType":"ACTIVATED","timing":["MAIN"],"usageLimit":"once_per_game","cost":{"energy":[{"color":"緑","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"TRANSFER_TO_HAND","source":{"type":"ENERGY_CARD","owner":"self","count":"ALL","upToCount":true,"filter":{"cardType":"シグニ"},"selectionConstraint":{"distinct":"class"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":5},"then":{"type":"GRANT_LRIG_ABILITY","rawText":"【常】：あなたは対戦相手の効果によってダメージを受けない。","abilities":[{"effectId":"WX25-P1-026-E2-GRANT","effectType":"CONTINUOUS","action":{"type":"STUB","id":"PREVENT_DAMAGE_FROM_OPP_EFFECTS"},"duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL"}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
+    {"effectId":"WX25-P1-026-E2","effectType":"ACTIVATED","timing":["MAIN"],"usageLimit":"once_per_game","cost":{"energy":[{"color":"緑","count":0}]},"action":{"type":"SEQUENCE","steps":[{"type":"TRANSFER_TO_HAND","source":{"type":"ENERGY_CARD","owner":"self","count":"ALL","upToCount":true,"filter":{"cardType":"シグニ"},"selectionConstraint":{"distinct":"class"}}},{"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_COUNT_GTE","value":5},"then":{"type":"GRANT_LRIG_ABILITY","duration":"UNTIL_OPP_TURN_END","rawText":"【常】：あなたは対戦相手の効果によってダメージを受けない。","abilities":[{"effectId":"WX25-P1-026-E2-GRANT","effectType":"CONTINUOUS","action":{"type":"STUB","id":"PREVENT_DAMAGE_FROM_OPP_EFFECTS"},"duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL"}]}}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
   ],
 
   // ===== タスク12(l) A: 2色の拾得条件成立時だけ、次の相手ターン終了時までガード代替を付与 =====
@@ -13702,7 +13699,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //    `doublePowerMinus.infectedOnly`（§5.3 `O-543`）。parser の `DOUBLE_OWN_POWER_MINUS` は**相手シグニ1体を選ばせて**それだけを倍にしていた。
   "WX26-P1-034": [
     {"effectId":"WX26-P1-034-E1","effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"SEQUENCE","steps":[{"type":"PLACE_VIRUS","targetOwner":"opponent","zoneCount":1,"virusCount":1},{"type":"STUB","id":"DOUBLE_POWER_MINUS","doublePowerMinus":{"duration":"this_turn","infectedOnly":true}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL","triggerScope":"any_ally","triggerFilter":{"story":"微菌"},"triggerCondition":{"turnOwner":"self"},"usageLimit":"once_per_turn"},
-    {"effectId":"WX26-P1-034-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"黒","count":0}]},"action":{"type":"INSTALL_DELAYED_TRIGGER","duration":"NEXT_TURN","once":true,"trigger":{"timing":"ON_ATTACK_PHASE_START","onOpponentTurn":true},"effect":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":"ALL"},"keyword":"シャドウ","duration":"UNTIL_END_OF_TURN","fieldWide":true}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
+    {"effectId":"WX26-P1-034-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"黒","count":0}]},"action":{"type":"INSTALL_DELAYED_TRIGGER","duration":"NEXT_TURN","once":true,"trigger":{"timing":"ON_ATTACK_PHASE_START","onOpponentTurn":true},"effect":{"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":"ALL"},"keyword":"シャドウ","duration":"UNTIL_END_OF_TURN","fieldWide":true,"phaseWindow":"attack"}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
   ],
   // WX26-P1-053: E1＝「《ドーナ　SUNNY》がいるかぎり、あなたの＜怪異＞のシグニのパワーを＋2000し、それらは『場を離れたとき〜』を得る」。
   //    parser は【常】のまま手札からシグニを出す形にしていた。
@@ -13752,7 +13749,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //    parser は**メインフェイズで即座に**強制アタックを立てるだけ＝自分のターンに効いて相手のターンには残らなかった）。
   "WX26-P1-030": [
     {"effectId":"WX26-P1-030-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"緑","count":0}]},"action":{"type":"ATTACH_ACCE","targetSigniOwner":"self","sourceOwner":"self","targetFilter":{"cardType":"シグニ","story":"調理"},"craftNames":["コードイート　マヨネーズ","コードイート　ステーキソース","コードイート　チョコスプレー"]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"twice_per_turn"},
-    {"effectId":"WX26-P1-030-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"緑","count":0}]},"action":{"type":"INSTALL_DELAYED_TRIGGER","duration":"NEXT_TURN","once":true,"trigger":{"timing":"ON_ATTACK_PHASE_START","onOpponentTurn":true},"effect":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"BLOCK_OPP_SIGNI_AUTO_THIS_TURN"},{"type":"FORCE_SIGNI_ATTACK","targetOwner":"opponent"}]}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
+    {"effectId":"WX26-P1-030-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"緑","count":0}]},"action":{"type":"INSTALL_DELAYED_TRIGGER","duration":"NEXT_TURN","once":true,"trigger":{"timing":"ON_ATTACK_PHASE_START","onOpponentTurn":true},"effect":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"BLOCK_OPP_SIGNI_AUTO_THIS_TURN","value":"ATTACK_PHASE"},{"type":"FORCE_SIGNI_ATTACK","targetOwner":"opponent"}]}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"once_per_game"},
   ],
   // WX26-P1-048: ①アーツをルリグトラッシュに置いたらライフ1枚追加／②相手の効果で動いたライフ1枚につき次のダメージを防ぐ（parser も UNKNOWN）。
   //    §5.3 `O-543`＝①`LRIG_DECK_ARTS_TO_LRIG_TRASH`→置いたら シャッフル＋デッキの一番上をライフへ／

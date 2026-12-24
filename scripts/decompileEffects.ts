@@ -926,7 +926,8 @@ function costJa(c?: any): string {
   }
   // 🆕`exceedColors`（`WX10-001`「エクシード１（白のカード）」）＝描かないと色指定なしと同じ文になり、
   //   engine は区別しているのに原文照合では見えない偽陰性になる。
-  if (c.exceed != null) parts.push(`エクシード${c.exceed}${c.exceedColors?.length ? `（${c.exceedColors.join('と')}のカード）` : ''}`);
+  if (c.exceed != null && c.exceedThisLrigOnly) parts.push(`このルリグの下からカード${numJa(c.exceed)}枚をルリグトラッシュに置く`);
+  else if (c.exceed != null) parts.push(`エクシード${c.exceed}${c.exceedColors?.length ? `（${c.exceedColors.join('と')}のカード）` : ''}`);
   if (c.down_self) parts.push('《ダウン》');
   if (c.trash_self) parts.push('このシグニを場からトラッシュに置く');
   if (c.discard != null) {
@@ -2481,7 +2482,9 @@ function actionJa(a?: Action, effectType?: string): string {
       //   スコープ部を全部落とす。旧実装はランサーしか落とさず、シャドウ／アサシンでは
       //   `【シャドウ:{"levelLte":2}…】` という当たらない regex になって**持続の語を復元し損ねていた**。
       const kwBase = typeof a.keyword === 'string' ? a.keyword.replace(/:.*$/, '') : String(a.keyword ?? '');
-      const durJa0 = a.duration === 'UNTIL_END_OF_TURN' ? '（ターン終了時まで）'
+      const durJa0 = a.phaseWindow === 'attack' ? '（アタックフェイズの間）'
+        : a.phaseWindow === 'main_attack' ? '（次の対戦相手のターンの、メインフェイズとアタックフェイズの間）'
+        : a.duration === 'UNTIL_END_OF_TURN' ? '（ターン終了時まで）'
         : a.duration === 'NEXT_TURN'
           ? a.appliesThisTurn
             ? '（このターンと次のターンの間）'
@@ -5230,7 +5233,7 @@ function actionJa(a?: Action, effectType?: string): string {
       if (a.id === 'SIGNI_SERVANT_ZERO' || a.id === 'MAKE_SERVANT_ZERO' ||
           a.id === 'MAKE_MULTI_SERVANT_ZERO' || a.id === 'ALL_OPP_SIGNI_SERVANT_ZERO') {
         const scope = a.id === 'ALL_OPP_SIGNI_SERVANT_ZERO' ? '対戦相手のすべてのシグニ'
-          : a.id === 'MAKE_MULTI_SERVANT_ZERO' ? '対象の対戦相手のシグニ（複数）'
+          : a.id === 'MAKE_MULTI_SERVANT_ZERO' ? `対戦相手のシグニを${a.count ?? 2}体まで対象とし、それら`
             : '対象の対戦相手のシグニ1体';
         return `${scope}を《サーバント　ＺＥＲＯ》にする`;
       }
@@ -6099,8 +6102,9 @@ function actionJa(a?: Action, effectType?: string): string {
         // 🆕§5.3 `O-522`（2026-09-16）＝`nextCrashOnly` は「**次にクラッシュされる1枚だけ**」。
         //   🔴固定文「このターン」だと `WX25-P3-032-E2`（原文「このターン、**次に**アタックによって〜」）の
         //     逆翻訳が嘘になり、**回数の違い（1枚だけ／そのターン全部）が読み手から消える**。
+        BLOCK_OPP_SIGNI_AUTO_THIS_TURN: `${a.value === 'ATTACK_PHASE' ? 'このアタックフェイズの間' : 'このターン'}、対戦相手のシグニの【自】能力は発動しない`,
         CRASH_TO_TRASH_INSTEAD: a.nextCrashOnly
-          ? '次にクラッシュされるカード1枚は、エナゾーンに置かれる代わりにトラッシュに置かれる'
+          ? (a.nextCrashOnly === 'attack' ? '次にアタックによって' : '次に') + 'クラッシュされるカード1枚は、エナゾーンに置かれる代わりにトラッシュに置かれる'
           : a.untilEndOfAttack
             ? 'そのアタックの間、クラッシュされたカードはエナゾーンに置かれる代わりにトラッシュに置かれる'
             : 'このターン、クラッシュされたカードはエナゾーンに置かれる代わりにトラッシュに置かれる',
@@ -6378,7 +6382,7 @@ function actionJa(a?: Action, effectType?: string): string {
         // 🆕§5.3 `O-522`（2026-09-16）＝`nextCrashOnly` は「**次にクラッシュされる1枚だけ**」。
         //   🔴旧は回数を書いておらず、**ターン継続と1回だけの区別が逆翻訳から消えていた**。
         SUPPRESS_LIFE_BURST_ON_CARD: a.nextCrashOnly
-          ? `次に${a.bySourceAttack ? 'このシグニのアタックによって' : ''}クラッシュされるカード1枚のライフバーストは発動しない`
+          ? `次に${a.bySourceAttack ? 'このシグニのアタックによって' : a.nextCrashOnly === 'attack' ? 'アタックによって' : ''}クラッシュされるカード1枚のライフバーストは発動しない`
           : 'そのカードのライフバーストは発動しない',
         // 🆕§5.3 `O-348`（2026-09-13）＝クラス限定は payload（`sideAttackEmptyZoneAsFront.cardClass`）が持つ。
         //   🔴旧は「＜英知＞」を焼き込んでおり、engine が payload から読むクラスとズレても逆翻訳が緑だった。
@@ -7395,7 +7399,8 @@ function effJa(e: Eff): string {
     if (t === 'ON_PLAY' && e.triggerCondition?.bySigniEffect) {
       s = s.replace('場に出たとき', 'シグニの効果によって場に出たとき');
     } else if (t === 'ON_PLAY' && e.triggerCondition?.byEffect) {
-      s = s.replace('場に出たとき', '効果によって場に出たとき');
+      const byWhom = !e.triggerCondition?.placedByItsOwnerEffect ? '' : e.triggerScope === 'any_opp' ? '対戦相手の' : 'あなたの';
+      s = s.replace('場に出たとき', `${byWhom}効果${e.triggerCondition?.oncePerEffect ? '１つ' : ''}によって${e.triggerCondition?.oncePerEffect ? '合計１体以上' : ''}場に出たとき`);
     }
     // ON_PLAY の「ダウン状態で」限定（G144「あなたのシグニがダウン状態で場に出たとき」）
     if (t === 'ON_PLAY' && e.triggerCondition?.placedDown) {

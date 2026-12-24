@@ -451,8 +451,12 @@ export function trashExileAffordable(
   return cands.length >= (spec.count ?? 1);
 }
 
-/** エクシードで選べる「各ルリグの一番上を除いたカード」。placedState 基準で呼ぶ。 */
-export function exceedPoolOf(state: PlayerState): string[] {
+/**
+ * エクシードで選べる「各ルリグの一番上を除いたカード」。placedState 基準で呼ぶ。
+ * `thisLrigOnly`＝「**この**ルリグの下からカードN枚をルリグトラッシュに置く」（`cost.exceedThisLrigOnly`）＝センターの下だけ。
+ */
+export function exceedPoolOf(state: PlayerState, thisLrigOnly = false): string[] {
+  if (thisLrigOnly) return centerLrigUnderPoolOf(state);
   return [
     ...state.field.lrig.slice(0, -1),
     ...(state.field.assist_lrig_l?.slice(0, -1) ?? []),
@@ -519,9 +523,9 @@ export function canPayExceed(
  * 払えなければ null。
  */
 export function autoExceedIndices(
-  state: PlayerState, count: number, colors?: string[], cardMap?: Map<string, CardData>,
+  state: PlayerState, count: number, colors?: string[], cardMap?: Map<string, CardData>, thisLrigOnly = false,
 ): Set<number> | null {
-  const pool = exceedPoolOf(state);
+  const pool = exceedPoolOf(state, thisLrigOnly);
   if (count <= 0) return new Set();
   if (pool.length < count) return null;
   const picked: number[] = [];
@@ -547,10 +551,10 @@ export function exceedIndicesOfPicks(state: PlayerState, picks: string[] | undef
 
 export function paySelectedExceed(
   state: PlayerState, count: number, selectedIndices: Set<number>,
-  colors?: string[], cardMap?: Map<string, CardData>,
+  colors?: string[], cardMap?: Map<string, CardData>, thisLrigOnly = false,
 ): PlayerState | null {
   if (count <= 0) return state;
-  const pool = exceedPoolOf(state);
+  const pool = exceedPoolOf(state, thisLrigOnly);
   if (selectedIndices.size !== count || [...selectedIndices].some(i => i < 0 || i >= pool.length)) return null;
   const selected = new Set([...selectedIndices].map(i => pool[i]));
   // 🆕色指定（`WX10-001`「エクシード１（白のカード）」）＝**支払い実行地点でも必ず見る**。

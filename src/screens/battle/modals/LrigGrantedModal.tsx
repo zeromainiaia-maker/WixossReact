@@ -110,15 +110,13 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                   ...payerAffordFields(myArtsPayerCtx, my),
                   selectedEnergyNums: selectedNums, cards: battleCards, baseCost: costStr,
                 });
-              const totalExceedAvail = (my.field.lrig.length - 1)
-                + Math.max(0, (my.field.assist_lrig_l ?? []).length - 1)
-                + Math.max(0, (my.field.assist_lrig_r ?? []).length - 1);
+              const totalExceedAvail = exceedPoolOf(my, eff.cost?.exceedThisLrigOnly).length;
               // 🆕§5.3 `O-118`＝エクシードで置くカードを**選べる**ようにする。
               // 🔑**未選択＝従来どおり自動**（`performLrigActivated` が色指定を貪欲に満たしてから下から補う）＝
               //   既存の全フローを1バイトも変えない。選ぶのは「どれを置くか決めたいとき」だけ。
               // ⚠**中途半端な選択（枚数不足・色不成立）は発動を止める**＝
               //   そのまま通すと自動経路へ落ちて「選んだつもりの札と違うカードが置かれる」ことになる。
-              const exceedPool = exceedPoolOf(my);
+              const exceedPool = exceedPoolOf(my, eff.cost?.exceedThisLrigOnly);
               const exceedColors = eff.cost?.exceedColors;
               const exceedPicked = selectedExceed.map(i => exceedPool[i]).filter((cn): cn is string => !!cn);
               const exceedSelectionOk = selectedExceed.length === 0
@@ -211,7 +209,7 @@ export function LrigGrantedModal(p: LrigGrantedModalProps) {
                     <ModalCardHead card={lrigCard}>
                       <p style={{ color: C.textDim, fontSize: 11, margin: 0 }}>
                         コスト: {[
-                          exceedCost > 0 ? `エクシード${exceedCost}` : null,
+                          exceedCost > 0 ? (eff.cost?.exceedThisLrigOnly ? `このルリグの下から${exceedCost}枚` : `エクシード${exceedCost}`) : null,
                           eff.cost?.energyTrashAll ? 'エナをすべてトラッシュ' : (energyTotal > 0 ? costStr : null),
                           eff.cost?.discardAll ? `手札をすべて捨てる（${my.hand.length}枚）` :
                             hdSigniCost ? `手札${fmtHandDiscardSigniLabel(hdSigniCost)}シグニ×${hdSigniCost.count}` :

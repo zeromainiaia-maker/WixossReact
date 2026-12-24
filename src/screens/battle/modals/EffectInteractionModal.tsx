@@ -185,6 +185,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               self_field:  '自分のシグニゾーンから',
               opp_field:   '相手のシグニゾーンから',
               opp_life:    '相手のライフクロスから',
+              self_life:   '自分のライフクロスから',
               both_field:  '自分または相手のシグニから',
               self_energy: 'エナゾーンから',
               opp_energy:  '相手のエナゾーンから',

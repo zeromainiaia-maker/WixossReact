@@ -111,8 +111,10 @@ export const performLrigActivated = async (
     //   ⚠**不正な選択は採用しない**（枚数不足・色不成立）＝下の従来経路へ落ちる＝踏み倒しにはならない。
     //   ⚠CPU（`performLrigActivated` を `exceedIndices` 無しで呼ぶ）は従来どおり貪欲＋下から。
     const exceedIndicesLA = sel.exceedIndices;
+    // 🆕2026-12-24＝「**この**ルリグの下からカードN枚」（`WX26-CP1-028` ほか）はセンターの下だけ・エクシードではない。
+    const thisLrigOnlyLA = effect.cost?.exceedThisLrigOnly === true;
     if (exceedCost > 0 && exceedIndicesLA && exceedIndicesLA.size === exceedCost) {
-      const poolSel = exceedPoolOf(my);
+      const poolSel = exceedPoolOf(my, thisLrigOnlyLA);
       const pickedSel = [...exceedIndicesLA].map(i => poolSel[i]).filter((cn): cn is string => !!cn);
       if (pickedSel.length === exceedCost && exceedColorsSatisfied(pickedSel, exceedColorsLA, ctx.cardMap)) {
         const pickedSetSel = new Set(pickedSel);
@@ -149,12 +151,12 @@ export const performLrigActivated = async (
       let remaining = exceedCost;
       const fromCenter = Math.min(remaining, newLrig.length - 1);
       if (fromCenter > 0) { const movedC = newLrig.splice(0, fromCenter); exceedPaidCards.push(...movedC); newLrigTrash = [...newLrigTrash, ...movedC]; remaining -= fromCenter; }
-      if (remaining > 0 && newAssistL.length > 1) {
+      if (!thisLrigOnlyLA && remaining > 0 && newAssistL.length > 1) {
         const fromL = Math.min(remaining, newAssistL.length - 1);
         const movedL = newAssistL.splice(0, fromL); exceedPaidCards.push(...movedL);
         newLrigTrash = [...newLrigTrash, ...movedL]; remaining -= fromL;
       }
-      if (remaining > 0 && newAssistR.length > 1) {
+      if (!thisLrigOnlyLA && remaining > 0 && newAssistR.length > 1) {
         const fromR = Math.min(remaining, newAssistR.length - 1);
         const movedR = newAssistR.splice(0, fromR); exceedPaidCards.push(...movedR);
         newLrigTrash = [...newLrigTrash, ...movedR];
@@ -394,7 +396,7 @@ export const performLrigActivated = async (
     //   🔑エクシードを払う全入口で同じ関数（`exceedCostTriggers.ts`）。
     const entriesLG: import('../../../types').StackEntry[] = [entry];
     const exceedTrig = collectExceedCostTriggers({ effectsMap: ctx.effectsMap, cardMap: ctx.cardMap },
-      p.actorId, p.actorId === ctx.bs.active_user_id, exceedPaidCards, paid, op);
+      p.actorId, p.actorId === ctx.bs.active_user_id, thisLrigOnlyLA ? [] : exceedPaidCards, paid, op);
     entriesLG.push(...exceedTrig.entries);
     paid = applyExceedCostUsed(paid, exceedTrig);
     const lgDiscard = withCostDiscardTriggers(ctx.trigCtx(), { discarded: [...discardedHandNums, ...lgDiscardAllCards], paid,

@@ -1859,6 +1859,18 @@ export function execStubPart2(
       const applyMSZ: StubAction = { type: 'STUB', id: stub.id };
       return selectOrInteract(oppSigniMSZ, 1, false, 'opp_field', applyMSZ as EffectAction, undefined, ctx);
     }
+    // 🔴2026-12-24（`WXDi-P09-005-E2`）＝「対戦相手のシグニを**２体まで対象とし**」＝選ばせる（旧＝選ばせず、3体いれば3体とも変えていた）。
+    //   選んだ分はまとめて適用する（`value:'apply'`）＝1体ずつ適用すると帰結の「それら」が最後の1体になる。
+    if (stub.id === 'MAKE_MULTI_SERVANT_ZERO') {
+      if (stub.value !== 'apply') {
+        const oppMMSZ = fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c);
+        if (oppMMSZ.length === 0) return done(addLog(ctx, '相手フィールドにシグニなし（SERVANT_ZERO）'));
+        return selectOrInteract(oppMMSZ, Math.min(stub.count ?? 2, oppMMSZ.length), true, 'opp_field',
+          { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction,
+          { type: 'STUB', id: 'MAKE_MULTI_SERVANT_ZERO', value: 'apply' } as StubAction, ctx);
+      }
+      if (!ctx.lastProcessedCards?.length) return done(ctx);
+    }
     const targets = ctx.lastProcessedCards?.length ? ctx.lastProcessedCards :
       fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c);
     if (targets.length === 0) return done(addLog(ctx, '対象なし（SERVANT_ZERO）'));

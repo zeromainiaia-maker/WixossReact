@@ -12,6 +12,7 @@ import { consumeDamagedJust, consumeLifeBeforeBattleCrash, consumeLifeBurstDoubl
 import { effectCheckDestination, promoteWaitingCheck } from '../checkByEffect';
 import type { PerformCtx } from './performCtx';
 import { condAll } from '../../../engine/effectConditions';
+import { lifeBurstSuppressedByTurnFlag, nextCrashMarkApplies } from '../lifeBurstSuppress';
 import { crasherTypeOf } from '../lrigCrash';
 import { burstStopOfferEntries, stopsDeclaredBurst } from '../burstDeclare';
 
@@ -96,7 +97,11 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
     const effectCheckDest = (!targetCardNum || targetCardNum === my.field.check) ? effectCheckDestination(my, cardNum) : null;
     const byEffect = effectCheckDest !== null;
     const selfCrashRefill = !byEffect && (my.self_crash_to_trash_and_refill ?? 0) > 0;
-    const crashToTrash = !byEffect && (op.crash_to_trash_instead === true || selfCrashRefill);
+    // 🆕2026-12-24＝「次にアタックによって〜クラッシュされる場合」は、アタックで割れた一番上の1枚だけ（`nextCrashMarkApplies`）。
+    const nextOnlyHit = !byEffect && !!op.crash_to_trash_next_crash_only
+      && nextCrashMarkApplies(cardNum, my, op.crash_to_trash_next_crash_only === 'attack');
+    const crashToTrash = !byEffect
+      && ((op.crash_to_trash_instead === true && (!op.crash_to_trash_next_crash_only || nextOnlyHit)) || selfCrashRefill);
     // ON_LIFE_CRASHED: 自フィールドシグニの「ライフクロスがクラッシュされたとき」トリガーを収集
     // （アタック・効果問わず全クラッシュ経路がチェックゾーン経由でここに集約される）
     const { entries: crashTriggers, usedOncePerTurnIds: crashTriggerUsedIds } =
@@ -240,7 +245,7 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
     // 🆕§5.3 `O-522`（2026-09-16）＝**「次にクラッシュされる1枚」だけの置換**（`WX25-P3-032-E2`）。
     //   ⚠**`clearAttackCrashEOA` とは落とす時点が違う**＝あちらは「そのアタックで割れた最後の1枚まで」
     //     なので `remainingPending.length === 0` を待つが、こちらは**1枚目を解決した時点で落とす**。
-    const clearCrashNextOnly = !byEffect && op.crash_to_trash_next_crash_only === true;
+    const clearCrashNextOnly = nextOnlyHit;
     const opStateForUsed: PlayerState | null = oppUsedIds.length > 0 || oppGameUsedIds.length > 0 || opDamagedUsedIds.length > 0
       || oppBurstActivated.usedLimitIds.length > 0 || burstWatch.otherUsed.length > 0
       || clearAttackCrashEOA || clearCrashNextOnly || opLifeMovedUsed.length > 0 || opLifeMovedGameUsed.length > 0
@@ -325,8 +330,9 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
       //   ⚠**バーストの有無で分岐しない**＝原文は「次にクラッシュされる**カード**」を指名しており、
       //     そのカードがバーストを持たなくても指名は使われる。
       // 🆕§5.3 `O-555`(j)＝クラッシュ元を限る印（`suppress_life_burst_once_source`）があれば、一致したときだけ消費する。
-      ...(!byEffect && my.suppress_life_burst === 'once'
-        && (!my.suppress_life_burst_once_source || my.crash_source_card_num === my.suppress_life_burst_once_source)
+      attack_crashed_cards: my.attack_crashed_cards?.filter(n => n !== cardNum),
+      ...(!byEffect && (my.suppress_life_burst === 'once' || my.suppress_life_burst === 'once_attack')
+        && lifeBurstSuppressedByTurnFlag(cardNum, my, ctx.cardMap)
         ? { suppress_life_burst: undefined, suppress_life_burst_once_source: undefined }
         : { suppress_life_burst: my.suppress_life_burst }),
     })));

@@ -1345,6 +1345,7 @@ export function activeFieldGrantsForSigni(
   const card = cardOf(cardMap, cardNum);
   return normalizeFieldGrants(ownerState.field_grants_active, ownerState.field_keyword_grants_active)
     .filter(grant => {
+      if (grant.fromMainPhase) return false;   // まだメインフェイズに入っていない（`wakeMainPhaseGrants` が外す）
       if (grant.zone !== undefined && grant.zone !== zoneIdx) return false;
       if (!matchesFilter(card, grant.filter) || !matchesStateFilter(ownerState, zoneIdx, grant.filter, cardMap)) return false;
       if (grant.condition?.type === 'FRONT_SIGNI_HAS_CHARM') {

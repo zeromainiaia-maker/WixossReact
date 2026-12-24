@@ -198,6 +198,7 @@ const CONVENTION_TURN_SCOPED_STATE = {
   signi_bounce_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'WX13-029 ②: your signi do not return from field to hand this turn' },
   signi_down_by_opp_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: "WX13-029 ④: your signi are not downed by the opponent's effects this turn" },
   lrig_signi_up_blocked_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'WXK10-012 ①: center lrig and signi do not up this turn' },
+  blocked_actions_this_attack_phase: { boundaries: ['turn-end'], reset: undefined, reason: 'attack-phase-only blocked_actions ledger; normally drained by clearEndOfAttackPhaseDelayedTriggers' },
   keyword_grants_suspended_this_turn: { boundaries: ['turn-end'], reset: undefined, reason: 'long keyword grants lost for this turn only; clearTurnEndScopedStateRaw merges them back' },
 } as const satisfies Record<ConventionTurnScopedField, TurnScopedSpec>;
 
@@ -534,6 +535,7 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     crash_source_card_num: undefined,
     pending_crash_causes: [],
     crash_cause: undefined,
+    attack_crashed_cards: undefined,
     prevent_next_damage: undefined,
     prevent_next_damage_reservations: undefined,
     damage_replace_mill: undefined,

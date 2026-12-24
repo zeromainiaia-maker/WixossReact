@@ -1063,7 +1063,7 @@ export function parseSentencePart4(t: string): EffectAction | null {
 
   // ---- 対戦相手のライフクロスの一番上を公開する ----
   if (t.match(/^対戦相手のライフクロスの一番上を公開する$/))
-    return { type: 'STUB', id: 'LOOK_OPP_LIFE_TOP', lookZone: { zone: 'opp_life', count: 1 } } as StubAction;
+    return { type: 'STUB', id: 'LOOK_OPP_LIFE_TOP', lookZone: { zone: 'opp_life', count: 1, reveal: true } } as StubAction;
 
   // ---- それらのカードを入れ替えてもよい / カードとデッキ上カードを入れ替えてもよい ----
   if (t.match(/とデッキの一番上のカードを入れ替えてもよい/) ||
@@ -1122,6 +1122,8 @@ export function parseSentencePart4(t: string): EffectAction | null {
   // ---- ライフクロスをすべて見て〜場に出すかエナゾーン ----
   // ⚠**所有者を原文から取る**（`WX25-P2-026-E2` は「**あなたの**ライフクロスをすべて見て」）＝
   //   engine の旧 regex は所有者を一切見ず、**常に対戦相手のライフを覗いていた**。
+  if (t.match(/あなたのライフクロスをすべて見て、その中からカード[１1]枚を場に出すかエナゾーンに置き、残りをシャッフルする/))
+    return { type: 'STUB', id: 'LIFE_PICK_TO_FIELD_OR_ENERGY' } as StubAction;
   if (t.match(/ライフクロスをすべて見て.*場に出すかエナゾーンに置き/))
     return { type: 'STUB', id: 'LOOK_OPP_LIFE_TOP', lookZone: { zone: /対戦相手のライフクロスをすべて見て/.test(t) ? 'opp_life' : 'self_life', count: 'ALL' } } as StubAction;
 

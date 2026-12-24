@@ -2587,6 +2587,8 @@ export function collectDrawTriggers(
   drawerState: PlayerState,
   otherState: PlayerState,
   isDrawPhaseDraw = false,
+  /** 引いた枚数＝「カードを**１枚**引くたび」の遅延トリガー（`WX24-P4-017-E3`・公式FAQ＝4枚引けば4回）を枚数ぶん積む。 */
+  drawnCount = 1,
 ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } {
   const entries: StackEntry[] = [];
   const usedOncePerTurnIds: string[] = [];
@@ -2595,7 +2597,7 @@ export function collectDrawTriggers(
   const removed = collectContinuousAbilitiesRemovedSigni(drawerState, otherState, isDrawerTurn, ctx.effectsMap, ctx.cardMap, '自');
   const ownAutoBlocked = drawerState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO');
   // 🆕このターンの遅延トリガー（`WX24-P4-017-E3`「このターン、あなたがカードを1枚引くか…したとき」）。
-  entries.push(...collectGenericDelayedTriggers(ctx, drawerId, drawerState, 'ON_DRAW'));
+  for (let i = 0; i < drawnCount; i++) entries.push(...collectGenericDelayedTriggers(ctx, drawerId, drawerState, 'ON_DRAW'));
   for (const topNum of ownFieldSources(drawerState)) {
     if (ownAutoBlocked) continue;
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
@@ -2734,11 +2736,18 @@ export function collectMillTriggers(
       const reqMillStory = eff.triggerCondition?.milledSourceStory;
       const reqMillFilter = eff.triggerCondition?.milledSourceFilter;
       if (reqMillStory || reqMillFilter) {
-        const millSrc = (owner === 'opponent' ? otherState : controllerState).last_effect_mill_source;
-        const source = millSrc ? cardOf(ctx.cardMap, millSrc) : undefined;
-        if (!source) continue;
-        if (reqMillStory && (!isSigniCard(source) || !(source.CardClass ?? '').includes(reqMillStory))) continue;
-        if (reqMillFilter && !matchesFilter(source, reqMillFilter)) continue;
+        // 🔴2026-12-24＝原文は「**あなたの**＜X＞のシグニの効果」＝対戦相手の＜X＞の効果で自分のデッキが削られても発火しない。
+        if (causeOwnerId !== undefined && causeOwnerId !== controllerId) continue;
+        // デッキの持ち主を問わない形（`WX24-P3-087`「デッキから」）は、削られた側の記録を見る。
+        const milledSides = owner === 'self' ? [controllerState] : owner === 'opponent' ? [otherState]
+          : [...(milledFromControllerDeck > 0 ? [controllerState] : []), ...(milledFromOppDeck > 0 ? [otherState] : [])];
+        const srcOk = milledSides.some(st => {
+          const source = st.last_effect_mill_source ? cardOf(ctx.cardMap, st.last_effect_mill_source) : undefined;
+          if (!source) return false;
+          if (reqMillStory && (!isSigniCard(source) || !(source.CardClass ?? '').includes(reqMillStory))) return false;
+          return !reqMillFilter || matchesFilter(source, reqMillFilter);
+        });
+        if (!srcOk) continue;
       }
       if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, controllerState, otherState, isControllerTurn, ctx.cardMap, topNum)) continue;
       if (eff.condition && !evalUseCondition(eff.condition, controllerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
@@ -2808,6 +2817,7 @@ export function collectMillTriggers(
       : dtOwner === 'opponent' ? milledFromOppDeck
       : milledFromControllerDeck + milledFromOppDeck;
     if (dtRelevant < dtMin) continue;
+    if (dt.trigger.byOwnEffect && causeOwnerId !== controllerId) continue;   // 「**あなたの効果**１つによって」
     entries.push({
       id: ctx.genId(), playerId: controllerId, cardNum: dt.sourceCardNum ?? 'DELAYED_TRIGGER', effectId: 'DELAYED_TRIGGER', ...reservedAbility(dt),
       label: 'このターンの遅延トリガー（デッキトラッシュ時）',
@@ -3048,6 +3058,38 @@ export function collectAttackEndTriggers(
       if (eff.triggerFilter && !matchesFilter(attackerCard, eff.triggerFilter)) continue;
       if (eff.triggerCondition?.centerLrigOnly && attackerNum !== attackerState.field.lrig.at(-1)) continue;
       addLrigEffect(sourceNum, eff, false);
+    }
+  }
+  return { entries, usedOncePerTurnIds };
+}
+
+/**
+ * 🆕2026-12-24＝「**ルリグ１体**がアタックしたとき、そのアタック終了時、…ダメージを与えていなかった場合」（`WX24-P3-055-E2`・持ち主の指定なし）の
+ * **守備側**の収集（`triggerScope:'any'`／`'any_opp'`）。攻撃側は `collectAttackEndTriggers`、ガードされた回は両側とも `collectLrigAttackGuardedTriggers` 系が拾う。
+ */
+export function collectDefenderLrigAttackEndTriggers(
+  ctx: TrigCtx, defenderId: string, defenderState: PlayerState, attackerState: PlayerState,
+  attackingLrigNum: string, dealtDamage: boolean, wasGuarded: boolean,
+): { entries: StackEntry[]; usedOncePerTurnIds: string[] } {
+  const entries: StackEntry[] = [];
+  const usedOncePerTurnIds: string[] = [];
+  if (dealtDamage || wasGuarded) return { entries, usedOncePerTurnIds };
+  const isDefTurn = defenderId === ctx.activeUserId;
+  const limitOk = mkLimitOk(defenderState.actions_done, usedOncePerTurnIds);
+  const removed = collectContinuousAbilitiesRemovedSigni(defenderState, attackerState, isDefTurn, ctx.effectsMap, ctx.cardMap, '自');
+  const autoBlocked = defenderState.blocked_actions?.includes('BLOCK_OWN_SIGNI_AUTO') === true;
+  for (const topNum of fieldSigniStacks(defenderState).flatMap(s => (s?.at(-1) ? [s.at(-1)!] : []))) {
+    if (autoBlocked) break;
+    for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
+      if (eff.effectType !== 'AUTO' || !eff.triggerCondition?.lrigAttackNoDamage) continue;
+      if (eff.triggerScope !== 'any' && eff.triggerScope !== 'any_opp') continue;
+      if (eff.activeCondition && !checkActiveCondition(eff.activeCondition, defenderState, attackerState, isDefTurn, ctx.cardMap, topNum)) continue;
+      if (eff.condition && !evalUseCondition(eff.condition, defenderState, attackerState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers)) continue;
+      if (!limitOk(eff)) continue;
+      entries.push({
+        id: ctx.genId(), playerId: defenderId, cardNum: topNum, effectId: eff.effectId,
+        label: `${cardOf(ctx.cardMap, topNum)?.CardName ?? topNum} の【自】効果（ルリグアタック終了時）`, effect: eff, triggeringCardNum: attackingLrigNum,
+      });
     }
   }
   return { entries, usedOncePerTurnIds };
@@ -5584,6 +5626,8 @@ export function collectFieldTriggers(
   opts?: {
     placedByEffect?: boolean;
     placeSourceIsSigni?: boolean;
+    /** 場に出した効果の持ち主が、場に出たシグニの持ち主か（`triggerCondition.placedByItsOwnerEffect` 用）。 */
+    placedByItsOwner?: boolean;
     placedFromZone?: TriggerOriginZone;
     /** @deprecated placedFromZone:'trash' と同義。既存呼び出し・golden の互換用。 */
     placedFromTrash?: boolean;
@@ -5640,6 +5684,7 @@ export function collectFieldTriggers(
   // byEffect/bySigniEffect:「効果によって場に出たとき」限定の発火可否（ON_PLAY）。
   const byEffectTriggerOk = (eff: CardEffect): boolean => {
     if (event !== 'ON_PLAY') return true;
+    if (eff.triggerCondition?.placedByItsOwnerEffect && opts?.placedByItsOwner !== true) return false;
     if (eff.triggerCondition?.bySigniEffect) return !!(opts?.placedByEffect && opts?.placeSourceIsSigni);
     if (eff.triggerCondition?.byEffect) return !!opts?.placedByEffect;
     return true;

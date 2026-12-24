@@ -854,7 +854,7 @@ export function lrigActivatedCostLabel(eff: import('../../types/effects').CardEf
   const hdSigni = eff.cost?.handDiscardSigni;
   const dg = eff.cost?.discardGroups;
   const parts: string[] = [];
-  if (exceedCost > 0) parts.push(`エクシード${exceedCost}${eff.cost?.exceedColors?.length ? `（${eff.cost.exceedColors.join('と')}のカード）` : ''}`);
+  if (exceedCost > 0) parts.push(eff.cost?.exceedThisLrigOnly ? `このルリグの下から${exceedCost}枚` : `エクシード${exceedCost}${eff.cost?.exceedColors?.length ? `（${eff.cost.exceedColors.join('と')}のカード）` : ''}`);
   if (energyTotal > 0) parts.push(`エナ${energyTotal}`);
   if (eff.cost?.coin) parts.push(`コイン${eff.cost.coin}`);
   // §5.3 `O-292`＝コラボ（ライバートークン）。⚠同じルリグに【起】が並ぶので撃ち分けのためにラベルへ出す。

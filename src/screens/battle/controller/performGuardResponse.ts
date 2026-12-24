@@ -4,7 +4,7 @@ import { collectOppExtraGuardFromHand, collectOppGuardExtraColorlessCost } from 
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { allowedLifeCrashCount, collectLifeCrashPreventions } from '../../../engine/lifeCrashGate';
 import { quotedNames } from '../../../engine/movedNamesLog';
-import { collectPlayerDamagedTriggers, collectAttackEndTriggers as pureCollectAttackEndTriggers, collectRuleHandDiscardTriggers, collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers } from '../../../engine/triggerCollect';
+import { collectPlayerDamagedTriggers, collectAttackEndTriggers as pureCollectAttackEndTriggers, collectDefenderLrigAttackEndTriggers, collectRuleHandDiscardTriggers, collectLrigAttackGuardedTriggers as pureCollectLrigAttackGuardedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { clearEndOfAttackEffects } from '../attackDuration';
 import { CPU_PLAYER_ID } from '../battleUtils';
@@ -222,6 +222,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
           // 🆕**§5.3 `O-239`**＝チェックゾーンへ置かれた順を記録する（ルリグアタック経路）。
           checked_life_order_this_turn: [...(my.checked_life_order_this_turn ?? []), ...(crashed ? [crashed] : []), ...pendingAfterCrash],
           pending_crashed_cards: pendingAfterCrash,
+          attack_crashed_cards: [...(my.attack_crashed_cards ?? []), ...(crashed ? [crashed] : []), ...pendingAfterCrash],
           // 🆕§5.3 `O-555`(b)＝ダメージ元は**アタックしたルリグ**（アシストルリグのアタックもある）。旧＝常にセンター。
           crash_source_card_num: attackingLrigNum,
           pending_crash_source_card_nums: pendingAfterCrash.map(() => attackingLrigNum ?? null),
@@ -264,13 +265,22 @@ export const performGuardResponse = async (handIndex: number | null, p: {
       if (dmg.usedLimitIds.length > 0) newOpState = { ...newOpState, actions_done: [...(newOpState.actions_done ?? []), ...dmg.usedLimitIds] };
     }
     if (attackingLrigNum) {
-      const dealtLrigDamage = my.life_cloth.length > newMyState.life_cloth.length;
+      const crashedByLrig = my.life_cloth.length > newMyState.life_cloth.length;
+      // 🔴2026-12-24＝「ライフクロスはクラッシュされない」で割れなくても**ダメージは与えた**＝「ダメージを与えていなかった場合」は満たさない。
+      const dealtLrigDamage = crashedByLrig || lrigDamagedNoCrash;
       const attackEnd = pureCollectAttackEndTriggers(
         ctx.trigCtx(), attackerId, attackingLrigNum, newOpState, newMyState, dealtLrigDamage,
         // 🆕§5.3 `O-181` 軸(b)＝ルリグアタックでもライフクラッシュの有無を渡す
         //   （原文は「あなたの**ルリグかシグニが**アタックによって〜」＝両方の入口で同じ材料が要る）。
-        { attackerKind: 'lrig', wasGuarded: handIndex !== null, crashedLife: dealtLrigDamage },
+        { attackerKind: 'lrig', wasGuarded: handIndex !== null, crashedLife: crashedByLrig },
       );
+      // 🆕2026-12-24（`WX24-P3-055-E2`「ルリグ１体がアタックしたとき」）＝**守備側**の場の【自】も見る（ガードされた回は上で収集済み）。
+      const defEnd = collectDefenderLrigAttackEndTriggers(
+        ctx.trigCtx(), responderId, newMyState, newOpState, attackingLrigNum, dealtLrigDamage, handIndex !== null);
+      guardTriggers.push(...defEnd.entries);
+      if (defEnd.usedOncePerTurnIds.length > 0) {
+        newMyState = { ...newMyState, actions_done: [...(newMyState.actions_done ?? []), ...defEnd.usedOncePerTurnIds] };
+      }
       guardTriggers.push(...attackEnd.entries);
       if (attackEnd.usedOncePerTurnIds.length > 0) {
         newOpState = {

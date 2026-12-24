@@ -112,8 +112,9 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       drawerState: PlayerState,
       otherState: PlayerState,
       isDrawPhaseDraw = false,
+      drawnCount = 1,
     ): { entries: StackEntry[]; usedOncePerTurnIds: string[] } =>
-      pureCollectDrawTriggers(mkTrigCtx(), drawerId, drawerState, otherState, isDrawPhaseDraw);
+      pureCollectDrawTriggers(mkTrigCtx(), drawerId, drawerState, otherState, isDrawPhaseDraw, drawnCount);
     /**
      * フィールド上の全シグニから、指定イベントに反応する AUTO 効果を収集して StackEntry[] を返す。
      * 召喚されたカード自身（triggerScope='self'）はここでは除き、queueCardEffects で別途処理する。
@@ -128,7 +129,7 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       myState: PlayerState,
       opState: PlayerState,
       ownerId: string = user.id, // myState の持ち主（CPU効果収集時はCPU_PLAYER_ID）
-      opts?: { placedByEffect?: boolean; placeSourceIsSigni?: boolean; placedFromZone?: TriggerOriginZone; placedFromTrash?: boolean; sideAttack?: boolean },
+      opts?: { placedByEffect?: boolean; placedByItsOwner?: boolean; placeSourceIsSigni?: boolean; placedFromZone?: TriggerOriginZone; placedFromTrash?: boolean; sideAttack?: boolean },
     ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
       pureCollectFieldTriggers(mkTrigCtx(), event, triggeringCardNum, myState, opState, ownerId, opts);
     // ON_LEAVE_FIELD トリガー収集（Stage2 で pure 化＝triggerCollect.ts。ここは薄いラッパ）。
@@ -681,13 +682,15 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
 
       // ON_DRAW: 効果でカードを引いた場合（cards_drawn_by_effect_this_turn 増加を検出）
       if ((h.cards_drawn_by_effect_this_turn ?? 0) > (beforeHost.cards_drawn_by_effect_this_turn ?? 0)) {
-        const dt = collectDrawTriggers(bs.host_id, h, g);
+        const dt = collectDrawTriggers(bs.host_id, h, g, false,
+          (h.cards_drawn_by_effect_this_turn ?? 0) - (beforeHost.cards_drawn_by_effect_this_turn ?? 0));
         entries.push(...dt.entries); useHost(dt.usedOncePerTurnIds);
         const odt = collectOppDrawTriggers(bs.guest_id, g, h);
         entries.push(...odt.entries); useGuest(odt.usedOncePerTurnIds);
       }
       if ((g.cards_drawn_by_effect_this_turn ?? 0) > (beforeGuest.cards_drawn_by_effect_this_turn ?? 0)) {
-        const dt = collectDrawTriggers(bs.guest_id, g, h);
+        const dt = collectDrawTriggers(bs.guest_id, g, h, false,
+          (g.cards_drawn_by_effect_this_turn ?? 0) - (beforeGuest.cards_drawn_by_effect_this_turn ?? 0));
         entries.push(...dt.entries); useGuest(dt.usedOncePerTurnIds);
         const odt = collectOppDrawTriggers(bs.host_id, h, g);
         entries.push(...odt.entries); useHost(odt.usedOncePerTurnIds);
@@ -1046,6 +1049,19 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
         const m = arrivedIdentityMaps({ state: st, opponent: other, isOwnerTurn: bs.active_user_id === ownerId, placed: [placedNum], cardMap: battleCardMap, effectsMap });
         return m.effectsMap === effectsMap ? null : m;
       };
+      // 🆕2026-12-24＝「効果１つによって〜が合計１体以上場に出たとき」は1つの効果で1回だけ。
+      //   ゾーンを選ぶたびに途中の差分を取るので、**すでに積んだ分**（この効果が終わるまで解決されない）とも照らす。
+      const perEffectKey = `${causeOwnerId}:${causeSourceCardNum}`;
+      const st = bs.effect_stack;
+      const perEffectSeen = new Set([...(st?.pendingTurn ?? []), ...(st?.pendingOpp ?? []), ...(st?.queue ?? [])]
+        .filter(e => e.oncePerEffectKey === perEffectKey).map(e => `${e.cardNum}/${e.effectId}`));
+      const oncePerEffect = (list: StackEntry[]): StackEntry[] => list.flatMap(e => {
+        if (!e.effect.triggerCondition?.oncePerEffect) return [e];
+        const k = `${e.cardNum}/${e.effectId}`;
+        if (perEffectSeen.has(k)) return [];
+        perEffectSeen.add(k);
+        return [{ ...e, oncePerEffectKey: perEffectKey }];
+      });
       for (const placedNum of detectPlacedSigni(beforeHost, h)) {
         if (bloomedSetSE.has(placedNum)) continue;
         const placedFromZone = detectPlacedFromZone(beforeHost, placedNum, h);
@@ -1061,9 +1077,9 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
           });
           entries.push(...self.entries); useHost(self.usedHostIds); useGuest(self.usedGuestIds);
         }
-        const ft = collectFieldTriggers('ON_PLAY', placedNum, h, g, bs.host_id, { placedByEffect: true, placeSourceIsSigni, placedFromZone });
+        const ft = collectFieldTriggers('ON_PLAY', placedNum, h, g, bs.host_id, { placedByEffect: true, placedByItsOwner: causeOwnerId === bs.host_id, placeSourceIsSigni, placedFromZone });
         arrivedMaps = null;
-        entries.push(...ft.entries); useHost(ft.usedHostIds); useGuest(ft.usedGuestIds);
+        entries.push(...oncePerEffect(ft.entries)); useHost(ft.usedHostIds); useGuest(ft.usedGuestIds);
       }
       for (const placedNum of detectPlacedSigni(beforeGuest, g)) {
         if (bloomedSetSE.has(placedNum)) continue;
@@ -1080,9 +1096,9 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
           });
           entries.push(...self.entries); useHost(self.usedHostIds); useGuest(self.usedGuestIds);
         }
-        const ft = collectFieldTriggers('ON_PLAY', placedNum, g, h, bs.guest_id, { placedByEffect: true, placeSourceIsSigni, placedFromZone });
+        const ft = collectFieldTriggers('ON_PLAY', placedNum, g, h, bs.guest_id, { placedByEffect: true, placedByItsOwner: causeOwnerId === bs.guest_id, placeSourceIsSigni, placedFromZone });
         arrivedMaps = null;
-        entries.push(...ft.entries); useHost(ft.usedHostIds); useGuest(ft.usedGuestIds);
+        entries.push(...oncePerEffect(ft.entries)); useHost(ft.usedHostIds); useGuest(ft.usedGuestIds);
       }
       // 🆕2026-12-08（バグ報告 `dee89fb4`）＝**効果でキーが場に出た**（`PLACE_KEY_FROM_LRIG_DECK`）＝キー自身の【出】と
       //   「《キー名》が場に出たとき」の味方の【自】。キーを使う通常の手順（`performKeyPiece`）は自分で積むのでここを通らない。

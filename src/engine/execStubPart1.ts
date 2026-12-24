@@ -2227,10 +2227,10 @@ export function execStubPart1(
   //   2枚目以降も不発＝過剰実行）。⚠**消費は `performLifeBurstResponse`**＝1枚解決したら落とす。
   //   ⚠既定（未指定）は従来どおりターン継続＝「このターン、〜は発動しない」の文型は変えない。
   if (stub.id === 'SUPPRESS_LIFE_BURST_ON_CRASH' || stub.id === 'SUPPRESS_LIFE_BURST_ON_CARD') {
-    const onceOnly = stub.nextCrashOnly === true;
+    const onceOnly = !!stub.nextCrashOnly;   // 'attack'＝「次に**アタックによって**クラッシュされる」（【ランサー】・効果のクラッシュでは使わない）
     // 🆕§5.3 `O-555`(j)＝「このシグニのアタックによって」＝クラッシュ元を効果元に限る。
     const srcOnly = onceOnly && stub.bySourceAttack && ctx.sourceCardNum ? { suppress_life_burst_once_source: ctx.sourceCardNum } : {};
-    const newOther: PlayerState = { ...ctx.otherState, suppress_life_burst: onceOnly ? 'once' : true, ...srcOnly };
+    const newOther: PlayerState = { ...ctx.otherState, suppress_life_burst: onceOnly ? (stub.nextCrashOnly === 'attack' || stub.bySourceAttack ? 'once_attack' : 'once') : true, ...srcOnly };
     return done(addLog({ ...ctx, otherState: newOther },
       onceOnly
         ? '次にクラッシュされる対戦相手のライフクロス1枚のライフバーストは発動しない'
@@ -3253,7 +3253,9 @@ export function execStubPart1(
         '対戦相手のルリグデッキにアーツもピースもない（このターンと次のターン、アーツとピースを使用できない）'));
     }
     const applyORA: StubAction = { type: 'STUB', id: 'INTERNAL_OPP_REVEAL_ARTS_PIECE_WHITELIST_APPLY' };
-    return selectOrInteract(candsORA, Math.min(3, candsORA.length), true, 'opp_lrig_deck', applyORA, undefined, lockedORA, true);
+    // 🔴2026-12-24＝選んだ全部をまとめて記録する（旧＝1枚ずつ適用して上書きし、3枚公開しても最後の1枚しか使えなかった）。
+    return selectOrInteract(candsORA, Math.min(3, candsORA.length), true, 'opp_lrig_deck',
+      { type: 'STUB', id: 'INTERNAL_NOOP' } as StubAction, applyORA, lockedORA, true);
   }
   if (stub.id === 'INTERNAL_OPP_REVEAL_ARTS_PIECE_WHITELIST_APPLY') {
     const namesORA = [...new Set((ctx.lastProcessedCards ?? []).map(n => cardOf(ctx.cardMap, n)?.CardName ?? n))];
@@ -4696,9 +4698,19 @@ export function execStubPart1(
     if (centerUnderICLU.length + assistLICLU.length + assistRICLU.length === 0) {
       return done(addLog(ctx, 'ルリグの下にカードなし'));
     }
-    // ルリグ直下（新しい側）から順に払う。
+    // 🔴2026-12-24＝どのカードを置くかは払う側が選ぶ（旧＝ルリグ直下から自動＝エクシード・`TRASH_UNDER_LRIG_CARD` と同じ形）。
+    const poolICLU = [...centerUnderICLU, ...assistLICLU, ...assistRICLU];
+    const pickedICLU = stub.lrigUnderPicked ? (ctx.lastProcessedCards ?? []).filter(n => poolICLU.includes(n)) : undefined;
+    if (!pickedICLU && countICLU > 0 && poolICLU.length > countICLU) {
+      return needsInteraction(addLog(ctx, `ルリグの下からルリグトラッシュに置くカードを${countICLU}枚選ぶ`), {
+        type: 'SELECT_TARGET', candidates: poolICLU, count: countICLU, optional: false, targetScope: 'self_lrig_under',
+        thenAction: { type: 'SEQUENCE', steps: [] } as EffectAction,
+        continuation: { ...stub, lrigUnderPicked: true } as StubAction as EffectAction,
+      });
+    }
     let remainICLU = countICLU;
     const takeICLU = (under: string[]) => {
+      if (pickedICLU) return under.filter(n => pickedICLU.includes(n));
       const n = Math.max(0, Math.min(remainICLU, under.length));
       remainICLU -= n;
       return n > 0 ? under.slice(-n) : [];

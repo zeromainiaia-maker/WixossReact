@@ -1282,6 +1282,12 @@ export interface EffectCost {
    *   （`encodeExceedColorsInText`）。他の括弧内ルール説明と同じ扱いにすると必ず消える。
    */
   exceedColors?: string[];
+  /**
+   * 🆕2026-12-24（§5.8 ディーバのルリグ・`WX26-CP1-028` ほか5枚）＝「**この**ルリグの下からカードN枚をルリグトラッシュに置く」。
+   * 枚数は `exceed` に持つが、払えるのは**センタールリグの下だけ**（アシストの下は含まない）で、
+   * エクシードではない（「エクシードのコストとして置かれたとき／支払ったとき」は誘発しない）。
+   */
+  exceedThisLrigOnly?: boolean;
   beat_signi?: BeatSigniCost; // 場のシグニN体をビートにする（コスト）
   beat_signi_from_trash?: { count: number; filter?: TargetFilter }; // トラッシュからシグニN体を【ビート】にする（コスト・WDK14-013）
   coin?: number;          // 《コインアイコン》×N（【出】《コイン》等）
@@ -3306,6 +3312,11 @@ export interface GrantKeywordAction {
   nextTurnOwner?: 'self' | 'opponent' | 'next';
   /** 「このターンと次のターン」＝現ターンのスナップショット付与＋次ターンの場レベル予約。 */
   appliesThisTurn?: boolean;
+  /**
+   * 🆕2026-12-24＝場レベルの付与が効くフェイズの窓。`main_attack`＝「（そのターンの、）メインフェイズとアタックフェイズの間」／
+   * `attack`＝「アタックフェイズの間」（アタックフェイズの終わりで消える）。
+   */
+  phaseWindow?: 'main_attack' | 'attack';
   /** 場レベル active 中に毎回評価する条件。 */
   fieldCondition?: import('./index').FieldGrantCondition;
   targetsLastProcessed?: boolean; // 「それ」= 直前ステップで選択/処理したシグニ(lastProcessedCards)へ付与（WX03-046「打突」等。選択UIを出さず同一対象に付与）
@@ -3434,6 +3445,11 @@ export interface InstallDelayedTriggerAction {
      * ⚠バトルバニッシュ・ルール処理は `cause` が設置者でないので**発火する側**（原文どおり）。
      */
     notByOwnEffect?: boolean;
+    /**
+     * 🆕2026-12-24＝ON_CARD_MILLED_FROM_DECK の原因が「**あなたの効果**１つによって」（`WX24-P3-030-E2`）＝
+     * 設置者の効果が原因のときだけ発火する（対戦相手の効果でデッキが削られても発火しない）。
+     */
+    byOwnEffect?: boolean;
     /**
      * ON_CARD_MILLED_FROM_DECK の発生源デッキ（設置者から見て）。省略=self。
      * §5.3 `O-73`＝`WX24-P3-030-E2`「このターン、あなたの効果１つによって**デッキから**カードが
@@ -5567,7 +5583,10 @@ export interface StubAction {
    * 実例＝`WXEX1-72-E2`「このターン、**次にクラッシュされる**〜のライフバーストは発動しない」／
    *   `WX25-P3-032-E2`「このターン、**次にアタックによって**〜」（置換と抑止の**両方**が1回だけ）。
    */
-  nextCrashOnly?: boolean;
+  /** `'attack'`＝「次に**アタックによって**クラッシュされる」（`WX25-P3-032-E2`）＝【ランサー】・効果のクラッシュでは使わず残る。 */
+  nextCrashOnly?: boolean | 'attack';
+  /** engine 内部用＝`INTERNAL_CONSUME_LRIG_UNDER` で、置くカードを選び終えた（選んだカード＝`lastProcessedCards`）。 */
+  lrigUnderPicked?: boolean;
   /** 🆕§5.3 `O-555`(j)＝「次に**このシグニのアタックによって**クラッシュされた場合」＝クラッシュ元を効果元に限る（`WX26-P1-083-E1`）。 */
   bySourceAttack?: boolean;
   /**
@@ -8110,6 +8129,13 @@ export interface CardEffect {
      *   **ルール処理（パワー0）のバニッシュで発火しなくなる**（原文は「バトル以外」＝ルール処理も含む）。
      */
     notByBattle?: boolean;
+    /**
+     * 🆕2026-12-24＝ON_PLAY の「**あなたの効果によって**（あなたの）シグニが場に出たとき」（`WX25-P2-026-E1`・`WX25-P2-077-E1`）／
+     * 「対戦相手のシグニが**対戦相手の効果によって**場に出たとき」（`WXEX2-25-E1`）＝**場に出たシグニの持ち主の効果**が原因のときだけ。
+     */
+    placedByItsOwnerEffect?: boolean;
+    /** 🆕2026-12-24＝「効果**１つ**によって〜が**合計１体以上**場に出たとき」＝1つの効果で何体出ても1回だけ誘発する（公式FAQ `WX25-P2-026`）。 */
+    oncePerEffect?: boolean;
     byEffect?: boolean; // 効果によるイベントのみ発火。ON_PLAY＝通常召喚を除外、ON_SIGNI_DOWN＝アタック/コストを除外、ON_TRASH＝コスト/バトル/ルール処理を除外（任意の効果起因＝自他問わず。WX18-086等）
     /**
      * 🆕**「バニッシュされた**か**効果によって場からトラッシュに置かれたとき」**（2026-09-15・§5.3 `O-384`・

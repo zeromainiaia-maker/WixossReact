@@ -18,7 +18,7 @@ import { currentRng, mulberry32, setRng } from './rng';
 import type {
   CardEffect, EffectAction, EffectTarget, Owner, DrawAction, BanishAction, BanishRedirectAction, BounceAction, SendToEnergyAction, PowerModifyAction, PowerSetAction, TrashAction, EnergyChargeAction, EnergyChargeFromDeckAction, LifeCrashAction, ShuffleDeckAction, TransferToHandAction, AddToFieldAction, AddToLifeAction, FreezeAction, DownAction, UpAction, BlockActionAction, StoryChangeAction, GrantKeywordAction, SearchAction, SequenceAction, RepeatAction, PreventRefreshAction, SelectColorAction, ChooseAction, ConditionalAction, LookAndReorderAction, TransferToDeckAction, GrantProtectionAction, AttachCharmAction, AttachFacedownFromHandAction, RevealAndPickAction, PlayFreeAction, PlayFreeFromTrashAction, CostIncreaseAction, PowerModifyPerFieldAction, PowerModifyPerLrigLevelAction, CharmProtectionAction, MutualDiscardAndDrawAction, VariableDiscardAndDrawAction, RemoveAbilitiesAction, ReturnAssistLrigToDeckAction, GainCoinAction, DiscardBothAction, RemoveCharmAction, ForceSigniAttackAction, PowerModifyPerTrashCountAction, PowerModifyPerLifeCountAction, PowerModifyByTargetLevelAction, PlaceVirusAction, AttachAcceAction, BloodCrystalArmorAction, GrantLrigAbilityAction, GrantEffectAction, StubAction, MILLAction, } from '../types/effects';
 import type { ExecCtx, ExecResult } from './execUtils';
-import { askLrigDown, liveEffectsOf, reservationSource, restoreAbilitySource } from './execUtils';
+import { attachedToSigniCards, detachToHand, askLrigDown, liveEffectsOf, reservationSource, restoreAbilitySource } from './execUtils';
 import {
   done, doneFailed, fieldLevelOf, handDiscardedMark, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
@@ -2927,7 +2927,8 @@ function execSwapDeckTopAndLife(
     const skip = { type: 'STUB', id: 'INTERNAL_SKIP_OPTIONAL_ACTION' } as StubAction;
     return needsInteraction(ctx, {
       type: 'CHOOSE', count: 1, options: [
-        { id: 'swap', label: 'デッキの一番上とライフクロス1枚を入れ替える', action: doIt as EffectAction, available: true },
+        { id: 'swap', label: 'デッキの一番上とライフクロス1枚を入れ替える', action: doIt as EffectAction,
+          available: ownerState(a.owner, ctx).deck.length > 0 && ownerState(a.owner, ctx).life_cloth.length > 0 },
         { id: 'skip', label: '入れ替えない', action: skip as EffectAction, available: true },
       ],
     });
@@ -7080,6 +7081,8 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
   if (a.duration === 'NEXT_TURN') {
     const reservation = reserveFieldGrant(tgt, {
       kind: 'keyword', keyword: a.keyword, filter: tgt.filter, condition: a.fieldCondition,
+      ...(a.phaseWindow === 'main_attack' ? { fromMainPhase: true } : {}),
+      ...(a.phaseWindow ? { untilAttackPhaseEnd: true } : {}),
     }, a.nextTurnOwner, ctx);
     if (reservation.reserved) {
       ctx = addLog(reservation.ctx,
@@ -7109,7 +7112,7 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
       ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums,
     );
     const fwTarget: EffectTarget = { ...tgt, filter: fwFilter };
-    const fwGrant: FieldGrant = { kind: 'keyword', keyword: a.keyword, filter: fwFilter };
+    const fwGrant: FieldGrant = { kind: 'keyword', keyword: a.keyword, filter: fwFilter, ...(a.phaseWindow ? { untilAttackPhaseEnd: true } : {}) };
     let fwCtx = ctx;
     let fwApplied = false;
     if (a.duration === 'UNTIL_OPP_TURN_END') {
@@ -10430,7 +10433,8 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
       return done({ ...applyToBottom(cands, ctx), lastProcessedCards: cands });
     }
     const oppResponds = !!a.opponentSelects && src.owner === 'opponent';
-    return selectOrInteract(cands, count, false, scope, a, undefined, ctx, oppResponds);
+    // 🔴2026-12-24（`WX24-P2-022-E1`「場からデッキの一番下に置いて**もよい**」）＝断れる・「N体まで」なら少なく選べる（旧＝必ず置かせていた）。
+    return selectOrInteract(cands, count, a.optional === true || src.upToCount === true, scope, a, undefined, ctx, oppResponds);
   }
 
   return done(ctx);
@@ -12163,8 +12167,13 @@ function applyAbilitiesRemoval(
     ? { ...(state.abilities_removed_until_next_own_turn ?? {}),
         ...Object.fromEntries(cardNums.map(n => [n, nextOwnSpan])) }
     : null;
+  // 🔴2026-12-24（`WX26-CP1-028-E2`）＝**センタールリグが能力を失った**なら、ルリグ用の印も立てる（「このルリグは〜を得る」の能力も失う）。
+  //   対象を選ぶ形ではここで初めてどのルリグかが決まる＝アシストルリグを選んだときは立てない。
+  const hitsCenter = !!state.field.lrig.at(-1) && cardNums.includes(state.field.lrig.at(-1)!);
   return {
     ...state,
+    ...(hitsCenter && appliesThisTurn ? { lrig_abilities_disabled: true } : {}),
+    ...(hitsCenter && reservesNextTurn ? { lrig_abilities_disabled_next_turn: true } : {}),
     ...(appliesThisTurn
       ? { abilities_removed: [...new Set([...(state.abilities_removed ?? []), ...cardNums])] }
       : {}),
@@ -12206,7 +12215,10 @@ function execRemoveAbilities(a: RemoveAbilitiesAction, ctx: ExecCtx): ExecResult
   // 段2 第45バッチ:「対戦相手の**センタールリグと**すべてのシグニは能力を失う」＝ルリグ側は
   // `abilities_removed`（cardNum リスト）に載せても**どこも読まない**ので専用フラグへ倒す（`alsoKeys` と同形）。
   // ⚠シグニ候補が0でもルリグは失わせる＝下の `cands.length === 0` の早期 return より前に置く。
-  if (a.alsoCenterLrig) {
+  // 🔴2026-12-24（`WX26-CP1-028-E2`）＝「対戦相手の**ルリグ１体を対象とし**」（アシストも選べる）は選んだ1体だけ＝ここでは立てない
+  //   （`applyAbilitiesRemoval` がセンターを選んだときに立てる）。旧＝アシストを選んでもセンターの能力まで失わせていた。
+  const picksOneLrig = a.target.type === 'LRIG' && !!a.target.includeAssistLrig && a.target.count !== 'ALL';
+  if (a.alsoCenterLrig && !picksOneLrig) {
     const lrigState = ownerState(tgtOwner, ctx);
     const reservesNext = a.until === 'NEXT_TURN' || a.until === 'UNTIL_OPP_TURN_END';
     // ⚠§5.3 `O-510`：`NEXT_TURN_MAIN_PHASE` も**現ターンには効かせない**（予約だけ）。
@@ -14640,15 +14652,25 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       // §5.3 `O-310`＝`OPP_FIELD_OR_ENERGY_PER_COLOR_TO_HAND` で選んだ1枚を、置き場に応じて手札へ戻す
       //   （場＝`BOUNCE` の直接適用＝離場置換を通す／エナ＝`TRANSFER_TO_HAND{ENERGY_CARD}` の直接適用）。
       if (stub.id === 'INTERNAL_OPP_FIELD_OR_ENERGY_TO_HAND') {
-        const cnOFE = ctx.lastProcessedCards?.[0];
-        if (!cnOFE) return done(ctx);
-        if (fieldSigniStacks(ctx.otherState).some(st => st?.at(-1) === cnOFE)) {
-          return applyDirectAction({ type: 'BOUNCE', target: { type: 'SIGNI', owner: 'opponent', count: 1 } } as EffectAction, cnOFE, ctx);
+        // 🆕2026-12-24（公式FAQ `WX24-P4-022`）＝全色の対象を選び終えてから**同時に**戻す（`fixedCardNums`）。
+        //   付いているカード → エナ → 場のシグニの順に動かす（先にシグニを戻すと、付いているカードがトラッシュへ行ってしまう）。
+        const picksOFE = stub.fixedCardNums ?? (ctx.lastProcessedCards ?? []).slice(0, 1);
+        const isTopOFE = (n: string) => fieldSigniStacks(ctx.otherState).some(st => st?.at(-1) === n);
+        let curOFE = ctx;
+        const attachedOFE = picksOFE.filter(n => !isTopOFE(n) && attachedToSigniCards(ctx.otherState).includes(n));
+        if (attachedOFE.length > 0) {
+          curOFE = addLog({ ...curOFE, otherState: detachToHand(curOFE.otherState, attachedOFE, ctx.cardMap) },
+            `${attachedOFE.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・')}を手札に戻した`);
         }
-        if (ctx.otherState.energy.includes(cnOFE)) {
-          return applyDirectAction({ type: 'TRANSFER_TO_HAND', source: { type: 'ENERGY_CARD', owner: 'opponent', count: 1 } } as EffectAction, cnOFE, ctx);
+        const restOFE = [...picksOFE.filter(n => ctx.otherState.energy.includes(n)), ...picksOFE.filter(isTopOFE)];
+        for (const n of restOFE) {
+          const rOFE = applyDirectAction((isTopOFE(n)
+            ? { type: 'BOUNCE', target: { type: 'SIGNI', owner: 'opponent', count: 1 } }
+            : { type: 'TRANSFER_TO_HAND', source: { type: 'ENERGY_CARD', owner: 'opponent', count: 1 } }) as EffectAction, n, curOFE);
+          if (!rOFE.done) return rOFE;
+          curOFE = { ...curOFE, ownerState: rOFE.ownerState, otherState: rOFE.otherState, logs: rOFE.logs };
         }
-        return done(ctx);
+        return done({ ...curOFE, lastProcessedCards: picksOFE });
       }
       if (stub.id === 'INTERNAL_LEAVE_SUB_RESUME_SELECT') {
         const r = (stub as unknown as { leaveSubResume?: { selected: string[]; pending: PendingInteractionDef & { type: 'SELECT_TARGET' } } }).leaveSubResume;
@@ -15465,6 +15487,13 @@ function resumeSearchImpl(
         : { type: 'SEQUENCE', steps: magicBoxSteps } as SequenceAction,
       { ...cur, lastProcessedCards: picked },
     );
+  }
+  // 🔴2026-12-24（`WXDi-P10-007-E3`「スペルを**２枚まで**チェックゾーンに置き」）＝選んだ束を**1回で**渡す。下のループは1枚ずつ呼ぶので、
+  //   旧は1枚目だけを置いて使い、2枚目はデッキへ戻っていた。0枚でも「残りをデッキに加えてシャッフル」は行う。
+  if (pending.thenAction.type === 'STUB' && (pending.thenAction as StubAction).id === 'CHECK_ZONE_FREE_CAST') {
+    const czfcSteps = [pending.thenAction, pending.afterAction, pending.continuation].filter((x): x is EffectAction => !!x);
+    return executeAction(czfcSteps.length === 1 ? czfcSteps[0] : { type: 'SEQUENCE', steps: czfcSteps } as SequenceAction,
+      { ...cur, lastProcessedCards: picked });
   }
   // ADD_TO_FIELD（場に出す）: 複数枚を1枚ずつゾーン選択でチェーン配置（途中で消失しないように）。
   // afterAction（シャッフル等）と外側 continuation は全配置後に実行する。

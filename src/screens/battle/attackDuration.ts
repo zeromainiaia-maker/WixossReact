@@ -73,8 +73,30 @@ function stripGrants(
   return Object.keys(next).length > 0 ? next : undefined;
 }
 
+/** 🆕2026-12-24＝「**メインフェイズと**アタックフェイズの間」の付与（`fromMainPhase`）を、メインフェイズ以降に入った時点で起こす。 */
+export function wakeMainPhaseGrants(state: PlayerState): PlayerState {
+  if (!state.field_grants_active?.some(g => g.fromMainPhase)) return state;
+  return { ...state, field_grants_active: state.field_grants_active.map(g => {
+    if (!g.fromMainPhase) return g;
+    const { fromMainPhase: _f, ...rest } = g;
+    return rest as typeof g;
+  }) };
+}
+
 /** Clear delayed watchers whose lifetime is the attack phase that just ended. */
-export function clearEndOfAttackPhaseDelayedTriggers(state: PlayerState): PlayerState {
+export function clearEndOfAttackPhaseDelayedTriggers(stateIn: PlayerState): PlayerState {
+  // 🆕2026-12-24＝「アタックフェイズの間」だけの場レベル付与・行動封じもここで外す（`WX26-P1-034`・`WX26-P1-030`・`WXDi-P04-007`）。
+  let state = stateIn;
+  if (state.field_grants_active?.some(g => g.untilAttackPhaseEnd)) {
+    const kept = state.field_grants_active.filter(g => !g.untilAttackPhaseEnd);
+    state = { ...state, field_grants_active: kept.length ? kept : undefined };
+  }
+  if (state.blocked_actions_this_attack_phase?.length) {
+    const blocked = [...(state.blocked_actions ?? [])];
+    for (const id of state.blocked_actions_this_attack_phase) { const i = blocked.indexOf(id); if (i >= 0) blocked.splice(i, 1); }
+    const { blocked_actions_this_attack_phase: _ledger, ...rest } = state;
+    state = { ...rest, blocked_actions: blocked };
+  }
   const delayed = state.delayed_triggers?.filter(dt => dt.duration !== 'THIS_ATTACK_PHASE');
   if (delayed?.length === state.delayed_triggers?.length) return state;
   return { ...state, delayed_triggers: delayed?.length ? delayed : undefined };
