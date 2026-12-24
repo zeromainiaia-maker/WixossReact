@@ -69252,6 +69252,92 @@ scenarios.nextOppTurnShield = {
   },
 };
 
+// ── 2026-12-24（ディーバのアーツの照合）＝アタックで0枚になったとき・プレイヤーが得た【起】・カットインの①
+scenarios.artsLifeZeroByAttack = {
+  title: 'WX25-P2-009＝シグニのアタックで相手のライフクロスが0枚になったとき、得た【自】が誘発する',
+  spec: {
+    hostSet: { ...DIVA1224_LRIGS, 'field.signi': [['WD01-013#a1'], null, null], 'field.signi_down': [false, false, false], hand: [], energy: [], game_actions_done: [],
+      game_granted_auto_effects: [{ effectId: 'WX25-P2-009-E1', effectType: 'AUTO', timing: ['ON_LIFE_CLOTH_MOVED'], triggerCondition: { lifeMovedOwner: 'opponent', lifeCountReached: 0 },
+        action: { type: 'STUB', id: 'REPLACE_NEXT_OPP_REFRESH_MILL_LRIG' }, duration: 'INSTANT', mandatory: true, parseStatus: 'MANUAL', triggerScope: 'self', usageLimit: 'once_per_game' }] },
+    guestSet: { 'field.signi': [null, null, null], hand: [], life_cloth: ['WD01-013#L1'], 'field.check': null, pending_crashed_cards: [] },
+    top: { active: 'host', turn_phase: 'ATTACK_SIGNI', turn_count: 3 },
+  },
+  async drive(page, H) {
+    let attacked = false, opened = false;
+    for (let i = 0; i < 24; i++) {
+      await page.waitForTimeout(800);
+      let did = null;
+      const b = page.getByRole('button', { name: 'アタック', exact: true }).first();
+      if (!attacked && await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); attacked = true; did = 'アタック'; }
+      if (!did && !attacked && !opened) { did = await H.clickTestId('my-signi-zone-0'); opened = !!did; }
+      if (!did) did = await H.stdStep(['発動順序を確定', '決定', 'OK']);
+      const st = await H.queryState();
+      const log = (st?.logTail ?? []).join(' ');
+      H.log(`  lifeZero[${i}] -> ${did ?? 'なし'} | life=${st?.guest?.life} check=${st?.guest?.fieldCheck} log=${log.slice(-120)}`);
+      if (log.includes('対戦相手の次のリフレッシュを置換')) return { pass: st.guest.life === 0, detail: `相手のライフ${st.guest.life}・誘発して解決した` };
+    }
+    return { pass: false, detail: `誘発しない（attacked=${attacked}）` };
+  },
+};
+scenarios.artsPlayerGrantedAct = {
+  title: 'WX25-P2-003＝プレイヤーが得た【起】はセンタールリグが能力を失っていても使え、ライフクロス1枚のクラッシュはコスト',
+  spec: {
+    hostSet: { ...DIVA1224_LRIGS, hand: [], energy: [], lrig_abilities_disabled: true, life_cloth: ['WD01-013#L1', 'WD01-013#L2'], pending_crashed_cards: [],
+      game_granted_effects: [{ effectId: 'WX25-P2-003-GRANTED-ACT', effectType: 'ACTIVATED', timing: ['MAIN'], usageLimit: 'once_per_turn', cost: { life_crash: 1 },
+        action: { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1, filter: { cardType: 'シグニ' } } }, duration: 'INSTANT', mandatory: false, parseStatus: 'MANUAL' }] },
+    guestSet: { 'field.signi': [['WD02-013#g1'], null, null] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3 },
+  },
+  async drive(page, H) {
+    let opened = false, fired = false, target = false;
+    for (let i = 0; i < 26; i++) {
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: `${SHOT}/artsPlayerAct-${i}.png` });
+      let did = null;
+      if (!opened) {
+        const img = page.getByAltText(/月蝕の巫女|弦月の巫女|満月の巫女|タマヨリヒメ/).first();
+        if (await img.count()) { await img.click({ force: true }).catch(() => {}); await page.waitForTimeout(500); }
+        const b = page.getByRole('button', { name: /^【起】/ }).first();
+        if (await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); opened = true; did = '【起】'; }
+      }
+      if (!did && opened && !fired) { did = await H.clickBtn('発動', { exact: true }); if (did) fired = true; }
+      if (!did && fired && !target) { did = await H.clickTestId('pick-0'); target = !!did; }
+      if (!did) did = await H.stdStep(['エナに送る', '発動順序を確定', '確定', '決定', 'OK']);
+      const st = await H.queryState();
+      H.log(`  playerAct[${i}] -> ${did ?? 'なし'} | life=${st?.host?.life} check=${st?.host?.fieldCheck} guest=${JSON.stringify(st?.guest?.fieldSigni?.[0])}`);
+      if (fired && !(st?.guest?.fieldSigni?.[0]?.length) && st?.host?.fieldCheck == null) return { pass: st.host.life === 1, detail: `自分のライフ${st.host.life}・相手のシグニはバニッシュ` };
+    }
+    return { pass: false, detail: `使えない（opened=${opened} fired=${fired}）` };
+  },
+};
+scenarios.artsCutinDown = {
+  title: 'WX24-P3-036＝スペルカットインで①「シグニ１体をダウン」を選べる（スペルは打ち消さない）',
+  spec: {
+    hostSet: { ...DIVA1224_LRIGS, lrig_deck: ['WX24-P3-036#1'], lrig_trash: [], energy: ['WD03-010#401'], hand: [], turn_arts_used_names: [] },
+    guestSet: { 'field.lrig': ['WD03-002#2'], 'field.signi': [['WD02-013#g1'], null, null], 'field.signi_down': [false, false, false], trash: [], hand: [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2, effectStack: null, pendingSpell: { caster_id: CPU_PLAYER_ID, card_num: 'WD01-018#900' } },
+  },
+  async drive(page, H) {
+    let opened = false, picked = false, used = false, target = false;
+    for (let i = 0; i < 25; i++) {
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: `${SHOT}/artsCutinDown-${i}.png` });
+      let did = null;
+      if (!opened) { did = await H.clickTextOrBtn(['対戦相手のシグニ1体をダウンする']); opened = !!did; }
+      else if (!picked) { did = await H.clickTestId('cutincost-energy-0'); picked = !!did; }
+      else if (!used) { did = await H.clickTextOrBtn(['カットイン使用']); used = !!did; }
+      else if (!target) { did = await H.clickTestId('pick-0'); target = !!did; }
+      else did = await H.stdStep(['戻さない', '確定', '決定', 'OK']);
+      const st = await H.queryState();
+      const down = st?.guest?.signiDown ?? st?.guest?.fieldSigniDown;
+      H.log(`  cutinDown[${i}] -> ${did ?? 'なし'} | down=${JSON.stringify(down)} pSpell=${st?.pendingSpell ?? '-'} log=${JSON.stringify((st?.logTail ?? []).slice(-3))}`);
+      const log = (st?.logTail ?? []).join(' ');
+      if (used && (down?.[0] === true || /ダウン/.test(log))) return { pass: !log.includes('打ち消'), detail: `ダウンした・ログ「${log.slice(-140)}」` };
+    }
+    return { pass: false, detail: `使えない（opened=${opened} picked=${picked} used=${used}）` };
+  },
+};
+
 // 🆕2026-12-24＝CPU 側も抑制を読む（旧＝抑制中でも CPU はライフバーストを発動し、1枚引いていた）。1枚目＝抑制・2枚目＝発動が1ビットの対照。
 scenarios.cpuBurstSuppressed = {
   title: "CPU のライフバースト: 'once' は1枚目だけ止まり、2枚目は発動する",

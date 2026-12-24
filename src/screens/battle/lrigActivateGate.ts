@@ -117,7 +117,7 @@ export function canActivateLrigEffect(
   const isActionBlocked = (id: string) =>
     (my.blocked_actions?.some(a => a === id) ?? false) || p.blockedSelf.has(id);
   // 「対戦相手はルリグの【起】能力を使用できない」（`USE_LRIG_ACT`）＋全【起】封じ（`USE_ACT`）。
-  if (isActionBlocked('USE_ACT') || isActionBlocked('USE_LRIG_ACT')) return false;
+  if (isActionBlocked('USE_ACT') || (isActionBlocked('USE_LRIG_ACT') && !isPlayerGrantedEffect(my, eff))) return false;
   // 【絆起】は発生源カード名との絆を獲得していなければ発動できない。
   if (eff.kizunaIcon && !isKizunaActive(my, sourceCardNum, cardMap)) return false;
   // 🔴`costUnparsed`＝原文のコストを表現できなかった印。提示すると踏み倒しになる（§6.4 O-11）。
@@ -216,7 +216,15 @@ export function collectGrantedLrigEffects(
   return [
     ...collectLrigGrantedEffects(my, op, isMyTurn, effectsMap, cardMap),
     ...lrigStoreEffects(my),
+    // 🆕2026-12-24（アーツの照合・`WX25-P2-003`・`WX26-P2-049`）＝「このゲームの間、**あなたは**以下の能力を得る。『【起】…』」＝
+    //   プレイヤーの能力＝センタールリグが能力を失っても残る（旧＝ルリグの能力として持たせていたので一緒に失っていた）。
+    ...(my.game_granted_effects ?? []).filter(e => e.effectType === 'ACTIVATED'),
   ];
+}
+
+/** その効果が「あなたは以下の能力を得る」で**プレイヤーが得た**ものか（ルリグの能力ではない）。 */
+export function isPlayerGrantedEffect(my: PlayerState, eff: CardEffect): boolean {
+  return !!my.game_granted_effects?.some(e => e.effectId === eff.effectId);
 }
 
 /**

@@ -328,6 +328,7 @@ export async function doPhaseAdvance(upkeepPay: UpkeepPay | undefined, c: Perfor
         suppress_life_burst: undefined,       // ライフバースト抑制フラグをリセット
         suppress_life_burst_once_source: undefined, // 同・クラッシュ元の限定（§5.3 `O-555`(j)）
         prevent_lrig_damage: undefined,       // ルリグダメージ無効フラグをリセット
+        prevent_defeat_signi_level_lte: undefined,
         prevent_defeat: undefined,            // 敗北無効フラグをリセット
         // 宣言数字のリセットは clearTurnEndScopedState のレジストリへ集約（§6.4 O-10 続き512）。
         declared_number: undefined,              // 宣言数字（ガード制限なし版）をリセット

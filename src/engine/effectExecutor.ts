@@ -49,7 +49,7 @@ import { hasBanishResist, decodeShadowKeyword, encodeShadowKeyword, isKeywordAbi
 import { payLrigDownCost } from '../screens/battle/lrigDownCost';
 import { resolveLrigDamageShield } from '../screens/battle/lrigDamageShield';
 import { damageDefenseAskOptions, effectDamageReplaceContext, effectDamageSourceOf, oppEffectDamagePrevented, resolveDamageDefense } from '../screens/battle/effectDamage';
-import { lifeCrashPayPicker } from '../screens/battle/lifeCrashReplace';
+import { expireMissedNextReplacements, lifeCrashPayPicker } from '../screens/battle/lifeCrashReplace';
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
 import { collectReturnableAssistLrigTops } from './assistLrig';
 import { acceCardsAt, allAcceCards, cloneAcceSlots, normalizeAcceSlot } from '../utils/acce';
@@ -221,7 +221,9 @@ function freezeStoredTargets(action: EffectAction, ctx: ExecCtx): EffectAction {
     'SIGNI_ATTACK_BAN',
     // 🆕**§5.3 `O-220` 第8バッチ（2026-09-02）**＝`execPowerModifyBySource` が2キーを
     //   `POWER_MODIFY` へ引き継ぐので、`POWER_MODIFY` と同じ契約が成り立つ。
-    'POWER_MODIFY_BY_SOURCE'];
+    'POWER_MODIFY_BY_SOURCE',
+    // 🆕2026-12-24＝「ルリグとシグニを合計２体まで対象とし、〈任意コスト〉…それらがそれぞれ次にアタックしたとき無効」（`WX25-CP1-030`②）。
+    'NEGATE_ATTACK'];
   if (FREEZABLE.includes(action.type) && (action as { targetsStored?: boolean }).targetsStored) {
     return { ...action, targetsStored: false, fixedCardNums: [...(ctx.storedTargetCards ?? [])] } as EffectAction;
   }
@@ -4237,14 +4239,14 @@ function execEnergyChargeFromDeck(a: EnergyChargeFromDeckAction, ctx: ExecCtx): 
  * 🔑「代わりに〜してもよい」と払うカードは**受ける側が選ぶ**＝`CHOOSE`／`SELECT_TARGET` を出して、答えを
  *   `effectDamageDecision` に刻んで同じアクションへ再入する（アタックの `pending_life_crash_replace` と同じ選択肢）。
  */
-function defendEffectCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult | undefined {
+function defendEffectCrash(a: LifeCrashAction, ctx: ExecCtx): { result: ExecResult } | { through: ExecCtx } {
   const crashes = a.triggerBurst || a.crashNoBurst;
-  if (!a.asDamage && !crashes) return undefined;   // 「ライフクロスをトラッシュに置く」はダメージでもクラッシュでもない
+  if (!a.asDamage && !crashes) return { through: ctx };   // 「ライフクロスをトラッシュに置く」はダメージでもクラッシュでもない
   const victimIsOpp = a.owner === 'opponent';
   const victim = ownerState(a.owner, ctx);
   const srcCard = ctx.sourceCardNum ? cardOf(ctx.cardMap, ctx.sourceCardNum) : undefined;
   const sourceType = effectDamageSourceOf(srcCard);
-  if (!a.asDamage && (!victimIsOpp || victim.life_cloth.length === 0)) return undefined;   // 「対戦相手のシグニによって」クラッシュされる場合だけ
+  if (!a.asDamage && (!victimIsOpp || victim.life_cloth.length === 0)) return { through: ctx };   // 「対戦相手のシグニによって」クラッシュされる場合だけ
   const effectsMap = ctx.effectsMap ?? new Map<string, CardEffect[]>();
   const replaceCtx = { ...effectDamageReplaceContext({ sourceType, cardMap: ctx.cardMap, effectsMap }), ...(a.asDamage ? {} : { notDamage: true }),
     opponentLife: (victimIsOpp ? ctx.ownerState : ctx.otherState).life_cloth.length, crashCount: typeof a.count === 'number' ? a.count : 1 };
@@ -4257,13 +4259,15 @@ function defendEffectCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult | undef
       level: parseInt(srcCard?.Level ?? '', 10) || undefined,
     } : {}),
   };
+  // 🆕2026-12-24（RULES `R-143`）＝置き換えられずに通ったときは「次に〜代わりに」もこの1回で終わる。
+  const passed = { through: setOwnerState(a.owner, expireMissedNextReplacements(victim, replaceCtx), ctx) };
   if (a.asDamage && victim.life_cloth.length === 0
-    && isDamageUnreplaceable(ctx.sourceCardNum, victimIsOpp ? ctx.ownerState : ctx.otherState, victim, effectsMap, ctx.cardMap)) return undefined;
+    && isDamageUnreplaceable(ctx.sourceCardNum, victimIsOpp ? ctx.ownerState : ctx.otherState, victim, effectsMap, ctx.cardMap)) return passed;
   if (!decision) {
     const options = damageDefenseAskOptions(victim, source, replaceCtx);
     if (options.length > 0) {
       const mandatory = options.every(o => o.mandatory);
-      return needsInteraction(addLog(ctx, `ダメージ置換の選択${victimIsOpp ? '（対戦相手が選択）' : ''}`), {
+      return { result: needsInteraction(addLog(ctx, `ダメージ置換の選択${victimIsOpp ? '（対戦相手が選択）' : ''}`), {
         type: 'CHOOSE', count: 1, opponentResponds: victimIsOpp,
         options: [
           ...options.map((o, i) => ({ id: `lcr${i}`, label: o.label, available: true,
@@ -4271,19 +4275,19 @@ function defendEffectCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult | undef
           ...(mandatory ? [] : [{ id: 'none', label: '置換しない', available: true,
             action: { ...undecided, effectDamageDecision: { option: null } } as EffectAction }]),
         ],
-      });
+      }) };
     }
   }
   // 払うカードを選ぶ余地がある支払い方＝受ける側に選ばせる。
   const picker = decision?.option && decision.option.index >= 0 && !decision.option.paidCards ? lifeCrashPayPicker(victim, decision.option, effectsMap) : null;
   if (picker && !a.effectDamagePayAsked) {
     const scope: TargetScope = picker.zone === 'hand' ? (victimIsOpp ? 'opp_hand' : 'self_hand') : (victimIsOpp ? 'opp_energy' : 'self_energy');
-    return selectOrInteract(picker.candidates, picker.count, false, scope,
+    return { result: selectOrInteract(picker.candidates, picker.count, false, scope,
       { type: 'STUB', id: 'INTERNAL_EFFECT_DAMAGE_PAY', effectDamagePay: { ...a, effectDamagePayAsked: true } } as unknown as EffectAction,
-      undefined, ctx, victimIsOpp, { notTargeted: true });
+      undefined, ctx, victimIsOpp, { notTargeted: true }) };
   }
   const hit = resolveDamageDefense({ victim, source, ctx: { ...replaceCtx, ...(decision ? { decision } : {}) } });
-  if (!hit) return undefined;
+  if (!hit) return passed;
   let next = addLog(setOwnerState(a.owner, hit.state, ctx), hit.log);
   next = { ...next, lastProcessedCards: [] };
   // 「代わりに対戦相手のライフクロスをクラッシュする」＝置換した側から見た対戦相手。
@@ -4293,8 +4297,8 @@ function defendEffectCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult | undef
     // 「ライフクロス**１枚**がクラッシュされる場合」＝1枚ぶんだけ置き換わる（残りは割れる）。
     ...(!a.asDamage && rest > 0 ? [{ ...undecided, count: rest, effectDamageDecision: { option: null } } as EffectAction] : []),
   ];
-  if (steps.length === 0) return done(next);
-  return executeAction(steps.length === 1 ? steps[0] : { type: 'SEQUENCE', steps }, next);
+  if (steps.length === 0) return { result: done(next) };
+  return { result: executeAction(steps.length === 1 ? steps[0] : { type: 'SEQUENCE', steps }, next) };
 }
 
 function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
@@ -4389,7 +4393,8 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
   // 🆕2026-12-21（RULES `R-93`）＝**バリア・「次にダメージを受ける場合、代わりに〜」・「ダメージを受けない」は効果のダメージにも効く**。
   //   クラッシュする効果（ダメージではない）には「クラッシュされる場合、代わりに」（`onCrash`）だけが乗る。
   const defended = defendEffectCrash(a, ctx);
-  if (defended) return defended;
+  if ('result' in defended) return defended.result;
+  ctx = defended.through;
   const state = ownerState(a.owner, ctx);
   // 🆕§5.3 `O-552`（2026-12-01）＝「〈プレイヤー〉にダメージを与える」でライフクロスが0枚なら**敗北**（RULES.md `R-05`）。
   //   旧＝クラッシュするものが無いので何も起きず、**効果のダメージでは勝てなかった**。
@@ -4397,7 +4402,8 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
   if (a.asDamage && state.life_cloth.length === 0) {
     const who = a.owner === 'opponent' ? '対戦相手' : 'あなた';
     const srcType = ctx.sourceCardNum ? cardOf(ctx.cardMap, ctx.sourceCardNum)?.Type ?? '' : '';
-    if (isDefeatPrevented(state, /ルリグ/.test(srcType) ? 'lrig' : 'effect')) {
+    const srcSigniLevel = srcType === 'シグニ' || srcType === 'レゾナ' ? parseInt(cardOf(ctx.cardMap, ctx.sourceCardNum!)?.Level ?? '', 10) || undefined : undefined;
+    if (isDefeatPrevented(state, /ルリグ/.test(srcType) ? 'lrig' : 'effect', a.owner === 'opponent' ? srcSigniLevel : undefined)) {
       return done(addLog(ctx, `${who}にダメージ：ライフなし → 敗北無効`));
     }
     return done(addLog(setOwnerState(a.owner, { ...state, defeated: true }, ctx), `${who}にダメージ：ライフなし → ${who}の敗北`));
@@ -6331,13 +6337,14 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
       signis = signis.filter(n => !protectedNums.has(n));
     }
     return [...lrigTops, ...signis];
-    });
+    }).filter(n => (!a.targetsStored || (ctx.storedTargetCards ?? []).includes(n)) && (!a.fixedCardNums || a.fixedCardNums.includes(n)));
     if (cands.length === 0) return done(ctx);
     // ⚠**枚数は `resolveCountRef`**（同関数の主経路と揃える）＝`resolveNum` は `{$ref}` を問答無用で 0 にするので
     //   動的枚数が**黙って0体ダウン**に化ける。golden の「C2 $refトリップワイヤ」がこの差分を検出した。
     const count = a.target.count === 'ALL' ? cands.length : resolveCountRef(a.target.count, ctx, a.target.countFromZone);
     const scope: TargetScope = a.target.owner === 'any' ? 'both_field' : a.target.owner === 'self' ? 'self_field' : 'opp_field';
-    if (a.target.count === 'ALL') {
+    // 🆕2026-12-24＝支払いの前に宣言した対象（`WX25-CP1-028`②）は選び直さずそのままダウンする。
+    if (a.target.count === 'ALL' || a.targetsStored || a.fixedCardNums) {
       let cur = ctx;
       for (const num of cands) {
         const applied = applyDirectAction(a, num, cur);
@@ -7194,6 +7201,9 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
     const lrigTops = (tgt.includeAssistLrig ? lrigZoneTops(state.field) : [state.field.lrig.at(-1)])
       .filter((n): n is string => !!n && lrigLikeFilterOk(n, gkResolvedFilter, ctx));
     cands = [...lrigTops, ...signiCands];
+    // 🆕2026-12-24＝支払いの前に宣言した対象だけへ（`WX25-CP1-026`②。旧＝この型は宣言を読まず、選び直しになる）。
+    if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
+    if (a.fixedCardNums) cands = cands.filter(n => a.fixedCardNums!.includes(n));
   } else {
     // 動的フィルタ（levelLtOppLrig/levelLtSelf 等）を具体値へ解決してから候補を絞る（付与も除去系と同じ resolve 経路に乗せる）
     cands = fieldCandidates(state, gkResolvedFilter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx))
@@ -7825,7 +7835,30 @@ function unmetTargetSequence(steps: EffectAction[], i: number, ctx: ExecCtx): bo
   return !anyTargetedWatcher(ctx);
 }
 
-function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
+/** 場のシグニを別の領域へ動かす処理（除外・バニッシュは含めない＝「バニッシュしたシグニ」はレゾナも数える）。 */
+function movesFieldSigni(step: EffectAction | undefined): boolean {
+  if (step?.type === 'TRANSFER_TO_DECK') return (step as TransferToDeckAction).source?.type === 'SIGNI';
+  return (step?.type === 'TRASH' || step?.type === 'BOUNCE') && (step as TrashAction | BounceAction).target?.type === 'SIGNI';
+}
+
+/**
+ * 🆕2026-12-24（公式FAQ `WX26-P1-005`）＝「この方法でデッキの一番下に置いたカード1枚につき」は**実際に置かれた枚数**＝
+ *   除外されたクラフト・ルリグデッキに戻ったレゾナは数えない。場のシグニを動かした**直後**の手順の参照に `arrivedOnly` を刻む
+ *   （対話をまたぐと残りの手順だけが渡るので、分かれる前のここで刻む）。
+ */
+function markArrivedCounts(steps: EffectAction[]): EffectAction[] {
+  const mark = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(mark);
+    if (!v || typeof v !== 'object') return v;
+    const o = Object.fromEntries(Object.entries(v).map(([k, x]) => [k, mark(x)]));
+    return o.$ref === 'last_processed_count' ? { ...o, arrivedOnly: true } : o;
+  };
+  if (!steps.some(movesFieldSigni)) return steps;
+  return steps.map((s, i) => (movesFieldSigni(steps[i - 1]) && JSON.stringify(s).includes('"last_processed_count"') ? mark(s) as EffectAction : s));
+}
+
+function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
+  const a: SequenceAction = { ...seq, steps: markArrivedCounts(seq.steps) };
   if (a.snapshotLastProcessedForConditionals) {
     const askLv = askLevelReference(a.steps, ctx, steps => ({ type: 'SEQUENCE', steps: [steps[0], { ...a, steps: steps.slice(1) }] } as SequenceAction));
     if (askLv) return askLv;
@@ -8289,7 +8322,9 @@ function execSequence(a: SequenceAction, ctx: ExecCtx): ExecResult {
             if (!reqClassOTEC) return true;
             return (cur.cardMap.get(cn)?.CardClass ?? '').includes(reqClassOTEC);
           });
-          if (energyCandsOTEC.length === 0) {
+          // 🔴2026-12-24＝**N枚そろわなければ払えない**（旧＝1枚しか無くても「２枚をトラッシュに置いてもよい」を払えた）。
+          if (energyCandsOTEC.length < oteSpec.count) {
+            if (conditional.else) return executeAction(cont ? { type: 'SEQUENCE', steps: [conditional.else, cont] } as SequenceAction : conditional.else, cur);
             if (cont) return executeAction(cont, cur);
             return done(addLog(cur, `エナに${reqClassOTEC || 'カード'}なし（OPTIONAL_TRASH_ENERGY_CLASS）`));
           }
@@ -11782,13 +11817,15 @@ function execNegateAttack(a: import('../types/effects').NegateAttackAction, ctx:
   if (tgtOwner === 'opponent' && !a.damageOnly && ctx.otherAttackNegationProtectedNums?.size) {
     cands = cands.filter(n => !ctx.otherAttackNegationProtectedNums!.has(n));
   }
+  if (a.targetsStored) cands = cands.filter(n => (ctx.storedTargetCards ?? []).includes(n));
+  if (a.fixedCardNums) cands = cands.filter(n => a.fixedCardNums!.includes(n));
   if (cands.length === 0) return done(ctx);
   // 🆕**§5.3 `O-220` 第1バッチ（2026-09-02）＝`attackingOnly` は選択UIを開かずに即適用する。**
   // 🔴**3点契約の③後半（即適用分岐）と同じ形**＝候補は「いま宣言中のアタッカー」1体で一意なのに
   //   `selectOrInteract` は候補1件でも必ず問いを出す＝**支払いのあとに「1枚しかない札を選べ」という
   //   無意味なモーダルが挟まる**（【トラップ】窓＝相手のアタック中に開くので実機で特に目立つ）。
   // ⚠`count:'ALL'` は下の一括登録へ落とす（複数体を一度に無効化する形は別軸）。
-  if (a.attackingOnly && a.target.count !== 'ALL') {
+  if ((a.attackingOnly || a.targetsStored || a.fixedCardNums) && a.target.count !== 'ALL') {
     let curNA = ctx;
     for (const n of cands) {
       const r = applyDirectAction(a, n, curNA);
@@ -14503,6 +14540,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         kind: 'mill', count: rdm.millCount, once: true,
         ...(ctx.sourceCardNum ? { sourceCardNum: ctx.sourceCardNum } : {}),
         ...(rdm.damageSource ? { damageSource: rdm.damageSource } : {}),
+        ...(rdm.nextPair ? { nextPair: true } : {}),
       };
       const newOwner = {
         ...ctx.ownerState,
@@ -14526,6 +14564,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         ...(lcr.onCrash ? { onCrash: true } : {}),
         ...(lcr.perCard ? { perCard: true } : {}),
         ...(lcr.once ? { once: true } : {}),
+        ...(lcr.nextPair ? { nextPair: true } : {}),
         ...(lcr.optional ? { optional: true } : {}),
       };
       return done(addLog({

@@ -2,13 +2,13 @@ import { usageIdOf, usedCount } from '../../../engine/usageKey';
 import { energyAddedIo } from './energyAddedCommit';
 import { evalUseCondition, cardOf, matchesFilter } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
-import { collectLifeBurstActivatedTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
+import { collectLifeBurstActivatedTriggers, collectLifeClothMovedTriggers, collectOppLifeCrashedTriggers, collectOppLifeBurstActivatedTriggers, collectPlayerDamagedTriggers, collectSelfEventTriggers as pureCollectSelfEventTriggers, crashCauseMatches } from '../../../engine/triggerCollect';
 import { type PlayerState, type StackEntry } from '../../../types';
 import { grantedAllZoneBurstAction, resolveAllZoneBurstGrant, shouldAddGrantedAllZoneBurst } from '../allZoneBurst';
 import { generateUUID } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from '../controller/battleController';
 import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
-import { consumeDamagedJust, consumeLifeBurstDouble } from '../turnScopedState';
+import { consumeDamagedJust, consumeLifeBeforeBattleCrash, consumeLifeBurstDouble } from '../turnScopedState';
 import { effectCheckDestination, promoteWaitingCheck } from '../checkByEffect';
 import type { PerformCtx } from './performCtx';
 import { condAll } from '../../../engine/effectConditions';
@@ -203,6 +203,23 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
       oppCrashTriggers.push(...dmg.entries);
       opDamagedUsedIds = dmg.usedLimitIds;
     }
+    // 🆕🔴2026-12-24（アーツの照合・`WX25-P2-009`・同じ形＝`PR-K038`・`WXK08-028`）＝**アタックのダメージで割れたライフ**は
+    //   「ライフクロスが他の領域に移動したとき／０枚になったとき」を集める盤面差分（`boardDiffTriggers`）を通らない＝ここで集める。
+    //   ⚠効果によるクラッシュは盤面差分が集める＝二重に積まない（印 `life_before_battle_crash` はアタック・コストの経路だけが立てる）。
+    let myLifeMovedUsed: string[] = [], opLifeMovedUsed: string[] = [], myLifeMovedGameUsed: string[] = [], opLifeMovedGameUsed: string[] = [];
+    const lifeBefore = byEffect ? undefined : my.life_before_battle_crash;
+    if (lifeBefore !== undefined && lifeBefore > my.life_cloth.length) {
+      const movedNow = [cardNum, ...(my.pending_crashed_cards ?? []).filter(n => n !== cardNum)];
+      const ownerIsHostLm = p.ownerKey === 'host_state';
+      const lm = collectLifeClothMovedTriggers(ctx.trigCtx(), [{
+        ownerId, moved: movedNow.map(n => ({ cardNum: n, to: 'other' as const })),
+        beforeCount: lifeBefore, afterCount: my.life_cloth.length,
+      }], ownerIsHostLm ? my : op, ownerIsHostLm ? op : my);
+      oppCrashTriggers.push(...lm.entries);
+      [myLifeMovedUsed, opLifeMovedUsed] = ownerIsHostLm ? [lm.usedHostIds, lm.usedGuestIds] : [lm.usedGuestIds, lm.usedHostIds];
+      [myLifeMovedGameUsed, opLifeMovedGameUsed] = ownerIsHostLm
+        ? [lm.usedGameHostIds, lm.usedGameGuestIds] : [lm.usedGameGuestIds, lm.usedGameHostIds];
+    }
     // `activate === true` のときだけ「ライフバーストが発動した」。クラッシュだけ／発動辞退では積まない。
     const oppBurstActivated = activate
       ? collectOppLifeBurstActivatedTriggers(ctx.trigCtx(), op, crasherId)
@@ -225,11 +242,11 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
     const clearCrashNextOnly = !byEffect && op.crash_to_trash_next_crash_only === true;
     const opStateForUsed: PlayerState | null = oppUsedIds.length > 0 || oppGameUsedIds.length > 0 || opDamagedUsedIds.length > 0
       || oppBurstActivated.usedLimitIds.length > 0 || burstWatch.otherUsed.length > 0
-      || clearAttackCrashEOA || clearCrashNextOnly
+      || clearAttackCrashEOA || clearCrashNextOnly || opLifeMovedUsed.length > 0 || opLifeMovedGameUsed.length > 0
       ? {
           ...op,
-          actions_done: [...(op.actions_done ?? []), ...oppUsedIds, ...opDamagedUsedIds, ...oppBurstActivated.usedLimitIds, ...burstWatch.otherUsed],
-          game_actions_done: [...(op.game_actions_done ?? []), ...oppGameUsedIds],
+          actions_done: [...(op.actions_done ?? []), ...oppUsedIds, ...opDamagedUsedIds, ...oppBurstActivated.usedLimitIds, ...burstWatch.otherUsed, ...opLifeMovedUsed],
+          game_actions_done: [...(op.game_actions_done ?? []), ...oppGameUsedIds, ...opLifeMovedGameUsed],
           ...(clearAttackCrashEOA
             ? { crash_to_trash_instead: undefined, crash_to_trash_ends_this_attack: undefined }
             : {}),
@@ -278,7 +295,7 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
     // 🆕置換が乗った回は**デッキの一番上をライフクロスへ**足し、残り回数を1つ消費する。
     const refillTop = selfCrashRefill ? my.deck[0] : undefined;
     // 🆕§5.3 `O-160`＝ダメージの発生印は**funnel 1本で消す**（T2 が手書きクリアを検出する）。
-    const baseState: PlayerState = promoteWaitingCheck(consumeDamagedJust({
+    const baseState: PlayerState = promoteWaitingCheck(consumeLifeBeforeBattleCrash(consumeDamagedJust({
       ...my,
       deck: refillTop ? my.deck.slice(1) : my.deck,
       life_cloth: refillTop ? [...my.life_cloth, refillTop] : my.life_cloth,
@@ -298,9 +315,10 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
       pending_crash_causes: remainingCrashCauses,
       crash_cause: undefined,
       life_crash_counters: myCounterAfter,
-      actions_done: crashTriggerUsedIds.length > 0 || burstWatch.ownerUsed.length > 0
-        ? [...(my.actions_done ?? []), ...crashTriggerUsedIds, ...burstWatch.ownerUsed]
+      actions_done: crashTriggerUsedIds.length > 0 || burstWatch.ownerUsed.length > 0 || myLifeMovedUsed.length > 0
+        ? [...(my.actions_done ?? []), ...crashTriggerUsedIds, ...burstWatch.ownerUsed, ...myLifeMovedUsed]
         : my.actions_done,
+      ...(myLifeMovedGameUsed.length > 0 ? { game_actions_done: [...(my.game_actions_done ?? []), ...myLifeMovedGameUsed] } : {}),
       // 🆕§5.3 `O-522`（2026-09-16）＝**「次にクラッシュされる1枚」だけの抑止を、ここで消費する。**
       //   🔴旧は `true` しか無く**ターン終了まで消えなかった**＝同じターンに2枚割れると2枚目以降も不発。
       //   ⚠**述語（`lifeBurstSuppressedByTurnFlag`）では落とせない**＝あれは純関数なので、
@@ -312,7 +330,7 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
         && (!my.suppress_life_burst_once_source || my.crash_source_card_num === my.suppress_life_burst_once_source)
         ? { suppress_life_burst: undefined, suppress_life_burst_once_source: undefined }
         : { suppress_life_burst: my.suppress_life_burst }),
-    }));
+    })));
     if (crashToTrash) ctx.io.appendLogs([`${ctx.cardMap.get(cardNum)?.CardName ?? cardNum}はトラッシュに置かれた（${selfCrashRefill ? 'SELF_CRASH_TO_TRASH_AND_REFILL' : 'CRASH_TO_TRASH_INSTEAD'}）`]);
     if (refillTop) ctx.io.appendLogs([`デッキの一番上のカードをライフクロスに加えた`]);
     if (!activate) {

@@ -2236,6 +2236,11 @@ export function execStubPart1(
   // 敗北無効フラグ
   // 🆕§5.3 `O-555`(a)＝`fromLrigDamage`＝「対戦相手のルリグからのダメージによって」だけ／
   //   `UNTIL_NEXT_TURN`＝「次の対戦相手のターン終了時まで」（旧＝ターン終了時に消えて相手のターンに効かなかった）。
+  if (stub.id === 'PREVENT_DEFEAT_THIS_TURN' && stub.fromSigniLevelLte !== undefined) {
+    const capPD = Math.max(stub.fromSigniLevelLte, ctx.ownerState.prevent_defeat_signi_level_lte ?? 0);
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, prevent_defeat_signi_level_lte: capPD } },
+      `このターン、レベル${stub.fromSigniLevelLte}以下のシグニからのダメージによって敗北しない`));
+  }
   if (stub.id === 'PREVENT_DEFEAT_THIS_TURN' || stub.id === 'PREVENT_DEFEAT_UNTIL_NEXT_TURN' || stub.id === 'PREVENT_DEFEAT') {
     const scopePD: true | 'lrig' = (stub as { fromLrigDamage?: boolean }).fromLrigDamage ? 'lrig' : true;
     const newOwner = {
@@ -3409,7 +3414,8 @@ export function execStubPart1(
     return needsInteraction(addLog(ctx, `エナゾーンから選択（${reqClassOTEC || 'カード'}）`), {
       type: 'SELECT_TARGET', candidates: energyCandsOTEC,
       count: Math.min(pickCountOTEC, energyCandsOTEC.length),
-      optional: true, targetScope: 'self_energy',
+      // 🔴2026-12-24＝払うと決めたあとなので選ばない・少なく選ぶことはできない（旧＝選ばずに帰結だけ得られた）。
+      optional: false, targetScope: 'self_energy',
       thenAction: moveStubOTEC as EffectAction,
     });
   }

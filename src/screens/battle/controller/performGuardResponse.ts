@@ -10,7 +10,7 @@ import { clearEndOfAttackEffects } from '../attackDuration';
 import { CPU_PLAYER_ID } from '../battleUtils';
 import { reduceBattle } from '../controller/battleController';
 import { canCardGuard } from '../guard';
-import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
+import { consumeLifeCrashReplaceDecision, expireMissedNextReplacements } from '../lifeCrashReplace';
 import { getLrigAttackCrashState } from '../lrigCrash';
 import { isLrigDamagePrevented, resolveLrigDamageShield } from '../lrigDamageShield';
 import type { PerformCtx } from './performCtx';
@@ -142,6 +142,8 @@ export const performGuardResponse = async (handIndex: number | null, p: {
         damageSource: 'lrig', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, opponentLife: op.life_cloth.length,
         ...(lrigCrashDecision !== undefined ? { decision: lrigCrashDecision } : {}),
       } });
+      // 🆕2026-12-24（RULES `R-143`）＝置き換えられずに通ったダメージで「次に〜代わりに」は終わる。
+      const passedMy = lrigDefended ? my : expireMissedNextReplacements(my, { damageSource: 'lrig' });
       // 攻撃側ルリグのダブル／トリプルクラッシュ確認
       // ⚠**攻撃したルリグ**を見る（アシストがアタックしたのにセンターのキーワードで判定すると
       //   ダブルクラッシュが誤って乗る／乗らない。続き427）。未設定＝従来どおりセンター。
@@ -208,7 +210,7 @@ export const performGuardResponse = async (handIndex: number | null, p: {
           ctx.io.appendLogs([`ルリグアタック：ライフクロスをクラッシュ（${crashedName}）`]);
         }
         newMyState = {
-          ...my,
+          ...passedMy,
           life_cloth: lifeAfterCrash,
           // 🔴**§5.3 O-66 で発見した既存バグ**＝この経路だけ `life_crashed_this_turn` を加算していなかった
           //   （シグニアタックの `crashOneLife`・効果の `execLifeCrash`・ライフコストの3本は加算済み）。
@@ -235,10 +237,11 @@ export const performGuardResponse = async (handIndex: number | null, p: {
           //   「対戦相手がダメージを受けたとき」がルリグアタックだけ発火しない片肺になる
           //   （`life_crashed_this_turn` を同じ理由で取りこぼしていた前例が上のコメント）。
           damaged_just: true,
+          life_before_battle_crash: my.life_cloth.length,
         };
       } else if (isDefeatPrevented(my, 'lrig')) {
         ctx.io.appendLogs([`ルリグアタック：ライフなし → 敗北無効`]);
-        newMyState = { ...my, field: { ...my.field, lrig_attacked: false } };
+        newMyState = { ...passedMy, field: { ...my.field, lrig_attacked: false } };
       } else {
         // ライフクロス0枚 → 自分の敗北
         ctx.io.appendLogs([`ルリグアタック：ライフなし → 敗北`]);

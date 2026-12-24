@@ -237,6 +237,14 @@ export function sourceAbilityText(ctx: ExecCtx): string {
   return abilityBlockTextOf(card, ctx.sourceEffectId);
 }
 
+/**
+ * 🆕2026-12-24（公式FAQ `WX26-P1-005`）＝直前に場から動かしたシグニのうち、**実際にその領域へ移ったもの**。
+ * クラフトは除外され、レゾナはルリグデッキに戻る（`resonaLeaveDestination`）＝「この方法で〜に置いたカード1枚につき」に数えない。
+ */
+function arrivedCards(ctx: ExecCtx): string[] {
+  return (ctx.lastProcessedCards ?? []).filter(n => resonaLeaveDestination(n, ctx.cardMap) === null);
+}
+
 export function resolveCountRef(n: NumberOrRef, ctx: ExecCtx, fromZone?: CountFromZone): number {
   // 🆕2026-12-15＝「〜N枚につき」＝参照値を N で割って切り捨てる（`per`）。
   if (typeof n === 'object' && n.per && n.per > 0) {
@@ -309,8 +317,8 @@ export function resolveCountRef(n: NumberOrRef, ctx: ExecCtx, fromZone?: CountFr
       .split('/').map(s => s.trim()).filter(Boolean).length;
   }
   if (n.$ref === 'last_processed_count') {
-    const cards = ctx.lastProcessedCards ?? [];
-    if (!n.filter && ctx.lastProcessedCount !== undefined) return ctx.lastProcessedCount;
+    const cards = n.arrivedOnly ? arrivedCards(ctx) : ctx.lastProcessedCards ?? [];
+    if (!n.filter && !n.arrivedOnly && ctx.lastProcessedCount !== undefined) return ctx.lastProcessedCount;
     return n.filter
       ? cards.filter(cardNum => matchesFilter(cardOf(ctx.cardMap, cardNum), n.filter)).length
       : cards.length;
@@ -4257,7 +4265,7 @@ export function evalCondition(cond: Condition, ctxIn: ExecCtx): boolean {
       return false;
     }
     case 'LAST_PROCESSED_COUNT_GTE': {
-      const matched = (ctx.lastProcessedCards?.length ?? 0) >= cond.value;
+      const matched = (cond.arrivedOnly ? arrivedCards(ctx) : ctx.lastProcessedCards ?? []).length >= cond.value;
       return cond.negate ? !matched : matched;
     }
     case 'LAST_PROCESSED_SIGNI_LEVEL_PARITY_DIFFERS_FROM_DECLARED': {

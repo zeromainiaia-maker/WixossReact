@@ -1347,7 +1347,7 @@ function condJa(c?: any): string {
       if (c.negate && c.verbJa === 'チャームをトラッシュに置いた') return `この方法で【チャーム】${numJa(c.value)}枚がトラッシュに置かれなかった`;
       if (c.negate && c.verbJa === '手札に加えた') return `この方法でカードを${numJa(c.value)}枚も手札に加えていない`;
       if (c.verbJa === 'このシグニをバニッシュしていた') return 'この効果でこのシグニをバニッシュしていた';
-      return `この方法でカードを${numJa(c.value)}枚${c.omitGteJa ? '' : '以上'}${c.verbJa ?? '処理した'}`;
+      return `この方法で${c.arrivedOnly ? '実際に移った' : ''}カードを${numJa(c.value)}枚${c.omitGteJa ? '' : '以上'}${c.verbJa ?? '処理した'}`;
     }
     case 'LAST_PROCESSED_SIGNI_LEVEL_PARITY_DIFFERS_FROM_DECLARED':
       return 'この方法で公開されたシグニのレベルが宣言と異なる';
@@ -2016,7 +2016,7 @@ function actionJa(a?: Action, effectType?: string): string {
         ? `このターン、次にあなたが${a.damageSource === 'lrig' ? 'ルリグ' : 'シグニ'}によってダメージを受ける場合、代わりにダメージを受けない`
         : `このターン、次の${a.count ?? 1}回のダメージを受けない`;
     case 'REPLACE_NEXT_DAMAGE_WITH_MILL':
-      return `このターン、次にあなたが${a.damageSource ? (a.damageSource === 'lrig' ? 'ルリグ' : 'シグニ') + 'によって' : ''}ダメージを受ける場合、代わりにあなたのデッキの上からカードを${a.millCount}枚トラッシュに置く`;
+      return `このターン、${a.nextPair ? '次とその次のうち1回、' : '次に'}あなたが${a.damageSource ? (a.damageSource === 'lrig' ? 'ルリグ' : 'シグニ') + 'によって' : ''}ダメージを受ける場合、代わりにあなたのデッキの上からカードを${a.millCount}枚トラッシュに置く`;
     case 'LIFE_CRASH_REPLACE': {
       const src = a.damageSource ? `対戦相手の${a.damageSource === 'lrig' ? 'ルリグ' : 'シグニ'}${a.byAttack ? 'のアタック' : ''}によって` : '';
       // ⚠語尾は活用が変わる（「置く」/「置いてもよい」・「クラッシュする」/「クラッシュしてもよい」）＝
@@ -2040,7 +2040,7 @@ function actionJa(a?: Action, effectType?: string): string {
         ? `あなたのライフクロスが${src}クラッシュされる場合` : `あなたが${src}ダメージを受ける場合`;
       // 🆕2026-12-21＝`perCard`＝「ライフクロス**１枚が**クラッシュされる場合」＝1枚ずつ置き換える。
       const triggerPC = a.perCard && a.onCrash ? trigger.replace('ライフクロスが', 'ライフクロス１枚が') : trigger;
-      return `このターン、${a.once ? '次に' : ''}${triggerPC}、代わりに${what}`;
+      return `このターン、${a.nextPair ? '次とその次のうち1回、' : a.once ? '次に' : ''}${triggerPC}、代わりに${what}`;
     }
     case 'EXILE':
       if (a.target?.type === 'HAND_CARD' && a.target?.count !== 'ALL') {
@@ -4991,6 +4991,7 @@ function actionJa(a?: Action, effectType?: string): string {
       };
       // 🆕§5.3 `O-555`(a)＝`fromLrigDamage`＝「対戦相手のルリグからのダメージによって」だけ。
       if (preventDmgMap[a.id] && a.fromLrigDamage) return preventDmgMap[a.id].replace('あなたはゲームに敗北しない', 'あなたは対戦相手のルリグからのダメージによってゲームに敗北しない');
+      if (preventDmgMap[a.id] && a.fromSigniLevelLte !== undefined) return preventDmgMap[a.id].replace('あなたはゲームに敗北しない', `あなたは対戦相手のレベル${a.fromSigniLevelLte}以下のシグニからのダメージによってゲームに敗北しない`);
       if (preventDmgMap[a.id]) return preventDmgMap[a.id];
       // 保護系STUB（対戦相手の効果によって〜されない・engine実装済み）の原文意味文。条件/duration は周辺の activeCondition 側で描画。
       if (a.id === 'PREVENT_NON_FIELD_MOVE_BY_OPP' || a.id === 'PREVENT_ZONE_MOVE_BY_OPP') {
@@ -7022,7 +7023,7 @@ function effJa(e: Eff): string {
     // 🆕§5.3 `O-374`＝「あなたのライフクロスが**０枚**になったとき」（`PR-K038-E2`）。JSON は `triggerCondition.lifeCountReached` を
     //   持っているのに timingJa に訳が無く、逆翻訳に**生の英語 ID と空の条件**が出ていた（枚数が原文照合から消える）。
     if (t === 'ON_LIFE_CLOTH_MOVED' && typeof e.triggerCondition?.lifeCountReached === 'number') {
-      s = `あなたのライフクロスが${e.triggerCondition.lifeCountReached}枚になったとき`;
+      s = `${e.triggerCondition.lifeMovedOwner === 'opponent' ? '対戦相手' : 'あなた'}のライフクロスが${e.triggerCondition.lifeCountReached}枚になったとき`;
     } else if (t === 'ON_LIFE_CLOTH_MOVED') {
       // 🆕2026-12-13（§5.8 レベル4・`WXK08-028-E1`）＝条件の無い形は生の ID が出ていた。
       s = 'あなたのライフクロスが他の領域に移動したとき';

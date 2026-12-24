@@ -215,7 +215,7 @@ export function CutinModal(p: CutinModalProps) {
                             const energyPart = isHandDiscard ? '手札から自分を捨てる' : costStr || '';
                             const costLabel = [exceedPart, ...cutinExtraCostParts(candidate), energyPart].filter(Boolean).join('・') || 'なし';
                             return (
-                              <button key={candidate.instanceId}
+                              <button key={`${candidate.instanceId}-${candidate.effect.effectId}`}
                                 onClick={() => { if (canAfford) { setPendingCutinCard(candidate); setSelectedCutinCost(new Set()); setSelectedCutinExceed(new Set()); setSelectedCutinUnderTrash(new Set()); setCutinBetAmount(0); setIsEncore(false); } }}
                                 disabled={loading || !canAfford}
                                 style={{ display: 'flex', alignItems: 'center', gap: 10,
@@ -226,6 +226,7 @@ export function CutinModal(p: CutinModalProps) {
                                 <CardThumb card={candidate.card} style={{ ...CARD_SIZE.list, borderRadius: 4, flexShrink: 0 }} />
                                 <div>
                                   <p style={{ color: C.text, fontSize: 13, fontWeight: 'bold', margin: '0 0 2px' }}>{candidate.card.CardName}</p>
+                                  {candidate.choiceLabel && <p style={{ color: C.text, fontSize: 11, margin: '0 0 2px' }}>{candidate.choiceLabel}</p>}
                                   <p style={{ color: C.textDim, fontSize: 11, margin: '0 0 2px' }}>コスト: {costLabel}</p>
                                   {(betSpecCand.variable || betSpecCand.options.length > 0) && (
                                     <p style={{ color: C.coin, fontSize: 10, margin: '0 0 2px' }}>

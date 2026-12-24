@@ -23,7 +23,7 @@ import {detectLeftFieldSigni, detectLeftFieldSigniToTrash, countCharmsToTrash} f
 import {hasApplicableLancer, hasBanishResist, underSigniPrintedPowers} from '../../../utils/keywords';
 import {acceCardsAt, cloneAcceSlots} from '../../../utils/acce';
 import { type DamageSourceContext } from '../damagePrevention';
-import { consumeLifeCrashReplaceDecision } from '../lifeCrashReplace';
+import { consumeLifeCrashReplaceDecision, expireMissedNextReplacements } from '../lifeCrashReplace';
 import {selectMandatoryAttackerBanishSubstitute} from '../attackerBanishSubstitute';
 
 
@@ -171,13 +171,13 @@ export async function resolvePendingSigniBattleFor(
     //   🔴**読んだら即消す**＝置換が成立しなかった経路（防止・バリア・ライフ0）でも消える形にしておかないと、
     //     次のアタックのダメージまで同じ決定で置換される。以降の `state` は決定を落とした後のもの。
     const replaceDecision = replaceDecisionArg ?? stateIn.life_crash_replace_choice;
-    const state = consumeLifeCrashReplaceDecision(stateIn);
+    let state = consumeLifeCrashReplaceDecision(stateIn);
     // 🆕2026-11-28（§5.3 `O-548`・`WX26-P2-058-E1`）＝「相手のライフ0なら、このシグニのダメージは置き換えられない」＝
     //   防止・バリア・置換をすべて飛ばして下の「ライフなし」へ（⚠「敗北しない」は置換ではないので呼び出し側で残る）。
     if (state.life_cloth.length === 0
       && isDamageUnreplaceable(crashSourceCardNum, victim.opponent, state, effectsMap, battleCardMap)) {
       appendBattleLogs([`${cardOf(battleCardMap, crashSourceCardNum ?? '')?.CardName ?? ''}のダメージは置き換えられない`]);
-      return { newState: state, crashed: null };
+      return { newState: expireMissedNextReplacements(state, { damageSource: damageSource?.type }), crashed: null };
     }
     // §5.3 O-66: ライフクラッシュ防止／回数制限（**シグニアタックのダメージ**＝cause:'damage'）。
     // ⚠**回数無制限の防御なので、消費型（バリア／prevent_next_damage／置換ミル）より先に判定する**
@@ -227,6 +227,11 @@ export async function resolvePendingSigniBattleFor(
       return { newState: defended.state, crashed: null, prevented: true, ...(defended.crashOpponent ? { crashOpponentInstead: defended.crashOpponent } : {}),
         ...(defended.replacedCards ? { replacedCards: defended.replacedCards } : {}) };
     }
+    // 🆕2026-12-24（RULES `R-143`）＝置き換えられずに通った＝「次に〜代わりに」はこの1回で終わる。
+    if (!opts.crashOnly && !opts.skipDefense) {
+      state = expireMissedNextReplacements(state, { damageSource: damageSource?.type,
+        ...(notDamageCrash ? { notDamage: true } : {}), ...(byLancerDamage ? { byEffect: true } : {}) });
+    }
     if (state.life_cloth.length === 0) return { newState: state, crashed: null };
     const crashed = state.life_cloth[state.life_cloth.length - 1];
     return {
@@ -240,6 +245,7 @@ export async function resolvePendingSigniBattleFor(
         crash_source_card_num: crashSourceCardNum,
         // §5.3 O-120: 原因は**発生源と必ず同じ地点で**書く（片方だけだと前のクラッシュの原因が残る）。
         crash_cause: crashCause,
+        life_before_battle_crash: state.life_before_battle_crash ?? state.life_cloth.length,
         // 🆕§5.3 `O-160`（2026-09-02）＝**ここはアタックのダメージ経路**なので発生印を立てる。
         //   🔴効果によるライフクラッシュ（`execLifeCrash`）では立てない＝あれはダメージではない。
         //   読み手はクラッシュ解決 funnel 1箇所（読んだら消す）。
@@ -992,7 +998,8 @@ export async function resolvePendingSigniBattleFor(
               newOpState = afterCrash;
             } else if (!crashed) {
               if (isSLancer) {
-              if (isDefeatPrevented(newOpState, 'signi')) {
+              newOpState = afterCrash;
+              if (isDefeatPrevented(newOpState, 'signi', parseInt(battleCardMap.get(myTopNum)?.Level ?? '', 10) || undefined)) {
                 appendBattleLogs([`Sランサー：ライフなし → 敗北無効`]);
               } else {
                 // Sランサー：ライフなし → ダメージ → 相手の敗北
@@ -1301,7 +1308,8 @@ export async function resolvePendingSigniBattleFor(
           appendBattleLogs([`${myCardName}がアタック：ダメージ無効`]);
           newOpState = afterFirst;
         } else if (!firstCrashed) {
-          if (isDefeatPrevented(newOpState, 'signi')) {
+          newOpState = afterFirst;
+          if (isDefeatPrevented(newOpState, 'signi', attackSource.level)) {
             appendBattleLogs([`${myCardName}がアタック：ライフなし → 敗北無効`]);
           } else {
             // ライフなし → 相手の敗北

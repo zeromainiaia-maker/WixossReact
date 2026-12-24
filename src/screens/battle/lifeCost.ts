@@ -37,6 +37,7 @@ export function payLifeOnPlayCost(
     crash_source_card_num: crashed.length > 0 ? undefined : state.crash_source_card_num,
     // §5.3 O-120: コスト支払いのクラッシュに原因キーワードは無い（発生源と同じ地点で消す）。
     crash_cause: crashed.length > 0 ? undefined : state.crash_cause,
+    ...(crashed.length > 0 ? { life_before_battle_crash: state.life_cloth.length } : {}),
     pending_crashed_cards: pending.length > 0
       ? [...(state.pending_crashed_cards ?? []), ...pending]
       : state.pending_crashed_cards,

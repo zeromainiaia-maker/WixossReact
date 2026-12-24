@@ -19,7 +19,7 @@ import {
   matchesFilter,
   resolveHandCardPick, handCardPickLabel,
   fieldCandidatesByOwner, energyCandidatesForOwner, movableTrashCandidates, oppZoneMoveBlocked,
-  signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard, removeAllFieldSigni, lrigZoneTops,
+  signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonSigniCard, lrigZoneTops,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
 } from './execUtils';
 import { withNonAbilityKeywords } from './abilityStamps';
@@ -5972,64 +5972,26 @@ export function execStubPart3(
     return done(addLog({ ...ctx, ownerState: nextOwner }, 'PR-Di035：次のアタックフェイズ開始時に色別効果を評価'));
   }
 
-  // PRDI035_APPLY_PARADISE: PR-Di035 OPEN DREAM LAND! 色分岐（APS時評価）。
-  // 場の＜プリパラ＞シグニが、ある色を共通して持ちレベルが3種類以上ある場合、その色の効果を行う。
+  // PRDI035_APPLY_PARADISE: PR-Di035 OPEN DREAM LAND! 色分岐（アタックフェイズ開始時に評価）。
+  // 場の＜プリパラ＞のシグニが3体、共通する色を持ちレベルが異なるなら、その色の効果を行う。
+  // 🔴2026-12-24＝各色の処理は**普通のアクションに任せる**（旧＝ここで盤面を直接書き換えており、エナ送りの保護・
+  //   「カードを引けない」・デッキの保護などが効かなかった）。
   if (stub.id === 'PRDI035_APPLY_PARADISE') {
-    const signiTopsPDL = ctx.ownerState.field.signi
-      .map(s => s?.at(-1)).filter((n): n is string => !!n);
-    const paraPDL = signiTopsPDL.filter(n => (ctx.cardMap.get(n)?.CardClass ?? '').includes('プリパラ'));
-    let ownPDL: PlayerState = { ...ctx.ownerState, pending_pridi035_paradise: false };
-    let othPDL: PlayerState = { ...ctx.otherState, field: { ...ctx.otherState.field } };
-    const logsPDL: string[] = [];
-    // 青の「相手は手札を3枚捨てる」は相手自身が選ぶため、即時効果適用後にインタラクションとして発行する
-    let blueTrashAct: EffectAction | null = null;
-    const qualifies = (col: string) => {
-      const m = paraPDL.filter(n => (ctx.cardMap.get(n)?.Color ?? '').includes(col));
-      return m.length >= 3 && new Set(m.map(n => ctx.cardMap.get(n)?.Level)).size >= 3;
+    const qualifies = (color: string): boolean => {
+      const signi = fieldCandidates(ctx.ownerState, { cardType: 'シグニ', story: 'プリパラ', color } as import('../types/effects').TargetFilter, ctx.cardMap,
+        ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors);
+      return signi.length >= 3 && new Set(signi.map(n => cardOf(ctx.cardMap, n)?.Level)).size >= 3;
     };
-
-    if (qualifies('白')) {
-      let fz = addBarrierTokens(ownPDL.field.free_zone, SIGNI_BARRIER_CARD, 1, ctx.otherState);
-      fz = addBarrierTokens(fz, LRIG_BARRIER_CARD, 1, ctx.otherState);
-      ownPDL = { ...ownPDL, field: { ...ownPDL.field, free_zone: fz } };
-      logsPDL.push('白：シグニバリア+ルリグバリア');
-    }
-    if (qualifies('赤') && othPDL.life_cloth.length > 0 && !oppZoneMoveBlocked('life', 'opponent', ctx, 'trash')) {
-      const crashedPDL = othPDL.life_cloth[othPDL.life_cloth.length - 1];
-      othPDL = { ...othPDL, life_cloth: othPDL.life_cloth.slice(0, -1), trash: [...othPDL.trash, crashedPDL] };
-      logsPDL.push('赤：相手ライフ1枚をトラッシュ');
-    }
-    if (qualifies('青')) {
-      const drawnPDL = ownPDL.deck.slice(0, 3);
-      ownPDL = { ...ownPDL, deck: ownPDL.deck.slice(3), hand: [...ownPDL.hand, ...drawnPDL] };
-      // 相手手札捨ては相手が選ぶ。即時には適用せず TRASH アクションを後段で発行（手札がN枚未満なら全部）
-      const blueCountPDL = Math.min(3, othPDL.hand.length);
-      if (blueCountPDL > 0) {
-        blueTrashAct = { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: blueCountPDL } } as EffectAction;
-      }
-      logsPDL.push(`青：${drawnPDL.length}枚ドロー・相手が手札${blueCountPDL}枚を選んで捨てる`);
-    }
-    if (qualifies('緑')) {
-      // 🆕2026-10-24＝1体ずつ場から離す（シグニ本体だけがエナへ・下のカードや付いていたカードはルールどおり＝`removeAllFieldSigni`）。
-      //   旧＝ゾーンを直接空にして下のカードまでエナへ置き、【チャーム】【アクセ】【ソウル】はゾーンに残っていた。
-      const leftPDL = removeAllFieldSigni(othPDL);
-      const movedPDL = leftPDL.tops;
-      othPDL = { ...leftPDL.state, energy: [...leftPDL.state.energy, ...movedPDL] };
-      logsPDL.push(`緑：相手シグニ${movedPDL.length}枚をエナゾーンへ`);
-    }
-    if (qualifies('黒')) {
-      const milledPDL = othPDL.deck.slice(0, 20);
-      othPDL = { ...othPDL, deck: othPDL.deck.slice(milledPDL.length), trash: [...othPDL.trash, ...milledPDL] };
-      logsPDL.push(`黒：相手デッキ${milledPDL.length}枚トラッシュ`);
-    }
-    if (logsPDL.length === 0) logsPDL.push('条件未達（共通色のプリパラ3体・レベル3種類なし）');
-
-    const ctxPDL2: ExecCtx = { ...ctx, ownerState: ownPDL, otherState: othPDL };
-    // 青成立時は相手に手札選択の捨てインタラクションを発行（他の即時効果は適用済み）
-    if (blueTrashAct) {
-      return exec(blueTrashAct, addLog(ctxPDL2, `PR-Di035 ${logsPDL.join(' / ')}`));
-    }
-    return done(addLog(ctxPDL2, `PR-Di035 ${logsPDL.join(' / ')}`));
+    const steps: EffectAction[] = [];
+    if (qualifies('白')) steps.push({ type: 'STUB', id: 'GAIN_SIGNI_BARRIER' } as StubAction, { type: 'STUB', id: 'GAIN_LRIG_BARRIER' } as StubAction);
+    if (qualifies('赤')) steps.push({ type: 'LIFE_CRASH', owner: 'opponent', count: 1, triggerBurst: false } as EffectAction);
+    if (qualifies('青')) steps.push({ type: 'DRAW', owner: 'self', count: 3 } as EffectAction,
+      { type: 'TRASH', target: { type: 'HAND_CARD', owner: 'opponent', count: 3 } } as EffectAction);
+    if (qualifies('緑')) steps.push({ type: 'SEND_TO_ENERGY', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL' } } as EffectAction);
+    if (qualifies('黒')) steps.push({ type: 'TRASH', target: { type: 'DECK_CARD', owner: 'opponent', count: 20 } } as EffectAction);
+    const cleared: ExecCtx = { ...ctx, ownerState: { ...ctx.ownerState, pending_pridi035_paradise: false } };
+    if (steps.length === 0) return done(addLog(cleared, '《OPEN　DREAM　LAND!》：条件を満たしていない'));
+    return exec({ type: 'SEQUENCE', steps } as EffectAction, cleared);
   }
 
   // EXILE_SELF_AFTER_USE: 使用後の既定配置を excluded に置換する。

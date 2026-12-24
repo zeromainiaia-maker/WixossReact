@@ -1083,6 +1083,8 @@ export interface PlayerState {
   prevent_lrig_damage?: boolean;
   // このターン、敗北しない（`'lrig'`＝対戦相手のルリグからのダメージによってだけ）。判定は `engine/defeatPrevention.ts`。
   prevent_defeat?: boolean | 'lrig';
+  /** 🆕2026-12-24＝このターン、対戦相手の**レベルN以下のシグニからのダメージによって**敗北しない（`WX25-P3-049`②）。 */
+  prevent_defeat_signi_level_lte?: number;
   /** 次の対戦相手のターン終了時まで、敗北しない（§5.3 `O-555`(a)・`clearUntilOppTurnEffects` が消す）。 */
   prevent_defeat_until_opp_turn?: boolean | 'lrig';
   /**
@@ -1538,6 +1540,12 @@ export interface PlayerState {
    *   保険で turn-scoped レジストリにも登録してある。
    */
   damaged_just?: boolean;
+  /**
+   * 🆕2026-12-24（`WX25-P2-009`・`PR-K038`・`WXK08-028`）＝**効果の解決ではない所**（アタックのダメージ・ランサー等のクラッシュ・コストのクラッシュ）で
+   * ライフクロスが割れる**直前の枚数**。「ライフクロスが他の領域に移動したとき／０枚になったとき」は効果解決の盤面差分で集めるので、
+   * この経路の分はクラッシュ解決 funnel（`performLifeBurstResponse`）がこの印を読んで集め、読んだら消す。
+   */
+  life_before_battle_crash?: number;
   /**
    * 🆕2026-12-21（PLAN `O-598`・RULES `R-93`）＝**ダメージは受けたがライフクロスはクラッシュされなかった**（「ライフクロスはクラッシュされない」で防いだ）。
    * 「ダメージ → クラッシュ」の順なので、クラッシュが防がれても「ダメージを受けたとき」は誘発する。
@@ -2375,6 +2383,8 @@ export interface LifeCrashReplacement {
   damageSource?: 'lrig' | 'signi';
   /** 「シグニの**アタック**によって」限定＝効果によるクラッシュには乗らない。 */
   byAttack?: boolean;
+  /** 🆕2026-12-24＝「**次とその次に**」の2件のうちの1件＝置き換えられずに受けたダメージ1回で1件だけ終わる（`expireMissedNextReplacements`）。 */
+  nextPair?: boolean;
   /** 「**次に**」＝1回限り。未指定＝そのターン中は何度でも成立する（【常】付与型）。 */
   once?: boolean;
   /** 🆕2026-10-01＝宣言したカード（表示だけ＝被害側への問いに「どのカードの効果か」を出す）。 */

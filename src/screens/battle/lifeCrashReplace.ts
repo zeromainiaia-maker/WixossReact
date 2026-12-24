@@ -396,6 +396,37 @@ export function pickLifeCrashReplacement(
  */
 export { consumeLifeCrashReplaceDecision } from './turnScopedState';
 
+/**
+ * 🆕2026-12-24（RULES `R-143`・公式FAQ `WX24-P1-010`／`WX26-P1-010`／`WX26-P1-006`）＝
+ * **「次にダメージを受ける場合、代わりに〜」は、置き換えられずにダメージを受けたときもその1回で終わる**
+ * （デッキ2枚以下・手札0枚。旧＝残り続け、あとのダメージを置き換えていた）。
+ *
+ * 呼ぶのは**ダメージ／クラッシュが実際に通った地点**だけ（バリアなどで受けなかったときは呼ばない）。
+ * - 当てはまる条件（発生源・アタック・クラッシュ）が合わない宣言は「次」がまだ来ていない＝残す。
+ * - 「〜してもよい」（`optional`＝`WX26-P1-008`）は残す（断った／払えなかったあとの扱いを原文・FAQ が決めていない）。
+ * - 「次とその次」（`nextPair`）の2件は、1回のダメージで1件だけ終わる。
+ */
+export function expireMissedNextReplacements(state: PlayerState, ctx: LifeCrashReplaceContext): PlayerState {
+  const declared = state.life_crash_replacements;
+  if (!declared?.length) return state;
+  const pairDone = new Set<string>();
+  const kept = declared.filter(r => {
+    if (!r.once || r.optional) return true;
+    if (ctx.notDamage && !r.onCrash) return true;
+    if (r.onCrash && state.life_cloth.length === 0) return true;
+    if (r.damageSource && r.damageSource !== ctx.damageSource) return true;
+    if (r.byAttack && (ctx.damageSource === undefined || ctx.byEffect)) return true;
+    if (r.nextPair) {
+      const key = r.sourceCardNum ?? '';
+      if (pairDone.has(key)) return true;
+      pairDone.add(key);
+    }
+    return false;
+  });
+  if (kept.length === declared.length) return state;
+  return { ...state, life_crash_replacements: kept.length > 0 ? kept : undefined };
+}
+
 /** 使った置換を state から消費する（`once` でないものはそのまま残る＝ターン中は何度でも）。 */
 export function consumeLifeCrashReplacement(state: PlayerState, index: number): PlayerState {
   const all = lifeCrashReplacements(state);

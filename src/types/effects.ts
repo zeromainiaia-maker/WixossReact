@@ -207,7 +207,11 @@ export interface Variable {
 /**
  * 🆕`per`（2026-12-15・`PR-Di098-E2`「この方法で捨てたカード**３枚につき**シグニ１体」）＝参照値を N で割って切り捨てる。
  */
-export type NumberOrRef = number | { $ref: string; filter?: TargetFilter; times?: number; per?: number };
+/**
+ * 🆕`arrivedOnly`（2026-12-24・公式FAQ `WX26-P1-005`）＝`last_processed_count` で**実際にその領域へ移ったカードだけ**を数える
+ *   （除外されたクラフト・ルリグデッキに戻ったレゾナは数えない）。`execSequence` が場のシグニを動かした直後の参照へ刻む。
+ */
+export type NumberOrRef = number | { $ref: string; filter?: TargetFilter; times?: number; per?: number; arrivedOnly?: boolean };
 
 export interface CountFromZone {
   /**
@@ -792,7 +796,7 @@ export type Condition =
   | { type: 'REFRESH_COUNT_THIS_TURN'; owner: Owner; operator: CompareOp; value: number }                  // このターンにいずれかのプレイヤーがリフレッシュしていた場合
   | { type: 'BEAT_CONDITION'; condText: string } // 《ビートアイコン》[条件]
   | { type: 'COND_STUB'; raw: string }
-  | { type: 'LAST_PROCESSED_COUNT_GTE'; value: number; verbJa?: string; negate?: boolean; omitGteJa?: boolean } // この方法で直前に処理したカード枚数がN以上。negate=true は「N枚処理しなかった」＝N未満（否定3件）。verbJa/omitGteJa は decompiler 表示専用
+  | { type: 'LAST_PROCESSED_COUNT_GTE'; value: number; arrivedOnly?: boolean; verbJa?: string; negate?: boolean; omitGteJa?: boolean } // この方法で直前に処理したカード枚数がN以上。negate=true は「N枚処理しなかった」＝N未満（否定3件）。verbJa/omitGteJa は decompiler 表示専用
   | { type: 'LAST_PROCESSED_SIGNI_LEVEL_PARITY_DIFFERS_FROM_DECLARED' } // 公開されたシグニがあり、そのレベル偶奇が declared_number(偶=0/奇=1) と異なる
   | { type: 'LAST_PROCESSED_LEVEL_SUM'; operator: CompareOp; value: number; source?: 'last_processed' | 'stored_targets' }   // lastProcessedCards（source:'stored_targets' は明示退避した対象）のシグニレベル合計とNの比較
   | { type: 'TRASHED_DISTINCT_LEVELS_GTE'; count: number; allSigniDistinct?: boolean; allSameLevel?: boolean }   // 相異なるレベルがcount種以上。allSigniDistinct は処理した全シグニのレベルが相異なる（WXK09-100）、allSameLevel はシグニ1枚以上かつ全て同レベル
@@ -2487,6 +2491,9 @@ export interface PlaceUnderSourceSigniAction {
 export interface NegateAttackAction {
   type: 'NEGATE_ATTACK';
   target: EffectTarget;
+  /** 🆕2026-12-24＝支払いの前に宣言した対象（`STORE_LAST_PROCESSED_TARGETS`／焼き込み済み）。 */
+  targetsStored?: boolean;
+  fixedCardNums?: string[];
   // escapeDiscard: アタック側が手札をN枚捨てれば無効化を回避できる（「対戦相手が手札をN枚捨てないかぎり無効」。G154 BURST）
   escapeDiscard?: number;
   // 🆕2026-12-21 everyAttack: 「このターン、それがアタックしたとき」（「次に」が無い）＝このターンの**毎回**のアタックを無効にする。
@@ -5533,6 +5540,8 @@ export interface StubAction {
   discardLabel?: string;
   /** 🆕§5.3 `O-555`(a)＝`PREVENT_DEFEAT_*` を「対戦相手の**ルリグからのダメージによって**」だけに限る（`engine/defeatPrevention.ts`）。 */
   fromLrigDamage?: boolean;
+  /** 🆕2026-12-24＝`PREVENT_DEFEAT_THIS_TURN` を「対戦相手の**レベルN以下のシグニからのダメージによって**」だけに限る（`WX25-P3-049`②）。 */
+  fromSigniLevelLte?: number;
   /** 🆕2026-10-21＝`PLACE_LRIG_FROM_DECK_ON_TOP` の置けるルリグのタイプ（「ルリグデッキから＜イオナ＞１枚をこのルリグの上に置く」の＜イオナ＞）。 */
   placeLrigClass?: string;
   /** 🆕`OPP_SIGNI_TO_DECK_AND_SHUFFLE` で「対戦相手の**すべての**シグニ」（選ばせない・2026-10-03 `WX26-P1-051-E1`）。 */
@@ -7897,6 +7906,8 @@ export interface LifeCrashReplaceAction {
    */
   replaceKind: 'mill' | 'crash_opponent' | 'pay_cost';
   count: number;
+  /** 🆕2026-12-24＝「**次とその次に**」の2件のうちの1件（`LifeCrashReplacement.nextPair`）。 */
+  nextPair?: boolean;
   /** 🆕`replaceKind:'pay_cost'` の支払い方（**原文の並び順**）。 */
   payOptions?: import('../types').LifeCrashReplacement['payOptions'];
   /** 「対戦相手の**シグニ**によって」等の限定。 */
@@ -7917,6 +7928,8 @@ export interface ReplaceNextDamageWithMillAction {
   type: 'REPLACE_NEXT_DAMAGE_WITH_MILL';
   millCount: number;
   damageSource?: 'lrig' | 'signi'; // 逆翻訳の忠実化用（engine はダメージ源を区別しない近似・PREVENT_NEXT_DAMAGE と同様）
+  /** 🆕2026-12-24＝「**次とその次に**」の2件のうちの1件（`LifeCrashReplacement.nextPair`）。 */
+  nextPair?: boolean;
 }
 
 export interface TakeFromUnderSigniAction {

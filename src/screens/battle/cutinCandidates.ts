@@ -145,8 +145,14 @@ export function collectCutinCandidates(p: CutinCandidateInput): CutinCandidate[]
             card, instanceId, source: 'lrig_deck', ...borrowMark(instanceId),
             effect: { ...eff, effectId: `${eff.effectId}-cutin-counter`, action: counterChoice.action },
             additionalColorlessCost: pendingSpellCostTotal,
-            countersSpell: true,
+            countersSpell: true, choiceLabel: counterChoice.label,
           });
+          // 🆕2026-12-24（アーツの照合）＝①「シグニ１体をダウンする」もスペルカットインで選べる（旧＝②しか出していなかった）。スペルは打ち消さない。
+          for (const c of eff.action.choices) {
+            if (c === counterChoice) continue;
+            result.push({ kind: 'effect', card, instanceId, source: 'lrig_deck', ...borrowMark(instanceId),
+              effect: { ...eff, effectId: `${eff.effectId}-cutin-${c.choiceId}`, action: c.action }, countersSpell: false, choiceLabel: c.label });
+          }
         }
         return;
       }

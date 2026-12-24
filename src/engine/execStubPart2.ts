@@ -37,7 +37,7 @@ import { consumeDeclaredGuardRestrictLevel } from '../screens/battle/turnScopedS
 import { effectiveLrigClass, meetsRestriction } from '../screens/battle/growLogic';
 import { applyCostScalingTerms, costScalingOf } from '../screens/battle/costs';
 // 🆕§5.3 `O-350`＝`USE_OWN_LRIG_ABILITY_FREE` の候補に**付与されたエクシード能力**を含めるための funnel。
-import { collectGrantedLrigEffects } from '../screens/battle/lrigActivateGate';
+import { collectGrantedLrigEffects, isPlayerGrantedEffect } from '../screens/battle/lrigActivateGate';
 import { withNonAbilityKeywords } from './abilityStamps';
 import { withGrantedEffect } from './grantedStore';
 import { calcActiveCostMods, collectIncreaseActCost, gainedStub, lrigActCostIncreaseOf } from './effectEngine';
@@ -4223,6 +4223,7 @@ export function execStubPart2(
     if (centerLrigUOLA && ctx.effectsMap) {
       for (const e of collectGrantedLrigEffects(
         ctx.ownerState, ctx.otherState, ctx.isOwnerTurn ?? true, ctx.effectsMap, ctx.cardMap)) {
+        if (isPlayerGrantedEffect(ctx.ownerState, e)) continue;   // プレイヤーが得た能力は「ルリグの能力」ではない
         pushCandUOLA(centerLrigUOLA, e);
       }
     }

@@ -3130,7 +3130,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
           await persist.commit(reduceBattle(bs, {
             type: 'WRITE_STATE', myKey: stateKey, myState: newMyState,
             opp: { key: opKey, state: { ...op, life_cloth: op.life_cloth.slice(0, -1),
-              crash_source_card_num: my.field.signi[attackZone]?.at(-1), crash_cause: undefined, field: { ...op.field, check: crashed } } },
+              crash_source_card_num: my.field.signi[attackZone]?.at(-1), crash_cause: undefined, life_before_battle_crash: op.life_cloth.length, field: { ...op.field, check: crashed } } },
           }));
           appendBattleLogs([`シグニアタック：ライフクロスをクラッシュ`]);
         } else {

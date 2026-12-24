@@ -1350,6 +1350,17 @@ export function collectLrigGrowTriggers(
         });
       }
     }
+    // 🆕2026-12-24（`WX24-P4-036`）＝プレイヤー・ルリグが**得た**【自】「あなたのセンタールリグがグロウしたとき」。
+    for (const { cardNum, effect } of grantedStoreWatchers(watcherState, 'ON_LRIG_GROW', watcherIsGrower ? ['any_ally', 'any'] : ['any_opp', 'any'])) {
+      const to = effect.triggerCondition?.turnOwner;
+      if ((to === 'self' && !watcherIsTurn) || (to === 'opponent' && watcherIsTurn)) continue;
+      if (effect.condition && !evalUseCondition(effect.condition, watcherState, otherState, ctx.cardMap, cardNum, ctx.turnPhase, ctx.effectivePowers)) continue;
+      if (!limitOk(effect)) continue;
+      entries.push({
+        id: ctx.genId(), playerId: watcherId, cardNum, effectId: effect.effectId,
+        label: '得た【自】効果（グロウ時）', effect,
+      });
+    }
   }
   return { entries, usedHostIds, usedGuestIds };
 }
@@ -4217,10 +4228,12 @@ export function collectLifeClothMovedTriggers(
   movedByOwner: { ownerId: string; moved: { cardNum: string; to: 'trash' | 'hand' | 'energy' | 'deck' | 'other' }[]; beforeCount: number; afterCount: number }[],
   hostState: PlayerState,
   guestState: PlayerState,
-): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } {
+): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[]; usedGameHostIds: string[]; usedGameGuestIds: string[] } {
   const entries: StackEntry[] = [];
   const usedHostIds: string[] = [];
   const usedGuestIds: string[] = [];
+  const usedGameHostIds: string[] = [];
+  const usedGameGuestIds: string[] = [];
   for (const watcherIsHost of [true, false]) {
     const watcherId = watcherIsHost ? ctx.hostId : ctx.guestId;
     const watcherState = watcherIsHost ? hostState : guestState;
@@ -4260,8 +4273,31 @@ export function collectLifeClothMovedTriggers(
         }
       }
     }
+    // 🆕2026-12-24（`WX25-P2-009`）＝プレイヤーがゲーム中に得た【自】。《ゲーム１回》は `game_actions_done` を見る
+    //   （書き込みは呼び出し側＝`usedGame*Ids`）。
+    const usedGame = watcherIsHost ? usedGameHostIds : usedGameGuestIds;
+    for (const eff of watcherState.game_granted_auto_effects ?? []) {
+      if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_LIFE_CLOTH_MOVED')) continue;
+      if (eff.condition && !evalUseCondition(eff.condition, watcherState, otherState, ctx.cardMap, eff.effectId, ctx.turnPhase, ctx.effectivePowers)) continue;
+      for (const event of movedByOwner) {
+        const owner = event.ownerId === watcherId ? 'self' : 'opponent';
+        const wantedOwner = eff.triggerCondition?.lifeMovedOwner ?? 'self';
+        if (wantedOwner !== 'any' && wantedOwner !== owner) continue;
+        const reached = eff.triggerCondition?.lifeCountReached;
+        if (reached !== undefined && !(event.beforeCount !== reached && event.afterCount === reached)) continue;
+        if (event.moved.length === 0) continue;
+        if (eff.usageLimit === 'once_per_game') {
+          if (usedCount(watcherState.game_actions_done, eff) + usedCount(usedGame, eff) > 0) continue;
+          usedGame.push(usageIdOf(eff));
+        } else if (!limitOk(eff)) continue;
+        entries.push({
+          id: ctx.genId(), playerId: watcherId, cardNum: eff.effectId, effectId: eff.effectId,
+          label: 'ゲーム中に得た【自】効果（ライフクロス移動時）', effect: eff, triggeringCardNum: event.moved[0].cardNum,
+        });
+      }
+    }
   }
-  return { entries, usedHostIds, usedGuestIds };
+  return { entries, usedHostIds, usedGuestIds, usedGameHostIds, usedGameGuestIds };
 }
 
 /**

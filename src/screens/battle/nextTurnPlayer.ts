@@ -29,6 +29,7 @@ export const THIS_TURN_ONLY_FIELDS = [
   'suppress_life_burst_once_source',
   'prevent_lrig_damage',
   'prevent_defeat',
+  'prevent_defeat_signi_level_lte',
   'hand_signi_guard_enabled',
   'prevent_opp_guard',
   'card_class_overrides',

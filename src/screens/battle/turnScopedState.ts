@@ -244,6 +244,7 @@ const IRREGULAR_TURN_SCOPED_STATE = {
   // ダメージ（アタックによるライフクラッシュ）の発生印（§5.3 O-160）＝クラッシュ解決 funnel が読んで消す。
   //   残すと以後のクラッシュのたびに「対戦相手がダメージを受けたとき」が誤発火する。
   damaged_just: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'attack damage marker read by the crash-resolution funnel; expired here as a safety net' },
+  life_before_battle_crash: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'life count before a battle/cost crash; read by the crash-resolution funnel to collect life-moved triggers' },
   damaged_no_crash: { boundaries: ['turn-end', 'consume'], reset: undefined, reason: 'effect damage whose crash was prevented; read by the central board diff, expired here as a safety net' },
   // 強制アタック active は現在ターンだけ。次ターン分は must_attack_signi_next_turn に予約する。
   must_attack_signi: { boundaries: ['turn-end'], reset: undefined, reason: 'active forced-signi-attack flag; next-turn value is reserved separately' },
@@ -558,6 +559,7 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     suppress_life_burst_once_source: undefined,
     prevent_lrig_damage: undefined,
     prevent_defeat: undefined,
+    prevent_defeat_signi_level_lte: undefined,
     declared_number: undefined,
     declared_class: undefined,
     hand_signi_guard_enabled: undefined,
@@ -986,6 +988,11 @@ export function consumeLifeCrashReplaceDecision(state: PlayerState): PlayerState
  */
 export function consumeDamagedJust(state: PlayerState): PlayerState {
   return consumeField(state, 'damaged_just');
+}
+
+/** アタック・コストのクラッシュ直前の枚数の印を消す（クラッシュ解決 funnel が読んだ直後に呼ぶ）。 */
+export function consumeLifeBeforeBattleCrash(state: PlayerState): PlayerState {
+  return state.life_before_battle_crash === undefined ? state : consumeField(state, 'life_before_battle_crash');
 }
 
 /** 「ダメージは受けたがクラッシュされなかった」印を消す（`O-598`）。効果解決の中央 diff が読んだ直後に呼ぶ。 */

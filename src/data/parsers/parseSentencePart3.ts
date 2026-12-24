@@ -1069,6 +1069,9 @@ export function parseSentencePart3(t: string): EffectAction | null {
   // ---- このターンゲームに敗北しない ----
   if (t.match(/このターン.*ゲームに敗北しない/)) {
     // 🆕§5.3 `O-555`(a)＝「対戦相手の**ルリグからのダメージによって**」だけ（シグニのダメージ・他の効果では敗北する）。
+    // 🆕2026-12-24＝「対戦相手の**レベルN以下のシグニ**からのダメージによって」だけ（`WX25-P3-049`②。旧＝何によっても敗北しなかった）。
+    const lvPD = t.match(/レベル([０-９\d]+)以下のシグニからのダメージによって/);
+    if (lvPD) return { type: 'STUB', id: 'PREVENT_DEFEAT_THIS_TURN', fromSigniLevelLte: parseNum(lvPD[1]) } as StubAction;
     return { type: 'STUB', id: 'PREVENT_DEFEAT_THIS_TURN',
       ...(/ルリグからのダメージによって/.test(t) ? { fromLrigDamage: true } : {}) } as StubAction;
   }

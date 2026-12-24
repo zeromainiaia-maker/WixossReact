@@ -22,6 +22,8 @@ export interface EffectCutinCandidate {
   additionalColorlessCost?: number;
   /** Explicit opt-in; legacy cut-ins retain their historical always-counter behavior. */
   countersSpell?: boolean;
+  /** 🆕2026-12-24＝1枚のアーツの選択肢ごとに候補を分けたとき（`WX24-P3-036`）の、その選択肢の説明。 */
+  choiceLabel?: string;
   /** 🆕2026-12-04＝打ち消しが選択肢の中にだけある＝打ち消しの肢を選んだときだけ打ち消す（`counterable_spell_this_turn`）。 */
   counterInChoice?: boolean;
   /** 🆕2026-12-23（公式FAQ `WX17-031`）＝使えるが打ち消せない（上限コストを超えるスペル・打ち消しの条件を満たさない）。CPU は選ばない。 */

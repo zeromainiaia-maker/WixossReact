@@ -961,6 +961,8 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
           { ownerId: bs.guest_id, moved: lifeMovedGuest, beforeCount: beforeGuest.life_cloth.length, afterCount: g.life_cloth.length },
         ], h, g);
         entries.push(...lm.entries); useHost(lm.usedHostIds); useGuest(lm.usedGuestIds);
+        if (lm.usedGameHostIds.length > 0) h = { ...h, game_actions_done: [...(h.game_actions_done ?? []), ...lm.usedGameHostIds] };
+        if (lm.usedGameGuestIds.length > 0) g = { ...g, game_actions_done: [...(g.game_actions_done ?? []), ...lm.usedGameGuestIds] };
       }
 
       // ON_OPP_ENERGY_ADDED: 相手エナの増加を逆 scope で監視し、置かれたカード自身を triggeringCardNum に渡す。

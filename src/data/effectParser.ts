@@ -33045,7 +33045,8 @@ export function parseCardEffects(card: CardData): CardEffect[] {
     const srcDmg = currentSourceTexts.get(effect.effectId);
     if (srcDmg && /ダメージを与える/.test(srcDmg)) normalizeLifeCrashAsDamage(effect.action, srcDmg);
     // 🆕§5.3 `O-553`＝「ルリグ１体を対象とし」にアシストルリグも含める。
-    if (srcDmg && /ルリグ[１1]体を対象とし/.test(srcDmg)) normalizeLrigTargetIncludeAssist(effect.action, srcDmg);
+    // 🔴2026-12-24＝「ルリグ１体**とシグニ１体**を対象とし」も通す（旧＝ここで弾かれ、規則に届いていなかった＝5効果）。
+    if (srcDmg && /ルリグ[１1]体(?:と[^。]{0,8}シグニ[１1]体)?を対象とし/.test(srcDmg)) normalizeLrigTargetIncludeAssist(effect.action, srcDmg);
     // 🆕§5.3 `O-557`＝ルリグへ付与する能力（『…』）の中の「ルリグ１体を対象とし」も同じ規則で刻む（付与能力ごとの原文で読む）。
     if (srcDmg && /『[^』]*ルリグ[１1]体を対象とし/.test(srcDmg)) normalizeGrantedLrigAbilityIncludeAssist(effect.action);
     // 🆕§5.3 `O-556`＝「このターン、〜シグニは〜を得る／能力を失う」は後から場に出たシグニにも（`R-58`）。
