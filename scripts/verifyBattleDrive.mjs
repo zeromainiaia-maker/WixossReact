@@ -28623,12 +28623,8 @@ order.push('v79CpuExtraAttackPhaseConsumed', 'v79CpuNoExtraAttackPhase');
 // （収集器そのものは golden `§6.4 O-1 (e): ON_ATTACK_PHASE_END は …` が離場履歴の有無＋filter 不一致の
 //  3点で押さえている＝**そちらが正しい観測層**）。⚠実測＝ターンは正常に終わり、シグニは場に残ったまま。
 
-// ── §7 V-79(B)＝CPU の2周目でも ON_ATTACK_PHASE_START は走るが【ハスターリク】は発動しない ──
-// 🔑**「走ること」の証拠＝キューした開始時本文（DRAW）が実際に消化される**（`EXTRA_ATTACK_PHASE_START` 合成
-//   エントリ＝triggerCollect.ts:4024-4039）。【ハスターリク】は human 側と同じ `phase !== 'ATTACK_LRIG'` 相当の
-//   扱い＝CPU 側の addedExtraPhase 分岐（BattleScreen.tsx:11322-11346）に HASTARLIQ 直書きチェックが**存在しない**
-//   （lap1＝MAIN→ATTACK_ARTS の別ブロック＝:11162-11193 だけにある）ので、host の hastarliq_zones は
-//   触れられないまま残る＝発動していれば必ず消費される（`hastarliq_zones: undefined`）ことの対偶で見る。
+// ── §7 V-79(B)＝CPU の2周目（追加のアタックフェイズ）でも ON_ATTACK_PHASE_START が走り、【ハスターリク】も発動する ──
+// 🔑証拠＝開始時本文（DRAW）が消化される＋【ハスターリク】のログ。⚠取り除かれないので zones は残る（2026-12-24 に期待を訂正）。
 const v79HastarliqSpec = {
   hostSet: {
     'field.lrig': ['WD01-001#8740'], 'field.signi': [null, null, null], 'field.check': null,
@@ -28668,12 +28664,13 @@ const driveV79Hastarliq = async (page, H) => {
   if (!handedOver) return { pass: false, detail: `🔴ターンが終わらない（${detail})` };
   if (!sawSecondLap) return { pass: false, detail: `🔴2周目に入っていない（前提が崩れている）（${detail})` };
   if (!drewMarker) return { pass: false, detail: `🔴2周目の ON_ATTACK_PHASE_START が走っていない（開始時本文が消化されていない）（${detail})` };
-  if (!hlZonesRemain || hlLogHit) return { pass: false, detail: `🔴2周目で【ハスターリク】が発動してしまった（${detail})` };
+  // 2026-12-24＝原文「あなたのアタックフェイズ開始時」＝追加のアタックフェイズでも発動し、取り除かれない（旧＝発動しないことを期待していた）。
+  if (!hlZonesRemain || !hlLogHit) return { pass: false, detail: `🔴2周目で【ハスターリク】が発動しないか、消えた（${detail})` };
   return { pass: true, detail };
 };
 
 scenarios.v79SecondLapHastarliqSuppressed = {
-  title: 'V-79(B) CPU の2周目＝ON_ATTACK_PHASE_START は走る（開始時本文を消化）が【ハスターリク】は発動しない',
+  title: 'V-79(B) CPU の2周目＝ON_ATTACK_PHASE_START が走り（開始時本文を消化）【ハスターリク】も発動する',
   spec: v79HastarliqSpec,
   drive: (page, H) => driveV79Hastarliq(page, H),
 };
@@ -38175,7 +38172,7 @@ scenarios.b40NoGuardBlockShowsCandidates = {
   spec: b40Spec(false),
   drive: (page, H) => driveB40(page, H, 'b40plain', false),
 };
-// 2026-12-25（SPDi43-10-E2②）＝「対戦相手のライフクロスが０枚であるかぎり」のガード禁止は、ガードするときの枚数で見る。
+// 2026-12-24（SPDi43-10-E2②）＝「対戦相手のライフクロスが０枚であるかぎり」のガード禁止は、ガードするときの枚数で見る。
 const b40LifeSpec = life => { const s = b40Spec(false); s.guestSet.prevent_opp_guard = 'WHILE_LIFE_ZERO'; s.hostSet.life_cloth = life; return s; };
 scenarios.guardWhileLifeZeroOpen = {
   title: 'ガード禁止（ライフクロスが0枚であるかぎり）：ライフクロスが残っていればガードできる',
@@ -38200,7 +38197,58 @@ scenarios.guardWhileLifeZeroBlocked = {
     return { pass: false, detail: 'ガード応答ダイアログ未到達' };
   },
 };
-// 2026-12-25＝任意コストの《青》《青》を【マルチエナ】2枚で払える（画面の可否とエンジンの支払いが同じ関数）。対象は支払いより先に選ぶ。
+// 2026-12-24＝任意コストの《青》《青》を【マルチエナ】2枚で払える（画面の可否とエンジンの支払いが同じ関数）。対象は支払いより先に選ぶ。
+// ── 2026-12-24＝トークンの照合（【ハスターリク】【みこみこ親衛隊】）
+scenarios.hastarliqStaysAndBanishes = {
+  title: '【ハスターリク】：盤面に見え、アタックフェイズ開始時にバニッシュしたあともゾーンに残る',
+  spec: {
+    hostSet: { 'field.lrig': ['WD01-004#1'], 'field.signi': [null, null, null], 'hand': [], 'energy': [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WD01-004#g1'], 'field.signi': [null, ['WD01-013#21'], null], 'hand': [], 'energy': [], 'actions_done': [], 'hastarliq_zones': [1] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  drive: async (page, H) => {
+    await H.ensureMain();
+    const zoneText = () => page.getByTestId('op-signi-zone-1').first().innerText().catch(() => '');
+    const before = await zoneText();
+    if (!before.includes('ハスタ')) return { pass: false, detail: `シグニがいるゾーンに印が出ない（${before}）` };
+    for (let s = 0; s < 20; s++) {
+      await page.waitForTimeout(600);
+      const st = await H.queryState();
+      if (!JSON.stringify(st?.guest?.fieldSigni ?? '').includes('WD01-013#21')) {
+        await page.waitForTimeout(500); await page.screenshot({ path: `${SHOT}/hastarliq.png`, fullPage: true }).catch(() => {});
+        const after = await zoneText(); const st2 = await H.queryState();
+        return { pass: after.includes('ハスターリク') && JSON.stringify(st2?.guest?.hastarliqZones) === '[1]', detail: `バニッシュ後のゾーン=${after.replace(/\n/g, ' ')} zones=${JSON.stringify(st2?.guest?.hastarliqZones)}` };
+      }
+      const did = (await H.clickTextOrBtn(['アタックフェイズへ'])) ?? (await H.stdStep());
+      H.log(`  hl[${s}] -> ${did ?? 'なし'} phase=${st?.turnPhase}`);
+    }
+    return { pass: false, detail: 'バニッシュされない' };
+  },
+};
+scenarios.mikomikoDiscardAtTurnEnd = {
+  title: '【みこみこ親衛隊】2つ：フリーゾーンに見え、ターン終了時に個別に発動して手札を捨てる',
+  spec: {
+    hostSet: { 'field.lrig': ['WD01-004#1'], 'field.signi': [null, null, null], 'hand': ['WD01-010#31', 'WD01-010#32', 'WD01-010#33'], 'energy': [], 'actions_done': [], 'mikomiko_guards': 2 },
+    guestSet: { 'field.lrig': ['WD01-004#g1'], 'field.signi': [null, null, null], 'hand': [], 'actions_done': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  drive: async (page, H) => {
+    await H.ensureMain();
+    const shown = await page.getByTestId('my-cheer-zone').first().getAttribute('data-free-tokens');
+    if (shown !== 'WX25-P3-TK03,WX25-P3-TK03') return { pass: false, detail: `フリーゾーンに2つ出ない（${shown}）` };
+    for (let s = 0; s < 45; s++) {
+      await page.waitForTimeout(600);
+      const st = await H.queryState();
+      if (st?.host?.hand === 1 && (st?.host?.mikomikoGuards ?? 0) === 0) return { pass: true, detail: '2つとも発動＝手札 3→1・【みこみこ親衛隊】 2→0' };
+      let did = await H.clickTestId('pick-0');
+      if (did) { await page.waitForTimeout(250); await H.clickTextOrBtn(['決定', '確定']); }
+      else did = (await H.clickTextOrBtn(['このまま進む', 'アタックフェイズへ', '発動順序を確定', 'アーツ終了', 'ルリグアタックへ', 'ターン終了', 'エンドフェイズへ'])) ?? (await H.stdStep());
+      H.log(`  miko[${s}] -> ${did ?? 'なし'} phase=${st?.turnPhase} 手札=${st?.host?.hand} 数=${st?.host?.mikomikoGuards}`);
+      if (s % 8 === 7) await page.screenshot({ path: `${SHOT}/miko-${s}.png`, fullPage: true }).catch(() => {});
+    }
+    return { pass: false, detail: '終わらなかった' };
+  },
+};
 scenarios.optCostPaidByMultiEna = {
   title: 'WXDi-P05-037：任意コスト《青》《青》を【マルチエナ】2枚で払って正面のシグニを裏向きにする',
   spec: {
@@ -74561,7 +74609,8 @@ try {
         deckBottom: (s.deck ?? []).at(-1) ?? null, // 「代わりにデッキの一番下」系の置換確認用
         pendingBanishDestination: s.pending_banish_destination?.options ?? null,   // 🆕O-607 バニッシュの行き先の問い
         lrigLostCont: s.lrig_abilities_lost_cont?.lrig ?? null,                    // 🆕O-606 対戦相手の【常】によるセンタールリグの喪失の写し
-        hastarliqZones: s.hastarliq_zones ?? [],   // V-79(B)：【ハスターリク】設置予約（発動で undefined へ）
+        hastarliqZones: s.hastarliq_zones ?? [],   // 【ハスターリク】のあるゾーン（発動しても残る）
+        mikomikoGuards: s.mikomiko_guards ?? 0,
         signiLeftThisAttackPhase: s.signi_left_field_this_attack_phase ?? [],   // V-79(D)：離場履歴（診断用）
       });
       return {

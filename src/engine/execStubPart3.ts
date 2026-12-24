@@ -2199,97 +2199,20 @@ export function execStubPart3(
       type: 'CHOOSE', options: zoneOptsHL, count: 1,
     });
   }
-  // HASTARLIQ_TRIGGER: アタックフェイズ開始時発動（BattleScreenがスタックに積む）
-  // 相手に「手札を1枚捨てる」か「《無》を支払う」か「どちらも行わない（→バニッシュ）」を選ばせる
+  // HASTARLIQ_TRIGGER: 【ハスターリク】の【自】（`collectTurnTriggers` が置いた側のアタックフェイズ開始時に積む・value=ゾーン番号）
+  // 表示: 対戦相手が手札を1枚捨てるか《無》を支払わないかぎり、このシグニゾーンにあるシグニをバニッシュする
+  // 🔴2026-12-24＝旧は自前で書いており、払うエナが先頭の1枚に決まっていて、バニッシュ耐性・効果を受けない・身代わりも見なかった
+  //   （公式FAQ `WXDi-P05-TK01A`＝ルリグ以外の効果を受けないシグニはバニッシュされない）。⇒ 共通の「〜しないかぎり」と BANISH に任せる。
+  // ⚠対象に取らない＝`count:'ALL'`＋`fixedCardNums`（【シャドウ】では防げない）。
   if (stub.id === 'HASTARLIQ_TRIGGER') {
     const zoneHL = typeof stub.value === 'number' ? stub.value : 0;
-    const signiStackHLT = ctx.otherState.field.signi[zoneHL];
-    if (!signiStackHLT || signiStackHLT.length === 0) {
-      return done(addLog(ctx, `【ハスターリク】ゾーン${zoneHL + 1}: シグニなし（不発）`));
-    }
-    const canPayHLT    = ctx.otherState.energy.length >= 1;
-    const canDiscardHLT = ctx.otherState.hand.length >= 1;
-    const optsHLT = [];
-    if (canDiscardHLT) {
-      optsHLT.push({
-        id: 'hl_discard',
-        label: '手札を1枚捨てる',
-        action: { type: 'STUB', id: 'INTERNAL_HL_SELECT_DISCARD', value: zoneHL } as EffectAction,
-        available: true,
-      });
-    }
-    if (canPayHLT) {
-      optsHLT.push({
-        id: 'hl_pay',
-        label: '《無》を1枚支払う',
-        action: { type: 'STUB', id: 'INTERNAL_HL_PAY', value: zoneHL } as EffectAction,
-        available: true,
-      });
-    }
-    optsHLT.push({
-      id: 'hl_neither',
-      label: 'どちらも行わない（シグニがバニッシュ）',
-      action: { type: 'STUB', id: 'INTERNAL_HL_BANISH', value: zoneHL } as EffectAction,
-      available: true,
-    });
-    const targetNameHLT = ctx.cardMap.get(signiStackHLT.at(-1)!)?.CardName ?? signiStackHLT.at(-1)!;
-    return needsInteraction(addLog(ctx, `【ハスターリク】発動：ゾーン${zoneHL + 1}の${targetNameHLT}を守りますか？`), {
-      type: 'CHOOSE', options: optsHLT, count: 1, opponentResponds: true,
-    });
-  }
-  // INTERNAL_HL_SELECT_DISCARD: 手札を1枚選んで捨てる（ハスターリク回避）
-  if (stub.id === 'INTERNAL_HL_SELECT_DISCARD') {
-    if (ctx.otherState.hand.length === 0) {
-      return done(addLog(ctx, '【ハスターリク】：手札なし（捨て不可）'));
-    }
-    const noopHLS: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
-    const contHLS: StubAction = { type: 'STUB', id: 'INTERNAL_HL_DO_DISCARD' };
-    return needsInteraction(addLog(ctx, '【ハスターリク】：手札から1枚捨てる'), {
-      type: 'SELECT_TARGET',
-      candidates: ctx.otherState.hand,
-      count: 1,
-      optional: false,
-      targetScope: 'opp_hand',
-      thenAction: noopHLS as EffectAction,
-      continuation: contHLS as EffectAction,
-      opponentResponds: true,
-    });
-  }
-  // INTERNAL_HL_DO_DISCARD: 選択した手札をトラッシュへ→バニッシュ回避
-  if (stub.id === 'INTERNAL_HL_DO_DISCARD') {
-    const discardedHLD = ctx.lastProcessedCards?.[0];
-    if (!discardedHLD) return done(addLog(ctx, '【ハスターリク】：手札捨て失敗'));
-    const newOtherHLD: PlayerState = {
-      ...ctx.otherState,
-      hand:  ctx.otherState.hand.filter(c => c !== discardedHLD),
-      trash: [...ctx.otherState.trash, discardedHLD],
-    };
-    return done(addLog({ ...ctx, otherState: newOtherHLD },
-      `【ハスターリク】：${ctx.cardMap.get(discardedHLD)?.CardName ?? discardedHLD}を捨てた→バニッシュ回避`));
-  }
-  // INTERNAL_HL_PAY: 《無》1枚支払い→バニッシュ回避
-  if (stub.id === 'INTERNAL_HL_PAY') {
-    if (ctx.otherState.energy.length < 1) {
-      return done(addLog(ctx, '【ハスターリク】：エナ不足（支払い不可）'));
-    }
-    const newOtherHLP: PlayerState = {
-      ...ctx.otherState,
-      energy: ctx.otherState.energy.slice(1),
-    };
-    return done(addLog({ ...ctx, otherState: newOtherHLP }, '【ハスターリク】：《無》1枚支払い→バニッシュ回避'));
-  }
-  // INTERNAL_HL_BANISH: どちらも行わない→そのゾーンのシグニをバニッシュ（エナへ）
-  if (stub.id === 'INTERNAL_HL_BANISH') {
-    const zoneHLB = typeof stub.value === 'number' ? stub.value : 0;
-    const signiStackHLB = ctx.otherState.field.signi[zoneHLB];
-    const topHLB = signiStackHLB?.at(-1);
-    if (!topHLB) return done(addLog(ctx, `【ハスターリク】ゾーン${zoneHLB + 1}: シグニなし（バニッシュ不要）`));
-    // removeFromField でチャーム・アクセ・ライズ下カード等も正しく処理する
-    // （手動でスタックを切ると下のカードが場に残ってしまう）
-    const removedHLB = removeFromField(topHLB, ctx.otherState);
-    const { state: newOtherHLB, log: logHLB } = banishDestination(removedHLB, ctx.ownerState, topHLB, banishRedirectOpts(ctx, ctx.otherState, topHLB));
-    return done(addLog({ ...ctx, otherState: newOtherHLB },
-      `【ハスターリク】：${ctx.cardMap.get(topHLB)?.CardName ?? topHLB}${logHLB}`));
+    const topHL = ctx.otherState.field.signi[zoneHL]?.at(-1);
+    if (!topHL) return done(addLog(ctx, `【ハスターリク】ゾーン${zoneHL + 1}: シグニなし（不発）`));
+    return exec({ type: 'SEQUENCE', steps: [
+      { type: 'STUB', id: 'OPPONENT_PAY_OPTIONAL', opponentHandDiscard: 1, costColors: ['無'] },
+      { type: 'CONDITIONAL', condition: { type: 'IS_MY_TURN' }, then: {
+        type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 'ALL', filter: { cardType: 'シグニ' } }, fixedCardNums: [topHL] } },
+    ] } as EffectAction, addLog(ctx, `【ハスターリク】発動：ゾーン${zoneHL + 1}の${cardOf(ctx.cardMap, topHL)?.CardName ?? topHL}`));
   }
   // 🆕§5.3 `O-568`（2026-12-03）＝`WXEX1-18-E3`「このターンのアタックフェイズの間、あなたの【英知】能力は有効になる」。
   //   🔴旧実装は**効果元（ルリグ）の【出】を再実行**していた（2枚公開して＜英知＞を手札へ）＝原文と無関係の効果。

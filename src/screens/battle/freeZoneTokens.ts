@@ -66,7 +66,7 @@ export function bondTokenCardNum(bond: string, cards: readonly CardData[]): stri
 
 /** フリーゾーンに見せるトークン（絆の順 → ライバーの数だけ。ライバーの絵は TK01〜06 を順に使う）。 */
 export function freeZoneTokenNums(
-  state: Pick<PlayerState, 'bonds' | 'liver_tokens'>, cards: readonly CardData[],
+  state: Pick<PlayerState, 'bonds' | 'liver_tokens' | 'mikomiko_guards'>, cards: readonly CardData[],
 ): string[] {
   const out: string[] = [];
   for (const bond of state.bonds ?? []) {
@@ -76,5 +76,8 @@ export function freeZoneTokenNums(
   const livers = indexOf(cards).livers;
   const count = Math.max(0, state.liver_tokens ?? 0);
   if (livers.length > 0) for (let i = 0; i < count; i++) out.push(livers[i % livers.length]);
+  // 【みこみこ親衛隊】＝得た数だけ（公式FAQ＝得ていることが分かるように置く）。
+  const mikomiko = cards.find(c => c.CardNum === 'WX25-P3-TK03');
+  if (mikomiko) for (let i = 0; i < (state.mikomiko_guards ?? 0); i++) out.push(mikomiko.CardNum);
   return out;
 }

@@ -1961,26 +1961,12 @@ export function execStubPart2(
     return done(addLog({ ...ctx, lastProcessedCards: revealed },
       revealed.length > 0 ? `公開：${revealed.map(nameOf).join('・')}` : '公開されたカードはない'));
   }
-  // REMOVE_MIKO_KEYWORD: みこみこ親衛隊キーワードをsourceCardNumのシグニのkeyword_grantsから取り除く（WX25-P3-TK03）
-  if (stub.id === 'REMOVE_MIKO_KEYWORD') {
-    // 🆕**プレイヤーが得たぶん**（`player_keywords`）を先に消す（2026-09-01 続き760・`WXDi-P12-050-E1`）。
-    //   ⚠シグニ側の `keyword_grants` と**同じ地点で消す**＝片方だけ残すと「取り除いたのに毎ターン発火」する。
-    if ((ctx.ownerState.player_keywords ?? []).includes('みこみこ親衛隊')) {
-      const restPK = (ctx.ownerState.player_keywords ?? []).filter(kw => kw !== 'みこみこ親衛隊');
-      return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, player_keywords: restPK.length ? restPK : undefined } },
-        'みこみこ親衛隊をあなたから取り除く'));
-    }
-    const mikoNum = ctx.sourceCardNum;
-    if (!mikoNum) return done(addLog(ctx, 'シグニ番号不明（REMOVE_MIKO_KEYWORD）'));
-    const grants = { ...(ctx.ownerState.keyword_grants ?? {}) };
-    const newGrants = (grants[mikoNum] ?? []).filter(kw => kw !== 'みこみこ親衛隊');
-    if (newGrants.length === 0) {
-      delete grants[mikoNum];
-    } else {
-      grants[mikoNum] = newGrants;
-    }
-    const newSMiko = { ...ctx.ownerState, keyword_grants: grants };
-    return done(addLog({ ...ctx, ownerState: newSMiko }, `みこみこ親衛隊を${ctx.cardMap.get(mikoNum)?.CardName ?? mikoNum}から取り除く`));
+  // REMOVE_OWN_MIKOMIKO_GUARD: 【みこみこ親衛隊】自身の【自】の「これを取り除く」（WX25-P3-TK03）
+  // 表示: あなたの【みこみこ親衛隊】1つ（これ）を取り除く
+  if (stub.id === 'REMOVE_OWN_MIKOMIKO_GUARD') {
+    const restMG = Math.max(0, (ctx.ownerState.mikomiko_guards ?? 0) - 1);
+    return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, mikomiko_guards: restMG || undefined } },
+      `【みこみこ親衛隊】1つを取り除いた（残り${restMG}）`));
   }
   // DECLARED_NAME_TO_SERVANT_ZERO: 宣言したカード名の対戦相手のカードを《サーバント　ＺＥＲＯ》として扱う規則を置く（value:'field' で場だけ／until:'END_OF_TURN' でこのターンだけ）
   // 🆕§5.3 `O-306`（2026-09-11）＝**発動時点のスナップショットから「規則」へ置き換えた。**
@@ -3665,7 +3651,7 @@ export function execStubPart2(
   // LOOK_PLACE_FACEDOWN_DELAYED (E1本体): デッキ上 count 枚を見て、1枚を裏向きでシグニゾーンに置き（ゾーンは選ぶ）、
   //   残りを好きな順番でデッキの一番下へ。裏向きカードは pending_facedown_flips に記録され、
   //   次の自メインフェイズ開始時に collectTurnTriggers が RESOLVE_FACEDOWN_FLIP を発火する。
-  // 🔴2026-12-25（公式FAQ `WXDi-P10-034`）＝**シグニがいるシグニゾーンにも置ける**・スペルも置ける。旧は最初の空きゾーンへ自動で置き、
+  // 🔴2026-12-24（公式FAQ `WXDi-P10-034`）＝**シグニがいるシグニゾーンにも置ける**・スペルも置ける。旧は最初の空きゾーンへ自動で置き、
   //   空きが無ければ何も置けず、残りの順番も選べなかった。1ゾーンに持てる裏向きカードは1枚（`facedown_signi`）。
   if (stub.id === 'LOOK_PLACE_FACEDOWN_DELAYED') {
     const countLPF = typeof stub.count === 'number' ? stub.count : 4;

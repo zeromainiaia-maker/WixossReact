@@ -607,6 +607,7 @@ export interface StackedSigniSlotProps {
   magicBoxCardNum?: string | null;
   statusKeywords?: string[];
   hasGate?: boolean;
+  hasHastarliq?: boolean;
   isDrive?: boolean;
   isPuppet?: boolean;
   isAwakened?: boolean;
@@ -616,7 +617,7 @@ export interface StackedSigniSlotProps {
   flipped?: boolean;
 }
 
-export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, abilityMark, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, magicBoxCardNum, statusKeywords = [], hasGate = false, isDrive = false, isPuppet = false, isAwakened = false, levelMark, flipped = false }: StackedSigniSlotProps) {
+export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label, actions, isDown = false, isFrozen = false, isArmored = false, soulCardNum = null, abilityMark, effectivePowers, charmCardNum, facedownAttachedNums, acceCardNums, virusCount = 0, chokkinCount = 0, isMe, trapCardNum, seedCardNum, faceDownCardNum, magicBoxCardNum, statusKeywords = [], hasGate = false, hasHastarliq = false, isDrive = false, isPuppet = false, isAwakened = false, levelMark, flipped = false }: StackedSigniSlotProps) {
   const [showModal, setShowModal] = useState(false);
   const [showCharmModal, setShowCharmModal] = useState(false);
   const [showFacedownModal, setShowFacedownModal] = useState(false);
@@ -684,6 +685,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
             if (faceDownCardNum) marks.push({ key: 'fd', icon: '🂠', text: '裏向き', color: '#aaccee' });
             if (virusCount > 0) marks.push({ key: 'virus', icon: '🦠', text: iconLabels.zoneVirus, color: '#ff8888' });
             if (hasGate) marks.push({ key: 'gate', icon: '🚪', text: iconLabels.zoneGate, color: '#9fd0ff', title: 'THE DOOR【ゲート】' });
+            if (hasHastarliq) marks.push({ key: 'hastarliq', icon: '🐙', text: 'ハスターリク', color: '#66ddcc', title: '【ハスターリク】' });
             if (!marks.length) return <span style={{ fontSize: 8, color: C.textGhost, textAlign: 'center', padding: 2, lineHeight: 1.3 }}>{label}</span>;
             // 数が多いほど小さく描く＝枠からはみ出さない（枠の幅を個数で割った幅に収める）。
             const big = px > DEFAULT_ICON_SIZE;   // 大きくするときは1段の個数を減らして、文字の幅を空ける
@@ -832,7 +834,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
           // ⚠下の右上の列と同じ中身（増やすときは両方に足す＝大きくしたときに印が隠れない大きさを決めるため）。
           const rightTexts = [
             ...(topCard && misprintOfCard(topCard) ? ['誤', '誤'] : []), ...(isChangedCard(topCard) ? ['変化'] : []), ...(n > 1 ? [`×${n}`] : []), ...(virusCount > 0 ? ['感染'] : []),
-            ...(hasGate ? [iconLabels.gate] : []), ...(levelMark ? [`Lv${levelMark.now}`] : []), ...(isDrive ? [iconLabels.drive] : []), ...(isAwakened ? ['覚醒'] : []), ...(isPuppet ? ['傀儡'] : []),
+            ...(hasGate ? [iconLabels.gate] : []), ...(hasHastarliq ? ['ハスタ'] : []), ...(levelMark ? [`Lv${levelMark.now}`] : []), ...(isDrive ? [iconLabels.drive] : []), ...(isAwakened ? ['覚醒'] : []), ...(isPuppet ? ['傀儡'] : []),
             ...(charmCardNum ? ['チャーム'] : []), ...(isArmored ? ['血晶'] : []), ...(soulCardNum ? ['ソウル'] : []), ...(chokkinCount > 0 ? [`菌×${chokkinCount}`] : []),
             ...(acceCardNums?.length ? [`アクセ${acceCardNums.length > 1 ? `×${acceCardNums.length}` : ''}`] : []),
             ...(trapCardNum ? [iconLabels.trap] : []), ...(seedCardNum ? [iconLabels.seed] : []), ...(magicBoxCardNum ? [iconLabels.magicBox] : []),
@@ -873,6 +875,7 @@ export function StackedSigniSlot({ stack, cards, width = 82, height = 82, label,
                 {n > 1 && <div style={badge(C.accent, C.text)}>×{n}</div>}
                 {virusCount > 0 && <div style={badge('rgba(180,0,0,0.88)', '#fff')}>感染</div>}
                 {hasGate && <div title="THE DOOR【ゲート】" style={badge('rgba(20,40,90,0.92)', '#9fd0ff')}>{iconLabels.gate}</div>}
+                {hasHastarliq && <div title="【ハスターリク】" style={badge('rgba(0,70,70,0.92)', '#66ddcc')}>ハスタ</div>}
                 {/* 🆕2026-12-19（報告）＝レベルの変動・ドライブ・覚醒・傀儡・チャーム */}
                 {levelMark && <div title="レベルが変わっている" style={changeMarkStyle(levelMark.up, colPx)}>Lv{levelMark.now}</div>}
                 {isDrive && <div style={badge('rgba(0,90,160,0.92)', '#fff')}>{iconLabels.drive}</div>}
@@ -1367,6 +1370,7 @@ export function PlayerField({ state, cards, isMe, getSigniZoneActions, getLrigDe
             isAwakened={!!s?.length && (state.awakened_signi ?? []).includes(s[s.length - 1])}
             levelMark={s?.length ? fieldMarks?.levels[s[s.length - 1]] : undefined}
             hasGate={state.own_gate_zones?.includes(rawIdx) ?? false}
+            hasHastarliq={state.hastarliq_zones?.includes(rawIdx) ?? false}
             isMe={isMe} />
           </div>
         );

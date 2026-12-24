@@ -7239,15 +7239,6 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
       `このゲームの間、${tgtOwner === 'self' ? 'あなた' : '対戦相手'}のエナゾーンにあるカードは【マルチエナ】を得る`));
   }
 
-  // 🆕`target.type:'PLAYER'`＝**プレイヤー自身がキーワードトークンを得る**（`WXDi-P12-050-E1`
-  //   「対戦相手は【みこみこ親衛隊】1つを得る」）。🔴シグニへ付けると**誰がコストを払うか**が変わる。
-  if (tgt.type === 'PLAYER') {
-    const prevPK = state.player_keywords ?? [];
-    const newStatePK: PlayerState = { ...state, player_keywords: [...prevPK, a.keyword] };
-    return done(addLog(setOwnerState(tgtOwner, newStatePK, ctx),
-      `${tgtOwner === 'opponent' ? '対戦相手' : 'あなた'}は【${keywordDisplayLabel(a.keyword)}】1つを得た`));
-  }
-
   const abilityGainBlocked = tgtOwner === 'opponent' ? new Set(ctx.otherAbilityGainProtectedNums ?? []) : new Set<string>();
 
   let cands: string[];

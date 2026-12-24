@@ -11,7 +11,7 @@
 import { usageIdOf, usedCount } from './usageKey';
 import { hasRiseIcon } from '../utils/riseIcon';
 import { isSigniCard, isSigniType } from '../utils/cardType';
-import { addLoss, centerLrigAbilitiesLost, contLrigLossOf, grantSurvives, keywordGrantAt, lossOfRemoved, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
+import { addLoss, centerLrigAbilitiesLost, contLrigLossOf, grantSurvives, lossOfRemoved, perCardLossOf, perCardRemoved, survivingEffects, type RemovedSet } from './abilityStamps';
 import type { PlayerState, CardData, StackEntry, TurnPhase } from '../types';
 import type { CardEffect, Condition, GrantAcceHostAbilityAction, TargetFilter, PowerModifyAction, AddToFieldAction, StubAction, Owner, TriggerOriginZone, TriggerScope } from '../types/effects';
 import { evalUseCondition, matchesFilter, getCardNum, cardOf, HOLOGRAPH_TOKEN_CARD, isTrashImmuneByOpponent } from './execUtils';
@@ -20,6 +20,10 @@ import { calcFieldPowers, activeKeyAbilitySources, checkActiveCondition, filterI
 import { acceCardsAt } from '../utils/acce';
 import { fieldSigniStacks, isZoneFrozen } from './cheerZoneView';
 import { grantedStoreWatchers } from './grantedStore';
+
+/** 【みこみこ親衛隊】【ハスターリク】のトークンのカード番号。 */
+export const MIKOMIKO_GUARD_CARD = 'WX25-P3-TK03';
+export const HASTARLIQ_CARD = 'WXDi-P05-TK01A';
 
 export interface TargetedOrigin {
   cardNum: string;
@@ -6178,46 +6182,31 @@ export function collectTurnTriggers(
     }
   }
 
-  // キーワードトークン効果（GRANT_KEYWORD で付与されたキーワードが ON_TURN_END 等を持つ場合）
-  const KEYWORD_TOKEN_MAP: Record<string, string> = { 'みこみこ親衛隊': 'WX25-P3-TK03' };
-  const myGrantsKT = myState.keyword_grants ?? {};
-  for (const stack of fieldSigniStacks(myState)) {
-    if (!stack?.length) continue;
-    const topNumKT = stack[stack.length - 1];
-    if (ownAutoBlockedTurn) continue;
-    const lossKT = lossOfRemoved(myAbilitiesRemovedTurn, topNumKT);
-    for (const kw of (myGrantsKT[topNumKT] ?? [])) {
-      // 🆕2026-12-06（§5.8 `WX05-019`）＝失った後に得たキーワードは残す。
-      if (!grantSurvives(lossKT, keywordGrantAt(myState, 'keyword_grants', topNumKT, kw))) continue;
-      const tokenCardKT = KEYWORD_TOKEN_MAP[kw];
-      if (!tokenCardKT) continue;
-      for (const eff of (effsOf(ctx, tokenCardKT) ?? [])) {
-        if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
-        if (!limitOkMy(eff)) continue;
-        const cardNameKT = ctx.cardMap.get(topNumKT)?.CardName ?? topNumKT;
-        entries.push({
-          id: ctx.genId(), playerId: meId, cardNum: topNumKT, effectId: `${tokenCardKT}:${eff.effectId}:${topNumKT}`,
-          label: `${cardNameKT}【${kw}】（${labelSuffix}）`, effect: eff,
-        });
-      }
+  // プレイヤーが得た【みこみこ親衛隊】（`mikomiko_guards`＝所持数）。公式FAQ＝複数得たら【自】はそれぞれ個別に発動する。
+  // 🔴2026-12-24＝旧は誰も書かない別の置き場（`player_keywords`・シグニの `keyword_grants`）を見ており、一度も発動しなかった。
+  // ⚠プレイヤーの能力＝シグニ・ルリグの能力喪失や「シグニの【自】は発動しない」の影響を受けない。
+  for (let i = 0; i < (myState.mikomiko_guards ?? 0); i++) {
+    for (const eff of (effsOf(ctx, MIKOMIKO_GUARD_CARD) ?? [])) {
+      if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
+      entries.push({
+        id: ctx.genId(), playerId: meId, cardNum: MIKOMIKO_GUARD_CARD, effectId: `${eff.effectId}:${i}`,
+        label: `あなたの【みこみこ親衛隊】（${labelSuffix}）`, effect: eff,
+      });
     }
   }
 
-  // 🆕**プレイヤー自身が得たキーワードトークン**（2026-09-01 続き760・`WXDi-P12-050-E1`）。
-  //   トークンカードの能力は「これを得た**プレイヤー**が『あなた』」なので、ホストはセンタールリグに置く
-  //   （`effectId` を一意にするための器＝盤面には何も付いていない）。
-  for (const kwP of (myState.player_keywords ?? [])) {
-    const tokenCardPK = KEYWORD_TOKEN_MAP[kwP];
-    if (!tokenCardPK || ownAutoBlockedTurn) continue;
-    const hostPK = myState.field.lrig.at(-1);
-    if (!hostPK) continue;
-    for (const eff of (effsOf(ctx, tokenCardPK) ?? [])) {
-      if (eff.effectType !== 'AUTO' || !eff.timing?.includes(timing)) continue;
-      if (!limitOkMy(eff)) continue;
+  // 相手のシグニゾーンに置いた【ハスターリク】＝置いた側のアタックフェイズ開始時に毎回発動する（取り除く記述は無い）。
+  // 🔴2026-12-24＝旧は人間・CPU の進行に別々に書かれ、1回で消えて、追加のアタックフェイズでは発動しなかった。
+  if (timing === 'ON_ATTACK_PHASE_START') {
+    for (const zi of opState.hastarliq_zones ?? []) {
       entries.push({
-        id: ctx.genId(), playerId: meId, cardNum: hostPK,
-        effectId: `${tokenCardPK}:${eff.effectId}:PLAYER`,
-        label: `あなたの【${kwP}】（${labelSuffix}）`, effect: eff,
+        id: ctx.genId(), playerId: meId, cardNum: HASTARLIQ_CARD, effectId: `HASTARLIQ_TRIGGER_Z${zi}`,
+        label: `【ハスターリク】ゾーン${zi + 1}（${labelSuffix}）`,
+        effect: {
+          effectId: `HASTARLIQ_TRIGGER_Z${zi}`, effectType: 'AUTO', timing: ['ON_ATTACK_PHASE_START'],
+          action: { type: 'STUB', id: 'HASTARLIQ_TRIGGER', value: zi } as StubAction,
+          duration: 'INSTANT', mandatory: true,
+        } as CardEffect,
       });
     }
   }

@@ -300,7 +300,7 @@ SPDi43-05-E2	base/both	選択肢なし・差分: 自制限: [なし]→[シグ�
 SPDi43-26-E1	base/both	選択肢なし・差分: WX24-P1-TK2A#1: (不在) → 自フリー ; 自エナ対象: 自エナ → 自デッキ[0]
 SPDi44-12-E2	base/both	選択肢なし・差分: 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"自S源":1} ; 自状態 lrig_granted_auto_effects_until_opp_turn: なし → [{"effectId":"SPDi44-12-sub-E1","duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL","effectType":"CONTINUOUS","action":{"type":"STUB","id":"DAMAGE_REPLACE_BY_COST","damageReplaceByCost":{"options":[{"handDiscard":1},{"en…
 
-## I3（73効果）
+## I3（72効果）
 WX02-026-E1	base/both	失敗ログ「空きシグニゾーンなし（カード１枚配置不可）」・差分: 自デッキの並びが変わった（残り13枚） ; 自S対象1: 自シグニ1(上) → 自トラッシュ ; 自デッキ上対象2: 自デッキ[0] → 自シグニ1(上)
 WX11-025-E2	nofield/both	失敗ログ「並び替え対象が1体以下のためスキップ」・差分: 自S源: 状態[なし]→[ダウン]
 WX14-012-E1	base/both	失敗ログ「空きシグニゾーンなし（カード１枚配置不可）」・差分: 自デッキの並びが変わった（残り14枚） ; 自手札1: 自手札 → 自トラッシュ ; 自手札2: 自手札 → 自トラッシュ
@@ -357,7 +357,6 @@ WX26-CP1-036-E2	base/decline	辞退・差分: 自デッキ上1: 自デッキ[0] 
 WX26-P1-004-E1	base/both	失敗ログ「リコレクト条件未達（アーツ0枚 / 必要4枚以上）」・差分: 相制限: [なし]→[シグニ付与能力x1] ; 自状態 ability_clock: なし → 2 ; 自状態 entered_at: なし → {"自S甲":1,"自S対象1":1,"自S丙":1,"WD01-001":1}
 WX26-P1-008-E1	base/both	失敗ログ「リコレクト条件未達（アーツ0枚 / 必要4枚以上）」・差分: 相状態 negated_attacks: なし → ["WD01-001"]
 WX26-P1-010-E1	base/both	失敗ログ「リコレクト条件未達（アーツ0枚 / 必要4枚以上）」・差分: 自状態 life_crash_replacements: なし → [{"kind":"mill","count":3,"once":true,"sourceCardNum":"自S源"}]
-WX25-P3-TK03-E1	base/both	失敗ログ「ウイルスなし」・差分: 自手札1: 自手札 → 自トラッシュ ; 自状態 hand_discarded_just_boards: なし → [{"cards":["自手札1"],"self":{"lrig":["WD01-001"],"signi":[["自S甲"],["自S乙"],["自S丙"]],"signi_down":[false,false,false],"signi_frozen":[false,false,false],"signi_charms":[null,null,null],"signi_acce":[null,null,null],"signi_virus":[0,0,0],"signi_… ; 自状態 turn_hand_discarded_cards: なし → ["自手札1"]
 WXK01-107-E1	base/decline	辞退・差分: 自デッキ上1: 自デッキ[0] → 自トラッシュ
 WXK08-010-E1	base/both	失敗ログ「アタックできない：コードアート　Ｉ・Ｄ・Ｏ・Ｌ」・差分: 相S対象0: 付与[なし]→[アタックできない] ; 自状態 ability_clock: なし → 4 ; 自状態 entered_at: なし → {"自S甲":1,"自S乙":1,"自S丙":1,"WD01-001":1}
 WXK08-015-E1	base/both	失敗ログ「キーなし（「そうした場合」の効果は発生しない）」・差分: 相S対象0: 相シグニ0(上) → 相エナ ; 相状態 left_field_attrs: なし → {"相S対象0":{"power":8000,"level":3,"zone":0,"up":true}} ; 相状態 signi_banished_log_this_turn: なし → ["相S対象0"]

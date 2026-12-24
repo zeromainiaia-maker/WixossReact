@@ -2503,11 +2503,6 @@ function actionJa(a?: Action, effectType?: string): string {
         : restoreLeadDuration(new RegExp(`【${kwBase}[^】]*】[^。]*?(?:得る|持つ)`));
       // 🆕§5.3 `O-554`＝場レベル grant（後から場に出たシグニにも及ぶ）。描かないと per-signi 付与と同じ文になる。
       const durJa = durJa0 + (a.fieldWide ? '（後から場に出たシグニにも及ぶ）' : '');
-      // 🆕`target.type:'PLAYER'`＝**プレイヤー自身が得る**（`WXDi-P12-050-E1`「対戦相手は【みこみこ親衛隊】1つを得る」）。
-      //   シグニ宛の文と混ぜると「誰がコストを払うか」が読めなくなる。
-      if (a.target?.type === 'PLAYER') {
-        return `${a.target.owner === 'opponent' ? '対戦相手' : 'あなた'}は【${kw}】1つを得る${durJa}`;
-      }
       // 🆕`notAbility`＝「〜されない」という制限（能力を得るのではない＝喪失・「新たに得られない」と無関係）。
       if (a.holds) return `${targetJa(a.target)}は【${kw}】を持つ`;
       if (a.notAbility) return `${a.targetsTriggerSource ? 'それ（トリガー元シグニ）' : targetJa(a.target)}は${kw}（能力の付与ではない）${durJa}`;

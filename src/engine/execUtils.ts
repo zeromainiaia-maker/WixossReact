@@ -1752,7 +1752,7 @@ export const energyMatchesCostSlot = (color: string, slot: string): boolean =>
   slot.split('|').some(c => color.includes(c));
 /** 【マルチエナ】＝好きな色1つのエナとして支払える。 */
 const WILD_ENA_COLOR = '白赤青緑黒';
-/** そのエナがコストの支払いで出せる色（公式FAQ `WX26-P2-063`・`WXDi-P10-041`）。🔴2026-12-25＝任意コストだけは印刷色しか見ず、【マルチエナ】で《色》を払えなかった。 */
+/** そのエナがコストの支払いで出せる色（公式FAQ `WX26-P2-063`・`WXDi-P10-041`）。🔴2026-12-24＝任意コストだけは印刷色しか見ず、【マルチエナ】で《色》を払えなかった。 */
 export const enaCostColor = (card: CardData | undefined): string =>
   !card ? '無' : (card.multiEna ?? hasPrintedMultiEna(card)) ? WILD_ENA_COLOR : (card.Color || '無');
 /**

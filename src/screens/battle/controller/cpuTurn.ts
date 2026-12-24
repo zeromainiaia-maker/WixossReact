@@ -1592,7 +1592,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     const cpuTurnPlayerId = bs.active_user_id ?? CPU_PLAYER_ID;
     const apsStackEntries: StackEntry[] = [];
     // §6.4 O-3: アタックフェイズ自体がスキップされていれば遷移先は END になる＝
-    // **開始時トリガー（`ON_ATTACK_PHASE_START`・【ハスターリク】）も収集しない**。
+    // **開始時トリガー（`ON_ATTACK_PHASE_START`）も収集しない**。
     // `R-23` 先攻1ターン目はアタックフェイズをスキップ（人間と同じ1本）。
     const cpuPhaseAfterMain = resolveNextPhaseAfterMain(bs.turn_count, cpuSt, cpuContBlockedSelf);
     const cpuAttackPhaseSkipped = cpuPhaseAfterMain !== 'ATTACK_ARTS';
@@ -1610,41 +1610,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     newCpuSt = apsCpu.cpuState;
     // §6.3 J-4: アタックフェイズ開始時に離場履歴をリセットする（`SIGNI_LEFT_FIELD_THIS_ATTACK_PHASE` の母集団）。
     newCpuSt = clearAttackPhaseScopedState(newCpuSt);
-    let huStAfterAps: PlayerState | undefined = apsCpu.humanState;
+    const huStAfterAps: PlayerState | undefined = apsCpu.humanState;
 
-    // HASTARLIQ: CPUのMAIN→ATTACK_ARTS移行時、相手(人間)の hastarliq_zones があれば発動。
-    // ⚠🔴従来ここは人間経路の式 `isHost ? 'guest_state' : 'host_state'` をそのまま流用しており、
-    //   **CPU ターンでは反転して CPU 側を指していた**（人間経路の `isHost` はローカルユーザー＝ターン
-    //   プレイヤー前提で「相手」を選ぶ式だが、CPU ターンではローカルユーザーが**非ターンプレイヤー**）。
-    //   結果、人間の【ハスターリク】は CPU ターンに発動せず、代わりに CPU 側の予約を消していた。
-    //   `cpuTurnAction` の他の全箇所と同じく **人間＝host 固定**へ揃える（タスク12(lxvii)）。
-    const huStForHL = huSt;
-    const huKeyForHL: PlayerStateKey = 'host_state';
-    const hlZonesCpu = cpuAttackPhaseSkipped ? [] : (huStForHL.hastarliq_zones ?? []);
-    // ハスターリク発動時のみ人間側の予約ゾーンをクリアする（発動が無ければ状態は書かない）
-    let huWrite: { key: PlayerStateKey; state: PlayerState } | undefined;
-    if (hlZonesCpu.length > 0) {
-      apsStackEntries.push(...hlZonesCpu.map(zi => ({
-        id: generateUUID(),
-        playerId: cpuTurnPlayerId,
-        cardNum: 'WXDi-P05-TK01A',
-        effectId: `HASTARLIQ_TRIGGER_Z${zi}_${Date.now()}`,
-        label: `【ハスターリク】ゾーン${zi + 1}発動`,
-        effect: {
-          effectId: `HASTARLIQ_TRIGGER_Z${zi}`,
-          effectType: 'AUTO' as const,
-          action: { type: 'STUB', id: 'HASTARLIQ_TRIGGER', value: zi } as import('../../../types/effects').StubAction,
-          duration: 'INSTANT' as const,
-          mandatory: true,
-          parseStatus: 'AUTO' as const,
-        },
-      } satisfies StackEntry)));
-      // ⚠ハスターリクの人間側書き込みと `ON_ATTACK_PHASE_START` の once_per_turn 記録は
-      //   **同じ human state に重ねる**（どちらか一方だけを書くと他方が消える）。
-      huWrite = { key: huKeyForHL, state: { ...(huStAfterAps ?? huStForHL), hastarliq_zones: undefined } };
-      huStAfterAps = undefined;
-    }
-
+    const huKeyForAps: PlayerStateKey = 'host_state';
     let apsStack: EffectStack | undefined;
     if (apsStackEntries.length > 0) {
       const existingStackAPS = bs.effect_stack ?? null;
@@ -1654,7 +1622,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     }
     // ⚠従来は `SET_TURN_PHASE`（人間側1件しか書けない）だったが、`ON_ATTACK_PHASE_START` の
     //   once_per_turn 記録で **CPU 側の state も書く必要がある**ため両側書ける action へ移す。
-    const huWriteAps = huWrite ?? (huStAfterAps ? { key: huKeyForHL, state: huStAfterAps } : undefined);
+    const huWriteAps = huStAfterAps ? { key: huKeyForAps, state: huStAfterAps } : undefined;
     await persist.commit(reduceBattle(bs, {
       type: 'ADVANCE_TURN_WITH_STATE', phase: cpuPhaseAfterMain,
       playerKey: 'guest_state', playerState: newCpuSt,
@@ -1922,7 +1890,6 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     //   state 込みコミットへ移したので**その除外は撤去した**（`CPU_UNSUPPORTED_ACTION_TYPES` は空集合）。
     // ⚠**`ON_ATTACK_PHASE_END` は CPU 経路では一度も収集されていなかった**（人間ターンだけ発火）＝
     //   タスク12(lxvii) が配線した5 timing に続く6本目。live 母集団は1効果（`WX24-P2-075`）。
-    // ⚠【ハスターリク】は2周目では発動しない（人間経路の `phase !== 'ATTACK_LRIG'` と同じ扱い）。
     // ⚠人間側 state は**必ず書く**（遅延 watcher のクリアが両者に掛かるため）＝`opp` を省略しない。
     {
       const apeCpu = collectCpuTurnTriggers('ON_ATTACK_PHASE_END', cpuSt, huSt);

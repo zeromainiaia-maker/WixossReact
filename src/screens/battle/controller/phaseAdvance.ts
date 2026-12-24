@@ -11,7 +11,7 @@ import {collectDrawTriggers as pureCollectDrawTriggers, collectTurnTriggers as p
 import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
 import {resolveTurnEndForOtherPlayer, resolveTurnEndStepOne} from '../turnEndStepOne';
 import {upPhasePatch, upPhaseRecipient} from '../upPhase';
-import {generateUUID, drawCards} from '../battleUtils';
+import { drawCards} from '../battleUtils';
 import {applyPhaseEntryState, resolveMainEntryFacedown} from '../phaseEntry';
 import {clearEndOfTurnDelayedTriggers} from '../delayedTrigger';
 import {resolveTurnEndFacedownReturns} from '../../../engine/facedownSigni';
@@ -472,33 +472,6 @@ export async function doPhaseAdvance(upkeepPay: UpkeepPay | undefined, c: Perfor
         const entry = applyPhaseEntryState(newMyState, nextPhase, { opponent: op, effectsMap, cardMap: battleCardMap });
         newMyState = entry.state;
         if (entry.logs.length > 0) appendBattleLogs(entry.logs);
-      }
-      // HASTARLIQ: →ATTACK_ARTS移行時、相手の hastarliq_zones があれば発動
-      // ⚠`phase !== 'ATTACK_LRIG'` で「追加のアタックフェイズ」の2周目を除外する
-      //   （従来の `phase === 'MAIN'` 判定と等価。メインフェイズがスキップされた場合だけ挙動が変わる）。
-      if (nextPhase === 'ATTACK_ARTS' && phase !== 'ATTACK_LRIG' && (op.hastarliq_zones ?? []).length > 0) {
-        const opKey = isHost ? 'guest_state' : 'host_state';
-        const turnPlayerId = bs.active_user_id ?? user.id;
-        const hlEntries: StackEntry[] = (op.hastarliq_zones ?? []).map(zi => ({
-          id: generateUUID(),
-          playerId: turnPlayerId,
-          cardNum: 'WXDi-P05-TK01A',
-          effectId: `HASTARLIQ_TRIGGER_Z${zi}_${Date.now()}`,
-          label: `【ハスターリク】ゾーン${zi + 1}発動`,
-          effect: {
-            effectId: `HASTARLIQ_TRIGGER_Z${zi}`,
-            effectType: 'AUTO' as const,
-            action: { type: 'STUB', id: 'HASTARLIQ_TRIGGER', value: zi } as import('../../../types/effects').StubAction,
-            duration: 'INSTANT' as const,
-            mandatory: true,
-            parseStatus: 'AUTO' as const,
-          },
-        }));
-        oppWrite = { key: opKey, state: { ...op, hastarliq_zones: undefined } };
-        const existingStackHL = bs.effect_stack ?? null;
-        phaseStack = existingStackHL
-          ? pushToStack(existingStackHL, hlEntries)
-          : initStack(turnPlayerId, hlEntries);
       }
       // usageLimit 消費（《ターン1回/2回》）を actions_done へ書き戻す＝再フェイズ境界で再発火させない（続き119）。
       const foldTurnUsed = (res: { usedMyIds: string[]; usedOpIds: string[] }) => {

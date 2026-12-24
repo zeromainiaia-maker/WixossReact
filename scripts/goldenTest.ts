@@ -3517,8 +3517,9 @@ test('GAIN_EXTRA_TURN / REMOVE_VIRUS: 誰が得るか・何個取り除くかは
   // 🔼**10→11**（2026-09-07・第222バッチ・§5.0 O-D①）＝`WX19-064-E1` 選択肢①「【ウィルス】１つを
   //   取り除く」が `GRANT_KEYWORD{keyword:'ウィルス'}`（自身へのキーワード永続付与）に化けていた
   //   （parser の「キーワードのスタンドアロン形式」規則が末尾を見ずに素通りしていた）。
-  eq(rvNodes.length, 11, 'live の REMOVE_VIRUS ノード数');
-  eq(rvNodes.filter(n => n.virusCount === undefined).length, 2, 'payload 無しは「これを取り除く」（WX25-P3-TK03）と `WX19-064-E1`①（既定1個）の2件');
+  // 🔽11→10（2026-12-24）＝`WX25-P3-TK03`【みこみこ親衛隊】の「これを取り除く」が誤流用だった（`REMOVE_OWN_MIKOMIKO_GUARD` へ）。
+  eq(rvNodes.length, 10, 'live の REMOVE_VIRUS ノード数');
+  eq(rvNodes.filter(n => n.virusCount === undefined).length, 1, 'payload 無しは `WX19-064-E1`①（既定1個）の1件');
 }));
 test('GAIN_EXTRA_TURN: 同じ能力の「対戦相手は…追加ターン」で相手側へ付与する（成立方向）', () => withSavedCursor(() => {
   const effect = effectsMap.get('SP26-006')!.find(e => e.effectId === 'SP26-006-E1')!;
@@ -28582,8 +28583,9 @@ test('(ci) 影響母集団＝costColors 非搭載でも必ず別の回避枝を�
   //   《無》×4 or ガード持ち1枚の回避枝を復元。cost あり側のみ+1で安全弁は不変。
   // 83＝2026-11-27 WX26-P2 追加で+2（`WX26-P2-040-E1` 手札2枚の回避枝／`WX26-P2-053-E2` 《無》《無》＝どちらも回避枝あり側）。
   // 84＝同日 §5.3 `O-548`＝`WX26-P2-009` エクシード２（`opponentLifeTrash`＝ライフをトラッシュする回避枝あり側）。
-  eq(stubs.length, 86, 'OPPONENT_PAY_OPTIONAL の live 出現数'); // 84→86＝2026-12-24 `WXDi-P01-028-E1/E2`
-  eq(withCost.length, 43, 'エナコストを持つ（＝pay 枝が出る）STUB'); // 42→43（2026-11-27 `WX26-P2-053-E2`《無》《無》）
+  eq(stubs.length, 85, 'OPPONENT_PAY_OPTIONAL の live 出現数'); // 84→86＝2026-12-24 `WXDi-P01-028-E1/E2`   // 86→85（2026-12-24）＝【ハスターリク】の中身を `HASTARLIQ_TRIGGER` へ移した
+  eq(withCost.length, 42, 'エナコストを持つ（＝pay 枝が出る）STUB'); // 43→42（2026-12-24）＝【ハスターリク】
+  // 42→43（2026-11-27 `WX26-P2-053-E2`《無》《無》）
   eq(noCost.length, 43, 'エナコスト非搭載（＝pay 枝を出さない）STUB'); // 39→40（2026-11-27 `WX26-P2-040-E1`＝手札2枚の回避枝）→41（同日 `O-548` の `WX26-P2-009`＝ライフの回避枝）
   // ⚠ここが (ci) の安全弁＝costColors も回避枝も無い STUB があると「必ず本体が発動する」過剰実行になる。
   eq(noCost.filter(s => !SPECS.some(k => s[k] !== undefined)).length, 0,
@@ -83343,7 +83345,7 @@ test('第247 §5.3 O-288 反転: 事前対象化していない既存効果は�
     };
     effs.forEach(walk);
   }
-  eq(all.length, 86, 'OPPONENT_PAY_OPTIONAL の live 総数（第247 で増減していない＝新規 STUB は足していない／2026-12-24 `WXDi-P01-028-E1/E2` で+2）'); // 81→83（2026-11-27 WX26-P2-040-E1/053-E2 の新カード分）→84（同日 `O-548` の 009）
+  eq(all.length, 85, 'OPPONENT_PAY_OPTIONAL の live 総数（第247 で増減していない＝新規 STUB は足していない／2026-12-24 `WXDi-P01-028-E1/E2` で+2）'); // 81→83（2026-11-27 WX26-P2-040-E1/053-E2 の新カード分）→84（同日 `O-548` の 009）   // 86→85（2026-12-24）＝【ハスターリク】の中身を `HASTARLIQ_TRIGGER` へ移した
 });
 
 test('第247 §5.3 O-293: 「次のあなたのエナフェイズ終了時まで」が原文どおりの期限で載る（7効果）', () => {
@@ -111413,7 +111415,7 @@ test('2026-12-24 「コストか効果によって場を離れたとき」はバ
   eq(fire(false), false, '🔴パワー0のバニッシュ・バトルで誘発した'); eq(fire(true), true, 'コスト・効果なら誘発する');
 });
 
-test('2026-12-25 WXDi-P10-034：シグニがいるゾーンにも置ける・残りの順番を選ぶ・表向きにしたらどちらかをトラッシュ・2体分の予約', () => withSavedCursor(() => {
+test('2026-12-24 WXDi-P10-034：シグニがいるゾーンにも置ける・残りの順番を選ぶ・表向きにしたらどちらかをトラッシュ・2体分の予約', () => withSavedCursor(() => {
   const spell = findCard(c => c.Type === 'スペル'), under = fresh(), old = fresh(), top = [fresh(), fresh(), fresh(), fresh()];
   const b = sp1224Ctx('WXDi-P10-034-E1', { signi: ['WXDi-P10-034', old, null] }, {}, { deck: [...top, SIGNI_L1] });
   const run1 = sp1224Run(executeAction(sp1224Live('WXDi-P10-034-E1').action, b), b, p => p.type === 'CHOOSE' ? 'zone_1' : p.type === 'SEARCH' ? [top[1]] : undefined);
@@ -111435,7 +111437,7 @@ test('2026-12-25 WXDi-P10-034：シグニがいるゾーンにも置ける・残
   eq(n.field.signi[0]?.join(), [under, old].join(), '元のシグニを残す'); eq(n.trash.join(), SIGNI_L1, '表向きにしたほうをトラッシュ');
 }));
 
-test('2026-12-25 任意コスト：【マルチエナ】は好きな色1つとして支払える・多色のエナは払える割り当てを探す', () => withSavedCursor(() => {
+test('2026-12-24 任意コスト：【マルチエナ】は好きな色1つとして支払える・多色のエナは払える割り当てを探す', () => withSavedCursor(() => {
   const servant = findCard(c => c.EffectText?.includes('【常】：【マルチエナ】') && c.Color === '無');
   const red = findCard(c => isSigni(c) && c.Color === '赤'), white = findCard(c => isSigni(c) && c.Color === '白');
   const wr = findCard(c => c.Color?.length === 2 && c.Color.includes('白') && c.Color.includes('赤'));
@@ -111466,6 +111468,60 @@ test('2026-12-25 任意コスト：【マルチエナ】は好きな色1つと�
     eq(r.otherState.deck.at(-1) === big, moved, '🔴【マルチエナ】の色の数え方が違う');
   }
 }));
+
+// 2026-12-24（台帳に載っていなかったトークンの照合）
+test('2026-12-24 【みこみこ親衛隊】は得た数だけターン終了時に発動し、手札を捨てたときだけ1つ取り除く（WX25-P3-TK03）', () => withSavedCursor(() => {
+  const my = mkState({}); my.hand = ['WD01-010#h1']; my.mikomiko_guards = 2;
+  const op = mkState({}); op.field.signi_virus = [1, 0, 1];
+  const es = cttEntries(trigCtx(HOST, HOST), 'ON_TURN_END', my, op).filter(e => e.cardNum === 'WX25-P3-TK03');
+  eq(es.length, 2, '🔴2つ得ているのに個別に発動しない（公式FAQ）');
+  eq(new Set(es.map(e => e.effectId)).size, 2, '同じ effectId だと片方が消える');
+  eq(cttEntries(trigCtx(HOST, HOST), 'ON_TURN_END', op, my).filter(e => e.cardNum === 'WX25-P3-TK03').length, 0, '得たプレイヤーではない側のターン終了時に発動した');
+  const c1: ExecCtx = { ...mkCtx({}, {}, 'WX25-P3-TK03'), cardMap: new InstanceMap(cardMap), ownerState: my, otherState: op };
+  const r1 = finish(executeEffect(es[0].effect!, c1), c1);
+  eq(r1.ownerState.hand.length, 0, '手札を1枚捨てる');
+  eq(r1.ownerState.mikomiko_guards, 1, '🔴捨てたのに取り除かれない');
+  eq(JSON.stringify(r1.otherState.field.signi_virus), '[1,0,1]', '🔴対戦相手の【ウィルス】が減った（旧＝REMOVE_VIRUS）');
+  const c2: ExecCtx = { ...c1, ownerState: r1.ownerState, otherState: r1.otherState, logs: r1.logs };
+  const r2 = finish(executeEffect(es[1].effect!, c2), c2);
+  eq(r2.ownerState.mikomiko_guards, 1, '🔴手札を捨てていないのに取り除かれた');
+}));
+test('2026-12-24 【ハスターリク】は置いた側のアタックフェイズ開始時に毎回発動し、支払い・手札・バニッシュを共通の処理で行う（WXDi-P05-TK01A）', () => withSavedCursor(() => {
+  const mk = (hand: string[], energy: string[], extra: Partial<ExecCtx> = {}): ExecCtx => {
+    const c: ExecCtx = { ...mkCtx({}, { signi: [null, 'WD01-013#x', null] }, 'WXDi-P05-TK01A'), cardMap: new InstanceMap(cardMap), ...extra };
+    c.otherState.hand = hand; c.otherState.energy = energy;
+    c.otherState.hastarliq_zones = [1]; return c;
+  };
+  const c0 = mk([], []);
+  const es = cttEntries(trigCtx(HOST, HOST), 'ON_ATTACK_PHASE_START', c0.ownerState, c0.otherState).filter(e => e.cardNum === 'WXDi-P05-TK01A');
+  eq(es.length, 1, '置いた側のアタックフェイズ開始時に発動しない');
+  eq(cttEntries(trigCtx(GUEST, GUEST), 'ON_ATTACK_PHASE_START', c0.otherState, c0.ownerState).filter(e => e.cardNum === 'WXDi-P05-TK01A').length, 0, '置かれた側のアタックフェイズで発動した');
+  const eff = es[0].effect!;
+  const answer = (c: ExecCtx, id: string): ExecResult => {
+    const r = executeEffect(eff, c);
+    if (r.done) return r;
+    const after = { ...c, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs } as ExecCtx;
+    ok(r.pending.type === 'CHOOSE' && r.pending.opponentResponds, '選ぶのは対戦相手');
+    return id === 'pay' ? finish(resumeOpponentPayOptional('pay', [after.otherState.energy[1]], r.pending as never, after), after)
+      : finish(resumeChoose(id, r.pending as never, after), after);
+  };
+  const skip = answer(mk(['WD01-010#h'], ['WD01-010#e1', 'WD01-010#e2']), 'skip');
+  eq(skip.otherState.field.signi[1]?.length ?? 0, 0, '払わなければバニッシュ');
+  ok(skip.otherState.energy.includes('WD01-013#x'), 'バニッシュ＝エナゾーンへ');
+  eq(JSON.stringify(skip.otherState.hastarliq_zones), '[1]', '🔴1回で【ハスターリク】が消えた');
+  const pay = answer(mk(['WD01-010#h'], ['WD01-010#e1', 'WD01-010#e2']), 'pay');
+  eq(pay.otherState.energy.join(), 'WD01-010#e1', '🔴払うエナを選べない（旧＝先頭の1枚に固定）');
+  eq(pay.otherState.field.signi[1]?.length, 1, '払えばバニッシュされない');
+  const disc = answer(mk(['WD01-010#h'], []), 'discard');
+  eq(disc.otherState.hand.length, 0, '手札を1枚捨てる'); eq(disc.otherState.field.signi[1]?.length, 1, '捨てればバニッシュされない');
+  const guarded = answer(mk([], [], { otherBanishProtectedNums: new Set(['WD01-013#x']) } as never), 'skip');
+  eq(guarded.otherState.field.signi[1]?.length, 1, '🔴バニッシュされない・効果を受けないシグニをバニッシュした（公式FAQ）');
+  const shadowed = mk([], []); shadowed.otherState.keyword_grants = { 'WD01-013#x': ['シャドウ'] };
+  eq(answer(shadowed, 'skip').otherState.field.signi[1]?.length ?? 0, 0, '対象に取らないので【シャドウ】では防げない');
+}));
+test('2026-12-24 得ている【みこみこ親衛隊】をフリーゾーンに数だけ見せる', () => {
+  eq(freeZoneTokenNums({ mikomiko_guards: 2 }, [...cardMap.values()]).join(), 'WX25-P3-TK03,WX25-P3-TK03', '得ている数が画面に出ない');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

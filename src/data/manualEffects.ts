@@ -886,9 +886,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   いる場合、**対戦相手は**【みこみこ親衛隊】１つを得る。
   // 🔴旧 live＝`GRANT_KEYWORD{target:{SIGNI, owner:'any'}}`＝**自分のシグニにも付けられた**＝
   //   トークンの能力（「あなたのターン終了時、あなたは手札を1枚捨てる」）の**払う人が真逆**になりうる。
-  //   受け皿は今回足した `target.type:'PLAYER'` ＋ `PlayerState.player_keywords`
-  //   （`triggerCollect` の `KEYWORD_TOKEN_MAP` ループがシグニ側と同じトークンカードを引く）。
-  // ⚠取り除き（`REMOVE_MIKO_KEYWORD`）も**同じ地点で**プレイヤー側を消す＝片方だけ残すと毎ターン発火する。
+  //   受け皿は `GAIN_MIKOMIKO_GUARD`（プレイヤー単位の所持数 `mikomiko_guards`）。
   'WXDi-P12-050': [
     {"effectId":"WXDi-P12-050-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","action":{"type":"CONDITIONAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"みこみこ☆さんさんまぜまぜ"}},"then":{"type":"STUB","id":"GAIN_MIKOMIKO_GUARD","value":1}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
@@ -2473,6 +2471,14 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   ＝後段の「1つにつき－8000」がこれを読む。0個のときは対話を出さず 0 を明示する
   //   （前段の値を引き継いで過剰に効くのを防ぐ）。
 
+  // 🔴2026-12-24＝「これを取り除く」が【ウィルス】を取り除く処理（`REMOVE_VIRUS`）に化けていた＝対戦相手の【ウィルス】が減る。
+  'WX25-P3-TK03': [
+    {"effectId":"WX25-P3-TK03-E1","effectType":"AUTO","timing":["ON_TURN_END"],"action":{"type":"SEQUENCE","steps":[{"type":"TRASH","target":{"type":"HAND_CARD","owner":"self","count":1}},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"then":{"type":"STUB","id":"REMOVE_OWN_MIKOMIKO_GUARD"}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+  ],
+  // 【ハスターリク】＝発動は `collectTurnTriggers`（ゾーン番号を value に入れて積む）。「このシグニゾーンにあるシグニ」＝選ぶのではない。
+  'WXDi-P05-TK01A': [
+    {"effectId":"WXDi-P05-TK01A-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","action":{"type":"STUB","id":"HASTARLIQ_TRIGGER"},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
+  ],
   'WX25-P3-058': [
     {"effectId":"WX25-P3-058-E1","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}}},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"STUB","id":"REMOVE_MIKOMIKO_GUARD"},{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}},"targetsStored":true,"delta":-8000,"deltaPerLastProcessedCount":true,"perLastProcessed":{},"duration":"UNTIL_END_OF_TURN"}]},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL","triggerScope":"self"},
     {"effectId":"WX25-P3-058-E2","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"handDiscardSigni":{"count":1,"story":"微菌"}},"action":{"type":"CONDITIONAL","condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"みこみこ☆さんさんおせおせ"}},"then":{"type":"STUB","id":"GAIN_MIKOMIKO_GUARD","value":1}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","usageLimit":"twice_per_turn"},
