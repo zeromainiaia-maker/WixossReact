@@ -65,6 +65,8 @@ const PREVENT_TYPES = new Set<string>([
 const DEFENSIVE_STUB_KINDS: Record<string, CpuDefensiveKind> = {
   NEGATE_NTH_ATTACK: 'negate',
   PREVENT_DEFEAT_THIS_TURN: 'prevent',
+  // 🆕2026-12-24（CP-04）＝《スリップ・ノット》（アタックしたときデッキの上がライフバースト持ちなら無効）。
+  SET_CANCEL_OPP_ATTACK_FLAG: 'negate',
 };
 const REMOVAL_TYPES = new Set<string>([
   'BANISH', 'TRASH', 'BOUNCE', 'SEND_TO_ENERGY', 'FREEZE', 'DOWN',
@@ -615,7 +617,9 @@ function pickDefenseArtsByLookahead(p: CpuArtsPickInput): { choice: CpuArtsChoic
     const { card, check, kinds, costIndices, betCoins, borrowedInst, useCostPayKeys, declare } = cand;
     const gain = scoreCardUseGain(lrigIdOf(card.CardNum), costIndices.size, withCpuBet(p.actor, betCoins ?? 0), p.opponent, lctx, 'lrig_deck', payExtraOf(p, cand), !!declare?.encore);
     if (gain === null) continue;
-    if (gain <= 0) { if (!worthwhile.has(card.CardNum)) rejected.add(card.CardNum); continue; }
+    // 🆕2026-12-24（CP-04）＝アタックを無効にする札は、解決しても盤面の点が動かない（無効はアタックのときに起きる）＝
+    //   先読みの0点で捨てず、従来の選び方（分類）に任せる。
+    if (gain <= 0) { if (!worthwhile.has(card.CardNum) && !(policy.defenseLethal > 0 && kinds.includes('negate'))) rejected.add(card.CardNum); continue; }
     worthwhile.add(card.CardNum);
     rejected.delete(card.CardNum);
     const kind: CpuArtsPickKind = planArtsMarkedFor(p.plan, card.CardNum, 'defense') ? 'plan' : (kinds[0] ?? 'plan');

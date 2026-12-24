@@ -52,7 +52,7 @@ live JSON の STUB id 種類 : 605（総ノード 4059 件）
         消費: src\engine\effectExecutor.ts:1071
      4件   4枚  TREAT_AS_LEVEL1_IN_DECK_TRASH
         カード: WX26-P2-084, WXDi-P01-039, WXDi-P05-004, WXDi-P05-086
-        消費: src\engine\effectEngine.ts:9517 / src\engine\effectEngine.ts:9536 / src\engine\effectEngine.ts:9549
+        消費: src\engine\effectEngine.ts:9511 / src\engine\effectEngine.ts:9530 / src\engine\effectEngine.ts:9543
      3件   3枚  CONVERT_ENERGY_COLOR
         カード: WXEX1-54, WXEX1-56, WXEX2-56
         消費: src\engine\effectEngine.ts:6211
@@ -76,7 +76,7 @@ live JSON の STUB id 種類 : 605（総ノード 4059 件）
         消費: src\engine\effectExecutor.ts:303 / src\engine\effectExecutor.ts:8458
      2件   2枚  TREAT_AS_CLASS_ALL_ZONES
         カード: WX25-CP1-094, WX26-CP1-100
-        消費: src\data\sourceTextPayloads.ts:30 / src\data\sourceTextPayloads.ts:61 / src\engine\effectEngine.ts:9586
+        消費: src\data\sourceTextPayloads.ts:30 / src\data\sourceTextPayloads.ts:61 / src\engine\effectEngine.ts:9580
      1件   1枚  ATTACK_WHILE_DOWN
         カード: WX22-022
         消費: src\screens\battle\signiAttackGate.ts:116
@@ -103,7 +103,7 @@ live JSON の STUB id 種類 : 605（総ノード 4059 件）
         消費: src\engine\effectExecutor.ts:2017
      1件   1枚  ENERGY_COST_SUBSTITUTE_WHOLE
         カード: WX09-032
-        消費: src\engine\effectEngine.ts:9366
+        消費: src\engine\effectEngine.ts:9360
      1件   1枚  FLIP_SELF_ON_TARGETED
         カード: WX25-CP1-060
         消費: src\screens\battle\targetDodgeFlip.ts:46

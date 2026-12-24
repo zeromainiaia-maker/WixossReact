@@ -100,6 +100,17 @@ export function cpuShouldChargeEnergy(n: CpuChargeNeed, policy?: CpuPolicy): boo
   return n.energy < n.growNow + n.spendMax + slack;
 }
 
+/**
+ * 🆕2026-12-24（`docs/CPU_PLAN.md` CP-03）＝**置く札が「このターンに場へ出して空きゾーンを埋めるシグニ」なら、エナがある程度あれば置かない**。
+ * 🔴旧＝`cpuShouldChargeEnergy` は一番重いアーツの分まで貯めようとする＝重いアーツが1枚あるだけで、エナ10枚・場が空でも
+ *   手札2枚のうち1枚をエナへ置き、ゾーンを空けたままライフを割られていた（スヴァローグ軸の《因果応報》）。
+ * ⚠次のグロウに足りない色を**その札が持つ**とき・手札が上限を超えているときは置く（足りない色と関係ない札は、置いてもグロウは近づかない）。
+ */
+export function cpuKeepsForField(n: CpuChargeNeed, pickedIsNeeded: boolean, suppliesNeededColor: boolean, policy?: CpuPolicy): boolean {
+  const at = (policy ?? DEFAULT_CPU_POLICY).chargeTempoAt;
+  return at > 0 && pickedIsNeeded && !suppliesNeededColor && n.hand <= n.handLimit && n.energy >= n.growNow + at;
+}
+
 const powerOf = (id: string | undefined, cardMap: Map<string, CardData>, powers?: Record<string, number>): number => {
   if (!id) return -1;
   if (powers && powers[id] !== undefined) return powers[id];

@@ -7274,6 +7274,8 @@ export interface StubAction {
    *   この効果は「解決」と「アタック先の提示」の両方を変える。
    */
   sideAttackEmptyZoneAsFront?: { cardClass?: string };
+  /** `GROW_COST_SUBSTITUTE_TRASH_SIGNI`（SP07-001）＝グロウコストの `color` を、エナの＜`story`＞のシグニでも払える。 */
+  growCostSubstitute?: { color: string; story: string };
   /**
    * 🆕**§5.3 `O-238`**（2026-09-05）＝`GRANT_QUOTED_ATTACK_FLIP`（`WXDi-P05-069-E2` 翠将　リトルジョン）。
    * 「あなたの《X》は「【常】：このシグニがアタックする場合、代わりにあなたのシグニをN体まで**裏向きにして**

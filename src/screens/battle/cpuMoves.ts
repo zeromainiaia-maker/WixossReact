@@ -5,14 +5,14 @@ import { pickCpuAttackGeometry } from './nonFrontAttack';
 import type { CardEffect } from '../../types/effects';
 import {
   calcContinuousBlockedActions, calcFieldPowers, isBattleBanishImmune, collectForcePlaceFrontZones,
-  collectGrowCostReductions,
+  collectGrowCostReductions, collectGrowPayOptions, growPayCandidateHandIndices,
 } from '../../engine/effectEngine';
 import { banishDestination, getCardNum, cardOf, getRiseRequirement, removeFromField } from '../../engine/execUtils';
 import { applyCoinGain } from '../../engine/coinGain';
 import { collectAssistOnPlayTriggers } from '../../engine/triggerCollect';
 import { deployLimitBlockReason, deployCountCap } from '../../engine/deployLimit';
 import { isHandSigniPlayBlockedByPower } from '../../engine/blockAction';
-import { artsEffectiveCostStr, buildArtsPayerCtx, hasIgnoreLrigRestriction, payerAffordFields, payerExtraColorOf, type ArtsPayerCtx } from './artsUseGate';
+import { artsEffectiveCostStr, buildArtsPayerCtx, hasIgnoreLrigRestriction, payerAffordFields, payerExtraColorOf, payerForGrow, type ArtsPayerCtx } from './artsUseGate';
 import { listAssistGrowCandidates } from './assistGrow';
 import { isPhaseSkipped } from './attackStepPhase';
 import { canSigniAttack, collectForcedAttackZones } from './signiAttackGate';
@@ -24,6 +24,7 @@ import {
   applyGrowCostReduction, colorlessPayableColorsOf, isEnergyPaymentSelectionValid,
   autoExceedIndices, parseCoinCost, parseGrowCost, paySelectedExceed,
 } from './costs';
+import { cpuHandDiscardOrder, cpuLrigLevelOf } from './cpuHandLimit';
 import { withCpuBet } from './cpuBet';
 import { cardUseEffects } from './cardUseEffects';
 import { withCpuArtsDeclare, type CpuArtsDeclare } from './cpuArtsDeclare';
@@ -102,7 +103,8 @@ export type CpuMove =
    */
   | { kind: 'energy'; from: 'hand'; handIndex: number; id: string }
   | { kind: 'energy'; from: 'field'; zone: number; id: string }
-  | { kind: 'grow'; card: CardData; costIndices: Set<number>; pool: EnergyPayEntry[] }
+  /** 🆕2026-12-24＝`payDiscard`＝「手札から〜を捨ててもよい。そうした場合、コストは…」（WX21-017／018）で捨てる手札の添字。 */
+  | { kind: 'grow'; card: CardData; costIndices: Set<number>; pool: EnergyPayEntry[]; payDiscard?: number[] }
   | { kind: 'deploy'; handIndex: number; id: string; zone: number }
   /** 🆕2026-10-25＝リムーブ（メインフェイズに自分のシグニを場からトラッシュへ＝ルール処理）。ポリシー `removeMoves` が 1 のときだけ列挙する。 */
   | { kind: 'remove'; zone: number; id: string }
@@ -135,8 +137,9 @@ const centerClassOf = (ctx: CpuMoveCtx, s: PlayerState) =>
  * 🔴旧＝マルチエナの剥奪と一括代替しか渡しておらず、**エナのカードを別の色として払える常在**（《美しき弦奏　コントラ》＝《白》・
  *   黒エナ＝何色でも）・全エナのマルチ化・色の読み替え・無色化を**CPU だけ見ていなかった**＝人間なら払えるグロウを CPU が見送った。
  */
-function basicAffordable(ctx: CpuMoveCtx, s: PlayerState, isActorTurn = true, turnPhase: TurnPhase = 'MAIN') {
-  const payer = buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn, turnPhase, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
+function basicAffordable(ctx: CpuMoveCtx, s: PlayerState, isActorTurn = true, turnPhase: TurnPhase = 'MAIN', growCardNum?: string) {
+  const base = buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn, turnPhase, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
+  const payer = growCardNum ? payerForGrow(base, s, growCardNum, ctx.cardMap, ctx.effectsMap) : base;
   const fields = payerAffordFields(payer, s);
   return {
     wholeSubstitutes: fields.wholeSubstitutes,
@@ -184,7 +187,6 @@ export function listCpuGrows(ctx: CpuMoveCtx, opts: { restrictNames?: string[] |
   const s = ctx.actor;
   const pool = buildEnergyPayPool(s, { turnPhase: 'GROW', isMyTurn: true, effectsMap: ctx.effectsMap });
   const poolNums = energyPoolCardNums(pool);
-  const { isAffordable, wholeSubstitutes, extraColorOf } = basicAffordable(ctx, s, true, 'GROW');
   const out: Extract<CpuMove, { kind: 'grow' }>[] = [];
   for (const card of listGrowCandidates({ my: s, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, restrictNames: opts.restrictNames ?? null, freeGrowFilter: opts.sameLevel ? 'same' : null })) {
     if (opts.free) { out.push({ kind: 'grow', card, costIndices: new Set<number>(), pool }); continue; }
@@ -193,9 +195,21 @@ export function listCpuGrows(ctx: CpuMoveCtx, opts: { restrictNames?: string[] |
     const costStr = applyGrowCostReduction(card.GrowCost, red);
     const coinNeed = parseCoinCost(card.GrowCost);
     if (coinNeed > 0 && (s.coins ?? 0) < coinNeed) continue;
+    const { isAffordable, wholeSubstitutes, extraColorOf } = basicAffordable(ctx, s, true, 'GROW', card.CardNum);
     // 🆕2026-09-26＝作戦データの「エナの扱い」で払う順を決める（⚠グロウは予約で縛らない＝順位だけ）。
-    const costIndices = selectEnergyIndicesForCost({ poolNums, cards: ctx.allCards, costStr, isAffordable, wholeSubstitutes, payRank: enaPayRankOf(ctx), extraColorOf });
-    if (!costIndices) continue;
+    const pay = (cost: string) => selectEnergyIndicesForCost({ poolNums, cards: ctx.allCards, costStr: cost, isAffordable, wholeSubstitutes, payRank: enaPayRankOf(ctx), extraColorOf });
+    const costIndices = pay(costStr);
+    if (!costIndices) {
+      // 🆕2026-12-24＝エナで払えないときだけ、グロウ先自身の「手札を捨ててもよい」で安くして払う（人間の画面と同じ `collectGrowPayOptions`）。
+      for (const opt of collectGrowPayOptions(card.CardNum, ctx.effectsMap, ctx.cardMap)) {
+        const cands = new Set(growPayCandidateHandIndices(s, opt, ctx.cardMap));
+        const payDiscard = cpuHandDiscardOrder(s.hand, ctx.cardMap, id => ctx.effectsMap.get(getCardNum(id)) ?? [], undefined, ctx.policy,
+          cpuLrigLevelOf(s, ctx.cardMap), s.field).filter(i => cands.has(i)).slice(0, opt.handDiscard.count);
+        const paid = payDiscard.length === opt.handDiscard.count ? pay(applyGrowCostReduction(card.GrowCost, [...red, ...opt.reduction])) : null;
+        if (paid) { out.push({ kind: 'grow', card, costIndices: paid, pool, payDiscard }); break; }
+      }
+      continue;
+    }
     out.push({ kind: 'grow', card, costIndices, pool });
   }
   return out;
@@ -1320,7 +1334,10 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
     case 'grow': {
       const inst = actor.lrig_deck.find(id => getCardNum(id) === move.card.CardNum);
       if (!inst) return null;
-      const paid = payEnergy(actor, move.pool, move.costIndices);
+      const drop = new Set(move.payDiscard ?? []);
+      const ena = payEnergy(actor, move.pool, move.costIndices);
+      const paid = drop.size === 0 ? ena
+        : { ...ena, hand: ena.hand.filter((_, i) => !drop.has(i)), trash: [...ena.trash, ...ena.hand.filter((_, i) => drop.has(i))] };
       // ⚠近似＝グロウ時の誘発（`ON_GROW`）・コイン・アシストの起き直しは解かない（本番の `performGrow` が正）。
       // ⚠**`actions_done` に `'GROW'` を刻む**（`performGrow` と同じ）＝刻まないと探索が同じターンに何回でもグロウする。
       return {

@@ -11,7 +11,7 @@ import type { ExecResult } from '../../engine/execUtils';
 import { cardOf } from '../../engine/execUtils';
 import { lrigStoreEffects } from '../../engine/grantedStore';
 import { crossSlotScore } from './cpuCrossSlot';
-import { checkActiveCondition, collectCrossStates, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
+import { calcContinuousBlockedActions, checkActiveCondition, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
 import { onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
@@ -22,6 +22,7 @@ import { getSigniAttackKeywordState } from './signiAttackKeywords';
 import { crashesAreLethal, crashLanesOf, lrigCrashCount, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { guessSpecOf } from './cpuDeclareGuess';
+import { guardableHandIndices } from './guard';
 import {
   isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
   type CpuInteractionCtx,
@@ -265,6 +266,15 @@ export function crashCtxOf(ctx: LookaheadCtx, powers: Map<string, number> | unde
   };
 }
 
+/** エナ `n` 枚の数え方＝`energyPlentyAt` 枚まで満額・超えた分は `energyPlentyScale` 倍（余ったエナは使い切れない）。 */
+export function energyUnits(n: number, pol: Pick<CpuPolicy, 'energyPlentyAt' | 'energyPlentyScale'>): number {
+  const at = pol.energyPlentyAt;
+  return at > 0 && n > at ? at + (n - at) * pol.energyPlentyScale : n;
+}
+
+/** 手札の【ガード】の値段の倍率（`guardLowLife`）＝ライフ0なら守れないルリグアタックで負ける。 */
+export const guardLifeScale = (life: number): number => (life <= 0 ? 8 : life === 1 ? 3 : 1);
+
 /**
  * 盤面の採点＝**CPU から見た有利さ**（パワー換算）。
  * 場のシグニの強さ（効果の点数＋パワーの一部）の差＋ライフ・手札・エナの枚数差
@@ -370,7 +380,8 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
    */
   const guardValue = (st: PlayerState) => {
     const guards = st.hand.filter(id => (cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id))?.Guard === '1').length;
-    return Math.min(guards, ctx.policy?.keepGuards ?? DEFAULT_CPU_POLICY.keepGuards) * W.guardKept;
+    return Math.min(guards, ctx.policy?.keepGuards ?? DEFAULT_CPU_POLICY.keepGuards) * W.guardKept
+      * ((ctx.policy ?? DEFAULT_CPU_POLICY).guardLowLife > 0 ? guardLifeScale(st.life_cloth.length) : 1);
   };
   /**
    * 🆕2026-09-22＝**ルリグデッキに残っているアーツの価値**（`artsKept`・自分側だけ）。
@@ -496,6 +507,20 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const reachesLethal = cpuLanes ? crashesAreLethal(crashNow.crashes, opp.life_cloth.length) : crashNow.total > opp.life_cloth.length;
   const lethal = lethalOn && reachesLethal
     ? (ctx.policy ?? DEFAULT_CPU_POLICY).lethalValue * (opp.hand.length > 0 ? 0.5 : 1) : 0;
+  // 🆕2026-12-24（CP-02）＝**守り側の致死**＝相手のアーツステップで、残りのアタックだけで負ける盤面を大きく引く（`defenseLethal`）。
+  //   ルリグのアタックは、自分の手札で【ガード】できるなら通らないと数える（自分の手札だけ＝相手の手札は見ない）。
+  const defenseLethal = (ctx.policy ?? DEFAULT_CPU_POLICY).defenseLethal;
+  const oppLethal = defenseLethal > 0 && !cpuActive && oppLanes && ctx.turnPhase === 'ATTACK_ARTS_OP' ? (() => {
+    const crashes = oppLanes.filter((_, zi) => zoneCanStillAttack(opp, zi)).map(l => l.count);
+    // 判定は実戦と同じ `guardableHandIndices`（追加で1枚捨てる・レベル限定の禁止なども見る）。
+    const canGuard = ctx.effectsMap ? guardableHandIndices({
+      responder: cpu, attacker: opp, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
+      contBlockedForSelf: calcContinuousBlockedActions(cpu, opp, false, ctx.effectsMap, ctx.cardMap).forSelf,
+      handGuardClasses: collectHandGuardIconClasses(cpu, ctx.cardMap, ctx.effectsMap, opp, false),
+    }).length > 0 : cpu.hand.some(id => cardOf(ctx.cardMap, id)?.Guard === '1');
+    if (!canGuard && !riding(opp)) crashes.push(lrigCrashCount(opp, cpu, cctx));
+    return crashesAreLethal(crashes, cpu.life_cloth.length) ? -defenseLethal : 0;
+  })() : 0;
   // 🆕2026-10-23＝**次の相手ターンに殴られるレーン**（`nextThreat`）＝手番でない側のうち、凍結していない・正面が空いているシグニ。
   const threatLanes = (me: PlayerState, them: PlayerState) =>
     [0, 1, 2].filter(zi => topOf(me, zi) !== undefined && topOf(them, 2 - zi) === undefined && !isZoneFrozen(me, zi)).length;
@@ -584,6 +609,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
     + lethal
+    + oppLethal
     + nextThreatLanes * (W.nextThreat ?? 0)
     + nextTurnLoss
     + thisTurnBattle
@@ -592,7 +618,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     + [0, 1, 2].filter(zi => topOf(opp, zi) !== undefined && isZoneFrozen(opp, zi)).length * W.oppFrozen
     + (cpu.life_cloth.length - opp.life_cloth.length) * W.life
     + (handCount(cpu, opp, cpuTurnNow) - handCount(opp, cpu, !cpuTurnNow)) * W.hand
-    + (cpu.energy.length - opp.energy.length) * W.energy
+    + (energyUnits(cpu.energy.length, pol) - energyUnits(opp.energy.length, pol)) * W.energy
     + zeroPowerEnergy
     // 🆕§5.7 `S-18`＝**ルリグのレベル差**（グロウの価値＝リミットと出せるシグニの上限）。
     + (lrigLevelOf(cpu) - lrigLevelOf(opp)) * W.lrigLevel

@@ -1,12 +1,12 @@
 // グロウ選択モーダル（Phase1: グロウ先選択 → Phase2: コスト支払いカード選択）。BattleScreen.tsx から Stage 1 で抽出。
-import { payerAffordFields } from '../artsUseGate';
+import { payerAffordFields, payerForGrow } from '../artsUseGate';
 import { createPortal } from 'react-dom';
 import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { CardData } from '../../../types';
-import { collectGrowCostReductions, collectGrowCostSubstitute, collectGrowPayOptions, growPayCandidateHandIndices } from '../../../engine/effectEngine';
+import { collectGrowCostReductions, collectGrowPayOptions, growPayCandidateHandIndices, growTargetSubstituteColors } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
-import { applyGrowCostReduction, parseCoinCost, canAffordGrowCost, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna, coinPayableFor } from '../costs';
+import { applyGrowCostReduction, parseCoinCost, canAffordEnergyCostWithSubstitutes, isEnergyPaymentSelectionValid, parseGrowCost, isMultiEna, coinPayableFor } from '../costs';
 import { energyPoolCardNums, energyPayEntryLabel } from '../energyPaySource';
 import { extractGrowCondition, freeGrowAppliesTo, growCardPickOf, withoutGrowTarget } from '../growLogic';
 import { CostCardPicker } from './CostCardPicker';
@@ -47,6 +47,9 @@ export function GrowModal(p: GrowModalProps) {
   const isFreeGrowOf = (card: CardData): boolean => freeGrowAppliesTo(
     my.free_grow_this_turn, cardOf(battleCardMap, my.field.lrig.at(-1) ?? '')?.CardClass, card.CardClass,
   ) || (freeGrowFilter !== null && freeGrowFilter !== 'plus1_paid');
+  /** グロウ先自身の支払いの代替（SP07-001）まで入れた支払いの材料。 */
+  const growPayFields = (cardNum: string) => payerAffordFields(
+    myArtsPayerCtx && payerForGrow(myArtsPayerCtx, my, cardNum, battleCardMap, effectsMap), my);
   const close = () => {
     setShowGrowModal(false);
     setPendingGrowCard(null);
@@ -107,7 +110,7 @@ export function GrowModal(p: GrowModalProps) {
                     // 🆕§5.3 `O-245`（2026-09-04）＝グロウはルリグ＝`coin_use_restriction` の対象。
                     const coinOk = growCoinNeeded === 0 || (my.coins >= growCoinNeeded && coinPayableFor(my, 'lrig'));
                     const enaOkFor = (cost: string) => canAffordEnergyCostWithSubstitutes({
-                      ...payerAffordFields(myArtsPayerCtx, my),
+                      ...growPayFields(card.CardNum),
                       poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards, baseCost: cost,
                     });
                     const canAfford = isFreeGrow || (coinOk && (enaOkFor(growCostR) || enaOkFor(growCostRPaid)));
@@ -193,31 +196,14 @@ export function GrowModal(p: GrowModalProps) {
               const costItems = free2 ? [] : parseGrowCost(reducedGrowCost);
               const totalReq = costItems.reduce((s, c) => s + c.count, 0);
               const selectedNums = [...selectedGrowCost].map(i => myEnergyPayPool[i].cardNum);
-              // GROW_COST_SUBSTITUTE_TRASH_SIGNI: 代替コスト情報
-              const growSubInfo = collectGrowCostSubstitute(my, battleCardMap, effectsMap);
-              const growSubEnaSigni = growSubInfo ? my.energy.filter(cn => {
-                const c = battleCardMap.get(cn);
-                return c?.Type === 'シグニ' && (c.CardClass ?? '').includes(growSubInfo.signiClass);
-              }) : [];
-              const canUseGrowSub = growSubInfo && growSubEnaSigni.length > 0 &&
-                costItems.some(ci => ci.color === growSubInfo.substituteColor && ci.count > 0);
+              // SP07-001＝《白》の代わりに払えるエナ（＜美巧＞）
+              const growSubs = free2 ? new Map<string, string>() : growTargetSubstituteColors(pendingGrowCard.CardNum, my, battleCardMap, effectsMap);
               const isValidNormal = isEnergyPaymentSelectionValid({
-                ...payerAffordFields(myArtsPayerCtx, my),
+                ...growPayFields(pendingGrowCard.CardNum),
                 selectedEnergyNums: selectedNums, cards: battleCards, baseCost: reducedGrowCost,
                 requiredSelectionCount: totalReq,
               });
-              const isValidWithSub = !!(canUseGrowSub && growSubInfo &&
-                selectedGrowCost.size === totalReq - 1 && (() => {
-                  const subSigniId = growSubEnaSigni[0];
-                  const pay = payerAffordFields(myArtsPayerCtx, my);
-                  const subMap = new Map([...(pay.trashSubColors ?? []), ...(pay.extraColorMap ?? []), [subSigniId, growSubInfo.substituteColor]]);
-                  return canAffordGrowCost(
-                    [...selectedNums, subSigniId], battleCards, reducedGrowCost,
-                    pay.keywordGrants, pay.allMulti, pay.stripped, pay.colorlessOverrides, pay.colorSubs,
-                    subMap, pay.trashSubWilds, undefined, undefined, pay.banColorlessPay,
-                  );
-                })());
-              const isValid = cardPickOk && (free2 || isValidNormal || isValidWithSub);
+              const isValid = cardPickOk && (free2 || isValidNormal);
               return (
                 <>
                   <ModalTitle>グロウのコストを選択</ModalTitle>
@@ -304,11 +290,10 @@ export function GrowModal(p: GrowModalProps) {
                     })}
                   </div>
                   </>}
-                  {canUseGrowSub && growSubInfo && (
-                    <p style={{ color: '#4caf50', fontSize: 11, margin: 0, textAlign: 'center',
+                  {growSubs.size > 0 && (
+                    <p data-testid="grow-substitute-note" style={{ color: '#4caf50', fontSize: 11, margin: 0, textAlign: 'center',
                       padding: '4px 8px', background: 'rgba(76,175,80,0.1)', borderRadius: 6 }}>
-                      ※ 代替: エナ＜{growSubInfo.signiClass}＞1枚をトラッシュで《{growSubInfo.substituteColor}》代替可
-                      （自動適用：追加で{growSubInfo.substituteColor}のエナカードを選ばなくてOK）
+                      ※ このグロウでは、{[...growSubs.keys()].map(id => battleCardMap.get(id)?.CardName).filter((n, i, a) => n && a.indexOf(n) === i).join('・')}を《{[...growSubs.values()][0]}》としても支払えます
                     </p>
                   )}
                   <div style={MODAL_BUTTONS}>

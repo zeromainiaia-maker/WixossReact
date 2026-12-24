@@ -25,6 +25,7 @@ import {cutinCardName, pickCpuCutin} from '../cpuCutin';
 import {performCutinUse} from './performCutinUse';
 import {queueCardEffects as queueCardEffectsImpl} from './queueCardEffects';
 import {isEnaMultiStripped} from '../costs';
+import {hasPrintedMultiEna} from '../../../engine/enaMulti';
 import {collectEnaAllMulti} from '../artsUseGate';
 import {upPhasePatch, upPhaseRecipient} from '../upPhase';
 import {CPU_PLAYER_ID, CPU_ACTION_DELAY, generateUUID, drawCards} from '../battleUtils';
@@ -60,10 +61,10 @@ import {guardableHandIndices} from '../guard';
 import {getLrigAttackCrashState} from '../lrigCrash';
 import {pickCpuGuardHandIndex} from '../cpuGuard';
 import {cpuLrigLevelOf, pickCpuHandLimitDiscards} from '../cpuHandLimit';
-import {cpuShouldChargeEnergy, mainPhaseLrigLevel, pickCpuEnergyCharge} from '../cpuEnergyCharge';
+import {cpuKeepsForField, cpuShouldChargeEnergy, mainPhaseLrigLevel, pickCpuEnergyCharge} from '../cpuEnergyCharge';
 import {performEnergyCharge} from './performEnergyCharge';
 import {scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpuLookahead';
-import {buildCpuGrowReserve, chargeNeedColors, cpuChargeNeedOf, withEnaPayRank} from '../cpuGrowReserve';
+import {buildCpuGrowReserve, chargeNeedColors, cpuChargeBlocksGrow, cpuChargeNeedOf, withEnaPayRank} from '../cpuGrowReserve';
 import {listGrowCandidates} from '../growLogic';
 import {cpuPlanBoardCtx, normalizeCpuDeckPlan, planDeployBonus, planUseBonus, withKnowledgeArtsUse} from '../cpuDeckPlan';
 import {clearEndOfAttackPhaseDelayedTriggers} from '../attackDuration';
@@ -181,6 +182,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
   const user = { id: c.userId };
   const persist = { commit: energyAddedIo(c.io, c.bs, c.trigCtx).commit };
   const appendBattleLogs = c.io.appendLogs;
+  /** 「手札から〜を捨ててもよい。そうした場合、グロウのコストは…」で捨てた手札のログ。 */
+  const cpuGrowDiscardLog = (idx: number[] | undefined, st: PlayerState): string[] => idx?.length
+    ? [`[CPU] グロウのために手札を捨てる: ${idx.map(i => battleCardMap.get(st.hand[i])?.CardName ?? st.hand[i]).join('・')}`] : [];
   /** 出したばかりのシグニを、宣言名の変身を当てた後の姿で見るときだけ立てる（`arrivedIdentityMaps`）。 */
   let arrivedMaps: ReturnType<typeof arrivedIdentityMaps> | null = null;
   const mkTrigCtx: typeof c.trigCtx = () => (arrivedMaps ? { ...c.trigCtx(), ...arrivedMaps } : c.trigCtx());
@@ -1005,8 +1009,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: cleared }));
         return;
       }
-      appendBattleLogs([`[CPU] グロウ（効果）: ${m.card.CardName}（Lv.${m.card.Level}）`]);
-      await performGrow(m.card, m.costIndices, { baseState: cleared, freeCost: !!req.free, suppressOnPlayOnce: req.suppressOnPlay === true }, {
+      appendBattleLogs([`[CPU] グロウ（効果）: ${m.card.CardName}（Lv.${m.card.Level}）`, ...cpuGrowDiscardLog(m.payDiscard, cleared)]);
+      await performGrow(m.card, m.costIndices, { baseState: cleared, ...(m.payDiscard ? { growPayDiscardHandIdx: m.payDiscard } : {}), freeCost: !!req.free, suppressOnPlayOnce: req.suppressOnPlay === true }, {
         actor: cleared, opponent: huSt, actorId: CPU_PLAYER_ID, opponentId: bs.host_id, actorKey: 'guest_state',
         isActorTurn: true, energyPayPool: m.pool, onCostOnPlay: 'auto', onCostOnPlayWrap: cpuPolicy.onPlayCostPay > 0,
       });
@@ -1194,7 +1198,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         needColors: chargeNeedColorsNow,
         emptyZones: cpuSt.field.signi.filter(stk => !(stk ?? []).length).length,
         // 🆕2026-12-19（報告 761c08af／6f8a8605）＝出せる数が減る札は残し、限定で出せない札は先に置く。
-        ...(cpuPolicy.chargeDeployKeep > 0 ? { deploy: cpuChargeDeployInfo(cpuMoveCtx(cpuSt), cpuLrigLevelEna) } : {}),
+        ...(cpuPolicy.chargeDeployKeep > 0 || cpuPolicy.chargeTempoAt > 0 ? { deploy: cpuChargeDeployInfo(cpuMoveCtx(cpuSt), cpuLrigLevelEna) } : {}),
       };
       // 🆕🔴§5.7 `S-28`（2026-09-21）＝**手札だけでなく場のシグニも候補にする**（人間は前から出来た）。
       const chargeSource = plannedRemove !== null ? { from: 'field' as const, zone: plannedRemove } : pickCpuEnergyCharge({
@@ -1203,6 +1207,16 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         powers: Object.fromEntries(calcFieldPowers(cpuSt, huSt, true, effectsMap, battleCardMap, 'ENERGY')),
       });
       if (!chargeSource) return;
+      // 🆕2026-12-24（CP-03）＝空きゾーンを埋めるシグニしか置く札が無いなら、エナより盤面を優先する。
+      const handPicked = chargeSource.from === 'hand' ? cpuSt.hand[chargeSource.handIndex] : null;
+      const pickedCard = handPicked ? battleCardMap.get(handPicked) : undefined;
+      if (handPicked && cpuKeepsForField(chargeNeed, !!chargeCtx.deploy?.needed.has(handPicked),
+        chargeNeedColorsNow.length > 0 && (hasPrintedMultiEna(pickedCard) || chargeNeedColorsNow.some(col => (pickedCard?.Color ?? '').includes(col))), cpuPolicy)) {
+        appendBattleLogs([`[CPU] エナチャージしない（場に出すシグニを残す・エナ${chargeNeed.energy}枚）`]);
+      } else if (handPicked && cpuChargeBlocksGrow(cpuMoveCtx(cpuSt), handPicked)) {
+        // 🆕2026-12-24＝この手札を捨ててグロウする（WX21-017／018）＝置くとグロウできなくなる。
+        appendBattleLogs(['[CPU] エナチャージしない（グロウのために捨てる手札を残す）']);
+      } else {
       const charged = chargeSource.from === 'hand' ? cpuSt.hand[chargeSource.handIndex] : cpuSt.field.signi[chargeSource.zone]!.at(-1)!;
       d.observeChoice?.(chargeSource.from === 'hand'
         ? { kind: 'energy', from: 'hand', handIndex: chargeSource.handIndex, id: charged }
@@ -1222,6 +1236,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: newCpuSt }));
       // 少し待ってGROWへ進む
       await new Promise(r => setTimeout(r, CPU_ACTION_DELAY));
+      }
     }
     // CPU側も人間側の ENERGY→GROW と同じ pure collector を使用する。
     // 🆕2026-12-07＝グロウフェイズをスキップしている（`GROW_PHASE`）なら開始時の【自】は集めない（どちらのプレイヤーのものも）。
@@ -1268,9 +1283,9 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       }
       if (cpuGrowMove) {
         d.observeChoice?.(cpuGrowMove);
-        const { card: growCard, costIndices, pool: cpuGrowPool } = cpuGrowMove;
-        appendBattleLogs([`[CPU] グロウ: ${growCard.CardName}（Lv.${growCard.Level}）`]);
-        await performGrow(growCard, costIndices, {}, {
+        const { card: growCard, costIndices, pool: cpuGrowPool, payDiscard } = cpuGrowMove;
+        appendBattleLogs([`[CPU] グロウ: ${growCard.CardName}（Lv.${growCard.Level}）`, ...cpuGrowDiscardLog(payDiscard, cpuSt)]);
+        await performGrow(growCard, costIndices, payDiscard ? { growPayDiscardHandIdx: payDiscard } : {}, {
           actor: cpuSt, opponent: huSt,
           actorId: CPU_PLAYER_ID, opponentId: bs.host_id,
           actorKey: 'guest_state',

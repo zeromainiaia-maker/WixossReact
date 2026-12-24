@@ -6332,7 +6332,7 @@ function actionJa(a?: Action, effectType?: string): string {
         REPLACE_LEAVE_FIELD_WITH_TRASH_UNDER: '下にカードが１枚以上あるこのシグニが対戦相手の効果によって場を離れる場合、代わりにこのシグニの下からすべてのカードをトラッシュに置いてもよい',
         PLAY_EFFECT_TARGET_CLASS_CHANGE: 'このシグニの【出】能力で指定された領域にある対戦相手のシグニであるカードはクラスと色を失い、＜精元＞を得る',
         GROW_FROM_LEVEL0: 'レベル０のルリグからこのルリグにグロウできる',
-        GROW_COST_SUBSTITUTE_TRASH_SIGNI: '《天啓の天恵 アン=フォース》のグロウコストとして《白》を支払う際、代わりにあなたのエナゾーンから＜美巧＞のシグニ１枚をトラッシュに置いてもよい',
+        GROW_COST_SUBSTITUTE_TRASH_SIGNI: `このルリグのグロウコストとして《${a.growCostSubstitute?.color ?? '？'}》を支払う際、代わりにあなたのエナゾーンから＜${a.growCostSubstitute?.story ?? '？'}＞のシグニ１枚をトラッシュに置いてもよい`,
         DYNAMIC_LEVEL_BY_ENERGY: 'このシグニのレベルはあなたのエナゾーンにあるカード５枚につき＋１され、このシグニのパワーはこのシグニのレベル１につき＋3000される',
         COOKING_BANISH_SUBSTITUTE: 'あなたの＜調理＞のシグニ１体がバニッシュされる場合、代わりにそのシグニに付いている【アクセ】１枚をトラッシュに置いてもよい',
         BANISH_SUBSTITUTE_RISE_STACK: 'このシグニがバニッシュされる場合、代わりにこのシグニの下からカード１枚をトラッシュに置く',

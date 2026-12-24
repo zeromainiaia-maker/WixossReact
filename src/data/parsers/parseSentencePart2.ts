@@ -2010,8 +2010,9 @@ export function parseSentencePart2(t: string): EffectAction | null {
   }
 
   // ---- グロウコストで特定シグニをトラッシュ代替 ----
-  if (t.match(/グロウコストとして.*《白》を支払う際.*代わりに.*シグニ.*トラッシュに置いてもよい/)) {
-    return { type: 'STUB', id: 'GROW_COST_SUBSTITUTE_TRASH_SIGNI' } as StubAction;
+  const growSubM = t.match(/グロウコストとして.*《([白赤青緑黒])》を支払う際.*代わりに.*エナゾーンから＜([^＞]+)＞のシグニ.*トラッシュに置いてもよい/);
+  if (growSubM) {
+    return { type: 'STUB', id: 'GROW_COST_SUBSTITUTE_TRASH_SIGNI', growCostSubstitute: { color: growSubM[1], story: growSubM[2] } } as StubAction;
   }
 
   // ---- 対象シグニをセンタールリグの下に置く（乗機乗る）----

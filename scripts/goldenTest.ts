@@ -267,7 +267,7 @@ import { canCardGuard, guardableHandIndices, makeGuardLevelBlocker } from '../sr
 import { pickCpuGuardHandIndex } from '../src/screens/battle/cpuGuard';
 import { CPU_WATCHDOG_IDLE_MS, cpuBattleKey, lastCommitArrived, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu, SETUP_RESYNC_IDLE_MS, setupResyncDue, ownCommitResyncDue, fetchedRowIsNewer, incomingRowIsStale } from '../src/screens/battle/cpuDriver';
 import { cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, pickCpuHandLimitDiscards, pickCpuMulliganIndices, spellChargeKeep } from '../src/screens/battle/cpuHandLimit';
-import { cpuShouldChargeEnergy, fieldChargeAllowed, mainPhaseLrigLevel, pickCpuEnergyCharge } from '../src/screens/battle/cpuEnergyCharge';
+import { cpuKeepsForField, cpuShouldChargeEnergy, fieldChargeAllowed, mainPhaseLrigLevel, pickCpuEnergyCharge } from '../src/screens/battle/cpuEnergyCharge';
 import { cardFeatures, cardStrength, effectValueOf, KEYWORD_VALUE, WEIGHTS as STRENGTH_WEIGHTS } from '../src/screens/battle/cpuCardStrength';
 import { calcFieldPowers, getCrossConditionText, isCrossZoneActive } from '../src/engine/effectEngine';
 import { CPU_STATE_DEFS, countCardsInState, statePlacesFor } from '../src/screens/battle/cpuPlanStates';
@@ -279,8 +279,8 @@ import { cpuOnPlayEffectsOf, pickCpuChoiceByLookahead, pickCpuMultiChoiceByLooka
 import { listCpuRemoves, maxDeployCount, removeSigniSim } from '../src/screens/battle/cpuMoves';
 import { listCpuGrows, listCpuRises, cpuChargeDeployInfo, applyCpuMoveSim, cpuLrigActivatedInput, cpuPlanMoveStep, cpuSigniActivatedInput, listCpuAssistGrows, listCpuMoves, CPU_SIM_APPLICABLE_KINDS, CPU_SIM_PAYABLE_COST_KEYS, describeCpuMove, cpuDeployBudget, cpuDeployPlaceable, cpuHandSignis, type CpuMove, type CpuMoveCtx } from '../src/screens/battle/cpuMoves';
 import { assistGrowKindsOf, pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow } from '../src/screens/battle/cpuAssistGrow';
-import { plannedRemoveZone, reviveShortfall, searchCpuMove } from '../src/screens/battle/cpuSearch';
-import { buildCpuGrowReserve, cpuChargeNeedOf, withEnaPayRank } from '../src/screens/battle/cpuGrowReserve';
+import { picksCardToHand, plannedRemoveZone, reviveShortfall, searchCpuMove } from '../src/screens/battle/cpuSearch';
+import { buildCpuGrowReserve, cpuChargeBlocksGrow, cpuChargeNeedOf, growShortColors, withEnaPayRank } from '../src/screens/battle/cpuGrowReserve';
 import { listOffFieldActivatableEffects, offFieldActivateTiming } from '../src/screens/battle/offFieldActivateGate';
 import { canOfferHandActivate, payHandActivateCost, unsupportedHandActivateCostKeys } from '../src/screens/battle/handActivateCost';
 import { cpuOffFieldLedgerKey, listCpuOffFieldActivated, pickCpuHandActivateFieldTrash, pickCpuOffFieldActivated } from '../src/screens/battle/cpuOffFieldActivate';
@@ -395,7 +395,7 @@ import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
-import { BOARD_WEIGHTS, evaluateBoard, hideOpponentCards, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
+import { BOARD_WEIGHTS, energyUnits, evaluateBoard, hideOpponentCards, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, withCpuBet } from '../src/screens/battle/cpuBet';
@@ -412,7 +412,7 @@ import { listCastableSpells, checkSpellUse, computeSpellEffectiveCost, isSpellUs
 import { allZoneBurstGrantMatches, resolveAllZoneBurstGrant } from '../src/screens/battle/allZoneBurst';
 import { clearTurnEndScopedState } from '../src/screens/battle/turnScopedState';
 import { paySpellExtras, pickCpuMainSpell } from '../src/screens/battle/cpuSpell';
-import { crashesAreLethal, crashLanesOf } from '../src/screens/battle/crashLanes';
+import { crashesAreLethal, crashLanesOf, zoneCanStillAttack } from '../src/screens/battle/crashLanes';
 import { cpuDeclaredCountForms, cpuOptionalDeclareForms, withCpuArtsDeclare } from '../src/screens/battle/cpuArtsDeclare';
 import { cardUseEffects } from '../src/screens/battle/cardUseEffects';
 import { encorePayable } from '../src/screens/battle/encoreCost';
@@ -74225,8 +74225,8 @@ test('§5.3 O-60 第70: 引用付与 catch-all の消費地点が engine から�
   // 🆕🏁2026-09-14 `O-344`＝20 → 19。`collectAllColorSigni` の原文 regex を撤去し
   //   `activeCondition`（`TRASH_HAS_CARD`）から読むようにした＝**消化**であって較正ではない。
   // 🆕🏁2026-12-12＝19 → 18。`collectDrawLimits` の枚数 regex を撤去し `drawLimit` から読む（`WXK06-004`）＝消化。
-  ok(/const BASELINE_SELF_TEXT = 18;/.test(census),
-    'BASELINE_SELF_TEXT が消化後の実測 18');
+  ok(/const BASELINE_SELF_TEXT = 17;/.test(census),
+    'BASELINE_SELF_TEXT が消化後の実測 17');
 });
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -86968,9 +86968,10 @@ test('§5.3 O-342: B群15地点を共有判定へ寄せ、専用1地点と退化
     ['src/screens/battle/controller/cpuTurn.ts', 0, 0, 0],
     // 🆕2026-12-04＝4 → 5＝カットインの支払い判定が札ごとに《無》の許可色を見る（`cpuCutinInput`・`WX16-006`）。
     ['src/screens/battle/cpuMoves.ts', 5, 0, 0],
-    ['src/screens/battle/controller/performGrow.ts', 1, 0, 0],
+    // 🆕2026-12-25＝1 → 0・GrowModal の旧判定 1 → 0＝「1枚少なく選ぶと自動で払う」専用処理を撤去（`SP07-001` は `payerForGrow` で色として払う）。
+    ['src/screens/battle/controller/performGrow.ts', 0, 0, 0],
     ['src/screens/battle/keyPieceUseGate.ts', 0, 1, 0],
-    ['src/screens/battle/modals/GrowModal.tsx', 1, 1, 1],
+    ['src/screens/battle/modals/GrowModal.tsx', 1, 1, 0],
     ['src/screens/battle/modals/CutinModal.tsx', 1, 2, 0],
     ['src/screens/battle/modals/AssistGrowModal.tsx', 1, 1, 0],
     ['src/screens/battle/modals/ArtsModal.tsx', 1, 0, 0],
@@ -99808,7 +99809,7 @@ test('§5.7 S-22 対象選択が効果の意味を見ている：`thenAction` �
 
   // ── ⑥ 配線＝`pickCpuTargets` は置き場つきの見立てを通る（`targetIntentOf` 直呼びに戻さない）──
   const src22 = fs.readFileSync(join(root, 'src/screens/battle/cpuInteraction.ts'), 'utf-8');
-  ok(/const intent = targetIntentFor\(inter, ctx\.policy\);/.test(src22),
+  ok(/const intent = targetIntentFor\(inter, ctx\.policy, ctx\.followUpCost\?\.storedAction\);/.test(src22),
     '🔴`pickCpuTargets` が置き場を見ない見立て（`targetIntentOf` 直呼び）に戻っている＝対象宣言が乱数に落ちる');
 
   // ── ⑦ 反転の口＝`legacy-targetrandom` で旧挙動（乱数）へ戻せる ──
@@ -111549,6 +111550,121 @@ asyncTest('§5.3 O-615 CPU がルリグデッキのスペル/クラフトを使�
   ok(pick.includes('烈火') && !pick.includes('ホワイト'), `🔴加えるクラフトを盤面で選んでいない（${pick}）`);
   ok(b.logs.some(l => l.includes('スペルを発動: フェゾーネマジック・烈火')), '🔴加えたクラフトを使わない');
 });
+// ── `docs/CPU_PLAN.md` CP-01〜CP-04（2026-12-24）──
+test('CP-01 エナは5枚まで満額・ライフが少ないときは【ガード】を重く見る（サーチでも先に取る）・サーチのスペルに加点', () => withSavedCursor(() => {
+  const pol = DEFAULT_CPU_POLICY, old = CPU_POLICIES['legacy-cp01'];
+  eq(energyUnits(5, pol), 5, '🔴5枚までは満額');
+  ok(energyUnits(10, pol) < 8 && energyUnits(10, pol) > energyUnits(9, pol), '🔴6枚目以降は安い（0にはしない）');
+  eq(energyUnits(10, old), 10, '🔴`legacy-cp01` で従来の数え方に戻らない');
+  const G = findCard(c => c.Type === 'シグニ' && c.Guard === '1');
+  const gain = (life: number, policy: CpuPolicy) => {
+    const st = (hand: string[]) => ({ ...mkState({}), life_cloth: Array.from({ length: life }, () => SIGNI), hand } as PlayerState);
+    const look = { cardMap: cardMap as Map<string, CardData>, effectsOf: () => [], policy };
+    return evaluateBoard(st([G]), mkState({}), look) - evaluateBoard(st([SIGNI]), mkState({}), look);
+  };
+  ok(gain(0, pol) > gain(1, pol) && gain(1, pol) > gain(5, pol), '🔴ライフが少ないほど【ガード】が高くならない');
+  eq(gain(0, old), gain(5, old), '対照：`legacy-cp01` はライフを見ない');
+  const BIG = findCard(c => c.Type === 'シグニ' && c.Guard !== '1' && c.Power === '15000');
+  const search = (life: number, policy: CpuPolicy, hand: string[] = []) => pickCpuSearch({ type: 'SEARCH', visibleCards: [BIG, G], maxPick: 1, thenAction: { type: 'ADD_TO_HAND', owner: 'self' } } as never,
+    { cpuState: { ...mkState({}), hand, life_cloth: Array.from({ length: life }, () => SIGNI) } as PlayerState, oppState: mkState({}), cardMap: new InstanceMap<CardData>(cardMap), effectsOf: () => [], policy }).join();
+  eq(search(0, pol), G, '🔴ライフ0・手札に【ガード】なしで【ガード】を取らない');
+  eq(search(0, pol, [G + '#9']), search(5, pol), '対照：手札にもう【ガード】があれば従来どおり');
+  eq(search(0, old), search(5, old), '対照：`legacy-cp01` は従来どおり');
+  ok(picksCardToHand({ effectType: 'ACTIVATED', action: { type: 'SEQUENCE', steps: [{ type: 'ADD_TO_HAND' }] } } as never), '🔴手札に加える効果をサーチと数えない');
+  ok(!picksCardToHand({ effectType: 'ACTIVATED', action: { type: 'DRAW', owner: 'self', count: 1 } } as never), '対照：ドローは数えない');
+}));
+
+test('CP-02 相手のアーツステップで、このまま負けるなら「アタックできない」を与えるアーツで止める（《バロック・ディフェンス》）', () => withSavedCursor(() => {
+  const allCards = [...cardMap.values()];
+  const LRIG = findCard(c => c.Type === 'ルリグ' && c.Level === '4');
+  const WHITE = findCard(c => c.Type === 'シグニ' && c.Color === '白' && c.Guard !== '1');
+  const G = findCard(c => c.Type === 'シグニ' && c.Guard === '1');
+  const pick = (policy: CpuPolicy, o: Partial<PlayerState> = {}, oppLrig = LRIG) => {
+    const actor = { ...mkState({ lrig: [LRIG] }), life_cloth: [], hand: [], lrig_deck: ['WD01-008'], energy: [WHITE + '#1', WHITE + '#2', WHITE + '#3'], ...o } as PlayerState;
+    const opponent = mkState({ lrig: [oppLrig + '#o'] });
+    const cm = new InstanceMap<CardData>(cardMap);
+    const em = new InstanceMap<CardEffect[]>(effectsMap);
+    return pickCpuResponseArts({
+      actor, opponent, cards: allCards, cardMap: cm, effectsMap: em,
+      payer: buildArtsPayerCtx({ actor, opponent, isActorTurn: false, turnPhase: 'ATTACK_ARTS_OP', cardMap: cm, effectsMap: em }),
+      turnPhase: 'ATTACK_ARTS_OP', alreadyUsedNums: [],
+      isAffordable: (nums, costStr, extra) => canAffordWithExtraCost(nums, allCards, costStr, extra),
+      defenseLookahead: { cardMap: cm, effectsOf: id => em.get(id) ?? [], effectsMap: em, policy, isCpuTurn: false, turnPhase: 'ATTACK_ARTS_OP' },
+    })?.card.CardNum ?? null;
+  };
+  eq(pick(DEFAULT_CPU_POLICY), 'WD01-008', '🔴ライフ0・【ガード】なしで、ルリグを止めるアーツを使わずに負ける');
+  eq(pick(CPU_POLICIES['legacy-cp02']), null, '反転：旧挙動では使わない（この検査が効いている）');
+  eq(pick(DEFAULT_CPU_POLICY, { hand: [G] }), null, '🔴【ガード】で防げるのにアーツを使う');
+  eq(pick(DEFAULT_CPU_POLICY, { hand: [G] }, 'WX19-001'), 'WD01-008', '🔴「追加で１枚捨てないかぎり【ガード】ができない」相手に、【ガード】1枚で守れると数える');
+  eq(pick(DEFAULT_CPU_POLICY, { life_cloth: [SIGNI] }), null, '🔴ライフ1（まだ負けない）でアーツを使う');
+  const banned = { ...mkState({ signi: [SIGNI, null, null] }), keyword_grants: { [SIGNI]: ['アタックできない'] } } as PlayerState;
+  ok(!zoneCanStillAttack(banned, 0) && zoneCanStillAttack(mkState({ signi: [SIGNI, null, null] }), 0), '🔴「アタックできない」シグニをまだアタックできると数える');
+}));
+
+test('CP-05 両方の場から対象を宣言する効果は、後で何をするかを読んで選ぶ（乱数にしない）', () => withSavedCursor(() => {
+  const e = (effectsMap.get('WX20-042-CB') ?? []).find(x => x.effectId === 'WX20-042-CB-E3');
+  const cost = declarationScalingCost(e);
+  eq(cost?.storedAction?.type, 'BANISH', '🔴宣言の帰結（それをバニッシュする）を読めない');
+  const inter = { thenAction: { type: 'STUB', id: 'INTERNAL_NOOP' }, targetScope: 'both_field' } as never;
+  eq(targetIntentFor(inter, DEFAULT_CPU_POLICY, cost?.storedAction), 'harm', '🔴帰結が除去なのに害と読まない');
+  eq(targetIntentFor(inter, DEFAULT_CPU_POLICY), 'unknown', '対照：帰結が分からなければ従来どおり');
+  const wd = (value: string) => targetIntentFor({ thenAction: { type: 'STUB', id: 'INTERNAL_WD007_APPLY', value }, targetScope: 'both_field' } as never, DEFAULT_CPU_POLICY);
+  eq([wd('cant_attack'), wd('assassin'), wd('no_banish')].join(), 'harm,benefit,benefit', '🔴《自由自罪》の選択肢の損得が違う');
+}));
+
+// CP-06／CP-07＝グロウ先のルリグ自身が持つ支払い方（リワトの「天使を捨ててもよい」・アン=フォースの「《白》の代わりに美巧」）
+const growCtx = (actor: PlayerState): CpuMoveCtx => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const all = [...cardMap.values()];
+  return { actor, opponent: mkState({}), allCards: all, battleCards: all, cardMap: cm, effectsMap: new InstanceMap<CardEffect[]>(effectsMap),
+    lookahead: { cardMap: cm, effectsOf: (id: string) => effectsMap.get(id.split('#')[0]) ?? [] }, reserveFor: () => undefined };
+};
+const growState = (lrig: string, next: string, energy: string[], hand: string[]): PlayerState => {
+  const st = mkState({ signi: [null, null, null] });
+  st.field.lrig = [lrig + '#r']; st.lrig_deck = [next + '#d']; st.energy = energy.map((n, i) => n + '#e' + i); st.hand = hand.map((n, i) => n + '#h' + i);
+  return st;
+};
+test('CP-06 リワト＝トレ：エナで払えないなら、CPU は手札の＜天使＞2枚を捨ててグロウする', () => withSavedCursor(() => {
+  const ANGEL = 'WX20-076', OTHER = 'WD01-018', BLUE = 'WX02-061';
+  const g = listCpuGrows(growCtx(growState('WX21-018', 'WX21-017', ['WX14-075', 'WX14-075'], [OTHER, ANGEL, ANGEL])));
+  eq(g.length, 1, '🔴天使を捨てるグロウが候補に出ない');
+  eq([...(g[0].payDiscard ?? [])].sort().join(), '1,2', '🔴捨てる札が天使2枚でない');
+  eq(g[0].costIndices.size, 0, '🔴捨てたのにエナも払う');
+  const after = applyCpuMoveSim(growCtx(growState('WX21-018', 'WX21-017', [], [OTHER, ANGEL, ANGEL])), g[0])!.cpu;
+  eq([after.hand.length, after.trash.filter(id => id.startsWith(ANGEL)).length].join(), '1,2', '🔴先読みの盤面で手札が減っていない');
+  const rich = listCpuGrows(growCtx(growState('WX21-018', 'WX21-017', [BLUE, BLUE], [ANGEL, ANGEL])));
+  eq(rich[0]?.payDiscard, undefined, '🔴エナで払えるのに手札を捨てる');
+  eq(listCpuGrows(growCtx(growState('WX21-018', 'WX21-017', ['WX14-075'], [OTHER, ANGEL]))).length, 0, '対照：天使が1枚なら不可');
+  const one = growState('WX21-018', 'WX21-017', ['WX14-075'], [ANGEL, ANGEL]);
+  ok(cpuChargeBlocksGrow(growCtx(one), one.hand[0]), '🔴捨てるつもりの天使をエナへ置いてグロウできなくなる');
+}));
+
+test('CP-07 アン=フォース：グロウコストの《白》をエナの＜美巧＞で払える（人間・CPU 共通）', () => withSavedCursor(() => {
+  const BIKO = 'WX04-092', GREEN = 'WX01-098';
+  const st = growState('WX06-013', 'SP07-001', [BIKO, BIKO, BIKO], []);
+  const g = listCpuGrows(growCtx(st));
+  eq(g[0]?.costIndices.size, 3, '🔴＜美巧＞3枚で《緑》×２《白》×１を払えない');
+  const ctx = growCtx(st);
+  const reserve = buildCpuGrowReserve({ actor: st, opponent: ctx.opponent, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, cards: ctx.allCards });
+  ok(reserve?.keepsAfter(st.energy), '🔴グロウ用エナの予約が代替を見ていない');
+  eq(growShortColors({ actor: st, opponent: ctx.opponent, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, cards: ctx.allCards }).length, 0, '🔴払えるのに《白》を集めに行く');
+  eq(listCpuGrows(growCtx(growState('WX06-013', 'SP07-001', [GREEN, GREEN, GREEN], []))).length, 0, '対照：＜美巧＞でない緑では払えない');
+  eq(listCpuGrows(growCtx(growState('WX06-013', 'WX04-004', [BIKO, BIKO, BIKO], []))).length, 0, '対照：別の《アン＝フォース》にはこの代替が無い');
+}));
+
+test('CP-03 空きゾーンを埋めるシグニは、エナが「グロウ＋4」あればエナへ置かない／CP-04 《スリップ・ノット》はアタック無効の札', () => withSavedCursor(() => {
+  const need = { energy: 7, growNow: 2, spendMax: 12, hand: 2, handLimit: 6, needColors: 0 };
+  const pol = DEFAULT_CPU_POLICY;
+  ok(cpuShouldChargeEnergy(need, pol), '前提：重いアーツがあるので「足りない」と出る盤面');
+  ok(cpuKeepsForField(need, true, false, pol) && cpuKeepsForField({ ...need, needColors: 1 }, true, false, pol), '🔴場に出すシグニをエナへ置く');
+  ok(!cpuKeepsForField(need, false, false, pol), '対照：場の数が減らない札は置く');
+  ok(!cpuKeepsForField({ ...need, energy: 5 }, true, false, pol), '対照：エナが少なければ置く');
+  ok(!cpuKeepsForField({ ...need, needColors: 1 }, true, true, pol) && !cpuKeepsForField({ ...need, hand: 7 }, true, false, pol), '対照：足りない色の札・手札上限超えなら置く');
+  ok(!cpuKeepsForField(need, true, false, CPU_POLICIES['legacy-cp03']), '反転：旧挙動では残さない');
+  ok(fs.readFileSync(join(root, 'src/screens/battle/controller/cpuTurn.ts'), 'utf-8').includes('cpuKeepsForField(chargeNeed'), '🔴エナフェイズが判定を通っていない');
+  eq(defensiveKindOf((effectsMap.get('WX15-016') ?? [])[0]?.action), 'negate', '🔴《スリップ・ノット》を守りの札と数えない');
+}));
+
 test('§5.3 O-615 候補＝手札とルリグデッキの両方・人間のボタンと同じ渡し方（handIndex -1）', () => withSavedCursor(() => {
   const S = 'WD01-013', cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
   const my = { ...mkState({ lrig: ['WXDi-P14-006'], energy: 0 }), hand: [], energy: [S], lrig_deck: ['WXDi-P14-TK02#1', 'WX25-P1-TK1#1'] } as PlayerState;

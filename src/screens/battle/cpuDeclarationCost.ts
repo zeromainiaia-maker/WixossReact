@@ -29,6 +29,12 @@ export interface DeclarationScalingCost {
   handDiscardPerLevel?: boolean;
   /** 「レベル１につきエナを１枚トラッシュ」。 */
   energyTrashPerLevel?: boolean;
+  /**
+   * 🆕2026-12-24（`docs/CPU_PLAN.md` CP-05）＝**宣言した対象に後で何をするか**（`targetsStored: true` のアクション）。
+   * 🔴「シグニ１体を対象とし、〜してもよい。そうした場合、それをバニッシュする」は両方の場から選べ、宣言の対話には何をするかが書かれていない
+   *   ＝CPU が乱数で選んでいた（`WX20-042-CB` ほか22効果）。
+   */
+  storedAction?: { type: string; delta?: unknown };
 }
 
 type ScalingNode = StubAction & {
@@ -42,9 +48,12 @@ type ScalingNode = StubAction & {
 export function declarationScalingCost(effect: CardEffect | undefined): DeclarationScalingCost | null {
   if (!effect?.action) return null;
   let found: DeclarationScalingCost | null = null;
+  let storedAction: DeclarationScalingCost['storedAction'];
   const walk = (node: unknown): void => {
-    if (found || !node || typeof node !== 'object') return;
+    if (!node || typeof node !== 'object') return;
     const rec = node as Record<string, unknown>;
+    if (rec.targetsStored === true && typeof rec.type === 'string') storedAction ??= rec as { type: string };
+    if (found) return;
     const stub = rec as unknown as ScalingNode;
     if (rec.type === 'STUB' && stub.id === 'OPTIONAL_COST') {
       if (stub.costColorsPerTargetLevel?.length) { found = { colorsPerLevel: stub.costColorsPerTargetLevel }; return; }
@@ -58,7 +67,7 @@ export function declarationScalingCost(effect: CardEffect | undefined): Declarat
     }
   };
   walk(effect.action as EffectAction);
-  return found;
+  return storedAction ? { ...(found ?? {}), storedAction } : found;
 }
 
 /** 候補1枚のレベル（読めなければ `0`＝コスト0扱い＝除外しない）。 */

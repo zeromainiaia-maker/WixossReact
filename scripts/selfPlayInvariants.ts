@@ -34,7 +34,7 @@ import { setRng } from '../src/engine/rng';
 import { createRuleCheckMemo, type RuleCheckMemo } from '../src/screens/battle/controller/ruleChecks';
 import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
 import { resolveCpuPolicy, patchCpuPolicy } from '../src/screens/battle/cpuPolicy';
-import { collectHandLimits } from '../src/engine/effectEngine';
+import { collectHandLimits, collectOppExtraGuardFromHand } from '../src/engine/effectEngine';
 import { TURN_SCOPED_STATE_FIELDS, clearEndingPlayerTurnState } from '../src/screens/battle/turnScopedState';
 /** ターンを終える側だけが消す「このターン」のキー（共有関数から取り出す）。 */
 const ENDING_KEYS = Object.keys(clearEndingPlayerTurnState({} as PlayerState));
@@ -369,6 +369,17 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
   let sameN = 0;
   /** 2手前の盤面（ログ行の遅れを吸収する）。 */
   let prev2Row: BattleStateRow | null = null;
+  // 🆕2026-12-24＝`--logs-out` のログに「ターンの頭」「メインフェイズの終わり」の盤面を挟む（誰の何ターン目か・手札とエナが読めないと打ち方の良し悪しが分からない）
+  const logMarks: { at: number; text: string }[] = [];
+  const markBoard = (row: BattleStateRow, title: string) => {
+    const nm = (id: string) => (instMap.get(id)?.CardName ?? numOf(id)).replace(/[\s　]/g, '');
+    const tally = (ids: string[]) => { const t = new Map<string, number>(); for (const id of ids) t.set(nm(id), (t.get(nm(id)) ?? 0) + 1); return [...t].map(([n, c]) => c > 1 ? `${n}×${c}` : n).join('・') || 'なし'; };
+    const side = (name: string, s: PlayerState) => {
+      const zones = s.field.signi.map((z, i) => z?.length ? `${nm(z.at(-1)!)}${s.field.signi_down?.[i] ? '↓' : ''}${z.length > 1 ? `(下${z.length - 1})` : ''}` : '―').join('｜');
+      return `   ${name}: ライフ${s.life_cloth.length} エナ${s.energy.length}[${tally(s.energy)}] コイン${s.coins ?? 0} デッキ${s.deck.length} トラッシュ${s.trash.length} ルリグ《${nm(s.field.lrig.at(-1) ?? '')}》\n      場 ${zones}\n      手札${s.hand.length}[${tally(s.hand)}] アーツ[${tally(s.lrig_deck.filter(id => !['ルリグ', 'アシストルリグ'].includes(instMap.get(id)?.Type ?? '')))}]`;
+    };
+    logMarks.push({ at: m.logs.length, text: `\n━━ T${row.turn_count} ${title}（手番＝${row.active_user_id === HOST_ID ? a.name : b.name}）\n${side(a.name, row.host_state)}\n${side(b.name, row.guest_state)}` });
+  };
   const ctxLogs = () => m.logs.slice(Math.max(0, m.logs.length - 6));
   // ── 弱い手の候補（`--weak-out`）──
   const weak = (kind: string, side: 'H' | 'G', turn: number, detail: string) => {
@@ -392,7 +403,9 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
     if (newLogs.includes('[CPU] ガードしない')) {
       const ds = prev[dk];
       const guards = ds.hand.filter(h => instMap.get(h)?.Guard === '1');
-      if (ds.life_cloth.length === 0 && guards.length > 0) weak('GUARD_LETHAL', sideTag(dk), prev.turn_count, `ライフ0でガードせず負け（手札の【ガード】: ${guards.map(nameOf).join('・')}）`);
+      // 相手が「追加で１枚捨てないかぎり【ガード】ができない」を持つなら1枚では守れない（2026-12-24・炎・タマヨリヒメ・伍改）
+      const needGuards = collectOppExtraGuardFromHand(prev[ak], instMap, effectsMap) ? 2 : 1;
+      if (ds.life_cloth.length === 0 && guards.length >= needGuards) weak('GUARD_LETHAL', sideTag(dk), prev.turn_count, `ライフ0でガードせず負け（手札の【ガード】: ${guards.map(nameOf).join('・')}）`);
     }
     if (prev.turn_phase === 'MAIN' && cur.turn_phase !== 'MAIN' && cur.active_user_id === prev.active_user_id && !cur.winner_id) {
       const as = cur[ak], os = cur[otherKey(ak)];
@@ -451,6 +464,11 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
     }
     if (TRACE && step > MAX_STEPS - 6) { const r0 = m.row(); for (const side of ['host_state','guest_state'] as const) for (const k of new Set([...Object.keys((prevRow as any)[side]), ...Object.keys((r0 as any)[side])])) { const a = JSON.stringify((prevRow as any)[side][k]), b = JSON.stringify((r0 as any)[side][k]); if (a !== b) console.log(`   Δ ${side}.${k}: ${a?.slice(0,200)} -> ${b?.slice(0,200)}`); } for (const k of Object.keys(r0)) if (!/_state$/.test(k) && JSON.stringify((prevRow as any)[k]) !== JSON.stringify((r0 as any)[k])) console.log(`   Δ row.${k}`); }
     if (TRACE && step > MAX_STEPS - 40) { const r0 = m.row(); console.log(`step${step} ${k} actor=${m.lastActor()} phase=${r0.turn_phase} active=${r0.active_user_id===HOST_ID?'H':'G'} pend=${JSON.stringify(r0.pending_effect)?.slice(0,300)} stack=${JSON.stringify(r0.effect_stack)?.slice(0,300)} | ${m.logs.slice(-2).join(' / ')}`); }
+    if (LOGS_OUT) {
+      const c = m.row();
+      if (c.turn_count !== prevRow.turn_count || c.active_user_id !== prevRow.active_user_id) markBoard(c, 'ターン開始');
+      else if (prevRow.turn_phase === 'MAIN' && c.turn_phase !== 'MAIN') markBoard(c, 'メイン終了');
+    }
     if (WEAK_OUT) weakChecks(prevRow, m.row(), m.logs.slice(logLenBefore));
     if (LINGERING_OUT) {
       const r1 = m.row();
@@ -503,11 +521,12 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
     }
     if (MIRROR && r.turn_count !== prevRow.turn_count) turnSnaps.push({ turn: r.turn_count, row: r, logs: m.logs.slice(MIRROR_LOGS) });
     // 🆕LRIGJUMP＝センタールリグが重なった（枚数が増えた）のに、レベルが2以上跳ねた（グロウはレベル+1まで）
-    //   ⚠候補出し＝「【グロウ】を無視して上に置く」効果は跳ねうる（ログで判定する）
+    //   ⚠候補出し＝「【グロウ】を無視して上に置く」効果は跳ねうる（ログで判定する）。「レベル０のルリグからこのルリグにグロウできる」（PR-469）は正しい
     for (const [side, a0, a1] of [['H', prevRow.host_state, r.host_state], ['G', prevRow.guest_state, r.guest_state]] as [string, PlayerState, PlayerState][]) {
       if (a1.field.lrig.length <= a0.field.lrig.length) continue;
       const lv = (id?: string) => parseInt(cardMap.get(numOf(id ?? ''))?.Level ?? '', 10);
       const before = lv(a0.field.lrig.at(-1)), after = lv(a1.field.lrig.at(-1));
+      if (/レベル[0０]のルリグからこのルリグにグロウできる/.test(cardMap.get(numOf(a1.field.lrig.at(-1)!))?.EffectText ?? '')) continue;
       if (Number.isFinite(before) && Number.isFinite(after) && after > before + 1) once(`LRIGJUMP:${numOf(a1.field.lrig.at(-1)!)}`, { kind: 'LRIGJUMP', step, turn: r.turn_count, detail: `${side} センタールリグ Lv${before}→Lv${after}（${a1.field.lrig.at(-1)}）`, logs: m.logs.slice(-8) });
     }
     // 🆕REPEAT＝同じ効果（effectId）が1ターンに12回以上スタックに載る（自分自身を使い続ける等の暴走）
@@ -535,7 +554,7 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
         //   🆕2026-10-24＝「手札N枚をデッキ上に置く」→「N枚ドロー」（《コードラビリンス　アトラン》＝戻した札を引き直す）も同じ＝誤報だった
         if (drawN > 0 && drawN <= deckMin && !stepLogs.some(l => /デッキの一番上へ|デッキに戻|デッキ上に置/.test(l))) {
           // ⚠「引いて、手札を見ないで1枚捨てる」（《羅原　ＣＺ》ほか）は引いた札そのものが捨てられうる＝同じ手に手札を捨てるログがあればトラッシュ行きも数える。
-          const got = moved(st => st.deck, st => st.hand) + (stepLogs.some(l => /^手札から.*トラッシュへ$/.test(l)) ? moved(st => st.deck, st => st.trash) : 0)
+          const got = moved(st => st.deck, st => st.hand) + (stepLogs.some(l => /^手札から.*トラッシュへ(?:：.*)?$/.test(l)) ? moved(st => st.deck, st => st.trash) : 0)
             // ⚠引いた札を同じ手で手札からゲームから除外する形（《炎得火失》）も同じ＝誤報だった（2026-12-23）
             + (stepLogs.some(l => /を手札からゲームから除外$/.test(l)) ? moved(st => st.deck, st => st.excluded ?? []) : 0);
           if (got < drawN) once(`DRAWLOG:${stepLogs.find(l => /ドロー$/.test(l))}`, { kind: 'DRAWLOG', step, turn: r.turn_count, detail: `ログはドロー${drawN}枚・デッキ→手札は${got}枚`, logs: m.logs.slice(-8) });
@@ -614,7 +633,7 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
   if (TRACE) fs.writeFileSync('node_modules/.tmp/inv_trace_pending.json', JSON.stringify(m.row().pending_effect, null, 1), 'utf-8');
   if (TRACE) fs.writeFileSync('node_modules/.tmp/inv_trace_logs.txt', m.logs.join('\n'), 'utf-8');
   if (MIRROR && reason === 'finished') await mirrorCompare(setup.row, setup.logs, deps, rngAfterSetup, turnSnaps, m.row(), (key, f) => once(key, { game: tag, ...f }));
-  if (LOGS_OUT) { fs.mkdirSync(LOGS_OUT, { recursive: true }); fs.writeFileSync(join(LOGS_OUT, `${tag.replace(/[\\/:*?"<>|\s]+/g, '_')}.txt`), m.logs.join(String.fromCharCode(10)), 'utf-8'); }
+  if (LOGS_OUT) { fs.mkdirSync(LOGS_OUT, { recursive: true }); fs.writeFileSync(join(LOGS_OUT, `${tag.replace(/[\\/:*?"<>|\s]+/g, '_')}.txt`), m.logs.flatMap((l, i) => [...logMarks.filter(x => x.at === i).map(x => x.text), l]).join(String.fromCharCode(10)), 'utf-8'); }
   if (reason === 'cap') once('CAP', { kind: 'CAP', step, turn: m.row().turn_count, detail: 'step 上限', logs: ctxLogs() });
   const r = m.row();
   if (COV_OUT) fs.appendFileSync(COV_OUT, JSON.stringify({ game: tag, reason, effects: [...covEffects], field: [...covField] }) + String.fromCharCode(10));

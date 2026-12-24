@@ -1,7 +1,7 @@
 import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { collectGrowCostReductions } from '../../engine/effectEngine';
-import { buildArtsPayerCtx, checkArtsUse, payerAffordFields, payerExtraColorOf } from './artsUseGate';
+import { buildArtsPayerCtx, checkArtsUse, payerAffordFields, payerExtraColorOf, payerForGrow } from './artsUseGate';
 import { applyGrowCostReduction, isEnergyPaymentSelectionValid, parseGrowCost } from './costs';
 import { listGrowCandidates } from './growLogic';
 import { computeSpellEffectiveCost } from './spellUseGate';
@@ -30,21 +30,25 @@ export function buildCpuGrowReserve(p: {
   cards: CardData[];
 }): CpuEnergyReserve | undefined {
   const costs = listGrowCandidates({ my: p.actor, cardMap: p.cardMap, effectsMap: p.effectsMap })
-    .map(card => applyGrowCostReduction(card.GrowCost, collectGrowCostReductions(p.actor, p.opponent, true, p.effectsMap, p.cardMap, card.CardNum)));
+    .map(card => ({ num: card.CardNum, costStr: applyGrowCostReduction(card.GrowCost, collectGrowCostReductions(p.actor, p.opponent, true, p.effectsMap, p.cardMap, card.CardNum)) }));
   if (costs.length === 0) return undefined;
-  const avoidColors = [...new Set(costs.flatMap(cs => parseGrowCost(cs).map(item => item.color)).filter(c => c !== '無'))];
+  const avoidColors = [...new Set(costs.flatMap(cs => parseGrowCost(cs.costStr).map(item => item.color)).filter(c => c !== '無'))];
   // 🆕2026-12-06＝材料はグロウの支払いと同じ（`payerAffordFields`＝コントラの《白》などを含む）。
   const payer = buildArtsPayerCtx({ actor: p.actor, opponent: p.opponent, isActorTurn: true, turnPhase: 'GROW', cardMap: p.cardMap, effectsMap: p.effectsMap });
-  const fields = payerAffordFields(payer, p.actor);
-  const wholeSubstitutes = fields.wholeSubstitutes;
-  const extraColorOf = payerExtraColorOf(payer);
-  const isAffordable = (selectedNums: string[], costStr: string) => isEnergyPaymentSelectionValid({
-    selectedEnergyNums: selectedNums, cards: p.cards, baseCost: costStr, ...fields,
+  // 🆕2026-12-24＝グロウ先ごとの支払いの代替（SP07-001）も入れる。
+  const ways = costs.map(({ num, costStr }) => {
+    const own = payerForGrow(payer, p.actor, num, p.cardMap, p.effectsMap);
+    const fields = payerAffordFields(own, p.actor);
+    return {
+      costStr, wholeSubstitutes: fields.wholeSubstitutes, extraColorOf: payerExtraColorOf(own),
+      isAffordable: (selectedNums: string[], cost: string) => isEnergyPaymentSelectionValid({
+        selectedEnergyNums: selectedNums, cards: p.cards, baseCost: cost, ...fields,
+      }),
+    };
   });
   return {
     avoidColors,
-    keepsAfter: remainingNums => costs.some(costStr =>
-      selectEnergyIndicesForCost({ poolNums: remainingNums, cards: p.cards, costStr, isAffordable, wholeSubstitutes, extraColorOf }) !== null),
+    keepsAfter: remainingNums => ways.some(w => selectEnergyIndicesForCost({ poolNums: remainingNums, cards: p.cards, ...w }) !== null),
   };
 }
 
@@ -69,8 +73,9 @@ export function growShortColors(p: {
   cards: CardData[];
 }): string[] {
   const reserve = buildCpuGrowReserve(p);
+  // 🔴2026-12-24＝個体番号は外さない（外すと、エナの1枚ごとに決まる別の色＝コントラ・メルへ・アン=フォースを数え落とす）。
   // 🔴**いま払えるなら置きに行かない**（`keepsAfter` は「この残りで払えるか」＝いまのエナ全部で判定する）。
-  if (!reserve || reserve.keepsAfter(p.actor.energy.map(id => id.split('#')[0]))) return [];
+  if (!reserve || reserve.keepsAfter(p.actor.energy)) return [];
   const colorOf = (id: string) => (p.cardMap.get(id) ?? p.cardMap.get(id.split('#')[0]))?.Color ?? '';
   const have = new Map<string, number>();
   for (const id of p.actor.energy) have.set(colorOf(id), (have.get(colorOf(id)) ?? 0) + 1);
@@ -112,6 +117,13 @@ export function chargeNeedColors(ctx: CpuMoveCtx, cards: CardData[]): string[] {
   if (!growNow) return [];
   const after = applyCpuMoveSim(ctx, growNow)?.cpu;
   return after ? growShortColors({ actor: after, ...base }) : [];
+}
+
+/** 🆕2026-12-24＝手札を捨ててグロウする予定のとき（`payDiscard`）、この手札をエナへ置くとグロウできなくなるか。 */
+export function cpuChargeBlocksGrow(ctx: CpuMoveCtx, handId: string): boolean {
+  if (!listCpuGrows(ctx)[0]?.payDiscard) return false;
+  const s = ctx.actor;
+  return listCpuGrows({ ...ctx, actor: { ...s, hand: s.hand.filter(id => id !== handId), energy: [...s.energy, handId] } }).length === 0;
 }
 
 /**

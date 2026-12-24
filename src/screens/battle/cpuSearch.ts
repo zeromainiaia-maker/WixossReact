@@ -172,7 +172,10 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         // 🆕2026-12-14（バグ報告 a24fa2ba）＝**使っても手札が減らないスペル**（使った札の代わりに引いた）に `spellCycleBonus`。
         //   🔴旧＝「1枚使って1枚引く」が差0＝同点で何もしないを選び、《噴流する知識》を最後まで使わなかった。
         const cycle = move.kind === 'spell' && !move.choice.fromLrigDeck && after.cpu.hand.length >= node.board.cpu.hand.length
-          ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).spellCycleBonus : 0;
+          ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).spellCycleBonus
+            // 🆕2026-12-24（CP-01）＝引くのではなく選んで取る（サーチ・回収）なら、替えた札は使った札より良い。
+            + (ctx.lookahead.effectsOf(move.choice.card.CardNum).some(picksCardToHand) ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).searchSpellBonus : 0)
+          : 0;
         //   ⚠ルリグデッキのスペル（`O-615`）は手札を使わない＝加点すると得が無くても使い捨てる。
         // 🆕2026-12-14（ユーザー指摘）＝盤面が育てば安くなる札を高いうちに使う減点（`costWaitValue`）。決着（`lethalValue`）には負ける程度。
         const waitPol = ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY;
@@ -250,6 +253,11 @@ export function plannedRemoveZone(ctx: CpuMoveCtx, opts: CpuSearchOpts): number 
   const next = line.slice(at + 1).find(m => m.kind === 'deploy');
   if (next?.kind !== 'deploy' || !ctx.actor.hand.includes(next.id)) return null;
   return ctx.actor.field.signi[rm.zone]?.at(-1) === rm.id ? rm.zone : null;
+}
+
+/** 使ったときに札を選んで手札に加える効果か（サーチ・公開して選ぶ・トラッシュなどからの回収。ドローは含まない）。 */
+export function picksCardToHand(e: CardEffect): boolean {
+  return e.effectType === 'ACTIVATED' && /"type":"(?:ADD_TO_HAND|TRANSFER_TO_HAND|REVEAL_AND_PICK|LOOK_PICK_CHAIN)"/.test(JSON.stringify(e.action));
 }
 
 /** 探索が選んだ手順の表示（ログ・golden 用）。 */

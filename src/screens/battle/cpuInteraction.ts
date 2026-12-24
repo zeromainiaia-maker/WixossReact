@@ -138,6 +138,8 @@ export function targetIntentOf(action: { type: string; delta?: unknown } | undef
   }
   // 🆕2026-12-23＝「アタックできない。」を与えるのは害（両方の場から選べる `WXDi-P11-032` で自分のシグニに付けない）。
   if (action.type === 'GRANT_KEYWORD' && String(rec.keyword ?? '').startsWith('アタックできない')) return 'harm';
+  // 🆕2026-12-24（CP-05）＝《自由自罪》（`WD21-007`）＝選んだ能力を対象に与える。⑤「アタックできない」だけが害。
+  if (action.type === 'STUB' && rec.id === 'INTERNAL_WD007_APPLY') return rec.value === 'cant_attack' ? 'harm' : 'benefit';
   if (HARMFUL_ACTIONS.has(action.type)) return 'harm';
   if (BENEFICIAL_ACTIONS.has(action.type)) return 'benefit';
   return 'unknown';
@@ -160,6 +162,8 @@ export function targetIntentOf(action: { type: string; delta?: unknown } | undef
  */
 export function targetIntentFor(
   inter: Pick<Inter<'SELECT_TARGET'>, 'thenAction' | 'targetScope'>, policy?: CpuPolicy,
+  /** 🆕2026-12-24（CP-05）＝宣言した対象に後で何をするか（`declarationScalingCost().storedAction`）。両方の場から選ぶ形だけで見る。 */
+  storedAction?: { type: string; delta?: unknown },
 ): TargetIntent {
   const action = inter.thenAction as { type: string; delta?: unknown } | undefined;
   const base = targetIntentOf(action);
@@ -169,7 +173,7 @@ export function targetIntentFor(
   const scope = String(inter.targetScope);
   const isSelf = scope.startsWith('self_');
   if (isSelf && action && SELF_COST_ACTIONS.has(action.type)) return 'cost';
-  return scope.startsWith('opp_') ? 'harm' : isSelf ? 'benefit' : 'unknown';
+  return scope.startsWith('opp_') ? 'harm' : isSelf ? 'benefit' : targetIntentOf(storedAction);
 }
 
 /** instance ID が CPU の盤面のどこかにあるか（無ければ相手側とみなす）。 */
@@ -387,7 +391,7 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
     return selected;
   }
   const count = typeof inter.count === 'number' ? inter.count : 1;
-  const intent = targetIntentFor(inter, ctx.policy);
+  const intent = targetIntentFor(inter, ctx.policy, ctx.followUpCost?.storedAction);
   let ordered: string[];
   if (intent === 'unknown') {
     ordered = rngShuffle(candidates);
@@ -542,7 +546,11 @@ export function pickCpuSearch(inter: Inter<'SEARCH'>, ctx: CpuInteractionCtx): s
   const bonusOf = new Map(nowBonus > 0 && ctx.deployGain
     ? [...new Set(visible)].map(id => [id, ctx.deployGain!(id) ? nowBonus : 0] as const) : []);
   const toHand = !inter.handOrField && putsInHand(inter.thenAction);
-  const value = (id: string) => cardValue(id, ctx, undefined, (bonusOf.get(id) ?? 0) - (toHand ? farLevelCost(id, ctx) : 0));
+  // 🆕2026-12-24（CP-01）＝ライフが残り1枚以下で手札に【ガード】が無いなら、【ガード】を先に取る（守れないルリグアタックで負ける）。
+  const wantGuard = toHand && (ctx.policy ?? DEFAULT_CPU_POLICY).guardLowLife > 0 && ctx.cpuState.life_cloth.length <= 1
+    && !ctx.cpuState.hand.some(id => cardOf(ctx.cardMap, id)?.Guard === '1');
+  const value = (id: string) => cardValue(id, ctx, undefined, (bonusOf.get(id) ?? 0) - (toHand ? farLevelCost(id, ctx) : 0)
+    + (wantGuard && cardOf(ctx.cardMap, id)?.Guard === '1' ? 60000 : 0));
   const ordered = [...visible].sort((a, b) => value(b) - value(a));
   if (inter.selectionConstraint?.totalLevelExact !== undefined) {
     const exact = findValidConstrainedSelection(ordered, inter.optional ? 0 : count, count, inter.selectionConstraint, ctx.cardMap);

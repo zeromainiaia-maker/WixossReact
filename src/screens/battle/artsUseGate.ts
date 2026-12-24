@@ -5,7 +5,7 @@ import {
   type ActiveCostMod,
   calcActiveCostMods, calcContinuousBlockedActions, checkActiveCondition,
   collectAllZoneBlackCardNums, collectArtsThresholdCostReductions, collectColorlessOverrides,
-  collectConvertEnergyColors, collectEnergyColorSubs, collectEnergyCostSubstitutes, collectEnergyTrashSubstituteInfo,
+  collectConvertEnergyColors, collectEnergyColorSubs, collectEnergyCostSubstitutes, collectEnergyTrashSubstituteInfo, growTargetSubstituteColors,
   collectFieldEnergySigniColorGains, collectLrigNameAliases, collectOppTurnArtsCostReductions,
   collectSpecificCardCostReductions, hasAllCardsColorBlack,
 } from '../../engine/effectEngine';
@@ -243,6 +243,25 @@ export function payerAffordFields(payer: ArtsPayerCtx | null, actor: PlayerState
 export function payerExtraColorOf(payer: ArtsPayerCtx): (num: string) => string | undefined {
   const sub = payer.energyTrashSubInfo;
   return num => sub.wildcardInstIds.has(num) ? '白赤青緑黒' : sub.colorOverrideMap.get(num) ?? payer.energyExtraColors.get(num);
+}
+
+/**
+ * 🆕2026-12-24＝**グロウ先のルリグ自身が持つ支払いの代替**（SP07-001「グロウコストとして《白》を支払う際、代わりに＜美巧＞」）を足した材料。
+ * 🔑グロウの支払い判定（人間のモーダル・CPU の候補・グロウ用エナの予約）は全部これを通す。宣言が無ければ `payer` をそのまま返す。
+ */
+export function payerForGrow(
+  payer: ArtsPayerCtx, actor: PlayerState, growCardNum: string, cardMap: Map<string, CardData>, effectsMap: Map<string, CardEffect[]>,
+): ArtsPayerCtx {
+  const subs = growTargetSubstituteColors(growCardNum, actor, cardMap, effectsMap);
+  if (subs.size === 0) return payer;
+  const extra = new Map(payer.energyExtraColors);
+  const override = new Map(payer.energyTrashSubInfo.colorOverrideMap);
+  for (const [id, color] of subs) {
+    const merged = (extra.get(id) ?? '') + (override.get(id) ?? '') + color;
+    extra.set(id, merged);
+    override.set(id, merged);
+  }
+  return { ...payer, energyExtraColors: extra, energyTrashSubInfo: { ...payer.energyTrashSubInfo, colorOverrideMap: override } };
 }
 
 export interface ArtsUseGateInput {

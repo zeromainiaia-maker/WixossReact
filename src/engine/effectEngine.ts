@@ -9310,33 +9310,27 @@ export function collectAltAttackFlipSigni(
 }
 
 /**
- * GROW_COST_SUBSTITUTE_TRASH_SIGNI: グロウコストの特定色を、エナゾーンから指定クラスのシグニをトラッシュする代替コストで支払える。
- * ownerState のフィールドを走査して代替情報を返す。
- * @returns { substituteColor: string; signiClass: string } | null
+ * GROW_COST_SUBSTITUTE_TRASH_SIGNI: 「《このルリグ》のグロウコストとして《白》を支払う際、代わりにあなたのエナゾーンから＜美巧＞のシグニ１枚を
+ * トラッシュに置いてもよい」（SP07-001《天啓の天恵　アン=フォース》）＝**エナの＜美巧＞のシグニは、このグロウでは《白》としても払える**。
+ * 🔴2026-12-24＝旧は**場のシグニ**から宣言を探していた。持ち主はグロウ先のルリグ自身なので、人間でも CPU でも一度も効いていなかった。
+ * @returns エナの instance ID → 追加で払える色（宣言が無ければ空）
  */
-export function collectGrowCostSubstitute(
-  ownerState: PlayerState,
+export function growTargetSubstituteColors(
+  growTargetCardNum: string,
+  state: PlayerState,
   cardMap: Map<string, CardData>,
   effectsMap: Map<string, import('../types/effects').CardEffect[]>,
-): { substituteColor: string; signiClass: string; sourceCardNum: string } | null {
-  for (const stack of fieldSigniStacks(ownerState)) {
-    const top = stack?.at(-1);
-    if (!top) continue;
-    for (const eff of (effectsMap.get(top) ?? [])) {
-      if (eff.effectType !== 'CONTINUOUS') continue;
-      const act = eff.action as import('../types/effects').StubAction;
-      if (act.type !== 'STUB' || act.id !== 'GROW_COST_SUBSTITUTE_TRASH_SIGNI') continue;
-      const card = cardMap.get(top);
-      if (!card) continue;
-      const txt = card.EffectText ?? '';
-      // 「《白》を支払う際、代わりにあなたのエナゾーンから＜美巧＞のシグニ１枚をトラッシュに置いてもよい」
-      const colorM = txt.match(/《([白赤青緑黒無])》を支払う際、代わりに.*エナゾーンから＜([^＞]+)＞のシグニ/);
-      if (colorM) {
-        return { substituteColor: colorM[1], signiClass: colorM[2], sourceCardNum: top };
-      }
-    }
+): Map<string, string> {
+  const out = new Map<string, string>();
+  const num = growTargetCardNum.split('#')[0];
+  const sub = (effectsMap.get(num) ?? []).filter(e => e.effectType === 'CONTINUOUS' && e.action.type === 'STUB')
+    .map(e => (e.action as import('../types/effects').StubAction).growCostSubstitute).find(x => !!x);
+  if (!sub) return out;
+  for (const id of state.energy) {
+    const c = cardMap.get(id) ?? cardMap.get(id.split('#')[0]);
+    if (isSigniCard(c) && (c.CardClass ?? '').includes(sub.story)) out.set(id, sub.color);
   }
-  return null;
+  return out;
 }
 
 /**

@@ -3,17 +3,16 @@ import { withEnergyAddedTriggers } from './energyAddedCommit';
 import type { BattleStateRow } from '../../../types';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { applyCoinGain, coinCapLogOf } from '../../../engine/coinGain';
-import { checkActiveCondition, collectCopiedLrigAutoEffects, collectGrowCostSubstitute, collectGrowPayOptions, growPayCandidateHandIndices, collectGrowCostReductions, divertRestrictedEnergyPlacements } from '../../../engine/effectEngine';
+import { checkActiveCondition, collectCopiedLrigAutoEffects, collectGrowPayOptions, growPayCandidateHandIndices, divertRestrictedEnergyPlacements } from '../../../engine/effectEngine';
 import { getCardNum } from '../../../engine/effectExecutor';
 import { initStack, pushToStack } from '../../../engine/effectStack';
 import { recordEnergyPlacements } from '../../../engine/energyPlacement';
 import { applyAbilityCostReduction, collectCoinGainedTriggers as pureCollectCoinGainedTriggers, collectCoinPaidTriggers as pureCollectCoinPaidTriggers, collectLrigGrowTriggers as pureCollectLrigGrowTriggers, collectOptionalNoCostOnPlayForGrow, wrapOptionalOnPlay } from '../../../engine/triggerCollect';
 import { type CardData, type PlayerState, type StackEntry } from '../../../types';
 import { type CardEffect } from '../../../types/effects';
-import { buildArtsPayerCtx } from '../artsUseGate';
 import { generateUUID } from '../battleUtils';
 import { type PlayerStateKey, reduceBattle } from '../controller/battleController';
-import { applyGrowCostReduction, handDiscardHistoryRecord, isEnergyPaymentSelectionValid, parseCoinCost, parseGrowCost } from '../costs';
+import { handDiscardHistoryRecord, parseCoinCost } from '../costs';
 import { type EnergyPayEntry, buildEnergyPayPool, planEnergyPayment } from '../energyPaySource';
 import { computeFieldSigniLimit } from '../fieldLimit';
 import { applyGrowEffect, extractGrowCondition } from '../growLogic';
@@ -115,8 +114,6 @@ export const performGrow = async (
     const growPool = growBase === my ? p.energyPayPool : buildEnergyPayPool(growBase, { turnPhase: ctx.bs.turn_phase, isMyTurn: p.isActorTurn, effectsMap: ctx.effectsMap });
     const growPay = planEnergyPayment(growBase, growPool, costIndices);
     const paidNums = [...growPay.paidNums];
-    // GROW_COST_SUBSTITUTE_TRASH_SIGNI: 選択枚数が totalReq-1 なら代替シグニをトラッシュ
-    const growSubInfoExec = wasFreeGrow ? null : collectGrowCostSubstitute(growBase, ctx.cardMap, ctx.effectsMap);
     // 🆕**§5.3 `O-248`**＝任意コスト（手札を捨てる）を実際に払ったぶんの軽減を足す。
     //   ⚠**払った枚数が足りていなければ足さない**＝UI 側の検証をここでも通す（直呼び対策）。
     const growPayIdxExec = options.growPayDiscardHandIdx ?? [];
@@ -129,42 +126,6 @@ export const performGrow = async (
       : [];
     const growPayValidExec = !!growPayOptExec && growPayNums.length === growPayOptExec.handDiscard.count
       && growPayIdxExec.every(i => growPayCandidateHandIndices(growBase, growPayOptExec, ctx.cardMap).includes(i));
-    const growPayReductions = growPayValidExec && growPayOptExec ? growPayOptExec.reduction : [];
-    const growCostStrExec = applyGrowCostReduction(card.GrowCost, [
-      ...collectGrowCostReductions(growBase, growOp, p.isActorTurn, ctx.effectsMap, ctx.cardMap, card.CardNum),
-      ...growPayReductions,
-    ]);
-    const costItemsExec = parseGrowCost(growCostStrExec);
-    const totalReqExec = costItemsExec.reduce((s, c) => s + c.count, 0);
-    // `O-342`＝通常の一括代替とグロウ専用代替が同時に成立する盤面では、選択した《オサキ》を
-    // 一括代替として優先する。ここを見ずに下の専用代替も自動適用すると、2枚を二重に支払う。
-    const growPayerExec = buildArtsPayerCtx({
-      actor: growBase, opponent: growOp, isActorTurn: p.isActorTurn,
-      turnPhase: ctx.bs.turn_phase, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
-    });
-    const selectedGrowNumsExec = [...costIndices].map(i => growPool[i]?.cardNum).filter((n): n is string => !!n);
-    const usesWholeGrowSubstitute = costIndices.size < totalReqExec && isEnergyPaymentSelectionValid({
-      selectedEnergyNums: selectedGrowNumsExec, cards: ctx.cards, baseCost: growCostStrExec,
-      keywordGrants: growBase.keyword_grants, allMulti: growPayerExec.enaAllMulti,
-      stripped: growPayerExec.enaMultiStripped, colorlessOverrides: growPayerExec.colorlessOverrides,
-      colorSubs: growPayerExec.colorSubs, extraColorMap: growPayerExec.energyExtraColors,
-      trashSubWilds: growPayerExec.energyTrashSubInfo.wildcardInstIds,
-      trashSubColors: growPayerExec.energyTrashSubInfo.colorOverrideMap,
-      banColorlessPay: growBase.cannot_pay_colorless_this_attack_phase,
-      wholeSubstitutes: growPayerExec.wholeEnergySubstitutes,
-      requiredSelectionCount: totalReqExec,
-    });
-    let growSubSigniPaid: string | null = null;
-    if (!usesWholeGrowSubstitute && growSubInfoExec && costIndices.size === totalReqExec - 1) {
-      const subSigni = growPay.energyAfter.find(cn => {
-        const c = ctx.cardMap.get(cn);
-        return c?.Type === 'シグニ' && (c.CardClass ?? '').includes(growSubInfoExec.signiClass);
-      });
-      if (subSigni) {
-        growSubSigniPaid = subSigni;
-        paidNums.push(subSigni);
-      }
-    }
     const coinGain = parseInt(card.Coin) || 0;
     // フリーグロウ（ゲット・グロウ等）はグロウコストのコインを支払わず、通常グロウ枠も消費しない（横グロウ）
     const growCoinCost = wasFreeGrow ? 0 : parseCoinCost(card.GrowCost);
@@ -203,10 +164,6 @@ export const performGrow = async (
     newMyState = dropUnboundLrigGrants(newMyState);
     // 🔴2026-12-23（公式FAQ `WXK01-002`）＝新しく場に出たルリグの《ゲーム１回》はあらためて使える。
     newMyState = resetUsageForNewLrig(newMyState, ctx.effectsMap.get(cardNum) ?? []);
-    // 代替シグニ（GROW_COST_SUBSTITUTE_TRASH_SIGNI）はカード番号で除く＝funnel の index 控除のあとに当てる
-    if (growSubSigniPaid) {
-      newMyState = { ...newMyState, energy: newMyState.energy.filter(cn => cn !== growSubSigniPaid) };
-    }
     // グロウ条件の追加効果（ルリグをデッキから下に置く・除外する等）
     const growCond = extractGrowCondition(card.EffectText);
     const { state: afterGrowEffect, log: growEffectLog } = applyGrowEffect(growCond, newMyState, ctx.cardMap, options.growCardPicks);

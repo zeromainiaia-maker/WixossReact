@@ -2,8 +2,10 @@ import type { CardData, PlayerState } from '../../types';
 import type { CardEffect } from '../../types/effects';
 import { collectContinuousGrantedKeywords } from '../../engine/effectEngine';
 import { isZoneFrozen } from '../../engine/cheerZoneView';
+import { aliveGrantedKeywords } from '../../engine/abilityStamps';
 import { getLrigAttackCrashState } from './lrigCrash';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
+import { centerLrigAttackBlock } from './lrigAttackGate';
 
 /**
  * 🆕2026-12-14（ユーザー指摘「CPU が【アサシン】や【ダブルクラッシュ】の有用性を理解していない」）＝
@@ -79,12 +81,21 @@ export function crashLanesOf(me: PlayerState, them: PlayerState, ctx: CrashLaneC
 /** センタールリグのアタックが割る枚数（【ダブルクラッシュ】2・【トリプルクラッシュ】3・ダウン／凍結なら0）。 */
 export function lrigCrashCount(me: PlayerState, them: PlayerState, ctx: CrashLaneCtx, ignoreDown = false): number {
   const top = me.field.lrig.at(-1);
-  if (!top || me.field.lrig_frozen || (!ignoreDown && me.field.lrig_down)) return 0;
+  // 🆕2026-12-24（CP-02）＝「アタックできない」・回数の上限も実戦と同じ門（`centerLrigAttackBlock`）で見る。
+  if (!top || me.field.lrig_frozen || (!ignoreDown && (me.field.lrig_down || centerLrigAttackBlock(me) !== null))) return 0;
   return ctx.effectsMap && mayHaveAttackKeyword(me, ctx) ? getLrigAttackCrashState(top, me, them, ctx.cardMap, ctx.effectsMap).crashCount : 1;
 }
 
-/** そのゾーンのシグニがこのターンにまだアタックできるか（ダウン・凍結だけ。アタック禁止の効果は見ない）。 */
-export const zoneCanStillAttack = (st: PlayerState, zi: number): boolean => !st.field.signi_down?.[zi] && !isZoneFrozen(st, zi);
+/**
+ * そのゾーンのシグニがこのターンにまだアタックできるか（ダウン・凍結・付与された「アタックできない」）。
+ * 🔴2026-12-24（`docs/CPU_PLAN.md` CP-02）＝旧は「アタックできない」を見ず、それを与えるアーツが何も起きない札に見えていた。
+ * ⚠場にあるカードの【常】によるアタック禁止は見ない（採点のたびに収集すると重い）。
+ */
+export const zoneCanStillAttack = (st: PlayerState, zi: number): boolean => {
+  if (st.field.signi_down?.[zi] || isZoneFrozen(st, zi)) return false;
+  const top = st.field.signi[zi]?.at(-1);
+  return !top || !aliveGrantedKeywords(st, top, undefined).includes('アタックできない');
+};
 
 /**
  * 割る枚数の並びで相手を倒しきれるか。

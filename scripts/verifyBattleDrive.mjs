@@ -69031,6 +69031,45 @@ async function driveV217(page, H, expectPayable, tag) {
   return { pass: false, detail: `${tag}: グロウ候補に到達できなかった` };
 }
 
+// 2026-12-24＝SP07-001《天啓の天恵　アン=フォース》のグロウコスト《緑》×２《白》×１を、エナの＜美巧＞（緑）3枚で払う。
+// 🔴旧＝代替の宣言を場のシグニから探しており「エナ不足」で選べなかった（人間・CPU とも）。
+scenarios.growSubstituteBiko = {
+  title: 'SP07-001: グロウコストの《白》をエナの＜美巧＞で払ってグロウする',
+  spec: {
+    hostSet: {
+      ...v217Spec(1).hostSet,
+      'field.lrig': ['WX06-013#8101'], 'field.signi': [null, null, null],
+      energy: ['WX04-092#8102', 'WX04-092#8103', 'WX04-092#8104'], lrig_deck: ['SP07-001#8105'],
+    },
+    guestSet: v217Spec(1).guestSet,
+    top: { active: 'host', turn_phase: 'GROW', turn_count: 2 },
+  },
+  drive: async (page, H) => {
+    for (let step = 0; step < 14; step++) {
+      await page.waitForTimeout(700);
+      const cand = page.getByTestId('grow-candidate-SP07-001').first();
+      if (!(await cand.count())) { await page.getByRole('button', { name: /^グロウ$/ }).first().click({ timeout: 1500 }).catch(() => {}); continue; }
+      if (await page.getByText('エナ不足', { exact: false }).count()) return { pass: false, detail: '🔴＜美巧＞で《白》を払えず「エナ不足」' };
+      await cand.click({ timeout: 1500 }).catch(() => {});
+      await page.waitForTimeout(600);
+      const note = await page.getByTestId('grow-substitute-note').count();
+      const exec = page.getByTestId('grow-execute').first();
+      for (let i = 0; i < 2; i++) await page.getByTestId(`growcost-energy-${i}`).first().click({ timeout: 1500 }).catch(() => {});
+      const twoOk = await exec.isEnabled().catch(() => false);
+      await page.getByTestId('growcost-energy-2').first().click({ timeout: 1500 }).catch(() => {});
+      await page.waitForTimeout(400);
+      const threeOk = await exec.isEnabled().catch(() => false);
+      await page.screenshot({ path: 'scratchpad-verify/growSubstituteBiko.png' });
+      await exec.click({ timeout: 1500 }).catch(() => {});
+      await page.waitForTimeout(2500);
+      const st = await H.queryState();
+      const d = `注記=${note} 2枚で実行可=${twoOk} 3枚で実行可=${threeOk} lrig=${JSON.stringify(st?.host?.lrigTop ?? st?.host?.lrig)} energy=${JSON.stringify(st?.host?.energyCards ?? st?.host?.energy)}`;
+      return { pass: note > 0 && !twoOk && threeOk && d.includes('SP07-001') && !JSON.stringify(st?.host?.energyCards ?? []).includes('WX04-092'), detail: d };
+    }
+    return { pass: false, detail: 'グロウ候補に到達できなかった' };
+  },
+};
+
 scenarios.v217LoseColorCondOn = {
   title: 'V-217① O-344: ＜CardJockey＞のルリグが1体＝条件成立＝エナの同名カードが色を失い《白》を払えない',
   spec: v217Spec(1),
