@@ -35,6 +35,7 @@ import {resolveTurnEndFacedownReturns} from '../../../engine/facedownSigni';
 import {resolveNextPhaseWithSkips, resolveNextPhaseAfterAttack, resolveNextPhaseAfterMain, isPhaseSkipped} from '../attackStepPhase';
 import {resolveTurnHandover} from '../turnHandover';
 import {allZoneBurstGrantMatches, hasNativeLifeBurst} from '../allZoneBurst';
+import {isLifeBurstSuppressed} from '../lifeBurstSuppress';
 import {performAssistGrow as performAssistGrowImpl} from './performAssistGrow';
 import {performLrigAttack as performLrigAttackImpl} from './performLrigAttack';
 import {performLrigActivated as performLrigActivatedImpl} from './performLrigActivated';
@@ -828,7 +829,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     const burstCard = battleCardMap.get(cardNum);
     // LIFE_BURST効果があれば発動する（対人戦と同じ共通処理：ON_LIFE_CRASHED・CRASH_TO_TRASH_INSTEADを含む）
     // WD14-001: 付与された【ライフバースト】も含めて判定
-    const hasBurst = effectiveHasBurst(cardNum, cpuSt, CPU_PLAYER_ID);
+    const burstSuppressed = isLifeBurstSuppressed(cardNum, cpuSt, huSt, !isCpuTurnNow, effectsMap, battleCardMap);
+    const hasBurst = effectiveHasBurst(cardNum, cpuSt, CPU_PLAYER_ID) && !burstSuppressed;
     appendBattleLogs([`[CPU] ライフクロスをオープン: ${burstCard?.CardName ?? cardNum}${hasBurst ? '（ライフバースト発動）' : '（ライフバーストなし）'}`]);
     await performLifeBurstResponse(hasBurst, undefined, {
       owner: cpuSt, opponent: huSt,

@@ -4,22 +4,19 @@ import type { PlayerState } from '../../../types';
 import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
-import { lifeBurstSuppressedByTurnFlag } from '../lifeBurstSuppress';
+import { isLifeBurstSuppressed } from '../lifeBurstSuppress';
 import { confirmColor } from '../pickStyle';
 import { CARD_SIZE } from '../cardSizes';
 
 interface LifeBurstCheckModalProps {
   ctx: BattleModalCtx;
-  eichiSuppressActive: boolean;
-  /** 「このシグニによってクラッシュされた…LBは発動しない」の CONTINUOUS 用法（§6.4・WXEX1-32）。 */
-  crashSourceSuppressActive: boolean;
   matchesAllZoneBurstGrant: (cardNum: string, ownerState: PlayerState) => boolean;
   handleLifeBurstResponse: (activate: boolean, targetCardNum?: string) => void;
 }
 
 export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
-  const { my, op, loading, battleCardMap, effectsMap } = p.ctx;
-  const { eichiSuppressActive, crashSourceSuppressActive, matchesAllZoneBurstGrant, handleLifeBurstResponse } = p;
+  const { my, op, isMyTurn, loading, battleCardMap, effectsMap } = p.ctx;
+  const { matchesAllZoneBurstGrant, handleLifeBurstResponse } = p;
   return (
     <>
       {/* ライフバースト確認（自分のチェックゾーンにカードがある場合）
@@ -57,8 +54,7 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                     // ⚠**カードごとに判定する**（§5.3 `O-177`）＝`suppress_life_burst` は
                     //   `true`（このターン全部）だけでなく **`TargetFilter`（条件つき）**を取りうる。
                     //   素の truthy 判定に戻すと条件つきが全部止める側へ化ける。
-                    const burstSuppressed = !!(lifeBurstSuppressedByTurnFlag(cardNum, my, battleCardMap)
-                      || eichiSuppressActive || crashSourceSuppressActive || my.game_suppress_lb);
+                    const burstSuppressed = isLifeBurstSuppressed(cardNum, my, op, !isMyTurn, effectsMap, battleCardMap);
                     return (
                       <div key={cardNum + idx} style={{
                         display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6,

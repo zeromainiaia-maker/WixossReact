@@ -51,6 +51,25 @@ export function lifeBurstSuppressedByTurnFlag(
 }
 
 /**
+ * **公開された1枚のライフバーストが止められているか（全部の軸をまとめた1本）。** 人間のモーダルと CPU の両方がこれを読む。
+ * 🔴2026-12-24＝旧＝人間のモーダルだけが判定しており、**CPU は抑制されていてもライフバーストを発動していた**。
+ * 🔴同日＝英知（`WX16-067`）は「このシグニによって」なのに、場にいるだけで**別のシグニのクラッシュまで**止めていた
+ *   ⇒ 発生源を見る `crashSourceSuppressesLifeBurst`（`EICHI_LEVEL_SUM` も評価する）に任せる。
+ */
+export function isLifeBurstSuppressed(
+  crashedCardNum: string,
+  crashedState: PlayerState,
+  otherState: PlayerState,
+  isOtherTurn: boolean,
+  effectsMap: Map<string, CardEffect[]>,
+  cardMap: Map<string, CardData>,
+): boolean {
+  return !!crashedState.game_suppress_lb
+    || lifeBurstSuppressedByTurnFlag(crashedCardNum, crashedState, cardMap)
+    || crashSourceSuppressesLifeBurst(otherState, crashedState, crashedState.crash_source_card_num, effectsMap, cardMap, isOtherTurn);
+}
+
+/**
  * 「**このシグニによって**クラッシュされた（対戦相手の）カードのライフバーストは発動しない」
  * （`SUPPRESS_LIFE_BURST_ON_CRASH` の **CONTINUOUS** 用法）の判定。
  *

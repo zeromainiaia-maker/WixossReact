@@ -8,7 +8,7 @@ import { CHEER_ZONE, cheerCardOf, signiStackAt } from '../engine/cheerZone';
 import {supabase} from '../supabaseClient';
 import type {User} from '@supabase/supabase-js';
 import type {BattleStateRow, PlayerState, CardData, StackEntry, EffectStack} from '../types';
-import {calcActiveCostMods, calcContinuousBlockedActions, collectColorlessOverrides, collectEnergyColorSubs, collectEnergyTrashSubstituteInfo, collectEnergyCostSubstitutes, collectEichiStubEffects, collectSpecificCardCostReductions, collectLrigNameAliases, collectArtsThresholdCostReductions, collectOppTurnArtsCostReductions, collectOppLrigAttackExtraCost, collectHandGuardIconClasses, collectGuardAlternativeCost, collectGuardTrashSelfSigni, collectContinuousGrantedKeywords, resolveForcedSigniAttack, collectGrowCostReductions} from '../engine/effectEngine';
+import {calcActiveCostMods, calcContinuousBlockedActions, collectColorlessOverrides, collectEnergyColorSubs, collectEnergyTrashSubstituteInfo, collectEnergyCostSubstitutes, collectSpecificCardCostReductions, collectLrigNameAliases, collectArtsThresholdCostReductions, collectOppTurnArtsCostReductions, collectOppLrigAttackExtraCost, collectHandGuardIconClasses, collectGuardAlternativeCost, collectGuardTrashSelfSigni, collectContinuousGrantedKeywords, resolveForcedSigniAttack, collectGrowCostReductions} from '../engine/effectEngine';
 import {getCardNum, isHandGainBlockedForCost} from '../engine/effectExecutor';
 import {costLogLines, quotedNames} from '../engine/movedNamesLog';
 import {LRIG_BARRIER_CARD, countBarrierTokens, addBarrierTokens, virusJustCount} from '../engine/execUtils';
@@ -196,7 +196,6 @@ import {signiAttackBanHandDiscardCost, lrigAttackBanCost} from './battle/signiAt
 import {assistLrigAttackableSlots, lrigSlotTop, type LrigAttackSlot} from './battle/assistLrigAttack';
 // 「このターン手札から捨てた」台帳の唯一の入口（`V-101`②）。支払い地点ごとに書くと必ずどれかが落ちる。
 import {handDiscardHistoryRecord} from './battle/costs';
-import {crashSourceSuppressesLifeBurst} from './battle/lifeBurstSuppress';
 import {splitLogsByVisibility} from '../engine/hiddenInfo';
 import {canShowPrivateLog} from './battle/privateLogVisibility';
 import {refreshNoticeOf, type RefreshNoticeKind} from './battle/refreshNotice';
@@ -1111,35 +1110,6 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   }, [bs, battleCardMap, effectsMap, user.id]);
 
   // PREVENT_ZONE_MOVE_BY_OPP はresolveStackNext内でotherProtectedZonesとして動的計算
-
-  // 英知CONTINUOUS STUB効果: SUPPRESS_LIFE_BURST_ON_CRASH など（動的チェック）
-  // 「このシグニによってクラッシュされた（対戦相手の）カードのライフバーストは発動しない」の CONTINUOUS 用法
-  // （§6.4 UNKNOWN 消化・`WXEX1-32`＝【レイヤー】で＜怪異＞へ付与される）。⚠既存の3軸では拾えない
-  //   （ターンフラグは実行時のみ／英知軸は EICHI_LEVEL_SUM 限定／game_suppress_lb はプレイヤー付与）。
-  const crashSourceSuppressActive = useMemo(() => {
-    if (!bs || bs.global_phase !== 'PLAYING') return false;
-    const localIsHost = user.id === bs.host_id;
-    const myS = localIsHost ? bs.host_state : bs.guest_state;
-    const opS = localIsHost ? bs.guest_state : bs.host_state;
-    // クラッシュ元は「クラッシュされた側（＝自分）」の state に記録され、カード自体は相手の場にある。
-    return crashSourceSuppressesLifeBurst(
-      opS, myS, myS.crash_source_card_num, effectsMap, battleCardMap,
-      bs.active_user_id !== user.id,
-    );
-   
-  }, [bs, battleCardMap, effectsMap, user.id]);
-
-  const eichiSuppressActive = useMemo(() => {
-    if (!bs || bs.global_phase !== 'PLAYING') return false;
-    const localIsHost = user.id === bs.host_id;
-    const opS = localIsHost ? bs.guest_state : bs.host_state;
-    const myS = localIsHost ? bs.host_state : bs.guest_state;
-    const myTurn = bs.active_user_id === user.id;
-    // 相手（op）のフィールドで英知条件を満たす SUPPRESS_LIFE_BURST_ON_CRASH があるか
-    return collectEichiStubEffects(opS, battleCardMap, effectsMap, myS, !myTurn)
-      .includes('SUPPRESS_LIFE_BURST_ON_CRASH');
-   
-  }, [bs, battleCardMap, effectsMap, user.id]);
 
   // ENERGY_COLOR_SUBSTITUTE: 色代替ルール（動的計算）
   const myColorSubs = useMemo(() => {
@@ -4347,7 +4317,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       <LifeCrashReplaceModal ctx={modalCtx} handleLifeCrashReplaceChoice={handleLifeCrashReplaceChoice} />
 
       {/* ライフバースト確認＋カード拡大＋相手クラッシュ確認 */}
-      <LifeBurstCheckModal ctx={modalCtx} eichiSuppressActive={eichiSuppressActive} crashSourceSuppressActive={crashSourceSuppressActive} matchesAllZoneBurstGrant={matchesAllZoneBurstGrant} handleLifeBurstResponse={handleLifeBurstResponse} />
+      <LifeBurstCheckModal ctx={modalCtx} matchesAllZoneBurstGrant={matchesAllZoneBurstGrant} handleLifeBurstResponse={handleLifeBurstResponse} />
 
       {/* ガード応答ダイアログ（自分が攻撃されたとき・バースト処理中は非表示） */}
       <GuardResponseDialog ctx={modalCtx} contBlocked={contBlocked} myHandGuardClasses={myHandGuardClasses} isHost={isHost} performGuardResponse={performGuardResponse} handleGuardResponse={handleGuardResponse} handleGuardWithEnergyAlternative={handleGuardWithEnergyAlternative} handleGuardWithClassHandAlternative={handleGuardWithClassHandAlternative} handleGuardWithHandAlternative={handleGuardWithHandAlternative} handleGuardWithCollabAlternative={handleGuardWithCollabAlternative} handleGuardWithEnergyAndGuardCard={handleGuardWithEnergyAndGuardCard} handleGuardWithLoseAbility={handleGuardWithLoseAbility} handleGuardWithTrashSelfSigni={handleGuardWithTrashSelfSigni} />

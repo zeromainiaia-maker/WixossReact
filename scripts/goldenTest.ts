@@ -191,7 +191,7 @@ import { assistLrigAttackableSlots, lrigSlotTop, markLrigSlotDown } from '../src
 import { signiCannotDealDamageToOpponent } from '../src/screens/battle/signiDamageGate';
 import { sideAttackEmptyZoneDealsDamage } from '../src/screens/battle/sideAttackDamage';
 import { selectMandatoryAttackerBanishSubstitute } from '../src/screens/battle/attackerBanishSubstitute';
-import { crashSourceSuppressesLifeBurst } from '../src/screens/battle/lifeBurstSuppress';
+import { crashSourceSuppressesLifeBurst, isLifeBurstSuppressed } from '../src/screens/battle/lifeBurstSuppress';
 import { deployCountCap, deployLimitBlockReason } from '../src/engine/deployLimit';
 // 🆕第283バッチ（2026-09-12・§5.3 `O-312`/`O-313`/`O-314`/`O-317`）の消費地点を直接叩く。
 import { riseDestZonesForEffect } from '../src/engine/riseEffectPlace';
@@ -22319,7 +22319,7 @@ test('意味照合 energyTrashGroups: 支払い判定は「全グループを充
 // 意味照合 段2（2026-09-01 続き766）＝「選択肢ごとのコスト」は `ChoiceOption` ではなく
 // **枝の action の中**に `STUB{OPTIONAL_COST}` → `CONDITIONAL{PAID_ADDITIONAL_COST}` で置く。
 // 🔴旧 live は選択肢②が無償だった＝ライフクロスをタダで手札に加えられる過剰実行。
-test('意味照合 WXDi-P03-004-E1: 選択肢②は《無》×5 を払えたときだけ実行する', () => {
+test('意味照合 WXDi-P03-004-E1: 選択肢②は《無》×5 を払えたときだけ実行する', () => withSavedCursor(() => {
   const effect = effectsMap.get('WXDi-P03-004')?.find(e => e.effectId === 'WXDi-P03-004-E1');
   ok(!!effect, 'WXDi-P03-004-E1 が live に存在');
   const choose = (effect!.action as SequenceAction).steps
@@ -22334,11 +22334,20 @@ test('意味照合 WXDi-P03-004-E1: 選択肢②は《無》×5 を払えたと�
   eq(JSON.stringify(paid[0]), JSON.stringify({ type: 'TRASH', target: { type: 'ENERGY_CARD', owner: 'self', count: 5 }, asCost: true }),
     '選択肢②の先頭はエナ5枚の支払い（《無》×5）');
   // 支払いのあとは「手札に加える → シャッフル → ライフに加える」の3段をそのまま保持する。
-  eq(paid.slice(1).map(s => s.type).join(','), 'TRANSFER_TO_HAND,SHUFFLE_DECK,ADD_TO_LIFE',
-    '支払い後の3段を保持');
+  const after = paid[2] as unknown as { type: string; then: SequenceAction };
+  eq([paid[1].type, after.type, ...after.then.steps.map(s => s.type)].join(','), 'TRANSFER_TO_HAND,CONDITIONAL,SHUFFLE_DECK,ADD_TO_LIFE',
+    '支払い後の3段を保持（後ろの2段は「そうした場合」）');
+  // 🆕2026-12-24（公式FAQ）＝ライフクロス0枚なら何も起きない／1枚以上なら入れ替わって枚数は変わらない。
+  for (const life of [0, 2]) {
+    const ctx = mkCtx({ energy: 5, life }, {}, 'WXDi-P03-004');
+    const r = finishPayingCosts(runEffect(choose.choices[1].action, ctx), ctx);
+    ok(r.done, '最後まで解決する');
+    eq(r.ownerState.life_cloth.length, life, `🔴ライフ${life}枚で枚数が変わった`);
+    eq(r.ownerState.deck.length, life ? 19 : 20, 'デッキからライフへ動いた枚数');
+  }
   // 選択肢①（ドロー）は無償のまま＝コストを付けない。
   ok(!JSON.stringify(choose.choices[0]).includes('OPTIONAL_COST'), '選択肢①は無償のまま');
-});
+}));
 
 test('O-96 第3バッチ 実行: 候補0なら任意コストを提示せず、旧木なら提示する', () => withSavedCursor(() => {
   const effect = o96Live('WXDi-P16-050', 'WXDi-P16-050-E1');
@@ -71141,10 +71150,9 @@ test('索引C 2026-09-02: O-209 WXDi-CP02-001-E1 はエクシード4の任意コ
   const eff = (effectsMap.get('WXDi-CP02-001') ?? []).find(e => e.effectId === 'WXDi-CP02-001-E1')!;
   const json = JSON.stringify(eff.action);
   ok(json.includes('"GAIN_BOND"') && json.includes('"declared"'), '絆獲得（好きな生徒1人＝declared）');
-  ok(json.includes('"OPTIONAL_COST"') && json.includes('"exceed":4'), 'エクシード4の任意コスト');
-  ok(json.includes('PAID_ADDITIONAL_COST'), '「そうした場合」のゲート');
+  ok(json.includes('"lrigUnderCost":{"count":4,"fromAllLrigs":true}') && !json.includes('exceed'), 'ルリグの下から合計4枚の任意コスト（エクシードではない）');
   // 🔴反転確認＝ゲートが無い（＝踏み倒して必ず絆を得る）形へ戻っていない
-  ok(json.indexOf('OPTIONAL_COST') < json.indexOf('GAIN_BOND'), '任意コストは絆獲得より前');
+  ok(json.indexOf('OPTIONAL_LRIG_UNDER_COST') < json.indexOf('GAIN_BOND'), '任意コストは絆獲得より前');
 }));
 
 test('索引C 2026-09-02: O-151 splitTotal は targetsStored なら選択UIを再掲せず割り振りへ直行', () => withSavedCursor(() => {
@@ -110360,6 +110368,29 @@ test('2026-12-24 チームピース：CSV の種類・デッキに1枚まで・�
   eq(reason(team[0], plain.map(c => c.CardNum)), 'LRIG_EXTRA_MAX', '🔴チームピースが＋2枠に数えられていない');
   ok(fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8').includes("'ピース', 'チームピース', 'リレーピース'"), '🔴絞り込みでピースの次に並んでいない');
 });
+
+test('2026-12-24 WX24-P1-003③: ライフバーストを止めるのはクラッシュしたその1枚だけ', () => {
+  const act = effectsMap.get('WX24-P1-003')![0].action as import('../src/types/effects').ChooseAction;
+  const s = JSON.stringify(act.choices[2].action);
+  ok(s.includes('"crashNoBurst":true') && !s.includes('SUPPRESS_LIFE_BURST'), '🔴ターン全体を止める形へ戻っている');
+});
+
+test('2026-12-24 ライフバーストの抑制: 人間のモーダルと CPU が同じ判定を読む・英知は発生源だけを見る', () => withSavedCursor(() => {
+  const cm = cardMap as Map<string, CardData>;
+  const EI = 'WX16-067';
+  const eichi5 = findCard(c => c.Type === 'シグニ' && !!c.CardClass?.includes('英知') && c.Level === '5');
+  const src: PlayerState = { ...mkState({}), field: { ...mkState({}).field, signi: [[EI], [eichi5], [SIGNI]] } };
+  const crashed = (by: string): PlayerState => ({ ...mkState({}), crash_source_card_num: by });
+  ok(isLifeBurstSuppressed(SIGNI, crashed(EI), src, true, effectsMap, cm), '英知＝8 のこのシグニによるクラッシュは止まる');
+  ok(!isLifeBurstSuppressed(SIGNI, crashed(SIGNI), src, true, effectsMap, cm), '🔴別のシグニによるクラッシュまで止めている');
+  const alone: PlayerState = { ...src, field: { ...src.field, signi: [[EI], null, null] } };
+  ok(!isLifeBurstSuppressed(SIGNI, crashed(EI), alone, true, effectsMap, cm), '🔴英知の条件を満たさないのに止めている');
+  ok(isLifeBurstSuppressed(SIGNI, { ...crashed(SIGNI), suppress_life_burst: 'once' }, alone, true, effectsMap, cm), 'ターンの印も読む');
+  ok(isLifeBurstSuppressed(SIGNI, { ...crashed(SIGNI), game_suppress_lb: true }, alone, true, effectsMap, cm), 'ゲーム中の抑制も読む');
+  for (const f of ['src/screens/battle/controller/cpuTurn.ts', 'src/screens/battle/modals/LifeBurstCheckModal.tsx']) {
+    ok(fs.readFileSync(join(root, f), 'utf8').includes('isLifeBurstSuppressed(cardNum'), `🔴${f} が抑制を見ていない`);
+  }
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

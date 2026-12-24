@@ -69069,6 +69069,33 @@ scenarios.v236BurstSuppressAllTurn = {
   drive: (page, H) => driveV236(page, H, false, 'v236-all'),
 };
 
+// 🆕2026-12-24＝CPU 側も抑制を読む（旧＝抑制中でも CPU はライフバーストを発動し、1枚引いていた）。1枚目＝抑制・2枚目＝発動が1ビットの対照。
+scenarios.cpuBurstSuppressed = {
+  title: "CPU のライフバースト: 'once' は1枚目だけ止まり、2枚目は発動する",
+  spec: (() => {
+    const base = v236Spec(undefined);
+    return { ...base, guestSet: { ...base.guestSet, suppress_life_burst: 'once',
+      pending_crashed_cards: [], pending_crash_source_card_nums: [], pending_crash_causes: [],
+      deck: ['WD01-014#36940', 'WD01-014#36941', 'WD01-014#36942', 'WD01-014#36943'] } };
+  })(),
+  drive: async (page, H) => {
+    const hands = [];
+    for (let n = 1; n <= 2; n++) {
+      await H.patchPlayerState('guest', { 'field.check': `${V236_BURST}#3695${n}` });
+      let settled = false;
+      for (let i = 0; i < 24 && !settled; i++) {
+        await page.waitForTimeout(650);
+        await H.stdStep(['確定', '決定', 'OK']);
+        const st = await H.queryState();
+        H.log(`  cpu-burst${n}[${i}] hand=${st?.guest?.hand ?? '-'} check=${st?.guest?.fieldCheck ?? '-'} stack=${st?.stackLen ?? 0}`);
+        if (st?.guest && st.guest.fieldCheck == null && !(st.stackLen > 0) && !st.pendingEffect) { hands.push(st.guest.hand); settled = true; }
+      }
+      if (!settled) return { pass: false, detail: `${n}枚目が収束しない` };
+    }
+    return { pass: hands[0] === 0 && hands[1] === 1, detail: `CPU の手札 ${hands.join(' → ')}（期待 0 → 1）` };
+  },
+};
+
 // V-221＝§5.3 `O-362`③。live REMOVE_SIGNI_ZONE を実スタックで解決し、active＋予約→
 // 相手ターンactive→次境界で失効、の2スロット寿命をBattleScreenの実ターン遷移で見る。
 const V221_TARGET = 'WD01-013#36401';
