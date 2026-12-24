@@ -3052,6 +3052,8 @@ export interface BlockActionAction {
    *   （原文はターンの持ち主を問わない）。⚠期間は `until` に従う＝このターン限定なら自分側は次ターンに残らない。
    */
   bothPlayers?: boolean;
+  /** 「対戦相手のライフクロスが０枚であるかぎり」（`GUARD`＋`END_OF_ATTACK` のときだけ・`SPDi43-10-E2`）。 */
+  whileOpponentLifeZero?: boolean;
 }
 
 export interface StoryChangeAction {
@@ -4150,6 +4152,9 @@ export interface RearrangeSigniAction {
   swapSourceLocation?: 'energy' | 'trash';
   /** `swapSourceLocation` から選ぶ場外シグニ。owner/filter/upToCount をこの対象に保持する。 */
   swapSourceTarget?: EffectTarget;
+  /** 支払いより前に宣言した交換元（`STORE_LAST_PROCESSED_TARGETS`）に固定する。支払いを跨ぐと `swapSourceFixedNums` に焼かれる。 */
+  swapSourceStored?: boolean;
+  swapSourceFixedNums?: string[];
   /** true=効果元を片側に固定せず、`target` から選んだ場の2体を交換する。 */
   swapBetweenTargets?: boolean;
   /** 「そのあなたのシグニ」＝バトルでバニッシュしたアタッカーを場側に固定する。 */

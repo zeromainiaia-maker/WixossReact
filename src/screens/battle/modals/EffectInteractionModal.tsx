@@ -2,7 +2,7 @@
 import { createPortal } from 'react-dom';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { getCardNum, cardOf } from '../../../engine/effectExecutor';
-import { costSlotIsAny, formatCostSlot, energyMatchesCostSlot, canAddToSelection, satisfiesSelectionConstraint, maxConstrainedSelectionSize } from '../../../engine/execUtils';
+import { assignEnergyToSlots, enaCostColor, formatCostSlot, canAddToSelection, satisfiesSelectionConstraint, maxConstrainedSelectionSize } from '../../../engine/execUtils';
 import { C } from '../../../components/BoardComponents';
 import { buildOptionalCostPayload, optionalCostOptions } from '../optionalCostUi';
 import { energyPayEntryLabel } from '../energyPaySource';
@@ -595,18 +595,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
             const costColors = selectedPayOpt.costColors!;
             const totalReq = costColors.length;
             const selectedNums = [...selectedOptCost].map(i => myEnergyPayPool[i].cardNum);
-            const colorValid = (() => {
-              const needed = [...costColors];
-              for (const n of selectedNums) {
-                const color = battleCardMap.get(n)?.Color ?? '無';
-                // 色一致コストを優先して消費し、なければ無色枠に充てる（多色カード対応・エンジン側resumeOptionalCostと同一ロジック。「青|黒」選択肢スロットも考慮）
-                let idx = needed.findIndex(c => !costSlotIsAny(c) && energyMatchesCostSlot(color, c));
-                if (idx === -1) idx = needed.findIndex(c => costSlotIsAny(c));
-                if (idx === -1) return false;
-                needed.splice(idx, 1);
-              }
-              return needed.length === 0;
-            })();
+            // 可否はエンジンの支払い（`resumeOptionalCost`）と同じ関数で見る（【マルチエナ】・多色のエナ）。
+            const colorValid = !!assignEnergyToSlots(selectedNums.map(n => enaCostColor(battleCardMap.get(n))), costColors);
             const canConfirm = selectedOptCost.size === totalReq && colorValid;
 
             return createPortal(

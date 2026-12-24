@@ -49,6 +49,12 @@ import {
   scheduleTurnEndFacedownReturns,
 } from './facedownSigni';
 
+/** 裏向きのカードを置けるシグニゾーン（すでに裏向きカード／【シード】があるゾーンを除く・空いているゾーンが先）。 */
+function facedownPlaceZones(state: PlayerState): number[] {
+  return [0, 1, 2].filter(zi => !state.field.facedown_signi?.[zi] && !state.field.signi_seeds?.[zi])
+    .sort((x, y) => Number(!!state.field.signi[x]?.length) - Number(!!state.field.signi[y]?.length));
+}
+
 /**
  * `TRAP_TO_HAND` の適用（§5.3 `O-87` で選択枝と自動枝を1点に集約）。
  * 選ばれたカードを**【トラップ】ならトラップ枠から／シグニなら場から**抜いて手札へ移す。
@@ -2139,7 +2145,10 @@ export function execStubPart2(
     const candsPFTC = (ctx.lastProcessedCards ?? [])
       .filter(n => ctx.ownerState.trash.includes(n))
       .filter(n => matchesFilter(cardOf(ctx.cardMap, n), pkPFTC.filter));
-    if (candsPFTC.length === 0) return done(addLog(ctx, 'この方法でトラッシュに置いたカードに該当なし'));
+    if (candsPFTC.length === 0) {
+      // 🆕2026-12-24＝宣言だけの形は「1枚も選んでいない」を残す（残さないと、置いたカード全部を宣言したことになる）。
+      return done(addLog(pkPFTC.dest === 'declare' ? { ...ctx, lastProcessedCards: [] } : ctx, 'この方法でトラッシュに置いたカードに該当なし'));
+    }
     // 🆕`dest:'field'`＝選んだ札を**必ず場に出す**（`applyDirectAction` の ADD_TO_FIELD が
     //   選択された1枚を所在を問わず除去して配置する＝`hand_or_field` の場側と同じ受け皿）。
     // 🆕`dest:'declare'`＝**対象宣言だけ**（§5.3 `O-220` 第7バッチ）＝カードは動かさず選択結果だけを
@@ -3653,109 +3662,119 @@ export function execStubPart2(
   }
 
   // ─── WXDi-P10-034（羅植姫 ユキ//メモリア）：デッキ上を裏向き設置→次の自メインフェイズ開始時に表向き分岐 ───
-  // LOOK_PLACE_FACEDOWN_DELAYED (E1本体): デッキ上 count 枚を見て、1枚を裏向きでシグニゾーンに置き（PLACE_FACEDOWN_SIGNI）、
-  //   残りを好きな順番でデッキの一番下へ（SEARCH restDest:deck_bottom）。裏向きカードは pending_facedown_flip に記録され、
+  // LOOK_PLACE_FACEDOWN_DELAYED (E1本体): デッキ上 count 枚を見て、1枚を裏向きでシグニゾーンに置き（ゾーンは選ぶ）、
+  //   残りを好きな順番でデッキの一番下へ。裏向きカードは pending_facedown_flips に記録され、
   //   次の自メインフェイズ開始時に collectTurnTriggers が RESOLVE_FACEDOWN_FLIP を発火する。
+  // 🔴2026-12-25（公式FAQ `WXDi-P10-034`）＝**シグニがいるシグニゾーンにも置ける**・スペルも置ける。旧は最初の空きゾーンへ自動で置き、
+  //   空きが無ければ何も置けず、残りの順番も選べなかった。1ゾーンに持てる裏向きカードは1枚（`facedown_signi`）。
   if (stub.id === 'LOOK_PLACE_FACEDOWN_DELAYED') {
     const countLPF = typeof stub.count === 'number' ? stub.count : 4;
     const bonusLPF = typeof stub.value === 'number' ? stub.value : (parseInt(String(stub.value ?? '5000'), 10) || 5000);
     const visibleLPF = ctx.ownerState.deck.slice(0, countLPF);
     if (visibleLPF.length === 0) return done(addLog(ctx, 'デッキが空（裏向き設置スキップ）'));
-    const fdArrLPF = ctx.ownerState.field.facedown_signi ?? [];
-    const seedArrLPF = ctx.ownerState.field.signi_seeds ?? [];
-    const hasEmptyLPF = ctx.ownerState.field.signi.some((z, i) => (!z || z.length === 0) && !fdArrLPF[i] && !seedArrLPF[i]);
-    if (!hasEmptyLPF) {
-      // 空きシグニゾーンが無く裏向きで置けない → 見た全カードをデッキの一番下へ
-      const newDeckLPF = [...ctx.ownerState.deck.slice(visibleLPF.length), ...visibleLPF];
-      return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, deck: newDeckLPF } }, `空きシグニゾーンなし：見た${visibleLPF.length}枚をデッキの一番下へ`));
+    const lookedLPF = addLog(ctx, `デッキの上から${visibleLPF.length}枚を見る`);
+    if (facedownPlaceZones(ctx.ownerState).length === 0) {
+      return exec({ type: 'STUB', id: 'INTERNAL_REORDER_REMAINDER', revealed: visibleLPF, owner: 'self', value: 'bottom' } as StubAction as EffectAction,
+        { ...lookedLPF, ownerState: { ...ctx.ownerState, deck: ctx.ownerState.deck.slice(visibleLPF.length) } });
     }
-    return needsInteraction(addLog(ctx, `デッキの上から${visibleLPF.length}枚を見る`), {
+    return needsInteraction(lookedLPF, {
       type: 'SEARCH',
       visibleCards: visibleLPF,
       maxPick: 1,
-      thenAction: ({ type: 'STUB', id: 'PLACE_FACEDOWN_SIGNI', value: bonusLPF } as StubAction) as EffectAction,
-      restDest: 'deck_bottom',
+      thenAction: ({ type: 'STUB', id: 'PLACE_FACEDOWN_SIGNI', value: bonusLPF, revealed: visibleLPF } as StubAction) as EffectAction,
     });
   }
-  // PLACE_FACEDOWN_SIGNI: SEARCH で選んだ1枚（lastProcessedCards[0]）を裏向きでシグニゾーンに置く。restDest が残りをデッキ下へ運ぶ。
+  // PLACE_FACEDOWN_SIGNI: SEARCH で選んだ1枚（lastProcessedCards[0]）を置くシグニゾーンを選ぶ（空いているゾーンを先に並べる）。
   if (stub.id === 'PLACE_FACEDOWN_SIGNI') {
     const pickedPFS = ctx.lastProcessedCards?.[0];
     if (!pickedPFS) return done(addLog(ctx, '裏向き設置：対象なし'));
-    const bonusPFS = typeof stub.value === 'number' ? stub.value : (parseInt(String(stub.value ?? '5000'), 10) || 5000);
-    let sPFS: PlayerState = { ...ctx.ownerState };
-    const diPFS = sPFS.deck.indexOf(pickedPFS);
-    if (diPFS >= 0) { const dk = [...sPFS.deck]; dk.splice(diPFS, 1); sPFS = { ...sPFS, deck: dk }; }
-    const fdPFS = [...(sPFS.field.facedown_signi ?? [null, null, null])] as (string | null)[];
-    const seedPFS = sPFS.field.signi_seeds ?? [];
-    const zoneIdxPFS = sPFS.field.signi.findIndex((z, i) => (!z || z.length === 0) && !fdPFS[i] && !seedPFS[i]);
-    if (zoneIdxPFS < 0) {
-      return done(addLog({ ...ctx, ownerState: { ...sPFS, deck: [...sPFS.deck, pickedPFS] } }, '裏向き設置：空きゾーンなし→デッキの一番下'));
-    }
-    fdPFS[zoneIdxPFS] = pickedPFS;
-    sPFS = {
-      ...sPFS,
-      field: { ...sPFS.field, facedown_signi: fdPFS },
-      pending_facedown_flip: { cardNum: pickedPFS, zoneIndex: zoneIdxPFS, powerBonus: bonusPFS, sourceCardNum: ctx.sourceCardNum ?? pickedPFS },
-    };
-    // 🔴**裏向きに置く札の名前を書かない**（`V-286`）＝原文は「デッキの上から4枚**見る**。その中から1枚を**裏向きで**置く」。
-    return done(addLog({ ...ctx, ownerState: sPFS },
-      `カード１枚を裏向きでシグニゾーン${zoneIdxPFS + 1}に置く`));
-  }
-  // RESOLVE_FACEDOWN_FLIP: 次の自メインフェイズ開始時、裏向きカードを表向きにするか選ぶ（合成トリガーから発火）。
-  if (stub.id === 'RESOLVE_FACEDOWN_FLIP') {
-    const pfRFF = ctx.ownerState.pending_facedown_flip;
-    if (!pfRFF) return done(ctx);
-    const fdRFF = (ctx.ownerState.field.facedown_signi ?? [])[pfRFF.zoneIndex];
-    if (fdRFF !== pfRFF.cardNum) {
-      return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, pending_facedown_flip: undefined } }, '裏向きカード消失：表向き分岐スキップ'));
-    }
-    const nameRFF = cardOf(ctx.cardMap, pfRFF.cardNum)?.CardName ?? pfRFF.cardNum;
-    return needsInteraction(addLog(ctx, `${nameRFF}を表向きにするか選択`), {
-      type: 'CHOOSE',
-      count: 1,
-      options: [
-        { id: 'flip', label: `表向きにする（パワー＋${pfRFF.powerBonus}）`, available: true, action: ({ type: 'STUB', id: 'FACEDOWN_FLIP_UP' } as StubAction) as EffectAction },
-        { id: 'hand', label: '表向きにせず手札に加える', available: true, action: ({ type: 'STUB', id: 'FACEDOWN_FLIP_TO_HAND' } as StubAction) as EffectAction },
-      ],
+    const zonesPFS = facedownPlaceZones(ctx.ownerState);
+    const atPFS = (zi: number) => ({ type: 'STUB', id: 'PLACE_FACEDOWN_SIGNI_AT', value: zi, count: stub.value, fixedCardNums: [pickedPFS], revealed: stub.revealed } as unknown as EffectAction);
+    if (zonesPFS.length <= 1) return zonesPFS.length ? exec(atPFS(zonesPFS[0]), ctx) : done(ctx);
+    return needsInteraction(ctx, {
+      type: 'CHOOSE', count: 1,
+      options: zonesPFS.map(zi => ({
+        id: `zone_${zi}`, ...zoneAt('self', zi), available: true, action: atPFS(zi),
+        label: `シグニゾーン${zi + 1}に裏向きで置く${ctx.ownerState.field.signi[zi]?.length ? '（シグニがいる）' : ''}`,
+      })),
     });
   }
-  // FACEDOWN_FLIP_UP: 裏向きカードを表向きにしてシグニゾーンへ（場にあるかぎり field_power_mods で +powerBonus）。
-  if (stub.id === 'FACEDOWN_FLIP_UP') {
-    const pfFU = ctx.ownerState.pending_facedown_flip;
-    if (!pfFU) return done(ctx);
-    const fdFU = [...(ctx.ownerState.field.facedown_signi ?? [null, null, null])] as (string | null)[];
-    if (fdFU[pfFU.zoneIndex] !== pfFU.cardNum) {
-      return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, pending_facedown_flip: undefined } }, '表向き：対象消失'));
-    }
-    fdFU[pfFU.zoneIndex] = null;
-    const signiFU = [...ctx.ownerState.field.signi] as (string[] | null)[];
-    signiFU[pfFU.zoneIndex] = [pfFU.cardNum];
-    const fmodsFU = [...(ctx.ownerState.field_power_mods ?? []), { cardNum: pfFU.cardNum, delta: pfFU.powerBonus, srcCardNum: pfFU.sourceCardNum }];
-    const newSFU: PlayerState = {
+  // PLACE_FACEDOWN_SIGNI_AT: 選んだゾーンへ裏向きで置き、見た残りを好きな順番でデッキの一番下へ。
+  if (stub.id === 'PLACE_FACEDOWN_SIGNI_AT') {
+    const cardPFA = stub.fixedCardNums?.[0];
+    const zonePFA = Number(stub.value);
+    if (!cardPFA || !ctx.ownerState.deck.includes(cardPFA)) return done(addLog(ctx, '裏向き設置：対象なし'));
+    const restPFA = (stub.revealed ?? []).filter(n => n !== cardPFA && ctx.ownerState.deck.includes(n));
+    const fdPFA = [...(ctx.ownerState.field.facedown_signi ?? [null, null, null])] as (string | null)[];
+    fdPFA[zonePFA] = cardPFA;
+    const sPFA: PlayerState = {
       ...ctx.ownerState,
-      field: { ...ctx.ownerState.field, signi: signiFU, facedown_signi: fdFU },
-      field_power_mods: fmodsFU,
-      pending_facedown_flip: undefined,
+      deck: ctx.ownerState.deck.filter(n => n !== cardPFA && !restPFA.includes(n)),
+      field: { ...ctx.ownerState.field, facedown_signi: fdPFA },
+      pending_facedown_flips: [...(ctx.ownerState.pending_facedown_flips ?? []),
+        { cardNum: cardPFA, zoneIndex: zonePFA, powerBonus: Number(stub.count ?? 5000), sourceCardNum: ctx.sourceCardNum ?? cardPFA }],
     };
-    return done(addLog({ ...ctx, ownerState: newSFU },
-      `${cardOf(ctx.cardMap, pfFU.cardNum)?.CardName ?? pfFU.cardNum}を表向きにする（パワー＋${pfFU.powerBonus}）`));
+    // 🔴**裏向きに置く札の名前を書かない**（`V-286`）＝原文は「デッキの上から4枚**見る**。その中から1枚を**裏向きで**置く」。
+    return exec({ type: 'STUB', id: 'INTERNAL_REORDER_REMAINDER', revealed: restPFA, owner: 'self', value: 'bottom' } as StubAction as EffectAction,
+      addLog({ ...ctx, ownerState: sPFA }, `カード１枚を裏向きでシグニゾーン${zonePFA + 1}に置く`));
   }
-  // FACEDOWN_FLIP_TO_HAND: 表向きにせず、そのカードを手札に加える。
-  if (stub.id === 'FACEDOWN_FLIP_TO_HAND') {
-    const pfTH = ctx.ownerState.pending_facedown_flip;
-    if (!pfTH) return done(ctx);
-    const fdTH = [...(ctx.ownerState.field.facedown_signi ?? [null, null, null])] as (string | null)[];
-    if (fdTH[pfTH.zoneIndex] === pfTH.cardNum) fdTH[pfTH.zoneIndex] = null;
-    const newSTH: PlayerState = {
-      ...ctx.ownerState,
-      field: { ...ctx.ownerState.field, facedown_signi: fdTH },
-      hand: [...ctx.ownerState.hand, pfTH.cardNum],
-      pending_facedown_flip: undefined,
-    };
-    // 🔴**表向きにせず手札へ＝誰も見ていない札**（`O-537`／`V-286`）＝共有ログに名前を書かない。
-    //   ⚠すぐ上の `FACEDOWN_FLIP_UP` は**表向きにして場へ出す**ので名前を出してよい（対の分岐）。
-    return done(addLog({ ...ctx, ownerState: newSTH },
-      `${logCardLabel(ctx, pfTH.cardNum)}を手札に加える`));
+  // RESOLVE_FACEDOWN_FLIP / FACEDOWN_FLIP_UP / FACEDOWN_FLIP_TO_HAND: 次の自メインフェイズ開始時、裏向きカードを表向きにするか選ぶ（合成トリガーから発火）。
+  //   `value`＝どの予約か（カード番号）。無ければ先頭。
+  if (stub.id === 'RESOLVE_FACEDOWN_FLIP' || stub.id === 'FACEDOWN_FLIP_UP' || stub.id === 'FACEDOWN_FLIP_TO_HAND') {
+    const listFF = ctx.ownerState.pending_facedown_flips ?? [];
+    const pfFF = stub.value === undefined ? listFF[0] : listFF.find(p => p.cardNum === stub.value);
+    if (!pfFF) return done(ctx);
+    const restFF = listFF.filter(p => p !== pfFF);
+    const clearedFF: PlayerState = { ...ctx.ownerState, pending_facedown_flips: restFF.length ? restFF : undefined };
+    const fdFF = [...(ctx.ownerState.field.facedown_signi ?? [null, null, null])] as (string | null)[];
+    if (fdFF[pfFF.zoneIndex] !== pfFF.cardNum) return done(addLog({ ...ctx, ownerState: clearedFF }, '裏向きカード消失：表向き分岐スキップ'));
+    const cardFF = cardOf(ctx.cardMap, pfFF.cardNum);
+    const nameFF = cardFF?.CardName ?? pfFF.cardNum;
+    const optFF = (id: string, label: string, stubId: string, extra: object = {}) => ({ id, label, available: true,
+      action: { type: 'STUB', id: stubId, value: pfFF.cardNum, ...extra } as unknown as EffectAction });
+    if (stub.id === 'RESOLVE_FACEDOWN_FLIP') {
+      return needsInteraction(addLog(ctx, '裏向きのカードを表向きにするか選択'), {
+        type: 'CHOOSE', count: 1,
+        options: [
+          optFF('flip', `${nameFF}を表向きにする（パワー＋${pfFF.powerBonus}）`, 'FACEDOWN_FLIP_UP'),
+          optFF('hand', '表向きにせず手札に加える', 'FACEDOWN_FLIP_TO_HAND'),
+        ],
+      });
+    }
+    if (stub.id === 'FACEDOWN_FLIP_TO_HAND') {
+      fdFF[pfFF.zoneIndex] = null;
+      // 🔴**表向きにせず手札へ＝誰も見ていない札**（`O-537`／`V-286`）＝共有ログに名前を書かない。
+      return done(addLog({ ...ctx, ownerState: { ...clearedFF, hand: [...clearedFF.hand, pfFF.cardNum], field: { ...clearedFF.field, facedown_signi: fdFF } } },
+        `${logCardLabel(ctx, pfFF.cardNum)}を手札に加える`));
+    }
+    // 表向きにする。公式FAQ＝スペルはシグニゾーンに単独で存在できない→トラッシュ／ゾーンにシグニがいれば**どちらか**をトラッシュに置く。
+    //   🔴旧はゾーンのシグニを上書きしていた（下のカードごと消えた）。
+    const topFF = ctx.ownerState.field.signi[pfFF.zoneIndex]?.at(-1);
+    if (isSigniCard(cardFF) && topFF && !stub.fixedCardNums) {
+      return needsInteraction(addLog(ctx, `${nameFF}を表向きにする（シグニゾーン${pfFF.zoneIndex + 1}にシグニが2体＝どちらかをトラッシュに置く）`), {
+        type: 'CHOOSE', count: 1,
+        options: [
+          optFF('trash_new', `${nameFF}（表向きにしたカード）をトラッシュに置く`, 'FACEDOWN_FLIP_UP', { fixedCardNums: [pfFF.cardNum] }),
+          optFF('trash_old', `${cardOf(ctx.cardMap, topFF)?.CardName ?? topFF}をトラッシュに置く`, 'FACEDOWN_FLIP_UP', { fixedCardNums: [topFF] }),
+        ],
+      });
+    }
+    fdFF[pfFF.zoneIndex] = null;
+    let sFF: PlayerState = { ...clearedFF, field: { ...clearedFF.field, facedown_signi: fdFF } };
+    if (!isSigniCard(cardFF) || (topFF && stub.fixedCardNums?.includes(pfFF.cardNum))) {
+      return done(addLog({ ...ctx, ownerState: { ...sFF, trash: [...sFF.trash, pfFF.cardNum] } }, `${nameFF}を表向きにする→トラッシュへ`));
+    }
+    let cFF = ctx;
+    if (topFF) {
+      sFF = removeFromField(topFF, sFF);
+      sFF = { ...sFF, trash: [...sFF.trash, topFF] };
+      cFF = addLog(cFF, `${cardOf(ctx.cardMap, topFF)?.CardName ?? topFF}をトラッシュに置く`);
+    }
+    const signiFF = [...sFF.field.signi] as (string[] | null)[];
+    signiFF[pfFF.zoneIndex] = [pfFF.cardNum];
+    return done(addLog({ ...cFF, ownerState: { ...sFF, field: { ...sFF.field, signi: signiFF },
+      field_power_mods: [...(sFF.field_power_mods ?? []), { cardNum: pfFF.cardNum, delta: pfFF.powerBonus, srcCardNum: pfFF.sourceCardNum }] } },
+      `${nameFF}を表向きにする（パワー＋${pfFF.powerBonus}）`));
   }
 
   // 裏向き系（field.facedown_signi へ移し、場のシグニとして扱わない）

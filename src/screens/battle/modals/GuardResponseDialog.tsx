@@ -4,7 +4,7 @@ import type { PlayerState } from '../../../types';
 import { LRIG_BARRIER_CARD, countBarrierTokens } from '../../../engine/execUtils';
 import { collectOppGuardExtraColorlessCost, collectOppExtraGuardFromHand, collectGuardAlternativeCost, collectGuardTrashSelfSigni, type ContinuousBlockResult } from '../../../engine/effectEngine';
 import { C } from '../../../components/BoardComponents';
-import { canCardGuard, guardAlternativeClassCandidates, guardableHandIndices } from '../guard';
+import { canCardGuard, guardAlternativeClassCandidates, guardableHandIndices, oppGuardPrevented } from '../guard';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { CARD_SIZE } from '../cardSizes';
@@ -66,7 +66,7 @@ export function GuardResponseDialog(p: GuardResponseDialogProps) {
               //   には消費地点が無かった＝`WD14-001`（トラッシュに＜悪魔＞18枚）／`WXEX2-11`（ドライブ状態）が恒久 no-op。
               //   ⚠`contBlocked.forSelf` はルリグ本体の相手向け常在も含む（engine 側を同時に修正した）。
               const guardBlockedOutright = (my.blocked_actions ?? []).includes('GUARD') || contBlocked.forSelf.has('GUARD');
-              const guardDisabledByOpp = op.prevent_opp_guard === true || guardBlockedOutright;
+              const guardDisabledByOpp = oppGuardPrevented(op, my) || guardBlockedOutright;
               // 相手フィールドのOPP_GUARD_COST_COLORLESS: 追加で無色エナ1枚必要
               const oppGuardExtraColorless = collectOppGuardExtraColorlessCost(op, my, battleCardMap, effectsMap, !isMyTurn);
               // 相手フィールドのEXTRA_GUARD_COST_FROM_HAND: 追加でガードカードを手札から捨てる必要

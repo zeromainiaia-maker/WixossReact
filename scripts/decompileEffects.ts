@@ -1693,6 +1693,7 @@ function rearrangeSigniJa(a: any): string {
   }
   if (a.swapSourceLocation && a.swapSourceTarget) {
     const src = a.swapSourceTarget;
+    if (a.swapSourceStored) return `それと${a.target?.filter?.thisCardOnly ? '場にあるこのシグニ' : targetJa(a.target)}の場所を入れ替える${a.suppressOnPlay ? '。それの【出】能力は発動しない' : ''}`;
     const zone = a.swapSourceLocation === 'trash' ? 'トラッシュ' : 'エナゾーン';
     const count = `${numJa(src.count ?? 1)}枚${src.upToCount ? 'まで' : ''}`;
     const relationalLevel = a.target?.filter?.levelEqLastProcessed ? 'それと同じレベルの' : '';
@@ -2249,7 +2250,7 @@ function actionJa(a?: Action, effectType?: string): string {
             ? `${ownerWord ? ownerWord + 'の' : ''}指定されたシグニゾーンにある${filterJa(a.target?.filter)}シグニ`
             : `${ownerWord ? ownerWord + 'の' : ''}${filterJa(a.target?.filter)}シグニ`)
         : (ownerWord || 'すべてのプレイヤー');
-      return `${untilPre}${subj}は${pred}`;
+      return `${untilPre}${a.whileOpponentLifeZero ? '対戦相手のライフクロスが0枚であるかぎり、' : ''}${subj}は${pred}`;
     }
     case 'LOOK_AND_REORDER': {
       const src = a.source?.owner === 'opponent' ? '対戦相手の' : 'あなたの';

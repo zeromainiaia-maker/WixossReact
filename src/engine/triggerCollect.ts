@@ -2361,6 +2361,8 @@ export function collectLeaveFieldTriggers(
    * 旧＝見張り役を離れた**後**の場からしか集めず、自身・同時に離れた札の【自】は誘発しなかった。
    */
   leftWatchers?: readonly string[],
+  /** 🆕2026-12-24＝コストか効果による離脱か（`fromFieldByCostOrEffect`）。バトル・ルール処理は false＝既定。 */
+  byCostOrEffect = false,
 ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } {
   // leftStateFilter（離脱直前の状態限定）: 除去前 state とゾーンが渡っている場合のみ評価。無ければ保守的に非発火（false）。
   const leftStateOk = (filter: TargetFilter | undefined): boolean => {
@@ -2407,6 +2409,8 @@ export function collectLeaveFieldTriggers(
     if (eff.triggerCondition?.byOwnEffect && causeOwnerId !== leftPlayerId) continue;
     // byEffect（「効果によってこのシグニが場を離れたとき」）: 任意の効果起因のみ（バトル/ルール処理では発火しない）。
     if (eff.triggerCondition?.byEffect && causeOwnerId === undefined) continue;
+    // 「**コストか効果によって**場を離れたとき」（`WX24-P2-058-E1`・公式FAQ＝パワー0のバニッシュはルール処理なので誘発しない）。
+    if (eff.triggerCondition?.fromFieldByCostOrEffect && !byCostOrEffect) continue;
     // outsideMainPhase / duringMainPhase（「あなたのメインフェイズ以外で／の間、このシグニが場を離れたとき」
     //  `WXDi-P06-035-E1`／`WXDi-P13-053-E1`）: 離脱カード所有者視点のメインフェイズで絞る。
     if (!mainPhaseGateOk(eff, ctx, leftPlayerId)) continue;
@@ -5984,10 +5988,9 @@ export function collectTurnTriggers(
     : timing === 'ON_ATTACK_PHASE_END' ? 'アタックフェイズ終了時' : 'アタックフェイズ開始時';
 
   // WXDi-P10-034: 「次のあなたのメインフェイズ開始時、そのカードを表向きにしてもよい」の遅延分岐。
-  //   自アタックフェイズ開始時に設置した pending_facedown_flip を、次の自メインフェイズ開始時に RESOLVE_FACEDOWN_FLIP として発火する
+  //   自アタックフェイズ開始時に設置した pending_facedown_flips を、次の自メインフェイズ開始時に RESOLVE_FACEDOWN_FLIP として発火する
   //   （delayed_triggers は THIS_TURN 限定でターン境界クリアされ相手ターンを跨げないため、専用の永続フィールドで持ち越す）。
-  if (timing === 'ON_MAIN_PHASE_START' && myState.pending_facedown_flip) {
-    const pfMPS = myState.pending_facedown_flip;
+  for (const pfMPS of timing === 'ON_MAIN_PHASE_START' ? myState.pending_facedown_flips ?? [] : []) {
     const cardNameMPS = cardOf(ctx.cardMap, pfMPS.cardNum)?.CardName ?? pfMPS.cardNum;
     entries.push({
       id: ctx.genId(), playerId: meId, cardNum: pfMPS.sourceCardNum, effectId: `FACEDOWN_FLIP:${pfMPS.cardNum}`,
@@ -5996,7 +5999,7 @@ export function collectTurnTriggers(
         effectId: `FACEDOWN_FLIP:${pfMPS.cardNum}`,
         effectType: 'AUTO',
         timing: ['ON_MAIN_PHASE_START'],
-        action: { type: 'STUB', id: 'RESOLVE_FACEDOWN_FLIP' } as StubAction,
+        action: { type: 'STUB', id: 'RESOLVE_FACEDOWN_FLIP', value: pfMPS.cardNum } as StubAction,
         duration: 'INSTANT',
         mandatory: true,
       } as CardEffect,
@@ -6004,7 +6007,7 @@ export function collectTurnTriggers(
   }
 
   // WXDi-P09-009: 自ターン終了時に裏向きにした複数シグニを、次の対戦相手アタックフェイズ開始時に戻す。
-  // 予約は非ターンプレイヤー（opState）側にあるため、myState だけを見る既存 pending_facedown_flip とは走査軸が異なる。
+  // 予約は非ターンプレイヤー（opState）側にあるため、myState だけを見る既存 pending_facedown_flips とは走査軸が異なる。
   if (timing === 'ON_ATTACK_PHASE_START' && (opState.pending_opponent_attack_facedown_returns ?? []).length > 0) {
     const firstOAF = opState.pending_opponent_attack_facedown_returns![0];
     entries.push({

@@ -38175,6 +38175,62 @@ scenarios.b40NoGuardBlockShowsCandidates = {
   spec: b40Spec(false),
   drive: (page, H) => driveB40(page, H, 'b40plain', false),
 };
+// 2026-12-25（SPDi43-10-E2②）＝「対戦相手のライフクロスが０枚であるかぎり」のガード禁止は、ガードするときの枚数で見る。
+const b40LifeSpec = life => { const s = b40Spec(false); s.guestSet.prevent_opp_guard = 'WHILE_LIFE_ZERO'; s.hostSet.life_cloth = life; return s; };
+scenarios.guardWhileLifeZeroOpen = {
+  title: 'ガード禁止（ライフクロスが0枚であるかぎり）：ライフクロスが残っていればガードできる',
+  spec: b40LifeSpec(['WD02-013#4101', 'WD02-013#4102']),
+  drive: (page, H) => driveB40(page, H, 'guardLifeOpen', false),
+};
+scenarios.guardWhileLifeZeroBlocked = {
+  title: 'ガード禁止（ライフクロスが0枚であるかぎり）：0枚ならガードできない',
+  spec: b40LifeSpec([]),
+  drive: async (page, H) => {
+    for (let s = 0; s < 24; s++) {
+      await page.waitForTimeout(900);
+      const banner = page.getByText('ルリグに攻撃された！').first();
+      if (await banner.count() && await banner.isVisible().catch(() => false)) {
+        await page.waitForTimeout(600);
+        await page.screenshot({ path: `${SHOT}/guardLifeZero.png`, fullPage: true }).catch(() => {});
+        const cands = await readGuardCandidates(page);
+        return { pass: cands.length === 0, detail: `ガード候補=${JSON.stringify(cands)}（0件が正）` };
+      }
+      await H.stdStep();
+    }
+    return { pass: false, detail: 'ガード応答ダイアログ未到達' };
+  },
+};
+// 2026-12-25＝任意コストの《青》《青》を【マルチエナ】2枚で払える（画面の可否とエンジンの支払いが同じ関数）。対象は支払いより先に選ぶ。
+scenarios.optCostPaidByMultiEna = {
+  title: 'WXDi-P05-037：任意コスト《青》《青》を【マルチエナ】2枚で払って正面のシグニを裏向きにする',
+  spec: {
+    hostSet: { 'field.lrig': ['WD01-004#1', 'WD01-003#2'], 'field.signi': [['WXDi-P05-037#1'], null, null], 'energy': ['WXDi-D01-020#11', 'WXDi-D01-020#12'], 'hand': [], 'actions_done': [] },
+    guestSet: { 'field.lrig': ['WD01-004#g1'], 'field.signi': [null, null, ['WD01-013#21']], 'hand': [], 'actions_done': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  drive: async (page, H) => {
+    await H.ensureMain();
+    let paid = false; const seq = [];
+    for (let s = 0; s < 26; s++) {
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: `${SHOT}/optCostMulti-${s}.png`, fullPage: true }).catch(() => {});
+      let did = null;
+      const e0 = page.getByTestId('optcost-energy-0').first();
+      if (!paid && await e0.count() && await e0.isVisible().catch(() => false)) {
+        await e0.click(); await page.getByTestId('optcost-energy-1').first().click();
+        await page.waitForTimeout(300);
+        if (!(await page.getByTestId('optcost-pay').first().isEnabled())) return { pass: false, detail: '【マルチエナ】2枚を選んでも支払いボタンが押せない' };
+        await page.getByTestId('optcost-pay').first().click(); paid = true; did = '支払い'; seq.push('支払い');
+      }
+      if (!did && !paid) { did = await H.clickTestId('pick-0'); if (did) { seq.push('対象'); await page.waitForTimeout(300); await H.clickTextOrBtn(['決定', '確定']); } }
+      if (!did) did = (await H.clickTextOrBtn(['アタックフェイズへ'])) ?? (await H.stdStep());
+      const st = await H.queryState();
+      H.log(`  opt[${s}] -> ${did ?? 'なし'} | エナ=${JSON.stringify(st?.host?.energy)} 相場=${JSON.stringify(st?.guest?.fieldSigni)}`);
+      if (paid && !JSON.stringify(st?.guest?.fieldSigni ?? '').includes('WD01-013#21')) return { pass: true, detail: `順番=${seq.join('→')}・相手のシグニは裏向き（場=${JSON.stringify(st?.guest?.fieldSigni)}）` };
+    }
+    return { pass: false, detail: `終わらなかった（${seq.join('→') || '何も出ない'}）` };
+  },
+};
 order.push('b40EndOfAttackGuardBlockClearsAfterAttack', 'b40NoGuardBlockShowsCandidates');
 // ── 段2 第40 END ──
 // ── O-53（2026-08-24）＝`LOOK_AND_REORDER` の `source.location:'hand'` が engine で **deck** へ

@@ -23,7 +23,7 @@ import {
   done, doneFailed, fieldLevelOf, handDiscardedMark, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, dropShadowedTargets, isEffectImmuneTarget, canPayOptionalCost, isTrashImmuneByOpponent,
-  costSlotIsAny, energyMatchesCostSlot, splitColors,
+  costSlotIsAny, assignEnergyToSlots, enaCostColor, splitColors,
   evalUseCondition, banishDestination, banishDestinationOptions, banishRedirectOpts, sweepPuppets, payBeatSigniCost, payBeatSigniFromTrashCost, addToBeatZone, analyzeBeatSigniCost, beatSigniCostCount,
   canAddToSelection, findValidConstrainedSelection, satisfiesSelectionConstraint, fieldCandidatesByOwner, sideOfFieldCard,
   resolveOptionalCostSpec, canAffordOptionalCostSpec, optionalCostPaySteps, optionalCostExtraLabels, selectOptionalCostEnergy, energyCandidatesForOwner,
@@ -229,6 +229,10 @@ function freezeStoredTargets(action: EffectAction, ctx: ExecCtx): EffectAction {
   if (FREEZABLE.includes(action.type) && (action as { targetsStored?: boolean }).targetsStored) {
     return { ...action, targetsStored: false, fixedCardNums: [...(ctx.storedTargetCards ?? [])] } as EffectAction;
   }
+  // 🆕2026-12-24＝場外の交換元（「エナゾーンから〜を対象とし、〈任意コスト〉…それとこのシグニの場所を入れ替える」＝`WX25-P2-058-E1`）。
+  if (action.type === 'REARRANGE_SIGNI' && action.swapSourceStored) {
+    return { ...action, swapSourceStored: false, swapSourceFixedNums: [...(ctx.storedTargetCards ?? [])] };
+  }
   // 🆕**§5.3 `O-220` 第6バッチ（2026-09-02）＝帰結が STUB の形。**
   // 🔴**id の許可リストで絞る**＝`StubAction` は何でも入る袋なので、型で判定すると
   //   `fixedCardNums` を読まない STUB まで `targetsStored:false` に落とされて限定が消える。
@@ -317,6 +321,21 @@ export function actsWithoutDeclaredTarget(action: EffectAction | undefined): boo
     case 'BANISH': case 'DOWN': return bound.target?.owner === 'self';
     default: return false;
   }
+}
+
+/**
+ * 🆕2026-12-24＝**対象を宣言できなかったとき、残りの手順が「《色》・《コイン》の支払い → 宣言した対象への処理」だけか**
+ *   （RULES `R-148`＝支払っても何も起きないので聞かない）。`abortIfNoCandidate` が無い宣言（「２体まで対象とし」・
+ *   「この方法でトラッシュに置いたカードの中から」）にも同じ規則を当てる。`rest` は宣言の次の手順から。
+ */
+function onlyPaysForDeclaredTarget(rest: EffectAction[]): boolean {
+  if (rest.length !== 3) return false;
+  const [store, pay, gate] = rest;
+  if (store.type !== 'STUB' || store.id !== 'STORE_LAST_PROCESSED_TARGETS') return false;
+  if (pay.type !== 'STUB' || pay.id !== 'OPTIONAL_COST' || !Object.keys(pay).every(k => ENERGY_ONLY_COST_KEYS.has(k))) return false;
+  return gate.type === 'CONDITIONAL' && !gate.else
+    && (gate.condition.type === 'PAID_ADDITIONAL_COST' || gate.condition.type === 'IS_MY_TURN')
+    && !!(gate.then as { targetsStored?: boolean }).targetsStored;
 }
 
 // exact 合計の任意コストは、外部応答を resume 側で再検証して不正集合を0枚へ倒す。
@@ -5241,8 +5260,10 @@ function resolveDynamicFilter(
     const printed = [...(cardOf(cardMap, sourceCardNum)?.Color ?? '')];
     const extra = [
       ...(fieldSigniExtraColors?.get(sourceCardNum) ?? []),
-      ...(ownerSt.signi_extra_colors_this_turn?.[sourceCardNum] ?? []),
-      ...(ownerSt.signi_extra_colors_until_opp_turn?.[sourceCardNum] ?? []),
+      // 対象が相手のシグニのとき、呼び出し元は `ownerSt` に相手側を渡す＝効果元は両側から探す（インスタンス番号は両者で重ならない）。
+      ...[ownerSt, otherSt].flatMap(s => [
+        ...(s?.signi_extra_colors_this_turn?.[sourceCardNum] ?? []),
+        ...(s?.signi_extra_colors_until_opp_turn?.[sourceCardNum] ?? [])]),
     ].flatMap(c => [...c]);
     return [...new Set([...printed, ...extra].filter(c => '白赤青緑黒'.includes(c)))];
   };
@@ -6770,6 +6791,10 @@ const BLOCK_ACTION_LABELS: Record<string, string> = {
 
 function execBlockAction(a: BlockActionAction, ctx: ExecCtx): ExecResult {
   if (a.actionId === 'GUARD' && a.until === 'END_OF_ATTACK') {
+    if (a.whileOpponentLifeZero) {
+      return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, prevent_opp_guard: ctx.ownerState.prevent_opp_guard === true ? true : 'WHILE_LIFE_ZERO' } },
+        '相手はこのアタックの間、ライフクロスが０枚であるかぎり【ガード】できない'));
+    }
     return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, prevent_opp_guard: true } },
       '相手はこのアタックの間【ガード】できない'));
   }
@@ -9063,6 +9088,10 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
         return done(addLog(cur, '対象を取れない：この効果は何もしない'));
       }
       cur = { ...addLog(cur, '対象を取れない（それに対する効果は起きない）'), lastProcessedCards: [], storedTargetCards: [] };
+    } else if (gateStep.type === 'STUB' && effLastProcessed.length === 0
+        && (gateStep.id === 'SELECT_TARGET_ONLY' || (gateStep.id === 'PICK_FROM_TRASHED_CARDS' && gateStep.trashedPick?.dest === 'declare'))
+        && onlyPaysForDeclaredTarget(a.steps.slice(i + 1))) {
+      return done(addLog(cur, '対象を取れない：この効果は何もしない'));
     }
     // 自分のTRASH（HAND_CARD/SIGNI/ENERGY_CARD）が対象なし（done だが lastProcessedCards 空）→ 残りSEQUENCEをスキップ
     // 🆕2026-12-05（レガシー Lv4/5 確認）＝**次が「〜しなかった場合」（否定の件数条件）なら打ち切らない**＝
@@ -15566,7 +15595,8 @@ function resumeSearchImpl(
   }
   // 🔴2026-12-24（`WXDi-P10-007-E3`「スペルを**２枚まで**チェックゾーンに置き」）＝選んだ束を**1回で**渡す。下のループは1枚ずつ呼ぶので、
   //   旧は1枚目だけを置いて使い、2枚目はデッキへ戻っていた。0枚でも「残りをデッキに加えてシャッフル」は行う。
-  if (pending.thenAction.type === 'STUB' && (pending.thenAction as StubAction).id === 'CHECK_ZONE_FREE_CAST') {
+  //   `PLACE_FACEDOWN_SIGNI`＝ゾーンの選択と残りの並べ替えを自分で問うので同じ道を通す。
+  if (pending.thenAction.type === 'STUB' && ['CHECK_ZONE_FREE_CAST', 'PLACE_FACEDOWN_SIGNI'].includes((pending.thenAction as StubAction).id)) {
     const czfcSteps = [pending.thenAction, pending.afterAction, pending.continuation].filter((x): x is EffectAction => !!x);
     return executeAction(czfcSteps.length === 1 ? czfcSteps[0] : { type: 'SEQUENCE', steps: czfcSteps } as SequenceAction,
       { ...cur, lastProcessedCards: picked });
@@ -15753,15 +15783,8 @@ function resumeOptionalCostImpl(
 
   // :
      const costColors = [...(payOpt?.costColors ?? [])];
-  for (const n of energyNums) {
-    const color = ctx.cardMap.get(n)?.Color ?? '無';
-    // 色一致コストを優先して消費し、なければ無色枠に充てる（多色カード対応／「青|黒」選択肢スロットも考慮）
-    let idx = costColors.findIndex(c => !costSlotIsAny(c) && energyMatchesCostSlot(color, c));
-    if (idx === -1) idx = costColors.findIndex(c => costSlotIsAny(c));
-    if (idx === -1) return done(addLog(ctx, `コスト支払いエラー: ${color}は不要`));
-    costColors.splice(idx, 1);
-  }
-  if (costColors.length > 0) return done(addLog(ctx, `コスト支払いエラー: エナ不足`));
+  const slotAt = assignEnergyToSlots(energyNums.map(n => enaCostColor(cardOf(ctx.cardMap, n))), costColors);
+  if (!slotAt) return done(addLog(ctx, energyNums.length < costColors.length ? 'コスト支払いエラー: エナ不足' : 'コスト支払いエラー: 色が合わない'));
 
   const newEnergy = ctx.ownerState.energy.filter(n => !energyNums.includes(n));
   const newTrash  = [...ctx.ownerState.trash, ...energyNums];
@@ -15772,7 +15795,13 @@ function resumeOptionalCostImpl(
   const newCoins = Math.max(0, (ctx.ownerState.coins ?? 0) - coinCost);
   // 🆕§5.3 `O-555`(i)（2026-12-01）＝任意コストで払ったエナの色も記録する（`COST_ENERGY_TRASHED_COLOR(_COUNT)` が読む）。
   //   旧＝`execTrash{asCost}` の2経路だけが書いていて、選択肢に付いたエナ支払い（ここ）は色を残さなかった。
-  const paidColorsOC = energyNums.flatMap(n => splitColors(cardOf(ctx.cardMap, n)?.Color));
+  //   【マルチエナ】は支払った枠の色、《無》なら好きな1色（'*'）。
+  const paidColorsOC = energyNums.flatMap((n, i) => {
+    const card = cardOf(ctx.cardMap, n);
+    if (enaCostColor(card) !== '白赤青緑黒' || card?.Color === '白赤青緑黒') return splitColors(card?.Color);
+    const slot = costColors[slotAt[i]];
+    return costSlotIsAny(slot) ? ['*'] : [slot.split('|')[0]];
+  });
   const cur = addLog(
     { ...ctx, ownerState: { ...ctx.ownerState, energy: newEnergy, trash: newTrash, coins: newCoins,
       ...(paidColorsOC.length ? { last_cost_energy_trash_colors: [...(ctx.ownerState.last_cost_energy_trash_colors ?? []), ...paidColorsOC] } : {}) } },
@@ -15830,15 +15859,9 @@ function resumeOpponentPayOptionalImpl(
 
   //  otherState
    const costColors = [...(payOpt?.costColors ?? [])];
-  for (const n of energyNums) {
-    const color = ctx.cardMap.get(n)?.Color ?? '無';
-    // 色一致コストを優先して消費し、なければ無色枠に充てる（多色カード対応のため includes 判定）
-    let idx = costColors.findIndex(c => c !== '無' && color.includes(c));
-    if (idx === -1) idx = costColors.findIndex(c => c === '無');
-    if (idx === -1) return done(addLog(ctx, `コスト支払いエラー: ${color}は不要`));
-    costColors.splice(idx, 1);
+  if (!assignEnergyToSlots(energyNums.map(n => enaCostColor(cardOf(ctx.cardMap, n))), costColors)) {
+    return done(addLog(ctx, energyNums.length < costColors.length ? 'コスト支払いエラー: エナ不足' : 'コスト支払いエラー: 色が合わない'));
   }
-  if (costColors.length > 0) return done(addLog(ctx, `コスト支払いエラー: エナ不足`));
 
   const newOppEnergy = ctx.otherState.energy.filter(n => !energyNums.includes(n));
   const newOppTrash  = [...ctx.otherState.trash, ...energyNums];
@@ -16146,13 +16169,20 @@ function execRearrangeSigni(a: import('../types/effects').RearrangeSigniAction, 
         srcTarget.filter, srcState, ctx.cardMap, srcOwner === 'self' ? ctx.otherState : ctx.ownerState,
         ctx.lastProcessedCards, ctx.effectivePowers, ctx.sourceCardNum, ctx.triggeringCardNum, undefined, undefined, ctx.allColorSigniNums,
       );
-      const candidates = a.swapSourceLocation === 'energy'
+      const swapSourceDeclared = a.swapSourceFixedNums ?? (a.swapSourceStored ? (ctx.storedTargetCards ?? []) : undefined);
+      const candidates = (a.swapSourceLocation === 'energy'
         ? energyCandidatesForOwner(srcOwner, srcState, resolvedSourceFilter, ctx.cardMap, ctx, ctx.treatAsClassAllZones)
-        : movableTrashCandidates(srcOwner, srcState, resolvedSourceFilter, ctx.cardMap, ctx, ctx.treatAsClassAllZones, 'field');
+        : movableTrashCandidates(srcOwner, srcState, resolvedSourceFilter, ctx.cardMap, ctx, ctx.treatAsClassAllZones, 'field'))
+        .filter(n => !swapSourceDeclared || swapSourceDeclared.includes(n));
       const scope: TargetScope = a.swapSourceLocation === 'energy'
         ? (srcOwner === 'self' ? 'self_energy' : 'opp_energy')
         : (srcOwner === 'self' ? 'self_trash' : 'opp_trash');
       const continueSwap: import('../types/effects').RearrangeSigniAction = { ...a, swapWithLastProcessed: true };
+      // 🆕2026-12-24＝支払いより前に宣言した1枚は選び直さない。
+      if (swapSourceDeclared) {
+        if (candidates.length === 0) return done(addLog(ctx, '宣言した交換元のカードが移動しているため入れ替えを行わなかった'));
+        if (candidates.length === 1) return execRearrangeSigni(continueSwap, { ...ctx, lastProcessedCards: candidates });
+      }
       return selectOrInteract(
         candidates, 1, srcTarget.upToCount ?? false, scope,
         { type: 'SEQUENCE', steps: [] }, continueSwap, ctx,

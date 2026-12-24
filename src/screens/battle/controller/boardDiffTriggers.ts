@@ -144,8 +144,9 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
       leftBeforeState?: PlayerState,
       leftZoneIdx?: number,
       leftWatchers?: readonly string[],
+      byCostOrEffect?: boolean,
     ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
-      pureCollectLeaveFieldTriggers(mkTrigCtx(), leftCardNum, leftUnder, leftPlayerId, afterHostState, afterGuestState, causeOwnerId, leftBeforeState, leftZoneIdx, leftWatchers);
+      pureCollectLeaveFieldTriggers(mkTrigCtx(), leftCardNum, leftUnder, leftPlayerId, afterHostState, afterGuestState, causeOwnerId, leftBeforeState, leftZoneIdx, leftWatchers, byCostOrEffect);
     // ON_COIN_GAINED トリガー収集（§6.3 J-5。triggerCollect.ts の薄いラッパ）。
     // ⚠獲得枚数は**呼び出し側が実増加を渡す**（グロウは支払いと獲得が同じ差分に同居するため before/after 差では取りこぼす）。
     const collectCoinGainedTriggers = (
@@ -657,11 +658,11 @@ export function makeBoardDiffCollector(deps: BoardDiffDeps): BoardDiffCollector 
         g = { ...g, signi_left_by_opp_effect_this_turn: (g.signi_left_by_opp_effect_this_turn ?? 0) + leftGuestSigni.length };
       }
       for (const { cardNum, under, zoneIdx } of leftHostSigni) {
-        const lf = collectLeaveFieldTriggers(cardNum, under, bs.host_id, h, g, causeOwnerId, beforeHost, zoneIdx, leftHostSigni.map(x => x.cardNum));
+        const lf = collectLeaveFieldTriggers(cardNum, under, bs.host_id, h, g, causeOwnerId, beforeHost, zoneIdx, leftHostSigni.map(x => x.cardNum), true);
         entries.push(...lf.entries); useHost(lf.usedHostIds); useGuest(lf.usedGuestIds);
       }
       for (const { cardNum, under, zoneIdx } of leftGuestSigni) {
-        const lf = collectLeaveFieldTriggers(cardNum, under, bs.guest_id, h, g, causeOwnerId, beforeGuest, zoneIdx, leftGuestSigni.map(x => x.cardNum));
+        const lf = collectLeaveFieldTriggers(cardNum, under, bs.guest_id, h, g, causeOwnerId, beforeGuest, zoneIdx, leftGuestSigni.map(x => x.cardNum), true);
         entries.push(...lf.entries); useHost(lf.usedHostIds); useGuest(lf.usedGuestIds);
       }
       // §6.3 J-4: アタックフェイズ中に場を離れたシグニを記録する（`SIGNI_LEFT_FIELD_THIS_ATTACK_PHASE`・WX24-P2-075-E1）。

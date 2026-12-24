@@ -11,7 +11,7 @@ import { clearForIdentityChange, reservedSource, showOppHand, withAbilitySource,
 import { randomInt } from './rng';
 import {
   done, handDiscardedMark, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
-  removeFromField, fieldCandidates, kwCtxFor, selectOrInteract, canPayOptionalCost, banishDestination, banishRedirectOpts,
+  removeFromField, fieldCandidates, kwCtxFor, selectOrInteract, canPayOptionalCost, selectOptionalCostEnergy, banishDestination, banishRedirectOpts,
   getCardNum, cardOf, shuffle, addToBeatZone,
   attachedToSigniCards, dropShadowedTargets, fieldLevelOf, unplaceableCardsFor,
   LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD, HOLOGRAPH_TOKEN_CARD, addBarrierTokens,
@@ -6564,22 +6564,9 @@ export function execStubPart3(
   // アタッカー(otherState)の cancel_current_signi_attack を立てる（＜美巧＞捨ては直前のTRASHステップで実行済み）。
   if (stub.id === 'OPP_DIRECT_ATTACK_NEGATE_PAY') {
     const costColorsPay = stub.costColors ?? ['緑', '無'];
-    const pool = [...ctx.ownerState.energy];
-    const removeIdx: number[] = [];
-    // canPayOptionalCost と同じ割り当て順（色指定を先、無色を後）で除去対象エナを決定
-    const ordered = [...costColorsPay].sort((a, b) => (a === '無' ? 1 : 0) - (b === '無' ? 1 : 0));
-    for (const color of ordered) {
-      let idx: number;
-      if (color === '無') {
-        idx = pool.findIndex((_, i) => !removeIdx.includes(i));
-      } else {
-        idx = pool.findIndex((n, i) => !removeIdx.includes(i) && (ctx.cardMap.get(n)?.Color?.includes(color) ?? false));
-      }
-      if (idx === -1) return done(addLog(ctx, 'アタック無効化：エナ不足で支払い不能')); // 念のため
-      removeIdx.push(idx);
-    }
-    const paidEnergy = removeIdx.map(i => pool[i]);
-    const newEnergy = pool.filter((_, i) => !removeIdx.includes(i));
+    const paidEnergy = selectOptionalCostEnergy(costColorsPay, ctx.ownerState, ctx.cardMap);
+    if (!paidEnergy) return done(addLog(ctx, 'アタック無効化：エナ不足で支払い不能')); // 念のため
+    const newEnergy = ctx.ownerState.energy.filter(n => !paidEnergy.includes(n));
     const newOwnerODN: PlayerState = {
       ...ctx.ownerState,
       energy: newEnergy,

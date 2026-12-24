@@ -1750,6 +1750,29 @@ export function addPrivateLog(ctx: ExecCtx, msg: string): ExecCtx {
 export const costSlotIsAny = (slot: string): boolean => slot.split('|').some(c => c === '無');
 export const energyMatchesCostSlot = (color: string, slot: string): boolean =>
   slot.split('|').some(c => color.includes(c));
+/** 【マルチエナ】＝好きな色1つのエナとして支払える。 */
+const WILD_ENA_COLOR = '白赤青緑黒';
+/** そのエナがコストの支払いで出せる色（公式FAQ `WX26-P2-063`・`WXDi-P10-041`）。🔴2026-12-25＝任意コストだけは印刷色しか見ず、【マルチエナ】で《色》を払えなかった。 */
+export const enaCostColor = (card: CardData | undefined): string =>
+  !card ? '無' : (card.multiEna ?? hasPrintedMultiEna(card)) ? WILD_ENA_COLOR : (card.Color || '無');
+/**
+ * 選んだエナ（出せる色）をコストの枠へ過不足なく割り当てる。戻り値＝エナごとの枠の位置。割り当てられなければ null。
+ * 🔴多色のエナがあるので先着順では決められない（「白赤」を《白》に使うと残りの「白」が《赤》を払えない）。
+ */
+export function assignEnergyToSlots(colors: readonly string[], slots: readonly string[]): number[] | null {
+  if (colors.length !== slots.length) return null;
+  const at: number[] = colors.map(() => -1);
+  const place = (e: number, seen: Set<number>): boolean => slots.some((slot, i) => {
+    if (seen.has(i) || !(costSlotIsAny(slot) || energyMatchesCostSlot(colors[e], slot))) return false;
+    seen.add(i);
+    const holder = at.indexOf(i);
+    if (holder >= 0 && !place(holder, seen)) return false;
+    at[e] = i;
+    return true;
+  });
+  for (let e = 0; e < colors.length; e++) if (!place(e, new Set())) return null;
+  return at;
+}
 /** コストスロットを表示用に整形（"青|黒" → "《青》か《黒》"） */
 export const formatCostSlot = (slot: string): string => slot.split('|').map(c => `《${c}》`).join('か');
 
@@ -1762,21 +1785,24 @@ export const formatCostSlot = (slot: string): string => slot.split('|').map(c =>
 export function selectOptionalCostEnergy(
   costColors: string[], state: PlayerState, cardMap: Map<string, CardData>,
 ): string[] | null {
-  const pool = [...state.energy];
-  const picked: string[] = [];
-  // 無色（任意エナ可）スロットは色指定スロットを先に消費してから割り当てる
-  const ordered = [...costColors].sort((a, b) => (costSlotIsAny(a) ? 1 : 0) - (costSlotIsAny(b) ? 1 : 0));
-  for (const slot of ordered) {
-    if (costSlotIsAny(slot)) {
-      if (pool.length === 0) return null;
-      picked.push(...pool.splice(0, 1));
-    } else {
-      const idx = pool.findIndex(n => energyMatchesCostSlot(cardMap.get(n)?.Color ?? '', slot));
-      if (idx === -1) return null;
-      picked.push(...pool.splice(idx, 1));
-    }
-  }
-  return picked;
+  // 色つきの枠を先に割り当てる（【マルチエナ】は最後に使う）。残りの《無》はエナの並び順に取る。
+  const colored = costColors.filter(c => !costSlotIsAny(c));
+  const colorOf = (n: string) => enaCostColor(cardOf(cardMap, n));
+  const pool = [...state.energy].map((n, i) => ({ n, i, wild: colorOf(n) === WILD_ENA_COLOR ? 1 : 0 })).sort((x, y) => x.wild - y.wild || x.i - y.i).map(x => x.n);
+  const takenBy: number[] = colored.map(() => -1); // 枠 → pool の位置
+  const place = (slot: number, seen: Set<number>): boolean => pool.some((n, i) => {
+    if (seen.has(i) || !energyMatchesCostSlot(colorOf(n), colored[slot])) return false;
+    seen.add(i);
+    const holder = takenBy.indexOf(i);
+    if (holder >= 0 && !place(holder, seen)) return false;
+    takenBy[slot] = i;
+    return true;
+  });
+  for (let k = 0; k < colored.length; k++) if (!place(k, new Set())) return null;
+  const picked = takenBy.map(i => pool[i]);
+  const rest = state.energy.filter(n => !picked.includes(n));
+  const anyCount = costColors.length - colored.length;
+  return rest.length >= anyCount ? [...picked, ...rest.slice(0, anyCount)] : null;
 }
 
 export function canPayOptionalCost(costColors: string[], state: PlayerState, cardMap: Map<string, CardData>): boolean {
@@ -3300,7 +3326,9 @@ export function evalCondition(cond: Condition, ctxIn: ExecCtx): boolean {
     // 🆕§5.3 `O-555`(i)＝支払ったエナの色の種類数（無色は数えない）。
     case 'COST_ENERGY_TRASHED_COLOR_COUNT': {
       const kinds = new Set((ctx.ownerState.last_cost_energy_trash_colors ?? []).filter(c => '白赤青緑黒'.includes(c))).size;
-      return cmp(kinds, cond.operator, cond.value);
+      // 【マルチエナ】で《無》を払った分（'*'）は、まだ出ていない色1つとして支払ったことにできる（公式FAQ `WX26-P2-063`）。
+      const wild = (ctx.ownerState.last_cost_energy_trash_colors ?? []).filter(c => c === '*').length;
+      return cmp(Math.min(5, kinds + wild), cond.operator, cond.value);
     }
     case 'PAID_COLORS_INCLUDE_ALL': {
       const need = cond.colors;

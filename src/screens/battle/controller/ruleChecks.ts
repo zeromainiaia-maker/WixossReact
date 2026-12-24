@@ -129,9 +129,9 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
   //   🔴旧＝ルール処理（パワー0以下・【常】のバニッシュ）は ON_BANISH しか集めず、**「場を離れたとき」は一度も誘発しなかった**。
   const collectLeaveFieldTriggers = (
     leftCardNum: string, leftUnder: string[], leftPlayerId: string, afterHostState: PlayerState, afterGuestState: PlayerState,
-    causeOwnerId: string | undefined, leftBeforeState: PlayerState, leftZoneIdx: number, leftWatchers: readonly string[],
+    causeOwnerId: string | undefined, leftBeforeState: PlayerState, leftZoneIdx: number, leftWatchers: readonly string[], byCostOrEffect?: boolean,
   ): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
-    pureCollectLeaveFieldTriggers(mkTrigCtx(), leftCardNum, leftUnder, leftPlayerId, afterHostState, afterGuestState, causeOwnerId, leftBeforeState, leftZoneIdx, leftWatchers);
+    pureCollectLeaveFieldTriggers(mkTrigCtx(), leftCardNum, leftUnder, leftPlayerId, afterHostState, afterGuestState, causeOwnerId, leftBeforeState, leftZoneIdx, leftWatchers, byCostOrEffect);
   const collectPowerZeroTriggers = (zeroedCardNum: string, zeroedOwnerId: string, afterHostState: PlayerState, afterGuestState: PlayerState): { entries: StackEntry[]; usedHostIds: string[]; usedGuestIds: string[] } =>
     pureCollectPowerZeroTriggers(mkTrigCtx(), zeroedCardNum, zeroedOwnerId, afterHostState, afterGuestState);
   const collectRefreshTriggers = (
@@ -485,7 +485,7 @@ export function makeRuleChecks(c: PerformCtx, p: RuleChecksUi) {
     for (const l of leftCM) {
       const sim = leftCM.filter(x => x.ownerIsHost === l.ownerIsHost).map(x => x.num);
       const bt = collectBanishTriggers(l.num, l.ownerId, hostState, guestState, l.prev, l.cause, undefined, sim);
-      const lf = collectLeaveFieldTriggers(l.num, l.under, l.ownerId, hostState, guestState, l.cause.ownerId, l.prev, l.zoneIdx, sim);
+      const lf = collectLeaveFieldTriggers(l.num, l.under, l.ownerId, hostState, guestState, l.cause.ownerId, l.prev, l.zoneIdx, sim, true);
       for (const r of [bt, lf]) {
         allTriggers.push(...r.entries);
         // usageLimit 消費を actions_done へ畳み込む（同一パスで複数体バニッシュしても《ターン1回》は1度だけ）

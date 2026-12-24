@@ -1141,7 +1141,8 @@ export interface PlayerState {
   // ルリグリミット加算修正（エナフェイズ終了まで）
   lrig_limit_mod?: number;
   // このターン、相手はガードできない（PREVENT_OPP_GUARD_THIS_TURN / BLOCK_ACTION）
-  prevent_opp_guard?: boolean;
+  // 🆕2026-12-24 'WHILE_LIFE_ZERO'＝「対戦相手のライフクロスが０枚であるかぎり」＝ガードするときの枚数で見る（読み手は `guard.ts` の `oppGuardPrevented`）。
+  prevent_opp_guard?: boolean | 'WHILE_LIFE_ZERO';
   // このターン、対戦相手が【ガード】する際に追加で支払う《無》の合計枚数
   opp_guard_extra_colorless_this_turn?: number;
   // 次の自分のターンのドロー枚数上限（LIMIT_OPP_DRAW_COUNT等）
@@ -1493,7 +1494,8 @@ export interface PlayerState {
   // WXDi-P10-034: 裏向きでシグニゾーンに置いたカードの「次の自メインフェイズ開始時」表向き分岐待ち。
   //   ターン境界クリア対象外（設置は自アタックフェイズ開始時＝flip は次の自ターンのメインフェイズ開始時なので、
   //   間の相手ターンを跨いで持ち越す。delayed_triggers（THIS_TURN 限定・ターン境界クリア）では表現できないため専用フィールド）。
-  pending_facedown_flip?: { cardNum: string; zoneIndex: number; powerBonus: number; sourceCardNum: string };
+  //   🔴2026-12-25＝**予約は効果ごと**（2体が同じアタックフェイズに置くと、旧は1件しか持てず先の1枚が永久に裏向きのまま残った）。
+  pending_facedown_flips?: Array<{ cardNum: string; zoneIndex: number; powerBonus: number; sourceCardNum: string }>;
   // 「そのシグニが場にあるかぎり、そのシグニのパワーを＋N」＝場に居る間だけ効く永続パワー修正（WXDi-P10-034 の表向き +5000）。
   //   temp_power_mods（ターン境界クリア）と異なりクリアしない。calcFieldPowers が field.signi に居る cardNum にのみ適用（場を離れれば base が無く自然に失効）。
   field_power_mods?: Array<{ cardNum: string; delta: number; srcCardNum?: string }>;

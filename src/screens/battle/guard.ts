@@ -93,6 +93,12 @@ export interface GuardableHandInput {
   handGuardClasses: string[];
 }
 
+/** アタック側の効果で【ガード】そのものができないか（「ライフクロスが０枚であるかぎり」はいまの枚数で見る）。 */
+export function oppGuardPrevented(attacker: PlayerState, responder: PlayerState): boolean {
+  return attacker.prevent_opp_guard === true
+    || (attacker.prevent_opp_guard === 'WHILE_LIFE_ZERO' && responder.life_cloth.length === 0);
+}
+
 /**
  * 【ガード】に使える**手札の添字**（§5.6 `C-2`・2026-09-17）。
  *
@@ -109,7 +115,7 @@ export function guardableHandIndices(p: GuardableHandInput): number[] {
   const blockedSelf = new Set(p.contBlockedForSelf);
   const guardBlockedByLevel = makeGuardLevelBlocker([...(my.blocked_actions ?? []), ...blockedSelf]);
   const guardBlockedOutright = (my.blocked_actions ?? []).includes('GUARD') || blockedSelf.has('GUARD');
-  if (op.prevent_opp_guard === true || guardBlockedOutright) return [];
+  if (oppGuardPrevented(op, my) || guardBlockedOutright) return [];
   // ⚠ガードは常に相手ターン中＝防御側は非ターンプレイヤー（`performGuardResponse` と同じ `true`）。
   const extraColorless = collectOppGuardExtraColorlessCost(op, my, cardMap, effectsMap, true);
   if (my.energy.length < extraColorless) return [];
