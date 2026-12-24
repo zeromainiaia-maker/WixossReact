@@ -793,6 +793,24 @@ export function resolveOptionalCostSpec(a: StubAction, ctx: ExecCtx): OptionalCo
         };
       })()
     : handDiscardRaw;
+  // 🔴2026-12-24（§5.8）＝札同士の関係で決まる限定も、支払えるかを見る前に具体値へ直す（`matchesFilter` は知らないキーを素通しする＝
+  //   旧＝条件に合う札が1枚も無くても「払う」を選べて、何も起きなかった）。参照先が無ければ候補0。
+  //   「それと共通するクラスを持つ」（対象＝`WX25-P1-093-E1`）／「そのシグニと共通する色を持つ」（誘発元＝`WX14-003-E3`）。
+  const NO_REF = '__cost_reference_unavailable__';
+  const bakeRef = (f: TargetFilter | undefined): TargetFilter | undefined => {
+    if (!f?.classMatchesLastProcessed && !f?.colorMatchesTriggerSource) return f;
+    const { classMatchesLastProcessed, colorMatchesTriggerSource, ...rest } = f;
+    const out: TargetFilter = { ...rest };
+    if (classMatchesLastProcessed) {
+      const classes = [...new Set((levelTargets?.length ? levelTargets : ctx.lastProcessedCards ?? []).flatMap(n => signiClassesOf(cardOf(ctx.cardMap, n)?.CardClass)))];
+      if (classes.length > 0) out.story = classes; else out.cardNum = NO_REF;
+    }
+    if (colorMatchesTriggerSource) {
+      const colors = splitCardColors(cardOf(ctx.cardMap, ctx.triggeringCardNum ?? '')?.Color);
+      if (colors?.length) out.color = colors; else out.cardNum = NO_REF;
+    }
+    return out;
+  };
   // 🆕§5.3 `O-280`④（2026-09-08）＝「対象**1体につき**1枚」＝宣言済み対象の**体数**で払う。
   //   ⚠レベル軸（`energyTrashCountFromTargetLevel`）と取り違えない。
   const targetCount = (levelTargets ?? []).length;
@@ -804,12 +822,12 @@ export function resolveOptionalCostSpec(a: StubAction, ctx: ExecCtx): OptionalCo
         atLeast: a.energyTrash.atLeast,
         upToCount: a.energyTrash.upToCount,
         // 「それと同じレベルの緑のシグニ」＝候補側にも対象のレベルを課す（翠英　マキトミ）
-        filter: a.energyTrashSameLevelAsTarget ? { ...a.energyTrash.filter, level } : a.energyTrash.filter,
+        filter: a.energyTrashSameLevelAsTarget ? { ...a.energyTrash.filter, level } : bakeRef(a.energyTrash.filter),
         selectionConstraint: a.energyTrash.selectionConstraint,
       }
     : undefined;
   return {
-    costColors, handDiscard, handReveal: a.handReveal, handToEnergy: a.handToEnergy, handToUnderSelf: a.handToUnderSelf,
+    costColors, handDiscard: handDiscard && { ...handDiscard, filter: bakeRef(handDiscard.filter) }, handReveal: a.handReveal, handToEnergy: a.handToEnergy, handToUnderSelf: a.handToUnderSelf,
     // ⚠JSON payload と runtime spec は別型。spread で `upTo` も明示的に運ぶ。
     underAnySigniTrash: a.underAnySigniTrash ? { ...a.underAnySigniTrash } : undefined,
     trashExile: a.trashExile, trashToDeckBottom: a.trashToDeckBottom,

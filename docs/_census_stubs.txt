@@ -1,7 +1,7 @@
 ===== STUB 仕分け計器（§6.4「生ID残存＝表示or実装の穴」） =====
 生成: npx tsx scripts/censusStubs.ts   1件の内訳: --id <STUB_ID>
 
-live JSON の STUB id 種類 : 603（総ノード 4048 件）
+live JSON の STUB id 種類 : 603（総ノード 4050 件）
 逆翻訳シートの [STUB:…] 総数: 255  うち生ID露出 0 箇所（0 種）
 
 ■ 仕分け結果
@@ -64,7 +64,7 @@ live JSON の STUB id 種類 : 603（総ノード 4048 件）
         消費: src\screens\battle\guard.ts:21
      3件   3枚  STRIP_OPP_ENA_MULTI_ENA
         カード: WX19-002, WXK03-002, WXK11-020
-        消費: src\engine\enaMulti.ts:42 / src\engine\execUtils.ts:2938
+        消費: src\engine\enaMulti.ts:42 / src\engine\execUtils.ts:2956
      2件   2枚  EFFECT_LEAVE_PREVENT_LOSE_LRIG_ABILITY
         カード: SPDi44-08, WX25-P1-018
         消費: src\engine\effectExecutor.ts:950
@@ -85,7 +85,7 @@ live JSON の STUB id 種類 : 603（総ノード 4048 件）
         消費: src\screens\battle\signiDamageGate.ts:21
      1件   1枚  CLASS_EFFECT_LEVEL_AS
         カード: WX26-P2-019
-        消費: src\engine\effectExecutor.ts:14757
+        消費: src\engine\effectExecutor.ts:14777
      1件   1枚  DAMAGE_NOT_REPLACEABLE
         カード: WX26-P2-058
         消費: src\engine\effectEngine.ts:8118
@@ -109,16 +109,16 @@ live JSON の STUB id 種類 : 603（総ノード 4048 件）
         消費: src\screens\battle\targetDodgeFlip.ts:46
      1件   1枚  GRANT_ALL_ZONE_TRAP_ICON
         カード: WXEX2-66
-        消費: src\engine\execUtils.ts:2082
+        消費: src\engine\execUtils.ts:2100
      1件   1枚  GRANT_QUOTED_ATTACK_FLIP
         カード: WXDi-P05-069
         消費: src\engine\effectEngine.ts:9305
      1件   1枚  GUARD_ALT_HAND_REPLACE
         カード: WX24-P4-026
-        消費: src\engine\effectExecutor.ts:13731
+        消費: src\engine\effectExecutor.ts:13751
      1件   1枚  HOLOGRAPH_REVEAL_REPLACE
         カード: WX16-004
-        消費: src\engine\effectExecutor.ts:13733
+        消費: src\engine\effectExecutor.ts:13753
      1件   1枚  INFECTED_NO_UP
         カード: WX19-077
         消費: src\engine\effectEngine.ts:7101
@@ -169,7 +169,7 @@ live JSON の STUB id 種類 : 603（総ノード 4048 件）
         消費: src\engine\effectExecutor.ts:1904
      1件   1枚  TRASH_ABILITY_LOSS_AND_IMMUNITY
         カード: WX12-023
-        消費: src\engine\execUtils.ts:2829
+        消費: src\engine\execUtils.ts:2847
      1件   1枚  UNDER_CARD_AS_ENERGY_COST
         カード: WXDi-P10-041
         消費: src\screens\battle\energyPaySource.ts:54

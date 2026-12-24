@@ -25,7 +25,7 @@ import {
   resolveHandCardPick, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
- addVirusJust, doneFailed, fieldLevelOf, showOppHand, withAbilitySource, zoneAt} from './execUtils';
+ addVirusJust, doneFailed, dropShadowedTargets, fieldLevelOf, showOppHand, withAbilitySource, zoneAt} from './execUtils';
 import { withGrantedEffect } from './grantedStore';
 import { gainedStub, keySlotCardNums, bumpStack, collectForcePlaceFrontZones, cardHasAbilityIcon } from './effectEngine';
 import { swapSigniZones } from './signiZoneMove';
@@ -380,7 +380,7 @@ export function execStubPart1(
     if (selectFilter?.levelLteSelf) {
       const { levelLteSelf: _lte, ...restLLS } = selectFilter;
       const sourceLevel = ctx.sourceCardNum
-        ? Number.parseInt(cardOf(ctx.cardMap, ctx.sourceCardNum)?.Level ?? '', 10)
+        ? fieldLevelOf(ctx.sourceCardNum, ctx.ownerState, ctx.otherState, ctx.cardMap)
         : Number.NaN;
       selectFilter = Number.isFinite(sourceLevel)
         ? { ...restLLS, level: { ...(typeof restLLS.level === 'object' ? restLLS.level : {}), max: sourceLevel } }
@@ -2684,7 +2684,7 @@ export function execStubPart1(
     if (pp?.filter) oppTrashSPP = oppTrashSPP.filter(cn => matchesFilter(cardOf(ctx.cardMap, cn), pp.filter));
     // levelLteTrigger: トリガー元シグニ（バニッシュしたシグニ）のレベル以下に候補を限定
     if (pp?.levelLteTrigger && ctx.triggeringCardNum) {
-      const trigLv = parseInt(cardOf(ctx.cardMap, ctx.triggeringCardNum)?.Level ?? '0', 10);
+      const trigLv = fieldLevelOf(ctx.triggeringCardNum, ctx.ownerState, ctx.otherState, ctx.cardMap) || 0;
       oppTrashSPP = oppTrashSPP.filter(cn => parseInt(cardOf(ctx.cardMap, cn)?.Level ?? '99', 10) <= trigLv);
     }
     // 「対象とし、あなたのターンの場合」の先行宣言済み対象だけを使う。
@@ -3550,10 +3550,10 @@ export function execStubPart1(
       if (!top) continue;
       const c = ctx.cardMap.get(top);
       if (!c || !c.CardClass?.includes(clsPMBCL)) continue;
-      levelSumPMBCL += parseInt(c.Level ?? '0') || 0;
+      levelSumPMBCL += fieldLevelOf(top, ctx.ownerState, undefined, ctx.cardMap) || 0;
     }
     const deltaPMBCL = levelSumPMBCL * specPMBCL.deltaPerLevel;
-    const targetCandsPMBCL = fieldSigniStacks(ctx.otherState).flatMap(s => s?.at(-1) ? [s.at(-1)!] : []);
+    const targetCandsPMBCL = dropShadowedTargets(fieldSigniStacks(ctx.otherState).flatMap(s => s?.at(-1) ? [s.at(-1)!] : []), 'opp_field', ctx);
     if (targetCandsPMBCL.length === 0) return done(addLog(ctx, '相手シグニなし'));
     const noopPMBCL: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
     const contPMBCL: StubAction = { type: 'STUB', id: 'INTERNAL_CMCLG_APPLY_POWER_MOD', value: deltaPMBCL };
@@ -5083,11 +5083,13 @@ export function execStubPart1(
     if (stub.allSigni) {
       return exec({ type: 'STUB', id: 'INTERNAL_OPP_SIGNI_TO_DECK_SHUFFLE' } as StubAction, { ...ctx, lastProcessedCards: oppCandsSDS });
     }
+    const targetsSDS = dropShadowedTargets(oppCandsSDS, 'opp_field', ctx);
+    if (targetsSDS.length === 0) return done(addLog(ctx, '対象にできる対戦相手のシグニがない'));
     const noopSDS: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
     const contSDS: StubAction = { type: 'STUB', id: 'INTERNAL_OPP_SIGNI_TO_DECK_SHUFFLE' };
     const pendingSDS: PendingInteractionDef = {
       type: 'SELECT_TARGET',
-      candidates: oppCandsSDS,
+      candidates: targetsSDS,
       count: 1,
       optional: false,
       targetScope: 'opp_field',

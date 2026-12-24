@@ -813,7 +813,7 @@ function execDraw(a: DrawAction, ctx: ExecCtx): ExecResult {
     }
   }
   const perLevelSum = a.perLastProcessedLevel
-    ? (ctx.lastProcessedCards ?? []).reduce((sum, n) => sum + (parseInt(cardOf(ctx.cardMap, n)?.Level ?? '', 10) || 0), 0)
+    ? (ctx.lastProcessedCards ?? []).reduce((sum, n) => sum + (fieldLevelOf(n, ctx.ownerState, ctx.otherState, ctx.cardMap) || 0), 0)
     : 0;
   const count = a.untilHandCount !== undefined
     ? Math.max(0, a.untilHandCount - state.hand.length)
@@ -4297,7 +4297,7 @@ function defendEffectCrash(a: LifeCrashAction, ctx: ExecCtx): { result: ExecResu
     type: sourceType,
     ...(sourceType === 'signi' && ctx.sourceCardNum ? {
       power: ctx.effectivePowers?.get(ctx.sourceCardNum) ?? (parseInt(srcCard?.Power ?? '', 10) || undefined),
-      level: parseInt(srcCard?.Level ?? '', 10) || undefined,
+      level: fieldLevelOf(ctx.sourceCardNum, ctx.ownerState, ctx.otherState, ctx.cardMap) || undefined,
     } : {}),
   };
   // 🆕2026-12-24（RULES `R-143`）＝置き換えられずに通ったときは「次に〜代わりに」もこの1回で終わる。
@@ -4443,7 +4443,7 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
   if (a.asDamage && state.life_cloth.length === 0) {
     const who = a.owner === 'opponent' ? '対戦相手' : 'あなた';
     const srcType = ctx.sourceCardNum ? cardOf(ctx.cardMap, ctx.sourceCardNum)?.Type ?? '' : '';
-    const srcSigniLevel = srcType === 'シグニ' || srcType === 'レゾナ' ? parseInt(cardOf(ctx.cardMap, ctx.sourceCardNum!)?.Level ?? '', 10) || undefined : undefined;
+    const srcSigniLevel = srcType === 'シグニ' || srcType === 'レゾナ' ? fieldLevelOf(ctx.sourceCardNum!, ctx.ownerState, ctx.otherState, ctx.cardMap) || undefined : undefined;
     if (isDefeatPrevented(state, /ルリグ/.test(srcType) ? 'lrig' : 'effect', a.owner === 'opponent' ? srcSigniLevel : undefined)) {
       return done(addLog(ctx, `${who}にダメージ：ライフなし → 敗北無効`));
     }
@@ -4934,7 +4934,7 @@ function resolveDynamicFilter(
   if (result.levelEqSelf) {
     const { levelEqSelf: _self, ...rest } = result;
     const level = sourceCardNum
-      ? parseInt(cardOf(cardMap, sourceCardNum)?.Level ?? '', 10)
+      ? fieldLevelOf(sourceCardNum, ownerSt, otherSt, cardMap)
       : NaN;
     result = !isNaN(level) ? { ...rest, level } : noMatch(rest);
   }
@@ -4987,7 +4987,7 @@ function resolveDynamicFilter(
   // ⚠基準は `cardMap` の `Level`＝**基本レベル上書き（`applyContinuousBaseLevelOverride`）適用後**の写しなので、
   //   同カード `WXDi-D09-H15-E1` の `SET_BASE_LEVEL{UNTIL_OPP_TURN_END}` がそのまま効く。
   if ((result.levelLtSelf || result.levelGtSelf || result.levelLteSelf) && sourceCardNum) {
-    const selfLevel = parseInt(cardOf(cardMap, sourceCardNum)?.Level ?? '', 10);
+    const selfLevel = fieldLevelOf(sourceCardNum, ownerSt, otherSt, cardMap);
     const { levelLtSelf: _la, levelGtSelf: _lb, levelLteSelf: _lc, ...rest } = result;
     result = !isNaN(selfLevel)
       ? (result.levelGtSelf
@@ -5047,7 +5047,7 @@ function resolveDynamicFilter(
   }
   // levelLtTrigger / levelEqTrigger / levelGtTrigger
   if ((result.levelLtTrigger || result.levelEqTrigger || result.levelGtTrigger) && triggeringCardNum) {
-    const trigLevel = parseInt(cardOf(cardMap, triggeringCardNum)?.Level ?? '', 10);
+    const trigLevel = fieldLevelOf(triggeringCardNum, ownerSt, otherSt, cardMap);
     const { levelLtTrigger: _lt, levelEqTrigger: _eq, levelGtTrigger: _gt, ...rest } = result;
     result = !isNaN(trigLevel)
       ? (result.levelEqTrigger
@@ -5150,7 +5150,7 @@ function resolveDynamicFilter(
   if (result.levelLteLastProcessed) {
     const { levelLteLastProcessed: _l, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const lvl = ref ? parseInt(cardOf(cardMap, ref)?.Level ?? '', 10) : NaN;
+    const lvl = ref ? fieldLevelOf(ref, ownerSt, otherSt, cardMap) : NaN;
     // 🆕2026-12-05（レガシー Lv4/5 確認・`WXEX2-50-E3`）＝**参照が無ければ空ヒット**（`powerLteLastProcessed` と同じ）。
     //   🔴旧＝絞り込み無し（fail-open）＝相手の場が満杯で「この方法で場に出たシグニ」が無いのに、どのレベルの＜凶蟲＞でも出せた。
     //   live 8効果の原文はどれも「この方法で〜したシグニのレベル以下」＝そのシグニが無ければ比べられない（全件確認）。
@@ -5163,7 +5163,7 @@ function resolveDynamicFilter(
   if (result.levelLtLastProcessed) {
     const { levelLtLastProcessed: _llt, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const lvl = ref ? parseInt(cardOf(cardMap, ref)?.Level ?? '', 10) : NaN;
+    const lvl = ref ? fieldLevelOf(ref, ownerSt, otherSt, cardMap) : NaN;
     result = !isNaN(lvl)
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: lvl - 1 } }
       : { ...rest, level: { min: 99, max: -1 } };
@@ -5173,7 +5173,7 @@ function resolveDynamicFilter(
   if (result.levelGtLastProcessed) {
     const { levelGtLastProcessed: _lgt, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const lvl = ref ? parseInt(cardOf(cardMap, ref)?.Level ?? '', 10) : NaN;
+    const lvl = ref ? fieldLevelOf(ref, ownerSt, otherSt, cardMap) : NaN;
     result = !isNaN(lvl)
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), min: lvl + 1 } }
       : { ...rest, level: { min: 99, max: -1 } };
@@ -5197,7 +5197,7 @@ function resolveDynamicFilter(
   if (result.levelEqLastProcessedPlus !== undefined) {
     const { levelEqLastProcessedPlus: plusN, ...rest } = result;
     const ref = lastProcessedCards?.[0];
-    const lvl = ref ? parseInt(cardOf(cardMap, ref)?.Level ?? '', 10) : NaN;
+    const lvl = ref ? fieldLevelOf(ref, ownerSt, otherSt, cardMap) : NaN;
     result = !isNaN(lvl)
       ? { ...rest, level: { min: lvl + (plusN ?? 1), max: lvl + (plusN ?? 1) } }
       : { ...rest, level: { min: 99, max: -1 } };
@@ -5220,7 +5220,7 @@ function resolveDynamicFilter(
   // 🆕`levelLtTriggerSource`（2026-08-31 続き748）＝トリガー元カードのレベル未満。参照不能なら空ヒット。
   if (result.levelLtTriggerSource) {
     const { levelLtTriggerSource: _lts, ...rest } = result;
-    const lvl = triggeringCardNum ? parseInt(cardOf(cardMap, triggeringCardNum)?.Level ?? '', 10) : NaN;
+    const lvl = triggeringCardNum ? fieldLevelOf(triggeringCardNum, ownerSt, otherSt, cardMap) : NaN;
     result = !isNaN(lvl)
       ? { ...rest, level: { ...(typeof rest.level === 'object' ? rest.level : {}), max: lvl - 1 } }
       : { ...rest, level: { min: 99, max: -1 } };
@@ -10512,6 +10512,32 @@ function protectionKeyword(a: GrantProtectionAction): string {
   return `PROTECTION:${(a.from ?? []).join(',')}:${a.sourceOwner ?? ''}`;
 }
 
+/**
+ * 場のシグニ／センタールリグ `nums` へ効果耐性を積む（`execGrantProtection` と選択後の適用で共用）。
+ * 🔴2026-12-24（§5.8 `WXDi-CP01-038-E1`）＝「対戦相手のターンの間」だけのバニッシュ耐性は、その【常】を**得る**形で積む。
+ *   旧＝`PROTECTION_FILTERED:` のキーワードに積んでいたが、バニッシュの保護を集める側（効果・バトルとも）はそれを読まない＝
+ *   `WXDi-P03-018-E1`・`WDK12-007-E1`① は**一度も効いていなかった**。発生源の種類・レベルの限定（`bySourceType`／`bySourceLevel`）も一緒に運ぶ。
+ */
+function withProtectionGrant(state: PlayerState, nums: string[], a: GrantProtectionAction, ctx: ExecCtx): PlayerState {
+  const untilOppTurn = a.duration === 'UNTIL_OPP_TURN_END';
+  if (a.duringOppTurn && a.from?.includes('BANISH')) {
+    return withGrantedEffect(state, nums, {
+      effectId: `${ctx.sourceEffectId ?? ctx.sourceCardNum ?? ''}-GAINED-PROTECTION`, effectType: 'CONTINUOUS',
+      activeCondition: { type: 'TURN_OWNER', owner: 'opponent' },
+      action: {
+        type: 'GRANT_PROTECTION', target: { type: 'SIGNI', owner: 'self', count: 1, filter: { thisCardOnly: true } },
+        from: a.from, sourceOwner: a.sourceOwner, bySourceType: a.bySourceType, bySourceLevel: a.bySourceLevel, duration: 'PERMANENT',
+      },
+      duration: 'PERMANENT', mandatory: true, parseStatus: 'MANUAL',
+    }, untilOppTurn ? 'granted_effects_until_opp_turn' : 'granted_effects');
+  }
+  const key = untilOppTurn ? 'keyword_grants_until_opp_turn' : 'keyword_grants';
+  const keyword = protectionKeyword(a);
+  const grants = { ...(state[key] ?? {}) };
+  for (const n of nums) grants[n] = [...new Set([...(grants[n] ?? []), keyword])];
+  return { ...state, [key]: grants };
+}
+
 function execGrantProtection(a: GrantProtectionAction, ctx: ExecCtx): ExecResult {
   // 効果耐性はキーワード付与として扱う
   const keyword = protectionKeyword(a);
@@ -10556,18 +10582,12 @@ function execGrantProtection(a: GrantProtectionAction, ctx: ExecCtx): ExecResult
   //   `target.owner==='self'` なので、この既定で挙動は1バイトも変わらない。
   const tsOwner: Owner = tgt?.owner ?? 'self';
   if (!tgt && !a.targetsTriggerSource) return done(ctx);
-  // UNTIL_OPP_TURN_END は長期ストア keyword_grants_until_opp_turn へ（次の相手ターン終了時までクリアされない）
-  const gkey = a.duration === 'UNTIL_OPP_TURN_END' ? 'keyword_grants_until_opp_turn' : 'keyword_grants';
-
   // owner:'any' は選ばれた1枚がどちらの場にあるかで所属を決める（タスク12(lii)）
   const applyProtection = (selected: string[], c: ExecCtx): ExecCtx => {
     let cur = c;
     for (const n of selected) {
       const own: Owner = tsOwner === 'any' ? sideOfFieldCard(n, cur) : tsOwner;
-      const s = ownerState(own, cur);
-      const grants = { ...(s[gkey] ?? {}) };
-      grants[n] = [...new Set([...(grants[n] ?? []), keyword])];
-      cur = setOwnerState(own, { ...s, [gkey]: grants }, cur);
+      cur = setOwnerState(own, withProtectionGrant(ownerState(own, cur), [n], a, ctx), cur);
     }
     return addLog(cur,
       `${selected.map(n => cardOf(cur.cardMap, n)?.CardName ?? n).join('・')}に効果耐性（${(a.from ?? []).join('/')}）を付与`);
@@ -12471,7 +12491,7 @@ function execPowerModifyByTargetLevel(a: PowerModifyByTargetLevelAction, ctx: Ex
   const scope: TargetScope = tgtOwner === 'self' ? 'self_field' : 'opp_field';
   if (a.target.count === 'ALL') {
     const mods = [...(state.temp_power_mods ?? []), ...cands.map(cardNum => {
-      const lv = parseInt(ctx.cardMap.get(cardNum)?.Level ?? '0', 10);
+      const lv = fieldLevelOf(cardNum, ctx.ownerState, ctx.otherState, ctx.cardMap);
       return { cardNum, delta: a.deltaPerLevel * (isNaN(lv) ? 0 : lv) };
     })];
     return done(addLog(setOwnerState(tgtOwner, { ...state, temp_power_mods: mods }, ctx), `対象レベル比例パワー修正`));
@@ -12512,7 +12532,7 @@ function execPowerModifyPerTrashedLevel(a: import('../types/effects').PowerModif
   // 🆕2026-12-13（§5.8 `WXK10-056-E1`）＝誘発した【自】の「トラッシュに置かれたそのシグニ」は誘発したシグニ（直前に処理したカードは空）。
   const processed = a.fromTriggerSource ? (ctx.triggeringCardNum ? [ctx.triggeringCardNum] : []) : (ctx.lastProcessedCards ?? []);
   const totalLevel = processed.reduce((acc, cn) => {
-    const lv = parseInt(ctx.cardMap.get(cn)?.Level ?? '0', 10);
+    const lv = fieldLevelOf(cn, ctx.ownerState, ctx.otherState, ctx.cardMap);
     return acc + (isNaN(lv) ? 0 : lv);
   }, 0);
   if (totalLevel === 0) return done(ctx);
@@ -12632,9 +12652,9 @@ function execMill(a: MILLAction, ctx: ExecCtx): ExecResult {
   const count = a.countFromZone
     ? resolveCountRef(a.count, ctx, a.countFromZone)
     : a.countIsLastProcessedLevelSum
-    ? (ctx.lastProcessedCards ?? []).reduce((sum, cn) => sum + (parseInt(ctx.cardMap.get(cn)?.Level ?? '0', 10) || 0), 0)
+    ? (ctx.lastProcessedCards ?? []).reduce((sum, cn) => sum + (fieldLevelOf(cn, ctx.ownerState, ctx.otherState, ctx.cardMap) || 0), 0)
     : a.countPerSourceLevel !== undefined
-    ? (parseInt(ctx.cardMap.get(ctx.sourceCardNum ?? '')?.Level ?? '0', 10) || 0) * a.countPerSourceLevel
+    ? (fieldLevelOf(ctx.sourceCardNum ?? '', ctx.ownerState, ctx.otherState, ctx.cardMap) || 0) * a.countPerSourceLevel
     : a.countPerLastProcessed !== undefined
     ? (ctx.lastProcessedCards ?? []).length * a.countPerLastProcessed
     : a.countPerStoredTargets !== undefined
@@ -14525,7 +14545,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const pnd = action as import('../types/effects').PreventNextDamageAction;
       const restricted = !!(pnd.damageSource || pnd.sourceLevelLtLastProcessed || pnd.millAtTurnEndPerPrevented);
       const refNum = ctx.lastProcessedCards?.[0];
-      const refLevel = refNum ? parseInt(cardOf(ctx.cardMap, refNum)?.Level ?? '', 10) : NaN;
+      const refLevel = refNum ? fieldLevelOf(refNum, ctx.ownerState, ctx.otherState, ctx.cardMap) : NaN;
       const reservation = restricted ? {
         count: pnd.count ?? 1,
         ...(pnd.damageSource ? { damageSource: pnd.damageSource } : {}),
@@ -16900,7 +16920,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
     }
     case 'POWER_MODIFY_BY_TARGET_LEVEL': {
       const a = action as PowerModifyByTargetLevelAction;
-      const lv = parseInt(ctx.cardMap.get(cardNum)?.Level ?? '0', 10);
+      const lv = fieldLevelOf(cardNum, ctx.ownerState, ctx.otherState, ctx.cardMap);
       const delta = a.deltaPerLevel * (isNaN(lv) ? 0 : lv);
       const tgtOwnerBTL = a.target.owner === 'any' ? 'self' : a.target.owner as Owner;
       const sBTL = ownerState(tgtOwnerBTL, ctx);
@@ -17740,12 +17760,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       const gpA = action as GrantProtectionAction;
       if (!gpA.target) return done(ctx);
       const gpOwner: Owner = gpA.target.owner === 'any' ? sideOfFieldCard(cardNum, ctx) : gpA.target.owner;
-      const gpKeyword = protectionKeyword(gpA);
-      const gpGkey = gpA.duration === 'UNTIL_OPP_TURN_END' ? 'keyword_grants_until_opp_turn' : 'keyword_grants';
-      const gpS = ownerState(gpOwner, ctx);
-      const gpGrants = { ...(gpS[gpGkey] ?? {}) };
-      gpGrants[cardNum] = [...new Set([...(gpGrants[cardNum] ?? []), gpKeyword])];
-      return done(addLog(setOwnerState(gpOwner, { ...gpS, [gpGkey]: gpGrants }, ctx),
+      return done(addLog(setOwnerState(gpOwner, withProtectionGrant(ownerState(gpOwner, ctx), [cardNum], gpA, ctx), ctx),
         `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}に効果耐性（${(gpA.from ?? []).join('/')}）を付与`));
     }
     case 'POWER_SET': {

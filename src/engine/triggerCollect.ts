@@ -1748,7 +1748,7 @@ export function collectAnyZoneTrashSelfTriggers(
           const { excludeSelf: _excludeSelf, ...filter } = eff.triggerFilter;
           if (Object.keys(filter).length > 0 && !matchesFilter(cardOf(ctx.cardMap, trashedCardNum), filter)) continue;
         }
-        if (!mainPhaseGateOk(eff, ctx, trashedPlayerId)) continue;
+        if (!mainPhaseGateOk(eff, ctx, trashedPlayerId) || !attackPhaseGateOk(eff, ctx)) continue;
         if (eff.activeCondition && otherState && !checkActiveCondition(eff.activeCondition, ownerState, otherState, ownerIsTurn, ctx.cardMap, topNum)) continue;
         if (eff.condition && (!otherState || !evalUseCondition(eff.condition, ownerState, otherState, ctx.cardMap, topNum, ctx.turnPhase, ctx.effectivePowers))) continue;
         if (eff.usageLimit && usedCount(ownerState.actions_done, eff) > 0) continue;
@@ -1859,6 +1859,10 @@ export function collectTrashTriggers(
       if (eff.triggerCondition?.fromFieldByCostOnly && !(byCostOrEffect && !byEffectCause)) continue;
       if (eff.triggerCondition?.fromFieldByCostOrOwnEffect
           && !(byCostOrEffect && (!byEffectCause || !causeByOpponent))) continue;
+      // 🔴2026-12-24（§5.8 `WX26-P2-102`）＝「アタックフェイズの間」「手札から」は**見張る側**でも見る（旧＝カード自身の誘発だけが見ており、
+      //   メインフェイズでも誘発してターン1回を使い切っていた／`WX18-059` は場からのトラッシュでも誘発していた）。
+      if (!attackPhaseGateOk(eff, ctx)) continue;
+      if (eff.triggerCondition?.fromZones && !eff.triggerCondition.fromZones.includes('field')) continue;
       const scope = eff.triggerScope ?? 'self';
       if (scope !== 'any_ally' && scope !== 'any') continue;
       // triggerFilter はトラッシュに置かれたシグニ側の限定。watcher 自身を除く指定もここで評価する。
@@ -1900,6 +1904,8 @@ export function collectTrashTriggers(
       if (eff.triggerCondition?.fromFieldByCostOnly && !(byCostOrEffect && !byEffectCause)) continue;
       if (eff.triggerCondition?.fromFieldByCostOrOwnEffect
           && !(byCostOrEffect && (!byEffectCause || !causeByOpponent))) continue;
+      if (!attackPhaseGateOk(eff, ctx)) continue;
+      if (eff.triggerCondition?.fromZones && !eff.triggerCondition.fromZones.includes('field')) continue;
       const scope = eff.triggerScope ?? 'self';
       if (scope !== 'any_opp') continue; // 'any' は既存の自分側ループで収集済み
       // any_ally と同じく、トラッシュに置かれたシグニ側へ watcher の triggerFilter を適用する。
@@ -2660,6 +2666,7 @@ export function collectOppDrawTriggers(
     for (const eff of survivingEffects(removed, topNum, effsOf(ctx, topNum) ?? [])) {
       if (eff.effectType !== 'AUTO' || !eff.timing?.includes('ON_DRAW')) continue;
       if (eff.triggerScope !== 'any_opp') continue;
+      if (!attackPhaseGateOk(eff, ctx)) continue;   // 2026-12-24＝「対戦相手のアタックフェイズの間、対戦相手が引いたとき」（`WD22-029-G-E1`）
       const pr = eff.triggerCondition?.drawPhaseRestriction;
       if (pr === 'main_attack' && !(phase === 'MAIN' || ATTACK_PHASES.includes(phase))) continue;
       if (pr === 'opp_attack' && !(ATTACK_PHASES.includes(phase) && !reactorIsTurn)) continue;

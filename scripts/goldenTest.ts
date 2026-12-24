@@ -45396,8 +45396,8 @@ test('lxxxiii wave 3: live action targets exclude their own source', () => withS
   const virtual = [...cardMap.values()].filter(c => isSigni(c) && c.CardClass?.includes('バーチャル')).slice(0, 2).map(c => c.CardNum);
   ok(virtual.length === 2, 'WXDi-CP01-038 fixtures');
   const cp01 = run(live('WXDi-CP01-038', 'WXDi-CP01-038-E1').action, mkCtx({ signi: [virtual[0], virtual[1], null] }, {}, virtual[0]));
-  ok(!!cp01.ownerState.keyword_grants_until_opp_turn?.[virtual[1]]?.some(k => k.startsWith('PROTECTION_BY_SOURCE:')), 'WXDi-CP01-038: other gets source-scoped protection');
-  ok(!cp01.ownerState.keyword_grants_until_opp_turn?.[virtual[0]], 'WXDi-CP01-038: source gets no protection');
+  ok(!!cp01.ownerState.granted_effects_until_opp_turn?.[virtual[1]]?.some(e => e.action.type === 'GRANT_PROTECTION' && !!e.action.bySourceLevel), 'WXDi-CP01-038: other gets source-scoped protection');
+  ok(!cp01.ownerState.granted_effects_until_opp_turn?.[virtual[0]], 'WXDi-CP01-038: source gets no protection');
 }));
 test('task12(lxxxiii): 修飾つき「あなたの他のシグニ」対象は self/excludeSelf、他のシグニゾーンは非該当', () => {
   const e = parseCardEffects({ CardNum: 'TEST-OTHER-SIGNI', Type: 'シグニ', EffectText: '【出】：あなたの他の＜天使＞のシグニ１体を対象とし、ターン終了時まで、それのパワーを＋5000する。' } as unknown as CardData)[0];
@@ -50867,6 +50867,14 @@ test('続き392 WXDi-P16-005-E1: 相手のセンター・左右アシスト・�
   eq(JSON.stringify(field.signi_frozen), JSON.stringify([true, true, true]), '全シグニを凍結');
 }));
 
+// 効果で得た能力（`granted_effects*`）を合流した効果表＝画面の `effectsMap` と同じ形。
+function withGainedEffects(st: PlayerState): Map<string, CardEffect[]> {
+  const m = new Map(effectsMap as Map<string, CardEffect[]>);
+  for (const store of [st.granted_effects, st.granted_effects_until_opp_turn]) {
+    for (const [n, list] of Object.entries(store ?? {})) m.set(n, [...(m.get(n) ?? effectsMap.get(n.split('#')[0]) ?? []), ...list]);
+  }
+  return m;
+}
 const survivesBanishFromSource = (
   defender: PlayerState,
   victimNum: string,
@@ -50876,7 +50884,7 @@ const survivesBanishFromSource = (
   const sourceType = cardMap.get(sourceCardNum)?.Type ?? '';
   const attacker = mkState();
   const protectedNums = collectBanishBySourceProtectedSigni(
-    defender, attacker, isDefenderTurn, effectsMap, cardMap as Map<string, CardData>, sourceType, sourceCardNum,
+    defender, attacker, isDefenderTurn, withGainedEffects(defender), cardMap as Map<string, CardData>, sourceType, sourceCardNum,
   );
   const ctx = {
     ...mkCtx({}, {}, sourceCardNum),
@@ -50925,8 +50933,9 @@ test('続き393 WXDi-CP01-038-E1: 一時付与後も発生源種別・レベル�
   const virtual = findCard(card => card.Type === 'シグニ' && card.CardNum !== 'WXDi-CP01-038' && (card.CardClass ?? '').includes('バーチャル'));
   const grantCtx = mkCtx({ signi: ['WXDi-CP01-038', virtual, null] }, {}, 'WXDi-CP01-038');
   const granted = finish(executeEffect(effect, grantCtx), grantCtx).ownerState;
-  ok((granted.keyword_grants_until_opp_turn?.[virtual] ?? []).some(kw => kw.startsWith('PROTECTION_BY_SOURCE:')),
+  ok((granted.granted_effects_until_opp_turn?.[virtual] ?? []).some(e => e.action.type === 'GRANT_PROTECTION' && !!e.action.bySourceType),
     '一時付与ストアへ発生源制約つきで保存');
+  ok(!survivesBanishFromSource(granted, virtual, SIGNI_L2, true), '🔴「対戦相手のターンの間」なのに自分のターンにも守られる');
   const lrigL2 = findCard(card => card.Type === 'ルリグ' && card.Level === '2');
   const lrigL3 = findCard(card => card.Type === 'ルリグ' && card.Level === '3');
   ok(survivesBanishFromSource(granted, virtual, SIGNI_L2, false), 'レベル2シグニ効果では守られる');
@@ -111098,7 +111107,11 @@ test('2026-12-24 アシスト：付与した能力は得たルリグ自身に効
 test('2026-12-24 アシスト WXDi-P03-018／P15-039／P03-012：対戦相手のターンの間だけ・次のターンから・エナの支払いだけを止める', () => withSavedCursor(() => {
   const s = asLv('1');
   const p18 = asRun('WXDi-P03-018-E1', asCtx('WXDi-P03-018', { signi: [s, null, null] }, {}), asPick).r;
-  ok(JSON.stringify(p18.ownerState.keyword_grants_until_opp_turn).includes('duringOppTurn'), '対戦相手のターンの間');
+  for (const ownTurn of [true, false]) {
+    const m = withGainedEffects(p18.ownerState);
+    eq(isBattleBanishImmune(s, p18.ownerState, p18.otherState, ownTurn, m, cardMap as Map<string, CardData>), !ownTurn, '🔴バトルでのバニッシュ耐性（対戦相手のターンの間だけ）');
+    eq(collectBanishEffectProtectedSigni(p18.ownerState, p18.otherState, ownTurn, m, cardMap as Map<string, CardData>).has(s), !ownTurn, '🔴効果でのバニッシュ耐性（対戦相手のターンの間だけ）');
+  }
   const p39 = asRun('WXDi-P15-039-E1', asCtx('WXDi-P15-039', {}, {}), asPick).r;
   eq(JSON.stringify((p39.otherState.signi_deploy_bans ?? []).map(x => [x.powerGte, x.turnsRemaining, x.fromNextTurn])), '[[12000,2,true]]', '🔴発動したターンにも効いていた');
   const p12 = (opp: boolean) => asRun('WXDi-P03-012-E2', { ...asCtx('WXDi-P03-012', {}, {}), isOwnerTurn: !opp } as ExecCtx, asPick).r.otherState.blocked_actions ?? [];
@@ -111266,6 +111279,67 @@ test('2026-12-24 クラフトのスペル：使用の判定は手札のスペル
   const mkCard = (Type: string) => ({ ...cardMap.get('WXDi-P05-060')!, Type, EffectText: '対戦相手のシグニ１体を対象とし、それをバニッシュする。' });
   const decl = (Type: string) => { const e = JSON.parse(JSON.stringify(eff)) as { effectId: string; declareTargets?: unknown }[]; stampSpellTargetDeclare(mkCard(Type), e); return JSON.stringify(e[0].declareTargets); };
   eq(decl('スペル/クラフト'), decl('スペル'), '🔴クラフトのスペルだけ宣言の印が違う');
+});
+
+test('2026-12-24 ディーバのシグニ L2：対象が先・誘発の主語・払えない支払いは選べない', () => withSavedCursor(() => {
+  // 対象を選んでから2つのうち1つを選ぶ
+  const b = sp1224Ctx('WX25-P2-103-E1', {}, { signi: [SIGNI_L1, SIGNI_L3, null] });
+  const { r, seen } = sp1224Run(executeEffect(sp1224Live('WX25-P2-103-E1'), b), b, p => p.type === 'CHOOSE' ? 'c0' : p.type === 'SELECT_TARGET' ? [SIGNI_L3] : undefined);
+  eq(seen.map(p => p.type).join(), 'SELECT_TARGET,CHOOSE', '🔴選択肢を先に選ばせている');
+  eq(JSON.stringify(r.otherState.double_power_minus_targets_this_turn), JSON.stringify([SIGNI_L3]), '宣言した対象に掛かる');
+  eq(sp1224Live('WX24-P4-058-E2').triggerScope, 'any_ally', '🔴「あなたのシグニ」なのに自身のバトルでしか誘発しない');
+  // それと共通するクラスを持つシグニがエナに無ければ「払う」は選べない
+  for (const [ena, want] of [[SIGNI_L1, true], [findCard(c => c.Type === 'スペル'), false]] as const) {
+    const c = sp1224Ctx('WX25-P1-093-E1', { signi: ['WX25-P1-093', null, null] }, { signi: [SIGNI_L1, null, null] }, { energy: [ena] });
+    const run1 = sp1224Run(executeEffect(sp1224Live('WX25-P1-093-E1'), c), c, p => p.type === 'CHOOSE' ? p.options.at(-1)!.id : p.type === 'SELECT_TARGET' ? [SIGNI_L1] : undefined);
+    const ask = run1.seen.find(p => p.type === 'CHOOSE');
+    eq(!!(ask?.type === 'CHOOSE' && ask.options[0].available), want, '🔴共通するクラスの札が無いのに払える');
+  }
+}));
+
+test('2026-12-24 相手シグニを選ぶ処理は【シャドウ】のシグニを候補に出さない（自前で候補を集めていた13か所）', () => withSavedCursor(() => {
+  const shadow = { keyword_grants: { [SIGNI_L1]: ['シャドウ'] } };
+  for (const id of ['WX24-P1-049-E2', 'WXDi-P10-009-E1', 'WXK11-043-E2', 'WX25-P1-063-E2', 'WXK03-039-E1', 'WX25-P2-103-E1']) {
+    const b = sp1224Ctx(id, {}, { signi: [SIGNI_L1, SIGNI_L3, null] }, {}, shadow);
+    const { seen } = sp1224Run(executeEffect(sp1224Live(id), b), b);
+    const sel = seen.find(p => p.type === 'SELECT_TARGET');
+    eq(sel?.type === 'SELECT_TARGET' ? sel.candidates.join() : '', SIGNI_L3, `🔴${id}: 【シャドウ】のシグニを選べる`);
+  }
+  // 直に候補を並べて選択へ渡す書き方が戻っていない（対戦相手が自分で選ぶ形は対象ではない）
+  for (const f of ['execStubPart1', 'execStubPart2', 'execStubPart3']) {
+    const src = fs.readFileSync(join(root, `src/engine/${f}.ts`), 'utf8');
+    const raw = [...src.matchAll(/type: 'SELECT_TARGET',\s*candidates: (\w+),[^}]*?targetScope: '(?:opp|both)_field'[^}]*?\}/g)].filter(m => !/opponentResponds/.test(m[0]));
+    for (const m of raw) {
+      const at = src.lastIndexOf(`const ${m[1]} = `, m.index);
+      ok(at >= 0 && src.slice(at, at + 400).includes('dropShadowedTargets('), `🔴${f}: ${m[1]} が【シャドウ】を外していない`);
+    }
+  }
+}));
+
+test('2026-12-24 「レベル１につき」は場でのレベル（±Nの後）で数える', () => withSavedCursor(() => {
+  const lv2 = findCard(c => isSigni(c) && c.Level === '2' && !!c.CardClass?.includes('トリック'));
+  for (const [delta, want] of [[0, -2000], [2, -4000]] as const) {
+    const b = sp1224Ctx('WXK10-084-E2', { signi: ['WXK10-084', lv2, null] }, { signi: [SIGNI_L1, null, null] }, { temp_level_mods: delta ? [{ cardNum: lv2, delta }] : [] });
+    b.sourceCardNum = 'WXK10-084'; b.triggeringCardNum = lv2;
+    const { r } = sp1224Run(executeEffect(sp1224Live('WXK10-084-E2'), b), b);
+    eq(r.otherState.temp_power_mods?.at(-1)?.delta, want, '🔴印刷されたレベルで数えている');
+  }
+}));
+
+test('2026-12-24 見張る側の誘発も「アタックフェイズの間」「手札から」を見る', () => {
+  const toy = findCard(c => isSigni(c) && !!c.CardClass?.includes('遊具') && !['WX26-P2-102', 'WX26-P2-105', 'WXEX1-52'].includes(c.CardNum));
+  const ghost = findCard(c => isSigni(c) && !!c.CardClass?.includes('怪異') && c.CardNum !== 'WX18-059');
+  const at = (phase: TurnPhase) => ({ ...trigCtx(HOST), turnPhase: phase }) as TrigCtx;
+  for (const w of ['WX26-P2-102', 'WX26-P2-105', 'WXEX1-52']) {
+    const h = { ...mkState({ signi: [w, null, null] }), trash: [toy] } as PlayerState;
+    eq(has(collectTrashTriggers(at('MAIN'), toy, HOST, h, mkState({})).entries, `${w}-E1`), false, `🔴${w}: メインフェイズに誘発した`);
+    eq(has(collectTrashTriggers(at('ATTACK_SIGNI'), toy, HOST, h, mkState({})).entries, `${w}-E1`), true, `${w}: アタックフェイズの間は誘発する`);
+  }
+  const g = mkState({ signi: ['WX18-059', null, null] });
+  eq(has(collectTrashTriggers(at('MAIN'), ghost, HOST, g, mkState({}), true).entries, 'WX18-059-E1'), false, '🔴「手札から」なのに場からのトラッシュで誘発した');
+  const mj = mkState({ signi: ['WD22-029-G', null, null] });
+  const draw = (phase: TurnPhase) => has(collectOppDrawTriggers({ ...at(phase), activeUserId: GUEST }, HOST, mj, mkState({})).entries, 'WD22-029-G-E1');
+  eq(draw('MAIN'), false, '🔴対戦相手のメインフェイズのドローで誘発した'); eq(draw('ATTACK_SIGNI'), true, '対戦相手のアタックフェイズのドローでは誘発する');
 });
 
 void (async () => {

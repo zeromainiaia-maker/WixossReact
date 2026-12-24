@@ -5929,7 +5929,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
     {"effectId":"WXDi-P10-046-E1","effectType":"CONTINUOUS","activeCondition":{"type":"TURN_OWNER","owner":"opponent"},"action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1},"from":["BANISH"],"sourceOwner":"opponent","duration":"PERMANENT","bySourceType":["ルリグ","シグニ"],"bySourceLevel":{"max":2}},"duration":"PERMANENT","mandatory":true,"parseStatus":"MANUAL"},
   ],
   "WXDi-CP01-038": [
-    {"effectId":"WXDi-CP01-038-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"バーチャル","excludeSelf":true}},"from":["BANISH"],"sourceOwner":"opponent","duration":"UNTIL_OPP_TURN_END","bySourceType":["ルリグ","シグニ"],"bySourceLevel":{"max":2}},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL"},
+    {"effectId":"WXDi-CP01-038-E1","onPlayIcon":true,"effectType":"AUTO","timing":["ON_PLAY"],"action":{"type":"GRANT_PROTECTION","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"バーチャル","excludeSelf":true}},"from":["BANISH"],"sourceOwner":"opponent","duration":"UNTIL_OPP_TURN_END","duringOppTurn":true,"bySourceType":["ルリグ","シグニ"],"bySourceLevel":{"max":2}},"duration":"UNTIL_END_OF_TURN","mandatory":true,"parseStatus":"MANUAL"},
   ],
   // 続き389: 印刷済み【チーム】使用条件。live MANUAL の全トップレベルフィールドを保持する。
   "WXDi-D02-19LAT": [
@@ -10758,6 +10758,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   //   execDown(LRIG) の「ダウン/スキップ」二択で実装（続き220）。
   //   ⚠target.filter.isUp は「原文が**アップ状態のルリグ**と言っている＝センター固定ではなくアシストも含む」印。
   //     execDown が payLrigDownCost 経路（センター→アシストL→R）へ切り替える判別子（タスク12(cix)）。
+  // WX25-P2-103（2026-12-24・§5.8 ディーバのシグニ L2）＝「シグニ１体を**対象とし**、以下の２つから１つを選ぶ」＝対象が先（旧＝選んでから対象＝対象を取れないシグニ〔【シャドウ】〕も選べた）。
+  "WX25-P2-103": [
+    {"effectId":"WX25-P2-103-E1","effectType":"AUTO","timing":["ON_PLAY"],"cost":{"energyTrash":{"count":1,"filter":{"cardType":"シグニ","story":"凶蟲"}}},"action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"SELECT_TARGET_ONLY","selectTarget":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"abortIfNoCandidate":true},{"type":"STUB","id":"STORE_LAST_PROCESSED_TARGETS"},{"type":"CHOOSE","choose_count":1,"from_count":2,"choices":[{"choiceId":"c0","label":"このターン、あなたの効果によるパワーの－を２倍にする","action":{"type":"STUB","id":"DOUBLE_OWN_POWER_MINUS"}},{"choiceId":"c1","label":"【チャーム】が付いている場合、このターン、あなたの効果によるパワーの－を３倍にする","action":{"type":"STUB","id":"CHARM_POWER_MINUS_MULTIPLIER","value":3}}]}]},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL","onPlayIcon":true},
+  ],
   "WX25-P2-112": [
     {"effectId":"WX25-P2-112-E1","effectType":"AUTO","timing":["ON_ATTACK_PHASE_START"],"triggerScope":"self","action":{"type":"CONDITIONAL","condition":{"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":2},"then":{"type":"SEQUENCE","steps":[{"type":"DOWN","target":{"type":"LRIG","owner":"self","count":1,"filter":{"isUp":true}},"optional":true},{"type":"TRASH","target":{"type":"ENERGY_CARD","owner":"opponent","count":1,"filter":{"colorMatchesLastProcessed":true}}}]}},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"}
   ],
@@ -11484,8 +11488,9 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   // 🔑E1（【常】：【シュート】）は **`-E1b`→`-E2` の改名で原文ブロックの割り当てが直り、parser が正しい
   //   `GRANT_KEYWORD{thisCardOnly,'シュート'}` を出すようになった**ので manual には置かない（`O-42` tripwire）。
   //   旧 live は**パワー＋5000**という無関係な効果だった＝E2 の内容が E1 の枠へ漏れていた。
+  // 🔴2026-12-24（§5.8 ディーバのシグニ L2）＝主語は「**あなたの**シグニ」＝他のシグニのバトルでも誘発する（旧＝自身のバトルだけ）。
   "WX24-P4-058": [
-    {"duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL","effectId":"WX24-P4-058-E2","effectType":"AUTO","timing":["ON_SIGNI_BANISH_BATTLE"],"usageLimit":"once_per_turn","action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"delta":5000,"duration":"UNTIL_OPP_TURN_END"}}],
+    {"duration":"UNTIL_OPP_TURN_END","mandatory":true,"parseStatus":"MANUAL","effectId":"WX24-P4-058-E2","effectType":"AUTO","timing":["ON_SIGNI_BANISH_BATTLE"],"triggerScope":"any_ally","usageLimit":"once_per_turn","action":{"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"thisCardOnly":true}},"delta":5000,"duration":"UNTIL_OPP_TURN_END"}}],
     // 🔑E1（【起】…：【エナチャージ１】）は manual に置かない＝`-E1b`→`-E2` の改名で原文ブロックの割り当てが直り、
   //   parser が正しい JSON を出すようになった（`O-42` tripwire）。旧 live には**原文に無い `LIFE_CRASH{opponent}`**
   //   が `CONDITIONAL{IS_MY_TURN}` の下にぶら下がっていた＝E2 の帰結節が E1 の枠へ漏れていた。

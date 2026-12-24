@@ -13,7 +13,7 @@ import {
   done, handDiscardedMark, addLog, addPrivateLog, needsInteraction, ownerState, setOwnerState,
   removeFromField, fieldCandidates, kwCtxFor, selectOrInteract, canPayOptionalCost, banishDestination, banishRedirectOpts,
   getCardNum, cardOf, shuffle, addToBeatZone,
-  attachedToSigniCards, dropShadowedTargets, unplaceableCardsFor,
+  attachedToSigniCards, dropShadowedTargets, fieldLevelOf, unplaceableCardsFor,
   LRIG_BARRIER_CARD, SIGNI_BARRIER_CARD, HOLOGRAPH_TOKEN_CARD, addBarrierTokens,
   resolveOptionalCostSpec, canAffordOptionalCostSpec,
   isOwnTrashMoveLocked,
@@ -234,10 +234,10 @@ export function execStubPart3(
         `${ctx.cardMap.get(targetFromContext)?.CardName ?? targetFromContext}のクラスを＜${newClass}＞に変更`));
     }
     // 対象選択（1体）
-    const allSigniCC = [
+    const allSigniCC = dropShadowedTargets([
       ...fieldSigniStacks(ctx.ownerState).map(stack => stack?.at(-1)).filter((c): c is string => !!c),
       ...fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c),
-    ];
+    ], 'both_field', ctx);
     if (allSigniCC.length === 0) return done(addLog(ctx, 'クラス変更対象なし'));
     const changeClassStub: StubAction = { type: 'STUB', id: 'INTERNAL_APPLY_CLASS_CHANGE', value: newClass };
     return needsInteraction(addLog(ctx, `クラスを＜${newClass}＞に変更する対象を選択`), {
@@ -306,7 +306,7 @@ export function execStubPart3(
       return done(addLog({ ...ctx, otherState: { ...ctx.otherState, signi_color_overrides: oppOverridesSLC } },
         `${ctx.cardMap.get(targetSLC)?.CardName ?? targetSLC}が色を失う`));
     }
-    const oppCandsSLC = fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((cn): cn is string => !!cn);
+    const oppCandsSLC = dropShadowedTargets(fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((cn): cn is string => !!cn), 'opp_field', ctx);
     if (oppCandsSLC.length === 0) return done(addLog(ctx, '相手シグニなし（SIGNI_LOSE_COLOR）'));
     const applySLC: StubAction = { type: 'STUB', id: 'SIGNI_LOSE_COLOR' };
     return needsInteraction(ctx, {
@@ -862,7 +862,7 @@ export function execStubPart3(
   }
   // SELECT_OPP_SIGNI_FOR_BOTTOM_MILL: 対戦相手のシグニ1体を対象とし、デッキの下から4枚をトラッシュに置く（この方法でレベルの異なるシグニ4枚が置かれた場合、それをバニッシュする）
   if (stub.id === 'SELECT_OPP_SIGNI_FOR_BOTTOM_MILL') {
-    const candidates = fieldSigniStacks(ctx.otherState).flatMap(stack => stack?.at(-1) ? [stack.at(-1)!] : []);
+    const candidates = dropShadowedTargets(fieldSigniStacks(ctx.otherState).flatMap(stack => stack?.at(-1) ? [stack.at(-1)!] : []), 'opp_field', ctx);
     if (candidates.length === 0) return done(addLog(ctx, '対象にできる対戦相手のシグニがない'));
     return needsInteraction(addLog(ctx, '対戦相手のシグニ1体を対象とする'), {
       type: 'SELECT_TARGET', candidates, count: 1, optional: false, targetScope: 'opp_field',
@@ -4551,8 +4551,7 @@ export function execStubPart3(
   // POWER_MINUS_PER_OWN_LEVEL: このシグニのレベル×2000だけ対戦相手シグニのパワーを下げる
   // WXK08-078（弩書　エムショ）のGRANT_SIGNI_ABOVE_ABILITYで付与されるACTIVATED効果
   if (stub.id === 'POWER_MINUS_PER_OWN_LEVEL') {
-    const srcCardPMPOL = ctx.sourceCardNum ? ctx.cardMap.get(ctx.sourceCardNum) : undefined;
-    const srcLevelPMPOL = srcCardPMPOL ? (parseInt(srcCardPMPOL.Level ?? '0') || 0) : 0;
+    const srcLevelPMPOL = ctx.sourceCardNum ? fieldLevelOf(ctx.sourceCardNum, ctx.ownerState, ctx.otherState, ctx.cardMap) || 0 : 0;
     const deltaPMPOL = -2000 * srcLevelPMPOL;
     const targetPMPOL = (ctx.lastProcessedCards ?? []).find(cn =>
       fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === cn),
@@ -4563,7 +4562,7 @@ export function execStubPart3(
       return done(addLog({ ...ctx, otherState: newOtherPMPOL },
         `${ctx.cardMap.get(targetPMPOL)?.CardName ?? targetPMPOL} パワー${deltaPMPOL}（レベル${srcLevelPMPOL}×-2000）`));
     }
-    const oppCandsPMPOL = fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx));
+    const oppCandsPMPOL = dropShadowedTargets(fieldCandidates(ctx.otherState, { cardType: 'シグニ' }, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(ctx.otherState, ctx)), 'opp_field', ctx);
     if (oppCandsPMPOL.length === 0) return done(addLog(ctx, '対象相手シグニなし（POWER_MINUS_PER_OWN_LEVEL）'));
     const thenPMPOL: StubAction = { type: 'STUB', id: 'POWER_MINUS_PER_OWN_LEVEL' };
     return needsInteraction(ctx, {
@@ -4592,8 +4591,8 @@ export function execStubPart3(
       }
     }
     // 対象が不明: 相手フィールドからSELECT（保護済みシグニを除く）
-    const candNA = (ctx.otherState.field.signi ?? []).flatMap(s => s && s.length > 0 ? [s[s.length - 1]] : [])
-      .filter(n => !(ctx.otherProtectedSigniNums ?? []).includes(n));
+    const candNA = dropShadowedTargets(fieldSigniStacks(ctx.otherState).flatMap(s => s && s.length > 0 ? [s[s.length - 1]] : [])
+      .filter(n => !(ctx.otherProtectedSigniNums ?? []).includes(n)), 'opp_field', ctx);
     if (candNA.length === 0) return done(addLog(ctx, '無効化対象なし'));
     const thenNA: StubAction = { type: 'STUB', id: 'INTERNAL_NEGATE_ABILITY' };
     return needsInteraction(ctx, {
@@ -5480,7 +5479,7 @@ export function execStubPart3(
     if (count < 3) {
       return done(addLog(ctx, `手札捨て${count}枚（3枚未満のため不発）`));
     }
-    const oppCands = fieldSigniStacks(ctx.otherState).filter(s => s?.at(-1)).map(s => s!.at(-1)!);
+    const oppCands = dropShadowedTargets(fieldSigniStacks(ctx.otherState).filter(s => s?.at(-1)).map(s => s!.at(-1)!), 'opp_field', ctx);
     if (oppCands.length === 0) {
       return done(addLog(ctx, `手札${count}枚捨て済み → 相手シグニなし`));
     }
@@ -5748,7 +5747,7 @@ export function execStubPart3(
     };
     if (trashCount === 0) return done(addLog({ ...ctx, ownerState: newOwner }, 'スペルをトラッシュしなかった'));
     const spellNames = selectedSpells.map(cn => ctx.cardMap.get(cn)?.CardName ?? cn).join('/');
-    const oppCands = fieldSigniStacks(ctx.otherState).filter(s => s?.at(-1)).map(s => s!.at(-1)!);
+    const oppCands = dropShadowedTargets(fieldSigniStacks(ctx.otherState).filter(s => s?.at(-1)).map(s => s!.at(-1)!), 'opp_field', ctx);
     if (oppCands.length === 0) {
       return done(addLog({ ...ctx, ownerState: newOwner }, `${spellNames}をトラッシュ（相手シグニなし）`));
     }
@@ -5873,7 +5872,7 @@ export function execStubPart3(
     if (redEPLC > 0) {
       // 赤：相手シグニ2体まで選択→パワー合計12000以下ならバニッシュ
       // 赤2体以上の場合は1回目の選択のみ実施（2回目以降は相手シグニが残っていれば近似）
-      const oppSigsEPLC = fieldSigniStacks(othEPLC).flatMap(z => z?.at(-1) ? [z.at(-1)!] : []);
+      const oppSigsEPLC = dropShadowedTargets(fieldSigniStacks(othEPLC).flatMap(z => z?.at(-1) ? [z.at(-1)!] : []), 'opp_field', afterCtxEPLC);
       const loggedCtxEPLC = logsEPLC.length > 0
         ? addLog(afterCtxEPLC, logsEPLC.join(' / '))
         : afterCtxEPLC;

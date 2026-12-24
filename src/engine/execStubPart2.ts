@@ -28,7 +28,7 @@ import {
   resolveHandCardPick,
   trapIconEffectOf,
   lrigZoneTops,
-  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets,
+  liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes, dropShadowedTargets, fieldLevelOf,
  addVirusJust, isEffectImmuneTarget, showOppHand, withAbilitySource, zoneAt, clearForIdentityChange } from './execUtils';
 import { allAcceCards } from '../utils/acce';
 import { lrigDeckCardsOf } from './resonaZone';
@@ -328,14 +328,13 @@ export function execStubPart2(
   if (stub.id === 'POWER_MOD_BY_ATTACKER_LEVEL') {
     const specPMAL = stub.powerPerUnit;
     if (!specPMAL) return done(addLog(ctx, '[未実装] アタッカーレベル比例パワー修正（payload なし）'));
-    const toHWPMAL = (s: string) => s.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
     // §6.4 O-23: 原文は「**アタックしたその**シグニのレベル１につき」＝倍率はアタッカーのレベル。
     // `WXK10-084-E1/E2` は `triggerScope:'any_ally'` なので**能力の持ち主（sourceCardNum）と
     // アタッカーは別物になりうる**（別の＜トリック＞シグニがアタックしても発火する）。
     // ⚠自身がアタックした場合は両コレクタとも `triggeringCardNum === attacker === source` を積むので挙動不変
     //   （`collectAttackerSelfTriggers`＝`triggerCollect.ts:3534`／`collectFieldTriggers` の any_ally＝`:3649`）。
     const attackerNumPMAL = ctx.triggeringCardNum ?? ctx.sourceCardNum;
-    const attackerLvPMAL = parseInt(toHWPMAL(cardOf(ctx.cardMap, attackerNumPMAL ?? '')?.Level ?? '0')) || 0;
+    const attackerLvPMAL = fieldLevelOf(attackerNumPMAL ?? '', ctx.ownerState, ctx.otherState, ctx.cardMap) || 0;
     if (attackerLvPMAL === 0) return done(addLog(ctx, `パワー修正なし（アタッカーLv${attackerLvPMAL}）`));
     const divisorPMAL = specPMAL.per || 1;
     const deltaPMAL = specPMAL.delta;
@@ -343,16 +342,16 @@ export function execStubPart2(
     // 対象シグニが未選択なら SELECT_TARGET で相手シグニを選ぶ（レベル奇数/偶数でフィルタ）
     if (!ctx.lastProcessedCards?.length) {
       const parityPMAL = specPMAL.targetParity;
-      const oppCandsPMAL = fieldSigniStacks(ctx.otherState).flatMap(s => {
+      const oppCandsPMAL = dropShadowedTargets(fieldSigniStacks(ctx.otherState).flatMap(s => {
         const top = s?.at(-1);
         if (!top) return [];
         if (parityPMAL) {
-          const lv = parseInt(toHWPMAL(ctx.cardMap.get(top)?.Level ?? '0')) || 0;
+          const lv = fieldLevelOf(top, ctx.otherState, undefined, ctx.cardMap) || 0;
           if (parityPMAL === 'odd' && lv % 2 === 0) return [];
           if (parityPMAL === 'even' && lv % 2 === 1) return [];
         }
         return [top];
-      });
+      }), 'opp_field', ctx);
       if (oppCandsPMAL.length === 0) return done(addLog(ctx, '対象相手シグニなし（POWER_MOD_BY_ATTACKER_LEVEL）'));
       // 🔴**継続ステップにも payload を積む**＝この受け皿は SELECT_TARGET のあと**自分自身へ再入**する。
       //   積み忘れると2周目が payload 無し＝fail-closed で**何も起きない**（第59バッチで golden が捕捉）。
@@ -471,9 +470,9 @@ export function execStubPart2(
       fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === cn)
     );
     if (!targetDOPM) {
-      const oppSigniDOPM = fieldSigniStacks(ctx.otherState)
+      const oppSigniDOPM = dropShadowedTargets(fieldSigniStacks(ctx.otherState)
         .map(stack => stack?.at(-1))
-        .filter((cn): cn is string => !!cn);
+        .filter((cn): cn is string => !!cn), 'opp_field', ctx);
       if (oppSigniDOPM.length === 0) return done(addLog(ctx, '2倍パワー-：相手シグニなし'));
       const noopDOPM: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
       const contDOPM: StubAction = { type: 'STUB', id: 'DOUBLE_OWN_POWER_MINUS', ...(stub.gained ? { gained: true } : {}) };
@@ -509,9 +508,9 @@ export function execStubPart2(
       fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === cn)
     );
     if (!targetCPM) {
-      const oppSigniCPM = [0, 1, 2]
-        .map(zi => ctx.otherState.field.signi[zi]?.at(-1))
-        .filter((cn): cn is string => !!cn);
+      const oppSigniCPM = dropShadowedTargets(fieldSigniStacks(ctx.otherState)
+        .map(stack => stack?.at(-1))
+        .filter((cn): cn is string => !!cn), 'opp_field', ctx);
       if (oppSigniCPM.length === 0) return done(addLog(ctx, '3倍パワー-：相手シグニなし'));
       return needsInteraction(addLog(ctx, 'このターン自分効果でパワー-を3倍にするシグニを選択'), {
         type: 'SELECT_TARGET', candidates: oppSigniCPM, count: 1, optional: false,
@@ -565,10 +564,10 @@ export function execStubPart2(
     if (!selfCnCTP) return done(addLog(ctx, 'パワーコピー不可（自シグニなし）'));
     if (!targetCnCTP) {
       // ターゲット未選択 → SELECT_TARGET してからCOPY_TARGET_POWERを再実行
-      const allFieldCTP = [
+      const allFieldCTP = dropShadowedTargets([
         ...fieldSigniStacks(ctx.ownerState).map(stack => stack?.at(-1)).filter((c): c is string => !!c),
         ...fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((c): c is string => !!c),
-      ].filter(cn => cn !== selfCnCTP);
+      ].filter(cn => cn !== selfCnCTP), 'both_field', ctx);
       if (allFieldCTP.length === 0) return done(addLog(ctx, 'コピー対象シグニなし'));
       // 対象選択の pause を跨いでも期限 payload を落とさない。
       const contCTP: StubAction = { ...stub, type: 'STUB', id: 'COPY_TARGET_POWER' };
@@ -603,7 +602,7 @@ export function execStubPart2(
       return done(addLog({ ...ctx, otherState: { ...ctx.otherState, temp_power_mods: modsSOSP } },
         `${ctx.cardMap.get(targetSOSP)?.CardName ?? targetSOSP}のパワーを${selfPwSOSP}だけ減少`));
     }
-    const oppCandsSOSP = fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((cn): cn is string => !!cn);
+    const oppCandsSOSP = dropShadowedTargets(fieldSigniStacks(ctx.otherState).map(stack => stack?.at(-1)).filter((cn): cn is string => !!cn), 'opp_field', ctx);
     if (oppCandsSOSP.length === 0) return done(addLog(ctx, '相手シグニなし（SET_OPP_SIGNI_POWER_BY_SELF_POWER）'));
     const applySOSP: StubAction = { type: 'STUB', id: 'SET_OPP_SIGNI_POWER_BY_SELF_POWER' };
     return needsInteraction(ctx, {
