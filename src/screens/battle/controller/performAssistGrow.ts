@@ -59,6 +59,7 @@ const { bs, io } = ctx;
       // 🆕**「次に」＝1回きり**（§5.3 `O-180`）＝アシストグロウを1回行ったらここで消す。
       //   ⚠落とすと「このターン中は何度でもルリグタイプ無視＋コスト減」に化ける。
       next_assist_grow_mods: undefined,
+      next_grow_cost_reduction: undefined, // 🆕2026-12-24＝次のグロウ1回（`WXDi-P09-001`）
     });
     const stateKey = p.ownerKey;
     // 通常手順で配置したアシストルリグの【出】を共通 collector へ載せる。

@@ -154,7 +154,7 @@ import {performArts as performArtsImpl} from './battle/controller/performArts';
 import {performKeyPiece as performKeyPieceImpl} from './battle/controller/performKeyPiece';
 import {executeHandActivated as executeHandActivatedImpl, executeTrashActivated as executeTrashActivatedImpl, type OffFieldActor} from './battle/controller/offFieldActivateExec';
 import {performSigniAttack as performSigniAttackImpl} from './battle/controller/performSigniAttack';
-import {doPhaseAdvance as doPhaseAdvanceImpl} from './battle/controller/phaseAdvance';
+import {doPhaseAdvance as doPhaseAdvanceImpl, type UpkeepPay} from './battle/controller/phaseAdvance';
 import {confirmEndDiscard as confirmEndDiscardImpl} from './battle/controller/endDiscard';
 import {handleCutinPass as handleCutinPassImpl} from './battle/controller/cutinPass';
 import {cpuTurnAction as cpuTurnActionImpl} from './battle/controller/cpuTurn';
@@ -1288,7 +1288,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     // ※ CPUバトルでは相手（CPU）はスタック解決後に自動処理するためブロックしない
     const isLocalHost = user.id === bs.host_id;
     const opStateForCheck = isLocalHost ? bs.guest_state : bs.host_state;
-    if (!isCpuBattle && opStateForCheck.field?.check) return;
+    // 🆕§5.3 `O-613`＝相手が使うと宣言した後（`burst_declared`）は、止める側の処理を先に解決する。
+    if (!isCpuBattle && opStateForCheck.field?.check && !opStateForCheck.burst_declared) return;
     resolveStackNextRef.current?.();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, bs?.effect_stack, bs?.pending_effect, bs?.host_state, bs?.guest_state]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -2354,7 +2355,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
   // フェイズ進行（実処理）。upkeepPay: UPKEEP_OR_NO_UPのコストを支払ってアップする場合に指定
   // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝本体（683行）は `controller/phaseAdvance.ts` へ逐語で移設。画面は材料と UI（捨て札モーダル）を渡すだけ。
-  const doPhaseAdvance = async (upkeepPay?: 'energy' | 'discard') =>
+  const doPhaseAdvance = async (upkeepPay?: UpkeepPay) =>
     doPhaseAdvanceImpl(upkeepPay, performCtx(), { openEndDiscard });
 
   // エンドフェイズ手札捨て選択の確定処理
@@ -2371,9 +2372,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     : confirmEndDiscardImpl(performCtx(), { pendingEndDiscard, selectedEndDiscard, closeEndDiscard, loading });
 
   // UPKEEP_OR_NO_UP: アップ条件のコストを支払ってセンタールリグをアップする
-  const handleUpkeepPay = (mode: 'energy' | 'discard') => {
+  const handleUpkeepPay = (pay: UpkeepPay) => {
     setShowUpkeepPayConfirm(false);
-    doPhaseAdvance(mode);
+    doPhaseAdvance(pay);
   };
   // UPKEEP_OR_NO_UP: コストを支払わずセンタールリグをダウンのままにする
   const handleUpkeepDecline = () => {

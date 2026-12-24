@@ -56,7 +56,7 @@ const NOT_LINGERING_PATTERN = /_until_turn_of$|^last_|_count|count_|_just|^pendi
 const EXTRA_LINGERING = new Set([
   'crash_to_trash_instead', 'crash_to_trash_ends_this_attack', 'crash_to_trash_next_crash_only',
   'energy_colorless_ability_loss_this_turn', 'assist_lrig_attack_min_level', 'side_attack_empty_zone_damage_class',
-  'awakened_signi', 'next_assist_grow_mods', 'signi_deploy_count_limit', 'signi_deploy_count_limit_next_turn',
+  'awakened_signi', 'next_assist_grow_mods', 'next_grow_cost_reduction', 'signi_deploy_count_limit', 'signi_deploy_count_limit_next_turn',
   'reveal_count_plus_one_this_turn', 'reduce_next_on_play_cost', 'lost_ability_effect_ids_this_turn',
   'game_main_draw', 'game_grow_draw', 'game_first_grow_energy_charge', 'game_hand_size_bonus', 'game_energy_phase_draw',
   'game_energy_phase_charge', 'game_no_coin_gain', 'game_opp_extra_guard_hand_or_colorless', 'game_turn_end_trash_to_hand',

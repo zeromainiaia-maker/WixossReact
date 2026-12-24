@@ -1361,6 +1361,7 @@ function condJa(c?: any): string {
         : (rawCardType ?? 'カード');
       return `ルリグトラッシュに${filterJa(c.filter)}${cardType}が${numJa(c.value)}枚${opJa(c.operator)}`;
     }
+    case 'GAME_PIECE_USED': return `このゲームの間にあなたが${c.filter?.cardNames ? c.filter.cardNames.map((n: string) => `《${n}》`).join('か') : `${c.filter?.cardType ?? 'ピース'}`}を使用している`;
     case 'SUBSCRIBER_COUNT': return `登録者数が${numJa(c.value)}万${opJa(c.operator)}`;
     case 'CHARM_COUNT': return `${ownerJa(c.owner)}場の【チャーム】が${numJa(c.value)}枚${opJa(c.operator)}`;
     // ⚠チーム名を名指ししない形（「場にいるルリグN体が**同じチーム**の場合」）。`LRIG_TEAM_COUNT` と違い team を持たない。
@@ -2359,6 +2360,7 @@ function actionJa(a?: Action, effectType?: string): string {
       : a.triggerBurst === false
       ? `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚${a.upToCount ? 'まで' : ''}トラッシュに置く（バースト不発）${a.conditional ? '（そうした場合）' : ''}`
       : `${ownerJa(a.owner)}ライフクロスを${numJa(a.count)}枚${a.upToCount ? 'まで' : ''}クラッシュ${a.optional ? 'してもよい' : 'する'}${a.conditional ? '（そうした場合）' : ''}`
+        + (a.burstStopCost?.length ? `。対戦相手がそのカードのライフバーストを使用することを選んだ場合、${a.burstStopCost.map((x: string) => `《${x}》`).join('')}を支払ってもよい。そうした場合、そのカードのライフバーストは発動しない` : '')
         + (a.selfRefillInstead ? '。この方法でチェックゾーンに置かれたカードがエナゾーンに置かれる場合、代わりにそれをトラッシュへ置きあなたのデッキの一番上のカードをライフクロスに加える' : '');
     // ⚠群の filter は `filterJa` に描かせる（`O-188` 第4バッチ・2026-09-01）。
     //   自前の noun 組み立てでは cardType と color しか出ず、クラス・レベル・アイコン・
@@ -3885,6 +3887,7 @@ function actionJa(a?: Action, effectType?: string): string {
         : 'ターン終了時まで、';
       // targetedCenter＝「センタールリグ１体を対象とし」表記変種（WX25-P1-001系。engine挙動は既定と同一）
       const glaOwner = a.targetOwner === 'opponent' ? '対戦相手の' : 'あなたの';
+      if (a.allLrigs) return `${glaDuration}${glaOwner}すべてのルリグは以下の能力を得る。『${glaInner}』`;
       // ⚠**`duration` を読む**（§6.4 O-27・続き536）＝従来は `targetedCenter` の枝だけ
       //   「ターン終了時まで」を決め打ちしており、`UNTIL_OPP_TURN_END` の付与が**1ターン短く見えて**いた
       //   ＝原文照合で期間のズレを見つけられない（engine と逆翻訳の乖離）。
@@ -3913,7 +3916,7 @@ function actionJa(a?: Action, effectType?: string): string {
       // 🆕**§5.3 `O-219`（2026-09-04）**＝「**この**カードにグロウするためのコストは」は
       //   **グロウ先カード自身**の宣言（`forSelfGrowOnly`）＝逆翻訳でも「あなたの次の」と書かない
       //   （書くと「場に居るあいだ次のグロウが安くなる」という**直したばかりの嘘**を逆翻訳が再生する）。
-      const selfJa = a.forSelfGrowOnly ? 'このカードにグロウするための' : 'あなたの次の';
+      const selfJa = a.nextGrowOnly ? 'このターン、あなたのルリグ１体が次にグロウする場合、' : a.forSelfGrowOnly ? 'このカードにグロウするための' : 'あなたの次の';
       // 「《赤×0》に**なる**」＝その色を全額落とす。
       if (a.zeroColors?.length) {
         // 🆕§5.3 `O-259` 第9バッチ＝「無色ではないルリグに」＋「（すべてのプレイヤーに影響する）」。
@@ -5037,7 +5040,7 @@ function actionJa(a?: Action, effectType?: string): string {
         //   ここから外した（従来は同じ句が2回出ていた）。
         PREVENT_SIGNI_MOVE_BY_OPP_EXCEPT_BANISH: '対戦相手の効果はバニッシュ以外であなたの＜宇宙＞のシグニを場から移動させない',
         PREVENT_OWN_ARTS_USE: 'このターン、あなたはアーツを使用できない',
-        PREVENT_FIRST_DAMAGE_NEXT_OPP_TURN: '次の対戦相手のターンの間、あなたが最初にダメージを受ける場合、代わりにダメージを受けない',
+        PREVENT_FIRST_DAMAGE_NEXT_OPP_TURN: `次の対戦相手のターンの間、あなたが最初に${a.damageSource === 'lrig' ? '対戦相手のルリグによって' : ''}ダメージを受ける場合、代わりにダメージを受けない`,
       };
       if (preventProtectMap[a.id]) return preventProtectMap[a.id];
       // 行動制限系STUB（CONTINUOUS「対戦相手は〜できない」・engine認識済み）の原文意味文。

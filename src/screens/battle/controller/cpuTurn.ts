@@ -26,7 +26,7 @@ import {performCutinUse} from './performCutinUse';
 import {queueCardEffects as queueCardEffectsImpl} from './queueCardEffects';
 import {isEnaMultiStripped} from '../costs';
 import {collectEnaAllMulti} from '../artsUseGate';
-import {applyUpPhaseToField, upPhaseRecipient} from '../upPhase';
+import {upPhasePatch, upPhaseRecipient} from '../upPhase';
 import {CPU_PLAYER_ID, CPU_ACTION_DELAY, generateUUID, drawCards} from '../battleUtils';
 import {canGrowNow} from '../growLogic';
 import {resolveLrigAttackContinuation} from '../attackNegation';
@@ -36,6 +36,7 @@ import {resolveNextPhaseWithSkips, resolveNextPhaseAfterAttack, resolveNextPhase
 import {resolveTurnHandover} from '../turnHandover';
 import {allZoneBurstGrantMatches, hasNativeLifeBurst} from '../allZoneBurst';
 import {isLifeBurstSuppressed} from '../lifeBurstSuppress';
+import {burstDeclareWaiting} from '../burstDeclare';
 import {performAssistGrow as performAssistGrowImpl} from './performAssistGrow';
 import {performLrigAttack as performLrigAttackImpl} from './performLrigAttack';
 import {performLrigActivated as performLrigActivatedImpl} from './performLrigActivated';
@@ -831,7 +832,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     // WD14-001: 付与された【ライフバースト】も含めて判定
     const burstSuppressed = isLifeBurstSuppressed(cardNum, cpuSt, huSt, !isCpuTurnNow, effectsMap, battleCardMap);
     const hasBurst = effectiveHasBurst(cardNum, cpuSt, CPU_PLAYER_ID) && !burstSuppressed;
-    appendBattleLogs([`[CPU] ライフクロスをオープン: ${burstCard?.CardName ?? cardNum}${hasBurst ? '（ライフバースト発動）' : '（ライフバーストなし）'}`]);
+    if (burstDeclareWaiting(cpuSt, bs)) return;
+    if (!cpuSt.burst_declared) appendBattleLogs([`[CPU] ライフクロスをオープン: ${burstCard?.CardName ?? cardNum}${hasBurst ? '（ライフバースト発動）' : '（ライフバーストなし）'}`]);
     await performLifeBurstResponse(hasBurst, undefined, {
       owner: cpuSt, opponent: huSt,
       ownerId: CPU_PLAYER_ID, ownerKey: 'guest_state',
@@ -2053,18 +2055,15 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     // 🔴§5.6 `C-9`＝**アップを受けるのは次にターンを行うプレイヤー**（`upPhase.ts`）。
     //   旧実装は交代しない場合（CPU の追加ターン／人間が予約した「次の自分のターンをスキップ」）も人間をアップしていた。
     const upHuman = upPhaseRecipient(handoverCpu.keepTurn) === 'opponent';
-    // ⚠センタールリグのアップ条件（`lrig_upkeep_condition`）は**人間側だけ**尊重する＝支払い対話は人間の UP 分岐にしか無く、
-    //   CPU の UP 分岐はこの条件を一度も消費しない（尊重すると CPU のルリグが永久にダウンしたままになる）。
     // 🆕2026-12-05＝`other`＝アップを受けない側（「対戦相手の感染状態のシグニはアップしない」＝`WX19-077` の宣言の持ち主）。
-    const upped = (s: PlayerState, honorUpkeep: boolean, other: PlayerState): PlayerState =>
-      ({ ...s, field: applyUpPhaseToField(s.field, honorUpkeep && s.lrig_upkeep_condition !== undefined,
-        collectInfectedNoUpZones(s, other, effectsMap, battleCardMap)) });
+    const upped = (s: PlayerState, other: PlayerState): PlayerState =>
+      ({ ...s, ...upPhasePatch(s, collectInfectedNoUpZones(s, other, effectsMap, battleCardMap)) });
     await persist.commit(reduceBattle(bs, {
       type: 'BEGIN_NEXT_TURN',
       activeUserId: handoverCpu.keepTurn ? undefined : user.id,
-      myKey: 'guest_state', myState: handoverCpu.consumeTurnEnder(upHuman ? cleanCpuSt : upped(cleanCpuSt, false, nextHuSt)),
+      myKey: 'guest_state', myState: handoverCpu.consumeTurnEnder(upHuman ? cleanCpuSt : upped(cleanCpuSt, nextHuSt)),
       // 遅延自己除外は非ターンプレイヤー（人間）側にも適用（WX16-040 等はCPUターン中に蘇生→そのターン終了時に除外）
-      opp: { key: 'host_state', state: handoverCpu.consumeOpponent(resolvePendingExiles(upHuman ? upped(nextHuSt, true, cleanCpuSt) : nextHuSt, true)) },
+      opp: { key: 'host_state', state: handoverCpu.consumeOpponent(resolvePendingExiles(upHuman ? upped(nextHuSt, cleanCpuSt) : nextHuSt, true)) },
     }));
   }
 }

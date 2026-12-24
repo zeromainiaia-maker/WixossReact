@@ -65,6 +65,7 @@ export function isLifeBurstSuppressed(
   cardMap: Map<string, CardData>,
 ): boolean {
   return !!crashedState.game_suppress_lb
+    || (crashedState.burst_declared?.cardNum === crashedCardNum && !!crashedState.burst_declared.stopped)
     || lifeBurstSuppressedByTurnFlag(crashedCardNum, crashedState, cardMap)
     || crashSourceSuppressesLifeBurst(otherState, crashedState, crashedState.crash_source_card_num, effectsMap, cardMap, isOtherTurn);
 }

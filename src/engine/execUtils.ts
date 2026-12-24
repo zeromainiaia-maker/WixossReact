@@ -3875,6 +3875,12 @@ export function evalCondition(cond: Condition, ctxIn: ExecCtx): boolean {
       }).length;
       return cmp(cnt, cond.operator, cond.value);
     }
+    case 'GAME_PIECE_USED':
+      // §5.3 `O-614`＝使用の記録だけを見る（ルリグトラッシュの枚数では数えない＝使わずに置かれた／除外された札で狂う）。
+      return (ctx.ownerState.game_pieces_used_nums ?? []).some(n => {
+        const c = ctx.cardMap.get(n);
+        return !!c && (!cond.filter || matchesFilter(c, cond.filter));
+      });
     case 'FIELD_CLASS_COUNT': {
       const cnt = fieldSigniStacks(st(cond.owner)).reduce((n, stack) => {
         const top = stack?.at(-1);

@@ -145,7 +145,7 @@ export function canActivateLrigEffect(
   // lrigDown: アップ状態のルリグ（level 条件つき）が必要数いないと払えない（タスク12(cviii)）。
   if (eff.cost?.lrigDown && payLrigDownCost(my, eff.cost.lrigDown, cardMap) === null) return false;
   // 【起】《ダウン》＝このルリグが既にダウンしていると払えない（タスク12(cxxxi)）。
-  if (eff.cost?.down_self && payLrigDownSelfCost(my) === null) return false;
+  if (eff.cost?.down_self && payLrigDownSelfCost(my, sourceCardNum) === null) return false;
   // 🆕**charmTrash / removeOppVirus**（§5.7 `S-31` ② 第3段）＝**ここにも1行も無かった**。
   //   🔴`charmTrash` は CPU の allowlist に載っているのに検算が無く、**枚数が足りないと
   //     `performLrigActivated` が黙って return** する＝CPU が同じ【起】を選び直す形だった。
@@ -296,7 +296,7 @@ export function listActivatableLrigEffects(p: LrigActivateGateInput): CardEffect
  *   ①**《ゲーム１回》を見ていなかった**（live 3効果が何度でも撃てた）②**timing を見ずにアタックフェイズでも提示していた**
  *   （4効果とも MAIN だけ）③コイン・エクシード等の支払い可否を見ていなかった。
  * ⇒ **判定はセンタールリグと同じ `canActivateLrigEffect` 1本**（発生源＝そのアシストルリグ）。
- * ⚠`down_self`（このルリグをダウン）は**センターの支払い**（`payLrigDownSelfCost`）なのでアシストでは提示しない（live 0）。
+ * 🆕2026-12-24＝《ダウン》は発生源のアシストルリグ自身をダウンして払う（`payLrigDownSelfCost` に発生源を渡す）。
  */
 export function listActivatableAssistLrigEffects(p: LrigActivateGateInput, side: 'l' | 'r'): CardEffect[] {
   const top = (side === 'l' ? p.my.field.assist_lrig_l : p.my.field.assist_lrig_r)?.at(-1);
@@ -304,6 +304,5 @@ export function listActivatableAssistLrigEffects(p: LrigActivateGateInput, side:
   return (p.effectsMap.get(top) ?? p.effectsMap.get(getCardNum(top)) ?? []).filter(eff =>
     eff.effectType === 'ACTIVATED'
     && !!eff.timing?.includes(p.phase)
-    && !eff.cost?.down_self
     && canActivateLrigEffect(eff, p, top));
 }

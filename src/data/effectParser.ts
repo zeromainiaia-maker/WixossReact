@@ -13811,8 +13811,8 @@ function normalizeLrigTargetIncludeAssist(action: EffectAction, blockText: strin
   for (let prev = ''; prev !== outer;) { prev = outer; outer = outer.replace(/「[^「」]*」/g, ''); }
   if (/センタールリグ[１1]体を対象/.test(outer)) return;
   const owners = new Set<string>();
-  for (const m of outer.matchAll(/(あなた|対戦相手)の([^、。「」]{0,12}?)ルリグ[１1]体を対象とし/g)) {
-    if (/(センター|アシスト)$/.test(m[2])) continue;
+  for (const m of outer.matchAll(/(あなた|対戦相手)の([^、。「」]{0,12}?)ルリグ[１1]体(?:と(?:\1の)?シグニ[１1]体)?を対象とし/g)) {
+    if (/(センター|アシスト)$/.test(m[2]) || /センタールリグではない$/.test(outer.slice(0, m.index))) continue;
     owners.add(m[1] === 'あなた' ? 'self' : 'opponent');
   }
   if (owners.size === 0) return;
@@ -15340,6 +15340,7 @@ function sinkEffectConditionAfterTargetDecl(
  * 🔴`CENTER_LRIG_OR_SIGNI` の `GRANT_KEYWORD` はセンターだけを候補にしていた＝原文が「センタールリグ」と書く効果と区別が無かった。
  * ⚠「対戦相手の**センタールリグ**」の効果には刻まない（原文にそう書いてある）。
  */
+const ASSIST_MARK_TYPES = new Set(['GRANT_KEYWORD', 'DOWN', 'NEGATE_ATTACK', 'REMOVE_ABILITIES']);
 function markAssistLrigTargets(text: string, action: EffectAction): EffectAction {
   if (!/対戦相手のルリグ/.test(text)) return action;
   const walk = (node: unknown): unknown => {
@@ -15348,8 +15349,13 @@ function markAssistLrigTargets(text: string, action: EffectAction): EffectAction
     const o: Record<string, unknown> = { ...(node as Record<string, unknown>) };
     for (const k of Object.keys(o)) o[k] = walk(o[k]);
     const t = o.target as { type?: string; owner?: string } | undefined;
-    if (o.type === 'GRANT_KEYWORD' && t?.type === 'CENTER_LRIG_OR_SIGNI' && t.owner === 'opponent') {
+    // 🆕2026-12-24＝キーワードの付与だけでなく、ダウン・アタック無効・能力を失う・対象の宣言も同じ（live 26効果）。
+    if (ASSIST_MARK_TYPES.has(String(o.type)) && t?.type === 'CENTER_LRIG_OR_SIGNI' && t.owner === 'opponent') {
       o.target = { ...t, includeAssistLrig: true };
+    }
+    const st = o.selectTarget as { type?: string; owner?: string } | undefined;
+    if (o.id === 'SELECT_TARGET_ONLY' && st?.type === 'CENTER_LRIG_OR_SIGNI' && st.owner === 'opponent') {
+      o.selectTarget = { ...st, includeAssistLrig: true };
     }
     return o;
   };
@@ -19179,12 +19185,11 @@ function parseActionTextInner(text: string): EffectAction {
   // 🔴放置すると引用の【起】が**即時実行**され、使った瞬間にトラッシュからの場出し＋相手シグニの
   //   バニッシュが走っていた（`WX24-P4-038-E1`＝引用付与の漏出。姉妹の `WXDi-P15-004-E1` は
   //   安全網で `STUB{GRANT_ABILITY_INNER_TEXT}` に落ちていて no-op）。
-  // ⚠**近似**＝engine の付与先はセンタールリグ（`collectLrigGrantedEffects` はアシストを区別しない）。
-  //   原文の「すべてのルリグ」はアシストも含むので、アシストぶんの使用回数は落ちる（§7）。
+  // 🆕2026-12-24＝`allLrigs`＝センターと左右のアシストが1体ずつ得る（旧＝センターだけの近似）。
   {
     const allLrigGrantM = text.match(/あなたのすべてのルリグは以下の能力を得る。?[『「]([\s\S]+)[』」]/);
     if (allLrigGrantM) {
-      return { type: 'GRANT_LRIG_ABILITY', abilities: [], rawText: allLrigGrantM[1].trim(),
+      return { type: 'GRANT_LRIG_ABILITY', abilities: [], rawText: allLrigGrantM[1].trim(), allLrigs: true,
         ...(text.includes('このゲームの間') ? { permanent: true } : { duration: 'UNTIL_END_OF_TURN' as const }),
       } as GrantLrigAbilityAction;
     }
@@ -26072,17 +26077,15 @@ function parseArtsEffect(card: CardData): CardEffect | null {
     {
       pattern: /^【使用条件】このゲームの間にあなたが《([^》]+)》か《([^》]+)》を使用している/,
       build: match => ({
-        type: 'LRIG_TRASH_COUNT',
+        type: 'GAME_PIECE_USED',
         filter: { cardNames: [match[1], match[2]] },
-        operator: 'gte', value: 1,
       }),
     },
     {
       pattern: /^【使用条件】このゲームの間にあなたが(リレーピース|ピース)を使用している/,
       build: () => ({
-        type: 'LRIG_TRASH_COUNT',
+        type: 'GAME_PIECE_USED',
         filter: { cardType: 'リレーピース' },
-        operator: 'gte', value: 1,
       }),
     },
     {
@@ -29881,7 +29884,7 @@ function repairSemanticBatch239(effects: CardEffect[]): void {
         break;
       }
       case 'WXDi-P04-002-E1':
-        effect.cost = { energy: [{ color: '無', count: 0 }] };
+        effect.cost = { energy: [{ color: '無', count: 1 }] };
         effect.condition = {
           type: 'LRIG_TEAM_COUNT', owner: 'self', team: 'アンシエント・サプライズ', operator: 'gte', value: 3,
         };

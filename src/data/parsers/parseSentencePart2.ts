@@ -172,6 +172,10 @@ export function parseSentencePart2(t: string): EffectAction | null {
           ...( /ルリグタイプは無視/.test(t) ? { ignoreLrigType: true } : {}),
         } as GrowCostReductionAction;
       }
+      // 🆕2026-12-24「このターン、あなたが次にルリグをグロウする場合、グロウするためのコストは《無×4》減る」（`WXDi-P09-001`）。
+      if (/次に[^。]*グロウする場合/.test(t)) {
+        return { type: 'GROW_COST_REDUCTION', reduction, nextGrowOnly: true } as GrowCostReductionAction;
+      }
       return { type: 'GROW_COST_REDUCTION', reduction,
         ...(selfGrow ? { forSelfGrowOnly: true } : {}) } as GrowCostReductionAction;
     }

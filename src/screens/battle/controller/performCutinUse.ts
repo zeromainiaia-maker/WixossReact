@@ -221,7 +221,8 @@ export const performCutinUse = async (
           //   🔴旧＝スペルカットインで使ったピースを「アーツを使用した」と数えていた（`WXK07-001` の「一度しかアーツを使用できない」や
           //   「このターンにアーツを使用していた場合」に入る）。ピースの記録は `performKeyPiece` と同じ `turn_pieces_used_names`。
           ...(isPieceCardType(cutinCard.Type)
-            ? { turn_pieces_used_names: [...(p.actor.turn_pieces_used_names ?? []), cutinCard.CardName] }
+            ? { turn_pieces_used_names: [...(p.actor.turn_pieces_used_names ?? []), cutinCard.CardName],
+              game_pieces_used_nums: [...(p.actor.game_pieces_used_nums ?? []), cutinCard.CardNum] }
             : {
               turn_arts_used: true,
               turn_arts_used_names: [...(p.actor.turn_arts_used_names ?? []), cutinCard.CardName],

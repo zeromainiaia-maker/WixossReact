@@ -28,6 +28,12 @@ export type TurnHandover = {
 
 const identity = (s: PlayerState) => s;
 
+/** 🆕2026-12-24＝相手のターンへ移る側＝「次の対戦相手のターンの間」のダメージ無効の予約をここで有効にする。 */
+const enterOpponentTurn = (s: PlayerState): PlayerState => s.prevent_next_damage_next_opp_turn?.length
+  ? { ...s, prevent_next_damage_next_opp_turn: undefined,
+      prevent_next_damage_reservations: [...(s.prevent_next_damage_reservations ?? []), ...s.prevent_next_damage_next_opp_turn] }
+  : s;
+
 export function resolveTurnHandover(turnEnder: PlayerState, opponent: PlayerState): TurnHandover {
   if (turnEnder.extra_turn) {
     return {
@@ -45,5 +51,5 @@ export function resolveTurnHandover(turnEnder: PlayerState, opponent: PlayerStat
       log: '対戦相手は次のターンをスキップする',
     };
   }
-  return { keepTurn: false, consumeTurnEnder: identity, consumeOpponent: identity };
+  return { keepTurn: false, consumeTurnEnder: enterOpponentTurn, consumeOpponent: identity };
 }

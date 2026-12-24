@@ -45,6 +45,7 @@ export const THIS_TURN_ONLY_FIELDS = [
   'banish_to_trash_by_self',
   'deck_signi_level_override',
   'reduce_next_on_play_cost',
+  'next_grow_cost_reduction',
   'optional_discard_guard_enabled',
   'next_spell_uncounterable',
   'next_spell_cost_reduction',

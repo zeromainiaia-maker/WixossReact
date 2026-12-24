@@ -657,6 +657,8 @@ export type Condition =
    *   使えないことは過少実行だが、**カットイン専用札が通常タイミングで撃てるのは過剰実行**なので、
    *   窓が無い間は false に倒すのが正しい。
    */
+  /** 🆕2026-12-24（§5.3 `O-614`）＝「**このゲームの間に**あなたが《A》か《B》／リレーピースを**使用している**」。読むのは `PlayerState.game_pieces_used_nums`。 */
+  | { type: 'GAME_PIECE_USED'; filter?: TargetFilter }
   | { type: 'OPP_USING_TEAM_PIECE' }
   | { type: 'SUBSCRIBER_COUNT'; operator: CompareOp; value: number } // 登録者数（万人）条件
   // 場に付いている【チャーム】の枚数（「対戦相手の場に【チャーム】が３枚ある場合」WX11-049-E2）。
@@ -901,7 +903,7 @@ export const CONDITION_TYPES: Record<Condition['type'], true> = {
   THIS_CARD_IS_ARMORED: true, THIS_CARD_IS_AWAKENED: true, THIS_CARD_IS_ACCED: true, THIS_CARD_IS_CHARMED: true, THIS_CARD_HAS_SOUL: true, THIS_CARD_HAS_ATTACHED: true,
   SIGNI_LEFT_FIELD_THIS_ATTACK_PHASE: true, ATTACK_ORDINAL_THIS_TURN: true, IS_DRIVE_STATE: true,
   TURN_HAND_DISCARD_GTE: true, THIS_CARD_HAS_UNDER: true, LRIG_LEVEL_EQ_OPP: true, LRIG_LEVEL_CMP_OPP: true,
-  LRIG_NAME_CONTAINS: true, LRIG_COLOR: true, LRIG_TRASH_COUNT: true, FIELD_CLASS_COUNT: true,
+  LRIG_NAME_CONTAINS: true, LRIG_COLOR: true, LRIG_TRASH_COUNT: true, GAME_PIECE_USED: true, FIELD_CLASS_COUNT: true,
   LRIG_TEAM_COUNT: true, LRIG_ANY_TEAM_COUNT: true, OPP_USING_TEAM_PIECE: true, SUBSCRIBER_COUNT: true, CHARM_COUNT: true, FIELD_ATTACHED_COUNT: true, CENTER_LRIG_ATTACKED_THIS_TURN: true, ZONE_SUM_COUNT: true, VIRUS_COUNT: true, LRIG_DECK_COUNT: true, SELF_POWER_GTE: true,
   FACEDOWN_REVEALED_JUST: true,
   SELF_LEVEL_THRESHOLD: true,
@@ -2781,6 +2783,12 @@ export interface LifeCrashAction {
    */
   crashNoBurst?: boolean;
   /**
+   * 🆕2026-12-24（§5.3 `O-613`・`WXDi-D09-H11`）＝「対戦相手がそのカードのライフバーストを**使用することを選んだ場合**、〈コスト〉を
+   * 支払ってもよい。そうした場合、そのカードのライフバーストは発動しない」＝クラッシュした側が払うコスト。
+   * 使うと決めた後に聞く（`performLifeBurstResponse`）。止まるのはこのクラッシュで置かれたカードだけ。
+   */
+  burstStopCost?: string[];
+  /**
    * 🆕2026-12-05（レガシー Lv1〜3 確認・`WX20-043-E1`／`WD06-009-E2`）＝「**この方法で**チェックゾーンに置かれたカードがエナゾーンに置かれる場合、
    * 代わりにそれをトラッシュへ置きあなたのデッキの一番上のカードをライフクロスに加える」。
    * **実際にクラッシュした枚数だけ** `self_crash_to_trash_and_refill` を積む（読むのは `performLifeBurstResponse`）。
@@ -4546,6 +4554,12 @@ export interface GrowCostReductionAction {
    */
   nextAssistGrowOnly?: boolean;
   /**
+   * 🆕2026-12-24＝「このターン、あなたが**次に**ルリグをグロウする場合、グロウするためのコストは〜減る」（`WXDi-P09-001`）。
+   * `PlayerState.next_grow_cost_reduction` に積み、**センター・アシストのどちらでも、次のグロウ1回で消える**
+   * （公式FAQ＝コストを実際に減らせなくても、そのグロウで使い切る）。
+   */
+  nextGrowOnly?: boolean;
+  /**
    * 🆕**「グロウするためのルリグタイプは無視され」**（§5.3 `O-180`）。
    * ⚠`BLOCK_ACTION{IGNORE_LRIG_TYPE}` は**グロウ先ルリグ自身の宣言**（`ignoresLrigTypeForGrow`）で軸が別。
    *   こちらは**グロウする側に一時的にかかる**ので流用できない。
@@ -5136,6 +5150,11 @@ export interface GrantLrigAbilityAction {
   duration?: EffectDuration; // UNTIL_OPP_TURN_END は長期ストア、UNTIL_OWN_ENERGY_PHASE_END は通常ストアへ期限印つきで格納
   targetedCenter?: boolean; // 「あなたのセンタールリグ１体を対象とし、ターン終了時まで、それは以下の能力を得る」表記変種（WX25-P1-001系）。engine挙動は既定と同一（自分のセンタールリグへ付与）＝decompiler表示用
   targetOwner?: Owner;      // 付与先センタールリグの持ち主。省略=self、opponent=対戦相手（WXK03-001-E3）
+  /**
+   * 🆕2026-12-24＝「あなたの**すべてのルリグ**は以下の能力を得る」（`WXDi-P15-004`・`WX24-P4-038`）＝センターと左右のアシストが
+   * それぞれ得る（使用回数も《ダウン》もルリグごと）。プレイヤー単位の表ではなく、カード単位の `granted_effects` へ積む。
+   */
+  allLrigs?: boolean;
 }
 
 /** プレイヤー自身が「このゲームの間」得る能力。場を離れるカードではなくPlayerStateへ保持する。 */
@@ -6426,6 +6445,8 @@ export interface StubAction {
    *   ⚠シャドウのパワー（`SPDi43-27-E2`＝0〜99999）は `execSequence` の横取りが自前で出す（payload なし）。
    */
   numberInput?: { min: number; max: number };
+  /** 🆕2026-12-24＝`PREVENT_FIRST_DAMAGE_NEXT_OPP_TURN` の「対戦相手の**ルリグによって**最初にダメージを受ける場合」（`WXDi-P07-002`④）。 */
+  damageSource?: 'lrig';
   /**
    * 🆕2026-12-16＝`SET_DECLARED_NUMBER` が宣言値を**デッキの残り枚数で切る**（`WX06-014-E1`＝「宣言した数字に等しい枚数トラッシュに置く」
    *   ＝ユーザー指示「残りのデッキの枚数以上の入力の場合は残りのデッキの数にする」）。

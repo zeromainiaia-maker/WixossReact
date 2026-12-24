@@ -3942,6 +3942,8 @@ export function collectGrowCostReductions(
     }
     selfGrowScan = false;
   }
+  // 🆕2026-12-24＝「次にルリグをグロウする場合、コストは〜減る」（`WXDi-P09-001`）＝センター・アシストの両方に効く。
+  for (const r of state.next_grow_cost_reduction ?? []) add(r.color, r.count);
   return [...totals.entries()].map(([color, count]) => ({ color, count }));
 }
 

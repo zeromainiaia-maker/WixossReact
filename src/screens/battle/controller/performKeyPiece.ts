@@ -209,7 +209,8 @@ export const performKeyPiece = async (
       //   `WXDi-P11-046-E2`（「このターンにあなたがピースを使用していた場合」）は**恒久 no-op** だった
       //   （条件型も filter も live に在るのに、読む先が永久に空）。
       //   ⚠**`turn_arts_used*` へは混ぜない**＝アーツとピースは別のカード種別（`types/index.ts` の項）。
-      ...(isPiece ? { turn_pieces_used_names: [...(my.turn_pieces_used_names ?? []), card.CardName] } : {}),
+      ...(isPiece ? { turn_pieces_used_names: [...(my.turn_pieces_used_names ?? []), card.CardName],
+        game_pieces_used_nums: [...(my.game_pieces_used_nums ?? []), card.CardNum] } : {}),
     });
     // 🆕2026-12-22＝人間が使った／出したことが分かる行（CPU は `[CPU] ピース: …`／`[CPU] キー: …`）。旧＝何も出なかった。
     if (p.actorId !== CPU_PLAYER_ID) ctx.io.appendLogs([isPiece ? `${card.CardName}を使用` : `${card.CardName}を場に出す`], { actor: p.actorId });

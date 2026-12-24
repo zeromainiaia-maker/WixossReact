@@ -9,6 +9,8 @@ import { applyGrowCostReduction, canAffordEnergyCostWithSubstitutes } from '../c
 import { energyPoolCardNums } from '../energyPaySource';
 import { skipsAttackPhaseOnFirstTurn } from '../attackStepPhase';
 import type { BattleModalCtx } from './types';
+import type { UpkeepPay } from '../controller/phaseAdvance';
+import { UpkeepPayDialog } from './UpkeepPayDialog';
 import { confirmColor } from '../pickStyle';
 import { backdropCancel } from '../modalBackdrop';
 import { CancelButton, MODAL_BUTTONS, MODAL_CONFIRM, ModalTitle } from './ModalParts';
@@ -32,7 +34,7 @@ interface PhaseConfirmDialogsProps {
   setShowLrigAttackSkipConfirm: Dispatch<SetStateAction<boolean>>;
   growCandidates: CardData[];
   doPhaseAdvance: () => void;
-  handleUpkeepPay: (mode: 'energy' | 'discard') => void;
+  handleUpkeepPay: (pay: UpkeepPay) => void;
   handleUpkeepDecline: () => void;
 }
 
@@ -146,47 +148,7 @@ export function PhaseConfirmDialogs(p: PhaseConfirmDialogsProps) {
 
       {/* UPKEEP_OR_NO_UP: センタールリグのアップ条件確認 */}
       {showUpkeepPayConfirm && createPortal(
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 4000,
-          backgroundColor: 'rgba(0,0,0,0.85)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-        }}>
-          <div style={{
-            backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-            padding: '24px 20px', width: 'min(88vw, 340px)', textAlign: 'center',
-          }}>
-            <div style={{ marginBottom: 6 }}><ModalTitle>センタールリグにアップ条件があります</ModalTitle></div>
-            <p style={{ color: C.textDim, fontSize: 12, margin: '0 0 20px' }}>
-              {my.lrig_upkeep_condition === 'pay_colorless3' ? '《無》×3を支払わないかぎりアップしません。'
-                : my.lrig_upkeep_condition === 'discard_or_colorless1' ? '手札を1枚捨てるか《無》×1を支払わないかぎりアップしません。'
-                : '《無》×1を支払わないかぎりアップしません。'}
-            </p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {my.lrig_upkeep_condition === 'discard_or_colorless1' && (
-                <button onClick={() => handleUpkeepPay('discard')} disabled={my.hand.length < 1}
-                  style={{ padding: '10px 0', borderRadius: 8,
-                    border: 'none', backgroundColor: confirmColor(true), opacity: my.hand.length < 1 ? 0.4 : 1,
-                    color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
-                  手札を1枚捨ててアップ
-                </button>
-              )}
-              <button onClick={() => handleUpkeepPay('energy')}
-                disabled={my.energy.length < (my.lrig_upkeep_condition === 'pay_colorless3' ? 3 : 1)}
-                style={{ padding: '10px 0', borderRadius: 8,
-                  border: 'none', backgroundColor: confirmColor(true),
-                  opacity: my.energy.length < (my.lrig_upkeep_condition === 'pay_colorless3' ? 3 : 1) ? 0.4 : 1,
-                  color: C.text, fontSize: 14, fontWeight: 'bold', cursor: 'pointer' }}>
-                《無》×{my.lrig_upkeep_condition === 'pay_colorless3' ? 3 : 1}を支払ってアップ
-              </button>
-              <button onClick={handleUpkeepDecline}
-                style={{ padding: '10px 0', borderRadius: 8,
-                  border: C.borderUI, backgroundColor: 'transparent',
-                  color: C.textDim, fontSize: 14, cursor: 'pointer' }}>
-                支払わずダウンのままにする
-              </button>
-            </div>
-          </div>
-        </div>,
+        <UpkeepPayDialog my={my} cardMap={battleCardMap} onPay={handleUpkeepPay} onDecline={handleUpkeepDecline} />,
         document.body,
       )}
 

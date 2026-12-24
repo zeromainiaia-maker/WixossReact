@@ -4,12 +4,13 @@ import type {BattleStateRow, PlayerState, StackEntry, EffectStack, TurnPhase} fr
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
 import {calcContinuousBlockedActions, collectHandLimits, collectInfectedNoUpZones} from '../../../engine/effectEngine';
 import {drawPhaseDraw} from '../drawPhase';
+import {handDiscardHistoryRecord} from '../costs';
 import {cardOf} from '../../../engine/effectExecutor';
 import {initStack, pushToStack} from '../../../engine/effectStack';
 import {collectDrawTriggers as pureCollectDrawTriggers, collectTurnTriggers as pureCollectTurnTriggers} from '../../../engine/triggerCollect';
 import { collectDrawPhaseRefreshTriggers } from '../drawPhaseRefresh';
 import {resolveTurnEndForOtherPlayer, resolveTurnEndStepOne} from '../turnEndStepOne';
-import {applyUpPhaseToField, upPhaseRecipient} from '../upPhase';
+import {upPhasePatch, upPhaseRecipient} from '../upPhase';
 import {generateUUID, drawCards} from '../battleUtils';
 import {applyPhaseEntryState, resolveMainEntryFacedown} from '../phaseEntry';
 import {clearEndOfTurnDelayedTriggers} from '../delayedTrigger';
@@ -32,8 +33,18 @@ export interface PhaseAdvanceUi {
   openEndDiscard: (count: number) => void;
 }
 
+/** センタールリグのアップ条件の支払い（`picks`＝プレイヤーが選んだカード。足りない分は後ろから自動）。 */
+export interface UpkeepPay { mode: 'energy' | 'discard'; picks: string[] }
+
+/** 支払うカード＝選んだもの（領域に無い番号は捨てる）を優先し、足りなければ後ろから補う。 */
+export function payUpkeepCards(zone: readonly string[], picks: readonly string[], count: number): string[] {
+  const chosen = [...new Set(picks)].filter(n => zone.includes(n)).slice(0, count);
+  for (let i = zone.length - 1; i >= 0 && chosen.length < count; i--) if (!chosen.includes(zone[i])) chosen.push(zone[i]);
+  return chosen;
+}
+
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝人間のフェイズ進行（`doPhaseAdvance`・683行）を `BattleScreen` から**逐語で移設**。
-export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined, c: PerformCtx, ui: PhaseAdvanceUi): Promise<void> {
+export async function doPhaseAdvance(upkeepPay: UpkeepPay | undefined, c: PerformCtx, ui: PhaseAdvanceUi): Promise<void> {
   // ── 注入された材料を**画面と同じ名前**で取り出す（下の本体は画面から逐語で移設＝名前を変えない）──
   const { bs, cardMap: battleCardMap, effectsMap, effectivePowers, isHost } = c;
   const user = { id: c.userId };
@@ -114,14 +125,14 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
       if (newMyState.lrig_upkeep_condition) {
         if (upkeepPay) {
           const payCount = newMyState.lrig_upkeep_condition === 'pay_colorless3' ? 3 : 1;
-          if (upkeepPay === 'energy') {
-            const paid = newMyState.energy.slice(-payCount);
-            newMyState = { ...newMyState, energy: newMyState.energy.slice(0, -payCount), trash: [...newMyState.trash, ...paid],
+          if (upkeepPay.mode === 'energy') {
+            const paid = payUpkeepCards(newMyState.energy, upkeepPay.picks, payCount);
+            newMyState = { ...newMyState, energy: newMyState.energy.filter(n => !paid.includes(n)), trash: [...newMyState.trash, ...paid],
               lrig_upkeep_condition: undefined, field: { ...newMyState.field, lrig_down: false } };
             appendBattleLogs([`センタールリグのアップ条件：《無》×${payCount}を支払いアップ`]);
           } else {
-            const discarded = newMyState.hand.slice(0, 1);
-            newMyState = { ...newMyState, hand: newMyState.hand.slice(1), trash: [...newMyState.trash, ...discarded],
+            const discarded = payUpkeepCards(newMyState.hand, upkeepPay.picks, 1);
+            newMyState = { ...newMyState, ...handDiscardHistoryRecord(newMyState, discarded), hand: newMyState.hand.filter(n => !discarded.includes(n)), trash: [...newMyState.trash, ...discarded],
               lrig_upkeep_condition: undefined, field: { ...newMyState.field, lrig_down: false } };
             appendBattleLogs([`センタールリグのアップ条件：手札を1枚捨ててアップ：${quotedNames(discarded, battleCardMap)}`]);
           }
@@ -396,13 +407,11 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
       //   旧実装は交代しない場合（追加ターン／相手のスキップ）も**相手をアップ**していた。
       const upOpponent = upPhaseRecipient(handover.keepTurn) === 'opponent';
       // UPKEEP_OR_NO_UP: 条件あり→次ターンのUPフェーズで条件未達としてルリグをアップしない
-      if (upOpponent && opState.lrig_upkeep_condition) appendBattleLogs([`相手のセンタールリグはアップ条件あり（${opState.lrig_upkeep_condition}）`]);
+      const upPatchOp: Partial<ReturnType<typeof upPhasePatch>> = upOpponent ? upPhasePatch(opState, collectInfectedNoUpZones(opState, newMyState, effectsMap, battleCardMap)) : {};
+      if (upPatchOp.lrig_upkeep_condition) appendBattleLogs(['相手のセンタールリグにはアップ条件がある（支払わないかぎりアップしない）']);
       const opNextTurnState = handover.consumeOpponent(clearEndOfTurnDelayedTriggers(activateNextTurnSigniZoneBlocks(activateNextTurnDeployCountLimit(clearTurnEndScopedState({
         ...clearNextTurnPlayerState(opState), // 🆕2026-10-21＝相手側の後始末は3経路共通の1本（`nextTurnPlayer.ts`）
-        field: upOpponent
-          ? applyUpPhaseToField(opState.field, opState.lrig_upkeep_condition !== undefined,
-              collectInfectedNoUpZones(opState, newMyState, effectsMap, battleCardMap))
-          : opState.field,
+        ...upPatchOp,
       }), !handover.keepTurn).state, !handover.keepTurn)));
       // ターンプレイヤーを交代しない場合（追加ターン／相手のターンスキップ）は
       // `activeUserId` を渡さず `active_user_id` キー自体を書かない。
@@ -410,9 +419,11 @@ export async function doPhaseAdvance(upkeepPay: 'energy' | 'discard' | undefined
         newMyState = activateNextTurnSigniZoneBlocks(
           activateNextTurnDeployCountLimit(handover.consumeTurnEnder(newMyState)).state);
         // §5.6 `C-9`＝次のターンも自分＝**自分がアップフェイズを迎える**。
-        newMyState = { ...newMyState, field: applyUpPhaseToField(newMyState.field, newMyState.lrig_upkeep_condition !== undefined,
+        newMyState = { ...newMyState, ...upPhasePatch(newMyState,
           collectInfectedNoUpZones(newMyState, opNextTurnState, effectsMap, battleCardMap)) };
         if (handover.log) appendBattleLogs([handover.log]);
+      } else {
+        newMyState = handover.consumeTurnEnder(newMyState); // 🆕2026-12-24＝「次の対戦相手のターンの間」の予約を有効にする
       }
       await persist.commit(reduceBattle(bs, {
         type: 'BEGIN_NEXT_TURN',

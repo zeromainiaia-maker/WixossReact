@@ -7,7 +7,7 @@ import {collectRuleHandDiscardTriggers as pureCollectRuleHandDiscardTriggers} fr
 import {resolveTurnEndLrigDeckReturn} from '../turnEndLrigDeckReturn';
 import {resolveTurnEndHandReturn} from '../turnEndHandReturn';
 import {resolveTurnEndEnergyTrash} from '../turnEndEnergyTrash';
-import {applyUpPhaseToField, upPhaseRecipient} from '../upPhase';
+import {upPhasePatch, upPhaseRecipient} from '../upPhase';
 import {collectInfectedNoUpZones} from '../../../engine/effectEngine';
 import {clearEndOfTurnDelayedTriggers} from '../delayedTrigger';
 import {resolveTurnEndForOtherPlayer} from '../turnEndStepOne';
@@ -256,13 +256,11 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
     const handoverED = resolveTurnHandover(my, opState);
     // 🔴§5.6 `C-9`＝アップを受けるのは次にターンを行うプレイヤー（`doPhaseAdvance` 側と同じ規則）。
     const upOpponentED = upPhaseRecipient(handoverED.keepTurn) === 'opponent';
-    if (upOpponentED && opState.lrig_upkeep_condition) appendBattleLogs([`相手のセンタールリグはアップ条件あり（${opState.lrig_upkeep_condition}）`]);
+    const upPatchED: Partial<ReturnType<typeof upPhasePatch>> = upOpponentED ? upPhasePatch(opState, collectInfectedNoUpZones(opState, newMyState, effectsMap, battleCardMap)) : {};
+    if (upPatchED.lrig_upkeep_condition) appendBattleLogs(['相手のセンタールリグにはアップ条件がある（支払わないかぎりアップしない）']);
     const opFinalState = handoverED.consumeOpponent(clearEndOfTurnDelayedTriggers(activateNextTurnSigniZoneBlocks(activateNextTurnDeployCountLimit(clearTurnEndScopedState({
       ...clearNextTurnPlayerState(opState), // 🆕2026-10-21＝相手側の後始末は3経路共通の1本（`nextTurnPlayer.ts`）
-      field: upOpponentED
-        ? applyUpPhaseToField(opState.field, opState.lrig_upkeep_condition !== undefined,
-            collectInfectedNoUpZones(opState, newMyState, effectsMap, battleCardMap))
-        : opState.field,
+      ...upPatchED,
     }), !handoverED.keepTurn).state, !handoverED.keepTurn)));
     // 追加ターン / 相手のターンスキップ / ターンプレイヤー交代
     // ⚠ 交代しない場合は active_user_id を書かず据え置く（＝BEGIN_NEXT_TURN の activeUserId 省略）。
@@ -271,11 +269,12 @@ export async function confirmEndDiscard(c: PerformCtx, ui: EndDiscardUi): Promis
       newMyState = activateNextTurnSigniZoneBlocks(
         activateNextTurnDeployCountLimit(handoverED.consumeTurnEnder(newMyState)).state);
       // §5.6 `C-9`＝次のターンも自分＝**自分がアップフェイズを迎える**。
-      newMyState = { ...newMyState, field: applyUpPhaseToField(newMyState.field, newMyState.lrig_upkeep_condition !== undefined,
+      newMyState = { ...newMyState, ...upPhasePatch(newMyState,
         collectInfectedNoUpZones(newMyState, opFinalState, effectsMap, battleCardMap)) };
       if (handoverED.log) appendBattleLogs([handoverED.log]);
     } else {
       nextActiveUserId = (isHost ? bs.guest_id : bs.host_id) as string;
+      newMyState = handoverED.consumeTurnEnder(newMyState); // 🆕2026-12-24＝「次の対戦相手のターンの間」の予約を有効にする
     }
 
     await persist.commit(reduceBattle(bs, {

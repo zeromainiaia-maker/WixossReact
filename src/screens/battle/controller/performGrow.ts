@@ -183,6 +183,7 @@ export const performGrow = async (
       // 🆕**§5.3 `O-242`（2026-09-04）**＝「それがそのターンであなたの**最初の**グロウである場合」の判定材料。
       //   ⚠bool では足りない（グロウと同時に true になるので、後段からは常に true に見える）。
       lrig_grow_count_this_turn: (growBase.lrig_grow_count_this_turn ?? 0) + 1,
+      next_grow_cost_reduction: undefined, // 🆕2026-12-24＝「次にグロウする場合」の軽減はこのグロウで使い切る（減らせなくても＝公式FAQ）
       // 🆕**§5.3 `O-248`**＝任意コストで捨てた手札もトラッシュへ（エナ支払いと同じ行き先）。
       // 🔴**手札から抜く条件とトラッシュへ積む条件は必ず同じ式にする**（2026-09-05・実機が検出）＝
       //   旧版は抜く側だけ `growPayNums.length > 0`、積む側だけ `growPayValidExec` で見ていたので、

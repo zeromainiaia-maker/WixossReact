@@ -462,7 +462,10 @@ export function execStubPart1(
       : tgt.type === 'LRIG'
         ? lrigCandsSTO
         : fieldCandidates(state, selectFilter, ctx.cardMap, ctx.effectivePowers, undefined, undefined, kwCtxFor(state, ctx));
-    if (tgt.type === 'CENTER_LRIG_OR_SIGNI' && lrigCandsSTO.length > 0) cands = [...lrigCandsSTO, ...cands];
+    // 🆕2026-12-24＝「対戦相手の**ルリグ**かシグニ１体を対象とし」（`WX24-P1-041-E2`）はアシストルリグも候補。
+    const lrigSideSTO = tgt.includeAssistLrig
+      ? assistInclusiveLrigCandidates(tgt.owner === 'self' ? 'self' : 'opponent', undefined, ctx) : lrigCandsSTO;
+    if (tgt.type === 'CENTER_LRIG_OR_SIGNI' && lrigSideSTO.length > 0) cands = [...lrigSideSTO, ...cands];
     // 🆕**§5.3 `O-466`（2026-09-16）＝「シグニゾーンからカード1枚を対象とし」＝シグニ本体＋【アクセ】。**
     //   ⚠**実行側（`execTrash` の SIGNI 分岐の `includeAcce`）と対で入れること**＝宣言と実行で
     //     候補がズレると「選んだのに動かない」になる（このファイルの `TRASH_CARD` 分岐と同じ規約）。
@@ -2216,6 +2219,14 @@ export function execStubPart1(
       onceOnly
         ? '次にクラッシュされる対戦相手のライフクロス1枚のライフバーストは発動しない'
         : 'このターン対戦相手のライフバーストは発動しない'));
+  }
+  // 表示: STOP_DECLARED_LIFE_BURST: そのカードのライフバーストは発動しない
+  // 🆕2026-12-24（§5.3 `O-613`）＝対戦相手が使うと宣言した1枚だけを止める（このターンの他のカードは止めない）。
+  if (stub.id === 'STOP_DECLARED_LIFE_BURST') {
+    const declared = ctx.otherState.burst_declared;
+    if (!declared) return done(addLog(ctx, '止めるライフバーストがない'));
+    return done(addLog({ ...ctx, otherState: { ...ctx.otherState, burst_declared: { ...declared, stopped: true } } },
+      `${cardOf(ctx.cardMap, declared.cardNum)?.CardName ?? declared.cardNum}のライフバーストは発動しない`));
   }
   // このターンのルリグダメージ無効：ownerState に prevent_lrig_damage フラグをセット
   if (stub.id === 'PREVENT_LRIG_DAMAGE_THIS_TURN') {

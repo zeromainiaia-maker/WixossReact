@@ -1,5 +1,6 @@
 import type { BattleStateRow } from '../../types';
 import { CPU_PLAYER_ID } from './battleUtils';
+import { burstDeclareWaiting } from './burstDeclare';
 
 /**
  * CPU の自動行動ドライバの判定（§5.1 `V-247`・2026-09-17）。
@@ -18,6 +19,8 @@ export function cpuShouldAct(bs: BattleStateRow | null): boolean {
   if (!bs || bs.global_phase !== 'PLAYING') return false;
   // CPU のチェックゾーン処理（バースト確認）は effect_stack があっても行う。
   if (bs.pending_effect || (bs.effect_stack && !bs.guest_state?.field?.check)) return false;
+  // 🆕§5.3 `O-613`＝使うと宣言したバーストを止める側の処理が先（スタックの解決を待つ）。
+  if (burstDeclareWaiting(bs.guest_state, bs) || burstDeclareWaiting(bs.host_state, bs)) return false;
   // 人間がライフバースト処理中は CPU 停止。
   if (bs.host_state?.field?.check) return false;
   const cpuSt = bs.guest_state;

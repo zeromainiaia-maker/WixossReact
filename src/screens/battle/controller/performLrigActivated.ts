@@ -76,7 +76,7 @@ export const performLrigActivated = async (
     /**
      * 🆕2026-09-28＝**【起】の発生源**（省略時＝センタールリグ）。**アシストルリグの【起】**はその instance を渡す
      * （ユーザー指示「アシストルリグの【起】も整備」＝人間と CPU が同じこの関数を通る）。
-     * ⚠`down_self`（このルリグをダウン）は**センター用の支払い**＝アシストの【起】では提示ゲートが止める。
+     * `down_self`（このルリグをダウン）もこのルリグ自身をダウンする。
      */
     sourceCardNum?: string;
   },
@@ -347,7 +347,7 @@ export const performLrigActivated = async (
     //   （live 27効果。`usageLimit` を持たない効果は同一ターンに何度でも撃てていた）。
     // ⚠可否判定は下の `isLrigDownSelfUnpayable`（UI側ゲート）と対になる＝両方揃えること。
     if (effect.cost?.down_self) {
-      const downSelfPaid = payLrigDownSelfCost(paid);
+      const downSelfPaid = payLrigDownSelfCost(paid, p.sourceCardNum);
       if (!downSelfPaid) { ctx.io.setLoading(false); return; }   // 既にダウン＝払えない（UI側でも非提示）
       paid = downSelfPaid;
     }

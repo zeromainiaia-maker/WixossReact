@@ -1595,8 +1595,13 @@ export function execStubPart2(
   }
   // PREVENT_FIRST_DAMAGE_NEXT_OPP_TURN: 相手の次ターン最初のダメージを無効
   if (stub.id === 'PREVENT_FIRST_DAMAGE_NEXT_OPP_TURN') {
-    const newSPFDNOT: PlayerState = { ...ctx.ownerState, prevent_next_damage: (ctx.ownerState.prevent_next_damage ?? 0) + 1 };
-    return done(addLog({ ...ctx, ownerState: newSPFDNOT }, '次の相手ターン最初のダメージを無効'));
+    // 🆕2026-12-24＝次の相手のターンが始まるまで予約として持つ（旧＝`prevent_next_damage` に足していたので、使ったターンの終わりに消えていた）。
+    const newSPFDNOT: PlayerState = { ...ctx.ownerState, prevent_next_damage_next_opp_turn: [
+      ...(ctx.ownerState.prevent_next_damage_next_opp_turn ?? []),
+      { count: 1, ...(stub.damageSource ? { damageSource: stub.damageSource } : {}) },
+    ] };
+    return done(addLog({ ...ctx, ownerState: newSPFDNOT },
+      `次の対戦相手のターンの間、${stub.damageSource === 'lrig' ? '対戦相手のルリグによる' : ''}最初のダメージを受けない`));
   }
   // === バッチ5: アクセ・デッキ・パワー補足 ===
   // 表示: バニッシュ時、トラッシュの《アクセアイコン》を持つシグニ1枚を対象とし、効果元がアクセされていた場合だけエナゾーンに置く（除去直前状態の解決時持ち回りは未実装）

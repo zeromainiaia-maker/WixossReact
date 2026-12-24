@@ -34,7 +34,8 @@ export function applyUpPhaseToField(field: Field, keepCenterLrigDown = false, no
     //   `collectInfectedNoUpZones`）。⚠凍結とは別＝凍結の印は付けない（「凍結状態のシグニ」を参照する効果に当たらない）。
     signi_down: down.map((d, i) => d && ((frozen[i] ?? false) || (noUpZones[i] ?? false))),
     signi_frozen: [false, false, false],
-    lrig_down: ((field.lrig_down ?? false) && (field.lrig_frozen ?? false)) || keepCenterLrigDown,
+    // 🔴2026-12-24＝アップ条件（`keepCenterLrigDown`）は「アップしない」だけ＝もともとアップ状態のルリグをダウンさせない。
+    lrig_down: (field.lrig_down ?? false) && ((field.lrig_frozen ?? false) || keepCenterLrigDown),
     lrig_frozen: false,
     assist_lrig_l_down: (field.assist_lrig_l_down ?? false) && (field.assist_lrig_l_frozen ?? false),
     assist_lrig_r_down: (field.assist_lrig_r_down ?? false) && (field.assist_lrig_r_frozen ?? false),
@@ -43,6 +44,22 @@ export function applyUpPhaseToField(field: Field, keepCenterLrigDown = false, no
     // 🆕§5.3 `O-538`＝チアゾーンのシグニもアップする（「あなたの全てのシグニ」）。凍結中はアップせず、凍結を解く（段階5）。
     ...(field.cheer ? { cheer_down: (field.cheer_down ?? false) && (field.cheer_frozen ?? false) } : {}),
     cheer_frozen: false,
+  };
+}
+
+/**
+ * 🆕2026-12-24＝**アップフェイズを迎える側の書き込み**（盤面＋センタールリグのアップ条件）。
+ * アップ条件（`lrig_upkeep_condition`＝「支払わないかぎりアップしない」）は、**支払えばアップする**ときだけ残す＝
+ * センタールリグがもともとアップ状態なら支払う意味が無く、凍結中なら支払ってもアップしない。その場合はここで消す。
+ * （旧＝アップ状態のルリグをダウンさせ、凍結中でも支払えばアップしていた。強制ターン終了では条件を無視してアップしていた。）
+ */
+export function upPhasePatch(
+  state: PlayerState, noUpZones: readonly boolean[] = [],
+): Pick<PlayerState, 'field' | 'lrig_upkeep_condition'> {
+  const pending = state.lrig_upkeep_condition !== undefined && !!state.field.lrig_down && !state.field.lrig_frozen;
+  return {
+    field: applyUpPhaseToField(state.field, pending, noUpZones),
+    lrig_upkeep_condition: pending ? state.lrig_upkeep_condition : undefined,
   };
 }
 

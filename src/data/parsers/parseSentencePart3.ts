@@ -633,7 +633,8 @@ export function parseSentencePart3(t: string): EffectAction | null {
 
   // ---- 次の対戦相手のターン、最初のダメージを受けない ----
   if (t.match(/最初にダメージを受ける場合.*代わりにダメージを受けない/)) {
-    return { type: 'STUB', id: 'PREVENT_FIRST_DAMAGE_NEXT_OPP_TURN' } as StubAction;
+    return { type: 'STUB', id: 'PREVENT_FIRST_DAMAGE_NEXT_OPP_TURN',
+      ...(/対戦相手のルリグによって最初にダメージを受ける場合/.test(t) ? { damageSource: 'lrig' } : {}) } as StubAction;
   }
 
   // ---- 対戦相手のシグニゾーンを消す ----

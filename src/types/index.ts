@@ -829,6 +829,11 @@ export interface PlayerState {
     millAtTurnEndPerPrevented?: number;
     sourceCardNum?: string;
   }>;
+  /**
+   * 🆕2026-12-24＝「次の対戦相手のターンの間、最初にダメージを受ける場合、代わりに受けない」の予約（`WXDi-P07-002`④・`WXDi-P09-008-E2`）。
+   * **相手のターンに移るとき**（`resolveTurnHandover`）に `prevent_next_damage_reservations` へ移り、そのターンの終わりに消える。
+   */
+  prevent_next_damage_next_opp_turn?: { count: number; damageSource?: 'lrig' | 'signi' }[];
   // 次のダメージを「代わりに自デッキ上N枚トラッシュ」で置き換えるキュー（REPLACE_NEXT_DAMAGE_WITH_MILL 効果。
   // 各要素=ミル枚数。デッキが枚数未満のエントリは置き換え不可＝原文注記どおりダメージ通過。ターン境界でリセット）
   /**
@@ -1052,6 +1057,8 @@ export interface PlayerState {
    * ⚠**アシストグロウ専用**（センターグロウは読まない＝原文どおり）。
    */
   next_assist_grow_mods?: { ignoreLrigType?: boolean; reduction?: { color: string; count: number }[] };
+  /** 🆕2026-12-24＝「このターン、次にルリグをグロウする場合、コストは〜減る」（`WXDi-P09-001`）。次のグロウ1回（センター／アシスト）で消す。 */
+  next_grow_cost_reduction?: { color: string; count: number }[];
   // このターンまたは次のターン、グロウできない
   no_grow?: boolean;
   /**
@@ -1095,6 +1102,13 @@ export interface PlayerState {
    * 判定＝`lifeBurstSuppressedByTurnFlag`（クラッシュ元＝`crash_source_card_num`）／消費＝`performLifeBurstResponse`（一致したときだけ）。
    */
   suppress_life_burst_once_source?: string;
+  /**
+   * 🆕2026-12-24（§5.3 `O-613`）＝**ライフバーストを使うと宣言した1枚**（クラッシュされた側に立つ）。止める側の【自】／支払いを
+   * 解決している間だけ残り、`stopped` ならそのカードのライフバーストは発動しない。読む側＝`burstDeclare.ts`。
+   */
+  burst_declared?: { cardNum: string; stopped?: boolean };
+  /** 同上＝クラッシュした側が「使うと選ばれたら払って止める」と言えるカード（`LIFE_CRASH.burstStopCost`）。 */
+  burst_stop_offers?: { cardNum: string; costColors: string[]; sourceCardNum?: string }[];
   /**
    * 🆕§5.3 `O-555`(l)（2026-12-01）＝「このターン、**次に**このルリグがアタックしたとき、そのアタックは対戦相手の効果によって無効にならず」
    * （`WX26-P1-022-E2`）の「そのアタック」。アタック宣言時に `lrig_attack_negate_immune_this_turn` をこちらへ移し、次の宣言で上書きする。
@@ -2144,6 +2158,8 @@ export interface PlayerState {
    *   **必ず同じ行に並べて書く**（別々に書くと片方だけがターンを跨ぐ）。golden がこの並びを機械で強制する。
    */
   turn_pieces_used_names?: string[];
+  /** 🆕2026-12-24（§5.3 `O-614`）＝**このゲームの間に使用した**ピース・リレーピースのカード番号（「このゲームの間にあなたが〜を使用している」）。消さない。 */
+  game_pieces_used_nums?: string[];
   // v0.278: WX25-P2-001 GAIN_ABILITY_THIS_GAME で付与されるゲーム全体フラグ
   // 【ルリグバリア】【シグニバリア】は field.free_zone にトークンカードとして設置する
   // （旧 lrig_barrier / signi_barrier 数値カウンタは廃止。execUtils の barrier ヘルパー参照）

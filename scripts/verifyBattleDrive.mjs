@@ -69107,6 +69107,151 @@ scenarios.mayuEncounterAlreadyGrown = {
   },
 };
 
+// ── 2026-12-24（ディーバのピースの照合）＝アップ条件・すべてのルリグへの付与・使うと決めたバーストを止める・次のグロウの軽減・次の相手ターンの無効 ──
+const DIVA1224_LRIGS = { 'field.lrig': ['WD01-002#1'], 'field.assist_lrig_l': ['WXDi-D01-006#1'], 'field.assist_lrig_r': ['WXDi-D01-007#1'],
+  'field.lrig_down': false, 'field.assist_lrig_l_down': false, 'field.assist_lrig_r_down': false, 'field.signi': [null, null, null], 'field.check': null, trash: [], actions_done: [] };
+scenarios.upkeepPickPayment = {
+  title: 'アップ条件《無》×1＝支払うエナをプレイヤーが選べる（旧＝末尾を自動で払っていた）',
+  spec: {
+    hostSet: { ...DIVA1224_LRIGS, 'field.lrig_down': true, lrig_upkeep_condition: 'discard_or_colorless1', hand: ['WD01-014#1', 'WD01-014#2'], energy: ['WD01-013#e1', 'WD02-013#e2'] },
+    guestSet: { 'field.signi': [null, null, null] },
+    top: { active: 'host', turn_phase: 'UP', turn_count: 3 },
+  },
+  async drive(page, H) {
+    let picked = false;
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(700);
+      let did = null;
+      if (await H.clickTestId('upkeep-pick-0')) { did = 'pick-0'; await page.waitForTimeout(250); picked = !!(await H.clickTestId('upkeep-submit')); }
+      if (!did && await H.clickTestId('upkeep-energy')) did = 'upkeep-energy';
+      if (!did) did = await H.clickTextOrBtn(['ドローフェイズへ']);
+      const h = (await H.queryState())?.host;
+      H.log(`  upkeep[${i}] -> ${did ?? 'なし'} | lrigDown=${h?.lrigDown} energy=${JSON.stringify(h?.energyCards)} trash=${JSON.stringify(h?.trashCards)}`);
+      if (picked && h?.lrigDown === false) {
+        const pass = JSON.stringify(h.energyCards) === JSON.stringify(['WD02-013#e2']) && (h.trashCards ?? []).includes('WD01-013#e1');
+        return { pass, detail: `アップした・残りエナ ${JSON.stringify(h.energyCards)}・トラッシュ ${JSON.stringify(h.trashCards)}` };
+      }
+    }
+    return { pass: false, detail: `支払いが終わらない（picked=${picked}）` };
+  },
+};
+scenarios.allLrigsGrantedDown = {
+  title: 'WXDi-P15-004＝アシストルリグも【起】《ダウン》を得て、自分だけがダウンする',
+  spec: {
+    hostSet: { ...DIVA1224_LRIGS, hand: [], energy: [], deck: ['WD01-014#1', 'WD01-014#2', 'WD01-014#3'] },
+    guestSet: { 'field.signi': [['WD02-013#g1'], null, null] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 3, effectStack: o190EffectStack('WXDi-P15-004', 'WXDi-P15-004#1', 'WXDi-P15-004-E1') },
+  },
+  async drive(page, H) {
+    let opened = false, fired = false;
+    for (let i = 0; i < 26; i++) {
+      await page.waitForTimeout(800);
+      await page.screenshot({ path: `${SHOT}/allLrigsGrantedDown-${i}.png` });
+      let did = null;
+      const st0 = await H.queryState();
+      if (!opened && !(st0?.stackLen > 0) && !st0?.pendingEffect) {
+        const img = page.getByAltText('タウィル＝ハウリング').first();
+        if (await img.count()) { await img.click({ force: true }).catch(() => {}); await page.waitForTimeout(500); }
+        const b = page.getByRole('button', { name: /^【起】/ }).first();
+        if (await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); opened = true; did = '【起】'; }
+      }
+      if (!did && opened && !fired) { did = await H.clickBtn('発動', { exact: true }); if (did) fired = true; }
+      if (!did) did = await H.stdStep(['発動順序を確定', '確定', '決定', 'OK']);
+      const st = await H.queryState();
+      H.log(`  allLrigs[${i}] -> ${did ?? 'なし'} | lrigDown=${st?.host?.lrigDown} assistDown=${JSON.stringify(st?.host?.assistDown)} guest=${JSON.stringify(st?.guest?.fieldSigni?.[0])}`);
+      if (fired && st?.host?.assistDown?.[0] && !(st.stackLen > 0) && !st.pendingEffect) {
+        return { pass: st.host.lrigDown === false && st.host.assistDown[1] === false && !(st.guest.fieldSigni?.[0]?.length),
+          detail: `センター=${st.host.lrigDown} アシスト=${JSON.stringify(st.host.assistDown)} 相手の赤のシグニ=${JSON.stringify(st.guest.fieldSigni?.[0])}` };
+      }
+    }
+    return { pass: false, detail: `【起】を使えない（opened=${opened} fired=${fired}）` };
+  },
+};
+const BURST_STOP = 'WXDi-P12-047';
+const burstStopSpec = (side) => {
+  const base = { ...DIVA1224_LRIGS, hand: [], energy: [], deck: ['WD01-014#d1', 'WD01-014#d2', 'WD01-014#d3', 'WD01-014#d4'] };
+  const crashed = { ...base, 'field.check': `${BURST_STOP}#9`, burst_stop_offers: [{ cardNum: `${BURST_STOP}#9`, costColors: ['無', '無'], sourceCardNum: 'WD01-002#1' }],
+    pending_crashed_cards: [], pending_crash_source_card_nums: [], pending_crash_causes: [] };
+  const crasher = { ...base, energy: ['WD01-013#e1', 'WD02-013#e2'] };
+  return { hostSet: side === 'host' ? crashed : crasher, guestSet: side === 'host' ? crasher : crashed, top: { active: side === 'host' ? 'guest' : 'host', turn_phase: 'ATTACK_LRIG', turn_count: 3 } };
+};
+for (const pay of [true, false]) scenarios[pay ? 'burstStopPaid' : 'burstStopDeclined'] = {
+  title: `WXDi-D09-H11＝CPU が使うと決めた後に《無》《無》を${pay ? '払う＝発動しない' : '払わない＝発動する（2枚引く）'}`,
+  spec: burstStopSpec('guest'),
+  async drive(page, H) {
+    let asked = false;
+    for (let i = 0; i < 24; i++) {
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: `${SHOT}/burstStop-${pay}-${i}.png` });
+      let did = null;
+      const btn = page.getByTestId('optcost-pay').first();
+      if (await btn.count() && await btn.isVisible().catch(() => false)) {
+        asked = true;
+        if (pay) { await H.clickTestId('optcost-energy-0'); await H.clickTestId('optcost-energy-1'); await page.waitForTimeout(250); await btn.click().catch(() => {}); did = '支払う'; }
+        else did = await H.clickTextOrBtn(['支払わない', 'スキップ', '使わない']);
+      }
+      const st = await H.queryState();
+      H.log(`  burstStop[${i}] -> ${did ?? 'なし'} | asked=${asked} check=${st?.guest?.fieldCheck} hand=${st?.guest?.hand} gEna=${st?.guest?.energy} hEna=${st?.host?.energy} stack=${st?.stackLen} pend=${st?.pendingEffect}`);
+      if (asked && st?.guest?.fieldCheck == null && !(st.stackLen > 0) && !st.pendingEffect) {
+        return { pass: pay ? st.guest.hand === 0 && st.guest.energy === 1 && st.host.energy === 0 : st.guest.hand === 2 && st.host.energy === 2,
+          detail: `相手の手札${st.guest.hand}・エナ${st.guest.energy}／自分のエナ${st.host.energy}` };
+      }
+    }
+    return { pass: false, detail: `収束しない（asked=${asked}）` };
+  },
+};
+scenarios.burstStopByCpu = {
+  title: '人間がライフバーストを使うと決めた後、CPU が支払うかを決めて処理が最後まで進む',
+  spec: burstStopSpec('host'),
+  async drive(page, H) {
+    let used = 0;
+    for (let i = 0; i < 24; i++) {
+      await page.waitForTimeout(700);
+      const did = await H.clickBtn('ライフバースト発動', { exact: true });
+      if (did) used++;
+      const other = did ?? await H.stdStep(['エナに送る', '確定', '決定', 'OK']);
+      const st = await H.queryState();
+      H.log(`  burstCpu[${i}] -> ${other ?? 'なし'} | used=${used} check=${st?.host?.fieldCheck} hand=${st?.host?.hand} hEna=${st?.host?.energy} gEna=${st?.guest?.energy}`);
+      if (used && st?.host?.fieldCheck == null && !(st.stackLen > 0) && !st.pendingEffect) {
+        const paid = st.guest.energy === 0;
+        return { pass: paid ? st.host.hand === 0 : st.host.hand === 2, detail: `CPU は${paid ? '支払った' : '支払わなかった'}・自分の手札${st.host.hand}` };
+      }
+    }
+    return { pass: false, detail: '収束しない' };
+  },
+};
+scenarios.nextGrowReduction = {
+  title: 'WXDi-P09-001＝軽減でエナ0のままグロウでき、1回で使い切る',
+  spec: {
+    hostSet: { ...DIVA1224_LRIGS, 'field.lrig': ['WD01-003#1'], lrig_deck: ['WD01-002#5', 'WD01-001#5'], hand: [], energy: [], next_grow_cost_reduction: [{ color: '白', count: 2 }] },
+    guestSet: { 'field.signi': [null, null, null] },
+    top: { active: 'host', turn_phase: 'GROW', turn_count: 3 },
+  },
+  async drive(page, H) {
+    await H.openGrow(/弦月の巫女/);
+    for (let i = 0; i < 12; i++) {
+      await page.waitForTimeout(700);
+      const h = (await H.queryState())?.host;
+      if (h?.lrigTop === 'WD01-002#5') return { pass: (h.nextGrowReduction ?? null) === null, detail: `グロウした・残りの軽減=${JSON.stringify(h.nextGrowReduction ?? null)}` };
+      const did = await H.clickBtn('グロウ', { exact: true }) || await H.stdStep(['グロウする', '確定', '決定', 'OK']);
+      H.log(`  growRed[${i}] -> ${did ?? 'なし'} | top=${h?.lrigTop}`);
+    }
+    return { pass: false, detail: 'グロウできない' };
+  },
+};
+scenarios.nextOppTurnShield = {
+  title: 'WXDi-P09-008-E2＝予約が自分のターン終了を越え、相手のターンに有効になる',
+  spec: {
+    hostSet: { ...DIVA1224_LRIGS, hand: [], energy: [], prevent_next_damage_next_opp_turn: [{ count: 1 }] },
+    guestSet: { 'field.signi': [null, null, null], hand: [], energy: [] },
+    top: { active: 'host', turn_phase: 'END', turn_count: 3 },
+  },
+  async drive(page, H) {
+    const st = await v30bAdvanceOneTurn(page, H, 3, 'shield');
+    return { pass: JSON.stringify(st?.host?.damageReservations ?? null) === JSON.stringify([{ count: 1 }]), detail: `相手のターンの予約=${JSON.stringify(st?.host?.damageReservations ?? null)}` };
+  },
+};
+
 // 🆕2026-12-24＝CPU 側も抑制を読む（旧＝抑制中でも CPU はライフバーストを発動し、1枚引いていた）。1枚目＝抑制・2枚目＝発動が1ビットの対照。
 scenarios.cpuBurstSuppressed = {
   title: "CPU のライフバースト: 'once' は1枚目だけ止まり、2枚目は発動する",
@@ -74105,6 +74250,7 @@ try {
         // 使用時に消費されたかを決定論的に見る計器。
         nextArtsCostReduction: (s.next_arts_cost_reduction ?? []).map(r => `${r.color}x${r.count}`),
         assistDown: [s.field?.assist_lrig_l_down ?? false, s.field?.assist_lrig_r_down ?? false],
+        nextGrowReduction: s.next_grow_cost_reduction ?? null, damageReservations: s.prevent_next_damage_reservations ?? null,
         // 🆕V-102①（2026-08-31）＝`SELF_CRASH_TO_TRASH_AND_REFILL` の**残り回数**。
         //   置換は回数制なので、「2回目に乗らない」ことを盤面差分だけで言うと
         //   「そもそも1回目も乗っていない」と区別が付かない＝**カウンタ自体**を観測点にする。

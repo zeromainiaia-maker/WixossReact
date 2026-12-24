@@ -6,7 +6,7 @@ import { advancePreventDamageWindows } from './battleUtils';
 import { normalizeFieldGrants, optionalFieldGrants } from '../../utils/fieldGrants';
 import { activateNextTurnDeployCountLimit } from './deployCountLimit';
 import { activateNextTurnSigniZoneBlocks } from './signiZoneBlock';
-import { applyUpPhaseToField } from './upPhase';
+import { upPhasePatch } from './upPhase';
 import { collectInfectedNoUpZones } from '../../engine/effectEngine';
 import { resolveTurnHandover } from './turnHandover';
 import { resolvePendingExiles } from '../../engine/execUtils';
@@ -545,6 +545,7 @@ export function clearEndingPlayerTurnState(state: PlayerState): PlayerState {
     banish_redirect_power0_target_nums: undefined,
     banish_redirect_by_source_nums: undefined,
     next_assist_grow_mods: undefined,
+    next_grow_cost_reduction: undefined,
     banish_redirect_by_source_effect_nums: undefined,
     banish_redirect_once_source_nums: undefined,
     banish_redirect_to_hand: undefined,
@@ -747,7 +748,6 @@ export function applyForcedTurnEnd(
   //   「追加ターンを得た状態で『このターンを終了する』を受ける」と**追加ターンが消えて相手のターンになる**。
   //   ⚠交代判定は通常のターン終了3経路と**同じ `resolveTurnHandover` 1本**（軸を足すならあちらへ）。
   const handover = resolveTurnHandover(activeState, nextState);
-  const enderBase = handover.consumeTurnEnder(activeState);
   const oppBase = handover.consumeOpponent(nextState);
   /** ターンを終える側の一時状態をクリア。 */
   // 🆕2026-10-21＝通常のターン終了と同じく**ターン終了時の除外を処理してから**「このターン」の一覧（`clearEndingPlayerTurnState`）も消す
@@ -763,17 +763,18 @@ export function applyForcedTurnEnd(
       // 出自マーカー本体はUP開始時の funnel でクリア
       signi_played_from_trash: undefined, signi_played_from_deck: undefined, signi_placed_by_source: undefined,
       signi_deploy_count_limit: undefined, // 配置数制限（相手にかけられた分）を自分のターン開始時にリセット
-      field: applyUpPhaseToField(state.field, false,
+      ...upPhasePatch(state,
         materials ? collectInfectedNoUpZones(state, other, materials.effectsMap, materials.cardMap) : []),
     })).state);
   // 通常＝交代する（アップを受けるのは相手）。
   if (!handover.keepTurn) {
-    return { activeAfter: endTurnClear(enderBase), nextAfter: startTurn(oppBase, activeState), keepTurn: false };
+    // ⚠「このターン」を消してから予約を有効にする（逆だと、次の相手ターンのダメージ無効が消える）。
+    return { activeAfter: handover.consumeTurnEnder(endTurnClear(activeState)), nextAfter: startTurn(oppBase, activeState), keepTurn: false };
   }
   // 追加ターン／相手のターンスキップ＝**ターンを終えた側がもう一度ターンを行う**＝アップもその側が受ける
   //   （規則は `upPhase.ts` の `upPhaseRecipient` と同じ読み）。
   return {
-    activeAfter: startTurn(endTurnClear(enderBase), nextState),
+    activeAfter: startTurn(handover.consumeTurnEnder(endTurnClear(activeState)), nextState),
     nextAfter: clearTurnEndScopedState(oppBase),
     keepTurn: true,
     ...(handover.log ? { log: handover.log } : {}),

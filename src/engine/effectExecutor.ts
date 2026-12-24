@@ -3136,6 +3136,12 @@ function execSendToEnergy(a: SendToEnergyAction, ctx: ExecCtx): ExecResult {
       candidateLevels,
     });
   }
+  // 🔴2026-12-24＝「レベルの合計がN以下になるように好きな数」（`WXK11-040-E1`）は選ばせる。
+  //   旧＝選ばせず、合計の上限も見ずに相手のシグニを全部エナへ送っていた。
+  if (tgt.count === 'ALL' && tgt.upToCount) {
+    if (cands.length === 0) return done({ ...ctx, lastProcessedCards: [] });
+    return selectOrInteract(cands, cands.length, true, scope, a, undefined, ctx, false, { selectionConstraint: tgt.selectionConstraint });
+  }
   if (tgt.count === 'ALL') {
     // §6.4 離場置換の対話化（続き430）＝適用前に被害側へまとめて問い、決定を刻んでから**同じ action を再入**する
     //   （count:'ALL' 経路は候補が盤面から再導出されるので、適用前に戻っても選び直しにはならない）。
@@ -4188,7 +4194,7 @@ function execEnergyCharge(a: EnergyChargeAction, ctx: ExecCtx): ExecResult {
 
   const count = tgt.count === 'ALL' ? cands.length : resolveCountRef(tgt.count, ctx, tgt.countFromZone)
     + (tgt.addLastProcessedCount ? (ctx.lastProcessedCards?.length ?? 0) : 0);
-  if (tgt.count === 'ALL') return done(applyCharge(cands, ctx));
+  if (tgt.count === 'ALL' && !tgt.upToCount) return done(applyCharge(cands, ctx));
   // selectionConstraint（「それぞれ名前の異なる」等）を pending へ伝搬（5c検証是正・WX20-002）
   // §5.3 `O-365`＝「対戦相手は自分のトラッシュから〜をエナゾーンに置く」は**相手が選ぶ**。
   // ⚠既定は false のまま＝`opponentSelects` を立てた効果だけが相手側の UI へ回る（既存効果は不変）。
@@ -4455,6 +4461,8 @@ function execLifeCrash(a: LifeCrashAction, ctx: ExecCtx): ExecResult {
       field: { ...state.field, check: checkBusy ? state.field.check : checkCard },
       pending_crashed_cards: pending.length > 0 ? [...(state.pending_crashed_cards ?? []), ...pending] : state.pending_crashed_cards,
       crash_source_card_num: checkCard ? ctx.sourceCardNum : state.crash_source_card_num,
+      ...(a.burstStopCost?.length && crashed.length > 0 ? { burst_stop_offers: [...(state.burst_stop_offers ?? []),
+        ...crashed.map(cardNum => ({ cardNum, costColors: a.burstStopCost!, ...(ctx.sourceCardNum ? { sourceCardNum: ctx.sourceCardNum } : {}) }))] } : {}),
       pending_crash_source_card_nums: pending.length > 0
         ? [...(state.pending_crash_source_card_nums ?? []), ...pending.map(() => ctx.sourceCardNum ?? null)]
         : state.pending_crash_source_card_nums,
@@ -5529,7 +5537,8 @@ function execTransferToHand(a: TransferToHandAction, ctx: ExecCtx): ExecResult {
   }
 
   const count = src.count === 'ALL' ? cands.length : resolveCountRef(src.count, ctx, src.countFromZone);
-  if (src.count === 'ALL') return done(applyTransfer(cands, ctx));
+  // 🔴2026-12-24＝`upToCount`（好きな枚数）は選ばせる（`WX25-P1-026-E2`・`SPDi44-04-E2`）。
+  if (src.count === 'ALL' && !src.upToCount) return done(applyTransfer(cands, ctx));
   // thisCardOnly: 「このカードを手札に加える」は選択不要 → 即適用（候補なしはスキップ）
   if (src.type === 'TRASH_CARD' && src.filter?.thisCardOnly) {
     return cands.length > 0 ? done(applyTransfer(cands, ctx)) : done(ctx);
@@ -5994,8 +6003,16 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
   if (a.targetsTriggerSource && src.type === 'TRASH_CARD') {
     return cands.length > 0 ? done(applyToField(cands, ctx)) : done({ ...ctx, lastProcessedCards: [] });
   }
-  const count = src.count === 'ALL' ? cands.length : resolveCountRef(src.count, ctx, src.countFromZone);
-  if (src.count === 'ALL') return done(applyToField(cands, ctx));
+  // 選べる上限は空きゾーンの数（ライズはシグニの上にも出せるので3）。
+  const placeableMax = cands.some(n => (riseRequirementOfCard(n, ctx.cardMap) ?? 'none') !== 'none') ? 3
+    : state.field.signi.filter(z => !z || z.length === 0).length;
+  if (src.count === 'ALL' && src.upToCount && cands.length > 0 && placeableMax === 0) {
+    return done({ ...addLog(ctx, '空きシグニゾーンがないため場に出せない'), lastProcessedCards: [] });
+  }
+  const count = src.count === 'ALL' ? (src.upToCount ? Math.min(cands.length, placeableMax) : cands.length)
+    : resolveCountRef(src.count, ctx, src.countFromZone);
+  // 🔴2026-12-24＝「好きな枚数場に出す」（`upToCount`）は選ばせる（`WX20-Re20`②・`WXDi-P10-004`①）。旧＝選ばせずに全部出していた。
+  if (src.count === 'ALL' && !src.upToCount) return done(applyToField(cands, ctx));
   // a.optional:「場に出してもよい」→ 出す/出さないを選択可能にする（src.upToCount と同様に任意化）
   // 🆕§5.3 `O-309`②＝「対戦相手は手札からシグニ１枚を場に出してもよい」は**相手が自分の手札から選ぶ**（`opponentSelects`）。
   // 🆕§5.3 `O-365`（2026-09-14）＝**トラッシュ発も同じ**＝「各プレイヤーは自分のトラッシュからシグニを３枚まで
@@ -6291,13 +6308,15 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
     const sidesDN: Owner[] = a.target.owner === 'any' ? ['self', 'opponent'] : [a.target.owner as Owner];
     const cands = sidesDN.flatMap(tgtOwner => {
     const state = ownerState(tgtOwner, ctx);
-    let lrigTop = state.field.lrig.at(-1);
+    // 🆕2026-12-24＝原文「対戦相手の**ルリグ**かシグニ」（`includeAssistLrig`）はアシストルリグも候補。
+    let lrigTops = (a.target.includeAssistLrig ? lrigZoneTops(state.field) : [state.field.lrig.at(-1)])
+      .filter((n): n is string => !!n);
     let signis = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers,
       ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
 
     const immune = tgtOwner === 'opponent' ? ctx.otherEffectImmuneNums : ctx.ownEffectImmuneNums;
     if (immune?.size) {
-      if (lrigTop && immune.has(lrigTop)) lrigTop = undefined;
+      lrigTops = lrigTops.filter(n => !immune.has(n));
       signis = signis.filter(n => !immune.has(n));
     }
     if (tgtOwner === 'opponent' && !ctx.openTargeting) {
@@ -6311,7 +6330,7 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
       }
       signis = signis.filter(n => !protectedNums.has(n));
     }
-    return [...(lrigTop ? [lrigTop] : []), ...signis];
+    return [...lrigTops, ...signis];
     });
     if (cands.length === 0) return done(ctx);
     // ⚠**枚数は `resolveCountRef`**（同関数の主経路と揃える）＝`resolveNum` は `{$ref}` を問答無用で 0 にするので
@@ -6542,7 +6561,14 @@ function execDown(a: DownAction, ctx: ExecCtx): ExecResult {
     return selectOrInteract(cands, 1, true, scope, a, undefined, ctx, false,
       { selectionConstraint: a.target.selectionConstraint });
   }
-  if (a.target.count === 'ALL') return done({ ...applyDown(cands, ctx), lastProcessedCards: cands });
+  if (a.target.count === 'ALL') {
+    // 🔴2026-12-24＝「好きな数ダウンする」（`upToCount`・`WX24-P3-048-E1`）は選ばせる。旧＝選ばせずに全部ダウンしていた。
+    if (a.target.upToCount && cands.length > 0) {
+      return selectOrInteract(cands, cands.length, true, scope, a, undefined, ctx, false,
+        { selectionConstraint: a.target.selectionConstraint });
+    }
+    return done({ ...applyDown(cands, ctx), lastProcessedCards: cands });
+  }
   if (downThisCardRestrict !== null) {
     return done({ ...applyDown(cands, ctx), lastProcessedCards: cands });
   }
@@ -11738,8 +11764,8 @@ function execNegateAttack(a: import('../types/effects').NegateAttackAction, ctx:
     if (atkLrigC && !cands.includes(atkLrigC)) cands = [atkLrigC, ...cands];
   } else if (a.target.type === 'LRIG') {
     // 「対戦相手のセンタールリグがアタックしたとき、そのアタックを無効にする」（WXK10-012②）＝ルリグ単独対象。
-    const lrigTop = state.field.lrig.at(-1);
-    cands = lrigTop ? [lrigTop] : [];
+    // 🆕2026-12-24＝「対戦相手の**ルリグ**１体を対象とし」（`includeAssistLrig`・`WXDi-P05-003`①）はアシストルリグも候補。
+    cands = (a.target.includeAssistLrig ? lrigZoneTops(state.field) : [state.field.lrig.at(-1)]).filter((n): n is string => !!n);
   } else {
     cands = fieldCandidates(state, a.target.filter, ctx.cardMap, ctx.effectivePowers, ctx.allColorSigniNums, ctx.fieldSigniExtraColors, kwCtxFor(state, ctx));
   }
@@ -13551,6 +13577,20 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       const ga = action as GrantLrigAbilityAction;
       if (ga.abilities && ga.abilities.length > 0) {
         const untilOppTurn = ga.duration === 'UNTIL_OPP_TURN_END';
+        // 🆕2026-12-24＝「すべてのルリグは〜を得る」＝センターと左右のアシストへ1体ずつ（カード単位の `granted_effects`）。
+        //   ⚠効果の番号をルリグごとに分ける＝同じ番号のままだと《ターン１回》をルリグどうしで共有してしまう。
+        if (ga.allLrigs && ga.targetOwner !== 'opponent') {
+          const keyAL = untilOppTurn ? 'granted_effects_until_opp_turn' : 'granted_effects';
+          const grantedAL = { ...(ctx.ownerState[keyAL] ?? {}) };
+          const topsAL = lrigZoneTops(ctx.ownerState.field);
+          topsAL.forEach((n, i) => {
+            if (!n) return;
+            const abilitiesAL = ga.abilities.map(ab => ({ ...ab, effectId: `${ab.effectId}-${'CLR'[i]}` }));
+            grantedAL[n] = [...(grantedAL[n] ?? []), ...abilitiesAL];
+          });
+          return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, [keyAL]: grantedAL } },
+            `あなたのすべてのルリグの付与能力: ${ga.rawText ?? `能力を${ga.abilities.length}つ得る`}`));
+        }
         const storeKey = untilOppTurn ? 'lrig_granted_auto_effects_until_opp_turn' : 'lrig_granted_auto_effects';
         const targetsOpponent = ga.targetOwner === 'opponent';
         const targetState = targetsOpponent ? ctx.otherState : ctx.ownerState;
@@ -13671,6 +13711,12 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
     //   `collectGrowCostReductions` が毎回計算する（state に焼くと二重に効く）。
     case 'GROW_COST_REDUCTION': {
       const gcrAct = action as import('../types/effects').GrowCostReductionAction;
+      if (gcrAct.nextGrowOnly) {
+        const reductionNG = (gcrAct.reduction ?? []).map(r => ({ color: r.color, count: r.count }));
+        return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState,
+          next_grow_cost_reduction: [...(ctx.ownerState.next_grow_cost_reduction ?? []), ...reductionNG] } },
+        `このターン、次のグロウのコスト${reductionNG.map(r => `《${r.color}×${r.count}》`).join('')}減`));
+      }
       if (!gcrAct.nextAssistGrowOnly) {
         return done(addLog(ctx, 'グロウコスト軽減（【常】宣言・判定は collectGrowCostReductions）'));
       }
@@ -17269,6 +17315,15 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
         if (downS.field.lrig_down) return done(ctx);
         return done(addLog(setOwnerState(downOwner,
           { ...downS, field: { ...downS.field, lrig_down: true } }, ctx),
+        `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をダウン`));
+      }
+      // 🆕2026-12-24＝アシストルリグ（「対戦相手のルリグかシグニ」）。
+      const assistKeyDA = downS.field.assist_lrig_l?.at(-1) === cardNum ? 'assist_lrig_l_down'
+        : downS.field.assist_lrig_r?.at(-1) === cardNum ? 'assist_lrig_r_down' : null;
+      if (assistKeyDA) {
+        if (downS.field[assistKeyDA]) return done(ctx);
+        return done(addLog(setOwnerState(downOwner,
+          { ...downS, field: { ...downS.field, [assistKeyDA]: true } }, ctx),
         `${cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum}をダウン`));
       }
       // 🆕§5.3 `O-538` 段階5＝チアゾーンのシグニもダウンできる（`withSigniDown`）。

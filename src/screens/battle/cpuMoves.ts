@@ -945,6 +945,8 @@ function payCpuSelfCostSim(
   underTrashKeys?: Set<string>,
   /** 🆕§5.7 `S-31` ② 第4段＝ルリグデッキから徴収するアーツ（本番と同じ選択）。 */
   trashArtsNums?: string[],
+  /** 🆕2026-12-24＝発生源のルリグの個体（アシストルリグの【起】《ダウン》はそのアシストをダウンする）。 */
+  lrigSource?: string,
 ): PlayerState | null {
   if (!cost) return s;
   for (const k of Object.keys(cost)) {
@@ -1061,7 +1063,7 @@ function payCpuSelfCostSim(
   }
   if (cost.down_self) {
     if (zoneIndex === null) {
-      const paid = payLrigDownSelfCost(out);
+      const paid = payLrigDownSelfCost(out, lrigSource);
       if (!paid) return null;
       out = paid;
     } else if (zoneIndex === CHEER_ZONE) {
@@ -1253,6 +1255,7 @@ export function simAssistGrow(
     coins: coins.coins ?? 0,
     coins_gained_this_game: coins.coins_gained_this_game,
     next_assist_grow_mods: undefined,
+    next_grow_cost_reduction: undefined,
     cpu_used_card_nums_this_turn: [...(paid.cpu_used_card_nums_this_turn ?? []), move.card.CardNum],
   };
   let opp = opponent;
@@ -1324,6 +1327,7 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
         cpu: {
           ...paid,
           actions_done: [...(paid.actions_done ?? []), 'GROW'],
+          next_grow_cost_reduction: undefined,
           field: { ...paid.field, lrig: [...paid.field.lrig, inst] },
           lrig_deck: paid.lrig_deck.filter(id => id !== inst),
         },
@@ -1365,7 +1369,7 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
       const src = move.choice.sourceCardNum ?? actor.field.lrig.at(-1);
       if (!src) return null;
       // 🆕§5.7 `S-21`＝ルリグの【起】は `zoneIndex: null`（`down_self` は**ルリグ自身**をダウン）。
-      const selfPaid = payCpuSelfCostSim(move.choice.effect.cost, actor, null, ctx.cardMap, getCardNum(src), move.choice.handDiscardIndices, move.choice.energyTrashIndices, move.choice.fieldBanishZones, undefined, move.choice.trashArtsNums);
+      const selfPaid = payCpuSelfCostSim(move.choice.effect.cost, actor, null, ctx.cardMap, getCardNum(src), move.choice.handDiscardIndices, move.choice.energyTrashIndices, move.choice.fieldBanishZones, undefined, move.choice.trashArtsNums, src);
       if (!selfPaid) return null;
       const paid = markActivated(payEnergy(selfPaid, move.pool, move.choice.costIndices), move.choice.effect.effectId);
       return simulateEffect(move.choice.effect, src, paid, opponent, lctxOf(move.phase));

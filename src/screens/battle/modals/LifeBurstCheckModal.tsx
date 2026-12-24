@@ -5,6 +5,7 @@ import { C } from '../../../components/BoardComponents';
 import type { BattleModalCtx } from './types';
 import { CardThumb } from './CardThumb';
 import { isLifeBurstSuppressed } from '../lifeBurstSuppress';
+import { burstDeclareWaiting } from '../burstDeclare';
 import { confirmColor } from '../pickStyle';
 import { CARD_SIZE } from '../cardSizes';
 
@@ -24,7 +25,7 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
           （「ライフクロス１枚をクラッシュする：…を対象とし」等・live 12効果）、ここで「エナに送る」を押した瞬間に
           `performLifeBurstResponse` の `clearPending` が**進行中の対象選択を捨てて帰結が消えていた**。
           CPU 側のチェックゾーン処理は元から `pending_effect` を待つ（人間側だけ待っていなかった）。 */}
-      {my.field.check && !p.ctx.bs.pending_effect && createPortal(
+      {my.field.check && !p.ctx.bs.pending_effect && !burstDeclareWaiting(my, p.ctx.bs) && createPortal(
         <div style={{
           position: 'fixed', inset: 0, zIndex: 4500,
           backgroundColor: 'rgba(0,0,0,0.92)',
@@ -32,7 +33,9 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
           padding: 20,
         }}>
           {(() => {
-            const allCrashCards = [my.field.check!, ...(my.pending_crashed_cards ?? [])];
+            // 🆕§5.3 `O-613`＝使うと宣言した1枚があれば、それを先に片付ける（止められたか・発動するか）。
+            const declared = my.burst_declared?.cardNum;
+            const allCrashCards = declared ? [declared] : [my.field.check!, ...(my.pending_crashed_cards ?? [])];
             const cardCount = allCrashCards.length;
             const modalWidth = cardCount === 1 ? 'min(88vw, 320px)' : `min(96vw, ${160 * cardCount + 40}px)`;
             return (
@@ -86,19 +89,19 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
                                 cursor: loading ? 'default' : 'pointer' }}>
                               ライフバースト発動
                             </button>
-                            <button onClick={() => handleLifeBurstResponse(false, cardNum)}
+                            {!declared && <button onClick={() => handleLifeBurstResponse(false, cardNum)}
                               disabled={loading}
                               style={{ width: '100%', padding: '8px 0', borderRadius: 8, border: C.borderUI,
                                 backgroundColor: 'transparent',
                                 color: C.textDim, fontSize: 12,
                                 cursor: loading ? 'default' : 'pointer' }}>
                               エナに送る
-                            </button>
+                            </button>}
                           </>
                         ) : (
                           <>
                             {hasBurst && burstSuppressed && (
-                              <p style={{ color: C.textDim, fontSize: 10, margin: 0 }}>バースト抑制中</p>
+                              <p style={{ color: C.textDim, fontSize: 10, margin: 0 }}>{declared ? 'ライフバーストは止められた' : 'バースト抑制中'}</p>
                             )}
                             {!hasBurst && (
                               <p style={{ color: C.textFaint, fontSize: 10, margin: 0 }}>ライフバーストなし</p>
@@ -125,7 +128,7 @@ export function LifeBurstCheckModal(p: LifeBurstCheckModalProps) {
       )}
 
       {/* 相手のライフクロスクラッシュ確認（攻撃側・読み取り専用） */}
-      {!my.field.check && op.field.check && createPortal(
+      {!my.field.check && op.field.check && !burstDeclareWaiting(op, p.ctx.bs) && createPortal(
         <div style={{
           position: 'fixed', inset: 0, zIndex: 4400,
           backgroundColor: 'rgba(0,0,0,0.80)',

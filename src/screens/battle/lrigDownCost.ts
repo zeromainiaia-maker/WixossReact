@@ -88,7 +88,13 @@ export function lrigDownCandidates(
  * ⚠`last_lrig_down_cards` は**記録しない**＝シグニ側の `down_self` と同じ規約（「この方法でダウンした
  *   ルリグ」を参照するカードは `lrigDown` 語彙の側にしかいない。記録すると過剰実行の種になる）。
  */
-export function payLrigDownSelfCost(state: PlayerState): PlayerState | null {
+export function payLrigDownSelfCost(state: PlayerState, sourceLrig?: string): PlayerState | null {
+  // 🆕2026-12-24＝発生源が左右のアシストルリグなら、そのルリグをダウンする（`WXDi-P15-004` ほか「すべてのルリグは〜を得る」）。
+  if (sourceLrig) {
+    const key = state.field.assist_lrig_l?.at(-1) === sourceLrig ? 'assist_lrig_l_down'
+      : state.field.assist_lrig_r?.at(-1) === sourceLrig ? 'assist_lrig_r_down' : null;
+    if (key) return state.field[key] ? null : { ...state, field: { ...state.field, [key]: true } };
+  }
   if (state.field.lrig.length === 0) return null;
   if (state.field.lrig_down) return null;
   return { ...state, field: { ...state.field, lrig_down: true } };

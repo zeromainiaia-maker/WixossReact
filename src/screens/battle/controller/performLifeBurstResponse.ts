@@ -12,6 +12,7 @@ import { consumeDamagedJust, consumeLifeBurstDouble } from '../turnScopedState';
 import { effectCheckDestination, promoteWaitingCheck } from '../checkByEffect';
 import type { PerformCtx } from './performCtx';
 import { condAll } from '../../../engine/effectConditions';
+import { burstStopOfferEntries, stopsDeclaredBurst } from '../burstDeclare';
 
 /**
  * 🆕§5.7 `S-5c` 第2段（2026-09-18）＝`BattleScreen` から**逐語で移設**し、I/O と材料（`PerformCtx`）を注入にした。
@@ -41,11 +42,14 @@ import { condAll } from '../../../engine/effectConditions';
 
 // ライフバースト確認後の処理（人間・CPU共通）
 // targetCardNum: 同時クラッシュ時に処理するカードを指定（省略時はfield.check）
-export const performLifeBurstResponse = async (activate: boolean, targetCardNum: string | undefined, p: {
+export const performLifeBurstResponse = async (activate0: boolean, targetCardNum: string | undefined, p: {
   owner: PlayerState; opponent: PlayerState;
   ownerId: string;
   ownerKey: 'host_state' | 'guest_state';
 }, ctx0: PerformCtx) => {
+  // 🆕§5.3 `O-613`＝使うと宣言済みの1枚は、止める側の処理の結果で決まる（もう選び直せない）。
+  const declaredBurst = p.owner.burst_declared?.cardNum === (targetCardNum ?? p.owner.field.check) ? p.owner.burst_declared : undefined;
+  const activate = declaredBurst ? !declaredBurst.stopped : activate0;
   // クラッシュされたカードをエナゾーンに置く書き込み＝「対戦相手のエナゾーンにカードが置かれたとき」も集める（バーストの解決が先）。
   const ctx: PerformCtx = { ...ctx0, io: energyAddedIo(ctx0.io, ctx0.bs, ctx0.trigCtx, activate) };
   const { owner: my, opponent: op, ownerId } = p;
@@ -126,7 +130,20 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
     //   英知（`WX16-030-E2`）・ドライブ（`WXK05-022-E2`）の条件も見ていなかった。
     if (!byEffect) {
       const fieldCrash = collectOppLifeCrashedTriggers(ctx.trigCtx(), op, crasherId, crashSourceCardNum, crashCause, my, oppCrashEventSize);
-      oppCrashTriggers.push(...fieldCrash.entries);
+      // 🆕§5.3 `O-613`＝「（使うと決めた）そのカードのライフバーストは発動しない」は**先に**解決する。
+      //   使わない回・解決済みの回には積まない（止めるものが無い）。
+      const crashedName = ctx.cardMap.get(cardNum)?.CardName ?? cardNum;
+      const stoppers = activate && !declaredBurst
+        ? [...burstStopOfferEntries(my, cardNum, crasherId, crashedName), ...fieldCrash.entries.filter(stopsDeclaredBurst)] : [];
+      if (stoppers.length > 0) {
+        ctx.io.appendLogs([`《${crashedName}》のライフバーストの使用を宣言`]);
+        await ctx0.io.commit(reduceBattle(ctx.bs, {
+          type: 'WRITE_STATE', myKey: p.ownerKey, myState: { ...my, burst_declared: { cardNum } }, clearPending: true,
+          effectStack: ctx.bs.effect_stack ? pushToStack(ctx.bs.effect_stack, stoppers) : initStack(ctx.bs.active_user_id ?? ownerId, stoppers),
+        }));
+        return;
+      }
+      oppCrashTriggers.push(...fieldCrash.entries.filter(e => !stopsDeclaredBurst(e)));
       oppUsedIds.push(...fieldCrash.usedLimitIds);
     }
     for (const eff of byEffect ? [] : (op.game_granted_auto_effects ?? [])) {
@@ -272,6 +289,8 @@ export const performLifeBurstResponse = async (activate: boolean, targetCardNum:
       trash: crashToTrash ? [...my.trash, cardNum] : my.trash,
       field: { ...my.field, check: null },
       check_by_effect: undefined,
+      burst_declared: undefined,
+      burst_stop_offers: my.burst_stop_offers?.filter(o => o.cardNum !== cardNum),
       pending_crashed_cards: remainingPending,
       pending_crash_source_card_nums: remainingCrashSources,
       crash_source_card_num: undefined,
