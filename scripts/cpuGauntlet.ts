@@ -12,6 +12,9 @@
  *   ④ `npx tsx scripts/cpuGauntlet.ts --score [--games f1,f2] [--max 0.5]`
  *   ⑤ `npx tsx scripts/cpuGauntlet.ts --why [--games f1,f2] [--logs dir1,dir2] [--only 名前,名前] [--max 0.25] [--out x.md]`
  *      ＝**負けた試合だけ**のログから、敗因になったカードをデッキごとに出す（ユーザー要望 2026-12-25）。
+ *   ⑥ `npx tsx scripts/cpuGauntlet.ts --unused [--logs dir1,dir2] [--use f1,f2]`
+ *      ＝**一度も使われなかったスペル・アーツ**（ログにある対戦のデッキだけ）。③に `--use-out …/use.jsonl` を付けて回し `--use use.jsonl` を渡すと、
+ *        使わなかった理由（条件／エナ／候補外／解けない／得なし／得あり／脅威なし）と一番高かった得の点数も並べる。
  *
  * ⚠同名のデッキは「名前（ルリグ名）」に付け替える（対戦の道具は名前でデッキを引くため）。
  * ⚠1デッキ4戦の勝率は粗い＝調べる順番を決めるためだけに使い、強さの結論にはしない。
@@ -190,4 +193,37 @@ if (argv.includes('--why')) {
   const text = out.join('\n');
   console.log(text || '該当するデッキが無い');
   if (arg('--out', '')) fs.writeFileSync(arg('--out', ''), text + '\n', 'utf-8');
+}
+
+if (argv.includes('--unused')) {
+  const cards = new Map(cardCsvRelPaths().flatMap(f => readCsv(join('public/data', f))).map(c => [c.CardNum, c]));
+  const variant = buildVariantNumIndex(readCsv(variantsCsvPath()));
+  const decks = new Map((JSON.parse(fs.readFileSync(join(DIR, 'decks_all.json'), 'utf-8')) as Row[]).map(r => [r.name, r]));
+  const used = new Set<string>(); const played = new Set<string>();
+  for (const d of arg('--logs', 'logs').split(',')) for (const f of fs.readdirSync(join(DIR, d)).filter(f => f.endsWith('.txt'))) {
+    const m = /^(.*)_vs_(.*)_s\d+\.txt$/.exec(f); if (!m) continue;
+    played.add(m[1]); played.add(m[2]);
+    for (const l of fs.readFileSync(join(DIR, d, f), 'utf-8').split('\n')) {
+      const u = /(?:スペルを発動|アーツを使用|カットイン)(?:（[^）]*）)?: (.+)$/.exec(l);
+      if (u) used.add(u[1].replace(/（.*$/, '').trim());
+    }
+  }
+  const owners = new Map<string, string[]>();
+  for (const n of played) { const r = decks.get(n); if (!r) continue;
+    const names = [...(r.main_deck ?? []), ...(r.lrig_deck ?? [])].map(x => cards.get(x) ?? cards.get(variant.get(x) ?? ''))
+      .filter((c): c is CardData => !!c && (c.Type === 'スペル' || c.Type.startsWith('アーツ'))).map(c => c.CardName);
+    for (const c of new Set(names)) if (!used.has(c.replace(/（.*$/, '').trim())) owners.set(c, [...(owners.get(c) ?? []), n]);
+  }
+  const why = new Map<string, { n: Record<string, number>; best: number | null }>();
+  for (const f of arg('--use', '').split(',').filter(Boolean)) for (const l of fs.readFileSync(join(DIR, f), 'utf-8').trim().split('\n')) {
+    const r = JSON.parse(l) as { name: string; n: Record<string, number>; best: number | null };
+    const w = why.get(r.name) ?? { n: {}, best: null }; why.set(r.name, w);
+    for (const [k, v] of Object.entries(r.n)) w.n[k] = (w.n[k] ?? 0) + v;
+    if (r.best !== null && (w.best === null || r.best > w.best)) w.best = r.best;
+  }
+  console.log(`一度も使われなかったスペル・アーツ ${owners.size}種（${played.size}デッキ）`);
+  for (const [c, ds] of [...owners].sort((a, b) => b[1].length - a[1].length)) {
+    const w = why.get(c);
+    console.log(`《${c}》${ds.length}デッキ${w ? '｜' + Object.entries(w.n).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + v).join(' ') + '｜最高 ' + (w.best ?? '—') : arg('--use', '') ? '｜手元に来なかった' : ''}｜${ds.slice(0, 4).join('・')}`);
+  }
 }

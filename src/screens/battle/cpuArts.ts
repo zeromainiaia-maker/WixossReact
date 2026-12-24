@@ -188,7 +188,7 @@ export function hasIncomingThreat(actor: PlayerState, attacker: PlayerState, loo
   if ((actor.life_cloth?.length ?? 0) <= 1) return true;
   if (look && (look.policy ?? DEFAULT_CPU_POLICY).crashKeywordValue > 0) {
     const cctx = crashCtxOf(look, look.powersOf?.(actor, attacker));
-    const crashes = crashLanesOf(attacker, actor, cctx).filter((_, zi) => zoneCanStillAttack(attacker, zi)).map(l => l.count);
+    const crashes = crashLanesOf(attacker, actor, cctx).filter((_, zi) => zoneCanStillAttack(attacker, zi, { defender: actor, cardMap: look.cardMap, effectsMap: look.effectsMap })).map(l => l.count);
     if (crashes.some(n => n > 0)) return true;
     return crashesAreLethal([lrigCrashCount(attacker, actor, cctx)], actor.life_cloth?.length ?? 0);
   }
@@ -593,6 +593,15 @@ function pickCpuArtsBy(
   return candidates[0];
 }
 
+/** 応答窓でこの札を使ったときの点数の増分（解けなければ `null`）。採点の材料は下の `pickDefenseArtsByLookahead` の説明。 */
+export function defenseArtsGain(p: CpuArtsPickInput, cand: CpuArtsCandidate): number | null {
+  const look = p.defenseLookahead;
+  if (!look) return null;
+  const policy = look.policy ?? DEFAULT_CPU_POLICY;
+  const W = policy.boardWeights;
+  return gainOfForm(p, cand, { ...look, isCpuTurn: false, expireTurnPowerMods: true, policy: { ...policy, boardWeights: { ...W, turnDamage: W.life } } });
+}
+
 /**
  * 🆕2026-10-26（ユーザー「相手ターンのアーツが強い手になると強くなる」）＝**応答窓のアーツを先読みで選ぶ**。
  * 🔴**なぜ要るか**＝従来は分類（無効化→除去→軽減）の優先順とデッキ順だけ＝**どのアーツが一番効くか**、
@@ -607,15 +616,12 @@ function pickDefenseArtsByLookahead(p: CpuArtsPickInput): { choice: CpuArtsChoic
   const look = p.defenseLookahead;
   const policy = look?.policy ?? DEFAULT_CPU_POLICY;
   if (!look || policy.defenseArtsLookahead <= 0) return null;
-  const W = policy.boardWeights;
-  const lctx: LookaheadCtx = { ...look, isCpuTurn: false, expireTurnPowerMods: true, policy: { ...policy, boardWeights: { ...W, turnDamage: W.life } } };
-  const lrigIdOf = (num: string) => p.actor.lrig_deck.find(id => getCardNum(id) === num) ?? num;
   const rejected = new Set<string>();
   let best: { choice: CpuArtsChoice; gain: number } | null = null;
   const worthwhile = new Set<string>();
   for (const cand of listCpuArts(p, false)) {
     const { card, check, kinds, costIndices, betCoins, borrowedInst, useCostPayKeys, declare } = cand;
-    const gain = scoreCardUseGain(lrigIdOf(card.CardNum), costIndices.size, withCpuBet(p.actor, betCoins ?? 0), p.opponent, lctx, 'lrig_deck', payExtraOf(p, cand), !!declare?.encore);
+    const gain = defenseArtsGain(p, cand);
     if (gain === null) continue;
     // 🆕2026-12-24（CP-04）＝アタックを無効にする札は、解決しても盤面の点が動かない（無効はアタックのときに起きる）＝
     //   先読みの0点で捨てず、従来の選び方（分類）に任せる。

@@ -163,6 +163,8 @@ export interface CpuTurnDeps {
    * 🔑バグ報告の盤面で「なぜその手を打たなかったか」を候補ごとの点数（`result.roots`）で読むための口。⚠**画面は渡さない**。
    */
   observeSearchResult?: (e: { phase: TurnPhase; result: CpuSearchResult; ctx: CpuMoveCtx }) => void;
+  /** 🆕2026-12-25＝**相手のアーツステップで守りの札を選ぶ直前の盤面**（計測専用＝`scripts/selfPlayInvariants.ts --use-out`）。⚠**画面は渡さない**。 */
+  observeDefense?: (e: { ctx: CpuMoveCtx }) => void;
   /**
    * 🆕🔴§5.6 `C-12`（2026-09-22）＝**最新の盤面行を取り直す**（画面の `persist.fetchState`／ヘッドレスの `row()`）。
    *
@@ -926,6 +928,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
   // ※ このチェックは !isCpuTurnNow の早期リターンより前に置く必要がある
   if (bs.turn_phase === 'ATTACK_ARTS_OP' && !isCpuTurnNow) {
     // ── §8／§6.4 O-1 (a): CPU が人間のアタックフェイズに応答アーツで守る ──────────
+    d.observeDefense?.({ ctx: cpuMoveCtx(cpuSt) });
     if (await tryCpuUseArts(cpuSt, 'ATTACK_ARTS_OP', pickCpuResponseArts)) return;
     // 🆕2026-09-26 `S-37`＝「守り」と書いたアシストルリグを相手のアタックフェイズにグロウする。
     if (await tryCpuAssistGrow(cpuSt, 'ATTACK_ARTS_OP')) return;

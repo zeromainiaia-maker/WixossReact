@@ -48,6 +48,9 @@ import { computeEffectiveLrigLimit } from '../src/screens/battle/lrigLimit';
 import { centerLrigAttackBlock } from '../src/screens/battle/lrigAttackGate';
 import { resolveSelfPlayDeck, listPlayableDeckNames, type SelfPlayDeck } from './selfPlayDecks';
 import { cardCsvRelPaths } from './cardDataFiles.mjs';
+import { createUseProbe } from './cpuUseProbe';
+import { hasIgnoreLrigRestriction } from '../src/screens/battle/artsUseGate';
+import { effectiveLrigClass, meetsRestriction } from '../src/screens/battle/growLogic';
 import { cardsForMatch } from '../src/screens/battle/matchCards';
 
 const argv = process.argv.slice(2);
@@ -75,6 +78,8 @@ const COV_OUT = arg('--cov-out', '');
  * ⚠**候補出し**＝「アタックできない」効果・限定条件・色・CPU が意図して温存した札を見ていない。所見（🔴）には数えない。
  */
 const WEAK_OUT = arg('--weak-out', '');
+/** 🆕2026-12-25＝**`--use-out <f.jsonl>`＝CPU がスペル・アーツをなぜ使わなかったか**（札ごと・`scripts/cpuUseProbe.ts`・集計は `cpuGauntlet.ts --unused`）。 */
+const USE_OUT = arg('--use-out', '');
 const MAX_STEPS = Number(arg('--steps', '4000'));
 const JOBS = Number(arg('--jobs', '1'));
 /** 盤面もログも変わらない手がこれだけ続いたら空回り（STALL）。 */
@@ -346,7 +351,9 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
   const deps = { cards, cpuPlans: { host: a.plan, guest: b.plan }, policy: { host: pol, guest: pol } };
   const fuzz = makeAnswerFuzz(seed);
   setup.row = applyStart(setup.row);
-  const m = createHeadlessMatch(setup.row, { ...deps, initialLogs: setup.logs, memo, ...(ANSWER_FUZZ > 0 ? { reviseAnswer: fuzz.revise } : {}) });
+  const probe = USE_OUT ? createUseProbe(cardMap, ctx => (ctx.actor.lrig_deck.concat(ctx.actor.lrig_trash, ctx.actor.field.lrig).some(id => hostLrigs.has(id)) ? a.name : b.name), () => m.row().turn_count) : null;
+  const hostLrigs = new Set([...setup.row.host_state.lrig_deck, ...setup.row.host_state.field.lrig]);
+  const m = createHeadlessMatch(setup.row, { ...deps, ...(probe ? { observeSearchResult: probe.onSearch, observeDefense: probe.onDefense } : {}), initialLogs: setup.logs, memo, ...(ANSWER_FUZZ > 0 ? { reviseAnswer: fuzz.revise } : {}) });
   const tag = `${a.name} vs ${b.name} s${seed}`;
   const initial = new Set(locate(m.row()).loc.keys());
   const missingSince = new Map<string, number>();
@@ -413,10 +420,13 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
       if (empty > 0) {
         const center = as.field.lrig.at(-1);
         const lrigLv = center ? lvOf(center) : 0;
-        const limit = computeEffectiveLrigLimit(as, os, instMap, effectsMap, true);
+        // ⚠リミットは**メインフェイズのうちの盤面**で数える（「メインフェイズの間、リミットは1減る」＝《白羅星　ネプチューン》が、終えた後の盤面では消えている）
+        const limit = Math.min(computeEffectiveLrigLimit(as, os, instMap, effectsMap, true), computeEffectiveLrigLimit(prev[ak], prev[otherKey(ak)], instMap, effectsMap, true));
         const used = as.field.signi.reduce((t, z) => t + (z?.length ? lvOf(z.at(-1)!) : 0), 0);
         // ⚠【ライズ】はシグニの上にしか置けない＝空きゾーンへは出せない
-        const ok = as.hand.filter(h => { const c = instMap.get(h); const lv = lvOf(h); return c?.Type === 'シグニ' && c.Guard !== '1' && !/【ライズ】/.test(c.EffectText ?? '') && lv <= lrigLv && used + lv <= limit; });
+        const ok = as.hand.filter(h => { const c = instMap.get(h); const lv = lvOf(h); return c?.Type === 'シグニ' && c.Guard !== '1' && !/【ライズ】/.test(c.EffectText ?? '') && lv <= lrigLv && used + lv <= limit
+          // ⚠限定条件（《ピルルク限定》ほか）を満たさない札は出せない＝人間の「召喚」ボタンと同じ式
+          && meetsRestriction(c.Restriction, effectiveLrigClass(as, center ? instMap.get(center)?.CardClass : undefined), hasIgnoreLrigRestriction(as, effectsMap, 'signi', c)); });
         // 空きゾーンの正面（相手のゾーン 2-zi）に相手のシグニがいるか＝「いま殴られる穴」か「相手が次に出せば殴られる穴」か
         const facing = as.field.signi.flatMap((z, zi) => (!z || z.length === 0) ? [os.field.signi[2 - zi]?.length ? '正面あり' : '正面なし'] : []);
         if (ok.length > 0) weak('MAIN_LEFT', sideTag(ak), cur.turn_count, `空きゾーン${empty}（${facing.join('・')}）・リミット${used}/${limit}・出せた札: ${[...new Set(ok.map(nameOf))].join('・')}`);
@@ -637,6 +647,7 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
   if (reason === 'cap') once('CAP', { kind: 'CAP', step, turn: m.row().turn_count, detail: 'step 上限', logs: ctxLogs() });
   const r = m.row();
   if (COV_OUT) fs.appendFileSync(COV_OUT, JSON.stringify({ game: tag, reason, effects: [...covEffects], field: [...covField] }) + String.fromCharCode(10));
+  if (probe) fs.appendFileSync(USE_OUT, probe.rows().map(x => JSON.stringify({ game: tag, ...x }) + '\n').join(''));
   console.log(`${tag}: ${reason}${ANSWER_FUZZ > 0 ? ` fuzz=${JSON.stringify(fuzz.counts)}` : ''} steps=${step} turns=${r.turn_count} life H${r.host_state.life_cloth.length}/G${r.guest_state.life_cloth.length} winner=${r.winner_id ?? '-'}`);
 }
 
@@ -690,7 +701,7 @@ async function runPairs(from: number, to: number) {
     const a = p0 + j * per, b = Math.min(p0 + (j + 1) * per - 1, p1);
     if (a > b) return Promise.resolve('');
     return new Promise<string>(res => {
-      const ch = spawn(process.execPath, ['--import', 'tsx', self, '--worker', '--pairs', `${a}-${b}`, '--seeds', SEEDS.join(','), '--steps', String(MAX_STEPS), '--deck-dir', DECK_DIR, ...(argv.includes('--pairs-file') ? ['--pairs-file', arg('--pairs-file', '')] : []), '--policy', POLICY, ...(POLICY_SET ? ['--policy-set', POLICY_SET] : []), '--resume-every', String(RESUME_EVERY), ...(RESUME_FRESH_MEMO ? ['--resume-fresh-memo'] : []), ...(MIRROR ? ['--mirror'] : []), '--answer-fuzz', String(ANSWER_FUZZ), ...(START.length ? ['--start', START.join(',')] : []), ...(LOGS_OUT ? ['--logs-out', LOGS_OUT] : []), ...(USE_ALL_ARTS ? ['--use-all-arts'] : []), ...(OUT ? ['--out', OUT] : []), ...(COV_OUT ? ['--cov-out', COV_OUT] : []), ...(WEAK_OUT ? ['--weak-out', WEAK_OUT] : []), ...(LINGERING_OUT ? ['--lingering-out', LINGERING_OUT] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
+      const ch = spawn(process.execPath, ['--import', 'tsx', self, '--worker', '--pairs', `${a}-${b}`, '--seeds', SEEDS.join(','), '--steps', String(MAX_STEPS), '--deck-dir', DECK_DIR, ...(argv.includes('--pairs-file') ? ['--pairs-file', arg('--pairs-file', '')] : []), '--policy', POLICY, ...(POLICY_SET ? ['--policy-set', POLICY_SET] : []), '--resume-every', String(RESUME_EVERY), ...(RESUME_FRESH_MEMO ? ['--resume-fresh-memo'] : []), ...(MIRROR ? ['--mirror'] : []), '--answer-fuzz', String(ANSWER_FUZZ), ...(START.length ? ['--start', START.join(',')] : []), ...(LOGS_OUT ? ['--logs-out', LOGS_OUT] : []), ...(USE_ALL_ARTS ? ['--use-all-arts'] : []), ...(OUT ? ['--out', OUT] : []), ...(COV_OUT ? ['--cov-out', COV_OUT] : []), ...(WEAK_OUT ? ['--weak-out', WEAK_OUT] : []), ...(USE_OUT ? ['--use-out', USE_OUT] : []), ...(LINGERING_OUT ? ['--lingering-out', LINGERING_OUT] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
       let buf = '';
       ch.stdout.on('data', d => { buf += d; });
       ch.on('close', () => res(buf));

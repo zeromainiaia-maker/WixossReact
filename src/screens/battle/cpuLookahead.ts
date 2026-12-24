@@ -9,7 +9,7 @@ import {
 } from '../../engine/effectExecutor';
 import type { ExecResult } from '../../engine/execUtils';
 import { cardOf } from '../../engine/execUtils';
-import { lrigStoreEffects } from '../../engine/grantedStore';
+import { grantedEffectsOf, lrigStoreEffects } from '../../engine/grantedStore';
 import { crossSlotScore } from './cpuCrossSlot';
 import { calcContinuousBlockedActions, checkActiveCondition, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
 import { onPlayOriginMatches } from '../../engine/triggerCollect';
@@ -19,7 +19,7 @@ import { makeFillDeployCaps } from './controller/execCtxDeps';
 import { effectValueOf } from './cpuCardStrength';
 import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
-import { crashesAreLethal, crashLanesOf, lrigCrashCount, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
+import { crashesAreLethal, crashLanesOf, lrigCrashCount, survivesBattle, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { guessSpecOf } from './cpuDeclareGuess';
 import { guardableHandIndices } from './guard';
@@ -391,11 +391,15 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   //   🔴無いとアシストグロウがタダに見え、探索が「1枚引いて1枚捨てる」程度の得でも使い切る（実機で観測＝除去の対象がいないのにハウリング）。
   //   ⚠旧挙動（`legacy-assistgrow`）では数えない（探索に入らないので値段も要らない）。
   const assistAsArts = (ctx.policy ?? DEFAULT_CPU_POLICY).assistGrowAsArts > 0;
-  const artsValue = (st: PlayerState) =>
-    st.lrig_deck.filter(id => {
-      const type = (cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id))?.Type;
-      return type === 'アーツ' || (assistAsArts && type === 'アシストルリグ');
-    }).length * (W.artsKept ?? 0);
+  //   🆕2026-12-25（CP-08）＝**メインフェイズにしか使えないアーツは、ライフが減るほど温存の値段を下げる**（`mainArtsLate`）。
+  //   相手のターンに身を守れないので、使わずに負ければ0になる。🔴旧＝《グレイブ・ナイト》ほかを抱えたまま負けていた。
+  const mainArtsLate = (ctx.policy ?? DEFAULT_CPU_POLICY).mainArtsLate;
+  const artsValue = (st: PlayerState) => st.lrig_deck.reduce((n, id) => {
+    const c = cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id);
+    if (c?.Type !== 'アーツ' && !(assistAsArts && c?.Type === 'アシストルリグ')) return n;
+    const mainOnly = c.Type === 'アーツ' && !/アタックフェイズ|カットイン/.test(c.Timing ?? '');
+    return n + (mainOnly && mainArtsLate > 0 ? Math.min(1, st.life_cloth.length / mainArtsLate) : 1);
+  }, 0) * (W.artsKept ?? 0);
   /** センタールリグのレベル（🆕§5.7 `S-18`＝グロウの価値）。 */
   const lrigLevelOf = (st: PlayerState) => {
     const top = st.field.lrig.at(-1);
@@ -436,11 +440,16 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   //   相手側にも同じに数える＝相手の【アサシン】持ちを除去する価値が上がる。
   const crashKw = (ctx.policy ?? DEFAULT_CPU_POLICY).crashKeywordValue;
   const cctx = crashCtxOf(ctx, powersNow);
+  // 🆕2026-12-25（CP-08）＝アタック禁止・支払い・「バニッシュされない」・渡した能力も見る（`grantAwareEval`）。
+  const grantAware = (ctx.policy ?? DEFAULT_CPU_POLICY).grantAwareEval > 0;
+  const canAttack = (st: PlayerState, zi: number) =>
+    zoneCanStillAttack(st, zi, grantAware ? { defender: st === cpu ? opp : cpu, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap } : undefined);
+  const survives = (id: string, owner: PlayerState) => grantAware && survivesBattle(id, owner, owner === cpu ? opp : cpu, ctx, ctx.turnPhase);
   const cpuLanes = crashKw > 0 ? crashLanesOf(cpu, opp, cctx) : null;
   const oppLanes = crashKw > 0 ? crashLanesOf(opp, cpu, cctx) : null;
-  const crashesNow = (lanes: CrashLane[], st: PlayerState) => lanes.reduce((n, l, zi) => zoneCanStillAttack(st, zi) ? n + l.count : n, 0);
+  const crashesNow = (lanes: CrashLane[], st: PlayerState) => lanes.reduce((n, l, zi) => canAttack(st, zi) ? n + l.count : n, 0);
   const keywordCrashes = (lanes: CrashLane[], me: PlayerState, them: PlayerState, active: boolean) =>
-    lanes.reduce((n, l, zi) => (active ? zoneCanStillAttack(me, zi) : !isZoneFrozen(me, zi)) ? n + l.count - (l.via === 'open' ? 1 : 0) : n, 0)
+    lanes.reduce((n, l, zi) => (active ? canAttack(me, zi) : !isZoneFrozen(me, zi)) ? n + l.count - (l.via === 'open' ? 1 : 0) : n, 0)
     // ルリグのアタックは【ガード】されうる＝増える枚数の半分。
     + Math.max(0, lrigCrashCount(me, them, cctx, !active) - 1) * 0.5;
   const cpuActive = ctx.isCpuTurn ?? true;
@@ -468,7 +477,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     const pw = powersNow ?? new Map<string, number>();
     if (cpuLanes) {
       // ⚠【ランサー】のレーンは `attackerOpenLanes` がもう数えている（ここの `lancerLanes` は《ヘブン》で渡る分だけ）。
-      for (const zi of [0, 1, 2]) if (zoneCanStillAttack(me, zi) && cpuLanes[zi].count > 0) crashes.push(cpuLanes[zi].count);
+      for (const zi of [0, 1, 2]) if (canAttack(me, zi) && cpuLanes[zi].count > 0) crashes.push(cpuLanes[zi].count);
     } else for (const zi of [0, 1, 2]) {
       const mine = topOf(me, zi);
       if (!mine || me.field.signi_down?.[zi] || isZoneFrozen(me, zi)) continue;
@@ -511,7 +520,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   //   ルリグのアタックは、自分の手札で【ガード】できるなら通らないと数える（自分の手札だけ＝相手の手札は見ない）。
   const defenseLethal = (ctx.policy ?? DEFAULT_CPU_POLICY).defenseLethal;
   const oppLethal = defenseLethal > 0 && !cpuActive && oppLanes && ctx.turnPhase === 'ATTACK_ARTS_OP' ? (() => {
-    const crashes = oppLanes.filter((_, zi) => zoneCanStillAttack(opp, zi)).map(l => l.count);
+    const crashes = oppLanes.filter((_, zi) => canAttack(opp, zi)).map(l => l.count);
     // 判定は実戦と同じ `guardableHandIndices`（追加で1枚捨てる・レベル限定の禁止なども見る）。
     const canGuard = ctx.effectsMap ? guardableHandIndices({
       responder: cpu, attacker: opp, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap,
@@ -545,9 +554,10 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     ? -[0, 1, 2].reduce((sum, zi) => {
       const attacker = topOf(opp, zi), blocker = topOf(cpu, 2 - zi);
       if (!attacker || !blocker || opp.field.signi_down?.[zi] || isZoneFrozen(opp, zi)) return sum;
+      if (grantAware && !canAttack(opp, zi)) return sum;
       if (oppLanes?.[zi].via === 'assassin') return sum;   // 【アサシン】は正面とバトルしない
       return cpuAttackValueOf(scoringPowerOf(attacker, ctx, powersNow), scoringPowerOf(blocker, ctx, powersNow)) === 'winBattle'
-        ? sum + signiValue(cpu, 2 - zi) : sum;
+        && !survives(blocker, cpu) ? sum + signiValue(cpu, 2 - zi) : sum;
     }, 0)
     : 0;
   // 🆕2026-12-15（バグ報告 4d68a928）＝**このターンのバトルで落とせる相手のシグニ**（`battleDoomedOpp`）＝CPU の手番の MAIN・アーツステップ。
@@ -561,9 +571,9 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const battleDoomedOpp = doomedOn
     ? [0, 1, 2].reduce((sum, zi) => {
       const mine = topOf(cpu, zi), theirs = topOf(opp, 2 - zi);
-      if (!mine || !theirs || !zoneCanStillAttack(cpu, zi)) return sum;
+      if (!mine || !theirs || !canAttack(cpu, zi)) return sum;
       if (cpuLanes?.[zi].via === 'assassin') return sum;   // 【アサシン】は正面とバトルしない
-      return cpuAttackValueOf(scoringPowerOf(mine, ctx, powersNow), scoringPowerOf(theirs, ctx, powersNow)) === 'winBattle'
+      return cpuAttackValueOf(scoringPowerOf(mine, ctx, powersNow), scoringPowerOf(theirs, ctx, powersNow)) === 'winBattle' && !survives(theirs, opp)
         // 落ちたあとの形で数える＝場の価値なし・そのレーンは空く（`openLane`）・勝っているレーンの加点は消える（`laneWin`）・
         //   バニッシュされた札は相手のエナへ（`energy`）。⇒ 効果で先に除いた盤面と、何もせずに殴る盤面が同じ点になる。
         // 🔴2026-12-19（報告 9c0010f5）＝`laneWin` は「自分だけ勝っている」レーンの加点だけを消す。同値は両者とも勝ち＝差し引き0で、
@@ -589,15 +599,40 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const spellCount = pol.spellCountValue > 0 && preAttackNow && [0, 1, 2].some(zi => topOf(opp, zi) !== undefined)
     ? [0, 1, 2].reduce((sum, zi) => {
       const top = topOf(cpu, zi);
-      if (!top || !zoneCanStillAttack(cpu, zi)) return sum;
+      if (!top || !canAttack(cpu, zi)) return sum;
       const need = Math.max(0, ...ctx.effectsOf(top).map(attackSpellCountOf));
       if (need === 0) return sum;
       const used = (cpu.actions_done ?? []).filter(a => a === 'USE_SPELL').length;
       return sum + pol.spellCountValue * Math.min(1, used / need);
     }, 0) : 0;
+  // 🆕2026-12-25（CP-08）＝**このターンに渡した「アタックしたとき」の能力**（先読みの盤面にだけある＝`effectsOf` に出ない分）の点。
+  //   🔴旧＝《千軍万馬》（＜調理＞全員が「アタックしたとき、自身よりパワーの低いシグニをバニッシュ」を得る）が0点だった。
+  //   除去は、対象になる相手のシグニがいるぶんだけ数える。
+  const grantedAttack = grantAware && preAttackNow ? (() => {
+    let targets = [0, 1, 2].filter(zi => topOf(opp, zi) !== undefined).length;
+    return [0, 1, 2].reduce((sum, zi) => {
+      const top = topOf(cpu, zi);
+      if (!top || !canAttack(cpu, zi)) return sum;
+      const known = new Set(ctx.effectsOf(top).map(e => e.effectId));
+      const mine = grantedEffectsOf(cpu, top).filter(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_ATTACK_SIGNI') && !known.has(e.effectId));
+      return mine.reduce((n, e) => {
+        const tgt = (e.action as { target?: { owner?: string; type?: string; filter?: { powerLtSelf?: boolean } } }).target;
+        if (tgt?.owner === 'opponent' && tgt.type === 'SIGNI') {
+          const my = scoringPowerOf(top, ctx, powersNow);
+          const hit = targets > 0 && [0, 1, 2].some(z => { const o = topOf(opp, z); return !!o && (!tgt.filter?.powerLtSelf || scoringPowerOf(o, ctx, powersNow) < my); });
+          if (!hit) return n;
+          targets--;
+        }
+        return n + effectValueOf([e], 'field', ctx.policy);
+      }, sum);
+    }, 0);
+  })() : 0;
   // 🆕2026-12-19（報告 6e91cc5d）＝トラッシュを使うデッキはトラッシュが増えるほど良い（25枚まで・山が残り少ないときは数えない）。
-  const trashFuel = pol.trashFuelValue > 0 && ctx.trashFuel && cpu.deck.length >= 8
-    ? Math.min(cpu.trash.length, 25) * pol.trashFuelValue * ctx.trashFuel : 0;
+  //   🆕2026-12-25（CP-09）＝山が8枚を切ったら**山の枚数に比例して**下げる（`trashFuelTaper`）。🔴旧＝9枚から6枚になった瞬間に全額（最大1万点）が消え、
+  //   山を削る【出】を持つシグニ（《堕落の砲女　サキュ》）を、空いたゾーンがあっても出さなかった。
+  const fuelScale = cpu.deck.length >= 8 ? 1 : pol.trashFuelTaper > 0 ? cpu.deck.length / 8 : 0;
+  const trashFuel = pol.trashFuelValue > 0 && ctx.trashFuel
+    ? Math.min(cpu.trash.length, 25) * pol.trashFuelValue * ctx.trashFuel * fuelScale : 0;
   // 🆕2026-12-19（報告 cf92d815）＝ドライブ状態のルリグはアタックできない＝このターンのルリグのアタック1回ぶんを引く。
   const rideLoss = pol.driveTriggers > 0 && preAttackNow && riding(cpu) && !cpu.field.lrig_down && !cpu.field.lrig_frozen
     ? -W.turnDamage * guardedHalf : 0;
@@ -605,7 +640,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const crossSlot = pol.crossSlotValue > 0
     ? (crossSlotScore(cpu, ctx.cardMap, cpu.hand) - crossSlotScore(opp, ctx.cardMap)) * pol.crossSlotValue : 0;
   return fieldValue(cpu) - fieldValue(opp)
-    + spellCount + trashFuel + rideLoss + crossSlot
+    + spellCount + grantedAttack + trashFuel + rideLoss + crossSlot
     + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
     + lethal

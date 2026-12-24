@@ -1,11 +1,12 @@
-import type { CardData, PlayerState } from '../../types';
+import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { collectContinuousGrantedKeywords } from '../../engine/effectEngine';
+import { collectBanishPreventShield, collectContinuousGrantedKeywords, isBattleBanishImmune } from '../../engine/effectEngine';
 import { isZoneFrozen } from '../../engine/cheerZoneView';
 import { aliveGrantedKeywords } from '../../engine/abilityStamps';
 import { getLrigAttackCrashState } from './lrigCrash';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
 import { centerLrigAttackBlock } from './lrigAttackGate';
+import { signiAttackBanCost } from './signiAttackBan';
 
 /**
  * 🆕2026-12-14（ユーザー指摘「CPU が【アサシン】や【ダブルクラッシュ】の有用性を理解していない」）＝
@@ -90,12 +91,39 @@ export function lrigCrashCount(me: PlayerState, them: PlayerState, ctx: CrashLan
  * そのゾーンのシグニがこのターンにまだアタックできるか（ダウン・凍結・付与された「アタックできない」）。
  * 🔴2026-12-24（`docs/CPU_PLAN.md` CP-02）＝旧は「アタックできない」を見ず、それを与えるアーツが何も起きない札に見えていた。
  * ⚠場にあるカードの【常】によるアタック禁止は見ない（採点のたびに収集すると重い）。
+ *
+ * 🆕2026-12-25（CP-08）＝`env`（相手の盤面と効果表）を渡すと、**「〜を支払わないかぎりアタックできない」とこのターンのアタック禁止**も
+ *   実戦と同じ `signiAttackBanCost` で見る。払えなければアタックできない。2枚以上払うアタックは割に合わないので、しないと数える。
+ *   🔴旧＝見ておらず、《ビザント・ディフェンス》（《無》×3〜4）《ロック・テンカウント》（手札3枚）が何も起きない札に見えていた。
  */
-export const zoneCanStillAttack = (st: PlayerState, zi: number): boolean => {
+export const ATTACK_TOLL_GIVE_UP = 2;
+export const zoneCanStillAttack = (
+  st: PlayerState, zi: number, env?: { defender: PlayerState; cardMap: Map<string, CardData>; effectsMap?: Map<string, CardEffect[]> },
+): boolean => {
   if (st.field.signi_down?.[zi] || isZoneFrozen(st, zi)) return false;
   const top = st.field.signi[zi]?.at(-1);
-  return !top || !aliveGrantedKeywords(st, top, undefined).includes('アタックできない');
+  if (!top) return true;
+  if (aliveGrantedKeywords(st, top, undefined).includes('アタックできない')) return false;
+  if (!env?.effectsMap) return true;
+  // 制限の置き場が全部空なら収集しない（採点は1ターンに何百回も呼ばれる）。
+  const hasStore = (s: PlayerState) => hasKeys(s.granted_effects) || hasKeys(s.granted_effects_until_opp_turn);
+  if (!st.signi_attack_bans_this_turn?.length && !hasStore(st) && !hasStore(env.defender)) return true;
+  const cost = signiAttackBanCost(st, top, env.cardMap, undefined, { defender: env.defender, effectsMap: env.effectsMap });
+  if (!cost) return false;
+  if (cost.colorless > st.energy.length || cost.handDiscard > st.hand.length) return false;
+  return cost.colorless + cost.handDiscard + cost.fieldTrash < ATTACK_TOLL_GIVE_UP;
 };
+const hasKeys = (o: object | undefined): boolean => !!o && Object.keys(o).length > 0;
+
+/**
+ * 🆕2026-12-25（CP-08）＝そのシグニ（`owner` の場）が**バトルに負けてもバニッシュされないか**。実戦の解決（`resolveSigniBattle`）と同じ2つの判定。
+ * 🔴旧＝採点が見ておらず、《君熾殉名》《恐悦至極》が何も起きない札に見え、バニッシュされない相手のシグニも「殴れば落ちる」と数えていた。
+ */
+export function survivesBattle(id: string, owner: PlayerState, attacker: PlayerState, ctx: Pick<CrashLaneCtx, 'cardMap' | 'effectsMap'>, turnPhase?: TurnPhase): boolean {
+  if (!ctx.effectsMap) return false;
+  return isBattleBanishImmune(id, owner, attacker, false, ctx.effectsMap, ctx.cardMap, turnPhase)
+    || collectBanishPreventShield(owner, attacker, false, ctx.cardMap, ctx.effectsMap, id) !== null;
+}
 
 /**
  * 割る枚数の並びで相手を倒しきれるか。

@@ -395,7 +395,7 @@ import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
-import { BOARD_WEIGHTS, energyUnits, evaluateBoard, hideOpponentCards, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
+import { BOARD_WEIGHTS, energyUnits, evaluateBoard, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, withCpuBet } from '../src/screens/battle/cpuBet';
@@ -111599,6 +111599,60 @@ test('CP-02 相手のアーツステップで、このまま負けるなら「�
   eq(pick(DEFAULT_CPU_POLICY, { life_cloth: [SIGNI] }), null, '🔴ライフ1（まだ負けない）でアーツを使う');
   const banned = { ...mkState({ signi: [SIGNI, null, null] }), keyword_grants: { [SIGNI]: ['アタックできない'] } } as PlayerState;
   ok(!zoneCanStillAttack(banned, 0) && zoneCanStillAttack(mkState({ signi: [SIGNI, null, null] }), 0), '🔴「アタックできない」シグニをまだアタックできると数える');
+}));
+
+test('CP-08 支払わないとアタックできない・バニッシュされない・渡した「アタックしたとき」を採点が見る／メイン専用アーツは終盤ほど安い', () => withSavedCursor(() => {
+  const LRIG = findCard(c => c.Type === 'ルリグ' && c.Level === '4');
+  const cm = new InstanceMap<CardData>(cardMap); const em = new InstanceMap<CardEffect[]>(effectsMap);
+  const look = (policy: CpuPolicy, turnPhase: TurnPhase, isCpuTurn: boolean) => ({ cardMap: cm, effectsOf: (id: string) => em.get(id) ?? [], effectsMap: em, policy, isCpuTurn, turnPhase, expireTurnPowerMods: !isCpuTurn });
+  const OLD = CPU_POLICIES['legacy-cp08'];
+  // ① 《ビザント・ディフェンス》《ロック・テンカウント》＝払えない・割に合わないアタックは来ない
+  const atk = { ...mkState({ lrig: [LRIG + '#o'], signi: [SIGNI + '#a', null, null] }), energy: [], hand: [] } as PlayerState;
+  const def = { ...mkState({ lrig: [LRIG + '#c'], signi: [null, null, null] }) } as PlayerState;
+  const env = { defender: def, cardMap: cm, effectsMap: em };
+  const ban = (cost: object) => ({ ...atk, signi_attack_bans_this_turn: [cost] }) as PlayerState;
+  ok(zoneCanStillAttack(atk, 0, env), '前提：制限が無ければアタックできる');
+  ok(!zoneCanStillAttack(ban({ unlessPayColorless: 3 }), 0, env), '🔴《無》×3を払えないのにアタックできると数える');
+  ok(!zoneCanStillAttack({ ...ban({ unlessPayHandDiscard: 3 }), hand: ['WD01-018#1', 'WD01-018#2', 'WD01-018#3'] }, 0, env), '🔴手札3枚を捨てるアタックを、普通のアタックと同じに数える');
+  ok(zoneCanStillAttack({ ...ban({ unlessPayColorless: 1 }), energy: ['WD01-018#1'] }, 0, env), '対照：1枚払えば済むならアタックしてくる');
+  const viz = (em.get('WX11-012') ?? [])[0];
+  const defGain = (policy: CpuPolicy) => scoreEffectGain(viz, 'WX11-012', def, atk, look(policy, 'ATTACK_ARTS_OP', false))!;
+  ok(defGain(DEFAULT_CPU_POLICY) > defGain(OLD), '🔴《ビザント・ディフェンス》でアタックを止める得が点に出ない');
+  // ② 《君熾殉名》＝「バニッシュされない」を得た＜武勇＞はバトルで落ちない
+  const BUYU = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('武勇') && c.Level === '1');
+  const BIG = findCard(c => c.Type === 'シグニ' && c.Power === '12000');
+  const wall = mkState({ lrig: [LRIG + '#c'], signi: [null, null, BUYU + '#w'] });
+  const big = mkState({ lrig: [LRIG + '#o'], signi: [BIG + '#b', null, null] });
+  const kun = (em.get('WX15-010') ?? [])[0];
+  const kunGain = (policy: CpuPolicy) => scoreEffectGain(kun, 'WX15-010', wall, big, look(policy, 'ATTACK_ARTS_OP', false))!;
+  ok(kunGain(DEFAULT_CPU_POLICY) > 0, '🔴《君熾殉名》で守れるシグニの得が点に出ない');
+  ok(kunGain(DEFAULT_CPU_POLICY) > kunGain(OLD), '反転：旧挙動では出ない（この検査が効いている）');
+  // ③ 《千軍万馬》＝＜調理＞が得る「アタックしたとき、自身よりパワーの低いシグニをバニッシュ」
+  const COOK = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('調理') && parseInt(c.Power ?? '0', 10) >= 5000);
+  const WEAK = findCard(c => c.Type === 'シグニ' && c.Power === '1000');
+  const cook = mkState({ lrig: [LRIG + '#c'], signi: [COOK + '#k', null, null] });
+  const sen = (em.get('WD18-006') ?? [])[0];
+  const senGain = (policy: CpuPolicy, oppSigni: string) => scoreEffectGain(sen, 'WD18-006', cook, mkState({ lrig: [LRIG + '#o'], signi: [oppSigni + '#v', null, null] }), look(policy, 'MAIN', true))!;
+  ok(senGain(DEFAULT_CPU_POLICY, WEAK) > 0, '🔴《千軍万馬》で倒せる相手がいるのに得が0点');
+  eq(senGain(DEFAULT_CPU_POLICY, BIG), 0, '🔴自身よりパワーの低いシグニがいないのに得と数える');
+  eq(senGain(OLD, WEAK), 0, '反転：旧挙動では0点');
+  // ④ メインフェイズ専用のアーツ（《グレイブ・ナイト》）の温存の値段はライフが減るほど下がる。守りに使えるアーツは下がらない
+  const keep = (num: string, life: number, policy: CpuPolicy) => {
+    const st = { ...mkState({ lrig: [LRIG + '#c'] }), life_cloth: Array.from({ length: life }, (_, i) => SIGNI + '#l' + i), lrig_deck: [num] } as PlayerState;
+    const ctx = look(policy, 'MAIN', true); const o = mkState({ lrig: [LRIG + '#o'] });
+    return evaluateBoard(st, o, ctx) - evaluateBoard({ ...st, lrig_deck: [] }, o, ctx);
+  };
+  const kept = DEFAULT_CPU_POLICY.boardWeights.artsKept!;
+  eq([keep('WD07-006', 7, DEFAULT_CPU_POLICY), keep('WD07-006', 2, DEFAULT_CPU_POLICY), keep('WD07-006', 2, OLD)].join(), [kept, kept / 2, kept].join(), '🔴メイン専用アーツの値段');
+  eq(keep('WD01-008', 1, DEFAULT_CPU_POLICY), kept, '🔴守りに使えるアーツまで安くしている');
+  // ⑤ CP-09＝トラッシュの値は山が8枚を切っても一気に0にならない
+  const fuel = (deck: number, policy: CpuPolicy) => {
+    const st = { ...mkState({ lrig: [LRIG + '#c'] }), deck: Array.from({ length: deck }, (_, i) => SIGNI + '#d' + i), trash: Array.from({ length: 20 }, (_, i) => SIGNI + '#t' + i) } as PlayerState;
+    const o = mkState({ lrig: [LRIG + '#o'] }); const c = look(policy, 'MAIN', true);
+    return evaluateBoard(st, o, { ...c, trashFuel: 1 }) - evaluateBoard(st, o, { ...c, trashFuel: 0 });
+  };
+  const full = 20 * DEFAULT_CPU_POLICY.trashFuelValue;
+  eq([fuel(9, DEFAULT_CPU_POLICY), fuel(6, DEFAULT_CPU_POLICY), fuel(0, DEFAULT_CPU_POLICY), fuel(6, OLD)].join(), [full, full * 6 / 8, 0, 0].join(), '🔴山が8枚を切るとトラッシュの値が全部消える');
 }));
 
 test('CP-05 両方の場から対象を宣言する効果は、後で何をするかを読んで選ぶ（乱数にしない）', () => withSavedCursor(() => {
