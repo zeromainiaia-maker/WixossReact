@@ -3621,6 +3621,7 @@ export function evalCondition(cond: Condition, ctxIn: ExecCtx): boolean {
     case 'THIS_CARD_IN_CENTER_ZONE': {
       const src = ctx.sourceCardNum;
       if (!src) return false;
+      if (!fieldSigniStacks(ctx.ownerState).some(z => z?.includes(src))) return ctx.ownerState.left_field_attrs?.[src]?.zone === 1;
       return ctx.ownerState.field.signi[1]?.includes(src) ?? false;
     }
     case 'THIS_CARD_IS_DOWN': {
@@ -3634,7 +3635,7 @@ export function evalCondition(cond: Condition, ctxIn: ExecCtx): boolean {
       const src = ctx.sourceCardNum;
       if (!src) return false;
       const zoneIdx = ctx.ownerState.field.signi.findIndex(z => z?.includes(src));
-      if (zoneIdx < 0) return false;
+      if (zoneIdx < 0) return ctx.ownerState.left_field_attrs?.[src]?.up ?? false;
       return !(ctx.ownerState.field.signi_down?.[zoneIdx] ?? false);
     }
     case 'CENTER_LRIG_IS_UP':
@@ -3976,7 +3977,8 @@ export function evalCondition(cond: Condition, ctxIn: ExecCtx): boolean {
     case 'SELF_POWER_GTE': {
       const src = ctx.sourceCardNum;
       if (!src) return false;
-      const pw = ctx.effectivePowers?.get(src) ?? parseInt(ctx.cardMap.get(src)?.Power ?? '0', 10);
+      // 🆕2026-12-24＝解決時に確かめるので（RULES `R-80`）、その前に場を離れていたら離れる直前のパワーで見る。
+      const pw = ctx.effectivePowers?.get(src) ?? ctx.ownerState.left_field_attrs?.[src]?.power ?? parseInt(ctx.cardMap.get(src)?.Power ?? '0', 10);
       return cmp(pw, cond.operator ?? 'gte', cond.value);
     }
     // タスク12(cxvii)：このシグニ自身の**実効レベル**。`ctx.effectivePowers` に相当するレベルの箱は

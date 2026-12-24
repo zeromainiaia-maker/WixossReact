@@ -567,7 +567,7 @@ export interface PlayerState {
    * 書き手＝`effectExecutor.recordLeftFieldAttrs`（`executeAction` と再開の出口）。読み手＝`lastProcessedUnits`（`power_sum`）・`levelEqLastProcessed`。
    * ⚠直近の数件だけ持つ（キー＝インスタンス id）。
    */
-  left_field_attrs?: Record<string, { power?: number; level?: number }>;
+  left_field_attrs?: Record<string, { power?: number; level?: number; /** 離れる直前のシグニゾーン（0〜2） */ zone?: number; /** 離れる直前にアップ状態だったか */ up?: boolean }>;
   /** 公開領域から動いたカードの、動く前の色とクラス（色を変えるカードがいるときだけ・`engine/zoneColors.ts`）。処理が全部終わったら消す。 */
   moved_card_refs?: Record<string, { Color: string; CardClass: string }>;
   // 次の対戦相手のターン終了時までの一時パワー修正（temp_power_modsの長期版。UNTIL_OPP_TURN_END）

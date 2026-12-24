@@ -2336,7 +2336,7 @@ function actionJa(a?: Action, effectType?: string): string {
         // 「各プレイヤーは自分のデッキから」＝`alsoOpponent`（`owner` 側＋相手側の両方）。
         const who = a.alsoOpponent ? '各プレイヤーは自分の' : ownerJa(a.owner);
         const where = `デッキの${a.fromBottom ? '下' : '上'}から`;
-        const tail = `トラッシュに置${a.optional ? 'いてもよい' : 'く'}`;
+        const tail = `トラッシュに置${a.optional ? 'いてもよい' : 'く'}${a.optionalNeedsFull ? '（枚数が足りなければ置けない）' : ''}`;
         // ① 対象にしたカード1枚につき（`storedTargetCards.length × per`＝`effectExecutor.ts:10001`）
         if (a.countPerStoredTargets !== undefined)
           return `${who}${where}、この方法で対象にしたカード1枚につき${numJa(a.countPerStoredTargets)}枚${tail}`;

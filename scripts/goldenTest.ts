@@ -21239,14 +21239,14 @@ test('parse O-129: 中間動作が反対側の場のカードを失う形は対�
   eq(steps[2].target?.owner, 'self', '中間動作の所有者は据置');
   eq((steps[0] as { abortIfNoCandidate?: boolean }).abortIfNoCandidate, true, '対象を取れなければ何もしない');
 });
-test('O-129 実行: 対象が居なければ中間動作（自分のシグニの犠牲）を払わない', () => withSavedCursor(() => {
+// 🆕2026-12-24＝公式FAQ `WX24-P2-060`・`WX25-P1-TK6`（対象が無くても中間の動作は行う）へ改めた（RULES `R-148`）。
+test('O-129 実行: 対象が居なくても中間動作（自分のシグニの犠牲）は行う', () => withSavedCursor(() => {
   const e = parseCardEffects({ CardNum: 'TEST-O129D', Type: 'スペル', EffectText: '対戦相手のシグニ１体を対象とし、あなたのシグニ１体を場からトラッシュに置く。そうした場合、それをバニッシュする。' } as unknown as CardData)[0];
   const mine = fresh(), theirs = fresh();
-  // ① 相手の場が空＝対象を宣言できない → 自分のシグニは残る（旧挙動は先に捨てていた）
+  // ① 相手の場が空＝対象を宣言できない → 強制の中間動作だけが起きる
   const empty = mkCtx({ signi: [mine, null, null] }, { signi: [null, null, null] });
   const rEmpty = run(e.action, empty);
-  ok(rEmpty.ownerState.field.signi.some(s => s?.at(-1) === mine), '対象が居なければ自分のシグニを失わない');
-  eq(rEmpty.ownerState.trash.includes(mine), false, 'トラッシュにも落ちない');
+  ok(rEmpty.ownerState.trash.includes(mine), '対象が居なくても自分のシグニをトラッシュに置く');
   // ② 相手が居る＝従来どおり犠牲を払って相手をバニッシュする
   const hit = mkCtx({ signi: [mine, null, null] }, { signi: [theirs, null, null] });
   const rHit = run(e.action, hit);
@@ -21279,7 +21279,7 @@ test('parse O-129 第2バッチ A群: 盤外中間の前に対象宣言＋保存
   eq((steps[3].then as EffectAction & { targetsStored?: boolean }).targetsStored, true, 'A群: 帰結を宣言対象へ束縛');
 });
 
-test('O-129 第2バッチ A群 実行: 候補ありは中間＋帰結、候補0は中間なし、旧木は破れる', () => withSavedCursor(() => {
+test('O-129 第2バッチ A群 実行: 候補ありは中間＋帰結、候補0は中間だけ（R-148）', () => withSavedCursor(() => {
   const action = parseO129OffField('対戦相手のシグニ１体');
   const target = fresh();
   const hit = mkCtx({ trash: 1 }, { signi: [target, null, null] });
@@ -21292,8 +21292,8 @@ test('O-129 第2バッチ A群 実行: 候補ありは中間＋帰結、候補0�
   const empty = mkCtx({ trash: 1 }, { signi: [null, null, null] });
   const emptyTrash = empty.ownerState.trash.length, emptyDeck = empty.ownerState.deck.length;
   const rEmpty = run(action, empty);
-  eq(rEmpty.ownerState.trash.length, emptyTrash, 'A群 候補0: トラッシュ不変');
-  eq(rEmpty.ownerState.deck.length, emptyDeck, 'A群 候補0: デッキ不変');
+  eq(rEmpty.ownerState.trash.length, emptyTrash - 1, 'A群 候補0: 中間の動作は行う');
+  eq(rEmpty.ownerState.deck.length, emptyDeck + 1, 'A群 候補0: 中間の動作は行う（デッキ）');
 
   const oldTree = { ...action, steps: action.steps.slice(2) } as SequenceAction;
   const oldCtx = mkCtx({ trash: 1 }, { signi: [null, null, null] });
@@ -21312,7 +21312,7 @@ test('parse O-129 第2バッチ B群: 既存対象宣言には abortIfNoCandidat
   eq(steps[2].type, 'TRANSFER_TO_DECK', 'B群: 中間位置は据置');
 });
 
-test('O-129 第2バッチ B群 実行: 候補ありは中間＋帰結、候補0は中間なし、旧木は破れる', () => withSavedCursor(() => {
+test('O-129 第2バッチ B群 実行: 候補ありは中間＋帰結、候補0は中間だけ（R-148）', () => withSavedCursor(() => {
   const action = parseO129OffField('対戦相手のパワー10000以下のシグニ１体');
   const target = findCard(c => c.Type === 'シグニ' && (parseInt(c.Power || '0', 10) || 0) <= 10000);
   const hit = mkCtx({ trash: 1 }, { signi: [target, null, null] });
@@ -21325,8 +21325,8 @@ test('O-129 第2バッチ B群 実行: 候補ありは中間＋帰結、候補0�
   const empty = mkCtx({ trash: 1 }, { signi: [null, null, null] });
   const emptyTrash = empty.ownerState.trash.length, emptyDeck = empty.ownerState.deck.length;
   const rEmpty = run(action, empty);
-  eq(rEmpty.ownerState.trash.length, emptyTrash, 'B群 候補0: トラッシュ不変');
-  eq(rEmpty.ownerState.deck.length, emptyDeck, 'B群 候補0: デッキ不変');
+  eq(rEmpty.ownerState.trash.length, emptyTrash - 1, 'B群 候補0: 中間の動作は行う');
+  eq(rEmpty.ownerState.deck.length, emptyDeck + 1, 'B群 候補0: 中間の動作は行う（デッキ）');
 
   const oldTree = JSON.parse(JSON.stringify(action)) as SequenceAction;
   delete (oldTree.steps[0] as StubAction).abortIfNoCandidate;
@@ -21939,12 +21939,12 @@ test('O-96 第2バッチ JSON順序: handDiscard の4帰結型と payload／期�
     '{"count":1,"filter":{"cardType":"シグニ","cardName":"槍"}}', 'カード名に《槍》を含む1枚の捨て条件を維持');
 });
 
-test('O-96 第2バッチ 実行: 対象候補0なら手札コストを提示せず、旧木なら提示する', () => withSavedCursor(() => {
+test('O-96 第2バッチ 実行: 対象候補0でも手札を捨てるかは問う（R-148）', () => withSavedCursor(() => {
   const effect = o96Live('WXK01-052', 'WXK01-052-E1');
   const empty = mkCtx({ hand: 1 }, { signi: [null, null, null] }, 'WXK01-052');
   const handBefore = empty.ownerState.hand.length;
   const fixed = runEffect(effect.action, empty);
-  ok(fixed.done, '修正後: 対象候補0なら CHOOSE（手札コスト提示）を返さず完了');
+  ok(!fixed.done && fixed.pending.type === 'CHOOSE' && fixed.logs.some(l => l.includes('対象を取れない')), '対象候補0でも捨てるかを問い、理由をログに出す');
   eq(fixed.ownerState.hand.length, handBefore, '修正後: 手札を捨てない');
 
   const steps = o96FixedSteps(effect);
@@ -22359,12 +22359,12 @@ test('意味照合 WXDi-P03-004-E1: 選択肢②は《無》×5 を払えたと�
   ok(!JSON.stringify(choose.choices[0]).includes('OPTIONAL_COST'), '選択肢①は無償のまま');
 }));
 
-test('O-96 第3バッチ 実行: 候補0なら任意コストを提示せず、旧木なら提示する', () => withSavedCursor(() => {
+test('O-96 第3バッチ 実行: 候補0でも場・エナから置くかは問う（R-148）', () => withSavedCursor(() => {
   const effect = o96Live('WXDi-P16-050', 'WXDi-P16-050-E1');
   const empty = mkCtx({}, { signi: [null, null, null] }, 'WXDi-P16-050');
   const energyBefore = empty.ownerState.energy.length;
   const fixed = runEffect(effect.action, empty);
-  ok(fixed.done, '修正後: 対象候補0なら支払いを提示せず完了');
+  ok(!fixed.done && fixed.pending.type === 'CHOOSE', '対象候補0でも置くかを問う');
   eq(fixed.ownerState.energy.length, energyBefore, '修正後: エナを支払わない');
 
   const steps = o96FixedSteps(effect);
@@ -22945,13 +22945,17 @@ test('OPTIONAL_COST(handDiscard)→CONDITIONAL(IS_MY_TURN)→BANISHのパワー�
   const eff = effectsMap.get('WX24-P4-050')!.find(e => e.effectId === 'WX24-P4-050-E1')!;
   const steps = (eff.action as unknown as { steps: { type: string; id?: string }[] }).steps;
   ok(steps.some(s => s.type === 'STUB' && s.id === 'OPTIONAL_COST'), '任意コストが STUB になっていない（強制の手札捨てに戻っている）');
-  // 相手の場はパワー8000を超えるシグニ1体のみ＝対象にできない。🆕2026-12-24＝支払いを聞く前に終わる（旧＝払わせて何も起きなかった）。
+  // 相手の場はパワー8000を超えるシグニ1体のみ＝対象にできない。🆕2026-12-24＝捨てるかは問うが、バニッシュは起きない（公式FAQ `WX24-P2-060`・R-148）。
   const highPowerOpp = [...cardMap.values()].find(c => isSigni(c) && parseInt(c.Power || '0', 10) > 8000)!.CardNum;
   const ctxAccept = mkCtx({ hand: 3 }, { signi: [highPowerOpp, null, null] }, 'WX24-P4-050');
   const rPay = executeEffect(eff, ctxAccept);
-  ok(rPay.done, '🔴対象がいないのに支払いを聞いた');
+  ok(!rPay.done && rPay.pending.type === 'CHOOSE', '対象がいなくても捨てるかは問う');
+  if (!rPay.done && rPay.pending.type === 'CHOOSE') {
+    const paidNT = finish(resumeChoose('pay', rPay.pending, ctxAfter(rPay, ctxAccept)), ctxAccept);
+    eq(paidNT.otherState.field.signi[0]?.at(-1), highPowerOpp, '🔴捨てたら対象にできないシグニがバニッシュされた');
+  }
   eq(rPay.otherState.field.signi[0]?.at(-1), highPowerOpp, '閾値超のシグニはバニッシュされず場に残る');
-  eq(rPay.ownerState.hand.length, 3, '🔴対象がいないのに手札を捨てた');
+  eq(rPay.ownerState.hand.length, 3, '答える前に手札を捨てない');
 
   // スキップした場合: 後続のCONDITIONAL(IS_MY_TURN)=「そうした場合」は実行されない
   const lowPowerOpp = [...cardMap.values()].find(c => isSigni(c) && parseInt(c.Power || '0', 10) > 0 && parseInt(c.Power || '0', 10) <= 8000)!.CardNum;
@@ -34672,7 +34676,7 @@ test('2026-12-24 ルリグ照合: 「このルリグの下からカードN枚」
 test('2026-12-24 ルリグ照合: 対象を選ぶ順番（WXDi-P10-006-E3・WX18-066-E2・WX18-068-E1 は公開が先／WXDi-P05-009-E1・WXDi-D07-004-E3 は対象が先）', () => withSavedCursor(() => {
   for (const id of ['WXDi-P10-006-E3', 'WX18-066-E2', 'WX18-068-E1']) ok(!JSON.stringify(lrEff(id)).includes('SELECT_TARGET_ONLY'), `🔴${id}: 公開を見てから対象を選ぶ`);
   const c = mkCtx({ lrig: lrigBase('WXDi-P05-009-E1') }, {}, 'WXDi-P05-009'); c.ownerState = { ...c.ownerState, trash: [] };
-  eq(driveLr('WXDi-P05-009-E1', c, lastPick).seen.length, 0, '🔴トラッシュが無ければ支払いを聞かない');
+  eq(driveLr('WXDi-P05-009-E1', c, lastPick).seen.map(p => p.type).join(), 'CHOOSE,SELECT_TARGET', '対象が無くても、下のカードを置くかは問う（R-148）');
   const c2 = mkCtx({ lrig: lrigBase('WXDi-P05-009-E1') }, {}, 'WXDi-P05-009');
   const { r, seen } = driveLr('WXDi-P05-009-E1', c2, p => p.type === 'SELECT_TARGET' ? [p.candidates[0]] : lastPick(p));
   eq(seen.map(p => p.type).join(), 'SELECT_TARGET,CHOOSE,SELECT_TARGET', '対象 → 支払うか → 🔴どのカードを置くか');
@@ -34764,6 +34768,59 @@ test('2026-12-24 ルリグ照合: 「対戦相手のルリグ１体を対象と�
 test('2026-12-24 ルリグ照合: 「次の対戦相手のターン終了時まで」の付与は長期ストアへ（WX25-P1-026-E2・SPDi44-04-E2）', () => {
   for (const id of ['WX25-P1-026-E2', 'SPDi44-04-E2']) ok(JSON.stringify(lrEff(id)).includes('"type":"GRANT_LRIG_ABILITY","duration":"UNTIL_OPP_TURN_END"'), id);
 });
+// ── 2026-12-24 §5.8 ディーバのシグニ レベル1（公式FAQ と原文どおりの挙動） ──
+{
+  const l1Eff = (id: string) => { const c = id.replace(/-(E\d+|BURST)$/, ''); return mergeManualEffects(c, effectsMap.get(c)!).find(e => e.effectId === id)!; };
+  const l1Run = (id: string, base: ExecCtx, choose: string, pick?: (c: string[]) => string[]) => {
+    let r = executeEffect(l1Eff(id), base); const asked: string[] = [];
+    for (let k = 0; k < 12 && !r.done; k++) {
+      const p = r.pending, cc = { ...base, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, lastProcessedCards: r.lastProcessedCards, storedTargetCards: r.storedTargetCards ?? base.storedTargetCards };
+      asked.push(p.type);
+      if (p.type === 'CHOOSE') r = resumeChoose(p.options.some(o => o.id === choose) ? choose : p.options[0].id, p, cc);
+      else if (p.type === 'SELECT_TARGET') r = resumeSelectTarget(pick ? pick(p.candidates) : p.candidates.slice(0, p.count), p, cc);
+      else if (p.type === 'REARRANGE_SIGNI') r = resumeRearrangeSigni(p.signiNums.slice(0, 1), p, cc);
+      else break;
+    }
+    return { r, asked };
+  };
+  test('2026-12-24 L1: 「〜を対象とし、〜してもよい」は対象の宣言が先（WX25-P3-074・WXDi-P15-084・WX24-P2-093 ほか）', () => {
+    for (const id of ['WX25-P3-074-E1', 'WX25-P3-078-E1', 'WXDi-P15-084-E1', 'WX24-P2-093-E1', 'WD12-013-E1', 'WD12-015-E1', 'WX22-044-E1',
+      'WDK08-L11-E1', 'WX25-P3-089-E1', 'WX26-CP1-055-E1', 'WXDi-CP02-079-E1', 'WXDi-P06-039-E1']) {
+      const js = JSON.stringify(l1Eff(id));
+      ok(js.includes('SELECT_TARGET_ONLY') && js.includes('"targetsStored":true'), `🔴${id}: 対象の宣言が先に無い`);
+    }
+  });
+  test('2026-12-24 L1: WX25-CP1-087 デッキが足りなければ「置く」を選べず何も起きない（公式FAQ）', () => withSavedCursor(() => {
+    const ba = [...cardMap.values()].filter(c => isSigni(c) && c.CardNum !== 'WX25-CP1-087' && c.CardClass?.includes('ブルアカ')).slice(0, 2).map(c => c.CardNum);
+    const mkB = (deck: string[]) => { const b = mkCtx({ signi: ['WX25-CP1-087', ba[0], ba[1]] }, {}, 'WX25-CP1-087'); b.ownerState.deck = deck; return b; };
+    const short = l1Run('WX25-CP1-087-E1', mkB([SIGNI_L1]), 'mill').r;
+    ok(short.done && short.ownerState.deck.length === 1, '🔴1枚しか無いのに置いている');
+    ok(!(short.ownerState.power_mods_until_opp_turn ?? []).length, '🔴置けていないのに＋3000');
+    const full = l1Run('WX25-CP1-087-E1', mkB([SIGNI_L1, SIGNI_L3]), 'mill').r;
+    eq(full.ownerState.deck.length, 0, 'ちょうど2枚なら置ける'); eq(full.ownerState.power_mods_until_opp_turn?.length, 2, '2体とも＋3000');
+    ok(!(l1Run('WX25-CP1-087-E1', mkB([SIGNI_L1, SIGNI_L3]), 'skip').r.ownerState.power_mods_until_opp_turn ?? []).length, '断れば＋3000 なし');
+  }));
+  test('2026-12-24 L1: WXDi-P14-058 【ライズ】を持つシグニとの入れ替えは起きない（公式FAQ）', () => withSavedCursor(() => {
+    const rise = findCard(c => isSigni(c) && c.Level === '3' && /【ライズ】/.test(c.EffectText ?? ''));
+    const plain = findCard(c => isSigni(c) && c.Level === '3' && c.CardNum !== SIGNI_L3 && !/【ライズ】/.test(c.EffectText ?? ''));
+    for (const [n, moved] of [[rise, false], [plain, true]] as const) {
+      const b = mkCtx({ signi: ['WXDi-P14-058', null, null] }, { signi: [SIGNI_L3, null, null] }, 'WXDi-P14-058'); b.otherState.trash = [n];
+      const { r } = l1Run('WXDi-P14-058-E2', b, 'x');
+      eq(r.otherState.field.signi[0]?.at(-1), moved ? n : SIGNI_L3, moved ? '通常のシグニは入れ替わる' : '🔴下敷きの無いライズが場に出た');
+    }
+  }));
+  test('2026-12-24 L1: 「〜とき、このシグニのパワーが〜以上の場合」は解決時に見る・離れていたら直前の値（WX24-P1-081）', () => withSavedCursor(() => {
+    const e = l1Eff('WX24-P1-081-E1');
+    ok(!!e.resolveCondition && !e.condition, '条件は resolveCondition 側');
+    const at = (power: number, left: boolean) => {
+      const b = mkCtx({ signi: [left ? null : 'WX24-P1-081', null, null] }, { signi: [SIGNI_L3, null, null] }, 'WX24-P1-081');
+      if (left) b.ownerState.left_field_attrs = { 'WX24-P1-081': { power } }; else b.effectivePowers = new Map([['WX24-P1-081', power]]);
+      return l1Run('WX24-P1-081-E1', b, 'pay').r.otherState.temp_power_mods?.length ?? 0;
+    };
+    ok(at(20000, false) > 0 && at(20000, true) > 0, '満たしていれば－');
+    eq(at(1000, false) + at(1000, true), 0, '🔴満たさないのに－');
+  }));
+}
 console.log('\n===== goldenTest 結果 =====');
 test('§6.3 GRANT_LRIG_ABILITY batch: manual structures', () => {
   for (const [num, id] of [['PR-204','PR-204-E1'], ['WD21-009','WD21-009-E1'], ['PR-238','PR-238-E1'], ['WX17-041','WX17-041-BURST'], ['PR-470A','PR-470A-E2']]) {
@@ -38602,7 +38659,11 @@ test('task12(xxxix) batch4 WXDi-P06-039-E1: only former under-SIGNI is selected;
     const energy = ['WX14-038', 'WX14-039'];
     const paidBase = mkCtx({}, {}, source);
     const paidCtx = { ...paidBase, ownerState: { ...paidBase.ownerState, trash: [source, under, decoy], energy }, leftFieldUnderCards: [under], isOwnerTurn: false } as ExecCtx;
-    const p0 = executeEffect(manualEffect(source, 'WXDi-P06-039-E1'), paidCtx);
+    const t0 = executeEffect(manualEffect(source, 'WXDi-P06-039-E1'), paidCtx);
+    ok(!t0.done && t0.pending.type === 'SELECT_TARGET' && t0.pending.candidates.join() === under, '先に対象を宣言する（下にあったカードだけ）');
+    if (t0.done || t0.pending.type !== 'SELECT_TARGET') return;
+    const p0 = resumeSelectTarget([under], t0.pending, ctxAfter(t0, paidCtx));
+    paidCtx.storedTargetCards = p0.storedTargetCards;
     ok(!p0.done && p0.pending.type === 'CHOOSE', 'optional colorless cost is offered');
     const paid0 = resumeOptionalCost('pay', energy, p0.pending as never, { ...paidCtx, ownerState: p0.ownerState, otherState: p0.otherState, logs: p0.logs });
     const paid = finish(paid0, paidCtx);
@@ -38610,7 +38671,9 @@ test('task12(xxxix) batch4 WXDi-P06-039-E1: only former under-SIGNI is selected;
     ok(paid.ownerState.trash.includes(decoy), 'unrelated trash SIGNI is not selectable');
     const skipBase = mkCtx({}, {}, source);
     const skipCtx = { ...skipBase, ownerState: { ...skipBase.ownerState, trash: [source, under, decoy], energy: [] }, leftFieldUnderCards: [under], isOwnerTurn: false } as ExecCtx;
-    const s0 = executeEffect(manualEffect(source, 'WXDi-P06-039-E1'), skipCtx);
+    const st0 = executeEffect(manualEffect(source, 'WXDi-P06-039-E1'), skipCtx) as Extract<ExecResult,{done:false}>;
+    const s0 = resumeSelectTarget([under], st0.pending as never, ctxAfter(st0, skipCtx));
+    skipCtx.storedTargetCards = s0.storedTargetCards;
     const skipped = resumeOptionalCost('skip', [], (s0 as Extract<ExecResult,{done:false}>).pending as never, { ...skipCtx, ownerState: s0.ownerState, otherState: s0.otherState, logs: s0.logs });
     const noPay = finish(skipped, skipCtx);
     ok(noPay.ownerState.hand.includes(under) && noPay.ownerState.trash.includes(decoy), 'unpaid branch adds only former under-SIGNI to hand');
@@ -48112,7 +48175,7 @@ test('task12(lxxxiii) 第9波 WX25-CP1-087-E1: 選択2体をpause越しに保持
   if (selected.done || selected.pending.type !== 'CHOOSE') return;
   eq(selected.storedTargetCards?.length, 2, 'CHOOSE pause時に選択2体を保持していない');
   const beforeDeck = selected.ownerState.deck.length;
-  const done = finish(resumeChoose('trash', selected.pending, { ...ctx, ownerState: selected.ownerState, otherState: selected.otherState, logs: selected.logs, storedTargetCards: selected.storedTargetCards }), ctx);
+  const done = finish(resumeChoose('mill', selected.pending, { ...ctx, ownerState: selected.ownerState, otherState: selected.otherState, logs: selected.logs, storedTargetCards: selected.storedTargetCards }), ctx);
   eq(done.ownerState.deck.length, beforeDeck - 2, '選択体数ぶんmillしていない');
   for (const target of targets) eq(done.ownerState.power_mods_until_opp_turn?.find(m => m.cardNum === target)?.delta, 3000, `${target}に+3000が無い`);
   ok(!done.ownerState.power_mods_until_opp_turn?.some(m => m.cardNum === source), '効果元自身に+3000が付いた');
@@ -60172,6 +60235,8 @@ test('段2 第28バッチ E2E: WXDi-P07-054-E2 は相手ターンかつ白シグ
   ok(!batch28ContinuousKeywords(source, state, mkState({}), true)[source]?.includes('シャドウ:{"color":"赤"}'), '自ターンに過剰付与');
 }));
 
+/** 解決時の条件（`resolveCondition`）も含めて最後まで解決する。 */
+function run2412(effect: CardEffect, base: ExecCtx): ExecResult { return finish(executeEffect(effect, base), base); }
 test('段2 第28バッチ E2E: WXDi-P07-045-E2 はパワー13000ちょうどだけ収集・解決', () => {
   const source = 'WXDi-P07-045';
   const effect = batch28Effect('WXDi-P07-045-E2');
@@ -60183,7 +60248,9 @@ test('段2 第28バッチ E2E: WXDi-P07-045-E2 はパワー13000ちょうどだ�
     return collectAttackerSelfTriggers({ ...trigCtx(HOST, HOST), turnPhase: 'ATTACK_SIGNI' }, owner, other, source, HOST, powers);
   };
   ok(collectAt(3000).some(entry => entry.effectId === effect.effectId), '13000で収集されない');
-  ok(!collectAt(3001).some(entry => entry.effectId === effect.effectId), '13001で過剰収集');
+  // 🆕2026-12-24＝条件は解決時に見る（RULES R-80）＝13001 でも誘発し、解決で何も起きない。
+  eq((effect.resolveCondition as { value?: number } | undefined)?.value, 13000, '条件は解決時');
+  { const b = mkCtx({ signi: [source, null, null] }, {}, source); b.effectivePowers = new Map([[source, 13001]]); ok(!run2412(effect, b).ownerState.keyword_grants_until_opp_turn?.[source], '13001で過剰付与'); }
   const resolved = run(effect.action, mkCtx({ signi: [source, null, null] }, {}, source));
   ok(resolved.ownerState.keyword_grants_until_opp_turn?.[source]?.includes('シャドウ:{"powerLte":10000,"cardType":"シグニ"}') ?? false, '成立時の解決で付与されない');
 });
@@ -60281,12 +60348,14 @@ for (const [effectId, exactDelta, missDelta] of [
     ok(collectAt(exactDelta).some(entry => entry.effectId === effectId), 'ちょうどで収集されない');
     // 🆕§5.3 `O-517`（2026-09-16）＝`PR-K021-E3` は原文が「対象とし、〈パワー条件〉の場合」＝**宣言が条件より前**なので、
     //   条件は効果レベルから木の中へ移った＝**1手前でも能力は積まれ**、解決時に条件を見る（収集では弾かない）。
-    if (effectId === 'PR-K021-E3') {
-      ok(collectAt(missDelta).some(entry => entry.effectId === effectId), '🔴条件不成立でも宣言のために能力は積まれる（O-517）');
-    } else {
-      ok(!collectAt(missDelta).some(entry => entry.effectId === effectId), '1手前で過剰収集');
-    }
+    // 🆕2026-12-24＝E2 も解決時に見る（RULES R-80）。
+    ok(collectAt(missDelta).some(entry => entry.effectId === effectId), '🔴条件不成立でも能力は積まれる（O-517・R-80）');
     const effect = batch28Effect(effectId);
+    if (effectId === 'PR-K021-E2') {
+      const b = mkCtx({ signi: [source, null, null], energy: 0 }, {}, source);
+      b.effectivePowers = new Map([[source, parseInt(cardMap.get(source)!.Power, 10) + missDelta]]);
+      eq(run2412(effect, b).ownerState.energy.length, 0, '1手前で過剰実行');
+    }
     if (effectId.endsWith('-E2')) {
       const ctx = mkCtx({ signi: [source, null, null], energy: 0 }, {}, source);
       const before = ctx.ownerState.energy.length;
@@ -64509,9 +64578,11 @@ test('Stage2 subject/placement B43 E2E: WXK01-084-E1 requires hand <= 1 and cent
   const collect = (state: PlayerState) => cttEntries(trigCtx(HOST, HOST), 'ON_TURN_END', state, empty);
   const entry = collect(active).find(candidate => candidate.effectId === 'WXK01-084-E1');
   ok(!!entry, 'WXK01-084-E1: active trigger collected');
-  ok(!collect(tooMany).some(candidate => candidate.effectId === 'WXK01-084-E1'), 'WXK01-084-E1: hand > 1 rejected');
-  ok(!collect(side).some(candidate => candidate.effectId === 'WXK01-084-E1'), 'WXK01-084-E1: side zone rejected');
-  eq(JSON.stringify(entry?.effect.condition), JSON.stringify({ type: 'AND', conditions: [
+  for (const [label, st] of [['hand > 1', tooMany], ['side zone', side]] as const) {   // 🆕2026-12-24＝解決時に見る（R-80）
+    const b = mkCtx({}, {}, source); b.ownerState = st; b.otherState = empty;
+    eq(run2412(entry!.effect, b).ownerState.hand.length, st.hand.length, `WXK01-084-E1: ${label} rejected`);
+  }
+  eq(JSON.stringify(entry?.effect.resolveCondition), JSON.stringify({ type: 'AND', conditions: [
     { type: 'HAND_COUNT', owner: 'self', operator: 'lte', value: 1 }, { type: 'THIS_CARD_IN_CENTER_ZONE' },
   ] }), 'WXK01-084-E1: trigger condition');
   const ctx = mkCtx({}, {}, source); ctx.ownerState = active; ctx.otherState = empty;
@@ -64527,9 +64598,9 @@ test('Stage2 subject/placement B43 E2E: WXDi-P12-061-E2 requires source in cente
   const centerEntries = cttEntries(ctx, 'ON_ATTACK_PHASE_START', center, empty);
   const entry = centerEntries.find(candidate => candidate.effectId === 'WXDi-P12-061-E2');
   ok(!!entry, 'WXDi-P12-061-E2: center trigger collected');
-  ok(!cttEntries(ctx, 'ON_ATTACK_PHASE_START', side, empty).some(candidate => candidate.effectId === 'WXDi-P12-061-E2'),
-    'WXDi-P12-061-E2: side zone rejected');
-  eq(JSON.stringify(entry?.effect.condition), JSON.stringify({ type: 'THIS_CARD_IN_CENTER_ZONE' }),
+  { const b = mkCtx({}, { signi: [SIGNI_L1, null, null] }, source); b.ownerState = side;   // 🆕2026-12-24＝解決時に見る（R-80）
+    ok(run2412(entry!.effect, b).logs.some(l => l.includes('条件を満たしていない')), 'WXDi-P12-061-E2: side zone rejected'); }
+  eq(JSON.stringify(entry?.effect.resolveCondition), JSON.stringify({ type: 'THIS_CARD_IN_CENTER_ZONE' }),
     'WXDi-P12-061-E2: center condition');
   ok(JSON.stringify(entry?.effect.action).includes('TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST'),
     'WXDi-P12-061-E2: existing optional-cost STUB remains unchanged');
@@ -75570,9 +75641,9 @@ test('2026-12-07 §5.8 レベル1 【自】【出】の「〜場合、」は解�
   // 「〜の間、」（ターンの窓）は誘発時のまま（WXK07-048「対戦相手のターンの間、〜とき、〜場合」）
   const wxk = effOf('WXK07-048', 'WXK07-048-E1');
   ok(!!wxk.activeCondition && !wxk.resolveActiveCondition, 'ターンの窓は誘発時の条件のまま');
-  // 効果元自身の状態（パワー・場所）は移さない（解決時に場を離れていると印刷値へ落ちるため）
+  // 🆕2026-12-24＝効果元自身のパワー・場所も解決時に見る（場を離れていたら `left_field_attrs`＝離れる直前の値）
   const selfPower = [...effectsMap.values()].flat().filter(e => e.effectType === 'AUTO' && (e.resolveCondition as { type?: string } | undefined)?.type === 'SELF_POWER_GTE');
-  eq(selfPower.length, 0, 'SELF_POWER_GTE は解決時へ移さない');
+  ok(selfPower.length >= 25, `SELF_POWER_GTE も解決時（実際=${selfPower.length}）`);
 }));
 
 test('2026-12-07 §5.8 レガシー残り WDA-F02-07 イコール・プライズ：捨てたシグニと同じレベルの相手シグニだけをバニッシュ', () => withSavedCursor(() => {
@@ -77277,7 +77348,8 @@ test('§5.3 O-249 第154: 「それを…てもよい。そうした場合、そ
     ['WX26-CP1-055', 'WX26-CP1-055-E1', 'プリオケ'],
   ] as const) {
     const a = live(cardNum, effectId).action as Extract<EffectAction, { type: 'SEQUENCE' }>;
-    const then = (a.steps[1] as Extract<EffectAction, { type: 'CONDITIONAL' }>).then as unknown as Record<string, unknown>;
+    eq((a.steps[0] as { id?: string }).id, 'SELECT_TARGET_ONLY', `${effectId}: 対象の宣言が先（2026-12-24）`);
+    const then = (a.steps[3] as Extract<EffectAction, { type: 'CONDITIONAL' }>).then as unknown as Record<string, unknown>;
     eq(then.targetsTriggerSource, undefined, `${effectId}: トリガー元を狙わない`);
     eq((then.target as Record<string, unknown>).owner, 'self', `${effectId}: 強化するのは自分のシグニ`);
     if (story) eq(((then.target as Record<string, Record<string, unknown>>).filter).story, story,
@@ -79495,11 +79567,11 @@ test('catch-all A5 WXDi-D09-H15-E2: 赤カード OR ＜宝石＞シグニの合�
   const paid = finishPayingCosts(executeEffect(effect, base), base);
   eq(paid.ownerState.hand.length, 0, 'A5 正: ORの両側から1枚ずつでも払える');
   ok(paid.otherState.energy.includes(victim), 'A5 正: 固定相手をバニッシュ');
-  // 🔴反転確認＝上限を超える相手しか居なければ**支払いも起きない**（`abortIfNoCandidate`）。
+  // 🔴反転確認＝上限を超える相手しか居なければ、捨ててもバニッシュは起きない。
   const highBase = mkCtx({ hand: 0 }, { signi: [tooHigh] }, 'WXDi-D09-H15');
   highBase.ownerState.hand = [red, gem];
   const notPaid = finishPayingCosts(executeEffect(effect, highBase), highBase);
-  eq(notPaid.ownerState.hand.length, 2, 'A5 🔴レベル上限を超える相手なのに手札コストを払っている');
+  eq(notPaid.ownerState.hand.length, 0, 'A5 対象が居なくても捨てることはできる（R-148）');
   ok(notPaid.otherState.field.signi.some(z => z?.at(-1) === tooHigh), 'A5 🔴上限を超える相手をバニッシュしている');
 }));
 
@@ -83109,7 +83181,7 @@ test('第246 engine WXDi-P15-033-E2: 起動コスト増加は次の相手ター�
   eq(Object.keys(clearUntilOppTurnEffects(armed).granted_effects_until_opp_turn ?? {}).length, 0, '反転: 次の相手ターン終了で解除');
 }));
 
-test('第246 engine WXDi-P14-083-E1: 対象不在では捨てず、対象ありでは同じ対象だけをバニッシュ', () => withSavedCursor(() => {
+test('第246 engine WXDi-P14-083-E1: 対象不在でも捨てることはでき（R-148）、対象ありでは同じ対象だけをバニッシュ', () => withSavedCursor(() => {
   const denon = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('電音部'));
   const weak = findCard(c => c.Type === 'シグニ' && parseInt(c.Power ?? '0', 10) <= 5000);
   const effect = findEffectDeep(effectsMap.get('WXDi-P14-083') ?? [], 'WXDi-P14-083-E1')!;
@@ -83121,11 +83193,11 @@ test('第246 engine WXDi-P14-083-E1: 対象不在では捨てず、対象あり�
   const missCtx = mkCtx({}, {}, 'WXDi-P14-083');
   missCtx.ownerState = { ...missCtx.ownerState, hand: [denon], trash: [] };
   const miss = run(effect.action, missCtx);
-  eq(miss.ownerState.hand.length, 1, '反転: 対象不在ならコストを払わない');
+  eq(miss.ownerState.hand.length, 0, '対象不在でも捨てられる'); ok(!miss.pending, '最後まで解決する');
 }));
 
 // 2026-09-14 付録C 同型★の再測＝`WX24-P3-068-E1` は上の兄弟の修正が届いていなかった（先に捨てる旧形）。
-test('付録C★ WX24-P3-068-E1: 対象不在では捨てず、対象ありでは同じ対象だけをバニッシュ', () => withSavedCursor(() => {
+test('付録C★ WX24-P3-068-E1: 対象不在でも捨てることはでき（R-148）、対象ありでは同じ対象だけをバニッシュ', () => withSavedCursor(() => {
   const suijuu = findCard(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes('水獣'));
   const weak = findCard(c => c.Type === 'シグニ' && parseInt(c.Power ?? '0', 10) <= 5000);
   const effect = findEffectDeep(effectsMap.get('WX24-P3-068') ?? [], 'WX24-P3-068-E1')!;
@@ -83138,7 +83210,7 @@ test('付録C★ WX24-P3-068-E1: 対象不在では捨てず、対象ありで�
   const missCtx = mkCtx({}, {}, 'WX24-P3-068');
   missCtx.ownerState = { ...missCtx.ownerState, hand: [suijuu], trash: [] };
   const miss = run(effect.action, missCtx);
-  eq(miss.ownerState.hand.length, 1, '反転: 対象不在ならコストを払わない');
+  eq(miss.ownerState.hand.length, 0, '対象不在でも捨てられる'); ok(!miss.pending, '最後まで解決する');
 }));
 
 test('第246 engine WXDi-P11-080-E1: 実際に下から捨てた枚数×3000を事前確定した対象だけに反映', () => withSavedCursor(() => {
@@ -83171,7 +83243,8 @@ test('第246 engine WXDi-P14-088-E1: 付与対象を先に固定し、＜電音�
   const missCtx = mkCtx({}, {}, 'WXDi-P14-088');
   missCtx.ownerState.energy = denon.slice(1, 4);
   const miss = run(effect.action, missCtx);
-  eq(miss.ownerState.energy.length, 3, '反転: 対象不在ではエナを払わない');
+  eq(miss.ownerState.energy.length, 0, '対象不在でもエナから置ける（R-148）');
+  ok(!Object.keys(miss.ownerState.keyword_grants ?? {}).length, '🔴対象不在なのに誰かがランサーを得た');
 }));
 
 test('第246 engine WXDi-P16-047-E2: 任意コスト支払い時だけ相手のいまのセンタールリグのリミットを-1（次の相手メインフェイズ終了時まで）', () => withSavedCursor(() => {
@@ -84009,7 +84082,7 @@ test('第252 O-315 WXK01-045-E1: このターンに場に出た相手シグニ�
 //   ①コスト運搬 STUB が `OPTIONAL_COST` 決め打ちで `OPTIONAL_TRASH_ENERGY_CLASS` を見ていない
 //   ②`hasStoredTargetBinding` が**引用能力の中**まで見て fail-closed に落ちる。
 // ══════════════════════════════════════════════════════════════════════════════
-test('O-298 自分の任意コスト: 対象候補が居なければ支払いを提示しない（コストの空払いを止める・WXK04-038-E1）', () => {
+test('O-298 自分の任意コスト: 対象候補が居なくても、置くかは問う（R-148・WXK04-038-E1）', () => {
   const eff = effectsMap.get('WXK04-038')?.find(e => e.effectId === 'WXK04-038-E1');
   ok(!!eff, 'live に WXK04-038-E1 が無い');
   // 🆕**2026-09-11 第275（§5.3 `O-321`）＝本体は `CONDITIONAL{ENERGY_PLACED_THIS_TURN}` の中へ入った**
@@ -84033,7 +84106,7 @@ test('O-298 自分の任意コスト: 対象候補が居なければ支払いを
   const noTarget = mkCtx({ energy: 0, signi: [null, null, null] }, { signi: ['WX05-018', null, null] });  // 相手は Lv5 だけ
   noTarget.ownerState = { ...noTarget.ownerState, energy: [PLANT, PLANT], energy_placed_this_turn: placedPlant };
   const rNo = executeAction(eff!.action as EffectAction, noTarget) as unknown as { done: boolean; pending?: { type: string } };
-  ok(rNo.done && !rNo.pending, '🔴対象が居ないのに支払いプロンプトが出た（コストの空払い）');
+  ok(!rNo.done && rNo.pending?.type === 'CHOOSE', '対象が居なくても、行うかどうかを問う（R-148）');
 
   const withTarget = mkCtx({ energy: 0, signi: [null, null, null] }, { signi: ['WD01-013', null, null] });  // Lv1 が居る
   withTarget.ownerState = { ...withTarget.ownerState, energy: [PLANT, PLANT], energy_placed_this_turn: placedPlant };
@@ -84109,7 +84182,7 @@ test('§5.3 O-298 WXK10-080-E1: 空の任意コストを handReveal で塞ぎ、
   // 挙動＝＜水獣＞が場に1体も居なければ支払いプロンプトを出さない。
   const none = mkCtx({ signi: [null, null, null] }, {});
   const rNo = executeAction(eff!.action as EffectAction, none) as unknown as { done: boolean; pending?: { type: string } };
-  ok(rNo.done && !rNo.pending, '🔴対象が居ないのに支払いプロンプトが出た（コストの空払い）');
+  ok(!rNo.done && rNo.pending?.type === 'CHOOSE', '対象が居なくても、行うかどうかを問う（R-148）');
 }));
 
 test('§5.3 O-298 WXDi-P16-048-E1: CHOOSE の枝の中でも支払い前に対象を確定する', () => withSavedCursor(() => {
@@ -84132,7 +84205,7 @@ test('§5.3 O-298 WXDi-P16-048-E1: CHOOSE の枝の中でも支払い前に対�
   const highOnly = findCard(c => c.Type === 'シグニ' && Number(c.Power ?? 0) > 8000);
   const none = mkCtx({}, { signi: [highOnly, null, null] });
   const rNo = executeAction(ch.choices[1].action as EffectAction, none) as unknown as { done: boolean; pending?: { type: string } };
-  ok(rNo.done && !rNo.pending, '🔴対象が居ないのに支払いプロンプトが出た（コストの空払い）');
+  ok(!rNo.done && rNo.pending?.type === 'CHOOSE', '対象が居なくても、行うかどうかを問う（R-148）');
 }));
 
 test('§5.3 O-298 NEGATE_ATTACK: アタッカーが居なければ【トラップ】のコストを払わせない（2効果）', () => withSavedCursor(() => {
@@ -84166,7 +84239,7 @@ test('§5.3 O-298 NEGATE_ATTACK: アタッカーが居なければ【トラッ�
   const { eff } = guardOf('WX16-029', 'WX16-029-TRAP');
   const idle = mkCtx({}, { signi: [SIGNI, null, null] });
   const rNo = executeAction(eff.action as EffectAction, idle) as unknown as { done: boolean; pending?: { type: string } };
-  ok(rNo.done && !rNo.pending, '🔴アタッカーが居ないのに支払いプロンプトが出た（コストの空払い）');
+  ok(!rNo.done && rNo.pending?.type === 'CHOOSE', 'アタッカーが居なくても、行うかどうかを問う（R-148）');
 
   // 対照＝アタック宣言中なら対象宣言（＝支払いより先）から始まる。
   const attacking = mkCtx({}, { signi: [SIGNI, null, null] });
@@ -84195,6 +84268,7 @@ function openO326InnocentCall(lrigDown: boolean) {
   ctx.otherState.field = { ...ctx.otherState.field, lrig: [lrig], lrig_down: lrigDown };
   const selected = executeAction(guarded, ctx);
   if (selected.done) return { effect, guarded, lrig, prioque, ctx, selected, payOffer: selected };
+  if (lrigDown) return { effect, guarded, lrig, prioque, ctx, selected, payOffer: selected };
   if (selected.pending.type !== 'SELECT_TARGET') throw new Error(`O-326 target prompt missing: ${selected.pending.type}`);
   const payOffer = resumeSelectTarget([lrig], selected.pending, ctxAfter(selected, ctx));
   return { effect, guarded, lrig, prioque, ctx, selected, payOffer };
@@ -84240,12 +84314,13 @@ test('§5.3 O-326 ①アップ状態: 対象宣言→任意コスト→支払い
   ok(paid.ownerState.trash.includes(opened.prioque), '支払った＜プリオケ＞がトラッシュへ行かない');
 }));
 
-test('§5.3 O-326 ②既にダウン: 任意コストを提示せず手札を維持', () => withSavedCursor(() => {
+test('§5.3 O-326 ②既にダウン: 捨てるかは問うが、断れば手札は減らない（R-148）', () => withSavedCursor(() => {
   const opened = openO326InnocentCall(true);
-  ok(opened.selected.done && !('pending' in opened.selected),
-    '🔴相手ルリグが既にダウンしているのに支払いプロンプトを提示した');
-  eq(opened.selected.ownerState.hand.join('|'), opened.prioque, '帰結成立済みなのに＜プリオケ＞を失った');
-  eq(opened.selected.otherState.field.lrig_down, true, '既存のダウン状態を壊した');
+  ok(!opened.selected.done && opened.selected.pending.type === 'CHOOSE', '対象にできなくても捨てるかを問う');
+  if (opened.selected.done || opened.selected.pending.type !== 'CHOOSE') return;
+  const skipped = finish(resumeOptionalCost('skip', [], opened.selected.pending, ctxAfter(opened.selected, opened.ctx)), opened.ctx);
+  eq(skipped.ownerState.hand.join('|'), opened.prioque, '断ったのに＜プリオケ＞を失った');
+  eq(skipped.otherState.field.lrig_down, true, '既存のダウン状態を壊した');
 }));
 
 test('§5.3 O-326 ③支払い拒否: did-it ゲートが後段 DOWN を止める', () => withSavedCursor(() => {
@@ -86402,7 +86477,7 @@ test('§5.0 第286 (a): levelLteSelf＝「このシグニのレベル以下の�
 
   // 反転＝上限を超えるシグニしか居なければ、abortIfNoCandidate で**支払いを問う前に**降りる。
   const r0 = executeEffect(eff, mkCtx({ signi: ['WXDi-D09-H15', null, null] }, { signi: [lv4, null, null] }, 'WXDi-D09-H15'));
-  ok(r0.done, '🔴候補0なのに先へ進んでいる（手札2枚のコストを問われる）');
+  ok(r0.logs.some(l => l.includes('対象を取れない')) && !(!r0.done && r0.pending.type === 'SELECT_TARGET' && r0.pending.candidates.includes(lv4)), '🔴上限を超えるシグニを対象にできる');
 }));
 
 test('§5.0 第286 (b): 任意コストの候補判定に本体側の絞りを写す（TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST）', () => {
@@ -87020,20 +87095,25 @@ test('O-352 実行: 宣言した1体だけが手札に戻る（WX24-P2-060-E1＝
   eq(paid.ownerState.field.signi.filter(s => s?.at(-1) === src).length, 0, 'O-352: 効果元は場から消える');
 }));
 
-test('O-352 実行: 候補0なら支払いを提示せず降りる（払い損の再発防止・両方向）', () => withSavedCursor(() => {
-  const src = 'WX24-P2-060';
-  const strong = SIGNI_P12000;
+// 🆕2026-12-24＝公式FAQ `WX24-P2-060`「対象にできなかった場合でも、このシグニを場からトラッシュに置けますか？→はい」へ改めた（RULES `R-148`）。
+test('O-352 実行: 候補0でも自分をトラッシュに置ける・色だけの支払いは聞かない（R-148）', () => withSavedCursor(() => {
+  const src = 'WX24-P2-060', strong = SIGNI_P12000;
   const base = mkCtx({ signi: [src, null, null] }, { signi: [strong, null, null] }, src);
-  const live = o96Live(src, 'WX24-P2-060-E1');
-  const result = executeEffect(live, base);
-  ok(result.done, 'O-352: 対象が居なければ対話を出さずに解決する');
-  ok(result.ownerState.field.signi.some(s => s?.at(-1) === src), 'O-352: 効果元は場に残る（払わされない）');
-  ok(!result.ownerState.trash.includes(src), 'O-352: トラッシュにも行かない');
-  ok(result.logs.some(l => l.includes('対象を取れない')), 'O-352: 理由がログに出る');
-  // 🔁**反転確認**＝`abortIfNoCandidate` を外すと旧挙動（候補0でも支払いを提示）に戻る。
-  const withoutAbort = JSON.parse(JSON.stringify(live.action).replace(/,"abortIfNoCandidate":true/g, '')) as EffectAction;
-  const old = executeEffect({ ...live, action: withoutAbort }, base);
-  ok(!old.done && old.pending.type === 'CHOOSE', '修正前対照: 候補0でも「このシグニをトラッシュして発動」を出してしまう');
+  const asked = executeEffect(o96Live(src, 'WX24-P2-060-E1'), base);
+  ok(!asked.done && asked.pending.type === 'CHOOSE', '対象が居なくても、置くかどうかを問う');
+  if (asked.done || asked.pending.type !== 'CHOOSE') return;
+  ok(asked.logs.some(l => l.includes('対象を取れない')), '理由がログに出る');
+  const cont = { ...base, ownerState: asked.ownerState, otherState: asked.otherState, logs: asked.logs, storedTargetCards: asked.storedTargetCards ?? [], lastProcessedCards: asked.lastProcessedCards };
+  const paid = finish(resumeChoose('pay', asked.pending, cont), cont);
+  ok(paid.ownerState.trash.includes(src), '自分をトラッシュに置ける');
+  ok(paid.otherState.field.signi[0]?.at(-1) === strong, '🔴対象にできないシグニには何も起きない');
+  const kept = finish(resumeChoose('skip', asked.pending, cont), cont);
+  ok(kept.ownerState.field.signi[0]?.at(-1) === src, '断れば場に残る');
+  // 《色》だけの任意コストは、対象が居なければ聞かない
+  const e2 = mkCtx({ signi: ['WXDi-P01-070', null, null], energy: 3 }, {}, 'WXDi-P01-070');
+  e2.ownerState.energy = [SIGNI_L1];
+  const none = executeEffect(o96Live('WXDi-P01-070', 'WXDi-P01-070-E1'), e2);
+  ok(none.done && none.ownerState.energy.length === 1, '《無》だけの支払いは聞かずに終わる');
 }));
 
 test('O-352 実行: 宣言したガード持ちだけを手札に加える（WXDi-P04-033-E1＝トラッシュ対象）', () => withSavedCursor(() => {
@@ -91572,8 +91652,7 @@ test('§5.3 O-450: 任意行動の帰結が did-it ゲートの内側にある�
   const cases: [string, string, string][] = [
     ['WD22-035-G', 'WD22-035-G-E1', 'ADD_TO_FIELD'],
     ['WX21-Re06',  'WX21-Re06-E1',  'ADD_TO_FIELD'],
-    ['WX25-P3-074', 'WX25-P3-074-E1', 'DOWN'],
-    ['WX25-P3-078', 'WX25-P3-078-E1', 'DOWN'],
+    // `WX25-P3-074`・`078` は 2026-12-24 に対象の宣言を先頭へ移した（下の「2026-12-24 L1」のテストが見る）。
     ['WXDi-P09-054', 'WXDi-P09-054-E1', 'DOWN'],
     ['WXDi-P15-092', 'WXDi-P15-092-E1', 'DOWN'],
   ];
@@ -91797,8 +91876,9 @@ test('§5.3 索引G 第365: 修正した効果の live の形', () => {
   ok(s('WXDi-P03-054-E1').includes('"else"') && !s('WXDi-P03-054-E1').includes('REVEAL_PICK_HAND_SHUFFLE_BOTTOM'),
     '🔴O-402: 追加エクシードの「代わりに2枚まで」が置換になっていない（加算）');
   const c065 = (g365Get('WX25-CP1-065-E1').action as SequenceAction).steps;
-  eq(c065[2]?.type, 'GRANT_EFFECT', '🔴O-403: クラッシュ時の－2000 の付与が支払いの外（前）にない');
-  eq((c065[3] as StubAction)?.id, 'OPTIONAL_COST', 'O-403: 付与のあとに任意コスト');
+  // 🆕2026-12-24＝公式FAQ「捨ててもよい、を行ったなら…その後、クラッシュされるたびに追加で－2000」＝捨てたときだけ。
+  eq((c065[2] as StubAction)?.id, 'OPTIONAL_COST', 'O-403: 宣言の直後に任意コスト');
+  ok(JSON.stringify(c065[3]).includes('INSTALL_DELAYED_TRIGGER'), '🔴O-403: クラッシュ時の－2000 が「捨てたなら」の内側にない');
   for (const id of ['WXK09-067-E1', 'WX20-079-E1']) ok(s(id).includes('"shuffle":true'), `🔴O-405 ${id}: 「シャッフルして一番下」の無作為化が無い`);
   eq((g365Get('WX19-059-BURST').action as SequenceAction).steps[0]?.type, 'DRAW', '🔴O-406: 先頭の OPTIONAL_ACTIVATE が必須のドローまで任意化');
   // 🆕2026-12-13＝追加コストは使用時に払う＝本体の先頭は無条件の手札捨て（任意性が後続を巻き込む形がそもそも無い）。
@@ -91857,17 +91937,28 @@ test('§5.3 O-402: 追加エクシードを払わなければ1枚まで（旧は
   ok(!f2.pending, '払わなかった側はそこで終わる（旧は続けて2枚ぶんの公開が走った）');
 }));
 
-test('§5.3 O-403: クラッシュ時の－2000 は支払いを問う前に付与される（辞退しても残る）', () => withSavedCursor(() => {
+test('§5.3 O-403: 捨てたときだけ－2000 とクラッシュ時の予約が付き、断れば何も残らない（公式FAQ）', () => withSavedCursor(() => {
   const eff = g365Get('WX25-CP1-065-E1');
-  const oppA = fresh(), oppB = fresh();
-  const c = mkCtx({ hand: 2 }, { signi: [oppA, oppB, null] }, 'WX25-CP1-065');
-  const r0 = executeEffect(eff, c);
-  ok(!r0.done && r0.pending.type === 'SELECT_TARGET', '先頭は対象宣言'); if (r0.done || r0.pending.type !== 'SELECT_TARGET') return;
-  const r1 = resumeSelectTarget([oppB], r0.pending, { ...c, ownerState: r0.ownerState, otherState: r0.otherState, logs: r0.logs });
-  ok(!r1.done && r1.pending.type === 'CHOOSE',
-    `宣言のあとに任意コスト（実際=${r1.done ? 'done' : r1.pending.type}／log=${(r1.logs ?? []).slice(-3).join(' | ')}）`);
-  if (r1.done || r1.pending.type !== 'CHOOSE') return;
-  ok(JSON.stringify(r1.otherState).includes('WX25-CP1-065-E1-CRASH'), '🔴支払いを問う時点でクラッシュ時の能力が付与されていない');
+  const oppA = SIGNI_L1, oppB = SIGNI_L3;
+  const c = mkCtx({ hand: 0 }, { signi: [oppA, oppB, null] }, 'WX25-CP1-065');
+  c.ownerState.hand = ['WXDi-CP02-051'];
+  const run = (choice: string) => {
+    let r = executeEffect(eff, c);
+    for (let k = 0; k < 8 && !r.done; k++) {
+      const p = r.pending, cc = { ...c, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, lastProcessedCards: r.lastProcessedCards, storedTargetCards: r.storedTargetCards ?? c.storedTargetCards };
+      if (p.type === 'CHOOSE') r = resumeChoose(choice, p, cc);
+      else if (p.type === 'SELECT_TARGET') r = resumeSelectTarget(p.candidates.includes(oppB) ? [oppB] : [p.candidates[0]], p, cc);
+      else break;
+    }
+    ok(r.done, `最後まで解決する（${choice}）`);
+    return r;
+  };
+  const paid = run('pay');
+  eq((paid.otherState.temp_power_mods ?? []).filter(m => m.cardNum === oppB && m.delta === -2000).length, 1, '捨てたら対象に－2000');
+  const reserved = JSON.stringify(paid.ownerState) + JSON.stringify(paid.otherState);
+  ok(reserved.includes('ON_OPP_LIFE_CRASHED') && reserved.includes(`"fixedCardNums":["${oppB}"]`), '予約は同じ対象を覚えている');
+  const skipped = run('skip');
+  ok(!(JSON.stringify(skipped.ownerState) + JSON.stringify(skipped.otherState)).includes('ON_OPP_LIFE_CRASHED'), '🔴断ったのに予約が残る');
 }));
 
 // ── §5.3 索引G 第366バッチ（2026-09-16）＝原文を読み直して直した単発の修正（形の固定＋挙動の両方向） ──
@@ -105811,7 +105902,9 @@ test('O-555 後半: 相手の効果で他の領域に移動したライフクロ
   {
     const e010 = (effectsMap.get('WX26-P1-010') ?? []).find(e => e.effectId === 'WX26-P1-010-E1')!;
     const c1 = ((e010.action as Extract<EffectAction, { type: 'SEQUENCE' }>).steps[0] as Extract<EffectAction, { type: 'CHOOSE' }>).choices[1].action;
-    const r010 = exec(c1, mkCtx({ signi: [SIGNI_L1] }, { signi: [null, null, null] }));
+    const b010 = mkCtx({ signi: [SIGNI_L1] }, { signi: [null, null, null] });
+    const p010 = executeAction(c1, b010);   // 🆕2026-12-24＝対象が無くても、シグニを置くかは問う（R-148）
+    const r010 = !p010.done && p010.pending.type === 'CHOOSE' ? finish(resumeChoose('skip', p010.pending, ctxAfter(p010, b010)), b010) : p010;
     ok((r010.ownerState.blocked_actions ?? []).includes('PLACE_SIGNI'), '🔴(w) 対象が無いと独立した文（場に出せない）まで飛ばした');
   }
   // (w) WX26-P1-070 の付与【自】＝対象を先に宣言（候補が無ければ捨てさせない）

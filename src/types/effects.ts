@@ -2760,6 +2760,10 @@ export interface EnergyChargeAction {
    * 省略＝**効果の使用者が選ぶ**（`execEnergyCharge` が `selectOrInteract` へ渡す既定は false）。
    */
   opponentSelects?: boolean;
+  /** 「それをエナゾーンに置く」＝先に宣言した対象（`STORE_LAST_PROCESSED_TARGETS`）だけを、選び直さずに置く。 */
+  targetsStored?: boolean;
+  /** `targetsStored` を対話の前に焼き込んだ形（`freezeStoredTargets`）。 */
+  fixedCardNums?: string[];
 }
 
 // 【エナチャージN】：デッキ上からN枚をエナゾーンに置く（選ばない）
@@ -7870,6 +7874,8 @@ export interface MILLAction {
   countFromZone?: CountFromZone;
   fromBottom?: boolean;
   useDeclaredCount?: boolean;
+  /** `optional` と併用＝「〜置いてもよい。**そうした場合**」＝デッキが指定枚数に満たなければ選べない。 */
+  optionalNeedsFull?: boolean;
   countIsLastProcessedLevelSum?: boolean; // count を「直前に処理したシグニ(lastProcessedCards)のレベル合計」にする（「この方法で場に出たシグニのレベル１につき…1枚トラッシュ」WX24-P3-039）
   lastProcessedLevelVerbJa?: string; // 逆翻訳で直前集合の由来（場に出た／捨てられた）を描き分ける。
   // count に「この方法でダウンしたルリグのレベルの合計」を**加算**する（「レベルの合計に１を加えた枚数」＝

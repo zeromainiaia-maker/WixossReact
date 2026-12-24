@@ -105,6 +105,7 @@ export function fillSourceTextPayloads(card: CardData, effects: readonly { effec
     stampGainedByOwnContinuous(e, card, stats);
     stampNoNewGain(e, card, stats);
     stampConditionAtResolution(e, card, stats);
+    stampTargetBeforeOptional(e, card, stats);
     stampModeTargetDeclare(e, card, stats);
   }
   stampSpellTargetDeclare(card, effects, stats);
@@ -210,8 +211,8 @@ export function stampModeTargetDeclare(e: { effectId: string }, card: CardData, 
 
 /**
  * 解決時に確かめてよい条件の型＝**盤面・このターンの記録・ターン**だけを読むもの。
- *   ⚠効果元自身の状態（パワー・場所・アップ・どこから出たか）を読む型は入れない＝解決時には効果元が場を離れて
- *   いることがあり、そのとき engine は印刷値へ落ちる（直前の情報を持たない）ので誘発時の判定のまま残す。
+ *   🆕2026-12-24＝効果元自身のパワー・場所・アップ状態も解決時に確かめる＝同時に誘発した別の効果で先にパワーが上がれば
+ *   満たす。場を離れていたら `left_field_attrs`（離れる直前の値）で見る。⚠「どこから出たか」は後から変わらないので誘発時のまま。
  */
 export const RESOLVE_TIME_CONDITION_TYPES: ReadonlySet<string> = new Set([
   'HAS_CARD_IN_FIELD', 'ARTS_USED_THIS_TURN', 'SPELL_USED_THIS_TURN', 'FIELD_HAS_GATE', 'TRASH_HAS_CARD',
@@ -219,7 +220,8 @@ export const RESOLVE_TIME_CONDITION_TYPES: ReadonlySet<string> = new Set([
   'HAND_DISCARDED_THIS_TURN', 'TURN_HAND_DISCARD_GTE', 'ENERGY_TRASHED_BY_OPP', 'LRIG_TEAM_COUNT', 'CHARM_COUNT',
   'LRIG_TRASH_COUNT', 'OPP_CARDS_MOVED_TO_DECK_THIS_TURN', 'SELF_DECK_TO_TRASH_THIS_TURN', 'TURN_OWNER',
   'IS_MY_TURN', 'IS_OPPONENT_TURN', 'COUNT_THRESHOLD', 'ENERGY_COLOR_TYPES', 'ENERGY_HAS_CARD', 'VIRUS_COUNT',
-  'LRIG_STORY', 'AND',
+  'LRIG_STORY', 'LRIG_COLOR', 'AND',
+  'SELF_POWER_GTE', 'THIS_CARD_IS_UP', 'THIS_CARD_IN_CENTER_ZONE', 'THIS_CARD_IS_ARMORED', 'FRONT_SIGNI', 'SAME_ZONE_HAS_MAGIC_BOX',
 ]);
 const resolveTimeOk = (c: unknown): boolean => {
   const o = c as { type?: string; conditions?: unknown[] } | undefined;
@@ -290,6 +292,39 @@ export function stampNoNewGain(e: { effectId: string }, card: CardData, stats?: 
   walk(e);
   if (hit && stats) stats.noNewGain = (stats.noNewGain ?? 0) + 1;
   return hit;
+}
+
+/** 「〈対象〉を対象とし、〈自分側の動作〉してもよい。そうした場合、（ターン終了時まで、）それ…」 */
+export const TARGET_THEN_OPTIONAL_RE = /対象とし、[^。]*てもよい。そうした場合、(?:[^。「]*?、)?それ/;
+const TARGET_FIRST_OUTCOMES: ReadonlySet<string> = new Set(['BANISH', 'POWER_MODIFY', 'GRANT_EFFECT', 'ENERGY_CHARGE', 'ADD_TO_FIELD']);
+/**
+ * 🆕2026-12-24（§5.8 シグニのレベル1・`WX25-P3-074`）＝**対象の宣言を任意の動作より前へ**並べ替える。
+ *   🔴旧＝`[〈任意の動作〉, そうした場合{対象を選ぶ効果}]`＝何を対象にするかを決める前に、ダウンするか・公開するかを聞いていた。
+ *   触るのは**効果全体がその2手順だけ**で、帰結が1つの対象を取る形だけ。⚠判定はアビリティブロック・冪等（並べ替えた後は形が合わない）。
+ */
+export function stampTargetBeforeOptional(e: { effectId: string }, card: CardData, stats?: Record<string, number>): boolean {
+  const act = (e as { action?: Record<string, unknown> }).action as { type?: string; steps?: Record<string, unknown>[] } | undefined;
+  if (act?.type !== 'SEQUENCE' || act.steps?.length !== 2) return false;
+  const [first, gate] = act.steps as [Record<string, unknown>, { type?: string; condition?: { type?: string }; then?: Record<string, unknown>; else?: unknown }];
+  if (!(first.optional === true || (first.type === 'STUB' && first.id === 'OPTIONAL_COST'))) return false;
+  if (gate.type !== 'CONDITIONAL' || gate.else || !['IS_MY_TURN', 'PAID_ADDITIONAL_COST'].includes(gate.condition?.type ?? '')) return false;
+  const then = gate.then;
+  if (!then || !TARGET_FIRST_OUTCOMES.has(then.type as string)) return false;
+  if (then.targetsStored || then.targetsLastProcessed || then.targetsTriggerSource || then.fixedCardNums) return false;
+  const tgt = (then.type === 'ADD_TO_FIELD' ? then.source : then.target) as { count?: unknown; upToCount?: boolean; filter?: { thisCardOnly?: boolean } } | undefined;
+  if (!tgt || typeof tgt.count !== 'number' || tgt.filter?.thisCardOnly) return false;
+  if (!TARGET_THEN_OPTIONAL_RE.test(abilityBlockTextOf(card, e.effectId) ?? '')) return false;
+  // 「２体まで対象とし…それらを」＝宣言した分を全部（払ったあとに選び直させない）。
+  const boundTgt = tgt.upToCount ? (({ upToCount: _u, ...rest }) => ({ ...rest, count: 'ALL' }))(tgt) : tgt;
+  const bound = then.type === 'ADD_TO_FIELD' ? { source: boundTgt } : { target: boundTgt };
+  act.steps = [
+    { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: structuredClone(tgt), ...(tgt.upToCount ? {} : { abortIfNoCandidate: true }) },
+    { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' },
+    first,
+    { ...gate, then: { ...then, ...bound, targetsStored: true } },
+  ];
+  if (stats) stats.targetBeforeOptional = (stats.targetBeforeOptional ?? 0) + 1;
+  return true;
 }
 
 /** 「このシグニは〈条件〉かぎり、「【自】…」を得る」の引用部（【常】ブロックの中の、このシグニ自身への引用付与）。 */

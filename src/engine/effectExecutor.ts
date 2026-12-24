@@ -223,7 +223,9 @@ function freezeStoredTargets(action: EffectAction, ctx: ExecCtx): EffectAction {
     //   `POWER_MODIFY` へ引き継ぐので、`POWER_MODIFY` と同じ契約が成り立つ。
     'POWER_MODIFY_BY_SOURCE',
     // 🆕2026-12-24＝「ルリグとシグニを合計２体まで対象とし、〈任意コスト〉…それらがそれぞれ次にアタックしたとき無効」（`WX25-CP1-030`②）。
-    'NEGATE_ATTACK'];
+    'NEGATE_ATTACK',
+    // 🆕2026-12-24＝「トラッシュから〜を対象とし、〈任意の動作〉…それをエナゾーンに置く」（`WX24-P2-093-E1`）。
+    'ENERGY_CHARGE'];
   if (FREEZABLE.includes(action.type) && (action as { targetsStored?: boolean }).targetsStored) {
     return { ...action, targetsStored: false, fixedCardNums: [...(ctx.storedTargetCards ?? [])] } as EffectAction;
   }
@@ -265,6 +267,8 @@ function freezeStoredTargets(action: EffectAction, ctx: ExecCtx): EffectAction {
   //   executor の Pattern④（コストの直後が `CONDITIONAL`）ではなく **Pattern⑤**（残りステップを継続）に
   //   入るため、`freezeStoredTargets` の木の走査だけが焼き込みの経路になる。
   // ⚠**上の「store が空なら据置」ガードとセットで初めて安全**（単独で足すと早すぎる地点で焼く）。
+  // 🆕2026-12-24＝遅れて起きる効果の「それ」も焼く（「〈対象〉を対象とし、〈任意コスト〉…このターン、〜とき、それの…」＝`WX25-CP1-065-E1`）。
+  if (action.type === 'INSTALL_DELAYED_TRIGGER') return { ...action, effect: freezeStoredTargets(action.effect, ctx) };
   if (action.type === 'CONDITIONAL') {
     const c = action as import('../types/effects').ConditionalAction;
     // 🆕§5.3 `O-555`(f)（2026-12-01）＝「それが能力を持たない場合」のような**場の状態**を問う
@@ -283,6 +287,36 @@ function freezeStoredTargets(action: EffectAction, ctx: ExecCtx): EffectAction {
       ...(c.else ? { else: freezeStoredTargets(c.else, ctx) } : {}) } as EffectAction;
   }
   return action;
+}
+
+/**
+ * 🆕2026-12-24＝**宣言した対象が無くても行える中間の動作か**（`abortIfNoCandidate` の打ち切りをしない条件）。
+ *   公式FAQ `WX24-P2-060`＝対象にできなくても「このシグニを場からトラッシュに置いてもよい」は行える。
+ *   `WXDi-D06-007`／`WXDi-P00-016`＝対象にできなくても後半の効果は処理する。
+ * ⚠《色》・《コイン》を支払うだけの任意コストは聞かない（エナを捨てるだけの問いかけを毎回出さないための割り切り＝RULES `R-148`）。
+ * ⚠対戦相手に支払いを聞く形・数字の宣言は、「それ」が無ければ何も残らないので従来どおり打ち切る。
+ */
+const TARGETLESS_OWN_STUB_IDS = new Set(['OPTIONAL_TRASH_SELF', 'OPTIONAL_TRASH_ENERGY_CLASS', 'OPTIONAL_DISCARD_HAND_CLASS', 'OPTIONAL_LRIG_UNDER_COST']);
+const ENERGY_ONLY_COST_KEYS = new Set(['type', 'id', 'value', 'costText', 'costColors', 'coinCost', 'costColorsPerTargetLevel', 'costColorsPerTargetLevelSum', 'fixedCardNums']);
+export function actsWithoutDeclaredTarget(action: EffectAction | undefined): boolean {
+  if (!action) return false;
+  const bound = action as { targetsStored?: boolean; targetsLastProcessed?: boolean; fixedCardNums?: string[]; target?: { owner?: string } };
+  if (action.type === 'SEQUENCE') return action.steps.some(actsWithoutDeclaredTarget);
+  if (action.type === 'CHOOSE') return action.choices.some(c => actsWithoutDeclaredTarget(c.action));
+  if (action.type === 'CONDITIONAL') {
+    return (action.condition.type !== 'PAID_ADDITIONAL_COST' && actsWithoutDeclaredTarget(action.then)) || actsWithoutDeclaredTarget(action.else);
+  }
+  if (action.type === 'STUB') {
+    if (action.id === 'OPTIONAL_COST') return Object.keys(action).some(k => !ENERGY_ONLY_COST_KEYS.has(k));
+    return TARGETLESS_OWN_STUB_IDS.has(action.id);
+  }
+  if (bound.targetsStored || bound.targetsLastProcessed || bound.fixedCardNums) return false;
+  switch (action.type) {
+    case 'TRASH': case 'LIFE_CRASH': case 'TRANSFER_TO_DECK': case 'TAKE_FROM_UNDER_SIGNI':
+    case 'REVEAL_UNTIL': case 'REVEAL_AND_PICK': case 'ADD_TO_FIELD': case 'ENERGY_CHARGE_FROM_DECK': return true;
+    case 'BANISH': case 'DOWN': return bound.target?.owner === 'self';
+    default: return false;
+  }
 }
 
 // exact 合計の任意コストは、外部応答を resume 側で再検証して不正集合を0枚へ倒す。
@@ -4195,6 +4229,12 @@ function execEnergyCharge(a: EnergyChargeAction, ctx: ExecCtx): ExecResult {
     return addLog({ ...setOwnerState(tgt.owner, newS, c), lastProcessedCards: selected }, `${from}から${names}をエナゾーンへ`);
   }
 
+  // 🆕2026-12-24（`WX24-P2-093-E1`）＝先に宣言した対象は選び直さない。
+  if (a.targetsStored || a.fixedCardNums) {
+    const fixedEC = a.fixedCardNums ?? ctx.storedTargetCards ?? [];
+    cands = cands.filter(n => fixedEC.includes(n));
+    return done(cands.length > 0 ? applyCharge(cands, ctx) : { ...ctx, lastProcessedCards: [] });
+  }
   const count = tgt.count === 'ALL' ? cands.length : resolveCountRef(tgt.count, ctx, tgt.countFromZone)
     + (tgt.addLastProcessedCount ? (ctx.lastProcessedCards?.length ?? 0) : 0);
   if (tgt.count === 'ALL' && !tgt.upToCount) return done(applyCharge(cands, ctx));
@@ -7247,6 +7287,7 @@ function execGrantKeyword(a: GrantKeywordAction, ctx: ExecCtx): ExecResult {
       return addLog({ ...setOwnerState(tgtOwner, st, c), lastProcessedCards: moved },
         moved.length > 0 ? `${names(moved)}をチアガールにした（チアゾーンへ）` : 'チアゾーンに既にシグニがいる（チアガールにできない）');
     }
+    if (selected.length === 0) return c;   // 対象が無い（「新たに得られない」とは別）
     const s = ownerState(tgtOwner, c);
     // UNTIL_OPP_TURN_END は長期ストア keyword_grants_until_opp_turn へ（次の相手ターン終了時＝付与者の次ターン開始時までクリアされない）。
     // 通常の keyword_grants は付与者のターン終了時にクリアされるため、ターン終了時付与は必ずこちらを使う。
@@ -9016,7 +9057,12 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
     if (gateStep.type === 'STUB' && (gateStep as import('../types/effects').StubAction).id === 'SELECT_TARGET_ONLY'
         && (gateStep as import('../types/effects').StubAction).abortIfNoCandidate
         && effLastProcessed.length === 0) {
-      return done(addLog(cur, '対象を取れない：この効果は何もしない'));
+      // 🆕2026-12-24（公式FAQ `WX24-P2-060`「対象にできなかった場合でも、このシグニを場からトラッシュに置けますか？→はい」）＝
+      //   対象が無くても、対象に頼らない中間の動作（手札を捨てる・自分をトラッシュに置く など）は行える。
+      if (!a.steps.slice(i + 1).some(actsWithoutDeclaredTarget)) {
+        return done(addLog(cur, '対象を取れない：この効果は何もしない'));
+      }
+      cur = { ...addLog(cur, '対象を取れない（それに対する効果は起きない）'), lastProcessedCards: [], storedTargetCards: [] };
     }
     // 自分のTRASH（HAND_CARD/SIGNI/ENERGY_CARD）が対象なし（done だが lastProcessedCards 空）→ 残りSEQUENCEをスキップ
     // 🆕2026-12-05（レガシー Lv4/5 確認）＝**次が「〜しなかった場合」（否定の件数条件）なら打ち切らない**＝
@@ -12565,11 +12611,18 @@ function execMill(a: MILLAction, ctx: ExecCtx): ExecResult {
     );
   }
   if (a.optional) {
+    // 「…置いてもよい。**そうした場合**」＝足りない枚数では選べない（公式FAQ `WX25-CP1-087`・`WX25-CP1-024`）。
+    const need = a.optionalNeedsFull
+      ? (a.countPerStoredTargets !== undefined ? (ctx.storedTargetCards ?? []).length * a.countPerStoredTargets : a.count) : 0;
+    if (a.optionalNeedsFull && need === 0) return doneFailed({ ...ctx, lastProcessedCards: [] });
+    if (ownerState(a.owner, ctx).deck.length < need) {
+      return doneFailed(addLog({ ...ctx, lastProcessedCards: [] }, `デッキが${need}枚無いためトラッシュに置けない`));
+    }
     return needsInteraction({ ...ctx, lastProcessedCards: [] }, {
       type: 'CHOOSE',
       count: 1,
       options: [
-        { id: 'mill', label: 'トラッシュに置く', action: { ...a, optional: false }, available: true },
+        { id: 'mill', label: need > 0 ? `デッキの上から${need}枚をトラッシュに置く` : 'トラッシュに置く', action: { ...a, optional: false }, available: true },
         { id: 'skip', label: '置かない', action: { type: 'SEQUENCE', steps: [] }, available: true },
       ],
     });
@@ -13357,9 +13410,10 @@ function exactTargetCountShortfall(action: EffectAction, ctx: ExecCtx): ExecResu
  *   前（`ctx`）に場の一番上にいて、後（`r`）に場にいないシグニが対象。パワーは実効パワー（`effectivePowers`）→
  *   無ければ印刷値＋一時修正、レベルは印刷値＋`temp_level_mods`（候補の絞り込み `fieldCandidates` と同じ式）。
  */
-function leftFieldAttrsOf(before: PlayerState, after: PlayerState, ctx: ExecCtx): Record<string, { power?: number; level?: number }> | null {
+type LeftFieldAttrs = NonNullable<PlayerState['left_field_attrs']>;
+function leftFieldAttrsOf(before: PlayerState, after: PlayerState, ctx: ExecCtx): LeftFieldAttrs | null {
   const onAfter = new Set(fieldSigniStacks(after).flatMap(st => st ?? []));
-  const out: Record<string, { power?: number; level?: number }> = {};
+  const out: LeftFieldAttrs = {};
   for (const st of fieldSigniStacks(before)) {
     const top = st?.at(-1);
     if (!top || onAfter.has(top)) continue;
@@ -13371,12 +13425,14 @@ function leftFieldAttrsOf(before: PlayerState, after: PlayerState, ctx: ExecCtx)
     const level = Number.isFinite(printedL)
       ? Math.max(0, printedL + (before.temp_level_mods ?? []).filter(m => m.cardNum === top).reduce((s, m) => s + m.delta, 0))
       : undefined;
-    out[top] = { power, level };
+    // 🆕2026-12-24＝場所とアップ状態も残す（「このシグニがアップ状態の場合」を解決時に確かめるため・RULES `R-80`）。
+    const zone = before.field.signi.findIndex(z => z?.at(-1) === top);
+    out[top] = { power, level, ...(zone >= 0 ? { zone, up: !(before.field.signi_down?.[zone] ?? false) } : {}) };
   }
   return Object.keys(out).length ? out : null;
 }
 function recordLeftFieldAttrs<T extends { ownerState: PlayerState; otherState: PlayerState }>(ctx: ExecCtx, r: T): T {
-  const put = (st: PlayerState, add: Record<string, { power?: number; level?: number }> | null): PlayerState => {
+  const put = (st: PlayerState, add: LeftFieldAttrs | null): PlayerState => {
     if (!add) return st;
     const prev = Object.entries(st.left_field_attrs ?? {}).filter(([k]) => !(k in add)).slice(-12);
     return { ...st, left_field_attrs: { ...Object.fromEntries(prev), ...add } };
@@ -16291,6 +16347,11 @@ function resumeRearrangeSigniImpl(
       // 場を離れる側は通常の removeFromField 規約に従う（下敷き/チャーム/アクセはトラッシュ、
       // ソウルはルリグトラッシュ、武装等は解除。ウィルスはシグニゾーンに残る）。
       const removed = removeFromField(selected, state);
+      // 🆕2026-12-24（公式FAQ `WXDi-P14-058`）＝入れ替え先は空のゾーン＝【ライズ】の下敷きが無いので、入れ替えは起きない。
+      const riseDest = riseDestZonesForEffect(pending.swapSourceNum, removed, ctx.cardMap);
+      if (riseDest && !riseDest.includes(targetZone)) {
+        return continueAfterSwap(addLog(ctx, `【ライズ】の条件を満たせないため${logCardLabel(ctx, pending.swapSourceNum)}を場に出せない`));
+      }
       const destination = [...removed[sourceZone]];
       const removedSourceIndex = destination.indexOf(pending.swapSourceNum);
       if (removedSourceIndex < 0) return continueAfterSwap(addLog(ctx, '場外の交換元シグニが移動済みのためスキップ'));
