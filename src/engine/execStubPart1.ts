@@ -25,7 +25,7 @@ import {
   resolveHandCardPick, resolveFrontOfSelfCardNum,
   isImmovableArtsFromLrigDeck,
   liveEffectsOf, recordEffectSpellUse, queueEffectSpellUse, declareQueuedSpellModes,
- addVirusJust, doneFailed, showOppHand, withAbilitySource, zoneAt} from './execUtils';
+ addVirusJust, doneFailed, fieldLevelOf, showOppHand, withAbilitySource, zoneAt} from './execUtils';
 import { withGrantedEffect } from './grantedStore';
 import { gainedStub, keySlotCardNums, bumpStack, collectForcePlaceFrontZones, cardHasAbilityIcon } from './effectEngine';
 import { swapSigniZones } from './signiZoneMove';
@@ -437,6 +437,13 @@ export function execStubPart1(
     //   ⚠候補集めは直接当てる形（`execAssistInclusiveLrig`）と同じ関数＝宣言と実行で候補がずれない。
     //   選ばれたアシストへの適用は `executeActionInner` の `storedAssistLrigOf` が受ける。
     if (tgt.type === 'LRIG' && tgt.includeAssistLrig) {
+      // 🆕2026-12-24（`WX26-P2-052`）＝「そのシグニと**同じレベルの**対戦相手のルリグ」＝直前に選んだシグニの場でのレベル。
+      if (selectFilter?.levelEqLastProcessed) {
+        const { levelEqLastProcessed: _leq, ...restLEQ } = selectFilter;
+        const refLEQ = ctx.lastProcessedCards?.[0];
+        const lvLEQ = refLEQ ? fieldLevelOf(refLEQ, ctx.ownerState, ctx.otherState, ctx.cardMap) : NaN;
+        selectFilter = Number.isFinite(lvLEQ) ? { ...restLEQ, level: lvLEQ } : { ...restLEQ, cardNum: '__dynamic_filter_reference_unavailable__' };
+      }
       const ownerAL: Owner = tgt.owner === 'self' ? 'self' : 'opponent';
       const candsAL = assistInclusiveLrigCandidates(ownerAL, selectFilter, ctx);
       return selectOrInteract(candsAL, 1, tgt.upToCount ?? false, ownerAL === 'self' ? 'self_field' : 'opp_field',
@@ -541,7 +548,20 @@ export function execStubPart1(
       const pickPFSP = ctx.lastProcessedCards?.[0];
       if (!pickPFSP) return done(addLog(ctx, '場に出すシグニが選ばれなかった'));
       const pwPick = trashPowerOk(pickPFSP);
-      const slotPFSP = pwPick === null ? undefined : pairsPFSP.find(x => x.power === pwPick);
+      const slotsPFSP = pwPick === null ? [] : pairsPFSP.filter(x => x.power === pwPick);
+      // 🆕2026-12-24＝同じパワーの対戦相手のシグニが2体以上なら、どのシグニの正面に出すかを選ぶ（旧＝左端に固定）。
+      if (stub.frontZone === undefined && slotsPFSP.length > 1) {
+        return needsInteraction(addLog(ctx, 'どの対戦相手のシグニの正面に出すかを選ぶ'), {
+          type: 'CHOOSE', count: 1,
+          options: slotsPFSP.map(x => {
+            const facing = ctx.otherState.field.signi[2 - x.frontZone]?.at(-1);
+            return { id: `front_${x.frontZone}`, available: true,
+              label: `${facing ? (cardOf(ctx.cardMap, facing)?.CardName ?? facing) : ''}の正面（シグニゾーン${x.frontZone + 1}）に出す`,
+              action: { ...stub, frontZone: x.frontZone } as StubAction as EffectAction };
+          }),
+        });
+      }
+      const slotPFSP = stub.frontZone === undefined ? slotsPFSP[0] : slotsPFSP.find(x => x.frontZone === stub.frontZone);
       if (!slotPFSP) return done(addLog(ctx, '同じパワーの相手シグニの正面が空いていない'));
       const namePFSP = cardOf(ctx.cardMap, pickPFSP)?.CardName ?? pickPFSP;
       const blockedPFSP = deployLimitBlockReason({
@@ -2302,6 +2322,52 @@ export function execStubPart1(
     const inDeckFR = cardsFR.filter(n => ctx.ownerState.deck.includes(n));
     return done({ ...ctx, lastProcessedCards: cardsFR,
       ownerState: { ...ctx.ownerState, deck: [...inDeckFR, ...ctx.ownerState.deck.filter(n => !inDeckFR.includes(n))] } });
+  }
+  // EACH_PLAYER_LOOK_PICK_PLACE: 各プレイヤーは自分のデッキの上からN枚見て、その中から好きな枚数のシグニを場に出し、残りをトラッシュに置く
+  if (stub.id === 'EACH_PLAYER_LOOK_PICK_PLACE' && stub.eachLookPick) {
+    // 公式FAQ `WXDi-P01-026`＝出す札はターンプレイヤー→もう一方の順に**枚数だけ示して**選び、そのあと同じ順に置くゾーンを決める。
+    const spec = stub.eachLookPick;
+    const order: Owner[] = ctx.isOwnerTurn === false ? ['opponent', 'self'] : ['self', 'opponent'];
+    const step = spec.step ?? 0;
+    let cur = ctx;
+    let picked = spec.picked ?? {};
+    if (step >= 1 && step <= 2) {
+      const prev = order[step - 1] as 'self' | 'opponent';
+      const cards = (ctx.lastProcessedCards ?? []).filter(n => spec.looked?.[prev]?.includes(n));
+      picked = { ...picked, [prev]: cards };
+      cur = addLog(cur, `${prev === 'self' ? 'あなた' : '対戦相手'}は場に出すシグニを${cards.length}枚選んだ`);
+    }
+    const looked = spec.looked ?? Object.fromEntries(order.map(o => [o, ownerState(o, ctx).deck.slice(0, spec.count)]));
+    const next = (over: object): EffectAction =>
+      ({ ...stub, eachLookPick: { count: spec.count, looked, picked, step: step + 1, ...over } } as StubAction as EffectAction);
+    if (step < 2) {
+      const who = order[step] as 'self' | 'opponent';
+      const st = ownerState(who, cur);
+      const cards = looked[who] ?? [];
+      const empty = st.field.signi.filter(z => !z || z.length === 0).length;
+      const visible = empty > 0 ? cards.filter(n => isSigniCard(cardOf(ctx.cardMap, n))) : [];
+      if (cards.length === 0) return exec(next({}), { ...cur, lastProcessedCards: [] });
+      return needsInteraction(addLog({ ...cur, lastProcessedCards: [] }, `${who === 'self' ? 'あなた' : '対戦相手'}のデッキ上${cards.length}枚を見る`), {
+        type: 'SEARCH', visibleCards: visible, lookedCards: cards, maxPick: Math.max(1, Math.min(empty, visible.length)), optional: true,
+        thenAction: { type: 'STUB', id: 'INTERNAL_KEEP_ON_DECK_TOP' } as StubAction as EffectAction,
+        continuation: next({}),
+        ...(who === 'opponent' ? { deckOwner: 'opponent' as const, opponentResponds: true } : {}),
+      });
+    }
+    if (step < 4) {
+      const who = order[step - 2] as 'self' | 'opponent';
+      const cards = picked[who] ?? [];
+      return exec({ type: 'PLACE_SIGNI_ON_FIELD', owner: who, cardNums: cards, afterAction: next({}),
+        ...(who === 'opponent' ? { opponentSelectsZone: true } : {}) } as EffectAction, { ...cur, lastProcessedCards: cards });
+    }
+    for (const who of order) {
+      const st = ownerState(who, cur);
+      const rest = (looked[who as 'self' | 'opponent'] ?? []).filter(n => st.deck.includes(n));
+      if (rest.length === 0) continue;
+      cur = addLog(setOwnerState(who, { ...st, deck: st.deck.filter(n => !rest.includes(n)), trash: [...st.trash, ...rest] }, cur),
+        `${who === 'self' ? 'あなた' : '対戦相手'}の残り${rest.length}枚をトラッシュへ`);
+    }
+    return done(cur);
   }
   if (stub.id === 'INTERNAL_KEEP_ON_DECK_TOP') {
     return done(ctx);

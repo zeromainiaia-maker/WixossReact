@@ -2882,9 +2882,9 @@ function actionJa(a?: Action, effectType?: string): string {
           && a.steps[1]?.type === 'CONDITIONAL' && a.steps[1].condition?.type === 'PAID_ADDITIONAL_COST') {
         const cost = actionJa(a.steps[0]);
         const paidThen = a.steps[1].then;
-        if (a.steps[0].costText?.includes('幻水マレガビ') && paidThen?.type === 'SEQUENCE'
+        if (a.steps[0].costText?.includes('幻水　マレガビ') && paidThen?.type === 'SEQUENCE'
             && paidThen.steps?.[0]?.type === 'TRASH' && paidThen.steps?.[1]) {
-          return `${cost}。その後、この方法で《幻水マレガビ》を捨てた場合、${actionJa(paidThen.steps[1])}`;
+          return `${cost}。その後、この方法で《幻水　マレガビ》を捨てた場合、${actionJa(paidThen.steps[1])}`;
         }
         if ((a.steps[0].costColors ?? []).join('') === '赤') {
           return `${cost}。その後、この方法で《赤》を支払った場合、${actionJa(paidThen)}`;
@@ -5672,12 +5672,12 @@ function actionJa(a?: Action, effectType?: string): string {
         // 🔑**期間は payload にも effect の `duration` にも無い＝engine の実装が決めている**ので、
         //   engine を読んでそのとおり描く（`duration` は INSTANT/PERMANENT しか無く区別できない）。
         //   ・`power_gte`＝`signi_deploy_bans` に `turnsRemaining:2` を積む（`execStubPart3.ts:1739`）
-        //     ＝**このターンと次のターン**（固定）。
+        //     ＝期間は payload（`turns`／`fromNextTurn`）。
         //   ・`count`＝【常】は恒久（`effectEngine.collectDeployCountLimit`）／それ以外は
         //     `signi_deploy_count_limit` フラグ＝**このターン**（`execStubPart3.ts:1717`）。
         //   ⚠**原文の期間句をそのまま貼らない**＝貼ると engine の寿命と食い違っても気付けない。
         if (drSpec.kind === 'power_gte') {
-          return `このターンと次のターン、対戦相手はパワー${drSpec.powerGte}以上のシグニを新たに場に出せない`;
+          return `${drSpec.fromNextTurn ? '次の対戦相手のターンの間' : (drSpec.turns ?? 1) >= 2 ? 'このターンと次のターン' : 'このターン'}、対戦相手はパワー${drSpec.powerGte}以上のシグニを新たに場に出せない`;
         }
         if (drSpec.kind === 'count') {
           const capDR = drSpec.cap ?? 0;
@@ -5700,6 +5700,11 @@ function actionJa(a?: Action, effectType?: string): string {
         const capOSAPR = (a as { oppSigniAttackPowerCap?: number }).oppSigniAttackPowerCap;
         if (capOSAPR !== undefined) return `このターン、対戦相手はパワーが${capOSAPR}以下のシグニでアタックできない`;
         return 'このターン、対戦相手はパワーが〈上限不明〉以下のシグニでアタックできない（上限値なし＝適用しない）';
+      }
+      // 各プレイヤーがデッキの上を見て場に出す（EACH_PLAYER_LOOK_PICK_PLACE・`WXDi-P01-026-E1`）＝枚数は payload。
+      if (a.id === 'EACH_PLAYER_LOOK_PICK_PLACE') {
+        const elp = a.eachLookPick;
+        return `各プレイヤーは自分のデッキの上からカードを${elp?.count ?? 0}枚見て、その中から好きな枚数のシグニを場に出し、残りをトラッシュに置く（選ぶ・置くのはターンプレイヤーから順に）${a.suppressOnPlay ? '。それらのシグニの【出】能力は発動しない' : ''}`;
       }
       // コイン使用先制限（COIN_USE_RESTRICTION）＝「このゲームの間、あなたは《コインアイコン》をスペルとシグニにしか支払えない」を原文抽出。
       if (a.id === 'COIN_USE_RESTRICTION') {

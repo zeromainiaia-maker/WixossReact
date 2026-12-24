@@ -410,7 +410,9 @@ export function parseSentencePart3(t: string): EffectAction | null {
   //   「シグニアタックステップの間、対戦相手は１以上のエナコストを支払えない」（`WX25-P2-004-E1`）は別スコープ。
   if (t.match(/対戦相手のターンの場合.*エナコストを支払えない/)
       || /^このターン、対戦相手は[０-９\d]*以上のエナコストを支払えない/.test(t.trim())) {
-    return { type: 'STUB', id: 'OPP_TURN_NO_ENERGY_COST' } as StubAction;
+    // 🔴2026-12-24＝旧 `STUB{OPP_TURN_NO_ENERGY_COST}` はアーツ・スペル・グロウ・【起】の使用そのものを止めていた＝
+    //   エナコスト0のものまで使えず、逆に【出】や任意コストのエナは払えた。支払いの入口（`energyPaySource.ts`）で止める。
+    return { type: 'BLOCK_ACTION', target: { type: 'PLAYER', owner: 'opponent', count: 1 }, actionId: 'PAY_ENERGY_COST' } as import('../../types/effects').BlockActionAction;
   }
 
   // ---- 対戦相手はルリグでアタックできない ----
@@ -1652,10 +1654,10 @@ export function parseSentencePart3(t: string): EffectAction | null {
   // ---- 手札からクラス等のシグニをN枚捨ててもよい ----
   // WXK04-084 限定：色コスト＋特定名カードの手札捨てを1つの任意追加コストとして保持する。
   // 汎用の「〜してもよい」へ広げず、このカード名・色列の原文形だけを実体化する。
-  if (/^《緑》《緑》《無》を支払い、手札から《幻水マレガビ》を１枚捨ててもよい$/.test(t)) {
+  if (/^《緑》《緑》《無》を支払い、手札から《幻水　マレガビ》を１枚捨ててもよい$/.test(t)) {
     return {
       type: 'STUB', id: 'OPTIONAL_COST', costColors: ['緑', '緑', '無'],
-      costText: '《緑》《緑》《無》を支払い、手札から《幻水マレガビ》を１枚捨ててもよい',
+      costText: '《緑》《緑》《無》を支払い、手札から《幻水　マレガビ》を１枚捨ててもよい',
     } as StubAction;
   }
   {
@@ -2819,7 +2821,8 @@ export function parseSentencePart3(t: string): EffectAction | null {
     }
     const pwDR = t.match(/パワー([０-９\d万]+)以上/);
     return pwDR
-      ? { type: 'STUB', id: 'DEPLOY_RESTRICT', deployRestrict: { kind: 'power_gte', powerGte: parseNum(pwDR[1].replace('万', '0000')) } } as StubAction
+      ? { type: 'STUB', id: 'DEPLOY_RESTRICT', deployRestrict: { kind: 'power_gte', powerGte: parseNum(pwDR[1].replace('万', '0000')),
+        ...(/^次の対戦相手のターン終了時まで/.test(t) ? { turns: 2 } : { fromNextTurn: true }) } } as StubAction
       : { type: 'STUB', id: 'DEPLOY_RESTRICT' } as StubAction;
   }
 

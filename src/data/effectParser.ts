@@ -12908,7 +12908,7 @@ function applyTargetLevelScaling(text: string, action: EffectAction): EffectActi
     const gate = steps[gateIdx] as import('../types/effects').ConditionalAction;
     // ゲート直前の「落ちたコストステップ」は組み替えで置き換わるので取り除く。
     // ⚠タスク12(lxv) でガードDを外した結果、コストステップが `CONDITIONAL{<ゲート>, then: STUB}` に
-    //   包まれた形でも来る（`SPDi43-29`＝「あなたの場に《338　レイ》がいる場合、…それのレベル１につき
+    //   包まれた形でも来る（`SPDi43-29`＝「あなたの場に《黎明へ飛翔　レイ》がいる場合、…それのレベル１につき
     //   手札から青のカードを１枚捨ててもよい」）。素の STUB しか見ないと**包みを残したまま**新しい
     //   OPTIONAL_COST を足してしまい、コスト指定の無い空の任意コストが二重に並ぶ。包みは維持し
     //   中身だけ差し替える。
@@ -21472,7 +21472,7 @@ function parseActionTextInner(text: string): EffectAction {
       }
       // WXK04-084 の色＋特定札捨て複合コスト。支払い枝の内側で実際にマレガビを捨て、
       // 対象なしなら execSequence の既存 TRASH ゲートが後続の場出しを止める。
-      const isMaregabiPaid = /^その後、この方法で《幻水マレガビ》を捨てた場合、$/.test(thenM[0]) &&
+      const isMaregabiPaid = /^その後、この方法で《幻水　マレガビ》を捨てた場合、$/.test(thenM[0]) &&
         prevStep?.type === 'STUB' && (prevStep as import('../types/effects').StubAction).id === 'OPTIONAL_COST';
       if (!condition && isMaregabiPaid) condition = { type: 'PAID_ADDITIONAL_COST' };
       // 前段の記録に依存しない盤面状態条件（対戦相手手札N枚・ライフ枚数・センタールリグ＜X＞等）。
@@ -31016,7 +31016,7 @@ function repairSemanticBatch244(effects: CardEffect[]): void {
         effect.triggerCondition = { ...(effect.triggerCondition ?? {}), byEffect: true };
         break;
       case 'WXK04-031-E1':
-        effect.activeCondition = { type: 'IS_SELF_ACCED', cardName: 'コードイートアイスケーキ' };
+        effect.activeCondition = { type: 'IS_SELF_ACCED', cardName: 'コードイート　アイスケーキ' };
         break;
       case 'WXK06-029-E3':
         effect.action = {

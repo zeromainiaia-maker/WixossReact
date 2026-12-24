@@ -12,6 +12,7 @@ import { consumeDamagedJust, consumeLifeBeforeBattleCrash, consumeLifeBurstDoubl
 import { effectCheckDestination, promoteWaitingCheck } from '../checkByEffect';
 import type { PerformCtx } from './performCtx';
 import { condAll } from '../../../engine/effectConditions';
+import { crasherTypeOf } from '../lrigCrash';
 import { burstStopOfferEntries, stopsDeclaredBurst } from '../burstDeclare';
 
 /**
@@ -266,9 +267,7 @@ export const performLifeBurstResponse = async (activate0: boolean, targetCardNum
     //   原文「対戦相手の**ルリグ**によって」∕「**シグニ**によって」。
     //   ⚠発生源が不明（`crash_source_card_num` 無し）なら**限定付きのカウンターは発火しない**
     //     （fail-closed）。限定の無いカウンター（`WXDi-P12-030-E1`）は従来どおり常に発火する。
-    const crasherType: 'lrig' | 'signi' | undefined = crashSourceCardNum
-      ? (cardOf(ctx.cardMap, crashSourceCardNum)?.Type === 'ルリグ' ? 'lrig' : 'signi')
-      : undefined;
+    const crasherType = crasherTypeOf(crashSourceCardNum ? cardOf(ctx.cardMap, crashSourceCardNum)?.Type : undefined);
     const counterHits = (byEffect ? [] : (my.life_crash_counters ?? []))
       .map((c, i) => ({ c, i }))
       .filter(({ c }) => c.remaining > 0 && (!c.sourceType || c.sourceType === crasherType));

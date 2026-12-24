@@ -661,8 +661,8 @@ WXDi-P10-030-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 ente
 WXDi-P10-067-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P10-070-E2	nofield/both	相S対象0: パワー+2000
 WXDi-P11-007-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
-WXDi-P11-032-E1	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S対象0":1,"相S対象1":1,"相S対象2":1,"WD01-001":1}
-WXDi-P11-032-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S対象0":1,"相S対象1":1,"相S対象2":1,"WD01-001":1}
+WXDi-P11-032-E1	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S対象0":1,"相S対象1":1,"相S対象2":1,"WD01-001":1}
+WXDi-P11-032-E2	base/both	相状態 ability_clock: なし → 4 ; 相状態 entered_at: なし → {"相S対象0":1,"相S対象1":1,"相S対象2":1,"WD01-001":1}
 WXDi-P11-047-E3	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P11-071-E2	base/both	相状態 ability_clock: なし → 2 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}
 WXDi-P12-029-E1	base/both	相状態 ability_clock: なし → 8 ; 相状態 entered_at: なし → {"相S甲":1,"相S乙":1,"相S丙":1,"WD01-001":1}

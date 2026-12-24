@@ -69279,6 +69279,32 @@ scenarios.artsLifeZeroByAttack = {
     return { pass: false, detail: `誘発しない（attacked=${attacked}）` };
   },
 };
+// ── 2026-12-24（ディーバのアシストルリグの照合）＝「ルリグによって／シグニによって」クラッシュされたとき（`WXDi-P12-030`）
+scenarios.assistCrashCounterByType = {
+  title: 'WXDi-P12-030＝シグニのアタックでクラッシュされたら「シグニによって」だけが起き、「ルリグによって」は残る',
+  spec: {
+    hostSet: { ...DIVA1224_LRIGS, 'field.signi': [['WD01-013#a1'], null, null], 'field.signi_down': [false, false, false], hand: [], energy: [], life_cloth: ['WD01-013#H1', 'WD01-013#H2', 'WD01-013#H3'], 'field.check': null, pending_crashed_cards: [] },
+    guestSet: { 'field.signi': [null, null, null], hand: [], life_cloth: ['WD01-013#L1', 'WD01-013#L2', 'WD01-013#L3'], 'field.check': null, pending_crashed_cards: [],
+      life_crash_counters: [{ remaining: 1, perTrigger: 1, sourceType: 'lrig' }, { remaining: 1, perTrigger: 1, sourceType: 'signi' }] },
+    top: { active: 'host', turn_phase: 'ATTACK_SIGNI', turn_count: 3 },
+  },
+  async drive(page, H) {
+    let attacked = false, opened = false, st = null, hit = -1;
+    for (let i = 0; i < 24; i++) {
+      await page.waitForTimeout(800);
+      let did = null;
+      const b = page.getByRole('button', { name: 'アタック', exact: true }).first();
+      if (!attacked && await b.count() && await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); attacked = true; did = 'アタック'; }
+      if (!did && !attacked && !opened) { did = await H.clickTestId('my-signi-zone-0'); opened = !!did; }
+      if (!did) did = await H.stdStep(['発動順序を確定', '発動しない', '決定', 'OK']);
+      st = await H.queryState();
+      H.log(`  counter[${i}] -> ${did ?? 'なし'} | 自分=${st?.host?.life} 相手=${st?.guest?.life} log=${(st?.logTail ?? []).join(' ').slice(-120)}`);
+      if (hit < 0 && st?.host?.life < 3) hit = i;
+      if (hit >= 0 && i >= hit + 4) break;
+    }
+    return { pass: st?.host?.life === 2 && st?.guest?.life === 2, detail: `自分のライフ${st?.host?.life}（2が正しい・1なら「ルリグによって」まで起きた）／相手のライフ${st?.guest?.life}` };
+  },
+};
 scenarios.artsPlayerGrantedAct = {
   title: 'WX25-P2-003＝プレイヤーが得た【起】はセンタールリグが能力を失っていても使え、ライフクロス1枚のクラッシュはコスト',
   spec: {

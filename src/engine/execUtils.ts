@@ -5778,3 +5778,11 @@ export function askLrigDown(
     continuation: { type: 'STUB', id: 'INTERNAL_LRIG_DOWN_PICKED', inner: action } as unknown as EffectAction,
   });
 }
+
+/** シグニのレベル（印刷値＋そのシグニが居る側の `temp_level_mods`）。数値でなければ NaN。 */
+export function fieldLevelOf(cardNum: string, a: PlayerState, b: PlayerState | undefined, cardMap: Map<string, CardData>): number {
+  const base = parseInt(cardOf(cardMap, cardNum)?.Level ?? '', 10);
+  if (!Number.isFinite(base)) return NaN;
+  const side = [a, b].find(st => st && fieldSigniStacks(st).some(x => x?.at(-1) === cardNum));
+  return side ? Math.max(0, base + (side.temp_level_mods ?? []).filter(m => m.cardNum === cardNum).reduce((s, m) => s + m.delta, 0)) : base;
+}

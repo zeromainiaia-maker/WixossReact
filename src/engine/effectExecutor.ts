@@ -20,7 +20,7 @@ import type {
 import type { ExecCtx, ExecResult } from './execUtils';
 import { askLrigDown, liveEffectsOf, reservationSource, restoreAbilitySource } from './execUtils';
 import {
-  done, doneFailed, handDiscardedMark, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
+  done, doneFailed, fieldLevelOf, handDiscardedMark, addLog, addPrivateLog, logCardLabel, needsInteraction, ownerState, setOwnerState, shuffle, resolveNum, resolveCountRef,
   matchesFilter, getCardNum, cardOf, splitCardColors, removeFromField, clearOnFieldAcquiredState, fieldCandidates, kwCtxFor, placeRiseOnto, riseFieldTotal, type RiseRequirement, handCandidates,
   trashCandidates, evalCondition, selectOrInteract, dropShadowedTargets, isEffectImmuneTarget, canPayOptionalCost, isTrashImmuneByOpponent,
   costSlotIsAny, energyMatchesCostSlot, splitColors,
@@ -6037,7 +6037,10 @@ function execAddToField(a: AddToFieldAction, ctx: ExecCtx): ExecResult {
   const oppPicksAF = !!a.opponentSelects
     && ((srcDefined.owner === 'opponent' && (srcDefined.type === 'HAND_CARD' || srcDefined.type === 'TRASH_CARD'))
       || srcDefined.type === 'ENERGY_CARD');
-  return selectOrInteract(cands, count, (a.optional ?? false) || (src.upToCount ?? false), scope, a, undefined, ctx, oppPicksAF, { selectionConstraint: src.selectionConstraint });
+  // 🔴2026-12-24（公式FAQ `WXDi-P09-030`）＝手札は非公開なので、条件に合うシグニを持っていても**出さないことを選べる**。
+  //   旧＝「手札からシグニ１枚を場に出す」で必ず1枚出させられていた（同じ文型の全カードに効く）。
+  const hiddenPickAF = srcDefined.type === 'HAND_CARD' && !a.targetsStored;
+  return selectOrInteract(cands, count, (a.optional ?? false) || (src.upToCount ?? false) || hiddenPickAF, scope, a, undefined, ctx, oppPicksAF, { selectionConstraint: src.selectionConstraint });
 }
 
 function execAddToLife(a: AddToLifeAction, ctx: ExecCtx): ExecResult {
@@ -8629,7 +8632,7 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           return needsInteraction(addLog(cur, '対戦相手：コストを支払いますか？'), pending);
         }
 
-        const needsMaregabi = stub.costText?.includes('幻水マレガビ') === true;
+        const needsMaregabi = stub.costText?.includes('幻水　マレガビ') === true;
         const hasMaregabi = !needsMaregabi || cur.ownerState.hand.some(cn =>
           matchesFilter(cur.cardMap.get(cn), { cardName: '幻水　マレガビ' }));
         const spec = resolveOptionalCostSpec(stub, cur);
@@ -8877,7 +8880,11 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
               : noopAction5 as EffectAction, available: true },
           ];
           const pending5: PendingInteractionDef = { type: 'CHOOSE', options: options5, count: 1 };
-          return needsInteraction(addLog(cur, activateOnly5 ? '任意効果：発動しますか？' : '任意コスト：支払いますか？'), pending5);
+          // 🔴2026-12-24（`WXDi-P12-031-E2`）＝「この方法でN枚以上トラッシュに置かれた場合」はこの支払いだけを数える＝
+          //   前の能力のコストの記録を残さない（通常召喚・【起】の支払い地点は上書きしていたが、この経路だけ足し込んでいた）。
+          const ask5 = activateOnly5 || !cur.ownerState.last_cost_trashed_cards?.length ? cur
+            : { ...cur, ownerState: { ...cur.ownerState, last_cost_trashed_cards: [] } };
+          return needsInteraction(addLog(ask5, activateOnly5 ? '任意効果：発動しますか？' : '任意コスト：支払いますか？'), pending5);
         }
       }
       // Pattern ⑥: TARGET_AND_DISCARD_HAND
@@ -8971,7 +8978,11 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
       const innerRestores = !!innerCont && JSON.stringify(innerCont).includes('"STORE_LAST_PROCESSED_TARGETS"');
       const chain: EffectAction[] = [
         ...(innerCont ? [innerCont] : []),
-        ...restoreRest(result, cur, a.steps.slice(i + 1).map(next => innerRestores ? next : freezeStoredTargets(next, cur))),
+        // 🔴2026-12-24（`WX26-P2-052-E1`）＝**残りの手順どうしでも同じ**＝残りの中の store より後ろは新しい store を読むので焼かない
+        //   （`freezeStoredTargets` の SEQUENCE の規則と同じ。旧＝2つ目の対象を選んでも1つ目にしか効かなかった）。
+        ...restoreRest(result, cur, a.steps.slice(i + 1).map((next, k, rest) => innerRestores
+          || rest.slice(0, k).some(st => st.type === 'STUB' && (st as StubAction).id === 'STORE_LAST_PROCESSED_TARGETS')
+          ? next : freezeStoredTargets(next, cur))),
       ];
       const cont: EffectAction | undefined = chain.length === 0 ? undefined
         : chain.length === 1 ? chain[0]
@@ -9778,7 +9789,10 @@ function execLookAndReorder(a: LookAndReorderAction, ctx: ExecCtx): ExecResult {
   const cards = a.source.location === 'life_cloth'
     ? sourceCards.slice(Math.max(0, sourceCards.length - count))
     : sourceCards.slice(0, count);
-  if (cards.length === 0) return done(ctx);
+  // 🔴2026-12-24（公式FAQ `WXDi-D04-010`②）＝「ライフクロスの一番上をデッキに加えてシャッフルする。**そうした場合**」＝
+  //   ライフクロスが無ければ「そうした場合」以降は起きない（旧＝0枚でもライフクロスを2枚加えられた）。
+  if (cards.length === 0) return a.source.location === 'life_cloth' && a.destination.location === 'deck'
+    ? doneFailed(addLog(ctx, 'ライフクロスがない')) : done(ctx);
   const destLocation = a.destination.location === 'life_cloth'
     ? 'life'
     : a.destination.location === 'deck'
@@ -11326,6 +11340,11 @@ function execRevealUntil(a: import('../types/effects').RevealUntilAction, ctx: E
     });
   }
   const state = ownerState(a.owner, ctx);
+  // 🔴2026-12-24（`WXDi-CP01-015-E1`）＝「それよりレベルの低いシグニがめくれるまで」＝基準の「それ」が無ければ公開しない
+  //   （旧＝対象のシグニがいなくてもデッキを全部公開してシャッフルしていた）。
+  if ((a.stopCondition as { filter?: { levelLtLastProcessed?: boolean } }).filter?.levelLtLastProcessed && !ctx.lastProcessedCards?.length) {
+    return done(addLog(ctx, '基準のシグニがいないため公開しない'));
+  }
   if (state.deck.length === 0) return done({ ...addLog(ctx, 'デッキが空のため公開しない'), lastProcessedCards: [] });
   const stopResult = revealUntilStopIndex(a.stopCondition, a.owner, ctx);
   const revealed = state.deck.slice(0, Math.max(0, stopResult.endIndex + 1));
@@ -11778,6 +11797,8 @@ function registerAttackNegation(s: PlayerState, cardNum: string, a: import('../t
 }
 
 function execNegateAttack(a: import('../types/effects').NegateAttackAction, ctx: ExecCtx): ExecResult {
+  // 🔴2026-12-24（`WXDi-CP02-033`）＝「そのカードと同じレベルの」等の動的な絞り込みを解決してから候補を集める（旧＝素通り＝必ず無効にできた）。
+  a = withResolvedTargetFilter(a, ctx);
   // 🆕2026-12-24（§5.3 `O-610`）＝「アタックしているシグニ１体」（どちらの場とも書いていない）＝いまアタックしている側。
   if (a.target.owner === 'any' && a.attackingOnly) {
     const side: Owner = !attackingSigniOf(ctx.otherState) && attackingSigniOf(ctx.ownerState) ? 'self' : 'opponent';
@@ -13106,8 +13127,9 @@ function execBloodCrystalArmor(a: BloodCrystalArmorAction, ctx: ExecCtx): ExecRe
 
 function execAddCraftToLrigDeck(a: import('../types/effects').AddCraftToLrigDeckAction, ctx: ExecCtx): ExecResult {
   // CardData_TK から cardName が一致するクラフトカードを検索
+  const craftName = a.cardName;
   const craftCard = [...ctx.cardMap.values()].find(
-    c => c.CardName === a.cardName && c.Type?.includes('クラフト'),
+    c => c.CardName === craftName && c.Type?.includes('クラフト'),
   );
   if (!craftCard) {
     return done(addLog(ctx, `クラフトカード「${a.cardName}」が見つかりません`));
@@ -13129,7 +13151,7 @@ function execAddCraftToLrigDeck(a: import('../types/effects').AddCraftToLrigDeck
   };
   return done(addLog(
     setOwnerState(a.owner, newState, ctx),
-    `${a.cardName}×${a.count}`,
+    `${craftName}×${a.count}`,
   ));
 }
 
@@ -13354,13 +13376,6 @@ function recordLeftFieldAttrs<T extends { ownerState: PlayerState; otherState: P
   const t = leftFieldAttrsOf(ctx.otherState, r.otherState, ctx);
   if (!o && !t) return r;
   return { ...r, ownerState: put(r.ownerState, o), otherState: put(r.otherState, t) };
-}
-/** シグニのレベル（印刷値＋そのシグニが居る側の `temp_level_mods`）。数値でなければ NaN。 */
-function fieldLevelOf(cardNum: string, a: PlayerState, b: PlayerState | undefined, cardMap: Map<string, import('../types').CardData>): number {
-  const base = parseInt(cardOf(cardMap, cardNum)?.Level ?? '', 10);
-  if (!Number.isFinite(base)) return NaN;
-  const side = [a, b].find(st => st && fieldSigniStacks(st).some(x => x?.at(-1) === cardNum));
-  return side ? Math.max(0, base + (side.temp_level_mods ?? []).filter(m => m.cardNum === cardNum).reduce((s, m) => s + m.delta, 0)) : base;
 }
 /** 場を離れたシグニの「最後に知られた」値（無ければ undefined＝呼び手が印刷値へ落とす）。 */
 export function leftFieldAttr(cardNum: string, a: PlayerState | undefined, b: PlayerState | undefined): { power?: number; level?: number } | undefined {

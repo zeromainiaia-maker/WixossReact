@@ -47,3 +47,12 @@ export function getLrigAttackCrashState(
   if (keywords.includes('ダブルクラッシュ')) return { crashCount: 2, cause: 'ダブルクラッシュ' };
   return { crashCount: 1 };
 }
+
+/**
+ * 🆕2026-12-24（`WXDi-P12-030`）＝「対戦相手の**ルリグ**によって」「**シグニ**によって」クラッシュされた、の判定。
+ *   🔴旧＝「ルリグ」以外は全部シグニ扱い＝アシストルリグ・アーツ・スペル・ピースによるクラッシュでも「シグニによって」が起きていた。
+ */
+export function crasherTypeOf(cardType: string | undefined): 'lrig' | 'signi' | undefined {
+  if (!cardType) return undefined;
+  return cardType.includes('ルリグ') ? 'lrig' : cardType.includes('シグニ') ? 'signi' : undefined;
+}

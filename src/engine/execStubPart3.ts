@@ -987,22 +987,6 @@ export function execStubPart3(
       || stub.id === 'BLOCK_OPP_SIGNI_FIELD_PLACE_BY_SIGNI_EFFECT') {
     return done(addLog(ctx, `[ブロック効果: ${stub.id}]`));
   }
-  /* 唯一の利用者 `WXDi-P03-012-E2` の原文は「**対戦相手のターンの場合**、**このターン**、対戦相手は
-     １以上のエナコストを支払えない」＝§6.4 O-36（続き534）でこの条件が `CONDITIONAL{TURN_OWNER opponent}`
-     として parser から届くようになった。⚠従来は条件が落ちて自分のターンに発火していたため
-     `:NEXT_TURN` 予約（＝相手のターン開始時に昇格）で辻褄を合わせていたが、条件が効く今それを残すと
-     **相手のターンに発火→その次のターンに効く**＝1ターンずれる。接尾辞なし＝このターン限りが正しい
-     （接尾辞なしのエントリはターン終了時に `clearTurnEndScopedState` が落とす）。 */
-  // OPP_TURN_NO_ENERGY_COST: このターン、対戦相手はエナコストを支払えない
-  if (stub.id === 'OPP_TURN_NO_ENERGY_COST') {
-    // エナコストを必要とする全アクションをブロック（アーツ/スペル/グロウ/起動能力）
-    const newBlockedOTNEC = [...new Set([
-      ...(ctx.otherState.blocked_actions ?? []),
-      'USE_ARTS', 'USE_SPELL', 'GROW', 'USE_ACT',
-    ])];
-    return done(addLog({ ...ctx, otherState: { ...ctx.otherState, blocked_actions: newBlockedOTNEC } },
-      'このターン、対戦相手はエナコストを支払えない（アーツ/スペル/グロウ/起動能力すべて）'));
-  }
   // OPP_MAIN_PHASE_LIMIT_DOWN: 次の相手メインフェイズの間、センタールリグのリミット-2
   if (stub.id === 'OPP_MAIN_PHASE_LIMIT_DOWN') {
     const newOtherMPLD: PlayerState = { ...ctx.otherState, pending_lrig_limit_mod: (ctx.otherState.pending_lrig_limit_mod ?? 0) - 2 };
@@ -2057,7 +2041,7 @@ export function execStubPart3(
       return exec(asks.length === 1 ? asks[0] : { type: 'SEQUENCE', steps: asks } as EffectAction, ctxDR);
     }
 
-    // 「パワーN以上のシグニを新たに場に出せない」→ 相手に配置パワー禁止を設定（このターンと次のターン）。
+    // 「パワーN以上のシグニを新たに場に出せない」→ 相手に配置パワー禁止を設定（期間は payload の `turns`／`fromNextTurn`）。
     // ⚠旧実装は専用フィールド `signi_deploy_power_limit` に書いていたが、**どこでもクリアされておらず
     //   「このターンと次のターン」が永続していた**（§6.4 O-3 続き487）。寿命つきの ban ストアへ統合した。
     if (specDR.kind === 'power_gte') {
@@ -2065,10 +2049,12 @@ export function execStubPart3(
       const newOtherDR: PlayerState = {
         ...ctx.otherState,
         signi_deploy_bans: [...(ctx.otherState.signi_deploy_bans ?? []),
-          { turnsRemaining: 2, powerGte: cap, label: `パワー${cap}以上` }],
+          { turnsRemaining: specDR.fromNextTurn ? 2 : Math.max(1, specDR.turns ?? 1), powerGte: cap, label: `パワー${cap}以上`,
+            ...(specDR.fromNextTurn ? { fromNextTurn: true } : {}) }],
       };
+      // 🔴2026-12-24（`WXDi-P15-039-E1`）＝「**次の**対戦相手のターンの間」なのに発動したターンにも効いていた。
       return done(addLog({ ...ctx, otherState: newOtherDR },
-        `対戦相手はパワー${cap}以上のシグニを場に出せない（このターンと次のターン）`));
+        `${specDR.fromNextTurn ? '次のターンの間' : (specDR.turns ?? 1) >= 2 ? 'このターンと次のターン' : 'このターン'}、対戦相手はパワー${cap}以上のシグニを場に出せない`));
     }
 
     // 「〜の効果によってしか新たに場に出せない」→ 機構未実装（ログのみ・§5.3 `O-78`）。

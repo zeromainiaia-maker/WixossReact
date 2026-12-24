@@ -6,18 +6,18 @@ PlayerState のキー: 458
 
 
 ## 参考：書き込みの多い順（上位40）
-  2091 読 / 119 書  energy
-  1779 読 /  85 書  deck
-  2465 読 /  83 書  hand
-  2078 読 /  83 書  trash
-  4689 読 /  78 書  field
+  2094 読 / 119 書  energy
+  1785 読 /  85 書  deck
+  2464 読 /  83 書  hand
+  2080 読 /  83 書  trash
+  4694 読 /  78 書  field
    297 読 /  35 書  lrig_deck
     61 読 /  33 書  temp_power_mods
    257 読 /  32 書  lrig_trash
    372 読 /  23 書  actions_done
    153 読 /  22 書  coins
-   122 読 /  19 書  blocked_actions
-   234 読 /  18 書  life_cloth
+   235 読 /  18 書  life_cloth
+   121 読 /  18 書  blocked_actions
      9 読 /  15 書  pending_banish_substitute
    129 読 /  13 書  keyword_grants
      4 読 /  13 書  banish_substitute_choice
@@ -31,13 +31,13 @@ PlayerState のキー: 458
     12 読 /   9 書  card_class_overrides
      3 読 /   9 書  acce_just_done
      5 読 /   9 書  declared_choose_count
+    23 読 /   9 書  last_cost_trashed_cards
     10 読 /   9 書  pending_banish_destination
      9 読 /   8 書  pending_crash_causes
      1 読 /   8 書  draw_limit
     10 読 /   8 書  signi_color_overrides
      2 読 /   8 書  turn_end_energy_trash_targets
      4 読 /   8 書  declared_mode_targets
-    22 読 /   8 書  last_cost_trashed_cards
     21 読 /   8 書  pending_signi_battle
      1 読 /   8 書  signi_attack_cancelled_by_own
     14 読 /   7 書  story_overrides

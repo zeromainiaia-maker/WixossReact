@@ -6600,6 +6600,10 @@ export interface StubAction {
     subject?: 'self' | 'opponent' | 'both';
     /** `power_gte`＝禁止するパワーの下限。 */
     powerGte?: number;
+    /** `power_gte`＝何ターン効くか（省略＝このターンだけ・2＝このターンと次のターン）。 */
+    turns?: number;
+    /** `power_gte`＝「**次の**〜のターンの間」＝発動したターンには効かない。 */
+    fromNextTurn?: boolean;
     /** 「そのターンの間、あなたは〜」＝**追加ターン**への予約（即時適用ではない）。 */
     extraTurnReservation?: boolean;
   };
@@ -7334,6 +7338,14 @@ export interface StubAction {
   storeAppend?: boolean;
   /** 🆕2026-12-04＝`SELECT_TARGET_ONLY` で、宣言済みの対象（`storedTargetCards`）を候補から外す（2つ目の対象＝`WX15-021`・`WX17-023`）。 */
   excludeStored?: boolean;
+  /** `INTERNAL_PLACE_FACING_SAME_POWER` で、出す正面ゾーン（0-2）を選んだあとの再入。 */
+  frontZone?: number;
+  /**
+   * 🆕2026-12-24（`WXDi-P01-026-E1`・公式FAQ）＝`EACH_PLAYER_LOOK_PICK_PLACE`＝「各プレイヤーは自分のデッキの上からN枚見て、
+   *   その中から好きな枚数のシグニを場に出し、残りをトラッシュに置く」。
+   *   ①ターンプレイヤーが出す札を選ぶ（枚数だけ相手に伝わる）→②もう一方が選ぶ→③④同じ順に置くゾーンを決める→⑤残りをトラッシュ。
+   */
+  eachLookPick?: { count: number; step?: number; looked?: Partial<Record<'self' | 'opponent', string[]>>; picked?: Partial<Record<'self' | 'opponent', string[]>> };
   /**
    * 🆕**§5.3 `O-237`（2026-09-04）＝`MOVE_TO_OTHER_SIGNI_ZONE` の「占有ゾーンとは**入れ替える**」枝。**
    * 原文（`WXK03-042-E1`）＝「このシグニをあなたの**他のシグニゾーン１つ**に配置してもよい。
