@@ -2848,6 +2848,8 @@ export interface PlaceSigniOnFieldAction {
   abilitiesRemoved?: boolean;
   /** `ADD_TO_FIELD.ignoreRise` を引き継ぐ。 */
   ignoreRise?: boolean;
+  /** `ADD_TO_FIELD.gateZoneOnly` を引き継ぐ。 */
+  gateZoneOnly?: boolean;
   afterAction?: EffectAction; // 全カード配置後に実行（SHUFFLE_DECK 等）
   /** 全配置完了後に復元する公開snapshot。配置対象だけの一時 lastProcessedCards と区別する。 */
   lastProcessedCardsAfter?: string[];
@@ -2949,8 +2951,7 @@ export interface AddToFieldAction {
   /**
    * 🆕**【ゲート】があるシグニゾーンにだけ出す**（2026-09-01 続き760・`WXDi-P15-079-E1`）。
    * 🔑候補ゾーンを `own_gate_zones` へ絞る＝該当ゾーンが空いていなければ**出せない**。
-   * ⚠**ゾーン選択UIを出さない**（`SELECT_SIGNI_ZONE` は `src/screens/` の管轄で全空きゾーンを見せる）＝
-   *   ゲートが複数空いていても**先頭のゲートゾーンへ自動配置**する。過剰許容を作らない側へ倒した近似。
+   * 複数空いていれば `SELECT_SIGNI_ZONE{allowedZones}` で選ばせる。
    */
   gateZoneOnly?: boolean;
   /**
@@ -6472,7 +6473,7 @@ export interface StubAction {
    * - `inheritUnderSigniColor`＝`INHERIT_UNDER_SIGNI_COLOR` が参照する下敷きシグニのクラス
    * - `oppHandMin`＝`OPP_DRAW_LIMIT` の「対戦相手の手札がN枚以上ある場合」（parser が文から刻む）
    */
-  optionalEnergyTrash?: { story?: string; count: number; toHand?: boolean };
+  optionalEnergyTrash?: { story?: string; count: number };
   gainColor?: string;
   gainColorDissonaOnly?: boolean;
   gainColorUnsupportedFilter?: boolean;
@@ -7332,6 +7333,8 @@ export interface StubAction {
    * 消費は `execSequence`（`engine/effectExecutor.ts`）。
    */
   abortIfNoCandidate?: boolean;
+  /** `PLACE_SIGNI_UNDER_SIGNI`: 置き先＝誘発の元のシグニ（「場にあるこのシグニを**そのシグニ**の下に置く」）。無ければ宣言した対象。 */
+  targetsTriggerSource?: boolean;
   /** 🆕2026-12-04＝`STORE_LAST_PROCESSED_TARGETS` で、宣言済みの対象に足す（上書きしない）。 */
   /** 🆕2026-12-13＝`STORE_LAST_PROCESSED_TARGETS` で、いま処理したカードを宣言済みの対象から外す（`WXK03-021-E1`）。 */
   storeRemove?: boolean;

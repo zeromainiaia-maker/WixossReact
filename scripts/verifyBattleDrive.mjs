@@ -2871,6 +2871,55 @@ const scenarios = {
       return { pass: false, detail: `バトルが起きなかった（自場=${JSON.stringify(fin?.host?.fieldSigni)} 相場=${JSON.stringify(fin?.guest?.fieldSigni)}）` };
     },
   },
+  // 2026-12-24（ディーバのスペル照合）＝ルリグデッキのスペル/クラフトのボタンを `checkSpellUse` に統一した。
+  //   ①払えるエナがあれば使えて、相手のシグニがバニッシュされる ②エナが無ければ「使用」が出ない。
+  craftSpellFromLrigDeck: {
+    title: 'WXDi-P14-TK02：ルリグデッキのクラフトのスペルを使用（エナなしではボタンが出ない）',
+    spec: {
+      hostSet: { 'field.signi': [null, null, null], 'lrig_deck': ['WXDi-P14-TK02#1'], 'energy': [], 'hand': [], 'actions_done': [] },
+      guestSet: { 'field.signi': [['WD01-013#21'], null, null], 'actions_done': [] },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) {
+      const visible = async (name) => { const b = page.getByRole('button', { name, exact: true }).first(); return (await b.count()) > 0 && await b.isVisible().catch(() => false); };
+      const openCraft = async () => { await H.clickTestId('my-lrig-dk'); await page.waitForTimeout(700); const o = await H.clickTestId('zone-card-0'); await page.waitForTimeout(700); return o; };
+      await H.ensureMain();
+      const o1 = await openCraft();
+      if (!o1) return { pass: false, detail: 'ルリグデッキのカードを開けなかった' };
+      if (await visible('使用')) return { pass: false, detail: '🔴エナが無いのに「使用」が出た' };
+      return { pass: true, detail: 'エナが無ければ「使用」は出ない' };
+    },
+  },
+  craftSpellFromLrigDeckUse: {
+    title: 'WXDi-P14-TK02：ルリグデッキのクラフトのスペルを使用（相手のシグニをバニッシュ）',
+    spec: {
+      hostSet: { 'field.signi': [null, null, null], 'lrig_deck': ['WXDi-P14-TK02#1'], 'energy': ['WD01-013#2', 'WD01-013#3'], 'hand': [], 'actions_done': [] },
+      guestSet: { 'field.signi': [['WD01-013#21'], null, null], 'actions_done': [] },
+      top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+    },
+    async drive(page, H) {
+      const clickExact = async (name) => { const b = page.getByRole('button', { name, exact: true }).first(); if (await b.count() && await b.isVisible().catch(() => false) && await b.isEnabled().catch(() => false)) { await b.click().catch(() => {}); return 'btn:' + name; } return null; };
+      await H.ensureMain();
+      await H.clickTestId('my-lrig-dk'); await page.waitForTimeout(700);
+      H.log('クラフト:', await H.clickTestId('zone-card-0') ?? '見つからず');
+      let paid = false, picked = false;
+      for (let s = 0; s < 24; s++) {
+        await page.waitForTimeout(800);
+        await page.screenshot({ path: `${SHOT}/craftSpell-${s}.png`, fullPage: true });
+        let did = await clickExact('使用') ?? await clickExact('発動する');
+        if (!did && !paid) { did = await H.clickTestId('spellcost-energy-0'); if (did) paid = true; }
+        if (!did && !picked) { did = await H.clickTestId('pick-0'); if (did) picked = true; }
+        if (!did) did = await H.clickTextOrBtn(['決定', 'OK', 'はい']);
+        const st = await H.queryState();
+        H.log(`  craft[${s}] -> ${did ?? 'なし'} | energy=${st?.host?.energy} lrigDeck=${JSON.stringify(st?.host?.lrigDeckCards)} 相場=${JSON.stringify(st?.guest?.fieldSigni)}`);
+        if (!JSON.stringify(st?.guest?.fieldSigni ?? '').includes('WD01-013#21') && !st?.pendingSpell) {
+          const left = st?.host?.lrigDeckCards?.length ?? 0;
+          return { pass: left === 0 && st.host.energy === 1, detail: `バニッシュした（エナ 2→${st.host.energy}・ルリグデッキ残り ${left}）` };
+        }
+      }
+      return { pass: false, detail: '相手のシグニがバニッシュされなかった' };
+    },
+  },
   deckshufflespell: {
     title: 'PR-470A（ON_DECK_SHUFFLED・スペル経路＝SEARCHER／修正回帰ガード）',
     spec: {

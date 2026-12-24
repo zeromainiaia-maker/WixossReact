@@ -1693,12 +1693,8 @@ export function execStubPart1(
     if (!targetCnIPSUS || !srcCnIPSUS) return done(addLog(ctx, '対象なし'));
     const srcZoneIPSUS = ctx.ownerState.field.signi.findIndex(s => s?.at(-1) === srcCnIPSUS);
     if (srcZoneIPSUS < 0) return done(addLog(ctx, 'ゾーン特定不可'));
-    const newSigniIPSUS = [...ctx.ownerState.field.signi] as (string[] | null)[];
-    // sourceCardNumを元ゾーンから削除（スタックの最後だけ取り出す）
-    const srcStackIPSUS = newSigniIPSUS[srcZoneIPSUS] ?? [];
-    newSigniIPSUS[srcZoneIPSUS] = srcStackIPSUS.length > 1 ? srcStackIPSUS.slice(0, -1) : null;
-    // targetのスタック最下部に追加（🆕§5.3 `O-542`(b)＝チアゾーンのシグニでもよい）
-    const newOwnerIPSUS = placeUnderFieldSigni({ ...ctx.ownerState, field: { ...ctx.ownerState.field, signi: newSigniIPSUS } }, targetCnIPSUS, [srcCnIPSUS]);
+    // 🔴2026-12-24＝場を離れる処理は `removeFromField` 1本（旧＝下のカード・付いていた札・ダウンの印が元のゾーンに残った）。
+    const newOwnerIPSUS = placeUnderFieldSigni(removeFromField(srcCnIPSUS, ctx.ownerState), targetCnIPSUS, [srcCnIPSUS]);
     if (!newOwnerIPSUS) return done(addLog(ctx, 'ゾーン特定不可'));
     return done(addLog({ ...ctx, ownerState: newOwnerIPSUS },
       `${ctx.cardMap.get(srcCnIPSUS)?.CardName ?? srcCnIPSUS}を${ctx.cardMap.get(targetCnIPSUS)?.CardName ?? targetCnIPSUS}の下に配置`));

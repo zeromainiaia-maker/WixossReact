@@ -18,6 +18,7 @@
  */
 import { withoutPrintedLineBreaks } from './printedLineBreaks';
 import { abilityBlockTextOf } from './effectParser';
+import { cardTypeMatches } from '../utils/cardType';
 import type { CardData } from '../types';
 
 const toHalfWidthDigits = (s: string) => s.replace(/[０-９]/g, c => String('０１２３４５６７８９'.indexOf(c)));
@@ -44,7 +45,6 @@ export function sourceTextPayloadFor(stubId: string, card: CardData, effectId: s
       optionalEnergyTrash: {
         ...(classM?.[1] ? { story: classM[1] } : {}),
         count: trashClause?.[2] ? parseInt(toHalfWidthDigits(trashClause[2]), 10) : 1,
-        ...(/それを手札に加える/.test(txt) ? { toHand: true } : {}),
       },
     };
   }
@@ -152,7 +152,7 @@ function stampEffectTargetDeclare(card: CardData, e0: { effectId: string }, stat
   if (stats) stats.effectTargetDeclare = (stats.effectTargetDeclare ?? 0) + 1;
 }
 export function stampSpellTargetDeclare(card: CardData, effects: readonly { effectId: string }[], stats?: Record<string, number>): void {
-  if (card.Type !== 'スペル') { for (const x of effects) stampEffectTargetDeclare(card, x, stats); return; }
+  if (!cardTypeMatches(card.Type, 'スペル')) { for (const x of effects) stampEffectTargetDeclare(card, x, stats); return; }
   const e = (effects as readonly (Record<string, unknown> & { effectId: string })[]).find(x => x.effectType === 'ACTIVATED');
   if (!e) return;
   delete e.declareTargets;

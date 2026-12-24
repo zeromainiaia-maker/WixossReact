@@ -4358,9 +4358,9 @@ function actionJa(a?: Action, effectType?: string): string {
         // 取れなければ従来の緩いマッチにフォールバック。種別(シグニ/カード)も原文どおり反映する。
         // 🆕§5.3 `O-356`＝payload（`optionalEnergyTrash`）から描く。旧は原文を貼り、engine もアビリティ原文を regex で読んでいた。
         //   ⚠engine はクラスだけで絞る（シグニ／カードの区別を持たない）＝名詞は「カード」で描く。
-        const ote = (a as { optionalEnergyTrash?: { story?: string; count: number; toHand?: boolean } }).optionalEnergyTrash;
+        const ote = (a as { optionalEnergyTrash?: { story?: string; count: number } }).optionalEnergyTrash;
         if (!ote) return '【※ペイロード欠落】エナゾーンから置くカードのクラス・枚数が未指定（engine は実行しない）';
-        return `あなたのエナゾーンから${ote.story ? `＜${ote.story}＞の` : ''}カード${numJa(ote.count)}枚を${ote.toHand ? '手札に加えて' : 'トラッシュに置いて'}もよい`;
+        return `あなたのエナゾーンから${ote.story ? `＜${ote.story}＞の` : ''}カード${numJa(ote.count)}枚をトラッシュに置いてもよい`;
       }
       // OPTIONAL_TRASH_SELF: 「このシグニを場からトラッシュに置いてもよい」（任意の自己犠牲。兄弟 CONDITIONAL が「そうした場合」）。
       if (a.id === 'OPTIONAL_TRASH_SELF') return 'このシグニを場からトラッシュに置いてもよい';

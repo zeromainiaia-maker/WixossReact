@@ -2779,7 +2779,7 @@ export function parseSentencePart4(t: string): EffectAction | null {
 
   // ---- シグニの下に置く（クラス条件） ----
   if (t.match(/のシグニ.*の下に置く(?:てもよい)?$/) && !t.match(/センタールリグの下/))
-    return { type: 'STUB', id: 'PLACE_SIGNI_UNDER_SIGNI' } as StubAction;
+    return { type: 'STUB', id: 'PLACE_SIGNI_UNDER_SIGNI', ...(/そのシグニの下に置く/.test(t) ? { targetsTriggerSource: true } : {}) } as StubAction;
 
   // ---- トラッシュのクラスカード枚数につきパワー変更 ----
   if (t.match(/トラッシュにある＜.*＞のカード.*につき[－＋][０-９\d]+する/))

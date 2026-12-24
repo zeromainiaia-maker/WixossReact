@@ -1,7 +1,7 @@
 import { usageIdOf, usedCount } from './usageKey';
 import { canUseByEffect } from './effectUseGate';
 import { movedRefCardMap, recordMovedCardRefs, refreshZoneColors, zoneColorsActive } from './zoneColors';
-import { isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
+import { cardTypeMatches, isResonaType, isSigniCard, isSigniType } from '../utils/cardType';
 import { declareNamePoolOf } from './declareNamePool';
 import { hasSourceTurnSpan, runWithSourceTurnSpan } from './sourceTurnSpan';
 import { centerLrigAbilitiesLost, markNonAbilityGrants, stampAbilityRecords, withNonAbilityKeywords } from './abilityStamps';
@@ -5582,12 +5582,14 @@ function execPlaceSigniOnField(a: import('../types/effects').PlaceSigniOnFieldAc
   const placeAction: AddToFieldAction = { type: 'ADD_TO_FIELD', owner: a.owner, ...(a.asDown ? { asDown: a.asDown } : {}),
     ...(a.abilitiesRemoved ? { abilitiesRemoved: true } : {}),
     ...(a.ignoreRise ? { ignoreRise: true } : {}),
+    ...(a.gateZoneOnly ? { gateZoneOnly: true } : {}),
     ...(a.opponentSelectsZone ? { opponentSelectsZone: true } : {}) };
   const cont: import('../types/effects').PlaceSigniOnFieldAction = {
     type: 'PLACE_SIGNI_ON_FIELD', owner: a.owner, cardNums: rest,
     ...(a.asDown ? { asDown: a.asDown } : {}),
     ...(a.abilitiesRemoved ? { abilitiesRemoved: true } : {}),
     ...(a.ignoreRise ? { ignoreRise: true } : {}),
+    ...(a.gateZoneOnly ? { gateZoneOnly: true } : {}),
     ...(a.afterAction ? { afterAction: a.afterAction } : {}),
     ...(a.lastProcessedCardsAfter ? { lastProcessedCardsAfter: a.lastProcessedCardsAfter } : {}),
     ...(a.opponentSelectsZone ? { opponentSelectsZone: true } : {}),
@@ -8331,7 +8333,6 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
             if (cont) return executeAction(cont, cur);
             return done(addLog(cur, `エナに${reqClassOTEC || 'カード'}なし（OPTIONAL_TRASH_ENERGY_CLASS）`));
           }
-          const toHandOTEC = !!(oteSpec.toHand || conditional.then.type === 'TRANSFER_TO_HAND');
           // conditional.then の BOUNCE/BANISH/DOWN の target.owner='self' → 'opponent' 修正
           let thenOTEC = conditional.then;
           if (['BOUNCE', 'BANISH', 'DOWN', 'POWER_MODIFY'].includes(thenOTEC.type)) {
@@ -8341,18 +8342,14 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           // 対象をコスト前に固定した形は、支払いプロンプトを跨ぐ前に個体IDへ焼き込む。
           thenOTEC = freezeStoredTargets(thenOTEC, cur);
           const pickCountOTEC = oteSpec.count;
-          const destOTEC = toHandOTEC ? 'hand' : 'trash';
           const selectStubOTEC: import('../types/effects').StubAction = {
             type: 'STUB', id: 'INTERNAL_OTEC_SELECT',
-            value: `${destOTEC}:${reqClassOTEC}:${pickCountOTEC}`,
+            value: `trash:${reqClassOTEC}:${pickCountOTEC}`,
           };
-          // "手札へ" パターン: エナカード移動がメイン効果、conditional.then を追加しない
-          // "トラッシュ" パターン: エナカード移動 + conditional.then（追加効果）
-      const payStepsOTEC: EffectAction[] = [selectStubOTEC as EffectAction];
-          if (!toHandOTEC) payStepsOTEC.push(thenOTEC);
-          const payActionOTEC: EffectAction = payStepsOTEC.length === 1
-            ? payStepsOTEC[0]
-            : { type: 'SEQUENCE', steps: payStepsOTEC } as import('../types/effects').SequenceAction;
+          // 🔴2026-12-24＝エナのカードは必ずトラッシュへ（対価）。旧＝帰結が「それを手札に加える」だと**対価のカードを手札に加えて**
+          //   帰結を捨てていた（`WX24-P3-093-E2`・`WX25-CP1-058-E1`・`WXDi-CP02-065-E1`）。
+          const payStepsOTEC: EffectAction[] = [selectStubOTEC as EffectAction, thenOTEC];
+          const payActionOTEC: EffectAction = { type: 'SEQUENCE', steps: payStepsOTEC } as import('../types/effects').SequenceAction;
           const payLabelOTEC = reqClassOTEC ? `エナ＜${reqClassOTEC}＞を選択して発動` : 'エナから選択して発動';
           const optsOTEC = [
             { id: 'pay', label: payLabelOTEC, action: payActionOTEC, available: true },
@@ -13533,7 +13530,7 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
       // 🆕2026-12-04＝**打ち消すスペルが無ければ「何も起きなかった」**（`WX22-005`③をメインフェイズに選ぶと、
       //   「そうした場合」の後半＝相手のエナをトラッシュ・ライフクロス追加が起きていた）。処理したカードはスペルだけ残す。
       const counteredSpells = (ctx.lastProcessedCards ?? [])
-        .filter(n => cardOf(ctx.cardMap, n)?.Type === 'スペル');
+        .filter(n => cardTypeMatches(cardOf(ctx.cardMap, n)?.Type, 'スペル'));
       if (counteredSpells.length > 0) return done({ ...ctx, lastProcessedCards: counteredSpells });
       // 🆕2026-12-04＝**選んだ肢の打ち消し**（`counterable_spell_this_turn`＝カットインで使ったときだけ相手側に置かれる）。
       //   旧＝カットインで使うと**どの肢を選んでも使った時点で打ち消していた**（`WD23-012-A` で①凍結を選んでもスペルが消えた）。
@@ -14747,7 +14744,7 @@ export function executeEffect(effectIn: CardEffect, ctx: ExecCtx): ExecResult {
     ? markSuccessUsageActions(effect.action, usageIdOf(effect))
     : effect.action;
   // 🆕§5.3 `O-603`＝スペル以外で対象を2つ以上取る効果＝処理の前に全部選ぶ（スペルは使用時に宣言済み＝`performSpell`／`cutinPass`）。
-  const declares = !!effect.declareTargets && ctx.cardMap.get(ctx.sourceCardNum ?? '')?.Type !== 'スペル';
+  const declares = !!effect.declareTargets && !cardTypeMatches(cardOf(ctx.cardMap, ctx.sourceCardNum ?? '')?.Type, 'スペル');
   const result = executeAction(declares ? declareTargetsFirst(action, effect.declareTargets!) : action, markedCtx);
   if (!result.done || !holographEffect) return result;
   return { ...result, ownerState: { ...result.ownerState, is_holograph_this_effect: undefined } };
@@ -14910,6 +14907,7 @@ function resumeSelectTargetImpl(
       ...((pending.thenAction as AddToFieldAction).asDown ? { asDown: true } : {}),
       ...((pending.thenAction as AddToFieldAction).abilitiesRemoved ? { abilitiesRemoved: true } : {}),
       ...((pending.thenAction as AddToFieldAction).ignoreRise ? { ignoreRise: true } : {}),
+      ...((pending.thenAction as AddToFieldAction).gateZoneOnly ? { gateZoneOnly: true } : {}),
       ...((pending.thenAction as AddToFieldAction).opponentSelectsZone ? { opponentSelectsZone: true } : {}),
       ...(pending.continuation ? { afterAction: pending.continuation } : {}),
     };
@@ -15485,6 +15483,7 @@ function resumeSearchImpl(
       ...((pending.thenAction as AddToFieldAction).asDown ? { asDown: true } : {}),
       ...((pending.thenAction as AddToFieldAction).abilitiesRemoved ? { abilitiesRemoved: true } : {}),
       ...((pending.thenAction as AddToFieldAction).ignoreRise ? { ignoreRise: true } : {}),
+      ...((pending.thenAction as AddToFieldAction).gateZoneOnly ? { gateZoneOnly: true } : {}),
       ...(after ? { afterAction: after } : {}),
       ...(pending.lastProcessedCardsAfter ? { lastProcessedCardsAfter: pending.lastProcessedCardsAfter } : {}),
       // §6.4 O-2: 「対戦相手は…場に出し」＝公開札を選んだ相手が**ゾーンも選ぶ**。
@@ -16936,11 +16935,11 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       //   カードがどこにも無くなる＝場が満杯だと「場に出す」カードが消えていた・132効果）。
       let emptyZones = state.field.signi.map((z, i) => ({ i, empty: !z || z.length === 0 })).filter(x => x.empty);
       // 🆕`gateZoneOnly`＝「【ゲート】があるあなたのシグニゾーンに出す」（`WXDi-P15-079-E1`）。
-      //   ⚠ゾーン選択UIは `src/screens/` の管轄で全空きゾーンを見せるので、**ここで1ゾーンに畳んで**
-      //     自動配置へ倒す（ゲートが複数空いていても先頭を使う＝過剰許容を作らない側）。
-      if ((action as AddToFieldAction).gateZoneOnly) {
-        const gateZs = state.own_gate_zones ?? [];
-        emptyZones = emptyZones.filter(z => gateZs.includes(z.i)).slice(0, 1);
+      //   複数あれば選ばせる（`allowedZones`＝《ギロッポン》の正面と同じ口）。
+      //   🔴2026-12-24＝選択・サーチを経た配置（`PLACE_SIGNI_ON_FIELD`）が印を落としており、どのゾーンにも出せていた。
+      const gateZs = (action as AddToFieldAction).gateZoneOnly ? (state.own_gate_zones ?? []) : null;
+      if (gateZs) {
+        emptyZones = emptyZones.filter(z => gateZs.includes(z.i));
         if (emptyZones.length === 0) {
           return done(addLog(notPlacedCtx,
             `【ゲート】のある空きシグニゾーンがない（${logCardLabel(ctx, cardNum)}配置不可）`));
@@ -16954,7 +16953,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
         if (riseZonesD.length === 0) {
           return done(addLog(notPlacedCtx, `ライズの条件を満たすシグニがない（${logCardLabel(ctx, cardNum)}配置不可）`));
         }
-        emptyZones = riseZonesD.map(i => ({ i, empty: false }));
+        emptyZones = riseZonesD.filter(i => !gateZs || gateZs.includes(i)).map(i => ({ i, empty: false }));
       }
       if (emptyZones.length === 0) {
         // 🆕🔴**§5.1 `V-286`＝出せなかった札はデッキ／手札に残る＝相手は見ていない**ので名前を書かない
@@ -17038,7 +17037,8 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
       if (emptyZones.length >= 2 && (owner === 'self' || owner === 'opponent')) {
         const ctxAfterRemove = setOwnerState(owner, newS, ctx);
         return needsInteraction(ctxAfterRemove, { type: 'SELECT_SIGNI_ZONE', cardNum, owner, ...(asDown ? { asDown } : {}),
-          ...(riseZonesD ? { riseOnto: riseZonesD } : {}),
+          ...(riseZonesD ? { riseOnto: gateZs ? riseZonesD.filter(z => gateZs.includes(z)) : riseZonesD } : {}),
+          ...(gateZs && !riseZonesD ? { allowedZones: emptyZones.map(z => z.i) } : {}),
           ...((action as AddToFieldAction).abilitiesRemoved ? { abilitiesRemoved: true } : {}),
           // §6.4 O-2: 明示指定のときだけ相手応答（既定＝従来どおり効果オーナーがゾーンを選ぶ）
           ...((action as AddToFieldAction).opponentSelectsZone ? { opponentResponds: true } : {}) });

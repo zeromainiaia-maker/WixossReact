@@ -191,7 +191,6 @@ import {collectForcedAttackZones} from './battle/signiAttackGate';
 import {collectGrantedLrigEffects} from './battle/lrigActivateGate';
 import {type ArtsPayerCtx, buildArtsPayerCtx, collectEnaAllMulti, collectEnergyExtraColors} from './battle/artsUseGate';
 import {keyPieceCostOf} from './battle/keyPieceUseGate';
-import {isSpellUseBlockedFor} from './battle/spellUseGate';
 import {signiAttackBanHandDiscardCost, lrigAttackBanCost} from './battle/signiAttackBan';
 import {assistLrigAttackableSlots, lrigSlotTop, type LrigAttackSlot} from './battle/assistLrigAttack';
 // 「このターン手札から捨てた」台帳の唯一の入口（`V-101`②）。支払い地点ごとに書くと必ずどれかが落ちる。
@@ -2241,19 +2240,6 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // 「対戦相手はルリグの【起】能力を使用できない」（`USE_LRIG_ACT`・§6.4 O-3 続き487）＝**ルリグ／アシストルリグ
   // の【起】だけ**を封じる。⚠既存の `USE_ACT` はシグニ・キー・付与も含む全【起】を止めるので流用できない。
   /**
-   * スペル（手札／スペル・クラフト）を使用できないか（§6.4 O-18・続き513）。
-   *
-   * 🔴**封じの軸は3つある**のに、ボタン生成側は `USE_SPELL` しか見ていなかった＝
-   * `PLAY_COLORLESS`（無色のスペル封じ）と `BLOCK_NON_WHITE_SPELL`（白以外のスペル封じ）は
-   * 実行入口 `castSpell` にしかガードが無く、**押しても無反応**の無言 no-op になっていた
-   * （続き460 で `USE_SPELL` だけ同じ穴を塞いだときの残り2軸）。
-   * ⚠**判定はこの1関数に集約する**＝ボタン生成／実行入口が別々に軸を持つと必ずズレる。
-   * ⚠実装は `spellUseGate.isSpellUseBlockedFor`（CPU の候補フィルタも同じ関数を呼ぶ・§8 `O-1` (b)）。
-   */
-  const isSpellUseBlocked = (card: { Color?: string } | undefined) =>
-    isSpellUseBlockedFor(my, contBlocked.forSelf, card);
-
-  /**
    * アーツを使用できないか（§6.4 O-10・続き512）。
    *
    * 🔴`ARTS_LIMIT_1`（「対戦相手は各ターンに一度しかアーツを使用できない」＝`WX13-007-E1`）は
@@ -3011,7 +2997,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   const cardActionCtx: CardActionCtx = {
     loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, baseEffectsMap, effectivePowers,
     myArtsPayerCtx, myEnergyPayPool, lrigClass, currentLrigLevel, fieldSigniTotal, lrigLimit,
-    fieldSigniCountLimit, isSpellUseBlocked,
+    fieldSigniCountLimit,
   };
   const cardActionHandlers: CardActionHandlers = {
     handleEnergyChargeFromHand, setPendingSigniSummon, openSpellCast, setBetAmount, openHandActivated,

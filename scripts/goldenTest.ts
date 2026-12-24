@@ -40,7 +40,7 @@ import type { CostScalingCount, CostScalingTerm, TargetFilter } from '../src/typ
 import { ACTIVE_CONDITION_TYPES, CONDITION_TYPES } from '../src/types/effects';
 import { initStack, confirmTurnOrder, pushToStack, shiftQueue, isStackDone } from '../src/engine/effectStack';
 import { mergeManualEffects, MANUAL_EFFECTS } from '../src/data/manualEffects';
-import { fillSourceTextPayloads, stampConditionAtResolution } from '../src/data/sourceTextPayloads';
+import { fillSourceTextPayloads, stampSpellTargetDeclare, stampConditionAtResolution } from '../src/data/sourceTextPayloads';
 import { printedKeywordCosts, PRINTED_KEYWORD_COST_KEYS } from '../src/data/keywordCosts';
 import { detectLeftFieldSigni, detectLeftFieldSigniToTrash } from '../src/engine/boardDiff';
 import { powerMinusMultiplier, collectDownProtectedSigni, collectAbilityProtectedSigni, collectAttackNegationProtectedSigni, collectAbilityGainProtectedSigni, collectMultiAcceLimits, collectMultiAcceSigni, collectHandLimits, collectDeckTrashLevel1Nums, collectGuardAlternativeCost, collectGuardTrashSelfSigni } from '../src/engine/effectEngine';
@@ -3794,10 +3794,11 @@ test('HAS_CARD_IN_FIELD{isPuppet}: 自場に傀儡がいれば強化／いなけ
 });
 // 構造固定: 採用4枚（build:effects → effects_*.json）が退化していないこと
 test('タスク6 B1残 tractable 分の parser 構造固定（続き235b）', () => {
-  for (const id of ['WX25-P2-102', 'WX25-P2-107', 'WX25-P2-109']) {
-    const s = JSON.stringify(effectsMap.get(id) ?? []);
-    ok(s.includes('"LAST_PROCESSED_MATCHES"') && s.includes('"hasCharm":true') && s.includes('"targetsLastProcessed":true'),
-      `${id}: チャーム target-property 加算モデルのはず（実際 ${s.slice(0, 160)}）`);
+  // 🆕2026-12-24＝「－Xする。それに【チャーム】が付いている場合、代わりに－Yする」は**どちらか1回**（旧＝－X と差分の2回）。
+  for (const id of ['WX25-P2-102-E1', 'WX25-P2-107-E1', 'WX25-P2-109-E1', 'WX25-P2-060-E1', 'WX08-032-BURST', 'WX15-027-E1', 'WX15-040-BURST', 'WX26-P1-114-E1']) {
+    const s = JSON.stringify(effectsMap.get(id.replace(/-(?:E\d+|BURST)$/, ''))!.find(e => e.effectId === id));
+    const [, y, x] = s.match(/"LAST_PROCESSED_MATCHES","filter":\{"(?:hasCharm|infected)":true\}\},"then":\{[^]*?"delta":(-\d+)[^]*?"else":\{[^]*?"delta":(-\d+)/) ?? [];
+    ok(Number(y) < Number(x) && !s.includes('"targetsLastProcessed"'), `🔴${id}: マイナスが1回になっていない（${s.slice(0, 160)}）`);
   }
   const sk = JSON.stringify(effectsMap.get('WXK09-057') ?? []);
   ok(sk.includes('"HAS_CARD_IN_FIELD"') && sk.includes('"isPuppet":true'),
@@ -22936,25 +22937,27 @@ test('OPTIONAL_COST(handDiscard)→CONDITIONAL(IS_MY_TURN)→BANISHのパワー�
   const eff = effectsMap.get('WX24-P4-050')!.find(e => e.effectId === 'WX24-P4-050-E1')!;
   const steps = (eff.action as unknown as { steps: { type: string; id?: string }[] }).steps;
   ok(steps.some(s => s.type === 'STUB' && s.id === 'OPTIONAL_COST'), '任意コストが STUB になっていない（強制の手札捨てに戻っている）');
-  // 相手の場はパワー12000のシグニ1体のみ＝閾値8000を超えるためBANISHの対象になってはいけない
+  // 相手の場はパワー8000を超えるシグニ1体のみ＝対象にできない。🆕2026-12-24＝支払いを聞く前に終わる（旧＝払わせて何も起きなかった）。
   const highPowerOpp = [...cardMap.values()].find(c => isSigni(c) && parseInt(c.Power || '0', 10) > 8000)!.CardNum;
   const ctxAccept = mkCtx({ hand: 3 }, { signi: [highPowerOpp, null, null] }, 'WX24-P4-050');
   const rPay = executeEffect(eff, ctxAccept);
-  ok(!rPay.done, '任意コストの pay/skip 対話待ちになっていない');
-  const payPending = (rPay as { pending: { options: { id: string }[] } }).pending;
-  const c1: ExecCtx = { ...ctxAccept, ownerState: rPay.ownerState, otherState: rPay.otherState, logs: rPay.logs };
-  const rAccept = finish(resumeChoose('pay', payPending as never, c1), c1);
-  eq(rAccept.otherState.field.signi[0]?.at(-1), highPowerOpp, '閾値超のシグニはバニッシュされず場に残る');
-  eq(rAccept.ownerState.hand.length, 2, '支払い枝では手札が1枚減る');
+  ok(rPay.done, '🔴対象がいないのに支払いを聞いた');
+  eq(rPay.otherState.field.signi[0]?.at(-1), highPowerOpp, '閾値超のシグニはバニッシュされず場に残る');
+  eq(rPay.ownerState.hand.length, 3, '🔴対象がいないのに手札を捨てた');
 
   // スキップした場合: 後続のCONDITIONAL(IS_MY_TURN)=「そうした場合」は実行されない
-  const ctxDecline = mkCtx({ hand: 3 }, {}, 'WX24-P4-050');
-  const rSkipPending = executeEffect(eff, ctxDecline);
+  const lowPowerOpp = [...cardMap.values()].find(c => isSigni(c) && parseInt(c.Power || '0', 10) > 0 && parseInt(c.Power || '0', 10) <= 8000)!.CardNum;
+  const ctxDecline = mkCtx({ hand: 3 }, { signi: [lowPowerOpp, null, null] }, 'WX24-P4-050');
+  const rDecl = executeEffect(eff, ctxDecline);
+  const rSkipPending = rDecl.done || rDecl.pending.type !== 'SELECT_TARGET' ? rDecl : resumeSelectTarget([lowPowerOpp], rDecl.pending, { ...ctxDecline, ownerState: rDecl.ownerState, otherState: rDecl.otherState, logs: rDecl.logs });
   const skipPending = (rSkipPending as { pending: { options: { id: string }[] } }).pending;
   const c2: ExecCtx = { ...ctxDecline, ownerState: rSkipPending.ownerState, otherState: rSkipPending.otherState, logs: rSkipPending.logs };
   const rDecline = resumeChoose('skip', skipPending as never, c2);
   eq(rDecline.done, true, 'スキップ時は即done（BANISHへ進まない）');
   eq(rDecline.ownerState.hand.length, ctxDecline.ownerState.hand.length, 'スキップ時は手札を捨てない');
+  const rAccept = finish(resumeChoose('pay', skipPending as never, c2), c2);
+  eq(rAccept.otherState.field.signi[0], null, '支払えば対象がバニッシュされる');
+  eq(rAccept.ownerState.hand.length, 2, '支払い枝では手札が1枚減る');
 });
 test('TRASH{HAND_CARD,count:1} の SELECT_TARGET 再開経路が手札カウンタ3種を更新する（続き81発見・続き135修正・タスク12(iv)）', () => {
   // 即時適用パス（count:'ALL'＝applyTrashHand）は hand_discarded_just / turn_hand_discarded_count /
@@ -23317,7 +23320,7 @@ test('O-128 第4 A-2: WXDi-P05-060-E2 は CONTINUOUS action 直下から赤の�
   //   原文2本目の【常】「このカードの上にある《コードアクセル　ヒャッハー》のパワーを＋2000する」は
   //   **使用時1回の `POWER_MODIFY` ではなく恒久の CONTINUOUS**（新設 E3）＝
   //   `calcFieldPowers` のスタック下カード走査（`aboveSelf`）が毎フレーム評価する。
-  ok(!!e1 && e1.action.type === 'STUB', 'E1 は設置 STUB 単体（パワー修正は E3 の常在へ出した）');
+  ok(!!e1 && !JSON.stringify(e1.action).includes('POWER_MODIFY') && JSON.stringify(e1.action).includes('PLACE_SIGNI_UNDER_SIGNI'), 'E1 は下に置くだけ（パワー修正は E3 の常在へ出した）');
   const e3 = effects.find(e => e.effectId === 'WXDi-P05-060-E3');
   ok(!!e3 && e3.effectType === 'CONTINUOUS' && e3.action.type === 'POWER_MODIFY',
     '新設 E3＝「このカードの上にある《ヒャッハー》のパワー＋2000」の常在');
@@ -46026,10 +46029,10 @@ test('§6.4 O-18（続き513）: スペル使用の封じ3軸が1関数に集約
   // ⚠**提示ゲート（`checkSpellUse`）と実行入口（`performSpell`）の両方**から呼ぶ。
   ok(/!isSpellUseBlockedFor\(my, payer\.blockedSelf, card\)/.test(gate), '提示ゲート（checkSpellUse）から呼ぶ');
   ok(/isSpellUseBlockedFor\(my, p\.blockedSelf, card\)/.test(src), '実行ゲート（performSpell）から呼ぶ');
-  // ⚠BattleScreen 側は薄いラッパー1本だけ（スペル/クラフトのボタン生成が呼ぶ）。
+  // 画面・ボタン生成側は直接呼ばない（手札のスペルもスペル/クラフトも `checkSpellUse` を通る）。
   //   §5.7 `S-5c` 第2段＝`src` は実行入口（`controller/performSpell.ts`）へ移ったので、画面は別に読む。
   const screenSrcSpell = screenWithCardActions();
-  eq((screenSrcSpell.match(/isSpellUseBlocked\(/g) ?? []).length, 1, 'BattleScreen 側の呼び出しはスペル/クラフトの1箇所だけ（手札スペルは checkSpellUse 経由）');
+  eq((screenSrcSpell.match(/isSpellUseBlocked(For)?\(/g) ?? []).length, 0, 'ボタン生成側は封じを直接見ない（checkSpellUse 経由）');
   // 軸の直書きが funnel の外へ復活していないこと（＝また片側だけ塞ぐ回帰のガード）。
   eq((src.match(/isActionBlocked\('BLOCK_NON_WHITE_SPELL'\)/g) ?? []).length, 0,
      'BLOCK_NON_WHITE_SPELL を BattleScreen で直接見ない');
@@ -51953,16 +51956,15 @@ test('§6.4 対象プロパティ昇格: 感染状態ならトラッシュ・非
   }
 });
 
-// per-target **値**の昇格（POWER_MODIFY）は else 置換ではなく**加算モデル**でなければならない。
-// base が撃って lastProcessedCards を書いた**後**でしか条件を評価できないため（WX15-027-E1／WX15-040-BURST）。
-test('§6.4 対象プロパティ×値昇格: base＋差分の加算モデルになっている（WX15-027-E1）', () => {
-  const a = effectsMap.get('WX15-027')!.find(e => e.effectId === 'WX15-027-E1')!.action as unknown as
-    { type: string; steps: Array<{ type: string; delta?: number; condition?: { type: string }; then?: { type: string; delta?: number; targetsLastProcessed?: boolean } }> };
-  eq(a.type, 'SEQUENCE', '置換ではなく2ステップ');
-  eq(a.steps[0]?.delta, -7000, '①base の－7000は無条件で撃つ');
-  eq(a.steps[1]?.condition?.type, 'LAST_PROCESSED_MATCHES', '②条件は撃った対象を見る');
-  eq(a.steps[1]?.then?.delta, -5000, '③差分だけ加算（合計－12000。－12000を再指定すると二重掛けになる）');
-  ok(a.steps[1]?.then?.targetsLastProcessed === true, '同じ対象へ加算する');
+// per-target **値**の昇格（POWER_MODIFY）＝🆕2026-12-24 から「対象を選ぶ → 条件で－Y／－X のどちらか1回」。
+// 旧＝－X と差分の2回に分けており、「パワーが減ったとき」が2回起きていた。条件は**対象を選んだ後**に見る（WX15-027-E1）。
+test('§6.4 対象プロパティ×値昇格: 対象を選んでから、どちらかを1回だけ撃つ（WX15-027-E1）', () => {
+  const steps = (effectsMap.get('WX15-027')!.find(e => e.effectId === 'WX15-027-E1')!.action as unknown as
+    { steps: Array<{ type: string; id?: string; condition?: { type: string }; then?: { delta?: number; targetsStored?: boolean }; else?: { delta?: number; targetsStored?: boolean } }> }).steps;
+  eq(steps.map(s => s.id ?? s.type).join(), 'SELECT_TARGET_ONLY,STORE_LAST_PROCESSED_TARGETS,CONDITIONAL', '①対象を選んでから条件を見る');
+  eq(steps[2].condition?.type, 'LAST_PROCESSED_MATCHES', '②条件は選んだ対象を見る');
+  eq(`${steps[2].then?.delta}/${steps[2].else?.delta}`, '-12000/-7000', '③原文どおりの値をどちらか1回');
+  ok(!!steps[2].then?.targetsStored && !!steps[2].else?.targetsStored, '同じ対象へ');
 });
 
 // ── §6.4「どちらか１つを選ぶ。①…②〈任意コスト〉てもよい。そうした場合、…」（2026-08-10）────────
@@ -53931,10 +53933,7 @@ test('§6.4 O-21 / §5.3 O-60 第61: ベットで「対象枚数」が増える�
 // ─── §6.4 O-22(a) / O-23 / O-24（2026-08-15 続き484）────────────────────────
 // いずれも「STUB のハンドラが原文と別のものを実行していた」型。live JSON の形と engine の主語を固定する。
 
-test('§6.4 O-22(a): 「代わりに－N」の置換が加算モデルで live に載っている（恒久 no-op に戻さない）', () => {
-  // ⚠加算モデル＝base の POWER_MODIFY はそのまま、条件成立時に**差分だけ**を
-  //   `POWER_MODIFY{targetsLastProcessed}` で同じ対象へ足す。else 置換にすると
-  //   `LAST_PROCESSED_MATCHES` が対象選択**前**に評価されて常に偽＝恒久 no-op になる。
+test('§6.4 O-22(a): 「代わりに－N」の置換が live に載っている（恒久 no-op に戻さない）', () => {
   const stepsOf = (cardNum: string, effectId: string) => {
     const eff = (effectsMap.get(cardNum) ?? []).find(e => e.effectId === effectId);
     ok(!!eff, `${effectId} が live に存在する`);
@@ -53942,23 +53941,22 @@ test('§6.4 O-22(a): 「代わりに－N」の置換が加算モデルで live �
     eq(a.type, 'SEQUENCE', `${effectId} は SEQUENCE`);
     return a.steps ?? [];
   };
+  type Alt = { type: string; condition?: { type?: string; owner?: string; filter?: { hasCharm?: boolean } }; then?: { delta?: number; targetsStored?: boolean }; else?: { delta?: number; targetsStored?: boolean } };
   // ① 主語「あなたのシグニに」＝自分の場のチャーム総数（CHARM_COUNT）
   const s1 = stepsOf('WX07-031', 'WX07-031-BURST');
-  eq((s1[0] as { delta?: number }).delta, -10000, 'base は原文どおり －10000');
-  const c1 = s1[1] as { type: string; condition?: { type?: string; owner?: string; value?: number }; then?: { delta?: number; targetsLastProcessed?: boolean } };
+  const c1 = s1.at(-1) as Alt;
   eq(c1.type, 'CONDITIONAL', '🔴置換側は STUB ではなく CONDITIONAL（STUB は効果元＝場に無い LB へ delta を当てて恒久 no-op だった）');
   eq(c1.condition?.type, 'CHARM_COUNT', '「あなたのシグニに」＝自分の場のチャーム枚数で判定');
   eq(c1.condition?.owner, 'self', '主語はあなた');
-  eq(c1.then?.delta, -10000, '合計 －20000 になるよう差分 －10000 を足す');
-  eq(c1.then?.targetsLastProcessed, true, '「それ」＝直前 POWER_MODIFY で選んだ同じ相手シグニ');
-  // ② 主語「それに」＝直前対象そのもののゾーン（LAST_PROCESSED_MATCHES{hasCharm}）
+  eq(`${c1.then?.delta}/${c1.else?.delta}`, '-20000/-10000', '原文どおりの値をどちらか1回');
+  // ② 主語「それに」＝選んだ対象そのもののゾーン（LAST_PROCESSED_MATCHES{hasCharm}）
   const s2 = stepsOf('WX08-032', 'WX08-032-BURST');
-  eq((s2[0] as { delta?: number }).delta, -8000, 'base は原文どおり －8000');
-  const c2 = s2[1] as { type: string; condition?: { type?: string; filter?: { hasCharm?: boolean } }; then?: { delta?: number; targetsLastProcessed?: boolean } };
+  const c2 = s2.at(-1) as Alt;
+  eq((s2[0] as { id?: string }).id, 'SELECT_TARGET_ONLY', '条件より先に対象を選ぶ（後だと条件が常に偽）');
   eq(c2.condition?.type, 'LAST_PROCESSED_MATCHES', '「それに」＝対象自身のゾーン状態');
   eq(c2.condition?.filter?.hasCharm, true, 'hasCharm で判定');
-  eq(c2.then?.delta, -7000, '合計 －15000 になるよう差分 －7000 を足す');
-  eq(c2.then?.targetsLastProcessed, true, '同じ対象へ足す');
+  eq(`${c2.then?.delta}/${c2.else?.delta}`, '-15000/-8000', '原文どおりの値をどちらか1回');
+  ok(!!c2.then?.targetsStored && !!c2.else?.targetsStored, '同じ対象へ');
   // ③ 削除したハンドラ／STUB id が復活していない
   const part2 = fs.readFileSync(join(root, 'src/engine/execStubPart2.ts'), 'utf8');
   ok(!/stub\.id === 'CHARM_CONDITIONAL_POWER'/.test(part2),
@@ -86673,7 +86671,7 @@ test('§5.3 O-342: A群6地点はプール版ヘルパへ代替宣言を渡す',
     ['artsUseGate.affordWith', sliceFrom(arts, 'const affordWith =', 900)],
     ['artsUseGate.altCost', sliceFrom(arts, 'const affordable = altCostStr', 900)],
     ['BattleScreen.grow', sliceFrom(battle, 'const hasAffordable = growCandidates.some', 1700)],
-    ['BattleScreen.spellCraft', sliceFrom(battle, 'const costOk =', 900)],
+    // 🆕2026-12-24＝ルリグデッキのスペル/クラフトは `spellUseGate.checkSpellUse`（上の1行目）に統合した。
     // §5.6 `C-7`＝キー／ピースの提示ゲートは `keyPieceUseGate.checkKeyPieceUse` へ移した。
     ['keyPieceUseGate.affordable', sliceFrom(keyGate, 'const affordable = my.coins >= cost.coinNeeded', 1000)],
   ] as const;
@@ -86727,8 +86725,8 @@ test('§5.3 O-342: B群15地点を共有判定へ寄せ、専用1地点と退化
     // §5.7 `S-5c` 第2段（2026-09-18）＝`performGrow` を `controller/` へ移設＝画面 8 ＋ 移設先 1（**合計は据え置き**）。
     // §5.7 `S-5c` 第3段（2026-09-18）＝`cpuTurnAction` を `controller/cpuTurn.ts` へ移設＝選択版8地点がそちらへ（**合計は据え置き**）。
     ['src/screens/BattleScreen.tsx', 0, 1, 0],
-    // 🆕2026-10-24＝ルリグデッキのスペル/クラフトの提示を画面から `cardActions.ts` へ移した（**合計は据え置き**）。
-    ['src/screens/battle/cardActions.ts', 0, 1, 0],
+    // 🆕2026-12-24＝ルリグデッキのスペル/クラフトの提示は `spellUseGate.checkSpellUse` に統合した（直接の呼び出しは0）。
+    ['src/screens/battle/cardActions.ts', 0, 0, 0],
     // 🆕§5.7 `S-15`（2026-09-20）＝CPU の候補列挙を `cpuMoves.ts` へ移設。**8 → 4 は較正**（退化ではない）＝
     //   グロウ／アシストグロウ／シグニ【起】／ルリグ【起】／場以外の【起】の5地点が**同じ引数の同じ式**だったので
     //   `basicAffordable` 1本に畳んだ（残りはキー・ピース／アーツ／スペルの3本＝引数が違う）。
@@ -104114,7 +104112,7 @@ test('2026-10-24 手札の操作一覧（cardActions.ts）を盤面から直接�
     effectsMap: new Map(), baseEffectsMap: new Map(), effectivePowers: new Map(), myArtsPayerCtx: null, myEnergyPayPool: [],
     myEnaAllMulti: false, myEnaMultiStripped: false, myColorlessOverrides: [], myColorSubs: [], myEnergyExtraColors: new Map(),
     myWholeEnergySubstitutes: [], lrigClass: '', currentLrigLevel: 1, fieldSigniTotal: 0, lrigLimit: 5, fieldSigniCountLimit: 3,
-    isSpellUseBlocked: () => false, ...o,
+    ...o,
   } as unknown as CardActionCtx);
   const labels = (c: CardActionCtx) => JSON.stringify(handCardActions(c, h, L1, 0).map(a => a.label));
   eq(labels(ctx()), JSON.stringify(['召喚']), '🔴置ける盤面で「召喚」が出ない');
@@ -108802,7 +108800,7 @@ test('O-603 印の付いた全効果＝対象は処理の前に全部選び、�
   const plains = [...(cardMap as Map<string, CardData>).values()].filter(c => c.Type === 'シグニ' && Number(c.Power) >= 1000 && Number(c.Level) <= 2 && !effectsMap.get(c.CardNum)?.length);
   const seen: string[] = [], notAsked: string[] = [];
   for (const [cn, es] of effectsMap) {
-    if (cardMap.get(cn)?.Type === 'スペル') continue;
+    if (cardTypeMatches(cardMap.get(cn)?.Type, 'スペル')) continue;   // スペル（クラフトを含む）は使用時に宣言する
     for (const eff of es) {
       if (!eff.declareTargets) continue;
       const mk = (): ExecCtx => {
@@ -110883,6 +110881,126 @@ test('2026-12-24 WXK04-031：《コードイート　アイスケーキ》が【
   const st = mkState({ signi: ['WXK04-031', null, null] }); st.field = { ...st.field, signi_acce: [[ice], null, null] } as unknown as PlayerState['field'];
   const cond = effectsMap.get('WXK04-031')!.find(e => e.effectId === 'WXK04-031-E1')!.activeCondition!;
   eq(checkActiveCondition(cond, st, mkState({}), true, cardMap as Map<string, CardData>, 'WXK04-031'), true, '🔴付いているのに成立しなかった');
+});
+
+// ══════════ 2026-12-24 ディーバのスペル照合（§5.8）══════════
+const sp1224Live = (id: string): CardEffect => {
+  const c = id.replace(/-(?:E\d+|BURST)$/, '');
+  return mergeManualEffects(c, effectsMap.get(c)!).find(e => e.effectId === id)!;
+};
+/** 対話を選びながら最後まで進める。 */
+const sp1224Run = (start: ExecResult, base: ExecCtx, pick?: (p: PendingInteractionDef) => unknown): { r: ExecResult; seen: PendingInteractionDef[] } => {
+  let r = start; const seen: PendingInteractionDef[] = [];
+  for (let k = 0; !r.done && k < 25; k++) {
+    const p = r.pending; seen.push(p);
+    const c = { ...base, ownerState: r.ownerState, otherState: r.otherState, logs: r.logs, lastProcessedCards: r.lastProcessedCards } as ExecCtx;
+    const v = pick?.(p);
+    if (p.type === 'SELECT_TARGET') r = resumeSelectTarget((v as string[]) ?? p.candidates.slice(0, p.count), p, c);
+    else if (p.type === 'SEARCH') r = resumeSearch((v as string[]) ?? p.visibleCards.slice(0, p.maxPick), p, c);
+    else if (p.type === 'CHOOSE') r = resumeChoose((v as string) ?? p.options.find(o => o.available !== false)!.id, p, c);
+    else if (p.type === 'SELECT_SIGNI_ZONE') r = resumeSelectSigniZone((v as number) ?? p.allowedZones?.[0] ?? 0, p, c);
+    else if (p.type === 'LOOK_AND_REORDER') r = resumeLookAndReorder(p.cards, [], p, c);
+    else throw new Error(`想定外の対話 ${p.type}`);
+  }
+  return { r, seen };
+};
+const sp1224Ctx = (id: string, own: Parameters<typeof mkCtx>[0], opp: Parameters<typeof mkCtx>[1], po: Partial<PlayerState> = {}, pp: Partial<PlayerState> = {}): ExecCtx => {
+  const b = mkCtx(own, opp, id.replace(/-(?:E\d+|BURST)$/, ''));
+  b.ownerState = { ...b.ownerState, ...po } as PlayerState; b.otherState = { ...b.otherState, ...pp } as PlayerState;
+  return b;
+};
+
+test('2026-12-24 エナから置いて払う任意コスト：払ったカードはトラッシュへ行き、帰結（このカード／対象にしたシグニを手札に加える）が起きる', () => withSavedCursor(() => {
+  const demon = findCard(c => isSigni(c) && !!c.CardClass?.includes('悪魔') && c.CardNum !== 'WX24-P3-093');
+  { const b = sp1224Ctx('WX24-P3-093-E2', {}, {}, { energy: [demon], trash: ['WX24-P3-093'], hand: [] });
+    const { r } = sp1224Run(executeEffect(sp1224Live('WX24-P3-093-E2'), b), b);
+    eq(JSON.stringify(r.ownerState.hand), '["WX24-P3-093"]', '🔴このカードではなく、払ったカードが手札に加わった');
+    eq(JSON.stringify(r.ownerState.trash), JSON.stringify([demon]), '🔴払ったカードがトラッシュに無い'); }
+  const ba = [...cardMap.values()].filter(c => isSigni(c) && !!c.CardClass?.includes('ブルアカ')).slice(0, 2).map(c => c.CardNum);
+  const guard = findCard(c => isSigni(c) && matchesFilter(c, { hasGuard: true } as TargetFilter));
+  for (const id of ['WX25-CP1-058-E1', 'WXDi-CP02-065-E1']) {
+    const b = sp1224Ctx(id, {}, {}, { energy: [...ba], trash: [guard], hand: [] });
+    const { r } = sp1224Run(executeEffect(sp1224Live(id), b), b);
+    eq(JSON.stringify(r.ownerState.hand), JSON.stringify([guard]), `🔴${id}: 対象にしたシグニが手札に加わらない`);
+    eq(JSON.stringify([...r.ownerState.trash].sort()), JSON.stringify([...ba].sort()), `🔴${id}: 2枚ともトラッシュに置かれていない`);
+    eq(r.ownerState.energy.length, 0, `🔴${id}: エナが残っている`);
+  }
+}));
+
+test('2026-12-24 【ゲート】があるシグニゾーンにだけ出す：WXDi-P15-079 は選択を経てもゲートのゾーンだけ', () => withSavedCursor(() => {
+  const id = 'WXDi-P15-079-E1';
+  for (const [gates, want] of [[[], 0], [[1], 1], [[1, 2], 1]] as const) {
+    const b = sp1224Ctx(id, {}, {}, { own_gate_zones: [...gates] });
+    const { r, seen } = sp1224Run(executeEffect(sp1224Live(id), b), b);
+    const at = r.ownerState.field.signi.map((z, i) => (z?.length ? i : -1)).filter(i => i >= 0);
+    eq(at.length, want, `ゲート${JSON.stringify(gates)}: 出た数`);
+    ok(at.every(z => (gates as readonly number[]).includes(z)), `🔴ゲートの無いゾーンに出た（${JSON.stringify(at)}）`);
+    const zs = seen.find(p => p.type === 'SELECT_SIGNI_ZONE') as { allowedZones?: number[] } | undefined;
+    if (gates.length === 2) eq(JSON.stringify(zs?.allowedZones), '[1,2]', '🔴2つあるゲートから選べない');
+    else ok(!zs, '選ぶ余地が無いのに対話が出た');
+  }
+}));
+
+test('2026-12-24 このカードをシグニの下に置く：対象にしたシグニ／場に出たシグニの下へ（旧＝何も起きなかった）', () => withSavedCursor(() => {
+  const red = findCard(c => isSigni(c) && c.Color === '赤');
+  { const id = 'WXDi-P05-060-E1'; const b = sp1224Ctx(id, { signi: [red, null, null] }, {});
+    const { r } = sp1224Run(executeEffect(sp1224Live(id), b), b);
+    eq(JSON.stringify(r.ownerState.field.signi[0]), JSON.stringify(['WXDi-P05-060', red]), '🔴スペルが対象の下に置かれない');
+    const u = sp1224Ctx(id, {}, {}); u.ownerState.field.signi = [[SIGNI_L1, red], null, null];
+    eq(JSON.stringify(sp1224Run(executeEffect(sp1224Live(id), u), u).r.ownerState.field.signi[0]), JSON.stringify([SIGNI_L1, red]), '反転：下にカードがあるシグニの下には置かない'); }
+  { const act = { type: 'STUB', id: 'PLACE_SIGNI_UNDER_SIGNI', targetsTriggerSource: true } as unknown as EffectAction;
+    ok(JSON.stringify(sp1224Live('WXDi-P09-078-E1').action).includes('"targetsTriggerSource":true'), '🔴WXDi-P09-078: 場に出たシグニを指していない');
+    const b = sp1224Ctx('WXDi-P09-078-E1', {}, {}, { trash: [] }); b.ownerState.field.signi = [[SIGNI_L1, 'WXDi-P09-078'], [red], null];
+    b.triggeringCardNum = red;
+    const r = executeAction(act, b);
+    eq(JSON.stringify(r.ownerState.field.signi), JSON.stringify([null, ['WXDi-P09-078', red], null]), '🔴場に出たシグニの下に移っていない');
+    ok(r.ownerState.trash.includes(SIGNI_L1), '🔴場を離れたシグニの下のカードがトラッシュへ行かない'); }
+  { const b = sp1224Ctx('WXDi-P10-063-E1', { signi: [SIGNI_L1, null, null] }, {});
+    const { r } = sp1224Run(executeEffect(sp1224Live('WXDi-P10-063-E1'), b), b);
+    eq(JSON.stringify(r.ownerState.field.signi[0]), JSON.stringify([SIGNI_L1]), '🔴名指しのシグニがいないのに別のシグニの下に置けた'); }
+}));
+
+test('2026-12-24 ディーバのスペルの個別修正：定義と結果', () => withSavedCursor(() => {
+  const s = (id: string) => JSON.stringify(sp1224Live(id));
+  ok(!/"revealPicked"/.test(s('WXDi-D04-021-E1').split('"shuffle":true').slice(0, 1).join('')) && (s('WXDi-D04-021-E1').match(/"shuffle":true/g) ?? []).length === 2, '🔴D04-021: 残りをシャッフルして下に置かない分岐がある');
+  ok(/"type":"AWAKEN_SIGNI"[^}]*"targetsLastProcessed":true|"targetsLastProcessed":true[^}]*"type":"AWAKEN_SIGNI"/.test(s('WXDi-P09-055-E1')), '🔴P09-055: 対象にしたシグニを覚醒させていない');
+  eq(sp1224Live('WXDi-P12-075-E1').condition?.type, 'NOT_PLAYED_NON_DISSONA_SPELL_THIS_TURN', '🔴P12-075: 使用条件が無い');
+  ok(!sp1224Live('WXDi-P16-094-E1').condition, '🔴P16-094: 条件を満たさないと使うことすらできない');
+  ok(!s('WXDi-P15-083-E1').includes('OPPONENT_NOT_PAID'), '🔴P15-083: 相手が手札を捨てて防ぐ機会が無い');
+  // P15-083 の付与能力＝相手は手札3枚で防げる／防がなければ－8000
+  const g = JSON.parse(JSON.stringify(sp1224Live('WXDi-P15-083-E1').action)) as unknown; let eff: CardEffect | undefined;
+  const walk = (o: unknown): void => { if (!o || typeof o !== 'object' || eff) return; const x = o as Record<string, unknown>; if (x.type === 'GRANT_EFFECT' && x.effect) { eff = x.effect as CardEffect; return; } Object.values(x).forEach(walk); };
+  walk(g);
+  for (const paid of [true, false]) {
+    const b = sp1224Ctx('WXDi-P15-083-E1', { signi: [SIGNI_L1, null, null] }, { signi: [SIGNI_L3, null, null], hand: 4 }); b.sourceCardNum = SIGNI_L1;
+    const { r, seen } = sp1224Run(executeEffect(eff!, b), b, p => p.type === 'CHOOSE' ? (paid ? p.options[0].id : p.options.at(-1)!.id) : undefined);
+    ok(seen.some(p => p.type === 'CHOOSE'), '🔴防ぐかどうかを聞いていない');
+    eq(r.otherState.hand.length, paid ? 1 : 4, '相手の手札');
+    eq((r.otherState.temp_power_mods ?? []).filter(m => m.delta === -8000).length, paid ? 0 : 1, paid ? '🔴防いだのに－8000' : '🔴防がないのに－8000 されない');
+  }
+  // チャームが付いていれば代わりに－10000
+  eff = undefined; walk(sp1224Live('WX25-P2-109-E1').action); const e109 = eff;
+  for (const charm of [null, SIGNI_L1]) {
+    const b = sp1224Ctx('WX25-P2-109-E1', { signi: [SIGNI_L1, null, null] }, { signi: [SIGNI_L3, null, null] }); b.sourceCardNum = SIGNI_L1;
+    b.otherState.field = { ...b.otherState.field, signi_charms: [charm, null, null] };
+    const { r } = sp1224Run(executeEffect(e109!, b), b);
+    eq(JSON.stringify((r.otherState.temp_power_mods ?? []).map(m => m.delta)), charm ? '[-10000]' : '[-8000]', '🔴WX25-P2-109: チャームの有無で値が違わない');
+  }
+}));
+
+test('2026-12-24 「次のあなたのアタックフェイズ開始時」は1回だけ', () => {
+  for (const id of ['PR-Di098-E2', 'WX26-CP1-005-E1', 'WX25-P1-079-E1', 'WX11-003-E3', 'WX24-P1-007-E1', 'WX24-P1-012-E2', 'WX25-P3-083-E1', 'WX26-CP1-003-E1', 'WX26-CP1-009-E1', 'WXK09-046-E1']) {
+    ok(/"once":true/.test(JSON.stringify(sp1224Live(id))), `🔴${id}: 以後のアタックフェイズでも毎回起きる`);
+  }
+});
+
+test('2026-12-24 クラフトのスペル：使用の判定は手札のスペルと同じ・対象を使用時に宣言する', () => {
+  const src = fs.readFileSync(join(root, 'src/screens/battle/cardActions.ts'), 'utf8');
+  eq((src.match(/checkSpellUse\(\{/g) ?? []).length, 2, '🔴手札とルリグデッキのどちらかが判定を直書きしている');
+  const eff = [{ effectId: 'X-E1', effectType: 'ACTIVATED', action: { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1 } } }];
+  const mkCard = (Type: string) => ({ ...cardMap.get('WXDi-P05-060')!, Type, EffectText: '対戦相手のシグニ１体を対象とし、それをバニッシュする。' });
+  const decl = (Type: string) => { const e = JSON.parse(JSON.stringify(eff)) as { effectId: string; declareTargets?: unknown }[]; stampSpellTargetDeclare(mkCard(Type), e); return JSON.stringify(e[0].declareTargets); };
+  eq(decl('スペル/クラフト'), decl('スペル'), '🔴クラフトのスペルだけ宣言の印が違う');
 });
 
 void (async () => {

@@ -2366,22 +2366,20 @@ export function execStubPart2(
       ],
     });
   }
-  // PLACE_SIGNI_UNDER_SIGNI: シグニをシグニ下に設置（lastProcessed→sourceCardNumのゾーン下）
-  // 表示: シグニをあなたの場のシグニの下に置く
+  // PLACE_SIGNI_UNDER_SIGNI: このカードを、対象にしたシグニ（または場に出たシグニ）の下に置く
+  // 🔴2026-12-24（ディーバのスペル照合）＝旧は「直前に処理したカード」を「効果元」の下に置く逆向きで、使う2枚
+  //   （`WXDi-P05-060-E1`・`WXDi-P09-078-E1`）はどちらも**何も起きなかった**。
   if (stub.id === 'PLACE_SIGNI_UNDER_SIGNI') {
-    const cardToPlacePSUS = ctx.lastProcessedCards?.[0];
-    if (!cardToPlacePSUS || !ctx.sourceCardNum) return done(addLog(ctx, '対象なし（PLACE_SIGNI_UNDER_SIGNI）'));
-    let selfZonePSUS = -1;
-    for (let zi = 0; zi < 3; zi++) { if (ctx.ownerState.field.signi[zi]?.at(-1) === ctx.sourceCardNum) { selfZonePSUS = zi; break; } }
-    if (selfZonePSUS < 0) return done(addLog(ctx, 'ゾーン不明（PLACE_SIGNI_UNDER_SIGNI）'));
-    let sPSUS = ctx.ownerState;
-    sPSUS = { ...sPSUS, hand: sPSUS.hand.filter(c => c !== cardToPlacePSUS), trash: sPSUS.trash.filter(c => c !== cardToPlacePSUS) };
-    const newSigniPSUS = sPSUS.field.signi.map((stack, i) => {
-      if (i !== selfZonePSUS) return stack;
-      return [cardToPlacePSUS, ...(stack ?? [])];
-    }) as (string[] | null)[];
-    sPSUS = { ...sPSUS, field: { ...sPSUS.field, signi: newSigniPSUS } };
-    return done(addLog({ ...ctx, ownerState: sPSUS }, `${ctx.cardMap.get(cardToPlacePSUS)?.CardName ?? cardToPlacePSUS}をシグニ下に設置`));
+    const srcPSUS = ctx.sourceCardNum;
+    const hostPSUS = stub.targetsTriggerSource ? ctx.triggeringCardNum : ctx.storedTargetCards?.[0];
+    if (!srcPSUS || !hostPSUS || hostPSUS === srcPSUS) return done(addLog(ctx, '対象なし'));
+    const fieldTopsPSUS = fieldSigniStacks(ctx.ownerState).map(st => st?.at(-1));
+    if (!fieldTopsPSUS.includes(hostPSUS)) return done(addLog(ctx, '下に置く先のシグニが場にいない'));
+    const isSigniPSUS = isSigniCard(cardOf(ctx.cardMap, srcPSUS));
+    if (isSigniPSUS && !fieldTopsPSUS.includes(srcPSUS)) return done(addLog(ctx, 'このシグニが場にいない'));
+    // シグニは場を離れる（下のカード・付いていた札はルール処理でトラッシュ＝`removeFromField`）。
+    const fromPSUS = isSigniPSUS ? { ...ctx, ownerState: removeFromField(srcPSUS, ctx.ownerState) } : ctx;
+    return exec({ type: 'STUB', id: 'INTERNAL_PLACE_SELF_UNDER_SIGNI', value: hostPSUS } as StubAction, fromPSUS);
   }
   // 🏁**`CONDITIONAL_PER_TRASH` は撤去した**（2026-09-05 §5.3 `O-60` 第74バッチ）＝
   //   **live 0 の死んだ枝**。アビリティブロックの原文に `トラッシュにN枚以上` を当てて
@@ -3225,8 +3223,9 @@ export function execStubPart2(
       const namedHosts = stub.trapHostNames?.length
         ? topSigni.filter(card => stub.trapHostNames!.includes(cardOf(ctx.cardMap, card)?.CardName ?? ''))
         : topSigni;
-      const validHosts = namedHosts.length > 0 ? namedHosts : topSigni;
-      const options = validHosts.map(card => ({
+      // 🔴2026-12-24＝名指しのシグニがいなければ置けない（旧＝いないと自分のどのシグニの下にも置けた）。
+      if (namedHosts.length === 0) return done(addLog(ctx, 'シグニの下へ：置き先のシグニが場にいない'));
+      const options = namedHosts.map(card => ({
         id: `under_${card}`, label: `${cardOf(ctx.cardMap, card)?.CardName ?? card}の下に置く`,
         action: ({ type: 'STUB', id: 'INTERNAL_PLACE_SELF_UNDER_SIGNI', value: card } as StubAction) as EffectAction,
         available: true,

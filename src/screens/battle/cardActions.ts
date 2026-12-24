@@ -15,22 +15,18 @@ import type { useActivatedModals } from './hooks/useActivatedModals';
 import type { useSigniSummonFlow } from './hooks/useSetupFlow';
 import type { buildEffectivePowers } from './controller/battleMaterials';
 import type { ResonaPaymentItem, ResonaSummonCandidate } from './resonaSummon';
-import { evalUseCondition } from '../../engine/effectExecutor';
 import { getRiseRequirement, isTrashImmuneByOpponent } from '../../engine/execUtils';
 import { isHandSigniPlayBlockedByPower } from '../../engine/blockAction';
 import { cardLimitCost, signiLimitCost, zoneLimitCost } from '../../engine/signiLimitCost';
 import { declaredSigniOverride, meetsRestriction, type effectiveLrigClass } from './growLogic';
 import { planRiseSummon } from './riseSummon';
-import { payerAffordFields, hasIgnoreLrigRestriction, checkArtsUse, listBorrowedArts } from './artsUseGate';
+import { hasIgnoreLrigRestriction, checkArtsUse, listBorrowedArts } from './artsUseGate';
 import { checkSpellUse } from './spellUseGate';
 import { checkKeyPieceUse } from './keyPieceUseGate';
 import { listOffFieldActivatableEffects, offFieldActivateTiming, isEnergyAcceActivated } from './offFieldActivateGate';
 import { handActivateCostLabel } from './handActivateCost';
 import { trashActivateCostLabels, trashActivateVerbLabel } from './trashActivateCost';
 import { getResonaSummonCandidate, resonaCombinedOptions, resonaPaymentOptions } from './resonaSummon';
-import { cardNameUseBlocked } from './cardNameUseBlock';
-import { canAffordEnergyCostWithSubstitutes } from './costs';
-import { energyPoolCardNums } from './energyPaySource';
 import { isPieceCardType } from './battleUtils';
 import type { PlayerState } from '../../types';
 import type { useAssistModals } from './hooks/useAssistModals';
@@ -66,8 +62,6 @@ export type CardActionCtx = Pick<BattleModalCtx,
   fieldSigniTotal: number;
   lrigLimit: number;
   fieldSigniCountLimit: number;
-  /** スペルの使用が封じられているか（`spellUseGate.isSpellUseBlockedFor`）。 */
-  isSpellUseBlocked: (card: { Color?: string } | undefined) => boolean;
 };
 
 /** ボタンを押したときに画面が行うこと。 */
@@ -323,7 +317,7 @@ export function energyCardActions(c: CardActionCtx, h: CardActionHandlers, cardN
 
 export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, cardNum: string): CardAction[] {
   if (effectResolving(c.bs) || awaitingOppGuard(c.op)) return [];
-  const { loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, baseEffectsMap, effectivePowers, myArtsPayerCtx, myEnergyPayPool, lrigClass, currentLrigLevel, fieldSigniTotal, lrigLimit, isSpellUseBlocked } = c;
+  const { loading, isMyTurn, bs, my, op, battleCards, battleCardMap, effectsMap, baseEffectsMap, effectivePowers, myArtsPayerCtx, lrigClass, currentLrigLevel, fieldSigniTotal, lrigLimit } = c;
   const { setSelectedResonaPayment, setPendingResonaSummon, openSpellCast, setBetAmount, openArtsModal, openKeyModal } = h;
   if (loading) return [];
   const cardData = battleCardMap.get(cardNum);
@@ -377,19 +371,13 @@ export function lrigDeckCardActions(c: CardActionCtx, h: CardActionHandlers, car
 
   // ── スペル/クラフト（フェゾーネマジック）── メインフェイズに手札スペルと同様に使用可能
   if (cardData.Type === 'スペル/クラフト') {
-    if (cardNameUseBlocked(my, cardData.CardName, cardData.Type)) return actions;
-    // pending_spell がある間は新たにスペルを発動できない
-    const spellBlocked = !!bs.pending_spell;
-    const canUse = !isSpellUseBlocked(cardData) && phase === 'MAIN' && isMyTurn && !spellBlocked;
-    // スペル使用条件（手札スペルと同様にACTIVATED効果の condition を評価）
-    const spellEff = (effectsMap.get(cardNum) ?? []).find(e => e.effectType === 'ACTIVATED');
-    const condOk = !spellEff?.condition || evalUseCondition(spellEff.condition, my, op, battleCardMap, cardNum, bs.turn_phase, effectivePowers);
-    // コスト支払い可能か（簡易チェック：エナで賄えるか）
-    const costOk = canAffordEnergyCostWithSubstitutes({
-      poolNums: energyPoolCardNums(myEnergyPayPool), cards: battleCards, baseCost: cardData.Cost,
-      extraCosts: [], ...payerAffordFields(myArtsPayerCtx, my),
+    // 判定は手札のスペルと同じ `checkSpellUse`（公式FAQ `WXDi-P14-TK01`＝使用の手順は通常のスペルと同じ・コストの増減も受ける）。
+    const craftCheck = myArtsPayerCtx && checkSpellUse({
+      card: cardData, my, op, isMyTurn, turnPhase: bs.turn_phase,
+      pendingSpell: !!bs.pending_spell, cards: battleCards, cardMap: battleCardMap, effectsMap,
+      payer: myArtsPayerCtx, effectivePowers,
     });
-    if (canUse && condOk && costOk) {
+    if (craftCheck && craftCheck.usable && craftCheck.affordable) {
       actions.push({
         label: '使用',
         color: C.accent,

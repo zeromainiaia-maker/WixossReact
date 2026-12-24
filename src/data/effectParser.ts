@@ -7223,6 +7223,7 @@ function parseSingleSentenceInner(text: string): EffectAction {
         return {
           type: 'INSTALL_DELAYED_TRIGGER',
           duration: 'THIS_TURN',
+          once: true,   // 「次の」＝1回だけ（アタックフェイズが追加されたターンでも2回起きない）
           trigger: { timing: 'ON_ATTACK_PHASE_START' },
           effect: inner,
         } as unknown as EffectAction;
@@ -16205,6 +16206,43 @@ function syncO96SelectTargetOwner(action: EffectAction): void {
  * 🔑ラチェットは golden（`O-352`）＝この形で `abortIfNoCandidate` が欠けた効果が出たら FAIL。
  */
 /**
+ * 🆕2026-12-24＝「それのパワーを－Xする。それが〈条件〉の場合、**代わりに**－Yする」は1回のマイナス。
+ * 🔴旧＝－X のあとに差分（－(Y−X)）をもう1回かけていた＝合計は同じでも、「パワーが減ったとき」が2回起きる
+ *   （`WX25-P3-032`《ターン２回》を1枚で2回使える）。⇒ 対象を選ぶ → 条件で－Y／－X のどちらかを1回。
+ */
+function mergeInsteadPowerMinus(action: EffectAction): EffectAction {
+  type Node = Record<string, unknown>;
+  const isMinus = (n: Node | undefined): boolean => n?.type === 'POWER_MODIFY' && typeof n.delta === 'number' && n.delta < 0;
+  const merged = (base: Node, cond: Node): Node | undefined => {
+    const tgt = base.target as Node | undefined, then = cond.then as Node | undefined;
+    if (!isMinus(base) || tgt?.type !== 'SIGNI' || tgt.owner !== 'opponent' || tgt.count !== 1 || tgt.upToCount
+      || base.targetsStored || base.targetsTriggerSource || base.targetsLastProcessed) return undefined;
+    if (cond.type !== 'CONDITIONAL' || cond.else
+      || !isMinus(then) || !then!.targetsLastProcessed) return undefined;
+    const minus = (delta: number): Node => ({ ...base, target: { type: 'SIGNI', owner: 'opponent', count: 1 }, delta, targetsStored: true });
+    return { type: 'SEQUENCE', steps: [
+      { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: tgt, abortIfNoCandidate: true },
+      { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' },
+      { type: 'CONDITIONAL', condition: cond.condition, then: minus((base.delta as number) + (then!.delta as number)), else: minus(base.delta as number) },
+    ] };
+  };
+  const walk = (node: unknown): unknown => {
+    if (!node || typeof node !== 'object') return node;
+    if (Array.isArray(node)) return node.map(walk);
+    const obj = Object.fromEntries(Object.entries(node as Node).map(([k, v]) => [k, walk(v)])) as Node;
+    const steps = obj.steps as Node[] | undefined;
+    if (obj.type !== 'SEQUENCE' || !Array.isArray(steps) || steps.length !== 2) return obj;
+    // 前提の条件（「あなたの場に《X》がいる場合」）が付いた形は、条件の中へまとめる。
+    if (steps[0].type === 'CONDITIONAL' && !steps[0].else) {
+      const inner = merged(steps[0].then as Node, steps[1]);
+      return inner ? { ...steps[0], then: inner } : obj;
+    }
+    return merged(steps[0], steps[1]) ?? obj;
+  };
+  return walk(action) as EffectAction;
+}
+
+/**
  * §5.3 `O-380`＝効果ツリー内の `cardName` / `cardNames` の**全角括弧を半角へ**寄せる（Name 列の綴りに合わせる）。
  * ⚠**触るのはこの2キーだけ**（他の文字列に全角括弧が入っていても意味が変わるので触らない）。
  */
@@ -16235,7 +16273,11 @@ function stampAbortOnCanonicalOptionalCost(action: EffectAction): EffectAction {
         if (costCore?.type !== 'STUB') continue;
         const gate = steps[i + 3];
         if (gate?.type !== 'CONDITIONAL') continue;
-        if ((gate.condition as { type?: string } | undefined)?.type !== 'PAID_ADDITIONAL_COST') continue;
+        // 🆕2026-12-24（ディーバのスペル照合・`WXDi-P09-062`②）＝「そうした場合」の慣例ゲート（`IS_MY_TURN`）の形も同じ。
+        //   ⚠後ろに手順が残る形は対象外（降りると独立した手順まで飛ぶ）。
+        const gateType = (gate.condition as { type?: string } | undefined)?.type;
+        const conventional = gateType === 'IS_MY_TURN' && costCore.id === 'OPTIONAL_COST' && i + 4 === steps.length;
+        if (gateType !== 'PAID_ADDITIONAL_COST' && !conventional) continue;
         const selTarget = sel.selectTarget as Record<string, unknown> | undefined;
         if (!selTarget || selTarget.upToCount) continue;
         sel.abortIfNoCandidate = true;
@@ -32986,6 +33028,7 @@ export function parseCardEffects(card: CardData): CardEffect[] {
   //   `PAID_ADDITIONAL_COST` へ差し替えて**正準形をここで初めて完成させる**効果がある
   //   （実測＝`WXDi-P16-049-E1` の②枝＝`repairSemanticBatch246`）。効果単位ループ内で刻むと間に合わない。
   for (const effect of effects) effect.action = stampAbortOnCanonicalOptionalCost(effect.action);
+  for (const effect of effects) if (/代わりに/.test(currentSourceTexts.get(effect.effectId) ?? '')) effect.action = mergeInsteadPowerMinus(effect.action);
   // 🆕🔴**§5.3 `O-413`（2026-09-15）＝対象宣言の引き上げも「全 pass のいちばん最後」。**
   // 🔴**`parseActionText` の中に置いてはいけない**＝上流が**先頭の条件節を切り出して本文だけを
   //   `parseActionText` に渡し、返り値を同じ条件で包み直す**形があるため、内側の木を見て引き上げると
