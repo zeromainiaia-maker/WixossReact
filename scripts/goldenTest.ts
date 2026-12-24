@@ -202,6 +202,8 @@ import { signiZoneNonSigniCards, stripSigniZoneNonSigniCards, pluckSigniZoneNonS
 import { collectEffectSpellUseTriggers } from '../src/engine/triggerCollect';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
+import { signiAbilityCosts } from '../src/utils/signiAbilityCost';
+import { matchesCostFilter as matchesCostFilterUI } from '../src/utils/cardCostTotal';
 import { createLatestSaver } from '../src/utils/latestSaver';
 import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, lrigColorClash, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
 import { dropUnboundLrigGrants, grantedEffectsOf } from '../src/engine/grantedStore';
@@ -110301,6 +110303,38 @@ asyncTest('2026-12-24 デッキの保存：続けて変更しても届く順が�
   } finally { console.error = err; }
   const app = fs.readFileSync(join(root, 'src/App.tsx'), 'utf8');
   ok(/const saveDeck = createLatestSaver<Deck>\(/.test(app) && app.includes('void saveDeck(updated);'), '🔴デッキの保存が順番待ちを通っていない');
+});
+
+// 2026-12-24（ユーザー要望）＝シグニの絞り込みのコスト＝能力（ライフバーストを含む）で自分が払うエナの個数。
+test('2026-12-24 シグニの能力コスト：効果データから数えた個数が全カードで原文と一致・絞り込みの当たり方', () => {
+  const half = (s: string) => Number(s.replace(/[０-９]/g, x => String.fromCharCode(x.charCodeAt(0) - 0xFEE0)));
+  const RUN = '(?:《[白赤青緑黒無](?:[/／][白赤青緑黒無])?(?:[×x][0-9０-９]+)?》)+';
+  const count = (s: string) => [...s.matchAll(/《[^》×x]+(?:[×x]([0-9０-９]+))?》/g)].reduce((n, m) => n + (m[1] ? half(m[1]) : 1), 0);
+  const fromText = (c: CardData) => {
+    const out = new Set<number>();
+    for (const t of [c.EffectText ?? '', c.BurstText ?? '']) {
+      for (const m of t.matchAll(new RegExp(`【[^】]*[出起自]】(?:[^【：:。]*?)(${RUN})(?:[^：:。【]|【アクセ】|【チャーム】)*[：:]`, 'g'))) out.add(count(m[1]));
+      for (const m of t.matchAll(new RegExp(`([^。：:《]*(?:《[^》]*》[^。：:《]*)*?)(${RUN})(?:か${RUN})*を支払(?!わ|う際)`, 'g'))) if (!/対戦相手(は|が)[^、]*$|対戦相手は/.test(m[1])) out.add(count(m[2]));
+    }
+    out.delete(0);
+    return [...out].sort((a, b) => a - b).join();
+  };
+  // 原文を上の形で読めないもの（1枚ずつ原文を確認した値）＝「支払わないかぎり」を自分が払う2枚／個数が変わる4枚。
+  const READ: Record<string, string> = { 'WXDi-P04-040': '3', 'WXDi-P11-044': '1', 'WXDi-P05-035': '1,2,3,4,5,6', 'WX24-P2-054': '1,2,3,4,5', 'WX24-P2-058': '1,2,3,4,5', 'WX25-P1-092': '1,2' };
+  const rows = cardCsvPaths({ tokens: true }).flatMap(p => Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: true }).data)
+    .filter(r => r.CardNum).map(r => ({ ...r, effects: effectsMap.get(r.CardNum) ?? [] })) as unknown as CardData[];
+  const m = new Map(rows.map(c => [c.CardNum, c]));
+  const signi = rows.filter(c => signiAbilityCosts(c) !== null);
+  ok(signi.length > 3900, `シグニの枚数 ${signi.length}`);
+  eq(signi.filter(c => signiAbilityCosts(c)!.join() !== (READ[c.CardNum] ?? fromText(c))).map(c => `${c.CardNum}=${signiAbilityCosts(c)!.join()}/${fromText(c)}`).join(' '), '', '🔴能力で払うエナの個数が原文と違う');
+  const hit = (num: string, vals: string[], typeSelected = true) => matchesCostFilterUI(m.get(num)!, new Set(vals), typeSelected);
+  const two = signi.find(c => signiAbilityCosts(c)!.join() === '2,3')!.CardNum;
+  ok(hit(two, ['2']) && hit(two, ['3']) && !hit(two, ['1']) && !hit(two, ['0']), '🔴2個と3個の能力を持つシグニが2・3で出ない');
+  ok(hit('WXDi-P02-041', ['0']) && !hit('WXDi-P02-041', ['2']), '🔴対戦相手が払う分を数えた／《青×0》だけのシグニが0にならない');
+  ok(!hit(two, ['2'], false), 'タイプを選んでいないときはシグニを混ぜない');
+  ok(hit('WXDi-P05-035', ['5']), '「5以上」に6個が入らない');
+  const spell = rows.find(c => c.Type === 'スペル' && c.Cost === '《白》×１')!;
+  ok(hit(spell.CardNum, ['1']) && hit(spell.CardNum, ['1'], false) && !hit(spell.CardNum, ['0']), 'スペルの絞り込みが変わった');
 });
 
 // 2026-12-24（ユーザー決定）＝【使用条件】【チーム】／【ドリームチーム】のピースは種類「チームピース」。デッキに合計1枚まで。

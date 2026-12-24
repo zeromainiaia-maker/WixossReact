@@ -1,4 +1,5 @@
 import type { CardData } from '../types';
+import { signiAbilityCosts } from './signiAbilityCost';
 
 /**
  * 🆕2026-12-18（ユーザー要望）＝カード一覧のリストに出す「コスト」と、絞り込みの「コスト」。
@@ -38,10 +39,16 @@ export const COST_FILTER_VALUES = ['0', '1', '2', '3', '4', '5'] as const;
 export type CostFilterValue = typeof COST_FILTER_VALUES[number];
 export const costFilterLabel = (v: CostFilterValue) => (v === '5' ? '5以上' : v);
 
-/** そのカードのコストが選んだ値に当たるか（コストを持たないカードは当たらない）。 */
-export function matchesCostFilter(card: Pick<CardData, 'Type' | 'Cost' | 'GrowCost'>, selected: ReadonlySet<string>): boolean {
+/**
+ * そのカードのコストが選んだ値に当たるか（コストを持たないカードは当たらない）。
+ * 🆕2026-12-24（ユーザー要望）＝**タイプで「シグニ」（レゾナなど）を選んでいるときは、シグニも能力で払うエナの個数で絞る**
+ *   （`signiAbilityCosts`＝どれか1つが当たれば出る・払う能力が1つも無いシグニだけが 0）。タイプを選んでいないときシグニは出ない。
+ */
+export function matchesCostFilter(card: Pick<CardData, 'Type' | 'Cost' | 'GrowCost' | 'effects'>, selected: ReadonlySet<string>, typeSelected: boolean): boolean {
   if (!selected.size) return true;
+  const ability = signiAbilityCosts(card);
+  if (ability) return typeSelected && (ability.length ? ability : [0]).some(n => selected.has(bucket(n)));
   const cost = cardCostTotal(card);
-  if (cost === null) return false;
-  return selected.has(cost >= 5 ? '5' : String(cost));
+  return cost !== null && selected.has(bucket(cost));
 }
+const bucket = (cost: number) => (cost >= 5 ? '5' : String(cost));

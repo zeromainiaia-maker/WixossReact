@@ -62896,6 +62896,12 @@ scenarios.filterPin = {
       const longest = await (async () => { await open('lrig-type'); const v = await page.getByTestId('search-lrig-type-list').locator('[role=option]').evaluateAll(es => es.map(e => e.textContent).filter(t => !t.includes('すべて')).sort((a, b) => b.length - a.length)[0]); await page.getByTestId(`search-lrig-type-pin-${v}`).click(); return v; })();
       if (await layout() !== base) ng.push(`長い名前（${longest}）のピン止めで並びが動く ${base} → ${await layout()}`);
       await open('lrig-type'); await page.getByTestId(`search-lrig-type-pin-${longest}`).click(); await page.keyboard.press('Escape'); await page.mouse.click(385, 775); await reset.click();
+      // 2026-12-24＝シグニを選んでいるときのコスト＝能力で払うエナの個数（WXDi-P05-063＝青1個／WXDi-P01-058＝無1個）。
+      const shown = async (name, cost) => { await page.getByTestId('search-name').fill(name); await page.getByTestId(`search-cost-${cost}`).click(); await page.waitForTimeout(400); const n = await page.getByText(new RegExp(`${name} / `)).count(); await page.getByTestId(`search-cost-${cost}`).click(); return n > 0; };
+      await page.getByTestId('search-type-シグニ').click();
+      const costHit = [await shown('WXDi-P05-063', 1), await shown('WXDi-P05-063', 0), await shown('WXDi-P02-041', 0), await shown('WXDi-P05-035', 5)].join();
+      if (costHit !== 'true,false,true,true') ng.push(`シグニのコストの絞り込み ${costHit}`);
+      await reset.click();
       await open('class'); await page.getByTestId('search-class-option-天使').click();
       await step('選ぶだけ', '|天使|'); await reset.click(); await step('ピンなしのリセット', '||');
       await open('class'); await page.getByTestId('search-class-pin-天使').click();

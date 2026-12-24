@@ -196,7 +196,7 @@ export function CardSearchPanel({
     if (filterTypes.size && !splitCardTypes(c.Type).some(t => filterTypes.has(t))) return false;
     if (filterColors.size && ![...(c.Color ?? '')].some(ch => filterColors.has(ch))) return false;
     if (filterLevels.size && !filterLevels.has(c.Level)) return false;
-    if (!matchesCostFilter(c, filterCosts)) return false;
+    if (!matchesCostFilter(c, filterCosts, filterTypes.size > 0)) return false;
     if (filterBurst.size && !filterBurst.has(c.LifeBurst === '1' ? 'yes' : 'no')) return false;
     // 🆕2026-12-02（ユーザー要望）＝ルリグ以外はそのルリグタイプ限定のカードで絞る。
     // 🆕2026-12-06＝「限定なし」＋ルリグタイプ＝限定なしとそのルリグタイプ限定の両方（`matchesRestrictionAndLrigType`）。
@@ -300,7 +300,7 @@ export function CardSearchPanel({
             const on = filterCosts.has(v);
             return (
               <button key={v} data-testid={`search-cost-${v}`} aria-pressed={on} onClick={() => toggleCostFilter(v)}
-                title={on ? `コスト${costFilterLabel(v)}の絞り込みを外す` : `コスト${costFilterLabel(v)}のカードを表示（複数選ぶとどれかのコスト）`} style={levelFilterBtnStyle(on)}>
+                title={on ? `コスト${costFilterLabel(v)}の絞り込みを外す` : `コスト${costFilterLabel(v)}のカードを表示（複数選ぶとどれかのコスト。タイプでシグニを選んでいるときは、シグニが能力で払うエナの個数）`} style={levelFilterBtnStyle(on)}>
                 {costFilterLabel(v)}
               </button>
             );
