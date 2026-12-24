@@ -62902,6 +62902,18 @@ scenarios.filterPin = {
       const costHit = [await shown('WXDi-P05-063', 1), await shown('WXDi-P05-063', 0), await shown('WXDi-P02-041', 0), await shown('WXDi-P05-035', 5)].join();
       if (costHit !== 'true,false,true,true') ng.push(`シグニのコストの絞り込み ${costHit}`);
       await reset.click();
+      // 2026-12-24＝タイプを選ばずコストだけでもシグニが出る（0 には混ぜない）／種族で絞っていてもアーツのボタンでアーツが出る。
+      const costOnly = [await shown('WXDi-P05-063', 1), await shown('WXDi-P02-041', 0)].join();
+      if (costOnly !== 'true,false') ng.push(`コストだけの絞り込み ${costOnly}`);
+      await reset.click();
+      await open('class'); await page.getByTestId('search-class-option-天使').click();
+      await page.getByTestId('search-name').fill('WD01-006'); await page.waitForTimeout(400);
+      const arts = [await page.getByText(/WD01-006 \/ /).count() > 0];
+      await page.getByTestId('search-type-アーツ').click(); await page.waitForTimeout(400); arts.push(await page.getByText(/WD01-006 \/ /).count() > 0);
+      await page.getByTestId('search-type-アーツ').click(); await page.getByTestId('search-type-シグニ').click();
+      await page.getByTestId('search-name').fill('WD01-009'); await page.waitForTimeout(400); arts.push(await page.getByText(/WD01-009 \/ /).count() > 0);
+      if (arts.join() !== 'false,true,false') ng.push(`種族とタイプの絞り込み ${arts.join()}（WD01-009 は天使ではないシグニ）`);
+      await reset.click();
       await open('class'); await page.getByTestId('search-class-option-天使').click();
       await step('選ぶだけ', '|天使|'); await reset.click(); await step('ピンなしのリセット', '||');
       await open('class'); await page.getByTestId('search-class-pin-天使').click();
@@ -69067,6 +69079,32 @@ scenarios.v236BurstSuppressAllTurn = {
   title: 'V-236② O-522 対照: suppress_life_burst=true は同じターンの2枚目も止める（旧挙動＝既定は不変）',
   spec: v236Spec(true),
   drive: (page, H) => driveV236(page, H, false, 'v236-all'),
+};
+
+// 2026-12-24（RULES R-135）＝グロウ済みでも《未知の邂逅》は使えて、手札もエナも動かずピースだけルリグトラッシュへ。
+scenarios.mayuEncounterAlreadyGrown = {
+  title: 'WXDi-P13-003A（グロウ済み）＝使えるが何も起きない',
+  spec: { ...scenarios.mayuEncounterFreeGrow.spec, hostSet: { ...scenarios.mayuEncounterFreeGrow.spec.hostSet, actions_done: ['GROW'], card_identity_overrides: {} } },
+  async drive(page, H) {
+    await H.clickTestId('my-lrig-dk'); await page.waitForTimeout(700); await H.clickTestId('zone-card-0');
+    for (let i = 0; i < 16; i++) {
+      await page.waitForTimeout(800);
+      const use = page.locator('[data-testid^="card-action-"][data-action-label="ピースを使用"]').first();
+      let did = null;
+      if (await use.isVisible().catch(() => false)) { await use.click({ timeout: 2000 }).catch(() => {}); did = 'ピースを使用'; }
+      if (!did) did = await H.clickBtn('使用', { exact: true });
+      if (!did) did = await H.stdStep();
+      const h = (await H.queryState())?.host;
+      H.log(`  grown[${i}] -> ${did ?? 'なし'} | hand=${h?.hand} energy=${h?.energy} lrigTop=${h?.lrigTop} lrigTrash=${JSON.stringify(h?.lrigTrashCards)}`);
+      if (JSON.stringify(h?.lrigTrashCards ?? '').includes('WXDi-P13-003A')) {
+        await page.waitForTimeout(1500);
+        const f = (await H.queryState())?.host;
+        const modalOpen = await page.getByRole('button', { name: '使用', exact: true }).isVisible().catch(() => false);
+        return { pass: f.hand === 3 && f.energy === 2 && f.lrigTop === 'WD01-003#1' && !modalOpen, detail: `手札${f.hand}・エナ${f.energy}・センター${f.lrigTop}・モーダル${modalOpen ? '開いたまま' : '閉じた'}（期待 3・2・WD01-003#1・閉じた）` };
+      }
+    }
+    return { pass: false, detail: 'ピースを使えない' };
+  },
 };
 
 // 🆕2026-12-24＝CPU 側も抑制を読む（旧＝抑制中でも CPU はライフバーストを発動し、1枚引いていた）。1枚目＝抑制・2枚目＝発動が1ビットの対照。

@@ -1,5 +1,6 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
+import { isPieceType } from '../../utils/cardType';
 import type { ArtsPayerCtx } from './artsUseGate';
 import { hasCpuUnsupportedAction } from './cpuArts';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
@@ -7,6 +8,7 @@ import { energyPoolCardNums } from './energyPaySource';
 import { cpuUseWindowOf, planAllowsUseIn, type CpuDeckPlan } from './cpuDeckPlan';
 import { type KeyPieceUseCheck, listUsableKeyPieces } from './keyPieceUseGate';
 import { MAYU_ENCOUNTER_A } from './mayuEncounter';
+import { evalUseCondition } from '../../engine/effectExecutor';
 
 /**
  * CPU が**キーを場に出す／ピースを使う**ための選択ロジック（§5.6 `C-7`・2026-09-17）。
@@ -44,6 +46,16 @@ export function cpuCanHandleKeyPiece(card: CardData, effects: readonly CardEffec
     if (e.effectType === 'AUTO' && e.timing?.includes('ON_PLAY') && costKeys.length > 0) return false;
   }
   return true;
+}
+
+/**
+ * 🆕2026-12-24＝いま使っても何も起きないピースか（効果が全部「〜の場合、…」だけで、その条件を満たしていない）。
+ * 「使える札は使う」CPU が、ライフクロスが残っているのに `WXDi-P01-004` を使うような無駄撃ちをしないため（人間は使える）。
+ */
+export function pieceWouldDoNothing(card: CardData, effects: readonly CardEffect[], p: Pick<CpuKeyPiecePickInput, 'actor' | 'opponent' | 'cardMap' | 'turnPhase' | 'effectivePowers' | 'effectsMap'>): boolean {
+  if (!isPieceType(card.Type) || effects.length === 0) return false;
+  return effects.every(e => e.effectType === 'ACTIVATED' && e.action.type === 'CONDITIONAL' && !e.action.else
+    && !evalUseCondition(e.action.condition, p.actor, p.opponent, p.cardMap, card.CardNum, p.turnPhase, p.effectivePowers, p.effectsMap));
 }
 
 export interface CpuKeyPieceChoice {
@@ -88,6 +100,7 @@ export function listCpuKeyPieces(p: CpuKeyPiecePickInput): CpuKeyPieceChoice[] {
     // 🆕§5.7 `S-31` ③＝作戦データが「使わない」と書いた札は列挙にも出さない。
     if (!planAllowsUseIn(p.plan, card.CardNum, cpuUseWindowOf(p.turnPhase), p.turnPhase === 'ATTACK_ARTS_OP')) continue;
     if (!cpuCanHandleKeyPiece(card, p.effectsMap.get(card.CardNum) ?? [])) continue;
+    if (pieceWouldDoNothing(card, p.effectsMap.get(card.CardNum) ?? [], p)) continue;
     const costIndices = selectEnergyIndicesForCost({
       poolNums, cards: p.cards, costStr: check.effectiveCost,
       isAffordable: (selectedNums, costStr) => p.isAffordable(selectedNums, costStr, card),

@@ -133,6 +133,16 @@ export function signiClassOptions(cards: readonly CardData[], known: ReadonlySet
   };
 }
 
+/**
+ * 🆕2026-12-24（ユーザー要望）＝種族で絞っているときに「シグニ」「レゾナ」以外のタイプ（アーツ・スペル・ルリグ …）のボタンを押したら、
+ *   そのタイプのカードは**種族の絞り込みを無視して**出す（種族を持たないので、旧＝1枚も出なかった）。シグニも一緒に選んでいれば、シグニは種族で絞ったまま。
+ * ⚠「ディソナ」は種族ではなく、アーツやスペルにもある印＝無視しない。
+ */
+export function matchesClassFilterForTypes(card: CardData, filter: string, known: ReadonlySet<string>, types: ReadonlySet<string>): boolean {
+  if (filter !== DISONA_CLASS_FILTER && splitCardTypes(card.Type).some(t => types.has(t) && t !== 'シグニ' && t !== 'レゾナ')) return true;
+  return matchesSigniClassFilter(card, filter, known);
+}
+
 /** 種族の絞り込みに当たるか（`filter` は `cardSigniClassParts` の1つか `DISONA_CLASS_FILTER`）。 */
 export function matchesSigniClassFilter(card: CardData, filter: string, known: ReadonlySet<string>): boolean {
   if (!filter) return true;

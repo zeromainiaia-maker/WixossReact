@@ -155,7 +155,7 @@ import { REFRESH_TURN_END_COUNT, refreshForcesTurnEnd, refreshTurnEndDiscardCoun
 import { isLingeringKey, leavesOf, updateLingeringNotes } from '../src/screens/battle/lingeringEffects';
 import { lingeringEffectRows } from '../src/screens/battle/lingeringEffectRows';
 import { matchesRestrictionAndLrigType } from '../src/utils/cardFilterValues';
-import { DISONA_CLASS_FILTER, cardLrigTypes, cardRestrictionLrigTypes, cardSigniClasses, hasLrigRestriction, knownPrefixedClasses, matchesLrigTypeFilter, matchesSigniClassFilter, signiClassOptions, SIGNI_CLASS_ORDER, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
+import { DISONA_CLASS_FILTER, cardLrigTypes, cardRestrictionLrigTypes, cardSigniClasses, hasLrigRestriction, knownPrefixedClasses, matchesClassFilterForTypes, matchesLrigTypeFilter, matchesSigniClassFilter, signiClassOptions, SIGNI_CLASS_ORDER, splitCardClasses, splitCardTypes } from '../src/utils/cardFilterValues';
 import { cardClassMatches, signiClassNamesOf, signiClassesOf } from '../src/engine/cardClasses';
 import { findKeySlot, removeKeyToLrigTrash } from '../src/screens/battle/keyZone';
 import { clearZoneOnSigniLeave } from '../src/screens/battle/leaveFieldZone';
@@ -203,6 +203,7 @@ import { collectEffectSpellUseTriggers } from '../src/engine/triggerCollect';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
 import { signiAbilityCosts } from '../src/utils/signiAbilityCost';
+import { pieceWouldDoNothing } from '../src/screens/battle/cpuKeyPiece';
 import { matchesCostFilter as matchesCostFilterUI } from '../src/utils/cardCostTotal';
 import { createLatestSaver } from '../src/utils/latestSaver';
 import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, lrigColorClash, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
@@ -37814,7 +37815,9 @@ test('task12(xxii) WXDi-P13-003A-E1: UI atomic bridgeへ送りengine単独では
     eq(JSON.stringify(r.ownerState.hand), JSON.stringify(before.hand), '手札を代償として捨てた');
     eq(JSON.stringify(r.ownerState.energy), JSON.stringify(before.energy), 'エナを代償として捨てた');
     eq(JSON.stringify(r.ownerState.trash), JSON.stringify(before.trash), 'トラッシュが変化した');
-    eq(manualEffect('WXDi-P13-003A', 'WXDi-P13-003A-E1').action.type, 'STUB');
+    // 2026-12-24（R-135）＝「このターンにグロウしていない場合」は効果の条件。中身は従来の STUB。
+    const p13 = manualEffect('WXDi-P13-003A', 'WXDi-P13-003A-E1').action as import('../src/types/effects').ConditionalAction;
+    eq([p13.type, p13.then.type].join(), 'CONDITIONAL,STUB');
     ok(r.logs.some(x => x.includes('MAYU_ENCOUNTER_FLIP_AND_GROW')));
   } finally { cursor = savedCursor; }
 });
@@ -45922,7 +45925,8 @@ test('§6.4 O-10（続き515）: チェックゾーン裏返し→無償グロ�
   eq(bSide?.Type, 'ルリグ', 'B面はルリグ');
   eq(bSide?.Level, '4', 'B面は Lv4');
   // live 表現＝グロウ先は**カード名**で載る（CardNum は原文に無い）。
-  const act = (effectsMap.get('WXDi-P16-001A') ?? []).find(e => e.effectId === 'WXDi-P16-001A-E1')!.action as
+  type ConditionalActionT = import('../src/types/effects').ConditionalAction;   // 2026-12-24（R-135）＝「グロウしていない場合」の中身
+  const act = ((effectsMap.get('WXDi-P16-001A') ?? []).find(e => e.effectId === 'WXDi-P16-001A-E1')!.action as ConditionalActionT).then as
     { type: string; id?: string; value?: unknown };
   eq(act.id, 'CHECK_ZONE_FLIP_FREE_GROW', 'defer は解体済み');
   eq(act.value, bSide?.CardName, 'グロウ先はカード名で載る（engine が cardMap で解決）');
@@ -68924,7 +68928,6 @@ test('census 189: 手書き是正21件のトップレベル形を固定する（
   eq(JSON.stringify(lo), JSON.stringify({ type: 'AND', conditions: [
     { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: ['ルリグ', 'アシストルリグ'], color: '青' } },
     { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: ['ルリグ', 'アシストルリグ'], color: '緑' } },
-    { type: 'LIFE_COUNT', owner: 'self', operator: 'eq', value: 0 },
   ] }));
 
   // ⑯ デッキ下へ（旧＝TRASH＝原文に無いトラッシュ送り）。反転確認＝TRASH に戻っていない
@@ -91636,7 +91639,7 @@ test('§5.3 索引G 第365: 修正した効果の live の形', () => {
   eq(((g365Get('WXK03-023-E1').action as SequenceAction).steps[0])?.type, 'TRASH',
     '🔴O-406: 追加コストの任意性が後続（手札1枚捨て・1枚引く）まで巻き込む');
   eq((s('WX11-030-E2').match(/"owner":"any"/g) ?? []).length, 2, '🔴O-407: アップ／ダウンの対象を自分のシグニに限定している');
-  ok(s('WXDi-P16-001A-E1').includes('CENTER_LRIG_NOT_GROWN_THIS_TURN'), '🔴O-426: 「このターンにグロウしていない」使用条件が無い');
+  ok(s('WXDi-P16-001A-E1').includes('CENTER_LRIG_NOT_GROWN_THIS_TURN'), '🔴O-426: 「このターンにグロウしていない場合」が無い');
   ok(s('PR-K076-BURST').includes('"attackedThisTurn":true'), '🔴O-432: 「このターンにアタックした」限定が無い');
   ok(s('WXDi-P12-048-E2').includes('"isDisona":true') && !s('WXDi-P12-048-E2').includes('OPTIONAL_TRASH_ENERGY_CLASS'),
     '🔴O-435: エナから置くカードの《ディソナアイコン》限定が無い');
@@ -95630,7 +95633,7 @@ test('2026-10-23 デッキ編成の絞り込み：「/」で区切られたタ�
   ok(classOpts.has('精武：ウェポン') && classOpts.has('世怜音女学院'), '代表のクラスが選択肢に無い');
   // 画面＝分けた値で照合する（完全一致のままだと「シグニ」を選んでもクラフトのシグニが出ない）
   const editor = fs.readFileSync(join(root, 'src/screens/deck/CardSearchPanel.tsx'), 'utf8');   // 🆕2026-11-30＝検索・絞り込みは共有部品（デッキ編成と「カード一覧」）
-  ok(/splitCardTypes\(c\.Type\)\.some\(t => filterTypes\.has\(t\)\)/.test(editor) && /matchesSigniClassFilter\(c, filterClass, knownClasses\)/.test(editor)
+  ok(/splitCardTypes\(c\.Type\)\.some\(t => filterTypes\.has\(t\)\)/.test(editor) && /matchesClassFilterForTypes\(c, filterClass, knownClasses, filterTypes\)/.test(editor)
     && /matchesRestrictionAndLrigType\(c, filterRestriction, filterLrigType, knownClasses\)/.test(editor),
     '🔴絞り込みが分けた値で照合していない');
   // 🆕2026-12-02＝ルリグタイプと種族を分ける（カードのタイプで分ける）
@@ -110339,7 +110342,8 @@ test('2026-12-24 シグニの能力コスト：効果データから数えた個
   const two = signi.find(c => signiAbilityCosts(c)!.join() === '2,3')!.CardNum;
   ok(hit(two, ['2']) && hit(two, ['3']) && !hit(two, ['1']) && !hit(two, ['0']), '🔴2個と3個の能力を持つシグニが2・3で出ない');
   ok(hit('WXDi-P02-041', ['0']) && !hit('WXDi-P02-041', ['2']), '🔴対戦相手が払う分を数えた／《青×0》だけのシグニが0にならない');
-  ok(!hit(two, ['2'], false), 'タイプを選んでいないときはシグニを混ぜない');
+  ok(hit(two, ['2'], false) && !hit(two, ['1'], false), '🔴コストだけで絞ったときにシグニが出ない');
+  ok(!hit('WXDi-P02-041', ['0'], false), '🔴コストだけの「0」に、払う能力の無いシグニが混ざる');
   ok(hit('WXDi-P05-035', ['5']), '「5以上」に6個が入らない');
   const spell = rows.find(c => c.Type === 'スペル' && c.Cost === '《白》×１')!;
   ok(hit(spell.CardNum, ['1']) && hit(spell.CardNum, ['1'], false) && !hit(spell.CardNum, ['0']), 'スペルの絞り込みが変わった');
@@ -110350,7 +110354,7 @@ test('2026-12-24 チームピース：CSV の種類・デッキに1枚まで・�
   const rows = cardCsvPaths({ tokens: true }).flatMap(p => Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^\uFEFF/, ''), { header: true, skipEmptyLines: true }).data)
     .filter(r => r.CardNum) as unknown as CardData[];
   // 先頭の注釈「（…合計１枚までしか入れられない）」は飛ばして見る。
-  const isTeamText = (c: CardData) => /^(（[^）]*）)?【使用条件】【(ドリーム)?チーム】/.test(c.EffectText ?? '');
+  const isTeamText = (c: CardData) => /^(（[^）]*） ?)?【使用条件】【(ドリーム)?チーム】/.test(c.EffectText ?? '');
   eq(rows.filter(c => /ピース/.test(c.Type ?? '') && isTeamText(c) !== (c.Type === 'チームピース')).map(c => `${c.CardNum}:${c.Type}`).join(), '', '🔴種類「チームピース」と原文が食い違う（新しいパックは CSV の Type を直す）');
   const team = rows.filter(c => c.Type === 'チームピース');
   eq(team.length, 54, 'チームピースの枚数');
@@ -110391,6 +110395,53 @@ test('2026-12-24 ライフバーストの抑制: 人間のモーダルと CPU �
     ok(fs.readFileSync(join(root, f), 'utf8').includes('isLifeBurstSuppressed(cardNum'), `🔴${f} が抑制を見ていない`);
   }
 }));
+
+// 2026-12-24（ユーザー裁定・RULES R-135）＝「〜の場合、」は効果の文＝満たさなくてもピースは使えて、何も起きない。
+test('2026-12-24 R-135: 「〜の場合」のピース3枚は条件を満たさなくても使えて何も起きない・CPU は無駄撃ちしない', () => withSavedCursor(() => {
+  const cards0 = [...cardMap.values()] as CardData[];
+  const lrig = (color: string) => cards0.find(c => c.Type === 'アシストルリグ' && c.Color === color)!.CardNum;
+  const cm = cardMap as Map<string, CardData>;
+  const me = (life: number, grown: boolean): PlayerState => ({ ...mkState({ life, lrig: ['WD01-001'], assistL: [lrig('青')], assistR: [lrig('緑')] }), actions_done: grown ? ['GROW'] : [] });
+  const black = (grown: boolean): PlayerState => ({ ...mkState({ lrig: ['WD01-001'], assistL: [lrig('黒')], assistR: [lrig('白')] }), actions_done: grown ? ['GROW'] : [] });
+  for (const [num, met, unmet] of [['WXDi-P01-004', me(0, false), me(2, false)], ['WXDi-P13-003A', black(false), black(true)], ['WXDi-P16-001A', black(false), black(true)]] as const) {
+    const effs = effectsMap.get(num)!;
+    const use = (st: PlayerState) => evalUseCondition(effs[0].condition!, st, mkState({}), cm, num, 'MAIN');
+    ok(use(met), `${num}: 満たす盤面で使える`);
+    ok(use(unmet), `🔴${num}: 「〜の場合」を満たさないと使えない`);
+    const idle = (st: PlayerState) => pieceWouldDoNothing(cm.get(num)!, effs, { actor: st, opponent: mkState({}), cardMap: cm, turnPhase: 'MAIN', effectsMap });
+    ok(idle(unmet) && !idle(met), `🔴${num}: CPU の無駄撃ち判定が違う`);
+    const ctx = { ...mkCtx({}, {}, num), ownerState: unmet };
+    const r = runEffect(effs[0].action, ctx);
+    ok(r.done, `${num}: 対話なしで終わる`);
+    eq(JSON.stringify(r.ownerState), JSON.stringify(unmet), `🔴${num}: 条件を満たさないのに盤面が動いた`);
+  }
+  const src = fs.readFileSync(join(root, 'src/screens/battle/controller/performKeyPiece.ts'), 'utf8');
+  ok(src.includes('card.CardNum === MAYU_ENCOUNTER_A && !mayuGrown'), '🔴グロウ済みでも《未知の邂逅》が手札とエナを捨てる');
+}));
+
+// 2026-12-24（ユーザー決定）＝【使用条件】のピース80枚は公式ページの改行の位置に半角スペース。効果の読み取りには影響しない。
+test('2026-12-24 【使用条件】のピース：公式の改行の位置に半角スペースがあり、効果データは変わらない', () => {
+  const rows = ([...cardMap.values()] as CardData[]).filter(c => (c.EffectText ?? '').includes('【使用条件】'));
+  eq(rows.length, 80, '【使用条件】を持つカードの枚数（増えたら公式の改行の位置に半角スペースを入れる）');
+  eq(rows.filter(c => !/ /.test(c.EffectText!)).map(c => c.CardNum).join(), '', '🔴条件と効果がつながったまま');
+  for (const c of rows) {
+    eq(JSON.stringify(parseCardEffects(c)), JSON.stringify(parseCardEffects({ ...c, EffectText: c.EffectText!.replace(/ /g, '') })), `🔴${c.CardNum}: スペースで効果の読み取りが変わる`);
+  }
+});
+
+test('2026-12-24 種族の絞り込み：シグニ・レゾナ以外のタイプを選んだら、そのタイプは種族を無視する', () => {
+  const all = [...cardMap.values()] as CardData[];
+  const known = knownPrefixedClasses(all);
+  const of = (cls: string, ...types: string[]) => all.filter(c => (!types.length || splitCardTypes(c.Type).some(t => types.includes(t))) && matchesClassFilterForTypes(c, cls, known, new Set(types)));
+  const count = (t: string) => all.filter(c => splitCardTypes(c.Type).includes(t)).length;
+  eq(of('天使', 'アーツ').length, count('アーツ'), '🔴種族で絞るとアーツが出ない');
+  eq(of('天使', 'スペル').length, count('スペル'), '🔴種族で絞るとスペルが出ない');
+  const angel = of('天使', 'シグニ').length;
+  ok(angel > 0 && angel < count('シグニ'), 'シグニは種族で絞ったまま');
+  eq(of('天使', 'シグニ', 'アーツ').filter(c => c.Type === 'シグニ').length, all.filter(c => c.Type === 'シグニ' && matchesSigniClassFilter(c, '天使', known)).length, '🔴アーツも選ぶとシグニの種族の絞り込みが外れる');
+  eq(of('天使').length, all.filter(c => matchesSigniClassFilter(c, '天使', known)).length, 'タイプを選んでいなければ従来どおり');
+  ok(of(DISONA_CLASS_FILTER, 'アーツ').length < count('アーツ'), '🔴「ディソナ」（種族ではない）まで無視している');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

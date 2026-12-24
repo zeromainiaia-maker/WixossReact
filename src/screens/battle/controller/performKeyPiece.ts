@@ -71,7 +71,11 @@ export const performKeyPiece = async (
   // WXDi-P13-003A is a piece whose resolution turns the same physical instance into
   // a LRIG. Build the entire payment/flip state first, then let executeGrow perform
   // the single commit and the normal ON_PLAY/ON_LRIG_GROW collection.
-  if (card.CardNum === MAYU_ENCOUNTER_A) {
+  // 🆕2026-12-24（ユーザー裁定・RULES `R-135`）＝このターンにグロウしていれば「使えるが何も起きない」
+  //   ＝手札もエナも動かさず、下のふつうのピースの経路（ルリグトラッシュへ置く・解決しても条件を満たさない）へ流す。
+  const mayuGrown = card.CardNum === MAYU_ENCOUNTER_A && (my.actions_done ?? []).includes('GROW');
+  if (mayuGrown) p.closeKeyModal?.();
+  if (card.CardNum === MAYU_ENCOUNTER_A && !mayuGrown) {
     if (p.actorId !== ctx.userId) return;
     const idx = my.lrig_deck.findIndex(id => getCardNum(id) === MAYU_ENCOUNTER_A);
     if (idx < 0) return;

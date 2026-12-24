@@ -16,6 +16,7 @@
  *   `parseCardEffects` を呼ぶので、parser の末尾から呼ぶと再入して終わらない。
  *   ⇒ 呼ぶのは **parse が返った後**＝`scripts/buildEffectsJson.ts`（fresh へ）と `scripts/fillSourceTextPayloads.ts`（live へ）。
  */
+import { withoutPrintedLineBreaks } from './printedLineBreaks';
 import { abilityBlockTextOf } from './effectParser';
 import type { CardData } from '../types';
 
@@ -33,7 +34,7 @@ export const SOURCE_TEXT_PAYLOAD_KEYS: Record<string, string[]> = {
 
 /** engine が旧実装で読んでいた原文・regex をそのまま当てて payload を作る。 */
 export function sourceTextPayloadFor(stubId: string, card: CardData, effectId: string): Record<string, unknown> {
-  const cardText = card.EffectText ?? '';
+  const cardText = withoutPrintedLineBreaks(card.EffectText ?? '');
   if (stubId === 'OPTIONAL_TRASH_ENERGY_CLASS') {
     // 旧 `effectExecutor.ts`：`sourceAbilityText(cur)`＝`abilityBlockTextOf(card, sourceEffectId)`。
     const txt = abilityBlockTextOf(card, effectId);

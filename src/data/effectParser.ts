@@ -1,3 +1,4 @@
+import { withoutPrintedLineBreaks } from './printedLineBreaks';
 import type { CardData } from '../types';
 import { mergeManualEffects } from './manualEffects';
 import type {
@@ -3219,7 +3220,7 @@ export function getAbilityBlockTexts(card: CardData): ReadonlyMap<string, string
  */
 export function abilityBlockTextOf(card: CardData | undefined, effectId: string | undefined): string {
   if (!card) return '';
-  const fullText = (card.EffectText ?? '') + ' ' + (card.BurstText ?? '');
+  const fullText = withoutPrintedLineBreaks(card.EffectText ?? '') + ' ' + (card.BurstText ?? '');
   if (!effectId || !_abilityBlockScoping) return fullText;
   return getAbilityBlockTexts(card).get(effectId) ?? fullText;
 }
@@ -32047,6 +32048,7 @@ export function parseCardEffects(card: CardData): CardEffect[] {
   // 🔑**印字キーワードコストは正規化前の原文で読む**（§5.3 `O-86`）＝UI（旧 regex）も
   //   `buildEffectsJson.ts` の重ねも `card.EffectText` そのものを見るので、ここだけ
   //   `normalizePowerNumericMinusTypo` 済みの文字列を使うと fresh と live が食い違いうる。
+  card = { ...card, EffectText: withoutPrintedLineBreaks(card.EffectText) };
   const rawEffectTextForPrintedCosts = card.EffectText;
   card = {
     ...card,

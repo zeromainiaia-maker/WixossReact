@@ -4339,15 +4339,19 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
         conditions: [
           { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: ['ルリグ', 'アシストルリグ'], color: '青' } },
           { type: 'HAS_CARD_IN_FIELD', owner: 'self', filter: { cardType: ['ルリグ', 'アシストルリグ'], color: '緑' } },
-          { type: 'LIFE_COUNT', owner: 'self', operator: 'eq', value: 0 },
         ],
       },
+      // 🆕2026-12-24（ユーザー裁定・RULES `R-135`）＝「ライフクロスが０枚の場合」は効果の文＝使用条件ではない（1枚以上でも使えて何も起きない）。
       action: {
-        type: 'SEQUENCE',
-        steps: [
-          { type: 'SHUFFLE_DECK', owner: 'self' },
-          { type: 'ADD_TO_LIFE', owner: 'self', count: 1, fromTop: true },
-        ],
+        type: 'CONDITIONAL',
+        condition: { type: 'LIFE_COUNT', owner: 'self', operator: 'eq', value: 0 },
+        then: {
+          type: 'SEQUENCE',
+          steps: [
+            { type: 'SHUFFLE_DECK', owner: 'self' },
+            { type: 'ADD_TO_LIFE', owner: 'self', count: 1, fromTop: true },
+          ],
+        },
       },
       duration: 'INSTANT',
       mandatory: false,
@@ -11250,7 +11254,7 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   ],
   // §3 task12(xxii) B3: do not charge the all-hand/all-energy cost while the paired free-grow payoff is unavailable.
   "WXDi-P13-003A": [
-    {"effectId":"WXDi-P13-003A-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"無","count":0}]},"condition":{"type":"AND","conditions":[{"type":"CENTER_LRIG_NOT_GROWN_THIS_TURN","owner":"self"},{"type":"OR","conditions":[{"type":"FIELD_LRIGS_HAVE_COLORS","owner":"self","colors":["白"]},{"type":"FIELD_LRIGS_HAVE_COLORS","owner":"self","colors":["黒"]}]}]},"action":{"type":"STUB","id":"MAYU_ENCOUNTER_FLIP_AND_GROW"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
+    {"effectId":"WXDi-P13-003A-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"無","count":0}]},"condition":{"type":"OR","conditions":[{"type":"FIELD_LRIGS_HAVE_COLORS","owner":"self","colors":["白"]},{"type":"FIELD_LRIGS_HAVE_COLORS","owner":"self","colors":["黒"]}]},"action":{"type":"CONDITIONAL","condition":{"type":"CENTER_LRIG_NOT_GROWN_THIS_TURN","owner":"self"},"then":{"type":"STUB","id":"MAYU_ENCOUNTER_FLIP_AND_GROW"}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"}
   ],
   // §3 task12(xxxix) final batch: preserve the pre-reveal target across the reveal confirmation pause.
   "WXEX1-66": [
@@ -12947,9 +12951,10 @@ export const MANUAL_EFFECTS: Record<string, CardEffect[]> = {
   "WXDi-P12-048": [
     {"effectId":"WXDi-P12-048-E2","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"triggerScope":"self","action":{"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPTIONAL_COST","energyTrash":{"count":1,"filter":{"isDisona":true}}},{"type":"CONDITIONAL","condition":{"type":"PAID_ADDITIONAL_COST"},"then":{"type":"TRASH","target":{"type":"HAND_CARD","owner":"opponent","count":1,"blind":true}}}]},"duration":"INSTANT","mandatory":true,"parseStatus":"MANUAL"},
   ],
-  // `O-426`＝【使用条件】「**このターンにあなたのセンタールリグがグロウしていない**場合」（受け皿 `CENTER_LRIG_NOT_GROWN_THIS_TURN`）。
+  // `O-426`＝「**このターンにあなたのセンタールリグがグロウしていない**場合」（受け皿 `CENTER_LRIG_NOT_GROWN_THIS_TURN`）。
+  // 🆕2026-12-24（ユーザー裁定・RULES `R-135`）＝効果の文なので使用条件から外した（グロウしていても使えて何も起きない）。
   "WXDi-P16-001A": [
-    {"effectId":"WXDi-P16-001A-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"白","count":0}]},"condition":{"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":["ルリグ","アシストルリグ"],"color":["白","黒"]}},{"type":"CENTER_LRIG_NOT_GROWN_THIS_TURN","owner":"self"}]},"action":{"type":"STUB","id":"CHECK_ZONE_FLIP_FREE_GROW","value":"扉の俯瞰者　ウトゥルス"},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
+    {"effectId":"WXDi-P16-001A-E1","effectType":"ACTIVATED","timing":["MAIN"],"cost":{"energy":[{"color":"白","count":0}]},"condition":{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":["ルリグ","アシストルリグ"],"color":["白","黒"]}},"action":{"type":"CONDITIONAL","condition":{"type":"CENTER_LRIG_NOT_GROWN_THIS_TURN","owner":"self"},"then":{"type":"STUB","id":"CHECK_ZONE_FLIP_FREE_GROW","value":"扉の俯瞰者　ウトゥルス"}},"duration":"INSTANT","mandatory":false,"parseStatus":"MANUAL"},
   ],
 
   // ════ §5.3 索引G 第366バッチ（2026-09-16）＝原文を読み直して書いた単発の修正（同型2枚以下＝速いレーン） ════

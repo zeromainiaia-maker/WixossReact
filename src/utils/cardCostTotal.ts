@@ -41,13 +41,13 @@ export const costFilterLabel = (v: CostFilterValue) => (v === '5' ? '5以上' : 
 
 /**
  * そのカードのコストが選んだ値に当たるか（コストを持たないカードは当たらない）。
- * 🆕2026-12-24（ユーザー要望）＝**タイプで「シグニ」（レゾナなど）を選んでいるときは、シグニも能力で払うエナの個数で絞る**
- *   （`signiAbilityCosts`＝どれか1つが当たれば出る・払う能力が1つも無いシグニだけが 0）。タイプを選んでいないときシグニは出ない。
+ * 🆕2026-12-24（ユーザー要望）＝**シグニとレゾナは能力で払うエナの個数で絞る**（`signiAbilityCosts`＝どれか1つが当たれば出る）。
+ *   タイプを選んでいなくても出る。払う能力が1つも無いシグニ（0）だけは、タイプを選んでいるときの「0」にだけ出す。
  */
 export function matchesCostFilter(card: Pick<CardData, 'Type' | 'Cost' | 'GrowCost' | 'effects'>, selected: ReadonlySet<string>, typeSelected: boolean): boolean {
   if (!selected.size) return true;
   const ability = signiAbilityCosts(card);
-  if (ability) return typeSelected && (ability.length ? ability : [0]).some(n => selected.has(bucket(n)));
+  if (ability) return ability.length ? ability.some(n => selected.has(bucket(n))) : typeSelected && selected.has('0');
   const cost = cardCostTotal(card);
   return cost !== null && selected.has(bucket(cost));
 }

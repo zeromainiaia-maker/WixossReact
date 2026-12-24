@@ -4,7 +4,7 @@ import { useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CardData } from '../../types';
 import { cardMatchesSearch, cardMatchesEffectSearch, matchedVariantNums, searchPage } from '../../utils/cardSearch';
 import { DECK_FORMAT_JA, cardAllowedInFormat, type DeckFormat } from '../../utils/deckFormat';
-import { DISONA_CLASS_FILTER, cardLrigTypes, knownPrefixedClasses, matchesRestrictionAndLrigType, matchesSigniClassFilter, signiClassOptions, splitCardTypes } from '../../utils/cardFilterValues';
+import { DISONA_CLASS_FILTER, cardLrigTypes, knownPrefixedClasses, matchesRestrictionAndLrigType, matchesClassFilterForTypes, signiClassOptions, splitCardTypes } from '../../utils/cardFilterValues';
 import {
   FAVORITE_MARKS, FAVORITE_MARK_COLOR, FAVORITE_MARK_OFF, FAVORITE_MARK_ON, hasFavorite, matchesFavoriteFilter,
   type CardFavorites, type FavoriteMark,
@@ -201,7 +201,7 @@ export function CardSearchPanel({
     // 🆕2026-12-02（ユーザー要望）＝ルリグ以外はそのルリグタイプ限定のカードで絞る。
     // 🆕2026-12-06＝「限定なし」＋ルリグタイプ＝限定なしとそのルリグタイプ限定の両方（`matchesRestrictionAndLrigType`）。
     if (!matchesRestrictionAndLrigType(c, filterRestriction, filterLrigType, knownClasses)) return false;
-    if (!matchesSigniClassFilter(c, filterClass, knownClasses)) return false;
+    if (!matchesClassFilterForTypes(c, filterClass, knownClasses, filterTypes)) return false;
     if (filterFormat && !cardAllowedInFormat(c, filterFormat, variantNumIndex)) return false;
     if (!matchesFavoriteFilter(favorites, c.CardNum, filterFavs)) return false;
     return true;
@@ -300,7 +300,7 @@ export function CardSearchPanel({
             const on = filterCosts.has(v);
             return (
               <button key={v} data-testid={`search-cost-${v}`} aria-pressed={on} onClick={() => toggleCostFilter(v)}
-                title={on ? `コスト${costFilterLabel(v)}の絞り込みを外す` : `コスト${costFilterLabel(v)}のカードを表示（複数選ぶとどれかのコスト。タイプでシグニを選んでいるときは、シグニが能力で払うエナの個数）`} style={levelFilterBtnStyle(on)}>
+                title={on ? `コスト${costFilterLabel(v)}の絞り込みを外す` : `コスト${costFilterLabel(v)}のカードを表示（複数選ぶとどれかのコスト。シグニとレゾナは能力で払うエナの個数）`} style={levelFilterBtnStyle(on)}>
                 {costFilterLabel(v)}
               </button>
             );
