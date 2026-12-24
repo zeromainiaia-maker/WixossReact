@@ -171,8 +171,9 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         // 🆕§5.7 `S-14`＝作戦データの加点は**打つ前の盤面**（`node.board`）で測る（手札・場の条件を見るため）。
         // 🆕2026-12-14（バグ報告 a24fa2ba）＝**使っても手札が減らないスペル**（使った札の代わりに引いた）に `spellCycleBonus`。
         //   🔴旧＝「1枚使って1枚引く」が差0＝同点で何もしないを選び、《噴流する知識》を最後まで使わなかった。
-        const cycle = move.kind === 'spell' && after.cpu.hand.length >= node.board.cpu.hand.length
+        const cycle = move.kind === 'spell' && !move.choice.fromLrigDeck && after.cpu.hand.length >= node.board.cpu.hand.length
           ? (ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY).spellCycleBonus : 0;
+        //   ⚠ルリグデッキのスペル（`O-615`）は手札を使わない＝加点すると得が無くても使い捨てる。
         // 🆕2026-12-14（ユーザー指摘）＝盤面が育てば安くなる札を高いうちに使う減点（`costWaitValue`）。決着（`lethalValue`）には負ける程度。
         const waitPol = ctx.lookahead?.policy ?? DEFAULT_CPU_POLICY;
         const wait = waitPol.costWaitValue > 0 && (move.kind === 'arts' || move.kind === 'spell')
@@ -182,7 +183,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         // 🆕2026-12-20（報告 4a9e71fa）＝「2枚まで場に出す」を、場を埋めてから撃って1枚しか出せない使い方の減点（`reviveShortCost`）。
         const short = waitPol.reviveShortCost > 0 && (move.kind === 'arts' || move.kind === 'spell')
           ? reviveShortfall(ctx.lookahead.effectsOf(move.choice.card.CardNum), node.board.cpu, after.cpu) * waitPol.reviveShortCost : 0;
-        const weak = move.kind === 'arts' ? weakTargetArtsPenalty(node.board.cpu, node.board.opp, after.cpu, after.opp, ctx.lookahead) : 0;
+        const weak = move.kind === 'arts' || (move.kind === 'spell' && move.choice.fromLrigDeck) ? weakTargetArtsPenalty(node.board.cpu, node.board.opp, after.cpu, after.opp, ctx.lookahead) : 0;
         const bonus = node.bonus + (opts.moveBonus?.(move, node.board) ?? 0) + cycle - wait - removed - short - weak
           // 能力を渡したシグニの上には付けない（次のターンに重ねればよい）。
           + (move.kind === 'rise' && !node.board.cpu.keyword_grants?.[node.board.cpu.field.signi[move.zone]?.at(-1) ?? '']?.length ? waitPol.riseSearch : 0);   // 🆕2026-12-21＝重ねて出す以外に使い道が無い札（報告 949ce279）

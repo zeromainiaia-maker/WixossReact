@@ -13,7 +13,7 @@ import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { cpuBetCoinsFor, withCpuBet } from './cpuBet';
 
 /**
- * CPU が**メインフェイズに手札のスペルを使う**ための選択ロジック（§8／§6.4 `O-1` (b)）。
+ * CPU が**メインフェイズに手札・ルリグデッキのスペルを使う**ための選択ロジック（§8／§6.4 `O-1` (b)）。
  *
  * ■ 設計（`cpuArts.ts` と同じ規律）
  *   - **「発動できるか」の判定は `spellUseGate.checkSpellUse`（人間のボタン生成と同じ関数）**。
@@ -32,8 +32,12 @@ import { cpuBetCoinsFor, withCpuBet } from './cpuBet';
 
 export interface CpuSpellChoice {
   card: CardData;
-  /** `performSpell` に渡す手札 index。 */
+  /** 使う札の個体（手札・ルリグデッキのどちらでも）。 */
+  instId: string;
+  /** `performSpell` に渡す手札 index（ルリグデッキの札は -1）。 */
   handIndex: number;
+  /** 🆕2026-12-24 §5.3 `O-615`＝ルリグデッキのスペル/クラフト（フェゾーネマジック）＝`performSpell` の `fromLrigDeck`。 */
+  fromLrigDeck?: true;
   check: SpellUseCheck;
   /** `performSpell` に渡すエナ pool index。 */
   costIndices: Set<number>;
@@ -90,7 +94,7 @@ export function listCpuMainSpells(p: CpuMainSpellPickInput): CpuSpellChoice[] {
   const { actor, opponent, cards, cardMap, effectsMap, payer } = p;
   const poolNums = energyPoolCardNums(payer.energyPayPool);
   const candidates: CpuSpellChoice[] = [];
-  for (const { card, handIndex, check } of listCastableSpells({
+  for (const { card, check, ...from } of listCastableSpells({
     my: actor, op: opponent, isMyTurn: true, turnPhase: p.turnPhase, pendingSpell: p.pendingSpell,
     cards, cardMap, effectsMap, payer, effectivePowers: p.effectivePowers,
   }, id => p.alreadyUsedNums.includes(id))) {
@@ -99,6 +103,7 @@ export function listCpuMainSpells(p: CpuMainSpellPickInput): CpuSpellChoice[] {
     //   ⚠安全弁の役目（実行側が黙って return した**その札**を選び直さない）は個体の印で足りる。
     // 🆕§5.7 `S-31` ③＝作戦データが「使わない」と書いた札は列挙にも出さない。
     if (planForbidsUse(p.plan, card.CardNum)) continue;
+    const { handIndex } = from;
     const acts = cardUseEffects(effectsMap.get(card.CardNum) ?? []);
     // ⚠アーツと同じ保険＝**`performSpell` はエナ以外の宣言コストを払わない**（手札捨てコストは
     //   支払いUI の任意支払いとは別物）。実測では live のスペル427枚すべて `cost` が `energy` のみ
@@ -121,21 +126,21 @@ export function listCpuMainSpells(p: CpuMainSpellPickInput): CpuSpellChoice[] {
         keepBonus: p.lookahead.planBonus, isSpare: num => planForbidsUse(p.plan, num), policy,
       }).map(pay => ({ pay, idx: selectFor(pay.cost) })).filter(x => x.idx !== null);
       for (const { pay, idx } of payable.filter((_, i) => i === 0 || i === payable.length - 1)) {
-        paidForms.push({ card, handIndex, check, costIndices: idx!, betCoins: 0, useCostPayKeys: pay.keys });
+        paidForms.push({ card, ...from, check, costIndices: idx!, betCoins: 0, useCostPayKeys: pay.keys });
       }
       const discardIndices = cpuOptionalDiscard({ card, my: actor, cardMap, effectsMap, selfHandIdx: handIndex, keepBonus: p.lookahead.planBonus, policy });
       const idx = discardIndices
         ? selectFor(computeSpellEffectiveCost({ card, my: actor, op: opponent, cardMap, effectsMap, payer, paidOptionalDiscard: true })) : null;
-      if (discardIndices && idx) paidForms.push({ card, handIndex, check, costIndices: idx, betCoins: 0, discardIndices });
+      if (discardIndices && idx) paidForms.push({ card, ...from, check, costIndices: idx, betCoins: 0, discardIndices });
     }
     const costIndices = check.affordable ? selectFor(check.effectiveCost) : null;
     if (!costIndices) { candidates.push(...paidForms); continue; }
     const betCoins = cpuBetCoinsFor({
-      cardId: actor.hand[handIndex], effects: acts, actor, opponent, cardMap, blockedSelf: payer.blockedSelf,
-      kind: 'spell', from: 'hand', costCount: costIndices.size, betCostCount: costIndices.size,
+      cardId: from.instId, effects: acts, actor, opponent, cardMap, blockedSelf: payer.blockedSelf,
+      kind: 'spell', from: from.fromLrigDeck ? 'lrig_deck' : 'hand', costCount: costIndices.size, betCostCount: costIndices.size,
       effectivePowers: p.effectivePowers, lookahead: p.lookahead,
     });
-    candidates.push({ card, handIndex, check, costIndices, betCoins }, ...paidForms);
+    candidates.push({ card, ...from, check, costIndices, betCoins }, ...paidForms);
   }
   return candidates;
 }
@@ -153,7 +158,7 @@ export function pickCpuMainSpell(p: CpuMainSpellPickInput): CpuSpellChoice | nul
   if (p.lookahead) {
     // §5.7 `S-4c`＝結果の盤面で比べる（増分が下限に届かないスペルは使わない＝撃ち損をしない）。
     const scored = candidates
-      .map(c => ({ c, gain: scoreCardUseGain(actor.hand[c.handIndex], c.costIndices.size, withCpuBet(actor, c.betCoins ?? 0), opponent, p.lookahead!, 'hand',
+      .map(c => ({ c, gain: scoreCardUseGain(c.instId, c.costIndices.size, withCpuBet(actor, c.betCoins ?? 0), opponent, p.lookahead!, c.fromLrigDeck ? 'lrig_deck' : 'hand',
         c.useCostPayKeys || c.discardIndices ? st => paySpellExtras(st, c, p.cardMap, p.effectsMap) : undefined) }))
       // 🆕§5.7 `S-9`＝下限は席ごとのポリシー（無ければ既定）。
       .filter((x): x is { c: CpuSpellChoice; gain: number } => x.gain !== null && x.gain >= (p.lookahead!.policy?.spellGainMin ?? SPELL_GAIN_MIN))

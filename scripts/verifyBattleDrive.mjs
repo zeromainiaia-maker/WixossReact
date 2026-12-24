@@ -38199,6 +38199,34 @@ scenarios.guardWhileLifeZeroBlocked = {
 };
 // 2026-12-24＝任意コストの《青》《青》を【マルチエナ】2枚で払える（画面の可否とエンジンの支払いが同じ関数）。対象は支払いより先に選ぶ。
 // ── 2026-12-24＝トークンの照合（【ハスターリク】【みこみこ親衛隊】）
+scenarios.cpuUsesCraftSpell = {
+  title: 'O-615 CPU がルリグデッキのスペル/クラフト（フェゾーネマジック・烈火）を使い、自分のシグニがバニッシュされる',
+  spec: {
+    hostSet: { 'field.lrig': ['WD01-001#1'], 'field.signi': [null, ['WD02-010#h1'], null], 'hand': [], 'energy': [], 'lrig_deck': [], 'actions_done': [] },
+    guestSet: {
+      'field.lrig': ['WXDi-P14-006#g1'], 'field.signi': [['WD01-013#g2'], ['WD01-013#g3'], ['WD01-013#g4']], 'field.check': null,
+      'lrig_deck': ['WXDi-P14-TK02#1'], 'energy': ['WD01-013#e1'], 'hand': [], 'actions_done': ['ENERGY', 'GROW'],
+    },
+    top: { active: 'cpu', turn_phase: 'MAIN', turn_count: 4 },
+  },
+  async drive(page, H) {
+    for (let s = 0; s < 40; s++) {
+      const st = await H.queryState();
+      const field = JSON.stringify(st?.host?.fieldSigni ?? '');
+      if (!field.includes('WD02-010#h1') && !st?.pendingSpell) {
+        await page.screenshot({ path: `${SHOT}/cpuUsesCraftSpell.png`, fullPage: true });
+        const left = st?.guest?.lrigDeckCards?.length ?? 0;
+        const used = (st?.logTail ?? []).some(l => String(l).includes('フェゾーネマジック・烈火'));
+        return { pass: left === 0 && used, detail: `バニッシュされた（CPU のルリグデッキ残り ${left}・ログに使用 ${used}）` };
+      }
+      const did = await H.clickTextOrBtn(['使用しない', 'パス', 'スキップ', 'しない']);
+      H.log(`  cpuCraft[${s}] -> ${did ?? 'なし'} | ${st?.turnPhase} 自場=${field} CPUルリグデッキ=${JSON.stringify(st?.guest?.lrigDeckCards)}`);
+      await page.waitForTimeout(700);
+    }
+    return { pass: false, detail: '🔴CPU がクラフトのスペルを使わなかった' };
+  },
+};
+order.push('cpuUsesCraftSpell');
 scenarios.hastarliqStaysAndBanishes = {
   title: '【ハスターリク】：盤面に見え、アタックフェイズ開始時にバニッシュしたあともゾーンに残る',
   spec: {

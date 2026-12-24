@@ -1400,16 +1400,18 @@ export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | n
       return resolveActivated(inst, used, oppUsed, move.turnPhase);
     }
     case 'spell': {
-      const inst = actor.hand[move.choice.handIndex];
-      if (!inst) return null;
+      const inst = move.choice.instId;
+      const craft = !!move.choice.fromLrigDeck;
+      if (!(craft ? actor.lrig_deck : actor.hand).includes(inst)) return null;
       const paid = paySpellExtras(
         withCpuBet(markUsed(payEnergy(actor, move.pool, move.choice.costIndices), inst), move.choice.betCoins ?? 0),
         move.choice, ctx.cardMap, ctx.effectsMap);
       // ⚠近似＝スペルは解決後にトラッシュへ置かれる（カットイン窓・置換は解かない）。
       const used: PlayerState = {
         ...paid,
-        hand: paid.hand.filter(id => id !== inst),
-        trash: [...paid.trash, inst],
+        // 🆕`O-615`＝クラフトのスペルはルリグデッキから使い、使用後はゲームから除外される。
+        ...(craft ? { lrig_deck: paid.lrig_deck.filter(id => id !== inst), excluded: [...(paid.excluded ?? []), inst] }
+          : { hand: paid.hand.filter(id => id !== inst), trash: [...paid.trash, inst] }),
         // 🆕2026-12-19＝使用回数（「このターンにスペルを N 回以上」「次に使うスペル」）を本番と同じ印で数える（`performSpell`）。
         actions_done: [...(paid.actions_done ?? []), 'USE_SPELL'],
       };

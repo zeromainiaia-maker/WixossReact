@@ -17,6 +17,8 @@ import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
 import { payUnderSelfTrash } from '../underAnySigniCost';
 import { removeKeyToLrigTrash } from '../keyZone';
 import { recordActivatedUsage } from '../cutinCandidates';
+import { finalizeUsedCardPlacement } from '../spellPlacement';
+import { isCraftNum } from '../../../engine/resonaZone';
 import { effectiveCoinCost } from '../lrigActivateGate';
 import { coinLedger } from '../../../engine/coinAbilityNegation';
 import { completePieceCutinResponseAfterEffects } from '../pieceCutinCommit';
@@ -153,7 +155,7 @@ export const performCutinUse = async (
       const { caster_id, card_num, from_lrig_deck, effect_use } = ctx.bs.pending_spell;
       const casterIsHost = caster_id === ctx.bs.host_id;
       const casterState = casterIsHost ? ctx.bs.host_state : ctx.bs.guest_state;
-      // スペルを処理（打ち消し）: フェゾーネマジック等はゲームから除外＝lrig_trashへ近似、通常スペルはトラッシュへ
+      // スペルを処理（打ち消し）: フェゾーネマジック等はゲームから除外（`finalizeUsedCardPlacement`）、通常スペルはトラッシュへ
       // 🔴2026-12-16＝「対戦相手の効果によって打ち消されない」（WX04-008＝`next_spell_uncounterable`）なら打ち消さない
       //   （候補側 `collectCutinCandidates` も `countersSpell:false` にしているが、CPU・古い候補の経路でも必ず効くようにここでも見る）。
       const spellUncounterable = !!casterState.next_spell_uncounterable;
@@ -168,7 +170,7 @@ export const performCutinUse = async (
         ? (effect_use.owner === 'other' ? casterState : putEffectUse(casterState))
         : shouldCounterSpell
         ? (from_lrig_deck
-        ? { ...casterState, lrig_trash: [...casterState.lrig_trash, card_num] }
+        ? finalizeUsedCardPlacement(casterState, card_num, 'lrig_trash', ctx.cardMap)
         : { ...casterState, trash: [...casterState.trash, card_num] })
         : casterState;
       // 🆕`O-602`＝打ち消したスペルの使用時の宣言（モード・対象）は使わない。
@@ -181,7 +183,7 @@ export const performCutinUse = async (
           cardNum: card_num,
           costTotal: parseGrowCost(csCard?.Cost ?? '').reduce((s, c) => s + c.count, 0),
           place: effect_use ? (effect_use.exile ? 'excluded' : effect_use.owner === 'other' ? 'responder_trash' : 'trash')
-            : from_lrig_deck ? 'lrig_trash' : 'trash',
+            : from_lrig_deck ? (isCraftNum(card_num, ctx.cardMap) ? 'excluded' : 'lrig_trash') : 'trash',
         } };
       }
       // コスト支払い（エナ支払い元は funnel 1本＝§6.4）。

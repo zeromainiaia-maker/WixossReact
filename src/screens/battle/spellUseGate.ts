@@ -172,25 +172,28 @@ export function checkSpellUse(p: {
 }
 
 /**
- * 手札の中で**いま発動できるスペル**の一覧（CPU 用・重複カード番号は1件）。
+ * 手札と**ルリグデッキ**（スペル/クラフト＝フェゾーネマジック）の中で**いま発動できるスペル**の一覧（CPU 用・重複カード番号は1件）。
+ * 🆕2026-12-24 §5.3 `O-615`＝ルリグデッキの札は `handIndex: -1`・`fromLrigDeck: true`（人間のボタン `cardActions.ts` と同じ渡し方）。
  * ⚠2026-12-14＝払えるか（`check.affordable`）は絞らない＝使用時の任意支払いで払える札があるため（支払いを組む側が見る）。
  * `handIndex` は `castSpell`／`performSpell` にそのまま渡す。
  */
-/** `skip`＝候補に出さない手札の個体（CPU がこのターン使った札）。同じ名前の別の1枚は候補に残る。 */
+/** `skip`＝候補に出さない個体（CPU がこのターン使った札）。同じ名前の別の1枚は候補に残る。 */
 export function listCastableSpells(p: Omit<Parameters<typeof checkSpellUse>[0], 'card'>, skip?: (instId: string) => boolean): {
-  card: CardData; handIndex: number; check: SpellUseCheck;
+  card: CardData; instId: string; handIndex: number; fromLrigDeck?: true; check: SpellUseCheck;
 }[] {
   const seen = new Set<string>();
-  const out: { card: CardData; handIndex: number; check: SpellUseCheck }[] = [];
-  p.my.hand.forEach((instId, handIndex) => {
+  const out: ReturnType<typeof listCastableSpells> = [];
+  const add = (instId: string, type: string, at: { handIndex: number; fromLrigDeck?: true }) => {
     if (skip?.(instId)) return;
     const cardNum = getCardNum(instId);
     if (seen.has(cardNum)) return;
     const card = p.cardMap.get(cardNum);
-    if (!card || card.Type !== 'スペル') return;
+    if (!card || card.Type !== type) return;
     seen.add(cardNum);
     const check = checkSpellUse({ ...p, card });
-    if (check.usable) out.push({ card, handIndex, check });
-  });
+    if (check.usable) out.push({ card, instId, ...at, check });
+  };
+  p.my.hand.forEach((instId, handIndex) => add(instId, 'スペル', { handIndex }));
+  p.my.lrig_deck.forEach(instId => add(instId, 'スペル/クラフト', { handIndex: -1, fromLrigDeck: true }));
   return out;
 }

@@ -28,6 +28,7 @@ import {
 } from './cpuInteraction';
 import { declarationScalingCost, type DeclarationScalingCost } from './cpuDeclarationCost';
 import { cardUseEffects } from './cardUseEffects';
+import { parseGrowCost } from './costs';
 import { clearTurnEndScopedState } from './turnScopedState';
 import { acAll } from '../../engine/effectConditions';
 
@@ -822,14 +823,33 @@ function bestMultiChoiceByLookahead(
   };
   for (let size = max; size >= min; size--) walk(0, [], size);
   if (combos.length < 2) return null;
+  const craftGain = craftUseGains(avail, ctx, lctx);
   let best: { sel: string[]; v: number } | null = null;
   for (const sel of combos) {
     const end = runToDone(resumeChoose(sel, pending, ctx), ctx, lctx, followUpCost, choiceDepth + 1);
     if (!end) continue;
-    const v = evaluateBoard(end.cpu, end.opp, lctx);
+    const v = evaluateBoard(end.cpu, end.opp, lctx) + sel.reduce((n, id) => n + (craftGain.get(id) ?? 0), 0);
     if (!best || v > best.v) best = { sel, v };
   }
   return best?.sel ?? null;
+}
+
+/**
+ * 🆕2026-12-24 §5.3 `O-615`＝**「〜のクラフトからN種類をルリグデッキに加える」の肢ごとの、いま使ったときの得**（使えない・損なら 0）。
+ * 🔴これが無いと、加えただけの盤面はどの組も同点＝いつも先頭の2種類を選んでいた（トラッシュに【ガード】が無いのにホワイトを取る）。
+ */
+function craftUseGains(
+  options: Extract<PendingInteractionDef, { type: 'CHOOSE' }>['options'], ctx: ExecCtx, lctx: LookaheadCtx,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const o of options) {
+    const a = o.action as { type: string; id?: string; value?: unknown };
+    if (a.type !== 'STUB' || a.id !== 'INTERNAL_GEN_TOKEN_TO_LRIG_DECK' || typeof a.value !== 'string') continue;
+    const cost = parseGrowCost(cardOf(lctx.cardMap, a.value)?.Cost ?? '').reduce((n, c) => n + c.count, 0);
+    if (cost > ctx.ownerState.energy.length) continue;
+    out.set(o.id, Math.max(0, scoreCardUseGain(a.value, cost, ctx.ownerState, ctx.otherState, lctx, 'lrig_deck') ?? 0));
+  }
+  return out;
 }
 
 /**

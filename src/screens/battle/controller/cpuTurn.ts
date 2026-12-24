@@ -731,20 +731,20 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
     //   CPU が同じ札を選び直して MAIN から先へ進まなくなる）。
     const spellActor: PlayerState = {
       ...actorState,
-      cpu_used_card_nums_this_turn: [...(actorState.cpu_used_card_nums_this_turn ?? []), actorState.hand[choice.handIndex] ?? choice.card.CardNum],
+      cpu_used_card_nums_this_turn: [...(actorState.cpu_used_card_nums_this_turn ?? []), choice.instId],
     };
     await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: spellActor }));
     // 🆕2026-12-05 §5.3 `O-581`（RULES `R-67`）＝モードは**使用宣言時**に選ぶ（人間の `SpellCastModal` と同じ提示＝`declareModeChoice`）。
     //   選び方は解決時の「AかB」と同じ CPU の応答（`decideCpuInteractionResponse`＝各肢を解決した盤面で比べる）。
-    const spellNumCpu = spellActor.hand[choice.handIndex] ?? choice.card.CardNum;
+    const spellNumCpu = choice.instId;
     // 🆕2026-12-13＝使用時の追加コスト（払えるなら払う＝`cpuAdditionalUseCostPicks`）。
     //   🔴2026-12-22＝**モードより先に決める**（払ったあとの盤面でモードの数・肢が決まる＝人間の画面と同じ `spellPaidPreview`）。
-    const addSpecCpu = additionalUseCostOf(choice.card.CardNum, effectsMap);
+    const addSpecCpu = choice.fromLrigDeck ? null : additionalUseCostOf(choice.card.CardNum, effectsMap);
     const addPicksCpu = addSpecCpu ? cpuAdditionalUseCostPicks(addSpecCpu, spellActor, choice.handIndex, battleCardMap) : [];
     // 【ウィルス】を取り除く追加コスト（`WX16-048`）＝全部取り除く（取り除いた数＋1つ選べる）。
     const virusCpu = addSpecCpu?.kind === 'oppVirusRemove' ? [...(huSt.field.signi_virus ?? [0, 0, 0])] : undefined;
     const paidCpu = spellPaidPreview({
-      cardNum: spellNumCpu, my: spellActor, op: huSt, handIdx: choice.handIndex,
+      cardNum: spellNumCpu, my: spellActor, op: huSt, handIdx: choice.handIndex, fromLrigDeck: choice.fromLrigDeck,
       energyPayPool: payer.energyPayPool, costIndices: choice.costIndices, discardIndices: choice.discardIndices,
       useCostPayKeys: choice.useCostPayKeys, additionalPicks: addPicksCpu, virusRemovalByZone: virusCpu, betCoins: choice.betCoins,
       cardMap: battleCardMap, effectsMap,
@@ -770,7 +770,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       }
     }
     await performSpell(choice.card, {
-      costIndices: choice.costIndices, handIdx: choice.handIndex, betCoins: choice.betCoins,
+      costIndices: choice.costIndices, handIdx: choice.handIndex, fromLrigDeck: choice.fromLrigDeck, betCoins: choice.betCoins,
       useCostPayKeys: choice.useCostPayKeys, discardIndices: choice.discardIndices,
       ...(addSpecCpu ? { additionalUseCostPicks: addPicksCpu } : {}),
       ...(virusCpu ? { virusRemovalByZone: virusCpu } : {}),

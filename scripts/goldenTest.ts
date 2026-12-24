@@ -408,7 +408,7 @@ import { buildDoubleFacedIndex, withTokenBackFaces } from '../src/utils/doubleFa
 import { formatAbReport, formatMarginLine, meanInterval, splitSeeds, summarizeAb, tCritical95, wilsonInterval, type AbGameResult } from './selfPlayStats';
 import { deckActionTypes, formatDeckCoverage, MECH_DECK, resolveSelfPlayDeck } from './selfPlayDecks';
 import { buildScanSpecs, firstDivergence, formatDivergeReport, SCAN_KNOBS, screenSpeedup, summarizeDiverge, type DivergeRun } from './cpuWeightScan';
-import { checkSpellUse, computeSpellEffectiveCost, isSpellUseBlockedFor, spellExtraCosts } from '../src/screens/battle/spellUseGate';
+import { listCastableSpells, checkSpellUse, computeSpellEffectiveCost, isSpellUseBlockedFor, spellExtraCosts } from '../src/screens/battle/spellUseGate';
 import { allZoneBurstGrantMatches, resolveAllZoneBurstGrant } from '../src/screens/battle/allZoneBurst';
 import { clearTurnEndScopedState } from '../src/screens/battle/turnScopedState';
 import { paySpellExtras, pickCpuMainSpell } from '../src/screens/battle/cpuSpell';
@@ -56695,7 +56695,7 @@ test('2026-12-14 CPU：シグニをダウンして安くなるスペル（WX07-0
   const my = { ...mkState({ signi: [`${SPACE}#1`, `${SPACE}#2`, null] }), hand: ['WX07-024#9'] } as PlayerState;
   const ps = cpuUseTimePays({ card: cardMap.get('WX07-024')!, my, cardMap: cm, effectsMap, baseCost: '《白》×8', selfHandIdx: 0 });
   eq(ps.map(x => x.cost).join(' '), '《白》×6 《白》×4', '1体につき《白×2》');
-  const after = paySpellExtras(my, { card: cardMap.get('WX07-024')!, handIndex: 0, check: {} as never, costIndices: new Set(), useCostPayKeys: ps[1].keys }, cm, effectsMap);
+  const after = paySpellExtras(my, { card: cardMap.get('WX07-024')!, instId: 'WX07-024#9', handIndex: 0, check: {} as never, costIndices: new Set(), useCostPayKeys: ps[1].keys }, cm, effectsMap);
   eq(after.field.signi_down?.slice(0, 2).join(), 'true,true', 'ダウンが盤面に写る＝このターンのアタックが減る点が付く');
 }));
 
@@ -111521,6 +111521,68 @@ test('2026-12-24 【ハスターリク】は置いた側のアタックフェイ
 }));
 test('2026-12-24 得ている【みこみこ親衛隊】をフリーゾーンに数だけ見せる', () => {
   eq(freeZoneTokenNums({ mikomiko_guards: 2 }, [...cardMap.values()]).join(), 'WX25-P3-TK03,WX25-P3-TK03', '得ている数が画面に出ない');
+});
+
+// 2026-12-24 §5.3 `O-615`＝CPU がルリグデッキのスペル/クラフト（フェゾーネマジック）を使う。
+const o615Row = (cpu: Partial<PlayerState>, signi: (string | null)[], oppSigni: (string | null)[], lrig: string[]): BattleStateRow => ({
+  room_id: 'room-615', host_id: HOST, guest_id: CPU_ID_O607, global_phase: 'PLAYING', setup_phase: null, turn_phase: 'MAIN', active_user_id: CPU_ID_O607, turn_count: 6,
+  host_state: mkState({ signi: oppSigni }), guest_state: { ...mkState({ signi, lrig, energy: 0, hand: 0 }), actions_done: ['ENERGY', 'GROW'], ...cpu },
+  game_logs: [], pending_spell: null, pending_effect: null, effect_stack: null, winner_id: null } as unknown as BattleStateRow);
+asyncTest('§5.3 O-615 CPU がルリグデッキのスペル/クラフトを使う（使用後は除外・払えなければ使わない・得が無ければ使わない）', async () => {
+  const S = 'WD01-013', S3 = 'WD02-010', LRIG = 'WXDi-P14-006';
+  const run = async (row: BattleStateRow) => {
+    const m = createHeadlessMatch(row, { cards: [...cardMap.values()].filter(c => [S, S3].includes(c.CardNum) || /-TK|^WXDi-P14-00[6-9]$/.test(c.CardNum) || POOL.includes(c.CardNum)) });
+    for (let i = 0; i < 25 && m.row().turn_phase === 'MAIN'; i++) if (await m.step() === 'idle') break;
+    return { g: m.row().guest_state, h: m.row().host_state, logs: m.logs };
+  };
+  const red = (energy: string[]) => run(o615Row({ lrig_deck: ['WXDi-P14-TK02#1'], energy }, [`${S}#1`, `${S}#2`, `${S}#3`], [null, `${S3}#o`, null], [`${LRIG}#L`]));
+  const a = await red([`${S}#e`]);
+  ok(a.logs.some(l => l.includes('スペルを発動: フェゾーネマジック・烈火')), '🔴CPU がルリグデッキのスペルを使わない');
+  ok(!a.h.field.signi[1]?.length, '相手のシグニがバニッシュされる');
+  eq(`${a.g.lrig_deck.length}/${(a.g.excluded ?? []).join()}/${a.g.lrig_trash.length}/${a.g.energy.length}`, '0/WXDi-P14-TK02#1/0/0', '🔴使用後はゲームから除外・《無》×1を払う');
+  eq((await red([])).g.lrig_deck.join(), 'WXDi-P14-TK02#1', '🔴エナが無いのに使った');
+  // 《フェゾーネマジック・ブラック》＝消せる相手がいなければ使わない（手札を使わないので `spellCycleBonus` は付かない）。
+  eq((await run(o615Row({ lrig_deck: ['WXDi-P14-TK05#1'] }, [`${S}#1`, `${S}#2`, `${S}#3`], [null, null, null], [`${LRIG}#L`]))).g.lrig_deck.join(), 'WXDi-P14-TK05#1', '🔴得が無いのに使い捨てた');
+  // エクシード4で加える2種類＝いま使って得なもの（トラッシュに【ガード】が無いのにホワイトを取らない）→そのまま使う。
+  const b = await run(o615Row({ energy: [`${S}#e`] }, [`${S}#1`, `${S}#2`, `${S}#3`], [null, `${S3}#o`, null], [1, 2, 3, 4, 5].map(i => `${LRIG}#L${i}`)));
+  const pick = b.logs.find(l => l.includes('選択: フェゾーネマジック')) ?? '';
+  ok(pick.includes('烈火') && !pick.includes('ホワイト'), `🔴加えるクラフトを盤面で選んでいない（${pick}）`);
+  ok(b.logs.some(l => l.includes('スペルを発動: フェゾーネマジック・烈火')), '🔴加えたクラフトを使わない');
+});
+test('§5.3 O-615 候補＝手札とルリグデッキの両方・人間のボタンと同じ渡し方（handIndex -1）', () => withSavedCursor(() => {
+  const S = 'WD01-013', cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const my = { ...mkState({ lrig: ['WXDi-P14-006'], energy: 0 }), hand: [], energy: [S], lrig_deck: ['WXDi-P14-TK02#1', 'WX25-P1-TK1#1'] } as PlayerState;
+  const op = mkState({});
+  const payer = buildArtsPayerCtx({ actor: my, opponent: op, isActorTurn: true, turnPhase: 'MAIN', cardMap: cm, effectsMap });
+  const list = (turnPhase: TurnPhase, skip?: (id: string) => boolean) => listCastableSpells({ my, op, isMyTurn: true, turnPhase, pendingSpell: false, cards: [...cardMap.values()], cardMap: cm, effectsMap, payer }, skip)
+    .map(c => `${c.instId}/${c.handIndex}/${c.fromLrigDeck}`).join();
+  eq(list('MAIN'), 'WXDi-P14-TK02#1/-1/true', '🔴ルリグデッキのスペルだけが候補（アーツ/クラフトは混ざらない）');
+  eq(list('ATTACK_ARTS'), '', 'メインフェイズだけ');
+  eq(list('MAIN', id => id === 'WXDi-P14-TK02#1'), '', '使った個体は選び直さない');
+}));
+asyncTest('2026-12-24 打ち消されたスペル/クラフトもゲームから除外される（ルリグトラッシュに残らない）', async () => {
+  const CR = 'WXDi-P14-TK02#1', cm = new InstanceMap<CardData>(cardMap), en = [...cardMap.values()].filter(c => c.Type === 'シグニ').slice(0, 10).map(c => c.CardNum);
+  const go = async (cutin: boolean) => {
+    const me = { ...mkState({}), lrig_deck: ['WX01-018'], energy: en } as PlayerState;
+    const them = { ...mkState({}), ...(cutin ? {} : { spell_negated_this_turn: true }) } as PlayerState;
+    const row = { room_id: 'r', host_id: HOST, guest_id: GUEST, global_phase: 'PLAYING', turn_phase: 'MAIN', active_user_id: GUEST, turn_count: 3, host_state: me, guest_state: them, game_logs: [],
+      pending_spell: { card_num: CR, caster_id: GUEST, kind: 'spell', from_lrig_deck: true }, pending_effect: null, effect_stack: null, winner_id: null } as unknown as BattleStateRow;
+    const persist = createMemoryPersist(row), { io } = createHeadlessIo(persist);
+    const ctx = { bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST, isHost: true, effectivePowers: new Map(),
+      trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST }), collectBoardDiff: (() => ({ entries: [] })) as never, io } as never;
+    if (!cutin) await handleCutinPassForSpell(ctx, { closeCutin: () => {}, openFreeGrow: () => {}, resolvePendingPiece: async () => {}, loading: false });
+    else {
+      const cand = collectCutinCandidates({ my: me, op: them, responderId: HOST, pendingSpell: row.pending_spell as never, hostState: me, guestState: them, hostId: HOST,
+        turnPhase: 'MAIN', isMyTurn: false, cardMap: cm, effectsMap, lrigClass: 'ピルルク' } as never).find(c => c.instanceId === 'WX01-018');
+      await performCutinUseForO579(cand!, new Set(Array.from({ length: parseGrowCost(cardMap.get('WX01-018')!.Cost).reduce((n, e) => n + e.count, 0) }, (_, i) => i)), new Set(), 0, new Set(), {
+        actor: me, opponent: them, actorId: HOST, actorIsHost: true, isActorTurn: false, energyPayPool: me.energy.map((cardNum, index) => ({ zone: 'energy', index, cardNum })) as never, enaAllMulti: false, enaMultiStripped: false,
+      }, ctx, { closeCutin: () => {}, loading: false, queueCardEffects: async () => {}, fetchLatest: async () => ({ data: null, error: null }) });
+    }
+    const g = persist.current()!.guest_state;
+    return `${(g.excluded ?? []).join()}/${g.lrig_trash.filter(n => n === CR).length}`;
+  };
+  eq(await go(false), `${CR}/0`, '🔴打ち消しの予約で打ち消されたクラフトがルリグトラッシュに残る');
+  eq(await go(true), `${CR}/0`, '🔴カットインで打ち消されたクラフトがルリグトラッシュに残る');
 });
 
 void (async () => {

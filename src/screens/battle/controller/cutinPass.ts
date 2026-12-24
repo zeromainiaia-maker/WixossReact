@@ -69,11 +69,10 @@ export async function handleCutinPass(c: PerformCtx, ui: CutinPassUi): Promise<v
       if (effect_use.owner === 'other') nonCasterState = put(nonCasterState);
       else casterState = put(casterState);
     }
-    // 使用後の置き場所: フェゾーネマジック等（ルリグデッキ由来）はゲームから除外＝lrig_trashへ近似、通常スペルはトラッシュへ
-    const placeUsedSpell = (s: PlayerState): PlayerState => effect_use ? s : from_lrig_deck
-      ? { ...s, lrig_trash: [...s.lrig_trash, card_num] }
-      : { ...s, trash: [...s.trash, card_num] };
+    // 使用後の置き場所: フェゾーネマジック等（ルリグデッキ由来）はゲームから除外、通常スペルはトラッシュへ
     const spellPlacement: UsedCardPlacement | undefined = effect_use ? undefined : from_lrig_deck ? 'lrig_trash' : 'trash';
+    // 🔴2026-12-24＝打ち消されたときもクラフトは除外（`finalizeUsedCardPlacement`）。旧＝ルリグトラッシュに置いたまま残った。
+    const placeUsedSpell = (s: PlayerState): PlayerState => finalizeUsedCardPlacement(s, card_num, spellPlacement, battleCardMap);
     // NEGATE_SPELL: casterStateにspell_negated_this_turnがあればコスト合計5以下のスペルを打ち消す
     // ただし next_spell_uncounterable（WX04-008）があれば打ち消されない
     if (casterState.spell_negated_this_turn && !casterState.next_spell_uncounterable) {

@@ -131,11 +131,12 @@ export function cpuChargeNeedOf(ctx: CpuMoveCtx, handLimit: number, needColors: 
   const artsPayer = buildArtsPayerCtx({ actor: s, opponent: ctx.opponent, isActorTurn: true, turnPhase: 'MAIN', cardMap: ctx.cardMap, effectsMap: ctx.effectsMap });
   const costNow = (c: CardData): string => {
     const base = { card: c, my: s, op: ctx.opponent, cardMap: ctx.cardMap, effectsMap: ctx.effectsMap, payer: artsPayer };
-    if (c.Type === 'スペル') return computeSpellEffectiveCost(base);
-    return c.Type === 'アーツ' ? checkArtsUse({ ...base, isMyTurn: true, turnPhase: 'MAIN', cards: ctx.battleCards }).effectiveCost : c.Cost;
+    if (c.Type.startsWith('スペル')) return computeSpellEffectiveCost(base);
+    return c.Type.startsWith('アーツ') ? checkArtsUse({ ...base, isMyTurn: true, turnPhase: 'MAIN', cards: ctx.battleCards }).effectiveCost : c.Cost;
   };
   const spends = [
-    ...s.lrig_deck.map(cardOf).filter(c => c?.Type === 'アーツ'),
+    // 🆕2026-12-24 `O-615`＝ルリグデッキに加えたクラフト（スペル/クラフト・アーツ/クラフト）も使う札＝同じく数える。
+    ...s.lrig_deck.map(cardOf).filter(c => /^(アーツ|スペル)/.test(c?.Type ?? '')),
     ...s.hand.map(cardOf).filter(c => c?.Type === 'スペル' || c?.Type === 'シグニ'),
   ].map(c => total(c && costNow(c)));
   return {
