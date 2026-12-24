@@ -9,7 +9,7 @@
 
 > **運用**＝直近1件だけを置く入れ替え式。作業したら ①この要約を [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭へ移す ②今回の要約へ書き換える。
 
-**直近＝2026-12-25＝CPU が使わない札の原因を直す（CP-08・CP-09）と、勝てない5デッキのログ読み（v1.003）**＝計画と結果は [CPU_PLAN.md](./CPU_PLAN.md)。全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
+**直近＝2026-12-25＝CPU がメイン専用アーツを払いたがらない判断の修正（CP-12 の一部）と、編成の目安で組み直した「スヴァローグ軸改１」（v1.004）**＝計画と結果は [CPU_PLAN.md](./CPU_PLAN.md)。全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
 
 | 軸 | いまの値 |
 |---|---|

@@ -394,11 +394,14 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   //   🆕2026-12-25（CP-08）＝**メインフェイズにしか使えないアーツは、ライフが減るほど温存の値段を下げる**（`mainArtsLate`）。
   //   相手のターンに身を守れないので、使わずに負ければ0になる。🔴旧＝《グレイブ・ナイト》ほかを抱えたまま負けていた。
   const mainArtsLate = (ctx.policy ?? DEFAULT_CPU_POLICY).mainArtsLate;
+  //   🆕2026-12-25（CP-12）＝ライフに関わらず、守りに使えるアーツより安く見る（`mainArtsScale`）。🔴旧＝同じ値段なので、《ゴルスペ》の
+  //   「黒のアーツ1枚をルリグトラッシュに置く：トラッシュからシグニを場に出す」を、余った《グレイブ・ナイト》があっても毎回断っていた。
+  const mainArtsScale = (ctx.policy ?? DEFAULT_CPU_POLICY).mainArtsScale;
   const artsValue = (st: PlayerState) => st.lrig_deck.reduce((n, id) => {
     const c = cardOf(ctx.cardMap, id) ?? ctx.cardMap.get(id);
     if (c?.Type !== 'アーツ' && !(assistAsArts && c?.Type === 'アシストルリグ')) return n;
     const mainOnly = c.Type === 'アーツ' && !/アタックフェイズ|カットイン/.test(c.Timing ?? '');
-    return n + (mainOnly && mainArtsLate > 0 ? Math.min(1, st.life_cloth.length / mainArtsLate) : 1);
+    return n + (mainOnly ? mainArtsScale * (mainArtsLate > 0 ? Math.min(1, st.life_cloth.length / mainArtsLate) : 1) : 1);
   }, 0) * (W.artsKept ?? 0);
   /** センタールリグのレベル（🆕§5.7 `S-18`＝グロウの価値）。 */
   const lrigLevelOf = (st: PlayerState) => {

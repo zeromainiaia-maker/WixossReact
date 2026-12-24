@@ -99477,7 +99477,7 @@ test('CPU観戦のバグ報告3件（2026-09-22）：アーツを使い切る値
   // 報告 c8b44086＝A が B のビグタットをバニッシュした手が「B が自分のシグニを」と読まれた＝両席とも [CPU] 表記だった。
   const cm = new InstanceMap<CardData>(cardMap);
   const lctx = { cardMap: cm as Map<string, CardData>, effectsOf: (id: string) => effectsMap.get(id.split('#')[0]) ?? [] };
-  const arts = findCard(c => c.Type === 'アーツ');
+  const arts = 'WX01-024'; // 報告の《奇奇怪怪》そのもの（メイン専用のアーツは `mainArtsScale` ぶん安いので使わない）
   const side = (lrigDeck: string[]) => { const st = mkState({ signi: [null, null, null] }); st.hand = []; st.energy = []; st.field.lrig = ['WD03-003#r1']; st.lrig_deck = lrigDeck; return st; };
   const opp = side([]);
   const withArts = evaluateBoard(side([`${arts}#a1`, `${arts}#a2`]), opp, lctx);
@@ -99485,6 +99485,8 @@ test('CPU観戦のバグ報告3件（2026-09-22）：アーツを使い切る値
   eq(withArts - noArts, 2 * DEFAULT_CPU_POLICY.boardWeights.artsKept, '🔴ルリグデッキに残っているアーツが採点に入っていない＝アーツを使うことがタダに見える');
   ok(DEFAULT_CPU_POLICY.boardWeights.artsKept > DEFAULT_CPU_POLICY.boardWeights.fieldPowerScale * 5000,
     '🔴アーツ1枚の値段が「勝っているシグニへの＋5000」（fieldPowerScale×5000）より安い＝報告 aa903772 が再発する');
+  ok(DEFAULT_CPU_POLICY.boardWeights.artsKept * DEFAULT_CPU_POLICY.mainArtsScale >= DEFAULT_CPU_POLICY.boardWeights.fieldPowerScale * 5000,
+    '🔴メイン専用のアーツが、勝っているシグニへの＋5000より安い');
   eq(evaluateBoard(side([`${arts}#a1`]), opp, { ...lctx, policy: CPU_POLICIES['legacy-arts'] }) - evaluateBoard(side([]), opp, { ...lctx, policy: CPU_POLICIES['legacy-arts'] }), 0,
     '前提崩れ＝`legacy-arts` が旧挙動（アーツの値段 0）に戻らない');
 
@@ -111643,7 +111645,10 @@ test('CP-08 支払わないとアタックできない・バニッシュされ�
     return evaluateBoard(st, o, ctx) - evaluateBoard({ ...st, lrig_deck: [] }, o, ctx);
   };
   const kept = DEFAULT_CPU_POLICY.boardWeights.artsKept!;
-  eq([keep('WD07-006', 7, DEFAULT_CPU_POLICY), keep('WD07-006', 2, DEFAULT_CPU_POLICY), keep('WD07-006', 2, OLD)].join(), [kept, kept / 2, kept].join(), '🔴メイン専用アーツの値段');
+  const CP12 = CPU_POLICIES['legacy-cp12'];
+  eq([keep('WD07-006', 7, CP12), keep('WD07-006', 2, CP12), keep('WD07-006', 2, OLD)].join(), [kept, kept / 2, kept].join(), '🔴メイン専用アーツの値段（ライフが減るほど安い）');
+  // CP-12＝ライフに関わらず守りのアーツの半分（《ゴルスペ》がアーツを払ってトラッシュから出せるように）
+  eq([keep('WD07-006', 7, DEFAULT_CPU_POLICY), keep('WD07-006', 2, DEFAULT_CPU_POLICY)].join(), [kept / 2, kept / 4].join(), '🔴メイン専用アーツが守りのアーツと同じ値段のまま');
   eq(keep('WD01-008', 1, DEFAULT_CPU_POLICY), kept, '🔴守りに使えるアーツまで安くしている');
   // ⑤ CP-09＝トラッシュの値は山が8枚を切っても一気に0にならない
   const fuel = (deck: number, policy: CpuPolicy) => {

@@ -179,6 +179,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'defenseLethal', base: 20000, values: [0] },
   { key: 'grantAwareEval', base: 1, values: [0] },
   { key: 'mainArtsLate', base: 4, values: [0, 2, 7] },
+  { key: 'mainArtsScale', base: 0.5, values: [0.25, 0.75, 1] },
   { key: 'trashFuelTaper', base: 1, values: [0] },
   { key: 'attackArtsSearch', base: 1, values: [0] },
   { key: 'resonaSearch', base: 1, values: [0] },
