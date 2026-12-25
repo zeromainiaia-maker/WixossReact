@@ -107520,6 +107520,20 @@ test('2026-12-14 RIDE_ON: すでに乗っていても別の＜乗機＞へ乗り
 }));
 
 
+asyncTest('2026-12-25 キーの【出】はログの見出しも【出】（WDK11-009）', async () => {
+  const HOST = 'user-host';
+  const me = mkState({}) as PlayerState, them = mkState({ signi: [SIGNI, null, null] }) as PlayerState;
+  const row = { room_id: 'room-1', host_id: HOST, guest_id: 'user-guest', global_phase: 'PLAYING', turn_phase: 'MAIN', active_user_id: HOST, turn_count: 3,
+    host_state: me, guest_state: them, game_logs: [], updated_at: '2026-12-25T00:00:00.000Z', pending_effect: null, effect_stack: null } as unknown as BattleStateRow;
+  const persist = createMemoryPersist(row);
+  const { io } = createHeadlessIo(persist);
+  await queueCardEffects1221('WDK11-009', ['AUTO'], ['ON_PLAY'], me, them, undefined, 1, [], { id: HOST, key: 'host_state' },
+    { bs: row, cardMap, effectsMap, cards: [], userId: HOST, isHost: true, effectivePowers: new Map(), io } as never);
+  const all = JSON.stringify(persist.current()!.effect_stack);
+  ok(all.includes('ノーマン＆レイ の【出】効果'), '🔴【出】と出る（旧＝【自】）');
+  ok(!all.includes('の【自】効果'), '【自】とは出ない');
+});
+
 asyncTest('2026-12-13 ピースの「使用する際、追加でエクシード４」も使用時に払う（WXDi-P03-005・反転＝払わなければ減らない）', async () => {
   const HOST = 'user-host', GUEST = 'user-guest';
   const cm = new InstanceMap<CardData>(cardMap);

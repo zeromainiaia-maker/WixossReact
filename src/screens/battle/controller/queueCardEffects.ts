@@ -11,7 +11,9 @@ import type { PerformCtx } from './performCtx';
  * `performArts` / `performKeyPiece` / `performLifeBurstResponse` ほかが使う。
  * ⚠**`owner` は省略不可にした**（移設前は省略時＝自分）＝呼び出し側が必ず明示する（CPU の効果を自分の効果と取り違えない）。
  */
- const effectTypeLabel = (t: string) => {
+ const effectTypeLabel = (t: string, onPlayIcon?: boolean) => {
+  // 2026-12-25＝【出】も内部は AUTO＝印で見分ける（旧＝キーなどの【出】がログに「【自】効果」と出た）。
+  if (t === 'AUTO' && onPlayIcon) return '【出】';
   if (t === 'AUTO') return '【自】';
   if (t === 'ACTIVATED') return '【起】';
   if (t === 'LIFE_BURST') return '【ライフバースト】';
@@ -63,7 +65,7 @@ export const queueCardEffects = async (
     playerId: ownerId,
     cardNum,
     effectId: eff.effectId,
-    label: `${cardName} の${effectTypeLabel(eff.effectType)}効果`,
+    label: `${cardName} の${effectTypeLabel(eff.effectType, eff.onPlayIcon)}効果`,
     effect: eff,
   }));
   const allEntries: StackEntry[] = [];
