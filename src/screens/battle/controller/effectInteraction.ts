@@ -37,7 +37,8 @@ import { fieldPlacementOnPlayOpts } from './stackResolve';
 
 // 🆕§5.7 `S-5d` 第1段＝画面のモジュール直下から逐語で移設（呼び出しは下の7本の中だけ）。
 function finalizePendingSpellPlacement(result: ExecResult, pe: PendingEffect, cardMap?: Map<string, import('../../../types').CardData>): ExecResult {
-  if (!result.done || !pe.spellPlacement) return result;
+  // ⚠効果で使ったスペルは `spellPlacement` が無い（置き場へは移し済み）＝チェックゾーンの在席だけ片付ける。
+  if (!result.done || !pe.sourceCardNum) return result;
   return {
     ...result,
     ownerState: finalizeUsedCardPlacement(result.ownerState, pe.sourceCardNum, pe.spellPlacement, cardMap),

@@ -1,6 +1,7 @@
 import { clearSigniMarks } from '../../engine/signiZoneMove';
 import { cardOf } from '../../engine/effectExecutor';
 import { matchesFilter } from '../../engine/execUtils';
+import { collectResonanceExtraAttackPhaseCondition } from '../../engine/effectEngine';
 import { cheerCardOf } from '../../engine/cheerZoneView';
 import { pairedFaceBlocksSummon } from '../../engine/resonaZone';
 import type { CardData, PlayerState } from '../../types';
@@ -240,7 +241,10 @@ export function getResonaSummonCandidate(
   if (pairedFaceBlocksSummon(state, cardNum)) return null;   // 両面レゾナのもう片方が出ている
   const appearance = effectsMap.get(card.CardNum)?.find(e => e.appearanceCondition)?.appearanceCondition;
   const payment = appearancePayment(appearance);
-  if (!appearance || !appearance.timings.includes(timing) || !payment || !canPayResonaAppearance(state, appearance, cardMap)) return null;
+  // 🔴2026-12-25＝`WX20-052`「あなたのルリグデッキにあるレゾナは出現条件に追加で《アタックフェイズアイコン》を持つ」（旧＝効いていなかった）。
+  const timingOk = appearance?.timings.includes(timing)
+    || (timing === 'ATTACK' && state.lrig_deck.includes(cardNum) && collectResonanceExtraAttackPhaseCondition(state, effectsMap));
+  if (!appearance || !timingOk || !payment || !canPayResonaAppearance(state, appearance, cardMap)) return null;
   return { cardNum, appearance, payment };
 }
 

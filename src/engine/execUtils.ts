@@ -1,3 +1,4 @@
+import { probeCondition } from './routeProbe';
 import { askQueuedAdditionalCost } from './effectUseGate';
 import { movedRefCardMap } from './zoneColors';
 import { clearSigniMarks } from './signiZoneMove';
@@ -3126,6 +3127,9 @@ function withLevelAs(cards: (string | undefined)[], level: number, ctx: ExecCtx)
 /** 「この方法で〜したカード」「それ」を見る条件（公開領域から動いたカードは、動く前の色とクラスで見る）。 */
 const MOVED_REF_CONDITION = /^(LAST_PROCESSED|TRASHED_)|COST_TRASHED/;
 export function evalCondition(cond: Condition, ctxIn: ExecCtx): boolean {
+  return probeCondition(cond, evalConditionBase(cond, ctxIn));
+}
+function evalConditionBase(cond: Condition, ctxIn: ExecCtx): boolean {
   const ctx = (ctxIn.ownerState.moved_card_refs || ctxIn.otherState.moved_card_refs) && MOVED_REF_CONDITION.test(cond.type)
     ? { ...ctxIn, cardMap: movedRefCardMap(ctxIn.cardMap, [...(ctxIn.lastProcessedCards ?? []), ...(ctxIn.storedTargetCards ?? []),
         ...((cond as { fixedCardNums?: string[] }).fixedCardNums ?? []), ...(ctxIn.ownerState.last_cost_trashed_cards ?? [])], ctxIn.ownerState, ctxIn.otherState) }

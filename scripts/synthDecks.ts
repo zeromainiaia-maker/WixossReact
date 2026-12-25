@@ -35,6 +35,10 @@ const OUT_DIR = arg('--out', 'scratchpad-synth');
 const MAX_DECKS = Number(arg('--max', '60'));
 const COVERED = arg('--covered', '').split(',').filter(Boolean);
 const REPORT = argv.includes('--report');
+/** 🆕2026-12-25＝種をこの番号の札だけにする（1行1番号のファイル）。種は4枚ずつ入れる＝「まだ発動していない〜のとき」を集中的に踏む。 */
+const ONLY = arg('--only', '') ? new Set(fs.readFileSync(arg('--only', ''), 'utf-8').split(/\s+/).filter(Boolean)) : null;
+/** 🆕2026-12-25＝メインデッキに入れるスペルの最低枚数（「スペルを使用したとき」は山にスペルが無いと起きない）。 */
+const MIN_SPELLS = Number(arg('--spells', '0'));
 
 // ── カード（再録・別絵柄は本体と同じ効果＝除く）──
 const cards: CardData[] = [];
@@ -72,6 +76,7 @@ for (const f of COVERED) for (const line of fs.readFileSync(f, 'utf-8').split(/\
 }
 /** 被覆の判定＝効果のどれかがスタックに載った／【常】だけの札は場に出た。 */
 const isCovered = (c: CardData): boolean => {
+  if (ONLY) return !ONLY.has(c.CardNum);
   const effs = effectIdsOf.get(c.CardNum) ?? [];
   if (effs.some(e => covEffects.has(e.id))) return true;
   return effs.length > 0 && effs.every(e => e.type === 'CONTINUOUS') && covField.has(c.CardNum);
@@ -94,20 +99,22 @@ if (REPORT || COVERED.length) {
 // ── 字面の抽出 ──
 const textOf = (c: CardData) => `${c.EffectText ?? ''}\n${c.BurstText ?? ''}`;
 /** 名前で参照する札（「《X》以外」は相方ではないので除く）。 */
-const nameRefs = (c: CardData): string[] => [...textOf(c).matchAll(/《([^》]+)》(?!以外)/g)].map(m => m[1]).filter(n => byName.has(n) && n !== c.CardName);
+const memo1 = <K, V>(f: (k: K) => V) => { const m = new Map<K, V>(); return (k: K): V => { if (!m.has(k)) m.set(k, f(k)); return m.get(k)!; }; };
+const nameRefs = memo1((c: CardData): string[] => [...textOf(c).matchAll(/《([^》]+)》(?!以外)/g)].map(m => m[1]).filter(n => byName.has(n) && n !== c.CardName));
 const countsOwnName = (c: CardData) => textOf(c).includes(`《${c.CardName}》`);
 /** 参照しているクラス（＜X＞）。⚠＜＞はクラス以外（ルリグタイプ等）にも使われるが、シグニの CardClass に当たるものだけ残る。 */
 const classRefs = (c: CardData): string[] => [...textOf(c).matchAll(/＜([^＞]+)＞/g)].map(m => m[1]);
 /** シグニのクラス（小分類）＝「精武：トリック/精生：水獣」→ [トリック, 水獣]（原文の＜X＞が指すのはこちら）。 */
 const classesOf = (c: CardData): string[] => (c.CardClass ?? '').split(/[/／]/).map(s => s.split(/[：:]/).pop()!.trim()).filter(Boolean);
-const signiOfClass = (cls: string) => cards.filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes(cls));
+const signiOfClass = memo1((cls: string) => cards.filter(c => c.Type === 'シグニ' && (c.CardClass ?? '').includes(cls)));
 const colorsOf = (c: CardData) => [...(c.Color ?? '')].filter(ch => '白赤青緑黒'.includes(ch));
 const lv = (c: CardData) => parseInt(c.Level ?? '', 10);
 // 🔴2026-10-24＝**プールは再録も見る**（`cardPoolsOf`）。旧＝本体の番号だけ（`isDivaCardNum`）＝ディーバの Lv0 が再録（`SPDi03-18`＝本体 `PR-410`）
 //   のルリグ（ドーナ・あや・レイラ・ハナレ・サシェ・アイヤイ・ミルルン …）は**ディーバ側の系統が1本も作られず**、そのルリグ・アシストルリグ（約95枚）が
 //   生成デッキに一度も入らなかった。⚠両方のプールにある札がある＝「そのプールに居るか」で判定する（`inPool`）。
 const variantIndex = buildVariantNumIndex(variantCards);
-const inPool = (c: CardData, pool: string) => cardPoolsOf(c, variantIndex)[pool as 'diva' | 'legacy'];
+const poolsMemo = new Map<CardData, ReturnType<typeof cardPoolsOf>>();
+const inPool = (c: CardData, pool: string) => (poolsMemo.get(c) ?? poolsMemo.set(c, cardPoolsOf(c, variantIndex)).get(c)!)[pool as 'diva' | 'legacy'];
 const POOLS = ['diva', 'legacy'] as const;
 
 // ── 核＝ルリグの系統（同じクラス・同じプールの Lv0〜） ──
@@ -147,7 +154,8 @@ function buildLines(): Line[] {
 const planned = new Set<string>();
 /** 相方が入らない核で見送った回数（3回見送ったら相方なしでも入れる＝被覆を止めない）。 */
 const deferred = new Map<string, number>();   // このパスで既にどこかのデッキに入れた未発動札
-const want = (c: CardData) => !isCovered(c) && !planned.has(c.CardNum);
+const coveredSet = new Set(cards.filter(isCovered));   // 被覆はこの実行の間は変わらない
+const want = (c: CardData) => !planned.has(c.CardNum) && !coveredSet.has(c);
 
 interface Core { center: Line; assists: Line[]; pool: string; classes: string[]; colors: Set<string>; team: string }
 function coresOf(lines: Line[]): Core[] {
@@ -161,7 +169,8 @@ function coresOf(lines: Line[]): Core[] {
     // 🆕2026-10-24＝**組を1つに絞らない**＝未発動の多いアシスト系統の上位6本から、ルリグタイプの違う組を最大5つ作る。
     //   旧＝どのセンターにも同じ上位2本の組しか作らず、アシストの系統が一部しか回らなかった（アシストルリグ46枚が一度も入らない）。
     if (as.length >= 2) {
-      const top = [...as].sort((a, b) => b.cards.filter(want).length - a.cards.filter(want).length).slice(0, 6);
+      const wantN = new Map(as.map(a => [a, a.cards.filter(want).length]));
+      const top = [...as].sort((a, b) => wantN.get(b)! - wantN.get(a)!).slice(0, 6);
       let made = 0;
       for (let i = 0; i < top.length && made < 5; i++) for (let j = i + 1; j < top.length && made < 5; j++) {
         if (top[i].cls === top[j].cls) continue;
@@ -199,8 +208,35 @@ const restrictionOk = (c: CardData, core: Core) => core.classes.some(cls => meet
 const colorOk = (c: CardData, core: Core) => colorsOf(c).every(ch => core.colors.has(ch));
 const poolOk = (c: CardData, core: Core) => inPool(c, core.pool);
 const teamOk = (c: CardData, core: Core) => !c.Team || c.Team === '-' || c.Team === core.team;
-const fitsMain = (c: CardData, core: Core) => MAIN_TYPES.has(c.Type) && poolOk(c, core) && colorOk(c, core) && restrictionOk(c, core) && coinOk(c, core);
-const fitsLrigSide = (c: CardData, core: Core) => ['アーツ', 'ピース', 'チームピース', 'キー', 'レゾナ'].includes(c.Type) && poolOk(c, core) && colorOk(c, core) && restrictionOk(c, core) && teamOk(c, core) && coinOk(c, core);
+const fitsMainRaw = (c: CardData, core: Core) => MAIN_TYPES.has(c.Type) && poolOk(c, core) && colorOk(c, core) && restrictionOk(c, core) && coinOk(c, core);
+const fitsLrigRaw = (c: CardData, core: Core) => ['アーツ', 'ピース', 'チームピース', 'キー', 'レゾナ'].includes(c.Type) && poolOk(c, core) && colorOk(c, core) && restrictionOk(c, core) && teamOk(c, core) && coinOk(c, core);
+/** 核に入るかは、プール・ルリグタイプ・色・チーム・コインの合計だけで決まる＝同じ組み合わせは一度だけ計算する（旧＝80デッキで5分以上かかった）。 */
+const fitMemo = new Map<string, Map<CardData, boolean>>();
+const coreFitKey = new WeakMap<Core, string>();
+const fitKeyOf = (core: Core): string => {
+  let k = coreFitKey.get(core);
+  if (!k) { k = [core.pool, core.classes.join('+'), [...core.colors].sort().join(''), core.team, coreCoins(core)].join('|'); coreFitKey.set(core, k); }
+  return k;
+};
+const memoFit = (kind: string, raw: (c: CardData, core: Core) => boolean) => (c: CardData, core: Core): boolean => {
+  const key = kind + fitKeyOf(core);
+  const m = fitMemo.get(key) ?? fitMemo.set(key, new Map()).get(key)!;
+  const hit = m.get(c);
+  if (hit !== undefined) return hit;
+  const v = raw(c, core); m.set(c, v); return v;
+};
+const fitsMain = memoFit('M', fitsMainRaw);
+const fitsLrigSide = memoFit('L', fitsLrigRaw);
+/** 核に入る対象の一覧（核の組み合わせごとに一度だけ作る）。 */
+const fitListMemo = new Map<string, CardData[]>();
+const fitTargets = (core: Core): CardData[] => {
+  const k = fitKeyOf(core);
+  const hit = fitListMemo.get(k);
+  if (hit) return hit;
+  const list = targets.filter(x => fitsMainRaw(x, core) || fitsLrigRaw(x, core));
+  fitListMemo.set(k, list);
+  return list;
+};
 
 function buildDeck(core: Core, idx: number) {
   const lrigLines = [core.center, ...core.assists];
@@ -267,8 +303,14 @@ function buildDeck(core: Core, idx: number) {
     if (main.length >= 24) break;
     if (c.Type === 'スペル' && spells() >= 8) continue;
     if (!seedOk(c)) continue;
-    if (!addMain(c, countsOwnName(c) ? 4 : 2)) continue;
+    if (!addMain(c, countsOwnName(c) || ONLY ? 4 : 2)) continue;
     seeds.push(c.CardNum); planned.add(c.CardNum); demandFrom(c); addPartners(c);
+  }
+  // ②' スペルの最低枚数（安いものから）
+  const spellCost = (c: CardData) => [...(c.Cost ?? '').normalize('NFKC').matchAll(/\d+/g)].reduce((n, m) => n + Number(m[0]), 0);
+  if (MIN_SPELLS > 0) for (const c of cards.filter(x => x.Type === 'スペル' && fitsMain(x, core) && partnersFit(x)).sort((a, b) => spellCost(a) - spellCost(b))) {
+    if (spells() >= MIN_SPELLS || main.length >= 34) break;
+    addMain(c, 2);
   }
   // ③ 参照されたクラスのシグニ（条件をそろえる）
   for (const [cls, need] of classDemand) {
@@ -317,7 +359,7 @@ for (let i = 0; i < MAX_DECKS; i++) {
   const cores = coresOf(lines);
   let best: { core: Core; gain: number } | null = null;
   for (const core of cores) {
-    const gain = targets.filter(x => want(x) && (fitsMain(x, core) || fitsLrigSide(x, core))).length
+    const gain = fitTargets(core).filter(want).length
       + [core.center, ...core.assists].flatMap(l => l.cards).filter(want).length;
     const g = gain * Math.pow(0.6, coreUses.get(coreKey(core)) ?? 0);
     if (!best || g > best.gain) best = { core, gain: g };

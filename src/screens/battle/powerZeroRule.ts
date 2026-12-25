@@ -17,7 +17,9 @@ export function powerZeroFingerprint(bs: BattleStateRow, candidates: readonly st
   return candidates.map(n => {
     for (const st of [bs.host_state, bs.guest_state]) {
       const zi = st.field.signi.findIndex(x => x?.at(-1) === n);
-      if (zi >= 0) return `${n}:${st.field.signi[zi]?.length ?? 0}:${st.field.signi_down?.[zi] ? 1 : 0}:${acceCardsAt(st.field, zi).length}:${st.lost_ability_effect_ids_this_turn?.length ?? 0}`;
+      if (zi >= 0) return `${n}:${st.field.signi[zi]?.length ?? 0}:${st.field.signi_down?.[zi] ? 1 : 0}:${acceCardsAt(st.field, zi).length}:${st.lost_ability_effect_ids_this_turn?.length ?? 0}`
+        // 🔴2026-12-25＝置換の対価がほかの場所（別のシグニ・チャーム・手札・エナ・ライフ）でも、場に残った個体を次のルール処理で見直す。
+        + `:${st.field.signi.map(x => x?.at(-1) ?? '-').join('/')}:${st.field.signi_charms?.[zi] ?? ''}:${[st.hand, st.energy, st.trash, st.life_cloth].map(x => x?.length ?? 0).join('/')}`;
     }
     return n;
   }).sort().join(',');

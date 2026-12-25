@@ -6259,6 +6259,8 @@ export interface StubAction {
    *   engine がブロック全文を読み直すしかなかった。⇒ **効果単位の後処理**で `owner` を刻む。
    */
   repositionAll?: boolean;
+  /** 選択のあと自分へ戻ってくる処理が「もう聞いた」印（「選ばない」の答えで聞き直さない）。効果データには書かない。 */
+  askedOnce?: boolean;
   /** SIGNI_REPOSITION: moving the already-declared target is optional. */
   repositionOptional?: boolean;
   /**

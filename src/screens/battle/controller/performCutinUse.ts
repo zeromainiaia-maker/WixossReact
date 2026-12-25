@@ -10,7 +10,7 @@ import { resolvePendingExiles, pendingRespondsOpponent } from '../../../engine/e
 import { collectResolvedEffectTriggers } from './stackResolve';
 import { makeBoardDiffCollector } from './boardDiffTriggers';
 import { collectArtsUseForResolution, collectOppArtsUseForResolution, oppArtsAffectedSoFar } from './artsUseTriggers';
-import { applyForcedTurnEnd } from '../turnScopedState';
+import { applyForcedTurnEnd, closeSpellCheckZone } from '../turnScopedState';
 import { encoreCostOf, handDiscardHistoryRecord, paidEnergyColorsOf, parseGrowCost } from '../costs';
 import { encorePayable, payEncoreZones } from '../encoreCost';
 import { planEnergyPayment, type EnergyPayEntry } from '../energyPaySource';
@@ -174,7 +174,8 @@ export const performCutinUse = async (
         : { ...casterState, trash: [...casterState.trash, card_num] })
         : casterState;
       // 🆕`O-602`＝打ち消したスペルの使用時の宣言（モード・対象）は使わない。
-      if (shouldCounterSpell) newCasterState = { ...newCasterState, declared_spell_targets: undefined, declared_mode_targets: undefined, declared_modes: undefined };
+      // 🔴2026-12-25＝打ち消したスペルはチェックゾーンも離れる。
+      if (shouldCounterSpell) newCasterState = { ...closeSpellCheckZone(newCasterState), declared_spell_targets: undefined, declared_mode_targets: undefined, declared_modes: undefined };
       // 🆕2026-12-04＝打ち消しが選択肢の中にだけある効果＝**打ち消しの肢を選んだときだけ**打ち消す。
       //   スペルを使った側に「打ち消せるスペル」の印を置き、`COUNTER_SPELL` がそれを見て置き場へ移す（`cutinPass` は解決しない）。
       if (candidate.kind === 'effect' && candidate.counterInChoice && !shouldCounterSpell && !spellUncounterable) {

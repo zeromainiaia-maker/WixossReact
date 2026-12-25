@@ -11,11 +11,10 @@
  *
  * 使い方: `SELFPLAY_DECK_DIR=scratchpad-decks-claude1 npx tsx scripts/cpuSimDrift.ts --grep "レガシー／" --seeds 1 --jobs 12 [--policy default] [--out f.jsonl]`
  */
+import { loadBattleCards } from './battleCards';
 import { spawn } from 'child_process';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { join } from 'path';
-import Papa from 'papaparse';
 import type { BattleStateRow, CardData, PlayerState, TurnPhase } from '../src/types';
 import { setRng } from '../src/engine/rng';
 import { getCardNum } from '../src/engine/execUtils';
@@ -27,7 +26,6 @@ import { buildHeadlessRow } from '../src/screens/battle/controller/headlessSetup
 import { applyCpuMoveSim, describeCpuMove, type CpuMove, type CpuMoveCtx, type CpuSimBoard } from '../src/screens/battle/cpuMoves';
 import { evaluateBoard } from '../src/screens/battle/cpuLookahead';
 import { resolveSelfPlayDeck, listPlayableDeckNames, type SelfPlayDeck } from './selfPlayDecks';
-import { cardCsvRelPaths } from './cardDataFiles.mjs';
 import { cardsForMatch } from '../src/screens/battle/matchCards';
 
 const argv = process.argv.slice(2);
@@ -44,13 +42,7 @@ const TOP = Number(arg('--top', '20'));
 const SHOW = arg('--show', '');
 const HOST_ID = 'headless-host';
 
-const allCards: CardData[] = [];
-for (const f of cardCsvRelPaths()) {
-  const p = join(process.cwd(), 'public/data', f);
-  if (!fs.existsSync(p)) continue;
-  const { data } = Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true });
-  for (const r of data) if (r.CardNum?.trim()) allCards.push(r as unknown as CardData);
-}
+const allCards: CardData[] = loadBattleCards();
 const allCardMap = new Map(allCards.map(c => [c.CardNum, c]));
 const names = listPlayableDeckNames(allCardMap, false).filter(n => !GREP || n.includes(GREP));
 const pairs: [string, string][] = names.map((n, k) => [n, names[(k * 7 + 3) % names.length]] as [string, string]).filter(([a, b]) => a !== b);

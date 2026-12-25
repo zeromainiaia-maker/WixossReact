@@ -24,12 +24,13 @@
  * ⚠**0件は「壊れていない」ではない**＝CPU が踏む手と、その山が持つカードしか見ていない。シードを変えて回す。
  * ゲートではない（exit 0）。
  */
+import { loadBattleCards } from './battleCards';
 import { spawn } from 'child_process';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { join } from 'path';
-import Papa from 'papaparse';
 import type { BattleStateRow, CardData, PlayerState } from '../src/types';
+import { setConditionWatch } from '../src/engine/routeProbe';
 import { setRng } from '../src/engine/rng';
 import { cloneRuleCheckMemo, createRuleCheckMemo } from '../src/screens/battle/controller/ruleChecks';
 import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
@@ -50,7 +51,6 @@ import { buildHeadlessRow } from '../src/screens/battle/controller/headlessSetup
 import { computeEffectiveLrigLimit } from '../src/screens/battle/lrigLimit';
 import { centerLrigAttackBlock } from '../src/screens/battle/lrigAttackGate';
 import { resolveSelfPlayDeck, listPlayableDeckNames, type SelfPlayDeck } from './selfPlayDecks';
-import { cardCsvRelPaths } from './cardDataFiles.mjs';
 import { createUseProbe } from './cpuUseProbe';
 import { hasIgnoreLrigRestriction } from '../src/screens/battle/artsUseGate';
 import { effectiveLrigClass, meetsRestriction } from '../src/screens/battle/growLogic';
@@ -91,13 +91,7 @@ const JOBS = Number(arg('--jobs', '1'));
 /** 盤面もログも変わらない手がこれだけ続いたら空回り（STALL）。 */
 const STALL_STEPS = 30;
 
-const allCards: CardData[] = [];
-for (const f of cardCsvRelPaths()) {
-  const p = join(process.cwd(), 'public/data', f);
-  if (!fs.existsSync(p)) continue;
-  const { data } = Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true });
-  for (const r of data) if (r.CardNum?.trim()) allCards.push(r as unknown as CardData);
-}
+const allCards: CardData[] = loadBattleCards();
 const allCardMap = new Map(allCards.map(c => [c.CardNum, c]));
 const names = listPlayableDeckNames(allCardMap, false, DECK_DIR);
 // 対の並び：i 番目の山 vs (i+k) 番目
@@ -284,6 +278,12 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
   class InstMap extends Map<string, CardData> { get(k: string) { return super.get(k) ?? super.get(numOf(k)); } has(k: string) { return super.has(k) || super.has(numOf(k)); } }
   const instMap = new InstMap(cardMap);
   const covEffects = new Set<string>(), covField = new Set<string>();
+  // 条件ごとに「成立した／しなかった」（1＝成立・2＝不成立・3＝両方）。CPU の先読みの判定も混ざる＝「判定が両側を出せるか」だけを見る。
+  const covConds = new Map<string, number>(), condKey = new WeakMap<object, string>();
+  setConditionWatch(COV_OUT ? (c, real) => {
+    let k = condKey.get(c); if (k === undefined) { k = JSON.stringify(c); condKey.set(c, k); }
+    covConds.set(k, (covConds.get(k) ?? 0) | (real ? 1 : 2));
+  } : null);
   let lingeringSig = '';
   let sameN = 0;
   /** 2手前の盤面（ログ行の遅れを吸収する）。 */
@@ -450,6 +450,10 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
       if (++sameN >= STALL_STEPS) { once('STALL', { kind: 'STALL', step, turn: r.turn_count, detail: `${STALL_STEPS}手 盤面もログも不変（${k}・phase=${r.turn_phase}・手番=${r.active_user_id === HOST_ID ? 'host' : 'guest'}・actor=${m.lastActor()}）`, logs: ctxLogs() }); reason = 'stall'; break; }
     } else sameN = 0;
     const { loc, dup } = locate(r);
+    // 🆕2026-12-25＝解決が終わったのにスペルがチェックゾーンに残っている（置き場と二重に存在する）。
+    if (!r.pending_spell && !r.pending_effect) for (const s of [r.host_state, r.guest_state]) if (s.spell_in_check_zone) once(`SPELLZONE:${s.spell_in_check_zone}`, { kind: 'SPELLZONE', step, turn: r.turn_count, detail: s.spell_in_check_zone, logs: m.logs.slice(lastLog).slice(-8) });
+    // 🆕2026-12-25＝支払いを選んだあとの支払いが失敗している（払えることは選ぶ前に確かめてある＝同じ支払いを2回積んでいる等）。
+    for (const l of m.logs.slice(logLenBefore)) if (/^エクシード\d+を支払えない$/.test(l)) once(`PAYFAIL:${step}`, { kind: 'PAYFAIL', step, turn: r.turn_count, detail: l, logs: m.logs.slice(-10) });
     for (const [id, w] of dup) once(`DUP:${id}:${w}`, { kind: 'DUP', step, turn: r.turn_count, detail: `${id} @ ${w}`, logs: m.logs.slice(lastLog).slice(-8) });
     for (const id of loc.keys()) if (!initial.has(id) && !/-TK/.test(numOf(id))) {
       // 新しい instance（複製の疑い）。トークン以外
@@ -598,7 +602,7 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
   if (LOGS_OUT) { fs.mkdirSync(LOGS_OUT, { recursive: true }); fs.writeFileSync(join(LOGS_OUT, `${tag.replace(/[\\/:*?"<>|\s]+/g, '_')}.txt`), m.logs.flatMap((l, i) => [...logMarks.filter(x => x.at === i).map(x => x.text), l]).join(String.fromCharCode(10)), 'utf-8'); }
   if (reason === 'cap') once('CAP', { kind: 'CAP', step, turn: m.row().turn_count, detail: 'step 上限', logs: ctxLogs() });
   const r = m.row();
-  if (COV_OUT) fs.appendFileSync(COV_OUT, JSON.stringify({ game: tag, reason, effects: [...covEffects], field: [...covField] }) + String.fromCharCode(10));
+  if (COV_OUT) fs.appendFileSync(COV_OUT, JSON.stringify({ game: tag, reason, effects: [...covEffects], field: [...covField], conds: [...covConds] }) + String.fromCharCode(10));
   if (probe) fs.appendFileSync(USE_OUT, probe.rows().map(x => JSON.stringify({ game: tag, ...x }) + '\n').join(''));
   console.log(`${tag}: ${reason}${ANSWER_FUZZ > 0 ? ` fuzz=${JSON.stringify(fuzz.counts)}` : ''} steps=${step} turns=${r.turn_count} life H${r.host_state.life_cloth.length}/G${r.guest_state.life_cloth.length} winner=${r.winner_id ?? '-'}`);
 }

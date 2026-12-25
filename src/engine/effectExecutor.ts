@@ -1,3 +1,4 @@
+import { probeCondition, probeVisit } from './routeProbe';
 import { usageIdOf, usedCount } from './usageKey';
 import { canUseByEffect } from './effectUseGate';
 import { movedRefCardMap, recordMovedCardRefs, refreshZoneColors, zoneColorsActive } from './zoneColors';
@@ -305,7 +306,7 @@ function freezeStoredTargets(action: EffectAction, ctx: ExecCtx): EffectAction {
  * ⚠対戦相手に支払いを聞く形・数字の宣言は、「それ」が無ければ何も残らないので従来どおり打ち切る。
  */
 const TARGETLESS_OWN_STUB_IDS = new Set(['OPTIONAL_TRASH_SELF', 'OPTIONAL_TRASH_ENERGY_CLASS', 'OPTIONAL_DISCARD_HAND_CLASS', 'OPTIONAL_LRIG_UNDER_COST']);
-const ENERGY_ONLY_COST_KEYS = new Set(['type', 'id', 'value', 'costText', 'costColors', 'coinCost', 'costColorsPerTargetLevel', 'costColorsPerTargetLevelSum', 'fixedCardNums']);
+const ENERGY_ONLY_COST_KEYS = new Set(['type', 'id', 'value', 'costText', 'costColors', 'coinCost', 'costColorsPerTargetLevel', 'costColorsPerTargetLevelSum', 'fixedCardNums', '__route']);   // __route＝検査（routeProbe）の目印
 export function actsWithoutDeclaredTarget(action: EffectAction | undefined): boolean {
   if (!action) return false;
   const bound = action as { targetsStored?: boolean; targetsLastProcessed?: boolean; fixedCardNums?: string[]; target?: { owner?: string } };
@@ -2255,7 +2256,9 @@ export function applyEffectLeaveSubstitutes(
  * 原文「このシグニが場を離れる場合、代わりに〜」「対戦相手のシグニが場を離れる場合、代わりにトラッシュに置かれる」は
  * 原因を問わない＝ルール処理でも効く。旧＝ルール処理（`ruleChecks.checkAndBanishPowerZero`）は置換を1つも見ていなかった。
  * 🔑盤面は「被害側の対戦相手＝self／被害側＝opponent」の向きで組んで、効果経路と同じ受け皿（`applyEffectLeaveSubstitutes`）を通す。
- * ⚠ルール処理には問いを挟めない＝任意の置換は既定の方針（成立した最初の1本）で適用する（効果経路で決定が無いときと同じ近似）。
+ * 🔴2026-12-25＝**任意の置換で victim が場に残る形は使わない**＝パワーは0以下のまま＝次のルール処理でどのみちバニッシュされる
+ *   （旧＝`WX12-024-E1` が断りなく別の＜電機＞を身代わりにし、しかも残った本体を「処理済み」と見て対戦が止まっていた）。
+ *   強制の置換と、victim が別の場所へ移る任意の置換は従来どおり最初の1本を適用する。
  */
 export function applyRuleBanishLeaveSubstitute(
   victimNum: string,
@@ -2270,8 +2273,11 @@ export function applyRuleBanishLeaveSubstitute(
     ownerState: victimOppState, otherState: victimState, cardMap, effectsMap, logs: [],
     isOwnerTurn: isVictimOppTurn, currentPhase: phase,
   } as unknown as ExecCtx;
-  const r = applyEffectLeaveSubstitutes(victimNum, 'opponent', ctx, { isBanish: true, anyCause: true });
-  return { replaced: r.replaced, victimState: r.ctx.otherState, victimOppState: r.ctx.ownerState, logs: r.ctx.logs };
+  const useful = collectLeaveSubstituteOptions(victimNum, 'opponent', ctx, { isBanish: true, anyCause: true })
+    .filter(o => o.kind === 'mandatory' || !isOnFieldTop(victimNum, 'opponent', o.resultCtx));
+  const chosen = autoChooseLeaveSubstitute(useful);
+  const r = chosen?.resultCtx ?? ctx;
+  return { replaced: !!chosen, victimState: r.otherState, victimOppState: r.ownerState, logs: r.logs };
 }
 
 /**
@@ -8735,8 +8741,8 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
         const canAfford = canAffordOptionalCostSpec(spec, cur)
           && hasMaregabi && groupsAffordable && exceedPoolCount >= exceed;
         const paidAction = guardExactOptionalSelectionPayment(spec, freezeStoredTargets(conditional.then, cur));
+        // 🔴2026-12-25＝エクシードは `optionalCostPaySteps(spec)` が払う（ここで足すと二重払い＝ルリグの下に8枚あるとエクシード４で8枚失っていた）。
         const costActions: EffectAction[] = [
-          ...(exceed > 0 ? [{ type: 'STUB', id: 'INTERNAL_PAY_EXCEED', value: exceed } as EffectAction] : []),
           ...optionalCostPaySteps(spec),
           ...handDiscardGroups.map(g => ({ type: 'TRASH', asCost: true,
             target: { type: 'HAND_CARD', owner: 'self', count: g.count, filter: g.filter } } as EffectAction)),
@@ -8842,7 +8848,6 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
             const canAfford4 = canAffordOptionalCostSpec(spec4, cur)
               && groupsAffordable4 && exceedPoolCount4 >= exceed4;
             const costActions4: EffectAction[] = [
-              ...(exceed4 > 0 ? [{ type: 'STUB', id: 'INTERNAL_PAY_EXCEED', value: exceed4 } as EffectAction] : []),
               ...optionalCostPaySteps(spec4),
               ...handDiscardGroups4.map(g => ({ type: 'TRASH', asCost: true,
                 target: { type: 'HAND_CARD', owner: 'self', count: g.count, filter: g.filter } } as EffectAction)),
@@ -8954,7 +8959,6 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           const payLabel5 = activateOnly5 ? '発動する'
             : payParts5.length > 0 ? `支払う（${payParts5.join('')}）` : '支払う';
           const paySteps5: EffectAction[] = [
-            ...(exceed5 > 0 ? [{ type: 'STUB', id: 'INTERNAL_PAY_EXCEED', value: exceed5 } as EffectAction] : []),
             ...optionalCostPaySteps(spec5),
             ...handDiscardGroups5.map(g => ({ type: 'TRASH', asCost: true,
               target: { type: 'HAND_CARD', owner: 'self', count: g.count, filter: g.filter } } as EffectAction)),
@@ -13554,6 +13558,7 @@ export function leftFieldAttr(cardNum: string, a: PlayerState | undefined, b: Pl
 }
 
 export function executeAction(action: EffectAction, ctxIn: ExecCtx): ExecResult {
+  probeVisit(action);
   const ctx = refreshZoneColors(ctxIn);
   const res = executeActionStamped(action, ctx);
   if (!zoneColorsActive(ctx.cardMap, ctx.ownerState, ctx.otherState)) return res;
@@ -14841,6 +14846,15 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         const r = (stub as unknown as { leaveSubResume?: { selected: string[]; pending: PendingInteractionDef & { type: 'SELECT_TARGET' } } }).leaveSubResume;
         return r ? resumeSelectTarget(r.selected, r.pending, ctx) : done(ctx);
       }
+      // 🆕2026-12-25＝**場のシグニの対象宣言も、実行側と同じ `resolveDynamicFilter` で動的な条件を解く**（`census:routes` で発見）。
+      //   🔴旧＝宣言側（execStubPart1）は条件を1つずつ手書きで剥がしており、書いていない条件を黙って無視していた＝
+      //     `WXEX1-67-E1`「【トラップ】の数以下のレベル」・`WXK11-017-E2`・`WXDi-P16-053-E1` は相手のどのシグニも選べ、
+      //     コストを払わせたあと実行側だけが絞って**何も起きなかった**。
+      if (stub.id === 'SELECT_TARGET_ONLY' && stub.selectTarget?.type === 'SIGNI' && stub.selectTarget.filter) {
+        const filterSTO = resolveDynamicFilter(stub.selectTarget.filter, ctx.ownerState, ctx.cardMap, ctx.otherState, ctx.lastProcessedCards,
+          powersWithLastProcessed(ctx), ctx.sourceCardNum, ctx.triggeringCardNum, undefined, ctx.fieldSigniExtraColors, ctx.allColorSigniNums);
+        return execStub({ ...stub, selectTarget: { ...stub.selectTarget, filter: filterSTO } }, ctx, executeAction, transferToHandTrashCandidates, zoneTargetCandidates);
+      }
       return execStub(stub, ctx, executeAction, transferToHandTrashCandidates, zoneTargetCandidates);
     }
     case 'UNKNOWN':                 return done(addLog(ctx, `[UNKNOWN: ${(action as {raw:string}).raw?.slice(0, 40) ?? ''}]`));
@@ -14908,10 +14922,10 @@ export function executeEffect(effectIn: CardEffect, ctx: ExecCtx): ExecResult {
   if (effect.resolveCondition && !evalCondition(effect.resolveCondition, ctx)) {
     return done(addLog(ctx, '条件を満たしていないため何も起きない'));
   }
-  if (effect.resolveActiveCondition && !checkActiveCondition(
+  if (effect.resolveActiveCondition && !probeCondition(effect.resolveActiveCondition, checkActiveCondition(
     effect.resolveActiveCondition, ctx.ownerState, ctx.otherState, ctx.isOwnerTurn ?? true, ctx.cardMap,
     ctx.sourceCardNum, ctx.effectivePowers, undefined, ctx.currentPhase as import('../types').TurnPhase | undefined,
-  )) {
+  ))) {
     return done(addLog(ctx, '条件を満たしていないため何も起きない'));
   }
   // 「ホログラフの効果によって〜する場合、代わりに」（WX16-004-E1）の発動元判定。
@@ -15375,6 +15389,12 @@ function bindSearchedDeckCards(action: EffectAction, picked: string[]): EffectAc
       action: bindSearchedDeckCards(choice.action, picked),
     })) };
   }
+  if (action.type === 'SEQUENCE') return { ...action, steps: (action as SequenceAction).steps.map(x => bindSearchedDeckCards(x, picked)) } as SequenceAction;
+  if (action.type === 'CONDITIONAL') return { ...action, then: bindSearchedDeckCards((action as ConditionalAction).then, picked) } as ConditionalAction;
+  if (action.type === 'ADD_TO_FIELD' && !(action as AddToFieldAction).source && !(action as AddToFieldAction).cardName) {
+    const add = action as AddToFieldAction;
+    return { type: 'PLACE_SIGNI_ON_FIELD', owner: add.owner, cardNums: [...picked], ...(add.asDown ? { asDown: true } : {}) } as EffectAction;
+  }
   return action;
 }
 
@@ -15690,6 +15710,18 @@ function resumeSearchImpl(
       ...(pending.opponentResponds ? { opponentSelectsZone: true } : {}),
     };
     return execPlaceSigniOnField(placeAll, cur);
+  }
+  // 🔴2026-12-25＝`WX13-052-E1`「公開したシグニが＜遊具＞の場合、**このシグニをバニッシュしてもよい。そうした場合**、公開したシグニを場に出す」。
+  //   下の「札ごとに適用」は途中で選択が開くと残りのステップを捨てる＝バニッシュしただけで公開したシグニが場に出なかった。
+  //   札そのものではなくこのシグニを動かす任意のステップで始まる列は、札を結び付けてふつうの列として実行する。
+  if (picked.length > 0 && pending.thenAction.type === 'SEQUENCE') {
+    const steps = (pending.thenAction as SequenceAction).steps;
+    const first = steps[0] as { type: string; optional?: boolean; target?: { filter?: { thisCardOnly?: boolean } } };
+    if (first?.optional && first.target?.filter?.thisCardOnly && steps.length > 1) {
+      const tail = [pending.afterAction, pending.continuation].filter((x): x is EffectAction => !!x);
+      return executeAction({ type: 'SEQUENCE', steps: [bindSearchedDeckCards(pending.thenAction, picked), ...tail] } as SequenceAction,
+        { ...cur, lastProcessedCards: picked });
+    }
   }
   for (const id of picked) {
     const result = applyDirectAction(pending.thenAction, id, cur);
@@ -16568,6 +16600,7 @@ function directActionTargetsOther(action: EffectAction, cardNum: string, ctx: Ex
 
 // 🆕2026-12-12＝選んだ1体へ直接当てた結果にも「場を離れる直前の値」を残す（続きの「そのシグニと同じレベル」が読む）。
 function applyDirectAction(action: EffectAction, cardNum: string, ctx: ExecCtx): ExecResult {
+  probeVisit(action);
   return withMovedCardNames(ctx, recordLeftFieldAttrs(ctx, applyDirectActionImpl(action, cardNum, ctx)));
 }
 function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecCtx): ExecResult {

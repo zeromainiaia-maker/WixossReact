@@ -51,11 +51,11 @@
  *     実測（2026-09-20）＝既定の山 **23種** ／ ユーザー作26デッキの和集合 **85種**（**64種は既定の山に出てこない**・
  *     `POWER_MODIFY` は既定の山に **0枚**／26デッキ中 **23デッキ**が持つ）。
  */
+import { loadBattleCards } from './battleCards';
 import { spawn } from 'child_process';
 import fs from 'fs';
 import { join } from 'path';
 import { fileURLToPath } from 'url';
-import Papa from 'papaparse';
 import type { BattleStateRow, CardData, TurnPhase } from '../src/types';
 import { setRngSeed } from '../src/engine/rng';
 import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
@@ -69,7 +69,6 @@ import { searchCpuMove, describeCpuLine, listSearchableCpuMoves } from '../src/s
 import { formatAbReport, meanInterval, splitSeeds, summarizeAb, wilsonInterval, type AbGameResult } from './selfPlayStats';
 import { formatDeckCoverage, MECH_DECK, resolveSelfPlayDeck, type SelfPlayDeck } from './selfPlayDecks';
 import { buildScanSpecs, formatDivergeReport, screenSpeedup, summarizeDiverge, type DivergeRun } from './cpuWeightScan';
-import { cardCsvRelPaths } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
 import { cardsForMatch } from '../src/screens/battle/matchCards';
 
 const argv = process.argv.slice(2);
@@ -156,14 +155,7 @@ let observeChoice: CpuTurnDeps['observeChoice'];
 let onChoice: ((mv: CpuMove, describe: string) => void) | undefined;
 
 // ── カードデータ（`goldenTest.ts` と同じ読み方）──
-const root = process.cwd();
-const allCards: CardData[] = [];
-for (const f of cardCsvRelPaths()) {
-  const p = join(root, 'public/data', f);
-  if (!fs.existsSync(p)) continue;
-  const { data } = Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true });
-  for (const r of data) if (r.CardNum?.trim()) allCards.push(r as unknown as CardData);
-}
+const allCards: CardData[] = loadBattleCards();
 
 // ⚠**カードの絞りは山が決まってから**（下の `selectDecks`）＝全カード（約7,000枚）を渡すと材料の組み立てが1手ごとに重くなる
 //   （画面の `battleCardNums` と同じ絞り）。

@@ -1,0 +1,1282 @@
+効果 10202・実行した道 92871（上限で打ち切った効果 3）
+R1     40効果  通れない道：条件の成否・選択をどう切り替えても、一度も実行されない部分がある
+R2      1効果  止まる：途中で例外・無限ループ・答えられない選択になる
+R3      0効果  カードが消える／2か所に現れる
+R4     64効果  何も起きない選択肢：どの盤面で選んでも盤面が変わらない
+R5     57効果  条件に意味がない：成立でも不成立でも結果が同じ
+R6    111効果  断れない：原文は「してもよい」なのに、しない道が無い
+R7    213効果  条件が無い：原文に「〜場合」があるのに、条件の分かれ道が無い
+R8     19効果  選択肢の数が原文と違う
+R9      5効果  しないを選んだのに盤面が動く
+R10   661効果  どの盤面でも成立しない（または必ず成立する）条件
+
+== R1 通れない道：条件の成否・選択をどう切り替えても、一度も実行されない部分がある
+WX16-Re01-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ","level":{"max":3}}},"optional":false}
+WX25-P3-014-E1	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"CONDITIONAL","condition":{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","level":{"max":2}}},"then":{"type":"TRASH","target":{"type":"SIGNI","owner":"opponent","count":1,"upToCoun
+WX25-P3-014-E1	{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","level":{"max":2}},} の成立側 ＝ {"type":"TRASH","target":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}},"targetsStored":true}
+WX25-P3-014-E1	{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","level":{"max":2}},} の不成立側 ＝ {"type":"BOUNCE","target":{"type":"SIGNI","owner":"opponent","count":1,"upToCount":false,"filter":{"cardType":"シグニ"}},"optional":false,"targetsStored":true}
+WX26-P2-103-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}
+WXDi-P08-072-E1	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"powerGtPrinted":true},"explicitTarget":true},"keyword":"ランサー","duration":"UNTIL_END_OF_TURN","targetsStored":true}
+WX08-053-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"TRASH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}
+WXEX1-63-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"SEARCH","from":{"location":"deck","owner":"self"},"filter":{"cardType":"シグニ","story":"乗機"},"maxCount":1,"then":{"type":"SEQUENCE","steps":[{"type":"REVEAL"},{"type":"ADD_TO_HAND","owner":"sel
+WXDi-P02-044-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"REVEAL_AND_PICK","owner":"self","revealCount":1,"filter":{"cardType":"シグニ","level":3},"pickCount":1,"pickUpTo":true,"then":{"type":"ADD_TO_FIELD","owner":"self","optional":true,"asDown":true}
+WXK01-043-E2	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"TRANSFER_TO_DECK","source":{"type":"LRIG_TRASH_CARD","owner":"self","count":1,"filter":{"cardType":"アーツ","color":"緑"}},"shuffle":false,"destination":"lrig_deck","targetsStored":true}
+SPK01-12-E1	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"TRANSFER_TO_HAND","source":{"type":"TRASH_CARD","owner":"self","count":1,"filter":{"cardType":"シグニ","story":"水獣","discardedFromHandThisTurn":true}},"targetsStored":true}
+WXDi-P06-039-E1	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"ADD_TO_FIELD","owner":"self","source":{"type":"TRASH_CARD","owner":"self","count":1,"filter":{"cardType":"シグニ"},"fromLeftFieldUnder":true},"asDown":true,"suppressOnPlay":true,"targetsStored":
+WXDi-P06-039-E1	{"type":"PAID_ADDITIONAL_COST",} の不成立側 ＝ {"type":"TRANSFER_TO_HAND","source":{"type":"TRASH_CARD","owner":"self","count":1,"filter":{"cardType":"シグニ"},"fromLeftFieldUnder":true},"targetsStored":true}
+WDK17-017-E1	{"type":"TURN_OWNER","owner":"self",} の成立側 ＝ {"type":"STUB","id":"STEAL_OPP_TRASH_PUPPET","placesToField":true,"puppetParams":{"count":1,"filter":{"cardType":"シグニ","level":1}},"targetsStored":true}
+WX13-052-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"ADD_TO_FIELD","owner":"self","asDown":true}
+WXDi-D04-004-E2+1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"UP","target":{"type":"LRIG","owner":"self","count":1,"filter":{"thisCardOnly":true}}}
+WX24-P2-087-E1+1	{"type":"LAST_PROCESSED_COUNT_GTE","value":1,} の成立側 ＝ {"type":"SEND_TO_ENERGY","target":{"type":"SIGNI","owner":"opponent","count":1},"targetsStored":true}
+WXDi-D03-004-E3+1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"SEQUENCE","steps":[{"type":"STUB","id":"OPPONENT_PAY_OPTIONAL","opponentHandDiscard":1,"opponentHandDiscardFilter":{"hasGuard":true}},{"type":"CONDITIONAL","condition":{"type":"IS_MY_TURN"},"
+WXDi-D03-004-E3+1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":true,"asDamage":true}
+WD22-007-G-E1	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false}}
+WX19-062-E1	選択肢 あなたのデッキの一番上のカードをエナゾーンに置く ＝ {"type":"ENERGY_CHARGE_FROM_DECK","owner":"self","count":1}
+WX19-062-E1	選択肢 カードを１枚引く ＝ {"type":"DRAW","owner":"self","count":1}
+WXK11-042-E2	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","levelEqLastProcessed":true},"upToCount":false}}
+WX10-028-E2	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"UP","target":{"type":"SIGNI","owner":"self","count":1},"targetsStored":true}
+WXDi-P15-049-E1	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"ADD_TO_FIELD","owner":"self","suppressOnPlay":true,"asDown":true,"source":{"type":"TRASH_CARD","owner":"self","count":1,"upToCount":false,"filter":{"cardType":"シグニ"},"fromLeftFieldUnder":true
+WXDi-P16-053-E1	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","nameMatchesAnyTrashCard":"opponent"},"upToCount":false},"targetsStored":true}
+WD12-009-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}
+WX16-Re10-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"POWER_MODIFY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"delta":-10000}
+WXDi-CP01-033-E1	{"type":"LAST_PROCESSED_MATCHES","filter":{"cardName":"コード２４３４　町田ちま"},} の成立側 ＝ {"type":"STUB","id":"REPEAT_BODY_SELF"}
+WX14-003-E3	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"NEGATE_ATTACK","target":{"type":"SIGNI","owner":"opponent","count":1},"attackingOnly":true,"damageOnly":true}
+WXEX2-19-E2	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"DRAW","owner":"self","count":1}
+WXDi-P16-069-E1	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"TRANSFER_TO_DECK","source":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"}},"shuffle":false,"position":"bottom","targetsStored":true}
+WDK01-007-E1	{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","level":{"min":3}},} の成立側 ＝ {"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"isDrive":true},"explicitTarget":true},"keyword":"トリプルクラッシュ","duration":"UNTIL_END_OF_TU
+WDK01-007-E1	{"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","level":{"min":3}},} の不成立側 ＝ {"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1,"filter":{"isDrive":true},"explicitTarget":true},"keyword":"ダブルクラッシュ","duration":"UNTIL_END_OF_TU
+WX17-029-TRAP	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"STUB","id":"TRAP_OPERATION","trapOp":"gain_trap_ability","trapSource":"trash","targetsStored":true}
+WX26-P1-056-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":true,"asDamage":true}
+WX17-044-TRAP	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"NEGATE_ATTACK","target":{"type":"SIGNI","owner":"any","count":1},"attackingOnly":true,"damageOnly":true}
+WX25-P1-111-E1	選択肢 【アサシン（パワー8000以下のシグニ）】を得る ＝ {"type":"GRANT_KEYWORD","target":{"type":"SIGNI","owner":"self","count":1},"keyword":"アサシン:{\"powerLte\":8000}","duration":"UNTIL_END_OF_TURN","targetsStored":true}
+WX25-P1-111-E1	選択肢 「アタックしたとき相手シグニのパワーを－8000」を得る ＝ {"type":"GRANT_EFFECT","target":{"type":"SIGNI","owner":"self","count":1},"duration":"UNTIL_END_OF_TURN","effect":{"effectId":"WX25-P1-111-E1-GRANT","effectType":"AUTO","timing":["ON_ATTACK_SIGNI"],"t
+WX26-P2-015-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"GRANT_EFFECT","target":{"type":"SIGNI","owner":"self","count":1},"targetsStored":true,"duration":"UNTIL_END_OF_TURN","effect":{"effectId":"WX26-P2-015-sub-E1","effectType":"AUTO","timing":["O
+WXDi-P05-019-E2	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}
+WXDi-P15-095-E1	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}
+WX12-035-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"NEGATE_ATTACK","target":{"type":"SIGNI","owner":"opponent","count":1},"attackingOnly":true}
+WX24-P4-048-E2	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"SEND_TO_ENERGY","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","powerEqLastProcessed":true},"upToCount":false}}
+WXDi-P12-068-E1	{"type":"PAID_ADDITIONAL_COST",} の成立側 ＝ {"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}
+WXDi-P16-058-E3	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ","colorNotMatchesSource":true},"upToCount":false}}
+WXK02-035-E1	{"type":"IS_MY_TURN",} の成立側 ＝ {"type":"BANISH","target":{"type":"SIGNI","owner":"opponent","count":1,"filter":{"cardType":"シグニ"},"upToCount":false},"targetsStored":true}
+
+== R2 止まる：途中で例外・無限ループ・答えられない選択になる
+WXDi-CP01-033-E1	base CRASH Maximum call stack size exceeded｜条件6=不成立 → 条件9=成立にする
+
+== R3 カードが消える／2か所に現れる
+
+== R4 何も起きない選択肢：どの盤面で選んでも盤面が変わらない
+WX05-006-E3	「選択2=《赤》を宣言」 5通り ログ: 一致数に対応する帰結なし（何も起きない）
+WX25-P3-082-E1	「選択1=選択肢2」 10通り ログ: （ログなし）
+WXK03-020-E2	「選択1=発動する（コスト: 《白》＋《白》＋《無》＋《無》）」 2通り ログ: 師の遊姫　プリキャスをアップ
+WXK08-034-E1+1	「選択1=発動する（コスト: 《白》）」 5通り ログ: コードＶＬ　赤羽葉子をアップ
+WDK07-Y01-E1	「選択1=これで開花を終える」 1通り ログ: 開花するシードを選択（好きな枚数・終えるまで繰り返す）
+SPDi43-22-E1	「選択1=発動する」 5通り ログ: [GAIN_DECLARED_COLOR_UNTIL_OPP_TURN_END: 宣言色または効果元なし]
+WX01-036-E1	「選択2=デッキトップを場に出す」 2通り ログ: ゾーンが埋まっているため甲冑　ローメイルをデッキに戻す
+WX26-P1-088-E1+1	「選択1=選択肢2」 5通り ログ: 満月の巫女　タマヨリヒメをアップ
+WD23-032-A-E1	「選択1=アップする」 5通り ログ: 超罠　タコツボをアップ
+WX06-017-E2	「選択1=アップする」 5通り ログ: 極拳　ニャローブをアップ
+WX19-029-E1	「選択1=アップする」 5通り ログ: コードアート　Ｉ・Ｄ・Ｏ・Ｌをアップ
+WX26-P1-030-E1	「選択1=《コードイート　マヨネーズ》」 5通り ログ: アクセ対象なし
+WX26-P1-030-E1	「選択1=《コードイート　チョコスプレー》」 5通り ログ: アクセ対象なし
+WX26-P1-030-E1	「選択1=《コードイート　ステーキソース》」 5通り ログ: アクセ対象なし
+WXDi-P04-035-E1	「選択1=発動する（コスト: 《赤》＋《無》）」 5通り ログ: COPY_ABILITY: 対象またはコピー元なし
+WX19-044-E1	「選択2=発動する（コスト: 《黒》）」 1通り ログ: 参ノ遊　キセカエをアップ
+WXEX2-40-E1	「選択1=発動する」 5通り ログ: 実行できる選択肢がない（何も起きない）
+WX26-P1-048-E1	「選択1=選択肢2」 5通り ログ: 繰り返し回数0（対象なし）
+WX26-P2-003-E1+2	「選択1=【ルリグバリア】を取り除く」 5通り ログ: 対戦相手に【ルリグバリア】がない（失うものなし）
+WX26-P2-003-E1+2	「選択1=【シグニバリア】を取り除く」 5通り ログ: 対戦相手に【シグニバリア】がない（失うものなし）
+WXDi-P03-035-E2	「選択1=発動する（コスト: 《白》＋《無》＋《無》）」 5通り ログ: 任意コスト：発動しますか？
+WDK06-R08-E1	「選択1=選択肢1」 5通り ログ: （ログなし）
+WXDi-CP01-028-E1	「選択1=発動する（コスト: 《白》＋《白》）」 2通り ログ: 任意コスト：発動しますか？
+WXK08-024-E2	「選択1=戻さない」 5通り ログ: 対戦相手のシグニゾーンから手札に戻すカードを選ぶ
+WXK11-039-E2	「選択1=アップする」 5通り ログ: 羅菌　サメカンユをアップ
+WX05-025-E1	「選択1=発動する（コスト: 《緑》＋《白》）」 5通り ログ: 任意コスト：発動しますか？
+WX22-027-E1	「選択1=アップする」 5通り ログ: コードアート　Ｉ・Ｄ・Ｏ・Ｌをアップ
+WXEX1-37-BURST	「選択1=場に出す」 5通り ログ: センタールリグのレベルを超えるためコードドライブ　ファイヤーエンジンを場に出せない
+WXDi-D09-P04-E3	「選択1=2を宣言」 5通り ログ: 対戦相手の手札にLv2のシグニなし
+WD03-006-E1	「選択1=5を宣言」 5通り ログ: 対戦相手の手札にLv5のシグニなし
+WD03-006-E1	「選択1=2を宣言」 5通り ログ: 対戦相手の手札にLv2のシグニなし
+WD03-006-E1	「選択1=1を宣言」 5通り ログ: 対戦相手の手札にLv1のシグニなし
+PR-K060-E2+1	「選択2=《赤》を宣言」 5通り ログ: 一致数に対応する帰結なし（何も起きない）
+WX01-057-E1	「選択2=デッキトップを場に出す」 2通り ログ: ゾーンが埋まっているため甲冑　ローメイルをデッキに戻す
+WX10-026-E1	「選択1=選択肢3」 10通り ログ: 追加ターンでない → スキップ
+WX24-P1-004-E1+1	「選択1=発動する（コスト: 《無》）」 5通り ログ: 任意コスト：発動しますか？
+WXDi-P10-047-E1	「選択2=入れ替えない」 1通り ログ: 任意アクションをスキップ
+WXK04-032-E1	「選択1=選択肢2」 10通り ログ: 場に出さなかった
+WXK07-071-E1	「選択1=発動する（コスト: 《緑》）」 5通り ログ: 羅菌　ビタミンB6をアップ
+WX01-059-E1	「選択2=デッキトップを場に出す」 2通り ログ: ゾーンが埋まっているため甲冑　ローメイルをデッキに戻す
+WX17-026-BURST	「選択1=場に出す」 5通り ログ: ライズの条件を満たすシグニがない（三日の天下　アケチ配置不可）
+WD19-001-E2	「選択1=これで取り除くのを終える」 2通り ログ: 取り除く【ウィルス】を選択（好きな数）
+WXEX1-55-E2	「選択1=対象選択して発動（《白》）」 5通り ログ: 任意コスト：対象シグニを選んで発動しますか？
+WXDi-P00-063-E2	「選択2=そのままにする」 5通り ログ: 対戦相手のデッキの一番上：小悪の象徴　コオニ
+WXDi-P08-008-E2	「選択1=入れ替えない」 5通り ログ: 任意アクションをスキップ
+WXK09-050-E2	「選択1=②対戦相手の効果によって手札に戻らない」 5通り ログ: 表記より高いパワーの＜電機＞シグニなし（能力付与なし）
+SPDi43-03-E2+1	「選択1=発動する（コスト: 《赤》）」 5通り ログ: エクス・スリーNEOをアップ
+SPDi43-17-E2	「選択2=発動する（コスト: 《白》）」 5通り ログ: 満月の巫女　タマヨリヒメをアップ
+WX22-Re20-E1	「選択1=選択肢3」 5通り ログ: ルリグトラッシュに条件を満たすカードなし
+WX26-P2-112-E1	「選択1=選択肢1」 3通り ログ: 空きシグニゾーンなし（弐ノ遊　シガボス配置不可）
+WXDi-P03-043-E3	「選択1=発動する」 5通り ログ: 任意効果：発動しますか？
+WXDi-P06-045-E1	「選択1=選択肢2」 5通り ログ: 配置できる空きシグニゾーンがない
+WXDi-P09-078-E1	「選択1=発動する（コスト: 《無》）」 5通り ログ: 対象なし
+SPDi43-18-E2	「選択2=発動する（コスト: 《赤》）」 5通り ログ: 満月の巫女　タマヨリヒメをアップ
+WX09-011-E1	「選択1=発動する（コスト: 《赤》）」 5通り ログ: 任意コスト：発動しますか？
+WX18-030-E2	「選択1=発動する（コスト: 《赤》＋《赤》＋《赤》）」 4通り ログ: 場に出さなかった
+WX20-036-CB-E2	「選択1=発動する（コスト: 《赤》＋《赤》）」 2通り ログ: 任意コスト：発動しますか？
+WXDi-P14-061-E1+1	「選択1=2を宣言」 5通り ログ: 対戦相手の手札にLv2のシグニなし
+WXK11-046-E2	「選択1=発動する（コスト: 《黒》＋《無》）」 5通り ログ: 爆砲　アヤボンをアップ
+WDK01-008-E1	「選択1=選択肢1」 5通り ログ: 乗機シグニなし（CENTER_LRIG_RIDES_ON_SIGNI）
+WDK07-Y15-E1	「選択1=発動する（コスト: 《白》＋《無》）」 5通り ログ: 任意コスト：発動しますか？
+SPDi43-19-E2	「選択2=発動する（コスト: 《緑》）」 5通り ログ: 満月の巫女　タマヨリヒメをアップ
+WX13-073-E1	「選択2=入れ替えない」 5通り ログ: 任意アクションをスキップ
+WX15-028-E1	「選択1=取り除かない」 2通り ログ: ウイルス取り除かない
+WX21-030-E2	「選択1=対戦相手の場の【ウィルス】1つを取り除く」 3通り ログ: ウイルスなし
+WXK11-019-E1+1	「選択1=発動する（コスト: 《無》＋《無》）」 5通り ログ: 羅祝石　ダイヤブライドをアップ
+WX08-035-E2	「選択1=発動する（コスト: 《赤》＋《赤》）」 2通り ログ: 弩砲　トーピードをアップ
+WX10-003-E1	「選択1=発動する（コスト: 《緑》＋《無》）」 5通り ログ: 任意コスト：発動しますか？
+WX26-P2-019-E2	「選択1=あなたのシグニとあなたのエナゾーンのシグニ」 5通り ログ: 入れ替え対象がないためスキップ
+
+== R5 条件に意味がない：成立でも不成立でも結果が同じ
+PR-387-E1	条件6 宝具　ミツルギを場に出す/デッキをシャッフル
+WX24-P2-010-E1	条件3 コードアート　Ｉ・Ｄ・Ｏ・Ｌは他のシグニ2体を場からトラッシュに置かなければアタックできない（ターン終了時まで）/小盾　ラウンドは他のシグニ2体を場からトラッシュに置かなければアタックできない（ターン終了時まで）
+WX26-CP1-013-E1	条件4 コードアート　Ａ・Ｄ・Ｂをバニッシュ
+SPDi43-08-E2	条件7 任意コスト：発動しますか？/コードアート　Ｉ・Ｄ・Ｏ・Ｌをバニッシュ
+WX01-036-E1	条件9 デッキを並べ替え
+WX07-030-E1	条件3 ランサー：幻獣　セイリュ/幻獣　ケットシーをバニッシュ
+WX11-011-E1	条件2 空きシグニゾーンなし（カード１枚配置不可）/デッキをシャッフル
+WX18-006-E1	条件8 自分のデッキトップ3枚をトラッシュへ：《甲冑　ローメイル》・《大剣　カリバン》・《篭手　トレット》/羅植　バロメットをトラッシュへ
+WX18-006-E1	条件11 自分のデッキトップ3枚をトラッシュへ：《甲冑　ローメイル》・《大剣　カリバン》・《篭手　トレット》/羅植　バロメットをトラッシュへ
+WX26-CP1-015-E1	条件4 コードアート　Ｓ・Ｔ・Ｇをデッキの一番下へ
+WXDi-D01-021-E1	条件2 幻獣　ケットシーを手札に加える
+WXDi-P15-071-E1	条件5 
+WD22-041-UG-E1	条件3 コードアンチ　パルベックを場に出す
+SP27-010-E1	条件9 コードアート　Ｓ・Ｔ・Ｇをバニッシュ
+WX07-032-E1	条件3 コードアート　Ｉ・Ｄ・Ｏ・Ｌをバニッシュ/コードアート　Ａ・Ｄ・Ｂをバニッシュ/大罪の所以　バアルを場に出す/トラッシュがないためライフクロスに加えられない
+WX24-P3-004-E1	条件3 リコレクト条件未達（アーツ0枚 / 必要4枚以上）
+WX24-P3-034-E1	条件4 コードアート　Ａ・Ｄ・Ｂをバニッシュ
+WX25-P2-002-E1	条件3 コードアート　Ｉ・Ｄ・Ｏ・Ｌ・コードアート　Ａ・Ｄ・Ｂ・探求の思想　ハニエルは能力を失う/リコレクト条件未達（アーツ0枚 / 必要4枚以上）
+WX26-CP1-017-E1	条件4 コードアート　Ａ・Ｄ・Ｂをエナゾーンに置く
+WXDi-D03-021-E1	条件2 コードアート　Ａ・Ｄ・Ｂをバニッシュ
+WX24-P4-068-E1	条件2 コードアート　Ａ・Ｄ・Ｂをバニッシュ
+WX26-CP1-075-E1	条件2 コードアート　Ａ・Ｄ・Ｂをバニッシュ
+WX24-D3-19-E1	条件2 コードアート　Ａ・Ｄ・Ｂをデッキの一番下へ
+WX26-P2-079-E1	条件8 エナゾーンのカードを選択しますか？/エナゾーンから選択（宇宙）/羅星　アルシャをエナからトラッシュへ/コードアート　Ｓ・Ｔ・Ｇをバニッシュ/相手のトラッシュへ：《幻水　ヒラメナ》
+WXDi-D02-29-E1	条件2 コードアンチ　パルベックを手札に加える
+WX01-057-E1	条件9 デッキを並べ替え
+WX11-044-E1	条件3 羅植　バロメットをトラッシュへ/サーバント　Ｑをトラッシュへ/極剣　ゴッドイーターをトラッシュへ
+WX20-003-E1	条件3 空きシグニゾーンなし（カード１枚配置不可）/デッキをシャッフル/満月の巫女　タマヨリヒメは能力を失う
+WX24-P2-002-E1	条件3 アタックできない：コードアート　Ｉ・Ｄ・Ｏ・Ｌ/満月の巫女　タマヨリヒメに「アタックできない」を付与
+WX24-P3-036-E1	条件8 「ゲット・バイブル」を打ち消した
+WX25-P2-004-E1	条件3 コードアート　Ｉ・Ｄ・Ｏ・Ｌ・小盾　ラウンド・探求の思想　ハニエルにAUTOを付与/リコレクト条件未達（アーツ0枚 / 必要4枚以上）
+WXDi-P06-084-E1	条件2 大罪の所以　バアルを手札に加える
+WD12-006-E1	条件3 空きシグニゾーンなし（幻獣　ケットシー配置不可）
+WX25-P1-078-E1	条件2 コードアート　Ｉ・Ｄ・Ｏ・Ｌをバニッシュ
+WX01-059-E1	条件9 デッキを並べ替え
+WX20-005-E1	条件3 
+WX24-P2-004-E1	条件3 コードアート　Ｉ・Ｄ・Ｏ・Ｌ/小盾　ラウンド
+WX25-P2-006-E1	条件3 このターン、あなたのライフクロスのクラッシュを置換（コストを支払う）/リコレクト条件未達（アーツ0枚 / 必要4枚以上）
+WX07-024-E1	条件3 コードアート　Ｉ・Ｄ・Ｏ・Ｌをトラッシュへ/カードを公開/羅星姫　ミルキィウェイを手札に加える/デッキをシャッフル
+WX12-032-E1	条件6 コードアート　Ｉ・Ｄ・Ｏ・Ｌをバニッシュ
+WX24-P2-006-E1	条件3 コードアート　Ｉ・Ｄ・Ｏ・Ｌをダウン/小盾　ラウンドをダウン
+WX24-D2-20-E1	条件2 コードアート　Ｉ・Ｄ・Ｏ・Ｌをバニッシュ
+WXK10-039-E1	条件3 羅原　ＣＨ４をトラッシュへ
+WD21-008-E1	条件3 2枚ドロー
+WX07-026-E1	条件3 ライフクロスを何枚クラッシュしますか？（0〜2枚）/ライフクロスを1枚クラッシュ
+WX15-005-E1	条件6 場に出さなかった/デッキをシャッフル
+WX15-005-E1	条件8 場に出さなかった/デッキをシャッフル
+WX21-071-E1	条件3 パワー-8000
+WX25-P1-110-E1	条件3 コードアンチ　パルベックを場に出す
+WX24-D2-25-E1	条件2 コードアート　Ａ・Ｄ・Ｂをバニッシュ
+SPDi43-05-E2+1	条件4 幻獣　ビグタットをトラッシュへ
+WX24-P2-008-E1	条件3 このターン、次の2回のダメージを無効
+WX25-P2-010-E1	条件3 パワー-5000/パワー-5000/リコレクト条件未達（アーツ0枚 / 必要4枚以上）
+WX26-CP1-011-E1	条件4 コードアート　Ｓ・Ｔ・Ｇをトラッシュへ
+WX26-P1-085-E1	条件2 コードアート　Ａ・Ｄ・Ｂをバニッシュ
+SPK01-07-E1	条件3 コードアート　Ｉ・Ｄ・Ｏ・Ｌをバニッシュ/2枚ドロー
+WX07-028-E1	条件3 カードを公開/羅原　Ｆを手札に加える/カードを公開/羅原　Ｈｅを手札に加える/カードを公開/羅原姫　Ｎｅを手札に加える/デッキをシャッフル
+WX25-P2-067-E1	条件6 任意コスト：支払いますか？/幻水　シャコタン
+WX24-D1-19-E1	条件2 コードアート　Ａ・Ｄ・Ｂ
+
+== R6 断れない：原文は「してもよい」なのに、しない道が無い
+PR-465-E1	選択なし
+WX04-015-E1	選択なし
+WX13-033-E1	選択なし
+WXDi-P03-063-E1	対象選択 候補2件[相S対象1, 相S丙]から1件: 相S対象1
+WXDi-P05-004-E1	選択なし
+WXDi-P13-008-E1	選択なし
+WXK08-063-E1	選択なし
+PR-Di013-E1	選択肢[アタック時にカードを1枚引く / アタック時に【エナチャージ1】をする / アタック時に対戦相手のシグニ1体をトラッシュに置く] → 「アタック時にカードを1枚引く」
+WX07-030-E1	対象選択 候補3件[自S甲, 自S対象1, 自S丙]から1件: 自S甲｜対象選択 候補1件[相S対象0]から1件: 相S対象0
+WX12-037-E2	選択なし
+WX25-P3-014-E1	選択なし
+WX26-P1-026-E1	選択なし
+WX26-P2-103-E1	選択なし
+WXDi-P08-072-E1	選択なし
+SPDi43-23-E1	選択なし
+WX24-P4-009-E1	選択なし
+WXDi-P03-080-E1	対象選択 候補3件[自S甲, 自S対象1, 自S対象2]から1件: 自S甲
+WXDi-P06-066-E1	選択なし
+WXK03-036-E1	選択なし
+WX07-032-E1	対象選択 候補3件[自S対象0, 自S乙, 自S丙]から1件: 自S対象0｜対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0｜対象選択 候補1件[自トラッシュ対象]から1件: 自トラッシュ対象
+WX16-042-E1	対象選択 候補7件[自手札対象, 自手札対象, 自手札1, 自手札2, 自手札3, 自手札4, 自手札5]から1件: 自手札対象｜選択肢[繰り返す（残り2回まで） / 繰り返さない] → 「繰り返す（残り2回まで）」｜対象選択 候補6件[自手札対象, 自手札1, 自手札2, 自手札3, 自手札4, 自手札5]から1件: 自手札対象｜選択肢[繰り返す（残り1回まで） / 繰り返さない] → 「繰り返す（残り1回まで）」｜対象選択 候補5件[自手札1, 自手札2, 自手札3, 自手札4, 自手札5]から1件: 自手札1
+WX24-P3-004-E1	選択なし
+WX26-CP1-101-E1	選択なし
+WX26-P2-049-E1	選択なし
+WXDi-P02-044-E1	選択肢[発動する（コスト: このシグニをエナゾーンからデッキの一番下へ）(不可) / スキップ] → 「スキップ」
+WXDi-P07-010-E2	対象選択 候補3件[相S甲, 相S乙, 相S丙]から1件: 相S甲
+WXK01-043-E2	選択なし
+WXK03-023-E1	対象選択 候補5件[自手札1, 自手札2, 自手札3, 自手札4, 自手札5]から1件: 自手札1
+WXK11-024-E2	選択肢[デッキに戻す / 戻さない] → 「デッキに戻す」
+WDK17-015-E1	選択なし
+SPK01-12-E1	選択なし
+WX06-033-E1	選択なし
+WX16-029-E1	選択なし
+WX18-065-E1	選択なし
+WX21-036-E1	選択なし
+WX24-P3-005-E1	選択なし
+WX25-P3-058-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WXDi-D09-H29-E1	対象選択 候補2件[相S対象1, 相S丙]から1件: 相S対象1
+WXDi-P05-086-E1	対象選択 候補1件[自トラッシュ対象]から1件: 自トラッシュ対象
+WXDi-P06-039-E1	選択なし
+WXDi-P11-083-E1	対象選択 候補3件[相S対象0, 相S対象1, 相S丙]から1件: 相S対象0
+WXK08-024-E2	選択肢[出弓　ボウ（シグニ） / 小盾　ラウンド（シグニ） / 探求の思想　ハニエル（シグニ） / 戻さない] → 「出弓　ボウ（シグニ）」
+WXK09-031-E2	選択なし
+WX04-102-E1	選択なし
+WX24-P4-040-E2	対象選択 候補5件[相手札1, 相手札2, 相手札3, 相手札4, 相手札5]から1件: 相手札1
+WXDi-D09-H11-E1	選択なし
+WX04-004-E2	選択なし
+WX04-103-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WX11-044-E1	対象選択 候補5件[相手札1, 相手札2, 相手札3, 相手札4, 相手札5]から3件: 相手札1, 相手札2, 相手札3
+WX13-025-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WX19-061-E1	選択なし
+WX24-P2-002-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WX24-P3-036-E1	選択肢[対戦相手のシグニ1体をダウンする / 対象スペルのコスト合計分《無》を支払い、その効果を打ち消す] → 「対戦相手のシグニ1体をダウンする」｜対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WX25-P2-004-E1	選択なし
+WXK05-064-E2	選択なし
+WXK10-063-E1	選択なし
+WD12-006-E1	対象選択 候補2件[自エナ対象, 自エナ緑]から1件: 自エナ対象
+WD22-007-G-E1	選択肢[発動する（コスト: 《黒》）(不可) / スキップ] → 「スキップ」
+WX24-P1-004-E1	対象選択 候補3件[相S対象0, 相S対象1, 相S丙]から1件: 相S対象0
+WXDi-D09-P25-E1	対象選択 候補3件[相S対象0, 相S対象1, 相S丙]から1件: 相S対象0
+WXDi-P10-047-E1	選択なし
+WXK11-042-E2	選択なし
+WD10-006-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+SP27-015-E1	対象選択 候補2件[自S乙, 自S丙]から1件: 自S乙
+WX10-028-E2	選択なし
+WX24-P3-066-E1	選択なし
+WX25-P2-006-E1	選択なし
+WXDi-P03-072-E1	対象選択 候補7件[自手札1, 自手札2, 自手札3, 自手札4, 自手札5, 自デッキ上1, 自デッキ上2]から1件: 自手札1
+WXDi-P12-034-E2	選択肢[デッキに加える（シャッフル） / 加えない] → 「デッキに加える（シャッフル）」
+WXDi-P15-049-E1	選択なし
+WXDi-P16-053-E1	選択なし
+WD12-009-E1	選択なし
+WX06-024-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WX15-067-E1	選択肢[トラッシュから黒のシグニ1枚を手札に加える / 対戦相手のシグニ1体をターン終了時まで－7000] → 「トラッシュから黒のシグニ1枚を手札に加える」｜対象選択 候補1件[自トラッシュ対象]から1件: 自トラッシュ対象
+WX16-002-E4b	選択なし
+WX16-048-E1	選択肢[取り除かない] → 「取り除かない」｜選択肢[選択肢1 / 選択肢2 / 選択肢3 / 選択肢4] → 「選択肢1」｜対象選択 候補3件[相S対象0, 相S対象1, 相S丙]から1件: 相S対象0
+WX17-055-E1	選択なし
+WX25-P2-007-E1	選択なし
+WXDi-P00-063-E2	選択肢[小悪の象徴　コオニをデッキの一番下に置く / そのままにする] → 「小悪の象徴　コオニをデッキの一番下に置く」
+WXDi-P06-006-E1	選択なし
+WXDi-P08-008-E2	選択肢[デッキの一番上とライフクロス1枚を入れ替える / 入れ替えない] → 「デッキの一番上とライフクロス1枚を入れ替える」
+WX12-032-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WX14-003-E3	選択肢[発動する(不可) / スキップ] → 「スキップ」
+WX16-003-E3	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WX17-028-E2	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WX26-P2-084-E1	対象選択 候補1件[自S対象1]から1件: 自S対象1
+WXDi-D08-012-E1	対象選択 候補3件[相S対象0, 相S対象1, 相S丙]から1件: 相S対象0
+WXDi-P12-079-E2	選択なし
+WXDi-P16-069-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0｜選択肢[発動する(不可) / スキップ] → 「スキップ」
+WX17-029-TRAP	選択なし
+WX21-071-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WX24-P3-069-E1	選択なし
+WX25-P1-110-E1	対象選択 候補1件[自トラッシュ対象]から1件: 自トラッシュ対象
+WXDi-P03-089-E1	対象選択 候補3件[相S対象0, 相S対象1, 相S丙]から1件: 相S対象0
+WX07-027-E2	対象選択 候補6件[自S源, 自S乙, 自S丙, 相S対象0, 相S乙, 相S丙]から1件: 自S源
+WX13-073-E1	選択肢[デッキの一番上とライフクロス1枚を入れ替える / 入れ替えない] → 「デッキの一番上とライフクロス1枚を入れ替える」
+WX17-044-TRAP	選択なし
+WX24-P2-008-E1	選択なし
+WX26-P2-015-E1	選択なし
+WXDi-P11-063-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0
+WXDi-P15-067-E1	選択なし
+WXDi-P15-095-E1	対象選択 候補3件[相S対象0, 相S乙, 相S丙]から1件: 相S対象0｜選択肢[発動する(不可) / スキップ] → 「スキップ」
+SP38-001-E1	対象選択 候補1件[《満月の巫女　タマヨリヒメ》]から1件: 《満月の巫女　タマヨリヒメ》
+WX12-035-E1	選択肢[発動する（コスト: 《緑》＋《緑》＋《白》＋自分のトラッシュから1枚を除外）(不可) / スキップ] → 「スキップ」
+WX24-P3-043-E1	選択なし
+WX24-P3-085-E1	選択なし
+WXDi-P04-002-E1	選択なし
+WXDi-P11-006-E1	選択なし
+WXDi-P12-068-E1	選択なし
+WXDi-P16-058-E3	選択なし
+WXK02-035-E1	選択なし
+
+== R7 条件が無い：原文に「〜場合」があるのに、条件の分かれ道が無い
+SP38-002-E1	「場合」1か所
+WX04-015-E1	「場合」1か所
+WX11-024-E1	「場合」1か所
+WX13-016-E1	「場合」1か所
+WX13-089-E1	「場合」1か所
+WX25-P3-096-BURST	「場合」1か所
+WX26-P2-102-BURST	「場合」1か所
+WXDi-P00-039-BURST	「場合」1か所
+WXDi-P05-004-E1	「場合」1か所
+WXDi-P06-064-E1	「場合」1か所
+WXDi-P08-071-BURST	「場合」1か所
+WXDi-P15-069-BURST	「場合」1か所
+WXK07-048-E1	「場合」1か所
+WXK08-063-E1	「場合」1か所
+WXK11-035-E2	「場合」1か所
+WX16-068-E1	「場合」1か所
+WX17-019-E1	「場合」1か所
+WX24-P2-082-BURST	「場合」1か所
+WX24-P4-050-E2	「場合」1か所
+WX26-P1-026-E1	「場合」1か所
+WX26-P1-102-BURST	「場合」1か所
+WX26-P2-061-E2	「場合」2か所
+WXDi-P15-041-E1	「場合」1か所
+WXDi-P15-041-E2	「場合」1か所
+WXDi-P15-041-E3	「場合」1か所
+WXDi-CP02-088-BURST	「場合」1か所
+WXDi-CP02-102-E2	「場合」1か所
+WX03-002-E1	「場合」1か所
+WX24-P4-009-E1	「場合」1か所
+WX25-P3-113-BURST	「場合」1か所
+WX26-CP1-044-E2	「場合」1か所
+WX26-P1-001-E1	「場合」1か所
+WX26-P1-103-BURST	「場合」1か所
+WXDi-P06-066-E1	「場合」1か所
+WXDi-P12-043-E1	「場合」1か所
+WXDi-CP02-061-E2	「場合」1か所
+WXK07-003-E1	「場合」1か所
+WDK06-R07-E1	「場合」1か所
+SP38-005-E1	「場合」1か所
+WX03-003-E1	「場合」1か所
+WX04-038-E1	「場合」2か所
+WX14-025-E1	「場合」1か所
+WXEX1-07-E1	「場合」1か所
+WX24-P4-080-BURST	「場合」1か所
+WX24-P4-105-E1	「場合」1か所
+WX25-P2-099-BURST	「場合」1か所
+WX26-P1-034-E1	「場合」1か所
+WX26-P2-003-E1	「場合」1か所
+WXDi-P05-071-BURST	「場合」1か所
+WXDi-P07-010-E2	「場合」1か所
+WXDi-P15-044-E1	「場合」1か所
+WXDi-CP02-062-E2	「場合」1か所
+WD07-012-E1	「場合」1か所
+WD17-006-E1	「場合」1か所
+WD18-009-E2	「場合」1か所
+WDK08-Y06-E1	「場合」1か所
+WX03-004-E1	「場合」1か所
+WX06-033-E1	「場合」1か所
+WX09-018-E3	「場合」1か所
+WX13-093-E1	「場合」1か所
+WX18-065-E1	「場合」1か所
+WX24-P2-043-E1	「場合」1か所
+WX25-P1-089-E1	「場合」1か所
+WX25-CP1-083-E1	「場合」1か所
+WX26-P1-049-E1	「場合」1か所
+WXDi-P08-030-E2	「場合」1か所
+WXDi-P09-008-E2	「場合」1か所
+WXK04-075-E1	「場合」1か所
+PR-Di017A-E1	「場合」1か所
+WDK08-L06-E1	「場合」1か所
+WX03-005-E1	「場合」1か所
+WX05-042-E1	「場合」1か所
+WX12-013-E1	「場合」2か所
+WX20-030-E1	「場合」1か所
+WX24-P2-072-E1	「場合」1か所
+WX24-P2-086-BURST	「場合」1か所
+WX25-P1-090-BURST	「場合」1か所
+WX25-CP1-070-E1	「場合」1か所
+WX26-CP1-061-SONG	「場合」1か所
+WX26-CP1-089-BURST	「場合」1か所
+WX24-D5-05-E1	「場合」1か所
+WXDi-P13-045-E2	「場合」1か所
+WXDi-P16-078-BURST	「場合」1か所
+WX01-027-E3	「場合」1か所
+WX04-004-E2	「場合」1か所
+WX11-072-E2	「場合」1か所
+WX24-P1-073-BURST	「場合」1か所
+WX25-P1-003-E1	「場合」1か所
+WX25-P2-060-E2	「場合」1か所
+WX26-CP1-090-BURST	「場合」1か所
+WX26-P2-066-E2	「場合」1か所
+WXDi-D07-007-E1	「場合」1か所
+WXDi-D07-007-E2	「場合」1か所
+WXDi-P03-020-E1	「場合」1か所
+WXDi-P09-074-BURST	「場合」1か所
+WXDi-P16-079-BURST	「場合」1か所
+WXK06-002-E1	「場合」1か所
+WXK06-048-E1	「場合」1か所
+PR-K065A-E2	「場合」1か所
+WX13-026-E1	「場合」1か所
+WX14-014-E1	「場合」1か所
+WX19-062-E1	「場合」1か所
+WX20-046-E3	「場合」1か所
+WXEX1-67-E2	「場合」1か所
+WX24-P4-014-E2	「場合」1か所
+WX24-P4-042-E1	「場合」1か所
+WX25-P1-106-BURST	「場合」1か所
+WX25-P2-089-E1	「場合」1か所
+WX25-P3-032-E2	「場合」1か所
+WX26-P2-109-BURST	「場合」1か所
+WXDi-P13-089-E2	「場合」1か所
+WXK06-003-E1	「場合」1か所
+WD23-006-E-E1	「場合」1か所
+WX24-P1-047-E2	「場合」1か所
+WX25-P3-004-E1	「場合」1か所
+WX25-P3-104-BURST	「場合」1か所
+WX25-CP1-073-BURST	「場合」1か所
+WX26-P2-096-BURST	「場合」1か所
+WXDi-D08-010-E1	「場合」1か所
+WXDi-P01-025-E1	「場合」1か所
+WXDi-P01-025-E2	「場合」1か所
+WXDi-P11-073-BURST	「場合」1か所
+WXDi-P12-077-BURST	「場合」1か所
+WXDi-P14-058-E2	「場合」1か所
+WXK01-034-E1	「場合」1か所
+WD08-001-E1	「場合」1か所
+WD16-010-E1	「場合」1か所
+WX03-014-E1	「場合」1か所
+WX09-037-E1	「場合」1か所
+WX09-Re06-E1	「場合」1か所
+WX16-002-E4b	「場合」1か所
+WX24-P1-076-BURST	「場合」1か所
+WX24-P3-081-BURST	「場合」1か所
+WX24-P4-002-E1	「場合」1か所
+WX25-P2-091-BURST	「場合」1か所
+WXDi-P10-065-BURST	「場合」1か所
+WXDi-P11-074-BURST	「場合」1か所
+WXDi-P12-035-E1	「場合」1か所
+WXDi-P13-077-BURST	「場合」1か所
+WXDi-P14-045-E2	「場合」1か所
+WD16-012-E3	「場合」1か所
+WX04-008-E1	「場合」1か所
+WX10-073-E1	「場合」1か所
+WX16-003-E2	「場合」1か所
+WX16-021-E1	「場合」1か所
+WX18-015-E1	「場合」1か所
+WX21-Re20-E1	「場合」1か所
+WX24-P1-049-E2	「場合」1か所
+WX24-P3-082-E1	「場合」1か所
+WX24-P4-087-E1	「場合」1か所
+WX25-P1-095-BURST	「場合」1か所
+WX25-CP1-089-E1	「場合」1か所
+WX26-P2-084-E1	「場合」1か所
+WXDi-P03-074-BURST	「場合」1か所
+WXDi-P10-009-E1	「場合」1か所
+WXDi-P10-009-E3	「場合」1か所
+WXDi-P12-079-BURST	「場合」1か所
+WXDi-P15-093-BURST	「場合」1か所
+WXDi-P16-083-E1	「場合」1か所
+WXDi-CP02-083-BURST	「場合」1か所
+WXK10-025-E2	「場合」1か所
+PR-460-E1	「場合」2か所
+WDK17-007-E1	「場合」1か所
+WX05-003-E3	「場合」1か所
+WX06-012-E1	「場合」1か所
+WX10-031-E1	「場合」1か所
+WX12-047-E2	「場合」1か所
+WX13-086-E1	「場合」1か所
+WX24-P1-008-E1	「場合」1か所
+WX24-P3-055-E2	「場合」1か所
+WX24-P4-060-E1	「場合」1か所
+WX26-P1-112-BURST	「場合」1か所
+WXDi-P00-022-E1	「場合」1か所
+WXDi-P07-030-E1	「場合」1か所
+WXDi-P07-030-E2	「場合」1か所
+WXDi-P07-030-E3	「場合」1か所
+WXDi-P07-062-E1	「場合」1か所
+WXDi-P11-004-E1	「場合」1か所
+WXK11-018-E2	「場合」1か所
+WD20-007-E1	「場合」1か所
+WDK03-009-E1	「場合」1か所
+SP36-001-E1	「場合」2か所
+WX10-018-E1	「場合」1か所
+WX12-048-E2	「場合」1か所
+WX24-P3-084-BURST	「場合」1か所
+WX25-P2-094-BURST	「場合」1か所
+WX25-CP1-077-BURST	「場合」1か所
+WX26-P1-099-BURST	「場合」1か所
+WX26-P2-100-BURST	「場合」1か所
+WXDi-P03-076-E1	「場合」1か所
+WXDi-P06-076-BURST	「場合」1か所
+WXDi-P09-034-E1	「場合」1か所
+WXDi-P10-068-BURST	「場合」1か所
+WXDi-P13-080-BURST	「場合」1か所
+WXDi-P14-062-BURST	「場合」1か所
+WXK10-027-BURST	「場合」1か所
+WX13-032-E2	「場合」1か所
+WX19-026-E1	「場合」1か所
+WX24-P1-010-E1	「場合」1か所
+WX24-P3-043-E1	「場合」1か所
+WX24-P4-006-E1	「場合」1か所
+WX24-P4-076-BURST	「場合」1か所
+WX25-P3-053-E1	「場合」1か所
+WX25-P3-053-E2	「場合」1か所
+WX25-P3-095-BURST	「場合」1か所
+WX26-CP1-097-BURST	「場合」1か所
+WXDi-P01-031-E2	「場合」1か所
+WXDi-P01-048-E1	「場合」1か所
+WXDi-P07-079-BURST	「場合」1か所
+WXDi-P11-036-E2	「場合」1か所
+WXK01-002-E2	「場合」1か所
+WXK03-003A-E2	「場合」1か所
+WXK11-006-E4	「場合」1か所
+
+== R8 選択肢の数が原文と違う
+WDK07-Y20-E1	原文 2つ・画面 3つ
+WX25-CP1-094-E1	原文 2つ・画面 22つ
+SP26-001-E1	原文 2つ・画面 3つ
+WX26-P1-089-E1	原文 2つ・画面 3つ
+WX26-P2-002-E1	原文 2つ・画面 6つ
+WX26-P2-031-E2	原文 2つ・画面 0つ
+SPK01-11-E1	原文 3つ・画面 2つ
+WXDi-P10-002-E1	原文 2つ・画面 0つ
+WD23-040-A-E1	原文 2つ・画面 3つ
+WX22-016-E1	原文 2つ・画面 0つ
+WXDi-D06-011-E1	原文 2つ・画面 0つ
+WXK04-003-DECORE	原文 3つ・画面 0つ
+WXDi-D05-011-E1	原文 2つ・画面 0つ
+WXDi-P11-002-E1	原文 3つ・画面 0つ
+WXK09-050-E2	原文 2つ・画面 1つ
+WX13-029-E1	原文 4つ・画面 3つ
+WXDi-P11-003-E1	原文 3つ・画面 0つ
+WX24-P2-094-E1	原文 2つ・画面 3つ
+WXDi-P04-002-E1	原文 3つ・画面 0つ
+
+== R9 しないを選んだのに盤面が動く
+WXDi-P06-011-E1	条件4=成立 → 選択2=しない ⇒ 相エナ白: 相エナ → 相トラッシュ
+WXK03-049-E1	探す1=選ばない ⇒ 自デッキの並びが変わった（残り13枚） / 自状態 deck_shuffled_count: なし → 1
+WXK02-070-E1	探す1=選ばない ⇒ 自デッキの並びが変わった（残り13枚） / 自状態 deck_shuffled_count: なし → 1
+WXK03-029-E1	条件3=成立にする → 選択2=スキップ ⇒ 自エナ用意102: 自エナ → 自ルリグトラッシュ
+WXDi-D07-013-E1	条件4=成立 → 選択2=しない ⇒ 相エナ白: 相エナ → 相トラッシュ
+
+== R10 どの盤面でも成立しない（または必ず成立する）条件
+WD06-008-E1	必ず成立 {"type":"LIFE_COUNT","owner":"self","operator":"gte","value":1} （1効果）
+PR-387-E1	成立しない {"type":"IS_BETTING"} （48効果）
+WD08-015-E1	成立しない {"type":"TRASHED_STORY_COUNT_GTE","story":"古代兵器","count":3} （2効果）
+WDK03-012-E1	必ず成立 {"type":"IS_SELF_IN_SIDE_ZONE","side":"left"} （1効果）
+WDK05-T20-E1	必ず成立 {"type":"IS_MY_TURN"} （290効果）
+WDK16-09-E1	成立しない {"type":"SUBSCRIBER_COUNT","operator":"gte","value":70} （3効果）
+WDK16-09-E1	成立しない {"type":"SUBSCRIBER_COUNT","operator":"gte","value":100} （9効果）
+SPDi43-07-E1	成立しない {"type":"LIFE_COUNT","owner":"opponent","operator":"eq","value":0} （4効果）
+SPDi43-07-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"まほまほ☆さんさんちくちく"}} （1効果）
+SPDi43-21-E2	成立しない {"type":"HAND_COUNT","owner":"opponent","operator":"eq","value":0} （10効果）
+SPDi43-21-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"VOGUE3-EXTREME　マドカ"}} （1効果）
+WX02-034-E1	必ず成立 {"type":"ENERGY_HAS_COLOR","owner":"self","colors":["赤","緑"]} （2効果）
+WX03-034-E1	成立しない {"type":"THIS_CARD_FROM_TRASH"} （8効果）
+WX04-094-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardClass":["空獣","地獣"]},"minCount":3} （1効果）
+WX05-020-BURST	成立しない {"type":"LIFE_COUNT","owner":"self","operator":"lte","value":2} （13効果）
+WX05-052-E1	必ず成立 {"type":"AND","conditions":[{"type":"LRIG_LEVEL","owner":"self","operator":"gte","value":4},{"type":"LRIG_COLOR","owner":"self","color":"白"}]} （1効果）
+WX07-072-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","crossState":true}} （9効果）
+WX14-006B-E1	成立しない {"type":"CHECK_ZONE_COUNT","owner":"opponent","operator":"gte","value":1,"filter":{"cardType":"スペル"}} （3効果）
+WX14-022-E1	成立しない {"type":"HAND_COUNT","owner":"self","operator":"eq","value":0} （24効果）
+WX14-022-E1	成立しない {"type":"ENERGY_COUNT","owner":"self","operator":"eq","value":0} （5効果）
+WX14-064-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"アン"} （1効果）
+WX14-078-E1	成立しない {"type":"LRIG_COLOR","owner":"self","color":"黒"} （7効果）
+WX20-053-E2	必ず成立 {"type":"HAND_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","cardName":"クイン"},"operator":"gte","value":1} （1効果）
+WX20-053-E2	必ず成立 {"type":"DECK_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","cardName":"クイン"},"operator":"gte","value":1} （1効果）
+WX20-081-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardName":"アラクネ・パイダ"}} （1効果）
+WX21-032-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"天使","colorNotMatchesSource":true},"excludeSelf":true,"minCount":1} （3効果）
+WX21-060-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"天使"},"minCount":2,"distinctColors":true} （7効果）
+WX24-P1-011-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"アーム"}} （4効果）
+WX24-P1-053-E1	成立しない {"type":"TURN_HAND_DISCARD_GTE","value":1} （6効果）
+WX24-P1-081-E1	成立しない {"type":"SELF_POWER_GTE","value":10000} （13効果）
+WX24-P1-081-E1	成立しない {"type":"SELF_POWER_GTE","value":5000} （7効果）
+WX24-P2-053-E1	成立しない {"type":"SPELL_USED_THIS_TURN","owner":"self"} （12効果）
+WX24-P2-081-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"植物"},"excludeSelf":true} （2効果）
+WX25-P2-054-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ララ・ルー”Third”"}} （1効果）
+WX25-P2-054-E1	成立しない {"type":"THIS_CARD_IS_AWAKENED"} （11効果）
+WX25-P2-054-E2	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"電機"},"excludeSelf":true},{"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":2}]} （1効果）
+WX25-P2-068-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"レゾナ"}} （3効果）
+WX25-P2-082-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"電機","color":"黒"},"verbJa":"捨てた"} （1効果）
+WX25-P3-054-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"解明の巫女　ユキ"}} （1効果）
+WX25-CP1-020-E2	成立しない {"type":"COST_TRASHED_MATCHES","filter":{},"minCount":3} （1効果）
+WX25-CP1-020-E2	成立しない {"type":"COST_TRASHED_MATCHES","filter":{},"minCount":7} （1効果）
+WX25-CP1-079-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"ブルアカ"},"excludeSelf":true} （11効果）
+WX26-CP1-013-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"赤","story":"プリオケ"}} （1効果）
+WX26-CP1-056-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"プリオケ"},"excludeSelf":true} （10効果）
+WX26-P1-059-E1	成立しない {"type":"HAND_COUNT","owner":"self","operator":"lte","value":3} （4効果）
+WX26-P1-101-E1	成立しない {"type":"THIS_CARD_IS_ACCED"} （7効果）
+WX26-P2-088-E1	成立しない {"type":"POWER_MULTIPLE_OF","of":"field_sum","owner":"self","filter":{"cardType":"シグニ","story":"英知"},"multiple":5000} （1効果）
+WXDi-D07-017-E1	成立しない {"type":"AND","conditions":[{"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":2},{"type":"TURN_HAND_DISCARD_GTE","owner":"self","value":1}]} （1効果）
+WXDi-D09-H21-E1	必ず成立 {"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":4} （4効果）
+WXDi-P02-005-E1	成立しない {"type":"HAND_TRASHED_BY_OPP","owner":"self","operator":"gte","value":1} （3効果）
+WXDi-P02-005-E1	成立しない {"type":"ENERGY_TRASHED_BY_OPP","owner":"self","operator":"gte","value":1} （2効果）
+WXDi-P03-012-E2	必ず成立 {"type":"TURN_OWNER","owner":"opponent"} （15効果）
+WXDi-P03-063-E1	成立しない {"type":"PRE_USE_COST_PAID"} （17効果）
+WXDi-P05-052-E1+1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"大装　ゲイヴォルグ"}} （1効果）
+WXDi-P10-055-E1	成立しない {"type":"FIELD_LEVEL_SUM","owner":"self","target":"signi","metric":"power","operator":"gte","value":20000,"filter":{"story":"天使"}} （1効果）
+WXDi-P12-055-E1	必ず成立 {"type":"THIS_CARD_IS_UP"} （14効果）
+WXDi-P13-054-E1	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ"}} （5効果）
+WXDi-P13-068-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","isDisona":true},"minCount":3} （4効果）
+WXDi-P16-059-E2	成立しない {"type":"FIELD_HAS_GATE","owner":"self"} （7効果）
+WXK01-040-E1	成立しない {"type":"AND","conditions":[{"type":"HAND_COUNT","owner":"self","operator":"eq","value":0},{"type":"TURN_OWNER","owner":"self"}]} （1効果）
+WXK01-040-BURST	成立しない {"type":"LIFE_COUNT","owner":"self","operator":"lte","value":4} （23効果）
+WXK02-036-E1	成立しない {"type":"CARDS_DRAWN_BY_EFFECT","owner":"self","operator":"gte","value":3} （2効果）
+WXK02-065-E1	成立しない {"type":"SIGNI_RETURNED_TO_HAND_THIS_TURN","owner":"any","minCount":2} （2効果）
+WXK02-086-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ","isFrozen":true}} （4効果）
+WXK03-048-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"遊具"},"minCount":2,"verbJa":"手札に戻った"} （1効果）
+WXK04-025-CB-E2	成立しない {"type":"COST_TRASHED_MATCHES","filter":{},"minCount":1} （2効果）
+WXK04-025-CB-E2	成立しない {"type":"COST_TRASHED_MATCHES","filter":{},"minCount":5} （2効果）
+WXK04-025-CB-E2	成立しない {"type":"COST_TRASHED_MATCHES","filter":{},"minCount":9} （1効果）
+WXK06-056-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"英知"},"minCount":3} （1効果）
+WXK07-001-E1+1	必ず成立 {"type":"LRIG_LEVEL","owner":"opponent","operator":"gte","value":4} （3効果）
+WXK08-002-E1	成立しない {"type":"LRIG_COLOR","owner":"self","color":"赤"} （2効果）
+WXK10-043-E1	必ず成立 {"type":"HAND_COUNT","owner":"self","operator":"gte","value":1} （2効果）
+WXK10-043-E1	必ず成立 {"type":"HAND_COUNT","owner":"opponent","operator":"gte","value":1} （2効果）
+WXK10-085-E1	成立しない {"type":"LAST_PROCESSED_LEVEL_SUM","value":4,"operator":"eq","source":"stored_targets"} （1効果）
+WXK10-085-E1	成立しない {"type":"LAST_PROCESSED_LEVEL_SUM","value":6,"operator":"eq","source":"stored_targets"} （1効果）
+WXK11-063-E2	必ず成立 {"type":"ENERGY_COUNT_FILTER","owner":"self","filter":{},"distinctColor":true,"operator":"gte","value":3} （2効果）
+WD22-037-UG-E1	成立しない {"type":"THIS_CARD_PLACED_BY_CLASS","sourceCardTypes":["シグニ"]} （2効果）
+WD22-037-UG-E2	成立しない {"type":"THIS_CARD_PLACED_BY_CLASS","sourceCardTypes":["ルリグ","アーツ"]} （1効果）
+WD22-037-UG-E3	成立しない {"type":"THIS_CARD_PLACED_BY_CLASS","sourceCardTypes":["スペル"]} （1効果）
+WDK06-R01-E3	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"メル＝マドラー"}} （1効果）
+WDK08-Y01-E1	必ず成立 {"type":"AND","conditions":[{"type":"LAST_PROCESSED_COUNT_GTE","value":4,"verbJa":"公開した"},{"type":"TRASHED_DISTINCT_LEVELS_GTE","count":4,"allSigniDistinct":true}]} （1効果）
+WDK10-017-E1	成立しない {"type":"TRASHED_STORY_COUNT_GTE","story":"龍獣","count":3} （2効果）
+WDK16-10-E1	必ず成立 {"type":"LRIG_LEVEL_EQ_OPP"} （4効果）
+SPDi43-08-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"エクス・スリーNEO"}} （1効果）
+SPDi43-22-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"VOGUE3-EXTREME　サンガ"}} （1効果）
+WX01-036-E1	成立しない {"type":"AND","conditions":[{"type":"DECK_TOP_MATCHES","owner":"self","filter":{"cardType":"シグニ","level":{"max":2}}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ"},"excludeSelf":true,"negate":true}]} （2効果）
+WX05-037-E1	成立しない {"type":"ALL_FIELD_SIGNI_MATCH","owner":"opponent","filter":{"cardType":"シグニ","isFrozen":true}} （1効果）
+WX07-030-BURST	成立しない {"type":"LIFE_COUNT","owner":"self","operator":"lte","value":3} （1効果）
+WX09-029-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"電機"},"minCount":3} （1効果）
+WX09-057-E1	成立しない {"type":"FIELD_SIGNI_SHARE_CLASS","owner":"self","color":"黒","count":3} （1効果）
+WX11-011-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"イオナ"} （1効果）
+WX12-009-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"リメンバ"} （3効果）
+WX12-051-E1	成立しない {"type":"ENERGY_COUNT","owner":"self","operator":"lte","value":3} （3効果）
+WX13-048-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"nameEqDeclaredName":true}} （1効果）
+WX13-062-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardName":"弓"},"minCount":3} （1効果）
+WX15-045-E1	成立しない {"type":"HAND_COUNT","owner":"opponent","operator":"lte","value":2} （5効果）
+WX18-006-E1	必ず成立 {"type":"LAST_PROCESSED_LEVEL_SUM","operator":"gte","value":7} （1効果）
+WX18-006-E1	成立しない {"type":"LAST_PROCESSED_LEVEL_SUM","operator":"gte","value":12} （1効果）
+WX20-026-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"凶蟲"},"excludeSelf":true} （6効果）
+WX20-040-E2	成立しない {"type":"HAS_TRAP_IN_FIELD","owner":"self","minCount":3} （1効果）
+WXEX1-47-E1	成立しない {"type":"TRASHED_STORY_COUNT_GTE","story":"古代兵器","count":5} （1効果）
+WX24-P1-012-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"宝石"}} （1効果）
+WX24-P2-014-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"悪魔"}} （2効果）
+WX24-P2-014-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"天使"}} （3効果）
+WX24-P2-014-E2	必ず成立 {"type":"LRIG_LEVEL","owner":"opponent","operator":"gte","value":3} （9効果）
+WX24-P2-054-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"参式　一衣"}} （1効果）
+WX24-P3-073-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"水獣"},"excludeSelf":true} （1効果）
+WX25-P1-058-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"紡ぎし冒険の扉　アト＝トレ"}} （1効果）
+WX25-P2-083-E1	成立しない {"type":"THIS_CARD_PLACED_BY_CLASS"} （5効果）
+WX25-P2-112-E1	必ず成立 {"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":2} （12効果）
+WX25-P3-014-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"迷宮"}} （1効果）
+WX25-P3-069-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"迷宮"},"excludeSelf":true} （2効果）
+WX25-P3-069-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"noAbilities":true}} （5効果）
+WX25-P3-112-E1	成立しない {"type":"ARTS_USED_THIS_TURN","owner":"self"} （11効果）
+WX25-CP1-024-E1	必ず成立 {"type":"DECK_COUNT","owner":"opponent","operator":"gte","value":7} （1効果）
+WX25-CP1-066-E1	必ず成立 {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"雷ちゃん"},"negate":true} （1効果）
+WX26-CP1-057-E2	成立しない {"type":"THIS_CARD_PLACED_BY_CLASS","cardClass":"プリオケ"} （5効果）
+WX26-CP1-071-E1	成立しない {"type":"HAND_COUNT","owner":"self","operator":"lte","value":2} （4効果）
+WX26-P1-046-E1	必ず成立 {"type":"NO_COIN_GAINED_THIS_GAME","owner":"self"} （2効果）
+WX26-P2-027-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"英知"}} （2効果）
+WX26-P2-027-E2+1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","levelEqTrigger":true},"minCount":1} （1効果）
+WXDi-D05-017-E1	成立しない {"type":"FRONT_SIGNI","filter":{"isFrozen":true}} （1効果）
+WXDi-D06-021-E1	成立しない {"type":"LRIG_TEAM_COUNT","owner":"self","team":"DIAGRAM","operator":"gte","value":3} （1効果）
+WXDi-P00-040-E2	成立しない {"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardType":"シグニ"},"minCount":7,"distinctClasses":true} （1効果）
+WXDi-P00-069-E1	成立しない {"type":"FIELD_SIGNI_POWER_COUNT","owner":"self","minPower":10000,"operator":"gte","value":1} （2効果）
+WXDi-P01-004-E1	成立しない {"type":"LIFE_COUNT","owner":"self","operator":"eq","value":0} （14効果）
+WXDi-P01-034-E2	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"level":1,"cardType":"シグニ"},"minCount":2} （1効果）
+WXDi-P02-042-E1	成立しない {"type":"TURN_HAND_DISCARD_GTE","owner":"opponent","value":2} （1効果）
+WXDi-P02-071-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ","isFrozen":true},"minCount":3} （2効果）
+WXDi-P03-065-E1	成立しない {"type":"SELF_DECK_TO_TRASH_THIS_TURN","owner":"self","minCount":3} （1効果）
+WXDi-P04-034-E1	成立しない {"type":"AND","conditions":[{"type":"FIELD_ATTACHED_COUNT","owner":"self","include":"soul","operator":"gte","value":1},{"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":2}]} （1効果）
+WXDi-P05-053-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"天使"},"minCount":3} （6効果）
+WXDi-P05-053-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"天使"},"minCount":2} （1効果）
+WXDi-P06-050-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コードハート　リメンバ//メモリア"}} （1効果）
+WXDi-P06-079-E1	成立しない {"type":"TRASH_COUNT","owner":"self","operator":"gte","value":15} （5効果）
+WXDi-P07-008-E2	成立しない {"type":"FIELD_LEVEL_SUM","owner":"self","target":"lrig","lrigRole":"assist","operator":"gte","value":4} （1効果）
+WXDi-P08-043-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"青"},"minCount":3} （1効果）
+WXDi-P09-038-E2	成立しない {"type":"SPELL_USED_THIS_TURN","owner":"self","exactCount":3} （1効果）
+WXDi-P10-071-E1	成立しない {"type":"TRASHED_STORY_COUNT_GTE","story":"プリパラ","count":1} （1効果）
+WXDi-P11-038-E1	必ず成立 {"type":"TURN_OWNER","owner":"self"} （28効果）
+WXDi-P12-010-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","isDisona":true},"minCount":2} （4効果）
+WXDi-P13-055-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ナナシ　其ノ参ノ禍"}} （1効果）
+WXDi-P13-069-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","isDisona":true},"excludeSelf":true} （2効果）
+WXDi-P14-065-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardName":"コードオーダー　メル//フェゾーネ"}} （1効果）
+WXDi-P15-070-E1	成立しない {"type":"COINS_PAID_THIS_TURN","owner":"self","operator":"gte","value":2} （3効果）
+WXDi-P16-046-E2	成立しない {"type":"LIFE_COMPARE_OPP","operator":"lt","value":0} （1効果）
+WXDi-CP01-039-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"バーチャル"},"excludeSelf":true} （3効果）
+WXDi-CP02-060-E2	成立しない {"type":"TRASHED_DISTINCT_LEVELS_GTE","count":1,"allSameLevel":true} （1効果）
+WXK03-021-E1	成立しない {"type":"TURN_HAND_DISCARD_GTE","value":3} （1効果）
+WXK04-026-E1	成立しない {"type":"ENERGY_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","story":"植物"},"distinctName":true,"operator":"gte","value":5} （2効果）
+WXK05-031-E1	成立しない {"type":"THIS_CARD_FROM_DECK"} （4効果）
+WXK05-073-E1	成立しない {"type":"SELF_POWER_GTE","value":7000} （2効果）
+WXK06-074-E1	成立しない {"type":"OPP_CARDS_MOVED_TO_DECK_THIS_TURN","operator":"gte","value":1} （4効果）
+WXK07-035-E1	必ず成立 {"type":"FIELD_COUNT","owner":"opponent","operator":"gte","value":3} （4効果）
+WXK08-003-E1	成立しない {"type":"OR","conditions":[{"type":"ARTS_USED_THIS_TURN","owner":"opponent"},{"type":"SPELL_USED_THIS_TURN","owner":"opponent"}]} （2効果）
+WXK09-028-E2	成立しない {"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardType":"シグニ","story":"天使"},"minCount":15} （4効果）
+WXK09-070-E1	成立しない {"type":"HAND_COUNT","owner":"self","operator":"lte","value":1} （7効果）
+WD12-018-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"レゾナ"}} （6効果）
+WDK09-001-E2	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"hasLifeBurst":false}} （1効果）
+WDK13-008-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"キー"}} （5効果）
+WDK16-01H-E1	成立しない {"type":"SIGNI_BANISHED_THIS_TURN","owner":"opponent"} （2効果）
+WDK16-01H-E3	成立しない {"type":"SUBSCRIBER_COUNT","operator":"gte","value":80} （3効果）
+SPDi43-09-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"デウス・スリーNEO"}} （1効果）
+WX04-037-BURST	必ず成立 {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"毒牙"}} （1効果）
+WX05-022-E2	成立しない {"type":"ACTIVATED_DISCARD_COUNT_GTE","value":2} （2効果）
+WX05-038-E1	必ず成立 {"type":"HAND_COUNT","owner":"self","operator":"gte","value":4} （6効果）
+WX11-012-E1	必ず成立 {"type":"LRIG_STORY","owner":"self","story":"タマ"} （1効果）
+WX11-026-E2	成立しない {"type":"LIFE_COUNT","owner":"self","operator":"lte","value":1} （2効果）
+WX13-035-E2	成立しない {"type":"DURING_PHASE","phases":["ATTACK_ARTS","ATTACK_ARTS_OP","ATTACK_SIGNI","ATTACK_LRIG"]} （1効果）
+WX16-027-E2	必ず成立 {"type":"THIS_CARD_HAS_UNDER","minCount":1} （1効果）
+WX18-035-E3	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"空獣"},"minCount":3} （1効果）
+WX18-063-E1	成立しない {"type":"LIFE_CRASHED_THIS_TURN","owner":"self","operator":"gte","value":1} （2効果）
+WX22-006-E1+2	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ"},"operator":"eq","value":7,"shareClass":true,"verbJa":"デッキに加えた"} （1効果）
+WXEX1-06-E2	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardName":"フレイスロ"},"minCount":3} （1効果）
+WXEX1-48-E2	成立しない {"type":"FIELD_COUNT","owner":"self","operator":"eq","value":1,"filter":{"cardType":"シグニ","isDown":true}} （1効果）
+WX24-P3-046-E2	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"白"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"黒"}}]} （1効果）
+WX24-P4-065-E1	成立しない {"type":"TURN_HAND_DISCARD_GTE","value":2} （5効果）
+WX25-P1-115-E1	必ず成立 {"type":"DECK_TOP_SHARES_COLOR_WITH_LRIG","owner":"self"} （2効果）
+WX25-P2-056-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ソウイ＝スリー"}} （1効果）
+WX25-P2-056-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"武勇"},"excludeSelf":true} （4効果）
+WX25-P3-015-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_TRASH_COUNT","filter":{"cardType":["ルリグ","アシストルリグ"],"story":"タマ"},"operator":"gte","value":1},{"type":"LRIG_TRASH_COUNT","filter":{"cardType":["ルリグ","アシストルリグ"],"story":"イオナ"},"operator":"gte","value":1}]} （1効果）
+WX25-P3-056-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"天使"},"excludeSelf":true} （1効果）
+WX25-P3-056-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"天弓へ一歩　ヒラナ"}} （1効果）
+WX25-CP1-025-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"color":"白","cardClass":"ブルアカ"},"minCount":1} （1効果）
+WX26-CP1-015-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"青","story":"プリオケ"}} （1効果）
+WX26-CP1-058-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"story":"プリオケ"},"operator":"gte","value":3} （1効果）
+WX26-P1-061-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"メル＝エンゼルキス"}} （1効果）
+WX26-P1-089-E1	成立しない {"type":"SAME_ZONE_HAS_MAGIC_BOX"} （4効果）
+WX26-P2-062-E1	成立しない {"type":"AND","conditions":[{"type":"SELF_POWER_GTE","value":20000,"operator":"lte"},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ママ❤︎３　MODE抱擁"}}]} （1効果）
+WX26-P2-076-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"宇宙"},"excludeSelf":true} （1効果）
+WXDi-D01-021-E1	成立しない {"type":"LRIG_TEAM_COUNT","owner":"self","team":"アンシエント・サプライズ","operator":"gte","value":3} （1効果）
+WXDi-D02-23-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コード２４３４　森中花咲"}} （1効果）
+WXDi-D02-23-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"バーチャル"},"minCount":3} （3効果）
+WXDi-D05-021-E1	成立しない {"type":"LRIG_TEAM_COUNT","owner":"self","team":"うちゅうのはじまり","operator":"gte","value":3} （1効果）
+WXDi-P08-001-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":["ルリグ","アシストルリグ"],"color":"緑"}} （3効果）
+WXDi-P08-001-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":["ルリグ","アシストルリグ"],"color":"黒"}} （3効果）
+WXDi-P09-039-E1	成立しない {"type":"COINS_PAID_THIS_TURN","owner":"self","operator":"gte","value":1} （5効果）
+WXDi-P09-055-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardNames":["コードハート　LION//メモリア","幻獣　LOVIT//メモリア","爆砲　WOLF//メモリア"]}} （1効果）
+WXDi-P10-001-E1	必ず成立 {"type":"LRIG_LEVEL","owner":"self","operator":"gte","value":3} （3効果）
+WXDi-P13-070-E2	成立しない {"type":"CARDS_DRAWN_BY_EFFECT","owner":"self","operator":"gte","value":2} （3効果）
+WXDi-P14-052-E1	成立しない {"type":"ATTACK_ORDINAL_THIS_TURN","owner":"self","operator":"eq","value":3} （3効果）
+WXDi-P14-066-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","level":3,"isAwakened":true}} （3効果）
+WXDi-P16-001A-E1	必ず成立 {"type":"CENTER_LRIG_NOT_GROWN_THIS_TURN","owner":"self"} （2効果）
+WXDi-P16-089-E1	成立しない {"type":"THIS_CARD_HAS_SOUL"} （1効果）
+WXDi-CP01-026-E1	必ず成立 {"type":"LIFE_COMPARE_OPP","operator":"lte"} （1効果）
+WXK01-005-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","color":"黒"},"operator":"gte","value":1,"verbJa":"手札に加えた"} （1効果）
+WXK01-042-E1	成立しない {"type":"ARTS_USED_THIS_TURN","owner":"self","exactCount":2} （1効果）
+WXK01-072-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","isDrive":true}} （2効果）
+WXK02-052-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"isFrozen":true}} （2効果）
+WXK04-027-E2	必ず成立 {"type":"ENERGY_COUNT_FILTER","owner":"self","filter":{},"distinctColor":true,"operator":"gte","value":2} （1効果）
+WXK04-027-E2	必ず成立 {"type":"ENERGY_COUNT_FILTER","owner":"self","filter":{},"distinctColor":true,"operator":"gte","value":4} （1効果）
+WXK06-030-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"龍獣"},"minCount":8} （1効果）
+WXK07-036-E1	成立しない {"type":"LIFE_COMPARE_OPP","operator":"gt","value":0} （1効果）
+WXK09-057-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","isPuppet":true}} （2効果）
+WXK10-003-E1	成立しない {"type":"LIFE_COMPARE_OPP","operator":"lte","value":-2} （1効果）
+WXK11-051-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ"},"minCount":2,"distinctColors":true,"excludeSelf":true} （3効果）
+WXK03-TK-01B-E1	成立しない {"type":"OR","conditions":[{"type":"LRIG_STORY","owner":"self","story":"リル"},{"type":"LRIG_STORY","owner":"self","story":"メル"}]} （2効果）
+PR-470A-E2	成立しない {"type":"SELF_POWER_GTE","value":25000} （1効果）
+WD21-020-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"level":1,"cardType":"シグニ"},"minCount":1} （2効果）
+WD21-020-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"level":3}} （1効果）
+WDK11-001-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ＧＦ　ノーマン＆レイ"}} （1効果）
+WDK14-009-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"タウィル"} （1効果）
+WDK17-014-E1	成立しない {"type":"COST_TRASHED_PUPPET"} （1効果）
+SP27-010-E1	成立しない {"type":"SPELL_USED_THIS_TURN","owner":"opponent"} （2効果）
+SPDi43-10-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"マキナ・スリーNEO"}} （1効果）
+WX02-037-BURST	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"水獣"}} （2効果）
+WX05-023-E3	必ず成立 {"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardType":"シグニ","excludeCardName":"羅原　Ｕ","story":"原子"},"minCount":3} （1効果）
+WX05-081-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_LEVEL","owner":"self","operator":"gte","value":4},{"type":"LRIG_COLOR","owner":"self","color":"黒"}]} （1効果）
+WX06-018-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"ウェポン"},"operator":"eq","value":1,"verbJa":"トラッシュに置かれた"} （1効果）
+WX06-018-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"ウェポン"},"operator":"eq","value":3,"verbJa":"トラッシュに置かれた"} （1効果）
+WX09-031-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"植物"},"minCount":3} （2効果）
+WX09-045-E1	成立しない {"type":"FIELD_SIGNI_SHARE_CLASS","owner":"self","color":"赤","count":3} （1効果）
+WX10-037-E3	成立しない {"type":"ACTIVATED_DISCARD_COUNT_GTE","value":4} （1効果）
+WX12-039-BURST	成立しない {"type":"LRIG_STORY","owner":"self","story":"アルフォウ"} （1効果）
+WX12-Re10-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"story":"天使","cardType":"シグニ"},"minCount":3} （1効果）
+WX14-010-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"赤"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"緑"}}]} （1効果）
+WX14-025-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardName":"フレイスロ"},"minCount":3} （1効果）
+WX14-039-E1	成立しない {"type":"TRASH_HAS_CARD","owner":"opponent","filter":{"cardType":"スペル"}} （1効果）
+WX15-033-E2	成立しない {"type":"LIFE_COMPARE_OPP","operator":"lt"} （5効果）
+WX18-036-E1	成立しない {"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardType":"シグニ","story":"悪魔"},"minCount":13} （1効果）
+WX20-028-E2	成立しない {"type":"THIS_CARD_IS_ACCED","minCount":3} （1効果）
+WX20-042-CB-BURST	必ず成立 {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"原子"}} （2効果）
+WX20-070-E1	成立しない {"type":"ENERGY_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","story":"植物"},"operator":"gte","value":7} （1効果）
+WX20-070-E1	成立しない {"type":"ENERGY_HAS_CARD","owner":"self","filter":{"cardType":"シグニ","story":"植物"},"minCount":7} （1効果）
+WX22-Re03-E1	必ず成立 {"type":"LAST_PROCESSED_COUNT_GTE","value":2,"arrivedOnly":true} （1効果）
+WX24-P1-042-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"閃花繚乱　花代・参"}} （1効果）
+WX24-P2-022-E2	成立しない {"type":"HAND_DIFF","operator":"lt","value":0} （3効果）
+WX24-P2-070-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"龍獣"},"excludeSelf":true} （3効果）
+WX24-P3-047-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"占星術の巫女　リメンバ・ドウン"}} （1効果）
+WX24-P3-075-E1	成立しない {"type":"TRASHED_STORY_COUNT_GTE","story":"悪魔","count":3} （2効果）
+WX25-P1-060-E2	成立しない {"type":"ENERGY_COUNT","owner":"self","operator":"lte","value":2} （2効果）
+WX25-P3-071-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"微菌"},"excludeSelf":true} （5効果）
+WX25-P3-116-E1	成立しない {"type":"ARTS_USED_THIS_TURN","owner":"self","color":"黒"} （1効果）
+WX24-D3-11-E1	成立しない {"type":"ARTS_USED_THIS_TURN","owner":"self","color":"青"} （1効果）
+WX26-P1-104-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"乗機"},"excludeSelf":true} （4効果）
+WX26-P2-035-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"赤","story":"天使"}} （2効果）
+WX26-P2-035-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"青","story":"天使"}} （2効果）
+WX26-P2-035-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"緑","story":"天使"}} （2効果）
+WX26-P2-063-E1	成立しない {"type":"COST_ENERGY_TRASHED_COLOR_COUNT","operator":"gte","value":3} （1効果）
+WX26-P2-063-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ"},"minCount":3,"distinctColors":true} （6効果）
+WXDi-D01-004-E2	成立しない {"type":"AND","conditions":[{"type":"LAST_PROCESSED_MATCHES","filter":{},"operator":"eq","value":2,"verbJa":"エナゾーンに置かれた"},{"type":"LAST_PROCESSED_MATCHES","filter":{},"shareClass":true,"operator":"lt","value":2,"verbJa":"エナゾーンに置かれた"}]} （1効果）
+WXDi-D03-017-E1	成立しない {"type":"DECK_TOP_MATCHES","owner":"self","filter":{"cardType":"シグニ","level":3}} （2効果）
+WXDi-D04-021-E1	成立しない {"type":"LRIG_TEAM_COUNT","owner":"self","team":"CardJockey","operator":"gte","value":3} （1効果）
+WXDi-P00-042-E2	成立しない {"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardType":"シグニ","story":"バーチャル"},"minCount":20} （1効果）
+WXDi-P08-002-E1	必ず成立 {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":["ルリグ","アシストルリグ"],"color":"白"}} （3効果）
+WXDi-P10-073-E1	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","levelParity":"even"}} （5効果）
+WXDi-P11-082-E2	必ず成立 {"type":"LAST_PROCESSED_COUNT_GTE","value":6} （1効果）
+WXDi-P14-053-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardName":"幻怪姫　ドーナ//フェゾーネ"}} （1効果）
+WXDi-P15-072-E1	成立しない {"type":"COINS_PAID_THIS_TURN","owner":"self","operator":"gte","value":3} （4効果）
+WXDi-P16-002-E1	必ず成立 {"type":"LRIG_LEVEL","owner":"self","operator":"gte","value":2} （1効果）
+WXK02-039-E1	成立しない {"type":"LAST_PROCESSED_COUNT_GTE","value":15} （1効果）
+WXK03-023-E1	成立しない {"type":"PRE_USE_COST_PAID","minCount":2} （1効果）
+WXK03-023-E1	成立しない {"type":"PRE_USE_COST_PAID","minCount":4} （1効果）
+WXK04-074-E2	成立しない {"type":"THIS_CARD_IS_ARMORED"} （1効果）
+WXK05-033-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"植物"},"minCount":3,"distinctNames":true} （1効果）
+WXK06-031-E1	成立しない {"type":"LAST_PROCESSED_COUNT_GTE","value":4,"verbJa":"トラッシュに置いた"} （1効果）
+WXK06-045-E1	成立しない {"type":"COUNT_THRESHOLD","location":"deck","owner":"self","operator":"gte","value":25} （1効果）
+WXK10-060-E2	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"植物"},"operator":"eq","value":3,"distinctName":true,"verbJa":"公開された"} （2効果）
+WXK11-024-E2	成立しない {"type":"LAST_PROCESSED_COUNT_GTE","value":15,"verbJa":"デッキに加えた"} （1効果）
+WD20-018-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"英知"},"operator":"gte","value":3} （1効果）
+WDA-F03-13-E3	成立しない {"type":"ZONE_SUM_COUNT","zones":[{"zone":"energy","owner":"self"},{"zone":"energy","owner":"opponent"}],"operator":"lte","value":7} （1効果）
+WDK06-C07-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"color":"黒"},"minCount":5} （1効果）
+WDK12-008-E1	成立しない {"type":"HAS_KEY_IN_FIELD","owner":"opponent"} （3効果）
+SPDi43-25-E2	成立しない {"type":"LAST_PROCESSED_LEVEL_SUM","operator":"eq","value":4} （2効果）
+SPDi43-25-E2	必ず成立 {"type":"LAST_PROCESSED_LEVEL_SUM","operator":"gte","value":5} （1効果）
+WX04-002-E2	成立しない {"type":"ENERGY_TRASH_COLOR_COUNT_GTE","value":3} （1効果）
+WX05-059-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_LEVEL","owner":"self","operator":"gte","value":4},{"type":"LRIG_COLOR","owner":"self","color":"赤"}]} （1効果）
+WX09-018-E2	成立しない {"type":"SPELL_USED_THIS_TURN","owner":"self","minCount":3} （2効果）
+WX11-028-E2	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ"},"shareLevel":true,"operator":"gte","value":2} （1効果）
+WX12-026-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardName":"ローメイル"}} （1効果）
+WX12-054-E1	成立しない {"type":"LAST_PROCESSED_HAS_TYPE","cardType":"スペル"} （2効果）
+WX13-037-E3	必ず成立 {"type":"LAST_PROCESSED_COUNT_GTE","value":2,"verbJa":"チャームをトラッシュに置いた","negate":true} （1効果）
+WX14-026-E2	成立しない {"type":"AND","conditions":[{"type":"LAST_PROCESSED_MATCHES","filter":{"story":["鉱石","宝石"]}},{"type":"LRIG_COLOR","owner":"self","color":"赤"}]} （1効果）
+WX14-CB03-E2	成立しない {"type":"LRIG_LEVEL","owner":"opponent","operator":"eq","value":5} （1効果）
+WX15-016-E1+1	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"hasLifeBurst":true}} （1効果）
+WX15-034-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","hasIcon":"ライズ"}} （1効果）
+WX17-067-E1	成立しない {"type":"AND","conditions":[{"type":"HAND_COUNT","owner":"self","operator":"lte","value":3},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"凶蟲"}}]} （1効果）
+WX20-015-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"緑"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"黒"}}]} （1効果）
+WX20-029-E2	成立しない {"type":"TRASHED_STORY_COUNT_GTE","story":"悪魔","count":5} （1効果）
+WX20-043-E1	成立しない {"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardName":"デメニギス"}} （1効果）
+WX20-043-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardName":"デメニギス"}} （1効果）
+WX21-036-TRAP	成立しない {"type":"SIGNI_BANISHED_THIS_TURN","owner":"self"} （1効果）
+WX22-040-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"白","story":"美巧"}} （2効果）
+WXEX1-50-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"毒牙","powerRange":{"min":20000}}} （1効果）
+WX24-P3-076-E1	必ず成立 {"type":"HAND_COUNT","owner":"self","operator":"gte","value":5} （3効果）
+WX24-P4-053-E1	成立しない {"type":"ZONE_COUNT_COMPARE","left":{"zone":"energy","owner":"self"},"right":{"zone":"hand","owner":"self"},"operator":"lt"} （1効果）
+WX24-P4-067-E1	成立しない {"type":"LAST_PROCESSED_HAS_BURST","negate":true} （5効果）
+WX25-P1-061-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"冒険の鍵主　ウムル＝トレ"}} （1効果）
+WX25-P2-058-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"アイヤイ★クイーン"}} （1効果）
+WX25-P2-086-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"黒","story":"電機"}} （1効果）
+WX25-P2-100-E1	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"電機","color":"青"},"verbJa":"捨てた"} （1効果）
+WX25-P3-023-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"微菌"}} （1効果）
+WX25-P3-058-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"みこみこ☆さんさんおせおせ"}} （1効果）
+WX25-P3-086-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"毒牙"},"excludeSelf":true} （3効果）
+WX25-CP1-027-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"color":"青","cardClass":"ブルアカ"},"minCount":1} （1効果）
+WX25-CP1-041-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"ブルアカ"},"minCount":3,"distinctNames":true,"distinctPhraseJa":"kinds"} （2効果）
+WX26-CP1-017-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"緑","story":"プリオケ"}} （1効果）
+WXDi-D03-021-E1	成立しない {"type":"LRIG_TEAM_COUNT","owner":"self","team":"NoLimit","operator":"gte","value":3} （1効果）
+WXDi-D05-004-E2	成立しない {"type":"THIS_CARD_HAS_UNDER","subject":"lrig","minCount":7} （3効果）
+WXDi-P02-074-E1	成立しない {"type":"SELF_DECK_TO_ENERGY_THIS_TURN","operator":"gte","value":1} （2効果）
+WXDi-P05-042-E1	成立しない {"type":"LAST_PROCESSED_ALL_MATCH","filter":{"level":1,"cardType":"シグニ"}} （2効果）
+WXDi-P05-056-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"赤"},"minCount":3,"distinctNames":true,"distinctPhraseJa":"kinds"},{"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":2}]} （1効果）
+WXDi-P05-086-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardName":"羅星姫　イクリプス"}} （1効果）
+WXDi-P08-030-E2+1	成立しない {"type":"ATTACK_ORDINAL_THIS_TURN","owner":"opponent","operator":"gte","value":2} （1効果）
+WXDi-P09-072-E1	成立しない {"type":"LIFE_COUNT","owner":"self","operator":"eq","value":5} （1効果）
+WXDi-P09-072-E1	成立しない {"type":"LIFE_COUNT","owner":"self","operator":"eq","value":4} （1効果）
+WXDi-P12-045-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"未開の巫女　ユキ"}} （1効果）
+WXDi-P12-073-E2	成立しない {"type":"HAND_COUNT","owner":"opponent","operator":"lte","value":1} （1効果）
+WXDi-P13-086-E1	成立しない {"type":"THIS_CARD_HAS_UNDER","filter":{"isDisona":true}} （2効果）
+WXDi-P14-040-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"isFrozen":true},"includeLrigs":true,"minCount":3} （1効果）
+WXDi-P14-085-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"電音部"},"operator":"gte","value":3,"verbJa":"捨てた"} （1効果）
+WXDi-P15-059-E2	成立しない {"type":"SAME_ZONE_HAS_GATE"} （1効果）
+WXDi-P16-049-E1	必ず成立 {"type":"LIFE_COUNT","owner":"self","operator":"gte","value":3} （3効果）
+WXDi-P16-063-E1	成立しない {"type":"ATTACK_ORDINAL_THIS_TURN","owner":"self","operator":"eq","value":1} （2効果）
+WXDi-P16-063-E1	成立しない {"type":"ATTACK_ORDINAL_THIS_TURN","owner":"self","operator":"eq","value":2} （1効果）
+WXK06-032-E1	成立しない {"type":"ANY_PLAYER_REFRESHED_THIS_TURN"} （1効果）
+WXK09-031-E1	成立しない {"type":"ENERGY_EACH_LEVEL_FILTER_GTE","owner":"self","filter":{"cardType":"シグニ","story":"電機"},"levels":[1,2,3,4],"minEach":3} （1効果）
+SP27-012-E1	成立しない {"type":"NO_COMMON_COLOR_AMONG_FIELD_SIGNI","owner":"self","count":3,"filter":{"cardType":"シグニ","story":"天使"}} （3効果）
+WX05-042-BURST	成立しない {"type":"ENERGY_COUNT","owner":"self","operator":"lte","value":4} （2効果）
+WX06-002-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_COLOR","owner":"self","color":"白"},{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":2}]} （1効果）
+WX11-015-E1	必ず成立 {"type":"LAST_PROCESSED_COUNT_GTE","value":3,"verbJa":"捨てた"} （2効果）
+WX12-041-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ","noAbilities":true}} （2効果）
+WX14-012-E1	必ず成立 {"type":"LAST_PROCESSED_COUNT_GTE","value":2,"verbJa":"捨てた"} （1効果）
+WX14-041-E1	必ず成立 {"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":3} （3効果）
+WX16-058-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","hasRiseIcon":true}} （4効果）
+WX19-032-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"ウェポン"}} （1効果）
+WX22-011-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"緑","story":"美巧"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"白","story":"美巧"}}]} （1効果）
+WXEX1-65-E1	必ず成立 {"type":"LAST_PROCESSED_LEVEL_EQ_FRONT_SIGNI"} （1効果）
+WX24-P1-044-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ロストコード・ピルルク"}} （1効果）
+WX24-P3-091-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"悪魔"},"excludeSelf":true} （1効果）
+WX24-P4-026-E1	成立しない {"type":"AND","conditions":[{"type":"LAST_PROCESSED_MATCHES","filter":{"color":"白"},"operator":"gte","value":1},{"type":"LAST_PROCESSED_MATCHES","filter":{"color":["赤","青","緑","黒"]},"operator":"gte","value":1},{"type":"LAST_PROCESSED_MATCHES","filter":{"
+WX24-P4-040-E2	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"スペル","costMax":1}} （1効果）
+WX24-P4-068-E1	必ず成立 {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":["ルリグ","アシストルリグ"],"level":{"min":4}}} （4効果）
+WX25-P1-002-E1	成立しない {"type":"IS_BOOSTING"} （5効果）
+WX25-P1-062-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"創造の針姫　ヤミノ＝Ⅲ"}} （1効果）
+WX25-P2-045-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{},"operator":"eq","value":2,"requiredDistinctColors":["青","黒"],"verbJa":"手札に加えた"} （1効果）
+WX25-P2-087-E1	必ず成立 {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"レゾナ"},"negate":true} （1効果）
+WX25-P2-101-E1	成立しない {"type":"COST_DISCARDED_SIGNI_LEVEL","level":1} （1効果）
+WX25-P3-027-E1	成立しない {"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardType":"シグニ","story":"悪魔"},"minCount":15} （1効果）
+WX25-CP1-002-E1	成立しない {"type":"LAST_PROCESSED_HAS_NO_ABILITIES"} （1効果）
+WX26-CP1-018-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"黒","story":"プリオケ"}} （1効果）
+WX26-P1-064-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ナナシ　其ノ参ノ天"}} （1効果）
+WX26-P1-106-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"hasAcce":true}} （1効果）
+WX26-P2-065-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"悲痛の駄姫　グズ子"}} （1効果）
+WXDi-D01-007-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"赤"}} （1効果）
+WXDi-D02-29-E1	成立しない {"type":"LRIG_TEAM_COUNT","owner":"self","team":"さんばか","operator":"gte","value":3} （1効果）
+WXDi-D09-P04-E1	成立しない {"type":"HAND_DIFF","operator":"gte","value":6} （1効果）
+WXDi-P00-044-E2	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コード２４３４　緑仙"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コード２４３４　ドーラ"}}]} （1効果）
+WXDi-P03-037-E2	成立しない {"type":"HAND_COUNT","owner":"self","operator":"eq","value":6} （1効果）
+WXDi-P11-056-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"融合せし極門　ウトゥルス//メモリア"}} （1効果）
+WXDi-P11-010A-E1	成立しない {"type":"EFFECTIVE_LRIG_LIMIT_GTE","value":9} （1効果）
+WXDi-P14-069-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardName":"羅菌姫　ナナシ//フェゾーネ"}} （1効果）
+WXDi-P15-074-E1	成立しない {"type":"COINS_PAID_THIS_TURN","owner":"self","operator":"gte","value":5} （1効果）
+WXDi-P15-088-E1	成立しない {"type":"SIGNI_BANISHED_THIS_TURN","owner":"opponent","minCount":2} （1効果）
+WXDi-CP01-043-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コード２４３４　鷹宮リオン"}} （1効果）
+WXK03-025-E1	成立しない {"type":"TRASHED_DISTINCT_LEVELS_GTE","count":4} （1効果）
+WXK05-003-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"ＬｏＶ"} （2効果）
+WXK05-035-E2	成立しない {"type":"AND","conditions":[{"type":"THIS_CARD_HAS_UNDER","filter":{"cardType":"シグニ","level":1}},{"type":"THIS_CARD_HAS_UNDER","filter":{"cardType":"シグニ","level":2}},{"type":"THIS_CARD_HAS_UNDER","filter":{"cardType":"シグニ","level":3}}]} （1効果）
+WXK06-033-E1	成立しない {"type":"ATTACK_ORDINAL_THIS_TURN","owner":"self","operator":"eq","value":4} （2効果）
+WXK06-078-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"ウリス"} （3効果）
+WXK07-025-E1	必ず成立 {"type":"LRIG_LEVEL_CMP_OPP","operator":"lte"} （2効果）
+WXK07-025-E2	成立しない {"type":"LRIG_LEVEL_CMP_OPP","operator":"lt"} （2効果）
+WXK07-053-E1	成立しない {"type":"FIELD_LEVEL_SUM","owner":"self","target":"signi","operator":"eq","compareTo":"opponent"} （1効果）
+WXK07-087-E2	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"any","filter":{"cardType":"シグニ","level":1}},{"type":"HAS_CARD_IN_FIELD","owner":"any","filter":{"cardType":"シグニ","level":2}},{"type":"HAS_CARD_IN_FIELD","owner":"any","filter":{"cardType":"
+WXK10-006-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ"},"minCount":2,"distinctClasses":true,"excludeClasses":["精元"]} （1効果）
+WXK10-034-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コードＶＬ　リゼ・ヘルエスタ"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コードＶＬ　アンジュ・カトリーナ"}}]} （1効果）
+WD15-018-E1	必ず成立 {"type":"ENERGY_COUNT_FILTER","owner":"opponent","filter":{"colorNotMatchesLrig":true},"operator":"gte","value":1} （1効果）
+WD17-009-BURST	必ず成立 {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"武勇"}} （1効果）
+WDK04-001-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"いっしょにあーや！"}} （1効果）
+WDK08-Y08-E1	必ず成立 {"type":"HAND_COUNT","owner":"self","operator":"gt","value":5} （1効果）
+WDK14-013-E1	成立しない {"type":"BEAT_CONDITION","condText":"４枚"} （1効果）
+WX05-012-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"原子"},"distinctName":true,"minCount":3} （1効果）
+WX05-012-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"原子"},"distinctName":true,"minCount":4} （1効果）
+WX05-012-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"原子"},"distinctName":true,"operator":"eq","value":5} （1効果）
+WX06-003-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_COLOR","owner":"self","color":"赤"},{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":2}]} （1効果）
+WX09-034-E3	成立しない {"type":"SELF_POWER_GTE","value":20000} （5効果）
+WX12-014-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"エルドラ"} （1効果）
+WX13-025-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"ハナレ"} （1効果）
+WX14-013-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"青"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"黒"}}]} （1効果）
+WX14-070-E1	成立しない {"type":"THIS_CARD_UPPED_FROM_DOWN_THIS_TURN"} （1効果）
+WX19-061-E1	成立しない {"type":"DECK_TOP_MATCHES","owner":"self","filter":{"cardType":"スペル"}} （1効果）
+WX20-059-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardName":"イリスアゲート"}} （1効果）
+WX22-Re06-E1	成立しない {"type":"LAST_PROCESSED_LEVEL_SUM","value":6,"operator":"gte","source":"stored_targets"} （1効果）
+WX22-Re06-E1	成立しない {"type":"LAST_PROCESSED_LEVEL_SUM","value":9,"operator":"gte","source":"stored_targets"} （1効果）
+WX22-Re06-E1	成立しない {"type":"LAST_PROCESSED_LEVEL_SUM","value":12,"operator":"gte","source":"stored_targets"} （1効果）
+WXEX1-66-E2	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"原子"},"operator":"eq","value":4,"distinctName":true,"verbJa":"公開された"} （1効果）
+WX24-P3-050-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ちより　第三章"}} （1効果）
+WX24-P3-050-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"any","filter":{"cardType":"シグニ","story":"トリック"},"excludeSelf":true} （1効果）
+WX25-P2-060-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ミュウ＝パピヨン"}} （1効果）
+WX25-CP1-029-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"color":"緑","cardClass":"ブルアカ"},"minCount":1} （1効果）
+WX26-CP1-048-E2	必ず成立 {"type":"LAST_PROCESSED_SHARES_COLOR_WITH_LRIG","owner":"opponent"} （2効果）
+WX26-P1-079-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"調理"},"excludeSelf":true} （1効果）
+WX26-P1-093-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"トリック"},"excludeSelf":true} （1効果）
+WX26-P2-080-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"宇宙","level":1}},{"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":2}]} （1効果）
+WX26-P2-108-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"遊具"},"excludeSelf":true} （1効果）
+WXDi-P02-061-E1	成立しない {"type":"SELF_POWER_GTE","value":12000} （5効果）
+WXDi-P02-061-E1	成立しない {"type":"SELF_POWER_GTE","value":8000} （2効果）
+WXDi-P03-038-E1	成立しない {"type":"THIS_CARD_HAS_UNDER","filter":{"cardClass":"天使","color":"白"}} （1効果）
+WXDi-P03-038-E1	成立しない {"type":"THIS_CARD_HAS_UNDER","filter":{"cardClass":"天使","color":"青"}} （1効果）
+WXDi-P03-038-E1	成立しない {"type":"THIS_CARD_HAS_UNDER","filter":{"cardClass":"天使","color":"緑"}} （1効果）
+WXDi-P03-070-E1	必ず成立 {"type":"HAND_COUNT","owner":"opponent","operator":"gte","value":5} （2効果）
+WXDi-P04-039-E1	必ず成立 {"type":"FIELD_LEVEL_SUM","owner":"self","target":"lrig","parity":"even"} （1効果）
+WXDi-P04-039-E2	成立しない {"type":"FIELD_LEVEL_SUM","owner":"self","target":"lrig","parity":"odd"} （1効果）
+WXDi-P09-045-E1	成立しない {"type":"THIS_CARD_FROM_ZONE_THIS_TURN","zones":["trash"],"anySigni":true} （2効果）
+WXDi-P12-031-E2	成立しない {"type":"COST_TRASHED_MATCHES","filter":{},"verbJa":"trash","minCount":6} （1効果）
+WXDi-P12-047-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"炎妖舞　花代・惨"}} （1効果）
+WXDi-P12-061-E2	成立しない {"type":"THIS_CARD_IN_CENTER_ZONE"} （2効果）
+WXDi-P13-046-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"狂奏の巫女　リメンバ・テンペスト"}} （1効果）
+WXDi-P14-042-E2	成立しない {"type":"FIELD_LRIGS_SHARE_COLOR","owner":"self","minCount":2} （4効果）
+WXDi-P16-051-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"収斂せし扉　アト＝トレ"}} （1効果）
+WXDi-P16-051-E2	成立しない {"type":"ENERGY_COUNT","owner":"self","operator":"lte","value":0} （1効果）
+WXDi-P16-065-E1	成立しない {"type":"LIFE_CRASHED_THIS_TURN","owner":"opponent","operator":"gte","value":2} （1効果）
+WXDi-CP02-035-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"powerRange":{"min":15000}}} （1効果）
+WXK02-028-E1+2	成立しない {"type":"LAST_PROCESSED_COUNT_GTE","value":4,"verbJa":"トラッシュに置いた","omitGteJa":true} （1効果）
+WXK02-042-E1	成立しない {"type":"SIGNI_RETURNED_TO_HAND_THIS_TURN","owner":"any"} （1効果）
+WXK03-068-E1	必ず成立 {"type":"LAST_PROCESSED_LEVEL_SUM","operator":"eq","value":5} （1効果）
+WXK08-008-E2	成立しない {"type":"SUBSCRIBER_COUNT","operator":"gte","value":50} （1効果）
+WXK08-070-E1	成立しない {"type":"BEAT_CONDITION","condText":"５枚"} （1効果）
+WXK09-091-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ"},"requiredCardNames":["星銀の童話　バズイール","星銀の童話　ブロト"],"verbJa":"デッキに加えた"} （1効果）
+WXK10-035-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コードＶＬ　アンジュ・カトリーナ"}} （1効果）
+SPK01-15-E2	成立しない {"type":"HAND_DIFF","operator":"lte","value":-5} （1効果）
+WX05-013-E3	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"美巧"},"distinctName":true,"minCount":8} （1効果）
+WX06-004-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_COLOR","owner":"self","color":"青"},{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":2}]} （1効果）
+WX09-035-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"毒牙"},"minCount":3} （1効果）
+WX09-049-E1	成立しない {"type":"FIELD_SIGNI_SHARE_CLASS","owner":"self","color":"青","count":3} （1効果）
+WX11-017-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"ピルルク"} （2効果）
+WX11-031-E1	成立しない {"type":"OPP_SIGNI_BANISHED_COUNT_THIS_TURN","owner":"self","filter":{"cardType":"シグニ","cardClass":["空獣","地獣"]},"operator":"gte","value":3} （1効果）
+WX14-029-E2	成立しない {"type":"LRIG_STORY","owner":"self","story":"アイヤイ"} （1効果）
+WX17-053-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","hasRiseIcon":true},"minCount":2} （1効果）
+WX21-007-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","color":["緑","黒"]},"targetsStored":true} （1効果）
+WX24-P1-046-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"讃型　緑姫"}} （1効果）
+WX24-P1-060-E1	成立しない {"type":"COST_TRASHED_MATCHES","filter":{"cardType":"スペル"},"verbJa":"discard"} （1効果）
+WX24-P4-028-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{},"operator":"eq","value":2,"requiredDistinctColors":["赤",["白","青","緑","黒"]],"verbJa":"捨てた"} （1効果）
+WX25-P2-075-E1	成立しない {"type":"SPELL_USED_THIS_TURN","owner":"self","color":"赤"} （1効果）
+WX25-P3-061-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"虚幸の閻魔姫　ウリス"}} （1効果）
+WX25-CP1-004-E1	必ず成立 {"type":"LAST_PROCESSED_COUNT_GTE","value":4,"verbJa":"捨てた"} （1効果）
+WX24-D2-11-E1	成立しない {"type":"ARTS_USED_THIS_TURN","owner":"self","color":"赤"} （1効果）
+WX26-P1-080-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","hasRiseIcon":true,"level":{"min":3}}} （1効果）
+WX26-P2-053-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"陽炎の調　ゆきめ"}} （1効果）
+WX26-P2-095-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"英知"},"excludeSelf":true} （1効果）
+WXDi-P00-046-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コード２４３４　シスター・クレア"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コード２４３４　ドーラ"}}]} （1効果）
+WXDi-P05-014-E1	成立しない {"type":"HAND_COUNT","owner":"opponent","operator":"lte","value":3} （1効果）
+WXDi-P05-060-E1	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"hasUnderCards":false}} （1効果）
+WXDi-P07-042-E2	成立しない {"type":"FIELD_LEVEL_SUM","owner":"self","target":"signi","metric":"power","operator":"gte","value":30000} （2効果）
+WXDi-P14-057-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardName":"羅輝石　花代//フェゾーネ"}} （1効果）
+WXDi-P14-071-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"電音部"}} （1効果）
+WXDi-P15-048-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"自由の記憶　解放者リル"}} （1効果）
+WXDi-P16-052-E1	成立しない {"type":"SELF_POWER_GTE","value":30000} （1効果）
+WXDi-P16-094-E1	成立しない {"type":"LRIG_ANY_TEAM_COUNT","owner":"self","value":3} （2効果）
+WXDi-CP01-031-E1	成立しない {"type":"ZONE_SUM_COUNT","zones":[{"zone":"field","owner":"self","filter":{"cardType":"シグニ","story":"世怜音女学院"}},{"zone":"energy","owner":"self","filter":{"cardType":"シグニ","story":"世怜音女学院"}}],"operator":"gte","value":5,"distinctAcrossZones":"name"} （1効果）
+WXDi-CP02-052-E1	成立しない {"type":"LIFE_COUNT","owner":"opponent","operator":"lte","value":3} （1効果）
+WXDi-CP02-052-E1	必ず成立 {"type":"LIFE_COUNT","owner":"opponent","operator":"gte","value":4} （1効果）
+WXDi-CP02-080-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"才羽ミドリ"}} （1効果）
+WXDi-CP02-094-E1	成立しない {"type":"SELF_DECK_TO_TRASH_THIS_TURN","owner":"self","filter":{"story":"ブルアカ"},"minCount":1} （1効果）
+WXK01-061-E1	成立しない {"type":"SELF_POWER_GTE","value":3000} （2効果）
+WXK02-002-E3+1	成立しない {"type":"ARTS_USED_COUNT_NE_DECLARED","owner":"opponent"} （1効果）
+WXK03-041-CB-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"仁の遊　ホワイトパールホープ"}} （1効果）
+WXK05-005-E1	必ず成立 {"type":"LRIG_STORY","owner":"self","story":"ユヅキ","negate":true} （1効果）
+WXK05-065-E1	成立しない {"type":"TRIGGER_SOURCE_MATCHES","filter":{"level":{"max":2}}} （1効果）
+WXK05-065-E1	必ず成立 {"type":"TRIGGER_SOURCE_MATCHES","filter":{"level":{"min":3}}} （1効果）
+WXK07-055-CB-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"羅星　人生さんＢ"}} （1効果）
+WXK10-036-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コードＶＬ　リゼ・ヘルエスタ"}} （1効果）
+PR-204-E1+1	必ず成立 {"type":"NO_OTHER_ARTS_USED_THIS_TURN","exceptCardName":"アーク・ディストラクト"} （1効果）
+WD14-011-BURST	必ず成立 {"type":"HAND_COUNT","owner":"self","operator":"gte","value":2} （2効果）
+WD17-013-E1	成立しない {"type":"FIELD_CLASS_COUNT","owner":"self","story":"武勇","operator":"gte","value":3} （2効果）
+WDK09-009-E4	成立しない {"type":"LRIG_STORY","owner":"self","story":"ウムル"} （1効果）
+WDK10-008-E1	必ず成立 {"type":"LAST_PROCESSED_SHARE_COLOR"} （1効果）
+WDK16-01S-E1	必ず成立 {"type":"HAND_COUNT","owner":"self","operator":"gte","value":3} （1効果）
+SPDi43-29-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"黎明へ飛翔　レイ"}} （1効果）
+WX01-059-E1	成立しない {"type":"AND","conditions":[{"type":"DECK_TOP_MATCHES","owner":"self","filter":{"cardType":"シグニ","level":1}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ"},"excludeSelf":true,"negate":true}]} （1効果）
+WX05-066-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_LEVEL","owner":"self","operator":"gte","value":4},{"type":"LRIG_COLOR","owner":"self","color":"青"}]} （1効果）
+WX06-005-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_COLOR","owner":"self","color":"緑"},{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":2}]} （1効果）
+WX07-009-E1	成立しない {"type":"APPEARANCE_COST_SAME_NAME","count":2} （1効果）
+WX11-032-E3	成立しない {"type":"AND","conditions":[{"type":"SELF_POWER_GTE","operator":"eq","value":20000},{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":2}]} （1効果）
+WX12-CB02-E1	成立しない {"type":"DECK_TOP_MATCHES","owner":"self","filter":{"cardType":"シグニ","level":1}} （1効果）
+WX12-CB02-E1	成立しない {"type":"DECK_TOP_MATCHES","owner":"self","filter":{"cardType":"シグニ","level":2}} （1効果）
+WX17-040-E1	成立しない {"type":"HAND_COMPARE_OPP","operator":"lt"} （2効果）
+WX17-040-E1	成立しない {"type":"ENERGY_COMPARE_OPP","operator":"lt"} （1効果）
+WX20-019-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"黒"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"青"}}]} （1効果）
+WX21-010-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","color":["白","黒"]},"minCount":1,"targetsStored":true} （1効果）
+WX21-026-BURST	成立しない {"type":"HAND_COUNT","owner":"self","operator":"lte","value":4} （3効果）
+WX21-Re18-E1	成立しない {"type":"COST_ENERGY_TRASHED_COLOR","color":"白"} （1効果）
+WX21-Re18-E1	成立しない {"type":"COST_ENERGY_TRASHED_COLOR","color":"赤"} （1効果）
+WX21-Re18-E1	成立しない {"type":"COST_ENERGY_TRASHED_COLOR","color":"青"} （1効果）
+WX21-Re18-E1	成立しない {"type":"COST_ENERGY_TRASHED_COLOR","color":"緑"} （1効果）
+WX21-Re18-E1	成立しない {"type":"COST_ENERGY_TRASHED_COLOR","color":"黒"} （1効果）
+WX24-P2-047-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"満月の使徒　小湊るう子"}} （2効果）
+WX24-P3-052-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"エルドラ×マークⅢ　BURST"}} （1効果）
+WX25-P2-048-E1	必ず成立 {"type":"CENTER_LRIG_IS_UP"} （1効果）
+WX25-P2-076-E1	成立しない {"type":"AND","conditions":[{"type":"THIS_CARD_IS_AWAKENED"},{"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":3}]} （1効果）
+WX25-P3-062-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"虚幸の冥者　ハナレ"}} （1効果）
+WX25-P3-076-E1	成立しない {"type":"COST_TRASHED_MATCHES","filter":{"cardType":"シグニ","color":"緑","story":"龍獣"},"verbJa":"trash"} （1効果）
+WX25-CP1-031-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"color":"黒","cardClass":"ブルアカ"},"minCount":1} （1効果）
+WX26-CP1-092-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"story":"プリオケ"},"minCount":1} （1効果）
+WXDi-P05-015-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"赤"},"minCount":3} （1効果）
+WXDi-P05-076-E2	成立しない {"type":"FIELD_SIGNI_POWER_COUNT","owner":"self","minPower":15000,"operator":"gte","value":1} （1効果）
+WXDi-P09-047-E1	成立しない {"type":"AND","conditions":[{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":1},{"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":2}]} （1効果）
+WXDi-P09-047-E2	成立しない {"type":"ENERGY_TRASHED_BY_OPP","owner":"opponent","operator":"gte","value":1} （2効果）
+WXDi-P11-001-E1	成立しない {"type":"LIFE_CRASHED_LAST_TURN","owner":"self","operator":"gte","value":2} （1効果）
+WXDi-P11-001-E1	成立しない {"type":"LIFE_CRASHED_LAST_TURN","owner":"self","operator":"gte","value":4} （1効果）
+WXDi-P13-048-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"王手の一歩　ヒラナ"}} （1効果）
+WXDi-CP02-009-E1	成立しない {"type":"ENERGY_PLACED_THIS_TURN","owner":"self","minCount":2} （1効果）
+WXDi-CP02-081-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"才羽モモイ"}} （1効果）
+WXDi-CP02-081-E1	成立しない {"type":"HAND_DISCARDED_THIS_TURN","owner":"self","filter":{"story":"ブルアカ"},"minCount":1} （2効果）
+WXK05-052-E1	成立しない {"type":"SAME_ZONE_HAS_SEED"} （1効果）
+WXK06-050-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"龍獣"},"minCount":3} （1効果）
+WXK07-028-E1	成立しない {"type":"CHARM_COUNT","owner":"self","operator":"gte","value":3} （2効果）
+WXK07-042-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"原子"},"minCount":2} （1効果）
+WXK07-042-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"原子"},"minCount":3} （1効果）
+WXK09-063-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","isPuppet":true},"minCount":2} （1効果）
+PR-205-E1	必ず成立 {"type":"REFRESH_COUNT_THIS_TURN","owner":"self","operator":"lte","value":1} （2効果）
+PR-K021-E2	成立しない {"type":"SELF_POWER_GTE","operator":"eq","value":8000} （1効果）
+PR-K021-E3	成立しない {"type":"SELF_POWER_GTE","operator":"eq","value":12000} （1効果）
+WD14-012-E2	成立しない {"type":"LAST_PROCESSED_COUNT_GTE","value":1,"verbJa":"捨てた","negate":true} （1効果）
+WD22-011-G-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"グズ子"} （1効果）
+WDK11-012-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ＧＦ　イザベラ"}} （1効果）
+SPDi43-30-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"アンストッパブル　Dr.タマゴ"}} （1効果）
+WX06-006-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_COLOR","owner":"self","color":"黒"},{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":2}]} （1効果）
+WX09-023-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"アーム"},"minCount":3} （1効果）
+WX18-056-E1	成立しない {"type":"SIGNI_LEFT_FIELD_THIS_ATTACK_PHASE","owner":"self","destination":"trash"} （1効果）
+WX20-076-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardName":"アークゲイン"}} （1効果）
+WX21-011-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","color":["白","赤"]},"targetsStored":true} （1効果）
+WX24-P1-048-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"挟界の閻魔　ウリス"}} （1効果）
+WX24-P4-030-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{},"operator":"eq","value":2,"requiredDistinctColors":["青",["白","赤","緑","黒"]],"verbJa":"捨てた"} （1効果）
+WX25-P1-052-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"永らえし冒険者　タウィル＝トレ"}} （1効果）
+WX25-P1-094-E1	必ず成立 {"type":"ENERGY_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ"},"operator":"gte","value":3,"distinctClasses":true} （1効果）
+WX25-P2-063-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コード・ピルルク・APEX2"}} （1効果）
+WX25-CP1-060-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","excludeSelf":true,"filter":{"cardType":"シグニ","story":"ブルアカ"},"minCount":1} （1効果）
+WX25-CP1-088-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","level":3,"color":"黒"}} （1効果）
+WX26-P2-055-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"カーニバル　―ＴＦ―"}} （1効果）
+WXDi-P02-036-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","level":1},"minCount":3} （1効果）
+WXDi-P02-065-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ","isFrozen":true},"minCount":2} （1効果）
+WXDi-P03-004-E1	必ず成立 {"type":"ENERGY_COUNT","owner":"self","operator":"gte","value":5} （1効果）
+WXDi-P03-042-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ"},"minCount":3,"distinctColors":true},{"type":"THIS_CARD_IS_UP"}]} （1効果）
+WXDi-P03-058-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"天使"},"minCount":3,"distinctNames":true,"distinctPhraseJa":"kinds"} （1効果）
+WXDi-P04-071-E1	成立しない {"type":"COST_TRASHED_MATCHES","filter":{},"minCount":3,"distinctColors":true} （2効果）
+WXDi-P05-063-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"羅原姫　ＺｒＯ２"}} （1効果）
+WXDi-P07-045-E1	成立しない {"type":"FIELD_LEVEL_SUM","owner":"self","target":"signi","metric":"power","operator":"eq","value":30000} （1効果）
+WXDi-P07-045-E2	成立しない {"type":"SELF_POWER_GTE","operator":"eq","value":13000} （1効果）
+WXDi-P08-051-E2	成立しない {"type":"HAND_COUNT","owner":"opponent","operator":"gte","value":6} （4効果）
+WXDi-P11-046-E2	成立しない {"type":"ARTS_USED_THIS_TURN","owner":"self","filter":{"cardType":["ピース","リレーピース","ピース/クラフト"]}} （1効果）
+WXDi-P11-060-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"ウェポン","isDown":true,"adjacentToSelf":true}} （1効果）
+WXDi-P11-060-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"アーム","isDown":true,"adjacentToSelf":true}} （1効果）
+WXDi-P12-050-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"みこみこ☆さんさんまぜまぜ"}} （1効果）
+WXDi-P13-049-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"level":1},"minCount":1} （1効果）
+WXDi-P13-049-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"level":{"min":3}}} （1効果）
+WXDi-P15-050-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"解放者エルドラ×マークν"}} （1効果）
+WXK03-029-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"夢限"} （1効果）
+WXK03-071-E2	必ず成立 {"type":"IS_SELF_IN_SIDE_ZONE","side":"either"} （1効果）
+WXK05-025-E2	必ず成立 {"type":"LAST_PROCESSED_LEVEL_SUM","operator":"gte","value":11} （1効果）
+WXK08-029-E1	必ず成立 {"type":"BEAT_ZONE_COUNT","operator":"lte","value":4} （1効果）
+WXK08-029-E1	成立しない {"type":"AND","conditions":[{"type":"BEAT_ZONE_COUNT","operator":"eq","value":4,"thisWay":true},{"type":"LAST_PROCESSED_COUNT_GTE","value":1,"verbJa":"__internal__"}]} （1効果）
+PR-K073-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","level":2}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","level":3}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType
+WD23-012-A-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"あや"} （1効果）
+WDK03-006-E3	成立しない {"type":"LRIG_STORY","owner":"self","story":"緑子"} （3効果）
+SPDi43-31-E1	成立しない {"type":"DECK_TOP_MATCHES","owner":"self","filter":{"level":1}} （1効果）
+SPDi43-31-E1	成立しない {"type":"DECK_TOP_MATCHES","owner":"self","filter":{"level":2}} （1効果）
+SPDi43-31-E1	成立しない {"type":"DECK_TOP_MATCHES","owner":"self","filter":{"level":3}} （1効果）
+SPDi43-31-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"粛命　ノヴァ"}} （1効果）
+WX05-016-E1	成立しない {"type":"PAID_COLORS_INCLUDE_ALL","colors":["白","赤","青","緑","黒"]} （1効果）
+WX12-018-E2	成立しない {"type":"FIELD_CLASS_COUNT","owner":"self","story":"天使","operator":"gte","value":3} （1効果）
+WX12-032-E1	必ず成立 {"type":"HAND_DIFF","operator":"gte","value":0} （1効果）
+WX16-003-E1	成立しない {"type":"ARTS_USED_THIS_TURN","owner":"self","exactCount":1} （1効果）
+WX16-003-E1b	成立しない {"type":"ARTS_USED_THIS_TURN","owner":"opponent","exactCount":1} （1効果）
+WX20-021-E1	成立しない {"type":"HAND_COUNT","owner":"opponent","operator":"gte","value":7} （1効果）
+WX20-077-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardName":"リカブト"}} （1効果）
+WX25-P3-036-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"龍獣"}} （1効果）
+WX25-P3-092-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"赤","story":"龍獣"}} （2効果）
+WX25-CP1-075-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","cardClass":"ブルアカ"},"excludeSelf":true} （1効果）
+WX26-CP1-023-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"プリオケ"}} （1効果）
+WX24-D5-19-E1	成立しない {"type":"TRASH_HAS_CARD","owner":"self","filter":{"color":"黒"},"minCount":15} （1効果）
+WX26-P1-055-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"純燃の記憶　リル"}} （1効果）
+WXDi-P00-078-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コード２４３４　葉加瀬冬雪"}} （1効果）
+WXDi-P01-013-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","level":{"max":2}}} （1効果）
+WXDi-P05-064-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"青"},"minCount":3,"distinctNames":true,"distinctPhraseJa":"kinds"} （1効果）
+WXDi-P08-052-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"白"},"minCount":3} （2効果）
+WXDi-P13-050-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"コード・ピルルク・極"}} （1効果）
+WXDi-P13-064-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","isDisona":true},"excludeSelf":true},{"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":4}]} （1効果）
+WXDi-P13-078-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","isDisona":true,"powerRange":{"min":10000}}} （1効果）
+WXDi-P16-055-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":["ルリグ","アシストルリグ"],"cardName":"扉の俯瞰者"}} （1効果）
+WXK01-084-E1	成立しない {"type":"AND","conditions":[{"type":"HAND_COUNT","owner":"self","operator":"lte","value":1},{"type":"THIS_CARD_IN_CENTER_ZONE"}]} （1効果）
+WXK03-044-E1	成立しない {"type":"COUNT_THRESHOLD","location":"trash","owner":"self","operator":"eq","value":15} （1効果）
+WXK06-024-E2	成立しない {"type":"AND","conditions":[{"type":"ATTACK_ORDINAL_THIS_TURN","owner":"self","operator":"eq","value":4},{"type":"LRIG_STORY","owner":"self","story":"エマ"}]} （1効果）
+WXK06-067-E1	必ず成立 {"type":"FIELD_COUNT","owner":"opponent","cardType":"シグニ","operator":"gte","value":1} （1効果）
+WXK08-030-E1	成立しない {"type":"THIS_CARD_HAS_UNDER","minCount":5} （1効果）
+WXK09-003-E1	必ず成立 {"type":"LRIG_COLOR","owner":"opponent","color":"白"} （1効果）
+WXK09-003-E1	成立しない {"type":"LRIG_COLOR","owner":"opponent","color":"赤"} （1効果）
+WXK09-003-E1	成立しない {"type":"LRIG_COLOR","owner":"opponent","color":"青"} （1効果）
+WXK09-003-E1	成立しない {"type":"LRIG_COLOR","owner":"opponent","color":"緑"} （1効果）
+WXK09-003-E1	成立しない {"type":"LRIG_COLOR","owner":"opponent","color":"黒"} （1効果）
+WXK09-003-E1	成立しない {"type":"LRIG_COLOR","owner":"opponent","color":"無色"} （1効果）
+WXK09-097-E1	成立しない {"type":"LAST_PROCESSED_ALL_MATCH","filter":{"color":"黒"}} （1効果）
+WXK10-039-E1	成立しない {"type":"FIELD_CLASS_COUNT","owner":"self","story":"原子","operator":"gte","value":3} （1効果）
+PR-238-E1+1	必ず成立 {"type":"NO_OTHER_ARTS_USED_THIS_TURN","exceptCardName":"ディストラクト・アウト"} （1効果）
+PR-K026-E1+2	必ず成立 {"type":"LAST_PROCESSED_COUNT_GTE","value":9} （1効果）
+WD15-001-E2	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"龍獣"},"minCount":1} （1効果）
+WD15-001-E2	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"龍獣"},"minCount":2} （1効果）
+WD20-006-E1	必ず成立 {"type":"AND","conditions":[{"type":"TURN_OWNER","owner":"opponent"},{"type":"IS_BETTING","negate":true}]} （1効果）
+WDK05-T14-E1	成立しない {"type":"AND","conditions":[{"type":"IS_MY_TURN"},{"type":"THIS_CARD_FROM_DECK"}]} （1効果）
+SPDi43-32-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"サイゴニタツ　バン"}} （1効果）
+WX09-025-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":["鉱石","宝石"]},"minCount":3} （1効果）
+WX09-053-E1	成立しない {"type":"FIELD_SIGNI_SHARE_CLASS","owner":"self","color":"緑","count":3} （1効果）
+WX10-031-BURST	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"アーム"}} （1効果）
+WX10-031-BURST	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"story":"ウェポン","cardType":"シグニ"}} （1効果）
+WX11-021-E1	成立しない {"type":"LIFE_CRASHED_THIS_TURN","owner":"self","operator":"gte","value":1,"byOpponentEffect":true} （1効果）
+WX12-004-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_STORY","owner":"self","story":"ユヅキ"},{"type":"LAST_PROCESSED_HAS_BURST"}]} （1効果）
+WX15-005-E1	成立しない {"type":"LAST_PROCESSED_COUNT_GTE","value":1,"verbJa":"場に出した"} （1効果）
+WX16-004-E1	成立しない {"type":"IS_BETTING","minCoins":2} （1効果）
+WX16-036-E1	必ず成立 {"type":"OR","conditions":[{"type":"LRIG_LEVEL","owner":"self","operator":"eq","value":1},{"type":"LRIG_LEVEL","owner":"self","operator":"eq","value":4}]} （1効果）
+WX16-036-E1	必ず成立 {"type":"OR","conditions":[{"type":"LRIG_LEVEL","owner":"self","operator":"eq","value":2},{"type":"LRIG_LEVEL","owner":"self","operator":"eq","value":4}]} （1効果）
+WX16-036-E1	必ず成立 {"type":"OR","conditions":[{"type":"LRIG_LEVEL","owner":"self","operator":"eq","value":3},{"type":"LRIG_LEVEL","owner":"self","operator":"eq","value":4}]} （1効果）
+WX21-014-E1	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","color":["赤","青"]},"targetsStored":true} （1効果）
+WX24-P2-050-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"熾炎舞　遊月・参"}} （1効果）
+WX24-P4-032-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{},"operator":"eq","value":2,"requiredDistinctColors":["緑",["白","赤","青","黒"]],"verbJa":"エナゾーンに置いた"} （1効果）
+WX25-P1-054-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"合炎奇炎　タマヨリヒメ之参"}} （1効果）
+WX24-D1-11-E1	成立しない {"type":"ARTS_USED_THIS_TURN","owner":"self","color":"白"} （1効果）
+WX26-P2-099-E1	成立しない {"type":"POWER_MULTIPLE_OF","of":"stored_target","multiple":5000} （1効果）
+WX24-P3-TK1A-E2	必ず成立 {"type":"SELF_LEVEL_THRESHOLD","operator":"lte","value":2} （1効果）
+WX24-P3-TK1A-E3	成立しない {"type":"SELF_LEVEL_THRESHOLD","operator":"gte","value":3} （1効果）
+WXDi-P02-038-E2	成立しない {"type":"ENERGY_TRASHED_BY_OPP","owner":"opponent","operator":"gte","value":2} （1効果）
+WXDi-P03-044-E2	成立しない {"type":"SELF_DECK_TO_ENERGY_THIS_TURN","operator":"gte","value":3} （1効果）
+WXDi-P05-049-BURST	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":["ルリグ","アシストルリグ"],"color":"白"},"minCount":2} （1効果）
+WXDi-P11-048-E2	成立しない {"type":"TRASH_HAS_CARD","owner":"self","filter":{"color":"黒"},"minCount":20} （1効果）
+WXDi-P13-005-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"isDisona":true}} （1効果）
+WXDi-P14-061-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardName":"コードハート　ピルルク//フェゾーネ"}} （1効果）
+WXDi-P14-078-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"電音部"},"excludeSelf":true} （1効果）
+WXDi-P16-010-E3	成立しない {"type":"LIFE_COUNT","owner":"opponent","operator":"lte","value":2} （1効果）
+WXDi-P16-056-E1	成立しない {"type":"FIELD_ATTACHED_COUNT","owner":"self","include":"under","filter":{"cardType":"シグニ","story":"解放派"},"operator":"gte","value":4} （1効果）
+WXDi-CP01-049-E1	成立しない {"type":"TRASHED_STORY_COUNT_GTE","story":"バーチャル","count":3} （1効果）
+WXK01-051-E1	必ず成立 {"type":"LIFE_COUNT","owner":"opponent","operator":"gte","value":2} （1効果）
+WXK01-106-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"levelParity":"even","cardType":"シグニ"},"minCount":2} （1効果）
+WXK03-045-E2	成立しない {"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardType":"シグニ","story":"武勇"},"minCount":20} （1効果）
+WXK06-068-E1	成立しない {"type":"OPP_CARDS_MOVED_TO_DECK_THIS_TURN","operator":"gte","value":3} （2効果）
+WXK07-031-E2	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","level":4,"story":"宇宙"},"operator":"eq","value":4} （1効果）
+WXK08-045-E1	成立しない {"type":"BEAT_CONDITION","condText":"３枚"} （1効果）
+WD08-008-E1	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{},"shareClass":true,"operator":"gte","value":3} （1効果）
+WD16-016-BURST	必ず成立 {"type":"HAND_COUNT","owner":"opponent","operator":"lte","value":5} （1効果）
+SPK16-13E-E1	成立しない {"type":"SIGNI_LEFT_BY_OPP_EFFECT","owner":"self","operator":"gte","value":1} （1効果）
+WX05-033-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"羅石　サファイ"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"羅石　ルビル"}}]} （1効果）
+WX05-073-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_LEVEL","owner":"self","operator":"gte","value":4},{"type":"LRIG_COLOR","owner":"self","color":"緑"}]} （1効果）
+WX08-034-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"羅星　アルシャ"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"羅星　コロカロ"}}]} （1効果）
+WX12-005-E1	成立しない {"type":"OR","conditions":[{"type":"LRIG_STORY","owner":"self","story":"タウィル"},{"type":"LRIG_STORY","owner":"self","story":"ウムル"}]} （1効果）
+WX18-031-E1	成立しない {"type":"TRASH_HAS_CARD","owner":"self","filter":{"cardType":"シグニ","story":["鉱石","宝石"]},"minCount":20} （1効果）
+WX20-009-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"白"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"赤"}}]} （1効果）
+WX21-044-E2	成立しない {"type":"AND","conditions":[{"type":"THIS_CARD_PLACED_BY_CLASS","cardClass":"遊具"},{"type":"THIS_CARD_FROM_ZONE_THIS_TURN","zones":["hand"]}]} （1効果）
+WX21-044-E3	成立しない {"type":"AND","conditions":[{"type":"THIS_CARD_FROM_TRASH"},{"type":"THIS_CARD_PLACED_BY_CLASS","cardClass":"遊具"}]} （1効果）
+WX22-002-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"白","story":"天使"}} （1効果）
+WX22-002-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"黒","story":"天使"}} （1効果）
+WX22-020-E2	成立しない {"type":"IS_DRIVE_STATE"} （1効果）
+WXEX2-21-E1	成立しない {"type":"DECK_COUNT","owner":"opponent","operator":"eq","value":0} （1効果）
+WX24-P4-061-E1	必ず成立 {"type":"LRIG_LEVEL","owner":"self","operator":"gte","value":4} （2効果）
+WX25-P2-052-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"明星の使者　サシェ・モティエ"}} （1効果）
+WX25-P2-080-E1	必ず成立 {"type":"HAS_CARD_IN_FIELD","owner":"opponent","filter":{"cardType":"シグニ","isFrozen":true},"negate":true} （1効果）
+WX25-P3-052-E1	必ず成立 {"type":"LAST_PROCESSED_LEVEL_SUM","operator":"lte","value":4} （1効果）
+WX25-P3-080-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"緑","story":"龍獣"}},{"type":"ENERGY_COUNT","owner":"opponent","operator":"gte","value":2}]} （1効果）
+WX26-CP1-011-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"白","story":"プリオケ"}} （1効果）
+WX26-P2-015-E1+1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"level":{"max":2}}} （1効果）
+WXDi-P03-030-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"青"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","color":"緑"}},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"card
+WXDi-P06-033-E1	必ず成立 {"type":"LIFE_COMPARE_OPP","operator":"eq","value":0} （1効果）
+WXDi-P07-048-E1	成立しない {"type":"SPELL_USED_THIS_TURN","owner":"self","minCount":1} （1効果）
+WXDi-P07-048-E1	成立しない {"type":"SPELL_USED_THIS_TURN","owner":"self","minCount":2} （1効果）
+WXDi-P07-063-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","level":3},"minCount":2} （1効果）
+WXDi-P10-038-E1	必ず成立 {"type":"HAND_COUNT_FILTER","owner":"self","operator":"gte","value":1,"filter":{"cardType":"シグニ","story":"プリパラ"}} （1効果）
+WXDi-P12-081-E1	成立しない {"type":"SELF_POWER_GTE","operator":"eq","value":15000} （1効果）
+WXDi-P13-052-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"散散　緑姫"}} （1効果）
+WXDi-CP02-085-E2	成立しない {"type":"AND","conditions":[{"type":"SELF_POWER_GTE","operator":"gte","value":5000},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"ブルアカ"},"excludeSelf":true}]} （1効果）
+WXK02-034-E1	成立しない {"type":"OPP_SIGNI_BANISHED_COUNT_THIS_TURN","owner":"self","byEffect":true,"operator":"gte","value":2} （1効果）
+WXK03-032-CB-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"２－遊　サイクロンインターセプター"}} （1効果）
+WXK03-060-E1	必ず成立 {"type":"CENTER_LRIG_ATTACKED_THIS_TURN","owner":"self","negate":true} （1効果）
+WXK05-028-E2	成立しない {"type":"PUBLIC_ZONE_MATCH","owner":"self","subjectFilter":{"cardType":"シグニ"},"filter":{"levelParity":"odd"},"mode":"all"} （1効果）
+WXK06-070-E1	成立しない {"type":"OPP_CARDS_MOVED_TO_DECK_THIS_TURN","operator":"gte","value":2} （1効果）
+WXK07-032-E1	成立しない {"type":"LRIG_STORY","owner":"self","story":"ミュウ"} （1効果）
+WXK10-069-E1	成立しない {"type":"BEAT_CONDITION","condText":"２枚"} （1効果）
+WD21-011-BURST	成立しない {"type":"LIFE_CRASHED_THIS_TURN","owner":"self","operator":"gte","value":2} （1効果）
+WDK09-014-E1	成立しない {"type":"OPP_CARDS_MOVED_TO_DECK_THIS_TURN","operator":"gte","value":4} （2効果）
+WDK16-06S-E1	成立しない {"type":"LRIG_NAME_CONTAINS","owner":"self","name":"凛"} （1効果）
+WDK17-009-E1	成立しない {"type":"AND","conditions":[{"type":"LRIG_STORY","owner":"self","story":"アルフォウ"},{"type":"LIFE_COUNT","owner":"self","operator":"lte","value":1}]} （1効果）
+SPDi43-06-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ゆかゆか☆さんさんきらきら"}} （1効果）
+SPDi43-20-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"VOGUE3-EXTREME　ムジカ"}} （1効果）
+WX04-034-E1	必ず成立 {"type":"HAND_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","story":"原子"},"operator":"gte","value":2,"distinctName":true} （1効果）
+WX04-034-E1	必ず成立 {"type":"HAND_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","story":"原子"},"operator":"gte","value":4,"distinctName":true} （1効果）
+WX04-034-E1	必ず成立 {"type":"HAND_COUNT_FILTER","owner":"self","filter":{"cardType":"シグニ","story":"原子"},"operator":"gte","value":6,"distinctName":true} （1効果）
+WX09-041-E1	成立しない {"type":"FIELD_SIGNI_SHARE_CLASS","owner":"self","color":"白","count":3} （1効果）
+WX10-062-E1	成立しない {"type":"AND","conditions":[{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"ウェポン"},"excludeSelf":true},{"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"アーム"},"excludeSelf":true}]} （1効果）
+WX14-021-E1	成立しない {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"スペル"},"minCount":3} （1効果）
+WX21-016-E1	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","color":["青","緑"]},"targetsStored":true} （1効果）
+WX24-P2-052-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"あきら☆らっきー"}} （1効果）
+WX24-P3-057-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"黒想の花嫁　アルフォウ"}} （1効果）
+WX25-P1-056-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ミルルン・ケミストリー"}} （1効果）
+WX25-CP1-036-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","story":"ブルアカ"}} （1効果）
+WX24-D4-11-E1	成立しない {"type":"ARTS_USED_THIS_TURN","owner":"self","color":"緑"} （1効果）
+WX26-P1-058-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"ゆうしょうあーや！Ⅲ"}} （1効果）
+WX26-P2-059-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"アロス・ピルルク　Ｎ2"}} （1効果）
+WXDi-P03-031-E1	必ず成立 {"type":"ENERGY_COLOR_TYPES","owner":"self","operator":"gte","value":3} （1効果）
+WXDi-P04-002-E1+1	必ず成立 {"type":"TRIGGER_SOURCE_MATCHES","filter":{"color":"赤"}} （1効果）
+WXDi-P04-002-E1+1	必ず成立 {"type":"TRIGGER_SOURCE_MATCHES","filter":{"color":"青"}} （1効果）
+WXDi-P04-002-E1+1	必ず成立 {"type":"TRIGGER_SOURCE_MATCHES","filter":{"color":"緑"}} （1効果）
+WXDi-P07-079-E1	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"cardType":"シグニ","story":"毒牙"}} （1効果）
+WXDi-P10-054-E1	必ず成立 {"type":"LAST_PROCESSED_MATCHES","filter":{"story":"プリパラ"}} （1効果）
+WXDi-P11-006-E1	必ず成立 {"type":"CHECK_ZONE_COUNT","owner":"self","operator":"lte","value":4} （1効果）
+WXDi-P12-054-E2	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"残黒の巫女　タマヨリヒメ"}} （1効果）
+WXDi-P12-082-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardType":"シグニ","isDisona":true}} （1効果）
+WXDi-P15-054-E1	成立しない {"type":"HAS_CARD_IN_FIELD","owner":"self","filter":{"cardName":"貪欲の駄姫　闘争者グズ子"}} （1効果）
+WXDi-CP02-086-E1	成立しない {"type":"ENERGY_PLACED_THIS_TURN","owner":"self","minCount":1,"causes":["cost","effect"]} （1効果）
+WXK04-038-E1	成立しない {"type":"ENERGY_PLACED_THIS_TURN","owner":"self","minCount":1,"filter":{"story":"植物","cardType":"シグニ"}} （1効果）
+WXK05-043-E1	成立しない {"type":"SELF_POWER_GTE","value":12000,"operator":"gte"} （1効果）
+WXK09-100-E1	成立しない {"type":"TRASHED_DISTINCT_LEVELS_GTE","count":0,"allSigniDistinct":true} （1効果）

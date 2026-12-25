@@ -1,3 +1,4 @@
+import { watchCondition } from './routeProbe';
 import type { ZoneColoredMap } from './zoneColors';
 import { hasAcceIcon } from '../utils/acceIcon';
 import { hasFrameIcon, hasRiseIcon } from '../utils/riseIcon';
@@ -77,7 +78,11 @@ function fieldLrigsShareColor(state: PlayerState, minCount: number, cardMap: Map
 
 // ===== activeCondition 判定 =====
 
-export function checkActiveCondition(
+export function checkActiveCondition(...args: Parameters<typeof checkActiveConditionBase>): boolean {
+  const real = checkActiveConditionBase(...args);
+  return args[0] ? watchCondition(args[0], real) : real;
+}
+function checkActiveConditionBase(
   cond: ActiveCondition | undefined,
   ownerState: PlayerState,
   otherState: PlayerState,
@@ -6252,32 +6257,6 @@ export function collectHandGuardIconClasses(
 }
 
 /**
- * ALL_CLASS: フィールド上の「すべてのクラスを持つ」CONT効果を持つシグニのCardNumを返す。
- * matchesFilter で story フィルターにヒットさせるために利用する。
- * (条件付きのものは activeCondition で既にチェック済み)
- */
-export function collectAllClassSigni(
-  state: PlayerState,
-  cardMap: Map<string, CardData>,
-  effectsMap: Map<string, import('../types/effects').CardEffect[]>,
-  otherState: PlayerState,
-  isOwnerTurn: boolean,
-): string[] {
-  const result: string[] = [];
-  for (const stack of fieldSigniStacks(state)) {
-    if (!stack || stack.length === 0) continue;
-    const topNum = stack[stack.length - 1];
-    for (const eff of (effectsMap.get(topNum) ?? [])) {
-      if (eff.effectType !== 'CONTINUOUS') continue;
-      if (!checkActiveCondition(eff.activeCondition, state, otherState, isOwnerTurn, cardMap, topNum)) continue;
-      const act = eff.action as import('../types/effects').StubAction;
-      if (act.type === 'STUB' && act.id === 'ALL_CLASS') result.push(topNum);
-    }
-  }
-  return result;
-}
-
-/**
  * ARTS_COST_REDUCTION_BY_COST_THRESHOLD: フィールドに「コストの合計がN以上のアーツを使用する場合
  * 使用コストが《色×M》減る」CONTINUOUS効果があれば、その条件と軽減量を返す。
  */
@@ -9422,7 +9401,7 @@ export function collectGuardTrashSelfSigni(
 }
 
 /**
- * ADD_RESONANCE_CONDITION: ルリグデッキのレゾナに追加でアタックフェイズタイミング要件を付与。
+ * ADD_RESONANCE_CONDITION: 自分のルリグデッキのレゾナが、出現条件に追加で《アタックフェイズアイコン》を持つか（`resonaSummon.ts` が読む）。
  * ownerState のフィールドを走査してフラグを返す。
  */
 export function collectResonanceExtraAttackPhaseCondition(

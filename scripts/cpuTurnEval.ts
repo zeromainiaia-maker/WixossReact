@@ -21,11 +21,10 @@
  *   `--out <f.jsonl>` で標本を書く。
  * ⚠**見ているのは「その2ターンの判断だけを替えたときの差」**＝ポリシーを丸ごと替えた試合の勝率ではない（1手ずつの改善の和）。
  */
+import { loadBattleCards } from './battleCards';
 import { spawn } from 'child_process';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
-import { join } from 'path';
-import Papa from 'papaparse';
 import type { BattleStateRow, CardData } from '../src/types';
 import { setRng } from '../src/engine/rng';
 import { cloneRuleCheckMemo, createRuleCheckMemo, type RuleCheckMemo } from '../src/screens/battle/controller/ruleChecks';
@@ -34,7 +33,6 @@ import { resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens
 import { createHeadlessMatch } from '../src/screens/battle/controller/headlessMatch';
 import { buildHeadlessRow } from '../src/screens/battle/controller/headlessSetup';
 import { resolveSelfPlayDeck, listPlayableDeckNames, loadExportedDeckRows, type SelfPlayDeck } from './selfPlayDecks';
-import { cardCsvRelPaths } from './cardDataFiles.mjs';
 import { cardsForMatch } from '../src/screens/battle/matchCards';
 import { tCritical95 } from './selfPlayStats';
 
@@ -52,13 +50,7 @@ const OUT = arg('--out', '');
 const ROLLOUTS = Math.max(1, Number(arg('--rollouts', '1')));
 const HOST_ID = 'headless-host';
 
-const allCards: CardData[] = [];
-for (const f of cardCsvRelPaths()) {
-  const p = join(process.cwd(), 'public/data', f);
-  if (!fs.existsSync(p)) continue;
-  const { data } = Papa.parse<Record<string, string>>(fs.readFileSync(p, 'utf-8').replace(/^﻿/, ''), { header: true, skipEmptyLines: true });
-  for (const r of data) if (r.CardNum?.trim()) allCards.push(r as unknown as CardData);
-}
+const allCards: CardData[] = loadBattleCards();
 const allCardMap = new Map(allCards.map(c => [c.CardNum, c]));
 // 🆕2026-12-14＝同じ名前のデッキが2つ以上あると `resolveSelfPlayDeck` が例外で止まる＝外して警告（どちらで測ったか分からない数字を出さない）。
 const exportedNames = loadExportedDeckRows().map(r => r.name ?? '');

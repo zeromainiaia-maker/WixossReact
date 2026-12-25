@@ -687,6 +687,8 @@ export function execStubPart3(
       const namesTSTB = selectedTSTB.map(cn => ctx.cardMap.get(cn)?.CardName ?? cn).join('・');
       return done(addLog({ ...ctx, ownerState: newOwnerTSTB }, `${namesTSTB}をビートゾーンへ`));
     }
+    // 「選ばない」と答えて戻ってきた＝何もしない（聞き直さない）
+    if (stub.askedOnce) return done(addLog({ ...ctx, lastProcessedCards: [] }, 'ビートにしなかった'));
     const wxk08029TSTB = stub.value === 'WXK08-029';
     const candsTSTB = ctx.ownerState.trash.filter(cn => {
       const c = ctx.cardMap.get(cn);
@@ -697,7 +699,7 @@ export function execStubPart3(
     // 🆕**§5.3 `O-197`（2026-09-04）＝原文の「それぞれレベルの異なる」を対話へ渡す。**
     //   ⚠**継続にも積む**（`SELECT_TARGET` の continuation で自分自身へ再入するので、
     //   落とすと2周目の選択で制約が消える＝`O-60` 第59バッチの「payload 積み忘れ」と同型）。
-    const contTSTB: StubAction = { type: 'STUB', id: 'TRASH_SIGNI_TO_BEAT',
+    const contTSTB: StubAction = { type: 'STUB', id: 'TRASH_SIGNI_TO_BEAT', askedOnce: true,
       ...(wxk08029TSTB ? { value: 'WXK08-029' } : {}),
       ...(stub.selectionConstraint ? { selectionConstraint: stub.selectionConstraint } : {}) };
     const pickCountTSTB = wxk08029TSTB ? 1 : Math.min(2, candsTSTB.length);
@@ -2229,9 +2231,10 @@ export function execStubPart3(
   }
   // CHANGE_EICHI_SIGNI_BASE_LEVEL: 英知シグニを選択→基本レベルを1～3に変更（ターン終了まで）
   if (stub.id === 'CHANGE_EICHI_SIGNI_BASE_LEVEL') {
-    // stub.valueが数値かつlastProcessedCardsあり→適用
-    if (typeof stub.value === 'number' && ctx.lastProcessedCards?.length) {
-      const targetCESBL = ctx.lastProcessedCards[0];
+    // レベルを選んだあと＝適用する。🔴2026-12-25＝対象は選択肢に持たせる（`carriedCardNum`）。旧は `lastProcessedCards` から読んでいたが、
+    //   選択をはさむと実機でも引き継がれない＝**レベルを選んでも何も起きなかった**（`census:routes` で発見）。
+    if (typeof stub.value === 'number' && stub.carriedCardNum) {
+      const targetCESBL = stub.carriedCardNum;
       const newOvCESBL = { ...(ctx.ownerState.attack_phase_level_overrides ?? {}), [targetCESBL]: stub.value as number };
       return done(addLog({ ...ctx, ownerState: { ...ctx.ownerState, attack_phase_level_overrides: newOvCESBL } },
         `${ctx.cardMap.get(targetCESBL)?.CardName ?? targetCESBL}の基本レベルを${stub.value}に変更`));
@@ -2241,7 +2244,7 @@ export function execStubPart3(
       const targetCESBL2 = ctx.lastProcessedCards[0];
       const optsCESBL = [1,2,3].map(lv => ({
         id: `lv_${lv}`, label: `レベル${lv}`,
-        action: ({ type: 'STUB', id: 'CHANGE_EICHI_SIGNI_BASE_LEVEL', value: lv } as StubAction) as EffectAction,
+        action: ({ type: 'STUB', id: 'CHANGE_EICHI_SIGNI_BASE_LEVEL', value: lv, carriedCardNum: targetCESBL2 } as StubAction) as EffectAction,
         available: true,
       }));
       return needsInteraction(addLog(ctx, `${ctx.cardMap.get(targetCESBL2)?.CardName ?? targetCESBL2}のレベルを選択`), {
@@ -4347,30 +4350,11 @@ export function execStubPart3(
     const targetScopeSR: TargetScope = isAnySR ? 'both_field' : isOppSR ? 'opp_field' : 'self_field';
     // 全シグニ配置替え: フィールドのシグニ全体をゾーン選択で入れ替える
     if (isAllSR) {
-      const candsSRAll = ctx.ownerState.field.signi.flatMap(s => s && s.length > 0 ? [s[s.length - 1]] : []);
-      if (candsSRAll.length < 2) return done(addLog(ctx, '配置替え不可（シグニ1体以下）'));
-      // 1体ずつ選択して移動先を決める（任意）
-      const selectedSRAll = (ctx.lastProcessedCards ?? []).find(cn =>
-        fieldSigniStacks(ctx.ownerState).some(s => s?.at(-1) === cn));
-      if (!selectedSRAll) {
-        const noopSRAll: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
-        const contSRAll: StubAction = { ...stub };
-        return needsInteraction(addLog(ctx, '配置替えするシグニを選択（任意）'), {
-          type: 'SELECT_TARGET', candidates: candsSRAll, count: 1, optional: true,
-          targetScope: 'self_field', thenAction: noopSRAll as EffectAction, continuation: contSRAll as EffectAction,
-        });
-      }
-      const curZoneSRAll = ctx.ownerState.field.signi.findIndex(s => s?.at(-1) === selectedSRAll);
-      const zoneOptsSRAll = [0,1,2].filter(i => i !== curZoneSRAll).map(zi => ({
-        id: `zone_${zi}`, ...zoneAt('self', zi), label: `ゾーン${zi+1}へ移動`,
-        action: ({ type: 'STUB', id: 'INTERNAL_REPOSITION_TO_ZONE',
-          value: `${selectedSRAll}:${zi}:false` } as StubAction) as EffectAction,
-        available: true,
-      }));
-      zoneOptsSRAll.push({ id: 'skip', label: '終了',
-        action: ({ type: 'STUB', id: 'RULE_REMINDER_TEXT' } as StubAction) as EffectAction,
-        available: true });
-      return needsInteraction(addLog(ctx, '移動先ゾーンを選択'), { type: 'CHOOSE', options: zoneOptsSRAll, count: 1 });
+      // 🆕2026-12-25＝「あなたのすべてのシグニを、好きなように配置し直してもよい」＝並べ替えの画面1回で全部を決める。
+      //   旧＝1体を1回動かしたら終わりで、「選ばない」と答えると同じ質問が永久に繰り返された（`census:routes` で発見）。
+      const topsSRAll = ctx.ownerState.field.signi.flatMap(z => z && z.length > 0 ? [z[z.length - 1]] : []);
+      if (topsSRAll.length === 0) return done(addLog(ctx, 'シグニなし（配置し直し）'));
+      return needsInteraction(addLog(ctx, 'シグニの配置し直し'), { type: 'REARRANGE_SIGNI', owner: 'self', signiNums: topsSRAll, optional: true });
     }
     // 対象シグニ選択
     // 🆕`any` は**両者の場**から候補を出し、選ばれた札がどちら側かを後で引き直す。
@@ -4381,6 +4365,8 @@ export function execStubPart3(
     const selectedSR = (ctx.lastProcessedCards ?? []).find(cn =>
       (isAnySR ? [...topsOf(ctx.ownerState), ...topsOf(ctx.otherState)] : topsOf(targetStateSR)).includes(cn),
     );
+    // 「選ばない」と答えて戻ってきた＝配置しない（聞き直さない）
+    if (!selectedSR && stub.askedOnce) return done(addLog({ ...ctx, lastProcessedCards: [] }, '配置しなかった'));
     if (!selectedSR) {
       const candsSR = isAnySR
         ? [...topsOf(ctx.ownerState), ...topsOf(ctx.otherState)]
@@ -4388,7 +4374,7 @@ export function execStubPart3(
       if (candsSR.length === 0) return done(addLog(ctx, 'シグニなし（SIGNI_REPOSITION）'));
       const noopSR: StubAction = { type: 'STUB', id: 'RULE_REMINDER_TEXT' };
       // Preserve owner/optionality across the target-selection pause.
-      const contSR: StubAction = { ...stub };
+      const contSR: StubAction = { ...stub, askedOnce: true };
       return needsInteraction(addLog(ctx, '配置替えするシグニを選択'), {
         // ⚠**第56バッチ前と同じ**＝旧 `optional: stub.id === 'SWAP_OPTIONAL'` は
         //   `SIGNI_REPOSITION` / `MOVE_TARGET_SIGNI_TO_OTHER_ZONE` では常に `false` だった
@@ -4458,9 +4444,11 @@ export function execStubPart3(
     const movedIRTZ = topDstIRTZ ? [cnIRTZ, topDstIRTZ] : [cnIRTZ]; // ON_ZONE_MOVED 用：移動したシグニ（入れ替え時は両方）
     const newStateIRTZ = { ...targetStateIRTZ, field: swapSigniZones(targetStateIRTZ.field, srcIdxIRTZ, dstIdxIRTZ),
       zone_moved_just: [...(targetStateIRTZ.zone_moved_just ?? []), ...movedIRTZ] };
+    // 🆕2026-12-25＝動かしたシグニを「それ」として残す（`WXDi-P00-068-E1`「それを配置してもよい。そうした場合、それのパワーを＋3000」が
+    //   ゾーンを選んだ時点で「それ」を失い、パワーが上がらなかった＝`census:routes` で発見）。
     const newCtxIRTZ = isOppIRTZ
-      ? { ...ctx, otherState: newStateIRTZ }
-      : { ...ctx, ownerState: newStateIRTZ };
+      ? { ...ctx, otherState: newStateIRTZ, lastProcessedCards: [cnIRTZ] }
+      : { ...ctx, ownerState: newStateIRTZ, lastProcessedCards: [cnIRTZ] };
     return done(addLog(newCtxIRTZ,
       `${ctx.cardMap.get(cnIRTZ)?.CardName ?? cnIRTZ}をゾーン${srcIdxIRTZ+1}→${dstIdxIRTZ+1}に移動`));
   }

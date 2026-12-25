@@ -26,8 +26,11 @@ import type { CardData, PlayerState } from '../src/types';
 import type { CardEffect } from '../src/types/effects';
 import { mergeManualEffects } from '../src/data/manualEffects';
 import { setAbilityBlockScoping, abilityBlockTextOf } from '../src/data/effectParser';
-import { matchesFilter } from '../src/engine/execUtils';
+import { buildRearrangeSigniArrangement } from '../src/screens/battle/rearrangeSigniUi';
+import { calcFieldPowers } from '../src/engine/effectEngine';
+import { matchesFilter, satisfiesSelectionConstraint } from '../src/engine/execUtils';
 import { setRngSeed } from '../src/engine/rng';
+import { setRouteProbe } from '../src/engine/routeProbe';
 import type { TargetFilter } from '../src/types/effects';
 import {
   executeEffect,
@@ -62,13 +65,16 @@ const JSON_OUT = argVal('--json-out');
 // 🆕R6-0 ②（2026-09-16）＝盤面の変種。汎用盤面は失敗経路（場が満杯・手札0・デッキ切れ）を踏まないので、
 //   再現率セットの見逃しの大半がそこだった（`round6/TYPE_LEDGER.md`）。
 //   base＝汎用／full＝両者シグニ3体・エナ10／empty＝両者 手札0・デッキ1・トラッシュ0・エナ0（効果元自身は残す）。
-type Variant = 'base' | 'full' | 'empty' | 'nofield' | 'cheer' | 'cmr' | 'hellb' | 'assist';
+type Variant = 'base' | 'full' | 'empty' | 'nofield' | 'cheer' | 'cmr' | 'hellb' | 'assist' | 'rich' | 'open';
 const VARIANTS = ((argVal('--variants') ?? 'base,full,empty,nofield').split(',').map(v => v.trim()).filter(Boolean)) as Variant[];
 const VARIANT_LABEL: Record<Variant, string> = {
   base: '基本（汎用盤面）', full: '満杯（両者シグニ3体・エナ10）', empty: '枯渇（両者 手札0・デッキ1・トラッシュ0・エナ0）',
   nofield: '自分の場が空（自分のシグニ0体・効果元自身は残す／相手の場はそのまま）',
   // 2026-12-25（`census:prompts`）＝「ルリグ1体を対象とし」で選択が出るかを見る盤面（汎用盤面はセンターしかいないので常に自動で決まる）。
   assist: '両者にアシストルリグ2体・シグニ3体・エナ10',
+  // 🆕2026-12-25（`census:routes`）＝支払い・公開・参照に使う札が足りずに通れない道を無くす盤面。
+  rich: '効果が求める札を手札・エナ・トラッシュ・デッキの上・場に用意（コイン5・アーツ・ルリグの下のカードもあり）',
+  open: '札を用意した盤面＋自分の場は効果元だけ（空きゾーンあり）・アタックした相手のシグニ・バニッシュされた効果元はエナ',
   cheer: '対象がチアゾーン（対象のシグニをチアゾーンへ移し、その側の他のシグニゾーンを空にする）',
   // 🆕2026-12-06（§5.8 `WX05-022-E1`）＝相手の場に《コードラブハート　Ｃ・Ｍ・Ｒ》（自分のターン・メインフェイズ）
   //   ＝「グロウ／ドローフェイズ以外で引いたり手札に加えることができない」が掛かった盤面。自分の手札が増えれば封じの漏れ。
@@ -159,6 +165,22 @@ function pickSigni(f: TargetFilter | undefined, used: Set<string>, lowPower: boo
     if (++scanned > 800) break;
   }
   return best;
+}
+const mainPool = anyPool.filter(n => ['シグニ', 'スペル'].includes(cardMap.get(n)?.Type ?? ''));
+const lrigPool = anyPool.filter(n => !['シグニ', 'スペル'].includes(cardMap.get(n)?.Type ?? ''));
+/** フィルタに合う札の先頭40枚（同じ問い合わせを全効果で使い回す） */
+const fitCache = new Map<string, string[]>();
+function firstFit(f: TargetFilter, pool: string[]): string[] {
+  const key = `${pool.length}|${JSON.stringify(f)}`;
+  const hit = fitCache.get(key);
+  if (hit) return hit;
+  const out: string[] = [];
+  for (const cn of pool) {
+    const pw = pwOf(cn);
+    if (matchesFilter(cardMap.get(cn), f, isNaN(pw) ? undefined : pw)) { out.push(cn); if (out.length >= 40) break; }
+  }
+  fitCache.set(key, out);
+  return out;
 }
 // 効果ツリーから対象(SIGNI/LRIG)と source を収集
 type Tgt = { owner: string; filter: TargetFilter; ttype: string };
@@ -258,7 +280,12 @@ function buildScenario(sourceNum: string, eff: CardEffect, variant: Variant = 'b
   const srcCardForZone = cardMap.get(sourceNum);
   const inTrashByText = /トラッシュにあるこのカード|このカードがトラッシュにある/.test(srcCardForZone ? abilityBlockTextOf(srcCardForZone, String(e.effectId ?? '')) : '');
   if (e.trashActivated || (selfSrcThis && selfSrcThis.stype === 'TRASH_CARD') || JSON.stringify(eff).includes('"BANISH_FROM_GAME"') || inTrashByText) sourceZone = 'trash';
+  else if (/このシグニを場から/.test(srcCardForZone ? abilityBlockTextOf(srcCardForZone, String(e.effectId ?? '')) : '')) sourceZone = 'signi';
   else if (e.handActivated || (e.cost as { discardSelfFromHand?: boolean })?.discardSelfFromHand || (selfSrcThis && selfSrcThis.stype === 'HAND_CARD')) sourceZone = 'hand';
+
+  // 分かれ道の検査では「このシグニ」と書く効果の効果元は場に置く（手札・トラッシュに置くと「このシグニの…」が全部空振りになる）
+  if ((variant === 'rich' || variant === 'open') && !e.trashActivated && !e.handActivated && !inTrashByText && srcCardForZone?.Type?.includes('シグニ')
+    && /このシグニ/.test(abilityBlockTextOf(srcCardForZone, String(e.effectId ?? '').replace(/\+\d+$/, '')))) sourceZone = 'signi';
 
   const mkState = (side: '自' | '相', isSource: boolean): PlayerState => {
     const deck = takeN(12, i => `${side}デッキ上${i + 1}`);
@@ -434,6 +461,115 @@ function buildScenario(sourceNum: string, eff: CardEffect, variant: Variant = 'b
     }
   }
 
+  let trigger = sourceNum;
+  if (variant === 'rich' || variant === 'open') {
+    // 効果データの中のフィルタを、使われ方（場／下／それ以外）ごとに集める
+    const filters = new Map<string, { f: TargetFilter; where: 'field' | 'under' | 'card' }>();
+    (function scan(v: unknown, key: string, path: string): void {
+      if (Array.isArray(v)) { v.forEach(x => scan(x, key, path)); return; }
+      if (!v || typeof v !== 'object') return;
+      const o = v as { story?: unknown; cardName?: unknown };
+      const isFilter = /filter$/i.test(key);
+      if (isFilter ? Object.keys(v).length > 0 : (typeof o.story === 'string' || typeof o.cardName === 'string')) {
+        const f = (isFilter ? v : { ...(typeof o.story === 'string' ? { story: o.story } : {}), ...(typeof o.cardName === 'string' ? { cardName: o.cardName } : {}) }) as TargetFilter;
+        const where = /under/i.test(path) ? 'under' : /field|"?SIGNI"?$/i.test(path) ? 'field' : 'card';
+        filters.set(where + JSON.stringify(f), { f, where });
+      }
+      const t = (v as { type?: unknown }).type;
+      for (const [k, x] of Object.entries(v)) scan(x, k, `${path}/${k}${t === 'SIGNI' ? '/SIGNI' : ''}`);
+    })(eff.action, '', '');
+    let clones = 0;
+    /** フィルタに合う札を n 枚（レベルが散らばるように選ぶ。名前の指定で足りなければ同名の2枚目を作る） */
+    const pick = (f: TargetFilter, n: number, pool = mainPool): string[] => {
+      const full = { ...staticPart(f), ...(f.hasIcon ? { hasIcon: f.hasIcon } : {}) } as TargetFilter;
+      if (f.colorMatchesLrig && !full.color) full.color = [...lrigColor][0];
+      const out: string[] = [];
+      const free = f.level === undefined && f.cardName === undefined;
+      for (let i = 0; i < n; i++) {
+        const lv = free ? { ...full, level: 1 + (i % 4) } as TargetFilter : full;
+        const cn = firstFit(lv, pool).find(n => !used.has(n)) ?? firstFit(full, pool).find(n => !used.has(n));
+        if (cn) { used.add(cn); out.push(cn); continue; }
+        const twin = f.cardName !== undefined ? firstFit(full, pool)[0] : undefined;
+        if (!twin) break;
+        const id = `${twin}~${++clones}`;
+        if (!cardMap.has(id)) cardMap.set(id, { ...cardMap.get(twin)!, CardNum: id });
+        used.add(id); out.push(id);
+      }
+      return out;
+    };
+    const put = (zone: string[], label: string, f: TargetFilter, n: number, top = false, pool = mainPool) => {
+      for (const cn of pick(f, n, pool)) { labels.set(cn, `${label}${labels.size}`); if (top) zone.unshift(cn); else zone.push(cn); }
+    };
+    const list = [...filters.values()];
+    // 場に置く札は先に取っておく（手札・トラッシュの用意で合う札を使い切ると、場の対象がいなくなる）
+    const costFilter0 = list.filter(x => x.where === 'field').at(-1);
+    const costFilter = costFilter0 && /"same":"level"/.test(JSON.stringify(eff.action)) ? { ...costFilter0, f: { ...costFilter0.f, level: 2 } as TargetFilter } : costFilter0;
+    const fieldPicks = costFilter ? pick(costFilter.f, 2, signiPool) : [];
+    for (const [side, st] of [['自', ownerState], ['相', otherState]] as const) {
+      for (const { f } of list) {
+        put(st.hand, `${side}手札用意`, f, side === '自' ? 6 : 1);
+        put(st.energy, `${side}エナ用意`, f, side === '自' ? 4 : 1);
+        put(st.trash, `${side}トラッシュ用意`, f, side === '自' ? 10 : 1);
+      }
+      for (const c of COLORS) for (let i = 0; i < 4; i++) st.energy.push(takeColor(`${side}エナ${c}${i + 2}`, c));
+      put(st.lrig_trash, `${side}ルリグトラッシュのアーツ`, { cardType: 'アーツ' } as TargetFilter, 6, false, lrigPool);
+      for (const c of COLORS) put(st.lrig_deck, `${side}ルリグデッキ${c}アーツ`, { cardType: 'アーツ', color: c } as TargetFilter, 1, false, lrigPool);
+      const lrigs = [...cardMap.values()].filter(c => c.Type === 'ルリグ' && !used.has(c.CardNum) && c.CardNum !== lrigCard).slice(0, 5).map(c => c.CardNum);
+      lrigs.forEach((n, i) => { used.add(n); labels.set(n, `${side}ルリグの下${i + 1}`); });
+      st.field.lrig = [...lrigs, ...st.field.lrig];
+      st.coins = 5;
+      if (side === '相') st.field.signi = st.field.signi.map((z, i) => (z && z.length ? z : [take(`相S満${i}`)]));
+    }
+    // 場まわり＝場のシグニを数える・場から支払う効果のために、効果元のほかの2ゾーンへ合うシグニを置く
+    const f0 = ownerState.field, f1 = otherState.field;
+    const src = f0.signi.findIndex(z => z?.at(-1) === sourceNum);
+    if (variant === 'open') f0.signi = f0.signi.map(z => (z?.includes(sourceNum) ? z : null));
+    else if (costFilter) for (const z of [0, 1, 2]) {
+      if (z === src || (labels.get(f0.signi[z]?.at(-1) ?? '') ?? '').startsWith('自S対象')) continue;
+      const cn = fieldPicks.shift();
+      if (cn) { labels.set(cn, `自S用意${z}`); f0.signi[z] = [cn]; }
+    }
+    // 効果元の下に4枚・自分のトラップ・相手のウィルス・両者のチャーム・キー
+    if (src >= 0) {
+      const under = list.filter(x => x.where === 'under').flatMap(x => pick(x.f, 4));
+      under.forEach((n, i) => labels.set(n, `自S下用意${i + 1}`));
+      f0.signi[src] = [...under, ...(under.length ? [] : [take('自S下1'), take('自S下2'), take('自S下3')]), ...f0.signi[src]!];
+    }
+    f0.signi_traps = [take('自トラップ0'), take('自トラップ1'), null];
+    f0.signi_charms = [take('自チャーム0'), f0.signi_charms?.[1] ?? null, f0.signi_charms?.[2] ?? null];
+    f1.signi_virus = [1, 1, 1];
+    f1.signi_charms = [take('相チャーム0'), f1.signi_charms?.[1] ?? null, null];
+    const key = [...cardMap.values()].find(c => c.Type === 'キー' && c.CardNum !== sourceNum)?.CardNum;
+    if (key) { f0.key_piece = key; labels.set(key, '自キー'); }
+    const [al, ar] = assistCards;
+    if (!f0.assist_lrig_l?.length) { f0.assist_lrig_l = [al]; labels.set(al, '自アシスト左'); }
+    f0.assist_lrig_r = [ar]; labels.set(ar, '自アシスト右');
+    if (variant === 'open') {
+      const text = srcCardForZone ? abilityBlockTextOf(srcCardForZone, String(e.effectId ?? '').replace(/\+\d+$/, '')) : '';
+      // 「〜がアタックしたとき」＝アタックしたシグニ（正面は空き）／「出たとき・バニッシュされたとき」＝きっかけのシグニ
+      if (/対戦相手のシグニ１体がアタックした|正面に[^。]*シグニ１体が出た/.test(text)) trigger = f1.signi[1]?.at(-1) ?? sourceNum;
+      if (/エナゾーンから(?:この|そのシグニを場)|エナゾーンにあるこの/.test(text) && src >= 0) {
+        if (/そのシグニを場/.test(text)) { const t = pick({ cardType: 'シグニ', level: 1 } as TargetFilter, 1)[0]; if (t) { labels.set(t, '自きっかけ'); ownerState.energy.push(t); trigger = t; } }
+        else { f0.signi[src] = null; ownerState.energy.push(sourceNum); }
+      }
+      if (/トラッシュに置かれたとき|捨て(?:た|られた)とき/.test(text) && /この(?:カード|シグニ)が/.test(text) && src >= 0) { f0.signi[src] = null; ownerState.trash.push(sourceNum); }
+      f0.signi_seeds = [null, take('自シード'), null];
+      // 相手の場＝効果元と同じ色のシグニ・印刷と違うパワー・このターンに出たシグニ・とても小さいパワー
+      const srcColor = srcCardForZone?.Color?.[0];
+      const same = srcColor && COLORS.includes(srcColor as never) ? pick({ cardType: 'シグニ', color: srcColor } as TargetFilter, 1, signiPool)[0] : undefined;
+      if (same) { labels.set(same, '相S同色'); f1.signi[2] = [same]; }
+      const tops = f1.signi.flatMap(z => z?.at(-1) ?? []);
+      otherState.signi_placed_origin_this_turn = tops.map(n => `${n}:hand`);
+      otherState.temp_power_mods = tops.map((n, i) => ({ cardNum: n, delta: i === 1 ? 1000 : 1000 - (parseInt(cardMap.get(n)?.Power ?? '0', 10) || 0) }));
+      // 打ち消せるスペルが1枚、使われている途中
+      const spell = pick({ cardType: 'スペル' } as TargetFilter, 1)[0];
+      if (spell) labels.set(spell, '相使用中のスペル');
+      if (spell) otherState.counterable_spell_this_turn = { cardNum: spell, costTotal: 0, place: 'trash' };
+    }
+    // デッキの上は、効果が最後に見る条件（公開した札の種類）に合う札を並べる
+    for (const { f } of [...list].reverse()) put(ownerState.deck, '自デッキ上用意', f, 2, true);
+  }
+
   if (variant === 'cmr' || variant === 'hellb') {
     const decl = variant === 'cmr' ? 'WX05-022' : 'WX12-023';
     const zi = otherState.field.signi.findIndex(z => !z || !z.length);
@@ -443,7 +579,8 @@ function buildScenario(sourceNum: string, eff: CardEffect, variant: Variant = 'b
   const ctx = {
     ownerState, otherState, cardMap: cardMap as Map<string, CardData>,
     ...(variant === 'cmr' ? { isOwnerTurn: true } : {}),
-    logs: [] as string[], sourceCardNum: sourceNum, triggeringCardNum: sourceNum, currentPhase: 'MAIN',
+    logs: [] as string[], sourceCardNum: sourceNum, triggeringCardNum: trigger, currentPhase: 'MAIN',
+    ...(variant === 'open' ? { effectivePowers: calcFieldPowers(ownerState, otherState, true, effectsMap, cardMap as Map<string, CardData>, 'MAIN') } : {}),
     // 実アプリ（BattleScreen）は AUTO 収集も pending 再開も effectId を ctx に載せる。
     // ここで落とすと resume 経路だけ「どの能力ブロックから来たか」を見失い、
     // §6.4 O-20 のブロック限定読みがカード全文へフォールバックする＝ハーネスだけ旧挙動になる。
@@ -722,6 +859,23 @@ function recordPrompt(p: Record<string, unknown>, st: ExecResult, ctx: ExecCtx) 
   promptLog.push(rec);
 }
 
+// 🆕`--routes <file>`（`npm run census:routes` の入力）＝**分かれ道を1つずつ切り替えて全部通す**。
+//   分かれ道＝条件の成否／選択肢／断れる選択（0枚・全部）／探す枚数。答えの列（script）を決めて実行し、
+//   先に進んで見つかった分かれ道の「まだ選んでいない側」を次の列として積む。
+const ROUTES = argVal('--routes');
+const ROUTE_CAP = 80;
+type Decision = { key: string; label: string; n: number; pick: number };
+let routeScript: number[] | null = null;
+let decisions: Decision[] = [];
+/** 分かれ道で選ぶ番号を返す（`--routes` でなければ `fallback`）。alts＝選べる側の表示名。 */
+function decide(key: string, alts: string[], fallback = 0): number {
+  if (!routeScript) return fallback;
+  if (alts.length < 2) return 0;
+  const pick = Math.min(routeScript[decisions.length] ?? 0, alts.length - 1);
+  decisions.push({ key, label: alts[pick], n: alts.length, pick });
+  return pick;
+}
+
 // ── オートパイロット（smokeTest から流用）──
 function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []): { status: string; detail?: string; result: ExecResult } {
   let result = first;
@@ -745,13 +899,32 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
       switch (pending.type) {
         case 'SELECT_TARGET': {
           const cands = (p.candidates as string[]) ?? [];
-          const cnt = Math.min((p.count as number) ?? 1, cands.length);
+          const max = Math.min((p.count as number) ?? 1, cands.length);
+          const cnt = decide(`対象${steps}`, max > 0 && (p.optional || p.upTo) ? [`${max}枚選ぶ`, '選ばない'] : ['']) === 1 ? 0 : max;
+          if (routeScript && p.selectionConstraint && cnt > 0) {
+            // 画面と同じ制約（「それぞれレベルの異なる」など）を満たす組を、先頭から順に足して作る
+            const c = p.selectionConstraint as Parameters<typeof satisfiesSelectionConstraint>[1];
+            const loose = c && { ...c, minCount: undefined, minCountUnlessNone: undefined, totalLevelExact: undefined, totalPowerExact: undefined };
+            let got: string[] = [];
+            if (c?.totalLevelExact !== undefined || c?.totalPowerExact !== undefined || c?.same) {
+              // 合計・同じ◯◯の指定＝組み合わせを順に試す（候補は先頭14枚まで）
+              const pool = cands.slice(0, 14);
+              for (let m = 1; m < 1 << pool.length && got.length === 0; m++) {
+                const set = pool.filter((_, i) => m >> i & 1);
+                if (set.length <= cnt && (p.optional || p.upTo || set.length === cnt) && (set.length > 1 || cnt === 1) && satisfiesSelectionConstraint(set, c, cardMap)) got = set;
+              }
+            } else
+            for (const id of cands) if (got.length < cnt && satisfiesSelectionConstraint([...got, id], loose, cardMap)) got.push(id);
+            choices.push(`対象選択 候補${cands.length}件から制約つきで${got.length}件`);
+            result = resumeSelectTarget(got, pending as never, ctx); break;
+          }
           choices.push(`対象選択 候補${cands.length}件[${cands.map(choiceLabel).join(', ')}]から${cnt}件: ${cands.slice(0, cnt).map(choiceLabel).join(', ')}`);
           result = resumeSelectTarget(cands.slice(0, cnt), pending as never, ctx); break;
         }
         case 'SEARCH': {
           const vis = (p.visibleCards as string[]) ?? [];
-          const cnt = Math.min((p.maxPick as number) ?? 0, vis.length);
+          const max = Math.min((p.maxPick as number) ?? 0, vis.length);
+          const cnt = decide(`探す${steps}`, max > 0 ? [`${max}枚選ぶ`, '選ばない'] : ['']) === 1 ? 0 : max;
           choices.push(`探索 見える${vis.length}枚[${vis.map(choiceLabel).join(', ')}]から${cnt}枚: ${vis.slice(0, cnt).map(choiceLabel).join(', ')}`);
           result = resumeSearch(vis.slice(0, cnt), pending as never, ctx); break;
         }
@@ -770,6 +943,17 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
             choices.push(`カード名の宣言 → 《${nm}》`);
             result = resumeChoose(nm, pending as never, ctx); break;
           }
+          const open = opts.filter(o => o.available !== false);
+          if (routeScript && open.length > 0) {
+            const need = Math.min((p.count as number) ?? 1, open.length);
+            const multi = need > 1 ? [open.slice(0, need).map(o => o.id)] : [];
+            const none = p.upTo ? [[] as string[]] : [];
+            const answers: (string | string[])[] = [...multi, ...open.map(o => o.id), ...none];
+            const names = [...multi.map(ids => `${ids.length}つ選ぶ`), ...open.map(o => o.label ?? o.id), ...none.map(() => '1つも選ばない')];
+            const i = decide(`選択${steps}`, names);
+            choices.push(`選択肢[${opts.map(o => `${o.label ?? o.id}${o.available === false ? '(不可)' : ''}`).join(' / ')}] → 「${names[i]}」`);
+            result = resumeChoose(answers[i], pending as never, ctx); break;
+          }
           const forced = opts.find(o => patchChoose.includes(o.id) && o.available !== false);
           if (forced) {
             choices.push(`選択肢[${opts.map(o => o.label ?? o.id).join(' / ')}] → 「${forced.label ?? forced.id}」（盤面パッチの指定）`);
@@ -781,7 +965,10 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
         }
         case 'LOOK_AND_REORDER': {
           const cards = (p.cards as string[]) ?? [];
-          result = resumeLookAndReorder(cards, [], pending as never, ctx); break;
+          const n = p.trashCount === undefined ? cards.length : Math.min(p.trashCount as number, cards.length);
+          const alts = [...(p.canTrash && !p.trashUpTo && p.trashCount !== undefined ? [] : ['そのまま戻す']), ...(p.canTrash ? [`${n}枚トラッシュへ`] : []), ...(p.destPosition === 'split_top_bottom' ? ['デッキの下へ'] : [])];
+          const how = alts[decide(`並べ${steps}`, alts)];
+          result = resumeLookAndReorder(cards, how.endsWith('トラッシュへ') ? cards.slice(0, n) : [], pending as never, ctx, how === 'デッキの下へ' ? cards : []); break;
         }
         case 'REVEAL_CARDS': result = resumeRevealCards(pending as never, ctx); break;
         case 'SELECT_ZONE': result = resumeSelectZone(zone, pending as never, ctx); break;
@@ -791,7 +978,10 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
           // engine の pending は候補を `signiNums` に積む（`signi`/`cards` だけを見ていたため swap が常に「行わなかった」になっていた）
           const arr = (p.signi as string[]) ?? (p.cards as string[]) ?? (p.signiNums as string[]) ?? [];
           choices.push(`シグニ配置（${(p.mode as string) ?? 'rearrange'}） 候補: ${arr.map(choiceLabel).join(', ')}`);
-          result = resumeRearrangeSigni(arr, pending as never, ctx); break;
+          const move = p.mode === 'swap' || p.mode === 'swap_pair' ? arr : [...arr].reverse();
+          const keep = p.optional ? decide(`配置${steps}`, ['動かす', '動かさない']) === 1 : false;
+          const side = p.owner === 'opponent' ? ctx.otherState : ctx.ownerState;
+          result = resumeRearrangeSigni(keep ? buildRearrangeSigniArrangement(null, p.mode as never, side.field.signi, side.field.signi_traps) : routeScript ? move : arr, pending as never, ctx); break;
         }
         case 'ALLOCATE_POWER': {
           // 🆕2026-12-04＝割り振りは対象へ均等（単位で切り捨て・余りは engine が先頭へ寄せる）。
@@ -960,7 +1150,102 @@ const isSuspect = (t: Trace) => t.type !== 'CONTINUOUS' && t.status === 'OK' && 
 const isCross = (t: Trace) => t.diff.some(l => l.includes('側跨ぎ'));
 const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-if (JSON_OUT) {
+if (ROUTES) {
+  /** 部品と条件へ番号を付けたコピーを作り、分かれ道の一覧（どの部品が属するか）を返す。付与する能力の中身は別の効果なので見ない。 */
+  type Branch = { id: string; label: string; nodes: number[]; brief: string };
+  const tag = (eff: CardEffect) => {
+    let next = 1;
+    const branches: Branch[] = [];
+    const conds = new Map<number, string>();
+    const SKIP = /^(abilities|effects|grantedEffects|filter|target|source)$/;
+    const walk = (v: unknown, open: Branch[]): unknown => {
+      if (Array.isArray(v)) return v.map(x => walk(x, open));
+      if (!v || typeof v !== 'object') return v;
+      const o = { ...(v as Record<string, unknown>) };
+      if (typeof o.type === 'string') { o.__route = next++; for (const b of open) b.nodes.push(o.__route as number); }
+      for (const [k, x] of Object.entries(o)) {
+        if (k === '__route' || SKIP.test(k) || k === 'burstAction' || (o.type === 'INSTALL_DELAYED_TRIGGER' && k === 'effect') || (x && typeof x === 'object' && 'effectType' in x)) continue;
+        if (/^(condition|resolveCondition|resolveActiveCondition)$/.test(k) && x && typeof x === 'object') {
+          const id = next++; conds.set(id, JSON.stringify(x)); o[k] = { ...(x as object), __route: id }; continue;
+        }
+        const isBranch = x && typeof x === 'object' && typeof (x as { type?: unknown }).type === 'string'
+          && ((o.type === 'CONDITIONAL' && (k === 'then' || k === 'else')) || ('choiceId' in o && k === 'action'));
+        const b: Branch | null = isBranch ? { id: `${o.__route ?? o.choiceId}.${k}`, nodes: [], brief: JSON.stringify(x).slice(0, 200),
+          label: 'choiceId' in o ? `選択肢 ${(o.label as string) ?? o.choiceId}` : `${JSON.stringify(o.condition).replace(/"__route":\d+,?/, '').slice(0, 160)} の${k === 'then' ? '成立' : '不成立'}側` } : null;
+        if (b) branches.push(b);
+        o[k] = walk(x, b ? [...open, b] : open);
+      }
+      return o;
+    };
+    return { eff: walk(eff, []) as CardEffect, branches, conds };
+  };
+  const lines: string[] = [];
+  /** 付与される能力・仕掛けておく誘発の中身も、1つの効果として道を通す（`<元の効果>+1`）。 */
+  const withNested = (e: CardEffect): CardEffect[] => {
+    const found: CardEffect[] = [];
+    (function dig(v: unknown): void {
+      if (Array.isArray(v)) { v.forEach(dig); return; }
+      if (!v || typeof v !== 'object') return;
+      if (v !== e && 'effectType' in v && 'action' in v) found.push({ ...(v as CardEffect), effectId: `${e.effectId}+${found.length + 1}` });
+      const d = v as { type?: string; effect?: unknown; burstAction?: unknown };
+      const later = d.type === 'INSTALL_DELAYED_TRIGGER' ? d.effect : d.burstAction;
+      if (later) found.push({ effectType: 'AUTO', action: later, effectId: `${e.effectId}+${found.length + 1}` } as unknown as CardEffect);
+      Object.values(v).forEach(dig);
+    })(e);
+    return [e, ...found];
+  };
+  for (const num of ONLY_IDS ?? (ONLY_ID ? [ONLY_ID] : [])) for (const raw of (effectsMap.get(num) ?? []).flatMap(withNested)) {
+    if (raw.effectType === 'CONTINUOUS') continue;
+    const { eff, branches, conds } = tag(raw);
+    const visited = new Set<number>(), real = new Map<number, Set<boolean>>();
+    const runs: { v: Variant; path: string[]; status: string; detail?: string; diff: string[]; logs: string[]; choices: string[]; forced: boolean }[] = [];
+    let capped = false;
+    for (const v of VARIANTS) {
+      const queue: number[][] = [[]];
+      const known = new Set<string>();
+      let n = 0;
+      while (queue.length) {
+        if (++n > ROUTE_CAP) { capped = true; break; }
+        const script = queue.shift()!;
+        routeScript = script; decisions = [];
+        let forced = false;
+        const fixed = new Map<number, boolean>();
+        setRouteProbe({
+          visit: id => { visited.add(id); },
+          condition: (id, r) => {
+            (real.get(id) ?? real.set(id, new Set()).get(id)!).add(r);
+            if (!conds.has(id)) return r;
+            let ans = fixed.get(id);
+            if (ans === undefined) {
+              ans = decide(`条件${id}`, [r ? '成立' : '不成立', r ? '不成立にする' : '成立にする']) === 1 ? !r : r;
+              fixed.set(id, ans);
+            }
+            if (ans !== r) forced = true;
+            return ans;
+          },
+        });
+        const t = traceEffect(num, eff, v);
+        setRouteProbe(null);
+        const ds = decisions; routeScript = null;
+        runs.push({ v, path: ds.map(d => `${d.key}=${d.label}`), status: t.status, detail: t.detail, diff: t.diff.map(l => l.trim()), logs: t.logs, choices: t.choices, forced });
+        for (let i = script.length; i < ds.length && i < 30; i++) for (let a = 1; a < ds[i].n; a++) {
+          const next = [...ds.slice(0, i).map(d => d.pick), a];
+          const k = `${ds[i].key}:${a}`;
+          if (known.has(k)) queue.push(next); else { known.add(k); queue.unshift(next); }
+        }
+      }
+    }
+    lines.push(JSON.stringify({
+      id: raw.effectId, type: raw.effectType, card: num, raw: abilityBlockTextOf(cardMap.get(num)!, (raw.effectId as string).replace(/\+\d+$/, '')).trim(), capped,
+      dead: branches.filter(b => !b.nodes.some(x => visited.has(x))).map(b => ({ label: b.label, brief: b.brief })),
+      branches: branches.length,
+      conds: [...conds].map(([id, c]) => ({ c, real: [...(real.get(id) ?? [])] })),
+      runs,
+    }));
+  }
+  fs.mkdirSync(join(ROUTES, '..'), { recursive: true });
+  fs.writeFileSync(ROUTES, lines.join('\n'), 'utf8');
+} else if (JSON_OUT) {
   // round6 意味照合の入力。CONTINUOUS は executeEffect で観測できないので除く。
   const cards: unknown[] = [];
   for (const num of ONLY_IDS ?? (ONLY_ID ? [ONLY_ID] : [])) {

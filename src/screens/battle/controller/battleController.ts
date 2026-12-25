@@ -545,7 +545,7 @@ function reduceBattleRaw(bs: BattleStateRow, action: BattleAction): Partial<Batt
         const mark = caster.counterable_spell_this_turn;
         if (mark?.countered && mark.cardNum === bs.pending_spell.card_num) {
           patch.pending_spell = null;
-          const cleared = consumeCounterableSpellThisTurn(caster);
+          const cleared = closeSpellCheckZone(consumeCounterableSpellThisTurn(caster));
           if (casterIsHost) patch.host_state = cleared; else patch.guest_state = cleared;
         }
       }

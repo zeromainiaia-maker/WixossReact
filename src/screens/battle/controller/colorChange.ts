@@ -13,6 +13,7 @@ import { activeKeyAbilitySources, checkActiveCondition, collectAllColorSigniForF
 import { centerLrigAbilitiesLost, perCardLossOf } from '../../../engine/abilityStamps';
 import { isTrashImmuneByOpponent } from '../../../engine/execUtils';
 import { fieldSigniStacks } from '../../../engine/cheerZoneView';
+import { ALL_SIGNI_CLASSES } from '../../../engine/cardClasses';
 import { acAll } from '../../../engine/effectConditions';
 import { buildEffectsMap } from '../../../data/effectParser';
 import type { BattleStateRow, CardData, PlayerState } from '../../../types';
@@ -40,6 +41,7 @@ export const COLOR_SOURCE_STUBS = [
 /** 場にいる間、色を**足す**宣言（`COLOR_INHERIT` だけは STUB ではなくアクション型）。 */
 export const COLOR_GAIN_STUBS = [
   'ALL_COLOR', 'ACCE_SIGNI_ALL_COLOR', 'GAIN_LRIG_COLOR', 'INHERIT_UNDER_SIGNI_COLOR', 'FIELD_ENERGY_SIGNI_GAIN_COLOR', 'ENERGY_NON_COLORLESS_ALL_COLORS',
+  /** 色ではなくクラス＝「このシグニはすべてのクラスを持つ」。同じ仕組み（順番・能力喪失・効果の途中の作り直し）に乗せる。 */ 'ALL_CLASS',
 ] as const;
 
 /**
@@ -50,6 +52,8 @@ export const COLOR_SOURCE_CARDS: ReadonlySet<string> = new Set([
   'WX05-005', 'WX08-005', 'WX22-014', 'WXK03-006', 'WXK07-005', 'WXK11-026',
   // 「色を得る」
   'WX11-032', 'WX14-017', 'WX22-025', 'WX22-043', 'WXEX2-81', 'WXDi-P06-040', 'WXDi-P12-010', 'WXDi-P16-058', 'WXK05-029',
+  // 「すべてのクラスを持つ」
+  'WX21-021',
 ]);
 
 /** そのプレイヤーの「色の変化」の発生源の鍵（場の発生源＝個体番号／1回きりの変化＝`o:`・`x:` ＋個体番号）。 */
@@ -204,7 +208,7 @@ export function applyColorChanges(
 
     const lost = new Set<string>(fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n && !!perCardLossOf(st, n)));
     const signi = fieldSigniStacks(st).map(s => s?.at(-1)).filter((n): n is string => !!n);
-    if (signi.some(n => (fe.get(n) ?? []).some(e => (COLOR_SOURCE_STUBS as readonly string[]).includes(continuousStub(e)?.id ?? '')))) {
+    if (signi.some(n => (fe.get(n) ?? []).some(e => (COLOR_SOURCE_STUBS as readonly string[]).includes(continuousStub(e)?.id ?? '') || continuousStub(e)?.id === 'ALL_CLASS'))) {
       for (const n of collectContinuousAbilitiesRemovedSigni(st, other, turn, fe, m)) lost.add(n);
     }
     const center = st.field.lrig?.at(-1);
@@ -251,6 +255,14 @@ export function applyColorChanges(
     for (const n of signi) {
       const over = st.signi_color_overrides?.[n];
       if (over) push(`o:${n}:${over}`, 3, () => setCard(n, { Color: over }));
+    }
+    // 🔴2026-12-25＝「このシグニはすべてのクラスを持つ」（旧＝集める関数はあったが誰も呼んでおらず、効いていなかった）。
+    //   公式FAQ `WX21-021`＝シグニゾーンにシグニとして出ているときだけ（デッキ・手札・シグニの下では元のクラスのまま）。
+    for (const n of signi) {
+      if (lost.has(n) || st.abilities_removed?.includes(n)) continue;
+      if ((fe.get(n) ?? []).some(e => continuousStub(e)?.id === 'ALL_CLASS' && checkActiveCondition(acAll(e), st, other, turn, m, n))) {
+        push(n, 2, () => setCard(n, { CardClass: ALL_SIGNI_CLASSES }));
+      }
     }
     // 「色を得る」＝宣言した色・ルリグの色・下のシグニの色・すべての色。
     const gained = new Set([
