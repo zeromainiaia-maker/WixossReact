@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from '
 import type { BattleStateRow } from '../../../types';
 import type { BattlePersist } from '../controller/persist';
 import { CPU_ACTION_DELAY } from '../battleUtils';
-import { cpuBattleKey, lastCommitArrived, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu } from '../cpuDriver';
+import { cpuBattleKey, lastCommitArrived, cpuSetupOwed, cpuSetupRetryDue, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu } from '../cpuDriver';
 import { normalizeBattleRow } from './useBattleSync';
 
 export function useCpuDriver({ bs, bsRef, setBs, persist, isCpuBattle, cpuDeckData, pendingCommitsRef, lastCommitUpdatedAtRef }: {
@@ -29,6 +29,12 @@ export function useCpuDriver({ bs, bsRef, setBs, persist, isCpuBattle, cpuDeckDa
   //   （キャッシュが空で接続の立ち上がりが遅い初回）、人間が手を出しても CPU は出し直さず永久に待つ。
   //   ⇒ **人間の手（`host_janken`）が入ったら、CPU の手がまだ見えていなければ出し直す**（依存に足した）。
   //   出し直しは同じ欄（`guest_janken`）の上書きなので、DB に既に手があっても害は無い（通知が来て画面が進む）。
+  const cpuSetupAttemptAtRef = useRef(Date.now());
+  const runCpuSetup = useCallback(async () => {
+    cpuSetupAttemptAtRef.current = Date.now();
+    try { await cpuSetupRef.current?.(); } catch (e) { console.error('[CPU] セットアップ中に例外', e); }
+    cpuSetupAttemptAtRef.current = Date.now();
+  }, []);
   useEffect(() => {
     if (!bs || !isCpuBattle || bs.global_phase !== 'SETUP') return;
     if (bs.setup_phase === 'JAN_KEN'     && bs.guest_janken)        return;
@@ -36,9 +42,28 @@ export function useCpuDriver({ bs, bsRef, setBs, persist, isCpuBattle, cpuDeckDa
     if (bs.setup_phase === 'MULLIGAN'    && bs.guest_mulligan_done) return;
     if (bs.setup_phase === 'LRIG_SELECT' && !cpuDeckData)           return;
     if (cpuTimerRef.current) clearTimeout(cpuTimerRef.current);
-    cpuTimerRef.current = setTimeout(() => { cpuSetupRef.current?.(); }, CPU_ACTION_DELAY);
+    cpuTimerRef.current = setTimeout(() => { void runCpuSetup(); }, CPU_ACTION_DELAY);
     return () => { if (cpuTimerRef.current) clearTimeout(cpuTimerRef.current); };
   }, [isCpuBattle, bs?.setup_phase, bs?.host_janken, bs?.guest_janken, bs?.guest_lrig_selected, bs?.guest_mulligan_done, cpuDeckData]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 見張り＝CPU の番が済まないまま止まっていたら、DB を読み直してからやり直す（`cpuSetupRetryDue`）。
+  useEffect(() => {
+    if (!isCpuBattle) return;
+    const id = setInterval(() => {
+      if (!cpuSetupRetryDue({ bs: bsRef.current, pendingCommits: pendingCommitsRef.current, now: Date.now(), lastAttemptAt: cpuSetupAttemptAtRef.current })) return;
+      cpuSetupAttemptAtRef.current = Date.now();   // 読み直しの連打を防ぐ
+      void (async () => {
+        const { data } = await persist.fetchState();
+        if (!data) return;
+        const fresh = normalizeBattleRow(data as BattleStateRow), local = bsRef.current;
+        // 届いていないだけ＝手元と違えば反映して終わり（盤面の更新で通常の起動が来る）。
+        if (!cpuSetupOwed(fresh) || !local || fresh.setup_phase !== local.setup_phase || fresh.host_mulligan_done !== local.host_mulligan_done) { setBs(fresh); return; }
+        console.warn(`[CPU watchdog] セットアップが進まないので CPU をやり直す（${fresh.setup_phase}）`);
+        void runCpuSetup();
+      })();
+    }, 2000);
+    return () => clearInterval(id);
+  }, [isCpuBattle, bsRef, pendingCommitsRef, persist, runCpuSetup, setBs]);
 
   // ── CPU 対戦：ターン自動行動 ──────────────────────────────────
   // 🔴🆕§5.1 `V-247`（2026-09-17）＝**CPU の起動を3点で守る**（判定は `cpuDriver.ts`）。

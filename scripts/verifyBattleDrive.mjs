@@ -63889,8 +63889,10 @@ scenarios.spectateFlip = {
         await deck.click(); await page.waitForTimeout(400);
         await page.getByTestId('spectate-next-step').click(); await page.waitForTimeout(800);
       }
+      const calcFrom = Date.now();
       await page.getByTestId('spectate-start').click();
       await page.getByTestId('spectate-next').waitFor({ timeout: 90000 });
+      console.log(`  観戦の計算時間 ${((Date.now() - calcFrom) / 1000).toFixed(1)}秒`);
       const signi = side => imgDegrees(page, `[data-testid^="${side}-signi-zone-"]`);
       let top = '', bottom = '';
       for (let i = 0; i < 80 && !(top && bottom); i++) { await page.getByTestId('spectate-next').click(); await page.waitForTimeout(60); top = await signi('op'); bottom = await signi('my'); }

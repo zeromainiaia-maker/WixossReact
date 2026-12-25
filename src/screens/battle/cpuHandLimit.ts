@@ -1,7 +1,7 @@
 import type { CardData, PlayerState } from '../../types';
-import { cardOf } from '../../engine/execUtils';
+import { cardOf, matchesFilter } from '../../engine/execUtils';
 import { cardHasCrossIcon, namesAsCrossPartner } from '../../engine/effectEngine';
-import type { CardEffect } from '../../types/effects';
+import type { CardEffect, TargetFilter } from '../../types/effects';
 import { isMultiEna } from './costs';
 import { cardStrength } from './cpuCardStrength';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
@@ -71,6 +71,69 @@ export function cpuCrossKeep(
   return sameNameBefore < partners ? bonus : 0;
 }
 
+/** 「あなたの場に〜がある」の要求（効果元の札ごと）。 */
+interface FieldNeed { filter: TargetFilter; minCount: number; excludeSelf: boolean; otherColor: boolean }
+/** 札の印刷情報だけで判定できる絞り込み（クロス中・チャームつき等の盤面の状態は手札の札では判定できない＝数えない）。 */
+const PRINTED_FILTER_KEYS = new Set(['cardType', 'story', 'cardName', 'cardNames', 'color', 'colorExclude', 'level', 'levelRange', 'hasIcon', 'hasRiseIcon', 'colorNotMatchesSource']);
+const fieldNeedMemo = new WeakMap<CardEffect, FieldNeed[]>();
+function fieldNeedsOf(e: CardEffect): FieldNeed[] {
+  const known = fieldNeedMemo.get(e);
+  if (known) return known;
+  const out: FieldNeed[] = [];
+  const visit = (o: unknown): void => {
+    if (!o || typeof o !== 'object') return;
+    const c = o as { type?: string; owner?: string; filter?: TargetFilter; minCount?: number; excludeSelf?: boolean; negate?: boolean };
+    if (c.type === 'HAS_CARD_IN_FIELD') {
+      const types = ([] as unknown[]).concat(c.filter?.cardType ?? []);
+      if (c.owner === 'self' && !c.negate && c.filter && !types.some(t => String(t).includes('ルリグ'))
+        && Object.keys(c.filter).every(k => PRINTED_FILTER_KEYS.has(k))) {
+        out.push({ filter: c.filter, minCount: c.minCount ?? 1, excludeSelf: !!c.excludeSelf, otherColor: !!(c.filter as Record<string, unknown>).colorNotMatchesSource });
+      }
+      return;
+    }
+    Object.values(o).forEach(visit);
+  };
+  if (e.effectType !== 'LIFE_BURST') visit(e);
+  fieldNeedMemo.set(e, out);
+  return out;
+}
+
+/**
+ * 🆕2026-12-25（`docs/CPU_PLAN.md` CP-15・ユーザー要望「条件を満たすと強くなるカードもうまく使う」）＝
+ *   **「あなたの場に〜があるかぎり／ある場合」の札と、その条件を満たす相方を手元に残す加点**（`condPairKeep`）。
+ *   - 条件を持つ札＝手札（次のターンまでに出せる）と場の札で条件が揃うなら残す。
+ *   - 相方＝まだ条件を満たしていない札が手札か場にあり、相方が必要な枚数しか無いときだけ残す（余っている相方は手放してよい）。
+ * 🔴旧＝相方を見るのはクロスだけ＝条件の相方を先にエナへ置き、出した札が弱いままだった。
+ */
+export function cpuCondKeep(
+  num: string, hand: readonly string[], cardMap: Map<string, CardData>, effectsOf: ((id: string) => readonly CardEffect[]) | undefined,
+  lrigLevel: number | undefined, policy?: CpuPolicy, field?: PlayerState['field'],
+): number {
+  const bonus = (policy ?? DEFAULT_CPU_POLICY).condPairKeep;
+  if (bonus <= 0 || !effectsOf || lrigLevel === undefined || cardOf(cardMap, num)?.Type !== 'シグニ') return 0;
+  const soon = (id: string) => cardOf(cardMap, id)?.Type === 'シグニ' && levelOf(id, cardMap) <= lrigLevel + 1;
+  if (!soon(num)) return 0;
+  const onField = (field?.signi ?? []).flatMap(z => z?.at(-1) ?? []);
+  const inHand = hand.filter(soon);
+  const fits = (n: FieldNeed, src: string, id: string) => id !== src && matchesFilter(cardOf(cardMap, id), n.filter)
+    && (!n.otherColor || !(cardOf(cardMap, id)?.Color ?? '').split('').some(c => (cardOf(cardMap, src)?.Color ?? '').includes(c)));
+  /** 場に出したときの残り必要枚数（自分も数える条件なら自分の1枚を引く）。 */
+  const missing = (n: FieldNeed, src: string) => n.minCount - onField.filter(id => fits(n, src, id)).length
+    - (!n.excludeSelf && !n.otherColor && matchesFilter(cardOf(cardMap, src), n.filter) ? 1 : 0);
+  for (const e of effectsOf(num)) for (const n of fieldNeedsOf(e)) {
+    if (inHand.filter(id => fits(n, num, id)).length >= missing(n, num)) return bonus;
+  }
+  for (const src of [...inHand, ...onField]) {
+    if (src === num) continue;
+    for (const e of effectsOf(src)) for (const n of fieldNeedsOf(e)) {
+      const need = missing(n, src);
+      const have = inHand.filter(id => fits(n, src, id));
+      if (need > 0 && have.length === need && have.includes(num)) return bonus;
+    }
+  }
+  return 0;
+}
+
 /**
  * 手放す優先順（先頭ほど手放す）の添字列。
  * 🆕§5.7 `S-1`＝効果の一覧（`effectsOf`）があれば**強さ（パワー＋効果の点数）の低い札から**手放す。無ければ旧挙動（レベルの高い札から）。
@@ -91,7 +154,8 @@ function discardOrder(
   hand: string[], cardMap: Map<string, CardData>, effectsOf?: (id: string) => readonly CardEffect[], keepBonus?: (id: string) => number,
   policy?: CpuPolicy, lrigLevel?: number, field?: PlayerState['field'],
 ): number[] {
-  const keep = (num: string) => cpuLevelKeep(num, cardMap, lrigLevel, policy) + cpuCrossKeep(num, hand, cardMap, lrigLevel, policy, field);
+  const keep = (num: string) => cpuLevelKeep(num, cardMap, lrigLevel, policy) + cpuCrossKeep(num, hand, cardMap, lrigLevel, policy, field)
+    + cpuCondKeep(num, hand, cardMap, effectsOf, lrigLevel, policy, field);
   const strength = (num: string) => cardStrength(cardOf(cardMap, num), effectsOf?.(num) ?? [], 'deploy', undefined, policy) + (keepBonus?.(num) ?? 0) + keep(num);
   return hand.map((_, i) => i).sort((a, b) =>
     Number(isGuard(hand[a], cardMap)) - Number(isGuard(hand[b], cardMap))
@@ -226,6 +290,8 @@ export function pickCpuEnergyChargeIndex(
     v += cpuLevelKeep(num, cardMap, lrigLevel, policy);
     // ⑥ 🆕2026-12-14（報告 014a8307）＝クロスの相方が手札か場にあるシグニは残す（`crossPairKeep`）。
     v += cpuCrossKeep(num, hand, cardMap, lrigLevel, policy, charge?.field);
+    // ⑦ 🆕2026-12-25（CP-15）＝「場に〜があるかぎり」の札と相方は残す（`condPairKeep`）。
+    v += cpuCondKeep(num, hand, cardMap, effectsOf, lrigLevel, policy, charge?.field);
     // §5.7 `S-2`＝作戦データのキーカード・コンボのパーツは残す（加点）。
     return v + (keepBonus?.(num) ?? 0);
   };

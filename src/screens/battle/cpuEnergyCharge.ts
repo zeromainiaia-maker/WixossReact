@@ -3,7 +3,7 @@ import type { CardEffect } from '../../types/effects';
 import { cardOf } from '../../engine/execUtils';
 import { cardStrength } from './cpuCardStrength';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
-import { colorlessChargeKeep, cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, spellChargeKeep, type CpuChargeCtx } from './cpuHandLimit';
+import { colorlessChargeKeep, cpuCondKeep, cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, spellChargeKeep, type CpuChargeCtx } from './cpuHandLimit';
 import type { EnergyChargeSource } from './controller/performEnergyCharge';
 
 /**
@@ -162,6 +162,7 @@ export function pickCpuEnergyCharge(p: CpuEnergyChargeInput): EnergyChargeSource
       + cpuLevelKeep(p.actor.hand[handIndex], p.cardMap, p.lrigLevel, p.policy)
       // 🆕2026-12-14（報告 014a8307）＝同上（`cpuCrossKeep`）。
       + cpuCrossKeep(p.actor.hand[handIndex], p.actor.hand, p.cardMap, p.lrigLevel, p.policy, p.actor.field)
+      + cpuCondKeep(p.actor.hand[handIndex], p.actor.hand, p.cardMap, p.effectsOf, p.lrigLevel, p.policy, p.actor.field)
     : Number.POSITIVE_INFINITY;
   let best: { zone: number; value: number } | null = null;
   for (let zone = 0; zone < p.actor.field.signi.length; zone++) {

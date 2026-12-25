@@ -61,6 +61,7 @@ import {guardableHandIndices} from '../guard';
 import {getLrigAttackCrashState} from '../lrigCrash';
 import {pickCpuGuardHandIndex} from '../cpuGuard';
 import {cpuLrigLevelOf, pickCpuHandLimitDiscards} from '../cpuHandLimit';
+import {conditionStanding} from '../cpuCondition';
 import {cpuKeepsForField, cpuShouldChargeEnergy, mainPhaseLrigLevel, pickCpuEnergyCharge} from '../cpuEnergyCharge';
 import {performEnergyCharge} from './performEnergyCharge';
 import {scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpuLookahead';
@@ -93,6 +94,12 @@ import {DEFAULT_CPU_POLICY, type CpuPolicy} from '../cpuPolicy';
 
 import type { SummonActorCtx } from './performSummonSigni';
 import { acAll, condAll } from '../../../engine/effectConditions';
+
+/** 画面で1手ずつ見せるための待ち。0 なら待たない（自己対戦）。 */
+const actionPause = (d: Pick<CpuTurnDeps, 'actionDelayMs'>): Promise<void> => {
+  const ms = d.actionDelayMs ?? CPU_ACTION_DELAY;
+  return ms > 0 ? new Promise(r => setTimeout(r, ms)) : Promise.resolve();
+};
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type DropLast<T extends unknown[]> = T extends [...infer H, unknown] ? H : T;
@@ -162,6 +169,8 @@ export interface CpuTurnDeps {
    * 🆕2026-12-07＝**探索の結果をまるごと**（打たないと決めた回も・計測専用＝`scripts/replayCpuReport.ts`）。
    * 🔑バグ報告の盤面で「なぜその手を打たなかったか」を候補ごとの点数（`result.roots`）で読むための口。⚠**画面は渡さない**。
    */
+  /** 1手ごとの演出の待ち（ms・省略＝`CPU_ACTION_DELAY`）。🔴自己対戦は 0＝渡し忘れると1試合の7割以上が待ち時間になる（2026-12-25 実測）。 */
+  actionDelayMs?: number;
   observeSearchResult?: (e: { phase: TurnPhase; result: CpuSearchResult; ctx: CpuMoveCtx }) => void;
   /** 🆕2026-12-25＝**相手のアーツステップで守りの札を選ぶ直前の盤面**（計測専用＝`scripts/selfPlayInvariants.ts --use-out`）。⚠**画面は渡さない**。 */
   observeDefense?: (e: { ctx: CpuMoveCtx }) => void;
@@ -176,6 +185,9 @@ export interface CpuTurnDeps {
    */
   fetchLatest?: () => Promise<BattleStateRow | null>;
 }
+
+/** CP-16＝条件つきの効果の点がこれより下がるなら、エナに置かない（エナ1枚ぶんの値の目安）。 */
+const CHARGE_CONDITION_LOSS = 2000;
 
 // 🆕§5.7 `S-5c` 第3段（2026-09-18）＝CPU の1手（`cpuTurnAction`・1,362行）を `BattleScreen` から**逐語で移設**。
 export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void> {
@@ -1216,6 +1228,11 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       if (handPicked && cpuKeepsForField(chargeNeed, !!chargeCtx.deploy?.needed.has(handPicked),
         chargeNeedColorsNow.length > 0 && (hasPrintedMultiEna(pickedCard) || chargeNeedColorsNow.some(col => (pickedCard?.Color ?? '').includes(col))), cpuPolicy)) {
         appendBattleLogs([`[CPU] エナチャージしない（場に出すシグニを残す・エナ${chargeNeed.energy}枚）`]);
+      } else if (handPicked && cpuPolicy.conditionProgressValue > 0 && chargeNeedColorsNow.length === 0 && chargeNeed.hand <= chargeNeed.handLimit
+        && (conditionStanding({ ...cpuSt, hand: cpuSt.hand.filter(id => id !== handPicked), energy: [...cpuSt.energy, handPicked] }, id => effectsMap.get(id) ?? [], battleCardMap, cpuPolicy)
+          - conditionStanding(cpuSt, id => effectsMap.get(id) ?? [], battleCardMap, cpuPolicy)) * cpuPolicy.conditionProgressValue < -CHARGE_CONDITION_LOSS) {
+        // 🆕2026-12-25（CP-16）＝「あなたの手札が７枚以上」などの条件を、エナに置くことで崩さない。
+        appendBattleLogs(['[CPU] エナチャージしない（場のシグニの条件を満たす手札を残す）']);
       } else if (handPicked && cpuChargeBlocksGrow(cpuMoveCtx(cpuSt), handPicked)) {
         // 🆕2026-12-24＝この手札を捨ててグロウする（WX21-017／018）＝置くとグロウできなくなる。
         appendBattleLogs(['[CPU] エナチャージしない（グロウのために捨てる手札を残す）']);
@@ -1238,7 +1255,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       cpuAtGrowStart = newCpuSt;
       await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: newCpuSt }));
       // 少し待ってGROWへ進む
-      await new Promise(r => setTimeout(r, CPU_ACTION_DELAY));
+      await actionPause(d);
       }
     }
     // CPU側も人間側の ENERGY→GROW と同じ pure collector を使用する。
@@ -1367,6 +1384,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
         //   （探索は既定なので、`activate` を含むコンボはこの口でしか効かない）。
         //   ⚠**加点の式は1本**＝ここも下の `pickCpuDeployCard` も同じ `planUseBonus`／`planDeployBonus` を呼ぶ。
         moveBonus: cpuMainMoveBonus,
+        attackTriggerSim: cpuPolicy.attackTriggerSim,
       });
       d.observeSearchResult?.({ phase: 'MAIN', result: searched, ctx: cpuMoveCtx(cpuSt) });
       if (searched.move) d.observeSearch?.({ phase: 'MAIN', move: searched.move, ctx: cpuMoveCtx(cpuSt) });
@@ -1546,7 +1564,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
 
       // 1枚ずつSupabaseを更新して画面に反映させてから次へ
       await persist.commit(reduceBattle(bs, { type: 'WRITE_STATE', myKey: 'guest_state', myState: newCpuSt, opp: cpuHuSt !== huSt ? { key: 'host_state', state: cpuHuSt } : undefined }));
-      await new Promise(r => setTimeout(r, CPU_ACTION_DELAY));
+      await actionPause(d);
       // 🔴**【出】（と相手側の誘発）は、出したシグニごとに解決してから次のシグニを出す**（ユーザーのバグ報告・2026-09-17）。
       //   旧＝ループの最後までためて一括で積んでいた＝「Ｒ・Ｆ・Ｒ を出す → Ｓ・Ｃ を出す → Ｒ・Ｆ・Ｒ の【出】」の順になり、
       //   【出】で引いた札を次の召喚に使えない／【出】の対象に後から出したシグニが入る、という順序違いになっていた。

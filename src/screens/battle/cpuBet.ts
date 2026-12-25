@@ -79,8 +79,9 @@ export function cpuBetCoinsFor(p: CpuBetInput): number {
     const plain = scoreCardUseGain(p.cardId, p.costCount, p.actor, p.opponent, p.lookahead, p.from);
     const bet = scoreCardUseGain(p.cardId, p.betCostCount, withCpuBet(p.actor, n), p.opponent, p.lookahead, p.from);
     if (plain !== null && bet !== null) {
-      const coinValue = p.lookahead.policy?.betCoinValue ?? DEFAULT_CPU_POLICY.betCoinValue;
-      return bet - plain >= n * coinValue ? n : 0;
+      const pol = p.lookahead.policy ?? DEFAULT_CPU_POLICY;
+      // 🆕2026-12-25＝`coinValue` があれば、コインの値段は盤面の採点が収支から決めている（余るコインは0点）＝得があればベットする。
+      return (pol.coinValue > 0 ? bet - plain > 0 : bet - plain >= n * pol.betCoinValue) ? n : 0;
     }
   }
   const hasTarget = (betting: boolean) =>

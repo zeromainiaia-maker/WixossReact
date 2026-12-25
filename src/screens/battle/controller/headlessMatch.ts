@@ -359,7 +359,7 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
         allCards: d.cards, cpuPlan: planFor('guest'),
         // 🆕§5.7 `S-9`＝この枝は **guest 席**の CPU（鏡を通していない）。
         policy: d.policy?.guest ?? DEFAULT_CPU_POLICY,
-        observeMoves: d.observeMoves, observeChoice: d.observeChoice, observeSearch: d.observeSearch, observeSearchResult: d.observeSearchResult, observeDefense: d.observeDefense,
+        actionDelayMs: 0, observeMoves: d.observeMoves, observeChoice: d.observeChoice, observeSearch: d.observeSearch, observeSearchResult: d.observeSearchResult, observeDefense: d.observeDefense,
         checkPowerZeroBanish: () => makeRuleChecks(clientCtx(), { loading: false, isCpuBattle: true, memo }).checkAndBanishPowerZero(),
         // 🆕§5.6 `C-12`＝ピース応答窓の「最新盤面の読み直し」（ヘッドレスは書き込み済みの行をそのまま返す）。
         fetchLatest: async () => row(),
@@ -389,7 +389,7 @@ export function createHeadlessMatch(initial: BattleStateRow, d: HeadlessMatchDep
       allCards: d.cards, cpuPlan: planFor('host'),
       // 🆕§5.7 `S-9`＝この枝は **host 席**の CPU（鏡を通して同じ関数に指させている）。
       policy: d.policy?.host ?? DEFAULT_CPU_POLICY,
-      observeMoves: d.observeMoves, observeChoice: d.observeChoice, observeSearch: d.observeSearch, observeSearchResult: d.observeSearchResult, observeDefense: d.observeDefense,
+      actionDelayMs: 0, observeMoves: d.observeMoves, observeChoice: d.observeChoice, observeSearch: d.observeSearch, observeSearchResult: d.observeSearchResult, observeDefense: d.observeDefense,
       checkPowerZeroBanish: () => makeRuleChecks(clientCtx(), { loading: false, isCpuBattle: true, memo }).checkAndBanishPowerZero(),
       // 🆕§5.6 `C-12`＝🔴**鏡の席では鏡に映した行を返す**（そのまま返すと席が入れ替わった盤面で窓を閉じる）。
       fetchLatest: async () => mirrored(),

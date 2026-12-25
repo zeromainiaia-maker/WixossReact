@@ -1,6 +1,6 @@
 import type { PlayerState, TurnPhase } from '../../types';
 import type { CardEffect } from '../../types/effects';
-import { evaluateBoard, weakTargetArtsPenalty } from './cpuLookahead';
+import { attackTriggerGap, evaluateBoard, weakTargetArtsPenalty } from './cpuLookahead';
 import { isGuardDeployHeldBack } from './cpuBoardEval';
 import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { costWaitGap } from './cpuUseTimeCost';
@@ -29,6 +29,9 @@ import {
  * ■ ⚠**既定では動かない**＝`CpuPolicy.searchWidth` が 0 なら探索そのものを呼ばない（`cpuTurnAction` 側）。
  *   幅・深さは**数値のポリシー**で、A/B（`S-9`）で決める（手で決めない）。
  */
+
+/** `attackTriggerSim` で数え直す手順の本数。 */
+const ATTACK_TRIGGER_SIM_TOP = 8;
 
 /** 探索の結果＝**最初の1手**（その手を打ったら盤面が動くので、次はまた探索し直す）。 */
 export interface CpuSearchResult {
@@ -113,6 +116,8 @@ export interface CpuSearchOpts {
   moveBonus?: (move: CpuMove, board: CpuSimBoard) => number;
   /** 🆕2026-12-14＝探索に入れる手の種類を絞る（アーツステップの【起】だけを比べる＝`attackArtsSearch`）。省略＝全部。 */
   only?: (move: CpuMove) => boolean;
+  /** 🆕2026-12-25（CP-14）＝`CpuPolicy.attackTriggerSim`。省略＝0。 */
+  attackTriggerSim?: number;
 }
 
 /**
@@ -138,6 +143,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
   const roots: { move: CpuMove; score: number | null; line: CpuMove[] }[] = [];
   // 🆕§5.7 `S-21`＝**「何もしない」を除いた最善**を別に持つ（`best` は baseline と競合したあとの最善）。
   let bestAction: Node | null = null;
+  const seen: Node[] = [];
   // 🆕§5.7 `S-21`＝**根の盤面で探索が扱える候補の数**（`move === null` の意味を割る計器）。
   let rootCandidates = 0;
   let rootApplied = 0;
@@ -194,6 +200,7 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
         const root = d === 0 ? roots.length - 1 : node.root;
         const child: Node = { board: after, line: [...node.line, move], score, risk, bonus, root };
         next.push(child);
+        if (opts.attackTriggerSim) seen.push(child);
         const r = roots[root];
         if (r.score === null || score > r.score) { r.score = score; r.line = child.line; }
         // ⚠**深いほうが良いとは限らない**＝途中の盤面も含めて最善を採る。
@@ -205,6 +212,17 @@ export function searchCpuMove(ctx: CpuMoveCtx, phase: TurnPhase, opts: CpuSearch
     // 同点は**先に出た手**（`listCpuMoves` の順＝いまの優先順）＝決定論。
     next.sort((a, b) => b.score - a.score);
     beam = next.slice(0, opts.width);
+  }
+  // 🆕2026-12-25（CP-14）＝上位の手順だけ、アタック時の【自】を実際に解いた差を足して選び直す（「何もしない」にも同じ差を足す）。
+  if (opts.attackTriggerSim && seen.length > 0) {
+    const w = opts.attackTriggerSim;
+    const sorted = [...seen].sort((x, y) => y.score - x.score).slice(0, ATTACK_TRIGGER_SIM_TOP);
+    const base = baseline + w * attackTriggerGap(ctx.actor, ctx.opponent, ctx.lookahead);
+    const adj = sorted.map(n => ({ ...n, score: n.score + w * attackTriggerGap(n.board.cpu, n.board.opp, ctx.lookahead) }));
+    const best = adj.reduce((x, y) => (y.score > x.score ? y : x));
+    for (const n of adj) if (n.score > (roots[n.root].score ?? -Infinity)) { roots[n.root].score = n.score; roots[n.root].line = n.line; }
+    const st = { baseline: base, nodes, candidates: rootCandidates, applied: rootApplied, actionScore: best.score, actionRisk: best.risk, roots };
+    return best.score + (opts.actionBias ?? 0) <= base ? { ...empty, ...st } : { move: best.line[0], line: best.line, score: best.score, ...st };
   }
   const actionScore = bestAction ? bestAction.score : baseline;
   const stats = { baseline, nodes, candidates: rootCandidates, applied: rootApplied, actionScore, actionRisk: bestAction?.risk ?? 0, roots };

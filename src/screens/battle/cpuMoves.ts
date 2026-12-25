@@ -9,7 +9,9 @@ import {
 } from '../../engine/effectEngine';
 import { banishDestination, getCardNum, cardOf, getRiseRequirement, removeFromField } from '../../engine/execUtils';
 import { applyCoinGain } from '../../engine/coinGain';
-import { collectAssistOnPlayTriggers } from '../../engine/triggerCollect';
+import {
+  collectAssistOnPlayTriggers, collectDrawTriggers, collectEffectSpellUseTriggers, collectOppLifeCrashedTriggers, collectSigniBanishOppByEffectTriggers,
+} from '../../engine/triggerCollect';
 import { deployLimitBlockReason, deployCountCap } from '../../engine/deployLimit';
 import { isHandSigniPlayBlockedByPower } from '../../engine/blockAction';
 import { artsEffectiveCostStr, buildArtsPayerCtx, hasIgnoreLrigRestriction, payerAffordFields, payerExtraColorOf, payerForGrow, type ArtsPayerCtx } from './artsUseGate';
@@ -1288,7 +1290,60 @@ export function simAssistGrow(
   return { cpu, opp };
 }
 
+/**
+ * 🆕2026-12-25（`docs/CPU_PLAN.md` CP-17・ユーザー要望「何かをするたびに強くなるカード」）＝1手を適用し、**その手で起きたことに誘発する自分の【自】**まで解く。
+ * 🔴旧＝手の効果だけを解いていた＝「スペルを使用したとき、あなたのすべてのシグニのパワーを＋2000」があっても、先にスペルを使う得が見えなかった。
+ * 🔑誘発するかは本番と同じ収集関数が決める（条件をここに書き写さない）。《ターン1回》は使用済みの印を付けて2度数えない。
+ * ⚠1段まで（誘発した【自】がさらに誘発するものは数えない）。⚠スペル使用時の【自】は本番ではスペルより後に解決する＝ここも手の後。
+ */
 export function applyCpuMoveSim(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
+  const after = applyCpuMoveOnly(ctx, move);
+  if (!after || policyOf(ctx).watchTriggers <= 0 || move.kind === 'energy') return after;
+  const turnPhase: TurnPhase = move.kind === 'signiAttack' ? 'ATTACK_SIGNI' : move.kind === 'lrigAttack' ? 'ATTACK_LRIG'
+    : move.kind === 'arts' ? move.turnPhase : 'phase' in move ? move.phase : 'MAIN';
+  const lctx: LookaheadCtx = { ...ctx.lookahead, turnPhase };
+  const tctx = {
+    hostId: 'opp', guestId: 'cpu', meId: 'cpu', activeUserId: lctx.isCpuTurn ?? true ? 'cpu' : 'opp', turnPhase,
+    effectsMap: ctx.effectsMap, cardMap: ctx.cardMap, genId: () => 'sim',
+  };
+  let { cpu, opp } = after;
+  const fire = (r: { entries: { cardNum: string; playerId: string; effect?: CardEffect }[]; used: string[] }) => {
+    if (r.used.length) cpu = { ...cpu, actions_done: [...(cpu.actions_done ?? []), ...r.used] };
+    for (const e of r.entries) {
+      if (!e.effect || e.playerId !== 'cpu') continue;
+      const next = simulateEffect(e.effect, e.cardNum, cpu, opp, lctx);
+      if (next) { cpu = next.cpu; opp = next.opp; }
+    }
+  };
+  const drawn = (cpu.cards_drawn_by_effect_this_turn ?? 0) - (ctx.actor.cards_drawn_by_effect_this_turn ?? 0);
+  const crashed = Math.max(0, ctx.opponent.life_cloth.length - opp.life_cloth.length);
+  if (move.kind === 'spell') {
+    const r = collectEffectSpellUseTriggers(tctx, move.choice.card.CardNum, false, cpu, opp, 'cpu', 'opp');
+    fire({ entries: r.entries, used: r.usedIds });
+  }
+  if (drawn > 0) {
+    const r = collectDrawTriggers(tctx, 'cpu', cpu, opp, false, drawn);
+    fire({ entries: r.entries, used: r.usedOncePerTurnIds });
+  }
+  const source = move.kind === 'signiAttack' || move.kind === 'deploy' ? move.id : move.kind === 'activate' ? move.choice.cardNum
+    : move.kind === 'lrigAttack' ? cpu.field.lrig.at(-1) : undefined;
+  if (crashed > 0) {
+    const r = collectOppLifeCrashedTriggers(tctx, cpu, 'cpu', source, undefined, opp, crashed);
+    fire({ entries: r.entries, used: r.usedLimitIds });
+  }
+  if (source && (move.kind === 'deploy' || move.kind === 'activate')) {
+    const inst = cpu.field.signi.map(z => z?.at(-1)).find(id => id === source || (!!id && getCardNum(id) === getCardNum(source)));
+    const banished = ctx.opponent.field.signi.flatMap(z => z?.at(-1) ?? [])
+      .filter(id => !opp.field.signi.some(z => z?.includes(id)) && opp.energy.includes(id));
+    if (inst && banished.length > 0) {
+      const r = collectSigniBanishOppByEffectTriggers(tctx, inst, 'cpu', cpu, ctx.opponent, opp, banished);
+      fire({ entries: r.entries, used: r.usedOncePerTurnIds });
+    }
+  }
+  return { ...after, cpu, opp };
+}
+
+function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
   const { actor, opponent } = ctx;
   /** エナの支払いを写す（人間の支払いと同じ `planEnergyPayment`＝下敷き払いも含む）。 */
   const payEnergy = (s: PlayerState, pool: readonly EnergyPayEntry[], costIndices: ReadonlySet<number>): PlayerState =>

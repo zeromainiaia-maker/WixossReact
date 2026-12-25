@@ -68,6 +68,9 @@ export function createRuleCheckMemo(): RuleCheckMemo {
   };
 }
 
+/** メモの写し（対戦を途中から枝分かれさせる計測用）。🔴項目を1つずつ書き写さない＝項目が増えたとき、写し漏れで枝の側だけ例外になる。 */
+export const cloneRuleCheckMemo = (m: RuleCheckMemo): RuleCheckMemo => structuredClone(m);
+
 /** 画面だけが持つもの（ヘッドレスは `loading:false` と自分の memo を渡す）。 */
 export interface RuleChecksUi {
   /** 画面の操作ロック（多重クリック防止）。ヘッドレスは `false`。 */

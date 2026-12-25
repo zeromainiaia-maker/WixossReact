@@ -27,6 +27,7 @@ import { pickCpuKeyActivated } from '../src/screens/battle/cpuKeyActivate';
 import { onlyDeniesOppAttackThisTurn } from '../src/screens/battle/cpuActivate';
 import { collectDrawPhaseRefreshTriggers } from '../src/screens/battle/drawPhaseRefresh';
 import { refreshNoticeOf, REFRESH_NOTICE_TEXT } from '../src/screens/battle/refreshNotice';
+import { usefulCoins } from '../src/screens/battle/cpuCoins';
 import fs from 'fs';
 import { join, sep } from 'path';
 import { execFileSync } from 'child_process';
@@ -265,8 +266,9 @@ import { computeArtsEffectiveCost, activatedDiscardCostRecord, activatedDiscardP
 import { handDiscardHistoryRecord } from '../src/screens/battle/costs';
 import { canCardGuard, guardableHandIndices, makeGuardLevelBlocker } from '../src/screens/battle/guard';
 import { pickCpuGuardHandIndex } from '../src/screens/battle/cpuGuard';
-import { CPU_WATCHDOG_IDLE_MS, cpuBattleKey, lastCommitArrived, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu, SETUP_RESYNC_IDLE_MS, setupResyncDue, ownCommitResyncDue, fetchedRowIsNewer, incomingRowIsStale } from '../src/screens/battle/cpuDriver';
-import { cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, pickCpuHandLimitDiscards, pickCpuMulliganIndices, spellChargeKeep } from '../src/screens/battle/cpuHandLimit';
+import { CPU_SETUP_RETRY_MS, cpuSetupOwed, cpuSetupRetryDue, CPU_WATCHDOG_IDLE_MS, cpuBattleKey, lastCommitArrived, cpuShouldAct, cpuWaitingForHuman, cpuWatchdogShouldCheck, sameBattleForCpu, SETUP_RESYNC_IDLE_MS, setupResyncDue, ownCommitResyncDue, fetchedRowIsNewer, incomingRowIsStale } from '../src/screens/battle/cpuDriver';
+import { conditionAdjust, conditionProgress, conditionStanding } from '../src/screens/battle/cpuCondition';
+import { cpuCondKeep, cpuCrossKeep, cpuLevelKeep, pickCpuEnergyChargeIndex, pickCpuHandLimitDiscards, pickCpuMulliganIndices, spellChargeKeep } from '../src/screens/battle/cpuHandLimit';
 import { cpuKeepsForField, cpuShouldChargeEnergy, fieldChargeAllowed, mainPhaseLrigLevel, pickCpuEnergyCharge } from '../src/screens/battle/cpuEnergyCharge';
 import { cardFeatures, cardStrength, effectValueOf, KEYWORD_VALUE, WEIGHTS as STRENGTH_WEIGHTS } from '../src/screens/battle/cpuCardStrength';
 import { calcFieldPowers, getCrossConditionText, isCrossZoneActive } from '../src/engine/effectEngine';
@@ -35282,6 +35284,115 @@ test('2026-12-14 WXK10-027：【ランサー】を持つ実効パワー15000以�
   ok(kws(both).includes('Sランサー'), '🔴【ランサー】を持つ15000のシグニが【Ｓランサー】を得ない');
   eq(hasKeyword(Z, 'Sランサー', cm), false, '🔴印刷だけで《ヅチグモ》自身が【Ｓランサー】を持つと数える');
 }));
+
+test('2026-12-25 CP-15／16／17：条件を満たすと強くなる札・〜するたびに強くなる札を CPU が数える', () => withSavedCursor(() => {
+  const allCards = [...cardMap.values()];
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const eo = (id: string) => em.get(id) ?? [];
+  const on = patchCpuPolicy(DEFAULT_CPU_POLICY, 'condPairKeep=8000,conditionProgressValue=1,watchTriggers=1');
+  const off = patchCpuPolicy(DEFAULT_CPU_POLICY, 'condPairKeep=0,conditionProgressValue=0,watchTriggers=0');
+  // ── CP-15＝《博愛の集束　サニエル》「場に他の＜天使＞があるかぎり」 ──
+  const SA = 'WX02-049#1';
+  const angels = allCards.filter(c => c.Type === 'シグニ' && c.Level === '1' && (c.CardClass ?? '').includes('天使') && c.CardNum !== 'WX02-049' && eo(c.CardNum).length === 0);
+  const others = allCards.filter(c => c.Type === 'シグニ' && c.Level === '1' && !(c.CardClass ?? '').includes('天使') && c.Guard !== '1' && eo(c.CardNum).length === 0);
+  ok(angels.length > 0 && others.length > 0, '前提崩れ＝効果の無い Lv1 の＜天使＞／それ以外が見つからない');
+  const AN = angels[0].CardNum + '#2', AN2 = angels[0].CardNum + '#3', OT = others[0].CardNum + '#4';
+  eq(cpuCondKeep(SA, [SA, AN, OT], cm, eo, 1, off), 0, '🔴重み0なのに加点した');
+  ok(cpuCondKeep(SA, [SA, AN, OT], cm, eo, 1, on) > 0, '🔴条件の揃う札を残さない');
+  ok(cpuCondKeep(AN, [SA, AN, OT], cm, eo, 1, on) > 0, '🔴1枚しかない相方を残さない');
+  eq(cpuCondKeep(OT, [SA, AN, OT], cm, eo, 1, on), 0, '🔴関係ない札まで残す');
+  eq(cpuCondKeep(AN, [SA, AN, AN2], cm, eo, 1, on), 0, '🔴余っている相方まで残す');
+  eq(cpuCondKeep(SA, [SA, OT], cm, eo, 1, on), 0, '🔴相方がいないのに残す');
+  ok(cpuCondKeep(AN, [AN, OT], cm, eo, 1, on, mkState({ signi: [null, SA, null] }).field) > 0, '🔴場の札が待っている相方を残さない');
+  // ── CP-16＝達成度 ──
+  const filled = (zone: 'hand' | 'trash', n: number) => { const st = mkState({}); st[zone] = Array.from({ length: n }, (_, i) => `WD01-013#z${i}`); return st; };
+  const trash25 = eo('SP27-006').find(e => e.effectId === 'SP27-006-E1')!;
+  eq(conditionProgress(trash25.activeCondition, filled('trash', 25), cm), 1, '🔴トラッシュ25枚で達成にならない');
+  eq(conditionProgress(trash25.activeCondition, filled('trash', 20), cm), 0.8, '🔴20/25 の達成度');
+  ok(conditionAdjust([trash25], filled('trash', 22), cm, on) > conditionAdjust([trash25], filled('trash', 5), cm, on), '🔴条件に近づいても点が上がらない');
+  const hand7 = eo('WX10-032').find(e => e.effectId === 'WX10-032-E1')!;
+  ok(conditionAdjust([hand7], filled('hand', 2), cm, on) < 0, '🔴手札2枚で「手札が７枚以上の場合」を満額で数える');
+  eq(conditionAdjust([hand7], filled('hand', 7), cm, on), 0, '🔴条件を満たしているのに点を引く');
+  const held = (hand: number) => { const st = filled('hand', hand); st.field.signi = [['WX10-032#1'], null, null] as never; return conditionStanding(st, eo, cm, on); };
+  ok(held(6) < held(7), '🔴手札を7枚から6枚にして条件を崩しても点が下がらない');
+  // ── CP-17＝《羅原姫　Ｎｅ》「あなたがスペルを使用したとき、＜原子＞のシグニのパワーを＋2000」 ──
+  const NE = 'WX04-033#1';
+  const me = mkState({ signi: [null, NE, null] }), foe = mkState({});
+  me.field.lrig = ['WD03-003#r1']; foe.field.lrig = ['WD03-003#r2'];
+  me.deck = Array.from({ length: 10 }, (_, i) => `WD01-013#d${i}`);
+  const spell = allCards.find(c => c.Type === 'スペル' && eo(c.CardNum).length === 1 && eo(c.CardNum)[0].action.type === 'DRAW' && !(eo(c.CardNum)[0].cost?.discard));
+  ok(!!spell, '前提崩れ＝引くだけのスペルが見つからない');
+  me.hand = [spell!.CardNum + '#s'];
+  const ctxOf = (policy: CpuPolicy) => ({ actor: me, opponent: foe, allCards, battleCards: allCards, cardMap: cm, effectsMap: em,
+    lookahead: { cardMap: cm, effectsMap: em, effectsOf: eo, policy }, reserveFor: () => undefined }) as unknown as CpuMoveCtx;
+  const mv = { kind: 'spell', choice: { card: spell, instId: spell!.CardNum + '#s', handIndex: 0, costIndices: new Set<number>() }, pool: [] } as unknown as CpuMove;
+  const powerNow = (policy: CpuPolicy) => { const a = applyCpuMoveSim(ctxOf(policy), mv); ok(!!a, '前提崩れ＝スペルを試し打ちできない'); return calcFieldPowers(a!.cpu, a!.opp, true, em, cm, 'MAIN').get(NE) ?? 0; };
+  eq(powerNow(on) - powerNow(off), 2000, '🔴スペル使用時の＋2000 を手の先読みで解かない');
+}));
+
+test('2026-12-25 CP-18：自分のターンの「ターン終了時まで」のパワーは、このターンのバトルに効くときだけ得', () => withSavedCursor(() => {
+  const mine = 'WD01-012#1', weak = 'WD01-013#2', strong = 'WD01-010#3';   // 7000／3000／10000（効果なし）
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const gain = (front: string, policy: CpuPolicy) => {
+    const me = mkState({ signi: [null, mine, null] }), foe = mkState({ signi: [null, front, null] });
+    const ctx = { cardMap: cm, effectsMap: em, effectsOf: (id: string) => em.get(id) ?? [], policy, isCpuTurn: true, turnPhase: 'MAIN',
+      powersOf: (a: PlayerState, b: PlayerState) => new Map([...calcFieldPowers(b, a, false, em, cm, 'MAIN'), ...calcFieldPowers(a, b, true, em, cm, 'MAIN')]) } as never;
+    const buffed = { ...me, temp_power_mods: [{ cardNum: mine, delta: 5000 }] } as PlayerState;
+    return evaluateBoard(buffed, foe, ctx) - evaluateBoard(me, foe, ctx);
+  };
+  const on = patchCpuPolicy(DEFAULT_CPU_POLICY, 'tempPowerExpire=1'), off = patchCpuPolicy(DEFAULT_CPU_POLICY, 'tempPowerExpire=0');
+  ok(gain(weak, off) > 0, '前提崩れ＝旧の採点は、もう勝てるバトルでも＋5000を得と数える');
+  eq(gain(weak, on), 0, '🔴もう勝てるバトルしか無いのに、一時的な＋5000を得と数える');
+  ok(gain(strong, on) > 0, '🔴一時的な＋5000でバトルに勝てるようになるのに、得と数えない');
+}));
+
+test('2026-12-25 CP-19：ルリグのアタックを捨てる損を採点が数える（【起】《ダウン》）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const loss = (set: string, turnPhase: string, foeHand: number, extra: Partial<PlayerState> = {}) => {
+    const base = mkState({ signi: [null, null, null] });
+    const me = { ...base, field: { ...base.field, lrig: ['WD01-001#1'] }, ...extra } as PlayerState;
+    const foe = { ...mkState({ signi: [null, null, null] }), hand: Array.from({ length: foeHand }, (_, i) => `WD01-013#h${i}`), life_cloth: ['WD01-013#l1', 'WD01-013#l2', 'WD01-013#l3', 'WD01-013#l4'] } as PlayerState;
+    const ctx = { cardMap: cm, effectsMap: em, effectsOf: (id: string) => em.get(id) ?? [], policy: patchCpuPolicy(DEFAULT_CPU_POLICY, set), isCpuTurn: true, turnPhase } as never;
+    const down = { ...me, field: { ...me.field, lrig_down: true } } as PlayerState;
+    return evaluateBoard(me, foe, ctx) - evaluateBoard(down, foe, ctx);
+  };
+  eq(loss('lrigAttackReady=0', 'MAIN', 3), 0, '前提崩れ＝旧の採点はルリグのダウンを見ない');
+  const W = DEFAULT_CPU_POLICY.boardWeights;
+  eq(loss('lrigAttackReady=1', 'MAIN', 0), W.life - W.energy, '🔴相手の手札が0枚なら通る＝ライフ1枚ぶん');
+  eq(loss('lrigAttackReady=1', 'MAIN', 3), 0.5 * (W.life - W.energy) + 0.5 * W.hand, '🔴相手の手札があれば、ガードの1枚と半々');
+  eq(loss('lrigAttackReady=1', 'ATTACK_LRIG', 3), 0, '⚠アタックの解決中は数えない');
+  eq(loss('lrigAttackReady=1', 'MAIN', 0, { lrig_attack_limit_this_turn: 0 } as Partial<PlayerState>), 0, '🔴アタックできないルリグに点を付けない');
+}));
+
+test('2026-12-25 CP-20：コインはデッキ全体の収支で値段を決める（余る分は0点）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const em = new InstanceMap<CardEffect[]>(effectsMap) as Map<string, CardEffect[]>;
+  const eo = (id: string) => em.get(id) ?? [];
+  const BET2 = 'WX15-026#1', GAIN1 = 'WD19-003#1';   // ベット2枚のアーツ／払わずに1枚得るルリグ
+  const st = (lrigDeck: string[], coins: number) => {
+    const b = mkState({ signi: [null, null, null] });
+    return { ...b, field: { ...b.field, lrig: [] }, deck: [], hand: [], lrig_deck: lrigDeck, coins } as PlayerState;
+  };
+  eq(eo(BET2).find(e => e.cost?.betOptions)?.cost?.betOptions?.options.join(), '2', '前提崩れ＝WX15-026 はベット2枚');
+  eq(usefulCoins(st([BET2], 5), eo, cm), 2, '🔴使う分（2枚）を超えたコインに値段を付ける');
+  eq(usefulCoins(st([BET2, GAIN1], 5), eo, cm), 1, '🔴これから得る1枚を引かない');
+  eq(usefulCoins(st([GAIN1], 5), eo, cm), 0, '🔴もう使い道が無いのに惜しむ');
+  const score = (set: string, coins: number) => evaluateBoard(st([BET2], coins), mkState({ signi: [null, null, null] }),
+    { cardMap: cm, effectsMap: em, effectsOf: eo, policy: patchCpuPolicy(DEFAULT_CPU_POLICY, set), isCpuTurn: true, turnPhase: 'MAIN' } as never);
+  eq(score('coinValue=0', 2) - score('coinValue=0', 0), 0, '前提崩れ＝旧の採点はコインを見ない');
+  eq(score('coinValue=600', 2) - score('coinValue=600', 0), 1200, '🔴使い道のあるコイン2枚を数えない');
+  eq(score('coinValue=600', 5) - score('coinValue=600', 2), 0, '🔴余るコインに点を付ける');
+}));
+
+test('2026-12-25：自己対戦は演出の待ち（CPU_ACTION_DELAY）を持ち込まない', () => {
+  const turn = fs.readFileSync(join(root, 'src/screens/battle/controller/cpuTurn.ts'), 'utf-8');
+  const head = fs.readFileSync(join(root, 'src/screens/battle/controller/headlessMatch.ts'), 'utf-8');
+  eq((turn.match(/setTimeout\(/g) ?? []).length, 1, '🔴cpuTurn.ts の待ちは actionPause の1か所だけ（直書きすると自己対戦の7割が待ち時間になる）');
+  eq((head.match(/actionDelayMs: 0/g) ?? []).length, (head.match(/observeMoves: d\.observeMoves/g) ?? []).length, '🔴自己対戦の起動口は全部 actionDelayMs: 0 を渡す');
+});
 
 test('2026-12-14 報告 014a8307／5af7b64c：CPU はクロスの相方をエナへ置かない・クロスを採点とアタックに入れる', () => withSavedCursor(() => {
   const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
@@ -104305,6 +104416,20 @@ test('2026-10-22 バグ報告 bb60942b：「このターン、シグニアタッ
   ok(fs.readFileSync(join(root, 'src/screens/battle/cpuLrigActivate.ts'), 'utf8').includes('if (p.isMyTurn !== false && skipsOwnAttackThisTurn(effect)) continue;'), '🔴CPU が自分のターンにスキップの【起】を撃つ');
   ok(fs.readFileSync(join(root, 'src/screens/battle/cpuLrigActivate.ts'), 'utf8').includes('centerUsable.filter(u => p.isMyTurn === false && skipsOwnAttackThisTurn(u.effect) && planAllowsUseIn(p.plan, centerLrig, window, false))'), '🔴CPU が相手のターンに守りのスキップ【起】を撃てない（作戦データの指定が無いと撃たない）');
 }));
+
+test('2026-12-25＝CPU のルリグ配置の書き込みが失敗したまま「相手の準備を待っています」で止まらない（やり直しの判定）', () => {
+  const row = (o: object) => ({ global_phase: 'SETUP', setup_phase: 'LRIG_SELECT', guest_janken: null, guest_lrig_selected: null, guest_mulligan_done: false, host_mulligan_done: false, ...o }) as unknown as Parameters<typeof cpuSetupOwed>[0];
+  const due = (bs: ReturnType<typeof row>, dt: number, pendingCommits = 0) => cpuSetupRetryDue({ bs, pendingCommits, now: 1000 + dt, lastAttemptAt: 1000 });
+  ok(due(row({}), CPU_SETUP_RETRY_MS), '🔴CPU のルリグ配置が済まないのにやり直さない');
+  ok(!due(row({}), CPU_SETUP_RETRY_MS - 1), '間を置かずにやり直している');
+  ok(!due(row({}), CPU_SETUP_RETRY_MS, 1), '書き込みの返事待ちの間にやり直している');
+  ok(!due(row({ guest_lrig_selected: 'X' }), 60_000), '済んだルリグ配置をやり直している');
+  ok(due(row({ setup_phase: 'JAN_KEN' }), 60_000), 'じゃんけんをやり直さない');
+  ok(due(row({ setup_phase: 'MULLIGAN' }), 60_000), '引き直しをやり直さない');
+  ok(!due(row({ setup_phase: 'MULLIGAN', guest_mulligan_done: true }), 60_000), '人間の引き直し待ちなのに CPU を動かしている');
+  ok(due(row({ setup_phase: 'MULLIGAN', guest_mulligan_done: true, host_mulligan_done: true }), 60_000), '両者が済んだのに対戦の開始をやり直さない');
+  ok(!due(row({ global_phase: 'PLAYING', setup_phase: null }), 60_000), '対戦中にセットアップをやり直している');
+});
 
 test('2026-10-23 CPU 戦のじゃんけんの後「次のフェイズへ移行中...」で止まる：セットアップ中は盤面が動かなければ DB を読み直す', () => withSavedCursor(() => {
   // 実測＝Realtime が休眠から起動し直す途中に書いた RESOLVE_JANKEN の通知が届かず、DB は LRIG_SELECT・画面は JAN_KEN のまま。

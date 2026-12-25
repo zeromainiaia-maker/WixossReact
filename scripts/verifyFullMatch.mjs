@@ -751,9 +751,16 @@ async function runCpuMatch(browser, url) {
       return { pass: false, detail: `CPU デッキ ${CPU_DECK_NAME} がフォルダに見つからない（verifySetupDeck.mjs を回し直す）`, errs };
     }
     await page.waitForTimeout(400);
+    // 🆕2026-12-25＝`SETUP_DROP=1`＝CPU のルリグ配置の最初の書き込みと CPU デッキの最初の読み込みをわざと失敗させ、セットアップから復帰できるかだけを見る。
+    const dropped = { commit: 0, deck: 0 };
+    if (process.env.SETUP_DROP) {
+      await page.route('**/rest/v1/battle_states*', r => (r.request().method() === 'PATCH' && (r.request().postData() ?? '').includes('guest_lrig_selected') && dropped.commit++ < 1) ? r.abort() : r.continue());
+      await page.route('**/rest/v1/rooms*select=guest_deck_id*', r => dropped.deck++ < 1 ? r.abort() : r.continue());
+    }
     await page.getByRole('button', { name: '対戦開始' }).click();
     await page.waitForTimeout(3500);
-    if (!(await driveSetup([S], 'cpu'))) return { pass: false, detail: 'セットアップが PLAYING へ到達しなかった', errs };
+    if (!(await driveSetup([S], 'cpu'))) return { pass: false, detail: `セットアップが PLAYING へ到達しなかった${process.env.SETUP_DROP ? `（失敗させた＝書き込み${Math.min(1, dropped.commit)}・読み込み${Math.min(1, dropped.deck)}）` : ''}`, errs };
+    if (process.env.SETUP_DROP) return { pass: dropped.commit > 1 && dropped.deck > 1, detail: `書き込み・読み込みを1回ずつ失敗させても対戦が始まった（試行 書き込み${dropped.commit}・読み込み${dropped.deck}）`, errs };
     if (realtimeBlocked) { realtimeBlocked = false; console.log('   セットアップ通過（Realtime なし）→ 接続を通す'); }
     const r = await playToFinish([S], 'cpu');
     // 🆕2026-10-23＝通知の取りこぼしを見張りが拾った回を出す（拾わずに通った回と区別する＝`[resync watchdog]`／`[CPU watchdog]`）。

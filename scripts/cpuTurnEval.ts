@@ -28,7 +28,7 @@ import { join } from 'path';
 import Papa from 'papaparse';
 import type { BattleStateRow, CardData } from '../src/types';
 import { setRng } from '../src/engine/rng';
-import { createRuleCheckMemo, type RuleCheckMemo } from '../src/screens/battle/controller/ruleChecks';
+import { cloneRuleCheckMemo, createRuleCheckMemo, type RuleCheckMemo } from '../src/screens/battle/controller/ruleChecks';
 import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
 import { resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { createHeadlessMatch } from '../src/screens/battle/controller/headlessMatch';
@@ -76,12 +76,6 @@ const rngNext = () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const cloneMemo = (m: RuleCheckMemo): RuleCheckMemo => ({
-  lastBanishedKeyRef: { current: m.lastBanishedKeyRef.current }, lastContMutationKeyRef: { current: m.lastContMutationKeyRef.current },
-  lastRefreshTurnEndKeyRef: { current: m.lastRefreshTurnEndKeyRef.current }, lastDeferredRefreshKeyRef: { current: m.lastDeferredRefreshKeyRef.current },
-  lastLimitExcessKeyRef: { current: m.lastLimitExcessKeyRef.current },
-  restrictionMatchedRef: { current: Object.fromEntries(Object.entries(m.restrictionMatchedRef.current).map(([k, v]) => [k, new Map(v)])) },
-});
 /** 識別子の揺れ（UUID・時刻）を潰した盤面の指紋（ログは比べない）。 */
 const normIds = (s: string) => s.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>').replace(/\d{13}/g, '<now>');
 /** キーの並び順に依らない JSON（盤面から作り直した試合はオブジェクトのキーの順番が変わる＝値は同じ）。 */
@@ -118,6 +112,12 @@ async function runTo(m: ReturnType<typeof createHeadlessMatch>, until: (r: Battl
   }
 }
 
+/** 🔴分岐の例外は必ず見せる（2026-12-25＝黙って飛ばしていて、全分岐が例外でも「判断が分かれた場面 0」と出ていた）。 */
+let errors = 0;
+function noteError(e: unknown): void {
+  if (errors++ < 3) console.error(`🔴分岐の試合が例外で止まった: ${String((e as Error)?.stack ?? e).split('\n').slice(0, 3).join(' | ')}`);
+}
+
 async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number): Promise<{ samples: Sample[]; turns: number }> {
   const used = new Set([...a0.mainDeck, ...a0.lrigDeck, ...b0.mainDeck, ...b0.lrigDeck].map(n => String(n).split('#')[0]));
   const cards = cardsForMatch(allCards, used);
@@ -134,7 +134,7 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number): Promise<{
     const r = main.row();
     if (r.turn_count !== lastTurn && !r.winner_id) {
       lastTurn = r.turn_count;
-      snaps.push({ turn: r.turn_count, json: JSON.stringify(r), memo: cloneMemo(memo), rng: rngState.a, key: boardKey(r) });
+      snaps.push({ turn: r.turn_count, json: JSON.stringify(r), memo: cloneRuleCheckMemo(memo), rng: rngState.a, key: boardKey(r) });
     }
     if (r.winner_id) break;
     const k = await main.step();
@@ -149,10 +149,10 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number): Promise<{
   for (const s of snaps) {
     const row0 = JSON.parse(s.json) as BattleStateRow;
     const side: 'host' | 'guest' = row0.active_user_id === HOST_ID ? 'host' : 'guest';
-    const fm = cloneMemo(s.memo);
+    const fm = cloneRuleCheckMemo(s.memo);
     rngState.a = s.rng;
     const f = createHeadlessMatch(row0, { ...base, policy: side === 'host' ? { host: POL_B, guest: POL_A } : { host: POL_A, guest: POL_B }, memo: fm });
-    try { await runTo(f, r => r.turn_count >= s.turn + 2); } catch { continue; }
+    try { await runTo(f, r => r.turn_count >= s.turn + 2); } catch (e) { noteError(e); continue; }
     const fr = f.row();
     const mainKey = keyAt.get(s.turn + 2) ?? boardKey(final);
     if (boardKey(fr) === mainKey) continue;   // 判断が変わらなかった
@@ -167,7 +167,7 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number): Promise<{
       if (st.row.winner_id) return st.row;
       const row = ROLLOUTS > 1 ? shuffleHidden(st.row, (seed * 1000003 + s.turn * 101 + r) | 0) : st.row;
       rngState.a = (seed * 7919 + s.turn * 31 + r) | 0;
-      const g = createHeadlessMatch(row, { ...base, policy: { host: POL_A, guest: POL_A }, memo: cloneMemo(st.memo) });
+      const g = createHeadlessMatch(row, { ...base, policy: { host: POL_A, guest: POL_A }, memo: cloneRuleCheckMemo(st.memo) });
       await runTo(g, () => false);
       return g.row();
     };
@@ -181,7 +181,7 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number): Promise<{
         const oa = outcome(ea, side), ob = outcome(eb, side);
         sa += oa.res; sb += ob.res; la += oa.life; lb += ob.life; n++;
       }
-    } catch { continue; }
+    } catch (e) { noteError(e); continue; }
     if (n === 0) continue;
     samples.push({ game: tag, turn: s.turn, side, deck: side === 'host' ? a0.name : b0.name, a: sa / n, b: sb / n, lifeA: la / n, lifeB: lb / n });
   }

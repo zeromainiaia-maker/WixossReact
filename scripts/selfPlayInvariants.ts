@@ -31,10 +31,13 @@ import { join } from 'path';
 import Papa from 'papaparse';
 import type { BattleStateRow, CardData, PlayerState } from '../src/types';
 import { setRng } from '../src/engine/rng';
-import { createRuleCheckMemo, type RuleCheckMemo } from '../src/screens/battle/controller/ruleChecks';
+import { cloneRuleCheckMemo, createRuleCheckMemo } from '../src/screens/battle/controller/ruleChecks';
 import { CPU_PLAYER_ID } from '../src/screens/battle/battleUtils';
 import { resolveCpuPolicy, patchCpuPolicy } from '../src/screens/battle/cpuPolicy';
-import { collectHandLimits, collectOppExtraGuardFromHand } from '../src/engine/effectEngine';
+import { calcFieldPowers, collectHandLimits, collectOppExtraGuardFromHand, isBattleBanishImmune } from '../src/engine/effectEngine';
+import { zoneCanStillAttack } from '../src/screens/battle/crashLanes';
+import { describeCpuMove } from '../src/screens/battle/cpuMoves';
+import type { CpuTurnDeps } from '../src/screens/battle/controller/cpuTurn';
 import { TURN_SCOPED_STATE_FIELDS, clearEndingPlayerTurnState } from '../src/screens/battle/turnScopedState';
 /** ターンを終える側だけが消す「このターン」のキー（共有関数から取り出す）。 */
 const ENDING_KEYS = Object.keys(clearEndingPlayerTurnState({} as PlayerState));
@@ -78,6 +81,8 @@ const COV_OUT = arg('--cov-out', '');
  * ⚠**候補出し**＝「アタックできない」効果・限定条件・色・CPU が意図して温存した札を見ていない。所見（🔴）には数えない。
  */
 const WEAK_OUT = arg('--weak-out', '');
+/** 🆕2026-12-25＝`--show-search <ターン>`＝そのターンのメインフェイズの探索の候補と点数を出す（1試合の指定と組で使う）。 */
+const SHOW_SEARCH = parseInt(arg('--show-search', '0'), 10) || 0;
 /** 🆕2026-12-25＝**`--use-out <f.jsonl>`＝CPU がスペル・アーツをなぜ使わなかったか**（札ごと・`scripts/cpuUseProbe.ts`・集計は `cpuGauntlet.ts --unused`）。 */
 const USE_OUT = arg('--use-out', '');
 const MAX_STEPS = Number(arg('--steps', '4000'));
@@ -214,12 +219,6 @@ const rngNext = () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const cloneMemo = (m: RuleCheckMemo): RuleCheckMemo => ({
-  lastBanishedKeyRef: { current: m.lastBanishedKeyRef.current }, lastContMutationKeyRef: { current: m.lastContMutationKeyRef.current },
-  lastRefreshTurnEndKeyRef: { current: m.lastRefreshTurnEndKeyRef.current }, lastDeferredRefreshKeyRef: { current: m.lastDeferredRefreshKeyRef.current },
-  lastLimitExcessKeyRef: { current: m.lastLimitExcessKeyRef.current },
-  restrictionMatchedRef: { current: Object.fromEntries(Object.entries(m.restrictionMatchedRef.current).map(([k, v]) => [k, new Map(v)])) },
-});
 /** 識別子の揺れ（`crypto.randomUUID`・`Date.now()` を埋めた effectId）を潰して比べる。 */
 const normIds = (s: string) => s.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>').replace(/\d{13}/g, '<now>');
 /** 2つの行の差のあるキーを列挙（`host_state.x` 粒度）。 */
@@ -353,7 +352,14 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
   setup.row = applyStart(setup.row);
   const probe = USE_OUT ? createUseProbe(cardMap, ctx => (ctx.actor.lrig_deck.concat(ctx.actor.lrig_trash, ctx.actor.field.lrig).some(id => hostLrigs.has(id)) ? a.name : b.name), () => m.row().turn_count) : null;
   const hostLrigs = new Set([...setup.row.host_state.lrig_deck, ...setup.row.host_state.field.lrig]);
-  const m = createHeadlessMatch(setup.row, { ...deps, ...(probe ? { observeSearchResult: probe.onSearch, observeDefense: probe.onDefense } : {}), initialLogs: setup.logs, memo, ...(ANSWER_FUZZ > 0 ? { reviseAnswer: fuzz.revise } : {}) });
+  const showSearch: NonNullable<CpuTurnDeps['observeSearchResult']> = ({ phase, result, ctx }) => {
+    if (phase !== 'MAIN' || m.row().turn_count !== SHOW_SEARCH) return;
+    const nm = (x: string) => x.replace(/[A-Z][A-Za-z0-9-]*-[A-Z]*\d+[A-Za-z0-9-]*(#\w+)?/g, y => cardMap.get(y.split('#')[0])?.CardName ?? y);
+    console.log(`探索 T${SHOW_SEARCH} 手札[${ctx.actor.hand.map(nm).join('・')}] 何もしない=${Math.round(result.baseline)} 選択=${result.move ? nm(result.line.map(describeCpuMove).join(' → ')) : '(なし)'} ${Math.round(result.score)}`);
+    for (const r of result.roots ?? []) console.log(`    ${nm(describeCpuMove(r.move))} ${r.score === null || r.score === undefined ? '解けない' : Math.round(r.score)}${r.line?.length ? '  ' + nm(r.line.map(describeCpuMove).join(' → ')) : ''}`);
+  };
+  const m = createHeadlessMatch(setup.row, { ...deps, ...(probe ? { observeSearchResult: probe.onSearch, observeDefense: probe.onDefense } : {}),
+    ...(SHOW_SEARCH ? { observeSearchResult: showSearch } : {}), initialLogs: setup.logs, memo, ...(ANSWER_FUZZ > 0 ? { reviseAnswer: fuzz.revise } : {}) });
   const tag = `${a.name} vs ${b.name} s${seed}`;
   const initial = new Set(locate(m.row()).loc.keys());
   const missingSince = new Map<string, number>();
@@ -401,9 +407,17 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
   const nameOf = (id: string) => instMap.get(id)?.CardName ?? numOf(id);
   /** このターンにルリグがアタックしたか・アタックを止める効果が出たか（ターン終了の後始末で盤面から消えるのでログで数える）。 */
   let wTurn = -1, wLrigAttacked = false, wSkipped = false, wLrigPhase = false;
+  /** 2026-12-25＝このターンの頭に場にいたシグニ（「このターンに出した札」＝置き場所を選べた札を見分ける）。 */
+  let wFieldAtStart = new Set<string>();
+  /** ゾーン zi のシグニが正面に勝てるか・正面が空か（実効パワー）。 */
+  const laneOf = (id: string, zi: number, me: BattleStateRow['host_state'], them: BattleStateRow['host_state'], myP: Map<string, number>, opP: Map<string, number>): 'life' | 'win' | null => {
+    const front = them.field.signi[2 - zi]?.at(-1);
+    if (!front) return 'life';
+    return (myP.get(id) ?? 0) >= (opP.get(front) ?? 0) && !isBattleBanishImmune(front, them, me, false, effectsMap, instMap, 'ATTACK_SIGNI') ? 'win' : null;
+  };
   const weakChecks = (prev: BattleStateRow, cur: BattleStateRow, newLogs: string[]) => {
     const ak = keyOf(prev, prev.active_user_id), dk = otherKey(ak);
-    if (prev.turn_count !== wTurn) { wTurn = prev.turn_count; wLrigAttacked = false; wSkipped = false; wLrigPhase = false; }
+    if (prev.turn_count !== wTurn) { wFieldAtStart = new Set(prev[ak].field.signi.flatMap(z => z?.at(-1) ?? [])); wTurn = prev.turn_count; wLrigAttacked = false; wSkipped = false; wLrigPhase = false; }
     if (prev.turn_phase === 'ATTACK_LRIG') wLrigPhase = true;
     if (newLogs.some(l => l === '[CPU] ルリグアタック')) wLrigAttacked = true;
     if (newLogs.some(l => /アタックステップ封じ|アタックフェイズをスキップ|アタックできない/.test(l))) wSkipped = true;
@@ -416,6 +430,27 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
     }
     if (prev.turn_phase === 'MAIN' && cur.turn_phase !== 'MAIN' && cur.active_user_id === prev.active_user_id && !cur.winner_id) {
       const as = cur[ak], os = cur[otherKey(ak)];
+      // 2026-12-25＝MISPLACED＝このターンに出したシグニの並べ替えだけで、割れるライフ・勝てるバトルが増えた。
+      //   ⚠候補＝隣接・中央などゾーンで変わる能力と、クロス・ライズは見ない（該当する札があれば数えない）。
+      if (cur.turn_count > 1 && !wSkipped) {
+        const myP = calcFieldPowers(as, os, true, effectsMap, instMap, 'ATTACK_SIGNI'), opP = calcFieldPowers(os, as, false, effectsMap, instMap, 'ATTACK_SIGNI');
+        const tops = as.field.signi.map(z => z?.at(-1));
+        const can = tops.map((id, zi) => !!id && zoneCanStillAttack(as, zi, { defender: os, cardMap: instMap, effectsMap }));
+        const movable = [0, 1, 2].filter(zi => !tops[zi] || (!wFieldAtStart.has(tops[zi]!) && can[zi]));
+        const positional = tops.some(id => id && /左|右|中央|隣|正面|【クロス】|【ライズ】/.test(instMap.get(id)?.EffectText ?? ''));
+        const score = (arr: (string | undefined)[], ok: boolean[]) => arr.reduce((n, id, zi) => {
+          const l = id && ok[zi] ? laneOf(id, zi, as, os, myP, opP) : null; return n + (l === 'life' ? 10 : l === 'win' ? 9 : 0); }, 0);
+        if (!positional && movable.length >= 2) {
+          const now = score(tops, can);
+          let best = now, bestArr = tops;
+          const perm = (rest: number[], arr: (string | undefined)[], ok: boolean[], k: number) => {
+            if (k === movable.length) { const v = score(arr, ok); if (v > best) { best = v; bestArr = arr.slice(); } return; }
+            for (const src of rest) { const a = arr.slice(), o = ok.slice(); a[movable[k]] = tops[src]; o[movable[k]] = can[src]; perm(rest.filter(x => x !== src), a, o, k + 1); }
+          };
+          perm(movable, tops.slice(), can.slice(), 0);
+          if (best >= now + 9) weak('MISPLACED', sideTag(ak), cur.turn_count, `いま[${tops.map(id => id ? nameOf(id) + (myP.get(id) ?? '') : '―').join('｜')}] 相手の正面[${[2, 1, 0].map(z => { const id = os.field.signi[z]?.at(-1); return id ? nameOf(id) + (opP.get(id) ?? '') : '―'; }).join('｜')}] → [${bestArr.map(id => id ? nameOf(id) : '―').join('｜')}]`);
+        }
+      }
       const empty = as.field.signi.filter(z => !z || z.length === 0).length;
       if (empty > 0) {
         const center = as.field.lrig.at(-1);
@@ -436,6 +471,17 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
       const ps = prev[ak];
       const up = ps.field.signi.flatMap((z, i) => (z?.length && !ps.field.signi_down?.[i] ? [nameOf(z.at(-1)!)] : []));
       const lrigUp = !wLrigAttacked;
+      // 2026-12-25＝IDLE_WINNABLE＝正面が空・実効パワーで勝てる・アタックの制限も無いのに殴らなかった。
+      if (!wSkipped) {
+        const ds = prev[dk];
+        const myP = calcFieldPowers(ps, ds, true, effectsMap, instMap, 'ATTACK_SIGNI'), opP = calcFieldPowers(ds, ps, false, effectsMap, instMap, 'ATTACK_SIGNI');
+        ps.field.signi.forEach((z, zi) => {
+          const id = z?.at(-1);
+          if (!id || !zoneCanStillAttack(ps, zi, { defender: ds, cardMap: instMap, effectsMap })) return;
+          const l = laneOf(id, zi, ps, ds, myP, opP);
+          if (l) weak('IDLE_WINNABLE', sideTag(ak), prev.turn_count, `${nameOf(id)}（${myP.get(id)}）${l === 'life' ? '正面が空' : `正面 ${nameOf(ds.field.signi[2 - zi]!.at(-1)!)}（${opP.get(ds.field.signi[2 - zi]!.at(-1)!)}）に勝てる`}（相手ライフ${ds.life_cloth.length}）`);
+        });
+      }
       if (!wSkipped && (up.length > 0 || lrigUp)) weak('IDLE_ATTACKER', sideTag(ak), prev.turn_count, `アタックせずにターン終了: ${[...up, ...(lrigUp ? [`ルリグ[${wLrigPhase ? `ルリグアタックステップあり・${centerLrigAttackBlock(ps) ?? '可'}` : 'ルリグアタックステップに入らず'}]`] : [])].join('・')}（相手ライフ${prev[dk].life_cloth.length}）`);
     }
   };
@@ -456,7 +502,7 @@ async function play(a0: SelfPlayDeck, b0: SelfPlayDeck, seed: number) {
     if (RESUME_EVERY > 0 && step % RESUME_EVERY === 0 && !prevRow.winner_id) {
       const rng0 = rngState.a;
       try {
-        const f = createHeadlessMatch(JSON.parse(prevJson), { ...deps, memo: RESUME_FRESH_MEMO ? createRuleCheckMemo() : cloneMemo(memo) });
+        const f = createHeadlessMatch(JSON.parse(prevJson), { ...deps, memo: RESUME_FRESH_MEMO ? createRuleCheckMemo() : cloneRuleCheckMemo(memo) });
         const fk = await f.step();
         fork = { row: f.row(), logs: f.logs.slice(), kind: fk };
       } catch (e: any) { fork = { row: prevRow, logs: [`CRASH ${String(e?.message ?? e)}`], kind: 'crash' }; }

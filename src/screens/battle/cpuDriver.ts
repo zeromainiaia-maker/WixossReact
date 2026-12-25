@@ -106,6 +106,27 @@ export function lastCommitArrived(p: { pendingCommits: number; localUpdatedAt: s
   return updatedAtKey(p.localUpdatedAt) >= updatedAtKey(p.lastCommitUpdatedAt);
 }
 
+/** 🆕2026-12-25＝セットアップで CPU がまだ済ませていない番か（じゃんけん・ルリグ配置・引き直し）。 */
+export function cpuSetupOwed(bs: BattleStateRow | null): boolean {
+  if (!bs || bs.global_phase !== 'SETUP') return false;
+  if (bs.setup_phase === 'JAN_KEN') return !bs.guest_janken;
+  if (bs.setup_phase === 'LRIG_SELECT') return !bs.guest_lrig_selected;
+  // 両者が引き直しを終えたのに対戦が始まっていない＝開始の書き込みが失われた。
+  return bs.setup_phase === 'MULLIGAN' && (!bs.guest_mulligan_done || !!bs.host_mulligan_done);
+}
+
+/** CPU のセットアップをやり直すまでの時間（ms）。書き込みの往復と読み直し（2.5秒）より十分長く取る。 */
+export const CPU_SETUP_RETRY_MS = 6000;
+
+/**
+ * 🔴🆕2026-12-25＝**CPU のセットアップをやり直すか**。旧＝起動は盤面が変わったときの1回だけ＝その書き込みが失敗すると、
+ *   DB にも手元にも変化が無いので二度と起動せず「ルリグ配置完了・相手の準備を待っています」で永久に止まった。
+ *   ⚠呼び出し側は先に DB を読み直す（届いていないだけなら反映で済む）。書き込みの返事待ちの間はやり直さない。
+ */
+export function cpuSetupRetryDue(p: { bs: BattleStateRow | null; pendingCommits: number; now: number; lastAttemptAt: number }): boolean {
+  return cpuSetupOwed(p.bs) && p.pendingCommits === 0 && p.now - p.lastAttemptAt >= CPU_SETUP_RETRY_MS;
+}
+
 /** セットアップの見張りが DB を読み直すまでの「盤面が動かない」時間（ms）。 */
 export const SETUP_RESYNC_IDLE_MS = 2500;
 

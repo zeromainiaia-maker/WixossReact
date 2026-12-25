@@ -1,3 +1,4 @@
+import { retryLoad } from '../utils/retryLoad';
 import { usageIdOf } from '../engine/usageKey';
 import { withEnergyAddedTriggers } from './battle/controller/energyAddedCommit';
 import { detectEnergyAdded } from '../engine/boardDiff';
@@ -547,31 +548,31 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
   useEffect(() => {
     // 🆕2026-12-20＝キー／キー＋レガシー／レガシーのデッキはアシスト左右を置かない（`utils/deckAssistFormat.ts`）。
+    let cancelled = false;
+    const isCancelled = () => cancelled;
     const deckCardMap = new Map(cards.map(c => [c.CardNum, c] as const));
     const variantIdx = buildVariantNumIndex(variantCards);
     const dropAssist = <T extends NonNullable<typeof myDeckData>>(row: T): T => dropAssistRolesOfRow(row, deckCardMap, variantIdx);
     persist.fetchState()
       .then(({ data, error }) => {
+        if (cancelled) return;
         if (error) console.error('battle_states 取得エラー:', error.message);
         if (data) {
           setBs(data as BattleStateRow);
           if ((data as BattleStateRow).guest_id === CPU_PLAYER_ID) {
             setIsCpuBattle(true);
-            supabase.from('rooms').select('guest_deck_id').eq('id', roomId).single()
-              .then(async ({ data: rd }) => {
-                if (!rd?.guest_deck_id) return;
-                const { data: dd } = await supabase.from('decks')
-                  .select(DECK_DATA_COLUMNS).eq('id', rd.guest_deck_id).single();
-                if (dd) setCpuDeckData(dropAssist(dd as unknown as NonNullable<typeof cpuDeckData>));
-              });
+            void retryLoad(async () => {
+              const { data: rd } = await supabase.from('rooms').select('guest_deck_id').eq('id', roomId).single();
+              if (!rd?.guest_deck_id) return null;
+              return (await supabase.from('decks').select(DECK_DATA_COLUMNS).eq('id', rd.guest_deck_id).single()).data;
+            }, { isCancelled }).then(dd => { if (dd) setCpuDeckData(dropAssist(dd as unknown as NonNullable<typeof cpuDeckData>)); });
           }
         }
       });
 
-    supabase.from('decks').select(DECK_DATA_COLUMNS).eq('id', myDeckId).single()
-      .then(({ data }) => {
-        if (data) setMyDeckData(dropAssist(data as unknown as NonNullable<typeof myDeckData>));
-      });
+    void retryLoad(async () => (await supabase.from('decks').select(DECK_DATA_COLUMNS).eq('id', myDeckId).single()).data, { isCancelled })
+      .then(data => { if (data) setMyDeckData(dropAssist(data as unknown as NonNullable<typeof myDeckData>)); });
+    return () => { cancelled = true; };
   }, [roomId, myDeckId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -2180,6 +2181,12 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
         type: 'SELECT_LRIG', isHost: false,
         selectedCardNum: cpuDeckData.lrig_deck[lv0Idx], state: cpuState,
       }));
+      return;
+    }
+
+    if (phase === 'MULLIGAN' && bs.guest_mulligan_done) {
+      // 見張りからだけ来る＝両者とも済んでいるのに、開始の書き込みが失われた。
+      if (bs.host_mulligan_done && bs.first_player_id) await persist.commit(reduceBattle(bs, { type: 'START_PLAYING', activeUserId: bs.first_player_id }));
       return;
     }
 

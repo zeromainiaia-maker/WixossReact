@@ -1,3 +1,5 @@
+import { usefulCoins } from './cpuCoins';
+import { centerLrigAttackBlock } from './lrigAttackGate';
 import { usedCount } from '../../engine/usageKey';
 import { isZoneFrozen } from '../../engine/cheerZoneView';
 import type { CardData, PendingInteractionDef, PlayerState, TurnPhase } from '../../types';
@@ -11,12 +13,13 @@ import type { ExecResult } from '../../engine/execUtils';
 import { cardOf } from '../../engine/execUtils';
 import { grantedEffectsOf, lrigStoreEffects } from '../../engine/grantedStore';
 import { crossSlotScore } from './cpuCrossSlot';
-import { calcContinuousBlockedActions, checkActiveCondition, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
+import { calcFieldPowers, calcContinuousBlockedActions, checkActiveCondition, collectCrossStates, collectHandGuardIconClasses, collectHandLimits, filterIconGated } from '../../engine/effectEngine';
 import { onPlayOriginMatches } from '../../engine/triggerCollect';
 import { currentRng, mulberry32, setRng, shuffle } from '../../engine/rng';
 import { effectProtectionCtxFields, effectProtectionMaterials } from './controller/effectProtectionCtx';
 import { makeFillDeployCaps } from './controller/execCtxDeps';
 import { effectValueOf } from './cpuCardStrength';
+import { conditionAdjust } from './cpuCondition';
 import { cpuAttackValueOf, heavenKeywordGrant } from './cpuBoardEval';
 import { getSigniAttackKeywordState } from './signiAttackKeywords';
 import { crashesAreLethal, crashLanesOf, lrigCrashCount, survivesBattle, zoneCanStillAttack, type CrashLane, type CrashLaneCtx } from './crashLanes';
@@ -302,7 +305,8 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const powersNow = ctx.powersOf?.(cpu, opp);
   // 🆕2026-12-06＝`expireTurnPowerMods`＝**ターン終了時に消えるものを消した盤面**のパワー（場の点数・レーンの勝ち負け用）。
   //   🔑消し方は実戦のターン終了と同じ1本（`clearTurnEndScopedState`）＝ここで手書きしない。
-  const powers = ctx.expireTurnPowerMods && (cpu.temp_power_mods?.length || opp.temp_power_mods?.length)
+  //   🆕2026-12-25（CP-18）＝自分のターンも同じ（`tempPowerExpire`）。🔴旧＝もう勝てるバトルしか無いのに「ターン終了時まで＋2000」のためにスペルを使った。
+  const powers = (ctx.expireTurnPowerMods || ((ctx.policy ?? DEFAULT_CPU_POLICY).tempPowerExpire > 0 && (ctx.isCpuTurn ?? true))) && (cpu.temp_power_mods?.length || opp.temp_power_mods?.length)
     ? ctx.powersOf?.(clearTurnEndScopedState(cpu), clearTurnEndScopedState(opp)) : powersNow;
   /**
    * そのゾーンに**生きている**シグニ（無ければ `undefined`）。
@@ -328,6 +332,7 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   //   🔴旧＝常に数えた＝クロスして並べても並べなくても同じ点＝並べる得が見えなかった。
   const crossAware = (ctx.policy ?? DEFAULT_CPU_POLICY).crossAwareEval > 0;
   const condAware = (ctx.policy ?? DEFAULT_CPU_POLICY).condAwareEval > 0;
+  const condProgressW = (ctx.policy ?? DEFAULT_CPU_POLICY).conditionProgressValue;
   const signiValue = (st: PlayerState, zi: number) => {
     const top = topOf(st, zi);
     if (!top) return 0;
@@ -348,7 +353,11 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     // 🆕2026-12-20（CPU観戦の報告 03e1dc29）＝「正面のシグニがアタックしたとき」は正面にシグニがいなければ働かない（壁に置く得）。
     const facing = !condAware || topOf(them, 2 - zi) !== undefined ? working
       : working.filter(e => !(e.effectType === 'AUTO' && e.timing?.length && e.timing.every(t => t === 'ON_FRONT_SIGNI_ATTACK')));
-    const effectPart = effectValueOf(facing, 'field', ctx.policy);
+    const effectPart = effectValueOf(facing, 'field', ctx.policy)
+      // 🆕2026-12-25（CP-16）＝枚数の条件は達成度で数える（`conditionProgressValue`）。⚠外した【常】も見る＝`noStack` から。
+      + (condProgressW > 0 && st === cpu ? conditionAdjust(noStack, st, ctx.cardMap, ctx.policy,
+        c => checkActiveCondition(c as NonNullable<CardEffect['activeCondition']>, st, them, true, ctx.cardMap, top, powersNow)
+          || checkActiveCondition(c as NonNullable<CardEffect['activeCondition']>, st, them, false, ctx.cardMap, top, powersNow)) * condProgressW : 0);
     if (turnEndTrashOn && (st.turn_end_field_trash_targets ?? []).includes(top)) return effectPart;
     return scoringPowerOf(top, ctx, powers) * W.fieldPowerScale + effectPart;
   };
@@ -539,11 +548,18 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const nextThreatLanes = (ctx.isCpuTurn ?? true) ? -threatLanes(opp, cpu) : threatLanes(cpu, opp);
   // 🆕2026-10-25＝**次の相手ターンにバトルで落とされる見込みのシグニ**の場の価値（`nextTurnLoss`）＝手番側のシグニのうち、
   //   正面の相手シグニ（凍結していない）のほうがパワーが上のもの。
+  //   🆕2026-12-25（CP-14）＝そのバトルは相手のターンに起きる＝「～のターンの間」の修正は相手のターンで読む（`oppTurnPower`）。
+  //   🔴旧＝自分のターンのパワーで比べ、《極盾　イギス》（相手のターンの間 18000）を落とされるシグニ、《甲冑　ローメイル》の +1000 を無いものと数えた。
+  const nextPowers = (ctx.policy ?? DEFAULT_CPU_POLICY).oppTurnPower > 0 && ctx.effectsMap
+    && [0, 1, 2].some(zi => [cpu, opp].some(s => { const t = s.field.signi[zi]?.at(-1); return !!t && ctx.effectsOf(t).some(turnBoundPower); })
+      || [cpu, opp].some(s => { const l = s.field.lrig.at(-1); return !!l && ctx.effectsOf(l).some(turnBoundPower); }))
+    ? new Map([...calcFieldPowers(opp, cpu, ctx.isCpuTurn ?? true, ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI'),
+      ...calcFieldPowers(cpu, opp, !(ctx.isCpuTurn ?? true), ctx.effectsMap, ctx.cardMap, 'ATTACK_SIGNI')]) : powers;
   const doomedValue = (me: PlayerState, them: PlayerState) =>
     [0, 1, 2].reduce((sum, zi) => {
       const mine = topOf(me, zi), theirs = topOf(them, 2 - zi);
       if (!mine || !theirs || isZoneFrozen(them, 2 - zi)) return sum;
-      return scoringPowerOf(theirs, ctx, powers) > scoringPowerOf(mine, ctx, powers) ? sum + signiValue(me, zi) : sum;
+      return scoringPowerOf(theirs, ctx, nextPowers) > scoringPowerOf(mine, ctx, nextPowers) ? sum + signiValue(me, zi) : sum;
     }, 0);
   // 🆕2026-10-26＝パワー0以下のシグニ（`topOf` が居ないと数える）はルール処理でバニッシュ＝持ち主のエナ+1（`zeroPowerEnergy`）。
   const zeroPowerCount = (st: PlayerState) =>
@@ -587,6 +603,27 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
           - (isZoneFrozen(opp, 2 - zi) ? W.oppFrozen : 0) : sum;
     }, 0) * (opp.hand.length > 0 ? 0.5 : 1) * (ctx.policy ?? DEFAULT_CPU_POLICY).battleDoomedOpp
     : 0;
+  // 🆕2026-12-25（CP-13）＝**このまま相手にターンを渡すと負ける盤面**の減点（`nextTurnLethal`）。
+  //   殴ってくるのは、凍結しておらず、このターンの自分のアタックで落ちない相手のシグニ。ルリグのアタックは手札に【ガード】があれば通らないと数える。
+  //   🔴旧＝自分のターンの採点に「次の相手ターンで負けるか」が無く、ライフ2・空きゾーン2でも塞がずに負けた（ヴェルサ軸 s2 の11ターン目）。
+  const nextLethalW = (ctx.policy ?? DEFAULT_CPU_POLICY).nextTurnLethal;
+  const nextLethal = nextLethalW > 0 && cpuActive && (ctx.turnPhase === 'MAIN' || ctx.turnPhase === 'ATTACK_ARTS') && cpu.life_cloth.length <= 4 ? (() => {
+    const lanes = oppLanes ?? crashLanesOf(opp, cpu, cctx);
+    const falls = (oz: number) => {   // 自分のこのターンのアタックで落ちる相手のシグニ
+      const mine = topOf(cpu, 2 - oz), theirs = topOf(opp, oz);
+      return !!mine && !!theirs && !noAttack && canAttack(cpu, 2 - oz)
+        && cpuAttackValueOf(scoringPowerOf(mine, ctx, powersNow), scoringPowerOf(theirs, ctx, powersNow)) === 'winBattle' && !survives(theirs, opp);
+    };
+    const now: number[] = [], later: number[] = [];
+    for (const oz of [0, 1, 2]) {
+      if (topOf(opp, oz) !== undefined && !isZoneFrozen(opp, oz) && !falls(oz)) { if (lanes[oz].count > 0) now.push(lanes[oz].count); }
+      else if (topOf(cpu, 2 - oz) === undefined && !isZoneFrozen(opp, oz)) later.push(1);   // これから出すシグニが殴れる空き
+    }
+    if (!cpu.hand.some(id => cardOf(ctx.cardMap, id)?.Guard === '1') && !riding(opp)) now.push(lrigCrashCount(opp, cpu, cctx, true));
+    const life = cpu.life_cloth.length;
+    if (crashesAreLethal(now, life)) return -nextLethalW;
+    return crashesAreLethal([...now, ...later.slice(0, opp.hand.length + 1)], life) ? -nextLethalW * 0.4 : 0;
+  })() : 0;
   // 🆕2026-12-14（バグ報告 929d142b）＝**手番の側の手札は上限まで**（`handLimitCap`）＝ターン終了時に捨てる札は値を持たない。
   //   ⚠上限は実戦と同じ `collectHandLimits`（`effectsMap` が無い文脈では 6）。手番でない側は捨てないので数えるまま。
   const capHand = (ctx.policy ?? DEFAULT_CPU_POLICY).handLimitCap > 0;
@@ -637,19 +674,27 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
   const trashFuel = pol.trashFuelValue > 0 && ctx.trashFuel
     ? Math.min(cpu.trash.length, 25) * pol.trashFuelValue * ctx.trashFuel * fuelScale : 0;
   // 🆕2026-12-19（報告 cf92d815）＝ドライブ状態のルリグはアタックできない＝このターンのルリグのアタック1回ぶんを引く。
-  const rideLoss = pol.driveTriggers > 0 && preAttackNow && riding(cpu) && !cpu.field.lrig_down && !cpu.field.lrig_frozen
+  // 🆕2026-12-25（CP-20）＝自分のコイン（デッキ全体で「使う枚数 − これから得る枚数」まで＝余る分は0点）。
+  const coins = pol.coinValue > 0 ? usefulCoins(cpu, ctx.effectsOf, ctx.cardMap) * pol.coinValue : 0;
+  // 🆕2026-12-25（CP-19）＝ルリグがまだアタックできる（可否は人間のボタンと同じ `centerLrigAttackBlock`）。ドライブ状態は殴れない＝下の `rideLoss` と二重に引かない。
+  const lrigReady = pol.lrigAttackReady > 0 && preAttackNow && cpu.field.lrig.length > 0 && !riding(cpu) && opp.life_cloth.length > 0
+    && centerLrigAttackBlock(cpu) === null
+    ? pol.lrigAttackReady * (opp.hand.length > 0 ? 0.5 * (W.life - W.energy) + 0.5 * W.hand : W.life - W.energy)
+    : 0;
+  const rideLoss = pol.lrigAttackReady <= 0 && pol.driveTriggers > 0 && preAttackNow && riding(cpu) && !cpu.field.lrig_down && !cpu.field.lrig_frozen
     ? -W.turnDamage * guardedHalf : 0;
   // 🆕2026-12-20（ユーザー指摘）＝クロスのシグニをクロスできないゾーンに置かない（手札の相方を見るのは自分の側だけ）。
   const crossSlot = pol.crossSlotValue > 0
     ? (crossSlotScore(cpu, ctx.cardMap, cpu.hand) - crossSlotScore(opp, ctx.cardMap)) * pol.crossSlotValue : 0;
   return fieldValue(cpu) - fieldValue(opp)
-    + spellCount + grantedAttack + trashFuel + rideLoss + crossSlot
+    + spellCount + grantedAttack + trashFuel + coins + lrigReady + rideLoss + crossSlot
     + (openLanes(cpu, opp) - openLanes(opp, cpu) + keywordLanes) * W.openLane
     + (attackerOpenLanes + crashNow.lancerLanes) * W.turnDamage
     + lethal
     + oppLethal
     + nextThreatLanes * (W.nextThreat ?? 0)
     + nextTurnLoss
+    + nextLethal
     + thisTurnBattle
     + battleDoomedOpp
     + (wonLanes(cpu, opp) - wonLanes(opp, cpu)) * W.laneWin
@@ -664,6 +709,42 @@ export function evaluateBoard(cpu: PlayerState, opp: PlayerState, ctx: Lookahead
     + (nextTurnValue(cpu) - nextTurnValue(opp))
     + guardValue(cpu)
     + artsValue(cpu);
+}
+
+/** 「～のターンの間」でパワーが変わる【常】か。 */
+const turnBoundMemo = new WeakMap<CardEffect, boolean>();
+function turnBoundPower(e: CardEffect): boolean {
+  let v = turnBoundMemo.get(e);
+  if (v === undefined) {
+    v = e.effectType === 'CONTINUOUS' && /"type":"(?:TURN_OWNER|IS_MY_TURN|IS_OPPONENT_TURN)"/.test(JSON.stringify(e)) && /POWER/.test(JSON.stringify(e.action));
+    turnBoundMemo.set(e, v);
+  }
+  return v;
+}
+
+/**
+ * 🆕2026-12-25（CP-14）＝**アタック時の【自】の固定の点数と、この盤面で実際に解いたときの得の差**（まだアタックできる自分のシグニの合計）。
+ * 🔴旧＝「バニッシュする」は対象がいてもいなくても同じ点＝どの場面でどれを出すかの違いが採点に出なかった。
+ * 🔑渡した側の盤面は直前のシグニが解いた後＝先のシグニが除いた相手を、後のシグニがもう一度数えない。
+ */
+export function attackTriggerGap(cpu: PlayerState, opp: PlayerState, ctx: LookaheadCtx): number {
+  if (ctx.noAttackPhase) return 0;
+  const lctx: LookaheadCtx = { ...ctx, turnPhase: 'ATTACK_SIGNI' };
+  let c = cpu, o = opp, gap = 0;
+  for (const zi of [0, 1, 2]) {
+    const id = cpu.field.signi[zi]?.at(-1);
+    if (!id || c.field.signi[zi]?.at(-1) !== id || !zoneCanStillAttack(c, zi)) continue;
+    const effs = cpuAttackTriggerEffectsOf(id, 'ON_ATTACK_SIGNI', c, o, lctx);
+    if (effs.length === 0) continue;
+    const before = evaluateBoard(c, o, ctx);
+    for (const e of effs) {
+      const after = simulateEffect(e, id, c, o, lctx);
+      if (after) { c = after.cpu; o = after.opp; }
+    }
+    gap += evaluateBoard(c, o, ctx) - before - effectValueOf(effs, 'field', ctx.policy)
+      - conditionAdjust(effs, cpu, ctx.cardMap, ctx.policy) * (ctx.policy ?? DEFAULT_CPU_POLICY).conditionProgressValue;
+  }
+  return gap;
 }
 
 /** 対話に答えて resume する（1手）。答えられない形は null。 */
