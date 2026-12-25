@@ -35,3 +35,16 @@ export function choiceLabelFromText(label: string, effectText: string | undefine
   const body = effectText.slice(start, end).trim();
   return body.length > 1 ? body : label;
 }
+
+/**
+ * 🆕2026-12-25＝いま解決している能力の文（ライフバースト・ドライブなど）から先に引き、無ければカードの効果欄から引く。
+ * 🔴旧は効果欄（`EffectText`）だけを見ていた＝**ライフバーストの選択肢が206効果で「選択肢1／選択肢2」のまま**だった。
+ */
+export function choiceLabelOfEffect(label: string, abilityText: string | undefined, effectText: string | undefined, optionCount: number, actionType?: string): string {
+  const own = choiceLabelFromText(label, abilityText, optionCount);
+  if (own !== label) return own;
+  const card = choiceLabelFromText(label, effectText, optionCount);
+  if (card !== label || !/^選択肢\d$/.test(label)) return card;
+  // ①②の無い「カードを引くか【エナチャージ】をする」の2択＝することをそのまま書く
+  return /^DRAW/.test(actionType ?? '') ? 'カードを引く' : /^ENERGY_CHARGE/.test(actionType ?? '') ? '【エナチャージ】をする' : label;
+}

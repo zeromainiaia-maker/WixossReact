@@ -1,3 +1,6 @@
+import { maxConstrainedSelectionSize } from '../../engine/execUtils';
+import type { CardData, PendingInteractionDef } from '../../types';
+
 /**
  * 人間向け固定枚数選択で、実際に要求できる枚数。任意選択の上限は宣言値を維持する。
  *
@@ -42,4 +45,15 @@ export function selectTargetSkipAllowed(inter: {
   return !!inter.optional
     && inter.selectionConstraint?.totalLevelExact === undefined
     && !((inter.selectionConstraint?.minCount ?? 0) > 0);
+}
+
+/**
+ * 🆕2026-12-25＝「レベルの合計がちょうどN」などで、**どう選んでも条件に合わない**ときは断れるようにする。
+ * 🔴旧は断るボタンを出さず、決定も押せないので対戦が止まる形だった。
+ */
+export function noValidPick(inter: Extract<PendingInteractionDef, { type: 'SELECT_TARGET' | 'SEARCH' }>, cardMap: Map<string, CardData>): boolean {
+  if (!inter.optional || !inter.selectionConstraint) return false;
+  if (inter.type === 'SELECT_TARGET' && selectTargetSkipAllowed(inter)) return false;
+  const [cands, max] = inter.type === 'SELECT_TARGET' ? [inter.candidates, inter.count] : [inter.visibleCards, inter.maxPick];
+  return maxConstrainedSelectionSize(cands, max, inter.selectionConstraint, cardMap) === 0;
 }

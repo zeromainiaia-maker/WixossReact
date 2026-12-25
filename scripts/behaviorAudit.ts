@@ -692,6 +692,20 @@ function diffBoard(before: Snapshot, after: Snapshot, labels: Map<string, string
 export type PromptRec = { t: string; who: '自' | '相'; n?: number; opt?: boolean; upTo?: boolean; zones?: string[]; cands?: string[]; picked?: string[]; opts?: string[]; then?: string; scope?: string; declare?: boolean };
 const PROMPTS = args.includes('--prompts');
 let promptLog: PromptRec[] = [];
+// 🆕`--ui-json <file>`（`npm run census:promptui` の入力）＝画面に渡す選択データと、そのときの両者の盤面を丸ごと書き出す（1行1件）。
+//   続き（continuation）と選択肢の中身は画面が読まないので落とす。同じ効果で同じ選択は1回だけ。
+const UI_JSON = argVal('--ui-json');
+const uiSeen = new Set<string>();
+const uiLines: string[] = [];
+let uiEffect = { id: '', card: '' };
+function recordPromptUi(p: Record<string, unknown>, st: ExecResult) {
+  const { continuation: _c, afterAction: _a, declarePreview: _d, ...rest } = p;
+  const pending = { ...rest, ...(p.options ? { options: (p.options as Record<string, unknown>[]).map(({ action, ...o }) => ({ ...o, action: { type: (action as { type?: string } | undefined)?.type } })) } : {}) };
+  const key = `${uiEffect.id}|${JSON.stringify(pending)}`;
+  if (uiSeen.has(key)) return;
+  uiSeen.add(key);
+  uiLines.push(JSON.stringify({ effectId: uiEffect.id, card: uiEffect.card, src: st.abilitySource, pending, own: st.ownerState, opp: st.otherState }));
+}
 function recordPrompt(p: Record<string, unknown>, st: ExecResult, ctx: ExecCtx) {
   const loc = snapshot({ ...ctx, ownerState: st.ownerState, otherState: st.otherState } as ExecCtx).loc;
   const ids = (p.candidates ?? p.visibleCards ?? p.cards ?? p.targets ?? p.signiNums) as string[] | undefined;
@@ -726,6 +740,7 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
       storedTargetCards: result.storedTargetCards ?? baseCtx.storedTargetCards };
     const zone = steps % 3;
     if (PROMPTS) recordPrompt(p, result, ctx);
+    if (UI_JSON) recordPromptUi(p, result);
     try {
       switch (pending.type) {
         case 'SELECT_TARGET': {
@@ -892,6 +907,7 @@ function traceEffect(num: string, effIn: CardEffect, variant: Variant = 'base'):
   }
   const choices: string[] = [];
   promptLog = [];
+  uiEffect = { id: (eff.effectId as string) ?? '?', card: num };
   const out: { status: string; detail?: string; diff: string[]; logs: string[] } = { status: 'OK', diff: [], logs: [] };
   try {
     const first = executeEffect(eff, ctx);
@@ -981,6 +997,7 @@ if (JSON_OUT) {
   }
   fs.mkdirSync(join(JSON_OUT, '..'), { recursive: true });
   fs.writeFileSync(JSON_OUT, JSON.stringify(cards, null, 1), 'utf8');
+  if (UI_JSON) fs.writeFileSync(UI_JSON, uiLines.join('\n'), 'utf8');
   console.log(`JSON出力: ${cards.length}枚 → ${JSON_OUT}`);
 } else if (HTML) {
   // ③ HTML表レンダラ: セット単位で 原文｜逆翻訳｜盤面差分｜ログ を並べたレビュー表を吐く

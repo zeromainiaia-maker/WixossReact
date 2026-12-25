@@ -15095,7 +15095,9 @@ function resumeSelectTargetImpl(
       ...((pending.thenAction as AddToFieldAction).abilitiesRemoved ? { abilitiesRemoved: true } : {}),
       ...((pending.thenAction as AddToFieldAction).ignoreRise ? { ignoreRise: true } : {}),
       ...((pending.thenAction as AddToFieldAction).gateZoneOnly ? { gateZoneOnly: true } : {}),
-      ...((pending.thenAction as AddToFieldAction).opponentSelectsZone ? { opponentSelectsZone: true } : {}),
+      // 🆕2026-12-25（`census:promptui`・`WX07-017-E1`）＝相手が自分のシグニを選んで自分の場に出すなら、置くゾーンも相手が選ぶ（探す効果の側と同じ）。
+      ...((pending.thenAction as AddToFieldAction).opponentSelectsZone
+        || (pending.opponentResponds && (pending.thenAction as AddToFieldAction).owner === 'opponent') ? { opponentSelectsZone: true } : {}),
       ...(pending.continuation ? { afterAction: pending.continuation } : {}),
     };
     return execPlaceSigniOnField(placeAll, cur);

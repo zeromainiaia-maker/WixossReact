@@ -147,7 +147,7 @@ import { guardAlternativeClassCandidates } from '../src/screens/battle/guard';
 import { consumeNextDamagePrevention } from '../src/screens/battle/damagePrevention';
 import { buildOptionalCostPayload, optionalCostOptions } from '../src/screens/battle/optionalCostUi';
 import { buildRearrangeSigniArrangement } from '../src/screens/battle/rearrangeSigniUi';
-import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, selectTargetSkipAllowed } from '../src/screens/battle/effectInteractionSelection';
+import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, noValidPick, selectTargetSkipAllowed } from '../src/screens/battle/effectInteractionSelection';
 import { BUG_TAGS, REPORT_LOG_TAIL, buildBugReport, stackLenOf } from '../src/screens/battle/bugReport';
 import { battleOutcome, battleOutcomeLabel, lancerCrushTriggers } from '../src/screens/battle/battleOutcome';
 import { enforceResonaZoneRule, resonaLeaveDestination, pairedFaceBlocksSummon } from '../src/engine/resonaZone';
@@ -436,7 +436,8 @@ import { CPU_LRIG_AUTO_PAYABLE_COST_KEYS, cpuCanAutoPayLrigCost, listCpuLrigActi
 import { facedownPeek } from '../src/screens/battle/facedownPeek';
 import { privateLine, isPrivateLogLine, stripPrivateMark, splitLogsByVisibility, isInPublicZone, publicCardLabel } from '../src/engine/hiddenInfo';
 import { canShowPrivateLog } from '../src/screens/battle/privateLogVisibility';
-import { choiceLabelFromText } from '../src/screens/battle/choiceLabels';
+import { choiceLabelFromText, choiceLabelOfEffect } from '../src/screens/battle/choiceLabels';
+import { selectTargetPrompt } from '../src/screens/battle/pickPrompt';
 import { oppVirusChoiceNeeded, payRemoveOppVirus, payCharmTrash, payAcceTrash, ownCharmCandidates, ownAcceCandidates, ownCostChoiceNeeded } from '../src/screens/battle/costs';
 import { payTrapToHandCost } from '../src/screens/battle/trapToHandCost';
 import { cardCsvRelPaths, cardCsvPaths, variantsCsvPath, cardDataIndex, packOf, CARD_DATA_DIR } from './cardDataFiles.mjs';   // 🆕2026-10-01 カード CSV はパック別（public/data/CardDatas/）
@@ -112202,6 +112203,49 @@ test('WX09-012-E2／WXEX1-13-E1: 対象選びがそのまま「してもよい�
   const b = promptOrder('WXEX1-13-E1', ctx, () => []);
   eq(kinds(b.seen), 'SELECT_TARGET', '断れば、その後の「２枚見る」も起きない');
   eq(b.r.ownerState.field.signi_traps?.[0], s, '【トラップ】は残る');
+}));
+
+// ═══ 2026-12-25 選択画面センサス（`npm run census:promptui`）で見つけた、画面側の食い違い ═══
+type SelTarget = Extract<PendingInteractionDef, { type: 'SELECT_TARGET' }>;
+const selT = (o: Partial<SelTarget>): SelTarget => ({ type: 'SELECT_TARGET', candidates: [], count: 1, optional: false, targetScope: 'opp_field',
+  thenAction: { type: 'BANISH', target: { type: 'SIGNI', owner: 'opponent', count: 1 } }, ...o } as SelTarget);
+
+test('選択画面の見出し: 「自分の／相手の」は見ている人から見た実際の置き場で書く', () => withSavedCursor(() => {
+  const a = fresh(), b = fresh(), lrig = findCard(c => c.Type === 'ルリグ'), h = fresh();
+  const mine = mkState({ signi: [a, null, null] }), theirs = mkState({ signi: [b, null, null], lrig: [lrig] });
+  theirs.hand = [h];
+  const say = (i: SelTarget, my: PlayerState, op: PlayerState, viewerIsSource: boolean, maxPick = 1) => selectTargetPrompt(i, { my, op, viewerIsSource, maxPick });
+  eq(say(selT({ candidates: [b] }), mine, theirs, true), '相手のシグニゾーンからバニッシュするシグニを選択してください', '使った側');
+  eq(say(selT({ candidates: [b], opponentResponds: true }), theirs, mine, false), '自分のシグニゾーンからバニッシュするシグニを選択してください', '🔴相手が答えるとき「相手の」と出ていた');
+  eq(say(selT({ candidates: [b, lrig], thenAction: { type: 'FREEZE' } as unknown as EffectAction }), mine, theirs, true), '相手のシグニかルリグから凍結するシグニかルリグを選択してください', '🔴ルリグも選べるのにシグニゾーンと出ていた');
+  eq(say(selT({ candidates: [h], targetScope: 'opp_hand', thenAction: { type: 'TRASH' } as unknown as EffectAction }), theirs, mine, false), '自分の手札からトラッシュに置くカードを選択してください', '手札');
+  eq(say(selT({ candidates: [a, b], targetScope: 'both_field', optional: true, count: 2, thenAction: { type: 'POWER_MODIFY', delta: { $ref: 'x' } } as unknown as EffectAction }), mine, theirs, true, 2),
+    '自分か相手のシグニゾーンからパワーを変更するシグニを2体まで選択してください', '🔴増減が決まっていないと「パワーを0する」と出ていた');
+  eq(say(selT({ candidates: [b], thenAction: { type: 'SEND_TO_ENERGY' } as unknown as EffectAction }), mine, theirs, true), '相手のシグニゾーンからエナに置くシグニを選択してください', '🔴何をするか書いていなかった');
+}));
+
+test('選択肢の文: ライフバーストの①②はライフバーストの文から引く', () => {
+  const c = cardMap.get('WX08-046')!;
+  const burst = abilityBlockTextOf(c, 'WX08-046-BURST');
+  ok(choiceLabelOfEffect('選択肢2', burst, c.EffectText, 2).startsWith('②対戦相手のシグニ１体を対象とし'), '🔴「選択肢2」のまま出ていた（206効果）');
+  eq(choiceLabelOfEffect('選択肢1', 'カードを１枚引くか【エナチャージ１】をする。', undefined, 2, 'DRAW'), 'カードを引く', '①②の無い2択');
+  eq(choiceLabelOfEffect('選択肢2', '', undefined, 2, 'ENERGY_CHARGE_FROM_DECK'), '【エナチャージ】をする', '①②の無い2択');
+});
+
+test('断るボタン: 「合計がちょうどN」に合う選び方が1つも無ければ断れる／あれば従来どおり', () => withSavedCursor(() => {
+  const l4 = findCard(c => isSigni(c) && c.Level === '4'), l3 = findCard(c => isSigni(c) && c.Level === '3');
+  const inter = selT({ candidates: [l4, l3], count: 2, optional: true, selectionConstraint: { totalLevelExact: 2 } });
+  ok(noValidPick(inter, cardMap), '🔴決定も断るも押せず対戦が止まる形');
+  ok(!noValidPick({ ...inter, selectionConstraint: { totalLevelExact: 7 } }, cardMap), '7なら選べる');
+  ok(!noValidPick({ ...inter, optional: false }, cardMap), '必須の選択には出さない');
+}));
+
+test('WX07-017-E1: 相手が選んだ相手のシグニは、置くゾーンも相手が選ぶ', () => withSavedCursor(() => {
+  const s = fresh(), t = fresh();
+  const ctx = poCtx({}, { trash: [s, t] });
+  const r = resumeSelectTarget([s], selT({ candidates: [s, t], targetScope: 'opp_trash', opponentResponds: true,
+    thenAction: { type: 'ADD_TO_FIELD', owner: 'opponent', source: { type: 'TRASH_CARD', owner: 'opponent', count: 1 } } as unknown as EffectAction }), ctx);
+  ok(!r.done && r.pending.type === 'SELECT_SIGNI_ZONE' && r.pending.opponentResponds === true, '🔴使った側に置き場所を聞いていた');
 }));
 
 void (async () => {

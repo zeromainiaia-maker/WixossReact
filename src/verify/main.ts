@@ -313,4 +313,5 @@ async function main() {
   render(results);
   (window as unknown as { __verifyResults: unknown }).__verifyResults = results.map(r => ({ title: r.title, pass: !r.error && r.asserts.every(a => a.ok), asserts: r.asserts, error: r.error }));
 }
-main();
+// `?prompts`＝選択画面の検査（`npm run census:promptui`）。
+if (location.search.includes('prompts')) void import('./prompts').then(m => m.runPrompts()); else main();

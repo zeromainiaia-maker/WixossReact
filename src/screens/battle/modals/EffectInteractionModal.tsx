@@ -6,12 +6,14 @@ import { assignEnergyToSlots, enaCostColor, formatCostSlot, canAddToSelection, s
 import { C } from '../../../components/BoardComponents';
 import { buildOptionalCostPayload, optionalCostOptions } from '../optionalCostUi';
 import { energyPayEntryLabel } from '../energyPaySource';
-import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, selectTargetSkipAllowed } from '../effectInteractionSelection';
+import { fixedSelectionCountCanConfirm, fixedSelectionPickLimit, noValidPick, selectTargetSkipAllowed } from '../effectInteractionSelection';
 import { declareNameCards, filterNameOptions, visibleCardNames } from '../declareNameCandidates';
 import { DeclareNamePicker } from './DeclareNamePicker';
 import { DeclareNumberInput } from './DeclareNumberInput';
-import { choiceLabelFromText } from '../choiceLabels';
+import { choiceLabelOfEffect } from '../choiceLabels';
 import { displaySourceOf } from '../abilitySourceOf';
+import { abilityTextOfSource } from '../effectSourceInfo';
+import { locatePick, scopeIsOpponents, selectTargetPrompt } from '../pickPrompt';
 import { zoneChoiceView, zoneHeading, zoneName, zoneOrder } from '../zoneChoiceLayout';
 import type { BattleModalCtx } from './types';
 import { EffectSourceHeader } from './EffectSourceHeader';
@@ -74,6 +76,10 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
         const inter = pe.interaction;
         const srcCard = cardOf(battleCardMap, displaySourceOf(pe).cardNum);
         const sourceIsMe = pe.sourcePlayerId === user.id;
+        const abilitySource = displaySourceOf(pe);
+        const abilityText = abilityTextOfSource(abilitySource.cardNum, abilitySource.effectId, battleCardMap);
+        const choiceLabel = (opt: { label: string; action?: EffectAction }, count: number) =>
+          choiceLabelOfEffect(opt.label, abilityText, srcCard?.EffectText, count, opt.action?.type);
         // 🆕2026-10-01＝**見出しは全部これを通す**（どのカードの・どの能力か・誰が選ぶのか）。直書きに戻すと golden が落ちる。
         const sourceHeader = (title?: string) => (
           <EffectSourceHeader pe={pe} viewerId={user.id} cardMap={battleCardMap} title={title} />
@@ -178,98 +184,20 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 'デッキから';
               return `${actionDesc}${maxPick}枚まで選択してください`;
             }
-            // SELECT_TARGET
-            const scopeDesc: Record<string, string> = {
-              self_hand:   '手札から',
-              opp_hand:    '相手の手札から',
-              self_field:  '自分のシグニゾーンから',
-              opp_field:   '相手のシグニゾーンから',
-              opp_life:    '相手のライフクロスから',
-              self_life:   '自分のライフクロスから',
-              both_field:  '自分または相手のシグニから',
-              self_energy: 'エナゾーンから',
-              opp_energy:  '相手のエナゾーンから',
-              both_energy: '自分または相手のエナゾーンから',             // §5.3 `O-310`
-              opp_field_energy: '相手のシグニゾーンかエナゾーンから', // §5.3 `O-310`
-              // 手札＋エナを跨いだ単一プール（タスク12(lxi) 第11波・`WXK06-067-E1`）
-              self_hand_energy: '手札とエナから合計',
-              opp_hand_energy:  '相手の手札とエナから合計',
-              self_lrig_deck: 'ルリグデッキから',
-              opp_lrig_deck: '相手のルリグデッキから',
-              self_lrig_trash: 'ルリグトラッシュから',
-              opp_lrig_trash: '相手のルリグトラッシュから',
-              self_assist_lrig: '自分のアシストルリグから',
-              self_lrig: '自分のルリグから',
-              // 🆕§5.3 `O-349`③（2026-09-13）＝相手のセンタールリグの下。
-              opp_lrig_under: '相手のルリグの下から',
-              self_trash:  'トラッシュから',
-              opp_trash:   '相手のトラッシュから',
-              both_trash:  'いずれかのトラッシュから',
-              self_trap:   '自分の【トラップ】から',
-              // 🆕§5.3 `O-223`（2026-09-04）
-              self_seed:   '自分の【シード】から',
-              // 場のキー枠（§6.4 O-17・`WXK05-010-E2`「対戦相手のキー１枚を対象とし」）
-              self_key:    '自分のキーから',
-              opp_key:     '相手のキーから',
-            };
-            // opp_hand は viewer が持ち主なら「あなたの手札から」（タスク12(cv)）
-            // 同型＝`opp_lrig_deck` × `opponentResponds:true`（「対戦相手は自分のルリグデッキから…」WX24-P4-014）は
-            // **応答者＝viewer 自身がそのルリグデッキの持ち主**なので「相手の」と出すと嘘になる。
-            // ⚠候補は `inter.candidates` から直接描くので opp_hand のようなソフトロックは起きない＝**表示だけの是正**。
-            const oppLrigDeckOwnerIsViewer = inter.type === 'SELECT_TARGET'
-              && inter.targetScope === 'opp_lrig_deck' && !!inter.opponentResponds;
-            const from = oppHandOwnerIsViewer ? 'あなたの手札から'
-              : oppLrigDeckOwnerIsViewer ? 'あなたのルリグデッキから'
-              : (scopeDesc[inter.targetScope] ?? '');
-            const act = interactionThenAction(inter);
-            const actionDesc =
-              act.type === 'BANISH'         ? 'バニッシュする' :
-              act.type === 'BOUNCE'         ? '手札に戻す' :
-              act.type === 'TRASH'          ? 'トラッシュに置く' :
-              act.type === 'ADD_TO_HAND'    ? '手札に加える' :
-              act.type === 'ENERGY_CHARGE'  ? 'エナに置く' :
-              act.type === 'ADD_TO_FIELD'   ? '場に出す' :
-              act.type === 'POWER_MODIFY'   ? (() => { const d = (act as import('../../../types/effects').PowerModifyAction).delta; const n = typeof d === 'number' ? d : 0; return `パワーを${n > 0 ? '+' : ''}${n}する`; })() :
-              act.type === 'DOWN'           ? 'ダウンする' :
-              act.type === 'FREEZE'         ? '凍結する' :
-              act.type === 'DRAW'           ? '引く' :
-              act.type === 'ADD_TO_LIFE'    ? 'ライフに加える' :
-              act.type === 'BANISH_SUBSTITUTE' ? 'バニッシュ代わりの' :
-              act.type === 'REVEAL'         ? '公開する' :
-              act.type === 'TRANSFER_TO_DECK' ? 'デッキに加える' :
-              act.type === 'RETURN_ASSIST_LRIG_TO_DECK' ? 'ルリグデッキに戻す' :
-              act.type === 'BLOOD_CRYSTAL_ARMOR' ? '血晶武装する' :
-              '';
-            // パワー合計上限つき選択（「パワーの合計がN以下になるように好きな数」）
-            if (inter.type === 'SELECT_TARGET' && inter.totalPowerMax !== undefined) {
-              return `${from}パワーの合計が${inter.totalPowerMax}以下になるように${actionDesc}カードを好きな数選択してください`;
-            }
-            if (inter.selectionConstraint) {
-              const c = inter.selectionConstraint;
-              const constraintJa = c.groups?.length ? '指定された各条件の枚数に収まるように'
-                : c.totalLevelExact !== undefined ? `レベルの合計が${c.totalLevelExact}になるように`
-                : c.totalLevelMax !== undefined ? `レベルの合計が${c.totalLevelMax}以下になるように`
-                // 🆕§5.3 `O-212`（2026-09-01）＝パワー合計の制約。`canConfirm` は
-                //   `satisfiesSelectionConstraint` 経由で既に効いているが、**見出しに出ないと
-                //   プレイヤーには「決定が押せない理由」が分からない**ので文言も足す。
-                : c.totalPowerExact !== undefined ? `パワーの合計が${c.totalPowerExact}になるように`
-                : c.totalPowerMax !== undefined ? `パワーの合計が${c.totalPowerMax}以下になるように`
-                : c.distinct === 'level' ? 'それぞれレベルの異なる'
-                : c.distinct === 'name' ? 'それぞれ名前の異なる'
-                : c.distinct === 'class' ? 'それぞれ共通するクラスを持たない'
-                : c.distinct === 'classDiffers' ? 'それぞれ異なるクラスを持つ'
-                : c.sharedColor === 'all' ? '全てに共通する色を持つ'
-                : 'それぞれ共通する色を持たない';
-              return `${from}${constraintJa}${actionDesc}カードを選択してください`;
-            }
-            const countStr = maxPick === 1 ? '' : `${maxPick}枚`;
-            return `${from}${actionDesc}カードを${countStr}選択してください`;
+            return selectTargetPrompt(inter, { my, op, viewerIsSource: sourceIsMe, maxPick });
           })();
 
-          // 相手シグニ選択時はゾーン3→2→1の順（画面上の配置に合わせる）で表示
-          const sortedCandidates = (inter.type === 'SELECT_TARGET' && inter.targetScope === 'opp_field')
+          /** 候補が置かれている場所（この画面を見ている人から見て）。相手が答える選択でも正しい側を引く。 */
+          const locOf = (n: string) => inter.type === 'SELECT_TARGET'
+            ? locatePick(n, my, op, scopeIsOpponents(inter.targetScope, sourceIsMe)) : null;
+          // 相手の場のシグニは左右が反転して並ぶ＝画面上の配置に合わせて右のゾーンから表示
+          const allOnOppField = candidates.length > 0 && candidates.every(n => { const l = locOf(n); return l !== null && !l.mine && l.index !== undefined; });
+          const sortedCandidates = allOnOppField
             ? [...candidates].reverse()
             : candidates;
+
+          // 「レベルの合計がちょうどN」などで、どう選んでも条件に合わないときは断れるようにする（決定も断るも押せないと対戦が止まる）。
+          const cannotPick = noValidPick(inter, battleCardMap);
 
           // 表示する手札一覧（持ち主は上で確定済み）。どちらの手札とも一致しない想定外ケースは候補だけを描く。
           /**
@@ -321,32 +249,17 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 inter.selectionConstraint,
                 battleCardMap);
 
-          // フィールド対象の場合: 各候補がどのゾーンに属するかをマッピング
-          const fieldZoneInfo: number[] = (() => {
-            if (inter.type !== 'SELECT_TARGET') return [];
-            const scope = inter.targetScope;
-            if (scope !== 'opp_field' && scope !== 'self_field' && scope !== 'both_field') return [];
-            const states = scope === 'opp_field' ? [op] : scope === 'self_field' ? [my] : [my, op];
-            return sortedCandidates.map(rawId => {
-              for (const fs of states) for (let zi = 0; zi < 3; zi++) {
-                const top = fs.field.signi[zi]?.at(-1);
-                if (top === rawId || top === getCardNum(rawId)) return zi;
-              }
-              return -1;
-            });
-          })();
-          // both_field: 各候補が自分/相手どちらのシグニかを示す（ゾーン番号と併記）
-          // ゾーンの呼び名は画面の見た目の位置＝相手の場は左右が反転する
-          const fieldMineInfo: boolean[] = sortedCandidates.map(rawId =>
-            my.field.signi.some(st => st?.at(-1) === rawId || st?.at(-1) === getCardNum(rawId)));
-          const fieldSideInfo: string[] = (() => {
-            if (inter.type !== 'SELECT_TARGET' || inter.targetScope !== 'both_field') return [];
-            return sortedCandidates.map(rawId => {
-              if (my.field.signi.some(s => s?.at(-1) === rawId || s?.at(-1) === getCardNum(rawId))) return '自分の';
-              if (op.field.signi.some(s => s?.at(-1) === rawId || s?.at(-1) === getCardNum(rawId))) return '相手の';
-              return '';
-            });
-          })();
+          // 場のシグニ（とその下のカード）は、どのゾーンかを添える。自分と相手の両方が候補なら、どちらの場かも書く。
+          //   ゾーンの呼び名は画面の見た目の位置＝相手の場は左右が反転する。
+          const pickLocs = sortedCandidates.map(locOf);
+          const bothSides = pickLocs.some(l => l?.mine) && pickLocs.some(l => l && !l.mine);
+          const pickPlace = (i: number): string | null => {
+            const l = pickLocs[i];
+            if (!l) return null;
+            const side = bothSides ? (l.mine ? '自分の' : '相手の') : '';
+            if (l.index !== undefined) return side + zoneName(l.index, l.mine);
+            return l.zone === 'lrig' ? `${side}ルリグ` : side || null;
+          };
 
           return createPortal(
             <div style={{ position: 'fixed', inset: 0, zIndex: 4000,
@@ -387,8 +300,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     // インデックス文字列で管理 → 同名カードでも個別に選択できる
                     const idxStr = String(candIdx);
                     const isSel = selectable && effectSelectedNums.includes(idxStr);
-                    // フィールド対象の場合のゾーン番号（candidates[idx] = zone idx が対応）
-                    const zoneIdx = selectable ? fieldZoneInfo[candIdx] : undefined;
+                    const place = selectable ? pickPlace(candIdx) : null;
                     // 🆕**レベル超過で場に出せない候補**（2026-09-18・`placeLevelGate.ts`）＝
                     //   見せるが**選ぶと決定が押せない**（何が出せないのかを枠と札で示す）。
                     const levelOver = levelBlockedCards.has(rawId);
@@ -434,9 +346,9 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           )}
                           {isSel && <PickMark kind={pickKind} />}
                         </div>
-                        {zoneIdx !== undefined && zoneIdx >= 0 && (
+                        {place && (
                           <span style={{ fontSize: 9, color: '#9abcbc', lineHeight: 1 }}>
-                            {(fieldSideInfo[candIdx] ?? '')}{zoneName(zoneIdx, fieldMineInfo[candIdx])}
+                            {place}
                           </span>
                         )}
                         {protectedTargets.has(rawId) && (
@@ -451,7 +363,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   {/* 🆕`O-560`＝下限（`minCount`）つきの「まで」は断れない。 */}
-                  {inter.type === 'SELECT_TARGET' && selectTargetSkipAllowed(inter) && (
+                  {inter.type === 'SELECT_TARGET' && (selectTargetSkipAllowed(inter) || cannotPick) && (
                     <button onClick={() => handleEffectInteraction([])}
                       disabled={loading}
                       style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI,
@@ -460,7 +372,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                     </button>
                   )}
                   {/* 🆕`O-555`(w)＝公開した札から強制で選ぶときは断れない（`revealedMustPick`）。 */}
-                  {inter.type === 'SEARCH' && inter.selectionConstraint?.totalLevelExact === undefined && !inter.revealedMustPick && (
+                  {inter.type === 'SEARCH' && (inter.selectionConstraint?.totalLevelExact === undefined || cannotPick) && !inter.revealedMustPick && (
                     <button onClick={() => handleEffectInteraction([])}
                       disabled={loading}
                       style={{ flex: 1, padding: '10px 0', borderRadius: 8, border: C.borderUI,
@@ -552,7 +464,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
                   <div onClick={e => e.stopPropagation()}
                     style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-                      padding: '20px 16px', width: 'min(92vw, 380px)',
+                      padding: '20px 16px', width: 'min(92vw, 380px)', maxHeight: '85vh', overflowY: 'auto',
                       display: 'flex', flexDirection: 'column', gap: 12 }}>
                     {sourceHeader()}
                     <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>追加コストを選択してください</p>
@@ -692,7 +604,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
                 <div onClick={e => e.stopPropagation()}
                   style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-                    padding: '20px 16px', width: 'min(92vw, 380px)',
+                    padding: '20px 16px', width: 'min(92vw, 380px)', maxHeight: '85vh', overflowY: 'auto',
                     display: 'flex', flexDirection: 'column', gap: 12 }}>
                   {sourceHeader()}
                   <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
@@ -713,7 +625,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                             color: C.text, fontSize: 13, fontWeight: 'bold', textAlign: 'left',
                             cursor: (loading || !canAdd) ? 'default' : 'pointer',
                             outline: n > 0 ? `2px solid ${C.success}` : 'none' }}>
-                          {n > 0 ? `×${n} ` : ''}{choiceLabelFromText(opt.label, srcCard?.EffectText, inter.options.length)}
+                          {n > 0 ? `×${n} ` : ''}{choiceLabel(opt, inter.options.length)}
                         </button>
                         <button
                           data-testid={`repeat-choice-minus-${opt.id}`}
@@ -766,7 +678,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
                 <div onClick={e => e.stopPropagation()}
                   style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-                    padding: '20px 16px', width: 'min(92vw, 380px)',
+                    padding: '20px 16px', width: 'min(92vw, 380px)', maxHeight: '85vh', overflowY: 'auto',
                     display: 'flex', flexDirection: 'column', gap: 12 }}>
                   {sourceHeader()}
                   <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
@@ -794,7 +706,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                           color: C.text, fontSize: 13, fontWeight: 'bold', textAlign: 'left',
                           cursor: (loading || (!isSel && !canAdd)) ? 'default' : 'pointer',
                           outline: isSel ? `2px solid ${C.success}` : 'none' }}>
-                        {isSel ? (maxSel > 1 ? `${order}番目 ` : '✓ ') : ''}{choiceLabelFromText(opt.label, srcCard?.EffectText, inter.options.length)}
+                        {isSel ? (maxSel > 1 ? `${order}番目 ` : '✓ ') : ''}{choiceLabel(opt, inter.options.length)}
                       </button>
                     );
                   };
@@ -830,7 +742,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
               <div onClick={e => e.stopPropagation()}
                 style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-                  padding: '20px 16px', width: 'min(95vw, 380px)',
+                  padding: '20px 16px', width: 'min(95vw, 380px)', maxHeight: '85vh', overflowY: 'auto',
                   display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {sourceHeader(inter.banishDestinationAsk ? 'バニッシュの行き先' : inter.leaveSubstituteAsk ? '場離れの置換' : undefined)}
                 {/* §6.4 離場置換の可否は**被害側＝この画面の viewer** に問う。相手のカード名を出して
@@ -852,7 +764,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                       backgroundColor: opt.available ? C.success : C.disabled,
                       color: C.text, fontSize: 13, fontWeight: 'bold',
                       cursor: (!opt.available || loading) ? 'default' : 'pointer' }}>
-                    {choiceLabelFromText(opt.label, srcCard?.EffectText, inter.options.length)}
+                    {choiceLabel(opt, inter.options.length)}
                   </button>
                 );
                 return zoneView
@@ -914,7 +826,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
               <div onClick={e => e.stopPropagation()}
                 style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
-                  padding: '20px 16px', width: 'min(95vw, 400px)',
+                  padding: '20px 16px', width: 'min(95vw, 400px)', maxHeight: '85vh', overflowY: 'auto',
                   display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {sourceHeader()}
                 <p style={{ color: C.text, fontSize: 13, margin: 0, textAlign: 'center' }}>
@@ -1059,7 +971,8 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
               <div onClick={e => e.stopPropagation()}
                 style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12,
                   padding: 18, width: 'min(94vw, 460px)', textAlign: 'center' }}>
-                <p style={{ color: C.text, fontSize: 14, margin: '0 0 6px', fontWeight: 'bold' }}>
+                {sourceHeader()}
+                <p style={{ color: C.text, fontSize: 14, margin: '10px 0 6px', fontWeight: 'bold' }}>
                   パワーを割り振ってください（{unitAP}単位）
                 </p>
                 <p style={{ color: restAP === 0 ? C.textDim : C.danger, fontSize: 12, margin: '0 0 12px' }}>
@@ -1068,7 +981,14 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {inter.targets.map(n => (
                     <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'space-between' }}>
-                      <span style={{ color: C.text, fontSize: 13 }}>{cardOf(battleCardMap, n)?.CardName ?? n}</span>
+                      <span style={{ color: C.text, fontSize: 13, textAlign: 'left' }}>
+                        {cardOf(battleCardMap, n)?.CardName ?? n}
+                        {(() => {
+                          const at = locatePick(n, my, op, (inter.owner === 'opponent') === sourceIsMe);
+                          return at?.index === undefined ? null
+                            : <span style={{ display: 'block', color: C.textDim, fontSize: 10 }}>{at.mine ? '自分の' : '相手の'}{zoneName(at.index, at.mine)}</span>;
+                        })()}
+                      </span>
                       <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <button data-testid={`alloc-minus-${n}`} onClick={() => bump(n, -1)} disabled={loading || (allocDraft[n] ?? 0) === 0}
                           style={{ padding: '4px 10px', borderRadius: 6, border: C.borderUI, backgroundColor: C.bgButton, color: C.text, cursor: 'pointer' }}>−</button>
@@ -1090,7 +1010,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                   }}
                   style={{ marginTop: 14, padding: '8px 24px', borderRadius: 8, border: 'none',
                     backgroundColor: confirmColor(restAP === 0),
-                    color: restAP === 0 ? '#fff' : C.textFaint, cursor: restAP === 0 ? 'pointer' : 'default', fontSize: 14 }}>
+                    color: C.text, cursor: restAP === 0 ? 'pointer' : 'default', fontSize: 14 }}>
                   決定（残り {restAP}）
                 </button>
               </div>
@@ -1116,6 +1036,7 @@ export function EffectInteractionModal(p: EffectInteractionModalProps) {
                 display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
                 <div style={{ backgroundColor: C.bgModal, border: C.borderUI, borderRadius: 12, padding: 16,
                   width: 'min(95vw, 440px)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  {sourceHeader()}
                   <p style={{ color: C.textSub, fontSize: 14, fontWeight: 'bold', margin: 0, textAlign: 'center' }}>
                     場所を入れ替える{ownerLabelRS}シグニを2体選択
                   </p>
