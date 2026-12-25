@@ -9,7 +9,7 @@
 
 > **運用**＝直近1件だけを置く入れ替え式。作業したら ①この要約を [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭へ移す ②今回の要約へ書き換える。
 
-**直近＝2026-12-25＝CPU がもう使わないコインを温存しない（CP-20）・アタックできるルリグを寝かせる損を数える（CP-19）（v1.006）**＝計画と結果は [CPU_PLAN.md](./CPU_PLAN.md)。全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
+**直近＝2026-12-25＝スマホで入力枠に触れると画面が拡大するのをなくした（v1.007）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。CPU の強化は [CPU_PLAN.md](./CPU_PLAN.md)（`CP-23` を計測中）。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
 
 | 軸 | いまの値 |
 |---|---|

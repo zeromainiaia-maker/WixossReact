@@ -18,3 +18,20 @@ button {
 input {
   outline: none;
 }
+
+/*
+ * 2026-12-25 (user request) iOS Safari zooms the page when a focused field's text is under 16px.
+ * Touch devices only; inline font sizes are overridden on purpose. Pinch zoom stays available.
+ */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    font-size: 13px;
+  }
+}
