@@ -1,5 +1,9 @@
 # PLAN 進捗サマリ・アーカイブ
 
+## 2026-12-25＝CPU がダウンするシグニ・剥がす対象・キーを出す時機（v1.012）（PLAN §1 から退避）
+
+**直近＝2026-12-25＝CPU がダウンするシグニ・剥がす対象・キーを出す時機を、結果を比べて決めるようにした（CP-25 の残り3つ・v1.012）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭・計測は [CPU_PLAN.md](./CPU_PLAN.md) §4。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
+
 ## 2026-12-25＝CPU がヘブンを解決してから殴る順番を決める（v1.011）（PLAN §1 から退避）
 
 **直近＝2026-12-25＝CPU がヘブンを実際に解決してから、シグニの殴る順番を決めるようにした（CP-25・v1.011）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭・計測は [CPU_PLAN.md](./CPU_PLAN.md) §4。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭

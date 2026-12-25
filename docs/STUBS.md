@@ -7,14 +7,14 @@ effects JSON 内の `{ type: 'STUB', id: '...' }` ノードの全一覧と実装
 > 名前付きハンドラ（`src/engine/execStub.ts` → `execStubPart1〜3.ts`）に逃がす仕組み。
 > `execStub` は Part1→2→3 の順に `stub.id` を照合し、どれにも一致しなければ `[STUB: id]` をログ出力する（フォールバック）。
 
-## サマリー（最終生成: 2026-12-24）
+## サマリー（最終生成: 2026-12-25）
 
 | 区分 | 値 |
 |---|---:|
 | JSON で使用中の STUB id 種類 | 605 |
 | 　└ ハンドラ実装あり | 555 |
 | 　└ フォールバック（execStub 未処理） | 50 |
-| 総 STUB ノード件数 | 4059 |
+| 総 STUB ノード件数 | 4062 |
 | JSON 0 件・ハンドラのみ（内部/動的生成 STUB） | 411 |
 
 - 「説明」列は `execStubPart*.ts` の各 `stub.id ===` 直前コメントから自動抽出（空欄＝コメント無し、要補完）。説明を充実させたい場合は該当ハンドラの直前にコメントを書いて再生成する。
@@ -29,7 +29,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 | STUB ID | 件数 | カード数 | 代表カード | 説明 |
 |---|---:|---:|---|---|
-| `OPTIONAL_ACTIVATE` | 38 | 36 | WD06-018, WD10-001, WDK13-017 |  |
+| `OPTIONAL_ACTIVATE` | 34 | 32 | WD06-018, WD10-001, WDK13-017 |  |
 | `OPTIONAL_TRASH_SELF` | 19 | 19 | PR-319, WX06-CB01, WX06-CB03 |  |
 | `OPTIONAL_LRIG_UNDER_COST` | 7 | 7 | WXDi-P04-009, WXDi-P05-009, WXDi-P06-009 |  |
 | `PREVENT_POWER_MODIFY_BY_OPP` | 7 | 7 | WX05-024, WX12-033, WX20-023 |  |
@@ -88,10 +88,10 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 
 | STUB ID | 件数 | カード数 | 代表カード | 説明 |
 |---|---:|---:|---|---|
-| `STORE_LAST_PROCESSED_TARGETS` | 800 | 750 | WD12-009, WD12-013, WD12-015 |  |
-| `SELECT_TARGET_ONLY` | 787 | 739 | WD12-009, WD12-013, WD12-015 | SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。 「それのレベル１につき〈コスト〉を支払ってもよい」族は、コスト量が対象のレベルで決まるため **対象を… |
-| `OPTIONAL_COST` | 699 | 645 | WD12-009, PR-204, PR-305 | 任意コスト（effectExecutorのSEQUENCEインターセプト対象外のエッジケース） |
-| `TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST` | 110 | 108 | WD06-001, PR-K076, WD15-001 | 他の任意コスト系（SEQUENCEパターン外のフォールバック） |
+| `STORE_LAST_PROCESSED_TARGETS` | 804 | 754 | WD12-009, WD12-013, WD12-015 |  |
+| `SELECT_TARGET_ONLY` | 791 | 743 | WD12-009, WD12-013, WD12-015 | SELECT_TARGET_ONLY（タスク12(liii)）: 「〈シグニ〉１体を対象とし、」だけを行い盤面は一切変えない対象宣言。 「それのレベル１につき〈コスト〉を支払ってもよい」族は、コスト量が対象のレベルで決まるため **対象を… |
+| `OPTIONAL_COST` | 700 | 646 | WD12-009, PR-204, PR-305 | 任意コスト（effectExecutorのSEQUENCEインターセプト対象外のエッジケース） |
+| `TARGET_OPP_SIGNI_OPTIONAL_COLOR_COST` | 109 | 107 | WD06-001, PR-K076, WD15-001 | 他の任意コスト系（SEQUENCEパターン外のフォールバック） |
 | `OPPONENT_PAY_OPTIONAL` | 85 | 76 | WDK10-001, SPDi43-01, SPDi43-02 | 対戦相手任意コスト（相手にCHOOSEを提示し、支払うとフラグを立てる） |
 | `ARTS_COST_REDUCTION_BY_EFFECT` | 61 | 60 | WD12-006, PR-460, WD10-006 | アーツコスト軽減／置換マーカー（コストはBattleScreen使用時に算出済み）。 「減る/増える」は `computeArtsEffectiveCost` の軽減規則、「《X》に**なる**」＝条件つき置換は 同ファイルの `comp… |
 | `OPTIONAL_TRASH_ENERGY_CLASS` | 35 | 35 | WX24-P2-091, WX24-P3-062, WX24-P3-076 | 他の任意コスト系（SEQUENCEパターン外のフォールバック） |
@@ -101,7 +101,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `DECLARE_CARD_NAME` | 20 | 20 | PR-257, WX10-068, WX11-037 | カード名宣言（手札のカード名から選択） |
 | `RULE_REMINDER_TEXT` | 20 | 20 | PR-469, SP26-003, SPDi47-05 | ゲームプレイに影響しない説明テキストは無音でスキップ。 ⚠`UNLIMITED_KEYS` は説明テキストではなく**【常】の実効果**だが、読み手は `BattleScreen` の   キーセット可否ゲートと配置先（`hasUnlim… |
 | `COPY_LRIG_NAME_ABILITY` | 16 | 16 | WX24-P4-011, WX24-P4-012, WX24-P4-013 | ルリグトラッシュのルリグ名を現在のルリグに追加する（能力コピーは |
-| `GAIN_ABILITY_THIS_GAME` | 16 | 15 | WX08-015, WX10-011, WX25-P2-001 | このゲームの間、グロウ不可・キーワード付与・特定カード名の使用禁止などの常在効果を得る |
+| `GAIN_ABILITY_THIS_GAME` | 15 | 15 | WX08-015, WX10-011, WX25-P2-001 | このゲームの間、グロウ不可・キーワード付与・特定カード名の使用禁止などの常在効果を得る |
 | `LOOK_OPP_LIFE_TOP` | 14 | 13 | WD06-006, WD06-008, WD06-018 | 指定されたゾーンの上から N 枚を見る（公開する）。 |
 | `ARTS_COST_REDUCTION_BY_CENTER_LRIG` | 13 | 13 | WX11-015, WXK05-002, WXK05-004 | アーツコスト軽減／置換マーカー（コストはBattleScreen使用時に算出済み）。 「減る/増える」は `computeArtsEffectiveCost` の軽減規則、「《X》に**なる**」＝条件つき置換は 同ファイルの `comp… |
 | `STEAL_OPP_TRASH_PUPPET` | 13 | 11 | WDK17-001, WDK17-007, WDK17-012 | 対戦相手のトラッシュからシグニを傀儡状態であなたの場に出す（WDK17-007）。 |
@@ -337,7 +337,7 @@ execStub の if 分岐に無い id。ただし下記の一部は **CONTINUOUS �
 | `POWER_MOD_BY_COLOR_VARIETY` | 1 | 1 | WXDi-D06-016 | 自場シグニの色の種類数×delta → 1体相手シグニパワー修正（SELECT_TARGET→自己再帰） |
 | `POWER_MOD_BY_LRIG_LEVEL_SUM` | 1 | 1 | WXDi-P05-055 | ルリグレベル合計に基づくパワー修正（自分のルリグ全体のレベル合計を参照） 🆕**§5.3 `O-60` 第59バッチ（2026-09-03）＝単価は payload（`powerPerUnit`）で受け取る。**   ⚠**payloa… |
 | `POWER_MOD_BY_TRASHED_SIGNI_LEVEL` | 1 | 1 | WXDi-P10-009 | トラッシュしたシグニのレベル×-2000 → 1体相手シグニパワー修正（SELECT→INTERNAL） |
-| `POWER_MOD_DOUBLE_DIFF` | 1 | 1 | WX24-P4-054 | 対象シグニの基本パワーと自分の基本パワーとの差の2倍でマイナス |
+| `POWER_MOD_DOUBLE_DIFF` | 1 | 1 | WX24-P4-054 | 対象のパワーを、表記されているパワーとの差の2倍だけマイナスする |
 | `POWER_MOD_MIRROR` | 1 | 1 | WXK06-049 | 捨てたシグニのパワーを±として対象に適用 |
 | `POWER_UP_BY_DISCARDED_SIGNI_POWER` | 1 | 1 | WDK08-Y01 | 捨てたシグニのパワーだけ自場シグニ1体をパワーアップ（SELECT自場→自己再帰） |
 | `PREVENT_ABILITY_CHANGE_BY_OPP` | 1 | 1 | WXEX2-49 |  |

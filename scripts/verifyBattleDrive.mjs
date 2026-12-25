@@ -3698,7 +3698,7 @@ const scenarios = {
           }
         }
         if (!did) did = await H.clickTextOrBtn(['決定', 'OK']);
-        const promptLog = await H.findLog(/任意コスト：対象シグニを選んで発動しますか/);
+        const promptLog = await H.findLog(/任意コスト：(対象シグニを選んで発動しますか|支払いますか)/);
         if (promptLog) fired = true;
         if (!did && fired) { // ON_ACCE_ATTACH発火済み＝スキップして完走
           did = await H.clickTextOrBtn(['スキップ']);
@@ -3862,7 +3862,7 @@ const scenarios = {
         const orderLog = await H.findLog(/エクシードコスト支払い時/);
         if (orderLog) fired = true;
         if (!did) did = await H.clickTextOrBtn(['発動順序を確定']);
-        const promptLog = await H.findLog(/任意コスト：対象シグニを選んで発動しますか/);
+        const promptLog = await H.findLog(/任意コスト：(対象シグニを選んで発動しますか|支払いますか)/);
         if (promptLog) fired = true;
         if (!did && fired) { // ON_EXCEED_COST発火済み＝スキップして完走
           did = await H.clickTextOrBtn(['スキップ']);
@@ -26225,7 +26225,7 @@ const b8Drive = (mode) => async (page, H) => {
         await e.click({ timeout: 1200 }).catch(() => {}); optPicked++; did = `optcost-energy-${optPicked}`;
       }
     }
-    if (!did) did = await H.clickBtn('対象選択して発動', { exact: false });
+    if (!did) did = await H.clickBtn('対象選択して発動', { exact: false }) || await H.clickBtn('支払って発動', { exact: false });
     // 効果による場出しのゾーン選択は SELECT_SIGNI_ZONE＝`EffectInteractionModal` の「ゾーンN」ボタン（§4.4 罠23）
     if (!did) did = await H.clickZone();
     if (!did) {

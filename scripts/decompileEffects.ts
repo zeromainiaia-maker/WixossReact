@@ -2455,6 +2455,9 @@ function actionJa(a?: Action, effectType?: string): string {
           ? (thenSteps.some((s: any) => s?.type === 'ADD_TO_FIELD' && s.asDown) ? 'ダウン状態で場に出す' : '場に出す')
         : thenSteps.some((s: any) => s?.type === 'TRASH') ? 'トラッシュに置く'
         : thenSteps.some((s: any) => s?.type === 'ADD_TO_ENERGY' || s?.type === 'ENERGY_CHARGE') ? 'エナゾーンに置く'
+        // 🆕2026-12-25＝探した札を【アクセ】にする形（旧＝「処理する」としか出ず、行き先が読めなかった）。
+        : thenSteps.some((s: any) => s?.id === 'INTERNAL_ASK_ACCE_HOST')
+          ? actionJa(thenSteps.find((s: any) => s?.id === 'INTERNAL_ASK_ACCE_HOST') as Action, effectType)
         : '処理する';
       if (a.selectionConstraint?.groups?.length) {
         const source = a.from?.location === 'trash' ? `${ownerJa(a.from?.owner)}トラッシュから` : `${ownerJa(a.from?.owner)}デッキから`;

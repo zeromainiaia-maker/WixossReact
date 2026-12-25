@@ -1,7 +1,7 @@
 {
   "name": "wixossreact",
   "private": true,
-  "version": "1.013",
+  "version": "1.014",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -39,6 +39,7 @@
     "census:stubs": "tsx scripts/censusStubs.ts",
     "census:enginetext": "tsx scripts/censusEngineText.ts",
     "census:costtext": "tsx scripts/censusCostText.ts",
+    "census:prompts": "node scripts/censusPrompts.mjs",
     "census:cheer": "node scripts/censusCheerTargets.mjs",
     "census:orphanmanual": "tsx scripts/censusOrphanManual.ts",
     "census:payloadkeys": "tsx scripts/censusPayloadKeys.ts",

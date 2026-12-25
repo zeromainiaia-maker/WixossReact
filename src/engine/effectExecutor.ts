@@ -183,7 +183,9 @@ const exceedPoolCountOf = (state: PlayerState): number =>
 //     縛りが外れて**トラッシュ全体から選べる**（原文より広い過剰実行）。⇒ 焼き込みで個体IDへ固定する。
 //   ⚠消費は `execStubPart1` の `SELECT_TARGET_ONLY`（`TRASH_CARD` 分岐）に同じ巡で足してある。
 // 🆕2026-12-13＝`CLASS_CHANGE`（宣言した対象のクラスを変える＝`WX25-P1-058-E1`・`fixedCardNums` を読む）。
-const O220_FREEZABLE_STUB_IDS = ['COPY_CARD', 'TRAP_OPERATION', 'SET_OPP_SIGNI_AS_TRAP', 'SELECT_TARGET_ONLY', 'CLASS_CHANGE'];
+const O220_FREEZABLE_STUB_IDS = ['COPY_CARD', 'TRAP_OPERATION', 'SET_OPP_SIGNI_AS_TRAP', 'SELECT_TARGET_ONLY', 'CLASS_CHANGE',
+  // 🆕2026-12-25＝【アクセ】の付け先（`WXK10-074-E1`）・「表記されているパワーとの差」（`WX24-P4-054-E1`）。どちらも `fixedCardNums` を読む。
+  'INTERNAL_ASK_ACCE_HOST', 'POWER_MOD_DOUBLE_DIFF'];
 
 // 任意コストの pay/skip 分岐に埋め込む本体アクションの対象を、いま固定されている storedTargetCards へ
 // 焼き込む。storedTargetCards はインタラクションの resume を跨いで生存しないため、targetsStored のまま
@@ -225,7 +227,9 @@ function freezeStoredTargets(action: EffectAction, ctx: ExecCtx): EffectAction {
     // 🆕2026-12-24＝「ルリグとシグニを合計２体まで対象とし、〈任意コスト〉…それらがそれぞれ次にアタックしたとき無効」（`WX25-CP1-030`②）。
     'NEGATE_ATTACK',
     // 🆕2026-12-24＝「トラッシュから〜を対象とし、〈任意の動作〉…それをエナゾーンに置く」（`WX24-P2-093-E1`）。
-    'ENERGY_CHARGE'];
+    'ENERGY_CHARGE',
+    // 🆕2026-12-25＝「〈対象〉を対象とし、〈数字の宣言／＋か－か〉。それのレベルを〜」（`WXK07-033-E1`／`WX16-067-E2`）。
+    'LEVEL_MODIFY', 'SET_BASE_LEVEL'];
   if (FREEZABLE.includes(action.type) && (action as { targetsStored?: boolean }).targetsStored) {
     return { ...action, targetsStored: false, fixedCardNums: [...(ctx.storedTargetCards ?? [])] } as EffectAction;
   }
@@ -3270,9 +3274,12 @@ function execLevelModify(a: import('../types/effects').LevelModifyAction, ctx: E
   // owner:'any'（修飾語なし「シグニ1体を対象とし」）は両フィールドが候補（タスク12(lii)）。
   // 単体適用は applyDirectAction の LEVEL_MODIFY が選択カードの所属側で解決する（既存実装）。
   const { cands: lmCands0, scope: lmScope } = fieldCandidatesByOwner(a.target.owner, a.target.filter, ctx);
-  const cands = lmCands0.filter(n => !isEffectImmuneTarget(a, n, ctx));
+  let cands = lmCands0.filter(n => !isEffectImmuneTarget(a, n, ctx));
+  // 🆕2026-12-25＝先に宣言した対象（`WX16-067-E2`）＝その1体だけに、選び直させずに当てる。
+  const lmFixed = a.fixedCardNums ?? (a.targetsStored ? (ctx.storedTargetCards ?? []) : undefined);
+  if (lmFixed) cands = cands.filter(n => lmFixed.includes(n));
   if (cands.length === 0) return done({ ...addLog(ctx, 'レベル修正の対象がない'), lastProcessedCards: [] });
-  if (a.target.count === 'ALL') {
+  if (a.target.count === 'ALL' || lmFixed) {
     let cur = ctx;
     for (const cardNum of cands) {
       const own: Owner = a.target.owner === 'any' ? sideOfFieldCard(cardNum, cur) : tgtO;
@@ -3617,7 +3624,8 @@ function applyTimedBaseLevel(cardNum: string, a: import('../types/effects').SetB
   //   `WXK07-033-E1`）。⚠未宣言／1〜5 の外は**何もしない**（fail-closed）。
   const lv = a.valueRef === 'declared_number' ? ctx.ownerState.declared_number : a.value;
   const name = cardOf(ctx.cardMap, cardNum)?.CardName ?? cardNum;
-  if (typeof lv !== 'number' || !Number.isFinite(lv) || lv < 1 || lv > 5) {
+  // 🔴2026-12-25＝**0 も宣言できる**（「対戦相手のセンタールリグのレベル以下の数字」）＝旧は 0 を宣言すると何も起きなかった。
+  if (typeof lv !== 'number' || !Number.isFinite(lv) || lv < (a.valueRef ? 0 : 1) || lv > 5) {
     return addLog(ctx, `${name}の基本レベル変更：参照する数字が未宣言のため何もしない`);
   }
   if (untilNextOwnSBL) {
@@ -3904,8 +3912,9 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
     // 「各プレイヤーは自分のシグニ1体を対象とし、それをトラッシュ」：相手のシグニは相手自身が選ぶ（WX04-025）
     const oppRespondsField = !!a.opponentSelects && tgt.owner === 'opponent';
     // optional:「場からトラッシュに置いてもよい」＝スキップ可。スキップ時は後続の CONDITIONAL(IS_MY_TURN)=「そうした場合」を実行しない（WXK10-055-E1）
-  return selectOrInteract(cands, count, a.optional ?? false, scope, a, undefined, ctx, oppRespondsField,
-    { selectionConstraint: tgt.selectionConstraint });
+    // 🔴2026-12-25＝「N体**まで**」も0体から選べる（旧＝`WXDi-P01-003-E1`／`WXK07-042-E1` で人数分を必ず選ばされた）。
+    return selectOrInteract(cands, count, !!(a.optional || tgt.upToCount), scope, a, undefined, ctx, oppRespondsField,
+      { selectionConstraint: tgt.selectionConstraint });
   }
 
   if (tgt.type === 'HAND_CARD') {
@@ -7495,6 +7504,8 @@ function execGrantEffect(a: GrantEffectAction, ctx: ExecCtx): ExecResult {
 }
 
 function execSearch(a: SearchAction, ctx: ExecCtx): ExecResult {
+  // 🆕2026-12-25＝探す前に宣言した対象（「〜を対象とし、デッキから〜を探してそれの【アクセ】にし」）を、探す画面をまたぐ前に固定する。
+  if (a.then) a = { ...a, then: freezeStoredTargets(a.then, ctx) };
   const state = ownerState(a.from.owner as Owner, ctx);
   const fromDeck = a.from.location === 'deck';
   const pool = fromDeck ? state.deck : state.trash;
@@ -8319,7 +8330,9 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           //   `levelEqLastDownedLrig` 等の照応フィルタが解けず、**支払いを提示せずに降りる**（`WX24-P1-040-E1` で実測）。
           const declaredStoreTOSOC = (cur.storedTargetCards ?? []).length > 0 && JSON.stringify(conditional).includes('"targetsStored":true')
             ? (cur.storedTargetCards ?? []) : null;
-          const targetAvailableTOSOC = declaredStoreTOSOC
+          // 🔴2026-12-25＝宣言した結果、選べる対象がいなかった＝支払いを聞かない（RULES `R-148`。旧＝対象がいないのに支払いを聞いた）。
+          const noneDeclaredTOSOC = (stub as { _declared?: boolean })._declared === true && (cur.storedTargetCards ?? []).length === 0;
+          const targetAvailableTOSOC = noneDeclaredTOSOC ? false : declaredStoreTOSOC
             ? declaredStoreTOSOC.some(n => fieldSigniStacks(cur.otherState).some(st => st?.at(-1) === n))
             : declaredTargetTOSOC?.type === 'LRIG'
             ? cur.otherState.field.lrig.length > 0
@@ -8352,23 +8365,26 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           // ⚠**合成するのは「本体が単一の相手シグニ対象」だけ**（`ON_TARGETED` は相手シグニにしか無い）。
           //   既に宣言済み（`targetsStored` を持つ／store が埋まっている）形は据置。
           const bodyTOSOC = fixOwnerTOSOC(conditional.then) as EffectAction & { target?: import('../types/effects').EffectTarget; targetsStored?: boolean; fixedCardNums?: string[] };
-          const DECLARABLE_TOSOC = ['BANISH', 'BOUNCE', 'POWER_MODIFY', 'SEND_TO_ENERGY', 'TRASH', 'DOWN', 'FREEZE'];
+          const DECLARABLE_TOSOC = ['BANISH', 'BOUNCE', 'POWER_MODIFY', 'SEND_TO_ENERGY', 'TRASH', 'DOWN', 'FREEZE', 'TRANSFER_TO_DECK'];
+          // 🔴2026-12-25＝デッキに戻す本体は対象を `source` に持つ（`WXDi-P00-038-BURST`＝旧はここから漏れ、支払いのあとで対象を選んでいた）。
+          const tgtKeyTOSOC = bodyTOSOC.type === 'TRANSFER_TO_DECK' ? 'source' : 'target';
+          const tgtTOSOC = (bodyTOSOC as unknown as Record<string, import('../types/effects').EffectTarget | undefined>)[tgtKeyTOSOC];
           if (DECLARABLE_TOSOC.includes(bodyTOSOC.type)
-              && bodyTOSOC.target?.type === 'SIGNI' && bodyTOSOC.target.owner === 'opponent'
+              && tgtTOSOC?.type === 'SIGNI' && tgtTOSOC.owner === 'opponent'
               && !bodyTOSOC.fixedCardNums
               && !JSON.stringify(conditional).includes('"targetsStored"')
               && (cur.storedTargetCards ?? []).length === 0) {
-            const bodyFilterTOSOC = declaredFilterTOSOC ?? (bodyTOSOC.target.filter
-              ? resolveDynamicFilter(resolveClassMatchesAnyFieldSigni(bodyTOSOC.target.filter, cur.ownerState, cur.cardMap), cur.otherState, cur.cardMap, cur.ownerState,
+            const bodyFilterTOSOC = declaredFilterTOSOC ?? (tgtTOSOC.filter
+              ? resolveDynamicFilter(resolveClassMatchesAnyFieldSigni(tgtTOSOC.filter, cur.ownerState, cur.cardMap), cur.otherState, cur.cardMap, cur.ownerState,
                   cur.lastProcessedCards, cur.effectivePowers, cur.sourceCardNum, cur.triggeringCardNum, undefined, cur.fieldSigniExtraColors, cur.allColorSigniNums)
               : undefined);
             const declStepsTOSOC: EffectAction[] = [
               { type: 'STUB', id: 'SELECT_TARGET_ONLY',
-                selectTarget: { ...bodyTOSOC.target, ...(bodyFilterTOSOC ? { filter: bodyFilterTOSOC } : {}) } } as StubAction,
+                selectTarget: { ...tgtTOSOC, ...(bodyFilterTOSOC ? { filter: bodyFilterTOSOC } : {}) } } as StubAction,
               { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' } as StubAction,
-              stub,
+              { ...stub, _declared: true } as StubAction,
               // ⚠本体の絞りは**宣言時点で解決済みの値**へ置き換える（宣言後は `lastProcessedCards` が宣言した札になり、照応フィルタが解けない）。
-              { ...conditional, then: { ...bodyTOSOC, target: { ...bodyTOSOC.target, ...(bodyFilterTOSOC ? { filter: bodyFilterTOSOC } : {}) }, targetsStored: true } as EffectAction },
+              { ...conditional, then: { ...bodyTOSOC, [tgtKeyTOSOC]: { ...tgtTOSOC, ...(bodyFilterTOSOC ? { filter: bodyFilterTOSOC } : {}) }, targetsStored: true } as EffectAction },
               ...(cont ? [cont] : []),
             ];
             return executeAction({ type: 'SEQUENCE', steps: declStepsTOSOC } as SequenceAction, cur);
@@ -8376,14 +8392,14 @@ function execSequence(seq: SequenceAction, ctx: ExecCtx): ExecResult {
           // 再入時（宣言済み）は、store を支払いプロンプトを跨ぐ前に個体IDへ焼き込む（OTEC 分岐と同じ契約）。
           const fixedThenTOSOC = freezeStoredTargets(fixOwnerTOSOC(conditional.then), cur);
           const payLabelTOSOC = costColors.length > 0
-            ? `対象選択して発動（${costColors.map(c => c.split('|').map(x => `《${x}》`).join('か')).join('')}）`
-            : '対象選択して発動';
+            ? `${declaredStoreTOSOC ? '支払って発動' : '対象選択して発動'}（${costColors.map(c => c.split('|').map(x => `《${x}》`).join('か')).join('')}）`
+            : declaredStoreTOSOC ? '発動する' : '対象選択して発動';
           // BANISH/BOUNCE等は opponent 修正により execBanish で相手フィールドから selectOrInteract が走る
       const optsTOSOC = [
             { id: 'pay', label: payLabelTOSOC, action: fixedThenTOSOC, available: canAffordTOSOC, ...(costColors.length ? { costColors } : {}) },
             { id: 'skip', label: 'スキップ', action: (conditional.else ?? noopAction) as EffectAction, available: true },
           ];
-          return needsInteraction(addLog(cur, '任意コスト：対象シグニを選んで発動しますか？'), {
+          return needsInteraction(addLog(cur, declaredStoreTOSOC ? '任意コスト：支払いますか？' : '任意コスト：対象シグニを選んで発動しますか？'), {
             type: 'CHOOSE', options: optsTOSOC, count: 1, ...(cont ? { continuation: cont } : {}),
           });
         }
@@ -10089,6 +10105,17 @@ function execTransferToDeck(a: TransferToDeckAction, ctx: ExecCtx): ExecResult {
   // 🆕§5.3 `O-60` 第45バッチ＝「デッキの一番上**か**一番下に置く」＝実行時に2択で潰す。
   // ⚠**先頭で潰す**（`deckInsertIndex` は解決済みの位置しか受けない＝未解決のまま流すと既定の「一番上」に化ける）。
   if (a.position === 'top_or_bottom') {
+    // 🔴2026-12-25（`WXDi-P01-013-E1`）＝「シグニ１体を**対象とし**、それをデッキの一番上か一番下に置く」＝対象が先。
+    //   旧＝上か下かを先に聞き、そのあとで対象を選ばせていた。
+    if (a.source.type === 'SIGNI' && a.source.count !== 'ALL' && !a.targetsStored && !a.fixedCardNums && !a.targetsTriggerSource) {
+      return executeAction({ type: 'SEQUENCE', steps: [
+        { type: 'STUB', id: 'SELECT_TARGET_ONLY', selectTarget: a.source } as StubAction,
+        { type: 'STUB', id: 'STORE_LAST_PROCESSED_TARGETS' } as StubAction,
+        { ...a, targetsStored: true } as EffectAction,
+      ] } as SequenceAction, ctx);
+    }
+    if (a.targetsStored && (ctx.storedTargetCards ?? []).length === 0) return done({ ...ctx, lastProcessedCards: [] });
+    a = freezeStoredTargets(a as EffectAction, ctx) as TransferToDeckAction;
     const mk = (position: 'top' | 'bottom'): EffectAction => ({ ...a, position } as EffectAction);
     return needsInteraction(addLog(ctx, 'デッキの一番上か一番下かを選ぶ'), {
       type: 'CHOOSE', count: 1, options: [
@@ -10670,7 +10697,10 @@ function execGrantProtection(a: GrantProtectionAction, ctx: ExecCtx): ExecResult
 
 function execAttachCharm(a: AttachCharmAction, ctx: ExecCtx): ExecResult {
   // optional:「チャームにしてもよい」→ 付ける/付けないを選択
-  if (a.optional) {
+  // 🔴2026-12-25＝「〈シグニ〉１体を**対象とし**、〜をそれの【チャーム】にしてもよい」は**対象が先**＝
+  //   付け先を選んでから付けるかを聞く（下の `_hostPick`）。旧＝先に付けるかを聞き、断ると対象にもならなかった。
+  const asksAfterHost = !!a.optional && !a.to.filter?.thisCardOnly && !a.to.filter?.isTriggerSource;
+  if (a.optional && !asksAfterHost) {
     const noop: SequenceAction = { type: 'SEQUENCE', steps: [] };
     const attachAct: AttachCharmAction = { ...a, optional: false };
     return needsInteraction(ctx, {
@@ -10795,9 +10825,10 @@ function execAttachCharm(a: AttachCharmAction, ctx: ExecCtx): ExecResult {
   } else {
     const charmScope = charmScopeOf();
     const choosable = charmScope !== null && !a.charm.filter?.thisCardOnly;
-    if (choosable && charmCands.length > charmPairMax) {
+    // 🔴2026-12-25＝「N枚**まで**」は候補が足りていても選ばせる（少なくしてよい）。
+    if (choosable && (charmCands.length > charmPairMax || a.charm.upToCount)) {
       const pickAct: AttachCharmAction = { ...a, _charmPick: true };
-      return selectOrInteract(charmCands, charmPairMax, false, charmScope!, pickAct as EffectAction, undefined, ctx);
+      return selectOrInteract(charmCands, charmPairMax, !!a.charm.upToCount, charmScope!, pickAct as EffectAction, undefined, ctx);
     }
     charmNums = charmCands.slice(0, charmPairMax);
   }
@@ -10806,16 +10837,31 @@ function execAttachCharm(a: AttachCharmAction, ctx: ExecCtx): ExecResult {
   const pairCount = Math.min(charmNums.length, hostCands.length, toLimit);
   if (pairCount <= 0) return done(addLog(ctx, 'チャーム付与対象なし'));
   let targetNums: string[];
-  if (a._hostPick) {
+  if (a._hostFixed) {
+    targetNums = a._hostFixed.filter(n => hostCands.includes(n)).slice(0, pairCount);
+    if (targetNums.length === 0) return done(addLog(ctx, 'チャーム付与対象なし'));
+  } else if (a._hostPick) {
     targetNums = (ctx.lastProcessedCards ?? []).filter(n => hostCands.includes(n)).slice(0, pairCount);
     if (targetNums.length === 0) return done(addLog(ctx, 'チャーム付与対象なし'));
-  } else if (hostCands.length > pairCount) {
+  } else if (hostCands.length > pairCount || a.to.upToCount || asksAfterHost) {
+    // 🔴2026-12-25＝「N体**まで**」「好きな数の」は候補が足りていても選ばせる。1体だけの必須の対象は `selectOrInteract` が扱う。
     const { _charmPick: _cp, ...rest } = a;
     const hostAct: AttachCharmAction = { ...rest, _charmPicked: charmNums.slice(0, pairCount), _hostPick: true };
-    return selectOrInteract(hostCands, pairCount, false, toOwner === 'self' ? 'self_field' : 'opp_field',
+    return selectOrInteract(hostCands, pairCount, !!a.to.upToCount, toOwner === 'self' ? 'self_field' : 'opp_field',
       hostAct as EffectAction, undefined, ctx);
   } else {
     targetNums = hostCands.slice(0, pairCount);
+  }
+  if (asksAfterHost) {
+    const { _hostPick: _hp, _charmPick: _cp2, ...restAsk } = a;
+    const hostNames = targetNums.map(n => cardOf(ctx.cardMap, n)?.CardName ?? n).join('・');
+    return needsInteraction(ctx, {
+      type: 'CHOOSE', count: 1, options: [
+        { id: 'attach', label: `《${hostNames}》のチャームにする`, available: true,
+          action: { ...restAsk, optional: false, _charmPicked: charmNums, _hostFixed: targetNums } as EffectAction },
+        { id: 'skip', label: 'しない', action: { type: 'SEQUENCE', steps: [] } as EffectAction, available: true },
+      ],
+    } as PendingInteractionDef);
   }
   charmNums = charmNums.slice(0, targetNums.length);
   // 🆕§5.3 `O-540`＝チアゾーンのシグニは添字3（`signi_charms[3]`）。
@@ -14016,9 +14062,12 @@ function executeActionInner(action: EffectAction, ctx: ExecCtx): ExecResult {
         if (!ctx.sourceCardNum) return done(ctx);
         return done(applyTimedBaseLevel(ctx.sourceCardNum, sbl, ctx));
       }
-      const { cands: candsSBL, scope: scopeSBL } = fieldCandidatesByOwner(tgtSBL.owner, tgtSBL.filter, ctx);
+      const { cands: candsSBL0, scope: scopeSBL } = fieldCandidatesByOwner(tgtSBL.owner, tgtSBL.filter, ctx);
+      // 🆕2026-12-25＝先に宣言した対象（`WXK07-033-E1`）＝その1体だけに、選び直させずに当てる。
+      const fixedSBL = sbl.fixedCardNums ?? (sbl.targetsStored ? (ctx.storedTargetCards ?? []) : undefined);
+      const candsSBL = fixedSBL ? candsSBL0.filter(n => fixedSBL.includes(n) && !isEffectImmuneTarget(sbl as EffectAction, n, ctx)) : candsSBL0;
       if (candsSBL.length === 0) return done(addLog(ctx, '基本レベル変更：対象シグニなし'));
-      if (tgtSBL.count === 'ALL') {
+      if (tgtSBL.count === 'ALL' || fixedSBL) {
         let curSBL = ctx;
         for (const cn of candsSBL) curSBL = applyTimedBaseLevel(cn, sbl, curSBL);
         return done(curSBL);
@@ -15116,7 +15165,10 @@ function resumeSelectTargetImpl(
       ...cur, ownerState: applied.ownerState, otherState: applied.otherState, logs: applied.logs,
       lastProcessedCards: applied.lastProcessedCards,
     };
-    if (pending.continuation) return executeAction(pending.continuation, next);
+    // 🔴2026-12-25＝選ばずに断ったら「そうした場合」は起きない（汎用枝と同じ。旧＝この専用枝だけ続きが走った）。
+    const contTTH = pending.optional && selected.length === 0 && pending.continuation
+      ? stripDidItConditional(pending.continuation) : pending.continuation;
+    if (contTTH) return executeAction(contTTH, next);
     return done(next);
   }
   if (pending.thenAction.type === 'STUB'

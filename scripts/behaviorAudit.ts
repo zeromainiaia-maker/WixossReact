@@ -62,11 +62,13 @@ const JSON_OUT = argVal('--json-out');
 // 🆕R6-0 ②（2026-09-16）＝盤面の変種。汎用盤面は失敗経路（場が満杯・手札0・デッキ切れ）を踏まないので、
 //   再現率セットの見逃しの大半がそこだった（`round6/TYPE_LEDGER.md`）。
 //   base＝汎用／full＝両者シグニ3体・エナ10／empty＝両者 手札0・デッキ1・トラッシュ0・エナ0（効果元自身は残す）。
-type Variant = 'base' | 'full' | 'empty' | 'nofield' | 'cheer' | 'cmr' | 'hellb';
+type Variant = 'base' | 'full' | 'empty' | 'nofield' | 'cheer' | 'cmr' | 'hellb' | 'assist';
 const VARIANTS = ((argVal('--variants') ?? 'base,full,empty,nofield').split(',').map(v => v.trim()).filter(Boolean)) as Variant[];
 const VARIANT_LABEL: Record<Variant, string> = {
   base: '基本（汎用盤面）', full: '満杯（両者シグニ3体・エナ10）', empty: '枯渇（両者 手札0・デッキ1・トラッシュ0・エナ0）',
   nofield: '自分の場が空（自分のシグニ0体・効果元自身は残す／相手の場はそのまま）',
+  // 2026-12-25（`census:prompts`）＝「ルリグ1体を対象とし」で選択が出るかを見る盤面（汎用盤面はセンターしかいないので常に自動で決まる）。
+  assist: '両者にアシストルリグ2体・シグニ3体・エナ10',
   cheer: '対象がチアゾーン（対象のシグニをチアゾーンへ移し、その側の他のシグニゾーンを空にする）',
   // 🆕2026-12-06（§5.8 `WX05-022-E1`）＝相手の場に《コードラブハート　Ｃ・Ｍ・Ｒ》（自分のターン・メインフェイズ）
   //   ＝「グロウ／ドローフェイズ以外で引いたり手札に加えることができない」が掛かった盤面。自分の手札が増えれば封じの漏れ。
@@ -118,6 +120,7 @@ for (const [id, card] of cardMap) {
 // signiPool: パワー>0 の実シグニ。fill でグローバル一意に払い出し、label を割り当てる。
 const signiPool = [...cardMap.values()].filter(c => c.Type === 'シグニ' && +(c.Power || '0') > 0).map(c => c.CardNum);
 const lrigCard = [...cardMap.values()].find(c => c.Type === 'ルリグ')?.CardNum ?? null;
+const assistCards = [...cardMap.values()].filter(c => c.Type === 'アシストルリグ' && c.Level === '1').slice(0, 4).map(c => c.CardNum);
 const lrigColor = (cardMap.get(lrigCard ?? '')?.Color ?? '白');
 // 色別プール（エナを5色揃えて色フィルタ/色条件の空振りを消す）
 const COLORS = ['白', '青', '赤', '緑', '黒'] as const;
@@ -408,7 +411,12 @@ function buildScenario(sourceNum: string, eff: CardEffect, variant: Variant = 'b
     }
   }
   for (const [side, st] of [['自', ownerState], ['相', otherState]] as const) {
-    if (variant === 'full') {
+    if (variant === 'assist') {
+      const [l, r] = assistCards.slice(side === '自' ? 0 : 2);
+      st.field.assist_lrig_l = [l]; st.field.assist_lrig_r = [r];
+      labels.set(l, `${side}アシスト左`); labels.set(r, `${side}アシスト右`);
+    }
+    if (variant === 'full' || variant === 'assist') {
       st.field.signi = st.field.signi.map((z, i) => (z && z.length ? z : [take(`${side}S満${i}`)]));
       while (st.energy.length < 10) st.energy.push(take(`${side}エナ満${st.energy.length + 1}`));
     } else if (variant === 'empty') {
@@ -677,6 +685,29 @@ function diffBoard(before: Snapshot, after: Snapshot, labels: Map<string, string
   return lines;
 }
 
+// ── 選択の台本（`--prompts`・2026-12-25・`npm run census:prompts` の入力）──
+//   🔑ログと盤面差分は「結果」しか映さない＝**誰に・何を・何枚・断れる形で・どの順番で選ばせたか**はここでしか見えない。
+//   engine の選択はすべて `PendingInteractionDef` を通る（画面も CPU も同じデータに答える）ので、画面を開かずに全部記録できる。
+//   ⚠コストの支払い画面（エナ・アーツ・グロウ・ガード）はここを通らない＝映らない。
+export type PromptRec = { t: string; who: '自' | '相'; n?: number; opt?: boolean; upTo?: boolean; zones?: string[]; cands?: string[]; picked?: string[]; opts?: string[]; then?: string; scope?: string; declare?: boolean };
+const PROMPTS = args.includes('--prompts');
+let promptLog: PromptRec[] = [];
+function recordPrompt(p: Record<string, unknown>, st: ExecResult, ctx: ExecCtx) {
+  const loc = snapshot({ ...ctx, ownerState: st.ownerState, otherState: st.otherState } as ExecCtx).loc;
+  const ids = (p.candidates ?? p.visibleCards ?? p.cards ?? p.targets ?? p.signiNums) as string[] | undefined;
+  const zone = (id: string) => (loc.get(id) ?? '(不在)').replace(/\[\d+\]|\d+|\((上|下)\)$/g, m => m === '(下)' ? '(下)' : '');
+  const rec: PromptRec = { t: p.type as string, who: p.opponentResponds || p.leaveSubstituteAsk ? '相' : '自' };
+  const n = p.count ?? p.maxPick; if (n !== undefined) rec.n = n as number;
+  if (p.optional !== undefined) rec.opt = !!p.optional;
+  if (p.upTo) rec.upTo = true;
+  if (ids) { rec.zones = [...new Set(ids.map(zone))]; rec.cands = ids.map(choiceLabel); }
+  if (p.options) rec.opts = (p.options as { id: string; label?: string; available?: boolean }[]).map(o => `${o.label ?? o.id}${o.available === false ? '(不可)' : ''}`);
+  if (p.thenAction) rec.then = (p.thenAction as { type: string }).type;
+  if (p.targetScope) rec.scope = p.targetScope as string;
+  if (p.declareModeSlot || p.declareSpellSig) rec.declare = true;
+  promptLog.push(rec);
+}
+
 // ── オートパイロット（smokeTest から流用）──
 function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []): { status: string; detail?: string; result: ExecResult } {
   let result = first;
@@ -694,6 +725,7 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
     const ctx: ExecCtx = { ...baseCtx, ownerState: result.ownerState, otherState: result.otherState, logs: result.logs,
       storedTargetCards: result.storedTargetCards ?? baseCtx.storedTargetCards };
     const zone = steps % 3;
+    if (PROMPTS) recordPrompt(p, result, ctx);
     try {
       switch (pending.type) {
         case 'SELECT_TARGET': {
@@ -765,7 +797,7 @@ function autopilot(first: ExecResult, baseCtx: ExecCtx, choices: string[] = []):
 }
 
 // ── トレース実行 ──
-type Trace = { card: string; name: string; effectId: string; type: string; status: string; detail?: string; diff: string[]; logs: string[]; choices: string[]; board: string[] };
+type Trace = { card: string; name: string; effectId: string; type: string; status: string; detail?: string; diff: string[]; logs: string[]; choices: string[]; board: string[]; prompts?: PromptRec[] };
 
 // autopilot の選択ログでカード番号をラベルに読み替えるための現在シナリオのラベル表
 let choiceLabels = new Map<string, string>();
@@ -859,6 +891,7 @@ function traceEffect(num: string, effIn: CardEffect, variant: Variant = 'base'):
     board.unshift(`効果元: 自S源=《${c?.CardName ?? num}》(${c?.Type ?? '?'})＝使用中（どのゾーンにも置いていない）`);
   }
   const choices: string[] = [];
+  promptLog = [];
   const out: { status: string; detail?: string; diff: string[]; logs: string[] } = { status: 'OK', diff: [], logs: [] };
   try {
     const first = executeEffect(eff, ctx);
@@ -879,7 +912,7 @@ function traceEffect(num: string, effIn: CardEffect, variant: Variant = 'base'):
   } catch (e) {
     out.status = 'CRASH'; out.logs = [(e as Error).message];
   }
-  return { card: num, name, effectId: (eff.effectId as string) ?? '?', type, status: out.status, detail: out.detail, diff: out.diff, logs: out.logs, choices, board };
+  return { card: num, name, effectId: (eff.effectId as string) ?? '?', type, status: out.status, detail: out.detail, diff: out.diff, logs: out.logs, choices, board, ...(PROMPTS ? { prompts: promptLog } : {}) };
 }
 
 // 逆翻訳シート（既存 docs/decompile_sheet*.txt）から該当行を引く
@@ -917,7 +950,7 @@ if (JSON_OUT) {
   for (const num of ONLY_IDS ?? (ONLY_ID ? [ONLY_ID] : [])) {
     const card = cardMap.get(num);
     const effs = (effectsMap.get(num) ?? []).filter(e => e.effectType !== 'CONTINUOUS');
-    const view = (t: Trace) => ({ status: t.status, detail: t.detail, choices: t.choices, diff: t.diff.map(l => l.trim()), logs: t.logs });
+    const view = (t: Trace) => ({ status: t.status, detail: t.detail, choices: t.choices, diff: t.diff.map(l => l.trim()), logs: t.logs, ...(PROMPTS ? { prompts: t.prompts } : {}) });
     const runVariant = (eff: CardEffect, v: Variant) => {
       CHOICE_MODE = 'decline';
       const d = traceEffect(num, eff, v);

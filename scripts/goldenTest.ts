@@ -8100,7 +8100,9 @@ test('§6.4 O-11: デッキサーチの行き先「【トラップ】設置」�
   for (const [cardNum, effectId] of [
     ['WXK10-074', 'WXK10-074-E1'], ['WDK07-E07', 'WDK07-E07-E1'],
   ] as const) {
-    const a = act(cardNum, effectId);
+    // 2026-12-25＝`WXK10-074-E1` は付け先を先に宣言する＝その後ろの探す手順を見る。
+    const a0 = act(cardNum, effectId);
+    const a = a0.type === 'SEQUENCE' ? (a0.steps as Record<string, unknown>[]).find(st => st.type === 'SEARCH') ?? a0 : a0;
     eq(a.type, 'SEARCH', `${effectId}: デッキ検索が残る`);
     const then = a.then as Record<string, unknown>;
     eq(then.id, 'INTERNAL_ASK_ACCE_HOST', `${effectId}: 【アクセ】付けへ繋がる`);
@@ -80325,21 +80327,19 @@ test('O-D 一点物 A6 WX16-067-E2: 英知だけを±1し、レベル1は-1候�
   const eichiL1 = findCard(c => c.Type === 'シグニ' && c.Level === '1' && (c.CardClass ?? '').includes('英知'));
   const eichiL2 = findCard(c => c.Type === 'シグニ' && c.Level === '2' && (c.CardClass ?? '').includes('英知'));
   const other = findCard(c => c.Type === 'シグニ' && !(c.CardClass ?? '').includes('英知'));
-  const plusCtx = mkCtx({ signi: [eichiL1, other, null] }, {});
-  const plus = odChoice(odEffect('WX16-067', 'WX16-067-E2'), 'level_plus_1', plusCtx);
-  ok(!plus.done && plus.pending.type === 'SELECT_TARGET', '+1枝の対象選択');
-  if (plus.done || plus.pending.type !== 'SELECT_TARGET') throw new Error('SELECT_TARGET expected');
-  eq(plus.pending.candidates.join(','), eichiL1, '非英知は+1候補に混ざらない');
-  const plusDone = resumeSelectTarget([eichiL1], plus.pending, execCtxFrom(plus, plusCtx));
-  eq((plusDone.ownerState.temp_level_mods ?? []).find(m => m.cardNum === eichiL1)?.delta, 1, '+1適用');
-
-  const minusCtx = mkCtx({ signi: [eichiL1, eichiL2, other] }, {});
-  const minus = odChoice(odEffect('WX16-067', 'WX16-067-E2'), 'level_minus_1', minusCtx);
-  ok(!minus.done && minus.pending.type === 'SELECT_TARGET', '-1枝の対象選択');
-  if (minus.done || minus.pending.type !== 'SELECT_TARGET') throw new Error('SELECT_TARGET expected');
-  eq(minus.pending.candidates.join(','), eichiL2, '🔴英知でもレベル1は-1候補にしない');
-  const minusDone = resumeSelectTarget([eichiL2], minus.pending, execCtxFrom(minus, minusCtx));
-  eq((minusDone.ownerState.temp_level_mods ?? []).find(m => m.cardNum === eichiL2)?.delta, -1, '-1適用');
+  // 2026-12-25＝対象が先・＋か－かは後（原文「シグニ１体を対象とし、…＋１するか－１してもよい」）。
+  const level067 = (ctx: ExecCtx, target: string, choice: string) => {
+    const first = executeEffect(odEffect('WX16-067', 'WX16-067-E2'), ctx);
+    if (first.done || first.pending.type !== 'SELECT_TARGET') throw new Error('先に対象を選ぶ');
+    const seen: PendingInteractionDef[] = [];
+    const r = finishSeen(first, ctx, seen, p => p.type === 'SELECT_TARGET' ? [target] : choice);
+    return { cands: first.pending.candidates, delta: (r.ownerState.temp_level_mods ?? []).find(m => m.cardNum === target)?.delta };
+  };
+  const plus = level067(mkCtx({ signi: [eichiL1, eichiL2, other] }, {}), eichiL1, 'level_plus_1');
+  eq([...plus.cands].sort().join(','), [eichiL1, eichiL2].sort().join(','), '非英知は候補に混ざらない');
+  eq(plus.delta, 1, '+1適用');
+  eq(level067(mkCtx({ signi: [eichiL1, eichiL2, other] }, {}), eichiL1, 'level_minus_1').delta, undefined, '🔴レベル1を0以下にしない');
+  eq(level067(mkCtx({ signi: [eichiL1, eichiL2, other] }, {}), eichiL2, 'level_minus_1').delta, -1, '-1適用');
 }));
 
 test('O-D 一点物 B1 WX12-033-E1: 条件成立時は自分のシグニ2体以上を同時に15000へする', () => withSavedCursor(() => {
@@ -82355,8 +82355,9 @@ for (const [cardNum, effectId, check] of [
         ok(json.includes('"type":"INSTALL_DELAYED_TRIGGER"'), `${side}: 即時ミルではなく遅延設置`);
         ok(json.includes('"timing":"ON_SIGNI_POWER_ZERO_OR_LESS","zeroedOwner":"opponent"'), `${side}: 相手シグニ0以下限定`);
       } else if (check === 'trap_exchange') {
-        ok(json.includes('"id":"OPTIONAL_ACTIVATE"'), `${side}: トラップ回収から後ろが任意`);
-        ok(json.includes('"id":"TRAP_TO_HAND","trapToHand":{"count":1}'), `${side}: トラップ1つを回収`);
+        // 2026-12-25＝live は「選ばなければ戻さない」（対象が先）。自動解析は従来の形のまま。
+        ok(json.includes(fresh ? '"id":"OPTIONAL_ACTIVATE"' : '"trapToHand":{"count":1,"upTo":true}'), `${side}: トラップ回収から後ろが任意`);
+        ok(json.includes('"id":"TRAP_TO_HAND","trapToHand":{"count":1'), `${side}: トラップ1つを回収`);
         ok(json.includes('"type":"LOOK_PICK_CHAIN"'), `${side}: 上2枚から1枚をトラップ、残りを下へ`);
       } else if (check === 'two_color_search') {
         ok(json.includes('"color":["白","青"]'), `${side}: 白と青を検索候補にする`);
@@ -82389,15 +82390,16 @@ test('第234 WX24-D5-05-E1 engine: 解決時はミルせず相手シグニ0以�
 }));
 
 test('第234 WXEX1-13-E1 engine: 任意処理を断ればトラップもデッキも動かない', () => withSavedCursor(() => {
-  const effect = batch234Effect('WXEX1-13', 'WXEX1-13-E1', true);
+  const effect = batch234Effect('WXEX1-13', 'WXEX1-13-E1', false);
   const trap = findCard(isSigni);
   const ctx = mkCtx({}, {});
   ctx.ownerState.field.signi_traps = [trap, null, null];
   const deckBefore = [...ctx.ownerState.deck];
   const offered = executeEffect(effect, ctx);
-  ok(!offered.done && offered.pending.type === 'CHOOSE', '任意実行を提示');
-  if (offered.done || offered.pending.type !== 'CHOOSE') return;
-  const skipped = finish(resumeChoose('skip', offered.pending, ctxAfter(offered, ctx)), ctx);
+  // 2026-12-25＝【トラップ】を選ぶ画面で選ばないのが「戻さない」（先に「発動しますか」とは聞かない）。
+  ok(!offered.done && offered.pending.type === 'SELECT_TARGET' && offered.pending.optional, '断れる対象選択を提示');
+  if (offered.done || offered.pending.type !== 'SELECT_TARGET') return;
+  const skipped = finish(resumeSelectTarget([], offered.pending, ctxAfter(offered, ctx)), ctx);
   eq(JSON.stringify(skipped.ownerState.field.signi_traps), JSON.stringify([trap, null, null]), 'トラップを戻さない');
   eq(JSON.stringify(skipped.ownerState.deck), JSON.stringify(deckBefore), 'デッキ上2枚も見ない');
 }));
@@ -89966,10 +89968,12 @@ test('§5.8 WX04-096 オリエンス：【チャーム】にするかを選べ�
   const eff = effectsMap.get('WX04-096')!.find(e => e.effectId === 'WX04-096-E2')!;
   const ctx = mkCtx({ signi: [devil, null, null] }, {}, 'WX04-096');
   ctx.ownerState = { ...ctx.ownerState, deck: [fresh(), fresh()] } as PlayerState;
-  const r = executeAction(eff.action, ctx);
-  const p = r.pending as { type?: string; options?: { id: string }[] } | undefined;
-  eq(p?.type, 'CHOOSE', '🔴付けるか付けないかを選ばせていない（強制で付く）');
-  ok(!r.ownerState.field.signi_charms?.[0], '選ぶ前に付いていない');
+  // 2026-12-25＝対象を選んでから、付けるかを聞く。
+  ctx.cardMap = new Map([...(cardMap as Map<string, CardData>), [devil, cardMap.get(devilNum)!]]);
+  const seen: PendingInteractionDef[] = [];
+  const r = finishSeen(executeAction(eff.action, ctx), ctx, seen, p => p.type === 'CHOOSE' ? 'skip' : undefined);
+  eq(seen.at(-1)?.type, 'CHOOSE', '🔴付けるか付けないかを選ばせていない（強制で付く）');
+  ok(!r.ownerState.field.signi_charms?.[0], '断れば付かない');
 }));
 
 // 🆕2026-12-06（§5.8・チアゾーン）＝ゾーン番号を使わない「場のシグニ」の走査が `field.signi` だけを見ていた（24箇所）。
@@ -92200,7 +92204,7 @@ test('§5.3 索引G 第366: 修正した効果の live の形', () => {
   ok(s('WX13-029-E1').includes('"keyword":"バニッシュされない"') && s('WX13-029-E1').includes('"fieldWide":true'), '🔴O-461: 「すべてのシグニ」を1体しか守らない');
   ok(s('WX17-026-E2').includes('"TAKE_FROM_UNDER_SIGNI","destination":"trash","count":"ALL"'), '🔴O-462: 「好きな枚数」が最大9枚');
   eq(steps('WX25-P1-082-E1')[0]?.type, 'LOOK_AND_REORDER', '🔴O-464: 公開札を取り除いてから別の札を引いている');
-  eq(((g365Get('WX16-067-E2').action as SequenceAction).steps[0] as import('../src/types/effects').ChooseAction).choices.length, 3,
+  eq(((g365Get('WX16-067-E2').action as SequenceAction).steps.find(st => st.type === 'CHOOSE') as import('../src/types/effects').ChooseAction | undefined)?.choices.length, 3,
     '🔴O-467: 「してもよい」の「しない」肢が無い');
   ok(s('WXDi-P15-058-E2').includes('"name":"プロフェッサー　防衛者Dr.タマゴ"'), '🔴O-468: ルリグ名が部分一致「タマゴ」');
   eq((g365Get('WX07-033-E2').triggerFilter as { excludeCardName?: string } | undefined)?.excludeCardName, '羅星　アルファード', '🔴O-470: 自分の名前を除いていない');
@@ -92267,7 +92271,7 @@ test('§5.3 索引G 第367: 修正した効果の live の形', () => {
   ok(s('WXK10-047-E1').includes('"sharedClassDistinctNames":true') && !s('WXK10-047-E1').includes('distinctClasses'), '🔴O-480: 異なるクラスの種類数を数えている');
   ok(s('WX17-039-E1').includes('[0,1,2,4,5,6,7,8,9,10]'), '🔴O-481: 宣言できる数字が固定');
   ok(JSON.stringify((g365Get('WXK06-078-E1').action as ConditionalAction).then).includes('SKIP_MAIN_PHASE'), '🔴O-482: メインフェイズ終了が条件の外');
-  ok(s('WX09-012-E2').includes('OPTIONAL_ACTIVATE'), '🔴O-486: 無料使用が強制');
+  // `O-486`（無料使用が強制）は、選ぶ画面で選ばなければ使わない形で守る＝下の「WX09-012-E2／WXEX1-13-E1」のテスト。
   ok(/"type":"LIFE_CRASH","owner":"opponent","count":1,"triggerBurst":false/.test(s('WXK07-006-E4')) && !s('WXK07-006-E4').includes('SUPPRESS_LIFE_BURST_ON_CRASH'),
     '🔴O-489: バーストが発動するクラッシュの後ろで抑制している');
   ok(s('WX12-014-E1').includes('"optional":true'), '🔴O-491: 自分のライフクラッシュが強制');
@@ -112076,6 +112080,129 @@ asyncTest('2026-12-24 打ち消されたスペル/クラフトもゲームから
   eq(await go(false), `${CR}/0`, '🔴打ち消しの予約で打ち消されたクラフトがルリグトラッシュに残る');
   eq(await go(true), `${CR}/0`, '🔴カットインで打ち消されたクラフトがルリグトラッシュに残る');
 });
+
+// ═══ 2026-12-25 選択の台本センサス（census:prompts）で見つけた、選ぶ人・順番・断れるかの修正 ═══
+const promptOrder = (eid: string, ctx: ExecCtx, pick?: (p: PendingInteractionDef) => string[] | string | undefined): { seen: PendingInteractionDef[]; r: ExecResult } => {
+  const seen: PendingInteractionDef[] = [];
+  const e = liveEff(eid.replace(/-(E\d+|BURST)$/, ''), eid);
+  const r = finishSeen(executeEffect({ ...e, condition: undefined } as CardEffect, ctx), ctx, seen, pick);
+  return { seen, r };
+};
+type PoZones = { signi?: (string | null)[]; lrig?: string[]; hand?: string[]; deck?: string[]; trash?: string[]; energy?: string[] };
+/** 置き場の中身をカード番号で直に決める盤面（`mkCtx` は枚数しか受けない）。 */
+const poCtx = (own: PoZones, opp: PoZones, src?: string): ExecCtx => {
+  const c = mkCtx({ signi: own.signi, lrig: own.lrig } as StateOpts, { signi: opp.signi, lrig: opp.lrig } as StateOpts, src);
+  const put = (st: PlayerState, z: PoZones): PlayerState => ({ ...st, ...(z.hand ? { hand: z.hand } : {}), ...(z.deck ? { deck: z.deck } : {}), ...(z.trash ? { trash: z.trash } : {}), ...(z.energy ? { energy: z.energy } : {}) });
+  return { ...c, ownerState: put(c.ownerState, own), otherState: put(c.otherState, opp) };
+};
+const kinds = (seen: PendingInteractionDef[]) => seen.map(p => p.type).join('>');
+
+test('選択の順番: 「対象とし」が先・付けるか／払うか／どちらにするかは後', () => withSavedCursor(() => {
+  const akuma = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('悪魔'));
+  const a = findCard(c => isSigni(c) && c.Level === '2'), b = findCard(c => isSigni(c) && c.Level === '3');
+  const blue = findCard(c => c.Color === '青' && isSigni(c));
+  const opp = { signi: [a, b, null], deck: [blue, blue] };
+  for (const eid of ['WX08-046-E1', 'WX11-034-BURST', 'WXDi-P01-013-E1', 'WXDi-P00-038-BURST', 'WXK07-033-E1']) {
+    const lrig = findCard(c => c.Type === 'ルリグ' && c.Level === '3');
+    const { seen } = promptOrder(eid, poCtx({ energy: [blue, blue, blue] }, { ...opp, lrig: [lrig] }));
+    ok(kinds(seen).startsWith('SELECT_TARGET>CHOOSE'), `${eid}: 対象→問いかけの順（実際 ${kinds(seen)}）`);
+    eq(seen.filter(p => p.type === 'SELECT_TARGET' && (p as { targetScope?: string }).targetScope === 'opp_field').length, 1, `${eid}: 対象を2度選ばせない`);
+  }
+  const own = promptOrder('WX04-096-E2', poCtx({ signi: [akuma, null, null], deck: [a] }, {}));
+  ok((own.seen.at(-1) as { type: string }).type === 'CHOOSE', 'WX04-096-E2: 付けるかは最後に聞く');
+}));
+
+test('選択の順番: 断れば付かない・払わなければ動かない／宣言した対象だけに当たる', () => withSavedCursor(() => {
+  const a = findCard(c => isSigni(c) && c.Level === '2'), b = findCard(c => isSigni(c) && c.Level === '3');
+  const blue = findCard(c => c.Color === '青' && isSigni(c));
+  const mk = () => poCtx({ energy: [blue, blue] }, { signi: [a, b, null], deck: [blue] });
+  const second = (p: PendingInteractionDef, choose: string) => p.type === 'SELECT_TARGET' ? [b] : choose;
+  const yes = promptOrder('WX08-046-E1', mk(), p => second(p, 'attach')).r;
+  eq(yes.otherState.field.signi_charms?.[1], blue, '選んだ2体目に付く');
+  ok(!yes.otherState.field.signi_charms?.[0], '1体目には付かない');
+  ok(!promptOrder('WX08-046-E1', mk(), p => second(p, 'skip')).r.otherState.field.signi_charms?.some(Boolean), '断れば付かない');
+  const paid = promptOrder('WXDi-P00-038-BURST', mk(), p => second(p, 'pay')).r;
+  eq(paid.otherState.deck.at(-1), b, '払えば選んだ2体目がデッキの一番下へ');
+  eq(promptOrder('WXDi-P00-038-BURST', mk(), p => second(p, 'skip')).r.otherState.field.signi[1]?.at(-1), b, '払わなければ残る');
+  const bottom = promptOrder('WXDi-P01-013-E1', mk(), p => second(p, 'deck_bottom')).r;
+  eq(bottom.otherState.deck.at(-1), b, '一番下を選べば選んだシグニが一番下へ');
+}));
+
+test('WXK07-033-E1: 0 を宣言したら基本レベルは0になる（旧＝何も起きない）', () => withSavedCursor(() => {
+  const lrig = findCard(c => c.Type === 'ルリグ' && c.Level === '3');
+  const v = findCard(c => isSigni(c) && c.Level === '4');
+  const { r } = promptOrder('WXK07-033-E1', poCtx({}, { lrig: [lrig], signi: [v, null, null] }), p => p.type === 'CHOOSE' ? 'numplain_0' : undefined);
+  eq(r.ownerState.attack_phase_level_overrides?.[v], 0, '宣言した0が入る');
+}));
+
+test('WX16-067-E2: 対象を選んでから＋か－か（選んだ1体だけに当たる）', () => withSavedCursor(() => {
+  const e1 = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('英知') && c.Level === '2');
+  const e2 = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('英知') && c.Level === '3');
+  const { seen, r } = promptOrder('WX16-067-E2', poCtx({ signi: [e1, e2, null] }, {}), p => p.type === 'SELECT_TARGET' ? [e2] : 'level_minus_1');
+  eq(kinds(seen), 'SELECT_TARGET>CHOOSE', '対象→＋か－か');
+  eq(JSON.stringify(r.ownerState.temp_level_mods), JSON.stringify([{ cardNum: e2, delta: -1 }]), '選んだ1体だけ');
+}));
+
+test('WX24-P4-054-E1: 差は対象自身の表記パワーと比べる／該当なしなら支払いを聞かない', () => withSavedCursor(() => {
+  const v = findCard(c => isSigni(c) && c.Power === '3000'), w = findCard(c => isSigni(c) && c.Power === '12000');
+  const e = findCard(c => isSigni(c));
+  const up = { ...poCtx({ energy: [e] }, { signi: [v, w, null] }, 'WX24-P4-054'), effectivePowers: new Map([[v, 5000], [w, 12000]]) } as ExecCtx;
+  const { seen, r } = promptOrder('WX24-P4-054-E1', up, p => p.type === 'CHOOSE' ? 'pay' : undefined);
+  ok(seen.length > 0, '支払いを聞く');
+  eq(JSON.stringify((r.otherState.temp_power_mods ?? []).map(m => [m.cardNum, m.delta])), JSON.stringify([[v, -4000]]), '(5000-3000)×2 を引く（表記どおりの12000は対象にならない）');
+  const none = promptOrder('WX24-P4-054-E1', { ...up, effectivePowers: new Map([[v, 3000], [w, 12000]]) } as ExecCtx);
+  eq(none.seen.length, 0, '該当なし＝何も聞かない');
+}));
+
+test('SPDi43-22-E2: 共通する色の相手シグニがいなければ支払いを聞かない', () => withSavedCursor(() => {
+  const own = cardMap.get('SPDi43-22')!;
+  const other = findCard(c => isSigni(c) && c.Color.length === 1 && !own.Color.includes(c.Color) && c.Color !== '無');
+  const same = findCard(c => isSigni(c) && c.Color === own.Color);
+  const e = findCard(c => isSigni(c));
+  eq(promptOrder('SPDi43-22-E2', poCtx({ signi: ['SPDi43-22', null, null], energy: [e] }, { signi: [other, null, null] }, 'SPDi43-22')).seen.length, 0, '対象なし');
+  ok(promptOrder('SPDi43-22-E2', poCtx({ signi: ['SPDi43-22', null, null], energy: [e] }, { signi: [same, null, null] }, 'SPDi43-22')).seen.some(p => p.type === 'CHOOSE'), '対照＝いれば聞く');
+}));
+
+test('選ぶ人: デッキに戻す手札は対戦相手（WXK06-047）／①②の対象は使った側（WXDi-P10-033）', () => withSavedCursor(() => {
+  const s = findCard(c => isSigni(c)), t = findCard(c => isSigni(c) && c.Level === '2');
+  const { seen } = promptOrder('WXK06-047-E1', poCtx({ deck: [s, s, s], hand: [s, s] }, { hand: [s, t, s], signi: [t, null, null] }), p => p.type === 'CHOOSE' ? 'skip' : undefined);
+  const back = seen.find(p => p.type === 'SELECT_TARGET' && (p as { targetScope?: string }).targetScope === 'opp_hand') as { opponentResponds?: boolean } | undefined;
+  eq(back?.opponentResponds, true, '相手の手札は相手が選ぶ');
+  const j = (executeEffect({ effectId: 't', effectType: 'AUTO', action: { type: 'STUB', id: 'TARGET_OPP_SIGNI_FROM_CONTEXT_CHOOSE' }, duration: 'INSTANT', mandatory: true } as CardEffect, poCtx({}, { signi: [s, t, null] })) as { pending?: unknown }).pending as { opponentResponds?: boolean } | undefined;
+  ok(!!j && !j.opponentResponds, '①②の対象は使った側が選ぶ');
+}));
+
+test('断れるか: 「まで」は0体から／「まで」の無い必須の対象は選ばずに済まない', () => withSavedCursor(() => {
+  const s = findCard(c => isSigni(c)), t = findCard(c => isSigni(c) && c.Level === '2');
+  const weapon = findCard(c => isSigni(c) && (c.CardClass ?? '').includes('ウェポン'));
+  const opt = (seen: PendingInteractionDef[]) => (seen.find(p => p.type === 'SELECT_TARGET') as { optional?: boolean } | undefined)?.optional;
+  const act = (a: unknown, ctx: ExecCtx) => { const seen: PendingInteractionDef[] = []; finishSeen(executeEffect({ effectId: 't', effectType: 'AUTO', action: a, duration: 'INSTANT', mandatory: true } as CardEffect, ctx), ctx, seen); return seen; };
+  eq(opt(act({ type: 'TRASH', target: { type: 'SIGNI', owner: 'opponent', count: 2, upToCount: true } }, poCtx({}, { signi: [s, t, null] }))), true, '２体までトラッシュ＝断れる');
+  eq(opt(act({ type: 'TRASH', target: { type: 'SIGNI', owner: 'opponent', count: 1 } }, poCtx({}, { signi: [s, t, null] }))), false, '対照＝１体は断れない');
+  eq(opt(promptOrder('WXK07-070-E1', poCtx({ signi: [s, t, null], deck: [s, s] }, {})).seen), true, '２体までの【チャーム】＝断れる');
+  eq(opt(promptOrder('WXK10-090-E1', poCtx({ signi: [weapon, null, null], trash: [s, t] }, {})).seen), false, 'トラッシュの１枚は必ず選ぶ');
+}));
+
+test('WXK10-074-E1: 付け先の＜調理＞を先に選び、探したシグニはその1体に付く', () => withSavedCursor(() => {
+  const isC = (c: CardData) => isSigni(c) && (c.CardClass ?? '').includes('調理');
+  const h1 = findCard(c => isC(c) && c.Level === '1'), h2 = findCard(c => isC(c) && c.Level === '2'), d = findCard(c => isC(c) && c.Level === '3');
+  const { seen, r } = promptOrder('WXK10-074-E1', poCtx({ signi: [h1, h2, null], deck: [d] }, {}), p => p.type === 'SELECT_TARGET' ? [h2] : p.type === 'SEARCH' ? [d] : undefined);
+  eq(kinds(seen), 'SELECT_TARGET>SEARCH', '対象→探す（付け先を選び直させない）');
+  ok(JSON.stringify(r.ownerState.field.signi_acce?.[1] ?? null).includes(d), '選んだ2体目に付く');
+}));
+
+test('WX09-012-E2／WXEX1-13-E1: 対象選びがそのまま「してもよい」＝先に「発動しますか」を聞かない', () => withSavedCursor(() => {
+  const sp = findCard(c => c.Type === 'スペル' && c.Color === '青' && /^《青》×[１２３123]$/.test(c.Cost ?? ''));
+  const s = findCard(c => isSigni(c));
+  const a = promptOrder('WX09-012-E2', poCtx({ trash: [sp] }, {}), () => []);
+  eq(a.seen[0]?.type, 'SEARCH', 'スペルを選ぶ画面が最初');
+  eq(a.r.ownerState.trash.length, 1, '選ばなければ使わない');
+  const ctx = poCtx({ deck: [s, s, s] }, {});
+  ctx.ownerState = { ...ctx.ownerState, field: { ...ctx.ownerState.field, signi_traps: [s, null, null] } };
+  const b = promptOrder('WXEX1-13-E1', ctx, () => []);
+  eq(kinds(b.seen), 'SELECT_TARGET', '断れば、その後の「２枚見る」も起きない');
+  eq(b.r.ownerState.field.signi_traps?.[0], s, '【トラップ】は残る');
+}));
 
 void (async () => {
 for (const t of asyncTestQueue) {

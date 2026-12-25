@@ -4483,14 +4483,16 @@ export function execStubPart2(
     return done(addLog({ ...ctx, otherState: { ...ctx.otherState, temp_power_mods: modsIPMOP } },
       `${ctx.cardMap.get(frontCnIPMOP)?.CardName ?? frontCnIPMOP}のパワー-3000`));
   }
-  // POWER_MOD_DOUBLE_DIFF: 対象シグニの基本パワーと自分の基本パワーとの差の2倍でマイナス
+  // POWER_MOD_DOUBLE_DIFF: 対象のパワーを、表記されているパワーとの差の2倍だけマイナスする
   if (stub.id === 'POWER_MOD_DOUBLE_DIFF') {
-    const targetNum = ctx.lastProcessedCards?.[0];
-    if (!targetNum) return done(addLog(ctx, 'POWER_MOD_DOUBLE_DIFF: 対象なし'));
-    const pSelf = parseInt(String(ctx.sourceCardNum ? ctx.cardMap.get(ctx.sourceCardNum)?.Power ?? '0' : '0')) || 0;
-    const pTarget = parseInt(String(ctx.cardMap.get(targetNum)?.Power ?? '0')) || 0;
-    if (pTarget <= pSelf) return done(addLog(ctx, `POWER_MOD_DOUBLE_DIFF: 対象パワー${pTarget}≦自パワー${pSelf}、効果なし`));
-    const delta = -(pTarget - pSelf) * 2;
+    // 🔴2026-12-25（`WX24-P4-054-E1`）＝「それのパワーを**表記されているパワー**との差の２倍－する」＝対象自身の表記パワーとの差。
+    //   旧＝効果元のシグニのパワーとの差を引き、対象の強化も見ていなかった。
+    const targetNum = stub.fixedCardNums?.[0] ?? ctx.storedTargetCards?.[0];
+    if (!targetNum || !fieldSigniStacks(ctx.otherState).some(s => s?.at(-1) === targetNum)) return done(addLog(ctx, 'パワーを下げる対象がいない'));
+    const printedPMDD = parseInt(String(cardOf(ctx.cardMap, targetNum)?.Power ?? '0')) || 0;
+    const nowPMDD = ctx.effectivePowers?.get(targetNum) ?? printedPMDD;
+    if (nowPMDD <= printedPMDD) return done(addLog(ctx, '対象のパワーが表記されているパワーより高くない'));
+    const delta = -(nowPMDD - printedPMDD) * 2;
     const mods = [...(ctx.otherState.temp_power_mods ?? []), { cardNum: targetNum, delta }];
     const newOther = { ...ctx.otherState, temp_power_mods: mods };
     return done(addLog({ ...ctx, otherState: newOther }, `${ctx.cardMap.get(targetNum)?.CardName ?? targetNum}パワー${delta}`));

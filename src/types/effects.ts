@@ -3815,6 +3815,8 @@ export interface AttachCharmAction {
   _charmPicked?: string[];
   /** 内部用: 付け先シグニの選択の応答待ち（選ばれたシグニは `lastProcessedCards`）。JSON には書かない。 */
   _hostPick?: boolean;
+  /** 内部用: 確定した付け先シグニ（付けるかを聞いたあと）。JSON には書かない。 */
+  _hostFixed?: string[];
 }
 
 /**
@@ -4182,6 +4184,8 @@ export interface RearrangeSigniAction {
 // cardMap の Level を上書きして全レベル参照（matchesFilter のレベルフィルタ等）に反映する。
 export interface SetBaseLevelAction {
   type: 'SET_BASE_LEVEL';
+  targetsStored?: boolean;   // STORE_LAST_PROCESSED_TARGETS で先に宣言した対象
+  fixedCardNums?: string[];
   target: EffectTarget;  // 通常は自分（このシグニ）。count:1=効果元シグニ
   /** 設定する基本レベル。⚠`valueRef` を書いたときだけ省略できる（実行時に解決する）。 */
   value?: number;
@@ -4348,6 +4352,8 @@ export interface PowerMultiplyAction {
 // レベルをN変更する
 export interface LevelModifyAction {
   type: 'LEVEL_MODIFY';
+  targetsStored?: boolean;   // STORE_LAST_PROCESSED_TARGETS で先に宣言した対象
+  fixedCardNums?: string[];
   target: EffectTarget;
   delta: number;
   until: EffectDuration;

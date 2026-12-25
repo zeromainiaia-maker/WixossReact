@@ -108,11 +108,16 @@ export function execStubPart3(
       if (!top) return [];
       if (!canAttachSelf(top, i)) return [];
       if (stub.targetsStored && !(ctx.storedTargetCards ?? []).includes(top)) return [];
+      if (stub.fixedCardNums && !stub.fixedCardNums.includes(top)) return [];
       if (acceHostSelfAAH && getCardNum(top) !== getCardNum(ctx.sourceCardNum ?? '')) return [];
       if (acceHostFilterAAH && !matchesFilter(cardOf(ctx.cardMap, top), acceHostFilterAAH)) return [];
       return [top];
     });
     if (hostsAAH.length === 0) return done(addLog(ctx, 'アクセできるシグニがいない'));
+    // 🆕2026-12-25＝付け先を先に宣言済み（`WXK10-074-E1`）＝選び直させない。
+    if (stub.fixedCardNums) {
+      return exec({ type: 'STUB', id: 'INTERNAL_ATTACH_ACCE_TO_HOST', value: cardAAH } as StubAction as EffectAction, { ...ctx, lastProcessedCards: [hostsAAH[0]] });
+    }
     return needsInteraction(
       addLog(ctx, `${cardOf(ctx.cardMap, cardAAH)?.CardName ?? cardAAH}をどのシグニの【アクセ】にしますか？`), {
         // 🆕`acceHostOptional`＝「〜の【アクセ】にしてもよい」（`WD18-009-BURST`）。
@@ -1930,7 +1935,7 @@ export function execStubPart3(
       bounce: shownTOSFC.some(c => isSigniCard(c) && (c.CardClass ?? '').includes('プリパラ')),
       trash: ['プリパラアイドル　南みれぃ', 'プリパラアイドル　北条そふぃ'].every(nm => shownTOSFC.some(c => c?.CardName === nm)),
     } };
-    return selectOrInteract(candsTOSFC, 1, false, 'opp_field', internalT as EffectAction, undefined, ctx, true);
+    return selectOrInteract(candsTOSFC, 1, false, 'opp_field', internalT as EffectAction, undefined, ctx);
   }
   // INTERNAL_TOSFC_AFTER_SELECT: 選択後にバウンスかトラッシュを選択
   if (stub.id === 'INTERNAL_TOSFC_AFTER_SELECT') {

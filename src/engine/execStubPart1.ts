@@ -4834,7 +4834,8 @@ export function execStubPart1(
     return needsInteraction(addLog(ctx, 'トラッシュからシグニを選択（下に置く）'), {
       type: 'SELECT_TARGET', candidates: trashSigniT,
       count: Math.min(specT.count, trashSigniT.length),
-      optional: specT.upTo ?? true, targetScope: 'self_trash',
+      // 🔴2026-12-25＝「シグニ１枚を」は必ず選ぶ（旧＝「まで」と書いていない4枚でも選ばずに確定できた）。
+      optional: specT.upTo ?? false, targetScope: 'self_trash',
       thenAction: noopTSU as EffectAction, continuation: contTSU as EffectAction,
     });
   }
