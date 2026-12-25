@@ -8,7 +8,8 @@ import { computeSpellEffectiveCost } from './spellUseGate';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
 import { applyCpuMoveSim, listCpuGrows, type CpuMoveCtx } from './cpuMoves';
 import { planEnaPayRank, planHasEnaUse, type CpuDeckPlan } from './cpuDeckPlan';
-import type { CpuChargeNeed } from './cpuEnergyCharge';
+import { mainPhaseLrigLevel, type CpuChargeNeed } from './cpuEnergyCharge';
+import { signiEnergyNeed } from './cpuEnergyNeed';
 
 /**
  * 🆕**グロウ用エナの予約**（2026-09-17・ユーザー指示）＝「アーツなどエナコストが必要な行動で、グロウ用のエナが無くなって
@@ -146,6 +147,11 @@ export function cpuChargeNeedOf(ctx: CpuMoveCtx, handLimit: number, needColors: 
     if (c.Type.startsWith('スペル')) return computeSpellEffectiveCost(base);
     return c.Type.startsWith('アーツ') ? checkArtsUse({ ...base, isMyTurn: true, turnPhase: 'MAIN', cards: ctx.battleCards }).effectiveCost : c.Cost;
   };
+  const spendOf = (cs: (CardData | undefined)[]) => cs.map(c => (c ? total(costNow(c)) : 0));
+  // 🆕CP-23＝1ターンの支払いの合計＝アーツは1枚・手札のスペルとシグニは全部・シグニの【起】【出】（3体ぶん）。
+  const turnSpend = Math.max(0, ...spendOf(s.lrig_deck.map(cardOf).filter(c => /^(アーツ|スペル)/.test(c?.Type ?? ''))))
+    + spendOf(s.hand.map(cardOf).filter(c => c?.Type === 'スペル' || c?.Type === 'シグニ')).reduce((a, n) => a + n, 0)
+    + signiEnergyNeed(s, id => ctx.effectsMap.get(id) ?? [], ctx.cardMap, mainPhaseLrigLevel(s, ctx.cardMap));
   const spends = [
     // 🆕2026-12-24 `O-615`＝ルリグデッキに加えたクラフト（スペル/クラフト・アーツ/クラフト）も使う札＝同じく数える。
     ...s.lrig_deck.map(cardOf).filter(c => /^(アーツ|スペル)/.test(c?.Type ?? '')),
@@ -155,6 +161,7 @@ export function cpuChargeNeedOf(ctx: CpuMoveCtx, handLimit: number, needColors: 
     energy: s.energy.length,
     growNow: grows.length > 0 ? Math.min(...grows) : 0,
     spendMax: spends.length > 0 ? Math.max(...spends) : 0,
+    turnSpend,
     hand: s.hand.length,
     handLimit,
     needColors,

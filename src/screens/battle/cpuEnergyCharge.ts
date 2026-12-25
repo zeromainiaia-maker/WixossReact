@@ -74,6 +74,8 @@ export interface CpuChargeNeed {
   growNow: number;
   /** グロウの後に払いうる一番重いコスト（ルリグデッキに残るアーツ・手札のスペル／シグニ）。 */
   spendMax: number;
+  /** 🆕CP-23＝1ターンの支払いの合計（グロウは除く・`cpuChargeNeedOf`・無ければ `spendMax` だけで決める）。 */
+  turnSpend?: number;
   /** いまの手札の枚数（ドロー後）。 */
   hand: number;
   /** 手札の上限（`collectHandLimits`）。 */
@@ -88,16 +90,17 @@ export interface CpuChargeNeed {
  * 🔑**比べ方**＝エナをもう1枚置く価値（足りないなら高い／足りていれば0）と、手札を1枚失う損（手札上限で捨てる札なら0）：
  *   ①次のグロウに足りない色がある → 置く（`S-26`＝グロウしないのはかなりの悪手）
  *   ②手札が上限を超えている → 置く（置いた札は、置かなければ捨てていた札）
- *   ③エナが「このターンのグロウ ＋ 一番重い支払い ＋ 余裕（`chargeSkipSlack`）」に届いていない → 置く
+ *   ③エナが「このターンのグロウ ＋ 1ターンの支払いの合計 ＋ 余裕（`chargeSkipSlack`）」に届いていない → 置く
  *   それ以外は置かない。⚠**`chargeSkipSlack` が負なら常に置く**（旧挙動＝`legacy-chargeskip`）。
- * ⚠**コストの軽減・ベット・【起】のコストは見ない**（重いほうへ寄る＝置きすぎる側の近似）。
+ * ⚠**ベットのコストは見ない**。合計は「手札を全部使えば」の見積もり＝重いほうへ寄る。
  */
 export function cpuShouldChargeEnergy(n: CpuChargeNeed, policy?: CpuPolicy): boolean {
   const slack = (policy ?? DEFAULT_CPU_POLICY).chargeSkipSlack;
   if (slack < 0) return true;
   if (n.needColors > 0) return true;
   if (n.hand > n.handLimit) return true;
-  return n.energy < n.growNow + n.spendMax + slack;
+  const rest = Math.round(Math.max(0, (n.turnSpend ?? 0) - n.spendMax) * (policy ?? DEFAULT_CPU_POLICY).chargeTurnSpend);
+  return n.energy < n.growNow + n.spendMax + rest + slack;
 }
 
 /**

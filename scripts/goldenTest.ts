@@ -35394,6 +35394,22 @@ test('2026-12-25 CP-20：コインはデッキ全体の収支で値段を決め�
   eq(score('coinValue=600', 5) - score('coinValue=600', 2), 0, '🔴余るコインに点を付ける');
 }));
 
+test('2026-12-25 CP-23：シグニでまだエナを使うのに「エナは足りる」と判断しない（1ターンの支払いの合計で数える）', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap);
+  const ACT3 = 'WX05-049', PLAY1 = 'WX01-027', SPELL1 = 'WX15-118';   // 【起】3枚／【出】1枚＋【起】2枚（Lv4）／コスト1のスペル
+  const st = (signi: (string | null)[], hand: string[], energy: number) => ({ ...mkState({ lrig: ['WD19-004#l1'], signi: [null, null, null] }), lrig_deck: [],
+    field: { ...mkState({ lrig: ['WD19-004#l1'] }).field, signi: signi.map(x => (x ? [x] : null)) },
+    hand, energy: Array.from({ length: energy }, (_, i) => `WD04-017#e${i}`) }) as unknown as PlayerState;
+  const need = (s: PlayerState) => cpuChargeNeedOf({ actor: s, opponent: mkState(), cardMap: cm, effectsMap: new InstanceMap<CardEffect[]>(effectsMap), battleCards: [...cardMap.values()] } as never, 6, 0);
+  const old = CPU_POLICIES['legacy-turnspend'];
+  const a = need(st([`${ACT3}#1`, `${ACT3}#2`, null], [`${SPELL1}#h`], 4));
+  eq(a.turnSpend, 7, '🔴場のシグニ2体の【起】（3枚ずつ）と手札のスペル1枚を合計しない');
+  eq(cpuShouldChargeEnergy(a, old), false, '前提崩れ＝旧は一番重い1回分だけを見て「足りる」');
+  eq(cpuShouldChargeEnergy(a), true, '🔴シグニでまだ使うのに「足りる」と見送る');
+  eq(cpuShouldChargeEnergy(need(st([`${ACT3}#1`, `${ACT3}#2`, null], [`${SPELL1}#h`], 8))), false, '🔴合計＋余裕に届いているのに、まだ置く');
+  eq(need(st([null, null, null], [`${PLAY1}#h`], 4)).turnSpend, 0, '🔴いま出せないレベルのシグニの分まで数える');
+}));
+
 test('2026-12-25：自己対戦は演出の待ち（CPU_ACTION_DELAY）を持ち込まない', () => {
   const turn = fs.readFileSync(join(root, 'src/screens/battle/controller/cpuTurn.ts'), 'utf-8');
   const head = fs.readFileSync(join(root, 'src/screens/battle/controller/headlessMatch.ts'), 'utf-8');
@@ -100342,7 +100358,7 @@ test('2026-09-27 CPU のエナチャージ：エナが足りていれば置か�
     hand: ['WX15-118#h1', 'WX16-032#h2'], energy: ['WD04-017#e1', 'WD04-017#e2', 'WD04-017#e3'] } as PlayerState;
   // ⚠本番と同じ `InstanceMap`（今のルリグを instance ID のまま引く＝素の Map だとグロウ先が0件になる）。
   const need = cpuChargeNeedOf({ actor: me, opponent: mkState(), cardMap: new InstanceMap<CardData>(cardMap), effectsMap, battleCards: [...cardMap.values()] } as never, 6, 0);
-  eq(JSON.stringify(need), JSON.stringify({ energy: 3, growNow: 1, spendMax: 3, hand: 2, handLimit: 6, needColors: 0 }),
+  eq(JSON.stringify(need), JSON.stringify({ energy: 3, growNow: 1, spendMax: 3, turnSpend: 4, hand: 2, handLimit: 6, needColors: 0 }),
     '🔴エナチャージの材料（グロウの一番安いコスト・一番重い支払い）の読み方が違う');
 
   // ── ⑤ 配線＝エナフェイズがこの判定を通る（チャージしないときはログを出してグロウへ進む）──

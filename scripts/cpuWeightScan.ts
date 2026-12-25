@@ -180,6 +180,7 @@ export const SCAN_KNOBS: readonly ScanKnob[] = [
   { key: 'grantAwareEval', base: 1, values: [0] },
   { key: 'mainArtsLate', base: 4, values: [0, 2, 7] },
   { key: 'mainArtsScale', base: 0.5, values: [0.25, 0.75, 1] },
+  { key: 'chargeTurnSpend', base: 1, values: [0, 0.5] },
   { key: 'condPairKeep', base: 0, values: [4000, 10000] },
   { key: 'conditionProgressValue', base: 0, values: [0.5, 1] },
   { key: 'watchTriggers', base: 0, values: [1] },
