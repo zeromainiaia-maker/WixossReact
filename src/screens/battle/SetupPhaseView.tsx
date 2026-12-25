@@ -24,6 +24,8 @@ export interface SetupPhaseViewProps {
   setLoading: (v: boolean) => void;
   persist: Pick<BattlePersist, 'commit'>;
   roomId: string;
+  /** 待ったあとに最新の盤面を見るための控え。 */
+  bsRef: MutableRefObject<BattleStateRow | null>;
   transitioningRef: MutableRefObject<boolean>;
   /** じゃんけんの自動解決（画面の useEffect）が予約した手の組＝クリック経路が二重に解決しないために見る（`V-284`）。 */
   jankenResolveRef: MutableRefObject<string | null>;
@@ -39,7 +41,7 @@ export interface SetupPhaseViewProps {
   layoutToggle?: () => void;
 }
 
-export function SetupPhaseView({ bs, isHost, user, loading, setLoading, persist, roomId, transitioningRef, jankenResolveRef, myDeckData, battleCardMap, battleCards, mulliganSelected, setMulliganSelected, showSetupLeaveConfirm, setShowSetupLeaveConfirm, handleSetupLeave, layoutToggle }: SetupPhaseViewProps) {
+export function SetupPhaseView({ bs, bsRef, isHost, user, loading, setLoading, persist, roomId, transitioningRef, jankenResolveRef, myDeckData, battleCardMap, battleCards, mulliganSelected, setMulliganSelected, showSetupLeaveConfirm, setShowSetupLeaveConfirm, handleSetupLeave, layoutToggle }: SetupPhaseViewProps) {
 const setupLeaveBtn = (
   <div style={{ position: 'absolute', top: 14, right: 14, display: 'flex', gap: 6 }}>
     <button
@@ -116,7 +118,8 @@ const setupLeaveConfirmModal = showSetupLeaveConfirm && (
           const winner = jankenWinner(fresh.host_janken, fresh.guest_janken, bs.host_id, bs.guest_id);
           const transUpdate = reduceBattle(bs, { type: 'RESOLVE_JANKEN', winnerId: winner });
           await new Promise(resolve => setTimeout(resolve, 1800));
-          await persist.commit(transUpdate);
+          // 相手が先に解決して次の段階へ進んでいたら書かない（後から書くと段階が巻き戻る）
+          if (bsRef.current?.setup_phase === 'JAN_KEN') await persist.commit(transUpdate);
           transitioningRef.current = false;
         }
       } finally {

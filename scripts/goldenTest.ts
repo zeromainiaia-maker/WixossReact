@@ -331,7 +331,7 @@ import { DEFAULT_FOLDER_THUMBNAILS } from '../src/utils/deckFolderThumbnails';
 import { deckThumbnailCards, deckThumbnailChoices, THUMB_SUB_NONE } from '../src/screens/deck/DeckThumbnail';
 import { buildScreenBugReport, SCREEN_REPORT_TAGS, BUG_TAGS as BUG_TAGS_ALL } from '../src/screens/battle/bugReport';
 import { deckFromRow, normalizeDeckFormat } from '../src/utils/deckRow';
-import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23 } from '../src/utils/mergedCardNums';
+import { MERGED_CARD_NUMS, MERGED_CARD_NUMS_SQL_2026_10_23, migrateMergedCardNums } from '../src/utils/mergedCardNums';
 import { artChoicesOf, buildArtVariantIndex, defaultArtNum, withArt } from '../src/utils/cardArtVariants';
 import artRepresentatives from '../src/data/artRepresentatives.json';
 import { cardImageFileName } from '../src/utils/cardImageUrl';
@@ -112247,6 +112247,20 @@ test('WX07-017-E1: 相手が選んだ相手のシグニは、置くゾーンも�
     thenAction: { type: 'ADD_TO_FIELD', owner: 'opponent', source: { type: 'TRASH_CARD', owner: 'opponent', count: 1 } } as unknown as EffectAction }), ctx);
   ok(!r.done && r.pending.type === 'SELECT_SIGNI_ZONE' && r.pending.opponentResponds === true, '🔴使った側に置き場所を聞いていた');
 }));
+
+// ═══ 2026-12-25 画面の通し対戦（`npm run play:ui`）で見つけた、対戦画面の不具合 ═══
+test('対戦画面: 統合した番号で保存されたデッキも、対戦の読み込みで本体の番号に直す', () => {
+  const src = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf-8');
+  ok(/dropAssistRolesOfRow\(migrateMergedCardNums\(row\)/.test(src), '🔴一覧だけで直していて、対戦では未知のカードになっていた');
+  const from = Object.keys(MERGED_CARD_NUMS)[0], to = MERGED_CARD_NUMS[from];
+  const row = migrateMergedCardNums({ main_deck: [from], lrig_deck: [from], center_lrig: from });
+  eq(JSON.stringify([row.main_deck, row.lrig_deck, row.center_lrig]), JSON.stringify([[to], [to], to]), '山・ルリグデッキ・センターとも');
+});
+test('セットアップ: じゃんけんの解決待ちが、引き直しへ進める処理を止めない（両者「相手の準備を待っています」で止まらない）', () => {
+  const src = fs.readFileSync(join(root, 'src/screens/BattleScreen.tsx'), 'utf-8'), view = fs.readFileSync(join(root, 'src/screens/battle/SetupPhaseView.tsx'), 'utf-8');
+  ok(/if \(!isHost \|\| lrigPhaseRef\.current\) return;/.test(src), '🔴じゃんけんと同じ印を見ていて、見送ったまま二度と進まなかった');
+  ok(/setup_phase !== 'JAN_KEN'\) \{ jankenResolveRef/.test(src) && /setup_phase === 'JAN_KEN'\) await persist\.commit\(transUpdate\)/.test(view), '🔴遅れたじゃんけんの書き込みが段階を巻き戻す');
+});
 
 void (async () => {
 for (const t of asyncTestQueue) {

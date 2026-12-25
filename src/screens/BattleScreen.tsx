@@ -200,6 +200,7 @@ import {splitLogsByVisibility} from '../engine/hiddenInfo';
 import {canShowPrivateLog} from './battle/privateLogVisibility';
 import {refreshNoticeOf, type RefreshNoticeKind} from './battle/refreshNotice';
 import {RefreshNoticeModal} from './battle/modals/RefreshNoticeModal';
+import {migrateMergedCardNums} from '../utils/mergedCardNums';
 import {freeZoneTokenNums, withLiverArtVariants} from './battle/freeZoneTokens';
 import {applyDebugAction, debugInstanceId, type DebugActionId} from './battle/debugActions';
 import {DebugActionsModal} from './battle/modals/DebugActionsModal';
@@ -471,6 +472,12 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   }, [roomId]);
 
   const transitioningRef = useRef(false);
+  /**
+   * 両者のルリグが置けて引き直しへ進める書き込みの最中か。
+   * 🔴2026-12-25＝じゃんけんの `transitioningRef` と分ける＝相手が先にじゃんけんを解決した対戦では、自分の解決待ち（1.8秒）の間に
+   *   両者の配置が終わり、ここで見送ったまま二度と進まなかった（両者「相手の準備を待っています」・`npm run play:ui` で発見）。
+   */
+  const lrigPhaseRef = useRef(false);
   /** 🆕§5.1 `V-284`＝じゃんけんの解決を予約した「手の組」（再レンダーで張り直さないための鍵）。 */
   const jankenResolveRef = useRef<string | null>(null);
   const stackProcessingRef        = useRef(false);  // resolveStackNext の多重実行防止
@@ -552,7 +559,9 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     const isCancelled = () => cancelled;
     const deckCardMap = new Map(cards.map(c => [c.CardNum, c] as const));
     const variantIdx = buildVariantNumIndex(variantCards);
-    const dropAssist = <T extends NonNullable<typeof myDeckData>>(row: T): T => dropAssistRolesOfRow(row, deckCardMap, variantIdx);
+    // 🔴2026-12-25＝統合した番号の付け替えもここで通す＝対戦画面は DB の行を直接読むので、一覧（`deckFromRow`）だけで直しても
+    //   古い番号で保存されたデッキは対戦で未知のカードになっていた（`npm run play:ui` で発見）。
+    const dropAssist = <T extends NonNullable<typeof myDeckData>>(row: T): T => dropAssistRolesOfRow(migrateMergedCardNums(row), deckCardMap, variantIdx);
     persist.fetchState()
       .then(({ data, error }) => {
         if (cancelled) return;
@@ -596,6 +605,8 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
       const winner = jankenWinner(bs.host_janken, bs.guest_janken, bs.host_id, bs.guest_id);
       const update = reduceBattle(bs, { type: 'RESOLVE_JANKEN', winnerId: winner });
       setTimeout(() => {
+        // 相手が先に解決して次の段階へ進んでいたら書かない（後から書くと段階が巻き戻る）
+        if (bsRef.current?.setup_phase !== 'JAN_KEN') { jankenResolveRef.current = null; return; }
         persist.commit(update)
           .then(() => { jankenResolveRef.current = null; })
           .catch(() => { jankenResolveRef.current = null; });
@@ -604,13 +615,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     }
 
     // 以下はホストのみが担当するフェーズ遷移
-    if (!isHost || transitioningRef.current) return;
+    if (!isHost || lrigPhaseRef.current) return;
 
     if (bs.setup_phase === 'LRIG_SELECT' && bs.host_lrig_selected && bs.guest_lrig_selected) {
-      transitioningRef.current = true;
+      lrigPhaseRef.current = true;
       persist.commit(reduceBattle(bs, { type: 'SET_SETUP_PHASE', phase: 'MULLIGAN' }))
-        .then(() => { transitioningRef.current = false; });
-      return () => { transitioningRef.current = false; };
+        .then(() => { lrigPhaseRef.current = false; }, () => { lrigPhaseRef.current = false; });
+      return () => { lrigPhaseRef.current = false; };
     }
   }, [
     bs?.setup_phase,
@@ -2228,7 +2239,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
   // セットアップ画面（じゃんけん・ルリグ配置・マリガン）＝`battle/SetupPhaseView.tsx`。
   //   ⚠3つの段階のどれでもなければ従来どおり下の対戦画面へ進む（旧実装の if の外へ落ちる形を保つ）。
   if (bs.global_phase === 'SETUP' && (bs.setup_phase === 'JAN_KEN' || bs.setup_phase === 'LRIG_SELECT' || bs.setup_phase === 'MULLIGAN')) {
-    return <SetupPhaseView bs={bs} isHost={isHost} user={user} loading={loading} setLoading={setLoading} persist={persist} roomId={roomId} transitioningRef={transitioningRef} jankenResolveRef={jankenResolveRef} myDeckData={myDeckData} battleCardMap={battleCardMap} battleCards={battleCards} mulliganSelected={mulliganSelected} setMulliganSelected={setMulliganSelected} showSetupLeaveConfirm={showSetupLeaveConfirm} setShowSetupLeaveConfirm={setShowSetupLeaveConfirm} handleSetupLeave={handleSetupLeave}
+    return <SetupPhaseView bs={bs} bsRef={bsRef} isHost={isHost} user={user} loading={loading} setLoading={setLoading} persist={persist} roomId={roomId} transitioningRef={transitioningRef} jankenResolveRef={jankenResolveRef} myDeckData={myDeckData} battleCardMap={battleCardMap} battleCards={battleCards} mulliganSelected={mulliganSelected} setMulliganSelected={setMulliganSelected} showSetupLeaveConfirm={showSetupLeaveConfirm} setShowSetupLeaveConfirm={setShowSetupLeaveConfirm} handleSetupLeave={handleSetupLeave}
       layoutToggle={debugMode ? debugLayoutToggle : undefined} />;
   }
 
