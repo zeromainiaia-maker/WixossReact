@@ -56,6 +56,8 @@ export function payOnPlayCost(p: {
   sel: OnPlayCostSelections;
   /** 🆕2026-12-06（§5.8 `WX05-022`）＝いま手札に加えられない（`isHandGainBlockedForCost`）＝「ライフクロスを手札に加える」コストは払えない。 */
   handGainBlocked?: boolean;
+  /** 🆕2026-12-25＝コストで場から離れるシグニの直前のパワーの記録用。 */
+  effectivePowers?: Map<string, number>;
 }): OnPlayCostPayment | null {
   const { cardNum, costEffect, placedState, placedZone, my, myEnergyPayPool, energyPayCtx, op, battleCardMap } = p;
   const {
@@ -178,7 +180,7 @@ export function payOnPlayCost(p: {
   // fieldTrash / fieldToLrigTrash: 場のシグニを指定先へ（付属カードはルールどおりトラッシュへ）
   // ⚠支払いは `payFieldTrashCost` 1本（§5.3 `O-271` で funnel 化）。
   if (!fieldToDeckTopCost && fieldTrashZones.size > 0) {
-    const ftPay = payFieldTrashCost({ state: paid, zones: fieldTrashZones, cost, cardMap: battleCardMap });
+    const ftPay = payFieldTrashCost({ state: paid, zones: fieldTrashZones, cost, cardMap: battleCardMap, effectivePowers: p.effectivePowers });
     paid = ftPay.state;
     if (ftPay.log) payLogs.push(ftPay.log);
   }

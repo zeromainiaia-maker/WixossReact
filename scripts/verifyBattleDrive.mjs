@@ -23581,6 +23581,39 @@ scenarios.o329OppTurnOnlyUsableOnOppTurn = {
 // ─────────────────────────────────────────────────────────────────────────────
 // 実行本体
 // ─────────────────────────────────────────────────────────────────────────────
+// 🆕2026-12-25＝「アップ状態の他のシグニ１体をダウンする：」は**どれをダウンするか選ぶ**（旧＝左から自動）。
+//   左の WD01-013 ではなく右の WD01-009 を選び、右だけが寝て、そのパワーが足されることを見る。
+scenarios.fieldDownPick = {
+  title: 'WXDi-P16-052-E2（ダウンするシグニを選ぶ・選んだシグニのパワーを＋）',
+  spec: {
+    hostSet: { 'field.signi': [['WD01-013#31'], ['WXDi-P16-052#1'], ['WD01-009#32']], 'field.signi_down': [false, false, false],
+      'field.check': null, 'actions_done': [], 'temp_power_mods': [] },
+    guestSet: { 'field.signi': [null, null, null], 'field.check': null, 'blocked_actions': [] },
+    top: { active: 'host', turn_phase: 'MAIN', turn_count: 2 },
+  },
+  async drive(page, H) {
+    await H.ensureMain();
+    let opened = false, act = false, disabledBeforePick = null, picked = false, fired = false, st = null;
+    for (let s = 0; s < 24; s++) {
+      await page.waitForTimeout(600);
+      let did = null;
+      if (!opened) { did = await H.clickTestId('my-signi-zone-1'); if (did) opened = true; }
+      else if (!act) { did = await H.clickBtn('【起】'); if (did) act = true; }
+      else if (!picked) {
+        const fire = page.getByTestId('signiact-fire');
+        if (await fire.isVisible().catch(() => false)) disabledBeforePick = await fire.isDisabled();
+        did = await H.clickTestId('signiact-fielddown-1'); if (did) { picked = true; await page.screenshot({ path: `${SHOT}/fieldDownPick.png`, fullPage: true }); }
+      } else if (!fired) { did = await H.clickTestId('signiact-fire'); if (did) fired = true; }
+      else did = await H.stdStep();
+      st = await H.queryState();
+      H.log(`  fieldDownPick[${s}] -> ${did ?? 'なし'} down=${JSON.stringify(st?.host?.signiDown)} mods=${JSON.stringify(st?.host?.powerMods)}`);
+      if (fired && (st?.host?.powerMods ?? []).length) break;
+    }
+    const pass = fired && disabledBeforePick === true && JSON.stringify(st?.host?.signiDown) === '[false,false,true]'
+      && (st?.host?.powerMods ?? []).includes('WXDi-P16-052#1:12000');
+    return { pass, detail: `選ぶ前は発動できない=${disabledBeforePick} down=${JSON.stringify(st?.host?.signiDown)} mods=${JSON.stringify(st?.host?.powerMods)}` };
+  },
+};
 const requested = process.argv.slice(2).filter(a => !a.startsWith('-'));
 // freezetrigger は続き41（Opus）で ON_SIGNI_FROZEN の resume 経路を配線して修正・単体PASS確認済み＝既定 order に復帰。
 // ⚠バッチ末尾の「自分ターン系」は既知の batch 限定状態汚染で FAIL しうる（driver 側の分離強化は別 follow-up）＝

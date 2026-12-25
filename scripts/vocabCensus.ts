@@ -1097,7 +1097,7 @@ const PATTERNS: Pattern[] = [
     keys: ['powerLtSelf', 'powerLteSelf', 'powerGtSelf', 'levelLtSelf', 'levelGtSelf',
       'powerLtTrigger', 'powerLteTrigger', 'levelLtTrigger', 'levelGtTrigger', 'powerLtAnyAlly', 'powerLtPrinted', 'powerGtPrinted',
       'powerBelowLeftCard', 'levelBelowLeftCard',
-      'powerLteLastProcessed', 'powerLtLastProcessed', 'levelLteLastProcessed', 'levelLtLastProcessed', 'levelLteDiscardSigni',
+      'powerLteLastProcessed', 'powerLtLastProcessed', 'powerLtCostTrashed', 'levelLteLastProcessed', 'levelLtLastProcessed', 'levelLteDiscardSigni',
       // 🆕2026-08-31 続き748＝比較の基準が「直前に処理した札＋N」「アクセのホスト」の綴り。
       'levelEqLastProcessedPlus', 'powerLtAcceHost',
       'levelBelow', 'powerBelow', 'LowerLevel', 'LOWER', 'HIGHER',
@@ -1169,7 +1169,7 @@ const PATTERNS: Pattern[] = [
       //   `GUARD_LV_LAST_DOWNED`（「この方法でダウンしたシグニと同じレベルのシグニで【ガード】ができない」）は
       //   **同一性を実行時に焼き込む正表現**（`levelFromLastProcessed` / `namesFromTargets` の兄弟）。
       'NAME_BAN', 'GUARD_LV_LAST_DOWNED',
-      'namesFromTargets'], // nameEq*=バッチ5b（nameEqLastProcessed）・field name集合=第14波・fetchCardName=PR-470A 名指しフェッチ
+      'namesFromTargets', 'nameEqCostTrashed'], // nameEq*=バッチ5b（nameEqLastProcessed）・field name集合=第14波・fetchCardName=PR-470A 名指しフェッチ
   },
   {
     name: '共通する色',

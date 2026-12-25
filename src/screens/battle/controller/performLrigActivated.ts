@@ -49,6 +49,8 @@ export const performLrigActivated = async (
     trashExileIndices?: Set<number>;
     /** `fieldBanish`（コストで自分の場のシグニをバニッシュ）で選んだシグニゾーン（§5.3 `O-67`）。 */
     fieldBanishZones?: Set<number>;
+    /** 🆕2026-12-25＝`fieldDown` でダウンするシグニ（人間の選択・省略＝左から順）。 */
+    fieldDownPicks?: string[];
     /** 🆕§5.7 `S-31` ② 第4段＝`trashArtsFromLrigDeck` で捨てるアーツ（ルリグデッキの cardNum）。 */
     trashArtsNums?: string[];
     /**
@@ -291,7 +293,7 @@ export const performLrigActivated = async (
     //   🔴**この経路には支払いが1行も無く、シグニを1体もダウンさせずに撃てた**。
     //   ⚠支払いは**場のシグニ【起】と同じ関数**（`payFieldDownCost`）。発生源はルリグなので `excludeSelf` は渡さない。
     if (effect.cost?.fieldDown) {
-      const fdPaidLg = payFieldDownCost(paid, effect.cost.fieldDown, ctx.cardMap);
+      const fdPaidLg = payFieldDownCost(paid, effect.cost.fieldDown, ctx.cardMap, undefined, sel.fieldDownPicks);
       if (!fdPaidLg) { ctx.io.setLoading(false); return; }
       paid = fdPaidLg;
     }
@@ -375,7 +377,7 @@ export const performLrigActivated = async (
     //     条件に足すだけでよい（別の支払い関数を書かない）。
     if (!effect.cost?.fieldBanish && (effect.cost?.fieldTrash || effect.cost?.fieldToLrigTrash) && fieldBanishZones.size > 0) {
       const ftPaidLg = payFieldTrashCost({
-        state: paid, zones: fieldBanishZones, cost: effect.cost, cardMap: ctx.cardMap,
+        state: paid, zones: fieldBanishZones, cost: effect.cost, cardMap: ctx.cardMap, effectivePowers: ctx.effectivePowers,
       });
       paid = ftPaidLg.state;
       if (ftPaidLg.log) costLogs.push(ftPaidLg.log);

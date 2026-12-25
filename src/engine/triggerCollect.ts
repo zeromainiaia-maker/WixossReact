@@ -4465,7 +4465,9 @@ export function collectSelfEventTriggers(
       //   （`WDK17-009-E1`）＝フェイズ側はここ、ターン主側は中央の `turnGateOk`（`turnOwner`）が見る。
       if (!attackPhaseGateOk(eff, ctx)) continue;
       if (!mainPhaseGateOk(eff, ctx, ownerId)) continue;
-      if (timing === 'ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT' && containsSelfTrashExile(eff.action)) continue;
+      // 「トラッシュにあるこのカードをゲームから除外してもよい」はトラッシュ専用（下のトラッシュ走査が拾う）。
+      // 🔴2026-12-25＝`ON_GUARD` が抜けており、場の《省略の徹底　ミニマリ》がガードのたびに発動して「トラッシュにない」と出ていた。
+      if ((timing === 'ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT' || timing === 'ON_GUARD') && containsSelfTrashExile(eff.action)) continue;
       // トラッシュからの自己復活（ADD_TO_FIELD source:TRASH_CARD で自身を出す）はトラッシュ専用＝場走査では除外。
       {
         const fAct = eff.action as AddToFieldAction;

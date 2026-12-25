@@ -1991,6 +1991,10 @@ export interface TargetFilter {
    *   「どのシグニでも探せる」過剰効果になる（`O-328` が `classMatchesDiscardSigni` で反転させたのと同じ向き）。
    */
   classMatchesCostTrashed?: boolean;
+  /** 🆕2026-12-25＝**このコストで**トラッシュに置いたカードと同じ名前（`WXK11-040-E2`・`last_cost_trashed_cards`）。参照不能なら空ヒット。 */
+  nameEqCostTrashed?: boolean;
+  /** 🆕2026-12-25＝**このコストで場から**トラッシュに置いたシグニよりパワーが低い（`WXDi-P00-067-E1`・場を離れる直前のパワー）。参照不能なら空ヒット。 */
+  powerLtCostTrashed?: boolean;
   /**
    * 🆕**直前に処理した／対象に取ったカードと共通するクラスを持つ**（2026-09-11・§5.3 `O-325`・`WX25-P1-093-E1`
    * 「対戦相手のパワー8000以下のシグニ1体を対象とし、あなたのエナゾーンから**それと**共通するクラスを持つシグニ1枚を…」）。
@@ -5068,6 +5072,8 @@ export interface PowerModifyPerTrashedLevelAction {
   deltaPerLevel: number;
   /** 🆕2026-12-13＝「トラッシュに置かれた**そのシグニの**レベル」＝誘発したシグニ（`triggeringCardNum`）のレベル（`WXK10-056-E1`）。既定＝直前に処理したカード（この方法でトラッシュに置いたシグニ）。 */
   fromTriggerSource?: boolean;
+  /** 🆕2026-12-25＝「この方法で」が**コスト**を指す（`WX09-021-E2`／`WXK03-075-E1`）＝`last_cost_field_trash_signi` を読む。 */
+  fromCostTrashed?: boolean;
   until: EffectDuration;
 }
 

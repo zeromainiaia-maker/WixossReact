@@ -1,5 +1,16 @@
 # PLAN 進捗サマリ・アーカイブ
 
+## 2026-12-25＝シグニで使うエナの判断（v1.008）（PLAN §1 から退避）
+
+**直近＝2026-12-25＝CPU がシグニでまだエナを使うのに「足りる」と判断するのを直した（CP-23・v1.008）**＝計測は [CPU_PLAN.md](./CPU_PLAN.md) §4。全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭
+
+| 軸 | いまの値 |
+|---|---|
+| 🔥**次に取るもの** | [CPU_PLAN.md](./CPU_PLAN.md) §6（余った手札とエナを使い切れない `CP-12` ほか）。待ち＝①`S-36`（作戦の「効果の狙い方」の拡張＝ユーザーの指示待ち・§5.7）②リリース作業1件（[RELEASE.md](./RELEASE.md)） |
+| 📊**進捗3計器** | Sheet1 要対応 **0 / 862**／台帳 残 OPEN **0**／census 高シグナル **2 / BASELINE 2** |
+| 📦**在庫** | 機構 `O-nn` **0**（索引H・索引I とも 0）／実機 `V-nn` **0**／意味照合の未監査 **4 / 6,221**（`PR-Di094`・`PR-Di098`・`WX15-Re09`・`WX25-CP1-094`＝4枚とも [CARD_REVIEW.md](./CARD_REVIEW.md) では照合済み） |
+| 🔧**ゲート** | `npm run gates` 全緑（golden **5234**・2026-12-25）｜実機 CPU 戦の通し1戦 PASS（2026-12-25） |
+
 ## 2026-12-25＝スマホの入力枠の拡大（v1.007）（PLAN §1 から退避）
 
 **直近＝2026-12-25＝スマホで入力枠に触れると画面が拡大するのをなくした（v1.007）**＝全文は [BUGFIXES.md](./BUGFIXES.md) の先頭。CPU の強化は [CPU_PLAN.md](./CPU_PLAN.md)（`CP-23` は未採用）。前回は [PLAN_PROGRESS.md](./PLAN_PROGRESS.md) の先頭

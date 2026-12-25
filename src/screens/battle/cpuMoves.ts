@@ -46,6 +46,7 @@ import { paidFieldLevels, pickCpuResonaSelection, pickCpuResonaZone } from './cp
 import { buildEnergyPayPool, energyPoolCardNums, planEnergyPayment, type EnergyPayEntry } from './energyPaySource';
 import { computeFieldSigniLimit } from './fieldLimit';
 import { payLrigDownCost, payLrigDownSelfCost } from './lrigDownCost';
+import { payFieldDownCost } from './fieldDownCost';
 import { removeKeyToLrigTrash } from './keyZone';
 import { cardLimitCost, fieldLimitCost, signiLimitCost } from '../../engine/signiLimitCost';
 import { canGrowNow, declaredSigniOverride, effectiveLrigClass, listGrowCandidates, meetsRestriction } from './growLogic';
@@ -1100,18 +1101,10 @@ function payCpuSelfCostSim(
     out = paid.state;
   }
   if (cost.fieldDown) {
-    // ⚠**近似**＝ゾーン番号の順にアップのシグニをダウンする（`filter` は見ない＝
-    //   見ない分だけ**払える側に償いすぎる**ので、本番で払えなければそこで止まる）。
-    const down = [...(s.field.signi_down ?? [false, false, false])];
-    let remaining = cost.fieldDown.count;
-    for (let zi = 0; zi < 3 && remaining > 0; zi++) {
-      if ((out.field.signi[zi] ?? []).length === 0 || down[zi]) continue;
-      if (cost.fieldDown.excludeSelf && zi === zoneIndex) continue;
-      down[zi] = true;
-      remaining--;
-    }
-    if (remaining > 0) return null;
-    out = { ...out, field: { ...out.field, signi_down: down } };
+    // 2026-12-25＝本番と同じ支払い（旧＝絞り込みを見ない近似）。
+    const fdPaid = payFieldDownCost(out, cost.fieldDown, cardMap, zoneIndex === null ? undefined : out.field.signi[zoneIndex]?.at(-1));
+    if (!fdPaid) return null;
+    out = fdPaid;
   }
   if (cost.trash_self) {
     if (zoneIndex === null) return null;

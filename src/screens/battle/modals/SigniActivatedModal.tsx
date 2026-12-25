@@ -13,6 +13,7 @@ import { activateCostZeroApplies } from '../activateCostZero';
 import { payUnderAnySigniTrash, payUnderSelfTrash, underAnySigniCostCandidates, underSelfCostCandidates } from '../underAnySigniCost';
 import { attachedOrUnderCostCandidates, payAttachedOrUnderTrash } from '../attachedOrUnderCost';
 import { lrigDownCandidates, payLrigDownCost, fmtLrigDownCostLabel } from '../lrigDownCost';
+import { fieldDownCandidates } from '../fieldDownCost';
 import { energyPayEntryLabel } from '../energyPaySource';
 import type { BattleModalCtx } from './types';
 import { OppVirusPicker } from './OppVirusPicker';
@@ -48,7 +49,7 @@ interface SigniActivatedModalProps {
   setSigniActCharmTrashVar: Dispatch<SetStateAction<number>>;
   keySubstituteEnabled: boolean;
   setKeySubstituteEnabled: Dispatch<SetStateAction<boolean>>;
-  executeSigniActivated: (cardNum: string, effect: CardEffect, costIndices: Set<number>, discardCostIndices: Set<number>, useKeySub?: boolean, discardVarIndices?: Set<number>, energyTrashIndices?: Set<number>, trashExileIndices?: Set<number>, fieldTrashZones?: Set<number>, beatZones?: Set<number>, underTrashKeys?: Set<string>, virusZones?: number[], charmPicks?: string[], accePicks?: string[], exceedPicks?: string[], lrigDownPicks?: string[]) => void;
+  executeSigniActivated: (cardNum: string, effect: CardEffect, costIndices: Set<number>, discardCostIndices: Set<number>, useKeySub?: boolean, discardVarIndices?: Set<number>, energyTrashIndices?: Set<number>, trashExileIndices?: Set<number>, fieldTrashZones?: Set<number>, beatZones?: Set<number>, underTrashKeys?: Set<string>, virusZones?: number[], charmPicks?: string[], accePicks?: string[], exceedPicks?: string[], lrigDownPicks?: string[], fieldDownPicks?: string[]) => void;
 }
 
 export function SigniActivatedModal(p: SigniActivatedModalProps) {
@@ -59,6 +60,8 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
   // 🆕2026-12-13＝エクシードで置くルリグの下のカード（選ばなければ色指定を満たして下から）。
   const [exceedPick, setExceedPick] = useState<{ key: string; picks: string[] }>({ key: '', picks: [] });
   const [lrigDownPick, setLrigDownPick] = useState<{ key: string; picks: string[] }>({ key: '', picks: [] });
+  // 🆕2026-12-25＝コスト（`fieldDown`）でダウンするシグニ（旧＝選べず左から順）。
+  const [fieldDownPick, setFieldDownPick] = useState<{ key: string; picks: string[] }>({ key: '', picks: [] });
   const { myArtsPayerCtx, my, op, isMyTurn, loading, battleCards, battleCardMap, effectsMap, myEnaAllMulti, myEnaMultiStripped, myEnergyTrashSubInfo, myWholeEnergySubstitutes , myEnergyPayPool } = p.ctx;
   const { pendingSigniActivated, setPendingSigniActivated, selectedSigniActivatedCost, setSelectedSigniActivatedCost, selectedSigniActivatedDiscard, setSelectedSigniActivatedDiscard, selectedSigniActivatedDiscardVar, setSelectedSigniActivatedDiscardVar, selectedSigniActivatedFieldTrash, setSelectedSigniActivatedFieldTrash, selectedSigniActivatedUnderTrash, setSelectedSigniActivatedUnderTrash, selectedSigniActivatedEnergyTrash, setSelectedSigniActivatedEnergyTrash, selectedSigniActivatedTrashExile, setSelectedSigniActivatedTrashExile, selectedSigniActivatedBeat, setSelectedSigniActivatedBeat, signiActCharmTrashVar, setSigniActCharmTrashVar, keySubstituteEnabled, setKeySubstituteEnabled, executeSigniActivated } = p;
   const cancel = () => {
@@ -258,8 +261,17 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
               const actLrigDownCands = actLrigDownCost ? lrigDownCandidates(my, actLrigDownCost, battleCardMap) : [];
               const actLrigDownNeedSelect = !!actLrigDownCost && ownCostChoiceNeeded(actLrigDownCands, actLrigDownCost.count);
               const actLrigDownPicks = lrigDownPick.key === actVirusKey ? lrigDownPick.picks : [];
+              const actFieldDownCost = eff.cost?.fieldDown;
+              // 《ダウン》も一緒に払う効果では、このシグニ自身は先にダウンしている＝候補に出さない（支払いと同じ順）。
+              const actSelfDownView = eff.cost?.down_self
+                ? { ...my, field: { ...my.field, signi_down: my.field.signi.map((s, zi) => (my.field.signi_down?.[zi] ?? false) || s?.at(-1) === pendingSigniActivated.cardNum) } }
+                : my;
+              const actFieldDownCands = actFieldDownCost ? fieldDownCandidates(actSelfDownView, actFieldDownCost, battleCardMap, pendingSigniActivated.cardNum) : [];
+              const actFieldDownNeedSelect = !!actFieldDownCost && ownCostChoiceNeeded(actFieldDownCands, actFieldDownCost.count);
+              const actFieldDownPicks = fieldDownPick.key === actVirusKey ? fieldDownPick.picks : [];
+              const actFieldDownPickOk = !actFieldDownNeedSelect || actFieldDownPicks.length === actFieldDownCost!.count;
               const actLrigDownPickOk = !actLrigDownNeedSelect || actLrigDownPicks.length === actLrigDownCost!.count;
-              const canAfford = energyOk && discardOk && coinOkAct && virusOkAct && charmOkAct && charmVarActOk && actEnergyTrashOk && actTrashExileOk && actFieldTrashOk && actUnderTrashOk && actAttachedOk && actBeatSelectOk && actLrigDownOk && actLrigDownPickOk && actVirusSelectOk && actCardSelectOk && actExceedOk;
+              const canAfford = energyOk && discardOk && coinOkAct && virusOkAct && charmOkAct && charmVarActOk && actEnergyTrashOk && actTrashExileOk && actFieldTrashOk && actUnderTrashOk && actAttachedOk && actBeatSelectOk && actLrigDownOk && actLrigDownPickOk && actFieldDownPickOk && actVirusSelectOk && actCardSelectOk && actExceedOk;
 
               return (
                 <>
@@ -293,6 +305,10 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                           actAttachedCost ? `シグニに付いているカードか下にあるカードを${actAttachedCost.count}枚トラッシュ` : null,
                           actFieldBanishCost ? `場から${actFieldBanishCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(actFieldBanishCost.filter)}シグニ${actFieldBanishCost.count}体をバニッシュ` : null,
                           actLrigDownCost ? fmtLrigDownCostLabel(actLrigDownCost) : null,
+                          // 🆕2026-12-25＝場から払うコストが抜けており「コスト: なし」と出ていた。
+                          eff.cost?.fieldTrash ? `場から${eff.cost.fieldTrash.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(eff.cost.fieldTrash.filter)}シグニ${eff.cost.fieldTrash.count}体${eff.cost.fieldTrash.upToCount ? 'まで' : ''}をトラッシュ` : null,
+                          actFieldToDeckTopCost ? `場から${actFieldToDeckTopCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel(actFieldToDeckTopCost.filter)}シグニ${actFieldToDeckTopCost.count}体をデッキの一番上へ` : null,
+                          actFieldDownCost ? `アップ状態の${actFieldDownCost.excludeSelf ? '他の' : ''}${fmtDiscardFilterLabel({ ...actFieldDownCost.filter, isUp: undefined })}シグニ${actFieldDownCost.count}体をダウン` : null,
                         ].filter(Boolean).join('・') || 'なし'}
                       </p>
                       {actLrigDownCost && !actLrigDownOk && (
@@ -702,6 +718,10 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                       cardMap={battleCardMap} testIdPrefix="signiact-exceed" value={actExceedPicks}
                       onChange={picks => setExceedPick({ key: actVirusKey, picks })} />
                   )}
+                  {actFieldDownNeedSelect && (
+                    <CostCardPicker label="ダウンするシグニを選択" candidates={actFieldDownCands} count={actFieldDownCost!.count}
+                      cardMap={battleCardMap} testIdPrefix="signiact-fielddown" value={actFieldDownPicks} onChange={picks => setFieldDownPick({ key: actVirusKey, picks })} />
+                  )}
                   {actLrigDownNeedSelect && (
                     <CostCardPicker label="ダウンするルリグを選択" candidates={actLrigDownCands} count={actLrigDownCost!.count}
                       cardMap={battleCardMap} testIdPrefix="signiact-lrigdown" value={actLrigDownPicks} onChange={picks => setLrigDownPick({ key: actVirusKey, picks })} />
@@ -758,7 +778,7 @@ export function SigniActivatedModal(p: SigniActivatedModalProps) {
                     <CancelButton onClick={cancel} loading={loading} />
                     <button
                       data-testid="signiact-fire"
-                      onClick={() => executeSigniActivated(pendingSigniActivated.cardNum, eff, selectedSigniActivatedCost, selectedSigniActivatedDiscard, keySubstituteEnabled, selectedSigniActivatedDiscardVar, selectedSigniActivatedEnergyTrash, selectedSigniActivatedTrashExile, selectedSigniActivatedFieldTrash, selectedSigniActivatedBeat, selectedSigniActivatedUnderTrash, actVirusZones, actCardPick.charm, actCardPick.acce, actExceedPicks, actLrigDownPicks)}
+                      onClick={() => executeSigniActivated(pendingSigniActivated.cardNum, eff, selectedSigniActivatedCost, selectedSigniActivatedDiscard, keySubstituteEnabled, selectedSigniActivatedDiscardVar, selectedSigniActivatedEnergyTrash, selectedSigniActivatedTrashExile, selectedSigniActivatedFieldTrash, selectedSigniActivatedBeat, selectedSigniActivatedUnderTrash, actVirusZones, actCardPick.charm, actCardPick.acce, actExceedPicks, actLrigDownPicks, actFieldDownPicks)}
                       disabled={loading || !canAfford}
                       style={{ ...MODAL_CONFIRM, borderRadius: 8, border: 'none',
                         backgroundColor: confirmColor(!loading && canAfford),

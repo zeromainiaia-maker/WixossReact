@@ -9097,6 +9097,9 @@ function applyCostFieldTrashCountRef(effects: CardEffect[]): void {
     if (!eff.cost?.fieldTrash) continue;
     if ((eff.action as { type?: string })?.type === 'SEQUENCE') continue;
     rewrite(eff.action);
+    // 🆕2026-12-25＝「この方法でトラッシュに置いたシグニのレベル1につき」も同じ（`WX09-021-E2`／`WXK03-075-E1`）。
+    const act = eff.action as { type?: string; fromTriggerSource?: boolean; fromCostTrashed?: boolean };
+    if (act?.type === 'POWER_MODIFY_PER_TRASHED_LEVEL' && !act.fromTriggerSource) act.fromCostTrashed = true;
   }
 }
 
@@ -9328,7 +9331,7 @@ const IDENTITY_BATCH5B: Record<string, { type: string; flag: keyof TargetFilter;
   'WX10-028-E3': { type: 'BOUNCE', flag: 'levelEqualsVar', value: 'field_trash_level' },
   'WXEX1-57-E2': { type: 'BOUNCE', flag: 'levelEqualsVar', value: 'field_trash_level' },
   'WXK07-040-E1': { type: 'BANISH', flag: 'levelEqualsVar', value: 'field_trash_level' },
-  'WXDi-P00-067-E1': { type: 'BANISH', flag: 'powerLtLastProcessed' },
+  'WXDi-P00-067-E1': { type: 'BANISH', flag: 'powerLtCostTrashed' },
   'WX17-051-LAYER': { type: 'BOUNCE', flag: 'levelEqualsVar', value: 'field_trash_level' },
   'WX17-057-E1': { type: 'SEARCH', flag: 'levelEqDiscardLevelSum' },
   'WX21-033-CB-E2': { type: 'BANISH', flag: 'levelEqDiscardLevelSum' },
@@ -27523,7 +27526,7 @@ function applyDynamicActionCountBatch35(card: CardData, effects: CardEffect[]): 
  *   ⇒ 文単位では中身が1つも取れない。効果単位の原文（`currentSourceTexts`）で読む。
  *
  * 🔴**同一効果に `GAIN_ABILITY_THIS_GAME` が複数出る形（`WXK03-003A-E2`＝2つ）では
- *   先頭にだけ全宣言を載せ、残りは空配列にする。**
+ *   先頭にだけ全宣言を載せ、残りは取り除く（2026-12-25・旧＝空配列で残し「[未実装] …gameGrants が空」とログに出た）。**
  *   旧 engine は**ノードごとにカード全文を読み直していた**ので、
  *   1回の起動で `lrig_activation_count` が**2進んでいた**（＝5回目の裏返しが3回目に来ていた）。
  */
@@ -27541,7 +27544,18 @@ function applyGameGrantsBatch49(card: CardData, effects: CardEffect[], sourceTex
     visit(effect.action);
     if (nodes.length === 0) continue;
     const grants = buildGameGrants(sourceTexts.get(effect.effectId) ?? '', card.CardNum);
-    nodes.forEach((n, i) => { n.gameGrants = i === 0 ? grants : []; });
+    nodes[0].gameGrants = grants;
+    if (nodes.length > 1) {
+      const extra = new Set<unknown>(nodes.slice(1));
+      const dropExtra = (node: EffectAction): EffectAction | null => {
+        if (extra.has(node)) return null;
+        if (node.type !== 'SEQUENCE') return node;
+        const steps = (node as SequenceAction).steps.map(dropExtra).filter((x): x is EffectAction => x !== null);
+        if (steps.length === 0) return null;
+        return steps.length === 1 ? steps[0] : { ...(node as SequenceAction), steps };
+      };
+      effect.action = dropExtra(effect.action) ?? effect.action;
+    }
 
     // 🆕**§5.3 `O-60` 第64バッチ（2026-09-04）＝宣言が取れたら、同じ効果の中の catch-all を落とす。**
     // 🔴`WXDi-P05-005-E1`（「このゲームの間、あなたは以下の能力を得る。『【常】：対戦相手は追加で

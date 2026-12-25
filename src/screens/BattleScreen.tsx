@@ -3853,13 +3853,13 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
 
   /** 人間UI（`SigniActivatedModal`）から呼ぶ薄いラッパー。判定・実行の本体は `performSigniActivated`。 */
-  const executeSigniActivated = async (cardNum: string, effect: import('../types/effects').CardEffect, costIndices: Set<number>, discardCostIndices: Set<number>, useKeySub = false, discardVarIndices?: Set<number>, energyTrashIndices: Set<number> = new Set(), trashExileIndices: Set<number> = new Set(), fieldTrashZones: Set<number> = new Set(), beatZones: Set<number> = new Set(), underTrashKeys: Set<string> = new Set(), virusZones: number[] = [], charmPicks?: string[], accePicks?: string[], exceedPicks?: string[], lrigDownPicks?: string[]) => {
+  const executeSigniActivated = async (cardNum: string, effect: import('../types/effects').CardEffect, costIndices: Set<number>, discardCostIndices: Set<number>, useKeySub = false, discardVarIndices?: Set<number>, energyTrashIndices: Set<number> = new Set(), trashExileIndices: Set<number> = new Set(), fieldTrashZones: Set<number> = new Set(), beatZones: Set<number> = new Set(), underTrashKeys: Set<string> = new Set(), virusZones: number[] = [], charmPicks?: string[], accePicks?: string[], exceedPicks?: string[], lrigDownPicks?: string[], fieldDownPicks?: string[]) => {
     if (loading) return;
     closeSigniActivated();
     setKeySubstituteEnabled(false);
     await performSigniActivated(cardNum, effect, {
       costIndices, discardCostIndices, useKeySub, discardVarIndices, energyTrashIndices,
-      trashExileIndices, fieldTrashZones, beatZones, underTrashKeys, virusZones, charmPicks, accePicks, exceedPicks, lrigDownPicks,
+      trashExileIndices, fieldTrashZones, beatZones, underTrashKeys, virusZones, charmPicks, accePicks, exceedPicks, lrigDownPicks, fieldDownPicks,
       charmTrashVarCount: signiActCharmTrashVar,
     }, {
       actor: my, opponent: op,
@@ -4049,7 +4049,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
     try {
       // 支払いの計算（払った後の盤面・ログ・捨てた札・相手の盤面）＝`battle/onPlayCostPayment.ts`（純関数）。
       const pay = payOnPlayCost({
-        cardNum, costEffect, placedState, placedZone, my, myEnergyPayPool, energyPayCtx, op, battleCardMap,
+        cardNum, costEffect, placedState, placedZone, my, myEnergyPayPool, energyPayCtx, op, battleCardMap, effectivePowers,
         sel: {
           costIndices, discardIndices, energyTrashIndices, fieldTrashZones, beatZones, exceedIndices, underTrashKeys,
           virusZones, charmPicks, lrigDownPicks, signiOnPlayCharmTrashVar, selectedSigniOnPlayTrashToDeck, selectedSigniOnPlayArtsTrash,
@@ -4132,7 +4132,7 @@ export default function BattleScreen({ user, roomId, myDeckId, cards, variantCar
 
 
   /** 人間UI（`LrigGrantedModal`）から呼ぶ薄いラッパー。本体は `performLrigActivated`。 */
-  const executeLrigGranted = async (effect: import('../types/effects').CardEffect, costIndices: Set<number>, handDiscardIndices: Set<number> = new Set(), energyTrashIndices: Set<number> = new Set(), trashExileIndices: Set<number> = new Set(), fieldBanishZones: Set<number> = new Set(), exceedIndices: Set<number> = new Set(), trashArtsNums: string[] = [], virusZones: number[] = [], picks: { charmPicks?: string[]; trapPicks?: string[]; beatZones?: number[]; exileLrigPicks?: string[]; lrigDownPicks?: string[] } = {}) => {
+  const executeLrigGranted = async (effect: import('../types/effects').CardEffect, costIndices: Set<number>, handDiscardIndices: Set<number> = new Set(), energyTrashIndices: Set<number> = new Set(), trashExileIndices: Set<number> = new Set(), fieldBanishZones: Set<number> = new Set(), exceedIndices: Set<number> = new Set(), trashArtsNums: string[] = [], virusZones: number[] = [], picks: { charmPicks?: string[]; trapPicks?: string[]; beatZones?: number[]; exileLrigPicks?: string[]; lrigDownPicks?: string[]; fieldDownPicks?: string[] } = {}) => {
     if (loading) return;
     closeLrigGranted();
     // 🆕§5.7 `S-31` ② 第4段＝`trashArtsNums`（ルリグデッキから徴収するアーツ）も実行へ渡す。

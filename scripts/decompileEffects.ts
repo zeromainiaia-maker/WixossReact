@@ -438,6 +438,8 @@ function filterJa(f?: any): string {
   // 🆕§5.3 `O-325`（2026-09-11）＝兄弟2つ。⚠描画を足さないと**修飾句が落ちていても逆翻訳が正しく見える**
   //   （速いレーンの検証は逆翻訳の目視なので致命的）。
   if (f.classMatchesCostTrashed) parts.push('この方法でトラッシュに置いたカードと共通するクラスを持つ');
+  if (f.nameEqCostTrashed) parts.push('この方法でトラッシュに置いたカードと同じ名前の');
+  if (f.powerLtCostTrashed) parts.push('この方法でトラッシュに置いたシグニよりパワーの低い');
   if (f.classMatchesLastProcessed) parts.push('それと共通するクラスを持つ');
   if (f.hasGuard) parts.push('《ガードアイコン》を持つ');
   // 🆕**否定側**（2026-09-09 第242バッチ）＝`hasGuard:false` は engine が `matchesFilter` で効かせているのに
@@ -3797,7 +3799,7 @@ function actionJa(a?: Action, effectType?: string): string {
     }
     case 'POWER_MODIFY_PER_TRASHED_LEVEL': {
       const dTr = a.deltaPerLevel ?? 0;
-      const srcTr = a.fromTriggerSource ? 'トラッシュに置かれたそのシグニ' : 'この方法でトラッシュに置いたシグニ';   // 🆕2026-12-13 `WXK10-056-E1`
+      const srcTr = a.fromTriggerSource ? 'トラッシュに置かれたそのシグニ' : a.fromCostTrashed ? 'この方法で（コストとして）トラッシュに置いたシグニ' : 'この方法でトラッシュに置いたシグニ';   // 🆕2026-12-13 `WXK10-056-E1`
       return `${targetJa(a.target)}のパワーを${srcTr}のレベル1につき${dTr >= 0 ? '＋' : '－'}${Math.abs(dTr)}する`;
     }
     case 'PLACE_UNDER_SIGNI': {

@@ -508,6 +508,14 @@ export interface PlayerState {
    * ⚠支払いのたびに**上書き**する（`last_cost_energy_trash_count` と同じ規約）。
    */
   last_cost_field_trash_count?: number;
+  /**
+   * 🆕2026-12-25＝直前のコストで場からトラッシュに置いた**シグニ本体**（下のカード・付属は含まない）。
+   * 「この方法でトラッシュに置いたシグニのレベル1につき／よりパワーの低い」が読む（離れる直前の値は `left_field_attrs`）。
+   * ⚠支払いのたびに上書きする。`last_cost_trashed_cards` はエナや付属も混ざるので「そのシグニ」には使えない。
+   */
+  last_cost_field_trash_signi?: string[];
+  /** 🆕2026-12-25＝直前のコスト（`fieldDown`）でダウンしたシグニ（「この方法でダウンしたシグニのパワー」＝`WXDi-P16-052`）。支払いのたびに上書き。 */
+  last_cost_downed_signi?: string[];
   /** 🆕2026-12-24＝`blocked_actions` のうち「このアタックフェイズの間」だけのもの（`WX26-P1-030-E2`）＝アタックフェイズの終わりに1つずつ引く。 */
   blocked_actions_this_attack_phase?: string[];
   blocked_actions?: string[]; // カード効果で封じられたアクション

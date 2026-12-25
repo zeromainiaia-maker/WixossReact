@@ -273,7 +273,8 @@ export function listActivatableSigniEffects(p: SigniActivateGateInput): CardEffe
     //   ⚠可否はルリグ【起】と同じ関数（色指定込み）。
     !(e.cost?.exceed && !canPayExceed(my, e.cost.exceed, e.cost.exceedColors, cardMap)) &&
     // 🆕**fieldDown**＝支払い funnel と**同じ軸**で見る（旧はこのファイルに同じ規則が手書きされていた）。
-    canPayFieldDownCost(my, e.cost?.fieldDown, cardMap, topNum) &&
+    // 🔴2026-12-25＝《ダウン》も一緒に払う効果（`WX10-043-E1` ほか）では、このシグニ自身は先にダウンしている＝数えない（旧＝自分だけでも「使える」と出て、押しても何も起きなかった）。
+    canPayFieldDownCost(my, e.cost?.fieldDown && e.cost.down_self ? { ...e.cost.fieldDown, excludeSelf: true } : e.cost?.fieldDown, cardMap, topNum) &&
     // 🆕**chargeCounterRemove**（§5.7 `S-31` ② 第4段・`WX17-034`＝【貯菌】）＝
     //   🔴**提示の検算も支払いも無く、カウンター0個でも撃てた**（「相手のシグニ1体をトラッシュ」が
     //   コストなしで何度でも通っていた）。⚠支払い（`performSigniActivated`）と**同じ軸**＝効果元のゾーンの数。

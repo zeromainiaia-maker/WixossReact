@@ -25,7 +25,7 @@ miss = 各ソース行について、その行の門から来る live カード�
 | fn:collectAbilityGainProtectedSigni + GRANT_ABILITY_INNER_TEXT | effectEngine.ts:7987 | 0 | 0 | 1 | 0 |
 | fn:collectDownProtectedSigni + GRANT_ABILITY_INNER_TEXT | effectEngine.ts:6624 | 0 | 0 | 1 | 0 |
 | fn:collectPowerProtectedSigni + GRANT_ABILITY_INNER_TEXT | effectEngine.ts:7511 | 0 | 0 | 1 | 0 |
-| GRANT_ABILITY_UNTIL_OPP_TURN | execStubPart2.ts:5094 | 0 | 0 | 4 | 0 |
+| GRANT_ABILITY_UNTIL_OPP_TURN | execStubPart2.ts:5086 | 0 | 0 | 4 | 0 |
 
 ## A群 明細
 
@@ -114,7 +114,7 @@ miss = 各ソース行について、その行の門から来る live カード�
     lit re:「([^」]+)」(?:の能力)?(?:を得る|として扱う)
 
 ### GRANT_ABILITY_UNTIL_OPP_TURN  (live 0効果 / 0カード / miss 0)
-  execStubPart2.ts:5094  [門 sourceAction=GRANT_ABILITY_UNTIL_OPP_TURN] live 0効果 / 0カード / miss 0
+  execStubPart2.ts:5086  [門 sourceAction=GRANT_ABILITY_UNTIL_OPP_TURN] live 0効果 / 0カード / miss 0
     const txtGAUOT = srcCardGAUOT ? (srcCardGAUOT.EffectText ?? '') + ' ' + (srcCardGAUOT.BurstText ?? '') : '';
     lit str:ランサー
     lit str:アサシン
@@ -131,9 +131,9 @@ miss = 各ソース行について、その行の門から来る live カード�
   effectEngine.ts:5672 <fn:cardHasCrossIcon> return /^《クロスアイコン》(?!を持つ)/.test(card?.EffectText ?? '');
   effectEngine.ts:5680 <fn:cardHasAbilityIcon> const txt = card.EffectText ?? '';
   effectEngine.ts:5709 <fn:getCrossConditionText> const m = card?.EffectText?.match(/^《クロスアイコン》([^【]+)/);
-  effectExecutor.ts:12626 <fn:execGainBond> const names = declareNamePoolOf(ctx.cardMap, pool, c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, '')))
+  effectExecutor.ts:12646 <fn:execGainBond> const names = declareNamePoolOf(ctx.cardMap, pool, c => !!c && /【絆/.test((c.EffectText ?? '').replace(/（[^）]*）/g, '')))
   enaMulti.ts:53 <fn:hasPrintedMultiEna> || (card.EffectText?.includes('：【マルチエナ】') ?? false);
-  execStubPart2.ts:5190 <INTERNAL_LAYER_COPY_APPLY> const targetTxtILCA = (targetCardILCA?.EffectText ?? '') + ' ' + (targetCardILCA?.BurstText ?? '');
+  execStubPart2.ts:5182 <INTERNAL_LAYER_COPY_APPLY> const targetTxtILCA = (targetCardILCA?.EffectText ?? '') + ' ' + (targetCardILCA?.BurstText ?? '');
   execUtils.ts:599 <fn:countFromZone> sum + ((cardOf(cardMap, cardNum)?.EffectText ?? '').match(/《レイヤーアイコン》\s*【/g) ?? []).length, 0)
   execUtils.ts:1958 <fn:matchesFilter> if (filter.hasCrossIcon && !(card.EffectText?.startsWith('《クロスアイコン》'))) return false;
   execUtils.ts:1964 <fn:matchesFilter> if (filter.noRecollectIcon && (card.EffectText?.includes('《リコレクトアイコン》'))) return false;

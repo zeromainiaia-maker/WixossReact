@@ -64,6 +64,8 @@ export const performSigniActivated = async (
     charmPicks?: string[];
     /** 🆕2026-12-24＝`lrigDown` でダウンするルリグ（人間の選択・省略＝センターから順）。 */
     lrigDownPicks?: string[];
+    /** 🆕2026-12-25＝`fieldDown` でダウンするシグニ（人間の選択・省略＝左から順）。 */
+    fieldDownPicks?: string[];
     accePicks?: string[];
     /** 🆕2026-12-13＝エクシードで置くルリグの下のカード（人間が選んだ cardNum・省略＝色指定を満たして下から）。 */
     exceedPicks?: string[];
@@ -135,12 +137,14 @@ export const performSigniActivated = async (
     // 🆕§5.7 `S-31` ② 第5段＝**支払いは `fieldDownCost.ts` の1本**（ルリグ【起】にも同じ関数を配線した＝
     //   あちらは支払いが無く踏み倒せた）。⚠`down_self` 等で既にダウンさせた分を踏まえるため、
     //   ここまでの `newSigniDown` を積んだ状態を渡す。
+    let downedSigni: string[] | undefined;
     if (effect.cost?.fieldDown) {
       const fdState = payFieldDownCost(
         { ...my, field: { ...my.field, signi_down: newSigniDown } },
-        effect.cost.fieldDown, ctx.cardMap, cardNum,
+        effect.cost.fieldDown, ctx.cardMap, cardNum, sel.fieldDownPicks,
       );
       if (!fdState) { ctx.io.setLoading(false); return; }   // 払えない（提示ゲートでも弾いている）
+      downedSigni = fdState.last_cost_downed_signi;
       const paidDown = fdState.field.signi_down ?? newSigniDown;
       for (let zi = 0; zi < newSigniDown.length; zi++) newSigniDown[zi] = paidDown[zi] ?? newSigniDown[zi];
     }
@@ -199,6 +203,7 @@ export const performSigniActivated = async (
         ...discardedCards, ...discardAllCards, ...discardVarCards,
         ...energyTrashCards, ...energyTrashAllCards,
       ],
+      last_cost_downed_signi: downedSigni,
       last_cost_energy_trash_count: activatedEnergyTrashPaidCount(energyTrashIndices),
       // DISCARD_BY_POWER_MATCH: handDiscardSigniコストで捨てたシグニのパワーを記録
       last_discarded_signi_power: discardedCards.length > 0
@@ -419,7 +424,7 @@ export const performSigniActivated = async (
     // fieldTrash: 場のシグニをコストでトラッシュ（チャーム/アクセも一緒に。WX03-035「他の＜古代兵器＞のシグニ1体を場からトラッシュ」等）
     // ⚠支払いは `payFieldTrashCost` 1本（§5.3 `O-271` で funnel 化）＝写経すると軸が割れる。
     if (!fieldBanishCostAct && !fieldToDeckTopCostAct && fieldTrashZones.size > 0) {
-      paid = payFieldTrashCost({ state: paid, zones: fieldTrashZones, cost: effect.cost, cardMap: ctx.cardMap }).state;
+      paid = payFieldTrashCost({ state: paid, zones: fieldTrashZones, cost: effect.cost, cardMap: ctx.cardMap, effectivePowers: ctx.effectivePowers }).state;
     }
     // beat_signi: シグニを【ビート】にするコスト（自動選択・近似。beat_zone へ移し ON_BECOME_BEAT 用フラグを積む）
     if (beatSigniCostCount(effect.cost?.beat_signi) > 0) {

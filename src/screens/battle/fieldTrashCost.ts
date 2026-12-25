@@ -1,3 +1,4 @@
+import { fieldLevelOf } from '../../engine/execUtils';
 import { clearSigniMarks } from '../../engine/signiZoneMove';
 import type { CardData, PlayerState } from '../../types';
 import type { EffectCost } from '../../types/effects';
@@ -24,6 +25,8 @@ export function payFieldTrashCost(p: {
   zones: Iterable<number>;
   cost: EffectCost | undefined;
   cardMap: Map<string, CardData>;
+  /** 🆕2026-12-25＝場を離れる直前のパワーの記録用（「この方法で置いたシグニよりパワーの低い」）。無ければ印刷値。 */
+  effectivePowers?: Map<string, number>;
 }): { state: PlayerState; log: string | null; trashedCount: number } {
   const zones = [...p.zones];
   if (zones.length === 0) return { state: p.state, log: null, trashedCount: 0 };
@@ -40,6 +43,8 @@ export function payFieldTrashCost(p: {
   const removedIids: string[] = []; // puppet_signi クリーンアップ用（instanceId）
   let trashedSigniLevel: number | undefined;
   let trashedPuppet = false;        // COST_TRASHED_PUPPET（`WDK17-014`）
+  const trashedSigni: string[] = [];
+  const leftAttrs: NonNullable<PlayerState['left_field_attrs']> = {};
   let trashedCount = 0;             // 実際に場から取り除いた**体数**
   const puppetSet = new Set(st.field.puppet_signi ?? []);
   for (const zi of zones) {
@@ -47,8 +52,15 @@ export function payFieldTrashCost(p: {
     if (!stack || stack.length === 0) continue;
     trashedCount++;
     // この方法でトラッシュに置いたシグニ（スタック最上段）のレベルを記録（`WX03-001`＝同じレベルのシグニを対象）
-    const topSigni = cardOf(p.cardMap, stack.at(-1)!);
-    if (topSigni) trashedSigniLevel = parseInt(topSigni.Level ?? '0', 10) || 0;
+    const top = stack.at(-1)!;
+    const topSigni = cardOf(p.cardMap, top);
+    if (topSigni) trashedSigniLevel = fieldLevelOf(top, st, undefined, p.cardMap) || 0;   // 場でのレベル（増減込み）
+    trashedSigni.push(top);
+    const printedPower = parseInt(topSigni?.Power ?? '', 10);
+    leftAttrs[top] = {
+      power: p.effectivePowers?.get(top) ?? (Number.isFinite(printedPower) ? printedPower : undefined),
+      level: trashedSigniLevel, zone: zi, up: !(st.field.signi_down?.[zi] ?? false),
+    };
     if (stack.some(iid => puppetSet.has(iid))) trashedPuppet = true;
     removedIids.push(...stack);
     if (p.cost?.fieldToLrigTrash) {
@@ -78,6 +90,8 @@ export function payFieldTrashCost(p: {
     //   2026-10-20 まで置き場にも `getCardNum` を掛けており、同名2枚が同じ文字列になってリフレッシュ後に二重存在していた。
     last_cost_trashed_cards: [...(st.last_cost_trashed_cards ?? []), ...toTrash],
     last_cost_field_trash_count: trashedCount,
+    last_cost_field_trash_signi: trashedSigni,
+    left_field_attrs: { ...Object.fromEntries(Object.entries(st.left_field_attrs ?? {}).filter(([k]) => !(k in leftAttrs)).slice(-12)), ...leftAttrs },
   };
   const log = toTrash.length + toLrigTrash.length > 0
     ? `場のシグニ${trashedCount}体をコストで${destination === 'lrig_trash' ? 'ルリグトラッシュ' : 'トラッシュ'}へ`

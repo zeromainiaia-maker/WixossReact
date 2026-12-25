@@ -183,7 +183,7 @@ const VOCAB: Vocab[] = [
   { key: 'levelGtTrigger',   re: /そのシグニより高いレベル/,
     jsonRe: /"levelGtTrigger"\s*:|"levelGtLastProcessed"\s*:|"levelAboveLeftCard"\s*:/ },
   { key: 'powerLtTrigger',   re: /そのシグニよりパワーの低い/,
-    jsonRe: /"powerLtTrigger"\s*:|"powerLtLastProcessed"\s*:|"powerBelowLeftCard"\s*:/ },
+    jsonRe: /"powerLtTrigger"\s*:|"powerLtLastProcessed"\s*:|"powerLtCostTrashed"\s*:|"powerBelowLeftCard"\s*:/ },
   { key: 'powerLteTrigger',  re: /そのシグニのパワー以下/,
     jsonRe: /"powerLteTrigger"\s*:|"powerLteLastProcessed"\s*:|"totalPowerMaxRef"\s*:/ },
   { key: 'powerLtSelf',      re: /この(シグニ|カード)よりパワーの低い|自身よりパワーの低い/ },

@@ -132,7 +132,7 @@ const STATE_KEYS = new Set([
   'powerLteSelf', 'powerLtSelf', 'frontOfSelf', 'frontOfGateZone', 'inGateZone', 'thisCardOnly',
   'excludeSelf', 'isTriggerSource', 'centerZoneOnly', 'acceHost', 'hasIcon',
   'levelBelowLeftCard', 'powerBelowLeftCard', 'underLeftCard', 'levelLteFieldVirusCount',
-  'powerLteLastProcessed', 'powerLtLastProcessed', 'levelLteLastProcessed', 'levelLtLastProcessed', 'levelEqLastProcessed', 'levelLteDiscardSigni',
+  'powerLteLastProcessed', 'powerLtLastProcessed', 'powerLtCostTrashed', 'nameEqCostTrashed', 'levelLteLastProcessed', 'levelLtLastProcessed', 'levelEqLastProcessed', 'levelLteDiscardSigni',
   'powerLteRevealedSigniLevelSum', 'levelEqDiscardLevelSum', 'levelEqualsVar',
   'colorMatchesLrig', 'colorNotMatchesLrig',
 ]);

@@ -219,6 +219,9 @@ const rngNext = () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
+/** 項目の並び順によらない文字列（2026-12-25＝`field` の項目の並びだけが違う盤面を `RESUME` が食い違いと数えていた誤報を除く）。 */
+const stableJson = (v: unknown): string | undefined => JSON.stringify(v, (_k, x) =>
+  x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0))) : x);
 /** 識別子の揺れ（`crypto.randomUUID`・`Date.now()` を埋めた effectId）を潰して比べる。 */
 const normIds = (s: string) => s.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '<uuid>').replace(/\d{13}/g, '<now>');
 /** 2つの行の差のあるキーを列挙（`host_state.x` 粒度）。 */
@@ -227,8 +230,8 @@ function rowDiffKeys(a: any, b: any): string[] {
   for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (/_state$/.test(k) && a[k] && b[k]) {
       for (const k2 of new Set([...Object.keys(a[k]), ...Object.keys(b[k])]))
-        if (normIds(JSON.stringify(a[k][k2]) ?? '') !== normIds(JSON.stringify(b[k][k2]) ?? '')) out.push(`${k}.${k2}`);
-    } else if (normIds(JSON.stringify(a[k]) ?? '') !== normIds(JSON.stringify(b[k]) ?? '')) out.push(k);
+        if (normIds(stableJson(a[k][k2]) ?? '') !== normIds(stableJson(b[k][k2]) ?? '')) out.push(`${k}.${k2}`);
+    } else if (normIds(stableJson(a[k]) ?? '') !== normIds(stableJson(b[k]) ?? '')) out.push(k);
   }
   return out;
 }

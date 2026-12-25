@@ -6,7 +6,7 @@ import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist', 'src/engine/execStub.ts']),
+  globalIgnores(['dist', 'src/engine/execStub.ts', 'scratchpad-*/**']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

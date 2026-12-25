@@ -36847,6 +36847,9 @@ test('task16 mechanism B: effect-negated SIGNI attack collects field/trash sourc
       mechanismCtx, 'ON_OPP_SIGNI_ATTACK_NEGATED_BY_EFFECT', wrongZones, attacker, 'test', GUEST,
     );
     eq(notFired.entries.length, 0, '発生源を逆のゾーンに置くと全て非発火');
+    // 🔴2026-12-25＝ガード側だけ抜けており、場の《省略の徹底　ミニマリ》がガードのたびに発動していた。
+    eq(collectSelfEventTriggers(mechanismCtx, 'ON_GUARD', wrongZones, attacker, 'test', GUEST).entries.length, 0,
+      '🔴「トラッシュにあるこのカード」は場にいるだけではガード時に発動しない');
   } finally {
     cursor = savedCursor;
   }
@@ -72259,7 +72262,8 @@ test('§5.3 O-60 第49: GAIN_ABILITY_THIS_GAME は live 全ノードが gameGran
   //   `WXK07-056-E1` は原文「このターン」なのでゲーム中持続宣言から
   //   `DECK_SIGNI_LEVEL_OVERRIDE`（ターン境界で消える既存 state）へ移した。意図した1減である。
   //   `WXDi-P04-006-E1` はpayload STUB＋即時回収から、実装済み`GRANT_PLAYER_ABILITY`だけへ昇格した。
-  ok(nodes >= 16, `走査対象が消えていない（実測 ${nodes} ノード）`);
+  //   → 15（2026-12-25＝`WXK03-003A-E2` の空の2つ目を取り除いた）。
+  ok(nodes >= 15, `走査対象が消えていない（実測 ${nodes} ノード）`);
 });
 
 test('§5.3 O-60 第49: WXDi-P11-004-E1 メインフェイズ開始時ドローが payload に載る（旧 regex は全角「５枚以下」に当たらず no-op）', () => {
@@ -72315,10 +72319,9 @@ test('§5.3 O-60 第49: WXK03-003A-E2 は STUB が2つ並ぶが使用回数は1�
     // 🔴旧 engine は STUB ごとにカード全文を読み直していたので、この2ノードで counter が **2進んで**
     //   「5回目に裏返す」が3回目に来ていた。2つ目のノードの payload は空配列にしてある。
     const seq = eff.action as { type: string; steps?: { type: string; id?: string; gameGrants?: unknown[] }[] };
-    eq(seq.type, 'SEQUENCE');
-    const gaNodes = (seq.steps ?? []).filter(s => s.type === 'STUB' && s.id === 'GAIN_ABILITY_THIS_GAME');
-    eq(gaNodes.length, 2, 'STUB は2つある');
-    eq(gaNodes[1]?.gameGrants?.length, 0, '2つ目は空配列＝二重適用しない');
+    const gaNodes = (seq.steps ?? [seq as { type: string; id?: string; gameGrants?: unknown[] }]).filter(s => s.type === 'STUB' && s.id === 'GAIN_ABILITY_THIS_GAME');
+    eq(gaNodes.length, 1, '2026-12-25＝宣言を持つ1つだけ（旧＝空の2つ目が残り「[未実装]」とログに出た）');
+    ok((gaNodes[0]?.gameGrants?.length ?? 0) > 0, '全部の宣言が1つ目に入っている');
     const r = run(eff.action, mkCtx({}, {}, 'WXK03-003A'));
     ok(r.done); if (!r.done) return;
     eq(r.ownerState.lrig_activation_count?.['WXK03-003A'], 1, '1回の起動で+1');
@@ -106385,7 +106388,7 @@ test('2026-12-13 シグニの【起】のエクシードは選んだカードを
   ok(/exceedIndicesOfPicks\(paid, sel\.exceedPicks/.test(src) && /autoExceedIndices\(paid/.test(src), '実行関数が選択→既定の順に読む');
   ok(!/Array\.from\(\{ length: effect\.cost\.exceed \}/.test(src), '旧＝常に下から n 枚の形が残っていない');
   const modal = fs.readFileSync(join(root, 'src/screens/battle/modals/SigniActivatedModal.tsx'), 'utf8');
-  ok(/testIdPrefix="signiact-exceed"/.test(modal) && /actExceedPicks, actLrigDownPicks\)\}/.test(modal), '画面に選択UIがあり実行へ渡す');
+  ok(/testIdPrefix="signiact-exceed"/.test(modal) && /actExceedPicks, actLrigDownPicks, actFieldDownPicks\)\}/.test(modal), '画面に選択UIがあり実行へ渡す');
 });
 
 test('2026-12-13 スペルカットインのピース（WXDi-P02-006）はアーツとして数えない・アーツの封じを受けない', () => withSavedCursor(() => {
@@ -111883,6 +111886,77 @@ test('§5.3 O-615 候補＝手札とルリグデッキの両方・人間のボ�
   eq(list('ATTACK_ARTS'), '', 'メインフェイズだけ');
   eq(list('MAIN', id => id === 'WXDi-P14-TK02#1'), '', '使った個体は選び直さない');
 }));
+// 🆕2026-12-25（CPU デッキ同士の対戦で発見）＝「この方法で〜したシグニ」が**コスト**を指す効果。
+//   🔴旧＝解決側が `lastProcessedCards`（コストで払った札は入らない）を読み、いつも無言だった。支払いは本番の関数を通す。
+async function payAct1225(num: string, id: string, me: PlayerState, sel: Record<string, unknown>): Promise<PlayerState> {
+  const HOST1 = 'user-host', cm = new InstanceMap<CardData>(cardMap);
+  const row = {
+    room_id: 'room-1', host_id: HOST1, guest_id: 'user-guest', global_phase: 'PLAYING', setup_phase: null,
+    turn_phase: 'MAIN', active_user_id: HOST1, turn_count: 3, host_state: me, guest_state: mkState({}),
+    game_logs: [], updated_at: '2026-12-25T00:00:00.000Z', host_lrig_selected: null, guest_lrig_selected: null,
+    host_janken: null, guest_janken: null, host_mulligan_done: true, guest_mulligan_done: true,
+    first_player_id: HOST1, pending_spell: null, pending_effect: null, effect_stack: null,
+    winner_id: null, host_end_ack: false, guest_end_ack: false,
+  } as unknown as BattleStateRow;
+  const persist = createMemoryPersist(row);
+  const { io } = createHeadlessIo(persist);
+  const ctx = { bs: row, cardMap: cm, effectsMap, baseEffectsMap: effectsMap, cards: [...cardMap.values()], userId: HOST1, isHost: true,
+    effectivePowers: new Map(), trigCtx: () => makeTrigCtx({ bs: row, effectsMap, cardMap: cm, effectivePowers: new Map(), userId: HOST1 }),
+    collectBoardDiff: ((h: PlayerState, g: PlayerState) => ({ entries: [], hostState: h, guestState: g })) as never, io } as never;
+  await performSigniActivatedForGolden(num, l2Eff(id), { costIndices: new Set<number>(), discardCostIndices: new Set<number>(), ...sel }, {
+    actor: me, opponent: row.guest_state, actorId: HOST1, opponentId: 'user-guest', actorKey: 'host_state', energyPayPool: [],
+    energyTrashSubInfo: { wildcardInstIds: new Set(), colorOverrideMap: new Map(), keySubInstId: null },
+  } as never, ctx);
+  return persist.current()!.host_state;
+}
+asyncTest('2026-12-25 コストで場からトラッシュに置いたシグニのレベル1につき-2000（WX09-021-E2／WXK03-075-E1）', async () => {
+  for (const [num, id] of [['WX09-021', 'WX09-021-E2'], ['WXK03-075', 'WXK03-075-E1']] as const) {
+    const eff = l2Eff(id);
+    const food = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Level === '3' && c.CardNum !== num && matchesFilter(c, eff.cost!.fieldTrash!.filter ?? {}))!.CardNum;
+    const paid = await payAct1225(num, id, mkState({ signi: [num, food, null] }) as PlayerState, { fieldTrashZones: new Set([1]) });
+    ok(paid.trash.includes(food), `${id}: コストでトラッシュへ`);
+    const r = run(eff.action, { ...mkCtx({}, { signi: [SIGNI_P12000, null, null] }, num), ownerState: paid } as ExecCtx);
+    ok((r.otherState as PlayerState).temp_power_mods?.some(m => m.cardNum === SIGNI_P12000 && m.delta === -6000),
+      `🔴${id}: レベル3 → -6000（旧＝何も起きない）: ${JSON.stringify((r.otherState as PlayerState).temp_power_mods)}`);
+  }
+});
+asyncTest('2026-12-25 コストでトラッシュに置いたカードと同じ名前を探す（WXK11-040-E2）', async () => {
+  const me = mkState({ signi: ['WXK11-040', null, null] }) as PlayerState;
+  me.energy = [SIGNI_P3000];
+  const paid = await payAct1225('WXK11-040', 'WXK11-040-E2', me, { energyTrashIndices: new Set([0]) });
+  ok(paid.trash.includes(SIGNI_P3000), 'エナから払った');
+  const r = run(l2Eff('WXK11-040-E2').action, { ...mkCtx({}, {}, 'WXK11-040'), ownerState: { ...paid, hand: [], deck: [SIGNI_P12000, SIGNI_P3000] } } as ExecCtx);
+  eq((r.ownerState as PlayerState).hand.join(), SIGNI_P3000, '🔴同じ名前のシグニだけを手札に加える（旧＝必ず見つからない）');
+});
+asyncTest('2026-12-25 fieldDown: ダウンするシグニを選べて、そのシグニのパワーを足す（WXDi-P16-052-E2）', async () => {
+  const me = mkState({ signi: [SIGNI_P3000, 'WXDi-P16-052', SIGNI_P12000] }) as PlayerState;
+  const paid = await payAct1225('WXDi-P16-052', 'WXDi-P16-052-E2', me, { fieldDownPicks: [SIGNI_P12000] });
+  eq(JSON.stringify(paid.field.signi_down), '[false,false,true]', '🔴選んだシグニをダウン（旧＝左から）');
+  const r = run(l2Eff('WXDi-P16-052-E2').action, { ...mkCtx({}, {}, 'WXDi-P16-052'), ownerState: { ...paid, field: { ...paid.field, signi_down: [true, false, true] } } } as ExecCtx);
+  ok((r.ownerState as PlayerState).temp_power_mods?.some(m => m.cardNum === 'WXDi-P16-052' && m.delta === 12000),
+    '🔴コストでダウンしたシグニのパワー（旧＝左端のダウンしているシグニ）');
+  const auto = await payAct1225('WXDi-P16-052', 'WXDi-P16-052-E2', me, {});
+  eq(JSON.stringify(auto.field.signi_down), '[true,false,false]', '選ばなければ左から（CPU）');
+});
+test('2026-12-25 《ダウン》とシグニのダウンを両方払う【起】は、該当するシグニが自分だけなら使えない（WX10-043-E1）', () => {
+  const mate = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.CardNum !== 'WX10-043' && matchesFilter(c, { story: '水獣' }))!.CardNum;
+  const can = (other: string | null) => listActivatableSigniEffects({
+    my: mkState({ signi: ['WX10-043', other, null] }) as PlayerState, op: mkState({}) as PlayerState, zoneIndex: 0, phase: 'MAIN', isMyTurn: true,
+    effectsMap, cardMap: cardMap as Map<string, CardData>,
+  }).some(e => e.effectId === 'WX10-043-E1');
+  eq(can(null), false, '🔴自分だけ＝払えない（旧＝使えると出て、押しても何も起きない）');
+  eq(can(mate), true, '他の＜水獣＞がいれば使える');
+});
+test('2026-12-25 コストで場から置いたシグニよりパワーの低いシグニ（WXDi-P00-067-E1）', () => {
+  const eff = l2Eff('WXDi-P00-067-E1');
+  const placed = mkState({ signi: ['WXDi-P00-067', SIGNI_P12000, null] }) as PlayerState;
+  const pay = payFieldTrashCost({ state: placed, zones: [1], cost: eff.cost, cardMap: cardMap as Map<string, CardData>, effectivePowers: new Map([[SIGNI_P12000, 5000]]) });
+  const go = (opp: string) => run(eff.action, { ...mkCtx({}, { signi: [opp, null, null] }, 'WXDi-P00-067'), ownerState: pay.state } as ExecCtx).otherState as PlayerState;
+  eq(go(SIGNI_P3000).field.signi[0], null, '🔴パワー3000は5000より低い＝バニッシュ（旧＝対象なし）');
+  const same = [...cardMap.values()].find(c => c.Type === 'シグニ' && c.Power === '5000')!.CardNum;
+  ok(!!go(same).field.signi[0], '場を離れる直前のパワー（5000）と同じなら対象外');
+});
+
 asyncTest('2026-12-24 打ち消されたスペル/クラフトもゲームから除外される（ルリグトラッシュに残らない）', async () => {
   const CR = 'WXDi-P14-TK02#1', cm = new InstanceMap<CardData>(cardMap), en = [...cardMap.values()].filter(c => c.Type === 'シグニ').slice(0, 10).map(c => c.CardNum);
   const go = async (cutin: boolean) => {

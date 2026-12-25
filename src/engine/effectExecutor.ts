@@ -3860,6 +3860,7 @@ function execTrash(a: TrashAction, ctx: ExecCtx): ExecResult {
           ownerState: {
             ...cur.ownerState,
             last_field_trash_level: costLevels.at(-1),
+            last_cost_field_trash_signi: [...selected],
             last_cost_trashed_puppet: trashedPuppet,
             last_cost_trashed_cards: [...(cur.ownerState.last_cost_trashed_cards ?? []), ...costCards],
           },
@@ -5158,6 +5159,22 @@ function resolveDynamicFilter(
   }
   // powerLtLastProcessed: 直前に処理したシグニ（場に出た/公開した＝lastProcessedCards[0]）の実効パワー"未満"（「その後、そのシグニよりパワーの低い」）。
   // Lte と異なり、参照不能（配置0体・非シグニ等）なら到達不能 powerRange で空ヒット＝対象なし（「そのシグニ」が存在しないため）。
+  // 🆕2026-12-25＝コストで置いたカード基準（`nameEqLastProcessed`／`powerLtLastProcessed` のコスト版）。
+  //   🔴旧＝コストで置いたカードを `lastProcessedCards` から読もうとして必ず空＝《翠魔　スカンダ》《コードアート　トレットＲ・Ｏ・Ｂ》が何もしなかった。
+  if (result.nameEqCostTrashed) {
+    const { nameEqCostTrashed: _nc, ...rest } = result;
+    const refNC = ownerSt?.last_cost_trashed_cards?.at(-1);
+    const nameNC = refNC ? cardOf(cardMap, refNC)?.CardName : undefined;
+    result = nameNC ? { ...rest, cardNames: [nameNC] } : noMatch(rest);
+  }
+  if (result.powerLtCostTrashed) {
+    const { powerLtCostTrashed: _pc, ...rest } = result;
+    const refPC = ownerSt?.last_cost_field_trash_signi?.at(-1);
+    const pwPC = refPC ? (leftFieldAttr(refPC, ownerSt, otherSt)?.power ?? parseInt(cardOf(cardMap, refPC)?.Power ?? '', 10)) : NaN;
+    result = Number.isFinite(pwPC)
+      ? { ...rest, powerRange: { ...(rest.powerRange ?? {}), max: pwPC - 1 } }
+      : { ...rest, powerRange: { min: 1, max: 0 } };
+  }
   if (result.powerLtLastProcessed) {
     const { powerLtLastProcessed: _plt, ...rest } = result;
     const ref = lastProcessedCards?.[0];
@@ -12550,9 +12567,12 @@ function execPowerModifyBySource(a: import('../types/effects').PowerModifyBySour
 
 function execPowerModifyPerTrashedLevel(a: import('../types/effects').PowerModifyPerTrashedLevelAction, ctx: ExecCtx): ExecResult {
   // 🆕2026-12-13（§5.8 `WXK10-056-E1`）＝誘発した【自】の「トラッシュに置かれたそのシグニ」は誘発したシグニ（直前に処理したカードは空）。
-  const processed = a.fromTriggerSource ? (ctx.triggeringCardNum ? [ctx.triggeringCardNum] : []) : (ctx.lastProcessedCards ?? []);
+  const processed = a.fromTriggerSource ? (ctx.triggeringCardNum ? [ctx.triggeringCardNum] : [])
+    // 🔴2026-12-25＝コストで置いたシグニは `lastProcessedCards` に入らない（支払いと解決で ExecCtx が別）＝《フィア＝ヴィックス》の【起】がいつも無言だった。
+    : a.fromCostTrashed ? (ctx.ownerState.last_cost_field_trash_signi ?? []) : (ctx.lastProcessedCards ?? []);
   const totalLevel = processed.reduce((acc, cn) => {
-    const lv = fieldLevelOf(cn, ctx.ownerState, ctx.otherState, ctx.cardMap);
+    const lv = (a.fromCostTrashed ? leftFieldAttr(cn, ctx.ownerState, ctx.otherState)?.level : undefined)
+      ?? fieldLevelOf(cn, ctx.ownerState, ctx.otherState, ctx.cardMap);
     return acc + (isNaN(lv) ? 0 : lv);
   }, 0);
   if (totalLevel === 0) return done(ctx);
@@ -16646,6 +16666,7 @@ function applyDirectActionImpl(action: EffectAction, cardNum: string, ctx: ExecC
                 ownerState: {
                   ...movedCtx.ownerState,
                   last_field_trash_level: Number.isNaN(trashedLevel) ? undefined : trashedLevel,
+                  last_cost_field_trash_signi: [cardNum],
                   last_cost_trashed_puppet: wasPuppet,
                   last_cost_trashed_cards: [...(movedCtx.ownerState.last_cost_trashed_cards ?? []), cardNum],
                 },
