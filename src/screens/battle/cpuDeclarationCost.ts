@@ -53,6 +53,8 @@ export function declarationScalingCost(effect: CardEffect | undefined): Declarat
     if (!node || typeof node !== 'object') return;
     const rec = node as Record<string, unknown>;
     if (rec.targetsStored === true && typeof rec.type === 'string') storedAction ??= rec as { type: string };
+    // 🆕2026-12-25（CP-25）＝「それに付いているカードと下のカードをすべてトラッシュに置く」（《ＰＵＬＬＩＮＧ》③）。
+    if (rec.type === 'STUB' && rec.id === 'STRIP_ATTACHED_AND_UNDER' && !rec.stripSelf) storedAction ??= { type: 'STRIP_ATTACHED_AND_UNDER' };
     if (found) return;
     const stub = rec as unknown as ScalingNode;
     if (rec.type === 'STUB' && stub.id === 'OPTIONAL_COST') {

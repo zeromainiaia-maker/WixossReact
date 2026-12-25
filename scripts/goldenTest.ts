@@ -204,7 +204,7 @@ import { collectEffectSpellUseTriggers } from '../src/engine/triggerCollect';
 import { freshTokenInstanceId, addBarrierTokens as addBarrierTokensT } from '../src/engine/execUtils';
 import { hasActivePreventDamageWindow } from '../src/screens/battle/battleUtils';
 import { signiAbilityCosts } from '../src/utils/signiAbilityCost';
-import { pieceWouldDoNothing } from '../src/screens/battle/cpuKeyPiece';
+import { keyComesFree, keyOnPlayWasted, pieceWouldDoNothing } from '../src/screens/battle/cpuKeyPiece';
 import { matchesCostFilter as matchesCostFilterUI } from '../src/utils/cardCostTotal';
 import { createLatestSaver } from '../src/utils/latestSaver';
 import { lrigDeckArtsCap, lrigDeckArtsCount, deckAddBlockReason, lrigColorClash, sharesLrigType, PAIRED_FACE_NUMS, lrigSlotCount, pairedFaceOf, goesToLrigDeck } from '../src/utils/deckBuildLimits';
@@ -397,7 +397,7 @@ import { numberedLogRows } from '../src/screens/battle/BattleLogPanel';
 import { cpuAttackValueOf, deferSpeculativeRemove, heavenKeywordGrant, pickCpuAttackZone, pickCpuDeployCard } from '../src/screens/battle/cpuBoardEval';
 import { CPU_KEEP_GUARDS, isGuardDeployHeldBack } from '../src/screens/battle/cpuBoardEval';
 import { cpuAttackProfiles } from '../src/screens/battle/cpuBoardEval';
-import { BOARD_WEIGHTS, energyUnits, evaluateBoard, heavenForecast, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
+import { BOARD_WEIGHTS, energyUnits, evaluateBoard, heavenForecast, cpuFieldDownPicks, scoreEffectGain, hideOpponentCards, weakTargetArtsPenalty, trashFuelOf, type LookaheadCtx } from '../src/screens/battle/cpuLookahead';
 import { CPU_POLICIES, DEFAULT_CPU_POLICY, resolveCpuPolicy, patchCpuPolicy, type CpuPolicy } from '../src/screens/battle/cpuPolicy';
 import { weightZeroSpecs, formatWeightEffect, isLiveSearchPhase } from './cpuWeightEffect';
 import { cpuBetCoinsFor, cpuBetCoinsNeeded, withCpuBet } from '../src/screens/battle/cpuBet';
@@ -35505,6 +35505,58 @@ test('2026-12-14 S-37 クロス状態は盤面から判定する（field.cross_s
   }
   ok(r.done, '爆打が解決しきらない');
   ok((r.ownerState.keyword_grants?.[USA] ?? []).includes('ランサー'), '🔴クロス状態のシグニがあるのに《爆打》で【ランサー】を得ない');
+}));
+
+test('2026-12-25 CP-25 CPU：ダウンのコスト・剥がす対象・キーを出すかを、結果を比べて決める', () => withSavedCursor(() => {
+  const cm = new InstanceMap<CardData>(cardMap) as Map<string, CardData>;
+  const effectsOf = (id: string) => effectsMap.get(id.split('#')[0]) ?? [];
+  const em = { get: (id: string) => effectsOf(id), has: (id: string) => effectsOf(id).length > 0 } as unknown as Map<string, CardEffect[]>;
+  const lctx = (p = DEFAULT_CPU_POLICY) => ({ cardMap: cm, effectsOf, effectsMap: em, policy: p, turnPhase: 'MAIN', isCpuTurn: true }) as never;
+  const vanilla = (pow: string, n = 0) => [...cardMap.values()].filter(c => c.Type === 'シグニ' && c.Power === pow && effectsOf(c.CardNum).length === 0)[n].CardNum;
+  const legacy = lctx(CPU_POLICIES['legacy-cp25']);
+
+  // ① 《幻獣神　グリズリ》＝他のシグニ1体をダウンし、そのパワーを足す。
+  const GRZ = 'WXDi-P16-052';
+  const e2 = effectsOf(GRZ).find(e => e.cost?.fieldDown)!;
+  const small = `${vanilla('3000')}#s`, big = `${vanilla('10000')}#b`;
+  const wall = `${vanilla('10000')}#w`;
+  const down = (signi: (string | null)[], opp: (string | null)[], c = lctx()) =>
+    cpuFieldDownPicks(e2, `${GRZ}#1`, mkState({ signi }) as PlayerState, mkState({ signi: opp, life: 3 }) as PlayerState, c);
+  // 盤面は左右反転（自分のゾーン0の正面は相手のゾーン2）。左の正面が空＝左を寝かせるとライフを割れない。
+  eq(JSON.stringify(down([small, `${GRZ}#1`, `${vanilla('3000')}#s2`], [wall, wall, null])), JSON.stringify([`${vanilla('3000')}#s2`]), '🔴正面が空いているシグニをダウンした');
+  eq(JSON.stringify(down([`${vanilla('3000')}#s2`, `${GRZ}#1`, small], [null, wall, wall])), JSON.stringify([`${vanilla('3000')}#s2`]), '左右を入れ替えても通るほうを残す');
+  eq(down([small, `${GRZ}#1`, null], [null, wall, wall]) ?? null, null, '選ぶ余地が無ければ左から');
+  eq(down([small, `${GRZ}#1`, big], [null, wall, wall], legacy) ?? null, null, '旧ポリシーは左から');
+
+  // ② 《ＰＵＬＬＩＮＧ》③＝剥がせる札が多い相手のシグニ。
+  const cost = declarationScalingCost(effectsOf('WX19-064').find(e => e.effectId === 'WX19-064-E1'));
+  eq(cost?.storedAction?.type, 'STRIP_ATTACHED_AND_UNDER', '🔴宣言の後に剥がすことが読めない');
+  const strip = (mine: PlayerState, opp: PlayerState) => pickCpuTargets({ type: 'SELECT_TARGET', count: 1, targetScope: 'both_field',
+    candidates: [...mine.field.signi, ...opp.field.signi].flatMap(z => z?.at(-1) ? [z.at(-1)!] : []), thenAction: { type: 'INTERNAL_NOOP' } } as never,
+    { cpuState: mine, oppState: opp, cardMap: cm, effectsOf, policy: DEFAULT_CPU_POLICY, followUpCost: cost } as never)[0];
+  const mineS = mkState({ signi: [`${vanilla('10000')}#m`, null, null] }) as PlayerState;
+  const oppS = mkState({ signi: [`${vanilla('10000')}#o1`, `${vanilla('3000')}#o2`, null] }) as PlayerState;
+  oppS.field.signi[1] = ['WD01-013#u1', ...oppS.field.signi[1]!];
+  eq(strip(mineS, oppS), `${vanilla('3000')}#o2`, '🔴下に札のある相手のシグニを選ばない');
+  oppS.field.signi[1] = [oppS.field.signi[1]!.at(-1)!];
+  eq(strip(mineS, oppS), `${vanilla('10000')}#o1`, '剥がす札がどこにも無ければ相手のシグニ');
+  mineS.field.signi[0] = ['WD01-013#u2', 'WD01-013#u3', ...mineS.field.signi[0]!];
+  ok(strip(mineS, oppS) !== `${vanilla('10000')}#m`, '🔴剥がす相手がいないとき、自分のシグニの下の札を捨てた');
+
+  // ③ 《ＧＦ　ノーマン＆レイ》
+  const KEY = 'WDK11-009', EMMA = 'WDK11-001';
+  const base = (deck: string[]) => { const s = mkState({ lrig: ['WD01-004'] }) as PlayerState; s.lrig_deck = deck; return s; };
+  const input = (s: PlayerState, opp: PlayerState, c = lctx()) => ({ actor: s, opponent: opp, cardMap: cm, effectsMap: em, turnPhase: 'MAIN', lookahead: c }) as never;
+  const full = mkState({ signi: [wall, null, null] }) as PlayerState, empty = mkState({ signi: [null, null, null] }) as PlayerState;
+  const card = cardMap.get(KEY)!;
+  ok(keyComesFree(card, input(base([`${KEY}#1`, `${EMMA}#1`]), full)), '🔴次のルリグが無料で出すキーを読めない');
+  ok(!keyComesFree(card, input(base([`${KEY}#1`]), full)), '出すルリグがいなければ待たない');
+  ok(!keyComesFree(card, input(base([`${KEY}#1`, `${KEY}#2`, `${EMMA}#1`]), full)), '2枚あれば1枚は出してよい');
+  ok(keyOnPlayWasted(card, input(base([`${KEY}#1`]), empty)), '🔴相手の場が空なのに【出】の空振りを読めない');
+  ok(!keyOnPlayWasted(card, input(base([`${KEY}#1`]), full)), '戻す相手がいるなら出してよい');
+  ok(!keyOnPlayWasted(card, input(base([`${KEY}#1`]), empty, legacy)), '旧ポリシーは出す');
+  // 盤面に関わらず働く【出】（引く・山を見て並べ替える）は待たない。
+  for (const k of ['WXK02-020', 'WXK10-017']) ok(!keyOnPlayWasted(cardMap.get(k)!, input(base([`${k}#1`]), empty)), `🔴${k} を空振り扱いした`);
 }));
 
 test('2026-12-25 CP-25 CPU：ヘブンを実際に解決して、クロスの組を先に殴るか後に殴るかを決める', () => withSavedCursor(() => {
@@ -95532,9 +95584,7 @@ test('§5.7 S-16 探索用の1手適用：支払い・使用済みの印を写�
   // ⑤ 🔴**まだ適用できない手は `null`**（実行関数の盤面操作を写経しない＝§5.6.3）＝「弱い手」として0点で並べない
   // 🆕2026-12-14（報告 77503cdd）＝レゾナは探索に入った（支払いは本番と同じ `payResonaAppearanceAndPlace`）。
   // 🆕2026-12-21（報告 949ce279）＝ライズも探索に入った（積み方は効果でのライズと同じ `placeRiseComplex`）。
-  for (const kind of ['piece'] as const) {
-    eq(CPU_SIM_APPLICABLE_KINDS.has(kind), false, `🔴${kind} を「適用できる」と宣言しているのに実装が無い`);
-  }
+  // 🆕2026-12-25（CP-25）＝【出】を持つキーも入った。ピースは `applyCpuMoveSim` が `null` を返す（下の CP-25 のテスト）。
   // 🆕2026-09-28＝アシストグロウは適用できる（`simAssistGrow`＝アーツと同じく探索に入る）。
   eq(CPU_SIM_APPLICABLE_KINDS.has('assistGrow'), true, '🔴アシストグロウが探索に入っていない');
   eq(applyCpuMoveSim(ctx, { kind: 'rise', card: cardMap.get(VANILLA)!, handIndex: 0, zone: 0, selection: undefined } as unknown as CpuMove), null,
@@ -105069,7 +105119,7 @@ test('第583 能力を失ったカードの【自】: 画面・コントロー�
   eq(liveEffectsOf(effectsMap, 'WXK04-055#3', mkState(), { ...st, abilities_removed: ['WXK04-055#3'] } as PlayerState).length, 0, '🔴相手側の状態に載った能力喪失を見ていない');
   // 🔴`effectsMap.get(…)` の直後に `effectType … 'AUTO'` を見る書き方＝能力喪失を素通りする（第583で18か所を置き換えた）。
   //   残してよいのは場の外のカード（ルリグトラッシュのアーツ・エクシードで払ったカード・ライズの下）と CPU の判断だけ。
-  const allowed = new Set(['cpuTurn.ts', 'performLifeBurstResponse.ts', 'performLrigActivated.ts', 'performSummonSigni.ts', 'cpuAssistGrow.ts', 'exceedCostTriggers.ts']);
+  const allowed = new Set(['cpuTurn.ts', 'performLifeBurstResponse.ts', 'performLrigActivated.ts', 'performSummonSigni.ts', 'cpuAssistGrow.ts', 'cpuKeyPiece.ts', 'exceedCostTriggers.ts']);
   const hits: string[] = [];
   const walk = (d: string) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name);
     if (e.isDirectory()) { walk(p); continue; } if (!/\.tsx?$/.test(e.name)) continue;

@@ -6,7 +6,7 @@ import { canUseArtsCondition, CPU_PLAYER_ID, isPieceCardType } from '../battleUt
 import { reduceBattle } from '../controller/battleController';
 import { queueCardEffects as queueCardEffectsImpl } from '../controller/queueCardEffects';
 import { type EnergyPayEntry, planEnergyPayment } from '../energyPaySource';
-import { keyCapacityOf, keysOnFieldOf } from '../keyPieceUseGate';
+import { fieldWithKeyPlaced } from '../keyPieceUseGate';
 import { MAYU_ENCOUNTER_A, MAYU_ENCOUNTER_B, prepareMayuEncounter } from '../mayuEncounter';
 import { collectPieceCutinCandidates } from '../pieceCutin';
 import type { PerformCtx } from './performCtx';
@@ -172,13 +172,9 @@ export const performKeyPiece = async (
     //     キー扱いになり、キーゾーンを占有したうえ `ACTIVATED` が積まれない（`V-158`）。
     const isPiece = isPieceCardType(card.Type);
     // 🆕枠に余りがあれば `key_piece_extra` へ積む＝`UNLIMITED_KEYS`（無制限）と `key_place_limit`（「N枚まで」＝§5.3 `O-200`）。
-    const keyCapEKP = keyCapacityOf(my, ctx.effectsMap);
-    const keysOnFieldEKP = keysOnFieldOf(my);
     const newField = isPiece
       ? my.field                                     // ピースはキーゾーンを占有しない
-      : (my.field.key_piece && keysOnFieldEKP < keyCapEKP)
-        ? { ...my.field, key_piece_extra: [...(my.field.key_piece_extra ?? []), instanceId] }
-        : { ...my.field, key_piece: instanceId };
+      : fieldWithKeyPlaced(my, instanceId, ctx.effectsMap);
     // 「このゲームの間、あなたのセンタールリグは『…』を得る」型（`WXDi-P15-003-E2`＝CONTINUOUS
     // `GRANT_LRIG_ABILITY`）は、**カードがキーゾーンに居ることで読まれていた**。ルリグトラッシュへ送ると
     // 失効するので、**解決時に付与ストアへ載せ替える**（engine の `GRANT_LRIG_ABILITY` 実行と同じ形）。

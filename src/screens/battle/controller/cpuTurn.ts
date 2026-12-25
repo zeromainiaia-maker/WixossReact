@@ -64,7 +64,7 @@ import {cpuLrigLevelOf, pickCpuHandLimitDiscards} from '../cpuHandLimit';
 import {conditionStanding} from '../cpuCondition';
 import {cpuKeepsForField, cpuShouldChargeEnergy, mainPhaseLrigLevel, pickCpuEnergyCharge} from '../cpuEnergyCharge';
 import {performEnergyCharge} from './performEnergyCharge';
-import {heavenForecast, scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpuLookahead';
+import {cpuFieldDownPicks, heavenForecast, scoreDeploy, trashFuelOf, type LookaheadCtx} from '../cpuLookahead';
 import {buildCpuGrowReserve, chargeNeedColors, cpuChargeBlocksGrow, cpuChargeNeedOf, withEnaPayRank} from '../cpuGrowReserve';
 import {listGrowCandidates} from '../growLogic';
 import {cpuPlanBoardCtx, normalizeCpuDeckPlan, planDeployBonus, planUseBonus, withKnowledgeArtsUse} from '../cpuDeckPlan';
@@ -78,7 +78,7 @@ import {crashLanesOf} from '../crashLanes';
 import {listCpuSigniActivated, pickCpuSigniActivated, type CpuActivatedChoice} from '../cpuActivate';
 import {listCpuLrigActivated, pickCpuLrigActivated, type CpuLrigActivatedChoice} from '../cpuLrigActivate';
 import {type CpuArtsChoice, type CpuArtsPickInput, defensiveKindOf, pickCpuOffensiveArts, pickCpuResponseArts} from '../cpuArts';
-import {pickCpuKeyPiece} from '../cpuKeyPiece';
+import {pickCpuKeyPiece, type CpuKeyPieceChoice} from '../cpuKeyPiece';
 import {pickCpuMainSpell, type CpuSpellChoice} from '../cpuSpell';
 import {plannedRemoveZone, searchCpuMove, type CpuSearchOpts, type CpuSearchResult} from '../cpuSearch';
 import {pickCpuOffensiveAssistGrow, pickCpuResponseAssistGrow} from '../cpuAssistGrow';
@@ -430,6 +430,8 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       underTrashKeys: choice.underTrashKeys,
       // 🆕§5.7 `S-31` ② 第6段＝トラッシュから除外するコスト（`trashExile`）。
       trashExileIndices: choice.trashExileIndices,
+      // 🆕2026-12-25（CP-25）＝ダウンするシグニ（先読みと同じ選択）。
+      fieldDownPicks: cpuFieldDownPicks(choice.effect, choice.cardNum, actorState, huSt, { ...cpuMoveCtx(actorState).lookahead, turnPhase: gatePhase, isCpuTurn: !oppStep }),
     }, {
       actor: actActor, opponent: huSt,
       actorId: CPU_PLAYER_ID, opponentId: bs.host_id,
@@ -484,6 +486,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
       trashArtsNums: choice.trashArtsNums,
       // 🆕§5.7 `S-31` ② 第6段＝トラッシュから除外するコスト。
       trashExileIndices: choice.trashExileIndices,
+      fieldDownPicks: cpuFieldDownPicks(choice.effect, choice.sourceCardNum ?? actorState.field.lrig.at(-1) ?? '', actorState, huSt, { ...cpuMoveCtx(actorState).lookahead, turnPhase: gatePhase, isCpuTurn: !oppStep }),
     }, {
       actor: actActor, opponent: huSt,
       actorId: CPU_PLAYER_ID, actorKey: 'guest_state',
@@ -527,13 +530,15 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
    * ⚠**安全弁**＝実行より先に `cpu_used_card_nums_this_turn` へ札を刻む（`performKeyPiece` は使用条件の再検算で黙って return しうる）。
    * ⚠ピースのカットイン窓（人間が打ち消しピースを持つとき）は `pending_spell`（caster＝CPU）で止まり、上の早期 return が受ける。
    */
-  const tryCpuKeyPiece = async (actorState: PlayerState, turnPhase: 'MAIN' | 'ATTACK_ARTS' | 'ATTACK_ARTS_OP'): Promise<boolean> => {
+  const tryCpuKeyPiece = async (actorState: PlayerState, turnPhase: 'MAIN' | 'ATTACK_ARTS' | 'ATTACK_ARTS_OP',
+    /** 🆕2026-12-25（CP-25）＝探索が選んだキー。 */
+    preset?: CpuKeyPieceChoice): Promise<boolean> => {
     if (bs.pending_spell) return false;
     // 🆕2026-09-26＝`ATTACK_ARTS_OP`＝相手ターンの相手のアーツステップ（使用タイミングにアタックフェイズがあるピース）。
     const isActorTurn = turnPhase !== 'ATTACK_ARTS_OP';
     const input = cpuKeyPieceInput(cpuMoveCtx(actorState), turnPhase);
     const payer = input.payer;
-    const choice = pickCpuKeyPiece(input);
+    const choice = preset ?? pickCpuKeyPiece(input);
     if (!choice) return false;
     if (isActorTurn) d.observeChoice?.({ kind: 'piece', choice, pool: payer.energyPayPool });
     // ⚠文言は `census:play` の契約（anchor は `[CPU] ピース:` / `[CPU] キー:` をそのまま含むこと）。
@@ -821,6 +826,7 @@ export async function cpuTurnAction(c: PerformCtx, d: CpuTurnDeps): Promise<void
           borrowedInst: move.choice.borrowedInst, useCostPayKeys: move.choice.useCostPayKeys, declare: move.choice.declare });
       case 'spell': return tryCpuMainSpell(actorState, move.choice);
       case 'assistGrow': return tryCpuAssistGrow(actorState, phase, move);
+      case 'piece': return tryCpuKeyPiece(actorState, phase, move.choice);
       case 'resona': return phase === 'MAIN' ? tryCpuResona(actorState, move) : false;
       case 'rise': return phase === 'MAIN' ? tryCpuRise(actorState, move) : false;
       case 'remove': {

@@ -34,9 +34,9 @@ import { withCpuUseTimePay } from './cpuUseTimeCost';
 import { listCpuSigniActivated, selectEnergyIndicesForCost, type CpuActivatedChoice, type CpuEnergyReserve, type CpuSigniActivatedPickInput } from './cpuActivate';
 import { listCpuArts, type CpuArtsCandidate, type CpuArtsPickInput } from './cpuArts';
 import type { CpuResonaBudget } from './cpuCutin';
-import { listCpuKeyPieces, type CpuKeyPieceChoice, type CpuKeyPiecePickInput } from './cpuKeyPiece';
+import { keyOnPlayEffects, listCpuKeyPieces, simulateKeyPlaced, type CpuKeyPieceChoice, type CpuKeyPiecePickInput } from './cpuKeyPiece';
 import { lifeCrushRisk, lrigAttackRisk } from './cpuAttackRisk';
-import { cpuAttackTriggerEffectsOf, cpuOnPlayEffectsOf, simulateEffect, type LookaheadCtx } from './cpuLookahead';
+import { cpuAttackTriggerEffectsOf, cpuFieldDownPicks, cpuOnPlayEffectsOf, simulateEffect, type LookaheadCtx } from './cpuLookahead';
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { planCardUse, planEnaPayRank, planHasEnaUse, type CpuComboUse, type CpuDeckPlan, type CpuPlanDeployRoom } from './cpuDeckPlan';
 import { listCpuLrigActivated, type CpuLrigActivatedChoice, type CpuLrigActivatedPickInput } from './cpuLrigActivate';
@@ -636,6 +636,7 @@ export function cpuKeyPieceInput(ctx: CpuMoveCtx, turnPhase: 'MAIN' | 'ATTACK_AR
     energyReserve: ctx.reserveFor(s),
     // 🆕§5.7 `S-31` ③＝「使わない」の指定。
     plan: ctx.plan,
+    lookahead: ctx.lookahead,
     // 可否の権威は人間の `KeyUseModal` と同じ `isEnergyPaymentSelectionValid`（《無》の許可色を含む）。
     isAffordable: (selectedNums, costStr, card) => isEnergyPaymentSelectionValid({
       selectedEnergyNums: selectedNums, cards: ctx.battleCards, baseCost: costStr, ...payerAffordFields(payer, s),
@@ -964,6 +965,8 @@ function payCpuSelfCostSim(
   trashArtsNums?: string[],
   /** 🆕2026-12-24＝発生源のルリグの個体（アシストルリグの【起】《ダウン》はそのアシストをダウンする）。 */
   lrigSource?: string,
+  /** 🆕2026-12-25＝`fieldDown` でダウンするシグニ（`cpuFieldDownPicks`＝本番と同じ選択）。 */
+  fieldDownPicks?: readonly string[],
 ): PlayerState | null {
   if (!cost) return s;
   for (const k of Object.keys(cost)) {
@@ -1102,7 +1105,7 @@ function payCpuSelfCostSim(
   }
   if (cost.fieldDown) {
     // 2026-12-25＝本番と同じ支払い（旧＝絞り込みを見ない近似）。
-    const fdPaid = payFieldDownCost(out, cost.fieldDown, cardMap, zoneIndex === null ? undefined : out.field.signi[zoneIndex]?.at(-1));
+    const fdPaid = payFieldDownCost(out, cost.fieldDown, cardMap, zoneIndex === null ? undefined : out.field.signi[zoneIndex]?.at(-1), fieldDownPicks);
     if (!fdPaid) return null;
     out = fdPaid;
   }
@@ -1424,7 +1427,8 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
     case 'activate': {
       // 🆕§5.7 `S-21`＝**エナ以外の宣言コストも払う**（【起】の 569効果）。
       //   🔴旧はエナしか払わず、**《ダウン》も「自分をトラッシュ」もタダに見えていた**。
-      const selfPaid = payCpuSelfCostSim(move.choice.effect.cost, actor, move.choice.zoneIndex, ctx.cardMap, move.choice.cardNum, move.choice.discardIndices, move.choice.energyTrashIndices, move.choice.fieldTrashZones, move.choice.underTrashKeys);
+      const selfPaid = payCpuSelfCostSim(move.choice.effect.cost, actor, move.choice.zoneIndex, ctx.cardMap, move.choice.cardNum, move.choice.discardIndices, move.choice.energyTrashIndices, move.choice.fieldTrashZones, move.choice.underTrashKeys, undefined, undefined,
+        cpuFieldDownPicks(move.choice.effect, move.choice.cardNum, actor, opponent, lctxOf(move.phase)));
       if (!selfPaid) return null;
       const paid = markActivated(payEnergy(selfPaid, move.pool, move.choice.costIndices), move.choice.effect.effectId);
       return simulateEffect(move.choice.effect, move.choice.cardNum, paid, opponent, lctxOf(move.phase));
@@ -1434,7 +1438,8 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
       const src = move.choice.sourceCardNum ?? actor.field.lrig.at(-1);
       if (!src) return null;
       // 🆕§5.7 `S-21`＝ルリグの【起】は `zoneIndex: null`（`down_self` は**ルリグ自身**をダウン）。
-      const selfPaid = payCpuSelfCostSim(move.choice.effect.cost, actor, null, ctx.cardMap, getCardNum(src), move.choice.handDiscardIndices, move.choice.energyTrashIndices, move.choice.fieldBanishZones, undefined, move.choice.trashArtsNums, src);
+      const selfPaid = payCpuSelfCostSim(move.choice.effect.cost, actor, null, ctx.cardMap, getCardNum(src), move.choice.handDiscardIndices, move.choice.energyTrashIndices, move.choice.fieldBanishZones, undefined, move.choice.trashArtsNums, src,
+        cpuFieldDownPicks(move.choice.effect, src, actor, opponent, lctxOf(move.phase)));
       if (!selfPaid) return null;
       const paid = markActivated(payEnergy(selfPaid, move.pool, move.choice.costIndices), move.choice.effect.effectId);
       return simulateEffect(move.choice.effect, src, paid, opponent, lctxOf(move.phase));
@@ -1502,8 +1507,18 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
       }
       return { cpu, opp };
     }
-    // 🔴engine だけでは写せない（実行関数の盤面操作を写経しない＝§5.6.3）。探索はこの手を扱わない。
-    case 'piece': return null;
+    // 🆕2026-12-25（CP-25）＝**【出】を持つキー**は探索に入る＝相手の場を空にする前に出すか・除去を温存するかを比べる。
+    //   🔴ピースと、【出】の無いキー（置いたときの得を盤面の点数で測れない）は扱わない＝従来の経路が使う。
+    case 'piece': {
+      if (policyOf(ctx).keyHold <= 0 || move.choice.check.isPiece) return null;
+      const inst = actor.lrig_deck.find(id => getCardNum(id) === move.choice.card.CardNum);
+      if (!inst || keyOnPlayEffects(inst, ctx.effectsMap).length === 0) return null;
+      const coin = move.choice.check.coinNeeded;
+      const ena = markUsed(payEnergy(actor, move.pool, move.choice.costIndices), move.choice.card.CardNum);
+      const paid: PlayerState = { ...ena, coins: Math.max(0, ena.coins - coin), coins_paid_this_turn: (ena.coins_paid_this_turn ?? 0) + coin };
+      const sim = simulateKeyPlaced(inst, paid, opponent, ctx.effectsMap, lctxOf(ctx.lookahead.turnPhase ?? 'MAIN'));
+      return sim && { cpu: sim.cpu, opp: sim.opp };
+    }
     // 🆕2026-12-21（報告 949ce279）＝ライズも探索に入る（`riseSearch`）。積み方は効果でのライズと同じ `placeRiseComplex`
     //   （手札からのライズ `performSummonSigni` と同じ積み方・材料の支払いは同じ `payRiseMaterials`）。【出】は召喚と同じ絞り込み。
     //   ⚠近似＝下敷きになったシグニの「ライズされたとき」は解かない。
@@ -1532,7 +1547,7 @@ function applyCpuMoveOnly(ctx: CpuMoveCtx, move: CpuMove): CpuSimBoard | null {
 
 /** 探索用の適用ができる手の種類（できないものは従来の優先順に委ねる＝上の `applyCpuMoveSim`）。 */
 export const CPU_SIM_APPLICABLE_KINDS: ReadonlySet<CpuMoveKind> =
-  new Set<CpuMoveKind>(['energy', 'grow', 'deploy', 'remove', 'assistGrow', 'resona', 'rise', 'activate', 'lrigActivate', 'offFieldActivate', 'arts', 'spell', 'signiAttack', 'lrigAttack']);
+  new Set<CpuMoveKind>(['energy', 'grow', 'deploy', 'remove', 'assistGrow', 'resona', 'rise', 'piece', 'activate', 'lrigActivate', 'offFieldActivate', 'arts', 'spell', 'signiAttack', 'lrigAttack']);
 
 /**
  * 🆕**その手が作戦データ（`S-2`）のどの「手」に当たるか**（§5.7 `S-14`・2026-09-21）。

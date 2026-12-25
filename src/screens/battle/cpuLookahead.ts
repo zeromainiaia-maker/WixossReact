@@ -26,6 +26,7 @@ import { crashesAreLethal, crashLanesOf, lrigCrashCount, survivesBattle, zoneCan
 import { DEFAULT_CPU_POLICY, type CpuPolicy } from './cpuPolicy';
 import { guessSpecOf } from './cpuDeclareGuess';
 import { guardableHandIndices } from './guard';
+import { fieldDownCandidates, payFieldDownCost } from './fieldDownCost';
 import {
   isDeclineOption, pickCpuAllocatePower, pickCpuChoice, pickCpuEmptySigniZone, pickRiseOntoZone, pickCpuLookReorder, pickCpuRearrange, pickCpuSearch, pickCpuTargets, pickCpuVirusZone,
   type CpuInteractionCtx,
@@ -1457,6 +1458,36 @@ export function applyLeaveTriggersSim(
 
 export interface HeavenForecast { order: 'crossFirst' | 'crossLast' | null; cross: boolean[]; extra: number }
 const heavenMemo = new WeakMap<Map<string, CardEffect[]>, { policy: CpuPolicy; byBoard: Map<string, HeavenForecast | null> }>();
+
+/**
+ * 🆕2026-12-25（`docs/CPU_PLAN.md` CP-25）＝**「アップ状態のシグニをダウンする」コストで、どのシグニをダウンするか**を、
+ *   組み合わせごとに払って効果まで解決した盤面で比べる（多くて3通り）。先読みと実行の両方がこれを呼ぶ＝同じ盤面なら同じ答え。
+ * 🔴旧＝左から順＝正面が空いていてライフを割れるシグニを寝かせていた。「ダウンしたシグニのパワー」を使う効果（《幻獣神　グリズリ》）も弱いほうを払った。
+ * 選ぶ余地が無い・解決できないなら `undefined`（＝左から）。同点は左から。
+ */
+export function cpuFieldDownPicks(
+  effect: CardEffect, sourceId: string, cpu: PlayerState, opp: PlayerState, lctx: LookaheadCtx,
+): string[] | undefined {
+  const cost = effect.cost?.fieldDown;
+  if (!cost || (lctx.policy ?? DEFAULT_CPU_POLICY).fieldDownChoice <= 0) return undefined;
+  const zone = cpu.field.signi.findIndex(z => z?.at(-1) === sourceId);
+  // 《ダウン》も払う効果は、先に自分がダウンしている（`performSigniActivated` と同じ順）。
+  const base: PlayerState = effect.cost?.down_self && zone >= 0
+    ? { ...cpu, field: { ...cpu.field, signi_down: [0, 1, 2].map(z => z === zone || !!cpu.field.signi_down?.[z]) } } : cpu;
+  const cands = fieldDownCandidates(base, cost, lctx.cardMap, zone >= 0 ? sourceId : undefined);
+  if (cands.length <= cost.count) return undefined;
+  const combos = cost.count === 1 ? cands.map(c => [c])
+    : cost.count === 2 ? cands.flatMap((a, i) => cands.slice(i + 1).map(b => [a, b])) : [];
+  let best: { picks: string[]; v: number } | undefined;
+  for (const picks of combos) {
+    const paid = payFieldDownCost(base, cost, lctx.cardMap, zone >= 0 ? sourceId : undefined, picks);
+    const after = paid && simulateEffect(effect, sourceId, paid, opp, lctx);
+    if (!after) continue;
+    const v = evaluateBoard(after.cpu, after.opp, lctx);
+    if (!best || v > best.v) best = { picks, v };
+  }
+  return best?.picks;
+}
 
 /** ヘブンの【自】が割る枚数に関わるか（`lane`＝正面をどかす・弱める／`reuse`＝アップ・攻撃のキーワード）。中身の語で判定・効果ごとに覚える。 */
 const heavenKindMemo = new WeakMap<CardEffect, { lane: boolean; reuse: boolean }>();

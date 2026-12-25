@@ -124,7 +124,7 @@ live JSON の STUB id 種類 : 605（総ノード 4058 件）
         消費: src\engine\effectEngine.ts:7101
      1件   1枚  KEY_GAINS_ATTACK_PHASE_ICON
         カード: WXK08-005
-        消費: src\screens\battle\keyPieceUseGate.ts:151
+        消費: src\screens\battle\keyPieceUseGate.ts:158
      1件   1枚  LIMIT_ALL_FIELD_1
         カード: WX04-005
         消費(id正規表現): src\screens\battle\fieldLimit.ts:72

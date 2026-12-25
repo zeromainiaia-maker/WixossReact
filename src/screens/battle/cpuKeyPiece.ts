@@ -1,14 +1,16 @@
 import type { CardData, PlayerState, TurnPhase } from '../../types';
-import type { CardEffect } from '../../types/effects';
+import type { CardEffect, EffectAction } from '../../types/effects';
+import { evaluateBoard, simulateEffect, type LookaheadCtx } from './cpuLookahead';
+import { DEFAULT_CPU_POLICY } from './cpuPolicy';
 import { isPieceType } from '../../utils/cardType';
 import type { ArtsPayerCtx } from './artsUseGate';
 import { hasCpuUnsupportedAction } from './cpuArts';
 import { selectEnergyIndicesForCost, type CpuEnergyReserve } from './cpuActivate';
 import { energyPoolCardNums } from './energyPaySource';
 import { cpuUseWindowOf, planAllowsUseIn, type CpuDeckPlan } from './cpuDeckPlan';
-import { type KeyPieceUseCheck, listUsableKeyPieces } from './keyPieceUseGate';
+import { type KeyPieceUseCheck, fieldWithKeyPlaced, listUsableKeyPieces } from './keyPieceUseGate';
 import { MAYU_ENCOUNTER_A } from './mayuEncounter';
-import { evalUseCondition } from '../../engine/effectExecutor';
+import { evalUseCondition, getCardNum } from '../../engine/effectExecutor';
 
 /**
  * CPU が**キーを場に出す／ピースを使う**ための選択ロジック（§5.6 `C-7`・2026-09-17）。
@@ -20,7 +22,8 @@ import { evalUseCondition } from '../../engine/effectExecutor';
  *   - ここが担うのは「通った候補から1枚選ぶ」＋「CPU が支払い内訳を自動で決められない札を外す」だけ。
  *
  * ■ v1 の意図的な限界（honest defer）
- *   - **使える札は使う**（盤面評価はしない）＝目的は発見（§5.6.4「CPU が強くなったら」を止め時にしない）。
+ *   - 🆕2026-12-25（CP-25）＝**【出】を持つキーは探索が比べる**（`cpuMoves` の `case 'piece'`）。【出】が空振りする・後で無料で出るキーは待つ。
+ *   - それ以外の**使える札は使う**（盤面評価はしない）＝目的は発見（§5.6.4「CPU が強くなったら」を止め時にしない）。
  *     順は**キー → ピース**（キーは場に残り、以後の【常】【起】も踏まれる）、同種はルリグデッキ順＝決定論。
  *   - **効果側のコストは allowlist**（`CPU_KEY_PIECE_PAYABLE_COST_KEYS`）＝`queueCardEffects` はピースの `ACTIVATED` の
  *     `cost` を**徴収しない**（印刷 Cost の1回払いだけ）ので、`energy` 以外のキー（手札を捨てる等）が付いた札は
@@ -86,6 +89,59 @@ export interface CpuKeyPiecePickInput {
    * 省略可＝渡さなければ従来どおり。
    */
   plan?: CpuDeckPlan;
+  /** 🆕2026-12-25（CP-25）＝先読みの文脈。あれば【出】が空振りするキーを後に回す（`keyOnPlayWasted`）。 */
+  lookahead?: LookaheadCtx;
+}
+
+/**
+ * 🆕2026-12-25（`docs/CPU_PLAN.md` CP-25）＝**これからグロウするルリグの【出】が、このキーをルリグデッキから無料で出すか**
+ *   （《エマ　レベル４》の【出】＝《ＧＦ　ノーマン＆レイ》）。
+ * 🔴旧＝その前のターンにコスト（《コイン》1＋《白》2）を払って出し、後の【出】が不発になっていた。同名が2枚以上あれば1枚は出してよい。
+ */
+export function keyComesFree(card: CardData, p: Pick<CpuKeyPiecePickInput, 'actor' | 'cardMap' | 'effectsMap'>): boolean {
+  const lvOf = (id: string | undefined) => parseInt(p.cardMap.get(id ?? '')?.Level ?? '', 10) || 0;
+  if (p.actor.lrig_deck.filter(id => p.cardMap.get(id)?.CardName === card.CardName).length !== 1) return false;
+  const now = lvOf(p.actor.field.lrig.at(-1));
+  const places = (a: EffectAction): boolean => a.type === 'SEQUENCE' ? a.steps.some(places)
+    : a.type === 'PLACE_KEY_FROM_LRIG_DECK' && a.owner === 'self' && a.cardName === card.CardName && !a.payPrintedCost;
+  return p.actor.lrig_deck.some(id => p.cardMap.get(id)?.Type === 'ルリグ' && lvOf(id) > now
+    && keyOnPlayEffects(id, p.effectsMap).some(e => !e.cost && places(e.action)));
+}
+
+/** これから場に出すカード（ルリグデッキのキー・ルリグ）の【出】。場の外のカード＝能力の喪失は関係しない。 */
+export function keyOnPlayEffects(id: string, effectsMap: Map<string, CardEffect[]>): CardEffect[] {
+  return (effectsMap.get(id) ?? []).filter(e => e.effectType === 'AUTO' && !!e.timing?.includes('ON_PLAY'));
+}
+
+/** キーを出して【出】を解決した盤面（`null`＝解けない）。支払いは呼び出し元が済ませる。`placed`＝【出】の前。 */
+export function simulateKeyPlaced(instanceId: string, cpu: PlayerState, opp: PlayerState, effectsMap: Map<string, CardEffect[]>, lctx: LookaheadCtx):
+  { cpu: PlayerState; opp: PlayerState; placed: PlayerState } | null {
+  const placed: PlayerState = { ...cpu, lrig_deck: cpu.lrig_deck.filter(id => id !== instanceId), field: fieldWithKeyPlaced(cpu, instanceId, effectsMap) };
+  let board = { cpu: placed, opp };
+  for (const e of keyOnPlayEffects(instanceId, effectsMap)) {
+    const after = simulateEffect(e, instanceId, board.cpu, board.opp, lctx);
+    if (!after) return null;
+    board = after;
+  }
+  return { ...board, placed };
+}
+
+/**
+ * 🆕2026-12-25（CP-25）＝**いま出しても【出】で何も起きず、置くだけの得も無いキーか**。
+ * 🔴旧＝相手の場を空にした後に《ＧＦ　ノーマン＆レイ》（相手のシグニを2体まで戻す）を出していた。次のターンに出せばよい。
+ */
+export function keyOnPlayWasted(card: CardData, p: CpuKeyPiecePickInput): boolean {
+  if (!p.lookahead || (p.lookahead.policy ?? DEFAULT_CPU_POLICY).keyHold <= 0) return false;
+  if (keyOnPlayEffects(card.CardNum, p.effectsMap).length === 0) return false;
+  const inst = p.actor.lrig_deck.find(id => getCardNum(id) === card.CardNum);
+  const lctx: LookaheadCtx = { ...p.lookahead, turnPhase: p.turnPhase };
+  const sim = inst ? simulateKeyPlaced(inst, p.actor, p.opponent, p.effectsMap, lctx) : null;
+  if (!sim) return false;   // 読めないなら従来どおり出す
+  // ⚠先読みは見えない置き場（山札・ライフ・手札）を混ぜて配り直す＝枚数と全体の中身で比べる。山やライフを見て並べ替える【出】は盤面に出ない得がある。
+  if (keyOnPlayEffects(card.CardNum, p.effectsMap).some(e => /"type":"(LOOK|REARRANGE)_/.test(JSON.stringify(e.action)))) return false;
+  const shape = (st: PlayerState) => [{ ...st, deck: st.deck.length, life_cloth: st.life_cloth.length, hand: st.hand.length }, [...st.deck, ...st.life_cloth, ...st.hand].sort()];
+  if (JSON.stringify([shape(sim.cpu), shape(sim.opp)]) !== JSON.stringify([shape(sim.placed), shape(p.opponent)])) return false;
+  return evaluateBoard(sim.placed, p.opponent, lctx) <= evaluateBoard({ ...p.actor, lrig_deck: sim.placed.lrig_deck }, p.opponent, lctx);
 }
 
 /** 🆕§5.7 `S-15`＝CPU がいま使えるキー／ピースを全部（ルリグデッキ順）。`pickCpuKeyPiece` はこれに順序を当てるだけ。 */
@@ -99,6 +155,7 @@ export function listCpuKeyPieces(p: CpuKeyPiecePickInput): CpuKeyPieceChoice[] {
     if (p.alreadyUsedNums.includes(card.CardNum)) continue;
     // 🆕§5.7 `S-31` ③＝作戦データが「使わない」と書いた札は列挙にも出さない。
     if (!planAllowsUseIn(p.plan, card.CardNum, cpuUseWindowOf(p.turnPhase), p.turnPhase === 'ATTACK_ARTS_OP')) continue;
+    if (!check.isPiece && (p.lookahead?.policy ?? DEFAULT_CPU_POLICY).keyHold > 0 && keyComesFree(card, p)) continue;
     if (!cpuCanHandleKeyPiece(card, p.effectsMap.get(card.CardNum) ?? [])) continue;
     if (pieceWouldDoNothing(card, p.effectsMap.get(card.CardNum) ?? [], p)) continue;
     const costIndices = selectEnergyIndicesForCost({
@@ -115,7 +172,7 @@ export function listCpuKeyPieces(p: CpuKeyPiecePickInput): CpuKeyPieceChoice[] {
 
 /** CPU がいま使うキー／ピースを1枚選ぶ（無ければ `null`）。1回の呼び出しで1枚だけ。 */
 export function pickCpuKeyPiece(p: CpuKeyPiecePickInput): CpuKeyPieceChoice | null {
-  const candidates = listCpuKeyPieces(p);
+  const candidates = listCpuKeyPieces(p).filter(c => c.check.isPiece || !keyOnPlayWasted(c.card, p));
   // キー → ピース（`listUsableKeyPieces` はルリグデッキ順＝同種内の順はそのまま＝安定ソート）。
   candidates.sort((a, b) => Number(a.check.isPiece) - Number(b.check.isPiece));
   return candidates[0] ?? null;

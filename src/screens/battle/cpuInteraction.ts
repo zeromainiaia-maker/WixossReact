@@ -197,6 +197,15 @@ function isOnField(id: string, ctx: CpuInteractionCtx): boolean {
   return [ctx.cpuState, ctx.oppState].some(st => st.field.signi.some(stack => stack?.includes(id)));
 }
 
+/** 場のシグニに付いている札（チャーム・アクセ・ソウル）と下の札の枚数（`STRIP_ATTACHED_AND_UNDER` が剥がすもの）。 */
+function strippableCount(id: string, ctx: CpuInteractionCtx): number {
+  for (const { field: f } of [ctx.cpuState, ctx.oppState]) {
+    const z = f.signi.findIndex(s => s?.at(-1) === id);
+    if (z >= 0) return (f.signi[z]!.length - 1) + Number(!!f.signi_charms?.[z]) + (f.signi_acce?.[z]?.length ?? 0) + Number(!!f.signi_soul?.[z]);
+  }
+  return 0;
+}
+
 /**
  * 🆕**手札の【ガード】を手元に置く価値**（2026-09-17・ユーザー指摘「CPU がガードを持っているのに使っていない」）。
  * 🔴効果で手札を捨てるとき（`SELECT_TARGET` の害）、CPU は価値の低い札から捨てる＝パワーの低い【ガード】札（サーバント等）を真っ先に捨てていた。
@@ -394,7 +403,11 @@ export function pickCpuTargets(inter: Inter<'SELECT_TARGET'>, ctx: CpuInteractio
   const count = typeof inter.count === 'number' ? inter.count : 1;
   const intent = targetIntentFor(inter, ctx.policy, ctx.followUpCost?.storedAction);
   let ordered: string[];
-  if (intent === 'unknown') {
+  if (ctx.followUpCost?.storedAction?.type === 'STRIP_ATTACHED_AND_UNDER') {
+    // 🆕2026-12-25（CP-25）＝剥がせる枚数が多い相手のシグニから。自分のシグニは剥がす札が無いものだけが無害。🔴旧＝両方の場から乱数。
+    const gain = (id: string) => (isCpuOwned(id, cpuState) ? -1 : 1) * strippableCount(id, ctx);
+    ordered = [...candidates].sort((a, b) => (gain(b) - gain(a)) || (Number(isCpuOwned(a, cpuState)) - Number(isCpuOwned(b, cpuState))) || (cardValue(b, ctx, inter.candidatePowers) - cardValue(a, ctx, inter.candidatePowers)));
+  } else if (intent === 'unknown') {
     ordered = rngShuffle(candidates);
   } else if (intent === 'cost') {
     // 🆕§5.7 `S-22`＝手放す札は**価値の低い順**（持ち主で分けない＝候補は全部自分の置き場にある）。

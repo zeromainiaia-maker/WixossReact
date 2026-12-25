@@ -224,6 +224,7 @@ export function decideCpuInteractionResponse(
     //   盤面も勝敗も静かに悪くなるだけで、golden も smoke も緑のまま通る。
     //   ⚠**選ぶ余地が無い形（候補 ≦ 必要数）は数えない**＝どう選んでも同じ。⚠文言は `playCensus.ts` の契約。
     if (inter.candidates.length > (typeof inter.count === 'number' ? inter.count : 1)
+      && cpuCtx.followUpCost?.storedAction?.type !== 'STRIP_ATTACHED_AND_UNDER'
       && targetIntentFor(inter, cpuCtx.policy, cpuCtx.followUpCost?.storedAction) === 'unknown') {
       logs.push(`[CPU] 対象を乱数で選んだ: ${(inter.thenAction as { type?: string } | undefined)?.type ?? '?'}/${inter.targetScope}`);
     }

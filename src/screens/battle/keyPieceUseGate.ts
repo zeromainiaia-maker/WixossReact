@@ -77,6 +77,13 @@ export function keyCapacityOf(my: PlayerState, effectsMap: Map<string, CardEffec
   return hasUnlimitedKeys(my, effectsMap) ? Infinity : Math.max(1, my.key_place_limit ?? 1);
 }
 
+/** 🆕2026-12-25＝キーを場に置いた後の `field`（枠に余りがあれば `key_piece_extra` へ・実行と CPU の先読みで共通）。 */
+export function fieldWithKeyPlaced(my: PlayerState, instanceId: string, effectsMap: Map<string, CardEffect[]>): PlayerState['field'] {
+  return my.field.key_piece && keysOnFieldOf(my) < keyCapacityOf(my, effectsMap)
+    ? { ...my.field, key_piece_extra: [...(my.field.key_piece_extra ?? []), instanceId] }
+    : { ...my.field, key_piece: instanceId };
+}
+
 /** いま場にあるキーの枚数。 */
 export function keysOnFieldOf(my: PlayerState): number {
   return (my.field.key_piece ? 1 : 0) + (my.field.key_piece_extra?.length ?? 0);
